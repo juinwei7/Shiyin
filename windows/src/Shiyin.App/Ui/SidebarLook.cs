@@ -57,7 +57,7 @@ public static class SidebarLook
     }
 
     /// <summary>
-    /// 段落標題右邊的小按鈕（同 Mac 的 SidebarHeaderIcon，ChatGPT「專案」右邊的「+」）：細線的圖示（15）、灰色、26×24 的點擊範圍，
+    /// 段落標題右邊的小按鈕（同 Mac 的 SidebarHeaderIcon）：細線的圖示（15）、灰色、26×24 的點擊範圍，
     /// 滑過變亮加淡淡的圓角底；右邊留 6 跟列的「⋯」對齊。active：篩選中，圖示是強調色的字。rotate：轉 90 度（Equalizer 轉成橫的三條滑桿）
     /// </summary>
     public static Button HeaderIcon(Button button, string glyph, bool active = false, bool rotate = false)

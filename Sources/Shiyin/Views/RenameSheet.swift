@@ -13,7 +13,7 @@ struct RenameSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // 「+」建空的資料夾時，同名的已經有就不能建（R104）
         let canSave = !trimmed.isEmpty && (isNewFolder || trimmed != original) && !(isEmptyNewFolder && model.renameConflict(for: target, name: trimmed) != nil)
-        // 樣子（共用的彈窗元件，design §80）
+        // 共用的彈窗元件（design §80）
         VStack(alignment: .leading, spacing: 18) {
             SheetHeader(title: title, subtitle: hint(trimmed))
             SheetTextField(placeholder: placeholder, text: $name, focusOnAppear: true) { if canSave { save() } }

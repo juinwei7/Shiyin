@@ -841,7 +841,7 @@ public sealed class MainWindow : Window
     /// </summary>
     SidebarItem SectionItem(string key, string title, bool expanded, double top = 8, FrameworkElement? trailing = null)
     {
-        // 跟列一樣大的灰字、不加粗（R101.4；分組的每一組也一樣）
+        // 跟列一樣大的灰字、不加粗（R101.4）
         var text = Ui.Text(title, 14, color: Ui.Secondary, wrap: false);
         var chevron = ChevronIcon(expanded, Ui.Tertiary);
         var label = Ui.Row(6, text, chevron);
@@ -897,7 +897,7 @@ public sealed class MainWindow : Window
     SidebarItem FolderRow(string name, int count, Scope scope, string key, bool expanded, string? badge, RowDrop drop, Action<MenuFlyout> fill,
                           Action rename, Func<Task> delete)
     {
-        // 右邊不放場數（R101.4、ChatGPT 的專案列表），滑過或選到時「⋯」；場數在無障礙的值
+        // 右邊不放場數（R101.4），滑過或選到時「⋯」；場數在無障礙的值
         var more = RowMore.Button(fill);
         more.HorizontalAlignment = HorizontalAlignment.Right;
         var icon = FolderIcon(expanded, badge, out var glyph);
@@ -1248,7 +1248,7 @@ public sealed class MainWindow : Window
                 peek.Frame.BorderBrush = selected ? Ui.Celadon : null;
                 peek.Frame.BorderThickness = new Thickness(selected ? 1 : 0);
             }
-            // 選到時一塊灰底、字照常（R101.4、ChatGPT；同下面列表選到的樣子）
+            // 選到時一塊灰底、字照常（R101.4；同下面列表選到的樣子）
             else peek.Item.Backplate(selected ? SidebarLook.Selected : null);
             peek.UpdateMore();
         }
@@ -1256,7 +1256,7 @@ public sealed class MainWindow : Window
 
     /// <summary>
     /// 一列：圖示、名字（所有會議、人物：點了換下面的列表）。右邊不放數量（R101.4），無障礙的值唸得到；
-    /// 「所有會議」是回到預設的畫面，不畫選到的樣子（ChatGPT 上面的「新對話」也不亮），人物模式時「人物」亮
+    /// 「所有會議」是回到預設的畫面，不畫選到的樣子，人物模式時「人物」亮
     /// </summary>
     ListViewItem ScopeRow(string name, int count, Scope scope, FrameworkElement icon)
     {
@@ -1654,7 +1654,7 @@ public sealed class MainWindow : Window
         var menu = new MenuFlyout();
         FillRowMenu(menu, id);
         MenuLook.Apply(menu);
-        // 改成新的樣子（R105、design-windows §11.38）
+        // 選單的樣子（R105、design-windows §11.38）
         menu.Opening += (_, _) => Ui.Guard(() => { FillRowMenu(menu, id); MenuLook.Apply(menu); });
         return menu;
     }
