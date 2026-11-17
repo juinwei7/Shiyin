@@ -841,7 +841,7 @@ public sealed class MainWindow : Window
     /// </summary>
     SidebarItem SectionItem(string key, string title, bool expanded, double top = 8, FrameworkElement? trailing = null)
     {
-        // 跟列一樣大的灰字、不加粗（R101.4；分組的每一組也一樣）
+        // 跟列一樣大的灰字、不加粗（R101.4）
         var text = Ui.Text(title, 14, color: Ui.Secondary, wrap: false);
         var chevron = ChevronIcon(expanded, Ui.Tertiary);
         var label = Ui.Row(6, text, chevron);
@@ -1654,7 +1654,7 @@ public sealed class MainWindow : Window
         var menu = new MenuFlyout();
         FillRowMenu(menu, id);
         MenuLook.Apply(menu);
-        // 改成新的樣子（R105、design-windows §11.38）
+        // 選單的樣子（R105、design-windows §11.38）
         menu.Opening += (_, _) => Ui.Guard(() => { FillRowMenu(menu, id); MenuLook.Apply(menu); });
         return menu;
     }
