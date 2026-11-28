@@ -20,6 +20,10 @@ struct MindMapView: View {
     @State private var pinchBase: Double?
 
     static let zoomRange = 0.25...3.0
+    #if DEBUG
+    /// shiyinctl mindmapzoom：官網截圖時把心智圖縮小到整張放得下（等於使用者按了縮放）
+    nonisolated(unsafe) static var debugZoom: Double?
+    #endif
 
     var body: some View {
         if exporting || snapshotMode {
@@ -28,7 +32,11 @@ struct MindMapView: View {
             // 預設：比畫面寬時縮小到放得下（最小 0.6 倍）；使用者縮放過就用他選的。再乘上文字大小（⌘＋／⌘－）；
             // 比畫面寬時左右捲，上下跟著整頁捲
             let fit = max(0.6, min(1, (availableWidth - 16) / layout.width))
+            #if DEBUG
+            let scale = zoom?.wrappedValue ?? Self.debugZoom ?? fit
+            #else
             let scale = zoom?.wrappedValue ?? fit
+            #endif
             let total = scale * textScale
             VStack(alignment: .trailing, spacing: 4) {
                 if let zoom {

@@ -11,7 +11,10 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
 - Interface in English, Traditional Chinese and Simplified Chinese (follows your macOS language); meetings can be in English, Chinese, Japanese, Cantonese or Korean (experimental)
 - Requires Apple Silicon and macOS 26
 
-![Meeting notes](../docs/images/en/summary.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/summary-dark.png">
+  <img src="../docs/images/en/summary.png" alt="Meeting notes">
+</picture>
 
 ## How it works
 
@@ -67,13 +70,22 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
 - **Organize**: folders (by project or client) that open in place in the sidebar; drag meetings in or right-click to move them, or let rules file them automatically; full-text search across all meetings; Trash (restore within 30 days)
 - **Also**: playback at 0.75×–2×, Fix Wording (corrects a term in the transcript and the notes at once), recordings compressed to m4a after transcription, notifications when a meeting is done or fails, in-app updates, Help → Report a Problem… (includes the version and setup, never meeting content)
 
-![Transcript and speakers](../docs/images/en/transcript.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/transcript-dark.png">
+  <img src="../docs/images/en/transcript.png" alt="Transcript and speakers">
+</picture>
 
-<sub>The demo meetings in these screenshots are excerpts from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (ES2004a, CC BY 4.0).</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/recording-dark.png">
+  <img src="../docs/images/en/recording.png" alt="Recording">
+</picture>
 
-![Recording](../docs/images/en/recording.png)
+<sub>The live transcript in the recording screenshot is an excerpt from the [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/) (ES2004a, CC BY 4.0).</sub>
 
-![Folders](../docs/images/en/organize.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../docs/images/en/organize-dark.png">
+  <img src="../docs/images/en/organize.png" alt="Folders">
+</picture>
 
 ## System requirements
 
