@@ -997,7 +997,7 @@ public sealed class RecordingPanel
             var line = all[shownLines];
             var text = Ui.Text(line.Text, Ui.C(14), select: true);
             text.Language = Ui.ContentLanguage(language);
-            var time = Ui.Text(TimeFormat.String(line.Start), Ui.C(13), color: Ui.Celadon, wrap: false);
+            var time = Ui.Text(TimeFormat.String(line.Start), Ui.C(13), color: Ui.Secondary, wrap: false);   // 時間點一律灰色（R127.4）
             time.Width = Ui.C(52);
             time.TextAlignment = TextAlignment.Right;
             // 星號跟文字在同一格：收起來時不佔寬度（左邊的間距只在出現時算），沒標記的句子照樣用滿整行（同 Mac）

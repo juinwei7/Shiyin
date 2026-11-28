@@ -133,6 +133,10 @@ public static partial class ControlPipe
             case "seek" when args.Length > 1 && double.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out var seekTo):
                 host.Player.Seek(seekTo, args.Length > 2 && args[2] == "play");
                 return Ok;
+            // seekitem <秒> <anchor>：等於按了紀錄某一條的時間點（anchor 是 summary:0、topicPoint:1:2、topic:0 這類，M§101.3）；seek 是播放條的跳轉，會清掉
+            case "seekitem" when args.Length > 1 && double.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out var itemAt):
+                host.Player.Seek(itemAt, false, args.Length > 2 ? args[2] : null);
+                return Ok;
             case "toggle": host.Player.Toggle(); return Ok;
             case "tab" when args.Length > 1 && DetailTabs.Resolve(args[1]) is { } resolved:
                 main?.State.OpenTab(resolved.Tab, resolved.ExpandReview, resolved.ExpandNotes);
@@ -705,6 +709,7 @@ public static partial class ControlPipe
             ["player"] = new JsonObject
             {
                 ["loaded"] = host.Player.IsLoaded, ["mixing"] = host.Player.IsMixing, ["playing"] = host.Player.IsPlaying, ["time"] = host.Player.CurrentTime, ["duration"] = host.Player.Duration,
+                ["anchor"] = host.Player.Anchor ?? "",
             },
             ["topicRanges"] = new JsonArray([.. (main?.State.Detail is { Notes: { } topicNotes } topicDetail
                 ? MindMap.TopicRanges(topicNotes, Math.Max(host.Player.Duration, topicDetail.Meeting.DurationSeconds ?? 0), MindMap.TopicLabel(MeetingLanguages.Interface))

@@ -238,7 +238,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         content.Children.Add(title);
         if (entry.Item.Time.Length > 0)
         {
-            var time = Ui.Text(entry.Item.Time, Ui.C(13), color: Ui.Celadon, wrap: false);
+            var time = Ui.Text(entry.Item.Time, Ui.C(13), color: Ui.Secondary, wrap: false);   // 時間點一律灰色（R127.4）
             Grid.SetColumn(time, 1);
             content.Children.Add(time);
         }

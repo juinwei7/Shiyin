@@ -26,6 +26,10 @@ public readonly record struct NoteItemRef(NoteSection Section, int Index, int Su
         NoteSection.Person => "person",
         _ => "custom",
     };
+
+    /// <summary>播放器記住「正在播放哪一條」用的字串（M§101.2，同 Mac 的 NoteItemRef.anchor）：summary:3、topicPoint:1:2…</summary>
+    public string Anchor => Section is NoteSection.TopicPoint or NoteSection.Custom or NoteSection.Person
+        ? $"{SectionName}:{Index}:{Sub}" : $"{SectionName}:{Index}";
 }
 
 /// <summary>待確認的題目對應到紀錄的條目（R41.1、M§31.1，同 Mac 的 MeetingNotes.reviewLinks）：

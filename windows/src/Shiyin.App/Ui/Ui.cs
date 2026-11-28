@@ -45,6 +45,8 @@ public static class Ui
     public static Brush Secondary => HighContrast ? SystemBrush(Windows.UI.ViewManagement.UIElementType.WindowText) : Resource("TextFillColorSecondaryBrush", 0x5F, 0x5F, 0x5F, 0xC5, 0xC5, 0xC5);
     public static Brush Tertiary => HighContrast ? SystemBrush(Windows.UI.ViewManagement.UIElementType.WindowText) : Resource("TextFillColorTertiaryBrush", 0x8A, 0x8A, 0x8A, 0x9A, 0x9A, 0x9A);
     public static Brush CardBackground => HighContrast ? SystemBrush(Windows.UI.ViewManagement.UIElementType.Window) : Resource("CardBackgroundFillColorDefaultBrush", 0xFB, 0xFB, 0xFB, 0x2B, 0x2B, 0x2B);
+    /// <summary>卡片的框（紀錄的卡片，M§101.1）。對比主題時是文字的顏色（細框才分得出是一塊）</summary>
+    public static Brush CardStroke => HighContrast ? SystemBrush(Windows.UI.ViewManagement.UIElementType.WindowText) : Resource("CardStrokeColorDefaultBrush", 0xEB, 0xEB, 0xEB, 0x1C, 0x1C, 0x1C);
     /// <summary>淡淡的底色（滑過的按鈕、狀態條、「自動」的膠囊）。對比主題時透明（看得到視窗的底色）：系統色的底上再疊一層，字就不是系統色配系統色了</summary>
     public static Brush Subtle => HighContrast ? new SolidColorBrush(Microsoft.UI.Colors.Transparent) : Resource("SubtleFillColorSecondaryBrush", 0xEE, 0xEE, 0xEE, 0x33, 0x33, 0x33);
     /// <summary>圖形沒亮的部分（音量條沒亮的格子、引導還沒到的步驟、播放列的底線）：平常是 Subtle，對比主題時是停用的字的顏色（透明的話看不見）</summary>
@@ -568,22 +570,51 @@ public static class Ui
 
     /// <summary>
     /// 時間點：可以點的時候跳到錄音的那個位置播放（R4.2、R5.2）。at：實際的秒數（逐字稿的段落），
-    /// 不給時照顯示的時間跳（顯示的時間去掉了小數，24.4 秒的段落顯示 00:24，跳到 24.0 會落在上一段）
+    /// 不給時照顯示的時間跳（顯示的時間去掉了小數，24.4 秒的段落顯示 00:24，跳到 24.0 會落在上一段）。
+    /// 平常是灰字，正在播放的地方（active：從這一條紀錄播的、逐字稿正在播的那一段）才是強調色（R127.4、D215）
     /// </summary>
-    public static UIElement Time(string time, Action<double>? seek, double? at = null, double size = 13)
+    public static UIElement Time(string time, Action<double>? seek, double? at = null, double size = 13, bool active = false)
     {
         if (time.Length == 0) return new TextBlock();
         if (seek is not null && (at ?? TimeFormat.Seconds(time)) is double seconds)
         {
-            // 對比主題時照平台的超連結顏色（青瓷綠換成的反白顏色不是給超連結用的）
             var b = new HyperlinkButton { Content = time, Padding = new Thickness(0), FontSize = size };
-            if (!HighContrast) b.Foreground = Celadon;
+            SetTimeActive(b, active);
             ToolTipService.SetToolTip(b, Localization.L.F("從 %@ 開始播放", time));
             b.Click += (_, _) => seek(seconds);
             return b;
         }
         return Text(time, size, color: Secondary, wrap: false);
     }
+
+    /// <summary>
+    /// 時間點換成正在播放、不是正在播放的顏色（紀錄分頁點了別的時間點時就地換）。超連結按鈕的各狀態（滑過、按下）讀的主題資源一起換，
+    /// 不然滑過去又變回強調色。對比主題時正在播放的是反白的顏色，其他照平台的超連結顏色
+    /// </summary>
+    public static void SetTimeActive(UIElement element, bool active)
+    {
+        if (element is not HyperlinkButton b) return;
+        string[] keys = ["HyperlinkButtonForeground", "HyperlinkButtonForegroundPointerOver", "HyperlinkButtonForegroundPressed"];
+        if (HighContrast)
+        {
+            foreach (var key in keys) b.Resources.Remove(key);
+            if (active) b.Foreground = Celadon; else b.ClearValue(Control.ForegroundProperty);
+            return;
+        }
+        var color = active ? AccentText : Secondary;
+        b.Foreground = color;
+        foreach (var key in keys) b.Resources[key] = key.EndsWith("PointerOver", StringComparison.Ordinal) && !active ? Primary : color;
+    }
+
+    /// <summary>
+    /// 紀錄的卡片（M§101.1、R127.1）：圓角 12、內距左右 16、上下 12（跟著文字大小，R127.5），底和框是 WinUI 卡片的顏色。
+    /// 對比主題時沒有底色、一圈文字顏色的細框。Border 的框線佔內容寬度：裡面的欄位照內距算
+    /// </summary>
+    public static Border NotesCard(UIElement child) => new()
+    {
+        Child = child, Padding = new Thickness(C(16), C(12), C(16), C(12)), CornerRadius = new CornerRadius(12),
+        Background = HighContrast ? null : CardBackground, BorderBrush = CardStroke, BorderThickness = new Thickness(1),
+    };
 
     /// <summary>enabled：哪些選項能選（例如沒安裝的 CLI 不能選，R45.3）；沒給就全部能選</summary>
     public static ComboBox Combo<T>(IEnumerable<(T Value, string Label)> options, T selected, Action<T> changed, string? header = null, Func<T, bool>? enabled = null)

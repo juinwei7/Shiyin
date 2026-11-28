@@ -439,7 +439,9 @@ public sealed class TranscriptTab
             grid.BorderBrush = segment.Id == currentId ? Ui.Celadon : Ui.Primary;
             grid.BorderThickness = new Thickness(segment.LowConfidence ? 3 : 2, 2, 2, 2);
         }
-        var time = (FrameworkElement)Ui.Time(TimeFormat.String(segment.Start), host.Player.IsLoaded ? s => host.Player.Seek(s) : null, segment.Start, Ui.C(13));
+        // 正在播放的那一段，時間點用強調色（M§101.2、R127.4）；其他段灰字
+        var time = (FrameworkElement)Ui.Time(TimeFormat.String(segment.Start), host.Player.IsLoaded ? s => host.Player.Seek(s) : null, segment.Start, Ui.C(13),
+            active: segment.Id == currentId);
         time.HorizontalAlignment = HorizontalAlignment.Right;
         // 時間、說話者對齊第一行（同 Mac 的 firstTextBaseline）：預設是上下置中，長的段落、有校正建議時會對不齊
         time.VerticalAlignment = VerticalAlignment.Top;

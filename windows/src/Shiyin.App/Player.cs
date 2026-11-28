@@ -27,6 +27,18 @@ public sealed class Player : IDisposable
 
     public event Action? StateChanged;
 
+    /// <summary>從哪一條紀錄的時間點開始播的（M§101.2、R127.3）：那一條的時間點用強調色；其他地方跳轉、換錄音就清掉</summary>
+    public string? Anchor { get; private set; }
+    /// <summary>Anchor 變了（紀錄分頁就地換那兩列的樣子，不整頁重畫）</summary>
+    public event Action? AnchorChanged;
+
+    void SetAnchor(string? anchor)
+    {
+        if (Anchor == anchor) return;
+        Anchor = anchor;
+        AnchorChanged?.Invoke();
+    }
+
     public Player()
     {
         player.PlaybackSession.PlaybackStateChanged += (_, _) => StateChanged?.Invoke();
@@ -48,6 +60,7 @@ public sealed class Player : IDisposable
         var rate = Rate;
         DisposeMixed();
         loaded = path;
+        SetAnchor(null);
         if (mixChannels)
         {
             try { mixed = new Platform.MixedAudioSource(path); }
@@ -68,6 +81,7 @@ public sealed class Player : IDisposable
         Do(() => player.Source = null);
         DisposeMixed();
         loaded = null;
+        SetAnchor(null);
         StateChanged?.Invoke();
     }
 
@@ -77,9 +91,11 @@ public sealed class Player : IDisposable
         mixed = null;
     }
 
-    public void Seek(double seconds, bool play = true)
+    /// <summary>anchor：紀錄的條目按了自己的時間點（M§101.2）；其他的跳轉（播放條、逐字稿、鍵盤、議題帶）不給，會清掉</summary>
+    public void Seek(double seconds, bool play = true, string? anchor = null)
     {
         if (!IsLoaded) return;
+        SetAnchor(anchor);
         Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Max(0, seconds)));
         if (play) Do(player.Play);
     }
