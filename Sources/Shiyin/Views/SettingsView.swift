@@ -625,7 +625,7 @@ struct ProviderSettings: View {
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            .background(name == modelName ? Color.celadon.opacity(0.15) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                            .background(name == modelName ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 5))
                         }
                     }
                     .padding(6)

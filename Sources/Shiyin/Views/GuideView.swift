@@ -181,7 +181,7 @@ struct GuideView: View {
 
     private func shortcut(_ keys: String, _ action: String) -> some View {
         GridRow {
-            Text(keys).monospaced().foregroundStyle(Color.celadon)
+            Text(keys).monospaced().foregroundStyle(.primary)
             Text(action)
         }
     }
@@ -190,7 +190,7 @@ struct GuideView: View {
 private struct GuideTitleLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(spacing: 8) {
-            configuration.icon.foregroundStyle(Color.celadon).font(.body)
+            configuration.icon.foregroundStyle(.secondary).font(.body)
             configuration.title
         }
     }

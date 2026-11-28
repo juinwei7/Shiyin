@@ -66,7 +66,7 @@ struct ScreenRow: View {
         HStack(alignment: .top, spacing: compact ? 12 : 14) {
             Group {
                 if compact {
-                    Text(TimeFormat.string(at)).contentFont(.callout, monospacedDigit: true).foregroundStyle(Color.celadon)
+                    Text(TimeFormat.string(at)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
                 } else {
                     TimeButton(time: TimeFormat.string(at), seek: at)
                 }

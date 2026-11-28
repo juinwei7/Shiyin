@@ -11,6 +11,8 @@ final class Player {
     private(set) var isLoaded = false
     /// 倍速（R8.2）
     private(set) var rate: Float = 1
+    /// 從哪一條紀錄的時間點開始播的（design §101.2、R127.3）：那一條的時間點用強調色；其他地方跳轉就清掉
+    private(set) var anchor: String?
 
     @ObservationIgnored private var player: AVPlayer?
     @ObservationIgnored private var observer: Any?
@@ -62,6 +64,7 @@ final class Player {
         duration = 0
         isPlaying = false
         isLoaded = false
+        anchor = nil
     }
 
     #if DEBUG
@@ -88,8 +91,9 @@ final class Player {
         isPlaying = player.rate > 0
     }
 
-    func seek(to seconds: Double, play: Bool = true) {
+    func seek(to seconds: Double, play: Bool = true, anchor: String? = nil) {
         guard let player else { return }
+        if self.anchor != anchor { self.anchor = anchor }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)

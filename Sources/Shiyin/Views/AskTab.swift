@@ -140,7 +140,7 @@ struct QuestionView: View {
                                     } label: {
                                         Text("\(meetingTitle?(id) ?? String(localized: "會議")) \(citation.time)")
                                             .contentFont(.callout, monospacedDigit: true)
-                                            .foregroundStyle(Color.celadon)
+                                            .foregroundStyle(.secondary)
                                     }
                                     .buttonStyle(.plain)
                                     .help("打開這場會議，從 \(citation.time) 開始")
@@ -154,7 +154,7 @@ struct QuestionView: View {
                                     Button(citation.time) { onCitation(citation.time) }
                                         .buttonStyle(.plain)
                                         .contentFont(.callout, monospacedDigit: true)
-                                        .foregroundStyle(Color.celadon)
+                                        .foregroundStyle(.secondary)
                                         .help("從 \(citation.time) 開始播放")
                                 }
                                 Text(citation.quote).contentFont(.callout).foregroundStyle(.secondary).lineLimit(2).meetingText()

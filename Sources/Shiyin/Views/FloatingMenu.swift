@@ -411,18 +411,32 @@ struct FloatingMenuLabelButton: View {
     let title: String
     let systemImage: String
     var help: String?
+    /// 只放圖示（編輯列，design §102.4）；title 給輔助使用
+    var iconOnly = false
     let entries: () -> [MenuEntry]
     @State private var box = MenuAnchorBox()
+    @State private var hovering = false
 
     var body: some View {
         Button {
             if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
         } label: {
-            Label(title, systemImage: systemImage).background(MenuAnchor(box: box))
+            if iconOnly {
+                Image(systemName: systemImage)
+                    .font(.system(size: 15, weight: .light))
+                    .frame(width: 26, height: 26)
+                    .background(hovering ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                    .background(MenuAnchor(box: box))
+            } else {
+                Label(title, systemImage: systemImage).background(MenuAnchor(box: box))
+            }
         }
         .buttonStyle(.borderless)
-        .foregroundStyle(Color.celadon)
+        .foregroundStyle(.secondary)   // 不用強調色（R128.6）
+        .onHover { hovering = $0 }
         .help(help ?? "")
+        .accessibilityLabel(Text(title))
     }
 }
 

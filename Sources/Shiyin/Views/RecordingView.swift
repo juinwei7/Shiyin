@@ -297,7 +297,7 @@ struct RecordingPanel: View {
                             ForEach(screens) { ScreenRow(screen: $0, compact: true) }
                         }
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(Color.celadon)
+                            Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
                                 .frame(width: 52 * scale, alignment: .trailing)
                             Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).meetingText()
                             if starred.contains(line.id) {

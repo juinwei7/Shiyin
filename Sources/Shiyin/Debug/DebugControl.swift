@@ -923,6 +923,8 @@ enum DebugControl {
         case "systempermission":   // systempermission <denied|granted|notDetermined|real>：蓋掉查到的「錄製系統音訊」權限（design §51.1）
             SystemAudioPermission.debugOverride = SystemAudioPermission(rawValue: args[1])
         case "seek": model.player.seek(to: Double(args[1]) ?? 0, play: args.count > 2 && args[2] == "play")
+        case "seekitem":   // seekitem <秒> <anchor>：等於按了紀錄某一條的時間點（anchor 是 summary:0、topicPoint:1:2、topic:0 這類，design §101.3）
+            model.player.seek(to: Double(args[1]) ?? 0, play: false, anchor: args.count > 2 ? args[2] : nil)
         case "rate": model.player.setRate(Float(args[1]) ?? 1)
         case "playvolume": model.player.setVolume(Float(args[1]) ?? 1)   // playvolume <0～1>（design §49.3）
         case "toggle": model.player.toggle()
@@ -1468,7 +1470,7 @@ enum DebugControl {
             // 我的聲音（design §56.3）
             "selfPerson": ((try? model.db.enrollment()) ?? nil).map { ["id": $0.personId, "name": $0.name, "createdAt": $0.createdAt] } as Any,
             "remindersAccess": Reminders.store.access.rawValue,
-            "player": ["loaded": model.player.isLoaded, "playing": model.player.isPlaying,
+            "player": ["loaded": model.player.isLoaded, "playing": model.player.isPlaying, "anchor": model.player.anchor ?? "",
                        "time": model.player.currentTime, "duration": model.player.duration, "rate": model.player.rate,
                        "mixing": model.player.isMixing,
                        "mix": ChannelMix.stats.withLock { ["frames": $0.frames, "sourcePeaks": $0.sourcePeaks, "mixedPeak": $0.mixedPeak] }],

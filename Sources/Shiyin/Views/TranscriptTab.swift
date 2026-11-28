@@ -455,7 +455,8 @@ struct TranscriptTab: View {
         let isCurrent = segment.id == currentSegmentId
         let isHighlighted = segment.id == model.highlightSegment
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            TimeButton(time: TimeFormat.string(segment.start), seek: segment.start)
+            // 正在播放的那一段，時間點用強調色（design §101.2）
+            TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: isCurrent)
                 .frame(width: 58 * scale, alignment: .trailing)
             if let idx = segment.speaker {
                 Button {

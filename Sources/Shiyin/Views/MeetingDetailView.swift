@@ -34,26 +34,27 @@ struct MeetingDetailView: View {
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 內容的字形、標題字型（design §18.6）
         .contentTextScale()   // 會議內容的文字大小（design §38.5）
+        // 文字按鈕、連結用一般的字色；青瓷綠只給正在播放這類狀態，各自明寫（design §102.5、R128.6）
+        .tint(Color.primary)
         .navigationTitle(detail.meeting.displayTitle)
         .toolbar {
+            // 工具列不畫玻璃膠囊、分頁是文字按鈕（design §102.1、R128.1）
             if !isRecordingThis {
                 ToolbarItem(placement: .principal) {
-                    Picker("分頁", selection: $model.tab) {
-                        ForEach(DetailTab.allCases) { tab in Text(tab.label).tag(tab) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .frame(width: 300)
+                    ToolbarTabs(selection: $model.tab)
                 }
+                .sharedBackgroundVisibility(.hidden)
                 // 垃圾桶裡的會議不能操作
                 if !isTrashed {
                     // 匯出放在「更多」左邊，看得到（R60、design §38.6）
                     ToolbarItem(placement: .primaryAction) {
                         ExportMenu()
                     }
+                    .sharedBackgroundVisibility(.hidden)
                     ToolbarItem(placement: .primaryAction) {
                         MoreMenu(detail: detail)
                     }
+                    .sharedBackgroundVisibility(.hidden)
                 }
             }
             SettingsToolbarItem()
@@ -77,20 +78,21 @@ struct MeetingHeader: View {
                     .contentTitleFont(26)
                     .textSelection(.enabled)
                     .lineLimit(2)
-                Button("編輯") { editing = true }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.celadon)
-                    .font(.callout)
-                    // 同其他彈窗的樣子（R106、design §80）
-                    .sheet(isPresented: $editing) {
-                        EditInfoForm(meeting: meeting) { editing = false }
+                // 灰色的鉛筆、分享圖示（design §102.2、R128.2）
+                HStack(spacing: 2) {
+                    QuietIconButton(systemImage: "pencil", label: String(localized: "編輯"),
+                                    help: String(localized: "編輯會議資訊（名稱、日期、與會者…）")) { editing = true }
+                        // 同其他彈窗的樣子（R106、design §80）
+                        .sheet(isPresented: $editing) {
+                            EditInfoForm(meeting: meeting) { editing = false }
+                        }
+                    // 分享（R125.1）：透過企業伺服器或用檔案
+                    QuietIconButton(systemImage: "person.badge.plus", label: String(localized: "分享"),
+                                    help: String(localized: "傳給同事、建立連結，或存成 .shiyin 用 AirDrop、Mail 傳")) {
+                        model.shareTarget = ShareTarget(meetingId: meeting.id!)
                     }
-                // 分享（R125.1）：透過企業伺服器或用檔案
-                Button("分享") { model.shareTarget = ShareTarget(meetingId: meeting.id!) }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(Color.celadon)
-                    .font(.callout)
-                    .help("傳給同事、建立連結，或存成 .shiyin 用 AirDrop、Mail 傳")
+                }
+                .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
                 Spacer(minLength: 0)
             }
             // 分享的狀態（D212）：打開會議頁時問一次伺服器；沒分享過不會連網
@@ -176,7 +178,8 @@ struct MeetingHeader: View {
             if detail.speakerSources[idx] == "voiceprint" {
                 AutoSpeakerName(idx: idx, name: name, others: detail.speakerCandidates[idx] ?? [])
             } else {
-                Button { startRenaming(idx) } label: { Text(name).foregroundStyle(Color.speaker(idx)) }
+                // 名字是灰字，說話者的顏色只留在頭像（design §102.2、R128.3）
+                Button { startRenaming(idx) } label: { Text(name) }
                     .buttonStyle(.plain)
                     .help("重新命名「\(name)」，整場的逐字稿和會議紀錄都會跟著改")
                     .contextMenu { speakerMenu(idx) }   // 按鈕會吃掉右鍵，要掛在按鈕本身
@@ -280,14 +283,44 @@ struct MeetingHeader: View {
                   : String(localized: "\(template)・\(meeting.meetingLanguage.name)"),
                   systemImage: "slider.horizontal.3")
         }
-        // 沒有框：跟資訊列同一層，不比標題搶眼（design §59）
+        // 沒有框：跟資訊列同一層，不比標題搶眼（design §59）；灰字（design §102.2）
         .menuStyle(.borderlessButton)
+        .tint(.secondary)
         .fixedSize()
         .help(recordingThis
               ? String(localized: "範本、會議語言、大約幾個人。人多、吵雜或手機放在桌上錄音時，先告訴拾音大約幾個人，說話者會分得比較準")
               : String(localized: "範本和會議語言。換了之後，從「更多 → 重新處理」重新轉錄或重新整理會議紀錄"))
         // 會議的參考文件（design §39.4）：垃圾桶裡的會議不放
-        if meeting.deletedAt == nil { DocumentsMenu(detail: detail) }
+        if meeting.deletedAt == nil { DocumentsMenu(detail: detail).tint(.secondary) }
+    }
+}
+
+/// 工具列中間的分頁（design §102.1、R128.1）：文字按鈕，選到的有淡灰底、字照常的顏色，不用分段控制和強調色
+struct ToolbarTabs: View {
+    @Binding var selection: DetailTab
+    @State private var hovered: DetailTab?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(DetailTab.allCases) { tab in
+                let selected = tab == selection
+                Button { selection = tab } label: {
+                    Text(tab.label)
+                        .font(.system(size: 13))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 26)
+                        .background(selected ? Color.primary.opacity(0.09) : hovered == tab ? Color.primary.opacity(0.05) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 8))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? tab : (hovered == tab ? nil : hovered) }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("分頁"))
     }
 }
 
@@ -635,10 +668,11 @@ private struct AutoSpeakerName: View {
                 Divider()
                 Button("不是\(name)（不知道是誰）") { model.rejectVoiceprintMatch(idx) }
             } label: {
-                Text(name).foregroundStyle(Color.speaker(idx))
+                Text(name)
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
+            .tint(.secondary)   // 名字是灰字，顏色只在頭像（R128.3）
             .fixedSize()
             // 選單按鈕在畫面上只畫標題的文字（標籤裡的背景會被拿掉），「自動」標記要放在選單外面
             Text("自動")
