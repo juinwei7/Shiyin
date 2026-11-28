@@ -3829,8 +3829,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 106.4 DEBUG、驗證
 
-- `shiyinctl livetranslate on|off`；`state` 多 `liveTranslation`（`available`、`status`、`translated`（翻好的句數）、`pending`）。`-debugFakeTranslation YES`：不叫系統，譯文是「[譯] 原文」（測佇列、畫面）。
-- 驗證：DEBUG 版（`-transcriptionEngine breeze`）英文介面以外的設定：中文介面、英文會議，`record-sim` AMI 的英文錄音 1 倍速，`livetranslate on`，`state` 的 `translated` 一直增加、`windowshot` 截錄音畫面（譯文在原文下面）；語言包沒裝時看 `needsDownload`（下載確認是系統的視窗，請使用者按）；`record-sim` 4 倍速時 `pending` 不超過 30、主執行緒不卡（`metrics` 的 `maxMainGapMs`）。
+- 開關用啟動參數 `-liveTranslation YES`（只在這次有效，不改共用的設定）；`state` 多 `liveTranslation`（`enabled`、`available`、`status`、`translated`（翻好的句數）、`pending`）。`-debugFakeTranslation YES`：不叫系統，譯文是「[譯] 原文」（測佇列、畫面）。
+- 驗證：DEBUG 版（`-transcriptionEngine system`，停止後的轉錄輕）中文介面、英文會議（`-defaultMeetingLanguage en`）、`-liveTranslation YES`，`record-sim` 英文錄音（`say` 合成）1 倍速，`state` 的 `translated` 一直增加，截錄音畫面（譯文在原文下面）；停止錄音後 `status` 回到 `unavailable`、譯文清掉；`record-sim` 4 倍速時 `pending` 不超過 30、開關翻譯的 `maxMainGapMs` 比一比（錄音開始 15 秒後歸零再量）。語言包沒裝時看 `needsDownload`（下載確認是系統的視窗，請使用者按）。
 
 ## 107. 問所有會議寫出查了什麼（R133）
 

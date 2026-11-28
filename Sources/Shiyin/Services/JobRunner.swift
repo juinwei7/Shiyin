@@ -16,6 +16,7 @@ enum AppSettings {
     static let echoCancellationKey = "echoCancellation"
     static let correctTranscriptKey = "correctTranscript"
     static let liveTranscriptionKey = "liveTranscription"
+    static let liveTranslationKey = "liveTranslation"   // 即時逐字稿翻譯成介面語言（design §106、R132.4），預設關
     static let autoDetectLanguageKey = "autoDetectLanguage"
     static let recordSourceKey = "recordSource"          // mic / system / both
     static let inputDeviceKey = "inputDeviceUID"
@@ -107,6 +108,8 @@ enum AppSettings {
     /// 轉錄完先找出可能聽錯的字（design §17.4）；評估後預設開啟（§17.6）
     static var correctTranscript: Bool { flag(correctTranscriptKey, default: true) }
     static var liveTranscription: Bool { flag(liveTranscriptionKey, default: true) }
+    static var liveTranslation: Bool { flag(liveTranslationKey, default: false) }
+    static func setLiveTranslation(_ on: Bool) { d.set(on, forKey: liveTranslationKey) }
     /// 錄音開始後自動偵測主要語言（design §18.8、R16）
     static var autoDetectLanguage: Bool { flag(autoDetectLanguageKey, default: true) }
     static var recordSource: String { d.string(forKey: recordSourceKey) ?? "mic" }

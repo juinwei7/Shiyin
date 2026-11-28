@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// 錄音中的畫面（design §5.4、R2）：即時逐字稿＋我的筆記＋重點
 struct RecordingPanel: View {
@@ -119,7 +120,11 @@ struct RecordingPanel: View {
             Divider()
             // 不用 HSplitView：它在 NavigationSplitView 裡會把內容撐到視窗的預設寬度，視窗窄的時候左右被切掉
             HStack(spacing: 0) {
-                Isolated { liveTranscript(recorder) }
+                VStack(spacing: 0) {
+                    // 「翻譯成中文」（R132、design §106.3）：會議語言跟介面語言不同、系統能翻時才有
+                    LiveTranslationBar(recorder: recorder)
+                    Isolated { liveTranscript(recorder) }
+                }
                     .frame(minWidth: 300, maxWidth: .infinity)
                     // 拖進來的圖片是這個時間點的畫面（design §83.3）；其他檔案照主視窗的規則（參考文件、匯入）
                     .dropDestination(for: URL.self) { urls, _ in
@@ -285,6 +290,8 @@ struct RecordingPanel: View {
         let starred = Set(detail.bookmarks.compactMap { mark in recorder.liveLines.last(where: { $0.start <= mark.time })?.id })
         // 截好的畫面插在當下的位置（選了「插在即時逐字稿裡」，design §83.4）
         let placement = ScreenPlacement.place(detail.screens, starts: recorder.liveLines.map(\.start))
+        // 翻好的句子（R132.1）：一句翻完才變一次
+        let translations = model.liveTranslator.translations
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -296,12 +303,23 @@ struct RecordingPanel: View {
                         if let screens = placement.before[index] {
                             ForEach(screens) { ScreenRow(screen: $0, compact: true) }
                         }
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
-                                .frame(width: 52 * scale, alignment: .trailing)
-                            Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).meetingText()
-                            if starred.contains(line.id) {
-                                Image(systemName: "star.fill").foregroundStyle(Color.signal).contentFont(.caption)
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
+                                    .frame(width: 52 * scale, alignment: .trailing)
+                                Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).meetingText()
+                                if starred.contains(line.id) {
+                                    Image(systemName: "star.fill").foregroundStyle(Color.signal).contentFont(.caption)
+                                }
+                            }
+                            // 翻譯在原文下面，灰色、小一號，跟原文同一個起點（design §106.3）
+                            if let translation = translations[line.id] {
+                                Text(translation)
+                                    .contentFont(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .padding(.leading, 52 * scale + 12)
                             }
                         }
                         .id(line.id)
@@ -675,5 +693,54 @@ struct StopTimerSheet: View {
     private func save(_ time: (hour: Int, minute: Int)) {
         model.setStopTimer(StopTimer.next(hour: time.hour, minute: time.minute, after: Date()))
         dismiss()
+    }
+}
+
+/// 即時逐字稿上方的「翻譯成中文」（R132.1、design §106.3）。開關、翻譯的開始和結束、新的句子都在這個小元件裡看，
+/// 錄音畫面不會跟著每一句重算（design §21.12）
+struct LiveTranslationBar: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.liveTranslationKey) private var on = false
+    let recorder: Recorder
+
+    var body: some View {
+        let translator = model.liveTranslator
+        VStack(spacing: 0) {
+            if LiveTranslator.pair(for: recorder.language) != nil && translator.status != .unavailable {
+                HStack(spacing: 10) {
+                    Spacer(minLength: 0)
+                    if case .failed(let reason) = translator.status {
+                        Text("翻譯暫時無法使用：\(reason)").lineLimit(1).truncationMode(.tail)
+                    } else if on && translator.downloadConfiguration != nil {
+                        Text("正在準備翻譯的語言…")
+                    }
+                    Toggle("翻譯成\(LiveTranslator.targetName)", isOn: $on)
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .help("在這台 Mac 上用系統的翻譯，每一句定稿後在下面加一行翻譯；翻譯不會存起來")
+                }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: recorder.language) { await translator.start(language: recorder.language, enabled: on) }
+        .onChange(of: on) { _, value in
+            translator.setEnabled(value)
+            if value { translator.enqueue(recorder.liveLines) }
+        }
+        .onChange(of: recorder.liveLines.count) { _, _ in translator.enqueue(recorder.liveLines) }
+        // 語言還沒下載：打開開關時跳出系統的下載確認（design §106.2）
+        .translationTask(translator.downloadConfiguration) { session in
+            do {
+                try await session.prepareTranslation()
+                translator.downloadFinished(true)
+            } catch {
+                translator.downloadFinished(false)
+            }
+        }
+        .onDisappear { translator.stop() }
     }
 }
