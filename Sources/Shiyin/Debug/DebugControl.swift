@@ -910,9 +910,10 @@ enum DebugControl {
                 }
             }
         case "enrolldelete": model.deleteEnrollment()
-        case "sidebar":   // sidebar people|meetings：側欄的「會議｜人物」（design §60.2）
-            model.sidebarMode = args.count > 1 && args[1] == "people" ? .people : .meetings
+        case "sidebar":   // sidebar people|meetings|glossary：側欄的「所有會議／人物／詞彙」（design §60.2、§103）
+            model.sidebarMode = args.count > 1 ? SidebarMode(rawValue: args[1]) ?? .meetings : .meetings
             model.reloadPeopleOverview()
+        case "openglossary": model.showGlossary()   // 等於按設定頁的「打開詞彙表」（design §103）
         case "person":   // person <人的 id>：側欄切到人物、選這個人
             model.sidebarMode = .people
             model.reloadPeopleOverview()
@@ -1883,7 +1884,7 @@ enum DebugControl {
         case "export":
             content = AnyView(ExportSheet())
         case "glossary":
-            content = AnyView(GlossarySettings().frame(width: 560, height: 420))
+            content = AnyView(GlossaryEditor().frame(width: 560, height: 420))
         case "recording":
             guard let detail = model.detail else { return }
             content = AnyView(RecordingPanel(detail: detail).frame(width: 900, height: 520))

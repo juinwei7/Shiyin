@@ -1040,6 +1040,23 @@
         }
       }
     },
+    "%lld 個詞": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 个词"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld terms"
+          }
+        }
+      }
+    },
     "%lld 場": {
       "extractionState": "manual",
       "localizations": {
@@ -5877,6 +5894,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "公司（%@）"
+          }
+        }
+      }
+    },
+    "共 %lld 個詞": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共 %lld 个词"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld terms"
           }
         }
       }
@@ -12919,6 +12953,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开设置"
+          }
+        }
+      }
+    },
+    "打開詞彙表": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开词汇表"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Glossary"
           }
         }
       }
@@ -24080,6 +24131,23 @@
         }
       }
     },
+    "詞彙表在主視窗側欄的「詞彙」，可以新增、分群組、匯入匯出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词汇表在主窗口侧边栏的“词汇”，可以添加、分群组、导入导出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The glossary is under “Glossary” in the main window’s sidebar, where you can add terms, group them, and import or export."
+          }
+        }
+      }
+    },
     "試聽": {
       "extractionState": "manual",
       "localizations": {
@@ -27662,6 +27730,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有设置更新网址"
+          }
+        }
+      }
+    },
+    "還沒有詞彙": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有词汇"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No terms yet"
           }
         }
       }
