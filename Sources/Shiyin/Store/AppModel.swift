@@ -228,6 +228,8 @@ final class AppModel {
     let models = ModelStore()
     let player = Player()
     let recorder = Recorder()
+    /// 即時逐字稿翻譯（design §106、R132）
+    let liveTranslator = LiveTranslator()
     let notifier = Notifier()
     let updater = Updater()
 

@@ -9384,6 +9384,23 @@
         }
       }
     },
+    "在這台 Mac 上用系統的翻譯，每一句定稿後在下面加一行翻譯；翻譯不會存起來": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这台 Mac 上用系统的翻译，每一句定稿后在下面加一行翻译；翻译不会存起来"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translates on this Mac with the system's translation. Each finished line gets a translation below it. Translations aren't saved"
+          }
+        }
+      }
+    },
     "在這裡分成兩場": {
       "extractionState": "manual",
       "localizations": {
@@ -18988,6 +19005,23 @@
         }
       }
     },
+    "正在準備翻譯的語言…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在准备翻译的语言…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparing translation languages…"
+          }
+        }
+      }
+    },
     "正在產生精簡版 %lld%%": {
       "extractionState": "manual",
       "localizations": {
@@ -23442,6 +23476,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Group name"
+          }
+        }
+      }
+    },
+    "翻譯成%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译成%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate to %@"
+          }
+        }
+      }
+    },
+    "翻譯暫時無法使用：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译暂时无法使用：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation isn't available right now: %@"
           }
         }
       }
