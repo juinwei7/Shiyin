@@ -3056,19 +3056,19 @@
         }
       }
     },
-    "每一種東西都可以直接改：側欄的會議、資料夾、人物按右鍵，或滑鼠移上去時右邊的「⋯」；選到時按 Enter 或 F2 重新命名、按 Delete 刪除。會議紀錄的每一條按兩下就能改，按右鍵可以刪掉那一條（改錯了按紀錄分頁「編輯」旁的「復原上一版」）。會議頁上方的說話者點名字就能重新命名。": {
+    "每一種東西都可以直接改：側欄的會議、資料夾、人物按右鍵，或滑鼠移上去時右邊的「⋯」；選到時按 Enter 或 F2 重新命名、按 Delete 刪除。會議紀錄的每一條按兩下就能改，按右鍵可以刪掉那一條（改錯了按紀錄分頁鉛筆旁的「復原上一版」圖示）。會議頁上方的說話者點名字就能重新命名。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You can change anything in place: right-click a meeting, folder or person in the sidebar, or use the “⋯” that appears when you hover; with one selected, press Enter or F2 to rename it or Delete to delete it. Double-click any item in the meeting notes to edit it, or right-click to delete it (if you make a mistake, use Restore previous version next to Edit on the Notes tab). Click a speaker’s name at the top of a meeting to rename them."
+            "value": "You can change anything in place: right-click a meeting, folder or person in the sidebar, or use the “⋯” that appears when you hover; with one selected, press Enter or F2 to rename it or Delete to delete it. Double-click any item in the meeting notes to edit it, or right-click to delete it (if you make a mistake, use the Restore previous version icon next to the pencil on the Notes tab). Click a speaker’s name at the top of a meeting to rename them."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "每一种东西都可以直接改：侧边栏的会议、文件夹、人物按右键，或鼠标移上去时右边的“⋯”；选到时按 Enter 或 F2 重新命名、按 Delete 删除。会议记录的每一条按两下就能改，按右键可以删掉那一条（改错了按记录标签页“编辑”旁的“恢复上一版”）。会议页上方的说话者点名字就能重新命名。"
+            "value": "每一种东西都可以直接改：侧边栏的会议、文件夹、人物按右键，或鼠标移上去时右边的“⋯”；选到时按 Enter 或 F2 重新命名、按 Delete 删除。会议记录的每一条按两下就能改，按右键可以删掉那一条（改错了按记录标签页铅笔旁的“恢复上一版”图标）。会议页上方的说话者点名字就能重新命名。"
           }
         }
       }
