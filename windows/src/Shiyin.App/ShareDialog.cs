@@ -40,6 +40,11 @@ public sealed class ShareDialog
     /// <summary>「用 email 寄出」那一頁（R125.11）：沒有伺服器的分享時一直是這一頁</summary>
     bool emailPage;
     readonly HashSet<EmailAttachment> emailItems;
+    /// <summary>正在做附件（關掉對話框時一起取消，做完也不開郵件程式）</summary>
+    bool emailing;
+    /// <summary>打開時算一次：有沒有會議紀錄、.shiyin 那一項的字（錄音的大小）</summary>
+    readonly bool hasNotes;
+    readonly string packageLabel;
     /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享、附件太大</summary>
     (string Title, string Message, string Action, bool Destructive, Action Run)? confirm;
     int lookupVersion;
@@ -57,6 +62,9 @@ public sealed class ShareDialog
         host = window.Host;
         this.meetingId = meetingId;
         emailItems = host.Controller.SavedEmailItems;
+        var meeting = host.Db.Meeting(meetingId);
+        hasNotes = !string.IsNullOrEmpty(meeting?.Notes);
+        packageLabel = PackageLabel(meeting);
         var title = L.F("分享「%@」", host.Db.Meeting(meetingId)?.DisplayTitle ?? "");
         sheet = new SheetDialog(window, title, 472, 16);
         draftBox = Sheet.TextField("", L.T("同事的信箱"));
@@ -94,6 +102,7 @@ public sealed class ShareDialog
         try { await dialog.sheet.Show(); }
         finally
         {
+            if (dialog.emailing) dialog.host.Controller.CancelShare();
             dialog.host.Controller.SharesChanged -= Changed;
             if (Current == dialog) Current = null;
         }
@@ -167,19 +176,18 @@ public sealed class ShareDialog
 
     // MARK: 用 email 寄出（R125.11、M§99.4）
 
-    bool HasNotes => !string.IsNullOrEmpty(host.Db.Meeting(meetingId)?.Notes);
-    bool Available(EmailAttachment item) => item == EmailAttachment.Shiyin || HasNotes;
+    bool Available(EmailAttachment item) => item == EmailAttachment.Shiyin || hasNotes;
     HashSet<EmailAttachment> ChosenAttachments => [.. emailItems.Where(Available)];
 
     void EmailView()
     {
-        var meeting = host.Db.Meeting(meetingId);
         var column = Ui.Column(6,
             Sheet.Label(L.T("用 email 寄出")),
             Ui.Text(L.T("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。"), 12, color: Ui.Tertiary));
         foreach (var item in Enum.GetValues<EmailAttachment>())
         {
-            var box = Check(EmailLabel(item, meeting), emailItems.Contains(item) && Available(item), on =>
+            var box = Check(item switch { EmailAttachment.Pdf => L.T("會議紀錄（PDF）"), EmailAttachment.Docx => L.T("會議紀錄（Word）"), _ => packageLabel },
+                emailItems.Contains(item) && Available(item), on =>
             {
                 if (on) emailItems.Add(item); else emailItems.Remove(item);
                 host.Controller.SavedEmailItems = emailItems;
@@ -188,7 +196,7 @@ public sealed class ShareDialog
             box.IsEnabled = Available(item);
             column.Children.Add(box);
         }
-        if (!HasNotes) column.Children.Add(Ui.Text(L.T("這場還沒有會議紀錄"), 12, color: Ui.Secondary));
+        if (!hasNotes) column.Children.Add(Ui.Text(L.T("這場還沒有會議紀錄"), 12, color: Ui.Secondary));
         body.Children.Add(column);
         body.Children.Add(Ui.Link(L.T("存成檔案或用其他方式分享…"), () =>
         {
@@ -197,13 +205,8 @@ public sealed class ShareDialog
         }));
     }
 
-    string EmailLabel(EmailAttachment item, Meeting? meeting)
+    string PackageLabel(Meeting? meeting)
     {
-        switch (item)
-        {
-            case EmailAttachment.Pdf: return L.T("會議紀錄（PDF）");
-            case EmailAttachment.Docx: return L.T("會議紀錄（Word）");
-        }
         if (meeting is null || !host.Paths.HasAudio(meeting)) return L.T("整場會議（.shiyin，對方有拾音才能匯入）");
         try { return L.F("整場會議（.shiyin，約 %@，對方有拾音才能匯入）", Shiyin.Services.Capture.Recorder.ByteCount(new FileInfo(host.Paths.AudioPath(meeting)).Length)); }
         catch (IOException) { return L.T("整場會議（.shiyin，對方有拾音才能匯入）"); }
@@ -220,7 +223,12 @@ public sealed class ShareDialog
             var meeting = host.Db.Meeting(meetingId);
             if (meeting is null || items.Count == 0) return;
             Rebuild();
-            if (await controller.PrepareEmail(meetingId, items) is not { } prepared)
+            emailing = true;
+            var prepared = await controller.PrepareEmail(meetingId, items);
+            emailing = false;
+            // 做附件時關掉了對話框（取消、✕、Esc）：不開郵件程式
+            if (Current != this) return;
+            if (prepared is not { } ready)
             {
                 Rebuild();
                 return;
@@ -229,11 +237,11 @@ public sealed class ShareDialog
             void Send()
             {
                 sheet.Close();
-                _ = MailCompose.Compose(window, subject, text, prepared.Files);
+                _ = MailCompose.Compose(window, subject, text, ready.Files);
             }
-            if (prepared.Bytes > EmailDraft.WarnBytes)
+            if (ready.Bytes > EmailDraft.WarnBytes)
             {
-                confirm = (L.F("附件有 %@，很多信箱收不了超過 20 MB 的信", Shiyin.Services.Capture.Recorder.ByteCount(prepared.Bytes)),
+                confirm = (L.F("附件有 %@，很多信箱收不了超過 20 MB 的信", Shiyin.Services.Capture.Recorder.ByteCount(ready.Bytes)),
                     L.T("可以不附 .shiyin（錄音在裡面），或用公司的伺服器分享。"), L.T("照樣寫 email"), false, () => { confirm = null; Send(); });
                 Rebuild();
                 return;
@@ -498,7 +506,7 @@ public sealed class ShareDialog
             var write = Sheet.Pill(L.T("寫 email…"), Sheet.Kind.Primary, click: WriteEmail);
             write.IsEnabled = !busy && ChosenAttachments.Count > 0;
             sheet.Primary = write;
-            return Sheet.Buttons(back, Sheet.Pill(L.T("取消"), click: sheet.Close), write);
+            return Sheet.Buttons(back, Sheet.Pill(L.T("取消"), click: () => { if (emailing) controller.CancelShare(); sheet.Close(); }), write);
         }
         var file = Ui.Link(L.T("用 email 寄出…"), () => { emailPage = true; Rebuild(); });
         file.VerticalAlignment = VerticalAlignment.Center;

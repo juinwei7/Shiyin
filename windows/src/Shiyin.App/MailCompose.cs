@@ -45,13 +45,24 @@ public static class MailCompose
     /// <summary>開新郵件；MAPI 不行時開分享視窗（選 Outlook 或郵件）</summary>
     public static async Task Compose(MainWindow window, string subject, string body, IReadOnlyList<string> files)
     {
-        if (HasMapiClient())
+        try
         {
-            var result = await SendMail(subject, body, files);
-            if (result is SuccessSuccess or MapiUserAbort) return;
-            Log.Info($"MAPI failed ({result}); using the share sheet");
+            if (HasMapiClient())
+            {
+                var result = await SendMail(subject, body, files);
+                if (result is SuccessSuccess or MapiUserAbort) return;
+                Log.Info($"MAPI failed ({result}); using the share sheet");
+            }
+            await Share.Files(window, files, subject);
         }
-        await Share.Files(window, files, subject);
+        catch (Exception e)
+        {
+            // 分享視窗也打不開（例如檔案被鎖住）：打開附件的資料夾，讓使用者自己拖進郵件（同 Mac 找不到郵件 app 時）
+            Log.Error($"compose email failed: {e.GetType().Name} 0x{e.HResult:X8}");
+            if (files.Count > 0 && Path.GetDirectoryName(files[0]) is { } folder)
+                _ = Windows.System.Launcher.LaunchFolderPathAsync(folder);
+            window.ShowError(Shiyin.Localization.L.T("找不到郵件 app，附件在這個資料夾，可以拖進郵件裡"));
+        }
     }
 
     /// <summary>
@@ -62,12 +73,18 @@ public static class MailCompose
     {
         try
         {
+            // 預設的郵件程式：使用者自己設的（HKCU）優先；那個程式的 DLLPath 常常只登錄在 HKLM（傳統 Outlook 就是），兩邊都找
+            string? name = null;
             foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
             {
                 using var clients = root.OpenSubKey(@"Software\Clients\Mail");
-                if (clients?.GetValue(null) is not string { Length: > 0 } name) continue;
-                using var client = clients.OpenSubKey(name);
-                return client?.GetValue("DLLPath") is string { Length: > 0 } || client?.GetValue("DLLPathEx") is string { Length: > 0 };
+                if (clients?.GetValue(null) is string { Length: > 0 } value) { name = value; break; }
+            }
+            if (name is null) return false;
+            foreach (var root in new[] { Registry.CurrentUser, Registry.LocalMachine })
+            {
+                using var client = root.OpenSubKey($@"Software\Clients\Mail\{name}");
+                if (client?.GetValue("DLLPath") is string { Length: > 0 } || client?.GetValue("DLLPathEx") is string { Length: > 0 }) return true;
             }
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }

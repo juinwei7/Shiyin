@@ -457,6 +457,8 @@ extension AppModel {
             errorMessage = error.localizedDescription
             return false
         }
+        // 做附件時關掉了分享視窗（取消、✕、Esc）：不問、不開郵件 app
+        if Task.isCancelled { return false }
         let bytes = files.reduce(Int64(0)) { $0 + (((try? FileManager.default.attributesOfItem(atPath: $1.path))?[.size] as? NSNumber)?.int64Value ?? 0) }
         if bytes > EmailDraft.warnBytes {
             let alert = NSAlert()
