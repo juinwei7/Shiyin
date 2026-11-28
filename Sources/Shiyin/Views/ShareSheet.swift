@@ -25,6 +25,11 @@ struct ShareSheet: View {
     @State private var loaded = false
     @State private var emailPage: Bool
     @State private var emailItems = EmailAttachment.saved
+    /// 正在做附件（關掉視窗時一起取消）
+    @State private var emailing = false
+    /// 打開時算一次：有沒有會議紀錄、.shiyin 那一項的字（錄音的大小）
+    @State private var hasNotes = true
+    @State private var packageLabel = String(localized: "整場會議（.shiyin，對方有拾音才能匯入）")
 
     private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : (try? model.db.meeting(meetingId)) }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
@@ -52,7 +57,10 @@ struct ShareSheet: View {
         }
         .sheetChrome()
         .frame(width: 520)
+        .onDisappear { if emailing { model.shareTask?.cancel() } }
         .task {
+            hasNotes = meeting?.notes?.isEmpty == false
+            packageLabel = Self.packageLabel(meeting)
             if let max = model.sharing?.maxDays { days = min(30, max) }
             await model.loadShareDetail(meetingId)
             loaded = true
@@ -80,7 +88,6 @@ struct ShareSheet: View {
     // MARK: 用 email 寄出（R125.11）
 
     private var showsEmail: Bool { model.sharing == nil || emailPage }
-    private var hasNotes: Bool { meeting?.notes?.isEmpty == false }
     private func available(_ item: EmailAttachment) -> Bool { !item.needsNotes || hasNotes }
     private var chosenAttachments: Set<EmailAttachment> { emailItems.filter(available) }
 
@@ -90,7 +97,7 @@ struct ShareSheet: View {
             Text("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。")
                 .font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
             ForEach(EmailAttachment.allCases) { item in
-                Toggle(emailLabel(item), isOn: Binding(
+                Toggle(item == .pdf ? String(localized: "會議紀錄（PDF）") : item == .docx ? String(localized: "會議紀錄（Word）") : packageLabel, isOn: Binding(
                     get: { emailItems.contains(item) && available(item) },
                     set: { on in
                         if on { emailItems.insert(item) } else { emailItems.remove(item) }
@@ -108,22 +115,20 @@ struct ShareSheet: View {
         .buttonStyle(.link)
     }
 
-    private func emailLabel(_ item: EmailAttachment) -> String {
-        switch item {
-        case .pdf: return String(localized: "會議紀錄（PDF）")
-        case .docx: return String(localized: "會議紀錄（Word）")
-        case .shiyin:
-            guard let meeting, meeting.hasAudio,
-                  let size = (try? FileManager.default.attributesOfItem(atPath: meeting.audioURL.path))?[.size] as? NSNumber
-            else { return String(localized: "整場會議（.shiyin，對方有拾音才能匯入）") }
-            return String(localized: "整場會議（.shiyin，約 \(ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file))，對方有拾音才能匯入）")
-        }
+    private static func packageLabel(_ meeting: Meeting?) -> String {
+        guard let meeting, meeting.hasAudio,
+              let size = (try? FileManager.default.attributesOfItem(atPath: meeting.audioURL.path))?[.size] as? NSNumber
+        else { return String(localized: "整場會議（.shiyin，對方有拾音才能匯入）") }
+        return String(localized: "整場會議（.shiyin，約 \(ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file))，對方有拾音才能匯入）")
     }
 
     private func writeEmail() {
         let items = chosenAttachments
+        emailing = true
         model.shareTask = Task {
-            if await model.emailShare(meetingId, items: items) { dismiss() }
+            let opened = await model.emailShare(meetingId, items: items)
+            emailing = false
+            if opened { dismiss() }
         }
     }
 
@@ -317,9 +322,12 @@ struct ShareSheet: View {
                 Button("返回") { emailPage = false }.buttonStyle(.link).disabled(model.shareBusy)
             }
             Spacer()
-            Button("取消") { dismiss() }
-                .buttonStyle(SheetPillButtonStyle(.secondary))
-                .keyboardShortcut(.cancelAction)
+            Button("取消") {
+                if emailing { model.shareTask?.cancel() }
+                dismiss()
+            }
+            .buttonStyle(SheetPillButtonStyle(.secondary))
+            .keyboardShortcut(.cancelAction)
             Button("寫 email…") { writeEmail() }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
