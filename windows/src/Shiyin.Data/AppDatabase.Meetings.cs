@@ -317,6 +317,7 @@ public sealed partial class AppDatabase
                 speaker.Name = old.Name;
                 speaker.NameSource = old.NameSource == "default" ? "manual" : old.NameSource;
                 speaker.PersonId = old.PersonId;
+                speaker.LearnVoice = old.LearnVoice;   // 「不要用這段聲音」跟著名字保留（M§104.1）
             }
             if (voices is not null && voices.TryGetValue(idx, out var voice))
             {

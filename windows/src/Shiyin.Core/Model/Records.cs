@@ -103,6 +103,8 @@ public sealed class SpeakerName
     public string? SuggestedName { get; set; }
     public string? SuggestionReason { get; set; }
     public string? SuggestionTime { get; set; }
+    /// <summary>v23（M§104.1）：false 是使用者說不要用這場這位說話者的聲音認人（R130.2）</summary>
+    public bool LearnVoice { get; set; } = true;
 }
 
 public sealed class Bookmark

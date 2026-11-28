@@ -104,6 +104,8 @@ public sealed class MeetingDetail
     public Dictionary<int, string> SpeakerSources { get; private set; } = [];
     /// <summary>AI 猜的名字（M§21.5）、聲紋沒把握的（M§21.4、R33）：還是預設名稱的說話者才有</summary>
     public Dictionary<int, SpeakerNaming.Suggestion> SpeakerSuggestions { get; private set; } = [];
+    /// <summary>每位說話者的聲音能不能拿來認人（說話夠長、有聲紋）、要不要拿來認人（M§104.3、R130.1）</summary>
+    public Dictionary<int, SpeakerVoiceState> SpeakerVoice { get; private set; } = [];
     /// <summary>每位說話者最像的幾位認識的人（R33）：「是別人」的選單、待確認的「不是」</summary>
     public Dictionary<int, List<string>> SpeakerCandidates { get; set; } = [];
     /// <summary>「我」是哪一位說話者（M§58.2）：載入時算一次</summary>
@@ -238,6 +240,8 @@ public sealed class MeetingDetail
     {
         Speakers = rows.ToDictionary(r => r.Idx, r => r.Name);
         SpeakerSources = rows.ToDictionary(r => r.Idx, r => r.NameSource);
+        SpeakerVoice = rows.ToDictionary(r => r.Idx,
+            r => new SpeakerVoiceState(r.Embedding is not null && r.SpeechSeconds >= AppDatabase.VoiceprintMinimumSeconds, r.LearnVoice));
         SpeakerSuggestions = rows.Where(r => r.NameSource == "default" && r.SuggestedName is not null)
             .ToDictionary(r => r.Idx, r => new SpeakerNaming.Suggestion(r.Idx, r.SuggestedName!, r.SuggestionReason ?? "", r.SuggestionTime ?? ""));
     }
@@ -295,3 +299,6 @@ public sealed class MeetingDetail
         ? Speakers.TryGetValue(i, out var name) ? name : Meeting.MeetingLanguage.DefaultSpeaker(i)  // l10n-skip
         : null;
 }
+
+/// <summary>一位說話者的聲音能不能、要不要拿來認人（M§104.3、R130.1）：Learnable 說話夠長、有聲紋；Learn 使用者沒說不要（speakers.learn_voice）</summary>
+public readonly record struct SpeakerVoiceState(bool Learnable, bool Learn);

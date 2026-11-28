@@ -3,11 +3,12 @@ using Shiyin.Model;
 
 namespace Shiyin.Data;
 
-/// <summary>側欄「人物」的一列（M§60.1、R85.1）：一起開過幾場（不在垃圾桶的）、最近一場的日期、是不是我（錄過「我的聲音」，R80）</summary>
-public sealed record PersonOverview(long Id, string Name, int MeetingCount, string? LastMeetingDate, bool IsMe);
+/// <summary>側欄「人物」的一列（M§60.1、R85.1）：一起開過幾場（不在垃圾桶的）、最近一場的日期、是不是我（錄過「我的聲音」，R80）、
+/// 用幾場會議的聲音認得他（R130.5）</summary>
+public sealed record PersonOverview(long Id, string Name, int MeetingCount, string? LastMeetingDate, bool IsMe, int VoiceMeetings = 0);
 
-/// <summary>人物頁的一場會議：他說了多久（秒）</summary>
-public sealed record PersonMeeting(Meeting Meeting, double Seconds)
+/// <summary>人物頁的一場會議：他說了多久（秒）；這場的聲音拿來認他（有存聲紋）、可以拿來認他（說話夠長、有聲紋，R130.4）</summary>
+public sealed record PersonMeeting(Meeting Meeting, double Seconds, bool UsesVoice = false, bool CanUseVoice = false)
 {
     public long Id => Meeting.Id ?? 0;
 }
@@ -25,9 +26,11 @@ public sealed partial class AppDatabase
              WHERE s.person_id = p.id AND m.deleted_at IS NULL) AS meetings,
           (SELECT max(m.meeting_date) FROM speakers s JOIN meetings m ON m.id = s.meeting_id
              WHERE s.person_id = p.id AND m.deleted_at IS NULL) AS last_date,
-          EXISTS (SELECT 1 FROM voiceprints v WHERE v.person_id = p.id AND v.audio_source = 'enroll') AS me
+          EXISTS (SELECT 1 FROM voiceprints v WHERE v.person_id = p.id AND v.audio_source = 'enroll') AS me,
+          (SELECT count(DISTINCT v.meeting_id) FROM voiceprints v JOIN meetings m ON m.id = v.meeting_id
+             WHERE v.person_id = p.id AND m.deleted_at IS NULL) AS voice_meetings
         FROM people p
-        """).Select(r => new PersonOverview(r.Long("id"), r.Str("name"), r.Int("meetings"), r.StrOrNull("last_date"), r.Bool("me"))).ToList())
+        """).Select(r => new PersonOverview(r.Long("id"), r.Str("name"), r.Int("meetings"), r.StrOrNull("last_date"), r.Bool("me"), r.Int("voice_meetings"))).ToList())
         .OrderBy(p => p.IsMe ? 0 : 1)
         .ThenByDescending(p => p.LastMeetingDate ?? "", StringComparer.Ordinal)
         .ThenBy(p => p.Name, NameComparer)
@@ -46,13 +49,22 @@ public sealed partial class AppDatabase
         var rows = db.Query("""
             SELECT s.meeting_id,
               (SELECT COALESCE(SUM(g."end" - g.start), 0) FROM segments g
-                 WHERE g.meeting_id = s.meeting_id AND g.kind = 'final' AND g.speaker = s.idx) AS seconds
+                 WHERE g.meeting_id = s.meeting_id AND g.kind = 'final' AND g.speaker = s.idx) AS seconds,
+              EXISTS (SELECT 1 FROM voiceprints v WHERE v.meeting_id = s.meeting_id AND v.speaker_idx = s.idx AND v.person_id = s.person_id) AS uses,
+              (s.embedding IS NOT NULL AND s.speech_seconds >= ?) AS can
             FROM speakers s JOIN meetings m ON m.id = s.meeting_id
             WHERE s.person_id = ? AND m.deleted_at IS NULL
-            """, personId);
+            """, VoiceprintMinimumSeconds, personId);
         var seconds = new Dictionary<long, double>();
-        foreach (var row in rows) seconds[row.Long("meeting_id")] = seconds.GetValueOrDefault(row.Long("meeting_id")) + row.Double("seconds");
-        return seconds.Select(p => FetchMeeting(db, p.Key) is { } m ? new PersonMeeting(m, p.Value) : null).OfType<PersonMeeting>()
+        HashSet<long> uses = [], can = [];
+        foreach (var row in rows)
+        {
+            var id = row.Long("meeting_id");
+            seconds[id] = seconds.GetValueOrDefault(id) + row.Double("seconds");
+            if (row.Bool("uses")) uses.Add(id);
+            if (row.Bool("can")) can.Add(id);
+        }
+        return seconds.Select(p => FetchMeeting(db, p.Key) is { } m ? new PersonMeeting(m, p.Value, uses.Contains(p.Key), can.Contains(p.Key)) : null).OfType<PersonMeeting>()
             .OrderByDescending(p => p.Meeting.MeetingDate, StringComparer.Ordinal).ThenByDescending(p => p.Id).ToList();
     });
 

@@ -351,4 +351,7 @@ static class MigrationSql
 
     /// <summary>v22（M§99.3、R125.5）：匯入的是哪一個分享，再匯入時找之前那份；同 Mac 的 sharedIdSQL</summary>
     public const string V22 = "ALTER TABLE meetings ADD COLUMN shared_id TEXT;";
+
+    /// <summary>v23（M§104.1、R130.2）：0 是使用者說不要用這場這位說話者的聲音認人；同 Mac 的 learnVoiceSQL</summary>
+    public const string V23 = "ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;";
 }

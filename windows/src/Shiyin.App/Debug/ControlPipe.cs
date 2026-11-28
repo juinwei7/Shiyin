@@ -87,6 +87,8 @@ public static partial class ControlPipe
         if (Organize(host, main, args) is { } organized) return organized;
         // 分享會議（M§99.6、design-windows §11.58）
         if (Shares(host, main, args) is { } shared) return shared;
+        // 紀錄的時間點、詞彙頁、聲紋（design-windows §11.60～§11.63）
+        if (Polish(host, main, args) is { } polished) return polished;
         switch (args.FirstOrDefault())
         {
             case "state": return State(host, main);

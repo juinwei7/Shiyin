@@ -368,27 +368,38 @@ public sealed class DetailView
         return menu;
     }
 
-    /// <summary>重新命名一位說話者（R100）：名字選好，Enter 儲存；整場的逐字稿和會議紀錄都會跟著改</summary>
+    /// <summary>重新命名一位說話者（R100）：名字選好，Enter 儲存；整場的逐字稿和會議紀錄都會跟著改。
+    /// 輸入框下面「用這段聲音認得他」（R130.1，顯示的條件見 LearnVoiceToggle）</summary>
     Flyout SpeakerRenameFlyout(int idx)
     {
         var meetingId = Detail.Meeting.Id!.Value;
         var current = Detail.Speakers[idx];
+        var voice = Detail.SpeakerVoice.TryGetValue(idx, out var v) ? v : (SpeakerVoiceState?)null;
         // 同彈窗的元件（R106.4）：標題粗體、同一種框、圓角按鈕
         var box = Sheet.TextField(current, L.T("名字"));
         box.Width = 280;
+        var learn = new LearnVoiceToggle(voice);
+        learn.View.Width = 280;
         var flyout = new Flyout();
         void Save()
         {
             var text = box.Text.Trim();
             flyout.Hide();
-            if (text.Length > 0 && text != current) host.Controller.RenameSpeaker(meetingId, idx, text);
+            var value = learn.Value;
+            // 名字沒改、只改了「用這段聲音認得他」也要存（R130.2）
+            if (text.Length > 0 && (text != current || (value is bool b && b != voice?.Learn))) host.Controller.RenameSpeaker(meetingId, idx, text, learnVoice: value);
         }
         var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, click: Save);
-        box.TextChanged += (_, _) => save.IsEnabled = box.Text.Trim().Length > 0;
+        box.TextChanged += (_, _) =>
+        {
+            save.IsEnabled = box.Text.Trim().Length > 0;
+            learn.Update(box.Text);
+        };
         box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); } };
         var actions = Ui.Row(8, Sheet.Pill(L.T("取消"), click: flyout.Hide), save);
         actions.HorizontalAlignment = HorizontalAlignment.Right;
-        flyout.Content = Ui.Column(12, Ui.Text(L.T("說話者名字"), 18, bold: true), box, actions);
+        learn.Update(current);
+        flyout.Content = Ui.Column(12, Ui.Text(L.T("說話者名字"), 18, bold: true), box, learn.View, actions);
         flyout.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
         return flyout;
     }

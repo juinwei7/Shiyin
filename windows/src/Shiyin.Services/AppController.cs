@@ -882,20 +882,23 @@ public sealed partial class AppController
 
     public void DismissSpeakerHint(long id) => Perform(id, () => Db.DismissSpeakerHint(id));
 
-    /// <summary>source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，M§21.5）</summary>
-    public void RenameSpeaker(long id, int idx, string name, string source = "manual")
+    /// <summary>source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，M§21.5）。
+    /// learnVoice：要不要用這段聲音認他（R130.1）；null 照這位說話者上次的選擇（套用建議、待確認傳 true，R130.3）</summary>
+    public void RenameSpeaker(long id, int idx, string name, string source = "manual", bool? learnVoice = null)
     {
         if (Db.Meeting(id) is not { } meeting) return;
         var trimmed = name.Trim();
         // 清空就回到預設名稱，用會議語言（會帶進會議紀錄和匯出），不是介面語言
         var fallback = meeting.MeetingLanguage.DefaultSpeaker(idx);  // l10n-skip
         var newName = trimmed.Length == 0 ? fallback : trimmed;
-        var old = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx)?.Name;
+        var speaker = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx);
+        var old = speaker?.Name;
+        var learn = learnVoice ?? speaker?.LearnVoice ?? true;
         Perform(id, () =>
         {
             Db.RenameSpeaker(id, idx, newName);
             // 記住這個人的聲音（M§21.4）；改回預設名稱就忘掉這場會議的這一份
-            if (Settings.Voiceprints) Db.LearnVoiceprint(id, idx, newName, source);
+            if (Settings.Voiceprints) Db.LearnVoiceprint(id, idx, newName, source, learn);
             Db.ClearSpeakerSuggestion(id, idx);
             // 會議紀錄裡的舊名字換成新名字（M§21.6）
             if (old is not null) Db.ReplaceSpeakerNameInNotes(id, old, newName);
@@ -918,7 +921,7 @@ public sealed partial class AppController
     public void ApplySpeakerSuggestion(long id, int idx)
     {
         if (Db.Speakers(id).FirstOrDefault(s => s.Idx == idx) is { NameSource: "default", SuggestedName: { } name })
-            RenameSpeaker(id, idx, name, "suggestion");
+            RenameSpeaker(id, idx, name, "suggestion", learnVoice: true);
     }
 
     public void ApplyAllSpeakerSuggestions(long id)
@@ -944,7 +947,7 @@ public sealed partial class AppController
             if (YesNoAnswer.Parse(answers.GetValueOrDefault(s.Idx) ?? "", meeting.MeetingLanguage) is not { IsYes: { } yes } choice) continue;
             var name = choice.Correction.Trim();
             if (yes) ApplySpeakerSuggestion(id, s.Idx);
-            else if (name.Length > 0) RenameSpeaker(id, s.Idx, name);
+            else if (name.Length > 0) RenameSpeaker(id, s.Idx, name, learnVoice: true);   // 待確認回答的照舊會學（R130.3）
             else DismissSpeakerSuggestion(id, s.Idx);
         }
     }
@@ -1381,6 +1384,17 @@ public sealed partial class AppController
     public void SaveTemplate(TemplateRecord template) => Perform(null, () => Db.SaveTemplate(template));
     public void DeleteTemplate(string id) => Perform(null, () => Db.DeleteTemplate(id));
     public void RenamePerson(long id, string name) => Perform(null, () => Db.RenamePerson(id, name));
+
+    /// <summary>人物頁的「用／不要用這場的聲音認他」（R130.4、M§104.3）：做完提示一行，不用確認</summary>
+    public void SetMeetingVoice(long personId, Meeting meeting, bool on)
+    {
+        if (meeting.Id is not long meetingId) return;
+        Perform(meetingId, () =>
+        {
+            Db.SetMeetingVoice(personId, meetingId, on);
+            Notice?.Invoke(on ? L.F("之後會用「%@」的聲音認他", meeting.DisplayTitle) : L.F("之後不會用「%@」的聲音認他", meeting.DisplayTitle));
+        });
+    }
     public void DeletePerson(long id) => Perform(null, () => Db.DeletePerson(id));
     public void DeleteAllPeople() => Perform(null, Db.DeleteAllPeople);
 

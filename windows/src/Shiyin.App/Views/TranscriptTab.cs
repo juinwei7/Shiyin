@@ -571,16 +571,31 @@ public sealed class TranscriptTab
         var flyout = new Flyout();
         // 同彈窗的元件（R106.4、design-windows §11.39）：標題粗體、同一種框、圓角按鈕
         var name = Sheet.TextField(d.SpeakerName(idx) ?? "", L.T("例如：小明"));
+        // 「用這段聲音認得他」（R130.1）：顯示的時候上面的說明不寫「記住這個人的聲音」（同 Mac 的 RenameSpeakerForm）
+        var learn = new LearnVoiceToggle(d.SpeakerVoice.TryGetValue(idx, out var voice) ? voice : null);
         void Save()
         {
             flyout.Hide();
-            host.Controller.RenameSpeaker(meeting, idx, name.Text);
+            host.Controller.RenameSpeaker(meeting, idx, name.Text, learnVoice: learn.Value);
         }
         name.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) Save(); };
         var panel = Ui.Column(12, Ui.Text(L.T("說話者名字"), 18, bold: true), name);
         var automatic = d.SpeakerSources.GetValueOrDefault(idx) == "voiceprint";
         if (automatic) panel.Children.Add(Ui.Caption(L.T("這個名字是拾音認出聲音後自動帶入的。不對的話直接改名，或按「不是他」。")));
-        panel.Children.Add(Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。")));
+        var plain = Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字。"));
+        var remember = Ui.Caption(L.T("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。"));
+        void UpdateLearn()
+        {
+            learn.Update(name.Text);
+            var shown = learn.IsShown(name.Text);
+            plain.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+            remember.Visibility = shown ? Visibility.Collapsed : Visibility.Visible;
+        }
+        name.TextChanged += (_, _) => UpdateLearn();
+        UpdateLearn();
+        panel.Children.Add(plain);
+        panel.Children.Add(remember);
+        panel.Children.Add(learn.View);
         var buttons = Ui.Row(8);
         if (automatic) buttons.Children.Add(Sheet.Pill(L.T("不是他"), click: () => { flyout.Hide(); host.Controller.RejectVoiceprintMatch(meeting, idx); }));
         var others = d.Speakers.Keys.Order().Where(k => k != idx).ToList();
