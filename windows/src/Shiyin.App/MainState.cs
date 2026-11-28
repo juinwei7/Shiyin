@@ -59,6 +59,8 @@ public sealed class MainState
     public long? SelectedPerson { get; private set; }
     /// <summary>右邊顯示人物頁：選了「人物」，而且不在垃圾桶、沒在搜尋（搜尋的結果是會議）</summary>
     public bool ShowsPeople => Sidebar == SidebarMode.People && !ShowTrash && !SearchActive;
+    /// <summary>右邊顯示詞彙表（R129）：選了「詞彙」，而且不在垃圾桶、沒在搜尋</summary>
+    public bool ShowsGlossary => Sidebar == SidebarMode.Glossary && !ShowTrash && !SearchActive;
     /// <summary>這場會議排在轉錄隊伍的第幾個（0 是下一個；不算正在轉的那場）；沒有在排隊等轉錄是 null</summary>
     public int? QueuePosition(long meetingId) => TranscribeQueue.IndexOf(meetingId) is var i and >= 0 ? i : null;
 
@@ -189,6 +191,15 @@ public sealed class MainState
         Changed?.Invoke();
     }
 
+    /// <summary>側欄選到「詞彙」（R129.2）：側欄的那一列、設定頁的「打開詞彙表」、DEBUG 的 openglossary；在垃圾桶裡時先出來（搜尋由主視窗清掉）</summary>
+    public void ShowGlossary()
+    {
+        if (ShowTrash) ShowTrash = false;
+        Sidebar = SidebarMode.Glossary;
+        multiSelection.Clear();
+        Changed?.Invoke();
+    }
+
     /// <summary>改名之後選這個名字的人（改成已經有的名字時合併過去，選那個人）</summary>
     public void SelectPersonNamed(string name)
     {
@@ -305,9 +316,12 @@ public sealed class MainState
         // 選了會議：「與我分享」的預覽收起來
         var clearedShared = id is not null && SelectedShared is not null;
         if (clearedShared) SelectedShared = null;
+        // 看著詞彙表時點會議：回到會議（R129，同 Mac 的 clickMeetingRow）
+        var leftGlossary = id is not null && Sidebar == SidebarMode.Glossary;
+        if (leftGlossary) Sidebar = SidebarMode.Meetings;
         if (Selection == id)
         {
-            if (clearedMulti || clearedShared) Changed?.Invoke();
+            if (clearedMulti || clearedShared || leftGlossary) Changed?.Invoke();
             return;
         }
         Selection = id;
@@ -448,5 +462,5 @@ public sealed class MainState
     }
 }
 
-/// <summary>側欄是會議還是人物（M§60.2）</summary>
-public enum SidebarMode { Meetings, People }
+/// <summary>側欄選到的：會議、人物（M§60.2）、詞彙（R129、M§103：下面的列表照舊是會議）</summary>
+public enum SidebarMode { Meetings, People, Glossary }

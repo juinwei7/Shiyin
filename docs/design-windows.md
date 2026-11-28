@@ -1057,8 +1057,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.62 詞彙表放在側欄（R129，M§103、D217）
 
-- **App**：側欄最上面一組加「詞彙」（同「所有會議」「人物」那種列，`Library` 字形），選到時右邊是 `GlossaryPage`：把設定「詞彙表」頁的內容搬成一個 `UserControl`（`GlossaryEditor`），兩邊共用的程式只剩這一份；設定頁只留說明、「共 N 個詞」、「打開詞彙表」按鈕（主視窗拿到前景、選到「詞彙」）。帶到詞彙表的地方（逐字稿的提示、使用說明）改成打開這一頁。Ctrl+F 在這一頁搜尋詞彙。
-- **控制通道**：`sidebar glossary`、`openglossary`；`state` 的 `sidebarMode`。
+- **App**：側欄最上面一組加「詞彙」（同「所有會議」「人物」那種列，`Dictionary` 字形 E82D（同設定頁的圖示），無障礙的值「N 個詞」，`SidebarMode.Glossary`，下面的列表照舊是會議），選到時右邊是 `GlossaryPage`（`Views/GlossaryPage.cs`：標題「詞彙表」、說明，最寬 820、靠左，整頁一起捲）：把設定「詞彙表」頁的內容搬成一個類別（`GlossaryEditor`，不是 XAML 的 `UserControl`，D59），兩邊共用的程式只剩這一份；主視窗重畫時資料（詞、群組、組員、建議、公司的詞、排序、篩選、深淺色）沒變就不重建（不然輸入框打到一半的字、焦點會不見）。群組的新增、改名改用照 Sheet 樣子的對話框（`SheetDialog`），刪除群組、刪除勾選用 `Dialogs.Confirm`（開在主視窗上，同時只開一個）；鉛筆、垃圾桶改成灰色圖示、連結一般字色（R128.6）。設定頁只留說明、「共 N 個詞」（沒有時「還沒有詞彙」）、「打開詞彙表」按鈕（`App.ShowGlossary`：主視窗拿到前景、搜尋中先清掉、選到「詞彙」）。帶到詞彙表的地方：使用說明加 Mac 的那一條（Windows 的逐字稿、引導沒有帶到設定頁詞彙表的提示）。Ctrl+F 在這一頁搜尋詞彙（詞少、沒有搜尋框時是新增的輸入框）；Delete 有勾選時刪勾選的（這一頁、側欄的 Delete 都是）。看著詞彙表時列表沒有選到的，點哪一場（包括原本那場）都回到會議；側欄的 Enter、F2、Ctrl+Delete 不動看不到的那場。
+- **控制通道**：`sidebar glossary`、`openglossary`；`state` 的 `sidebarMode`（`glossary`）；`glossaryfilter`、`glossarysort`、`glossarygroup` 改成重畫主視窗的這一頁。
 - **驗證**：虛擬機截主視窗的詞彙頁（淺色、深色、英文）、設定頁只剩入口；§11.59 的群組、勾選、匯入匯出在新的頁面用 UI Automation 再按一次。
 
 ### 11.63 聲紋不會被帶歪（R130，M§104、D218）

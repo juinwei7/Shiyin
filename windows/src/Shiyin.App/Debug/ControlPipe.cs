@@ -143,7 +143,8 @@ public static partial class ControlPipe
                 return Ok;
             // 人物頁（M§60.2、design-windows §11.22）：sidebar people|meetings（側欄的「會議｜人物」）；person <人的 id>（切到人物、選這個人）
             case "sidebar" when args.Length > 1 && main is not null:
-                main.State.SetSidebar(args[1] == "people" ? SidebarMode.People : SidebarMode.Meetings);
+                if (args[1] == "glossary") main.State.ShowGlossary();   // sidebar glossary：側欄的「詞彙」（M§103）
+                else main.State.SetSidebar(args[1] == "people" ? SidebarMode.People : SidebarMode.Meetings);
                 return Ok;
             case "person" when args.Length > 1 && long.TryParse(args[1], out var personId) && main is not null:
                 main.State.SelectPerson(personId);
@@ -343,17 +344,19 @@ public static partial class ControlPipe
                     case "delete" when long.TryParse(args[2], out var deleteId): host.Controller.DeleteGlossaryGroup(deleteId); break;
                     case "set" when args.Length > 4 && long.TryParse(args[2], out var setId): host.Controller.SetGroup(setId, Ids(args[3]), args[4] == "on"); break;
                 }
-                app.Settings?.Refresh();
+                main?.Refresh();
                 return Ok;
-            // glossaryfilter all|none|<群組 id>：設定頁的詞彙表看哪一組；glossarysort added|recent|alpha
-            case "glossaryfilter" when args.Length > 1 && app.Settings is { } glossaryWindow:
-                glossaryWindow.GlossaryFilter = args[1] == "all" ? 0 : args[1] == "none" ? -1 : long.TryParse(args[1], out var filterId) ? filterId : 0;
-                glossaryWindow.Refresh();
+            // glossaryfilter all|none|<群組 id>：詞彙表（主視窗側欄的「詞彙」，M§103）看哪一組；glossarysort added|recent|alpha
+            case "glossaryfilter" when args.Length > 1 && main is not null:
+                main.GlossaryEditor.GlossaryFilter = args[1] == "all" ? 0 : args[1] == "none" ? -1 : long.TryParse(args[1], out var filterId) ? filterId : 0;
+                main.Refresh();
                 return Ok;
             case "glossarysort" when args.Length > 1:
                 host.Settings.Set(AppSettings.GlossarySortKey, args[1]);
-                app.Settings?.Refresh();
+                main?.Refresh();
                 return Ok;
+            // openglossary：等於按設定頁的「打開詞彙表」（M§103）
+            case "openglossary": app.ShowGlossary(); return Ok;
             // glossaryorder <會議 id>：轉錄這場時詞彙的順序（M§98.5、design-windows §11.57）
             case "glossaryorder" when args.Length > 1 && long.TryParse(args[1], out var orderId) && host.Db.Meeting(orderId) is { } orderMeeting:
             {
@@ -796,7 +799,7 @@ public static partial class ControlPipe
                 ["actions"] = new JsonArray([.. (island.Prompt?.Actions ?? []).Select(a => (JsonNode)a.Id)]),
             } : null,
             // 人物頁（M§60.2）
-            ["sidebarMode"] = main?.State.Sidebar == SidebarMode.People ? "people" : "meetings",
+            ["sidebarMode"] = main?.State.Sidebar switch { SidebarMode.People => "people", SidebarMode.Glossary => "glossary", _ => "meetings" },
             ["selectedPerson"] = main?.State.SelectedPerson ?? -1,
             ["peopleOverview"] = new JsonArray([.. (main?.State.People ?? []).Select(p => (JsonNode)new JsonObject
             {
