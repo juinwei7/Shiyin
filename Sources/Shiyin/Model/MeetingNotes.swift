@@ -310,6 +310,14 @@ enum NoteItemRef: Hashable {
         }
     }
 
+    /// 播放器記住「正在播放哪一條」用的字串（design §101.2）
+    var anchor: String {
+        switch self {
+        case .summary(let i), .decisions(let i), .actionItems(let i), .openQuestions(let i): return "\(sectionName):\(i)"
+        case .topicPoint(let a, let i), .custom(let a, let i), .person(let a, let i): return "\(sectionName):\(a):\(i)"
+        }
+    }
+
     var sortKey: (Int, Int, Int) {
         switch self {
         case .summary(let i): return (0, i, 0)

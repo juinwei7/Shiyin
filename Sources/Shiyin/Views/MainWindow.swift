@@ -207,6 +207,7 @@ struct MainView: View {
 struct SettingsToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
         ToolbarItem(placement: .primaryAction) { SettingsButton() }
+            .sharedBackgroundVisibility(.hidden)   // 不畫玻璃膠囊（design §102.1）
     }
 
     private struct SettingsButton: View {
@@ -325,6 +326,7 @@ struct SidebarView: View {
                     .help("問所有會議，回答附上是哪一場會議、哪個時間點")
                 }
             }
+            .sharedBackgroundVisibility(.hidden)   // 不畫玻璃膠囊（design §102.1）
         }
     }
 

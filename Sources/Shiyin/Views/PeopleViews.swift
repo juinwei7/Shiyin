@@ -64,6 +64,7 @@ struct PersonPage: View {
         // 改名、合併、刪除放在工具列右上角的「更多」，跟會議頁同一個位置
         .toolbar {
             ToolbarItem(placement: .primaryAction) { moreMenu }
+                .sharedBackgroundVisibility(.hidden)
             SettingsToolbarItem()
         }
         .task(id: person) { load() }
@@ -76,11 +77,7 @@ struct PersonPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(person.name).contentTitleFont(26).textSelection(.enabled).lineLimit(1)
-                    Button { model.renameTarget = .person(person.id) } label: { Image(systemName: "pencil") }
-                        .buttonStyle(.borderless)
-                        .foregroundStyle(Color.celadon)
-                        .help("重新命名")
-                        .accessibilityLabel(Text("重新命名"))
+                    QuietIconButton(systemImage: "pencil", label: String(localized: "重新命名")) { model.renameTarget = .person(person.id) }
                     if person.isMe {
                         Text("我").font(.callout).foregroundStyle(.secondary)
                     }
@@ -152,7 +149,7 @@ struct PersonPage: View {
                     } label: {
                         HStack(spacing: 6) {
                             Text(entry.meeting.displayTitle).lineLimit(1)
-                            if !entry.item.time.isEmpty { Text(entry.item.time).monospacedDigit().foregroundStyle(Color.celadon) }
+                            if !entry.item.time.isEmpty { Text(entry.item.time).monospacedDigit().foregroundStyle(.secondary) }
                         }
                     }
                     .buttonStyle(.plain)

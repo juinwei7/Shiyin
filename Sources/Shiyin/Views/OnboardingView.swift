@@ -121,7 +121,7 @@ struct OnboardingView: View {
             }
             // 「錄製系統音訊」不放按鈕（畫面檢視 O-2）：macOS 的清單要等拾音第一次錄電腦聲音之後才會出現拾音
             HStack(alignment: .top, spacing: 14) {
-                Image(systemName: "speaker.wave.2").font(.title2).foregroundStyle(Color.celadon).frame(width: 30)
+                Image(systemName: "speaker.wave.2").font(.title2).foregroundStyle(.secondary).frame(width: 30)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("錄製系統音訊").font(.headline)
                     Text("錄線上會議對方的聲音用。第一次選「麥克風＋電腦聲音」錄音時 macOS 會詢問，按允許就好。")
@@ -134,7 +134,7 @@ struct OnboardingView: View {
     private func permissionRow(icon: String, title: String, detail: String, status: String?,
                                buttonTitle: String = String(localized: "允許"), action: @escaping () -> Void) -> some View {
         HStack(alignment: .top, spacing: 14) {
-            Image(systemName: icon).font(.title2).foregroundStyle(Color.celadon).frame(width: 30)
+            Image(systemName: icon).font(.title2).foregroundStyle(.secondary).frame(width: 30)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(detail).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

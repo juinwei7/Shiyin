@@ -3715,8 +3715,8 @@ Windows 的做法在 design-windows §11.60。
 
 ### 101.3 DEBUG、驗證
 
-- `shiyinctl seek <秒> [anchor]`：等於按了那一條的時間點（anchor 給 `summary:0` 這類）；`state` 多 `playerAnchor`。
-- 驗證：DEBUG 版暫存的 `SHIYIN_HOME`、`seedfixtures` 的會議，`windowlevel main desktop` 後 `screencapture -l` 截紀錄（條列、人物、議題、待辦）淺色、深色、英文、文字大小 130%；`seek 14 summary:1` 後截一張看那一列的底和綠色的時間點，`seek 30`（沒有 anchor）後那一列恢復。
+- `shiyinctl seekitem <秒> <anchor>`：等於按了那一條的時間點（anchor 給 `summary:0`、`topic:0` 這類；原本的 `seek` 是播放條的跳轉，會清掉）；`state` 的 `player` 多 `anchor`。
+- 驗證：DEBUG 版暫存的 `SHIYIN_HOME`、`seedfixtures` 的會議，`windowlevel main desktop` 後 `screencapture -l` 截紀錄（條列、人物、議題、待辦）淺色、深色、英文、文字大小 130%；`seekitem 15 decisions:0` 後截一張看那一列的底和綠色的時間點，`seek 30`（沒有 anchor）後那一列恢復。
 
 ## 102. 會議頁上方安靜一點（R128，D216）
 
@@ -3751,7 +3751,7 @@ Windows 的做法在 design-windows §11.61。
 
 ### 102.6 DEBUG、驗證
 
-- `preview` 不受影響（工具列在真的視窗才有）：用真的 DEBUG 視窗 `windowlevel main desktop` 截圖；`tab summary|transcript|ask` 換分頁；`reviewexpand on|off`（新的，等於按「待確認 N」）；`state` 的 `reviewExpanded` 已經有。
+- `preview` 不受影響（工具列在真的視窗才有）：用真的 DEBUG 視窗 `windowlevel main desktop` 截圖；`tab summary|transcript|ask` 換分頁；`tab review`（原本就有的別名）等於按「待確認 N」展開；`state` 的 `reviewExpanded` 已經有。
 - 驗證：有待確認、沒有待確認、看以前的版本、垃圾桶裡的會議各截一張；淺色、深色、英文。分頁的按鈕用 `mouseat clickq`（借前景前先問使用者）或 ⌘1～⌘3 的 `keyat … equivcg` 換。
 
 ## 103. 詞彙表放在側欄（R129，D217）

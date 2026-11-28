@@ -1043,7 +1043,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - **App**：紀錄分頁的每一段放進 `Border`（圓角 12、內距 16×12，底和框用 `ThemeResources` 的 `CardBackgroundFillColorDefaultBrush`、`CardStrokeColorDefaultBrush`，對比主題用系統色）；條目是兩欄的 `Grid`（內容 `*`、時間點 `Auto` 靠右，`MinWidth` 44×文字大小），「？」在時間點左邊；待辦四欄（負責人、事項、期限、時間點）；議題名稱那一行時間點靠右；「人物」每人一張卡片。段落標題小一號（`ContentTitle` 16）。`Border` 的框線佔內容寬度（CLAUDE.md 的坑），內距要算進去。
 - **正在播放的那一條**：`Player.Anchor`（同 Mac 的 `anchor`），時間點按鈕傳條目的 key；`Seek(seconds, anchor)` 以外的跳轉清掉。那一列淡底（`SubtleFillColorSecondaryBrush`）、時間點 `AccentTextFillColorPrimaryBrush`；其他時間點 `TextFillColorSecondaryBrush`。逐字稿正在播放的那一段的時間點同樣用強調色。
-- **控制通道**：`seek <秒> [anchor]`、`state` 的 `playerAnchor`。
+- **控制通道**：`seekitem <秒> <anchor>`、`state` 的 `player.anchor`（同 Mac）。
 - **驗證**：虛擬機的示範資料截紀錄（條列、人物、議題、待辦）淺色、深色、英文、150%、對比主題（夜空）；`seek` 之後截那一列。
 
 ### 11.61 會議頁上方安靜一點（R128，M§102、D216）
@@ -1052,7 +1052,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **待確認**：拿掉整條的 `InfoBar`，「條列／心智圖／人物」那一列右邊加「待確認 N」的按鈕（琥珀色的「？」字形＋字＋`ChevronDown`／`ChevronUp`），點了在下面展開（同一份 `ReviewView`，放在卡片裡）。
 - **編輯列**：版本紀錄、復原上一版、編輯只放圖示（工具提示、`AutomationProperties.Name`）。
 - **強調色盤點**：`AccentTextFillColor*`、`SystemAccentColor` 用在文字按鈕、連結的地方照 M§102.5 改成 `TextFillColorPrimaryBrush`／`Secondary`；狀態（播放中、錄音中、拖曳可以放、篩選中、完成）保留。
-- **控制通道**：`reviewexpand on|off`。
+- **控制通道**：`tab review` 展開待確認（同 Mac）。
 - **驗證**：虛擬機截有待確認、沒有、看舊版本、垃圾桶各一張；淺色、深色、英文、150%、夜空；只用鍵盤（Tab 到「待確認 N」按 Enter 展開）、UI Automation 的名稱。
 
 ### 11.62 詞彙表放在側欄（R129，M§103、D217）

@@ -9843,23 +9843,6 @@
         }
       }
     },
-    "展開": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Expand"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "展开"
-          }
-        }
-      }
-    },
     "展開這一段": {
       "extractionState": "manual",
       "localizations": {
@@ -12016,6 +11999,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "待确认"
+          }
+        }
+      }
+    },
+    "待確認 %lld": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待确认 %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To confirm %lld"
           }
         }
       }
@@ -14899,6 +14899,23 @@
         }
       }
     },
+    "收起待確認": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起待确认"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide questions to confirm"
+          }
+        }
+      }
+    },
     "收起這一段": {
       "extractionState": "manual",
       "localizations": {
@@ -15881,6 +15898,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "整理时有一题不确定的地方，点了就能回答"
+          }
+        }
+      }
+    },
+    "整理時有不確定的地方，點了展開回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理时有不确定的地方，点了展开回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some things were unclear when writing the notes. Click to answer them"
           }
         }
       }
@@ -22708,6 +22742,23 @@
         }
       }
     },
+    "編輯會議資訊（名稱、日期、與會者…）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑会议信息（名称、日期、与会者…）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit meeting info (name, date, participants…)"
+          }
+        }
+      }
+    },
     "編輯期間會議紀錄有更新，已用你改的版本存檔；按「編輯」旁的「復原上一版」可以找回更新的內容": {
       "extractionState": "manual",
       "localizations": {
@@ -27220,35 +27271,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "還有 %lld 題待確認": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld item to confirm"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld items to confirm"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "还有 %lld 题待确认"
           }
         }
       }

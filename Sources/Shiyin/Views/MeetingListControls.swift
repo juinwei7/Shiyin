@@ -141,7 +141,7 @@ struct MeetingFilterEmpty: View {
             Text("沒有符合篩選的會議").foregroundStyle(.secondary)
             Button("清除篩選") { model.meetingFilter = MeetingFilter() }
                 .buttonStyle(.borderless)
-                .foregroundStyle(Color.celadon)
+                .foregroundStyle(.primary)
         }
         .font(.callout)
         .padding(.vertical, 4)
