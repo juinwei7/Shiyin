@@ -124,6 +124,10 @@ struct QuestionView: View {
         let answer = record.decoded
         VStack(alignment: .leading, spacing: 8) {
             Text(record.question).fontWeight(.semibold).textSelection(.enabled)
+            // 問所有會議：用哪些詞找到哪幾場（R133.1）；沒存關鍵詞的舊問答、單場的提問不顯示
+            if let answer, record.meetingId == nil, let keywords = answer.keywords, !keywords.isEmpty {
+                SearchTrail(keywords: keywords, meetingIds: answer.meetingIds ?? [])
+            }
             if let answer {
                 // 回答常用 **粗體**：解析行內的 Markdown，保留換行和「- 」列點
                 Text((try? AttributedString(markdown: answer.answer, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
@@ -162,15 +166,72 @@ struct QuestionView: View {
                         }
                     }
                 }
-                if let ids = answer.meetingIds, record.meetingId == nil {
-                    Text(ids.isEmpty ? String(localized: "沒有找到相關的會議") : String(localized: "參考了 \(ids.count) 場會議"))
-                        .contentFont(.caption).foregroundStyle(.tertiary)
-                }
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// 問所有會議的回答上方（R133.1、design §107）：用哪些詞找到幾場會議；點「N 場會議」展開清單，點一場打開它。
+/// 已經刪掉、在垃圾桶的不算
+struct SearchTrail: View {
+    @Environment(AppModel.self) private var model
+    let keywords: [String]
+    let meetingIds: [Int64]
+    @State private var expanded = false
+
+    /// 「A」「B」（英文 “A”, “B”）；最多列 5 個，多的寫「等 N 個詞」
+    static func wordList(_ keywords: [String]) -> String {
+        let shown = keywords.prefix(5).map { MeetingLanguage.ui(zh: "「\($0)」", en: "“\($0)”") }
+            .joined(separator: MeetingLanguage.ui(zh: "", en: ", "))
+        return keywords.count > 5 ? shown + String(localized: "等 \(keywords.count) 個詞") : shown
+    }
+
+    var body: some View {
+        let rows = meetingIds.compactMap { id in model.meetings.first { $0.id == id } }
+        VStack(alignment: .leading, spacing: 6) {
+            if rows.isEmpty {
+                // 當時找到的會議後來都刪掉了，不要寫成沒找到
+                Text(meetingIds.isEmpty ? String(localized: "用\(Self.wordList(keywords))找過，沒有相關的會議")
+                     : String(localized: "用\(Self.wordList(keywords))找到的會議都已經刪除"))
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("用\(Self.wordList(keywords))找到")
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.15)) { expanded.toggle() }
+                    } label: {
+                        HStack(spacing: 3) {
+                            Text("\(rows.count) 場會議").underline()
+                            Image(systemName: expanded ? "chevron.up" : "chevron.down").font(.system(size: 9, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .help(expanded ? String(localized: "收起") : String(localized: "列出這幾場會議"))
+                    .accessibilityValue(expanded ? String(localized: "已展開") : String(localized: "已收起"))
+                }
+                if expanded {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(rows) { row in
+                            Button { model.openSearchedMeeting(row.id) } label: {
+                                HStack(spacing: 10) {
+                                    Text(row.meeting.meetingDate).monospacedDigit()
+                                    Text(row.meeting.displayTitle).foregroundStyle(.primary).lineLimit(1).meetingText()
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .help("打開這場會議")
+                        }
+                    }
+                    .padding(.leading, 12)
+                }
+            }
+        }
+        .contentFont(.callout)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -213,7 +274,17 @@ struct AskAllView: View {
                         if model.asking == .all {
                             HStack(spacing: 10) {
                                 ProgressView().controlSize(.small)
-                                Text("正在找相關的會議，再用 \(AppSettings.provider.shortLabel) 回答…").foregroundStyle(.secondary)
+                                // 問到哪一步（R133.2）
+                                Group {
+                                    if case .answering(let keywords, let count) = model.askPhase {
+                                        Text(count == 0 ? String(localized: "用\(SearchTrail.wordList(keywords))找過，沒有相關的會議")
+                                             : String(localized: "用\(SearchTrail.wordList(keywords))找到 \(count) 場會議，正在用 \(AppSettings.provider.shortLabel) 整理回答…"))
+                                    } else {
+                                        Text("正在想要找什麼…")
+                                    }
+                                }
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
                                 Button("取消") { model.cancelAsk() }.buttonStyle(.link)
                             }
                         }

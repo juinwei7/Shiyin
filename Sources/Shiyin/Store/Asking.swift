@@ -136,6 +136,7 @@ extension AppModel {
         let provider = AppSettings.provider, model = AppSettings.model
         let language = MeetingLanguage.interface
         let folder = folderFilter
+        askPhase = .keywords
         run(.all) {
             // 1. 抽關鍵詞
             struct Keywords: Decodable { var keywords: [String] }
@@ -146,6 +147,7 @@ extension AppModel {
             try Task.checkCancellation()
             // 2. 全文搜尋，挑會議和片段
             let blocks = self.askBlocks(keywords: keywords, scope: scope, folder: folder)
+            self.askPhase = .answering(keywords: keywords, count: blocks.count)
             guard !blocks.isEmpty else {
                 let answer = AskPrompt.Answer(answer: String(localized: "找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。"),
                                               found: false, citations: [], keywords: keywords, meetingIds: [])
@@ -243,6 +245,14 @@ extension AppModel {
     }
 
     /// 點了回答裡的出處：打開那場會議、切到逐字稿、從那個時間點播放
+    /// 問所有會議查到的那幾場（R133.1）：打開那場會議，停在紀錄
+    func openSearchedMeeting(_ id: Int64) {
+        openMainWindow?()
+        showTrash = false
+        selection = id
+        tab = .summary
+    }
+
     func openCitation(meetingId: Int64, time: String) {
         openMainWindow?()
         showTrash = false
@@ -252,4 +262,12 @@ extension AppModel {
         player.seek(to: seconds, play: false)
         if let id = detail?.segmentId(at: seconds) { flashSegment(id) }
     }
+}
+
+/// 問所有會議的進度（R133.2、design §107）
+enum AskPhase: Equatable {
+    /// 請整理工具想要找什麼（抽關鍵詞）
+    case keywords
+    /// 用這些詞找到幾場，正在整理回答
+    case answering(keywords: [String], count: Int)
 }

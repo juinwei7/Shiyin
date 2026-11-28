@@ -1971,6 +1971,8 @@ final class AppModel {
 
     /// 正在問哪裡：一場會議或所有會議
     var asking: AskTarget?
+    /// 問所有會議問到哪一步（R133.2、design §107）：想要找什麼、找到幾場正在回答
+    var askPhase: AskPhase?
     /// 目前會議的問答紀錄、問所有會議的問答紀錄
     var meetingQuestions: [QuestionRecord] = []
     var allQuestions: [QuestionRecord] = []
