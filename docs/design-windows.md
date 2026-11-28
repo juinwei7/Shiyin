@@ -1039,6 +1039,42 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **測試**：標準答案 `db/65`～、`util/glossary-order.json`（`DatabaseTests` 加群組的步驟）。
 - **驗證**：`dotnet test`；虛擬機用控制通道建群組、篩選、排序，UI Automation 打開右鍵選單，設定頁截圖。
 
+### 11.60 紀錄：卡片、時間點靠右（R127，M§101、D215）
+
+- **App**：紀錄分頁的每一段放進 `Border`（圓角 12、內距 16×12，底和框用 `ThemeResources` 的 `CardBackgroundFillColorDefaultBrush`、`CardStrokeColorDefaultBrush`，對比主題用系統色）；條目是兩欄的 `Grid`（內容 `*`、時間點 `Auto` 靠右，`MinWidth` 44×文字大小），「？」在時間點左邊；待辦四欄（負責人、事項、期限、時間點）；議題名稱那一行時間點靠右；「人物」每人一張卡片。段落標題小一號（`ContentTitle` 16）。`Border` 的框線佔內容寬度（CLAUDE.md 的坑），內距要算進去。
+- **正在播放的那一條**：`Player.Anchor`（同 Mac 的 `anchor`），時間點按鈕傳條目的 key；`Seek(seconds, anchor)` 以外的跳轉清掉。那一列淡底（`SubtleFillColorSecondaryBrush`）、時間點 `AccentTextFillColorPrimaryBrush`；其他時間點 `TextFillColorSecondaryBrush`。逐字稿正在播放的那一段的時間點同樣用強調色。
+- **控制通道**：`seek <秒> [anchor]`、`state` 的 `playerAnchor`。
+- **驗證**：虛擬機的示範資料截紀錄（條列、人物、議題、待辦）淺色、深色、英文、150%、對比主題（夜空）；`seek` 之後截那一列。
+
+### 11.61 會議頁上方安靜一點（R128，M§102、D216）
+
+- **App**：上方的分頁（`SelectorBar` 或現在的分頁元件）改成文字按鈕，選到的淡灰底、字照常的顏色（不用強調色的底線）；工具列按鈕 `Button` 換成 `AppBarButton` 的透明樣式（`SubtleButtonStyle`），圖示 `TextFillColorSecondaryBrush`；「匯出」照舊圖示加文字。標題旁的「編輯」「分享」換成圖示按鈕（`Edit`、`Share` 的 Segoe Fluent 字形，`ToolTipService` 說明，`AutomationProperties.Name` 是原本的字）；與會者的名字灰字、說話者顏色只在頭像；兩個選單灰字。
+- **待確認**：拿掉整條的 `InfoBar`，「條列／心智圖／人物」那一列右邊加「待確認 N」的按鈕（琥珀色的「？」字形＋字＋`ChevronDown`／`ChevronUp`），點了在下面展開（同一份 `ReviewView`，放在卡片裡）。
+- **編輯列**：版本紀錄、復原上一版、編輯只放圖示（工具提示、`AutomationProperties.Name`）。
+- **強調色盤點**：`AccentTextFillColor*`、`SystemAccentColor` 用在文字按鈕、連結的地方照 M§102.5 改成 `TextFillColorPrimaryBrush`／`Secondary`；狀態（播放中、錄音中、拖曳可以放、篩選中、完成）保留。
+- **控制通道**：`reviewexpand on|off`。
+- **驗證**：虛擬機截有待確認、沒有、看舊版本、垃圾桶各一張；淺色、深色、英文、150%、夜空；只用鍵盤（Tab 到「待確認 N」按 Enter 展開）、UI Automation 的名稱。
+
+### 11.62 詞彙表放在側欄（R129，M§103、D217）
+
+- **App**：側欄最上面一組加「詞彙」（同「所有會議」「人物」那種列，`Library` 字形），選到時右邊是 `GlossaryPage`：把設定「詞彙表」頁的內容搬成一個 `UserControl`（`GlossaryEditor`），兩邊共用的程式只剩這一份；設定頁只留說明、「共 N 個詞」、「打開詞彙表」按鈕（主視窗拿到前景、選到「詞彙」）。帶到詞彙表的地方（逐字稿的提示、使用說明）改成打開這一頁。Ctrl+F 在這一頁搜尋詞彙。
+- **控制通道**：`sidebar glossary`、`openglossary`；`state` 的 `sidebarMode`。
+- **驗證**：虛擬機截主視窗的詞彙頁（淺色、深色、英文）、設定頁只剩入口；§11.59 的群組、勾選、匯入匯出在新的頁面用 UI Automation 再按一次。
+
+### 11.63 聲紋不會被帶歪（R130，M§104、D218）
+
+- **Data**：`MigrationSql.V23` 同 Mac §104.1（逐字相同）；`LearnVoiceprint(..., learn)`、`SetMeetingVoice`、`PersonMeetings` 的 `UsesVoice`、`CanUseVoice`、`PeopleOverview` 的 `VoiceMeetings` 同 Mac 的規則。Windows 的聲紋模型跟 Mac 不同（R28.6），規則一樣。
+- **App**：改名的對話框（`RenameDialog` 的說話者目標、逐字稿的說話者名字）加 `CheckBox`「用這段聲音認得他」和下面一行說明，顯示條件同 Mac；人物頁的會議列表加 `waveform` 對應的字形（`Microphone`）和右鍵／「⋯」的兩項；人物頁上方那一句。
+- **控制通道**：`speakervoice`、`meetingvoice`、`renamespeaker … learn=0|1`，同 Mac §104.4。
+- **測試**：標準答案 `db/`（`DatabaseTests` 加步驟）。
+- **驗證**：`dotnet test`；虛擬機用控制通道改名不學、人物頁關開，截改名對話框和人物頁。
+
+### 11.64 問所有會議寫出查了什麼（R133，M§107）
+
+- **Services**：`AskAll` 的進度分兩段（`AskPhase.Keywords`、`Answering(keywords, count)`）；回答已經存了 `keywords`、`meetingIds`（同 Mac）。
+- **App**：問所有會議的頁面每一題的回答上方一行灰字（可以點的「N 場會議」展開清單，`HyperlinkButton`），字同 Mac；已刪的會議不列。
+- **驗證**：`dotnet test`（解析已有的標準答案不變）；虛擬機接 `fake-llm-server.py` 問一題，截過程兩段和回答上方那一行。
+
 ## 12. 系統整合
 
 ### 12.1 單一執行個體、開檔

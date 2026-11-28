@@ -3692,6 +3692,154 @@ CREATE INDEX glossary_group_terms_term ON glossary_group_terms(term_id);
 - 標準答案兩平台相同（`db/65`～、`util/glossary-order.json`）、跑兩次相同。
 - Mac DEBUG（暫存的 `SHIYIN_HOME`）：建兩組、把詞加進去（右鍵選單用 `capturemenu` 看、`glossarygroup set` 做）、篩選、排序、看著一組時新增和匯入、匯出一組（看檔案內容）、改名合併、刪除群組；`glossaryorder` 看同組的詞往前；設定頁 preview 截圖（全部、某一組、勾選時的那一列），淺色、深色。
 
+## 101. 紀錄：卡片、時間點靠右（R127，D215）
+
+Windows 的做法在 design-windows §11.60。
+
+### 101.1 卡片和時間點那一欄（`Views/NotesTabs.swift`）
+
+- `NotesSection`：標題 `contentTitleFont(16)`（原本 18），下面是 `NotesCard { content }`。`NotesCard`：內距左右 16、上下 12，圓角 12，底和框用 `Theme` 的 `Color.cardFill`、`Color.cardStroke`（淺色：白底加 `primary` 7% 的框，主視窗內容區是淺灰的；深色：`white` 5% 底加 `white` 8% 的框；做的時候兩種模式截圖對過再定數字）。卡片寬度是閱讀欄的寬度（680 × 文字大小）。
+- `ItemList` 的每一列：`HStack(alignment: .firstTextBaseline, spacing: 10)`：內容（`frame(maxWidth: .infinity, alignment: .leading)`、不再有前面的「•」，卡片裡一條一條本來就分得開，列和列之間 8 pt）、`ReviewMarker`、`TimeButton`（`frame(minWidth: 44 × 文字大小, alignment: .trailing)`）。沒有時間點的列右邊留同樣的寬度，內容的右緣才對齊。
+- `ActionItemsTable`：四欄「負責人、事項、期限、時間點」，時間點那一欄靠右（`gridColumnAlignment(.trailing)`，標題列那一格空白）；「？」和提醒事項的圖示留在事項那一欄的最後。
+- 議題：議題名稱那一行 `HStack { 名稱; Spacer; TimeButton }`，下面的重點同 `ItemList`。整個「議題」一張卡片，議題之間一條 `Divider`。
+- 「人物」（`PeopleNotes`）：每個人一張卡片（頭像和名字在卡片裡的第一行），重點同 `ItemList`。
+- 編輯器（`NotesEditor`）、心智圖不變。
+- `snapshot`、文字大小（§38.5）：卡片在 `ReadingColumn` 裡，內距、圓角跟著 `textScale`。
+
+### 101.2 正在播放的那一條（R127.3）
+
+- `Player` 多 `anchor: String?`（`@ObservationIgnored` 以外的一般屬性，值變了才設）：`seek(to:anchor:)`，`anchor` 預設 nil；換會議（`load`）時清掉。
+- `TimeButton` 多一個參數 `anchor: String? = nil`；紀錄的條目傳 `NoteItemRef` 的字串（`"summary:3"`、`"topicPoint:1:2"`…，同 `NoteItemRef.id`），按了 `seek(to:anchor:)`。播放條拖曳、逐字稿、鍵盤快轉、議題帶都用沒有 anchor 的 `seek`，所以會清掉。
+- `TimeButton` 的顏色：`anchor` 不是 nil 而且等於 `player.anchor` 時 `Color.celadon`，否則 `.secondary`。紀錄的那一列 `anchor == player.anchor` 時整列加 `Color.primary.opacity(0.06)` 的圓角底（圓角 6、左右多 6 pt 的內距用負的 padding 吃掉，文字不動）。
+- 逐字稿：段落的時間點平常 `.secondary`；正在播放的那一段（現在已經有高亮）的時間點 `Color.celadon`。即時逐字稿、提問的回答、人物頁的待辦、議題帶的卡片：時間點一律 `.secondary`（不是播放中的地方）。
+
+### 101.3 DEBUG、驗證
+
+- `shiyinctl seek <秒> [anchor]`：等於按了那一條的時間點（anchor 給 `summary:0` 這類）；`state` 多 `playerAnchor`。
+- 驗證：DEBUG 版暫存的 `SHIYIN_HOME`、`seedfixtures` 的會議，`windowlevel main desktop` 後 `screencapture -l` 截紀錄（條列、人物、議題、待辦）淺色、深色、英文、文字大小 130%；`seek 14 summary:1` 後截一張看那一列的底和綠色的時間點，`seek 30`（沒有 anchor）後那一列恢復。
+
+## 102. 會議頁上方安靜一點（R128，D216）
+
+Windows 的做法在 design-windows §11.61。
+
+### 102.1 工具列（`MeetingDetailView`、`MainWindow`）
+
+- 會議頁的 `ToolbarItem` 都加 `.sharedBackgroundVisibility(.hidden)`（macOS 26：不畫玻璃膠囊），按鈕 `.buttonStyle(.borderless)`、`foregroundStyle(.secondary)`、圖示 `font(.system(size: 15, weight: .light))`（同設定的齒輪）。側欄按鈕、紅點錄音鈕的組合照系統（錄音鈕是錄音中的狀態色，不改）。
+- 中間的分頁：`ToolbarTabs`（新的 view）取代 segmented `Picker`：三個文字按鈕，選到的 `Color.primary.opacity(0.09)` 圓角 8 的底、`primary` 字，其他 `.secondary` 字；高 26、左右內距 12；滑過 `primary` 5% 的底。⌘1～⌘3 照舊（選單的命令不變）。輔助使用：每個按鈕 `accessibilityAddTraits(.isSelected)`，整組 `accessibilityLabel("分頁")`。
+- `ExportMenu`：照舊「匯出」圖示加文字和右邊的箭頭（R60.1），去掉膠囊底、字用 `.secondary`。
+
+### 102.2 標題和資訊列（`MeetingHeader`）
+
+- 「編輯」→ `Button { editing = true } label: { Image(systemName: "pencil") }`，`.help("編輯會議資訊（名稱、日期、與會者…）")`、`accessibilityLabel("編輯")`；「分享」→ `square.and.arrow.up`，說明照舊。兩顆都 `.borderless`、`.secondary`、15 pt light，滑過有淡底（`HoverBackground`，§76 的側欄同一個）。
+- `speakerChip`：名字 `Text(name)` 不再 `foregroundStyle(Color.speaker(idx))`，跟著資訊列的 `.secondary`；頭像照舊用說話者的顏色。`AutoSpeakerName`（聲紋自動帶入的）的名字也一樣，「自動」的小字照舊。
+- `menus`：兩個選單的 label 用 `.secondary`（原本是強調色）。
+
+### 102.3 待確認（`NotesPage.header`、`EditBar`）
+
+- `ReviewBanner` 拿掉；`EditBar` 多一個參數 `review: (count: Int, expanded: Bool, toggle: () -> Void)?`，在「條列／心智圖／人物」和右邊的按鈕之間：`Spacer`、`ReviewChip`（`questionmark.circle.fill` 琥珀色 12 pt、「待確認 N」`.callout` `.secondary`、`chevron.down`／`chevron.up` 10 pt），`borderless`，滑過淡底；輔助使用「待確認 N 題」，值「已展開／已收起」。
+- 展開時：`EditBar` 下面一張卡片（`NotesCard`），裡面是 `ReviewTab(detail:embedded: true)`（同現在的內容）。`model.reviewExpanded` 的規則不變（換會議收起；`ReviewMarker` 點了照舊打開）。
+- 沒有編輯列的時候（還沒有紀錄、`NotesPlaceholder`）：待確認本來就不出現，不用處理。
+
+### 102.4 編輯列的按鈕（`EditBar`）
+
+- 「版本紀錄」（`FloatingMenuLabelButton` 加 `iconOnly: true`）、「復原上一版」、「編輯」：只放圖示（`clock.arrow.circlepath`、`arrow.uturn.backward`、`pencil`），`.secondary`、15 pt light、`.help` 同現在的說明，`accessibilityLabel` 是原本的字。停用時 35% 透明度（不是只有灰色），說明改成「正在處理這場會議，完成後才能編輯」（同現在）。
+
+### 102.5 青瓷綠的盤點（R128.6）
+
+- `rg "Color.celadon"` 每一處照 R128.6 歸類：要引人注意的狀態（正在播放、錄音中、拖曳時可以放的地方、篩選中、完成的打勾、選到的開關）保留；文字按鈕、連結、說明裡的動作（「編輯」「重新整理」「加入」「打開系統設定」這類）改 `.primary`（主要動作）或 `.secondary`（次要）。改過的清單寫在提交說明。
+- 不改：app 的圖示、官網、匯出的 HTML（另外的東西）。
+
+### 102.6 DEBUG、驗證
+
+- `preview` 不受影響（工具列在真的視窗才有）：用真的 DEBUG 視窗 `windowlevel main desktop` 截圖；`tab summary|transcript|ask` 換分頁；`reviewexpand on|off`（新的，等於按「待確認 N」）；`state` 的 `reviewExpanded` 已經有。
+- 驗證：有待確認、沒有待確認、看以前的版本、垃圾桶裡的會議各截一張；淺色、深色、英文。分頁的按鈕用 `mouseat clickq`（借前景前先問使用者）或 ⌘1～⌘3 的 `keyat … equivcg` 換。
+
+## 103. 詞彙表放在側欄（R129，D217）
+
+Windows 的做法在 design-windows §11.62。
+
+- `AppModel.sidebarMode` 多 `.glossary`。側欄最上面那一組（§60.2）多一列「詞彙」（`character.book.closed`），點了 `sidebarMode = .glossary`；不在設定裡記（同人物，每次打開從會議開始）。在垃圾桶、搜尋中時同樣不顯示這一組。
+- 右邊：`sidebarMode == .glossary` 時顯示 `GlossaryPage`：`ReadingColumn` 的寬度放寬到 760，標題「詞彙表」（同人物頁的大標題）、下面一行灰字說明（同設定頁現在的那一句）。內容是 `GlossaryEditor`：把 `GlossarySettings`（`SettingsView.swift`）的本體搬出來成為獨立的 view（新增欄位、群組、排序、搜尋、勾選、匯入匯出、建議、公司的詞彙、轉錄提示），群組的彈窗用自己的 `sheet(item:)`（同現在）。視窗標題「詞彙表」。
+- 設定的「詞彙表」頁（§82 的側欄照舊有這一項）：`GlossarySettings` 只剩一段 `Form`：說明（同上那一句）、「共 N 個詞」、按鈕「打開詞彙表」→ `model.showGlossary()`：`openWindow(id: "main")`、主視窗拿到前景、`sidebarMode = .glossary`。設定的搜尋關鍵字照舊（`詞彙`、`glossary`…）。
+- 帶過來的地方：逐字稿「加進詞彙表」之後的提示、使用說明（`GuideView`）、引導的連結都改成 `model.showGlossary()`（原本打開設定的「詞彙表」頁）。
+- 鍵盤：選到「詞彙」時 ⌘F 讓搜尋框拿到焦點（`FocusState`，同會議列表的搜尋）；`onDeleteCommand` 照現在的勾選刪除（有勾選時）。
+- DEBUG：`sidebar glossary`；`state` 的 `sidebarMode` 多 `glossary`；`openglossary`（等於按設定頁的「打開詞彙表」）。原本對設定頁的 `glossaryfilter`、`glossarysort` 也作用在這一頁。
+- 驗證：DEBUG 版（暫存的 `SHIYIN_HOME`，`seedfixtures` 加幾個詞和群組）`sidebar glossary` 截主視窗（淺色、深色、英文、有公司詞彙時用 `enterprise` 的假伺服器）；設定頁 `preview settings glossary` 看只剩入口；`openglossary` 後 `state` 是 `glossary`。§100.5 的動作（群組、勾選、匯入匯出）在新的頁面重做一次。
+
+## 104. 聲紋不會被帶歪（R130，D218）
+
+Windows 的做法在 design-windows §11.63。
+
+### 104.1 資料（migration v23，兩平台同一段 SQL）
+
+```sql
+ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0：使用者說不要用這場這位說話者的聲音認人（R130.2）
+```
+
+- `SpeakerName.learnVoice: Bool`。`saveTranscript`（重新轉錄保留名字時）跟名字、`name_source` 一起保留；`reassignSpeakers`（重新辨識說話者）重建的說話者回到 1（分群變了，R130.2）。
+- 匯出封包不帶（同 `embedding`）。
+
+### 104.2 學的規則（`Store/Voiceprints.swift`）
+
+- `learnVoiceprint(_:idx:name:source:learn: Bool = true)`：照舊先刪這場這位說話者的聲紋、連到同名的人；`learn == false` 時設 `learn_voice = 0` 就結束（不存）；`true` 時設 `learn_voice = 1` 再照舊存（說話 ≥ 8 秒、有 `embedding`、不跟已有的 > 0.95、每人 30 份）。
+- `AppModel.renameSpeaker(_:to:source:learnVoice: Bool? = nil)`：nil 時用這位說話者現在的 `learnVoice`（套用建議、待確認回答傳 `true`，R130.3）。
+- `setMeetingVoice(personId:meetingId:on:)`：這場 `person_id = personId` 的說話者（通常一位）：`on` → `learn_voice = 1`、照上面的規則存一份；`off` → 刪 `voiceprints WHERE meeting_id = ? AND speaker_idx = ?`、`learn_voice = 0`。
+- `personMeetings(id)` 每一列多 `usesVoice`（`voiceprints` 有這個人、這場的一份）、`canUseVoice`（那位說話者 `embedding` 不是 NULL、說話 ≥ 8 秒）。`peopleOverview` 多 `voiceMeetings`（有聲紋的會議數）、`enrolled`（有 `enroll` 的聲紋，原本就有）。
+
+### 104.3 畫面
+
+- 改名的彈窗（`MeetingHeader.speakerChip` 的 popover、`TranscriptTab` 的「說話者名字」）：輸入框下面 `Toggle("用這段聲音認得他", isOn:)`（`.checkbox`，`.callout`），下面一行 `caption` 灰字「之後的會議會自動認出他。這段聲音混了別人或收音很差時取消勾選。」。顯示的條件：`AppSettings.voiceprints`、這位說話者 `speechSeconds ≥ 8`、有 `embedding`、輸入框不是空的或預設名稱（打字時跟著變）。打開時預設是 `learnVoice`。`MeetingDetail` 多 `speakerVoice: [Int: (learnable: Bool, learn: Bool)]`。
+- 人物頁的「會議」（`PeopleViews`）：每一列最後，`usesVoice` 時 `waveform` 11 pt `.secondary`（`.help("用這場的聲音認得他")`）；滑過、選到時右邊「⋯」（`FloatingMenu`），右鍵同一份：「不要用這場的聲音認他」（`usesVoice` 時）或「用這場的聲音認他」（`!usesVoice && canUseVoice` 時），分隔線，「打開這場會議」。做完 `model.toast`：「之後不會用「<會議>」的聲音認他」／「之後會用「<會議>」的聲音認他」。
+- 人物頁上方：「一起開過 N 場會議，最近 <日期>」後面接「・用 M 場的聲音認得他」（`enrolled` 時「・用 M 場的聲音和錄的聲音認得他」；M 是 0 時「・用錄的聲音認得他」；都沒有不寫）。
+- 設定「認識的人」的「幾份聲紋」照舊。
+
+### 104.4 DEBUG、標準答案、驗證
+
+- `shiyinctl speakervoice <會議 id> <idx> on|off`、`meetingvoice <person id> <會議 id> on|off`；`renamespeaker` 多一個參數 `learn=0|1`；`state` 的 `personPage` 多每場的 `usesVoice`、`canUseVoice`。
+- 標準答案 `db/`（接在最後）：改名不學、再改名（照上次的選擇）、`setMeetingVoice` 關、開，每一步之後 `dumpTables speakers voiceprints`。兩平台相同、跑兩次相同。
+- 驗證：DEBUG 版用 AMI ES2004a、b（真人錄音，`~/Library/Caches/ShiyinSpike/eval32/ami-vp/`）：a 取名「A」不勾 → b 轉錄後不會自動帶入 A；人物頁把 a 打開 → 重新比對 b 會帶入；彈窗、人物頁的「⋯」截圖。
+
+## 105. 聲紋模型的評估（R131）
+
+- 工具放在 `~/Library/Caches/ShiyinSpike/campp/`（不進 repo）：CAM++ 的模型（3D-Speaker 的 `speech_campplus_sv_zh_en_16k-common` 和 `zh-cn_16k-common`，sherpa-onnx 轉好的 ONNX），用 onnxruntime 算聲紋；WeSpeaker 用 DEBUG 版的 `voiceprint-eval`（§21.4.1）的輸出。兩者用同一份說話者時段（拾音現在的分群結果），只換算聲紋的模型。
+- 資料：§21.4.1 的 AMI 9 場（近距 Mix-Headset、遠距 Array1-01）；使用者的中文會議：正式資料庫的複本（`.backup`，不碰 `audio/recording/`），有取名的說話者和錄音檔。
+- 指標：同一個人的相似度、不同人的最高相似度（分布和最壞情況）；用各自最好的門檻時，「帶錯 ≤ 2%」下自動帶入的比例；一場一小時會議算聲紋的時間、模型大小。
+- 結果和建議寫在這一節，由使用者決定（R131.2）。
+
+## 106. 即時逐字稿翻譯（R132，D219，只有 Mac）
+
+### 106.1 語言
+
+- `languages.json` 每種語言多 `"translation"`：macOS Translation 用的語言（`zh` 是 `"zh-Hant"`、`en` `"en"`、`ja` `"ja"`、`ko` `"ko"`、`yue` 沒有這個欄位＝不支援）。`LanguageProfile.translation: String?`。中文會議的「中文的字」是簡體時（R71）來源改 `zh-Hans`。
+- 目標：介面語言（繁中 `zh-Hant`、簡中 `zh-Hans`、英文 `en`）。來源跟目標同一種語言（中文會議、中文介面）時不翻、不顯示開關。Windows 讀 `languages.json` 時忽略這個欄位。
+
+### 106.2 翻譯（`Capture/LiveTranslator.swift`）
+
+- `@MainActor final class LiveTranslator`：`translations: [UUID: String]`（`LiveLine.id` → 譯文）是 `@Observable` 的，但只在一句翻完時改一次（不是一直在變的值）。`status: idle | needsDownload | ready | failed(String)`。
+- 開始（錄音開始、開關打開、會議語言自動切換時，R16）：`LanguageAvailability().status(from:to:)`：`.installed` → `TranslationSession(installedSource:target:)`；`.supported` → `status = .needsDownload`（見下）；`.unsupported` → 不顯示開關。
+- 每一句定稿（`Recorder` 加一行 `liveLines` 時）丟進佇列，一個 `Task` 照順序 `session.translate(line.text)`；同時最多排 30 句，跟不上時丟掉最舊的還沒翻的（畫面上那幾句就沒有翻譯），不擋錄音。失敗（`TranslationError`）時 `status = .failed`，開關旁一行灰字「翻譯暫時無法使用：<原因>」，不再送。
+- 下載：`RecordingPanel` 掛 `.translationTask(configuration)`；`needsDownload` 而且開關打開時給 configuration，閉包裡 `try await session.prepareTranslation()`（系統跳出下載確認），成功後改用 `TranslationSession(installedSource:target:)`（`translationTask` 給的 session 只在 view 活著時能用），使用者取消就把開關關掉。
+- 錄音結束、開關關掉：取消 Task、清掉 `translations`。不寫資料庫、不寫 log 的內容（N7）。
+
+### 106.3 畫面（`RecordingView`）
+
+- 即時逐字稿的上方右邊：`Toggle("翻譯成\(目標語言名稱)", isOn:)`（`.switch`、`controlSize(.mini)`、`.callout`），只在 `LiveTranslator.isAvailable` 時出現；名稱用介面語言（「翻譯成中文」「Translate to English」）。設定存 `AppSettings.liveTranslation`（UserDefaults，預設 false）。
+- 每一行即時逐字稿下面：有譯文時 `Text(譯文)`（`.callout`、`.secondary`、跟原文同一個起點，不另外放時間點）。還沒定稿的那一行沒有。
+- 下載中、失敗的一行字放在開關左邊。
+
+### 106.4 DEBUG、驗證
+
+- `shiyinctl livetranslate on|off`；`state` 多 `liveTranslation`（`available`、`status`、`translated`（翻好的句數）、`pending`）。`-debugFakeTranslation YES`：不叫系統，譯文是「[譯] 原文」（測佇列、畫面）。
+- 驗證：DEBUG 版（`-transcriptionEngine breeze`）英文介面以外的設定：中文介面、英文會議，`record-sim` AMI 的英文錄音 1 倍速，`livetranslate on`，`state` 的 `translated` 一直增加、`windowshot` 截錄音畫面（譯文在原文下面）；語言包沒裝時看 `needsDownload`（下載確認是系統的視窗，請使用者按）；`record-sim` 4 倍速時 `pending` 不超過 30、主執行緒不卡（`metrics` 的 `maxMainGapMs`）。
+
+## 107. 問所有會議寫出查了什麼（R133）
+
+- 回答已經存了 `keywords`、`meetingIds`（`AskPrompt.Answer`，§21.8），只是沒顯示。`AskAllView`（`AskTab.swift` 的跨會議那一頁）每一題的回答上方：`SearchTrail`：一行 `.callout` `.secondary`：「用「A」「B」「C」找到 N 場會議」（關鍵詞最多列 5 個，多的寫「等 K 個詞」），「N 場會議」是可以點的（`borderless`），點了在下面展開清單（每場：標題、日期，點了 `reveal(meetingId)`）。找不到：「用「A」「B」找過，沒有相關的會議」。`meetingIds` 裡已經刪掉（不在資料庫或在垃圾桶）的不算、不列。沒有 `keywords` 的舊問答、單場的提問不顯示。
+- 問的過程（R133.2）：`AppModel.askPhase: .keywords | .answering(keywords: [String], count: Int)`；原本那行「正在找相關的會議，再用 X 回答…」改成兩段：「正在想要找什麼…」→「用「A」「B」找到 N 場會議，正在用 X 整理回答…」。
+- 中文、英文的字用介面語言（同其他介面文字）。
+- DEBUG：`askall` 已經有；`state` 的 `askAll` 多 `phase`。標準答案不變（提示詞、請求、存的 JSON 都沒變）。
+- 驗證：DEBUG 版 `-llmProvider none` 加假的整理工具（`fake-llm-server.py`），`seedfixtures` 的會議問一題：過程兩段（`state` 的 `phase`）、回答上方那一行和展開的清單截圖；問一題找不到的；刪掉其中一場會議後再看那一題（不列）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -3853,3 +4001,8 @@ CREATE INDEX glossary_group_terms_term ON glossary_group_terms(term_id);
 | D213 | 詞彙表的群組像標籤（一個詞可以在好幾組），只用來整理和當轉錄排序的線索，不在每場會議選（§100、R126；2026-11-27 GitHub #31，使用者選的） | 像資料夾一個詞一組：同一個詞常常屬於好幾個專案、部門（提案的人舉的例子），只能放一組就要複製一份。一個固定的「通用」群組每場都用：只有每場要選群組時才需要，自動排序（§98）不用選，沒有群組的就是「未分類」 |
 | D215 | 用 email 寄出由使用者自己的郵件 app 寄，拾音只做附件、開新郵件（§99.4、R125.11；2026-11-29 使用者選的） | 企業伺服器代寄給外部的人：可以留稽核、管理者管得到，但沒有公司伺服器的人用不到（使用者要的是給沒有公司系統的人）。拾音自己用 SMTP 寄：要使用者填郵件伺服器和密碼，寄出去的信也不在自己郵件 app 的寄件備份裡。`mailto:`：不能帶附件 |
 | D214 | 輸出裝置變了：電腦聲音照聚合裝置的取樣率解讀、當場換格式；麥克風照舊用系統的聚合裝置，只有輸出那邊變了時重新開始但不算次數（§50.5、R74.7、R74.8；GitHub #33、#34） | 麥克風指定那一支、不用系統的聚合裝置：輸出變了 engine 不會停（實測），但麥克風和輸出取樣率不同時開不起來（-10868，`InitializeActiveNodesInInputChain`），藍牙耳機通話模式正是這樣，改格式也不行（-10865）。麥克風改用 AUHAL 或 IO proc 自己收：輸出完全不影響，但整個收音路徑換掉，藍牙麥克風（#8 修過的那些情況）在這台沒辦法驗。電腦聲音在格式變了時重新連接：會斷一下、一直切換時又變成「一直在重新連接」；只看 tap 的格式：實測 tap 一直回報 48k |
+| D215 | 紀錄的每一段放進卡片、時間點靠右成一欄灰字，強調色只給正在播放的那一條（§101、R127；2026-11-29 使用者選的） | 時間點接在句尾（原本）：每行停在不同位置、一頁幾十個青瓷綠，眼睛不知道先看哪裡。時間點放左邊（像逐字稿）：紀錄的主角是內容，時間點在前面會搶先，每一條也變窄。只改灰色、不加卡片：右邊照樣不齊 |
+| D216 | 會議頁的工具列不畫玻璃膠囊（`sharedBackgroundVisibility(.hidden)`）、分頁改成文字按鈕，青瓷綠只留給要引人注意的狀態（§102、R128；使用者選了「安靜頁首」） | macOS 26 預設的膠囊：大顆、比內容搶眼，使用者說的「太原版」。整個工具列拿掉、標題畫進內容：要自己處理拖曳視窗、全螢幕、側欄按鈕，跟其他 Mac app 不一樣。兩層分頁合成一層：畫面最乾淨，但使用者習慣的三個分頁會變（使用者沒選） |
+| D217 | 詞彙表搬到主視窗的側欄，設定頁只留說明和「打開詞彙表」（§103、R129） | 兩邊都放完整的一份：同一個畫面兩處維護。只留在設定：詞彙一多（GitHub #31 有 150 個）、又有群組，在設定視窗裡太擠；設定是偶爾調一次的地方，詞彙是常常加、常常查的 |
+| D218 | 「不要用這段聲音」記在說話者上（`speakers.learn_voice`），重新辨識說話者時重算（§104、R130） | 只刪聲紋、不記下來：再改一次名字、套用建議又學回去。另外一張「不要學」的表：說話者重新辨識之後編號對不上 |
+| D219 | 即時翻譯用 macOS 內建的 Translation，只顯示、不存；只有 Mac（§106、R132） | 帶開源的翻譯模型：要另外下載幾百 MB，只有 Windows 才需要。用整理工具翻：要送出去、要錢、一句一句叫太慢。存起來：錄完的正式逐字稿跟即時逐字稿的句子對不上，存了也沒地方用 |
