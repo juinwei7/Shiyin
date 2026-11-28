@@ -998,12 +998,20 @@ public sealed class AskTab
         return column;
     }
 
-    /// <summary>一組問答：問題、回答、出處（時間點，跨會議時加上會議名稱）</summary>
-    public static FrameworkElement QuestionCard(Data.QuestionRecord record, Func<long, string?>? meetingTitle, Action<string> onCitation, Action<long, string>? onMeetingCitation)
+    /// <summary>
+    /// 一組問答：問題、回答、出處（時間點，跨會議時加上會議名稱）。問所有會議（meetingOf 有給）時回答上方一行「用哪些詞找到幾場會議」（R133.1）：
+    /// meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場
+    /// </summary>
+    public static FrameworkElement QuestionCard(Data.QuestionRecord record, Func<long, string?>? meetingTitle, Action<string> onCitation, Action<long, string>? onMeetingCitation,
+        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null)
     {
         // 問答是會議內容，跟著文字大小（R59.2）
         var panel = Ui.Column(8, Ui.Text(record.Question, Ui.C(14), bold: true, select: true));
-        if (AskPrompt.Answer.Decode(record.Answer) is { } answer)
+        var decoded = AskPrompt.Answer.Decode(record.Answer);
+        // 問所有會議：用哪些詞找到哪幾場（R133.1）；沒存關鍵詞的舊問答、單場的提問不顯示
+        if (decoded is { Keywords: { Count: > 0 } keywords } && record.MeetingId is null && meetingOf is not null)
+            panel.Children.Add(SearchTrail(keywords, decoded.MeetingIds ?? [], meetingOf, openMeeting));
+        if (decoded is { } answer)
         {
             panel.Children.Add(Ui.Text(answer.Text.Replace("**", ""), Ui.C(14), color: answer.Found ? null : Ui.Secondary, select: true));
             foreach (var c in answer.Citations)
@@ -1022,9 +1030,60 @@ public sealed class AskTab
                 link.FontSize = Ui.C(14);
                 panel.Children.Add(Ui.Split(link, Ui.Text(c.Quote, Ui.C(13), color: Ui.Secondary, maxLines: 2), 8));
             }
-            if (answer.MeetingIds is { } ids && record.MeetingId is null)
-                panel.Children.Add(Ui.Text(ids.Count == 0 ? L.T("沒有找到相關的會議") : L.F("參考了 %lld 場會議", ids.Count), Ui.C(12), color: Ui.Tertiary));
         }
         return Ui.Tinted(new Border { Child = panel, Padding = new Thickness(14), CornerRadius = new CornerRadius(10) }, Ui.Subtle);
+    }
+
+    /// <summary>「「A」「B」」（英文 “A”, “B”）；最多列 5 個，多的寫「等 N 個詞」（同 Mac 的 SearchTrail.wordList）</summary>
+    public static string WordList(IReadOnlyList<string> keywords)
+    {
+        var shown = string.Join(MeetingLanguages.Ui("", ", "), keywords.Take(5).Select(k => MeetingLanguages.Ui($"「{k}」", $"“{k}”")));  // l10n-skip：引號
+        return keywords.Count > 5 ? shown + L.F("等 %lld 個詞", (long)keywords.Count) : shown;
+    }
+
+    /// <summary>
+    /// 問所有會議的回答上方（R133.1、M§107，同 Mac 的 SearchTrail）：灰字「用「A」「B」找到 N 場會議」，「N 場會議」可以點，在下面展開這幾場（日期、標題，點了打開那場的紀錄）。
+    /// 已經刪掉、在垃圾桶的不算；找不到時「用…找過，沒有相關的會議」；當時找到的後來都刪了「用…找到的會議都已經刪除」
+    /// </summary>
+    static FrameworkElement SearchTrail(IReadOnlyList<string> keywords, IReadOnlyList<long> meetingIds, Func<long, Meeting?> meetingOf, Action<long>? openMeeting)
+    {
+        var words = WordList(keywords);
+        var rows = meetingIds.Select(meetingOf).OfType<Meeting>().Where(m => m.DeletedAt is null).ToList();
+        if (rows.Count == 0)
+            return Ui.Text(meetingIds.Count == 0 ? L.F("用%@找過，沒有相關的會議", words) : L.F("用%@找到的會議都已經刪除", words), Ui.C(13), color: Ui.Secondary);
+        var list = Ui.Column(4);
+        list.Margin = new Thickness(12, 0, 0, 0);
+        list.Visibility = Visibility.Collapsed;
+        foreach (var meeting in rows)
+        {
+            var title = Ui.Text(meeting.DisplayTitle, Ui.C(13), wrap: false);
+            title.Language = Ui.ContentLanguage(meeting.MeetingLanguage);
+            var row = Ui.PlainLink(new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(10, Ui.Text(meeting.MeetingDate, Ui.C(13), color: Ui.Secondary, wrap: false), title)), Padding = new Thickness(0) });
+            ToolTipService.SetToolTip(row, L.T("打開這場會議"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, $"{meeting.MeetingDate} {meeting.DisplayTitle}");
+            var id = meeting.Id ?? 0;
+            row.Click += (_, _) => openMeeting?.Invoke(id);
+            list.Children.Add(row);
+        }
+        // 「N 場會議」加底線、後面小箭頭；點了展開、再點收起（就地換，不整頁重畫）
+        var count = new TextBlock { Text = L.F("%lld 場會議", (long)rows.Count), FontSize = Ui.C(13), TextDecorations = Windows.UI.Text.TextDecorations.Underline };
+        var chevron = new FontIcon { Glyph = "\uE70D", FontSize = 9, VerticalAlignment = VerticalAlignment.Center };
+        var toggle = Ui.PlainLink(new HyperlinkButton { Content = Ui.Row(3, count, chevron), Padding = new Thickness(0) }, Ui.Secondary);
+        void Update()
+        {
+            var open = list.Visibility == Visibility.Visible;
+            chevron.Glyph = open ? "\uE70E" : "\uE70D";
+            ToolTipService.SetToolTip(toggle, open ? L.T("收起") : L.T("列出這幾場會議"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, count.Text);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(toggle, open ? L.T("已展開") : L.T("已收起"));
+        }
+        toggle.Click += (_, _) =>
+        {
+            list.Visibility = list.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible;
+            Update();
+        };
+        Update();
+        var line = Ui.Row(4, Ui.Text(L.F("用%@找到", words), Ui.C(13), color: Ui.Secondary, wrap: false), toggle);
+        return Ui.Column(6, line, list);
     }
 }
