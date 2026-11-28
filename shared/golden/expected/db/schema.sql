@@ -175,7 +175,7 @@ CREATE TABLE speaker_undo (
 CREATE TABLE speakers (
   meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
   idx        INTEGER NOT NULL,
-  name       TEXT NOT NULL, name_source TEXT NOT NULL DEFAULT 'default', person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, embedding BLOB, speech_seconds REAL NOT NULL DEFAULT 0, audio_source TEXT NOT NULL DEFAULT 'mix', suggested_name TEXT, suggestion_reason TEXT, suggestion_time TEXT,
+  name       TEXT NOT NULL, name_source TEXT NOT NULL DEFAULT 'default', person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, embedding BLOB, speech_seconds REAL NOT NULL DEFAULT 0, audio_source TEXT NOT NULL DEFAULT 'mix', suggested_name TEXT, suggestion_reason TEXT, suggestion_time TEXT, learn_voice INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (meeting_id, idx)
 );
 CREATE TABLE sqlite_sequence(name,seq);

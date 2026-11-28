@@ -4,10 +4,12 @@
   ],
   "王小明" : [
     {
+      "canUseVoice" : true,
       "date" : "2026-10-18",
       "meetingId" : 2,
       "seconds" : 7.75,
-      "title" : "Weekly Sync"
+      "title" : "Weekly Sync",
+      "usesVoice" : false
     }
   ],
   "陳美玲" : [

@@ -1,0 +1,25 @@
+{
+  "李大華" : [
+
+  ],
+  "王小明" : [
+    {
+      "canUseVoice" : true,
+      "date" : "2026-10-15",
+      "meetingId" : 1,
+      "seconds" : 5.7999999999997272,
+      "title" : "v3.6 上線週會",
+      "usesVoice" : true
+    }
+  ],
+  "陳美玲" : [
+    {
+      "canUseVoice" : true,
+      "date" : "2026-10-15",
+      "meetingId" : 1,
+      "seconds" : 10.899999999999999,
+      "title" : "v3.6 上線週會",
+      "usesVoice" : true
+    }
+  ]
+}

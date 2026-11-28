@@ -1,0 +1,26 @@
+[
+  {
+    "id" : 3,
+    "last" : "2026-10-15",
+    "me" : true,
+    "meetings" : 1,
+    "name" : "陳美玲",
+    "voiceMeetings" : 1
+  },
+  {
+    "id" : 1,
+    "last" : "2026-10-15",
+    "me" : false,
+    "meetings" : 1,
+    "name" : "王小明",
+    "voiceMeetings" : 1
+  },
+  {
+    "id" : 2,
+    "last" : null,
+    "me" : false,
+    "meetings" : 0,
+    "name" : "李大華",
+    "voiceMeetings" : 0
+  }
+]

@@ -2187,7 +2187,16 @@
   {"op": "renameGlossaryGroup", "group": "Ops", "to": "研發", "file": "db/70-rename-group-merge.json", "comment": "改成已經有的名字：合併進那一組"},
   {"op": "renameTerm", "from": "Valkey", "to": "Redis", "comment": "詞改名成已經有的詞：群組合在一起"},
   {"op": "deleteGlossaryGroup", "group": "產品", "comment": "刪群組不刪詞"},
-  {"op": "dumpTables", "file": "db/71-glossary-groups.json", "tables": ["glossary", "glossary_groups", "glossary_group_terms"]}
+  {"op": "dumpTables", "file": "db/71-glossary-groups.json", "tables": ["glossary", "glossary_groups", "glossary_group_terms"]},
+  {"op": "learnVoiceprint", "key": "zh", "idx": 2, "name": "陳美玲", "learn": false, "comment": "取名時不勾「用這段聲音認得他」：連到人、不存聲紋、learn_voice = 0（R130.2）"},
+  {"op": "dumpTables", "file": "db/72-learn-voice-off.json", "tables": ["speakers", "voiceprints", "people"]},
+  {"op": "setMeetingVoice", "key": "zh", "person": "王小明", "on": false, "comment": "人物頁「不要用這場的聲音認他」（R130.4）"},
+  {"op": "dumpTables", "file": "db/73-meeting-voice-off.json", "tables": ["speakers", "voiceprints"]},
+  {"op": "setMeetingVoice", "key": "zh", "person": "王小明", "on": true, "comment": "再打開：重新存一份"},
+  {"op": "setMeetingVoice", "key": "zh", "person": "陳美玲", "on": true, "comment": "取名時沒勾的那位，事後打開"},
+  {"op": "dumpTables", "file": "db/74-meeting-voice-on.json", "tables": ["speakers", "voiceprints"]},
+  {"op": "peopleOverview", "file": "db/75-people-voices.json"},
+  {"op": "personMeetings", "file": "db/76-person-meetings-voices.json"}
  ],
  "editPlanCases": [
   {"key": "trim-and-delete", "pieces": [[1, 2, 20], [1, 30, 55]],

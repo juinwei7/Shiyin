@@ -1065,7 +1065,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - **Data**：`MigrationSql.V23` 同 Mac §104.1（逐字相同）；`LearnVoiceprint(..., learn)`、`SetMeetingVoice`、`PersonMeetings` 的 `UsesVoice`、`CanUseVoice`、`PeopleOverview` 的 `VoiceMeetings` 同 Mac 的規則。Windows 的聲紋模型跟 Mac 不同（R28.6），規則一樣。
 - **App**：改名的對話框（`RenameDialog` 的說話者目標、逐字稿的說話者名字）加 `CheckBox`「用這段聲音認得他」和下面一行說明，顯示條件同 Mac；人物頁的會議列表加 `waveform` 對應的字形（`Microphone`）和右鍵／「⋯」的兩項；人物頁上方那一句。
-- **控制通道**：`speakervoice`、`meetingvoice`、`renamespeaker … learn=0|1`，同 Mac §104.4。
+- **控制通道**：`speaker … learn=0|1`、`meetingvoice`、`personmeetings`，同 Mac §104.4。
 - **測試**：標準答案 `db/`（`DatabaseTests` 加步驟）。
 - **驗證**：`dotnet test`；虛擬機用控制通道改名不學、人物頁關開，截改名對話框和人物頁。
 

@@ -25,6 +25,8 @@ struct TranscriptTab: View {
     /// 正在改名的說話者和點的那一段：改名視窗掛在點的那一段（逐字稿是延遲建立的，第一段可能還不存在）
     @State private var renaming: (speaker: Int, segment: Int64)?
     @State private var renameText = ""
+    /// 改名時要不要用這段聲音認他（R130.1）
+    @State private var renameLearn = true
     /// 拆成兩句（design §46.2）：正在拆的那一句、游標的位置（UTF-16）、後半句的說話者（nil 是新的說話者）
     @State private var splittingId: Int64?
     @State private var splitOffset: Int?
@@ -461,6 +463,7 @@ struct TranscriptTab: View {
             if let idx = segment.speaker {
                 Button {
                     renameText = detail.speakerName(idx) ?? ""
+                    renameLearn = detail.speakerVoice[idx]?.learn ?? true
                     if let id = segment.id { renaming = (idx, id) }
                 } label: {
                     // 頭像加名字（design §58.2、R83.2）
@@ -479,6 +482,7 @@ struct TranscriptTab: View {
                 .popover(isPresented: Binding(get: { renaming?.segment == segment.id && segment.id != nil },
                                               set: { if !$0 { renaming = nil } })) {
                     RenameSpeakerForm(name: $renameText, automatic: detail.speakerSources[idx] == "voiceprint",
+                                      learnVoice: detail.speakerVoice[idx]?.learnable == true ? $renameLearn : nil,
                                       onReject: { model.rejectVoiceprintMatch(idx); renaming = nil },
                                       mergeTargets: otherSpeakers(than: idx),
                                       onMerge: { into in
@@ -487,7 +491,7 @@ struct TranscriptTab: View {
                                       },
                                       undoLabel: detail.speakerUndoLabel,
                                       onUndo: { renaming = nil; model.undoSpeakerEdit() }) {
-                        model.renameSpeaker(idx, to: renameText)
+                        model.renameSpeaker(idx, to: renameText, learnVoice: detail.speakerVoice[idx]?.learnable == true ? renameLearn : nil)
                         renaming = nil
                     }
                 }
@@ -740,6 +744,8 @@ struct RenameSpeakerForm: View {
     @Binding var name: String
     /// 名字是聲紋自動帶入的：多一個「不是他」（design §21.4）
     var automatic = false
+    /// 「用這段聲音認得他」（R130.1）；nil：這位說話者的聲音不能拿來認人（太短、沒有聲紋），不顯示
+    var learnVoice: Binding<Bool>? = nil
     var onReject: (() -> Void)? = nil
     /// 「合併到…」（design §24.2）：其他說話者
     var mergeTargets: [(idx: Int, name: String)] = []
@@ -760,10 +766,18 @@ struct RenameSpeakerForm: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let learnVoice, LearnVoiceToggle.shows(for: name) {
+                Text("整場逐字稿和之後的會議紀錄都會用這個名字。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                LearnVoiceToggle(isOn: learnVoice)
+            } else {
+                Text("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             HStack(spacing: 8) {
                 if automatic, let onReject {
                     Button("不是他", action: onReject).buttonStyle(SheetPillButtonStyle(.secondary))
@@ -980,6 +994,30 @@ private final class DoubleClickRegistry {
             guard let action = hit?.action else { return event }
             action()
             return nil
+        }
+    }
+}
+
+/// 改名時的「用這段聲音認得他」（R130.1、design §104.3）：預設勾；取消就只改名字、不記這段聲音
+struct LearnVoiceToggle: View {
+    @Binding var isOn: Bool
+
+    /// 聲紋功能打開、名字不是空的或預設的「說話者 N」時才顯示
+    static func shows(for name: String) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return AppSettings.voiceprints && !trimmed.isEmpty && !AppDatabase.isDefaultSpeakerName(trimmed)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Toggle("用這段聲音認得他", isOn: $isOn)
+                .toggleStyle(.checkbox)
+                .font(.callout)
+            Text("之後的會議會自動認出他。這段聲音混了別人或收音很差時取消勾選。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.leading, 20)
         }
     }
 }
