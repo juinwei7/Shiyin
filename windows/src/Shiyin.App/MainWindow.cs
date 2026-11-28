@@ -67,6 +67,9 @@ public sealed class MainWindow : Window
     readonly Grid trashHeader;
     readonly Button emptyTrash;
     readonly PersonPage personPage;
+    /// <summary>側欄「詞彙」的頁面（R129、M§103）</summary>
+    readonly GlossaryPage glossaryPage;
+    public GlossaryEditor GlossaryEditor => glossaryPage.Editor;
     readonly StackPanel footer = new() { Spacing = 6, Margin = new Thickness(12, 6, 12, 10) };
     readonly Border detailHost = new();
     readonly InfoBar toast = new() { IsClosable = true, Severity = InfoBarSeverity.Informational, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 80), MaxWidth = 560 };
@@ -94,6 +97,7 @@ public sealed class MainWindow : Window
         Ui.ContentScale = TextSizes.Scale(host.Settings.TextSize);   // 會議內容的文字大小（R59）
         detailView = new DetailView(host, this);
         personPage = new PersonPage(host, this);
+        glossaryPage = new GlossaryPage(host, this);
         emptyTrash = Ui.Button(L.T("清空垃圾桶…"), () => _ = ConfirmEmptyTrash());
         emptyTrash.VerticalAlignment = VerticalAlignment.Center;
         // 垃圾桶裡也照排序（R97.4）：「顯示方式」只有排序那一段（Windows 沒有選單列，放在說明那一行）
@@ -245,6 +249,7 @@ public sealed class MainWindow : Window
             if (scopes.SelectedItem is not ListViewItem { Tag: Scope scope }) return;
             detailView.FlushDrafts();
             if (scope.People) State.SetSidebar(SidebarMode.People);
+            else if (scope.Glossary) State.ShowGlossary();
             else State.ShowMeetings(scope.Folder);
         };
         Place(sidebar, list, 3);
@@ -370,7 +375,8 @@ public sealed class MainWindow : Window
             if (host.Controller.BookmarkRecording()) ShowNotice(L.F("已標記 %@ 為重點", TimeFormat.String(host.Recorder.Elapsed)));
         });
         Accelerator(VirtualKey.E, VirtualKeyModifiers.Control, () => { if (State.Detail is { } d) _ = Dialogs.Export(this, d.Meeting.Id!.Value); });
-        Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => detailView.FocusSearch());
+        // Ctrl+F：看著詞彙表時搜尋詞彙（R129.4），不然是逐字稿的搜尋
+        Accelerator(VirtualKey.F, VirtualKeyModifiers.Control, () => { if (State.ShowsGlossary) glossaryPage.Editor.FocusSearch(); else detailView.FocusSearch(); });
         // F3、Shift+F3：逐字稿搜尋的下一個、上一個（R111.2），在逐字稿分頁才有作用
         Accelerator(VirtualKey.F3, VirtualKeyModifiers.None, () => { if (State.Detail is not null && State.Tab == DetailTab.Transcript) detailView.StepSearch(1); });
         Accelerator(VirtualKey.F3, VirtualKeyModifiers.Shift, () => { if (State.Detail is not null && State.Tab == DetailTab.Transcript) detailView.StepSearch(-1); });
@@ -382,7 +388,7 @@ public sealed class MainWindow : Window
         // Ctrl+Delete：選取的會議（多選時是全部，R88.1）移到垃圾桶
         Accelerator(VirtualKey.Delete, VirtualKeyModifiers.Control, () =>
         {
-            if (!State.ShowTrash && !State.ShowsPeople && SelectedMeetings() is { Count: > 0 } ids) _ = ConfirmTrash(ids);
+            if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) _ = ConfirmTrash(ids);
         });
         // 會議內容的文字大小（R59.1）：Ctrl+=（加號那顆，按不按 Shift 都算）、數字鍵盤的 +；Ctrl+-；Ctrl+0。
         // 不用 KeyboardAccelerator：游標在輸入框（搜尋框、筆記）時，TextBox 會把 Ctrl+- 當成「插入選擇性連字號」吃掉，
@@ -562,6 +568,14 @@ public sealed class MainWindow : Window
             detailStale = true;
             return;
         }
+        if (State.ShowsGlossary)
+        {
+            // 詞彙表（R129、M§103）：會議的內容先收起來（編輯中的存草稿），播放照常；捲動位置留著
+            if (ReferenceEquals(detailHost.Child, detailView.Root)) detailView.FlushDrafts();
+            glossaryPage.Show();
+            if (!ReferenceEquals(detailHost.Child, glossaryPage.Root)) detailHost.Child = glossaryPage.Root;
+            return;
+        }
         if (State.ShowsPeople)
         {
             // 人物頁（M§60.2）：會議的內容先收起來（編輯中的存草稿），播放照常
@@ -726,8 +740,8 @@ public sealed class MainWindow : Window
         _ => L.T("只錄麥克風"),
     };
 
-    /// <summary>側欄導覽的一列：人物，或所有會議（Folder 是 null）、某個資料夾（id，R118）</summary>
-    sealed record Scope(bool People, long? Folder);
+    /// <summary>側欄導覽的一列：人物、詞彙（R129），或所有會議（Folder 是 null）、某個資料夾（id，R118）</summary>
+    sealed record Scope(bool People, long? Folder, bool Glossary = false);
 
     string? scopesSignature;
 
@@ -755,7 +769,8 @@ public sealed class MainWindow : Window
             if (expanded.Contains(SidebarCollapse.FolderKey(id))) peeks[SidebarCollapse.FolderKey(id)] = SidebarCollapse.PeekRows(State.Meetings, id);
         // 「資料夾」那一段的順序（R103.2）：拖曳排過的照 sidebarOrder，新的在後面
         var order = SidebarKeys();
-        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), Ui.ThemeKey, "order", .. order,
+        var glossaryCount = host.Db.Glossary().Count;
+        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), glossaryCount.ToString(), Ui.ThemeKey, "order", .. order,
             .. all.Select(f => $"{f.Id}\u001E{f.Name}\u001E{f.Count}\u001E{(State.RuleFor(f.Id) is { } rule ? RuleTip(rule) : "")}"),
             "collapsed", collapsed.Contains("folders").ToString(), collapsed.Contains("shared").ToString(),
             .. host.Controller.SharedWithMe.Select(i => $"{i.Id}\u001E{i.Title}\u001E{i.From.Display}\u001E{i.Meeting?.MeetingDate}\u001E{i.IsNew}\u001E{i.ImportedVersion}"),
@@ -770,6 +785,8 @@ public sealed class MainWindow : Window
             sharedViews.Clear();
             scopes.Items.Add(ScopeRow(L.T("所有會議"), State.Meetings.Count, new Scope(false, null), new SymbolIcon(Symbol.AllApps)));
             scopes.Items.Add(ScopeRow(L.T("人物"), State.People.Count, new Scope(true, null), new SymbolIcon(Symbol.People)));
+            // 詞彙表（R129、M§103）：同一種列，下面的列表照舊是會議；「詞彙」在字串表是輸入框的 Term，英文另外給
+            scopes.Items.Add(ScopeRow(MeetingLanguages.Ui("詞彙", "Glossary"), glossaryCount, new Scope(false, null, true), new FontIcon { Glyph = "\uE82D", FontSize = 18 }));
             // 「資料夾」一段（R101.3）：一直顯示，標題右邊「+」建空的資料夾（R104）
             {
                 var open = !collapsed.Contains("folders");
@@ -851,8 +868,12 @@ public sealed class MainWindow : Window
     void SyncScopeSelection()
     {
         StylePeeks();
-        var people = State.Sidebar == SidebarMode.People;
-        var current = people ? new Scope(true, null) : new Scope(false, State.FolderFilter);
+        var current = State.Sidebar switch
+        {
+            SidebarMode.People => new Scope(true, null),
+            SidebarMode.Glossary => new Scope(false, null, true),
+            _ => new Scope(false, State.FolderFilter),
+        };
         var selected = scopes.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag is Scope s && s == current);
         if (ReferenceEquals(scopes.SelectedItem, selected)) return;
         var was = updatingSelection;
@@ -1588,10 +1609,10 @@ public sealed class MainWindow : Window
         {
             Tag = scope, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 36,
             Content = Ui.FollowForeground(Ui.Bar(icon, Ui.Text(name, 14, wrap: false), null, 10)),
-        }, showSelected: scope.People);
+        }, showSelected: scope.People || scope.Glossary);
         AutomationProperties.SetName(item, name);
-        SidebarLook.Status(item, null, scope.People ? L.F("%lld 人", count) : L.F("%lld 場", count));
-        AutomationProperties.SetAutomationId(item, "scope:" + (scope.People ? "people" : "all"));
+        SidebarLook.Status(item, null, scope.People ? L.F("%lld 人", count) : scope.Glossary ? L.F("%lld 個詞", count) : L.F("%lld 場", count));
+        AutomationProperties.SetAutomationId(item, "scope:" + (scope.People ? "people" : scope.Glossary ? "glossary" : "all"));
         return item;
     }
 
@@ -1795,7 +1816,8 @@ public sealed class MainWindow : Window
     void SyncSelection()
     {
         var multi = State.MultiSelected;
-        var wanted = multi.Count > 1 ? multi.ToHashSet() : State.Selection is long id && rowViews.ContainsKey(id) ? [id] : new HashSet<long>();
+        // 看著詞彙表時列表沒有選到的（R129）：點哪一場（包括原本那場）都會回到會議
+        var wanted = State.ShowsGlossary ? [] : multi.Count > 1 ? multi.ToHashSet() : State.Selection is long id && rowViews.ContainsKey(id) ? [id] : new HashSet<long>();
         var current = list.SelectedItems.OfType<ListViewItem>().Select(i => i.Tag).OfType<long>().ToHashSet();
         if (current.SetEquals(wanted)) return;
         var was = updatingSelection;
@@ -2358,9 +2380,21 @@ public sealed class MainWindow : Window
     /// 側欄的 Enter／F2（R100、同 Mac 的 sidebarReturn）：人物模式選到人 → 重新命名那個人；選到一場會議（不是多選）→ 重新命名會議；
     /// 沒選會議而在看資料夾 → 重新命名它。垃圾桶、搜尋中不處理。回傳有沒有處理
     /// </summary>
+    /// <summary>設定頁的「打開詞彙表」（R129.2）：搜尋中先清掉搜尋（搜尋時右邊是結果），再選到「詞彙」</summary>
+    public void ShowGlossary()
+    {
+        if (State.SearchActive)
+        {
+            search.Text = "";
+            State.SetSearch("");
+        }
+        State.ShowGlossary();
+    }
+
     public bool SidebarRename()
     {
-        if (State.ShowTrash || State.SearchActive) return false;
+        // 看著詞彙表時右邊不是會議：側欄的 Enter、F2 不動看不到的那場（R129，同 Mac）
+        if (State.ShowTrash || State.SearchActive || State.ShowsGlossary) return false;
         if (State.ShowsPeople)
         {
             if (State.SelectedPerson is not long person) return false;
@@ -2381,6 +2415,8 @@ public sealed class MainWindow : Window
     public bool SidebarDelete()
     {
         if (State.SearchActive) return false;
+        // 看著詞彙表：Delete 刪勾選的詞（有勾選時，R129.4），不動看不到的那場
+        if (State.ShowsGlossary) return glossaryPage.Editor.DeleteChecked();
         if (State.ShowsPeople)
         {
             if (State.SelectedPerson is not long person) return false;

@@ -242,6 +242,14 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         main.Activate();
     }
 
+    /// <summary>打開詞彙表（R129.2、R129.3，同 Mac 的 showGlossary）：主視窗拿到前景、側欄選到「詞彙」。設定頁的「打開詞彙表」用</summary>
+    public void ShowGlossary()
+    {
+        if (main is null) return;
+        ShowMain();
+        main.ShowGlossary();
+    }
+
     /// <summary>打開那場會議；會議已經永久刪掉了（舊的通知、AI 工具給的舊連結，M§44.5）就打開主視窗、提示，回傳 false</summary>
     public bool ShowMeeting(long id)
     {

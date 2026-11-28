@@ -53,9 +53,11 @@ public sealed class SettingsPagesTests
     [Fact]
     public void ChineseKeywordsAreTheSettingsOwnWords()
     {
-        // 關鍵字是那一頁項目的名稱：設定視窗、模型清單改了字，搜尋就要跟著改
+        // 關鍵字是那一頁項目的名稱：設定視窗、模型清單改了字，搜尋就要跟著改。詞彙表的內容搬到主視窗側欄（R129），
+        // 「新增詞彙」在那一頁（GlossaryPage.cs），設定頁的搜尋照舊找得到入口
         var source = File.ReadAllText(Repo("windows", "src", "Shiyin.App", "SettingsWindow.cs"))
-            + File.ReadAllText(Repo("windows", "src", "Shiyin.Services", "ModelStore.cs"));
+            + File.ReadAllText(Repo("windows", "src", "Shiyin.Services", "ModelStore.cs"))
+            + File.ReadAllText(Repo("windows", "src", "Shiyin.App", "Views", "GlossaryPage.cs"));
         foreach (var id in SettingsPages.All)
             foreach (var keyword in SettingsPages.Keywords(id).Where(k => k.Any(c => c >= 0x3000)))
                 Assert.True(source.Contains($"\"{keyword}\"", StringComparison.Ordinal), $"{id}: {keyword}");
