@@ -3778,6 +3778,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 - `SpeakerName.learnVoice: Bool`。`saveTranscript`（重新轉錄保留名字時）跟名字、`name_source` 一起保留；`reassignSpeakers`（重新辨識說話者）重建的說話者先回到 1（分群變了），接著沿用名字重新學聲紋時，舊的說話者裡同名（不分大小寫）而且 `learn_voice = 0` 的照樣不學（不偷偷學回去）。
 - 匯出封包不帶（同 `embedding`）。
+- v23 以前存的編輯快照（`EditSnapshot.speakers`，§81.3）沒有 `learnVoice`：`SpeakerName` 自己寫 `init(from:)`，沒有這個鍵當成 true（不能改成可選的：欄位是 NOT NULL，還原時寫回 NULL 會失敗）。Windows 寫快照時本來就帶。
 
 ### 104.2 學的規則（`Store/Voiceprints.swift`）
 

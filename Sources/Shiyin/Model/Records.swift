@@ -134,6 +134,26 @@ struct SpeakerName: SnakeCaseRecord, Hashable {
     var learnVoice: Bool = true
 }
 
+extension SpeakerName {
+    /// v23 以前存的編輯快照（EditSnapshot，§81.3）沒有 learnVoice：沒有這個鍵當成 true，舊的快照照樣還原得了（design §104.1）。
+    /// 其他欄位照自動產生的規則（寫在 extension 裡，逐欄的初始化照舊能用）
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        meetingId = try c.decode(Int64.self, forKey: .meetingId)
+        idx = try c.decode(Int.self, forKey: .idx)
+        name = try c.decode(String.self, forKey: .name)
+        nameSource = try c.decode(String.self, forKey: .nameSource)
+        personId = try c.decodeIfPresent(Int64.self, forKey: .personId)
+        embedding = try c.decodeIfPresent(Data.self, forKey: .embedding)
+        speechSeconds = try c.decode(Double.self, forKey: .speechSeconds)
+        audioSource = try c.decode(String.self, forKey: .audioSource)
+        suggestedName = try c.decodeIfPresent(String.self, forKey: .suggestedName)
+        suggestionReason = try c.decodeIfPresent(String.self, forKey: .suggestionReason)
+        suggestionTime = try c.decodeIfPresent(String.self, forKey: .suggestionTime)
+        learnVoice = try c.decodeIfPresent(Bool.self, forKey: .learnVoice) ?? true
+    }
+}
+
 /// 錄音中按 ⌘B 標的重點（R2.4）
 struct Bookmark: SnakeCaseRecord, Identifiable, Hashable {
     static let databaseTableName = "bookmarks"
