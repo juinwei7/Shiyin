@@ -3018,19 +3018,19 @@
         }
       }
     },
-    "「說話者」「詞彙表」：拾音認識的人和他們的聲紋，可以改名、刪除，或關掉記住聲音的功能；詞彙表加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。": {
+    "「說話者」：拾音認識的人和他們的聲紋，可以改名、刪除，或關掉記住聲音的功能。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Speakers and Glossary: the people Shiyin recognizes and their voiceprints, which you can rename or delete, or turn off remembering voices; the glossary holds the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“说话者”“词汇表”：拾音认识的人和他们的声纹，可以改名、删除，或关掉记住声音的功能；词汇表加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。"
+            "value": "“说话者”：拾音认识的人和他们的声纹，可以改名、删除，或关掉记住声音的功能。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speakers: the people Shiyin recognizes and their voiceprints, which you can rename or delete, or turn off remembering voices."
           }
         }
       }
@@ -12027,6 +12027,23 @@
         }
       }
     },
+    "幫說話者取名時，「用這段聲音認得他」預設是勾的，之後的會議會自動認出他；這位說話者其實混了別人、或收音很差時取消勾選，名字照改、但不記這段聲音。人物頁的「會議」裡，拿來認他的那幾場後面有聲音圖示，按右鍵（或「⋯」）可以「不要用這場的聲音認他」或改回來。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮说话者取名时，“用这段声音认得他”默认是勾的，之后的会议会自动认出他；这位说话者其实混了别人、或收音很差时取消勾选，名字照改、但不记这段声音。人物页的“会议”里，拿来认他的那几场后面有声音图标，按右键（或“⋯”）可以“不要用这场的声音认他”或改回来。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you name a speaker, “Use this voice to recognize them” is checked, so future meetings recognize them automatically. If that speaker actually mixes in someone else or the audio is poor, uncheck it: the name still changes, but this audio isn't remembered. On a person's page, meetings used to recognize them show a waveform icon under Meetings; right-click (or use “⋯”) to choose Don't Use This Meeting's Voice, or turn it back on."
+          }
+        }
+      }
+    },
     "建立": {
       "extractionState": "manual",
       "localizations": {
@@ -16164,19 +16181,19 @@
         }
       }
     },
-    "整理時沒把握的人名、專有名詞、負責人和期限會列成待確認的題目。紀錄裡有疑問的那一條旁邊會有「？」，點了就能當場回答；紀錄頂部的「還有 N 題待確認」點開可以一次看完。能用是或否回答的直接按「是」「不是」（按「是」不用等整理工具），其他的在「你的回答」欄位回答，按「送出」，會議紀錄就會依你的答案修正；看不懂或不重要的按「略過」，或一次「全部略過」。也可以按「編輯」直接改。改錯了按「編輯」旁的「復原上一版」。": {
+    "整理時沒把握的人名、專有名詞、負責人和期限會列成待確認的題目。紀錄裡有疑問的那一條旁邊會有「？」，點了就能當場回答；紀錄上方右邊的「待確認 N」點開可以一次看完。能用是或否回答的直接按「是」「不是」（按「是」不用等整理工具），其他的在「你的回答」欄位回答，按「送出」，會議紀錄就會依你的答案修正；看不懂或不重要的按「略過」，或一次「全部略過」。也可以按鉛筆圖示直接改。改錯了按鉛筆旁的「復原上一版」圖示。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Names, terms, owners and due dates the AI was unsure about become items to confirm. The affected line in the notes shows a “?”; click it to answer right there, or open “N items to confirm” at the top of the notes to go through them all. Yes/no questions have Yes and No buttons (Yes needs no AI call); type other answers in the answer field, then press Submit and the notes are revised accordingly. Skip anything unclear or unimportant, or Skip all at once. You can also press Edit to change the notes directly. If something goes wrong, use Restore previous version next to Edit."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整理时没把握的人名、专有名词、负责人和期限会列成待确认的题目。记录里有疑问的那一条旁边会有“？”，点了就能当场回答；记录顶部的“还有 N 题待确认”点开可以一次看完。能用是或否回答的直接按“是”“不是”（按“是”不用等整理工具），其他的在“你的回答”字段回答，按“送出”，会议记录就会依你的答案修正；看不懂或不重要的按“略过”，或一次“全部略过”。也可以按“编辑”直接改。改错了按“编辑”旁的“恢复上一版”。"
+            "value": "整理时没把握的人名、专有名词、负责人和期限会列成待确认的题目。记录里有疑问的那一条旁边会有“？”，点了就能当场回答；记录上方右边的“待确认 N”点开可以一次看完。能用是或否回答的直接按“是”“不是”（按“是”不用等整理工具），其他的在“你的回答”字段回答，按“送出”，会议记录就会依你的答案修正；看不懂或不重要的按“略过”，或一次“全部略过”。也可以按铅笔图标直接改。改错了按铅笔旁的“恢复上一版”图标。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Names, terms, owners and due dates the AI was unsure about become items to confirm. The affected line in the notes shows a “?”; click it to answer right there, or open “To confirm N” at the top right of the notes to go through them all. Yes/no questions have Yes and No buttons (Yes needs no AI call); type other answers in the answer field, then press Submit and the notes are revised accordingly. Skip anything unclear or unimportant, or Skip all at once. You can also press the pencil icon to change the notes directly. If something goes wrong, use the Restore previous version icon next to the pencil."
           }
         }
       }
@@ -24512,6 +24529,23 @@
         }
       }
     },
+    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大；可以分群組、搜尋、匯入匯出。設定的「詞彙表」頁有「打開詞彙表」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大；可以分群组、搜索、导入导出。设置的“词汇表”页有“打开词汇表”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. You can group, search, import and export terms. The Glossary page in Settings has an Open Glossary button."
+          }
+        }
+      }
+    },
     "試聽": {
       "extractionState": "manual",
       "localizations": {
@@ -29288,19 +29322,19 @@
         }
       }
     },
-    "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間（錄完在逐字稿分頁頂部的「我的筆記」還能改）。重要的地方按「標記重點」（⌘B），在其他 app 裡也可以按 ⌃⌥⌘B。需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。": {
+    "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間（錄完在逐字稿分頁頂部的「我的筆記」還能改）。重要的地方按「標記重點」（⌘B），在其他 app 裡也可以按 ⌃⌥⌘B。需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。英文、日文、韓文會議時，即時逐字稿上方可以打開「翻譯成中文」，每一句下面多一行翻譯（用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來）。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "While recording, the live transcript appears on the left within seconds of speech; My notes on the right stamps the recording time on every new line (you can still edit them later under My notes at the top of the Transcript tab). Press Bookmark (⌘B) at important moments, or ⌃⌥⌘B from any app. Press Pause (⇧⌘P) to take a break; paused time is not recorded."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音中画面左边是实时逐字稿，讲完几秒内就会出现；右边“我的笔记”每换一行会自动记下当时的录音时间（录完在逐字稿标签页顶部的“我的笔记”还能改）。重要的地方按“标记重点”（⌘B），在其他 app 里也可以按 ⌃⌥⌘B。需要中断时按“暂停”（⇧⌘P），暂停的时间不会录进去。"
+            "value": "录音中画面左边是实时逐字稿，讲完几秒内就会出现；右边“我的笔记”每换一行会自动记下当时的录音时间（录完在逐字稿标签页顶部的“我的笔记”还能改）。重要的地方按“标记重点”（⌘B），在其他 app 里也可以按 ⌃⌥⌘B。需要中断时按“暂停”（⇧⌘P），暂停的时间不会录进去。英文、日文、韩文会议时，实时逐字稿上方可以打开“翻译成中文”，每一句下面多一行翻译（用 macOS 内建的翻译，在这台 Mac 上翻，不会存起来）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While recording, the live transcript appears on the left within seconds of speech; My notes on the right stamps the recording time on every new line (you can still edit them later under My notes at the top of the Transcript tab). Press Bookmark (⌘B) at important moments, or ⌃⌥⌘B from any app. Press Pause (⇧⌘P) to take a break; paused time is not recorded. When the meeting is in a different language from the app, turn on Translate above the live transcript to add a translation under each line (translated on this Mac with macOS's built-in translation, and not saved)."
           }
         }
       }

@@ -16,7 +16,7 @@
 - [~] **QF2 Mac 即時逐字稿翻譯**（R132、§106）：程式完成，DEBUG 版用真的系統翻譯驗過（2026-11-29，見 commit 訊息）。還差（要使用者）：用真的滑鼠切開關；語言包沒裝時的系統下載確認、按「取消」開關會關掉（這台 Mac 的英日韓↔中文都已經裝好，測不到）。
 - [ ] **QW1 Windows 的 R127～R130、R133**（design-windows §11.60～§11.64）。驗證：`dotnet test` 標準答案全部通過；各節的「驗證」在虛擬機跑過。
 - [ ] **QS1 Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍（見 commit 訊息）。Windows 版等 QW1 合進來後，用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）重拍，分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
-- [ ] **QD1 使用說明、官網的字**：詞彙表的位置（設定 → 側欄）、改名時的「用這段聲音認得他」、即時翻譯；官網功能列表加即時翻譯（website.md 先寫）。驗證：`l10n.py check`、`windows-check` 沒有缺的英文；`node site/build.mjs` 建得起來。
+- [ ] **QD1 Windows 的使用說明**：Mac 的使用說明、官網已經補上詞彙表的位置、改名時的勾選、即時翻譯、圖示化的按鈕（見 commit 訊息）。Windows 的使用說明照 QW1 做完的樣子跟上（詞彙表在側欄、改名的勾選；沒有即時翻譯）。驗證：`l10n.py windows-check` 沒有缺的英文。
 
 ## 詞彙表的群組和排序（R126，design §100、design-windows §11.59、D213；2026-11-27 GitHub #31（smilehappy126），使用者選了像標籤）
 
