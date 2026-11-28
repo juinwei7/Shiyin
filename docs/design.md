@@ -3837,7 +3837,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 回答已經存了 `keywords`、`meetingIds`（`AskPrompt.Answer`，§21.8），只是沒顯示。`AskAllView`（`AskTab.swift` 的跨會議那一頁）每一題的回答上方：`SearchTrail`：一行 `.callout` `.secondary`：「用「A」「B」「C」找到 N 場會議」（關鍵詞最多列 5 個，多的寫「等 K 個詞」），「N 場會議」是可以點的（`borderless`），點了在下面展開清單（每場：標題、日期，點了 `reveal(meetingId)`）。找不到：「用「A」「B」找過，沒有相關的會議」。`meetingIds` 裡已經刪掉（不在資料庫或在垃圾桶）的不算、不列。沒有 `keywords` 的舊問答、單場的提問不顯示。
 - 問的過程（R133.2）：`AppModel.askPhase: .keywords | .answering(keywords: [String], count: Int)`；原本那行「正在找相關的會議，再用 X 回答…」改成兩段：「正在想要找什麼…」→「用「A」「B」找到 N 場會議，正在用 X 整理回答…」。
 - 中文、英文的字用介面語言（同其他介面文字）。
-- DEBUG：`askall` 已經有；`state` 的 `askAll` 多 `phase`。標準答案不變（提示詞、請求、存的 JSON 都沒變）。
+- 當時找到的會議後來都刪掉了：「用「A」「B」找到的會議都已經刪除」（不寫成沒找到）。原本回答下面那行「參考了 N 場會議」拿掉（移到上方這一行）。
+- DEBUG：`askall` 已經有；`questions <…> <輸出>` 多 `askPhase`（`keywords`、`answering:<場數>`）；`preview askall` 把問所有會議的視窗放在桌面層截圖。標準答案不變（提示詞、請求、存的 JSON 都沒變）。
 - 驗證：DEBUG 版 `-llmProvider none` 加假的整理工具（`fake-llm-server.py`），`seedfixtures` 的會議問一題：過程兩段（`state` 的 `phase`）、回答上方那一行和展開的清單截圖；問一題找不到的；刪掉其中一場會議後再看那一題（不列）。
 
 ## 14. 決策紀錄

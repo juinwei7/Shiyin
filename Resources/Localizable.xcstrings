@@ -1086,6 +1086,35 @@
         }
       }
     },
+    "%lld 場會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场会议"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meeting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meetings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld 場會議・最近 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -6425,6 +6454,23 @@
         }
       }
     },
+    "列出這幾場會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "列出这几场会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "List these meetings"
+          }
+        }
+      }
+    },
     "刪掉": {
       "extractionState": "manual",
       "localizations": {
@@ -7950,35 +7996,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "参加者"
-          }
-        }
-      }
-    },
-    "參考了 %lld 場會議": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Based on %lld meeting"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Based on %lld meetings"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "参考了 %lld 场会议"
           }
         }
       }
@@ -18743,19 +18760,19 @@
         }
       }
     },
-    "正在找相關的會議，再用 %@ 回答…": {
+    "正在想要找什麼…": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Finding related meetings, then answering with %@…"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "正在找相关的会议，再用 %@ 回答…"
+            "value": "正在想要找什么…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Working out what to search for…"
           }
         }
       }
@@ -19855,23 +19872,6 @@
         }
       }
     },
-    "沒有找到相關的會議": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "No related meetings found"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有找到相关的会议"
-          }
-        }
-      }
-    },
     "沒有會議": {
       "extractionState": "manual",
       "localizations": {
@@ -20759,6 +20759,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "Send by Email…"
+          }
+        }
+      }
+    },
+    "用%@找到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用%@找到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched for %@ and found"
+          }
+        }
+      }
+    },
+    "用%@找到 %lld 場會議，正在用 %@ 整理回答…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用%@找到 %lld 场会议，正在用 %@ 整理回答…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched for %1$@ and found %2$lld meetings. Writing the answer with %3$@…"
+          }
+        }
+      }
+    },
+    "用%@找到的會議都已經刪除": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用%@找到的会议都已经删除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The meetings found for %@ have all been deleted"
+          }
+        }
+      }
+    },
+    "用%@找過，沒有相關的會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用%@找过，没有相关的会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searched for %@ but found no related meetings"
           }
         }
       }
@@ -22007,6 +22075,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "第二版留下的文件"
+          }
+        }
+      }
+    },
+    "等 %lld 個詞": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等 %lld 个词"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (%lld terms in all)"
           }
         }
       }
