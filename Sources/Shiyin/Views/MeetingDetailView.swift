@@ -69,6 +69,8 @@ struct MeetingHeader: View {
     /// 會議頁上方的說話者：點名字重新命名（R100，同逐字稿點說話者）
     @State private var renamingSpeaker: Int?
     @State private var speakerName = ""
+    /// 要不要用這段聲音認他（R130.1）
+    @State private var speakerLearn = true
 
     var body: some View {
         let meeting = detail.meeting
@@ -192,6 +194,9 @@ struct MeetingHeader: View {
                 Text("說話者名字").font(.title3).fontWeight(.bold)
                 SheetTextField(placeholder: String(localized: "名字"), text: $speakerName, focusOnAppear: true) { saveSpeakerName(idx) }
                     .frame(width: 260)
+                if detail.speakerVoice[idx]?.learnable == true, LearnVoiceToggle.shows(for: speakerName) {
+                    LearnVoiceToggle(isOn: $speakerLearn).frame(width: 260, alignment: .leading)
+                }
                 HStack(spacing: 8) {
                     Spacer()
                     Button("取消") { renamingSpeaker = nil }
@@ -223,14 +228,18 @@ struct MeetingHeader: View {
 
     private func startRenaming(_ idx: Int) {
         speakerName = detail.speakers[idx] ?? ""
+        speakerLearn = detail.speakerVoice[idx]?.learn ?? true
         renamingSpeaker = idx
     }
 
     private func saveSpeakerName(_ idx: Int) {
         let name = speakerName.trimmingCharacters(in: .whitespaces)
         renamingSpeaker = nil
-        guard !name.isEmpty, name != detail.speakers[idx] else { return }
-        model.renameSpeaker(idx, to: name)
+        let voice = detail.speakerVoice[idx]
+        let learn = voice?.learnable == true ? speakerLearn : nil
+        // 名字沒改、只改了「用這段聲音認得他」也要存（R130.2）
+        guard !name.isEmpty, name != detail.speakers[idx] || (learn != nil && learn != voice?.learn) else { return }
+        model.renameSpeaker(idx, to: name, learnVoice: learn)
     }
 
     /// 「會議設定」：範本、會議語言、大約幾個人放在一起（design §59、R84.2）；文件選單照舊

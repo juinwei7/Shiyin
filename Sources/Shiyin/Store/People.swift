@@ -9,12 +9,17 @@ struct PersonOverview: Identifiable, Hashable {
     var lastMeetingDate: String?
     /// 錄過「我的聲音」的人（R80）
     var isMe: Bool
+    /// 用幾場會議的聲音認得他（R130.5）
+    var voiceMeetings: Int = 0
 }
 
 /// 人物頁的一場會議：他說了多久（秒）
 struct PersonMeeting: Identifiable, Hashable {
     var meeting: Meeting
     var seconds: Double
+    /// 這場的聲音拿來認他（有存聲紋）；可以拿來認他（說話夠長、有聲紋，R130.4）
+    var usesVoice = false
+    var canUseVoice = false
     var id: Int64 { meeting.id ?? 0 }
 }
 
@@ -36,11 +41,13 @@ extension AppDatabase {
                      WHERE s.person_id = p.id AND m.deleted_at IS NULL) AS meetings,
                   (SELECT max(m.meeting_date) FROM speakers s JOIN meetings m ON m.id = s.meeting_id
                      WHERE s.person_id = p.id AND m.deleted_at IS NULL) AS last_date,
-                  EXISTS (SELECT 1 FROM voiceprints v WHERE v.person_id = p.id AND v.audio_source = 'enroll') AS me
+                  EXISTS (SELECT 1 FROM voiceprints v WHERE v.person_id = p.id AND v.audio_source = 'enroll') AS me,
+                  (SELECT count(DISTINCT v.meeting_id) FROM voiceprints v JOIN meetings m ON m.id = v.meeting_id
+                     WHERE v.person_id = p.id AND m.deleted_at IS NULL) AS voice_meetings
                 FROM people p
                 """).map { row in
                     PersonOverview(id: row["id"], name: row["name"], meetingCount: row["meetings"],
-                                   lastMeetingDate: row["last_date"], isMe: row["me"])
+                                   lastMeetingDate: row["last_date"], isMe: row["me"], voiceMeetings: row["voice_meetings"])
                 }
         }
         .sorted { a, b in
@@ -67,14 +74,24 @@ extension AppDatabase {
             let rows = try Row.fetchAll(db, sql: """
                 SELECT s.meeting_id,
                   (SELECT COALESCE(SUM(g."end" - g.start), 0) FROM segments g
-                     WHERE g.meeting_id = s.meeting_id AND g.kind = 'final' AND g.speaker = s.idx) AS seconds
+                     WHERE g.meeting_id = s.meeting_id AND g.kind = 'final' AND g.speaker = s.idx) AS seconds,
+                  EXISTS (SELECT 1 FROM voiceprints v WHERE v.meeting_id = s.meeting_id AND v.speaker_idx = s.idx AND v.person_id = s.person_id) AS uses,
+                  (s.embedding IS NOT NULL AND s.speech_seconds >= ?) AS can
                 FROM speakers s JOIN meetings m ON m.id = s.meeting_id
                 WHERE s.person_id = ? AND m.deleted_at IS NULL
-                """, arguments: [personId])
+                """, arguments: [Self.voiceprintMinimumSeconds, personId])
             var seconds: [Int64: Double] = [:]
-            for row in rows { seconds[row["meeting_id"], default: 0] += row["seconds"] }
+            var uses: Set<Int64> = [], can: Set<Int64> = []
+            for row in rows {
+                let id: Int64 = row["meeting_id"]
+                seconds[id, default: 0] += row["seconds"]
+                if row["uses"] as Bool { uses.insert(id) }
+                if row["can"] as Bool { can.insert(id) }
+            }
             return try seconds.compactMap { id, total in
-                try Meeting.fetchOne(db, key: id).map { PersonMeeting(meeting: $0, seconds: total) }
+                try Meeting.fetchOne(db, key: id).map {
+                    PersonMeeting(meeting: $0, seconds: total, usesVoice: uses.contains(id), canUseVoice: can.contains(id))
+                }
             }
             .sorted { ($0.meeting.meetingDate, $0.id) > ($1.meeting.meetingDate, $1.id) }
         }
@@ -111,6 +128,20 @@ extension AppModel {
         meetingPeople = (try? db.meetingPeople()) ?? [:]
         if let filtered = meetingFilter.personId, !peopleOverview.contains(where: { $0.id == filtered }) { meetingFilter.personId = nil }
         if let selected = selectedPerson, !peopleOverview.contains(where: { $0.id == selected }) { selectedPerson = nil }
+    }
+
+    /// 人物頁的「用／不要用這場的聲音認他」（R130.4、design §104.3）：做完提示一行，不用確認
+    func setMeetingVoice(personId: Int64, meeting: Meeting, on: Bool) {
+        guard let meetingId = meeting.id else { return }
+        do {
+            try db.setMeetingVoice(personId: personId, meetingId: meetingId, on: on)
+            noticeMessage = on ? String(localized: "之後會用「\(meeting.displayTitle)」的聲音認他")
+                               : String(localized: "之後不會用「\(meeting.displayTitle)」的聲音認他")
+            reloadPeopleOverview()
+            if selection == meetingId { reloadDetail() }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// 打開詞彙表（R129.2、R129.3）：主視窗拿到前景、側欄選到「詞彙」。設定頁的「打開詞彙表」、使用說明用

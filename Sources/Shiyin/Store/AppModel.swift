@@ -97,6 +97,8 @@ struct MeetingDetail: Equatable {
     var cleanFailure: String?
     /// 「我」是哪一位說話者（design §58.2）
     var selfIdx: Int?
+    /// 每位說話者的聲音能不能拿來認人（說話夠長、有聲紋）、要不要拿來認人（design §104.3、R130.1）
+    var speakerVoice: [Int: SpeakerVoiceState] = [:]
 
     /// 名字（不分大小寫）是這場哪一位說話者：待辦的負責人放頭像用（design §58.2）
     func speakerIdx(named name: String) -> Int? {
@@ -158,6 +160,9 @@ struct MeetingDetail: Equatable {
     mutating func loadSpeakers(_ rows: [SpeakerName]) {
         speakers = Dictionary(uniqueKeysWithValues: rows.map { ($0.idx, $0.name) })
         speakerSources = Dictionary(uniqueKeysWithValues: rows.map { ($0.idx, $0.nameSource) })
+        speakerVoice = Dictionary(uniqueKeysWithValues: rows.map {
+            ($0.idx, SpeakerVoiceState(learnable: $0.embedding != nil && $0.speechSeconds >= AppDatabase.voiceprintMinimumSeconds, learn: $0.learnVoice))
+        })
         speakerSuggestions = Dictionary(uniqueKeysWithValues: rows.compactMap { row in
             guard row.nameSource == "default", let name = row.suggestedName else { return nil }
             return (row.idx, SpeakerNaming.Suggestion(speaker: row.idx, name: name, reason: row.suggestionReason ?? "",
@@ -1799,8 +1804,9 @@ final class AppModel {
         }
     }
 
-    /// source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，design §21.5）
-    func renameSpeaker(_ idx: Int, to name: String, source: String = "manual") {
+    /// source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，design §21.5）。
+    /// learnVoice：要不要用這段聲音認他（R130.1）；nil 照這位說話者上次的選擇（套用建議、待確認傳 true，R130.3）
+    func renameSpeaker(_ idx: Int, to name: String, source: String = "manual", learnVoice: Bool? = nil) {
         guard let id = selection else { return }
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // 清空就回到預設名稱，用會議語言（會帶進會議紀錄和匯出），不是介面語言
@@ -1811,7 +1817,9 @@ final class AppModel {
         perform(.detail([.speakers, .meeting])) {
             try db.renameSpeaker(id, idx: idx, name: name)
             // 記住這個人的聲音（design §21.4）；改回預設名稱就忘掉這場會議的這一份
-            if AppSettings.voiceprints { try db.learnVoiceprint(id, idx: idx, name: name, source: source) }
+            if AppSettings.voiceprints {
+                try db.learnVoiceprint(id, idx: idx, name: name, source: source, learn: learnVoice ?? (detail?.speakerVoice[idx]?.learn ?? true))
+            }
             try db.clearSpeakerSuggestion(id, idx: idx)
             // 會議紀錄裡的舊名字換成新名字（design §21.6）
             if let old { try db.replaceSpeakerNameInNotes(id, from: old, to: name) }
@@ -1834,7 +1842,7 @@ final class AppModel {
 
     func applySpeakerSuggestion(_ idx: Int) {
         guard let suggestion = detail?.speakerSuggestions[idx] else { return }
-        renameSpeaker(idx, to: suggestion.name, source: "suggestion")
+        renameSpeaker(idx, to: suggestion.name, source: "suggestion", learnVoice: true)
     }
 
     func applyAllSpeakerSuggestions() {
@@ -1861,7 +1869,7 @@ final class AppModel {
             if yes {
                 applySpeakerSuggestion(idx)
             } else if !name.isEmpty {
-                renameSpeaker(idx, to: name)
+                renameSpeaker(idx, to: name, learnVoice: true)   // 待確認回答的照舊會學（R130.3）
             } else {
                 dismissSpeakerSuggestion(idx)
             }

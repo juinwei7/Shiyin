@@ -3795,8 +3795,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 104.4 DEBUG、標準答案、驗證
 
-- `shiyinctl speakervoice <會議 id> <idx> on|off`、`meetingvoice <person id> <會議 id> on|off`；`renamespeaker` 多一個參數 `learn=0|1`；`state` 的 `personPage` 多每場的 `usesVoice`、`canUseVoice`。
-- 標準答案 `db/`（接在最後）：改名不學、再改名（照上次的選擇）、`setMeetingVoice` 關、開，每一步之後 `dumpTables speakers voiceprints`。兩平台相同、跑兩次相同。
+- `shiyinctl speaker <會議 id> <idx> <名字> [learn=0|1]`（原本的改名指令多一個參數）、`meetingvoice <person id> <會議 id> on|off`、`personmeetings <person id> <輸出.json>`（每場的 `usesVoice`、`canUseVoice` 和 `voiceMeetings`）；`preview rename learn` 是有勾選的改名小視窗。
+- 標準答案 `db/72`～`76`（接在最後）：`learnVoiceprint` 多 `learn`（false：連到人、不存聲紋）、新的 `setMeetingVoice`（`person` 是名字、`on`），關、開之後 `dumpTables speakers voiceprints`；`peopleOverview` 多 `voiceMeetings`、`personMeetings` 多 `usesVoice`、`canUseVoice`（舊的 `db/43`、`44`、`46`、`47` 跟著多這幾欄，`speakers` 的傾印多 `learn_voice`）。兩平台相同、跑兩次相同。
 - 驗證：DEBUG 版用 AMI ES2004a、b（真人錄音，`~/Library/Caches/ShiyinSpike/eval32/ami-vp/`）：a 取名「A」不勾 → b 轉錄後不會自動帶入 A；人物頁把 a 打開 → 重新比對 b 會帶入；彈窗、人物頁的「⋯」截圖。
 
 ## 105. 聲紋模型的評估（R131）

@@ -1206,8 +1206,11 @@ enum GoldenDump {
                     }
                     return ["term": s.term, "source": source]
                 })
-            case "learnVoiceprint":
-                try db.learnVoiceprint(id(op), idx: op["idx"] as? Int ?? 0, name: op["name"] as? String ?? "")
+            case "learnVoiceprint":   // learn：false 是不要用這段聲音（design §104.2）
+                try db.learnVoiceprint(id(op), idx: op["idx"] as? Int ?? 0, name: op["name"] as? String ?? "", learn: op["learn"] as? Bool ?? true)
+            case "setMeetingVoice":   // 人物頁的「用／不要用這場的聲音認他」（design §104.2）；person 是名字
+                let person = try db.peopleOverview().first { $0.name == op["person"] as? String }?.id ?? 0
+                try db.setMeetingVoice(personId: person, meetingId: id(op), on: op["on"] as? Bool ?? true)
             case "matchVoiceprints":
                 w.json(file!, ["matched": try db.matchVoiceprints(id(op))])
             case "mergeSpeakers":
@@ -1340,13 +1343,15 @@ enum GoldenDump {
                 _ = try db.enrollVoiceprint(name: op["name"] as? String ?? "", embedding: (op["embedding"] as? [Double] ?? []).map { Float($0) })
             case "peopleOverview":   // 人物頁（design §60.1）：側欄的人物列表
                 w.json(file!, try db.peopleOverview().map {
-                    ["id": $0.id, "name": $0.name, "meetings": $0.meetingCount, "last": $0.lastMeetingDate ?? NSNull(), "me": $0.isMe] as Object
+                    ["id": $0.id, "name": $0.name, "meetings": $0.meetingCount, "last": $0.lastMeetingDate ?? NSNull(), "me": $0.isMe,
+                     "voiceMeetings": $0.voiceMeetings] as Object
                 })
             case "personMeetings":   // 每個人出現過的會議、說了多久
                 var result: Object = [:]
                 for person in try db.peopleOverview() {
                     result[person.name] = try db.personMeetings(person.id).map {
-                        ["meetingId": $0.id, "date": $0.meeting.meetingDate, "title": $0.meeting.displayTitle, "seconds": $0.seconds] as Object
+                        ["meetingId": $0.id, "date": $0.meeting.meetingDate, "title": $0.meeting.displayTitle, "seconds": $0.seconds,
+                         "usesVoice": $0.usesVoice, "canUseVoice": $0.canUseVoice] as Object
                     }
                 }
                 w.json(file!, result)

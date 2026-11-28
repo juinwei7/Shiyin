@@ -130,6 +130,8 @@ struct SpeakerName: SnakeCaseRecord, Hashable {
     var suggestedName: String?
     var suggestionReason: String?
     var suggestionTime: String?
+    // v23（design §104.1）：false 是使用者說不要用這場這位說話者的聲音認人（R130.2）
+    var learnVoice: Bool = true
 }
 
 /// 錄音中按 ⌘B 標的重點（R2.4）

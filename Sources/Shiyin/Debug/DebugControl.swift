@@ -305,7 +305,20 @@ enum DebugControl {
             let result = model.replace(find: args[2], with: args[3], addToGlossary: args[4] == "1")
             write(["segmentsChanged": result?.segmentsChanged ?? -1, "notesChanged": result?.notesChanged ?? false], to: args[5])
         case "segment": model.updateSegment(id ?? 0, text: args[2])
-        case "speaker": model.selection = id; model.renameSpeaker(Int(args[2]) ?? 1, to: args[3])
+        case "speaker":   // speaker <會議 id> <說話者> <名字> [learn=0|1]：learn 是「用這段聲音認得他」（design §104.4）
+            model.selection = id
+            let learn = args.first { $0.hasPrefix("learn=") }.map { $0 == "learn=1" }
+            model.renameSpeaker(Int(args[2]) ?? 1, to: args[3], learnVoice: learn)
+        case "meetingvoice":   // meetingvoice <人的 id> <會議 id> on|off：人物頁的「用／不要用這場的聲音認他」（design §104.4）
+            if let person = Int64(args[1]), let meeting = Int64(args[2]).flatMap({ try? model.db.meeting($0) }) {
+                model.setMeetingVoice(personId: person, meeting: meeting, on: args[3] == "on")
+            }
+        case "personmeetings":   // personmeetings <人的 id> <輸出.json>：人物頁的會議，含 usesVoice、canUseVoice、voiceMeetings
+            let person = Int64(args[1]) ?? 0
+            let overview = (try? model.db.peopleOverview())?.first { $0.id == person }
+            write(["voiceMeetings": overview?.voiceMeetings ?? -1,
+                   "meetings": ((try? model.db.personMeetings(person)) ?? []).map {
+                       ["meetingId": $0.id, "usesVoice": $0.usesVoice, "canUseVoice": $0.canUseVoice] as [String: Any] }], to: args[2])
         // 聲紋（design §21.4）：notthis <會議 id> <說話者>（不是他）；people <輸出.json>；personrename <id> <名字>；
         // persondelete <id>；peopledeleteall
         case "notthis": model.selection = id; model.rejectVoiceprintMatch(Int(args[2]) ?? 1)
@@ -1334,7 +1347,8 @@ enum DebugControl {
                 case "askall": AnyView(AskAllView().frame(width: 640, height: 560).environment(model))   // 問所有會議的視窗（design §107）
                 case "rediarize":   // 重新辨識說話者（示範會議沒有錄音，requestRediarize 打不開）
                     { model.rediarizeMeetingId = model.selection; return AnyView(RediarizeSheet().environment(model)) }()
-                default: AnyView(RenameSpeakerForm(name: .constant("說話者 2"), automatic: true, onReject: {},   // l10n-skip
+                default: AnyView(RenameSpeakerForm(name: .constant(args.contains("learn") ? "陳美玲" : "說話者 2"), automatic: !args.contains("learn"),   // l10n-skip
+                                                   learnVoice: args.contains("learn") ? .constant(true) : nil, onReject: {},   // rename learn：有「用這段聲音認得他」（design §104.3）
                                                    mergeTargets: [(1, "小明"), (3, "說話者 3")], onMerge: { _ in }, onSave: {}))   // l10n-skip
                 }
                 window.contentView = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))

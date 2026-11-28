@@ -411,8 +411,17 @@ final class AppDatabase: @unchecked Sendable {
         migrator.registerMigration("v22") { db in
             try db.execute(sql: Self.sharedIdSQL)
         }
+        // 不要用這場這位說話者的聲音認人（design §104.1、R130）
+        migrator.registerMigration("v23") { db in
+            try db.execute(sql: Self.learnVoiceSQL)
+        }
         return migrator
     }
+
+    /// migration v23 的 SQL（design §104.1；Windows 的 MigrationSql.V23 逐字相同）
+    nonisolated static let learnVoiceSQL = """
+        ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;
+        """
 
     /// migration v21 的 SQL（design §99.3；Windows 的 MigrationSql.V21 逐字相同）
     nonisolated static let meetingSharesSQL = """
@@ -853,6 +862,7 @@ final class AppDatabase: @unchecked Sendable {
                     speaker.name = old.name
                     speaker.nameSource = old.nameSource == "default" ? "manual" : old.nameSource
                     speaker.personId = old.personId
+                    speaker.learnVoice = old.learnVoice   // 「不要用這段聲音」跟著名字保留（design §104.1）
                 }
                 if let voice = voices[idx] {
                     speaker.embedding = Voiceprint.data(voice.embedding)

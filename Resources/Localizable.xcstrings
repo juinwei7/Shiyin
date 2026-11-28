@@ -3055,6 +3055,81 @@
     "・": {
       "extractionState": "manual"
     },
+    "・用 %lld 場的聲音和錄的聲音認得他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・用 %lld 场的声音和录的声音认得他"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · Recognized from %lld meeting and your recording"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · Recognized from %lld meetings and your recording"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "・用 %lld 場的聲音認得他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・用 %lld 场的声音认得他"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · Recognized from %lld meeting"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": " · Recognized from %lld meetings"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "・用錄的聲音認得他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・用录的声音认得他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " · Recognized from your recording"
+          }
+        }
+      }
+    },
     "一般": {
       "extractionState": "manual",
       "localizations": {
@@ -3713,6 +3788,23 @@
         }
       }
     },
+    "不要用這場的聲音認他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不要用这场的声音认他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't Use This Meeting's Voice"
+          }
+        }
+      }
+    },
     "不限": {
       "extractionState": "manual",
       "localizations": {
@@ -3832,6 +3924,23 @@
         }
       }
     },
+    "之後不會用「%@」的聲音認他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后不会用“%@”的声音认他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” won't be used to recognize this person from now on"
+          }
+        }
+      }
+    },
     "之後再設定（先不整理）": {
       "extractionState": "manual",
       "localizations": {
@@ -3862,6 +3971,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "之后可以在“设置 → 一般”重新显示这个引导。"
+          }
+        }
+      }
+    },
+    "之後會用「%@」的聲音認他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后会用“%@”的声音认他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” will be used to recognize this person from now on"
+          }
+        }
+      }
+    },
+    "之後的會議會自動認出他。這段聲音混了別人或收音很差時取消勾選。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后的会议会自动认出他。这段声音混了别人或收音很差时取消勾选。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Future meetings will recognize this person automatically. Uncheck if this audio mixes in someone else or sounds poor."
           }
         }
       }
@@ -15358,6 +15501,23 @@
         }
       }
     },
+    "整場逐字稿和之後的會議紀錄都會用這個名字。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整场逐字稿和之后的会议记录都会用这个名字。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole transcript and future notes will use this name."
+          }
+        }
+      }
+    },
     "整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。": {
       "extractionState": "manual",
       "localizations": {
@@ -21014,6 +21174,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uses template"
+          }
+        }
+      }
+    },
+    "用這場的聲音認他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用这场的声音认他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Meeting's Voice"
+          }
+        }
+      }
+    },
+    "用這場的聲音認得他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用这场的声音认得他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting's voice is used to recognize this person"
+          }
+        }
+      }
+    },
+    "用這段聲音認得他": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用这段声音认得他"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use this voice to recognize them"
           }
         }
       }
