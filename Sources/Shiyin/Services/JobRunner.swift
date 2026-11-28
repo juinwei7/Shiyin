@@ -573,9 +573,12 @@ final class JobRunner {
             try db.reassignSpeakers(job.meetingId, segmentSpeakers: zip(segments, assigned).compactMap { s, n in s.id.map { ($0, n) } },
                                     voices: voices, inherited: inherited)
             try db.setSpeakerCheck(job.meetingId, output.quality?.mergeRisk)
-            // 沿用使用者取的名字：用新的、比較乾淨的分群重新學聲紋（自動帶入的名字本來就不學）
+            // 沿用使用者取的名字：用新的、比較乾淨的分群重新學聲紋（自動帶入的名字本來就不學）。
+            // 使用者說過不要用這個人的聲音（R130.2）：照名字沿用那個選擇，不偷偷學回去（design §104.1）
+            let declined = Set(old.filter { !$0.learnVoice }.map { $0.name.lowercased() })
             for (idx, item) in inherited where item.source != "voiceprint" {
-                try db.learnVoiceprint(job.meetingId, idx: idx, name: item.name, source: item.source)
+                try db.learnVoiceprint(job.meetingId, idx: idx, name: item.name, source: item.source,
+                                       learn: !declined.contains(item.name.lowercased()))
             }
             if AppSettings.voiceprints { try db.matchVoiceprints(job.meetingId) }
             if AppSettings.summarizerReady, try db.speakers(job.meetingId).contains(where: { $0.nameSource == "default" }) {
