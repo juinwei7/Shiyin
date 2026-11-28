@@ -199,9 +199,11 @@ public static class OtherWindows
             segments.Items.Add(item);
             if (code == chosenUsual) segments.SelectedItem = item;
         }
+        Ui.QuietTabs(segments);   // 同會議頁的文字按鈕樣子（R128.6）
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(segments, L.T("你平常用哪個 AI？"));
         segments.SelectionChanged += (_, _) =>
         {
+            Ui.QuietTabs(segments);
             if (segments.SelectedItem?.Tag is not string code || code == chosenUsual) return;
             step.Usual = code;
             Choose(ProviderOptions(code, hasClaude, hasCodex, hasAgy)[0].Provider);
@@ -524,11 +526,15 @@ public static class OtherWindows
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(24) };
         var scroll = new ScrollViewer { Content = list };
         CancellationTokenSource? asking = null;
+        // 問到哪一步（R133.2、M§107）：想要找什麼、找到幾場正在整理回答
+        AskPhase? phase = null;
         var scopes = new SelectorBar();
         foreach (var s in Enum.GetValues<AskScope>())
             if (s != AskScope.Folder || main.State.FolderFilter is not null)
                 scopes.Items.Add(new SelectorBarItem { Text = s.Label(), Tag = s, IsSelected = s == scope });
-        scopes.SelectionChanged += (_, _) => { if (scopes.SelectedItem?.Tag is AskScope s) scope = s; };
+        // 範圍的分頁同會議頁的文字按鈕樣子（R128.6）
+        Ui.QuietTabs(scopes);
+        scopes.SelectionChanged += (_, _) => { if (scopes.SelectedItem?.Tag is AskScope s) scope = s; Ui.QuietTabs(scopes); };
         void Render()
         {
             list.Children.Clear();
@@ -542,10 +548,25 @@ public static class OtherWindows
                         main.Reveal(id);
                         main.State.SetTab(DetailTab.Transcript);
                         if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s, play: false);
+                    },
+                    // 回答上方的「N 場會議」（R133.1）：不在垃圾桶的才列，點了打開那場、停在紀錄
+                    id => main.State.Meetings.FirstOrDefault(m => m.Id == id)?.Meeting,
+                    id =>
+                    {
+                        App.Current.ShowMain();
+                        main.Reveal(id);
+                        main.State.SetTab(DetailTab.Summary);
                     }));
             if (asking is not null)
-                list.Children.Add(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 },
-                    Ui.Text(L.F("正在找相關的會議，再用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary), Ui.Link(L.T("取消"), () => asking?.Cancel())));
+            {
+                var text = phase is AskPhase.Answering a
+                    ? a.Count == 0 ? L.F("用%@找過，沒有相關的會議", AskTab.WordList(a.Words))
+                        : L.F("用%@找到 %lld 場會議，正在用 %@ 整理回答…", AskTab.WordList(a.Words), (long)a.Count, host.Settings.Provider.ShortLabel())
+                    : L.T("正在想要找什麼…");
+                var progress = Ui.Text(text, color: Ui.Secondary);
+                progress.VerticalAlignment = VerticalAlignment.Center;
+                list.Children.Add(Ui.Bar(new ProgressRing { IsActive = true, Width = 16, Height = 16 }, progress, Ui.Link(L.T("取消"), () => asking?.Cancel()), 10));
+            }
             scroll.ChangeView(null, double.MaxValue, null, true);
         }
         async void Submit()
@@ -554,8 +575,11 @@ public static class OtherWindows
             if (question.Length == 0 || asking is not null || host.Ask.UnavailableReason is not null) return;
             input.Text = "";
             asking = new CancellationTokenSource();
+            phase = new AskPhase.Keywords();
             Render();
-            try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, asking.Token)); }
+            var token = asking.Token;
+            void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (asking is not null && !token.IsCancellationRequested) { phase = p; Ui.Guard(Render); } });
+            try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, token, Report)); }
             catch (OperationCanceledException) { }
             catch (Exception e) when (e is LLMException or HttpRequestException or IOException or TimeoutException)
             {
@@ -564,6 +588,7 @@ public static class OtherWindows
             finally
             {
                 asking = null;
+                phase = null;
                 Render();
             }
         }

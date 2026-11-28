@@ -21,6 +21,13 @@ public static class AskScopes
     };
 }
 
+/// <summary>問所有會議問到哪一步（R133.2、M§107，同 Mac 的 AskPhase）：請整理工具想要找什麼（抽關鍵詞），或用這些詞找到幾場、正在整理回答</summary>
+public abstract record AskPhase
+{
+    public sealed record Keywords : AskPhase;
+    public sealed record Answering(IReadOnlyList<string> Words, int Count) : AskPhase;
+}
+
 /// <summary>
 /// 對會議提問（M§21.8、R19.6、D32，同 Mac 的 Asking）：不排進工作佇列，使用者在等；同時只問一題（畫面管），取消用 CancellationToken
 /// </summary>
@@ -72,17 +79,19 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         return record;
     }
 
-    /// <summary>問所有會議：抽關鍵詞 → 全文搜尋挑會議和片段 → 回答（M§21.8）</summary>
-    public async Task<QuestionRecord> AskAll(string question, AskScope scope, long? folder, CancellationToken cancel)
+    /// <summary>問所有會議：抽關鍵詞 → 全文搜尋挑會議和片段 → 回答（M§21.8）。phase：問到哪一步（R133.2，在背景的執行緒呼叫）</summary>
+    public async Task<QuestionRecord> AskAll(string question, AskScope scope, long? folder, CancellationToken cancel, Action<AskPhase>? phase = null)
     {
         question = question.Trim();
         var (provider, model) = (settings.Provider, settings.Model);
         var language = MeetingLanguages.Interface;
+        phase?.Invoke(new AskPhase.Keywords());
         var keywordsJson = await llm.GenerateJson(provider, model, AskPrompt.KeywordsSystem(language), AskPrompt.KeywordsPrompt(language, question),
             AskPrompt.KeywordsFormat, cancel);
         var keywords = ParseKeywords(keywordsJson, provider).Select(k => k.Trim()).Where(k => SwiftText.Count(k) >= 2).ToList();
         cancel.ThrowIfCancellationRequested();
         var blocks = Blocks(keywords, scope, folder);
+        phase?.Invoke(new AskPhase.Answering(keywords, blocks.Count));
         AskPrompt.Answer answer;
         if (blocks.Count == 0)
             answer = new AskPrompt.Answer(L.T("找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。"), false, [], keywords, []);

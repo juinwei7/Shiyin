@@ -69,6 +69,7 @@ public sealed class TranscriptTab
         {
             if (updating || viewBar.SelectedItem?.Tag is not string code || code == host.Settings.TranscriptView) return;
             host.Settings.Set(AppSettings.TranscriptViewKey, code);
+            Ui.QuietTabs(viewBar);
             if (detail is not null) Rebind();
         };
         root.Children.Add(top);
@@ -201,6 +202,7 @@ public sealed class TranscriptTab
         }
         updating = true;
         foreach (var item in viewBar.Items) if ((string)item.Tag == host.Settings.TranscriptView) viewBar.SelectedItem = item;
+        Ui.QuietTabs(viewBar);   // 同「條列｜心智圖｜人物」的文字按鈕樣子（R128.6）
         updating = false;
         viewBar.IsEnabled = detail.Segments.Count > 0;
         AddToSearchRow(viewBar, GridLength.Auto);

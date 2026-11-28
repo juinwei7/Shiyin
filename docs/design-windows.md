@@ -1048,7 +1048,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.61 會議頁上方安靜一點（R128，M§102、D216）
 
-- **App**：上方的分頁（原本的 `SelectorBar`，鍵盤、UI Automation 的選取照舊）用輕量的樣式覆寫改成文字按鈕的樣子（`Ui.QuietTabs`）：選到的淡灰底（字色 9%）、字照常的顏色，底線（pill）透明，沒選到的灰字、滑過 5% 的底；「條列／心智圖／人物」也用同一個。對比主題時照平台的樣子（開著 app 換成對比主題時拿掉覆寫）。工具列的「匯出」（`SplitButton`，`Ui.QuietSplit`）、「更多」改成透明底、灰字灰圖示，滑過淡底；「匯出」照舊圖示加文字和箭頭，「更多」照舊圖示加文字。標題旁的「編輯」「分享」換成灰色的圖示按鈕（`Ui.QuietIcon`：`Edit` E70F、`AddFriend` E8FA（同 Mac 的 person.badge.plus：「匯出」已經是分享的箭頭），`ToolTipService` 說明，`AutomationProperties.Name` 是原本的字）；與會者的名字灰字（跟著按鈕的字色，滑過一般字色）、說話者顏色只在頭像；兩個選單灰字。
+- **App**：上方的分頁（原本的 `SelectorBar`，鍵盤、UI Automation 的選取照舊）用輕量的樣式覆寫改成文字按鈕的樣子（`Ui.QuietTabs`）：選到的淡灰底（字色 9%）、字照常的顏色，底線（pill）透明，沒選到的灰字、滑過 5% 的底；「條列／心智圖／人物」、逐字稿的「原文／精簡」、問所有會議的範圍、引導的「你平常用哪個 AI？」也用同一個。對比主題時照平台的樣子（開著 app 換成對比主題時拿掉覆寫）。工具列的「匯出」（`SplitButton`，`Ui.QuietSplit`）、「更多」改成透明底、灰字灰圖示，滑過淡底；「匯出」照舊圖示加文字和箭頭，「更多」照舊圖示加文字。標題旁的「編輯」「分享」換成灰色的圖示按鈕（`Ui.QuietIcon`：`Edit` E70F、`AddFriend` E8FA（同 Mac 的 person.badge.plus：「匯出」已經是分享的箭頭），`ToolTipService` 說明，`AutomationProperties.Name` 是原本的字）；與會者的名字灰字（跟著按鈕的字色，滑過一般字色）、說話者顏色只在頭像；兩個選單灰字。
 - **待確認**：拿掉整條的 `Expander`，「條列／心智圖／人物」那一列右邊加「待確認 N」的按鈕（琥珀色的「？」E9CE＋灰字＋小箭頭 E70D／E70E；`AutomationProperties.Name`「待確認 N 題」、`ItemStatus`「已展開／已收起」），點了在下面展開（同一份 `ReviewTab.Embedded`，放在 `Ui.NotesCard` 裡），再點收起；看以前的版本時、沒有待確認時不顯示。
 - **編輯列**：版本紀錄（History E81C，按下打開選單）、復原上一版（Undo E7A7）、編輯（Edit E70F）只放灰色圖示（工具提示、`AutomationProperties.Name`）；停用時是停用的字色。
 - **強調色盤點**：`Ui.Link`（`HyperlinkButton`）、`Ui.Borderless` 的預設字色從強調色改成 `TextFillColorPrimaryBrush`（連結滑過 `Secondary`），整個 app 的文字按鈕、連結都跟著改；人物頁的鉛筆改成同一種灰色圖示；引導第一步的圖示改灰色；使用說明的待確認、鉛筆的說法照 Mac 改。保留（狀態）：正在播放（時間點、逐字稿那一段、播放條）、錄音中、拖曳可以放的地方、篩選中、完成的打勾、已登入、已下載、我的頭像外圈、新的分享、引導的進度、提示條的淡底、心智圖的時間；強調色的實心按鈕（`AccentButtonStyle`）是平台的主要按鈕，不在這次盤點。
@@ -1072,8 +1072,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.64 問所有會議寫出查了什麼（R133，M§107）
 
-- **Services**：`AskAll` 的進度分兩段（`AskPhase.Keywords`、`Answering(keywords, count)`）；回答已經存了 `keywords`、`meetingIds`（同 Mac）。
-- **App**：問所有會議的頁面每一題的回答上方一行灰字（可以點的「N 場會議」展開清單，`HyperlinkButton`），字同 Mac；已刪的會議不列。
+- **Services**：`AskAll` 多一個 `Action<AskPhase>`（在背景的執行緒呼叫，畫面排回 UI 執行緒），進度分兩段（`AskPhase.Keywords`、`Answering(Words, Count)`）；回答已經存了 `keywords`、`meetingIds`（同 Mac）。
+- **App**：問所有會議的視窗每一題的回答上方一行灰字（`AskTab.QuestionCard` 給了 `meetingOf` 才有，單場的提問不顯示）：「用「A」「B」找到」＋可以點的「N 場會議」（底線、小箭頭，`HyperlinkButton`，名稱、`ItemStatus` 已展開／已收起），就地展開清單（日期、標題，點了打開主視窗那場、停在紀錄），字同 Mac；關鍵詞最多 5 個（`AskTab.WordList`）；不在主視窗會議列表（垃圾桶、已刪）的不列，都不在了寫「找到的會議都已經刪除」。原本回答下面的「參考了 N 場會議」拿掉。問的時候那一行照 `AskPhase` 換字（「正在想要找什麼…」→「用…找到 N 場會議，正在用 X 整理回答…」）。範圍的分頁同 §11.61 的文字按鈕樣子。
 - **驗證**：`dotnet test`（解析已有的標準答案不變）；虛擬機接 `fake-llm-server.py` 問一題，截過程兩段和回答上方那一行。
 
 ## 12. 系統整合

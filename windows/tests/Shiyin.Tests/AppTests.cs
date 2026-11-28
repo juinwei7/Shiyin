@@ -984,7 +984,13 @@ public sealed class AppTests : IDisposable
         Assert.Equal("結論是？", record.Question);
         Assert.Equal("要省錢", AskPrompt.Answer.Decode(record.Answer)!.Text);
         Assert.Single(db.Questions(id));
-        var all = await ask.AskAll("預算怎麼決定", AskScope.Recent, null, default);
+        // 問到哪一步（R133.2、M§107）：先想要找什麼，再用這些詞找到幾場
+        var phases = new List<AskPhase>();
+        var all = await ask.AskAll("預算怎麼決定", AskScope.Recent, null, default, phases.Add);
+        Assert.IsType<AskPhase.Keywords>(phases[0]);
+        var answering = Assert.IsType<AskPhase.Answering>(phases[1]);
+        Assert.Equal(["預算"], answering.Words);
+        Assert.Equal(1, answering.Count);
         var answer = AskPrompt.Answer.Decode(all.Answer)!;
         Assert.Equal(["預算"], answer.Keywords!);
         Assert.Equal([id], answer.MeetingIds!);
