@@ -3759,7 +3759,7 @@ Windows 的做法在 design-windows §11.61。
 Windows 的做法在 design-windows §11.62。
 
 - `AppModel.sidebarMode` 多 `.glossary`。側欄最上面那一組（§60.2）多一列「詞彙」（`character.book.closed`），點了 `sidebarMode = .glossary`；不在設定裡記（同人物，每次打開從會議開始）。在垃圾桶、搜尋中時同樣不顯示這一組。
-- 右邊：`sidebarMode == .glossary` 時顯示 `GlossaryPage`：`ReadingColumn` 的寬度放寬到 760，標題「詞彙表」（同人物頁的大標題）、下面一行灰字說明（同設定頁現在的那一句）。內容是 `GlossaryEditor`：把 `GlossarySettings`（`SettingsView.swift`）的本體搬出來成為獨立的 view（新增欄位、群組、排序、搜尋、勾選、匯入匯出、建議、公司的詞彙、轉錄提示），群組的彈窗用自己的 `sheet(item:)`（同現在）。視窗標題「詞彙表」。
+- 右邊：`sidebarMode == .glossary` 時顯示 `GlossaryPage`（`Views/GlossaryPage.swift`）：分組的 `Form`（最寬 820、靠左），第一段的標題是「詞彙表」（宋體 26）和一行灰字說明，跟內容一起捲（放在表單外面會被工具列蓋住）。內容是 `GlossaryEditor`：原本 `GlossarySettings` 的本體搬過來（新增欄位、群組、排序、搜尋、勾選、匯入匯出、建議、公司的詞彙、轉錄提示），群組的彈窗用自己的 `sheet(item:)`（同現在）；連結按鈕改成 `borderless`、頁面 `tint` 一般字色，鉛筆、垃圾桶灰色（R128.6）。視窗標題「詞彙表」。側欄那一列的字用 `MeetingLanguage.ui(zh: "詞彙", en: "Glossary")`（「詞彙」在 catalog 是輸入框的 Term）。看著詞彙表時點會議切回會議；側欄的 Return、Delete 不動看不到的那場；資料夾不亮。
 - 設定的「詞彙表」頁（§82 的側欄照舊有這一項）：`GlossarySettings` 只剩一段 `Form`：說明（同上那一句）、「共 N 個詞」、按鈕「打開詞彙表」→ `model.showGlossary()`：`openWindow(id: "main")`、主視窗拿到前景、`sidebarMode = .glossary`。設定的搜尋關鍵字照舊（`詞彙`、`glossary`…）。
 - 帶過來的地方：逐字稿「加進詞彙表」之後的提示、使用說明（`GuideView`）、引導的連結都改成 `model.showGlossary()`（原本打開設定的「詞彙表」頁）。
 - 鍵盤：選到「詞彙」時 ⌘F 讓搜尋框拿到焦點（`FocusState`，同會議列表的搜尋）；`onDeleteCommand` 照現在的勾選刪除（有勾選時）。

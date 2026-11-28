@@ -100,7 +100,8 @@ extension AppDatabase {
 
 /// 側欄是會議還是人物（design §60.2）
 enum SidebarMode: String {
-    case meetings, people
+    /// glossary：側欄的「詞彙」（R129、design §103），下面的列表照舊是會議
+    case meetings, people, glossary
 }
 
 /// 人物頁（design §60、R85）
@@ -110,6 +111,12 @@ extension AppModel {
         meetingPeople = (try? db.meetingPeople()) ?? [:]
         if let filtered = meetingFilter.personId, !peopleOverview.contains(where: { $0.id == filtered }) { meetingFilter.personId = nil }
         if let selected = selectedPerson, !peopleOverview.contains(where: { $0.id == selected }) { selectedPerson = nil }
+    }
+
+    /// 打開詞彙表（R129.2、R129.3）：主視窗拿到前景、側欄選到「詞彙」。設定頁的「打開詞彙表」、使用說明用
+    func showGlossary() {
+        openWindowById?("main")
+        sidebarMode = .glossary
     }
 
     /// 從人物頁打開一場會議（切回「會議」）；有時間點時從那裡播放
