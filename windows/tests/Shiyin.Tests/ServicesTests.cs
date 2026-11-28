@@ -1414,6 +1414,42 @@ public sealed class ServicesTests : IDisposable
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
     }
 
+    /// <summary>重新辨識說話者之後沿用名字重新學聲紋時，取名時說過「不要用這段聲音」的照樣不學（R130.2、M§104.1，同 Mac b226d3a）</summary>
+    [Fact]
+    public async Task RediarizeKeepsDeclinedVoice()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var (runner, engines, _) = Runner(settings);
+        // 兩位都說得夠久（≥ 8 秒），聲音能拿來學
+        engines.Segments = [new(0, 10, "大家好", false), new(10, 20, "今天討論預算", false), new(20, 30, "好的", false)];
+        engines.Turns = [new(1, 0, 20), new(2, 20, 30)];
+        var source = Path.Combine(home.Path, "會議.wav");
+        WriteWav(source, 1, 30);
+        var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
+        var rediarized = new TaskCompletionSource<int?>();
+        runner.Rediarized += (_, count, error) => { if (error is null) rediarized.TrySetResult(count); else rediarized.TrySetException(error); };
+        runner.Start();
+        try
+        {
+            await Until(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
+            db.RenameSpeaker(id, 1, "Alice");
+            db.LearnVoiceprint(id, 1, "Alice", learn: false);
+            db.RenameSpeaker(id, 2, "Bob");
+            db.LearnVoiceprint(id, 2, "Bob");
+            int Prints(string name) => db.PeopleOverview().FirstOrDefault(p => p.Name == name) is { } p ? db.PersonMeetings(p.Id).Count(m => m.UsesVoice) : -1;
+            Assert.Equal((0, 1), (Prints("Alice"), Prints("Bob")));
+            db.Enqueue(id, JobKind.Rediarize);
+            runner.Wake();
+            await rediarized.Task.WaitAsync(TimeSpan.FromSeconds(20));
+            var speakers = db.Speakers(id);
+            Assert.False(speakers.Single(s => s.Name == "Alice").LearnVoice);
+            Assert.True(speakers.Single(s => s.Name == "Bob").LearnVoice);
+            // Alice 沒有偷偷學回去；Bob 用新的分群重新學
+            Assert.Equal((0, 1), (Prints("Alice"), Prints("Bob")));
+        }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
+    }
+
     // MARK: 找新版（design-windows §14.3、D94）
 
     /// <summary>假的 GitHub：release 清單照 per_page 給前幾筆，下載說明檔給 Velopack 的更新說明</summary>
