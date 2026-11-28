@@ -14,7 +14,7 @@ export const content = {
     ogLocale: 'zh_TW',
     prefix: '',
     images: '/images',
-    og: 'og.png?v=5',
+    og: 'og.png?v=6',
     ogAlt: 'Mac 和 Windows 的會議紀錄 app',
     notesLang: 'zh',
     appName: '拾音',
@@ -56,7 +56,10 @@ export const content = {
       transcript: '逐字稿畫面：每一段都標上說話者和時間點',
       mindmap: '心智圖：會議標題在中間，議題、決議、待辦、未決問題往兩邊展開；下面的播放條標出每個議題從哪裡講到哪裡',
       organize: '側欄的資料夾在原地展開，不在資料夾裡的會議列在「其他會議」；在會議上按右鍵，選「移到資料夾」',
+      // Windows 頁的逐字稿截圖還是舊的示範錄音（AMI）
       credit: `逐字稿截圖的示範錄音取自 <a href="${AMI}">AMI Meeting Corpus</a>（ES2004a，CC BY 4.0）`,
+      // Mac 的截圖全是虛構的示範會議（docs/website.md §16.5），不用寫出處
+      macCredit: '',
     },
     live: {
       h2: '開會時，邊錄邊看逐字稿',
@@ -285,7 +288,7 @@ export const content = {
     ogLocale: 'en_US',
     prefix: '/en',
     images: '/images/en',
-    og: 'og-en.png?v=5',
+    og: 'og-en.png?v=6',
     ogAlt: 'A meeting-notes app for Mac and Windows',
     notesLang: 'en',
     appName: 'Shiyin',
@@ -327,6 +330,8 @@ export const content = {
       mindmap: 'The mind map: the meeting title in the middle, with topics, decisions, action items and open questions branching out; the playback bar below shows where each topic starts and ends',
       organize: 'Folders open in place in the sidebar, and meetings that aren’t in a folder are listed under Other Meetings; right-click a meeting and choose Move to Folder',
       credit: `The demo meetings in these screenshots are excerpts from the <a href="${AMI}">AMI Meeting Corpus</a> (ES2004a, CC BY 4.0).`,
+      // Mac 的錄音畫面是 AMI 的片段（docs/website.md §16.5）
+      macCredit: `The live transcript in this screenshot is an excerpt from the <a href="${AMI}">AMI Meeting Corpus</a> (ES2004a, CC BY 4.0).`,
     },
     live: {
       h2: 'Read the transcript while you meet',
@@ -542,7 +547,7 @@ export const content = {
     ogLocale: 'ja_JP',
     prefix: '/ja',
     images: '/images/en',
-    og: 'og-ja.png?v=5',
+    og: 'og-ja.png?v=6',
     ogAlt: 'Mac と Windows の議事録アプリ',
     notesLang: 'en',
     appName: '拾音',
@@ -584,6 +589,7 @@ export const content = {
       mindmap: 'マインドマップ：中央に会議名、まわりに議題・決定事項・ToDo・未解決の問題が広がる。下の再生バーには議題ごとの区間が表示される',
       organize: 'サイドバーのフォルダはその場で開き、フォルダに入っていない会議は「Other Meetings」に並ぶ。会議を右クリックして「Move to Folder」を選ぶ',
       credit: `画面のデモ会議は <a href="${AMI}">AMI Meeting Corpus</a>（ES2004a、CC BY 4.0）の抜粋です`,
+      macCredit: `この画面の文字起こしは <a href="${AMI}">AMI Meeting Corpus</a>（ES2004a、CC BY 4.0）の抜粋です`,
     },
     live: {
       h2: '会議中は、文字起こしを見ながら録音',

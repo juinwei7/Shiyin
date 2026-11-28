@@ -41,6 +41,8 @@ enum DebugControl {
         switch name {
         case "select": model.showTrash = false; model.selection = id
         // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（design §42.5；寫進共用設定，測完 defaults delete com.weiwei.shiyin notesView）
+        case "mindmapzoom":   // mindmapzoom <倍數|off>：心智圖的縮放（官網截圖用，等於按縮放；切一次顯示方式才會重畫）
+            MindMapView.debugZoom = args.count > 1 ? Double(args[1]) : nil
         case "notesview":
             let view = args.count > 1 ? args[1].lowercased() : "list"
             UserDefaults.standard.set(view == "mindmap" ? "mindMap" : view == "people" ? "people" : "list", forKey: AppSettings.notesViewKey)

@@ -11,7 +11,10 @@ macOS 的會議紀錄 app。錄下會議（現場或線上），錄音中就能�
 - 介面有繁體中文、簡體中文和英文（跟著 macOS 的語言），會議可以是中文、英文、日文、廣東話或韓文（韓文是實驗性的）
 - 需要 Apple Silicon 和 macOS 26
 
-![會議紀錄](docs/images/summary.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/summary-dark.png">
+  <img src="docs/images/summary.png" alt="會議紀錄">
+</picture>
 
 ## 怎麼用
 
@@ -72,15 +75,25 @@ macOS 的會議紀錄 app。錄下會議（現場或線上），錄音中就能�
 - **編輯會議**：裁掉開頭、結尾的閒聊，刪掉中間一段，從某一句分成兩場，或把兩場合併；錄音、逐字稿、標記重點一起改，30 天內可以從「更多」還原
 - **其他**：倍速播放（0.75×～2×）、用詞修正（逐字稿和紀錄一起改）、轉錄完自動把錄音壓縮成 m4a、完成或失敗時發通知、app 內更新、「輔助說明 → 回報問題…」（附上版本和環境，不含會議內容）
 
-![心智圖](docs/images/mindmap.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mindmap-dark.png">
+  <img src="docs/images/mindmap.png" alt="心智圖">
+</picture>
 
-![逐字稿與說話者](docs/images/transcript.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/transcript-dark.png">
+  <img src="docs/images/transcript.png" alt="逐字稿與說話者">
+</picture>
 
-<sub>逐字稿截圖的示範錄音取自 [AMI Meeting Corpus](https://groups.inf.ed.ac.uk/ami/corpus/)（ES2004a，CC BY 4.0）。</sub>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/recording-dark.png">
+  <img src="docs/images/recording.png" alt="錄音中">
+</picture>
 
-![錄音中](docs/images/recording.png)
-
-![資料夾](docs/images/organize.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/organize-dark.png">
+  <img src="docs/images/organize.png" alt="資料夾">
+</picture>
 
 ## 系統需求
 

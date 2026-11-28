@@ -1,7 +1,7 @@
 #!/bin/bash
 # 官網用的圖（docs/website.md §6），只能在 macOS 上跑（用系統的 sips 和 Chrome）。
 # 截圖（docs/images）或圖示換過之後跑一次，連同 site/public 一起 commit。
-#   - 截圖轉成 AVIF：1920、960 寬，品質 60
+#   - 截圖轉成 AVIF：原尺寸、960 寬，品質 60；Mac 的淺色、深色各一張（<name>-dark.png，docs/website.md §16.5）
 #   - favicon、apple-touch-icon
 #   - 分享預覽圖 og.png、og-en.png、og-ja.png（1200×630，用 site/og.html 截圖；沒有 Chrome 就跳過）
 set -euo pipefail
@@ -10,8 +10,15 @@ out=site/public
 
 # Windows 版的截圖在 windows/ 底下（docs/website.md §16.1，1422 寬：原尺寸一份、960 寬一份）
 # 長寬要是偶數（960 寬的版本也是）：sips 轉奇數尺寸的圖會產生壞掉的 AVIF（grid 不對），Chrome 看得到，Safari、Firefox 一片空白
+# 每個資料夾要轉的截圖：Mac 的多一張深色（docs/website.md §16.5），Windows 的只有深色、沒有 -dark
+names() {
+  case "$1" in
+    docs/images|docs/images/en) echo summary recording transcript mindmap organize summary-dark recording-dark transcript-dark mindmap-dark organize-dark ;;
+    *) echo summary recording transcript mindmap organize ;;
+  esac
+}
 for dir in docs/images docs/images/en docs/images/windows docs/images/en/windows; do
-  for name in summary recording transcript mindmap organize; do
+  for name in $(names "$dir"); do
     w=$(sips -g pixelWidth "$dir/$name.png" | awk '/pixelWidth/ {print $2}')
     h=$(sips -g pixelHeight "$dir/$name.png" | awk '/pixelHeight/ {print $2}')
     small=$(( (h * 960 + w / 2) / w ))
@@ -24,12 +31,12 @@ done
 for dir in docs/images docs/images/en docs/images/windows docs/images/en/windows; do
   dst="$out/images${dir#docs/images}"
   mkdir -p "$dst"
-  for name in summary recording transcript mindmap organize; do
+  for name in $(names "$dir"); do
     sips -s format avif -s formatOptions 60 "$dir/$name.png" --out "$dst/$name.avif" >/dev/null
     sips -s format avif -s formatOptions 60 --resampleWidth 960 "$dir/$name.png" --out "$dst/$name-960.avif" >/dev/null
   done
 done
-shasum -a 256 docs/images/{,en/,windows/,en/windows/}{summary,recording,transcript,mindmap,organize}.png > "$out/images/sources.sha256"
+shasum -a 256 docs/images/{,en/}{summary,recording,transcript,mindmap,organize}{,-dark}.png docs/images/{windows/,en/windows/}{summary,recording,transcript,mindmap,organize}.png > "$out/images/sources.sha256"
 
 sips -z 64 64 docs/images/icon.png --out "$out/favicon.png" >/dev/null
 # 搜尋引擎會直接抓 /favicon.ico（docs/website.md §14.1）

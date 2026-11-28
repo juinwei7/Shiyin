@@ -162,7 +162,7 @@ const zh = {
     title: 'Lumio 秋季新品上市時程會議',
     language: '中文',
     speakers: ['說話者 1', '說話者 2', '說話者 3'],
-    others: [['遙控器介面與外觀設計討論', '10/15', '待確認 6 題'], ['外帶顧客需求訪談紀錄', '10/09', '待確認 2 題']],
+    others: [['Lumio 秋季新品上市規劃會議', '09/21', '待確認 2 題'], ['外帶顧客需求訪談', '10/09', '待確認 1 題']],
     live: [
       { at: 0, who: 'mic', chunks: [['好，今天主要對一下 ', '好，今天主要對一下 '], ['Lumio 秋季新品的 launch time line', 'Lumio 秋季新品的 launch timeline。'], ['第一，桂花拿鐵的配方已經定按', '第一，桂花拿鐵的配方已經定案，'], ['包裝設計小美下週三前給', '包裝設計小美下週三前給。']] },
       { at: 13, who: 'sys', chunks: [['第二，上市日期我們決定從十月一號', '第二，上市日期我們決定從 10 月 1 號'], ['延到十月十五號', '延到 10 月 15 號，'], ['讓門市有時間做員工 training', '讓門市有時間做員工 training。']] },
@@ -223,7 +223,7 @@ const en = {
     title: 'Lumio Fall Lineup Launch Timeline',
     language: 'English',
     speakers: ['Speaker 1', 'Speaker 2', 'Speaker 3'],
-    others: [['Remote Control Design Discussion', '10/15', '6 questions to confirm'], ['Takeout Customer Interviews', '10/09', '2 questions to confirm']],
+    others: [['Lumio Fall Launch Planning', '09/21', '2 questions to confirm'], ['Takeaway customer needs interview', '10/09', '1 question to confirm']],
     live: [
       { at: 0, who: 'mic', chunks: [['Okay, let’s go over the launch timeline for Lumio’s fall line up. ', 'Okay, let’s go over the launch timeline for Lumio’s fall lineup. '], ['The awesome thus latte recipe is final, ', 'The osmanthus latte recipe is final, '], ['and Mia has the packaging by next Wednesday', 'and Mia has the packaging by next Wednesday.']] },
       { at: 13, who: 'sys', chunks: [['Second, we’re pushing the launch from October first ', 'Second, we’re pushing the launch from October 1 '], ['to October fifteenth, ', 'to October 15, '], ['so stores have time for staff training', 'so stores have time for staff training.']] },

@@ -22,8 +22,12 @@ const repo = path.resolve(here, '..');
 const { values: args } = parseArgs({ options: { releases: { type: 'string' }, repo: { type: 'string' }, out: { type: 'string' } } });
 const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
-// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下
-const SHOTS = ['', 'en/', 'windows/', 'en/windows/'].flatMap((dir) => ['summary', 'recording', 'transcript', 'mindmap', 'organize'].map((name) => `docs/images/${dir}${name}.png`));
+// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）
+const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
+const SHOTS = [
+  ...['', 'en/'].flatMap((dir) => NAMES.flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
+  ...['windows/', 'en/windows/'].flatMap((dir) => NAMES.map((name) => `docs/images/${dir}${name}.png`)),
+];
 
 try {
   const { mac: releases, windows } = await loadAllReleases({ file: args.releases });

@@ -140,7 +140,7 @@
   - `site/serve.mjs`：本機預覽，會照 `_redirects` 轉址、找不到時回 404 頁
   - `site/indexnow.mjs`：部署後把 sitemap 的網址送給 IndexNow（§14.1）
   - `site/make-images.sh`：把 `docs/images` 的截圖轉成 AVIF（macOS 的 `sips`）、產生 favicon、用 `site/og.html` 截分享預覽圖，截圖或圖示更新時跑一次
-- 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（1920 和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
+- 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（原尺寸和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）；Mac 的截圖淺色、深色各一張（`<name>.png`、`<name>-dark.png`），網頁依訪客的系統用 `prefers-color-scheme` 選（§16.5）。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
 - 網址（英文、日文在前面加 `/en`、`/ja`）：
   - 頁面：`/`、`/changelog/`、`/windows/`（有 Windows 版才有）、`/guides/`、`/guides/<slug>/`（只有寫了的語言）、404 頁（`/404.html`）
   - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔），三種語言都有
@@ -468,9 +468,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 紀錄：點「紀錄」分頁讓焦點離開搜尋框（Lumio 那場，英文是 Kickoff 那場）；逐字稿：點 00:24（英文 00:22）那一段的時間，**再點一次「逐字稿」分頁**讓「從 00:24 開始播放」的提示框消失（只把滑鼠移開，提示框會留著）；錄音：`record-sim` 用 Lumio 的錄音（英文用定價那場），筆記用 UI Automation 填兩行，再點側欄讓筆記框沒有焦點，約 30 秒時截（4.1 的錄音畫面沒改，錄音的截圖沿用）。點擊用虛擬機裡的滑鼠（只送進虛擬機）。紀錄的播放位置 `seek 27.5`（英文 125），讓議題帶中間的一段亮起來（4.6）。
 - 心智圖（4.6）：`notesview mindmap`，`dpi.ps1 125`、`snapwin.ps1 place … -Width 1340 -Height 780`（125% 時視窗最高約 780），中文 `select 3`、英文 `select 2`，`seek 100`；點「心智圖」（英文 Mind map）讓焦點離開搜尋框，`ps/wheel.ps1 1620 450 -6 1722 600` 捲到底（整張圖露出來，滑鼠移到視窗外，捲軸和提示框才會收起來），截完 `dpi.ps1 150` 或 100。裁切：`python3 scripts/windows/vm/crop-shot.py <截圖> <輸出> 1.25`（150% 的不用給縮放；會自動湊成偶數、四角透明）。拍完把兩個示範資料夾的 `notesView` 改回 list。
 - 解析度（2026-11-17 起）：UTM 的視窗變小後虛擬機只有 1280×908，150% 放不下，拍之前 `display.ps1 set 1920 1200`（第一次有時會被釘回 908 高，再設一次並確認）；150% 時工作區底在 1128、125% 在 1140。拍完改回：先 `set 1280 1024` 才會變回 1280×908（直接 `set 1280 908` 回 -1）。（以前桌面是 1728×1044，`-Top 6` 整個在工作列上面。）OneDrive 的「開啟 Windows 備份」提示框會蓋在右下角、被截進去：`Stop-Process -Name OneDrive`，並把 `HKCU\…\Run` 的 OneDrive 拿掉（2026-10-25 已拿掉）。
-- Mac 的截圖（`docs/images/`、`docs/images/en/`，1920×1344）：DEBUG 版用示範資料的複本啟動（中文的要把 12、14 兩場連同 segments、speakers 等有 meeting_id 的資料表一起刪掉，不然 FOREIGN KEY 開不了資料庫），`shiyinctl windowsize 960 672` 把視窗調成截圖的大小（視窗在別的桌面時 AX 改不了），`screencapture -x -o -l <視窗編號>` 在別的桌面也截得到（視窗編號用 CGWindowList 依 pid 找，標題是會議名稱）；系統要先在深色模式。紀錄：`select 2`、`tab summary`、`seek 27.5`（英文 125）；逐字稿：`select 3`（英文 1）、`tab transcript`、`seek 24.5`（英文 23.5，讓 00:24／00:22 那一段反白）。接了滑鼠時系統會一直顯示捲軸：啟動參數加 `-AppleShowScrollBars WhenScrolling`（只對這次執行）。心智圖（4.6）：`notesview mindmap`，`togglesidebar hide` 收起側欄（`togglesidebar show` 打開；**不要用 `clickat` 點工具列**，座標偏一點就按到錄音，曾經真的開始錄麥克風），中文 `select 3`、英文 `select 2`，`livescroll 1` 捲到底讓整張圖露出來，`seek 100`；拍完 `notesview list`、打開側欄，共用設定的視窗大小、側欄照拍之前的還原。
-- 5.0 的截圖（資料夾）：示範資料用 `ShiyinDemo/home`、`ShiyinDemoEN/home` 的複本（`…/shoot`），套 `scripts/dev/site-shots/organize-zh.sql`、`organize-en.sql`：原本三場分進資料夾，另外加七場（四場在資料夾、三場在「其他會議」），加的那幾場清掉待確認。紀錄、逐字稿那場所在的資料夾展開、那場被選到（側欄有資料夾和「其他會議」）。啟動後先 `closewindow onboarding`、`windowlevel main desktop`、`floatothers off`、`appearance dark`、`windowsize 960 672`；錄音的截圖用 `fakemic "MacBook Pro Microphone" 0` 把麥克風名稱換成一般的（只在記憶體）。
-- organize（資料夾）：展開「Lumio 新品上市」（英文 Remote control project），選紀錄那場、`seek 27.5`（英文 125）；在「其他會議」最上面那場 `mouseat rightq <x> <y> <主視窗> app` 打開右鍵選單，`keyat down`、`down`、`right`、`down`、`down` 打開「移到資料夾」的子選單、反白其中一個資料夾。選單是另一個視窗（`state` 的 `floatingMenuWindow`），主視窗、選單各截一張，照 CGWindowList 的位置（點 ×2）把選單疊到主視窗上；存成 RGBA，四角保持透明。截完 `floatclose`。
+- Mac 的截圖：見 §16.5（2026-11-29 起淺色、深色各一套，新的示範會議）。
 - 截完檢查每張的透明度：視窗剛出現、切換時有淡入，太早截會截到半透明（幾乎全白）的畫面（中間的像素 alpha 要是 255）。
 - 5.0 的 Windows 截圖（跟上面不一樣的地方）：
   - 資料：Mac 拍攝用的複本（`ShiyinDemo/shoot`、`ShiyinDemoEN/shoot`）`sqlite3 .backup` 加 `audio/` 放進 `C:\ShiyinShoot`、`C:\ShiyinShootEN`（模型硬連結），Windows 版直接開得起來；拍完刪掉。
@@ -481,6 +479,23 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   - 錄音：錄音島會擋在螢幕上方中間，視窗改放 `snapwin place … -Top 80`；會議名稱照 Mac 改成「Lumio 新品週會」「Pricing check-in」（`renamemeetingui <id>`，UI Automation 填名稱、按儲存）；`record-sim` 中文用 `audio\2.m4a`、英文 `audio\3.m4a`；截圖約要 4～5 秒，elapsed 26.5 秒（英文 28.5）開始截（音量條要亮，停在句子之間的停頓就重拍）；停止後會排正式轉錄，用 `purge <id>` 刪掉那場。
   - organize：`ps/org.ps1` 一次做完（用虛擬機的滑鼠右鍵點那一列、慢慢滑到「移到資料夾」、等 1.5 秒子選單展開、先水平滑進子選單再滑到那一項、同一個程序裡截主視窗）。視窗放 `-Top 168`（底邊貼齊工作區），WinUI 才會把子選單往上推進視窗裡；`-Top 6` 時子選單超出視窗底約 80 px。
   - `insession.sh` 用 here-string 包內容，腳本裡有 `'@`（Add-Type）時要寫成檔案再呼叫。
+
+### 16.5 Mac 的截圖（2026-11-29 起）
+
+使用者覺得官網的截圖比較亂：原本的截圖是 960×672 的小視窗（字相對視窗大、擠）、只有深色、中文版的逐字稿是英文的 AMI 會議、說話者叫「說話者 1」、紀錄那場只有 1 分鐘。改成：
+
+- **大小**：視窗 1200×780（`windowsize 1200 780`），截出來 2400×1560。官網最多顯示 960 寬，再大字會小到看不清楚（1280 寬時網頁上的字約 10 px）。
+- **淺色、深色各一套**：`docs/images/<name>.png` 是淺色、`<name>-dark.png` 是深色（英文在 `docs/images/en/`）。官網的 `<picture>` 先放 `media="(prefers-color-scheme: dark)"` 的深色來源，再放淺色；README 也用 `<picture>`。Windows 的截圖照舊只有深色。分享預覽圖（`site/og.html`）用 Mac 的深色那張，跟 Windows 的深色截圖放在一起。
+- **示範會議**：`scripts/dev/site-shots/make-demo-zh.py`、`make-demo-en.py` 產生 fixtures 格式的 JSON（`python3 -I make-demo-zh.py demo-zh.json`）：虛構的「Lumio 秋季新品上市規劃會議」（英文 Lumio Fall Launch Planning），四個人都有名字（林佳怡、陳志明、王建宏、張雅婷；Emma Lin、Daniel Chen、Kevin Wang、Grace Chang），約 18／14 分鐘、65 段逐字稿、五個議題，中文版中文夾英文（Instagram、KOL、Oatly、PayLink、POS、Uber Eats…）；紀錄照 app 的格式寫好（摘要、決議、待辦、未決問題、議題、每個人的重點、兩題待確認）。另外九場只有標題和兩句的會議，分進「Lumio 新品上市」「客戶訪談」「設計評審」三個資料夾和「其他會議」。舊的 `organize-*.sql`（資料夾還是名字的時候）拿掉。
+- **資料夾**：`~/Library/Caches/ShiyinDemo2/home`（中文）、`ShiyinDemo2EN/home`（英文），`models` 連到正式的資料夾。DEBUG 版用這個 `SHIYIN_HOME` 開（英文加 `-AppleLanguages "(en)" -defaultMeetingLanguage en`，共用設定的預設會議語言是中文時錄音會先當中文），`seedfixtures <demo.json>`；主角會議的錄音放一段同長度的靜音 `audio/1.m4a`（只為了播放條、時間點能點）。
+- **拍法**（每張淺色、深色各拍一次，`appearance light|dark`）：`closewindow onboarding`、`windowlevel main desktop`、`floatothers off`、`windowsize 1200 780`、`sidebarexpand folderid:1 on`、選主角會議。
+  - 紀錄：`tab summary`、`seekitem <決議第 3 條的秒數> decisions:2`（那一條亮起來、播放條停在同一個時間）。
+  - 逐字稿：`tab transcript`、`seek 60.5`（中文；英文 48.5），正在播放的那段在畫面裡。
+  - 心智圖：`notesview mindmap`、`togglesidebar hide`、`seek 100`、`livescroll 1`；英文的圖比較高，先 `mindmapzoom 0.6`（DEBUG 指令，等於按縮放）再切一次顯示方式。拍完 `mindmapzoom off`、`notesview list`、`togglesidebar show`。
+  - 資料夾：在「其他會議」第一場 `mouseat rightq 130 471 main app`，`keyat down` 四次、`right`、`down` 兩次，主視窗和選單各截一張，照 CGWindowList 的位置（點 ×2）疊起來。
+  - 錄音：`fakemic "MacBook Pro 麥克風" 0`（英文 `MacBook Pro Mic`），`record-sim` 中文用舊示範資料的 Lumio 錄音、英文用 AMI 的定價片段（ES2004a），開始後改會議名稱（「Lumio 新品週會」「Pricing check-in」）、`usernotes` 填兩行，約 45 秒時截；停止後 `purge` 那場。
+- 出處：中文版的截圖全是虛構的示範會議，不寫 AMI；英文、日文版的錄音畫面是 AMI 的片段，出處寫在錄音那張下面。
+- 拍完照 §6 跑 `site/make-images.sh`（AVIF、分享預覽圖），共用設定照拍之前的還原（`notesView`、側欄展開、視窗位置）。
 
 ## 17. 企業版的洽詢
 
