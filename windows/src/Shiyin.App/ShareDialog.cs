@@ -37,12 +37,16 @@ public sealed class ShareDialog
     int? days = 30;
     EnterpriseShares.Contents contents = new();
     bool loaded;
-    /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享</summary>
+    /// <summary>「用 email 寄出」那一頁（R125.11）：沒有伺服器的分享時一直是這一頁</summary>
+    bool emailPage;
+    readonly HashSet<EmailAttachment> emailItems;
+    /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享、附件太大</summary>
     (string Title, string Message, string Action, bool Destructive, Action Run)? confirm;
     int lookupVersion;
 
     public long MeetingId => meetingId;
-    public string Mode => confirm is { } c ? "confirm:" + c.Title : host.Controller.Sharing is null ? "file" : Detail is not null ? "shared" : loaded ? "new" : "loading";
+    public string Mode => confirm is { } c ? "confirm:" + c.Title : ShowsEmail ? "email" : Detail is not null ? "shared" : loaded ? "new" : "loading";
+    bool ShowsEmail => host.Controller.Sharing is null || emailPage;
     public IReadOnlyList<string> Emails => emails;
 
     EnterpriseShares.Detail? Detail => host.Controller.ShareDetail(meetingId);
@@ -52,6 +56,7 @@ public sealed class ShareDialog
         this.window = window;
         host = window.Host;
         this.meetingId = meetingId;
+        emailItems = host.Controller.SavedEmailItems;
         var title = L.F("分享「%@」", host.Db.Meeting(meetingId)?.DisplayTitle ?? "");
         sheet = new SheetDialog(window, title, 472, 16);
         draftBox = Sheet.TextField("", L.T("同事的信箱"));
@@ -63,8 +68,9 @@ public sealed class ShareDialog
         // Enter：欄位裡有字時變成一顆；沒有字時是「分享」（還沒分享時）
         sheet.Submit = () =>
         {
-            if (draftBox.Text.Trim().Length > 0) { AddDraft(); return; }
             if (confirm is { } c) { c.Run(); return; }
+            if (ShowsEmail) { if (!host.Controller.ShareBusy && ChosenAttachments.Count > 0) WriteEmail(); return; }
+            if (draftBox.Text.Trim().Length > 0) { AddDraft(); return; }
             if (host.Controller.Sharing is not null && Detail is null && loaded && !host.Controller.ShareBusy) Share();
         };
         sheet.SelectOnFocus = false;
@@ -74,11 +80,11 @@ public sealed class ShareDialog
         ? L.T("登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。")
         : L.F("透過 %@（公司的伺服器）分享，收到的人匯入成自己的一份。", host.Enterprise.Host);
 
-    /// <summary>打開這場會議的分享對話框（已經開著時不理）</summary>
-    public static async Task Show(MainWindow window, long meetingId)
+    /// <summary>打開這場會議的分享對話框（已經開著時不理）；email 是直接打開「用 email 寄出」那一頁（控制通道）</summary>
+    public static async Task Show(MainWindow window, long meetingId, bool email = false)
     {
         if (window.XamlRoot is null || Current is not null) return;
-        var dialog = new ShareDialog(window, meetingId);
+        var dialog = new ShareDialog(window, meetingId) { emailPage = email };
         Current = dialog;
         if (dialog.host.Controller.Sharing is { MaxDays: int max }) dialog.days = Math.Min(30, max);
         void Changed() => dialog.host.Post(() => { if (Current == dialog) dialog.Rebuild(); });
@@ -146,10 +152,7 @@ public sealed class ShareDialog
             return;
         }
         var controller = host.Controller;
-        if (controller.Sharing is null)
-        {
-            body.Children.Add(Ui.Text(L.T("整場會議（錄音、逐字稿、說話者、紀錄、筆記）存成 .shiyin，傳給同事後點兩下就能匯入。"), 13, color: Ui.Secondary));
-        }
+        if (ShowsEmail) EmailView();
         else if (Detail is { } detail) SharedView(detail);
         else if (loaded) NewShareView();
         else body.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
@@ -160,6 +163,88 @@ public sealed class ShareDialog
             body.Children.Add(Ui.Bar(null, bar, Ui.Row(10, percent, Ui.Link(L.T("取消"), controller.CancelShare)), 10));
         }
         body.Children.Add(Footer());
+    }
+
+    // MARK: 用 email 寄出（R125.11、M§99.4）
+
+    bool HasNotes => !string.IsNullOrEmpty(host.Db.Meeting(meetingId)?.Notes);
+    bool Available(EmailAttachment item) => item == EmailAttachment.Shiyin || HasNotes;
+    HashSet<EmailAttachment> ChosenAttachments => [.. emailItems.Where(Available)];
+
+    void EmailView()
+    {
+        var meeting = host.Db.Meeting(meetingId);
+        var column = Ui.Column(6,
+            Sheet.Label(L.T("用 email 寄出")),
+            Ui.Text(L.T("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。"), 12, color: Ui.Tertiary));
+        foreach (var item in Enum.GetValues<EmailAttachment>())
+        {
+            var box = Check(EmailLabel(item, meeting), emailItems.Contains(item) && Available(item), on =>
+            {
+                if (on) emailItems.Add(item); else emailItems.Remove(item);
+                host.Controller.SavedEmailItems = emailItems;
+                Rebuild();
+            });
+            box.IsEnabled = Available(item);
+            column.Children.Add(box);
+        }
+        if (!HasNotes) column.Children.Add(Ui.Text(L.T("這場還沒有會議紀錄"), 12, color: Ui.Secondary));
+        body.Children.Add(column);
+        body.Children.Add(Ui.Link(L.T("存成檔案或用其他方式分享…"), () =>
+        {
+            sheet.Close();
+            _ = Dialogs.Export(window, meetingId, ExportItem.Package);
+        }));
+    }
+
+    string EmailLabel(EmailAttachment item, Meeting? meeting)
+    {
+        switch (item)
+        {
+            case EmailAttachment.Pdf: return L.T("會議紀錄（PDF）");
+            case EmailAttachment.Docx: return L.T("會議紀錄（Word）");
+        }
+        if (meeting is null || !host.Paths.HasAudio(meeting)) return L.T("整場會議（.shiyin，對方有拾音才能匯入）");
+        try { return L.F("整場會議（.shiyin，約 %@，對方有拾音才能匯入）", Shiyin.Services.Capture.Recorder.ByteCount(new FileInfo(host.Paths.AudioPath(meeting)).Length)); }
+        catch (IOException) { return L.T("整場會議（.shiyin，對方有拾音才能匯入）"); }
+    }
+
+    /// <summary>「寫 email…」：做附件，太大先在對話框裡問，再開郵件程式（MailCompose）</summary>
+    public async void WriteEmail()
+    {
+        try
+        {
+            error = null;
+            var controller = host.Controller;
+            var items = ChosenAttachments;
+            var meeting = host.Db.Meeting(meetingId);
+            if (meeting is null || items.Count == 0) return;
+            Rebuild();
+            if (await controller.PrepareEmail(meetingId, items) is not { } prepared)
+            {
+                Rebuild();
+                return;
+            }
+            var (subject, text) = (EmailDraft.Subject(meeting), EmailDraft.Body(meeting, items.Contains(EmailAttachment.Shiyin)));
+            void Send()
+            {
+                sheet.Close();
+                _ = MailCompose.Compose(window, subject, text, prepared.Files);
+            }
+            if (prepared.Bytes > EmailDraft.WarnBytes)
+            {
+                confirm = (L.F("附件有 %@，很多信箱收不了超過 20 MB 的信", Shiyin.Services.Capture.Recorder.ByteCount(prepared.Bytes)),
+                    L.T("可以不附 .shiyin（錄音在裡面），或用公司的伺服器分享。"), L.T("照樣寫 email"), false, () => { confirm = null; Send(); });
+                Rebuild();
+                return;
+            }
+            Send();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"email share failed: {e.GetType().Name}");
+            ShowError(e.Message);
+        }
     }
 
     // MARK: 還沒分享
@@ -400,11 +485,22 @@ public sealed class ShareDialog
     {
         var controller = host.Controller;
         var busy = controller.ShareBusy;
-        var file = Ui.Link(L.T("用檔案分享…"), () =>
+        if (ShowsEmail)
         {
-            sheet.Close();
-            _ = Dialogs.Export(window, meetingId, ExportItem.Package);
-        });
+            FrameworkElement? back = null;
+            if (controller.Sharing is not null)
+            {
+                var link = Ui.Link(L.T("返回"), () => { emailPage = false; Rebuild(); });
+                link.IsEnabled = !busy;
+                link.VerticalAlignment = VerticalAlignment.Center;
+                back = link;
+            }
+            var write = Sheet.Pill(L.T("寫 email…"), Sheet.Kind.Primary, click: WriteEmail);
+            write.IsEnabled = !busy && ChosenAttachments.Count > 0;
+            sheet.Primary = write;
+            return Sheet.Buttons(back, Sheet.Pill(L.T("取消"), click: sheet.Close), write);
+        }
+        var file = Ui.Link(L.T("用 email 寄出…"), () => { emailPage = true; Rebuild(); });
         file.VerticalAlignment = VerticalAlignment.Center;
         FrameworkElement left = file;
         var buttons = new List<Button>();

@@ -1025,7 +1025,8 @@ enum DebugControl {
             if let provider = LLMProvider(rawValue: args[1]) { LLMClient.debugBaseURLs[provider] = args[2] == "-" ? nil : args[2] }
         // 分享會議（design §99.6）：share <會議 id> <JSON 選項> <輸出.json>（JSON：emails、link、days、contents；同按「分享」）、
         // shareinfo <會議 id> <輸出.json>、sharedwithme <輸出.json>、shareimport <分享 id>、shareopen <shiyin://share?…>（會跳確認）、
-        // shareupdate <會議 id>、sharecancel（同分享視窗進度旁的「取消」）、sharestop <會議 id>、shareselect <分享 id>（側欄點那一場）、shareopensheet <會議 id>
+        // shareupdate <會議 id>、sharecancel（同分享視窗進度旁的「取消」）、sharestop <會議 id>、shareselect <分享 id>（側欄點那一場）、
+        // shareopensheet <會議 id> [email]（email：直接打開「用 email 寄出」那一頁）
         case "share":
             guard let id, args.count > 3, let data = args[2].data(using: .utf8), let options = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { break }
             let c = options["contents"] as? [String: Bool] ?? [:]
@@ -1061,7 +1062,22 @@ enum DebugControl {
         case "shareupdate": if let id { model.shareTask = Task { await model.updateShareContents(id) } }
         case "sharestop": if let id { Task { await model.stopSharing(id) } }
         case "shareselect": model.selectShared(args[1])
-        case "shareopensheet": if let id { model.shareTarget = ShareTarget(meetingId: id) }
+        case "shareopensheet": if let id { model.shareTarget = ShareTarget(meetingId: id, email: args.count > 2 && args[2] == "email") }
+        // shareemail <會議 id> <pdf,docx,shiyin> <輸出.json>：做好「用 email 寄出」的附件、不開郵件 app（R125.11）
+        case "shareemail":
+            guard let id, args.count > 3, let meeting = try? model.db.meeting(id) else { break }
+            let items = Set(args[2].split(separator: ",").compactMap { EmailAttachment(rawValue: String($0)) })
+            Task {
+                do {
+                    let files = try await model.emailAttachments(id, items: items)
+                    write(["subject": EmailDraft.subject(meeting), "body": EmailDraft.body(meeting, package: items.contains(.shiyin)),
+                           "files": files.map { ["name": $0.lastPathComponent,
+                                                 "bytes": ((try? FileManager.default.attributesOfItem(atPath: $0.path))?[.size] as? NSNumber)?.intValue ?? 0] }],
+                          to: args[3])
+                } catch {
+                    write(["error": error.localizedDescription], to: args[3])
+                }
+            }
         case "enterprise":
             // 企業伺服器（design §36.7）：login <網址> <信箱> <輸出.json>（伺服器開發用的登入，不經過瀏覽器）、logout、expire（access token 立刻過期）、
             // local <會議 id>（等於按「改在這台電腦轉錄」）。登入會寫進共用的設定（網址、帳號），測完用 defaults delete 清掉

@@ -1395,6 +1395,23 @@
         }
       }
     },
+    ".shiyin 用拾音打開可以匯入整場會議（逐字稿、錄音、說話者）。還沒有拾音：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ".shiyin 用拾音打开可以导入整场会议（逐字稿、录音、说话者）。还没有拾音：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the .shiyin file in Shiyin to import the whole meeting (transcript, audio, speakers). Don't have Shiyin? %@"
+          }
+        }
+      }
+    },
     "1 小時 30 分鐘後": {
       "extractionState": "manual",
       "localizations": {
@@ -8374,6 +8391,23 @@
         }
       }
     },
+    "可以不附 .shiyin（錄音在裡面），或用公司的伺服器分享。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以不附 .shiyin（录音在里面），或用公司的服务器分享。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can leave out the .shiyin file (it contains the audio), or share through your company server."
+          }
+        }
+      }
+    },
     "可以使用（%lld 秒）": {
       "extractionState": "manual",
       "localizations": {
@@ -9605,6 +9639,23 @@
         }
       }
     },
+    "存成檔案或用其他方式分享…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存成文件或用其他方式分享…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save as a File or Share Another Way…"
+          }
+        }
+      }
+    },
     "存檔…": {
       "extractionState": "manual",
       "localizations": {
@@ -9720,6 +9771,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "实际大小"
+          }
+        }
+      }
+    },
+    "寫 email…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "写 email…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Email…"
           }
         }
       }
@@ -13110,6 +13178,23 @@
         }
       }
     },
+    "找不到郵件 app，附件在這個資料夾，可以拖進郵件裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到邮件 app，附件在这个文件夹，可以拖进邮件里"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No email app was found. The attachments are in this folder; drag them into an email."
+          }
+        }
+      }
+    },
     "找不到音訊資料區段": {
       "extractionState": "manual",
       "localizations": {
@@ -13618,6 +13703,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音使用说明"
+          }
+        }
+      }
+    },
+    "拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音做好附件、打开你的邮件 app 的新邮件，收件人自己填、自己按寄出；不经过公司的服务器。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin prepares the attachments and opens a new email in your email app. You add the recipients and send it yourself; nothing goes through your company server."
           }
         }
       }
@@ -15137,19 +15239,36 @@
         }
       }
     },
-    "整場會議（錄音、逐字稿、說話者、紀錄、筆記）存成 .shiyin，傳給同事後點兩下就能匯入。": {
+    "整場會議（.shiyin，對方有拾音才能匯入）": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "整场会议（录音、逐字稿、说话者、记录、笔记）存成 .shiyin，传给同事后点两下就能导入。"
+            "value": "整场会议（.shiyin，对方有拾音才能导入）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save the whole meeting (audio, transcript, speakers, notes) as a .shiyin file. Colleagues can double-click it to import."
+            "value": "Whole meeting (.shiyin, needs Shiyin to import)"
+          }
+        }
+      }
+    },
+    "整場會議（.shiyin，約 %@，對方有拾音才能匯入）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整场会议（.shiyin，约 %@，对方有拾音才能导入）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Whole meeting (.shiyin, about %@, needs Shiyin to import)"
           }
         }
       }
@@ -17372,6 +17491,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "The notes need rewriting: set up a summarizer, then click Rewrite Notes."
+          }
+        }
+      }
+    },
+    "會議紀錄（PDF）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录（PDF）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting notes (PDF)"
+          }
+        }
+      }
+    },
+    "會議紀錄（Word）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录（Word）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meeting notes (Word)"
           }
         }
       }
@@ -20246,6 +20399,23 @@
         }
       }
     },
+    "照樣寫 email": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照样写 email"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Email Anyway"
+          }
+        }
+      }
+    },
     "版本紀錄": {
       "extractionState": "manual",
       "localizations": {
@@ -20474,6 +20644,40 @@
         }
       }
     },
+    "用 email 寄出": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 email 寄出"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send by email"
+          }
+        }
+      }
+    },
+    "用 email 寄出…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 email 寄出…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send by Email…"
+          }
+        }
+      }
+    },
     "用企業伺服器整理會議紀錄": {
       "extractionState": "manual",
       "localizations": {
@@ -20555,23 +20759,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use the summarizer to write each speaker's key points. The summary, decisions, action items and other sections stay the same"
-          }
-        }
-      }
-    },
-    "用檔案分享…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用文件分享…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Share as File…"
           }
         }
       }
@@ -25265,6 +25452,23 @@
         }
       }
     },
+    "返回": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "返回"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back"
+          }
+        }
+      }
+    },
     "送出": {
       "extractionState": "manual",
       "localizations": {
@@ -26470,6 +26674,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "These meeting notes don't have key points by person yet."
+          }
+        }
+      }
+    },
+    "這場還沒有會議紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场还没有会议记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting doesn't have notes yet"
           }
         }
       }
@@ -29340,6 +29561,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭"
+          }
+        }
+      }
+    },
+    "附件是「%@」（%@）的會議紀錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件是“%@”（%@）的会议记录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached are the notes for “%@” (%@)."
+          }
+        }
+      }
+    },
+    "附件有 %@，很多信箱收不了超過 20 MB 的信": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件有 %@，很多信箱收不了超过 20 MB 的信"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The attachments are %@. Many mailboxes don't accept emails over 20 MB"
           }
         }
       }

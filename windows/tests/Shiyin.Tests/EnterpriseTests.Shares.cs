@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.Data;
+using Shiyin.IO;
 using Shiyin.LLM;
 using Shiyin.Model;
 using Shiyin.Services;
@@ -346,7 +347,7 @@ public sealed partial class EnterpriseTests
 
     // MARK: 流程
 
-    (AppController Controller, AppDatabase Db, ShiyinPaths Paths) ShareController(EnterpriseServer server)
+    (AppController Controller, AppDatabase Db, ShiyinPaths Paths) ShareController(EnterpriseServer server, IExportPlatform? exporter = null)
     {
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
@@ -356,8 +357,19 @@ public sealed partial class EnterpriseTests
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
         var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
         var recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
-        var controller = new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "5.1.0") { Enterprise = server };
+        var controller = new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), exporter, "5.1.0") { Enterprise = server };
         return (controller, db, paths);
+    }
+
+    /// <summary>平台的匯出（WebView2、Word）在 Mac 上沒有：寫一個看得出是誰寫的小檔（用 email 寄出的測試只看檔名、順序）</summary>
+    sealed class FakeExport : IExportPlatform
+    {
+        public Task NotesPdf(ExportBundle bundle, string path, CancellationToken cancel) => File.WriteAllTextAsync(path, "%PDF fake", cancel);
+        public Task NotesDocx(ExportBundle bundle, string path, CancellationToken cancel) => File.WriteAllTextAsync(path, "PK fake docx", cancel);
+        public Task TranscriptDocx(ExportBundle bundle, bool times, bool speakers, string path, CancellationToken cancel) => Task.CompletedTask;
+        public Task MindMapPng(Notes.MindMap.Layout layout, MeetingLanguage language, string path, CancellationToken cancel) => Task.CompletedTask;
+        public Task MindMapPdf(Notes.MindMap.Layout layout, MeetingLanguage language, string path, CancellationToken cancel) => Task.CompletedTask;
+        public Task Audio(string source, string format, string path, bool mixChannels, IProgress<double>? progress, CancellationToken cancel) => Task.CompletedTask;
     }
 
     long ShareableMeeting(AppDatabase db, ShiyinPaths paths)
@@ -369,6 +381,54 @@ public sealed partial class EnterpriseTests
         db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Speaker = 1 }], 2, 1, transcribedWith: "breeze");
         db.UpdateUserNotes(id, "我的筆記");
         return id;
+    }
+
+    /// <summary>用 email 寄出（R125.11、M§99.4）：主旨、內文同 Mac 的字；上次勾的附件；三種附件的順序、檔名、封包</summary>
+    [Fact]
+    public async Task EmailAttachmentsAndDraft()
+    {
+        var server = await SignedIn();
+        var (controller, db, paths) = ShareController(server);
+        var id = ShareableMeeting(db, paths);
+        db.SaveNotes(id, new MeetingNotes { Title = "週會", Summary = [new MeetingNotes.Item("確認上線時程")] }, "claude", "整理", NotesSource.Generated);
+        var meeting = db.Meeting(id)!;
+        Assert.Equal(meeting.DisplayTitle, EmailDraft.Subject(meeting));
+        Assert.Equal($"附件是「{meeting.DisplayTitle}」（{meeting.MeetingDate}）的會議紀錄。", EmailDraft.Body(meeting, package: false));
+        Assert.Equal($"附件是「{meeting.DisplayTitle}」（{meeting.MeetingDate}）的會議紀錄。\n\n.shiyin 用拾音打開可以匯入整場會議（逐字稿、錄音、說話者）。還沒有拾音：https://shiyin.weibuilds.com",
+            EmailDraft.Body(meeting, package: true));
+        // Mac 原始碼裡的字一樣（介面字串的鍵相同，英文由翻譯表）
+        var mac = File.ReadAllText(Path.Combine(Golden.Root, "..", "..", "Sources", "Shiyin", "Store", "Shares.swift")).Replace("\r\n", "\n");
+        Assert.Contains("附件是「\\(meeting.displayTitle)」（\\(meeting.meetingDate)）的會議紀錄。", mac);
+        Assert.Contains(".shiyin 用拾音打開可以匯入整場會議（逐字稿、錄音、說話者）。還沒有拾音：\\(siteURL)", mac);
+        Assert.Contains(EmailDraft.SiteUrl, mac);
+
+        // 上次勾的：沒存過是只有 PDF，存了照存的
+        Assert.Equal([EmailAttachment.Pdf], controller.SavedEmailItems);
+        controller.SavedEmailItems = [EmailAttachment.Shiyin, EmailAttachment.Docx];
+        Assert.Equal(["docx", "shiyin"], settings.StringList(AppController.EmailShareItemsKey));
+        Assert.Equal([EmailAttachment.Docx, EmailAttachment.Shiyin], controller.SavedEmailItems.Order());
+        controller.SavedEmailItems = [];
+        Assert.Empty(controller.SavedEmailItems);
+
+        // 沒有平台的匯出（PDF、Word 要 WebView2、Word）：說明不能匯出，不是當掉
+        await Assert.ThrowsAsync<AppController.ExportException>(() => controller.EmailAttachments(id, new HashSet<EmailAttachment> { EmailAttachment.Docx }));
+        // 有平台的匯出：三種附件照固定的順序、匯出的檔名，都在 tmp/email-…；封包是真的
+        (controller, db, paths) = ShareController(server, new FakeExport());
+        var progress = new List<double>();
+        var files = await controller.EmailAttachments(id, new HashSet<EmailAttachment> { EmailAttachment.Shiyin, EmailAttachment.Pdf, EmailAttachment.Docx },
+            progress: new Progress<double>(v => { lock (progress) progress.Add(v); }));
+        Assert.Equal([AppController.SuggestedFilename(ExportItem.Notes, "pdf", meeting), AppController.SuggestedFilename(ExportItem.Notes, "docx", meeting),
+                      AppController.SuggestedFilename(ExportItem.Package, "shiyin", meeting)], files.Select(Path.GetFileName));
+        Assert.All(files, f => Assert.StartsWith(Path.Combine(paths.Tmp, "email-"), f));
+        Assert.Equal(["%PDF fake", "PK fake docx"], files.Take(2).Select(File.ReadAllText));
+        using (var package = System.IO.Compression.ZipFile.OpenRead(files[2]))
+            Assert.Contains(package.Entries, e => e.FullName == "transcript.json");
+        // PrepareEmail：做好回傳大小；沒有勾的不做
+        var prepared = await controller.PrepareEmail(id, new HashSet<EmailAttachment> { EmailAttachment.Pdf });
+        Assert.NotNull(prepared);
+        Assert.Equal(new FileInfo(prepared!.Value.Files[0]).Length, prepared.Value.Bytes);
+        Assert.Null(await controller.PrepareEmail(id, new HashSet<EmailAttachment>()));
+        Assert.False(controller.ShareBusy);
     }
 
     static readonly JsonObject SharingOn = new() { ["enabled"] = true, ["publicLinks"] = true, ["maxDays"] = 30, ["maxBytes"] = 2147483648 };

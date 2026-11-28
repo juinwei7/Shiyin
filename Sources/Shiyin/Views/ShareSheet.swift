@@ -1,11 +1,17 @@
 import SwiftUI
 
-/// 分享視窗（R125.2～R125.4、design §99.4；彈窗的樣子照 §80）：
-/// 沒有伺服器的分享時只有「用檔案分享…」；還沒分享時是名單、連結、期限、要帶的內容；分享了之後是名單的狀態、連結、期限、更新、停止
+/// 分享視窗（R125.2～R125.4、R125.11、design §99.4；彈窗的樣子照 §80）：
+/// 沒有伺服器的分享時是「用 email 寄出」；還沒分享時是名單、連結、期限、要帶的內容；分享了之後是名單的狀態、連結、期限、更新、停止。
+/// 有伺服器時左下的「用 email 寄出…」換到 email 那一頁
 struct ShareSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     let meetingId: Int64
+
+    init(meetingId: Int64, startWithEmail: Bool = false) {
+        self.meetingId = meetingId
+        _emailPage = State(initialValue: startWithEmail)
+    }
 
     @State private var emails: [String] = []
     @State private var draft = ""
@@ -17,6 +23,8 @@ struct ShareSheet: View {
     @State private var confirmNotice = false
     @State private var confirmStop = false
     @State private var loaded = false
+    @State private var emailPage: Bool
+    @State private var emailItems = EmailAttachment.saved
 
     private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : (try? model.db.meeting(meetingId)) }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
@@ -24,9 +32,8 @@ struct ShareSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SheetHeader(title: String(localized: "分享「\(meeting?.displayTitle ?? "")」"), subtitle: subtitle)
-            if model.sharing == nil {
-                Text("整場會議（錄音、逐字稿、說話者、紀錄、筆記）存成 .shiyin，傳給同事後點兩下就能匯入。")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if showsEmail {
+                emailView
             } else if let detail {
                 sharedView(detail)
             } else if loaded {
@@ -68,6 +75,56 @@ struct ShareSheet: View {
     private var subtitle: String {
         guard model.sharing != nil else { return String(localized: "登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。") }
         return String(localized: "透過 \(EnterpriseServer.shared.host)（公司的伺服器）分享，收到的人匯入成自己的一份。")
+    }
+
+    // MARK: 用 email 寄出（R125.11）
+
+    private var showsEmail: Bool { model.sharing == nil || emailPage }
+    private var hasNotes: Bool { meeting?.notes?.isEmpty == false }
+    private func available(_ item: EmailAttachment) -> Bool { !item.needsNotes || hasNotes }
+    private var chosenAttachments: Set<EmailAttachment> { emailItems.filter(available) }
+
+    @ViewBuilder private var emailView: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("用 email 寄出").font(.callout).foregroundStyle(.secondary)
+            Text("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。")
+                .font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
+            ForEach(EmailAttachment.allCases) { item in
+                Toggle(emailLabel(item), isOn: Binding(
+                    get: { emailItems.contains(item) && available(item) },
+                    set: { on in
+                        if on { emailItems.insert(item) } else { emailItems.remove(item) }
+                        EmailAttachment.saved = emailItems
+                    }))
+                    .toggleStyle(.checkbox).disabled(!available(item))
+            }
+            if !hasNotes { Text("這場還沒有會議紀錄").font(.caption).foregroundStyle(.secondary) }
+        }
+        Button("存成檔案或用其他方式分享…") {
+            dismiss()
+            model.exportInitialItem = .package
+            model.openExportSheet()
+        }
+        .buttonStyle(.link)
+    }
+
+    private func emailLabel(_ item: EmailAttachment) -> String {
+        switch item {
+        case .pdf: return String(localized: "會議紀錄（PDF）")
+        case .docx: return String(localized: "會議紀錄（Word）")
+        case .shiyin:
+            guard let meeting, meeting.hasAudio,
+                  let size = (try? FileManager.default.attributesOfItem(atPath: meeting.audioURL.path))?[.size] as? NSNumber
+            else { return String(localized: "整場會議（.shiyin，對方有拾音才能匯入）") }
+            return String(localized: "整場會議（.shiyin，約 \(ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file))，對方有拾音才能匯入）")
+        }
+    }
+
+    private func writeEmail() {
+        let items = chosenAttachments
+        model.shareTask = Task {
+            if await model.emailShare(meetingId, items: items) { dismiss() }
+        }
     }
 
     // MARK: 還沒分享
@@ -251,13 +308,29 @@ struct ShareSheet: View {
     // MARK: 按鈕
 
     @ViewBuilder private var footer: some View {
+        if showsEmail { emailFooter } else { shareFooter }
+    }
+
+    private var emailFooter: some View {
         HStack(spacing: 10) {
-            Button("用檔案分享…") {
-                dismiss()
-                model.exportInitialItem = .package
-                model.openExportSheet()
+            if model.sharing != nil {
+                Button("返回") { emailPage = false }.buttonStyle(.link).disabled(model.shareBusy)
             }
-            .buttonStyle(.link)
+            Spacer()
+            Button("取消") { dismiss() }
+                .buttonStyle(SheetPillButtonStyle(.secondary))
+                .keyboardShortcut(.cancelAction)
+            Button("寫 email…") { writeEmail() }
+                .buttonStyle(SheetPillButtonStyle(.primary))
+                .keyboardShortcut(.defaultAction)
+                .disabled(model.shareBusy || chosenAttachments.isEmpty)
+        }
+    }
+
+    private var shareFooter: some View {
+        HStack(spacing: 10) {
+            Button("用 email 寄出…") { emailPage = true }
+                .buttonStyle(.link)
             if detail != nil, model.sharing != nil {
                 Button("停止分享…", role: .destructive) { confirmStop = true }
                     .buttonStyle(.plain).foregroundStyle(.red).disabled(model.shareBusy)
