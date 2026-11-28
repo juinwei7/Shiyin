@@ -172,7 +172,7 @@ public sealed partial class AppDatabase : IDisposable
 
     // MARK: migration
 
-    static readonly string[] MigrationIds = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22"];
+    static readonly string[] MigrationIds = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23"];
 
     /// <summary>
     /// 這次開資料庫時 migration v14 換掉的定期會議（id → 資料夾名稱，D177）；沒跑 v14 時是空的。
@@ -290,6 +290,7 @@ public sealed partial class AppDatabase : IDisposable
             case "v20": db.Execute(MigrationSql.V20); break;
             case "v21": db.Execute(MigrationSql.V21); break;
             case "v22": db.Execute(MigrationSql.V22); break;
+            case "v23": db.Execute(MigrationSql.V23); break;
         }
         return null;
     }
@@ -321,7 +322,7 @@ public sealed partial class AppDatabase : IDisposable
         MeetingId = r.Long("meeting_id"), Idx = r.Int("idx"), Name = r.Str("name"), NameSource = r.Str("name_source"),
         PersonId = r.LongOrNull("person_id"), Embedding = r.Blob("embedding"), SpeechSeconds = r.Double("speech_seconds"),
         AudioSource = r.Str("audio_source"), SuggestedName = r.StrOrNull("suggested_name"),
-        SuggestionReason = r.StrOrNull("suggestion_reason"), SuggestionTime = r.StrOrNull("suggestion_time"),
+        SuggestionReason = r.StrOrNull("suggestion_reason"), SuggestionTime = r.StrOrNull("suggestion_time"), LearnVoice = r.LongOrNull("learn_voice") != 0,
     };
 
     internal static Bookmark ToBookmark(Row r) => new() { Id = r.Long("id"), MeetingId = r.Long("meeting_id"), Time = r.Double("time"), Label = r.Str("label") };
@@ -386,7 +387,7 @@ public sealed partial class AppDatabase : IDisposable
     }
 
     internal static void InsertSpeakerRow(Db db, SpeakerName s) => db.Execute(
-        "INSERT INTO speakers (meeting_id, idx, name, name_source, person_id, embedding, speech_seconds, audio_source, suggested_name, suggestion_reason, suggestion_time) "
-        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        s.MeetingId, s.Idx, s.Name, s.NameSource, s.PersonId, s.Embedding, s.SpeechSeconds, s.AudioSource, s.SuggestedName, s.SuggestionReason, s.SuggestionTime);
+        "INSERT INTO speakers (meeting_id, idx, name, name_source, person_id, embedding, speech_seconds, audio_source, suggested_name, suggestion_reason, suggestion_time, learn_voice) "
+        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        s.MeetingId, s.Idx, s.Name, s.NameSource, s.PersonId, s.Embedding, s.SpeechSeconds, s.AudioSource, s.SuggestedName, s.SuggestionReason, s.SuggestionTime, s.LearnVoice);
 }

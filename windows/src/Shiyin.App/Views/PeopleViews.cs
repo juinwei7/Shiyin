@@ -34,7 +34,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         var meetings = host.Db.PersonMeetings(person.Id);
         var items = host.Db.PersonActionItems(person.Name);
         var key = string.Join('\u001F', person, Ui.ThemeKey, Ui.ContentScale, string.Join(',', window.State.People.Select(p => p.Id + p.Name)),
-            string.Join(',', meetings.Select(m => $"{m.Id}|{m.Meeting.DisplayTitle}|{m.Meeting.MeetingDate}|{m.Seconds}")),
+            string.Join(',', meetings.Select(m => $"{m.Id}|{m.Meeting.DisplayTitle}|{m.Meeting.MeetingDate}|{m.Seconds}|{m.UsesVoice}|{m.CanUseVoice}")), host.Settings.Voiceprints,
             string.Join(',', items.Select(i => $"{i.Meeting.Id}|{i.Meeting.DisplayTitle}|{i.Index}|{i.Item}")));
         if (key == shownKey && shown is not null) return shown;
         shownKey = key;
@@ -61,7 +61,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             ? Ui.Text(L.T("會議紀錄裡還沒有這個人負責的待辦。"), Ui.C(14), color: Ui.Secondary)
             : ItemsGrid(items)));
         // 英文是複數（「會議」這個鍵在別處是單數的 Meeting）
-        column.Children.Add(Section(MeetingLanguages.Ui("會議", "Meetings"), MeetingList(meetings)));
+        column.Children.Add(Section(MeetingLanguages.Ui("會議", "Meetings"), MeetingList(person, meetings)));
         var scroll = new ScrollViewer
         {
             Content = new Border { Padding = new Thickness(32, 14, 32, 32), Child = column },
@@ -104,7 +104,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             me.Margin = new Thickness(0, 0, 0, 5);
             title.Children.Add(me);
         }
-        var info = Ui.Column(4, title, Ui.Text(SummaryLine(person, longForm: true), 14, color: Ui.Secondary), Actions(person));
+        var info = Ui.Column(4, title, Ui.Text(SummaryLine(person, longForm: true) + VoiceLine(person), 14, color: Ui.Secondary), Actions(person));
         info.VerticalAlignment = VerticalAlignment.Center;
         var avatar = Ui.Avatar(person.Name, Ui.Person(person.Name), 52, person.IsMe);
         avatar.VerticalAlignment = VerticalAlignment.Center;
@@ -252,7 +252,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     }
 
     /// <summary>一起開過的會議：日期、標題、他說了多久；點了打開那場</summary>
-    FrameworkElement MeetingList(List<PersonMeeting> meetings)
+    FrameworkElement MeetingList(PersonOverview person, List<PersonMeeting> meetings)
     {
         var list = new StackPanel { Spacing = 4 };
         foreach (var entry in meetings)
@@ -261,7 +261,10 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             var title = Ui.Text(entry.Meeting.DisplayTitle, Ui.C(14), wrap: false);
             title.Language = Ui.ContentLanguage(entry.Meeting.MeetingLanguage);
             var spoke = Ui.Text(Spoke(entry.Seconds), Ui.C(13), color: Ui.Secondary, wrap: false);
-            var row = Ui.Bar(date, title, spoke, 14);
+            // 這場的聲音拿來認他（R130.4）：沒有的列留同樣的寬度（透明），說了多久那一欄才對齊
+            var voice = new FontIcon { Glyph = VoiceGlyph, FontSize = Ui.C(12), Foreground = Ui.Secondary, Opacity = entry.UsesVoice ? 1 : 0, VerticalAlignment = VerticalAlignment.Center };
+            if (entry.UsesVoice) ToolTipService.SetToolTip(voice, L.T("用這場的聲音認得他"));
+            var row = Ui.Bar(date, title, Ui.Row(8, spoke, voice), 14);
             var button = new Button
             {
                 // 對比主題：字跟著按鈕的前景色（滑過去是反白的字，Ui.FollowForeground）
@@ -269,12 +272,34 @@ public sealed class PersonPage(AppHost host, MainWindow window)
                 Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(6, 4, 6, 4),
             };
             ToolTipService.SetToolTip(button, L.T("打開這場會議"));
-            AutomationProperties.SetName(button, string.Join(MeetingLanguages.Ui("，", ", "), entry.Meeting.MeetingDate, entry.Meeting.DisplayTitle, Spoke(entry.Seconds)));
+            string[] parts = entry.UsesVoice
+                ? [entry.Meeting.MeetingDate, entry.Meeting.DisplayTitle, Spoke(entry.Seconds), L.T("用這場的聲音認得他")]
+                : [entry.Meeting.MeetingDate, entry.Meeting.DisplayTitle, Spoke(entry.Seconds)];
+            AutomationProperties.SetName(button, string.Join(MeetingLanguages.Ui("，", ", "), parts));
             var id = entry.Id;
             button.Click += (_, _) => Open(id, null);
-            list.Children.Add(MeetingLinkRow(button, menu => menu.Items.Add(Ui.Item(L.T("打開這場會議"), () => Open(id, null), glyph: Ui.OpenGlyph))));
+            list.Children.Add(MeetingLinkRow(button, menu => FillMeetingMenu(menu, person, entry)));
         }
         return list;
+    }
+
+    /// <summary>Segoe Fluent 的 Microphone、MicOff（Mac 的 waveform、waveform.slash）</summary>
+    const string VoiceGlyph = "\uE720";
+    const string NoVoiceGlyph = "\uEC54";
+
+    /// <summary>會議列的右鍵和「⋯」（R130.4、同 Mac 的 meetingMenu）：用／不要用這場的聲音認他、分隔線、打開這場會議</summary>
+    void FillMeetingMenu(MenuFlyout menu, PersonOverview person, PersonMeeting entry)
+    {
+        if (host.Settings.Voiceprints)
+        {
+            if (entry.UsesVoice)
+                menu.Items.Add(Ui.Item(L.T("不要用這場的聲音認他"), () => host.Controller.SetMeetingVoice(person.Id, entry.Meeting, on: false), glyph: NoVoiceGlyph));
+            else if (entry.CanUseVoice)
+                menu.Items.Add(Ui.Item(L.T("用這場的聲音認他"), () => host.Controller.SetMeetingVoice(person.Id, entry.Meeting, on: true), glyph: VoiceGlyph));
+            if (menu.Items.Count > 0) menu.Items.Add(new MenuFlyoutSeparator());
+        }
+        var id = entry.Id;
+        menu.Items.Add(Ui.Item(L.T("打開這場會議"), () => Open(id, null), glyph: Ui.OpenGlyph));
     }
 
     /// <summary>
@@ -307,6 +332,15 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             return person.IsMe ? L.T("錄過你的聲音，還沒有一起開過會議") : L.T("還沒有一起開過會議");
         return longForm ? L.F("一起開過 %lld 場會議，最近 %@", person.MeetingCount, date) : L.F("%lld 場會議・最近 %@", person.MeetingCount, date);
     }
+
+    /// <summary>「・用 M 場的聲音認得他」（R130.5、同 Mac 的 voiceLine）；錄過我的聲音的加「和錄的聲音」；都沒有不寫</summary>
+    public static string VoiceLine(PersonOverview person) => (person.VoiceMeetings, person.IsMe) switch
+    {
+        (0, false) => "",
+        (0, true) => L.T("・用錄的聲音認得他"),
+        (var n, false) => L.F("・用 %lld 場的聲音認得他", n),
+        (var n, true) => L.F("・用 %lld 場的聲音和錄的聲音認得他", n),
+    };
 
     static string Spoke(double seconds)
     {

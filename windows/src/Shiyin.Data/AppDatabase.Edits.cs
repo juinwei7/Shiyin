@@ -313,7 +313,7 @@ public sealed partial class AppDatabase
                 MeetingId = id, Idx = (int)(s.Long("idx") ?? 0), Name = s.Str("name") ?? "", NameSource = s.Str("nameSource") ?? "default", PersonId = person,
                 Embedding = s.Str("embedding") is { } e ? Convert.FromBase64String(e) : null, SpeechSeconds = s.Double("speechSeconds") ?? 0,
                 AudioSource = s.Str("audioSource") ?? "mix", SuggestedName = s.Str("suggestedName"), SuggestionReason = s.Str("suggestionReason"),
-                SuggestionTime = s.Str("suggestionTime"),
+                SuggestionTime = s.Str("suggestionTime"), LearnVoice = s.Bool("learnVoice") ?? true,
             });
         }
         var keepDocuments = SnapshotArray(snapshot, "documentIds").Select(x => x.ValueKind == JsonValueKind.Number ? x.GetInt64() : 0).ToHashSet();
@@ -388,7 +388,7 @@ public sealed partial class AppDatabase
             if (s.SuggestedName is { } n) o.Add("suggestedName", n);
             if (s.SuggestionReason is { } r) o.Add("suggestionReason", r);
             if (s.SuggestionTime is { } t) o.Add("suggestionTime", t);
-            return (JNode)o;
+            return (JNode)o.Add("learnVoice", JNode.Of(s.LearnVoice));   // Mac 的 SpeakerName 多了 learnVoice（v23），JSONEncoder 寫在最後
         }).ToList());
         var documents = new JNode.Arr(db.Query("SELECT id FROM documents WHERE meeting_id = ? ORDER BY id", id).Select(r => (JNode)new JNode.Int(r.Long("id"))).ToList());
         var snapshot = new JNode.Obj().Add("audioFile", meeting.AudioFile);
@@ -443,7 +443,7 @@ public sealed partial class AppDatabase
             {
                 MeetingId = id, Idx = next, Name = s.NameSource == "default" ? language.DefaultSpeaker(next) : s.Name, NameSource = s.NameSource,
                 PersonId = s.PersonId, Embedding = s.Embedding, SpeechSeconds = 0, AudioSource = s.AudioSource, SuggestedName = s.SuggestedName,
-                SuggestionReason = s.SuggestionReason, SuggestionTime = s.SuggestionTime,
+                SuggestionReason = s.SuggestionReason, SuggestionTime = s.SuggestionTime, LearnVoice = s.LearnVoice,
             };
             InsertSpeakerRow(db, copy);
             mine.Add(copy);

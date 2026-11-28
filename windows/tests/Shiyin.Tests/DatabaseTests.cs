@@ -142,7 +142,14 @@ public sealed class DatabaseTests : IDisposable
                     Result(op, new JNode.Arr(db.GlossarySuggestions().Select(s => (JNode)new JNode.Obj().Add("term", s.Term)
                         .Add("source", s.Source.ToString().ToLowerInvariant()))));
                     break;
-                case "learnVoiceprint": db.LearnVoiceprint(Id(op), (int)op.Long("idx")!, op.Str("name")!); break;
+                // learn：false 是不要用這段聲音（M§104.2）
+                case "learnVoiceprint": db.LearnVoiceprint(Id(op), (int)op.Long("idx")!, op.Str("name")!, learn: op.Bool("learn") ?? true); break;
+                case "setMeetingVoice":   // 人物頁的「用／不要用這場的聲音認他」（M§104.2）；person 是名字
+                {
+                    var person = db.PeopleOverview().FirstOrDefault(p => p.Name == op.Str("person"))?.Id ?? 0;
+                    db.SetMeetingVoice(person, Id(op), op.Bool("on") ?? true);
+                    break;
+                }
                 case "matchVoiceprints": Result(op, new JNode.Obj().Add("matched", new JNode.Int(db.MatchVoiceprints(Id(op))))); break;
                 case "mergeSpeakers":
                 {
@@ -314,14 +321,16 @@ public sealed class DatabaseTests : IDisposable
                     break;
                 case "peopleOverview":
                     Result(op, new JNode.Arr(db.PeopleOverview().Select(p => (JNode)new JNode.Obj().Add("id", new JNode.Int(p.Id)).Add("name", p.Name)
-                        .Add("meetings", new JNode.Int(p.MeetingCount)).Add("last", JNode.Of(p.LastMeetingDate)).Add("me", JNode.Of(p.IsMe)))));
+                        .Add("meetings", new JNode.Int(p.MeetingCount)).Add("last", JNode.Of(p.LastMeetingDate)).Add("me", JNode.Of(p.IsMe))
+                        .Add("voiceMeetings", new JNode.Int(p.VoiceMeetings)))));
                     break;
                 case "personMeetings":
                 {
                     var o = new JNode.Obj();
                     foreach (var person in db.PeopleOverview())
                         o.Add(person.Name, new JNode.Arr(db.PersonMeetings(person.Id).Select(m => (JNode)new JNode.Obj().Add("meetingId", new JNode.Int(m.Id))
-                            .Add("date", m.Meeting.MeetingDate).Add("title", m.Meeting.DisplayTitle).Add("seconds", JNode.Of(m.Seconds)))));
+                            .Add("date", m.Meeting.MeetingDate).Add("title", m.Meeting.DisplayTitle).Add("seconds", JNode.Of(m.Seconds))
+                            .Add("usesVoice", JNode.Of(m.UsesVoice)).Add("canUseVoice", JNode.Of(m.CanUseVoice)))));
                     Result(op, o);
                     break;
                 }

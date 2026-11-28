@@ -125,8 +125,9 @@ public sealed partial class AppDatabase
     }
 
     /// <summary>說話者被取名之後：連到同名的人（沒有就建立），把這場會議的聲紋存起來（M§21.4）。
-    /// 名字是預設的「說話者 N」時，取消連結、刪掉這場會議這位說話者存過的聲紋</summary>
-    public void LearnVoiceprint(long meetingId, int idx, string name, string source = "manual") => Write(db =>
+    /// 名字是預設的「說話者 N」時，取消連結、刪掉這場會議這位說話者存過的聲紋。
+    /// learn 是 false（R130.2、M§104.2）：照樣連到那個人，但不存聲紋、記成不學</summary>
+    public void LearnVoiceprint(long meetingId, int idx, string name, string source = "manual", bool learn = true) => Write(db =>
     {
         db.Execute("DELETE FROM voiceprints WHERE meeting_id = ? AND speaker_idx = ?", meetingId, idx);
         if (SpeakerNames.IsDefault(name))
@@ -141,7 +142,25 @@ public sealed partial class AppDatabase
             db.Execute("INSERT INTO people (name, created_at) VALUES (?, ?)", name, Clock.Now());
             personId = db.LastInsertRowId;
         }
-        db.Execute("UPDATE speakers SET person_id = ?, name_source = ? WHERE meeting_id = ? AND idx = ?", personId, source, meetingId, idx);
+        db.Execute("UPDATE speakers SET person_id = ?, name_source = ?, learn_voice = ? WHERE meeting_id = ? AND idx = ?", personId, source, learn, meetingId, idx);
+        if (learn) StoreVoiceprint(db, meetingId, idx, personId.Value);
+    });
+
+    /// <summary>人物頁的「用這場的聲音認他」「不要用這場的聲音認他」（M§104.2、R130.4）：這場連到這個人的說話者（通常一位）</summary>
+    public void SetMeetingVoice(long personId, long meetingId, bool on) => Write(db =>
+    {
+        var idxs = db.Query("SELECT idx FROM speakers WHERE meeting_id = ? AND person_id = ?", meetingId, personId).Select(r => r.Int("idx")).ToList();
+        foreach (var idx in idxs)
+        {
+            db.Execute("DELETE FROM voiceprints WHERE meeting_id = ? AND speaker_idx = ?", meetingId, idx);
+            db.Execute("UPDATE speakers SET learn_voice = ? WHERE meeting_id = ? AND idx = ?", on, meetingId, idx);
+            if (on) StoreVoiceprint(db, meetingId, idx, personId);
+        }
+    });
+
+    /// <summary>把這場這位說話者的聲紋存給這個人：說話夠長、有聲紋才存；跟他已有的某份幾乎一樣就不重複存；每人最多 30 份（M§21.4）</summary>
+    static void StoreVoiceprint(Db db, long meetingId, int idx, long personId)
+    {
         if (db.QueryOne("SELECT * FROM speakers WHERE meeting_id = ? AND idx = ?", meetingId, idx) is not { } sr) return;
         var speaker = ToSpeaker(sr);
         if (speaker.Embedding is not { } embedding || speaker.SpeechSeconds < VoiceprintMinimumSeconds) return;
@@ -156,7 +175,7 @@ public sealed partial class AppDatabase
             DELETE FROM voiceprints WHERE person_id = ? AND audio_source <> 'enroll' AND id NOT IN
               (SELECT id FROM voiceprints WHERE person_id = ? AND audio_source <> 'enroll' ORDER BY id DESC LIMIT ?)
             """, personId, personId, VoiceprintsPerPerson);
-    });
+    }
 
     /// <summary>錄好的聲紋存成「我」的一份 enroll 聲紋（M§56.1、R80）：先刪掉現有的那份（整個資料庫最多一份），照名字找人、沒有就建立。
     /// 之前的「我」換了名字、又沒有其他聲紋和會議用到時刪掉。回傳「我」的 id</summary>
