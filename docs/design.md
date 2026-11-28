@@ -3776,7 +3776,7 @@ Windows 的做法在 design-windows §11.63。
 ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0：使用者說不要用這場這位說話者的聲音認人（R130.2）
 ```
 
-- `SpeakerName.learnVoice: Bool`。`saveTranscript`（重新轉錄保留名字時）跟名字、`name_source` 一起保留；`reassignSpeakers`（重新辨識說話者）重建的說話者回到 1（分群變了，R130.2）。
+- `SpeakerName.learnVoice: Bool`。`saveTranscript`（重新轉錄保留名字時）跟名字、`name_source` 一起保留；`reassignSpeakers`（重新辨識說話者）重建的說話者先回到 1（分群變了），接著沿用名字重新學聲紋時，舊的說話者裡同名（不分大小寫）而且 `learn_voice = 0` 的照樣不學（不偷偷學回去）。
 - 匯出封包不帶（同 `embedding`）。
 
 ### 104.2 學的規則（`Store/Voiceprints.swift`）
