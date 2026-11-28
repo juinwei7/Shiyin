@@ -10,7 +10,7 @@ using Shiyin.Services;
 namespace Shiyin.App.Views;
 
 /// <summary>
-/// 「紀錄」分頁和逐字稿頂部的「我的筆記」（同 Mac 的 NotesPage、ReviewBanner、UserNotesDisclosure，R44.1～R44.3）：
+/// 「紀錄」分頁和逐字稿頂部的「我的筆記」（同 Mac 的 NotesPage、ReviewChip、UserNotesDisclosure，R44.1～R44.3、R128.4）：
 /// 閱讀的欄位寬度上限約 680；可以切換成編輯模式（R6.6），按「完成」存成新的版本，切到別的分頁、別場會議時自動存
 /// </summary>
 public sealed class NotesTabs
@@ -406,13 +406,17 @@ public sealed class NotesTabs
         return panel;
     }
 
-    /// <summary>右上角的「編輯」；有上一版時旁邊多一顆「復原上一版」（R44.4，原本在「更多」）；左邊是「條列｜心智圖｜人物」（R67、R92）</summary>
-    FrameworkElement EditBar(MeetingDetail detail)
+    /// <summary>
+    /// 編輯列（M§102.3、§102.4）：左邊是「條列｜心智圖｜人物」（R67、R92，文字按鈕的樣子）；右邊有待確認時「待確認 N」（R128.4），
+    /// 再來版本紀錄、復原上一版（R44.4）、編輯，只放灰色圖示（R128.5，滑過有說明，無障礙名稱照舊）
+    /// </summary>
+    FrameworkElement EditBar(MeetingDetail detail, bool showsReview)
     {
         var viewing = window.State.ViewingNotes is not null;
         var busy = window.State.DetailStatus?.IsActive == true || viewing;   // 看以前的版本時不能編輯（R115.2）
-        var row = Ui.Row(8);
+        var row = Ui.Row(2);
         row.HorizontalAlignment = HorizontalAlignment.Right;
+        row.VerticalAlignment = VerticalAlignment.Center;
         var mode = new SelectorBar();
         foreach (var (code, label) in new[] { ("list", L.T("條列")), ("mindMap", L.T("心智圖")), ("people", L.T("人物")) })
         {
@@ -420,6 +424,7 @@ public sealed class NotesTabs
             mode.Items.Add(item);
             if (code == host.Settings.NotesView) mode.SelectedItem = item;
         }
+        Ui.QuietTabs(mode);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mode, L.T("顯示方式"));
         ToolTipService.SetToolTip(mode, L.T("把會議紀錄切換成條列、心智圖或依人物整理"));
         mode.SelectionChanged += (_, _) =>
@@ -428,14 +433,15 @@ public sealed class NotesTabs
             host.Settings.Set(AppSettings.NotesViewKey, code);
             window.Refresh();
         };
+        if (showsReview) row.Children.Add(ReviewChip(detail.ReviewCount));
         if (detail.CanUndoNotes) row.Children.Add(VersionsButton(detail.Meeting.Id!.Value));
         if (detail.CanUndoNotes && !viewing)
         {
-            var undo = Ui.Button(L.T("復原上一版"), () => host.Controller.UndoNotes(detail.Meeting.Id!.Value), tooltip: L.T("換回上一版會議紀錄（再按一次換回更早的）"));
+            var undo = Ui.QuietIcon("\uE7A7", L.T("復原上一版"), L.T("換回上一版會議紀錄（再按一次換回更早的）"), () => host.Controller.UndoNotes(detail.Meeting.Id!.Value));
             undo.IsEnabled = !busy;
             row.Children.Add(undo);
         }
-        var edit = Ui.Button(L.T("編輯"), () =>
+        var edit = Ui.QuietIcon("\uE70F", L.T("編輯"), busy ? L.T("正在處理這場會議，完成後才能編輯") : L.T("直接修改會議紀錄，存檔時會留一個版本"), () =>
         {
             editor = new NotesEditor(detail.Notes!, detail.Meeting.Id!.Value, detail.Meeting.MeetingLanguage);
             editor.Finished += save =>
@@ -446,7 +452,7 @@ public sealed class NotesTabs
                 window.Refresh();
             };
             window.Refresh();
-        }, tooltip: busy ? L.T("正在處理這場會議，完成後才能編輯") : L.T("直接修改會議紀錄，存檔時會留一個版本"));
+        });
         edit.IsEnabled = !busy;
         row.Children.Add(edit);
         var bar = new Grid();
@@ -456,7 +462,35 @@ public sealed class NotesTabs
         return bar;
     }
 
-    /// <summary>紀錄（R44.1）：摘要、決議、待辦、未決問題、議題、自訂段落由上而下一頁；有待確認時頂部一條可以展開（R44.2）。
+    /// <summary>
+    /// 編輯列右邊的「待確認 N」（M§102.3、R128.4，同 Mac 的 ReviewChip）：「？」保留琥珀色，字是灰的，後面小箭頭；
+    /// 點了在編輯列下面展開待確認（同一份 ReviewTab，放在卡片裡），再點收起。展開的狀態換會議就重設（MainState）
+    /// </summary>
+    Button ReviewChip(int count)
+    {
+        var state = window.State;
+        var expanded = state.ReviewExpanded;
+        var content = Ui.Row(5,
+            new FontIcon { Glyph = "\uE9CE", FontSize = 13, Foreground = Ui.Signal, VerticalAlignment = VerticalAlignment.Center },
+            Ui.Text(L.F("待確認 %lld", count), 13, wrap: false),
+            new FontIcon { Glyph = expanded ? "\uE70E" : "\uE70D", FontSize = 9, Foreground = Ui.Tertiary, VerticalAlignment = VerticalAlignment.Center });
+        foreach (var child in content.Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
+        var button = Ui.Borderless(new Button { Content = content }, Ui.Secondary);
+        button.Padding = new Thickness(8, 4, 8, 4);
+        button.MinHeight = 0;
+        button.VerticalAlignment = VerticalAlignment.Center;
+        ToolTipService.SetToolTip(button, expanded ? L.T("收起待確認") : L.T("整理時有不確定的地方，點了展開回答"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.F("待確認 %lld 題", count));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, expanded ? L.T("已展開") : L.T("已收起"));
+        button.Click += (_, _) =>
+        {
+            state.ReviewExpanded = !state.ReviewExpanded;
+            window.Refresh();
+        };
+        return button;
+    }
+
+    /// <summary>紀錄（R44.1）：摘要、決議、待辦、未決問題、議題、自訂段落由上而下一頁；有待確認時編輯列右邊的「待確認 N」點了在下面展開（R44.2、R128.4）。
     /// 也可以切換成心智圖（R67）、人物（R92：條列、心智圖不變，依人整理的另外一頁）</summary>
     public FrameworkElement Page(MeetingDetail detail, ReviewTab review)
     {
@@ -476,10 +510,12 @@ public sealed class NotesTabs
         if (Organizing.Suggestion(detail.Meeting, window.State.Meetings, window.State.MeetingPeople, host.Recorder.MeetingId, window.State.FolderName) is { } suggestion)
             column.Children.Add(FolderSuggestionBanner(detail.Meeting.Id!.Value, suggestion));
         if (window.State.ViewingNotes is { } viewing) column.Children.Add(VersionBanner(detail.Meeting.Id!.Value, viewing));
-        else if (detail.ReviewCount > 0) column.Children.Add(ReviewBanner(detail, review));
-        else if (host.Controller.ReviewFinished.Contains(detail.Meeting.Id!.Value) && window.State.DetailStatus?.IsActive != true)
+        else if (detail.ReviewCount == 0 && host.Controller.ReviewFinished.Contains(detail.Meeting.Id!.Value) && window.State.DetailStatus?.IsActive != true)
             column.Children.Add(ReviewDoneBanner(detail.Meeting.Id!.Value));
-        column.Children.Add(EditBar(detail));
+        // 待確認不再是整條橫幅：編輯列右邊的「待確認 N」，點了在下面的卡片展開（M§102.3、R128.4）；看以前的版本時不顯示
+        var showsReview = window.State.ViewingNotes is null && detail.ReviewCount > 0;
+        column.Children.Add(EditBar(detail, showsReview));
+        if (showsReview && window.State.ReviewExpanded) column.Children.Add(Ui.NotesCard(review.Embedded(detail)));
         if (host.Settings.NotesView == "mindMap") return MindMapPage(detail, notes, column);
         ResetMindMapZoom();
         if (host.Settings.NotesView == "people")
@@ -590,8 +626,9 @@ public sealed class NotesTabs
                 flyout.Items.Add(item);
             }
         };
-        var button = new DropDownButton { Content = L.T("版本紀錄"), Flyout = flyout };
-        ToolTipService.SetToolTip(button, L.T("看以前的版本、改用某一版（換範本整理前的紀錄都在這裡）"));
+        // 只放灰色圖示（M§102.4、R128.5）：按下打開選單
+        var button = Ui.QuietIcon("\uE81C", L.T("版本紀錄"), L.T("看以前的版本、改用某一版（換範本整理前的紀錄都在這裡）"), null);
+        button.Flyout = flyout;
         return button;
     }
 
@@ -656,25 +693,6 @@ public sealed class NotesTabs
         left.VerticalAlignment = VerticalAlignment.Center;
         right.VerticalAlignment = VerticalAlignment.Center;
         return Ui.Tinted(new Border { Child = Ui.Bar(null, left, right, 12), Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(8) }, Ui.Subtle);
-    }
-
-    /// <summary>紀錄頂部的「還有 N 題待確認」（R44.2，同 Mac 的 ReviewBanner）：點了在下面展開待確認的題目，再點收起；展開的狀態換會議就重設</summary>
-    FrameworkElement ReviewBanner(MeetingDetail detail, ReviewTab review)
-    {
-        var state = window.State;
-        var icon = new FontIcon { Glyph = "\uE9CE", FontSize = 14, Foreground = Ui.Signal, VerticalAlignment = VerticalAlignment.Center };
-        var header = Ui.Row(10, icon, Ui.Text(L.F("還有 %lld 題待確認", detail.ReviewCount), Ui.C(14), bold: true, wrap: false));
-        var expander = new Expander
-        {
-            Header = header, IsExpanded = state.ReviewExpanded,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, L.F("待確認 %lld 題", detail.ReviewCount));
-        if (state.ReviewExpanded) expander.Content = review.Embedded(detail);
-        // 展開時才建內容（題目可能很多）；只記狀態、不整頁重畫，題目裡的按鈕會自己重畫
-        expander.Expanding += (_, _) => { state.ReviewExpanded = true; expander.Content ??= review.Embedded(detail); };
-        expander.Collapsed += (_, _) => state.ReviewExpanded = false;
-        return expander;
     }
 
     /// <summary>逐字稿頂部的「我的筆記」（R44.3，同 Mac 的 UserNotesDisclosure）：收起時一行（幾行筆記、重點標記），展開是輸入框；

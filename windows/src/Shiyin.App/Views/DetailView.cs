@@ -117,6 +117,8 @@ public sealed class DetailView
         foreach (var item in tabs.Items)
             if ((DetailTab)item.Tag == window.State.Tab) tabs.SelectedItem = item;
         switchingTabs = false;
+        // 分頁是文字按鈕的樣子（M§102.1、R128.1）：選到的淡灰底，不用強調色的底線；深淺色換了也跟著換
+        Ui.QuietTabs(tabs);
         // 三個分頁（R44.1）：待確認的題數顯示在紀錄頂部的那一條，不放分頁名稱；我的筆記在逐字稿頂部
         // 看以前的某一版會議紀錄時（R115.2），紀錄分頁和播放條的議題帶用那一版
         var shown = window.State.ViewingNotes is { } viewing ? value.ShowingNotesVersion(viewing.Notes) : value;
@@ -206,19 +208,16 @@ public sealed class DetailView
         var title = Ui.Heading(meeting.DisplayTitle, meeting.MeetingLanguage, 26);
         title.IsTextSelectionEnabled = true;
         title.MaxLines = 2;
-        var edit = Ui.Link(L.T("編輯"), () => _ = Dialogs.EditInfo(window, meeting));
+        // 標題旁灰色的鉛筆、分享圖示（M§102.2、R128.2）：滑過有說明，無障礙名稱是原本的「編輯」「分享」
+        var edit = Ui.QuietIcon("\uE70F", L.T("編輯"), L.T("編輯會議資訊（名稱、日期、與會者…）"), () => _ = Dialogs.EditInfo(window, meeting));
         // 「匯出」在「更多」左邊（R60.1）；垃圾桶、錄音中的那場都不顯示（R60.3）
-        var actions = IsTrashed || IsRecordingThis ? null : Ui.Row(8, ExportMenu(), MoreMenu());
-        // 分享（R125.1）：透過企業伺服器或用檔案；垃圾桶、錄音中的那場不放
-        FrameworkElement links = edit;
+        var actions = IsTrashed || IsRecordingThis ? null : Ui.Row(4, ExportMenu(), MoreMenu());
+        // 分享（R125.1）：透過企業伺服器或用檔案；垃圾桶、錄音中的那場不放。圖示同 Mac 的 person.badge.plus（「匯出」已經是分享的箭頭）
+        var links = Ui.Row(2, edit);
         if (!IsTrashed && !IsRecordingThis)
-        {
-            var share = Ui.Link(L.T("分享"), () => _ = ShareDialog.Show(window, meeting.Id!.Value));
-            ToolTipService.SetToolTip(share, L.T("傳給同事、建立連結，或存成 .shiyin 檔案傳給別人"));
-            links = Ui.Row(12, edit, share);
-        }
-        // 標題長的時候換行（最多兩行），「編輯」接在後面：放在橫的 StackPanel 裡不會換行，視窗窄時「編輯」會被切掉
-        links.Margin = new Thickness(0, 9, 0, 0);   // 對齊標題的第一行（26 號字的行高約 35）
+            links.Children.Add(Ui.QuietIcon("\uE8FA", L.T("分享"), L.T("傳給同事、建立連結，或存成 .shiyin 檔案傳給別人"), () => _ = ShareDialog.Show(window, meeting.Id!.Value)));
+        // 標題長的時候換行（最多兩行），圖示接在後面：放在橫的 StackPanel 裡不會換行，視窗窄時圖示會被切掉
+        links.Margin = new Thickness(0, 5, 0, 0);   // 對齊標題的第一行（26 號字的行高約 35）
         top.Children.Add(Ui.Bar(null, Ui.Inline(title, links, 12), actions));
         top.Children.Add(InfoRow());
         if (IsTrashed) top.Children.Add(TrashBanner());
@@ -312,12 +311,13 @@ public sealed class DetailView
         var meeting = Detail.Meeting;
         var avatar = Ui.Avatar(Detail.Speakers[idx], Ui.Speaker(idx), 20, idx == Detail.SelfIdx);
         avatar.VerticalAlignment = VerticalAlignment.Center;
-        var name = Ui.Text(Detail.Speakers[idx], 13, color: Ui.Speaker(idx), wrap: false);
+        // 名字是灰字（跟著按鈕的字色，滑過一般字色），說話者的顏色只留在頭像（M§102.2、R128.3）
+        var name = Ui.Text(Detail.Speakers[idx], 13, wrap: false);
         if (Detail.SpeakerSources.GetValueOrDefault(idx) != "voiceprint")
         {
             // 點名字重新命名、右鍵：重新命名…、合併到 ▸（R100，同逐字稿點說話者）
             name.VerticalAlignment = VerticalAlignment.Center;
-            var chip = new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(5, avatar, name)), Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+            var chip = Ui.PlainLink(new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(5, avatar, name)), Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }, Ui.Secondary);
             var rename = SpeakerRenameFlyout(idx);
             chip.Click += (_, _) => rename.ShowAt(chip);
             chip.ContextFlyout = SpeakerMenu(idx, chip, rename);
@@ -337,7 +337,7 @@ public sealed class DetailView
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Ui.Item(L.F("不是%@（不知道是誰）", Detail.Speakers[idx]), () => host.Controller.RejectVoiceprintMatch(meeting.Id!.Value, idx)));
         // 頭像也放進按鈕裡：點頭像、點名字都打開同一個選單（R83.2）
-        var button = new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(5, avatar, name)), Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center };
+        var button = Ui.PlainLink(new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(5, avatar, name)), Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }, Ui.Secondary);
         button.Click += (_, _) => menu.ShowAt(button);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.F("%@（自動）", Detail.Speakers[idx]));
         var badge = new Border
@@ -438,7 +438,8 @@ public sealed class DetailView
             ? L.F("%@・%@・大約 %lld 人", template, meeting.MeetingLanguage.Name(), n)
             : L.F("%@・%@", template, meeting.MeetingLanguage.Name());
         // 沒有框：跟資訊列同一層，不比標題搶眼（M§59，2026-11-15 照 Mac 改）
-        var button = Ui.Borderless(new DropDownButton { Content = Ui.Row(6, new FontIcon { Glyph = "\uE9E9", FontSize = 14 }, Ui.Text(label, wrap: false)), Flyout = menu });
+        // 灰字（M§102.2、R128.3）
+        var button = Ui.Borderless(new DropDownButton { Content = Ui.Row(6, new FontIcon { Glyph = "\uE9E9", FontSize = 14 }, Ui.Text(label, wrap: false)), Flyout = menu }, Ui.Secondary);
         // 內容是圖示加文字時，無障礙名稱不會自動帶出來
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
         ToolTipService.SetToolTip(button, recordingThis
@@ -456,7 +457,7 @@ public sealed class DetailView
         var id = Detail.Meeting.Id!.Value;
         var reading = host.Controller.ReadingDocuments.GetValueOrDefault(id) ?? [];
         var label = reading.Count > 0 ? L.T("正在讀取文件…") : Detail.Documents.Count == 0 ? L.T("加入文件") : L.F("%lld 份文件", Detail.Documents.Count);
-        var button = Ui.Borderless(new DropDownButton { Content = Ui.Row(6, new SymbolIcon(Symbol.Attach), Ui.Text(label, wrap: false)) });
+        var button = Ui.Borderless(new DropDownButton { Content = Ui.Row(6, new SymbolIcon(Symbol.Attach), Ui.Text(label, wrap: false)) }, Ui.Secondary);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, label);
         ToolTipService.SetToolTip(button, L.T("會議中一起討論的文件（簡報、規格書、報價單…）。整理會議紀錄、提問時會一起參考；也可以把文件拖進視窗"));
         var menu = new MenuFlyout();
@@ -646,7 +647,8 @@ public sealed class DetailView
         menu.Items.Add(Ui.Item(L.T("複製會議紀錄：純文字（貼到 Slack、訊息）"), () => CopyNotes(id, "plain")));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Ui.Item(L.T("複製心智圖（圖片）"), () => _ = CopyMindMap(id)));
-        var button = Ui.IgnoreStrayKeyUp(new SplitButton { Content = Ui.Row(6, new SymbolIcon(Symbol.Share), Ui.Text(L.T("匯出"), wrap: false)), Flyout = menu });
+        // 透明底、灰字灰圖示（M§102.1、R128.1），照舊圖示加文字和右邊的箭頭（R60.1）
+        var button = Ui.QuietSplit(Ui.IgnoreStrayKeyUp(new SplitButton { Content = Ui.Row(6, new SymbolIcon(Symbol.Share), Ui.Text(L.T("匯出"), wrap: false)), Flyout = menu }));
         button.Click += (_, _) => _ = Dialogs.Export(window, id);
         // 內容是圖示加文字時，無障礙名稱不會自動帶出來
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.T("匯出"));
@@ -680,7 +682,7 @@ public sealed class DetailView
         }
         Fill();
         menu.Opening += (_, _) => Ui.Guard(Fill);
-        var button = new DropDownButton { Content = Ui.Row(6, new SymbolIcon(Symbol.More), Ui.Text(L.T("更多"), wrap: false)), Flyout = menu };
+        var button = Ui.Borderless(new DropDownButton { Content = Ui.Row(6, new SymbolIcon(Symbol.More), Ui.Text(L.T("更多"), wrap: false)), Flyout = menu }, Ui.Secondary);
         // 內容是圖示加文字時，無障礙名稱不會自動帶出來（螢幕閱讀器、UI Automation 都讀不到）
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.T("更多"));
         ToolTipService.SetToolTip(button, L.T("更多動作"));

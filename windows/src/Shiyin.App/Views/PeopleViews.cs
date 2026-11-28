@@ -89,13 +89,9 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         var title = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         title.Children.Add(name);
         // 名字旁的鉛筆（R85.6、M§60.2）：打開重新命名的對話框（R102，「更多」、側欄右鍵的「重新命名…」也是這一個）
-        var pencil = Ui.Borderless(new Button { Content = new SymbolIcon(Symbol.Edit) });
-        pencil.Padding = new Thickness(6);
-        pencil.VerticalAlignment = VerticalAlignment.Center;
-        ToolTipService.SetToolTip(pencil, L.T("重新命名"));
-        AutomationProperties.SetName(pencil, L.T("重新命名"));
+        // 灰色的鉛筆（R128.6，同會議頁標題旁的鉛筆）
         var personId = person.Id;
-        pencil.Click += (_, _) => window.RenameUi(new RenameTarget.Person(personId));
+        var pencil = Ui.QuietIcon("\uE70F", L.T("重新命名"), L.T("重新命名"), () => window.RenameUi(new RenameTarget.Person(personId)));
         title.Children.Add(pencil);
         if (person.IsMe)
         {

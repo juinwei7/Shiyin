@@ -1048,10 +1048,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.61 會議頁上方安靜一點（R128，M§102、D216）
 
-- **App**：上方的分頁（`SelectorBar` 或現在的分頁元件）改成文字按鈕，選到的淡灰底、字照常的顏色（不用強調色的底線）；工具列按鈕 `Button` 換成 `AppBarButton` 的透明樣式（`SubtleButtonStyle`），圖示 `TextFillColorSecondaryBrush`；「匯出」照舊圖示加文字。標題旁的「編輯」「分享」換成圖示按鈕（`Edit`、`Share` 的 Segoe Fluent 字形，`ToolTipService` 說明，`AutomationProperties.Name` 是原本的字）；與會者的名字灰字、說話者顏色只在頭像；兩個選單灰字。
-- **待確認**：拿掉整條的 `InfoBar`，「條列／心智圖／人物」那一列右邊加「待確認 N」的按鈕（琥珀色的「？」字形＋字＋`ChevronDown`／`ChevronUp`），點了在下面展開（同一份 `ReviewView`，放在卡片裡）。
-- **編輯列**：版本紀錄、復原上一版、編輯只放圖示（工具提示、`AutomationProperties.Name`）。
-- **強調色盤點**：`AccentTextFillColor*`、`SystemAccentColor` 用在文字按鈕、連結的地方照 M§102.5 改成 `TextFillColorPrimaryBrush`／`Secondary`；狀態（播放中、錄音中、拖曳可以放、篩選中、完成）保留。
+- **App**：上方的分頁（原本的 `SelectorBar`，鍵盤、UI Automation 的選取照舊）用輕量的樣式覆寫改成文字按鈕的樣子（`Ui.QuietTabs`）：選到的淡灰底（字色 9%）、字照常的顏色，底線（pill）透明，沒選到的灰字、滑過 5% 的底；「條列／心智圖／人物」也用同一個。對比主題時照平台的樣子（開著 app 換成對比主題時拿掉覆寫）。工具列的「匯出」（`SplitButton`，`Ui.QuietSplit`）、「更多」改成透明底、灰字灰圖示，滑過淡底；「匯出」照舊圖示加文字和箭頭，「更多」照舊圖示加文字。標題旁的「編輯」「分享」換成灰色的圖示按鈕（`Ui.QuietIcon`：`Edit` E70F、`AddFriend` E8FA（同 Mac 的 person.badge.plus：「匯出」已經是分享的箭頭），`ToolTipService` 說明，`AutomationProperties.Name` 是原本的字）；與會者的名字灰字（跟著按鈕的字色，滑過一般字色）、說話者顏色只在頭像；兩個選單灰字。
+- **待確認**：拿掉整條的 `Expander`，「條列／心智圖／人物」那一列右邊加「待確認 N」的按鈕（琥珀色的「？」E9CE＋灰字＋小箭頭 E70D／E70E；`AutomationProperties.Name`「待確認 N 題」、`ItemStatus`「已展開／已收起」），點了在下面展開（同一份 `ReviewTab.Embedded`，放在 `Ui.NotesCard` 裡），再點收起；看以前的版本時、沒有待確認時不顯示。
+- **編輯列**：版本紀錄（History E81C，按下打開選單）、復原上一版（Undo E7A7）、編輯（Edit E70F）只放灰色圖示（工具提示、`AutomationProperties.Name`）；停用時是停用的字色。
+- **強調色盤點**：`Ui.Link`（`HyperlinkButton`）、`Ui.Borderless` 的預設字色從強調色改成 `TextFillColorPrimaryBrush`（連結滑過 `Secondary`），整個 app 的文字按鈕、連結都跟著改；人物頁的鉛筆改成同一種灰色圖示；引導第一步的圖示改灰色；使用說明的待確認、鉛筆的說法照 Mac 改。保留（狀態）：正在播放（時間點、逐字稿那一段、播放條）、錄音中、拖曳可以放的地方、篩選中、完成的打勾、已登入、已下載、我的頭像外圈、新的分享、引導的進度、提示條的淡底、心智圖的時間；強調色的實心按鈕（`AccentButtonStyle`）是平台的主要按鈕，不在這次盤點。
 - **控制通道**：`tab review` 展開待確認（同 Mac）。
 - **驗證**：虛擬機截有待確認、沒有、看舊版本、垃圾桶各一張；淺色、深色、英文、150%、夜空；只用鍵盤（Tab 到「待確認 N」按 Enter 展開）、UI Automation 的名稱。
 
