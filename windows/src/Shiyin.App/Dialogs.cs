@@ -551,16 +551,20 @@ public static class Share
 
     static readonly Guid DataTransferManagerId = new("a5caee9b-8708-49d1-8d36-67d25a8da00c");
 
-    public static async Task File(MainWindow window, string path, string title)
+    public static Task File(MainWindow window, string path, string title) => Files(window, [path], title);
+
+    /// <summary>好幾個檔案一起（用 email 寄出時郵件程式不支援 MAPI 的退路，M§99.4）</summary>
+    public static async Task Files(MainWindow window, IReadOnlyList<string> paths, string title)
     {
-        var file = await StorageFile.GetFileFromPathAsync(path);
+        var files = new List<IStorageItem>();
+        foreach (var path in paths) files.Add(await StorageFile.GetFileFromPathAsync(path));
         var interop = DataTransferManager.As<IDataTransferManagerInterop>();
         var id = DataTransferManagerId;
         var manager = WinRT.MarshalInterface<DataTransferManager>.FromAbi(interop.GetForWindow(window.Handle, ref id));
         void Requested(DataTransferManager sender, DataRequestedEventArgs args)
         {
             args.Request.Data.Properties.Title = title;
-            args.Request.Data.SetStorageItems([file]);
+            args.Request.Data.SetStorageItems(files);
             sender.DataRequested -= Requested;
         }
         manager.DataRequested += Requested;

@@ -128,7 +128,25 @@ public static partial class ControlPipe
                 return Ok;
             }
             // shareopensheet <會議 id>：打開分享對話框；shareui add <信箱,…>｜share｜close：對話框裡填信箱、按「分享」、關掉
-            case "shareopensheet" when Id(1) is long sheetId && main is not null: _ = ShareDialog.Show(main, sheetId); return Ok;
+            // shareopensheet <會議 id> [email]：打開分享對話框（email：直接打開「用 email 寄出」那一頁）
+            case "shareopensheet" when Id(1) is long sheetId && main is not null:
+                _ = ShareDialog.Show(main, sheetId, args.Length > 2 && args[2] == "email");
+                return Ok;
+            // shareemail <會議 id> <pdf,docx,shiyin>：做好「用 email 寄出」的附件、不開郵件程式，回傳主旨、內文、附件（R125.11）
+            case "shareemail" when Id(1) is long emailId && args.Length > 2 && host.Db.Meeting(emailId) is { } emailMeeting:
+            {
+                var items = args[2].Split(',').Select(EmailDraft.Parse).OfType<EmailAttachment>().ToHashSet();
+                return Later(async () =>
+                {
+                    var files = await controller.EmailAttachments(emailId, items);
+                    return new JsonObject
+                    {
+                        ["subject"] = EmailDraft.Subject(emailMeeting),
+                        ["body"] = EmailDraft.Body(emailMeeting, items.Contains(EmailAttachment.Shiyin)),
+                        ["files"] = new JsonArray([.. files.Select(f => (JsonNode)new JsonObject { ["name"] = Path.GetFileName(f), ["bytes"] = new FileInfo(f).Length })]),
+                    };
+                });
+            }
             case "shareui" when args.Length > 1 && ShareDialog.Current is { } dialog:
                 switch (args[1])
                 {
