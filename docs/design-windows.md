@@ -1041,8 +1041,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.60 紀錄：卡片、時間點靠右（R127，M§101、D215）
 
-- **App**：紀錄分頁的每一段放進 `Border`（圓角 12、內距 16×12，底和框用 `ThemeResources` 的 `CardBackgroundFillColorDefaultBrush`、`CardStrokeColorDefaultBrush`，對比主題用系統色）；條目是兩欄的 `Grid`（內容 `*`、時間點 `Auto` 靠右，`MinWidth` 44×文字大小），「？」在時間點左邊；待辦四欄（負責人、事項、期限、時間點）；議題名稱那一行時間點靠右；「人物」每人一張卡片。段落標題小一號（`ContentTitle` 16）。`Border` 的框線佔內容寬度（CLAUDE.md 的坑），內距要算進去。
-- **正在播放的那一條**：`Player.Anchor`（同 Mac 的 `anchor`），時間點按鈕傳條目的 key；`Seek(seconds, anchor)` 以外的跳轉清掉。那一列淡底（`SubtleFillColorSecondaryBrush`）、時間點 `AccentTextFillColorPrimaryBrush`；其他時間點 `TextFillColorSecondaryBrush`。逐字稿正在播放的那一段的時間點同樣用強調色。
+- **App**：紀錄分頁的每一段放進 `Border`（`Ui.NotesCard`：圓角 12、內距 16×12 跟著文字大小，底和框用 `ThemeResources` 的 `CardBackgroundFillColorDefaultBrush`、`CardStrokeColorDefaultBrush`，對比主題沒有底、文字顏色的細框）；條目是四欄的 `Grid`（內容 `*`、「？」、時間點 `Auto` 靠右（`MinWidth` 44×文字大小，沒有時間點的列留同樣的寬）、滑過才出現的「⋯」），不再有前面的「•」；待辦四欄（負責人、事項、期限、時間點），「？」和「⋯」在事項那一欄的最後，時間點那一欄右邊補「⋯」的寬加欄距（34），跟條目的時間點上下對齊；議題整段一張卡片、議題之間一條線，名稱那一行時間點靠右（同樣補 34）；「人物」每人一張卡片。段落標題小一號（`ContentTitle` 16，議題名稱 15）。`Border` 的框線佔內容寬度（CLAUDE.md 的坑），內距要算進去。
+- **正在播放的那一條**：`Player.Anchor`（同 Mac 的 `anchor`），時間點按鈕傳條目的 `NoteItemRef.Anchor`（議題名稱是 `topic:N`）；`Seek(seconds, play, anchor)` 以外的跳轉（播放條、議題帶、逐字稿、鍵盤）、換錄音清掉。那一列淡淡的青瓷綠底（10%，同 Mac 的實作；對比主題是反白顏色的細框）、時間點 `AccentTextFillColorPrimaryBrush`；其他時間點 `TextFillColorSecondaryBrush`（滑過一般字色）。`Player.AnchorChanged` 時紀錄分頁就地換那兩列的樣子（`NotesTabs.UpdateAnchor`），不整頁重畫：重畫會捲回最上面。逐字稿正在播放的那一段的時間點同樣用強調色；即時逐字稿、提問的出處、人物頁待辦的時間點一律灰色；心智圖、編輯錄音的時間不變（同 Mac）。
 - **控制通道**：`seekitem <秒> <anchor>`、`state` 的 `player.anchor`（同 Mac）。
 - **驗證**：虛擬機的示範資料截紀錄（條列、人物、議題、待辦）淺色、深色、英文、150%、對比主題（夜空）；`seek` 之後截那一列。
 

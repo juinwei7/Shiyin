@@ -31,6 +31,8 @@ public sealed class NotesTabs
         this.window = window;
         this.draft = draft;
         notesBox = new UserNotesBox(host, userNotes, () => host.Player.IsPlaying ? host.Player.CurrentTime : null);
+        // 點了別的時間點、在播放條上換位置、換會議（M§101.2）：那兩列就地換樣子，不整頁重畫（重畫會捲回最上面）
+        host.Player.AnchorChanged += () => Ui.Guard(UpdateAnchor);
     }
 
     void Seek(double seconds) => host.Player.Seek(seconds);
@@ -54,15 +56,68 @@ public sealed class NotesTabs
     /// <summary>閱讀的欄位最寬 680（同 Mac），靠左；文字放大時跟著變寬（R59.2）</summary>
     static ScrollViewer Reading(UIElement column) => Ui.Scroll(new ReadingColumn(column, Ui.C(680)), 32);
 
+    /// <summary>一段：標題（宋體、小一號，M§101.1）在上面，內容放進卡片（R127.1）</summary>
     FrameworkElement Section(string title, MeetingLanguage language, UIElement content) =>
-        Ui.Column(10, Ui.Heading(title, language, Ui.C(18)), content);
+        Ui.Column(8, Ui.Heading(title, language, Ui.C(16)), Ui.NotesCard(content));
 
-    /// <summary>時間點後面加待確認的標記（R41.1）：這一條對到題目時顯示，點了在下面展開就地回答（R41.2）</summary>
-    UIElement? Trailing(MeetingDetail detail, NoteItemRef r, string time)
+    // MARK: 時間點那一欄、正在播放的那一條（M§101.1、§101.2、R127.2、R127.3）
+
+    /// <summary>「⋯」的寬度加欄距：沒有「⋯」的列（待辦表格的時間點、議題名稱）右邊補這麼多，時間點才跟條目的上下對齊（同 Mac 的 menuInset）</summary>
+    const double MoreInset = 24 + 10;
+
+    /// <summary>這一頁的條目、議題：anchor → 那一列、時間點（Player.Anchor 變了時就地換樣子）。每次建頁重來</summary>
+    readonly Dictionary<string, List<(Grid Row, UIElement? Time)>> anchorRows = [];
+    string? shownAnchor;
+
+    /// <summary>
+    /// 時間點那一欄（R127.2）：靠右、最小寬度 44×文字大小，沒有時間點的列也留同樣的寬，內容的右緣才對齊。
+    /// 按了記住是從這一條播的（anchor），那一條的時間點變強調色、整列淡淡的底
+    /// </summary>
+    FrameworkElement TimeColumn(string time, string? anchor, out UIElement? button, bool menuInset = false)
     {
-        var marker = ReviewRows.Marker(detail, r, draft, window);
-        var clock = time.Length > 0 ? Ui.Time(time, SeekIfLoaded, size: Ui.C(13)) : null;
-        return marker is null ? clock : clock is null ? marker : Ui.Row(8, clock, marker);
+        var cell = new Grid { MinWidth = Ui.C(44), Margin = new Thickness(0, 0, menuInset ? MoreInset : 0, 0), VerticalAlignment = VerticalAlignment.Top };
+        button = null;
+        if (time.Length > 0)
+        {
+            Action<double>? seek = host.Player.IsLoaded ? s => host.Player.Seek(s, true, anchor) : null;
+            var element = (FrameworkElement)Ui.Time(time, seek, size: Ui.C(13), active: anchor is not null && anchor == host.Player.Anchor);
+            element.HorizontalAlignment = HorizontalAlignment.Right;
+            element.VerticalAlignment = VerticalAlignment.Top;
+            cell.Children.Add(element);
+            button = element;
+        }
+        return cell;
+    }
+
+    /// <summary>正在播放的那一列（R127.3）：淡淡的青瓷綠圓角底（左右多 6、上下多 3，負的外距吃掉，字的位置不動）。對比主題時是反白顏色的細框</summary>
+    void RegisterAnchor(string anchor, Grid row, UIElement? time)
+    {
+        row.Padding = new Thickness(6, 3, 6, 3);
+        row.Margin = new Thickness(-6, -3, -6, -3);
+        row.CornerRadius = new CornerRadius(6);
+        if (!anchorRows.TryGetValue(anchor, out var list)) anchorRows[anchor] = list = [];
+        list.Add((row, time));
+        if (anchor == host.Player.Anchor) MarkPlaying(row, time, true);
+    }
+
+    static void MarkPlaying(Grid row, UIElement? time, bool on)
+    {
+        if (Ui.HighContrast)
+        {
+            row.BorderBrush = on ? Ui.Celadon : null;
+            row.BorderThickness = new Thickness(on ? 1 : 0);
+        }
+        row.Background = on && !Ui.HighContrast ? Ui.Tint(Ui.CeladonColor, 0.10) : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        if (time is not null) Ui.SetTimeActive(time, on);
+    }
+
+    void UpdateAnchor()
+    {
+        if (shownAnchor is { } old && anchorRows.TryGetValue(old, out var before))
+            foreach (var (row, time) in before) MarkPlaying(row, time, false);
+        shownAnchor = host.Player.Anchor;
+        if (shownAnchor is { } now && anchorRows.TryGetValue(now, out var after))
+            foreach (var (row, time) in after) MarkPlaying(row, time, true);
     }
 
     // MARK: 紀錄的條目：雙擊就地改、右鍵、「⋯」（R100、M§74）
@@ -128,9 +183,6 @@ public sealed class NotesTabs
         menu.Items.Add(Ui.DangerItem(L.T("刪除這一條"), () => host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r), editable));
     }
 
-    /// <summary>時間點、待確認的標記後面接「⋯」</summary>
-    static UIElement WithMore(UIElement? trailing, Button more) => trailing is null ? more : Ui.Row(8, trailing, more);
-
     /// <summary>
     /// 右鍵、雙擊就地改、滑過時的「⋯」。能直接改的條目不開文字選取（同 Mac a8a59e8，M§74）：開了的話右鍵是系統的文字選單（拷貝、全選）、
     /// 雙擊只選到一個詞；拷貝用右鍵的「拷貝」。整行（含行尾空白）都要收得到，列的背景設成透明（沒有背景的 Panel 空白處點不到）
@@ -146,9 +198,12 @@ public sealed class NotesTabs
     FrameworkElement? ExpandedCard(MeetingDetail detail, NoteItemRef r) =>
         draft.Expanded == r && detail.ReviewLinks.TryGetValue(r, out var indexes) ? ReviewRows.Card(detail, indexes, draft, host, window) : null;
 
+    /// <summary>
+    /// 一條一列（M§101.1）：內容撐滿、待確認的「？」、時間點那一欄靠右、滑過才出現的「⋯」。卡片裡一條一條本來就分得開，不放圓點
+    /// </summary>
     UIElement Items(IEnumerable<MeetingNotes.Item> items, MeetingLanguage language, MeetingDetail detail, Func<int, NoteItemRef> refOf)
     {
-        var panel = new StackPanel { Spacing = 7 };
+        var panel = new StackPanel { Spacing = 9 };
         var index = 0;
         foreach (var item in items)
         {
@@ -156,14 +211,32 @@ public sealed class NotesTabs
             // 就地改這一條（R100）
             if (EditingItem(detail) == r)
             {
-                panel.Children.Add(Ui.Split(Ui.Text("•", Ui.C(14), color: Ui.Secondary), ItemEditor(detail, r, language)));
+                panel.Children.Add(ItemEditor(detail, r, language));
                 continue;
             }
             var text = Ui.Text(item.Text, Ui.C(14));   // 不開文字選取（見 ItemActions）
             text.Language = Ui.ContentLanguage(language);
             var more = RowMore.Button(menu => FillItemMenu(menu, detail, r, item.Text, item.Time));
-            var row = Ui.Split(Ui.Text("•", Ui.C(14), color: Ui.Secondary), Ui.Inline(text, WithMore(Trailing(detail, r, item.Time), more)));
+            more.VerticalAlignment = VerticalAlignment.Top;
+            var row = new Grid { ColumnSpacing = 10 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(text);
+            if (ReviewRows.Marker(detail, r, draft, window) is FrameworkElement marker)
+            {
+                marker.VerticalAlignment = VerticalAlignment.Top;
+                Grid.SetColumn(marker, 1);
+                row.Children.Add(marker);
+            }
+            var time = TimeColumn(item.Time, r.Anchor, out var button);
+            Grid.SetColumn(time, 2);
+            row.Children.Add(time);
+            Grid.SetColumn(more, 3);
+            row.Children.Add(more);
             ItemActions(row, more, detail, r, item.Text, item.Time);
+            RegisterAnchor(r.Anchor, row, button);
             panel.Children.Add(ExpandedCard(detail, r) is { } card ? Ui.Column(8, row, card) : row);
         }
         return panel;
@@ -171,9 +244,11 @@ public sealed class NotesTabs
 
     UIElement ActionItems(List<MeetingNotes.ActionItem> items, MeetingLanguage language, MeetingDetail detail)
     {
+        // 四欄：負責人、事項、期限、時間點（靠右，M§101.1、R127.2）；「？」和「⋯」留在事項那一欄的最後
         var grid = new Grid { ColumnSpacing = 18, RowSpacing = 9 };
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var rows = 0;
         void Add(FrameworkElement e, int row, int column, int span = 1)
@@ -207,17 +282,33 @@ public sealed class NotesTabs
                 Add(chip, rows, 0);
             }
             else Add(owner, rows, 0);
+            var time = TimeColumn(item.Time, r.Anchor, out var button, menuInset: true);
             // 就地改只改事項（R100）：負責人、期限照舊用「編輯」
             if (EditingItem(detail) == r) Add(ItemEditor(detail, r, language), rows, 1);
             else
             {
                 // 外面包一層撐滿事項那一欄：行尾的空白也能右鍵、雙擊
-                var cell = new Grid { Children = { Ui.Inline(task, WithMore(Trailing(detail, r, item.Time), more)) } };
+                var cell = new Grid { ColumnSpacing = 8 };
+                cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                cell.Children.Add(task);
+                if (ReviewRows.Marker(detail, r, draft, window) is FrameworkElement marker)
+                {
+                    marker.VerticalAlignment = VerticalAlignment.Top;
+                    Grid.SetColumn(marker, 1);
+                    cell.Children.Add(marker);
+                }
+                more.VerticalAlignment = VerticalAlignment.Top;
+                Grid.SetColumn(more, 2);
+                cell.Children.Add(more);
                 ItemActions(cell, more, detail, r, item.Task, item.Time);
+                RegisterAnchor(r.Anchor, cell, button);
                 Add(cell, rows, 1);
             }
-            Add(Ui.Text(item.Due.Length == 0 ? "—" : item.Due, Ui.C(14), color: item.Due.Length == 0 ? Ui.Secondary : null, wrap: false), rows++, 2);
-            if (ExpandedCard(detail, r) is { } card) Add(card, rows++, 0, 3);
+            Add(Ui.Text(item.Due.Length == 0 ? "—" : item.Due, Ui.C(14), color: item.Due.Length == 0 ? Ui.Secondary : null, wrap: false), rows, 2);
+            Add(time, rows++, 3);
+            if (ExpandedCard(detail, r) is { } card) Add(card, rows++, 0, 4);
         }
         return grid;
     }
@@ -248,8 +339,9 @@ public sealed class NotesTabs
             }
             return panel;
         }
-        var cards = new StackPanel { Spacing = 30, Margin = new Thickness(0, 10, 0, 0) };
-        foreach (var card in detail.PeopleCards(notes)) cards.Children.Add(PersonCard(card, language, detail));
+        // 每個人一張卡片（M§101.1）
+        var cards = new StackPanel { Spacing = 16, Margin = new Thickness(0, 10, 0, 0) };
+        foreach (var card in detail.PeopleCards(notes)) cards.Children.Add(Ui.NotesCard(PersonCard(card, language, detail)));
         return cards;
     }
 
@@ -265,7 +357,7 @@ public sealed class NotesTabs
         var spoke = card.Seconds is int seconds
             ? Ui.Text(L.F("說了 %@（%lld%%）", L.Ui(TimeFormat.Duration(seconds, MeetingLanguages.Interface)), card.Percent ?? 0), Ui.C(12), color: Ui.Secondary)
             : null;
-        var info = Ui.Column(2, Ui.Heading(name, language, Ui.C(18)), spoke);
+        var info = Ui.Column(2, Ui.Heading(name, language, Ui.C(16)), spoke);
         info.VerticalAlignment = VerticalAlignment.Center;
         var column = Ui.Column(10, Ui.Split(avatar, info, 10), Items(card.Person.Points, language, detail, i => NoteItemRef.Person(card.Index, i)));
         if (card.Owned.Count > 0)
@@ -374,6 +466,8 @@ public sealed class NotesTabs
             return e.Root;
         }
         if (detail.Notes is not { IsEmpty: false } notes) return Placeholder(detail);
+        anchorRows.Clear();
+        shownAnchor = host.Player.Anchor;
         var language = detail.Meeting.MeetingLanguage;
         var column = Column();
         // 加入、移除文件之後還沒重新整理（R61.8）：提示列不跟著文字大小（R59.2）
@@ -399,13 +493,24 @@ public sealed class NotesTabs
         if (notes.OpenQuestions.Count > 0) column.Children.Add(Section(L.T("未決問題"), language, Items(notes.OpenQuestions, language, detail, NoteItemRef.OpenQuestions)));
         if (notes.Topics.Count > 0)
         {
-            var topics = new StackPanel { Spacing = 22 };
+            // 整個議題一張卡片，議題之間一條線；開始時間在議題名稱那一行的最右邊（M§101.1）
+            var topics = new StackPanel { Spacing = 12 };
             for (var t = 0; t < notes.Topics.Count; t++)
             {
                 var topic = notes.Topics[t];
                 var index = t;
-                topics.Children.Add(Ui.Column(10, Ui.Bar(Ui.Time(topic.Start, SeekIfLoaded, size: Ui.C(13)) as FrameworkElement, Ui.Heading(topic.Title, language, Ui.C(16)), null, 10),
-                    Items(topic.Points, language, detail, i => NoteItemRef.TopicPoint(index, i))));
+                if (t > 0) topics.Children.Add(new Microsoft.UI.Xaml.Shapes.Rectangle { Height = 1, Fill = Ui.Divider });
+                var title = Ui.Heading(topic.Title, language, Ui.C(15));
+                var anchor = $"topic:{t}";
+                var time = TimeColumn(topic.Start, anchor, out var button, menuInset: true);
+                var header = new Grid { ColumnSpacing = 10 };
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                header.Children.Add(title);
+                Grid.SetColumn(time, 1);
+                header.Children.Add(time);
+                RegisterAnchor(anchor, header, button);
+                topics.Children.Add(Ui.Column(9, header, Items(topic.Points, language, detail, i => NoteItemRef.TopicPoint(index, i))));
             }
             column.Children.Add(Section(L.T("議題"), language, topics));
         }
@@ -895,7 +1000,7 @@ public sealed class AskTab
                 }
                 var label = c.MeetingId is long mid && onMeetingCitation is not null ? $"{meetingTitle?.Invoke(mid) ?? L.T("會議")} {c.Time}" : c.Time;
                 var link = Ui.Link(label, () => { if (c.MeetingId is long m && onMeetingCitation is not null) onMeetingCitation(m, c.Time); else onCitation(c.Time); });
-                if (!Ui.HighContrast) link.Foreground = Ui.Celadon;   // 對比主題時照平台的超連結顏色
+                Ui.SetTimeActive(link, false);   // 時間點一律灰色（R127.4）；對比主題時照平台的超連結顏色
                 link.FontSize = Ui.C(14);
                 panel.Children.Add(Ui.Split(link, Ui.Text(c.Quote, Ui.C(13), color: Ui.Secondary, maxLines: 2), 8));
             }
