@@ -557,9 +557,11 @@ public sealed class JobRunner
             }
             db.ReassignSpeakers(job.MeetingId, segments.Select((s, i) => (s.Id!.Value, assigned[i])).ToList(), voices, inherited);
             db.SetSpeakerCheck(job.MeetingId, output.Quality?.MergeRisk);
-            // 沿用使用者取的名字：用新的、比較乾淨的分群重新學聲紋（自動帶入的名字本來就不學）
+            // 沿用使用者取的名字：用新的、比較乾淨的分群重新學聲紋（自動帶入的名字本來就不學）。
+            // 使用者說過不要用這個人的聲音（R130.2）：照名字（不分大小寫）沿用那個選擇，不偷偷學回去（M§104.1，同 Mac）
+            var declined = old.Where(s => !s.LearnVoice).Select(s => s.Name.ToLowerInvariant()).ToHashSet();
             foreach (var (idx, item) in inherited.Where(p => p.Value.Source != "voiceprint"))
-                db.LearnVoiceprint(job.MeetingId, idx, item.Name, item.Source);
+                db.LearnVoiceprint(job.MeetingId, idx, item.Name, item.Source, learn: !declined.Contains(item.Name.ToLowerInvariant()));
             if (settings.Voiceprints) db.MatchVoiceprints(job.MeetingId);
             if (settings.SummarizerReady && db.Speakers(job.MeetingId).Any(s => s.NameSource == "default"))
                 db.Enqueue(job.MeetingId, JobKind.NameSpeakers);
