@@ -4041,6 +4041,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 標準答案：`prompts/` 的提問提示詞、`schemas/formats.json` 重跑 `dump-golden`；`expected/llm/mac-requests.jsonl` 用 `fake-llm-server.py` 重錄四種 API；Windows 改到測試通過。
 - DEBUG：`askall`、`questions` 照舊；`-debugToday 2026-11-29` 固定今天（驗證日期範圍）。
 - 驗證：DEBUG 版接 `fake-llm-server.py`（回新格式的答案）看三段的畫面、點序號和來源；接真的整理工具（使用者的 Claude Code 帳號或 API，問過再用）問「上週要做啥」「寄信的機制最後怎麼決定的」各一次，看結論、重點、日期範圍；舊的問答照舊顯示。
+- 內容區的分段控制一律用 `QuietSegmentedPicker`（`Views/QuietSegmentedPicker.swift`）：系統的分段控制在視窗是前景時一定塗成 app 的強調色（青瓷綠）。用在問所有會議的範圍、紀錄的條列／心智圖／人物、逐字稿的原文／精簡、待確認的是／不是、引導的「你平常用哪個 AI？」。設定頁的照系統的樣子。
 
 ## 14. 決策紀錄
 

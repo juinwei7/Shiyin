@@ -182,17 +182,12 @@ struct OnboardingView: View {
         let shown = pending ?? shownProvider(in: list)
         return VStack(alignment: .leading, spacing: 14) {
             Text("會議紀錄要用哪個 AI 整理？之後可以在設定裡更改。").foregroundStyle(.secondary)
-            Picker("你平常用哪個 AI？", selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy) })) {
-                // 登入了拾音雲端、雲端有提供整理：排第一個（R136.6）
-                if cloudLLM { Text("拾音雲端").tag("cloud") }
-                Text("Claude").tag("claude")
-                Text("ChatGPT").tag("chatgpt")
-                Text("Gemini").tag("gemini")
-                Text("其他").tag("other")
-                Text("先不用").tag("none")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            // 登入了拾音雲端、雲端有提供整理：排第一個（R136.6）
+            QuietSegmentedPicker(name: String(localized: "你平常用哪個 AI？"),
+                                 options: (cloudLLM ? [("cloud", String(localized: "拾音雲端"))] : [])
+                                    + [("claude", "Claude"), ("chatgpt", "ChatGPT"), ("gemini", "Gemini"),
+                                       ("other", String(localized: "其他")), ("none", String(localized: "先不用"))],
+                                 selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy) }))
             // 只有 Claude 桌面版：說明怎麼裝 Claude Code（R56.2）
             if usualValue == "claude" && claude == nil && DesktopApps.hasClaude {
                 ClaudeCodeInstallHint {

@@ -230,15 +230,10 @@ struct YesNoPicker: View {
     let set: (String) -> Void
 
     var body: some View {
-        Picker("回答", selection: Binding(get: { choice.isYes }, set: { yes in
+        QuietSegmentedPicker(name: String(localized: "回答"), options: [(Bool?.some(true), String(localized: "是")), (Bool?.some(false), String(localized: "不是"))],
+                             selection: Binding(get: { choice.isYes }, set: { yes in
             set(YesNoAnswer(isYes: yes, correction: yes == false ? choice.correction : "").text(language))
-        })) {
-            Text("是").tag(Bool?.some(true))
-            Text("不是").tag(Bool?.some(false))
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
+        }))
         .disabled(disabled)
     }
 }
