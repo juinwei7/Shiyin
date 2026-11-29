@@ -141,9 +141,11 @@ public sealed partial class AppController
 
     /// <summary>
     /// 「分享」（R125.2）：打包、上傳、記下來，再加名單、建連結。回傳沒加進名單的信箱（放回欄位讓人改）；
-    /// 沒傳完（取消、失敗）的分享請伺服器刪掉，不留半套
+    /// 沒傳完（取消、失敗）的分享請伺服器刪掉，不留半套。
+    /// password：連結是「知道連結和密碼的人」時的密碼；viewOnly：只能看，不能下載或匯入（R137）
     /// </summary>
-    public async Task<List<string>> ShareMeeting(long meetingId, IReadOnlyList<string> emails, string? link, int? days, EnterpriseShares.Contents contents)
+    public async Task<List<string>> ShareMeeting(long meetingId, IReadOnlyList<string> emails, string? link, int? days, EnterpriseShares.Contents contents,
+        string? password = null, bool viewOnly = false)
     {
         if (Sharing is null || Shares is not { } api || ShareServer is not { } server || ShareBusy) return [.. emails];
         var cancel = BeginShare();
@@ -158,11 +160,13 @@ public sealed partial class AppController
                 {
                     if (Sharing?.MaxBytes is long max && bytes > max)
                     {
-                        Error?.Invoke(L.F("這場會議超過公司的伺服器一場的上限（%@），可以不帶錄音再試", Capture.Recorder.ByteCount(max)));
+                        var size = Capture.Recorder.ByteCount(max);
+                        Error?.Invoke(Enterprise?.IsCloud == true ? L.F("這場會議超過拾音雲端一場的上限（%@），可以不帶錄音再試", size)
+                            : L.F("這場會議超過公司的伺服器一場的上限（%@），可以不帶錄音再試", size));
                         return [.. emails];
                     }
                     cancel.ThrowIfCancellationRequested();
-                    var body = EnterpriseShares.CreateBody(ShareMeetingInfo(meetingId), contents, bytes, sha, days);
+                    var body = EnterpriseShares.CreateBody(ShareMeetingInfo(meetingId), contents, bytes, sha, days, viewOnly);
                     id = await api.Create(body, cancel);
                     created = id;
                     await api.Upload(id, file, bytes, value => SetShareProgress(value), cancel);
@@ -190,7 +194,7 @@ public sealed partial class AppController
             }
             if (link is not null)
             {
-                try { await api.SetLink(id, link); }
+                try { await api.SetLink(id, link, link == "password" ? password : null); }
                 catch (EnterpriseException e) { Error?.Invoke(e.Message); }
             }
             await LoadShareDetail(meetingId);
@@ -248,17 +252,26 @@ public sealed partial class AppController
         await LoadShareDetail(meetingId);
     }
 
-    /// <summary>access 是 null 時停止連結</summary>
-    public async Task SetShareLink(long meetingId, string? access)
+    /// <summary>access 是 null 時停止連結；password：換成密碼連結、改密碼時帶（R137.1）</summary>
+    public async Task SetShareLink(long meetingId, string? access, string? password = null)
     {
         if (Shares is not { } api || ShareId(meetingId) is not { } id) return;
         try
         {
-            if (access is not null) await api.SetLink(id, access);
+            if (access is not null) await api.SetLink(id, access, password);
             else await api.DeleteLink(id);
+            if (password is not null) Notice?.Invoke(L.T("已設定連結的密碼"));
         }
         catch (EnterpriseException e) { Error?.Invoke(e.Message); }
         await LoadShareDetail(meetingId);
+    }
+
+    /// <summary>只能看，不能下載或匯入（R137.2）</summary>
+    public async Task SetShareViewOnly(long meetingId, bool on)
+    {
+        if (Shares is not { } api || ShareId(meetingId) is not { } id) return;
+        try { SetShareDetail(meetingId, await api.SetViewOnly(id, on)); }
+        catch (EnterpriseException e) { Error?.Invoke(e.Message); }
     }
 
     public async Task SetShareExpiry(long meetingId, int? days)
@@ -342,7 +355,8 @@ public sealed partial class AppController
     /// </summary>
     public async Task ImportShared(EnterpriseShares.SharedItem item, long? folder, IReadOnlyList<long>? replacing = null)
     {
-        if (Enterprise?.SavedUrl is not { } server) return;
+        // 只能看的分享（R137.2）不能匯入：App 換成「在網頁上看」
+        if (Enterprise?.SavedUrl is not { } server || item.ViewOnly) return;
         await ImportShare(new EnterpriseShares.ShareLink(server, item.Id, null), item.From.Display, item.Bytes, item.Version, folder, replacing ?? [], viaLink: false);
         await RefreshSharedWithMe(notify: false);
     }
@@ -409,14 +423,18 @@ public sealed partial class AppController
         return true;
     }
 
-    /// <summary>從連結匯入（R135、M§99.4）：貼上的網址換成分享和摘要；要登入公司帳號時換成說明（同 Mac）</summary>
-    public async Task<(EnterpriseShares.ShareLink Link, EnterpriseShares.Summary Summary)> ResolvePastedLink(EnterpriseShares.PastedLink pasted, CancellationToken cancel = default)
+    /// <summary>
+    /// 從連結匯入（R135、M§99.4）：貼上的網址換成分享和摘要；要登入帳號時換成說明（同 Mac）。
+    /// password：密碼連結的密碼（R137.1）；要密碼、密碼不對時是 ServerKind password_required、wrong_password 的錯誤
+    /// </summary>
+    public async Task<(EnterpriseShares.ShareLink Link, EnterpriseShares.Summary Summary)> ResolvePastedLink(EnterpriseShares.PastedLink pasted, string? password = null,
+        CancellationToken cancel = default)
     {
         if (Shares is not { } api) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired);
-        try { return await api.Resolve(pasted, cancel); }
+        try { return await api.Resolve(pasted, password, cancel); }
         catch (EnterpriseException e) when (e.Kind == EnterpriseFailure.LoginExpired)
         {
-            throw new EnterpriseException(EnterpriseFailure.LoginExpired, L.F("要先在「設定 → 企業伺服器」登入 %@，才打得開這個分享", EnterpriseServer.DisplayHost(pasted.Server)));
+            throw new EnterpriseException(EnterpriseFailure.LoginExpired, L.F("要先在「設定 → 帳號」登入 %@，才打得開這個分享", EnterpriseServer.DisplayHost(pasted.Server)));
         }
     }
 
@@ -427,8 +445,10 @@ public sealed partial class AppController
         try { return await api.GetSummary(link); }
         catch (EnterpriseException e) when (e.Kind == EnterpriseFailure.LoginExpired)
         {
-            throw new EnterpriseException(EnterpriseFailure.LoginExpired,
-                L.F("這個分享只有公司裡的人打得開，請先在「設定 → 企業伺服器」登入 %@", EnterpriseServer.DisplayHost(link.Server)));
+            throw new EnterpriseException(EnterpriseFailure.LoginExpired, L.F("要先在「設定 → 帳號」登入 %@，才打得開這個分享", EnterpriseServer.DisplayHost(link.Server)));
         }
     }
+
+    /// <summary>密碼連結（R137.1）：要密碼、密碼不對（伺服器的 403 password_required、wrong_password）</summary>
+    public static bool NeedsPassword(Exception e) => e is EnterpriseException { ServerKind: "password_required" or "wrong_password" };
 }

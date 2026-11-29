@@ -1,5 +1,6 @@
 #if DEBUG
 using System.Text.Json.Nodes;
+using Shiyin.LLM;
 using Shiyin.Services;
 
 namespace Shiyin.App.Debug;
@@ -12,6 +13,30 @@ public static partial class ControlPipe
     /// <summary>share … nowait 的結果（shareresult 拿）</summary>
     static JsonNode? lastShare;
 
+    /// <summary>帳號（R136、M§109.6，同 Mac 的 account）：種類、名稱、雲端開放了沒、雲端的帳號資料、工作區、舊用戶的對話框跳過了沒、登入中</summary>
+    static JsonObject Account(AppHost host)
+    {
+        var server = host.Enterprise;
+        var cloud = server.CloudAccount;
+        return new JsonObject
+        {
+            ["kind"] = server.Kind.ToString().ToLowerInvariant(), ["displayName"] = server.DisplayName, ["cloudAvailable"] = server.CloudAvailable,
+            ["cloudUrl"] = server.CloudUrl.ToString(), ["workspace"] = host.Settings.String(CloudService.WorkspaceKey),
+            ["promptShown"] = host.Settings.Flag(CloudService.AccountPromptShownKey, false), ["promptOpen"] = AccountDialog.IsOpen,
+            ["busy"] = AccountSignIn.Busy?.ToString().ToLowerInvariant(),
+            ["errors"] = new JsonObject { ["cloud"] = AccountSignIn.Error(AccountSignIn.Target.Cloud), ["company"] = AccountSignIn.Error(AccountSignIn.Target.Company) },
+            ["transcriptionEngine"] = host.Settings.TranscriptionEngine, ["provider"] = host.Settings.ChosenProvider?.Code(),
+            ["cloudAccount"] = cloud is null ? null : new JsonObject
+            {
+                ["email"] = cloud.Email, ["workspace"] = cloud.CurrentWorkspace, ["workspaceName"] = cloud.WorkspaceName, ["plan"] = cloud.PlanName,
+                ["workspaces"] = new JsonArray([.. cloud.Workspaces.Select(w => (JsonNode)new JsonObject { ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Name })]),
+                ["transcribeMinutes"] = cloud.TranscribeMinutes is { } t ? new JsonObject { ["used"] = t.Used, ["limit"] = t.Limit } : null,
+                ["summaries"] = cloud.Summaries is { } m ? new JsonObject { ["used"] = m.Used, ["limit"] = m.Limit } : null,
+                ["resetsAt"] = cloud.ResetsAt, ["pricing"] = cloud.PricingUrl, ["accountPage"] = cloud.AccountUrl,
+            },
+        };
+    }
+
     static JsonNode? Shares(AppHost host, MainWindow? main, string[] args)
     {
         if (args.Length == 0) return null;
@@ -19,7 +44,42 @@ public static partial class ControlPipe
         var controller = host.Controller;
         switch (args[0])
         {
-            // share <會議 id> <JSON 選項> [nowait]：同按「分享」（不開對話框）；選項 {"emails": [...], "link": "company|public", "days": 7, "contents": {...}}。
+            // 帳號（M§109.6）：account（狀態）、accountprompt [reset]（打開舊用戶的對話框；reset 清掉「跳過了」再照規則判斷）、
+            // cloudaccount（重拿雲端的帳號資料）、workspace <id>（換工作區）、accountsignin cloud|company [網址]、accountcancel
+            case "account": return Account(host);
+            case "accountprompt":
+                if (args.Length > 1 && args[1] == "reset")
+                {
+                    host.Settings.Remove(CloudService.AccountPromptShownKey);
+                    host.Post(App.Current.PromptAccountIfNeeded);
+                }
+                else host.Post(() => _ = App.Current.ShowAccountDialog());
+                return Ok;
+            case "cloudaccount":
+                return Later(async () =>
+                {
+                    await host.Enterprise.RefreshCloudAccount(force: true);
+                    return Account(host);
+                });
+            case "workspace" when args.Length > 1:
+            {
+                var workspace = args[1];
+                return Later(async () =>
+                {
+                    await host.Enterprise.SelectWorkspace(workspace);
+                    return Account(host);
+                });
+            }
+            case "accountsignin" when args.Length > 1:
+            {
+                var target = args[1] == "cloud" ? AccountSignIn.Target.Cloud : AccountSignIn.Target.Company;
+                if (args.Length > 2) AccountSignIn.CompanyUrl = args[2];
+                host.Post(() => AccountSignIn.Start(host, target, AccountSignIn.Origin.Settings));
+                return Ok;
+            }
+            case "accountcancel": host.Post(() => AccountSignIn.Cancel(host)); return Ok;
+            // share <會議 id> <JSON 選項> [nowait]：同按「分享」（不開對話框）；選項 {"emails": [...], "link": "company|team|password|public", "password": "…",
+            // "viewOnly": true, "days": 7, "contents": {...}}。
             // 回傳 ok、error、shareId、notAdded（沒加進名單的信箱）；nowait 時馬上回，結果用 shareresult 拿（測 sharecancel）
             case "share" when Id(1) is long meetingId && args.Length > 2:
             {
@@ -28,6 +88,8 @@ public static partial class ControlPipe
                 var c = options["contents"] as JsonObject;
                 var contents = new EnterpriseShares.Contents(c?["audio"]?.GetValue<bool>() ?? true, c?["userNotes"]?.GetValue<bool>() ?? true, c?["documents"]?.GetValue<bool>() ?? true);
                 var link = options["link"]?.GetValue<string>();
+                var password = options["password"]?.GetValue<string>();
+                var viewOnly = options["viewOnly"]?.GetValue<bool>() ?? false;
                 int? days = options["days"] is JsonValue d ? d.GetValue<int>() : null;
                 async Task<JsonNode> Run()
                 {
@@ -36,7 +98,7 @@ public static partial class ControlPipe
                     controller.Error += Capture;
                     try
                     {
-                        var back = await controller.ShareMeeting(meetingId, emails, link, days, contents);
+                        var back = await controller.ShareMeeting(meetingId, emails, link, days, contents, password, viewOnly);
                         var id = controller.ShareId(meetingId);
                         return lastShare = new JsonObject
                         {
@@ -59,6 +121,35 @@ public static partial class ControlPipe
                 host.Post(() => main.ShowLinkImport(string.Join(' ', args.Skip(1))));
                 return Ok;
             case "importlinkstate": return ImportLinkDialog.DebugState?.DeepClone() ?? new JsonObject { ["open"] = false };
+            // importlinkpassword <密碼>：等於在「從連結匯入」的密碼欄位輸入、按「確定」（R137.1）
+            case "importlinkpassword" when args.Length > 1 && ImportLinkDialog.DebugSubmitPassword is { } submit:
+            {
+                var secret = args[1];
+                host.Post(() => submit(secret));
+                return Ok;
+            }
+            // sharelink <會議 id> <company|team|password|public|none> [密碼]：換連結的權限、改密碼、停止連結（R137.1）
+            case "sharelink" when Id(1) is long linkId && args.Length > 2:
+            {
+                var access = args[2] == "none" ? null : args[2];
+                var secret = args.Length > 3 ? args[3] : null;
+                return Later(async () =>
+                {
+                    await controller.SetShareLink(linkId, access, secret);
+                    var d = controller.ShareDetail(linkId);
+                    return new JsonObject { ["link"] = d?.Link?.Url ?? "", ["access"] = d?.Link?.Access ?? "" };
+                });
+            }
+            // shareviewonly <會議 id> <on|off>：只能看，不能下載或匯入（R137.2）
+            case "shareviewonly" when Id(1) is long viewId && args.Length > 2:
+            {
+                var on = args[2] == "on";
+                return Later(async () =>
+                {
+                    await controller.SetShareViewOnly(viewId, on);
+                    return new JsonObject { ["viewOnly"] = controller.ShareDetail(viewId)?.ViewOnly ?? false };
+                });
+            }
             case "sharecancel": controller.CancelShare(); return Ok;
             // shareinfo <會議 id>：問伺服器這場的分享（名單、連結、期限、版本）
             case "shareinfo" when Id(1) is long infoId:
@@ -74,6 +165,7 @@ public static partial class ControlPipe
                             ["email"] = r.Email, ["opened"] = r.OpenedAt is not null, ["imported"] = r.ImportedAt is not null,
                         })]),
                         ["link"] = d?.Link?.Url ?? "", ["access"] = d?.Link?.Access ?? "", ["expiresAt"] = d?.ExpiresAt ?? "", ["uploading"] = d?.Uploading ?? false,
+                        ["viewOnly"] = d?.ViewOnly ?? false,
                         ["contents"] = new JsonObject { ["audio"] = d?.Contents.Audio ?? false, ["userNotes"] = d?.Contents.UserNotes ?? false, ["documents"] = d?.Contents.Documents ?? false },
                     };
                 });
@@ -99,6 +191,7 @@ public static partial class ControlPipe
                         ["items"] = new JsonArray([.. controller.SharedWithMe.Select(i => (JsonNode)new JsonObject
                         {
                             ["id"] = i.Id, ["title"] = i.Title, ["from"] = i.From.Email, ["version"] = i.Version, ["importedVersion"] = i.ImportedVersion ?? 0, ["isNew"] = i.IsNew,
+                            ["viewOnly"] = i.ViewOnly,
                         })]),
                     };
                 });
@@ -132,8 +225,9 @@ public static partial class ControlPipe
                 host.Post(() => App.Current.OpenLink(url));
                 return Ok;
             }
-            // shareopensheet <會議 id>：打開分享對話框；shareui add <信箱,…>｜share｜close：對話框裡填信箱、按「分享」、關掉
-            // shareopensheet <會議 id> [email]：打開分享對話框（email：直接打開「用 email 寄出」那一頁）
+            // shareopensheet <會議 id> [email]：打開分享對話框（email：直接打開「用 email 寄出」那一頁）；
+            // shareui add <信箱,…>｜share｜close｜link <權限|none> [密碼]｜viewonly on|off｜state：
+            // 對話框裡填信箱、按「分享」、關掉、同時建立連結（R137）、只能看、看狀態
             case "shareopensheet" when Id(1) is long sheetId && main is not null:
                 _ = ShareDialog.Show(main, sheetId, args.Length > 2 && args[2] == "email");
                 return Ok;
@@ -158,6 +252,9 @@ public static partial class ControlPipe
                     case "add" when args.Length > 2: dialog.DebugAddEmails(args[2].Split(',', StringSplitOptions.RemoveEmptyEntries)); break;
                     case "share": dialog.Share(); break;
                     case "close": dialog.Close(); break;
+                    case "link" when args.Length > 2: dialog.DebugLink(args[2] == "none" ? "" : args[2], args.Length > 3 ? args[3] : null, null); break;
+                    case "viewonly" when args.Length > 2: dialog.DebugLink(null, null, args[2] == "on"); break;
+                    case "state": return dialog.DebugState;
                 }
                 return Ok;
         }

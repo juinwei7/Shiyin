@@ -851,6 +851,23 @@
         }
       }
     },
+    "不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台電腦，整理用你選的 AI。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every on-device feature works without an account: recording, transcription and speaker recognition stay on this PC, and notes use the AI you choose."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不登录也能用所有本地的功能：录音、转录、说话者识别都在这台电脑，整理用你选的 AI。"
+          }
+        }
+      }
+    },
     "中文、英文可選的引擎（阿里巴巴開源），約 2.5 GB，含 llama.cpp 的執行檔；「正式轉錄」選了它才會用。": {
       "extractionState": "manual",
       "localizations": {
@@ -1667,6 +1684,23 @@
         }
       }
     },
+    "密碼不會存在這台電腦，記得另外告訴收到的人；忘記了可以改一個新的。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The password isn't saved on this PC. Tell recipients separately; if you forget it, set a new one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "密码不会存在这台电脑，记得另外告诉收到的人；忘记了可以改一个新的。"
+          }
+        }
+      }
+    },
     "已儲存在認證管理員": {
       "extractionState": "manual",
       "localizations": {
@@ -1765,6 +1799,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已登录企业服务器"
+          }
+        }
+      }
+    },
+    "已登入拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signed in to Shiyin Cloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已登录拾音云端"
           }
         }
       }
@@ -2168,6 +2219,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音录音岛"
+          }
+        }
+      }
+    },
+    "拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This PC doesn't trust Shiyin Cloud's certificate. Your network may be intercepting the connection; try another network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的证书不受这台电脑信任：所在的网络可能拦截了连接，换一个网络再试"
+          }
+        }
+      }
+    },
+    "拾音雲端辨識說話者": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identifying speakers on Shiyin Cloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端识别说话者"
           }
         }
       }
@@ -3243,6 +3328,23 @@
         }
       }
     },
+    "登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄和辨識說話者，轉完就刪，聲紋不存在伺服器；選拾音雲端整理時，逐字稿送到拾音雲端整理。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you're signed in to Shiyin Cloud: recordings are uploaded for transcription and speaker identification only if you choose \"Transcribe with Shiyin Cloud\", and they're deleted afterward; voiceprints aren't kept on the server. If you choose Shiyin Cloud for notes, the transcript is sent there to write them. Your account and usage (minutes and counts, no meeting content) are stored on Shiyin Cloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录拾音云端时：选“用拾音云端转录”才会把录音上传到拾音云端转录和识别说话者，转完就删，声纹不存在服务器；选拾音云端整理时，逐字稿送到拾音云端整理。账号、用量（分钟、次数，不含会议内容）存在拾音云端。"
+          }
+        }
+      }
+    },
     "目前不整理：錄音、轉錄、逐字稿全部留在這台電腦。": {
       "extractionState": "manual",
       "localizations": {
@@ -3948,6 +4050,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "转录（快速识别）"
+          }
+        }
+      }
+    },
+    "轉錄：選「用拾音雲端轉錄」時，錄音會送到拾音雲端，轉完就刪；說話者辨識也在拾音雲端做，聲紋只存在這台電腦。整理：選拾音雲端時，逐字稿送到拾音雲端整理，不會留著。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: with \"Transcribe with Shiyin Cloud\" on, recordings are sent to Shiyin Cloud and deleted afterward; speakers are identified there too, and voiceprints stay on this PC. Notes: with Shiyin Cloud chosen, the transcript is sent there and not kept. Your account and usage (minutes and counts, no meeting content) are stored on Shiyin Cloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录：选“用拾音云端转录”时，录音会送到拾音云端，转完就删；说话者识别也在拾音云端做，声纹只存在这台电脑。整理：选拾音云端时，逐字稿送到拾音云端整理，不会留着。账号、用量（分钟、次数，不含会议内容）存在拾音云端。"
           }
         }
       }

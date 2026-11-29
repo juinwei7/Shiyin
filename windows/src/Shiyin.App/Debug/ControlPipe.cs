@@ -163,6 +163,8 @@ public static partial class ControlPipe
                     case "report": app.ShowReport(); break;
                     case "ask": app.ShowAskAll(); break;
                     case "onboarding": app.ShowOnboarding(); break;
+                    // open account：舊用戶的「帳號」對話框（R136.4，同 Mac 的 preview account）
+                    case "account": _ = app.ShowAccountDialog(); break;
                     default: app.ShowMain(); break;
                 }
                 return Ok;
@@ -789,7 +791,9 @@ public static partial class ControlPipe
                 ["email"] = host.Enterprise.Account?.Email, ["serverName"] = host.Enterprise.Account?.ServerName,
                 ["expired"] = host.Enterprise.ExpiredMessage, ["error"] = enterpriseError,
                 ["glossary"] = new JsonArray([.. host.Enterprise.Glossary.Terms.Select(t => (JsonNode)t)]),
+                ["kind"] = host.Enterprise.Kind.ToString().ToLowerInvariant(),
             },
+            ["account"] = Account(host),
             // 錄音島（M§57.3）：mode 是 hidden／collapsed／hint／prompt／hover，frame 是實際像素
             ["island"] = App.Current.Island is { } island ? new JsonObject
             {

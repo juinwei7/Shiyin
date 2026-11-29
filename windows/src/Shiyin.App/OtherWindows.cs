@@ -13,12 +13,24 @@ namespace Shiyin.App;
 /// <summary>首次使用引導、使用說明、回報問題、問所有會議（同 Mac 的 OnboardingView、GuideView、ReportProblemView、AskAllView）</summary>
 public static class OtherWindows
 {
-    // MARK: 首次使用引導（R10.2、R44.6、M§33.4）：權限 → 整理工具 → 開始，三步；模型從引導打開就在背景下載，不佔一步
+    // MARK: 首次使用引導（R10.2、R44.6、M§33.4）：權限 → 整理工具 → 開始，三步；模型從引導打開就在背景下載，不佔一步。
+    // 拾音雲端開放時在整理工具前多一步「帳號」（R136.3、M§109.3）
+
+    enum OnboardingPage { Welcome, Account, Providers, Done }
 
     public static Window Onboarding(AppHost host, Action close)
     {
         var window = new Window { Title = L.T("歡迎使用拾音") };
-        string[] titles = [L.T("歡迎使用拾音"), L.T("整理工具"), L.T("準備好了")];
+        OnboardingPage[] pages = host.Enterprise.CloudAvailable
+            ? [OnboardingPage.Welcome, OnboardingPage.Account, OnboardingPage.Providers, OnboardingPage.Done]
+            : [OnboardingPage.Welcome, OnboardingPage.Providers, OnboardingPage.Done];
+        var titles = pages.Select(p => p switch
+        {
+            OnboardingPage.Welcome => L.T("歡迎使用拾音"),
+            OnboardingPage.Account => L.T("帳號"),
+            OnboardingPage.Providers => L.T("整理工具"),
+            _ => L.T("準備好了"),
+        }).ToArray();
         var step = 0;
         var providerStep = new ProviderStep();
         var body = new Border();
@@ -31,6 +43,8 @@ public static class OtherWindows
         start = Ui.Button(L.T("開始使用"), () =>
         {
             host.Settings.Set(AppSettings.OnboardingKey, true);
+            // 引導裡已經有帳號那一步：之後不用再跳舊用戶的對話框（R136.4）
+            if (pages.Contains(OnboardingPage.Account)) host.Settings.Set(CloudService.AccountPromptShownKey, true);
             close();
             if (!host.Settings.Flag(AppSettings.GuideKey, false))
             {
@@ -55,10 +69,13 @@ public static class OtherWindows
                 progress.Children.Add(bar);
             }
             title.Text = titles[step];
-            body.Child = step switch
+            body.Child = pages[Math.Min(step, pages.Length - 1)] switch
             {
-                0 => Permissions(host),
-                1 => Providers(host, providerStep, Render),
+                OnboardingPage.Welcome => Permissions(host),
+                // 帳號（R136.3）：拾音雲端、公司的伺服器、只用這台電腦三個一樣大；「只用這台電腦」＝下一步
+                OnboardingPage.Account => Ui.Column(14, Ui.Text(L.T("要不要登入？之後可以在「設定 → 帳號」改。"), color: Ui.Secondary),
+                    AccountChooser.Build(host, AccountChooser.Mode.Onboarding, () => { step++; Render(); })),
+                OnboardingPage.Providers => Providers(host, providerStep, Render),
                 _ => Done(host),
             };
             back.Visibility = step > 0 && step < titles.Length - 1 ? Visibility.Visible : Visibility.Collapsed;
@@ -81,6 +98,15 @@ public static class OtherWindows
         window.Content = Ui.WindowBackground(root);
         // 最後一步顯示模型下載的狀態
         host.Models.Changed += _ => host.Post(() => { if (step == titles.Length - 1) Render(); });
+        // 帳號那一步：登入中、登入成功、失敗、登出時重畫（整理工具那一步的「拾音雲端」也跟著登入）
+        void AccountChanged() => host.Post(() => { if (pages[step] is OnboardingPage.Account or OnboardingPage.Providers) Render(); });
+        AccountSignIn.Changed += AccountChanged;
+        host.Enterprise.Changed += AccountChanged;
+        window.Closed += (_, _) =>
+        {
+            AccountSignIn.Changed -= AccountChanged;
+            host.Enterprise.Changed -= AccountChanged;
+        };
         Render();
         return window;
     }
@@ -108,9 +134,9 @@ public static class OtherWindows
 
     sealed record ProviderOption(LLMProvider Provider, string Title, string Cost);
 
-    /// <summary>還沒選第一段時：照目前的整理工具推回去（有 claude CLI 就是 Claude…），沒有就「先不用」</summary>
-    static string GuessedUsual(LLMProvider? stored, LLMProvider? detected) =>
-        (stored ?? detected ?? LLMProvider.None) switch
+    /// <summary>還沒選第一段時：照目前的整理工具推回去（有 claude CLI 就是 Claude…），沒有就「先不用」；登入了拾音雲端、雲端有提供整理時是拾音雲端（R136.6）</summary>
+    static string GuessedUsual(LLMProvider? stored, LLMProvider? detected, bool cloudLlm) =>
+        cloudLlm && stored is null or LLMProvider.Enterprise ? "cloud" : (stored ?? detected ?? LLMProvider.None) switch
         {
             LLMProvider.Claude or LLMProvider.Anthropic => "claude",
             LLMProvider.Codex or LLMProvider.OpenAI => "chatgpt",
@@ -126,6 +152,7 @@ public static class OtherWindows
         var api = L.T("要 API key，依用量計費，一小時的會議通常不到台幣 10 元（2026-10 估）");
         switch (usual)
         {
+            case "cloud": return [new(LLMProvider.Enterprise, L.T("拾音雲端"), L.T("不用自己的 API key，扣方案的整理次數"))];
             case "claude":
             {
                 List<ProviderOption> list = [];
@@ -177,7 +204,10 @@ public static class OtherWindows
         // 沒選過時自動選到的 CLI：claude、codex、agy 的順序（R35.1、R121.3）
         LLMProvider? detected = hasClaude ? LLMProvider.Claude : hasCodex ? LLMProvider.Codex : hasAgy ? LLMProvider.Antigravity : null;
         var stored = settings.DebugProvider ?? settings.ChosenProvider;
-        var chosenUsual = step.Usual ?? GuessedUsual(stored, detected);
+        // 登入了拾音雲端、雲端有提供整理：排第一個（R136.6）
+        var cloudLlm = host.Enterprise.Kind == EnterpriseKind.Cloud && host.Enterprise.Account?.Llm == true;
+        var chosenUsual = step.Usual ?? GuessedUsual(stored, detected, cloudLlm);
+        if (chosenUsual == "cloud" && !cloudLlm) chosenUsual = GuessedUsual(stored == LLMProvider.Enterprise ? null : stored, detected, false);
         var options = ProviderOptions(chosenUsual, hasClaude, hasCodex, hasAgy);
         // 還沒選第二段時顯示設定裡的（沒選過就是自動選到的 CLI）；沒選過也沒有 CLI 時不選（不是「不整理」）
         var current = step.Pending ?? stored ?? detected;
@@ -193,7 +223,9 @@ public static class OtherWindows
         var column = Ui.Column(14, Ui.Text(L.T("會議紀錄要用哪個 AI 整理？之後可以在設定裡更改。"), color: Ui.Secondary));
         // 第一段：平常用的 AI，只篩第二段的選項（不直接寫設定，R45.2）
         var segments = new SelectorBar();
-        foreach (var (code, label) in new[] { ("claude", "Claude"), ("chatgpt", "ChatGPT"), ("gemini", "Gemini"), ("other", L.T("其他")), ("none", L.T("先不用")) })  // l10n-skip
+        var usualOptions = new List<(string, string)> { ("claude", "Claude"), ("chatgpt", "ChatGPT"), ("gemini", "Gemini"), ("other", L.T("其他")), ("none", L.T("先不用")) };  // l10n-skip
+        if (cloudLlm) usualOptions.Insert(0, ("cloud", L.T("拾音雲端")));
+        foreach (var (code, label) in usualOptions)
         {
             var item = new SelectorBarItem { Text = label, Tag = code };
             segments.Items.Add(item);
@@ -299,6 +331,10 @@ public static class OtherWindows
                 if (OpenAICompatibleApi.Normalized(settings.CompatibleBaseUrl) is not null && (settings.String(provider.ModelKey()) ?? "").Length > 0)
                     await Commit(host, step, provider, render);
                 else { step.State = ProviderSetup.NeedsCompat; render(); }
+                break;
+            // 拾音雲端（公司）：已經登入，寫進設定、測一次
+            case LLMProvider.Enterprise:
+                await Commit(host, step, provider, render);
                 break;
         }
     }
@@ -429,8 +465,13 @@ public static class OtherWindows
             L.T("整理、回答待確認、提問、猜說話者時，會把逐字稿文字、你的筆記、加入的文件讀出來的文字和詞彙表送到你選的整理工具，錄音檔和文件的原始檔不會送出。選「不整理」就完全離線。"),
             L.T("聲紋（說話者的聲音特徵，一組數字，不是錄音）只存在這台電腦，不會放進匯出的 .shiyin 封包。"),
             L.T("API key 存在 Windows 的認證管理員，不會寫進任何檔案。"),
-            // 企業伺服器（R52.1）：登入了才寫，沒登入的人照原本的說明
-            AppHost.Current.Enterprise.HasAccount ? L.T("登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄和辨識說話者，不經過其他雲端服務，轉完就刪，聲紋不存在伺服器；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。") : null,
+            // 企業伺服器（R52.1）、拾音雲端（R136.9）：登入了才寫，沒登入的人照原本的說明
+            AppHost.Current.Enterprise.Kind switch
+            {
+                EnterpriseKind.Cloud => L.T("登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄和辨識說話者，轉完就刪，聲紋不存在伺服器；選拾音雲端整理時，逐字稿送到拾音雲端整理。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。"),
+                EnterpriseKind.Company => L.T("登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄和辨識說話者，不經過其他雲端服務，轉完就刪，聲紋不存在伺服器；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。"),
+                _ => null,
+            },
             // 匿名使用統計（M§30.5）：有統計網址的版本才寫
             AppHost.Current.Usage.IsOffered ? L.T("每天送一份匿名的使用統計（版本、系統、錄音和轉錄的分鐘數、用了哪些功能、失敗的次數和種類），不含任何會議內容。在設定 → 一般可以關掉。") : null));
         column.Children.Add(Section(L.T("快捷鍵"),

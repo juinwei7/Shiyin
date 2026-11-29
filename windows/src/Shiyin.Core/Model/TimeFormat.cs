@@ -80,6 +80,11 @@ public static class DateText
     public static DateOnly? Date(string text) =>
         DateOnly.TryParseExact(text, ["yyyy-MM-dd", "yyyy-M-d"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
+    /// <summary>伺服器給的時間（ISO 8601，沒寫時區當成 UTC）換成這台電腦的日期（同 Mac 的 ShareDate.day）；讀不出來就原樣</summary>
+    public static string ServerDay(string stamp) =>
+        DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+            ? String(DateOnly.FromDateTime(date.ToLocalTime().DateTime)) : stamp;
+
     static readonly string[] Zh = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
     static readonly string[] En = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
     static readonly string[] Ja = ["日曜日", "月曜日", "火曜日", "水曜日", "木曜日", "金曜日", "土曜日"];

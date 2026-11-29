@@ -12,8 +12,45 @@ namespace Shiyin.Services;
 /// </summary>
 public sealed class EnterpriseShares(EnterpriseServer server)
 {
-    /// <summary>info 的 sharing（M§99.2）：關著、舊的伺服器沒有這段（解析成 null）。MaxDays 是 null 時可以不限期</summary>
-    public sealed record Sharing(bool Enabled, bool PublicLinks, int? MaxDays, long? MaxBytes);
+    /// <summary>
+    /// info 的 sharing（M§99.2）：關著、舊的伺服器沒有這段（解析成 null）。MaxDays 是 null 時可以不限期。
+    /// LinkAccess：現在允許的連結權限（R137.3、M§109.2；company、team、password、public，照伺服器給的原樣）、ViewOnly：支援只能看（R137.2）；舊的伺服器沒有
+    /// </summary>
+    public sealed record Sharing(bool Enabled, bool PublicLinks, int? MaxDays, long? MaxBytes, IReadOnlyList<string>? LinkAccess = null, bool? ViewOnly = null)
+    {
+        static readonly string[] Known = ["company", "team", "password", "public"];
+
+        /// <summary>認得的連結權限；舊的伺服器（沒有 linkAccess）：公司裡登入的人，後台允許時加知道連結的任何人</summary>
+        public IReadOnlyList<string> AllowedAccess => LinkAccess is { } list ? [.. list.Where(Known.Contains)] : PublicLinks ? ["company", "public"] : ["company"];
+
+        public bool SupportsViewOnly => ViewOnly == true;
+
+        // 清單照內容比（重新讀伺服器的資訊時，沒變就不通知）
+        public bool Equals(Sharing? other) => other is not null && Enabled == other.Enabled && PublicLinks == other.PublicLinks && MaxDays == other.MaxDays
+            && MaxBytes == other.MaxBytes && ViewOnly == other.ViewOnly && (LinkAccess is null) == (other.LinkAccess is null)
+            && (LinkAccess ?? []).SequenceEqual(other.LinkAccess ?? []);
+
+        public override int GetHashCode() => HashCode.Combine(Enabled, PublicLinks, MaxDays, MaxBytes, ViewOnly, LinkAccess?.Count);
+    }
+
+    /// <summary>「誰打得開」的名稱（R137.3）</summary>
+    public static string AccessLabel(string access) => access switch
+    {
+        "company" => L.T("公司裡登入的人"),
+        "team" => L.T("團隊裡的人"),
+        "password" => L.T("知道連結和密碼的人"),
+        _ => L.T("知道連結的任何人"),
+    };
+
+    /// <summary>連結的密碼 4～64 個字（R137.1；字數照字形叢集算，同 Mac 的 String.count）</summary>
+    public static bool ValidPassword(string text) => System.Globalization.StringInfo.ParseCombiningCharacters(text).Length is >= 4 and <= 64;
+
+    /// <summary>「產生」：8 個字，不用容易看錯的字（0／O、1／l），同 Mac 的 SharePasswordField.generate</summary>
+    public static string GeneratePassword()
+    {
+        const string letters = "abcdefghjkmnpqrstuvwxyz23456789";
+        return new string([.. Enumerable.Range(0, 8).Select(_ => letters[System.Security.Cryptography.RandomNumberGenerator.GetInt32(letters.Length)])]);
+    }
 
     /// <summary>要帶的內容（R125.2）：會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定帶</summary>
     public sealed record Contents(bool Audio = true, bool UserNotes = true, bool Documents = true);
@@ -27,28 +64,35 @@ public sealed class EnterpriseShares(EnterpriseServer server)
 
     public sealed record Recipient(string Email, string? Name, string? OpenedAt, string? ImportedAt, int? ImportedVersion);
 
-    /// <summary>Access：company | public</summary>
+    /// <summary>Access：company | team | password | public</summary>
     public sealed record Link(string Url, string Access);
 
+    /// <summary>ViewOnly：只能看，不能下載或匯入（R137.2）</summary>
     public sealed record Detail(string Id, string Status, int Version, string? ExpiresAt, MeetingInfo? Meeting, Contents Contents, long Bytes, bool Uploading,
-        IReadOnlyList<Recipient> Recipients, Link? Link);
+        IReadOnlyList<Recipient> Recipients, Link? Link, bool ViewOnly = false);
 
     public sealed record SharedItem(string Id, Person From, MeetingInfo? Meeting, Contents Contents, long Bytes, int Version, string UpdatedAt, string? ExpiresAt,
-        int? ImportedVersion)
+        int? ImportedVersion, bool ViewOnly = false)
     {
         /// <summary>沒匯入過、或分享者更新過（R125.5）</summary>
         public bool IsNew => ImportedVersion is int imported ? Version > imported : true;
         public string Title => Meeting is { Title.Length: > 0 } m ? m.Title : L.T("未命名的會議");
     }
 
-    public sealed record Summary(Person From, MeetingInfo? Meeting, Contents Contents, long Bytes, int Version, string? ExpiresAt)
+    /// <summary>ViewOnly：只能看，不能匯入（R137.2）：換成「在網頁上看」</summary>
+    public sealed record Summary(Person From, MeetingInfo? Meeting, Contents Contents, long Bytes, int Version, string? ExpiresAt, bool ViewOnly = false)
     {
         /// <summary>沒有標題時是「未命名的會議」</summary>
         public string Title => Meeting is { Title.Length: > 0 } m ? m.Title : L.T("未命名的會議");
     }
 
-    /// <summary>shiyin://share?server=…&amp;id=…&amp;t=…（網頁的「用拾音打開」，R125.6）</summary>
-    public sealed record ShareLink(Uri Server, string Id, string? Token);
+    /// <summary>shiyin://share?server=…&amp;id=…&amp;t=…（網頁的「用拾音打開」，R125.6）。
+    /// Password：密碼連結的密碼（R137.1），只在記憶體，帶在 X-Shiyin-Share-Password</summary>
+    public sealed record ShareLink(Uri Server, string Id, string? Token, string? Password = null)
+    {
+        /// <summary>「在網頁上看」（R137.2）：連結的網頁版 /s/&lt;代碼&gt;，名單上的人用 /shares/&lt;id&gt;</summary>
+        public Uri WebUrl => new(Server, Token is { } token ? "s/" + Uri.EscapeDataString(token) : "shares/" + Id);
+    }
 
     public const int ChunkSize = 8 * 1024 * 1024;
     /// <summary>名單最多幾個人（M§99.2：伺服器一場最多 500 人，回應超過時截斷）</summary>
@@ -56,21 +100,29 @@ public sealed class EnterpriseShares(EnterpriseServer server)
 
     // MARK: 請求的內容、回應的檢查（純函式，標準答案 server/shares.json）
 
-    public static JsonObject CreateBody(MeetingInfo meeting, Contents contents, long bytes, string sha256, int? expiresInDays) => new()
+    /// <summary>viewOnly 是 true 才帶（舊的伺服器不認得這個欄位，M§109.2）</summary>
+    public static JsonObject CreateBody(MeetingInfo meeting, Contents contents, long bytes, string sha256, int? expiresInDays, bool viewOnly = false)
     {
-        ["meeting"] = new JsonObject
+        var body = new JsonObject
         {
-            ["title"] = meeting.Title, ["meetingDate"] = meeting.MeetingDate, ["language"] = meeting.Language, ["durationSeconds"] = meeting.DurationSeconds,
-        },
-        ["contents"] = new JsonObject { ["audio"] = contents.Audio, ["userNotes"] = contents.UserNotes, ["documents"] = contents.Documents },
-        ["package"] = new JsonObject { ["bytes"] = bytes, ["sha256"] = sha256 },
-        ["expiresInDays"] = expiresInDays,
-    };
+            ["meeting"] = new JsonObject
+            {
+                ["title"] = meeting.Title, ["meetingDate"] = meeting.MeetingDate, ["language"] = meeting.Language, ["durationSeconds"] = meeting.DurationSeconds,
+            },
+            ["contents"] = new JsonObject { ["audio"] = contents.Audio, ["userNotes"] = contents.UserNotes, ["documents"] = contents.Documents },
+            ["package"] = new JsonObject { ["bytes"] = bytes, ["sha256"] = sha256 },
+            ["expiresInDays"] = expiresInDays,
+        };
+        if (viewOnly) body["viewOnly"] = true;
+        return body;
+    }
 
+    /// <summary>linkAccess 裡不是字串的略過（不認得的字串留著，AllowedAccess 再篩）</summary>
     public static Sharing? ParseSharing(JsonNode? value)
     {
         if (value is not JsonObject json || AsBool(json["enabled"]) != true) return null;
-        return new Sharing(true, AsBool(json["publicLinks"]) ?? false, (int?)Positive(json["maxDays"]), Positive(json["maxBytes"]));
+        var linkAccess = json["linkAccess"] is JsonArray list ? list.Select(Str).OfType<string>().ToList() : null;
+        return new Sharing(true, AsBool(json["publicLinks"]) ?? false, (int?)Positive(json["maxDays"]), Positive(json["maxBytes"]), linkAccess, AsBool(json["viewOnly"]));
     }
 
     /// <summary>正的整數（不是數字、小數、負的、0 是 null；true、false 不算數字）</summary>
@@ -121,7 +173,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
     {
         if (value is not JsonObject json || Str(json["url"]) is not { } url
             || !(url.StartsWith("https://", StringComparison.Ordinal) || url.StartsWith("http://", StringComparison.Ordinal))
-            || Str(json["access"]) is not { } access || access is not ("company" or "public")) return null;
+            || Str(json["access"]) is not { } access || access is not ("company" or "team" or "password" or "public")) return null;
         return new Link(url, access);
     }
 
@@ -131,21 +183,22 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         if (value is not JsonObject json || Str(json["id"]) is not { Length: > 0 } id || Str(json["status"]) is not ("uploading" or "ready")) return null;
         return new Detail(id, Str(json["status"])!, (int?)Positive(json["version"]) ?? 1, Str(json["expiresAt"]), ParseMeeting(json["meeting"]),
             ParseContents(json["contents"]), Positive(json["bytes"]) ?? 0, AsBool(json["uploading"]) ?? false, ParseRecipients(json["recipients"]),
-            ParseLink(json["link"]));
+            ParseLink(json["link"]), AsBool(json["viewOnly"]) ?? false);
     }
 
     public static List<SharedItem> ParseSharedWithMe(JsonNode? value) =>
         ((value as JsonObject)?["shares"] as JsonArray ?? []).Select(item =>
             item is JsonObject json && Str(json["id"]) is { Length: > 0 } id && ParsePerson(json["from"]) is { } from
                 ? new SharedItem(id, from, ParseMeeting(json["meeting"]), ParseContents(json["contents"]), Positive(json["bytes"]) ?? 0,
-                    (int?)Positive(json["version"]) ?? 1, Str(json["updatedAt"]) ?? "", Str(json["expiresAt"]), (int?)Positive(json["importedVersion"]))
+                    (int?)Positive(json["version"]) ?? 1, Str(json["updatedAt"]) ?? "", Str(json["expiresAt"]), (int?)Positive(json["importedVersion"]),
+                    AsBool(json["viewOnly"]) ?? false)
                 : null).OfType<SharedItem>().ToList();
 
     public static Summary? ParseSummary(JsonNode? value)
     {
         if (value is not JsonObject json || ParsePerson(json["from"]) is not { } from) return null;
         return new Summary(from, ParseMeeting(json["meeting"]), ParseContents(json["contents"]), Positive(json["bytes"]) ?? 0,
-            (int?)Positive(json["version"]) ?? 1, Str(json["expiresAt"]));
+            (int?)Positive(json["version"]) ?? 1, Str(json["expiresAt"]), AsBool(json["viewOnly"]) ?? false);
     }
 
     /// <summary>shiyin: 後面的那一段（shiyin://share?…、Windows 交過來的 shiyin://share/?…、shiyin:share?…）和查詢字串</summary>
@@ -257,7 +310,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
 
     // MARK: API（M§99.2）
 
-    static EnterpriseException BadResponse() => new(EnterpriseFailure.Server, L.T("企業伺服器的回應不對"), "bad_response");
+    EnterpriseException BadResponse() => new(EnterpriseFailure.Server, server.Named(L.T("企業伺服器的回應不對"), L.T("拾音雲端的回應不對")), "bad_response");
 
     static JsonNode? ParseBody(byte[] body)
     {
@@ -273,7 +326,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         CancellationToken cancel = default)
     {
         var response = await server.CallRaw(method, path, json is null ? null : JsonContent(json), null, timeout, cancel, expireOnForbidden: false);
-        if (response.Status is < 200 or >= 300) throw EnterpriseServer.Failure(response.Status, response.Text);
+        if (response.Status is < 200 or >= 300) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
         return (ParseBody(response.Body), response);
     }
 
@@ -300,7 +353,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var head = await server.CallRaw(HttpMethod.Head, $"api/v1/shares/{id}/package", timeout: TimeSpan.FromSeconds(30), cancel: cancel, expireOnForbidden: false);
-            if (head.Status != 200) throw EnterpriseServer.Failure(head.Status, "");
+            if (head.Status != 200) throw EnterpriseServer.Failure(head.Status, "", server.IsCloud);
             var offset = Offset(head, bytes) ?? 0;
             await using var stream = File.OpenRead(file);
             var buffer = new byte[ChunkSize];
@@ -311,7 +364,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
                 cancel.ThrowIfCancellationRequested();
                 sent++;
                 if (stalled >= 3 || sent > chunks * 2 + 3)
-                    throw new EnterpriseException(EnterpriseFailure.Server, L.T("會議一直沒辦法完整傳到企業伺服器"), "upload_stalled");
+                    throw new EnterpriseException(EnterpriseFailure.Server, server.Named(L.T("會議一直沒辦法完整傳到企業伺服器"), L.T("會議一直沒辦法完整傳到拾音雲端")), "upload_stalled");
                 stream.Seek(offset, SeekOrigin.Begin);
                 var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, Math.Max(0, stream.Length - offset))), cancel);
                 if (read == 0) break;
@@ -325,7 +378,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
                     case 204: offset = Offset(response, bytes) ?? offset + read; break;
                     case 409: offset = Offset(response, bytes) ?? 0; break;
                     case 400 when attempt == 0: restart = true; break;
-                    default: throw EnterpriseServer.Failure(response.Status, response.Text);
+                    default: throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
                 }
                 if (restart) break;
                 stalled = offset > before ? 0 : stalled + 1;
@@ -361,13 +414,23 @@ public sealed class EnterpriseShares(EnterpriseServer server)
     public async Task RemoveRecipient(string id, string email, CancellationToken cancel = default) =>
         await Request(HttpMethod.Delete, $"api/v1/shares/{id}/recipients/{Uri.EscapeDataString(email)}", cancel: cancel);
 
-    public async Task<Link> SetLink(string id, string access, CancellationToken cancel = default)
+    /// <summary>password：換成密碼連結、改密碼時帶（R137.1）</summary>
+    public async Task<Link> SetLink(string id, string access, string? password = null, CancellationToken cancel = default)
     {
-        var (json, _) = await Request(HttpMethod.Post, $"api/v1/shares/{id}/link", new JsonObject { ["access"] = access }, cancel: cancel);
+        var body = new JsonObject { ["access"] = access };
+        if (password is not null) body["password"] = password;
+        var (json, _) = await Request(HttpMethod.Post, $"api/v1/shares/{id}/link", body, cancel: cancel);
         return ParseLink(json) ?? throw BadResponse();
     }
 
     public async Task DeleteLink(string id, CancellationToken cancel = default) => await Request(HttpMethod.Delete, $"api/v1/shares/{id}/link", cancel: cancel);
+
+    /// <summary>只能看，不能下載或匯入（R137.2）</summary>
+    public async Task<Detail> SetViewOnly(string id, bool on, CancellationToken cancel = default)
+    {
+        var (json, _) = await Request(HttpMethod.Patch, $"api/v1/shares/{id}", new JsonObject { ["viewOnly"] = on }, cancel: cancel);
+        return ParseDetail(json) ?? throw BadResponse();
+    }
 
     public async Task Stop(string id, CancellationToken cancel = default) => await Request(HttpMethod.Delete, $"api/v1/shares/{id}", cancel: cancel);
 
@@ -387,6 +450,9 @@ public sealed class EnterpriseShares(EnterpriseServer server)
     {
         var full = path;
         if (link.Token is { } token) full += (path.Contains('?') ? "&" : "?") + "t=" + Uri.EscapeDataString(token);
+        // 密碼連結（R137.1、M§109.2）：帶密碼；分享者、名單上的人用自己的登入，伺服器不看密碼
+        if (link.Password is { } password)
+            headers = new Dictionary<string, string>(headers ?? new Dictionary<string, string>()) { ["X-Shiyin-Share-Password"] = password };
         if (server.IsSignedIn && server.SavedUrl is { } saved && EnterpriseServer.SameServer(saved, link.Server))
             return await server.CallRaw(method, full, json is null ? null : JsonContent(json), headers, timeout, cancel, expireOnForbidden: false);
         using var request = new HttpRequestMessage(method, new Uri(link.Server, full));
@@ -398,21 +464,29 @@ public sealed class EnterpriseShares(EnterpriseServer server)
     public async Task<Summary> GetSummary(ShareLink link, CancellationToken cancel = default)
     {
         var response = await LinkRequest(link, HttpMethod.Get, $"api/v1/shares/{link.Id}/summary", timeout: TimeSpan.FromSeconds(20), cancel: cancel);
-        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text);
+        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
         return ParseSummary(ParseBody(response.Body)) ?? throw BadResponse();
     }
 
-    /// <summary>貼上的網址換成分享和摘要（R135）：網頁的代碼先問 share-links 是哪一場。舊的伺服器沒有這個端點（沒有 JSON 錯誤的 404）</summary>
-    public async Task<(ShareLink Link, Summary Summary)> Resolve(PastedLink pasted, CancellationToken cancel = default)
+    /// <summary>
+    /// 貼上的網址換成分享和摘要（R135）：網頁的代碼先問 share-links 是哪一場。舊的伺服器沒有這個端點（沒有 JSON 錯誤的 404）。
+    /// password：密碼連結的密碼（R137.1），查到的 ShareLink 帶著它，下載、回報匯入也帶
+    /// </summary>
+    public async Task<(ShareLink Link, Summary Summary)> Resolve(PastedLink pasted, string? password = null, CancellationToken cancel = default)
     {
-        if (pasted.Share is { } known) return (known, await GetSummary(known, cancel));
-        var response = await LinkRequest(new ShareLink(pasted.Server, "", null), HttpMethod.Get, $"api/v1/share-links/{pasted.Token}", timeout: TimeSpan.FromSeconds(20), cancel: cancel);
+        if (pasted.Share is { } known)
+        {
+            var link = known with { Password = password };
+            return (link, await GetSummary(link, cancel));
+        }
+        var response = await LinkRequest(new ShareLink(pasted.Server, "", null, password), HttpMethod.Get, $"api/v1/share-links/{pasted.Token}",
+            timeout: TimeSpan.FromSeconds(20), cancel: cancel);
         var json = ParseBody(response.Body);
         if (response.Status == 404 && (json as JsonObject)?["error"] is null)
-            throw new EnterpriseException(EnterpriseFailure.Server, L.T("這台企業伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"), "unsupported");
-        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text);
+            throw new EnterpriseException(EnterpriseFailure.Server, L.T("這台伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"), "unsupported");
+        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
         if (Str((json as JsonObject)?["id"]) is not { Length: 32 } id || !id.All(IsHex) || ParseSummary(json) is not { } summary) throw BadResponse();
-        return (new ShareLink(pasted.Server, id.ToLowerInvariant(), pasted.Token), summary);
+        return (new ShareLink(pasted.Server, id.ToLowerInvariant(), pasted.Token, password), summary);
     }
 
     /// <summary>
@@ -459,7 +533,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
                 case 416 when total > 0 && have >= total:
                     break;
                 default:
-                    throw EnterpriseServer.Failure(response.Status, response.Text);
+                    throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
             }
             progress((double)have / Math.Max(total, 1));
         } while (total == 0 || have < total);

@@ -40,6 +40,27 @@ public sealed partial class EnterpriseTests
             public readonly Dictionary<string, int> Imported = [];
             public string? LinkAccess;
             public string LinkToken = "tok-" + Guid.NewGuid().ToString("N")[..16];
+            /// <summary>密碼連結的密碼（R137.1）；換成別的權限時清掉</summary>
+            public string? Password;
+            /// <summary>只能看，不能下載或匯入（R137.2）</summary>
+            public bool ViewOnly;
+        }
+
+        /// <summary>建分享收到的本體（看 viewOnly 帶了沒）</summary>
+        public JsonObject? LastCreateBody;
+        /// <summary>用連結存取時收到的 X-Shiyin-Share-Password</summary>
+        public readonly List<string?> SharePasswords = [];
+
+        /// <summary>密碼連結（M§109.2）：沒帶 403 password_required、不對 403 wrong_password；回傳 true 是擋下來了</summary>
+        async Task<bool> RejectPassword(HttpListenerContext c, FakeShare share)
+        {
+            // HttpListener 照 Latin-1 讀標頭：app 送的是 UTF-8 的位元組（中文的密碼），換回來再比
+            var given = c.Request.Headers["X-Shiyin-Share-Password"] is { } raw ? Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(raw)) : null;
+            lock (SharePasswords) SharePasswords.Add(given);
+            if (share.LinkAccess != "password") return false;
+            if (given is null) { await Error(c, 403, "password_required", "這個連結要密碼"); return true; }
+            if (given != share.Password) { await Error(c, 403, "wrong_password", "密碼不對"); return true; }
+            return false;
         }
 
         /// <summary>info 的 sharing；null 是舊的伺服器、沒開</summary>
@@ -68,11 +89,13 @@ public sealed partial class EnterpriseTests
                 if (NoShareLinks) { c.Response.StatusCode = 404; c.Response.Close(); return true; }
                 var token = path["/api/v1/share-links/".Length..];
                 if (Shares.Values.FirstOrDefault(s => s.LinkAccess is not null && s.LinkToken == token) is not { } found) { await Error(c, 404, "not_found", "找不到這個分享"); return true; }
-                if (!authorized && found.LinkAccess != "public") { await Error(c, 401, "unauthorized"); return true; }
+                if (!authorized && found.LinkAccess is not ("public" or "password")) { await Error(c, 401, "unauthorized"); return true; }
+                if (!authorized && await RejectPassword(c, found)) return true;
                 await Json(c, 200, new JsonObject
                 {
                     ["id"] = found.Id, ["from"] = new JsonObject { ["email"] = "bob@example.com", ["name"] = "Bob" }, ["meeting"] = found.Meeting?.DeepClone(),
                     ["contents"] = found.Contents?.DeepClone(), ["bytes"] = found.Package.Length, ["version"] = found.Version, ["expiresAt"] = found.ExpiresAt,
+                    ["viewOnly"] = found.ViewOnly,
                 });
                 return true;
             }
@@ -83,10 +106,12 @@ public sealed partial class EnterpriseTests
             var rest = parts.Length >= 5 ? parts[4] : "";
             if (!authorized)
             {
-                // 公開的連結（代碼對）：摘要、下載、回報匯入
-                var byLink = share is { LinkAccess: "public" } && c.Request.QueryString["t"] == share.LinkToken
+                // 公開的連結、密碼連結（代碼對）：摘要、下載、回報匯入；密碼連結要帶對的密碼，只能看的不能下載
+                var byLink = share is { LinkAccess: "public" or "password" } && c.Request.QueryString["t"] == share.LinkToken
                              && (method, rest) is ("GET", "summary") or ("GET", "package") or ("POST", "imported");
                 if (!byLink) { await Error(c, Disabled ? 403 : 401, Disabled ? "forbidden" : "unauthorized"); return true; }
+                if (await RejectPassword(c, share!)) return true;
+                if (share!.ViewOnly && (method, rest) is ("GET", "package")) { await Error(c, 403, "view_only", "分享的人設定只能看"); return true; }
             }
             else if (SharingOff) { await Error(c, 403, "forbidden", "公司沒有開放分享會議"); return true; }
             if (path == "/api/v1/people")
@@ -102,7 +127,7 @@ public sealed partial class EnterpriseTests
                     {
                         ["id"] = s.Id, ["from"] = new JsonObject { ["email"] = "bob@example.com", ["name"] = "Bob" }, ["meeting"] = s.Meeting?.DeepClone(),
                         ["contents"] = s.Contents?.DeepClone(), ["bytes"] = s.Package.Length, ["version"] = s.Version, ["updatedAt"] = "2026-11-27T05:00:00Z",
-                        ["expiresAt"] = s.ExpiresAt, ["importedVersion"] = s.Imported.TryGetValue("amy@example.com", out var v) ? v : null,
+                        ["expiresAt"] = s.ExpiresAt, ["importedVersion"] = s.Imported.TryGetValue("amy@example.com", out var v) ? v : null, ["viewOnly"] = s.ViewOnly,
                     });
                 await Json(c, 200, new JsonObject { ["shares"] = new JsonArray([.. list]) });
                 return true;
@@ -116,12 +141,14 @@ public sealed partial class EnterpriseTests
             if (path == "/api/v1/shares" && method == "POST")
             {
                 var o = JsonNode.Parse(body)!.AsObject();
+                LastCreateBody = o;
                 var id = CreateId ?? Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
                 Shares[id] = new FakeShare
                 {
                     Id = id, Expected = o["package"]!["bytes"]!.GetValue<long>(), Sha = o["package"]!["sha256"]!.GetValue<string>(),
                     Meeting = o["meeting"]!.DeepClone(), Contents = o["contents"]!.DeepClone(),
                     ExpiresAt = o["expiresInDays"] is JsonValue days ? $"2026-12-{days.GetValue<int>():00}T00:00:00Z" : null,
+                    ViewOnly = o["viewOnly"]?.GetValue<bool>() ?? false,
                 };
                 await Json(c, 201, new JsonObject { ["id"] = id, ["status"] = "uploading" });
                 return true;
@@ -136,7 +163,9 @@ public sealed partial class EnterpriseTests
                 case ("PATCH", ""):
                 {
                     var o = JsonNode.Parse(body)!.AsObject();
-                    share.ExpiresAt = o["expiresInDays"] is JsonValue days ? $"2026-12-{days.GetValue<int>():00}T00:00:00Z" : null;
+                    if (o.ContainsKey("expiresInDays"))
+                        share.ExpiresAt = o["expiresInDays"] is JsonValue days ? $"2026-12-{days.GetValue<int>():00}T00:00:00Z" : null;
+                    if (o["viewOnly"] is JsonValue viewOnly) share.ViewOnly = viewOnly.GetValue<bool>();
                     await Json(c, 200, Detail(share));
                     return true;
                 }
@@ -197,9 +226,18 @@ public sealed partial class EnterpriseTests
                     await NoContent(c);
                     return true;
                 case ("POST", "link"):
-                    share.LinkAccess = JsonNode.Parse(body)!["access"]!.GetValue<string>();
+                {
+                    // 密碼連結（M§109.2）：換成 password 一定要帶密碼，已經是 password 時再帶是改密碼（網址不變）；換成別的權限時刪掉密碼
+                    var o = JsonNode.Parse(body)!.AsObject();
+                    var access = o["access"]!.GetValue<string>();
+                    var password = o["password"]?.GetValue<string>();
+                    if (access == "password" && password is null && share.LinkAccess != "password") { await Error(c, 400, "bad_request", "要設密碼"); return true; }
+                    if (password is { Length: < 4 or > 64 }) { await Error(c, 400, "bad_request", "密碼要 4～64 個字"); return true; }
+                    share.LinkAccess = access;
+                    share.Password = access == "password" ? password ?? share.Password : null;
                     await Json(c, 200, LinkJson(share)!);
                     return true;
+                }
                 case ("DELETE", "link"):
                     share.LinkAccess = null;
                     await NoContent(c);
@@ -209,6 +247,7 @@ public sealed partial class EnterpriseTests
                     {
                         ["from"] = new JsonObject { ["email"] = "bob@example.com", ["name"] = "Bob" }, ["meeting"] = share.Meeting?.DeepClone(),
                         ["contents"] = share.Contents?.DeepClone(), ["bytes"] = share.Package.Length, ["version"] = share.Version, ["expiresAt"] = share.ExpiresAt,
+                        ["viewOnly"] = share.ViewOnly,
                     });
                     return true;
                 case ("GET", "package"):
@@ -249,7 +288,7 @@ public sealed partial class EnterpriseTests
         {
             ["id"] = share.Id, ["status"] = share.Status, ["version"] = share.Version, ["expiresAt"] = share.ExpiresAt, ["meeting"] = share.Meeting?.DeepClone(),
             ["contents"] = share.Contents?.DeepClone(), ["bytes"] = share.Package.Length, ["uploading"] = share.Uploading,
-            ["recipients"] = RecipientsJson(share), ["link"] = LinkJson(share),
+            ["recipients"] = RecipientsJson(share), ["link"] = LinkJson(share), ["viewOnly"] = share.ViewOnly,
         };
 
         static Task NoContent(HttpListenerContext c)
@@ -291,14 +330,19 @@ public sealed partial class EnterpriseTests
                 return (JsonNode)new JsonObject
                 {
                     ["input"] = item.DeepClone(),
-                    ["body"] = EnterpriseShares.CreateBody(info, contents, Int(item["bytes"]) ?? 0, item["sha256"]?.GetValue<string>() ?? "", Int(item["expiresInDays"])),
+                    ["body"] = EnterpriseShares.CreateBody(info, contents, Int(item["bytes"]) ?? 0, item["sha256"]?.GetValue<string>() ?? "", Int(item["expiresInDays"]),
+                        item["viewOnly"]?.GetValue<bool>() ?? false),
                 };
             })]),
             ["sharing"] = new JsonArray([.. f["sharing"]!.AsArray().Select(input => (JsonNode)new JsonObject
             {
                 ["input"] = input?.DeepClone(),
                 ["sharing"] = EnterpriseShares.ParseSharing(input) is { } s
-                    ? new JsonObject { ["publicLinks"] = s.PublicLinks, ["maxDays"] = Nullable(s.MaxDays), ["maxBytes"] = Nullable(s.MaxBytes) } : null,
+                    ? new JsonObject
+                    {
+                        ["publicLinks"] = s.PublicLinks, ["maxDays"] = Nullable(s.MaxDays), ["maxBytes"] = Nullable(s.MaxBytes),
+                        ["linkAccess"] = new JsonArray([.. s.AllowedAccess.Select(a => (JsonNode)a)]), ["viewOnly"] = s.SupportsViewOnly,
+                    } : null,
             })]),
             ["detail"] = new JsonArray([.. f["detail"]!.AsArray().Select(input =>
             {
@@ -315,6 +359,7 @@ public sealed partial class EnterpriseTests
                             ["email"] = r.Email, ["name"] = r.Name, ["openedAt"] = r.OpenedAt, ["importedAt"] = r.ImportedAt, ["importedVersion"] = Nullable(r.ImportedVersion),
                         })]),
                         ["link"] = d.Link is { } link ? new JsonObject { ["url"] = link.Url, ["access"] = link.Access } : null,
+                        ["viewOnly"] = d.ViewOnly,
                     },
                 };
             })]),
@@ -325,7 +370,7 @@ public sealed partial class EnterpriseTests
                 {
                     ["id"] = i.Id, ["from"] = PersonJson(i.From), ["meeting"] = MeetingJson(i.Meeting), ["contents"] = ContentsJson(i.Contents), ["bytes"] = i.Bytes,
                     ["version"] = i.Version, ["updatedAt"] = i.UpdatedAt, ["expiresAt"] = i.ExpiresAt, ["importedVersion"] = Nullable(i.ImportedVersion),
-                    ["isNew"] = i.IsNew, ["title"] = i.Title,
+                    ["isNew"] = i.IsNew, ["title"] = i.Title, ["viewOnly"] = i.ViewOnly,
                 })]),
             })]),
             ["summary"] = new JsonArray([.. f["summary"]!.AsArray().Select(input =>
@@ -337,7 +382,7 @@ public sealed partial class EnterpriseTests
                     ["summary"] = s is null ? null : new JsonObject
                     {
                         ["from"] = PersonJson(s.From), ["meeting"] = MeetingJson(s.Meeting), ["contents"] = ContentsJson(s.Contents), ["bytes"] = s.Bytes,
-                        ["version"] = s.Version, ["expiresAt"] = s.ExpiresAt,
+                        ["version"] = s.Version, ["expiresAt"] = s.ExpiresAt, ["viewOnly"] = s.ViewOnly,
                     },
                 };
             })]),
@@ -628,7 +673,7 @@ public sealed partial class EnterpriseTests
         await controller.SetShareLink(id, "company");
         var strangerController = ShareController(stranger).Controller;
         var e = await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ShareSummary(link));
-        Assert.Contains("這個分享只有公司裡的人打得開", e.Message);
+        Assert.Contains("要先在「設定 → 帳號」登入", e.Message);
         Assert.Contains("127.0.0.1", e.Message);
     }
 
@@ -657,7 +702,7 @@ public sealed partial class EnterpriseTests
         await controller.SetShareLink(id, "company");
         var e = await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ResolvePastedLink(pasted));
         Assert.Equal(EnterpriseFailure.LoginExpired, e.Kind);
-        Assert.Contains("要先在「設定 → 企業伺服器」登入 127.0.0.1", e.Message);
+        Assert.Contains("要先在「設定 → 帳號」登入 127.0.0.1", e.Message);
         Assert.Equal(share.Id, (await controller.ResolvePastedLink(pasted)).Link.Id);
         // 亂打的代碼：伺服器的訊息；舊的伺服器（沒有這個端點）：說還不支援
         var wrong = EnterpriseShares.ParsePastedLink($"{fake.Server.Url}/s/AAAAAAAAAAAAAAAAAAAAAA", allowLocalHttp: true)!;
@@ -665,6 +710,103 @@ public sealed partial class EnterpriseTests
         fake.NoShareLinks = true;
         var old = await Assert.ThrowsAsync<EnterpriseException>(() => controller.ResolvePastedLink(pasted));
         Assert.Equal("unsupported", old.ServerKind);
+    }
+
+    /// <summary>
+    /// 密碼連結（R137.1、M§109.5）：建立時帶密碼；沒登入的人從連結匯入要密碼（password_required）、猜錯（wrong_password）都不是登入失效；
+    /// 對的密碼查得到、下載和回報匯入也帶同一個密碼；改密碼後網址不變、舊的不能用
+    /// </summary>
+    [Fact]
+    public async Task PasswordLinkNeedsThePassword()
+    {
+        fake.Sharing = new JsonObject { ["enabled"] = true, ["publicLinks"] = false, ["linkAccess"] = new JsonArray("company", "password"), ["viewOnly"] = true };
+        var server = await SignedIn();
+        Assert.Equal(["company", "password"], server.Account!.Sharing!.AllowedAccess);
+        var (controller, db, paths) = ShareController(server);
+        var notices = new List<string>();
+        controller.Notice += n => notices.Add(n);
+        var id = ShareableMeeting(db, paths);
+        await controller.ShareMeeting(id, [], "password", 7, new EnterpriseShares.Contents(), password: "暗號1234");
+        var share = fake.Shares[controller.ShareId(id)!];
+        Assert.Equal(("password", "暗號1234"), (share.LinkAccess, share.Password));
+        Assert.Equal("password", controller.ShareDetail(id)!.Link!.Access);
+        Assert.False(fake.LastCreateBody!.ContainsKey("viewOnly"));   // 不是只能看：不帶這個欄位（舊的伺服器不認得）
+        var url = controller.ShareDetail(id)!.Link!.Url;
+        var stranger = new EnterpriseServer(AppSettings.InMemory(), http, new MemorySecrets(), "5.1.0", "別台") { AllowLocalHttp = true };
+        var strangerController = ShareController(stranger).Controller;
+        var pasted = EnterpriseShares.ParsePastedLink(url, allowLocalHttp: true)!;
+        var required = await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ResolvePastedLink(pasted));
+        Assert.Equal(("password_required", false), (required.ServerKind, required.ExpiresLogin));
+        Assert.True(AppController.NeedsPassword(required));
+        var wrong = await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ResolvePastedLink(pasted, "猜錯了"));
+        Assert.Equal("wrong_password", wrong.ServerKind);
+        var (link, summary) = await strangerController.ResolvePastedLink(pasted, "暗號1234");
+        Assert.Equal((share.Id, "暗號1234", "週會"), (link.Id, link.Password, summary.Title));
+        // 下載、回報匯入都帶密碼
+        fake.SharePasswords.Clear();
+        var api = new EnterpriseShares(stranger);
+        var file = Path.Combine(home.Path, "密碼.shiyin");
+        await api.Download(link, file, summary.Bytes, summary.Version, _ => { });
+        await api.Imported(link, 1);
+        Assert.Equal(share.Package, File.ReadAllBytes(file));
+        Assert.NotEmpty(fake.SharePasswords);
+        Assert.All(fake.SharePasswords, p => Assert.Equal("暗號1234", p));
+        Assert.Equal(1, share.Imported["amy@example.com"]);
+        // 改密碼：網址不變，舊的不對、新的可以
+        await controller.SetShareLink(id, "password", "新的密碼");
+        Assert.Contains("已設定連結的密碼", notices);
+        Assert.Equal(url, controller.ShareDetail(id)!.Link!.Url);
+        Assert.Equal("wrong_password", (await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ResolvePastedLink(pasted, "暗號1234"))).ServerKind);
+        Assert.Equal(share.Id, (await strangerController.ResolvePastedLink(pasted, "新的密碼")).Link.Id);
+        // 換成公司裡登入的人：伺服器刪掉密碼
+        await controller.SetShareLink(id, "company");
+        Assert.Null(share.Password);
+        Assert.True(server.IsSignedIn);
+        // 「在網頁上看」的網址：連結是 /s/<代碼>，名單上的人是 /shares/<id>
+        Assert.Equal($"{fake.Server.Url}/s/{share.LinkToken}", link.WebUrl.ToString());
+        Assert.Equal($"{fake.Server.Url}/shares/{share.Id}", new EnterpriseShares.ShareLink(server.SavedUrl!, share.Id, null).WebUrl.ToString());
+        Assert.True(EnterpriseShares.ValidPassword("1234") && !EnterpriseShares.ValidPassword("123") && !EnterpriseShares.ValidPassword(new string('a', 65)));
+        var generated = EnterpriseShares.GeneratePassword();
+        Assert.Equal(8, generated.Length);
+        Assert.DoesNotContain(generated, c => c is '0' or 'o' or '1' or 'l' or 'i');
+    }
+
+    /// <summary>只能看（R137.2、M§109.5）：建分享時帶 viewOnly、分享後可以打開或關掉；收到的人的摘要、與我分享標成只能看，不能下載、不能匯入</summary>
+    [Fact]
+    public async Task ViewOnlyShareCannotBeImported()
+    {
+        fake.Sharing = new JsonObject { ["enabled"] = true, ["publicLinks"] = true, ["viewOnly"] = true };
+        var server = await SignedIn();
+        Assert.True(server.Account!.Sharing!.SupportsViewOnly);
+        Assert.Equal(["company", "public"], server.Account.Sharing.AllowedAccess);
+        var (controller, db, paths) = ShareController(server);
+        var id = ShareableMeeting(db, paths);
+        await controller.ShareMeeting(id, [], "public", 7, new EnterpriseShares.Contents(), viewOnly: true);
+        var share = fake.Shares[controller.ShareId(id)!];
+        Assert.True(fake.LastCreateBody!["viewOnly"]!.GetValue<bool>());
+        Assert.True(controller.ShareDetail(id)!.ViewOnly);
+        await controller.SetShareViewOnly(id, false);
+        Assert.False(share.ViewOnly);
+        Assert.False(controller.ShareDetail(id)!.ViewOnly);
+        await controller.SetShareViewOnly(id, true);
+        Assert.True(controller.ShareDetail(id)!.ViewOnly);
+        Assert.Equal("2026-12-07T00:00:00Z", controller.ShareDetail(id)!.ExpiresAt);   // 只改只能看，期限不動
+        // 沒登入的人：摘要標成只能看，下載被擋
+        var stranger = new EnterpriseServer(AppSettings.InMemory(), http, new MemorySecrets(), "5.1.0", "別台") { AllowLocalHttp = true };
+        var pasted = EnterpriseShares.ParsePastedLink($"{fake.Server.Url}/s/{share.LinkToken}", allowLocalHttp: true)!;
+        var (link, summary) = await ShareController(stranger).Controller.ResolvePastedLink(pasted);
+        Assert.True(summary.ViewOnly);
+        var blocked = await Assert.ThrowsAsync<EnterpriseException>(() => new EnterpriseShares(stranger).Download(link, Path.Combine(home.Path, "x.shiyin"), summary.Bytes, 1, _ => { }));
+        Assert.Equal("view_only", blocked.ServerKind);
+        // 與我分享：標成只能看，「匯入」不會匯入
+        share.Recipients.Add("amy@example.com");
+        await controller.RefreshSharedWithMe();
+        var item = Assert.Single(controller.SharedWithMe);
+        Assert.True(item.ViewOnly);
+        var before = db.MeetingRows().Count;
+        await controller.ImportShared(item, null);
+        Assert.Equal(before, db.MeetingRows().Count);
+        Assert.Empty(share.Imported);
     }
 
     /// <summary>公司關掉分享（403）不是登入失效；不合理的回應是錯誤，不會當掉；員工名單的查詢字有編碼</summary>

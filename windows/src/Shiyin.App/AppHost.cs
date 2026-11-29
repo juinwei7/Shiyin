@@ -123,7 +123,11 @@ public sealed class AppHost
             DebugUnreachable = Debug && Settings.Flag("debugEnterpriseUnreachable", false),
             // 公司詞彙表（R53）存在 SHIYIN_HOME
             Glossary = new CompanyGlossary(Path.Combine(Paths.Home, "enterprise-glossary.json")),
+            // DEBUG 的 --set cloudServerURL=<網址>：打開拾音雲端、接本機的假伺服器（M§109.6、design-windows §11.67）
+            CloudDebugUrl = Debug && Settings.String(CloudService.DebugUrlKey) is { Length: > 0 } cloudUrl ? EnterpriseServer.Normalized(cloudUrl, allowLocalHttp: true) : null,
         };
+        // 錯誤訊息、整理工具的名稱照登入的是哪一種寫（R136.9）
+        ServerNames.IsCloud = () => Enterprise.IsCloud;
         Llm = new LLMClient(Keys, Tools, runner, Http) { CompatibleBaseUrl = () => Settings.CompatibleBaseUrl, Enterprise = Enterprise };
         Settings.EnterpriseSignedIn = () => Enterprise.IsSignedIn;
         Settings.EnterpriseHasModels = () => Enterprise.Account?.Llm == true;
@@ -187,8 +191,8 @@ public sealed class AppHost
     }
 
     /// <summary>
-    /// 瀏覽器登入完回到拾音（shiyin://auth?code=…&amp;state=…，design-windows §12.11）：換 token；登入後預設轉錄、整理都用企業伺服器（R49.3），
-    /// 設定頁可以再取消。state 對不上（網頁裡的連結、舊的登入）就忽略
+    /// 瀏覽器登入完回到拾音（shiyin://auth?code=…&amp;state=…，design-windows §12.11）：換 token；登入公司後預設轉錄、整理都用企業伺服器（R49.3），
+    /// 設定頁可以再取消；登入雲端時轉錄留在這台電腦、整理不動（R136.6）。state 對不上（網頁裡的連結、舊的登入、按了取消）就忽略
     /// </summary>
     public async Task CompleteEnterpriseSignIn(string url)
     {
@@ -211,12 +215,10 @@ public sealed class AppHost
         }
     }
 
-    /// <summary>登入後預設轉錄、整理都用企業伺服器（R49.3），設定頁可以再取消</summary>
+    /// <summary>登入之後：公司預設轉錄、整理都用企業伺服器（R49.3），設定頁可以再取消；雲端讓使用者自己選（R136.6，ServerUse.AfterSignIn）</summary>
     public void ApplyEnterpriseDefaults()
     {
-        Settings.Set(AppSettings.TranscriptionEngineKey, "server");
-        if (Enterprise.Account?.Llm == true) Settings.Set(AppSettings.ProviderKey, LLMProvider.Enterprise.Code());
-        Settings.NotifySummarizerChanged();
+        ServerUse.AfterSignIn(Settings, Enterprise);
         Runner.Wake();
     }
 

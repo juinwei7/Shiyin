@@ -12,15 +12,19 @@ using Shiyin.Model;
 namespace Shiyin.Services;
 
 /// <summary>伺服器的 /api/v1/info（M§36.2）</summary>
-/// <summary>Mcp：公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許。Sharing：分享會議（R125、M§99.2），關著、舊的伺服器是 null</summary>
+/// <summary>Mcp：公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許。Sharing：分享會議（R125、M§99.2），關著、舊的伺服器是 null。
+/// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位</summary>
 public sealed record EnterpriseInfo(string Name, string Version, int ApiVersion, int MinAppApi, int? MaxAudioSeconds, string Engine, bool Llm, bool? Mcp = null,
-    EnterpriseShares.Sharing? Sharing = null);
+    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false);
 
 /// <summary>登入的帳號（不含密鑰），存在 settings.json</summary>
 /// <summary>登入的帳號（不含密鑰）；ServerVersion 是伺服器的版本（回報問題用，R52.3），4.2 以前存的帳號沒有</summary>
-/// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null
+/// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null；Cloud 是登入了拾音雲端（R136.1）
 public sealed record EnterpriseAccount(string Email, string Name, string ServerName, string Engine, bool Llm, string? ServerVersion = null, bool? Mcp = null,
-    EnterpriseShares.Sharing? Sharing = null);
+    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false);
+
+/// <summary>帳號的種類（R136.1、M§109.1）：同時只能登入一個</summary>
+public enum EnterpriseKind { None, Company, Cloud }
 
 /// <summary>企業伺服器的回應：內容是位元組，標頭（含內容的標頭，例如 Content-Range）攤平成不分大小寫的字典（分享的上傳、下載用，M§99.2）</summary>
 public sealed record EnterpriseResponse(int Status, byte[] Body, IReadOnlyDictionary<string, string> Headers)
@@ -29,8 +33,9 @@ public sealed record EnterpriseResponse(int Status, byte[] Body, IReadOnlyDictio
     public string? Header(string name) => Headers.TryGetValue(name, out var value) ? value : null;
 }
 
-/// <summary>轉錄交給企業伺服器時，畫面上進度後面的說明（排隊第幾、為什麼在等）；有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）</summary>
-public sealed record ServerNote(string Text, bool Waiting = false);
+/// <summary>轉錄交給企業伺服器時，畫面上進度後面的說明（排隊第幾、為什麼在等）；有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）。
+/// Quota：拾音雲端的額度用完（R136.7），旁邊多「升級方案…」</summary>
+public sealed record ServerNote(string Text, bool Waiting = false, bool Quota = false);
 
 /// <summary>refresh token 存在哪裡：Windows 是認證管理員（design-windows §12.11），測試、DEBUG 放記憶體</summary>
 public interface ISecretStore
@@ -40,26 +45,40 @@ public interface ISecretStore
     void Delete(string account);
 }
 
-public enum EnterpriseFailure { InvalidUrl, NotShiyin, ServerTooOld, AppTooOld, Unreachable, Untrusted, LoginExpired, Forbidden, Denied, Server, Cancelled }
+/// <summary>QuotaExceeded：拾音雲端的額度用完（R136.7、M§109.4）</summary>
+public enum EnterpriseFailure { InvalidUrl, NotShiyin, ServerTooOld, AppTooOld, Unreachable, Untrusted, LoginExpired, Forbidden, Denied, Server, Cancelled, QuotaExceeded }
 
-/// <summary>企業伺服器的錯誤；ServerKind 是伺服器的 error.kind（busy、not_found…）</summary>
+/// <summary>企業伺服器的錯誤；ServerKind 是伺服器的 error.kind（busy、not_found…）；Quota 是額度用完時的那一項、用了多少</summary>
 public sealed class EnterpriseException(EnterpriseFailure kind, string message, string? serverKind = null) : Exception(message)
 {
     public EnterpriseFailure Kind { get; } = kind;
     public string? ServerKind { get; } = serverKind;
+    public CloudQuota? Quota { get; init; }
 
-    public static EnterpriseException Of(EnterpriseFailure kind, string? detail = null) => new(kind, kind switch
+    /// <summary>cloud：登入（或正在登入）的是拾音雲端時另一句（R136.9）；沒給時看存著的帳號（ServerNames）</summary>
+    public static EnterpriseException Of(EnterpriseFailure kind, string? detail = null, bool? cloud = null)
     {
-        EnterpriseFailure.InvalidUrl => L.T("網址不對：要以 https:// 開頭，例如 https://shiyin.example.com"),
-        EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
-        EnterpriseFailure.ServerTooOld => L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
-        EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
-        EnterpriseFailure.Unreachable => L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", detail ?? ""),
-        EnterpriseFailure.Untrusted => L.T("企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證"),
-        EnterpriseFailure.LoginExpired => L.T("企業伺服器的登入已失效，請重新登入"),
-        EnterpriseFailure.Cancelled => L.T("已取消"),
-        _ => detail ?? "",
-    });
+        var isCloud = cloud ?? ServerNames.Cloud;
+        return new(kind, kind switch
+        {
+            EnterpriseFailure.InvalidUrl => L.T("網址不對：要以 https:// 開頭，例如 https://shiyin.example.com"),
+            EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
+            EnterpriseFailure.ServerTooOld => isCloud ? L.T("拾音雲端暫時不能用，請稍後再試") : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
+            EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
+            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", detail ?? "")
+                : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", detail ?? ""),
+            EnterpriseFailure.Untrusted => isCloud ? L.T("拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試")
+                : L.T("企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證"),
+            EnterpriseFailure.LoginExpired => isCloud ? L.T("拾音雲端的登入已失效，請重新登入") : L.T("企業伺服器的登入已失效，請重新登入"),
+            EnterpriseFailure.Cancelled => L.T("已取消"),
+            _ => detail ?? "",
+        });
+    }
+
+    /// <summary>只有帳號被停用、不在允許的網域這類（kind forbidden，或沒有 kind 的 403）才是登入失效；額度用完、密碼不對不登出（D221）</summary>
+    public bool ExpiresLogin => Kind == EnterpriseFailure.Forbidden;
+
+    public bool IsQuota => Kind == EnterpriseFailure.QuotaExceeded;
 
     /// <summary>設定問題（登入失效、帳號被停用）：工作停著等，不算失敗（R49.4、R51.3）</summary>
     public bool IsSetupProblem => Kind is EnterpriseFailure.LoginExpired or EnterpriseFailure.Forbidden or EnterpriseFailure.Denied
@@ -94,12 +113,20 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     string? accessToken;
     DateTime accessExpires = DateTime.MinValue;
     string? expiredMessage;
+    CloudAccount? cloudAccount;
+    DateTime cloudAccountFetched = DateTime.MinValue;
 
     /// <summary>登入狀態、帳號改了（在呼叫的執行緒上觸發）</summary>
     public event Action? Changed;
 
     /// <summary>DEBUG 可以用本機的 http（R49.2）</summary>
     public bool AllowLocalHttp { get; init; }
+
+    /// <summary>DEBUG 的 --set cloudServerURL=&lt;網址&gt;（M§109.6，AppHost 給）：打開拾音雲端、接本機的假伺服器；測試也用它</summary>
+    public Uri? CloudDebugUrl { get; init; }
+    /// <summary>拾音雲端開放了（R136.8）：沒開放時介面上不出現雲端</summary>
+    public bool CloudAvailable => CloudService.Released || CloudDebugUrl is not null;
+    public Uri CloudUrl => CloudDebugUrl ?? CloudService.DefaultUrl;
 
     /// <summary>公司詞彙表（R53）；App 給 SHIYIN_HOME 裡的檔案</summary>
     public CompanyGlossary Glossary { get; init; } = new(null);
@@ -131,13 +158,28 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             {
                 var o = JsonNode.Parse(json) as JsonObject;
                 return o is null ? null : new EnterpriseAccount(Str(o, "email"), Str(o, "name"), Str(o, "serverName"), Str(o, "engine"),
-                    o["llm"]?.GetValue<bool>() ?? false, o["serverVersion"]?.GetValue<string>(), OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]));
+                    o["llm"]?.GetValue<bool>() ?? false, o["serverVersion"]?.GetValue<string>(), OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]),
+                    OptionalBool(o["cloud"]) == true);
             }
             catch (JsonException) { return null; }
         }
     }
 
     public bool HasAccount => Account is not null;
+
+    /// <summary>帳號的種類（R136.1）</summary>
+    public EnterpriseKind Kind => Account is { } account ? account.Cloud ? EnterpriseKind.Cloud : EnterpriseKind.Company : EnterpriseKind.None;
+    public bool IsCloud => Account?.Cloud == true;
+
+    /// <summary>介面上的字照登入的是哪一種寫（R136.9）：公司的字一字不改，雲端另一句</summary>
+    public string Named(string company, string cloud) => IsCloud ? cloud : company;
+
+    /// <summary>選項、設定裡的名稱：「拾音雲端」或「企業伺服器（公司名稱）」</summary>
+    public string DisplayName => Account is not { } account ? L.T("企業伺服器") : account.Cloud ? L.T("拾音雲端") : L.F("企業伺服器（%@）", account.ServerName);
+
+    /// <summary>錯誤訊息用雲端的說法：登入的是雲端，或是正在連雲端的網址（登入雲端時還沒有帳號）</summary>
+    bool CloudTarget(Uri? target) => IsCloud || (target is not null && CloudAvailable
+        && string.Equals(target.GetLeftPart(UriPartial.Authority), CloudUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
     public bool IsSignedIn { get { lock (gate) return DebugUnreachable || (HasAccount && expiredMessage is null); } }
     /// <summary>登入失效的說明；沒有失效是 null</summary>
     public string? ExpiredMessage { get { lock (gate) return HasAccount ? expiredMessage : null; } }
@@ -150,6 +192,9 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public string? BaseUrl => HasAccount ? SavedUrl?.ToString().TrimEnd('/') : null;
     public HttpClient Http => http;
     public bool LlmReady => IsSignedIn && Account?.Llm == true;
+    /// <summary>拾音雲端：設定選的工作區（M§109.2）；公司的伺服器不帶</summary>
+    public string? Workspace => IsCloud && settings.String(CloudService.WorkspaceKey) is { Length: > 0 } workspace ? workspace : null;
+    public void ForgetWorkspace() => settings.Remove(CloudService.WorkspaceKey);
 
     async Task<string> IEnterpriseAccess.AccessToken(CancellationToken cancel)
     {
@@ -167,9 +212,10 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     static bool IsMalformed(Exception e) => e is JsonException or InvalidOperationException or FormatException or ArgumentException;
 
     /// <summary>企業伺服器專用的 HttpClient（M§36.2、D126）：不跟著轉址。跟著 307、308 轉到別的主機時，
-    /// Authorization 會拿掉，但 body（refresh token、錄音、逐字稿）照樣送過去。下載模型、更新用的共用 HttpClient 不變</summary>
+    /// Authorization 會拿掉，但 body（refresh token、錄音、逐字稿）照樣送過去。下載模型、更新用的共用 HttpClient 不變。
+    /// 標頭用 UTF-8 送：連結的密碼（X-Shiyin-Share-Password，R137.1）可能有中文，預設只收 ASCII（送出時丟例外）</summary>
     public static HttpClient NoRedirectClient() =>
-        new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromMinutes(20) };
+        new(new SocketsHttpHandler { AllowAutoRedirect = false, RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8 }) { Timeout = TimeSpan.FromMinutes(20) };
 
     // MARK: 網址
 
@@ -212,12 +258,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                 if (JsonNode.Parse(body) is JsonObject o && o["server"]?.GetValue<string>() == "shiyin")
                     info = new EnterpriseInfo(Str(o, "name"), Str(o, "version"), o["apiVersion"]?.GetValue<int>() ?? 0, o["minAppApi"]?.GetValue<int>() ?? 0,
                         o["maxAudioSeconds"]?.GetValue<int>(), o["transcription"]?["engine"]?.GetValue<string>() ?? "breeze", o["llm"]?.GetValue<bool>() ?? false,
-                        OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]));
+                        OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]), OptionalBool(o["cloud"]) == true);
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
         if (info is null) throw EnterpriseException.Of(EnterpriseFailure.NotShiyin);
-        if (info.ApiVersion < ApiVersion) throw EnterpriseException.Of(EnterpriseFailure.ServerTooOld);
+        if (info.ApiVersion < ApiVersion) throw EnterpriseException.Of(EnterpriseFailure.ServerTooOld, cloud: info.Cloud || CloudTarget(url));
         if (info.MinAppApi > ApiVersion) throw EnterpriseException.Of(EnterpriseFailure.AppTooOld);
         return info;
     }
@@ -259,6 +305,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         return attempt;
     }
 
+    /// <summary>使用者按了「取消」（R136.3）：之後瀏覽器才轉回來的 state 對不上，當成取消</summary>
+    public void CancelSignIn()
+    {
+        lock (gate) pending = null;
+    }
+
     /// <summary>第二步：登入頁轉回 shiyin://auth?code=…&amp;state=…（App 收到網址時呼叫）。state 不是這次發的（網頁裡的連結、舊的登入）就忽略</summary>
     public async Task CompleteSignIn(Uri callback, CancellationToken cancel = default)
     {
@@ -269,7 +321,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             throw EnterpriseException.Of(EnterpriseFailure.Cancelled);
         lock (gate) pending = null;
         if (query.ContainsKey("error"))
-            throw new EnterpriseException(EnterpriseFailure.Denied, query.GetValueOrDefault("error_description") ?? L.T("企業伺服器拒絕了這次登入"));
+            throw new EnterpriseException(EnterpriseFailure.Denied, query.GetValueOrDefault("error_description")
+                ?? (attempt.Info.Cloud ? L.T("拾音雲端拒絕了這次登入") : L.T("企業伺服器拒絕了這次登入")));
         if (query.GetValueOrDefault("code") is not { Length: > 0 } code) throw EnterpriseException.Of(EnterpriseFailure.Cancelled);
         var tokens = await TokenRequest(attempt.Base, new JsonObject
         {
@@ -288,6 +341,13 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         }
         secrets.Save(CredentialAccount, tokens.Refresh);
         settings.Set(UrlKey, attempt.Base.ToString().TrimEnd('/'));
+        // 換了一台：上一台的工作區、帳號資料不能帶過去（M§109.2）
+        settings.Remove(CloudService.WorkspaceKey);
+        lock (gate)
+        {
+            cloudAccount = null;
+            cloudAccountFetched = DateTime.MinValue;
+        }
         SaveAccount(tokens.Email, tokens.Name, attempt.Info);
         lock (gate)
         {
@@ -319,7 +379,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         // 讀的時候登出、換了帳號或伺服器：不要蓋掉
         if (Account is not { } current || current.Email != before.Email || SavedUrl is not { } saved || !SameServer(saved, url)) return;
         if (current.ServerName != info.Name || current.Engine != info.Engine || current.Llm != info.Llm || current.ServerVersion != info.Version
-            || current.Mcp != info.Mcp || current.Sharing != info.Sharing)
+            || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud)
         {
             SaveAccount(current.Email, current.Name, info);
             Changed?.Invoke();
@@ -361,13 +421,20 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             ["serverVersion"] = info.Version,
         };
         if (info.Mcp is bool mcp) account["mcp"] = mcp;
-        // 分享會議（R125）：公司開了才記（同 Mac 的 Account.sharing）
+        // 拾音雲端（R136.1）：照 info 的 cloud 記，公司的伺服器不寫
+        if (info.Cloud) account["cloud"] = true;
+        // 分享會議（R125）：公司開了才記（同 Mac 的 Account.sharing）；連結的權限、只能看（R137）照伺服器給的原樣記
         if (info.Sharing is { Enabled: true } sharing)
-            account["sharing"] = new JsonObject
+        {
+            var saved = new JsonObject
             {
                 ["enabled"] = true, ["publicLinks"] = sharing.PublicLinks,
                 ["maxDays"] = sharing.MaxDays is int days ? days : null, ["maxBytes"] = sharing.MaxBytes is long bytes ? bytes : null,
             };
+            if (sharing.LinkAccess is { } access) saved["linkAccess"] = new JsonArray([.. access.Select(a => (JsonNode)a)]);
+            if (sharing.ViewOnly is bool viewOnly) saved["viewOnly"] = viewOnly;
+            account["sharing"] = saved;
+        }
         settings.Set(AccountKey, account.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
     }
 
@@ -401,12 +468,53 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         ForgetLogin();
         Glossary.Clear();
         settings.Remove(AccountKey);
-        lock (gate) expiredMessage = null;
+        settings.Remove(CloudService.WorkspaceKey);
+        lock (gate)
+        {
+            expiredMessage = null;
+            cloudAccount = null;
+        }
         if (settings.TranscriptionEngine == "server") settings.Remove(AppSettings.TranscriptionEngineKey);
         if (settings.ChosenProvider == LLMProvider.Enterprise) settings.Remove(AppSettings.ProviderKey);
         Log.Info("enterprise server signed out");
         Changed?.Invoke();
         settings.NotifySummarizerChanged();
+    }
+
+    // MARK: 雲端的帳號（M§109.3）
+
+    /// <summary>雲端的帳號、方案、用量（GET /api/v1/account）：只放記憶體；沒拿過、拿不到是 null（設定頁只顯示信箱）</summary>
+    public CloudAccount? CloudAccount { get { lock (gate) return IsCloud ? cloudAccount : null; } }
+
+    /// <summary>雲端才問（公司版沒有這個端點，app 不問）；force 是 false 時 30 秒內不重拿。拿不到保留上次的；內容變了才通知 Changed</summary>
+    public async Task RefreshCloudAccount(bool force = false, CancellationToken cancel = default)
+    {
+        if (!IsCloud || !IsSignedIn) return;
+        lock (gate)
+        {
+            if (!force && DateTime.UtcNow - cloudAccountFetched < TimeSpan.FromSeconds(30)) return;
+            cloudAccountFetched = DateTime.UtcNow;
+        }
+        try
+        {
+            var (status, body, _) = await Call(HttpMethod.Get, "api/v1/account", timeout: TimeSpan.FromSeconds(15), cancel: cancel, expireOnForbidden: false);
+            if (status != 200 || !IsCloud || Services.CloudAccount.Parse(JsonNode.Parse(body)) is not { } parsed) return;
+            bool changed;
+            lock (gate)
+            {
+                changed = cloudAccount != parsed;
+                cloudAccount = parsed;
+            }
+            if (changed) Changed?.Invoke();
+        }
+        catch (Exception e) when (e is EnterpriseException or HttpRequestException or OperationCanceledException || IsMalformed(e)) { }
+    }
+
+    /// <summary>換工作區（個人、團隊）：之後的請求算在那裡，重拿帳號資料</summary>
+    public async Task SelectWorkspace(string id, CancellationToken cancel = default)
+    {
+        settings.Set(CloudService.WorkspaceKey, id);
+        await RefreshCloudAccount(force: true, cancel);
     }
 
     /// <summary>撤銷這台電腦在伺服器上的登入（POST /api/v1/auth/logout）；送不出去不管</summary>
@@ -443,7 +551,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     void MarkExpired(string? message, bool forget)
     {
         if (forget) ForgetLogin();
-        lock (gate) expiredMessage = message ?? L.T("企業伺服器的登入已失效，請重新登入");
+        var fallback = Named(L.T("企業伺服器的登入已失效，請重新登入"), L.T("拾音雲端的登入已失效，請重新登入"));
+        lock (gate) expiredMessage = message ?? fallback;
         Log.Info("enterprise server login expired");
         Changed?.Invoke();
         settings.NotifySummarizerChanged();
@@ -459,7 +568,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         };
         request.Headers.AcceptLanguage.ParseAdd(Language);
         var (status, text, _) = await Send(request, TimeSpan.FromSeconds(20), cancel);
-        if (status != 200) throw Failure(status, text);
+        if (status != 200) throw Failure(status, text, CloudTarget(baseUrl));
         // 型別不對、少了 token（同 Mac）：不是拾音的伺服器
         try
         {
@@ -475,7 +584,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public async Task<string> AccessToken(CancellationToken cancel = default)
     {
         if (DebugUnreachable) return "debug";
-        if (!HasAccount || SavedUrl is not { } url) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired);
+        if (!HasAccount || SavedUrl is not { } url) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
         lock (gate) if (accessToken is not null && accessExpires > DateTime.UtcNow) return accessToken;
         await refreshing.WaitAsync(cancel);
         try
@@ -488,7 +597,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             {
                 // 讀不到（沒有、系統拒絕）：要重新登入，但不刪認證管理員的項目
                 MarkExpired(null, forget: false);
-                throw EnterpriseException.Of(EnterpriseFailure.LoginExpired);
+                throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
             }
             try
             {
@@ -544,28 +653,55 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         // 中途換了伺服器（加入連結，M§36.2）：新伺服器的 token 不能送到舊的伺服器、舊伺服器的回應不能動到新的登入；
         // 當成工作不在了（轉錄在新的伺服器重建）
         bool Switched() => SavedUrl is not { } now || !SameServer(now, url);
-        for (var attempt = 0; attempt < 2; attempt++)
+        // 再送一次要同樣的內容：先讀成位元組（送出後 HttpRequestMessage 會連內容一起放掉）
+        byte[]? payload = null;
+        List<KeyValuePair<string, IEnumerable<string>>> contentHeaders = [];
+        if (content is not null)
+        {
+            payload = await content.ReadAsByteArrayAsync(cancel);
+            contentHeaders = [.. content.Headers];
+        }
+        var (refreshed, workspaceDropped) = (false, false);
+        while (true)
         {
             var token = await AccessToken(cancel);
             if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
             using var request = new HttpRequestMessage(method, new Uri(url, path));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
             request.Headers.AcceptLanguage.ParseAdd(Language);
+            // 拾音雲端：算在使用者選的工作區（M§109.2）
+            var workspace = Workspace;
+            if (workspace is not null) request.Headers.TryAddWithoutValidation("X-Shiyin-Workspace", workspace);
             foreach (var (name, value) in headers ?? new Dictionary<string, string>()) request.Headers.TryAddWithoutValidation(name, value);
-            if (content is not null) request.Content = attempt == 0 ? content : await Clone(content);
-            var (status, body, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read);
-            if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
-            if (status == 401 && attempt == 0) { InvalidateAccess(); continue; }
-            if (status == 401) { MarkExpired(null, forget: true); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired); }
-            if (status == 403 && expireOnForbidden)
+            if (payload is not null)
             {
-                var failure = Failure(status, text(body));
-                MarkExpired(failure.Message, forget: true);
-                throw failure;
+                var body = new ByteArrayContent(payload);
+                foreach (var (name, values) in contentHeaders) body.Headers.TryAddWithoutValidation(name, values);
+                request.Content = body;
             }
-            return (status, body, responseHeaders);
+            var (status, reply, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read);
+            if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
+            if (status == 401 && !refreshed) { refreshed = true; InvalidateAccess(); continue; }
+            if (status == 401) { MarkExpired(null, forget: true); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
+            if (status == 403)
+            {
+                var failure = Failure(status, text(reply), IsCloud);
+                // 不再是那個工作區的成員：改用帳號的預設，再送一次（M§109.2）
+                if (failure.ServerKind == "workspace_forbidden" && workspace is not null && !workspaceDropped)
+                {
+                    workspaceDropped = true;
+                    ForgetWorkspace();
+                    continue;
+                }
+                if (expireOnForbidden)
+                {
+                    // 額度用完、密碼不對這類不是登入失效（D221）
+                    if (failure.ExpiresLogin) MarkExpired(failure.Message, forget: true);
+                    throw failure;
+                }
+            }
+            return (status, reply, responseHeaders);
         }
-        throw EnterpriseException.Of(EnterpriseFailure.LoginExpired);
     }
 
     static async Task<string> ReadText(HttpRequestMessage request, HttpResponseMessage response, CancellationToken cancel) =>
@@ -589,14 +725,6 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         return new EnterpriseResponse(status, raw.Body, raw.Headers);
     }
 
-    static async Task<HttpContent> Clone(HttpContent content)
-    {
-        var bytes = await content.ReadAsByteArrayAsync();
-        var copy = new ByteArrayContent(bytes);
-        foreach (var h in content.Headers) copy.Headers.TryAddWithoutValidation(h.Key, h.Value);
-        return copy;
-    }
-
     /// <summary>送出請求；連不上、逾時、憑證不受信任換成 EnterpriseException；伺服器要轉址（3xx）是錯誤（D126）</summary>
     Task<(int, string, HttpResponseHeaders)> Send(HttpRequestMessage request, TimeSpan timeout, CancellationToken cancel) => Send(request, timeout, cancel, ReadText);
 
@@ -610,37 +738,50 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         {
             using var response = await http.SendAsync(request, linked.Token);
             // 轉址：NoRedirectClient 會原樣交回 3xx；給錯 HttpClient、已經跟著轉了的（RequestUri 換了）也當成錯誤
-            if ((int)response.StatusCode is >= 300 and < 400 || request.RequestUri != target) throw Redirected((int)response.StatusCode);
+            if ((int)response.StatusCode is >= 300 and < 400 || request.RequestUri != target) throw Redirected((int)response.StatusCode, CloudTarget(target));
             var body = await read(request, response, linked.Token);
             return ((int)response.StatusCode, body, response.Headers);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
-        catch (OperationCanceledException) { throw EnterpriseException.Of(EnterpriseFailure.Unreachable, L.T("逾時")); }
+        catch (OperationCanceledException) { throw EnterpriseException.Of(EnterpriseFailure.Unreachable, L.T("逾時"), CloudTarget(target)); }
         catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
         {
-            throw EnterpriseException.Of(EnterpriseFailure.Untrusted);
+            throw EnterpriseException.Of(EnterpriseFailure.Untrusted, cloud: CloudTarget(target));
         }
-        catch (HttpRequestException e) { throw EnterpriseException.Of(EnterpriseFailure.Unreachable, e.HttpRequestError.ToString()); }
+        catch (HttpRequestException e) { throw EnterpriseException.Of(EnterpriseFailure.Unreachable, e.HttpRequestError.ToString(), CloudTarget(target)); }
     }
 
     /// <summary>伺服器要轉到別的網址：不跟著轉（D126），不是暫時的問題（轉錄的工作算失敗）</summary>
-    public static EnterpriseException Redirected(int status) => new(EnterpriseFailure.Server,
-        L.F("企業伺服器要求轉到別的網址（HTTP %lld），拾音不會跟著轉。請確認網址，或請公司的管理者檢查伺服器的設定。", (long)status), "redirect");
+    public static EnterpriseException Redirected(int status, bool? cloud = null) => new(EnterpriseFailure.Server, cloud ?? ServerNames.Cloud
+        ? L.F("拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。", (long)status)
+        : L.F("企業伺服器要求轉到別的網址（HTTP %lld），拾音不會跟著轉。請確認網址，或請公司的管理者檢查伺服器的設定。", (long)status), "redirect");
 
-    /// <summary>伺服器的錯誤 {"error": {"kind", "message"}}（M§36.2）；kind、message 不是字串就當成沒有</summary>
-    public static EnterpriseException Failure(int status, string body)
+    /// <summary>
+    /// 伺服器的錯誤 {"error": {"kind", "message"}}（M§36.2）；kind、message 不是字串就當成沒有。
+    /// 403 不再一律是登入失效（M§109.2、D221）：quota_exceeded 是額度用完；workspace_forbidden、password_required、wrong_password、view_only
+    /// 是一般的錯誤；其他的 403（forbidden、沒有 kind）照舊是帳號被停用這類
+    /// </summary>
+    public static EnterpriseException Failure(int status, string body, bool? cloud = null)
     {
         string? kind = null, message = null;
+        JsonObject? error = null;
         try
         {
-            var error = (JsonNode.Parse(body) as JsonObject)?["error"] as JsonObject;
+            error = (JsonNode.Parse(body) as JsonObject)?["error"] as JsonObject;
             kind = error?["kind"] is JsonValue kv && kv.TryGetValue<string>(out var k) ? k : null;
             message = error?["message"] is JsonValue mv && mv.TryGetValue<string>(out var m) ? m : null;
         }
         catch (Exception e) when (IsMalformed(e)) { }
         kind ??= status >= 500 ? "server_error" : "bad_request";
-        message ??= L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
-        if (status == 401 || kind == "unauthorized") return EnterpriseException.Of(EnterpriseFailure.LoginExpired);
+        message ??= cloud ?? ServerNames.Cloud ? L.F("拾音雲端回傳錯誤（HTTP %lld）", status) : L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
+        if (status == 401 || kind == "unauthorized") return EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: cloud);
+        if (kind == "quota_exceeded")
+        {
+            var quota = CloudQuota.Parse(error);
+            return new EnterpriseException(EnterpriseFailure.QuotaExceeded, quota.Text, kind) { Quota = quota };
+        }
+        if (status == 403 && kind is "workspace_forbidden" or "password_required" or "wrong_password" or "view_only")
+            return new EnterpriseException(EnterpriseFailure.Server, message, kind);
         if (status == 403 || kind == "forbidden") return new EnterpriseException(EnterpriseFailure.Forbidden, message, kind);
         return new EnterpriseException(EnterpriseFailure.Server, message, kind);
     }

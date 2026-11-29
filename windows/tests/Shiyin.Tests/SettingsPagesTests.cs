@@ -26,7 +26,7 @@ public sealed class SettingsPagesTests
         Assert.Equal(macGroups, SettingsPages.Groups.Select(g => g.ToList()).ToList());
         Assert.Contains("static let storageKey = \"settingsPage\"", swift);
         Assert.Equal("settingsPage", AppSettings.SettingsPageKey);
-        Assert.Equal(["整理工具", "範本", "錄音", "轉錄", "模型與空間", "說話者", "詞彙表", "一般", "AI 工具", "企業伺服器", "檢查與更新"],
+        Assert.Equal(["整理工具", "範本", "錄音", "轉錄", "模型與空間", "說話者", "詞彙表", "一般", "AI 工具", "帳號", "檢查與更新"],
             SettingsPages.All.Select(SettingsPages.Title));
     }
 
@@ -54,8 +54,10 @@ public sealed class SettingsPagesTests
     public void ChineseKeywordsAreTheSettingsOwnWords()
     {
         // 關鍵字是那一頁項目的名稱：設定視窗、模型清單改了字，搜尋就要跟著改。詞彙表的內容搬到主視窗側欄（R129），
-        // 「新增詞彙」在那一頁（GlossaryPage.cs），設定頁的搜尋照舊找得到入口
+        // 「新增詞彙」在那一頁（GlossaryPage.cs），設定頁的搜尋照舊找得到入口；帳號那一頁的內容在 AccountViews.cs（R136.5）
         var source = File.ReadAllText(Repo("windows", "src", "Shiyin.App", "SettingsWindow.cs"))
+            + File.ReadAllText(Repo("windows", "src", "Shiyin.App", "AccountViews.cs"))
+            + File.ReadAllText(Repo("windows", "src", "Shiyin.Services", "EnterpriseServer.cs"))
             + File.ReadAllText(Repo("windows", "src", "Shiyin.Services", "ModelStore.cs"))
             + File.ReadAllText(Repo("windows", "src", "Shiyin.App", "Views", "GlossaryPage.cs"));
         foreach (var id in SettingsPages.All)
@@ -73,7 +75,7 @@ public sealed class SettingsPagesTests
         {
             L.Use(table, plurals);
             Assert.Equal(["Summarizer", "Templates", "Recording", "Transcription", "Models & Storage", "Speakers", "Glossary", "General", "AI Tools",
-                          "Enterprise server", "Status & Updates"], SettingsPages.All.Select(SettingsPages.Title));
+                          "Account", "Status & Updates"], SettingsPages.All.Select(SettingsPages.Title));
             // 英文介面每個關鍵字都有英文（沒有中文字）
             foreach (var id in SettingsPages.All)
                 Assert.All(SettingsPages.Keywords(id), k => Assert.DoesNotContain(k, c => c >= 0x3000));

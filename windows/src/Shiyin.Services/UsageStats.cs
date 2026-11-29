@@ -185,7 +185,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         LLMException { Kind: LLMErrorKind.MissingKey } => "missingKey",
         LLMException { Kind: LLMErrorKind.NotConfigured } => "notConfigured",
         LLMException { Kind: LLMErrorKind.Rejected } => "keyRejected",
-        LLMException { Kind: LLMErrorKind.Limited } => "limited",
+        LLMException { Kind: LLMErrorKind.Limited or LLMErrorKind.Quota } => "limited",
         LLMException { Kind: LLMErrorKind.Unreachable } => "unreachable",
         LLMException { Kind: LLMErrorKind.BadOutput or LLMErrorKind.BadAnswer } => "badOutput",
         TimeoutException => "timeout",
