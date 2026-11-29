@@ -10093,6 +10093,23 @@
         }
       }
     },
+    "外語會議翻譯成%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外语会议翻译成%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate foreign-language meetings into %@"
+          }
+        }
+      }
+    },
     "多找到 %lld 個不確定的地方": {
       "extractionState": "manual",
       "localizations": {
@@ -19045,6 +19062,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "会议语言改成 %@，要重新转录或整理的话，从“更多 → 重新处理”选"
+          }
+        }
+      }
+    },
+    "會議語言跟介面語言不同時，錄音中的即時逐字稿、字幕視窗和會議頁的逐字稿都翻成%@。用這台 Mac 內建的翻譯，不會送出去；粵語沒有系統翻譯。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议语言跟界面语言不同时，录音中的实时逐字稿、字幕窗口和会议页的逐字稿都翻成%@。用这台 Mac 内建的翻译，不会送出去；粤语没有系统翻译。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the meeting language differs from the app language, the live transcript, the captions window and the meeting transcript are translated into %@. Uses the translation built into this Mac, so nothing is sent anywhere. Cantonese has no system translation."
           }
         }
       }

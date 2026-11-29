@@ -728,22 +728,25 @@ struct LiveTranscriptHeader: View {
 
     var body: some View {
         let translator = model.liveTranslator
-        HStack(spacing: 10) {
-            Text("即時逐字稿")
+        // 標題同右邊的「我的筆記」，兩欄的標題對齊
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text("即時逐字稿").font(.songti(16))
             Spacer(minLength: 0)
             if LiveTranslator.pair(for: recorder.language) != nil && translator.status != .unavailable {
-                if case .failed(let reason) = translator.status {
-                    Text("翻譯暫時無法使用：\(reason)").lineLimit(1).truncationMode(.tail)
-                } else if on && translator.downloadConfiguration != nil {
-                    Text("正在準備翻譯的語言…")
+                Group {
+                    if case .failed(let reason) = translator.status {
+                        Text("翻譯暫時無法使用：\(reason)").lineLimit(1).truncationMode(.tail)
+                    } else if on && translator.downloadConfiguration != nil {
+                        Text("正在準備翻譯的語言…")
+                    }
                 }
-                TranslationMenu().foregroundStyle(.primary)
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                TranslationMenu().font(.callout)
             }
         }
-        .font(.callout)
-        .foregroundStyle(.secondary)
         .padding(.horizontal, 20)
-        .padding(.top, 10)
+        .padding(.top, 16)
         .frame(maxWidth: .infinity)
         // 語言還沒下載：打開開關時跳出系統的下載確認（design §106.3）
         .translationTask(translator.downloadConfiguration) { session in

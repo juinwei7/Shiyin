@@ -425,6 +425,11 @@ enum DebugControl {
             }
         case "translationdisplay":   // translationdisplay translationFirst|originalFirst|translationOnly
             if args.count > 1, TranslationDisplay(rawValue: args[1]) != nil { UserDefaults.standard.set(args[1], forKey: AppSettings.translationDisplayKey) }
+        case "translationmenu":   // translationmenu <x> <y>：在主視窗的這個位置打開「翻譯」選單（截圖用，design §106.8）
+            if let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true || $0.title == model.detail?.meeting.title }),
+               args.count > 2, let x = Double(args[1]), let y = Double(args[2]) {
+                FloatingMenuController.shared.show(TranslationMenu.entries(model), at: window.convertPoint(toScreen: NSPoint(x: x, y: window.frame.height - y)), from: window)
+            }
         case "translationoffer":   // translationoffer yes|no：按第一次問的提示列的「翻譯」「不用」
             model.setTranslation(args.count > 1 && args[1] == "yes")
         case "island":   // island hover on|off：等於滑鼠移到錄音島上、移開（design §57.3）
