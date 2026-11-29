@@ -2832,6 +2832,12 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 雙擊這一句的文字進編輯：可以選取的文字自己吃掉雙擊（選一個詞），`onTapGesture(count: 2)` 收不到（改之前就是這樣）。`View.onDoubleClick`（`TranscriptTab.swift`）同右鍵的做法：不接事件的透明 view＋app 層級的事件監看，只接沒按修飾鍵的第二下；第一下、拖曳選字照舊給文字。DEBUG：`mouseat doubleq <x> <y> <視窗> app`（雙擊排進事件佇列）。
 
 
+- **內容區的選單一律自己畫**（R105.5，2026-11-29）：
+  - `MenuEntry` 多 `.header(標題)`（段落的小灰字，跟列一樣高、字對齊項目的文字、不能選、鍵盤跳過）、`.toggle(標題, isOn:)`（開著打勾，取代選單裡的 `Toggle`）、`.choices([(值, 標題)], selected:)`（選到的打勾，取代 `Picker`）。
+  - `FloatingMenuDropdown`（下拉按鈕，取代內容區的 `Menu`、`Picker`）：內容加小的 `chevron.down`，按了在按鈕下面打開自己畫的選單；一般滑過才有 `primary` 6% 的底，`bordered` 一直有 6% 的底（滑過 10%），取代原本有底的下拉選擇器；顏色跟字同色，不用強調色；`name` 給輔助使用。右鍵一律 `floatingContextMenu`，不用 SwiftUI 的 `.contextMenu`。
+  - 範圍：會議頁（與會者「+N」、與會者的右鍵、範本・語言、加入文件、待確認的說話者）、錄音畫面（定時停止、麥克風、重點標記）、逐字稿（所有說話者、說話者的選單、分割的「後半句是」）、編輯會議的右鍵、側欄的篩選（排序、分組、有誰參加、範本）、人物、詞彙（排序、加到群組、右鍵）、提問（範圍、選單）、待確認（「是…」、回答）、播放條（速度）、紀錄的顯示方式。不改：工具列（錄音選項、匯出旁的箭頭、更多）、選單列小視窗、設定頁（照系統設定的樣子）。分段控制（原文／精簡）照舊。
+  - DEBUG：`dropdown <名字>` 打開畫面上名字相符的下拉按鈕（背景的測試版點不到按鈕）、`dropdown list <輸出.json>` 列出畫面上有哪些；選項用原本的 `floatpick`、`capturemenu`。
+
 ## 80. 彈窗、輸入框的共用樣子（R106）
 
 - 元件在 `Views/SheetStyle.swift`：`SheetHeader`（標題 title2 粗體、說明 body 灰字、右邊小字、右上角 ✕）、`SheetTextField`（單行、15 點、可以 `focusOnAppear`：等外面的 `onAppear` 填好字再給焦點，字才會全選）、`sheetFieldBox(focused:compact:)`（圓角 10、`primary` 4% 底、25% 細框，有焦點時 75%、1.5 點；compact 圓角 8、內距小一號）、`.textFieldStyle(.sheet)`／`.sheetCompact`（把 TextField 包進那個框，自己追蹤焦點，多行的也能用）、`SheetMenuField`（選單式的欄位，外框同輸入框、右邊上下箭頭）、`SheetDateField`（沒有框的 `NSDatePicker` 放進同一個框，右邊日曆按鈕打開月曆；系統的日期欄位自己有框，放進來會框中框）、`SheetFieldLabel`、`SheetPillButtonStyle(.primary|.secondary|.destructive, compact:)`（圓角 10、高 34；compact 圓角 8、高 26）、`sheetChrome(width:)`（內距 24、寬度）。

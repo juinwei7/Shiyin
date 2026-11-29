@@ -9,6 +9,8 @@ struct MenuEntry: Identifiable {
         case action(() -> Void)
         case submenu([MenuEntry])
         case divider
+        /// 段落的小灰字（「範本」「會議語言」），不能選
+        case header
     }
 
     let id = UUID()
@@ -31,7 +33,21 @@ struct MenuEntry: Identifiable {
 
     static var divider: MenuEntry { MenuEntry(kind: .divider) }
 
+    static func header(_ title: String) -> MenuEntry { MenuEntry(title: title, enabled: false, kind: .header) }
+
+    /// 開關（取代選單裡的 Toggle）：開著時打勾
+    static func toggle(_ title: String, isOn: Bool, enabled: Bool = true, _ set: @escaping (Bool) -> Void) -> MenuEntry {
+        .action(title, icon: isOn ? "checkmark" : nil, enabled: enabled) { set(!isOn) }
+    }
+
+    /// 單選（取代 Picker）：選到的那一項打勾
+    static func choices<Value: Equatable>(_ options: [(value: Value, title: String)], selected: Value,
+                                          _ pick: @escaping (Value) -> Void) -> [MenuEntry] {
+        options.map { option in .action(option.title, icon: option.value == selected ? "checkmark" : nil) { pick(option.value) } }
+    }
+
     var isDivider: Bool { if case .divider = kind { true } else { false } }
+    var isHeader: Bool { if case .header = kind { true } else { false } }
 }
 
 /// 開著的選單：一個透明的面板（不搶焦點，跟系統選單一樣主視窗照樣是作用中的），子選單畫在右邊、面板跟著變寬。
@@ -59,6 +75,7 @@ final class FloatingMenuController {
         func titles(_ entries: [MenuEntry], _ prefix: String) -> [String] {
             entries.flatMap { e -> [String] in
                 if e.isDivider { return [prefix + "——"] }
+                if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
                 let line = prefix + e.title + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "") + (e.enabled ? "" : "（停用）")   // l10n-skip
                 if case .submenu(let items) = e.kind { return [line] + titles(items, prefix + e.title + " ▸ ") }
                 return [line]
@@ -344,6 +361,15 @@ struct FloatingMenuView: View {
                 if entry.isDivider {
                     Rectangle().fill(Color.primary.opacity(0.1)).frame(height: 1)
                         .padding(.horizontal, 8).padding(.vertical, 4)
+                } else if entry.isHeader {
+                    // 段落的小灰字：跟列一樣高（子選單的位置照列數算），字對齊項目的文字
+                    Text(entry.title)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .padding(.leading, 9 + 18 + 10)
+                        .padding(.top, 4)
+                        .frame(height: FloatingMenuView.rowHeight, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
                 } else {
                     row(entry, highlighted: sub ? state.subHighlighted == index : (state.highlighted == index || state.openSubmenu == index))
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
@@ -405,6 +431,83 @@ struct MenuAnchor: NSViewRepresentable {
     }
     func updateNSView(_ view: NSView, context: Context) { box.view = view }
 }
+
+/// 下拉按鈕（取代內容區的 Menu、Picker，R105.5、design §79.5）：內容、小的 chevron，按了在下面打開自己畫的選單。
+/// 一般是滑過才有淡底；bordered 一直有淡底（取代原本有底的下拉選擇器，例如「所有說話者」）。不用強調色
+struct FloatingMenuDropdown<Content: View>: View {
+    /// 輔助使用唸的名字；DEBUG 的 `dropdown <名字>` 也用它找
+    let name: String
+    var bordered = false
+    var chevron = true
+    var help: String?
+    let entries: () -> [MenuEntry]
+    @ViewBuilder let content: () -> Content
+    @State private var box = MenuAnchorBox()
+    @State private var hovering = false
+
+    var body: some View {
+        Button { open() } label: {
+            HStack(spacing: 4) {
+                content()
+                if chevron {
+                    Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, bordered ? 10 : 6)
+            .padding(.vertical, bordered ? 5 : 3)
+            .background(Color.primary.opacity(bordered ? (hovering ? 0.1 : 0.06) : (hovering ? 0.06 : 0)), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .background(MenuAnchor(box: box))
+        }
+        .buttonStyle(.borderless)
+        .fixedSize()
+        .onHover { hovering = $0 }
+        .help(help ?? "")
+        .accessibilityLabel(Text(name))
+        #if DEBUG
+        .onAppear { FloatingMenuDropdownRegistry.shared.add(name, box: box, entries: entries) }
+        #endif
+    }
+
+    private func open() {
+        if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
+    }
+}
+
+extension FloatingMenuDropdown where Content == Label<Text, Image> {
+    /// 字加圖示的下拉按鈕
+    init(_ title: String, systemImage: String, bordered: Bool = false, help: String? = nil, entries: @escaping () -> [MenuEntry]) {
+        self.init(name: title, bordered: bordered, help: help, entries: entries) { Label(title, systemImage: systemImage) }
+    }
+}
+
+extension FloatingMenuDropdown where Content == Text {
+    /// 只有字的下拉按鈕（字寫目前的值，例如「所有說話者」）
+    init(_ title: String, name: String? = nil, bordered: Bool = false, help: String? = nil, entries: @escaping () -> [MenuEntry]) {
+        self.init(name: name ?? title, bordered: bordered, help: help, entries: entries) { Text(title) }
+    }
+}
+
+#if DEBUG
+/// DEBUG：`dropdown <名字>` 打開畫面上的下拉按鈕（背景的測試版點不到按鈕，design §79.5）
+@MainActor
+final class FloatingMenuDropdownRegistry {
+    static let shared = FloatingMenuDropdownRegistry()
+    private var items: [String: (box: MenuAnchorBox, entries: () -> [MenuEntry])] = [:]
+
+    func add(_ name: String, box: MenuAnchorBox, entries: @escaping () -> [MenuEntry]) { items[name] = (box, entries) }
+
+    var names: [String] { items.filter { $0.value.box.view?.window != nil }.keys.sorted() }
+
+    /// 名字完全相同的優先，不然是包含這個字的第一個（還在視窗裡的）
+    func open(_ name: String) -> Bool {
+        let alive = items.filter { $0.value.box.view?.window != nil }
+        guard let item = alive[name] ?? alive.first(where: { $0.key.contains(name) })?.value, let view = item.box.view else { return false }
+        FloatingMenuController.shared.show(item.entries(), below: view)
+        return true
+    }
+}
+#endif
 
 /// 有字的按鈕打開自己畫的選單，掛在按鈕下面（紀錄分頁的「版本紀錄」，design §89）；樣子同旁邊的「復原上一版」「編輯」
 struct FloatingMenuLabelButton: View {
