@@ -255,16 +255,18 @@ enum GoldenDump {
             var meeting = fx.meeting
             meeting.notes = fx.notes?.jsonString()
             w.text(dir + "ask-meeting-system.txt", AskPrompt.meetingSystem(l))
+            // 今天的日期（design §111）：fixtures 的 today
+            let today = f["today"] as? String ?? "2026-10-20"
             w.text(dir + "ask-meeting-prompt.txt", AskPrompt.meetingPrompt(meeting: meeting, notes: meeting.decodedNotes, lines: lines,
-                                                                           history: Array(fx.history.suffix(3)), question: fx.question))
+                                                                           history: Array(fx.history.suffix(3)), question: fx.question, today: today))
             w.text(dir + "ask-all-system.txt", AskPrompt.allSystem(l))
             let blocks = (f["askAllBlocks"] as? [Object] ?? []).map {
                 AskPrompt.MeetingBlock(id: Int64($0["id"] as? Int ?? 0), title: $0["title"] as? String ?? "", date: $0["date"] as? String ?? "",
                                        summary: $0["summary"] as? [String] ?? [], lines: $0["lines"] as? [String] ?? [])
             }
-            w.text(dir + "ask-all-prompt.txt", AskPrompt.allPrompt(l, blocks: blocks, question: f["askAllQuestion"] as? String ?? ""))
+            w.text(dir + "ask-all-prompt.txt", AskPrompt.allPrompt(l, blocks: blocks, question: f["askAllQuestion"] as? String ?? "", today: today))
             w.text(dir + "keywords-system.txt", AskPrompt.keywordsSystem(l))
-            w.text(dir + "keywords-prompt.txt", AskPrompt.keywordsPrompt(l, question: fx.question))
+            w.text(dir + "keywords-prompt.txt", AskPrompt.keywordsPrompt(l, question: fx.question, today: today))
 
             // 有參考文件時（design §39.3）：沒有文件的檔案不變（R61.5）
             if !fx.documents.isEmpty {
@@ -279,7 +281,7 @@ enum GoldenDump {
                 w.text(dir + "ask-meeting-system-documents.txt", AskPrompt.meetingSystem(l, documents: true))
                 w.text(dir + "ask-meeting-prompt-documents.txt", AskPrompt.meetingPrompt(
                     meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
-                    documents: texts))
+                    today: today, documents: texts))
             }
             // 有會議中的畫面時（design §83.5）：沒有畫面的檔案不變（R109.6）；跟參考文件同時有時規則的編號接下去
             if !fx.screens.isEmpty {
@@ -297,7 +299,7 @@ enum GoldenDump {
                 w.text(dir + "ask-meeting-system-screens.txt", AskPrompt.meetingSystem(l, screens: true))
                 w.text(dir + "ask-meeting-prompt-screens.txt", AskPrompt.meetingPrompt(
                     meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: Array(fx.history.suffix(3)), question: fx.question,
-                    screens: fx.screens))
+                    today: today, screens: fx.screens))
                 w.json(dir + "screen-image-labels.json", fx.screens.map { ScreenPrompt.imageLabel($0.at, language: l) })
             }
         }

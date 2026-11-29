@@ -4,6 +4,9 @@
     "": {
       "extractionState": "manual"
     },
+    " · %@": {
+      "extractionState": "manual"
+    },
     "## 問題描述": {
       "extractionState": "manual",
       "localizations": {
@@ -980,6 +983,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@：30 分钟没有人说话"
+          }
+        }
+      }
+    },
+    "%@～%@ 沒有會議，也找不到跟這個問題有關的會議。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@～%@ 没有会议，也找不到跟这个问题有关的会议。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There were no meetings from %@ to %@, and no meetings related to this question."
           }
         }
       }
@@ -4736,6 +4756,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用说明"
+          }
+        }
+      }
+    },
+    "來源": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sources"
           }
         }
       }
@@ -13019,6 +13056,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Split off a new meeting starting with the line at %@?"
+          }
+        }
+      }
+    },
+    "從 %@ 開始": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 %@ 开始"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starts at %@"
           }
         }
       }
@@ -30931,6 +30985,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Record Again…"
+          }
+        }
+      }
+    },
+    "重點": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重点"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Key points"
           }
         }
       }
