@@ -4010,16 +4010,16 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 Windows 的做法在 design-windows §11.68。取代 §103 的頁面排法（入口、設定頁、DEBUG 照舊）。
 
-- `GlossaryPage`：不再用 `Form`。`ScrollView` 裡最寬 760、靠左，左右內距 28、上 24。由上而下：
+- `GlossaryPage`：不再用 `Form`。`ScrollView` 裡最寬 1040（清單是分欄的格子，寬的視窗排到 4 欄；其他頁面是 760）、靠左，左右內距 28、上 24。由上而下：
   - 頁首：`Text("詞彙")`（`contentTitleFont(26)`、header）、`Spacer`、灰字「N 個詞」、`FloatingMenuDropdown`（`ellipsis`、不放 chevron，名字「更多」）：從檔案匯入…、匯出…（看著群組時「匯出「X」…」，沒有詞時停用）；看著群組時多分隔線、重新命名群組…、刪除群組…（紅）。下面一行說明（`.callout`、secondary）：`GlossaryPage.description` 改短成「系統名、產品名、人名的正確寫法。轉錄時當成提示，整理時也會參考。」（設定頁的入口共用）。視窗標題「詞彙」。
   - 找或新增的框（`GlossaryFindField`）：`sheetFieldBox`（§80 的輸入框：`primary` 4% 底、25% 框、焦點 75%），左邊 `magnifyingglass`，`TextField(axis: .vertical)`、`lineLimit(1...4)`（貼上好幾行時保留換行），提示字「找詞，或打新的詞按 Return 加入」。字就是 `query`：清單照它篩選（跟原本的搜尋一樣，不分大小寫的包含）。Return（`onSubmit`）：`AppModel.splitTerms(text)`（同 `addTerms` 切詞的規則）裡已經有的跳過，有新的就 `addTerms(新的, group:)`、清空框、捲到新加的第一個（只加一個時選到它；一次加好幾個時不選，整張清單變灰、跳出「已選 N 個」太重）；全部都已經有時不加、清空框、選到它們並捲過去、提示「已經有「X」」（`noticeMessage`，X 用詞彙表裡的寫法）。邏輯在 `Store/GlossaryFind.swift`（`glossaryFindHint`、`submitGlossaryFind`，DEBUG 也叫它）。框下面一行（框裡有字時才有，`.caption`、secondary）：只有新的「按 Return 加入「X」」或「按 Return 加入 N 個詞」，有已經有的再接「（已經有 K 個，會跳過）」，全部都有「已經有「X」，按 Return 選到它」。Esc 清空框。⌘F 讓框拿到焦點（同 §103）。
   - 群組那一排（`GlossaryToolbar`）：有群組時 `chip` 全部、未分類、每個群組（同 §100.3 的膠囊、右鍵照舊），最後一顆「＋」（`plus`，15 pt light、灰色，滑過淡底，說明「新增群組…」）；沒有群組時是 borderless 的「新增群組…」（還沒有詞時不放）。右邊排序的 `FloatingMenuDropdown`（字寫目前的排序，不加底）。原本選到群組時下一行的「X・N 個詞 重新命名… 刪除群組…」拿掉（在膠囊的右鍵和頁首的「⋯」）。
   - 選了兩個以上時這一排換成：「已選 N 個」、`FloatingMenuDropdown`「加到群組」、看著群組時「從「X」移出」、紅字「刪除…」、「取消」（同 Esc）。
   - 建議加入（有的時候）：卡片（`Color.cardFill`、`cardStroke`、圓角 12，同 §101 的紀錄卡片），小標題「建議加入」和原本那句說明，每列詞、灰字來源、右邊「忽略」「加入」。
-  - 清單：一張卡片（同上），每列高 34、左右內距 12，列和列之間 `Divider`（左邊縮 12）。列：詞（`.body`）、`Spacer`、群組名（灰字、`.callout`，好幾個用「、」接）、滑過或選到時 `FloatingMenuButton`（內容同右鍵）。選到的列 `primary` 11% 圓角 8 的底（同側欄），滑過 6%。沒有詞：卡片外一行灰字「還沒有詞彙。在上面的框打字按 Return 加入；用詞修正時勾選「加進詞彙表」也會加到這裡。」；篩選後沒有：「沒有含「X」的詞彙」（框下面那一行已經說按 Return 會加入）；這一組沒有：「這一組還沒有詞彙」。
+  - 清單：一張卡片（同上，內距 6），裡面自動分欄：卡片的寬度（`onGeometryChange`）每 190 pt 一欄，最少 1 欄、最多 4 欄；`rows = ceil(詞數 / 欄數)`，第 i 個詞在第 i / rows 欄、第 i % rows 列（先由上往下排滿一欄再換下一欄，同字典，照字母排序時好找）。每一格高 30、左右內距 10：詞（`.body`、一行、太長從尾巴截）、接著群組名（`.caption`、secondary，好幾個用「、」接，一行）、`Spacer`、滑過或選到時 `FloatingMenuButton`（內容同右鍵）。格子之間不畫分隔線。選到的格子 `primary` 11% 圓角 8 的底（同側欄），滑過 6%。（一欄的版本每列拉滿 760 寬，詞在左、群組在最右，中間一大片空白，2026-11-29 使用者要重新規劃。）
   - 公司的詞彙（`DisclosureGroup`，同現在）、轉錄提示（同現在）在清單下面。
-- 選取（`AppModel.glossarySelection`、`glossaryQuery`，換頁回來照舊；`@State anchor: Int64?`）：動作、「已選 N 個」只算列在清單上的（篩選掉的、刪掉的不算）。清單的 `ForEach` 和前一列的分隔線用同一份 `rows`（篩選後長度會變，另外讀會越界，驗證時當過一次）；選到的列前後的分隔線不畫。點一列（`onTapGesture`，這裡不是側欄的 List，§77 的坑不適用）讀 `NSApp.currentEvent`：`clickCount == 2` 就地改；⌘ 加入或拿掉；⇧ 從 anchor 選到這列（照目前列出的順序）；其他只選這一列。就地改：同現在（`TextField` 加 `sheetFieldBox(compact: true)`、Return 存、Esc 取消、改成已有的詞時合併）。
-- 鍵盤：清單（`focusable()`、`focusEffectDisabled()`，點一列時拿到焦點）：↑↓（`onKeyPress`）換選取（⇧ 加選）、Return 就地改（只選一個時）、Delete／⌘⌫（`onDeleteCommand`）刪除（一個直接刪，同原本的垃圾桶；好幾個要確認）、⌘A 選全部列出的、Esc 取消選取。
+- 選取（`AppModel.glossarySelection`、`glossaryQuery`，換頁回來照舊；`@State anchor: Int64?`）：動作、「已選 N 個」只算列在清單上的（篩選掉的、刪掉的不算）。清單的欄、格都從同一份 `rows`（這一輪要列的詞）切出來（篩選後長度會變，另外讀會越界，驗證時當過一次）。點一列（`onTapGesture`，這裡不是側欄的 List，§77 的坑不適用）讀 `NSApp.currentEvent`：`clickCount == 2` 就地改；⌘ 加入或拿掉；⇧ 從 anchor 選到這列（照目前列出的順序）；其他只選這一列。就地改：`TextField` 加 `sheetFieldBox(compact: true)`，放在那一格裡（格子窄，不放「取消」「儲存」按鈕）：Return 存、Esc 取消、點到別處（失去焦點）也存（同 Finder 改檔名）、改成已有的詞時合併。
+- 鍵盤：清單（`focusable()`、`focusEffectDisabled()`，點一格時拿到焦點）：↑↓（`onKeyPress`）照順序換選取（⇧ 加選）、←→ 換到隔壁欄的同一列（沒有就停在最後一個）、Return 就地改（只選一個時）、Delete／⌘⌫（`onDeleteCommand`）刪除（一個直接刪，同原本的垃圾桶；好幾個要確認）、⌘A 選全部列出的、Esc 取消選取。
 - 右鍵、「⋯」：右鍵的那一列在選取裡而且選了好幾個時是整組的選單：加到群組 ›、從「X」移出（看著群組時）、分隔線、刪除 N 個…（紅）；不然是那一列的選單（同現在：重新命名…、加到群組 ›、從「X」移出、刪除）。
 - 確認：刪除好幾個（「刪除 N 個詞彙？」「刪掉的詞不能復原。」「刪除」）、刪除群組（同現在的字）改成 `ConfirmRequest`／`ConfirmSheet`（§80），不用 `confirmationDialog`。
 - DEBUG：`glossaryselect <詞,…>`（選這幾個詞）、`glossaryfind <字>`（在框裡打字）、`glossaryfindsubmit`（按 Return）；`state` 的 `glossary` 多 `selection`、`find`、`findHint`。`dropdown 更多`、`dropdown 加到群組` 打開那兩個選單。
