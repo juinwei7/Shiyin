@@ -72,12 +72,12 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .recording:
             [String(localized: "錄音來源"), String(localized: "麥克風"), String(localized: "麥克風權限設定"), String(localized: "系統錄音權限設定"),
              String(localized: "偵測到線上會議時提醒錄音"), String(localized: "會議結束時自動停止錄音"), String(localized: "在螢幕上方顯示錄音島"),
-             String(localized: "提醒與快捷鍵"), "Zoom", "Teams", "Google Meet"]
+             String(localized: "提醒與快捷鍵"), String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
         case .transcription:
             [String(localized: "正式轉錄"), String(localized: "轉錄時辨識說話者"), String(localized: "說話者辨識的模型"),
              String(localized: "轉錄前消除喇叭的回音"),
              String(localized: "錄音中顯示即時逐字稿"), String(localized: "預設會議語言"), String(localized: "中文的字"),
-             String(localized: "自動偵測會議語言"), "Breeze", "Qwen", "Whisper", "Nemotron"]
+             String(localized: "自動偵測會議語言"), String(localized: "翻譯"), String(localized: "顯示方式"), "Breeze", "Qwen", "Whisper", "Nemotron"]
         case .models:
             [String(localized: "模型"), String(localized: "儲存空間"), String(localized: "資料位置"),
              String(localized: "轉錄完成後把錄音壓縮成 m4a（約每小時 10～30 MB）"), "Breeze", "Qwen", "Whisper"]
@@ -1112,6 +1112,8 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.recordSourceKey) private var source = "mic"
     @AppStorage(AppSettings.inputDeviceKey) private var device = ""
     @AppStorage(AppSettings.liveTranscriptionKey) private var live = true
+    @AppStorage(AppSettings.liveTranslationKey) private var translating = false
+    @AppStorage(AppSettings.translationDisplayKey) private var translationDisplay: TranslationDisplay = .translationFirst
     @AppStorage(AppSettings.autoDetectLanguageKey) private var autoDetect = true
     @AppStorage(AppSettings.chineseScriptKey) private var chineseScript = AppSettings.defaultChineseScript
     @AppStorage(AppSettings.diarizeKey) private var diarize = true
@@ -1285,6 +1287,15 @@ struct RecordingSettings: View {
                 }
             }
             Text("開始錄音後聽約 10 秒，判斷是哪一種語言（\(MeetingLanguage.uiNames(MeetingLanguage.detectable))）；跟會議語言不同而且有把握時會自動切換，錄音畫面可以改回來。需要 60 MB 的語言偵測模型。")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        // 翻譯（R132、design §106.2）：同錄音畫面、會議頁的「翻譯」選單
+        Section(MeetingLanguage.ui(zh: "翻譯", en: "Translation")) {
+            Toggle("外語會議翻譯成\(LiveTranslator.targetName)", isOn: Binding(get: { translating }, set: { model.setTranslation($0) }))
+            Picker("顯示方式", selection: $translationDisplay) {
+                ForEach(TranslationDisplay.allCases) { Text($0.label).tag($0) }
+            }
+            Text("會議語言跟介面語言不同時，錄音中的即時逐字稿、字幕視窗和會議頁的逐字稿都翻成\(LiveTranslator.targetName)。用這台 Mac 內建的翻譯，不會送出去；粵語沒有系統翻譯。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -278,7 +278,7 @@ struct TranscriptTab: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-            .frame(maxWidth: 360)
+            .frame(minWidth: 150, maxWidth: 360)
             // ⌘F 聚焦搜尋框（design §9.4）
             Button("搜尋") { searchFocused = true }
                 .keyboardShortcut("f")
@@ -316,27 +316,41 @@ struct TranscriptTab: View {
             .fixedSize()
             .disabled(detail.segments.isEmpty)
             .help("精簡：用整理工具去掉贅字、重複和改口的版本；播放、搜尋、匯出照舊用原文")
-            Spacer()
-            if detail.segments.contains(where: \.lowConfidence) {
-                Label("琥珀色是辨識信心低的段落", systemImage: "circle.fill")
-                    .labelStyle(SmallDotLabelStyle())
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            // 放不下時先收起琥珀色的說明（段落上的滑鼠提示照樣有），再讓「翻譯」只留圖示
+            ViewThatFits(in: .horizontal) {
+                trailingTools(legend: true, compact: false)
+                trailingTools(legend: false, compact: false)
+                trailingTools(legend: false, compact: true)
             }
-            if canTranslate {
-                translationStatus
-                TranslationMenu()
-            }
-            Button("用詞修正…") { showReplace = true }
-                // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄
-                .disabled(detail.segments.isEmpty || model.detailStatus?.isActive == true)
-                .help("把逐字稿和會議紀錄裡的同一個詞一起改掉")
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
     }
 
     /// 翻譯的進度、失敗（design §106.6）：翻完就收起
+    /// 上方那一列右邊：琥珀色的說明、翻譯、用詞修正
+    private func trailingTools(legend: Bool, compact: Bool) -> some View {
+        HStack(spacing: 10) {
+            if legend && detail.segments.contains(where: \.lowConfidence) {
+                Label("琥珀色是辨識信心低的段落", systemImage: "circle.fill")
+                    .labelStyle(SmallDotLabelStyle())
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            if canTranslate {
+                translationStatus.fixedSize()
+                TranslationMenu(iconOnly: compact)
+            }
+            Button("用詞修正…") { showReplace = true }
+                // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄
+                .disabled(detail.segments.isEmpty || model.detailStatus?.isActive == true)
+                .help("把逐字稿和會議紀錄裡的同一個詞一起改掉")
+                .fixedSize()
+        }
+    }
+
     @ViewBuilder private var translationStatus: some View {
         let t = model.transcriptTranslation
         if translateOn, t.meetingId == detail.meeting.id {

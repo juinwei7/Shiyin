@@ -3862,8 +3862,9 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 106.4 錄音畫面（`RecordingView`）
 
-- 即時逐字稿上方一列（`LiveTranscriptHeader`）：左邊灰字「即時逐字稿」（`.callout`、secondary）；右邊能翻時是 `TranslationMenu`，下載中、失敗的一行字在它左邊。
-- `TranslationMenu`（錄音畫面、會議頁共用）：`Menu`（`.borderlessButton`、`menuIndicator` 留著），標題 `Label`（`translate` 圖示，跟字同色）：關著寫「翻譯」，開著寫「翻譯成中文」（目標語言名稱用介面語言）。內容：`Toggle("翻譯成中文")`、分隔線、`Picker("顯示方式")`（inline：翻譯在上、原文在上、只看翻譯）。設開關時 `liveTranslationAsked = true`。
+- 即時逐字稿上方一列（`LiveTranscriptHeader`）：左邊標題「即時逐字稿」（`.songti(16)`，同右邊的「我的筆記」，兩欄的標題對齊）；右邊能翻時是 `TranslationMenu`，下載中、失敗的一行字（`.callout`、secondary）在它左邊。
+- `TranslationMenu`（錄音畫面、會議頁共用）：自己畫的選單（§79，同「版本紀錄」的 `FloatingMenuLabelButton`），按鈕是 `translate` 圖示、字、小的 `chevron.down`，滑過時 `primary` 6% 的圓角底；開著時字是 primary、關著是 secondary（不用強調色）；關著寫「翻譯」，開著寫「翻譯成中文」（目標語言名稱用介面語言）；`iconOnly` 時不放字。內容（`TranslationMenu.entries`）：「翻譯成中文」（開著時打勾）、分隔線、翻譯在上／原文在上／只看翻譯（選到的打勾）。設開關時 `liveTranslationAsked = true`。
+- 設定 → 轉錄的最下面一段「翻譯」：`Toggle("外語會議翻譯成中文")`（同一個 `liveTranslation`，經過 `setTranslation`）、`Picker("顯示方式")`、說明（會議語言跟介面語言不同時錄音中、字幕、會議頁都翻；本機翻、不送出去；粵語沒有）。設定的搜尋：轉錄頁加「翻譯」「顯示方式」，錄音頁加「字幕」。
 - 每一行（`LiveLineView`）：
   - 翻譯在上：第一行譯文（一般的字、primary），下面原文（`.callout`、secondary）；還沒有譯文時原文用一般的樣子，譯文來了再換。
   - 原文在上：原文一般的字，下面譯文（`.callout`、secondary）。
@@ -3885,7 +3886,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 106.6 會議頁的逐字稿（`Store/TranscriptTranslation.swift`，D222）
 
-- 逐字稿上方那一列（`searchBar`）「用詞修正…」左邊放 `TranslationMenu`，只在這場的會議語言能翻時有。開著時譯文跟著每一段（`row(segment)`、精簡版的每一行），排法同 §106.4；編輯中的那一段只有原文。
+- 逐字稿上方那一列（`searchBar`）「用詞修正…」左邊放 `TranslationMenu`，只在這場的會議語言能翻時有。那一列右邊用 `ViewThatFits`：放不下時先收起「琥珀色是辨識信心低的段落」（段落上的滑鼠提示照樣有），再讓 `TranslationMenu` 只留圖示；搜尋框最小 150、「用詞修正…」不截斷（960 寬的視窗驗過）。開著時譯文跟著每一段（`row(segment)`、精簡版的每一行），排法同 §106.4；編輯中的那一段只有原文。
 - `TranscriptTranslation`（`@MainActor`、`@Observable`，`AppModel.transcriptTranslation`，換會議就換一份）：`meetingId`、`texts: [String: String]`（原文 → 譯文）、`done`、`total`、`status`（同 `LiveTranslator`）。
 - 快取：`SHIYIN_HOME/translations/<會議 id>-<目標語言>.json`（`{"version": 1, "source": "en", "target": "zh-Hant", "items": {"原文": "譯文"}}`），用原文當鍵，所以改過的段落自然重翻、精簡版也能用同一份。永久刪除會議時刪掉 `translations/<id>-*.json`；移到垃圾桶不刪。
 - 翻譯：開關打開、看這場時，把顯示中的那一份（原文或精簡）裡快取沒有的文字照順序排隊，`TranslationSession.translations(from:)` 一次 20 段，每批翻完更新 `texts`（一批改一次）、寫回快取檔（每批覆寫整份，寫到暫存檔再搬過去）。上方那一列 `TranslationMenu` 左邊顯示「正在翻譯 40%」（`done`／`total`），翻完就收起。換會議、關掉開關時取消。
