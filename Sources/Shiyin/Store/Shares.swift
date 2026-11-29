@@ -354,6 +354,8 @@ extension AppModel {
         NSApp.activate()
         do {
             let summary = try await EnterpriseShares.summary(link)
+            // 只能看（R137.2）：不匯入，改開「從連結匯入」，那裡的按鈕是「在網頁上看」
+            if summary.viewOnly { showLinkImport(url.absoluteString); return }
             if ((try? db.meetingsFromShare(link.id)) ?? []).isEmpty {
                 let alert = NSAlert()
                 alert.messageText = Self.linkImportQuestion(summary)

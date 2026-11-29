@@ -213,7 +213,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
 
     /// <summary>企業伺服器專用的 HttpClient（M§36.2、D126）：不跟著轉址。跟著 307、308 轉到別的主機時，
     /// Authorization 會拿掉，但 body（refresh token、錄音、逐字稿）照樣送過去。下載模型、更新用的共用 HttpClient 不變。
-    /// 標頭用 UTF-8 送：連結的密碼（X-Shiyin-Share-Password，R137.1）可能有中文，預設只收 ASCII（送出時丟例外）</summary>
+    /// 標頭用 UTF-8 送（保險；連結的密碼已經是百分比編碼的 ASCII，M§109.2）：預設只收 ASCII，有非 ASCII 的標頭送出時丟例外</summary>
     public static HttpClient NoRedirectClient() =>
         new(new SocketsHttpHandler { AllowAutoRedirect = false, RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8 }) { Timeout = TimeSpan.FromMinutes(20) };
 

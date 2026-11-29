@@ -22,6 +22,8 @@ struct OpenAICompatibleAPI: LLMBackend {
     var plainServerErrors = false
     /// 企業伺服器用不跟著轉址的連線（design §36.2、D126）
     var session: URLSession = .shared
+    /// 每次送出時另外帶的標頭（拾音雲端的工作區，design §109.2）
+    var extraHeaders: (@MainActor () -> [String: String])? = nil
 
     /// 設定裡的網址；DEBUG 建置可以用 llmurl 取代
     @MainActor
@@ -120,6 +122,7 @@ struct OpenAICompatibleAPI: LLMBackend {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
         if self.key != nil { EnterpriseServer.addLanguage(&request) }
+        if let extraHeaders { for (name, value) in await extraHeaders() { request.setValue(value, forHTTPHeaderField: name) } }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return try await APIRequest.fetch(request, provider: provider, session: session)

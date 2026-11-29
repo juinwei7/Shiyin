@@ -59,8 +59,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(status, {"error": {"kind": kind, "message": message, **extra}})
 
     def body(self):
-        length = int(self.headers.get("Content-Length") or 0)
-        return self.rfile.read(length) if length else b""
+        """請求的內容：route 一開始就讀完（提早回錯誤時沒讀的內容會留在連線裡，下一個請求就解析錯了）"""
+        return self.request_body
 
     def json(self):
         try:
@@ -81,6 +81,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self): self.route()
 
     def route(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        self.request_body = self.rfile.read(length) if length else b""
         url = urllib.parse.urlsplit(self.path)
         path, query = url.path, urllib.parse.parse_qs(url.query)
         with lock:
@@ -225,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
         if link["access"] in ("company", "team") and user is None:
             return self.error(401, "unauthorized", "要先登入")
         if link["access"] == "password":
-            given = self.headers.get("X-Shiyin-Share-Password")
+            given = urllib.parse.unquote(self.headers.get("X-Shiyin-Share-Password") or "")   # UTF-8 的百分比編碼（design §109.2）
             if not given:
                 return self.error(403, "password_required", "這個連結要密碼")
             if given != link["password"]:

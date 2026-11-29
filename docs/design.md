@@ -3913,7 +3913,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
   - `info.sharing` 多 `"linkAccess": ["company", "password", "public"]`（這台伺服器現在允許的連結權限：`company` 公司裡登入的人、`team` 團隊裡的人、`password` 知道連結和密碼的人、`public` 知道連結的任何人）、`"viewOnly": true`（支援只能看）。沒有 `linkAccess` 的舊伺服器當成 `["company"]`，`publicLinks` 是 true 時加 `public`；沒有 `viewOnly` 就不顯示那個開關。
   - `POST /api/v1/shares`、`…/versions` 的本體多 `"viewOnly": false`；`PATCH /api/v1/shares/<id>` 可以帶 `{"viewOnly": true}`；詳情（`GET`／`PATCH` 的回應）、`shared-with-me` 每一筆、`summary`、`share-links` 多 `"viewOnly"`。
   - `POST /api/v1/shares/<id>/link`：`{"access": "password", "password": "…"}`（4～64 個字）。換成 `password` 時一定要帶 `password`；已經是 `password` 時再帶 `password` 是改密碼（網址不變）；換成別的權限時伺服器刪掉密碼。回應、詳情的 `link` 不含密碼。
-  - 用連結存取（`summary`、`package`、`imported`、`share-links`）時，`password` 的連結要帶標頭 `X-Shiyin-Share-Password: <密碼>`：沒帶 403 `password_required`、不對 403 `wrong_password`（算一次猜錯，同 `?t=` 的 429）。分享者、名單上的人用自己的登入（Bearer）不用密碼。
+  - 用連結存取（`summary`、`package`、`imported`、`share-links`）時，`password` 的連結要帶標頭 `X-Shiyin-Share-Password: <密碼>`（值是密碼的 UTF-8 百分比編碼，英數和 `-._~` 不編碼；伺服器先解碼再比對。標頭只能放 ASCII，中文密碼直接放會被讀成亂碼）：沒帶 403 `password_required`、不對 403 `wrong_password`（算一次猜錯，同 `?t=` 的 429）。分享者、名單上的人用自己的登入（Bearer）不用密碼。
   - `viewOnly` 的分享：`package` 對分享者以外一律 403 `view_only`；網頁版沒有下載、用拾音打開，錄音照樣能在網頁播。
 - 舊的伺服器沒有 `account`、`linkAccess`、`viewOnly`：app 不顯示方案、密碼、只能看。
 
