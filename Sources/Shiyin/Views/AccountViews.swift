@@ -117,9 +117,7 @@ struct AccountChooser: View {
                 EmptyView()
             } below: {
                 HStack(spacing: 8) {
-                    TextField("網址", text: $signIn.companyURL, prompt: Text(verbatim: "https://shiyin.example.com"))
-                        .textFieldStyle(.sheetCompact)
-                        .onSubmit { start(.company) }
+                    SheetCompactField(placeholder: "https://shiyin.example.com", text: $signIn.companyURL) { start(.company) }  // l10n-skip
                         .disabled(signIn.busy != nil)
                     signInButton(.company, title: String(localized: "登入"))
                         .disabled(signIn.companyURL.trimmingCharacters(in: .whitespaces).isEmpty && signIn.busy == nil)
