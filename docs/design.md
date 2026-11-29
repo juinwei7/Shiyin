@@ -3855,7 +3855,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - `@MainActor final class LiveTranslator`（`@Observable`）：`translations: [UUID: String]`（`LiveLine.id` → 譯文），只在一句翻完時改一次；`volatile: (source: String, text: String)?`（辨識中那一行的譯文，R132.4）；`status: unavailable | idle | needsDownload | ready | failed(String)`。
 - 開始（錄音開始、開關打開、會議語言自動切換時，R16）：`LanguageAvailability().status(from:to:)`：`.installed` → `TranslationSession(installedSource:target:)`；`.supported` → `status = .needsDownload`（見下）；`.unsupported` → 不出現入口。
 - 定稿的句子（`Recorder` 加一行 `liveLines` 時）丟進佇列，一個 `Task` 照順序 `session.translate(line.text)`；同時最多排 30 句，跟不上時丟掉最舊的還沒翻的，不擋錄音。
-- 辨識中那一行（R132.4）：`noteVolatile(text)` 在 `volatileText` 變了時叫；等 0.6 秒沒再變，而且定稿的佇列是空的，才翻這一份（佇列優先）；翻完時 `volatileText` 已經不是開頭相同的那一份就丟掉。新的一句定稿時清掉 `volatile`。`volatile` 最多每 0.6 秒改一次（不是一直在變的值）。
+- 辨識中那一行（R132.4）：`noteVolatile(text)` 在 `volatileText` 變了時叫；離上次送出滿 0.8 秒就翻最新的那一份（一直在說話時字一直在變，等「停下來」會等不到），定稿的佇列優先；翻完時已經有新的一句定稿就丟掉。新的一句定稿時清掉 `volatile`。`volatile` 最多每 0.8 秒改一次（不是一直在變的值）。
 - 失敗（`TranslationError`）時 `status = .failed`，選單旁一行灰字「翻譯暫時無法使用：<原因>」，不再送。
 - 下載：錄音畫面掛 `.translationTask(configuration)`；`needsDownload` 而且開關打開時給 configuration，閉包裡 `try await session.prepareTranslation()`（系統跳出下載確認），成功後改用 `TranslationSession(installedSource:target:)`，使用者取消就把開關關掉。
 - 錄音結束、開關關掉：取消 Task、清掉 `translations`、`volatile`。不寫資料庫、不寫 log 的內容（N7）。
@@ -3880,7 +3880,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 內容（`SubtitleView`）：黑色 72% 不透明、圓角 14 的底，內距 14×18；白字。放最新的句子（定稿的最後兩句加辨識中的那一句，放不下的從上面截掉，最新的在最下面）；每句照顯示方式：主要的那一行 `subtitleFontSize`，次要的那一行 0.62 倍、白色 60%；只看翻譯只放譯文。不翻譯（中文會議、翻譯關著）時是即時逐字稿原文。還沒有字時灰字「等有人說話…」。
 - 滑過時（真的滑鼠）右上角出現「A−」「A+」「✕」（白色 70%、24 pt 的圓形按鈕）：調字的大小（每次 2）、關掉（`subtitleWindow = false`）。
 - `SubtitleView` 只看 `recorder.liveLines`、`volatileText`、`LiveTranslator` 的 `translations`、`volatile`；在自己的視窗裡，主視窗不會跟著重排。
-- 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消，設定 `bookmarkHotKey` 關掉時也不註冊；設定頁那一行的說明加 ⌃⌥⌘T）。
+- 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消；設定頁截圖快捷鍵下面一行「錄音中按 ⌃⌥⌘T 打開或收起字幕視窗（在其他 app 裡也能用）」，`subtitleHotKey` 預設開）。
+- 翻譯和字幕跟著錄音走、不跟著畫面（`Store/LiveTranslation.swift`）：`recorder.onStarted` 開始翻譯、照 `subtitleWindow` 打開字幕；`onLiveFinal` 排新的句子；`onVolatileText` 叫 `noteVolatile`；`onLanguageChange` 用新的語言重新開始；錄音結束時停。開關一律經過 `AppModel.setTranslation`。主視窗關掉、在看別場會議時字幕照樣有翻譯；錄音畫面只放語言下載的 `translationTask`。
 
 ### 106.6 會議頁的逐字稿（`Store/TranscriptTranslation.swift`，D222）
 

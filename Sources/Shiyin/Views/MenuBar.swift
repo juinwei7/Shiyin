@@ -72,6 +72,9 @@ struct MenuBarContent: View {
                 .menuStyle(.borderlessButton)
                 .controlSize(.small)
                 .fixedSize()
+                // 字幕視窗（R132.7、design §106.5）
+                Toggle("字幕視窗（\(GlobalHotKey.subtitleDisplay)）", isOn: Binding(get: { model.subtitlesVisible }, set: { model.setSubtitles($0) }))
+                    .controlSize(.small)
                 if recorder.hasMic {
                     if recorder.micPaused {
                         Label("麥克風已暫停", systemImage: "mic.slash").font(.caption).foregroundStyle(.secondary)

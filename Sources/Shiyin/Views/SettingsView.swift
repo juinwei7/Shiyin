@@ -1124,6 +1124,7 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.idleStopKey) private var idleStop = true
     @AppStorage(AppSettings.bookmarkHotKeyKey) private var bookmarkHotKey = true
     @AppStorage(AppSettings.screenshotHotKeyKey) private var screenshotHotKey = true
+    @AppStorage(AppSettings.subtitleHotKeyKey) private var subtitleHotKey = true
     @State private var mutedApps: [String] = []
     @State private var hotKeyFailed = false
 
@@ -1204,6 +1205,11 @@ struct RecordingSettings: View {
             Toggle("錄音中按 \(GlobalHotKey.screenshotDisplay) 截圖（在其他 app 裡也能用）", isOn: $screenshotHotKey)
                 .onChange(of: screenshotHotKey) { _, enabled in
                     GlobalHotKey.shared.setScreenshotEnabled(enabled && model.recorder.isRecording)
+                }
+            // 字幕視窗（R132.7、design §106.5）
+            Toggle("錄音中按 \(GlobalHotKey.subtitleDisplay) 打開或收起字幕視窗（在其他 app 裡也能用）", isOn: $subtitleHotKey)
+                .onChange(of: subtitleHotKey) { _, enabled in
+                    GlobalHotKey.shared.setSubtitleEnabled(enabled && model.recorder.isRecording)
                 }
             if screenshotHotKey && model.recorder.isRecording && !GlobalHotKey.shared.isScreenshotRegistered {
                 Text("這組按鍵被別的 app 佔用了，可以用錄音島或錄音畫面上的「截圖」。")

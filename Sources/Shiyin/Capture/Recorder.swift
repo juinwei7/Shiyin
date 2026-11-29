@@ -191,6 +191,8 @@ final class Recorder {
     @ObservationIgnored var onLiveFinal: ((Int64, Double, Double, String) -> Void)?
     /// 錄音中換了會議語言（自動偵測或改回），要更新資料庫
     @ObservationIgnored var onLanguageChange: ((Int64, MeetingLanguage) -> Void)?
+    /// 辨識中的字變了（即時翻譯先翻這一行，design §106.3）
+    @ObservationIgnored var onVolatileText: ((String) -> Void)?
     @ObservationIgnored private let tap = MixTap()
     @ObservationIgnored private var writer: RecordingWriter?
     @ObservationIgnored private var sources: [Int: AudioSource] = [:]   // 聲道 → 音源
@@ -256,6 +258,7 @@ final class Recorder {
     func injectLive(final text: String?, volatile: String) {
         if let text { liveLines.append(LiveLine(start: elapsed, end: elapsed, text: text)) }
         volatileText = volatile
+        onVolatileText?(volatile)
     }
 
     /// 只在 DEBUG：用音訊檔當麥克風，驗證錄音流程（speed 是倍速）。systemOnly：當成只錄電腦聲音（一個聲道，design §35.1）
@@ -591,6 +594,7 @@ final class Recorder {
             let text = AppSettings.script(text, for: self.language)
             if !text.isEmpty && text != self.volatileText { self.liveHeard() }
             self.volatileText = text
+            self.onVolatileText?(text)
         }
         // 中途重新開始時，新的辨識從 0 秒算，要加上接上音訊時已經錄了多久
         let offset = LiveOffset()
