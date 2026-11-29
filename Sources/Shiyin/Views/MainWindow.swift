@@ -28,6 +28,7 @@ struct RootView: View {
             .sheet(isPresented: $model.showImportSheet) { ImportSheet(urls: model.pendingImport) }
             .sheet(isPresented: $model.showExportSheet) { ExportSheet() }
             .sheet(item: $model.shareTarget) { ShareSheet(meetingId: $0.meetingId, startWithEmail: $0.email) }
+            .sheet(item: $model.linkImport, onDismiss: { model.linkImport = nil }) { ImportLinkSheet(state: $0) }
             .sheet(isPresented: $model.showRediarizeSheet) { RediarizeSheet() }
             .sheet(isPresented: $model.showStopTimerSheet) { StopTimerSheet() }
             .alert("出了一點問題", isPresented: Binding(get: { model.errorMessage != nil },
@@ -304,12 +305,20 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                     .disabled(model.trash.isEmpty)
                 } else {
-                    Button { model.showFileImporter = true } label: {
+                    // 點字＝匯入檔案；旁邊的箭頭還有「從連結匯入…」（R135）
+                    Menu {
+                        Button("匯入錄音或檔案…") { model.showFileImporter = true }
+                        Button("從連結匯入…") { model.showLinkImport() }
+                    } label: {
                         Label("匯入", systemImage: "square.and.arrow.down")
+                    } primaryAction: {
+                        model.showFileImporter = true
                     }
-                    .buttonStyle(.borderless)
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                     .foregroundStyle(.secondary)
-                    .help("匯入錄音、影片、逐字稿或 .shiyin 封包（⌘O）")
+                    .tint(.secondary)
+                    .help("匯入錄音、影片、逐字稿或 .shiyin 封包（⌘O）；箭頭裡可以貼上分享的網址（⇧⌘O）")
                 }
             }
             .font(.callout)

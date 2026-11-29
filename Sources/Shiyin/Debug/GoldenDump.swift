@@ -943,6 +943,15 @@ enum GoldenDump {
                 let link = URL(string: input).flatMap(EnterpriseShares.parseShareLink)
                 return ["input": input, "link": link.map { ["server": $0.server.absoluteString, "id": $0.id, "token": optional($0.token)] as Object } ?? NSNull()]
             },
+            // 貼上的網址（R135）：認得的種類、伺服器、id、代碼
+            "pastedLinks": (c["pastedLinks"] as? [String] ?? []).map { input -> Object in
+                let link: Any = switch EnterpriseShares.parsePastedLink(input) {
+                case .share(let l): ["kind": "share", "server": l.server.absoluteString, "id": l.id, "token": optional(l.token)] as Object
+                case .code(let server, let token): ["kind": "code", "server": server.absoluteString, "id": NSNull(), "token": token] as Object
+                case nil: NSNull()
+                }
+                return ["input": input, "link": link]
+            },
         ] as Object)
     }
 

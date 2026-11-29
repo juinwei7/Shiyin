@@ -41,7 +41,11 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         public string Title => Meeting is { Title.Length: > 0 } m ? m.Title : L.T("未命名的會議");
     }
 
-    public sealed record Summary(Person From, MeetingInfo? Meeting, Contents Contents, long Bytes, int Version, string? ExpiresAt);
+    public sealed record Summary(Person From, MeetingInfo? Meeting, Contents Contents, long Bytes, int Version, string? ExpiresAt)
+    {
+        /// <summary>沒有標題時是「未命名的會議」</summary>
+        public string Title => Meeting is { Title.Length: > 0 } m ? m.Title : L.T("未命名的會議");
+    }
 
     /// <summary>shiyin://share?server=…&amp;id=…&amp;t=…（網頁的「用拾音打開」，R125.6）</summary>
     public sealed record ShareLink(Uri Server, string Id, string? Token);
@@ -178,6 +182,65 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         if (First("server") is not { } serverText || EnterpriseServer.Normalized(serverText, allowLocalHttp) is not { } serverUrl) return null;
         if (First("id") is not { Length: 32 } id || !id.All(IsHex)) return null;
         return new ShareLink(serverUrl, id.ToLowerInvariant(), First("t") is { Length: > 0 } token ? token : null);
+    }
+
+    /// <summary>貼進「從連結匯入」的網址（R135、M§99.4）：Share 是已經知道是哪一場（shiyin://share、通知信的 /shares/&lt;id&gt;）；
+    /// Token 不是 null 而 Share 是 null 時是網頁的 /s/&lt;代碼&gt;，要先問伺服器是哪一場（share-links）</summary>
+    public sealed record PastedLink(Uri Server, ShareLink? Share, string? Token);
+
+    /// <summary>在文字裡找第一個認得的分享網址（整段訊息貼進來也可以）；認不得是 null。規則同 Mac 的 parsePastedLink</summary>
+    public static PastedLink? ParsePastedLink(string text, bool allowLocalHttp = false)
+    {
+        foreach (var candidate in UrlCandidates(text))
+        {
+            if (candidate.StartsWith("shiyin://", StringComparison.OrdinalIgnoreCase))
+            {
+                if (ParseShareLink(candidate, allowLocalHttp) is { } link) return new PastedLink(link.Server, link, null);
+            }
+            else if (ParseWebLink(candidate, allowLocalHttp) is { } web) return web;
+        }
+        return null;
+    }
+
+    /// <summary>文字裡 https://、http://、shiyin:// 開頭（不分大小寫）的每一段：遇到空白、不是 ASCII、引號、括號就斷，尾巴的 .,;:!? 去掉</summary>
+    public static List<string> UrlCandidates(string text)
+    {
+        const string stops = "\"'<>()[]{}\\^`|";
+        bool Starts(int i) => new[] { "https://", "http://", "shiyin://" }.Any(s => string.Compare(text, i, s, 0, s.Length, StringComparison.OrdinalIgnoreCase) == 0
+                                                                             && text.AsSpan(i, Math.Min(s.Length, text.Length - i)).ToString().All(char.IsAscii));
+        var found = new List<string>();
+        var i = 0;
+        while (i < text.Length)
+        {
+            if (!Starts(i)) { i++; continue; }
+            var j = i;
+            while (j < text.Length && text[j] is >= '\x21' and <= '\x7E' && !stops.Contains(text[j])) j++;
+            var end = j;
+            while (end > i && ".,;:!?".Contains(text[end - 1])) end--;
+            found.Add(text[i..end]);
+            i = j;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// 網頁的網址：路徑最後是 /s/&lt;代碼&gt;（16～128 個 A-Za-z0-9_-）或 /shares/&lt;32 位十六進位&gt;；伺服器是前面那一段（連 publicUrl 的路徑），
+    /// 照 EnterpriseServer.Normalized 檢查（Uri 會把 scheme、主機轉小寫、拿掉預設的連接埠，同 Mac）
+    /// </summary>
+    static PastedLink? ParseWebLink(string text, bool allowLocalHttp)
+    {
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var url) || url.Scheme is not ("https" or "http")) return null;
+        var segments = url.AbsolutePath.Split('/').ToList();
+        if (segments.Count > 1 && segments[^1].Length == 0) segments.RemoveAt(segments.Count - 1);
+        if (segments.Count < 3) return null;
+        var last = segments[^1];
+        var kind = segments[^2].ToLowerInvariant();
+        var isToken = last.Length is >= 16 and <= 128 && last.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-');
+        var isId = last.Length == 32 && last.All(IsHex);
+        if (!(kind == "s" && isToken) && !(kind == "shares" && isId)) return null;
+        var prefix = string.Join('/', segments.Take(segments.Count - 2));
+        if (EnterpriseServer.Normalized(url.GetLeftPart(UriPartial.Authority) + prefix, allowLocalHttp) is not { } server) return null;
+        return kind == "s" ? new PastedLink(server, null, last) : new PastedLink(server, new ShareLink(server, last.ToLowerInvariant(), null), null);
     }
 
     static string Unescape(string text)
@@ -337,6 +400,19 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         var response = await LinkRequest(link, HttpMethod.Get, $"api/v1/shares/{link.Id}/summary", timeout: TimeSpan.FromSeconds(20), cancel: cancel);
         if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text);
         return ParseSummary(ParseBody(response.Body)) ?? throw BadResponse();
+    }
+
+    /// <summary>貼上的網址換成分享和摘要（R135）：網頁的代碼先問 share-links 是哪一場。舊的伺服器沒有這個端點（沒有 JSON 錯誤的 404）</summary>
+    public async Task<(ShareLink Link, Summary Summary)> Resolve(PastedLink pasted, CancellationToken cancel = default)
+    {
+        if (pasted.Share is { } known) return (known, await GetSummary(known, cancel));
+        var response = await LinkRequest(new ShareLink(pasted.Server, "", null), HttpMethod.Get, $"api/v1/share-links/{pasted.Token}", timeout: TimeSpan.FromSeconds(20), cancel: cancel);
+        var json = ParseBody(response.Body);
+        if (response.Status == 404 && (json as JsonObject)?["error"] is null)
+            throw new EnterpriseException(EnterpriseFailure.Server, L.T("這台企業伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"), "unsupported");
+        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text);
+        if (Str((json as JsonObject)?["id"]) is not { Length: 32 } id || !id.All(IsHex) || ParseSummary(json) is not { } summary) throw BadResponse();
+        return (new ShareLink(pasted.Server, id.ToLowerInvariant(), pasted.Token), summary);
     }
 
     /// <summary>

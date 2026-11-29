@@ -78,6 +78,23 @@
         }
       }
     },
+    "%@ 分享": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 分享"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared by %@"
+          }
+        }
+      }
+    },
     "%@ 回傳 HTTP %lld%@：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -3907,6 +3924,23 @@
         }
       }
     },
+    "之前匯入過，匯入時會問要取代還是另存一份。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之前导入过，导入时会问要取代还是另存一份。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You imported this before. Shiyin will ask whether to replace it or keep both."
+          }
+        }
+      }
+    },
     "之前選的麥克風（沒有接上，會用系統預設）": {
       "extractionState": "manual",
       "localizations": {
@@ -4583,6 +4617,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用说明"
+          }
+        }
+      }
+    },
+    "來自 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来自 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "From %@"
           }
         }
       }
@@ -5549,6 +5600,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "内容"
+          }
+        }
+      }
+    },
+    "內容：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes: %@"
           }
         }
       }
@@ -7871,19 +7939,36 @@
         }
       }
     },
-    "匯入錄音、影片、逐字稿或 .shiyin 封包（⌘O）": {
+    "匯入錄音、影片、逐字稿或 .shiyin 封包（⌘O）；箭頭裡可以貼上分享的網址（⇧⌘O）": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Import audio, video, transcripts or .shiyin packages (⌘O)"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "导入录音、视频、逐字稿或 .shiyin 文件包（⌘O）"
+            "value": "导入录音、视频、逐字稿或 .shiyin 文件包（⌘O）；箭头里可以粘贴分享的网址（⇧⌘O）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import recordings, videos, transcripts or .shiyin packages (⌘O). The arrow also lets you paste a share link (⇧⌘O)."
+          }
+        }
+      }
+    },
+    "匯入錄音或檔案…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入录音或文件…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import Recordings or Files…"
           }
         }
       }
@@ -12596,6 +12681,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "从这里播放"
+          }
+        }
+      }
+    },
+    "從連結匯入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从链接导入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from Link"
+          }
+        }
+      }
+    },
+    "從連結匯入…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从链接导入…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import from Link…"
           }
         }
       }
@@ -19345,6 +19464,23 @@
         }
       }
     },
+    "正在讀取 %@ 上的分享…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在读取 %@ 上的分享…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reading the share on %@…"
+          }
+        }
+      }
+    },
     "正在讀取「%@」…": {
       "extractionState": "manual",
       "localizations": {
@@ -24274,6 +24410,23 @@
         }
       }
     },
+    "要先在「設定 → 企業伺服器」登入 %@，才打得開這個分享": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要先在“设置 → 企业服务器”登录 %@，才打得开这个分享"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to %@ in Settings → Enterprise Server to open this share."
+          }
+        }
+      }
+    },
     "要寫什麼": {
       "extractionState": "manual",
       "localizations": {
@@ -25391,6 +25544,23 @@
         }
       }
     },
+    "貼上同事給你的分享網址（瀏覽器打開是網頁版的那一個），拾音先顯示是哪一場，再按「匯入」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴同事给你的分享网址（浏览器打开是网页版的那一个），拾音先显示是哪一场，再按“导入”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paste the share link a colleague sent you (the one that opens the web version in a browser). Shiyin shows which meeting it is, then click Import."
+          }
+        }
+      }
+    },
     "資料位置": {
       "extractionState": "manual",
       "localizations": {
@@ -26328,6 +26498,23 @@
         }
       }
     },
+    "這不是拾音分享的網址：要是瀏覽器打開分享時，網址列上的那一個（…/s/…）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这不是拾音分享的网址：要是浏览器打开分享时，网址列上的那一个（…/s/…）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This isn't a Shiyin share link. Use the address shown in the browser when the share is open (…/s/…)."
+          }
+        }
+      }
+    },
     "這不是有效的拾音封包：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -26732,6 +26919,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台 Mac 没有安装 codex：没有在用 Codex 的话，请改选 API"
+          }
+        }
+      }
+    },
+    "這台企業伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台企业服务器还不支持用网址导入：请用浏览器打开这个网址，按“用拾音打开”或“下载 .shiyin”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This enterprise server doesn't support importing from a link yet. Open the link in a browser and click Open in Shiyin or Download .shiyin."
           }
         }
       }
@@ -27441,6 +27645,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link"
+          }
+        }
+      }
+    },
+    "連結的網址、通知信裡的網址都可以，整段訊息貼進來也行。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接的网址、通知信里的网址都可以，整段消息贴进来也行。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share links and links from notification emails both work. You can paste the whole message, too."
           }
         }
       }

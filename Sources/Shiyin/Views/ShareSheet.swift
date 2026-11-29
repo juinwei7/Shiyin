@@ -404,7 +404,7 @@ struct SharedPreview: View {
                 if let date = item.meeting?.meetingDate, !date.isEmpty { row(String(localized: "日期"), date) }
                 if let seconds = item.meeting?.durationSeconds { row(String(localized: "長度"), TimeFormat.duration(seconds)) }
                 row(String(localized: "大小"), ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))
-                row(String(localized: "內容"), contentsText)
+                row(String(localized: "內容"), item.contents.displayText)
                 row(String(localized: "到期"), item.expiresAt.map { ShareDate.day($0) } ?? String(localized: "不限期"))
                 if item.importedVersion != nil {
                     row(String(localized: "狀態"), item.isNew ? String(localized: "分享者更新過，可以再匯入一次") : String(localized: "已匯入"))
@@ -427,19 +427,22 @@ struct SharedPreview: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var contentsText: String {
-        var parts = [String(localized: "逐字稿、紀錄")]
-        if item.contents.audio { parts.append(String(localized: "錄音")) }
-        if item.contents.userNotes { parts.append(String(localized: "我的筆記")) }
-        if item.contents.documents { parts.append(String(localized: "參考文件")) }
-        return parts.joined(separator: MeetingLanguage.ui(zh: "、", en: ", "))
-    }
-
     private func row(_ title: String, _ value: String) -> some View {
         GridRow {
             Text(title).foregroundStyle(.secondary)
             Text(value)
         }
+    }
+}
+
+extension EnterpriseShares.Contents {
+    /// 「逐字稿、紀錄、錄音、我的筆記、參考文件」：分享帶了哪些內容（「與我分享」的預覽、「從連結匯入」）
+    var displayText: String {
+        var parts = [String(localized: "逐字稿、紀錄")]
+        if audio { parts.append(String(localized: "錄音")) }
+        if userNotes { parts.append(String(localized: "我的筆記")) }
+        if documents { parts.append(String(localized: "參考文件")) }
+        return parts.joined(separator: MeetingLanguage.ui(zh: "、", en: ", "))
     }
 }
 

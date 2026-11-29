@@ -39,13 +39,15 @@ public sealed partial class EnterpriseTests
             public readonly List<string> Recipients = [];
             public readonly Dictionary<string, int> Imported = [];
             public string? LinkAccess;
-            public string LinkToken = "tok-" + Guid.NewGuid().ToString("N")[..8];
+            public string LinkToken = "tok-" + Guid.NewGuid().ToString("N")[..16];
         }
 
         /// <summary>info 的 sharing；null 是舊的伺服器、沒開</summary>
         public JsonObject? Sharing;
         /// <summary>公司在後台關掉了分享：分享的端點都回 403</summary>
         public bool SharingOff;
+        /// <summary>舊的伺服器：沒有 share-links（沒有本體的 404）</summary>
+        public bool NoShareLinks;
         public readonly Dictionary<string, FakeShare> Shares = [];
         public readonly HashSet<string> Hidden = [];
         /// <summary>第一次 PATCH 回 409、位置 0（斷線後接著傳）</summary>
@@ -60,6 +62,20 @@ public sealed partial class EnterpriseTests
 
         async Task<bool> HandleShare(HttpListenerContext c, string method, string path, byte[] body, bool authorized)
         {
+            // 貼上網址匯入（R135、M§99.2）：用連結的代碼查是哪一場，回摘要＋id
+            if (path.StartsWith("/api/v1/share-links/", StringComparison.Ordinal) && method == "GET")
+            {
+                if (NoShareLinks) { c.Response.StatusCode = 404; c.Response.Close(); return true; }
+                var token = path["/api/v1/share-links/".Length..];
+                if (Shares.Values.FirstOrDefault(s => s.LinkAccess is not null && s.LinkToken == token) is not { } found) { await Error(c, 404, "not_found", "找不到這個分享"); return true; }
+                if (!authorized && found.LinkAccess != "public") { await Error(c, 401, "unauthorized"); return true; }
+                await Json(c, 200, new JsonObject
+                {
+                    ["id"] = found.Id, ["from"] = new JsonObject { ["email"] = "bob@example.com", ["name"] = "Bob" }, ["meeting"] = found.Meeting?.DeepClone(),
+                    ["contents"] = found.Contents?.DeepClone(), ["bytes"] = found.Package.Length, ["version"] = found.Version, ["expiresAt"] = found.ExpiresAt,
+                });
+                return true;
+            }
             if (!path.StartsWith("/api/v1/shares", StringComparison.Ordinal) && !path.StartsWith("/api/v1/shared-with-me", StringComparison.Ordinal)
                 && path != "/api/v1/people") return false;
             var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -334,6 +350,20 @@ public sealed partial class EnterpriseTests
                     ["link"] = link is null ? null : new JsonObject { ["server"] = link.Server.ToString().TrimEnd('/'), ["id"] = link.Id, ["token"] = link.Token },
                 };
             })]),
+            // 貼上的網址（R135）
+            ["pastedLinks"] = new JsonArray([.. f["pastedLinks"]!.AsArray().Select(input =>
+            {
+                var link = EnterpriseShares.ParsePastedLink(input!.GetValue<string>());
+                return (JsonNode)new JsonObject
+                {
+                    ["input"] = input.DeepClone(),
+                    ["link"] = link is null ? null : new JsonObject
+                    {
+                        ["kind"] = link.Share is null ? "code" : "share", ["server"] = link.Server.ToString().TrimEnd('/'),
+                        ["id"] = link.Share?.Id, ["token"] = link.Share is { } s ? s.Token : link.Token,
+                    },
+                };
+            })]),
         };
         Golden.Json("server/shares.json", actual.ToJsonString());
         // Windows 交過來的網址多一個斜線（shiyin://share/?…）、沒有 // 的寫法也認得
@@ -600,6 +630,41 @@ public sealed partial class EnterpriseTests
         var e = await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ShareSummary(link));
         Assert.Contains("這個分享只有公司裡的人打得開", e.Message);
         Assert.Contains("127.0.0.1", e.Message);
+    }
+
+    /// <summary>貼上網址匯入（R135）：網頁的代碼問 share-links 換到 id 和摘要；公司的連結沒登入時說要登入哪一台；舊的伺服器、亂打的代碼說原因</summary>
+    [Fact]
+    public async Task PastedWebLinkResolves()
+    {
+        fake.Sharing = (JsonObject)SharingOn.DeepClone();
+        var server = await SignedIn();
+        var (controller, db, paths) = ShareController(server);
+        var id = ShareableMeeting(db, paths);
+        await controller.ShareMeeting(id, [], "public", 7, new EnterpriseShares.Contents());
+        var share = fake.Shares[controller.ShareId(id)!];
+        var pasted = EnterpriseShares.ParsePastedLink($"王小明分享了週會：{fake.Server.Url}/s/{share.LinkToken}。", allowLocalHttp: true)!;
+        Assert.Equal((null, share.LinkToken), (pasted.Share, pasted.Token));
+        Assert.Null(EnterpriseShares.ParsePastedLink($"{fake.Server.Url}/s/{share.LinkToken}"));   // 正式版不接受 http
+        var stranger = new EnterpriseServer(AppSettings.InMemory(), http, new MemorySecrets(), "5.1.0", "別台") { AllowLocalHttp = true };
+        var strangerController = ShareController(stranger).Controller;
+        // 公開的連結不用登入：拿到 id、帶著代碼（下載、回報匯入用 ?t=）
+        var (link, summary) = await strangerController.ResolvePastedLink(pasted);
+        Assert.Equal((share.Id, share.LinkToken, "週會"), (link.Id, link.Token, summary.Title));
+        // 通知信的網址：已經知道 id，登入的人直接拿摘要
+        var mail = EnterpriseShares.ParsePastedLink($"{fake.Server.Url}/shares/{share.Id.ToUpperInvariant()}", allowLocalHttp: true)!;
+        Assert.Equal((share.Id, (string?)null), (mail.Share!.Id, mail.Share.Token));
+        // 公司內的連結：沒登入說要登入哪一台，登入了照樣拿得到
+        await controller.SetShareLink(id, "company");
+        var e = await Assert.ThrowsAsync<EnterpriseException>(() => strangerController.ResolvePastedLink(pasted));
+        Assert.Equal(EnterpriseFailure.LoginExpired, e.Kind);
+        Assert.Contains("要先在「設定 → 企業伺服器」登入 127.0.0.1", e.Message);
+        Assert.Equal(share.Id, (await controller.ResolvePastedLink(pasted)).Link.Id);
+        // 亂打的代碼：伺服器的訊息；舊的伺服器（沒有這個端點）：說還不支援
+        var wrong = EnterpriseShares.ParsePastedLink($"{fake.Server.Url}/s/AAAAAAAAAAAAAAAAAAAAAA", allowLocalHttp: true)!;
+        Assert.Equal("找不到這個分享", (await Assert.ThrowsAsync<EnterpriseException>(() => controller.ResolvePastedLink(wrong))).Message);
+        fake.NoShareLinks = true;
+        var old = await Assert.ThrowsAsync<EnterpriseException>(() => controller.ResolvePastedLink(pasted));
+        Assert.Equal("unsupported", old.ServerKind);
     }
 
     /// <summary>公司關掉分享（403）不是登入失效；不合理的回應是錯誤，不會當掉；員工名單的查詢字有編碼</summary>

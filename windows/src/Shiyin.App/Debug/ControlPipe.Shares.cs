@@ -54,6 +54,11 @@ public static partial class ControlPipe
                 return Later(Run);
             }
             case "shareresult": return lastShare?.DeepClone() ?? new JsonObject { ["pending"] = true };
+            // importlink [文字]：打開「從連結匯入」，有文字就先填好；importlinkstate：對話框的狀態（M§99.6）
+            case "importlink" when main is not null:
+                host.Post(() => main.ShowLinkImport(string.Join(' ', args.Skip(1))));
+                return Ok;
+            case "importlinkstate": return ImportLinkDialog.DebugState?.DeepClone() ?? new JsonObject { ["open"] = false };
             case "sharecancel": controller.CancelShare(); return Ok;
             // shareinfo <會議 id>：問伺服器這場的分享（名單、連結、期限、版本）
             case "shareinfo" when Id(1) is long infoId:

@@ -83,6 +83,9 @@ enum EnterpriseShares {
         var bytes: Int64
         var version: Int
         var expiresAt: String?
+
+        /// 沒有標題時是「未命名的會議」
+        var title: String { meeting?.title.isEmpty == false ? meeting!.title : String(localized: "未命名的會議") }
     }
 
     nonisolated static let chunkSize = 8 * 1024 * 1024
@@ -188,6 +191,81 @@ enum EnterpriseShares {
               let id = items.first(where: { $0.name == "id" })?.value, id.count == 32, id.allSatisfy(\.isHexDigit) else { return nil }
         let token = items.first { $0.name == "t" }?.value.flatMap { $0.isEmpty ? nil : $0 }
         return ShareLink(server: server, id: id.lowercased(), token: token)
+    }
+
+    /// 貼進「從連結匯入」的網址（R135、design §99.4）
+    enum PastedLink: Equatable {
+        /// 已經知道是哪一場：shiyin://share、通知信的 /shares/<id>
+        case share(ShareLink)
+        /// 網頁的 /s/<代碼>：要先問伺服器是哪一場（share-links）
+        case code(server: URL, token: String)
+
+        var server: URL {
+            switch self {
+            case .share(let link): link.server
+            case .code(let server, _): server
+            }
+        }
+    }
+
+    /// 在文字裡找第一個認得的分享網址（整段訊息貼進來也可以）；認不得是 nil
+    nonisolated static func parsePastedLink(_ text: String) -> PastedLink? {
+        for candidate in urlCandidates(text) {
+            if candidate.lowercased().hasPrefix("shiyin://") {
+                if let link = URL(string: candidate).flatMap(parseShareLink) { return .share(link) }
+            } else if let link = parseWebLink(candidate) {
+                return link
+            }
+        }
+        return nil
+    }
+
+    /// 文字裡 https://、http://、shiyin:// 開頭（不分大小寫）的每一段：遇到空白、不是 ASCII、引號、括號就斷，尾巴的 .,;:!? 去掉
+    nonisolated static func urlCandidates(_ text: String) -> [String] {
+        let scalars = Array(text.unicodeScalars)
+        let stops = Set("\"'<>()[]{}\\^`|".unicodeScalars)
+        func starts(at i: Int) -> Bool {
+            ["https://", "http://", "shiyin://"].contains { scheme in
+                let s = Array(scheme.unicodeScalars)
+                return i + s.count <= scalars.count && (0..<s.count).allSatisfy { k in
+                    let c = scalars[i + k]
+                    return c.isASCII && Character(c).lowercased() == String(s[k])
+                }
+            }
+        }
+        var found: [String] = []
+        var i = 0
+        while i < scalars.count {
+            guard starts(at: i) else { i += 1; continue }
+            var j = i
+            while j < scalars.count, (0x21...0x7E).contains(scalars[j].value), !stops.contains(scalars[j]) { j += 1 }
+            var end = j
+            while end > i, ".,;:!?".unicodeScalars.contains(scalars[end - 1]) { end -= 1 }
+            found.append(String(String.UnicodeScalarView(scalars[i..<end])))
+            i = j
+        }
+        return found
+    }
+
+    /// 網頁的網址：路徑最後是 /s/<代碼>（16～128 個 A-Za-z0-9_-）或 /shares/<32 位十六進位>；伺服器是前面那一段（連 publicUrl 的路徑），
+    /// 照 EnterpriseServer.normalized 檢查。scheme、主機轉小寫、預設的連接埠拿掉（同 Windows 的 Uri）
+    nonisolated static func parseWebLink(_ text: String) -> PastedLink? {
+        guard var parts = URLComponents(string: text), let scheme = parts.scheme?.lowercased(), ["https", "http"].contains(scheme) else { return nil }
+        var segments = parts.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if segments.count > 1, segments.last == "" { segments.removeLast() }
+        guard segments.count >= 3, let last = segments.last else { return nil }
+        let kind = segments[segments.count - 2].lowercased()
+        let isToken = (16...128).contains(last.count) && last.unicodeScalars.allSatisfy { $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-") }
+        let isId = last.count == 32 && last.allSatisfy(\.isHexDigit)
+        guard (kind == "s" && isToken) || (kind == "shares" && isId) else { return nil }
+        parts.scheme = scheme
+        parts.host = parts.host?.lowercased()
+        if (scheme == "https" && parts.port == 443) || (scheme == "http" && parts.port == 80) { parts.port = nil }
+        parts.percentEncodedPath = segments.dropLast(2).joined(separator: "/")
+        parts.query = nil
+        parts.fragment = nil
+        guard let serverText = parts.string, let server = EnterpriseServer.normalized(serverText) else { return nil }
+        return kind == "s" ? .code(server: server, token: last) : .share(ShareLink(server: server, id: last.lowercased(), token: nil))
     }
 
     // MARK: API（M§99.2）
@@ -334,6 +412,25 @@ enum EnterpriseShares {
             throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對"))
         }
         return summary
+    }
+
+    /// 貼上的網址換成分享和摘要（R135）：網頁的代碼先問 share-links 是哪一場。舊的伺服器沒有這個端點（沒有本體的 404）
+    static func resolve(_ pasted: PastedLink) async throws -> (ShareLink, Summary) {
+        switch pasted {
+        case .share(let link):
+            return (link, try await summary(link))
+        case .code(let server, let token):
+            let (data, response) = try await linkRequest(ShareLink(server: server, id: "", token: nil), "GET", "api/v1/share-links/\(token)", timeout: 20)
+            let json = try? JSONSerialization.jsonObject(with: data)
+            if response.statusCode == 404, (json as? [String: Any])?["error"] == nil {
+                throw EnterpriseServer.Failure.server(kind: "unsupported", message: String(localized: "這台企業伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"))
+            }
+            guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
+            guard let id = (json as? [String: Any])?["id"] as? String, id.count == 32, id.allSatisfy(\.isHexDigit), let summary = parseSummary(json) else {
+                throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對"))
+            }
+            return (ShareLink(server: server, id: id.lowercased(), token: token), summary)
+        }
     }
 
     /// 下載封包，8 MB 一段（Range），檔案裡已經有的接著下載。每一段都看 X-Shiyin-Share-Version：跟 version（檔案是哪一版）不同

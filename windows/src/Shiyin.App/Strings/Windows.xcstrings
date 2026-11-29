@@ -2546,6 +2546,23 @@
         }
       }
     },
+    "更多匯入方式": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More ways to import"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多导入方式"
+          }
+        }
+      }
+    },
     "更新金鑰不符": {
       "extractionState": "manual",
       "localizations": {

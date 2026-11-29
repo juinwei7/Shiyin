@@ -1829,6 +1829,143 @@
       }
     }
   ],
+  "pastedLinks" : [
+    {
+      "input" : "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA/",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "王小明分享了「週會」給你：https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA。",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "（https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA）",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "連結 (https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA).",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "https://shiyin.example.com/shares/A5E7E310B4EA9FF95109B5B46DAB6B74",
+      "link" : {
+        "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+        "kind" : "share",
+        "server" : "https://shiyin.example.com",
+        "token" : null
+      }
+    },
+    {
+      "input" : "https://shiyin.example.com/shiyin/s/bcnu09ilcvISEpiTA8jtIA?utm=line#top",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com/shiyin",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "HTTPS://Shiyin.Example.COM:443/S/bcnu09ilcvISEpiTA8jtIA",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "https://shiyin.example.com:8443/s/bcnu09ilcvISEpiTA8jtIA",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com:8443",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "看這個 https://example.com/other 或 https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+      "link" : {
+        "id" : null,
+        "kind" : "code",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "shiyin://share?server=https%3A%2F%2Fshiyin.example.com&id=a5e7e310b4ea9ff95109b5b46dab6b74&t=bcnu09ilcvISEpiTA8jtIA",
+      "link" : {
+        "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+        "kind" : "share",
+        "server" : "https://shiyin.example.com",
+        "token" : "bcnu09ilcvISEpiTA8jtIA"
+      }
+    },
+    {
+      "input" : "http://evil.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+      "link" : null
+    },
+    {
+      "input" : "https://user:pw@shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+      "link" : null
+    },
+    {
+      "input" : "https://shiyin.example.com/s/short",
+      "link" : null
+    },
+    {
+      "input" : "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA/package",
+      "link" : null
+    },
+    {
+      "input" : "https://shiyin.example.com/shares/a5e7e310",
+      "link" : null
+    },
+    {
+      "input" : "https://shiyin.example.com/",
+      "link" : null
+    },
+    {
+      "input" : "shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+      "link" : null
+    },
+    {
+      "input" : "週會的錄音在這裡",
+      "link" : null
+    },
+    {
+      "input" : "",
+      "link" : null
+    }
+  ],
   "sharedWithMe" : [
     {
       "input" : {
