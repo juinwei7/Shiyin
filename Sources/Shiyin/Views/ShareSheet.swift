@@ -449,11 +449,8 @@ struct SharePasswordField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Group {
-                if visible { TextField("密碼（4 個字以上）", text: $password) } else { SecureField("密碼（4 個字以上）", text: $password) }
-            }
-            .textFieldStyle(.sheetCompact)
-            .frame(maxWidth: 240)
+            SheetCompactField(placeholder: String(localized: "密碼（4 個字以上）"), text: $password, secure: !visible)
+                .frame(maxWidth: 240)
             Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye") }
                 .buttonStyle(.borderless)
                 .help(visible ? String(localized: "隱藏密碼") : String(localized: "顯示密碼"))

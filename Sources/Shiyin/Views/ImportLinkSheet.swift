@@ -64,10 +64,8 @@ struct ImportLinkSheet: View {
                 note(wrong ? "exclamationmark.triangle" : "lock", wrong ? String(localized: "密碼不對，再試一次。")
                                                                        : String(localized: "這個連結要密碼（\(host)）。請向分享的人要密碼。"))
                 HStack(spacing: 8) {
-                    SecureField("密碼", text: $state.password)
-                        .textFieldStyle(.sheetCompact)
+                    SheetCompactField(placeholder: String(localized: "密碼"), text: $state.password, secure: true) { state.submitPassword() }
                         .frame(maxWidth: 260)
-                        .onSubmit { state.submitPassword() }
                     Button("確定") { state.submitPassword() }
                         .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
                         .disabled(state.password.isEmpty)
