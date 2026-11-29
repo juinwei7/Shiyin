@@ -14,10 +14,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **CA6 伺服器那邊**（私人伺服器專案的雲端版，另一個 session）：§109.2 的 API（雲端版的 `info.cloud`、`account`、`X-Shiyin-Workspace`、`quota_exceeded` 的欄位；公司版、雲端版的 `linkAccess`、`viewOnly`、密碼連結和 `X-Shiyin-Share-Password` 的百分比編碼）。驗證：Mac DEBUG（`-cloudServerURL`）、Windows 虛擬機（`--set cloudServerURL=`）接真的雲端伺服器走一次引導、舊用戶的彈窗、帳號頁、額度用完、分享、從連結匯入。
 - [ ] **雲端上線**（R136.8、R136.9）：Mac `CloudService.released`、Windows `CloudService.Released` 改成 true，`defaultURL`／`DefaultUrl` 換成定下來的網址（伺服器專案 Q8）；官網的隱私段落、使用說明加拾音雲端（website.md 先寫）。驗證：正式版（不帶 DEBUG 參數）的引導有帳號那一步、舊用戶跳一次彈窗；`node site/build.mjs` 建得起來。
 
-## 詞彙頁、問會議的回答（R138、R139，design §110、§111、design-windows §11.68、§11.69；2026-11-29 使用者選了清單為主、結論重點來源三段）
-
-- [ ] **W1 Windows 的詞彙頁和問會議**（§11.68、§11.69）：照 Mac 做完的版本。驗證：`dotnet test`（標準答案）、虛擬機截圖。
-
 ## 麥克風暫停的快捷鍵和逐字稿標示（R116.6、R116.7，design §90.1、§90.2、design-windows §11.70）
 
 - [ ] **MP2 Windows**。驗證：`dotnet test`（migration、標準答案）、虛擬機。

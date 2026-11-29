@@ -353,6 +353,19 @@ public static partial class ControlPipe
                 main.GlossaryEditor.GlossaryFilter = args[1] == "all" ? 0 : args[1] == "none" ? -1 : long.TryParse(args[1], out var filterId) ? filterId : 0;
                 main.Refresh();
                 return Ok;
+            // 詞彙頁（M§110）：glossaryselect <詞,…>（空的是取消選取）、glossaryfind <字>（\n 寫成換行）、glossaryfindsubmit（按 Enter）
+            case "glossaryselect" when main is not null:
+            {
+                var wanted = (args.Length > 1 ? args[1] : "").Split(',', StringSplitOptions.RemoveEmptyEntries).Select(w => w.ToLowerInvariant()).ToHashSet();
+                main.GlossaryEditor.DebugSelect(host.Db.Glossary().Where(g => wanted.Contains(g.Term.ToLowerInvariant())).Select(g => g.Id).OfType<long>());
+                return Ok;
+            }
+            case "glossaryfind" when main is not null:
+                main.GlossaryEditor.DebugFind(string.Join(' ', args.Skip(1)).Replace("\\n", "\n"));
+                return Ok;
+            case "glossaryfindsubmit" when main is not null:
+                main.GlossaryEditor.DebugSubmit();
+                return Ok;
             case "glossarysort" when args.Length > 1:
                 host.Settings.Set(AppSettings.GlossarySortKey, args[1]);
                 main?.Refresh();
@@ -729,6 +742,9 @@ public static partial class ControlPipe
                 ? new JsonObject { ["progress"] = cleaning.Progress } : null,
             // 詞彙表（R94）
             ["glossary"] = new JsonArray([.. host.Db.Glossary().Select(t => (JsonNode)t.Term)]),
+            ["glossarySelection"] = main is null ? null : new JsonArray([.. main.GlossaryEditor.SelectedTermNames.Select(n => (JsonNode)n)]),
+            ["glossaryFind"] = main?.GlossaryEditor.Query,
+            ["glossaryFindHint"] = main is null ? null : host.Controller.GlossaryFindHint(main.GlossaryEditor.Query) ?? "",
             // 會議列表、資料夾的條件（M§71、§72，同 Mac 的 list、folderRules）
             ["list"] = ListState(main),
             ["folderRules"] = FolderRulesState(main),

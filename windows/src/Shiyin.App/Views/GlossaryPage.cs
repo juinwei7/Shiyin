@@ -10,59 +10,39 @@ using Shiyin.Transcribe;
 namespace Shiyin.App.Views;
 
 /// <summary>
-/// 主視窗側欄的「詞彙」（R129、M§103、D217、design-windows §11.62，同 Mac 的 GlossaryPage）：標題「詞彙表」和一行灰字說明，
-/// 下面是詞彙表的內容（GlossaryEditor），整頁一起捲；最寬 820、靠左
+/// 主視窗側欄的「詞彙」（R129、R138、M§103、§110、design-windows §11.62、§11.68，同 Mac 的 GlossaryPage）：清單為主——
+/// 頁首、找或新增的框、群組那一排、詞的清單（自動分欄），整頁一起捲；最寬 1040、靠左（清單是分欄的格子，寬的視窗排到 4 欄）
 /// </summary>
 public sealed class GlossaryPage
 {
     readonly ScrollViewer scroll;
-    /// <summary>標題和說明：深淺色換了跟著重建（顏色是建的時候決定的）</summary>
-    readonly Border header = new();
 
     public GlossaryEditor Editor { get; }
     public FrameworkElement Root => scroll;
 
     /// <summary>頁面和設定頁共用的說明（同 Mac 的 GlossaryPage.description）</summary>
-    public static string Description => L.T("系統名、產品名、人名的正確寫法。轉錄時會當成提示（最多約 150 字），整理時也會參考。實驗顯示，有沒有詞彙提示，專有名詞的正確率差很多。");
+    public static string Description => L.T("系統名、產品名、人名的正確寫法。轉錄時當成提示，整理時也會參考。");
 
     public GlossaryPage(AppHost host, MainWindow window)
     {
         Editor = new GlossaryEditor(host, window);
-        var column = Ui.Column(18, header, Editor.Root);
         scroll = new ScrollViewer
         {
-            Content = new Border { Padding = new Thickness(32, 20, 32, 32), Child = new ReadingColumn(column, 820) },
+            Content = new Border { Padding = new Thickness(28, 24, 28, 32), Child = new ReadingColumn(Editor.Root, 1040) },
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
-        // Delete（R129.4）：有勾選時同「刪除勾選的 N 個…」；焦點在輸入框時是刪字
-        scroll.KeyDown += (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Delete || e.OriginalSource is TextBox) return;
-            if (Editor.DeleteChecked()) e.Handled = true;
-        };
     }
 
-    string? headerTheme;
-
-    /// <summary>
-    /// 主視窗重畫時（資料一改就重畫，轉錄、整理中很頻繁）：詞、群組、公司的詞這些沒變就不重建（不然輸入框打到一半的字、焦點會不見），
-    /// 標題只在深淺色換了時重建。捲動位置留著（外面那一層 ScrollViewer 不換）
-    /// </summary>
-    public void Show()
-    {
-        Editor.Refresh();
-        if (headerTheme == Ui.ThemeKey && header.Child is not null) return;
-        headerTheme = Ui.ThemeKey;
-        var title = Ui.Heading(L.T("詞彙表"), MeetingLanguage.Zh, 26);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
-        header.Child = Ui.Column(6, title, Ui.Text(Description, 13, color: Ui.Secondary));
-    }
+    /// <summary>主視窗重畫時：資料沒變就不重建（捲動位置、框裡的字、焦點留著）</summary>
+    public void Show() => Editor.Refresh();
 }
 
 /// <summary>
-/// 詞彙表的內容（R94、R117、R124、R126，原本在設定視窗的「詞彙表」頁，R129 搬到主視窗，兩邊共用的程式只剩這一份）：
-/// 新增欄位（一次貼上好幾個）、匯入匯出、群組（膠囊、右鍵、新增）、建議加入的詞、搜尋、排序、勾選（全選、加到群組、移出、刪除）、
-/// 每個詞（雙擊就地改、右鍵、鉛筆、垃圾桶）、公司的詞彙、轉錄提示。打字搜尋、勾選只重畫列表那一塊（整頁重畫時焦點會跑掉）
+/// 詞彙表的內容（R94、R117、R124、R126、R138）：頁首（標題、N 個詞、「⋯」放匯入匯出和群組的改名刪除）、找或新增的一個框
+/// （打字篩選、Enter 加入、框下面說按 Enter 會做什麼）、群組那一排（選了兩個以上時換成「已選 N 個」那一排）、建議加入的詞、
+/// 詞的清單（ListView Extended 加 ItemsWrapGrid 自動分 1～4 欄、先直後橫：點選、Ctrl／Shift 多選、方向鍵、雙擊／F2／Enter 就地改、Delete、Ctrl+A、Esc；
+/// 每格詞和後面灰色小字的群組，滑過或選到那一格才有「⋯」）、
+/// 公司的詞彙、轉錄提示。打字只重畫清單那一塊、選取只重畫群組那一排（整頁重畫時焦點會跑掉）
 /// </summary>
 public sealed class GlossaryEditor
 {
@@ -73,31 +53,34 @@ public sealed class GlossaryEditor
 
     public FrameworkElement Root => root;
 
-    // 搜尋、勾選（R94.2、R94.3、design-windows §11.27）：整頁重畫時留著
-    string glossaryQuery = "";
-    readonly HashSet<long> glossaryChecked = [];
-    readonly Dictionary<long, CheckBox> glossaryBoxes = [];
+    /// <summary>框裡的字、選到的詞（R138.2、R138.4）：整頁重畫時留著</summary>
+    string query = "";
+    readonly HashSet<long> selected = [];
     List<GlossaryTerm> glossaryTerms = [];
-    StackPanel? glossaryList;
-    HyperlinkButton? glossarySelect;
-    Button? glossaryDelete;
-    /// <summary>剛加完詞彙、匯入匯出的說明（主視窗下面的提示也有）：輸入框下面寫一次</summary>
+    List<GlossaryTerm> glossaryAll = [];
+    List<GlossaryGroup> glossaryGroups = [];
+    Dictionary<long, List<long>> glossaryMemberships = [];
+    /// <summary>群組那一排、清單：每次重建都換新的（舊的還在舊的版面裡，再放進新的版面 WinUI 會丟例外）</summary>
+    Border toolbarHost = new();
+    Border listHost = new();
+    /// <summary>清單照卡片的寬度重排（FillList 換清單時換掉）</summary>
+    Action? layoutList;
+    TextBlock? hint;
+    TextBox? findBox;
+    ListView? listView;
+    readonly Dictionary<long, Button> moreButtons = [];
+    long? hovered;
+    bool settingSelection;
+    /// <summary>剛匯入、匯出的說明：框下面寫一次</summary>
     string? glossaryNotice;
-    bool focusGlossaryInput;
-    bool settingGlossaryChecks;
-    /// <summary>群組的新增、改名、刪除，刪除勾選的確認開著（同時只能開一個 ContentDialog）</summary>
+    bool focusFind;
+    long? scrollTo;
+    /// <summary>群組的新增、改名、刪除，刪除好幾個的確認開著（同時只能開一個 ContentDialog）</summary>
     bool dialogOpen;
     /// <summary>正在就地改的詞（R100）</summary>
     long? editingTerm;
     /// <summary>詞彙表看哪一組（R126.2、M§100.3）：0 全部、-1 未分類、其他是群組 id；不記住，DEBUG 的 glossaryfilter 也改這裡</summary>
     public long GlossaryFilter { get; set; }
-    List<GlossaryTerm> glossaryAll = [];
-    List<GlossaryGroup> glossaryGroups = [];
-    Dictionary<long, List<long>> glossaryMemberships = [];
-    DropDownButton? glossaryGroupMenu;
-    HyperlinkButton? glossaryUngroup;
-    TextBox? input;
-    TextBox? search;
 
     public GlossaryEditor(AppHost host, MainWindow window)
     {
@@ -138,8 +121,21 @@ public sealed class GlossaryEditor
         };
     }
 
-    /// <summary>Ctrl+F（R129.4）：詞多的時候是搜尋框，不然是新增的輸入框</summary>
-    public void FocusSearch() => ((Control?)search ?? input)?.Focus(FocusState.Keyboard);
+    /// <summary>目前列出來的詞（框裡有字時只有符合的）</summary>
+    List<GlossaryTerm> ShownTerms() => query.Trim().Length == 0 ? glossaryTerms : glossaryTerms.Where(t => AppController.GlossaryMatches(t.Term, query)).ToList();
+
+    /// <summary>選取裡列在清單上的（被刪掉的、篩選掉的不算，動作只作用在看得到的，同 Mac）</summary>
+    public List<long> CheckedTerms() => ShownTerms().Select(t => t.Id!.Value).Where(selected.Contains).ToList();
+
+    // DEBUG 的控制通道（M§110）：選幾個詞、在框裡打字、按 Enter
+    public string Query => query;
+    public IReadOnlyList<string> SelectedTermNames => ShownTerms().Where(t => selected.Contains(t.Id!.Value)).Select(t => t.Term).ToList();
+    public void DebugSelect(IEnumerable<long> ids) { selected.Clear(); selected.UnionWith(ids); Rebuild(); }
+    public void DebugFind(string text) { query = text; if (findBox is not null) findBox.Text = text; UpdateHint(); FillList(); }
+    public void DebugSubmit() => Submit();
+
+    /// <summary>Ctrl+F（R129.4）：找或新增的框</summary>
+    public void FocusSearch() => findBox?.Focus(FocusState.Keyboard);
 
     /// <summary>詞彙表從檔案匯入（R117.2）：.txt、.csv、.tsv，一律合併；結果寫在輸入框下面</summary>
     async Task ImportGlossaryFile()
@@ -204,51 +200,13 @@ public sealed class GlossaryEditor
         glossaryGroups = host.Db.GlossaryGroups();
         glossaryMemberships = host.Db.GlossaryMemberships();
         glossaryTerms = GlossaryInFilter();
-        var column = Ui.Column(12);
-        // 一次貼上好幾個也可以（R94.1）：換行、逗號、頓號、分號分開。多行的輸入框（最多約 4 行高，貼上好幾行才不會只留第一行），
-        // Enter 送出、Shift+Enter 換行（同 Mac 的 Return 送出）
-        var box = new TextBox
-        {
-            Header = L.T("新增詞彙"), PlaceholderText = L.T("產品名、人名；可以一次貼上好幾個"), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
-            MaxHeight = 140,
-        };
-        input = box;
-        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
-        var add = Ui.Button(L.T("新增"), () => { });
-        add.IsEnabled = false;
-        add.VerticalAlignment = VerticalAlignment.Bottom;
-        box.TextChanged += (_, _) => add.IsEnabled = box.Text.Trim().Length > 0;
-        void Add(bool focus)
-        {
-            if (box.Text.Trim().Length == 0) return;
-            glossaryNotice = host.Controller.AddTerms(box.Text, GlossaryGroupId);
-            focusGlossaryInput = focus;
-            Rebuild();
-        }
-        add.Click += (_, _) => Add(focus: false);
-        box.PreviewKeyDown += (_, e) =>
-        {
-            if (e.Key != Windows.System.VirtualKey.Enter
-                || Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) return;
-            e.Handled = true;
-            Add(focus: true);
-        };
-        // 按 Enter 加完之後焦點留在輸入框，可以接著打下一個
-        if (focusGlossaryInput)
-        {
-            focusGlossaryInput = false;
-            box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
-        }
-        column.Children.Add(Ui.Bar(null, box, add));
-        // 匯入、匯出（R117、M§91）：匯入一律合併
-        var importLink = Ui.Link(L.T("從檔案匯入…"), () => _ = ImportGlossaryFile());
-        ToolTipService.SetToolTip(importLink, L.T("加進文字檔裡的詞（.txt、.csv），已經有的跳過，原本的詞不會被刪掉"));
-        var exportLink = Ui.Link(L.T("匯出…"), () => _ = ExportGlossaryFile());
-        var hasTerms = glossaryTerms.Count > 0;
-        exportLink.IsEnabled = hasTerms;
-        ToolTipService.SetToolTip(exportLink, hasTerms ? L.T("存成文字檔，一行一個詞") : L.T("還沒有詞彙可以匯出"));
-        column.Children.Add(Ui.Row(14, importLink, exportLink));
-        AddGroupBar(column);
+        // 被刪掉的詞：選取裡拿掉
+        selected.IntersectWith(glossaryAll.Select(t => t.Id).OfType<long>());
+        toolbarHost = new Border();
+        listHost = new Border();
+        listHost.SizeChanged += (_, _) => layoutList?.Invoke();
+        var column = Ui.Column(14, Header(), FindField(), toolbarHost);
+        UpdateToolbar();
         if (glossaryNotice is { } notice)
         {
             glossaryNotice = null;
@@ -257,36 +215,15 @@ public sealed class GlossaryEditor
         var suggestions = host.Db.GlossarySuggestions();
         if (suggestions.Count > 0)
         {
-            var list = Ui.Column(6, Ui.Caption(L.T("建議加入：從參加者、說話者名字、校正過的字、會議標題找到的")));
+            // 建議加入（M§17.5）：跟字同色的卡片（不用琥珀色，R138.5）
+            var list = Ui.Column(6, Ui.Text(L.T("建議加入"), 14), Ui.Caption(L.T("從參加者、說話者名字、校正過的字、會議標題找到的")));
             foreach (var s in suggestions)
                 list.Children.Add(Ui.Bar(Ui.Row(8, Ui.Text(s.Term, 14), Ui.Caption(s.SourceLabel)), null,
                     Ui.Row(8, Ui.Link(L.T("忽略"), () => { host.Controller.DismissGlossarySuggestion(s.Term); Rebuild(); }), Ui.Link(L.T("加入"), () => { host.Controller.AddTerms(s.Term, GlossaryGroupId); Rebuild(); }))));
-            column.Children.Add(Ui.Card(new ScrollViewer { Content = list, MaxHeight = 160 }));
+            column.Children.Add(Ui.Card(new ScrollViewer { Content = list, MaxHeight = 180 }, 12));
         }
-        var terms = glossaryAll;
-        if (terms.Count == 0) column.Children.Add(Ui.Text(L.T("還沒有詞彙。用詞修正時勾選「加進詞彙表」也會加到這裡。"), 13, color: Ui.Secondary));
-        // 搜尋（R94.2）：超過 10 個才出現，不分大小寫
-        search = null;
-        if (terms.Count > 10)
-        {
-            var field = new TextBox { Header = L.T("搜尋詞彙"), PlaceholderText = L.T("輸入要找的字"), Text = glossaryQuery };
-            field.TextChanged += (_, _) =>
-            {
-                if (field.Text == glossaryQuery) return;
-                glossaryQuery = field.Text;
-                FillGlossaryList();
-            };
-            search = field;
-            column.Children.Add(field);
-        }
-        else glossaryQuery = "";
-        // 排序（R126.5）：2 個以上
-        if (terms.Count > 1)
-            column.Children.Add(Ui.Combo([("added", L.T("加入順序")), ("recent", L.T("最近加入")), ("alpha", L.T("字母順序"))], S.GlossarySort,
-                value => { S.Set(AppSettings.GlossarySortKey, value); Rebuild(); }, L.T("排序")));
-        glossaryList = Ui.Column(6);
-        column.Children.Add(glossaryList);
-        FillGlossaryList();
+        column.Children.Add(listHost);
+        FillList();
         // 公司詞彙表（R53.3）：唯讀，接在自己的詞後面；打開這頁時更新
         var company = host.Enterprise.Glossary.Terms;
         if (company.Count > 0)
@@ -301,187 +238,146 @@ public sealed class GlossaryEditor
             });
         }
         _ = host.Enterprise.RefreshGlossary();
-        var merged = CompanyGlossary.Merge(terms.Select(t => t.Term), company);
-        var prompt = WhisperRules.Prompt(merged, S.DefaultMeetingLanguage);
-        var fitting = WhisperRules.FittingTermCount(merged, S.DefaultMeetingLanguage);
-        // 放不下時說明轉錄會先放跟那場會議有關的詞（R124.4、M§98.4）
-        if (fitting < merged.Count)
+        var merged = CompanyGlossary.Merge(glossaryAll.Select(t => t.Term), company);
+        if (merged.Count > 0)
         {
-            column.Children.Add(Ui.Text(L.F("共 %lld 個詞，轉錄一次只放得下約 %lld 個，會先放跟那場會議有關的詞。", merged.Count, fitting), 12, color: Ui.Secondary));
-            column.Children.Add(Ui.Text(L.F("沒有相關的詞時的轉錄提示：%@", prompt), 12, color: Ui.Tertiary, select: true));
+            var prompt = WhisperRules.Prompt(merged, S.DefaultMeetingLanguage);
+            var fitting = WhisperRules.FittingTermCount(merged, S.DefaultMeetingLanguage);
+            // 放不下時說明轉錄會先放跟那場會議有關的詞（R124.4、M§98.4）
+            if (fitting < merged.Count)
+            {
+                column.Children.Add(Ui.Text(L.F("共 %lld 個詞，轉錄一次只放得下約 %lld 個，會先放跟那場會議有關的詞。", merged.Count, fitting), 12, color: Ui.Secondary));
+                column.Children.Add(Ui.Text(L.F("沒有相關的詞時的轉錄提示：%@", prompt), 12, color: Ui.Tertiary, select: true));
+            }
+            else column.Children.Add(Ui.Text(L.F("目前的轉錄提示：%@", prompt), 12, color: Ui.Tertiary, select: true));
         }
-        else column.Children.Add(Ui.Text(L.F("目前的轉錄提示：%@", prompt), 12, color: Ui.Tertiary, select: true));
         return column;
     }
 
-    /// <summary>目前列出來的詞（搜尋時只有搜到的，不分大小寫）</summary>
-    List<GlossaryTerm> ShownTerms()
+    // MARK: 頁首（R138.1）
+
+    FrameworkElement Header()
     {
-        var q = glossaryQuery.Trim();
-        return q.Length == 0 ? glossaryTerms : glossaryTerms.Where(t => t.Term.Contains(q, StringComparison.OrdinalIgnoreCase)).ToList();
+        var title = Ui.Heading(MeetingLanguages.Ui("詞彙", "Glossary"), MeetingLanguage.Zh, 26);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(title, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level1);
+        var more = Ui.QuietIcon("\uE712", L.T("更多"), L.T("匯入、匯出、群組"), null, 16);
+        var flyout = new MenuFlyout();
+        flyout.Opening += (_, _) => FillMoreMenu(flyout.Items);
+        more.Flyout = flyout;
+        var right = Ui.Row(10);
+        if (glossaryAll.Count > 0) right.Children.Add(Ui.Text(L.F("%lld 個詞", (long)glossaryAll.Count), 13, color: Ui.Secondary, wrap: false));
+        right.Children.Add(more);
+        right.VerticalAlignment = VerticalAlignment.Center;
+        return Ui.Column(6, Ui.Bar(title, null, right), Ui.Text(GlossaryPage.Description, 13, color: Ui.Secondary));
     }
 
-    /// <summary>勾選裡還在詞彙表的（勾了之後被單獨刪掉的不算，同 Mac）</summary>
-    List<long> CheckedTerms() => glossaryTerms.Where(t => t.Id is long id && glossaryChecked.Contains(id)).Select(t => t.Id!.Value).ToList();
-
-    /// <summary>
-    /// 詞彙的列表（R94.3）：上面一列「全選」（搜尋時「全選搜到的 N 個」；都勾了變「取消勾選」）和「刪除勾選的 N 個…」，
-    /// 每個詞前面是勾選框、右邊是修改、刪除這一個（灰色圖示，R128.6）
-    /// </summary>
-    void FillGlossaryList()
+    /// <summary>頁首的「⋯」：匯入、匯出；看著群組時多改名、刪除群組</summary>
+    void FillMoreMenu(IList<MenuFlyoutItemBase> items)
     {
-        if (glossaryList is null) return;
-        glossaryList.Children.Clear();
-        glossaryBoxes.Clear();
-        glossarySelect = null;
-        glossaryDelete = null;
-        glossaryGroupMenu = null;
-        glossaryUngroup = null;
-        var shown = ShownTerms();
-        if (shown.Count > 0)
+        items.Clear();
+        items.Add(Ui.Item(L.T("從檔案匯入…"), () => _ = ImportGlossaryFile(), glyph: "\uE8B5"));
+        var exportTitle = GlossaryGroupId is long g && GroupName(g) is { } name ? L.F("匯出「%@」…", name) : L.T("匯出…");
+        items.Add(Ui.Item(exportTitle, () => _ = ExportGlossaryFile(), enabled: glossaryTerms.Count > 0, glyph: "\uEDE1"));
+        if (GlossaryGroupId is long id)
         {
-            glossarySelect = Ui.PlainLink(new HyperlinkButton { Padding = new Thickness(0) });
-            glossarySelect.Click += (_, _) =>
-            {
-                var ids = ShownTerms().Select(t => t.Id!.Value).ToList();
-                SetGlossaryChecks(ids, !ids.All(glossaryChecked.Contains));
-            };
-            glossaryDelete = Ui.Button("", () => _ = ConfirmDeleteTerms());
-            // 勾了之後「加到群組」（R126.3）、看著某一組時「從「X」移出」
-            var groupFlyout = new MenuFlyout();
-            groupFlyout.Opening += (_, _) => FillGroupMenu(groupFlyout.Items, CheckedTerms());
-            glossaryGroupMenu = new DropDownButton { Content = L.T("加到群組"), Flyout = groupFlyout };
-            glossaryUngroup = GlossaryGroupId is long gid && GroupName(gid) is { } gname
-                ? Ui.Link(L.F("從「%@」移出", gname), () => { host.Controller.SetGroup(gid, CheckedTerms(), false); Rebuild(); }) : null;
-            var actions = Ui.Row(10, glossaryGroupMenu);
-            if (glossaryUngroup is not null) actions.Children.Add(glossaryUngroup);
-            actions.Children.Add(glossaryDelete);
-            glossaryList.Children.Add(Ui.Bar(glossarySelect, null, actions));
-            UpdateGlossaryBar();
+            items.Add(new MenuFlyoutSeparator());
+            items.Add(Ui.Item(L.T("重新命名群組…"), () => _ = GroupNameDialog(id, []), icon: Symbol.Edit));
+            items.Add(Ui.DangerItem(L.T("刪除群組…"), () => _ = ConfirmDeleteGroup(id)));
         }
-        foreach (var term in shown)
+    }
+
+    // MARK: 找或新增（R138.2）
+
+    FrameworkElement FindField()
+    {
+        // 一次貼上好幾個也可以（R94.1）：多行的輸入框（貼上好幾行才不會只留第一行），Enter 送出、Shift+Enter 換行
+        var box = Sheet.TextField(query, L.T("找詞，或打新的詞按 Enter 加入"));
+        box.AcceptsReturn = true;
+        box.TextWrapping = TextWrapping.Wrap;
+        box.MaxHeight = 120;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, L.T("找詞或新增"));
+        ScrollViewer.SetVerticalScrollBarVisibility(box, ScrollBarVisibility.Auto);
+        findBox = box;
+        box.TextChanged += (_, _) =>
         {
-            var id = term.Id!.Value;
-            // 就地改一個詞（R100）：Enter 儲存、Esc 取消；改成已經有的詞時合併
-            if (editingTerm == id)
-            {
-                var edit = new TextBox { Text = term.Term, MinWidth = 200 };
-                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, L.T("詞彙"));
-                void Save()
-                {
-                    editingTerm = null;
-                    if (edit.Text.Trim().Length > 0 && edit.Text.Trim() != term.Term) host.Controller.RenameTerm(id, edit.Text);
-                    Rebuild();
-                }
-                void Cancel() { editingTerm = null; FillGlossaryList(); }
-                edit.KeyDown += (_, e) =>
-                {
-                    if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); }
-                    else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Cancel(); }
-                };
-                edit.Loaded += (_, _) => { edit.Focus(FocusState.Programmatic); edit.SelectAll(); };
-                glossaryList.Children.Add(Ui.Bar(null, edit, Ui.Row(8, Ui.Link(L.T("取消"), Cancel), Ui.Link(L.T("儲存"), Save))));
-                continue;
-            }
-            var label = Ui.Text(term.Term, 14, wrap: false);
-            ToolTipService.SetToolTip(label, L.T("雙擊可以修改"));
-            // 在哪些群組（R126.3）
-            var content = Ui.Row(6, label);
-            foreach (var gid in GroupsOf(term))
-                if (GroupName(gid) is { } gname)
-                    content.Children.Add(new Border
-                    {
-                        Background = Ui.Subtle, CornerRadius = new CornerRadius(8), Padding = new Thickness(6, 0, 6, 1), VerticalAlignment = VerticalAlignment.Center,
-                        Child = Ui.Text(gname, 11, color: Ui.Secondary, wrap: false),
-                    });
-            var box = new CheckBox { Content = content, IsChecked = glossaryChecked.Contains(id) };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, term.Term);
-            box.Checked += (_, _) => CheckTerm(id, true);
-            box.Unchecked += (_, _) => CheckTerm(id, false);
-            glossaryBoxes[id] = box;
-            void StartEditing() { editingTerm = id; FillGlossaryList(); }
-            // 雙擊詞改字（兩下點擊各切換一次勾選，剛好切回原本的）。CheckBox 自己處理指標、不會發 DoubleTapped
-            // （掛在字上、掛在 CheckBox 加 handledEventsToo 都收不到，2026-11-16 虛擬機上按兩下沒反應），
-            // 改成自己看兩次按下的間隔；第二次放開、勾選切回去之後才進入修改
-            long lastPress = 0;
-            var secondPress = false;
-            box.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
-            {
-                var now = Environment.TickCount64;
-                secondPress = now - lastPress <= 500;
-                lastPress = secondPress ? 0 : now;
-            }), true);
-            box.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) =>
-            {
-                if (!secondPress) return;
-                secondPress = false;
-                root.DispatcherQueue.TryEnqueue(StartEditing);
-            }), true);
-            // 鉛筆、垃圾桶灰色（R128.6，同 Mac）
-            var row = Ui.Bar(null, box, Ui.Row(2,
-                Ui.QuietIcon("", L.F("修改「%@」", term.Term), L.F("修改「%@」", term.Term), StartEditing, 14),
-                Ui.QuietIcon("", L.F("刪除「%@」", term.Term), L.F("刪除「%@」", term.Term), () => { host.Controller.DeleteTerm(id); Rebuild(); }, 14)));
-            // 右鍵（R100）：重新命名…、加到群組、移出、刪除
-            var menu = new MenuFlyout();
-            menu.Items.Add(Ui.Item(L.T("重新命名…"), StartEditing, icon: Symbol.Edit));
-            var groups = new MenuFlyoutSubItem { Text = L.T("加到群組") };
-            FillGroupMenu(groups.Items, [id]);
-            menu.Items.Add(groups);
-            if (GlossaryGroupId is long current && GroupName(current) is { } currentName)
-                menu.Items.Add(Ui.Item(L.F("從「%@」移出", currentName), () => { host.Controller.SetGroup(current, [id], false); Rebuild(); }));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(Ui.DangerItem(L.T("刪除"), () => { host.Controller.DeleteTerm(id); Rebuild(); }));
-            row.ContextFlyout = menu;
-            row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);   // 整列的空白處也能右鍵
-            glossaryList.Children.Add(row);
+            if (box.Text == query) return;
+            query = box.Text;
+            UpdateHint();
+            FillList();
+            UpdateToolbar();
+        };
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Windows.System.VirtualKey.Escape && box.Text.Length > 0) { e.Handled = true; box.Text = ""; return; }
+            if (e.Key != Windows.System.VirtualKey.Enter
+                || Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(Windows.System.VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down)) return;
+            e.Handled = true;
+            Submit();
+        };
+        // 按 Enter 加完之後焦點留在框裡，可以接著打下一個
+        if (focusFind)
+        {
+            focusFind = false;
+            box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
         }
-        if (shown.Count == 0 && glossaryAll.Count > 0)
-            glossaryList.Children.Add(Ui.Text(glossaryQuery.Trim().Length == 0 ? L.T("這一組還沒有詞彙") : L.F("沒有含「%@」的詞彙", glossaryQuery.Trim()), 13, color: Ui.Secondary));
+        hint = Ui.Text("", 12, color: Ui.Secondary);
+        UpdateHint();
+        return Ui.Column(6, box, hint);
     }
 
-    /// <summary>勾選改了：只換上面那一列的字（勾選框留著，焦點不會跑掉）</summary>
-    void UpdateGlossaryBar()
+    void UpdateHint()
     {
-        if (glossarySelect is null || glossaryDelete is null) return;
-        var ids = ShownTerms().Select(t => t.Id!.Value).ToList();
-        glossarySelect.Content = ids.All(glossaryChecked.Contains) ? L.T("取消勾選")
-            : glossaryQuery.Trim().Length == 0 ? L.T("全選") : L.F("全選搜到的 %lld 個", (long)ids.Count);
-        var count = CheckedTerms().Count;
-        glossaryDelete.Content = L.F("刪除勾選的 %lld 個…", (long)count);
-        glossaryDelete.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        if (glossaryGroupMenu is not null) glossaryGroupMenu.Visibility = glossaryDelete.Visibility;
-        if (glossaryUngroup is not null) glossaryUngroup.Visibility = glossaryDelete.Visibility;
+        if (hint is null) return;
+        var text = host.Controller.GlossaryFindHint(query);
+        hint.Text = text ?? "";
+        hint.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    void CheckTerm(long id, bool on)
+    /// <summary>Enter：加入新的詞（看著群組時放進那一組）；只加一個或都已經有時選到它們，一次加好幾個時不選、只捲到第一個（同 Mac）</summary>
+    void Submit()
     {
-        if (settingGlossaryChecks) return;
-        if (on) glossaryChecked.Add(id); else glossaryChecked.Remove(id);
-        UpdateGlossaryBar();
+        var (select, target) = host.Controller.SubmitGlossaryFind(query, GlossaryGroupId);
+        if (target is null && select.Count == 0) return;
+        query = "";
+        selected.Clear();
+        selected.UnionWith(select);
+        scrollTo = target;
+        focusFind = true;
+        Rebuild();
     }
 
-    /// <summary>「全選」「取消勾選」：列出來的那幾個一起勾或取消</summary>
-    void SetGlossaryChecks(List<long> ids, bool on)
+    // MARK: 群組那一排、選了好幾個時的那一排（R138.3、R138.4）
+
+    void UpdateToolbar()
     {
-        if (on) glossaryChecked.UnionWith(ids); else glossaryChecked.ExceptWith(ids);
-        settingGlossaryChecks = true;
-        foreach (var id in ids) if (glossaryBoxes.TryGetValue(id, out var box)) box.IsChecked = on;
-        settingGlossaryChecks = false;
-        UpdateGlossaryBar();
+        var checkedIds = CheckedTerms();
+        FrameworkElement? left;
+        if (checkedIds.Count > 1) left = SelectionBar(checkedIds);
+        else if (glossaryGroups.Count == 0)
+            left = glossaryAll.Count > 0 ? Ui.Link(L.T("新增群組…"), () => _ = GroupNameDialog(null, [])) : null;   // 還沒有詞時用不到群組
+        else left = GroupChips();
+        FrameworkElement? right = checkedIds.Count <= 1 && glossaryAll.Count > 1 ? SortButton() : null;
+        toolbarHost.Child = left is null && right is null ? null : Ui.Bar(null, left, right, 12);
     }
 
-    /// <summary>Delete 鍵（R129.4）：有勾選時同「刪除勾選的 N 個…」；回傳有沒有處理</summary>
-    public bool DeleteChecked()
+    FrameworkElement SelectionBar(List<long> ids)
     {
-        if (CheckedTerms().Count == 0) return false;
-        _ = ConfirmDeleteTerms();
-        return true;
+        var groupFlyout = new MenuFlyout();
+        groupFlyout.Opening += (_, _) => FillGroupMenu(groupFlyout.Items, CheckedTerms());
+        var row = Ui.Row(14, Ui.Text(L.F("已選 %lld 個", (long)ids.Count), 13, color: Ui.Secondary, wrap: false),
+            new DropDownButton { Content = L.T("加到群組"), Flyout = groupFlyout });
+        if (GlossaryGroupId is long gid && GroupName(gid) is { } name)
+            row.Children.Add(Ui.Link(L.F("從「%@」移出", name), () => { host.Controller.SetGroup(gid, CheckedTerms(), false); Rebuild(); }));
+        var delete = Ui.Link(L.T("刪除…"), () => _ = ConfirmDeleteTerms(CheckedTerms()));
+        delete.Foreground = Ui.Danger;
+        row.Children.Add(delete);
+        row.Children.Add(Ui.Link(L.T("取消"), ClearSelection));
+        row.VerticalAlignment = VerticalAlignment.Center;
+        return row;
     }
 
-    // MARK: 詞彙表的群組（R126、M§100.3、design-windows §11.59）
-
-    /// <summary>「全部」「未分類」、每個群組、「新增群組…」；選到群組時下一行是改名、刪除</summary>
-    void AddGroupBar(StackPanel column)
+    /// <summary>「全部」「未分類」、每個群組（右鍵改名、刪除）、最後一顆「＋」新增群組</summary>
+    FrameworkElement GroupChips()
     {
         var bar = new FlowPanel { Spacing = 6, LineSpacing = 6 };
         var filter = EffectiveGlossaryFilter;
@@ -506,15 +402,283 @@ public sealed class GlossaryEditor
             var chip = Chip(group.Name, group.Id);
             var menu = new MenuFlyout();
             menu.Items.Add(Ui.Item(L.T("重新命名…"), () => _ = GroupNameDialog(group.Id, []), icon: Symbol.Edit));
+            menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(Ui.DangerItem(L.T("刪除群組…"), () => _ = ConfirmDeleteGroup(group.Id)));
             chip.ContextFlyout = menu;
             bar.Children.Add(chip);
         }
-        bar.Children.Add(Ui.Link(L.T("新增群組…"), () => _ = GroupNameDialog(null, [])));
-        column.Children.Add(bar);
-        if (GlossaryGroupId is long id && GroupName(id) is { } name)
-            column.Children.Add(Ui.Row(14, Ui.Text(L.F("%@・%lld 個詞", name, (long)GlossaryCount(id)), 13, color: Ui.Secondary),
-                Ui.Link(L.T("重新命名…"), () => _ = GroupNameDialog(id, [])), Ui.Link(L.T("刪除群組…"), () => _ = ConfirmDeleteGroup(id))));
+        bar.Children.Add(Ui.QuietIcon("\uE710", L.T("新增群組…"), L.T("新增群組…"), () => _ = GroupNameDialog(null, []), 14));
+        return bar;
+    }
+
+    /// <summary>排序的下拉（R126.5）：字寫目前的排序，不加底</summary>
+    FrameworkElement SortButton()
+    {
+        (string Value, string Title)[] sorts = [("added", L.T("加入順序")), ("recent", L.T("最近加入")), ("alpha", L.T("字母順序"))];
+        var current = sorts.FirstOrDefault(s => s.Value == S.GlossarySort).Title ?? sorts[0].Title;
+        var flyout = new MenuFlyout();
+        foreach (var (value, title) in sorts)
+        {
+            var item = new RadioMenuFlyoutItem { Text = title, GroupName = "glossarySort", IsChecked = value == S.GlossarySort };
+            item.Click += (_, _) => { S.Set(AppSettings.GlossarySortKey, value); Rebuild(); };
+            flyout.Items.Add(item);
+        }
+        var button = new DropDownButton
+        {
+            Content = Ui.Text(current, 13, color: Ui.Secondary, wrap: false), Flyout = flyout,
+            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Padding = new Thickness(6, 2, 6, 2),
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.T("排序"));
+        button.VerticalAlignment = VerticalAlignment.Center;
+        return button;
+    }
+
+    // MARK: 清單（R138.4）
+
+    void FillList()
+    {
+        moreButtons.Clear();
+        listView = null;
+        layoutList = null;
+        var shown = ShownTerms();
+        if (glossaryAll.Count == 0)
+        {
+            listHost.Child = Ui.Text(L.T("還沒有詞彙。在上面的框打字按 Enter 加入；用詞修正時勾選「加進詞彙表」也會加到這裡。"), 13, color: Ui.Secondary);
+            return;
+        }
+        if (shown.Count == 0)
+        {
+            listHost.Child = Ui.Text(query.Trim().Length == 0 ? L.T("這一組還沒有詞彙") : L.F("沒有含「%@」的詞彙", query.Trim()), 13, color: Ui.Secondary);
+            return;
+        }
+        var list = new ListView { SelectionMode = ListViewSelectionMode.Extended, Padding = new Thickness(0), ItemContainerStyle = CellStyle };
+        // 自動分欄（R138.4、M§110）：ItemsWrapGrid 直的排，每欄最多 rows 格（MaximumRowsOrColumns），先由上往下排滿一欄再換下一欄（同字典）；
+        // 欄數照卡片的寬度（每 190 一欄，1～4 欄），寬度變了重算。多選、方向鍵照 ListView
+        list.ItemsPanel = (ItemsPanelTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<ItemsPanelTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'><ItemsWrapGrid Orientation='Vertical'/></ItemsPanelTemplate>");
+        // 外面那一層整頁一起捲：清單自己不捲（不然滾輪被清單吃掉）
+        ScrollViewer.SetVerticalScrollMode(list, ScrollMode.Disabled);
+        ScrollViewer.SetVerticalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        ScrollViewer.SetHorizontalScrollMode(list, ScrollMode.Disabled);
+        ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Disabled);
+        var count = shown.Count;
+        void Layout()
+        {
+            if (list.ItemsPanelRoot is not ItemsWrapGrid panel || listHost.ActualWidth <= 0) return;
+            var width = listHost.ActualWidth - 2 * CardPadding - 2;   // 卡片的內距、框線
+            var columns = Math.Clamp((int)(width / ColumnWidth), 1, 4);
+            var rows = (count + columns - 1) / columns;
+            panel.MaximumRowsOrColumns = Math.Max(rows, 1);
+            panel.ItemWidth = Math.Floor(width / columns);
+            panel.ItemHeight = CellHeight;
+        }
+        list.Loaded += (_, _) => Layout();
+        layoutList = Layout;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(list, MeetingLanguages.Ui("詞彙", "Glossary"));
+        FrameworkElement? target = null;
+        foreach (var term in shown)
+        {
+            var row = Row(term);
+            list.Items.Add(row);
+            if (term.Id == scrollTo) target = row;
+        }
+        settingSelection = true;
+        foreach (var item in list.Items.OfType<FrameworkElement>())
+            if (item.Tag is long id && selected.Contains(id)) list.SelectedItems.Add(item);
+        settingSelection = false;
+        list.SelectionChanged += (_, _) =>
+        {
+            if (settingSelection) return;
+            // 看得到的照清單的選取；篩選掉的留著（框清空後還在，同 Mac）
+            var visible = shown.Select(t => t.Id!.Value).ToHashSet();
+            selected.ExceptWith(visible);
+            selected.UnionWith(list.SelectedItems.OfType<FrameworkElement>().Select(e => e.Tag).OfType<long>());
+            UpdateMoreButtons();
+            UpdateToolbar();
+        };
+        list.KeyDown += (_, e) =>
+        {
+            if (editingTerm is not null) return;
+            switch (e.Key)
+            {
+                case Windows.System.VirtualKey.F2:
+                case Windows.System.VirtualKey.Enter:
+                    if (CheckedTerms() is [var only]) { e.Handled = true; StartEditing(only); }
+                    break;
+                case Windows.System.VirtualKey.Delete:
+                    e.Handled = DeleteChecked();
+                    break;
+                case Windows.System.VirtualKey.Escape:
+                    if (list.SelectedItems.Count > 0) { e.Handled = true; ClearSelection(); }
+                    break;
+            }
+        };
+        // 雙擊就地改（R100）
+        list.DoubleTapped += (_, e) =>
+        {
+            if (editingTerm is not null) return;
+            for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
+                if (element is FrameworkElement { Tag: long id }) { e.Handled = true; StartEditing(id); return; }
+        };
+        listView = list;
+        listHost.Child = Ui.Card(list, CardPadding);
+        if (target is not null)
+        {
+            scrollTo = null;
+            target.Loaded += (_, _) => target.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0.5 });
+        }
+    }
+
+    /// <summary>分欄：每 190 一欄、每格高 30（同 Mac）；卡片內距 6</summary>
+    const double ColumnWidth = 190, CellHeight = 32, CardPadding = 6;
+
+    /// <summary>格子：沒有最小高度、左右內距小一點，內容撐滿格子（「⋯」靠右）</summary>
+    static Style CellStyle
+    {
+        get
+        {
+            var style = new Style(typeof(ListViewItem));
+            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(10, 0, 4, 0)));
+            style.Setters.Add(new Setter(FrameworkElement.MinHeightProperty, 0d));
+            style.Setters.Add(new Setter(FrameworkElement.MinWidthProperty, 0d));
+            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            style.Setters.Add(new Setter(Control.VerticalContentAlignmentProperty, VerticalAlignment.Center));
+            return style;
+        }
+    }
+
+    /// <summary>一格：詞、後面灰色小字的群組名（一行，太長從尾巴截），滑過或選到時右邊「⋯」；就地改時整格是輸入框（不放按鈕）</summary>
+    FrameworkElement Row(GlossaryTerm term)
+    {
+        var id = term.Id!.Value;
+        var grid = new Grid { Tag = id, ColumnSpacing = 4, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(grid, term.Term);
+        if (editingTerm == id)
+        {
+            // 就地改一個詞（R100、M§110）：格子窄，不放「取消」「儲存」；Enter 存、Esc 取消、失去焦點也存；改成已經有的詞時合併
+            var edit = Sheet.TextField(term.Term, L.T("詞彙"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(edit, L.F("修改「%@」", term.Term));   // 跟清單的名字分開
+            edit.MinHeight = 0;
+            edit.Padding = new Thickness(6, 2, 6, 2);
+            edit.FontSize = 14;
+            var done = false;
+            void Save()
+            {
+                if (done) return;
+                done = true;
+                editingTerm = null;
+                if (edit.Text.Trim().Length > 0 && edit.Text.Trim() != term.Term) host.Controller.RenameTerm(id, edit.Text);
+                Rebuild();
+            }
+            void Cancel()
+            {
+                if (done) return;
+                done = true;
+                editingTerm = null;
+                FillList();
+            }
+            edit.KeyDown += (_, e) =>
+            {
+                if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); }
+                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Cancel(); }
+            };
+            edit.LostFocus += (_, _) => root.DispatcherQueue.TryEnqueue(Save);
+            edit.Loaded += (_, _) => { edit.Focus(FocusState.Programmatic); edit.SelectAll(); };
+            Grid.SetColumnSpan(edit, 2);
+            grid.Children.Add(edit);
+            return grid;
+        }
+        var label = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
+        label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = term.Term, FontSize = 14 });
+        // 在哪些群組（R126.3）：詞後面的灰色小字
+        var names = GroupsOf(term).Select(GroupName).OfType<string>().ToList();
+        if (names.Count > 0)
+            label.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + string.Join(L.English ? ", " : "、", names), FontSize = 12, Foreground = Ui.Secondary });   // l10n-skip
+        ToolTipService.SetToolTip(label, names.Count > 0 ? $"{term.Term}（{string.Join(L.English ? ", " : "、", names)}）" : term.Term);   // l10n-skip
+        grid.Children.Add(label);
+        // 滑過或選到那一格才有「⋯」（內容同右鍵）
+        var more = Ui.QuietIcon("\uE712", L.T("更多動作"), L.T("更多動作"), null, 13);
+        more.Padding = new Thickness(4, 2, 4, 2);
+        more.MinHeight = 0;
+        var moreMenu = new MenuFlyout();
+        moreMenu.Opening += (_, _) => FillTermMenu(moreMenu.Items, id);
+        more.Flyout = moreMenu;
+        Grid.SetColumn(more, 1);
+        grid.Children.Add(more);
+        moreButtons[id] = more;
+        SetMoreVisible(id);
+        grid.PointerEntered += (_, _) => { hovered = id; SetMoreVisible(id); };
+        grid.PointerExited += (_, _) => { if (hovered == id) hovered = null; SetMoreVisible(id); };
+        // 右鍵：同「⋯」
+        var menu = new MenuFlyout();
+        menu.Opening += (_, _) => FillTermMenu(menu.Items, id);
+        grid.ContextFlyout = menu;
+        return grid;
+    }
+
+    void SetMoreVisible(long id)
+    {
+        if (!moreButtons.TryGetValue(id, out var more)) return;
+        var on = hovered == id || selected.Contains(id);
+        more.Opacity = on ? 1 : 0;
+        more.IsHitTestVisible = on;
+        more.IsTabStop = on;
+    }
+
+    void UpdateMoreButtons() { foreach (var id in moreButtons.Keys) SetMoreVisible(id); }
+
+    /// <summary>右鍵、「⋯」：在選取裡而且選了好幾個時是整組的選單，不然是這一個詞的（重新命名、加到群組、從這一組移出、刪除）</summary>
+    void FillTermMenu(IList<MenuFlyoutItemBase> items, long id)
+    {
+        items.Clear();
+        var checkedIds = CheckedTerms();
+        var many = checkedIds.Count > 1 && checkedIds.Contains(id);
+        var ids = many ? checkedIds : [id];
+        if (!many) items.Add(MenuLook.Hint(Ui.Item(L.T("重新命名…"), () => StartEditing(id), icon: Symbol.Edit), MenuLook.Rename));
+        var groups = new MenuFlyoutSubItem { Text = L.T("加到群組") };
+        FillGroupMenu(groups.Items, ids);
+        items.Add(groups);
+        if (GlossaryGroupId is long current && GroupName(current) is { } currentName)
+            items.Add(Ui.Item(L.F("從「%@」移出", currentName), () => { host.Controller.SetGroup(current, ids, false); Rebuild(); }));
+        items.Add(new MenuFlyoutSeparator());
+        items.Add(many ? Ui.DangerItem(L.F("刪除 %lld 個…", (long)ids.Count), () => _ = ConfirmDeleteTerms(ids))
+            : MenuLook.Hint(Ui.DangerItem(L.T("刪除"), () => { host.Controller.DeleteTerm(id); Rebuild(); }), MenuLook.Delete));
+    }
+
+    void StartEditing(long id)
+    {
+        editingTerm = id;
+        FillList();
+    }
+
+    void ClearSelection()
+    {
+        selected.Clear();
+        if (listView is { } list)
+        {
+            settingSelection = true;
+            list.SelectedItems.Clear();
+            settingSelection = false;
+        }
+        UpdateMoreButtons();
+        UpdateToolbar();
+    }
+
+    /// <summary>Delete 鍵（R129.4、R138.4）：一個直接刪（同原本的垃圾桶），好幾個要確認；回傳有沒有處理</summary>
+    public bool DeleteChecked()
+    {
+        var ids = CheckedTerms();
+        if (ids.Count == 0 || editingTerm is not null) return false;
+        if (ids.Count == 1)
+        {
+            host.Controller.DeleteTerm(ids[0]);
+            selected.Remove(ids[0]);
+            Rebuild();
+        }
+        else _ = ConfirmDeleteTerms(ids);
+        return true;
     }
 
     /// <summary>「加到群組 ▸」：每個群組一項，這幾個詞都在裡面的打勾（點了全部移出），否則點了全部加入；最後「新增群組…」</summary>
@@ -609,18 +773,17 @@ public sealed class GlossaryEditor
         Rebuild();
     }
 
-    /// <summary>「刪除勾選的 N 個…」：確認（沒辦法還原）</summary>
-    async Task ConfirmDeleteTerms()
+    /// <summary>刪除好幾個詞：確認（沒辦法還原）</summary>
+    async Task ConfirmDeleteTerms(List<long> ids)
     {
-        var ids = CheckedTerms();
         if (ids.Count == 0 || dialogOpen) return;
         dialogOpen = true;
         bool ok;
-        try { ok = await Dialogs.Confirm(window, L.F("刪除勾選的 %lld 個詞彙？", (long)ids.Count), "", L.T("刪除"), destructive: true); }
+        try { ok = await Dialogs.Confirm(window, L.F("刪除 %lld 個詞彙？", (long)ids.Count), L.T("刪掉的詞不能復原，之後的轉錄、整理不會再用到它們。"), L.T("刪除"), destructive: true); }
         finally { dialogOpen = false; }
         if (!ok) return;
         host.Controller.DeleteTerms(ids);
-        glossaryChecked.Clear();
+        selected.ExceptWith(ids);
         Rebuild();
     }
 }

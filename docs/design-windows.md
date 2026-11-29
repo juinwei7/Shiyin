@@ -1334,7 +1334,14 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.68 詞彙頁：清單為主（R138，M§110）
 
-- 同 M§110：頁首（標題「詞彙」、N 個詞、「⋯」的 `MenuFlyout`）、找或新增的一個框（打字篩選、Enter 加入、框下面的提示）、群組那一排（沒有群組時只有「新增群組…」，右邊排序）、選了兩個以上時換成「已選 N 個」那一排、清單一張卡片（每列詞和灰字的群組名，滑過或選到時「⋯」）。多選用 `ListView` 的 `Extended`（Ctrl、Shift，同會議列表 §11.23），雙擊就地改，F2／Enter 改名、Delete 刪除、Ctrl+A、Esc。確認用 `Dialogs.Confirm`。細節在做的時候寫進這裡。
+- `Views/GlossaryPage.cs`：`GlossaryPage` 只剩外層的 `ScrollViewer`（最寬 1040、內距 28／24），內容都在 `GlossaryEditor`（資料的簽名沒變就不重建，同 §11.62）。
+  - 頁首：「詞彙」（`MeetingLanguages.Ui("詞彙", "Glossary")`，26、heading level 1）、灰字「N 個詞」、「⋯」（`Ui.QuietIcon` E712，`Button.Flyout` 的 `MenuFlyout`，打開時才填：從檔案匯入…、匯出…／匯出「X」…、看著群組時重新命名群組…、刪除群組…）；下面一行 `GlossaryPage.Description`（改短，同 Mac，設定頁共用）。
+  - 找或新增：`Sheet.TextField`（同彈窗的輸入框），`AcceptsReturn`（貼上好幾行），Enter 送出、Shift+Enter 換行、Esc 清空；無障礙名稱「找詞或新增」（設定頁的搜尋關鍵字也從「新增詞彙」改成這個）。打字只重畫清單、群組那一排和框下面那一行（`AppController.GlossaryFindHint`），不整頁重建。Enter 是 `AppController.SubmitGlossaryFind`（同 Mac 的 `submitGlossaryFind`：只加一個或都已經有時選到，一次加好幾個時不選、只捲到第一個；提示字寫「Enter」，Mac 寫「Return」）。
+  - 群組那一排（`toolbarHost`，選取變了只換這一塊）：`Ui.Bar(null, 左, 右)`；左是選了兩個以上時「已選 N 個」、`DropDownButton`「加到群組」、從「X」移出、紅字「刪除…」、「取消」；有群組時膠囊（同 §11.59，右鍵改名、刪除）加最後一顆「＋」（E710）；沒有群組時「新增群組…」（還沒有詞時不放）。右是排序的 `DropDownButton`（透明底、沒有框，`RadioMenuFlyoutItem`）。
+  - 清單：`ListView`（`Extended`：點選、Ctrl／Shift 點選、方向鍵、Ctrl+A 照平台），`ItemsPanel` 換成 `ItemsWrapGrid`（`Orientation=Vertical`），包在 `Ui.Card`（內距 6）裡。自動分欄同 Mac：卡片的寬度每 190 一欄（1～4 欄），`MaximumRowsOrColumns = ceil(詞數 / 欄數)`、`ItemWidth = 寬度 / 欄數`、`ItemHeight` 32，所以先由上往下排滿一欄再換下一欄（同字典）；寬度變了（`SizeChanged`）重算。外層整頁一起捲，清單自己的 `ScrollViewer` 關掉（不然滾輪被清單吃掉）。格子（`ItemContainerStyle`：沒有最小高度、左右內距 10／4）是 `Grid`（`Tag` 是詞的 id）：一個 `TextBlock`（詞 14、接著 `Run` 灰色 12 的群組名，一行、太長從尾巴截，滑鼠提示是完整的字）、「⋯」（滑過或選到那一格才看得到：`Opacity`、`IsHitTestVisible`，位置照留）；格子之間沒有分隔線，選取、滑過的樣子照 `ListViewItem`（平台的淡底）。右鍵 `ContextFlyout` 同「⋯」（`FillTermMenu`：選了好幾個而且右鍵的在裡面時是整組：加到群組、從「X」移出、刪除 N 個…）。雙擊（`DoubleTapped` 往上找 `Tag`）、F2、Enter 就地改：那一格整格是 `Sheet.TextField`，不放取消／儲存按鈕，Enter 存、Esc 取消、失去焦點也存。Delete 一個直接刪、好幾個 `Dialogs.Confirm`（「刪除 N 個詞彙？」）；Esc 取消選取。選取只算列在清單上的（篩選掉的留著、不算）。
+  - 方向鍵：`ItemsWrapGrid`（直的排）的鍵盤導覽在虛擬機實測跟 Mac 一樣：↑↓ 照順序換（到一欄的底接下一欄的第一個，例如 Redmine → bucket），←→ 到隔壁欄的同一列，Shift 加選、Ctrl+A 照平台。所以不用自己接管方向鍵（橫排的 GridView 會變成先橫後直，跟 Mac 的字典順序不同，沒有用）。清單沒有焦點時 Esc 照主視窗原本的行為回到「所有會議」。
+  - 建議加入：`Ui.Card`（跟字同色），標題「建議加入」和一行灰字。公司的詞彙、轉錄提示同原本。
+- **控制通道**：`glossaryselect <詞,…>`、`glossaryfind <字>`、`glossaryfindsubmit`；`state` 多 `glossarySelection`、`glossaryFind`、`glossaryFindHint`。
 
 ### 11.69 問會議的回答：結論、重點、來源（R139，M§111）
 
