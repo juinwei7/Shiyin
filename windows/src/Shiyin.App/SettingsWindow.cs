@@ -94,8 +94,11 @@ public sealed class SettingsWindow : Window
         };
         Ui.OnContrastChanged(root, () => { ColorIcons(); Show(); });
         host.Models.Changed += _ => host.Post(() => { if (current is "models" or "transcription") Show(); });
-        // 企業伺服器的登入狀態變了（登入、失效、登出）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
+        // 企業伺服器、拾音雲端的登入狀態變了（登入、失效、登出、雲端的帳號資料）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
         host.Enterprise.Changed += () => host.Post(() => { if (current is "enterprise" or "provider" or "transcription" or "ai") Show(); });
+        // 帳號頁的登入中、登入失敗（R136.3）
+        AccountSignIn.Changed += AccountChanged;
+        Closed += (_, _) => AccountSignIn.Changed -= AccountChanged;
         // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
         if (host.Updater is { } updater) updater.Changed += () => host.Post(() => { if (current == "status") FillUpdate(updater); });
         Show();
@@ -116,7 +119,7 @@ public sealed class SettingsWindow : Window
         "glossary" => ("\uE82D", 0x8A5D36, 0xC29A72),        // Dictionary；character.book.closed.fill、棕
         "general" => ("\uE713", 0x6E7079, 0xA3A5AD),         // Setting；gearshape.fill、灰
         "ai" => ("\uEA86", 0x4F4FCF, 0x8C8CEB),              // Puzzle；puzzlepiece.extension.fill、靛
-        "enterprise" => ("\uE825", 0x4A6890, 0x8AA3C7),      // Bank（建築）；building.2.fill、藍灰
+        "enterprise" => ("\uE77B", 0x4A6890, 0x8AA3C7),      // Contact（帳號，R136.5）；person.crop.circle.fill、藍灰
         _ => ("\uE895", 0x23884A, 0x4CC777),                 // Sync（同 Windows Update）；checkmark.seal.fill、綠
     };
 
@@ -177,6 +180,8 @@ public sealed class SettingsWindow : Window
     /// <summary>重畫目前這一頁</summary>
     public void Refresh() => Show();
 
+    void AccountChanged() => host.Post(() => { if (current == "enterprise") Show(); });
+
     /// <summary>打開某一頁：十一頁的代號、0～10、4.8 以前的頁名（Resolve）。認不得就不換</summary>
     public void Open(string name)
     {
@@ -219,7 +224,8 @@ public sealed class SettingsWindow : Window
         "glossary" => Ui.Card(Glossary()),
         "general" => General(),
         "ai" => Ui.Card(Mcp()),
-        "enterprise" => Ui.Card(Enterprise()),
+        // 帳號（R136.5）：原本的企業伺服器那一頁，內容在 AccountViews
+        "enterprise" => AccountSettings.Build(host),
         "status" => Status(),
         _ => Ui.Card(Provider()),
     };
@@ -302,7 +308,7 @@ public sealed class SettingsWindow : Window
         // 選單顯示實際用的整理工具；這台電腦沒有 claude、codex、agy 時多「之後再設定」，選它等於清掉設定（R35.3、M§19.6）
         // 沒安裝的 CLI 不能選（R45.3）；目前選的就是它時照樣顯示
         bool Missing(LLMProvider p) => p.CliName() is { } name && !S.HasTool(name);
-        // 公司：登入了企業伺服器、公司有提供整理才出現（R51.1、M D124；登入在「企業伺服器」那一頁）
+        // 公司、拾音雲端：登入了、伺服器有提供整理才出現（R51.1、R136.6、M D124；登入在「帳號」那一頁）
         var options = LLMProviders.All.Where(p => p != LLMProvider.Enterprise || host.Enterprise.Account?.Llm == true || p == provider)
             .Select(p => ((LLMProvider?)p, Missing(p) ? L.F("%@（沒有安裝）", p.Label()) : p == LLMProvider.Enterprise ? CompanyLabel() : p.Label())).ToList();
         if (S.DetectedProvider == LLMProvider.None) options.Insert(0, (null, L.T("之後再設定（先不整理）")));
@@ -485,7 +491,8 @@ public sealed class SettingsWindow : Window
     bool autoTest;
 
     /// <summary>選單上的「公司（範例公司）」</summary>
-    string CompanyLabel() => host.Enterprise.Account?.ServerName is { Length: > 0 } name ? L.F("公司（%@）", name) : LLMProvider.Enterprise.Label();
+    string CompanyLabel() => host.Enterprise.IsCloud ? L.T("拾音雲端")
+        : host.Enterprise.Account?.ServerName is { Length: > 0 } name ? L.F("公司（%@）", name) : LLMProvider.Enterprise.Label();
 
     /// <summary>
     /// 公司提供的模型（R51.1、M§36.3）：「公司的預設」存空字串；只有一個時只顯示名稱。
@@ -529,7 +536,8 @@ public sealed class SettingsWindow : Window
         SummarizerProblemKind.NotInstalled or SummarizerProblemKind.NotLoggedIn => L.T("設定好之前不會自動整理。"),
         SummarizerProblemKind.MissingKey => L.T("還沒有存 API key：貼上之後按「儲存 key」。設定好之前不會自動整理。"),
         SummarizerProblemKind.Incomplete => L.T("還沒有填網址或模型。設定好之前不會自動整理。"),
-        SummarizerProblemKind.EnterpriseSignedOut => L.T("公司的伺服器還沒登入或登入已失效：到「企業伺服器」那一頁登入。設定好之前不會自動整理。"),
+        SummarizerProblemKind.EnterpriseSignedOut => host.Enterprise.Named(L.T("公司的伺服器還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"),
+            L.T("拾音雲端還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。")),
         SummarizerProblemKind.EnterpriseNoModels => L.T("公司的伺服器還沒有提供整理用的模型：請管理者在伺服器後台的「整理模型」加上模型。"),
         _ => L.F("上次整理失敗：%@。改好設定，或按「測試整理工具」成功之後，才會再自動整理。", L.Ui(problem!.Detail.TrimEnd('。', '.', ' '))),
     };
@@ -977,7 +985,7 @@ public sealed class SettingsWindow : Window
             ("breeze", L.T("Breeze ASR 25（聯發科，建議）")), ("qwen", L.T("Qwen3-ASR 1.7B（阿里巴巴）")), ("system", L.T("快速辨識")),
         };
         // 企業伺服器（R50.1）：登入過才有
-        if (host.Enterprise.Account is { } account) engines.Insert(0, ("server", L.F("企業伺服器（%@）", account.ServerName)));
+        if (host.Enterprise.HasAccount) engines.Insert(0, ("server", host.Enterprise.DisplayName));
         transcription.Children.Add(Ui.Combo(engines, engine is "qwen" or "system" or "server" ? engine : "breeze", e =>
         {
             S.Set(AppSettings.TranscriptionEngineKey, e);
@@ -1304,53 +1312,7 @@ public sealed class SettingsWindow : Window
         return Path.Combine(folder, "claude_desktop_config.json");
     }
 
-    // MARK: 企業伺服器（R49、design-windows §12.11）
-
-    /// <summary>登入前：網址、登入（用預設瀏覽器打開伺服器的登入頁，登入完走 shiyin://auth 回來）；登入後：帳號、轉錄和整理要不要用、登出</summary>
-    FrameworkElement Enterprise()
-    {
-        var server = host.Enterprise;
-        var column = Ui.Column(10);
-        if (server.Account is { } account)
-        {
-            column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, Ui.Text(L.F("%@（%@）", account.ServerName, server.Host), 14, color: Ui.Secondary, select: true)));
-            column.Children.Add(Ui.Bar(Ui.Text(L.T("帳號"), 14), null, Ui.Row(8, Ui.Text(account.Email, 14, color: Ui.Secondary, select: true),
-                Ui.Text(server.IsSignedIn ? L.T("已登入") : L.T("登入已失效"), 14, color: server.IsSignedIn ? Ui.Celadon : Ui.Danger))));
-            if (server.ExpiredMessage is { } message)
-            {
-                var error = Ui.Text("", 12, color: Ui.Danger);
-                column.Children.Add(Ui.Text(message, 12, color: Ui.Danger));
-                column.Children.Add(Ui.Row(10, Ui.Button(L.T("重新登入"), () => SignIn(server.SavedUrl?.ToString() ?? "", error)), error));
-            }
-            column.Children.Add(Ui.Toggle(L.T("用企業伺服器轉錄"), S.TranscriptionEngine == "server", on =>
-            {
-                if (on) S.Set(AppSettings.TranscriptionEngineKey, "server"); else S.Remove(AppSettings.TranscriptionEngineKey);
-                host.Runner.Wake();
-            }));
-            if (account.Llm)
-                column.Children.Add(Ui.Toggle(L.T("用企業伺服器整理會議紀錄"), S.ChosenProvider == LLMProvider.Enterprise, on =>
-                {
-                    if (on) S.Set(AppSettings.ProviderKey, LLMProvider.Enterprise.Code()); else S.Remove(AppSettings.ProviderKey);
-                    S.NotifySummarizerChanged();
-                }));
-            column.Children.Add(Note(L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
-                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))));
-            // 分享（R125.8、M§99.5）：公司有開時
-            if (account.Sharing is not null)
-                column.Children.Add(Note(L.F("分享：你分享的會議（封包）存在 %@，直到你停止分享或到期；收到的人匯入後是他自己的一份。", server.Host)));
-            column.Children.Add(Ui.Button(L.T("登出"), SignOut));
-        }
-        else
-        {
-            var url = new TextBox { Header = L.T("網址"), PlaceholderText = "https://shiyin.example.com" };
-            var error = Ui.Text("", 12, color: Ui.Danger);
-            url.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) SignIn(url.Text, error); };
-            column.Children.Add(url);
-            column.Children.Add(Ui.Row(10, Ui.Button(L.T("登入"), () => SignIn(url.Text, error), accent: true), error));
-            column.Children.Add(Note(L.T("公司有拾音的企業伺服器時，填入公司給的網址、按「登入」，在打開的網頁用公司帳號登入。登入後錄音交給公司的伺服器轉錄，沒有 NVIDIA 顯示卡的電腦也很快；整理也可以用公司提供的模型。")));
-        }
-        return column;
-    }
+    // MARK: 企業伺服器的加入連結（R49、design-windows §12.11；帳號那一頁在 AccountViews）
 
     /// <summary>
     /// 加入連結（R49.7、M§36.2）：讀伺服器的 info，問「加入 主機 的企業伺服器？」（伺服器給的名稱只當成自稱），加入就照「登入」
@@ -1418,39 +1380,6 @@ public sealed class SettingsWindow : Window
         };
         try { await Ui.InterfaceLanguage(dialog).ShowAsync(); }
         catch (Exception e) { Log.Error($"message dialog failed: {e.GetType().Name}"); }
-    }
-
-    /// <summary>檢查網址 → 用預設瀏覽器打開伺服器的登入頁；登入完瀏覽器轉到 shiyin://auth，App 交給 AppHost.CompleteEnterpriseSignIn</summary>
-    async void SignIn(string text, TextBlock error)
-    {
-        error.Foreground = Ui.Secondary;
-        error.Text = L.T("登入中…");
-        try
-        {
-            var attempt = await host.Enterprise.BeginSignIn(text);
-            await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
-            error.Text = L.T("在打開的網頁登入，登入完會回到拾音");
-        }
-        catch (EnterpriseException e)
-        {
-            error.Foreground = Ui.Danger;
-            error.Text = e.Message;
-        }
-        catch (Exception e)
-        {
-            // async void：不能讓 app 當掉（log 只寫型別）
-            Log.Error($"enterprise sign-in failed: {e.GetType().Name}");
-            error.Foreground = Ui.Danger;
-            error.Text = EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message;
-        }
-    }
-
-    /// <summary>登出（R49.5）：async void，送不出去、伺服器回得怪也照樣清掉本機的登入，不能讓 app 當掉</summary>
-    async void SignOut()
-    {
-        try { await host.Enterprise.SignOut(); }
-        catch (Exception e) { Log.Error($"enterprise sign-out failed: {e.GetType().Name}"); }
-        Show();
     }
 
     /// <summary>「匿名使用統計」的「詳細…」（M§30.5、R40.4）：開關、說明、重設匿名 ID。不顯示送出的 JSON（使用者決定）</summary>

@@ -177,6 +177,8 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
     public bool PlainServerErrors { get; init; }
     /// <summary>企業伺服器用不跟著轉址的 HttpClient（M§36.2、D126）；null 用整理工具共用的</summary>
     public HttpClient? Http { get; init; }
+    /// <summary>每次送出時多帶的標頭（拾音雲端的 X-Shiyin-Workspace，M§109.2）</summary>
+    public Func<IReadOnlyDictionary<string, string>?>? Headers { get; init; }
 
     public const string BaseUrlKey = "openaiCompatibleBaseURL";
 
@@ -262,6 +264,7 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
         {
             using var r = new HttpRequestMessage(HttpMethod.Get, baseText + "/models");
             if (!string.IsNullOrEmpty(key)) r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+            AddHeaders(r);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
             using var response = await (Http ?? client.Http).SendAsync(r, linked.Token);
@@ -288,9 +291,19 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             var r = new HttpRequestMessage(HttpMethod.Post, baseText + "/chat/completions") { Content = ApiRequest.Json(body) };
             if (!string.IsNullOrEmpty(key)) r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             if (Language is not null) r.Headers.AcceptLanguage.ParseAdd(Language);
+            AddHeaders(r);
             return r;
         }, provider, cancel);
     }
+
+    void AddHeaders(HttpRequestMessage request)
+    {
+        foreach (var (name, value) in Headers?.Invoke() ?? new Dictionary<string, string>()) request.Headers.TryAddWithoutValidation(name, value);
+    }
+
+    /// <summary>拾音雲端的工作區標頭（M§109.2）：沒選過、公司的伺服器是空的</summary>
+    public static IReadOnlyDictionary<string, string>? WorkspaceHeaders(IEnterpriseAccess access) =>
+        access.Workspace is { Length: > 0 } workspace ? new Dictionary<string, string> { ["X-Shiyin-Workspace"] = workspace } : null;
 
     /// <summary>400／422 而且錯誤訊息提到 response_format、json_schema 或 schema：模型不支援 JSON schema</summary>
     public static bool RejectsSchema(int status, string message)
@@ -563,6 +576,7 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
                 return token;
             },
             RequiresModel = false, Name = L.T("公司的伺服器"), Language = access.Language, PlainServerErrors = true, Http = access.Http,
+            Headers = () => OpenAICompatibleApi.WorkspaceHeaders(access),
         };
     }
 
@@ -573,6 +587,12 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
         try
         {
             return await Inner(access).GenerateJson(system, prompt, format, cancel);
+        }
+        catch (LLMException e) when (e.Kind == LLMErrorKind.Rejected && e.ServerKind == "workspace_forbidden" && access.Workspace is not null)
+        {
+            // 不再是選的那個工作區的成員（M§109.2）：改用帳號的預設工作區再送一次（清掉之後 Workspace 是 null，不會再進來）
+            access.ForgetWorkspace();
+            return await GenerateJson(system, prompt, format, cancel);
         }
         catch (LLMException e) when (e.Kind == LLMErrorKind.Rejected)
         {
@@ -596,6 +616,7 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
         {
             using var r = new HttpRequestMessage(HttpMethod.Get, access.BaseUrl.TrimEnd('/') + "/api/v1/llm/models");
             r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await access.AccessToken(cancel));
+            foreach (var (name, value) in OpenAICompatibleApi.WorkspaceHeaders(access) ?? new Dictionary<string, string>()) r.Headers.TryAddWithoutValidation(name, value);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
             using var response = await access.Http.SendAsync(r, linked.Token);

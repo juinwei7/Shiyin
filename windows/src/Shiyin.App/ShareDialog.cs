@@ -34,6 +34,13 @@ public sealed class ShareDialog
     List<EnterpriseShares.Person> suggested = [];
     bool withLink;
     string access = "company";
+    /// <summary>密碼連結的密碼（R137.1）：只在這個對話框，不存</summary>
+    string password = "";
+    /// <summary>已分享的連結要換成密碼連結、改密碼時打開密碼欄位</summary>
+    bool editingPassword;
+    bool viewOnly;
+    /// <summary>密碼還不夠長時不能按的按鈕（「分享」「建立連結」「儲存」）：打字時直接換，不重畫整個對話框（焦點會跑掉）</summary>
+    readonly List<Button> needsPassword = [];
     int? days = 30;
     EnterpriseShares.Contents contents = new();
     bool loaded;
@@ -85,8 +92,16 @@ public sealed class ShareDialog
     }
 
     string Subtitle => host.Controller.Sharing is null
-        ? L.T("登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。")
-        : L.F("透過 %@（公司的伺服器）分享，收到的人匯入成自己的一份。", host.Enterprise.Host);
+        ? host.Enterprise.CloudAvailable && host.Enterprise.Kind == EnterpriseKind.None ? L.T("登入拾音雲端或公司的伺服器後，也可以直接傳給同事或建立連結。")
+            : L.T("登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。")
+        : host.Enterprise.IsCloud ? L.T("透過拾音雲端分享，收到的人匯入成自己的一份。")
+            : L.F("透過 %@（公司的伺服器）分享，收到的人匯入成自己的一份。", host.Enterprise.Host);
+
+    /// <summary>伺服器沒有允許任何連結權限時不能建連結（R137.3）</summary>
+    bool CanLink => host.Controller.Sharing?.AllowedAccess.Count > 0;
+
+    /// <summary>選了「知道連結和密碼的人」而且密碼還不夠長</summary>
+    bool PasswordMissing => withLink && access == "password" && !EnterpriseShares.ValidPassword(password);
 
     /// <summary>打開這場會議的分享對話框（已經開著時不理）；email 是直接打開「用 email 寄出」那一頁（控制通道）</summary>
     public static async Task Show(MainWindow window, long meetingId, bool email = false)
@@ -95,6 +110,7 @@ public sealed class ShareDialog
         var dialog = new ShareDialog(window, meetingId) { emailPage = email };
         Current = dialog;
         if (dialog.host.Controller.Sharing is { MaxDays: int max }) dialog.days = Math.Min(30, max);
+        if (dialog.host.Controller.Sharing?.AllowedAccess.FirstOrDefault() is { } first) dialog.access = first;
         void Changed() => dialog.host.Post(() => { if (Current == dialog) dialog.Rebuild(); });
         dialog.host.Controller.SharesChanged += Changed;
         dialog.Rebuild();
@@ -138,6 +154,7 @@ public sealed class ShareDialog
         // 重建時信箱欄位會先拿下來再放回去：打字中的焦點留在欄位裡
         var typing = draftBox.FocusState != FocusState.Unfocused;
         body.Children.Clear();
+        needsPassword.Clear();
         if (error is { } message)
         {
             var text = Ui.Text(message, 13, color: Ui.Danger, select: true);
@@ -172,6 +189,8 @@ public sealed class ShareDialog
             body.Children.Add(Ui.Bar(null, bar, Ui.Row(10, percent, Ui.Link(L.T("取消"), controller.CancelShare)), 10));
         }
         body.Children.Add(Footer());
+        // 要密碼的按鈕（「分享」「建立連結」「儲存」）：密碼還不夠長時不能按
+        if (needsPassword.Count > 0) UpdatePasswordButtons();
     }
 
     // MARK: 用 email 寄出（R125.11、M§99.4）
@@ -260,10 +279,15 @@ public sealed class ShareDialog
     void NewShareView()
     {
         body.Children.Add(recipientsInput);
-        var link = new CheckBox { Content = L.T("同時建立連結"), IsChecked = withLink };
-        link.Checked += (_, _) => { withLink = true; Rebuild(); };
-        link.Unchecked += (_, _) => { withLink = false; Rebuild(); };
-        body.Children.Add(Ui.Column(8, link, withLink ? AccessPicker(access, value => access = value) : null));
+        // 伺服器沒有允許任何連結權限時不能建連結（R137.3）
+        if (CanLink)
+        {
+            var link = new CheckBox { Content = L.T("同時建立連結"), IsChecked = withLink };
+            link.Checked += (_, _) => { withLink = true; Rebuild(); };
+            link.Unchecked += (_, _) => { withLink = false; Rebuild(); };
+            body.Children.Add(Ui.Column(8, link, withLink ? AccessPicker(access, value => { access = value; Rebuild(); }) : null,
+                withLink && access == "password" ? PasswordField() : null));
+        }
         body.Children.Add(ExpiryPicker());
         var meeting = host.Db.Meeting(meetingId);
         var hasAudio = meeting is not null && host.Paths.HasAudio(meeting);
@@ -275,6 +299,60 @@ public sealed class ShareDialog
             audio,
             Check(L.T("我的筆記"), contents.UserNotes, on => contents = contents with { UserNotes = on }),
             Check(L.T("參考文件和會議中的畫面"), contents.Documents, on => contents = contents with { Documents = on })));
+        if (host.Controller.Sharing?.SupportsViewOnly == true) body.Children.Add(ViewOnlyToggle(viewOnly, on => viewOnly = on));
+    }
+
+    /// <summary>只能看，不能下載或匯入（R137.2）</summary>
+    static FrameworkElement ViewOnlyToggle(bool on, Action<bool> changed) =>
+        Ui.Column(4, Check(L.T("只能看，不能下載或匯入"), on, changed),
+            Ui.Text(L.T("網頁上可以看紀錄、逐字稿、聽錄音，但不能下載 .shiyin 或匯入拾音。"), 12, color: Ui.Tertiary));
+
+    /// <summary>
+    /// 連結的密碼（R137.1，同 Mac 的 SharePasswordField）：眼睛圖示切換顯示、「產生」填一組 8 個字的隨機密碼並顯示出來。
+    /// 打字時只換「分享」「建立連結」「儲存」能不能按
+    /// </summary>
+    FrameworkElement PasswordField()
+    {
+        var box = new PasswordBox
+        {
+            Password = password, PlaceholderText = L.T("密碼（4 個字以上）"), Width = 240, CornerRadius = new CornerRadius(8),
+            PasswordRevealMode = PasswordRevealMode.Hidden,
+        };
+        AutomationProperties.SetName(box, L.T("密碼（4 個字以上）"));
+        box.PasswordChanged += (_, _) =>
+        {
+            password = box.Password;
+            UpdatePasswordButtons();
+        };
+        Button eye = null!;
+        void Eye()
+        {
+            var visible = box.PasswordRevealMode == PasswordRevealMode.Visible;
+            ((FontIcon)eye.Content).Glyph = visible ? "\uED1A" : "\uE7B3";
+            ToolTipService.SetToolTip(eye, visible ? L.T("隱藏密碼") : L.T("顯示密碼"));
+            AutomationProperties.SetName(eye, visible ? L.T("隱藏密碼") : L.T("顯示密碼"));
+        }
+        eye = SidebarLook.HeaderIcon(new Button(), "\uE7B3");
+        eye.Click += (_, _) =>
+        {
+            box.PasswordRevealMode = box.PasswordRevealMode == PasswordRevealMode.Visible ? PasswordRevealMode.Hidden : PasswordRevealMode.Visible;
+            Eye();
+        };
+        Eye();
+        var generate = Sheet.Pill(L.T("產生"), compact: true, click: () =>
+        {
+            box.Password = EnterpriseShares.GeneratePassword();
+            box.PasswordRevealMode = PasswordRevealMode.Visible;
+            Eye();
+        });
+        foreach (var element in new FrameworkElement[] { box, eye, generate }) element.VerticalAlignment = VerticalAlignment.Center;
+        return Ui.Row(8, box, eye, generate);
+    }
+
+    void UpdatePasswordButtons()
+    {
+        var ok = EnterpriseShares.ValidPassword(password);
+        foreach (var button in needsPassword) button.IsEnabled = ok && !host.Controller.ShareBusy && (Detail is not null || loaded);
     }
 
     static CheckBox Check(string label, bool on, Action<bool> changed)
@@ -380,10 +458,11 @@ public sealed class ShareDialog
         suggestions.Visibility = suggested.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    /// <summary>誰打得開（R137.3）：照伺服器允許的（舊的伺服器：公司裡登入的人，後台允許時加知道連結的任何人）；現在的權限已經不允許時照樣列出來</summary>
     FrameworkElement AccessPicker(string value, Action<string> changed)
     {
-        var options = new List<(string, string)> { ("company", L.T("公司裡登入的人")) };
-        if (host.Controller.Sharing?.PublicLinks == true) options.Add(("public", L.T("知道連結的任何人")));
+        var allowed = host.Controller.Sharing?.AllowedAccess ?? ["company"];
+        var options = (allowed.Contains(value) ? allowed : [.. allowed, value]).Select(a => (a, EnterpriseShares.AccessLabel(a))).ToList();
         var box = Sheet.Combo(Ui.Combo(options, value, changed));
         box.HorizontalAlignment = HorizontalAlignment.Left;
         AutomationProperties.SetName(box, L.T("誰打得開"));
@@ -457,18 +536,48 @@ public sealed class ShareDialog
                 Clipboard.SetContent(package);
                 window.ShowNotice(L.T("已拷貝連結"));
             });
-            var stop = Ui.Link(L.T("停止連結"), () => _ = host.Controller.SetShareLink(meetingId, null));
+            var stop = Ui.Link(L.T("停止連結"), () => { editingPassword = false; _ = host.Controller.SetShareLink(meetingId, null); });
             stop.VerticalAlignment = VerticalAlignment.Center;
-            body.Children.Add(Ui.Column(6,
-                Sheet.Label(L.T("連結")),
-                Ui.Bar(null, url, copy, 8),
-                Ui.Bar(AccessPicker(link.Access, value => _ = host.Controller.SetShareLink(meetingId, value)), null, stop, 8)));
+            var picker = AccessPicker(editingPassword && link.Access != "password" ? "password" : link.Access, value =>
+            {
+                // 換成密碼連結要先設密碼（R137.1）：打開密碼欄位，按「儲存」才送
+                if (value == "password" && link.Access != "password") { password = ""; editingPassword = true; Rebuild(); return; }
+                editingPassword = false;
+                _ = host.Controller.SetShareLink(meetingId, value);
+            });
+            var linkColumn = Ui.Column(6, Sheet.Label(L.T("連結")), Ui.Bar(null, url, copy, 8), Ui.Bar(picker, null, stop, 8));
+            if (link.Access == "password" && !editingPassword)
+            {
+                var changePassword = Ui.Link(L.T("改密碼…"), () => { password = ""; editingPassword = true; Rebuild(); });
+                changePassword.VerticalAlignment = VerticalAlignment.Center;
+                linkColumn.Children.Add(Ui.Row(8, new FontIcon { Glyph = "\uE72E", FontSize = 13, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center },
+                    Centered(Ui.Text(L.T("已設密碼"), 13, color: Ui.Secondary, wrap: false)), changePassword));
+            }
+            if (editingPassword)
+            {
+                var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () =>
+                {
+                    var value = password;
+                    editingPassword = false;
+                    _ = host.Controller.SetShareLink(meetingId, "password", value);
+                });
+                needsPassword.Add(save);
+                var cancel = Sheet.Pill(L.T("取消"), compact: true, click: () => { editingPassword = false; Rebuild(); });
+                linkColumn.Children.Add(Ui.Row(8, PasswordField(), save, cancel));
+                linkColumn.Children.Add(Ui.Text(L.T("密碼不會存在這台電腦，記得另外告訴收到的人；忘記了可以改一個新的。"), 12, color: Ui.Tertiary));
+            }
+            body.Children.Add(linkColumn);
         }
-        else
+        else if (CanLink)
         {
-            body.Children.Add(Ui.Row(10, AccessPicker(access, value => access = value),
-                Sheet.Pill(L.T("建立連結"), compact: true, click: () => _ = host.Controller.SetShareLink(meetingId, access))));
+            var create = Sheet.Pill(L.T("建立連結"), compact: true, click: () =>
+                _ = host.Controller.SetShareLink(meetingId, access, access == "password" ? password : null));
+            if (access == "password") needsPassword.Add(create);
+            body.Children.Add(Ui.Column(8, Ui.Row(10, AccessPicker(access, value => { access = value; Rebuild(); }), create),
+                access == "password" ? PasswordField() : null));
         }
+        if (host.Controller.Sharing?.SupportsViewOnly == true)
+            body.Children.Add(ViewOnlyToggle(detail.ViewOnly, on => _ = host.Controller.SetShareViewOnly(meetingId, on)));
         var expiry = Ui.Text(detail.ExpiresAt is { } stamp ? L.F("到期：%@", Day(stamp)) : L.T("不限期"), 13, color: Ui.Secondary, wrap: false);
         expiry.VerticalAlignment = VerticalAlignment.Center;
         var menu = new MenuFlyout();
@@ -483,9 +592,13 @@ public sealed class ShareDialog
     }
 
     /// <summary>伺服器給的時間（ISO 8601、UTC）換成這台電腦的日期</summary>
-    public static string Day(string stamp) =>
-        DateTimeOffset.TryParse(stamp, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
-            ? DateText.String(DateOnly.FromDateTime(date.ToLocalTime().DateTime)) : stamp;
+    public static string Day(string stamp) => DateText.ServerDay(stamp);
+
+    static T Centered<T>(T element) where T : FrameworkElement
+    {
+        element.VerticalAlignment = VerticalAlignment.Center;
+        return element;
+    }
 
     // MARK: 按鈕
 
@@ -516,7 +629,8 @@ public sealed class ShareDialog
         {
             var stop = Ui.Link(L.T("停止分享…"), () =>
             {
-                confirm = (L.T("停止分享這場會議？"), L.T("公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"), L.T("停止分享"), true, () =>
+                confirm = (L.T("停止分享這場會議？"), host.Enterprise.Named(L.T("公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
+                    L.T("拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")), L.T("停止分享"), true, () =>
                 {
                     confirm = null;
                     Rebuild();
@@ -543,8 +657,9 @@ public sealed class ShareDialog
                 if (host.Settings.Flag(AppController.ShareNoticeShownKey, false)) Share();
                 else
                 {
-                    confirm = (L.T("透過公司的伺服器分享？"),
-                        L.F("這場會議會存在 %@（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。", host.Enterprise.Host),
+                    confirm = (host.Enterprise.Named(L.T("透過公司的伺服器分享？"), L.T("透過拾音雲端分享？")),
+                        host.Enterprise.IsCloud ? L.T("這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")
+                            : L.F("這場會議會存在 %@（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。", host.Enterprise.Host),
                         L.T("分享"), false, () =>
                         {
                             host.Settings.Set(AppController.ShareNoticeShownKey, true);
@@ -554,7 +669,8 @@ public sealed class ShareDialog
                     Rebuild();
                 }
             });
-            share.IsEnabled = !busy && loaded;
+            share.IsEnabled = !busy && loaded && !PasswordMissing;
+            if (withLink && access == "password") needsPassword.Add(share);
             sheet.Primary = share;
             buttons.Add(share);
         }
@@ -565,11 +681,12 @@ public sealed class ShareDialog
     /// <summary>送出：信箱先拿出來，伺服器沒收下的放回欄位</summary>
     public async void Share()
     {
+        if (PasswordMissing) return;
         error = null;
-        var (list, link) = (emails.ToList(), withLink ? access : null);
+        var (list, link, secret) = (emails.ToList(), withLink && CanLink ? access : null, password);
         emails.Clear();
         Rebuild();
-        var back = await host.Controller.ShareMeeting(meetingId, list, link, days, contents);
+        var back = await host.Controller.ShareMeeting(meetingId, list, link, days, contents, link == "password" ? secret : null, viewOnly);
         foreach (var email in back) if (!emails.Contains(email)) emails.Add(email);
         Rebuild();
     }
@@ -582,4 +699,20 @@ public sealed class ShareDialog
         foreach (var email in list) Add(email);
         Rebuild();
     }
+
+    /// <summary>控制通道：同時建立連結、誰打得開、密碼、只能看（還沒分享時）</summary>
+    public void DebugLink(string? linkAccess, string? linkPassword, bool? onlyView)
+    {
+        if (linkAccess is not null) { withLink = linkAccess.Length > 0; if (withLink) access = linkAccess; }
+        if (linkPassword is not null) password = linkPassword;
+        if (onlyView is bool on) viewOnly = on;
+        Rebuild();
+    }
+
+    /// <summary>DEBUG 的 state：密碼欄位開著沒、選的權限、只能看</summary>
+    public System.Text.Json.Nodes.JsonObject DebugState => new()
+    {
+        ["access"] = access, ["withLink"] = withLink, ["editingPassword"] = editingPassword, ["passwordReady"] = EnterpriseShares.ValidPassword(password),
+        ["viewOnly"] = viewOnly, ["canLink"] = CanLink,
+    };
 }

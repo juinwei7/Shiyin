@@ -1,0 +1,326 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Shiyin.LLM;
+using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Notes;
+using Shiyin.Services;
+using Xunit;
+
+namespace Shiyin.Tests;
+
+/// <summary>
+/// 帳號：拾音雲端、公司的伺服器（R136、M§109、design-windows §11.67）：標準答案 server/cloud.json；假伺服器照 M§109.2 回應：
+/// info 的 cloud、account、工作區（X-Shiyin-Workspace、workspace_forbidden）、quota_exceeded（轉錄停著等、整理失敗，都不登出）、
+/// 403 只有 forbidden 才登出（D221）；轉錄、整理用伺服器的開關記住登入前的設定
+/// </summary>
+public sealed partial class EnterpriseTests
+{
+    sealed partial class FakeEnterprise
+    {
+        /// <summary>這台是拾音雲端（info 多 "cloud": true）</summary>
+        public bool Cloud;
+        /// <summary>帳號的工作區（第一個是預設）</summary>
+        public List<(string Id, string Kind, string Name)> Workspaces = [("12", "personal", "Amy"), ("34", "team", "設計部")];
+        /// <summary>每個請求帶的 X-Shiyin-Workspace（「方法 路徑 工作區」，沒帶是 -）</summary>
+        public readonly List<string> WorkspaceHeaders = [];
+        /// <summary>建轉錄工作、整理回 403 quota_exceeded</summary>
+        public bool QuotaTranscribe;
+        public bool QuotaSummarize;
+        public int AccountRequests;
+
+        async Task<bool> HandleCloud(HttpListenerContext c, string method, string path)
+        {
+            if (method == "GET" && path == "/api/v1/account")
+            {
+                AccountRequests++;
+                // 公司版沒有這個端點
+                if (!Cloud) { await Error(c, 404, "not_found"); return true; }
+                var header = c.Request.Headers["X-Shiyin-Workspace"];
+                var current = Workspaces.FirstOrDefault(w => w.Id == header) is { Id: not null } found ? found : Workspaces[0];
+                var team = current.Kind == "team";
+                await Json(c, 200, new JsonObject
+                {
+                    ["email"] = "amy@example.com", ["name"] = "Amy",
+                    ["workspaces"] = new JsonArray([.. Workspaces.Select(w => (JsonNode)new JsonObject { ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Name, ["role"] = "owner" })]),
+                    ["workspace"] = current.Id,
+                    ["plan"] = new JsonObject { ["id"] = team ? "team" : "free", ["name"] = team ? "Team" : "Free" },
+                    ["usage"] = new JsonObject
+                    {
+                        ["resetsAt"] = "2026-12-01T00:00:00+08:00",
+                        ["transcribeMinutes"] = new JsonObject { ["used"] = 12, ["limit"] = team ? null : 60 },
+                        ["summaries"] = new JsonObject { ["used"] = 3, ["limit"] = 10 },
+                    },
+                    ["links"] = new JsonObject { ["pricing"] = Server.Url + "/pricing", ["account"] = Server.Url + "/account" },
+                });
+                return true;
+            }
+            if (QuotaTranscribe && method == "POST" && path == "/api/v1/transcriptions")
+            {
+                await Quota(c, "transcribeMinutes", 60, 60);
+                return true;
+            }
+            if (QuotaSummarize && method == "POST" && path == "/api/v1/llm/chat/completions")
+            {
+                await Quota(c, "summaries", 10, 10);
+                return true;
+            }
+            return false;
+        }
+
+        static Task Quota(HttpListenerContext c, string limit, int used, int max) => Json(c, 403, new JsonObject
+        {
+            ["error"] = new JsonObject
+            {
+                ["kind"] = "quota_exceeded", ["message"] = "用完了", ["limit"] = limit, ["used"] = used, ["max"] = max, ["resetsAt"] = "2026-12-01T00:00:00+08:00",
+            },
+        });
+    }
+
+    EnterpriseServer CloudServer() => new(settings, http, secrets, "5.1.0", "測試的筆電") { AllowLocalHttp = true, CloudDebugUrl = new Uri(fake.Server.Url + "/") };
+
+    async Task<EnterpriseServer> CloudSignedIn()
+    {
+        fake.Cloud = true;
+        var server = CloudServer();
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        ServerUse.AfterSignIn(settings, server);
+        return server;
+    }
+
+    // MARK: 標準答案
+
+    /// <summary>標準答案（M§109.5）：account 的解析（數字型的 id、缺 id、負數、小數、不是 http(s) 的連結）、quota_exceeded 的解析和組出來的字（沒有重算日的才比字）、各種錯誤會不會登出</summary>
+    [Fact]
+    public void CloudMatchesMac()
+    {
+        var f = JsonNode.Parse(Golden.Fixtures.GetProperty("cloud").GetRawText())!.AsObject();
+        static JsonNode? Meter(CloudAccount.Meter? m) => m is null ? null : new JsonObject { ["used"] = m.Used, ["limit"] = m.Limit is long l ? l : null };
+        var actual = new JsonObject
+        {
+            ["account"] = new JsonArray([.. f["account"]!.AsArray().Select(input =>
+            {
+                var a = CloudAccount.Parse(input);
+                return (JsonNode)new JsonObject
+                {
+                    ["input"] = input?.DeepClone(),
+                    ["account"] = a is null ? null : new JsonObject
+                    {
+                        ["email"] = a.Email, ["name"] = a.Name, ["workspace"] = a.CurrentWorkspace, ["planId"] = a.PlanId, ["planName"] = a.PlanName,
+                        ["workspaces"] = new JsonArray([.. a.Workspaces.Select(w => (JsonNode)new JsonObject { ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Name, ["role"] = w.Role })]),
+                        ["resetsAt"] = a.ResetsAt, ["transcribeMinutes"] = Meter(a.TranscribeMinutes), ["summaries"] = Meter(a.Summaries),
+                        ["pricing"] = a.PricingUrl, ["accountPage"] = a.AccountUrl,
+                    },
+                };
+            })]),
+            ["errors"] = new JsonArray([.. f["errors"]!.AsArray().Select(input =>
+            {
+                var failure = EnterpriseServer.Failure(input!["status"]!.GetValue<int>(), input["body"]!.ToJsonString());
+                var o = new JsonObject { ["input"] = input.DeepClone(), ["expiresLogin"] = failure.ExpiresLogin };
+                switch (failure.Kind)
+                {
+                    case EnterpriseFailure.QuotaExceeded:
+                        var q = failure.Quota!;
+                        o["kind"] = "quota_exceeded";
+                        o["quota"] = new JsonObject { ["limit"] = q.Limit, ["used"] = q.Used is long u ? u : null, ["max"] = q.Max is long m ? m : null, ["resetsAt"] = q.ResetsAt };
+                        if (q.ResetsAt is null) o["text"] = q.Text;
+                        break;
+                    case EnterpriseFailure.Forbidden: o["kind"] = "forbidden"; break;
+                    case EnterpriseFailure.LoginExpired: o["kind"] = "login_expired"; break;
+                    case EnterpriseFailure.Server: o["kind"] = failure.ServerKind; break;
+                    default: o["kind"] = "other"; break;
+                }
+                return (JsonNode)o;
+            })]),
+        };
+        Golden.Json("server/cloud.json", actual.ToJsonString());
+        // 有重算日的字：日期照這台電腦的時區（標準答案不比，這裡比格式）
+        var day = DateText.ServerDay("2026-12-01T00:00:00+08:00");
+        Assert.Equal($"這個月的雲端轉錄用完了（60／60 分鐘，{day} 重算）。可以升級方案，或改在這台電腦轉錄。",
+            new CloudQuota("transcribeMinutes", 60, 60, "2026-12-01T00:00:00+08:00", "").Text);
+        Assert.Equal($"這個月的雲端整理用完了（10／10 次，{day} 重算）。可以升級方案，或改用其他整理工具。",
+            new CloudQuota("summaries", 10, 10, "2026-12-01T00:00:00+08:00", "").Text);
+        Assert.Equal("拾音雲端的額度用完了。可以升級方案。", new CloudQuota("shareGB", null, null, null, "").Text);
+    }
+
+    // MARK: 帳號
+
+    /// <summary>登入雲端（R136.1）：帳號記成雲端、名稱換成拾音雲端；轉錄留在這台電腦、整理不動（R136.6）；公司照舊</summary>
+    [Fact]
+    public async Task CloudSignInIsACloudAccount()
+    {
+        settings.Set(AppSettings.TranscriptionEngineKey, "qwen");
+        settings.Set(AppSettings.ProviderKey, "claude");
+        var server = await CloudSignedIn();
+        Assert.Equal((EnterpriseKind.Cloud, true, "拾音雲端"), (server.Kind, server.IsCloud, server.DisplayName));
+        Assert.Equal("拾音雲端", server.Named("企業伺服器", "拾音雲端"));
+        Assert.Equal(("qwen", LLMProvider.Claude), (settings.TranscriptionEngine, settings.ChosenProvider));
+        // 雲端的字（R136.9）
+        Assert.Equal("拾音雲端的登入已失效，請重新登入", EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: server.IsCloud).Message);
+        Assert.StartsWith("連不到拾音雲端", EnterpriseException.Of(EnterpriseFailure.Unreachable, "x", server.IsCloud).Message);
+        // 公司（info 沒有 cloud）：名稱照舊，登入後預設用公司的（R49.3）
+        await server.SignOut();
+        fake.Cloud = false;
+        var company = Server();
+        await company.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        ServerUse.AfterSignIn(settings, company);
+        Assert.Equal((EnterpriseKind.Company, false, "企業伺服器（測試公司）"), (company.Kind, company.IsCloud, company.DisplayName));
+        Assert.Equal(("server", LLMProvider.Enterprise), (settings.TranscriptionEngine, settings.ChosenProvider));
+        Assert.Null(company.CloudAccount);
+        fake.AccountRequests = 0;
+        await company.RefreshCloudAccount(force: true);
+        Assert.Equal(0, fake.AccountRequests);   // 公司版不問 account
+        Assert.False(company.CloudAvailable);   // 沒有 --set cloudServerURL：雲端還沒開放（R136.8）
+    }
+
+    /// <summary>雲端的帳號、方案、用量（M§109.3）：30 秒內不重拿；換工作區之後請求帶 X-Shiyin-Workspace；不是成員了改用預設再送一次；登出清掉</summary>
+    [Fact]
+    public async Task CloudAccountAndWorkspaces()
+    {
+        var server = await CloudSignedIn();
+        await server.RefreshCloudAccount(force: true);
+        var account = server.CloudAccount!;
+        Assert.Equal(("amy@example.com", "12", "Free", "個人"), (account.Email, account.CurrentWorkspace, account.PlanName, account.WorkspaceName));
+        Assert.Equal(new CloudAccount.Meter(12, 60), account.TranscribeMinutes);
+        Assert.Equal(fake.Server.Url + "/pricing", account.PricingUrl);
+        var requests = fake.AccountRequests;
+        await server.RefreshCloudAccount();
+        Assert.Equal(requests, fake.AccountRequests);   // 30 秒內不重拿
+        await server.SelectWorkspace("34");
+        Assert.Equal(("34", "Team", "設計部"), (server.CloudAccount!.CurrentWorkspace, server.CloudAccount.PlanName, server.CloudAccount.WorkspaceName));
+        Assert.Null(server.CloudAccount.TranscribeMinutes!.Limit);   // 不限
+        await server.RefreshGlossary();
+        Assert.Contains("GET /api/v1/glossary 34", fake.WorkspaceHeaders);
+        // 退出了那個團隊：workspace_forbidden → 清掉選的工作區、不帶標頭再送一次，不登出
+        fake.Workspaces.RemoveAt(1);
+        fake.WorkspaceHeaders.Clear();
+        await server.RefreshGlossary();
+        Assert.Equal(["GET /api/v1/glossary 34", "GET /api/v1/glossary -"], fake.WorkspaceHeaders);
+        Assert.Null(settings.String(CloudService.WorkspaceKey));
+        Assert.True(server.IsSignedIn);
+        await server.SelectWorkspace("12");
+        await server.SignOut();
+        Assert.Null(settings.String(CloudService.WorkspaceKey));
+        Assert.Null(server.CloudAccount);
+    }
+
+    /// <summary>403 只有 kind 是 forbidden（或沒有 kind）才登出（D221）：額度用完、密碼不對、只能看照常回錯誤</summary>
+    [Fact]
+    public async Task OnlyForbiddenSignsOut()
+    {
+        var server = await CloudSignedIn();
+        fake.QuotaTranscribe = true;
+        var quota = await Assert.ThrowsAsync<EnterpriseException>(() => server.Call(HttpMethod.Post, "api/v1/transcriptions", new StringContent("{}")));
+        Assert.Equal((EnterpriseFailure.QuotaExceeded, "transcribeMinutes", 60L), (quota.Kind, quota.Quota!.Limit, quota.Quota.Used));
+        Assert.False(quota.IsSetupProblem || quota.IsTemporary);
+        Assert.True(server.IsSignedIn);
+        Assert.Null(server.ExpiredMessage);
+        fake.QuotaTranscribe = false;
+        // 帳號被停用：照舊登出
+        fake.Disabled = true;
+        server.InvalidateAccess();
+        var forbidden = await Assert.ThrowsAsync<EnterpriseException>(() => server.Call(HttpMethod.Get, "api/v1/glossary"));
+        Assert.True(forbidden.ExpiresLogin);
+        Assert.False(server.IsSignedIn);
+    }
+
+    /// <summary>雲端的轉錄額度用完（R136.7）：停著等（不是失敗），說明是用了多少、哪天重算，標成額度（畫面多「升級方案…」）；升級了就接著轉</summary>
+    [Fact]
+    public async Task TranscriptionQuotaWaits()
+    {
+        var server = await CloudSignedIn();
+        fake.QuotaTranscribe = true;
+        var (wav, bytes, sha) = Wav(4);
+        var notes = new List<ServerNote?>();
+        var stages = new List<string>();
+        var transcriber = new ServerTranscriber(server)
+        {
+            OnServer = note => { lock (notes) notes.Add(note); },
+            Stage = stage => { lock (stages) stages.Add(stage); },
+            QuotaRetry = TimeSpan.FromMilliseconds(100), PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
+        };
+        var task = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, CancellationToken.None);
+        for (var i = 0; i < 200 && !notes.ToArray().Any(n => n?.Quota == true); i++) await Task.Delay(20);
+        ServerNote waiting;
+        lock (notes) waiting = notes.First(n => n?.Quota == true)!;
+        Assert.True(waiting.Waiting);
+        Assert.StartsWith("這個月的雲端轉錄用完了（60／60 分鐘，", waiting.Text);
+        lock (stages) Assert.Contains("等拾音雲端", stages);
+        Assert.True(MeetingStatus.IsWaitingForServer("等拾音雲端"));
+        Assert.True(server.IsSignedIn);
+        fake.QuotaTranscribe = false;
+        var result = await task;
+        Assert.NotNull(result);
+        lock (stages) Assert.Contains("拾音雲端轉錄", stages);
+    }
+
+    /// <summary>雲端的整理次數用完（R136.7）：整理失敗、不是設定問題、不登出；整理的請求也帶工作區</summary>
+    [Fact]
+    public async Task SummarizerQuotaIsNotASetupProblem()
+    {
+        var server = await CloudSignedIn();
+        await server.SelectWorkspace("34");
+        var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
+        var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
+        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Contains("POST /api/v1/llm/chat/completions 34", fake.WorkspaceHeaders);
+        fake.QuotaSummarize = true;
+        var e = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Equal((LLMErrorKind.Quota, "LLMError.quota", false), (e.Kind, e.LogSummary, e.IsSetupProblem));
+        Assert.StartsWith("這個月的雲端整理用完了（10／10 次，", e.Message);
+        Assert.Equal("limited", UsageStats.SummarizeFailureKind(e));
+        Assert.True(server.IsSignedIn);
+        // 不是那個工作區的成員了：整理也改用預設再送一次
+        fake.QuotaSummarize = false;
+        fake.Workspaces.RemoveAt(1);
+        fake.WorkspaceHeaders.Clear();
+        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Equal(["POST /api/v1/llm/chat/completions 34", "POST /api/v1/llm/chat/completions -"], fake.WorkspaceHeaders);
+        Assert.True(server.IsSignedIn);
+    }
+
+    /// <summary>轉錄、整理用伺服器的開關（R49.3、R136.5）：取消時改回登入前的設定</summary>
+    [Fact]
+    public void ServerUseRemembersTheLocalSettings()
+    {
+        settings.Set(AppSettings.TranscriptionEngineKey, "qwen");
+        settings.Set(AppSettings.ProviderKey, "gemini");
+        ServerUse.ApplyCompanyDefaults(settings, llm: true);
+        Assert.Equal(("server", LLMProvider.Enterprise), (settings.TranscriptionEngine, settings.ChosenProvider));
+        ServerUse.SetTranscription(settings, false);
+        ServerUse.SetSummarizer(settings, false);
+        Assert.Equal(("qwen", LLMProvider.Gemini), (settings.TranscriptionEngine, settings.ChosenProvider));
+        // 再打開再關：還是原本的
+        ServerUse.SetTranscription(settings, true);
+        ServerUse.SetTranscription(settings, true);
+        ServerUse.SetTranscription(settings, false);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        // 沒有記過的：改回預設
+        var fresh = AppSettings.InMemory();
+        ServerUse.SetTranscription(fresh, true);
+        ServerUse.SetTranscription(fresh, false);
+        ServerUse.SetSummarizer(fresh, true);
+        ServerUse.SetSummarizer(fresh, false);
+        Assert.Equal(("breeze", (LLMProvider?)null), (fresh.TranscriptionEngine, fresh.ChosenProvider));
+    }
+
+    /// <summary>整理工具的名稱、回報問題照登入的是哪一種寫（R136.9）</summary>
+    [Fact]
+    public void NamesFollowTheAccount()
+    {
+        var company = new EnterpriseAccount("amy@example.com", "Amy", "測試公司", "breeze", true, "1.0.0");
+        var cloud = company with { Cloud = true };
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var db = new Shiyin.Data.AppDatabase(paths.Database, paths.Backups);
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        var env = new ProblemReport.Environment("5.1.0", "1", "Windows 11", "CPU", 8L << 30, "GPU", "CPU");
+        Assert.Contains("- 拾音雲端：已登入（伺服器 1.0.0）", ProblemReport.Text(db, settings, env, cloud, true));
+        Assert.Contains("- 轉錄：拾音雲端；", ProblemReport.Text(db, settings, env, cloud, true));
+        Assert.Contains("- 企業伺服器：已登入（伺服器 1.0.0）", ProblemReport.Text(db, settings, env, company, true));
+        Assert.Equal("公司", LLMProvider.Enterprise.Label());
+        Assert.Equal("公司的伺服器還沒登入或登入已失效，請到設定 → 帳號登入",
+            new SummarizerProblem(SummarizerProblemKind.EnterpriseSignedOut, LLMProvider.Enterprise).Message);
+    }
+}

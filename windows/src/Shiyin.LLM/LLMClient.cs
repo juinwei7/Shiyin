@@ -38,7 +38,8 @@ public static class LLMProviders
         LLMProvider.OpenAI => "OpenAI API",
         LLMProvider.Gemini => "Gemini API",
         LLMProvider.OpenAICompatible => L.T("OpenAI 相容 API"),
-        LLMProvider.Enterprise => L.T("公司"),
+        // 登入的是拾音雲端時另一個名字（R136.9）
+        LLMProvider.Enterprise => ServerNames.Named(L.T("公司"), L.T("拾音雲端")),
         _ => L.T("不整理"),
     };
 
@@ -49,7 +50,7 @@ public static class LLMProviders
         LLMProvider.Codex => "Codex",
         LLMProvider.Antigravity => "Antigravity",
         LLMProvider.OpenAICompatible or LLMProvider.None => p.Label(),
-        LLMProvider.Enterprise => L.T("公司的模型"),
+        LLMProvider.Enterprise => ServerNames.Named(L.T("公司的模型"), L.T("拾音雲端")),
         _ => p.Label(),
     };
 
@@ -97,7 +98,8 @@ public static class LLMProviders
 /// <summary>Rejected：key 錯誤或沒權限（401、403、key 不對的 400）；Limited：429、CLI 的 usage limit；
 /// Unreachable：連不到；NotConfigured：OpenAI 相容 API 沒填網址或模型、設定為不整理（M§34.4）</summary>
 /// BadAnswer：提問的回答格式不對（M§21.8），不說「會議紀錄」
-public enum LLMErrorKind { NotInstalled, NotLoggedIn, MissingKey, Rejected, Limited, Unreachable, NotConfigured, Failed, BadOutput, BadAnswer }
+/// <summary>Quota：拾音雲端這個月的整理次數用完（R136.7、M§109.4）：會議頁給「升級方案…」，不是設定問題</summary>
+public enum LLMErrorKind { NotInstalled, NotLoggedIn, MissingKey, Rejected, Limited, Unreachable, NotConfigured, Failed, BadOutput, BadAnswer, Quota }
 
 /// <summary>「其他」的失敗是哪一種（M§61.1、R86）：只看 HTTP 狀態碼、CLI 的結束代碼，不看錯誤的文字；<see cref="FailureCauses.Key"/> 是統計的鍵（同 Mac）</summary>
 public enum FailureCause
@@ -145,6 +147,8 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
     public string Detail { get; } = detail;
     /// <summary>Failed 的種類（R86）：統計、回報問題用，不含任何文字</summary>
     public FailureCause Cause { get; } = cause;
+    /// <summary>企業伺服器、拾音雲端自己的錯誤的 error.kind（workspace_forbidden 時換工作區再送，M§109.2）；其他是 null</summary>
+    public string? ServerKind { get; init; }
 
     static string Describe(LLMErrorKind kind, string detail) => kind switch
     {
@@ -179,6 +183,7 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
     public static LLMException Failed(string detail, FailureCause cause = FailureCause.Unknown) => new(LLMErrorKind.Failed, detail, cause);
     public static LLMException Rejected(string detail) => new(LLMErrorKind.Rejected, detail);
     public static LLMException Limited(string detail) => new(LLMErrorKind.Limited, detail);
+    public static LLMException Quota(string detail) => new(LLMErrorKind.Quota, detail);
     public static LLMException Unreachable(string detail) => new(LLMErrorKind.Unreachable, detail);
     public static LLMException NotConfigured(string detail) => new(LLMErrorKind.NotConfigured, detail);
 
@@ -235,6 +240,7 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
         LLMErrorKind.MissingKey => $"LLMError.missingKey({Detail})",
         LLMErrorKind.Rejected => "LLMError.rejected",
         LLMErrorKind.Limited => "LLMError.limited",
+        LLMErrorKind.Quota => "LLMError.quota",
         LLMErrorKind.Unreachable => "LLMError.unreachable",
         LLMErrorKind.NotConfigured => "LLMError.notConfigured",
         LLMErrorKind.Failed => Cause == FailureCause.Unknown ? "LLMError.failed" : $"LLMError.failed.{Cause.Key()}",
@@ -294,6 +300,10 @@ public interface IEnterpriseAccess
     string Language { get; }
     /// <summary>企業伺服器專用的 HttpClient：不跟著轉址（M§36.2、D126）</summary>
     HttpClient Http { get; }
+    /// <summary>拾音雲端：算在哪個工作區（請求帶 X-Shiyin-Workspace，M§109.2）；公司的伺服器、沒選過是 null</summary>
+    string? Workspace { get; }
+    /// <summary>伺服器說不是那個工作區的成員（workspace_forbidden）：清掉選的工作區，改用帳號的預設</summary>
+    void ForgetWorkspace();
 }
 
 /// <summary>找外部程式（claude、codex、agy），找不到回傳 null（design-windows §10）</summary>

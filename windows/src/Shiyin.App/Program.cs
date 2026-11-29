@@ -148,6 +148,9 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             host.Settings.Set(AppSettings.GuideKey, true);
             ShowGuide();
         }
+        // 舊用戶跳一次「帳號」（R136.4）；錄音中不跳，錄完再跳
+        PromptAccountIfNeeded();
+        host.Recorder.Finished += _ => host.Post(PromptAccountIfNeeded);
         OpenFiles(args);
 #if DEBUG
         Debug.ControlPipe.Start(host, this);
@@ -209,7 +212,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         }
     }
 
-    /// <summary>加入連結（R49.7）：打開設定的「企業伺服器」，等畫面好了再問要不要加入</summary>
+    /// <summary>加入連結（R49.7）：打開設定的「帳號」，等畫面好了再問要不要加入</summary>
     void Join(string server)
     {
         ShowSettings("enterprise");
@@ -217,12 +220,56 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         window?.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => window.ConfirmJoin(server));
     }
 
-    /// <summary>瀏覽器登入完回到拾音：拉到前面、打開設定的「企業伺服器」，失敗時說明原因</summary>
+    /// <summary>
+    /// 瀏覽器登入完回到拾音：從設定頁、加入連結開始的拉到前面、打開設定的「帳號」，失敗時說明原因；
+    /// 從引導、「帳號」對話框開始的回到那裡（那一列換成已登入，失敗的原因寫在那一列，R136.3）
+    /// </summary>
     public void EnterpriseSignedIn(string? error)
     {
+        switch (AccountSignIn.Finished(error))
+        {
+            case AccountSignIn.Origin.Onboarding:
+                onboarding?.Activate();
+                return;
+            case AccountSignIn.Origin.Prompt:
+                ShowMain();
+                return;
+        }
         ShowSettings("enterprise");
         settings?.Refresh();
-        Notice(error ?? L.T("已登入企業伺服器"));
+        Notice(error ?? (host?.Enterprise.IsCloud == true ? L.T("已登入拾音雲端") : L.T("已登入企業伺服器")));
+    }
+
+    /// <summary>
+    /// 舊用戶更新後跳一次「帳號」對話框（R136.4、M§109.3，同 Mac 的 promptAccountIfNeeded）：完成過引導、沒登入、雲端開放、不在錄音、還沒跳過；
+    /// 已經登入公司伺服器的人直接記成跳過了。打開時就記，當掉也不會一直跳
+    /// </summary>
+    public void PromptAccountIfNeeded()
+    {
+        if (host is null || main is null) return;
+        var s = host.Settings;
+        if (s.Flag(CloudService.AccountPromptShownKey, false) || !s.Flag(AppSettings.OnboardingKey, false) || !host.Enterprise.CloudAvailable) return;
+        if (host.Enterprise.Kind != EnterpriseKind.None) { s.Set(CloudService.AccountPromptShownKey, true); return; }
+        if (host.Recorder.IsRecording || AccountDialog.IsOpen) return;
+        s.Set(CloudService.AccountPromptShownKey, true);
+        // 主視窗先出來
+        var timer = main.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(1);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            if (host.Recorder.IsRecording) { s.Set(CloudService.AccountPromptShownKey, false); return; }
+            _ = ShowAccountDialog();
+        };
+        timer.Start();
+    }
+
+    /// <summary>「帳號」對話框（DEBUG 的 accountprompt 也用）</summary>
+    public async Task ShowAccountDialog()
+    {
+        if (host is null || main is null) return;
+        try { await AccountDialog.Show(main, host); }
+        catch (Exception e) { Log.Error($"account dialog failed: {e.GetType().Name}"); }
     }
 
     void OpenFiles(IEnumerable<string> arguments)

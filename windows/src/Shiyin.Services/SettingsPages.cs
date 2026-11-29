@@ -30,7 +30,7 @@ public static class SettingsPages
         "glossary" => L.T("詞彙表"),
         "general" => L.T("一般"),
         "ai" => L.T("AI 工具"),
-        "enterprise" => L.T("企業伺服器"),
+        "enterprise" => L.T("帳號"),
         "status" => L.T("檢查與更新"),
         _ => L.T("整理工具"),
     };
@@ -70,7 +70,7 @@ public static class SettingsPages
             L.T("介面語言"), L.T("會議內容的文字大小"), L.T("分享畫面時藏起拾音的視窗"), L.T("重新顯示首次使用引導"), L.T("重建搜尋索引"), L.T("匿名使用統計"),
         ],
         "ai" => [L.T("讓 AI 工具讀取會議"), "MCP", "Claude Code", "Claude Desktop", "Codex"],
-        "enterprise" => [L.T("網址"), L.T("登入")],
+        "enterprise" => [L.T("網址"), L.T("登入"), L.T("企業伺服器"), L.T("拾音雲端"), L.T("方案"), L.T("登出")],
         "status" => [L.T("更新"), L.T("檢查更新"), L.T("目前版本"), L.T("回報問題…"), L.T("關於拾音")],
         _ => [],
     };

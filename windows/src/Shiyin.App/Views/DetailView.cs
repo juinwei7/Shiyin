@@ -545,7 +545,9 @@ public sealed class DetailView
             case MeetingStatus.Transcribing when running?.Server is { Waiting: true } waiting:
                 // 在等企業伺服器（連不上、登入失效，R50.5）：不顯示百分比，可以改在這台電腦轉錄
                 statusLiveText = Ui.Text(waiting.Text, 13, maxLines: 2);
-                return Banner(Ui.Row(10, new SymbolIcon(Symbol.Clock), statusLiveText), Ui.Row(8, Local(), Cancel()), warm);
+                // 雲端的額度用完（R136.7）：多「升級方案…」
+                return Banner(Ui.Row(10, new SymbolIcon(Symbol.Clock), statusLiveText),
+                    Ui.Row(8, Local(), waiting.Quota ? Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
             case MeetingStatus.Transcribing t:
                 statusLiveProgress = t.Progress is double p ? new ProgressBar { Value = p * 100, Width = 160, Foreground = Ui.Signal } : null;
                 statusLiveText = Ui.Text(TranscribingText(t.Progress, t.Stage, running?.Remaining) + NoteSuffix(running), 13);
@@ -575,6 +577,9 @@ public sealed class DetailView
                         actions.Children.Add(Ui.Button(app is not null ? L.F("打開 %@ 登入", app) : L.F("重新登入 %@", host.Settings.Provider.ShortLabel()),
                             () => CliLogin.Open(host, host.Settings.Provider)));
                     }
+                    // 雲端的整理次數用完（R136.7）
+                    if (f.Kind != JobKind.Transcribe && Detail.LatestJob?.ErrorKind == "LLMError.quota")
+                        actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
                     actions.Children.Add(Ui.Button(L.T("重試"), () => host.Controller.Retry(id)));
                 }
                 var message = Ui.Text(f.Kind == JobKind.Transcribe ? L.F("轉錄失敗：%@", L.Ui(f.Error)) : L.F("整理失敗：%@", L.Ui(f.Error)), 13, maxLines: 3, select: true);

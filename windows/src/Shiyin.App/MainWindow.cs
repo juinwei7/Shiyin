@@ -1474,7 +1474,9 @@ public sealed class MainWindow : Window
     {
         menu.Items.Clear();
         if (host.Controller.SharedWithMe.FirstOrDefault(i => i.Id == id) is not { } item) return;
-        menu.Items.Add(Ui.Item(item.ImportedVersion is null ? L.T("匯入") : L.T("再匯入一次"), () => ImportShared(item), glyph: "\uE896"));
+        // 只能看的分享（R137.2）：第一項換成「在網頁上看」
+        menu.Items.Add(item.ViewOnly ? Ui.Item(L.T("在網頁上看"), () => OpenSharedOnWeb(item), glyph: "\uE774")
+            : Ui.Item(item.ImportedVersion is null ? L.T("匯入") : L.T("再匯入一次"), () => ImportShared(item), glyph: "\uE896"));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Ui.Item(L.T("從清單移除"), () => _ = host.Controller.HideShared(id), icon: Symbol.Remove));
     }
@@ -1509,11 +1511,14 @@ public sealed class MainWindow : Window
         Row(L.T("內容"), ImportLinkDialog.ShareContentsText(item.Contents));
         Row(L.T("到期"), item.ExpiresAt is { } stamp ? ShareDialog.Day(stamp) : L.T("不限期"));
         if (item.ImportedVersion is not null) Row(L.T("狀態"), item.IsNew ? L.T("分享者更新過，可以再匯入一次") : L.T("已匯入"));
-        var note = Ui.Text(L.T("匯入後是你自己的一份，可以編輯、重新整理，跟分享者那份無關。"), 12, color: Ui.Secondary);
-        var import = Sheet.Pill(item.ImportedVersion is null ? L.T("匯入") : L.T("再匯入一次"), Sheet.Kind.Primary,
-            click: () => ImportShared(item));
+        var note = Ui.Text(item.ViewOnly ? L.T("分享的人設定只能看，不能匯入；可以在網頁上看紀錄、逐字稿、聽錄音。")
+            : L.T("匯入後是你自己的一份，可以編輯、重新整理，跟分享者那份無關。"), 12, color: Ui.Secondary);
+        // 只能看（R137.2）：主要按鈕打開網頁版
+        var import = item.ViewOnly ? Sheet.Pill(L.T("在網頁上看"), Sheet.Kind.Primary, click: () => OpenSharedOnWeb(item))
+            : Sheet.Pill(item.ImportedVersion is null ? L.T("匯入") : L.T("再匯入一次"), Sheet.Kind.Primary, click: () => ImportShared(item));
         var hide = Sheet.Pill(L.T("從清單移除"), click: () => _ = controller.HideShared(item.Id));
-        import.IsEnabled = hide.IsEnabled = !controller.ShareBusy;
+        hide.IsEnabled = !controller.ShareBusy;
+        import.IsEnabled = item.ViewOnly || !controller.ShareBusy;
         var buttons = Ui.Row(10, import, hide);
         if (controller.ShareBusy && controller.ShareProgress is double progress)
             buttons.Children.Add(new ProgressBar { Value = progress * 100, Maximum = 100, Width = 160, VerticalAlignment = VerticalAlignment.Center });
@@ -1536,6 +1541,7 @@ public sealed class MainWindow : Window
     {
         try
         {
+            if (item.ViewOnly) { OpenSharedOnWeb(item); return; }
             if (host.Controller.IsShareBusy()) return;
             var previous = host.Controller.PreviousImports(item.Id);
             List<long> replacing = [];
@@ -1551,6 +1557,13 @@ public sealed class MainWindow : Window
             Log.Error($"import shared failed: {e.GetType().Name}");
             ShowError(e.Message);
         }
+    }
+
+    /// <summary>「在網頁上看」（R137.2）：名單上的人的網頁版 /shares/&lt;id&gt;（要登入）</summary>
+    public void OpenSharedOnWeb(EnterpriseShares.SharedItem item)
+    {
+        if (host.Enterprise.SavedUrl is not { } server) return;
+        _ = Windows.System.Launcher.LaunchUriAsync(new EnterpriseShares.ShareLink(server, item.Id, null).WebUrl);
     }
 
     /// <summary>shiyin:share（網頁的「用拾音打開」，R125.6）：先拿標題、分享者，問過再匯入</summary>
@@ -1574,9 +1587,21 @@ public sealed class MainWindow : Window
         if (host.Controller.IsShareBusy()) return;
         EnterpriseShares.Summary summary;
         try { summary = await host.Controller.ShareSummary(link); }
+        catch (EnterpriseException e) when (AppController.NeedsPassword(e))
+        {
+            // 密碼連結（R137.1）：改開「從連結匯入」，在那裡輸入密碼
+            ShowLinkImport(url);
+            return;
+        }
         catch (Exception e) when (e is EnterpriseException or HttpRequestException)
         {
             ShowError(e.Message);
+            return;
+        }
+        // 只能看（R137.2）：不能匯入，改開「從連結匯入」（寫原因、「在網頁上看」）
+        if (summary.ViewOnly)
+        {
+            ShowLinkImport(url);
             return;
         }
         if (host.Controller.PreviousImports(link.Id).Count == 0)

@@ -47,6 +47,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     public Func<int, TimeSpan> RetryDelay { get; init; } = attempt => TimeSpan.FromSeconds(Math.Min(300, 30 * (1 << Math.Min(attempt - 1, 4))));
     public TimeSpan PollRunning { get; init; } = TimeSpan.FromSeconds(2);
     public TimeSpan PollQueued { get; init; } = TimeSpan.FromSeconds(5);
+    /// <summary>拾音雲端的額度用完時多久再問一次（R136.7：升級了就接著轉）；測試縮短</summary>
+    public TimeSpan QuotaRetry { get; init; } = TimeSpan.FromSeconds(60);
     /// <summary>連不上連續多久自動改本機（JobRunner 給；DEBUG 的 --set serverAutoLocalSeconds 改短，測試也改短）</summary>
     public TimeSpan AutoLocalAfter { get; init; } = DefaultAutoLocalAfter;
 
@@ -117,7 +119,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                     {
                         case "uploading":
                             if (!await Upload(id, wav, bytes, cancel) && ++rejected > 2)
-                                throw new FailedException(L.T("錄音一直沒辦法完整傳到企業伺服器"));
+                                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音一直沒辦法完整傳到拾音雲端")));
                             break;
                         case "queued" or "running":
                             Report(state);
@@ -133,7 +135,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                             await Delete(id);
                             OnRemoteId(null);
                             if (state.ErrorKind == "empty") throw new WhisperException(WhisperErrorKind.Empty);
-                            throw new FailedException(state.ErrorMessage ?? L.T("企業伺服器轉錄失敗"));
+                            throw new FailedException(state.ErrorMessage ?? server.Named(L.T("企業伺服器轉錄失敗"), L.T("拾音雲端轉錄失敗")));
                         default:
                             // 取消、過期（伺服器清掉了）：重新建一個工作，從頭上傳
                             id = null;
@@ -146,9 +148,9 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                     id = null;
                     OnRemoteId(null);
                 }
-                catch (EnterpriseException e) when (e.IsTemporary || e.IsSetupProblem)
+                catch (EnterpriseException e) when (e.IsTemporary || e.IsSetupProblem || e.IsQuota)
                 {
-                    // 連不上（網路、伺服器出錯）連續太久：自動改在這台電腦轉錄（R93）；伺服器忙、登入失效照舊等
+                    // 連不上（網路、伺服器出錯）連續太久：自動改在這台電腦轉錄（R93）；伺服器忙、登入失效、雲端的額度用完（R136.7）照舊等
                     TimeSpan? limit = null;
                     if (IsUnreachable(e))
                     {
@@ -178,21 +180,25 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         finally { OnServer(null); }
     }
 
-    /// <summary>等伺服器（R50.5）：30 秒、1 分鐘、2 分鐘…最長 5 分鐘再試；登入失效時等使用者重新登入（每 5 秒看一次）</summary>
+    /// <summary>
+    /// 等伺服器（R50.5）：30 秒、1 分鐘、2 分鐘…最長 5 分鐘再試；登入失效時等使用者重新登入（每 5 秒看一次）；
+    /// 雲端的額度用完（R136.7）一分鐘再問一次，說明是用了多少、哪天重算，旁邊多「升級方案…」（不自動改本機，使用者選）
+    /// </summary>
     async Task WaitForServer(EnterpriseException failure, int attempt, CancellationToken cancel, TimeSpan? limit = null)
     {
         var setup = failure.IsSetupProblem;
-        var delay = setup ? TimeSpan.FromSeconds(5) : RetryDelay(attempt);
+        var delay = failure.IsQuota ? QuotaRetry : setup ? TimeSpan.FromSeconds(5) : RetryDelay(attempt);
         // 快到自動改本機的時間（R93）時只等到那時候（無條件進位到秒、至少 1 秒，同 Mac）
         if (limit is { } l && TimeSpan.FromSeconds(Math.Max(1, Math.Ceiling(l.TotalSeconds))) is var cap && cap < delay) delay = cap;
         var seconds = (long)delay.TotalSeconds;
-        var text = setup ? failure.Message
-            : failure.ServerKind == "busy" ? L.F("等企業伺服器：伺服器忙，%lld 秒後再試", seconds)
-            : failure.Kind == EnterpriseFailure.Server ? L.F("等企業伺服器：伺服器出錯，%lld 秒後再試", seconds)
-            : L.F("等企業伺服器：連不上，%lld 秒後再試", seconds);
-        OnServer(new ServerNote(text, Waiting: true));
-        Stage(L.T("等企業伺服器"));
-        Log.Info($"waiting for enterprise server: {(setup ? "login" : "unreachable")}");
+        var cloud = server.IsCloud;
+        var text = setup || failure.IsQuota ? failure.Message
+            : failure.ServerKind == "busy" ? cloud ? L.F("等拾音雲端：伺服器忙，%lld 秒後再試", seconds) : L.F("等企業伺服器：伺服器忙，%lld 秒後再試", seconds)
+            : failure.Kind == EnterpriseFailure.Server ? cloud ? L.F("等拾音雲端：伺服器出錯，%lld 秒後再試", seconds) : L.F("等企業伺服器：伺服器出錯，%lld 秒後再試", seconds)
+            : cloud ? L.F("等拾音雲端：連不上，%lld 秒後再試", seconds) : L.F("等企業伺服器：連不上，%lld 秒後再試", seconds);
+        OnServer(new ServerNote(text, Waiting: true, Quota: failure.IsQuota));
+        Stage(server.Named(L.T("等企業伺服器"), L.T("等拾音雲端")));
+        Log.Info($"waiting for enterprise server: {(failure.IsQuota ? "quota" : setup ? "login" : "unreachable")}");
         var until = DateTime.UtcNow + delay;
         while (DateTime.UtcNow < until)
         {
@@ -212,14 +218,15 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     {
         if (state.Status == "queued")
         {
-            Stage(L.T("企業伺服器排隊"));
+            Stage(server.Named(L.T("企業伺服器排隊"), L.T("拾音雲端排隊")));
             OnServer(state.Stage == "waiting_models" ? new ServerNote(L.T("伺服器正在準備模型"))
                 : state.QueueAhead is > 0 ? new ServerNote(L.F("前面還有 %lld 場", (long)state.QueueAhead.Value)) : new ServerNote(""));
             Progress(0.1);
         }
         else
         {
-            Stage(state.Stage == "diarize" ? L.T("企業伺服器辨識說話者") : L.T("企業伺服器轉錄"));
+            Stage(state.Stage == "diarize" ? server.Named(L.T("企業伺服器辨識說話者"), L.T("拾音雲端辨識說話者"))
+                : server.Named(L.T("企業伺服器轉錄"), L.T("拾音雲端轉錄")));
             OnServer(new ServerNote(""));
             Progress(0.1 + 0.9 * (state.Progress ?? 0));
         }
@@ -287,7 +294,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             if (stalled >= 3 || ++sent > chunks * 2 + 3)
             {
                 Log.Error("enterprise upload offset not advancing");
-                throw new FailedException(L.T("錄音一直沒辦法完整傳到企業伺服器"));
+                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音一直沒辦法完整傳到拾音雲端")));
             }
             file.Seek(offset, SeekOrigin.Begin);
             var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, bytes - offset)), cancel);

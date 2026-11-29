@@ -147,7 +147,7 @@ public sealed class Notifier
     public void ServerFallback(long meetingId)
     {
         if (host.Db.Meeting(meetingId) is not { } meeting) return;
-        Show(NotificationLinks.OpenMeeting(meetingId), L.T("企業伺服器連不上，已改在這台電腦轉錄"), meeting.DisplayTitle);
+        Show(NotificationLinks.OpenMeeting(meetingId), host.Enterprise.Named(L.T("企業伺服器連不上，已改在這台電腦轉錄"), L.T("拾音雲端連不上，已改在這台電腦轉錄")), meeting.DisplayTitle);
     }
 
     /// <summary>偵測到會議（M§21.7）：開始錄音、不要再提醒這個 app；停止並轉錄、繼續錄。

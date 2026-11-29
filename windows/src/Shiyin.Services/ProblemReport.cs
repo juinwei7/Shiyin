@@ -34,13 +34,17 @@ public static class ProblemReport
             L.F("- %@，記憶體 %@", env.Cpu, Memory(env.MemoryBytes)),
             L.F("- 顯示卡：%@；whisper：%@", env.Gpu, env.WhisperBackend),
             L.F("- 介面語言：%@", MeetingLanguages.Interface.UiName()),
-            L.F("- 轉錄：%@；說話者辨識：%@；聲紋：%@", settings.TranscriptionEngine == "server" && enterprise is not null ? L.T("企業伺服器")
+            L.F("- 轉錄：%@；說話者辨識：%@；聲紋：%@", settings.TranscriptionEngine == "server" && enterprise is not null ? enterprise.Cloud ? L.T("拾音雲端") : L.T("企業伺服器")
                 : settings.UseFastTranscriber ? L.T("快速辨識") : settings.UseQwen ? "Qwen3-ASR 1.7B" : "Breeze ASR 25",
                 settings.Diarize ? on : off, settings.Voiceprints ? on : off),
             L.F("- 整理工具：%@", settings.Provider.Label()),
         };
         if (enterprise is not null)
-            lines.Add(L.F("- 企業伺服器：%@（伺服器 %@）", enterpriseSignedIn ? L.T("已登入") : L.T("登入已失效"), enterprise.ServerVersion ?? "?"));
+        {
+            var state = enterpriseSignedIn ? L.T("已登入") : L.T("登入已失效");
+            lines.Add(enterprise.Cloud ? L.F("- 拾音雲端：%@（伺服器 %@）", state, enterprise.ServerVersion ?? "?")
+                : L.F("- 企業伺服器：%@（伺服器 %@）", state, enterprise.ServerVersion ?? "?"));
+        }
         lines.AddRange(new[]
         {
             "",

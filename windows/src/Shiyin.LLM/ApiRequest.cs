@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.Localization;
+using Shiyin.Model;
 
 namespace Shiyin.LLM;
 
@@ -109,13 +110,15 @@ public static class ApiRequest
     /// </summary>
     public static LLMException? ServerError(Response r)
     {
-        if (r.Object["error"] is not JsonObject error || error["kind"] is not JsonValue kind || !kind.TryGetValue<string>(out _)
+        if (r.Object["error"] is not JsonObject error || error["kind"] is not JsonValue kind || !kind.TryGetValue<string>(out var kindText)
             || error["message"] is not JsonValue m || !m.TryGetValue<string>(out var message) || message.Length == 0) return null;
+        // 拾音雲端的額度用完（M§109.4）：自己組字（用了多少、哪天重算），不是 key 的問題
+        if (kindText == "quota_exceeded") return new LLMException(LLMErrorKind.Quota, CloudQuota.Parse(error).Text) { ServerKind = kindText };
         return r.Status switch
         {
-            401 or 403 => LLMException.Rejected(message),
-            429 => LLMException.Limited(message),
-            _ => LLMException.Failed(message, FailureCauses.Http(r.Status)),
+            401 or 403 => new LLMException(LLMErrorKind.Rejected, message) { ServerKind = kindText },
+            429 => new LLMException(LLMErrorKind.Limited, message) { ServerKind = kindText },
+            _ => new LLMException(LLMErrorKind.Failed, message, FailureCauses.Http(r.Status)) { ServerKind = kindText },
         };
     }
 
