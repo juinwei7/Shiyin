@@ -123,12 +123,12 @@ struct ReviewTab: View {
                 if choice.isYes == false {
                     HStack(spacing: 10) {
                         if !others.isEmpty {
-                            Menu("是…") {
-                                ForEach(others, id: \.self) { name in
-                                    Button(name) { draft.speakerAnswers[idx] = YesNoAnswer(isYes: false, correction: name).text(language) }
+                            // 自己畫的選單（R105.5、design §79）
+                            FloatingMenuDropdown(String(localized: "是…"), bordered: true) {
+                                others.map { name in
+                                    .action(name) { draft.speakerAnswers[idx] = YesNoAnswer(isYes: false, correction: name).text(language) }
                                 }
                             }
-                            .fixedSize()
                         }
                         TextField("是誰？（可以不填）", text: Binding(get: { choice.correction }, set: { text in
                             draft.speakerAnswers[idx] = YesNoAnswer(isYes: false, correction: text).text(language)

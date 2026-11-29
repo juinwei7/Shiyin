@@ -7,24 +7,20 @@ struct DocumentsMenu: View {
 
     var body: some View {
         let reading = model.readingDocuments[detail.meeting.id ?? 0] ?? []
-        Menu {
-            ForEach(detail.documents) { document in
-                Menu(title(document)) {
-                    Button("打開") { model.openDocument(document) }
-                    Button("移除") { model.removeDocument(document) }
-                }
+        // 自己畫的選單（R105.5、design §79）：每份文件一個子選單（打開、移除）
+        FloatingMenuDropdown(label(reading: !reading.isEmpty), systemImage: "paperclip",
+                             help: String(localized: "會議中一起討論的文件（簡報、規格書、報價單…）。整理會議紀錄、提問時會一起參考；也可以把文件拖進視窗")) {
+            var items: [MenuEntry] = detail.documents.map { document in
+                .submenu(title(document), icon: "doc", [
+                    .action(String(localized: "打開"), icon: "arrow.up.right.square") { model.openDocument(document) },
+                    .action(String(localized: "移除"), icon: "minus.circle") { model.removeDocument(document) },
+                ])
             }
-            ForEach(Array(reading.enumerated()), id: \.offset) { _, name in
-                Button("正在讀取「\(name)」…") {}.disabled(true)
-            }
-            if !detail.documents.isEmpty || !reading.isEmpty { Divider() }
-            Button("加入文件…") { model.chooseDocuments() }
-        } label: {
-            Label(label(reading: !reading.isEmpty), systemImage: "paperclip")
+            items += reading.map { name in .action(String(localized: "正在讀取「\(name)」…"), enabled: false) {} }
+            if !items.isEmpty { items.append(.divider) }
+            items.append(.action(String(localized: "加入文件…"), icon: "plus") { model.chooseDocuments() })
+            return items
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help("會議中一起討論的文件（簡報、規格書、報價單…）。整理會議紀錄、提問時會一起參考；也可以把文件拖進視窗")
     }
 
     private func label(reading: Bool) -> String {
