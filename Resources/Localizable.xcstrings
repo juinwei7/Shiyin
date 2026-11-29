@@ -1926,12 +1926,6 @@
         }
       }
     },
-    "ChatGPT": {
-      "extractionState": "manual"
-    },
-    "Claude": {
-      "extractionState": "manual"
-    },
     "Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。": {
       "extractionState": "manual",
       "localizations": {
@@ -2237,9 +2231,6 @@
           }
         }
       }
-    },
-    "Gemini": {
-      "extractionState": "manual"
     },
     "Gemini API": {
       "extractionState": "manual"
