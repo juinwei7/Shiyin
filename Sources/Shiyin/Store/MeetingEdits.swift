@@ -114,6 +114,8 @@ extension AppDatabase {
             guard var meeting = try Meeting.fetchOne(db, key: id) else { return nil }
             let now = Clock.now()
             let others = plan.pieces.map(\.meetingId).reduce(into: [Int64]()) { if $1 != id && !$0.contains($1) { $0.append($1) } }
+            // 麥克風暫停的標示（design §90.2）：編輯後時間對不上，拿掉
+            for meetingId in [id] + others { try db.execute(sql: "DELETE FROM mic_pauses WHERE meeting_id = ?", arguments: [meetingId]) }
 
             // 快照：第一次編輯才存（§81.3）
             var record = try MeetingEditRecord.fetchOne(db, key: id)

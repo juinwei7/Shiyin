@@ -1342,3 +1342,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - `Shiyin.Services/Asking.cs`：追問帶 `HistoryText`；問所有會議抽 `dateFrom`、`dateTo`，`Blocks` 先放那段期間的會議（新到舊）再補關鍵字搜到的，會議資料多待辦；找不到時有日期範圍就寫「A～B 沒有會議，也找不到…」。
 - 畫面（`Views/NotesTabs.cs` 的 `AskTab.QuestionCard`）：`Shiyin.Core/Notes/AskAnswerContent.cs`（同 Mac 的 `AnswerContent`：結論、重點、照會議分組去重的來源、舊存檔切「- 」列點、「【會議 N】」換標題、①～⑳）；卡片是問題、結論、「重點」（`•`、一句、右邊灰色的序號連結）、「來源」（會議名字 · 日期，點了打開那場；下面「① 12:30 原文」，點了打開那場跳到那一刻；參考文件的是迴紋針），最下面「查了什麼」（`SearchTrail` 多日期範圍）。範圍的 `SelectorBar` 原本就是 `Ui.QuietTabs`（不塗強調色），不動。
 - 測試：`AskStructureTests`（去重換序號、舊問答、會議編號換標題、日期範圍）。
+
+### 11.70 麥克風暫停的全域快捷鍵、逐字稿標示（R116.6、R116.7，M§90.1、§90.2）
+
+- 同 M§90.1、§90.2：Ctrl+Alt+Shift+M（錄音中才註冊，設定可以關）、系統匣圖示、`mic_pauses` 表（同 v24 的 SQL）、逐字稿和即時逐字稿的那一列。細節在做的時候寫進這裡。
+

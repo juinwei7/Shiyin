@@ -420,7 +420,7 @@ enum DebugControl {
             switch args.count > 1 ? args[1] : "toggle" {
             case "on": model.setSubtitles(true)
             case "off": model.setSubtitles(false)
-            case "hotkey": GlobalHotKey.shared.fireSubtitle()
+            case "hotkey": GlobalHotKey.shared.fireSubtitle()   // 等於在別的 app 按 ⌃⌥⌘T
             default: model.toggleSubtitles()
             }
         case "translationdisplay":   // translationdisplay translationFirst|originalFirst|translationOnly
@@ -1310,8 +1310,12 @@ enum DebugControl {
         case "usageage": UsageStats.shared.debugAge(days: Int(args[1]) ?? 1)   // usageage <天數>：把今天的匯總改成幾天前
         case "usagesend": Task { await UsageStats.shared.sendPending() }
         // 全域快捷鍵（R11.3）：不能送按鍵，用這個模擬按下
-        case "hotkey":   // hotkey [bookmark]：模擬按下 ⌃⌥⌘R（或 ⌃⌥⌘B）
-            if args.count > 1 && args[1] == "bookmark" { GlobalHotKey.shared.fireBookmark() } else { GlobalHotKey.shared.fire() }
+        case "hotkey":   // hotkey [bookmark|mic]：模擬按下 ⌃⌥⌘R（或 ⌃⌥⌘B、⌃⌥⌘M）
+            switch args.count > 1 ? args[1] : "" {
+            case "bookmark": GlobalHotKey.shared.fireBookmark()
+            case "mic": GlobalHotKey.shared.fireMic()
+            default: GlobalHotKey.shared.fire()
+            }
         case "hotkeyenable": GlobalHotKey.shared.setEnabled(args[1] == "1")
         // 點通知後的動作（系統的點擊沒辦法模擬，直接呼叫同一個處理函式）
         case "opennotification": if let id { model.notifier.onOpen?(id) }
@@ -1589,6 +1593,12 @@ enum DebugControl {
                         "available": LiveTranslator.pair(for: model.recorder.language) != nil, "volatile": t.volatile?.text ?? "",
                         "asked": AppSettings.liveTranslationAsked, "display": AppSettings.translationDisplay.rawValue,
                         "offer": !AppSettings.liveTranslationAsked && model.recorder.isRecording && LiveTranslator.pair(for: model.recorder.language) != nil && t.status != .unavailable]
+            }(),
+            // 麥克風暫停的時段、⌃⌥⌘M（design §90.2）：end 是 -1 表示還沒繼續
+            "micPauses": { () -> [String: Any] in
+                let live: [[Double]] = model.recorder.micPauses.map { [$0.start, $0.end ?? -1] }
+                let detail: [[Double]] = (model.detail?.micPauses ?? []).map { [$0.start, $0.end ?? -1] }
+                return ["live": live, "detail": detail, "hotkey": GlobalHotKey.shared.isMicRegistered]
             }(),
             // 字幕視窗（design §106.5、§106.8）
             "subtitle": ["visible": SubtitlePanel.shared.isVisible, "modelVisible": model.subtitlesVisible,

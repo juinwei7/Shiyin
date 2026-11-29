@@ -3191,6 +3191,21 @@ Windows 的做法在 design-windows §11.49。
 - DEBUG：`micpause on|off`（等於按麥克風圖示）；`state` 的 `micPaused`。
 - 驗證：`record-sim <音檔> 1 1`（兩聲道同一個音檔）錄音中 `micpause on`、約 50 秒後 `off`，停止後讀 WAV：暫停的那段左聲道全是 0、右聲道照常，長度跟錄音秒數一樣；暫停期間 `levelCheck` 沒有提醒、`micLevel` 是 0。「檔案」選單的項目用 AX 按（沒在錄音時停用）。錄音畫面（淺色、深色、窄視窗）、錄音島、選單列（`preview menubar`）截圖。
 
+### 90.1 全域快捷鍵（R116.6）
+
+- `GlobalHotKey` 多 `micID`（5）、⌃⌥⌘M（`kVK_ANSI_M`）、`micDisplay`、`onMic`、`setMicEnabled`、`isMicRegistered`；錄音開始時跟 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T 一起註冊（設定 `micHotKey`，預設開），停止時取消。設定頁截圖快捷鍵下面一行「錄音中按 ⌃⌥⌘M 暫停或繼續錄麥克風（在其他 app 裡也能用）」。
+- `AppModel.micFromHotKey()`：錄音中而且 `recorder.canPauseMic` → `setMicPaused(!micPaused)`、`NSSound(named: "Pop")`；只有一個音源 → `NSSound.beep()`，不做事。
+- 選單列：錄音中、`micPaused` 時 `menuBarSymbol` 是 `mic.slash.circle.fill`（收音提醒、標記重點的閃一下照舊優先）。
+
+### 90.2 逐字稿標出暫停的時段（R116.7）
+
+- `Recorder`：`micPauses: [MicPause]`（`struct MicPause: Equatable { start: Double; end: Double? }`，@Observable，只在暫停、繼續時改）。`setMicPaused(true)` 加一筆 `start = elapsed`，`false` 把最後一筆的 `end = elapsed`；開始錄音時清空；停止時還開著的那筆 `end = 錄音長度`。`Result` 多 `micPauses`（都有 end）。
+- 資料庫 v24：`CREATE TABLE mic_pauses (id INTEGER PRIMARY KEY AUTOINCREMENT, meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE, start REAL NOT NULL, end REAL NOT NULL)`、`CREATE INDEX mic_pauses_meeting ON mic_pauses(meeting_id)`。`AppDatabase.setMicPauses(_:_:)`（整場換掉）、`micPauses(_:)`（照 start 排）。不改 meetings 的欄位，所以 `.shiyin`、分享的格式不動（不帶標示）。`recordingFinished` 存 `result.micPauses`。編輯會議（§81）套用時刪掉那場（和分出去的那場）的標示。
+- `MeetingDetail.micPauses`（載入時讀）。逐字稿分頁：`MicPausePlacement.place(pauses, starts:)`（同 `ScreenPlacement`：放在第一個開始時間不早於暫停開始的段落前面，都沒有就放最後），每一筆一列 `MicPauseRow`：跟段落同一個時間欄寫開始時間，接 `mic.slash` 和灰字（`.callout`、secondary）「到 14:05 麥克風暫停中，只錄電腦聲音」（同一行的時間欄已經有開始時間）。只放在原文的列表（精簡、快照不放）。
+- 錄音中的即時逐字稿：同樣的放法，用 `recorder.micPauses`；還沒繼續的那筆寫「麥克風暫停中，只錄電腦聲音」（時間欄是開始時間）。
+- DEBUG：`micpause on|off`（已經有）；`hotkey mic`（等於在別的 app 按 ⌃⌥⌘M）；`state` 的 `recorder` 多 `micPauses`。
+- 驗證：DEBUG 版 `record-sim` 雙聲道錄音中 `hotkey mic` 兩次（中間隔 10 秒），state 的 `micPauses` 一筆、選單列圖示在暫停中是 `mic.slash.circle.fill`；錄音畫面截圖有那一列；停止後資料庫 `mic_pauses` 一筆、轉錄完會議頁的逐字稿那個位置有那一列；只錄麥克風時 `hotkey mic` 不暫停。
+
 ## 91. 詞彙表匯出、匯入（R117，D199；GitHub #25）
 
 Windows 的做法在 design-windows §11.50。

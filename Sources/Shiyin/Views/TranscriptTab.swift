@@ -159,6 +159,8 @@ struct TranscriptTab: View {
                 let segments = visibleSegments
                 // 會議中的畫面夾在逐字稿裡（design §83.4）
                 let placement = ScreenPlacement.place(detail.screens, starts: segments.map(\.start))
+                // 麥克風暫停的時段（R116.7、design §90.2）也照時間夾進去
+                let pauses = MicPausePlacement.place(detail.micPauses, starts: segments.map(\.start))
                 ScrollViewReader { proxy in
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 2) {
@@ -166,10 +168,14 @@ struct TranscriptTab: View {
                                 if let screens = placement.before[index] {
                                     ForEach(screens) { screenRow($0) }
                                 }
+                                if let paused = pauses.before[index] {
+                                    ForEach(paused, id: \.start) { MicPauseRow(pause: $0) }
+                                }
                                 row(segment)
                                     .id(segment.id)
                             }
                             ForEach(placement.trailing) { screenRow($0) }
+                            ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0) }
                         }
                         .contentFont()   // 文字大小（design §38.5）
                         .frame(maxWidth: 760 * scale, alignment: .leading)

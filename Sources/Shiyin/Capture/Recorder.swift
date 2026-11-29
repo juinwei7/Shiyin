@@ -15,6 +15,14 @@ final class Recorder {
         var idleSince: Double? = nil
         /// 到了定時停止的時間（R110.3）
         var scheduled = false
+        /// 這場錄音麥克風暫停的時段（R116.7），都有 end
+        var micPauses: [MicPause] = []
+    }
+
+    /// 麥克風暫停的一段（R116.7、design §90.2）：還沒繼續時 end 是 nil
+    struct MicPause: Equatable {
+        var start: Double
+        var end: Double?
     }
 
     struct LiveLine: Identifiable, Hashable {
@@ -28,6 +36,8 @@ final class Recorder {
     private(set) var isPaused = false
     /// 單獨暫停麥克風、電腦聲音照錄（design §90、R116）：只在麥克風＋電腦聲音時
     private(set) var micPaused = false
+    /// 麥克風暫停的時段（R116.7）：只在暫停、繼續時改
+    private(set) var micPauses: [MicPause] = []
     private(set) var meetingId: Int64?
     private(set) var startedAt: Date?
     /// 精確的錄音秒數（筆記的時間點、標記重點用）。每 0.05 秒變一次，畫面不要讀這個，讀 elapsedSeconds（design §25）
@@ -339,6 +349,7 @@ final class Recorder {
         guard canPauseMic, value != micPaused else { return }
         writer?.setMicMuted(value)
         micPaused = value
+        if value { micPauses.append(MicPause(start: elapsed)) } else if !micPauses.isEmpty { micPauses[micPauses.count - 1].end = elapsed }
         if !value {
             resetMicFloor()
             (noisySeconds, quietSeconds) = (0, 0)
@@ -485,7 +496,9 @@ final class Recorder {
         }
         cleanup()
         log.info("recording stopped, \(Int(duration))s")
-        onFinished?(Result(meetingId: meetingId, file: file, duration: duration, error: nil, idleSince: idleSince, scheduled: scheduled))
+        // 還沒繼續的那段到錄音結束（R116.7）
+        let pauses = micPauses.map { MicPause(start: $0.start, end: $0.end ?? duration) }.filter { ($0.end ?? 0) > $0.start }
+        onFinished?(Result(meetingId: meetingId, file: file, duration: duration, error: nil, idleSince: idleSince, scheduled: scheduled, micPauses: pauses))
     }
 
     static func openPrivacySettings(_ pane: String = "Privacy_Microphone") {
@@ -561,6 +574,7 @@ final class Recorder {
             systemSilent = false
             isPaused = false
             micPaused = false
+            micPauses = []
             isRecording = true
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .userInitiated],
                                                              reason: String(localized: "拾音正在錄音"))

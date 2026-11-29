@@ -7465,6 +7465,23 @@
         }
       }
     },
+    "到 %@ 麥克風暫停中，只錄電腦聲音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到 %@ 麦克风暂停中，只录电脑声音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone paused until %@ (computer audio only)"
+          }
+        }
+      }
+    },
     "到「設定 → 說話者 → 我的聲音」錄一段自己的聲音（照著畫面上的文字唸約 20 秒），第一場會議就認得你：聲音像你的說話者會直接帶入你的名字，沒把握時在待確認問你。錄音只用來算聲音特徵，算完就刪掉。": {
       "extractionState": "manual",
       "localizations": {
@@ -31456,6 +31473,23 @@
         }
       }
     },
+    "錄音中按 %@ 暫停或繼續錄麥克風（在其他 app 裡也能用）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中按 %@ 暂停或继续录麦克风（在其他 app 里也能用）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press %@ while recording to pause or resume the microphone (works in other apps too)"
+          }
+        }
+      }
+    },
     "錄音中按 %@ 標記重點（在其他 app 裡也能用）": {
       "extractionState": "manual",
       "localizations": {
@@ -32824,6 +32858,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "麦克风几乎收不到声音：%@ 可能正在用这个麦克风做回音消除，拾音收不到你的声音。请让 %@ 和拾音用不同的麦克风。"
+          }
+        }
+      }
+    },
+    "麥克風暫停中，只錄電腦聲音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风暂停中，只录电脑声音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microphone paused (computer audio only)"
           }
         }
       }
