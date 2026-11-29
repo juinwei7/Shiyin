@@ -6,6 +6,8 @@ struct ServerNote: Equatable {
     var text: String
     /// 在等伺服器（連不上、登入失效）：不顯示百分比
     var waiting = false
+    /// 雲端的額度用完（R136.7）：旁邊多「升級方案…」
+    var quota = false
 }
 
 /// 用企業伺服器轉錄（design §36.3、R50）：寫成 16-bit WAV → 建工作 → 分塊上傳（可以接著傳）→ 等結果 → 刪掉伺服器上的工作。
@@ -118,7 +120,7 @@ struct ServerTranscriber {
                     if try await upload(id!, wav: wav, bytes: bytes) == false {
                         // 伺服器說收到的檔案不對，從頭再傳；連續兩次就放棄
                         rejectedUploads += 1
-                        if rejectedUploads > 2 { throw Failed(message: String(localized: "錄音一直沒辦法完整傳到企業伺服器")) }
+                        if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音一直沒辦法完整傳到拾音雲端"))) }
                     }
                 case "queued", "running":
                     report(state)
@@ -133,13 +135,13 @@ struct ServerTranscriber {
                     await delete(id)
                     onRemoteId(nil)
                     if state.errorKind == "empty" { throw WhisperError.empty }
-                    throw Failed(message: state.errorMessage ?? String(localized: "企業伺服器轉錄失敗"))
+                    throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企業伺服器轉錄失敗"), cloud: String(localized: "拾音雲端轉錄失敗")))
                 default:
                     // 取消、過期（伺服器清掉了）：重新建一個工作，從頭上傳
                     id = nil
                     onRemoteId(nil)
                 }
-            } catch let failure as EnterpriseServer.Failure where failure.isTemporary || failure.isSetupProblem {
+            } catch let failure as EnterpriseServer.Failure where failure.isTemporary || failure.isSetupProblem || failure.isQuota {
                 if case .server(let kind, _) = failure, kind == "not_found" {
                     id = nil
                     onRemoteId(nil)
@@ -176,19 +178,26 @@ struct ServerTranscriber {
         }
     }
 
+    /// 等伺服器時的階段名稱（狀態列不接「中」、不顯示百分比，AppModel 的 label 比對這個字）
+    nonisolated static var waitingStage: String {
+        EnterpriseServer.named(String(localized: "等企業伺服器"), cloud: String(localized: "等拾音雲端"))
+    }
+
     /// 等伺服器（R50.5）：30 秒、1 分鐘、2 分鐘…最長 5 分鐘再試；登入失效時等使用者重新登入（每 5 秒看一次）
     private func waitForServer(_ failure: EnterpriseServer.Failure, attempt: Int, atMost limit: TimeInterval? = nil) async throws {
         let setup = failure.isSetupProblem
-        var seconds = setup ? 5 : min(300, 30 * (1 << min(attempt - 1, 4)))
+        // 額度用完（R136.7）：一分鐘再問一次（升級了就接著轉），使用者也可以改在這台電腦轉錄
+        var seconds = failure.isQuota ? 60 : setup ? 5 : min(300, 30 * (1 << min(attempt - 1, 4)))
         // 快到自動改本機的時間（R93）時只等到那時候
         if let limit { seconds = max(1, min(seconds, Int(limit.rounded(.up)))) }
         let text: String
-        if setup { text = failure.errorDescription ?? "" }
-        else if case .server(let kind, _) = failure { text = kind == "busy" ? String(localized: "等企業伺服器：伺服器忙，\(seconds) 秒後再試")
-                                                                            : String(localized: "等企業伺服器：伺服器出錯，\(seconds) 秒後再試") }
-        else { text = String(localized: "等企業伺服器：連不上，\(seconds) 秒後再試") }
-        onServer(ServerNote(text: text, waiting: true))
-        stage(String(localized: "等企業伺服器"))
+        if setup || failure.isQuota { text = failure.errorDescription ?? "" }
+        else if case .server(let kind, _) = failure {
+            text = kind == "busy" ? EnterpriseServer.named(String(localized: "等企業伺服器：伺服器忙，\(seconds) 秒後再試"), cloud: String(localized: "等拾音雲端：伺服器忙，\(seconds) 秒後再試"))
+                                  : EnterpriseServer.named(String(localized: "等企業伺服器：伺服器出錯，\(seconds) 秒後再試"), cloud: String(localized: "等拾音雲端：伺服器出錯，\(seconds) 秒後再試"))
+        } else { text = EnterpriseServer.named(String(localized: "等企業伺服器：連不上，\(seconds) 秒後再試"), cloud: String(localized: "等拾音雲端：連不上，\(seconds) 秒後再試")) }
+        onServer(ServerNote(text: text, waiting: true, quota: failure.isQuota))
+        stage(Self.waitingStage)
         log.info("waiting for enterprise server: \(failure.isSetupProblem ? "login" : "unreachable", privacy: .public)")
         for _ in 0..<seconds {
             try await Task.sleep(for: .seconds(1))
@@ -211,13 +220,13 @@ struct ServerTranscriber {
     /// 階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明
     private func report(_ state: JobState) {
         if state.status == "queued" {
-            stage(String(localized: "企業伺服器排隊"))
+            stage(EnterpriseServer.named(String(localized: "企業伺服器排隊"), cloud: String(localized: "拾音雲端排隊")))
             if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "伺服器正在準備模型"))) }
             else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面還有 \(ahead) 場"))) }
             else { onServer(ServerNote(text: "")) }
             progress(0.1)
         } else {
-            stage(String(localized: "企業伺服器轉錄"))
+            stage(EnterpriseServer.named(String(localized: "企業伺服器轉錄"), cloud: String(localized: "拾音雲端轉錄")))
             onServer(ServerNote(text: ""))
             progress(0.1 + 0.8 * (state.progress ?? 0))
         }
@@ -283,7 +292,7 @@ struct ServerTranscriber {
             sent += 1
             if stalled >= 3 || sent > chunks * 2 + 3 {
                 log.error("enterprise upload offset not advancing")
-                throw Failed(message: String(localized: "錄音一直沒辦法完整傳到企業伺服器"))
+                throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音一直沒辦法完整傳到拾音雲端")))
             }
             try file.seek(toOffset: UInt64(offset))
             let chunk = try file.read(upToCount: Self.chunkSize) ?? Data()

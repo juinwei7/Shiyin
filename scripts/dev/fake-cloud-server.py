@@ -1,0 +1,381 @@
+#!/usr/bin/env python3
+"""假的拾音雲端（design §109.6）：照 design §109.2 的 API 回應，給 app 端驗證帳號、方案和用量、工作區、額度用完、分享的密碼和只能看。
+真的雲端伺服器在私人伺服器專案；這裡只用 Python 內建模組、資料只放記憶體。
+
+用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize] [--team] [--no-share-links]
+  拾音 DEBUG 版：open … --args -cloudServerURL http://127.0.0.1:8789
+  登入：瀏覽器的登入頁輸入任何信箱；或 shiyinctl enterprise login http://127.0.0.1:8789 amy@example.com <輸出.json>
+  --quota：雲端轉錄、整理回 403 quota_exceeded；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
+"""
+import argparse, base64, hashlib, html, json, re, secrets, threading, urllib.parse
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--port", type=int, default=8789)
+parser.add_argument("--quota", default="")
+parser.add_argument("--team", action="store_true")
+parser.add_argument("--no-share-links", action="store_true")
+options = parser.parse_args()
+QUOTA = set(filter(None, options.quota.split(",")))
+BASE = f"http://127.0.0.1:{options.port}"
+lock = threading.Lock()
+codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
+
+
+def b64url(data):
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def workspaces(email):
+    personal = {"id": "1", "kind": "personal", "name": email.split("@")[0], "role": "owner"}
+    return [personal] + ([{"id": "2", "kind": "team", "name": "設計部", "role": "member"}] if options.team else [])
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        print("fake-cloud:", self.command, self.path.split("?")[0], args[1] if len(args) > 1 else "")
+
+    # MARK: 回應
+
+    def send(self, status, body=b"", content_type="application/json", headers=None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(status)
+        if body or status not in (204, 304):
+            self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def error(self, status, kind, message, **extra):
+        self.send(status, {"error": {"kind": kind, "message": message, **extra}})
+
+    def body(self):
+        length = int(self.headers.get("Content-Length") or 0)
+        return self.rfile.read(length) if length else b""
+
+    def json(self):
+        try:
+            return json.loads(self.body() or b"{}")
+        except ValueError:
+            return {}
+
+    def user(self):
+        auth = self.headers.get("Authorization", "")
+        return tokens.get(auth[7:]) if auth.startswith("Bearer ") else None
+
+    # MARK: 路由
+
+    def do_HEAD(self): self.route()
+    def do_GET(self): self.route()
+    def do_POST(self): self.route()
+    def do_PATCH(self): self.route()
+    def do_DELETE(self): self.route()
+
+    def route(self):
+        url = urllib.parse.urlsplit(self.path)
+        path, query = url.path, urllib.parse.parse_qs(url.query)
+        with lock:
+            try:
+                self.dispatch(path, query)
+            except BrokenPipeError:
+                pass
+
+    def dispatch(self, path, query):
+        m = self.command
+        if path == "/api/v1/info":
+            return self.send(200, {
+                "server": "shiyin", "apiVersion": 1, "minAppApi": 1, "name": "拾音雲端（測試）", "version": "0.1.0-fake", "login": "/login",
+                "maxAudioSeconds": 28800, "transcription": {"engine": "breeze", "languages": ["zh", "en", "ja"]}, "llm": True, "cloud": True,
+                "sharing": {"enabled": True, "publicLinks": True, "maxDays": 30, "maxBytes": 2 * 1024 ** 3,
+                            "linkAccess": ["team", "password", "public"] if options.team else ["password", "public"], "viewOnly": True}})
+        if path == "/login" and m == "GET":
+            return self.login_page(query)
+        if path == "/login/dev" and m == "POST":
+            return self.dev_login()
+        if path == "/api/v1/auth/token" and m == "POST":
+            return self.token()
+        if path == "/api/v1/auth/logout":
+            return self.send(204)
+        if path.startswith("/s/") or path.startswith("/shares/"):
+            return self.web(path)
+        if path.startswith("/api/v1/share-links/") and m == "GET":
+            if options.no_share_links:
+                return self.send(404)
+            token = path.rsplit("/", 1)[1]
+            share = next((s for s in shares.values() if s.get("link") and s["link"]["token"] == token), None)
+            if share is None:
+                return self.guess() or self.error(404, "not_found", "找不到這個分享（可能已經停止分享或過期）")
+            return self.link_summary(share, token, include_id=True)
+        if re.fullmatch(r"/api/v1/shares/[0-9a-f]{32}/(summary|package|imported)", path) and query.get("t"):
+            share = shares.get(path.split("/")[4])
+            token = query["t"][0]
+            if share is None or not share.get("link") or share["link"]["token"] != token:
+                return self.guess() or self.error(404, "not_found", "找不到這個分享（可能已經停止分享或過期）")
+            if (denied := self.link_access(share)) is not None:
+                return denied
+            return self.share_content(share, path.rsplit("/", 1)[1])
+        user = self.user()
+        if user is None:
+            return self.error(401, "unauthorized", "要先登入")
+        workspace = self.headers.get("X-Shiyin-Workspace")
+        if workspace and workspace not in [w["id"] for w in workspaces(user)]:
+            return self.error(403, "workspace_forbidden", "你不是這個工作區的成員")
+        if path == "/api/v1/glossary":
+            return self.error(404, "not_found", "沒有詞彙表")
+        if path == "/api/v1/account":
+            return self.account(user, workspace)
+        if path == "/api/v1/transcriptions" and m == "POST":
+            self.body()
+            if "transcribe" in QUOTA:
+                return self.error(403, "quota_exceeded", "這個月的雲端轉錄用完了", limit="transcribeMinutes", used=60, max=60, resetsAt="2026-12-01T00:00:00+08:00")
+            return self.error(503, "busy", "假的雲端不轉錄")
+        if path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and m == "POST":
+            self.body()
+            if "summarize" in QUOTA:
+                return self.error(403, "quota_exceeded", "這個月的雲端整理用完了", limit="summaries", used=10, max=10, resetsAt="2026-12-01T00:00:00+08:00")
+            return self.error(503, "busy", "假的雲端不整理")
+        if path == "/api/v1/llm/models":
+            return self.send(200, {"data": [{"id": "default", "name": "雲端的模型", "default": True}]})
+        if path == "/api/v1/people":
+            return self.send(200, {"people": []})
+        if path == "/api/v1/shared-with-me" and m == "GET":
+            return self.send(200, {"shares": [self.item(s, user) for s in shares.values() if user in s["recipients"] and s["status"] == "ready"]})
+        if path.startswith("/api/v1/shared-with-me/") and m == "DELETE":
+            return self.send(204)
+        if path == "/api/v1/shares" and m == "POST":
+            return self.create(user)
+        match = re.fullmatch(r"/api/v1/shares/([0-9a-f]{32})(/.*)?", path)
+        if match:
+            return self.share_api(user, shares.get(match.group(1)), match.group(2) or "")
+        return self.error(404, "not_found", "沒有這個端點")
+
+    # MARK: 登入（M§36.2；開發用的登入：輸入信箱就好）
+
+    def login_page(self, query):
+        state, challenge = query.get("state", [""])[0], query.get("code_challenge", [""])[0]
+        page = f"""<!doctype html><meta charset="utf-8"><title>拾音雲端（測試）</title>
+<body style="font: 15px -apple-system; max-width: 420px; margin: 60px auto">
+<h2>拾音雲端（測試用的假伺服器）</h2><p>輸入任何信箱就能登入或註冊。</p>
+<form method="post" action="/login/dev"><input name="email" value="amy@example.com" style="width: 100%; padding: 8px">
+<input type="hidden" name="state" value="{html.escape(state)}"><input type="hidden" name="challenge" value="{html.escape(challenge)}">
+<p><button style="padding: 8px 16px">登入</button></p></form></body>"""
+        self.send(200, page, "text/html; charset=utf-8")
+
+    def dev_login(self):
+        form = urllib.parse.parse_qs(self.body().decode())
+        email = form.get("email", ["amy@example.com"])[0].strip().lower()
+        code = secrets.token_urlsafe(16)
+        codes[code] = {"email": email, "challenge": form.get("challenge", [""])[0]}
+        callback = "shiyin://auth?" + urllib.parse.urlencode({"code": code, "state": form.get("state", [""])[0]})
+        self.send(200, f"<!doctype html><meta charset=utf-8><p>回到拾音…</p><script>window.location.replace({json.dumps(callback)})</script>",
+                  "text/html; charset=utf-8")
+
+    def token(self):
+        body = self.json()
+        if body.get("grant_type") == "authorization_code":
+            entry = codes.pop(body.get("code", ""), None)
+            if entry is None or b64url(hashlib.sha256(body.get("code_verifier", "").encode()).digest()) != entry["challenge"]:
+                return self.error(400, "bad_request", "授權碼不對")
+            email = entry["email"]
+        elif body.get("grant_type") == "refresh_token":
+            email = refresh_tokens.pop(body.get("refresh_token", ""), None)
+            if email is None:
+                return self.error(401, "unauthorized", "登入已失效")
+        else:
+            return self.error(400, "bad_request", "grant_type 不對")
+        access, refresh = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+        tokens[access], refresh_tokens[refresh] = email, email
+        self.send(200, {"access_token": access, "refresh_token": refresh, "expires_in": 3600, "user": {"email": email, "name": email.split("@")[0]}})
+
+    def account(self, user, workspace):
+        spaces = workspaces(user)
+        current = workspace or spaces[-1]["id"]
+        self.send(200, {
+            "email": user, "name": user.split("@")[0], "workspaces": spaces, "workspace": current,
+            "plan": {"id": "team", "name": "Team"} if current == "2" else {"id": "free", "name": "Free"},
+            "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
+                      "transcribeMinutes": {"used": 60 if "transcribe" in QUOTA else 12, "limit": 60},
+                      "summaries": {"used": 10 if "summarize" in QUOTA else 3, "limit": None if current == "2" else 10}},
+            "links": {"pricing": BASE + "/pricing", "account": BASE + "/account"}})
+
+    # MARK: 分享（M§99.2、design §109.2）
+
+    def guess(self):
+        ip = self.client_address[0]
+        guesses[ip] = guesses.get(ip, 0) + 1
+        if guesses[ip] > 20:
+            return self.error(429, "busy", "錯誤的連結太多次，請稍後再試") or True
+        return None
+
+    def link_access(self, share):
+        link = share["link"]
+        if link["access"] in ("company", "team") and self.user() is None:
+            return self.error(401, "unauthorized", "要先登入")
+        if link["access"] == "password":
+            given = self.headers.get("X-Shiyin-Share-Password")
+            if not given:
+                return self.error(403, "password_required", "這個連結要密碼")
+            if given != link["password"]:
+                return self.guess() or self.error(403, "wrong_password", "密碼不對")
+        return None
+
+    def link_summary(self, share, token, include_id):
+        if (denied := self.link_access(share)) is not None:
+            return denied
+        body = self.summary(share)
+        if include_id:
+            body = {"id": share["id"], **body}
+        self.send(200, body)
+
+    def summary(self, share):
+        return {"from": {"email": share["owner"], "name": share["owner"].split("@")[0]}, "meeting": share["meeting"], "contents": share["contents"],
+                "bytes": share["bytes"], "version": share["version"], "expiresAt": share["expiresAt"], "viewOnly": share["viewOnly"]}
+
+    def item(self, share, user):
+        return {"id": share["id"], **self.summary(share), "updatedAt": share["updatedAt"], "importedVersion": share["imported"].get(user)}
+
+    def share_content(self, share, what, user=None):
+        if what == "summary":
+            return self.send(200, self.summary(share))
+        if what == "imported":
+            body = self.json()
+            if user:
+                share["imported"][user] = body.get("version", share["version"])
+            return self.send(204)
+        if share["viewOnly"] and user != share["owner"]:
+            return self.error(403, "view_only", "分享的人設定只能看，不能下載")
+        data = share["package"]
+        headers = {"X-Shiyin-Share-Version": str(share["version"]), "Accept-Ranges": "bytes"}
+        if (match := re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))):
+            start, end = int(match.group(1)), int(match.group(2) or len(data) - 1)
+            if start >= len(data):
+                return self.send(416)
+            headers["Content-Range"] = f"bytes {start}-{min(end, len(data) - 1)}/{len(data)}"
+            return self.send(206, data[start:end + 1], "application/octet-stream", headers)
+        self.send(200, data, "application/octet-stream", headers)
+
+    def create(self, user):
+        body = self.json()
+        package = body.get("package") or {}
+        share_id = secrets.token_hex(16)
+        shares[share_id] = {
+            "id": share_id, "owner": user, "status": "uploading", "version": 1, "meeting": body.get("meeting"), "contents": body.get("contents"),
+            "bytes": int(package.get("bytes") or 0), "sha256": package.get("sha256", ""), "received": b"", "package": b"", "viewOnly": bool(body.get("viewOnly")),
+            "expiresAt": "2026-12-29T00:00:00Z", "updatedAt": "2026-11-29T00:00:00Z", "recipients": [], "imported": {}, "link": None, "pending": None}
+        self.send(200, {"id": share_id, "status": "uploading"})
+
+    def detail(self, share):
+        link = share["link"]
+        return {"id": share["id"], "status": share["status"], "version": share["version"], "createdAt": "2026-11-29T00:00:00Z",
+                "updatedAt": share["updatedAt"], "expiresAt": share["expiresAt"], "meeting": share["meeting"], "contents": share["contents"],
+                "bytes": share["bytes"], "uploading": share["pending"] is not None, "viewOnly": share["viewOnly"],
+                "recipients": [{"email": r, "name": None, "openedAt": None, "importedAt": None, "importedVersion": share["imported"].get(r)} for r in share["recipients"]],
+                "link": {"url": f"{BASE}/s/{link['token']}", "access": link["access"], "createdAt": "2026-11-29T00:00:00Z"} if link else None}
+
+    def share_api(self, user, share, rest):
+        m = self.command
+        if share is None:
+            return self.error(404, "not_found", "找不到這個分享（可能已經停止分享或過期）")
+        owner = share["owner"] == user
+        if rest in ("/summary", "/package", "/imported"):
+            if not owner and user not in share["recipients"]:
+                return self.error(404, "not_found", "找不到這個分享（可能已經停止分享或過期）")
+            if rest == "/package" and m in ("HEAD", "PATCH") and owner:
+                return self.upload(share, m)
+            return self.share_content(share, rest[1:], user)
+        if not owner:
+            return self.error(404, "not_found", "找不到這個分享（可能已經停止分享或過期）")
+        if rest == "" and m == "GET":
+            return self.send(200, self.detail(share))
+        if rest == "" and m == "PATCH":
+            body = self.json()
+            if "viewOnly" in body:
+                share["viewOnly"] = bool(body["viewOnly"])
+            return self.send(200, self.detail(share))
+        if rest == "" and m == "DELETE":
+            del shares[share["id"]]
+            return self.send(204)
+        if rest == "/versions" and m == "POST":
+            body = self.json()
+            package = body.get("package") or {}
+            share["pending"] = {"bytes": int(package.get("bytes") or 0), "sha256": package.get("sha256", ""), "meeting": body.get("meeting"),
+                                "contents": body.get("contents"), "viewOnly": body.get("viewOnly")}
+            share["received"] = b""
+            return self.send(200, {"id": share["id"], "status": "uploading", "version": share["version"] + 1})
+        if rest == "/recipients" and m == "POST":
+            for email in self.json().get("emails", []):
+                if email != user and email not in share["recipients"]:
+                    share["recipients"].append(email.lower())
+            return self.send(200, {"recipients": self.detail(share)["recipients"]})
+        if rest.startswith("/recipients/") and m == "DELETE":
+            email = urllib.parse.unquote(rest.split("/", 2)[2]).lower()
+            share["recipients"] = [r for r in share["recipients"] if r != email]
+            return self.send(204)
+        if rest == "/link" and m == "POST":
+            body = self.json()
+            access = body.get("access")
+            allowed = ["team", "password", "public"] if options.team else ["password", "public"]
+            if access not in allowed:
+                return self.error(403, "forbidden_link", "這個權限不能用")
+            password = body.get("password")
+            current = share["link"]
+            if access == "password" and not password and not (current and current["access"] == "password"):
+                return self.error(400, "bad_request", "要設密碼")
+            if password is not None and not (4 <= len(password) <= 64):
+                return self.error(400, "bad_request", "密碼要 4～64 個字")
+            token = current["token"] if current else secrets.token_urlsafe(16)
+            keep = current["password"] if current and current["access"] == "password" else None
+            share["link"] = {"token": token, "access": access, "password": (password or keep) if access == "password" else None}
+            return self.send(200, self.detail(share)["link"])
+        if rest == "/link" and m == "DELETE":
+            share["link"] = None
+            return self.send(204)
+        return self.error(404, "not_found", "沒有這個端點")
+
+    def upload(self, share, method):
+        pending = share["pending"]
+        expected, sha = (pending["bytes"], pending["sha256"]) if pending else (share["bytes"], share["sha256"])
+        if method == "HEAD":
+            return self.send(200, b"", headers={"Upload-Offset": str(len(share["received"])), "Upload-Length": str(expected)})
+        offset = int(self.headers.get("Upload-Offset") or -1)
+        chunk = self.body()
+        if offset != len(share["received"]):
+            return self.send(409, b"", headers={"Upload-Offset": str(len(share["received"]))})
+        share["received"] += chunk
+        if len(share["received"]) >= expected:
+            if hashlib.sha256(share["received"]).hexdigest() != sha:
+                share["received"] = b""
+                return self.error(400, "bad_request", "SHA-256 不對")
+            share["package"], share["received"] = share["received"], b""
+            if pending:
+                share.update(version=share["version"] + 1, bytes=pending["bytes"], sha256=sha, meeting=pending["meeting"] or share["meeting"],
+                             contents=pending["contents"] or share["contents"], pending=None)
+                if pending.get("viewOnly") is not None:
+                    share["viewOnly"] = bool(pending["viewOnly"])
+            share["status"] = "ready"
+        self.send(204, b"", headers={"Upload-Offset": str(len(share["received"]) if share["received"] else expected)})
+
+    def web(self, path):
+        """網頁版（只是讓「在網頁上看」打得開）"""
+        share = None
+        if path.startswith("/s/"):
+            share = next((s for s in shares.values() if s.get("link") and s["link"]["token"] == path[3:]), None)
+        else:
+            share = shares.get(path.split("/")[2])
+        if share is None:
+            return self.send(404, "<p>找不到這個分享</p>", "text/html; charset=utf-8")
+        title = html.escape((share["meeting"] or {}).get("title", ""))
+        note = "（只能看）" if share["viewOnly"] else ""
+        self.send(200, f"<!doctype html><meta charset=utf-8><title>{title}</title><h1>{title}</h1><p>假的雲端的網頁版{note}</p>", "text/html; charset=utf-8")
+
+
+print(f"fake cloud on {BASE} quota={sorted(QUOTA)} team={options.team}")
+ThreadingHTTPServer(("127.0.0.1", options.port), Handler).serve_forever()

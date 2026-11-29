@@ -38,7 +38,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .openai: return "OpenAI API"
         case .gemini: return "Gemini API"
         case .openaiCompatible: return String(localized: "OpenAI 相容 API")
-        case .enterprise: return String(localized: "公司")
+        case .enterprise: return EnterpriseServer.named(String(localized: "公司"), cloud: String(localized: "拾音雲端"))
         case .none: return String(localized: "不整理")
         }
     }
@@ -53,7 +53,7 @@ enum LLMProvider: String, CaseIterable, Identifiable {
         case .openai: return "OpenAI API"
         case .gemini: return "Gemini API"
         case .openaiCompatible: return String(localized: "OpenAI 相容 API")
-        case .enterprise: return String(localized: "公司的模型")
+        case .enterprise: return EnterpriseServer.named(String(localized: "公司的模型"), cloud: String(localized: "拾音雲端"))
         case .none: return String(localized: "不整理")
         }
     }
@@ -133,6 +133,8 @@ enum LLMError: LocalizedError {
     case rejected(String)
     /// 額度或用量上限：HTTP 429、claude／codex 的 usage limit
     case limited(String)
+    /// 拾音雲端這個月的整理次數用完（R136.7、design §109.4）：會議頁給「升級方案…」
+    case quota(String)
     /// 連不到服務（網路）
     case unreachable(String)
     /// OpenAI 相容 API 沒填網址或模型、網址不對；整理工具是「不整理」
@@ -167,7 +169,7 @@ enum LLMError: LocalizedError {
             default: return String(localized: "Claude Code 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：claude auth login）。")
             }
         case .missingKey(let name): return String(localized: "還沒有填 \(name) 的 API key，請到設定 → 整理工具填寫")
-        case .rejected(let detail), .limited(let detail), .unreachable(let detail), .notConfigured(let detail): return detail
+        case .rejected(let detail), .limited(let detail), .quota(let detail), .unreachable(let detail), .notConfigured(let detail): return detail
         case .failed(let detail, _): return detail
         case .badOutput(let detail): return String(localized: "回傳的會議紀錄格式不正確：\(detail)")
         case .badAnswer(let detail): return String(localized: "回傳的回答格式不正確：\(detail)")
@@ -178,7 +180,7 @@ enum LLMError: LocalizedError {
     var isSetupProblem: Bool {
         switch self {
         case .notInstalled, .notLoggedIn, .missingKey, .rejected, .notConfigured: return true
-        case .limited, .unreachable, .failed, .badOutput, .badAnswer: return false
+        case .limited, .quota, .unreachable, .failed, .badOutput, .badAnswer: return false
         }
     }
 
@@ -248,6 +250,7 @@ extension Error {
             case .missingKey(let name): return "LLMError.missingKey(\(name))"
             case .rejected: return "LLMError.rejected"
             case .limited: return "LLMError.limited"
+            case .quota: return "LLMError.quota"
             case .unreachable: return "LLMError.unreachable"
             case .notConfigured: return "LLMError.notConfigured"
             case .failed(_, let cause): return cause == .unknown ? "LLMError.failed" : "LLMError.failed.\(cause.rawValue)"

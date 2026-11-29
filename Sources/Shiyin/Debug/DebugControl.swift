@@ -59,6 +59,28 @@ enum DebugControl {
                 out["from"] = summary.from.display
             }
             write(out, to: args[1])
+        case "account":   // account <輸出.json>：帳號的種類、名稱、雲端的方案和用量（design §109.6）
+            let server = EnterpriseServer.shared
+            var out: [String: Any] = ["kind": "\(server.kind)", "displayName": server.displayName, "email": server.account?.email ?? "",
+                                      "status": "\(server.status)", "engine": UserDefaults.standard.string(forKey: AppSettings.transcriptionEngineKey) ?? "",
+                                      "provider": UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "",
+                                      "promptShown": UserDefaults.standard.bool(forKey: AppSettings.accountPromptShownKey), "sheet": model.showAccountSheet,
+                                      "workspaceSetting": UserDefaults.standard.string(forKey: CloudService.workspaceKey) ?? ""]
+            if let cloud = server.cloudAccount {
+                out["cloud"] = ["plan": cloud.planName, "workspace": cloud.workspace ?? "", "workspaces": cloud.workspaces.map(\.id),
+                                "transcribe": cloud.transcribeMinutes.map { ["used": $0.used, "limit": $0.limit ?? -1] } ?? [:],
+                                "summaries": cloud.summaries.map { ["used": $0.used, "limit": $0.limit ?? -1] } ?? [:]]
+            }
+            write(out, to: args[1])
+        case "accountprompt":   // accountprompt [reset]：reset 清掉「跳過了」再照規則判斷；沒參數直接打開舊用戶的彈窗
+            if args.count > 1 && args[1] == "reset" {
+                UserDefaults.standard.removeObject(forKey: AppSettings.accountPromptShownKey)
+                model.promptAccountIfNeeded()
+            } else {
+                model.showAccountSheet = true
+            }
+        case "cloudaccount": Task { await EnterpriseServer.shared.refreshCloudAccount(force: true) }   // 重拿雲端的帳號資料
+        case "workspace": if args.count > 1 { Task { await EnterpriseServer.shared.selectWorkspace(args[1]) } }   // workspace <id>：換工作區
         case "sharetext":   // sharetext <notes|mindMap|transcript|audio|package> <輸出.json>：郵件預先填好的標題、內文（design §108）
             if let meeting = model.detail?.meeting, let item = ExportItem(rawValue: args[1]) {
                 write(["subject": ShareMailText.subject(meeting: meeting), "body": ShareMailText.body(item: item, meeting: meeting)], to: args[2])
@@ -1354,7 +1376,7 @@ enum DebugControl {
             window.title = window.identifier!.rawValue
             window.isReleasedWhenClosed = false
             // editinfo、replace：會議頁裡自己打開的彈窗（編輯會議資訊、用詞修正，design §80），用目前選取的會議
-            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall"].contains(args[1]) {
+            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account"].contains(args[1]) {
                 window.identifier = NSUserInterfaceItemIdentifier("\(args[1])-preview")
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
@@ -1369,6 +1391,7 @@ enum DebugControl {
                         AnyView(NotesEditor(notes: .constant(notes)) { _ in }.frame(width: 900, height: 560).environment(model))
                     } else { AnyView(EmptyView()) }
                 case "askall": AnyView(AskAllView().frame(width: 640, height: 560).environment(model))   // 問所有會議的視窗（design §107）
+                case "account": AnyView(AccountSheet().environment(model).tint(.celadon))   // 舊用戶的帳號彈窗（design §109.3）
                 case "rediarize":   // 重新辨識說話者（示範會議沒有錄音，requestRediarize 打不開）
                     { model.rediarizeMeetingId = model.selection; return AnyView(RediarizeSheet().environment(model)) }()
                 default: AnyView(RenameSpeakerForm(name: .constant(args.contains("learn") ? "陳美玲" : "說話者 2"), automatic: !args.contains("learn"),   // l10n-skip

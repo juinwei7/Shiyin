@@ -3926,7 +3926,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 舊用戶（R136.4）：`AppSettings.accountPromptShown`；`AppModel` 在主視窗出現、不在錄音、`hasCompletedOnboarding`、沒有帳號、`CloudService.isAvailable`、還沒跳過時打開 `AccountSheet`（sheet，寬 540：`SheetHeader`「帳號」、說明「拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。」、`AccountChooser(mode: .prompt)`、右下「先不要」（沒登入時）或「完成」（登入後））。打開時就記 `accountPromptShown`（當掉也不會一直跳）。有帳號（公司）的人啟動時直接記成已跳過。
 - 設定：側欄的「企業伺服器」改成「帳號」（`SettingsPage.enterprise` 的標題、圖示 `person.crop.circle`），內容 `AccountSettings`：沒帳號 `AccountChooser(mode: .settings)`；公司是原本的 `EnterpriseServerSettings`（登入後的那段）；雲端是 `CloudAccountSettings`：
   - 帳號（信箱、已登入／登入已失效＋重新登入）、工作區（`Picker`，`workspaces` 有兩個以上才出現；換了存 `cloudWorkspace`、重拿 `account`）、方案（名稱＋「升級方案…」）、這個月：雲端轉錄「12／60 分鐘」、整理「3／10 次」（有上限的畫細的進度條，不限寫「不限」）、「<日期> 重算」；「管理帳號…」；「用拾音雲端轉錄」「用拾音雲端整理會議紀錄」兩個開關（同公司）；隱私說明；「登出」。
-  - `CloudAccount`（`EnterpriseServer.cloudAccount`，只放記憶體）：登入後、打開設定頁、轉錄或整理完成後（30 秒內不重拿）`GET /api/v1/account`；拿不到時顯示上次的、沒有就只顯示信箱。
+  - `CloudAccount`（`EnterpriseServer.cloudAccount`，只放記憶體）：登入後、打開設定的帳號頁時 `GET /api/v1/account`（`refreshCloudAccount`，不是強制時 30 秒內不重拿）；拿不到時顯示上次的、沒有就只顯示信箱。
 - 「升級方案…」「管理帳號…」用 `links` 的網址（`NSWorkspace.open`，預設瀏覽器）。
 
 ### 109.4 額度用完（R136.7）
@@ -3949,7 +3949,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 109.6 DEBUG、驗證
 
-- `-cloudServerURL <網址>`（打開雲端並指定網址，同時當成已開放）；`shiyinctl account <輸出.json>`（種類、名稱、`cloudAccount`）、`accountprompt`（打開舊用戶的彈窗）、`preview onboarding 1`（帳號那一步）、`preview account`（彈窗）、`settings account`。登入用 `enterprise login <網址> <信箱> <輸出.json>`（同 §36.7，雲端也是開發用的登入）。
+- `-cloudServerURL <網址>`（打開雲端並指定網址，同時當成已開放）；`shiyinctl account <輸出.json>`（種類、名稱、`cloudAccount`、跳過了沒）、`accountprompt [reset]`（打開舊用戶的彈窗；reset 清掉「跳過了」再照規則判斷）、`cloudaccount`（重拿帳號資料）、`workspace <id>`（換工作區）、`preview onboarding 1`（帳號那一步）、`preview account`（彈窗）、`preview settings enterprise`（帳號頁）。
+- 驗證時登入會寫共用的設定（`enterpriseServerURL`、`enterpriseServerAccount`），別的 session 也在測企業伺服器、雲端時會互相蓋掉：DEBUG 版複製一份、把 `CFBundleIdentifier` 改成 `com.weiwei.shiyin.<名稱>`、重新 ad-hoc 簽章再開，設定就存在自己的網域，不碰使用者的。登入用 `enterprise login <網址> <信箱> <輸出.json>`（同 §36.7，雲端也是開發用的登入）。
 - `scripts/dev/fake-cloud-server.py`（只用 Python 內建模組）：照 §109.2 的雲端 API（`info` 的 `cloud`、開發用的登入和 token、`account`、工作區、`quota_exceeded`（`--quota transcribe|summarize`）、分享的密碼和只能看、`share-links`、`summary`、`package`、`shared-with-me`），給 app 端驗證用，也是伺服器那邊的參考；真的雲端伺服器在私人伺服器專案。
 - 驗證：Mac DEBUG 接假的雲端：引導的帳號那一步（三列、登入、轉錄選單、登出）、舊用戶的彈窗（跳一次、不再跳、公司登入的人不跳）、設定的帳號頁（方案、用量、工作區）、額度用完（轉錄停著等＋兩個按鈕、整理失敗的字、沒有登出）、分享的密碼連結（建立、改密碼、從連結匯入要密碼、猜錯）、只能看（分享視窗的開關、與我分享和從連結匯入換成「在網頁上看」）；接本機的公司伺服器照舊（公司版的名稱、沒有雲端的東西）。Windows 同樣的流程（design-windows §11.67）。
 
