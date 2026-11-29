@@ -92,13 +92,13 @@ struct AskInputBar: View {
                     .buttonStyle(SheetPillButtonStyle(.primary))
                     .disabled(busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.askUnavailableReason != nil)
                 if let onClear {
-                    Menu {
-                        DestructiveMenuButton(String(localized: "清除問答紀錄"), action: onClear)
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("更多")
+                    // 自己畫的選單（R105.5）：「⋯」不加圈，同其他地方的「⋯」
+                    FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
+                        [.action(String(localized: "清除問答紀錄"), icon: "trash", destructive: true, onClear)]
+                    }) {
+                        Image(systemName: "ellipsis").frame(width: 18, height: 18)
+                    }
+                    .foregroundStyle(.secondary)
                 }
             }
         }

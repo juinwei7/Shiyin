@@ -488,18 +488,19 @@ struct UserNotesDisclosure: View {
                 }
                 .buttonStyle(.plain)
                 if !detail.bookmarks.isEmpty {
-                    // 每個標記：跳過去、重新命名、刪除（R100）
-                    Menu("重點標記 \(detail.bookmarks.count)") {
-                        ForEach(detail.bookmarks) { bookmark in
-                            Menu("\(TimeFormat.string(bookmark.time)) \(bookmark.label)") {
-                                Button("跳到這裡") { model.player.seek(to: bookmark.time) }
-                                Button("重新命名…") { if let id = bookmark.id { model.renameTarget = .bookmark(id) } }
-                                Divider()
-                                DestructiveMenuButton(String(localized: "刪除")) { if let id = bookmark.id { model.deleteBookmark(id) } }
-                            }
+                    // 每個標記：跳過去、重新命名、刪除（R100）；自己畫的選單（R105.5）
+                    let title = String(localized: "重點標記 \(detail.bookmarks.count)")
+                    FloatingMenuDropdown(title, bordered: true) { [model, bookmarks = detail.bookmarks] in
+                        bookmarks.map { bookmark in
+                            .submenu("\(TimeFormat.string(bookmark.time)) \(bookmark.label)", icon: "star", [
+                                .action(String(localized: "跳到這裡"), icon: "play") { model.player.seek(to: bookmark.time) },
+                                .action(String(localized: "重新命名…"), icon: "pencil") { if let id = bookmark.id { model.renameTarget = .bookmark(id) } },
+                                .divider,
+                                .action(String(localized: "刪除"), icon: "trash", destructive: true) { if let id = bookmark.id { model.deleteBookmark(id) } },
+                            ])
                         }
                     }
-                    .fixedSize()
+                    .font(.callout)
                 }
             }
             .padding(.horizontal, 20)
@@ -572,45 +573,63 @@ struct Isolated<Content: View>: View {
     var body: some View { content() }
 }
 
-/// 錄音畫面的麥克風名稱（design §38.3、R58.2）：寫出實際在收音的那一支，點一下從清單換，錄音不中斷
+/// 錄音畫面的麥克風名稱（design §38.3、R58.2）：寫出實際在收音的那一支，點一下從清單換，錄音不中斷。
+/// 自己畫的選單（R105.5）；名字放不下時從中間截掉（視窗窄的時候先縮這個），所以不用固定大小的 FloatingMenuDropdown
 struct MicrophoneMenu: View {
     @Environment(AppModel.self) private var model
     let recorder: Recorder
+    @State private var box = MenuAnchorBox()
+    @State private var hovering = false
 
     var body: some View {
-        let monitor = MicrophoneMonitor.shared
         let current = recorder.micDevice
-        Menu {
-            // 單獨暫停麥克風、電腦聲音照錄（design §90、R116）
-            if recorder.canPauseMic {
-                Button(recorder.micPaused ? "繼續錄麥克風" : "暫停麥克風（只錄電腦聲音）") { recorder.setMicPaused(!recorder.micPaused) }
-                Divider()
-            }
-            Button {
-                model.switchMicrophone("")
-            } label: {
-                Text(monitor.defaultInput.map { String(localized: "系統預設（\($0.name)）") } ?? String(localized: "系統預設"))
-            }
-            Divider()
-            ForEach(monitor.inputs) { device in
-                Button {
-                    model.switchMicrophone(device.uid)
-                } label: {
-                    if device.uid == current?.uid { Label(device.name, systemImage: "checkmark") } else { Text(device.name) }
-                }
-            }
+        Button {
+            if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
         } label: {
-            Text(current?.name ?? String(localized: "麥克風")).lineLimit(1).truncationMode(.middle)
+            HStack(spacing: 4) {
+                Text(current?.name ?? String(localized: "麥克風")).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3)
+            .background(Color.primary.opacity(hovering ? 0.06 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .background(MenuAnchor(box: box))
         }
-        .menuStyle(.borderlessButton)
+        .buttonStyle(.borderless)
+        .onHover { hovering = $0 }
         .help(current.map { String(localized: "正在用「\($0.name)」收音，點一下可以換") } ?? String(localized: "點一下可以換麥克風"))
         .accessibilityLabel(String(localized: "麥克風：\(current?.name ?? "")"))
+        #if DEBUG
+        .onAppear { FloatingMenuDropdownRegistry.shared.add(String(localized: "麥克風"), box: box, entries: entries) }
+        #endif
+    }
+
+    /// 暫停麥克風、系統預設、每一支麥克風（正在用的打勾）
+    private func entries() -> [MenuEntry] {
+        let monitor = MicrophoneMonitor.shared, recorder = recorder, model = model
+        var items: [MenuEntry] = []
+        // 單獨暫停麥克風、電腦聲音照錄（design §90、R116）
+        if recorder.canPauseMic {
+            items.append(.action(recorder.micPaused ? String(localized: "繼續錄麥克風") : String(localized: "暫停麥克風（只錄電腦聲音）"),
+                                 icon: recorder.micPaused ? "mic" : "mic.slash") { recorder.setMicPaused(!recorder.micPaused) })
+            items.append(.divider)
+        }
+        items.append(.action(monitor.defaultInput.map { String(localized: "系統預設（\($0.name)）") } ?? String(localized: "系統預設")) {
+            model.switchMicrophone("")
+        })
+        items.append(.divider)
+        let current = recorder.micDevice?.uid
+        items += monitor.inputs.map { device in
+            .action(device.name, icon: device.uid == current ? "checkmark" : nil) { model.switchMicrophone(device.uid) }
+        }
+        return items
     }
 }
 
 // MARK: - 定時停止（design §84、R110）
 
-/// 定時停止的選單內容：錄音畫面、「檔案」選單、選單列的小視窗共用
+/// 定時停止的選單內容：「檔案」選單、選單列的小視窗（系統選單）；錄音畫面用同樣內容的 `entries`（自己畫的選單）
 struct StopTimerMenuItems: View {
     let model: AppModel
     /// 「指定時間…」要先打開主視窗（從選單列、「檔案」選單）；錄音畫面本來就在主視窗裡，不用（也不搶前景）
@@ -633,6 +652,23 @@ struct StopTimerMenuItems: View {
             Button("取消定時停止") { model.setStopTimer(nil) }
         }
     }
+
+    /// 同上的內容給自己畫的選單（錄音畫面，R105.5）
+    @MainActor
+    static func entries(_ model: AppModel, opensWindow: Bool) -> [MenuEntry] {
+        var items: [MenuEntry] = []
+        if let stopAt = model.recorder.stopAt {
+            items += [.header(String(localized: "\(StopTimer.label(stopAt)) 自動停止錄音")), .divider]
+        }
+        items += StopTimer.presets.map { preset in .action(preset.title) { model.setStopTimer(minutes: preset.minutes) } }
+        items.append(.action(String(localized: "指定時間…"), icon: "clock") {
+            if opensWindow { model.openStopTimerSheet() } else { model.showStopTimerSheet = true }
+        })
+        if model.recorder.stopAt != nil {
+            items += [.divider, .action(String(localized: "取消定時停止"), icon: "xmark.circle") { model.setStopTimer(nil) }]
+        }
+        return items
+    }
 }
 
 /// 錄音畫面計時旁邊的選單：沒設定時寫「定時停止」，設定了寫「15:30 停止」；放不下時只留圖示（說明在滑過提示）
@@ -648,19 +684,16 @@ struct StopTimerMenu: View {
 
     private var menu: some View {
         let stopAt = model.recorder.stopAt
-        return Menu {
-            StopTimerMenuItems(model: model, opensWindow: false)
-        } label: {
+        let help = stopAt.map { String(localized: "\(StopTimer.label($0)) 自動停止錄音（還有 \(StopTimer.remaining($0))），點一下可以改或取消") }
+            ?? String(localized: "時間到自動停止錄音並轉錄")
+        return FloatingMenuDropdown(name: String(localized: "定時停止"), help: help,
+                                    entries: { [model] in StopTimerMenuItems.entries(model, opensWindow: false) }) {
             Label {
                 if let stopAt { Text("\(StopTimer.label(stopAt)) 停止") } else { Text("定時停止") }
             } icon: {
                 Image(systemName: "timer")
             }
         }
-        .menuStyle(.borderlessButton)
-        .fixedSize()
-        .help(stopAt.map { String(localized: "\(StopTimer.label($0)) 自動停止錄音（還有 \(StopTimer.remaining($0))），點一下可以改或取消") }
-              ?? String(localized: "時間到自動停止錄音並轉錄"))
         .accessibilityLabel(stopAt.map { String(localized: "\(StopTimer.label($0)) 自動停止錄音") } ?? String(localized: "定時停止"))
     }
 }

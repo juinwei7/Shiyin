@@ -296,15 +296,14 @@ struct TranscriptTab: View {
                 .hidden()
                 .frame(width: 0)
             if !detail.speakers.isEmpty {
-                Picker("說話者", selection: $speakerFilter) {
-                    Text("所有說話者").tag(Int?.none)
-                    ForEach(detail.speakers.keys.sorted(), id: \.self) { idx in
-                        Text(detail.speakers[idx] ?? detail.meeting.meetingLanguage.defaultSpeaker(idx)).tag(Int?.some(idx))
-                    }
+                // 自己畫的選單（R105.5），字寫目前選的那一位
+                let name = { (idx: Int) in detail.speakers[idx] ?? detail.meeting.meetingLanguage.defaultSpeaker(idx) }
+                FloatingMenuDropdown(speakerFilter.map(name) ?? String(localized: "所有說話者"), name: String(localized: "說話者"), bordered: true,
+                                     help: String(localized: "只看某一位說話者的內容")) { [speakers = detail.speakers.keys.sorted()] in
+                    // 目前選的在打開時才讀（State 的值），不在建畫面時複製一份
+                    MenuEntry.choices([(Int?.none, String(localized: "所有說話者"))] + speakers.map { (Int?.some($0), name($0)) },
+                                      selected: self.speakerFilter) { self.speakerFilter = $0 }
                 }
-                .labelsHidden()
-                .frame(width: 150)
-                .help("只看某一位說話者的內容")
             }
             // 原文／精簡（R96）
             Picker("逐字稿", selection: $transcriptView) {
@@ -687,16 +686,21 @@ struct TranscriptTab: View {
                     .font(.caption).foregroundStyle(.secondary).meetingText()
             }
             HStack {
-                Picker("後半句是", selection: $splitTarget) {
-                    ForEach(detail.speakers.keys.sorted(), id: \.self) { idx in
-                        let name = detail.speakerName(idx) ?? ""
-                        Text(idx == segment.speaker ? String(localized: "\(name)（同一位）") : name).tag(Optional(idx))
-                    }
-                    Divider()
-                    Text("新的說話者").tag(Int?.none)
+                // 自己畫的選單（R105.5）
+                let label = { (idx: Int?) -> String in
+                    guard let idx else { return String(localized: "新的說話者") }
+                    let name = detail.speakerName(idx) ?? ""
+                    return idx == segment.speaker ? String(localized: "\(name)（同一位）") : name
                 }
-                .fixedSize()
-                .controlSize(.small)
+                HStack(spacing: 6) {
+                    Text("後半句是").foregroundStyle(.secondary)
+                    FloatingMenuDropdown(label(splitTarget), name: String(localized: "後半句是"), bordered: true) { [speakers = detail.speakers.keys.sorted()] in
+                        MenuEntry.choices(speakers.map { (Int?.some($0), label($0)) }, selected: self.splitTarget) { self.splitTarget = $0 }
+                            + [.divider]
+                            + MenuEntry.choices([(Int?.none, label(nil))], selected: self.splitTarget) { self.splitTarget = $0 }
+                    }
+                }
+                .font(.callout)
                 Spacer()
                 Button("取消") { splittingId = nil }
                     .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
@@ -886,18 +890,10 @@ struct RenameSpeakerForm: View {
                     Button("不是他", action: onReject).buttonStyle(SheetPillButtonStyle(.secondary))
                 }
                 if !mergeTargets.isEmpty, let onMerge {
-                    Menu {
-                        ForEach(mergeTargets, id: \.idx) { target in
-                            Button(target.name) { onMerge(target.idx) }
-                        }
-                    } label: {
-                        Text("合併到…")
+                    // 自己畫的選單（R105.5），按鈕照彈窗的次要按鈕
+                    MenuPillButton(title: String(localized: "合併到…"), help: String(localized: "同一個人被分成兩位時，把這位說的話全部算到另一位")) { [mergeTargets] in
+                        mergeTargets.map { target in .action(target.name, icon: "person") { onMerge(target.idx) } }
                     }
-                    .menuStyle(.button)
-                    .buttonStyle(SheetPillButtonStyle(.secondary))
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help("同一個人被分成兩位時，把這位說的話全部算到另一位")
                 }
                 Spacer()
                 Button("儲存", action: onSave)
@@ -913,6 +909,27 @@ struct RenameSpeakerForm: View {
         }
         .padding(18)
         .frame(width: 320)
+    }
+}
+
+/// 彈窗裡的次要按鈕（膠囊）按了打開自己畫的選單（R105.5）：改名小視窗的「合併到…」
+private struct MenuPillButton: View {
+    let title: String
+    let help: String
+    let entries: () -> [MenuEntry]
+    @State private var box = MenuAnchorBox()
+
+    var body: some View {
+        Button(title) {
+            if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
+        }
+        .buttonStyle(SheetPillButtonStyle(.secondary))
+        .background(MenuAnchor(box: box))
+        .fixedSize()
+        .help(help)
+        #if DEBUG
+        .onAppear { FloatingMenuDropdownRegistry.shared.add(title, box: box, entries: entries) }
+        #endif
     }
 }
 
