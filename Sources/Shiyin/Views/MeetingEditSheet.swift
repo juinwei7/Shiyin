@@ -737,7 +737,7 @@ private struct EditTranscriptList: View {
         .contentShape(Rectangle())
         .onHover { inside in hovered = inside ? line.id : (hovered == line.id ? nil : hovered) }
         .onTapGesture { click(line) }
-        .contextMenu { menu(line) }
+        .floatingContextMenu { menu(line) }
         .accessibilityElement(children: .combine)
         .accessibilityValue(kept ? "" : String(localized: "刪掉"))
         .accessibilityAction(named: Text(actionTitle(line))) { primaryAction(line) }
@@ -773,28 +773,34 @@ private struct EditTranscriptList: View {
         }
     }
 
-    @ViewBuilder
-    private func menu(_ line: MeetingEditor.Line) -> some View {
+    /// 一句的右鍵（自己畫的選單，R105.5）
+    private func menu(_ line: MeetingEditor.Line) -> [MenuEntry] {
+        let editor = editor
         let targets = editor.targetLines(for: line)
         let anyKept = targets.contains { editor.kept($0.mid) }
         let anyRemoved = targets.contains { !editor.kept($0.mid) && $0.mid >= editor.start && $0.mid <= editor.end }
-        Button("從這裡播放", systemImage: "play") { editor.seek(line.start); if !editor.isPlaying { editor.togglePlay() } }
-        Divider()
+        var items: [MenuEntry] = [
+            .action(String(localized: "從這裡播放"), icon: "play") { editor.seek(line.start); if !editor.isPlaying { editor.togglePlay() } },
+            .divider,
+        ]
         if anyKept {
-            Button(targets.count > 1 ? String(localized: "刪掉這 \(targets.count) 句") : String(localized: "刪掉這句"), systemImage: "trash") {
+            items.append(.action(targets.count > 1 ? String(localized: "刪掉這 \(targets.count) 句") : String(localized: "刪掉這句"), icon: "trash") {
                 editor.deleteLines(targets)
-            }
+            })
         }
         if anyRemoved {
-            Button(targets.count > 1 ? String(localized: "恢復這 \(targets.count) 句") : String(localized: "恢復這句"), systemImage: "arrow.uturn.backward") {
+            items.append(.action(targets.count > 1 ? String(localized: "恢復這 \(targets.count) 句") : String(localized: "恢復這句"), icon: "arrow.uturn.backward") {
                 editor.restoreLines(targets)
-            }
+            })
         }
-        Button("從這句開始（設成開頭）", systemImage: "arrow.right.to.line") { editor.setStart(targets.map(\.start).min() ?? line.start) }
-        Button("到這句結束（設成結尾）", systemImage: "arrow.left.to.line") { editor.setEnd(targets.map(\.end).max() ?? line.end) }
-        Divider()
-        Button("從這句分成兩場", systemImage: "scissors") { editor.cut(at: line.start) }
-            .disabled(editor.mergedPart != nil || !editor.kept(line.mid) || line.start <= editor.start + 1)
+        items += [
+            .action(String(localized: "從這句開始（設成開頭）"), icon: "arrow.right.to.line") { editor.setStart(targets.map(\.start).min() ?? line.start) },
+            .action(String(localized: "到這句結束（設成結尾）"), icon: "arrow.left.to.line") { editor.setEnd(targets.map(\.end).max() ?? line.end) },
+            .divider,
+            .action(String(localized: "從這句分成兩場"), icon: "scissors",
+                    enabled: !(editor.mergedPart != nil || !editor.kept(line.mid) || line.start <= editor.start + 1)) { editor.cut(at: line.start) },
+        ]
+        return items
     }
 }
 
