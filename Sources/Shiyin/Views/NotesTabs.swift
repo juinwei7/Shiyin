@@ -579,15 +579,10 @@ struct EditBar: View {
     var body: some View {
         HStack(spacing: 6) {
             if let viewMode {
-                Picker("顯示方式", selection: viewMode) {
-                    Text("條列").tag("list")
-                    Text("心智圖").tag("mindMap")
-                    Text("人物").tag("people")
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help("把會議紀錄切換成條列、心智圖或依人物整理")
+                QuietSegmentedPicker(name: String(localized: "顯示方式"),
+                                     options: [("list", String(localized: "條列")), ("mindMap", String(localized: "心智圖")), ("people", String(localized: "人物"))],
+                                     selection: viewMode)
+                    .help("把會議紀錄切換成條列、心智圖或依人物整理")
             }
             Spacer()
             if let review {

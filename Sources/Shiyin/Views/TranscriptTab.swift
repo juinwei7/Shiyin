@@ -306,13 +306,8 @@ struct TranscriptTab: View {
                 }
             }
             // 原文／精簡（R96）
-            Picker("逐字稿", selection: $transcriptView) {
-                Text("原文").tag("original")
-                Text("精簡").tag("clean")
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .fixedSize()
+            QuietSegmentedPicker(name: String(localized: "逐字稿"), options: [("original", String(localized: "原文")), ("clean", String(localized: "精簡"))],
+                                 selection: $transcriptView)
             .disabled(detail.segments.isEmpty)
             .help("精簡：用整理工具去掉贅字、重複和改口的版本；播放、搜尋、匯出照舊用原文")
             Spacer(minLength: 0)
