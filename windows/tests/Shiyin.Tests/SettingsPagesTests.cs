@@ -54,7 +54,7 @@ public sealed class SettingsPagesTests
     public void ChineseKeywordsAreTheSettingsOwnWords()
     {
         // 關鍵字是那一頁項目的名稱：設定視窗、模型清單改了字，搜尋就要跟著改。詞彙表的內容搬到主視窗側欄（R129），
-        // 「新增詞彙」在那一頁（GlossaryPage.cs），設定頁的搜尋照舊找得到入口；帳號那一頁的內容在 AccountViews.cs（R136.5）
+        // 「找詞或新增」在那一頁（GlossaryPage.cs，R138），設定頁的搜尋照舊找得到入口；帳號那一頁的內容在 AccountViews.cs（R136.5）
         var source = File.ReadAllText(Repo("windows", "src", "Shiyin.App", "SettingsWindow.cs"))
             + File.ReadAllText(Repo("windows", "src", "Shiyin.App", "AccountViews.cs"))
             + File.ReadAllText(Repo("windows", "src", "Shiyin.Services", "EnterpriseServer.cs"))

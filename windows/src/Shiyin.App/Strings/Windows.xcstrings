@@ -1820,6 +1820,23 @@
         }
       }
     },
+    "已經有「%@」，按 Enter 選到它": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already in the glossary. Press Enter to select it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经有“%@”，按 Enter 选到它"
+          }
+        }
+      }
+    },
     "待辦可以加到 macOS 的「提醒事項」：在紀錄的「待辦」右邊按「加到提醒事項」，會加進「拾音」列表；期限是日期的會設成到期日，點提醒裡的連結就回到這場會議的那個時間點。加過的不會重複加，在提醒事項裡完成的，紀錄裡那一條會打勾。": {
       "extractionState": "manual",
       "localizations": {
@@ -2032,6 +2049,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到授权条款的文件，请重新安装拾音。"
+          }
+        }
+      }
+    },
+    "找詞，或打新的詞按 Enter 加入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find a term, or type a new one and press Enter to add it"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找词，或打新的词按 Enter 加入"
           }
         }
       }
@@ -2355,6 +2389,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "按 Alt+↑、Alt+↓ 可以往上移、往下移"
+          }
+        }
+      }
+    },
+    "按 Enter 加入 %lld 個詞": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Enter to add %lld terms"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Enter 加入 %lld 个词"
+          }
+        }
+      }
+    },
+    "按 Enter 加入「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Enter to add “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Enter 加入“%@”"
           }
         }
       }
@@ -4122,6 +4190,23 @@
         }
       }
     },
+    "這 %lld 個都已經有了，按 Enter 選到它們": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All %lld are already in the glossary. Press Enter to select them"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这 %lld 个都已经有了，按 Enter 选到它们"
+          }
+        }
+      }
+    },
     "這個格式在這裡不能匯出": {
       "extractionState": "manual",
       "localizations": {
@@ -4526,6 +4611,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "遇到问题，可以从设置的“检查与更新”选“反馈问题…”，会附上版本和环境（不含会议内容）。"
+          }
+        }
+      }
+    },
+    "還沒有詞彙。在上面的框打字按 Enter 加入；用詞修正時勾選「加進詞彙表」也會加到這裡。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No terms yet. Type in the box above and press Enter to add one. Terms you check “Add to glossary” for when fixing wording also show up here."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有词汇。在上面的框打字按 Enter 加入；用词修正时勾选“加进词汇表”也会加到这里。"
           }
         }
       }
