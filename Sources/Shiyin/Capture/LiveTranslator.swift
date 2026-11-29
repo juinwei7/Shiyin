@@ -18,6 +18,9 @@ final class LiveTranslator {
 
     /// LiveLine.id → 譯文；一句翻完改一次（不是一直在變的值，design §21.12）
     private(set) var translations: [UUID: String] = [:]
+    /// 辨識中那一行的譯文（R132.4、design §106.3）：source 是翻的那一份原文；最多每 0.6 秒改一次
+    struct Volatile: Equatable { var source: String; var text: String }
+    private(set) var volatile: Volatile?
     private(set) var status: Status = .unavailable
     /// 要下載語言時給錄音畫面的 translationTask（design §106.2）
     private(set) var downloadConfiguration: TranslationSession.Configuration?
@@ -29,6 +32,14 @@ final class LiveTranslator {
     /// 已經排進來過的句子（只翻一次）
     @ObservationIgnored private var queued: Set<UUID> = []
     @ObservationIgnored private var enabled = false
+    /// 辨識中那一行最多每 0.8 秒翻一次最新的那一份（一直在說話時字一直變，等不到停下來）；佇列裡定稿的句子優先
+    @ObservationIgnored private var volatileRequest: String?
+    @ObservationIgnored private var volatileLatest = ""
+    @ObservationIgnored private var volatileWait: Task<Void, Never>?
+    @ObservationIgnored private var volatileLastSent = Date.distantPast
+    static let volatileInterval: TimeInterval = 0.8
+    /// 新的一句定稿就加一：翻完時辨識中的那一行已經定稿了就丟掉
+    @ObservationIgnored private var lineGeneration = 0
 
     /// 同時最多排幾句：說得很快、翻不完時丟掉最舊的（那幾句就沒有翻譯），不擋錄音（R132.5）
     static let maxQueue = 30
@@ -85,6 +96,7 @@ final class LiveTranslator {
             worker = nil
             queue = []
             downloadConfiguration = nil
+            clearVolatile()
         } else if status == .needsDownload, let pair {
             downloadConfiguration = TranslationSession.Configuration(source: pair.source, target: pair.target)
         }
@@ -106,6 +118,10 @@ final class LiveTranslator {
     func enqueue(_ lines: [Recorder.LiveLine]) {
         guard enabled, status == .ready else { return }
         let fresh = lines.filter { !queued.contains($0.id) }
+        if !fresh.isEmpty {
+            lineGeneration += 1
+            volatile = nil
+        }
         let wanted = queued.isEmpty ? Array(fresh.suffix(3)) : fresh
         for line in fresh { queued.insert(line.id) }
         queue.append(contentsOf: wanted.map { ($0.id, $0.text) })
@@ -113,19 +129,61 @@ final class LiveTranslator {
         if worker == nil { worker = Task { await drain() } }
     }
 
-    /// 照順序一句一句翻
+    /// 辨識中的那一行變了（R132.4）：離上次送出滿 0.8 秒就翻最新的那一份
+    func noteVolatile(_ text: String) {
+        volatileLatest = text
+        guard enabled, status == .ready, !text.isEmpty else {
+            volatileWait?.cancel()
+            volatileWait = nil
+            volatileRequest = nil
+            if text.isEmpty && volatile != nil { volatile = nil }
+            return
+        }
+        guard volatileWait == nil else { return }
+        let wait = max(0, Self.volatileInterval - Date().timeIntervalSince(volatileLastSent))
+        volatileWait = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled, let self else { return }
+            self.volatileWait = nil
+            guard !self.volatileLatest.isEmpty, self.volatileLatest != self.volatile?.source else { return }
+            self.volatileLastSent = Date()
+            self.volatileRequest = self.volatileLatest
+            if self.worker == nil { self.worker = Task { await self.drain() } }
+        }
+    }
+
+    private func clearVolatile() {
+        volatileWait?.cancel()
+        volatileWait = nil
+        volatileRequest = nil
+        volatileLatest = ""
+        volatile = nil
+    }
+
+    /// 照順序一句一句翻；定稿的都翻完了才翻辨識中的那一行
     private func drain() async {
-        while !queue.isEmpty, !Task.isCancelled {
-            let item = queue.removeFirst()
+        while !Task.isCancelled {
             do {
-                let text = try await translate(item.text)
-                guard !Task.isCancelled else { break }
-                translations[item.id] = text
+                if !queue.isEmpty {
+                    let item = queue.removeFirst()
+                    let text = try await translate(item.text)
+                    guard !Task.isCancelled else { break }
+                    translations[item.id] = text
+                } else if let source = volatileRequest {
+                    volatileRequest = nil
+                    let generation = lineGeneration
+                    let text = try await translate(source)
+                    guard !Task.isCancelled else { break }
+                    if generation == lineGeneration { volatile = Volatile(source: source, text: text) }
+                } else {
+                    break
+                }
             } catch is CancellationError {
                 break
             } catch {
                 status = .failed(error.localizedDescription)
                 queue = []
+                volatileRequest = nil
                 break
             }
         }
@@ -150,6 +208,7 @@ final class LiveTranslator {
         queue = []
         queued = []
         translations = [:]
+        clearVolatile()
         session = nil
         pair = nil
         downloadConfiguration = nil

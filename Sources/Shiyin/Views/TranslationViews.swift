@@ -16,12 +16,13 @@ enum TranslationDisplay: String, CaseIterable, Identifiable {
 
 /// 逐字稿上方的「翻譯」選單（design §106.4）：開關、顯示方式。錄音畫面、會議頁共用同一個設定
 struct TranslationMenu: View {
+    @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.liveTranslationKey) private var on = false
     @AppStorage(AppSettings.translationDisplayKey) private var display: TranslationDisplay = .translationFirst
 
     var body: some View {
         Menu {
-            Toggle("翻譯成\(LiveTranslator.targetName)", isOn: Binding(get: { on }, set: { AppSettings.setLiveTranslation($0) }))
+            Toggle("翻譯成\(LiveTranslator.targetName)", isOn: Binding(get: { on }, set: { model.setTranslation($0) }))
             Divider()
             Picker("顯示方式", selection: $display) {
                 ForEach(TranslationDisplay.allCases) { Text($0.label).tag($0) }

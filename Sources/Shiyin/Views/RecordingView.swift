@@ -10,6 +10,10 @@ struct RecordingPanel: View {
     @State private var followLatest = true
     @State private var liveFollow = LiveFollow()
     @State private var screenDropTargeted = false
+    // 即時翻譯（R132、design §106.4）：開關、問過了沒、顯示方式
+    @AppStorage(AppSettings.liveTranslationKey) private var translating = false
+    @AppStorage(AppSettings.liveTranslationAskedKey) private var translationAsked = false
+    @AppStorage(AppSettings.translationDisplayKey) private var display: TranslationDisplay = .translationFirst
 
     var body: some View {
         #if DEBUG
@@ -24,7 +28,24 @@ struct RecordingPanel: View {
                 HStack(spacing: 12) {
                     Label("聽起來是\(change.to.uiName)，即時逐字稿和會議語言已經改成\(change.to.uiName)", systemImage: "globe")
                     Spacer()
+                    // 翻譯還關著、新的語言能翻（R132.6）
+                    if translationAsked && !translating && LiveTranslator.pair(for: change.to) != nil {
+                        Button("翻譯成\(LiveTranslator.targetName)") { model.setTranslation(true) }
+                    }
                     Button("改回\(change.from.uiName)") { recorder.switchLanguage(to: change.from) }
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(Color.signal.opacity(0.12))
+            }
+            if !translationAsked && LiveTranslator.pair(for: recorder.language) != nil && model.liveTranslator.status != .unavailable {
+                // 第一次錄外語會議（R132.6、design §106.4）：問一次，選了就記住
+                HStack(spacing: 12) {
+                    Label("這場是\(recorder.language.uiName)會議，要即時翻譯成\(LiveTranslator.targetName)嗎？", systemImage: "translate")
+                    Spacer()
+                    Button("不用") { model.setTranslation(false) }
+                    Button("翻譯") { model.setTranslation(true) }
                 }
                 .font(.callout)
                 .padding(.horizontal, 16)
@@ -121,8 +142,8 @@ struct RecordingPanel: View {
             // 不用 HSplitView：它在 NavigationSplitView 裡會把內容撐到視窗的預設寬度，視窗窄的時候左右被切掉
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    // 「翻譯成中文」（R132、design §106.3）：會議語言跟介面語言不同、系統能翻時才有
-                    LiveTranslationBar(recorder: recorder)
+                    // 「即時逐字稿」和「翻譯」選單（R132、design §106.4）
+                    LiveTranscriptHeader(recorder: recorder)
                     Isolated { liveTranscript(recorder) }
                 }
                     .frame(minWidth: 300, maxWidth: .infinity)
@@ -192,7 +213,7 @@ struct RecordingPanel: View {
             ViewThatFits(in: .horizontal) {
                 actionButtons(recorder).labelStyle(.titleAndIcon)
                 HStack(spacing: 14) {
-                    HStack(spacing: 14) { pauseButton(recorder); bookmarkButton(recorder); screenshotButton }.labelStyle(.iconOnly)
+                    HStack(spacing: 14) { pauseButton(recorder); bookmarkButton(recorder); screenshotButton; subtitleButton }.labelStyle(.iconOnly)
                     stopButton(recorder).labelStyle(.titleAndIcon)
                 }
                 .fixedSize()
@@ -240,6 +261,7 @@ struct RecordingPanel: View {
             pauseButton(recorder)
             bookmarkButton(recorder)
             screenshotButton
+            subtitleButton
             stopButton(recorder)
         }
         .fixedSize()
@@ -266,6 +288,14 @@ struct RecordingPanel: View {
             .help("截下游標所在的螢幕（⇧⌘S；在其他 app 裡按 \(GlobalHotKey.screenshotDisplay)），整理時會一起參考")
     }
 
+    /// 字幕視窗（R132.7、design §106.4）：開著時圖示填滿、加淡灰底
+    private var subtitleButton: some View {
+        Button("字幕", systemImage: model.subtitlesVisible ? "captions.bubble.fill" : "captions.bubble") { model.toggleSubtitles() }
+            .background(Color.primary.opacity(model.subtitlesVisible ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .help("浮動的字幕視窗，開其他 app、全螢幕時也看得到（\(GlobalHotKey.subtitleDisplay)）")
+            .accessibilityValue(model.subtitlesVisible ? MeetingLanguage.ui(zh: "已打開", en: "On") : MeetingLanguage.ui(zh: "已關閉", en: "Off"))
+    }
+
     private func stopButton(_ recorder: Recorder) -> some View {
         Button("停止並轉錄", systemImage: "stop.fill") { recorder.stop() }
             .buttonStyle(.borderedProminent)
@@ -290,8 +320,9 @@ struct RecordingPanel: View {
         let starred = Set(detail.bookmarks.compactMap { mark in recorder.liveLines.last(where: { $0.start <= mark.time })?.id })
         // 截好的畫面插在當下的位置（選了「插在即時逐字稿裡」，design §83.4）
         let placement = ScreenPlacement.place(detail.screens, starts: recorder.liveLines.map(\.start))
-        // 翻好的句子（R132.1）：一句翻完才變一次
-        let translations = model.liveTranslator.translations
+        // 翻好的句子（R132.1）：一句翻完才變一次；翻譯關著時不放
+        let translations = translating ? model.liveTranslator.translations : [:]
+        let display = display
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -303,23 +334,13 @@ struct RecordingPanel: View {
                         if let screens = placement.before[index] {
                             ForEach(screens) { ScreenRow(screen: $0, compact: true) }
                         }
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
-                                    .frame(width: 52 * scale, alignment: .trailing)
-                                Text(line.text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).meetingText()
-                                if starred.contains(line.id) {
-                                    Image(systemName: "star.fill").foregroundStyle(Color.signal).contentFont(.caption)
-                                }
-                            }
-                            // 翻譯在原文下面，灰色、小一號，跟原文同一個起點（design §106.3）
-                            if let translation = translations[line.id] {
-                                Text(translation)
-                                    .contentFont(.callout)
-                                    .foregroundStyle(.secondary)
-                                    .textSelection(.enabled)
-                                    .fixedSize(horizontal: false, vertical: true)
-                                    .padding(.leading, 52 * scale + 12)
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
+                                .frame(width: 52 * scale, alignment: .trailing)
+                            LiveLineText(text: line.text, translation: translations[line.id], display: display)
+                                .textSelection(.enabled)
+                            if starred.contains(line.id) {
+                                Image(systemName: "star.fill").foregroundStyle(Color.signal).contentFont(.caption)
                             }
                         }
                         .id(line.id)
@@ -330,7 +351,9 @@ struct RecordingPanel: View {
                         if !recorder.volatileText.isEmpty {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 Text("…").frame(width: 52 * scale, alignment: .trailing).foregroundStyle(.tertiary)
-                                Text(recorder.volatileText).foregroundStyle(.secondary).meetingText()
+                                // 辨識中的那一行也先翻（R132.4），整行淡一點
+                                LiveLineText(text: recorder.volatileText, translation: translating ? model.liveTranslator.volatile?.text : nil, display: display)
+                                    .opacity(0.6)
                             }
                             .id("volatile")
                             .onChange(of: recorder.volatileText.count) { _, _ in
@@ -696,43 +719,33 @@ struct StopTimerSheet: View {
     }
 }
 
-/// 即時逐字稿上方的「翻譯成中文」（R132.1、design §106.3）。開關、翻譯的開始和結束、新的句子都在這個小元件裡看，
-/// 錄音畫面不會跟著每一句重算（design §21.12）
-struct LiveTranslationBar: View {
+/// 即時逐字稿上方一列（R132.1、design §106.4）：左邊「即時逐字稿」，右邊能翻時是「翻譯」選單。
+/// 翻譯的開始、新的句子跟著錄音走（AppModel，§106.3），這裡只放語言下載的系統確認
+struct LiveTranscriptHeader: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.liveTranslationKey) private var on = false
     let recorder: Recorder
 
     var body: some View {
         let translator = model.liveTranslator
-        VStack(spacing: 0) {
+        HStack(spacing: 10) {
+            Text("即時逐字稿")
+            Spacer(minLength: 0)
             if LiveTranslator.pair(for: recorder.language) != nil && translator.status != .unavailable {
-                HStack(spacing: 10) {
-                    Spacer(minLength: 0)
-                    if case .failed(let reason) = translator.status {
-                        Text("翻譯暫時無法使用：\(reason)").lineLimit(1).truncationMode(.tail)
-                    } else if on && translator.downloadConfiguration != nil {
-                        Text("正在準備翻譯的語言…")
-                    }
-                    Toggle("翻譯成\(LiveTranslator.targetName)", isOn: $on)
-                        .toggleStyle(.switch)
-                        .controlSize(.mini)
-                        .help("在這台 Mac 上用系統的翻譯，每一句定稿後在下面加一行翻譯；翻譯不會存起來")
+                if case .failed(let reason) = translator.status {
+                    Text("翻譯暫時無法使用：\(reason)").lineLimit(1).truncationMode(.tail)
+                } else if on && translator.downloadConfiguration != nil {
+                    Text("正在準備翻譯的語言…")
                 }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
+                TranslationMenu().foregroundStyle(.primary)
             }
         }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
         .frame(maxWidth: .infinity)
-        .task(id: recorder.language) { await translator.start(language: recorder.language, enabled: on) }
-        .onChange(of: on) { _, value in
-            translator.setEnabled(value)
-            if value { translator.enqueue(recorder.liveLines) }
-        }
-        .onChange(of: recorder.liveLines.count) { _, _ in translator.enqueue(recorder.liveLines) }
-        // 語言還沒下載：打開開關時跳出系統的下載確認（design §106.2）
+        // 語言還沒下載：打開開關時跳出系統的下載確認（design §106.3）
         .translationTask(translator.downloadConfiguration) { session in
             do {
                 try await session.prepareTranslation()
@@ -741,6 +754,33 @@ struct LiveTranslationBar: View {
                 translator.downloadFinished(false)
             }
         }
-        .onDisappear { translator.stop() }
+    }
+}
+
+/// 即時逐字稿的一句（design §106.4）：照顯示方式排原文和譯文；原文用會議語言的字型
+struct LiveLineText: View {
+    let text: String
+    let translation: String?
+    let display: TranslationDisplay
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let translation {
+                switch display {
+                case .translationFirst:
+                    Text(translation).fixedSize(horizontal: false, vertical: true)
+                    Text(text).contentFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).meetingText()
+                case .originalFirst:
+                    Text(text).fixedSize(horizontal: false, vertical: true).meetingText()
+                    Text(translation).contentFont(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                case .translationOnly:
+                    Text(translation).fixedSize(horizontal: false, vertical: true)
+                }
+            } else {
+                // 還沒有譯文：原文照常（只看翻譯時灰色），譯文來了再換
+                Text(text).foregroundStyle(display == .translationOnly ? .secondary : .primary)
+                    .fixedSize(horizontal: false, vertical: true).meetingText()
+            }
+        }
     }
 }

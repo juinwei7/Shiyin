@@ -780,6 +780,7 @@ struct RecordingControls: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.recordSourceKey) private var source = "mic"
     @AppStorage(AppSettings.defaultMeetingLanguageKey) private var language: MeetingLanguage = .systemDefault
+    @AppStorage(AppSettings.liveTranslationKey) private var translating = false
     @AppStorage(AppSettings.inputDeviceKey) private var device = ""
 
     var body: some View {
@@ -829,6 +830,10 @@ struct RecordingControls: View {
                         ForEach(MeetingLanguage.allCases) { Text($0.name).tag($0) }
                     }
                     .pickerStyle(.inline)
+                    // 即時翻譯（R132.1、design §106.4）：選的會議語言能翻時才有
+                    if LiveTranslator.pair(for: language) != nil {
+                        Toggle("即時翻譯成\(LiveTranslator.targetName)", isOn: Binding(get: { translating }, set: { model.setTranslation($0) }))
+                    }
                 } label: {
                     Label("錄音選項", systemImage: "chevron.down")
                 }

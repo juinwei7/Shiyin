@@ -8364,6 +8364,40 @@
         }
       }
     },
+    "即時翻譯成%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时翻译成%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live translation into %@"
+          }
+        }
+      }
+    },
+    "即時逐字稿": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时逐字稿"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live transcript"
+          }
+        }
+      }
+    },
     "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。": {
       "extractionState": "manual",
       "localizations": {
@@ -8445,6 +8479,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Original"
+          }
+        }
+      }
+    },
+    "原文在上": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原文在上"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Original on top"
           }
         }
       }
@@ -8802,6 +8853,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "只看某一位说话者的内容"
+          }
+        }
+      }
+    },
+    "只看翻譯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只看翻译"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation only"
           }
         }
       }
@@ -9809,19 +9877,19 @@
         }
       }
     },
-    "在這台 Mac 上用系統的翻譯，每一句定稿後在下面加一行翻譯；翻譯不會存起來": {
+    "在這台 Mac 上用系統的翻譯，把逐字稿翻成%@；翻譯不會送出去": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "在这台 Mac 上用系统的翻译，每一句定稿后在下面加一行翻译；翻译不会存起来"
+            "value": "在这台 Mac 上用系统的翻译，把逐字稿翻成%@；翻译不会送出去"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Translates on this Mac with the system's translation. Each finished line gets a translation below it. Translations aren't saved"
+            "value": "Translates the transcript into %@ with the system translation on this Mac; nothing is sent anywhere"
           }
         }
       }
@@ -10220,6 +10288,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "好像没人在说话了，要停止录音吗？再 15 分钟没人说话会自动停止。"
+          }
+        }
+      }
+    },
+    "字大一點": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字大一点"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Larger text"
+          }
+        }
+      }
+    },
+    "字小一點": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字小一点"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smaller text"
+          }
+        }
+      }
+    },
+    "字幕": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captions"
+          }
+        }
+      }
+    },
+    "字幕視窗（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "字幕窗口（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Captions window (%@)"
           }
         }
       }
@@ -21460,6 +21596,23 @@
         }
       }
     },
+    "浮動的字幕視窗，開其他 app、全螢幕時也看得到（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "浮动的字幕窗口，开其他 app、全屏时也看得到（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A floating captions window you can see over other apps, even in full screen (%@)"
+          }
+        }
+      }
+    },
     "消除回音": {
       "extractionState": "manual",
       "localizations": {
@@ -23735,6 +23888,23 @@
         }
       }
     },
+    "等有人說話…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等有人说话…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for someone to speak…"
+          }
+        }
+      }
+    },
     "算在": {
       "extractionState": "manual",
       "localizations": {
@@ -24853,6 +25023,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Group name"
+          }
+        }
+      }
+    },
+    "翻譯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translate"
+          }
+        }
+      }
+    },
+    "翻譯在上": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "翻译在上"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translation on top"
           }
         }
       }
@@ -28317,6 +28521,23 @@
         }
       }
     },
+    "這場是%@會議，要即時翻譯成%@嗎？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场是%@会议，要实时翻译成%@吗？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is in %@. Translate it into %@ as you go?"
+          }
+        }
+      }
+    },
     "這場會議不再提示": {
       "extractionState": "manual",
       "localizations": {
@@ -31022,6 +31243,23 @@
         }
       }
     },
+    "錄音中按 %@ 打開或收起字幕視窗（在其他 app 裡也能用）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中按 %@ 打开或收起字幕窗口（在其他 app 里也能用）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press %@ while recording to show or hide the captions window (works in other apps too)"
+          }
+        }
+      }
+    },
     "錄音中按 %@ 標記重點（在其他 app 裡也能用）": {
       "extractionState": "manual",
       "localizations": {
@@ -31783,6 +32021,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "With Topics off, the notes have no topics: the player has no topic band and the mind map uses the summary instead."
+          }
+        }
+      }
+    },
+    "關掉字幕視窗（%@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关掉字幕窗口（%@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the captions window (%@)"
           }
         }
       }

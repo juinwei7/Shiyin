@@ -415,6 +415,18 @@ enum DebugControl {
                    "countdown": model.meetingEndDeadline.map { max(0, $0.timeIntervalSinceNow) } ?? -1,
                    "recording": model.recorder.isRecording], to: args[1])
         case "meetingaction": RecordingIsland.isEnabled ? RecordingIsland.shared.perform(args[1]) : MeetingPromptPanel.shared.perform(args[1])
+        // 即時翻譯、字幕視窗（design §106.8）
+        case "subtitle":   // subtitle on|off|toggle|hotkey
+            switch args.count > 1 ? args[1] : "toggle" {
+            case "on": model.setSubtitles(true)
+            case "off": model.setSubtitles(false)
+            case "hotkey": GlobalHotKey.shared.fireSubtitle()
+            default: model.toggleSubtitles()
+            }
+        case "translationdisplay":   // translationdisplay translationFirst|originalFirst|translationOnly
+            if args.count > 1, TranslationDisplay(rawValue: args[1]) != nil { UserDefaults.standard.set(args[1], forKey: AppSettings.translationDisplayKey) }
+        case "translationoffer":   // translationoffer yes|no：按第一次問的提示列的「翻譯」「不用」
+            model.setTranslation(args.count > 1 && args[1] == "yes")
         case "island":   // island hover on|off：等於滑鼠移到錄音島上、移開（design §57.3）
             if args.count > 2, args[1] == "hover" { RecordingIsland.shared.state.hover = args[2] == "on"; RecordingIsland.shared.update() }
         // reportinfo <輸出.json>：回報問題會附上的內容和網址（不打開瀏覽器、不動剪貼簿，design §21.9）
@@ -1543,8 +1555,15 @@ enum DebugControl {
                 case .failed(let reason): "failed: \(reason)"
                 }
                 return ["enabled": AppSettings.liveTranslation, "status": status, "translated": t.translations.count, "pending": t.pendingCount,
-                        "available": LiveTranslator.pair(for: model.recorder.language) != nil]
+                        "available": LiveTranslator.pair(for: model.recorder.language) != nil, "volatile": t.volatile?.text ?? "",
+                        "asked": AppSettings.liveTranslationAsked, "display": AppSettings.translationDisplay.rawValue,
+                        "offer": !AppSettings.liveTranslationAsked && model.recorder.isRecording && LiveTranslator.pair(for: model.recorder.language) != nil && t.status != .unavailable]
             }(),
+            // 字幕視窗（design §106.5、§106.8）
+            "subtitle": ["visible": SubtitlePanel.shared.isVisible, "modelVisible": model.subtitlesVisible,
+                         "frame": SubtitlePanel.shared.frame.map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [],
+                         "lines": SubtitleLine.lines(model).map { ["primary": $0.primary, "secondary": $0.secondary ?? "", "volatile": $0.volatile] as [String: Any] },
+                         "hotkey": GlobalHotKey.shared.isSubtitleRegistered],
             // 提醒事項（design §52.2）：假的列表裡的每一項、目前這場會議的狀態
             "reminders": FakeReminders.shared.entries.map { entry -> [String: Any] in
                 ["title": entry.item.title, "notes": entry.item.notes, "url": entry.item.url.absoluteString, "completed": entry.completed,
