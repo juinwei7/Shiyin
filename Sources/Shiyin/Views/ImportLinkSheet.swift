@@ -21,10 +21,20 @@ struct ImportLinkSheet: View {
                 Button("取消") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                     .buttonStyle(SheetPillButtonStyle(.secondary))
-                Button("匯入") { importNow() }
+                if let ready = state.ready, ready.summary.viewOnly {
+                    // 只能看（R137.2）：換成打開網頁版
+                    Button("在網頁上看") {
+                        NSWorkspace.shared.open(ready.link.webURL)
+                        dismiss()
+                    }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(SheetPillButtonStyle(.primary))
-                    .disabled(state.ready == nil)
+                } else {
+                    Button("匯入") { importNow() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(SheetPillButtonStyle(.primary))
+                        .disabled(state.ready == nil)
+                }
             }
         }
         .padding(24)
@@ -48,6 +58,21 @@ struct ImportLinkSheet: View {
             note("exclamationmark.triangle", message)
         case .ready(let link, let summary):
             preview(link, summary)
+        case .needsPassword(let host, let wrong):
+            // 密碼連結（R137.1）
+            VStack(alignment: .leading, spacing: 8) {
+                note(wrong ? "exclamationmark.triangle" : "lock", wrong ? String(localized: "密碼不對，再試一次。")
+                                                                       : String(localized: "這個連結要密碼（\(host)）。請向分享的人要密碼。"))
+                HStack(spacing: 8) {
+                    SecureField("密碼", text: $state.password)
+                        .textFieldStyle(.sheetCompact)
+                        .frame(maxWidth: 260)
+                        .onSubmit { state.submitPassword() }
+                    Button("確定") { state.submitPassword() }
+                        .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                        .disabled(state.password.isEmpty)
+                }
+            }
         }
     }
 
@@ -69,7 +94,9 @@ struct ImportLinkSheet: View {
             Text(first.joined(separator: " · ")).foregroundStyle(.secondary)
             Text("內容：\(summary.contents.displayText)").foregroundStyle(.secondary)
             Text(second.joined(separator: " · ")).foregroundStyle(.secondary)
-            if imported {
+            if summary.viewOnly {
+                Text("分享的人設定只能看，不能匯入；可以在網頁上看紀錄、逐字稿、聽錄音。").foregroundStyle(.secondary).padding(.top, 2)
+            } else if imported {
                 Text("之前匯入過，匯入時會問要取代還是另存一份。").foregroundStyle(.secondary).padding(.top, 2)
             }
         }
@@ -81,7 +108,7 @@ struct ImportLinkSheet: View {
     }
 
     private func importNow() {
-        guard let ready = state.ready else { return }
+        guard let ready = state.ready, !ready.summary.viewOnly else { return }
         dismiss()
         Task { await model.importFromLink(ready.link, summary: ready.summary) }
     }

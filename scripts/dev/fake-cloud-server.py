@@ -53,9 +53,10 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
+        return True   # 已經回應了（呼叫的地方 return self.send(...)／self.error(...) 就不會再往下走）
 
     def error(self, status, kind, message, **extra):
-        self.send(status, {"error": {"kind": kind, "message": message, **extra}})
+        return self.send(status, {"error": {"kind": kind, "message": message, **extra}})
 
     def body(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -212,12 +213,16 @@ class Handler(BaseHTTPRequestHandler):
         ip = self.client_address[0]
         guesses[ip] = guesses.get(ip, 0) + 1
         if guesses[ip] > 20:
-            return self.error(429, "busy", "錯誤的連結太多次，請稍後再試") or True
+            return self.error(429, "busy", "錯誤的連結太多次，請稍後再試")
         return None
 
     def link_access(self, share):
+        """可以打開時回 None；不行時已經回應了錯誤，回 True。分享者、名單上的人用自己的登入不用密碼（design §109.2）"""
         link = share["link"]
-        if link["access"] in ("company", "team") and self.user() is None:
+        user = self.user()
+        if user is not None and (user == share["owner"] or user in share["recipients"]):
+            return None
+        if link["access"] in ("company", "team") and user is None:
             return self.error(401, "unauthorized", "要先登入")
         if link["access"] == "password":
             given = self.headers.get("X-Shiyin-Share-Password")

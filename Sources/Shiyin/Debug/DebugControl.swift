@@ -43,6 +43,9 @@ enum DebugControl {
         // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（design §42.5；寫進共用設定，測完 defaults delete com.weiwei.shiyin notesView）
         case "importlink":   // importlink [文字]：打開「從連結匯入」，有文字就先填好（design §99.6）
             model.showLinkImport(args.dropFirst().joined(separator: " "))
+        case "importlinkpassword":   // importlinkpassword <密碼>：在「從連結匯入」輸入密碼、按確定（R137.1）
+            model.linkImport?.password = args.dropFirst().joined(separator: " ")
+            model.linkImport?.submitPassword()
         case "importlinkstate":   // importlinkstate <輸出.json>：彈窗的狀態
             guard let state = model.linkImport else { write(["open": false], to: args[1]); break }
             var out: [String: Any] = ["open": true, "text": state.text]
@@ -52,11 +55,13 @@ enum DebugControl {
             case .invalid: out["status"] = "invalid"
             case .loading(let host): out["status"] = "loading"; out["host"] = host
             case .failed(let message): out["status"] = "failed"; out["message"] = message
+            case .needsPassword(let host, let wrong): out["status"] = wrong ? "wrongPassword" : "needsPassword"; out["host"] = host
             case .ready(let link, let summary):
                 out["status"] = "ready"
                 out["link"] = ["server": link.server.absoluteString, "id": link.id, "token": link.token ?? ""]
                 out["title"] = summary.title
                 out["from"] = summary.from.display
+                out["viewOnly"] = summary.viewOnly
             }
             write(out, to: args[1])
         case "account":   // account <輸出.json>：帳號的種類、名稱、雲端的方案和用量（design §109.6）
@@ -1100,8 +1105,8 @@ enum DebugControl {
             let contents = EnterpriseShares.Contents(audio: c["audio"] ?? true, userNotes: c["userNotes"] ?? true, documents: c["documents"] ?? true)
             model.errorMessage = nil
             model.shareTask = Task {
-                let back = await model.shareMeeting(id, emails: options["emails"] as? [String] ?? [], link: options["link"] as? String,
-                                                    days: options["days"] as? Int, contents: contents)
+                let back = await model.shareMeeting(id, emails: options["emails"] as? [String] ?? [], link: options["link"] as? String, password: options["password"] as? String,
+                                                    days: options["days"] as? Int, contents: contents, viewOnly: options["viewOnly"] as? Bool ?? false)
                 write(["ok": model.shareId(id) != nil, "error": model.errorMessage ?? "", "shareId": model.shareId(id) ?? "", "notAdded": back], to: args[3])
             }
         case "sharecancel": model.shareTask?.cancel()
@@ -1112,6 +1117,7 @@ enum DebugControl {
                 let d = model.shareDetails[id]
                 write(["shareId": model.shareId(id) ?? "", "version": d?.version ?? 0, "recipients": d?.recipients.map { ["email": $0.email, "opened": $0.openedAt != nil, "imported": $0.importedAt != nil] } ?? [],
                        "link": d?.link?.url ?? "", "access": d?.link?.access ?? "", "expiresAt": d?.expiresAt ?? "", "uploading": d?.uploading ?? false,
+                       "viewOnly": d?.viewOnly ?? false,
                        "contents": ["audio": d?.contents.audio ?? false, "userNotes": d?.contents.userNotes ?? false, "documents": d?.contents.documents ?? false]], to: args[2])
             }
         case "sharedwithme":
@@ -1128,6 +1134,9 @@ enum DebugControl {
         case "shareopen": if let url = URL(string: args[1]) { Task { await model.openShareLink(url) } }
         case "shareupdate": if let id { model.shareTask = Task { await model.updateShareContents(id) } }
         case "sharestop": if let id { Task { await model.stopSharing(id) } }
+        // sharelink <會議 id> <company|team|password|public|none> [密碼]：同分享視窗改連結的權限、改密碼（R137.1）
+        case "sharelink": if let id, args.count > 2 { Task { await model.setShareLink(id, access: args[2] == "none" ? nil : args[2], password: args.count > 3 ? args[3] : nil) } }
+        case "shareviewonly": if let id, args.count > 2 { Task { await model.setShareViewOnly(id, args[2] == "on") } }   // shareviewonly <會議 id> on|off（R137.2）
         case "shareselect": model.selectShared(args[1])
         case "shareopensheet": if let id { model.shareTarget = ShareTarget(meetingId: id, email: args.count > 2 && args[2] == "email") }
         // shareemail <會議 id> <pdf,docx,shiyin> <輸出.json>：做好「用 email 寄出」的附件、不開郵件 app（R125.11）

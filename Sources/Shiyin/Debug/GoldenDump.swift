@@ -946,12 +946,14 @@ enum GoldenDump {
                 let info = EnterpriseShares.MeetingInfo(title: m["title"] as? String ?? "", meetingDate: m["meetingDate"] as? String ?? "",
                                                         durationSeconds: m["durationSeconds"] as? Int, language: m["language"] as? String ?? "zh")
                 let body = EnterpriseShares.createBody(meeting: info, contents: .init(audio: k["audio"] ?? true, userNotes: k["userNotes"] ?? true, documents: k["documents"] ?? true),
-                                                       bytes: Int64(item["bytes"] as? Int ?? 0), sha256: item["sha256"] as? String ?? "", expiresInDays: item["expiresInDays"] as? Int)
+                                                       bytes: Int64(item["bytes"] as? Int ?? 0), sha256: item["sha256"] as? String ?? "", expiresInDays: item["expiresInDays"] as? Int,
+                                                       viewOnly: item["viewOnly"] as? Bool ?? false)
                 return ["input": item, "body": body]
             },
             "sharing": (c["sharing"] as? [Any] ?? []).map { input -> Object in
                 let s = EnterpriseShares.parseSharing(input)
-                return ["input": input, "sharing": s.map { ["publicLinks": $0.publicLinks, "maxDays": optional($0.maxDays), "maxBytes": optional($0.maxBytes)] as Object } ?? NSNull()]
+                return ["input": input, "sharing": s.map { ["publicLinks": $0.publicLinks, "maxDays": optional($0.maxDays), "maxBytes": optional($0.maxBytes),
+                                                            "linkAccess": $0.allowedAccess, "viewOnly": $0.supportsViewOnly] as Object } ?? NSNull()]
             },
             "detail": (c["detail"] as? [Any] ?? []).map { input -> Object in
                 guard let d = EnterpriseShares.parseDetail(input) else { return ["input": input, "detail": NSNull()] }
@@ -962,19 +964,20 @@ enum GoldenDump {
                     "recipients": d.recipients.prefix(3).map { ["email": $0.email, "name": optional($0.name), "openedAt": optional($0.openedAt),
                                                                 "importedAt": optional($0.importedAt), "importedVersion": optional($0.importedVersion)] as Object },
                     "link": d.link.map { ["url": $0.url, "access": $0.access] as Object } ?? NSNull(),
+                    "viewOnly": d.viewOnly,
                 ] as Object]
             },
             "sharedWithMe": (c["sharedWithMe"] as? [Any] ?? []).map { input -> Object in
                 ["input": input, "items": EnterpriseShares.parseSharedWithMe(input).map { i -> Object in
                     ["id": i.id, "from": person(i.from), "meeting": meeting(i.meeting), "contents": contents(i.contents), "bytes": i.bytes,
                      "version": i.version, "updatedAt": i.updatedAt, "expiresAt": optional(i.expiresAt), "importedVersion": optional(i.importedVersion),
-                     "isNew": i.isNew, "title": i.title]
+                     "isNew": i.isNew, "title": i.title, "viewOnly": i.viewOnly]
                 }]
             },
             "summary": (c["summary"] as? [Any] ?? []).map { input -> Object in
                 guard let s = EnterpriseShares.parseSummary(input) else { return ["input": input, "summary": NSNull()] }
                 return ["input": input, "summary": ["from": person(s.from), "meeting": meeting(s.meeting), "contents": contents(s.contents),
-                                                    "bytes": s.bytes, "version": s.version, "expiresAt": optional(s.expiresAt)] as Object]
+                                                    "bytes": s.bytes, "version": s.version, "expiresAt": optional(s.expiresAt), "viewOnly": s.viewOnly] as Object]
             },
             "links": (c["links"] as? [String] ?? []).map { input -> Object in
                 let link = URL(string: input).flatMap(EnterpriseShares.parseShareLink)

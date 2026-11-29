@@ -18,6 +18,11 @@ struct ShareSheet: View {
     @State private var suggestions: [EnterpriseShares.Person] = []
     @State private var withLink = false
     @State private var access = "company"
+    /// 密碼連結的密碼（R137.1）：只在這個視窗，不存
+    @State private var password = ""
+    /// 已分享的連結要換成密碼連結、改密碼時打開密碼欄位
+    @State private var editingPassword = false
+    @State private var viewOnly = false
     @State private var days: Int? = 30
     @State private var contents = EnterpriseShares.Contents()
     @State private var confirmNotice = false
@@ -62,21 +67,24 @@ struct ShareSheet: View {
             hasNotes = meeting?.notes?.isEmpty == false
             packageLabel = Self.packageLabel(meeting)
             if let max = model.sharing?.maxDays { days = min(30, max) }
+            if let first = model.sharing?.allowedAccess.first { access = first }
             await model.loadShareDetail(meetingId)
             loaded = true
         }
-        .confirmationDialog(String(localized: "透過公司的伺服器分享？"), isPresented: $confirmNotice) {
+        .confirmationDialog(EnterpriseServer.named(String(localized: "透過公司的伺服器分享？"), cloud: String(localized: "透過拾音雲端分享？")), isPresented: $confirmNotice) {
             Button("分享") {
                 UserDefaults.standard.set(true, forKey: AppSettings.shareNoticeShown)
                 share()
             }
         } message: {
-            Text("這場會議會存在 \(EnterpriseServer.shared.host)（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")
+            Text(EnterpriseServer.named(String(localized: "這場會議會存在 \(EnterpriseServer.shared.host)（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。"),
+                                        cloud: String(localized: "這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")))
         }
         .confirmationDialog(String(localized: "停止分享這場會議？"), isPresented: $confirmStop) {
             Button("停止分享", role: .destructive) { Task { await model.stopSharing(meetingId) } }
         } message: {
-            Text("公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")
+            Text(EnterpriseServer.named(String(localized: "公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
+                                        cloud: String(localized: "拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")))
         }
     }
 
@@ -85,7 +93,8 @@ struct ShareSheet: View {
             return CloudService.isAvailable && EnterpriseServer.shared.kind == .none ? String(localized: "登入拾音雲端或公司的伺服器後，也可以直接傳給同事或建立連結。")
                 : String(localized: "登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。")
         }
-        return String(localized: "透過 \(EnterpriseServer.shared.host)（公司的伺服器）分享，收到的人匯入成自己的一份。")
+        return EnterpriseServer.named(String(localized: "透過 \(EnterpriseServer.shared.host)（公司的伺服器）分享，收到的人匯入成自己的一份。"),
+                                      cloud: String(localized: "透過拾音雲端分享，收到的人匯入成自己的一份。"))
     }
 
     // MARK: 用 email 寄出（R125.11）
@@ -139,9 +148,15 @@ struct ShareSheet: View {
 
     @ViewBuilder private var newShareView: some View {
         recipientsInput
+        // 伺服器沒有允許任何連結權限時不能建連結（R137.3）
+        if canLink {
         VStack(alignment: .leading, spacing: 8) {
             Toggle("同時建立連結", isOn: $withLink).toggleStyle(.checkbox)
-            if withLink { accessPicker($access) }
+            if withLink {
+                accessPicker($access)
+                if access == "password" { SharePasswordField(password: $password) }
+            }
+        }
         }
         expiryPicker($days)
         VStack(alignment: .leading, spacing: 6) {
@@ -151,7 +166,21 @@ struct ShareSheet: View {
             Toggle("我的筆記", isOn: $contents.userNotes).toggleStyle(.checkbox)
             Toggle("參考文件和會議中的畫面", isOn: $contents.documents).toggleStyle(.checkbox)
         }
+        if model.sharing?.supportsViewOnly == true { viewOnlyToggle($viewOnly) }
     }
+
+    /// 只能看，不能下載或匯入（R137.2）
+    private func viewOnlyToggle(_ value: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("只能看，不能下載或匯入", isOn: value).toggleStyle(.checkbox)
+            Text("網頁上可以看紀錄、逐字稿、聽錄音，但不能下載 .shiyin 或匯入拾音。").font(.caption).foregroundStyle(.tertiary)
+        }
+    }
+
+    private var canLink: Bool { !(model.sharing?.allowedAccess.isEmpty ?? true) }
+
+    /// 這次要不要等密碼：選了「知道連結和密碼的人」而且密碼還不夠長
+    private var passwordMissing: Bool { withLink && access == "password" && !EnterpriseShares.validPassword(password) }
 
     private var audioLabel: String {
         guard let meeting, meeting.hasAudio,
@@ -224,10 +253,13 @@ struct ShareSheet: View {
         }
     }
 
+    /// 誰打得開（R137.3）：照伺服器允許的
     private func accessPicker(_ value: Binding<String>) -> some View {
-        Picker("誰打得開", selection: value) {
-            Text("公司裡登入的人").tag("company")
-            if model.sharing?.publicLinks == true { Text("知道連結的任何人").tag("public") }
+        let allowed = model.sharing?.allowedAccess ?? ["company"]
+        return Picker("誰打得開", selection: value) {
+            ForEach(allowed.contains(value.wrappedValue) ? allowed : allowed + [value.wrappedValue], id: \.self) { access in
+                Text(EnterpriseShares.accessLabel(access)).tag(access)
+            }
         }
         .pickerStyle(.menu).fixedSize()
     }
@@ -287,16 +319,48 @@ struct ShareSheet: View {
                     }
                 }
                 HStack {
-                    accessPicker(Binding(get: { link.access }, set: { value in Task { await model.setShareLink(meetingId, access: value) } }))
+                    accessPicker(Binding(get: { editingPassword && link.access != "password" ? "password" : link.access }, set: { value in
+                        // 換成密碼連結要先設密碼（R137.1）：打開密碼欄位，按「儲存」才送
+                        if value == "password" && link.access != "password" { password = ""; editingPassword = true; return }
+                        editingPassword = false
+                        Task { await model.setShareLink(meetingId, access: value) }
+                    }))
                     Spacer()
                     Button("停止連結") { Task { await model.setShareLink(meetingId, access: nil) } }.buttonStyle(.link)
                 }
+                if link.access == "password" && !editingPassword {
+                    HStack(spacing: 8) {
+                        Label("已設密碼", systemImage: "lock").font(.callout).foregroundStyle(.secondary)
+                        Button("改密碼…") { password = ""; editingPassword = true }.buttonStyle(.link)
+                    }
+                }
+                if editingPassword {
+                    HStack(spacing: 8) {
+                        SharePasswordField(password: $password)
+                        Button("儲存") {
+                            let value = password
+                            editingPassword = false
+                            Task { await model.setShareLink(meetingId, access: "password", password: value) }
+                        }
+                        .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
+                        .disabled(!EnterpriseShares.validPassword(password))
+                        Button("取消") { editingPassword = false }.buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                    }
+                    Text("密碼不會存在這台 Mac，記得另外告訴收到的人；忘記了可以改一個新的。").font(.caption).foregroundStyle(.tertiary)
+                }
             }
-        } else {
-            HStack {
-                accessPicker($access)
-                Button("建立連結") { Task { await model.setShareLink(meetingId, access: access) } }
+        } else if canLink {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    accessPicker($access)
+                    Button("建立連結") { Task { await model.setShareLink(meetingId, access: access, password: access == "password" ? password : nil) } }
+                        .disabled(access == "password" && !EnterpriseShares.validPassword(password))
+                }
+                if access == "password" { SharePasswordField(password: $password) }
             }
+        }
+        if model.sharing?.supportsViewOnly == true {
+            viewOnlyToggle(Binding(get: { detail.viewOnly }, set: { on in Task { await model.setShareViewOnly(meetingId, on) } }))
         }
         HStack {
             Text(detail.expiresAt.map { String(localized: "到期：\(ShareDate.day($0))") } ?? String(localized: "不限期")).font(.callout).foregroundStyle(.secondary)
@@ -362,18 +426,51 @@ struct ShareSheet: View {
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
-                .disabled(model.shareBusy || !loaded)
+                .disabled(model.shareBusy || !loaded || passwordMissing)
             }
         }
     }
 
     private func share() {
-        let (list, link) = (emails, withLink ? access : nil)
+        let (list, link, secret) = (emails, withLink ? access : nil, password)
         emails = []
         model.shareTask = Task {
-            let back = await model.shareMeeting(meetingId, emails: list, link: link, days: days, contents: contents)
+            let back = await model.shareMeeting(meetingId, emails: list, link: link, password: link == "password" ? secret : nil, days: days,
+                                                contents: contents, viewOnly: viewOnly)
             emails = back + emails.filter { !back.contains($0) }
         }
+    }
+}
+
+/// 連結的密碼（R137.1）：眼睛圖示切換顯示、「產生」填一組 8 個字的隨機密碼並顯示出來
+struct SharePasswordField: View {
+    @Binding var password: String
+    @State private var visible = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Group {
+                if visible { TextField("密碼（4 個字以上）", text: $password) } else { SecureField("密碼（4 個字以上）", text: $password) }
+            }
+            .textFieldStyle(.sheetCompact)
+            .frame(maxWidth: 240)
+            Button { visible.toggle() } label: { Image(systemName: visible ? "eye.slash" : "eye") }
+                .buttonStyle(.borderless)
+                .help(visible ? String(localized: "隱藏密碼") : String(localized: "顯示密碼"))
+                .accessibilityLabel(visible ? String(localized: "隱藏密碼") : String(localized: "顯示密碼"))
+            Button("產生") {
+                password = Self.generate()
+                visible = true
+            }
+            .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+        }
+    }
+
+    /// 8 個字，不用容易看錯的字（0／O、1／l）
+    static func generate() -> String {
+        let letters = Array("abcdefghjkmnpqrstuvwxyz23456789")
+        var generator = SystemRandomNumberGenerator()
+        return String((0..<8).map { _ in letters.randomElement(using: &generator)! })
     }
 }
 
@@ -414,10 +511,16 @@ struct SharedPreview: View {
                 }
             }
             .font(.callout)
-            Text("匯入後是你自己的一份，可以編輯、重新整理，跟分享者那份無關。").font(.caption).foregroundStyle(.secondary)
+            Text(item.viewOnly ? String(localized: "分享的人設定只能看，不能匯入；可以在網頁上看紀錄、逐字稿、聽錄音。")
+                               : String(localized: "匯入後是你自己的一份，可以編輯、重新整理，跟分享者那份無關。")).font(.caption).foregroundStyle(.secondary)
             HStack(spacing: 10) {
-                Button(item.importedVersion == nil ? String(localized: "匯入") : String(localized: "再匯入一次")) { Task { await model.importShared(item) } }
-                    .buttonStyle(SheetPillButtonStyle(.primary)).disabled(model.shareBusy)
+                if item.viewOnly {
+                    // 只能看（R137.2）：打開網頁版
+                    Button("在網頁上看") { model.openSharedOnWeb(item) }.buttonStyle(SheetPillButtonStyle(.primary))
+                } else {
+                    Button(item.importedVersion == nil ? String(localized: "匯入") : String(localized: "再匯入一次")) { Task { await model.importShared(item) } }
+                        .buttonStyle(SheetPillButtonStyle(.primary)).disabled(model.shareBusy)
+                }
                 Button("從清單移除") { Task { await model.hideShared(item.id) } }
                     .buttonStyle(SheetPillButtonStyle(.secondary)).disabled(model.shareBusy)
                 if model.shareBusy, let progress = model.shareProgress {
