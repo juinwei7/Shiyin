@@ -320,6 +320,8 @@ struct RecordingPanel: View {
         let starred = Set(detail.bookmarks.compactMap { mark in recorder.liveLines.last(where: { $0.start <= mark.time })?.id })
         // 截好的畫面插在當下的位置（選了「插在即時逐字稿裡」，design §83.4）
         let placement = ScreenPlacement.place(detail.screens, starts: recorder.liveLines.map(\.start))
+        // 麥克風暫停的時段（R116.7）：還沒繼續的那段也放
+        let pauses = MicPausePlacement.place(recorder.micPauses, starts: recorder.liveLines.map(\.start))
         // 翻好的句子（R132.1）：一句翻完才變一次；翻譯關著時不放
         let translations = translating ? model.liveTranslator.translations : [:]
         let display = display
@@ -334,6 +336,9 @@ struct RecordingPanel: View {
                         if let screens = placement.before[index] {
                             ForEach(screens) { ScreenRow(screen: $0, compact: true) }
                         }
+                        if let paused = pauses.before[index] {
+                            ForEach(paused, id: \.start) { MicPauseRow(pause: $0, timeWidth: 52, spacing: 12, inset: 0) }
+                        }
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(TimeFormat.string(line.start)).contentFont(.callout, monospacedDigit: true).foregroundStyle(.secondary)
                                 .frame(width: 52 * scale, alignment: .trailing)
@@ -346,6 +351,7 @@ struct RecordingPanel: View {
                         .id(line.id)
                     }
                     ForEach(placement.trailing) { ScreenRow(screen: $0, compact: true) }
+                    ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0, timeWidth: 52, spacing: 12, inset: 0) }
                     // 還沒定稿的文字一直在變，只讓這一行重算，不拖著整份即時逐字稿（design §21.12）
                     Isolated {
                         if !recorder.volatileText.isEmpty {

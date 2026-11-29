@@ -1127,6 +1127,7 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.bookmarkHotKeyKey) private var bookmarkHotKey = true
     @AppStorage(AppSettings.screenshotHotKeyKey) private var screenshotHotKey = true
     @AppStorage(AppSettings.subtitleHotKeyKey) private var subtitleHotKey = true
+    @AppStorage(AppSettings.micHotKeyKey) private var micHotKey = true
     @State private var mutedApps: [String] = []
     @State private var hotKeyFailed = false
 
@@ -1207,6 +1208,11 @@ struct RecordingSettings: View {
             Toggle("錄音中按 \(GlobalHotKey.screenshotDisplay) 截圖（在其他 app 裡也能用）", isOn: $screenshotHotKey)
                 .onChange(of: screenshotHotKey) { _, enabled in
                     GlobalHotKey.shared.setScreenshotEnabled(enabled && model.recorder.isRecording)
+                }
+            // 暫停麥克風（R116.6、design §90.1）
+            Toggle("錄音中按 \(GlobalHotKey.micDisplay) 暫停或繼續錄麥克風（在其他 app 裡也能用）", isOn: $micHotKey)
+                .onChange(of: micHotKey) { _, enabled in
+                    GlobalHotKey.shared.setMicEnabled(enabled && model.recorder.isRecording)
                 }
             // 字幕視窗（R132.7、design §106.5）
             Toggle("錄音中按 \(GlobalHotKey.subtitleDisplay) 打開或收起字幕視窗（在其他 app 裡也能用）", isOn: $subtitleHotKey)

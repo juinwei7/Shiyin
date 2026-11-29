@@ -415,10 +415,42 @@ final class AppDatabase: @unchecked Sendable {
         migrator.registerMigration("v23") { db in
             try db.execute(sql: Self.learnVoiceSQL)
         }
+        // 麥克風暫停的時段（design §90.2、R116.7）：逐字稿標示用
+        migrator.registerMigration("v24") { db in
+            try db.execute(sql: Self.micPausesSQL)
+        }
         return migrator
     }
 
     /// migration v23 的 SQL（design §104.1；Windows 的 MigrationSql.V23 逐字相同）
+    nonisolated static let micPausesSQL = """
+        CREATE TABLE mic_pauses (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+            start      REAL NOT NULL,
+            end        REAL NOT NULL
+        );
+        CREATE INDEX mic_pauses_meeting ON mic_pauses(meeting_id);
+        """
+
+    /// 這場麥克風暫停的時段（R116.7）：整場換掉
+    func setMicPauses(_ meetingId: Int64, _ pauses: [Recorder.MicPause]) throws {
+        try pool.write { db in
+            try db.execute(sql: "DELETE FROM mic_pauses WHERE meeting_id = ?", arguments: [meetingId])
+            for pause in pauses {
+                try db.execute(sql: "INSERT INTO mic_pauses (meeting_id, start, end) VALUES (?, ?, ?)",
+                               arguments: [meetingId, pause.start, pause.end ?? pause.start])
+            }
+        }
+    }
+
+    func micPauses(_ meetingId: Int64) throws -> [Recorder.MicPause] {
+        try pool.read { db in
+            try Row.fetchAll(db, sql: "SELECT start, end FROM mic_pauses WHERE meeting_id = ? ORDER BY start", arguments: [meetingId])
+                .map { Recorder.MicPause(start: $0["start"], end: $0["end"]) }
+        }
+    }
+
     nonisolated static let learnVoiceSQL = """
         ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;
         """
@@ -707,6 +739,8 @@ final class AppDatabase: @unchecked Sendable {
     /// 同上，在呼叫的人的交易裡（編輯會議套用時一起分，design §81.1）
     static func splitMeeting(_ db: Database, _ id: Int64, at cut: Double, title: String, audioExtension: String?) throws -> Meeting? {
         guard var original = try Meeting.fetchOne(db, key: id) else { return nil }
+        // 麥克風暫停的標示（design §90.2）：分成兩場後時間對不上，拿掉
+        try db.execute(sql: "DELETE FROM mic_pauses WHERE meeting_id = ?", arguments: [id])
         var meeting = original
         meeting.id = nil
         meeting.sharedId = nil   // 分出來的是自己做的，再匯入時「取代」不碰它（design §99.4）

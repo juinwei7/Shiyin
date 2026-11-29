@@ -18,6 +18,10 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **W1 Windows 的詞彙頁和問會議**（§11.68、§11.69）：照 Mac 做完的版本。驗證：`dotnet test`（標準答案）、虛擬機截圖。
 
+## 麥克風暫停的快捷鍵和逐字稿標示（R116.6、R116.7，design §90.1、§90.2、design-windows §11.70）
+
+- [ ] **MP2 Windows**。驗證：`dotnet test`（migration、標準答案）、虛擬機。
+
 ## 使用說明、官網
 
 - [ ] **新功能寫進使用說明和官網**：分享會議（R125.8：企業伺服器那一段、隱私段落）、用 email 寄出（R125.11）、從連結匯入（R135）、會議中的畫面（R109：快捷鍵 ⌘⇧S、⌃⌥⌘S，Windows Ctrl+Shift+S、Ctrl+Alt+Shift+S）；Mac、Windows 的使用說明一起改，官網功能列表各加一條（website.md 先寫）。驗證：`l10n.py check`、`windows-check` 沒有缺的英文；`node site/build.mjs` 建得起來。

@@ -79,6 +79,8 @@ struct MeetingDetail: Equatable {
     var documentUse: [Int64: DocumentPrompt.Allocated] = [:]
     /// 會議中的畫面（design §83.1），照時間排
     var screens: [MeetingDocument] = []
+    /// 麥克風暫停的時段（design §90.2、R116.7）
+    var micPauses: [Recorder.MicPause] = []
     /// 逐字稿分頁用的索引，載入時算一次，不要每次畫面更新都重算（design §21.12）：
     /// 每段的校正（不含已忽略的）、依開始時間排好的段落
     var correctionsBySegment: [Int64: [Correction]] = [:]
@@ -575,10 +577,12 @@ final class AppModel {
         GlobalHotKey.shared.onBookmark = { [weak self] in self?.bookmarkFromHotKey() }
         GlobalHotKey.shared.onScreenshot = { [weak self] in self?.captureScreen() }
         GlobalHotKey.shared.onSubtitle = { [weak self] in self?.toggleSubtitles() }
+        GlobalHotKey.shared.onMic = { [weak self] in self?.micFromHotKey() }
         recorder.onStarted = { [weak self] in
             GlobalHotKey.shared.setBookmarkEnabled(AppSettings.bookmarkHotKey)
             GlobalHotKey.shared.setScreenshotEnabled(AppSettings.screenshotHotKey)
             GlobalHotKey.shared.setSubtitleEnabled(AppSettings.subtitleHotKey)
+            GlobalHotKey.shared.setMicEnabled(AppSettings.micHotKey)
             self?.recordingStartedTranslation()
         }
         recorder.onVolatileText = { [weak self] text in self?.liveTranslator.noteVolatile(text) }
@@ -768,6 +772,7 @@ final class AppModel {
         loaded.loadSpeakers(speakerRows)
         loaded.loadDocuments((try? db.documents(id)) ?? [])
         loaded.screens = (try? db.screens(id)) ?? []
+        loaded.micPauses = (try? db.micPauses(id)) ?? []
         loaded.speakerCandidates = (try? db.voiceprintCandidates(id)) ?? [:]
         loaded.cleanLines = (try? db.cleanLines(id)) ?? [:]
         loaded.cleanFailure = ((try? db.lastJob(id, kind: .clean)) ?? nil).flatMap { $0.status == .failed ? ($0.error ?? "") : nil }
@@ -840,6 +845,14 @@ final class AppModel {
         }
     }
 
+    /// ⌃⌥⌘M（R116.6、design §90.1）：在別的 app 裡暫停或繼續錄麥克風；只有一個音源時響一聲錯誤提示
+    func micFromHotKey() {
+        guard recorder.isRecording else { return }
+        guard recorder.canPauseMic else { NSSound.beep(); return }
+        recorder.setMicPaused(!recorder.micPaused)
+        NSSound(named: "Pop")?.play()
+    }
+
     var menuBarSymbol: String {
         if bookmarkFlash { return "star.circle.fill" }
         if screenFlash { return "camera.circle.fill" }
@@ -847,7 +860,9 @@ final class AppModel {
         // 圖示同提示列（mic.badge.exclamationmark 不是系統有的 SF Symbol，4.1～4.8.1 選單列在這時是空白的）
         if recorder.isRecording {
             if let hint = recorder.levelHint { return hint.symbol }
-            return recorder.micHint != nil || recorder.idlePrompt ? "mic.badge.xmark" : "record.circle.fill"
+            if recorder.micHint != nil || recorder.idlePrompt { return "mic.badge.xmark" }
+            // 麥克風暫停中（R116.6）：在別的 app 裡也看得到
+            return recorder.micPaused ? "mic.slash.circle.fill" : "record.circle.fill"
         }
         if runner.isBusy || queuedCount > 0 { return "waveform.circle.fill" }
         return "waveform"
@@ -1076,6 +1091,9 @@ final class AppModel {
         GlobalHotKey.shared.setBookmarkEnabled(false)   // 不錄音時不佔用 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T
         GlobalHotKey.shared.setScreenshotEnabled(false)
         GlobalHotKey.shared.setSubtitleEnabled(false)
+        GlobalHotKey.shared.setMicEnabled(false)
+        // 麥克風暫停的時段（R116.7）：逐字稿標示用
+        if !result.micPauses.isEmpty { try? db.setMicPauses(result.meetingId, result.micPauses) }
         liveTranslator.stop()
         syncSubtitles()
         do {

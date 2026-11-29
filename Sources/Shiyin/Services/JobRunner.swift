@@ -35,6 +35,7 @@ enum AppSettings {
     static let bookmarkHotKeyKey = "bookmarkHotKey"
     static let screenshotHotKeyKey = "screenshotHotKey"
     static let subtitleHotKeyKey = "subtitleHotKey"   // 錄音中 ⌃⌥⌘T 打開或收起字幕視窗（R132.7）
+    static let micHotKeyKey = "micHotKey"   // 錄音中 ⌃⌥⌘M 暫停或繼續錄麥克風（R116.6）
     static let compatibleSendsImagesKey = "compatibleSendsImages"
     static let idleStopKey = "idleStop"
     static let textSizeKey = "contentTextSize"   // 會議內容的文字大小，−1～5，0 是 100%（design §38.5）
@@ -150,6 +151,7 @@ enum AppSettings {
     /// 錄音中按 ⌃⌥⌘S 截圖（R109.1、design §83.2）
     static var screenshotHotKey: Bool { flag(screenshotHotKeyKey, default: true) }
     static var subtitleHotKey: Bool { flag(subtitleHotKeyKey, default: true) }
+    static var micHotKey: Bool { flag(micHotKeyKey, default: true) }
     /// OpenAI 相容 API 整理時附上會議中的畫面（design §83.5），預設關
     static var compatibleSendsImages: Bool { flag(compatibleSendsImagesKey, default: false) }
     /// 很久沒人說話時提醒，30 分鐘後自動停止（design §35、R48.5）
