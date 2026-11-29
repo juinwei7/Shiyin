@@ -145,6 +145,14 @@ static partial class Native
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool UnregisterHotKey(IntPtr hwnd, int id);
 
+    // MARK: 系統的提示音（快捷鍵的聲音回饋）
+
+    public const uint MB_OK = 0x0, MB_ICONHAND = 0x10;
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool MessageBeep(uint type);
+
     [LibraryImport("user32.dll", EntryPoint = "GetMessageW")]
     public static partial int GetMessage(out MSG msg, IntPtr hwnd, uint min, uint max);
 

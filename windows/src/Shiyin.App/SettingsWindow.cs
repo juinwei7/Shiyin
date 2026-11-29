@@ -1046,6 +1046,12 @@ public sealed class SettingsWindow : Window
             S.Set(AppSettings.BookmarkHotKeyKey, on);
             host.HotKeys.SetBookmarkEnabled(on && host.Recorder.IsRecording);
         }));
+        // 暫停麥克風（R116.6、M§90.1）
+        alerts.Children.Add(Ui.Toggle(L.T("錄音中按 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（在其他 app 裡也能用）"), S.MicHotKey, on =>
+        {
+            S.Set(AppSettings.MicHotKeyKey, on);
+            host.HotKeys.SetMicEnabled(on && host.Recorder.IsRecording);
+        }));
         return alerts;
     }
 

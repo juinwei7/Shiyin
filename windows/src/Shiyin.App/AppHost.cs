@@ -328,8 +328,24 @@ public sealed class AppHost
         {
             if (Controller.BookmarkRecording()) Notifier.Notice(L.F("已標記 %@ 為重點", TimeFormat.String(Recorder.Elapsed)));
         });
-        Recorder.Started += () => Post(() => HotKeyError = HotKeys.SetBookmarkEnabled(Settings.BookmarkHotKey));
-        Recorder.Finished += _ => Post(() => HotKeys.SetBookmarkEnabled(false));
+        // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：有聲音回饋；只有一個音源時響錯誤提示音、不暫停
+        HotKeys.MicPressed += () => Post(() =>
+        {
+            if (!Recorder.IsRecording) return;
+            if (!Recorder.CanPauseMic) { GlobalHotKeys.Feedback(false); return; }
+            Recorder.SetMicPaused(!Recorder.MicPaused);
+            GlobalHotKeys.Feedback(true);
+        });
+        Recorder.Started += () => Post(() =>
+        {
+            HotKeyError = HotKeys.SetBookmarkEnabled(Settings.BookmarkHotKey);
+            HotKeys.SetMicEnabled(Settings.MicHotKey);
+        });
+        Recorder.Finished += _ => Post(() =>
+        {
+            HotKeys.SetBookmarkEnabled(false);
+            HotKeys.SetMicEnabled(false);
+        });
         HotKeyError = HotKeys.SetRecordEnabled(Settings.GlobalHotKey);
         Runner.Finished += (job, error) => Post(() => Notifier.JobFinished(job, error));
         // 企業伺服器連不上太久，自動改在這台電腦轉錄了（R93）

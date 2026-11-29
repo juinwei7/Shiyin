@@ -157,6 +157,7 @@ public sealed class MeetingEditTests : IDisposable
     {
         var controller = Controller();
         var id = SeedSplitMeeting();
+        db.SetMicPauses(id, [new MicPause(40, 50)]);
         var original = db.Meeting(id)!;
         var before = WavData(paths.AudioPath(original));
         var cutSegment = db.Segments(id)[4];
@@ -169,6 +170,8 @@ public sealed class MeetingEditTests : IDisposable
         await controller.SplitMeeting(id, cutSegment.Id!.Value);
         Assert.Empty(errors);
         Assert.Null(controller.ApplyingEdit);
+        // 麥克風暫停的標示（M§90.2）：分成兩場後時間對不上，拿掉
+        Assert.Empty(db.MicPauses(id));
         var created = db.MeetingRows().Select(r => r.Meeting).Single(m => m.Id != id);
         var newId = created.Id!.Value;
 
@@ -451,9 +454,14 @@ public sealed class MeetingEditTests : IDisposable
         File.WriteAllText(paths.DocumentPath(document), "議程");
         var otherBefore = Snapshot(otherId);
         var before = Snapshot(id);
+        db.SetMicPauses(id, [new MicPause(5, 9)]);
+        db.SetMicPauses(otherId, [new MicPause(1, 2)]);
 
         await controller.ApplyMeetingEdit(id, new EditPlan([new(otherId, 0, 37), new(id, 0, 59)]), null);
         Assert.Empty(errors);
+        // 麥克風暫停的標示（M§90.2）：編輯後時間對不上，兩場都拿掉
+        Assert.Empty(db.MicPauses(id));
+        Assert.Empty(db.MicPauses(otherId));
         Assert.Equal("已合併「包裝會議（前半）」，那場移到垃圾桶。會議紀錄正在重新整理", notices[^1]);
         var m = db.Meeting(id)!;
         Assert.Equal((96, "2026-11-16T01:00:00Z", "阿傑"), (m.DurationSeconds, m.CreatedAt, m.Participants));

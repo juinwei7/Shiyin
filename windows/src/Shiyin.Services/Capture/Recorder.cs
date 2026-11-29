@@ -11,8 +11,12 @@ namespace Shiyin.Services.Capture;
 /// </summary>
 public sealed class Recorder
 {
-    /// <summary>IdleSince：沒人說話太久而自動停止（R48.2）時，最後有人說話的秒數；Scheduled：到了定時停止的時間（R110.3）</summary>
-    public sealed record Result(long MeetingId, string? File, double Duration, string? Error, double? IdleSince = null, bool Scheduled = false);
+    /// <summary>
+    /// IdleSince：沒人說話太久而自動停止（R48.2）時，最後有人說話的秒數；Scheduled：到了定時停止的時間（R110.3）；
+    /// MicPauses：這場錄音麥克風暫停的時段（R116.7），都有 End
+    /// </summary>
+    public sealed record Result(long MeetingId, string? File, double Duration, string? Error, double? IdleSince = null, bool Scheduled = false,
+                                IReadOnlyList<MicPause>? MicPauses = null);
     public sealed record LiveLine(double Start, double End, string Text);
 
     /// <summary>收音提醒（M§26.1、R24.1、R24.3）</summary>
@@ -77,6 +81,8 @@ public sealed class Recorder
     public string Source { get; private set; } = "mic";
     public MeetingLanguage Language { get; private set; } = MeetingLanguage.Zh;
     public IReadOnlyList<LiveLine> LiveLines { get { lock (gate) return [.. liveLines]; } }
+    /// <summary>麥克風暫停的時段（R116.7、M§90.2）：只在暫停、繼續時改，還沒繼續的那段 End 是 null</summary>
+    public IReadOnlyList<MicPause> MicPauses { get { lock (gate) return [.. micPauses]; } }
     public string VolatileText { get; private set; } = "";
     public string LiveStatus { get; private set; } = "";
     /// <summary>電腦聲音一直是靜音：沒有東西在播，或擷取不到</summary>
@@ -142,6 +148,7 @@ public sealed class Recorder
     public event Action<long, MeetingLanguage>? LanguageChanged;
 
     readonly List<LiveLine> liveLines = [];
+    readonly List<MicPause> micPauses = [];
     readonly HashSet<LevelHint> dismissedHints = [];
     /// <summary>這場錄音已經通知過的提示（R42.1：每種每場最多一次）</summary>
     readonly HashSet<LevelHint> notifiedHints = [];
@@ -267,6 +274,8 @@ public sealed class Recorder
             if (!CanPauseMic || value == MicPaused) return;
             writer?.SetMicMuted(value);
             MicPaused = value;
+            if (value) micPauses.Add(new MicPause(Elapsed, null));
+            else if (micPauses.Count > 0) micPauses[^1] = micPauses[^1] with { End = Elapsed };
             (noisySeconds, quietSeconds) = (0, 0);   // 暫停時不再累計，留著的秒數會讓「太小聲」「太吵」一直在
         }
         Log.Info(value ? "microphone paused" : "microphone resumed");
@@ -437,7 +446,9 @@ public sealed class Recorder
             }
             finishing = live;
             Cleanup();
-            result = new Result(meetingId, file, duration, null, idleSince, scheduled);
+            // 還沒繼續的那段到錄音結束（R116.7）
+            var pauses = micPauses.Select(p => p with { End = p.End ?? duration }).Where(p => p.End > p.Start).ToList();
+            result = new Result(meetingId, file, duration, null, idleSince, scheduled, pauses);
         }
         Log.Info($"recording stopped, {(int)duration}s");
         _ = Task.Run(() =>
@@ -521,6 +532,7 @@ public sealed class Recorder
             SystemSilent = false;
             IsPaused = false;
             MicPaused = false;
+            micPauses.Clear();
             IsRecording = true;
             generation++;
             keepAwake = power.KeepAwake(L.T("拾音正在錄音"));

@@ -354,4 +354,15 @@ static class MigrationSql
 
     /// <summary>v23（M§104.1、R130.2）：0 是使用者說不要用這場這位說話者的聲音認人；同 Mac 的 learnVoiceSQL</summary>
     public const string V23 = "ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;";
+
+    /// <summary>v24（M§90.2、R116.7）：麥克風暫停的時段，逐字稿標示用；同 Mac 的 micPausesSQL</summary>
+    public const string V24 = """
+        CREATE TABLE mic_pauses (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELETE CASCADE,
+            start      REAL NOT NULL,
+            end        REAL NOT NULL
+        );
+        CREATE INDEX mic_pauses_meeting ON mic_pauses(meeting_id);
+        """;
 }
