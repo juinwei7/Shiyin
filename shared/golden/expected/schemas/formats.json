@@ -1,11 +1,11 @@
 {
   "askAll" : {
-    "schema" : "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"answer\",\"found\",\"citations\"],\"properties\":{\"answer\":{\"type\":\"string\"},\"found\":{\"type\":\"boolean\"},\"citations\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"meetingId\",\"time\",\"quote\"],\"properties\":{\"meetingId\":{\"type\":\"integer\"},\"time\":{\"type\":\"string\"},\"quote\":{\"type\":\"string\"}}}}}}",
+    "schema" : "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"answer\",\"points\",\"found\",\"citations\"],\"properties\":{\"answer\":{\"type\":\"string\"},\"points\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\",\"sources\"],\"properties\":{\"text\":{\"type\":\"string\"},\"sources\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}}},\"found\":{\"type\":\"boolean\"},\"citations\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"meetingId\",\"time\",\"quote\"],\"properties\":{\"meetingId\":{\"type\":\"integer\"},\"time\":{\"type\":\"string\"},\"quote\":{\"type\":\"string\"}}}}}}",
     "toolDescription" : "Save the answer to the question",
     "toolName" : "save_answer"
   },
   "askMeeting" : {
-    "schema" : "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"answer\",\"found\",\"citations\"],\"properties\":{\"answer\":{\"type\":\"string\"},\"found\":{\"type\":\"boolean\"},\"citations\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"time\",\"quote\"],\"properties\":{\"time\":{\"type\":\"string\"},\"quote\":{\"type\":\"string\"}}}}}}",
+    "schema" : "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"answer\",\"points\",\"found\",\"citations\"],\"properties\":{\"answer\":{\"type\":\"string\"},\"points\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"text\",\"sources\"],\"properties\":{\"text\":{\"type\":\"string\"},\"sources\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}}}}},\"found\":{\"type\":\"boolean\"},\"citations\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"time\",\"quote\"],\"properties\":{\"time\":{\"type\":\"string\"},\"quote\":{\"type\":\"string\"}}}}}}",
     "toolDescription" : "Save the answer to the question",
     "toolName" : "save_answer"
   },
@@ -20,7 +20,7 @@
     "toolName" : "save_corrections"
   },
   "keywords" : {
-    "schema" : "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"keywords\"],\"properties\":{\"keywords\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}",
+    "schema" : "{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"keywords\",\"dateFrom\",\"dateTo\"],\"properties\":{\"keywords\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},\"dateFrom\":{\"type\":\"string\"},\"dateTo\":{\"type\":\"string\"}}}",
     "toolDescription" : "Save the search keywords for the question",
     "toolName" : "save_search_keywords"
   },

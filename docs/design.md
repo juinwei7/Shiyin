@@ -4033,8 +4033,11 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 提示詞（中文、英文、日文三份，`meetingSystem`、`allSystem`）的規則改成：1. 只用提供的內容（同現在）；2. answer 是一兩句直接回答的結論，不列點、不寫會議編號；3. points 每點一句（中文 40 字以內）、最多 6 點、sources 寫依據的 citations 序號，答案很簡單時可以是空的；4. citations 同現在（跨會議的 meetingId 只放在 citations，回答文字裡提到會議寫標題或日期）；5. 問題有時間範圍（上週、昨天、這個月…）時照提供的今天日期算，回答寫出實際的日期範圍，那段期間沒有會議就直接說；6. 用提問的語言回答。
 - 今天的日期：`meetingPrompt`、`allPrompt` 最前面一行「今天：2026-11-29（星期日）」（`AskPrompt.today(_ date: Date, language:)`，用會議語言的日期寫法；標準答案用 fixtures 固定的日期）。
 - 照日期找會議（R139.3）：`keywordsSchema` 多 `dateFrom`、`dateTo`（`YYYY-MM-DD` 或空字串，選填），`keywordsSystem` 多一條：問題有時間範圍時照今天的日期填，沒有就空字串；`keywordsPrompt` 也帶今天的日期。`askAll` 找會議時：有日期範圍就先放那段期間的會議（照日期新到舊，最多同現在的場數上限），再補關鍵字命中的；只有日期範圍、沒有關鍵字命中時照樣回答（送那幾場的摘要、決議、待辦）。
-- 畫面（`QuestionView`）：問題（粗體，同現在）；結論（`.body`，行內 Markdown）；有重點時小標題「重點」（`.callout`、secondary）和列點（`•` 加懸掛縮排，每點後面接灰色的 `①②`，是 `citations` 的序號，點了同點那個來源）；有來源時小標題「來源」：跨會議照 `meetingId` 分組（出現的順序），每組一列會議名字和日期（borderless，點了 `reveal`），下面每個來源「① 12:30 原文」（序號、時間是按鈕，點了打開那場、跳到那一刻；單場的點了播放）；同一個（會議、時間、原文）只列一次，序號用第一次出現的。`SearchTrail`（§107）移到回答最下面。舊的回答（`points == nil`）：`answer` 照行切，「- 」開頭的排成列點，「【會議 N】」「會議 N」（N 是這題的 `meetingIds` 裡的）換成那場的標題；來源照新的分組。
-- 範圍的 `Picker`（`AskAllView`）：分段控制不用青瓷綠（不吃到 app 的 `tint`，用系統預設的灰色選取）。
+- 會議資料（`MeetingBlock.summary`）多每一條待辦（`AskPrompt.actionLine`：「[時間] 待辦：負責人：事項（期限 日期）」，用那場的會議語言，事項裡的換行換成空白），標籤改成「摘要、決議與待辦」（英文 “Summary, decisions and action items”、日文「要約・決定事項・ToDo」）：問「上週要做什麼」時看得到待辦。
+- `validate`：同一段原文（同一場、同一個時間、同樣的字）只留第一個，`points` 的 `sources` 換成留下來的序號，指到被丟掉的出處的拿掉；`text` 空的重點丟掉。追問時帶進提示詞的上一個回答是結論接「- 」開頭的重點（`historyText`）。文件規則（`DocumentPrompt.askRule`）的編號改成接在提問規則後面（`number:`，同畫面的規則）。
+- 標準答案：`mac-requests.jsonl` 錄的是整理會議紀錄的四種請求，這次不受影響，不用重錄。
+- 畫面（`QuestionView`）：問題（粗體，同現在）；結論（`.body`，行內 Markdown）；有重點時小標題「重點」（`.callout`、secondary）和列點（`•` 加懸掛縮排，每點後面接灰色的 `①②`，是 `citations` 的序號，點了同點那個來源）；有來源時小標題「來源」：跨會議照 `meetingId` 分組（出現的順序），每組一列會議名字和日期（borderless，點了 `reveal`），下面每個來源「① 12:30 原文」（序號、時間是按鈕，點了打開那場、跳到那一刻；單場的點了播放）；同一個（會議、時間、原文）只列一次，序號用第一次出現的。`SearchTrail`（§107）移到回答最下面。舊的回答（`points == nil`）：`answer` 照行切，「- 」開頭的排成列點，列點前面的字是結論、後面的字放在重點下面；「【會議 N】」「[Meeting N]」後面已經接著那場的標題就拿掉，不然換成標題（新的回答也照這個規則）；來源照新的分組。
+- 範圍（`AskAllView`）：系統的分段控制在視窗是前景時會塗成 app 的青瓷綠，改成自己畫的 `QuietSegmentedPicker`（`primary` 5% 的底、選到的那段 12% 的圓角塊、字一般的顏色，沒選到的灰色），前面灰字「範圍」。
 - 標準答案：`prompts/` 的提問提示詞、`schemas/formats.json` 重跑 `dump-golden`；`expected/llm/mac-requests.jsonl` 用 `fake-llm-server.py` 重錄四種 API；Windows 改到測試通過。
 - DEBUG：`askall`、`questions` 照舊；`-debugToday 2026-11-29` 固定今天（驗證日期範圍）。
 - 驗證：DEBUG 版接 `fake-llm-server.py`（回新格式的答案）看三段的畫面、點序號和來源；接真的整理工具（使用者的 Claude Code 帳號或 API，問過再用）問「上週要做啥」「寄信的機制最後怎麼決定的」各一次，看結論、重點、日期範圍；舊的問答照舊顯示。
