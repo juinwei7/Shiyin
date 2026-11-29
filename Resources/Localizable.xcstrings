@@ -18051,6 +18051,23 @@
         }
       }
     },
+    "更多匯入方式": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更多导入方式"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More ways to import"
+          }
+        }
+      }
+    },
     "更新": {
       "extractionState": "manual",
       "localizations": {

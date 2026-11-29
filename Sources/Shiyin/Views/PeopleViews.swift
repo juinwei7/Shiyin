@@ -106,19 +106,16 @@ struct PersonPage: View {
         let others = model.peopleOverview.filter { $0.id != person.id }
         return HStack(spacing: 16) {
             if !others.isEmpty {
-                Menu {
-                    ForEach(others) { other in
-                        Button(other.name) {
+                // 自己畫的選單（R105.5）；滑過的淡底多出來的內距往左收，字跟上面的說明對齊
+                FloatingMenuDropdown(String(localized: "合併到"), systemImage: "arrow.triangle.merge", help: String(localized: "同一個人被記成兩個名字時，合併成一個")) {
+                    others.map { other in
+                        .action(other.name) {
                             model.renamePerson(person.id, to: other.name)
                             model.selectedPerson = other.id
                         }
                     }
-                } label: {
-                    Label("合併到", systemImage: "arrow.triangle.merge")
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("同一個人被記成兩個名字時，合併成一個")
+                .padding(.leading, -6)
             }
             Button("移除這個人…", systemImage: "person.badge.minus", role: .destructive) { model.confirmRemovePerson = person.id }
                 .foregroundStyle(.red)
