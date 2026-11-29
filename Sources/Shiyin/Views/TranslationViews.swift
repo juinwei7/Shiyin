@@ -22,30 +22,17 @@ struct TranslationMenu: View {
     @AppStorage(AppSettings.translationDisplayKey) private var display: TranslationDisplay = .translationFirst
     /// 窄的時候只放圖示（會議頁上方那一列放不下時）
     var iconOnly = false
-    @State private var box = MenuAnchorBox()
-    @State private var hovering = false
 
     var body: some View {
-        Button {
-            if let view = box.view { FloatingMenuController.shared.show(Self.entries(model), below: view) }
-        } label: {
+        let _ = display   // 顯示方式換了，選單裡的勾跟著換
+        FloatingMenuDropdown(name: String(localized: "翻譯"), help: String(localized: "在這台 Mac 上用系統的翻譯，把逐字稿翻成\(LiveTranslator.targetName)；翻譯不會送出去"),
+                             entries: { Self.entries(model) }) {
             HStack(spacing: 4) {
                 Image(systemName: "translate")
                 if !iconOnly { Text(title) }
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3)
-            .background(hovering ? Color.primary.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
-            .contentShape(Rectangle())
-            .background(MenuAnchor(box: box))
         }
-        .buttonStyle(.borderless)
         .foregroundStyle(on ? Color.primary : Color.secondary)   // 不用強調色（R128.6）
-        .fixedSize()
-        .onHover { hovering = $0 }
-        .help("在這台 Mac 上用系統的翻譯，把逐字稿翻成\(LiveTranslator.targetName)；翻譯不會送出去")
-        .accessibilityLabel(Text(title))
         .accessibilityValue(on ? MeetingLanguage.ui(zh: "已打開", en: "On") : MeetingLanguage.ui(zh: "已關閉", en: "Off"))
     }
 
@@ -54,16 +41,10 @@ struct TranslationMenu: View {
     /// 開關一項、分隔線、三種顯示方式（選到的打勾）
     static func entries(_ model: AppModel) -> [MenuEntry] {
         let on = AppSettings.liveTranslation, display = AppSettings.translationDisplay
-        var items: [MenuEntry] = [
-            .action(String(localized: "翻譯成\(LiveTranslator.targetName)"), icon: on ? "checkmark" : nil) { model.setTranslation(!on) },
-            .divider,
-        ]
-        items += TranslationDisplay.allCases.map { mode in
-            .action(mode.label, icon: display == mode ? "checkmark" : nil) {
-                UserDefaults.standard.set(mode.rawValue, forKey: AppSettings.translationDisplayKey)
+        return [.toggle(String(localized: "翻譯成\(LiveTranslator.targetName)"), isOn: on) { model.setTranslation($0) }, .divider]
+            + MenuEntry.choices(TranslationDisplay.allCases.map { ($0, $0.label) }, selected: display) {
+                UserDefaults.standard.set($0.rawValue, forKey: AppSettings.translationDisplayKey)
             }
-        }
-        return items
     }
 }
 
