@@ -191,12 +191,13 @@ struct GlossaryEditor: View {
                 }
         }
         if model.glossary.count > 1 {
-            Picker("排序", selection: $sort) {
-                Text("加入順序").tag("added")
-                Text("最近加入").tag("recent")
-                Text("字母順序").tag("alpha")
+            // 自己畫的選單（R105.5）：按鈕寫目前的排序
+            let sorts = [("added", String(localized: "加入順序")), ("recent", String(localized: "最近加入")), ("alpha", String(localized: "字母順序"))]
+            LabeledContent("排序") {
+                FloatingMenuDropdown(sorts.first { $0.0 == sort }?.1 ?? sorts[0].1, name: String(localized: "排序")) {
+                    MenuEntry.choices(sorts.map { (value: $0.0, title: $0.1) }, selected: sort) { sort = $0 }
+                }
             }
-            .pickerStyle(.menu)
         }
         // 全選、刪除勾選的（R94.3）
         if !shown.isEmpty {
@@ -209,8 +210,7 @@ struct GlossaryEditor: View {
                 }
                 Spacer()
                 if !checked.isEmpty {
-                    Menu("加到群組") { groupItems(Array(checked)) }
-                        .menuStyle(.borderlessButton).fixedSize()
+                    FloatingMenuDropdown(String(localized: "加到群組")) { groupEntries(Array(checked)) }
                     if let id = groupId, let name = model.glossaryGroupName(id) {
                         Button("從「\(name)」移出") { model.setGroup(id, terms: Array(checked), on: false) }.buttonStyle(.borderless)
                     }
@@ -254,15 +254,8 @@ struct GlossaryEditor: View {
                         .buttonStyle(.borderless).foregroundStyle(.secondary).help("刪除「\(term.term)」")
                 }
             }
-            .contextMenu {
-                Button("重新命名…") { startEditing(term) }
-                Menu("加到群組") { groupItems([term.id!]) }
-                if let id = groupId, let name = model.glossaryGroupName(id) {
-                    Button("從「\(name)」移出") { model.setGroup(id, terms: [term.id!], on: false) }
-                }
-                Divider()
-                DestructiveMenuButton(String(localized: "刪除")) { model.deleteTerm(term.id!) }
-            }
+            // 右鍵：自己畫的選單（R105.5）
+            .floatingContextMenu { termEntries(term) }
         }
         if shown.isEmpty && !model.glossary.isEmpty {
             Text(query.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "這一組還沒有詞彙") : String(localized: "沒有含「\(query)」的詞彙"))
@@ -311,9 +304,10 @@ struct GlossaryEditor: View {
             chip(String(localized: "未分類"), .ungrouped)
             ForEach(model.glossaryGroups) { group in
                 chip(group.name, .group(group.id!))
-                    .contextMenu {
-                        Button("重新命名…") { groupSheet = .glossaryGroup(group.id!) }
-                        DestructiveMenuButton(String(localized: "刪除群組…")) { deletingGroup = group.id }
+                    .floatingContextMenu {
+                        [.action(String(localized: "重新命名…"), icon: "pencil") { groupSheet = .glossaryGroup(group.id!) },
+                         .divider,
+                         .action(String(localized: "刪除群組…"), icon: "trash", destructive: true) { deletingGroup = group.id }]
                     }
             }
             Button("新增群組…") { groupSheet = .newGlossaryGroup([]) }
@@ -348,13 +342,27 @@ struct GlossaryEditor: View {
     }
 
     /// 「加到群組 ▸」：每個群組一項，這幾個詞都在裡面的打勾（點了全部移出），否則點了全部加入；最後「新增群組…」
-    @ViewBuilder private func groupItems(_ ids: [Int64]) -> some View {
-        ForEach(model.glossaryGroups) { group in
+    /// 「加到群組」：每個群組（這幾個詞都在裡面時打勾）、新增群組
+    private func groupEntries(_ ids: [Int64]) -> [MenuEntry] {
+        var entries: [MenuEntry] = model.glossaryGroups.map { group in
             let all = !ids.isEmpty && ids.allSatisfy { model.glossaryMemberships[$0]?.contains(group.id!) == true }
-            Toggle(group.name, isOn: Binding(get: { all }, set: { model.setGroup(group.id!, terms: ids, on: $0) }))
+            return .toggle(group.name, isOn: all) { model.setGroup(group.id!, terms: ids, on: $0) }
         }
-        if !model.glossaryGroups.isEmpty { Divider() }
-        Button("新增群組…") { groupSheet = .newGlossaryGroup(ids) }
+        if !entries.isEmpty { entries.append(.divider) }
+        entries.append(.action(String(localized: "新增群組…"), icon: "plus") { groupSheet = .newGlossaryGroup(ids) })
+        return entries
+    }
+
+    /// 一個詞的右鍵：重新命名、加到群組、從這一組移出、刪除
+    private func termEntries(_ term: GlossaryTerm) -> [MenuEntry] {
+        guard let id = term.id else { return [] }
+        var entries: [MenuEntry] = [.action(String(localized: "重新命名…"), icon: "pencil") { startEditing(term) },
+                                    .submenu(String(localized: "加到群組"), icon: "tag", groupEntries([id]))]
+        if let group = groupId, let name = model.glossaryGroupName(group) {
+            entries.append(.action(String(localized: "從「\(name)」移出"), icon: "minus.circle") { model.setGroup(group, terms: [id], on: false) })
+        }
+        entries += [.divider, .action(String(localized: "刪除"), icon: "trash", destructive: true) { model.deleteTerm(id) }]
+        return entries
     }
 
     private func add() {

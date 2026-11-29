@@ -232,6 +232,14 @@ struct MultiSelectionView: View {
     @Environment(AppModel.self) private var model
     let ids: [Int64]
 
+    /// 右鍵選單裡「移到資料夾 ›」的那幾項（別的資料夾、新資料夾、移出）
+    private var folderEntries: [MenuEntry] {
+        for entry in model.meetingMenu(ids) {
+            if case .submenu(let items) = entry.kind, entry.title == String(localized: "移到資料夾") { return items }
+        }
+        return []
+    }
+
     var body: some View {
         ContentUnavailableView {
             Label("已選取 \(ids.count) 場會議", systemImage: "square.stack")
@@ -247,8 +255,9 @@ struct MultiSelectionView: View {
                     if let title = model.prioritizeTitle(ids) {
                         Button(title) { model.prioritizeTranscription(ids, announce: true) }
                     }
-                    FolderMenu(meetingIds: ids, current: model.commonFolder(ids))
-                        .fixedSize()
+                    // 同右鍵的「移到資料夾 ›」（自己畫的選單，R105.5）
+                    FloatingMenuDropdown(String(localized: "移到資料夾"), systemImage: "folder", bordered: true) { folderEntries }
+                        .foregroundStyle(Color.primary)   // 這個畫面的按鈕預設是強調色，不用（R128.6）
                     Button("移到垃圾桶…", role: .destructive) {
                         model.deleteTargets = ids
                         model.confirmDelete = true
@@ -309,19 +318,19 @@ struct SidebarView: View {
                     .foregroundStyle(.secondary)
                     .disabled(model.trash.isEmpty)
                 } else {
-                    // 點字＝匯入檔案；旁邊的箭頭還有「從連結匯入…」（R135）
-                    Menu {
-                        Button("匯入錄音或檔案…") { model.showFileImporter = true }
-                        Button("從連結匯入…") { model.showLinkImport() }
-                    } label: {
-                        Label("匯入", systemImage: "square.and.arrow.down")
-                    } primaryAction: {
-                        model.showFileImporter = true
+                    // 點字＝匯入檔案；旁邊的箭頭是自己畫的選單，還有「從連結匯入…」（R135、R105.5）
+                    HStack(spacing: 0) {
+                        Button { model.showFileImporter = true } label: {
+                            Label("匯入", systemImage: "square.and.arrow.down")
+                        }
+                        .buttonStyle(.borderless)
+                        FloatingMenuDropdown(name: String(localized: "更多匯入方式"), entries: {
+                            [.action(String(localized: "匯入錄音或檔案…"), icon: "square.and.arrow.down", shortcut: "⌘O") { model.showFileImporter = true },
+                             .action(String(localized: "從連結匯入…"), icon: "link", shortcut: "⇧⌘O") { model.showLinkImport() }]
+                        }) { EmptyView() }
                     }
-                    .menuStyle(.borderlessButton)
                     .fixedSize()
                     .foregroundStyle(.secondary)
-                    .tint(.secondary)
                     .help("匯入錄音、影片、逐字稿或 .shiyin 封包（⌘O）；箭頭裡可以貼上分享的網址（⇧⌘O）")
                 }
             }
