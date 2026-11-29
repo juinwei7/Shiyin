@@ -41,6 +41,10 @@ enum DebugControl {
         switch name {
         case "select": model.showTrash = false; model.selection = id
         // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（design §42.5；寫進共用設定，測完 defaults delete com.weiwei.shiyin notesView）
+        case "sharetext":   // sharetext <notes|mindMap|transcript|audio|package> <輸出.json>：郵件預先填好的標題、內文（design §108）
+            if let meeting = model.detail?.meeting, let item = ExportItem(rawValue: args[1]) {
+                write(["subject": ShareMailText.subject(meeting: meeting), "body": ShareMailText.body(item: item, meeting: meeting)], to: args[2])
+            }
         case "mindmapzoom":   // mindmapzoom <倍數|off>：心智圖的縮放（官網截圖用，等於按縮放；切一次顯示方式才會重畫）
             MindMapView.debugZoom = args.count > 1 ? Double(args[1]) : nil
         case "notesview":

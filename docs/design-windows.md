@@ -1076,6 +1076,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **App**：問所有會議的視窗每一題的回答上方一行灰字（`AskTab.QuestionCard` 給了 `meetingOf` 才有，單場的提問不顯示）：「用「A」「B」找到」＋可以點的「N 場會議」（底線、小箭頭，`HyperlinkButton`，名稱、`ItemStatus` 已展開／已收起），就地展開清單（日期、標題，點了打開主視窗那場、停在紀錄），字同 Mac；關鍵詞最多 5 個（`AskTab.WordList`）；不在主視窗會議列表（垃圾桶、已刪）的不列，都不在了寫「找到的會議都已經刪除」。原本回答下面的「參考了 N 場會議」拿掉。問的時候那一行照 `AskPhase` 換字（「正在想要找什麼…」→「用…找到 N 場會議，正在用 X 整理回答…」）。範圍的分頁同 §11.61 的文字按鈕樣子。
 - **驗證**：`dotnet test`（解析已有的標準答案不變）；虛擬機接 `fake-llm-server.py` 問一題，截過程兩段和回答上方那一行。
 
+### 11.65 用郵件分享時預先填好（R134，M§108）
+
+- **App**：`Share.File(window, path, title, description, text)`：`DataRequest.Data.Properties.Title` 是「<會議名稱>（<日期>）」、`Description` 一句、`SetText` 放 R134.1 的內文；字跟 Mac 一樣（介面語言）。匯出視窗按「分享」時照匯出的內容組。
+- **驗證**：`dotnet build`；虛擬機打開分享視窗看標題（郵件 app 要登入帳號，沒有的話只看分享視窗上的標題和說明）。
+
 ## 12. 系統整合
 
 ### 12.1 單一執行個體、開檔

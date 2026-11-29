@@ -3863,6 +3863,14 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - DEBUG：`askall` 已經有；`questions <…> <輸出>` 多 `askPhase`（`keywords`、`answering:<場數>`）；`preview askall` 把問所有會議的視窗放在桌面層截圖。標準答案不變（提示詞、請求、存的 JSON 都沒變）。
 - 驗證：DEBUG 版 `-llmProvider none` 加假的整理工具（`fake-llm-server.py`），`seedfixtures` 的會議問一題：過程兩段（`state` 的 `phase`）、回答上方那一行和展開的清單截圖；問一題找不到的；刪掉其中一場會議後再看那一題（不列）。
 
+## 108. 用郵件分享時預先填好（R134）
+
+- `ShareMailText`（`IO/Exporters.swift` 旁的新檔 `IO/ShareMailText.swift`）：`subject(meeting:)`、`body(item:meeting:notes:)` 照 R134.1 組字（介面語言，`String(localized:)`）；官網 `https://shiyin.weibuilds.com/`（英文介面 `/en/`）。會議紀錄的摘要用 `MeetingNotes.summary` 的文字，一條一行前面「・」。
+- `ExportSheet.share()`：`NSSharingServicePicker(items: [url])` 加 delegate `MailPrefillDelegate`（在 view 的 `@State` 留著，picker 的 delegate 是 weak）：`sharingServicePicker(_:sharingServicesForItems:proposedSharingServices:)` 把提議清單裡的郵件（跟 `NSSharingService(named: .composeEmail)` 同標題的那一個）換成同標題、同圖示的自訂服務，按了用 `.composeEmail` 設 `subject`、`perform(withItems: [內文, 檔案])`。其他服務原封不動（AirDrop 加了文字會不能用）。
+- DEBUG：`sharetext <notes|mindMap|transcript|audio|package> <輸出.json>`：寫目前這場的 `subject`、`body`。
+- Windows（design-windows §11.65）：`Share.File` 多 `description`、`text`：`Properties.Title` 用同一個標題、`Properties.Description` 一句、`SetText(內文)`。
+- 驗證：DEBUG 版 `sharetext` 五種都看一次（中文、英文介面；有錄音、沒錄音的封包）；真的按「分享 → 郵件」看 Mail 的標題、內文、附件（要使用者在電腦前，系統的分享選單只能真的點）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |

@@ -15008,6 +15008,23 @@
         }
       }
     },
+    "摘要：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "摘要："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Summary:"
+          }
+        }
+      }
+    },
     "播放位置": {
       "extractionState": "manual",
       "localizations": {
@@ -17638,6 +17655,23 @@
         }
       }
     },
+    "會議紀錄、逐字稿和錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录、逐字稿和录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the notes, transcript and recording"
+          }
+        }
+      }
+    },
     "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。": {
       "extractionState": "manual",
       "localizations": {
@@ -17668,6 +17702,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "会议记录也一起改了（按“编辑”旁的“恢复上一版”可以还原）"
+          }
+        }
+      }
+    },
+    "會議紀錄和逐字稿": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录和逐字稿"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the notes and transcript"
           }
         }
       }
@@ -28013,6 +28064,23 @@
         }
       }
     },
+    "還沒有拾音：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有拾音：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Don't have Shiyin yet? %@"
+          }
+        }
+      }
+    },
     "還沒有會議": {
       "extractionState": "manual",
       "localizations": {
@@ -30070,6 +30138,40 @@
         }
       }
     },
+    "附件是「%@」（%@）的心智圖。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件是“%@”（%@）的心智图。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached is the mind map of “%1$@” (%2$@)."
+          }
+        }
+      }
+    },
+    "附件是「%@」（%@）的拾音會議檔。裝了拾音的話直接打開，%@都會匯入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件是“%@”（%@）的拾音会议文件。装了拾音的话直接打开，%@都会导入。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached is the Shiyin meeting file for “%1$@” (%2$@). Open it with Shiyin and %3$@ are imported."
+          }
+        }
+      }
+    },
     "附件是「%@」（%@）的會議紀錄。": {
       "extractionState": "manual",
       "localizations": {
@@ -30082,7 +30184,41 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Attached are the notes for “%@” (%@)."
+            "value": "Attached are the notes of “%1$@” (%2$@)."
+          }
+        }
+      }
+    },
+    "附件是「%@」（%@）的逐字稿。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件是“%@”（%@）的逐字稿。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached is the transcript of “%1$@” (%2$@)."
+          }
+        }
+      }
+    },
+    "附件是「%@」（%@）的錄音。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附件是“%@”（%@）的录音。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attached is the recording of “%1$@” (%2$@)."
           }
         }
       }
