@@ -99,9 +99,9 @@ struct AccountChooser: View {
 
     private enum Row { case cloud, company, local }
 
-    /// 雲端還沒開放時沒有雲端那一列（R136.8）；彈窗、設定沒有「只用這台電腦」
+    /// 雲端還沒開放時雲端那一列照樣在、停用（R136.8）；彈窗、設定沒有「只用這台電腦」
     private var visibleRows: [Row] {
-        var rows: [Row] = CloudService.isAvailable ? [.cloud, .company] : [.company]
+        var rows: [Row] = [.cloud, .company]
         if mode == .onboarding { rows.append(.local) }
         return rows
     }
@@ -111,8 +111,16 @@ struct AccountChooser: View {
         switch row {
         case .cloud:
             AccountRow(symbol: "cloud", title: String(localized: "拾音雲端"),
-                       detail: String(localized: "分享會議給同事、雲端轉錄和整理。免費註冊。"), error: signIn.errors[.cloud]) {
-                signInButton(.cloud, title: String(localized: "登入或註冊"))
+                       detail: String(localized: "分享會議給同事、雲端轉錄和整理。免費註冊。"), error: signIn.errors[.cloud],
+                       enabled: CloudService.isAvailable) {
+                if CloudService.isAvailable {
+                    signInButton(.cloud, title: String(localized: "登入或註冊"))
+                } else {
+                    Button("即將推出") {}
+                        .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                        .disabled(true)
+                        .accessibilityHint("拾音雲端還沒開放")
+                }
             }
         case .company:
             AccountRow(symbol: "building.2", title: String(localized: "公司的伺服器"),
@@ -178,15 +186,18 @@ private struct AccountRow<Trailing: View, Below: View>: View {
     let title: String
     let detail: String
     let error: String?
+    /// 停用（雲端還沒開放，R136.8）：圖示和字變淡
+    let enabled: Bool
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var below: Below
 
-    init(symbol: String, title: String, detail: String, error: String?, @ViewBuilder trailing: () -> Trailing,
+    init(symbol: String, title: String, detail: String, error: String?, enabled: Bool = true, @ViewBuilder trailing: () -> Trailing,
          @ViewBuilder below: () -> Below = { EmptyView() }) {
         self.symbol = symbol
         self.title = title
         self.detail = detail
         self.error = error
+        self.enabled = enabled
         self.trailing = trailing()
         self.below = below()
     }
@@ -196,12 +207,14 @@ private struct AccountRow<Trailing: View, Below: View>: View {
             Image(systemName: symbol)
                 .font(.system(size: 20, weight: .light))
                 .frame(width: 28, height: 24)
+                .opacity(enabled ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(title).font(.system(size: 15, weight: .semibold))
                         Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                    .opacity(enabled ? 1 : 0.45)
                     Spacer(minLength: 8)
                     trailing
                 }
@@ -260,7 +273,9 @@ struct AccountSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             SheetHeader(title: String(localized: "帳號"),
-                        subtitle: String(localized: "拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。"),
+                        subtitle: CloudService.isAvailable
+                            ? String(localized: "拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。")
+                            : String(localized: "可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。"),
                         onClose: { signIn.cancel(); dismiss() }, escCloses: true)
             AccountChooser(mode: .prompt, signIn: signIn)
             HStack {

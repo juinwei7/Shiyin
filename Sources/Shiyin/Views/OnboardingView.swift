@@ -34,9 +34,9 @@ struct OnboardingView: View {
     init(startStep: Int = 0) { _step = State(initialValue: startStep) }
 
     /// 三步（R44.6、design §33.4、D111）：權限（開頭是原本歡迎頁的三句話）、整理工具（先問平常用哪個 AI）、開始（模型在背景下載）；
-    /// 拾音雲端開放時在整理工具前多一步「帳號」（R136.3、design §109.3）
+    /// 整理工具前一步「帳號」（R136.3、R136.8、design §109.3）：拾音雲端還沒開放時也有，雲端那一格停用
     private enum Page { case welcome, account, providers, done }
-    private let pages: [Page] = CloudService.isAvailable ? [.welcome, .account, .providers, .done] : [.welcome, .providers, .done]
+    private let pages: [Page] = [.welcome, .account, .providers, .done]
     private var titles: [String] {
         pages.map {
             switch $0 {
@@ -422,8 +422,8 @@ struct OnboardingView: View {
 
     private func finish() {
         hasCompletedOnboarding = true
-        // 引導裡已經有帳號那一步：之後不用再跳舊用戶的彈窗（R136.4）
-        if pages.contains(.account) { UserDefaults.standard.set(true, forKey: AppSettings.accountPromptShownKey) }
+        // 引導裡已經有帳號那一步：之後不用再跳舊用戶的彈窗（R136.4；雲端開放後沒看過的再跳一次，R136.8）
+        AppModel.markAccountPrompt()
         hasSeenGuide = true
         model.refreshEnvironment()
         openWindow(id: "guide")
