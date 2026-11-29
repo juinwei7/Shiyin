@@ -31,6 +31,9 @@ final class AccountSignIn {
                 // 使用者關掉登入的網頁
             } catch is CancellationError {
             } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
+            } catch let failure as EnterpriseServer.Failure {
+                // 登入雲端的過程中還沒有存著的帳號：錯誤用雲端的說法（不是「在公司外面要先連 VPN」）
+                if !Task.isCancelled { errors[target] = failure.text(cloud: target == .cloud) }
             } catch {
                 if !Task.isCancelled { errors[target] = error.localizedDescription }
             }

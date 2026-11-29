@@ -4819,6 +4819,23 @@
         }
       }
     },
+    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speakers are also recognized on the server, and voiceprints stay on this computer. Uses the glossary. If it can't connect it waits, or you can transcribe on this computer instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。连不上时会等，也可以改在这台电脑转录。"
+          }
+        }
+      }
+    },
     "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。": {
       "extractionState": "manual",
       "localizations": {

@@ -37,6 +37,11 @@ enum EnterpriseShares {
     /// 連結的密碼 4～64 個字（R137.1）
     nonisolated static func validPassword(_ text: String) -> Bool { (4...64).contains(text.count) }
 
+    /// X-Shiyin-Share-Password 的值：UTF-8 的百分比編碼，英數和 -._~ 不編碼（同 Windows 的 Uri.EscapeDataString，design §109.2）
+    nonisolated static func sharePasswordHeader(_ password: String) -> String {
+        password.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")) ?? ""
+    }
+
     /// 要帶的內容（R125.2）：會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定帶
     struct Contents: Codable, Equatable, Hashable {
         var audio = true
@@ -441,7 +446,8 @@ enum EnterpriseShares {
         var fullPath = path
         if let token = link.token { fullPath += (path.contains("?") ? "&" : "?") + "t=" + (token.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") }
         var headers = headers
-        if let password = link.password { headers["X-Shiyin-Share-Password"] = password }
+        // 密碼是 UTF-8 的百分比編碼（design §109.2）：標頭只能放 ASCII，中文密碼直接放會被伺服器讀成亂碼
+        if let password = link.password { headers["X-Shiyin-Share-Password"] = sharePasswordHeader(password) }
         if server.isSignedIn, let saved = server.savedURL, EnterpriseServer.sameServer(saved, link.server) {
             let (data, response) = try await server.call(method, fullPath, json: json, headers: headers, timeout: timeout, expireOnForbidden: false)
             return (data, response)

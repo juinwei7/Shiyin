@@ -16657,6 +16657,23 @@
         }
       }
     },
+    "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到拾音雲端整理，不會留著。錄音檔不會因為整理而送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到拾音云端整理，不会留着。录音文件不会因为整理而送出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When writing notes, answering questions or guessing speakers, the transcript text, your notes, the glossary and basic meeting details are sent to Shiyin Cloud and not kept. Recordings aren't sent for notes."
+          }
+        }
+      }
+    },
     "整理、提問、猜說話者時會把逐字稿文字、你的筆記、詞彙表和會議基本資料送到這台 Mac 上的服務（%@），不會離開電腦。錄音檔不會送出。": {
       "extractionState": "manual",
       "localizations": {
@@ -31290,6 +31307,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音会送到 %@（公司的服务器）转录，转完就删；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"
+          }
+        }
+      }
+    },
+    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識和聲紋在這台 Mac 上做，聲紋不會送出。會參考詞彙表。連不上時會等，也可以改在這台 Mac 轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音会送到拾音云端转录，转完就删，扣方案的云端转录分钟；说话者识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speaker recognition and voiceprints stay on this Mac, and voiceprints are never sent. Uses the glossary. If it can't connect it waits, or you can transcribe on this Mac instead."
           }
         }
       }

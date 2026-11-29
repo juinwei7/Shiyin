@@ -239,6 +239,9 @@ public sealed class EnterpriseShares(EnterpriseServer server)
 
     /// <summary>貼進「從連結匯入」的網址（R135、M§99.4）：Share 是已經知道是哪一場（shiyin://share、通知信的 /shares/&lt;id&gt;）；
     /// Token 不是 null 而 Share 是 null 時是網頁的 /s/&lt;代碼&gt;，要先問伺服器是哪一場（share-links）</summary>
+    /// <summary>X-Shiyin-Share-Password 的值：UTF-8 的百分比編碼，英數和 -._~ 不編碼（同 Mac 的 sharePasswordHeader，M§109.2）</summary>
+    public static string SharePasswordHeader(string password) => Uri.EscapeDataString(password);
+
     public sealed record PastedLink(Uri Server, ShareLink? Share, string? Token);
 
     /// <summary>在文字裡找第一個認得的分享網址（整段訊息貼進來也可以）；認不得是 null。規則同 Mac 的 parsePastedLink</summary>
@@ -452,7 +455,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         if (link.Token is { } token) full += (path.Contains('?') ? "&" : "?") + "t=" + Uri.EscapeDataString(token);
         // 密碼連結（R137.1、M§109.2）：帶密碼；分享者、名單上的人用自己的登入，伺服器不看密碼
         if (link.Password is { } password)
-            headers = new Dictionary<string, string>(headers ?? new Dictionary<string, string>()) { ["X-Shiyin-Share-Password"] = password };
+            headers = new Dictionary<string, string>(headers ?? new Dictionary<string, string>()) { ["X-Shiyin-Share-Password"] = SharePasswordHeader(password) };
         if (server.IsSignedIn && server.SavedUrl is { } saved && EnterpriseServer.SameServer(saved, link.Server))
             return await server.CallRaw(method, full, json is null ? null : JsonContent(json), headers, timeout, cancel, expireOnForbidden: false);
         using var request = new HttpRequestMessage(method, new Uri(link.Server, full));

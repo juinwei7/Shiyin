@@ -177,7 +177,11 @@ final class EnterpriseServer {
         case quotaExceeded(Quota)
         case cancelled
 
-        var errorDescription: String? {
+        var errorDescription: String? { text(cloud: EnterpriseServer.isCloud) }
+
+        /// cloud：用雲端的說法（登入雲端的過程中還沒有存著的帳號，不能看 isCloud）
+        func text(cloud: Bool) -> String {
+            func named(_ company: @autoclosure () -> String, cloud cloudText: @autoclosure () -> String) -> String { cloud ? cloudText() : company() }
             switch self {
             case .invalidURL: return String(localized: "網址不對：要以 https:// 開頭，例如 https://shiyin.example.com")
             case .notShiyin: return String(localized: "這個網址不是拾音的企業伺服器")
@@ -418,6 +422,12 @@ final class EnterpriseServer {
         cloudAccount = parsed
     }
 
+    /// 送給雲端的請求要帶的工作區（使用者選過才帶；公司的伺服器不帶）
+    var workspaceHeaders: [String: String] {
+        guard account?.cloud == true, let id = UserDefaults.standard.string(forKey: CloudService.workspaceKey) else { return [:] }
+        return ["X-Shiyin-Workspace": id]
+    }
+
     /// 換工作區（個人、團隊）：之後的請求算在那裡
     func selectWorkspace(_ id: String) async {
         UserDefaults.standard.set(id, forKey: CloudService.workspaceKey)
@@ -541,7 +551,7 @@ final class EnterpriseServer {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             Self.addLanguage(&request)
             // 雲端：算在使用者選的工作區（design §109.2）
-            let workspace = account?.cloud == true ? UserDefaults.standard.string(forKey: CloudService.workspaceKey) : nil
+            let workspace = workspaceHeaders["X-Shiyin-Workspace"]
             if let workspace { request.setValue(workspace, forHTTPHeaderField: "X-Shiyin-Workspace") }
             for (name, value) in headers { request.setValue(value, forHTTPHeaderField: name) }
             if let json {

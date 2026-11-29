@@ -55,7 +55,7 @@ public sealed partial class EnterpriseTests
         async Task<bool> RejectPassword(HttpListenerContext c, FakeShare share)
         {
             // HttpListener 照 Latin-1 讀標頭：app 送的是 UTF-8 的位元組（中文的密碼），換回來再比
-            var given = c.Request.Headers["X-Shiyin-Share-Password"] is { } raw ? Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(raw)) : null;
+            var given = c.Request.Headers["X-Shiyin-Share-Password"] is { } raw ? Uri.UnescapeDataString(raw) : null;   // UTF-8 的百分比編碼（M§109.2）
             lock (SharePasswords) SharePasswords.Add(given);
             if (share.LinkAccess != "password") return false;
             if (given is null) { await Error(c, 403, "password_required", "這個連結要密碼"); return true; }
