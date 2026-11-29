@@ -999,39 +999,115 @@ public sealed class AskTab
     }
 
     /// <summary>
-    /// 一組問答：問題、回答、出處（時間點，跨會議時加上會議名稱）。問所有會議（meetingOf 有給）時回答上方一行「用哪些詞找到幾場會議」（R133.1）：
-    /// meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場
+    /// 一組問答（R139、M§111）：問題、結論、重點（右邊的 ①②）、來源（跨會議照會議分組，同一段原文只列一次）；
+    /// 問所有會議（meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）：meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場
     /// </summary>
     public static FrameworkElement QuestionCard(Data.QuestionRecord record, Func<long, string?>? meetingTitle, Action<string> onCitation, Action<long, string>? onMeetingCitation,
         Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null)
     {
         // 問答是會議內容，跟著文字大小（R59.2）
-        var panel = Ui.Column(8, Ui.Text(record.Question, Ui.C(14), bold: true, select: true));
-        var decoded = AskPrompt.Answer.Decode(record.Answer);
-        // 問所有會議：用哪些詞找到哪幾場（R133.1）；沒存關鍵詞的舊問答、單場的提問不顯示
-        if (decoded is { Keywords: { Count: > 0 } keywords } && record.MeetingId is null && meetingOf is not null)
-            panel.Children.Add(SearchTrail(keywords, decoded.MeetingIds ?? [], meetingOf, openMeeting));
-        if (decoded is { } answer)
+        var panel = Ui.Column(10, Ui.Text(record.Question, Ui.C(14), bold: true, select: true));
+        if (AskPrompt.Answer.Decode(record.Answer) is { } answer)
         {
-            panel.Children.Add(Ui.Text(answer.Text.Replace("**", ""), Ui.C(14), color: answer.Found ? null : Ui.Secondary, select: true));
-            foreach (var c in answer.Citations)
+            var content = new AskAnswerContent(answer, meetingTitle, id => meetingOf?.Invoke(id)?.MeetingDate);
+            void Open(AskAnswerContent.Source source)
             {
+                var c = source.Citation;
+                if (c.Time.Length == 0) return;
+                if (c.MeetingId is long m && onMeetingCitation is not null) onMeetingCitation(m, c.Time); else onCitation(c.Time);
+            }
+            // 結論（回答常用 **粗體**，畫面上拿掉記號）
+            if (content.Conclusion.Length > 0)
+                panel.Children.Add(Ui.Text(content.Conclusion.Replace("**", ""), Ui.C(14), color: answer.Found ? null : Ui.Secondary, select: true));
+            if (content.Points.Count > 0) panel.Children.Add(PointsView(content, Open));
+            if (content.Note.Length > 0) panel.Children.Add(Ui.Text(content.Note.Replace("**", ""), Ui.C(14), select: true));
+            if (content.Groups.Count > 0) panel.Children.Add(SourcesView(content, Open, openMeeting));
+            // 問所有會議：用哪些詞、哪段期間找到哪幾場（R133.1、R139.4）；沒存關鍵詞的舊問答、單場的提問不顯示
+            if (record.MeetingId is null && meetingOf is not null && answer.Keywords is { } keywords && (keywords.Count > 0 || answer.DateFrom is not null))
+                panel.Children.Add(SearchTrail(keywords, answer.MeetingIds ?? [], meetingOf, openMeeting, answer.DateFrom, answer.DateTo));
+        }
+        return Ui.Tinted(new Border { Child = panel, Padding = new Thickness(14), CornerRadius = new CornerRadius(10) }, Ui.Subtle);
+    }
+
+    static TextBlock SectionTitle(string title)
+    {
+        var text = Ui.Text(title, Ui.C(13), color: Ui.Secondary);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHeadingLevel(text, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level3);
+        return text;
+    }
+
+    /// <summary>來源的序號按鈕（①）：灰色，點了同點那個來源</summary>
+    static FrameworkElement NumberLink(AskAnswerContent.Source source, Action<AskAnswerContent.Source> open, string? label = null)
+    {
+        var link = Ui.Link(label ?? AskAnswerContent.Circled(source.Number), () => open(source));
+        Ui.SetTimeActive(link, false);   // 灰色（R127.4）；對比主題時照平台的超連結顏色
+        link.FontSize = Ui.C(13);
+        var c = source.Citation;
+        ToolTipService.SetToolTip(link, c.Time.Length == 0 ? L.T("出自這場會議的參考文件")
+            : c.MeetingId is null ? L.F("從 %@ 開始播放", c.Time) : L.F("打開這場會議，從 %@ 開始", c.Time));
+        return link;
+    }
+
+    /// <summary>重點：「•」、一句話、右邊依據的來源序號</summary>
+    static FrameworkElement PointsView(AskAnswerContent content, Action<AskAnswerContent.Source> open)
+    {
+        var column = Ui.Column(5, SectionTitle(L.T("重點")));
+        foreach (var point in content.Points)
+        {
+            var grid = new Grid { ColumnSpacing = 6 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var bullet = Ui.Text("•", Ui.C(14), color: Ui.Secondary);   // l10n-skip
+            var text = Ui.Text(point.Text.Replace("**", ""), Ui.C(14), select: true);
+            var numbers = Ui.Row(2, [.. point.Sources.Select(content.SourceOf).OfType<AskAnswerContent.Source>().Select(s => NumberLink(s, open))]);
+            numbers.Margin = new Thickness(10, 0, 0, 0);
+            Grid.SetColumn(text, 1);
+            Grid.SetColumn(numbers, 2);
+            grid.Children.Add(bullet);
+            grid.Children.Add(text);
+            grid.Children.Add(numbers);
+            column.Children.Add(grid);
+        }
+        return column;
+    }
+
+    /// <summary>來源：跨會議照會議分組（會議名字和日期，點了打開那場），下面每個「① 時間 原文」，點了跳到那一刻</summary>
+    static FrameworkElement SourcesView(AskAnswerContent content, Action<AskAnswerContent.Source> open, Action<long>? openMeeting)
+    {
+        var column = Ui.Column(8, SectionTitle(L.T("來源")));
+        foreach (var group in content.Groups)
+        {
+            var block = Ui.Column(4);
+            if (group.MeetingId is long id)
+            {
+                var title = Ui.Text(group.Title, Ui.C(13), wrap: false);
+                var header = group.Date.Length > 0 ? Ui.Row(0, title, Ui.Text(" · " + group.Date, Ui.C(13), color: Ui.Secondary, wrap: false)) : (FrameworkElement)title;   // l10n-skip
+                var link = Ui.PlainLink(new HyperlinkButton { Content = Ui.FollowForeground(header), Padding = new Thickness(0) });
+                ToolTipService.SetToolTip(link, L.T("打開這場會議"));
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(link, $"{group.Title} {group.Date}");
+                link.Click += (_, _) => openMeeting?.Invoke(id);
+                block.Children.Add(link);
+            }
+            foreach (var source in group.Sources)
+            {
+                var c = source.Citation;
+                FrameworkElement lead;
                 if (c.Time.Length == 0)
                 {
                     // 參考文件的出處（M§39.3）：沒有錄音的時間點，quote 開頭寫了文件名稱和頁數
                     var clip = new SymbolIcon(Symbol.Attach) { Foreground = Ui.Secondary };
                     ToolTipService.SetToolTip(clip, L.T("出自這場會議的參考文件"));
-                    panel.Children.Add(Ui.Split(clip, Ui.Text(c.Quote, Ui.C(13), color: Ui.Secondary, maxLines: 2), 8));
-                    continue;
+                    lead = Ui.Row(4, clip, Ui.Text(AskAnswerContent.Circled(source.Number), Ui.C(13), color: Ui.Secondary, wrap: false));
                 }
-                var label = c.MeetingId is long mid && onMeetingCitation is not null ? $"{meetingTitle?.Invoke(mid) ?? L.T("會議")} {c.Time}" : c.Time;
-                var link = Ui.Link(label, () => { if (c.MeetingId is long m && onMeetingCitation is not null) onMeetingCitation(m, c.Time); else onCitation(c.Time); });
-                Ui.SetTimeActive(link, false);   // 時間點一律灰色（R127.4）；對比主題時照平台的超連結顏色
-                link.FontSize = Ui.C(14);
-                panel.Children.Add(Ui.Split(link, Ui.Text(c.Quote, Ui.C(13), color: Ui.Secondary, maxLines: 2), 8));
+                else lead = NumberLink(source, open, $"{AskAnswerContent.Circled(source.Number)} {c.Time}");
+                var row = Ui.Split(lead, Ui.Text(c.Quote, Ui.C(13), color: Ui.Secondary, maxLines: 2), 8);
+                if (group.MeetingId is not null) row.Margin = new Thickness(12, 0, 0, 0);
+                block.Children.Add(row);
             }
+            column.Children.Add(block);
         }
-        return Ui.Tinted(new Border { Child = panel, Padding = new Thickness(14), CornerRadius = new CornerRadius(10) }, Ui.Subtle);
+        return column;
     }
 
     /// <summary>「「A」「B」」（英文 “A”, “B”）；最多列 5 個，多的寫「等 N 個詞」（同 Mac 的 SearchTrail.wordList）</summary>
@@ -1045,9 +1121,13 @@ public sealed class AskTab
     /// 問所有會議的回答上方（R133.1、M§107，同 Mac 的 SearchTrail）：灰字「用「A」「B」找到 N 場會議」，「N 場會議」可以點，在下面展開這幾場（日期、標題，點了打開那場的紀錄）。
     /// 已經刪掉、在垃圾桶的不算；找不到時「用…找過，沒有相關的會議」；當時找到的後來都刪了「用…找到的會議都已經刪除」
     /// </summary>
-    static FrameworkElement SearchTrail(IReadOnlyList<string> keywords, IReadOnlyList<long> meetingIds, Func<long, Meeting?> meetingOf, Action<long>? openMeeting)
+    static FrameworkElement SearchTrail(IReadOnlyList<string> keywords, IReadOnlyList<long> meetingIds, Func<long, Meeting?> meetingOf, Action<long>? openMeeting,
+        string? dateFrom = null, string? dateTo = null)
     {
-        var words = WordList(keywords);
+        // 「2026-11-16～2026-11-22 和「A」「B」」：日期範圍接關鍵詞（R139.4，同 Mac 的 SearchTrail.basis）；中文的日期前後空一格
+        var range = dateFrom is null ? null : dateTo is null || dateTo == dateFrom ? dateFrom : $"{dateFrom}～{dateTo}";   // l10n-skip
+        var words = string.Join(MeetingLanguages.Ui("和", " and "),
+            new[] { range is null ? null : MeetingLanguages.Ui($" {range} ", range), keywords.Count > 0 ? WordList(keywords) : null }.OfType<string>());
         var rows = meetingIds.Select(meetingOf).OfType<Meeting>().Where(m => m.DeletedAt is null).ToList();
         if (rows.Count == 0)
             return Ui.Text(meetingIds.Count == 0 ? L.F("用%@找過，沒有相關的會議", words) : L.F("用%@找到的會議都已經刪除", words), Ui.C(13), color: Ui.Secondary);

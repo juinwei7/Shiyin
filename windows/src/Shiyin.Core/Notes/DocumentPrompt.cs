@@ -146,12 +146,12 @@ public static class DocumentPrompt
         17. 固有名詞や人名の正しい表記が文書で確認できる場合はそれに従い、reviewItems に入れなくてよい（ルール 2 の例外）。
         """);
 
-    /// <summary>對一場會議提問：第 5 條</summary>
-    public static string AskRule(MeetingLanguage language) => language.Prompt("""
-        5. 「會議參考資料」是會議中一起討論的文件，也可以用來回答，但要說清楚是會議中說的，還是只有文件裡寫的。根據文件的重點放進 citations 時，time 填空字串，quote 開頭寫出處，例如「《報價單》第 3 頁：…」。
-        """, """
-        5. The "Reference documents" were discussed in the meeting and can also be used to answer, but make clear whether something was said in the meeting or is only written in a document. For a point based on a document, add a citation with "time" as an empty string and "quote" starting with the source, for example "Quote, p. 3: …".
-        """, """
-        5. 「会議の参考資料」は会議で一緒に検討された文書で、回答に使ってもよいが、会議で話されたことか、文書に書いてあるだけのことかを区別すること。文書にもとづく要点を citations に入れるときは、time を空文字列にし、quote の先頭に出典を書く（例：「『見積書』3 ページ：…」）。
+    /// <summary>對一場會議提問：n 是規則的編號，接在提問規則的後面（M§111）</summary>
+    public static string AskRule(MeetingLanguage language, int n) => language.Prompt($"""
+        {n}. 「會議參考資料」是會議中一起討論的文件，也可以用來回答，但要說清楚是會議中說的，還是只有文件裡寫的。根據文件的重點放進 citations 時，time 填空字串，quote 開頭寫出處，例如「《報價單》第 3 頁：…」。
+        """, $"""
+        {n}. The "Reference documents" were discussed in the meeting and can also be used to answer, but make clear whether something was said in the meeting or is only written in a document. For a point based on a document, add a citation with "time" as an empty string and "quote" starting with the source, for example "Quote, p. 3: …".
+        """, $"""
+        {n}. 「会議の参考資料」は会議で一緒に検討された文書で、回答に使ってもよいが、会議で話されたことか、文書に書いてあるだけのことかを区別すること。文書にもとづく要点を citations に入れるときは、time を空文字列にし、quote の先頭に出典を書く（例：「『見積書』3 ページ：…」）。
         """);
 }
