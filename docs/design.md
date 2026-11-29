@@ -4006,6 +4006,39 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 驗證：Mac DEBUG 接假的雲端：引導的帳號那一步（三列、登入、轉錄選單、登出）、舊用戶的彈窗（跳一次、不再跳、公司登入的人不跳）、設定的帳號頁（方案、用量、工作區）、額度用完（轉錄停著等＋兩個按鈕、整理失敗的字、沒有登出）、分享的密碼連結（建立、改密碼、從連結匯入要密碼、猜錯）、只能看（分享視窗的開關、與我分享和從連結匯入換成「在網頁上看」）；接本機的公司伺服器照舊（公司版的名稱、沒有雲端的東西）。Windows 同樣的流程（design-windows §11.67）。
 
 
+## 110. 詞彙頁：清單為主（R138）
+
+Windows 的做法在 design-windows §11.68。取代 §103 的頁面排法（入口、設定頁、DEBUG 照舊）。
+
+- `GlossaryPage`：不再用 `Form`。`ScrollView` 裡最寬 760、靠左，左右內距 28、上 24。由上而下：
+  - 頁首：`Text("詞彙")`（`contentTitleFont(26)`、header）、`Spacer`、灰字「N 個詞」、`FloatingMenuDropdown`（`ellipsis`、不放 chevron，名字「更多」）：從檔案匯入…、匯出…（看著群組時「匯出「X」…」，沒有詞時停用）；看著群組時多分隔線、重新命名群組…、刪除群組…（紅）。下面一行說明（`.callout`、secondary）：`GlossaryPage.description` 改短成「系統名、產品名、人名的正確寫法。轉錄時當成提示，整理時也會參考。」（設定頁的入口共用）。視窗標題「詞彙」。
+  - 找或新增的框（`GlossaryFindField`）：`sheetFieldBox`（§80 的輸入框：`primary` 4% 底、25% 框、焦點 75%），左邊 `magnifyingglass`，`TextField(axis: .vertical)`、`lineLimit(1...4)`（貼上好幾行時保留換行），提示字「找詞，或打新的詞按 Return 加入」。字就是 `query`：清單照它篩選（跟原本的搜尋一樣，不分大小寫的包含）。Return（`onSubmit`）：`AppModel.splitTerms(text)`（同 `addTerms` 切詞的規則）裡已經有的跳過，有新的就 `addTerms(新的, group:)`、清空框、選到新加的第一個並捲過去；全部都已經有時不加、清空框、選到第一個並捲過去、提示「已經有「X」」（`noticeMessage`）。框下面一行（框裡有字時才有，`.caption`、secondary）：只有新的「按 Return 加入「X」」或「按 Return 加入 N 個詞」，有已經有的再接「（已經有 K 個，會跳過）」，全部都有「已經有「X」，按 Return 選到它」。Esc 清空框。⌘F 讓框拿到焦點（同 §103）。
+  - 群組那一排（`GlossaryToolbar`）：有群組時 `chip` 全部、未分類、每個群組（同 §100.3 的膠囊、右鍵照舊），最後一顆「＋」（`plus`，15 pt light、灰色，滑過淡底，說明「新增群組…」）；沒有群組時是 borderless 的「新增群組…」。右邊排序的 `FloatingMenuDropdown`（字寫目前的排序，不加底）。原本選到群組時下一行的「X・N 個詞 重新命名… 刪除群組…」拿掉（在膠囊的右鍵和頁首的「⋯」）。
+  - 選了兩個以上時這一排換成：「已選 N 個」、`FloatingMenuDropdown`「加到群組」、看著群組時「從「X」移出」、紅字「刪除…」、「取消」（同 Esc）。
+  - 建議加入（有的時候）：卡片（`Color.cardFill`、`cardStroke`、圓角 12，同 §101 的紀錄卡片），小標題「建議加入」和原本那句說明，每列詞、灰字來源、右邊「忽略」「加入」。
+  - 清單：一張卡片（同上），每列高 34、左右內距 12，列和列之間 `Divider`（左邊縮 12）。列：詞（`.body`）、`Spacer`、群組名（灰字、`.callout`，好幾個用「、」接）、滑過或選到時 `FloatingMenuButton`（內容同右鍵）。選到的列 `primary` 11% 圓角 8 的底（同側欄），滑過 6%。沒有詞：卡片外一行灰字「還沒有詞彙。在上面的框打字按 Return 加入；用詞修正時勾選「加進詞彙表」也會加到這裡。」；篩選後沒有：「沒有含「X」的詞彙」（框下面那一行已經說按 Return 會加入）；這一組沒有：「這一組還沒有詞彙」。
+  - 公司的詞彙（`DisclosureGroup`，同現在）、轉錄提示（同現在）在清單下面。
+- 選取（`@State selection: Set<Int64>`、`anchor: Int64?`）：點一列（`onTapGesture`，這裡不是側欄的 List，§77 的坑不適用）讀 `NSApp.currentEvent`：`clickCount == 2` 就地改；⌘ 加入或拿掉；⇧ 從 anchor 選到這列（照目前列出的順序）；其他只選這一列。就地改：同現在（`TextField` 加 `sheetFieldBox(compact: true)`、Return 存、Esc 取消、改成已有的詞時合併）。
+- 鍵盤：清單（`focusable()`、`focusEffectDisabled()`，點一列時拿到焦點）：↑↓（`onKeyPress`）換選取（⇧ 加選）、Return 就地改（只選一個時）、Delete／⌘⌫（`onDeleteCommand`）刪除（一個直接刪，同原本的垃圾桶；好幾個要確認）、⌘A 選全部列出的、Esc 取消選取。
+- 右鍵、「⋯」：右鍵的那一列在選取裡而且選了好幾個時是整組的選單：加到群組 ›、從「X」移出（看著群組時）、分隔線、刪除 N 個…（紅）；不然是那一列的選單（同現在：重新命名…、加到群組 ›、從「X」移出、刪除）。
+- 確認：刪除好幾個（「刪除 N 個詞彙？」「刪掉的詞不能復原。」「刪除」）、刪除群組（同現在的字）改成 `ConfirmRequest`／`ConfirmSheet`（§80），不用 `confirmationDialog`。
+- DEBUG：`glossaryselect <詞,…>`（選這幾個詞）、`glossaryfind <字>`（在框裡打字）、`glossaryfindsubmit`（按 Return）；`state` 的 `glossary` 多 `selection`、`find`、`findHint`。`dropdown 更多`、`dropdown 加到群組` 打開那兩個選單。
+- 驗證：DEBUG 版（暫存資料，`seedfixtures` 加 30 個以上的詞、兩個群組）960 寬、1280 寬，淺色、深色、英文截圖；框裡打已有的、新的、好幾個（混合）的詞看那一行字、按 Return 的結果；選一個、⌘ 選、⇧ 選，看「已選 N 個」那一排；右鍵單一、多選；Delete 一個、好幾個（確認彈窗）。
+
+## 111. 問會議的回答：結論、重點、來源（R139，D224）
+
+Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸出格式、提示詞、畫面。
+
+- 輸出格式（`AskPrompt`）：`meetingSchema`、`allSchema` 多 `points`（必填）：`[{"text": string, "sources": [integer]}]`。`answer` 改成結論（一兩句、不列點）；`points` 是重點（每點一句，最多 6 點），`sources` 是這一點依據的 `citations` 的序號（從 1 開始）。`Answer` 多 `points: [Point]?`（舊的存檔沒有 → nil），解碼時 `sources` 超出範圍的丟掉。
+- 提示詞（中文、英文、日文三份，`meetingSystem`、`allSystem`）的規則改成：1. 只用提供的內容（同現在）；2. answer 是一兩句直接回答的結論，不列點、不寫會議編號；3. points 每點一句（中文 40 字以內）、最多 6 點、sources 寫依據的 citations 序號，答案很簡單時可以是空的；4. citations 同現在（跨會議的 meetingId 只放在 citations，回答文字裡提到會議寫標題或日期）；5. 問題有時間範圍（上週、昨天、這個月…）時照提供的今天日期算，回答寫出實際的日期範圍，那段期間沒有會議就直接說；6. 用提問的語言回答。
+- 今天的日期：`meetingPrompt`、`allPrompt` 最前面一行「今天：2026-11-29（星期日）」（`AskPrompt.today(_ date: Date, language:)`，用會議語言的日期寫法；標準答案用 fixtures 固定的日期）。
+- 照日期找會議（R139.3）：`keywordsSchema` 多 `dateFrom`、`dateTo`（`YYYY-MM-DD` 或空字串，選填），`keywordsSystem` 多一條：問題有時間範圍時照今天的日期填，沒有就空字串；`keywordsPrompt` 也帶今天的日期。`askAll` 找會議時：有日期範圍就先放那段期間的會議（照日期新到舊，最多同現在的場數上限），再補關鍵字命中的；只有日期範圍、沒有關鍵字命中時照樣回答（送那幾場的摘要、決議、待辦）。
+- 畫面（`QuestionView`）：問題（粗體，同現在）；結論（`.body`，行內 Markdown）；有重點時小標題「重點」（`.callout`、secondary）和列點（`•` 加懸掛縮排，每點後面接灰色的 `①②`，是 `citations` 的序號，點了同點那個來源）；有來源時小標題「來源」：跨會議照 `meetingId` 分組（出現的順序），每組一列會議名字和日期（borderless，點了 `reveal`），下面每個來源「① 12:30 原文」（序號、時間是按鈕，點了打開那場、跳到那一刻；單場的點了播放）；同一個（會議、時間、原文）只列一次，序號用第一次出現的。`SearchTrail`（§107）移到回答最下面。舊的回答（`points == nil`）：`answer` 照行切，「- 」開頭的排成列點，「【會議 N】」「會議 N」（N 是這題的 `meetingIds` 裡的）換成那場的標題；來源照新的分組。
+- 範圍的 `Picker`（`AskAllView`）：分段控制不用青瓷綠（不吃到 app 的 `tint`，用系統預設的灰色選取）。
+- 標準答案：`prompts/` 的提問提示詞、`schemas/formats.json` 重跑 `dump-golden`；`expected/llm/mac-requests.jsonl` 用 `fake-llm-server.py` 重錄四種 API；Windows 改到測試通過。
+- DEBUG：`askall`、`questions` 照舊；`-debugToday 2026-11-29` 固定今天（驗證日期範圍）。
+- 驗證：DEBUG 版接 `fake-llm-server.py`（回新格式的答案）看三段的畫面、點序號和來源；接真的整理工具（使用者的 Claude Code 帳號或 API，問過再用）問「上週要做啥」「寄信的機制最後怎麼決定的」各一次，看結論、重點、日期範圍；舊的問答照舊顯示。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4176,3 +4209,4 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 | D221 | 403 只有 `kind: forbidden` 才當成登入失效（§109.2） | 雲端的額度用完、密碼不對也用 403：照舊一律登出會把付費的使用者登出；改用別的狀態碼（402）跟伺服器專案已經寫好的規格不一樣 |
 | D222 | 會議頁的翻譯存在 `translations/` 的 JSON，不進資料庫（§106.6） | 存進資料庫：要 migration，Windows 跟著改 schema、標準答案、`.shiyin` 的格式都要動，可是只有 Mac 會用；翻譯隨時可以在本機重新產生，丟了也只是再等一次 |
 | D223 | 字幕另開一個視窗，不放在錄音島（§106.5） | 放進錄音島：島在螢幕上方正中間、高度跟著瀏海，放兩三行字會擋住選單列和視訊畫面上方的人臉；字幕習慣放在下方，還要能拖到別的地方、調大小 |
+| D224 | 問會議的回答改成結構化的 answer＋points＋citations（§111） | 照舊一段文字、畫面去解析列點：模型的寫法不一定（有時候「1.」、有時候「•」、會議編號的寫法也不同），解析常常出錯，序號也對不上來源；讓模型自己分段、用序號指到來源最穩 |
