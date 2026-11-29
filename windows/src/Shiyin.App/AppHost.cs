@@ -6,6 +6,7 @@ using Shiyin.Data;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
+using Shiyin.Notes;
 using Shiyin.Platform;
 using Shiyin.Services;
 using Shiyin.Services.Capture;
@@ -128,6 +129,8 @@ public sealed class AppHost
         };
         // 錯誤訊息、整理工具的名稱照登入的是哪一種寫（R136.9）
         ServerNames.IsCloud = () => Enterprise.IsCloud;
+        // DEBUG 的 --set debugToday=2026-11-29：固定提問的「今天」（驗證日期範圍，M§111，同 Mac 的 -debugToday）
+        if (Debug && Settings.String("debugToday") is { } fixedToday && DateText.Date(fixedToday) is not null) AskPrompt.Today = () => fixedToday;
         Llm = new LLMClient(Keys, Tools, runner, Http) { CompatibleBaseUrl = () => Settings.CompatibleBaseUrl, Enterprise = Enterprise };
         Settings.EnterpriseSignedIn = () => Enterprise.IsSignedIn;
         Settings.EnterpriseHasModels = () => Enterprise.Account?.Llm == true;

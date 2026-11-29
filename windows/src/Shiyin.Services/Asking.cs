@@ -63,10 +63,10 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         var names = db.Speakers(id).ToDictionary(s => s.Idx, s => s.Name);
         var lines = db.Segments(id).Select(s => Line(s, names, language)).ToList();
         var history = db.Questions(id).TakeLast(3)
-            .Select(q => AskPrompt.Answer.Decode(q.Answer) is { } a ? (q.Question, a.Text) : default)
+            .Select(q => AskPrompt.Answer.Decode(q.Answer) is { } a ? (q.Question, AskPrompt.HistoryText(a)) : default)
             .Where(h => h.Question is not null).ToList();
         var documents = db.Documents(id).Select(DocumentText.From).ToList();
-        var prompt = AskPrompt.MeetingPrompt(meeting, meeting.DecodedNotes, lines, history, question, documents);
+        var prompt = AskPrompt.MeetingPrompt(meeting, meeting.DecodedNotes, lines, history, question, AskPrompt.Today(), documents);
         var json = await llm.GenerateJson(provider, model, AskPrompt.MeetingSystem(language, documents.Count > 0), prompt, AskPrompt.MeetingFormat, cancel);
         var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
         var record = new QuestionRecord
@@ -85,22 +85,33 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         question = question.Trim();
         var (provider, model) = (settings.Provider, settings.Model);
         var language = MeetingLanguages.Interface;
+        var today = AskPrompt.Today();
         phase?.Invoke(new AskPhase.Keywords());
-        var keywordsJson = await llm.GenerateJson(provider, model, AskPrompt.KeywordsSystem(language), AskPrompt.KeywordsPrompt(language, question),
+        // 1. 抽關鍵詞；問題有時間範圍時也抽日期（R139.3）
+        var keywordsJson = await llm.GenerateJson(provider, model, AskPrompt.KeywordsSystem(language), AskPrompt.KeywordsPrompt(language, question, today),
             AskPrompt.KeywordsFormat, cancel);
-        var keywords = ParseKeywords(keywordsJson, provider).Select(k => k.Trim()).Where(k => SwiftText.Count(k) >= 2).ToList();
+        var (rawKeywords, dateFrom, dateTo) = ParseKeywords(keywordsJson, provider);
+        var keywords = rawKeywords.Select(k => k.Trim()).Where(k => SwiftText.Count(k) >= 2).ToList();
+        var range = AskPrompt.DateRange(dateFrom, dateTo);
         cancel.ThrowIfCancellationRequested();
-        var blocks = Blocks(keywords, scope, folder);
+        // 2. 那段期間的會議和全文搜尋，挑會議和片段
+        var blocks = Blocks(keywords, scope, folder, range);
         phase?.Invoke(new AskPhase.Answering(keywords, blocks.Count));
         AskPrompt.Answer answer;
         if (blocks.Count == 0)
-            answer = new AskPrompt.Answer(L.T("找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。"), false, [], keywords, []);
+            answer = new AskPrompt.Answer(range is { } r ? L.F("%@～%@ 沒有會議，也找不到跟這個問題有關的會議。", r.From, r.To)
+                                                        : L.T("找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。"),
+                false, [], keywords, [], DateFrom: range?.From, DateTo: range?.To);
         else
         {
-            var json = await llm.GenerateJson(provider, model, AskPrompt.AllSystem(language), AskPrompt.AllPrompt(language, blocks, question),
+            // 3. 回答
+            var json = await llm.GenerateJson(provider, model, AskPrompt.AllSystem(language), AskPrompt.AllPrompt(language, blocks, question, today),
                 AskPrompt.AllFormat, cancel);
             var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
-            answer = AskPrompt.Validate(raw, blocks.Select(b => b.Id).ToHashSet()) with { Keywords = keywords, MeetingIds = blocks.Select(b => b.Id).ToList() };
+            answer = AskPrompt.Validate(raw, blocks.Select(b => b.Id).ToHashSet()) with
+            {
+                Keywords = keywords, MeetingIds = blocks.Select(b => b.Id).ToList(), DateFrom = range?.From, DateTo = range?.To,
+            };
         }
         var record = new QuestionRecord { MeetingId = null, Scope = scope.Code(), Question = question, Answer = answer.JsonString(), Provider = provider.Code() };
         cancel.ThrowIfCancellationRequested();
@@ -109,12 +120,14 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         return record;
     }
 
-    static List<string> ParseKeywords(string json, LLMProvider provider)
+    static (List<string> Keywords, string? DateFrom, string? DateTo) ParseKeywords(string json, LLMProvider provider)
     {
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(json);
-            return doc.RootElement.GetProperty("keywords").EnumerateArray().Select(e => e.GetString() ?? "").ToList();
+            var root = doc.RootElement;
+            string? Text(string key) => root.TryGetProperty(key, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+            return (root.GetProperty("keywords").EnumerateArray().Select(e => e.GetString() ?? "").ToList(), Text("dateFrom"), Text("dateTo"));
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
         {
@@ -122,22 +135,33 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         }
     }
 
-    /// <summary>用每個關鍵詞搜尋，依命中數、日期挑最多 8 場會議；每場帶摘要、決議和命中的段落（前後各一段），總長 40,000 字以內</summary>
-    public List<AskPrompt.MeetingBlock> Blocks(IReadOnlyList<string> keywords, AskScope scope, long? folder)
+    /// <summary>問題有時間範圍（R139.3）時那段期間的會議排前面（新到舊），再補用每個關鍵詞搜尋、依命中數和日期挑的；最多 8 場。
+    /// 每場帶摘要、決議、待辦和命中的段落（前後各一段），總長 40,000 字以內（同 Mac）</summary>
+    public List<AskPrompt.MeetingBlock> Blocks(IReadOnlyList<string> keywords, AskScope scope, long? folder, (string From, string To)? range = null)
     {
         var hits = new Dictionary<long, List<SearchHit>>();
         foreach (var keyword in keywords)
             foreach (var hit in db.Search(keyword, 300))
                 (hits.TryGetValue(hit.MeetingId, out var list) ? list : hits[hit.MeetingId] = []).Add(hit);
         var cutoff = DateText.String(DateOnly.FromDateTime(DateTime.Now.AddDays(-30)));
-        var candidates = hits.Select(p => (Meeting: db.Meeting(p.Key), Hits: p.Value))
-            .Where(c => c.Meeting is { DeletedAt: null } m && scope switch
-            {
-                AskScope.Folder => folder is not null && m.FolderId == folder,
-                AskScope.Recent => string.CompareOrdinal(m.MeetingDate, cutoff) >= 0,
-                _ => true,
-            })
+        bool InScope(Meeting? m) => m is { DeletedAt: null } && scope switch
+        {
+            AskScope.Folder => folder is not null && m.FolderId == folder,
+            AskScope.Recent => string.CompareOrdinal(m.MeetingDate, cutoff) >= 0,
+            _ => true,
+        };
+        var searched = hits.Select(p => (Meeting: db.Meeting(p.Key), Hits: p.Value))
+            .Where(c => InScope(c.Meeting))
             .OrderByDescending(c => c.Hits.Count).ThenByDescending(c => c.Meeting!.MeetingDate, StringComparer.Ordinal).ToList();
+        var candidates = new List<(Meeting? Meeting, List<SearchHit> Hits)>();
+        if (range is { } r)
+            candidates = db.MeetingRows()
+                .Where(row => string.CompareOrdinal(row.Meeting.MeetingDate, r.From) >= 0 && string.CompareOrdinal(row.Meeting.MeetingDate, r.To) <= 0)
+                .Select(row => db.Meeting(row.Id)).Where(InScope)
+                .OrderByDescending(m => m!.MeetingDate, StringComparer.Ordinal).ThenByDescending(m => m!.Id ?? 0)
+                .Select(m => (m, hits.TryGetValue(m!.Id ?? -1, out var list) ? list : new List<SearchHit>())).ToList();
+        var picked = candidates.Select(c => c.Meeting!.Id).ToHashSet();
+        candidates.AddRange(searched.Where(c => !picked.Contains(c.Meeting!.Id)));
         var blocks = new List<AskPrompt.MeetingBlock>();
         var total = 0;
         foreach (var (meeting, list) in candidates.Take(MeetingLimit))
@@ -145,7 +169,8 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
             var id = meeting!.Id!.Value;
             var language = meeting.MeetingLanguage;
             var notes = meeting.DecodedNotes;
-            var summary = (notes?.Summary ?? []).Concat(notes?.Decisions ?? []).Select(x => x.Time.Length == 0 ? x.Text : $"[{x.Time}] {x.Text}").ToList();
+            var summary = (notes?.Summary ?? []).Concat(notes?.Decisions ?? []).Select(x => x.Time.Length == 0 ? x.Text : $"[{x.Time}] {x.Text}")
+                .Concat((notes?.ActionItems ?? []).Select(a => AskPrompt.ActionLine(a, language))).ToList();
             var segments = db.Segments(id);
             var names = db.Speakers(id).ToDictionary(s => s.Idx, s => s.Name);
             var index = new Dictionary<long, int>();
