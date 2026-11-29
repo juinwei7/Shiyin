@@ -107,6 +107,8 @@ public sealed partial class AppDatabase
         var now = Clock.Now();
         var others = new List<long>();
         foreach (var p in plan.Pieces) if (p.MeetingId != id && !others.Contains(p.MeetingId)) others.Add(p.MeetingId);
+        // 麥克風暫停的標示（M§90.2）：編輯後時間對不上，拿掉
+        foreach (var meetingId in others.Prepend(id)) db.Execute("DELETE FROM mic_pauses WHERE meeting_id = ?", meetingId);
 
         // 快照：第一次編輯才存（M§81.3）
         var record = FetchEditRecord(db, id);

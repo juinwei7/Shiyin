@@ -92,6 +92,9 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     /// <summary>主視窗的 HWND（錄音島的「打開拾音」拉到前面用）</summary>
     public IntPtr? MainHandle => main?.Handle;
     WinUIEx.TrayIcon? tray;
+    /// <summary>系統匣現在是斜線麥克風的圖示（R116.6；DEBUG 的 state 讀）</summary>
+    public bool TrayMicPaused => trayMicPaused;
+    bool trayMicPaused;
 
     public App(string[] args)
     {
@@ -472,11 +475,18 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     {
         if (tray is null || host is null) return;
         var recorder = host.Recorder;
-        // 收音提醒還在時系統匣的提示文字跟著變（R42.2；系統匣只有一個圖示，錄音中也只改提示文字）
+        // 收音提醒還在時系統匣的提示文字跟著變（R42.2；錄音中圖示照舊，只改提示文字）
         tray.Tooltip = recorder.IsRecording
             ? recorder.IdlePrompt ? L.F("拾音：錄音中 %@，%@", TimeFormat.String(recorder.ElapsedSeconds), L.T("好像沒人在說話了"))
-            : recorder.Hint is not null || recorder.MicHint is not null ? L.F("拾音：錄音中 %@，%@", TimeFormat.String(recorder.ElapsedSeconds), L.T("收音提醒")) : L.F("拾音：錄音中 %@", TimeFormat.String(recorder.ElapsedSeconds))
+            : recorder.Hint is not null || recorder.MicHint is not null ? L.F("拾音：錄音中 %@，%@", TimeFormat.String(recorder.ElapsedSeconds), L.T("收音提醒"))
+            : recorder.MicPaused ? L.F("拾音：錄音中 %@，%@", TimeFormat.String(recorder.ElapsedSeconds), L.T("麥克風已暫停"))
+            : L.F("拾音：錄音中 %@", TimeFormat.String(recorder.ElapsedSeconds))
             : host.Runner.IsBusy ? L.T("拾音：處理中") : L.T("拾音");
+        // 麥克風暫停中（R116.6、design-windows §11.70）：圖示換成斜線的麥克風，在別的 app 裡也看得到
+        var micPaused = recorder.IsRecording && recorder.MicPaused;
+        if (micPaused == trayMicPaused) return;
+        trayMicPaused = micPaused;
+        tray.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", micPaused ? "MicPaused.ico" : "Shiyin.ico"));
     }
 
     /// <summary>錄音島打開時，錄音中的提醒在島上，不另外送通知（R81.4、M§57.2）：島在全螢幕、分享畫面時都看得到，兩邊都跳很吵</summary>

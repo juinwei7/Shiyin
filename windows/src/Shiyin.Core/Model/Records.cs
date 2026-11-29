@@ -115,6 +115,9 @@ public sealed class Bookmark
     public string Label { get; set; } = "";
 }
 
+/// <summary>麥克風暫停的一段（R116.7、M§90.2）：錄音中還沒繼續時 End 是 null，存進資料庫的都有 End</summary>
+public sealed record MicPause(double Start, double? End);
+
 /// <summary>逐字稿校正建議（M§17.4）：pending、accepted、rejected</summary>
 public sealed class Correction
 {

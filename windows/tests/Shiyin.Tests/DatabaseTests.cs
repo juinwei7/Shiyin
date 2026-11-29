@@ -354,6 +354,36 @@ public sealed class DatabaseTests : IDisposable
     /// 每一版怎麼來的看比它舊的那一列（最舊的不知道）。改用某一版：目前的存成一版、會議的範本換過去（範本還在時）；復原時範本也回去
     /// </summary>
     [Fact]
+    public void MicPausesReplaceAndSort()
+    {
+        // 麥克風暫停的時段（R116.7、M§90.2）：整場換掉、照開始時間排；沒有結束時間的存成開始時間（同 Mac 的 setMicPauses）
+        using var db = new AppDatabase(Path.Combine(dir, "pauses.sqlite"), Path.Combine(dir, "backups"));
+        var id = db.InsertMeeting(new Meeting { MeetingDate = "2026-11-29", SourceFilename = "a.wav" }, "wav").Id!.Value;
+        var other = db.InsertMeeting(new Meeting { MeetingDate = "2026-11-29", SourceFilename = "b.wav" }, "wav").Id!.Value;
+        db.SetMicPauses(id, [new MicPause(30, 45.5), new MicPause(7.3, 17), new MicPause(60, null)]);
+        db.SetMicPauses(other, [new MicPause(1, 2)]);
+        Assert.Equal([new MicPause(7.3, 17), new MicPause(30, 45.5), new MicPause(60, 60)], db.MicPauses(id));
+        db.SetMicPauses(id, [new MicPause(3, 4)]);
+        Assert.Equal([new MicPause(3, 4)], db.MicPauses(id));
+        Assert.Equal([new MicPause(1, 2)], db.MicPauses(other));
+        // 會議永久刪除時跟著刪（ON DELETE CASCADE）
+        db.DeleteMeeting(other);
+        Assert.Equal(0L, db.Read(d => d.Scalar("SELECT COUNT(*) FROM mic_pauses WHERE meeting_id = ?", other)));
+    }
+
+    [Fact]
+    public void MicPausePlacementBeforeFirstLaterSegment()
+    {
+        // 放在第一個開始時間不早於暫停開始的段落前面，都沒有就放最後（M§90.2）
+        var (before, trailing) = MicPausePlacement.Place([new MicPause(7.3, 17), new MicPause(10, 12), new MicPause(0, 1), new MicPause(40, null)], [0, 6, 15, 30]);
+        Assert.Equal([0, 2], before.Keys.Order());
+        Assert.Equal([new MicPause(0, 1)], before[0]);
+        Assert.Equal([new MicPause(7.3, 17), new MicPause(10, 12)], before[2]);
+        Assert.Equal([new MicPause(40, null)], trailing);
+        Assert.Equal([new MicPause(1, 2)], MicPausePlacement.Place([new MicPause(1, 2)], []).Trailing);
+    }
+
+    [Fact]
     public void NotesHistoryAndUseVersionCarryTemplates()
     {
         using var db = new AppDatabase(Path.Combine(dir, "history.sqlite"), Path.Combine(dir, "backups"));

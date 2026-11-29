@@ -168,10 +168,22 @@ public sealed class RecorderTests : IDisposable
         await Until(() => recorder.Elapsed >= 2);
         recorder.SetMicPaused(true);
         Assert.True(recorder.MicPaused);
+        // 暫停的時段（R116.7）：還沒繼續時沒有結束時間
+        var open = Assert.Single(recorder.MicPauses);
+        Assert.InRange(open.Start, 2, 2.5);
+        Assert.Null(open.End);
         await Until(() => recorder.Elapsed >= 5);
         recorder.SetMicPaused(false);
+        var closed = Assert.Single(recorder.MicPauses);
+        Assert.InRange(closed.End!.Value, 5, 5.5);
+        // 第二次暫停到停止都沒繼續：結束時間是錄音長度
+        await Until(() => recorder.Elapsed >= 7);
+        recorder.SetMicPaused(true);
         await Until(() => recorder.Elapsed >= 7.95);
         recorder.Stop();
+        Assert.Equal(2, result!.MicPauses!.Count);
+        Assert.Equal(closed, result.MicPauses[0]);
+        Assert.Equal(result.Duration, result.MicPauses[1].End);
         var (_, frames, data) = Read(result!.File!);
         // 長度不變：暫停麥克風時那一聲道寫 0，不是丟掉（R116.1）
         Assert.Equal(8 * 16000, frames);
@@ -179,7 +191,7 @@ public sealed class RecorderTests : IDisposable
         Assert.All(data[0][(3 * 16000)..(4 * 16000)], s => Assert.Equal(0f, s));
         Assert.Contains(data[1][(3 * 16000)..(4 * 16000)], s => s != 0);
         Assert.Equal(data[1][..16000], data[0][..16000]);
-        Assert.Equal(data[1][^8000..], data[0][^8000..]);
+        Assert.Equal(data[1][(6 * 16000)..(7 * 16000)], data[0][(6 * 16000)..(7 * 16000)]);
     }
 
     [Fact]

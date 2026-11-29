@@ -36,6 +36,9 @@ public sealed class TranscriptTab
     readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     MeetingDetail? detail;
     List<Segment> visible = [];
+    /// <summary>麥克風暫停的時段（R116.7、M§90.2）：放在哪一段的前面、最後一段的後面；只放在原文（精簡不放，同 Mac）</summary>
+    Dictionary<Segment, List<MicPause>> pausesBefore = new(ReferenceEqualityComparer.Instance);
+    List<MicPause> pausesAfter = [];
     List<long> matches = [];
     int matchCursor;
     int? filter;
@@ -274,6 +277,9 @@ public sealed class TranscriptTab
         // 精簡：整句都是贅字的那句不顯示（R96.1）
         var segments = CleanShown ? d.Segments.Where(s => s.Id is not long id || !d.CleanLines.TryGetValue(id, out var t) || t.Length > 0).ToList() : d.Segments;
         visible = filter is int f ? segments.Where(s => s.Speaker == f).ToList() : segments;
+        var (before, after) = MicPausePlacement.Place(Clean ? [] : d.MicPauses, [.. visible.Select(s => s.Start)]);
+        pausesBefore = new(before.Select(p => KeyValuePair.Create(visible[p.Key], p.Value)), ReferenceEqualityComparer.Instance);
+        pausesAfter = after;
         UpdateMatches();
         cleanKey = null;
         if (d.Segments.Count == 0)
@@ -381,7 +387,7 @@ public sealed class TranscriptTab
     /// <summary>一列的內容，加上螢幕閱讀器、UI Automation 讀的名稱（沒設時是資料的型別名稱「Shiyin.Model.Segment」）</summary>
     void Bind(Microsoft.UI.Xaml.Controls.Primitives.SelectorItem container, ContentControl slot, Segment segment)
     {
-        slot.Content = Row(segment);
+        slot.Content = WithPauses(segment, Row(segment));
         var speaker = segment.Speaker is int idx ? detail?.SpeakerName(idx) : null;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(container,
             string.Join(" ", new[] { TimeFormat.String(segment.Start), speaker, DisplayText(segment) }.Where(t => !string.IsNullOrEmpty(t))));
@@ -417,6 +423,19 @@ public sealed class TranscriptTab
     }
 
     // MARK: 一段
+
+    /// <summary>這一段前面（最後一段還有後面）的麥克風暫停（R116.7）：時間欄跟段落對齊</summary>
+    FrameworkElement WithPauses(Segment segment, FrameworkElement row)
+    {
+        var before = pausesBefore.GetValueOrDefault(segment) ?? [];
+        var after = visible.Count > 0 && ReferenceEquals(segment, visible[^1]) ? pausesAfter : [];
+        if (before.Count == 0 && after.Count == 0) return row;
+        var panel = new StackPanel();
+        foreach (var pause in before) panel.Children.Add(MicPauseRow.Make(pause, 58, 14, new Thickness(10, 4, 10, 4)));
+        panel.Children.Add(row);
+        foreach (var pause in after) panel.Children.Add(MicPauseRow.Make(pause, 58, 14, new Thickness(10, 4, 10, 4)));
+        return panel;
+    }
 
     FrameworkElement Row(Segment segment)
     {

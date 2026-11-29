@@ -82,6 +82,8 @@ public sealed class MeetingDetail
     public int? UntranscribedMinutes { get; set; }
     public Dictionary<int, string> Speakers { get; set; } = [];
     public List<Bookmark> Bookmarks { get; set; } = [];
+    /// <summary>麥克風暫停的時段（M§90.2、R116.7）：逐字稿在那段時間的位置插一列</summary>
+    public List<MicPause> MicPauses { get; set; } = [];
     /// <summary>逐字稿校正建議（M§17.4）</summary>
     public List<Correction> Corrections { get; set; } = [];
     /// <summary>會議的參考文件（M§39.1）和照長度分配後每一份用了多少（M§39.3，選單顯示「太長，只用前 N 頁」）</summary>
@@ -218,7 +220,7 @@ public sealed class MeetingDetail
         var detail = new MeetingDetail
         {
             Meeting = meeting, Segments = db.Segments(id), Notes = meeting.DecodedNotes, VersionCount = db.VersionCount(id),
-            LatestJob = db.LatestJob(id), Bookmarks = db.Bookmarks(id), Corrections = db.Corrections(id),
+            LatestJob = db.LatestJob(id), Bookmarks = db.Bookmarks(id), MicPauses = db.MicPauses(id), Corrections = db.Corrections(id),
             SpeakerUndoLabel = db.SpeakerUndoLabel(id),
         };
         var speakers = db.Speakers(id);

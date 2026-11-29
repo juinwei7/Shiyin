@@ -453,6 +453,9 @@ public sealed partial class AppController
                 Usage?.Failed(UsageStats.Failure.Recording);
             }
             if (Db.Meeting(result.MeetingId) is not { } meeting) return;
+            // 麥克風暫停的時段（R116.7）：逐字稿標示用；存不進去不影響錄音（同 Mac 的 try?）
+            if (result.MicPauses is { Count: > 0 } pauses)
+                try { Db.SetMicPauses(result.MeetingId, pauses); } catch (Microsoft.Data.Sqlite.SqliteException) { }
             // 只有檔案本身確實幾乎是空的（不到 0.5 秒的音訊）才當作沒錄到東西；不能只看 duration，萬一計算出錯會把整場錄音刪掉
             var bytes = result.File is { } f && File.Exists(f) ? new FileInfo(f).Length : 0;
             if (result.File is not { } file || bytes <= 44 + 16000)

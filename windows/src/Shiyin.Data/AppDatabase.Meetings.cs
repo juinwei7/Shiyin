@@ -195,6 +195,8 @@ public sealed partial class AppDatabase
     internal static Meeting? SplitMeeting(Db db, long id, double cut, string title, string? audioExtension)
     {
         if (FetchMeeting(db, id) is not { } original) return null;
+        // 麥克風暫停的標示（M§90.2）：分成兩場後時間對不上，拿掉
+        db.Execute("DELETE FROM mic_pauses WHERE meeting_id = ?", id);
         var meeting = original.Clone();
         meeting.Id = null;
         meeting.SharedId = null;   // 分出來的是自己做的，再匯入時「取代」不碰它（M§99.4）
@@ -463,6 +465,20 @@ public sealed partial class AppDatabase
 
     /// <summary>重新命名一個重點標記（R100、M§74）</summary>
     public void RenameBookmark(long id, string label) => Write(db => db.Execute("UPDATE bookmarks SET label = ? WHERE id = ?", label, id));
+
+    // MARK: 麥克風暫停的時段（R116.7、M§90.2）
+
+    /// <summary>這場麥克風暫停的時段：整場換掉（同 Mac 的 setMicPauses）</summary>
+    public void SetMicPauses(long meetingId, IEnumerable<MicPause> pauses) => Write(db =>
+    {
+        db.Execute("DELETE FROM mic_pauses WHERE meeting_id = ?", meetingId);
+        foreach (var pause in pauses)
+            db.Execute("INSERT INTO mic_pauses (meeting_id, start, end) VALUES (?, ?, ?)", meetingId, pause.Start, pause.End ?? pause.Start);
+    });
+
+    public List<MicPause> MicPauses(long meetingId) =>
+        Read(db => db.Query("SELECT start, end FROM mic_pauses WHERE meeting_id = ? ORDER BY start", meetingId)
+            .Select(r => new MicPause(r.Double("start"), r.Double("end"))).ToList());
 
     public void UpdateUserNotes(long meetingId, string text) => Write(db =>
     {

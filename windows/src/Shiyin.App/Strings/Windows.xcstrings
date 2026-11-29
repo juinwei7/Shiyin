@@ -4836,6 +4836,23 @@
         }
       }
     },
+    "錄音中按 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（在其他 app 裡也能用）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Ctrl+Alt+Shift+M while recording to pause or resume the microphone (works in other apps too)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中按 Ctrl+Alt+Shift+M 暂停或继续录麦克风（在其他 app 里也能用）"
+          }
+        }
+      }
+    },
     "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間。重要的地方按「標記重點」（Ctrl+B），在其他 app 裡也可以按 Ctrl+Alt+Shift+B。需要中斷時按「暫停」（Ctrl+Shift+P），暫停的時間不會錄進去。": {
       "extractionState": "manual",
       "localizations": {

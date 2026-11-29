@@ -792,6 +792,10 @@ public sealed class RecordingPanel
     // 標記重點的那一句後面的星號（同 Mac：每個標記落在它之前最後一句），跟已經出現的句子一一對應
     readonly List<FontIcon> stars = [];
     List<double> bookmarkTimes = [];
+    /// <summary>已經出現的句子那一列（跟 stars 一一對應）：麥克風暫停那一列插在哪一句前面</summary>
+    readonly List<FrameworkElement> lineRows = [];
+    /// <summary>麥克風暫停的那幾列（R116.7、M§90.2）：每次更新拿掉再照時間插回去；時段沒變就用同一個元件</summary>
+    readonly Dictionary<MicPause, FrameworkElement> pauseRows = [];
 
     public RecordingPanel(AppHost host, MainWindow window)
     {
@@ -905,6 +909,8 @@ public sealed class RecordingPanel
             meetingId = detail.Meeting.Id;
             lines.Children.Clear();
             stars.Clear();
+            lineRows.Clear();
+            pauseRows.Clear();
             shownLines = 0;
             followLatest = true;
             notesBox.Load(detail.Meeting.Id!.Value, detail.Meeting.UserNotes);
@@ -994,7 +1000,8 @@ public sealed class RecordingPanel
         }
 
         var all = r.LiveLines;
-        if (all.Count < shownLines) { lines.Children.Clear(); stars.Clear(); shownLines = 0; }
+        foreach (var row in pauseRows.Values) lines.Children.Remove(row);
+        if (all.Count < shownLines) { lines.Children.Clear(); stars.Clear(); lineRows.Clear(); shownLines = 0; }
         if (lines.Children.Count == 0 && all.Count == 0 && r.VolatileText.Length == 0)
             lines.Children.Add(Ui.Text(host.Settings.LiveTranscription ? L.T("開始說話後，逐字稿會即時出現在這裡。") : L.T("即時逐字稿已在設定中關閉，錄音結束後會正式轉錄。"), color: Ui.Secondary));
         else if (shownLines == 0 && lines.Children.Count > 0 && all.Count > 0) lines.Children.Clear();
@@ -1019,8 +1026,11 @@ public sealed class RecordingPanel
             body.Children.Add(text);
             body.Children.Add(star);
             stars.Add(star);
-            lines.Children.Add(Ui.Split(time, body, 12));
+            var lineRow = Ui.Split(time, body, 12);
+            lineRows.Add(lineRow);
+            lines.Children.Add(lineRow);
         }
+        PlacePauses(r.MicPauses, all);
         var starred = bookmarkTimes.Select(t => { var i = all.Count - 1; while (i >= 0 && all[i].Start > t) i--; return i; }).ToHashSet();
         for (var i = 0; i < stars.Count; i++) stars[i].Visibility = starred.Contains(i) ? Visibility.Visible : Visibility.Collapsed;
         volatileText.Text = r.VolatileText;
@@ -1029,6 +1039,26 @@ public sealed class RecordingPanel
         if (followLatest) scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
     }
 
+
+    /// <summary>
+    /// 麥克風暫停的時段（R116.7、M§90.2）：同正式逐字稿的放法，插在第一句開始時間不早於暫停開始的句子前面，都沒有就放最後；
+    /// 還沒繼續的那段寫「麥克風暫停中，只錄電腦聲音」
+    /// </summary>
+    void PlacePauses(IReadOnlyList<MicPause> pauses, IReadOnlyList<Recorder.LiveLine> all)
+    {
+        foreach (var gone in pauseRows.Keys.Except(pauses).ToList()) pauseRows.Remove(gone);
+        if (pauses.Count == 0) return;
+        var (before, trailing) = MicPausePlacement.Place(pauses, [.. all.Select(l => l.Start)]);
+        FrameworkElement Row(MicPause pause) => pauseRows.TryGetValue(pause, out var row) ? row
+            : pauseRows[pause] = MicPauseRow.Make(pause, 52, 12, new Thickness(0));
+        foreach (var (index, list) in before.OrderBy(p => p.Key))
+        {
+            if (index >= lineRows.Count) continue;
+            var at = lines.Children.IndexOf(lineRows[index]);
+            foreach (var pause in list) lines.Children.Insert(at++, Row(pause));
+        }
+        foreach (var pause in trailing) lines.Children.Add(Row(pause));
+    }
 
     /// <summary>倒數的那一句換成剩下的秒數；沒在倒數時停掉計時器</summary>
     void UpdateCountdown()
@@ -1067,6 +1097,8 @@ public sealed class RecordingPanel
         ApplyScale();
         lines.Children.Clear();
         stars.Clear();
+        lineRows.Clear();
+        pauseRows.Clear();
         shownLines = 0;
         if (meetingId is not null) Update();
     }

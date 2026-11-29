@@ -830,6 +830,9 @@ public static partial class ControlPipe
             ["recorder"] = new JsonObject
             {
                 ["isRecording"] = r.IsRecording, ["isPaused"] = r.IsPaused, ["micPaused"] = r.MicPaused, ["meetingId"] = r.MeetingId, ["elapsed"] = r.Elapsed, ["source"] = r.Source,
+                // 麥克風暫停的時段、Ctrl+Alt+Shift+M 註冊了沒、系統匣的圖示（R116.6、R116.7）
+                ["micPauses"] = new JsonArray([.. r.MicPauses.Select(p => (JsonNode)new JsonObject { ["start"] = p.Start, ["end"] = p.End })]),
+                ["micHotKey"] = host.HotKeys.MicRegistered, ["trayMicPaused"] = App.Current.TrayMicPaused,
                 ["language"] = r.Language.Code(), ["liveLines"] = r.LiveLines.Count, ["volatile"] = r.VolatileText, ["liveStatus"] = r.LiveStatus,
                 ["deviceWarning"] = r.DeviceWarning, ["hint"] = r.Hint?.ToString(), ["systemSilent"] = r.SystemSilent,
                 ["hintText"] = r.Hint is { } shown ? r.HintText(shown) : null, ["systemCulprit"] = r.SystemCulprit?.Name,
