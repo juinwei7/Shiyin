@@ -72,6 +72,8 @@ enum APIRequest {
     static func serverError(_ response: Response) -> LLMError? {
         guard let error = response.object["error"] as? [String: Any], error["kind"] is String,
               let message = error["message"] as? String, !message.isEmpty else { return nil }
+        // 雲端的額度用完（design §109.4）：自己組字（用了多少、哪天重算），不是 key 的問題
+        if error["kind"] as? String == "quota_exceeded" { return LLMError.quota(EnterpriseServer.Quota.parse(error).text) }
         switch response.status {
         case 401, 403: return LLMError.rejected(message)
         case 429: return LLMError.limited(message)

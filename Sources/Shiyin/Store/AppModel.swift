@@ -18,7 +18,7 @@ enum MeetingStatus: Equatable {
         switch self {
         case .recording: return String(localized: "錄音中")
         case .queued: return String(localized: "排隊中")
-        case .transcribing(_, let stage) where stage == String(localized: "等企業伺服器"):
+        case .transcribing(_, let stage) where stage == ServerTranscriber.waitingStage:
             // 在等企業伺服器（R50.5）：不接「中」、不顯示百分比
             return stage
         case .transcribing(let p, let stage):
@@ -382,6 +382,8 @@ final class AppModel {
     var shareTarget: ShareTarget?
     /// 「從連結匯入」的彈窗（R135）：不是 nil 時打開
     var linkImport: LinkImport?
+    /// 舊用戶的「帳號」彈窗（R136.4）
+    var showAccountSheet = false
     var shareDetails: [Int64: EnterpriseShares.Detail] = [:]
     var shareProgress: Double?
     var shareBusy = false
@@ -2565,11 +2567,46 @@ final class AppModel {
 extension AppModel {
     /// 登入企業伺服器後預設轉錄、整理都用它（R49.3）：設定頁的登入、加入連結共用
     func applyEnterpriseDefaults(llm: Bool) {
-        UserDefaults.standard.set("server", forKey: AppSettings.transcriptionEngineKey)
-        if llm { UserDefaults.standard.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey) }
+        // 記住登入前的設定：取消「用企業伺服器轉錄／整理」時改回去（ServerUseToggles）
+        let defaults = UserDefaults.standard
+        if let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey), engine != "server" { defaults.set(engine, forKey: "accountLocalEngine") }
+        if llm, let provider = defaults.string(forKey: AppSettings.providerKey), provider != LLMProvider.enterprise.rawValue {
+            defaults.set(provider, forKey: "accountPreviousProvider")
+        }
+        defaults.set("server", forKey: AppSettings.transcriptionEngineKey)
+        if llm { defaults.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey) }
         runner.wake()
         refreshEnvironment()
         NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
+    }
+
+    /// 舊用戶更新後跳一次「帳號」彈窗（R136.4、design §109.3）：完成過引導、沒登入、雲端開放、不在錄音、還沒跳過；
+    /// 已經登入公司伺服器的人直接記成跳過了。打開時就記，當掉也不會一直跳
+    func promptAccountIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: AppSettings.accountPromptShownKey), defaults.bool(forKey: "hasCompletedOnboarding"),
+              CloudService.isAvailable else { return }
+        if EnterpriseServer.shared.kind != .none { defaults.set(true, forKey: AppSettings.accountPromptShownKey); return }
+        guard !recorder.isRecording, !showAccountSheet else { return }
+        defaults.set(true, forKey: AppSettings.accountPromptShownKey)
+        Task { @MainActor in
+            // 主視窗先出來
+            try? await Task.sleep(for: .seconds(1))
+            guard !self.recorder.isRecording else { defaults.set(false, forKey: AppSettings.accountPromptShownKey); return }
+            self.showAccountSheet = true
+        }
+    }
+
+    /// 「升級方案…」（R136.5、R136.7）：雲端給的方案頁；還沒拿到帳號資料時用雲端網址的 /pricing
+    func openCloudPricing() {
+        let server = EnterpriseServer.shared
+        NSWorkspace.shared.open(server.cloudAccount?.pricingURL ?? (server.savedURL ?? CloudService.url).appending(path: "pricing"))
+    }
+
+    /// 「管理帳號…」：雲端的帳號頁（名字、密碼、兩步驟驗證、付款、刪除帳號）
+    func openCloudAccountPage() {
+        let server = EnterpriseServer.shared
+        NSWorkspace.shared.open(server.cloudAccount?.accountURL ?? (server.savedURL ?? CloudService.url).appending(path: "account"))
     }
 
     func refreshSummarizerProblem() {

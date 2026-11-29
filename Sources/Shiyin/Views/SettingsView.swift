@@ -21,7 +21,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .glossary: String(localized: "詞彙表")
         case .general: String(localized: "一般")
         case .ai: String(localized: "AI 工具")
-        case .enterprise: String(localized: "企業伺服器")
+        case .enterprise: String(localized: "帳號")
         case .status: String(localized: "檢查與更新")
         }
     }
@@ -37,7 +37,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .glossary: "character.book.closed.fill"
         case .general: "gearshape.fill"
         case .ai: "puzzlepiece.extension.fill"
-        case .enterprise: "building.2.fill"
+        case .enterprise: "person.crop.circle.fill"
         case .status: "checkmark.seal.fill"
         }
     }
@@ -87,7 +87,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             [String(localized: "會議內容的文字大小"), String(localized: "分享畫面時藏起拾音的視窗"), String(localized: "重新顯示首次使用引導"),
              String(localized: "重建搜尋索引"), String(localized: "匿名使用統計")]
         case .ai: [String(localized: "讓 AI 工具讀取會議"), "MCP", "Claude Code", "Claude Desktop", "Codex"]
-        case .enterprise: [String(localized: "網址"), String(localized: "登入")]
+        case .enterprise: [String(localized: "網址"), String(localized: "登入"), String(localized: "企業伺服器"), String(localized: "拾音雲端"), String(localized: "方案"), String(localized: "登出")]
         case .status: [String(localized: "更新"), String(localized: "檢查更新"), String(localized: "目前版本"), String(localized: "環境檢查")]
         }
     }
@@ -220,7 +220,7 @@ struct SettingsPageView: View {
         case .glossary: Form { Section { GlossarySettings() } }.formStyle(.grouped)
         case .general: AdvancedSettings(part: .general)
         case .ai: Form { Section { MCPSettings() } }.formStyle(.grouped)
-        case .enterprise: Form { Section { EnterpriseServerSettings() } }.formStyle(.grouped)
+        case .enterprise: AccountSettings()
         case .status: AdvancedSettings(part: .status)
         }
     }
@@ -498,7 +498,8 @@ struct ProviderSettings: View {
         case .notInstalled?, .notLoggedIn?: return String(localized: "設定好之前不會自動整理。")
         case .missingKey?: return String(localized: "還沒有存 API key：貼上之後按「儲存 key」。設定好之前不會自動整理。")
         case .incomplete?: return String(localized: "還沒有填網址或模型。設定好之前不會自動整理。")
-        case .enterpriseSignedOut?: return String(localized: "公司的伺服器還沒登入或登入已失效：到「企業伺服器」那一頁登入。設定好之前不會自動整理。")
+        case .enterpriseSignedOut?: return EnterpriseServer.named(String(localized: "公司的伺服器還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"),
+                                                                  cloud: String(localized: "拾音雲端還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"))
         case .enterpriseNoModels?: return String(localized: "公司的伺服器還沒有提供整理用的模型：請管理者在伺服器後台的「整理模型」加上模型。")
         case .paused(_, let detail)?:
             let reason = MeetingLanguage.uiStored(detail.trimmingCharacters(in: CharacterSet(charactersIn: "。. ")))   // l10n-skip
@@ -1214,7 +1215,7 @@ struct RecordingSettings: View {
             Picker("正式轉錄", selection: $engine) {
                 // 企業伺服器（R50.1）：登入過才有
                 if let account = EnterpriseServer.shared.account {
-                    Text("企業伺服器（\(account.serverName)）").tag("server")
+                    Text(EnterpriseServer.shared.displayName).tag("server")
                 }
                 Text("Breeze ASR 25（聯發科，建議）").tag("breeze")
                 Text("Qwen3-ASR 1.7B（阿里巴巴）").tag("qwen")

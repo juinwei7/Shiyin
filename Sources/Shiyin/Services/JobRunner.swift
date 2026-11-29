@@ -8,6 +8,8 @@ let log = Logger(subsystem: "com.weiwei.shiyin", category: "app")
 /// 設定（UserDefaults）。介面用 @AppStorage 讀寫同樣的 key。
 enum AppSettings {
     static let providerKey = "llmProvider"
+    /// 舊用戶的「帳號」彈窗跳過了（R136.4）
+    static let accountPromptShownKey = "accountPromptShown"
     static let autoSummarizeKey = "autoSummarize"
     static let compressAudioKey = "compressAudio"
     static let diarizeKey = "diarize"

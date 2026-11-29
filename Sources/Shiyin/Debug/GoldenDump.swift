@@ -34,6 +34,7 @@ enum GoldenDump {
             pipeline(fixtures, &dump)
             server(fixtures, &dump)
             shares(fixtures, &dump)
+            cloud(fixtures, &dump)
             try database(fixtures, &dump)
             try migrateV18(fixtures, &dump)
             try mcp(fixtures, &dump)
@@ -894,6 +895,42 @@ enum GoldenDump {
     }
 
     /// 分享會議（design §99.6）：建分享送的本體、伺服器回應的檢查（不合理的數字、日期、名單超過 500 人）、shiyin://share 連結
+    /// 拾音雲端（design §109.2）：account 的解析、quota_exceeded 的解析和組出來的字（沒有重算日的才組，日期依這台電腦的時區）、
+    /// 錯誤會不會登出（D221）
+    private static func cloud(_ f: Fixtures, _ w: inout Writer) {
+        guard let c = f["cloud"] as? Object else { return }
+        func optional(_ value: Any?) -> Any { value ?? NSNull() }
+        func meter(_ m: CloudAccount.Meter?) -> Any { m.map { ["used": $0.used, "limit": optional($0.limit)] as Object } ?? NSNull() }
+        w.json("server/cloud.json", [
+            "account": (c["account"] as? [Any] ?? []).map { input -> Object in
+                guard let a = CloudAccount.parse(input) else { return ["input": input, "account": NSNull()] }
+                return ["input": input, "account": [
+                    "email": a.email, "name": a.name, "workspace": optional(a.workspace), "planId": a.planId, "planName": a.planName,
+                    "workspaces": a.workspaces.map { ["id": $0.id, "kind": $0.kind, "name": $0.name, "role": $0.role] as Object },
+                    "resetsAt": optional(a.resetsAt), "transcribeMinutes": meter(a.transcribeMinutes), "summaries": meter(a.summaries),
+                    "pricing": optional(a.pricingURL?.absoluteString), "accountPage": optional(a.accountURL?.absoluteString),
+                ] as Object]
+            },
+            "errors": (c["errors"] as? [Object] ?? []).map { input -> Object in
+                let body = (try? JSONSerialization.data(withJSONObject: input["body"] ?? [:])) ?? Data()
+                let response = HTTPURLResponse(url: URL(string: "https://shiyin.example.com")!, statusCode: input["status"] as? Int ?? 403, httpVersion: nil, headerFields: nil)!
+                let failure = EnterpriseServer.failure(body, response)
+                var out: Object = ["input": input, "expiresLogin": failure.expiresLogin]
+                switch failure {
+                case .quotaExceeded(let q):
+                    out["kind"] = "quota_exceeded"
+                    out["quota"] = ["limit": q.limit, "used": optional(q.used), "max": optional(q.max), "resetsAt": optional(q.resetsAt)] as Object
+                    if q.resetsAt == nil { out["text"] = q.text }
+                case .forbidden: out["kind"] = "forbidden"
+                case .loginExpired: out["kind"] = "login_expired"
+                case .server(let kind, _): out["kind"] = kind
+                default: out["kind"] = "other"
+                }
+                return out
+            },
+        ] as Object)
+    }
+
     private static func shares(_ f: Fixtures, _ w: inout Writer) {
         guard let c = f["shares"] as? Object else { return }
         func optional(_ value: Any?) -> Any { value ?? NSNull() }

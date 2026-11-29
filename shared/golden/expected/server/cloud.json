@@ -1,0 +1,345 @@
+{
+  "account" : [
+    {
+      "account" : {
+        "accountPage" : null,
+        "email" : "amy@example.com",
+        "name" : "Amy",
+        "planId" : "free",
+        "planName" : "Free",
+        "pricing" : "https://cloud.example.com/pricing",
+        "resetsAt" : "2026-12-01T00:00:00+08:00",
+        "summaries" : {
+          "limit" : null,
+          "used" : 3
+        },
+        "transcribeMinutes" : {
+          "limit" : 60,
+          "used" : 12
+        },
+        "workspace" : "34",
+        "workspaces" : [
+          {
+            "id" : "12",
+            "kind" : "personal",
+            "name" : "Amy",
+            "role" : "owner"
+          },
+          {
+            "id" : "34",
+            "kind" : "team",
+            "name" : "設計部",
+            "role" : "member"
+          }
+        ]
+      },
+      "input" : {
+        "email" : "amy@example.com",
+        "links" : {
+          "account" : "javascript:alert(1)",
+          "pricing" : "https://cloud.example.com/pricing"
+        },
+        "name" : "Amy",
+        "plan" : {
+          "id" : "free",
+          "name" : "Free"
+        },
+        "usage" : {
+          "resetsAt" : "2026-12-01T00:00:00+08:00",
+          "summaries" : {
+            "limit" : null,
+            "used" : 3
+          },
+          "transcribeMinutes" : {
+            "limit" : 60,
+            "used" : 12
+          }
+        },
+        "workspace" : "34",
+        "workspaces" : [
+          {
+            "id" : "12",
+            "kind" : "personal",
+            "name" : "Amy",
+            "role" : "owner"
+          },
+          {
+            "id" : 34,
+            "kind" : "team",
+            "name" : "設計部",
+            "role" : "member"
+          },
+          {
+            "kind" : "team",
+            "name" : "沒有 id"
+          }
+        ]
+      }
+    },
+    {
+      "account" : {
+        "accountPage" : null,
+        "email" : "bob@example.com",
+        "name" : "",
+        "planId" : "pro",
+        "planName" : "pro",
+        "pricing" : null,
+        "resetsAt" : null,
+        "summaries" : null,
+        "transcribeMinutes" : null,
+        "workspace" : null,
+        "workspaces" : [
+
+        ]
+      },
+      "input" : {
+        "email" : "bob@example.com",
+        "plan" : {
+          "id" : "pro"
+        },
+        "usage" : {
+          "summaries" : {
+            "limit" : 10,
+            "used" : 2.5
+          },
+          "transcribeMinutes" : {
+            "limit" : 60,
+            "used" : -1
+          }
+        }
+      }
+    },
+    {
+      "account" : null,
+      "input" : {
+        "email" : "",
+        "plan" : {
+          "id" : "free"
+        }
+      }
+    },
+    {
+      "account" : null,
+      "input" : {
+        "name" : "沒有信箱"
+      }
+    },
+    {
+      "account" : null,
+      "input" : "不是物件"
+    }
+  ],
+  "errors" : [
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "transcribeMinutes",
+            "max" : 60,
+            "message" : "這個月的雲端轉錄用完了",
+            "resetsAt" : "2026-12-01T00:00:00+08:00",
+            "used" : 60
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "limit" : "transcribeMinutes",
+        "max" : 60,
+        "resetsAt" : "2026-12-01T00:00:00+08:00",
+        "used" : 60
+      }
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "transcribeMinutes",
+            "message" : "用完了"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "limit" : "transcribeMinutes",
+        "max" : null,
+        "resetsAt" : null,
+        "used" : null
+      },
+      "text" : "這個月的雲端轉錄用完了。可以升級方案，或改在這台電腦轉錄。"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "summaries",
+            "message" : "用完了"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "limit" : "summaries",
+        "max" : null,
+        "resetsAt" : null,
+        "used" : null
+      },
+      "text" : "這個月的雲端整理用完了。可以升級方案，或改用其他整理工具。"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "maxMeetingMinutes",
+            "max" : 120,
+            "message" : "用完了"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "limit" : "maxMeetingMinutes",
+        "max" : 120,
+        "resetsAt" : null,
+        "used" : null
+      },
+      "text" : "這場會議比方案的單場上限（120 分鐘）長。可以升級方案，或改在這台電腦轉錄。"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "shareGB",
+            "max" : 5,
+            "message" : "分享的空間用完了",
+            "used" : 5
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "limit" : "shareGB",
+        "max" : 5,
+        "resetsAt" : null,
+        "used" : 5
+      },
+      "text" : "分享的空間用完了"
+    },
+    {
+      "expiresLogin" : true,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "forbidden",
+            "message" : "帳號被停用"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "forbidden"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "workspace_forbidden",
+            "message" : "不是成員"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "workspace_forbidden"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "password_required",
+            "message" : "要密碼"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "password_required"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "wrong_password",
+            "message" : "密碼不對"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "wrong_password"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "view_only",
+            "message" : "只能看"
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "view_only"
+    },
+    {
+      "expiresLogin" : true,
+      "input" : {
+        "body" : {
+
+        },
+        "status" : 403
+      },
+      "kind" : "forbidden"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "unauthorized",
+            "message" : "要登入"
+          }
+        },
+        "status" : 401
+      },
+      "kind" : "login_expired"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "not_found",
+            "message" : "找不到"
+          }
+        },
+        "status" : 404
+      },
+      "kind" : "not_found"
+    }
+  ]
+}

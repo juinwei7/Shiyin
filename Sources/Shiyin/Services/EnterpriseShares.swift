@@ -290,7 +290,7 @@ enum EnterpriseShares {
     static func create(_ body: [String: Any]) async throws -> String {
         let (json, _, _) = try await call("POST", "api/v1/shares", json: body)
         guard let id = (json as? [String: Any])?["id"] as? String, id.count == 32, id.allSatisfy(\.isHexDigit) else {
-            throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對"))
+            throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
         }
         return id
     }
@@ -314,7 +314,7 @@ enum EnterpriseShares {
                 try Task.checkCancellation()
                 sent += 1
                 if stalled >= 3 || sent > chunks * 2 + 3 {
-                    throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: String(localized: "會議一直沒辦法完整傳到企業伺服器"))
+                    throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: EnterpriseServer.named(String(localized: "會議一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "會議一直沒辦法完整傳到拾音雲端")))
                 }
                 try handle.seek(toOffset: UInt64(offset))
                 let chunk = try handle.read(upToCount: chunkSize) ?? Data()
@@ -345,13 +345,13 @@ enum EnterpriseShares {
 
     static func detail(_ id: String) async throws -> Detail {
         let (json, _, _) = try await call("GET", "api/v1/shares/\(id)", timeout: 20)
-        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對")) }
+        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
         return detail
     }
 
     static func setExpiry(_ id: String, days: Int?) async throws -> Detail {
         let (json, _, _) = try await call("PATCH", "api/v1/shares/\(id)", json: ["expiresInDays": days.map { $0 as Any } ?? NSNull()])
-        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對")) }
+        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
         return detail
     }
 
@@ -367,7 +367,7 @@ enum EnterpriseShares {
 
     static func setLink(_ id: String, access: String) async throws -> Link {
         let (json, _, _) = try await call("POST", "api/v1/shares/\(id)/link", json: ["access": access])
-        guard let link = parseLink(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對")) }
+        guard let link = parseLink(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
         return link
     }
 
@@ -409,7 +409,7 @@ enum EnterpriseShares {
         let (data, response) = try await linkRequest(link, "GET", "api/v1/shares/\(link.id)/summary", timeout: 20)
         guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
         guard let summary = parseSummary(try? JSONSerialization.jsonObject(with: data)) else {
-            throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對"))
+            throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
         }
         return summary
     }
@@ -423,11 +423,11 @@ enum EnterpriseShares {
             let (data, response) = try await linkRequest(ShareLink(server: server, id: "", token: nil), "GET", "api/v1/share-links/\(token)", timeout: 20)
             let json = try? JSONSerialization.jsonObject(with: data)
             if response.statusCode == 404, (json as? [String: Any])?["error"] == nil {
-                throw EnterpriseServer.Failure.server(kind: "unsupported", message: String(localized: "這台企業伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"))
+                throw EnterpriseServer.Failure.server(kind: "unsupported", message: String(localized: "這台伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"))
             }
             guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
             guard let id = (json as? [String: Any])?["id"] as? String, id.count == 32, id.allSatisfy(\.isHexDigit), let summary = parseSummary(json) else {
-                throw EnterpriseServer.Failure.server(kind: "bad_response", message: String(localized: "企業伺服器的回應不對"))
+                throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
             }
             return (ShareLink(server: server, id: id.lowercased(), token: token), summary)
         }

@@ -81,7 +81,10 @@ struct ShareSheet: View {
     }
 
     private var subtitle: String {
-        guard model.sharing != nil else { return String(localized: "登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。") }
+        guard model.sharing != nil else {
+            return CloudService.isAvailable && EnterpriseServer.shared.kind == .none ? String(localized: "登入拾音雲端或公司的伺服器後，也可以直接傳給同事或建立連結。")
+                : String(localized: "登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。")
+        }
         return String(localized: "透過 \(EnterpriseServer.shared.host)（公司的伺服器）分享，收到的人匯入成自己的一份。")
     }
 

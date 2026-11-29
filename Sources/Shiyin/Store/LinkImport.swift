@@ -48,7 +48,7 @@ final class LinkImport: Identifiable {
                 status = .ready(link, summary)
             } catch EnterpriseServer.Failure.loginExpired {
                 guard !Task.isCancelled else { return }
-                status = .failed(String(localized: "要先在「設定 → 企業伺服器」登入 \(host)，才打得開這個分享"))
+                status = .failed(String(localized: "要先在「設定 → 帳號」登入 \(host)，才打得開這個分享"))
             } catch {
                 guard !Task.isCancelled, (error as? URLError)?.code != .cancelled, !(error is CancellationError) else { return }
                 status = .failed(error.localizedDescription)

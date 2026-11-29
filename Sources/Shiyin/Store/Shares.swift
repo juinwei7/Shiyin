@@ -350,7 +350,7 @@ extension AppModel {
             }
             await importFromLink(link, summary: summary)
         } catch EnterpriseServer.Failure.loginExpired {
-            errorMessage = String(localized: "這個分享只有公司裡的人打得開，請先在「設定 → 企業伺服器」登入 \(EnterpriseServer.displayHost(link.server))")
+            errorMessage = String(localized: "要先在「設定 → 帳號」登入 \(EnterpriseServer.displayHost(link.server))，才打得開這個分享")
         } catch {
             errorMessage = error.localizedDescription
         }

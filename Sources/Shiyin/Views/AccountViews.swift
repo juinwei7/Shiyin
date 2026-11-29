@@ -1,0 +1,437 @@
+import AuthenticationServices
+import SwiftUI
+
+// MARK: - 登入（R136、design §109.3）
+
+/// 登入拾音雲端或公司的伺服器：引導、舊用戶的彈窗、設定的帳號頁共用。登入的做法同 R49（伺服器的登入頁＋PKCE），雲端的網址是內建的
+@MainActor @Observable
+final class AccountSignIn {
+    enum Target: Equatable { case cloud, company }
+
+    /// 正在登入哪一個（按鈕換成「在瀏覽器登入中…」、其他停用）
+    private(set) var busy: Target?
+    /// 每一列自己的錯誤
+    private(set) var errors: [Target: String] = [:]
+    var companyURL = ""
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel) {
+        task?.cancel()
+        busy = target
+        errors[target] = nil
+        task = Task {
+            do {
+                let server = EnterpriseServer.shared
+                let attempt = try await server.beginSignIn(target == .cloud ? CloudService.url.absoluteString : companyURL)
+                let callback = try await session.authenticate(using: attempt.loginURL, callbackURLScheme: EnterpriseServer.callbackScheme,
+                                                              preferredBrowserSession: .shared)
+                try await server.completeSignIn(attempt, callback: callback)
+                Self.afterSignIn(model: model, llm: attempt.info.llm)
+            } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
+                // 使用者關掉登入的網頁
+            } catch is CancellationError {
+            } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
+            } catch {
+                if !Task.isCancelled { errors[target] = error.localizedDescription }
+            }
+            if !Task.isCancelled { busy = nil }
+        }
+    }
+
+    /// 登入之後：公司照 R49.3 預設轉錄、整理都用公司的；雲端轉錄留在這台電腦、整理不動（R136.6：使用者自己選）
+    static func afterSignIn(model: AppModel, llm: Bool) {
+        let server = EnterpriseServer.shared
+        if server.kind == .company {
+            model.applyEnterpriseDefaults(llm: llm)
+        } else {
+            model.refreshEnvironment()
+            NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
+            Task { await server.refreshCloudAccount(force: true) }
+        }
+    }
+
+    func cancel() {
+        task?.cancel()
+        task = nil
+        busy = nil
+    }
+
+    func signOut(model: AppModel) async {
+        await EnterpriseServer.shared.signOut()
+        model.refreshEnvironment()
+        NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
+    }
+}
+
+// MARK: - 三個選項（R136.3）
+
+/// 拾音雲端、公司的伺服器、只用這台電腦三列一樣大。登入了就只剩登入的那一列：已登入誰、轉錄放哪裡、登出
+struct AccountChooser: View {
+    enum Mode { case onboarding, prompt, settings }
+
+    @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    let mode: Mode
+    @Bindable var signIn: AccountSignIn
+    /// 引導的「只用這台電腦」：下一步
+    var onLocal: () -> Void = {}
+
+    private var server: EnterpriseServer { .shared }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if server.kind != .none {
+                signedInRow
+            } else {
+                let rows = visibleRows
+                ForEach(rows.indices, id: \.self) { i in
+                    if i > 0 { Divider().padding(.leading, 54) }
+                    row(rows[i])
+                }
+            }
+        }
+        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.cardFill))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.cardStroke))
+    }
+
+    private enum Row { case cloud, company, local }
+
+    /// 雲端還沒開放時沒有雲端那一列（R136.8）；彈窗、設定沒有「只用這台電腦」
+    private var visibleRows: [Row] {
+        var rows: [Row] = CloudService.isAvailable ? [.cloud, .company] : [.company]
+        if mode == .onboarding { rows.append(.local) }
+        return rows
+    }
+
+    @ViewBuilder
+    private func row(_ row: Row) -> some View {
+        switch row {
+        case .cloud:
+            AccountRow(symbol: "cloud", title: String(localized: "拾音雲端"),
+                       detail: String(localized: "分享會議給同事、雲端轉錄和整理。免費註冊。"), error: signIn.errors[.cloud]) {
+                signInButton(.cloud, title: String(localized: "登入或註冊"))
+            }
+        case .company:
+            AccountRow(symbol: "building.2", title: String(localized: "公司的伺服器"),
+                       detail: String(localized: "公司架好的拾音伺服器，輸入公司給你的網址。"), error: signIn.errors[.company]) {
+                EmptyView()
+            } below: {
+                HStack(spacing: 8) {
+                    TextField("網址", text: $signIn.companyURL, prompt: Text(verbatim: "https://shiyin.example.com"))
+                        .textFieldStyle(.sheetCompact)
+                        .onSubmit { start(.company) }
+                        .disabled(signIn.busy != nil)
+                    signInButton(.company, title: String(localized: "登入"))
+                        .disabled(signIn.companyURL.trimmingCharacters(in: .whitespaces).isEmpty && signIn.busy == nil)
+                }
+            }
+        case .local:
+            AccountRow(symbol: "laptopcomputer", title: String(localized: "只用這台電腦"),
+                       detail: String(localized: "錄音、轉錄、整理都在這台電腦，不用帳號。之後可以在「設定 → 帳號」登入。"), error: nil) {
+                Button("只用這台電腦") { onLocal() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                    .disabled(signIn.busy != nil)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func signInButton(_ target: AccountSignIn.Target, title: String) -> some View {
+        if signIn.busy == target {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("在瀏覽器登入中…").font(.callout).foregroundStyle(.secondary)
+                Button("取消") { signIn.cancel() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+            }
+        } else {
+            Button(title) { start(target) }
+                .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                .disabled(signIn.busy != nil)
+        }
+    }
+
+    private func start(_ target: AccountSignIn.Target) {
+        guard signIn.busy == nil, target == .cloud || !signIn.companyURL.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        signIn.signIn(target, session: webAuthenticationSession, model: model)
+    }
+
+    /// 登入之後：已登入誰（雲端加方案）、轉錄放哪裡（R136.6）、登出
+    private var signedInRow: some View {
+        let cloud = server.kind == .cloud
+        let plan = cloud ? server.cloudAccount?.planName : nil
+        let who = [server.account?.email ?? "", plan.map { String(localized: "\($0) 方案") } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return AccountRow(symbol: cloud ? "cloud" : "building.2", title: server.displayName,
+                          detail: String(localized: "已登入 \(who)"), error: nil) {
+            Button("登出") { Task { await signIn.signOut(model: model) } }
+                .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+        } below: {
+            TranscriptionPlacePicker()
+        }
+    }
+}
+
+/// 一列：圖示、標題、灰字說明、右邊的按鈕；below 是說明下面多的東西（網址欄位、轉錄選單）
+private struct AccountRow<Trailing: View, Below: View>: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let error: String?
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var below: Below
+
+    init(symbol: String, title: String, detail: String, error: String?, @ViewBuilder trailing: () -> Trailing,
+         @ViewBuilder below: () -> Below = { EmptyView() }) {
+        self.symbol = symbol
+        self.title = title
+        self.detail = detail
+        self.error = error
+        self.trailing = trailing()
+        self.below = below()
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 20, weight: .light))
+                .frame(width: 28, height: 24)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.system(size: 15, weight: .semibold))
+                        Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    trailing
+                }
+                below
+                if let error {
+                    Label { Text(error).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 「轉錄：在這台電腦／用拾音雲端（企業伺服器）」（R136.6）：用伺服器時記住原本的本機引擎，改回來時用它
+struct TranscriptionPlacePicker: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.transcriptionEngineKey) private var engine = "breeze"
+    @AppStorage("accountLocalEngine") private var localEngine = "breeze"  // l10n-skip
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("轉錄").font(.callout).foregroundStyle(.secondary)
+            Picker("轉錄", selection: Binding(get: { engine == "server" }, set: { useServer in
+                if useServer {
+                    if engine != "server" { localEngine = engine }
+                    engine = "server"
+                } else {
+                    engine = localEngine == "server" ? "breeze" : localEngine
+                }
+                model.runner.wake()
+                model.refreshEnvironment()
+            })) {
+                Text("在這台電腦").tag(false)
+                Text(EnterpriseServer.named(String(localized: "用企業伺服器"), cloud: String(localized: "用拾音雲端"))).tag(true)
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .fixedSize()
+            .tint(.secondary)
+        }
+    }
+}
+
+// MARK: - 舊用戶的彈窗（R136.4）
+
+struct AccountSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var signIn = AccountSignIn()
+
+    private var signedIn: Bool { EnterpriseServer.shared.kind != .none }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            SheetHeader(title: String(localized: "帳號"),
+                        subtitle: String(localized: "拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。"),
+                        onClose: { signIn.cancel(); dismiss() }, escCloses: true)
+            AccountChooser(mode: .prompt, signIn: signIn)
+            HStack {
+                Text("之後可以在「設定 → 帳號」登入或登出。").font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                if signedIn {
+                    Button("完成") { dismiss() }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(SheetPillButtonStyle(.primary))
+                } else {
+                    Button("先不要") { signIn.cancel(); dismiss() }
+                        .buttonStyle(SheetPillButtonStyle(.secondary))
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 540)
+    }
+}
+
+// MARK: - 設定的「帳號」（R136.5）
+
+struct AccountSettings: View {
+    @State private var signIn = AccountSignIn()
+
+    var body: some View {
+        switch EnterpriseServer.shared.kind {
+        case .none:
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    AccountChooser(mode: .settings, signIn: signIn)
+                    Text("不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台 Mac，整理用你選的 AI。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(20)
+                .frame(maxWidth: 640, alignment: .leading)
+            }
+        case .company:
+            Form { Section { EnterpriseServerSettings() } }.formStyle(.grouped)
+        case .cloud:
+            CloudAccountSettings(signIn: signIn)
+        }
+    }
+}
+
+/// 登入雲端時的帳號頁：帳號、工作區、方案、這個月的用量、轉錄和整理要不要用雲端、登出（design §109.3）
+struct CloudAccountSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
+    @Bindable var signIn: AccountSignIn
+
+    private var server: EnterpriseServer { .shared }
+
+    var body: some View {
+        let cloud = server.cloudAccount
+        Form {
+            Section {
+                LabeledContent("帳號") {
+                    HStack(spacing: 8) {
+                        Text(server.account?.email ?? "").textSelection(.enabled)
+                        if server.isSignedIn {
+                            Text("已登入").foregroundStyle(.secondary)
+                        } else {
+                            Text("登入已失效").foregroundStyle(.red)
+                        }
+                    }
+                }
+                if case .expired(let message) = server.status {
+                    Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    Button(signIn.busy == .cloud ? "登入中…" : "重新登入") { signIn.signIn(.cloud, session: webAuthenticationSession, model: model) }
+                        .disabled(signIn.busy != nil)
+                }
+                if let cloud, cloud.workspaces.count > 1 {
+                    Picker("算在", selection: Binding(get: { cloud.workspace ?? "" }, set: { id in Task { await server.selectWorkspace(id) } })) {
+                        ForEach(cloud.workspaces) { workspace in
+                            Text(workspace.kind == "personal" ? String(localized: "個人") : workspace.name).tag(workspace.id)
+                        }
+                    }
+                }
+                LabeledContent("方案") {
+                    HStack(spacing: 10) {
+                        Text(cloud?.planName ?? "—")
+                        Button("升級方案…") { model.openCloudPricing() }
+                    }
+                }
+            }
+            if let cloud, cloud.transcribeMinutes != nil || cloud.summaries != nil {
+                Section {
+                    if let meter = cloud.transcribeMinutes {
+                        MeterRow(title: String(localized: "雲端轉錄"), meter: meter, unit: String(localized: "分鐘"))
+                    }
+                    if let meter = cloud.summaries {
+                        MeterRow(title: String(localized: "雲端整理"), meter: meter, unit: String(localized: "次"))
+                    }
+                } header: {
+                    Text("這個月")
+                } footer: {
+                    if let resetsAt = cloud.resetsAt {
+                        Text("\(ShareDate.day(resetsAt)) 重算").font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section {
+                ServerUseToggles()
+                Text("轉錄：選「用拾音雲端轉錄」時，錄音會送到拾音雲端，轉完就刪；說話者辨識和聲紋在這台 Mac 上做。整理：選拾音雲端時，逐字稿送到拾音雲端整理，不會留著。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if server.account?.sharing != nil {
+                    Text("分享：你分享的會議（封包）存在拾音雲端，直到你停止分享或到期；收到的人匯入後是他自己的一份。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Section {
+                HStack {
+                    Button("管理帳號…") { model.openCloudAccountPage() }
+                    Spacer()
+                    Button("登出", role: .destructive) { Task { await signIn.signOut(model: model) } }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await server.refreshCloudAccount(force: true) }
+    }
+}
+
+/// 「12／60 分鐘」和細的進度條；不限寫「不限」
+private struct MeterRow: View {
+    let title: String
+    let meter: CloudAccount.Meter
+    let unit: String
+
+    var body: some View {
+        LabeledContent(title) {
+            VStack(alignment: .trailing, spacing: 4) {
+                if let limit = meter.limit {
+                    Text("\(meter.used)／\(limit) \(unit)").monospacedDigit()
+                    ProgressView(value: Double(min(meter.used, limit)), total: Double(max(limit, 1)))
+                        .frame(width: 160)
+                        .tint(meter.used >= limit ? Color.red : Color.primary.opacity(0.55))
+                } else {
+                    Text("\(meter.used) \(unit) · 不限").monospacedDigit()
+                }
+            }
+        }
+    }
+}
+
+/// 「用 <伺服器> 轉錄」「用 <伺服器> 整理會議紀錄」（R49.3、R136.5）：公司、雲端共用；取消時改回登入前的設定
+struct ServerUseToggles: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.transcriptionEngineKey) private var engine = "breeze"
+    @AppStorage(AppSettings.providerKey) private var storedProvider = ""
+    @AppStorage("accountLocalEngine") private var localEngine = "breeze"  // l10n-skip
+    @AppStorage("accountPreviousProvider") private var previousProvider = ""  // l10n-skip
+
+    var body: some View {
+        let server = EnterpriseServer.shared
+        Toggle(EnterpriseServer.named(String(localized: "用企業伺服器轉錄"), cloud: String(localized: "用拾音雲端轉錄")), isOn: Binding(
+            get: { engine == "server" },
+            set: { on in
+                if on { if engine != "server" { localEngine = engine }; engine = "server" }
+                else { engine = localEngine == "server" ? "breeze" : localEngine }
+                model.runner.wake()
+                model.refreshEnvironment()
+            }))
+        if server.account?.llm == true {
+            Toggle(EnterpriseServer.named(String(localized: "用企業伺服器整理會議紀錄"), cloud: String(localized: "用拾音雲端整理會議紀錄")), isOn: Binding(
+                get: { storedProvider == LLMProvider.enterprise.rawValue },
+                set: { on in
+                    if on { if storedProvider != LLMProvider.enterprise.rawValue { previousProvider = storedProvider }; storedProvider = LLMProvider.enterprise.rawValue }
+                    else { storedProvider = previousProvider == LLMProvider.enterprise.rawValue ? "" : previousProvider }
+                    NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
+                }))
+        }
+    }
+}

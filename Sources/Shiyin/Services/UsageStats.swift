@@ -198,7 +198,7 @@ final class UsageStats: @unchecked Sendable {
             case .missingKey: return "missingKey"
             case .notConfigured: return "notConfigured"
             case .rejected: return "keyRejected"
-            case .limited: return "limited"
+            case .limited, .quota: return "limited"
             case .unreachable: return "unreachable"
             case .badOutput, .badAnswer: return "badOutput"
             case .failed: return "other"

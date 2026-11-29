@@ -112,6 +112,23 @@
         }
       }
     },
+    "%@ 方案": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 方案"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ plan"
+          }
+        }
+      }
+    },
     "%@ 有參加": {
       "extractionState": "manual",
       "localizations": {
@@ -261,6 +278,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ attended"
+          }
+        }
+      }
+    },
+    "%@ 重算": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 重算"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resets on %@"
           }
         }
       }
@@ -970,6 +1004,23 @@
     "%lld": {
       "extractionState": "manual"
     },
+    "%lld %@ · 不限": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld %@ · 不限"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld %2$@ · Unlimited"
+          }
+        }
+      }
+    },
     "%lld 人": {
       "extractionState": "manual",
       "localizations": {
@@ -1268,6 +1319,23 @@
     "%lld%%": {
       "extractionState": "manual"
     },
+    "%lld／%lld %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld／%lld %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$lld of %2$lld %3$@"
+          }
+        }
+      }
+    },
     "%lld／%lld 段": {
       "extractionState": "manual",
       "localizations": {
@@ -1386,6 +1454,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "- 拾音 %@（build %@）"
+          }
+        }
+      }
+    },
+    "- 拾音雲端：%@（伺服器 %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "- 拾音云端：%@（服务器 %@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "- Shiyin Cloud: %1$@ (server %2$@)"
           }
         }
       }
@@ -2984,19 +3069,19 @@
         }
       }
     },
-    "「企業伺服器」：公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」就用公司設定的模型。": {
+    "「帳號」：登入的拾音雲端或公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」或「拾音雲端」就用那邊的模型。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "“Enterprise server”: your company’s server and your account. Choose whether to use it for transcription and summaries, or sign out. With the “Company” summarizer, notes are written by the model your company set up."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“企业服务器”：公司的服务器、你的账号，可以选要不要用它转录、整理，或退出登录。整理工具选“公司”就用公司设置的模型。"
+            "value": "“账号”：登录的拾音云端或公司的服务器、你的账号，可以选要不要用它转录、整理，或退出登录。整理工具选“公司”或“拾音云端”就用那边的模型。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account: the Shiyin Cloud or company server you signed in to and your account. Choose whether to use it for transcription and notes, or sign out. Choosing Company or Shiyin Cloud as the notes tool uses that service's model."
           }
         }
       }
@@ -3788,6 +3873,40 @@
         }
       }
     },
+    "不用自己的 API key，扣方案的整理次數": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不用自己的 API key，扣方案的整理次数"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No API key needed. Uses your plan's notes allowance."
+          }
+        }
+      }
+    },
+    "不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台 Mac，整理用你選的 AI。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不登录也能用所有本地的功能：录音、转录、说话者识别都在这台 Mac，整理用你选的 AI。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Every on-device feature works without an account: recording, transcription and speaker recognition stay on this Mac, and notes use the AI you choose."
+          }
+        }
+      }
+    },
     "不要再提醒這個 app": {
       "extractionState": "manual",
       "localizations": {
@@ -4005,6 +4124,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "之后可以在“设置 → 一般”重新显示这个引导。"
+          }
+        }
+      }
+    },
+    "之後可以在「設定 → 帳號」登入或登出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后可以在“设置 → 账号”登录或退出登录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can sign in or out later in Settings → Account."
           }
         }
       }
@@ -5053,6 +5189,23 @@
         }
       }
     },
+    "個人": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "个人"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Personal"
+          }
+        }
+      }
+    },
     "停止": {
       "extractionState": "manual",
       "localizations": {
@@ -5440,6 +5593,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "先不用"
+          }
+        }
+      }
+    },
+    "先不要": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先不要"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not Now"
           }
         }
       }
@@ -5888,19 +6058,19 @@
         }
       }
     },
-    "公司有拾音的企業伺服器時，填入公司給的網址、按「登入」，在打開的網頁用公司帳號登入。登入後錄音交給公司的伺服器轉錄，沒有 NVIDIA 顯示卡的電腦也很快；整理也可以用公司提供的模型。": {
+    "公司架好的拾音伺服器，輸入公司給你的網址。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "If your company runs a Shiyin enterprise server, enter the URL they gave you, click Sign In, and sign in with your company account on the page that opens. Recordings are then transcribed on the company's server — fast even without an NVIDIA graphics card — and summaries can use the company's model."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "公司有拾音的企业服务器时，填入公司给的网址、按“登录”，在打开的网页用公司账号登录。登录后录音交给公司的服务器转录，没有 NVIDIA 显卡的电脑也很快；整理也可以用公司提供的模型。"
+            "value": "公司架好的拾音服务器，输入公司给你的网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your company's Shiyin server. Enter the address your company gave you."
           }
         }
       }
@@ -5990,36 +6160,36 @@
         }
       }
     },
-    "公司的伺服器還沒登入或登入已失效，請到設定 → 企業伺服器登入": {
+    "公司的伺服器還沒登入或登入已失效，請到設定 → 帳號登入": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You're not signed in to the company server, or your sign-in has expired. Sign in under Settings → Enterprise server."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "公司的服务器还没登录或登录已失效，请到设置 → 企业服务器登录"
+            "value": "公司的服务器还没登录或登录已失效，请到设置 → 账号登录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're not signed in to the company server, or the sign-in expired. Sign in under Settings → Account."
           }
         }
       }
     },
-    "公司的伺服器還沒登入或登入已失效：到「企業伺服器」那一頁登入。設定好之前不會自動整理。": {
+    "公司的伺服器還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "You're not signed in to the company server, or your sign-in has expired. Sign in under the Enterprise server page. Meetings won't be summarized automatically until this is fixed."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "公司的服务器还没登录或登录已失效：到“企业服务器”那一页登录。设置好之前不会自动整理。"
+            "value": "公司的服务器还没登录或登录已失效：到“账号”那一页登录。设置好之前不会自动整理。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're not signed in to the company server, or the sign-in expired. Sign in on the Account page. Notes won't be written automatically until then."
           }
         }
       }
@@ -6444,6 +6614,23 @@
         }
       }
     },
+    "分享會議給同事、雲端轉錄和整理。免費註冊。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享会议给同事、云端转录和整理。免费注册。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share meetings with colleagues and transcribe or write notes in the cloud. Free to sign up."
+          }
+        }
+      }
+    },
     "分享畫面時藏起拾音的視窗": {
       "extractionState": "manual",
       "localizations": {
@@ -6512,6 +6699,23 @@
         }
       }
     },
+    "分享：你分享的會議（封包）存在拾音雲端，直到你停止分享或到期；收到的人匯入後是他自己的一份。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分享：你分享的会议（文件包）存在拾音云端，直到你停止分享或到期；收到的人导入后是他自己的一份。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing: meetings you share (as packages) are stored on Shiyin Cloud until you stop sharing or they expire. Recipients who import one get their own copy."
+          }
+        }
+      }
+    },
     "分出去的「%@」會移到垃圾桶。": {
       "extractionState": "manual",
       "localizations": {
@@ -6576,6 +6780,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Group By"
+          }
+        }
+      }
+    },
+    "分鐘": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分钟"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "min"
           }
         }
       }
@@ -8109,6 +8330,23 @@
         }
       }
     },
+    "升級方案…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "升级方案…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Upgrade Plan…"
+          }
+        }
+      }
+    },
     "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。": {
       "extractionState": "manual",
       "localizations": {
@@ -8513,6 +8751,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "只影响中文会议的逐字稿、会议记录和导出，界面文字不变。已经做好的会议不会变，重新转录或重新整理后才会换。"
+          }
+        }
+      }
+    },
+    "只用這台電腦": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只用这台电脑"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use This Computer Only"
           }
         }
       }
@@ -9435,6 +9690,23 @@
         }
       }
     },
+    "在瀏覽器登入中…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浏览器登录中…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in in your browser…"
+          }
+        }
+      }
+    },
     "在螢幕上方顯示錄音島": {
       "extractionState": "manual",
       "localizations": {
@@ -9482,6 +9754,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Translates on this Mac with the system's translation. Each finished line gets a translation below it. Translations aren't saved"
+          }
+        }
+      }
+    },
+    "在這台電腦": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这台电脑"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On This Computer"
           }
         }
       }
@@ -14241,6 +14530,23 @@
         }
       }
     },
+    "拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音现在可以登录了：分享会议给同事、在云端转录和整理。不登录也照旧能用所有本地的功能。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can now sign in to Shiyin to share meetings with colleagues and transcribe or write notes in the cloud. Everything on this computer keeps working without an account."
+          }
+        }
+      }
+    },
     "拾音的版本太舊，請先更新拾音": {
       "extractionState": "manual",
       "localizations": {
@@ -14424,6 +14730,261 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音读不了旧版的 Word 文件（.doc）。请另存成 docx 或 PDF 再加入。"
+          }
+        }
+      }
+    },
+    "拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "拾音雲端回傳錯誤（HTTP %lld）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端返回错误（HTTP %lld）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud returned an error (HTTP %lld)"
+          }
+        }
+      }
+    },
+    "拾音雲端拒絕了這次登入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端拒绝了这次登录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud declined this sign-in"
+          }
+        }
+      }
+    },
+    "拾音雲端排隊": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端排队"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued on Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "拾音雲端暫時不能用，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端暂时不能用，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is temporarily unavailable. Try again later."
+          }
+        }
+      }
+    },
+    "拾音雲端的回應不對": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的回应不对"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud sent an unexpected response"
+          }
+        }
+      }
+    },
+    "拾音雲端的憑證不受這台 Mac 信任：所在的網路可能攔截了連線，換一個網路再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的证书不受这台 Mac 信任：所在的网络可能拦截了连接，换一个网络再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac doesn't trust Shiyin Cloud's certificate. Your network may be intercepting the connection; try another network."
+          }
+        }
+      }
+    },
+    "拾音雲端的登入已失效，請重新登入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的登录已失效，请重新登录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your Shiyin Cloud sign-in expired. Sign in again."
+          }
+        }
+      }
+    },
+    "拾音雲端的額度用完了。可以升級方案。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的额度用完了。可以升级方案。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've used up your Shiyin Cloud allowance. You can upgrade your plan."
+          }
+        }
+      }
+    },
+    "拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端要求转到别的网址（HTTP %lld），拾音不会跟着转。所在的网络可能拦截了连接，换一个网络再试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud asked to redirect to another address (HTTP %lld), and Shiyin won't follow it. Your network may be intercepting the connection; try another network."
+          }
+        }
+      }
+    },
+    "拾音雲端轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端转录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribing on Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "拾音雲端轉錄失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端转录失败"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud transcription failed"
+          }
+        }
+      }
+    },
+    "拾音雲端連不上，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端连不上，已改在这台电脑转录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't reach Shiyin Cloud, so this meeting was transcribed on this computer"
+          }
+        }
+      }
+    },
+    "拾音雲端還沒登入或登入已失效，請到設定 → 帳號登入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端还没登录或登录已失效，请到设置 → 账号登录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're not signed in to Shiyin Cloud, or the sign-in expired. Sign in under Settings → Account."
+          }
+        }
+      }
+    },
+    "拾音雲端還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端还没登录或登录已失效：到“账号”那一页登录。设置好之前不会自动整理。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're not signed in to Shiyin Cloud, or the sign-in expired. Sign in on the Account page. Notes won't be written automatically until then."
           }
         }
       }
@@ -16674,6 +17235,23 @@
         }
       }
     },
+    "方案": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "方案"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plan"
+          }
+        }
+      }
+    },
     "日期": {
       "extractionState": "manual",
       "localizations": {
@@ -17486,6 +18064,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The meeting couldn’t be fully uploaded to the enterprise server"
+          }
+        }
+      }
+    },
+    "會議一直沒辦法完整傳到拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议一直没办法完整传到拾音云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The meeting couldn't be uploaded to Shiyin Cloud completely"
           }
         }
       }
@@ -18874,6 +19469,23 @@
         }
       }
     },
+    "次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "times"
+          }
+        }
+      }
+    },
     "歡迎使用拾音": {
       "extractionState": "manual",
       "localizations": {
@@ -19685,6 +20297,23 @@
         }
       }
     },
+    "正式轉錄用拾音雲端，這台 Mac 不用下載轉錄模型。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正式转录用拾音云端，这台 Mac 不用下载转录模型。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription uses Shiyin Cloud, so this Mac doesn't need to download a transcription model."
+          }
+        }
+      }
+    },
     "正式轉錄選「Qwen3-ASR」時用，2.5 GB。": {
       "extractionState": "manual",
       "localizations": {
@@ -20079,6 +20708,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有下载，正式转录用企业服务器"
+          }
+        }
+      }
+    },
+    "沒有下載，正式轉錄用拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有下载，正式转录用拾音云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not downloaded; transcription uses Shiyin Cloud"
           }
         }
       }
@@ -21229,6 +21875,23 @@
         }
       }
     },
+    "用企業伺服器": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用企业服务器"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the Enterprise Server"
+          }
+        }
+      }
+    },
     "用企業伺服器整理會議紀錄": {
       "extractionState": "manual",
       "localizations": {
@@ -21293,6 +21956,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "用你的订阅，不另外收费"
+          }
+        }
+      }
+    },
+    "用拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "用拾音雲端整理會議紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端整理会议记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write meeting notes with Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "用拾音雲端轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端转录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe with Shiyin Cloud"
           }
         }
       }
@@ -21802,19 +22516,19 @@
         }
       }
     },
-    "登入已失效：到「設定 → 企業伺服器」重新登入": {
+    "登入已失效：到「設定 → 帳號」重新登入": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sign-in expired: sign in again under Settings → Enterprise server"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录已失效：到“设置 → 企业服务器”重新登录"
+            "value": "登录已失效：到“设置 → 账号”重新登录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign-in expired. Sign in again under Settings → Account."
           }
         }
       }
@@ -21832,6 +22546,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录成功之后，才会退出登录目前的“%@”（%@）；没有登录成功就维持原本的登录。"
+          }
+        }
+      }
+    },
+    "登入或註冊": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录或注册"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In or Sign Up"
+          }
+        }
+      }
+    },
+    "登入拾音雲端或公司的伺服器後，也可以直接傳給同事或建立連結。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录拾音云端或公司的服务器后，也可以直接传给同事或建立链接。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in to Shiyin Cloud or your company server to send it to colleagues directly or create a link."
+          }
+        }
+      }
+    },
+    "登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄，轉完就刪；選拾音雲端整理時，逐字稿送到拾音雲端整理。說話者在這台 Mac 辨識，聲紋不會上傳。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录拾音云端时：选“用拾音云端转录”才会把录音上传到拾音云端转录，转完就删；选拾音云端整理时，逐字稿送到拾音云端整理。说话者在这台 Mac 识别，声纹不会上传。账号、用量（分钟、次数，不含会议内容）存在拾音云端。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you're signed in to Shiyin Cloud: recordings are uploaded for transcription only if you choose \"Transcribe with Shiyin Cloud\", and they're deleted afterward. If you choose Shiyin Cloud for notes, the transcript is sent there to write them. Speakers are recognized on this Mac and voiceprints are never uploaded. Your account and usage (minutes and counts, no meeting content) are stored on Shiyin Cloud."
           }
         }
       }
@@ -22609,6 +23374,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "等企业服务器：连不上，%lld 秒后再试"
+          }
+        }
+      }
+    },
+    "等拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等拾音云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "等拾音雲端：伺服器出錯，%lld 秒後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等拾音云端：服务器出错，%lld 秒后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Shiyin Cloud: server error, retrying in %lld s"
+          }
+        }
+      }
+    },
+    "等拾音雲端：伺服器忙，%lld 秒後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等拾音云端：服务器忙，%lld 秒后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Shiyin Cloud: server busy, retrying in %lld s"
+          }
+        }
+      }
+    },
+    "等拾音雲端：連不上，%lld 秒後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等拾音云端：连不上，%lld 秒后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting for Shiyin Cloud: can't connect, retrying in %lld s"
+          }
+        }
+      }
+    },
+    "算在": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "算在"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bill To"
+          }
+        }
+      }
+    },
+    "管理帳號…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理账号…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Account…"
           }
         }
       }
@@ -24342,6 +25209,23 @@
         }
       }
     },
+    "要不要登入？之後可以在「設定 → 帳號」改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要不要登录？之后可以在“设置 → 账号”改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign in? You can change this later in Settings → Account."
+          }
+        }
+      }
+    },
     "要停止錄音並轉錄嗎？": {
       "extractionState": "manual",
       "localizations": {
@@ -24410,19 +25294,19 @@
         }
       }
     },
-    "要先在「設定 → 企業伺服器」登入 %@，才打得開這個分享": {
+    "要先在「設定 → 帳號」登入 %@，才打得開這個分享": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "要先在“设置 → 企业服务器”登录 %@，才打得开这个分享"
+            "value": "要先在“设置 → 账号”登录 %@，才打得开这个分享"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to %@ in Settings → Enterprise Server to open this share."
+            "value": "Sign in to %@ under Settings → Account to open this share."
           }
         }
       }
@@ -26139,6 +27023,23 @@
         }
       }
     },
+    "轉錄：選「用拾音雲端轉錄」時，錄音會送到拾音雲端，轉完就刪；說話者辨識和聲紋在這台 Mac 上做。整理：選拾音雲端時，逐字稿送到拾音雲端整理，不會留著。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录：选“用拾音云端转录”时，录音会送到拾音云端，转完就删；说话者识别和声纹在这台 Mac 上做。整理：选拾音云端时，逐字稿送到拾音云端整理，不会留着。账号、用量（分钟、次数，不含会议内容）存在拾音云端。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: with \"Transcribe with Shiyin Cloud\" on, recordings are sent to Shiyin Cloud and deleted afterward; speaker recognition and voiceprints stay on this Mac. Notes: with Shiyin Cloud chosen, the transcript is sent there and not kept. Your account and usage (minutes and counts, no meeting content) are stored on Shiyin Cloud."
+          }
+        }
+      }
+    },
     "轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識和聲紋在這台 Mac 上做，聲紋、筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。": {
       "extractionState": "manual",
       "localizations": {
@@ -26600,23 +27501,6 @@
         }
       }
     },
-    "這個分享只有公司裡的人打得開，請先在「設定 → 企業伺服器」登入 %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这个分享只有公司里的人打得开，请先在“设置 → 企业服务器”登录 %@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Only people at the company can open this. Sign in to %@ under Settings → Enterprise server first."
-          }
-        }
-      }
-    },
     "這個分享的連結不對": {
       "extractionState": "manual",
       "localizations": {
@@ -26664,6 +27548,91 @@
           "stringUnit": {
             "state": "translated",
             "value": "这个文件包是新版拾音导出的（格式 %lld），请先更新拾音再导入"
+          }
+        }
+      }
+    },
+    "這個月": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个月"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Month"
+          }
+        }
+      }
+    },
+    "這個月的雲端整理用完了。可以升級方案，或改用其他整理工具。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个月的云端整理用完了。可以升级方案，或改用其他整理工具。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've used all of this month's cloud notes. Upgrade your plan or switch to another notes tool."
+          }
+        }
+      }
+    },
+    "這個月的雲端整理用完了（%lld／%lld 次，%@ 重算）。可以升級方案，或改用其他整理工具。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个月的云端整理用完了（%lld／%lld 次，%@ 重算）。可以升级方案，或改用其他整理工具。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've used all of this month's cloud notes (%1$lld of %2$lld; resets on %3$@). Upgrade your plan or switch to another notes tool."
+          }
+        }
+      }
+    },
+    "這個月的雲端轉錄用完了。可以升級方案，或改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个月的云端转录用完了。可以升级方案，或改在这台电脑转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've used all of this month's cloud transcription. Upgrade your plan or transcribe on this computer."
+          }
+        }
+      }
+    },
+    "這個月的雲端轉錄用完了（%lld／%lld 分鐘，%@ 重算）。可以升級方案，或改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个月的云端转录用完了（%lld／%lld 分钟，%@ 重算）。可以升级方案，或改在这台电脑转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've used all of this month's cloud transcription (%1$lld of %2$lld min; resets on %3$@). Upgrade your plan or transcribe on this computer."
           }
         }
       }
@@ -26923,23 +27892,6 @@
         }
       }
     },
-    "這台企業伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这台企业服务器还不支持用网址导入：请用浏览器打开这个网址，按“用拾音打开”或“下载 .shiyin”"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This enterprise server doesn't support importing from a link yet. Open the link in a browser and click Open in Shiyin or Download .shiyin."
-          }
-        }
-      }
-    },
     "這台伺服器自稱「%@」。": {
       "extractionState": "manual",
       "localizations": {
@@ -26953,6 +27905,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台服务器自称“%@”。"
+          }
+        }
+      }
+    },
+    "這台伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台服务器还不支持用网址导入：请用浏览器打开这个网址，按“用拾音打开”或“下载 .shiyin”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This server doesn't support importing from a link yet. Open the link in a browser and click Open in Shiyin or Download .shiyin."
           }
         }
       }
@@ -27174,6 +28143,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "This meeting will be stored on %@ (your company server) until you stop sharing or it expires. Recipients import their own copy, and stopping sharing doesn’t delete copies already imported."
+          }
+        }
+      }
+    },
+    "這場會議比方案的單場上限長。可以升級方案，或改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议比方案的单场上限长。可以升级方案，或改在这台电脑转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is longer than your plan allows per meeting. Upgrade your plan or transcribe on this computer."
+          }
+        }
+      }
+    },
+    "這場會議比方案的單場上限（%lld 分鐘）長。可以升級方案，或改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议比方案的单场上限（%lld 分钟）长。可以升级方案，或改在这台电脑转录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is longer than your plan's per-meeting limit (%lld min). Upgrade your plan or transcribe on this computer."
           }
         }
       }
@@ -27628,6 +28631,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "连不到企业服务器（%@）。请确认网址，在公司外面要先连 VPN。"
+          }
+        }
+      }
+    },
+    "連不到拾音雲端（%@）。請確認網路連線。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不到拾音云端（%@）。请确认网络连接。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach Shiyin Cloud (%@). Check your internet connection."
           }
         }
       }
@@ -29407,6 +30427,23 @@
         }
       }
     },
+    "錄音、轉錄、整理都在這台電腦，不用帳號。之後可以在「設定 → 帳號」登入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音、转录、整理都在这台电脑，不用账号。之后可以在“设置 → 账号”登录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording, transcription and notes all stay on this computer, with no account. You can sign in later in Settings → Account."
+          }
+        }
+      }
+    },
     "錄音、逐字稿和會議紀錄都只存在這台 Mac 上（~/Library/Application Support/Shiyin），不會被 iCloud 同步。": {
       "extractionState": "manual",
       "localizations": {
@@ -29437,6 +30474,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音一直没办法完整传到企业服务器"
+          }
+        }
+      }
+    },
+    "錄音一直沒辦法完整傳到拾音雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音一直没办法完整传到拾音云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording couldn't be uploaded to Shiyin Cloud completely"
           }
         }
       }
@@ -29832,19 +30886,19 @@
         }
       }
     },
-    "錄音會交給公司的伺服器轉錄。要改回這台 Mac，到「設定 → 企業伺服器」。": {
+    "錄音會交給公司的伺服器轉錄。要改回這台 Mac，到「設定 → 帳號」。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recordings will be transcribed on your company's server. To switch back to this Mac, go to Settings → Enterprise server."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音会交给公司的服务器转录。要改回这台 Mac，到“设置 → 企业服务器”。"
+            "value": "录音会交给公司的服务器转录。要改回这台 Mac，到“设置 → 账号”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings will be transcribed by your company's server. To switch back to this Mac, go to Settings → Account."
           }
         }
       }
@@ -30491,6 +31545,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Double-click to edit"
+          }
+        }
+      }
+    },
+    "雲端整理": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端整理"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Notes"
+          }
+        }
+      }
+    },
+    "雲端轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端转录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Transcription"
           }
         }
       }

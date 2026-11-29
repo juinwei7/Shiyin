@@ -33,8 +33,21 @@ struct OnboardingView: View {
     /// startStep：DEBUG 的 preview 指令直接打開某一步（design §19.5）
     init(startStep: Int = 0) { _step = State(initialValue: startStep) }
 
-    /// 三步（R44.6、design §33.4、D111）：權限（開頭是原本歡迎頁的三句話）、整理工具（先問平常用哪個 AI）、開始（模型在背景下載）
-    private let titles = [String(localized: "歡迎使用拾音"), String(localized: "整理工具"), String(localized: "準備好了")]
+    /// 三步（R44.6、design §33.4、D111）：權限（開頭是原本歡迎頁的三句話）、整理工具（先問平常用哪個 AI）、開始（模型在背景下載）；
+    /// 拾音雲端開放時在整理工具前多一步「帳號」（R136.3、design §109.3）
+    private enum Page { case welcome, account, providers, done }
+    private let pages: [Page] = CloudService.isAvailable ? [.welcome, .account, .providers, .done] : [.welcome, .providers, .done]
+    private var titles: [String] {
+        pages.map {
+            switch $0 {
+            case .welcome: String(localized: "歡迎使用拾音")
+            case .account: String(localized: "帳號")
+            case .providers: String(localized: "整理工具")
+            case .done: String(localized: "準備好了")
+            }
+        }
+    }
+    @State private var signIn = AccountSignIn()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,10 +60,11 @@ struct OnboardingView: View {
             Text(titles[step]).font(.songti(28))
                 .padding(.bottom, 12)
             Group {
-                switch step {
-                case 0: permissions
-                case 1: providers
-                default: done
+                switch pages[min(step, pages.count - 1)] {
+                case .welcome: permissions
+                case .account: account
+                case .providers: providers
+                case .done: done
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -85,6 +99,14 @@ struct OnboardingView: View {
             case .denied: notificationsAllowed = false
             default: break
             }
+        }
+    }
+
+    /// 帳號（R136.3）：拾音雲端、公司的伺服器、只用這台電腦三個一樣大
+    private var account: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("要不要登入？之後可以在「設定 → 帳號」改。").foregroundStyle(.secondary)
+            AccountChooser(mode: .onboarding, signIn: signIn) { step += 1 }
         }
     }
 
@@ -161,6 +183,8 @@ struct OnboardingView: View {
         return VStack(alignment: .leading, spacing: 14) {
             Text("會議紀錄要用哪個 AI 整理？之後可以在設定裡更改。").foregroundStyle(.secondary)
             Picker("你平常用哪個 AI？", selection: Binding(get: { usualValue }, set: { pick($0, claude: claude, codex: codex, agy: agy) })) {
+                // 登入了拾音雲端、雲端有提供整理：排第一個（R136.6）
+                if cloudLLM { Text("拾音雲端").tag("cloud") }
                 Text("Claude").tag("claude")
                 Text("ChatGPT").tag("chatgpt")
                 Text("Gemini").tag("gemini")
@@ -246,7 +270,11 @@ struct OnboardingView: View {
     private struct ProviderOption { var provider: LLMProvider; var title: String; var cost: String }
 
     /// 還沒選第一段時：照目前的整理工具推回去（有 claude CLI 就是 Claude…），沒有就「先不用」
+    /// 登入了拾音雲端、雲端有提供整理
+    private var cloudLLM: Bool { EnterpriseServer.shared.kind == .cloud && EnterpriseServer.shared.account?.llm == true }
+
     private func guessedUsual(claude: URL?, codex: URL?, agy: URL?) -> String {
+        if cloudLLM && (storedProvider.isEmpty || storedProvider == LLMProvider.enterprise.rawValue) { return "cloud" }
         switch LLMProvider(rawValue: storedProvider) ?? (claude != nil ? .claude : codex != nil ? .codex : agy != nil ? .antigravity : .none) {
         case .claude, .anthropic: return "claude"
         case .codex, .openai: return "chatgpt"
@@ -334,6 +362,8 @@ struct OnboardingView: View {
         let subscription = String(localized: "用你的訂閱，不另外收費")
         let api = String(localized: "要 API key，依用量計費，一小時的會議通常不到台幣 10 元（2026-10 估）")
         switch usual {
+        case "cloud":
+            return [.init(provider: .enterprise, title: String(localized: "拾音雲端"), cost: String(localized: "不用自己的 API key，扣方案的整理次數"))]
         case "claude":
             var list: [ProviderOption] = []
             if claude != nil { list.append(.init(provider: .claude, title: String(localized: "Claude Code（這台 Mac 已經裝了 claude CLI）"), cost: subscription)) }
@@ -360,7 +390,7 @@ struct OnboardingView: View {
             return list
         case "other":
             // 登入了企業伺服器、伺服器有提供整理：排第一個（R51.1）
-            let enterprise: [ProviderOption] = EnterpriseServer.shared.account?.llm == true
+            let enterprise: [ProviderOption] = EnterpriseServer.shared.kind == .company && EnterpriseServer.shared.account?.llm == true
                 ? [.init(provider: .enterprise, title: String(localized: "企業伺服器（\(EnterpriseServer.shared.account?.serverName ?? "")）"),
                          cost: String(localized: "公司提供，不用自己的 key"))] : []
             return enterprise + [.init(provider: .openaiCompatible, title: String(localized: "OpenAI 相容 API"), cost: String(localized: "Groq、OpenRouter、Ollama、LM Studio；網址和 key 到設定填"))]
@@ -375,7 +405,8 @@ struct OnboardingView: View {
                 .fixedSize(horizontal: false, vertical: true)
             // 模型在背景下載的狀態，一行（R44.6）
             if AppSettings.usesEnterpriseTranscription {
-                Label("正式轉錄用企業伺服器（\(EnterpriseServer.shared.account?.serverName ?? "")），這台 Mac 不用下載轉錄模型。", systemImage: "checkmark.circle.fill")
+                Label(EnterpriseServer.named(String(localized: "正式轉錄用企業伺服器（\(EnterpriseServer.shared.account?.serverName ?? "")），這台 Mac 不用下載轉錄模型。"),
+                                             cloud: String(localized: "正式轉錄用拾音雲端，這台 Mac 不用下載轉錄模型。")), systemImage: "checkmark.circle.fill")
                     .foregroundStyle(Color.celadon).fixedSize(horizontal: false, vertical: true)
             } else if !AppSettings.useSystemTranscriber {
                 let state = model.models.combinedState(primaryModel)
@@ -396,6 +427,8 @@ struct OnboardingView: View {
 
     private func finish() {
         hasCompletedOnboarding = true
+        // 引導裡已經有帳號那一步：之後不用再跳舊用戶的彈窗（R136.4）
+        if pages.contains(.account) { UserDefaults.standard.set(true, forKey: AppSettings.accountPromptShownKey) }
         hasSeenGuide = true
         model.refreshEnvironment()
         openWindow(id: "guide")

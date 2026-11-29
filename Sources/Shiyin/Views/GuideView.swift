@@ -116,7 +116,7 @@ struct GuideView: View {
                 // 分享畫面時藏起拾音的視窗（design §53、R77.2）
                 GuideBullet(String(localized: "「一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。"))
                 if EnterpriseServer.shared.hasAccount {
-                    GuideBullet(String(localized: "「企業伺服器」：公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」就用公司設定的模型。"))
+                    GuideBullet(String(localized: "「帳號」：登入的拾音雲端或公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」或「拾音雲端」就用那邊的模型。"))
                 }
             }
 
@@ -127,7 +127,9 @@ struct GuideView: View {
                 GuideBullet(String(localized: "聲紋（說話者的聲音特徵，一組數字，不是錄音）只存在這台 Mac，不會放進匯出的 .shiyin 封包。"))
                 GuideBullet(String(localized: "API key 存在 macOS 鑰匙圈，不會寫進任何檔案。"))
                 // 企業伺服器（R52.1）：登入了才寫，沒登入的人照原本的說明
-                if EnterpriseServer.shared.hasAccount {
+                if EnterpriseServer.shared.kind == .cloud {
+                    GuideBullet(String(localized: "登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄，轉完就刪；選拾音雲端整理時，逐字稿送到拾音雲端整理。說話者在這台 Mac 辨識，聲紋不會上傳。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。"))
+                } else if EnterpriseServer.shared.hasAccount {
                     GuideBullet(String(localized: "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。"))
                 }
                 // 匿名使用統計（design §30.5）：有統計網址的版本才寫
