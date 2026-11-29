@@ -18,7 +18,11 @@ enum AppSettings {
     static let echoCancellationKey = "echoCancellation"
     static let correctTranscriptKey = "correctTranscript"
     static let liveTranscriptionKey = "liveTranscription"
-    static let liveTranslationKey = "liveTranslation"   // 即時逐字稿翻譯成介面語言（design §106、R132.4），預設關
+    static let liveTranslationKey = "liveTranslation"   // 逐字稿翻譯成介面語言（錄音中、會議頁、匯出，design §106.2、R132.1），預設關
+    static let liveTranslationAskedKey = "liveTranslationAsked"   // 第一次錄外語會議時問過了沒（R132.6）
+    static let translationDisplayKey = "translationDisplay"   // 翻譯在上／原文在上／只看翻譯（R132.3）
+    static let subtitleWindowKey = "subtitleWindow"   // 字幕視窗開著（R132.7）
+    static let subtitleFontSizeKey = "subtitleFontSize"
     static let autoDetectLanguageKey = "autoDetectLanguage"
     static let recordSourceKey = "recordSource"          // mic / system / both
     static let inputDeviceKey = "inputDeviceUID"
@@ -111,7 +115,14 @@ enum AppSettings {
     static var correctTranscript: Bool { flag(correctTranscriptKey, default: true) }
     static var liveTranscription: Bool { flag(liveTranscriptionKey, default: true) }
     static var liveTranslation: Bool { flag(liveTranslationKey, default: false) }
-    static func setLiveTranslation(_ on: Bool) { d.set(on, forKey: liveTranslationKey) }
+    static func setLiveTranslation(_ on: Bool) {
+        d.set(on, forKey: liveTranslationKey)
+        d.set(true, forKey: liveTranslationAskedKey)
+    }
+    static var liveTranslationAsked: Bool { flag(liveTranslationAskedKey, default: false) }
+    static var translationDisplay: TranslationDisplay { d.string(forKey: translationDisplayKey).flatMap(TranslationDisplay.init) ?? .translationFirst }
+    static var subtitleWindow: Bool { flag(subtitleWindowKey, default: false) }
+    static var subtitleFontSize: Double { d.object(forKey: subtitleFontSizeKey) == nil ? 22 : min(40, max(16, d.double(forKey: subtitleFontSizeKey))) }
     /// 錄音開始後自動偵測主要語言（design §18.8、R16）
     static var autoDetectLanguage: Bool { flag(autoDetectLanguageKey, default: true) }
     static var recordSource: String { d.string(forKey: recordSourceKey) ?? "mic" }
