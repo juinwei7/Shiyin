@@ -1087,6 +1087,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **App**：`ImportLinkDialog`（`ContentDialog`，同其他彈窗的樣子）：網址的 `TextBox`、說明行、預覽卡，主要按鈕「匯入」在 `ready` 之前停用；`TextChanged` 0.4 秒後解析（新的字取消上一次）。按「匯入」關掉對話框再接 `ImportShare`（再匯入的問題同「與我分享」）。入口：側欄下面「匯入」旁的選單、主視窗的 Ctrl+Shift+O。
 - **驗證**：`dotnet test`（標準答案）；虛擬機貼 Mac 分享的公開連結、公司連結（登入後）各匯入一次。
 
+### 11.67 帳號、分享的權限（R136、R137，M§109）
+
+- **Services**：`EnterpriseServer` 多 `Cloud`（帳號的 `cloud`）、`Kind`、`ServiceName`、`DisplayName`；`CloudService`（內建網址、`IsAvailable`，DEBUG `--set cloudServerURL=<網址>`）；`GetAccount()`（`GET /api/v1/account`，解析比對標準答案 `server/cloud.json`）、`X-Shiyin-Workspace`；`EnterpriseFailure.QuotaExceeded`（帶 `Quota`）；403 只有 `forbidden` 才登出（M§109.2）。分享：`Sharing.LinkAccess`、`ViewOnly`，`ShareLink.Password`（只在記憶體，帶 `X-Shiyin-Share-Password`）。
+- **App**：`AccountChooser`（三列：拾音雲端、公司的伺服器、只用這台電腦；同 Mac 的樣子、文字）放在引導（雲端開放時多一步）、舊用戶的對話框（`AccountDialog`，跳一次）、設定的「帳號」（原本的企業伺服器那一頁）；雲端的帳號頁（工作區、方案、用量、升級、管理帳號）；額度用完的說明和按鈕；分享對話框的「知道連結和密碼的人」、密碼欄位、「只能看，不能下載或匯入」；與我分享、從連結匯入的「在網頁上看」和要密碼的狀態。
+- **驗證**：`dotnet test`（標準答案、假伺服器的帳號、額度、密碼、只能看）；虛擬機接 Mac 上跑的 `fake-cloud-server.py` 走一次引導、設定、分享、從連結匯入。
+
 ## 12. 系統整合
 
 ### 12.1 單一執行個體、開檔

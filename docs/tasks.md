@@ -17,6 +17,12 @@
 - [~] **QW1 Windows 的 R127～R130、R133**（design-windows §11.60～§11.64）：程式完成，`dotnet test` 340 個通過，虛擬機截圖驗過（2026-11-29，見各 commit 訊息）。還差（要真的 Windows 電腦、真的滑鼠）：點文字分頁、「待確認 N」、灰色圖示和滑過的淡底；人物頁會議列滑過才出現的「⋯」、詞彙按兩下就地改、朗讀程式怎麼念「待確認 N 題」和展開狀態；真的有聲音在播放時時間點的強調色（虛擬機沒有音效裝置）；AMI 兩場的聲紋端到端（Windows 的聲紋模型不同）；人物頁、詞彙頁的 150% 和對比主題，聲紋、問所有會議的英文截圖。
 - [~] **QM1 用郵件分享時預先填好**（R134、§108、design-windows §11.65）：Mac、Windows 程式完成，Mac 的 sharetext 驗過、Windows dotnet test 通過（2026-11-29，見 commit 訊息）。還差：Mac 真的按「分享 → 郵件」看 Mail（要使用者）；Windows 的分享視窗在虛擬機看標題和說明。
 - [~] **QL1 貼上分享的網址匯入**（R135、§99.2、§99.4、design-windows §11.66；伺服器專案 SR16.12）：伺服器、Mac、Windows 程式完成，伺服器測試、標準答案、Mac DEBUG 接本機伺服器的各種網址、Windows dotnet test 都過了（2026-11-29，見 commit 訊息）。還差：側欄「匯入 ⌄」、選單「檔案 → 從連結匯入…」用真的滑鼠點一次（使用者）；Windows 虛擬機貼 Mac 分享的公開連結、公司連結各匯入一次；公司的伺服器要升到有 share-links 的版本才能用網頁的網址（舊版 app 會說還不支援）。
+- [ ] **CA1 帳號和雲端的核心**（R136.1、R136.2、R136.9、§109.1、§109.2）：`Account.cloud`、`kind`、`serviceName`、`CloudService`、`account` API、工作區標頭、403 的錯誤種類、介面上的「企業伺服器」字樣。驗證：標準答案 `server/cloud.json`；接假的雲端、本機的公司伺服器各登入一次，名稱、詞彙表、與我分享只連登入的那台。
+- [ ] **CA2 帳號的介面**（R136.3～R136.6、R136.8、§109.3）：`AccountChooser`、引導的帳號那一步、舊用戶的彈窗、設定的帳號頁（雲端的方案、用量、工作區）。驗證：§109.6。
+- [ ] **CA3 額度用完**（R136.7、§109.4）：轉錄停著等＋「升級方案…」「改在這台電腦轉錄」、整理的字。驗證：假的雲端 `--quota`。
+- [ ] **CA4 分享的權限**（R137、§109.5）：密碼連結、只能看；收到的人的「在網頁上看」、要密碼。驗證：假的雲端、標準答案。
+- [ ] **CA5 Windows**（design-windows §11.67）：CA1～CA4 同樣做。驗證：`dotnet test`、虛擬機。
+- [ ] **CA6 伺服器那邊**（私人伺服器專案，另一個 session）：§109.2 的 API（雲端版的 `account`、工作區、`quota_exceeded`；公司版、雲端版的密碼連結、只能看）。做好後 app 接真的伺服器再驗一次。
 - [ ] **QS1 Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍（見 commit 訊息）。Windows 版等 QW1 合進來後，用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）重拍，分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
 ## 詞彙表的群組和排序（R126，design §100、design-windows §11.59、D213；2026-11-27 GitHub #31（smilehappy126），使用者選了像標籤）
