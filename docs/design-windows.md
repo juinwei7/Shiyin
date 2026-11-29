@@ -1089,9 +1089,27 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.67 帳號、分享的權限（R136、R137，M§109）
 
-- **Services**：`EnterpriseServer` 多 `Cloud`（帳號的 `cloud`）、`Kind`、`ServiceName`、`DisplayName`；`CloudService`（內建網址、`IsAvailable`，DEBUG `--set cloudServerURL=<網址>`）；`GetAccount()`（`GET /api/v1/account`，解析比對標準答案 `server/cloud.json`）、`X-Shiyin-Workspace`；`EnterpriseFailure.QuotaExceeded`（帶 `Quota`）；403 只有 `forbidden` 才登出（M§109.2）。分享：`Sharing.LinkAccess`、`ViewOnly`，`ShareLink.Password`（只在記憶體，帶 `X-Shiyin-Share-Password`）。
-- **App**：`AccountChooser`（三列：拾音雲端、公司的伺服器、只用這台電腦；同 Mac 的樣子、文字）放在引導（雲端開放時多一步）、舊用戶的對話框（`AccountDialog`，跳一次）、設定的「帳號」（原本的企業伺服器那一頁）；雲端的帳號頁（工作區、方案、用量、升級、管理帳號）；額度用完的說明和按鈕；分享對話框的「知道連結和密碼的人」、密碼欄位、「只能看，不能下載或匯入」；與我分享、從連結匯入的「在網頁上看」和要密碼的狀態。
-- **驗證**：`dotnet test`（標準答案、假伺服器的帳號、額度、密碼、只能看）；虛擬機接 Mac 上跑的 `fake-cloud-server.py` 走一次引導、設定、分享、從連結匯入。
+- **Core**：`ServerNames`（`Localization/ServerNames.cs`）：拿不到 `EnterpriseServer` 的地方（整理工具的名稱 `LLMProvider.Enterprise.Label()`／`ShortLabel()`、`SummarizerProblem.Message`、`EnterpriseException.Of` 沒給 `cloud` 時）照存著的帳號換字，App 啟動時接上 `IsCloud`，沒接（測試、shiyin-mcp）當成公司。`CloudQuota`（`Model/CloudQuota.cs`）：403 `quota_exceeded` 的解析和 R136.7 的字（轉錄、整理都用，所以放 Core）；`DateText.ServerDay` 是伺服器時間換成這台電腦的日期（同 Mac 的 `ShareDate.day`）。
+- **Services**：
+  - `EnterpriseInfo.Cloud`、`EnterpriseAccount.Cloud`（照 info 的 `cloud` 記進 settings.json 的帳號）、`EnterpriseServer.Kind`（`EnterpriseKind.None／Company／Cloud`）、`IsCloud`、`Named(company, cloud)`、`DisplayName`（「拾音雲端」或「企業伺服器（公司名）」）。錯誤訊息照登入的是哪一種（或正在連的是不是雲端的網址：登入雲端時還沒有帳號）換字。
+  - `CloudService`（`CloudService.cs`）：`Released`（還沒開放，`false`）、`DefaultUrl`（`https://cloud.shiyin.weibuilds.com`）、設定的鍵 `cloudWorkspace`、`accountPromptShown`；`EnterpriseServer.CloudDebugUrl`（DEBUG 的 `--set cloudServerURL=<網址>`，AppHost 給，同 Mac 的 `-cloudServerURL`）打開雲端並指定網址，`CloudAvailable`、`CloudUrl`。
+  - `CloudAccount.Parse`（`GET /api/v1/account`，規則同 Mac、比對標準答案 `server/cloud.json`）；`EnterpriseServer.CloudAccount`（只放記憶體）、`RefreshCloudAccount(force)`（雲端才問，30 秒內不重拿，內容變了才觸發 `Changed`）、`SelectWorkspace(id)`。
+  - 送給雲端的請求帶 `X-Shiyin-Workspace`（`Call`／`CallRaw`，還有整理：`IEnterpriseAccess.Workspace`、`OpenAICompatibleApi.Headers`、公司的模型清單）；403 `workspace_forbidden` 時清掉選的工作區、不帶標頭再送一次（`Call` 在 `CallCore`，整理在 `EnterpriseApi.GenerateJson`：`LLMException.ServerKind`）。登入另一台、登出時清掉工作區和帳號資料。
+  - `EnterpriseServer.Failure`：403 只有 `forbidden`（或沒有 kind）才是 `Forbidden`（`ExpiresLogin`，D221）；`quota_exceeded` 是 `EnterpriseFailure.QuotaExceeded`（帶 `Quota`，不是設定問題也不是暫時的）；`workspace_forbidden`、`password_required`、`wrong_password`、`view_only` 是一般的 `Server` 錯誤。`CallCore` 只在 `ExpiresLogin` 時登出。再送一次的內容先讀成位元組（原本第二次送出時拿的是已經放掉的內容）。
+  - 轉錄（`ServerTranscriber`）：額度用完停著等（`QuotaRetry` 預設 60 秒再問），`ServerNote.Quota` 讓畫面多「升級方案…」；等待、排隊、轉錄的階段名稱雲端另一句（`MeetingStatus.IsWaitingForServer` 認兩種）。整理：`ApiRequest.ServerError` 收到 `quota_exceeded` 是 `LLMErrorKind.Quota`（`LLMError.quota`，不是設定問題、統計算 `limited`）。
+  - `ServerUse`：轉錄、整理用伺服器的開關（`accountLocalEngine`、`accountPreviousProvider` 記住登入前的設定，取消時改回去，鍵同 Mac）；`AfterSignIn`：公司照 R49.3 預設都用公司的，雲端轉錄留在這台電腦、整理不動，拿一次帳號資料。
+  - 分享：`Sharing.LinkAccess`、`ViewOnly`、`AllowedAccess`（舊的伺服器：company，`publicLinks` 時加 public）、`SupportsViewOnly`，存帳號時照原樣記；`Detail`／`SharedItem`／`Summary` 的 `ViewOnly`；`ShareLink.Password`（只在記憶體，`LinkRequest` 帶 `X-Shiyin-Share-Password`）、`WebUrl`（`/s/<代碼>`，名單上的人 `/shares/<id>`）；`CreateBody(…, viewOnly)`（true 才帶）、`SetLink(id, access, password)`、`SetViewOnly`、`Resolve(pasted, password)`；`AccessLabel`、`ValidPassword`（4～64 個字形叢集）、`GeneratePassword`（8 個字，不用 0／O、1／l）。`AppController`：`ShareMeeting(…, password, viewOnly)`、`SetShareLink(…, password)`（成功時提示「已設定連結的密碼」）、`SetShareViewOnly`、`ResolvePastedLink(pasted, password)`、`NeedsPassword(e)`；只能看的分享 `ImportShared` 不匯入。
+  - 標頭用 UTF-8 送（`NoRedirectClient` 的 `RequestHeaderEncodingSelector`）：密碼可能有中文，.NET 預設只收 ASCII。伺服器那邊要照 UTF-8 讀（還沒跟 Mac、伺服器定好，見 tasks CA5）。
+- **App**：
+  - `AccountViews.cs`：`AccountSignIn`（登入中、各列的錯誤放在這裡：Windows 的登入頁用瀏覽器打開，登入完從 `shiyin://auth` 回來，`App.EnterpriseSignedIn` 交給 `Finished`；「取消」叫 `EnterpriseServer.CancelSignIn` 忘掉這次的 state，之後才回來的不算）、`AccountChooser`（三列一樣大：拾音雲端／公司的伺服器（網址欄位、Enter＝登入）／只用這台電腦；登入後是「已登入 <信箱>（雲端加 · <方案> 方案）」＋轉錄選單＋登出；雲端沒開放時沒有雲端那一列；文字同 Mac）、`AccountDialog`（舊用戶的對話框，SheetDialog，「先不要」／「完成」）、`AccountSettings`（設定的「帳號」：沒登入是選擇器＋一行說明；公司是原本那一頁；雲端是帳號、工作區、方案＋升級方案、這個月的用量和重算日、兩個開關、隱私說明、管理帳號、登出）。
+  - 從設定頁（或加入連結）開始的登入完照舊打開設定的「帳號」、提示「已登入企業伺服器」／「已登入拾音雲端」；從引導、對話框開始的回到那裡，失敗的原因寫在那一列。
+  - 引導：雲端開放時四步（歡迎 → 帳號 → 整理工具 → 準備好了），整理工具多「拾音雲端」排第一（登入了雲端、雲端有提供整理時），選了照樣測一次；完成時記成跳過舊用戶的對話框。舊用戶：`App.PromptAccountIfNeeded`（啟動、錄完音時判斷，規則同 Mac）。
+  - 設定：側欄的「企業伺服器」改名「帳號」（圖示換成 Contact）；整理工具的選項、正式轉錄的選項用 `DisplayName`；整理工具的說明、通知、回報問題、使用說明的隱私段落雲端另一句（Windows 的說話者也在伺服器辨識，隱私說明照 Windows 的實際寫）。
+  - 會議頁：轉錄停著等額度時多「升級方案…」，整理失敗是 `LLMError.quota` 時多「升級方案…」。
+  - 分享對話框：「誰打得開」照 `AllowedAccess`（沒有允許的就不顯示連結）；選密碼時 `PasswordBox`（眼睛切換顯示、「產生」），4 個字以上「分享」「建立連結」才能按（打字時只換按鈕的狀態，不重畫整個對話框）；已經是密碼連結時「已設密碼」＋「改密碼…」（按「儲存」才送）；「只能看，不能下載或匯入」；說明、確認的字雲端另一句。
+  - 收到的人：與我分享的預覽、右鍵、「⋯」在只能看時換成「在網頁上看」；從連結匯入的預覽寫原因、主要按鈕換成「在網頁上看」；`password_required` 時換成密碼欄位（Enter 或「確定」），`wrong_password` 寫「密碼不對，再試一次。」；`shiyin:share` 碰到密碼連結、只能看的分享改開「從連結匯入」。
+  - DEBUG 控制通道（`ControlPipe.Shares.cs`）：`account`、`accountprompt [reset]`、`cloudaccount`、`workspace <id>`、`accountsignin cloud|company [網址]`、`accountcancel`、`open account`；`share` 的 `password`、`viewOnly`，`sharelink <會議 id> <權限|none> [密碼]`、`shareviewonly <會議 id> on|off`、`importlinkpassword <密碼>`、`shareui link …|viewonly …|state`；`state` 加 `account`、`enterprise.kind`。
+- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`--set cloudServerURL=http://<Mac>:<埠>`）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（tasks CA5）。
 
 ## 12. 系統整合
 
