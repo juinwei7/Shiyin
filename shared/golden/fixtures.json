@@ -3552,6 +3552,7 @@
  },
  "shares": {
   "create": [
+   {"meeting": {"title": "只能看的週會", "meetingDate": "2026-11-29", "durationSeconds": 600, "language": "zh"}, "contents": {"audio": true, "userNotes": false, "documents": true}, "bytes": 1024, "sha256": "ab", "expiresInDays": 7, "viewOnly": true},
    {
     "meeting": {
      "title": "週會",
@@ -3584,6 +3585,8 @@
    }
   ],
   "sharing": [
+   {"enabled": true, "publicLinks": true, "maxDays": 30, "maxBytes": 1073741824, "linkAccess": ["team", "password", "public", "weird", 3], "viewOnly": true},
+   {"enabled": true, "publicLinks": false, "linkAccess": [], "viewOnly": false},
    {
     "enabled": true,
     "publicLinks": true,
@@ -3616,6 +3619,8 @@
    "on"
   ],
   "detail": [
+   {"id": "a5e7e310b4ea9ff95109b5b46dab6b74", "status": "ready", "version": 2, "meeting": {"title": "週會"}, "contents": {}, "bytes": 10, "recipients": [], "link": {"url": "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA", "access": "password", "createdAt": "2026-11-29T00:00:00Z"}, "viewOnly": true},
+   {"id": "a5e7e310b4ea9ff95109b5b46dab6b74", "status": "ready", "link": {"url": "https://shiyin.example.com/s/x", "access": "team"}},
    {
     "id": "a5e7e310b4ea9ff95109b5b46dab6b74",
     "status": "ready",
@@ -5205,6 +5210,7 @@
    []
   ],
   "sharedWithMe": [
+   {"shares": [{"id": "a5e7e310b4ea9ff95109b5b46dab6b74", "from": {"email": "amy@example.com"}, "meeting": {"title": "只能看"}, "contents": {}, "bytes": 5, "version": 1, "updatedAt": "2026-11-29T00:00:00Z", "viewOnly": true}]},
    {
     "shares": [
      {
@@ -5273,6 +5279,7 @@
    {}
   ],
   "summary": [
+   {"from": {"email": "amy@example.com", "name": "Amy"}, "meeting": {"title": "週會"}, "contents": {}, "bytes": 10, "version": 1, "viewOnly": true},
    {
     "from": {
      "email": "amy@example.com",

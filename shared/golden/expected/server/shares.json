@@ -7,6 +7,44 @@
           "documents" : true,
           "userNotes" : false
         },
+        "expiresInDays" : 7,
+        "meeting" : {
+          "durationSeconds" : 600,
+          "language" : "zh",
+          "meetingDate" : "2026-11-29",
+          "title" : "只能看的週會"
+        },
+        "package" : {
+          "bytes" : 1024,
+          "sha256" : "ab"
+        },
+        "viewOnly" : true
+      },
+      "input" : {
+        "bytes" : 1024,
+        "contents" : {
+          "audio" : true,
+          "documents" : true,
+          "userNotes" : false
+        },
+        "expiresInDays" : 7,
+        "meeting" : {
+          "durationSeconds" : 600,
+          "language" : "zh",
+          "meetingDate" : "2026-11-29",
+          "title" : "只能看的週會"
+        },
+        "sha256" : "ab",
+        "viewOnly" : true
+      }
+    },
+    {
+      "body" : {
+        "contents" : {
+          "audio" : true,
+          "documents" : true,
+          "userNotes" : false
+        },
         "expiresInDays" : 30,
         "meeting" : {
           "durationSeconds" : 3600,
@@ -74,6 +112,90 @@
   "detail" : [
     {
       "detail" : {
+        "bytes" : 10,
+        "contents" : {
+          "audio" : true,
+          "documents" : true,
+          "userNotes" : true
+        },
+        "expiresAt" : null,
+        "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+        "link" : {
+          "access" : "password",
+          "url" : "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA"
+        },
+        "meeting" : {
+          "durationSeconds" : null,
+          "language" : "zh",
+          "meetingDate" : "",
+          "title" : "週會"
+        },
+        "recipientCount" : 0,
+        "recipients" : [
+
+        ],
+        "status" : "ready",
+        "uploading" : false,
+        "version" : 2,
+        "viewOnly" : true
+      },
+      "input" : {
+        "bytes" : 10,
+        "contents" : {
+
+        },
+        "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+        "link" : {
+          "access" : "password",
+          "createdAt" : "2026-11-29T00:00:00Z",
+          "url" : "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA"
+        },
+        "meeting" : {
+          "title" : "週會"
+        },
+        "recipients" : [
+
+        ],
+        "status" : "ready",
+        "version" : 2,
+        "viewOnly" : true
+      }
+    },
+    {
+      "detail" : {
+        "bytes" : 0,
+        "contents" : {
+          "audio" : true,
+          "documents" : true,
+          "userNotes" : true
+        },
+        "expiresAt" : null,
+        "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+        "link" : {
+          "access" : "team",
+          "url" : "https://shiyin.example.com/s/x"
+        },
+        "meeting" : null,
+        "recipientCount" : 0,
+        "recipients" : [
+
+        ],
+        "status" : "ready",
+        "uploading" : false,
+        "version" : 1,
+        "viewOnly" : false
+      },
+      "input" : {
+        "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+        "link" : {
+          "access" : "team",
+          "url" : "https://shiyin.example.com/s/x"
+        },
+        "status" : "ready"
+      }
+    },
+    {
+      "detail" : {
         "bytes" : 234123,
         "contents" : {
           "audio" : true,
@@ -111,7 +233,8 @@
         ],
         "status" : "ready",
         "uploading" : false,
-        "version" : 3
+        "version" : 3,
+        "viewOnly" : false
       },
       "input" : {
         "bytes" : 234123,
@@ -173,7 +296,8 @@
         ],
         "status" : "uploading",
         "uploading" : true,
-        "version" : 1
+        "version" : 1,
+        "viewOnly" : false
       },
       "input" : {
         "bytes" : "many",
@@ -231,7 +355,8 @@
         ],
         "status" : "ready",
         "uploading" : false,
-        "version" : 1
+        "version" : 1,
+        "viewOnly" : false
       },
       "input" : {
         "bytes" : 1.5,
@@ -1971,6 +2096,57 @@
       "input" : {
         "shares" : [
           {
+            "bytes" : 5,
+            "contents" : {
+
+            },
+            "from" : {
+              "email" : "amy@example.com"
+            },
+            "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+            "meeting" : {
+              "title" : "只能看"
+            },
+            "updatedAt" : "2026-11-29T00:00:00Z",
+            "version" : 1,
+            "viewOnly" : true
+          }
+        ]
+      },
+      "items" : [
+        {
+          "bytes" : 5,
+          "contents" : {
+            "audio" : true,
+            "documents" : true,
+            "userNotes" : true
+          },
+          "expiresAt" : null,
+          "from" : {
+            "display" : "amy@example.com",
+            "email" : "amy@example.com",
+            "name" : null
+          },
+          "id" : "a5e7e310b4ea9ff95109b5b46dab6b74",
+          "importedVersion" : null,
+          "isNew" : true,
+          "meeting" : {
+            "durationSeconds" : null,
+            "language" : "zh",
+            "meetingDate" : "",
+            "title" : "只能看"
+          },
+          "title" : "只能看",
+          "updatedAt" : "2026-11-29T00:00:00Z",
+          "version" : 1,
+          "viewOnly" : true
+        }
+      ]
+    },
+    {
+      "input" : {
+        "shares" : [
+          {
             "bytes" : 5000,
             "contents" : {
               "audio" : true,
@@ -2055,7 +2231,8 @@
           },
           "title" : "週會",
           "updatedAt" : "2026-11-27T05:10:00Z",
-          "version" : 2
+          "version" : 2,
+          "viewOnly" : false
         },
         {
           "bytes" : 0,
@@ -2081,7 +2258,8 @@
           },
           "title" : "未命名的會議",
           "updatedAt" : "2026-11-27T05:00:00Z",
-          "version" : 1
+          "version" : 1,
+          "viewOnly" : false
         },
         {
           "bytes" : 0,
@@ -2102,7 +2280,8 @@
           "meeting" : null,
           "title" : "未命名的會議",
           "updatedAt" : "",
-          "version" : 1
+          "version" : 1,
+          "viewOnly" : false
         }
       ]
     },
@@ -2127,14 +2306,65 @@
     {
       "input" : {
         "enabled" : true,
+        "linkAccess" : [
+          "team",
+          "password",
+          "public",
+          "weird",
+          3
+        ],
+        "maxBytes" : 1073741824,
+        "maxDays" : 30,
+        "publicLinks" : true,
+        "viewOnly" : true
+      },
+      "sharing" : {
+        "linkAccess" : [
+          "team",
+          "password",
+          "public"
+        ],
+        "maxBytes" : 1073741824,
+        "maxDays" : 30,
+        "publicLinks" : true,
+        "viewOnly" : true
+      }
+    },
+    {
+      "input" : {
+        "enabled" : true,
+        "linkAccess" : [
+
+        ],
+        "publicLinks" : false,
+        "viewOnly" : false
+      },
+      "sharing" : {
+        "linkAccess" : [
+
+        ],
+        "maxBytes" : null,
+        "maxDays" : null,
+        "publicLinks" : false,
+        "viewOnly" : false
+      }
+    },
+    {
+      "input" : {
+        "enabled" : true,
         "maxBytes" : 2147483648,
         "maxDays" : 30,
         "publicLinks" : true
       },
       "sharing" : {
+        "linkAccess" : [
+          "company",
+          "public"
+        ],
         "maxBytes" : 2147483648,
         "maxDays" : 30,
-        "publicLinks" : true
+        "publicLinks" : true,
+        "viewOnly" : false
       }
     },
     {
@@ -2142,9 +2372,13 @@
         "enabled" : true
       },
       "sharing" : {
+        "linkAccess" : [
+          "company"
+        ],
         "maxBytes" : null,
         "maxDays" : null,
-        "publicLinks" : false
+        "publicLinks" : false,
+        "viewOnly" : false
       }
     },
     {
@@ -2169,9 +2403,13 @@
         "publicLinks" : "yes"
       },
       "sharing" : {
+        "linkAccess" : [
+          "company"
+        ],
         "maxBytes" : null,
         "maxDays" : null,
-        "publicLinks" : false
+        "publicLinks" : false,
+        "viewOnly" : false
       }
     },
     {
@@ -2181,9 +2419,13 @@
         "maxDays" : 7.5
       },
       "sharing" : {
+        "linkAccess" : [
+          "company"
+        ],
         "maxBytes" : null,
         "maxDays" : null,
-        "publicLinks" : false
+        "publicLinks" : false,
+        "viewOnly" : false
       }
     },
     {
@@ -2196,6 +2438,45 @@
     }
   ],
   "summary" : [
+    {
+      "input" : {
+        "bytes" : 10,
+        "contents" : {
+
+        },
+        "from" : {
+          "email" : "amy@example.com",
+          "name" : "Amy"
+        },
+        "meeting" : {
+          "title" : "週會"
+        },
+        "version" : 1,
+        "viewOnly" : true
+      },
+      "summary" : {
+        "bytes" : 10,
+        "contents" : {
+          "audio" : true,
+          "documents" : true,
+          "userNotes" : true
+        },
+        "expiresAt" : null,
+        "from" : {
+          "display" : "Amy",
+          "email" : "amy@example.com",
+          "name" : "Amy"
+        },
+        "meeting" : {
+          "durationSeconds" : null,
+          "language" : "zh",
+          "meetingDate" : "",
+          "title" : "週會"
+        },
+        "version" : 1,
+        "viewOnly" : true
+      }
+    },
     {
       "input" : {
         "bytes" : 5000,
@@ -2234,7 +2515,8 @@
           "meetingDate" : "2026-11-20",
           "title" : "週會"
         },
-        "version" : 2
+        "version" : 2,
+        "viewOnly" : false
       }
     },
     {

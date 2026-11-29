@@ -14,10 +14,14 @@ final class LinkImport: Identifiable {
         case loading(host: String)
         case ready(EnterpriseShares.ShareLink, EnterpriseShares.Summary)
         case failed(String)
+        /// 密碼連結（R137.1）：wrong 是剛才輸入的不對
+        case needsPassword(host: String, wrong: Bool)
     }
 
-    var text: String { didSet { if text != oldValue { refresh(after: .milliseconds(400)) } } }
+    var text: String { didSet { if text != oldValue { password = ""; refresh(after: .milliseconds(400)) } } }
     private(set) var status: Status = .empty
+    /// 密碼連結的密碼：只在這個彈窗，不存
+    var password = ""
     @ObservationIgnored private var task: Task<Void, Never>?
 
     /// 帶著字打開（DEBUG 的 importlink）時馬上解析
@@ -31,7 +35,13 @@ final class LinkImport: Identifiable {
         return nil
     }
 
-    private func refresh(after delay: Duration) {
+    /// 輸入密碼後再查一次
+    func submitPassword() {
+        guard !password.isEmpty else { return }
+        refresh(after: .zero, password: password)
+    }
+
+    private func refresh(after delay: Duration, password: String? = nil) {
         task?.cancel()
         let value = text
         guard !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { status = .empty; return }
@@ -43,9 +53,12 @@ final class LinkImport: Identifiable {
             let host = EnterpriseServer.displayHost(pasted.server)
             status = .loading(host: host)
             do {
-                let (link, summary) = try await EnterpriseShares.resolve(pasted)
+                let (link, summary) = try await EnterpriseShares.resolve(pasted, password: password)
                 guard !Task.isCancelled else { return }
                 status = .ready(link, summary)
+            } catch EnterpriseServer.Failure.server(let kind, _) where kind == "password_required" || kind == "wrong_password" {
+                guard !Task.isCancelled else { return }
+                status = .needsPassword(host: host, wrong: kind == "wrong_password" && password != nil)
             } catch EnterpriseServer.Failure.loginExpired {
                 guard !Task.isCancelled else { return }
                 status = .failed(String(localized: "要先在「設定 → 帳號」登入 \(host)，才打得開這個分享"))

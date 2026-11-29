@@ -83,7 +83,9 @@ extension AppModel {
 
     /// 「分享」（R125.2）：打包、上傳、記下來，再加名單、建連結。回傳沒加進名單的信箱（放回欄位讓人改）；
     /// 沒傳完（取消、失敗）的分享請伺服器刪掉，不留半套
-    func shareMeeting(_ meetingId: Int64, emails: [String], link: String?, days: Int?, contents: EnterpriseShares.Contents) async -> [String] {
+    /// password：連結是「知道連結和密碼的人」時的密碼；viewOnly：只能看，不能下載或匯入（R137）
+    func shareMeeting(_ meetingId: Int64, emails: [String], link: String?, password: String? = nil, days: Int?, contents: EnterpriseShares.Contents,
+                      viewOnly: Bool = false) async -> [String] {
         guard sharing != nil, let server = shareServer, !shareBusy else { return emails }
         shareBusy = true
         shareProgress = 0
@@ -94,11 +96,14 @@ extension AppModel {
             let (file, bytes, sha) = try await sharePackage(meetingId, contents: contents)
             defer { try? FileManager.default.removeItem(at: file) }
             if let max = sharing?.maxBytes, bytes > max {
-                errorMessage = String(localized: "這場會議超過公司的伺服器一場的上限（\(ByteCountFormatter.string(fromByteCount: max, countStyle: .file))），可以不帶錄音再試")
+                let size = ByteCountFormatter.string(fromByteCount: max, countStyle: .file)
+                errorMessage = EnterpriseServer.named(String(localized: "這場會議超過公司的伺服器一場的上限（\(size)），可以不帶錄音再試"),
+                                                      cloud: String(localized: "這場會議超過拾音雲端一場的上限（\(size)），可以不帶錄音再試"))
                 return emails
             }
             try Task.checkCancellation()
-            let body = EnterpriseShares.createBody(meeting: try shareMeetingInfo(meetingId), contents: contents, bytes: bytes, sha256: sha, expiresInDays: days)
+            let body = EnterpriseShares.createBody(meeting: try shareMeetingInfo(meetingId), contents: contents, bytes: bytes, sha256: sha, expiresInDays: days,
+                                                   viewOnly: viewOnly)
             id = try await EnterpriseShares.create(body)
             created = id
             try await EnterpriseShares.upload(id, file: file, bytes: bytes) { [weak self] value in Task { @MainActor in self?.shareProgress = value } }
@@ -117,7 +122,7 @@ extension AppModel {
             }
         }
         if let link {
-            do { _ = try await EnterpriseShares.setLink(id, access: link) } catch { errorMessage = error.localizedDescription }
+            do { _ = try await EnterpriseShares.setLink(id, access: link, password: link == "password" ? password : nil) } catch { errorMessage = error.localizedDescription }
         }
         await loadShareDetail(meetingId)
         return back
@@ -162,12 +167,20 @@ extension AppModel {
     }
 
     /// access 是 nil 時停止連結
-    func setShareLink(_ meetingId: Int64, access: String?) async {
+    /// password：換成密碼連結、改密碼時帶（R137.1）
+    func setShareLink(_ meetingId: Int64, access: String?, password: String? = nil) async {
         guard let id = shareId(meetingId) else { return }
         do {
-            if let access { _ = try await EnterpriseShares.setLink(id, access: access) } else { try await EnterpriseShares.deleteLink(id) }
+            if let access { _ = try await EnterpriseShares.setLink(id, access: access, password: password) } else { try await EnterpriseShares.deleteLink(id) }
+            if password != nil { noticeMessage = String(localized: "已設定連結的密碼") }
         } catch { errorMessage = error.localizedDescription }
         await loadShareDetail(meetingId)
+    }
+
+    /// 只能看，不能下載或匯入（R137.2）
+    func setShareViewOnly(_ meetingId: Int64, _ on: Bool) async {
+        guard let id = shareId(meetingId) else { return }
+        do { shareDetails[meetingId] = try await EnterpriseShares.setViewOnly(id, on) } catch { errorMessage = error.localizedDescription }
     }
 
     func setShareExpiry(_ meetingId: Int64, days: Int?) async {
@@ -246,6 +259,7 @@ extension AppModel {
     /// 「匯入」「再匯入一次」：replace 是 nil 時，之前匯入的那份還在就先問（DEBUG 的 shareimport 直接指定）
     func importShared(_ item: EnterpriseShares.SharedItem, replace: Bool? = nil) async {
         guard let server = EnterpriseServer.shared.savedURL, !shareIsBusy() else { return }
+        if item.viewOnly { openSharedOnWeb(item); return }
         let previous = (try? db.meetingsFromShare(item.id)) ?? []
         var replacing = false
         if !previous.isEmpty {
@@ -349,11 +363,20 @@ extension AppModel {
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
             }
             await importFromLink(link, summary: summary)
+        } catch EnterpriseServer.Failure.server(let kind, _) where kind == "password_required" || kind == "wrong_password" {
+            // 密碼連結（R137.1）：改開「從連結匯入」，在那裡輸入密碼
+            showLinkImport(url.absoluteString)
         } catch EnterpriseServer.Failure.loginExpired {
             errorMessage = String(localized: "要先在「設定 → 帳號」登入 \(EnterpriseServer.displayHost(link.server))，才打得開這個分享")
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// 「在網頁上看」（R137.2）：名單上的人的網頁版（要登入）
+    func openSharedOnWeb(_ item: EnterpriseShares.SharedItem) {
+        guard let server = EnterpriseServer.shared.savedURL else { return }
+        NSWorkspace.shared.open(EnterpriseShares.ShareLink(server: server, id: item.id, token: nil).webURL)
     }
 
     /// 打開「從連結匯入」（R135）；主視窗關著時先打開
@@ -391,7 +414,9 @@ extension AppModel {
 
     /// 「與我分享」的右鍵和「⋯」（R125.5）
     func sharedMenu(_ item: EnterpriseShares.SharedItem) -> [MenuEntry] {
-        [.action(item.importedVersion == nil ? String(localized: "匯入") : String(localized: "再匯入一次"), icon: "square.and.arrow.down") {
+        // 只能看的分享（R137.2）：第一項換成「在網頁上看」
+        [item.viewOnly ? .action(String(localized: "在網頁上看"), icon: "safari") { self.openSharedOnWeb(item) }
+                       : .action(item.importedVersion == nil ? String(localized: "匯入") : String(localized: "再匯入一次"), icon: "square.and.arrow.down") {
             Task { await self.importShared(item) }
          },
          .divider,

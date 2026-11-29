@@ -11,7 +11,31 @@ enum EnterpriseShares {
         /// nil 是可以不限期
         var maxDays: Int?
         var maxBytes: Int64?
+        /// 現在允許的連結權限（R137.3、design §109.2）：company、team、password、public；舊的伺服器沒有
+        var linkAccess: [String]?
+        /// 支援「只能看，不能下載」（R137.2）；舊的伺服器沒有
+        var viewOnly: Bool?
+
+        /// 舊的伺服器：公司裡登入的人，後台允許時加知道連結的任何人
+        var allowedAccess: [String] {
+            let known = ["company", "team", "password", "public"]
+            return linkAccess.map { $0.filter(known.contains) } ?? (["company"] + (publicLinks ? ["public"] : []))
+        }
+        var supportsViewOnly: Bool { viewOnly == true }
     }
+
+    /// 「誰打得開」的名稱（R137.3）
+    static func accessLabel(_ access: String) -> String {
+        switch access {
+        case "company": String(localized: "公司裡登入的人")
+        case "team": String(localized: "團隊裡的人")
+        case "password": String(localized: "知道連結和密碼的人")
+        default: String(localized: "知道連結的任何人")
+        }
+    }
+
+    /// 連結的密碼 4～64 個字（R137.1）
+    nonisolated static func validPassword(_ text: String) -> Bool { (4...64).contains(text.count) }
 
     /// 要帶的內容（R125.2）：會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定帶
     struct Contents: Codable, Equatable, Hashable {
@@ -45,7 +69,7 @@ enum EnterpriseShares {
 
     struct Link: Equatable {
         var url: String
-        var access: String   // company | public
+        var access: String   // company | team | password | public
     }
 
     struct Detail: Equatable {
@@ -59,6 +83,8 @@ enum EnterpriseShares {
         var uploading: Bool
         var recipients: [Recipient]
         var link: Link?
+        /// 只能看，不能下載或匯入（R137.2）
+        var viewOnly = false
     }
 
     struct SharedItem: Equatable, Identifiable {
@@ -71,6 +97,7 @@ enum EnterpriseShares {
         var updatedAt: String
         var expiresAt: String?
         var importedVersion: Int?
+        var viewOnly = false
         /// 沒匯入過、或分享者更新過（R125.5）
         var isNew: Bool { importedVersion.map { version > $0 } ?? true }
         var title: String { meeting?.title.isEmpty == false ? meeting!.title : String(localized: "未命名的會議") }
@@ -83,6 +110,8 @@ enum EnterpriseShares {
         var bytes: Int64
         var version: Int
         var expiresAt: String?
+        /// 只能看，不能匯入（R137.2）：換成「在網頁上看」
+        var viewOnly = false
 
         /// 沒有標題時是「未命名的會議」
         var title: String { meeting?.title.isEmpty == false ? meeting!.title : String(localized: "未命名的會議") }
@@ -94,21 +123,26 @@ enum EnterpriseShares {
 
     // MARK: 請求的內容、回應的檢查（純函式，標準答案 server/shares.json）
 
-    nonisolated static func createBody(meeting: MeetingInfo, contents: Contents, bytes: Int64, sha256: String, expiresInDays: Int?) -> [String: Any] {
+    /// viewOnly 是 true 才帶（舊的伺服器不認得這個欄位，design §109.2）
+    nonisolated static func createBody(meeting: MeetingInfo, contents: Contents, bytes: Int64, sha256: String, expiresInDays: Int?,
+                                       viewOnly: Bool = false) -> [String: Any] {
         var meetingJSON: [String: Any] = ["title": meeting.title, "meetingDate": meeting.meetingDate, "language": meeting.language]
         meetingJSON["durationSeconds"] = meeting.durationSeconds.map { $0 as Any } ?? NSNull()
-        return [
+        var body: [String: Any] = [
             "meeting": meetingJSON,
             "contents": ["audio": contents.audio, "userNotes": contents.userNotes, "documents": contents.documents],
             "package": ["bytes": bytes, "sha256": sha256],
             "expiresInDays": expiresInDays.map { $0 as Any } ?? NSNull(),
         ]
+        if viewOnly { body["viewOnly"] = true }
+        return body
     }
 
     nonisolated static func parseSharing(_ value: Any?) -> Sharing? {
         guard let json = value as? [String: Any], json["enabled"] as? Bool == true else { return nil }
         return Sharing(enabled: true, publicLinks: json["publicLinks"] as? Bool ?? false, maxDays: positive(json["maxDays"]).map(Int.init),
-                       maxBytes: positive(json["maxBytes"]))
+                       maxBytes: positive(json["maxBytes"]), linkAccess: (json["linkAccess"] as? [Any])?.compactMap { $0 as? String },
+                       viewOnly: json["viewOnly"] as? Bool)
     }
 
     /// 正的整數（不是數字、小數、負的、0 是 nil）
@@ -147,7 +181,7 @@ enum EnterpriseShares {
 
     nonisolated static func parseLink(_ value: Any?) -> Link? {
         guard let json = value as? [String: Any], let url = string(json["url"]), url.hasPrefix("https://") || url.hasPrefix("http://"),
-              let access = string(json["access"]), ["company", "public"].contains(access) else { return nil }
+              let access = string(json["access"]), ["company", "team", "password", "public"].contains(access) else { return nil }
         return Link(url: url, access: access)
     }
 
@@ -157,7 +191,8 @@ enum EnterpriseShares {
               let status = string(json["status"]), ["uploading", "ready"].contains(status) else { return nil }
         return Detail(id: id, status: status, version: positive(json["version"]).map(Int.init) ?? 1, expiresAt: string(json["expiresAt"]),
                       meeting: parseMeeting(json["meeting"]), contents: parseContents(json["contents"]), bytes: positive(json["bytes"]) ?? 0,
-                      uploading: json["uploading"] as? Bool ?? false, recipients: parseRecipients(json["recipients"]), link: parseLink(json["link"]))
+                      uploading: json["uploading"] as? Bool ?? false, recipients: parseRecipients(json["recipients"]), link: parseLink(json["link"]),
+                      viewOnly: json["viewOnly"] as? Bool ?? false)
     }
 
     nonisolated static func parseSharedWithMe(_ value: Any?) -> [SharedItem] {
@@ -166,14 +201,15 @@ enum EnterpriseShares {
             return SharedItem(id: id, from: from, meeting: parseMeeting(json["meeting"]), contents: parseContents(json["contents"]),
                               bytes: positive(json["bytes"]) ?? 0, version: positive(json["version"]).map(Int.init) ?? 1,
                               updatedAt: string(json["updatedAt"]) ?? "", expiresAt: string(json["expiresAt"]),
-                              importedVersion: positive(json["importedVersion"]).map(Int.init))
+                              importedVersion: positive(json["importedVersion"]).map(Int.init), viewOnly: json["viewOnly"] as? Bool ?? false)
         }
     }
 
     nonisolated static func parseSummary(_ value: Any?) -> Summary? {
         guard let json = value as? [String: Any], let from = parsePerson(json["from"]) else { return nil }
         return Summary(from: from, meeting: parseMeeting(json["meeting"]), contents: parseContents(json["contents"]),
-                       bytes: positive(json["bytes"]) ?? 0, version: positive(json["version"]).map(Int.init) ?? 1, expiresAt: string(json["expiresAt"]))
+                       bytes: positive(json["bytes"]) ?? 0, version: positive(json["version"]).map(Int.init) ?? 1, expiresAt: string(json["expiresAt"]),
+                       viewOnly: json["viewOnly"] as? Bool ?? false)
     }
 
     /// shiyin://share?server=…&id=…&t=…（網頁的「用拾音打開」，R125.6）
@@ -181,6 +217,11 @@ enum EnterpriseShares {
         var server: URL
         var id: String
         var token: String?
+        /// 密碼連結的密碼（R137.1）：只在記憶體，帶在 X-Shiyin-Share-Password
+        var password: String? = nil
+
+        /// 「在網頁上看」（R137.2）：連結的網頁版，名單上的人用 /shares/<id>
+        var webURL: URL { token.map { server.appending(path: "s/\($0)") } ?? server.appending(path: "shares/\(id)") }
     }
 
     nonisolated static func isShareLink(_ url: URL) -> Bool { url.scheme?.lowercased() == "shiyin" && url.host()?.lowercased() == "share" }
@@ -365,13 +406,23 @@ enum EnterpriseShares {
         _ = try await call("DELETE", "api/v1/shares/\(id)/recipients/\(path)")
     }
 
-    static func setLink(_ id: String, access: String) async throws -> Link {
-        let (json, _, _) = try await call("POST", "api/v1/shares/\(id)/link", json: ["access": access])
+    /// password：換成密碼連結、改密碼時帶（R137.1）
+    static func setLink(_ id: String, access: String, password: String? = nil) async throws -> Link {
+        var body: [String: Any] = ["access": access]
+        if let password { body["password"] = password }
+        let (json, _, _) = try await call("POST", "api/v1/shares/\(id)/link", json: body)
         guard let link = parseLink(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
         return link
     }
 
     static func deleteLink(_ id: String) async throws { _ = try await call("DELETE", "api/v1/shares/\(id)/link") }
+
+    /// 只能看，不能下載或匯入（R137.2）
+    static func setViewOnly(_ id: String, _ on: Bool) async throws -> Detail {
+        let (json, _, _) = try await call("PATCH", "api/v1/shares/\(id)", json: ["viewOnly": on])
+        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
+        return detail
+    }
 
     static func stop(_ id: String) async throws { _ = try await call("DELETE", "api/v1/shares/\(id)") }
 
@@ -389,6 +440,8 @@ enum EnterpriseShares {
                                     timeout: TimeInterval = 60) async throws -> (Data, HTTPURLResponse) {
         var fullPath = path
         if let token = link.token { fullPath += (path.contains("?") ? "&" : "?") + "t=" + (token.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "") }
+        var headers = headers
+        if let password = link.password { headers["X-Shiyin-Share-Password"] = password }
         if server.isSignedIn, let saved = server.savedURL, EnterpriseServer.sameServer(saved, link.server) {
             let (data, response) = try await server.call(method, fullPath, json: json, headers: headers, timeout: timeout, expireOnForbidden: false)
             return (data, response)
@@ -415,12 +468,14 @@ enum EnterpriseShares {
     }
 
     /// 貼上的網址換成分享和摘要（R135）：網頁的代碼先問 share-links 是哪一場。舊的伺服器沒有這個端點（沒有本體的 404）
-    static func resolve(_ pasted: PastedLink) async throws -> (ShareLink, Summary) {
+    /// password：密碼連結的密碼（R137.1），查到的 ShareLink 帶著它，下載、回報匯入也帶
+    static func resolve(_ pasted: PastedLink, password: String? = nil) async throws -> (ShareLink, Summary) {
         switch pasted {
-        case .share(let link):
+        case .share(var link):
+            link.password = password
             return (link, try await summary(link))
         case .code(let server, let token):
-            let (data, response) = try await linkRequest(ShareLink(server: server, id: "", token: nil), "GET", "api/v1/share-links/\(token)", timeout: 20)
+            let (data, response) = try await linkRequest(ShareLink(server: server, id: "", token: nil, password: password), "GET", "api/v1/share-links/\(token)", timeout: 20)
             let json = try? JSONSerialization.jsonObject(with: data)
             if response.statusCode == 404, (json as? [String: Any])?["error"] == nil {
                 throw EnterpriseServer.Failure.server(kind: "unsupported", message: String(localized: "這台伺服器還不支援用網址匯入：請用瀏覽器打開這個網址，按「用拾音打開」或「下載 .shiyin」"))
@@ -429,7 +484,7 @@ enum EnterpriseShares {
             guard let id = (json as? [String: Any])?["id"] as? String, id.count == 32, id.allSatisfy(\.isHexDigit), let summary = parseSummary(json) else {
                 throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
             }
-            return (ShareLink(server: server, id: id.lowercased(), token: token), summary)
+            return (ShareLink(server: server, id: id.lowercased(), token: token, password: password), summary)
         }
     }
 
