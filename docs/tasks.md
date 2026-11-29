@@ -14,6 +14,10 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **CA6 伺服器那邊**（私人伺服器專案的雲端版，另一個 session）：§109.2 的 API（雲端版的 `info.cloud`、`account`、`X-Shiyin-Workspace`、`quota_exceeded` 的欄位；公司版、雲端版的 `linkAccess`、`viewOnly`、密碼連結和 `X-Shiyin-Share-Password` 的百分比編碼）。驗證：Mac DEBUG（`-cloudServerURL`）、Windows 虛擬機（`--set cloudServerURL=`）接真的雲端伺服器走一次引導、舊用戶的彈窗、帳號頁、額度用完、分享、從連結匯入。
 - [ ] **雲端上線**（R136.8、R136.9）：Mac `CloudService.released`、Windows `CloudService.Released` 改成 true，`defaultURL`／`DefaultUrl` 換成定下來的網址（伺服器專案 Q8）；官網的隱私段落、使用說明加拾音雲端（website.md 先寫）。驗證：正式版（不帶 DEBUG 參數）的引導有帳號那一步、舊用戶跳一次彈窗；`node site/build.mjs` 建得起來。
 
+## 雲端還沒開放時照樣選帳號（R136.8、design §109.3、design-windows §11.71）
+
+- [ ] **AC1 Windows**。驗證：`dotnet test`、虛擬機截引導的帳號那一步、舊用戶的對話框、設定的帳號頁（雲端那一格停用）；雲端開放（`--set cloudServerURL=`）後再跳一次、之後不跳。
+
 ## 使用說明、官網
 
 - [ ] **新功能寫進使用說明和官網**：分享會議（R125.8：企業伺服器那一段、隱私段落）、用 email 寄出（R125.11）、從連結匯入（R135）、會議中的畫面（R109：快捷鍵 ⌘⇧S、⌃⌥⌘S，Windows Ctrl+Shift+S、Ctrl+Alt+Shift+S）；Mac、Windows 的使用說明一起改，官網功能列表各加一條（website.md 先寫）。驗證：`l10n.py check`、`windows-check` 沒有缺的英文；`node site/build.mjs` 建得起來。

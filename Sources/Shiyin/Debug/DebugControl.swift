@@ -70,6 +70,7 @@ enum DebugControl {
                                       "status": "\(server.status)", "engine": UserDefaults.standard.string(forKey: AppSettings.transcriptionEngineKey) ?? "",
                                       "provider": UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "",
                                       "promptShown": UserDefaults.standard.bool(forKey: AppSettings.accountPromptShownKey), "sheet": model.showAccountSheet,
+                                      "promptCloud": UserDefaults.standard.bool(forKey: AppSettings.accountPromptCloudKey),
                                       "workspaceSetting": UserDefaults.standard.string(forKey: CloudService.workspaceKey) ?? ""]
             if let cloud = server.cloudAccount {
                 out["cloud"] = ["plan": cloud.planName, "workspace": cloud.workspace ?? "", "workspaces": cloud.workspaces.map(\.id),
@@ -80,6 +81,7 @@ enum DebugControl {
         case "accountprompt":   // accountprompt [reset]：reset 清掉「跳過了」再照規則判斷；沒參數直接打開舊用戶的彈窗
             if args.count > 1 && args[1] == "reset" {
                 UserDefaults.standard.removeObject(forKey: AppSettings.accountPromptShownKey)
+                UserDefaults.standard.removeObject(forKey: AppSettings.accountPromptCloudKey)
                 model.promptAccountIfNeeded()
             } else {
                 model.showAccountSheet = true

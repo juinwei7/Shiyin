@@ -2630,21 +2630,28 @@ extension AppModel {
         NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
     }
 
-    /// 舊用戶更新後跳一次「帳號」彈窗（R136.4、design §109.3）：完成過引導、沒登入、雲端開放、不在錄音、還沒跳過；
-    /// 已經登入公司伺服器的人直接記成跳過了。打開時就記，當掉也不會一直跳
+    /// 舊用戶更新後跳一次「帳號」彈窗（R136.4、R136.8、design §109.3）：完成過引導、沒登入、不在錄音，而且還沒跳過
+    /// （或跳的時候雲端還沒開放、現在開放了，再跳一次）；已經登入公司伺服器的人直接記成跳過了。打開時就記，當掉也不會一直跳
     func promptAccountIfNeeded() {
         let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: AppSettings.accountPromptShownKey), defaults.bool(forKey: "hasCompletedOnboarding"),
-              CloudService.isAvailable else { return }
-        if EnterpriseServer.shared.kind != .none { defaults.set(true, forKey: AppSettings.accountPromptShownKey); return }
+        let shown = defaults.bool(forKey: AppSettings.accountPromptShownKey)
+        let sawCloud = defaults.bool(forKey: AppSettings.accountPromptCloudKey)
+        guard defaults.bool(forKey: "hasCompletedOnboarding"), !shown || (!sawCloud && CloudService.isAvailable) else { return }
+        if EnterpriseServer.shared.kind != .none { Self.markAccountPrompt(); return }
         guard !recorder.isRecording, !showAccountSheet else { return }
-        defaults.set(true, forKey: AppSettings.accountPromptShownKey)
+        Self.markAccountPrompt()
         Task { @MainActor in
             // 主視窗先出來
             try? await Task.sleep(for: .seconds(1))
             guard !self.recorder.isRecording else { defaults.set(false, forKey: AppSettings.accountPromptShownKey); return }
             self.showAccountSheet = true
         }
+    }
+
+    /// 帳號那一步看過了（舊用戶的彈窗、走完引導）：記下當時雲端開放了沒，開放後沒看過的再跳一次（R136.8）
+    static func markAccountPrompt() {
+        UserDefaults.standard.set(true, forKey: AppSettings.accountPromptShownKey)
+        UserDefaults.standard.set(CloudService.isAvailable, forKey: AppSettings.accountPromptCloudKey)
     }
 
     /// 「升級方案…」（R136.5、R136.7）：雲端給的方案頁；還沒拿到帳號資料時用雲端網址的 /pricing

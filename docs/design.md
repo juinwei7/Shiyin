@@ -3984,11 +3984,11 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 109.3 帳號的介面
 
-- `AccountChooser`（`Views/AccountViews.swift`）：一個圓角的框、三列一樣大（R136.3）：圖示（`cloud`、`building.2`、`laptopcomputer`，跟字同色）、標題（15 點粗體）、一行灰字說明、右邊的按鈕；公司那一列多一個網址欄位（§80 的輸入框，Return＝登入）。`mode`：`.onboarding`（第三列「只用這台電腦」按了＝下一步）、`.prompt`（第三列不出現，彈窗下面有「先不要」）、`.settings`（第三列不出現，下面一行灰字「不登入也能用所有本機的功能」）。雲端沒開放（R136.8）時沒有雲端那一列。
+- `AccountChooser`（`Views/AccountViews.swift`）：一個圓角的框、三列一樣大（R136.3）：圖示（`cloud`、`building.2`、`laptopcomputer`，跟字同色）、標題（15 點粗體）、一行灰字說明、右邊的按鈕；公司那一列多一個網址欄位（§80 的輸入框，Return＝登入）。`mode`：`.onboarding`（第三列「只用這台電腦」按了＝下一步）、`.prompt`（第三列不出現，彈窗下面有「先不要」）、`.settings`（第三列不出現，下面一行灰字「不登入也能用所有本機的功能」）。雲端沒開放（R136.8）時雲端那一列照樣在、停用：圖示和字 45% 不透明，按鈕是停用的「即將推出」，說明照舊（輔助使用的提示「拾音雲端還沒開放」）。
   - 登入中：那一列的按鈕換成「在瀏覽器登入中…」和「取消」，其他列停用；失敗時那一列下面一行灰字（⚠ 圖示）說原因。登入用 `EnterpriseServer.beginSignIn`／`completeSignIn`（同 R49，`ASWebAuthenticationSession`），雲端的網址用 `CloudService.url`。
   - 登入成功：那一列換成「已登入 <信箱>」（雲端加「・<方案名稱>」）、「轉錄」選單（在這台電腦／用拾音雲端（或企業伺服器））、「登出」；其他列收起來。預設：公司照 R49.3（`applyEnterpriseDefaults`），雲端轉錄留在這台電腦、整理不動（R136.6：整理在下一步選）。
-- 引導（§33.4）：雲端開放時四步「歡迎使用拾音 → 帳號 → 整理工具 → 準備好了」，`AccountChooser(mode: .onboarding)`；整理工具的選項在登入了雲端時第一個是「拾音雲端（扣方案的整理次數，不用 API key）」，登入公司照舊是「企業伺服器（公司名）」。雲端沒開放時照舊三步。
-- 舊用戶（R136.4）：`AppSettings.accountPromptShown`；`AppModel` 在主視窗出現、不在錄音、`hasCompletedOnboarding`、沒有帳號、`CloudService.isAvailable`、還沒跳過時打開 `AccountSheet`（sheet，寬 540：`SheetHeader`「帳號」、說明「拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。」、`AccountChooser(mode: .prompt)`、右下「先不要」（沒登入時）或「完成」（登入後））。打開時就記 `accountPromptShown`（當掉也不會一直跳）。有帳號（公司）的人啟動時直接記成已跳過。
+- 引導（§33.4）：一律四步（雲端沒開放時也有帳號那一步，雲端那一列停用）「歡迎使用拾音 → 帳號 → 整理工具 → 準備好了」，`AccountChooser(mode: .onboarding)`；整理工具的選項在登入了雲端時第一個是「拾音雲端（扣方案的整理次數，不用 API key）」，登入公司照舊是「企業伺服器（公司名）」。
+- 舊用戶（R136.4、R136.8）：`AppSettings.accountPromptShown`、`accountPromptCloud`（跳的時候雲端開放了沒）；`AppModel` 在主視窗出現、不在錄音、`hasCompletedOnboarding`、沒有帳號，而且（還沒跳過，或跳過時雲端還沒開放、現在開放了）時打開 `AccountSheet`（sheet，寬 540：`SheetHeader`「帳號」、說明：雲端開放時「拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。」，還沒開放時「可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。」、`AccountChooser(mode: .prompt)`、右下「先不要」（沒登入時）或「完成」（登入後））。打開時就記 `accountPromptShown` 和 `accountPromptCloud = CloudService.isAvailable`（當掉也不會一直跳）；走完引導也記這兩個。有帳號（公司）的人啟動時直接記成已跳過。
 - 設定：側欄的「企業伺服器」改成「帳號」（`SettingsPage.enterprise` 的標題、圖示 `person.crop.circle`），內容 `AccountSettings`：沒帳號 `AccountChooser(mode: .settings)`；公司是原本的 `EnterpriseServerSettings`（登入後的那段）；雲端是 `CloudAccountSettings`：
   - 帳號（信箱、已登入／登入已失效＋重新登入）、工作區（`Picker`，`workspaces` 有兩個以上才出現；換了存 `cloudWorkspace`、重拿 `account`）、方案（名稱＋「升級方案…」）、這個月：雲端轉錄「12／60 分鐘」、整理「3／10 次」（有上限的畫細的進度條，不限寫「不限」）、「<日期> 重算」；「管理帳號…」；「用拾音雲端轉錄」「用拾音雲端整理會議紀錄」兩個開關（同公司）；隱私說明；「登出」。
   - `CloudAccount`（`EnterpriseServer.cloudAccount`，只放記憶體）：登入後、打開設定的帳號頁時 `GET /api/v1/account`（`refreshCloudAccount`，不是強制時 30 秒內不重拿）；拿不到時顯示上次的、沒有就只顯示信箱。
