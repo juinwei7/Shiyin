@@ -22,6 +22,8 @@ struct ExportSheet: View {
     @State private var shareAnchor = MenuAnchorBox()
     /// 打開時那一場會議的資料（design §20.9）：對話框開著時選取的會議換了也不變
     @State private var bundle: ExportBundle?
+    /// 分享選單的 delegate（郵件預先填好，R134）：picker 的 delegate 是 weak，要留著
+    @State private var mailPrefill: MailPrefillDelegate?
 
     var body: some View {
         // 同其他彈窗的樣子（R106、design §80）
@@ -196,7 +198,14 @@ struct ExportSheet: View {
 
     private func share() async {
         guard let url = await exportToTemp(), let view = shareAnchor.view else { return }
-        NSSharingServicePicker(items: [url]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        let picker = NSSharingServicePicker(items: [url])
+        // 選郵件時預先填好標題和內文（R134、design §108）
+        if let meeting = bundle?.meeting {
+            let delegate = MailPrefillDelegate(subject: ShareMailText.subject(meeting: meeting), body: ShareMailText.body(item: item, meeting: meeting))
+            mailPrefill = delegate
+            picker.delegate = delegate
+        }
+        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
     }
 
     private func exportToTemp() async -> URL? {
@@ -257,3 +266,28 @@ extension ExportSheet {
     nonisolated(unsafe) static var debugSaveURL: URL?
 }
 #endif
+
+/// 分享選單裡的「郵件」換成同樣名稱和圖示、但預先填好標題和內文的版本（R134、design §108）。
+/// 其他服務原封不動：AirDrop 多帶一段文字會不能用
+final class MailPrefillDelegate: NSObject, NSSharingServicePickerDelegate {
+    let subject: String
+    let body: String
+
+    init(subject: String, body: String) {
+        self.subject = subject
+        self.body = body
+    }
+
+    func sharingServicePicker(_ picker: NSSharingServicePicker, sharingServicesForItems items: [Any],
+                              proposedSharingServices proposed: [NSSharingService]) -> [NSSharingService] {
+        guard let mailTitle = NSSharingService(named: .composeEmail)?.title else { return proposed }
+        return proposed.map { service in
+            guard service.title == mailTitle else { return service }
+            return NSSharingService(title: service.title, image: service.image, alternateImage: service.alternateImage) { [subject, body] in
+                guard let mail = NSSharingService(named: .composeEmail) else { return }
+                mail.subject = subject
+                mail.perform(withItems: [body] + items)
+            }
+        }
+    }
+}
