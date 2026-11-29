@@ -106,7 +106,8 @@ struct ShareSheet: View {
     @ViewBuilder private var emailView: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("用 email 寄出").font(.callout).foregroundStyle(.secondary)
-            Text("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。")
+            Text(EnterpriseServer.named(String(localized: "拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。"),
+                                        cloud: String(localized: "拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過拾音雲端。")))
                 .font(.caption).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
             ForEach(EmailAttachment.allCases) { item in
                 Toggle(item == .pdf ? String(localized: "會議紀錄（PDF）") : item == .docx ? String(localized: "會議紀錄（Word）") : packageLabel, isOn: Binding(

@@ -209,7 +209,8 @@ public sealed class ShareDialog
     {
         var column = Ui.Column(6,
             Sheet.Label(L.T("用 email 寄出")),
-            Ui.Text(L.T("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。"), 12, color: Ui.Tertiary));
+            Ui.Text(host.Enterprise.Named(L.T("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過公司的伺服器。"),
+                L.T("拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過拾音雲端。")), 12, color: Ui.Tertiary));
         foreach (var item in Enum.GetValues<EmailAttachment>())
         {
             var box = Check(item switch { EmailAttachment.Pdf => L.T("會議紀錄（PDF）"), EmailAttachment.Docx => L.T("會議紀錄（Word）"), _ => packageLabel },

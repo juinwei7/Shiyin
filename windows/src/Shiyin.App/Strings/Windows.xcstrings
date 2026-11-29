@@ -2053,6 +2053,23 @@
         }
       }
     },
+    "拾音做好附件、打開你的郵件 app 的新郵件，收件人自己填、自己按寄出；不經過拾音雲端。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin prepares the attachments and opens a new email in your email app. You add the recipients and send it yourself; nothing goes through Shiyin Cloud."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音做好附件、打开你的邮件 app 的新邮件，收件人自己填、自己按寄出；不经过拾音云端。"
+          }
+        }
+      }
+    },
     "拾音幫你把會議變成逐字稿和會議紀錄：錄音時就能看到即時逐字稿，錄完會在這台電腦上正式轉錄（中文、英文用 Breeze ASR 25，日文用 Whisper）、分辨說話者，再用 Claude、Codex 或 API 整理成摘要、決議和待辦。": {
       "extractionState": "manual",
       "localizations": {
