@@ -11,6 +11,10 @@ struct ExportSheet: View {
     @State private var format = "md"
     @State private var times = true
     @State private var speakers = true
+    /// 附上翻譯（R132.10、design §106.7）：預設照翻譯的開關
+    @State private var withTranslation = AppSettings.liveTranslation
+    /// 匯出前先翻譯中（進度那一行寫「正在翻譯」）
+    @State private var translating = false
     @State private var working = false
     /// 匯出的進度（R120、design §94）：錄音、封包才有百分比
     @State private var meter = ExportMeter()
@@ -47,6 +51,10 @@ struct ExportSheet: View {
                 HStack(spacing: 18) {
                     Toggle("包含時間點", isOn: $times).disabled(format == "srt" || format == "vtt")
                     Toggle("包含說話者", isOn: $speakers)
+                    if canTranslate {
+                        Toggle("附上翻譯", isOn: $withTranslation)
+                            .help("每段後面接\(LiveTranslator.targetName)的翻譯（在這台 Mac 上翻）；字幕檔是雙語字幕")
+                    }
                 }
                 .toggleStyle(.checkbox)
                 .disabled(working)
@@ -114,6 +122,8 @@ struct ExportSheet: View {
             Group {
                 if cancelling {
                     Text("正在取消…")
+                } else if translating {
+                    Text("正在翻譯… \(Int(((meter.value ?? 0) * 100).rounded(.down)))%")
                 } else if let value = meter.value {
                     Text("正在匯出… \(Int((value * 100).rounded(.down)))%")
                 } else {
@@ -141,6 +151,16 @@ struct ExportSheet: View {
     }
 
     private var hasNotes: Bool { bundle?.notes != nil }
+    /// 這場的會議語言能翻成介面語言（R132.10）
+    private var canTranslate: Bool { bundle.map { LiveTranslator.pair(for: $0.meeting.meetingLanguage) != nil } ?? false }
+
+    /// 逐字稿附上翻譯：還沒翻完的先翻（進度條是翻譯的比例，可以取消）
+    private func translationsForExport() async throws -> [String: String]? {
+        guard item == .transcript, withTranslation, canTranslate else { return nil }
+        translating = true
+        defer { translating = false }
+        return try await model.exportTranslations(meetingId: try meetingId(), progress: meter.start())
+    }
     /// 心智圖要有內容（design §42.4）
     private var hasMindMap: Bool { bundle?.notes.map { !$0.isEmpty } ?? false }
 
@@ -171,11 +191,11 @@ struct ExportSheet: View {
     private func save() async {
         guard let url = pickDestination() else { return }
         working = true
-        let progress = meter.start()
         defer { working = false; cancelling = false; exportTask = nil }
         do {
+            let translations = try await translationsForExport()
             try await model.export(item, format: format, times: times, speakers: speakers, meetingId: try meetingId(), to: url,
-                                   progress: progress)
+                                   translations: translations, progress: meter.start())
             model.noticeMessage = String(localized: "已匯出 \(url.lastPathComponent)")
             dismiss()
         } catch is CancellationError {
@@ -212,11 +232,11 @@ struct ExportSheet: View {
         guard let dir = try? Paths.makeTempDirectory() else { return nil }
         let url = dir.appendingPathComponent(model.suggestedFilename(item, format: format, meeting: bundle?.meeting))
         working = true
-        let progress = meter.start()
         defer { working = false; cancelling = false; exportTask = nil }
         do {
+            let translations = try await translationsForExport()
             try await model.export(item, format: format, times: times, speakers: speakers, meetingId: try meetingId(), to: url,
-                                   progress: progress)
+                                   translations: translations, progress: meter.start())
             return url
         } catch is CancellationError {
             return nil

@@ -1038,6 +1038,23 @@ enum DebugControl {
                 debugExport?.cancel()
             }
         case "exportcancel": if args.count > 1 && args[1] == "next" { cancelNextExport = true } else { debugExport?.cancel() }
+        case "exporttranscript":
+            // exporttranscript <會議 id> <格式> <輸出> [translate]：匯出逐字稿（時間點、說話者都含），translate 時附上翻譯（R132.10、design §106.8）；
+            // 結果寫進 <輸出>.result.json（result、error）
+            guard args.count > 3, let meetingId = Int64(args[1]) else { break }
+            let url = URL(fileURLWithPath: args[3])
+            let translate = args.count > 4 && args[4] == "translate"
+            Task {
+                var info: [String: Any] = ["result": "ok"]
+                do {
+                    let translations = translate ? try await model.exportTranslations(meetingId: meetingId, progress: { _ in }) : nil
+                    try await model.export(.transcript, format: args[2], times: true, speakers: true, meetingId: meetingId, to: url,
+                                           translations: translations)
+                } catch {
+                    info = ["result": "error", "error": error.localizedDescription]
+                }
+                write(info, to: url.path + ".result.json")
+            }
         case "import":   // import [lang=ja] [minSpeakers=6] <檔案>…（minSpeakers：匯入對話框的「大約幾個人」，design §26.2）
             var files = Array(args.dropFirst()), options = ImportOptions()
             while let first = files.first, first.hasPrefix("lang=") || first.hasPrefix("minSpeakers=") {
@@ -1564,6 +1581,18 @@ enum DebugControl {
                          "frame": SubtitlePanel.shared.frame.map { [$0.minX, $0.minY, $0.width, $0.height] } ?? [],
                          "lines": SubtitleLine.lines(model).map { ["primary": $0.primary, "secondary": $0.secondary ?? "", "volatile": $0.volatile] as [String: Any] },
                          "hotkey": GlobalHotKey.shared.isSubtitleRegistered],
+            // 會議頁逐字稿的翻譯（design §106.8）
+            "transcriptTranslation": { () -> [String: Any] in
+                let t = model.transcriptTranslation
+                let status: String = switch t.status {
+                case .unavailable: "unavailable"
+                case .needsDownload: "needsDownload"
+                case .ready: "ready"
+                case .failed(let reason): "failed: \(reason)"
+                }
+                return ["meetingId": t.meetingId ?? -1, "done": t.done, "total": t.total, "status": status, "cached": t.texts.count,
+                        "downloading": t.downloadConfiguration != nil]
+            }(),
             // 提醒事項（design §52.2）：假的列表裡的每一項、目前這場會議的狀態
             "reminders": FakeReminders.shared.entries.map { entry -> [String: Any] in
                 ["title": entry.item.title, "notes": entry.item.notes, "url": entry.item.url.absoluteString, "completed": entry.completed,

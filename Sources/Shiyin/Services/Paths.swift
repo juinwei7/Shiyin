@@ -24,6 +24,8 @@ enum Paths {
     static var database: URL { home.appendingPathComponent("shiyin.sqlite") }
     /// 會議的參考文件的原始檔（design §39.1）
     static var documentsDir: URL { home.appendingPathComponent("documents", isDirectory: true) }
+    /// 會議頁逐字稿的翻譯（design §106.6、D222）：<會議 id>-<目標語言>.json
+    static var translationsDir: URL { home.appendingPathComponent("translations", isDirectory: true) }
     static var tmpDir: URL { home.appendingPathComponent("tmp", isDirectory: true) }
     static var logsDir: URL { home.appendingPathComponent("logs", isDirectory: true) }
 

@@ -8495,7 +8495,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original on top"
+            "value": "Original first"
           }
         }
       }
@@ -9889,7 +9889,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Translates the transcript into %@ with the system translation on this Mac; nothing is sent anywhere"
+            "value": "Translates the transcript into %@ with macOS translation on this Mac. Nothing is sent anywhere."
           }
         }
       }
@@ -20382,6 +20382,40 @@
         }
       }
     },
+    "正在翻譯 %lld%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在翻译 %lld%%"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translating %lld%%"
+          }
+        }
+      }
+    },
+    "正在翻譯… %lld%%": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在翻译… %lld%%"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Translating… %lld%%"
+          }
+        }
+      }
+    },
     "正在處理這場會議，完成後才能修改逐字稿": {
       "extractionState": "manual",
       "localizations": {
@@ -20888,6 +20922,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "每换一行会自动加上当下的录音时间；整理时会优先纳入这些内容。"
+          }
+        }
+      }
+    },
+    "每段後面接%@的翻譯（在這台 Mac 上翻）；字幕檔是雙語字幕": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每段后面接%@的翻译（在这台 Mac 上翻）；字幕文件是双语字幕"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds the %@ translation after each line (translated on this Mac). Subtitle files become bilingual."
           }
         }
       }
@@ -25056,7 +25107,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Translation on top"
+            "value": "Translation first"
           }
         }
       }
@@ -25800,6 +25851,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Allow Shiyin to record the screen to take screenshots. Pasted or dropped images don’t need this permission."
+          }
+        }
+      }
+    },
+    "要先下載翻譯用的語言：在逐字稿上方的「翻譯」打開一次，照系統的提示下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要先下载翻译用的语言：在逐字稿上方的“翻译”打开一次，照系统的提示下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The translation language isn't downloaded yet. Turn on Translate above the transcript once and follow the system prompt to download it."
           }
         }
       }
@@ -28874,6 +28942,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这场会议没有录音，没办法重新识别说话者"
+          }
+        }
+      }
+    },
+    "這場會議的語言沒辦法翻譯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议的语言没办法翻译"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting's language can't be translated"
           }
         }
       }
@@ -32072,6 +32157,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭"
+          }
+        }
+      }
+    },
+    "附上翻譯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "附上翻译"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Include translation"
           }
         }
       }
