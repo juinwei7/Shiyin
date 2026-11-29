@@ -46,20 +46,12 @@ struct PlayerBar: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 52, alignment: .leading)
 
-            Menu {
-                ForEach([Float(0.75), 1, 1.25, 1.5, 2], id: \.self) { value in
-                    Button {
-                        player.setRate(value)
-                    } label: {
-                        if value == player.rate { Label(speedLabel(value), systemImage: "checkmark") } else { Text(speedLabel(value)) }
-                    }
-                }
-            } label: {
+            // 自己畫的選單（R105.5、design §79）
+            FloatingMenuDropdown(name: String(localized: "播放速度"), help: String(localized: "播放速度"), entries: {
+                MenuEntry.choices([Float(0.75), 1, 1.25, 1.5, 2].map { ($0, speedLabel($0)) }, selected: player.rate) { player.setRate($0) }
+            }) {
                 Text(speedLabel(player.rate)).monospacedDigit()
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .help("播放速度")
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 10)

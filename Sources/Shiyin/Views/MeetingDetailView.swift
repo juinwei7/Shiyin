@@ -146,17 +146,12 @@ struct MeetingHeader: View {
                 HStack(spacing: 10) {
                     ForEach(ids.prefix(Self.visibleSpeakers), id: \.self) { idx in speakerChip(idx) }
                     if ids.count > Self.visibleSpeakers {
-                        Menu {
-                            ForEach(ids.dropFirst(Self.visibleSpeakers), id: \.self) { idx in
-                                Button(detail.speakers[idx] ?? "") { model.tab = .transcript }
-                            }
-                        } label: {
+                        // 自己畫的選單（R105.5、design §79）
+                        FloatingMenuDropdown(name: String(localized: "其他與會者"), chevron: false, help: String(localized: "其他與會者"), entries: {
+                            ids.dropFirst(Self.visibleSpeakers).map { idx in .action(detail.speakers[idx] ?? "") { model.tab = .transcript } }
+                        }) {
                             Text("+\(ids.count - Self.visibleSpeakers)")
                         }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help("其他與會者")
                     }
                 }
             } else if !meeting.participantList.isEmpty {
@@ -184,10 +179,10 @@ struct MeetingHeader: View {
                 Button { startRenaming(idx) } label: { Text(name) }
                     .buttonStyle(.plain)
                     .help("重新命名「\(name)」，整場的逐字稿和會議紀錄都會跟著改")
-                    .contextMenu { speakerMenu(idx) }   // 按鈕會吃掉右鍵，要掛在按鈕本身
             }
         }
-        .contextMenu { speakerMenu(idx) }
+        // 自己畫的右鍵選單（R105.5）：app 層級看右鍵，按鈕吃不掉
+        .floatingContextMenu { speakerMenu(idx) }
         .popover(isPresented: Binding(get: { renamingSpeaker == idx }, set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
             // 同彈窗的元件（R106、design §80）
             VStack(alignment: .leading, spacing: 12) {
@@ -213,17 +208,15 @@ struct MeetingHeader: View {
     }
 
     /// 說話者的右鍵（R100）：重新命名、合併到別的說話者（同逐字稿）
-    @ViewBuilder
-    private func speakerMenu(_ idx: Int) -> some View {
-        Button("重新命名…") { startRenaming(idx) }
+    private func speakerMenu(_ idx: Int) -> [MenuEntry] {
+        var items: [MenuEntry] = [.action(String(localized: "重新命名…"), icon: "pencil") { startRenaming(idx) }]
         let others = detail.speakers.keys.sorted().filter { $0 != idx }
         if !others.isEmpty {
-            Menu("合併到") {
-                ForEach(others, id: \.self) { other in
-                    Button(detail.speakers[other] ?? "") { model.mergeSpeaker(idx, into: other) }
-                }
-            }
+            items.append(.submenu(String(localized: "合併到"), icon: "person.2", others.map { other in
+                .action(detail.speakers[other] ?? "") { model.mergeSpeaker(idx, into: other) }
+            }))
         }
+        return items
     }
 
     private func startRenaming(_ idx: Int) {
@@ -247,60 +240,31 @@ struct MeetingHeader: View {
     private func menus(_ meeting: Meeting) -> some View {
         let template = model.templates.first { $0.id == meeting.templateId }?.displayName ?? String(localized: "一般會議")
         let recordingThis = model.recorder.isRecording && model.recorder.meetingId == meeting.id
-        Menu {
-            Section("範本") {
-                ForEach(model.templates) { item in
-                    Button {
-                        model.setTemplate(item.id)
-                    } label: {
-                        if item.id == meeting.templateId { Label(item.displayName, systemImage: "checkmark") }
-                        else { Text(item.displayName) }
-                    }
-                }
-            }
+        // 自己畫的選單（R105.5、design §79）：沒有框，跟資訊列同一層，不比標題搶眼（design §59）；灰字（design §102.2）
+        FloatingMenuDropdown(recordingThis && meeting.minSpeakers != nil
+                             ? String(localized: "\(template)・\(meeting.meetingLanguage.name)・大約 \(meeting.minSpeakers ?? 0) 人")
+                             : String(localized: "\(template)・\(meeting.meetingLanguage.name)"),
+                             systemImage: "slider.horizontal.3",
+                             help: recordingThis
+                                ? String(localized: "範本、會議語言、大約幾個人。人多、吵雜或手機放在桌上錄音時，先告訴拾音大約幾個人，說話者會分得比較準")
+                                : String(localized: "範本和會議語言。換了之後，從「更多 → 重新處理」重新轉錄或重新整理會議紀錄")) {
+            var items: [MenuEntry] = [.header(String(localized: "範本"))]
+            items += MenuEntry.choices(model.templates.map { ($0.id, $0.displayName) }, selected: meeting.templateId) { model.setTemplate($0) }
             // 會議語言（design §16.3）
-            Section("會議語言") {
-                ForEach(MeetingLanguage.allCases) { language in
-                    Button {
-                        model.setMeetingLanguage(language)
-                    } label: {
-                        if language == meeting.meetingLanguage { Label(language.name, systemImage: "checkmark") }
-                        else { Text(language.name) }
-                    }
-                }
-            }
-            // 錄音中先填人數（design §26.2）：錄完轉錄時用
+            items += [.divider, .header(String(localized: "會議語言"))]
+            items += MenuEntry.choices(MeetingLanguage.allCases.map { ($0, $0.name) }, selected: meeting.meetingLanguage) { model.setMeetingLanguage($0) }
+            // 錄音中先填人數（design §26.2）：錄完轉錄時用。十幾個選項放子選單，選單才不會比螢幕高
             if recordingThis {
-                Section("大約幾個人") {
-                    Button {
-                        model.setMinSpeakers(nil)
-                    } label: {
-                        if meeting.minSpeakers == nil { Label("自動判斷", systemImage: "checkmark") } else { Text("自動判斷") }
-                    }
-                    ForEach(2...12, id: \.self) { n in
-                        Button {
-                            model.setMinSpeakers(n)
-                        } label: {
-                            if meeting.minSpeakers == n { Label("\(n) 人", systemImage: "checkmark") } else { Text("\(n) 人") }
-                        }
-                    }
-                }
+                let counts: [(value: Int?, title: String)] = [(nil, String(localized: "自動判斷"))]
+                    + (2...12).map { (n: Int) -> (value: Int?, title: String) in (n, String(localized: "\(n) 人")) }
+                items += [.divider, .submenu(String(localized: "大約幾個人"), icon: "person.3",
+                                             MenuEntry.choices(counts, selected: meeting.minSpeakers) { model.setMinSpeakers($0) })]
             }
-        } label: {
-            Label(recordingThis && meeting.minSpeakers != nil
-                  ? String(localized: "\(template)・\(meeting.meetingLanguage.name)・大約 \(meeting.minSpeakers ?? 0) 人")
-                  : String(localized: "\(template)・\(meeting.meetingLanguage.name)"),
-                  systemImage: "slider.horizontal.3")
+            return items
         }
-        // 沒有框：跟資訊列同一層，不比標題搶眼（design §59）；灰字（design §102.2）
-        .menuStyle(.borderlessButton)
-        .tint(.secondary)
-        .fixedSize()
-        .help(recordingThis
-              ? String(localized: "範本、會議語言、大約幾個人。人多、吵雜或手機放在桌上錄音時，先告訴拾音大約幾個人，說話者會分得比較準")
-              : String(localized: "範本和會議語言。換了之後，從「更多 → 重新處理」重新轉錄或重新整理會議紀錄"))
+        .foregroundStyle(.secondary)
         // 會議的參考文件（design §39.4）：垃圾桶裡的會議不放
-        if meeting.deletedAt == nil { DocumentsMenu(detail: detail).tint(.secondary) }
+        if meeting.deletedAt == nil { DocumentsMenu(detail: detail).foregroundStyle(.secondary) }
     }
 }
 
@@ -669,27 +633,25 @@ private struct AutoSpeakerName: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            Menu {
+            // 自己畫的選單（R105.5、design §79）
+            FloatingMenuDropdown(name: name, chevron: false, entries: {
+                var items: [MenuEntry] = []
                 if !others.isEmpty {
-                    Section("是別人：") {
-                        ForEach(others, id: \.self) { other in
-                            Button(other) { model.renameSpeaker(idx, to: other) }
-                        }
-                    }
+                    items.append(.header(String(localized: "是別人：")))
+                    items += others.map { other in .action(other) { model.renameSpeaker(idx, to: other) } }
+                    items.append(.divider)
                 }
-                Button("其他人…（到逐字稿改名）") { model.tab = .transcript }
-                Divider()
-                Button("不是\(name)（不知道是誰）") { model.rejectVoiceprintMatch(idx) }
-            } label: {
+                items.append(.action(String(localized: "其他人…（到逐字稿改名）")) { model.tab = .transcript })
+                items += [.divider, .action(String(localized: "不是\(name)（不知道是誰）")) { model.rejectVoiceprintMatch(idx) }]
+                return items
+            }) {
                 Text(name)
             }
-            .menuStyle(.borderlessButton)
-            .menuIndicator(.hidden)
-            .tint(.secondary)   // 名字是灰字，顏色只在頭像（R128.3）
-            .fixedSize()
-            // 選單按鈕在畫面上只畫標題的文字（標籤裡的背景會被拿掉），「自動」標記要放在選單外面
+            .foregroundStyle(.secondary)   // 名字是灰字，顏色只在頭像（R128.3）
+            .padding(.horizontal, -6).padding(.vertical, -3)   // 抵掉按鈕的內距：名字跟其他與會者對齊，滑過的底照樣有
             Text("自動")
                 .font(.caption2)
+                .fixedSize()   // 資訊列擠的時候不能被壓成半個字
                 .padding(.horizontal, 4)
                 .padding(.vertical, 1)
                 .background(Color.secondary.opacity(0.15), in: Capsule())
