@@ -30,6 +30,23 @@ extension AppModel {
                                   message: String(localized: "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。"),
                                   confirmTitle: String(localized: "清空垃圾桶")) { self.emptyTrash() }
         }
+        if let ids = confirmDeleteTerms {
+            return ConfirmRequest(id: "terms:\(ids)", title: String(localized: "刪除 \(ids.count) 個詞彙？"),
+                                  message: String(localized: "刪掉的詞不能復原，之後的轉錄、整理不會再用到它們。"),
+                                  confirmTitle: String(localized: "刪除")) {
+                self.deleteTerms(ids)
+                self.glossarySelection.subtract(ids)
+            }
+        }
+        if let id = confirmDeleteGlossaryGroup {
+            let count = glossaryMemberships.values.count { $0.contains(id) }
+            return ConfirmRequest(id: "glossaryGroup:\(id)", title: String(localized: "刪除群組「\(glossaryGroupName(id) ?? "")」？"),
+                                  message: String(localized: "裡面的 \(count) 個詞彙不會被刪除。"),
+                                  confirmTitle: String(localized: "刪除群組")) {
+                if self.glossaryFilter == .group(id) { self.glossaryFilter = .all }
+                self.deleteGlossaryGroup(id)
+            }
+        }
         if let segment = splitMeetingRequest {
             let time = detail?.segments.first { $0.id == segment }.map { TimeFormat.string($0.start) } ?? ""
             return ConfirmRequest(id: "split:\(segment)", title: String(localized: "從 \(time) 這句開始分成另一場會議？"),
@@ -65,5 +82,7 @@ extension AppModel {
         if confirmRestoreEdit != nil { confirmRestoreEdit = nil }
         if confirmDelete { confirmDelete = false }
         if confirmDeleteScreen != nil { confirmDeleteScreen = nil }
+        if confirmDeleteTerms != nil { confirmDeleteTerms = nil }
+        if confirmDeleteGlossaryGroup != nil { confirmDeleteGlossaryGroup = nil }
     }
 }

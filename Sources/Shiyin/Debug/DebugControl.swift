@@ -943,6 +943,14 @@ enum DebugControl {
             case "set": if let id = Int64(args[2]) { model.setGroup(id, terms: args[3].split(separator: ",").compactMap { Int64($0) }, on: args[4] == "on") }
             default: break
             }
+        // 詞彙頁（design §110）：選幾個詞、在框裡打字、按 Return
+        case "glossaryselect":   // glossaryselect <詞,…>（空的是取消選取）
+            let wanted = Set((args.count > 1 ? args[1] : "").split(separator: ",").map { $0.lowercased() })
+            model.glossarySelection = Set(model.glossary.filter { wanted.contains($0.term.lowercased()) }.compactMap(\.id))
+        case "glossaryfind": model.glossaryQuery = args.dropFirst().joined(separator: " ")   // glossaryfind <字>（\n 寫成換行）
+            .replacingOccurrences(of: "\\n", with: "\n")
+        case "glossaryfindsubmit":
+            if case .group(let id) = model.glossaryFilter { model.submitGlossaryFind(group: id) } else { model.submitGlossaryFind(group: nil) }
         case "glossaryfilter":   // glossaryfilter all|none|<群組 id>：設定頁的詞彙表看哪一組
             model.glossaryFilter = args[1] == "all" ? .all : args[1] == "none" ? .ungrouped : Int64(args[1]).map { .group($0) } ?? .all
         case "glossarysort": UserDefaults.standard.set(args[1], forKey: AppSettings.glossarySortKey)   // added|recent|alpha（寫進共用設定，測完 defaults delete）
@@ -1521,6 +1529,9 @@ enum DebugControl {
             },
             "glossary": model.glossary.map(\.term),
             "glossarySuggestions": model.glossarySuggestions.map { ["term": $0.term, "source": $0.sourceLabel] },
+            "glossarySelection": model.glossary.filter { model.glossarySelection.contains($0.id ?? -1) }.map(\.term),
+            "glossaryFind": model.glossaryQuery,
+            "glossaryFindHint": model.glossaryFindHint(model.glossaryQuery) ?? "",
             "environment": model.environment.items.map { ["name": $0.name, "ok": $0.ok, "detail": $0.detail, "fix": $0.fix] },
             "meetings": model.meetings.map { ["id": $0.id, "title": $0.meeting.displayTitle, "date": $0.meeting.meetingDate,
                                                "status": model.status($0).label, "audio": $0.meeting.audioFile,
@@ -2023,7 +2034,7 @@ enum DebugControl {
         case "export":
             content = AnyView(ExportSheet())
         case "glossary":
-            content = AnyView(GlossaryEditor().frame(width: 560, height: 420))
+            content = AnyView(GlossaryPage().frame(width: 760, height: 620))
         case "recording":
             guard let detail = model.detail else { return }
             content = AnyView(RecordingPanel(detail: detail).frame(width: 900, height: 520))
