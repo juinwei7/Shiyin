@@ -1253,9 +1253,15 @@ final class AppModel {
         // 已經在垃圾桶裡就不再處理，不然 30 天的期限會重新計算
         let targets = ids.filter { $0 != recording && (try? db.meeting($0))?.deletedAt == nil }
         guard !targets.isEmpty else { return }
+        let order = meetingGroups.flatMap(\.rows).map(\.id)
         targets.forEach { runner.cancel(meetingId: $0) }
         perform { for id in targets { try db.setTrashed(id, true) } }
         selectedMeetings = []
+        // 正在看的那場移走了：停止播放、改選側欄的下一場（R9.3）
+        if let current = selection, targets.contains(current) {
+            player.unload()
+            selection = MeetingNeighbor.after(current, in: order, removing: Set(targets))
+        }
         noticeMessage = targets.count == 1 ? String(localized: "已移到垃圾桶，30 天內都可以還原")
                                            : String(localized: "已把 \(targets.count) 場會議移到垃圾桶，30 天內都可以還原")
     }
