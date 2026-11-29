@@ -546,7 +546,8 @@ public sealed class DetailView
                 // 在等企業伺服器（連不上、登入失效，R50.5）：不顯示百分比，可以改在這台電腦轉錄
                 statusLiveText = Ui.Text(waiting.Text, 13, maxLines: 2);
                 // 雲端的額度用完（R136.7）：多「升級方案…」
-                return Banner(Ui.Row(10, new SymbolIcon(Symbol.Clock), statusLiveText),
+                // 兩欄（不是橫的 StackPanel）：說明才拿得到寬度、長的換到第二行（額度用完的說明比較長）
+                return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
                     Ui.Row(8, Local(), waiting.Quota ? Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
             case MeetingStatus.Transcribing t:
                 statusLiveProgress = t.Progress is double p ? new ProgressBar { Value = p * 100, Width = 160, Foreground = Ui.Signal } : null;

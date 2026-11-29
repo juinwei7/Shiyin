@@ -141,13 +141,27 @@ public static class AccountChooser
         var icon = new FontIcon { Glyph = glyph, FontSize = 20, Foreground = Ui.Primary, Width = 28, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
         var text = Ui.Column(3, Ui.Text(title, 15, bold: true), Ui.Text(detail, 13, color: Ui.Secondary));
         if (trailing is not null) trailing.VerticalAlignment = VerticalAlignment.Top;
-        var column = Ui.Column(6, Ui.Bar(null, text, trailing, 12), below);
+        var column = Ui.Column(6, TwoColumns(text, trailing, 12), below);
         if (error is not null)
             column.Children.Add(Ui.Row(6, new FontIcon { Glyph = "", FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) },
                 Ui.Text(error, 12, color: Ui.Secondary, select: true)));
         var row = new Border { Child = Ui.Split(icon, column, 12), Padding = new Thickness(14, 12, 14, 12) };
         AutomationProperties.SetName(row, title);
         return row;
+    }
+
+    /// <summary>
+    /// 左邊佔滿、右邊照內容寬的兩欄。不用 Ui.Bar(null, …)：空的左欄也會留間距，標題、網址欄位、轉錄選單的左邊會對不齊
+    /// （2026-11-29 虛擬機）
+    /// </summary>
+    static Grid TwoColumns(FrameworkElement main, FrameworkElement? side, double spacing)
+    {
+        var grid = new Grid { ColumnSpacing = spacing };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        grid.Children.Add(main);
+        if (side is not null) { Grid.SetColumn(side, 1); grid.Children.Add(side); }
+        return grid;
     }
 
     /// <summary>登入的按鈕；正在登入這一列時換成「在瀏覽器登入中…」和「取消」，其他列停用</summary>
@@ -193,7 +207,7 @@ public static class AccountChooser
             AccountSignIn.Start(host, AccountSignIn.Target.Company, origin);
         };
         return Row("", L.T("公司的伺服器"), L.T("公司架好的拾音伺服器，輸入公司給你的網址。"), AccountSignIn.Error(AccountSignIn.Target.Company), null,
-            Ui.Bar(null, url, slot, 8));
+            TwoColumns(url, slot, 8));
     }
 
     static FrameworkElement LocalRow(Action? onLocal)
