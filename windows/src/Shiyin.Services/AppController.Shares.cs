@@ -409,6 +409,17 @@ public sealed partial class AppController
         return true;
     }
 
+    /// <summary>從連結匯入（R135、M§99.4）：貼上的網址換成分享和摘要；要登入公司帳號時換成說明（同 Mac）</summary>
+    public async Task<(EnterpriseShares.ShareLink Link, EnterpriseShares.Summary Summary)> ResolvePastedLink(EnterpriseShares.PastedLink pasted, CancellationToken cancel = default)
+    {
+        if (Shares is not { } api) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired);
+        try { return await api.Resolve(pasted, cancel); }
+        catch (EnterpriseException e) when (e.Kind == EnterpriseFailure.LoginExpired)
+        {
+            throw new EnterpriseException(EnterpriseFailure.LoginExpired, L.F("要先在「設定 → 企業伺服器」登入 %@，才打得開這個分享", EnterpriseServer.DisplayHost(pasted.Server)));
+        }
+    }
+
     /// <summary>shiyin:share（網頁的「用拾音打開」，R125.6）：先拿標題、分享者（App 問過再匯入）。只有公司裡的人打得開的連結、沒登入時換成說明</summary>
     public async Task<EnterpriseShares.Summary> ShareSummary(EnterpriseShares.ShareLink link)
     {

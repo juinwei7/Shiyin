@@ -363,6 +363,7 @@ public sealed class MainWindow : Window
         // 不然滑鼠停在視窗裡任何地方，上方都會跳出「Ctrl+O」（2026-10-21 在虛擬機看到）
         root.KeyboardAcceleratorPlacementMode = KeyboardAcceleratorPlacementMode.Hidden;
         Accelerator(VirtualKey.O, VirtualKeyModifiers.Control, () => _ = PickAndImport());
+        Accelerator(VirtualKey.O, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => ShowLinkImport());
         Accelerator(VirtualKey.R, VirtualKeyModifiers.Control, () => host.Controller.ToggleRecording(State.CurrentFolder));
         Accelerator(VirtualKey.P, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () =>
         {
@@ -1505,11 +1506,7 @@ public sealed class MainWindow : Window
         if (item.Meeting?.MeetingDate is { Length: > 0 } date) Row(L.T("日期"), date);
         if (item.Meeting?.DurationSeconds is int seconds) Row(L.T("長度"), L.Ui(TimeFormat.Duration(seconds, MeetingLanguages.Interface)));
         Row(L.T("大小"), Shiyin.Services.Capture.Recorder.ByteCount(item.Bytes));
-        var parts = new List<string> { L.T("逐字稿、紀錄") };
-        if (item.Contents.Audio) parts.Add(L.T("錄音"));
-        if (item.Contents.UserNotes) parts.Add(L.T("我的筆記"));
-        if (item.Contents.Documents) parts.Add(L.T("參考文件"));
-        Row(L.T("內容"), string.Join(MeetingLanguages.Ui("、", ", "), parts));
+        Row(L.T("內容"), ImportLinkDialog.ShareContentsText(item.Contents));
         Row(L.T("到期"), item.ExpiresAt is { } stamp ? ShareDialog.Day(stamp) : L.T("不限期"));
         if (item.ImportedVersion is not null) Row(L.T("狀態"), item.IsNew ? L.T("分享者更新過，可以再匯入一次") : L.T("已匯入"));
         var note = Ui.Text(L.T("匯入後是你自己的一份，可以編輯、重新整理，跟分享者那份無關。"), 12, color: Ui.Secondary);
@@ -1582,21 +1579,40 @@ public sealed class MainWindow : Window
             ShowError(e.Message);
             return;
         }
-        var title = summary.Meeting is { Title.Length: > 0 } m ? m.Title : L.T("未命名的會議");
-        var message = L.F("匯入%@分享的「%@」？", summary.From.Display, title);
-        var previous = host.Controller.PreviousImports(link.Id);
-        List<long> replacing = [];
-        if (previous.Count == 0)
+        if (host.Controller.PreviousImports(link.Id).Count == 0)
         {
-            var ok = await Dialogs.Confirm(this, message, L.F("來自 %@。匯入後是你自己的一份，可以編輯、重新整理。", EnterpriseServer.DisplayHost(link.Server)), L.T("匯入"));
+            var ok = await Dialogs.Confirm(this, LinkImportQuestion(summary), L.F("來自 %@。匯入後是你自己的一份，可以編輯、重新整理。", EnterpriseServer.DisplayHost(link.Server)), L.T("匯入"));
             if (!ok) return;
         }
-        else
+        await ImportFromLink(link, summary);
+    }
+
+    /// <summary>連結的分享確認要匯入之後（shiyin:share 問過、「從連結匯入」按了「匯入」）：之前匯入的那份還在時問取代或另存（R125.5，同 Mac）</summary>
+    public async Task ImportFromLink(EnterpriseShares.ShareLink link, EnterpriseShares.Summary summary)
+    {
+        if (host.Controller.IsShareBusy()) return;
+        var previous = host.Controller.PreviousImports(link.Id);
+        List<long> replacing = [];
+        if (previous.Count > 0)
         {
-            if (await Dialogs.ChooseReimport(this, message, L.F("來自 %@。", EnterpriseServer.DisplayHost(link.Server))) is not { } replace) return;
+            if (await Dialogs.ChooseReimport(this, LinkImportQuestion(summary), L.F("來自 %@。", EnterpriseServer.DisplayHost(link.Server))) is not { } replace) return;
             if (replace) replacing = previous;
         }
         await host.Controller.ImportShare(link, summary.From.Display, summary.Bytes, summary.Version, State.CurrentFolder, replacing, viaLink: true);
+    }
+
+    /// <summary>「匯入王小明分享的「週會」？」</summary>
+    static string LinkImportQuestion(EnterpriseShares.Summary summary) => L.F("匯入%@分享的「%@」？", summary.From.Display, summary.Title);
+
+    /// <summary>打開「從連結匯入」（R135）</summary>
+    public async void ShowLinkImport(string text = "")
+    {
+        try { await ImportLinkDialog.Show(this, host, text); }
+        catch (Exception e)
+        {
+            Log.Error($"import link failed: {e.GetType().Name}");
+            ShowError(e.Message);
+        }
     }
 
     /// <summary>
@@ -2205,8 +2221,22 @@ public sealed class MainWindow : Window
                 host.Controller.MoveToTrash(ids);
             };
         }
-        var import = State.ShowTrash ? null : Ui.Link(L.T("匯入"), () => _ = PickAndImport());
-        if (import is not null) ToolTipService.SetToolTip(import, L.T("匯入錄音、影片、逐字稿或 .shiyin 封包（Ctrl+O）"));
+        FrameworkElement? import = null;
+        if (!State.ShowTrash)
+        {
+            // 點字＝匯入檔案；旁邊的箭頭還有「從連結匯入…」（R135，同 Mac 的 Menu(primaryAction:)）
+            var link = Ui.Link(L.T("匯入"), () => _ = PickAndImport());
+            ToolTipService.SetToolTip(link, L.T("匯入錄音、影片、逐字稿或 .shiyin 封包（Ctrl+O）"));
+            var more = new HyperlinkButton { Content = new FontIcon { Glyph = "\uE70D", FontSize = 10 }, Padding = new Thickness(4, 2, 4, 2) };
+            Ui.PlainLink(more);
+            AutomationProperties.SetName(more, L.T("更多匯入方式"));
+            ToolTipService.SetToolTip(more, L.T("更多匯入方式"));
+            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.TopEdgeAlignedRight };
+            menu.Items.Add(Ui.Item(L.T("匯入錄音或檔案…"), () => _ = PickAndImport(), glyph: "\uE8E5"));
+            menu.Items.Add(Ui.Item(L.T("從連結匯入…"), () => ShowLinkImport(), glyph: "\uE71B"));
+            more.Click += (_, _) => menu.ShowAt(more);
+            import = Ui.Row(2, link, more);
+        }
         footer.Children.Add(Ui.Bar(trash, null, import));
     }
 

@@ -1081,6 +1081,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **App**：`Share.File(window, path, title, description, text)`：`DataRequest.Data.Properties.Title` 是「<會議名稱>（<日期>）」、`Description` 一句、`SetText` 放 R134.1 的內文；字跟 Mac 一樣（介面語言）。匯出視窗按「分享」時照匯出的內容組。
 - **驗證**：`dotnet build`；虛擬機打開分享視窗看標題（郵件 app 要登入帳號，沒有的話只看分享視窗上的標題和說明）。
 
+### 11.66 從連結匯入（R135，M§99.4）
+
+- **Services**：`EnterpriseShares.ParsePastedLink(text, allowLocalHttp)`、`Resolve(PastedLink)` 照 M§99.4（同樣的規則、同樣的錯誤）；解析的結果比對標準答案的 `pastedLinks`。
+- **App**：`ImportLinkDialog`（`ContentDialog`，同其他彈窗的樣子）：網址的 `TextBox`、說明行、預覽卡，主要按鈕「匯入」在 `ready` 之前停用；`TextChanged` 0.4 秒後解析（新的字取消上一次）。按「匯入」關掉對話框再接 `ImportShare`（再匯入的問題同「與我分享」）。入口：側欄下面「匯入」旁的選單、主視窗的 Ctrl+Shift+O。
+- **驗證**：`dotnet test`（標準答案）；虛擬機貼 Mac 分享的公開連結、公司連結（登入後）各匯入一次。
+
 ## 12. 系統整合
 
 ### 12.1 單一執行個體、開檔

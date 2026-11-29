@@ -5118,6 +5118,28 @@
    "shiyin://share?id=a5e7e310b4ea9ff95109b5b46dab6b74",
    "shiyin://join?server=https://shiyin.example.com&id=a5e7e310b4ea9ff95109b5b46dab6b74",
    "SHIYIN://SHARE?server=https://shiyin.example.com&id=a5e7e310b4ea9ff95109b5b46dab6b74"
+  ],
+  "pastedLinks": [
+   "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+   "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA/",
+   "王小明分享了「週會」給你：https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA。",
+   "（https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA）",
+   "連結 (https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA).",
+   "https://shiyin.example.com/shares/A5E7E310B4EA9FF95109B5B46DAB6B74",
+   "https://shiyin.example.com/shiyin/s/bcnu09ilcvISEpiTA8jtIA?utm=line#top",
+   "HTTPS://Shiyin.Example.COM:443/S/bcnu09ilcvISEpiTA8jtIA",
+   "https://shiyin.example.com:8443/s/bcnu09ilcvISEpiTA8jtIA",
+   "看這個 https://example.com/other 或 https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+   "shiyin://share?server=https%3A%2F%2Fshiyin.example.com&id=a5e7e310b4ea9ff95109b5b46dab6b74&t=bcnu09ilcvISEpiTA8jtIA",
+   "http://evil.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+   "https://user:pw@shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+   "https://shiyin.example.com/s/short",
+   "https://shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA/package",
+   "https://shiyin.example.com/shares/a5e7e310",
+   "https://shiyin.example.com/",
+   "shiyin.example.com/s/bcnu09ilcvISEpiTA8jtIA",
+   "週會的錄音在這裡",
+   ""
   ]
  }
 }

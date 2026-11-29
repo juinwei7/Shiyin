@@ -380,6 +380,8 @@ final class AppModel {
     var sharedWithMe: [EnterpriseShares.SharedItem] = []
     var selectedShared: String?
     var shareTarget: ShareTarget?
+    /// 「從連結匯入」的彈窗（R135）：不是 nil 時打開
+    var linkImport: LinkImport?
     var shareDetails: [Int64: EnterpriseShares.Detail] = [:]
     var shareProgress: Double?
     var shareBusy = false

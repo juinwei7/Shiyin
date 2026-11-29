@@ -41,6 +41,24 @@ enum DebugControl {
         switch name {
         case "select": model.showTrash = false; model.selection = id
         // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（design §42.5；寫進共用設定，測完 defaults delete com.weiwei.shiyin notesView）
+        case "importlink":   // importlink [文字]：打開「從連結匯入」，有文字就先填好（design §99.6）
+            model.showLinkImport(args.dropFirst().joined(separator: " "))
+        case "importlinkstate":   // importlinkstate <輸出.json>：彈窗的狀態
+            guard let state = model.linkImport else { write(["open": false], to: args[1]); break }
+            var out: [String: Any] = ["open": true, "text": state.text]
+            switch state.status {
+            case .empty: out["status"] = "empty"
+            case .waiting: out["status"] = "waiting"
+            case .invalid: out["status"] = "invalid"
+            case .loading(let host): out["status"] = "loading"; out["host"] = host
+            case .failed(let message): out["status"] = "failed"; out["message"] = message
+            case .ready(let link, let summary):
+                out["status"] = "ready"
+                out["link"] = ["server": link.server.absoluteString, "id": link.id, "token": link.token ?? ""]
+                out["title"] = summary.title
+                out["from"] = summary.from.display
+            }
+            write(out, to: args[1])
         case "sharetext":   // sharetext <notes|mindMap|transcript|audio|package> <輸出.json>：郵件預先填好的標題、內文（design §108）
             if let meeting = model.detail?.meeting, let item = ExportItem(rawValue: args[1]) {
                 write(["subject": ShareMailText.subject(meeting: meeting), "body": ShareMailText.body(item: item, meeting: meeting)], to: args[2])

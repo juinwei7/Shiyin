@@ -3576,6 +3576,7 @@ ALTER TABLE jobs ADD COLUMN priority INTEGER NOT NULL DEFAULT 0;
 - `GET /api/v1/shares/<id>/package`（支援一段的 `Range`，斷線可以接著下載；範圍不對回 416）：分享者、名單上的人；連結的代碼也可以（`?t=<代碼>`，`public` 的連結不用登入，`company` 的沒登入回 `unauthorized`）。回應標頭 `X-Shiyin-Share-Version`。
 - `GET /api/v1/shares/<id>/summary`（名單上的人、`?t=<代碼>`，權限同下載）→ `{"from": {"email", "name"}, "meeting": {…}, "contents": {…}, "bytes", "version", "expiresAt"}`：`shiyin://share` 匯入前問使用者用。
 - `POST /api/v1/shares/<id>/imported`：`{"version": 2}`，匯入完成後送（名單上的人才記；用連結匯入的不記名單）。
+- `GET /api/v1/share-links/<代碼>`（R135，後來加的）→ 同 `summary`，多一個 `id`：用連結的代碼查是哪一場，app 才能只拿網頁的網址匯入。權限、錯誤同 `?t=<代碼>`（`public` 不用登入；`company` 沒登入回 `unauthorized`；不對的代碼算猜錯，太多次 429）。舊的伺服器沒有這個端點，回沒有本體的 404（不是 JSON 的 `not_found`）：app 說伺服器還不支援。
 - 錯誤：分享不在了、過期、被移出名單、代碼不對一律 `not_found`（不透露是哪一種）；同一個 IP 猜錯代碼太多次回 429（`busy`、`Retry-After`）；伺服器關掉分享後這些端點都回 `forbidden`（`message`：「公司的伺服器關掉了分享」）。公司只讓公司網路用時（來源 IP 的限制），公司外用連結下載一樣被擋。
 
 ### 99.3 資料（migration，編號照整合時最新的往後排）
@@ -3621,6 +3622,12 @@ CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
 - **匯入**：下載到 `tmp/shared-<id>-v<版本>.shiyin`（顯示百分比；檔名帶版本，下載到一半的只接同一版，別的版本的先刪；每一段看 `X-Shiyin-Share-Version`，跟檔案的版本不同表示分享者剛更新過，清掉從頭下載，最多重來兩次）→ `Package.importPackage`（`shared_from`、`shared_id` 跟會議一起寫）→ `POST …/imported`。下載失敗時檔案留著（再按一次接著下載），封包讀不出來時刪掉。正在分享、更新或匯入另一場時（`shareBusy`）不開始、也不跳問的視窗，說「正在傳另一場會議，等它完成再試一次」。匯入進去的資料夾：側欄選著某個資料夾時放那裡，否則不放（同匯入封包）。
 - **再匯入**（R125.5）：`meetingsFromShare(id)`（`shared_id` 相同、不在垃圾桶）有東西時先問：標題「再匯入「<標題>」？」（從連結時是原本的「匯入<分享者>分享的「<標題>」？」，內文前面多「來自 <主機>。」），內文「之前匯入的那份還在。取代的話，舊的那份會移到垃圾桶，30 天內可以還原；你在那份改過的地方不會帶過來。」，按鈕「取代之前匯入的那份」「另存一份」「取消」。取代＝新的匯入成功後才把舊的移到垃圾桶（`moveToTrash`，失敗時舊的不動），提示「已匯入「<標題>」，之前匯入的那份移到垃圾桶了」。沒有之前那份（從沒匯入、刪了、在垃圾桶）就照第一次匯入。DEBUG：`shareimport <分享 id> replace|copy`。
 - **shiyin://share?server=<網址>&id=<分享 id>&t=<代碼>**（網頁的「用拾音打開」）：`server` 照 `EnterpriseServer.normalized` 檢查；先 `GET …/summary` 拿標題、分享者，問「匯入<分享者>分享的「<標題>」？」，內文寫「來自 <主機>」（主機用 punycode，同 R49.7 的 4.2.1）；確認後下載匯入。登入的是同一台時帶 token，其他情況只帶 `t`。
+- **從連結匯入**（R135）：
+  - `EnterpriseShares.parsePastedLink(_ text:) -> PastedLink?`：在文字裡找第一個 `https://`、`http://`、`shiyin://` 開頭（不分大小寫）的網址：遇到空白或不是 ASCII 的字元就斷，尾巴的 `.,;:!?)]}'"` 去掉；認不得就找下一個。依序認：`shiyin://share` → `.share`（同 `parseShareLink`）；路徑最後是 `/s/<代碼>`（代碼 16～128 個 `A-Za-z0-9_-`）→ `.code(server, token)`；最後是 `/shares/<32 位十六進位>` → `.share(ShareLink(server, id 小寫, token nil))`。`server` 是那一段前面的部分（`publicUrl` 有路徑時連路徑），經過 `EnterpriseServer.normalized`（只接受 https；DEBUG 另外接受本機的 http）。結尾可以多一個 `/`，查詢字串、`#` 不看。
+  - `EnterpriseShares.resolve(_:) async throws -> (ShareLink, Summary)`：`.share` 直接 `summary`；`.code` 送 `GET /api/v1/share-links/<代碼>`（同 `linkRequest`：登入的是同一台才帶 token；代碼已經在路徑裡，不加 `?t=`），回來的 `id`（32 位十六進位）和代碼組成 `ShareLink`。404 沒有 JSON 的錯誤 → `Failure.server(kind: "unsupported")`。
+  - `LinkImport`（`@Observable`，`AppModel.linkImport` 不是 nil 時打開彈窗 `ImportLinkSheet`，§80 的樣子）：標題「從連結匯入」、說明「貼上同事給你的分享網址（瀏覽器打開是網頁版的那一個），拾音先顯示是哪一場，再按「匯入」。」；欄位「網址」。字改了 0.4 秒後解析、問伺服器（再改就取消上一次）。狀態：`empty`（「匯入」停用）、`invalid`（說明行「這不是拾音分享的網址」）、`loading`（「正在讀取 <主機> 上的分享…」）、`ready(link, summary)`（預覽卡：標題、「<分享者> 分享・<日期>・<長度>」、帶了哪些內容、「<大小>・來自 <主機>」；之前匯入的那份還在時多一行「之前匯入過，匯入時會問要取代還是另存一份」）、`failed(訊息)`（`loginExpired` 是「要先在「設定 → 企業伺服器」登入 <主機>」，其他用伺服器的訊息）。Return＝匯入（`ready` 才有用）、Esc＝取消。
+  - 按「匯入」關掉彈窗，接 `shiyin://share` 確認之後的那段（`openShareLink` 抽出 `importFromLink(link, summary:)`：再匯入的問題、`importShare(…, viaLink: true)`）；正在傳另一場時（`shareIsBusy`）照舊說等它完成。
+  - 入口：選單「檔案 → 從連結匯入…」（⇧⌘O，主視窗關著時先打開）；側欄下面的「匯入」改成 `Menu(primaryAction:)`（點字＝匯入檔案，同 ⌘O；箭頭＝「匯入錄音或檔案…」「從連結匯入…」）。
 - 統計（R125.10、§30.4）：`usage.shares` 的 `shared`（上傳完成、記進 `meeting_shares`）、`imported`（從「與我分享」匯入成功）、`stopped`（停止分享成功）、`linkImported`（從 `shiyin://share` 匯入成功）；不記標題、信箱、人數。後台的欄 `shares_shared`、`shares_imported`、`shares_stopped`、`shares_link_imported`（`workers/usage/migrate-shares.sql`）。
 
 ### 99.5 隱私說明
@@ -3631,7 +3638,8 @@ CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
 ### 99.6 DEBUG、驗證
 
 - `shiyinctl share <會議 id> <JSON 選項> <輸出.json>`（不開視窗，同按「分享」；輸出有 `notAdded`：沒加進名單的信箱）、`sharecancel`（同進度旁的「取消」）、`shareinfo <會議 id> <輸出.json>`、`shareupdate <會議 id>`、`sharestop <會議 id>`、`sharedwithme <輸出.json>`、`shareselect <分享 id>`（側欄點那一列）、`shareimport <分享 id>`、`shareopen <shiyin://share?…>`（等於點網頁的按鈕，會跳確認）、`shareopensheet <會議 id>`（打開分享視窗）。
-- 標準答案：`server/shares.json`（建分享送的本體；`info.sharing`、詳情、與我分享、摘要的解析：`bytes`、`version` 不是正整數、`status` 不認得、連結不是 http(s) 或權限不認得、名單超過 500 人時截斷；`shiyin://share` 連結）。「要帶的內容」只是把封包的錄音、我的筆記、參考文件和畫面拿掉（`AppModel.apply(_:to:)`），不另外產生封包的標準答案。
+- `importlink [文字]`（打開「從連結匯入」，有文字就先填好）、`importlinkstate <輸出.json>`（彈窗的狀態、預覽的標題和分享者、錯誤訊息）。
+- 標準答案：`server/shares.json`（建分享送的本體；`info.sharing`、詳情、與我分享、摘要的解析：`bytes`、`version` 不是正整數、`status` 不認得、連結不是 http(s) 或權限不認得、名單超過 500 人時截斷；`shiyin://share` 連結；貼上的網址 `pastedLinks`，R135）。「要帶的內容」只是把封包的錄音、我的筆記、參考文件和畫面拿掉（`AppModel.apply(_:to:)`），不另外產生封包的標準答案。
 - 驗證要私人伺服器專案的開發環境（§36.7）：Mac DEBUG 兩個帳號（兩個暫存的 `SHIYIN_HOME`、兩個 `SHIYIN_DEBUG_CHANNEL`）分享、收到、匯入、更新、停止分享；連結在瀏覽器打開（公司、公開各一次）；Windows 虛擬機收 Mac 分享的、反過來也一次。
 
 ## 100. 詞彙表的群組和排序（R126，D213；GitHub #31）

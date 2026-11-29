@@ -340,27 +340,44 @@ extension AppModel {
         NSApp.activate()
         do {
             let summary = try await EnterpriseShares.summary(link)
-            let title = summary.meeting?.title.isEmpty == false ? summary.meeting!.title : String(localized: "未命名的會議")
-            let message = String(localized: "匯入\(summary.from.display)分享的「\(title)」？")
-            let previous = (try? db.meetingsFromShare(link.id)) ?? []
-            var replacing: [Int64] = []
-            if previous.isEmpty {
+            if ((try? db.meetingsFromShare(link.id)) ?? []).isEmpty {
                 let alert = NSAlert()
-                alert.messageText = message
+                alert.messageText = Self.linkImportQuestion(summary)
                 alert.informativeText = String(localized: "來自 \(EnterpriseServer.displayHost(link.server))。匯入後是你自己的一份，可以編輯、重新整理。")
                 alert.addButton(withTitle: String(localized: "匯入"))
                 alert.addButton(withTitle: String(localized: "取消"))
                 guard alert.runModal() == .alertFirstButtonReturn else { return }
-            } else {
-                guard let choice = askReimport(message, detail: String(localized: "來自 \(EnterpriseServer.displayHost(link.server))。")) else { return }
-                if choice { replacing = previous }
             }
-            await importShare(link, from: summary.from.display, bytes: summary.bytes, version: summary.version, replacing: replacing, viaLink: true)
+            await importFromLink(link, summary: summary)
         } catch EnterpriseServer.Failure.loginExpired {
             errorMessage = String(localized: "這個分享只有公司裡的人打得開，請先在「設定 → 企業伺服器」登入 \(EnterpriseServer.displayHost(link.server))")
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    /// 打開「從連結匯入」（R135）；主視窗關著時先打開
+    func showLinkImport(_ text: String = "") {
+        openMainWindow?()
+        linkImport = LinkImport(text: text)
+    }
+
+    /// 連結的分享確認要匯入之後（shiyin://share 問過、「從連結匯入」的預覽按了「匯入」）：之前匯入的那份還在時問取代或另存（R125.5）
+    func importFromLink(_ link: EnterpriseShares.ShareLink, summary: EnterpriseShares.Summary) async {
+        guard !shareIsBusy() else { return }
+        let previous = (try? db.meetingsFromShare(link.id)) ?? []
+        var replacing: [Int64] = []
+        if !previous.isEmpty {
+            guard let choice = askReimport(Self.linkImportQuestion(summary),
+                                           detail: String(localized: "來自 \(EnterpriseServer.displayHost(link.server))。")) else { return }
+            if choice { replacing = previous }
+        }
+        await importShare(link, from: summary.from.display, bytes: summary.bytes, version: summary.version, replacing: replacing, viaLink: true)
+    }
+
+    /// 「匯入王小明分享的「週會」？」
+    static func linkImportQuestion(_ summary: EnterpriseShares.Summary) -> String {
+        String(localized: "匯入\(summary.from.display)分享的「\(summary.title)」？")
     }
 }
 
