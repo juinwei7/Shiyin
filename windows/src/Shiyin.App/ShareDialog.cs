@@ -36,6 +36,10 @@ public sealed class ShareDialog
     string access = "company";
     /// <summary>密碼連結的密碼（R137.1）：只在這個對話框，不存</summary>
     string password = "";
+    /// <summary>密碼欄位在顯示字（眼睛、「產生」）：重畫對話框時照舊</summary>
+    bool passwordVisible;
+    /// <summary>上次畫的時候這場的分享資料、上傳進度：別的分享變了（與我分享重新整理）不用重畫，不然密碼欄位、焦點會被重設</summary>
+    (EnterpriseShares.Detail? Detail, bool Busy, double? Progress) rendered;
     /// <summary>已分享的連結要換成密碼連結、改密碼時打開密碼欄位</summary>
     bool editingPassword;
     bool viewOnly;
@@ -111,7 +115,7 @@ public sealed class ShareDialog
         Current = dialog;
         if (dialog.host.Controller.Sharing is { MaxDays: int max }) dialog.days = Math.Min(30, max);
         if (dialog.host.Controller.Sharing?.AllowedAccess.FirstOrDefault() is { } first) dialog.access = first;
-        void Changed() => dialog.host.Post(() => { if (Current == dialog) dialog.Rebuild(); });
+        void Changed() => dialog.host.Post(() => { if (Current == dialog && dialog.rendered != dialog.Snapshot) dialog.Rebuild(); });
         dialog.host.Controller.SharesChanged += Changed;
         dialog.Rebuild();
         _ = dialog.Load();
@@ -149,8 +153,11 @@ public sealed class ShareDialog
 
     public void Close() => sheet.Close();
 
+    (EnterpriseShares.Detail? Detail, bool Busy, double? Progress) Snapshot => (Detail, host.Controller.ShareBusy, host.Controller.ShareProgress);
+
     void Rebuild()
     {
+        rendered = Snapshot;
         // 重建時信箱欄位會先拿下來再放回去：打字中的焦點留在欄位裡
         var typing = draftBox.FocusState != FocusState.Unfocused;
         body.Children.Clear();
@@ -315,12 +322,20 @@ public sealed class ShareDialog
     {
         var box = new PasswordBox
         {
-            Password = password, PlaceholderText = L.T("密碼（4 個字以上）"), Width = 240, CornerRadius = new CornerRadius(8),
-            PasswordRevealMode = PasswordRevealMode.Hidden,
+            PlaceholderText = L.T("密碼（4 個字以上）"), Width = 240, CornerRadius = new CornerRadius(8),
+            PasswordRevealMode = passwordVisible ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden,
         };
         AutomationProperties.SetName(box, L.T("密碼（4 個字以上）"));
+        // 重畫時的密碼等載入後才填回去：建立時塞的初始值載入後會被清掉（2026-11-29 虛擬機：按「產生」後一重畫，密碼就不見了）
+        var restoring = password.Length > 0;
+        box.Loaded += (_, _) =>
+        {
+            if (restoring && box.Password != password) box.Password = password;
+            restoring = false;
+        };
         box.PasswordChanged += (_, _) =>
         {
+            if (restoring) return;
             password = box.Password;
             UpdatePasswordButtons();
         };
@@ -335,15 +350,21 @@ public sealed class ShareDialog
         eye = SidebarLook.HeaderIcon(new Button(), "\uE7B3");
         eye.Click += (_, _) =>
         {
-            box.PasswordRevealMode = box.PasswordRevealMode == PasswordRevealMode.Visible ? PasswordRevealMode.Hidden : PasswordRevealMode.Visible;
+            passwordVisible = box.PasswordRevealMode != PasswordRevealMode.Visible;
+            box.PasswordRevealMode = passwordVisible ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden;
             Eye();
         };
         Eye();
         var generate = Sheet.Pill(L.T("產生"), compact: true, click: () =>
         {
-            box.Password = EnterpriseShares.GeneratePassword();
+            // 不靠 PasswordChanged：程式改的值也直接記下來、換按鈕的狀態
+            restoring = false;
+            password = EnterpriseShares.GeneratePassword();
+            box.Password = password;
+            passwordVisible = true;
             box.PasswordRevealMode = PasswordRevealMode.Visible;
             Eye();
+            UpdatePasswordButtons();
         });
         foreach (var element in new FrameworkElement[] { box, eye, generate }) element.VerticalAlignment = VerticalAlignment.Center;
         return Ui.Row(8, box, eye, generate);
