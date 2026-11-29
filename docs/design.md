@@ -3837,32 +3837,73 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 中文資料少、偏向 WeSpeaker：只有一個人出現在好幾場，那幾場的名字本來就是靠 WeSpeaker 的建議取的；§21.4.1 的「兩位同事像到 0.77」那一對已經找不到。AMI 是英文，CAM++ advanced 的強項是中文。CAM++ 拿來分群沒測。
 - **建議：不換，也不做成選項**（要維護兩套門檻、重算聲紋，看不到好處）。要換的話：FluidAudio 0.18.2 起有 `CampPlusEmbedder`（beta），但用的是最差的 zh-cn common；zh_en advanced 可以自己轉 Core ML（onnx2torch＋coremltools 9.0 實際轉成功，fp16 跟 ONNX 的相似度最低 0.99962，但長度要固定 10 秒）。代價：舊的聲紋全部重算（192 維，跟現在的 256 維不相容）、T／A／M 重定（CAM++ 的分數整體偏高）、要另外多跑一次算聲紋；授權 Apache-2.0。Windows 是另一套聲紋模型。
 
-## 106. 即時逐字稿翻譯（R132，D219，只有 Mac）
+## 106. 即時翻譯（R132，D219、D222、D223，只有 Mac）
 
 ### 106.1 語言
 
 - `languages.json` 每種語言多 `"translation"`：macOS Translation 用的語言（`zh` 是 `"zh-Hant"`、`en` `"en"`、`ja` `"ja"`、`ko` `"ko"`、`yue` 沒有這個欄位＝不支援）。`LanguageProfile.translation: String?`。中文會議的「中文的字」是簡體時（R71）來源改 `zh-Hans`。
 - 目標：介面語言（繁中 `zh-Hant`、簡中 `zh-Hans`、英文 `en`）。來源跟目標同一種語言（中文會議、中文介面）時不翻、不顯示開關。Windows 讀 `languages.json` 時忽略這個欄位。
 
-### 106.2 翻譯（`Capture/LiveTranslator.swift`）
+### 106.2 設定（`AppSettings`，UserDefaults）
 
-- `@MainActor final class LiveTranslator`：`translations: [UUID: String]`（`LiveLine.id` → 譯文）是 `@Observable` 的，但只在一句翻完時改一次（不是一直在變的值）。`status: idle | needsDownload | ready | failed(String)`。
-- 開始（錄音開始、開關打開、會議語言自動切換時，R16）：`LanguageAvailability().status(from:to:)`：`.installed` → `TranslationSession(installedSource:target:)`；`.supported` → `status = .needsDownload`（見下）；`.unsupported` → 不顯示開關。
-- 每一句定稿（`Recorder` 加一行 `liveLines` 時）丟進佇列，一個 `Task` 照順序 `session.translate(line.text)`；同時最多排 30 句，跟不上時丟掉最舊的還沒翻的（畫面上那幾句就沒有翻譯），不擋錄音。失敗（`TranslationError`）時 `status = .failed`，開關旁一行灰字「翻譯暫時無法使用：<原因>」，不再送。
-- 下載：`RecordingPanel` 掛 `.translationTask(configuration)`；`needsDownload` 而且開關打開時給 configuration，閉包裡 `try await session.prepareTranslation()`（系統跳出下載確認），成功後改用 `TranslationSession(installedSource:target:)`（`translationTask` 給的 session 只在 view 活著時能用），使用者取消就把開關關掉。
-- 錄音結束、開關關掉：取消 Task、清掉 `translations`。不寫資料庫、不寫 log 的內容（N7）。
+- `liveTranslation`（Bool，預設 false）：翻譯開關，錄音中、會議頁、匯出的預設都看它（R132.1）。`liveTranslationAsked`（Bool）：問過了沒（R132.6）；在選單、提示列設過開關就是 true。
+- `translationDisplay`：`translationFirst`（預設）／`originalFirst`／`translationOnly`（R132.3）。
+- `subtitleWindow`（Bool）：字幕視窗開著（R132.7）；`subtitleFontSize`（Double，預設 22，16～40）；位置、大小用 `NSWindow.setFrameAutosaveName("SubtitlePanel")`。
 
-### 106.3 畫面（`RecordingView`）
+### 106.3 即時翻譯（`Capture/LiveTranslator.swift`）
 
-- 即時逐字稿的上方右邊：`Toggle("翻譯成\(目標語言名稱)", isOn:)`（`.switch`、`controlSize(.mini)`、`.callout`），只在 `LiveTranslator.isAvailable` 時出現；名稱用介面語言（「翻譯成中文」「Translate to English」）。設定存 `AppSettings.liveTranslation`（UserDefaults，預設 false）。
-- 每一行即時逐字稿下面：有譯文時 `Text(譯文)`（`.callout`、`.secondary`、跟原文同一個起點，不另外放時間點）。還沒定稿的那一行沒有。
-- 下載中、失敗的一行字放在開關左邊。
+- `@MainActor final class LiveTranslator`（`@Observable`）：`translations: [UUID: String]`（`LiveLine.id` → 譯文），只在一句翻完時改一次；`volatile: (source: String, text: String)?`（辨識中那一行的譯文，R132.4）；`status: unavailable | idle | needsDownload | ready | failed(String)`。
+- 開始（錄音開始、開關打開、會議語言自動切換時，R16）：`LanguageAvailability().status(from:to:)`：`.installed` → `TranslationSession(installedSource:target:)`；`.supported` → `status = .needsDownload`（見下）；`.unsupported` → 不出現入口。
+- 定稿的句子（`Recorder` 加一行 `liveLines` 時）丟進佇列，一個 `Task` 照順序 `session.translate(line.text)`；同時最多排 30 句，跟不上時丟掉最舊的還沒翻的，不擋錄音。
+- 辨識中那一行（R132.4）：`noteVolatile(text)` 在 `volatileText` 變了時叫；等 0.6 秒沒再變，而且定稿的佇列是空的，才翻這一份（佇列優先）；翻完時 `volatileText` 已經不是開頭相同的那一份就丟掉。新的一句定稿時清掉 `volatile`。`volatile` 最多每 0.6 秒改一次（不是一直在變的值）。
+- 失敗（`TranslationError`）時 `status = .failed`，選單旁一行灰字「翻譯暫時無法使用：<原因>」，不再送。
+- 下載：錄音畫面掛 `.translationTask(configuration)`；`needsDownload` 而且開關打開時給 configuration，閉包裡 `try await session.prepareTranslation()`（系統跳出下載確認），成功後改用 `TranslationSession(installedSource:target:)`，使用者取消就把開關關掉。
+- 錄音結束、開關關掉：取消 Task、清掉 `translations`、`volatile`。不寫資料庫、不寫 log 的內容（N7）。
 
-### 106.4 DEBUG、驗證
+### 106.4 錄音畫面（`RecordingView`）
 
-- 開關用啟動參數 `-liveTranslation YES`（只在這次有效，不改共用的設定）；`state` 多 `liveTranslation`（`enabled`、`available`、`status`、`translated`（翻好的句數）、`pending`）。`-debugFakeTranslation YES`：不叫系統，譯文是「[譯] 原文」（測佇列、畫面）。
-- 驗證：DEBUG 版（`-transcriptionEngine system`，停止後的轉錄輕）中文介面、英文會議（`-defaultMeetingLanguage en`）、`-liveTranslation YES`，`record-sim` 英文錄音（`say` 合成）1 倍速，`state` 的 `translated` 一直增加，截錄音畫面（譯文在原文下面）；停止錄音後 `status` 回到 `unavailable`、譯文清掉；`record-sim` 4 倍速時 `pending` 不超過 30、開關翻譯的 `maxMainGapMs` 比一比（錄音開始 15 秒後歸零再量）。語言包沒裝時看 `needsDownload`（下載確認是系統的視窗，請使用者按）。
+- 即時逐字稿上方一列（`LiveTranscriptHeader`）：左邊灰字「即時逐字稿」（`.callout`、secondary）；右邊能翻時是 `TranslationMenu`，下載中、失敗的一行字在它左邊。
+- `TranslationMenu`（錄音畫面、會議頁共用）：`Menu`（`.borderlessButton`、`menuIndicator` 留著），標題 `Label`（`translate` 圖示，跟字同色）：關著寫「翻譯」，開著寫「翻譯成中文」（目標語言名稱用介面語言）。內容：`Toggle("翻譯成中文")`、分隔線、`Picker("顯示方式")`（inline：翻譯在上、原文在上、只看翻譯）。設開關時 `liveTranslationAsked = true`。
+- 每一行（`LiveLineView`）：
+  - 翻譯在上：第一行譯文（一般的字、primary），下面原文（`.callout`、secondary）；還沒有譯文時原文用一般的樣子，譯文來了再換。
+  - 原文在上：原文一般的字，下面譯文（`.callout`、secondary）。
+  - 只看翻譯：只有譯文；還沒有譯文時原文（secondary）。
+  - 辨識中的那一行：同樣的排法，整行用現有的淡色。
+- 錄音控制列：「截圖」右邊加「字幕」（`captions.bubble`，開著時 `captions.bubble.fill` 加淡灰底 `primary` 10%），按了切換字幕視窗；放不下時跟其他按鈕一樣只留圖示。說明「浮動的字幕視窗（⌃⌥⌘T）」。
+- 第一次問（R132.6）：提示列區（收音提醒那一排）`TranslationOffer`：能翻、`liveTranslationAsked` 是 false、錄音中時出現：`Label("這場是英文會議，要即時翻譯成中文嗎？", systemImage: "translate")`，按鈕「不用」「翻譯」（主要）。按了設 `liveTranslation`、`liveTranslationAsked`。
+- 語言切換的提示列（R16）：已經問過、翻譯關著、新的語言能翻時，多一個「翻譯成中文」。
+- 錄音按鈕的選單（`MainWindow` 的 `ControlGroup`）：「會議語言」後面 `Toggle("即時翻譯成中文")`，只在選的會議語言能翻時有。
 
+### 106.5 字幕視窗（`App/SubtitlePanel.swift`，D223）
+
+- `SubtitlePanel`（`NSPanel`，同 §57.1 的 `IslandPanel`：`.borderless`、`.nonactivatingPanel`，加 `.resizable`；`canBecomeKey`、`canBecomeMain` false；`level = .statusBar`；`collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`；`isMovableByWindowBackground = true`；背景透明；`sharingType = .none`，DEBUG `-debugIslandCapture YES` 時 `.readOnly`）。最小 360×72；第一次放在 `NSScreen.main` 的 `visibleFrame` 下方置中（寬 720、高 120、離下緣 80）；之後照 autosave 的位置（不在任何螢幕上時放回預設）。
+- 內容（`SubtitleView`）：黑色 72% 不透明、圓角 14 的底，內距 14×18；白字。放最新的句子（定稿的最後兩句加辨識中的那一句，放不下的從上面截掉，最新的在最下面）；每句照顯示方式：主要的那一行 `subtitleFontSize`，次要的那一行 0.62 倍、白色 60%；只看翻譯只放譯文。不翻譯（中文會議、翻譯關著）時是即時逐字稿原文。還沒有字時灰字「等有人說話…」。
+- 滑過時（真的滑鼠）右上角出現「A−」「A+」「✕」（白色 70%、24 pt 的圓形按鈕）：調字的大小（每次 2）、關掉（`subtitleWindow = false`）。
+- `SubtitleView` 只看 `recorder.liveLines`、`volatileText`、`LiveTranslator` 的 `translations`、`volatile`；在自己的視窗裡，主視窗不會跟著重排。
+- 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消，設定 `bookmarkHotKey` 關掉時也不註冊；設定頁那一行的說明加 ⌃⌥⌘T）。
+
+### 106.6 會議頁的逐字稿（`Store/TranscriptTranslation.swift`，D222）
+
+- 逐字稿上方那一列（`searchBar`）「用詞修正…」左邊放 `TranslationMenu`，只在這場的會議語言能翻時有。開著時譯文跟著每一段（`row(segment)`、精簡版的每一行），排法同 §106.4；編輯中的那一段只有原文。
+- `TranscriptTranslation`（`@MainActor`、`@Observable`，`AppModel.transcriptTranslation`，換會議就換一份）：`meetingId`、`texts: [String: String]`（原文 → 譯文）、`done`、`total`、`status`（同 `LiveTranslator`）。
+- 快取：`SHIYIN_HOME/translations/<會議 id>-<目標語言>.json`（`{"version": 1, "source": "en", "target": "zh-Hant", "items": {"原文": "譯文"}}`），用原文當鍵，所以改過的段落自然重翻、精簡版也能用同一份。永久刪除會議時刪掉 `translations/<id>-*.json`；移到垃圾桶不刪。
+- 翻譯：開關打開、看這場時，把顯示中的那一份（原文或精簡）裡快取沒有的文字照順序排隊，`TranslationSession.translations(from:)` 一次 20 段，每批翻完更新 `texts`（一批改一次）、寫回快取檔（每批覆寫整份，寫到暫存檔再搬過去）。上方那一列 `TranslationMenu` 左邊顯示「正在翻譯 40%」（`done`／`total`），翻完就收起。換會議、關掉開關時取消。
+- 下載：同 §106.3，掛在逐字稿分頁上。
+
+### 106.7 匯出（R132.10）
+
+- `Exporters.transcript(…, translations: [String: String]? = nil)`：nil 時輸出不變（標準答案不變）。有的時候：txt、Markdown 每段後面一行譯文（同樣的縮排、沒有時間點和說話者）；srt、vtt 每個字幕的文字是兩行：原文、譯文；Word 每段後面一段灰色（`666666`）、小一號的譯文。
+- 匯出視窗：逐字稿的格式、這場的會議語言能翻時，「包含時間點」下面 `Toggle("附上翻譯")`（預設照 `liveTranslation`）。打開而且還沒翻完時，按「匯出」先翻完（按鈕旁顯示「正在翻譯 40%」，可以取消），再照原本的流程存檔。
+
+### 106.8 DEBUG、驗證
+
+- 啟動參數 `-liveTranslation YES`、`-translationDisplay translationOnly`、`-subtitleWindow YES`（只在這次有效）。`-debugFakeTranslation YES`：不叫系統，譯文是「[譯] 原文」。
+- `state` 多 `liveTranslation`（`enabled`、`available`、`status`、`translated`、`pending`、`volatile`、`offer`（第一次問的提示列有沒有出現））、`subtitle`（`visible`、`frame`、`lines`（字幕上的字））、`transcriptTranslation`（`meetingId`、`done`、`total`、`status`）。指令：`subtitle on|off|toggle`、`translationdisplay <方式>`、`translationoffer <yes|no>`（按提示列的按鈕）、`exporttranscript <id> <格式> <輸出> [translate]`。
+- 驗證：
+  - 錄音：中文介面、英文會議、`record-sim` 英文錄音 1 倍速；三種顯示方式各截一次錄音畫面；`volatile` 有字（辨識中的那一行有翻譯）；第一次問的提示列（暫存的 bundle id 裡 `liveTranslationAsked` 沒設）按「翻譯」後開關打開、提示列收起。
+  - 字幕：`-debugIslandCapture YES` 截字幕視窗；`lines` 跟錄音畫面最後幾句一樣；停止錄音後 `visible` false，下次錄音自動出現。
+  - 會議頁：示範資料的英文會議打開翻譯，`done` 到 `total`，截逐字稿；重開 app 後直接從快取顯示（`done == total`、沒有排隊）；改一段原文後只重翻那一段。
+  - 匯出：四種格式各匯出一次附上翻譯，看檔案內容；不附翻譯的跟標準答案一樣（`dump-golden` 不變）。
 ## 107. 問所有會議寫出查了什麼（R133）
 
 - 回答已經存了 `keywords`、`meetingIds`（`AskPrompt.Answer`，§21.8），只是沒顯示。`AskAllView`（`AskTab.swift` 的跨會議那一頁）每一題的回答上方：`SearchTrail`：一行 `.callout` `.secondary`：「用「A」「B」「C」找到 N 場會議」（關鍵詞最多列 5 個，多的寫「等 K 個詞」），「N 場會議」是可以點的（`borderless`），點了在下面展開清單（每場：標題、日期，點了 `reveal(meetingId)`）。找不到：「用「A」「B」找過，沒有相關的會議」。`meetingIds` 裡已經刪掉（不在資料庫或在垃圾桶）的不算、不列。沒有 `keywords` 的舊問答、單場的提問不顯示。
@@ -4125,3 +4166,5 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 | D219 | 即時翻譯用 macOS 內建的 Translation，只顯示、不存；只有 Mac（§106、R132） | 帶開源的翻譯模型：要另外下載幾百 MB，只有 Windows 才需要。用整理工具翻：要送出去、要錢、一句一句叫太慢。存起來：錄完的正式逐字稿跟即時逐字稿的句子對不上，存了也沒地方用 |
 | D220 | 拾音雲端和公司的伺服器用同一個 `EnterpriseServer`、同一套 API，同時只能登入一個（§109.1、R136） | 雲端另寫一套：轉錄、整理、分享、從連結匯入都要兩份，修一次要修兩邊；同時登入兩個：每個功能都要選送哪邊，而且公司的會議可能誤送到雲端（使用者要求公司的東西完全不經過雲端） |
 | D221 | 403 只有 `kind: forbidden` 才當成登入失效（§109.2） | 雲端的額度用完、密碼不對也用 403：照舊一律登出會把付費的使用者登出；改用別的狀態碼（402）跟伺服器專案已經寫好的規格不一樣 |
+| D222 | 會議頁的翻譯存在 `translations/` 的 JSON，不進資料庫（§106.6） | 存進資料庫：要 migration，Windows 跟著改 schema、標準答案、`.shiyin` 的格式都要動，可是只有 Mac 會用；翻譯隨時可以在本機重新產生，丟了也只是再等一次 |
+| D223 | 字幕另開一個視窗，不放在錄音島（§106.5） | 放進錄音島：島在螢幕上方正中間、高度跟著瀏海，放兩三行字會擋住選單列和視訊畫面上方的人臉；字幕習慣放在下方，還要能拖到別的地方、調大小 |

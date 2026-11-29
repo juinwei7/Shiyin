@@ -14,6 +14,11 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **CA6 伺服器那邊**（私人伺服器專案的雲端版，另一個 session）：§109.2 的 API（雲端版的 `info.cloud`、`account`、`X-Shiyin-Workspace`、`quota_exceeded` 的欄位；公司版、雲端版的 `linkAccess`、`viewOnly`、密碼連結和 `X-Shiyin-Share-Password` 的百分比編碼）。驗證：Mac DEBUG（`-cloudServerURL`）、Windows 虛擬機（`--set cloudServerURL=`）接真的雲端伺服器走一次引導、舊用戶的彈窗、帳號頁、額度用完、分享、從連結匯入。
 - [ ] **雲端上線**（R136.8、R136.9）：Mac `CloudService.released`、Windows `CloudService.Released` 改成 true，`defaultURL`／`DefaultUrl` 換成定下來的網址（伺服器專案 Q8）；官網的隱私段落、使用說明加拾音雲端（website.md 先寫）。驗證：正式版（不帶 DEBUG 參數）的引導有帳號那一步、舊用戶跳一次彈窗；`node site/build.mjs` 建得起來。
 
+## 即時翻譯（R132，design §106、D222、D223；2026-11-29 使用者選了錄音畫面加浮動字幕、會議頁也能看翻譯、第一次問之後記住）
+
+- [ ] **TR1 錄音畫面和字幕視窗**（R132.1～R132.8、§106.2～§106.5）：設定、辨識中的那一行先翻、`LiveTranscriptHeader`、`TranslationMenu`、三種顯示方式、第一次問、語言切換的提示列、錄音按鈕的選單、控制列的「字幕」、`SubtitlePanel`、⌃⌥⌘T、選單列。驗證：§106.8 的錄音、字幕。
+- [ ] **TR2 會議頁和匯出**（R132.9、R132.10、§106.6、§106.7）：`TranscriptTranslation`、快取檔、永久刪除時刪、匯出的「附上翻譯」。驗證：§106.8 的會議頁、匯出。
+
 ## 使用說明、官網
 
 - [ ] **新功能寫進使用說明和官網**：分享會議（R125.8：企業伺服器那一段、隱私段落）、用 email 寄出（R125.11）、從連結匯入（R135）、會議中的畫面（R109：快捷鍵 ⌘⇧S、⌃⌥⌘S，Windows Ctrl+Shift+S、Ctrl+Alt+Shift+S）；Mac、Windows 的使用說明一起改，官網功能列表各加一條（website.md 先寫）。驗證：`l10n.py check`、`windows-check` 沒有缺的英文；`node site/build.mjs` 建得起來。
