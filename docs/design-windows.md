@@ -1110,7 +1110,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 分享對話框：「誰打得開」照 `AllowedAccess`（沒有允許的就不顯示連結）；選密碼時 `PasswordBox`（眼睛切換顯示、「產生」），4 個字以上「分享」「建立連結」才能按（打字時只換按鈕的狀態，不重畫整個對話框）；已經是密碼連結時「已設密碼」＋「改密碼…」（按「儲存」才送）；「只能看，不能下載或匯入」；說明、確認的字雲端另一句。
   - 收到的人：與我分享的預覽、右鍵、「⋯」在只能看時換成「在網頁上看」；從連結匯入的預覽寫原因、主要按鈕換成「在網頁上看」；`password_required` 時換成密碼欄位（Enter 或「確定」），`wrong_password` 寫「密碼不對，再試一次。」；`shiyin:share` 碰到密碼連結、只能看的分享改開「從連結匯入」。
   - DEBUG 控制通道（`ControlPipe.Shares.cs`）：`account`、`accountprompt [reset]`、`cloudaccount`、`workspace <id>`、`accountsignin cloud|company [網址]`、`accountcancel`、`open account`；`share` 的 `password`、`viewOnly`，`sharelink <會議 id> <權限|none> [密碼]`、`shareviewonly <會議 id> on|off`、`importlinkpassword <密碼>`、`shareui link …|viewonly …|state`；`state` 加 `account`、`enterprise.kind`。
-- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`--set cloudServerURL=http://<Mac>:<埠>`）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（tasks CA5）。
+- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
 
 ## 12. 系統整合
 
@@ -1219,7 +1219,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 安裝說明（中、英）放在官網和 Release 說明：
   - SmartScreen「Windows 已保護您的電腦」→「其他資訊」→「仍要執行」
   - **Smart App Control** 開著時沒有簽章的 app 會被直接擋下、沒有「仍要執行」可以按（多半是新安裝的 Windows 11 才開著）。說明要寫清楚：可以關掉 Smart App Control（2026-04 起關掉後可以再打開，逐步推出），或等有正式簽章的版本
-- 正式簽章：申請 SignPath Foundation（開源專案免費，repo 是 MIT）。申請要用使用者的名義送出，等使用者決定（tasks W8.2）。申請下來前發布的版本沒有 Authenticode 簽章。付費憑證、Azure Artifact Signing（個人帳號只限美國、加拿大）不做。
+- 正式簽章：申請 SignPath Foundation（開源專案免費，repo 是 MIT）。申請要用使用者的名義送出，等使用者決定（tasks「等使用者決定」）。申請下來前發布的版本沒有 Authenticode 簽章。付費憑證、Azure Artifact Signing（個人帳號只限美國、加拿大）不做。
 
 ### 14.2 更新（R27 R10.6、R10.7，D50）
 
