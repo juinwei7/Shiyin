@@ -89,20 +89,27 @@ enum ExportError: LocalizedError {
 // MARK: - 逐字稿（R7.2）
 
 enum TranscriptExporter {
-    /// screenFolder：md 旁邊放畫面的資料夾（design §83.6）；nil 時不放畫面（跟以前一字不差）
-    static func text(_ b: ExportBundle, format: String, times: Bool, speakers: Bool, screenFolder: String? = nil) -> String {
+    /// screenFolder：md 旁邊放畫面的資料夾（design §83.6）；nil 時不放畫面（跟以前一字不差）。
+    /// translations：附上翻譯（R132.10、design §106.7，原文 → 譯文）：每段後面一行譯文，字幕檔是雙語字幕；nil 時跟以前一字不差
+    static func text(_ b: ExportBundle, format: String, times: Bool, speakers: Bool, screenFolder: String? = nil,
+                     translations: [String: String]? = nil) -> String {
+        /// 這一段的文字後面接譯文（換行接在 separator 後面；md 用行尾兩個空白強制換行）
+        func withTranslation(_ text: String, _ s: Segment, separator: String = "\n") -> String {
+            guard let translated = translations?[s.text], !translated.isEmpty else { return text }
+            return text + separator + translated
+        }
         switch format {
         case "srt":
             return b.segments.enumerated().map { i, s in
-                "\(i + 1)\n\(TimeFormat.subtitle(s.start, separator: ",")) --> \(TimeFormat.subtitle(max(s.end, s.start + 0.5), separator: ","))\n\(line(b, s, times: false, speakers: speakers))\n"
+                "\(i + 1)\n\(TimeFormat.subtitle(s.start, separator: ",")) --> \(TimeFormat.subtitle(max(s.end, s.start + 0.5), separator: ","))\n\(withTranslation(line(b, s, times: false, speakers: speakers), s))\n"
             }.joined(separator: "\n")
         case "vtt":
             return "WEBVTT\n\n" + b.segments.map { s in
-                "\(TimeFormat.subtitle(s.start, separator: ".")) --> \(TimeFormat.subtitle(max(s.end, s.start + 0.5), separator: "."))\n\(line(b, s, times: false, speakers: speakers))\n"
+                "\(TimeFormat.subtitle(s.start, separator: ".")) --> \(TimeFormat.subtitle(max(s.end, s.start + 0.5), separator: "."))\n\(withTranslation(line(b, s, times: false, speakers: speakers), s))\n"
             }.joined(separator: "\n")
         case "md":
             let x = b.text
-            var blocks = b.segments.map { line(b, $0, times: times, speakers: speakers, markdown: true) }
+            var blocks = b.segments.map { withTranslation(line(b, $0, times: times, speakers: speakers, markdown: true), $0, separator: "  \n") }
             if let screenFolder, !b.screens.isEmpty {
                 blocks = interleave(blocks, starts: b.segments.map(\.start), b.screens) { index, screen in
                     "![\(TimeFormat.string(screen.at ?? 0))](\(markdownPath(screenFolder, ScreenExport.fileNames(b.screens)[index])))"
@@ -111,7 +118,7 @@ enum TranscriptExporter {
             return "# \(b.meeting.displayTitle)\(x.transcriptSuffix)\n\n- \(x.date)\(x.colon)\(x.dateLine(b.meeting.meetingDate))\n\n"
                 + blocks.joined(separator: "\n\n") + "\n"
         default:
-            return b.segments.map { line(b, $0, times: times, speakers: speakers) }.joined(separator: "\n") + "\n"
+            return b.segments.map { withTranslation(line(b, $0, times: times, speakers: speakers), $0) }.joined(separator: "\n") + "\n"
         }
     }
 
@@ -122,13 +129,16 @@ enum TranscriptExporter {
         return prefix + s.text
     }
 
-    /// screens：畫面在時間點放一段位置標記（design §83.6），簡繁轉換之後才換成圖片
-    static func html(_ b: ExportBundle, times: Bool, speakers: Bool, screens: Bool = false) -> String {
+    /// screens：畫面在時間點放一段位置標記（design §83.6），簡繁轉換之後才換成圖片。
+    /// translations：每段後面一段灰色、小一號的譯文（R132.10）；nil 時跟以前一字不差
+    static func html(_ b: ExportBundle, times: Bool, speakers: Bool, screens: Bool = false, translations: [String: String]? = nil) -> String {
         var paragraphs = b.segments.map { s -> String in
             var prefix = ""
             if times { prefix += "<span class=\"time\">\(TimeFormat.string(s.start))</span> " }
             if speakers, let name = b.speakerName(s.speaker) { prefix += "<b>\(HTML.escape(name))</b>\(b.text.colon)" }
-            return "<p>\(prefix)\(HTML.escape(s.text))</p>"
+            let paragraph = "<p>\(prefix)\(HTML.escape(s.text))</p>"
+            guard let translated = translations?[s.text], !translated.isEmpty else { return paragraph }
+            return paragraph + "\n<p style=\"color:#666666;font-size:90%\">\(HTML.escape(translated))</p>"
         }
         if screens && !b.screens.isEmpty {
             paragraphs = interleave(paragraphs, starts: b.segments.map(\.start), b.screens) { index, screen in

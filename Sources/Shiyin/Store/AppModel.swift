@@ -230,6 +230,8 @@ final class AppModel {
     let recorder = Recorder()
     /// 即時逐字稿翻譯（design §106、R132）
     let liveTranslator = LiveTranslator()
+    /// 會議頁逐字稿的翻譯（design §106.6、R132.9）：看的那一場
+    let transcriptTranslation = TranscriptTranslation()
     let notifier = Notifier()
     let updater = Updater()
 
@@ -1303,6 +1305,7 @@ final class AppModel {
             for meeting in meetings {
                 try db.deleteMeeting(meeting.id!)
                 if meeting.hasAudio { try? FileManager.default.removeItem(at: meeting.audioURL) }
+                TranscriptTranslation.removeCache(meetingId: meeting.id!)
             }
             purgeExpiredEdits()
         }
@@ -1318,6 +1321,7 @@ final class AppModel {
         for meeting in (try? db.expiredTrash(olderThan: 30)) ?? [] {
             try? db.deleteMeeting(meeting.id!)
             if meeting.hasAudio { try? FileManager.default.removeItem(at: meeting.audioURL) }
+            TranscriptTranslation.removeCache(meetingId: meeting.id!)
         }
     }
 
@@ -2286,12 +2290,14 @@ final class AppModel {
     /// 寫出檔案。
     /// progress：完成的比例（R120、design §94），只有錄音、封包會回報，在背景的執行緒呼叫。
     /// 取消（Task.cancel）時刪掉寫到一半的檔案（md 連同旁邊的畫面資料夾），丟 CancellationError
+    /// translations：逐字稿附上翻譯（R132.10，原文 → 譯文）；nil 時輸出不變
     func export(_ item: ExportItem, format: String, times: Bool, speakers: Bool, meetingId: Int64, to url: URL,
-                progress: (@Sendable (Double) -> Void)? = nil) async throws {
+                translations: [String: String]? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws {
         let b = try exportBundle(meetingId: meetingId)
         let before = ExportFileStamp(url)
         do {
-            try await exportItem(item, b, format: format, times: times, speakers: speakers, to: url, progress: progress)
+            try await exportItem(item, b, format: format, times: times, speakers: speakers, translations: translations, to: url,
+                                 progress: progress)
             try Task.checkCancellation()
         } catch {
             if error is CancellationError || Task.isCancelled {
@@ -2308,8 +2314,8 @@ final class AppModel {
         }
     }
 
-    private func exportItem(_ item: ExportItem, _ b: ExportBundle, format: String, times: Bool, speakers: Bool, to url: URL,
-                            progress: (@Sendable (Double) -> Void)?) async throws {
+    private func exportItem(_ item: ExportItem, _ b: ExportBundle, format: String, times: Bool, speakers: Bool,
+                            translations: [String: String]?, to url: URL, progress: (@Sendable (Double) -> Void)?) async throws {
         switch item {
         case .notes:
             // 會議中的畫面（design §83.6）：最後一節；沒有畫面時跟以前一字不差
@@ -2334,14 +2340,16 @@ final class AppModel {
             }
         case .transcript:
             if format == "docx" {
-                try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true), b), b.screens)
+                try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true,
+                                                                                         translations: translations), b), b.screens)
                     .write(to: url)
             } else {
                 // 文字格式、封包在背景寫，長會議不卡住畫面（design §21.13）；Word、PDF 用非同步的 HTML 轉換。
                 // md 在時間點插畫面、圖片放旁邊的資料夾（design §83.6）；txt、srt、vtt 不放
                 let folder = format == "md" ? ScreenExport.folderName(for: url, language: b.meeting.meetingLanguage) : nil
                 try await Task.detached(priority: .userInitiated) {
-                    try ExportScript.text(TranscriptExporter.text(b, format: format, times: times, speakers: speakers, screenFolder: folder), b)
+                    try ExportScript.text(TranscriptExporter.text(b, format: format, times: times, speakers: speakers, screenFolder: folder,
+                                                                  translations: translations), b)
                         .write(to: url, atomically: true, encoding: .utf8)
                     if folder != nil { try ScreenExport.writeFolder(b.screens, next: url, language: b.meeting.meetingLanguage) }
                 }.value

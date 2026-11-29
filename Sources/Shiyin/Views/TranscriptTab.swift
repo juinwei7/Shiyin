@@ -1,4 +1,5 @@
 import SwiftUI
+import Translation
 
 /// 逐字稿分頁（R4）：時間點跳播、播放時高亮跟隨、搜尋、單段編輯、全文取代
 struct TranscriptTab: View {
@@ -35,6 +36,32 @@ struct TranscriptTab: View {
     /// 原文／精簡（R96、design §70）
     @AppStorage(AppSettings.transcriptViewKey) private var transcriptView = "original"
     private var cleanMode: Bool { transcriptView == "clean" }
+    /// 翻譯（R132.9、design §106.6）：同錄音中的開關、顯示方式
+    @AppStorage(AppSettings.liveTranslationKey) private var translateOn = false
+    @AppStorage(AppSettings.translationDisplayKey) private var translationDisplay: TranslationDisplay = .translationFirst
+    private var canTranslate: Bool { LiveTranslator.pair(for: detail.meeting.meetingLanguage) != nil }
+    /// 這一段要顯示的譯文（翻譯關著、還沒翻好是 nil）
+    private func translation(of text: String) -> String? {
+        guard translateOn, canTranslate, model.transcriptTranslation.meetingId == detail.meeting.id else { return nil }
+        return model.transcriptTranslation.texts[text]
+    }
+    /// 顯示中的那一份（原文或精簡）的文字：要翻的就是這些
+    private var translationSources: [String] {
+        let clean = cleanMode && !detail.cleanLines.isEmpty
+        return detail.segments.map { segment in clean ? (segment.id.flatMap { detail.cleanLines[$0] } ?? segment.text) : segment.text }
+    }
+    /// 翻譯工作的鍵：會議、開關、顯示的內容變了才重排
+    private struct TranslationRequest: Equatable {
+        var meetingId: Int64?
+        var enabled: Bool
+        var fingerprint: Int
+    }
+    private var translationRequest: TranslationRequest {
+        var hasher = Hasher()
+        let sources = canTranslate && translateOn ? translationSources : []
+        for text in sources { hasher.combine(text) }
+        return TranslationRequest(meetingId: detail.meeting.id, enabled: translateOn && canTranslate, fingerprint: hasher.finalize())
+    }
 
     init(detail: MeetingDetail, speakerFilter: Int? = nil) {
         self.detail = detail
@@ -67,6 +94,21 @@ struct TranscriptTab: View {
         VStack(spacing: 0) {
             PlaybackFollower(detail: detail, current: $currentSegmentId)
             searchBar
+                // 翻譯（design §106.6）：會議、開關、顯示的內容換了就重排；語言還沒下載時跳出系統的下載確認
+                .task(id: translationRequest) {
+                    guard let id = detail.meeting.id else { return }
+                    await model.transcriptTranslation.update(meetingId: id, language: detail.meeting.meetingLanguage,
+                                                             sources: translateOn && canTranslate ? translationSources : [],
+                                                             enabled: translateOn && canTranslate)
+                }
+                .translationTask(model.transcriptTranslation.downloadConfiguration) { session in
+                    do {
+                        try await session.prepareTranslation()
+                        model.transcriptTranslation.downloadFinished(true)
+                    } catch {
+                        model.transcriptTranslation.downloadFinished(false)
+                    }
+                }
             Divider()
             // 我的筆記收在逐字稿頂部（R44.3，design §33.1）
             UserNotesDisclosure(detail: detail)
@@ -281,6 +323,10 @@ struct TranscriptTab: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            if canTranslate {
+                translationStatus
+                TranslationMenu()
+            }
             Button("用詞修正…") { showReplace = true }
                 // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄
                 .disabled(detail.segments.isEmpty || model.detailStatus?.isActive == true)
@@ -288,6 +334,24 @@ struct TranscriptTab: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
+    }
+
+    /// 翻譯的進度、失敗（design §106.6）：翻完就收起
+    @ViewBuilder private var translationStatus: some View {
+        let t = model.transcriptTranslation
+        if translateOn, t.meetingId == detail.meeting.id {
+            Group {
+                if case .failed(let reason) = t.status {
+                    Text("翻譯暫時無法使用：\(reason)").lineLimit(1).truncationMode(.tail)
+                } else if t.downloadConfiguration != nil {
+                    Text("正在準備翻譯的語言…")
+                } else if t.total > 0, t.done < t.total {
+                    Text("正在翻譯 \(Int(Double(t.done) / Double(t.total) * 100))%").monospacedDigit()
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
     }
 
     /// 還沒有精簡版（R96.2）：說明和「產生精簡版」；產生中顯示進度；上次失敗寫原因
@@ -516,13 +580,27 @@ struct TranscriptTab: View {
                 // 精簡（R96）：顯示精簡版的文字，不標校正建議（校正對的是原文）；改過的句子沒有精簡版，照原文
                 let clean = cleanMode ? segment.id.flatMap { detail.cleanLines[$0] } : nil
                 let corrections = clean == nil ? (segment.id.flatMap { detail.correctionsBySegment[$0] } ?? []) : []
+                // 譯文（R132.9）：照顯示方式排在原文上面、下面，或只看譯文（design §106.4）
+                let translated = translation(of: clean ?? segment.text)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(clean.map { AttributedString($0) } ?? highlighted(segment.text, corrections: corrections,
-                                                                         current: segment.id != nil && segment.id == currentMatch)).meetingText()
+                    if let translated, translationDisplay == .translationFirst { translationText(translated, primary: true, segment) }
+                    if translated == nil || translationDisplay != .translationOnly {
+                        let original = Text(clean.map { AttributedString($0) } ?? highlighted(segment.text, corrections: corrections,
+                                                                                            current: segment.id != nil && segment.id == currentMatch))
+                        Group {
+                            if translated != nil && translationDisplay == .translationFirst {
+                                original.contentFont(.callout).foregroundStyle(.secondary)
+                            } else {
+                                original.meetingText()
+                            }
+                        }
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .onDoubleClick { startEdit(segment) }
+                    }
+                    if let translated, translationDisplay == .translationOnly { translationText(translated, primary: true, segment) }
+                    if let translated, translationDisplay == .originalFirst { translationText(translated, primary: false, segment) }
                     ForEach(corrections) { correctionLine($0) }
                 }
             }
@@ -540,6 +618,17 @@ struct TranscriptTab: View {
         // app 層級的事件監看比文字先收到右鍵，這一句的任何地方都是同一份
         .floatingContextMenu { segmentMenu(segment) }
         .help(segment.lowConfidence ? "辨識信心低，建議對照錄音確認" : "")
+    }
+
+    /// 一段的譯文：主要的（翻譯在上、只看翻譯）用一般的字，次要的（原文在上）灰色小一號；雙擊同樣是改原文
+    @ViewBuilder private func translationText(_ text: String, primary: Bool, _ segment: Segment) -> some View {
+        Group {
+            if primary { Text(text).meetingText() } else { Text(text).contentFont(.callout).foregroundStyle(.secondary) }
+        }
+        .textSelection(.enabled)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .onDoubleClick { startEdit(segment) }
     }
 
     // MARK: 拆成兩句（R70、design §46.2）
