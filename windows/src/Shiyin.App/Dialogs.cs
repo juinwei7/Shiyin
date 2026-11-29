@@ -308,7 +308,9 @@ public static partial class Dialogs
                     try { await host.Controller.Export(item, format, withTimes, withSpeakers, meetingId, path, cancel.Token, progress); }
                     catch (OperationCanceledException) { return; }
                 }
-                await Share.File(window, path, bundle.Meeting.DisplayTitle);
+                // 郵件預先填好標題和內文（R134、design-windows §11.65）
+                await Share.File(window, path, ShareMailText.Subject(bundle.Meeting),
+                                 ShareMailText.Body(item, bundle.Meeting, host.Paths.HasAudio(bundle.Meeting)));
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or AppController.ExportException or COMException or InvalidOperationException)
@@ -551,10 +553,11 @@ public static class Share
 
     static readonly Guid DataTransferManagerId = new("a5caee9b-8708-49d1-8d36-67d25a8da00c");
 
-    public static Task File(MainWindow window, string path, string title) => Files(window, [path], title);
+    /// <param name="text">給郵件 app（Outlook、郵件）的內文（R134）；分享視窗上的說明是它的第一行</param>
+    public static Task File(MainWindow window, string path, string title, string text) => Files(window, [path], title, text);
 
     /// <summary>好幾個檔案一起（用 email 寄出時郵件程式不支援 MAPI 的退路，M§99.4）</summary>
-    public static async Task Files(MainWindow window, IReadOnlyList<string> paths, string title)
+    public static async Task Files(MainWindow window, IReadOnlyList<string> paths, string title, string? text = null)
     {
         var files = new List<IStorageItem>();
         foreach (var path in paths) files.Add(await StorageFile.GetFileFromPathAsync(path));
@@ -564,6 +567,11 @@ public static class Share
         void Requested(DataTransferManager sender, DataRequestedEventArgs args)
         {
             args.Request.Data.Properties.Title = title;
+            if (text != null)
+            {
+                args.Request.Data.Properties.Description = text.Split('\n')[0];
+                args.Request.Data.SetText(text);
+            }
             args.Request.Data.SetStorageItems(files);
             sender.DataRequested -= Requested;
         }
