@@ -3927,7 +3927,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 設定：側欄的「企業伺服器」改成「帳號」（`SettingsPage.enterprise` 的標題、圖示 `person.crop.circle`），內容 `AccountSettings`：沒帳號 `AccountChooser(mode: .settings)`；公司是原本的 `EnterpriseServerSettings`（登入後的那段）；雲端是 `CloudAccountSettings`：
   - 帳號（信箱、已登入／登入已失效＋重新登入）、工作區（`Picker`，`workspaces` 有兩個以上才出現；換了存 `cloudWorkspace`、重拿 `account`）、方案（名稱＋「升級方案…」）、這個月：雲端轉錄「12／60 分鐘」、整理「3／10 次」（有上限的畫細的進度條，不限寫「不限」）、「<日期> 重算」；「管理帳號…」；「用拾音雲端轉錄」「用拾音雲端整理會議紀錄」兩個開關（同公司）；隱私說明；「登出」。
   - `CloudAccount`（`EnterpriseServer.cloudAccount`，只放記憶體）：登入後、打開設定的帳號頁時 `GET /api/v1/account`（`refreshCloudAccount`，不是強制時 30 秒內不重拿）；拿不到時顯示上次的、沒有就只顯示信箱。
-- 「升級方案…」「管理帳號…」用 `links` 的網址（`NSWorkspace.open`，預設瀏覽器）。
+- 「升級方案…」「管理帳號…」用 `links` 的網址（`NSWorkspace.open`，預設瀏覽器）；還沒拿到時用伺服器網址的 `/pricing`、`/account`。
+- 設定的鍵：`accountPromptShown`（舊用戶的彈窗跳過了；走完有帳號那一步的引導也記）、`accountLocalEngine`（改成用伺服器轉錄前的本機引擎，關掉時改回它）、`accountPreviousProvider`（改成用伺服器整理前的整理工具）、`cloudWorkspace`（選的工作區；換伺服器、登出時清掉）。「轉錄」選單、`ServerUseToggles`（公司、雲端共用的兩個開關）、`applyEnterpriseDefaults` 都用這兩個鍵記住原本的設定。
 
 ### 109.4 額度用完（R136.7）
 
