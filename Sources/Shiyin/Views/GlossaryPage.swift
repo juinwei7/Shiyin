@@ -11,6 +11,8 @@ struct GlossaryPage: View {
     @State private var anchor: Int64?
     @State private var hovered: Int64?
     @State private var plusHovered = false
+    /// 清單卡片的寬度：決定分幾欄（design §110）
+    @State private var listWidth: CGFloat = 0
     /// 就地改一個詞（R100）：雙擊、Return、右鍵「重新命名…」
     @State private var editingTerm: Int64?
     @State private var termText = ""
@@ -36,7 +38,8 @@ struct GlossaryPage: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 24)
                 .padding(.bottom, 32)
-                .frame(maxWidth: 760, alignment: .leading)
+                // 清單是分欄的格子，比其他頁面寬（寬的視窗排到 4 欄）
+                .frame(maxWidth: 1040, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -243,27 +246,31 @@ struct GlossaryPage: View {
                                                                                             : String(localized: "沒有含「\(model.glossaryQuery)」的詞彙"))
                 .font(.callout).foregroundStyle(.secondary)
         } else {
-            LazyVStack(spacing: 0) {
-                // 這一輪要列的詞存一份，前一列也從這份拿（不要再讀 shown：篩選、刪除後長度會變）
-                let rows = shown
-                let selected = checked
-                ForEach(Array(rows.enumerated()), id: \.element.id) { index, term in
-                    // 選到的列前後不畫分隔線（同系統的清單），位置照留
-                    if index > 0 {
-                        let previous = rows[index - 1].id ?? -1
-                        Divider().padding(.horizontal, 12)
-                            .opacity(selected.contains(term.id ?? -1) || selected.contains(previous) ? 0 : 1)
+            // 自動分欄（R138.4）：先由上往下排滿一欄再換下一欄。欄、格都從同一份 rows 切出來（不要再讀 shown：篩選、刪除後長度會變）
+            let rows = shown
+            let columns = columnCount
+            let perColumn = max(1, (rows.count + columns - 1) / columns)
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(0..<columns, id: \.self) { column in
+                    VStack(spacing: 0) {
+                        ForEach(rows.dropFirst(column * perColumn).prefix(perColumn)) { term in
+                            cell(term).id(term.id)
+                        }
                     }
-                    row(term).id(term.id)
+                    .frame(maxWidth: .infinity, alignment: .top)
                 }
             }
-            .padding(4)
+            .padding(6)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { listWidth = $0 }
             .glossaryCard()
             .focusable()
             .focusEffectDisabled()
             .focused($listFocused)
             .onKeyPress(.upArrow) { move(-1, proxy) }
             .onKeyPress(.downArrow) { move(1, proxy) }
+            // ←→ 換到隔壁欄的同一列
+            .onKeyPress(.leftArrow) { move(-rowsPerColumn, proxy, clamp: true) }
+            .onKeyPress(.rightArrow) { move(rowsPerColumn, proxy, clamp: true) }
             .onKeyPress(.return) {
                 guard editingTerm == nil, checked.count == 1, let term = model.glossary.first(where: { $0.id == checked.first }) else { return .ignored }
                 startEditing(term)
@@ -283,36 +290,39 @@ struct GlossaryPage: View {
         }
     }
 
-    private func row(_ term: GlossaryTerm) -> some View {
+    /// 一格：詞、接著灰色小字的群組名、滑過或選到時的「⋯」
+    private func cell(_ term: GlossaryTerm) -> some View {
         let id = term.id ?? -1
         let selected = checked.contains(id)
         let showsMore = hovered == id || selected
-        return HStack(spacing: 10) {
+        return HStack(spacing: 6) {
             if editingTerm == id {
                 TextField("詞彙", text: $termText)
                     .textFieldStyle(.plain)
                     .focused($termFocused)
                     .onSubmit { saveTerm(term) }
                     .onExitCommand { editingTerm = nil }
+                    // 點到別處（失去焦點）也存，同 Finder 改檔名
+                    .onChange(of: termFocused) { _, focused in if !focused && editingTerm == id { saveTerm(term) } }
                     .focusEffectDisabled()
                     .sheetFieldBox(focused: termFocused, compact: true)
-                Button("取消") { editingTerm = nil }.buttonStyle(.borderless)
-                Button("儲存") { saveTerm(term) }.buttonStyle(.borderless)
             } else {
-                Text(term.term).lineLimit(1)
-                Spacer(minLength: 12)
-                // 在哪些群組（R126.3）：灰字
+                Text(term.term).lineLimit(1).truncationMode(.tail)
+                    .layoutPriority(1)
+                // 在哪些群組（R126.3）：灰色小字接在詞後面
                 let names = groups(of: term).compactMap(model.glossaryGroupName)
                 if !names.isEmpty {
-                    Text(names.joined(separator: MeetingLanguage.ui(zh: "、", en: ", "))).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(names.joined(separator: MeetingLanguage.ui(zh: "、", en: ", "))).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                Spacer(minLength: 4)
                 FloatingMenuButton { menuEntries(for: term) }
                     .opacity(showsMore ? 1 : 0)
                     .allowsHitTesting(showsMore)
             }
         }
-        .padding(.horizontal, 12)
-        .frame(minHeight: 34)
+        .padding(.leading, 10)
+        .padding(.trailing, 4)
+        .frame(height: 30)
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
             .fill(Color.primary.opacity(selected ? 0.11 : hovered == id ? 0.06 : 0)))
         .contentShape(Rectangle())
@@ -327,7 +337,7 @@ struct GlossaryPage: View {
         .accessibilityHint("雙擊可以修改")
     }
 
-    /// 點一列（R138.4）：雙擊就地改；⌘ 加入或拿掉；⇧ 選一段；其他只選這一列。修飾鍵讀這一下的事件
+    /// 點一格（R138.4）：雙擊就地改；⌘ 加入或拿掉；⇧ 選一段；其他只選這一列。修飾鍵讀這一下的事件
     private func click(_ term: GlossaryTerm) {
         guard let id = term.id, editingTerm == nil else { return }
         listFocused = true
@@ -351,11 +361,13 @@ struct GlossaryPage: View {
         model.glossarySelection = selection
     }
 
-    /// ↑↓ 換選取，⇧ 加選
-    private func move(_ delta: Int, _ proxy: ScrollViewProxy) -> KeyPress.Result {
+    /// ↑↓ 照順序換選取、←→ 換欄（clamp：隔壁欄沒有這一列時停在原地），⇧ 加選
+    private func move(_ delta: Int, _ proxy: ScrollViewProxy, clamp: Bool = false) -> KeyPress.Result {
         guard editingTerm == nil, !shownIds.isEmpty else { return .ignored }
         let current = anchor.flatMap { shownIds.firstIndex(of: $0) } ?? (delta > 0 ? -1 : shownIds.count)
-        let id = shownIds[min(max(current + delta, 0), shownIds.count - 1)]
+        let target = current + delta
+        if clamp && (target < 0 || target >= shownIds.count) && current >= 0 && current < shownIds.count { return .handled }
+        let id = shownIds[min(max(target, 0), shownIds.count - 1)]
         if NSApp.currentEvent?.modifierFlags.contains(.shift) == true { model.glossarySelection.insert(id) } else { model.glossarySelection = [id] }
         anchor = id
         proxy.scrollTo(id)
@@ -502,6 +514,12 @@ struct GlossaryPage: View {
     }
 
     private var shownIds: [Int64] { shown.compactMap(\.id) }
+
+    /// 每 190 pt 一欄，1～4 欄（還沒量到寬度時 1 欄）
+    private var columnCount: Int { max(1, min(4, Int((listWidth - 12) / 190))) }
+
+    /// 每一欄幾格（←→ 跳這麼多個）
+    private var rowsPerColumn: Int { max(1, (shown.count + columnCount - 1) / columnCount) }
 
     private func importFile() {
         let panel = NSOpenPanel()
