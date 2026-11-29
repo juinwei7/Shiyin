@@ -3885,7 +3885,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 ### 109.1 帳號的種類
 
 - 還是一個 `EnterpriseServer`（同時只能登入一台，R136.1）：`Account` 多 `cloud: Bool?`（登入時、`refreshInfo` 照 `info.cloud` 記）。`EnterpriseServer.kind`：沒有帳號 `.none`、`cloud == true` 是 `.cloud`、其他 `.company`。轉錄（`engine == "server"`）、整理（`LLMProvider.enterprise`）、分享、從連結匯入、詞彙表的程式不分兩種，照舊連 `savedURL`——登入哪一台就只連哪一台（R136.2）；`refreshInfo`、詞彙表、與我分享都只問 `savedURL`，app 不在其他時候連雲端。
-- `CloudService`（`Services/CloudService.swift`）：內建網址 `defaultURL`（伺服器專案的 Q8 還沒定，先放 `https://cloud.shiyin.weibuilds.com`）、`isAvailable`（常數 `released`，上線時改成 true；DEBUG 用 `-cloudServerURL <網址>` 打開並指定網址，接本機的假伺服器）、`url`。
+- `CloudService`（`Services/CloudService.swift`）：內建網址 `defaultURL`（`https://shiyin-cloud.weibuilds.com`，2026-11-29 使用者定的；Cloudflare 免費的憑證只涵蓋一層子網域，`cloud.shiyin.weibuilds.com` 這種兩層的連不上 HTTPS）、`isAvailable`（常數 `released`，上線時改成 true；DEBUG 用 `-cloudServerURL <網址>` 打開並指定網址，接本機的假伺服器）、`url`。
 - 名稱：`EnterpriseServer.serviceName`（`nonisolated static`，讀存著的帳號）：雲端「拾音雲端」、其他「企業伺服器」；`displayName`：雲端「拾音雲端」、公司「企業伺服器（<公司名>）」。介面上原本寫死「企業伺服器」的字（錯誤、等待的說明、設定、轉錄引擎和整理工具的選項、隱私說明、使用說明）改成插值（R136.9）；中文在公司版看起來一字不差。
 
 ### 109.2 API（雲端版多的；公司版照舊）
