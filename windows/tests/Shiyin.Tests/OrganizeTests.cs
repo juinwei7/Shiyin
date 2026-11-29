@@ -32,6 +32,18 @@ public sealed class OrganizeTests : IDisposable
 
     static HashSet<long> Ids(JsonElement? e) => e is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray().Select(x => x.GetInt64()).ToHashSet() : [];
 
+    [Fact]
+    public void TrashingTheOpenMeetingSelectsTheNextOne()
+    {
+        // R9.3：後面第一場沒被移走的；後面沒有就往前找；都沒有是 null
+        long[] order = [5, 4, 3, 2, 1];
+        Assert.Equal(2, MeetingList.NeighborAfter(3, order, new HashSet<long> { 3 }));
+        Assert.Equal(1, MeetingList.NeighborAfter(4, order, new HashSet<long> { 4, 3, 2 }));
+        Assert.Equal(4, MeetingList.NeighborAfter(1, order, new HashSet<long> { 1, 2, 3 }));
+        Assert.Null(MeetingList.NeighborAfter(3, order, new HashSet<long> { 1, 2, 3, 4, 5 }));
+        Assert.Null(MeetingList.NeighborAfter(9, order, new HashSet<long> { 9 }));
+    }
+
     // MARK: 標準答案
 
     /// <summary>標題的共同詞（資料夾的建議用，M§72；原本是定期會議的預設名稱，D177 拿掉後改名 common-word）</summary>

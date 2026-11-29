@@ -68,6 +68,17 @@ public sealed record MeetingGroup(string Id, string Title, List<MeetingRow> Rows
 /// <summary>會議列表的排序、分組、篩選（R97、M§71，同 Mac 的 Store/MeetingListOptions.swift）</summary>
 public static class MeetingList
 {
+    /// <summary>正在看的那場移到垃圾桶後改選哪一場（R9.3，同 Mac 的 MeetingNeighbor）：照移走前看到的順序，後面第一場沒被移走的；後面沒有就往前找</summary>
+    public static long? NeighborAfter(long id, IReadOnlyList<long> order, IReadOnlySet<long> removed)
+    {
+        var index = -1;
+        for (var i = 0; i < order.Count && index < 0; i++) if (order[i] == id) index = i;
+        if (index < 0) return null;
+        for (var i = index + 1; i < order.Count; i++) if (!removed.Contains(order[i])) return order[i];
+        for (var i = index - 1; i >= 0; i--) if (!removed.Contains(order[i])) return order[i];
+        return null;
+    }
+
     /// <summary>實際用的分組：看某個資料夾時不依資料夾分組（M§71）</summary>
     public static MeetingGrouping Effective(MeetingGrouping grouping, long? folderFilter) => grouping switch
     {

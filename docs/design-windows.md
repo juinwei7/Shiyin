@@ -528,6 +528,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - `MainState.Selection`（目前這場：會議頁、播放）和多選 `MultiSelection` 並存，規則同 M§62：列表選了兩場以上時存進多選、`Selection` 不變；只剩一場時清掉多選、選那一場；程式選了不在多選裡的會議（還原、錄音停止後跳到那場、點通知）時清掉多選；換資料夾、進出垃圾桶、搜尋時清掉；重讀列表時拿掉已經不在列表裡的（移到垃圾桶、永久刪除之後），剩不到兩場就清掉。
   - 選了兩場以上：右邊是「已選取 N 場會議」（排法同沒選會議時的置中畫面：多選的圖示、標題、說明「按住 Ctrl 點選可以加入或取消，按住 Shift 點選一次選一段。」（Windows 才有的字串）、按鈕）：`DropDownButton`「移到資料夾」（`MenuFlyout`，項目同右鍵的「移到資料夾」）、「移到垃圾桶…」；垃圾桶裡是「還原」「永久刪除…」。「移到資料夾」的項目同 Mac 的 `FolderMenu`：都在同一個資料夾時不列那個資料夾、最後是「移出「名稱」」；在不同資料夾時列全部、最後是「移出資料夾」。
   - 右鍵選單：每一列的 `MenuFlyout` 在 `Opening` 時才建：在多選裡的列是全部（「把 N 場會議移到垃圾桶…」要確認），不在多選裡只有那一列（同 M§62；WinUI 的右鍵不會改選取，同 SwiftUI 的 `contextMenu(forSelectionType:)`）。
+  - 正在看的那場移到垃圾桶（R9.3、M§（垃圾桶））：`MainState.LoadLists` 重讀前記住側欄看到的順序（`Groups` 的列），重讀後 `Selection` 那場進了垃圾桶、又不是在看垃圾桶時，照 `MeetingList.NeighborAfter`（後面第一場沒被移走的、沒有就往前、都沒有是 null）換選取；`ReloadDetail` 換錄音或 `Unload`，播放跟著停。
   - 鍵盤：Ctrl+Delete（整個視窗，§11.1）對多選的全部，確認寫場數；會議列表有焦點時按 Delete 也一樣，在垃圾桶裡是「永久刪除…」（同檔案總管的資源回收筒；Mac 的 ⌘⌫ 在垃圾桶裡沒有作用）。
   - 確認對話框（`ContentDialog`，同時只能開一個，`Dialogs.Show` 排隊）寫場數：「把 N 場會議移到垃圾桶？」（可以還原，主要按鈕是預設）；「永久刪除 N 場會議？」不能還原，預設按鈕改成「取消」（WinUI 的準則；原本一場的也一起改）。
   - `AppController.MoveToFolder`、`MoveToTrash`、`Restore`、`DeletePermanently` 收多場（訊息同 M§62），一場的照舊；正在錄音的那場跳過、說明原因（R88.2）。`Restore` 多場時發 `RevealMany`：回到會議列表、選取那幾場。永久刪除前發 `ReleasingAudio`（主視窗正在播的那場先停止，放掉檔案）。

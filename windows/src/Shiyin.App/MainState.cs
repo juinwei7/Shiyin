@@ -143,6 +143,8 @@ public sealed class MainState
 
     void LoadLists()
     {
+        // 正在看的那場移到垃圾桶時改選下一場（R9.3）：先記住重讀前側欄看到的順序
+        var shown = Selection is not null && !ShowTrash ? Groups.SelectMany(g => g.Rows).Select(r => r.Id).ToList() : null;
         try
         {
             Meetings = host.Db.MeetingRows();
@@ -169,6 +171,11 @@ public sealed class MainState
         }
         if (SearchActive) SearchResults = host.Controller.Search(SearchQuery);
         LoadPeople();
+        if (shown is not null && Selection is long current && Trash.Any(m => m.Id == current))
+        {
+            var listed = Meetings.Select(m => m.Id).ToHashSet();
+            Select(MeetingList.NeighborAfter(current, shown, shown.Where(i => !listed.Contains(i)).ToHashSet()));
+        }
     }
 
     /// <summary>人物列表（M§60.1）：改名、合併、刪除、新的會議都會變；選的人不在了就清掉</summary>

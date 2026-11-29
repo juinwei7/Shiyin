@@ -311,6 +311,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 - 會議紀錄的每一條後面都有一個時間點按鈕，點了就跳播（R6.4）。
 - 全文搜尋：側欄上方的搜尋框，結果依會議分組並顯示摘錄。點逐字稿的結果會打開逐字稿並跳到該段；點紀錄的結果會打開紀錄分頁。
 - 垃圾桶：側欄最下面加一個「垃圾桶」。啟動時清掉 `deleted_at` 超過 30 天的會議。
+  - 移到垃圾桶的會議裡有正在看的那場（`selection`，R9.3）：`moveToTrash` 先 `player.unload()`，再照移走前側欄看到的順序（`meetingGroups.flatMap(\.rows)`，同 ⇧ 點選）選它後面第一場沒被移走的；後面沒有就往前找；都沒有是 nil（右邊空白）。不是正在看的那場（拖到側欄的「垃圾桶」、右鍵別列）時選取不動。順序算法 `MeetingNeighbor.after(_:in:removing:)`，Windows 同一份規則（`MeetingList.NeighborAfter`）。
 - 資料夾（R9.2）：
   - （v18 起資料夾有自己的 id，會議記 `folder_id`，見 §92；下面是當初的做法）資料就是 `meetings.folder` 欄位（migration v2 已經有），空字串表示不在任何資料夾。不另外建資料夾表：資料夾在至少有一場會議時才存在，最後一場移走就消失
   - 側欄會議列表上方有「資料夾」區塊：「所有會議」和每個資料夾（附場數），點了就只看那個資料夾（`AppModel.folderFilter`）。資料夾的右鍵選單可以改名、刪除（會議移回「不在資料夾」）

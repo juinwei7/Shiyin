@@ -46,6 +46,14 @@ struct MeetingGroup: Identifiable {
     var rows: [MeetingRow]
 }
 
+/// 正在看的那場移到垃圾桶後改選哪一場（R9.3）：照移走前側欄看到的順序，後面第一場沒被移走的；後面沒有就往前找
+enum MeetingNeighbor {
+    static func after(_ id: Int64, in order: [Int64], removing removed: Set<Int64>) -> Int64? {
+        guard let index = order.firstIndex(of: id) else { return nil }
+        return order[(index + 1)...].first { !removed.contains($0) } ?? order[..<index].last { !removed.contains($0) }
+    }
+}
+
 extension AppModel {
     /// 「我」的名字（R80）：「有我的待辦的」用；沒有設定「我」是 nil
     var myName: String? { peopleOverview.first(where: \.isMe)?.name }
