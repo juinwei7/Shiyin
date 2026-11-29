@@ -3879,6 +3879,81 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - Windows（design-windows §11.65）：`Share.File` 多 `description`、`text`：`Properties.Title` 用同一個標題、`Properties.Description` 一句、`SetText(內文)`。
 - 驗證：DEBUG 版 `sharetext` 五種都看一次（中文、英文介面；有錄音、沒錄音的封包）；真的按「分享 → 郵件」看 Mail 的標題、內文、附件（要使用者在電腦前，系統的分享選單只能真的點）。
 
+## 109. 帳號：拾音雲端、公司的伺服器（R136）；分享的權限（R137）
+
+### 109.1 帳號的種類
+
+- 還是一個 `EnterpriseServer`（同時只能登入一台，R136.1）：`Account` 多 `cloud: Bool?`（登入時、`refreshInfo` 照 `info.cloud` 記）。`EnterpriseServer.kind`：沒有帳號 `.none`、`cloud == true` 是 `.cloud`、其他 `.company`。轉錄（`engine == "server"`）、整理（`LLMProvider.enterprise`）、分享、從連結匯入、詞彙表的程式不分兩種，照舊連 `savedURL`——登入哪一台就只連哪一台（R136.2）；`refreshInfo`、詞彙表、與我分享都只問 `savedURL`，app 不在其他時候連雲端。
+- `CloudService`（`Services/CloudService.swift`）：內建網址 `defaultURL`（伺服器專案的 Q8 還沒定，先放 `https://cloud.shiyin.weibuilds.com`）、`isAvailable`（常數 `released`，上線時改成 true；DEBUG 用 `-cloudServerURL <網址>` 打開並指定網址，接本機的假伺服器）、`url`。
+- 名稱：`EnterpriseServer.serviceName`（`nonisolated static`，讀存著的帳號）：雲端「拾音雲端」、其他「企業伺服器」；`displayName`：雲端「拾音雲端」、公司「企業伺服器（<公司名>）」。介面上原本寫死「企業伺服器」的字（錯誤、等待的說明、設定、轉錄引擎和整理工具的選項、隱私說明、使用說明）改成插值（R136.9）；中文在公司版看起來一字不差。
+
+### 109.2 API（雲端版多的；公司版照舊）
+
+規則同 §36.2。**錯誤的種類**：除了 `forbidden`，403 不再一律當成登入失效：`call` 只在 `kind` 是 `forbidden`（或沒有 `kind`）時登出；`quota_exceeded`、`workspace_forbidden`、`password_required`、`wrong_password`、`view_only` 是一般的錯誤（`Failure.quotaExceeded`、`.server(kind:)`）。
+
+- `GET /api/v1/info` 多 `"cloud": true`（雲端版才有）。
+- `GET /api/v1/account`（雲端版；公司版回 404，app 不問）：
+
+```json
+{"email": "amy@example.com", "name": "Amy",
+ "workspaces": [{"id": "12", "kind": "personal", "name": "Amy", "role": "owner"},
+                {"id": "34", "kind": "team", "name": "設計部", "role": "member"}],
+ "workspace": "34",
+ "plan": {"id": "free", "name": "Free"},
+ "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
+           "transcribeMinutes": {"used": 12, "limit": 60},
+           "summaries": {"used": 3, "limit": 10}},
+ "links": {"pricing": "https://…/pricing", "account": "https://…/account"}}
+```
+
+  `workspace` 是這次請求算在哪個工作區（帶了 `X-Shiyin-Workspace` 而且是成員時是它，否則是帳號的預設）；`limit` 是 null 表示不限；`id` 是字串（app 不解讀）。`links` 是 http(s) 才用。
+- 工作區：設定選了工作區（`AppSettings.cloudWorkspace`）時，送給雲端的每個請求帶 `X-Shiyin-Workspace: <id>`（公司版不帶）。不是那個工作區的成員：403 `workspace_forbidden`，app 清掉選的工作區、重拿 `account`。
+- 額度：403 `{"error": {"kind": "quota_exceeded", "message": "…", "limit": "transcribeMinutes", "used": 60, "max": 60, "resetsAt": "…"}}`（`limit` 是哪一項：`transcribeMinutes`、`summaries`、`maxMeetingMinutes`、`shareGB`…；`used`、`max` 是那一項的數字）。建轉錄工作（`POST /api/v1/transcriptions`）、整理（`POST /api/v1/llm`）、建分享時都可能回。
+- 分享的權限（R137，公司版、雲端版都做）：
+  - `info.sharing` 多 `"linkAccess": ["company", "password", "public"]`（這台伺服器現在允許的連結權限：`company` 公司裡登入的人、`team` 團隊裡的人、`password` 知道連結和密碼的人、`public` 知道連結的任何人）、`"viewOnly": true`（支援只能看）。沒有 `linkAccess` 的舊伺服器當成 `["company"]`，`publicLinks` 是 true 時加 `public`；沒有 `viewOnly` 就不顯示那個開關。
+  - `POST /api/v1/shares`、`…/versions` 的本體多 `"viewOnly": false`；`PATCH /api/v1/shares/<id>` 可以帶 `{"viewOnly": true}`；詳情（`GET`／`PATCH` 的回應）、`shared-with-me` 每一筆、`summary`、`share-links` 多 `"viewOnly"`。
+  - `POST /api/v1/shares/<id>/link`：`{"access": "password", "password": "…"}`（4～64 個字）。換成 `password` 時一定要帶 `password`；已經是 `password` 時再帶 `password` 是改密碼（網址不變）；換成別的權限時伺服器刪掉密碼。回應、詳情的 `link` 不含密碼。
+  - 用連結存取（`summary`、`package`、`imported`、`share-links`）時，`password` 的連結要帶標頭 `X-Shiyin-Share-Password: <密碼>`：沒帶 403 `password_required`、不對 403 `wrong_password`（算一次猜錯，同 `?t=` 的 429）。分享者、名單上的人用自己的登入（Bearer）不用密碼。
+  - `viewOnly` 的分享：`package` 對分享者以外一律 403 `view_only`；網頁版沒有下載、用拾音打開，錄音照樣能在網頁播。
+- 舊的伺服器沒有 `account`、`linkAccess`、`viewOnly`：app 不顯示方案、密碼、只能看。
+
+### 109.3 帳號的介面
+
+- `AccountChooser`（`Views/AccountViews.swift`）：一個圓角的框、三列一樣大（R136.3）：圖示（`cloud`、`building.2`、`laptopcomputer`，跟字同色）、標題（15 點粗體）、一行灰字說明、右邊的按鈕；公司那一列多一個網址欄位（§80 的輸入框，Return＝登入）。`mode`：`.onboarding`（第三列「只用這台電腦」按了＝下一步）、`.prompt`（第三列不出現，彈窗下面有「先不要」）、`.settings`（第三列不出現，下面一行灰字「不登入也能用所有本機的功能」）。雲端沒開放（R136.8）時沒有雲端那一列。
+  - 登入中：那一列的按鈕換成「在瀏覽器登入中…」和「取消」，其他列停用；失敗時那一列下面一行灰字（⚠ 圖示）說原因。登入用 `EnterpriseServer.beginSignIn`／`completeSignIn`（同 R49，`ASWebAuthenticationSession`），雲端的網址用 `CloudService.url`。
+  - 登入成功：那一列換成「已登入 <信箱>」（雲端加「・<方案名稱>」）、「轉錄」選單（在這台電腦／用拾音雲端（或企業伺服器））、「登出」；其他列收起來。預設：公司照 R49.3（`applyEnterpriseDefaults`），雲端轉錄留在這台電腦、整理不動（R136.6：整理在下一步選）。
+- 引導（§33.4）：雲端開放時四步「歡迎使用拾音 → 帳號 → 整理工具 → 準備好了」，`AccountChooser(mode: .onboarding)`；整理工具的選項在登入了雲端時第一個是「拾音雲端（扣方案的整理次數，不用 API key）」，登入公司照舊是「企業伺服器（公司名）」。雲端沒開放時照舊三步。
+- 舊用戶（R136.4）：`AppSettings.accountPromptShown`；`AppModel` 在主視窗出現、不在錄音、`hasCompletedOnboarding`、沒有帳號、`CloudService.isAvailable`、還沒跳過時打開 `AccountSheet`（sheet，寬 540：`SheetHeader`「帳號」、說明「拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。」、`AccountChooser(mode: .prompt)`、右下「先不要」（沒登入時）或「完成」（登入後））。打開時就記 `accountPromptShown`（當掉也不會一直跳）。有帳號（公司）的人啟動時直接記成已跳過。
+- 設定：側欄的「企業伺服器」改成「帳號」（`SettingsPage.enterprise` 的標題、圖示 `person.crop.circle`），內容 `AccountSettings`：沒帳號 `AccountChooser(mode: .settings)`；公司是原本的 `EnterpriseServerSettings`（登入後的那段）；雲端是 `CloudAccountSettings`：
+  - 帳號（信箱、已登入／登入已失效＋重新登入）、工作區（`Picker`，`workspaces` 有兩個以上才出現；換了存 `cloudWorkspace`、重拿 `account`）、方案（名稱＋「升級方案…」）、這個月：雲端轉錄「12／60 分鐘」、整理「3／10 次」（有上限的畫細的進度條，不限寫「不限」）、「<日期> 重算」；「管理帳號…」；「用拾音雲端轉錄」「用拾音雲端整理會議紀錄」兩個開關（同公司）；隱私說明；「登出」。
+  - `CloudAccount`（`EnterpriseServer.cloudAccount`，只放記憶體）：登入後、打開設定頁、轉錄或整理完成後（30 秒內不重拿）`GET /api/v1/account`；拿不到時顯示上次的、沒有就只顯示信箱。
+- 「升級方案…」「管理帳號…」用 `links` 的網址（`NSWorkspace.open`，預設瀏覽器）。
+
+### 109.4 額度用完（R136.7）
+
+- `Failure.quotaExceeded(Quota)`：`Quota { limit, used, max, resetsAt, message }`；`errorDescription` 依 `limit` 組 R136.7 的字（不認得的項目用伺服器的 `message`）。不是 `isSetupProblem`、也不是 `isTemporary`。
+- 轉錄（`ServerTranscriber`）：建工作時收到 → 停著等（`waitForServer`：60 秒再試一次，說明是 R136.7 的字），進度旁照舊有「改在這台電腦轉錄」，多一個「升級方案…」（`ServerNote.upgrade`）。不自動改本機（使用者選）。
+- 整理（`APIRequest.serverError`）：`kind == "quota_exceeded"` → `LLMError.limited(R136.7 的字)`（工作失敗，不登出）；會議頁的失敗說明旁多「升級方案…」（`errorKind` 是 `quota`）。
+
+### 109.5 分享的權限（R137）
+
+- `EnterpriseShares.Sharing` 多 `linkAccess: [String]`、`viewOnly: Bool`（§109.2 的舊伺服器規則在 `parseSharing`）；`Detail`、`SharedItem`、`Summary` 多 `viewOnly`；`ShareLink` 多 `password: String?`（只在記憶體），`linkRequest` 有密碼時帶 `X-Shiyin-Share-Password`。
+- 分享視窗（§99.4）：
+  - 「連結」的「誰打得開」選單照 `linkAccess`（標籤：公司裡登入的人／團隊裡的人／知道連結和密碼的人／知道連結的任何人）。選「知道連結和密碼的人」時下面一個密碼欄位（`SecureField`，眼睛圖示切換顯示、「產生」填一組 8 個字的隨機密碼並顯示出來），4 個字以上「分享」「建立連結」才能按；已經是密碼連結時寫「已設密碼」＋「改密碼…」（同一個欄位，按「儲存」送出）。密碼不存。
+  - `viewOnly` 支援時，「要帶的內容」下面多一個開關「只能看，不能下載或匯入」（說明：網頁上可以看紀錄、逐字稿、聽錄音，但不能下載 .shiyin 或匯入拾音）；已分享時改了就 `PATCH`。
+- 收到的人：
+  - 「與我分享」的預覽、從連結匯入的預覽卡：`viewOnly` 時寫「分享的人設定只能看，不能匯入」，主要按鈕換成「在網頁上看」（與我分享：`<伺服器>/shares/<id>`；連結：貼上的那個網址，`shiyin://share` 的換成 `<伺服器>/s/<代碼>`）。
+  - 從連結匯入（§99.4）：`resolve` 收到 `password_required` → 狀態 `.needsPassword`：預覽區換成密碼欄位（「這個連結要密碼」），Return 或「確定」帶密碼再查；`wrong_password` 時寫「密碼不對」。查到之後的下載、回報匯入都帶同一個密碼。
+  - `shiyin://share`（網頁的「用拾音打開」）收到 `password_required`：改開「從連結匯入」、帶著這個連結，停在要密碼的狀態。
+- 標準答案：`server/shares.json` 的 `sharing`、`detail`、`summary`、`sharedWithMe` 加 `linkAccess`、`viewOnly` 的題目；新的 `server/cloud.json`：`account` 的解析（工作區、不限、缺欄位、`links` 不是 http(s)）、`quota_exceeded` 的解析和組出來的字、錯誤種類會不會登出（`expiresLogin`）。
+
+### 109.6 DEBUG、驗證
+
+- `-cloudServerURL <網址>`（打開雲端並指定網址，同時當成已開放）；`shiyinctl account <輸出.json>`（種類、名稱、`cloudAccount`）、`accountprompt`（打開舊用戶的彈窗）、`preview onboarding 1`（帳號那一步）、`preview account`（彈窗）、`settings account`。登入用 `enterprise login <網址> <信箱> <輸出.json>`（同 §36.7，雲端也是開發用的登入）。
+- `scripts/dev/fake-cloud-server.py`（只用 Python 內建模組）：照 §109.2 的雲端 API（`info` 的 `cloud`、開發用的登入和 token、`account`、工作區、`quota_exceeded`（`--quota transcribe|summarize`）、分享的密碼和只能看、`share-links`、`summary`、`package`、`shared-with-me`），給 app 端驗證用，也是伺服器那邊的參考；真的雲端伺服器在私人伺服器專案。
+- 驗證：Mac DEBUG 接假的雲端：引導的帳號那一步（三列、登入、轉錄選單、登出）、舊用戶的彈窗（跳一次、不再跳、公司登入的人不跳）、設定的帳號頁（方案、用量、工作區）、額度用完（轉錄停著等＋兩個按鈕、整理失敗的字、沒有登出）、分享的密碼連結（建立、改密碼、從連結匯入要密碼、猜錯）、只能看（分享視窗的開關、與我分享和從連結匯入換成「在網頁上看」）；接本機的公司伺服器照舊（公司版的名稱、沒有雲端的東西）。Windows 同樣的流程（design-windows §11.67）。
+
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4045,3 +4120,5 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 | D217 | 詞彙表搬到主視窗的側欄，設定頁只留說明和「打開詞彙表」（§103、R129） | 兩邊都放完整的一份：同一個畫面兩處維護。只留在設定：詞彙一多（GitHub #31 有 150 個）、又有群組，在設定視窗裡太擠；設定是偶爾調一次的地方，詞彙是常常加、常常查的 |
 | D218 | 「不要用這段聲音」記在說話者上（`speakers.learn_voice`），重新辨識說話者時重算（§104、R130） | 只刪聲紋、不記下來：再改一次名字、套用建議又學回去。另外一張「不要學」的表：說話者重新辨識之後編號對不上 |
 | D219 | 即時翻譯用 macOS 內建的 Translation，只顯示、不存；只有 Mac（§106、R132） | 帶開源的翻譯模型：要另外下載幾百 MB，只有 Windows 才需要。用整理工具翻：要送出去、要錢、一句一句叫太慢。存起來：錄完的正式逐字稿跟即時逐字稿的句子對不上，存了也沒地方用 |
+| D220 | 拾音雲端和公司的伺服器用同一個 `EnterpriseServer`、同一套 API，同時只能登入一個（§109.1、R136） | 雲端另寫一套：轉錄、整理、分享、從連結匯入都要兩份，修一次要修兩邊；同時登入兩個：每個功能都要選送哪邊，而且公司的會議可能誤送到雲端（使用者要求公司的東西完全不經過雲端） |
+| D221 | 403 只有 `kind: forbidden` 才當成登入失效（§109.2） | 雲端的額度用完、密碼不對也用 403：照舊一律登出會把付費的使用者登出；改用別的狀態碼（402）跟伺服器專案已經寫好的規格不一樣 |
