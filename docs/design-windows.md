@@ -1338,5 +1338,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.69 問會議的回答：結論、重點、來源（R139，M§111）
 
-- 同 M§111：`AskPrompt` 的格式、提示詞、今天的日期、照日期找會議跟 Mac 一字不差（標準答案）；回答的畫面分結論、重點（`•`、序號）、來源（照會議分組、點了打開那場跳到那一刻），「查了什麼」移到最下面；舊的問答的列點和「【會議 N】」照 Mac 的規則換。細節在做的時候寫進這裡。
-
+- `Shiyin.Core/Notes/AskPrompt.cs`：同 Mac 一字不差（標準答案 `prompts/*/ask-*`、`keywords-*`、`schemas/ask-*`、`keywords.json`）：`Answer` 多 `Points`、`DateFrom`、`DateTo`（舊存檔沒有），`JsonString` 照鍵排序寫；`TodayLine`（`DateText.Weekday`）、`Today`（DEBUG 的 `--set debugToday=2026-11-29` 在 `AppHost` 換掉）；文件規則的編號 `NextRuleNumber`；`Validate` 去重、換重點的序號；`ActionLine`、`DateRange`、`HistoryText`。
+- `Shiyin.Services/Asking.cs`：追問帶 `HistoryText`；問所有會議抽 `dateFrom`、`dateTo`，`Blocks` 先放那段期間的會議（新到舊）再補關鍵字搜到的，會議資料多待辦；找不到時有日期範圍就寫「A～B 沒有會議，也找不到…」。
+- 畫面（`Views/NotesTabs.cs` 的 `AskTab.QuestionCard`）：`Shiyin.Core/Notes/AskAnswerContent.cs`（同 Mac 的 `AnswerContent`：結論、重點、照會議分組去重的來源、舊存檔切「- 」列點、「【會議 N】」換標題、①～⑳）；卡片是問題、結論、「重點」（`•`、一句、右邊灰色的序號連結）、「來源」（會議名字 · 日期，點了打開那場；下面「① 12:30 原文」，點了打開那場跳到那一刻；參考文件的是迴紋針），最下面「查了什麼」（`SearchTrail` 多日期範圍）。範圍的 `SelectorBar` 原本就是 `Ui.QuietTabs`（不塗強調色），不動。
+- 測試：`AskStructureTests`（去重換序號、舊問答、會議編號換標題、日期範圍）。
