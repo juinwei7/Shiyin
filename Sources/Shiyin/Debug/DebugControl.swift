@@ -1093,6 +1093,17 @@ enum DebugControl {
                     }
                     model.refreshEnvironment()
                 }
+            case "signup":   // signup <網址> <信箱> <密碼> <輸出.json>：雲端版的建立帳號（不經過瀏覽器）
+                let output = args[5]
+                Task {
+                    do {
+                        try await EnterpriseServer.shared.debugSignUp(args[2], email: args[3], password: args[4])
+                        write(["ok": true, "state": EnterpriseServer.shared.debugState], to: output)
+                    } catch {
+                        write(["ok": false, "error": error.localizedDescription], to: output)
+                    }
+                    model.refreshEnvironment()
+                }
             case "logout": Task { await EnterpriseServer.shared.signOut(); model.refreshEnvironment() }
             case "expire": EnterpriseServer.shared.debugExpireAccess()
             case "glossary": Task { await EnterpriseServer.shared.refreshGlossary() }   // 重新拿公司詞彙表（R53）

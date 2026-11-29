@@ -519,13 +519,28 @@ final class EnterpriseServer {
     func debugDevSignIn(_ text: String, email: String) async throws {
         let attempt = try await beginSignIn(text)
         _ = try await Self.send(URLRequest(url: attempt.loginURL))
-        var request = URLRequest(url: attempt.base.appending(path: "login/dev"))
+        try await debugSubmit(attempt, path: "login/dev", fields: ["email": email])
+    }
+
+    /// shiyinctl enterprise signup：雲端版的「建立帳號」（伺服器專案的 design §14.2）不經過瀏覽器：登入頁 → 建立帳號頁 → 送出，走一樣的 completeSignIn
+    func debugSignUp(_ text: String, email: String, password: String) async throws {
+        let attempt = try await beginSignIn(text)
+        _ = try await Self.send(URLRequest(url: attempt.loginURL))
+        var signup = URLComponents(url: attempt.loginURL, resolvingAgainstBaseURL: false)!
+        signup.path = attempt.base.appending(path: "signup").path
+        _ = try await Self.send(URLRequest(url: signup.url!))
+        try await debugSubmit(attempt, path: "signup", fields: ["email": email, "password": password, "confirm": password, "terms": "on"])
+    }
+
+    /// 送出登入頁的表單（帶著這次登入的 state、PKCE），從回應的網頁拿轉回 app 的網址、完成登入
+    private func debugSubmit(_ attempt: Attempt, path: String, fields: [String: String]) async throws {
+        var request = URLRequest(url: attempt.base.appending(path: path))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         let challenge = URLComponents(url: attempt.loginURL, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code_challenge" }?.value ?? ""
         var form = URLComponents()
-        form.queryItems = [URLQueryItem(name: "email", value: email), URLQueryItem(name: "state", value: attempt.state),
-                           URLQueryItem(name: "challenge", value: challenge)]
+        form.queryItems = fields.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) }
+            + [URLQueryItem(name: "state", value: attempt.state), URLQueryItem(name: "challenge", value: challenge)]
         request.httpBody = Data((form.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B").utf8)
         let (data, _) = try await Self.send(request)
         let html = String(decoding: data, as: UTF8.self)
