@@ -3,8 +3,10 @@
 import { enterprise, enterpriseBody, enterpriseUpdated } from './enterprise.mjs';
 import { content, LANGS, GITHUB, KOFI, CONTACT } from './content.mjs';
 import { demoSection } from './demo-markup.mjs';
-import { homeSchema, pageSchema, guideSchema, windowsSchema, AUTHOR_SITE } from './seo.mjs';
+import { sceneHtml } from './scenes.mjs';
+import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, AUTHOR_SITE } from './seo.mjs';
 import { GUIDES } from './guides.mjs';
+import { DOCS, DOCS_UI, DOC_GROUPS, DOC_LANGS, docPath, docBySlug, sidebarGroups, docsSidebar, docsPager, docsToc, anchorHeading, anchorArticle } from './docs.mjs';
 
 export const ROUTES = {
   home: (lang) => `${content[lang].prefix}/`,
@@ -33,6 +35,7 @@ const ICON = {
   check: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>',
   lock: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2"/><path d="M6.8 9V6.6a3.2 3.2 0 0 1 6.4 0V9"/></svg>',
   send: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3 8.6 11.4M17 3l-5.2 14-3.2-5.6L3 8.2z"/></svg>',
+  tick: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>',
   play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
   star: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
   coffee: '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 6h9v3.5a3.5 3.5 0 0 1-3.5 3.5H6a3.5 3.5 0 0 1-3.5-3.5z"/><path d="M11.5 7h1a1.75 1.75 0 0 1 0 3.5h-1.2M5.5 1.5v2.2M8.5 1.5v2.2"/></svg>',
@@ -253,6 +256,14 @@ ${media}
 </section>`;
 }
 
+// 連到指南那一頁（§19）：日文還沒有功能頁，docPath 回傳英文的網址
+const moreLink = (lang, sec) => `<p class="more-link"><a href="${docPath(lang, sec.docs)}"${lang === 'ja' ? ' hreflang="en"' : ''}>${sec.more} →</a></p>`;
+// 功能段落（§4.10）：標題、一句話、三個重點、連到指南
+const feature = (lang, sec) => `<h2>${sec.h2}</h2>
+<p class="lead">${sec.short}</p>
+<ul class="points">${sec.points.map((x) => `<li>${ICON.tick}${x}</li>`).join('')}</ul>
+${moreLink(lang, sec)}`;
+
 const paragraphs = (ps) => ps.map((p) => `<p>${p}</p>`).join('\n');
 const list = (items) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
 
@@ -278,7 +289,7 @@ function guidesSection(lang) {
 }
 
 // demo：示範的樣式和 script 網址（build.mjs 讀進來）；platform：用 Windows 的訪客提示（§16.2）的 script 網址
-export function homePage({ lang, site, css, releases, windows, demo, platform, stats, videos, motion }) {
+export function homePage({ lang, site, css, scenesCss, releases, windows, demo, platform, stats, videos, motion }) {
   const c = content[lang];
   const latest = releases[0];
   const notesHref = `${ROUTES.changelog(lang)}#${latest.tag}`;
@@ -310,21 +321,19 @@ ${demoSection(lang, { fallback: shot(lang, 'summary', c.shots.summary, { first: 
 
 ${videoSection(lang, videos)}
 
-${split({ id: 'how', text: `<h2>${c.live.h2}</h2>\n${paragraphs(c.live.ps)}`, media: shot(lang, 'recording', c.shots.recording, { caption: c.shots.macCredit }) })}
+${split({ id: 'how', figure: false, text: feature(lang, c.live), media: sceneHtml(lang, 'live', c.scene.live) })}
 
-${split({ reverse: true, text: `<h2>${c.transcribe.h2}</h2>\n${paragraphs(c.transcribe.ps)}`, media: shot(lang, 'transcript', c.shots.transcript) })}
+${split({ reverse: true, figure: false, text: feature(lang, c.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe) })}
 
-${split({ text: `<h2>${c.notes.h2}</h2>\n${paragraphs(c.notes.ps)}\n<p class="note">${c.notes.note}</p>`, media: shot(lang, 'mindmap', c.shots.mindmap) })}
+${split({ figure: false, text: feature(lang, c.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
 
-${split({ reverse: true, text: `<h2>${c.organize.h2}</h2>\n${paragraphs(c.organize.ps)}`, media: shot(lang, 'organize', c.shots.organize) })}
+${split({ reverse: true, figure: false, text: feature(lang, c.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
 
 ${split({ id: 'privacy', figure: false,
   text: `<h2>${c.privacy.h2}</h2>
-<p>${c.privacy.lead}</p>
-<p>${c.privacy.tools}</p>
-<p>${c.privacy.usage}</p>
-<p>${c.privacy.enterprise}</p>
-<p>${c.privacy.enterpriseContact}</p>`,
+<p class="lead">${c.privacy.lead}</p>
+${moreLink(lang, c.privacy)}
+<p class="note">${c.privacy.enterpriseContact}</p>`,
   media: `<div class="privacy-cards">
   <div class="privacy-card local">${ICON.lock}<h3>${c.privacy.local.h3}</h3>${list(c.privacy.local.items)}</div>
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
@@ -364,7 +373,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
 </div>${guidesSection(lang)}`;
 
   return layout({
-    lang, site, css: css + demo.css, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
+    lang, site, css: css + demo.css + scenesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
     // 沒有 JavaScript 時藏起示範，改顯示 <noscript> 裡的截圖
     head: '<noscript><style>.demo { display: none; }</style></noscript>\n' + homeSchema({ lang, site, latest, faq }),
     scripts: `<script src="${demo.script}"></script>\n` + (windows ? `<script src="${platform}"></script>\n` : ''),
@@ -382,7 +391,7 @@ export function enterprisePage({ lang, site, css, windows, motion }) {
 }
 
 // Windows 版的頁面（docs/website.md §16.1）：有 Windows 版的 release 才產生
-export function windowsPage({ lang, site, css, windows: win, stats, motion }) {
+export function windowsPage({ lang, site, css, scenesCss, windows: win, stats, motion }) {
   const c = content[lang];
   const w = c.windowsPage;
   const d = w.download_;
@@ -405,21 +414,19 @@ ${shot(lang, 'summary', w.shots.summary, { first: true, win: true })}
 </figure>
 </div>
 
-${split({ id: 'how', text: `<h2>${w.live.h2}</h2>\n${paragraphs(w.live.ps)}`, media: shot(lang, 'recording', w.shots.recording, { win: true }) })}
+${split({ id: 'how', figure: false, text: feature(lang, w.live), media: sceneHtml(lang, 'live', c.scene.live) })}
 
-${split({ reverse: true, text: `<h2>${w.transcribe.h2}</h2>\n${paragraphs(w.transcribe.ps)}\n<p class="gpu">${w.transcribe.gpu}</p>`, media: shot(lang, 'transcript', w.shots.transcript, { win: true, caption: c.shots.credit }) })}
+${split({ reverse: true, figure: false, text: feature(lang, w.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe, { windows: true }) })}
 
-${split({ text: `<h2>${c.notes.h2}</h2>\n${paragraphs(c.notes.ps)}\n<p class="note">${c.notes.note}</p>`, media: shot(lang, 'mindmap', w.shots.mindmap, { win: true, size: [1656, 962] }) })}
+${split({ figure: false, text: feature(lang, c.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
 
-${split({ reverse: true, text: `<h2>${c.organize.h2}</h2>\n${paragraphs(c.organize.ps)}`, media: shot(lang, 'organize', w.shots.organize, { win: true }) })}
+${split({ reverse: true, figure: false, text: feature(lang, c.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
 
 ${split({ id: 'privacy', figure: false,
   text: `<h2>${w.privacy.h2}</h2>
-<p>${w.privacy.lead}</p>
-<p>${c.privacy.tools}</p>
-<p>${c.privacy.usage}</p>
-<p>${c.privacy.enterprise}</p>
-<p>${c.privacy.enterpriseContact}</p>`,
+<p class="lead">${w.privacy.lead}</p>
+${moreLink(lang, w.privacy)}
+<p class="note">${c.privacy.enterpriseContact}</p>`,
   media: `<div class="privacy-cards">
   <div class="privacy-card local">${ICON.lock}<h3>${w.privacy.local}</h3>${list(c.privacy.local.items)}</div>
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
@@ -467,7 +474,7 @@ ${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 </section>
 </div>`;
   return layout({
-    lang, site, css, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
+    lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
     head: windowsSchema({ lang, site, win }),
   });
 }
@@ -510,56 +517,103 @@ export function notFoundPage({ lang, site, css, windows }) {
 }
 
 // 指南的一篇（§14.2）：麵包屑、標題、最後更新、內文、常見問題、下載、其他指南
-export function guidePage({ lang, site, css, guide, windows }) {
+// 指南的頁面都用說明文件的版面（docs/website.md §19）：左邊側欄、中間內容、右邊「這一頁」；docsCss 只寫進指南的頁面
+const docsLayout = ({ lang, current, article, toc = '' }) => `<div class="docs">
+${docsSidebar(lang, current)}
+${article}
+${toc}
+</div>`;
+
+function docsCrumbs(lang, groupLabel) {
+  const c = content[lang];
+  return `<nav class="crumbs" aria-label="${c.nav.label}"><a href="${ROUTES.home(lang)}">${c.appName}</a><span aria-hidden="true">›</span><a href="${ROUTES.guides(lang)}">${DOCS_UI[lang].h1}</a>${groupLabel ? `<span aria-hidden="true">›</span><span>${groupLabel}</span>` : ''}</nav>`;
+}
+
+// 教學文章（§14.2）：內容照舊，換成說明文件的版面；h2 補上錨點，右邊列出小標題
+export function guidePage({ lang, site, css, guide, windows, docsCss = '' }) {
   const c = content[lang];
   const g = guide[lang];
   const L = c.guides;
-  const related = GUIDES.filter((x) => x !== guide && x[lang]).slice(0, 5);
-  const body = `<article class="col page guide">
-<nav class="crumbs" aria-label="${c.nav.label}"><a href="${ROUTES.home(lang)}">${c.appName}</a><span aria-hidden="true">›</span><a href="${ROUTES.guides(lang)}">${L.nav}</a></nav>
+  const ui = DOCS_UI[lang];
+  const { html, headings } = anchorArticle(lang, g.body.trim());
+  const faq = g.faq ? `<section class="faq">
+${anchorHeading(lang, 'faq', L.faq)}
+${g.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
+</section>
+` : '';
+  const article = `<article class="guide doc">
+${docsCrumbs(lang, ui.groups.articles)}
 <h1>${g.h1}</h1>
 <p class="lead">${g.lead}</p>
 <p class="updated"><time datetime="${guide.updated}">${L.updated(c.date(guide.updated))}</time></p>
-${g.body.trim()}
-${g.faq ? `<section class="faq">
-<h2>${L.faq}</h2>
-${g.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>
-` : ''}<aside class="cta">
+${html}
+${faq}<aside class="cta">
 <h2>${L.cta.h2}</h2>
 <p>${L.cta.p}</p>
 <p class="get"><a class="download" href="${ROUTES.home(lang)}#download">${L.cta.button}</a><a href="${ROUTES.home(lang)}">${L.cta.more}</a></p>
 </aside>
-${related.length ? `<section class="related">
-<h2>${L.related}</h2>
-<ul>${related.map((x) => `<li><a href="${guidePath(lang, x.slug)}">${x[lang].h1}</a></li>`).join('')}</ul>
-</section>
-` : ''}</article>`;
+${docsPager(lang, guide.slug)}
+</article>`;
+  const toc = docsToc(lang, g.faq ? [...headings, { id: 'faq', text: L.faq }] : headings);
   return layout({
-    lang, site, css, paths: guidePaths(guide), title: g.title, description: g.description, body, ogType: 'article', windows,
+    lang, site, css: css + docsCss, paths: guidePaths(guide), title: g.title, description: g.description, ogType: 'article', windows,
+    body: docsLayout({ lang, current: guide.slug, article, toc }),
     head: guideSchema({ lang, site, guide, url: `${site}${guidePath(lang, guide.slug)}` }),
   });
 }
 
-// 指南列表（§14.2）
-export function guidesIndexPage({ lang, site, css, windows }) {
+// 功能、參考的頁面（§19）：中文、英文
+export function docPage({ lang, site, css, doc, windows, docsCss = '' }) {
   const c = content[lang];
-  const L = c.guides;
-  const items = GUIDES.filter((g) => g[lang]).map((g) => `<li>
-  <h2><a href="${guidePath(lang, g.slug)}">${g[lang].h1}</a></h2>
-  <p>${g[lang].description}</p>
-</li>`);
-  const body = `<div class="col page guides">
-<h1>${L.h1}</h1>
-<p class="lead">${L.lead}</p>
-<ul class="list">
-${items.join('\n')}
+  const d = doc[lang];
+  const ui = DOCS_UI[lang];
+  const group = DOC_GROUPS.find((x) => x.slugs?.includes(doc.slug));
+  const sections = d.sections.map((s) => `<section>
+${anchorHeading(lang, s.id, s.h2)}
+${s.body}${s.shot ? `\n<figure class="doc-shot">\n${shot(lang, s.shot, c.shots[s.shot], { caption: s.shot === 'recording' ? c.shots.macCredit : '' })}\n</figure>` : ''}
+</section>`).join('\n');
+  const article = `<article class="guide doc">
+${docsCrumbs(lang, ui.groups[group.id])}
+<h1>${d.h1}</h1>
+<p class="lead">${d.lead}</p>
+<p class="updated"><time datetime="${doc.updated}">${ui.updated(c.date(doc.updated))}</time></p>
+${sections}
+${docsPager(lang, doc.slug)}
+</article>`;
+  const paths = Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, doc.slug)]));
+  return layout({
+    lang, site, css: css + docsCss, paths, title: d.title, description: d.description, ogType: 'article', windows,
+    body: docsLayout({ lang, current: doc.slug, article, toc: docsToc(lang, d.sections.map((s) => ({ id: s.id, text: s.h2 }))) }),
+    head: docSchema({ lang, site, doc, url: `${site}${docPath(lang, doc.slug)}` }),
+  });
+}
+
+// 指南的首頁（§19）：一段介紹、每一組的頁面卡片；日文的功能、參考頁連到英文
+export function guidesIndexPage({ lang, site, css, windows, docsCss = '' }) {
+  const ui = DOCS_UI[lang];
+  const card = (item) => {
+    const doc = docBySlug(item.key);
+    const guide = GUIDES.find((x) => x.slug === item.key);
+    const l = doc ? (DOC_LANGS.includes(lang) ? lang : 'en') : lang;
+    const text = doc ? doc[l].lead : guide[lang].description;
+    return `<li><a href="${item.href}"${item.english ? ' hreflang="en"' : ''}><strong>${item.label}${item.english ? `<span class="docs-tag">${ui.english}</span>` : ''}</strong><span${item.english ? ' lang="en"' : ''}>${text}</span></a></li>`;
+  };
+  const groups = sidebarGroups(lang).map((g) => `<section class="docs-cards-group">
+${anchorHeading(lang, g.id, g.label)}
+<ul class="docs-cards">
+${g.items.map(card).join('\n')}
 </ul>
+</section>`).join('\n');
+  const article = `<div class="guide doc docs-index">
+<h1>${ui.h1}</h1>
+<p class="lead">${ui.lead}</p>
+${groups}
 </div>`;
-  const modified = GUIDES.filter((g) => g[lang]).map((g) => g.updated).sort().at(-1);
+  const modified = [...GUIDES.filter((g) => g[lang]).map((g) => g.updated), ...(DOC_LANGS.includes(lang) ? DOCS.map((d) => d.updated) : [])].sort().at(-1);
   const paths = Object.fromEntries(guidesLangs().map((l) => [l, ROUTES.guides(l)]));
   return layout({
-    lang, site, css, paths, title: L.title, description: L.description, body, windows,
-    head: pageSchema({ lang, site, url: `${site}${ROUTES.guides(lang)}`, type: 'CollectionPage', title: L.title, description: L.description, modified }),
+    lang, site, css: css + docsCss, paths, title: ui.title, description: ui.description, windows,
+    body: docsLayout({ lang, current: null, article }),
+    head: pageSchema({ lang, site, url: `${site}${ROUTES.guides(lang)}`, type: 'CollectionPage', title: ui.title, description: ui.description, modified }),
   });
 }

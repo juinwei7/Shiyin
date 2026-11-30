@@ -14,57 +14,58 @@ export const enterprise = {
     button: '寫信洽詢',
     hero: {
       h1: '讓整間公司用拾音，會議資料不出公司',
-      lead: '在公司自己的主機架一台拾音伺服器。員工照常用 Mac、Windows 的拾音，錄音交給公司的顯示卡轉錄，整理用公司選的模型；同事之間可以分享會議，管理者在後台管帳號、看用量。',
+      // 首屏的一兩句（docs/website.md §4.10），細節在指南的 account 那一頁
+      lead: '在公司的主機架一台拾音伺服器：轉錄、整理都在公司裡做，同事之間還能分享會議。',
       mail: (a) => `或直接寫信到 ${a}`,
     },
     features: [
       {
         id: 'data',
         h2: '錄音、逐字稿都留在公司',
-        ps: [
-          '伺服器裝在公司自己的 Linux 主機，用 NVIDIA 顯示卡轉錄、分辨說話者：中文、英文可以選 Breeze ASR 25 或 Qwen3-ASR，日文用 Whisper large-v3-turbo，有好幾張顯示卡會自動一起用。錄音轉完就刪，結果傳回員工的電腦後也刪。',
-          '整理會議紀錄時，逐字稿送到公司選的模型：機房自架的（vLLM、Ollama…），或公司自己的 OpenAI、Claude、Gemini API。伺服器只轉送，不存內容、不寫進 log；聲紋只留在員工自己的電腦。',
-        ],
+        short: '轉錄在公司自己的主機上跑，錄音轉完就刪。',
+        points: ['用公司的 NVIDIA 顯示卡轉錄', '整理用公司選的模型', '整理的內容只轉送，不存、不寫進 log'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
       },
       {
         id: 'share',
         h2: '把會議分享給同事',
-        ps: [
-          '在拾音按「分享」，輸入同事的信箱或建立連結。同事可以匯入成自己的一份，或在瀏覽器登入後直接看會議紀錄、逐字稿、聽錄音，不用裝拾音。',
-          '連結預設只有公司裡登入的人打得開，可以設期限、隨時停止分享；管理者看得到每一場被打開、下載的紀錄。分享預設關閉，由管理者打開；分享的會議加密存在伺服器，停止分享或到期就刪。',
-        ],
+        short: '分享給同事，對方用拾音匯入或在瀏覽器直接看。',
+        points: ['預設只有公司裡登入的人打得開', '可以設期限、隨時停止分享', '每一次打開、下載都有紀錄'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
       },
       {
         id: 'glossary',
         h2: '公司的詞，每個人的拾音都認得',
-        ps: [
-          '管理者在後台維護全公司共用的詞：產品名、客戶名、同事的名字、專有名詞，一次貼上很多個也可以。',
-          '員工的拾音登入後自動帶入，轉錄、校正逐字稿、整理會議紀錄都會參考，不用每個人各自加。',
-        ],
+        short: '管理者維護一份詞彙表，全公司的拾音自動帶入。',
+        points: ['產品名、客戶名一次貼上', '轉錄、校正、整理都會參考', '不用每個人各自加'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
       },
       {
         id: 'signin',
         h2: '用公司帳號登入',
-        ps: [
-          '員工用公司的 Google Workspace 帳號登入，只有允許的網域進得來，第一次登入就自動建立帳號；也可以用帳號密碼，伺服器寄信讓員工自己設定密碼。',
-          '在 Google 停用離職同事的帳號後，最遲 24 小時內伺服器也登不進去；管理者也可以直接停用某個人，或登出某一台電腦。',
-        ],
+        short: '員工用公司的 Google Workspace 帳號登入。',
+        points: ['只有允許的網域進得來', '離職停用後 24 小時內失效', '也能用帳號密碼登入'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
       },
       {
         id: 'admin',
         h2: '一個後台管好全部',
-        ps: [
-          '網頁後台照工作分類：員工和邀請、用量報表（可以匯出 CSV）、顯示卡的負載、轉錄和整理的設定、稽核紀錄。第一次打開時，五個步驟帶你設定好。',
-          '每人每天的用量上限、全公司每月的預算、異常用量的提醒、只讓公司網路和 VPN 連進來，都在後台設定。稽核紀錄不能刪改，有人直接動過資料庫也驗得出來。後台有中文、英文介面。',
-        ],
+        short: '帳號、用量、設定、稽核紀錄，都在一個網頁後台。',
+        points: ['用量報表可以匯出 CSV', '每人上限、每月預算、異常提醒', '稽核紀錄不能刪改'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
       },
       {
         id: 'apps',
         h2: '員工照常用拾音',
-        ps: [
-          'Mac、Windows 的拾音都能登入公司的伺服器，用起來跟平常一樣：即時逐字稿、筆記、會議紀錄照舊，轉錄和整理改交給公司的伺服器，筆電不用自己跑這些模型，員工也不用自己的 API key。',
-          '管理者在後台複製邀請連結傳給同事，點一下就用拾音打開登入頁；也可以在拾音的「設定 → 帳號」輸入公司的網址。沒登入時，拾音照舊在自己的電腦上做完全部。',
-        ],
+        short: 'Mac、Windows 的拾音登入就能用，操作跟平常一樣。',
+        points: ['員工不用自己的 API key', '點邀請連結就能登入', '沒登入時照舊在本機做完'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
       },
     ],
     steps: {
@@ -130,57 +131,58 @@ export const enterprise = {
     button: 'Email us',
     hero: {
       h1: 'Shiyin for your whole company, with meeting data that stays in-house',
-      lead: 'Run a Shiyin server on your company’s own machine. Employees keep using Shiyin on Mac and Windows; recordings are transcribed on your GPUs and summarized with the model your company picks. Colleagues can share meetings, and admins manage accounts and usage from a web console.',
+      // 首屏的一兩句（docs/website.md §4.10），細節在指南的 account 那一頁
+      lead: 'Run a Shiyin server on your company’s own machine: transcription and notes stay in-house, and colleagues can share meetings.',
       mail: (a) => `Or write to ${a}`,
     },
     features: [
       {
         id: 'data',
         h2: 'Recordings and transcripts stay in your company',
-        ps: [
-          'The server runs on your own Linux machine and transcribes on NVIDIA GPUs, telling speakers apart: Breeze ASR 25 or Qwen3-ASR for Chinese and English, Whisper large-v3-turbo for Japanese. Multiple GPUs are used automatically. Audio is deleted as soon as it’s transcribed, and results are deleted once they reach the employee’s computer.',
-          'For meeting notes, transcripts go to the model your company picks: one you host yourself (vLLM, Ollama…) or your own OpenAI, Claude or Gemini API. The server only relays requests, storing and logging nothing. Voiceprints never leave employees’ computers.',
-        ],
+        short: 'Transcription runs on your own server, and recordings are deleted once transcribed.',
+        points: ['Transcribed on your NVIDIA GPUs', 'Summarized by the model you choose', 'Notes requests are passed through, never stored or logged'],
+        docs: 'account',
+        more: 'More about the enterprise server',
       },
       {
         id: 'share',
         h2: 'Share meetings with colleagues',
-        ps: [
-          'Click “Share” in Shiyin and enter a colleague’s email or create a link. They can import their own copy, or sign in from a browser to read the notes and transcript and play the recording, no app needed.',
-          'By default, links open only for people signed in at your company. Set an expiry or stop sharing anytime; admins can see when each meeting was opened or downloaded. Sharing stays off until an admin turns it on, and shared meetings are stored encrypted and deleted when sharing stops or expires.',
-        ],
+        short: 'Share meetings with colleagues: they import them into Shiyin or read them in a browser.',
+        points: ['Only people signed in at your company can open them', 'Set an expiry or stop sharing any time', 'Every open and download is logged'],
+        docs: 'account',
+        more: 'More about the enterprise server',
       },
       {
         id: 'glossary',
         h2: 'Your company’s words, recognized by everyone',
-        ps: [
-          'Admins keep one glossary for the whole company: product names, clients, colleagues’ names, jargon. Paste in many at once.',
-          'Every employee’s Shiyin picks it up after signing in and uses it for transcription, transcript correction and meeting notes. Nobody has to add the words themselves.',
-        ],
+        short: 'Admins keep one glossary, and every Shiyin in the company picks it up.',
+        points: ['Paste in product and client names at once', 'Used for transcripts, corrections and notes', 'Nobody has to add terms one by one'],
+        docs: 'account',
+        more: 'More about the enterprise server',
       },
       {
         id: 'signin',
         h2: 'Sign in with company accounts',
-        ps: [
-          'Employees sign in with their Google Workspace account. Only your allowed domains get in, and accounts are created on first sign-in. Email and password sign-in works too: the server emails each employee a link to set their own password.',
-          'Once you disable a departed colleague’s Google account, they lose access to the server within 24 hours. Admins can also disable a person or sign out a single computer.',
-        ],
+        short: 'Employees sign in with their Google Workspace account.',
+        points: ['Only your allowed domains get in', 'Suspended accounts lose access within 24 hours', 'Email and password sign-in works too'],
+        docs: 'account',
+        more: 'More about the enterprise server',
       },
       {
         id: 'admin',
         h2: 'One console for everything',
-        ps: [
-          'The web console is organized by task: people and invitations, usage reports (exportable as CSV), GPU load, transcription and summarizer settings, and the audit log. The first time you open it, five steps walk you through setup.',
-          'Set per-person daily limits, a monthly company budget, alerts for unusual usage, and allow connections only from your office network or VPN. The audit log can’t be edited or deleted, and verification shows if anyone tampered with the database. The console is available in English and Chinese.',
-        ],
+        short: 'People, usage, settings and the audit log in one web console.',
+        points: ['Export usage reports as CSV', 'Per-person limits, monthly budgets, alerts', 'An audit log nobody can edit'],
+        docs: 'account',
+        more: 'More about the enterprise server',
       },
       {
         id: 'apps',
         h2: 'Employees keep using Shiyin',
-        ps: [
-          'Shiyin on Mac and Windows both sign in to your company server and work just like before: live transcripts, notes and meeting notes stay the same, while transcription and summaries run on the company server, so laptops don’t have to run those models and nobody needs their own API key.',
-          'Admins copy an invitation link from the console and send it to colleagues; one click opens the sign-in page in Shiyin. Or enter the company address under Settings → Account. Without signing in, Shiyin does everything on the employee’s own computer as usual.',
-        ],
+        short: 'Shiyin on Mac and Windows just signs in and works the same as always.',
+        points: ['No personal API keys needed', 'Sign in from an invite link', 'Works locally as before when signed out'],
+        docs: 'account',
+        more: 'More about the enterprise server',
       },
     ],
     steps: {
@@ -245,57 +247,58 @@ export const enterprise = {
     button: 'メールで問い合わせる',
     hero: {
       h1: '会社全体で拾音を。会議のデータは社外に出しません',
-      lead: '自社のマシンに拾音サーバーを設置します。社員はいつもどおり Mac や Windows の拾音を使い、録音は社内の GPU で文字起こしされ、会社が選んだモデルでまとめられます。同僚同士で会議を共有でき、管理者は管理画面でアカウントと利用量を管理できます。',
+      // 首屏的一兩句（docs/website.md §4.10），細節在指南的 account 那一頁
+      lead: '自社のマシンに拾音サーバーを設置。文字起こしも議事録も社内で完結し、同僚同士で会議を共有できます。',
       mail: (a) => `または ${a} まで直接メールでどうぞ`,
     },
     features: [
       {
         id: 'data',
         h2: '録音も文字起こしも社内に',
-        ps: [
-          'サーバーは自社の Linux マシンで動き、NVIDIA の GPU で話者を分けながら文字起こしします。中国語・英語は Breeze ASR 25 か Qwen3-ASR、日本語は Whisper large-v3-turbo を使い、GPU が複数あれば自動ですべて使います。録音は文字起こしが終わると削除され、結果も社員の PC に届いたら削除されます。',
-          '議事録をまとめるときは、文字起こしが会社の選んだモデルに送られます。社内で動かすモデル（vLLM、Ollama など）か、会社の OpenAI、Claude、Gemini の API です。サーバーは中継するだけで、内容を保存せず、ログにも残しません。声紋は社員の PC にだけ残ります。',
-        ],
+        short: '文字起こしは自社のマシンで。録音は文字起こし後に削除します。',
+        points: ['自社の NVIDIA GPU で文字起こし', '会社が選んだモデルで議事録を作成', '議事録の内容は中継するだけで、保存もログもしない'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
       },
       {
         id: 'share',
         h2: '会議を同僚と共有',
-        ps: [
-          '拾音で「Share」を押し、同僚のメールアドレスを入れるかリンクを作ります。受け取った人は自分の拾音に取り込むことも、ブラウザでサインインして議事録や文字起こしを読み、録音を聞くこともできます。拾音を入れていなくてもかまいません。',
-          'リンクは初期設定では社内でサインインした人だけが開けます。期限を決めたり、いつでも共有を止めたりでき、管理者は会議ごとに開かれた・ダウンロードされた記録を確認できます。共有は管理者がオンにするまで使えず、共有した会議は暗号化して保存され、共有を止めるか期限が切れると削除されます。',
-        ],
+        short: '同僚に会議を共有。拾音に取り込むか、ブラウザでそのまま見られます。',
+        points: ['開けるのは社内でログインした人だけ', '期限の設定やいつでも共有停止が可能', '開封とダウンロードはすべて記録'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
       },
       {
         id: 'glossary',
         h2: '社内の言葉を、全員の拾音が覚える',
-        ps: [
-          '会社全体の用語集を管理者が管理画面で管理します。製品名、顧客名、同僚の名前、専門用語など、まとめて貼り付けることもできます。',
-          '社員の拾音はサインインすると自動で取り込み、文字起こし、文字起こしの校正、議事録のまとめに使います。一人ずつ登録する必要はありません。',
-        ],
+        short: '管理者が用語集をひとつ管理すれば、社内の拾音に自動で反映。',
+        points: ['製品名や顧客名をまとめて貼り付け', '文字起こし・校正・議事録で参照', '一人ひとりが登録する必要なし'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
       },
       {
         id: 'signin',
         h2: '会社のアカウントでサインイン',
-        ps: [
-          '社員は会社の Google Workspace アカウントでサインインします。許可したドメインの人だけが入れて、初めてのサインインでアカウントが作られます。メールアドレスとパスワードでも使え、サーバーから届くメールで社員が自分でパスワードを設定します。',
-          '退職した人の Google アカウントを停止すると、遅くとも 24 時間以内にサーバーにも入れなくなります。管理者が特定の人を停止したり、特定の PC だけサインアウトさせたりもできます。',
-        ],
+        short: '社員は会社の Google Workspace アカウントでログイン。',
+        points: ['許可したドメインだけがログイン可能', '退職者の停止は 24 時間以内に反映', 'メールとパスワードでのログインも可'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
       },
       {
         id: 'admin',
         h2: 'ひとつの管理画面ですべて',
-        ps: [
-          '管理画面は作業ごとに分かれています。ユーザーと招待、利用量レポート（CSV で書き出し可）、GPU の負荷、文字起こしとまとめの設定、監査ログ。初めて開いたときは 5 つのステップで設定を案内します。',
-          '一人あたりの 1 日の上限、会社全体の月の予算、異常な利用の通知、社内ネットワークや VPN からだけ接続できるようにする設定も管理画面でできます。監査ログは削除・変更できず、データベースを直接書き換えても検証で分かります。管理画面は英語と中国語です。',
-        ],
+        short: 'アカウント、利用量、設定、監査ログをひとつの管理画面で。',
+        points: ['利用量レポートを CSV で書き出し', '個人の上限、月の予算、異常の通知', '改ざんできない監査ログ'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
       },
       {
         id: 'apps',
         h2: '社員はいつもどおり拾音を使うだけ',
-        ps: [
-          'Mac 版も Windows 版も会社のサーバーにサインインでき、使い方は変わりません。リアルタイムの文字起こし、メモ、議事録はそのままで、文字起こしとまとめを会社のサーバーが受け持つので、ノート PC でそのモデルを動かす必要も、自分の API キーも要りません。',
-          '管理者が管理画面から招待リンクをコピーして同僚に送れば、クリックひとつで拾音にサインイン画面が開きます。拾音の 設定 → Account で会社のアドレスを入れることもできます。サインインしなければ、拾音はこれまでどおり自分の PC ですべて処理します。',
-        ],
+        short: 'Mac・Windows の拾音はログインするだけ。使い方はいつもどおり。',
+        points: ['社員個人の API キーは不要', '招待リンクからすぐログイン', 'ログインしていなければ従来どおり手元で処理'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
       },
     ],
     steps: {
@@ -361,11 +364,15 @@ export function enterpriseBody(lang, { contact, escape }) {
   const address = `<a href="${escape(`mailto:${contact}`)}">${escape(contact)}</a>`;
   const button = `<a class="download" href="${mailto}">${t.button}</a>`;
   const art = (id) => ART[id](t.art, escape, t.alt[id]);
+  // 細節在指南的 account 那一頁（docs/website.md §19）；日文還沒有功能頁，連到英文
+  const docs = lang === 'zh' ? '/guides/account/' : '/en/guides/account/';
   // 第一段功能的圖放左邊，跟首屏（圖在右邊）錯開
   const features = t.features.map((f, i) => `<section class="split${i % 2 === 0 ? ' split-reverse' : ''}" id="${f.id}" data-reveal>
   <div class="split-text">
     <h2>${f.h2}</h2>
-${f.ps.map((p) => `    <p>${p}</p>`).join('\n')}
+    <p class="lead">${f.short}</p>
+    <ul class="points">${f.points.map((x) => `<li>${TICK}${x}</li>`).join('')}</ul>
+    <p class="more-link"><a href="${docs}"${lang === 'ja' ? ' hreflang="en"' : ''}>${f.more} →</a></p>
   </div>
   <div class="split-media">${art(f.id)}</div>
 </section>`).join('\n\n');
@@ -401,6 +408,8 @@ ${t.faq.items.map(([q, a]) => `  <details><summary>${q}</summary><p>${a}</p></de
   <p class="ent-mail">${address}</p>
 </section>`;
 }
+
+const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>';
 
 // ── 示意圖：inline SVG，顏色只用網站的 CSS 變數（淺色、深色自動跟著換），字跟著網頁的字體 ──
 // 之後換成真的後台截圖時，把 split-media 裡的 SVG 換成圖片就好

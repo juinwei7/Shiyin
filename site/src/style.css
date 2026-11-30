@@ -92,6 +92,14 @@ figcaption a { color: inherit; text-decoration: underline; }
 .split-text { max-width: 640px; margin: 0 auto; }
 .split p { margin-top: 12px; }
 .split ul { margin: 12px 0 0; padding-left: 1.2em; }
+/* 功能段落（§4.10）：一句話、打勾的三個重點、連到指南 */
+.split-text .lead { margin-top: 14px; font-size: 19px; line-height: 1.6; }
+.split .points { margin: 20px 0 0; padding: 0; list-style: none; }
+.split .points li { position: relative; padding-left: 28px; color: var(--muted); }
+.split .points li + li { margin-top: 8px; }
+.split .points svg { position: absolute; left: 0; top: .32em; color: var(--accent); }
+.split .more-link { margin-top: 22px; font-weight: 600; }
+.split .note { margin-top: 18px; }
 .split li + li { margin-top: 4px; }
 /* 隱私：留在 Mac、送到整理工具兩張卡 */
 .privacy-cards { display: grid; gap: 14px; }

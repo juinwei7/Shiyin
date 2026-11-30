@@ -185,8 +185,43 @@ export function guideSchema({ lang, site, guide, url }) {
   return jsonLd({ '@context': 'https://schema.org', '@graph': graph });
 }
 
+/** 指南裡功能、參考的頁面（docs/website.md §19）：TechArticle＋麵包屑 */
+export function docSchema({ lang, site, doc, url }) {
+  const c = content[lang];
+  const d = doc[lang];
+  return jsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'TechArticle',
+        '@id': `${url}#article`,
+        headline: plain(d.h1),
+        description: plain(d.description),
+        inLanguage: c.lang,
+        dateModified: doc.updated,
+        author: AUTHOR,
+        publisher: AUTHOR,
+        image: `${site}/${c.og}`,
+        mainEntityOfPage: url,
+        isPartOf: { '@id': `${site}/#website` },
+        about: { '@id': `${site}/#app` },
+      },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: c.appName, item: `${site}${ROUTES.home(lang)}` },
+          { '@type': 'ListItem', position: 2, name: c.guides.nav, item: `${site}${ROUTES.guides(lang)}` },
+          { '@type': 'ListItem', position: 3, name: plain(d.h1), item: url },
+        ],
+      },
+    ],
+  });
+}
+
 /** /llms.txt（llmstxt.org）：英文為主，附繁中摘要。功能有變要跟著改（docs/website.md §14.1） */
-export function llmsTxt({ site, latest, windows = null, guides = [] }) {
+export function llmsTxt({ site, latest, windows = null, guides = [], docs = [] }) {
+  // 指南裡功能、參考的頁面（§19）：英文那一頁
+  const docLinks = docs.map((d) => `- [${d.en.h1}](${site}/en/guides/${d.slug}/): ${plain(d.en.description)}`);
   const guideLinks = guides.filter((g) => g.en).map((g) => `- [${g.en.h1}](${site}/en/guides/${g.slug}/): ${plain(g.en.description)}`);
   const guideLinksZh = guides.filter((g) => g.zh && !g.en).map((g) => `- [${g.zh.h1}](${site}/guides/${g.slug}/): ${plain(g.zh.description)}`);
   const date = latest.date.slice(0, 10);
@@ -232,7 +267,7 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 - [Download the latest DMG](${site}/download)
 ${windowsPage}- [Source code on GitHub](${GITHUB})
 - [README (English)](${GITHUB}/blob/main/.github/README.md)
-${guideLinks.length || guideLinksZh.length ? `\n## Guides and comparisons\n\n${[...guideLinks, ...guideLinksZh].join('\n')}\n` : ''}
+${docLinks.length ? `\n## Documentation\n\n${docLinks.join('\n')}\n` : ''}${guideLinks.length || guideLinksZh.length ? `\n## Guides and comparisons\n\n${[...guideLinks, ...guideLinksZh].join('\n')}\n` : ''}
 ## 繁體中文摘要
 
 拾音是 Mac 上免費、開源（AGPL-3.0）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（錄音不上傳、可離線），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}
