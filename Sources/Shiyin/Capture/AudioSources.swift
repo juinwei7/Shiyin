@@ -109,7 +109,7 @@ final class StreamConverter {
 
 /// Core Audio 屬性的監聽（design §50.6）：用函式指標的 API。區塊版的在 Swift 裡拿不掉：`AudioObjectRemovePropertyListenerBlock`
 /// 回傳成功、通知照來（連同一個 `let` 常數也一樣，2026-11-30 實測），重新開始後舊裝置的監聽還在，會對已經換掉的裝置送「裝置變了」。
-/// 通知在 HAL 自己的執行緒上。註冊期間自己留著（HAL 拿著指向它的指標），`remove()` 才放掉
+/// 通知在 HAL 自己的執行緒上。註冊期間自己留著（HAL 拿著指向它的指標），`remove()` 之後才放掉
 final class PropertyListener {
     private let object: AudioObjectID
     private var address: AudioObjectPropertyAddress
@@ -134,7 +134,8 @@ final class PropertyListener {
         registered = false
         let context = Unmanaged.passUnretained(self)
         AudioObjectRemovePropertyListener(object, &address, Self.proc, context.toOpaque())
-        context.release()
+        // 拿掉的同時 HAL 的執行緒可能正在跑這個監聽：等一下才放掉，不然回呼跑到一半物件就沒了
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { context.release() }
     }
 
     private static let proc: AudioObjectPropertyListenerProc = { _, _, _, data in
@@ -148,8 +149,26 @@ final class PropertyListener {
 /// 都會讓它停下來，只能整個重開，麥克風一直關掉又打開（GitHub #8、#34、#37）。IO proc 在格式變了時照樣送資料：
 /// 聲道數照每次收到的 buffer、取樣率聽裝置的變化；只有裝置不在了、跟著的系統預設換了才要重新開始
 final class MicrophoneSource: MicrophoneInput {
-    var onSamples: (([Float]) -> Void)?
-    var onInterruption: (() -> Void)?
+    /// IO proc 和監聽的回呼只拿這個、不拿 MicrophoneSource 本身：回呼不會暫時留住它，`deinit` 不會跑在 IO 佇列或 HAL 的執行緒上
+    private final class Callbacks {
+        var onSamples: (([Float]) -> Void)?
+        var onInterruption: (() -> Void)?
+
+        func interrupted(_ reason: String) {
+            log.info("microphone interrupted: \(reason, privacy: .public)")
+            onInterruption?()
+        }
+    }
+
+    private let callbacks = Callbacks()
+    var onSamples: (([Float]) -> Void)? {
+        get { callbacks.onSamples }
+        set { callbacks.onSamples = newValue }
+    }
+    var onInterruption: (() -> Void)? {
+        get { callbacks.onInterruption }
+        set { callbacks.onInterruption = newValue }
+    }
     var deviceUID: String
     private(set) var current: AudioDevices.Device?
     private var deviceID = AudioObjectID(kAudioObjectUnknown)
@@ -174,33 +193,33 @@ final class MicrophoneSource: MicrophoneInput {
         guard let id = chosen ?? AudioDevices.defaultInputID(), let initial = Self.inputFormat(id) else { throw CaptureError.noInput }
         deviceID = id
         format.withLock { $0 = initial }
-        let shared = format
+        let (shared, callbacks) = (format, self.callbacks)
         let reader = InputReader()
-        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, id, queue) { [weak self] _, input, _, _, _ in
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, id, queue) { _, input, _, _, _ in
             guard let format = shared.withLock({ $0 }) else { return }
             let samples = reader.read(input, format: format)
-            if !samples.isEmpty { self?.onSamples?(samples) }
+            if !samples.isEmpty { callbacks.onSamples?(samples) }
         })
+        if let procID { Self.inputOnly(id, procID) }
         try check(AudioDeviceStart(id, procID))
         // 取樣率、聲道數變了（別的 app 開關語音處理時內建麥克風 1 聲道⇄3 聲道、在「音訊 MIDI 設定」改）：照新的格式解讀，不重新開始。
         // 裝置的通知可能比串流的格式早到，串流的也聽
-        listen(id, kAudioDevicePropertyNominalSampleRate) { [weak self] in self?.refreshFormat(id) }
-        listen(id, kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeInput) { [weak self] in self?.refreshFormat(id) }
+        let refresh = { Self.refreshFormat(id, into: shared) }
+        listen(id, kAudioDevicePropertyNominalSampleRate, refresh)
+        listen(id, kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeInput, refresh)
         let stream = Self.inputStream(id)
-        if let stream {
-            listen(stream, kAudioStreamPropertyVirtualFormat) { [weak self] in self?.refreshFormat(id) }
-        }
+        if let stream { listen(stream, kAudioStreamPropertyVirtualFormat, refresh) }
         // 裝置不在了、輸入的串流換了或沒了（藍牙耳機換回聽音樂的協定）：重新開始，接上現在的系統預設
-        listen(id, kAudioDevicePropertyDeviceIsAlive) { [weak self] in
-            if !AudioDevices.isAlive(id) { self?.interrupted("device \(id) gone") }
+        listen(id, kAudioDevicePropertyDeviceIsAlive) {
+            if !AudioDevices.isAlive(id) { callbacks.interrupted("device \(id) gone") }
         }
-        listen(id, kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput) { [weak self] in
-            if Self.inputStream(id) != stream { self?.interrupted("device \(id) input streams changed") }
+        listen(id, kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput) {
+            if Self.inputStream(id) != stream { callbacks.interrupted("device \(id) input streams changed") }
         }
         // 跟著系統預設時，預設的輸入換了（接上耳機、藍牙耳機切換）
         if chosen == nil {
-            listen(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice) { [weak self] in
-                if AudioDevices.defaultInputID() != id { self?.interrupted("default input changed from \(id)") }
+            listen(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice) {
+                if AudioDevices.defaultInputID() != id { callbacks.interrupted("default input changed from \(id)") }
             }
         }
         current = AudioDevices.device(id: id)
@@ -218,22 +237,18 @@ final class MicrophoneSource: MicrophoneInput {
         deviceID = AudioObjectID(kAudioObjectUnknown)
     }
 
-    private func interrupted(_ reason: String) {
-        log.info("microphone interrupted: \(reason, privacy: .public)")
-        onInterruption?()
-    }
-
     private func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
                         _ action: @escaping () -> Void) {
         if let listener = PropertyListener(object, selector, scope: scope, action: action) { listeners.append(listener) }
     }
 
     /// 格式跟正在用的不同就換掉
-    private func refreshFormat(_ id: AudioObjectID) {
-        guard let updated = Self.inputFormat(id) else { return }
+    private static func refreshFormat(_ id: AudioObjectID, into format: OSAllocatedUnfairLock<AudioStreamBasicDescription?>) {
+        guard let updated = inputFormat(id) else { return }
         let previous = format.withLock { (current: inout AudioStreamBasicDescription?) -> AudioStreamBasicDescription? in
             guard let old = current, old.mSampleRate != updated.mSampleRate || old.mChannelsPerFrame != updated.mChannelsPerFrame
-                    || old.mFormatFlags != updated.mFormatFlags else { return nil }
+                    || old.mFormatFlags != updated.mFormatFlags || old.mBitsPerChannel != updated.mBitsPerChannel
+                    || old.mBytesPerFrame != updated.mBytesPerFrame else { return nil }
             current = updated
             return old
         }
@@ -273,6 +288,26 @@ final class MicrophoneSource: MicrophoneInput {
         return asbd.mSampleRate > 0 ? asbd : nil
     }
 
+    /// 只收輸入：輸入輸出在同一個裝置上時（USB 耳機、藍牙耳機的通話模式），這個 IO proc 不用輸出那一端，不讓它跟著跑。
+    /// `kAudioDevicePropertyIOProcStreamUsage` 是不定長度的結構：前面是 IO proc 和串流數，後面每個串流一個開關
+    private static func inputOnly(_ id: AudioObjectID, _ proc: AudioDeviceIOProcID) {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyIOProcStreamUsage, mScope: kAudioObjectPropertyScopeOutput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(id, &address, 0, nil, &size) == noErr,
+              Int(size) >= MemoryLayout<AudioHardwareIOProcStreamUsage>.size else { return }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioHardwareIOProcStreamUsage>.alignment)
+        defer { raw.deallocate() }
+        let usage = raw.bindMemory(to: AudioHardwareIOProcStreamUsage.self, capacity: 1)
+        usage.pointee.mIOProc = unsafeBitCast(proc, to: UnsafeMutableRawPointer.self)
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, raw) == noErr, usage.pointee.mNumberStreams > 0,
+              let offset = MemoryLayout<AudioHardwareIOProcStreamUsage>.offset(of: \.mStreamIsOn) else { return }
+        let count = Int(usage.pointee.mNumberStreams)
+        raw.advanced(by: offset).bindMemory(to: UInt32.self, capacity: count).update(repeating: 0, count: count)
+        let status = AudioObjectSetPropertyData(id, &address, 0, nil, size, raw)
+        log.info("microphone: output streams off for device \(id) (\(count), status \(status))")
+    }
+
     private func check(_ status: OSStatus) throws {
         if status != noErr {
             stop()
@@ -282,11 +317,13 @@ final class MicrophoneSource: MicrophoneInput {
 }
 
 /// 把麥克風 IO proc 收到的 buffer 轉成 16 kHz 單聲道（只在麥克風的 IO 佇列上用）。聲道數照這次的 buffer：一個 buffer 是交錯的
-/// N 聲道，好幾個單聲道的 buffer 是不交錯的 N 聲道，好幾個多聲道的串流只用第一個。32 位元浮點（實際上都是）自己把聲道平均成單聲道：
-/// 超過 2 聲道時 AVAudioFormat 要另外給聲道配置，AVAudioConverter 的 downmix 也只輸出 0（別的 app 開語音處理時內建麥克風是 3 聲道）
+/// N 聲道；好幾個單聲道的 buffer（不交錯，或裝置有好幾個單聲道的輸入串流）都當成這支麥克風的聲道；好幾個多聲道的串流只用第一個。
+/// 32 位元浮點（實際上都是）自己混成單聲道：超過 2 聲道時 AVAudioFormat 要另外給聲道配置，AVAudioConverter 的 downmix 也只輸出 0
+/// （別的 app 開語音處理時內建麥克風是 3 聲道）
 private final class InputReader {
     private let converter = StreamConverter()
-    private var mono: AVAudioFormat?
+    /// 重複用的單聲道 buffer（IO 大約每 10 毫秒一次，不要每次配記憶體）；取樣率換了、不夠大才重配
+    private var mono: AVAudioPCMBuffer?
 
     func read(_ input: UnsafePointer<AudioBufferList>, format: AudioStreamBasicDescription) -> [Float] {
         let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
@@ -297,33 +334,50 @@ private final class InputReader {
         guard format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32 else {
             return readOther(buffers, channels: channels, format: format)
         }
-        let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / (separate ? 1 : channels)
-        if mono?.sampleRate != format.mSampleRate {
-            mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.mSampleRate, channels: 1, interleaved: false)
-        }
-        guard frames > 0, let mono, let buffer = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(frames)),
-              let out = buffer.floatChannelData?[0] else { return [] }
-        buffer.frameLength = AVAudioFrameCount(frames)
-        let scale = 1 / Float(channels)
+        // 每個聲道：資料的開頭和樣本之間的間隔（不交錯是各自的 buffer、間隔 1；交錯是同一個 buffer、間隔聲道數）
+        var sources: [(data: UnsafePointer<Float>, stride: Int)] = []
         if separate {
-            out.update(repeating: 0, count: frames)
-            for item in buffers {
-                guard let data = item.mData?.assumingMemoryBound(to: Float.self) else { continue }
-                for i in 0..<min(frames, Int(item.mDataByteSize) / MemoryLayout<Float>.size) { out[i] += data[i] * scale }
-            }
-        } else {
-            guard let data = first.mData?.assumingMemoryBound(to: Float.self) else { return [] }
-            if channels == 1 {
-                out.update(from: data, count: frames)
-            } else {
-                for i in 0..<frames {
-                    var sum: Float = 0
-                    for c in 0..<channels { sum += data[i * channels + c] }
-                    out[i] = sum * scale
-                }
-            }
+            for item in buffers { if let data = item.mData { sources.append((UnsafePointer(data.assumingMemoryBound(to: Float.self)), 1)) } }
+        } else if let data = first.mData {
+            let base = UnsafePointer(data.assumingMemoryBound(to: Float.self))
+            for c in 0..<channels { sources.append((base + c, channels)) }
+        }
+        let frames = buffers.map { Int($0.mDataByteSize) / MemoryLayout<Float>.size / (separate ? 1 : channels) }.min() ?? 0
+        guard frames > 0, !sources.isEmpty, let buffer = monoBuffer(rate: format.mSampleRate, frames: frames),
+              let out = buffer.floatChannelData?[0] else { return [] }
+        let used = sources.count > 2 ? louder(sources, frames: frames) : sources
+        let scale = 1 / Float(used.count)
+        out.update(repeating: 0, count: frames)
+        for source in used {
+            for i in 0..<frames { out[i] += source.data[i * source.stride] * scale }
         }
         return converter.convert(buffer)
+    }
+
+    /// 超過 2 聲道時只平均跟最大聲的聲道差 20 dB 以內的（能量是最大的 1/100 以上）：多輸入的錄音介面只有一個孔接麥克風時，
+    /// 不會被其他沒接的聲道稀釋；別的 app 開語音處理時內建麥克風的 3 個收音孔差不多大聲，照樣平均
+    private func louder(_ sources: [(data: UnsafePointer<Float>, stride: Int)], frames: Int) -> [(data: UnsafePointer<Float>, stride: Int)] {
+        var energy = [Float](repeating: 0, count: sources.count)
+        for (c, source) in sources.enumerated() {
+            for i in 0..<frames {
+                let v = source.data[i * source.stride]
+                energy[c] += v * v
+            }
+        }
+        guard let peak = energy.max(), peak > 0 else { return sources }
+        return sources.indices.filter { energy[$0] >= peak / 100 }.map { sources[$0] }
+    }
+
+    private func monoBuffer(rate: Double, frames: Int) -> AVAudioPCMBuffer? {
+        if let mono, mono.format.sampleRate == rate, Int(mono.frameCapacity) >= frames {
+            mono.frameLength = AVAudioFrameCount(frames)
+            return mono
+        }
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
+              let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(frames, 4096))) else { return nil }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        mono = buffer
+        return buffer
     }
 
     /// 整數格式（少見）：照串流的格式交給 AVAudioConverter，最多 2 聲道
