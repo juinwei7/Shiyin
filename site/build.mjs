@@ -13,8 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage } from './src/pages.mjs';
-import { DOCS, DOC_LANGS, docPath } from './src/docs.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage } from './src/pages.mjs';
+import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
 import { content, LANGS } from './src/content.mjs';
@@ -82,15 +82,23 @@ try {
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
-  // 指南（docs/website.md §14.2、§19）：教學文章、功能和參考的頁面、指南的首頁都用說明文件的版面，樣式另外一份
-  const docsCss = await readFile(path.join(here, 'src/docs.css'), 'utf8');
+  // 指南（docs/website.md §14.2、§19）：教學文章、主題的總覽、小頁、指南的首頁都用說明文件的版面；樣式另外一份，搜尋是另一個小 script
+  const searchJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/docs-search.ts'), 'utf8'));
+  await writeFile(path.join(out, 'docs-search.js'), searchJs);
+  const docs = {
+    css: await readFile(path.join(here, 'src/docs.css'), 'utf8'),
+    script: `/docs-search.js?v=${createHash('sha256').update(searchJs).digest('hex').slice(0, 10)}`,
+  };
   for (const guide of GUIDES) {
-    for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide, docsCss }));
+    for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide, docs }));
   }
-  for (const doc of DOCS) {
-    for (const lang of DOC_LANGS) await write(docPath(lang, doc.slug) + 'index.html', docPage({ lang, ...page, doc, docsCss }));
+  for (const topic of TOPICS) {
+    for (const lang of DOC_LANGS) {
+      await write(docPath(lang, topic.id) + 'index.html', topicPage({ lang, ...page, topic, docs }));
+      for (const p of topic.pages) await write(pagePath(lang, topic.id, p.slug) + 'index.html', docPage({ lang, ...page, topic, page: p, docs }));
+    }
   }
-  for (const lang of guidesLangs()) await write(ROUTES.guides(lang) + 'index.html', guidesIndexPage({ lang, ...page, docsCss }));
+  for (const lang of guidesLangs()) await write(ROUTES.guides(lang) + 'index.html', guidesIndexPage({ lang, ...page, docs }));
 
   // /download 永遠轉到最新版的 DMG，給 README、社群貼文用
   const dmg = releases[0].dmg.url;
@@ -100,7 +108,12 @@ try {
     + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join(''));
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date));
-  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES, docs: DOCS }));
+  // llms.txt 的說明文件：英文的主題總覽和小頁
+  const docLinks = TOPICS.flatMap((t) => [
+    { name: t.en.name, path: docPath('en', t.id), description: t.en.lead },
+    ...t.pages.map((p) => { const c = pageContent('en', t, p); return { name: `${t.en.name}: ${c.h1}`, path: pagePath('en', t.id, p.slug), description: c.desc }; }),
+  ]);
+  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES, docs: docLinks }));
   await write(`/${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
 
   console.log(`網站已產生：${path.relative(process.cwd(), out) || '.'}`);
@@ -152,7 +165,11 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
     ...entries(all('enterprise'), enterpriseUpdated),
     ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
-    ...DOCS.flatMap((d) => entries(Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, d.slug)])), d.updated)),
+    // 指南的主題總覽、小頁（§19）：中文、英文
+    ...TOPICS.flatMap((t) => [
+      ...entries(Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, t.id)])), t.pages.map((p) => pageContent('en', t, p).updated).sort().at(-1)),
+      ...t.pages.flatMap((p) => entries(Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, t.id, p.slug)])), pageContent('en', t, p).updated)),
+    ]),
     ...GUIDES.flatMap((g) => entries(Object.fromEntries(guideLangs(g).map((l) => [l, guidePath(l, g.slug)])), g.updated)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>

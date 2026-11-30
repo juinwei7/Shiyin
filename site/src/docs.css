@@ -1,25 +1,57 @@
-/* 指南的說明文件版面（docs/website.md §19）：左邊側欄、中間內容、右邊「這一頁」。只寫進指南的頁面，顏色只用 style.css 的變數 */
+/* 指南的說明文件版面（docs/website.md §19）：左邊有框線的面板（搜尋、照主題收合）、中間內容、右邊「這一頁」。
+   只寫進指南的頁面，顏色只用 style.css 的變數 */
 .docs { max-width: 1280px; margin: 0 auto; padding: 28px 20px 0; }
-.docs-side, .docs-toc { display: none; }
+.docs-panel, .docs-toc { display: none; }
+.docs-icon { flex: none; color: var(--muted); }
 
-/* 側欄：分組、目前這一頁淡底加青瓷色 */
-.docs-group + .docs-group { margin-top: 20px; }
-.docs-group-label { margin: 0 0 4px; padding: 0 10px; color: var(--muted); font-size: 13px; font-weight: 600; }
-.docs-group ul { margin: 0; padding: 0; list-style: none; }
-.docs-group a { display: block; padding: 5px 10px; border-radius: 8px; color: var(--text); font-size: 15px; line-height: 1.5; }
-.docs-group a:hover { background: var(--hover); text-decoration: none; }
-.docs-group a[aria-current="page"] { background: var(--soft); color: var(--accent); font-weight: 600; }
+/* 搜尋框：沒有 JavaScript 時藏著（hidden），docs-search.js 打開 */
+.docs-search { position: relative; }
+.docs-search[hidden] { display: none; }
+.docs-search input { width: 100%; height: 36px; padding: 0 12px 0 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg) no-repeat 11px 50% / 15px; color: var(--text); font: inherit; font-size: 14px; -webkit-appearance: none; appearance: none; }
+.docs-search input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%238E8E93' stroke-width='1.6' stroke-linecap='round' d='M7 12.2A5.2 5.2 0 1 0 7 1.8a5.2 5.2 0 0 0 0 10.4zM10.8 10.8l3.6 3.6'/%3E%3C/svg%3E"); }
+.docs-search input::placeholder { color: var(--muted); }
+.docs-search input:focus { outline: none; border-color: var(--muted); box-shadow: 0 0 0 3px var(--hover); }
+.docs-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.docs-results:empty { display: none; }
+.docs-results { margin-top: 8px; }
+.docs-results a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text); line-height: 1.45; }
+.docs-results a:hover, .docs-results a.active { background: var(--hover); text-decoration: none; }
+.docs-results strong { display: block; font-size: 14px; font-weight: 600; }
+.docs-results span { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; }
+.docs-results small { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 12.5px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.docs-results mark { background: none; color: var(--accent); font-weight: 600; }
+.docs-empty { margin: 0; padding: 8px 10px; color: var(--muted); font-size: 14px; }
+/* 打了字時面板只列結果，主題先收起來 */
+.searching .docs-topics { display: none; }
+
+/* 主題：<details> 收合，標題是總覽的連結，右邊小箭頭 */
+.docs-topics { margin-top: 14px; }
+.docs-topic + .docs-topic { margin-top: 2px; }
+.docs-topic summary { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.docs-topic summary::-webkit-details-marker { display: none; }
+.docs-topic summary:hover { background: var(--hover); }
+.docs-topic summary > a, .docs-topic summary > span { flex: 1; min-width: 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.45; }
+.docs-topic summary > a:hover { text-decoration: none; }
+.docs-topic summary > a[aria-current="page"] { color: var(--accent); }
+.docs-chev { flex: none; width: 7px; height: 7px; margin-right: 4px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease; }
+.docs-topic[open] .docs-chev { transform: translateY(-2px) rotate(45deg); }
+.docs-topic ul { margin: 2px 0 8px; padding: 0 0 0 27px; list-style: none; }
+.docs-topic li a { position: relative; display: block; padding: 4px 10px; border-radius: 7px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.docs-topic li a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+/* 目前這一頁：淡底、左邊一條青瓷線 */
+.docs-topic li a[aria-current="page"] { background: var(--soft); color: var(--text); font-weight: 600; }
+.docs-topic li a[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 1px; background: var(--accent); }
 .docs-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.6; vertical-align: 1px; }
 
-/* 手機：側欄收成內容上面的下拉（<details>，不用 JavaScript） */
+/* 手機：面板收成內容上面的下拉（<details>，不用 JavaScript），搜尋框在裡面 */
 .docs-menu { margin-bottom: 20px; border: 1px solid var(--line); border-radius: 12px; }
-.docs-menu summary { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
-.docs-menu summary::-webkit-details-marker { display: none; }
-.docs-menu summary::after { content: ''; align-self: center; margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
-.docs-menu[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.docs-menu > summary { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.docs-menu > summary::-webkit-details-marker { display: none; }
+.docs-menu > summary::after { content: ''; align-self: center; margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
+.docs-menu[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .docs-menu-label { flex: none; color: var(--muted); font-size: 13px; }
 .docs-menu-current { overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.docs-menu nav { padding: 12px 6px 14px; border-top: 1px solid var(--line); }
+.docs-menu-body { padding: 12px 10px; border-top: 1px solid var(--line); }
 
 /* 內容：字體沿用 style.css 的 .guide */
 .doc { min-width: 0; }
@@ -42,14 +74,31 @@
 .docs-pager a span { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 .docs-pager .next { grid-column: 2; text-align: right; }
 
-/* 指南的首頁：每一組的頁面卡片 */
-.docs-index .lead { max-width: 40em; }
-.guide ul.docs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+/* 主題的總覽：標題前面主題的圖示，小頁的卡片 */
+.docs-title { display: flex; align-items: center; gap: 12px; }
+.docs-title .docs-icon { width: 30px; height: 30px; color: var(--accent); }
+.guide ul.docs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
 .guide .docs-cards li + li { margin-top: 0; }
 .docs-cards a { display: block; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
 .docs-cards a:hover { background: var(--hover); text-decoration: none; }
 .docs-cards strong { display: block; font-size: 17px; font-weight: 600; }
 .docs-cards a > span { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; line-height: 1.6; }
+
+/* 指南的首頁：大的搜尋框、每個主題一張卡片 */
+.docs-index .lead { max-width: 40em; }
+.docs-search.big { margin-top: 24px; max-width: 640px; }
+.docs-search.big input { height: 48px; padding-left: 44px; border-radius: 12px; background-position: 15px 50%; background-size: 18px; font-size: 16px; }
+.docs-search.big .docs-results { position: absolute; left: 0; right: 0; top: 54px; z-index: 10; max-height: 60vh; overflow-y: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--menu); box-shadow: 0 16px 40px -16px rgba(0, 0, 0, .35); }
+.docs-topic-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 32px; }
+.docs-topic-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; }
+.guide .docs-topic-card h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; }
+.docs-topic-card h2 a { color: var(--text); }
+.docs-topic-card h2 .docs-icon { width: 20px; height: 20px; color: var(--accent); }
+.guide .docs-topic-card p { margin-top: 6px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+.guide .docs-topic-card ul { margin: 10px 0 0; padding: 0; list-style: none; }
+.guide .docs-topic-card li { margin: 0; }
+.docs-topic-card li a { display: block; padding: 3px 0; font-size: 15px; }
+.docs-topic-card li.more a { color: var(--muted); font-size: 14px; }
 
 /* 右邊「這一頁」 */
 .docs-toc p { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
@@ -58,20 +107,21 @@
 .docs-toc a:hover { color: var(--text); text-decoration: none; }
 
 @media (min-width: 960px) {
-  .docs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 40px; }
+  .docs { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 36px; }
   .docs-menu { display: none; }
-  .docs-side { display: block; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding-bottom: 24px; }
+  /* 左邊有框線的面板：跟著捲動，太高時自己捲 */
+  .docs-panel { display: block; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; padding: 14px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); scrollbar-width: thin; }
   .doc { max-width: 720px; }
-  .docs-index { max-width: 960px; }
+  .docs-index, .docs-overview { max-width: 960px; }
 }
 @media (min-width: 1240px) {
-  .docs { grid-template-columns: 220px minmax(0, 1fr) 200px; }
+  .docs.has-toc { grid-template-columns: 270px minmax(0, 1fr) 190px; }
   .docs-toc { display: block; position: sticky; top: 40px; }
-  .docs-index { grid-column: 2 / -1; }
   /* 有五欄以上的大表格（比較文章）：收掉「這一頁」，內文放寬，表格才不會擠成很高的列 */
+  .docs:has(.doc table th:nth-child(5)) { grid-template-columns: 270px minmax(0, 1fr); }
   .docs:has(.doc table th:nth-child(5)) .docs-toc { display: none; }
-  .docs:has(.doc table th:nth-child(5)) .doc { grid-column: 2 / -1; max-width: 960px; }
+  .docs:has(.doc table th:nth-child(5)) .doc { max-width: 960px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .doc .anchor { transition: none; }
+  .doc .anchor, .docs-chev { transition: none; }
 }
