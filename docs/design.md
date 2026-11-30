@@ -346,6 +346,8 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 
 ## 12. 發布（R10）
 
+> R140 起改用 Developer ID 簽章、公證（§112，D227）。下面是自簽的做法，Developer ID 版發布後改寫。
+
 - `scripts/make-signing-cert.sh`：建立一張自簽的程式簽章憑證「Shiyin Self-Signed」，只要做一次。放在獨立的鑰匙圈 `~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`（密碼在同一個資料夾），有效到 2036-10-12。codesign 只肯用受信任的憑證，本機要用的話加 `--trust`（要輸入登入密碼）；沒有信任時 `build-app.sh` 用 ad-hoc。用這張憑證簽章時 designated requirement 是 `identifier "com.weiwei.shiyin" and certificate leaf = H"75f7e2a8…"`，固定不變，TCC 權限在更新後才會保留（R10.7）。
   - 使用者的 Mac 不信任這張憑證：Gatekeeper 照樣擋（第一次要按「強制打開」），但簽章檢查（`codesign --verify`、app 內更新的 `SecStaticCodeCheckValidity`）不看信任，會通過。
   - 從 ad-hoc 換成這張憑證（2026-10-19 起 CI 用它簽）：ad-hoc 版的 designated requirement 只看 identifier，所以舊版可以用 app 內更新升到憑證版；升級之後就鎖定這張憑證，之後每一版都要用它簽，ad-hoc 或別的憑證簽的會被擋下。
@@ -4059,6 +4061,54 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 驗證：DEBUG 版接 `fake-llm-server.py`（回新格式的答案）看三段的畫面、點序號和來源；接真的整理工具（使用者的 Claude Code 帳號或 API，問過再用）問「上週要做啥」「寄信的機制最後怎麼決定的」各一次，看結論、重點、日期範圍；舊的問答照舊顯示。
 - 內容區的分段控制一律用 `QuietSegmentedPicker`（`Views/QuietSegmentedPicker.swift`）：系統的分段控制在視窗是前景時一定塗成 app 的強調色（青瓷綠）。用在問所有會議的範圍、紀錄的條列／心智圖／人物、逐字稿的原文／精簡、待確認的是／不是、引導的「你平常用哪個 AI？」。設定頁的照系統的樣子。
 
+## 112. Developer ID 簽章和公證（R140，D227）
+
+取代 §12 的自簽憑證。Windows 不變。
+
+### 112.1 帳號、憑證、金鑰
+
+- 個人的 Apple 開發者帳號（2026-11-30 買的），Team ID `TEAMID`（帳號啟用後填進這裡和 §112.3）。年費每年續；沒續時已經發布的版本照常打開（簽章有時間戳、公證過），但不能再簽新版、送公證。
+- 簽章用「Developer ID Application: <名字> (TEAMID)」，只有帳號持有人能建（Xcode → 設定 → 帳號 → 管理憑證 → ＋）。私鑰在作者的登入鑰匙圈，憑證有效 5 年；到期換新不影響已經裝好的 app 和權限（designated requirement 看 Team ID，不看哪一張憑證）。
+- 公證用 App Store Connect 的 API 金鑰（「使用者與存取權限 → 整合 → App Store Connect API」，角色 Developer），`.p8` 只能下載一次。作者的電腦用 `xcrun notarytool store-credentials shiyin-notary --key <p8> --key-id <id> --issuer <issuer>` 存進鑰匙圈，存好後 `.p8` 檔刪掉。
+- CI：repo secrets `SHIYIN_DEVID_P12`、`SHIYIN_DEVID_P12_PASSWORD`（`export-signing-cert.sh --devid` 匯出）、`SHIYIN_NOTARY_KEY`（`.p8` 的 base64）、`SHIYIN_NOTARY_KEY_ID`、`SHIYIN_NOTARY_ISSUER`。私鑰會離開電腦，放上去前要使用者同意（同 §12）。舊的 `SHIYIN_SIGNING_P12` 留到過渡版發布完。
+
+### 112.2 簽章、公證
+
+- `build-app.sh`：找得到 Developer ID 的身分（`security find-identity -v -p codesigning` 裡 `Developer ID Application:` 開頭、Team ID 對的那個）就用它，找不到照舊（自簽 → ad-hoc）。Developer ID 簽章一律 `--options runtime --timestamp`：先簽 `whisper.framework`、`llama.framework`，最後簽 app 並帶 `Resources/Shiyin.entitlements`。
+- entitlements 只有 `com.apple.security.device.audio-input`（Hardened Runtime 下用麥克風）。系統聲音（process tap）、螢幕截圖（ScreenCaptureKit）、語音辨識、提醒事項、通知只看 TCC 和 Info.plist 的說明文字；不開 JIT、不關 library validation（框架都是同一個身分簽的）。`AudioSources` 用 `dlopen` 讀系統的私有 `TCC.framework`（§51.1）：系統的 framework 不受 library validation 限制。claude、codex 這些 CLI 是另外的程序，不受影響。
+- DEBUG 跟正式版用同一個身分（現在也是），本機建置不送公證。
+- `make-dmg.sh`（有 Developer ID 時）：app 用 `ditto -c -k --keepParent` 壓成 zip → `notarytool submit --wait` → `stapler staple Shiyin.app` → 建 DMG → DMG 也用 Developer ID 簽 → 再送一次公證 → `stapler staple` DMG。app 和 DMG 都釘上，離線打開也不會被擋。公證沒過（`status` 不是 Accepted）就失敗、印出 `notarytool log`，不產生 `shiyin-update.json`；`shiyin-update.json` 的 sha256 是釘好之後的 DMG。
+- 公證的帳密：本機用 `--keychain-profile shiyin-notary`；CI 從 secrets 寫出暫存的 `.p8`，用 `--key`、`--key-id`、`--issuer`，跑完刪掉。
+- 驗證：`spctl -a -vv Shiyin.app` 顯示 `source=Notarized Developer ID`；`spctl -a -t open --context context:primary-signature -vv` DMG 通過；`xcrun stapler validate` 兩個都通過；`codesign -d --entitlements - Shiyin.app` 只有麥克風那一條。
+
+### 112.3 過渡版本（app 內更新）
+
+- 現在 `Updater.checkSignature` 要求新版符合目前 app 的 designated requirement（自簽憑證的 leaf hash，§12），Developer ID 簽的新版會被擋。
+- 過渡版（照舊用自簽憑證簽）：符合目前的 designated requirement，或符合寫死的 Developer ID 條件，都算通過。條件抄真的 Developer ID 版 `codesign -d -r-` 印出來的那條（`identifier "com.weiwei.shiyin" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = TEAMID`），用 `SecRequirementCreateWithString` 建。
+- Developer ID 版之後：自己的 designated requirement 就是上面那條，照舊檢查「符合目前的」，不用再寫死。§12 說的「憑證到期前先出過渡版」不再需要（換憑證 Team ID 不變）。
+- 時程：過渡版跟下一次發布一起出；匿名統計（usage_daily 的版本）大部分人升上去後（約兩週）再發 Developer ID 版。沒升到過渡版的人按「下載並更新」會看到「新版的簽章不符」（舊版的字，改不了），所以 Developer ID 版的發布說明第一條寫「從某某版以前更新請到官網下載一次」。
+- 驗證：DEBUG（自簽）用 `scripts/dev/make-update-fixtures.sh` 做 Developer ID 簽的假新版（版本號加大），`setupdateurl`／`checkupdate`／`installupdate`：Developer ID 的通過、裝好、重新打開；ad-hoc 和別的 Team ID 簽的被擋。
+
+### 112.4 鑰匙圈
+
+- 舊版存的項目（service `com.weiwei.shiyin.apikey`）的存取權限只信任自簽憑證。Developer ID 版讀的時候 macOS 跳出詢問（輸入登入密碼、按「永遠允許」），允許後之後不再問。照 §22.1，真的要用時才讀，不在啟動、打開設定頁時讀；按拒絕照舊是 `denied` 的訊息。
+- 但取代、刪除別的簽章存的項目不一定被允許（2026-11-30：5.5.0 刪不掉 11/3 存的 `enterpriseServer`，`set` 先刪再加 → `errSecDuplicateItem`）。所以 Developer ID 版改用新的 service `com.weiwei.shiyin.keys`：
+  - 讀：先找新的；沒有再讀舊的（會問一次），讀到就寫進新的、試著刪舊的（刪不掉就留著，之後不再讀）。
+  - 存：只寫新的，不會撞到舊的。刪除：刪新的，也試著刪舊的（拿掉的 key 不能又從舊的讀回來）。
+  - `exists`：新的或舊的有一個就算（只讀屬性，不會跳詢問）。
+  - 項目的標籤照舊「拾音 API key（帳號）」。Windows 的認證管理員照舊（`com.weiwei.shiyin.apikey/<帳號>`）。
+- 驗證：自簽的 DEBUG 加 `-debugRealKeychain YES` 存一個測試用的帳號（`devidMigrationTest`，不碰使用者的 key），換成 Developer ID 簽的 DEBUG 讀：跳一次詢問（使用者在電腦前按）、讀到、新的 service 有這一筆；再存一次不會出現「已經有舊的 key」；重開不再問。測完刪掉兩個測試項目。
+
+### 112.5 權限
+
+- TCC 用 designated requirement 認 app：換成 Developer ID 後，麥克風、錄製系統音訊、螢幕錄製、語音辨識、提醒事項都會再問一次（通知看 bundle id，不受影響）。系統設定裡舊簽章的紀錄留著，不影響、不去清。
+- Developer ID 版第一次打開時（完成過引導、`developerIDNoticeShown` 沒記過），主視窗下方常駐的提示（同更新下載進度的位置）顯示一次：「拾音改用 Apple 認證的簽章，macOS 會再問一次麥克風、錄製系統音訊等權限，按「允許」就好。」按「知道了」或開始錄音時收起並記下。新的使用者走引導，不顯示。
+
+### 112.6 安裝說明、官網
+
+- 安裝說明（`scripts/install-guide*.html` → DMG 裡的 PDF）只剩「拖進『應用程式』」，拿掉「第一次打開被擋」「強制打開」「xattr」。官網的安裝段落先改 website.md 再改頁面。
+- Developer ID 版發布後，§12 的簽章那幾段、本檔開頭表格的「簽章」那一列改寫成現在的樣子。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4231,3 +4281,4 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 | D224 | 問會議的回答改成結構化的 answer＋points＋citations（§111） | 照舊一段文字、畫面去解析列點：模型的寫法不一定（有時候「1.」、有時候「•」、會議編號的寫法也不同），解析常常出錯，序號也對不上來源；讓模型自己分段、用序號指到來源最穩 |
 | D225 | 用 email 寄出由使用者自己的郵件 app 寄，拾音只做附件、開新郵件（§99.4、R125.11；2026-11-29 使用者選的） | 企業伺服器代寄給外部的人：可以留稽核、管理者管得到，但沒有公司伺服器的人用不到（使用者要的是給沒有公司系統的人）。拾音自己用 SMTP 寄：要使用者填郵件伺服器和密碼，寄出去的信也不在自己郵件 app 的寄件備份裡。`mailto:`：不能帶附件 |
 | D226 | 授權從 MIT 改成 GNU AGPL-3.0（§12.1、R13.4；2026-11-30 使用者要求） | 照舊 MIT：任何人都能拿去改成不開源的產品、包成服務賣；GPL-3.0：別人改了之後只透過網路提供服務（不散布程式）就不用公開，AGPL 連這種情況也要公開。已經發布的 5.5.0（含）以前照舊是 MIT（發出去的授權收不回來）；外部貢獻者的提交是 MIT，可以併進 AGPL 的程式裡 |
+| D227 | Mac 改用 Developer ID 簽章、公證，先出過渡版本，鑰匙圈換新的 service（§112、R140；2026-11-30 使用者買了個人的開發者帳號） | 照舊自簽：每個新使用者第一次打開都被擋，要到系統設定按「強制打開」（macOS 15 起不能右鍵開啟）；上 Mac App Store：要開沙盒，外部的 claude、codex CLI 跑不了；直接換、不出過渡版：舊版的 app 內更新全部失敗；鑰匙圈沿用同一個 service：取代不了別的簽章存的項目時，要使用者自己到鑰匙圈存取刪（2026-11-30 重新登入公司的伺服器時遇到）；組織帳號：要公司登記和鄧白氏編號，拾音不是公司的產品 |
