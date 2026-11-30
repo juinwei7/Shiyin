@@ -30,8 +30,9 @@
 /* 日文用 Hiragino，不然漢字會套到蘋方的中文字形 */
 :lang(ja) { font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", Meiryo, sans-serif; }
 * { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
+/* 固定的頁首擋住錨點的上緣：跳到 #download 這類錨點時留出頁首的高度；整條色帶伸到畫面外，橫向裁掉 */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 84px; }
+body { margin: 0; overflow-x: clip; background: var(--bg); color: var(--text); font: 17px/1.75 var(--font); -webkit-font-smoothing: antialiased; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
@@ -41,7 +42,18 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .wide { max-width: 1000px; margin: 0 auto; padding: 0 20px; }
 
 /* 頁首 */
-.top { display: flex; align-items: center; gap: 24px; max-width: 1000px; margin: 0 auto; padding: 18px 20px; font-size: 15px; }
+.top { display: flex; align-items: center; gap: 24px; max-width: 1000px; margin: 0 auto; padding: 12px 20px; font-size: 15px; }
+/* 頁首（§4.12）：固定在上方、半透明；捲動後加一條細線（motion.js 加 scrolled） */
+.site-head { position: sticky; top: 0; z-index: 40; border-bottom: 1px solid transparent; background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: saturate(180%) blur(18px); backdrop-filter: saturate(180%) blur(18px); transition: border-color .2s ease, background-color .2s ease; }
+.site-head.scrolled { border-bottom-color: var(--line); background: color-mix(in srgb, var(--bg) 90%, transparent); }
+.head-download { flex: none; padding: 6px 16px; border-radius: 980px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
+.head-download:hover { text-decoration: none; filter: brightness(1.08); }
+/* 頂部公告列（§4.12） */
+.announce { position: relative; padding: 8px 48px; background: var(--soft); font-size: 14px; text-align: center; }
+.announce a { color: var(--text); }
+.announce a span { color: var(--accent); }
+.announce-close { position: absolute; right: 12px; top: 50%; width: 28px; height: 28px; margin-top: -14px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
+.announce-close:hover { background: var(--hover); color: var(--text); }
 .top .home { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
 .top .home:hover { text-decoration: none; }
 .top .home img { width: 26px; height: 26px; }
@@ -62,11 +74,11 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 /* 第一屏：圖示、一句話、下載 */
 .intro { text-align: center; padding: 56px 20px 36px; }
 .intro img { width: 96px; height: 96px; }
-.intro h1 { margin-top: 18px; font-size: 40px; line-height: 1.3; font-weight: 700; }
+.intro h1 { margin-top: 18px; color: var(--accent); font-size: 16px; line-height: 1.5; font-weight: 600; letter-spacing: .02em; }
+.intro .slogan { margin-top: 10px; color: var(--text); font-size: 48px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
 .intro p { margin: 14px auto 0; max-width: 34em; color: var(--muted); font-size: 19px; }
 .intro .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
 .intro small { display: block; margin-top: 12px; color: var(--muted); font-size: 14px; }
-.intro small.stats { margin-top: 4px; }
 /* 在 GitHub 點星（docs/website.md §12）：次要按鈕，星星數當社會證明 */
 .star { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 980px; background: var(--bg); color: var(--text); font-weight: 600; white-space: nowrap; }
 .star:hover { text-decoration: none; background: var(--hover); }
@@ -169,7 +181,7 @@ figcaption a { color: inherit; text-decoration: underline; }
 .split-hero small { display: block; margin-top: 12px; color: var(--muted); font-size: 14px; }
 .art { display: block; width: 100%; height: auto; }
 /* 日文沒有空白、標點少，不能只在標點斷行：照片語斷（Chrome），其他瀏覽器照一般斷行 */
-:lang(ja) .split-hero h1, :lang(ja) .split-text h2, :lang(ja) .intro h1 { word-break: auto-phrase; }
+:lang(ja) .split-hero h1, :lang(ja) .split-text h2, :lang(ja) .intro .slogan { word-break: auto-phrase; }
 .ent-steps .steps-list { margin: 20px 0 0; padding: 0; list-style: none; counter-reset: step; }
 .ent-steps .steps-list li { position: relative; padding: 0 0 0 48px; counter-increment: step; }
 .ent-steps .steps-list li + li { margin-top: 20px; }
@@ -248,9 +260,6 @@ figcaption a { color: inherit; text-decoration: underline; }
 }
 /* Windows 版（docs/website.md §16）：有 Windows 版的 release 才出現 */
 .intro .also a { color: var(--accent); }
-.on-windows { max-width: 1000px; margin: 0 auto; padding: 0 20px; text-align: center; }
-.on-windows a { display: inline-block; margin-top: 8px; padding: 6px 16px; border-radius: 980px; background: var(--soft); font-size: 15px; font-weight: 600; }
-.on-windows a:hover { text-decoration: none; background: var(--hover); }
 /* 首頁下載區的 Windows 卡片 */
 .arm { margin-top: 12px; font-size: 15px; }
 /* Windows 頁：電腦效能（需求表下面） */
@@ -342,16 +351,34 @@ figcaption a { color: inherit; text-decoration: underline; }
 .missing p { margin-top: 10px; color: var(--muted); }
 .missing .links { display: flex; justify-content: center; gap: 24px; margin-top: 20px; }
 
-footer { margin-top: 96px; padding: 28px 0 48px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-footer .wide { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+/* 頁尾（§4.12）：品牌和產品、資源、關於、語言四欄，最下面版權 */
+footer { margin-top: 120px; border-top: 1px solid var(--line); background: var(--soft); color: var(--muted); font-size: 14px; }
+.foot { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; max-width: 1280px; margin: 0 auto; padding: 48px 20px 28px; }
+.foot-brand { grid-column: 1 / -1; }
+.foot-brand .home { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 16px; font-weight: 600; }
+.foot-brand .home:hover { text-decoration: none; }
+.foot-brand p { margin-top: 8px; max-width: 22em; }
+.foot h2 { margin: 0 0 10px; color: var(--text); font-size: 14px; font-weight: 600; }
+.foot ul { margin: 0; padding: 0; list-style: none; }
+.foot li + li { margin-top: 6px; }
 footer a { color: var(--muted); }
+footer a:hover { color: var(--text); text-decoration: none; }
+.foot [aria-current] { color: var(--text); }
+.foot-copy { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; border-top: 1px solid var(--line); }
+@media (min-width: 960px) {
+  .foot { grid-template-columns: 1.6fr repeat(4, minmax(0, 1fr)); }
+  .foot-brand { grid-column: auto; }
+}
 
 @media (max-width: 640px) {
   .top { gap: 18px; }
   .star-ask { flex-direction: column; align-items: flex-start; }
   .top nav a.sub { display: none; }
+  .top { gap: 12px; }
+  .top .lang { margin-left: auto; }
+  .announce { padding: 8px 40px 8px 16px; text-align: left; }
+  .intro .slogan { font-size: 32px; }
   .intro { padding-top: 36px; }
-  .intro h1 { font-size: 30px; }
   .intro p { font-size: 17px; }
   .intro p br { display: none; }
   .two { grid-template-columns: 1fr; gap: 16px; }
@@ -402,4 +429,44 @@ footer a { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .rail button i, .rail button span { transition: none; }
 }
+
+/* 段落小標籤（§4.12） */
+.eyebrow { margin: 0 0 8px; color: var(--accent); font-size: 14px; font-weight: 600; letter-spacing: .04em; }
+.split .eyebrow { margin-top: 0; }
+/* 整條淡灰的色帶（§4.12）：背景伸到整個畫面寬；色帶裡的卡片、動畫面板換成白底 */
+.band { position: relative; isolation: isolate; margin-top: 56px; padding-bottom: 56px; }
+.band::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: var(--soft); }
+.band .scene, .band .platform, .band .gk { background: var(--bg); }
+.dl.band { padding-bottom: 0; }
+.dl.band + .split.band { margin-top: 0; }
+@media (min-width: 960px) {
+  .band { margin-top: 120px; padding-bottom: 120px; }
+}
+/* 數據列（§4.12） */
+.numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; max-width: 1000px; margin: 48px auto 0; padding: 28px 20px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: center; }
+.numbers b { display: block; font-size: 34px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.numbers span { color: var(--muted); font-size: 14px; }
+@media (min-width: 960px) {
+  .numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 1240px; margin-top: 72px; }
+}
+/* 功能總覽「還有這些」（§4.12） */
+.more-grid { max-width: 1000px; margin: 0 auto; padding: 72px 20px 0; }
+.more-grid .lead { margin-top: 10px; color: var(--muted); font-size: 18px; }
+.more-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 14px; margin-top: 28px; }
+.more-card { display: block; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); color: var(--text); transition: background-color .2s ease, border-color .2s ease; }
+.more-card:hover { text-decoration: none; border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.more-card svg { color: var(--accent); }
+.more-card h3 { margin-top: 10px; font-size: 16px; font-weight: 600; }
+.more-card p { margin-top: 4px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
+@media (min-width: 960px) {
+  .more-grid { max-width: 1280px; padding-top: 120px; }
+  .more-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+}
+
+/* 隱私權政策、使用條款（§4.12）：用指南文章的字體（.guide），上面一個段落小目錄 */
+.legal-page { padding-top: 48px; }
+.legal .meta { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.legal-toc { margin-top: 24px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; }
+.legal-toc ol, .legal-toc ul { margin: 6px 0 0; padding-left: 1.3em; }
+.legal-toc li + li { margin-top: 2px; }
 

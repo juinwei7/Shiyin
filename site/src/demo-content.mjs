@@ -206,7 +206,7 @@ const zh = {
   chapters: ['錄音', '草稿', '正式版', '待確認', '提問'],
   captions: [
     '按「錄音」就開始。逐字稿邊講邊出現，Zoom、Meet 裡對方的聲音也錄得到；筆記每換一行，會自動記下當時的錄音時間。',
-    '停止後，馬上用錄音中的即時逐字稿整理出草稿：摘要、決議和待辦。整理用你選的 Claude、ChatGPT 或 Gemini，送出去的只有文字。',
+    '停止後，馬上用錄音中的即時逐字稿整理出草稿：摘要、決議和待辦。整理用你選的 Claude、ChatGPT 或 Gemini，錄音檔不會送出去。',
     '同時在 Mac 上用 Breeze ASR 25 重新轉錄、分出說話者，錄音不上傳。認得的聲音自動帶入名字，其他人從對話猜，你按「套用」才改。',
     '沒把握的人名、日期會先問你。回答完，再依你的答案修正會議紀錄。',
     '對這場會議直接提問，回答附上時間點。點一下就從那裡播，逐字稿會標出正在播的那一段。',
@@ -263,7 +263,7 @@ const en = {
   chapters: ['Record', 'Draft', 'Final', 'Confirm', 'Ask'],
   captions: [
     'Press Record and the transcript appears as people talk, including the other side of a Zoom or Meet call. Each new line in your notes gets the current recording time.',
-    'Stop, and a draft is ready right away: the summarizer you choose, Claude, ChatGPT or Gemini, writes it from the live transcript. Only text is sent.',
+    'Stop, and a draft is ready right away: the summarizer you choose, Claude, ChatGPT or Gemini, writes it from the live transcript. Your recording is never sent.',
     'Meanwhile your Mac transcribes it again with Breeze ASR 25, uploading nothing. Voices it knows get their names; others are guessed from the conversation, and change only when you apply them.',
     'Names and dates it isn’t sure about become questions. Answer them, and the notes are revised to match.',
     'Ask the meeting a question, and the answer comes with timestamps. Click one to play from there, and the transcript highlights the part that’s playing.',
@@ -321,7 +321,7 @@ const ja = {
   chapters: ['録音', '下書き', '正式版', '確認', '質問'],
   captions: [
     '「Record」を押せば録音開始。話しているそばから文字起こしが表示され、Zoom や Meet の相手の声も録音できます。メモは改行するたびに録音時間が付きます。',
-    '止めるとすぐ、録音中の文字起こしから下書きができます。まとめるのは選んだ要約ツール（Claude、ChatGPT、Gemini）で、送られるのはテキストだけです。',
+    '止めるとすぐ、録音中の文字起こしから下書きができます。まとめるのは選んだ要約ツール（Claude、ChatGPT、Gemini）で、録音ファイルは送られません。',
     '同時に Mac の中で Whisper を使って文字起こしし直します。録音はアップロードされません。聞き覚えのある声には名前が入り、ほかの人は会話から推測して「Apply」で反映します。',
     '自信のない名前や日付は質問になります。答えると、その内容で議事録が直されます。',
     '会議に質問すると、答えにタイムスタンプが付きます。クリックするとそこから再生され、文字起こしでは再生中の段落がハイライトされます。',

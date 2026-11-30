@@ -1,0 +1,52 @@
+/* 使用情境分頁（docs/website.md §4.12）：radio 做的分頁，卡片疊在同一格（高度是最高的那張），只寫進首頁 */
+.uc { max-width: 1000px; margin: 0 auto; padding: 72px 20px 0; }
+.uc-text { max-width: 640px; margin: 0 auto; text-align: center; }
+.uc-text h2 { margin-top: 6px; }
+.uc-lead { margin-top: 12px; color: var(--muted); font-size: 17px; text-wrap: pretty; }
+
+/* 分頁：灰底圓角的分段，選到的那格白底；radio 本身藏起來但留著（鍵盤左右鍵可以換） */
+.uc-tabs { position: relative; margin-top: 28px; }
+.uc-r { position: absolute; opacity: 0; pointer-events: none; }
+.uc-bar { display: flex; width: max-content; max-width: 100%; margin: 0 auto; padding: 4px; gap: 2px; overflow-x: auto; border-radius: 12px; background: var(--soft); scrollbar-width: none; }
+.uc-bar::-webkit-scrollbar { display: none; }
+.uc-bar label { flex: none; padding: 6px 16px; border-radius: 9px; color: var(--muted); font-size: 15px; white-space: nowrap; cursor: pointer; transition: background .15s, color .15s, box-shadow .15s; }
+.uc-bar label:hover { color: var(--text); }
+.uc-r0:checked ~ .uc-bar .uc-l0, .uc-r1:checked ~ .uc-bar .uc-l1, .uc-r2:checked ~ .uc-bar .uc-l2, .uc-r3:checked ~ .uc-bar .uc-l3 { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.uc-r0:focus-visible ~ .uc-bar .uc-l0, .uc-r1:focus-visible ~ .uc-bar .uc-l1, .uc-r2:focus-visible ~ .uc-bar .uc-l2, .uc-r3:focus-visible ~ .uc-bar .uc-l3 { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* 卡片：疊在同一格，沒選到的藏起來（讀螢幕也略過） */
+.uc-cards { display: grid; max-width: 760px; margin: 20px auto 0; }
+.uc-card { grid-area: 1 / 1; padding: 22px 26px 24px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); box-shadow: 0 18px 40px -26px rgba(0, 0, 0, .35); visibility: hidden; opacity: 0; transition: opacity .25s ease, visibility .25s; }
+.uc-r0:checked ~ .uc-cards .uc-c0, .uc-r1:checked ~ .uc-cards .uc-c1, .uc-r2:checked ~ .uc-cards .uc-c2, .uc-r3:checked ~ .uc-cards .uc-c3 { visibility: visible; opacity: 1; }
+.uc-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.uc-chip { padding: 1px 9px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); font-size: 12.5px; font-weight: 600; }
+.uc-head h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; }
+.uc-head h3 svg { flex: none; color: var(--muted); }
+.uc-meta { margin-left: auto; color: var(--muted); font-size: 13px; }
+.uc-sec { margin-top: 14px; }
+.uc-sec h4 { margin: 0; color: var(--muted); font-size: 13px; font-weight: 600; }
+.uc-items { margin: 4px 0 0; padding: 0; list-style: none; }
+.uc-items li { display: flex; gap: 10px; font-size: 15px; line-height: 1.65; }
+.uc-items li + li { margin-top: 3px; }
+.uc-time { flex: none; width: 42px; padding-top: 1px; color: var(--accent); font-size: 13px; font-variant-numeric: tabular-nums; }
+.uc-items b { font-weight: 600; }
+.uc-todos { margin-top: 4px; }
+.uc-todo { display: grid; grid-template-columns: 4.5em 1fr auto; gap: 10px; padding: 3px 0; font-size: 15px; }
+.uc-todo b { font-weight: 600; }
+.uc-todo em { color: var(--muted); font-style: normal; font-size: 14px; font-variant-numeric: tabular-nums; }
+
+@media (min-width: 960px) {
+  .uc { max-width: 1280px; padding-top: 120px; }
+}
+@media (max-width: 640px) {
+  .uc { padding-top: 56px; }
+  /* 分頁排成兩排兩格，不用左右滑 */
+  .uc-bar { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .uc-bar label { text-align: center; }
+  .uc-card { padding: 18px 16px 20px; }
+  .uc-meta { margin-left: 0; width: 100%; }
+  .uc-time { width: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .uc-card, .uc-bar label { transition: none; }
+}

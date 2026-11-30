@@ -1,0 +1,47 @@
+/* 方案頁（docs/website.md §4.12）：兩張方案卡、功能對照表；只寫進方案頁 */
+.pr-hero { padding-top: 56px; text-align: center; }
+.pr-hero h1 { font-size: 40px; line-height: 1.3; font-weight: 700; }
+.pr-hero .lead { max-width: 32em; margin: 14px auto 0; color: var(--muted); font-size: 19px; text-wrap: balance; }
+
+.pr-plans { display: grid; gap: 16px; max-width: 1000px; margin: 0 auto; padding: 40px 20px 0; }
+.pr-plan { display: flex; flex-direction: column; padding: 28px 28px 30px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.pr-enterprise { background: var(--soft); }
+.pr-name { font-size: 18px; font-weight: 600; }
+.pr-price { margin-top: 6px; font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
+.pr-note { margin-top: 6px; color: var(--muted); font-size: 15px; }
+.pr-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 22px; }
+.pr-more { font-size: 15px; font-weight: 600; }
+.pr-intro { margin-top: 24px; font-size: 15px; font-weight: 600; }
+.pr-list { margin: 14px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.pr-intro + .pr-list { margin-top: 10px; padding-top: 0; border-top: 0; }
+.pr-list li { position: relative; padding-left: 28px; font-size: 15.5px; }
+.pr-list li + li { margin-top: 9px; }
+.pr-list svg { position: absolute; left: 0; top: .3em; color: var(--accent); }
+
+.pr-compare { max-width: 1000px; margin: 0 auto; padding: 88px 20px 0; }
+.pr-compare h2 { text-align: center; }
+.pr-table { margin-top: 24px; overflow-x: auto; }
+.pr-compare table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 15.5px; }
+.pr-compare th, .pr-compare td { padding: 13px 12px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.pr-compare thead th { color: var(--muted); font-size: 14px; font-weight: 600; }
+.pr-compare th[scope="row"], .pr-compare thead th:first-child { text-align: left; font-weight: 400; }
+.pr-compare th[scope="row"] { padding-left: 0; }
+.pr-compare thead th:first-child { padding-left: 0; }
+.pr-compare td { width: 26%; color: var(--muted); font-size: 14.5px; }
+.pr-compare td.pr-yes svg { color: var(--accent); vertical-align: middle; }
+.pr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (min-width: 760px) {
+  .pr-plans { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .pr-hero { padding-top: 36px; }
+  .pr-hero h1 { font-size: 30px; }
+  .pr-hero .lead { font-size: 17px; }
+  .pr-plan { padding: 22px 20px 24px; }
+  .pr-compare { padding-top: 64px; }
+  /* 手機上三欄擠得下，不用左右滑 */
+  .pr-compare table { min-width: 0; font-size: 14px; }
+  .pr-compare th, .pr-compare td { padding: 11px 6px; }
+  .pr-compare td { width: 24%; font-size: 13px; }
+}

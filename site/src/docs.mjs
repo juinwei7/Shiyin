@@ -110,7 +110,7 @@ export const DOCS = [
           '<strong>整理工具</strong>：選要用哪個 AI 整理會議紀錄（見下一段）。',
           '<strong>準備好了</strong>：轉錄模型（約 1.7 GB）在背景下載，下載好之前先用 macOS 內建辨識轉錄。按「開始使用」會打開使用說明。',
         ]) + '<p>想再看一次引導：設定 → 一般 →「重新顯示首次使用引導」。</p>' },
-        { id: 'summarizer', h2: '選整理工具', body: `<p>會議紀錄由你選的 AI 整理。送出去的只有文字（逐字稿、筆記、詞彙表），錄音檔不會送出。</p>` + table(['整理工具', '費用', '要準備的'], [
+        { id: 'summarizer', h2: '選整理工具', body: `<p>會議紀錄由你選的 AI 整理。送出去的是文字（逐字稿、筆記、詞彙表），錄音中有截圖時截圖也會一起送；錄音檔不會送出。</p>` + table(['整理工具', '費用', '要準備的'], [
           ['Claude Code', '用你的 Claude 訂閱', '安裝並登入 Claude Code（只有 Claude 桌面版的話，引導會給安裝指令）'],
           ['Codex', '用你的 ChatGPT 訂閱', '安裝並登入 Codex；只裝了 ChatGPT（Codex）桌面版也可以，拾音會用它附的 codex'],
           ['Antigravity', '用你的 Google 帳號（每週有用量額度）', '安裝並登入 agy CLI'],
@@ -147,7 +147,7 @@ export const DOCS = [
           '<strong>Summarizer</strong>: choose the AI that writes your meeting notes (see below).',
           '<strong>Ready</strong>: the transcription model (about 1.7 GB) downloads in the background; until it’s ready, Shiyin transcribes with macOS’s built-in recognition. Get Started opens the in-app guide.',
         ]) + '<p>To see the guide again: Settings → General → Show Welcome Guide Again.</p>' },
-        { id: 'summarizer', h2: 'Choosing a summarizer', body: `<p>Meeting notes are written by the AI you choose. Only text is sent (the transcript, your notes and the glossary), never the recording.</p>` + table(['Summarizer', 'Cost', 'What you need'], [
+        { id: 'summarizer', h2: 'Choosing a summarizer', body: `<p>Meeting notes are written by the AI you choose. What’s sent is text (the transcript, your notes and the glossary), plus any screenshots you took during the meeting; the recording is never sent.</p>` + table(['Summarizer', 'Cost', 'What you need'], [
           ['Claude Code', 'Your Claude subscription', 'Claude Code installed and signed in (if you only have the Claude desktop app, the guide gives you the install command)'],
           ['Codex', 'Your ChatGPT subscription', 'Codex installed and signed in; the ChatGPT (Codex) desktop app alone works too, as Shiyin uses the codex that comes with it'],
           ['Antigravity', 'Your Google account (weekly usage limits)', 'The agy CLI installed and signed in'],
@@ -393,7 +393,7 @@ export const DOCS = [
           '已經整理好的會議加了文件，按「重新整理會議紀錄」。',
         ]) + win('zh', '掃描的 PDF 和照片用 Windows 的文字辨識，要有會議語言的辨識（設定 → 時間與語言 → 語言與地區）。') },
         { id: 'reminders', h2: '待辦加到提醒事項', body: `<p>在紀錄的「待辦」右邊按「加到提醒事項」，會加進 macOS「提醒事項」的「拾音」列表；期限是日期的會設成到期日，點提醒裡的連結就回到這場會議的那個時間點。加過的不會重複加，在提醒事項裡完成的，紀錄裡那一條會打勾。</p>` + win('zh', 'Windows 版沒有這個功能。') },
-        { id: 'summarizer', h2: '整理工具和送出去的內容', body: `<p>整理工具在「設定 → 整理工具」選（各種選項見<a href="../getting-started/#summarizer">開始使用</a>）。整理時送出去的是逐字稿文字、你的筆記、參考文件讀出來的文字、詞彙表和會議的基本資料，錄音檔不會送出。選「不整理」就只有逐字稿、完全離線。細節見<a href="../privacy/">隱私和資料</a>。</p>` },
+        { id: 'summarizer', h2: '整理工具和送出去的內容', body: `<p>整理工具在「設定 → 整理工具」選（各種選項見<a href="../getting-started/#summarizer">開始使用</a>）。整理時送出去的是逐字稿文字、你的筆記、參考文件讀出來的文字、詞彙表、會議的基本資料，和會議中的截圖（Claude Code、Codex 和三家 API 連圖片一起送；OpenAI 相容 API 要在設定裡打開，不然只送畫面上的字），錄音檔不會送出。選「不整理」就只有逐字稿、完全離線。細節見<a href="../privacy/">隱私和資料</a>。</p>` },
       ],
     },
     en: {
@@ -424,7 +424,7 @@ export const DOCS = [
           'Added a document after the notes were written? Click Summarize Again.',
         ]) + win('en', 'Scanned PDFs and photos are read with Windows text recognition, which needs the meeting language installed (Settings → Time &amp; language → Language &amp; region).') },
         { id: 'reminders', h2: 'Action items in Reminders', body: `<p>Click Add to Reminders next to Action items to add them to a “Shiyin” list in Apple Reminders. Due dates carry over, and each reminder links back to its moment in the meeting. Items aren’t added twice, and completing one in Reminders checks it off in the notes.</p>` + win('en', 'Not available on Windows.') },
-        { id: 'summarizer', h2: 'Summarizers and what’s sent', body: `<p>Choose a summarizer in Settings → Summarizer (the options are listed in <a href="../getting-started/#summarizer">Getting started</a>). The summarizer receives the transcript text, your notes, text from reference documents, the glossary and basic meeting details, never the recording. Choose Don’t summarize and you get just the transcript, fully offline. See <a href="../privacy/">Privacy and data</a>.</p>` },
+        { id: 'summarizer', h2: 'Summarizers and what’s sent', body: `<p>Choose a summarizer in Settings → Summarizer (the options are listed in <a href="../getting-started/#summarizer">Getting started</a>). The summarizer receives the transcript text, your notes, text from reference documents, the glossary, basic meeting details and the meeting’s screenshots (Claude Code, Codex and the three APIs get the images themselves; an OpenAI-compatible API gets them only if you turn that on in Settings, otherwise just the text on screen), never the recording. Choose Don’t summarize and you get just the transcript, fully offline. See <a href="../privacy/">Privacy and data</a>.</p>` },
       ],
     },
   },
@@ -650,7 +650,7 @@ export const DOCS = [
         { id: 'flow', h2: '什麼留在電腦、什麼送出去', body: table(['項目', '去向'], [
           ['錄音、即時逐字稿、正式轉錄、說話者辨識', '完全在本機，不連網'],
           ['即時翻譯', 'macOS 內建的翻譯，在這台 Mac 上'],
-          ['整理、回答待確認、提問、猜說話者', '逐字稿文字、你的筆記、參考文件讀出來的文字（原始檔不送）、詞彙表、會議基本資料送到你選的整理工具（Anthropic、OpenAI、Google，或 OpenAI 相容 API 填的網址）。問所有會議時只送找到的相關片段。錄音檔不會送出'],
+          ['整理、回答待確認、提問、猜說話者', '逐字稿文字、你的筆記、參考文件讀出來的文字（原始檔不送）、詞彙表、會議基本資料和會議中的截圖送到你選的整理工具（Anthropic、OpenAI、Google，或 OpenAI 相容 API 填的網址）。問所有會議時只送找到的相關片段。錄音檔不會送出'],
           ['讓 AI 工具讀取會議（打開了才有）', '你在 AI 工具裡問到的會議內容交給那個工具處理；只能讀、不能改'],
           ['聲紋', '說話者的聲音特徵（一組數字，不是錄音）只存在本機，不上傳、不放進 .shiyin 封包；設定 → 說話者可以刪除或關閉'],
           ['公司的伺服器（登入了才有）', '見<a href="../account/#privacy">帳號和公司的伺服器</a>'],
@@ -670,7 +670,7 @@ export const DOCS = [
         { id: 'flow', h2: 'What stays and what’s sent', body: table(['Item', 'Where it goes'], [
           ['Recording, live transcript, final transcription, speaker identification', 'Entirely on your computer, offline'],
           ['Live translation', 'macOS’s built-in translation, on your Mac'],
-          ['Notes, To confirm answers, Ask, speaker name suggestions', 'Transcript text, your notes, text from reference documents (not the files), the glossary and basic meeting details go to the summarizer you chose (Anthropic, OpenAI, Google, or the address of an OpenAI-compatible API). Asking all meetings sends only the relevant excerpts. The recording is never sent'],
+          ['Notes, To confirm answers, Ask, speaker name suggestions', 'Transcript text, your notes, text from reference documents (not the files), the glossary, basic meeting details and the meeting’s screenshots go to the summarizer you chose (Anthropic, OpenAI, Google, or the address of an OpenAI-compatible API). Asking all meetings sends only the relevant excerpts. The recording is never sent'],
           ['Let AI tools read meetings (only if turned on)', 'The meeting content you ask about is handled by that AI tool; read-only'],
           ['Voiceprints', 'Voice features (a set of numbers, not recordings) stay on your computer, aren’t uploaded and aren’t included in .shiyin bundles; delete or turn them off in Settings → Speakers'],
           ['Company server (only when signed in)', 'See <a href="../account/#privacy">Accounts and company servers</a>'],

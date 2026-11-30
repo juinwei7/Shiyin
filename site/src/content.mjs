@@ -31,6 +31,27 @@ export const content = {
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議', '錄音島：開會時在螢幕上方看得到、控制錄音', '人物：跟每個人開過的會、他負責的待辦', '資料夾：拖曳整理，設條件自動歸類', '錄音中把英文、日文、韓文的逐字稿翻成中文，浮動字幕視窗', '分享會議：透過公司的伺服器或用 email 寄出'],
     },
     nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac' },
+    // 像成熟產品的官網（docs/website.md §4.12）：首屏大標題、公告列、頁首的下載、段落小標籤、數據列、功能總覽、頁尾
+    slogan: '專心開會，紀錄交給拾音。',
+    announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '關閉公告' },
+    head: { download: '下載' },
+    eyebrow: { live: '錄音', transcribe: '轉錄', notes: '整理', organize: '資料夾', more: '更多功能', privacy: '隱私', download: '下載' },
+    stats: { label: '拾音的數字', downloads: '次下載', stars: '顆 GitHub 星星', languages: '種會議語言', local: '在你的電腦上轉錄' },
+    more: {
+      h2: '還有這些', lead: '大大小小的功能，都在同一個 app 裡。',
+      items: [
+        ['speakers', '說話者辨識', '分出誰說了什麼，記住聲音，下次自動帶入名字。', 'transcription/speakers'],
+        ['glossary', '詞彙表', '產品名、人名加進去，轉錄和整理都不再聽錯。', 'transcription/glossary'],
+        ['translate', '即時翻譯和字幕', '英文、日文、韓文會議即時翻成中文，浮動字幕一直看得到。', 'recording/translation'],
+        ['ask', '問會議', '直接問一場或所有會議，回答附上出處，點了聽原話。', 'notes/ask'],
+        ['export', '匯出', '紀錄存成 Word、PDF、Markdown，逐字稿也有 srt、vtt 字幕檔。', 'organize/export'],
+        ['share', '分享', '透過公司的伺服器傳給同事，或用 email 寄出。', 'organize/share'],
+        ['island', '錄音島', '開會時在螢幕上方看得到錄了多久，滑過就能暫停、標記。', 'recording/island'],
+        ['mcp', '讓 AI 工具讀取會議', '在 Claude Code、Codex 裡直接問你的會議。', 'organize/mcp'],
+        ['windows', 'Windows 版', '同樣的功能，Windows 11 也能用，有顯示卡還會加速。', null],
+      ],
+    },
+    footerCols: { product: '產品', resources: '資源', about: '關於', language: '語言', download: '下載', windows: 'Windows 版', articles: '教學文章', issues: '回報問題', license: '授權（AGPL-3.0）', contact: '聯絡我們', copyright: '© 2026 拾音 Shiyin' },
     intro: {
       iconAlt: '拾音圖示',
       h1: 'Mac 上的會議紀錄 app',
@@ -39,9 +60,7 @@ export const content = {
       small: '免費、開源，需要 macOS 26 和 Apple Silicon',
       // 有 Windows 版時（docs/website.md §16.2）
       alsoWindows: '也有 Windows 版',
-      onWindows: '你用的是 Windows 電腦，Windows 版在這裡',
       star: '在 GitHub 點星',
-      downloads: (n) => `已下載 ${n} 次`,
     },
     video: {
       file: 'zh',
@@ -102,7 +121,7 @@ export const content = {
       more: '了解隱私的細節',
       lead: '轉錄和說話者辨識都在本機完成，不需要網路。只有整理會議紀錄、對會議提問時，文字會送到你選的整理工具。',
       local: { h3: '留在你的 Mac', items: ['錄音檔', '轉錄、說話者辨識', '記住的說話者聲音', '所有會議和紀錄'] },
-      sent: { h3: '送到你選的整理工具', items: ['逐字稿文字', '你的筆記、詞彙表', '會議標題、日期'] },
+      sent: { h3: '送到你選的整理工具', items: ['逐字稿文字', '你的筆記、詞彙表', '會議標題、日期', '會議中的截圖（有截圖時）'] },
       // 匿名使用統計（design §30.8、R40.4）：Mac 首頁和 Windows 頁的隱私區塊都顯示
       // 企業伺服器（R52.1、design §36）：Mac 首頁和 Windows 頁的隱私區塊都顯示
       enterpriseContact: `想在公司導入、架自己的企業伺服器，看<a href="/enterprise/">企業版的說明</a>，或寫信到 <a href="mailto:${CONTACT}">${CONTACT}</a>。`,
@@ -302,6 +321,26 @@ export const content = {
       features: ['Live transcript while recording', 'Records the microphone and computer audio (Zoom, Google Meet, Teams) with no bot', 'Local transcription on your Mac; recordings are never uploaded', 'Transcription tuned for Mandarin mixed with English (Breeze ASR 25)', 'Speaker identification with voiceprints', 'Meeting notes from your own Claude or ChatGPT subscription or API key', 'Every note has a timestamp that plays the original audio', 'Ask your meetings questions', 'English, Chinese, Japanese, Cantonese and Korean meetings', 'The recording island: see and control the recording at the top of the screen', 'People: every meeting with someone and the action items they own', 'Folders: drag meetings in, or file them automatically with rules', 'Live translation of the transcript and a floating captions window', 'Share meetings through your company server or by email'],
     },
     nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac' },
+    slogan: 'Focus on the meeting. Shiyin takes the notes.',
+    announce: { label: (v, s) => `Shiyin ${v}: ${s}`, close: 'Dismiss' },
+    head: { download: 'Download' },
+    eyebrow: { live: 'Recording', transcribe: 'Transcription', notes: 'Notes', organize: 'Folders', more: 'More', privacy: 'Privacy', download: 'Download' },
+    stats: { label: 'Shiyin in numbers', downloads: 'downloads', stars: 'GitHub stars', languages: 'meeting languages', local: 'transcribed on your computer' },
+    more: {
+      h2: 'And much more', lead: 'Big features and small ones, all in one app.',
+      items: [
+        ['speakers', 'Speaker identification', 'Who said what, with voices remembered and names filled in next time.', 'transcription/speakers'],
+        ['glossary', 'Glossary', 'Add product and people names so transcripts and notes get them right.', 'transcription/glossary'],
+        ['translate', 'Live translation and captions', 'Chinese, Japanese and Korean meetings translated into English as you go, with floating captions.', 'recording/translation'],
+        ['ask', 'Ask your meetings', 'Ask one meeting or all of them; every answer cites the moment so you can play it.', 'notes/ask'],
+        ['export', 'Export', 'Notes as Word, PDF or Markdown; transcripts as srt or vtt captions too.', 'organize/export'],
+        ['share', 'Share', 'Send meetings to coworkers through your company server, or by email.', 'organize/share'],
+        ['island', 'Recording island', 'See how long you’ve been recording at the top of the screen; hover to pause or bookmark.', 'recording/island'],
+        ['mcp', 'Let AI tools read your meetings', 'Ask about your meetings right inside Claude Code or Codex.', 'organize/mcp'],
+        ['windows', 'Shiyin for Windows', 'The same features on Windows 11, faster with a graphics card.', null],
+      ],
+    },
+    footerCols: { product: 'Product', resources: 'Resources', about: 'About', language: 'Language', download: 'Download', windows: 'Windows', articles: 'Articles', issues: 'Report an issue', license: 'License (AGPL-3.0)', contact: 'Contact', copyright: '© 2026 Shiyin' },
     intro: {
       iconAlt: 'Shiyin icon',
       h1: 'A meeting-notes app for your Mac',
@@ -309,9 +348,7 @@ export const content = {
       download: (v) => `Download Shiyin ${v}`,
       small: 'Free and open source. Requires macOS 26 and Apple Silicon.',
       alsoWindows: 'Also on Windows',
-      onWindows: 'On a Windows PC? Get Shiyin for Windows',
       star: 'Star on GitHub',
-      downloads: (n) => `${n} downloads`,
     },
     video: {
       file: 'en',
@@ -371,7 +408,7 @@ export const content = {
       more: 'More about privacy',
       lead: 'Transcription and speaker identification run locally and don’t need the internet. Only when the notes are written or you ask a meeting a question is text sent to the summarizer you choose.',
       local: { h3: 'Stays on your Mac', items: ['Recordings', 'Transcription and speaker identification', 'The voices of speakers Shiyin remembers', 'All your meetings and notes'] },
-      sent: { h3: 'Sent to the summarizer you choose', items: ['The transcript text', 'Your notes and glossary', 'Meeting title and date'] },
+      sent: { h3: 'Sent to the summarizer you choose', items: ['The transcript text', 'Your notes and glossary', 'Meeting title and date', 'Screenshots from the meeting, if you took any'] },
       enterpriseContact: `To set up a Shiyin enterprise server for your company, see <a href="/en/enterprise/">Shiyin for companies</a> or email <a href="mailto:${CONTACT}">${CONTACT}</a>.`,
     },
     download: {
@@ -557,6 +594,26 @@ export const content = {
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議'],
     },
     nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac' },
+    slogan: '会議に集中。議事録は拾音に。',
+    announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '閉じる' },
+    head: { download: 'ダウンロード' },
+    eyebrow: { live: '録音', transcribe: '文字起こし', notes: '議事録', organize: 'フォルダ', more: 'その他の機能', privacy: 'プライバシー', download: 'ダウンロード' },
+    stats: { label: '数字で見る拾音', downloads: '回ダウンロード', stars: 'GitHub スター', languages: '種類の会議言語', local: 'パソコン上で文字起こし' },
+    more: {
+      h2: 'ほかにも', lead: '大小さまざまな機能が、ひとつのアプリに。',
+      items: [
+        ['speakers', '話者の識別', '誰が話したかを分け、声を覚えて次回から名前を自動で入れます。', 'transcription/speakers'],
+        ['glossary', '用語集', '製品名や人名を登録すると、文字起こしも議事録も聞き間違えません。', 'transcription/glossary'],
+        ['translate', 'リアルタイム翻訳と字幕', '中国語や韓国語などの会議をその場で英語に翻訳し、字幕ウィンドウに表示します。', 'recording/translation'],
+        ['ask', '会議に質問', '会議に直接質問すると出典つきで答え、クリックで元の発言を再生できます。', 'notes/ask'],
+        ['export', '書き出し', '議事録は Word・PDF・Markdown、文字起こしは srt・vtt 字幕でも。', 'organize/export'],
+        ['share', '共有', '会社のサーバー経由で同僚に送るか、メールで送れます。', 'organize/share'],
+        ['island', '録音アイランド', '画面の上で録音時間を確認でき、カーソルを重ねると一時停止やブックマーク。', 'recording/island'],
+        ['mcp', 'AI ツールから会議を読む', 'Claude Code や Codex から、会議について直接質問できます。', 'organize/mcp'],
+        ['windows', 'Windows 版', '同じ機能を Windows 11 でも。グラフィックスカードがあると高速に。', null],
+      ],
+    },
+    footerCols: { product: '製品', resources: 'リソース', about: 'このサイトについて', language: '言語', download: 'ダウンロード', windows: 'Windows 版', articles: '記事', issues: '問題を報告', license: 'ライセンス（AGPL-3.0）', contact: 'お問い合わせ', copyright: '© 2026 拾音 Shiyin' },
     intro: {
       iconAlt: '拾音のアイコン',
       h1: 'Mac の議事録アプリ',
@@ -564,9 +621,7 @@ export const content = {
       download: (v) => `拾音 ${v} をダウンロード`,
       small: '無料、オープンソース。macOS 26 と Apple シリコンが必要です',
       alsoWindows: 'Windows 版もあります',
-      onWindows: 'Windows の PC をお使いなら、Windows 版はこちら',
       star: 'GitHub でスター',
-      downloads: (n) => `ダウンロード ${n} 回`,
     },
     video: {
       file: 'en',
@@ -625,7 +680,7 @@ export const content = {
       more: 'プライバシーについて詳しく',
       lead: '文字起こしと話者の識別は Mac の中で行われ、インターネット接続は不要です。議事録をまとめるときと会議に質問するときだけ、選んだまとめツールにテキストが送られます。',
       local: { h3: 'Mac に残るもの', items: ['録音ファイル', '文字起こし、話者の識別', '覚えた話者の声', 'すべての会議と議事録'] },
-      sent: { h3: '選んだまとめツールに送られるもの', items: ['文字起こしのテキスト', '自分のメモ、用語集', '会議のタイトル、日付'] },
+      sent: { h3: '選んだまとめツールに送られるもの', items: ['文字起こしのテキスト', '自分のメモ、用語集', '会議のタイトル、日付', '会議中に撮ったスクリーンショット（ある場合）'] },
       enterpriseContact: `会社でエンタープライズサーバーを導入したい場合は、<a href="/ja/enterprise/">企業向けの説明</a>をご覧いただくか、<a href="mailto:${CONTACT}">${CONTACT}</a> までメールでご連絡ください。`,
     },
     download: {
