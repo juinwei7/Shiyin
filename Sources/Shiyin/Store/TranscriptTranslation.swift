@@ -130,7 +130,7 @@ final class TranscriptTranslation {
                 let results = try await Self.translateBatch(chunk, session: session)
                 guard !Task.isCancelled, self.meetingId == meetingId else { return }
                 var updated = texts
-                for (source, target) in zip(chunk, results) { updated[source] = target }
+                for (source, target) in zip(chunk, results) { if let target { updated[source] = target } }
                 texts = updated
                 done = wanted.filter { updated[$0] != nil }.count
                 Self.saveCache(updated, meetingId: meetingId, pair: pair)
@@ -169,7 +169,7 @@ extension TranscriptTranslation {
             try Task.checkCancellation()
             let chunk = Array(missing[start..<min(start + batch, missing.count)])
             let results = try await translateBatch(chunk, session: session)
-            for (source, target) in zip(chunk, results) { texts[source] = target }
+            for (source, target) in zip(chunk, results) { if let target { texts[source] = target } }
             saveCache(texts, meetingId: meetingId, pair: pair)
             progress(Double(min(start + batch, missing.count)) / Double(missing.count))
         }
@@ -195,7 +195,8 @@ extension TranscriptTranslation {
     }
 
     /// 一批送給系統，照送進去的順序拿回譯文
-    static func translateBatch(_ chunk: [String], session: TranslationSession?) async throws -> [String] {
+    /// 系統沒回的那一段是 nil：不寫進譯文和快取，下次打開再翻
+    static func translateBatch(_ chunk: [String], session: TranslationSession?) async throws -> [String?] {
         #if DEBUG
         if fake {
             try await Task.sleep(for: .milliseconds(120))
@@ -207,7 +208,7 @@ extension TranscriptTranslation {
         let responses = try await session.translations(from: requests)
         var byIndex: [Int: String] = [:]
         for response in responses { if let index = response.clientIdentifier.flatMap(Int.init) { byIndex[index] = response.targetText } }
-        return chunk.indices.map { byIndex[$0] ?? "" }
+        return chunk.indices.map { byIndex[$0] }
     }
 
     /// 空白的不翻，重複的只翻一次（照出現的順序）

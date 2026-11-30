@@ -572,10 +572,11 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
             {
                 var token = await access.AccessToken(cancel);
                 // 等 token 的時候換了伺服器（加入連結）：新伺服器的 token 不能送到舊的伺服器
-                if (access.BaseUrl != baseUrl) throw LLMException.NotConfigured(L.T("企業伺服器的登入已失效，請重新登入"));
+                if (access.BaseUrl != baseUrl)
+                    throw LLMException.NotConfigured(access.IsCloud ? L.T("拾音雲端的登入已失效，請重新登入") : L.T("企業伺服器的登入已失效，請重新登入"));
                 return token;
             },
-            RequiresModel = false, Name = L.T("公司的伺服器"), Language = access.Language, PlainServerErrors = true, Http = access.Http,
+            RequiresModel = false, Name = access.IsCloud ? L.T("拾音雲端") : L.T("公司的伺服器"), Language = access.Language, PlainServerErrors = true, Http = access.Http,
             Headers = () => OpenAICompatibleApi.WorkspaceHeaders(access),
         };
     }
@@ -583,7 +584,10 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
     public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
     {
         if (client.Enterprise is not { BaseUrl: not null } access)
-            throw LLMException.NotConfigured(L.T("公司的伺服器還沒登入或登入已失效，請到設定 → 企業伺服器登入"));
+            // 同 Mac 的 SummarizerProblem.enterpriseSignedOut（設定頁 R136.5 改名叫「帳號」）
+            throw LLMException.NotConfigured(client.Enterprise?.IsCloud == true
+                ? L.T("拾音雲端還沒登入或登入已失效，請到設定 → 帳號登入")
+                : L.T("公司的伺服器還沒登入或登入已失效，請到設定 → 帳號登入"));
         try
         {
             return await Inner(access).GenerateJson(system, prompt, format, cancel);

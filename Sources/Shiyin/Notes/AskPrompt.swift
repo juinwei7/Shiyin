@@ -362,11 +362,12 @@ enum AskPrompt {
         return item.time.isEmpty ? text : "[\(item.time)] \(text)"
     }
 
-    /// 抽出來的日期範圍：兩個都是 YYYY-MM-DD 才算；顛倒了就對調
+    /// 抽出來的日期範圍：兩個都是日期才算，重新寫成 YYYY-MM-DD（模型可能回沒補零的「2026-2-3」，照字串比會對不上會議日期）；顛倒了就對調
     static func dateRange(from: String?, to: String?) -> ClosedRange<String>? {
-        guard let from = from?.trimmingCharacters(in: .whitespaces), let to = to?.trimmingCharacters(in: .whitespaces),
-              DateText.date(from) != nil, DateText.date(to) != nil else { return nil }
-        return min(from, to)...max(from, to)
+        guard let fromDate = from.flatMap({ DateText.date($0.trimmingCharacters(in: .whitespaces)) }),
+              let toDate = to.flatMap({ DateText.date($0.trimmingCharacters(in: .whitespaces)) }) else { return nil }
+        let (a, b) = (DateText.string(fromDate), DateText.string(toDate))
+        return min(a, b)...max(a, b)
     }
 
     /// 追問時帶進提示詞的上一個回答：結論接重點（「- 」開頭）

@@ -40,6 +40,8 @@ final class LiveTranslator {
     static let volatileInterval: TimeInterval = 0.8
     /// 新的一句定稿就加一：翻完時辨識中的那一行已經定稿了就丟掉
     @ObservationIgnored private var lineGeneration = 0
+    /// 每開一個翻譯工作、每次停下來就加一：被取消的舊工作不改狀態、結束時不清掉新開的工作
+    @ObservationIgnored private var workerGeneration = 0
 
     /// 同時最多排幾句：說得很快、翻不完時丟掉最舊的（那幾句就沒有翻譯），不擋錄音（R132.5）
     static let maxQueue = 30
@@ -68,8 +70,9 @@ final class LiveTranslator {
     static var targetName: String { MeetingLanguage.ui(zh: "中文", en: "English") }
 
     /// 錄音開始、開關打開、會議語言換了（R16）：看這組語言能不能翻
-    func start(language: MeetingLanguage, enabled: Bool) async {
-        stop()
+    /// keepTranslations：錄音中換了會議語言（R16），已經翻好的句子留著，不重翻也不清掉
+    func start(language: MeetingLanguage, enabled: Bool, keepTranslations: Bool = false) async {
+        stop(keepTranslations: keepTranslations)
         self.enabled = enabled
         guard let pair = Self.pair(for: language) else { status = .unavailable; return }
         self.pair = pair
@@ -94,6 +97,7 @@ final class LiveTranslator {
         if !on {
             worker?.cancel()
             worker = nil
+            workerGeneration += 1
             queue = []
             downloadConfiguration = nil
             clearVolatile()
@@ -126,7 +130,7 @@ final class LiveTranslator {
         for line in fresh { queued.insert(line.id) }
         queue.append(contentsOf: wanted.map { ($0.id, $0.text) })
         if queue.count > Self.maxQueue { queue.removeFirst(queue.count - Self.maxQueue) }
-        if worker == nil { worker = Task { await drain() } }
+        startWorker()
     }
 
     /// 辨識中的那一行變了（R132.4）：離上次送出滿 0.8 秒就翻最新的那一份
@@ -148,7 +152,7 @@ final class LiveTranslator {
             guard !self.volatileLatest.isEmpty, self.volatileLatest != self.volatile?.source else { return }
             self.volatileLastSent = Date()
             self.volatileRequest = self.volatileLatest
-            if self.worker == nil { self.worker = Task { await self.drain() } }
+            self.startWorker()
         }
     }
 
@@ -161,33 +165,44 @@ final class LiveTranslator {
     }
 
     /// 照順序一句一句翻；定稿的都翻完了才翻辨識中的那一行
-    private func drain() async {
-        while !Task.isCancelled {
+    private func startWorker() {
+        guard worker == nil else { return }
+        workerGeneration += 1
+        let generation = workerGeneration
+        worker = Task { await drain(generation) }
+    }
+
+    private func drain(_ generation: Int) async {
+        // 被取消、或已經換了新的工作（stop、換語言）：不再碰狀態
+        func current() -> Bool { !Task.isCancelled && generation == workerGeneration }
+        while current() {
             do {
                 if !queue.isEmpty {
                     let item = queue.removeFirst()
                     let text = try await translate(item.text)
-                    guard !Task.isCancelled else { break }
+                    guard current() else { break }
                     translations[item.id] = text
                 } else if let source = volatileRequest {
                     volatileRequest = nil
-                    let generation = lineGeneration
+                    let line = lineGeneration
                     let text = try await translate(source)
-                    guard !Task.isCancelled else { break }
-                    if generation == lineGeneration { volatile = Volatile(source: source, text: text) }
+                    guard current() else { break }
+                    if line == lineGeneration { volatile = Volatile(source: source, text: text) }
                 } else {
                     break
                 }
             } catch is CancellationError {
                 break
             } catch {
+                // 舊的工作被取消後 session 放掉了，丟的不一定是 CancellationError：不算失敗
+                guard current() else { break }
                 status = .failed(error.localizedDescription)
                 queue = []
                 volatileRequest = nil
                 break
             }
         }
-        worker = nil
+        if generation == workerGeneration { worker = nil }
     }
 
     private func translate(_ text: String) async throws -> String {
@@ -201,13 +216,16 @@ final class LiveTranslator {
         return try await session.translate(text).targetText
     }
 
-    /// 錄音結束、離開錄音畫面：清掉，不留譯文
-    func stop() {
+    /// 錄音結束：清掉，不留譯文。keepTranslations：換了會議語言，翻好的句子和「排過了」留著
+    func stop(keepTranslations: Bool = false) {
         worker?.cancel()
         worker = nil
+        workerGeneration += 1
         queue = []
-        queued = []
-        translations = [:]
+        if !keepTranslations {
+            queued = []
+            translations = [:]
+        }
         clearVolatile()
         session = nil
         pair = nil

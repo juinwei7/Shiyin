@@ -236,21 +236,11 @@ private struct AccountRow<Trailing: View, Below: View>: View {
 struct TranscriptionPlacePicker: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.transcriptionEngineKey) private var engine = "breeze"
-    @AppStorage("accountLocalEngine") private var localEngine = "breeze"  // l10n-skip
 
     var body: some View {
         HStack(spacing: 8) {
             Text("轉錄").font(.callout).foregroundStyle(.secondary)
-            Picker("轉錄", selection: Binding(get: { engine == "server" }, set: { useServer in
-                if useServer {
-                    if engine != "server" { localEngine = engine }
-                    engine = "server"
-                } else {
-                    engine = localEngine == "server" ? "breeze" : localEngine
-                }
-                model.runner.wake()
-                model.refreshEnvironment()
-            })) {
+            Picker("轉錄", selection: Binding(get: { engine == "server" }, set: { model.setServerTranscription($0) })) {
                 Text("在這台電腦").tag(false)
                 Text(EnterpriseServer.named(String(localized: "用企業伺服器"), cloud: String(localized: "用拾音雲端"))).tag(true)
             }
@@ -427,19 +417,12 @@ struct ServerUseToggles: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.transcriptionEngineKey) private var engine = "breeze"
     @AppStorage(AppSettings.providerKey) private var storedProvider = ""
-    @AppStorage("accountLocalEngine") private var localEngine = "breeze"  // l10n-skip
     @AppStorage("accountPreviousProvider") private var previousProvider = ""  // l10n-skip
 
     var body: some View {
         let server = EnterpriseServer.shared
-        Toggle(EnterpriseServer.named(String(localized: "用企業伺服器轉錄"), cloud: String(localized: "用拾音雲端轉錄")), isOn: Binding(
-            get: { engine == "server" },
-            set: { on in
-                if on { if engine != "server" { localEngine = engine }; engine = "server" }
-                else { engine = localEngine == "server" ? "breeze" : localEngine }
-                model.runner.wake()
-                model.refreshEnvironment()
-            }))
+        Toggle(EnterpriseServer.named(String(localized: "用企業伺服器轉錄"), cloud: String(localized: "用拾音雲端轉錄")),
+               isOn: Binding(get: { engine == "server" }, set: { model.setServerTranscription($0) }))
         if server.account?.llm == true {
             Toggle(EnterpriseServer.named(String(localized: "用企業伺服器整理會議紀錄"), cloud: String(localized: "用拾音雲端整理會議紀錄")), isOn: Binding(
                 get: { storedProvider == LLMProvider.enterprise.rawValue },

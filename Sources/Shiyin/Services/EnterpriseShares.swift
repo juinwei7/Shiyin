@@ -336,7 +336,7 @@ enum EnterpriseShares {
     static func create(_ body: [String: Any]) async throws -> String {
         let (json, _, _) = try await call("POST", "api/v1/shares", json: body)
         guard let id = (json as? [String: Any])?["id"] as? String, id.count == 32, id.allSatisfy(\.isHexDigit) else {
-            throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
+            throw EnterpriseServer.Failure.badResponse
         }
         return id
     }
@@ -391,13 +391,13 @@ enum EnterpriseShares {
 
     static func detail(_ id: String) async throws -> Detail {
         let (json, _, _) = try await call("GET", "api/v1/shares/\(id)", timeout: 20)
-        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
+        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.badResponse }
         return detail
     }
 
     static func setExpiry(_ id: String, days: Int?) async throws -> Detail {
         let (json, _, _) = try await call("PATCH", "api/v1/shares/\(id)", json: ["expiresInDays": days.map { $0 as Any } ?? NSNull()])
-        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
+        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.badResponse }
         return detail
     }
 
@@ -416,7 +416,7 @@ enum EnterpriseShares {
         var body: [String: Any] = ["access": access]
         if let password { body["password"] = password }
         let (json, _, _) = try await call("POST", "api/v1/shares/\(id)/link", json: body)
-        guard let link = parseLink(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
+        guard let link = parseLink(json) else { throw EnterpriseServer.Failure.badResponse }
         return link
     }
 
@@ -425,7 +425,7 @@ enum EnterpriseShares {
     /// 只能看，不能下載或匯入（R137.2）
     static func setViewOnly(_ id: String, _ on: Bool) async throws -> Detail {
         let (json, _, _) = try await call("PATCH", "api/v1/shares/\(id)", json: ["viewOnly": on])
-        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對"))) }
+        guard let detail = parseDetail(json) else { throw EnterpriseServer.Failure.badResponse }
         return detail
     }
 
@@ -468,7 +468,7 @@ enum EnterpriseShares {
         let (data, response) = try await linkRequest(link, "GET", "api/v1/shares/\(link.id)/summary", timeout: 20)
         guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
         guard let summary = parseSummary(try? JSONSerialization.jsonObject(with: data)) else {
-            throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
+            throw EnterpriseServer.Failure.badResponse
         }
         return summary
     }
@@ -488,7 +488,7 @@ enum EnterpriseShares {
             }
             guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
             guard let id = (json as? [String: Any])?["id"] as? String, id.count == 32, id.allSatisfy(\.isHexDigit), let summary = parseSummary(json) else {
-                throw EnterpriseServer.Failure.server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
+                throw EnterpriseServer.Failure.badResponse
             }
             return (ShareLink(server: server, id: id.lowercased(), token: token, password: password), summary)
         }
