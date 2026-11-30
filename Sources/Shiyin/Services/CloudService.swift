@@ -6,7 +6,7 @@ enum CloudService {
     /// 雲端上線時改成 true
     static let released = false
     /// 伺服器專案的網址還沒定（Q8），先放這個
-    static let defaultURL = URL(string: "https://shiyin-cloud.weibuilds.com")!  // l10n-skip
+    static let defaultURL = URL(string: "https://shiyin-api.weibuilds.com")!  // l10n-skip
 
     /// DEBUG 的 -cloudServerURL <網址>：打開雲端、接本機的假伺服器（design §109.6）
     nonisolated static var debugURL: URL? {

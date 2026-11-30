@@ -16,7 +16,7 @@ public static class CloudService
     /// <summary>雲端上線時改成 true</summary>
     public static bool Released => false;
     /// <summary>伺服器專案的網址還沒定（Q8），先放這個</summary>
-    public static readonly Uri DefaultUrl = new("https://shiyin-cloud.weibuilds.com/");
+    public static readonly Uri DefaultUrl = new("https://shiyin-api.weibuilds.com/");
     /// <summary>DEBUG 的 --set cloudServerURL=&lt;網址&gt;（同 Mac 的 -cloudServerURL）</summary>
     public const string DebugUrlKey = "cloudServerURL";
     /// <summary>這台電腦的雲端服務算在哪個工作區（個人、團隊）：送給雲端的請求帶 X-Shiyin-Workspace</summary>
