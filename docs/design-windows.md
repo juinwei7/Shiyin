@@ -156,6 +156,9 @@ Mac 改完重跑 `dump-golden`、commit 新的 `shared/golden/`，Windows 的測
 
 ## 6. 錄音
 
+- **鎖裡不等別的執行緒**（2026-12-01，win-v5.5.2 的 CI 在 x64 卡了兩次）：`Recorder.Stop()` 原本拿著 `gate` 停音源、`writer.Finish()`（裡面 `Join` 寫檔執行緒），寫檔執行緒這時如果正把最後一段交給即時逐字稿，逐字稿的事件要拿同一把 `gate`，兩邊互等到永遠。測試的 `FakeLive` 在同一條執行緒上發事件，所以整個測試程序卡死、沒有輸出；真的 app 的逐字稿從自己的執行緒發事件，不會永久卡住，但裝置停得慢時畫面會跟著凍住。現在鎖裡只取出音源和 writer、設 `stopping`，放掉鎖才停音源、關檔，再拿鎖收尾；`Tick`、換語言、重新連接看到 `stopping` 就跳過。`RecorderTests.StopWhileLiveTranscriptIsFedDoesNotDeadlock`（逐字稿每次收音拖 95 毫秒）在舊的程式上整個卡死、修正後 3 秒過。重新連接（`RestartSource`）還是在鎖裡 `Stop`＋`Start`，藍牙裝置慢的時候畫面可能凍幾秒，列在 tasks。
+- CI 的測試步驟有上限（步驟 15 分鐘、測試程序 10 分鐘），超過 60 秒的測試會被點名（`--long-running 60 --xunit-diagnostics on`）；`windows.yml` 推 main 也跑（原本只有 `windows` 分支和 PR，實際上只有發布時才跑到 Windows 的測試）。
+
 - **麥克風**：WASAPI 共用模式、事件驅動，用 Console／Multimedia 角色的端點，**不用 Communications**（Windows 會把其他聲音自動降低 80%）。裝置用端點 ID 記在設定。換裝置、拔耳機：NAudio 3.2 起的 `MMDeviceEnumerator.CreateNotificationClient()` 事件（3.0 起 `IMMNotificationClient` 不公開了），收到就重新開（D25）。
 - **電腦聲音**（R54、D129）：預設輸出裝置（Render、Console 角色）的 endpoint loopback，跟麥克風同一套：先請系統轉成 16 kHz 單聲道，不接受時用裝置的格式自己轉。
   - 換預設輸出裝置（`DefaultDeviceChanged` 的 Render、Console）、正在錄的裝置被停用或拔掉時重新開始，接著錄新的預設裝置（同 D25 的 0.3 秒合併）。

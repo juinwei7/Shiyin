@@ -51,8 +51,12 @@ public sealed class RecorderTests : IDisposable
         long fed;
         public bool Finished { get; private set; }
 
+        /// <summary>每次收音故意拖幾毫秒：把「寫檔執行緒正在交音訊給逐字稿」的時間拉長（測停止時的死結）</summary>
+        public int FeedDelay { get; init; }
+
         public void Feed(ReadOnlySpan<float> samples)
         {
+            if (FeedDelay > 0) Thread.Sleep(FeedDelay);
             var before = fed / 16000;
             fed += samples.Length;
             Volatile?.Invoke("說話中");
@@ -73,12 +77,12 @@ public sealed class RecorderTests : IDisposable
     }
 
     Recorder Make(AppSettings settings, List<FakeLive>? lives = null, Func<float[], Dictionary<MeetingLanguage, double>>? detect = null,
-                  long? available = 50_000_000_000, IAudioSource? source = null) =>
+                  long? available = 50_000_000_000, IAudioSource? source = null, int feedDelay = 0) =>
         new(settings, paths, NoPower.Instance, new Recorder.Hooks(
             (_, _) => source is null ? [] : [(0, source)],
             _ =>
             {
-                var live = new FakeLive();
+                var live = new FakeLive { FeedDelay = feedDelay };
                 lock (lives ?? []) lives?.Add(live);
                 return live;
             },
@@ -128,6 +132,28 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal(12, await liveDone.Task.WaitAsync(TimeSpan.FromSeconds(5)), 1);
         Assert.True(lives.Single().Finished);
         Assert.Contains("第 1 句", finals);
+    }
+
+    [Fact]
+    public async Task StopWhileLiveTranscriptIsFedDoesNotDeadlock()
+    {
+        // 即時逐字稿還在收音的時候按停止：寫檔執行緒正把音訊交給逐字稿（事件要拿 Recorder 的鎖），Stop 不能拿著同一把鎖等它收尾。
+        // 以前會互等到永遠（win-v5.5.2 的 CI 在 x64 卡了兩次，整個測試程序沒有輸出）。
+        // 逐字稿每次收音拖 95 毫秒（寫檔的週期是 100 毫秒），停止時幾乎一定正好在交音訊；整段放在背景跑、給 60 秒，
+        // 再壞掉時是這個測試失敗，不是整個測試程序卡住
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" });
+        await Task.Run(async () =>
+        {
+            for (var round = 0; round < 5; round++)
+            {
+                var recorder = Make(settings, [], feedDelay: 95);
+                recorder.StartSimulated(100 + round, Wav(30), 20, both: true, MeetingLanguage.Zh, new WavDecoder());
+                await Until(() => recorder.LiveLines.Count >= 1);
+                await Task.Delay(round * 23 % 100);   // 每一輪停在寫檔週期裡不同的地方
+                recorder.Stop();
+                Assert.False(recorder.IsRecording);
+            }
+        }).WaitAsync(TimeSpan.FromSeconds(60));
     }
 
     [Fact]

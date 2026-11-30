@@ -1703,6 +1703,8 @@ enum DebugControl {
             "dockIcon": ["policy": NSApp.activationPolicy().rawValue, "openWindow": DockIcon.hasOpenWindow, "setting": AppSettings.showDockIcon],
             // 正在用麥克風的別的 app（design §45.2；MeetingDetector 讀 Core Audio 的程序物件）
             "microphoneUser": model.meetingDetector.microphoneUser()?.name ?? "",
+            // 提問分頁上列著的問答是哪幾場的（整個 app 只有一份，換會議時不能被別場的回答蓋掉）
+            "meetingQuestions": model.meetingQuestions.map { ["meeting": $0.meetingId ?? -1, "question": $0.question] },
             // 視窗的最小尺寸（SwiftUI 依內容算的）：錄音中卡住的調查用；sharing 是分享畫面時藏不藏（0 none、1 readOnly，design §53）
             "windows": NSApp.windows.map { ["id": $0.identifier?.rawValue ?? "", "title": $0.title, "visible": $0.isVisible,
                                             "minWidth": $0.contentMinSize.width, "minHeight": $0.contentMinSize.height,

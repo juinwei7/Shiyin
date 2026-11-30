@@ -39,9 +39,12 @@ jobs:
         run: |
           $v = if ('${{ github.ref_type }}' -eq 'tag') { '${{ github.ref_name }}'.Substring(5) } else { '${{ inputs.version }}' }
           "version=$v" >> $env:GITHUB_OUTPUT
+      # 測試卡住時不能掛到 6 小時（win-v5.5.2 在 x64 卡了兩次，各等到手動取消）：整個程序 10 分鐘、這一步 15 分鐘；
+      # 超過 60 秒的測試會被點名，看得出卡在哪一個
       - name: 測試
         working-directory: windows
-        run: dotnet test --project tests/Shiyin.Tests
+        timeout-minutes: 15
+        run: dotnet test --project tests/Shiyin.Tests --long-running 60 --xunit-diagnostics on --timeout 10m
       - name: 建 whisper
         shell: pwsh
         run: scripts/windows/build-whisper.ps1 -Arch ${{ matrix.arch }} -Out build/whisper-${{ matrix.arch }}
