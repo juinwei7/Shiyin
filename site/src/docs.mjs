@@ -1,27 +1,25 @@
-// 指南做成的說明文件（docs/website.md §19）：功能、參考頁的內容（中文、英文），和側欄、頁面主體的產生。
+// 指南做成的說明文件（docs/website.md §19）：主題和小頁的內容（中文、英文），和面板、搜尋索引、上一頁下一頁的產生。
 // 內容照 5.5.0 已經發布的功能寫；介面名稱照 app 的用詞（Resources/Localizable.xcstrings），app 改了這裡要跟著改。
-// 頁面的版面（麵包屑、側欄、上一頁／下一頁）在 pages.mjs 的 docPage、guidePage、guidesIndexPage。
+// 頁面的版面在 pages.mjs 的 guidesIndexPage、topicPage、docPage、guidePage；搜尋在 docs-search.ts。
 import { content } from './content.mjs';
 import { GUIDES } from './guides.mjs';
-
-// 側欄的組：功能、參考頁照 slugs 的順序；教學文章那組是 guides.mjs 原本的六篇
-export const DOC_GROUPS = [
-  { id: 'start', slugs: ['getting-started'] },
-  { id: 'features', slugs: ['recording', 'transcription', 'notes', 'ask', 'organize', 'share-export', 'account'] },
-  { id: 'reference', slugs: ['privacy', 'shortcuts', 'windows', 'troubleshooting'] },
-  { id: 'articles' },
-];
 
 // 功能、參考頁有中文、英文；日文先連到英文那一頁（§19）
 export const DOC_LANGS = ['zh', 'en'];
 
 export const DOCS_UI = {
   zh: {
-    groups: { start: '開始使用', features: '功能', reference: '參考', articles: '教學文章' },
+    articles: '教學文章',
+    pageTitle: (...parts) => `${parts.join('｜')}｜拾音指南`,
+    search: '搜尋指南',
+    results: '搜尋結果',
+    noResults: '找不到符合的頁面',
+    crumbs: '你在這裡',
+    more: (n) => `全部 ${n} 頁`,
     title: '指南｜拾音 Shiyin',
     description: '拾音每個功能的說明：錄音、轉錄、說話者、會議紀錄、提問、資料夾、分享和匯出、公司的伺服器、隱私、快捷鍵，以及用 Mac 做會議記錄的教學。',
     h1: '指南',
-    lead: '拾音每個功能怎麼用、細節在哪裡設定，以及用 Mac 做會議記錄的教學文章。',
+    lead: '拾音每個功能怎麼用、細節在哪裡設定，照主題分好；另外有用 Mac 做會議記錄的教學文章。',
     menu: '指南的頁面',
     onThisPage: '這一頁',
     previous: '上一頁',
@@ -32,7 +30,13 @@ export const DOCS_UI = {
     english: 'English',
   },
   en: {
-    groups: { start: 'Getting started', features: 'Features', reference: 'Reference', articles: 'Articles' },
+    articles: 'Articles',
+    pageTitle: (...parts) => `${parts.join(' – ')} | Shiyin Guides`,
+    search: 'Search the guides',
+    results: 'Search results',
+    noResults: 'No matching pages',
+    crumbs: 'You are here',
+    more: (n) => `All ${n} pages`,
     title: 'Guides | Shiyin',
     description: 'How every Shiyin feature works: recording, transcription, speakers, meeting notes, Ask, folders, sharing and export, company servers, privacy and shortcuts, plus articles on taking meeting notes on a Mac.',
     h1: 'Guides',
@@ -47,7 +51,13 @@ export const DOCS_UI = {
     english: 'English',
   },
   ja: {
-    groups: { start: 'はじめに', features: '機能', reference: 'リファレンス', articles: '記事' },
+    articles: '記事',
+    pageTitle: (...parts) => `${parts.join('｜')}｜拾音ガイド`,
+    search: 'ガイドを検索',
+    results: '検索結果',
+    noResults: '一致するページがありません',
+    crumbs: '現在の場所',
+    more: (n) => `全 ${n} ページ`,
     title: 'ガイド｜拾音 Shiyin',
     description: '拾音の各機能の説明（英語）と、Mac で議事録をとる方法の記事。',
     h1: 'ガイド',
@@ -74,16 +84,13 @@ ${rows.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('\n
 const ul = (items) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
 const ol = (items) => `<ol>${items.map((i) => `<li>${i}</li>`).join('')}</ol>`;
 
-// 頁面：slug、更新日期，每種語言的 title（<title>）、description、h1、lead、sections（id、h2、body，可以加 shot：首頁用的那幾張截圖）
+// 段落的材料：舊的一頁一個 slug、更新日期，每種語言的 sections（id、h2、body，可以加 shot：首頁用的那幾張截圖）。
+// 實際的頁面在下面的 TOPICS：每個小頁用 from 指定拿哪幾段；段落裡「../舊的頁/#段落」的連結產生時換成新的網址
 export const DOCS = [
   {
     slug: 'getting-started',
     updated: '2026-11-30',
     zh: {
-      title: '開始使用：下載、安裝、第一次打開｜拾音指南',
-      description: '拾音的系統需求、用 DMG 安裝、第一次打開被擋時怎麼辦、引導的每一步，以及怎麼選整理會議紀錄的 AI。',
-      h1: '開始使用',
-      lead: '下載、安裝、第一次打開要做的事，大約五分鐘。',
       sections: [
         { id: 'requirements', h2: '系統需求', body: table(['項目', '需求'], [
           ['晶片', 'Apple Silicon（M1 以上）'],
@@ -121,10 +128,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Getting started: download, install and first launch | Shiyin Guides',
-      description: 'Shiyin’s system requirements, installing from the DMG, what to do when macOS blocks the first launch, the welcome guide, and choosing the AI that writes your notes.',
-      h1: 'Getting started',
-      lead: 'Download, install and set up Shiyin. It takes about five minutes.',
       sections: [
         { id: 'requirements', h2: 'Requirements', body: table(['Item', 'Requirement'], [
           ['Chip', 'Apple Silicon (M1 or later)'],
@@ -167,10 +170,6 @@ export const DOCS = [
     slug: 'recording',
     updated: '2026-11-30',
     zh: {
-      title: '錄音：即時逐字稿、錄音島、翻譯和字幕｜拾音指南',
-      description: '用拾音錄現場和線上會議：錄音來源、線上會議的提醒、即時逐字稿和筆記、標記重點、截圖、即時翻譯和浮動字幕、只暫停麥克風、錄音島、定時停止。',
-      h1: '錄音',
-      lead: '錄現場或線上會議，邊錄邊看逐字稿、做筆記；不用派機器人加入會議。',
       sections: [
         { id: 'start', h2: '開始錄音和錄音來源', shot: 'recording', body: `<p>按工具列的「錄音」（⌘R）開始。點按鈕旁的箭頭可以選錄音來源和麥克風：</p>` + ul([
           '<strong>只錄麥克風</strong>：現場會議、錄自己的聲音。',
@@ -208,10 +207,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Recording: live transcript, recording island, translation and captions | Shiyin Guides',
-      description: 'Recording in-person and online meetings with Shiyin: audio sources, meeting reminders, the live transcript and notes, bookmarks, screenshots, live translation and floating captions, pausing the microphone, the recording island and the stop timer.',
-      h1: 'Recording',
-      lead: 'Record in-person or online meetings and follow the transcript as you go, with no bot joining the call.',
       sections: [
         { id: 'start', h2: 'Start recording and choose a source', shot: 'recording', body: `<p>Click Record in the toolbar (⌘R). The arrow next to the button picks the audio source and microphone:</p>` + ul([
           '<strong>Microphone only</strong>: in-person meetings, or your own voice.',
@@ -254,10 +249,6 @@ export const DOCS = [
     slug: 'transcription',
     updated: '2026-11-30',
     zh: {
-      title: '轉錄和說話者：轉錄引擎、會議語言、聲紋、詞彙表｜拾音指南',
-      description: '拾音停止錄音後在 Mac 上正式轉錄：Breeze ASR 25、Whisper、Qwen3-ASR 和 macOS 內建辨識怎麼選，會議語言，說話者和聲紋，詞彙表，校正和編輯逐字稿，匯入錄音檔。',
-      h1: '轉錄和說話者',
-      lead: '停止錄音後，拾音在這台電腦上重新轉錄一次、分出說話者，比即時逐字稿準。',
       sections: [
         { id: 'final', h2: '正式轉錄', shot: 'transcript', body: ul([
           '按「停止並轉錄」後開始。等待的時候先用即時逐字稿整理一份草稿，正式版好了自動換掉。',
@@ -314,10 +305,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Transcription and speakers: engines, meeting languages, voiceprints and the glossary | Shiyin Guides',
-      description: 'How Shiyin transcribes on your Mac after you stop: choosing between Breeze ASR 25, Whisper, Qwen3-ASR and macOS’s built-in recognition, meeting languages, speakers and voiceprints, the glossary, fixing and editing transcripts, and importing recordings.',
-      h1: 'Transcription and speakers',
-      lead: 'After you stop, Shiyin transcribes the recording again on your computer and tells the speakers apart. It’s more accurate than the live transcript.',
       sections: [
         { id: 'final', h2: 'The final transcription', shot: 'transcript', body: ul([
           'It starts when you click Stop &amp; Transcribe. Meanwhile, draft notes are written from the live transcript and replaced when the final version is ready.',
@@ -379,10 +366,6 @@ export const DOCS = [
     slug: 'notes',
     updated: '2026-11-30',
     zh: {
-      title: '會議紀錄：草稿、待確認、範本、心智圖、參考文件｜拾音指南',
-      description: '拾音怎麼整理會議紀錄：草稿和正式版、摘要決議待辦、時間點、待確認的題目、範本、心智圖和人物、編輯和版本、參考文件、加到提醒事項。',
-      h1: '會議紀錄',
-      lead: '轉錄完自動整理成摘要、決議、待辦和未決問題，每一條都能點回錄音聽原話。',
       sections: [
         { id: 'draft', h2: '草稿和正式版', body: `<p>停止錄音後，拾音先用即時逐字稿整理一份草稿（標「草稿」），讓你馬上看得到摘要、決議和待辦；正式轉錄、分好說話者後自動換成正式版。</p>` },
         { id: 'contents', h2: '紀錄裡有什麼', shot: 'summary', body: ul([
@@ -414,10 +397,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Meeting notes: drafts, To confirm, templates, mind maps and documents | Shiyin Guides',
-      description: 'How Shiyin writes meeting notes: draft and final versions, summary, decisions and action items with timestamps, To confirm questions, templates, mind maps and People, editing and versions, reference documents, and Apple Reminders.',
-      h1: 'Meeting notes',
-      lead: 'After transcription, Shiyin writes a summary, decisions, action items and open questions, and every item links back to the moment it came from.',
       sections: [
         { id: 'draft', h2: 'Draft and final notes', body: `<p>As soon as you stop, Shiyin writes draft notes from the live transcript (marked Draft), so the summary, decisions and action items are there right away. They’re replaced automatically once the final transcription and speakers are done.</p>` },
         { id: 'contents', h2: 'What’s in the notes', shot: 'summary', body: ul([
@@ -454,10 +433,6 @@ export const DOCS = [
     slug: 'ask',
     updated: '2026-11-30',
     zh: {
-      title: '提問：問一場會議或所有會議｜拾音指南',
-      description: '在拾音裡用一句話問會議：問一場會議、問所有會議或某個資料夾，回答分成結論、重點和來源，點來源就從錄音那裡播放；也可以在 Claude Code、Codex 裡問。',
-      h1: '提問',
-      lead: '想找某件事，直接問會議。回答先給結論，每一點都附出處，點了就聽得到原話。',
       sections: [
         { id: 'one', h2: '問一場會議', body: `<p>在會議的「提問」分頁（⌘3）輸入問題，例如「預算最後決定多少？」「誰負責寄信的部分？」。回答只根據這場會議的會議紀錄、逐字稿和參考文件：先給結論，再條列重點，每一點後面的編號點了就從錄音那裡播放，逐字稿會標出正在播的那一段。</p>` },
         { id: 'all', h2: '問所有會議', body: ul([
@@ -475,10 +450,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Ask: question one meeting or all of them | Shiyin Guides',
-      description: 'Ask Shiyin about your meetings in plain words: one meeting, all meetings or a folder. Answers come as a conclusion, key points and sources, and a source plays the recording from that moment. You can also ask from Claude Code or Codex.',
-      h1: 'Ask',
-      lead: 'Looking for something? Ask your meetings. Answers start with the conclusion, and every point has a source you can click to hear what was said.',
       sections: [
         { id: 'one', h2: 'Ask one meeting', body: `<p>Type a question in the meeting’s Ask tab (⌘3), such as “What budget did we settle on?” or “Who’s sending the email?”. The answer uses only this meeting’s notes, transcript and reference documents. It starts with the conclusion and lists the key points; click the number after a point to play the recording from there, and the transcript highlights what’s playing.</p>` },
         { id: 'all', h2: 'Ask all meetings', body: ul([
@@ -501,10 +472,6 @@ export const DOCS = [
     slug: 'organize',
     updated: '2026-11-30',
     zh: {
-      title: '整理會議：資料夾、自動歸類、人物、搜尋、垃圾桶｜拾音指南',
-      description: '會議多了怎麼整理：拾音的側欄、資料夾和自動加入的條件、排序分組篩選、全文搜尋、人物頁、垃圾桶，以及右鍵、「⋯」和鍵盤的操作。',
-      h1: '整理會議',
-      lead: '會議多了，用資料夾整理、讓拾音自動歸類；找東西用搜尋或人物。',
       sections: [
         { id: 'sidebar', h2: '側欄', shot: 'organize', body: ul([
           '側欄最上面切換「會議」和「人物」，下面是資料夾、「其他會議」（不在資料夾裡的）、「詞彙」，最下面是垃圾桶。',
@@ -533,10 +500,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Organizing meetings: folders, rules, People, search and Trash | Shiyin Guides',
-      description: 'Keeping lots of meetings organized in Shiyin: the sidebar, folders and auto-add rules, sorting, grouping and filters, full-text search, People, the Trash, and right-click, “⋯” and keyboard actions.',
-      h1: 'Organizing meetings',
-      lead: 'Keep meetings in folders, let Shiyin file them for you, and find things with search or People.',
       sections: [
         { id: 'sidebar', h2: 'The sidebar', shot: 'organize', body: ul([
           'The top of the sidebar switches between Meetings and People. Below are your folders, Other Meetings (those not in a folder), Glossary, and the Trash at the bottom.',
@@ -570,10 +533,6 @@ export const DOCS = [
     slug: 'share-export',
     updated: '2026-11-30',
     zh: {
-      title: '分享和匯出：Markdown、PDF、Word、字幕、分享給同事、MCP｜拾音指南',
-      description: '把拾音的會議帶出去：會議紀錄、心智圖、逐字稿、錄音的匯出格式，整場會議封包，透過公司的伺服器分享，用 email 寄出，以及讓 Claude Code、Codex 讀取會議（MCP）。',
-      h1: '分享和匯出',
-      lead: '存成檔案、複製貼上、傳給同事，或讓 AI 工具直接讀你的會議。',
       sections: [
         { id: 'export', h2: '匯出', body: `<p>按右上角的「匯出」（⌘E）：</p>` + table(['項目', '格式'], [
           ['會議紀錄', 'Markdown、PDF、Word；也可以複製成保留格式的文字（貼到 Word、Notion、郵件）、Markdown、純文字'],
@@ -599,10 +558,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Sharing and export: Markdown, PDF, Word, subtitles, coworkers and MCP | Shiyin Guides',
-      description: 'Taking meetings out of Shiyin: export formats for notes, mind maps, transcripts and recordings, whole-meeting bundles, sharing through your company server, sending by email, and letting Claude Code or Codex read your meetings (MCP).',
-      h1: 'Sharing and export',
-      lead: 'Save files, copy and paste, send meetings to coworkers, or let AI tools read your meetings directly.',
       sections: [
         { id: 'export', h2: 'Export', body: `<p>Click Export at the top right (⌘E):</p>` + table(['Item', 'Formats'], [
           ['Meeting notes', 'Markdown, PDF, Word; or copy as formatted text (for Word, Notion or email), Markdown or plain text'],
@@ -633,10 +588,6 @@ export const DOCS = [
     slug: 'account',
     updated: '2026-11-30',
     zh: {
-      title: '帳號和公司的伺服器：登入、伺服器轉錄、公司詞彙表｜拾音指南',
-      description: '登入公司架的拾音伺服器之後：在哪裡登入、轉錄和整理交給伺服器、公司的詞彙表、分享會議，以及公司看得到什麼、看不到什麼。',
-      h1: '帳號和公司的伺服器',
-      lead: '公司可以架自己的拾音伺服器：員工登入後，轉錄、整理交給公司的伺服器，資料不出公司。不登入也能用所有本機的功能。',
       sections: [
         { id: 'sign-in', h2: '登入', body: ul([
           '到「設定 → 帳號」，選「公司的伺服器」，輸入公司給你的網址，按「登入」。瀏覽器會打開公司的登入頁（公司的 Google 帳號或帳號密碼），登入後回到拾音。',
@@ -663,10 +614,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Accounts and company servers: sign-in, server transcription and the company glossary | Shiyin Guides',
-      description: 'What happens when you sign in to your company’s Shiyin server: where to sign in, transcription and notes on the server, the company glossary, sharing meetings, and what your company can and can’t see.',
-      h1: 'Accounts and company servers',
-      lead: 'Companies can run their own Shiyin server. Once you sign in, transcription and notes run on your company’s server and your data stays inside the company. Without signing in, every local feature still works.',
       sections: [
         { id: 'sign-in', h2: 'Signing in', body: ul([
           'Open Settings → Account, choose Company server, enter the address your company gave you and click Sign In. Your browser opens your company’s sign-in page (your company Google account or a username and password), then brings you back to Shiyin.',
@@ -698,10 +645,6 @@ export const DOCS = [
     slug: 'privacy',
     updated: '2026-11-30',
     zh: {
-      title: '隱私和資料：存在哪裡、送出去什麼｜拾音指南',
-      description: '拾音的資料存在哪裡、哪些在本機完成、整理和提問時送出去什麼、聲紋和 API key 怎麼保存、匿名使用統計，以及怎麼完全離線。',
-      h1: '隱私和資料',
-      lead: '錄音、轉錄、說話者辨識都在你的電腦上完成；只有你選的整理工具會收到文字。',
       sections: [
         { id: 'where', h2: '資料存在哪裡', body: `<p>錄音、逐字稿、資料庫和模型都在 <code>~/Library/Application Support/Shiyin</code>（只有你的帳號讀得到，不會被 iCloud 同步）。</p>` + win('zh', '資料在 <code>%LOCALAPPDATA%\\Shiyin</code>（只有這個 Windows 使用者讀得到）；解除安裝不會刪掉錄音和資料庫。') },
         { id: 'flow', h2: '什麼留在電腦、什麼送出去', body: table(['項目', '去向'], [
@@ -722,10 +665,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Privacy and data: where it’s stored and what’s sent | Shiyin Guides',
-      description: 'Where Shiyin keeps your data, what happens on your computer, what is sent when writing notes or answering questions, how voiceprints and API keys are stored, anonymous usage statistics, and how to go fully offline.',
-      h1: 'Privacy and data',
-      lead: 'Recording, transcription and speaker identification all happen on your computer. Only the summarizer you choose receives any text.',
       sections: [
         { id: 'where', h2: 'Where your data is', body: `<p>Recordings, transcripts, the database and models are in <code>~/Library/Application Support/Shiyin</code> (readable only by your account and never synced to iCloud).</p>` + win('en', 'Data is in <code>%LOCALAPPDATA%\\Shiyin</code> (readable only by your Windows user); uninstalling doesn’t delete recordings or the database.') },
         { id: 'flow', h2: 'What stays and what’s sent', body: table(['Item', 'Where it goes'], [
@@ -751,10 +690,6 @@ export const DOCS = [
     slug: 'shortcuts',
     updated: '2026-11-30',
     zh: {
-      title: '快捷鍵｜拾音指南',
-      description: '拾音的鍵盤快捷鍵：錄音、暫停、標記重點、截圖、只暫停麥克風、字幕，在其他 app 裡也能按的全域快捷鍵，以及播放、搜尋和切換分頁。',
-      h1: '快捷鍵',
-      lead: '錄音中的快捷鍵大多在其他 app 裡也能按，不用切回拾音。',
       sections: [
         { id: 'recording', h2: '錄音', body: table(['按鍵', '做什麼'], [
           ['⌘R', '開始或停止錄音'],
@@ -782,10 +717,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Keyboard shortcuts | Shiyin Guides',
-      description: 'Shiyin’s keyboard shortcuts: record, pause, bookmark, screenshot, pause the microphone and captions, global shortcuts that work from any app, plus playback, search and switching tabs.',
-      h1: 'Keyboard shortcuts',
-      lead: 'Most recording shortcuts also work from other apps, so you don’t need to switch back to Shiyin.',
       sections: [
         { id: 'recording', h2: 'Recording', body: table(['Keys', 'Action'], [
           ['⌘R', 'Start or stop recording'],
@@ -818,10 +749,6 @@ export const DOCS = [
     slug: 'windows',
     updated: '2026-11-30',
     zh: {
-      title: 'Windows 版：安裝、顯示卡加速、跟 Mac 不同的地方｜拾音指南',
-      description: '拾音 Windows 版的系統需求、安裝（SmartScreen、智慧型應用程式控制）、NVIDIA 和 AMD 顯示卡加速，以及跟 Mac 版不同的地方。',
-      h1: 'Windows 版',
-      lead: 'Windows 11 上有同樣功能的拾音（x64 和 ARM）。這一頁是跟 Mac 版不同的地方。',
       sections: [
         { id: 'requirements', h2: '系統需求', body: table(['項目', '需求'], [
           ['系統', 'Windows 11（x64 或 ARM64）。N 版要先裝「媒體功能套件」'],
@@ -853,10 +780,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'Shiyin for Windows: install, GPU acceleration and differences from the Mac | Shiyin Guides',
-      description: 'Requirements for Shiyin for Windows, installing it (SmartScreen and Smart App Control), NVIDIA and AMD GPU acceleration, and what’s different from the Mac version.',
-      h1: 'Shiyin for Windows',
-      lead: 'Shiyin runs on Windows 11 (x64 and ARM) with the same features. This page covers what’s different from the Mac.',
       sections: [
         { id: 'requirements', h2: 'Requirements', body: table(['Item', 'Requirement'], [
           ['System', 'Windows 11 (x64 or ARM64). N editions need the Media Feature Pack first'],
@@ -893,10 +816,6 @@ export const DOCS = [
     slug: 'troubleshooting',
     updated: '2026-11-30',
     zh: {
-      title: '常見問題和疑難排解｜拾音指南',
-      description: '拾音常見的狀況怎麼處理：第一次打開被擋、錄不到電腦聲音或自己的聲音、整理失敗、說話者分錯、專有名詞錯、轉錄太慢、兩場錄在一起，以及怎麼回報問題。',
-      h1: '常見問題和疑難排解',
-      lead: '遇到狀況先看這裡。沒解決的話，「輔助說明 → 回報問題…」告訴我們。',
       sections: [
         { id: 'blocked', h2: '第一次打開被擋下來', body: `<p>拾音沒有經過 Apple 公證。先按「完成」（不要按「丟到垃圾桶」），到「系統設定 → 隱私權與安全性」，往下捲到「安全性」按「強制打開」，再按一次「強制打開」並輸入密碼。只要做一次，見<a href="../getting-started/#install">安裝</a>。</p>` },
         { id: 'computer-audio', h2: '錄不到對方的聲音', body: ul([
@@ -922,10 +841,6 @@ export const DOCS = [
       ],
     },
     en: {
-      title: 'FAQ and troubleshooting | Shiyin Guides',
-      description: 'Fixes for common Shiyin issues: macOS blocking the first launch, missing computer audio or your own voice, failed notes, wrong speakers, misheard names, slow transcription, two meetings in one recording, and how to report a problem.',
-      h1: 'FAQ and troubleshooting',
-      lead: 'Start here when something goes wrong. If it’s still not solved, tell us with Help → Report a Problem….',
       sections: [
         { id: 'blocked', h2: 'macOS blocks the first launch', body: `<p>Shiyin isn’t notarized by Apple. Click Done (not Move to Trash), open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password. You only do this once; see <a href="../getting-started/#install">Install</a>.</p>` },
         { id: 'computer-audio', h2: 'The other side isn’t recorded', body: ul([
@@ -955,71 +870,263 @@ export const DOCS = [
 
 export const docBySlug = (slug) => DOCS.find((d) => d.slug === slug);
 
-// 功能、參考頁的網址；日文還沒有，回傳英文那一頁
+// ── 主題和小頁（docs/website.md §19）：一個主題一個總覽頁（/guides/<主題>/），底下一頁講一件事的小頁（/guides/<主題>/<小頁>/）。
+// 小頁的內容從上面 DOCS 的段落搬：from 是 [舊的頁, 段落 id]；只有一段時 h1 就是那一段的標題，好幾段時寫 h1、每段變成 h2。
+// desc 是一句話的說明：小頁的開頭、總覽和指南首頁的卡片、搜尋結果都用它。
+const P = (slug, from, zh, en) => ({ slug, from: from.map((f) => f.split('.')), zh, en });
+
+export const TOPICS = [
+  {
+    id: 'getting-started', icon: 'start',
+    zh: { name: '開始使用', lead: '下載、安裝、第一次打開要做的事，大約五分鐘。' },
+    en: { name: 'Getting started', lead: 'Download, install and set up Shiyin. It takes about five minutes.' },
+    pages: [
+      P('requirements', ['getting-started.requirements'], { desc: '拾音需要的晶片、系統、記憶體和磁碟空間。' }, { desc: 'The chip, macOS version, memory and disk space Shiyin needs.' }),
+      P('install', ['getting-started.install', 'getting-started.welcome'], { h1: '安裝和第一次打開', desc: '用 DMG 安裝、第一次打開被擋下來時怎麼辦，和四步的引導。' }, { h1: 'Install and first launch', desc: 'Install from the DMG, get past the first-launch block, and go through the four-step setup.' }),
+      P('summarizer', ['getting-started.summarizer'], { desc: '整理會議紀錄要用哪個 AI：自己的訂閱、API key，或不整理。' }, { desc: 'Which AI writes your meeting notes: your own subscription, an API key, or none.' }),
+      P('first-meeting', ['getting-started.first-meeting'], { desc: '從按下錄音到拿到會議紀錄，第一場會議怎麼錄。' }, { desc: 'From pressing Record to getting your notes: your first meeting.' }),
+    ],
+  },
+  {
+    id: 'recording', icon: 'mic',
+    zh: { name: '錄音', lead: '錄現場或線上會議，邊錄邊看逐字稿、做筆記；不用派機器人加入會議。' },
+    en: { name: 'Recording', lead: 'Record in-person or online meetings and follow the transcript as you go, with no bot joining the call.' },
+    pages: [
+      P('sources', ['recording.start'], { desc: '按「錄音」開始，選麥克風、電腦聲音或兩個一起錄。' }, { desc: 'Press Record and choose the microphone, computer audio, or both.' }),
+      P('reminders', ['recording.meeting-reminder'], { desc: 'Zoom、Meet、Teams 一開會，拾音就問你要不要錄。' }, { desc: 'Shiyin asks whether to record as soon as a Zoom, Meet or Teams call starts.' }),
+      P('live-transcript', ['recording.live'], { desc: '邊錄邊看逐字稿，筆記的每一行自動記下錄音時間。' }, { desc: 'Watch the transcript as you record; every line of your notes gets a timestamp.' }),
+      P('screenshots', ['recording.screenshots'], { desc: '把共享的投影片、畫面截下來，放進這場會議。' }, { desc: 'Capture shared slides and screens into the meeting.' }),
+      P('translation', ['recording.translation'], { desc: '英文、日文、韓文會議的逐字稿即時翻成中文，還有浮動字幕。' }, { desc: 'Translate the live transcript as you record, with floating captions.' }),
+      P('mic-pause', ['recording.mic-pause'], { desc: '只停掉自己的麥克風，對方的聲音照錄，逐字稿標出暫停的時段。' }, { desc: 'Mute just your microphone while computer audio keeps recording.' }),
+      P('island', ['recording.island'], { desc: '錄音時螢幕上方的小島：看時間、暫停、標記重點。' }, { desc: 'The island at the top of the screen: the time, pause and bookmarks while you record.' }),
+      P('audio-warnings', ['recording.warnings', 'recording.timer', 'recording.speakers-hint'], { h1: '收音提醒和定時停止', desc: '收不到聲音時提醒你、錄到指定時間自動停止，和人多的會議怎麼錄。' }, { h1: 'Audio warnings and the stop timer', desc: 'Warnings when the audio drops out, stopping at a set time, and recording big meetings.' }),
+    ],
+  },
+  {
+    id: 'transcription', icon: 'wave',
+    zh: { name: '轉錄', lead: '停止錄音後，拾音在這台電腦上重新轉錄一次、分出說話者，比即時逐字稿準。' },
+    en: { name: 'Transcription', lead: 'After you stop, Shiyin transcribes the recording again on your computer and tells the speakers apart. It’s more accurate than the live transcript.' },
+    pages: [
+      P('final', ['transcription.final'], { desc: '停止錄音後在電腦上重新轉錄，比即時逐字稿準，錄音不上傳。' }, { desc: 'After you stop, the recording is transcribed again on your computer, more accurately, without uploading it.' }),
+      P('engines', ['transcription.engines'], { desc: 'Breeze ASR 25、Whisper、Qwen3-ASR、macOS 內建，各適合什麼會議。' }, { desc: 'Breeze ASR 25, Whisper, Qwen3-ASR or the built-in macOS engine, and which meetings each suits.' }),
+      P('language', ['transcription.language'], { desc: '中文、英文、日文、廣東話、韓文會議，和自動偵測會議語言。' }, { desc: 'Mandarin, English, Japanese, Cantonese and Korean meetings, and automatic language detection.' }),
+      P('speakers', ['transcription.speakers', 'transcription.speakers-fix'], { desc: '分出誰在說話、記住聲音自動帶入名字，分錯時怎麼修。' }, { desc: 'Who said what, remembered voices, and fixing speaker mistakes.' }),
+      P('glossary', ['transcription.glossary'], { desc: '把產品名、人名加進詞彙表，轉錄和整理都會參考。' }, { desc: 'Add product and people names so transcripts and notes get them right.' }),
+      P('editing', ['transcription.edit', 'transcription.edit-meeting'], { h1: '校正和編輯', desc: '改逐字稿的字、刪掉一段，裁剪、分割、合併會議。' }, { h1: 'Correcting and editing', desc: 'Fix words, delete passages, and trim, split or merge meetings.' }),
+      P('import', ['transcription.import'], { desc: '把手機、錄音筆錄的檔案匯入轉錄。' }, { desc: 'Import recordings from your phone or a voice recorder.' }),
+    ],
+  },
+  {
+    id: 'notes', icon: 'doc',
+    zh: { name: '會議紀錄', lead: '轉錄完自動整理成摘要、決議、待辦和未決問題，每一條都能點回錄音聽原話；也可以直接問會議。' },
+    en: { name: 'Meeting notes', lead: 'Once transcribed, the meeting becomes a summary, decisions, action items and open questions, each linked back to the recording. You can also ask your meetings questions.' },
+    pages: [
+      P('contents', ['notes.draft', 'notes.contents'], { h1: '會議紀錄的內容', desc: '摘要、決議、待辦和未決問題；草稿先出來，正式版好了自動換上。' }, { h1: 'What’s in the notes', desc: 'A summary, decisions, action items and open questions: a draft first, then the final version.' }),
+      P('mindmap', ['notes.mindmap'], { desc: '把紀錄畫成心智圖，點時間點就從那裡播。' }, { desc: 'See the notes as a mind map and play from any point.' }),
+      P('to-confirm', ['notes.confirm'], { desc: '沒把握的人名、日期先問你，回答後修正紀錄。' }, { desc: 'Names and dates the AI isn’t sure about become questions; your answers fix the notes.' }),
+      P('templates', ['notes.templates', 'notes.versions'], { h1: '範本、編輯和版本', desc: '依會議類型換範本、直接改紀錄，改錯了復原上一版。' }, { h1: 'Templates, edits and versions', desc: 'Pick a template for the kind of meeting, edit the notes, and restore earlier versions.' }),
+      P('documents', ['notes.documents'], { desc: '附上簡報、文件，整理時一起參考。' }, { desc: 'Attach slides and documents for the AI to use when writing the notes.' }),
+      P('reminders', ['notes.reminders'], { desc: '把待辦加到 Mac 的提醒事項。' }, { desc: 'Send action items to Reminders on your Mac.' }),
+      P('what-is-sent', ['notes.summarizer'], { desc: '整理會議紀錄時送出去的是什麼、送到哪裡。' }, { desc: 'What is sent when the notes are written, and where it goes.' }),
+      P('ask', ['ask.one', 'ask.all', 'ask.tips', 'ask.ai-tools'], { h1: '問會議', desc: '問一場或所有會議，回答先給結論、每一點附上出處。' }, { h1: 'Ask your meetings', desc: 'Ask one meeting or all of them; answers lead with the conclusion and cite where each point came from.' }),
+    ],
+  },
+  {
+    id: 'organize', icon: 'folder',
+    zh: { name: '整理和分享', lead: '會議多了，用資料夾整理、讓拾音自動歸類；要給別人時匯出、分享或用 email 寄出。' },
+    en: { name: 'Organize and share', lead: 'Keep meetings in folders or let Shiyin file them, and export, share or email them when someone else needs them.' },
+    pages: [
+      P('folders', ['organize.sidebar', 'organize.folders'], { h1: '側欄和資料夾', desc: '側欄怎麼看、資料夾怎麼建，拖曳就能整理。' }, { h1: 'The sidebar and folders', desc: 'Find your way around the sidebar and drag meetings into folders.' }),
+      P('rules', ['organize.rules'], { desc: '設好條件，新會議自動放進資料夾。' }, { desc: 'Set rules so new meetings file themselves.' }),
+      P('find', ['organize.view', 'organize.search'], { h1: '排序、篩選和搜尋', desc: '依日期、資料夾分組，只看待確認的會議，搜尋所有會議。' }, { h1: 'Sort, filter and search', desc: 'Group by date or folder, filter the list, and search every meeting.' }),
+      P('people', ['organize.people'], { desc: '跟每個人開過的會、他負責的待辦。' }, { desc: 'Every meeting with someone and the action items they own.' }),
+      P('editing', ['organize.three-ways', 'organize.trash'], { h1: '修改、刪除和垃圾桶', desc: '每樣東西都能直接改、按右鍵或用鍵盤；刪掉的會議在垃圾桶。' }, { h1: 'Editing, deleting and the trash', desc: 'Change anything in place, from the context menu or the keyboard; deleted meetings go to the trash.' }),
+      P('export', ['share-export.export', 'share-export.bundle'], { desc: 'Word、PDF、Markdown、字幕檔，或把整場會議存成 .shiyin。' }, { desc: 'Word, PDF, Markdown, subtitles, or the whole meeting as a .shiyin file.' }),
+      P('share', ['share-export.share'], { desc: '透過公司的伺服器把會議分享給同事。' }, { desc: 'Share meetings with coworkers through your company server.' }),
+      P('email', ['share-export.email'], { desc: '用自己的郵件 app 把會議寄給沒有拾音的人。' }, { desc: 'Email a meeting from your own mail app to people who don’t use Shiyin.' }),
+      P('mcp', ['share-export.mcp'], { desc: '讓 Claude Code、Codex 這類 AI 工具直接讀你的會議。' }, { desc: 'Let AI tools like Claude Code and Codex read your meetings.' }),
+    ],
+  },
+  {
+    id: 'account', icon: 'building',
+    zh: { name: '公司和帳號', lead: '公司可以架自己的拾音伺服器：員工登入後，轉錄、整理交給公司的伺服器，資料不出公司。不登入也能用所有本機的功能。' },
+    en: { name: 'Company and account', lead: 'Companies can run their own Shiyin server: once you sign in, transcription and notes go to the company’s server and stay inside the company. Without signing in, every local feature still works.' },
+    pages: [
+      P('sign-in', ['account.sign-in'], { desc: '第一次打開時，或之後在設定裡登入公司的伺服器。' }, { desc: 'Sign in to your company server at first launch or later in Settings.' }),
+      P('server', ['account.transcribe', 'account.company'], { desc: '轉錄、整理交給公司的伺服器，公司的詞彙表這些東西自動帶入。' }, { desc: 'Hand transcription and notes to the company server, and get what your company provides, like its glossary.' }),
+      P('what-company-sees', ['account.privacy'], { desc: '登入後公司看得到什麼、看不到什麼。' }, { desc: 'What your company can and can’t see once you sign in.' }),
+      P('for-companies', ['account.for-companies'], { desc: '想在公司導入拾音伺服器時怎麼開始。' }, { desc: 'How to get started with a Shiyin server at your company.' }),
+    ],
+  },
+  {
+    id: 'privacy', icon: 'lock',
+    zh: { name: '隱私和資料', lead: '錄音、轉錄、說話者辨識都在你的電腦上完成；只有你選的整理工具會收到文字。' },
+    en: { name: 'Privacy and data', lead: 'Recording, transcription and speaker identification all happen on your computer; only the summarizer you choose receives text.' },
+    pages: [
+      P('storage', ['privacy.where'], { desc: '錄音、逐字稿、資料庫存在電腦的哪裡。' }, { desc: 'Where recordings, transcripts and the database are stored on your computer.' }),
+      P('what-is-sent', ['privacy.flow'], { desc: '什麼留在電腦上、什麼會送出去、送給誰。' }, { desc: 'What stays on your computer, what is sent, and to whom.' }),
+      P('usage-stats', ['privacy.usage', 'privacy.report'], { h1: '匿名統計和回報問題', desc: '每天送的匿名統計有什麼、怎麼關；回報問題時附上什麼。' }, { h1: 'Anonymous statistics and problem reports', desc: 'What the daily anonymous statistics contain and how to turn them off, and what a problem report includes.' }),
+      P('offline', ['privacy.offline'], { desc: '完全不連網也能錄音、轉錄。' }, { desc: 'Recording and transcription work with no network at all.' }),
+    ],
+  },
+  {
+    id: 'reference', icon: 'book',
+    zh: { name: '參考', lead: '快捷鍵、Windows 版不同的地方，和遇到狀況時的解法。' },
+    en: { name: 'Reference', lead: 'Keyboard shortcuts, how the Windows version differs, and fixes for common problems.' },
+    pages: [
+      P('shortcuts', ['shortcuts.recording', 'shortcuts.general', 'shortcuts.windows'], { h1: '快捷鍵', desc: '錄音中的快捷鍵大多在其他 app 裡也能按，不用切回拾音。' }, { h1: 'Keyboard shortcuts', desc: 'Most recording shortcuts work from any app, so you don’t have to switch back to Shiyin.' }),
+      P('windows', ['windows.requirements', 'windows.install', 'windows.gpu'], { h1: 'Windows 版：需求和安裝', desc: 'Windows 11 的需求、安裝檔和顯示卡加速。' }, { h1: 'Windows: requirements and setup', desc: 'Windows 11 requirements, the installer and GPU acceleration.' }),
+      P('windows-differences', ['windows.differences'], { h1: 'Windows 版不同的地方', desc: 'Windows 版跟 Mac 版不一樣的地方。' }, { h1: 'How the Windows version differs', desc: 'Where the Windows version differs from the Mac version.' }),
+      P('troubleshooting', ['troubleshooting.blocked', 'troubleshooting.computer-audio', 'troubleshooting.own-voice', 'troubleshooting.bluetooth', 'troubleshooting.summarize-failed', 'troubleshooting.speakers', 'troubleshooting.terms', 'troubleshooting.slow', 'troubleshooting.two-meetings', 'troubleshooting.report'], { h1: '常見問題和疑難排解', desc: '錄不到聲音、整理失敗、轉錄很慢這類狀況怎麼解決。' }, { h1: 'FAQ and troubleshooting', desc: 'What to do when audio is missing, notes fail or transcription is slow.' }),
+    ],
+  },
+];
+
+// 主題的單色小圖示（細線、跟字同色）；教學文章那組也一個
+const ICONS = {
+  start: '<path d="M4 17V3.5M4 4h9.5l-1.8 3 1.8 3H4"/>',
+  mic: '<path d="M10 2.8a2.6 2.6 0 0 1 2.6 2.6v4.2a2.6 2.6 0 0 1-5.2 0V5.4A2.6 2.6 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.8"/>',
+  wave: '<path d="M3 10h1.5M6 7v6M9 4.5v11M12 7.5v5M15 6v8M17.5 10H17"/>',
+  doc: '<path d="M5.5 2.8h6.2l3.3 3.3v10.6a.6.6 0 0 1-.6.6H5.5a.6.6 0 0 1-.6-.6V3.4a.6.6 0 0 1 .6-.6zM11.5 2.8v3.5H15M7.5 10h5M7.5 13h5"/>',
+  folder: '<path d="M2.8 5.2c0-.9.7-1.6 1.6-1.6h3.4l1.7 1.9h6.1c.9 0 1.6.7 1.6 1.6v7.5c0 .9-.7 1.6-1.6 1.6H4.4c-.9 0-1.6-.7-1.6-1.6z"/>',
+  building: '<path d="M4 17V4.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7V17M12 8h3.3c.4 0 .7.3.7.7V17M2.8 17h14.4M6.5 6.5h2.5M6.5 9.5h2.5M6.5 12.5h2.5"/>',
+  lock: '<rect x="4.5" y="8.8" width="11" height="8" rx="1.8"/><path d="M7 8.8V6.6a3 3 0 0 1 6 0v2.2"/>',
+  book: '<path d="M10 5.2C8.5 4 6.4 3.5 3.5 3.6v11.6c2.9-.1 5 .4 6.5 1.6 1.5-1.2 3.6-1.7 6.5-1.6V3.6c-2.9-.1-5 .4-6.5 1.6zM10 5.2v11.6"/>',
+  articles: '<path d="M3.5 4.5h9v11.3a.7.7 0 0 1-.7.7H5a1.5 1.5 0 0 1-1.5-1.5zM12.5 7.5h3v8a1.5 1.5 0 0 1-3 0M6 7.5h4M6 10.5h4M6 13.5h2.5"/>',
+};
+export const topicIcon = (name) => `<svg class="docs-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+
+// 主題、小頁有中文、英文；日文先連到英文（§19）
+const docLang = (lang) => (DOC_LANGS.includes(lang) ? lang : 'en');
+export const topicById = (id) => TOPICS.find((t) => t.id === id);
+
+/** 主題總覽的網址（首頁的「了解細節」連 recording、transcription、notes、organize、privacy、account）；日文回傳英文 */
 export function docPath(lang, slug) {
-  const l = DOC_LANGS.includes(lang) ? lang : 'en';
-  return `${content[l].prefix}/guides/${slug}/`;
+  return `${content[docLang(lang)].prefix}/guides/${slug}/`;
 }
+/** 小頁的網址 */
+export const pagePath = (lang, topic, page) => `${content[docLang(lang)].prefix}/guides/${topic}/${page}/`;
 
 // 教學文章的網址（guides.mjs 的六篇）
 const articlePath = (lang, slug) => `${content[lang].prefix}/guides/${slug}/`;
 
-// 側欄的項目：{ group, items: [{ key, href, label, english }] }；key 是 slug，目前這一頁照 key 比
-export function sidebarGroups(lang) {
-  const ui = DOCS_UI[lang];
-  return DOC_GROUPS.map((g) => {
-    if (g.id === 'articles') {
-      return { id: g.id, label: ui.groups.articles, items: GUIDES.filter((x) => x[lang]).map((x) => ({ key: x.slug, href: articlePath(lang, x.slug), label: x[lang].h1 })) };
+// 段落 → 它搬到的小頁（段落裡的相對連結「../舊的頁/#段落」要換成新的網址）
+const SECTION_HOME = new Map();
+for (const t of TOPICS) for (const p of t.pages) for (const [doc, id] of p.from) SECTION_HOME.set(`${doc}.${id}`, { topic: t.id, page: p });
+// 舊的一頁整頁連過來（沒有 #段落）時：對到的主題總覽或小頁
+const OLD_PAGE = { 'getting-started': ['getting-started'], recording: ['recording'], transcription: ['transcription'], notes: ['notes'], ask: ['notes', 'ask'], organize: ['organize'], 'share-export': ['organize', 'export'], account: ['account'], privacy: ['privacy'], shortcuts: ['reference', 'shortcuts'], windows: ['reference', 'windows'], troubleshooting: ['reference', 'troubleshooting'] };
+
+function resolveLinks(lang, html) {
+  return html.replace(/href="\.\.\/([a-z-]+)\/(?:#([a-z-]+))?"/g, (m, doc, id) => {
+    if (id && SECTION_HOME.has(`${doc}.${id}`)) {
+      const { topic, page } = SECTION_HOME.get(`${doc}.${id}`);
+      // 小頁只有這一段時連到小頁本身；好幾段併在一起時加上段落的錨點
+      return `href="${pagePath(lang, topic, page.slug)}${page.from.length > 1 ? `#${id}` : ''}"`;
     }
-    return {
-      id: g.id, label: ui.groups[g.id],
-      items: g.slugs.map((slug) => {
-        const doc = docBySlug(slug);
-        const l = DOC_LANGS.includes(lang) ? lang : 'en';
-        return { key: slug, href: docPath(lang, slug), label: doc[l].h1, english: l !== lang };
-      }),
-    };
-  }).filter((g) => g.items.length);
+    const [topic, page] = OLD_PAGE[doc] ?? [doc];
+    return `href="${page ? pagePath(lang, topic, page) : docPath(lang, topic)}"`;
+  });
 }
 
-// 所有頁面照側欄的順序排（上一頁、下一頁用）
-export const sidebarOrder = (lang) => sidebarGroups(lang).flatMap((g) => g.items.map((i) => ({ ...i, group: g.label })));
+/** 小頁的內容：h1、一句開頭、段落（好幾段時每段一個 h2；只有一段時沒有 h2） */
+export function pageContent(lang, topic, page) {
+  const l = docLang(lang);
+  const sections = page.from.map(([doc, id]) => {
+    const s = docBySlug(doc)[l].sections.find((x) => x.id === id);
+    return { ...s, body: resolveLinks(lang, s.body) };
+  });
+  const h1 = page[l].h1 ?? sections[0].h2;
+  const updated = page.from.map(([doc]) => docBySlug(doc).updated).sort().at(-1);
+  return { h1, desc: page[l].desc, sections, single: sections.length === 1, updated, lang: l };
+}
 
-// 側欄的 HTML：電腦上一直在左邊（docs-side），手機上收成內容上面的下拉（docs-menu）
-export function docsSidebar(lang, current) {
+/** 側欄、上一頁下一頁的順序：每個主題的總覽、它的小頁，最後是教學文章 */
+export function guideOrder(lang) {
+  const l = docLang(lang);
+  const items = [];
+  for (const t of TOPICS) {
+    items.push({ key: t.id, href: docPath(lang, t.id), label: t[l].name, topic: t.id, english: l !== lang, overview: true });
+    for (const p of t.pages) items.push({ key: `${t.id}/${p.slug}`, href: pagePath(lang, t.id, p.slug), label: pageContent(lang, t, p).h1, topic: t.id, english: l !== lang });
+  }
+  for (const g of GUIDES.filter((x) => x[lang])) items.push({ key: g.slug, href: articlePath(lang, g.slug), label: g[lang].h1, topic: 'articles' });
+  return items;
+}
+
+/** 目前這一頁在哪個主題（側欄預設打開那一個） */
+const topicOf = (lang, current) => guideOrder(lang).find((i) => i.key === current)?.topic;
+
+// 搜尋框（docs-search.ts 讓它動；沒有 JavaScript 時整塊藏著）
+const searchBox = (lang, big = false) => {
   const ui = DOCS_UI[lang];
-  const list = sidebarGroups(lang).map((g) => `<div class="docs-group">
-<p class="docs-group-label">${g.label}</p>
-<ul>${g.items.map((i) => `<li><a href="${i.href}"${i.key === current ? ' aria-current="page"' : ''}${i.english ? ' hreflang="en" lang="en"' : ''}>${i.label}${i.english ? `<span class="docs-tag">${ui.english}</span>` : ''}</a></li>`).join('')}</ul>
-</div>`).join('\n');
-  const currentLabel = sidebarOrder(lang).find((i) => i.key === current)?.label ?? ui.h1;
-  return `<nav class="docs-side" aria-label="${ui.menu}">
-${list}
+  return `<div class="docs-search${big ? ' big' : ''}" data-empty="${ui.noResults}" hidden>
+<input type="search" placeholder="${ui.search}" aria-label="${ui.search}" autocomplete="off" spellcheck="false">
+<div class="docs-results" role="listbox" aria-label="${ui.results}"></div>
+</div>`;
+};
+
+/** 左邊的面板：搜尋框、每個主題一個可以收合的 <details>（目前的主題打開）；手機上收成內容上面的下拉。
+ *  search：指南首頁上面已經有大的搜尋框，面板裡就不放 */
+export function docsSidebar(lang, current, { search = true } = {}) {
+  const ui = DOCS_UI[lang];
+  const order = guideOrder(lang);
+  const open = topicOf(lang, current);
+  const link = (i) => `<a href="${i.href}"${i.key === current ? ' aria-current="page"' : ''}${i.english ? ' hreflang="en" lang="en"' : ''}>${i.label}</a>`;
+  const topics = [...TOPICS.map((t) => ({ id: t.id, icon: t.icon })), { id: 'articles', icon: 'articles' }].map(({ id, icon }) => {
+    const items = order.filter((i) => i.topic === id);
+    if (!items.length) return '';
+    const overview = items.find((i) => i.overview);
+    const pages = items.filter((i) => !i.overview);
+    const name = overview ? overview.label : ui.articles;
+    const head = overview
+      ? `<a href="${overview.href}"${overview.key === current ? ' aria-current="page"' : ''}${overview.english ? ' hreflang="en" lang="en"' : ''}>${name}${overview.english ? `<span class="docs-tag">${ui.english}</span>` : ''}</a>`
+      : `<span>${name}</span>`;
+    return `<details class="docs-topic"${id === open ? ' open' : ''}>
+<summary>${topicIcon(icon)}${head}<i class="docs-chev" aria-hidden="true"></i></summary>
+<ul>${pages.map((i) => `<li>${link(i)}</li>`).join('')}</ul>
+</details>`;
+  }).join('\n');
+  const currentLabel = order.find((i) => i.key === current)?.label ?? ui.h1;
+  return `<aside class="docs-panel">
+${search ? searchBox(lang) : ''}
+<nav class="docs-topics" aria-label="${ui.menu}">
+${topics}
 </nav>
+</aside>
 <details class="docs-menu">
 <summary><span class="docs-menu-label">${ui.menu}</span><span class="docs-menu-current">${currentLabel}</span></summary>
-<nav aria-label="${ui.menu}">
-${list}
+<div class="docs-menu-body">
+${search ? searchBox(lang) : ''}
+<nav class="docs-topics" aria-label="${ui.menu}">
+${topics}
 </nav>
+</div>
 </details>`;
 }
 
-// 上一頁、下一頁
+/** 指南首頁上面的大搜尋框 */
+export const docsSearchBig = (lang) => searchBox(lang, true);
+
+/** 上一頁、下一頁（跨主題連續） */
 export function docsPager(lang, current) {
   const ui = DOCS_UI[lang];
-  const order = sidebarOrder(lang);
+  const order = guideOrder(lang);
   const i = order.findIndex((x) => x.key === current);
   if (i < 0) return '';
-  const prev = order[i - 1];
-  const next = order[i + 1];
   const link = (x, cls, label) => (x ? `<a class="${cls}" href="${x.href}"${x.english ? ' hreflang="en"' : ''}><span>${label}</span>${x.label}</a>` : '<span></span>');
   return `<nav class="docs-pager" aria-label="${ui.previous} / ${ui.next}">
-${link(prev, 'prev', ui.previous)}
-${link(next, 'next', ui.next)}
+${link(order[i - 1], 'prev', ui.previous)}
+${link(order[i + 1], 'next', ui.next)}
 </nav>`;
 }
 
-// 這一頁的小標題（右邊的「這一頁」）
+/** 麵包屑：指南 › 主題 › 這一頁（最後一個不連） */
+export function docsCrumbs(lang, trail) {
+  const ui = DOCS_UI[lang];
+  const parts = [{ name: ui.h1, href: `${content[lang].prefix}/guides/` }, ...trail];
+  return `<nav class="crumbs" aria-label="${ui.crumbs}">${parts.map((p, i) => (i < parts.length - 1 && p.href ? `<a href="${p.href}">${p.name}</a>` : `<span>${p.name}</span>`)).join('<span aria-hidden="true">›</span>')}</nav>`;
+}
+
+/** 這一頁的小標題（右邊的「這一頁」）：兩個以上才出現 */
 export function docsToc(lang, headings) {
   if (headings.length < 2) return '';
   const ui = DOCS_UI[lang];
@@ -1045,4 +1152,25 @@ export function anchorArticle(lang, html) {
     return anchorHeading(lang, id, inner.trim());
   });
   return { html: out, headings };
+}
+
+// 純文字：行內的標籤（粗體、連結、程式碼）直接拿掉，段落、清單這類換成空白
+const plainText = (html) => html.replace(/<\/?(?:strong|em|b|i|a|code|kbd|span|mark)(?:\s[^>]*)?>/g, '').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/g, ' ').replace(/\s+/g, ' ').trim();
+
+/** 搜尋用的索引（寫進每一頁的 <script type="application/json">）：[標題, 網址, 主題, 一句話, [[小標題, 錨點]], 內文] */
+export function searchIndex(lang) {
+  const l = docLang(lang);
+  const rows = [];
+  for (const t of TOPICS) {
+    rows.push([t[l].name, docPath(lang, t.id), '', t[l].lead, [], '']);
+    for (const p of t.pages) {
+      const c = pageContent(lang, t, p);
+      rows.push([c.h1, pagePath(lang, t.id, p.slug), t[l].name, c.desc, c.single ? [] : c.sections.map((s) => [s.h2, s.id]), plainText(c.sections.map((s) => s.body).join(' '))]);
+    }
+  }
+  for (const g of GUIDES.filter((x) => x[lang])) {
+    const { headings } = anchorArticle(lang, g[lang].body);
+    rows.push([g[lang].h1, articlePath(lang, g.slug), DOCS_UI[lang].articles, g[lang].description, headings.map((h) => [h.text, h.id]), plainText(g[lang].body).slice(0, 1500)]);
+  }
+  return `<script type="application/json" id="docs-index">${JSON.stringify(rows).replace(/</g, '\\u003c')}</script>`;
 }

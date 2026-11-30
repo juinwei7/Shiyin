@@ -6,7 +6,7 @@ import { demoSection } from './demo-markup.mjs';
 import { sceneHtml } from './scenes.mjs';
 import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, AUTHOR_SITE } from './seo.mjs';
 import { GUIDES } from './guides.mjs';
-import { DOCS, DOCS_UI, DOC_GROUPS, DOC_LANGS, docPath, docBySlug, sidebarGroups, docsSidebar, docsPager, docsToc, anchorHeading, anchorArticle } from './docs.mjs';
+import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, topicIcon, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
 
 export const ROUTES = {
   home: (lang) => `${content[lang].prefix}/`,
@@ -535,21 +535,18 @@ export function notFoundPage({ lang, site, css, windows }) {
   return layout({ lang, site, css, title: c.meta.notFoundTitle, description: c.meta.description, body, windows });
 }
 
-// 指南的一篇（§14.2）：麵包屑、標題、最後更新、內文、常見問題、下載、其他指南
-// 指南的頁面都用說明文件的版面（docs/website.md §19）：左邊側欄、中間內容、右邊「這一頁」；docsCss 只寫進指南的頁面
-const docsLayout = ({ lang, current, article, toc = '' }) => `<div class="docs">
-${docsSidebar(lang, current)}
+// 指南的頁面都用說明文件的版面（docs/website.md §19）：左邊有框線的面板（搜尋、照主題收合）、中間內容、右邊「這一頁」。
+// docs：指南頁面才有的樣式（css）和搜尋的 script 網址（script）
+const docsLayout = ({ lang, current, article, toc = '', search = true }) => `<div class="docs${toc ? ' has-toc' : ''}">
+${docsSidebar(lang, current, { search })}
 ${article}
 ${toc}
 </div>`;
 
-function docsCrumbs(lang, groupLabel) {
-  const c = content[lang];
-  return `<nav class="crumbs" aria-label="${c.nav.label}"><a href="${ROUTES.home(lang)}">${c.appName}</a><span aria-hidden="true">›</span><a href="${ROUTES.guides(lang)}">${DOCS_UI[lang].h1}</a>${groupLabel ? `<span aria-hidden="true">›</span><span>${groupLabel}</span>` : ''}</nav>`;
-}
+const docsExtras = (lang, docs) => ({ css: docs.css, scripts: `${searchIndex(lang)}\n<script src="${docs.script}"></script>\n` });
 
 // 教學文章（§14.2）：內容照舊，換成說明文件的版面；h2 補上錨點，右邊列出小標題
-export function guidePage({ lang, site, css, guide, windows, docsCss = '' }) {
+export function guidePage({ lang, site, css, guide, windows, docs }) {
   const c = content[lang];
   const g = guide[lang];
   const L = c.guides;
@@ -561,7 +558,7 @@ ${g.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 </section>
 ` : '';
   const article = `<article class="guide doc">
-${docsCrumbs(lang, ui.groups.articles)}
+${docsCrumbs(lang, [{ name: ui.articles }, { name: g.h1 }])}
 <h1>${g.h1}</h1>
 <p class="lead">${g.lead}</p>
 <p class="updated"><time datetime="${guide.updated}">${L.updated(c.date(guide.updated))}</time></p>
@@ -574,65 +571,108 @@ ${faq}<aside class="cta">
 ${docsPager(lang, guide.slug)}
 </article>`;
   const toc = docsToc(lang, g.faq ? [...headings, { id: 'faq', text: L.faq }] : headings);
+  const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + docsCss, paths: guidePaths(guide), title: g.title, description: g.description, ogType: 'article', windows,
-    body: docsLayout({ lang, current: guide.slug, article, toc }),
+    lang, site, css: css + extras.css, paths: guidePaths(guide), title: g.title, description: g.description, ogType: 'article', windows,
+    body: docsLayout({ lang, current: guide.slug, article, toc }), scripts: extras.scripts,
     head: guideSchema({ lang, site, guide, url: `${site}${guidePath(lang, guide.slug)}` }),
   });
 }
 
-// 功能、參考的頁面（§19）：中文、英文
-export function docPage({ lang, site, css, doc, windows, docsCss = '' }) {
-  const c = content[lang];
-  const d = doc[lang];
+// 主題的總覽（§19）：標題、一句話、每個小頁一張卡片；中文、英文
+export function topicPage({ lang, site, css, topic, windows, docs }) {
+  const t = topic[lang];
   const ui = DOCS_UI[lang];
-  const group = DOC_GROUPS.find((x) => x.slugs?.includes(doc.slug));
-  const sections = d.sections.map((s) => `<section>
-${anchorHeading(lang, s.id, s.h2)}
-${s.body}${s.shot ? `\n<figure class="doc-shot">\n${shot(lang, s.shot, c.shots[s.shot], { caption: s.shot === 'recording' ? c.shots.macCredit : '' })}\n</figure>` : ''}
-</section>`).join('\n');
-  const article = `<article class="guide doc">
-${docsCrumbs(lang, ui.groups[group.id])}
-<h1>${d.h1}</h1>
-<p class="lead">${d.lead}</p>
-<p class="updated"><time datetime="${doc.updated}">${ui.updated(c.date(doc.updated))}</time></p>
-${sections}
-${docsPager(lang, doc.slug)}
-</article>`;
-  const paths = Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, doc.slug)]));
+  const cards = topic.pages.map((p) => {
+    const c = pageContent(lang, topic, p);
+    return `<li><a href="${pagePath(lang, topic.id, p.slug)}"><strong>${c.h1}</strong><span>${c.desc}</span></a></li>`;
+  }).join('\n');
+  const article = `<div class="guide doc docs-overview">
+${docsCrumbs(lang, [{ name: t.name }])}
+<h1 class="docs-title">${topicIcon(topic.icon)}${t.name}</h1>
+<p class="lead">${t.lead}</p>
+<ul class="docs-cards">
+${cards}
+</ul>
+${docsPager(lang, topic.id)}
+</div>`;
+  const updated = topic.pages.map((p) => pageContent(lang, topic, p).updated).sort().at(-1);
+  const url = `${site}${docPath(lang, topic.id)}`;
+  const title = ui.pageTitle(t.name);
+  const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + docsCss, paths, title: d.title, description: d.description, ogType: 'article', windows,
-    body: docsLayout({ lang, current: doc.slug, article, toc: docsToc(lang, d.sections.map((s) => ({ id: s.id, text: s.h2 }))) }),
-    head: docSchema({ lang, site, doc, url: `${site}${docPath(lang, doc.slug)}` }),
+    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows,
+    body: docsLayout({ lang, current: topic.id, article }), scripts: extras.scripts,
+    head: docSchema({ lang, site, url, type: 'CollectionPage', headline: t.name, description: t.lead, updated, crumbs: [{ name: t.name, url }] }),
   });
 }
 
-// 指南的首頁（§19）：一段介紹、每一組的頁面卡片；日文的功能、參考頁連到英文
-export function guidesIndexPage({ lang, site, css, windows, docsCss = '' }) {
+// 小頁（§19）：一頁講一件事；只有一段時沒有 h2，好幾段時每段一個 h2、右邊列出來
+export function docPage({ lang, site, css, topic, page, windows, docs }) {
+  const c = content[lang];
   const ui = DOCS_UI[lang];
-  const card = (item) => {
-    const doc = docBySlug(item.key);
-    const guide = GUIDES.find((x) => x.slug === item.key);
-    const l = doc ? (DOC_LANGS.includes(lang) ? lang : 'en') : lang;
-    const text = doc ? doc[l].lead : guide[lang].description;
-    return `<li><a href="${item.href}"${item.english ? ' hreflang="en"' : ''}><strong>${item.label}${item.english ? `<span class="docs-tag">${ui.english}</span>` : ''}</strong><span${item.english ? ' lang="en"' : ''}>${text}</span></a></li>`;
+  const d = pageContent(lang, topic, page);
+  const figure = (s) => (s.shot ? `\n<figure class="doc-shot">\n${shot(lang, s.shot, c.shots[s.shot], { caption: s.shot === 'recording' ? c.shots.macCredit : '' })}\n</figure>` : '');
+  const sections = d.sections.map((s) => (d.single ? `${s.body}${figure(s)}` : `<section>
+${anchorHeading(lang, s.id, s.h2)}
+${s.body}${figure(s)}
+</section>`)).join('\n');
+  const topicUrl = docPath(lang, topic.id);
+  const article = `<article class="guide doc">
+${docsCrumbs(lang, [{ name: topic[lang].name, href: topicUrl }, { name: d.h1 }])}
+<h1>${d.h1}</h1>
+<p class="lead">${d.desc}</p>
+<p class="updated"><time datetime="${d.updated}">${ui.updated(c.date(d.updated))}</time></p>
+${sections}
+${docsPager(lang, `${topic.id}/${page.slug}`)}
+</article>`;
+  const url = `${site}${pagePath(lang, topic.id, page.slug)}`;
+  const extras = docsExtras(lang, docs);
+  return layout({
+    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, topic.id, page.slug)])),
+    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows,
+    body: docsLayout({ lang, current: `${topic.id}/${page.slug}`, article, toc: d.single ? '' : docsToc(lang, d.sections.map((s) => ({ id: s.id, text: s.h2 }))) }),
+    scripts: extras.scripts,
+    head: docSchema({ lang, site, url, headline: d.h1, description: d.desc, updated: d.updated, crumbs: [{ name: topic[lang].name, url: `${site}${topicUrl}` }, { name: d.h1, url }] }),
+  });
+}
+
+// 指南的首頁（§19）：上面大的搜尋框，下面每個主題一張卡片（圖示、名稱、一句話、前幾個小頁）；日文的主題、小頁連到英文
+export function guidesIndexPage({ lang, site, css, windows, docs }) {
+  const ui = DOCS_UI[lang];
+  const order = guideOrder(lang);
+  const SHOWN = 4;
+  const topicCard = (id, icon) => {
+    const items = order.filter((i) => i.topic === id);
+    if (!items.length) return '';
+    const overview = items.find((i) => i.overview);
+    const pages = items.filter((i) => !i.overview);
+    const en = overview?.english ? ' hreflang="en"' : '';
+    const lead = overview ? topicById(id)[overview.english ? 'en' : lang].lead : '';
+    const name = overview ? `<a href="${overview.href}"${en}>${overview.label}</a>${overview.english ? `<span class="docs-tag">${ui.english}</span>` : ''}` : ui.articles;
+    const more = overview && pages.length > SHOWN ? `<li class="more"><a href="${overview.href}"${en}>${ui.more(pages.length)} →</a></li>` : '';
+    const list = (overview ? pages.slice(0, SHOWN) : pages).map((i) => `<li><a href="${i.href}"${i.english ? ' hreflang="en"' : ''}>${i.label}</a></li>`).join('');
+    return `<section class="docs-topic-card">
+<h2>${topicIcon(icon)}${name}</h2>
+${lead ? `<p${overview.english ? ' lang="en"' : ''}>${lead}</p>` : ''}
+<ul>${list}${more}</ul>
+</section>`;
   };
-  const groups = sidebarGroups(lang).map((g) => `<section class="docs-cards-group">
-${anchorHeading(lang, g.id, g.label)}
-<ul class="docs-cards">
-${g.items.map(card).join('\n')}
-</ul>
-</section>`).join('\n');
+  const cards = [...TOPICS.map((t) => topicCard(t.id, t.icon)), topicCard('articles', 'articles')].join('\n');
   const article = `<div class="guide doc docs-index">
 <h1>${ui.h1}</h1>
 <p class="lead">${ui.lead}</p>
-${groups}
+${docsSearchBig(lang)}
+<div class="docs-topic-cards">
+${cards}
+</div>
 </div>`;
   const modified = [...GUIDES.filter((g) => g[lang]).map((g) => g.updated), ...(DOC_LANGS.includes(lang) ? DOCS.map((d) => d.updated) : [])].sort().at(-1);
   const paths = Object.fromEntries(guidesLangs().map((l) => [l, ROUTES.guides(l)]));
+  const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + docsCss, paths, title: ui.title, description: ui.description, windows,
-    body: docsLayout({ lang, current: null, article }),
+    lang, site, css: css + extras.css, paths, title: ui.title, description: ui.description, windows,
+    body: docsLayout({ lang, current: null, article, search: false }), scripts: extras.scripts,
     head: pageSchema({ lang, site, url: `${site}${ROUTES.guides(lang)}`, type: 'CollectionPage', title: ui.title, description: ui.description, modified }),
   });
 }
