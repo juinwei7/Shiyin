@@ -37,7 +37,9 @@ struct EnterpriseServerSettings: View {
                 }
             }
             ServerUseToggles()
-            Text("轉錄：錄音會送到 \(server.host)（公司的伺服器），轉完就刪。說話者辨識和聲紋在這台 Mac 上做，聲紋、筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：\(engineName(account.engine))。")
+            // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器
+            Text(server.transcribes ? "轉錄：錄音會送到 \(server.host)（公司的伺服器），轉完就刪。說話者辨識和聲紋在這台 Mac 上做，聲紋、筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：\(engineName(account.engine))。"
+                 : "轉錄：公司的伺服器沒有提供轉錄，錄音在這台 Mac 上轉錄，不會送出。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             // 分享（R125.8、design §99.5）：公司有開時
             if account.sharing != nil {

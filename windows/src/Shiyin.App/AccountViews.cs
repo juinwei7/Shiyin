@@ -235,7 +235,7 @@ public static class AccountChooser
         var plan = cloud ? server.CloudAccount?.PlanName : null;
         var who = string.Join(" · ", new[] { server.Account?.Email ?? "", plan is { Length: > 0 } ? L.F("%@ 方案", plan) : "" }.Where(t => t.Length > 0));
         var signOut = Sheet.Pill(L.T("登出"), compact: true, click: () => _ = AccountSignIn.SignOut(host));
-        return Row(cloud ? "" : "", server.DisplayName, L.F("已登入 %@", who), null, signOut, TranscriptionPlace(host));
+        return Row(cloud ? "" : "", server.DisplayName, L.F("已登入 %@", who), null, signOut, server.Transcribes ? TranscriptionPlace(host) : null);   // 公司關掉伺服器轉錄時不給選（R50.9）
     }
 
     /// <summary>「轉錄：在這台電腦／用拾音雲端（企業伺服器）」（R136.6）：用伺服器時記住原本的本機引擎，改回來時用它</summary>
@@ -348,11 +348,12 @@ public static class AccountSettings
     {
         var server = host.Enterprise;
         var settings = host.Settings;
-        column.Children.Add(Ui.Toggle(server.Named(L.T("用企業伺服器轉錄"), L.T("用拾音雲端轉錄")), ServerUse.UsesServerTranscription(settings), on =>
-        {
-            ServerUse.SetTranscription(settings, on);
-            host.Runner.Wake();
-        }));
+        if (server.Transcribes)
+            column.Children.Add(Ui.Toggle(server.Named(L.T("用企業伺服器轉錄"), L.T("用拾音雲端轉錄")), ServerUse.UsesServerTranscription(settings), on =>
+            {
+                ServerUse.SetTranscription(settings, on);
+                host.Runner.Wake();
+            }));
         if (server.Account?.Llm == true)
             column.Children.Add(Ui.Toggle(server.Named(L.T("用企業伺服器整理會議紀錄"), L.T("用拾音雲端整理會議紀錄")), settings.ChosenProvider == LLMProvider.Enterprise,
                 on => ServerUse.SetSummarizer(settings, on)));
@@ -367,8 +368,11 @@ public static class AccountSettings
         column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, Ui.Text(L.F("%@（%@）", account.ServerName, server.Host), 14, color: Ui.Secondary, select: true)));
         AccountRows(host, column, AccountSignIn.Target.Company);
         Toggles(host, column);
-        column.Children.Add(Note(L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
-            server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))));
+        // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器
+        column.Children.Add(Note(server.Transcribes
+            ? L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
+                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))
+            : L.T("轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。")));
         // 分享（R125.8、M§99.5）：公司有開時
         if (account.Sharing is not null)
             column.Children.Add(Note(L.F("分享：你分享的會議（封包）存在 %@，直到你停止分享或到期；收到的人匯入後是他自己的一份。", server.Host)));

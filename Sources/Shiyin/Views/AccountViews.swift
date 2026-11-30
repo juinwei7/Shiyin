@@ -175,7 +175,7 @@ struct AccountChooser: View {
             Button("登出") { Task { await signIn.signOut(model: model) } }
                 .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
         } below: {
-            TranscriptionPlacePicker()
+            if EnterpriseServer.shared.transcribes { TranscriptionPlacePicker() }
         }
     }
 }
@@ -421,8 +421,10 @@ struct ServerUseToggles: View {
 
     var body: some View {
         let server = EnterpriseServer.shared
-        Toggle(EnterpriseServer.named(String(localized: "用企業伺服器轉錄"), cloud: String(localized: "用拾音雲端轉錄")),
-               isOn: Binding(get: { engine == "server" }, set: { model.setServerTranscription($0) }))
+        if server.transcribes {
+            Toggle(EnterpriseServer.named(String(localized: "用企業伺服器轉錄"), cloud: String(localized: "用拾音雲端轉錄")),
+                   isOn: Binding(get: { engine == "server" }, set: { model.setServerTranscription($0) }))
+        }
         if server.account?.llm == true {
             Toggle(EnterpriseServer.named(String(localized: "用企業伺服器整理會議紀錄"), cloud: String(localized: "用拾音雲端整理會議紀錄")), isOn: Binding(
                 get: { storedProvider == LLMProvider.enterprise.rawValue },

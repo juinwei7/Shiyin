@@ -2642,7 +2642,8 @@ extension AppModel {
         if llm, let provider = defaults.string(forKey: AppSettings.providerKey), provider != LLMProvider.enterprise.rawValue {
             defaults.set(provider, forKey: "accountPreviousProvider")
         }
-        defaults.set("server", forKey: AppSettings.transcriptionEngineKey)
+        // 公司關掉伺服器轉錄時轉錄留在這台電腦（R50.9）
+        if EnterpriseServer.shared.transcribes { defaults.set("server", forKey: AppSettings.transcriptionEngineKey) }
         if llm { defaults.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey) }
         runner.wake()
         refreshEnvironment()
