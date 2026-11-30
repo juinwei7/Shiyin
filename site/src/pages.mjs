@@ -36,6 +36,8 @@ const ICON = {
   lock: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2"/><path d="M6.8 9V6.6a3.2 3.2 0 0 1 6.4 0V9"/></svg>',
   send: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3 8.6 11.4M17 3l-5.2 14-3.2-5.6L3 8.2z"/></svg>',
   tick: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>',
+  laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="9" rx="1.5"/><path d="M1.5 16h17" stroke-linecap="round"/></svg>',
+  desktop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17" stroke-linecap="round"/></svg>',
   play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
   star: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
   coffee: '<svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M2.5 6h9v3.5a3.5 3.5 0 0 1-3.5 3.5H6a3.5 3.5 0 0 1-3.5-3.5z"/><path d="M11.5 7h1a1.75 1.75 0 0 1 0 3.5h-1.2M5.5 1.5v2.2M8.5 1.5v2.2"/></svg>',
@@ -203,15 +205,25 @@ function starButton(lang, stats) {
   return `<a class="star" href="${GITHUB}">${ICON.star}${content[lang].intro.star}${count}</a>`;
 }
 
-// 首頁下載區的 Windows 版（docs/website.md §16.2）：一張卡片，需求和安裝步驟在 Windows 版的頁面。還沒有 Windows 版時是空的
-function windowsDownload(lang, win) {
-  if (!win) return '';
-  const w = content[lang].download.windows;
-  return `<div class="windows-card">
-<div><h3>${w.h3}</h3><p>${w.p(win.version)}</p></div>
-<p class="links"><a class="download" href="${escape(win.x64.url)}" title="${escape(win.x64.name)}">${w.button}</a><a href="${ROUTES.windows(lang)}#download">${w.more}</a></p>
-</div>
-`;
+// 下載區的兩張平台卡片（docs/website.md §4.11）：Mac、Windows 各一顆下載按鈕，這一頁的平台放前面
+function platformCards(lang, { mac, win, first }) {
+  const c = content[lang];
+  const d = c.windowsPage.download_;
+  const macCard = `<div class="platform">
+  <div class="platform-head">${ICON.laptop}<h3>${c.download.mac.h3}</h3><span>${mac.version}</span></div>
+  <p>${c.download.rows[0][1]}</p>
+  <p class="get"><a class="download" href="${escape(mac.dmg.url)}" title="${escape(mac.dmg.name)}">${c.download.mac.button}</a></p>
+  <p class="platform-links">${first === 'mac' ? `<a href="${ROUTES.changelog(lang)}#${mac.tag}">${c.download.whatsNew}</a>` : `<a href="${ROUTES.home(lang)}#download">${c.download.mac.more}</a>`}</p>
+</div>`;
+  const winCard = win ? `<div class="platform">
+  <div class="platform-head">${ICON.desktop}<h3>${c.download.windows.h3}</h3><span>${win.version}</span></div>
+  <p>${d.rows[0][1]}</p>
+  <p class="get"><a class="download" href="${escape(win.x64.url)}" title="${escape(win.x64.name)}">${c.download.windows.button}</a></p>
+  <p class="platform-links"><a href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first === 'mac' ? `<a href="${ROUTES.windows(lang)}#download">${c.download.windows.more}</a>` : `<a href="${escape(win.url)}">${d.notes}</a>`}</p>
+</div>` : '';
+  return `<div class="platforms">
+${first === 'mac' ? macCard + '\n' + winCard : winCard + '\n' + macCard}
+</div>`;
 }
 
 // 常見問題：「有 Windows 版嗎」的答案看有沒有 Windows 版（§16.2）
@@ -339,19 +351,23 @@ ${moreLink(lang, c.privacy)}
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
 </div>` })}
 
-${split({ id: 'download', figure: false,
-  text: `<h2>${c.download.h2}</h2>
+<section class="dl" id="download" data-reveal>
+<h2>${c.download.h2}</h2>
+${platformCards(lang, { mac: latest, win: windows, first: 'mac' })}
+</section>
+
+${split({ figure: false,
+  text: `<h3 class="dl-h3">${c.download.mac.h3}</h3>
 <dl class="req">
   <div><dt>${c.download.version}</dt><dd>${latest.version}<a href="${notesHref}">${c.download.whatsNew}</a></dd></div>
 ${c.download.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
-</dl>
-<p class="get"><a class="download" href="${escape(latest.dmg.url)}">${c.download.button(latest.dmg.name)}</a></p>`,
+</dl>`,
   media: `<p class="first">${c.download.firstOpen}</p>
 <ol class="steps">
 ${c.download.steps.map((s) => `  <li>${s}</li>`).join('\n')}
 </ol>
 ${gatekeeperDemo(lang)}<p class="note">${c.download.note}</p>`,
-  foot: `${windowsDownload(lang, windows)}<div class="star-ask">
+  foot: `<div class="star-ask">
   <p>${c.download.starAsk}</p>
   <div class="asks">
     ${starButton(lang, stats)}
@@ -391,7 +407,7 @@ export function enterprisePage({ lang, site, css, windows, motion }) {
 }
 
 // Windows 版的頁面（docs/website.md §16.1）：有 Windows 版的 release 才產生
-export function windowsPage({ lang, site, css, scenesCss, windows: win, stats, motion }) {
+export function windowsPage({ lang, site, css, scenesCss, releases, windows: win, stats, motion }) {
   const c = content[lang];
   const w = c.windowsPage;
   const d = w.download_;
@@ -432,8 +448,13 @@ ${moreLink(lang, w.privacy)}
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
 </div>` })}
 
-${split({ id: 'download', figure: false,
-  text: `<h2>${d.h2}</h2>
+<section class="dl" id="download" data-reveal>
+<h2>${c.download.h2}</h2>
+${platformCards(lang, { mac: releases[0], win, first: 'windows' })}
+</section>
+
+${split({ figure: false,
+  text: `<h3 class="dl-h3">${c.download.windows.h3}</h3>
 <dl class="req">
   <div><dt>${c.download.version}</dt><dd>${win.version}<a href="${escape(win.url)}">${d.notes}</a></dd></div>
 ${d.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
@@ -441,9 +462,7 @@ ${d.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
 <div class="perf">
 <h3>${d.perf.h3}</h3>
 ${list(d.perf.items)}
-</div>
-<p class="get"><a class="download" href="${escape(win.x64.url)}">${d.button(win.x64.name)}</a></p>
-<p class="arm"><a href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a></p>`,
+</div>`,
   media: `<p class="first">${d.firstOpen}</p>
 <ol class="steps">
 ${d.steps.map((step) => `  <li>${step}</li>`).join('\n')}

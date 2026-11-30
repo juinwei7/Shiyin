@@ -117,7 +117,6 @@ export const content = {
         ['磁碟空間', '轉錄模型約 1.7 GB，第一次使用時下載（下載好之前先用 macOS 內建辨識）；日文、韓文會議另外約 570 MB，廣東話會議另外約 2.5 GB'],
         ['費用', '免費，AGPL-3.0 授權開源'],
       ],
-      button: (file) => `下載 ${file}`,
       firstOpen: '第一次打開：',
       starAsk: '拾音是個人的開源專案。覺得好用的話，到 GitHub 點一顆星，能讓更多人看到它；也可以請我喝杯咖啡。',
       coffee: '請我喝杯咖啡',
@@ -139,10 +138,11 @@ export const content = {
       note: '之後有新版時，拾音會在 app 裡問你要不要更新。',
       windows: {
         h3: 'Windows 版',
-        p: (v) => `拾音 Windows ${v}，要 Windows 11（x64 或 ARM）。有 NVIDIA 顯示卡時，轉錄會快很多；AMD 顯示卡也會用來轉錄。`,
         button: '下載 Windows 版',
         more: '系統需求和安裝步驟',
       },
+      // 下載區兩張平台卡片的 Mac 那張（docs/website.md §4.11）
+      mac: { h3: 'Mac 版', button: '下載 Mac 版', more: '系統需求和安裝步驟' },
     },
     updates: { h2: '最近更新', all: '所有版本' },
     faq: {
@@ -201,7 +201,6 @@ export const content = {
         local: '留在你的電腦',
       },
       download_: {
-        h2: '下載 Windows 版',
         notes: 'GitHub 上的版本說明',
         rows: [
           ['系統', 'Windows 11（x64 或 ARM）'],
@@ -221,7 +220,6 @@ export const content = {
             '<b>錄音時很輕</b>：即時逐字稿大約只用一個 CPU 核心的三分之一；正式轉錄在背景進行，轉錄時可以繼續用電腦。',
           ],
         },
-        button: (file) => `下載 ${file}`,
         arm: 'ARM 的電腦（例如 Snapdragon）下載這個',
         firstOpen: '安裝：',
         steps: [
@@ -386,7 +384,6 @@ export const content = {
         ['Disk space', 'About 1.7 GB of transcription models, downloaded on first use (macOS built-in recognition is used until then), plus about 570 MB for Japanese and Korean meetings and about 2.5 GB for Cantonese meetings'],
         ['Price', 'Free, open source under the GNU AGPL-3.0'],
       ],
-      button: (file) => `Download ${file}`,
       firstOpen: 'Opening it the first time:',
       starAsk: 'Shiyin is a personal open-source project. If you find it useful, a star on GitHub helps more people find it, or you can buy me a coffee.',
       coffee: 'Buy me a coffee',
@@ -398,10 +395,10 @@ export const content = {
       note: 'When a new version is out, Shiyin asks you in the app whether to update.',
       windows: {
         h3: 'Windows',
-        p: (v) => `Shiyin for Windows ${v}, for Windows 11 (x64 or ARM). Transcription is much faster with an NVIDIA graphics card, and AMD graphics are used too.`,
         button: 'Download for Windows',
         more: 'Requirements and install steps',
       },
+      mac: { h3: 'Mac', button: 'Download for Mac', more: 'Requirements and install steps' },
     },
     updates: { h2: 'What’s new', all: 'All versions' },
     faq: {
@@ -459,7 +456,6 @@ export const content = {
         local: 'Stays on your PC',
       },
       download_: {
-        h2: 'Download for Windows',
         notes: 'Release notes on GitHub',
         rows: [
           ['System', 'Windows 11 (x64 or ARM)'],
@@ -478,7 +474,6 @@ export const content = {
             '<b>Light while recording</b>: the live transcript uses about a third of one CPU core; full transcription runs in the background and you can keep using the PC.',
           ],
         },
-        button: (file) => `Download ${file}`,
         arm: 'For ARM PCs (such as Snapdragon), download this one',
         firstOpen: 'Installing:',
         steps: [
@@ -644,7 +639,6 @@ export const content = {
         ['表示言語', '英語、繁体字中国語（日本語表示には対応していません）'],
         ['価格', '無料、AGPL-3.0 ライセンスのオープンソース'],
       ],
-      button: (file) => `${file} をダウンロード`,
       firstOpen: '初めて開くとき：',
       starAsk: '拾音は個人のオープンソースプロジェクトです。役に立ったら GitHub でスターを付けてください。もっと多くの人に届きます。コーヒーをおごっていただくこともできます。',
       coffee: 'コーヒーをおごる',
@@ -656,10 +650,10 @@ export const content = {
       note: '新しいバージョンが出ると、アプリの中で更新するかどうか確認されます。',
       windows: {
         h3: 'Windows 版',
-        p: (v) => `拾音 Windows ${v}、Windows 11（x64 または ARM）が必要です。NVIDIA のグラフィックスカードがあると文字起こしがずっと速くなります。AMD のグラフィックスも文字起こしに使います。`,
         button: 'Windows 版をダウンロード',
         more: '動作環境とインストール手順',
       },
+      mac: { h3: 'Mac 版', button: 'Mac 版をダウンロード', more: '動作環境とインストール手順' },
     },
     updates: { h2: '最近のアップデート', all: 'すべてのバージョン' },
     faq: {
@@ -717,7 +711,6 @@ export const content = {
         local: 'PC に残るもの',
       },
       download_: {
-        h2: 'Windows 版のダウンロード',
         notes: 'GitHub のリリースノート',
         rows: [
           ['システム', 'Windows 11（x64 または ARM）'],
@@ -737,7 +730,6 @@ export const content = {
             '<b>録音中は軽い</b>：リアルタイムの文字起こしは CPU コア 1 つの約 3 分の 1 しか使いません。正式な文字起こしはバックグラウンドで行うので、その間も PC を使えます。',
           ],
         },
-        button: (file) => `${file} をダウンロード`,
         arm: 'ARM の PC（Snapdragon など）はこちら',
         firstOpen: 'インストール：',
         steps: [
