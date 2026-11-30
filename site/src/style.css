@@ -92,6 +92,27 @@ figcaption a { color: inherit; text-decoration: underline; }
 .split-text { max-width: 640px; margin: 0 auto; }
 .split p { margin-top: 12px; }
 .split ul { margin: 12px 0 0; padding-left: 1.2em; }
+/* 下載（§4.11）：Mac、Windows 兩張卡片各一顆下載按鈕，下面是這一頁平台的需求和第一次打開 */
+.dl { max-width: 1000px; margin: 0 auto; padding: 72px 20px 0; }
+.platforms { display: grid; gap: 16px; margin-top: 20px; }
+.platform { padding: 22px 24px; border: 1px solid var(--line); border-radius: 16px; }
+.platform-head { display: flex; align-items: center; gap: 10px; }
+.platform-head svg { color: var(--muted); }
+.platform-head h3 { font-size: 20px; font-weight: 600; }
+.platform-head span { margin-left: auto; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.platform > p { margin-top: 6px; color: var(--muted); font-size: 15px; }
+.platform .get { margin-top: 18px; }
+.platform .get .download { display: block; text-align: center; }
+.platform-links { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; }
+.dl-h3 { font-size: 18px; font-weight: 600; }
+@media (min-width: 640px) {
+  .platforms { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 960px) {
+  .dl { max-width: 1280px; padding-top: 120px; }
+  .dl + .split { padding-top: 48px; align-items: start; }
+}
+
 /* 功能段落（§4.10）：一句話、打勾的三個重點、連到指南 */
 .split-text .lead { margin-top: 14px; font-size: 19px; line-height: 1.6; }
 .split .points { margin: 20px 0 0; padding: 0; list-style: none; }
@@ -231,10 +252,6 @@ figcaption a { color: inherit; text-decoration: underline; }
 .on-windows a { display: inline-block; margin-top: 8px; padding: 6px 16px; border-radius: 980px; background: var(--soft); font-size: 15px; font-weight: 600; }
 .on-windows a:hover { text-decoration: none; background: var(--hover); }
 /* 首頁下載區的 Windows 卡片 */
-.windows-card { display: flex; align-items: center; justify-content: space-between; gap: 16px 24px; margin-top: 36px; padding: 18px 22px; border: 1px solid var(--line); border-radius: 14px; }
-.windows-card h3 { font-size: 18px; font-weight: 600; }
-.windows-card p { margin-top: 4px; font-size: 15px; color: var(--muted); }
-.windows-card .links { display: flex; flex-direction: column; align-items: center; gap: 8px; flex: none; margin: 0; font-size: 15px; }
 .arm { margin-top: 12px; font-size: 15px; }
 /* Windows 頁：電腦效能（需求表下面） */
 .perf { margin-top: 24px; }
@@ -343,8 +360,6 @@ footer a { color: var(--muted); }
   .split-hero h1 { font-size: 30px; }
   .split-hero .lead { font-size: 17px; }
   .req div { grid-template-columns: 5.5em 1fr; }
-  .windows-card { flex-direction: column; align-items: flex-start; }
-  .windows-card .links { align-items: flex-start; }
   .ss-pair { flex-direction: column; align-items: stretch; }
   .ss-arrow { transform: rotate(90deg); text-align: center; }
 }
