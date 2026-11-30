@@ -54,7 +54,7 @@ export function homeSchema({ lang, site, latest, faq = content[lang].faq.items }
         featureList: c.seo.features,
         inLanguage: ['zh-Hant', 'zh-Hans', 'en'],
         isAccessibleForFree: true,
-        license: 'https://opensource.org/licenses/MIT',
+        license: 'https://www.gnu.org/licenses/agpl-3.0.html',
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         author: AUTHOR,
         codeRepository: GITHUB,
@@ -114,7 +114,7 @@ export function windowsSchema({ lang, site, win }) {
         featureList: c.seo.features,
         inLanguage: ['zh-Hant', 'zh-Hans', 'en'],
         isAccessibleForFree: true,
-        license: 'https://opensource.org/licenses/MIT',
+        license: 'https://www.gnu.org/licenses/agpl-3.0.html',
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
         author: AUTHOR,
         codeRepository: GITHUB,
@@ -199,7 +199,7 @@ export function llmsTxt({ site, latest, windows = null, guides = [] }) {
   const platforms = windows ? 'macOS and Windows' : 'macOS';
   return `# Shiyin (拾音)
 
-> Shiyin is a free, open-source (MIT) meeting-notes app for ${platforms}. It records in-person and online meetings (Zoom, Google Meet, Microsoft Teams) without a bot joining the call, shows a live transcript, transcribes the recording locally on your computer, identifies speakers, and writes meeting notes where every item has a timestamp that plays the original audio. Recordings never leave your computer.
+> Shiyin is a free, open-source (AGPL-3.0) meeting-notes app for ${platforms}. It records in-person and online meetings (Zoom, Google Meet, Microsoft Teams) without a bot joining the call, shows a live transcript, transcribes the recording locally on your computer, identifies speakers, and writes meeting notes where every item has a timestamp that plays the original audio. Recordings never leave your computer.
 
 Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later on Apple Silicon (M1 or later) and 8 GB of RAM. ${windowsLine} Made by an independent developer in Taiwan (${AUTHOR_SITE}).
 
@@ -235,6 +235,6 @@ ${windowsPage}- [Source code on GitHub](${GITHUB})
 ${guideLinks.length || guideLinksZh.length ? `\n## Guides and comparisons\n\n${[...guideLinks, ...guideLinksZh].join('\n')}\n` : ''}
 ## 繁體中文摘要
 
-拾音是 Mac 上免費、開源（MIT）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（錄音不上傳、可離線），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}
+拾音是 Mac 上免費、開源（AGPL-3.0）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（錄音不上傳、可離線），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}
 `;
 }

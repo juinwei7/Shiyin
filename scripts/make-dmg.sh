@@ -23,6 +23,7 @@ ln -s /Applications "$STAGE/Applications"
 swift scripts/html-to-pdf.swift scripts/install-guide.html "$STAGE/安裝說明.pdf"
 swift scripts/html-to-pdf.swift scripts/install-guide.en.html "$STAGE/Install Guide.pdf"
 cp Resources/ThirdPartyLicenses.txt "$STAGE/Third-Party Licenses.txt"   # 第三方授權（design §12.1、R13.1）
+cp LICENSE "$STAGE/License.txt"   # 拾音自己的授權（AGPL-3.0，R13.4）
 
 rm -f "$DMG"
 # CI 上 hdiutil 偶爾會回「資源忙碌」，最多試三次

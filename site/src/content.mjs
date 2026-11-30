@@ -115,7 +115,7 @@ export const content = {
         ['系統', 'macOS 26 以上，Apple Silicon（M1 以上）'],
         ['記憶體', '8 GB 以上'],
         ['磁碟空間', '轉錄模型約 1.7 GB，第一次使用時下載（下載好之前先用 macOS 內建辨識）；日文、韓文會議另外約 570 MB，廣東話會議另外約 2.5 GB'],
-        ['費用', '免費，MIT 授權開源'],
+        ['費用', '免費，AGPL-3.0 授權開源'],
       ],
       button: (file) => `下載 ${file}`,
       firstOpen: '第一次打開：',
@@ -209,7 +209,7 @@ export const content = {
           ['記憶體', '8 GB 以上'],
           ['磁碟空間', '模型約 2 GB，第一次使用時下載（下載好之前先用快速辨識）；顯示卡加速另外約 1.1 GB（NVIDIA）或 60 MB（AMD）；日文、韓文會議另外約 570 MB，廣東話會議另外約 2.5 GB'],
           ['顯示卡', '不需要；有 NVIDIA 或 AMD 顯示卡時自動用它轉錄'],
-          ['費用', '免費，MIT 授權開源'],
+          ['費用', '免費，AGPL-3.0 授權開源'],
         ],
         // 電腦效能（docs/website.md §16.1）：只寫量過或確定的事
         perf: {
@@ -385,7 +385,7 @@ export const content = {
         ['System', 'macOS 26 or later, Apple Silicon (M1 or later)'],
         ['Memory', '8 GB or more'],
         ['Disk space', 'About 1.7 GB of transcription models, downloaded on first use (macOS built-in recognition is used until then), plus about 570 MB for Japanese and Korean meetings and about 2.5 GB for Cantonese meetings'],
-        ['Price', 'Free, open source under the MIT License'],
+        ['Price', 'Free, open source under the GNU AGPL-3.0'],
       ],
       button: (file) => `Download ${file}`,
       firstOpen: 'Opening it the first time:',
@@ -468,7 +468,7 @@ export const content = {
           ['Memory', '8 GB or more'],
           ['Disk space', 'About 2 GB of models, downloaded on first use (Quick recognition is used until then); GPU acceleration takes about 1.1 GB more with NVIDIA or 60 MB with AMD; about 570 MB more for Japanese and Korean meetings and about 2.5 GB more for Cantonese meetings'],
           ['Graphics', 'Not required; NVIDIA and AMD graphics are used automatically for transcription'],
-          ['Price', 'Free, open source under the MIT License'],
+          ['Price', 'Free, open source under the GNU AGPL-3.0'],
         ],
         perf: {
           h3: 'Performance',
@@ -644,7 +644,7 @@ export const content = {
         ['メモリ', '8 GB 以上'],
         ['ディスク容量', '文字起こしモデル約 1.7 GB（初回使用時にダウンロード。それまでは macOS の音声認識を使います）。日本語・韓国語の会議用にさらに約 570 MB、広東語の会議用に約 2.5 GB'],
         ['表示言語', '英語、繁体字中国語（日本語表示には対応していません）'],
-        ['価格', '無料、MIT ライセンスのオープンソース'],
+        ['価格', '無料、AGPL-3.0 ライセンスのオープンソース'],
       ],
       button: (file) => `${file} をダウンロード`,
       firstOpen: '初めて開くとき：',
@@ -728,7 +728,7 @@ export const content = {
           ['ディスク容量', 'モデル約 2 GB（初回使用時にダウンロード。それまでは Quick recognition を使います）。GPU アクセラレーション用に NVIDIA ではさらに約 1.1 GB、AMD では約 60 MB、日本語・韓国語の会議用にさらに約 570 MB、広東語の会議用に約 2.5 GB'],
           ['グラフィックス', '不要。NVIDIA、AMD のグラフィックスがあれば自動で文字起こしに使います'],
           ['表示言語', '英語、繁体字中国語（日本語表示には対応していません）'],
-          ['価格', '無料、MIT ライセンスのオープンソース'],
+          ['価格', '無料、AGPL-3.0 ライセンスのオープンソース'],
         ],
         perf: {
           h3: 'PC の性能',

@@ -1220,7 +1220,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 安裝說明（中、英）放在官網和 Release 說明：
   - SmartScreen「Windows 已保護您的電腦」→「其他資訊」→「仍要執行」
   - **Smart App Control** 開著時沒有簽章的 app 會被直接擋下、沒有「仍要執行」可以按（多半是新安裝的 Windows 11 才開著）。說明要寫清楚：可以關掉 Smart App Control（2026-04 起關掉後可以再打開，逐步推出），或等有正式簽章的版本
-- 正式簽章：申請 SignPath Foundation（開源專案免費，repo 是 MIT）。申請要用使用者的名義送出，等使用者決定（tasks「等使用者決定」）。申請下來前發布的版本沒有 Authenticode 簽章。付費憑證、Azure Artifact Signing（個人帳號只限美國、加拿大）不做。
+- 正式簽章：申請 SignPath Foundation（開源專案免費，repo 是 AGPL-3.0，OSI 認可的授權都可以申請）。申請要用使用者的名義送出，等使用者決定（tasks「等使用者決定」）。申請下來前發布的版本沒有 Authenticode 簽章。付費憑證、Azure Artifact Signing（個人帳號只限美國、加拿大）不做。
 
 ### 14.2 更新（R27 R10.6、R10.7，D50）
 

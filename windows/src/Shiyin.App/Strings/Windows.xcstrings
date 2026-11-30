@@ -2172,19 +2172,19 @@
         }
       }
     },
-    "拾音是 MIT 授權的開源軟體，用到下列軟體和模型：": {
+    "拾音是 AGPL-3.0 授權的開源軟體，不提供任何保證，原始碼在 GitHub。用到下列軟體和模型：": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin is open-source software under the MIT License. It uses the following software and models:"
+            "value": "Shiyin is open-source software under the GNU AGPL-3.0 and comes with no warranty; the source code is on GitHub. It uses the following software and models:"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音是 MIT 授权的开源软件，用到下列软件和模型："
+            "value": "拾音是 AGPL-3.0 授权的开源软件，不提供任何保证，源代码在 GitHub。用到下列软件和模型："
           }
         }
       }
