@@ -453,10 +453,13 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         {
             XamlRoot = main.XamlRoot, Title = Ui.DialogTitle(L.F("拾音 %@ 可以更新了", version)), Content = Ui.Text(text), PrimaryButtonText = L.T("下載並更新"), CloseButtonText = L.T("稍後"),
         };
-        Ui.InterfaceLanguage(dialog);
         askDialog = dialog;
-        var result = await dialog.ShowAsync();
-        askDialog = null;
+        ContentDialogResult result;
+        // 走同一個閘門（同時只能開一個 ContentDialog）：主視窗有別的對話框開著時排在它後面。直接 ShowAsync 會丟例外，
+        // askDialog 沒清掉，這次執行之後就再也不會詢問更新
+        try { result = await Dialogs.Show(dialog); }
+        catch (Exception e) { Log.Error($"update dialog failed: {e.GetType().Name}"); return; }
+        finally { askDialog = null; }
         if (result != ContentDialogResult.Primary) return;
         main.ShowNotice(L.T("正在下載更新，完成後拾音會自動重新打開"));
         if (await updater.Install(version) is { } reason) main.ShowError(L.F("更新失敗：%@", reason));
@@ -618,7 +621,9 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
                 XamlRoot = main.XamlRoot, Title = Ui.DialogTitle(title),
                 Content = string.Join("\n", info), PrimaryButtonText = L.T("結束"), CloseButtonText = L.T("取消"),
             };
-            if (await Ui.InterfaceLanguage(dialog).ShowAsync() != ContentDialogResult.Primary) return;
+            // 走同一個閘門：主視窗有別的對話框開著時直接 ShowAsync 會丟例外，從系統匣按「結束拾音」就沒有反應
+            try { if (await Dialogs.Show(dialog) != ContentDialogResult.Primary) return; }
+            catch (Exception e) { Log.Error($"quit dialog failed: {e.GetType().Name}"); return; }
         }
         main?.Refresh();
         await Task.Run(host.StopWork);

@@ -156,7 +156,10 @@ public sealed class JobRunner
             catch (Exception e) { Log.Error($"claim failed: {e.GetType().Name}"); }
             if (job is not null)
             {
-                await Execute(job, lane);
+                // 收尾時丟的例外（查工作狀態時資料庫忙、事件的處理函式出錯）不能讓這一線的迴圈結束：
+                // 結束了沒人知道，之後的會議都停在「排隊中」直到重開 app
+                try { await Execute(job, lane); }
+                catch (Exception e) { Log.Error($"job {job.Id} loop error: {e.GetType().Name}"); }
                 continue;
             }
             try { await wakeups[lane].WaitAsync(IdleDelay, stopping.Token); }

@@ -338,6 +338,13 @@ public sealed partial class AppController
         {
             Error?.Invoke(e.Message);
         }
+        catch (Exception e)
+        {
+            // async void：沒接到的例外會直接結束整個 app。壞掉的封包解壓縮時丟的是 InvalidDataException（不是 IOException）、
+            // 裡面的 JSON 壞掉是 JsonException：都當成這個檔案匯不進來
+            Log.Error($"import package failed: {e.GetType().Name}");
+            Error?.Invoke(MeetingPackage.PackageException.Invalid(L.T("壓縮檔讀寫失敗")).Message);
+        }
         finally
         {
             Interlocked.Decrement(ref importing);
