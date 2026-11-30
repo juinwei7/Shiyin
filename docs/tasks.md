@@ -16,7 +16,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 使用說明、官網
 
-- [ ] **新功能寫進使用說明和官網**：分享會議（R125.8：企業伺服器那一段、隱私段落）、用 email 寄出（R125.11）、從連結匯入（R135）、會議中的畫面（R109：快捷鍵 ⌘⇧S、⌃⌥⌘S，Windows Ctrl+Shift+S、Ctrl+Alt+Shift+S）；Mac、Windows 的使用說明一起改，官網功能列表各加一條（website.md 先寫）。驗證：`l10n.py check`、`windows-check` 沒有缺的英文；`node site/build.mjs` 建得起來。
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
 ## 發布後

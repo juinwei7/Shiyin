@@ -28,7 +28,7 @@ export const content = {
     seo: {
       appName: '拾音 Shiyin',
       category: '會議記錄、逐字稿',
-      features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議', '錄音島：開會時在螢幕上方看得到、控制錄音', '人物：跟每個人開過的會、他負責的待辦', '資料夾：拖曳整理，設條件自動歸類', '錄音中把英文、日文、韓文的即時逐字稿翻成中文'],
+      features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議', '錄音島：開會時在螢幕上方看得到、控制錄音', '人物：跟每個人開過的會、他負責的待辦', '資料夾：拖曳整理，設條件自動歸類', '錄音中把英文、日文、韓文的逐字稿翻成中文，浮動字幕視窗', '分享會議：透過公司的伺服器或用 email 寄出'],
     },
     nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac' },
     intro: {
@@ -65,15 +65,15 @@ export const content = {
       h2: '開會時，邊錄邊看逐字稿',
       ps: [
         '按「錄音」就開始，講完幾秒內逐字稿就會出現。線上會議把錄音來源選「麥克風＋電腦聲音」，Zoom、Meet、Teams 對方的聲音也會錄進來，不用派機器人加入會議。開線上會議時，拾音會提醒你要不要開始錄音。麥克風沒收到聲音、聲音太小、背景太吵或錄不到電腦聲音時，錄音畫面也會提醒你。',
-        '右邊可以做筆記，每換一行會自動記下當時的錄音時間；重要的地方按「標記重點」，在其他 app 裡按 ⌃⌥⌘B 也可以。整理時這些都會被當成重點。英文、日文、韓文會議時，打開「翻譯成中文」，每一句下面多一行翻譯（macOS 內建的翻譯，在這台 Mac 上翻）。',
-        '錄音時，螢幕上方正中間會出現錄音島（有瀏海的 Mac 在瀏海兩側），切到別的 app、全螢幕開會時也看得到錄了多久；滑鼠移上去可以暫停、標記重點、停止，也看得到最新一句逐字稿。在設定打開「分享畫面時藏起拾音的視窗」，分享整個螢幕時別人看不到拾音。',
+        '右邊可以做筆記，每換一行會自動記下當時的錄音時間；重要的地方按「標記重點」，在其他 app 裡按 ⌃⌥⌘B 也可以；按「截圖」（在其他 app 裡按 ⌃⌥⌘S）截下螢幕上的簡報，會夾在逐字稿裡。整理時這些都會被當成重點。英文、日文、韓文會議時，用逐字稿上方的「翻譯」選單翻成中文，可以翻譯在上、原文在上或只看翻譯（macOS 內建的翻譯，在這台 Mac 上翻）；按「字幕」（⌃⌥⌘T）打開浮動的字幕視窗，全螢幕開 Zoom、Meet 也看得到最新幾句。會後在會議頁也能把逐字稿翻成中文，匯出時附上翻譯。',
+        '錄音時，螢幕上方正中間會出現錄音島（有瀏海的 Mac 在瀏海兩側），切到別的 app、全螢幕開會時也看得到錄了多久；滑鼠移上去可以暫停、標記重點、停止，也看得到最新一句逐字稿。在設定打開「分享畫面時藏起拾音的視窗」，分享整個螢幕時別人看不到拾音。用喇叭開會、或在會議軟體按了靜音時，按 ⌃⌥⌘M 只暫停拾音的麥克風，電腦聲音照錄，逐字稿會標出暫停的時段。',
       ],
     },
     transcribe: {
       h2: '停止後，在 Mac 上正式轉錄',
       ps: [
         '停止錄音後，拾音會在你的 Mac 上重新轉錄一次，比即時逐字稿準，並分出不同的說話者。把「說話者 1」改成人名，整場都會跟著改；拾音會記住這個人的聲音，之後的會議自動帶入名字。人多、吵雜時分錯了也好改：可以先告訴拾音大約幾個人，也可以把兩位說話者合併成一位，或直接改某一句是誰說的。',
-        '中文和英文用 Breeze ASR 25，針對台灣中文和中英夾雜調過，「deploy」「Redis」這種詞不會被聽成別的字；日文、韓文會議改用 Whisper，廣東話會議用 Qwen3-ASR，照粵語口語轉成繁體字。產品名、人名可以先加進詞彙表，轉錄時會參考。',
+        '中文和英文用 Breeze ASR 25，針對台灣中文和中英夾雜調過，「deploy」「Redis」這種詞不會被聽成別的字；日文、韓文會議改用 Whisper，廣東話會議用 Qwen3-ASR，照粵語口語轉成繁體字。產品名、人名可以先加進側欄的「詞彙」（一個框找詞也加詞，可以分群組），轉錄時先放跟這場會議有關的詞。用喇叭開會時，轉錄前會先扣掉麥克風錄到的對方聲音。',
         '側欄的「人物」列出認識的人，點進去看跟他開過的會和他負責的待辦；先錄一段自己的聲音，你說的話一開始就會標成你。逐字稿的一句可以刪掉；用「編輯會議」可以裁掉開頭、結尾的閒聊，刪掉中間離題的一段，把忘了停的錄音分成兩場，或把分開錄的兩場合併，30 天內都能還原。逐字稿也可以切換成「精簡」，用整理工具去掉嗯、呃、重複和說到一半改口的地方。',
       ],
     },
@@ -82,7 +82,7 @@ export const content = {
       ps: [
         '停止錄音後，先用即時逐字稿整理出一份草稿，正式轉錄完自動換成正式版：摘要、決議、待辦和未決問題。每一條後面都有時間點，覺得不對就點一下，從錄音那裡開始聽。',
         'AI 不確定的人名、專有名詞、負責人和期限，會列在「待確認」讓你回答，回答後再依你的答案修正紀錄。逐字稿裡可能聽錯的字也會標出來，你按「接受」才會改。',
-        '想找某件事，可以直接問會議：「預算最後決定多少？」回答會附上時間點；也可以一次問所有會議。',
+        '想找某件事，可以直接問會議：「預算最後決定多少？」回答先給結論，再條列重點，每一點都附出處，點了就從錄音那裡開始聽；也可以一次問所有會議，問「上週決定了什麼」也會照日期找。',
       ],
       note: '範本有一般會議、一對一、訪談、課堂／演講、腦力激盪，也可以自己做。紀錄的每一條雙擊就能改、按右鍵可以刪掉，每次修改都留版本，改錯了可以復原上一版；也可以切換成心智圖，放大縮小、匯出成圖片；或切換成「人物」，看每個人說了多久、提了什麼、負責哪些待辦。播放條上會標出每個議題從哪裡講到哪裡，點了就從那裡開始聽。待辦可以一鍵加到 Mac 的「提醒事項」，附上回到會議的連結。',
     },
@@ -104,7 +104,7 @@ export const content = {
       // 匿名使用統計（design §30.8、R40.4）：Mac 首頁和 Windows 頁的隱私區塊都顯示
       usage: '另外，每天會送一份匿名的使用統計給開發者（例如版本、用了幾分鐘；不含任何會議內容），在設定 → 一般可以關掉。',
       // 企業伺服器（R52.1、design §36）：Mac 首頁和 Windows 頁的隱私區塊都顯示
-      enterprise: '公司架了拾音的企業伺服器、你也登入時：錄音送到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；整理工具選「公司」時，逐字稿送到公司的伺服器，由公司選的模型整理。聲紋只存在你的電腦，公司的後台只看得到用量，看不到會議內容。沒登入的話，一切跟上面一樣。',
+      enterprise: '公司架了拾音的企業伺服器、你也登入時：錄音送到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；整理工具選「公司」時，逐字稿送到公司的伺服器，由公司選的模型整理。聲紋只存在你的電腦，公司的後台只看得到用量，看不到會議內容。你分享給同事的會議存在公司的伺服器，直到你停止分享或到期；同事分享的網址，貼到「從連結匯入」就能匯入。沒登入的話，一切跟上面一樣；分享視窗的「用 email 寄出」是交給你的郵件 app 寄，不經過任何伺服器。',
       enterpriseContact: `想在公司導入、架自己的企業伺服器，寫信到 <a href="mailto:${CONTACT}">${CONTACT}</a>。`,
     },
     download: {
@@ -183,7 +183,7 @@ export const content = {
         h2: '開會時，邊錄邊看逐字稿',
         ps: [
           '按「錄音」（Ctrl+R）就開始，講完幾秒內逐字稿就會出現。線上會議把錄音來源選「麥克風＋電腦聲音」，Zoom、Meet、Teams 對方的聲音也會錄進來，不用派機器人加入會議。開 Teams、Zoom 時，拾音會提醒你要不要開始錄音。',
-          '右邊可以做筆記，每換一行會自動記下當時的錄音時間；重要的地方按「標記重點」，在其他 app 裡按 Ctrl+Alt+Shift+B 也可以。關掉視窗後拾音會留在系統匣，錄音不會中斷。',
+          '右邊可以做筆記，每換一行會自動記下當時的錄音時間；重要的地方按「標記重點」，在其他 app 裡按 Ctrl+Alt+Shift+B 也可以；按「截圖」（在其他 app 裡按 Ctrl+Alt+Shift+S）截下螢幕上的簡報，會夾在逐字稿裡。用喇叭開會、或在會議軟體按了靜音時，按 Ctrl+Alt+Shift+M 只暫停拾音的麥克風，電腦聲音照錄，逐字稿會標出暫停的時段。關掉視窗後拾音會留在系統匣，錄音不會中斷。',
           '錄音時，螢幕上緣正中間會出現錄音島，切到別的 app、全螢幕開會時也看得到錄了多久；滑鼠移上去可以暫停、標記重點、停止，也看得到最新一句逐字稿。在設定打開「分享畫面時藏起拾音的視窗」，分享整個螢幕時別人看不到拾音。',
         ],
       },
@@ -191,7 +191,7 @@ export const content = {
         h2: '停止後，在電腦上正式轉錄',
         ps: [
           '停止錄音後，拾音會在你的電腦上重新轉錄一次，比即時逐字稿準，並分出不同的說話者。把「說話者 1」改成人名，整場都會跟著改；拾音會記住這個人的聲音，之後的會議自動帶入名字。',
-          '中文和英文用 Breeze ASR 25，針對台灣中文和中英夾雜調過；日文、韓文會議改用 Whisper，廣東話會議用 Qwen3-ASR，照粵語口語轉成繁體字。產品名、人名可以先加進詞彙表，轉錄時會參考。',
+          '中文和英文用 Breeze ASR 25，針對台灣中文和中英夾雜調過；日文、韓文會議改用 Whisper，廣東話會議用 Qwen3-ASR，照粵語口語轉成繁體字。產品名、人名可以先加進側欄的「詞彙」（一個框找詞也加詞，可以分群組），轉錄時先放跟這場會議有關的詞。用喇叭開會時，轉錄前會先扣掉麥克風錄到的對方聲音。',
           '側欄的「人物」列出認識的人，點進去看跟他開過的會和他負責的待辦；先錄一段自己的聲音，你說的話一開始就會標成你。逐字稿的一句可以刪掉；用「編輯會議」可以裁掉開頭、結尾的閒聊，刪掉中間離題的一段，把忘了停的錄音分成兩場，或把分開錄的兩場合併，30 天內都能還原。逐字稿也可以切換成「精簡」，用整理工具去掉嗯、呃、重複和說到一半改口的地方。',
         ],
         gpu: '有 NVIDIA 顯示卡的電腦，拾音會自動下載顯示卡加速（約 685 MB），之後正式轉錄就用顯示卡：40 分鐘的會議用 RTX 3060 約 8 分鐘轉完，只用 CPU 時約 30 分鐘。有 AMD 顯示卡（含 Radeon 內顯）的電腦，拾音會自動下載 AMD 顯示卡加速（約 20 MB），一樣用顯示卡轉錄。沒有這兩種顯示卡也能用，只是比較慢。',
@@ -302,7 +302,7 @@ export const content = {
     seo: {
       appName: 'Shiyin',
       category: 'Meeting notes, transcription',
-      features: ['Live transcript while recording', 'Records the microphone and computer audio (Zoom, Google Meet, Teams) with no bot', 'Local transcription on your Mac; recordings are never uploaded', 'Transcription tuned for Mandarin mixed with English (Breeze ASR 25)', 'Speaker identification with voiceprints', 'Meeting notes from your own Claude or ChatGPT subscription or API key', 'Every note has a timestamp that plays the original audio', 'Ask your meetings questions', 'English, Chinese, Japanese, Cantonese and Korean meetings', 'The recording island: see and control the recording at the top of the screen', 'People: every meeting with someone and the action items they own', 'Folders: drag meetings in, or file them automatically with rules', 'Live translation of the transcript while recording'],
+      features: ['Live transcript while recording', 'Records the microphone and computer audio (Zoom, Google Meet, Teams) with no bot', 'Local transcription on your Mac; recordings are never uploaded', 'Transcription tuned for Mandarin mixed with English (Breeze ASR 25)', 'Speaker identification with voiceprints', 'Meeting notes from your own Claude or ChatGPT subscription or API key', 'Every note has a timestamp that plays the original audio', 'Ask your meetings questions', 'English, Chinese, Japanese, Cantonese and Korean meetings', 'The recording island: see and control the recording at the top of the screen', 'People: every meeting with someone and the action items they own', 'Folders: drag meetings in, or file them automatically with rules', 'Live translation of the transcript and a floating captions window', 'Share meetings through your company server or by email'],
     },
     nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac' },
     intro: {
@@ -337,15 +337,15 @@ export const content = {
       h2: 'Read the transcript while you meet',
       ps: [
         'Click Record and the transcript appears a few seconds after people speak. For online meetings, set the source to “Microphone + computer audio” and the other side of Zoom, Meet or Teams is recorded too, with no bot joining your call. When an online meeting starts, Shiyin asks whether to record. If the microphone isn’t picking up sound, the sound is too quiet, the room is too noisy or computer audio can’t be recorded, the recording screen tells you.',
-        'Take notes on the right: each new line is stamped with the recording time. Click Bookmark at important moments, or press ⌃⌥⌘B from any other app. Both are treated as key points when the notes are written. When the meeting is in another language, turn on Translate to get a translation under each line, done on your Mac with macOS’s built-in translation.',
-        'While you record, the recording island sits at the top center of the screen (on either side of the notch on Macs that have one), so you can see the recording time from other apps and full-screen meetings. Hover over it to pause, bookmark or stop, and to see the latest line of the transcript. Turn on “Hide Shiyin’s windows when sharing the screen” in Settings and people won’t see Shiyin when you share your whole screen.',
+        'Take notes on the right: each new line is stamped with the recording time. Click Bookmark at important moments, or press ⌃⌥⌘B from any other app. Click Screenshot (⌃⌥⌘S from other apps) to capture the slides on screen into the transcript. All of these are treated as key points when the notes are written. When the meeting is in another language, use the Translate menu above the transcript, with the translation first, the original first or the translation only, done on your Mac with macOS’s built-in translation. Click Captions (⌃⌥⌘T) for a floating captions window you can see even over a full-screen Zoom or Meet. After the meeting you can translate the transcript on the meeting page too, and include the translation when you export it.',
+        'While you record, the recording island sits at the top center of the screen (on either side of the notch on Macs that have one), so you can see the recording time from other apps and full-screen meetings. Hover over it to pause, bookmark or stop, and to see the latest line of the transcript. Turn on “Hide Shiyin’s windows when sharing the screen” in Settings and people won’t see Shiyin when you share your whole screen. On speakers, or when you mute yourself in the meeting app, press ⌃⌥⌘M to pause only Shiyin’s microphone; computer audio keeps recording, and the transcript marks the paused stretch.',
       ],
     },
     transcribe: {
       h2: 'When you stop, your Mac transcribes it properly',
       ps: [
         'After you stop, Shiyin transcribes the recording again on your Mac. It’s more accurate than the live transcript, and it tells the speakers apart. Rename “Speaker 1” once and the whole meeting follows; Shiyin remembers the voice and fills in the name in later meetings. Crowded or noisy room? Tell Shiyin roughly how many people there are, merge two speakers into one, or change who said a line.',
-        'English and Chinese meetings use Breeze ASR 25, which is tuned for Taiwanese Mandarin mixed with English; Japanese and Korean meetings use Whisper, and Cantonese meetings use Qwen3-ASR, which keeps spoken Cantonese. Add product names and people to the glossary and transcription takes them into account.',
+        'English and Chinese meetings use Breeze ASR 25, which is tuned for Taiwanese Mandarin mixed with English; Japanese and Korean meetings use Whisper, and Cantonese meetings use Qwen3-ASR, which keeps spoken Cantonese. Add product names and people to Glossary in the sidebar (one box finds terms and adds new ones, and you can group them), and transcription puts the terms related to each meeting first. When you meet on speakers, the echo of the other side is removed from the microphone before transcribing.',
         'People in the sidebar lists everyone Shiyin knows; open someone to see your meetings together and the action items they own. Record a sample of your own voice and your lines are labeled as you from the start. You can delete a line from the transcript. With Edit Meeting, trim small talk at the start or end, cut out an off-topic section, split a recording you forgot to stop, or merge two meetings into one; you can restore the original within 30 days. Switch the transcript to Clean to have your summarizer remove ums, repeats and false starts.',
       ],
     },
@@ -354,7 +354,7 @@ export const content = {
       ps: [
         'As soon as you stop, draft notes are written from the live transcript, then replaced when the final transcript is ready: a summary, decisions, action items and open questions. Each item has a timestamp: if something looks wrong, click it and listen from that point.',
         'Names, terms, owners and due dates the summarizer isn’t sure about are listed under “To confirm”. Answer them and the notes are revised. Words in the transcript that were probably misheard are marked too, and nothing changes until you click Accept.',
-        'Looking for something? Ask the meeting, like “What budget did we settle on?”, and the answer comes with timestamps. You can ask all your meetings at once, too.',
+        'Looking for something? Ask the meeting, like “What budget did we settle on?”. The answer starts with the conclusion, then lists the key points, each with its source; click one to listen from that point. You can ask all your meetings at once, too, and questions like “What did we decide last week?” search by date.',
       ],
       note: 'Templates: General meeting, One-on-one, Interview, Lecture / talk, Brainstorm, or your own. Double-click any item in the notes to edit it, or right-click to delete it; every change is versioned, so you can revert to the previous version. Switch to a mind map, zoom in and out, and export it as an image, or switch to People to see how long each person spoke, what they raised and which action items they own. The playback bar marks where each topic starts and ends; click one to listen from there. Add the action items to Apple Reminders with one click, each with a link back to the meeting.',
     },
@@ -374,7 +374,7 @@ export const content = {
       sent: { h3: 'Sent to the summarizer you choose', items: ['The transcript text', 'Your notes and glossary', 'Meeting title and date'] },
       tools: 'The summarizer can be Claude Code or Codex, using the Claude or ChatGPT subscription you already have, Antigravity with your Google account, or the Anthropic or OpenAI API. Or choose “Don’t summarize” and keep just the transcript.',
       usage: 'Shiyin also sends its developer a daily anonymous usage summary (such as the version and minutes used, never any meeting content). You can turn it off in Settings → General.',
-      enterprise: 'If your company runs a Shiyin enterprise server and you sign in to it, recordings are sent to your company’s own server for transcription, without passing through any other cloud service, and deleted once transcribed. With the “Company” summarizer, the transcript goes to your company’s server and is summarized by the model your company chose. Voiceprints stay on your computer, and the company’s admin console shows usage only, never meeting content. If you don’t sign in, everything works as described above.',
+      enterprise: 'If your company runs a Shiyin enterprise server and you sign in to it, recordings are sent to your company’s own server for transcription, without passing through any other cloud service, and deleted once transcribed. With the “Company” summarizer, the transcript goes to your company’s server and is summarized by the model your company chose. Voiceprints stay on your computer, and the company’s admin console shows usage only, never meeting content. Meetings you share with colleagues stay on your company’s server until you stop sharing or the link expires; paste a link a colleague shared into Import from Link to import it. If you don’t sign in, everything works as described above, and Send by Email in the Share window hands the files to your email app without going through any server.',
       enterpriseContact: `To set up a Shiyin enterprise server for your company, email <a href="mailto:${CONTACT}">${CONTACT}</a>.`,
     },
     download: {
@@ -442,7 +442,7 @@ export const content = {
         h2: 'Follow the transcript while you record',
         ps: [
           'Click Record (Ctrl+R) and the transcript appears a few seconds after each sentence. For online meetings, set the source to “Microphone + computer audio” and the other side of Zoom, Meet or Teams is recorded too, with no bot joining the call. When Teams or Zoom starts a meeting, Shiyin asks whether to start recording.',
-          'Take notes on the right; each new line gets the current recording time. Click Bookmark for important moments, or press Ctrl+Alt+Shift+B from any app. Close the window and Shiyin keeps running in the system tray without stopping the recording.',
+          'Take notes on the right; each new line gets the current recording time. Click Bookmark for important moments, or press Ctrl+Alt+Shift+B from any app. Click Screenshot (Ctrl+Alt+Shift+S from other apps) to capture the slides on screen into the transcript. On speakers, or when you mute yourself in the meeting app, press Ctrl+Alt+Shift+M to pause only Shiyin’s microphone; computer audio keeps recording, and the transcript marks the paused stretch. Close the window and Shiyin keeps running in the system tray without stopping the recording.',
           'While you record, the recording island sits at the top center of the screen, so you can see the recording time from other apps and full-screen meetings. Hover over it to pause, bookmark or stop, and to see the latest line of the transcript. Turn on “Hide Shiyin’s windows when sharing the screen” in Settings and people won’t see Shiyin when you share your whole screen.',
         ],
       },
@@ -450,7 +450,7 @@ export const content = {
         h2: 'When you stop, your PC transcribes it properly',
         ps: [
           'After you stop, Shiyin transcribes the recording again on your PC. It’s more accurate than the live transcript, and it tells the speakers apart. Rename “Speaker 1” once and the whole meeting follows; Shiyin remembers the voice and fills in the name in later meetings.',
-          'Chinese and English use Breeze ASR 25, tuned for Taiwanese Mandarin mixed with English; Japanese and Korean meetings use Whisper, and Cantonese meetings use Qwen3-ASR, which keeps spoken Cantonese. Add product and people’s names to the glossary and transcription takes them into account.',
+          'Chinese and English use Breeze ASR 25, tuned for Taiwanese Mandarin mixed with English; Japanese and Korean meetings use Whisper, and Cantonese meetings use Qwen3-ASR, which keeps spoken Cantonese. Add product and people’s names to Glossary in the sidebar (one box finds terms and adds new ones, and you can group them), and transcription puts the terms related to each meeting first. When you meet on speakers, the echo of the other side is removed from the microphone before transcribing.',
           'People in the sidebar lists everyone Shiyin knows; open someone to see your meetings together and the action items they own. Record a sample of your own voice and your lines are labeled as you from the start. You can delete a line from the transcript. With Edit Meeting, trim small talk at the start or end, cut out an off-topic section, split a recording you forgot to stop, or merge two meetings into one; you can restore the original within 30 days. Switch the transcript to Clean to have your summarizer remove ums, repeats and false starts.',
         ],
         gpu: 'With an NVIDIA graphics card, Shiyin downloads GPU acceleration automatically (about 685 MB) and transcribes on the GPU: a 40-minute meeting took about 8 minutes on an RTX 3060, versus about 30 minutes on the CPU alone. With AMD graphics (including Radeon integrated graphics), Shiyin downloads AMD GPU acceleration automatically (about 20 MB) and transcribes on the GPU as well. Without either it still works, just more slowly.',
@@ -595,15 +595,15 @@ export const content = {
       h2: '会議中は、文字起こしを見ながら録音',
       ps: [
         '「Record」を押すと録音が始まり、話してから数秒で文字起こしが表示されます。オンライン会議では録音ソースを「Microphone + computer audio」にすると、Zoom、Meet、Teams の相手の声も録音されます。会議にボットを参加させる必要はありません。オンライン会議が始まると、録音するかどうか拾音が確認します。マイクに音が入っていない、声が小さすぎる、周りがうるさすぎる、パソコンの音が録音できないときも、録音画面でお知らせします。',
-        '右側にはメモを書けます。改行するたびにその時点の録音時間が記録され、大事な場面では「Bookmark」を押します。ほかのアプリを使っていても ⌃⌥⌘B で記録できます。議事録をまとめるときは、これらが重要なポイントとして扱われます。会議の言語がアプリの表示言語と違うときは「Translate」をオンにすると、各行の下に訳文が表示されます（macOS 内蔵の翻訳を使い、この Mac 上で翻訳します）。',
-        '録音中は、画面上部の中央に「recording island」が表示されます（ノッチのある Mac ではノッチの両側）。ほかのアプリや全画面の会議中でも録音時間が見え、マウスを乗せると一時停止、Bookmark、停止ができ、最新の文字起こしも表示されます。設定で「Hide Shiyin’s windows when sharing the screen」をオンにすると、画面全体を共有しても相手に拾音は見えません。',
+        '右側にはメモを書けます。改行するたびにその時点の録音時間が記録され、大事な場面では「Bookmark」を押します。ほかのアプリを使っていても ⌃⌥⌘B で記録できます。議事録をまとめるときは、これらが重要なポイントとして扱われます。「Screenshot」（ほかのアプリからは ⌃⌥⌘S）で画面のスライドを撮ると、文字起こしの中に入ります。会議の言語がアプリの表示言語と違うときは、文字起こしの上の「Translate」メニューで翻訳でき、訳文を上・原文を上・訳文だけの 3 通りで表示できます（macOS 内蔵の翻訳を使い、この Mac 上で翻訳します）。「Captions」（⌃⌥⌘T）を押すと字幕のウインドウが浮かび、Zoom や Meet を全画面にしても最新の数行が見えます。会議のあとは会議ページで文字起こしを翻訳し、書き出すときに訳文を付けることもできます。',
+        '録音中は、画面上部の中央に「recording island」が表示されます（ノッチのある Mac ではノッチの両側）。ほかのアプリや全画面の会議中でも録音時間が見え、マウスを乗せると一時停止、Bookmark、停止ができ、最新の文字起こしも表示されます。設定で「Hide Shiyin’s windows when sharing the screen」をオンにすると、画面全体を共有しても相手に拾音は見えません。スピーカーで会議をしているときや、会議アプリでミュートにしたときは、⌃⌥⌘M で拾音のマイクだけを一時停止できます。パソコンの音は録音を続け、文字起こしには一時停止した区間が表示されます。',
       ],
     },
     transcribe: {
       h2: '録音を止めたら、Mac で正式に文字起こし',
       ps: [
         '録音を止めると、拾音が Mac の中で録音をもう一度文字起こしします。リアルタイムの文字起こしより正確で、話者も聞き分けます。「Speaker 1」を名前に変えれば、会議全体に反映されます。拾音はその人の声を覚え、次の会議から自動で名前を入れます。人が多い会議や騒がしい場所で話者を間違えても、すぐに直せます。おおよその人数を拾音に伝えたり、2 人の話者を 1 人にまとめたり（Merge Into…）、ある発言の話者を変えたり（Who Said This Line?）できます。',
-        '日本語と韓国語の会議は Whisper large-v3-turbo、広東語の会議は Qwen3-ASR で文字起こしします。英語と中国語の会議には、台湾華語と英語の混ざった会話に合わせて調整された Breeze ASR 25 を使います。製品名や人名を用語集に登録しておくと、文字起こしのときに参考にされます。',
+        '日本語と韓国語の会議は Whisper large-v3-turbo、広東語の会議は Qwen3-ASR で文字起こしします。英語と中国語の会議には、台湾華語と英語の混ざった会話に合わせて調整された Breeze ASR 25 を使います。製品名や人名はサイドバーの「Glossary」に登録しておくと（ひとつの欄で検索も追加もでき、グループにも分けられます）、文字起こしではその会議に関係する語が優先されます。スピーカーで会議をしたときは、マイクに入った相手の声（エコー）を文字起こしの前に取り除きます。',
         'サイドバーの「People」には知っている人が並び、その人と一緒に出た会議や担当の ToDo を確認できます。自分の声を少し録音しておくと、最初から自分の発言に名前が付きます。文字起こしの一文を削除することもできます。「Edit Meeting」では、最初と最後の雑談を切り取る、途中の脱線した部分を削除する、止め忘れた録音を 2 つの会議に分ける、2 つの会議を 1 つにまとめる、といった編集ができ、30 日以内なら元に戻せます。文字起こしを「Clean」に切り替えると、まとめツールで「えー」「あの」や言い直しを取り除いた版を表示できます。',
       ],
     },
@@ -612,7 +612,7 @@ export const content = {
       ps: [
         '録音を止めるとすぐ、リアルタイムの文字起こしから下書きをまとめ、正式な文字起こしが終わると正式版に置き換えます。要約、決定事項、ToDo、未解決の課題に分かれています。各項目にはタイムスタンプが付いていて、気になったらクリックしてその場面から聞き直せます。',
         'AI が確信を持てない人名、固有名詞、担当者、期限は「To confirm」に一覧され、答えるとその内容で議事録が修正されます。聞き間違えた可能性のある語も文字起こしに印が付き、「Accept」を押すまで変更されません。',
-        '探したいことがあれば、「予算はいくらに決まった？」のように会議に質問できます（「Ask」タブ）。答えにはタイムスタンプが付き、すべての会議にまとめて質問することもできます。',
+        '探したいことがあれば、「予算はいくらに決まった？」のように会議に質問できます（「Ask」タブ）。答えはまず結論、続いて要点を出典付きで並べ、出典をクリックするとその場面から聞けます。すべての会議にまとめて質問することもでき、「先週決めたことは？」のように日付で探すこともできます。',
       ],
       note: 'テンプレートは一般的な会議、1on1、インタビュー、講義・講演、ブレインストーミングのほか、自分で作ることもできます。議事録の各項目はダブルクリックで直接編集でき、右クリックで削除もできます。変更のたびに版が残り、前の版に戻すこともできます。マインドマップに切り替えて、拡大・縮小したり画像として書き出したりすることもできます。「People」に切り替えると、参加者ごとの発言時間、主な発言、担当の ToDo が見られます。再生バーには議題ごとの区間が表示され、クリックするとその議題から聞けます。ToDo はワンクリックで Mac の「リマインダー」に追加でき、会議へ戻るリンクも付きます。',
     },
@@ -632,7 +632,7 @@ export const content = {
       sent: { h3: '選んだまとめツールに送られるもの', items: ['文字起こしのテキスト', '自分のメモ、用語集', '会議のタイトル、日付'] },
       tools: 'まとめツールに Claude Code か Codex を選べば、お使いの Claude や ChatGPT のサブスクリプションをそのまま使えます。Antigravity なら Google アカウントで使えます。Anthropic や OpenAI の API も使えます。「Don’t summarize」を選べば文字起こしだけを残します。',
       usage: 'また、匿名の利用統計（バージョンや利用時間など。会議の内容は含みません）を 1 日 1 回開発者に送ります。Settings → General でオフにできます。',
-      enterprise: '会社が拾音のエンタープライズサーバーを用意していてサインインした場合は、録音は会社自身のサーバーに送られて文字起こしされ（ほかのクラウドサービスは経由しません）、終わると削除されます。まとめツールに「Company」を選ぶと、文字起こしは会社のサーバーに送られ、会社が選んだモデルでまとめられます。声紋は PC に残り、会社の管理画面で見られるのは利用量だけで、会議の内容は見られません。サインインしなければ、上に書いたとおりです。',
+      enterprise: '会社が拾音のエンタープライズサーバーを用意していてサインインした場合は、録音は会社自身のサーバーに送られて文字起こしされ（ほかのクラウドサービスは経由しません）、終わると削除されます。まとめツールに「Company」を選ぶと、文字起こしは会社のサーバーに送られ、会社が選んだモデルでまとめられます。声紋は PC に残り、会社の管理画面で見られるのは利用量だけで、会議の内容は見られません。同僚に共有した会議は、共有を止めるか期限が切れるまで会社のサーバーに保存されます。同僚が共有したリンクは「Import from Link」に貼り付ければ取り込めます。サインインしなければ、上に書いたとおりです。共有画面の「Send by Email」はメールアプリに渡して送るので、どのサーバーも経由しません。',
       enterpriseContact: `会社でエンタープライズサーバーを導入したい場合は、<a href="mailto:${CONTACT}">${CONTACT}</a> までメールでご連絡ください。`,
     },
     download: {
@@ -701,7 +701,7 @@ export const content = {
         h2: '会議中は、文字起こしを見ながら録音',
         ps: [
           '「Record」（Ctrl+R）を押すと録音が始まり、話し終えて数秒で文字起こしが表示されます。オンライン会議では録音のソースを「Microphone + computer audio」にすると、Zoom、Meet、Teams の相手の声も録音でき、ボットを会議に参加させる必要はありません。Teams や Zoom で会議が始まると、録音するかどうか確認されます。',
-          '右側にメモを取れます。改行するたびにその時点の録音時間が付きます。大事なところは「Bookmark」、ほかのアプリからは Ctrl+Alt+Shift+B でも付けられます。ウインドウを閉じても拾音はシステムトレイに残り、録音は止まりません。',
+          '右側にメモを取れます。改行するたびにその時点の録音時間が付きます。大事なところは「Bookmark」、ほかのアプリからは Ctrl+Alt+Shift+B でも付けられます。「Screenshot」（ほかのアプリからは Ctrl+Alt+Shift+S）で画面のスライドを撮ると、文字起こしの中に入ります。スピーカーで会議をしているときや会議アプリでミュートにしたときは、Ctrl+Alt+Shift+M で拾音のマイクだけを一時停止でき、文字起こしにはその区間が表示されます。ウインドウを閉じても拾音はシステムトレイに残り、録音は止まりません。',
           '録音中は、画面上部の中央に「recording island」が表示されます。ほかのアプリや全画面の会議中でも録音時間が見え、マウスを乗せると一時停止、Bookmark、停止ができ、最新の文字起こしも表示されます。設定で「Hide Shiyin’s windows when sharing the screen」をオンにすると、画面全体を共有しても相手に拾音は見えません。',
         ],
       },
@@ -709,7 +709,7 @@ export const content = {
         h2: '録音を止めたら、PC で正式に文字起こし',
         ps: [
           '録音を止めると、拾音が PC の中でもう一度文字起こしします。リアルタイムの文字起こしより正確で、話者も区別します。「Speaker 1」を名前に変えれば会議全体に反映され、その声を覚えて次の会議から名前を自動で入れます。',
-          '日本語と韓国語の会議は Whisper、広東語は Qwen3-ASR、中国語と英語は Breeze ASR 25 を使います。製品名や人名を用語集に入れておくと、文字起こしで参考にします。',
+          '日本語と韓国語の会議は Whisper、広東語は Qwen3-ASR、中国語と英語は Breeze ASR 25 を使います。製品名や人名はサイドバーの「Glossary」に入れておくと（ひとつの欄で検索も追加もでき、グループにも分けられます）、その会議に関係する語を優先して文字起こしします。スピーカーで会議をしたときは、相手の声のエコーを文字起こしの前に取り除きます。',
           'サイドバーの「People」には知っている人が並び、その人と一緒に出た会議や担当の ToDo を確認できます。自分の声を少し録音しておくと、最初から自分の発言に名前が付きます。文字起こしの一文を削除することもできます。「Edit Meeting」では、最初と最後の雑談を切り取る、途中の脱線した部分を削除する、止め忘れた録音を 2 つの会議に分ける、2 つの会議を 1 つにまとめる、といった編集ができ、30 日以内なら元に戻せます。文字起こしを「Clean」に切り替えると、まとめツールで「えー」「あの」や言い直しを取り除いた版を表示できます。',
         ],
         gpu: 'NVIDIA のグラフィックスカードがある PC では、GPU アクセラレーション（約 685 MB）を自動でダウンロードし、GPU で文字起こしします。40 分の会議が RTX 3060 で約 8 分（CPU だけでは約 30 分）でした。AMD のグラフィックス（Radeon の内蔵グラフィックスを含む）がある PC では、AMD 用の GPU アクセラレーション（約 20 MB）を自動でダウンロードし、同じく GPU で文字起こしします。どちらもなくても使えますが、時間がかかります。',
