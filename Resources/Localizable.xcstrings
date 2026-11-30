@@ -3063,6 +3063,23 @@
         }
       }
     },
+    "「一般」的「在 Dock 顯示拾音」：關掉後，沒有開著拾音的視窗時 Dock 上不會有拾音，只留選單列的圖示；打開主視窗或設定時才暫時出現。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“一般”的“在 Dock 显示拾音”：关掉后，没有开着拾音的窗口时 Dock 上不会有拾音，只留菜单栏的图标；打开主窗口或设置时才暂时出现。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "General, “Show Shiyin in the Dock”: when off, Shiyin only has its menu bar icon while none of its windows are open, and shows up in the Dock while the main window or Settings is open."
+          }
+        }
+      }
+    },
     "「帳號」：登入的拾音雲端或公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」或「拾音雲端」就用那邊的模型。": {
       "extractionState": "manual",
       "localizations": {
@@ -9695,6 +9712,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "People on the team"
+          }
+        }
+      }
+    },
+    "在 Dock 顯示拾音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在 Dock 显示拾音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show Shiyin in the Dock"
           }
         }
       }
@@ -29732,6 +29766,23 @@
         }
       }
     },
+    "選單列": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "菜单栏"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menu bar"
+          }
+        }
+      }
+    },
     "選填，沒填就由整理時命名": {
       "extractionState": "manual",
       "localizations": {
@@ -32489,6 +32540,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Close the captions window (%@)"
+          }
+        }
+      }
+    },
+    "關掉後，沒有開著拾音的視窗時 Dock 上不會有拾音，從選單列的圖示打開；打開主視窗或設定時才暫時出現在 Dock。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关掉后，没有开着拾音的窗口时 Dock 上不会有拾音，从菜单栏的图标打开；打开主窗口或设置时才暂时出现在 Dock。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When off, Shiyin isn't in the Dock while none of its windows are open; open it from the menu bar icon. It shows up in the Dock only while the main window or Settings is open."
           }
         }
       }
