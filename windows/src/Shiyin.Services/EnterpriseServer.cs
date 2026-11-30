@@ -13,15 +13,16 @@ namespace Shiyin.Services;
 
 /// <summary>伺服器的 /api/v1/info（M§36.2）</summary>
 /// <summary>Mcp：公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許。Sharing：分享會議（R125、M§99.2），關著、舊的伺服器是 null。
-/// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位</summary>
+/// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位。TranscriptionEnabled：公司關掉伺服器轉錄時是 false（R50.9），舊的伺服器沒有 = 有提供</summary>
 public sealed record EnterpriseInfo(string Name, string Version, int ApiVersion, int MinAppApi, int? MaxAudioSeconds, string Engine, bool Llm, bool? Mcp = null,
-    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false);
+    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? TranscriptionEnabled = null);
 
 /// <summary>登入的帳號（不含密鑰），存在 settings.json</summary>
 /// <summary>登入的帳號（不含密鑰）；ServerVersion 是伺服器的版本（回報問題用，R52.3），4.2 以前存的帳號沒有</summary>
-/// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null；Cloud 是登入了拾音雲端（R136.1）
+/// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null；Cloud 是登入了拾音雲端（R136.1）；
+/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null
 public sealed record EnterpriseAccount(string Email, string Name, string ServerName, string Engine, bool Llm, string? ServerVersion = null, bool? Mcp = null,
-    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false);
+    EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? Transcription = null);
 
 /// <summary>帳號的種類（R136.1、M§109.1）：同時只能登入一個</summary>
 public enum EnterpriseKind { None, Company, Cloud }
@@ -159,13 +160,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                 var o = JsonNode.Parse(json) as JsonObject;
                 return o is null ? null : new EnterpriseAccount(Str(o, "email"), Str(o, "name"), Str(o, "serverName"), Str(o, "engine"),
                     o["llm"]?.GetValue<bool>() ?? false, o["serverVersion"]?.GetValue<string>(), OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]),
-                    OptionalBool(o["cloud"]) == true);
+                    OptionalBool(o["cloud"]) == true, OptionalBool(o["transcription"]) == false ? false : null);
             }
             catch (JsonException) { return null; }
         }
     }
 
     public bool HasAccount => Account is not null;
+
+    /// <summary>伺服器有提供轉錄（R50.9）：有帳號，而且公司沒有關掉</summary>
+    public bool Transcribes => Account is { Transcription: not false };
 
     /// <summary>帳號的種類（R136.1）</summary>
     public EnterpriseKind Kind => Account is { } account ? account.Cloud ? EnterpriseKind.Cloud : EnterpriseKind.Company : EnterpriseKind.None;
@@ -258,7 +262,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                 if (JsonNode.Parse(body) is JsonObject o && o["server"]?.GetValue<string>() == "shiyin")
                     info = new EnterpriseInfo(Str(o, "name"), Str(o, "version"), o["apiVersion"]?.GetValue<int>() ?? 0, o["minAppApi"]?.GetValue<int>() ?? 0,
                         o["maxAudioSeconds"]?.GetValue<int>(), o["transcription"]?["engine"]?.GetValue<string>() ?? "breeze", o["llm"]?.GetValue<bool>() ?? false,
-                        OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]), OptionalBool(o["cloud"]) == true);
+                        OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]), OptionalBool(o["cloud"]) == true,
+                        OptionalBool(o["transcription"]?["enabled"]));
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
@@ -378,10 +383,13 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         catch (Exception e) when (e is EnterpriseException or HttpRequestException or OperationCanceledException) { return; }
         // 讀的時候登出、換了帳號或伺服器：不要蓋掉
         if (Account is not { } current || current.Email != before.Email || SavedUrl is not { } saved || !SameServer(saved, url)) return;
+        var transcription = info.TranscriptionEnabled == false ? false : (bool?)null;
         if (current.ServerName != info.Name || current.Engine != info.Engine || current.Llm != info.Llm || current.ServerVersion != info.Version
-            || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud)
+            || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud || current.Transcription != transcription)
         {
             SaveAccount(current.Email, current.Name, info);
+            // 公司關掉了伺服器轉錄（R50.9）：選伺服器的改回本機；之後又打開不自動切回
+            if (current.Transcription != false && transcription == false && ServerUse.UsesServerTranscription(settings)) ServerUse.SetTranscription(settings, false);
             Changed?.Invoke();
             settings.NotifySummarizerChanged();
         }
@@ -421,6 +429,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             ["serverVersion"] = info.Version,
         };
         if (info.Mcp is bool mcp) account["mcp"] = mcp;
+        if (info.TranscriptionEnabled == false) account["transcription"] = false;
         // 拾音雲端（R136.1）：照 info 的 cloud 記，公司的伺服器不寫
         if (info.Cloud) account["cloud"] = true;
         // 分享會議（R125）：公司開了才記（同 Mac 的 Account.sharing）；連結的權限、只能看（R137）照伺服器給的原樣記

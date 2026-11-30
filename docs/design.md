@@ -1542,6 +1542,8 @@ app                                              企業伺服器
 
 - `server` 不是 `shiyin`、不是 JSON →「這個網址不是拾音的伺服器」。app 用的 API 版本是 1：`apiVersion` < 1 →「企業伺服器的版本太舊」；`minAppApi` > 1 →「拾音的版本太舊，請先更新」。
 - `transcription.engine` 是伺服器用的中文、英文引擎（`breeze`、`qwen`），顯示在設定頁；`llm` 是 false 時整理工具不出現「企業伺服器」。
+- `transcription.enabled`（R50.9，2026-11-30）：false 是公司關掉了伺服器轉錄（伺服器照樣給 `transcription` 這段，舊版 app 少了它解不開 info），沒有這個欄位當成 true。帳號存 `transcription: false`（Mac `Account.transcription`、Windows `EnterpriseAccount.Transcription`），`EnterpriseServer.transcribes`（Windows `Transcribes`）= 有帳號而且不是 false。不是 true 時：正式轉錄的選單、帳號的「轉錄」選項不出現伺服器；`refreshInfo` 發現從可以變成不行、而且正式轉錄是 `server` 時改回本機引擎（`setServerTranscription(false)`、`ServerUse.SetTranscription(false)`）；登入後的預設（R49.3）只在可以時才選伺服器；`usesEnterpriseTranscription`（Windows `UsesEnterprise`）也要它，舊的設定還沒換掉時照本機轉。從不行變成可以時不自動切回。
+- `modules`（字串陣列）：伺服器打開、要讓 app 知道的模組，給之後的功能用，app 目前不讀；授權到期時伺服器回 402、`kind` 是 `license_required`，模組沒開回 404、`module_off`，app 照 `failure()` 的預設分支顯示伺服器的訊息、不登出。
 
 **登入**（OAuth 2.0 授權碼＋PKCE，RFC 8252 原生 app 的做法，D121）
 

@@ -23,6 +23,8 @@ final class EnterpriseServer {
         struct Transcription: Codable, Equatable {
             var engine: String
             var languages: [String]
+            /// 公司關掉伺服器轉錄時是 false（R50.9）；舊的伺服器沒有這個欄位 = 有提供
+            var enabled: Bool?
         }
         var server: String
         var apiVersion: Int
@@ -55,6 +57,8 @@ final class EnterpriseServer {
         var sharing: EnterpriseShares.Sharing?
         /// 登入的是拾音雲端（R136）；公司的伺服器是 nil 或 false
         var cloud: Bool?
+        /// 公司關掉伺服器轉錄時是 false（R50.9）；有提供是 nil
+        var transcription: Bool?
     }
 
     /// 帳號的種類（R136.1）：同時只能登入一個
@@ -129,6 +133,8 @@ final class EnterpriseServer {
     }
     /// 有登入過（失效了也算）：設定頁顯示帳號、正式轉錄的選項照樣出現
     var hasAccount: Bool { account != nil }
+    /// 伺服器有提供轉錄（R50.9）：有帳號，而且公司沒有關掉
+    var transcribes: Bool { account.map { $0.transcription != false } ?? false }
 
     var savedURL: URL? {
         #if DEBUG
@@ -303,8 +309,13 @@ final class EnterpriseServer {
         updated.mcp = info.mcp
         updated.sharing = info.sharing?.enabled == true ? info.sharing : nil
         updated.cloud = info.cloud == true ? true : nil
+        updated.transcription = info.transcription.enabled == false ? false : nil
         if updated != current {
             save(updated)
+            // 公司關掉了伺服器轉錄（R50.9）：選伺服器的改回本機；之後又打開不自動切回
+            if current.transcription != false, updated.transcription == false, AppSettings.transcriptionEngine == "server" {
+                AppModel.shared.setServerTranscription(false)
+            }
             NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
         }
         await refreshGlossary()
@@ -388,7 +399,8 @@ final class EnterpriseServer {
         let account = Account(email: tokens.email, name: tokens.name, serverName: attempt.info.name,
                               engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
-                              cloud: attempt.info.cloud == true ? true : nil)
+                              cloud: attempt.info.cloud == true ? true : nil,
+                              transcription: attempt.info.transcription.enabled == false ? false : nil)
         // 換了一台：上一台的工作區、帳號資料不能帶過去
         UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil
@@ -713,6 +725,8 @@ final class EnterpriseServer {
         case .expired(let message): state["status"] = "expired"; state["message"] = message
         }
         if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine }
+        state["transcribes"] = transcribes
+        state["transcriptionEngine"] = AppSettings.transcriptionEngine
         state["glossary"] = CompanyGlossary.terms
         return state
     }

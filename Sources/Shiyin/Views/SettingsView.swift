@@ -1231,8 +1231,8 @@ struct RecordingSettings: View {
         Section("轉錄") {
             // 正式轉錄引擎（R4.1、design §6.2.1、D11；Qwen3-ASR 見 §32.6）
             Picker("正式轉錄", selection: $engine) {
-                // 企業伺服器（R50.1）：登入過才有
-                if let account = EnterpriseServer.shared.account {
+                // 企業伺服器（R50.1）：登入過、公司沒有關掉伺服器轉錄（R50.9）才有
+                if EnterpriseServer.shared.transcribes {
                     Text(EnterpriseServer.shared.displayName).tag("server")
                 }
                 Text("Breeze ASR 25（聯發科，建議）").tag("breeze")

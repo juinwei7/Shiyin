@@ -987,7 +987,8 @@ public sealed class SettingsWindow : Window
             ("breeze", L.T("Breeze ASR 25（聯發科，建議）")), ("qwen", L.T("Qwen3-ASR 1.7B（阿里巴巴）")), ("system", L.T("快速辨識")),
         };
         // 企業伺服器（R50.1）：登入過才有
-        if (host.Enterprise.HasAccount) engines.Insert(0, ("server", host.Enterprise.DisplayName));
+        // 公司關掉伺服器轉錄時不出現（R50.9）
+        if (host.Enterprise.Transcribes) engines.Insert(0, ("server", host.Enterprise.DisplayName));
         transcription.Children.Add(Ui.Combo(engines, engine is "qwen" or "system" or "server" ? engine : "breeze", e =>
         {
             S.Set(AppSettings.TranscriptionEngineKey, e);

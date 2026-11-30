@@ -33,6 +33,8 @@ public sealed partial class EnterpriseTests : IDisposable
         public bool Llm = true;
         /// <summary>公司讓不讓 AI 工具讀取會議（R69.6）；null 是舊的伺服器（info 沒有這個欄位）</summary>
         public bool? Mcp;
+        /// <summary>伺服器轉錄的模組（R50.9）：null 是舊的伺服器（沒有 enabled）</summary>
+        public bool? TranscriptionEnabled;
         /// <summary>公司詞彙表（R53）；null 是舊的伺服器（404）</summary>
         public List<string>? GlossaryTerms = [];
         // 工作
@@ -96,6 +98,7 @@ public sealed partial class EnterpriseTests : IDisposable
                         ["server"] = "shiyin", ["apiVersion"] = 1, ["minAppApi"] = 1, ["name"] = Name, ["version"] = "1.0.0",
                         ["maxAudioSeconds"] = 28800, ["transcription"] = new JsonObject { ["engine"] = "breeze" }, ["llm"] = Llm,
                     };
+                    if (TranscriptionEnabled is bool enabled) info["transcription"]!["enabled"] = enabled;
                     if (Mcp is bool mcp) info["mcp"] = mcp;
                     if (Sharing is not null) info["sharing"] = Sharing.DeepClone();
                     if (Cloud) info["cloud"] = true;
@@ -1023,6 +1026,44 @@ public sealed partial class EnterpriseTests : IDisposable
         await server.SignOut();
         settings.Set(AppSettings.ProviderKey, "enterprise");
         Assert.Equal(SummarizerProblemKind.EnterpriseSignedOut, settings.SummarizerProblem?.Kind);
+    }
+
+    [Fact]
+    public async Task CompanyCanTurnOffServerTranscription()
+    {
+        // 登入時伺服器不提供轉錄（R50.9）：轉錄留在這台電腦，整理照樣用公司的
+        fake.TranscriptionEnabled = false;
+        settings.Set(AppSettings.TranscriptionEngineKey, "qwen");
+        var server = await SignedIn();
+        ServerUse.AfterSignIn(settings, server);
+        Assert.False(server.Transcribes);
+        Assert.False(server.Account?.Transcription);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        Assert.Equal(LLMProvider.Enterprise, settings.ChosenProvider);
+        // 公司打開：記下來，但不自動切回伺服器
+        fake.TranscriptionEnabled = true;
+        await server.RefreshInfo();
+        Assert.True(server.Transcribes);
+        Assert.Null(server.Account?.Transcription);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        // 員工自己選伺服器之後公司又關掉：改回之前的本機引擎，轉錄也不再走伺服器
+        ServerUse.SetTranscription(settings, true);
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
+            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+            { Enterprise = server };
+        Assert.True(runner.UsesEnterprise);
+        fake.TranscriptionEnabled = false;
+        await server.RefreshInfo();
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        Assert.False(runner.UsesEnterprise);
+        // 舊的設定還是 server（例如換掉之前就排著的工作）：一樣照本機轉
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        Assert.False(runner.UsesEnterprise);
+        // 換了一個 EnterpriseServer（等於 app 重開）：從設定讀回來
+        Assert.False(Server().Transcribes);
     }
 
     [Fact]

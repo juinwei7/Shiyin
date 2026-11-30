@@ -4258,6 +4258,23 @@
         }
       }
     },
+    "轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: your company server doesn't provide transcription, so recordings are transcribed on this PC and never sent."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录：公司的服务器没有提供转录，录音在这台电脑上转录，不会送出。"
+          }
+        }
+      }
+    },
     "轉錄：選「用拾音雲端轉錄」時，錄音會送到拾音雲端，轉完就刪；說話者辨識也在拾音雲端做，聲紋只存在這台電腦。整理：選拾音雲端時，逐字稿送到拾音雲端整理，不會留著。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。": {
       "extractionState": "manual",
       "localizations": {

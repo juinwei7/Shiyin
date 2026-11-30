@@ -360,7 +360,8 @@ public sealed class JobRunner
     }
 
     /// <summary>正式轉錄用企業伺服器（R50.1）：選了而且登入過（登入失效也算，工作停著等重新登入）</summary>
-    public bool UsesEnterprise => Enterprise is { HasAccount: true } && settings.TranscriptionEngine == "server";
+    /// <summary>公司關掉伺服器轉錄時（R50.9）照本機轉，舊的設定還沒換掉也一樣</summary>
+    public bool UsesEnterprise => Enterprise is { Transcribes: true } && settings.TranscriptionEngine == "server";
 
     /// <summary>企業伺服器連不上連續多久就自動改在這台電腦轉錄（R93）；DEBUG 的 --set serverAutoLocalSeconds 改短</summary>
     public TimeSpan ServerAutoLocalAfter { get; init; } = ServerTranscriber.DefaultAutoLocalAfter;

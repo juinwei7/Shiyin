@@ -164,9 +164,9 @@ enum AppSettings {
         let value = d.string(forKey: transcriptionEngineKey) ?? ""
         return ["breeze", "qwen", "system", "server"].contains(value) ? value : "breeze"
     }
-    /// 正式轉錄用企業伺服器（design §36.3、R50.1）：選了而且登入過（登入失效也算，工作停著等重新登入）
+    /// 正式轉錄用企業伺服器（design §36.3、R50.1）：選了而且登入過（登入失效也算，工作停著等重新登入）；公司關掉伺服器轉錄時照本機（R50.9）
     @MainActor static var usesEnterpriseTranscription: Bool {
-        transcriptionEngine == "server" && EnterpriseServer.shared.hasAccount
+        transcriptionEngine == "server" && EnterpriseServer.shared.transcribes
     }
     /// 中文會議用簡體（R71、design §47.2）：設定是簡體、會議語言是中文時。轉錄、整理、匯出各自在做的時候看
     static func simplifiedChinese(for language: MeetingLanguage) -> Bool {

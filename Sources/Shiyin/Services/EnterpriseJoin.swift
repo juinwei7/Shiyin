@@ -48,7 +48,8 @@ enum EnterpriseJoin {
             try await server.completeSignIn(attempt, callback: callback)
             AppModel.shared.applyEnterpriseDefaults(llm: attempt.info.llm)
             notice(String(localized: "已加入「\(attempt.info.name)」"),
-                   String(localized: "錄音會交給公司的伺服器轉錄。要改回這台 Mac，到「設定 → 帳號」。"))
+                   server.transcribes ? String(localized: "錄音會交給公司的伺服器轉錄。要改回這台 Mac，到「設定 → 帳號」。")
+                       : String(localized: "錄音在這台 Mac 上轉錄，整理和分享用公司的伺服器。"))
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
         } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
         } catch {
