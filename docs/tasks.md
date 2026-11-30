@@ -23,6 +23,15 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **回覆 GitHub #31**（smilehappy126）：詞彙表的群組（R126）、轉錄時先放有關的詞（R124）都做好了，說是哪一版。
 - [ ] **關 GitHub #32**：說已經發布、關閉。
 
+## Developer ID 簽章（R140，design §112）
+
+- [ ] **DV0 帳號、憑證、金鑰**（使用者）：帳號啟用後把 Team ID 填進 §112.1、§112.3；Xcode 建「Developer ID Application」憑證；App Store Connect 建 API 金鑰、`notarytool store-credentials shiyin-notary`。放進 GitHub secrets 要使用者同意。驗證：`security find-identity -v -p codesigning` 看得到 Developer ID；`xcrun notarytool history --keychain-profile shiyin-notary` 不報錯。
+- [ ] **DV1 過渡版的 app 內更新**（§112.3）：`checkSignature` 也接受 Developer ID 的條件，跟下一次發布一起出。驗證見 §112.3（DEBUG 用 Developer ID 簽的假新版裝得上，ad-hoc 和別的 Team ID 簽的被擋）。
+- [ ] **DV2 簽章、公證**（§112.2）：`build-app.sh`、`make-dmg.sh`、`release.yml`、`Resources/Shiyin.entitlements`、`export-signing-cert.sh --devid`、`scripts/ci/` 匯入 Developer ID。驗證：本機 `make-dmg.sh` 的 DMG 照 §112.2 的 `spctl`、`stapler validate` 都過；Hardened Runtime 下 DEBUG `record-sim`、轉錄（Breeze、Qwen3-ASR）、說話者辨識照常；使用者用正式版真的錄一段（麥克風＋電腦聲音）、截一張圖；CI 手動執行一次（不發布）。
+- [ ] **DV3 鑰匙圈換 service**（§112.4）：驗證見 §112.4（要使用者在電腦前按一次允許）。
+- [ ] **DV4 權限的說明、安裝說明、官網**（§112.5、§112.6）：一次的提示；安裝說明 PDF 重產；website.md 先改再改官網。驗證：`seedfixtures` 的 DEBUG 第一次打開看到提示，按「知道了」後重開不再出現，沒完成引導的不出現；PDF 只剩拖進應用程式；`node site/build.mjs` 建得起。
+- [ ] **DV5 發布**：過渡版發布 → usage_daily 大部分人升上去 → Developer ID 版（DV2～DV4）；發布說明寫要重新允許權限、從太舊的版本更新要到官網下載一次。驗證：發布後用瀏覽器下載 DMG，在另一個使用者帳號打開，不被擋。
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。
