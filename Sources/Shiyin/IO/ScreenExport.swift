@@ -150,7 +150,7 @@ enum DocxImages {
             + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>"
     }
 
-    private static func run(_ tool: String, _ arguments: [String], in directory: URL? = nil) throws {
+    static func run(_ tool: String, _ arguments: [String], in directory: URL? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments

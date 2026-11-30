@@ -1,3 +1,4 @@
+import AppKit
 import CryptoKit
 import Foundation
 import os
@@ -17,6 +18,22 @@ final class EnterpriseServer {
     static let apiVersion = 1
     nonisolated static let callbackScheme = "shiyin"
     nonisolated static let redirectURI = "shiyin://auth"
+
+    /// 公司伺服器的模組（R142、design §114）：模組沒開、舊的伺服器沒有這幾段
+    struct Branding: Codable, Equatable {
+        var name: String
+        /// logo 的路徑（/branding/logo?v=<雜湊>）；沒有 logo 是 nil
+        var logo: String?
+    }
+    struct DeviceRetention: Codable, Equatable {
+        var audioDays: Int?
+        var meetingDays: Int?
+    }
+    struct Watermark: Codable, Equatable {
+        /// 範本：{company}、{name}、{email}、{time}
+        var text: String
+        var diagonal: Bool?
+    }
 
     /// 伺服器的 /api/v1/info
     struct Info: Codable, Equatable {
@@ -40,6 +57,9 @@ final class EnterpriseServer {
         var sharing: EnterpriseShares.Sharing?
         /// 拾音雲端（R136、design §109.2）：公司版沒有這個欄位
         var cloud: Bool?
+        var branding: Branding?
+        var deviceRetention: DeviceRetention?
+        var watermark: Watermark?
     }
 
     /// 登入的帳號（不含密鑰）
@@ -59,6 +79,13 @@ final class EnterpriseServer {
         var cloud: Bool?
         /// 公司關掉伺服器轉錄時是 false（R50.9）；有提供是 nil
         var transcription: Bool?
+        /// 公司的品牌、員工端的資料保留、匯出浮水印（R142）：模組沒開是 nil
+        var branding: Branding?
+        var deviceRetention: DeviceRetention?
+        var watermark: Watermark?
+
+        /// 頁面、選項上的公司名稱：品牌打開時是公司設定的名稱
+        var companyName: String { branding?.name ?? serverName }
     }
 
     /// 帳號的種類（R136.1）：同時只能登入一個
@@ -87,7 +114,7 @@ final class EnterpriseServer {
     /// 選項、設定裡的名稱：「拾音雲端」或「企業伺服器（公司名稱）」
     var displayName: String {
         guard let account else { return String(localized: "企業伺服器") }
-        return account.cloud == true ? String(localized: "拾音雲端") : String(localized: "企業伺服器（\(account.serverName)）")
+        return account.cloud == true ? String(localized: "拾音雲端") : String(localized: "企業伺服器（\(account.companyName)）")
     }
 
     /// 雲端的帳號、方案、用量（design §109.3）：只放記憶體，登入後、打開設定頁、用雲端的轉錄或整理完成後（AppModel.jobFinished）重拿
@@ -118,10 +145,64 @@ final class EnterpriseServer {
     @ObservationIgnored private var accessExpires = Date.distantPast
     @ObservationIgnored private var refreshing: Task<String, Error>?
 
+    /// 公司的 logo（R142.1、design §114.2）：下載到 SHIYIN_HOME/cache/，帳號頁顯示；沒有是 nil
+    private(set) var companyLogo: NSImage?
+
     private init() {
         if let data = UserDefaults.standard.data(forKey: Self.accountKey), let saved = try? JSONDecoder().decode(Account.self, from: data) {
             account = saved
             status = .signedIn
+            companyLogo = Self.cachedLogo(saved.branding?.logo)
+        }
+    }
+
+    // MARK: 公司的 logo（design §114.2）
+
+    nonisolated static var logoDirectory: URL { Paths.home.appendingPathComponent("cache", isDirectory: true) }
+
+    /// 快取的檔名帶 logo 網址的版本（v=）：公司換了 logo 就是另一個檔
+    nonisolated static func logoFile(_ logo: String) -> URL? {
+        guard let version = URLComponents(string: logo)?.queryItems?.first(where: { $0.name == "v" })?.value,
+              !version.isEmpty, version.allSatisfy({ $0.isLetter || $0.isNumber }) else { return nil }
+        return logoDirectory.appendingPathComponent("company-logo-\(version)")
+    }
+
+    nonisolated static func cachedLogo(_ logo: String?) -> NSImage? {
+        guard let logo, let file = logoFile(logo), let data = try? Data(contentsOf: file) else { return nil }
+        return NSImage(data: data)
+    }
+
+    /// 只收 PNG、JPEG，1 MB 以內（不收 SVG 這類可能帶程式的格式）
+    nonisolated static func isLogoImage(_ data: Data) -> Bool {
+        guard data.count <= 1_000_000, data.count > 8 else { return false }
+        let head = [UInt8](data.prefix(8))
+        return head == [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] || head.prefix(3) == [0xFF, 0xD8, 0xFF]
+    }
+
+    /// 照帳號的 branding 更新 logo：沒有就刪掉快取；有新的版本就下載（失敗保留原本的圖示）
+    func refreshLogo(base: URL) async {
+        guard let logo = account?.branding?.logo, let file = Self.logoFile(logo),
+              var components = URLComponents(url: base, resolvingAgainstBaseURL: false), let path = URLComponents(string: logo) else {
+            Self.removeLogos(keeping: nil)
+            companyLogo = nil
+            return
+        }
+        if !FileManager.default.fileExists(atPath: file.path) {
+            components.path = (components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path) + path.path
+            components.queryItems = path.queryItems
+            guard let url = components.url, let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15)),
+                  (response as? HTTPURLResponse)?.statusCode == 200, Self.isLogoImage(data) else { return }
+            try? FileManager.default.createDirectory(at: Self.logoDirectory, withIntermediateDirectories: true)
+            guard (try? data.write(to: file, options: .atomic)) != nil else { return }
+        }
+        Self.removeLogos(keeping: file)
+        companyLogo = Self.cachedLogo(logo)
+    }
+
+    nonisolated static func removeLogos(keeping: URL?) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: logoDirectory, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("company-logo-") && file.lastPathComponent != keeping?.lastPathComponent {
+            try? FileManager.default.removeItem(at: file)
         }
     }
 
@@ -310,6 +391,14 @@ final class EnterpriseServer {
         updated.sharing = info.sharing?.enabled == true ? info.sharing : nil
         updated.cloud = info.cloud == true ? true : nil
         updated.transcription = info.transcription.enabled == false ? false : nil
+        updated.branding = info.branding
+        updated.deviceRetention = info.deviceRetention
+        updated.watermark = info.watermark
+        // logo 換了、還沒下載過（剛升級的 app）：先存帳號再下載
+        if updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil) {
+            save(updated)
+            await refreshLogo(base: url)
+        }
         if updated != current {
             save(updated)
             useLocalIfServerOff()
@@ -397,7 +486,8 @@ final class EnterpriseServer {
                               engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
                               cloud: attempt.info.cloud == true ? true : nil,
-                              transcription: attempt.info.transcription.enabled == false ? false : nil)
+                              transcription: attempt.info.transcription.enabled == false ? false : nil,
+                              branding: attempt.info.branding, deviceRetention: attempt.info.deviceRetention, watermark: attempt.info.watermark)
         // 換了一台：上一台的工作區、帳號資料不能帶過去
         UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil
@@ -415,6 +505,7 @@ final class EnterpriseServer {
             if !attempt.info.llm { Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue) }
             log.info("enterprise server switched")
         }
+        await refreshLogo(base: attempt.base)
         await refreshGlossary()
     }
 
@@ -427,6 +518,8 @@ final class EnterpriseServer {
         UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
         account = nil
         cloudAccount = nil
+        companyLogo = nil
+        Self.removeLogos(keeping: nil)
         status = .signedOut
         Self.removeSaved(AppSettings.transcriptionEngineKey, ifEqual: "server")
         Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue)
@@ -732,6 +825,11 @@ final class EnterpriseServer {
         state["transcribes"] = transcribes
         state["transcriptionEngine"] = AppSettings.transcriptionEngine
         state["glossary"] = CompanyGlossary.terms
+        // 公司伺服器的模組（R142）
+        state["companyName"] = account?.companyName ?? ""
+        state["companyLogo"] = companyLogo != nil
+        state["policy"] = account.map(CompanyPolicy.lines) ?? []
+        state["watermark"] = CompanyPolicy.watermark().map { ["text": $0.text, "diagonal": $0.diagonal] } as Any
         return state
     }
     #endif

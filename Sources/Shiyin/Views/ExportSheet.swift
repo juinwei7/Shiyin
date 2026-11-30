@@ -165,6 +165,10 @@ struct ExportSheet: View {
     private var hasMindMap: Bool { bundle?.notes.map { !$0.isEmpty } ?? false }
 
     private var hint: String {
+        // 公司打開匯出浮水印時（R142.4），PDF、Word 的說明換成這一句
+        if (item == .notes && hasNotes || item == .transcript) && ["pdf", "docx"].contains(format) && CompanyPolicy.watermark() != nil {
+            return String(localized: "會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。")
+        }
         switch item {
         case .notes:
             if !hasNotes {

@@ -671,6 +671,21 @@ public sealed partial class AppController
         }
     }
 
+    /// <summary>照公司規定清掉舊的錄音、會議（R142.2、M§114.3）：錄音中的不動；有變動時重畫</summary>
+    public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DeviceRetention? policy, DateTimeOffset now)
+    {
+        if (policy is null) return null;
+        var skip = new HashSet<long>();
+        if (Recorder.MeetingId is long recording) skip.Add(recording);
+        var result = CompanyPolicy.Apply(Db, Paths, policy, skip, now);
+        if (result.AudioRemoved.Count > 0 || result.Trashed.Count > 0)
+        {
+            Log.Info($"device retention: {result.AudioRemoved.Count} audio removed, {result.Trashed.Count} meetings trashed");
+            Changed?.Invoke(null);
+        }
+        return result;
+    }
+
     public void CancelJobs(long id) => Runner.Cancel(id);
 
     // MARK: 先轉錄這場（R122、M§96.2）

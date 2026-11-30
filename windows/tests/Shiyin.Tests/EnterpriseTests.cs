@@ -35,6 +35,9 @@ public sealed partial class EnterpriseTests : IDisposable
         public bool? Mcp;
         /// <summary>伺服器轉錄的模組（R50.9）：null 是舊的伺服器（沒有 enabled）</summary>
         public bool? TranscriptionEnabled;
+        /// <summary>公司伺服器的模組（R142）：info 的 branding、deviceRetention、watermark；Logo 是 /branding/logo 回的圖</summary>
+        public JsonObject? Branding, Retention, Watermark;
+        public byte[]? Logo;
         /// <summary>公司詞彙表（R53）；null 是舊的伺服器（404）</summary>
         public List<string>? GlossaryTerms = [];
         // 工作
@@ -102,7 +105,16 @@ public sealed partial class EnterpriseTests : IDisposable
                     if (Mcp is bool mcp) info["mcp"] = mcp;
                     if (Sharing is not null) info["sharing"] = Sharing.DeepClone();
                     if (Cloud) info["cloud"] = true;
+                    if (Branding is not null) info["branding"] = Branding.DeepClone();
+                    if (Retention is not null) info["deviceRetention"] = Retention.DeepClone();
+                    if (Watermark is not null) info["watermark"] = Watermark.DeepClone();
                     await Json(c, 200, info);
+                    return;
+                case ("GET", "/branding/logo") when Logo is not null:
+                    c.Response.StatusCode = 200;
+                    c.Response.ContentType = "image/png";
+                    await c.Response.OutputStream.WriteAsync(Logo);
+                    c.Response.Close();
                     return;
                 case ("GET", "/login"):
                     Challenge = c.Request.QueryString["code_challenge"];

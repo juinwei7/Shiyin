@@ -527,7 +527,7 @@ struct ProviderSettings: View {
 
     /// 選單上的「公司（範例公司）」
     private var companyLabel: String {
-        let name = EnterpriseServer.shared.account?.serverName ?? ""
+        let name = EnterpriseServer.shared.account?.companyName ?? ""
         return name.isEmpty ? LLMProvider.enterprise.label : String(localized: "公司（\(name)）")
     }
 

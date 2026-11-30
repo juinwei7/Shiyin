@@ -1543,6 +1543,7 @@ app                                              企業伺服器
 - `server` 不是 `shiyin`、不是 JSON →「這個網址不是拾音的伺服器」。app 用的 API 版本是 1：`apiVersion` < 1 →「企業伺服器的版本太舊」；`minAppApi` > 1 →「拾音的版本太舊，請先更新」。
 - `transcription.engine` 是伺服器用的中文、英文引擎（`breeze`、`qwen`），顯示在設定頁；`llm` 是 false 時整理工具不出現「企業伺服器」。
 - `transcription.enabled`（R50.9，2026-11-30）：false 是公司關掉了伺服器轉錄（伺服器照樣給 `transcription` 這段，舊版 app 少了它解不開 info），沒有這個欄位當成 true。帳號存 `transcription: false`（Mac `Account.transcription`、Windows `EnterpriseAccount.Transcription`），`EnterpriseServer.transcribes`（Windows `Transcribes`）= 有帳號而且不是 false。不是 true 時：正式轉錄的選單、帳號的「轉錄」選項不出現伺服器；重讀 info、登入完成（加入別台也是）之後（Mac `useLocalIfServerOff`，在 `status = .signedIn` 之後，不在登入到一半時改；Windows 在存帳號的 `SaveAccount`）發現不提供、而正式轉錄還是 `server` 時改回本機引擎（`setServerTranscription(false)`、`ServerUse.SetTranscription(false)`），從有提供的公司換到關掉的公司也不會卡在 `server`（2026-11-30 發布前的 code review；原本只在 `refreshInfo` 看到「從可以變成不行」時改）；Windows 帳號變了（`Enterprise.Changed`）時叫醒 `JobRunner`，排著的工作照新的設定做、該下載的模型開始下載（Mac 的 `setServerTranscription` 本來就會）；登入後的預設（R49.3）只在可以時才選伺服器（Windows `ApplyCompanyDefaults` 的 `transcription` 一定要給）；`usesEnterpriseTranscription`（Windows `UsesEnterprise`）也要它，舊的設定還沒換掉時照本機轉。公司關掉伺服器轉錄時，已經送到伺服器、還沒拿到結果的工作（有 `remoteId`）照樣去伺服器拿（Mac `TranscriptionOptions.current(uploaded:)`、Windows `JobRunner.TranscribesOnServer`），而且只拿不重傳（`collectOnly`／`CollectOnly`）：伺服器上那份不見了（過期、取消、`not_found`）、被拒絕、轉錄失敗時改在這台電腦轉，不會把錄音再傳到不提供轉錄的伺服器；伺服器忙、連不上時照 R50.5 等、可以改在這台電腦轉；公司照樣提供、使用者自己改成這台電腦，或登出了，照本機轉。Windows 本機的模型還沒好時也先領這種工作（`ClaimNextUploadedTranscribe`），不用等下載。從不行變成可以時不自動切回。存著 `server`、公司卻不提供時（只有啟動參數這種情況），正式轉錄的選單顯示實際會用的 Breeze。文字也照實寫：加入前的說明照 info 的轉錄、整理分四句，加入後的通知（Mac）只寫公司有提供的整理、分享；使用說明的「資料與隱私」「帳號」（Mac）在不提供時寫「錄音在這台 Mac（電腦）上轉錄，不會上傳」。
+- `branding`、`deviceRetention`、`watermark`：公司打開那幾個模組時才有，格式和 app 的做法見 §114（R142）。
 - `modules`（字串陣列）：伺服器打開、要讓 app 知道的模組，給之後的功能用，app 目前不讀；授權到期時伺服器回 402、`kind` 是 `license_required`，模組沒開回 404、`module_off`，app 照 `failure()` 的預設分支顯示伺服器的訊息、不登出。
 
 **登入**（OAuth 2.0 授權碼＋PKCE，RFC 8252 原生 app 的做法，D121）
@@ -4150,6 +4151,40 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 從背景打開視窗（被別的 app 的視窗蓋著）時上面的通知一個都不會來（2026-11-30 實測），所以六個 SwiftUI 的 `Window` 的內容掛 `dockIconWindow()`：`onAppear` 直接換成 `.regular`（視窗馬上就會出現），`onDisappear` 在下一輪重算。
 - DEBUG：`shiyinctl dockicon on|off`（改預設值，只在記憶體，共用設定或啟動參數有值時以它們為準）；state 的 `dockIcon`（`policy` 0 是 regular、1 是 accessory，`openWindow`、`setting`），`windows` 多 `class`、`panel`、`titled`、`miniaturized`。啟動參數 `-showDockIcon NO` 只在這次有效。
 - 驗證：DEBUG（暫存 SHIYIN_HOME，主視窗放桌面層）依序：啟動（regular）→ `dockicon off`（主視窗開著，regular）→ 關主視窗（accessory）→ 從背景開設定（regular）→ 關掉（accessory）→ 開使用說明、關掉（regular → accessory）→ `dockicon on`（沒有視窗也 regular）→ `off`（accessory）→ 開主視窗（regular）。都要對。真的畫面上（2026-11-30，使用者同意借前景）：藏起來時叫到前面再開主視窗，螢幕上方換成拾音的選單（從 accessory 換成 regular 時選單列沒有沿用前一個 app 的；`NSWorkspace.menuBarOwningApplication` 從別的程序查不準，以截圖為準）；在前景關掉主視窗，回到 accessory、前景還給原本的 app。
+
+## 114. 照公司伺服器的設定做：品牌、員工端的資料保留、匯出浮水印（R142）
+
+### 114.1 info 的欄位（M§36.2；伺服器的模組打開時才有）
+
+```json
+"branding": {"name": "範例公司", "logo": "/branding/logo?v=1a2b3c4d5e6f"},
+"deviceRetention": {"audioDays": 30, "meetingDays": 365},
+"watermark": {"text": "{company}・{name}（{email}）・{time} 匯出", "diagonal": true}
+```
+
+- 帳號（Mac `Account`、Windows `EnterpriseAccount`）多存 `branding`、`deviceRetention`、`watermark`（沒有就是 nil）；登入、`refreshInfo` 照 info 更新。舊的伺服器沒有這些欄位，什麼都不變（R142.5）。
+
+### 114.2 品牌（R142.1）
+
+- logo：登入、`refreshInfo` 看到新的 `logo`（`v` 變了）時下載到 `SHIYIN_HOME/cache/company-logo-<v>`（Windows 同一個相對位置，`LogoDirectory`），只收 PNG、JPEG、1 MB 以內（檔頭），`v` 只能是英數字；舊版本的檔刪掉。設定「帳號」頁伺服器那一列的名稱前面放 logo（20 點、圓角 5，Mac `EnterpriseServerSettings`、Windows `AccountViews.Company`），登入選項那一列（`AccountRow`）也是（24 點、圓角 6）。下載失敗、沒有 logo 照舊。關掉品牌、登出時刪掉。
+- 名稱：`Account.companyName`（`branding.name`，沒有就 `serverName`）用在「企業伺服器（…）」、設定頁、整理工具的「公司（…）」。
+
+### 114.3 員工端的資料保留（R142.2、R142.3）
+
+- `CompanyPolicy.applyRetention`（Windows `CompanyPolicy.Apply`，由 `AppModel.applyDeviceRetention`／`AppController.ApplyDeviceRetention` 叫）：會議日期是 `meeting_date`（當地日期的 0 點，空的用 `created_at`），日期 + N 天 ≤ 現在就算到期。先處理會議：到期、不在垃圾桶 → 移到垃圾桶（垃圾桶 30 天後清的規則照舊）。再處理錄音（垃圾桶裡的也算，不然錄音會在垃圾桶多留 30 天）：刪錄音檔、`audio_file = ''`（同匯入純文字的會議：沒有播放器），編輯前的快照（§81.3）有一份錄音，快照整個刪掉。錄音中（`source = recording` 還沒有錄音檔、正在錄的那場）、有排隊或執行中工作的會議跳過。啟動後 10 秒跑一次、之後每 6 小時；log 只寫幾場；正在看的那場被處理時停止播放。DEBUG：`shiyinctl meetingdate <id> <日期>`、`retention <輸出.json> [往後幾天]`。
+- 「公司規定」：設定「帳號」頁一列（`LabeledContent`／Windows 的 Bar，右邊每條一行灰字：「錄音保留 30 天，之後自動刪除錄音檔」「會議保留 365 天，之後移到垃圾桶」「匯出的 PDF、Word 會加上浮水印」）；登入選項那一列下面也列（`CompanyPolicyList`）。沒有任何規定時不出現。
+- 會議頁的提示：有錄音、而且 `meeting_date + N 天 - now` ≤ 3 天時，頁首下面一條灰色提示（同既有提示條的樣子、圖示 `info.circle`）：「錄音會在 N 天後依公司規定刪除，逐字稿和會議紀錄會留著。」（今天就到期寫「今天」），右邊「匯出錄音…」打開匯出視窗、選好錄音。
+
+### 114.4 匯出浮水印（R142.4）
+
+- 文字：`Watermark.text(template, company, name, email, date)` 換掉 `{company}`、`{name}`、`{email}`、`{time}`（`yyyy-MM-dd HH:mm`，本機時區），其他照原樣。
+- Mac PDF（`IO/Watermark.swift` 的 `PDFWatermark`）：PDF 照原本的方式印好之後，逐頁用 `CGPDFDocument` 畫回新的 PDF、疊上去（不動原本的排版、分頁，字照樣選得到）：頁尾置中一行 8 點灰字（離下緣 20 點）；`diagonal` 時頁面中間往右上 30 度、最大 36 點 semibold、6% 黑的同一行字，長度不超過 min(頁寬 ÷ cos30°, 頁高 ÷ sin30°) × 0.9（同後台的預覽）。
+- Mac Word（`DocxWatermark`）：`docxWithScreens` 之後解開，加 `word/header1.xml`、`footer1.xml`（8 點灰字置中），`document.xml` 的 `sectPr` 最前面加 `headerReference`、`footerReference`（沒有 `sectPr` 就在 `</w:body>` 前加一個；沒有 `xmlns:r` 就補），改 rels、`[Content_Types].xml`，再壓回去（同 `DocxImages`）。
+- Windows PDF（`ExportWatermark.Html`）：送進 WebView2 之前加樣式：頁尾用 `@page { @bottom-center { content: … } }`（印在每一頁的下邊界），斜字用 `position: fixed` 的 div（Chromium 印的時候每頁都畫），字的大小用同一條規則估（中日韓 1 個字寬、其他 0.55）。
+- Windows Word：`DocxWriter.Write(…, watermark:)` 加 `HeaderPart`、`FooterPart`（8 點灰字置中），`SectionProperties` 最前面放參照。
+- 有浮水印的：會議紀錄的 PDF、Word，逐字稿的 Word（逐字稿沒有 PDF）；心智圖、純文字、Markdown、字幕不加。
+- 匯出視窗：選會議紀錄、逐字稿的 PDF、Word 時，說明那一行換成「會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。」
+- 標準答案：`watermark` 是 nil 時輸出一字不差（R142.5，dump-golden 不變）。
 
 ## 14. 決策紀錄
 

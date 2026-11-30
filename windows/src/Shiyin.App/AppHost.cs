@@ -124,6 +124,8 @@ public sealed class AppHost
             DebugUnreachable = Debug && Settings.Flag("debugEnterpriseUnreachable", false),
             // 公司詞彙表（R53）存在 SHIYIN_HOME
             Glossary = new CompanyGlossary(Path.Combine(Paths.Home, "enterprise-glossary.json")),
+            // 公司的 logo（R142.1）快取在 SHIYIN_HOME/cache
+            LogoDirectory = Path.Combine(Paths.Home, "cache"),
             // DEBUG 的 --set cloudServerURL=<網址>：打開拾音雲端、接本機的假伺服器（M§109.6、design-windows §11.67）
             CloudDebugUrl = Debug && Settings.String(CloudService.DebugUrlKey) is { Length: > 0 } cloudUrl ? EnterpriseServer.Normalized(cloudUrl, allowLocalHttp: true) : null,
         };
@@ -309,6 +311,10 @@ public sealed class AppHost
 
     volatile bool shuttingDown;
 
+    /// <summary>照公司伺服器的規定清掉舊的錄音、會議（拾音雲端、沒登入時不做）</summary>
+    public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DateTimeOffset? now = null) =>
+        Controller.ApplyDeviceRetention(Enterprise.Account is { Cloud: false } account ? account.Retention : null, now ?? DateTimeOffset.Now);
+
     public void Start()
     {
         // 在任何轉錄之前（Controller.Start 會接著做當掉前沒做完的工作）：決定 whisper 從哪裡載入
@@ -358,6 +364,16 @@ public sealed class AppHost
         Post(() => _ = CliLogin.RefreshIfStale());
         // 企業伺服器：公司在後台加了模型、改了設定，不用重新登入（R51.5）
         _ = Enterprise.RefreshInfo();
+        // 公司規定的資料保留（R142.2、M§114.3）：10 秒後、之後每 6 小時
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(10));
+            while (true)
+            {
+                Post(() => ApplyDeviceRetention());
+                await Task.Delay(TimeSpan.FromHours(6));
+            }
+        });
         if (Updater is not null) _ = Updater.RunAutomaticChecks(CancellationToken.None);
         // 打開 app 就建立今天的空白匯總（沒有用量的日子也算活躍，M§30.3），60 秒後開始送
         Usage.Touch();

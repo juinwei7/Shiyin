@@ -226,6 +226,12 @@ public sealed class DetailView
             status.Child = StatusBanner();
             top.Children.Add(status);
         }
+        // 公司規定的錄音保留（R142.3）：3 天內會被刪時提醒，可以先匯出
+        if (!IsTrashed && !IsRecordingThis && host.Paths.HasAudio(meeting)
+            && CompanyPolicy.AudioDaysLeft(meeting, host.Enterprise.Account is { Cloud: false } a ? a.Retention : null, DateTimeOffset.Now) is int left and <= 3)
+            top.Children.Add(Banner(Ui.Text(left == 0 ? L.T("錄音今天會依公司規定刪除，逐字稿和會議紀錄會留著。")
+                    : L.F("錄音會在 %lld 天後依公司規定刪除，逐字稿和會議紀錄會留著。", left), 13),
+                Ui.Button(L.T("匯出錄音…"), () => _ = Dialogs.Export(window, meeting.Id!.Value, ExportItem.Audio)), Ui.Subtle));
         if (meeting.NotesDraft != 0 && Detail.Notes is not null && !IsRecordingThis && !IsTrashed)
             top.Children.Add(Banner(Ui.Text(L.T("草稿：用錄音中的即時逐字稿整理的，正式轉錄完成後會自動更新"), 13, color: Ui.Secondary), null, Ui.Subtle));
         if (Detail.SpeakerSuggestions.Count > 0 && !IsRecordingThis && !IsTrashed) top.Children.Add(SuggestionsBanner());

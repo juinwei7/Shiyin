@@ -364,6 +364,30 @@ struct TrashBanner: View {
     }
 }
 
+/// 錄音快被公司規定刪掉（R142.3、design §114.3）：灰色的提示條，「匯出錄音…」打開匯出視窗、選好錄音
+struct RetentionBanner: View {
+    @Environment(AppModel.self) private var model
+    let daysLeft: Int
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(daysLeft == 0 ? String(localized: "錄音今天會依公司規定刪除，逐字稿和會議紀錄會留著。")
+                                : String(localized: "錄音會在 \(daysLeft) 天後依公司規定刪除，逐字稿和會議紀錄會留著。"),
+                  systemImage: "info.circle")
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            Button("匯出錄音…") {
+                model.exportInitialItem = .audio
+                model.openExportSheet()
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 /// 工作進度、失敗原因
 struct StatusBanner: View {
     @Environment(AppModel.self) private var model
@@ -596,6 +620,11 @@ struct MeetingTop: View {
         VStack(alignment: .leading, spacing: 14) {
             MeetingHeader(detail: detail)
             if trashed { TrashBanner(meetingId: detail.meeting.id!) } else { StatusBanner(detail: detail) }
+            // 公司規定的錄音保留（R142.3）：3 天內會被刪時提醒，可以先匯出
+            if !trashed, !isRecording, detail.meeting.hasAudio,
+               let left = CompanyPolicy.audioDaysLeft(detail.meeting, policy: CompanyPolicy.account?.deviceRetention), left <= 3 {
+                RetentionBanner(daysLeft: left)
+            }
             if detail.meeting.notesDraft != 0 && detail.notes != nil && !isRecording && !trashed {
                 DraftNotesBanner()
             }

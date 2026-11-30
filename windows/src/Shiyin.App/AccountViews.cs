@@ -365,8 +365,25 @@ public static class AccountSettings
         var server = host.Enterprise;
         var account = server.Account!;
         var column = Ui.Column(10);
-        column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, Ui.Text(L.F("%@（%@）", account.ServerName, server.Host), 14, color: Ui.Secondary, select: true)));
+        // 公司的 logo（R142.1、M§114.2）：有就放在名稱前面
+        var name = Ui.Text(L.F("%@（%@）", account.CompanyName, server.Host), 14, color: Ui.Secondary, select: true);
+        FrameworkElement serverValue = server.CompanyLogoPath is { } logo
+            ? Ui.Row(8, new Border
+            {
+                Width = 20, Height = 20, CornerRadius = new CornerRadius(5),
+                Child = new Microsoft.UI.Xaml.Controls.Image { Source = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri(logo)), Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform },
+            }, name)
+            : name;
+        column.Children.Add(Ui.Bar(Ui.Text(L.T("伺服器"), 14), null, serverValue));
         AccountRows(host, column, AccountSignIn.Target.Company);
+        // 公司規定（R142.3）：資料保留、匯出浮水印
+        if (CompanyPolicy.Lines(account) is { Count: > 0 } lines)
+        {
+            var list = Ui.Column(3);
+            foreach (var line in lines) list.Children.Add(Ui.Text(line, 14, color: Ui.Secondary));
+            list.HorizontalAlignment = HorizontalAlignment.Right;
+            column.Children.Add(Ui.Bar(Ui.Text(L.T("公司規定"), 14), null, list));
+        }
         Toggles(host, column);
         // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器
         column.Children.Add(Note(server.Transcribes
