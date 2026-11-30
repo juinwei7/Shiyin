@@ -91,6 +91,17 @@ public sealed partial class EnterpriseTests
 
     // MARK: 標準答案
 
+    /// <summary>舊用戶的「帳號」對話框（R136.4、R136.8）：沒跳過就跳；跳的時候雲端還沒開放、現在開放了再跳一次；沒完成引導不跳</summary>
+    [Fact]
+    public void AccountPromptShowsOnceAndAgainWhenCloudOpens()
+    {
+        Assert.True(CloudService.ShouldPromptAccount(onboarded: true, shown: false, sawCloud: false, cloudAvailable: false));
+        Assert.False(CloudService.ShouldPromptAccount(onboarded: true, shown: true, sawCloud: false, cloudAvailable: false));
+        Assert.True(CloudService.ShouldPromptAccount(onboarded: true, shown: true, sawCloud: false, cloudAvailable: true));
+        Assert.False(CloudService.ShouldPromptAccount(onboarded: true, shown: true, sawCloud: true, cloudAvailable: true));
+        Assert.False(CloudService.ShouldPromptAccount(onboarded: false, shown: false, sawCloud: false, cloudAvailable: true));
+    }
+
     /// <summary>標準答案（M§109.5）：account 的解析（數字型的 id、缺 id、負數、小數、不是 http(s) 的連結）、quota_exceeded 的解析和組出來的字（沒有重算日的才比字）、各種錯誤會不會登出</summary>
     [Fact]
     public void CloudMatchesMac()

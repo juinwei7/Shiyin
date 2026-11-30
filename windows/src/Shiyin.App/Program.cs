@@ -244,27 +244,45 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     }
 
     /// <summary>
-    /// 舊用戶更新後跳一次「帳號」對話框（R136.4、M§109.3，同 Mac 的 promptAccountIfNeeded）：完成過引導、沒登入、雲端開放、不在錄音、還沒跳過；
-    /// 已經登入公司伺服器的人直接記成跳過了。打開時就記，當掉也不會一直跳
+    /// 舊用戶更新後跳一次「帳號」對話框（R136.4、R136.8、M§109.3，同 Mac 的 promptAccountIfNeeded）：完成過引導、沒登入、不在錄音，
+    /// 而且還沒跳過（或跳的時候雲端還沒開放、現在開放了，再跳一次）；已經登入公司伺服器的人直接記成跳過了。打開時就記，當掉也不會一直跳
     /// </summary>
     public void PromptAccountIfNeeded()
     {
         if (host is null || main is null) return;
         var s = host.Settings;
-        if (s.Flag(CloudService.AccountPromptShownKey, false) || !s.Flag(AppSettings.OnboardingKey, false) || !host.Enterprise.CloudAvailable) return;
-        if (host.Enterprise.Kind != EnterpriseKind.None) { s.Set(CloudService.AccountPromptShownKey, true); return; }
+        if (!CloudService.ShouldPromptAccount(s.Flag(AppSettings.OnboardingKey, false), s.Flag(CloudService.AccountPromptShownKey, false),
+                s.Flag(CloudService.AccountPromptCloudKey, false), host.Enterprise.CloudAvailable)) return;
+        if (host.Enterprise.Kind != EnterpriseKind.None) { MarkAccountPrompt(host); return; }
         if (host.Recorder.IsRecording || AccountDialog.IsOpen) return;
-        s.Set(CloudService.AccountPromptShownKey, true);
-        // 主視窗先出來
-        var timer = main.DispatcherQueue.CreateTimer();
-        timer.Interval = TimeSpan.FromSeconds(1);
-        timer.IsRepeating = false;
-        timer.Tick += (_, _) =>
+        MarkAccountPrompt(host);
+        _ = ShowAccountPromptWhenReady();
+    }
+
+    /// <summary>
+    /// 主視窗出來（有 XamlRoot）再等一秒才開：剛啟動時 XamlRoot 還是 null，AccountDialog.Show 會直接返回、什麼都沒跳
+    /// （2026-11-30 虛擬機：啟動時記了「跳過了」卻沒看到對話框）。等不到、或開始錄音了就改回沒跳過，之後再跳
+    /// </summary>
+    async Task ShowAccountPromptWhenReady()
+    {
+        if (host is null) return;
+        var waited = 0;
+        for (; waited < 30 && main?.XamlRoot is null; waited++) await Task.Delay(500);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        Log.Info($"account prompt: window ready after {waited * 500} ms, {(main?.XamlRoot is null ? "no window" : host.Recorder.IsRecording ? "recording" : "showing")}");
+        if (main?.XamlRoot is null || host.Recorder.IsRecording)
         {
-            if (host.Recorder.IsRecording) { s.Set(CloudService.AccountPromptShownKey, false); return; }
-            _ = ShowAccountDialog();
-        };
-        timer.Start();
+            host.Settings.Set(CloudService.AccountPromptShownKey, false);
+            return;
+        }
+        await ShowAccountDialog();
+    }
+
+    /// <summary>帳號那一步看過了（舊用戶的對話框、走完引導）：記下當時雲端開放了沒，開放後沒看過的再跳一次（R136.8）</summary>
+    public static void MarkAccountPrompt(AppHost host)
+    {
+        host.Settings.Set(CloudService.AccountPromptShownKey, true);
+        host.Settings.Set(CloudService.AccountPromptCloudKey, host.Enterprise.CloudAvailable);
     }
 
     /// <summary>「帳號」對話框（DEBUG 的 accountprompt 也用）</summary>

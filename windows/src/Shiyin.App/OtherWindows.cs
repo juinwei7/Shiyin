@@ -21,9 +21,8 @@ public static class OtherWindows
     public static Window Onboarding(AppHost host, Action close)
     {
         var window = new Window { Title = L.T("歡迎使用拾音") };
-        OnboardingPage[] pages = host.Enterprise.CloudAvailable
-            ? [OnboardingPage.Welcome, OnboardingPage.Account, OnboardingPage.Providers, OnboardingPage.Done]
-            : [OnboardingPage.Welcome, OnboardingPage.Providers, OnboardingPage.Done];
+        // 帳號那一步一律有（R136.8：拾音雲端還沒開放時雲端那一格停用）
+        OnboardingPage[] pages = [OnboardingPage.Welcome, OnboardingPage.Account, OnboardingPage.Providers, OnboardingPage.Done];
         var titles = pages.Select(p => p switch
         {
             OnboardingPage.Welcome => L.T("歡迎使用拾音"),
@@ -43,8 +42,8 @@ public static class OtherWindows
         start = Ui.Button(L.T("開始使用"), () =>
         {
             host.Settings.Set(AppSettings.OnboardingKey, true);
-            // 引導裡已經有帳號那一步：之後不用再跳舊用戶的對話框（R136.4）
-            if (pages.Contains(OnboardingPage.Account)) host.Settings.Set(CloudService.AccountPromptShownKey, true);
+            // 引導裡已經有帳號那一步：之後不用再跳舊用戶的對話框（R136.4；雲端開放後沒看過的再跳一次，R136.8）
+            App.MarkAccountPrompt(host);
             close();
             if (!host.Settings.Flag(AppSettings.GuideKey, false))
             {

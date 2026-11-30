@@ -104,7 +104,7 @@ public static class AccountSignIn
 
 /// <summary>
 /// 三個選項（R136.3，同 Mac 的 AccountChooser）：拾音雲端、公司的伺服器、只用這台電腦三列一樣大。登入了就只剩登入的那一列：已登入誰、轉錄放哪裡、登出。
-/// 雲端還沒開放（R136.8）時沒有雲端那一列；對話框、設定沒有「只用這台電腦」
+/// 雲端還沒開放（R136.8）時雲端那一列照樣在、停用；對話框、設定沒有「只用這台電腦」
 /// </summary>
 public static class AccountChooser
 {
@@ -118,7 +118,7 @@ public static class AccountChooser
         if (server.Kind != EnterpriseKind.None) rows.Add(SignedInRow(host));
         else
         {
-            if (server.CloudAvailable) rows.Add(CloudRow(host, origin));
+            rows.Add(CloudRow(host, origin));
             rows.Add(CompanyRow(host, origin));
             if (mode == Mode.Onboarding) rows.Add(LocalRow(onLocal));
         }
@@ -136,10 +136,12 @@ public static class AccountChooser
     }
 
     /// <summary>一列：圖示（跟字同色）、標題（15 粗體）、一行灰字說明、右邊的按鈕；below 是說明下面多的東西（網址欄位、轉錄選單）；錯誤在最下面（⚠ 一行灰字）</summary>
-    static FrameworkElement Row(string glyph, string title, string detail, string? error, FrameworkElement? trailing, FrameworkElement? below = null)
+    /// <param name="enabled">false：停用（雲端還沒開放，R136.8），圖示和字變淡</param>
+    static FrameworkElement Row(string glyph, string title, string detail, string? error, FrameworkElement? trailing, FrameworkElement? below = null, bool enabled = true)
     {
         var icon = new FontIcon { Glyph = glyph, FontSize = 20, Foreground = Ui.Primary, Width = 28, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
         var text = Ui.Column(3, Ui.Text(title, 15, bold: true), Ui.Text(detail, 13, color: Ui.Secondary));
+        if (!enabled) icon.Opacity = text.Opacity = 0.45;
         if (trailing is not null) trailing.VerticalAlignment = VerticalAlignment.Top;
         var column = Ui.Column(6, TwoColumns(text, trailing, 12), below);
         if (error is not null)
@@ -181,9 +183,17 @@ public static class AccountChooser
         return element;
     }
 
-    static FrameworkElement CloudRow(AppHost host, AccountSignIn.Origin origin) =>
-        Row("", L.T("拾音雲端"), L.T("分享會議給同事、雲端轉錄和整理。免費註冊。"), AccountSignIn.Error(AccountSignIn.Target.Cloud),
-            SignInButton(host, AccountSignIn.Target.Cloud, L.T("登入或註冊"), origin));
+    /// <summary>雲端還沒開放（R136.8）：淡色、按鈕「即將推出」不能按</summary>
+    static FrameworkElement CloudRow(AppHost host, AccountSignIn.Origin origin)
+    {
+        if (host.Enterprise.CloudAvailable)
+            return Row("", L.T("拾音雲端"), L.T("分享會議給同事、雲端轉錄和整理。免費註冊。"), AccountSignIn.Error(AccountSignIn.Target.Cloud),
+                SignInButton(host, AccountSignIn.Target.Cloud, L.T("登入或註冊"), origin));
+        var soon = Sheet.Pill(L.T("即將推出"), compact: true);
+        soon.IsEnabled = false;
+        AutomationProperties.SetHelpText(soon, L.T("拾音雲端還沒開放"));
+        return Row("", L.T("拾音雲端"), L.T("分享會議給同事、雲端轉錄和整理。免費註冊。"), null, soon, enabled: false);
+    }
 
     static FrameworkElement CompanyRow(AppHost host, AccountSignIn.Origin origin)
     {
@@ -272,7 +282,9 @@ public static class AccountDialog
             footer.Child = Sheet.Buttons(caption, button);
         }
         sheet.Form.Children.Add(Sheet.Header(title, () => { AccountSignIn.Cancel(host); sheet.Close(); },
-            Sheet.Subtitle(L.T("拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。"))));
+            Sheet.Subtitle(host.Enterprise.CloudAvailable
+                ? L.T("拾音現在可以登入了：分享會議給同事、在雲端轉錄和整理。不登入也照舊能用所有本機的功能。")
+                : L.T("可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。"))));
         sheet.Form.Children.Add(chooser);
         sheet.Form.Children.Add(footer);
         sheet.Escape = () => { AccountSignIn.Cancel(host); sheet.Close(); };
