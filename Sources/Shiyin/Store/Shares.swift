@@ -399,7 +399,7 @@ extension AppModel {
     }
 }
 
-// MARK: 用 email 寄出（R125.11、design §99.4、D215）
+// MARK: 用 email 寄出（R125.11、design §99.4、D225）
 
 /// 附件的種類：會議紀錄 PDF、Word，整場會議 .shiyin
 enum EmailAttachment: String, CaseIterable, Identifiable {

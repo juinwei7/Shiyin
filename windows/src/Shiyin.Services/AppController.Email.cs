@@ -4,7 +4,7 @@ using Shiyin.Model;
 
 namespace Shiyin.Services;
 
-/// <summary>「用 email 寄出」的附件（R125.11、M§99.4、D215）：會議紀錄 PDF、Word，整場會議 .shiyin</summary>
+/// <summary>「用 email 寄出」的附件（R125.11、M§99.4、D225）：會議紀錄 PDF、Word，整場會議 .shiyin</summary>
 public enum EmailAttachment { Pdf, Docx, Shiyin }
 
 /// <summary>郵件的主旨、內文（跟著介面語言；同 Mac 的 EmailDraft）</summary>

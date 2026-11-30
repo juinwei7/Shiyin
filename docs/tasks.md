@@ -29,7 +29,7 @@
 
 伺服器那邊的任務在私人的伺服器專案；伺服器的 API（§99.2）、網頁版、通知信、後台的分享頁已經做好（2026-11-27）。app 開發時接本機跑的伺服器（§36.7），伺服器專案的 `scripts/dev/try-share.py` 走一次同樣的流程。
 
-- [~] **SH5 用 email 寄出**（R125.11、§99.4、design-windows §11.58、D215）：Mac、Windows 程式完成，DEBUG 的 `shareemail` 做出三種附件、主旨內文兩邊相同；虛擬機（只有新版 Outlook）按「寫 email…」直接開出 Windows 的分享視窗（2026-11-29，見 commit 訊息）。還差（要真的郵件程式）：Mac 按「寫 email…」開出 Mail 的新郵件、附件和主旨內文都在；Windows 裝傳統 Outlook 的電腦走 MAPI 開新郵件；附件超過 20 MB 的提醒
+- [~] **SH5 用 email 寄出**（R125.11、§99.4、design-windows §11.58、D225）：Mac、Windows 程式完成，DEBUG 的 `shareemail` 做出三種附件、主旨內文兩邊相同；虛擬機（只有新版 Outlook）按「寫 email…」直接開出 Windows 的分享視窗（2026-11-29，見 commit 訊息）。還差（要真的郵件程式）：Mac 按「寫 email…」開出 Mail 的新郵件、附件和主旨內文都在；Windows 裝傳統 Outlook 的電腦走 MAPI 開新郵件；附件超過 20 MB 的提醒
 - [~] **SH1 Mac**（§99）：程式完成，標準答案、兩個 DEBUG 版接本機伺服器驗過（2026-11-29，見 commit 訊息）。還差（要使用者用真的滑鼠、app 在前景）：分享視窗裡按「分享」（第一次的說明）、打信箱跳出的補完、「改期限」「誰打得開」選單、「停止分享…」的確認；側欄「與我分享」的右鍵和「⋯」；網頁的「用拾音打開」跳出的確認（`shiyin://share`）；收到分享的系統通知點了打開那一列
 - Windows（SH2）完成：`dotnet test`、虛擬機和 Mac DEBUG 互相分享驗過（2026-11-29，見 commit 訊息）
 - [ ] **SH3 使用說明、官網**：使用說明加「分享會議」（企業伺服器那一段）；隱私段落改成 R125.8 的說法（website.md 先寫）。驗證：`l10n.py check`、`windows-check` 沒有缺的英文；`node site/build.mjs` 建得起來
