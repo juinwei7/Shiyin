@@ -13,7 +13,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage } from './src/pages.mjs';
+import { DOCS, DOC_LANGS, docPath } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
 import { content, LANGS } from './src/content.mjs';
@@ -69,7 +70,9 @@ try {
     const file = path.join(here, `public/videos/shiyin-promo-${lang}.mp4`);
     videos[lang] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 10);
   }
-  const page = { site, css, releases, windows: windows[0] ?? null, stats, videos, motion };
+  // 功能段落的小動畫（docs/website.md §4.10）：樣式只寫進首頁、Windows 頁
+  const scenesCss = await readFile(path.join(here, 'src/scenes.css'), 'utf8');
+  const page = { site, css, scenesCss, releases, windows: windows[0] ?? null, stats, videos, motion };
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
@@ -79,11 +82,15 @@ try {
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
-  // 指南（docs/website.md §14.2）
+  // 指南（docs/website.md §14.2、§19）：教學文章、功能和參考的頁面、指南的首頁都用說明文件的版面，樣式另外一份
+  const docsCss = await readFile(path.join(here, 'src/docs.css'), 'utf8');
   for (const guide of GUIDES) {
-    for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide }));
+    for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide, docsCss }));
   }
-  for (const lang of guidesLangs()) await write(ROUTES.guides(lang) + 'index.html', guidesIndexPage({ lang, ...page }));
+  for (const doc of DOCS) {
+    for (const lang of DOC_LANGS) await write(docPath(lang, doc.slug) + 'index.html', docPage({ lang, ...page, doc, docsCss }));
+  }
+  for (const lang of guidesLangs()) await write(ROUTES.guides(lang) + 'index.html', guidesIndexPage({ lang, ...page, docsCss }));
 
   // /download 永遠轉到最新版的 DMG，給 README、社群貼文用
   const dmg = releases[0].dmg.url;
@@ -93,7 +100,7 @@ try {
     + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join(''));
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date));
-  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES }));
+  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES, docs: DOCS }));
   await write(`/${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
 
   console.log(`網站已產生：${path.relative(process.cwd(), out) || '.'}`);
@@ -144,7 +151,8 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...entries(all('changelog'), updated.slice(0, 10)),
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
     ...entries(all('enterprise'), enterpriseUpdated),
-    ...(GUIDES.length ? entries(all('guides', guidesLangs()), GUIDES.map((g) => g.updated).sort().at(-1)) : []),
+    ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
+    ...DOCS.flatMap((d) => entries(Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, d.slug)])), d.updated)),
     ...GUIDES.flatMap((g) => entries(Object.fromEntries(guideLangs(g).map((l) => [l, guidePath(l, g.slug)])), g.updated)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>

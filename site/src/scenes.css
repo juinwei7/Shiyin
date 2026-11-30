@@ -1,0 +1,129 @@
+/* 功能段落的小動畫（docs/website.md §4.10）：淡灰的面板裡放重刻的拾音畫面片段；只寫進首頁、Windows 頁 */
+.scene-wrap { position: relative; }
+.scene { padding: 28px; border-radius: 16px; background: var(--soft); overflow: hidden; }
+/* 舞台固定高度：播的時候內容變多變少，頁面不會跟著跳 */
+.scene-stage { position: relative; width: 480px; height: 372px; margin: 0 auto; zoom: var(--k, 1); font-size: 13px; line-height: 1.55; color: var(--text); }
+.scene-stage > .sc-card { height: 100%; overflow: hidden; }
+.scene-replay { position: absolute; right: 12px; bottom: 12px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 980px; background: var(--bg); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.scene-replay:hover { color: var(--text); }
+.scene-replay[hidden] { display: none; }
+
+/* 卡片：跟 app 一樣白底細框 */
+.sc-card { position: relative; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); box-shadow: 0 14px 34px -22px rgba(0, 0, 0, .35); }
+.sc-time { flex: none; width: 40px; color: var(--accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.sc-toast { position: absolute; left: 50%; bottom: 14px; padding: 5px 14px; border-radius: 980px; background: var(--text); color: var(--bg); font-size: 12.5px; white-space: nowrap; transform: translateX(-50%); }
+
+/* 時間軸的狀態：沒在播（最後一格）時 data-off 的藏起來；播的時候 data-at 還沒到的藏起來 */
+.scene [data-off] { opacity: 0; visibility: hidden; }
+.scene.playing [data-off]:not(.off) { opacity: 1; visibility: visible; }
+.scene.playing [data-at]:not(.on) { opacity: 0; visibility: hidden; transform: translateY(6px); }
+.scene.playing [data-at], .scene.playing [data-off] { transition: opacity .35s ease, transform .45s cubic-bezier(.2, .7, .2, 1), visibility .35s; }
+.scene.playing .sc-toast[data-at]:not(.on) { transform: translate(-50%, 8px); }
+/* 收起高度：外層 grid 從 1fr 收到 0fr */
+.sc-collapse { display: grid; grid-template-rows: 1fr; }
+.sc-collapse > div { min-height: 0; overflow: hidden; }
+.scene .sc-collapse[data-off] { grid-template-rows: 0fr; visibility: visible; }
+.scene.playing .sc-collapse[data-off]:not(.off) { grid-template-rows: 1fr; }
+.scene.playing .sc-collapse[data-off] { transition: grid-template-rows .4s ease, opacity .3s ease; }
+/* 打字：暫定的字是灰色，後面一個游標 */
+.scene .was { color: var(--muted); }
+.scene .typing::after { content: ""; display: inline-block; width: 1.5px; height: 1em; margin-left: 1px; background: var(--accent); vertical-align: -2px; animation: sc-caret .8s steps(1) infinite; }
+@keyframes sc-caret { 50% { opacity: 0; } }
+/* 換字：閃一下淡淡的青瓷 */
+.scene .swapped { animation: sc-flash 1.2s ease; border-radius: 4px; }
+@keyframes sc-flash { 0% { background: color-mix(in srgb, var(--accent) 28%, transparent); } 100% { background: transparent; } }
+
+/* 開會時 */
+.sc-bar { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.sc-rec { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.sc-rec i { width: 8px; height: 8px; border-radius: 50%; background: #FF3B30; }
+.scene.playing:not(.done) .sc-rec i { animation: sc-blink 1.2s ease infinite; }
+@keyframes sc-blink { 50% { opacity: .35; } }
+.sc-rec b { font-weight: 500; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sc-meter { display: flex; align-items: flex-end; gap: 2px; height: 16px; color: var(--muted); font-size: 11px; }
+.sc-meter svg { align-self: center; margin-right: 3px; }
+.sc-meter i { width: 3px; height: 30%; border-radius: 1px; background: var(--accent); opacity: .75; }
+.sc-meter i:nth-of-type(2) { height: 60%; } .sc-meter i:nth-of-type(3) { height: 90%; } .sc-meter i:nth-of-type(4) { height: 50%; } .sc-meter i:nth-of-type(5) { height: 70%; } .sc-meter i:nth-of-type(6) { height: 35%; }
+.sc-meter.sys i { opacity: .45; }
+.scene.playing:not(.done) .sc-meter i { animation: sc-level .5s ease-in-out infinite alternate; }
+.scene.playing:not(.done) .sc-meter i:nth-of-type(2n) { animation-duration: .38s; }
+.scene.playing:not(.done) .sc-meter i:nth-of-type(3n) { animation-duration: .62s; }
+.scene.playing:not(.done) .sc-meter.sys i { animation-delay: -.2s; }
+@keyframes sc-level { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+.sc-meter i { transform-origin: bottom; }
+.sc-btn { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 3px 10px; border: 1px solid var(--line); border-radius: 7px; font-size: 12px; white-space: nowrap; transition: background .15s, color .15s; }
+.sc-btn.press { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.sc-lines { display: grid; gap: 12px; align-content: start; padding: 14px 0 34px; }
+.sc-line { display: flex; gap: 8px; }
+.sc-orig { font-size: 14px; }
+.sc-tr { margin-top: 2px; color: var(--muted); font-size: 13px; }
+.sc-tr::before { content: "↳ "; color: var(--accent); }
+
+/* 停止後轉錄 */
+.sc-banner { position: relative; height: 34px; margin-bottom: 12px; border-radius: 8px; background: var(--soft); }
+.sc-state { position: absolute; inset: 0; display: flex; align-items: center; gap: 4px; padding: 0 12px; font-size: 12.5px; color: var(--muted); }
+.sc-state b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.sc-progress { flex: 1; height: 4px; margin-left: 10px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.sc-progress i { display: block; width: 100%; height: 100%; background: var(--accent); }
+.scene.playing .sc-progress i:not(.full) { width: 0; }
+.scene.playing .sc-progress i.full { transition: width 2.9s linear; }
+.sc-done { color: var(--text); }
+.sc-done svg { color: var(--accent); margin-right: 2px; }
+.sc-rows { display: grid; gap: 14px; }
+.sc-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
+.sc-who { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.sc-who b { font-weight: 600; }
+.sc-who em { padding: 0 6px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 11px; font-style: normal; }
+.sc-row .sc-time { align-self: center; justify-self: end; }
+.sc-text { grid-column: 1 / -1; font-size: 14px; }
+.sc-text mark { background: none; color: inherit; transition: background .4s, box-shadow .4s; border-radius: 3px; }
+.sc-text mark.lit { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: inset 0 -1.5px 0 var(--accent); }
+
+/* 整理 */
+.sc-notes h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 14px; font-weight: 600; }
+.sc-notes h4 svg { color: var(--muted); }
+.sc-sec { margin-top: 10px; }
+.sc-sec h5 { margin: 0 0 3px; color: var(--muted); font-size: 11.5px; font-weight: 600; letter-spacing: .02em; }
+.sc-li { position: relative; padding-left: 12px; font-size: 13px; }
+.sc-li::before { content: ""; position: absolute; left: 1px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
+.sc-todo { display: grid; grid-template-columns: 52px 1fr auto; gap: 8px; padding: 3px 0; font-size: 13px; }
+.sc-todo b { font-weight: 600; }
+.sc-due { font-style: normal; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sc-due.unsure { color: #C77700; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* 待確認：排在待辦下面，展開、答完收起 */
+.sc-expand { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .45s ease, opacity .35s ease; }
+.sc-expand > div { min-height: 0; overflow: hidden; }
+.sc-expand.open { grid-template-rows: 1fr; opacity: 1; }
+.sc-ask { margin-top: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.sc-tag { display: inline-block; padding: 0 7px; border-radius: 5px; background: color-mix(in srgb, #C77700 16%, transparent); color: #C77700; font-size: 11px; font-weight: 600; }
+.sc-ask p { margin-top: 6px; font-size: 13px; }
+.sc-chips { display: flex; gap: 8px; margin-top: 10px; }
+.sc-chips span { padding: 3px 14px; border: 1px solid var(--line); border-radius: 980px; font-size: 12.5px; transition: background .15s, color .15s, transform .15s; }
+.sc-chips span.picked { background: var(--text); color: var(--bg); border-color: var(--text); transform: scale(.96); }
+
+/* 資料夾 */
+.sc-org h5 { margin: 0 0 4px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.sc-org .sc-other { margin-top: 14px; }
+.sc-folder, .sc-meeting { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 10px; border-radius: 8px; font-size: 13.5px; transition: background .2s; }
+.sc-folder svg { flex: none; color: var(--muted); }
+.sc-folder .open { display: none; }
+.sc-folder.target { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sc-folder.target .open { display: block; color: var(--accent); }
+.sc-folder.target .closed { display: none; }
+.sc-folder.flash { animation: sc-flash 1s ease; }
+.sc-folder b { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
+.sc-meeting span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sc-meeting small { margin-left: auto; color: var(--muted); font-size: 11.5px; }
+.sc-meeting.dragging { opacity: .35; }
+.sc-meeting.fly { transform: translateY(-112px) scale(.9); opacity: 0; transition: transform .6s cubic-bezier(.5, 0, .3, 1), opacity .6s ease; }
+.sc-ghost { position: absolute; left: 0; top: 0; display: flex; align-items: center; width: 240px; height: 36px; padding: 0 10px; border-radius: 8px; background: var(--bg); box-shadow: 0 10px 26px -10px rgba(0, 0, 0, .45), 0 0 0 1px var(--line); font-size: 13.5px; pointer-events: none; }
+.sc-ghost span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sc-cursor { position: absolute; left: 0; top: 0; z-index: 2; width: 20px; height: 22px; pointer-events: none; transition: none; }
+.sc-cursor svg { display: block; transition: transform .12s ease; }
+.sc-cursor.press svg { transform: scale(.88); }
+.sc-org { padding-bottom: 48px; }
+.sc-org .sc-toast { white-space: normal; width: max-content; max-width: 420px; text-align: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scene *, .scene *::after { animation: none !important; transition: none !important; }
+}

@@ -1,0 +1,77 @@
+/* 指南的說明文件版面（docs/website.md §19）：左邊側欄、中間內容、右邊「這一頁」。只寫進指南的頁面，顏色只用 style.css 的變數 */
+.docs { max-width: 1280px; margin: 0 auto; padding: 28px 20px 0; }
+.docs-side, .docs-toc { display: none; }
+
+/* 側欄：分組、目前這一頁淡底加青瓷色 */
+.docs-group + .docs-group { margin-top: 20px; }
+.docs-group-label { margin: 0 0 4px; padding: 0 10px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.docs-group ul { margin: 0; padding: 0; list-style: none; }
+.docs-group a { display: block; padding: 5px 10px; border-radius: 8px; color: var(--text); font-size: 15px; line-height: 1.5; }
+.docs-group a:hover { background: var(--hover); text-decoration: none; }
+.docs-group a[aria-current="page"] { background: var(--soft); color: var(--accent); font-weight: 600; }
+.docs-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.6; vertical-align: 1px; }
+
+/* 手機：側欄收成內容上面的下拉（<details>，不用 JavaScript） */
+.docs-menu { margin-bottom: 20px; border: 1px solid var(--line); border-radius: 12px; }
+.docs-menu summary { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.docs-menu summary::-webkit-details-marker { display: none; }
+.docs-menu summary::after { content: ''; align-self: center; margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
+.docs-menu[open] summary::after { transform: translateY(2px) rotate(-135deg); }
+.docs-menu-label { flex: none; color: var(--muted); font-size: 13px; }
+.docs-menu-current { overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.docs-menu nav { padding: 12px 6px 14px; border-top: 1px solid var(--line); }
+
+/* 內容：字體沿用 style.css 的 .guide */
+.doc { min-width: 0; }
+.doc.guide h1 { margin-top: 10px; }
+.doc h2 { scroll-margin-top: 20px; }
+.doc .anchor { margin-left: 8px; color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; transition: opacity .15s ease; }
+.doc h2:hover .anchor, .doc .anchor:focus-visible { opacity: 1; }
+.doc .table { position: static; left: auto; width: auto; transform: none; }
+.doc table { min-width: 520px; }
+.doc code { padding: 1px 5px; border-radius: 5px; background: var(--soft); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.doc-shot { margin-top: 20px; }
+/* Windows 不同的地方 */
+.doc .win-note { display: flex; gap: 10px; align-items: baseline; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: var(--soft); font-size: 15px; }
+.doc .win-note span { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+
+/* 上一頁、下一頁 */
+.docs-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); }
+.docs-pager a { display: block; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-weight: 600; line-height: 1.5; }
+.docs-pager a:hover { background: var(--hover); text-decoration: none; }
+.docs-pager a span { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.docs-pager .next { grid-column: 2; text-align: right; }
+
+/* 指南的首頁：每一組的頁面卡片 */
+.docs-index .lead { max-width: 40em; }
+.guide ul.docs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 16px 0 0; padding: 0; list-style: none; }
+.guide .docs-cards li + li { margin-top: 0; }
+.docs-cards a { display: block; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+.docs-cards a:hover { background: var(--hover); text-decoration: none; }
+.docs-cards strong { display: block; font-size: 17px; font-weight: 600; }
+.docs-cards a > span { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; line-height: 1.6; }
+
+/* 右邊「這一頁」 */
+.docs-toc p { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.docs-toc ul { margin: 0; padding: 0 0 0 12px; border-left: 1px solid var(--line); list-style: none; }
+.docs-toc a { display: block; padding: 3px 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.docs-toc a:hover { color: var(--text); text-decoration: none; }
+
+@media (min-width: 960px) {
+  .docs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 40px; }
+  .docs-menu { display: none; }
+  .docs-side { display: block; position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; padding-bottom: 24px; }
+  .doc { max-width: 720px; }
+  .docs-index { max-width: 960px; }
+}
+@media (min-width: 1240px) {
+  .docs { grid-template-columns: 220px minmax(0, 1fr) 200px; }
+  .docs-toc { display: block; position: sticky; top: 40px; }
+  .docs-index { grid-column: 2 / -1; }
+  /* 有五欄以上的大表格（比較文章）：收掉「這一頁」，內文放寬，表格才不會擠成很高的列 */
+  .docs:has(.doc table th:nth-child(5)) .docs-toc { display: none; }
+  .docs:has(.doc table th:nth-child(5)) .doc { grid-column: 2 / -1; max-width: 960px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .doc .anchor { transition: none; }
+}
