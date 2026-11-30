@@ -1,0 +1,32 @@
+# Mac 的單元測試（design §115）：推 main、PR 改到 Mac 的程式、標準答案時跑 swift test。
+# 純邏輯、暫存資料庫的工作佇列、標準答案的自我比對（shared/golden/expected 是不是最新的）。不擋發布（release.yml 另外跑）
+name: Mac 測試
+
+on:
+  push:
+    branches: [main]
+    paths: ['Sources/**', 'Tests/**', 'shared/**', 'Resources/**', 'Package.swift', 'Package.resolved', '.github/workflows/mac-tests.yml']
+  pull_request:
+    paths: ['Sources/**', 'Tests/**', 'shared/**', 'Resources/**', 'Package.swift', 'Package.resolved', '.github/workflows/mac-tests.yml']
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: 環境
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: 快取 Swift 套件
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/Library/Caches/ShiyinBuild-test/repositories
+            ~/Library/Caches/ShiyinBuild-test/artifacts
+            ~/Library/Caches/ShiyinBuild-test/checkouts
+          key: spm-test-macos26-${{ hashFiles('Package.resolved') }}
+      - name: 測試
+        run: swift test --arch arm64 --disable-keychain --scratch-path ~/Library/Caches/ShiyinBuild-test

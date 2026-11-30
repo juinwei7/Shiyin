@@ -35,5 +35,12 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [.unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"])]
         ),
+        // 單元測試（design §115）：純邏輯和暫存資料庫，`@testable import Shiyin`。`swift build`、build-app.sh 不建這個 target
+        .testTarget(
+            name: "ShiyinTests",
+            dependencies: ["Shiyin"],
+            path: "Tests/ShiyinTests",
+            swiftSettings: [.swiftLanguageMode(.v5)]
+        ),
     ]
 )

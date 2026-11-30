@@ -214,14 +214,27 @@ struct MeetingLanguage: RawRepresentable, Hashable, Codable, Identifiable, CaseI
 
     /// 目前的介面語言（跟著 macOS 的語言設定），只會是中文或英文；中文再分繁簡，看 `simplifiedInterface`
     static var interface: MeetingLanguage {
-        Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? .zh : .en
+        preferredLocalization?.hasPrefix("zh") == true ? .zh : .en
     }
+
+    /// 系統替拾音選的介面語系（zh-Hant、zh-Hans、en）
+    private static var preferredLocalization: String? {
+        #if DEBUG
+        if let testInterface { return testInterface }
+        #endif
+        return Bundle.main.preferredLocalizations.first
+    }
+
+    #if DEBUG
+    /// 單元測試用（design §115）：測試的主程式是 xctest，沒有拾音的語系，會被當成英文介面；標準答案是繁體中文介面產生的
+    nonisolated(unsafe) static var testInterface: String?
+    #endif
 
     /// 存起來的介面文字（失敗原因：失敗當時用當時的介面語言寫的）在簡體介面轉成簡體（design §48.2）
     static func uiStored(_ text: String) -> String { simplifiedInterface ? ChineseScript.toSimplifiedUI(text) : text }
 
     /// 介面是簡體中文（design §48.2、R72.3）：macOS 的偏好語言是 zh-Hans、zh-CN、zh-SG 時系統選 zh-Hans
-    static var simplifiedInterface: Bool { Bundle.main.preferredLocalizations.first == "zh-Hans" }
+    static var simplifiedInterface: Bool { preferredLocalization == "zh-Hans" }
 
     /// 介面語言的代碼：zh-Hant、zh-Hans、en（問題回報、統計、DEBUG 用）
     static var interfaceCode: String { interface == .en ? "en" : simplifiedInterface ? "zh-Hans" : "zh-Hant" }  // l10n-skip
