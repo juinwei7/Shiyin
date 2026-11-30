@@ -2430,11 +2430,11 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 做法：
 
-- `MicrophoneSource`：在那支麥克風（指定的在就是它，不然是系統預設的輸入）上 `AudioDeviceCreateIOProcIDWithBlock`＋`AudioDeviceStart`，跟輸出完全沒有關係。`deinit` 呼叫 `stop()`：IO proc 不會跟著物件消失（AVAudioEngine 會）。
-- 格式：開始時讀第一個輸入串流的 `kAudioStreamPropertyVirtualFormat`（取樣率換成裝置的 `kAudioDevicePropertyNominalSampleRate`）；聽裝置的取樣率、輸入的 `kAudioDevicePropertyStreamConfiguration` 和串流的格式（裝置的通知可能比串流的格式早到），變了就換掉（`OSAllocatedUnfairLock`），不重新開始，log「microphone format changed」。聲道數照每次收到的 buffer：一個 buffer 是交錯的 N 聲道，好幾個單聲道的 buffer 是不交錯的 N 聲道，好幾個多聲道的串流只用第一個。
-- `InputReader`：32 位元浮點（實際上都是）自己把各聲道平均成單聲道，再交給 `StreamConverter` 轉成 16 kHz。超過 2 聲道時 `AVAudioFormat(streamDescription:)` 是 nil（要另外給聲道配置），給了 `kAudioChannelLayoutTag_DiscreteInOrder` 之後 `AVAudioConverter` 的 downmix 輸出全是 0。整數格式（少見）照串流的格式交給 `AVAudioConverter`，最多 2 聲道。
+- `MicrophoneSource`：在那支麥克風（指定的在就是它，不然是系統預設的輸入）上 `AudioDeviceCreateIOProcIDWithBlock`＋`AudioDeviceStart`，跟輸出完全沒有關係。輸入輸出在同一個裝置上時（USB 耳機、藍牙耳機的通話模式），開始前用 `kAudioDevicePropertyIOProcStreamUsage`（輸出）把這個 IO proc 的輸出串流關掉，只跑輸入那一端。`deinit` 呼叫 `stop()`：IO proc 不會跟著物件消失（AVAudioEngine 會）。IO proc 和監聽的回呼只拿一個小的 `Callbacks`（`onSamples`、`onInterruption`），不拿 `MicrophoneSource` 本身，回呼不會暫時留住它，`deinit` 只會在擁有者那邊跑，不會在 IO 佇列或 HAL 的執行緒上停掉自己。
+- 格式：開始時讀第一個輸入串流的 `kAudioStreamPropertyVirtualFormat`（取樣率換成裝置的 `kAudioDevicePropertyNominalSampleRate`）；聽裝置的取樣率、輸入的 `kAudioDevicePropertyStreamConfiguration` 和串流的格式（裝置的通知可能比串流的格式早到），取樣率、聲道數、flags、位元數、每格位元組有一個變了就換掉（`OSAllocatedUnfairLock`），不重新開始，log「microphone format changed」。聲道數照每次收到的 buffer：一個 buffer 是交錯的 N 聲道；好幾個單聲道的 buffer（不交錯，或裝置有好幾個單聲道的輸入串流）都當成這支麥克風的聲道；好幾個多聲道的串流只用第一個。
+- `InputReader`：32 位元浮點（實際上都是）自己混成單聲道，再交給 `StreamConverter` 轉成 16 kHz。2 聲道以下平均；超過 2 聲道只平均跟最大聲的聲道差 20 dB 以內的（這個 buffer 的能量是最大的 1/100 以上）：多輸入的錄音介面只有一個孔接麥克風時不會被沒接的聲道稀釋（8 聲道全部平均會小 18 dB），開語音處理時內建麥克風的 3 個收音孔差不多大聲（實測差 14 dB 以內），照樣平均。單聲道的 buffer 重複用（IO 大約每 10 毫秒一次），取樣率換了、不夠大才重配。超過 2 聲道時 `AVAudioFormat(streamDescription:)` 是 nil（要另外給聲道配置），給了 `kAudioChannelLayoutTag_DiscreteInOrder` 之後 `AVAudioConverter` 的 downmix 輸出全是 0。整數格式（少見）照串流的格式交給 `AVAudioConverter`，最多 2 聲道。
 - 要重新開始的只有：裝置不在了（`kAudioDevicePropertyDeviceIsAlive`）、輸入串流換了或沒了（`kAudioDevicePropertyStreams`，藍牙耳機換回聽音樂的協定）、跟著系統預設時系統預設的輸入換了。這些是麥克風真的換了，照 §50.1 算次數、拉長等待、提示；log 寫原因（「microphone interrupted: …」，只有裝置編號）。`onInterruption` 的 `counted`、`Recorder.pendingCounted` 拿掉。
-- 監聽用函式指標的 `AudioObjectAddPropertyListener`／`AudioObjectRemovePropertyListener`（`PropertyListener`：clientData 是自己，註冊期間自己留著，`remove()` 才放掉）。區塊版的 `AudioObjectRemovePropertyListenerBlock` 在 Swift 裡回傳成功、通知照來（存在屬性、陣列，或同一個 `let` 常數都一樣），換到新裝置後舊裝置的監聽還在：刪掉舊裝置時對已經換掉的麥克風送「裝置不在了」，多算一次重新連接。`SystemAudioSource` 的預設輸出、取樣率、tap 格式也換成它（原本每次重新開始後舊的監聽都留著，多送幾次通知）。
+- 監聽用函式指標的 `AudioObjectAddPropertyListener`／`AudioObjectRemovePropertyListener`（`PropertyListener`：clientData 是自己，註冊期間自己留著；`remove()` 後 2 秒才放掉，拿掉的同時 HAL 的執行緒可能正在跑它的回呼）。區塊版的 `AudioObjectRemovePropertyListenerBlock` 在 Swift 裡回傳成功、通知照來（存在屬性、陣列，或同一個 `let` 常數都一樣），換到新裝置後舊裝置的監聽還在：刪掉舊裝置時對已經換掉的麥克風送「裝置不在了」，多算一次重新連接。`SystemAudioSource` 的預設輸出、取樣率、tap 格式也換成它（原本每次重新開始後舊的監聽都留著，多送幾次通知）。
 - DEBUG：state 的 `recorder.capture.mic`（`rate`、`channels`）。
 - 實測（這台 Mac，DEBUG、暫存 SHIYIN_HOME、「麥克風＋電腦聲音」、系統預設的麥克風，一場錄音裡依序做）：系統預設的輸入換成另一個裝置再換回來、刪掉那個裝置（各重新連接一次、名稱跟著換，刪掉時不再多一次）；開關語音處理（只記格式 1⇄3 聲道）；揚聲器和麥克風的取樣率 48k→44.1k→48k（只換格式）；錄音畫面換麥克風再換回（35～55 毫秒接上）。都沒有提示。藍牙耳機（AirPods 的通話模式）這台沒有，要回報者、使用者實測。
 
@@ -4144,6 +4144,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 設定鍵 `showDockIcon`（`AppSettings.showDockIcon`，預設 true）。設定 → 一般的「顯示」一段，「分享畫面時藏起拾音的視窗」下面；搜尋關鍵字加「在 Dock 顯示拾音」「選單列」。
 - `DockIcon`（`App/DockIcon.swift`，`AppDelegate` 啟動時 `install()`）：`showDockIcon` 或有開著的一般視窗時 `NSApp.setActivationPolicy(.regular)`，不然 `.accessory`（不在 Dock、⌘Tab，沒有選單列的選單）。值一樣不重設，換了寫 log「dock icon: shown／hidden」。
 - 一般視窗（`hasOpenWindow`）：有標題列、不是 `NSPanel`，`isVisible` 或縮在 Dock 裡（`isMiniaturized`）；`NSApp.isHidden`（⌘H）也算。浮動的小視窗（選單列的小視窗 `NSStatusBarWindow`、錄音島、字幕、偵測會議的提醒、自己畫的選單）都是 NSPanel 或沒有標題列，不算。DEBUG 的 `preview` 是無邊框視窗，不算。
+- 啟動時等 1 秒才第一次算：`applicationDidFinishLaunching` 時主視窗不一定出現了，馬上算的話會先藏起來再出現。
 - 什麼時候重算：視窗 `didBecomeKey`、`didBecomeMain`、`willClose`、縮到 Dock、還原、遮蔽狀態變了，app 藏起來、取消藏起來（在下一輪 main queue 算，關掉的通知來時視窗還看得到）；設定改了（`UserDefaults.didChangeNotification`，只比對這個值，同 §53）。
 - 從背景打開視窗（被別的 app 的視窗蓋著）時上面的通知一個都不會來（2026-11-30 實測），所以六個 SwiftUI 的 `Window` 的內容掛 `dockIconWindow()`：`onAppear` 直接換成 `.regular`（視窗馬上就會出現），`onDisappear` 在下一輪重算。
 - DEBUG：`shiyinctl dockicon on|off`（改預設值，只在記憶體，共用設定或啟動參數有值時以它們為準）；state 的 `dockIcon`（`policy` 0 是 regular、1 是 accessory，`openWindow`、`setting`），`windows` 多 `class`、`panel`、`titled`、`miniaturized`。啟動參數 `-showDockIcon NO` 只在這次有效。

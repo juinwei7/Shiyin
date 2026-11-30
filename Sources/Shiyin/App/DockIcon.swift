@@ -25,7 +25,8 @@ enum DockIcon {
         observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { if setting != AppSettings.showDockIcon { update() } }
         })
-        update()
+        // 啟動時主視窗可能還沒出現：馬上算的話會先藏起來再出現，等一下再算
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { MainActor.assumeIsolated { update() } }
     }
 
     static func update() {
