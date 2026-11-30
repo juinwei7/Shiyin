@@ -6074,6 +6074,23 @@
         }
       }
     },
+    "公司的 logo": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司的 logo"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company logo"
+          }
+        }
+      }
+    },
     "公司的企業伺服器關掉了這個功能。": {
       "extractionState": "manual",
       "localizations": {
@@ -6286,6 +6303,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "People signed in at your company"
+          }
+        }
+      }
+    },
+    "公司規定": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司规定"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Company policies"
           }
         }
       }
@@ -8318,6 +8352,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "导出会议记录、逐字稿或录音（⌘E）；箭头可以直接复制会议记录"
+          }
+        }
+      }
+    },
+    "匯出的 PDF、Word 會加上浮水印": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出的 PDF、Word 会加上浮水印"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "PDF and Word exports get a watermark"
+          }
+        }
+      }
+    },
+    "匯出錄音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出录音…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Recording…"
           }
         }
       }
@@ -18553,6 +18621,23 @@
         }
       }
     },
+    "會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会加上公司的浮水印（每一页写着你的名字和导出时间）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your company adds a watermark (your name and the export time on every page)."
+          }
+        }
+      }
+    },
     "會參考詞彙表，中英夾雜、專有名詞比較準；聯發科開源的台灣模型，需要下載約 1.7 GB。": {
       "extractionState": "manual",
       "localizations": {
@@ -18804,6 +18889,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screens"
+          }
+        }
+      }
+    },
+    "會議保留 %lld 天，之後移到垃圾桶": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议保留 %lld 天，之后移到回收站"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings are kept for %lld days, then moved to the trash"
           }
         }
       }
@@ -21805,6 +21907,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shiyin couldn't hear your voice clearly. Please record again somewhere quiet and read the whole passage."
+          }
+        }
+      }
+    },
+    "沒辦法加上浮水印": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没办法加上浮水印"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add the watermark"
           }
         }
       }
@@ -31932,6 +32051,23 @@
         }
       }
     },
+    "錄音今天會依公司規定刪除，逐字稿和會議紀錄會留著。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音今天会依公司规定删除，逐字稿和会议记录会留着。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your company's policy deletes this recording today. The transcript and notes stay."
+          }
+        }
+      }
+    },
     "錄音來源": {
       "extractionState": "manual",
       "localizations": {
@@ -31962,6 +32098,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recording source, microphone and meeting language"
+          }
+        }
+      }
+    },
+    "錄音保留 %lld 天，之後自動刪除錄音檔": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音保留 %lld 天，之后自动删除录音文件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are kept for %lld days, then the audio is deleted"
           }
         }
       }
@@ -32183,6 +32336,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音会先存好，下次打开拾音时开始转录。"
+          }
+        }
+      }
+    },
+    "錄音會在 %lld 天後依公司規定刪除，逐字稿和會議紀錄會留著。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音会在 %lld 天后依公司规定删除，逐字稿和会议记录会留着。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your company's policy deletes this recording in %lld days. The transcript and notes stay."
           }
         }
       }

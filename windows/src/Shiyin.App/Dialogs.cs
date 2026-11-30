@@ -239,7 +239,10 @@ public static partial class Dialogs
             formatBox.IsEnabled = formats.Length > 1;
             checks.Visibility = item == ExportItem.Transcript ? Visibility.Visible : Visibility.Collapsed;
             times.IsEnabled = format is not ("srt" or "vtt");
-            hint.Text = item switch
+            // 公司打開匯出浮水印時（R142.4），PDF、Word 的說明換成這一句
+            var marked = (item == ExportItem.Notes && hasNotes || item == ExportItem.Transcript) && format is "pdf" or "docx"
+                && CompanyPolicy.Watermark(window.Host.Enterprise.Account, DateTime.Now) is not null;
+            hint.Text = marked ? L.T("會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。") : item switch
             {
                 ExportItem.Notes when !hasNotes => L.T("這場會議還沒有會議紀錄（還在整理或整理失敗），匯出的會議紀錄只會有標題和基本資料。要留下內容，請改匯出逐字稿。"),
                 ExportItem.Notes => L.T("PDF 和 docx 的段落標題使用明體；Markdown 適合貼到 Notion、GitHub。"),

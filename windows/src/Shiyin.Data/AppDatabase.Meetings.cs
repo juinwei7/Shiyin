@@ -256,6 +256,12 @@ public sealed partial class AppDatabase
     public bool HasActiveJobs(long meetingId) => Read(db =>
         (long)db.Scalar("SELECT COUNT(*) FROM jobs WHERE meeting_id = ? AND status IN ('queued', 'running')", meetingId)! > 0);
 
+    /// <summary>所有會議（含垃圾桶裡的）：公司規定的資料保留（R142.2）</summary>
+    public List<Meeting> AllMeetingsIncludingTrash() => Read(db => db.Query("SELECT * FROM meetings").Select(ToMeeting).ToList());
+
+    /// <summary>錄音檔刪掉之後：會議變成沒有錄音（同匯入純文字的會議，沒有播放器）</summary>
+    public void ClearAudio(long id) => Write(db => db.Execute("UPDATE meetings SET audio_file = '' WHERE id = ?", id));
+
     /// <summary>移到垃圾桶或還原（R9.3）</summary>
     public void SetTrashed(long id, bool trashed) =>
         Write(db => db.Execute("UPDATE meetings SET deleted_at = ? WHERE id = ?", trashed ? Clock.Now() : null, id));

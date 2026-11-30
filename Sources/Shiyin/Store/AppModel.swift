@@ -241,6 +241,8 @@ final class AppModel {
     /// 整理工具準備好了沒（design §34.1）：會議頁的提示、失敗橫幅跟著變。只在值真的變了才設（重排整個視窗很貴，§21.12）
     private(set) var summarizerProblem: SummarizerProblem?
     @ObservationIgnored private var summarizerObservers: [NSObjectProtocol] = []
+    /// 員工端的資料保留（R142.2）：啟動後 10 秒、之後每 6 小時
+    @ObservationIgnored private var retentionTask: Task<Void, Never>?
     var meetings: [MeetingRow] = []
     var trash: [MeetingRow] = []
     var showTrash = false { didSet { if oldValue != showTrash { selectedMeetings = [] } } }
@@ -553,6 +555,14 @@ final class AppModel {
         Task {
             await EnterpriseServer.shared.refreshInfo()
             refreshSummarizerProblem()
+        }
+        // 公司規定的資料保留（R142.2、design §114.3）
+        retentionTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            while !Task.isCancelled {
+                self?.applyDeviceRetention()
+                try? await Task.sleep(for: .seconds(6 * 3600))
+            }
         }
         refreshSummarizerProblem()
         // 設定（整理工具、模型、網址）、key、登入狀態、暫停變了就重算
@@ -1278,6 +1288,20 @@ final class AppModel {
         guard !ids.isEmpty else { return }
         deleteTargets = ids
         confirmDelete = true
+    }
+
+    /// 照公司規定清掉舊的錄音、會議（R142.2）：錄音中、還有工作的會議不動；正在看的那場錄音被刪時停止播放
+    @discardableResult
+    func applyDeviceRetention(now: Date = Date()) -> CompanyPolicy.RetentionResult? {
+        guard let policy = CompanyPolicy.account?.deviceRetention else { return nil }
+        let skip: Set<Int64> = recorder.isRecording ? Set([recorder.meetingId].compactMap { $0 }) : []
+        guard let result = try? CompanyPolicy.applyRetention(db: db, policy: policy, skip: skip, now: now) else { return nil }
+        guard !result.audioRemoved.isEmpty || !result.trashed.isEmpty else { return result }
+        log.info("device retention: \(result.audioRemoved.count) audio removed, \(result.trashed.count) meetings trashed")
+        if let current = selection, result.audioRemoved.contains(current) || result.trashed.contains(current) { player.unload() }
+        if let current = selection, result.trashed.contains(current) { selection = nil }
+        reload()
+        return result
     }
 
     func moveToTrash(_ id: Int64) { moveToTrash([id]) }
@@ -2341,12 +2365,18 @@ final class AppModel {
 
     private func exportItem(_ item: ExportItem, _ b: ExportBundle, format: String, times: Bool, speakers: Bool,
                             translations: [String: String]?, to url: URL, progress: (@Sendable (Double) -> Void)?) async throws {
+        // 匯出浮水印（R142.4、design §114.4）：公司沒打開時是 nil，檔案跟原本一字不差
+        let mark = ["pdf", "docx"].contains(format) ? CompanyPolicy.watermark() : nil
         switch item {
         case .notes:
             // 會議中的畫面（design §83.6）：最後一節；沒有畫面時跟以前一字不差
             switch format {
-            case "pdf": try await HTML.pdf(ScreenExport.inlineImages(ExportScript.html(NotesExporter.html(b, screens: true), b), b.screens), to: url)
-            case "docx": try await Self.docxWithScreens(ExportScript.html(NotesExporter.html(b, screens: true), b), b.screens).write(to: url)
+            case "pdf":
+                try await HTML.pdf(ScreenExport.inlineImages(ExportScript.html(NotesExporter.html(b, screens: true), b), b.screens), to: url)
+                if let mark { try PDFWatermark.apply(url, mark: mark) }
+            case "docx":
+                let data = try await Self.docxWithScreens(ExportScript.html(NotesExporter.html(b, screens: true), b), b.screens)
+                try (mark.map { try DocxWatermark.apply(data, mark: $0) } ?? data).write(to: url)
             default:
                 let folder = ScreenExport.folderName(for: url, language: b.meeting.meetingLanguage)
                 try ExportScript.text(NotesExporter.markdown(b, screenFolder: folder), b).write(to: url, atomically: true, encoding: .utf8)
@@ -2365,9 +2395,9 @@ final class AppModel {
             }
         case .transcript:
             if format == "docx" {
-                try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true,
-                                                                                         translations: translations), b), b.screens)
-                    .write(to: url)
+                let data = try await Self.docxWithScreens(ExportScript.html(TranscriptExporter.html(b, times: times, speakers: speakers, screens: true,
+                                                                                                    translations: translations), b), b.screens)
+                try (mark.map { try DocxWatermark.apply(data, mark: $0) } ?? data).write(to: url)
             } else {
                 // 文字格式、封包在背景寫，長會議不卡住畫面（design §21.13）；Word、PDF 用非同步的 HTML 轉換。
                 // md 在時間點插畫面、圖片放旁邊的資料夾（design §83.6）；txt、srt、vtt 不放

@@ -272,6 +272,12 @@ enum DebugControl {
         case "restoreedit": if let id { model.restoreMeetingEdit(id) }
         case "confirmrestoreedit": if let id { model.requestRestoreEdit(id) }
         case "editage": if let id { try? model.db.ageEdit(id, days: Double(args[2]) ?? 31); model.purgeExpiredEdits() }
+        case "meetingdate":   // meetingdate <id> <yyyy-MM-dd>：改會議日期（測公司規定的資料保留，R142.2）
+            if let id, args.count > 2 { try? model.db.debugSetMeetingDate(id, args[2]); model.reload() }
+        case "retention":   // retention <輸出.json> [往後幾天]：馬上套用公司規定的資料保留（可以假裝是幾天後）
+            let now = Date().addingTimeInterval((Double(args.count > 2 ? args[2] : "0") ?? 0) * 86_400)
+            let result = model.applyDeviceRetention(now: now)
+            write(["ok": result != nil, "audioRemoved": result?.audioRemoved ?? [], "trashed": result?.trashed ?? []], to: args[1])
         case "openedit": if let id { model.requestEditMeeting(id) }
         // editorstate start=<秒> end=<秒> del=<a-b,…> sel=<a-b|none> cut=<秒|none> playhead=<秒> zoom=<倍> merge=<會議 id|none> play lines=<id,…>：
         // 直接改打開的編輯畫面（背景的視窗收不到點擊，截圖、驗畫面用）

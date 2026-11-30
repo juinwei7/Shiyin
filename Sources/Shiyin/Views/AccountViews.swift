@@ -171,11 +171,12 @@ struct AccountChooser: View {
         let plan = cloud ? server.cloudAccount?.planName : nil
         let who = [server.account?.email ?? "", plan.map { String(localized: "\($0) 方案") } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         return AccountRow(symbol: cloud ? "cloud" : "building.2", title: server.displayName,
-                          detail: String(localized: "已登入 \(who)"), error: nil) {
+                          detail: String(localized: "已登入 \(who)"), error: nil, logo: cloud ? nil : server.companyLogo) {
             Button("登出") { Task { await signIn.signOut(model: model) } }
                 .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
         } below: {
             if EnterpriseServer.shared.transcribes { TranscriptionPlacePicker() }
+            if let account = server.account, !CompanyPolicy.lines(account).isEmpty { CompanyPolicyList(account: account) }
         }
     }
 }
@@ -188,24 +189,38 @@ private struct AccountRow<Trailing: View, Below: View>: View {
     let error: String?
     /// 停用（雲端還沒開放，R136.8）：圖示和字變淡
     let enabled: Bool
+    /// 公司的 logo（R142.1）：有就取代圖示
+    let logo: NSImage?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var below: Below
 
-    init(symbol: String, title: String, detail: String, error: String?, enabled: Bool = true, @ViewBuilder trailing: () -> Trailing,
-         @ViewBuilder below: () -> Below = { EmptyView() }) {
+    init(symbol: String, title: String, detail: String, error: String?, enabled: Bool = true, logo: NSImage? = nil,
+         @ViewBuilder trailing: () -> Trailing, @ViewBuilder below: () -> Below = { EmptyView() }) {
         self.symbol = symbol
         self.title = title
         self.detail = detail
         self.error = error
         self.enabled = enabled
+        self.logo = logo
         self.trailing = trailing()
         self.below = below()
     }
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 20, weight: .light))
+            Group {
+                if let logo {
+                    Image(nsImage: logo)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: 24, height: 24)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .accessibilityLabel(Text("公司的 logo"))
+                } else {
+                    Image(systemName: symbol)
+                        .font(.system(size: 20, weight: .light))
+                }
+            }
                 .frame(width: 28, height: 24)
                 .opacity(enabled ? 1 : 0.45)
             VStack(alignment: .leading, spacing: 6) {
@@ -229,6 +244,24 @@ private struct AccountRow<Trailing: View, Below: View>: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// 公司規定（R142.3、design §114.3）：公司在伺服器打開的資料保留、浮水印，一條一行的灰字
+struct CompanyPolicyList: View {
+    let account: EnterpriseServer.Account
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("公司規定").font(.callout).foregroundStyle(.secondary)
+            ForEach(CompanyPolicy.lines(account), id: \.self) { line in
+                Label { Text(line).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "checkmark.shield") }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(.top, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

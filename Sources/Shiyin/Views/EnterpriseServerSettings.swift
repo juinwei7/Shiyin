@@ -13,7 +13,18 @@ struct EnterpriseServerSettings: View {
     var body: some View {
         if let account = server.account {
             LabeledContent("伺服器") {
-                Text("\(account.serverName)（\(server.host)）").textSelection(.enabled)
+                HStack(spacing: 8) {
+                    // 公司的 logo（R142.1、design §114.2）
+                    if let logo = server.companyLogo {
+                        Image(nsImage: logo)
+                            .resizable()
+                            .aspectRatio(contentMode: .fit)
+                            .frame(width: 20, height: 20)
+                            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .accessibilityLabel(Text("公司的 logo"))
+                    }
+                    Text("\(account.companyName)（\(server.host)）").textSelection(.enabled)
+                }
             }
             LabeledContent("帳號") {
                 HStack(spacing: 8) {
@@ -34,6 +45,15 @@ struct EnterpriseServerSettings: View {
                 .disabled(signIn.busy != nil)
                 if let error = signIn.errors[.company] {
                     Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            // 公司規定（R142.3）：資料保留、匯出浮水印
+            if !CompanyPolicy.lines(account).isEmpty {
+                LabeledContent("公司規定") {
+                    VStack(alignment: .trailing, spacing: 3) {
+                        ForEach(CompanyPolicy.lines(account), id: \.self) { Text($0) }
+                    }
+                    .multilineTextAlignment(.trailing)
                 }
             }
             ServerUseToggles()

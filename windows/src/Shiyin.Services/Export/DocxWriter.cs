@@ -16,8 +16,9 @@ public static partial class DocxWriter
 {
     const string Text = "1E2625", Muted = "68726F", Accent = "2D6A5D", Rule = "DCE1DE";
 
-    /// <summary>simplified：中文會議用簡體時（M§47.2）字型換成微軟雅黑、宋體，語言標成 zh-CN</summary>
-    public static void Write(string html, string path, MeetingLanguage language, bool simplified = false)
+    /// <summary>simplified：中文會議用簡體時（M§47.2）字型換成微軟雅黑、宋體，語言標成 zh-CN。
+    /// watermark：公司的匯出浮水印（R142.4、M§114.4），每一頁的頁首、頁尾一行 8 點灰字；null 時跟原本一樣</summary>
+    public static void Write(string html, string path, MeetingLanguage language, bool simplified = false, string? watermark = null)
     {
         var (body, heading) = simplified ? ("Microsoft YaHei", "SimSun") : Fonts(language);   // l10n-skip
         using var doc = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document);
@@ -26,13 +27,29 @@ public static partial class DocxWriter
         var numbering = AddNumbering(main);
         var content = new Body();
         foreach (var block in Parse(BodyOf(html))) content.Append(block.ToOpenXml(numbering));
-        // A4、邊界 56 pt（同 PDF，design-windows §13）
-        content.Append(new SectionProperties(
-            new PageSize { Width = 11906, Height = 16838 },
-            new PageMargin { Top = 1120, Bottom = 1120, Left = 1120, Right = 1120, Header = 708, Footer = 708, Gutter = 0 }));
+        // A4、邊界 56 pt（同 PDF，design-windows §13）；頁首頁尾的參照要在 sectPr 的最前面
+        var section = new SectionProperties();
+        if (watermark is not null)
+        {
+            var header = main.AddNewPart<HeaderPart>("rIdShiyinHeader");
+            header.Header = new Header(MarkParagraph(watermark));
+            header.Header.Save();
+            var footer = main.AddNewPart<FooterPart>("rIdShiyinFooter");
+            footer.Footer = new Footer(MarkParagraph(watermark));
+            footer.Footer.Save();
+            section.Append(new HeaderReference { Type = HeaderFooterValues.Default, Id = "rIdShiyinHeader" },
+                new FooterReference { Type = HeaderFooterValues.Default, Id = "rIdShiyinFooter" });
+        }
+        section.Append(new PageSize { Width = 11906, Height = 16838 },
+            new PageMargin { Top = 1120, Bottom = 1120, Left = 1120, Right = 1120, Header = 708, Footer = 708, Gutter = 0 });
+        content.Append(section);
         main.Document = new Document(content);
         main.Document.Save();
     }
+
+    static Paragraph MarkParagraph(string text) => new(
+        new ParagraphProperties(new Justification { Val = JustificationValues.Center }),
+        new Run(new RunProperties(new Color { Val = "8E8E93" }, new FontSize { Val = "16" }), new DocumentFormat.OpenXml.Wordprocessing.Text(text) { Space = SpaceProcessingModeValues.Preserve }));
 
     /// <summary>匯出用的第一個字型（Windows 的那一組，design-windows §11.3）：語言檔的 fonts.docx</summary>
     static (string Body, string Heading) Fonts(MeetingLanguage language) => (language.Profile.Fonts.Docx.Body, language.Profile.Fonts.Docx.Heading);

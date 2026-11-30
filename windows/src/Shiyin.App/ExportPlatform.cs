@@ -12,16 +12,28 @@ namespace Shiyin.App;
 /// </summary>
 public sealed class ExportPlatform(AppHost host) : IExportPlatform
 {
-    public Task NotesDocx(ExportBundle b, string path, CancellationToken cancel) =>
-        Task.Run(() => DocxWriter.Write(ExportScript.Html(host.Settings, b, NotesExporter.Html(b, ExportFonts.Windows)), path, b.Meeting.MeetingLanguage,
-            host.Settings.SimplifiedChinese(b.Meeting.MeetingLanguage)), cancel);
+    /// <summary>公司的匯出浮水印（R142.4）：公司沒打開時是 null，檔案跟原本一樣</summary>
+    CompanyPolicy.Mark? Mark => CompanyPolicy.Watermark(host.Enterprise.Account, DateTime.Now);
 
-    public Task TranscriptDocx(ExportBundle b, bool times, bool speakers, string path, CancellationToken cancel) =>
-        Task.Run(() => DocxWriter.Write(ExportScript.Html(host.Settings, b, TranscriptExporter.Html(b, times, speakers, ExportFonts.Windows)), path,
-            b.Meeting.MeetingLanguage, host.Settings.SimplifiedChinese(b.Meeting.MeetingLanguage)), cancel);
+    public Task NotesDocx(ExportBundle b, string path, CancellationToken cancel)
+    {
+        var mark = Mark;
+        return Task.Run(() => DocxWriter.Write(ExportScript.Html(host.Settings, b, NotesExporter.Html(b, ExportFonts.Windows)), path, b.Meeting.MeetingLanguage,
+            host.Settings.SimplifiedChinese(b.Meeting.MeetingLanguage), mark?.Text), cancel);
+    }
 
-    public Task NotesPdf(ExportBundle b, string path, CancellationToken cancel) =>
-        Pdf.Print(ExportScript.Html(host.Settings, b, NotesExporter.Html(b, ExportFonts.Windows)), path, cancel);
+    public Task TranscriptDocx(ExportBundle b, bool times, bool speakers, string path, CancellationToken cancel)
+    {
+        var mark = Mark;
+        return Task.Run(() => DocxWriter.Write(ExportScript.Html(host.Settings, b, TranscriptExporter.Html(b, times, speakers, ExportFonts.Windows)), path,
+            b.Meeting.MeetingLanguage, host.Settings.SimplifiedChinese(b.Meeting.MeetingLanguage), mark?.Text), cancel);
+    }
+
+    public Task NotesPdf(ExportBundle b, string path, CancellationToken cancel)
+    {
+        var html = ExportScript.Html(host.Settings, b, NotesExporter.Html(b, ExportFonts.Windows));
+        return Pdf.Print(Mark is { } mark ? ExportWatermark.Html(html, mark) : html, path, cancel);
+    }
 
     public async Task MindMapPng(Notes.MindMap.Layout layout, Model.MeetingLanguage language, string path, CancellationToken cancel)
     {
