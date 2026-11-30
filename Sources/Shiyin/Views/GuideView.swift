@@ -14,15 +14,15 @@ struct GuideView: View {
         Step(symbol: "record.circle", title: String(localized: "錄音或匯入"),
              body: String(localized: "按工具列的「錄音」（⌘R）開始錄；點按鈕旁的箭頭可以選錄音來源和麥克風，線上會議請選「麥克風＋電腦聲音（線上會議）」，對方的聲音也會錄進來。錄音畫面的音量條旁寫著正在用哪一支麥克風，點一下可以換；藍牙耳機連著時，系統可能自動改用耳機的麥克風，現場會議記得換成這台 Mac 的麥克風。已經有錄音檔的話，拖進視窗、按「匯入」（⌘O），或拖到 Dock 上的拾音圖示都可以。")),
         Step(symbol: "text.bubble", title: String(localized: "邊錄邊看、邊記"),
-             body: String(localized: "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間（錄完在逐字稿分頁頂部的「我的筆記」還能改）。重要的地方按「標記重點」（⌘B），在其他 app 裡也可以按 ⌃⌥⌘B。需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。英文、日文、韓文會議時，即時逐字稿上方可以打開「翻譯成中文」，每一句下面多一行翻譯（用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來）。")),
+             body: String(localized: "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間（錄完在逐字稿分頁頂部的「我的筆記」還能改）。重要的地方按「標記重點」（⌘B），在其他 app 裡也可以按 ⌃⌥⌘B。需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。截圖、翻譯、字幕、只暫停麥克風，看下面的「錄音中」。")),
         Step(symbol: "waveform", title: String(localized: "正式轉錄、分辨說話者"),
              body: String(localized: "按「停止並轉錄」後，拾音會在這台 Mac 上重新轉錄（中文、英文用 Breeze ASR 25，\(MeetingLanguage.uiNames(model: "turbo"))用 Whisper large-v3-turbo，\(MeetingLanguage.uiNames(model: "qwen"))用 Qwen3-ASR），並分辨不同的說話者。等待的時候，會議紀錄會先用即時逐字稿整理一份草稿，正式版好了會自動換掉。逐字稿上點「說話者 1」可以改成人名，整場都會跟著改；拾音會記住這個人的聲音，之後的會議自動帶入名字（標「自動」，認錯了點一下就能改）。")),
         Step(symbol: "doc.text", title: String(localized: "看會議紀錄"),
-             body: String(localized: "轉錄完會自動整理。「紀錄」分頁由上而下是摘要、決議、待辦、未決問題和依議題分段的討論；每一條後面的時間點點一下，就從錄音那裡開始播放。上方的「條列｜心智圖」可以把紀錄畫成心智圖，一眼看出有哪些議題。會議標題下方右邊的選單（寫著「一般會議・中文」這類）可以把範本換成一對一、訪談、課堂／演講、腦力激盪等格式，換完從「更多 → 重新處理」選「重新整理會議紀錄」。想找某件事，可以在「提問」分頁直接問，例如「預算最後決定多少？」，回答會附上時間點；工具列的「提問」可以一次問所有會議。")),
+             body: String(localized: "轉錄完會自動整理。「紀錄」分頁由上而下是摘要、決議、待辦、未決問題和依議題分段的討論；每一條後面的時間點點一下，就從錄音那裡開始播放。上方的「條列｜心智圖」可以把紀錄畫成心智圖，一眼看出有哪些議題。會議標題下方右邊的選單（寫著「一般會議・中文」這類）可以把範本換成一對一、訪談、課堂／演講、腦力激盪等格式，換完從「更多 → 重新處理」選「重新整理會議紀錄」。想找某件事，可以在「提問」分頁直接問，例如「預算最後決定多少？」，回答先給結論，再條列重點，每一點後面的編號點了就從錄音那裡播放；工具列的「提問」可以一次問所有會議，問「上週決定了什麼」也會照日期找。")),
         Step(symbol: "questionmark.bubble", title: String(localized: "回答待確認、修改"),
              body: String(localized: "整理時沒把握的人名、專有名詞、負責人和期限會列成待確認的題目。紀錄裡有疑問的那一條旁邊會有「？」，點了就能當場回答；紀錄上方右邊的「待確認 N」點開可以一次看完。能用是或否回答的直接按「是」「不是」（按「是」不用等整理工具），其他的在「你的回答」欄位回答，按「送出」，會議紀錄就會依你的答案修正；看不懂或不重要的按「略過」，或一次「全部略過」。也可以按鉛筆圖示直接改。改錯了按鉛筆旁的「復原上一版」圖示。")),
         Step(symbol: "square.and.arrow.up", title: String(localized: "匯出、分享"),
-             body: String(localized: "按右上角的「匯出」（⌘E）：會議紀錄可以存成 Markdown、PDF、Word，心智圖可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；錄音可以存成 m4a、wav；「整場會議（.shiyin）」可以傳給同事，對方雙擊就能匯入。「匯出」旁邊的箭頭可以直接複製會議紀錄或心智圖的圖片，貼到 Notion、Slack 或郵件。")),
+             body: String(localized: "按右上角的「匯出」（⌘E）：會議紀錄可以存成 Markdown、PDF、Word，心智圖可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；錄音可以存成 m4a、wav；「整場會議（.shiyin）」可以傳給同事，對方雙擊就能匯入。「匯出」旁邊的箭頭可以直接複製會議紀錄或心智圖的圖片，貼到 Notion、Slack 或郵件。會議標題旁的「分享」按鈕：登入公司的伺服器時可以傳給同事、建立連結（對方在側欄的「與我分享」匯入，或把網址貼到「匯入」旁箭頭裡的「從連結匯入…」）；沒有的話用「用 email 寄出…」，拾音做好 PDF、Word 或整場會議的附件，打開你的郵件 app 的新郵件。")),
     ]
 
     var body: some View {
@@ -61,6 +61,14 @@ struct GuideView: View {
                         }
                     }
                 }
+            }
+
+            // 錄音中的截圖、翻譯、字幕、暫停麥克風（R109、R132、R116）
+            GuideSection(title: MeetingLanguage.ui(zh: "錄音中", en: "While Recording")) {
+                GuideBullet(String(localized: "按「截圖」（⇧⌘S，在其他 app 裡按 ⌃⌥⌘S）截下游標所在的螢幕，例如正在分享的簡報；畫面會夾在逐字稿裡，整理時一起參考。也可以把圖片拖進錄音畫面。"))
+                GuideBullet(String(localized: "英文、日文、韓文會議時，用即時逐字稿上方的「翻譯」選單翻成中文：翻譯在上、原文在上或只看翻譯，還沒說完的那一句也會先翻。用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來。第一次錄外語會議時拾音會問你要不要翻；錄音按鈕旁箭頭的選單、設定 → 轉錄的「翻譯」也可以開關。"))
+                GuideBullet(String(localized: "按錄音畫面的「字幕」（⌃⌥⌘T）打開浮動的字幕視窗，顯示最新幾句（或翻譯）。全螢幕開 Zoom、Meet 時也看得到，可以拖、拉大小，滑過時可以調字的大小；分享畫面時別人看不到。"))
+                GuideBullet(String(localized: "錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、⇧⌘M 或在其他 app 裡按 ⌃⌥⌘M，只暫停拾音的麥克風，電腦聲音照錄；暫停中選單列是斜線的麥克風，逐字稿會標出暫停的時段。"))
             }
 
             GuideSection(title: String(localized: "找會議、播放")) {
@@ -108,21 +116,24 @@ struct GuideView: View {
 
             GuideSection(title: String(localized: "設定（⌘,）")) {
                 GuideBullet(String(localized: "「整理工具」：選 Claude、Codex、Antigravity（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。"))
-                GuideBullet(String(localized: "「錄音」「轉錄」：錄音來源和麥克風、線上會議的提醒和快捷鍵；會議語言、正式轉錄的引擎、要不要即時逐字稿和說話者辨識（轉錄模型在「模型與空間」下載）。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）。「說話者辨識的模型」可以選 Nemotron-3（實驗性，英文會議分得比較準，最多分 8 人）。"))
+                GuideBullet(String(localized: "「錄音」「轉錄」：錄音來源和麥克風、線上會議的提醒和快捷鍵；會議語言、正式轉錄的引擎、要不要即時逐字稿和說話者辨識（轉錄模型在「模型與空間」下載）。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）。「說話者辨識的模型」可以選 Nemotron-3（實驗性，英文會議分得比較準，最多分 8 人）。錄「麥克風＋電腦聲音」時，「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。"))
                 GuideBullet(String(localized: "「說話者」：拾音認識的人和他們的聲紋，可以改名、刪除，或關掉記住聲音的功能。"))
                 // 詞彙表放在側欄（design §103、R129.3）
-                GuideBullet(String(localized: "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大；可以分群組、搜尋、匯入匯出。設定的「詞彙表」頁有「打開詞彙表」。"))
+                GuideBullet(String(localized: "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Return 加入（可以一次貼上好幾個）；點一下選、⌘ 或 ⇧ 點選好幾個一起加到群組或刪除，雙擊直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。設定的「詞彙表」頁有「打開詞彙表」。"))
                 GuideBullet(String(localized: "「檢查與更新」：檢查更新（有新版時拾音會詢問，同意後自動下載、驗證並重新打開；也可以從「拾音」選單選「檢查更新…」）、環境檢查；錄音和模型佔用的空間在「模型與空間」。"))
                 // 分享畫面時藏起拾音的視窗（design §53、R77.2）
                 GuideBullet(String(localized: "「一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。"))
                 if EnterpriseServer.shared.hasAccount {
                     GuideBullet(String(localized: "「帳號」：登入的拾音雲端或公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」或「拾音雲端」就用那邊的模型。"))
+                } else if !CloudService.isAvailable {
+                    // 雲端還沒開放（R136.8）：帳號只能登入公司的伺服器
+                    GuideBullet(String(localized: "「帳號」：輸入公司給的網址，登入公司架好的拾音伺服器，就能用公司的伺服器轉錄、整理、分享會議（拾音雲端即將推出）。不登入也能用所有本機的功能。"))
                 }
             }
 
             GuideSection(title: String(localized: "資料與隱私")) {
                 GuideBullet(String(localized: "錄音、逐字稿和會議紀錄都只存在這台 Mac 上（~/Library/Application Support/Shiyin），不會被 iCloud 同步。"))
-                GuideBullet(String(localized: "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。"))
+                GuideBullet(String(localized: "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。翻譯用 macOS 內建的翻譯，也在這台 Mac 上。"))
                 GuideBullet(String(localized: "整理、回答待確認、提問、猜說話者時，會把逐字稿文字、你的筆記、加入的文件讀出來的文字和詞彙表送到你選的整理工具，錄音檔和文件的原始檔不會送出。選「不整理」就完全離線。"))
                 GuideBullet(String(localized: "聲紋（說話者的聲音特徵，一組數字，不是錄音）只存在這台 Mac，不會放進匯出的 .shiyin 封包。"))
                 GuideBullet(String(localized: "API key 存在 macOS 鑰匙圈，不會寫進任何檔案。"))
@@ -130,7 +141,7 @@ struct GuideView: View {
                 if EnterpriseServer.shared.kind == .cloud {
                     GuideBullet(String(localized: "登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄，轉完就刪；選拾音雲端整理時，逐字稿送到拾音雲端整理。說話者在這台 Mac 辨識，聲紋不會上傳。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。"))
                 } else if EnterpriseServer.shared.hasAccount {
-                    GuideBullet(String(localized: "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。"))
+                    GuideBullet(String(localized: "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。"))
                 }
                 // 匿名使用統計（design §30.5）：有統計網址的版本才寫
                 if UsageStats.isOffered {
@@ -156,6 +167,9 @@ struct GuideView: View {
                     shortcut("⇧⌘P", String(localized: "暫停或繼續錄音"))
                     shortcut("⌘B", String(localized: "錄音中標記重點"))
                     shortcut("⌃⌥⌘B", String(localized: "錄音中在其他 app 裡也能標記重點"))
+                    shortcut("⇧⌘S / ⌃⌥⌘S", String(localized: "錄音中截圖（⌃⌥⌘S 在其他 app 裡也能按）"))
+                    shortcut("⇧⌘M / ⌃⌥⌘M", String(localized: "錄音中暫停或繼續錄麥克風（⌃⌥⌘M 在其他 app 裡也能按）"))
+                    shortcut("⌃⌥⌘T", String(localized: "錄音中打開或收起字幕視窗"))
                     shortcut("⌘O", String(localized: "匯入"))
                     shortcut("⌘E", String(localized: "匯出"))
                     shortcut(String(localized: "空白鍵"), String(localized: "播放或暫停"))

@@ -1548,6 +1548,23 @@
         }
       }
     },
+    "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The live transcript, transcription and speaker recognition all run on this PC without the internet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时逐字稿、正式转录、说话者识别都在本地进行，不需要网络。"
+          }
+        }
+      }
+    },
     "即時逐字稿和快速辨識用，約 240 MB。": {
       "extractionState": "manual",
       "localizations": {
@@ -2478,6 +2495,23 @@
         }
       }
     },
+    "按「截圖」（Ctrl+Shift+S，在其他 app 裡按 Ctrl+Alt+Shift+S）截下螢幕，例如正在分享的簡報；畫面會夾在逐字稿裡，整理時一起參考。錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、Ctrl+Shift+M 或在其他 app 裡按 Ctrl+Alt+Shift+M，只暫停拾音的麥克風，電腦聲音照錄；暫停中系統匣是斜線的麥克風，逐字稿會標出暫停的時段。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Screenshot (Ctrl+Shift+S, or Ctrl+Alt+Shift+S from any app) to capture the screen, such as slides being shared. The image goes into the transcript and is used when the notes are written. When recording “Microphone + computer audio”, if you're on speakers or have muted yourself in the meeting app, click the microphone icon, press Ctrl+Shift+M, or press Ctrl+Alt+Shift+M from any app to pause only Shiyin's microphone; computer audio keeps recording. While paused, the system tray shows a crossed-out microphone, and the transcript marks the paused stretch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按“截图”（Ctrl+Shift+S，在其他 app 里按 Ctrl+Alt+Shift+S）截下屏幕，例如正在分享的演示文稿；画面会夹在逐字稿里，整理时一起参考。录“麦克风＋电脑声音”时，用扬声器开会或在会议软件按了静音，按麦克风图标、Ctrl+Shift+M 或在其他 app 里按 Ctrl+Alt+Shift+M，只暂停拾音的麦克风，电脑声音照录；暂停中系统托盘是斜线的麦克风，逐字稿会标出暂停的时段。"
+          }
+        }
+      }
+    },
     "按「開始使用」後就可以錄音或匯入了。": {
       "extractionState": "manual",
       "localizations": {
@@ -2559,6 +2593,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "按右上角的“导出”（Ctrl+E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；“整场会议（.shiyin）”可以传给同事，对方双击就能导入（Mac 版也可以）。“导出”旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。"
+          }
+        }
+      }
+    },
+    "按右上角的「匯出」（Ctrl+E）：會議紀錄可以存成 Markdown、PDF、Word，心智圖可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；錄音可以存成 m4a、wav；「整場會議（.shiyin）」可以傳給同事，對方雙擊就能匯入（Mac 版也可以）。「匯出」旁邊的箭頭可以直接複製會議紀錄或心智圖的圖片，貼到 Notion、Slack 或郵件。會議標題旁的「分享」按鈕：登入公司的伺服器時可以傳給同事、建立連結（對方在側欄的「與我分享」匯入，或把網址貼到「匯入」旁箭頭裡的「從連結匯入…」）；沒有的話用「用 email 寄出…」，拾音做好 PDF、Word 或整場會議的附件，打開你的郵件程式的新郵件。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Export (Ctrl+E) at the top right: save meeting notes as Markdown, PDF or Word, and the mind map as PNG, PDF or SVG; the transcript as txt, srt, vtt or Word; the recording as m4a or wav. Send “Whole meeting (.shiyin)” to a colleague, who can double-click it to import (on Mac too). The arrow next to Export copies the notes, or the mind map as an image, so you can paste them straight into Notion, Slack or email. The Share button next to the meeting title: when you're signed in to your company's server, send the meeting to colleagues or create a link (they import it under Shared with Me in the sidebar, or paste the link into Import from Link… in the arrow next to Import). Otherwise, use Send by Email… and Shiyin attaches the notes as PDF or Word, or the whole meeting, to a new email in your email program."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按右上角的“导出”（Ctrl+E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；“整场会议（.shiyin）”可以传给同事，对方双击就能导入（Mac 版也可以）。“导出”旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的“分享”按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧边栏的“与我分享”导入，或把网址贴到“导入”旁箭头里的“从链接导入…”）；没有的话用“用 email 寄出…”，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件程序的新邮件。"
           }
         }
       }
@@ -3430,6 +3481,23 @@
         }
       }
     },
+    "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄和辨識說話者，不經過其他雲端服務，轉完就刪，聲紋不存在伺服器；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you’re signed in to your company’s enterprise server: recordings are uploaded to your company’s own server for transcription and speaker identification, without passing through any other cloud service, and deleted once transcribed; voiceprints are not stored on the server. With the “Company” summarizer, the transcript goes to your company’s server and is summarized by the model your company chose (one in its own data center, or an AI service it uses). The company’s admin console shows only usage numbers (minutes, counts), never meeting content. Meetings you share stay on your company’s server until you stop sharing or they expire."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录公司的企业服务器时：录音会上传到公司自己的服务器转录和识别说话者，不经过其他云端服务，转完就删，声纹不存在服务器；选“公司”整理时，逐字稿送到公司的服务器，由公司选的模型整理（公司机房里的模型，或公司接的 AI 服务）。公司的后台只看得到用量的数字（几分钟、几次），看不到会议内容。你分享的会议存在公司的服务器，直到你停止分享或到期。"
+          }
+        }
+      }
+    },
     "登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄和辨識說話者，轉完就刪，聲紋不存在伺服器；選拾音雲端整理時，逐字稿送到拾音雲端整理。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。": {
       "extractionState": "manual",
       "localizations": {
@@ -3782,6 +3850,23 @@
         }
       }
     },
+    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Enter 加入（可以一次貼上好幾個）；點一下選、Ctrl 或 Shift 點選好幾個一起加到群組或刪除，按兩下或 F2 直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。錄「麥克風＋電腦聲音」時，設定的「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。設定的「詞彙表」頁有「打開詞彙表」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. Type in the box at the top to find a term, and press Enter to add it if it isn't there (you can paste several at once). Click to select, Ctrl- or Shift-click to select several and add them to a group or delete them, and double-click or press F2 to edit; import and export are in the ⋯ at the top right. Transcription puts the terms related to each meeting first. When recording “Microphone + computer audio”, the “Remove speaker echo before transcribing” setting removes the other side's voice that the microphone picked up. The Glossary page in Settings has an Open Glossary button."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。在上面的框打字就能找，没有的词按 Enter 加入（可以一次粘贴好几个）；点一下选、Ctrl 或 Shift 点击好几个一起加到群组或删除，按两下或 F2 直接改；导入导出在右上角的“⋯”。转录时会先放跟这场会议有关的词。录“麦克风＋电脑声音”时，设置的“转录前消除扬声器的回音”会先扣掉麦克风录到的对方声音。设置的“词汇表”页有“打开词汇表”。"
+          }
+        }
+      }
+    },
     "說話者分得太少（人多、吵雜、手機放在桌上遠距收音）時，從「更多 → 重新處理」選「重新辨識說話者…」，告訴拾音大約幾個人。": {
       "extractionState": "manual",
       "localizations": {
@@ -4050,6 +4135,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "转录完会自动整理。“摘要”有重点、决议、待办和未决问题；“详细”依议题分段；每一条后面的时间点点一下，就从录音那里开始播放。模板菜单可以换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，回答会附上时间点；侧边栏上方的提问按钮可以一次问所有会议。"
+          }
+        }
+      }
+    },
+    "轉錄完會自動整理。「紀錄」分頁由上而下是摘要、決議、待辦、未決問題和依議題分段的討論；每一條後面的時間點點一下，就從錄音那裡開始播放。上方的「條列｜心智圖」可以把紀錄畫成心智圖，一眼看出有哪些議題。範本選單可以換成一對一、訪談、課堂／演講、腦力激盪等格式，換完從「更多 → 重新處理」選「重新整理會議紀錄」。想找某件事，可以在「提問」分頁直接問，回答先給結論，再條列重點，每一點後面的編號點了就從錄音那裡播放；側欄上方的提問按鈕可以一次問所有會議，問「上週決定了什麼」也會照日期找。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Notes are generated automatically after transcription. The Notes tab runs top to bottom: summary, decisions, action items, open questions, then the discussion by topic; click the timestamp after any line to play the recording from there. Switch “List | Mind map” at the top to draw the notes as a mind map and see every topic at a glance. The template menu switches to formats such as one-on-one, interview, lecture or brainstorming; after changing it, choose More → Reprocess → Regenerate Notes. To find something, ask directly on the Ask tab. The answer starts with the conclusion, then lists the key points; click the number after a point to play the recording from there. The Ask button at the top of the sidebar searches every meeting at once, and questions like “What did we decide last week?” search by date."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录完会自动整理。“记录”标签页由上而下是摘要、决议、待办、未决问题和依议题分段的讨论；每一条后面的时间点点一下，就从录音那里开始播放。上方的“条列｜心智图”可以把记录画成心智图，一眼看出有哪些议题。模板菜单可以换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多 → 重新处理”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，回答先给结论，再条列重点，每一点后面的编号点了就从录音那里播放；侧边栏上方的提问按钮可以一次问所有会议，问“上周决定了什么”也会照日期找。"
           }
         }
       }
@@ -4836,6 +4938,23 @@
         }
       }
     },
+    "錄音中截圖（Ctrl+Alt+Shift+S 在其他 app 裡也能按）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a screenshot while recording (Ctrl+Alt+Shift+S works from any app)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中截图（Ctrl+Alt+Shift+S 在其他 app 里也能按）"
+          }
+        }
+      }
+    },
     "錄音中按 Ctrl+Alt+Shift+B 標記重點（在其他 app 裡也能用）": {
       "extractionState": "manual",
       "localizations": {
@@ -4866,6 +4985,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音中按 Ctrl+Alt+Shift+M 暂停或继续录麦克风（在其他 app 里也能用）"
+          }
+        }
+      }
+    },
+    "錄音中暫停或繼續錄麥克風（Ctrl+Alt+Shift+M 在其他 app 裡也能按）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause or resume the microphone while recording (Ctrl+Alt+Shift+M works from any app)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中暂停或继续录麦克风（Ctrl+Alt+Shift+M 在其他 app 里也能按）"
           }
         }
       }

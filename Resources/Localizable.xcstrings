@@ -3080,6 +3080,23 @@
         }
       }
     },
+    "「帳號」：輸入公司給的網址，登入公司架好的拾音伺服器，就能用公司的伺服器轉錄、整理、分享會議（拾音雲端即將推出）。不登入也能用所有本機的功能。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“账号”：输入公司给的网址，登录公司架好的拾音服务器，就能用公司的服务器转录、整理、分享会议（拾音云端即将推出）。不登录也能用所有本地的功能。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Account: enter the address your company gave you to sign in to its Shiyin server, then transcribe, summarize and share meetings through it (Shiyin Cloud is coming soon). Everything on this Mac works without signing in."
+          }
+        }
+      }
+    },
     "「整理工具」：選 Claude、Codex、Antigravity（需要先安裝並登入對應的 CLI），或填 Anthropic、OpenAI 的 API key。覺得整理太慢，可以在「模型」填比較快的模型，例如 sonnet。「範本」那一頁內建五種；也可以複製一份來改，或自己新增段落與指示。": {
       "extractionState": "manual",
       "localizations": {
@@ -3131,19 +3148,19 @@
         }
       }
     },
-    "「錄音」「轉錄」：錄音來源和麥克風、線上會議的提醒和快捷鍵；會議語言、正式轉錄的引擎、要不要即時逐字稿和說話者辨識（轉錄模型在「模型與空間」下載）。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）。「說話者辨識的模型」可以選 Nemotron-3（實驗性，英文會議分得比較準，最多分 8 人）。": {
+    "「錄音」「轉錄」：錄音來源和麥克風、線上會議的提醒和快捷鍵；會議語言、正式轉錄的引擎、要不要即時逐字稿和說話者辨識（轉錄模型在「模型與空間」下載）。「正式轉錄」可以選 Breeze ASR 25（建議，聯發科的台灣模型，會參考詞彙表）、Qwen3-ASR（阿里巴巴開源，多人會議漏字少，全程本機）或 macOS 內建（不用下載模型、速度快，但英文專有名詞比較容易錯）。「說話者辨識的模型」可以選 Nemotron-3（實驗性，英文會議分得比較準，最多分 8 人）。錄「麥克風＋電腦聲音」時，「轉錄前消除喇叭的回音」會先扣掉麥克風錄到的對方聲音。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recording and Transcription: audio source and microphone, online-meeting alerts and shortcuts; meeting language, the final-transcription engine, live transcript and speaker identification (download transcription models under Models & Storage). Final transcription can use Breeze ASR 25 (recommended; MediaTek's Taiwanese model, uses your glossary), Qwen3-ASR (open-sourced by Alibaba; drops fewer words in multi-speaker meetings, runs entirely on this Mac), or the macOS built-in recognizer (no model download and fast, but English terms are more often wrong). Speaker recognition model can be set to Nemotron-3 (experimental; tells speakers apart more accurately in English meetings, up to 8 people)."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "“录音”“转录”：录音来源和麦克风、线上会议的提醒和快捷键；会议语言、正式转录的引擎、要不要实时逐字稿和说话者识别（转录模型在“模型与空间”下载）。“正式转录”可以选 Breeze ASR 25（建议，联发科的台湾模型，会参考词汇表）、Qwen3-ASR（阿里巴巴开源，多人会议漏字少，全程本地）或 macOS 内建（不用下载模型、速度快，但英文专有名词比较容易错）。“说话者识别的模型”可以选 Nemotron-3（实验性，英文会议分得比较准，最多分 8 人）。"
+            "value": "“录音”“转录”：录音来源和麦克风、线上会议的提醒和快捷键；会议语言、正式转录的引擎、要不要实时逐字稿和说话者识别（转录模型在“模型与空间”下载）。“正式转录”可以选 Breeze ASR 25（建议，联发科的台湾模型，会参考词汇表）、Qwen3-ASR（阿里巴巴开源，多人会议漏字少，全程本地）或 macOS 内建（不用下载模型、速度快，但英文专有名词比较容易错）。“说话者识别的模型”可以选 Nemotron-3（实验性，英文会议分得比较准，最多分 8 人）。录“麦克风＋电脑声音”时，“转录前消除扬声器的回音”会先扣掉麦克风录到的对方声音。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording and Transcription: audio source and microphone, online-meeting alerts and shortcuts; meeting language, the final-transcription engine, live transcript and speaker identification (download transcription models under Models & Storage). Final transcription can use Breeze ASR 25 (recommended; MediaTek's Taiwanese model, uses your glossary), Qwen3-ASR (open-sourced by Alibaba; drops fewer words in multi-speaker meetings, runs entirely on this Mac), or the macOS built-in recognizer (no model download and fast, but English terms are more often wrong). Speaker recognition model can be set to Nemotron-3 (experimental; tells speakers apart more accurately in English meetings, up to 8 people). When recording “Microphone + computer audio”, “Remove speaker echo before transcribing” removes the other side's voice that the microphone picked up."
           }
         }
       }
@@ -8373,19 +8390,19 @@
         }
       }
     },
-    "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。": {
+    "即時逐字稿、正式轉錄、說話者辨識都在本機進行，不需要網路。翻譯用 macOS 內建的翻譯，也在這台 Mac 上。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The live transcript, transcription and speaker recognition all run on this Mac without the internet."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "实时逐字稿、正式转录、说话者识别都在本地进行，不需要网络。"
+            "value": "实时逐字稿、正式转录、说话者识别都在本地进行，不需要网络。翻译用 macOS 内建的翻译，也在这台 Mac 上。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The live transcript, transcription and speaker recognition all run on this Mac without the internet. Translation uses macOS's built-in translation, also on this Mac."
           }
         }
       }
@@ -15593,6 +15610,23 @@
         }
       }
     },
+    "按「截圖」（⇧⌘S，在其他 app 裡按 ⌃⌥⌘S）截下游標所在的螢幕，例如正在分享的簡報；畫面會夾在逐字稿裡，整理時一起參考。也可以把圖片拖進錄音畫面。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按“截图”（⇧⌘S，在其他 app 里按 ⌃⌥⌘S）截下光标所在的屏幕，例如正在分享的演示文稿；画面会夹在逐字稿里，整理时一起参考。也可以把图片拖进录音画面。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Screenshot (⇧⌘S, or ⌃⌥⌘S from any app) to capture the screen under the pointer, such as slides being shared. The image goes into the transcript and is used when the notes are written. You can also drag images onto the recording screen."
+          }
+        }
+      }
+    },
     "按「錄音」開始，或把錄音檔拖進來。": {
       "extractionState": "manual",
       "localizations": {
@@ -15661,19 +15695,19 @@
         }
       }
     },
-    "按右上角的「匯出」（⌘E）：會議紀錄可以存成 Markdown、PDF、Word，心智圖可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；錄音可以存成 m4a、wav；「整場會議（.shiyin）」可以傳給同事，對方雙擊就能匯入。「匯出」旁邊的箭頭可以直接複製會議紀錄或心智圖的圖片，貼到 Notion、Slack 或郵件。": {
+    "按右上角的「匯出」（⌘E）：會議紀錄可以存成 Markdown、PDF、Word，心智圖可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；錄音可以存成 m4a、wav；「整場會議（.shiyin）」可以傳給同事，對方雙擊就能匯入。「匯出」旁邊的箭頭可以直接複製會議紀錄或心智圖的圖片，貼到 Notion、Slack 或郵件。會議標題旁的「分享」按鈕：登入公司的伺服器時可以傳給同事、建立連結（對方在側欄的「與我分享」匯入，或把網址貼到「匯入」旁箭頭裡的「從連結匯入…」）；沒有的話用「用 email 寄出…」，拾音做好 PDF、Word 或整場會議的附件，打開你的郵件 app 的新郵件。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click “Export” (⌘E) at the top right: save meeting notes as Markdown, PDF or Word, and the mind map as PNG, PDF or SVG; the transcript as txt, srt, vtt or Word; the recording as m4a or wav. Send “Whole meeting (.shiyin)” to a colleague, who can double-click it to import. The arrow next to “Export” copies the notes, or the mind map as an image, so you can paste them straight into Notion, Slack or email."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按右上角的“导出”（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；“整场会议（.shiyin）”可以传给同事，对方双击就能导入。“导出”旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。"
+            "value": "按右上角的“导出”（⌘E）：会议记录可以存成 Markdown、PDF、Word，心智图可以存成 PNG、PDF、SVG；逐字稿可以存成 txt、srt、vtt、Word；录音可以存成 m4a、wav；“整场会议（.shiyin）”可以传给同事，对方双击就能导入。“导出”旁边的箭头可以直接复制会议记录或心智图的图片，贴到 Notion、Slack 或邮件。会议标题旁的“分享”按钮：登录公司的服务器时可以传给同事、建立链接（对方在侧边栏的“与我分享”导入，或把网址贴到“导入”旁箭头里的“从链接导入…”）；没有的话用“用 email 寄出…”，拾音做好 PDF、Word 或整场会议的附件，打开你的邮件 app 的新邮件。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click “Export” (⌘E) at the top right: save meeting notes as Markdown, PDF or Word, and the mind map as PNG, PDF or SVG; the transcript as txt, srt, vtt or Word; the recording as m4a or wav. Send “Whole meeting (.shiyin)” to a colleague, who can double-click it to import. The arrow next to “Export” copies the notes, or the mind map as an image, so you can paste them straight into Notion, Slack or email. The Share button next to the meeting title: when you're signed in to your company's server, send the meeting to colleagues or create a link (they import it under Shared with Me in the sidebar, or paste the link into Import from Link… in the arrow next to Import). Otherwise, use Send by Email… and Shiyin attaches the notes as PDF or Word, or the whole meeting, to a new email in your email app."
           }
         }
       }
@@ -15691,6 +15725,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "按工具栏的“录音”（⌘R）开始录；点按钮旁的箭头可以选录音来源和麦克风，线上会议请选“麦克风＋电脑声音（线上会议）”，对方的声音也会录进来。录音画面的音量条旁写着正在用哪一支麦克风，点一下可以换；蓝牙耳机连着时，系统可能自动改用耳机的麦克风，现场会议记得换成这台 Mac 的麦克风。已经有录音文件的话，拖进窗口、按“导入”（⌘O），或拖到 Dock 上的拾音图标都可以。"
+          }
+        }
+      }
+    },
+    "按錄音畫面的「字幕」（⌃⌥⌘T）打開浮動的字幕視窗，顯示最新幾句（或翻譯）。全螢幕開 Zoom、Meet 時也看得到，可以拖、拉大小，滑過時可以調字的大小；分享畫面時別人看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按录音画面的“字幕”（⌃⌥⌘T）打开浮动的字幕窗口，显示最新几句（或翻译）。全屏开 Zoom、Meet 时也看得到，可以拖、拉大小，滑过时可以调字的大小；分享画面时别人看不到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click Captions (⌃⌥⌘T) on the recording screen for a floating captions window with the latest lines (or their translation). You can see it even over a full-screen Zoom or Meet, drag and resize it, and change the text size when you hover over it. People can't see it when you share your screen."
           }
         }
       }
@@ -23103,19 +23154,19 @@
         }
       }
     },
-    "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。": {
+    "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "When you’re signed in to your company’s enterprise server: recordings are uploaded to your company’s own server for transcription, without passing through any other cloud service, and deleted once transcribed. With the “Company” summarizer, the transcript goes to your company’s server and is summarized by the model your company chose (one in its own data center, or an AI service it uses). Speakers are identified on this Mac, and voiceprints are never uploaded. The company’s admin console shows only usage numbers (minutes, counts), never meeting content."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "登录公司的企业服务器时：录音会上传到公司自己的服务器转录，不经过其他云端服务，转完就删；选“公司”整理时，逐字稿送到公司的服务器，由公司选的模型整理（公司机房里的模型，或公司接的 AI 服务）。说话者在这台 Mac 识别，声纹不会上传。公司的后台只看得到用量的数字（几分钟、几次），看不到会议内容。"
+            "value": "登录公司的企业服务器时：录音会上传到公司自己的服务器转录，不经过其他云端服务，转完就删；选“公司”整理时，逐字稿送到公司的服务器，由公司选的模型整理（公司机房里的模型，或公司接的 AI 服务）。说话者在这台 Mac 识别，声纹不会上传。公司的后台只看得到用量的数字（几分钟、几次），看不到会议内容。你分享的会议存在公司的服务器，直到你停止分享或到期。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you’re signed in to your company’s enterprise server: recordings are uploaded to your company’s own server for transcription, without passing through any other cloud service, and deleted once transcribed. With the “Company” summarizer, the transcript goes to your company’s server and is summarized by the model your company chose (one in its own data center, or an AI service it uses). Speakers are identified on this Mac, and voiceprints are never uploaded. The company’s admin console shows only usage numbers (minutes, counts), never meeting content. Meetings you share stay on your company’s server until you stop sharing or they expire."
           }
         }
       }
@@ -25546,6 +25597,23 @@
         }
       }
     },
+    "英文、日文、韓文會議時，用即時逐字稿上方的「翻譯」選單翻成中文：翻譯在上、原文在上或只看翻譯，還沒說完的那一句也會先翻。用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來。第一次錄外語會議時拾音會問你要不要翻；錄音按鈕旁箭頭的選單、設定 → 轉錄的「翻譯」也可以開關。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "英文、日文、韩文会议时，用实时逐字稿上方的“翻译”菜单翻成中文：翻译在上、原文在上或只看翻译，还没说完的那一句也会先翻。用 macOS 内建的翻译，在这台 Mac 上翻，不会存起来。第一次录外语会议时拾音会问你要不要翻；录音按钮旁箭头的菜单、设置 → 转录的“翻译”也可以开关。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When the meeting is in a different language from the app, use the Translate menu above the live transcript: translation first, original first or translation only, and the sentence still being spoken is translated too. It uses macOS's built-in translation on this Mac and isn't saved. Shiyin asks the first time you record a meeting in another language; you can also turn it on or off from the menu in the arrow next to Record, or under Settings → Transcription → Translation."
+          }
+        }
+      }
+    },
     "草稿": {
       "extractionState": "manual",
       "localizations": {
@@ -26357,19 +26425,19 @@
         }
       }
     },
-    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大；可以分群組、搜尋、匯入匯出。設定的「詞彙表」頁有「打開詞彙表」。": {
+    "詞彙表在主視窗側欄的「詞彙」：加入系統名、產品名、人名的正確寫法，這對專有名詞的正確率影響很大。在上面的框打字就能找，沒有的詞按 Return 加入（可以一次貼上好幾個）；點一下選、⌘ 或 ⇧ 點選好幾個一起加到群組或刪除，雙擊直接改；匯入匯出在右上角的「⋯」。轉錄時會先放跟這場會議有關的詞。設定的「詞彙表」頁有「打開詞彙表」。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大；可以分群组、搜索、导入导出。设置的“词汇表”页有“打开词汇表”。"
+            "value": "词汇表在主窗口侧边栏的“词汇”：加入系统名、产品名、人名的正确写法，这对专有名词的正确率影响很大。在上面的框打字就能找，没有的词按 Return 加入（可以一次粘贴好几个）；点一下选、⌘ 或 ⇧ 点击好几个一起加到群组或删除，双击直接改；导入导出在右上角的“⋯”。转录时会先放跟这场会议有关的词。设置的“词汇表”页有“打开词汇表”。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. You can group, search, import and export terms. The Glossary page in Settings has an Open Glossary button."
+            "value": "The glossary is under Glossary in the main window's sidebar: add the correct spelling of system names, product names and people's names, which greatly improves proper-noun accuracy. Type in the box at the top to find a term, and press Return to add it if it isn't there (you can paste several at once). Click to select, ⌘- or ⇧-click to select several and add them to a group or delete them, and double-click to edit; import and export are in the ⋯ at the top right. Transcription puts the terms related to each meeting first. The Glossary page in Settings has an Open Glossary button."
           }
         }
       }
@@ -27593,19 +27661,19 @@
         }
       }
     },
-    "轉錄完會自動整理。「紀錄」分頁由上而下是摘要、決議、待辦、未決問題和依議題分段的討論；每一條後面的時間點點一下，就從錄音那裡開始播放。上方的「條列｜心智圖」可以把紀錄畫成心智圖，一眼看出有哪些議題。會議標題下方右邊的選單（寫著「一般會議・中文」這類）可以把範本換成一對一、訪談、課堂／演講、腦力激盪等格式，換完從「更多 → 重新處理」選「重新整理會議紀錄」。想找某件事，可以在「提問」分頁直接問，例如「預算最後決定多少？」，回答會附上時間點；工具列的「提問」可以一次問所有會議。": {
+    "轉錄完會自動整理。「紀錄」分頁由上而下是摘要、決議、待辦、未決問題和依議題分段的討論；每一條後面的時間點點一下，就從錄音那裡開始播放。上方的「條列｜心智圖」可以把紀錄畫成心智圖，一眼看出有哪些議題。會議標題下方右邊的選單（寫著「一般會議・中文」這類）可以把範本換成一對一、訪談、課堂／演講、腦力激盪等格式，換完從「更多 → 重新處理」選「重新整理會議紀錄」。想找某件事，可以在「提問」分頁直接問，例如「預算最後決定多少？」，回答先給結論，再條列重點，每一點後面的編號點了就從錄音那裡播放；工具列的「提問」可以一次問所有會議，問「上週決定了什麼」也會照日期找。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "转录完会自动整理。“记录”标签页由上而下是摘要、决议、待办、未决问题和依议题分段的讨论；每一条后面的时间点点一下，就从录音那里开始播放。上方的“条列｜心智图”可以把记录画成心智图，一眼看出有哪些议题。会议标题下方右边的菜单（写着“一般会议・中文”这类）可以把模板换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多 → 重新处理”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，例如“预算最后决定多少？”，回答会附上时间点；工具栏的“提问”可以一次问所有会议。"
+            "value": "转录完会自动整理。“记录”标签页由上而下是摘要、决议、待办、未决问题和依议题分段的讨论；每一条后面的时间点点一下，就从录音那里开始播放。上方的“条列｜心智图”可以把记录画成心智图，一眼看出有哪些议题。会议标题下方右边的菜单（写着“一般会议・中文”这类）可以把模板换成一对一、访谈、课堂／演讲、脑力激荡等格式，换完从“更多 → 重新处理”选“重新整理会议记录”。想找某件事，可以在“提问”标签页直接问，例如“预算最后决定多少？”，回答先给结论，再条列重点，每一点后面的编号点了就从录音那里播放；工具栏的“提问”可以一次问所有会议，问“上周决定了什么”也会照日期找。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notes are generated automatically after transcription. The Notes tab runs top to bottom: summary, decisions, action items, open questions, then the discussion by topic; click the timestamp after any line to play the recording from there. Switch “List | Mind map” at the top to draw the notes as a mind map and see every topic at a glance. The menu on the right below the meeting title (it reads something like “General meeting・English”) switches the template to formats such as one-on-one, interview, lecture or brainstorming; after changing it, choose More → Reprocess → Regenerate Notes. To find something, ask directly on the Ask tab, for example “What was the final budget?”; answers include timestamps. The Ask button in the toolbar searches every meeting at once."
+            "value": "Notes are generated automatically after transcription. The Notes tab runs top to bottom: summary, decisions, action items, open questions, then the discussion by topic; click the timestamp after any line to play the recording from there. Switch “List | Mind map” at the top to draw the notes as a mind map and see every topic at a glance. The menu on the right below the meeting title (it reads something like “General meeting・English”) switches the template to formats such as one-on-one, interview, lecture or brainstorming; after changing it, choose More → Reprocess → Regenerate Notes. To find something, ask directly on the Ask tab, for example “What was the final budget?”. The answer starts with the conclusion, then lists the key points; click the number after a point to play the recording from there. The Ask button in the toolbar searches every meeting at once, and questions like “What did we decide last week?” search by date."
           }
         }
       }
@@ -31082,6 +31150,23 @@
         }
       }
     },
+    "錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、⇧⌘M 或在其他 app 裡按 ⌃⌥⌘M，只暫停拾音的麥克風，電腦聲音照錄；暫停中選單列是斜線的麥克風，逐字稿會標出暫停的時段。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录“麦克风＋电脑声音”时，用扬声器开会或在会议软件按了静音，按麦克风图标、⇧⌘M 或在其他 app 里按 ⌃⌥⌘M，只暂停拾音的麦克风，电脑声音照录；暂停中菜单栏是斜线的麦克风，逐字稿会标出暂停的时段。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When recording “Microphone + computer audio”, if you're on speakers or have muted yourself in the meeting app, click the microphone icon, press ⇧⌘M, or press ⌃⌥⌘M from any app to pause only Shiyin's microphone; computer audio keeps recording. While paused, the menu bar shows a crossed-out microphone, and the transcript marks the paused stretch."
+          }
+        }
+      }
+    },
     "錄「麥克風＋電腦聲音」時，用喇叭開會的話麥克風也會收到對方的聲音。轉錄前先拿電腦聲音把這些回音扣掉，對方說的話比較不會聽錯；戴耳機、沒有回音時不會改動。錄音檔保留原本的聲音。": {
       "extractionState": "manual",
       "localizations": {
@@ -31490,6 +31575,40 @@
         }
       }
     },
+    "錄音中截圖（⌃⌥⌘S 在其他 app 裡也能按）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中截图（⌃⌥⌘S 在其他 app 里也能按）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take a screenshot while recording (⌃⌥⌘S works from any app)"
+          }
+        }
+      }
+    },
+    "錄音中打開或收起字幕視窗": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中打开或收起字幕窗口"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show or hide the captions window while recording"
+          }
+        }
+      }
+    },
     "錄音中按 %@ 截圖（在其他 app 裡也能用）": {
       "extractionState": "manual",
       "localizations": {
@@ -31558,6 +31677,23 @@
         }
       }
     },
+    "錄音中暫停或繼續錄麥克風（⌃⌥⌘M 在其他 app 裡也能按）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中暂停或继续录麦克风（⌃⌥⌘M 在其他 app 里也能按）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pause or resume the microphone while recording (⌃⌥⌘M works from any app)"
+          }
+        }
+      }
+    },
     "錄音中標記重點": {
       "extractionState": "manual",
       "localizations": {
@@ -31575,19 +31711,19 @@
         }
       }
     },
-    "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間（錄完在逐字稿分頁頂部的「我的筆記」還能改）。重要的地方按「標記重點」（⌘B），在其他 app 裡也可以按 ⌃⌥⌘B。需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。英文、日文、韓文會議時，即時逐字稿上方可以打開「翻譯成中文」，每一句下面多一行翻譯（用 macOS 內建的翻譯，在這台 Mac 上翻，不會存起來）。": {
+    "錄音中畫面左邊是即時逐字稿，講完幾秒內就會出現；右邊「我的筆記」每換一行會自動記下當時的錄音時間（錄完在逐字稿分頁頂部的「我的筆記」還能改）。重要的地方按「標記重點」（⌘B），在其他 app 裡也可以按 ⌃⌥⌘B。需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。截圖、翻譯、字幕、只暫停麥克風，看下面的「錄音中」。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音中画面左边是实时逐字稿，讲完几秒内就会出现；右边“我的笔记”每换一行会自动记下当时的录音时间（录完在逐字稿标签页顶部的“我的笔记”还能改）。重要的地方按“标记重点”（⌘B），在其他 app 里也可以按 ⌃⌥⌘B。需要中断时按“暂停”（⇧⌘P），暂停的时间不会录进去。英文、日文、韩文会议时，实时逐字稿上方可以打开“翻译成中文”，每一句下面多一行翻译（用 macOS 内建的翻译，在这台 Mac 上翻，不会存起来）。"
+            "value": "录音中画面左边是实时逐字稿，讲完几秒内就会出现；右边“我的笔记”每换一行会自动记下当时的录音时间（录完在逐字稿标签页顶部的“我的笔记”还能改）。重要的地方按“标记重点”（⌘B），在其他 app 里也可以按 ⌃⌥⌘B。需要中断时按“暂停”（⇧⌘P），暂停的时间不会录进去。截图、翻译、字幕、只暂停麦克风，看下面的“录音中”。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "While recording, the live transcript appears on the left within seconds of speech; My notes on the right stamps the recording time on every new line (you can still edit them later under My notes at the top of the Transcript tab). Press Bookmark (⌘B) at important moments, or ⌃⌥⌘B from any app. Press Pause (⇧⌘P) to take a break; paused time is not recorded. When the meeting is in a different language from the app, turn on Translate above the live transcript to add a translation under each line (translated on this Mac with macOS's built-in translation, and not saved)."
+            "value": "While recording, the live transcript appears on the left within seconds of speech; My notes on the right stamps the recording time on every new line (you can still edit them later under My notes at the top of the Transcript tab). Press Bookmark (⌘B) at important moments, or ⌃⌥⌘B from any app. Press Pause (⇧⌘P) to take a break; paused time is not recorded. For screenshots, translation, captions and pausing only the microphone, see While Recording below."
           }
         }
       }
