@@ -4195,6 +4195,20 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 匯出視窗：選會議紀錄、逐字稿的 PDF、Word 時，說明那一行換成「會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。」
 - 標準答案：`watermark` 是 nil 時輸出一字不差（R142.5，dump-golden 不變）。
 
+
+## 115. Mac 的單元測試（2026-12-01 架構審查）
+
+- `Tests/ShiyinTests`（SwiftPM 的 testTarget，XCTest），`@testable import Shiyin`：SwiftPM 可以直接測 executableTarget，不用把程式抽成 library（6 萬行的存取層級、Windows 讀 Mac 原始碼的路徑、`l10n.py`、`build-app.sh` 都不用動）。`swift build`、`build-app.sh` 不建這個 target。
+- 跑法：`swift test --arch arm64 --disable-keychain --scratch-path ~/Library/Caches/ShiyinBuild-test`（自己的 scratch path，不動 app 的建置）。
+- 不碰使用者的資料：每個測試類別繼承 `ShiyinTestCase`，class `setUp` 最先把 `SHIYIN_HOME` 設成暫存資料夾（`Paths.home` 是第一次用到才讀），再確認 `Paths.home` 真的在那裡，不是就直接停。`UserDefaults.standard` 在測試裡是 xctest 的網域，不是 `com.weiwei.shiyin`；DEBUG 的鑰匙圈只在記憶體。
+- 介面語言：測試的主程式是 xctest，沒有拾音的語系，`Bundle.main.preferredLocalizations` 會選到英文。`MeetingLanguage.testInterface`（只在 DEBUG）讓測試固定成繁體中文介面，跟產生標準答案時一樣。
+- 有哪些：
+  - 純函式：時間的格式和解析、字幕檔匯入（含 inf、nan、負的時間，§20.13）、重新連接的節奏（§50.1）、版本比較、移走後改選哪一場（R9.3）、企業伺服器的網址。
+  - 暫存資料庫（`makeDatabase()`，跑完所有 migration）：工作佇列領工作的順序和分線、正常結束不算意外結束、意外結束 2 次標失敗、取消；`meetingRow(id)` 跟整份清單算出來的一樣。
+  - **標準答案的自我比對**（`GoldenTests`）：`GoldenDump.run` 輸出到暫存資料夾，跟 `shared/golden/expected` 逐檔比（`llm/mac-requests.jsonl` 不是它產生的，不比）。Mac 改了提示詞、範本、匯出、migration、轉錄的規則卻沒重跑 dump-golden 時這裡會紅；純搬移的重構（tasks AR4）也靠它確認行為沒變。約 10 秒。
+- CI：`.github/workflows/mac-tests.yml`，推 main、PR 改到 Mac 的程式或標準答案時跑，不擋發布。
+- 之後要加測試的地方列在 tasks AR1。新的純邏輯盡量寫成不讀單例、可以直接傳參數的函式（`nonisolated static`），就能直接測。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
