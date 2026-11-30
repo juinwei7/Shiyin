@@ -377,6 +377,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 - `build-app.sh` 把它放進 `Contents/Resources/`，另外包成 `Credits.html`：系統標準的「關於拾音」視窗會自動顯示，可以捲動。
 - 贊助連結（R13.3）：`Credits.html` 最上面一行是 Ko-fi 的連結（中文「覺得拾音好用的話，可以請我喝杯咖啡。」、英文「Enjoying Shiyin? Buy me a coffee.」），所以分成兩份放在 `zh-Hant.lproj`、`en.lproj`，系統依介面語言挑。`Resources/` 底下不能再放一份：系統找資源時先找沒有分語言的那份。連結用系統的文字元件，點了用預設瀏覽器打開，不在 app 裡開網頁。
 - `make-dmg.sh` 在 DMG 放一份 `Third-Party Licenses.txt`。
+- 拾音自己的授權（R13.4、D226）：`LICENSE` 是 GNU AGPL-3.0 的官方全文（gnu.org 那份，GitHub 會認成 AGPL-3.0）。`build-app.sh` 放一份 `Contents/Resources/License.txt`，`Credits.html` 第二行寫「拾音以 GNU AGPL-3.0 授權發布，不提供任何保證；原始碼在 GitHub」（中、簡、英，連到 `LICENSE` 和 repo；GPL 要求有互動介面的程式顯示這些）；`make-dmg.sh` 在 DMG 放 `License.txt`。Windows：`Shiyin.App.csproj` 把 `LICENSE` 放進安裝資料夾（`License.txt`），「關於拾音」那句改成「拾音是 AGPL-3.0 授權的開源軟體，不提供任何保證，原始碼在 GitHub」。原始碼照 GPL 6(d) 的方式提供：每一版的 tag 在 GitHub，Release 頁就是下載的地方。
 - 更新網址：GitHub 的 repository variable `SHIYIN_UPDATE_URL` 設成 `https://github.com/juinwei7/Shiyin/releases/latest/download/shiyin-update.json`，CI 建置時寫進 app。`releases/latest` 永遠指向最新的 Release，每次發布不用改網址。
 
 ## 13. 從第二版遷移（R10.5）
@@ -4229,3 +4230,4 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 | D223 | 字幕另開一個視窗，不放在錄音島（§106.5） | 放進錄音島：島在螢幕上方正中間、高度跟著瀏海，放兩三行字會擋住選單列和視訊畫面上方的人臉；字幕習慣放在下方，還要能拖到別的地方、調大小 |
 | D224 | 問會議的回答改成結構化的 answer＋points＋citations（§111） | 照舊一段文字、畫面去解析列點：模型的寫法不一定（有時候「1.」、有時候「•」、會議編號的寫法也不同），解析常常出錯，序號也對不上來源；讓模型自己分段、用序號指到來源最穩 |
 | D225 | 用 email 寄出由使用者自己的郵件 app 寄，拾音只做附件、開新郵件（§99.4、R125.11；2026-11-29 使用者選的） | 企業伺服器代寄給外部的人：可以留稽核、管理者管得到，但沒有公司伺服器的人用不到（使用者要的是給沒有公司系統的人）。拾音自己用 SMTP 寄：要使用者填郵件伺服器和密碼，寄出去的信也不在自己郵件 app 的寄件備份裡。`mailto:`：不能帶附件 |
+| D226 | 授權從 MIT 改成 GNU AGPL-3.0（§12.1、R13.4；2026-11-30 使用者要求） | 照舊 MIT：任何人都能拿去改成不開源的產品、包成服務賣；GPL-3.0：別人改了之後只透過網路提供服務（不散布程式）就不用公開，AGPL 連這種情況也要公開。已經發布的 5.5.0（含）以前照舊是 MIT（發出去的授權收不回來）；外部貢獻者的提交是 MIT，可以併進 AGPL 的程式裡 |

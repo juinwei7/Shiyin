@@ -270,7 +270,7 @@ ${table(['步驟', '在哪裡做', '要網路嗎'], [
 
 <h2>資料存在哪裡</h2>
 <p>錄音、逐字稿、會議紀錄和聲紋都存在這台 Mac 的「~/Library/Application Support/Shiyin」裡。刪除的會議會先放進垃圾桶，30 天內可以還原。「輔助說明 → 回報問題…」只會附上版本和環境，不含會議內容。</p>
-<p>拾音是開源的（MIT 授權），原始碼在 <a href="${GITHUB}">GitHub</a>，想確認它有沒有偷偷上傳資料，可以自己看。</p>
+<p>拾音是開源的（AGPL-3.0 授權），原始碼在 <a href="${GITHUB}">GitHub</a>，想確認它有沒有偷偷上傳資料，可以自己看。</p>
 
 <h2>跟雲端服務比</h2>
 <p>雲端服務的好處是手機、網頁都能用，不用自己的電腦轉錄，也比較容易跟同事共用。離線轉錄的代價是要有一台夠力的 Mac（Apple Silicon、8 GB 以上記憶體），轉錄速度看電腦而定。</p>
@@ -316,7 +316,7 @@ ${table(['Step', 'Where', 'Internet?'], [
 
 <h2>Where your data lives</h2>
 <p>Recordings, transcripts, notes and voiceprints are stored in ~/Library/Application Support/Shiyin on your Mac. Deleted meetings go to a trash you can restore from for 30 days. Help → Report a Problem only includes your version and setup, never meeting content.</p>
-<p>Shiyin is open source under the MIT License. The code is on <a href="${GITHUB}">GitHub</a> if you want to check for yourself that nothing is uploaded.</p>
+<p>Shiyin is open source under the GNU AGPL-3.0. The code is on <a href="${GITHUB}">GitHub</a> if you want to check for yourself that nothing is uploaded.</p>
 
 <h2>Compared with cloud services</h2>
 <p>Cloud services work on phones and in the browser, don’t need a powerful computer, and make sharing with colleagues easier. Local transcription needs a capable Mac (Apple Silicon, 8 GB of memory or more), and its speed depends on that Mac.</p>
@@ -366,7 +366,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p class="note">ローカルのモデルで作る議事録の質は、モデルの大きさと Mac のメモリによって変わります。まず 1 回の会議で試してください。</p>
 
 <h2>データの保存場所</h2>
-<p>録音、文字起こし、議事録、声のデータはすべて Mac の「~/Library/Application Support/Shiyin」に保存されます。拾音は MIT ライセンスのオープンソースで、コードは <a href="${GITHUB}">GitHub</a> で確認できます。</p>
+<p>録音、文字起こし、議事録、声のデータはすべて Mac の「~/Library/Application Support/Shiyin」に保存されます。拾音は AGPL-3.0 ライセンスのオープンソースで、コードは <a href="${GITHUB}">GitHub</a> で確認できます。</p>
 `,
       faq: [
         ['料金はかかりますか？', '拾音は無料です。議事録の作成には、手持ちの ChatGPT や Claude のサブスクリプション、または API の利用料がかかります。「Don’t summarize」を選べば費用はかかりません。'],
@@ -484,7 +484,7 @@ ${table(['処理', '場所', 'インターネット'], [
 
 <h2>一覽表</h2>
 ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', '平台'], [
-  ['拾音', '免費，MIT 開源', '你的電腦', '不用', '支援，針對台灣中文夾英文', 'Mac（macOS 26、Apple Silicon）、Windows 11（x64、ARM）'],
+  ['拾音', '免費，AGPL-3.0 開源', '你的電腦', '不用', '支援，針對台灣中文夾英文', 'Mac（macOS 26、Apple Silicon）、Windows 11（x64、ARM）'],
   ['Notta', '免費每月 120 分鐘（每次最多 3 分鐘）；Pro 年繳每月 US$8.17', '雲端', '有，可錄 Zoom、Teams、Meet、Webex', '支援', '網頁、手機、電腦'],
   ['Otter', '免費每月 300 分鐘；Pro 年繳每月 US$8.33', '雲端', '有，會加入 Zoom、Teams、Meet', '支援', '網頁、手機'],
   ['Granola', '免費版只保留 30 天紀錄；Business 每月 US$14', '錄音串流到轉錄服務（Deepgram、AssemblyAI），不保留錄音', '不用', '有多語言支援', '電腦、iOS、Android'],
@@ -525,7 +525,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
         ['拾音真的免費嗎？', '是。拾音免費、開源，沒有帳號也沒有用量限制。只有選擇用 ChatGPT、Claude 訂閱或 API 整理時，會用到你自己的額度。'],
         ['哪一個中文最準？', '我們沒有用同一批錄音測過所有工具，所以不排名次。拾音用的 Breeze ASR 25 在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少約 56%。最準的方法是拿你自己的一場會議試試。'],
         ['可以把其他工具的逐字稿匯進拾音嗎？', '可以匯入 srt、vtt、txt 逐字稿，拾音會照樣整理成會議紀錄。'],
-        ['拾音會一直免費嗎？', '拾音是 MIT 授權的開源專案，原始碼在 GitHub，任何人都可以下載、修改。'],
+        ['拾音會一直免費嗎？', '拾音是 AGPL-3.0 授權的開源專案，原始碼在 GitHub，任何人都可以下載、修改。'],
       ],
     },
     en: {
@@ -539,7 +539,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
 
 <h2>Open-source apps that run locally</h2>
 ${table(['App', 'Price', 'Transcription', 'Speaker identification', 'Notes written by', 'Platforms'], [
-  ['Shiyin', 'Free (MIT)', 'On your computer: Breeze ASR 25, Whisper large-v3-turbo for Japanese and Korean, or Qwen3-ASR for Cantonese', 'Automatic and free; remembers voices across meetings', 'Your Claude or ChatGPT subscription (Claude Code, Codex), an API key, or a local model', 'macOS 26 on Apple Silicon; Windows 11 (x64, ARM)'],
+  ['Shiyin', 'Free (AGPL-3.0)', 'On your computer: Breeze ASR 25, Whisper large-v3-turbo for Japanese and Korean, or Qwen3-ASR for Cantonese', 'Automatic and free; remembers voices across meetings', 'Your Claude or ChatGPT subscription (Claude Code, Codex), an API key, or a local model', 'macOS 26 on Apple Silicon; Windows 11 (x64, ARM)'],
   ['Meetily', 'Community edition free (MIT); Pro $10/user/month billed annually', 'On your computer: Whisper or Parakeet', 'Pro only', 'Claude, Groq, OpenAI API or local Ollama', 'macOS, Windows; Linux from source'],
   ['Anarlog (formerly Hyprnote)', 'Free (MIT); Pro $14/person/month', 'On-device on the free plan; cloud transcription on Pro', 'Manual labels free; automatic on Pro', 'On-device models or your own API keys', 'Apple Silicon Mac'],
   ['Minutes', 'Free (MIT)', 'On your computer: Whisper or Parakeet', 'Yes (pyannote)', 'Any LLM; can use your Claude subscription through MCP', 'Mac, Windows'],

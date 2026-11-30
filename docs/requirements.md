@@ -192,6 +192,7 @@
 - R13.1 「關於拾音」視窗列出使用的開源軟體和完整授權條款；DMG 裡也附一份（`Third-Party Licenses.txt`）。
 - R13.2 repo 公開；正式的更新網址是 GitHub Releases 的最新版（`https://github.com/juinwei7/Shiyin/releases/latest/download/shiyin-update.json`），從 3.1.1 起內建在 app 裡。3.1.0 沒有內建更新網址，裝了 3.1.0 的人要手動換一次。
 - R13.3 贊助（2026-10-21 加，使用者想增加一點業外收入）：「關於拾音」、README、官網放 Ko-fi 的贊助連結（`https://ko-fi.com/weiwei_chang`），repo 加 `.github/FUNDING.yml`，GitHub 頁面上出現 Sponsor 按鈕。只放連結：不嵌入 Ko-fi 的面板或 script、不在 app 裡開付款網頁、不跳出提醒。GitHub Sponsors 沒有開放台灣，所以用 Ko-fi（PayPal 收款）。
+- R13.4 授權（2026-11-30 使用者：「全面切換成 AGPL-3.0」）：拾音（Mac、Windows、官網）改用 GNU AGPL-3.0。repo 的 `LICENSE` 是 GNU 官方的全文；README、官網寫 AGPL-3.0，並註明 5.5.0（含）以前的版本以 MIT 發布、那些版本照舊適用 MIT。「關於拾音」寫出授權、不提供任何保證、原始碼在 GitHub；app、DMG、Windows 的安裝資料夾附一份授權全文（`License.txt`）。用到的開源套件、模型照舊依各自的授權。
 
 ## 11. 第 3.2 版：轉錄準確度（2026-10-16，使用者已確認）
 
