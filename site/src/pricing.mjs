@@ -1,0 +1,254 @@
+// 方案頁（docs/website.md §4.12）：個人版免費、企業版寫信洽詢，下面一張功能對照表和常見問題。
+// 不寫價格；之後要收費時在 plans 加一個方案、compare 的每一列加一格就好（欄數照 plans 的數量排）。
+// 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫），不寫拾音雲端。
+
+// 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
+export const pricingUpdated = '2026-11-30';
+
+// compare 的每一格：true 打勾、false 沒有、字串直接寫
+export const pricing = {
+  zh: {
+    title: '方案：個人版免費、企業版寫信洽詢｜拾音 Shiyin',
+    description: '拾音個人版免費、開源，全部功能都能用，不用帳號。企業版在公司自己的主機架伺服器：轉錄、整理在公司裡做，同事之間可以分享會議。',
+    navLabel: '方案',
+    h1: '方案',
+    lead: '個人用免費、全部功能都能用；公司要讓大家一起用、資料不出公司，選企業版。',
+    plans: [
+      {
+        id: 'personal', name: '個人版', price: '免費', note: '下載就能用，不用帳號。',
+        cta: { label: '下載拾音', href: 'download' },
+        intro: '',
+        features: [
+          '錄音中即時逐字稿，錄麥克風和電腦聲音',
+          '在你的電腦上轉錄，錄音不上傳',
+          '分出說話者，記住聲音自動帶入名字',
+          '用你自己的 Claude、ChatGPT、Gemini 訂閱或 API 整理',
+          '待確認、問會議，回答附時間點',
+          '資料夾、人物、搜尋所有會議',
+          '匯出 Markdown、PDF、Word、字幕檔',
+          'Mac 和 Windows 都有',
+        ],
+      },
+      {
+        id: 'enterprise', name: '企業版', price: '寫信洽詢', note: '在公司自己的主機架一台拾音伺服器。',
+        cta: { label: '寫信洽詢', href: 'mail' }, more: { label: '看企業版的說明', href: 'enterprise' },
+        intro: '個人版的全部，再加上：',
+        features: [
+          '用公司的 NVIDIA 顯示卡轉錄',
+          '整理用公司選的模型，員工不用自己的 API key',
+          '同事之間分享會議：網頁版、期限、存取紀錄',
+          '公司詞彙表，全公司的拾音自動帶入',
+          '用公司帳號登入（Google Workspace 或帳號密碼）',
+          '管理後台：員工、用量報表、稽核紀錄',
+        ],
+      },
+    ],
+    compare: {
+      h2: '功能對照',
+      head: '功能',
+      rows: [
+        ['錄音、即時逐字稿、我的筆記', true, true],
+        ['在電腦上轉錄、分出說話者', true, true],
+        ['轉錄交給公司的伺服器（顯示卡）', false, true],
+        ['整理工具', '自己的訂閱或 API', '公司選的模型，或自己的'],
+        ['待確認、問會議、心智圖', true, true],
+        ['資料夾、人物、搜尋', true, true],
+        ['匯出、用 email 寄出', true, true],
+        ['透過公司的伺服器分享給同事', false, true],
+        ['公司詞彙表', false, true],
+        ['公司帳號登入、管理後台、稽核紀錄', false, true],
+        ['Mac、Windows', true, true],
+        ['費用', '免費', '寫信洽詢'],
+      ],
+    },
+    faq: {
+      h2: '常見問題',
+      items: [
+        ['真的免費嗎？', '是。個人版的全部功能都免費、不用帳號，原始碼在 GitHub。覺得好用的話，可以在 Ko-fi 請我喝杯咖啡。'],
+        ['整理工具的費用誰付？', '整理用你自己選的工具。用 Claude、ChatGPT 的訂閱（透過 Claude Code、Codex）不會另外收費；用 API 的話照各家的用量計費，一小時的會議通常不到台幣 10 元。也可以選「不整理」，只要逐字稿。'],
+        ['企業版怎麼買？', '寫信說明大概多少人、打算裝在哪台主機，我們回覆怎麼導入。伺服器裝在你們公司自己的主機，員工照常用拾音，登入公司的伺服器就好。'],
+        ['資料存在哪裡？', '個人版：錄音、逐字稿、會議紀錄都在你的電腦，送到整理工具的是文字（有截圖時連截圖），錄音檔不送。企業版：轉錄、整理在公司的伺服器做，錄音轉完就刪；分享的會議存在公司的伺服器，到停止分享或到期。'],
+      ],
+    },
+  },
+  en: {
+    title: 'Pricing: Free for Personal Use, Enterprise on Request | Shiyin',
+    description: 'Shiyin is free and open source for personal use, with every feature and no account. The enterprise edition runs on your company’s own server: transcription and notes stay inside, and coworkers can share meetings.',
+    navLabel: 'Pricing',
+    h1: 'Pricing',
+    lead: 'Free for personal use, with every feature. For a whole company that wants its data to stay in-house, there’s the enterprise edition.',
+    plans: [
+      {
+        id: 'personal', name: 'Personal', price: 'Free', note: 'Download and go. No account needed.',
+        cta: { label: 'Download Shiyin', href: 'download' },
+        intro: '',
+        features: [
+          'Live transcript while you record the mic and computer audio',
+          'Transcribed on your computer; recordings are never uploaded',
+          'Speakers identified, with names filled in from voices it knows',
+          'Notes from your own Claude, ChatGPT or Gemini subscription or API key',
+          'Questions to confirm and Ask, with timestamps in every answer',
+          'Folders, People and search across all meetings',
+          'Export to Markdown, PDF, Word and subtitles',
+          'For Mac and Windows',
+        ],
+      },
+      {
+        id: 'enterprise', name: 'Enterprise', price: 'Get in touch', note: 'A Shiyin server on your company’s own machine.',
+        cta: { label: 'Email us', href: 'mail' }, more: { label: 'About the enterprise edition', href: 'enterprise' },
+        intro: 'Everything in Personal, plus:',
+        features: [
+          'Transcription on your company’s NVIDIA GPUs',
+          'Notes from the model your company picks; no personal API keys',
+          'Share meetings with coworkers: web view, expiry, access log',
+          'A company glossary every Shiyin picks up automatically',
+          'Sign in with company accounts (Google Workspace or a password)',
+          'Admin console: people, usage reports, audit log',
+        ],
+      },
+    ],
+    compare: {
+      h2: 'Compare',
+      head: 'Feature',
+      rows: [
+        ['Recording, live transcript, my notes', true, true],
+        ['Transcription and speakers on your computer', true, true],
+        ['Transcription on the company server (GPU)', false, true],
+        ['Summarizer', 'Your own subscription or API key', 'The company’s model, or your own'],
+        ['Questions to confirm, Ask, mind map', true, true],
+        ['Folders, People, search', true, true],
+        ['Export and send by email', true, true],
+        ['Share with coworkers through the company server', false, true],
+        ['Company glossary', false, true],
+        ['Company sign-in, admin console, audit log', false, true],
+        ['Mac and Windows', true, true],
+        ['Price', 'Free', 'Get in touch'],
+      ],
+    },
+    faq: {
+      h2: 'Questions',
+      items: [
+        ['Is it really free?', 'Yes. Every personal feature is free, with no account, and the source code is on GitHub. If you find it useful, you can buy me a coffee on Ko-fi.'],
+        ['Who pays for the summarizer?', 'You use the tool you pick. A Claude or ChatGPT subscription (through Claude Code or Codex) costs nothing extra; an API key is billed by usage, usually well under US$0.50 for an hour-long meeting. You can also skip notes and keep just the transcript.'],
+        ['How do I get the enterprise edition?', 'Email us roughly how many people and which machine you’d install it on, and we’ll reply with how to set it up. The server runs on your company’s own machine; people keep using Shiyin and sign in to it.'],
+        ['Where is my data?', 'Personal: recordings, transcripts and notes stay on your computer, and the summarizer gets text (plus any screenshots), never the recording. Enterprise: transcription and notes happen on the company server, recordings are deleted once transcribed, and shared meetings stay on the company server until sharing stops or expires.'],
+      ],
+    },
+  },
+  ja: {
+    title: '料金：個人は無料、企業向けはお問い合わせ｜拾音 Shiyin',
+    description: '拾音は個人なら無料・オープンソースで、すべての機能をアカウントなしで使えます。企業向けは自社のマシンにサーバーを設置し、文字起こしと議事録を社内で行い、同僚と会議を共有できます。',
+    navLabel: '料金',
+    h1: '料金',
+    lead: '個人での利用は無料で、すべての機能を使えます。会社全体で使い、データを社外に出したくない場合は企業向けをどうぞ。',
+    plans: [
+      {
+        id: 'personal', name: '個人', price: '無料', note: 'ダウンロードしてすぐ使えます。アカウントは不要です。',
+        cta: { label: '拾音をダウンロード', href: 'download' },
+        intro: '',
+        features: [
+          '録音中のリアルタイム文字起こし（マイクとパソコンの音）',
+          'パソコン上で文字起こし、録音はアップロードしない',
+          '話者を分け、覚えた声には名前を自動で入れる',
+          '自分の Claude、ChatGPT、Gemini のサブスクリプションか API で議事録',
+          '確認事項と質問（Ask）、回答には時刻付き',
+          'フォルダ、人物、すべての会議を検索',
+          'Markdown、PDF、Word、字幕ファイルに書き出し',
+          'Mac と Windows に対応',
+        ],
+      },
+      {
+        id: 'enterprise', name: '企業向け', price: 'お問い合わせ', note: '自社のマシンに拾音サーバーを設置します。',
+        cta: { label: 'メールで問い合わせる', href: 'mail' }, more: { label: '企業向けの説明を見る', href: 'enterprise' },
+        intro: '個人のすべてに加えて：',
+        features: [
+          '自社の NVIDIA GPU で文字起こし',
+          '会社が選んだモデルで議事録、社員は自分の API キー不要',
+          '同僚と会議を共有：Web 表示、期限、アクセス記録',
+          '会社の用語集を全員の拾音に自動で反映',
+          '会社のアカウントでサインイン（Google Workspace またはパスワード）',
+          '管理画面：社員、利用状況レポート、監査ログ',
+        ],
+      },
+    ],
+    compare: {
+      h2: '機能の比較',
+      head: '機能',
+      rows: [
+        ['録音、リアルタイム文字起こし、メモ', true, true],
+        ['パソコン上での文字起こしと話者分け', true, true],
+        ['会社のサーバー（GPU）で文字起こし', false, true],
+        ['議事録ツール', '自分のサブスクリプションか API', '会社のモデル、または自分のもの'],
+        ['確認事項、質問、マインドマップ', true, true],
+        ['フォルダ、人物、検索', true, true],
+        ['書き出し、メールで送る', true, true],
+        ['会社のサーバー経由で同僚と共有', false, true],
+        ['会社の用語集', false, true],
+        ['会社アカウントでのサインイン、管理画面、監査ログ', false, true],
+        ['Mac、Windows', true, true],
+        ['料金', '無料', 'お問い合わせ'],
+      ],
+    },
+    faq: {
+      h2: 'よくある質問',
+      items: [
+        ['本当に無料ですか？', 'はい。個人向けの機能はすべて無料で、アカウントも不要です。ソースコードは GitHub にあります。気に入ったら Ko-fi でコーヒーをおごっていただけるとうれしいです。'],
+        ['議事録ツールの費用は誰が払いますか？', '自分で選んだツールを使います。Claude や ChatGPT のサブスクリプション（Claude Code、Codex 経由）なら追加の費用はかかりません。API キーの場合は各社の従量課金で、1 時間の会議ならたいてい数十円程度です。議事録を作らず文字起こしだけにすることもできます。'],
+        ['企業向けはどうやって導入しますか？', 'おおよその人数と設置予定のマシンをメールでお知らせください。導入方法をご返信します。サーバーは自社のマシンで動き、社員はいつもどおり拾音を使ってサインインするだけです。'],
+        ['データはどこに保存されますか？', '個人：録音、文字起こし、議事録はすべてパソコンの中にあり、議事録ツールに送るのはテキスト（スクリーンショットがあればそれも）で、録音ファイルは送りません。企業向け：文字起こしと議事録は会社のサーバーで行い、録音は文字起こしが終わると削除します。共有した会議は共有を止めるか期限が来るまで会社のサーバーに保存されます。'],
+      ],
+    },
+  },
+};
+
+const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>';
+// 讀螢幕用的「有／沒有」
+const YES = { zh: '有', en: 'Included', ja: 'あり' };
+const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
+
+/**
+ * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
+ * contact：洽詢信箱；escape：pages.mjs 的跳脫；enterpriseHref、downloadHref、guidesHref：這個語言的網址
+ */
+export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref }) {
+  const t = pricing[lang];
+  const mailto = `mailto:${contact}?subject=${encodeURIComponent(`${t.plans.find((p) => p.id === 'enterprise').name}｜Shiyin`)}`;
+  const href = { download: downloadHref, mail: mailto, enterprise: enterpriseHref, guides: guidesHref };
+  const plans = t.plans.map((plan) => `<div class="pr-plan pr-${plan.id}">
+    <h2 class="pr-name">${plan.name}</h2>
+    <p class="pr-price">${plan.price}</p>
+    <p class="pr-note">${plan.note}</p>
+    <p class="pr-cta"><a class="download" href="${escape(href[plan.cta.href])}">${plan.cta.label}</a>${plan.more ? `<a class="pr-more" href="${escape(href[plan.more.href])}">${plan.more.label} →</a>` : ''}</p>
+    ${plan.intro ? `<p class="pr-intro">${plan.intro}</p>` : ''}
+    <ul class="pr-list">${plan.features.map((f) => `<li>${TICK}${f}</li>`).join('')}</ul>
+  </div>`).join('\n  ');
+  const cell = (v) => v === true ? `<td class="pr-yes">${TICK}<span class="pr-sr">${YES[lang]}</span></td>`
+    : v === false ? `<td class="pr-no"><span aria-hidden="true">—</span><span class="pr-sr">${NO[lang]}</span></td>`
+    : `<td>${v}</td>`;
+  const rows = t.compare.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n');
+  return `<section class="pr-hero col" data-reveal>
+  <h1>${t.h1}</h1>
+  <p class="lead">${t.lead}</p>
+</section>
+
+<section class="pr-plans" data-reveal>
+  ${plans}
+</section>
+
+<section class="pr-compare" data-reveal>
+  <h2>${t.compare.h2}</h2>
+  <div class="pr-table">
+  <table>
+    <thead><tr><th scope="col">${t.compare.head}</th>${t.plans.map((p) => `<th scope="col">${p.name}</th>`).join('')}</tr></thead>
+    <tbody>
+${rows}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="col part faq" data-reveal>
+  <h2>${t.faq.h2}</h2>
+${t.faq.items.map(([q, a]) => `  <details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
+</section>`;
+}

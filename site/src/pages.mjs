@@ -1,6 +1,9 @@
 // 首頁、版本說明、404 的 HTML（docs/website.md §4）。深色模式跟著系統；只有首頁的示範用 script（§10）。
 
 import { enterprise, enterpriseBody, enterpriseUpdated } from './enterprise.mjs';
+import { legal, legalBody, legalUpdated } from './legal.mjs';
+import { pricing, pricingBody, pricingUpdated } from './pricing.mjs';
+import { useCasesSection } from './usecases.mjs';
 import { content, LANGS, GITHUB, KOFI, CONTACT } from './content.mjs';
 import { demoSection } from './demo-markup.mjs';
 import { sceneHtml } from './scenes.mjs';
@@ -16,7 +19,31 @@ export const ROUTES = {
   windows: (lang) => `${content[lang].prefix}/windows/`,
   // 企業版（docs/website.md §18）
   enterprise: (lang) => `${content[lang].prefix}/enterprise/`,
+  // 方案、隱私權政策、使用條款（§4.12）
+  pricing: (lang) => `${content[lang].prefix}/pricing/`,
+  privacy: (lang) => `${content[lang].prefix}/privacy/`,
+  terms: (lang) => `${content[lang].prefix}/terms/`,
 };
+
+// 每一頁都一樣的東西（build.mjs 設一次）：動畫和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）
+const SITE = { motion: null, latest: null };
+export function setSite({ motion, latest }) {
+  SITE.motion = motion;
+  SITE.latest = latest;
+}
+
+// 頂部公告列（§4.12）：最新 Mac 版的副標，連到版本說明的那一版；日文版的 Release 說明是英文
+function announceBar(lang) {
+  const r = SITE.latest;
+  const subtitle = r && (lang === 'zh' ? r.zh : r.en)?.subtitle;
+  if (!subtitle) return '';
+  const c = content[lang];
+  return `<div class="announce" data-version="${escape(r.version)}">
+  <a href="${ROUTES.changelog(lang)}#${r.tag}"${lang === 'ja' ? ' lang="en"' : ''}>${escape(c.announce.label(r.version, subtitle))}<span aria-hidden="true"> →</span></a>
+  <button type="button" class="announce-close" aria-label="${c.announce.close}" hidden>×</button>
+</div>
+`;
+}
 
 // 指南（§14.2）：每一篇只有寫了的語言才有頁面
 export const guidePath = (lang, slug) => `${content[lang].prefix}/guides/${slug}/`;
@@ -66,9 +93,6 @@ function layout({ lang, site, css, route, paths, title, description, body, head 
   const href = (l) => (paths ? paths[l] ?? ROUTES.home(l) : ROUTES[target](l));
   const alternates = paths ? LANGS.filter((l) => paths[l]) : LANGS;
   const indexable = Boolean(route || paths);
-  // 切換平台（§16.2）：Windows 頁顯示「Mac」連回首頁，其他頁顯示「Windows」
-  const platformHref = route === 'windows' ? ROUTES.home(lang) : ROUTES.windows(lang);
-  const platformLabel = route === 'windows' ? c.nav.mac : c.nav.windows;
   const seo = indexable
     ? `<link rel="canonical" href="${site}${href(lang)}">
 ${alternates.map((l) => `<link rel="alternate" hreflang="${content[l].lang}" href="${site}${href(l)}">`).join('\n')}
@@ -103,33 +127,43 @@ ${seo}
 ${css}</style>
 ${head}</head>
 <body>
-<header class="top">
+${announceBar(lang)}<header class="site-head">
+<div class="top">
   <a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="26" height="26">${c.appName}</a>
   <nav aria-label="${c.nav.label}">
     <a class="sub" href="${ROUTES.home(lang)}#how">${c.nav.features}</a>
-    <a class="sub" href="${ROUTES.home(lang)}#privacy">${c.nav.privacy}</a>
-    <a href="${ROUTES.changelog(lang)}">${c.nav.changelog}</a>
-${guidesLangs().includes(lang) ? `    <a class="sub" href="${ROUTES.guides(lang)}">${c.guides.nav}</a>\n` : ''}${windows ? `    <a class="sub" href="${platformHref}">${platformLabel}</a>\n` : ''}    <a class="sub" href="${ROUTES.enterprise(lang)}">${enterprise[lang].navLabel}</a>
+${guidesLangs().includes(lang) ? `    <a class="sub" href="${ROUTES.guides(lang)}">${c.guides.nav}</a>\n` : ''}    <a class="sub" href="${ROUTES.enterprise(lang)}">${enterprise[lang].navLabel}</a>
+    <a class="sub" href="${ROUTES.pricing(lang)}">${pricing[lang].navLabel}</a>
+    <a class="sub" href="${ROUTES.changelog(lang)}">${c.nav.changelog}</a>
   </nav>
   ${languageMenu(lang, href)}
+  <a class="head-download" href="${route === 'windows' ? '' : ROUTES.home(lang)}#download">${c.head.download}</a>
+</div>
 </header>
 <main>
 ${body}
 </main>
-<footer>
-  <div class="wide">
-    <span>${c.footer.tagline}</span>
-    <a href="${GITHUB}">GitHub</a>
-    <a href="${AUTHOR_SITE}">Wei Builds</a>
-    <a href="${KOFI}">${c.footer.sponsor}</a>
-    <a href="${ROUTES.changelog(lang)}">${c.nav.changelog}</a>
-${windows ? `    <a href="${platformHref}">${route === 'windows' ? c.footer.mac : c.footer.windows}</a>\n` : ''}    <a href="${ROUTES.enterprise(lang)}">${enterprise[lang].navLabel}</a>
-${guidesLangs().includes(lang) ? `    <a href="${ROUTES.guides(lang)}">${c.guides.nav}</a>\n` : ''}${others.map((l) => `    <a href="${href(l)}" lang="${content[l].lang}" hreflang="${content[l].lang}">${content[l].label}</a>`).join('\n')}
-  </div>
-</footer>
-${scripts}${motion ? `<script src="${motion}"></script>\n` : ''}</body>
+${footer(lang, { windows, href, others })}
+${scripts}${(motion ?? SITE.motion) ? `<script src="${motion ?? SITE.motion}"></script>\n` : ''}</body>
 </html>
 `;
+}
+
+// 頁尾（§4.12）：產品、資源、關於、語言四欄，最下面版權和個人開源專案的說明
+function footer(lang, { windows, href, others }) {
+  const c = content[lang], f = c.footerCols;
+  const col = (title, links) => `<div><h2>${title}</h2><ul>${links.filter(Boolean).map((l) => `<li>${l}</li>`).join('')}</ul></div>`;
+  const a = (url, text, extra = '') => `<a href="${url}"${extra}>${text}</a>`;
+  return `<footer>
+<div class="foot">
+  <div class="foot-brand"><a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="22" height="22">${c.appName}</a><p>${c.footer.tagline}</p></div>
+  ${col(f.product, [a(`${ROUTES.home(lang)}#how`, c.nav.features), a(`${ROUTES.home(lang)}#download`, f.download), windows && a(ROUTES.windows(lang), f.windows), a(ROUTES.enterprise(lang), enterprise[lang].navLabel), a(ROUTES.pricing(lang), pricing[lang].navLabel), a(ROUTES.changelog(lang), c.nav.changelog)])}
+  ${col(f.resources, [guidesLangs().includes(lang) && a(ROUTES.guides(lang), c.guides.nav), guidesLangs().includes(lang) && a(`${ROUTES.guides(lang)}#articles`, f.articles), a(GITHUB, 'GitHub'), a(`${GITHUB}/issues`, f.issues)])}
+  ${col(f.about, [a(ROUTES.privacy(lang), legal[lang].nav.privacy), a(ROUTES.terms(lang), legal[lang].nav.terms), a(`${GITHUB}/blob/main/LICENSE`, f.license), a(KOFI, c.footer.sponsor), a(`mailto:${CONTACT}`, f.contact), a(AUTHOR_SITE, 'Wei Builds')])}
+  ${col(f.language, [`<span aria-current="true">${c.label}</span>`, ...others.map((l) => a(href(l), content[l].label, ` lang="${content[l].lang}" hreflang="${content[l].lang}"`))])}
+</div>
+<p class="foot-copy">${f.copyright}</p>
+</footer>`;
 }
 
 // 截圖：優先用 AVIF（960 寬和原尺寸），PNG 當備援。first 是第一屏那張，不延後載入
@@ -192,7 +226,7 @@ function videoSection(lang, versions = {}) {
 </section>`;
 }
 
-// GitHub 數據（docs/website.md §11、§12）：點星按鈕裡放星星數（讀不到就不放），下載次數另外一行（0 就不顯示）
+// GitHub 數據（docs/website.md §11、§12）：點星按鈕裡放星星數（讀不到就不放）；下載次數在數據列（§4.12）
 const formatNumber = (lang, n) => new Intl.NumberFormat({ zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' }[lang]).format(n);
 
 // 贊助（§13）：連到 Ko-fi，不嵌入它的面板和 script（CSP 只允許自己的 script）
@@ -250,15 +284,11 @@ function smartScreen(lang, win) {
 </figure>`;
 }
 
-function downloadsLine(lang, stats) {
-  return stats?.downloads > 0 ? `<small class="stats">${content[lang].intro.downloads(`<span data-count="${stats.downloads}">${formatNumber(lang, stats.downloads)}</span>`)}</small>` : '';
-}
-
 // 電腦上左右交錯的一段（docs/website.md §4.6）：字在左、截圖在右，reverse 時對調；窄的時候字在上、截圖在下
 // figure：截圖用 <figure>，其他內容（卡片、步驟）用 <div>；foot：兩欄下面跨整排的一段
-function split({ text, media, reverse = false, id = '', figure = true, foot = '' }) {
+function split({ text, media, reverse = false, id = '', figure = true, foot = '', band = false }) {
   const tag = figure ? 'figure' : 'div';
-  return `<section class="split${reverse ? ' split-reverse' : ''}"${id ? ` id="${id}"` : ''} data-reveal>
+  return `<section class="split${reverse ? ' split-reverse' : ''}${band ? ' band' : ''}"${id ? ` id="${id}"` : ''} data-reveal>
 <div class="split-text">
 ${text}
 </div>
@@ -268,10 +298,51 @@ ${media}
 </section>`;
 }
 
+// 數據列（§4.12）：下載次數、GitHub 星星、會議語言、本機轉錄；數字捲到才從 0 跑上來
+function statsRow(lang, stats) {
+  const c = content[lang], s = c.stats;
+  const cell = (n, label, count) => `<div><b${count != null ? ` data-count="${count}"` : ''}>${n}</b><span>${label}</span></div>`;
+  return `<section class="numbers" aria-label="${s.label}" data-reveal>
+${stats?.downloads > 0 ? cell(formatNumber(lang, stats.downloads), s.downloads, stats.downloads) : ''}
+${stats?.stars != null ? cell(formatNumber(lang, stats.stars), s.stars, stats.stars) : ''}
+${cell('5', s.languages)}
+${cell('100%', s.local)}
+</section>`;
+}
+
+// 功能總覽「還有這些」（§4.12）：一格一格的小卡，點了到指南那一頁；skip：這一頁沒有的（Windows 頁拿掉翻譯、錄音島、Windows 版）
+function moreGrid(lang, { skip = [], band = false } = {}) {
+  const c = content[lang], m = c.more;
+  const items = m.items.filter(([id]) => !skip.includes(id)).map(([id, name, text, slug]) => {
+    const href = slug ? docPath(lang, slug) : ROUTES.windows(lang);
+    return `<a class="more-card" href="${href}">${MORE_ICON[id]}<h3>${name}</h3><p>${text}</p></a>`;
+  });
+  return `<section class="more-grid${band ? ' band' : ''}" data-reveal>
+<p class="eyebrow">${c.eyebrow.more}</p>
+<h2>${m.h2}</h2>
+<p class="lead">${m.lead}</p>
+<div class="more-cards">
+${items.join('\n')}
+</div>
+</section>`;
+}
+
+const MORE_ICON = Object.fromEntries(Object.entries({
+  speakers: '<circle cx="7.5" cy="7" r="2.6"/><path d="M2.5 16c.4-2.8 2.4-4.4 5-4.4s4.6 1.6 5 4.4"/><circle cx="14" cy="7.8" r="2"/><path d="M13.6 11.7c2 .1 3.5 1.4 3.9 3.6"/>',
+  glossary: '<path d="M4 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11.5H5.5A1.5 1.5 0 0 1 4 15z"/><path d="M4 15a1.5 1.5 0 0 1 1.5-1.5H15M7.5 7h4.5M7.5 10h3"/>',
+  translate: '<path d="M3 4.5h7M6.5 3v1.5c0 3-1.5 5.5-3.5 6.8M5 8c.9 1.6 2.3 2.8 4 3.4"/><path d="M10.5 16.5l3-7.5 3 7.5M11.6 14h3.8"/>',
+  ask: '<path d="M3.5 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H9l-3.5 3v-3a2 2 0 0 1-2-2z"/><path d="M8.5 7a1.6 1.6 0 1 1 2.2 1.5c-.5.2-.7.6-.7 1.1M10 11.3v.1"/>',
+  export: '<path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5"/><path d="M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11"/>',
+  share: '<circle cx="14.5" cy="5" r="2.2"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="14.5" cy="15" r="2.2"/><path d="M7.5 9l5-2.8M7.5 11l5 2.8"/>',
+  island: '<rect x="5" y="3" width="10" height="3.6" rx="1.8"/><circle cx="7.4" cy="4.8" r=".6" fill="currentColor"/><path d="M3 9.5h14v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5z"/>',
+  mcp: '<path d="M7 6.5L3.5 10 7 13.5M13 6.5l3.5 3.5-3.5 3.5M11 4.5l-2 11"/>',
+  windows: '<rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17"/>',
+}).map(([k, d]) => [k, `<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`]));
+
 // 連到指南那一頁（§19）：日文還沒有功能頁，docPath 回傳英文的網址
 const moreLink = (lang, sec) => `<p class="more-link"><a href="${docPath(lang, sec.docs)}"${lang === 'ja' ? ' hreflang="en"' : ''}>${sec.more} →</a></p>`;
 // 功能段落（§4.10）：標題、一句話、三個重點、連到指南
-const feature = (lang, sec) => `<h2>${sec.h2}</h2>
+const feature = (lang, sec, eyebrow = '') => `${eyebrow ? `<p class="eyebrow">${eyebrow}</p>\n` : ''}<h2>${sec.h2}</h2>
 <p class="lead">${sec.short}</p>
 <ul class="points">${sec.points.map((x) => `<li>${ICON.tick}${x}</li>`).join('')}</ul>
 ${moreLink(lang, sec)}`;
@@ -301,7 +372,7 @@ function guidesSection(lang) {
 }
 
 // demo：示範的樣式和 script 網址（build.mjs 讀進來）；platform：用 Windows 的訪客提示（§16.2）的 script 網址
-export function homePage({ lang, site, css, scenesCss, releases, windows, demo, platform, stats, videos, motion }) {
+export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, windows, demo, platform, stats, videos, motion }) {
   const c = content[lang];
   const latest = releases[0];
   const notesHref = `${ROUTES.changelog(lang)}#${latest.tag}`;
@@ -311,38 +382,47 @@ export function homePage({ lang, site, css, scenesCss, releases, windows, demo, 
 </div>`);
 
   // 有 Windows 版時（§16.2）：第一屏多一個連結；用 Windows 的訪客多一行提示（/platform.js 打開，預設藏起來）
-  const alsoWindows = windows ? `<span class="also">・<a href="${ROUTES.windows(lang)}">${c.intro.alsoWindows}</a></span>` : '';
-  const onWindows = windows ? `<p class="on-windows" data-on-windows hidden><a href="${ROUTES.windows(lang)}">${c.intro.onWindows} →</a></p>\n` : '';
+  // 用 Windows 的訪客（platform.js）：按鈕、小字、「也有…」換成 Windows 的（§4.12）
+  const w = c.windowsPage;
+  const alt = (text, href) => windows ? ` data-alt-when="windows" data-alt-text="${escape(text)}"${href ? ` data-alt-href="${href}"` : ''}` : '';
+  const alsoWindows = windows ? `<span class="also">・<a href="${ROUTES.windows(lang)}"${alt(w.alsoMac, '#download')}>${c.intro.alsoWindows}</a></span>` : '';
   const faq = faqItems(lang, windows);
-  const body = `${onWindows}<div class="hero">
+  const body = `<div class="hero">
 <section class="intro">
   <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
   <h1>${c.intro.h1}</h1>
+  <p class="slogan">${c.slogan}</p>
   <p>${c.intro.lead}</p>
   <div class="actions">
-    <a class="download" href="#download">${c.intro.download(latest.version)}</a>
+    <a class="download" href="#download"${windows ? alt(w.download(windows.version), `${ROUTES.windows(lang)}#download`) : ''}>${c.intro.download(latest.version)}</a>
     ${starButton(lang, stats)}
   </div>
-  <small>${c.intro.small}${alsoWindows}</small>
-  ${downloadsLine(lang, stats)}
+  <small><span${alt(w.small)}>${c.intro.small}</span>${alsoWindows}</small>
   <a class="watch" href="#video">${ICON.play}${c.video.link}</a>
 </section>
 
 ${demoSection(lang, { fallback: shot(lang, 'summary', c.shots.summary, { first: true }) })}
 </div>
 
+${statsRow(lang, stats)}
+
 ${videoSection(lang, videos)}
 
-${split({ id: 'how', figure: false, text: feature(lang, c.live), media: sceneHtml(lang, 'live', c.scene.live) })}
+${split({ id: 'how', figure: false, text: feature(lang, c.live, c.eyebrow.live), media: sceneHtml(lang, 'live', c.scene.live) })}
 
-${split({ reverse: true, figure: false, text: feature(lang, c.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe) })}
+${split({ reverse: true, figure: false, band: true, text: feature(lang, c.transcribe, c.eyebrow.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe) })}
 
-${split({ figure: false, text: feature(lang, c.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
+${split({ figure: false, text: feature(lang, c.notes, c.eyebrow.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
 
-${split({ reverse: true, figure: false, text: feature(lang, c.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
+${split({ reverse: true, figure: false, band: true, text: feature(lang, c.organize, c.eyebrow.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
+
+${moreGrid(lang)}
+
+${useCasesSection(lang)}
 
 ${split({ id: 'privacy', figure: false,
-  text: `<h2>${c.privacy.h2}</h2>
+  text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
+<h2>${c.privacy.h2}</h2>
 <p class="lead">${c.privacy.lead}</p>
 ${moreLink(lang, c.privacy)}
 <p class="note">${c.privacy.enterpriseContact}</p>`,
@@ -351,12 +431,13 @@ ${moreLink(lang, c.privacy)}
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
 </div>` })}
 
-<section class="dl" id="download" data-reveal>
+<section class="dl band" id="download" data-reveal>
+<p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
 ${platformCards(lang, { mac: latest, win: windows, first: 'mac' })}
 </section>
 
-${split({ figure: false,
+${split({ figure: false, band: true,
   text: `<h3 class="dl-h3">${c.download.mac.h3}</h3>
 <dl class="req">
   <div><dt>${c.download.version}</dt><dd>${latest.version}<a href="${notesHref}">${c.download.whatsNew}</a></dd></div>
@@ -389,10 +470,30 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
 </div>${guidesSection(lang)}`;
 
   return layout({
-    lang, site, css: css + demo.css + scenesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
+    lang, site, css: css + demo.css + scenesCss + usecasesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
     // 沒有 JavaScript 時藏起示範，改顯示 <noscript> 裡的截圖
     head: '<noscript><style>.demo { display: none; }</style></noscript>\n' + homeSchema({ lang, site, latest, faq }),
     scripts: `<script src="${demo.script}"></script>\n` + (windows ? `<script src="${platform}"></script>\n` : ''),
+  });
+}
+
+// 方案頁（§4.12）：個人版免費、企業版寫信洽詢，不寫價格
+export function pricingPage({ lang, site, css, pricingCss, windows }) {
+  const t = pricing[lang];
+  return layout({
+    lang, site, css: css + pricingCss, route: 'pricing', title: t.title, description: t.description, windows,
+    head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
+    body: pricingBody(lang, { contact: CONTACT, escape, enterpriseHref: ROUTES.enterprise(lang), downloadHref: `${ROUTES.home(lang)}#download`, guidesHref: ROUTES.guides(lang) }),
+  });
+}
+
+// 隱私權政策、使用條款（§4.12）：kind 是 privacy 或 terms
+export function legalPage({ lang, site, css, windows, kind }) {
+  const t = legal[lang][kind];
+  return layout({
+    lang, site, css, route: kind, title: t.title, description: t.description, windows,
+    head: pageSchema({ lang, site, route: kind, title: t.title, description: t.description, modified: legalUpdated }),
+    body: `<div class="col legal-page">\n${legalBody(lang, kind, { contact: CONTACT, escape })}\n</div>`,
   });
 }
 
@@ -407,22 +508,23 @@ export function enterprisePage({ lang, site, css, windows, motion }) {
 }
 
 // Windows 版的頁面（docs/website.md §16.1）：有 Windows 版的 release 才產生
-export function windowsPage({ lang, site, css, scenesCss, releases, windows: win, stats, motion }) {
+export function windowsPage({ lang, site, css, scenesCss, releases, windows: win, stats, motion, platform }) {
   const c = content[lang];
   const w = c.windowsPage;
   const d = w.download_;
   const notes = releaseNotes(lang, win);
+  const alt = (text, href) => ` data-alt-when="mac" data-alt-text="${escape(text)}"${href ? ` data-alt-href="${href}"` : ''}`;
   const body = `<div class="hero">
 <section class="intro">
   <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
   <h1>${w.h1}</h1>
+  <p class="slogan">${c.slogan}</p>
   <p>${w.lead}</p>
   <div class="actions">
-    <a class="download" href="#download">${w.download(win.version)}</a>
+    <a class="download" href="#download"${alt(c.download.mac.button, `${ROUTES.home(lang)}#download`)}>${w.download(win.version)}</a>
     ${starButton(lang, stats)}
   </div>
-  <small>${w.small}<span class="also">・<a href="${ROUTES.home(lang)}">${w.alsoMac}</a></span></small>
-  ${downloadsLine(lang, stats)}
+  <small><span${alt(c.intro.small)}>${w.small}</span><span class="also">・<a href="${ROUTES.home(lang)}"${alt(c.intro.alsoWindows, '#download')}>${w.alsoMac}</a></span></small>
 </section>
 
 <figure class="wide">
@@ -430,16 +532,21 @@ ${shot(lang, 'summary', w.shots.summary, { first: true, win: true })}
 </figure>
 </div>
 
-${split({ id: 'how', figure: false, text: feature(lang, w.live), media: sceneHtml(lang, 'live', c.scene.live) })}
+${statsRow(lang, stats)}
 
-${split({ reverse: true, figure: false, text: feature(lang, w.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe, { windows: true }) })}
+${split({ id: 'how', figure: false, text: feature(lang, w.live, c.eyebrow.live), media: sceneHtml(lang, 'live', c.scene.live) })}
 
-${split({ figure: false, text: feature(lang, c.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
+${split({ reverse: true, figure: false, band: true, text: feature(lang, w.transcribe, c.eyebrow.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe, { windows: true }) })}
 
-${split({ reverse: true, figure: false, text: feature(lang, c.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
+${split({ figure: false, text: feature(lang, c.notes, c.eyebrow.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
+
+${split({ reverse: true, figure: false, band: true, text: feature(lang, c.organize, c.eyebrow.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
+
+${moreGrid(lang, { skip: ['translate', 'island', 'windows'] })}
 
 ${split({ id: 'privacy', figure: false,
-  text: `<h2>${w.privacy.h2}</h2>
+  text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
+<h2>${w.privacy.h2}</h2>
 <p class="lead">${w.privacy.lead}</p>
 ${moreLink(lang, w.privacy)}
 <p class="note">${c.privacy.enterpriseContact}</p>`,
@@ -448,12 +555,13 @@ ${moreLink(lang, w.privacy)}
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
 </div>` })}
 
-<section class="dl" id="download" data-reveal>
+<section class="dl band" id="download" data-reveal>
+<p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
 ${platformCards(lang, { mac: releases[0], win, first: 'windows' })}
 </section>
 
-${split({ figure: false,
+${split({ figure: false, band: true,
   text: `<h3 class="dl-h3">${c.download.windows.h3}</h3>
 <dl class="req">
   <div><dt>${c.download.version}</dt><dd>${win.version}<a href="${escape(win.url)}">${d.notes}</a></dd></div>
@@ -494,6 +602,7 @@ ${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 </div>`;
   return layout({
     lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
+    scripts: platform ? `<script src="${platform}"></script>\n` : '',
     head: windowsSchema({ lang, site, win }),
   });
 }
@@ -652,7 +761,7 @@ export function guidesIndexPage({ lang, site, css, windows, docs }) {
     const name = overview ? `<a href="${overview.href}"${en}>${overview.label}</a>${overview.english ? `<span class="docs-tag">${ui.english}</span>` : ''}` : ui.articles;
     const more = overview && pages.length > SHOWN ? `<li class="more"><a href="${overview.href}"${en}>${ui.more(pages.length)} →</a></li>` : '';
     const list = (overview ? pages.slice(0, SHOWN) : pages).map((i) => `<li><a href="${i.href}"${i.english ? ' hreflang="en"' : ''}>${i.label}</a></li>`).join('');
-    return `<section class="docs-topic-card">
+    return `<section class="docs-topic-card" id="${id}">
 <h2>${topicIcon(icon)}${name}</h2>
 ${lead ? `<p${overview.english ? ' lang="en"' : ''}>${lead}</p>` : ''}
 <ul>${list}${more}</ul>

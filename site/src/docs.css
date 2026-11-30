@@ -112,13 +112,13 @@
   .docs { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 36px; }
   .docs-menu { display: none; }
   /* 左邊有框線的面板：跟著捲動，太高時自己捲 */
-  .docs-panel { display: block; position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; padding: 14px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); scrollbar-width: thin; }
+  .docs-panel { display: block; position: sticky; top: 84px; max-height: calc(100vh - 104px); overflow-y: auto; padding: 14px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); scrollbar-width: thin; }
   .doc { max-width: 720px; }
   .docs-index, .docs-overview { max-width: 960px; }
 }
 @media (min-width: 1240px) {
   .docs.has-toc { grid-template-columns: 270px minmax(0, 1fr) 190px; }
-  .docs-toc { display: block; position: sticky; top: 40px; }
+  .docs-toc { display: block; position: sticky; top: 100px; }
   /* 有五欄以上的大表格（比較文章）：收掉「這一頁」，內文放寬，表格才不會擠成很高的列 */
   .docs:has(.doc table th:nth-child(5)) { grid-template-columns: 270px minmax(0, 1fr); }
   .docs:has(.doc table th:nth-child(5)) .docs-toc { display: none; }

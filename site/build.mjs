@@ -13,7 +13,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage } from './src/pages.mjs';
+import { pricingUpdated } from './src/pricing.mjs';
+import { legalUpdated } from './src/legal.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
@@ -72,14 +74,22 @@ try {
   }
   // 功能段落的小動畫（docs/website.md §4.10）：樣式只寫進首頁、Windows 頁
   const scenesCss = await readFile(path.join(here, 'src/scenes.css'), 'utf8');
-  const page = { site, css, scenesCss, releases, windows: windows[0] ?? null, stats, videos, motion };
+  // 使用情境（首頁）、方案頁的樣式（docs/website.md §4.12）
+  const usecasesCss = await readFile(path.join(here, 'src/usecases.css'), 'utf8');
+  const pricingCss = await readFile(path.join(here, 'src/pricing.css'), 'utf8');
+  const page = { site, css, scenesCss, usecasesCss, pricingCss, releases, windows: windows[0] ?? null, stats, videos, motion };
+  // 每一頁都有的：動畫和公告列的 script、頂部公告列的最新版（docs/website.md §4.12）
+  setSite({ motion, latest: releases[0] });
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
-    if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page }));
+    if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page, platform }));
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page }));
     // 企業版（docs/website.md §18）
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
+    await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page }));
+    // 隱私權政策、使用條款（docs/website.md §4.12）
+    for (const kind of ['privacy', 'terms']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
   // 指南（docs/website.md §14.2、§19）：教學文章、主題的總覽、小頁、指南的首頁都用說明文件的版面；樣式另外一份，搜尋是另一個小 script
@@ -164,6 +174,9 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...entries(all('changelog'), updated.slice(0, 10)),
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
     ...entries(all('enterprise'), enterpriseUpdated),
+    ...entries(all('pricing'), pricingUpdated),
+    ...entries(all('privacy'), legalUpdated),
+    ...entries(all('terms'), legalUpdated),
     ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
     // 指南的主題總覽、小頁（§19）：中文、英文
     ...TOPICS.flatMap((t) => [

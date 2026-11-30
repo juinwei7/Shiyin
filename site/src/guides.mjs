@@ -257,7 +257,7 @@ ${table(['步驟', '在哪裡做', '要網路嗎'], [
   ['說話者辨識、記住聲紋', '你的 Mac', '不用'],
   ['整理會議紀錄、對會議提問', '你選的整理工具', '用 ChatGPT、Claude 或 API 時要；用本機的 Ollama、LM Studio，或選「不整理」就不用'],
 ])}
-<p>用 ChatGPT、Claude 或 API 整理時，送出去的只有文字：逐字稿、你的筆記和詞彙表、會議標題和日期。錄音檔不會送出去。</p>
+<p>用 ChatGPT、Claude 或 API 整理時，送出去的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，錄音中有截圖時截圖也會一起送。錄音檔不會送出去。</p>
 
 <h2>完全不連網的設定</h2>
 <ol>
@@ -303,7 +303,7 @@ ${table(['Step', 'Where', 'Internet?'], [
   ['Speaker identification and voiceprints', 'Your Mac', 'No'],
   ['Meeting notes and questions', 'The summarizer you choose', 'Yes with ChatGPT, Claude or an API; no with a local model in Ollama or LM Studio, or with “Don’t summarize”'],
 ])}
-<p>When notes are written with ChatGPT, Claude or an API, only text is sent: the transcript, your notes and glossary, and the meeting title and date. The audio never leaves your Mac.</p>
+<p>When notes are written with ChatGPT, Claude or an API, what’s sent is text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took during the meeting. The audio never leaves your Mac.</p>
 
 <h2>A fully offline setup</h2>
 <ol>
@@ -351,7 +351,7 @@ ${table(['処理', '場所', 'インターネット'], [
   ['話者の識別、声の記憶', 'あなたの Mac', '不要'],
   ['議事録の作成、会議への質問', '選んだまとめツール', 'ChatGPT、Claude、API を使うときは必要。ローカルの Ollama、LM Studio、または「Don’t summarize」なら不要'],
 ])}
-<p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキストだけです（文字起こし、メモと用語集、会議のタイトルと日付）。録音ファイルは送られません。</p>
+<p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキスト（文字起こし、メモと用語集、会議のタイトルと日付）と、録音中に撮ったスクリーンショットです。録音ファイルは送られません。</p>
 
 <h2>オンライン会議もボットなしで録音</h2>
 <p>録音ソースを「Microphone + computer audio」にすると、Zoom、Teams、Google Meet の相手の声も録音されます。会議にボットを参加させる必要はなく、ほかの参加者の画面には何も表示されません。初めてコンピュータの音声を録音するとき、macOS が「システムオーディオ録音」の許可を求めるので、許可してください。</p>
@@ -414,7 +414,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p>沒有訂閱也可以用 API key（Anthropic、OpenAI、Gemini，或 Groq、OpenRouter 這類 OpenAI 相容的服務），或本機的 Ollama、LM Studio。</p>
 
 <h2>會送出哪些資料、要多少錢</h2>
-<p>送給整理工具的只有文字：逐字稿、你的筆記和詞彙表、會議標題和日期，錄音檔不會送出去。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
+<p>送給整理工具的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，有截圖時連截圖一起送，錄音檔不會送出去。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
 <p>不想讓任何文字離開 Mac 的話，看<a href="/guides/offline-transcription-mac/">離線轉錄</a>這篇。</p>
 `,
       faq: [
@@ -457,7 +457,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p>No subscription? Use an API key (Anthropic, OpenAI, Gemini, or OpenAI-compatible services such as Groq and OpenRouter), or a local model in Ollama or LM Studio.</p>
 
 <h2>What is sent, and what it costs</h2>
-<p>Only text goes to the summarizer: the transcript, your notes and glossary, and the meeting title and date. The audio never does. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
+<p>The summarizer gets text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took. The audio never goes. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
 <p>To keep every word on your Mac, see <a href="/en/guides/offline-transcription-mac/">local meeting transcription</a>.</p>
 `,
       faq: [
@@ -495,7 +495,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
 
 <h2>拾音的不同之處</h2>
 <ul>
-<li><strong>錄音不出 Mac</strong>：轉錄、說話者辨識、聲紋都在本機。整理時只送文字，也可以選本機的 Ollama、LM Studio，完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。</li>
+<li><strong>錄音不出 Mac</strong>：轉錄、說話者辨識、聲紋都在本機。整理時不送錄音檔（只送文字和會議中的截圖），也可以選本機的 Ollama、LM Studio，完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。</li>
 <li><strong>台灣中文夾英文</strong>：用 Breeze ASR 25，在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少約 56%（<a href="/guides/mandarin-english-transcription/">詳細比較</a>）。</li>
 <li><strong>說話者辨識免費</strong>：自動分出說話者，記住聲音，下次自動帶名字；分錯了可以合併、改某一句。Meetily 的說話者辨識要付費版才有（<a href="${SRC.meetilyRepo}">Meetily 的說明</a>）。</li>
 <li><strong>不用再付月費</strong>：整理用你已經有的 ChatGPT、Claude 訂閱（<a href="/guides/chatgpt-claude-meeting-notes/">怎麼設定</a>）。</li>

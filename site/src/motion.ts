@@ -296,8 +296,37 @@ function scenes(): void {
   for (const root of players.keys()) observer.observe(root);
 }
 
+/** 頂部公告列（docs/website.md §4.12）：可以關掉，記住關掉的是哪一版，換了版本再出現 */
+function announcement(): void {
+  const bar = document.querySelector<HTMLElement>('.announce');
+  const close = bar?.querySelector<HTMLButtonElement>('.announce-close');
+  if (!bar || !close) return;
+  const key = 'shiyin-announce-closed';
+  const version = bar.dataset.version ?? '';
+  let closed: string | null = null;
+  try { closed = localStorage.getItem(key); } catch { /* 私密瀏覽、擋掉網站資料時照樣顯示 */ }
+  if (closed === version) { bar.remove(); return; }
+  close.hidden = false;
+  close.addEventListener('click', () => {
+    try { localStorage.setItem(key, version); } catch { /* 記不住就只關這一次 */ }
+    bar.remove();
+  });
+}
+
+/** 頁首捲動後加一條細線、底色變實（§4.12） */
+function stickyHeader(): void {
+  const head = document.querySelector<HTMLElement>('.site-head');
+  if (!head) return;
+  const update = (): void => { head.classList.toggle('scrolled', window.scrollY > 4); };
+  window.addEventListener('scroll', update, { passive: true });
+  update();
+}
+
 function start(): void {
-  progressRail();
+  announcement();
+  stickyHeader();
+  // 進度條只放在首頁、Windows 頁、企業版這種一段一段的頁面
+  if (document.querySelector('.hero, .split-hero')) progressRail();
   scenes();
   if (reduceMotion || !('IntersectionObserver' in window)) return;
   document.documentElement.classList.add('motion');
