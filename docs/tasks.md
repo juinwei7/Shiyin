@@ -18,6 +18,31 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
+## 架構整理（2026-12-01 對整個專案的審查）
+
+三路審查（Mac 的狀態和畫面、Mac 的流程和服務、Windows）核對後的結論。第一批修正已經做完（見 commit「架構審查的修正（第一批）」、design §20.12、§20.13、design-windows §6）。
+主幹是清楚的（選取 → `detail` → 局部重讀；工作佇列；兩邊靠標準答案對齊），問題集中在：生命週期的邊界（結束、取消、登出）、同一個事實存好幾份、主執行緒上的重工作、幾個太大的檔案、Mac 沒有單元測試。
+不動的：清單／選取／目前會議那一群互相 `didSet` 的狀態、`FloatingMenu`／`sidebarClick`（繞過 List 行為的成果）、提示詞和匯出格式、已經出貨的 migration、Windows 不改成 XAML＋MVVM、不開測試的平行執行、不為了數字去消 `try?`／`assumeIsolated`（逐一看過沒問題）。
+
+順序是先有測試、再搬檔、最後才拆狀態；每一項獨立提交，debug、release 兩種組態都要編（DebugControl 只在 DEBUG）。
+
+- [ ] **AR1 Mac 的單元測試**：`Package.swift` 加 `.testTarget(name: "ShiyinTests", dependencies: ["Shiyin"], path: "Tests/ShiyinTests")`，`@testable import Shiyin`（不抽 library）。測試一開始 `setenv("SHIYIN_HOME", 暫存)` 並斷言 `Paths.home` 在暫存底下；另用 scratch path（`swift test --arch arm64 --disable-keychain --scratch-path ~/Library/Caches/ShiyinBuild-test`）。先放純函式：`TimeFormat`、`TranscriptImporter`、`Recorder.restartDelay`、`StopTimer`、`EditPlan`、`MeetingNeighbor`、`Updater.isNewer`、`Importer.inferDate`、`EnterpriseServer.normalized`／`sameServer`、`EnterpriseShares.parse*`、`ServerTranscriber.parse`、`WhisperEngine.chunks`／`prompt`、`Diarizer.assignNumbering`、`JobRunner.oldToNew`、`LLMError` 的分類、`TranscriptCorrection.validate`、`GlossaryOrder.rank`、`Segmenting`；用暫存資料庫測工作佇列的 SQL（`enqueue`、`claimNext`、`requeueRunning`、`releaseRunning`、插隊）。再加「標準答案自我比對」：`GoldenDump.run` 輸出到暫存、跟 `shared/golden/expected` 逐檔比（先比不依賴 `String(localized:)` 的 `prompts`、`pipeline`、`server`、`db`、`util`）。驗證：`swift test` 全過；`scripts/build-app.sh` 不受影響；CI 加一步跑 `swift test`。
+- [ ] **AR2 流程的可靠性（第二批修正）**：
+  - `Subprocess`：子程序結束了但孫程序還開著管線時 continuation 永遠不回來（整理卡住、取消和 20 分鐘逾時都沒用）。`terminationHandler` 後給讀取端 2 秒、逾時不看 `isRunning`、`run` 包 `withTaskCancellationHandler`。驗證：`debugToolDirectory` 放假的 `claude` 腳本（開一個背景 `sleep` 佔著 stdout 就結束），整理要在逾時內失敗、取消有用。
+  - 等企業伺服器：等的時候放掉擋睡眠的 activity、登出時把執行中的伺服器工作改成本機、說話者辨識做完放掉整段樣本。驗證：假伺服器回登入失效 → `pmset -g assertions` 沒有拾音；登出後工作改在本機轉完。
+  - token 更新：先設記憶體再寫鑰匙圈（寫失敗不丟掉新 token）、`loginGeneration`（重新登入時進行中的更新不刪掉新的 token）。伺服器的結果拿到後，等 `saveTranscript` 成功才刪伺服器上的工作。伺服器回不認得的狀態時重建最多 2 次（Mac、Windows）。Qwen 的 context 算進結束時要等的數目。
+  - Windows：`JobRunner.Loop` 包住 `Execute`（收尾丟例外那一線就永遠停了）；更新詢問、結束確認走 `Dialogs.Show`（主視窗有對話框時例外被吞、之後不再詢問更新）；設定視窗、引導視窗關掉時取消訂閱；`MainState.MarkDirty` 加最長等待、`Models.Changed` 不觸發整份重讀；`async void` 最外層接 `Exception`（壞掉的 .shiyin 封包會讓 app 結束）；`RestartSource` 移到鎖外面。驗證：`dotnet test`（各加測試）、虛擬機點過對話框那兩項。
+- [ ] **AR3 畫面的效能**：搜尋延後 0.2 秒、放背景（中文兩個字走全表 LIKE，每個按鍵都在主執行緒查）；`reload()` 分級（`perform` 預設不再整份重讀、`runner.onChange` 帶會議 id、`detail` 沒變不指派）；view 的 body 裡不查資料庫（`FolderRuleSheet`、`mergeCandidates` 的 N+1、「有我的待辦」每次重解 JSON、`cleaningProgress`）；`UserDefaults` 任何寫入都查鑰匙圈（只在相關的鍵變了才重算）；啟動時掃第二版的資料夾、重建搜尋索引放背景；升級前的資料庫備份只留 3 份；`saveTranscript`、永久刪除放背景；補索引 v25（`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`，要加 Windows 的 migration、重跑 dump-golden）。驗證：`shiyinctl metrics`（`reloadList`、`reloadDetail`、`transcriptBody`、`maxMainGapMs`）前後比；v25 用正式資料庫的複本開一次。
+- [ ] **AR4 純搬移的拆檔**（行為不變，一個檔一個提交）：
+  - Mac：`Services/JobRunner.swift` → `AppSettings.swift`、`Jobs/JobPayloads.swift`、`Jobs/JobRunner.swift`＋`+Transcribe`／`+Rediarize`／`+Assist`／`+Summarize`／`+Compress`；`Store/AppDatabase.swift` 照 MARK 拆成 `+Migrations`／`+Meetings`／`+Transcript`／`+Documents`／`+Notes`／`+Search`／`+Jobs`／`+Glossary`／`+Shares`；`Views/SettingsView.swift` 的各頁搬到 `Views/Settings/`（`SettingsView.swift` 本身留在原路徑：Windows 的 `SettingsPagesTests` 用路徑讀它；`Notes/Backends/CLIBackends.swift`、`Store/Shares.swift` 也不能搬）；`MainWindow.swift`、`TranscriptTab.swift`、`NotesTabs.swift`、`MeetingEditSheet.swift`、`RecordingView.swift` 把獨立的 struct 各自成檔；`Recorder.swift` 的 `LevelHint`、`MixTap`、DEBUG 模擬搬檔。
+  - Windows：`MainWindow.cs`（2638 行）、`AppController.cs`（1527 行）照功能拆成 partial 檔（專案已有 `AppController.Shares.cs` 的慣例）。
+  - 驗證：`swift build`（debug、release）、`dump-golden` 跟 `shared/golden/expected` 完全相同、`l10n.py check`／`windows-check`、`dotnet test`、`git diff --stat` 只有搬移；做完看行數和 iCloud 的「 2.swift」。
+- [ ] **AR5 AppModel 分區**（2700 行、約 125 個狀態；有測試、拆完檔才做）：照 `ReviewDraft` 的寫法搬成獨立的 `@Observable`：`SearchStore`（2 個屬性，View 8 處）、`AskStore`（6 個，問答帶 `meetingId`，`askBlocks` 放背景）、`GlossaryStore`（8 個，自己的 `reload()`）、確認彈窗 11 個旗標收成 `var confirmation: Confirmation?`、最後 `ShareStore`；匯出那段沒有狀態，搬成吃 `db` 的 `enum MeetingExport`。驗證：每個 store 搬完用 shiyinctl 走一次該功能、截圖比對、`dump-golden` 不變。
+- [ ] **AR6 依賴方向**：Services／Capture 不直接用 `AppModel.shared`（`JobRunner` 3 處、`ModelStore`、`EnterpriseServer`、`EnterpriseJoin`、`Recorder`、`Updater`、`VoiceEnrollment`），改成 `JobRunner` 已經在用的回呼，在 `AppModel.init` 接線。驗證：`git grep AppModel.shared -- Sources/Shiyin/Services Sources/Shiyin/Transcribe Sources/Shiyin/Capture` 是空的；模型下載完自動開始轉錄、企業伺服器關掉轉錄各走一次。
+- [ ] **AR7 設定和引擎的選擇**：`AppSettings` 的預設值每個只寫一次（`liveTranslation` 現在有 7 處 `@AppStorage` 各寫一次預設）、散落的鍵（`hasCompletedOnboarding`、`hasSeenGuide`、`accountLocalEngine`、`accountPreviousProvider`）收進來、引擎從字串改成 enum（存的值不變）；`TranscriptionOptions.current` 選引擎的規則抽成純函式 `resolve(EngineInputs)`，先把現在的行為寫成表格式的測試再搬（R50.9 最近兩次修的都是這裡）；`ServerTranscriber`、`EnterpriseShares` 兩份續傳上傳合成一份。驗證：AR1 的測試、`defaults read` 前後相同、`dotnet test`（Windows 讀 `SettingsView.swift`）。
+- [ ] **AR8 兩邊一致的保證**：發布前把 `dump-golden` 到暫存的結果跟 `shared/golden` 比（現在沒有任何檢查確認標準答案是最新的，AR1 的自我比對做完就有）；Windows 加一個讀 `ModelStore.swift` 的測試比模型的網址和 SHA-256；`dump-golden` 多輸出伺服器 info 的解析和「要不要走伺服器」的決策表（R50.9 兩邊各寫各的測試）。驗證：故意改一個 Mac 的常數，Windows 的測試要紅。
+- [ ] **AR9 Windows 測試的整理**：共用的 `Eventually(條件, 逾時)`、每個測試自帶 30 秒的 `CancellationToken`（`ServerTranscriber` 遇到登入失效是設計成一直等）、在 Windows 上直接 `return` 的 7 個測試改成 `Assert.Skip`、`ModelStore` 給假的 catalog（現在有測試會真的連 huggingface.co）、沒 Dispose 的 `AppDatabase`、`AppTests.cs:213` 的阻塞等待。驗證：把假伺服器改成不回應，測試在 30 秒內失敗而不是卡住。
+
 ## 發布後
 
 - [ ] **回覆 GitHub #31**（smilehappy126）：詞彙表的群組（R126）、轉錄時先放有關的詞（R124）都做好了，說是哪一版。
