@@ -43,6 +43,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     public Action<ServerNote?> OnServer { get; init; } = _ => { };
     /// <summary>伺服器的工作 id 換了：JobRunner 記進工作的 payload，app 重開時接著做</summary>
     public Action<string?> OnRemoteId { get; init; } = _ => { };
+    /// <summary>只去拿已經送出的工作、不重新上傳（公司後來關掉伺服器轉錄，R50.9）：伺服器上那份不見了、被拒絕、轉錄失敗時改在這台電腦轉</summary>
+    public bool CollectOnly { get; init; }
     /// <summary>測試縮短等待</summary>
     public Func<int, TimeSpan> RetryDelay { get; init; } = attempt => TimeSpan.FromSeconds(Math.Min(300, 30 * (1 << Math.Min(attempt - 1, 4))));
     public TimeSpan PollRunning { get; init; } = TimeSpan.FromSeconds(2);
@@ -109,6 +111,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                 {
                     if (id is null)
                     {
+                        // 只去拿（R50.9）：伺服器上那份不見了（過期、被取消）就改在這台電腦轉，不再上傳到不提供轉錄的伺服器
+                        if (CollectOnly) throw new SwitchToLocalException();
                         id = await Create(bytes, sha256, options, cancel);
                         OnRemoteId(id);
                     }
@@ -135,6 +139,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                             await Delete(id);
                             OnRemoteId(null);
                             if (state.ErrorKind == "empty") throw new WhisperException(WhisperErrorKind.Empty);
+                            if (CollectOnly) throw new SwitchToLocalException();
                             throw new FailedException(state.ErrorMessage ?? server.Named(L.T("企業伺服器轉錄失敗"), L.T("拾音雲端轉錄失敗")));
                         default:
                             // 取消、過期（伺服器清掉了）：重新建一個工作，從頭上傳
@@ -173,6 +178,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                 {
                     await Delete(id);
                     OnRemoteId(null);
+                    // 只去拿（R50.9）：伺服器拒絕了（例如公司關掉了轉錄）就改在這台電腦轉
+                    if (CollectOnly) throw new SwitchToLocalException();
                     throw new FailedException(e.Message);
                 }
             }

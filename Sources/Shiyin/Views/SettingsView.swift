@@ -1231,7 +1231,9 @@ struct RecordingSettings: View {
     private var transcriptionSections: some View {
         Section("轉錄") {
             // 正式轉錄引擎（R4.1、design §6.2.1、D11；Qwen3-ASR 見 §32.6）
-            Picker("正式轉錄", selection: $engine) {
+            // 存著 server、公司卻不提供轉錄時（R50.9，只有啟動參數這種情況）：顯示實際會用的 Breeze
+            Picker("正式轉錄", selection: Binding(get: { engine == "server" && !EnterpriseServer.shared.transcribes ? "breeze" : engine },
+                                               set: { engine = $0 })) {
                 // 企業伺服器（R50.1）：登入過、公司沒有關掉伺服器轉錄（R50.9）才有
                 if EnterpriseServer.shared.transcribes {
                     Text(EnterpriseServer.shared.displayName).tag("server")

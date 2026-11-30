@@ -211,18 +211,21 @@ public sealed partial class AppDatabase
         $"SELECT * FROM jobs WHERE status = 'queued' AND kind IN ({string.Join(", ", JobKinds.All.Where(k => k.Lane() == lane).Select(k => $"'{k.Code()}'"))}) ORDER BY priority DESC, id";
 
     /// <summary>取出下一個排隊的工作，改成 running</summary>
-    public Job? ClaimNext(JobLane lane)
+    public Job? ClaimNext(JobLane lane) => Claim(QueuedSql(lane) + " LIMIT 1");
+
+    /// <summary>已經送到企業伺服器、還沒拿到結果的下一個轉錄（payload 有 remoteId，R50.9）：本機的模型還沒好時也能先去伺服器拿</summary>
+    public Job? ClaimNextUploadedTranscribe() =>
+        Claim("SELECT * FROM jobs WHERE status = 'queued' AND kind = 'transcribe' AND payload LIKE '%\"remoteId\"%' ORDER BY priority DESC, id LIMIT 1");
+
+    Job? Claim(string sql) => Write(db =>
     {
-        return Write(db =>
-        {
-            if (db.QueryOne(QueuedSql(lane) + " LIMIT 1") is not { } r) return null;
-            var job = ToJob(r);
-            job.Status = JobStatus.Running;
-            job.StartedAt = Clock.Now();
-            db.Execute("UPDATE jobs SET status = ?, started_at = ? WHERE id = ?", job.Status.Code(), job.StartedAt, job.Id);
-            return job;
-        });
-    }
+        if (db.QueryOne(sql) is not { } r) return null;
+        var job = ToJob(r);
+        job.Status = JobStatus.Running;
+        job.StartedAt = Clock.Now();
+        db.Execute("UPDATE jobs SET status = ?, started_at = ? WHERE id = ?", job.Status.Code(), job.StartedAt, job.Id);
+        return job;
+    });
 
     /// <summary>errorKind：錯誤的種類，回報問題時用，不含內容（M§21.9）</summary>
     public void Finish(long jobId, JobStatus status, string? error = null, string? errorKind = null) =>

@@ -150,6 +150,8 @@ public sealed class JobRunner
             try
             {
                 if (lane != JobLane.Transcribe || PrepareTranscription()) job = db.ClaimNext(lane);
+                // 本機的模型還沒好：公司關掉伺服器轉錄前已經送出去的先去伺服器拿，不用等下載（R50.9）
+                else if (CollectsUploaded) job = db.ClaimNextUploadedTranscribe();
             }
             catch (Exception e) { Log.Error($"claim failed: {e.GetType().Name}"); }
             if (job is not null)
@@ -383,11 +385,14 @@ public sealed class JobRunner
     bool IsLocal(Job job) { lock (gate) return job.Id is long id && localJobs.Contains(id); }
 
     /// <summary>
-    /// 這場用企業伺服器轉錄：設定是伺服器而且公司有提供；或已經送到伺服器、還沒拿到結果（有 RemoteId），公司後來關掉伺服器轉錄也照樣去拿，
-    /// 伺服器的訊息照 R50.5 顯示（R50.9）。按了「改在這台電腦轉錄」的不算
+    /// 這場用企業伺服器轉錄：設定是伺服器而且公司有提供；或公司後來關掉伺服器轉錄、這場已經送出去（有 RemoteId）：照樣去拿、不再上傳
+    /// （CollectsUploaded），伺服器的訊息照 R50.5 顯示（R50.9）。公司照樣提供、使用者自己改成這台電腦時照本機轉；按了「改在這台電腦轉錄」的不算
     /// </summary>
     internal bool TranscribesOnServer(Job job, TranscribePayload payload) =>
-        (UsesEnterprise || payload.RemoteId is not null && Enterprise is { HasAccount: true }) && !IsLocal(job);
+        (UsesEnterprise || payload.RemoteId is not null && CollectsUploaded) && !IsLocal(job);
+
+    /// <summary>公司關掉了伺服器轉錄、帳號還在：之前送出去的轉錄照樣去伺服器拿（R50.9）</summary>
+    bool CollectsUploaded => Enterprise is { HasAccount: true, Transcribes: false };
 
     void Transcribe(Job job, RunningJob state, CancellationToken cancel)
     {
@@ -504,6 +509,7 @@ public sealed class JobRunner
                 ShouldContinue = () => IsStillRunning(job),
                 SwitchToLocal = () => IsLocal(job),
                 AutoLocalAfter = ServerAutoLocalAfter,
+                CollectOnly = !UsesEnterprise,
                 OnServer = note => { state.Server = note; Changed?.Invoke(); },
                 OnRemoteId = remoteId => { if (job.Id is long id) db.SetJobPayload(id, Encode(payload with { RemoteId = remoteId })); },
             };

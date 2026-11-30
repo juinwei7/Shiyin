@@ -109,6 +109,8 @@ struct ServerTranscriber {
             if switchToLocal() { await delete(id); onRemoteId(nil); throw SwitchToLocal() }
             do {
                 if id == nil {
+                    // 只去拿（R50.9）：伺服器上那份不見了（過期、被取消）就改在這台電腦轉，不再上傳到不提供轉錄的伺服器
+                    if options.collectOnly { throw SwitchToLocal() }
                     id = try await create(bytes: bytes, sha256: sha256)
                     onRemoteId(id)
                 }
@@ -135,6 +137,7 @@ struct ServerTranscriber {
                     await delete(id)
                     onRemoteId(nil)
                     if state.errorKind == "empty" { throw WhisperError.empty }
+                    if options.collectOnly { throw SwitchToLocal() }
                     throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企業伺服器轉錄失敗"), cloud: String(localized: "拾音雲端轉錄失敗")))
                 default:
                     // 取消、過期（伺服器清掉了）：重新建一個工作，從頭上傳
@@ -173,6 +176,8 @@ struct ServerTranscriber {
                 }
                 await delete(id)
                 onRemoteId(nil)
+                // 只去拿（R50.9）：伺服器拒絕了（例如公司關掉了轉錄）就改在這台電腦轉
+                if options.collectOnly { throw SwitchToLocal() }
                 throw Failed(message: failure.errorDescription ?? "")
             }
         }
