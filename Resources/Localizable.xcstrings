@@ -33168,19 +33168,19 @@
         }
       }
     },
-    "麥克風沒辦法開始收音（%@）": {
+    "麥克風沒辦法開始收音（錯誤代碼 %d）": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "麦克风没办法开始收音（%@）"
+            "value": "麦克风没办法开始收音（错误代码 %d）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The microphone couldn't start recording (%@)"
+            "value": "The microphone couldn't start recording (error code %d)"
           }
         }
       }
