@@ -220,7 +220,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     // MARK: 網址
 
     /// <summary>
-    /// 只接受 https；DEBUG 可以用本機的 http。去掉結尾的 /，貼了 /api/v1/info 之類的也去掉。
+    /// 只接受 https；DEBUG 可以用本機的 http。去掉結尾的 /，貼了 /api/v1/info、加入連結的 /join 之類的也去掉。
     /// 有帳號密碼（user:pass@）的不接受（加入連結用來假裝成別的網站，M§36.2）
     /// </summary>
     public static Uri? Normalized(string text, bool allowLocalHttp = false)
@@ -229,7 +229,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (value.Length == 0) return null;
         if (!value.Contains("://", StringComparison.Ordinal)) value = "https://" + value;
         while (value.EndsWith('/')) value = value[..^1];
-        foreach (var suffix in new[] { "/api/v1/info", "/api/v1", "/admin", "/login" })
+        foreach (var suffix in new[] { "/api/v1/info", "/api/v1", "/admin", "/login", "/join" })
             if (value.EndsWith(suffix, StringComparison.Ordinal)) value = value[..^suffix.Length];
         if (!Uri.TryCreate(value + "/", UriKind.Absolute, out var url) || url.Host.Length == 0 || url.UserInfo.Length > 0) return null;
         if (url.Scheme == "https") return url;

@@ -338,6 +338,7 @@ public sealed partial class EnterpriseTests : IDisposable
     {
         Assert.Equal("https://shiyin.example.com/", EnterpriseServer.Normalized("shiyin.example.com")?.ToString());
         Assert.Equal("https://shiyin.example.com/base/", EnterpriseServer.Normalized("https://shiyin.example.com/base/api/v1/info")?.ToString());
+        Assert.Equal("https://shiyin.example.com/", EnterpriseServer.Normalized("https://shiyin.example.com/join/")?.ToString());   // 邀請訊息裡的加入連結（R49.2）
         Assert.Null(EnterpriseServer.Normalized("http://shiyin.example.com"));
         Assert.Null(EnterpriseServer.Normalized("http://127.0.0.1:8787"));
         Assert.NotNull(EnterpriseServer.Normalized("http://127.0.0.1:8787", allowLocalHttp: true));

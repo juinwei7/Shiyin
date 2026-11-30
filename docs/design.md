@@ -1583,7 +1583,7 @@ app                                              企業伺服器
 
 **加入連結、公司詞彙表**（R49.7、R53）
 
-- 加入連結：伺服器的 `GET /join`（不用登入的網頁）上的按鈕是 `shiyin://join?server=<伺服器網址，URL encode>`。app 收到後照 R49.7 處理；`server` 照 `EnterpriseServer.normalized` 檢查（https，DEBUG 本機 http；有帳號密碼 `user:pass@` 的不接受，設定頁填的網址也一樣）。舊版的 app 不認得這個網址，網頁另外寫手動加入的步驟。
+- 加入連結：伺服器的 `GET /join`（不用登入的網頁）上的按鈕是 `shiyin://join?server=<伺服器網址，URL encode>`。app 收到後照 R49.7 處理；`server` 照 `EnterpriseServer.normalized` 檢查（https，DEBUG 本機 http；有帳號密碼 `user:pass@` 的不接受，設定頁填的網址也一樣）。設定頁貼的是 `/join` 網頁的網址時，`normalized` 把結尾的 `/join` 去掉（同 `/api/v1/info`、`/admin`、`/login`；Windows `Normalized` 一樣）。舊版的 app 不認得這個網址，網頁另外寫手動加入的步驟。
   - 問的時候（4.2.1）：標題寫主機「加入 <主機> 的企業伺服器？」（國際化網域顯示成 punycode `xn--…`，長得像別的網站的字元騙不了人），伺服器自己給的名稱只放在內文「這台伺服器自稱「<名稱>」。」：名稱是伺服器自己填的，不能當成可信的身分。
   - 登入的是別台時不先登出（4.2.1）：`completeSignIn` 換到新的 token 之後才換掉帳號（先拿舊伺服器的 access token、存好新的登入，再送舊伺服器的 `auth/logout`，送不出去也照樣換），刪掉舊的公司詞彙表再拿新的；新的伺服器沒有提供整理、整理工具原本是「公司」時改成還沒設定（同登出）。登入沒完成（取消、被拒、連不上）就維持原本的登入。
 - `GET /api/v1/glossary` → `{"terms": ["…"], "updatedAt": "…"}`（要登入）：公司的詞，照管理者加的順序。舊的伺服器回 404：當成沒有。app 只留前 500 個、每個 100 字以內的（UTF-16 單位，中文、英文都是一個字算一個；太長的略過），兩邊同一個規則（`CompanyGlossary` 存檔前，4.2.1）。

@@ -141,13 +141,13 @@ final class EnterpriseServer {
 
     // MARK: 網址
 
-    /// 只接受 https；DEBUG 版可以用本機的 http（R49.2）。去掉結尾的 /，貼了 /api/v1/info 之類的也去掉。
+    /// 只接受 https；DEBUG 版可以用本機的 http（R49.2）。去掉結尾的 /，貼了 /api/v1/info、加入連結的 /join 之類的也去掉。
     /// 有帳號密碼（user:pass@）、主機是百分比編碼的非英文字的不接受（加入連結用來假裝成別的網站，design §36.2）
     nonisolated static func normalized(_ text: String) -> URL? {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if !value.contains("://") { value = "https://" + value }
         while value.hasSuffix("/") { value.removeLast() }
-        for suffix in ["/api/v1/info", "/api/v1", "/admin", "/login"] where value.hasSuffix(suffix) { value.removeLast(suffix.count) }
+        for suffix in ["/api/v1/info", "/api/v1", "/admin", "/login", "/join"] where value.hasSuffix(suffix) { value.removeLast(suffix.count) }
         guard let url = URL(string: value), let host = url.host(), !host.isEmpty, let scheme = url.scheme?.lowercased() else { return nil }
         guard (url.user() ?? "").isEmpty, (url.password() ?? "").isEmpty, displayHost(url).allSatisfy(\.isASCII) else { return nil }
         if scheme == "https" { return url }
