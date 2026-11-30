@@ -7,7 +7,7 @@
 
 ```
 Shiyin.app（SwiftUI，單一程序，不依賴 Python、Homebrew、ffmpeg）
- ├─ Capture        AVAudioEngine（麥克風）＋ Core Audio process tap（系統聲音）
+ ├─ Capture        Core Audio IO proc（麥克風）＋ process tap（系統聲音）
  │    ├─► RecordingWriter   16 kHz WAV，每個來源一個聲道，意外結束也能修復（沿用 v2 的 WAVRepair）
  │    └─► LiveTranscriber   SpeechAnalyzer zh_TW → 即時逐字稿（暫定＋定稿）
  ├─ JobRunner      三條線（3.5 起，§21.2）
@@ -105,7 +105,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 
 ### 5.1 收音
 
-- 麥克風：`AVAudioEngine.inputNode`。選擇輸入裝置的方式，是在 inputNode 的 AudioUnit 上設定 `kAudioOutputUnitProperty_CurrentDevice`。
+- 麥克風：在那支麥克風（指定的，不在時是系統預設的輸入）上用 `AudioDeviceCreateIOProcIDWithBlock` 收音，不經過 AVAudioEngine（§50.6、D228）。
 - 系統聲音：
   1. 用 `CATapDescription` 建立排除自己的全域 tap（`AudioHardwareCreateProcessTap`）
   2. 建立包含這個 tap 的 aggregate device
@@ -665,7 +665,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 ### 20.2 錄音中換裝置（R18.2，D25）
 
 - `AudioSource` 多兩個成員：`onInterruption`（音源發現裝置變了，任何執行緒都可能呼叫）和 `restart()`（預設是 `stop()` 再 `start()`）。
-- 麥克風：`start()` 時監聽這個 engine 的 `AVAudioEngineConfigurationChange`（接上或拔掉耳機、藍牙換協定、取樣率改變時，AVAudioEngine 會自己停下來）。重新開始時重讀輸入格式、建新的 `StreamConverter`；設定裡指定的輸入裝置不在了，就用系統預設。
+- 麥克風：`start()` 時監聽裝置還在不在、輸入串流，跟著系統預設時也聽系統預設的輸入（接上或拔掉耳機、藍牙換協定）；取樣率、聲道數變了只換解讀的格式，不重新開始（§50.6）。重新開始時重讀輸入格式；設定裡指定的輸入裝置不在了，就用系統預設。
 - 系統聲音：`start()` 時監聽系統的預設輸出裝置（`kAudioHardwarePropertyDefaultOutputDevice`），換了就依序清掉 tap 和聚合裝置，用新的輸出裝置重建。`stop()` 時移除監聽。
 - `Recorder` 收到 `onInterruption` 後，在主執行緒等 0.3 秒（裝置切換時通知會連續來好幾次）再 `restart()` 那個音源。
 - 看門狗：`RecordingWriter` 記錄每個聲道最後一次收到音訊的時間（暫停時音源照樣送資料，所以暫停不影響）。`tick` 發現某個音源超過 3 秒沒送資料：錄音畫面的提示列顯示「麥克風沒有送出聲音，正在重新連接…」（系統聲音是「電腦聲音的擷取中斷了，正在重新連接…」），每 5 秒試一次 `restart()`；收到資料後提示消失。`restart()` 失敗就顯示原因，錄音不停：另一個音源照常錄，雙聲道時這段會補靜音。
@@ -1704,7 +1704,7 @@ Windows 的做法在 design-windows §11.7。
 
 - `AudioDevices.Device` 加 `transport`（`kAudioDevicePropertyTransportType`）、`dataSource`（輸入的 `kAudioDevicePropertyDataSource`）、`isBluetooth`（`kAudioDeviceTransportTypeBluetooth`、`BluetoothLE`）、`isBuiltIn`（`kAudioDeviceTransportTypeBuiltIn`，而且 data source 不是 `emic`：耳機孔的「外接麥克風」連接方式也是內建，4.2.3 插著有線耳機時藍牙提示的按鈕變成「改用 外接麥克風」；內建的麥克風是 `imic`）。加 `defaultInput()`（`kAudioHardwarePropertyDefaultInputDevice`）、`device(id:)`。
 - `MicrophoneMonitor`（`@Observable`、`@MainActor`、單例）：在系統物件上監聽 `kAudioHardwarePropertyDevices`、`kAudioHardwarePropertyDefaultInputDevice`，回到主執行緒重讀 `inputs`、`defaultInput`；值真的變了才設（§25）。錄音按鈕的選單、錄音畫面、設定頁的「麥克風」都用它，不再各自在 `onAppear` 讀一次。
-- `MicrophoneSource.deviceUID` 改成可以改（換麥克風時先改再 `restart()`）；`start()` 成功後讀 `inputNode.auAudioUnit.deviceID`，存成 `current: AudioDevices.Device?`（真正在收音的那支：指定的不在時是系統預設）。讀到的是 AVAudioEngine 自己建的聚合裝置（UID 開頭 `CADefaultDeviceAggregate`，用系統預設、輸入輸出是不同硬體時）就改用 `AudioDevices.defaultInput()`；麥克風清單也排除它（2026-11-15 真的錄音時發現：錄音畫面寫成「CADefaultDeviceAggregate-<pid>-0」，連接方式是聚合、藍牙提醒 R58.3 不會出現，4.2.3 起都這樣）。
+- `MicrophoneSource.deviceUID` 改成可以改（換麥克風時先改再 `restart()`）；`start()` 成功後把收音的那支存成 `current: AudioDevices.Device?`（真正在收音的那支：指定的不在時是系統預設）。麥克風清單排除 AVAudioEngine 自己建的聚合裝置（UID 開頭 `CADefaultDeviceAggregate`；用 AVAudioEngine 收音的 4.2.3～5.5.1，錄音畫面曾經寫成「CADefaultDeviceAggregate-<pid>-0」、藍牙提醒 R58.3 不會出現）。
 
 ### 38.2 錄音按鈕的選單（R58.1）
 
@@ -1715,7 +1715,7 @@ Windows 的做法在 design-windows §11.7。
 ### 38.3 錄音畫面換麥克風（R58.2，D130）
 
 - `Recorder.micDevice: AudioDevices.Device?`：`begin()`、`restartSource(0)` 之後從 `MicrophoneSource.current` 更新（值變了才設）。
-- `Recorder.switchMicrophone(uid:)`：寫 `inputDeviceUID`，改 `MicrophoneSource.deviceUID`，`restartSource(0)`（§20.2 的重新開始：新的 engine、重讀輸入格式；寫檔、即時逐字稿接的是 `RecordingWriter` 和 `MixTap`，不用重來）。換的時候錄音檔那一聲道的空檔照 §20.2 補靜音。
+- `Recorder.switchMicrophone(uid:)`：寫 `inputDeviceUID`，改 `MicrophoneSource.deviceUID`，`restartSource(0)`（§20.2 的重新開始：重建 IO proc、重讀輸入格式；寫檔、即時逐字稿接的是 `RecordingWriter` 和 `MixTap`，不用重來）。換的時候錄音檔那一聲道的空檔照 §20.2 補靜音。
 - 畫面：控制列的麥克風音量條後面加 `MicrophoneMenu`：`Menu`，標籤是 `micDevice.name`（最寬 180 pt、單行截斷）加向下的箭頭，`.menuStyle(.borderlessButton)`，選項同 §38.2（勾選的是正在收音的那支），選了呼叫 `switchMicrophone`，提示「已改用 <名稱>，之後的錄音也用這支」。滑鼠提示「正在用這支麥克風收音，點一下可以換」。視窗窄的時候（`ViewThatFits` 最窄那層）只留圖示，名稱放在滑鼠提示。
 - 選單列的錄音狀態（`MenuBarContent`）多一行「麥克風：<名稱>」。
 
@@ -2367,7 +2367,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - DEBUG：tap 記下處理過的取樣數、混音後兩個聲道的峰值（state 的 `player.mix`）；`shiyinctl playvolume <0～1>`（AVPlayer 的音量，在 tap 之後，設 0 時 tap 照樣處理、使用者聽不到）。
 - 暫存的 `SHIYIN_HOME` 匯入一個左聲道有聲音、右聲道靜音的 WAV，用 sqlite3 把那場的 `channels` 改成 `both`（等於「麥克風＋電腦聲音」錄到的）：播放後 `player.mix` 兩個聲道的峰值相同、≈ 原本左聲道 × 0.71；改回 `mic` 時沒有混音。匯出 m4a 後讀兩個聲道，兩邊相同、≈ 原本左聲道 × 0.71。
 
-## 50. 錄音中麥克風一直重新連接（R74，D159、D160、D214；GitHub #8、#33、#34）
+## 50. 錄音中麥克風一直重新連接（R74，D159、D160、D214、D228；GitHub #8、#33、#34、#37）
 
 ### 50.1 重新連接的節奏（Mac、Windows 的 `Recorder` 同一套）
 
@@ -2380,21 +2380,20 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 50.2 Mac：重新連接在背景（D160）
 
 - `Recorder` 多一個序列佇列 `deviceQueue`：重新連接（`restart()`）在這裡做，做完回主執行緒更新正在收音的麥克風、失敗的原因、提示。同一個聲道正在重新連接時又要重新連接（換麥克風）：記下來，做完再做一次。
-- 停止錄音時在 `deviceQueue` 上停掉音源（`deviceQueue.sync`）：等正在進行的重新連接做完，不會跟它同時動 AVAudioEngine。開始錄音照舊在主執行緒（還沒有別的工作）。重新連接做完時錄音已經停了（音源不是現在的），結果丟掉。
+- 停止錄音時在 `deviceQueue` 上停掉音源（`deviceQueue.sync`）：等正在進行的重新連接做完，不會跟它同時動裝置。開始錄音照舊在主執行緒（還沒有別的工作）。重新連接做完時錄音已經停了（音源不是現在的），結果丟掉。
 - 模擬錄音的 `FileSource`（DEBUG）原本在 `start()` 用 `MainActor.assumeIsolated` 讀麥克風清單，背景會當掉：改讀 `MicrophoneMonitor` 上鎖的快照（`resolveSnapshot(_:)`，`refresh()` 時更新）。
 
 ### 50.3 Mac：收音的格式（R74.5）
 
-- `installTap(onBus: 0, bufferSize: 4096, format: nil)`：用 input node 當下的格式。原本先讀 `outputFormat(forBus:)` 再傳進去，兩次之間裝置換了取樣率時 AVAudioEngine 丟 NSException（格式跟硬體不符）。`outputFormat` 只用來確認有輸入（取樣率 > 0）。
-- `StreamConverter` 看每個 buffer 的格式，跟上一個不同就重建 `AVAudioConverter`。
-- Objective-C 的例外：新的 C 系 target `Sources/ObjCCatch`（一個 `.m`，`ShiyinCatch(block) -> NSString?` 用 `@try/@catch` 包住，回傳例外的原因），包住 `inputNode`、`setDeviceID`、`installTap`、`prepare`、`start`；接到例外就停掉 engine、丟 `CaptureError.engine(原因)`，當成重新連接失敗（看門狗照常重試，開始錄音時就失敗則照舊顯示「沒辦法開始錄音」）。
+- 照每次收到的 buffer 實際的格式轉換：麥克風見 §50.6 的 `InputReader`；`StreamConverter` 看每個 buffer 的格式，跟上一個不同就重建 `AVAudioConverter`。
+- 開始收音失敗當成重新連接失敗（看門狗照常重試，開始錄音時就失敗則照舊顯示「沒辦法開始錄音」）。麥克風用 AVAudioEngine 的時候（5.5.1 以前），裝置的格式在開始收音的同時改變會丟 Objective-C 的例外，用一個小的 `.m`（`ObjCCatch`）接住；改用 IO proc 後沒有例外可接，拿掉了（D228）。
 
 ### 50.4 驗證
 
 - DEBUG：`shiyinctl recordflap <次數> [秒數]`：模擬錄音的麥克風（`FileSource`）接下來 N 次開始收音後 0.5 秒送出「裝置變了」，每次開始收音花 <秒數>（模擬藍牙），state 的 `recorder.restarts`（每個聲道 60 秒內重新連接的秒數）。驗證：重新連接的間隔照 50.1 拉長、提示換成「一直在重新連接」、停止後再開始恢復；開始收音花 3 秒時 `metrics` 的 `maxMainGapMs` 不到 0.5 秒（畫面不卡）、錄音沒停。
 - 真的裝置：內建麥克風錄音、錄音中換到別的麥克風再換回來（格式不同），錄音照常；AirPods 要回報的人或使用者實測。
 - Windows：`RecorderTests` 用會一直送通知、開始收音很慢的假音源，驗證同樣的節奏和提示。
-- 輸出裝置變了（§50.5）：DEBUG 的 state 有 `recorder.capture`（各聲道收到的取樣數和 `uptime`，兩次相減就是每秒的取樣數，應該是 16000；電腦聲音正在用的取樣率 `system.rate`）。用「麥克風＋電腦聲音」、跟系統預設的麥克風錄音，中途把內建揚聲器的取樣率（`kAudioDevicePropertyNominalSampleRate`）改成 44.1k 再改回 48k：兩個聲道都要維持約 16000／秒、`recorder.restarts` 沒有記到次數、沒有提示；log 有「system audio format changed」。
+- 輸出裝置、麥克風的格式變了（§50.5、§50.6）：DEBUG 的 state 有 `recorder.capture`（各聲道收到的取樣數和 `uptime`，兩次相減就是每秒的取樣數，應該是 16000；正在用的格式 `system.rate`、`mic.rate`、`mic.channels`）。用「麥克風＋電腦聲音」、跟系統預設的麥克風錄音，中途把內建揚聲器、內建麥克風的取樣率（`kAudioDevicePropertyNominalSampleRate`）改成 44.1k 再改回 48k，再用 `scripts/dev/fake-call.swift` 開關別的 app 的語音處理：麥克風都不重新連接（log 沒有 `audio source 0 restarted`、`recorder.restarts` 沒有記錄、沒有提示），log 有「system audio format changed」「microphone format changed」；兩個聲道都維持約 16000／秒（切換的那一下頓 0.2～0.5 秒，是裝置自己在重設）。測完把取樣率改回 48k。
 
 ### 50.5 Mac：輸出裝置變了（R74.7、R74.8，D214；GitHub #33、#34）
 
@@ -2406,9 +2405,36 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 做法：
 
 - `SystemAudioSource`：IO 收到的資料照「tap 的格式、取樣率換成聚合裝置的 `kAudioDevicePropertyNominalSampleRate`」解讀，開始時這樣讀，之後聽聚合裝置的取樣率和 tap 的格式，變了就在 IO 的佇列上換掉格式（`OSAllocatedUnfairLock`），`StreamConverter` 看到 buffer 的格式不同自己重建。不重新連接，錄音不中斷。
-- `MicrophoneSource`：開始時記下真的在收音的麥克風（指定的在就是它，不然是系統預設的輸入）和它的取樣率；收到 `AVAudioEngineConfigurationChange` 時，麥克風還是同一支、取樣率也沒變，就是輸出那邊變了。`onInterruption` 帶 `counted`：這種是 false，`Recorder.scheduleRestart` 照樣 0.3 秒後重新開始，但不記進 `restarts`、等待不拉長，也就不會出現「一直在重新連接」。同一陣通知裡有一個要算就算（`pendingCounted`）。電腦聲音換了預設輸出、看門狗、DEBUG 的模擬照舊算。
-- 實測（§50.4 的做法）：改成 44.1k 時電腦聲音 15998／秒、麥克風重新接上兩次（輸出改兩次），`restarts` 沒有記錄、沒有提示。只改麥克風自己的取樣率時聚合裝置直接處理，連重新開始都不需要。
+- `MicrophoneSource`：5.5.0 讓「麥克風沒變、只有輸出變了」的重新開始不算次數、不拉長等待（`onInterruption` 帶 `counted`）。輸出或別的 app 一直在變時，這等於每一兩秒整個重開一次麥克風、而且沒有了節奏的煞車（GitHub #37），改成麥克風不經過聚合裝置（§50.6），`counted` 拿掉。
+- 實測（§50.4 的做法）：改成 44.1k 時電腦聲音 15998／秒，log 有 system audio format changed。
 - Windows 不用改：WASAPI 的麥克風和輸出各自開，系統直接轉成 16 kHz（`AutoConvertPcm`），裝置格式變了串流會失效、本來就會重新開始。
+
+### 50.6 Mac：麥克風直接用 IO proc 收（R74.8，D228；GitHub #8、#34、#37）
+
+2026-11-30 在這台 Mac 實測（GitHub #37：5.5.0 錄音時選單列的麥克風指示燈一直亮了又滅、旁邊的圖示跟著跳；同一位回報者在 #34 用 5.4.0 錄音 44 秒就出現「一直在重新連接」）：
+
+- 錄「麥克風＋電腦聲音」時，另一個程式開始或結束語音處理（線上會議的 app 都會開；用 `scripts/dev/fake-call.swift` 模擬）：內建麥克風的串流從 1 聲道變 3 聲道（結束時變回來）、內建揚聲器多一個輸入串流。原本的 AVAudioEngine 每次都停下來要重開；24 秒裡開關兩次，麥克風少錄約 1.8 秒。
+- 三種收音方式各錄 12 秒、中間開關一次語音處理：
+
+| 收音方式 | 開始語音處理 | 結束語音處理 |
+|---|---|---|
+| AVAudioEngine 跟系統預設（原本的） | 停下來，要重開 | 再停一次 |
+| AVAudioEngine 指定那支麥克風 | 照常 | 停下來 |
+| IO proc 直接收那支麥克風 | 照常，buffer 變成 3 聲道、頓約 0.4 秒 | 照常 |
+
+- 原本的做法在另一個程式開著語音處理時，麥克風聲道錄到的是全 0：engine 重開後 input node 是 3 聲道，`AVAudioConverter` 的 downmix 對 3 聲道只輸出 0（下面 `InputReader` 那一條）。實測一整段都開著語音處理時麥克風聲道 100% 是 0；接著「全是 0 就重新連接」（§20.2）每 30 秒再重開一次。用內建麥克風開 FaceTime、Teams 這類用系統語音處理的會議時，自己說的話可能沒錄進去。
+- 那段時間硬體給的是各個收音孔的原始訊號，比平常小聲 25～30 dB（底噪從 -52 掉到 -75～-89 dBFS；原本的做法重開後收到的也一樣小聲）。IO proc 照實錄下來，不再是 0；要不要在這種時候補增益，要用真人說話測過再決定。
+- 拾音自己重開麥克風時，內建麥克風、揚聲器只有「有沒有人在用」（`kAudioDevicePropertyDeviceIsRunningSomewhere`）變了，模擬的會議 app 不會跟著重開。回報者那邊是會議 app、藍牙耳機一直在變，或會議 app 跟著拾音重開（這台重現不出來）；5.5.0 的「不算次數」讓每一次都馬上整個重開，麥克風指示燈就一直閃。
+
+做法：
+
+- `MicrophoneSource`：在那支麥克風（指定的在就是它，不然是系統預設的輸入）上 `AudioDeviceCreateIOProcIDWithBlock`＋`AudioDeviceStart`，跟輸出完全沒有關係。`deinit` 呼叫 `stop()`：IO proc 不會跟著物件消失（AVAudioEngine 會）。
+- 格式：開始時讀第一個輸入串流的 `kAudioStreamPropertyVirtualFormat`（取樣率換成裝置的 `kAudioDevicePropertyNominalSampleRate`）；聽裝置的取樣率、輸入的 `kAudioDevicePropertyStreamConfiguration` 和串流的格式（裝置的通知可能比串流的格式早到），變了就換掉（`OSAllocatedUnfairLock`），不重新開始，log「microphone format changed」。聲道數照每次收到的 buffer：一個 buffer 是交錯的 N 聲道，好幾個單聲道的 buffer 是不交錯的 N 聲道，好幾個多聲道的串流只用第一個。
+- `InputReader`：32 位元浮點（實際上都是）自己把各聲道平均成單聲道，再交給 `StreamConverter` 轉成 16 kHz。超過 2 聲道時 `AVAudioFormat(streamDescription:)` 是 nil（要另外給聲道配置），給了 `kAudioChannelLayoutTag_DiscreteInOrder` 之後 `AVAudioConverter` 的 downmix 輸出全是 0。整數格式（少見）照串流的格式交給 `AVAudioConverter`，最多 2 聲道。
+- 要重新開始的只有：裝置不在了（`kAudioDevicePropertyDeviceIsAlive`）、輸入串流換了或沒了（`kAudioDevicePropertyStreams`，藍牙耳機換回聽音樂的協定）、跟著系統預設時系統預設的輸入換了。這些是麥克風真的換了，照 §50.1 算次數、拉長等待、提示；log 寫原因（「microphone interrupted: …」，只有裝置編號）。`onInterruption` 的 `counted`、`Recorder.pendingCounted` 拿掉。
+- 監聽用函式指標的 `AudioObjectAddPropertyListener`／`AudioObjectRemovePropertyListener`（`PropertyListener`：clientData 是自己，註冊期間自己留著，`remove()` 才放掉）。區塊版的 `AudioObjectRemovePropertyListenerBlock` 在 Swift 裡回傳成功、通知照來（存在屬性、陣列，或同一個 `let` 常數都一樣），換到新裝置後舊裝置的監聽還在：刪掉舊裝置時對已經換掉的麥克風送「裝置不在了」，多算一次重新連接。`SystemAudioSource` 的預設輸出、取樣率、tap 格式也換成它（原本每次重新開始後舊的監聽都留著，多送幾次通知）。
+- DEBUG：state 的 `recorder.capture.mic`（`rate`、`channels`）。
+- 實測（這台 Mac，DEBUG、暫存 SHIYIN_HOME、「麥克風＋電腦聲音」、系統預設的麥克風，一場錄音裡依序做）：系統預設的輸入換成另一個裝置再換回來、刪掉那個裝置（各重新連接一次、名稱跟著換，刪掉時不再多一次）；開關語音處理（只記格式 1⇄3 聲道）；揚聲器和麥克風的取樣率 48k→44.1k→48k（只換格式）；錄音畫面換麥克風再換回（35～55 毫秒接上）。都沒有提示。藍牙耳機（AirPods 的通話模式）這台沒有，要回報者、使用者實測。
 
 ## 51. 錄不到電腦聲音時說清楚（R75，D161）
 
@@ -4269,7 +4295,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 | D211 | 網頁版唯讀檢視第一階段就做，由伺服器從同一份封包畫出紀錄、逐字稿、錄音（§99.1；2026-11-27 使用者選的） | 第二階段再做：連結只能「用拾音打開」，沒裝拾音的人（主管、其他部門）點了什麼都看不到，連結分享的用處少一半 |
 | D212 | 分享名單、連結、期限只存在伺服器，app 只記「這場分享過」的 id（`meeting_shares`）（§99.3） | app 也存一份名單：別人匯入、管理者撤銷、過期都在伺服器發生，兩份會對不上；會議頁打開時問一次就好 |
 | D213 | 詞彙表的群組像標籤（一個詞可以在好幾組），只用來整理和當轉錄排序的線索，不在每場會議選（§100、R126；2026-11-27 GitHub #31，使用者選的） | 像資料夾一個詞一組：同一個詞常常屬於好幾個專案、部門（提案的人舉的例子），只能放一組就要複製一份。一個固定的「通用」群組每場都用：只有每場要選群組時才需要，自動排序（§98）不用選，沒有群組的就是「未分類」 |
-| D214 | 輸出裝置變了：電腦聲音照聚合裝置的取樣率解讀、當場換格式；麥克風照舊用系統的聚合裝置，只有輸出那邊變了時重新開始但不算次數（§50.5、R74.7、R74.8；GitHub #33、#34） | 麥克風指定那一支、不用系統的聚合裝置：輸出變了 engine 不會停（實測），但麥克風和輸出取樣率不同時開不起來（-10868，`InitializeActiveNodesInInputChain`），藍牙耳機通話模式正是這樣，改格式也不行（-10865）。麥克風改用 AUHAL 或 IO proc 自己收：輸出完全不影響，但整個收音路徑換掉，藍牙麥克風（#8 修過的那些情況）在這台沒辦法驗。電腦聲音在格式變了時重新連接：會斷一下、一直切換時又變成「一直在重新連接」；只看 tap 的格式：實測 tap 一直回報 48k |
+| D214 | 輸出裝置變了：電腦聲音照聚合裝置的取樣率解讀、當場換格式；麥克風照舊用系統的聚合裝置，只有輸出那邊變了時重新開始但不算次數（§50.5、R74.7、R74.8；GitHub #33、#34。麥克風的部分 D228 改掉） | 麥克風指定那一支、不用系統的聚合裝置：輸出變了 engine 不會停（實測），但麥克風和輸出取樣率不同時開不起來（-10868，`InitializeActiveNodesInInputChain`），藍牙耳機通話模式正是這樣，改格式也不行（-10865）。麥克風改用 AUHAL 或 IO proc 自己收：輸出完全不影響，但整個收音路徑換掉，藍牙麥克風（#8 修過的那些情況）在這台沒辦法驗。電腦聲音在格式變了時重新連接：會斷一下、一直切換時又變成「一直在重新連接」；只看 tap 的格式：實測 tap 一直回報 48k |
 | D215 | 紀錄的每一段放進卡片、時間點靠右成一欄灰字，強調色只給正在播放的那一條（§101、R127；2026-11-29 使用者選的） | 時間點接在句尾（原本）：每行停在不同位置、一頁幾十個青瓷綠，眼睛不知道先看哪裡。時間點放左邊（像逐字稿）：紀錄的主角是內容，時間點在前面會搶先，每一條也變窄。只改灰色、不加卡片：右邊照樣不齊 |
 | D216 | 會議頁的工具列不畫玻璃膠囊（`sharedBackgroundVisibility(.hidden)`）、分頁改成文字按鈕，青瓷綠只留給要引人注意的狀態（§102、R128；使用者選了「安靜頁首」） | macOS 26 預設的膠囊：大顆、比內容搶眼，使用者說的「太原版」。整個工具列拿掉、標題畫進內容：要自己處理拖曳視窗、全螢幕、側欄按鈕，跟其他 Mac app 不一樣。兩層分頁合成一層：畫面最乾淨，但使用者習慣的三個分頁會變（使用者沒選） |
 | D217 | 詞彙表搬到主視窗的側欄，設定頁只留說明和「打開詞彙表」（§103、R129） | 兩邊都放完整的一份：同一個畫面兩處維護。只留在設定：詞彙一多（GitHub #31 有 150 個）、又有群組，在設定視窗裡太擠；設定是偶爾調一次的地方，詞彙是常常加、常常查的 |
@@ -4283,3 +4309,4 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 | D225 | 用 email 寄出由使用者自己的郵件 app 寄，拾音只做附件、開新郵件（§99.4、R125.11；2026-11-29 使用者選的） | 企業伺服器代寄給外部的人：可以留稽核、管理者管得到，但沒有公司伺服器的人用不到（使用者要的是給沒有公司系統的人）。拾音自己用 SMTP 寄：要使用者填郵件伺服器和密碼，寄出去的信也不在自己郵件 app 的寄件備份裡。`mailto:`：不能帶附件 |
 | D226 | 授權從 MIT 改成 GNU AGPL-3.0（§12.1、R13.4；2026-11-30 使用者要求） | 照舊 MIT：任何人都能拿去改成不開源的產品、包成服務賣；GPL-3.0：別人改了之後只透過網路提供服務（不散布程式）就不用公開，AGPL 連這種情況也要公開。已經發布的 5.5.0（含）以前照舊是 MIT（發出去的授權收不回來）；外部貢獻者的提交是 MIT，可以併進 AGPL 的程式裡 |
 | D227 | Mac 改用 Developer ID 簽章、公證，先出過渡版本，鑰匙圈換新的 service（§112、R140；2026-11-30 使用者買了個人的開發者帳號） | 照舊自簽：每個新使用者第一次打開都被擋，要到系統設定按「強制打開」（macOS 15 起不能右鍵開啟）；上 Mac App Store：要開沙盒，外部的 claude、codex CLI 跑不了；直接換、不出過渡版：舊版的 app 內更新全部失敗；鑰匙圈沿用同一個 service：取代不了別的簽章存的項目時，要使用者自己到鑰匙圈存取刪（2026-11-30 重新登入公司的伺服器時遇到）；組織帳號：要公司登記和鄧白氏編號，拾音不是公司的產品 |
+| D228 | Mac 的麥克風改用 Core Audio 的 IO proc 直接收那支麥克風，不經過 AVAudioEngine：格式變了只換解讀、不重新開始，只有麥克風真的換了才重新連接；Core Audio 的監聽改用函式指標的 API（§50.6、R74.8；2026-11-30，GitHub #37） | 照 5.5.0（只有輸出變了時重新開始不算次數）：輸出或別的 app 一直在變時變成沒有煞車的重開迴圈，麥克風指示燈一直閃、每次少錄 0.3～1 秒；別的 app 開著語音處理時麥克風聲道還是全 0。恢復拉長等待：迴圈慢下來，但每次停得更久（#34 的情況）。AVAudioEngine 指定那支麥克風：別的 app 結束語音處理時照樣停（實測），麥克風和輸出取樣率不同時開不起來（D214）。AUHAL 只開輸入：一樣要自己管格式和裝置，比 IO proc 多一層 AudioUnit 的設定，沒有好處。D214 當時沒選 IO proc 是因為藍牙麥克風在這台驗不到，現在照樣驗不到，但 AVAudioEngine 的做法已經確定會出問題 |

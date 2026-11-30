@@ -1,7 +1,6 @@
 import AVFoundation
 import CoreAudio
 import Foundation
-import ObjCCatch
 import Observation
 import os
 
@@ -44,9 +43,8 @@ enum SystemAudioPermission: String {
 /// 音源：把收到的音訊轉成 16 kHz 單聲道後交給 `onSamples`。callback 在音訊執行緒上，不能做重的事。
 protocol AudioSource: AnyObject {
     var onSamples: (([Float]) -> Void)? { get set }
-    /// 音源發現裝置變了（design §20.2），任何執行緒都可能呼叫；Recorder 收到後會 `restart()`。
-    /// counted：算進重新連接的次數（R74.2、R74.3）；麥克風只是因為輸出那邊變了而要重新開始時是 false（design §50.5）
-    var onInterruption: ((_ counted: Bool) -> Void)? { get set }
+    /// 音源發現裝置變了（design §20.2），任何執行緒都可能呼叫；Recorder 收到後會 `restart()`
+    var onInterruption: (() -> Void)? { get set }
     func start() throws
     func stop()
     func restart() throws
@@ -109,113 +107,259 @@ final class StreamConverter {
     }
 }
 
-/// 麥克風（AVAudioEngine）。可以指定輸入裝置的 UID，空字串表示系統預設。
+/// Core Audio 屬性的監聽（design §50.6）：用函式指標的 API。區塊版的在 Swift 裡拿不掉：`AudioObjectRemovePropertyListenerBlock`
+/// 回傳成功、通知照來（連同一個 `let` 常數也一樣，2026-11-30 實測），重新開始後舊裝置的監聽還在，會對已經換掉的裝置送「裝置變了」。
+/// 通知在 HAL 自己的執行緒上。註冊期間自己留著（HAL 拿著指向它的指標），`remove()` 才放掉
+final class PropertyListener {
+    private let object: AudioObjectID
+    private var address: AudioObjectPropertyAddress
+    private let action: () -> Void
+    private var registered = false
+
+    init?(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+          action: @escaping () -> Void) {
+        self.object = object
+        address = AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+        self.action = action
+        let context = Unmanaged.passRetained(self)
+        guard AudioObjectAddPropertyListener(object, &address, Self.proc, context.toOpaque()) == noErr else {
+            context.release()
+            return nil
+        }
+        registered = true
+    }
+
+    func remove() {
+        guard registered else { return }
+        registered = false
+        let context = Unmanaged.passUnretained(self)
+        AudioObjectRemovePropertyListener(object, &address, Self.proc, context.toOpaque())
+        context.release()
+    }
+
+    private static let proc: AudioObjectPropertyListenerProc = { _, _, _, data in
+        if let data { Unmanaged<PropertyListener>.fromOpaque(data).takeUnretainedValue().action() }
+        return noErr
+    }
+}
+
+/// 麥克風：用 Core Audio 的 IO proc 直接向那支麥克風收（design §50.6、D228）。可以指定輸入裝置的 UID，空字串表示系統預設。
+/// 不用 AVAudioEngine：engine 跟系統預設時收的是「預設輸入＋預設輸出」的聚合裝置，輸出一變、別的 app 開關語音處理（線上會議）
+/// 都會讓它停下來，只能整個重開，麥克風一直關掉又打開（GitHub #8、#34、#37）。IO proc 在格式變了時照樣送資料：
+/// 聲道數照每次收到的 buffer、取樣率聽裝置的變化；只有裝置不在了、跟著的系統預設換了才要重新開始
 final class MicrophoneSource: MicrophoneInput {
     var onSamples: (([Float]) -> Void)?
-    var onInterruption: ((_ counted: Bool) -> Void)?
-    private var engine = AVAudioEngine()
-    private var observer: NSObjectProtocol?
-    /// 開始時真的在收音的那支麥克風和它的取樣率（design §50.5）
-    private var startedInput: (id: AudioDeviceID, rate: Double)?
+    var onInterruption: (() -> Void)?
     var deviceUID: String
     private(set) var current: AudioDevices.Device?
+    private var deviceID = AudioObjectID(kAudioObjectUnknown)
+    private var procID: AudioDeviceIOProcID?
+    /// 輸入串流的格式、取樣率換成裝置現在的；聲道數照每次 IO 實際的 buffer
+    private let format = OSAllocatedUnfairLock<AudioStreamBasicDescription?>(initialState: nil)
+    private var listeners: [PropertyListener] = []
+    private let queue = DispatchQueue(label: "com.weiwei.shiyin.microphone", qos: .userInitiated)
 
     init(deviceUID: String) {
         self.deviceUID = deviceUID
     }
 
-    /// 每次開始都用新的 engine：重新開始時重讀輸入格式；指定的裝置不在了，新的 engine 就跟著系統預設（design §20.2）。
-    /// 重新開始在 Recorder 的背景佇列（design §50.2）
+    /// IO proc 不會跟著物件消失（engine 會），沒停的話麥克風一直開著
+    deinit {
+        stop()
+    }
+
+    /// 指定的裝置不在了就用系統預設（design §20.2）。重新開始在 Recorder 的背景佇列（design §50.2）
     func start() throws {
-        let engine = AVAudioEngine()
-        self.engine = engine
-        let uid = deviceUID
-        var failure: Error?
-        // 裝置的格式在這段中間改變時（藍牙耳機切換成通話模式）AVAudioEngine 會丟 Objective-C 的例外，當成開始失敗（design §50.3）
-        let exception = ShiyinCatch {
-            do {
-                let input = engine.inputNode
-                if !uid.isEmpty, let id = AudioDevices.deviceID(forUID: uid) {
-                    try input.auAudioUnit.setDeviceID(id)
-                }
-                guard input.outputFormat(forBus: 0).sampleRate > 0 else { throw CaptureError.noInput }
-                // format 給 nil：用 input node 當下的格式，不先讀出來再傳進去（兩次之間格式變了會丟例外）；
-                // 轉換照每個 buffer 實際的格式
-                let converter = StreamConverter()
-                input.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
-                    let samples = converter.convert(buffer)
-                    if !samples.isEmpty { self?.onSamples?(samples) }
-                }
-                // 接上或拔掉耳機、藍牙換協定、取樣率改變時，engine 會自己停下來並送出這個通知
-                observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-                    guard let self else { return }
-                    self.onInterruption?(!self.onlyOutputChanged())
-                }
-                engine.prepare()
-                try engine.start()
-                startedInput = inputDevice().map { ($0, AudioDevices.nominalRate($0) ?? 0) }
-                // 用系統預設時，engine 收音的可能是它自己建的聚合裝置（CADefaultDeviceAggregate-<pid>-0）：
-                // 名字、藍牙的判斷（R58.3）要看真的那支麥克風，也就是系統預設的輸入（2026-11-15 真的錄音時發現）
-                let device = AudioDevices.device(id: input.auAudioUnit.deviceID)
-                current = device?.isEngineAggregate == true ? AudioDevices.defaultInput() ?? device : device
-            } catch {
-                failure = error
+        let chosen = deviceUID.isEmpty ? nil : AudioDevices.deviceID(forUID: deviceUID)
+        guard let id = chosen ?? AudioDevices.defaultInputID(), let initial = Self.inputFormat(id) else { throw CaptureError.noInput }
+        deviceID = id
+        format.withLock { $0 = initial }
+        let shared = format
+        let reader = InputReader()
+        try check(AudioDeviceCreateIOProcIDWithBlock(&procID, id, queue) { [weak self] _, input, _, _, _ in
+            guard let format = shared.withLock({ $0 }) else { return }
+            let samples = reader.read(input, format: format)
+            if !samples.isEmpty { self?.onSamples?(samples) }
+        })
+        try check(AudioDeviceStart(id, procID))
+        // 取樣率、聲道數變了（別的 app 開關語音處理時內建麥克風 1 聲道⇄3 聲道、在「音訊 MIDI 設定」改）：照新的格式解讀，不重新開始。
+        // 裝置的通知可能比串流的格式早到，串流的也聽
+        listen(id, kAudioDevicePropertyNominalSampleRate) { [weak self] in self?.refreshFormat(id) }
+        listen(id, kAudioDevicePropertyStreamConfiguration, scope: kAudioDevicePropertyScopeInput) { [weak self] in self?.refreshFormat(id) }
+        let stream = Self.inputStream(id)
+        if let stream {
+            listen(stream, kAudioStreamPropertyVirtualFormat) { [weak self] in self?.refreshFormat(id) }
+        }
+        // 裝置不在了、輸入的串流換了或沒了（藍牙耳機換回聽音樂的協定）：重新開始，接上現在的系統預設
+        listen(id, kAudioDevicePropertyDeviceIsAlive) { [weak self] in
+            if !AudioDevices.isAlive(id) { self?.interrupted("device \(id) gone") }
+        }
+        listen(id, kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeInput) { [weak self] in
+            if Self.inputStream(id) != stream { self?.interrupted("device \(id) input streams changed") }
+        }
+        // 跟著系統預設時，預設的輸入換了（接上耳機、藍牙耳機切換）
+        if chosen == nil {
+            listen(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultInputDevice) { [weak self] in
+                if AudioDevices.defaultInputID() != id { self?.interrupted("default input changed from \(id)") }
             }
         }
-        if let exception {
-            log.error("microphone engine exception: \(exception, privacy: .public)")
-            stop()
-            throw CaptureError.engine(exception)
-        }
-        if let failure {
-            stop()
-            throw failure
-        }
+        current = AudioDevices.device(id: id)
+        log.info("microphone started: device \(id), \(Int(initial.mSampleRate)) Hz \(initial.mChannelsPerFrame) ch")
     }
 
     func stop() {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        let engine = engine
-        _ = ShiyinCatch {
-            engine.inputNode.removeTap(onBus: 0)
-            engine.stop()
+        listeners.forEach { $0.remove() }
+        listeners = []
+        if deviceID != kAudioObjectUnknown, let procID {
+            AudioDeviceStop(deviceID, procID)
+            AudioDeviceDestroyIOProcID(deviceID, procID)
+        }
+        procID = nil
+        deviceID = AudioObjectID(kAudioObjectUnknown)
+    }
+
+    private func interrupted(_ reason: String) {
+        log.info("microphone interrupted: \(reason, privacy: .public)")
+        onInterruption?()
+    }
+
+    private func listen(_ object: AudioObjectID, _ selector: AudioObjectPropertySelector, scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal,
+                        _ action: @escaping () -> Void) {
+        if let listener = PropertyListener(object, selector, scope: scope, action: action) { listeners.append(listener) }
+    }
+
+    /// 格式跟正在用的不同就換掉
+    private func refreshFormat(_ id: AudioObjectID) {
+        guard let updated = Self.inputFormat(id) else { return }
+        let previous = format.withLock { (current: inout AudioStreamBasicDescription?) -> AudioStreamBasicDescription? in
+            guard let old = current, old.mSampleRate != updated.mSampleRate || old.mChannelsPerFrame != updated.mChannelsPerFrame
+                    || old.mFormatFlags != updated.mFormatFlags else { return nil }
+            current = updated
+            return old
+        }
+        if let previous {
+            log.info("microphone format changed: \(Int(previous.mSampleRate)) Hz \(previous.mChannelsPerFrame) ch → \(Int(updated.mSampleRate)) Hz \(updated.mChannelsPerFrame) ch")
         }
     }
 
-    /// 真的在收音的那支：指定的在就是它，不然是系統預設的輸入（engine 收音的是它自己建的聚合裝置時也一樣）
-    private func inputDevice() -> AudioDeviceID? {
-        (deviceUID.isEmpty ? nil : AudioDevices.deviceID(forUID: deviceUID)) ?? AudioDevices.defaultInputID()
+    #if DEBUG
+    /// 驗證用（design §50.6）：正在用的格式
+    var debugFormat: [String: Double] {
+        let format = format.withLock { $0 }
+        return ["rate": format?.mSampleRate ?? 0, "channels": Double(format?.mChannelsPerFrame ?? 0)]
+    }
+    #endif
+
+    /// 第一個輸入串流；沒有是 nil
+    private static func inputStream(_ id: AudioObjectID) -> AudioObjectID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreams, mScope: kAudioDevicePropertyScopeInput,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var stream = AudioObjectID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioObjectID>.size)
+        // 只要第一個：空間只給一個時 HAL 照樣回傳第一個
+        guard AudioObjectGetPropertyData(id, &address, 0, nil, &size, &stream) == noErr, size > 0, stream != kAudioObjectUnknown else { return nil }
+        return stream
     }
 
-    /// engine 停下來時，麥克風還是同一支、取樣率也沒變：是輸出那邊變了（藍牙耳機切換成通話模式、輸出換了取樣率）。
-    /// 跟系統預設時 engine 收音的是「預設輸入＋預設輸出」的聚合裝置，輸出一變它就停（design §50.5；GitHub #34）
-    private func onlyOutputChanged() -> Bool {
-        guard let started = startedInput, let id = inputDevice(), id == started.id else { return false }
-        return AudioDevices.nominalRate(id) == started.rate
+    /// 第一個輸入串流的格式（IO proc 收到的就是這個），取樣率照裝置現在的；沒有輸入串流是 nil
+    private static func inputFormat(_ id: AudioObjectID) -> AudioStreamBasicDescription? {
+        guard let stream = inputStream(id) else { return nil }
+        var asbd = AudioStreamBasicDescription()
+        var size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioStreamPropertyVirtualFormat, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        guard AudioObjectGetPropertyData(stream, &address, 0, nil, &size, &asbd) == noErr, asbd.mFormatID == kAudioFormatLinearPCM else { return nil }
+        if let rate = AudioDevices.nominalRate(id), rate > 0 { asbd.mSampleRate = rate }
+        return asbd.mSampleRate > 0 ? asbd : nil
+    }
+
+    private func check(_ status: OSStatus) throws {
+        if status != noErr {
+            stop()
+            throw CaptureError.microphone(status)
+        }
+    }
+}
+
+/// 把麥克風 IO proc 收到的 buffer 轉成 16 kHz 單聲道（只在麥克風的 IO 佇列上用）。聲道數照這次的 buffer：一個 buffer 是交錯的
+/// N 聲道，好幾個單聲道的 buffer 是不交錯的 N 聲道，好幾個多聲道的串流只用第一個。32 位元浮點（實際上都是）自己把聲道平均成單聲道：
+/// 超過 2 聲道時 AVAudioFormat 要另外給聲道配置，AVAudioConverter 的 downmix 也只輸出 0（別的 app 開語音處理時內建麥克風是 3 聲道）
+private final class InputReader {
+    private let converter = StreamConverter()
+    private var mono: AVAudioFormat?
+
+    func read(_ input: UnsafePointer<AudioBufferList>, format: AudioStreamBasicDescription) -> [Float] {
+        let list = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: input))
+        guard let first = list.first, first.mNumberChannels > 0, first.mDataByteSize > 0 else { return [] }
+        let separate = list.count > 1 && list.allSatisfy { $0.mNumberChannels == 1 }
+        let buffers = separate ? Array(list) : [first]
+        let channels = separate ? buffers.count : Int(first.mNumberChannels)
+        guard format.mFormatFlags & kAudioFormatFlagIsFloat != 0, format.mBitsPerChannel == 32 else {
+            return readOther(buffers, channels: channels, format: format)
+        }
+        let frames = Int(first.mDataByteSize) / MemoryLayout<Float>.size / (separate ? 1 : channels)
+        if mono?.sampleRate != format.mSampleRate {
+            mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.mSampleRate, channels: 1, interleaved: false)
+        }
+        guard frames > 0, let mono, let buffer = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(frames)),
+              let out = buffer.floatChannelData?[0] else { return [] }
+        buffer.frameLength = AVAudioFrameCount(frames)
+        let scale = 1 / Float(channels)
+        if separate {
+            out.update(repeating: 0, count: frames)
+            for item in buffers {
+                guard let data = item.mData?.assumingMemoryBound(to: Float.self) else { continue }
+                for i in 0..<min(frames, Int(item.mDataByteSize) / MemoryLayout<Float>.size) { out[i] += data[i] * scale }
+            }
+        } else {
+            guard let data = first.mData?.assumingMemoryBound(to: Float.self) else { return [] }
+            if channels == 1 {
+                out.update(from: data, count: frames)
+            } else {
+                for i in 0..<frames {
+                    var sum: Float = 0
+                    for c in 0..<channels { sum += data[i * channels + c] }
+                    out[i] = sum * scale
+                }
+            }
+        }
+        return converter.convert(buffer)
+    }
+
+    /// 整數格式（少見）：照串流的格式交給 AVAudioConverter，最多 2 聲道
+    private func readOther(_ buffers: [AudioBuffer], channels: Int, format: AudioStreamBasicDescription) -> [Float] {
+        guard channels <= 2 else { return [] }
+        var asbd = format
+        let separate = buffers.count > 1
+        let sampleBytes = format.mFormatFlags & kAudioFormatFlagIsNonInterleaved != 0
+            ? format.mBytesPerFrame : format.mBytesPerFrame / max(1, format.mChannelsPerFrame)
+        asbd.mChannelsPerFrame = UInt32(channels)
+        if separate { asbd.mFormatFlags |= kAudioFormatFlagIsNonInterleaved } else { asbd.mFormatFlags &= ~kAudioFormatFlagIsNonInterleaved }
+        asbd.mBytesPerFrame = separate ? sampleBytes : sampleBytes * UInt32(channels)
+        asbd.mFramesPerPacket = 1
+        asbd.mBytesPerPacket = asbd.mBytesPerFrame
+        guard let avFormat = AVAudioFormat(streamDescription: &asbd) else { return [] }
+        let list = AudioBufferList.allocate(maximumBuffers: buffers.count)
+        defer { free(list.unsafeMutablePointer) }
+        for (i, item) in buffers.enumerated() { list[i] = item }
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: avFormat, bufferListNoCopy: list.unsafePointer, deallocator: nil) else { return [] }
+        return converter.convert(buffer)
     }
 }
 
 /// 電腦播放的聲音（Core Audio process tap，macOS 14.4+，design §5.1）
 final class SystemAudioSource: AudioSource {
     var onSamples: (([Float]) -> Void)?
-    var onInterruption: ((_ counted: Bool) -> Void)?
+    var onInterruption: (() -> Void)?
     private var tapID = AudioObjectID(kAudioObjectUnknown)
     private var aggregateID = AudioObjectID(kAudioObjectUnknown)
     private var procID: AudioDeviceIOProcID?
-    private var outputListener: AudioObjectPropertyListenerBlock?
+    /// 預設輸出、取樣率、tap 格式的監聽
+    private var listeners: [PropertyListener] = []
     /// IO 收到的資料照這個格式解讀。輸出裝置換了取樣率（藍牙耳機切換成通話模式、在「音訊 MIDI 設定」改）時 tap 的格式跟著變，
-    /// `formatListener` 換成新的；不換的話資料被當成舊的取樣率，電腦聲音錄起來會變快或變慢（design §50.5；GitHub #33）
+    /// 監聽到就換成新的；不換的話資料被當成舊的取樣率，電腦聲音錄起來會變快或變慢（design §50.5；GitHub #33）
     private let format = OSAllocatedUnfairLock<AVAudioFormat?>(initialState: nil)
-    private var formatListener: AudioObjectPropertyListenerBlock?
-    private static var tapFormatAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioTapPropertyFormat, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-    private static var nominalRateAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioDevicePropertyNominalSampleRate, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
     private let queue = DispatchQueue(label: "com.weiwei.shiyin.systemaudio", qos: .userInitiated)
-    private static var defaultOutputAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain)
 
     func start() throws {
         // 排除自己（播放錄音時不要錄進去）
@@ -263,19 +407,17 @@ final class SystemAudioSource: AudioSource {
         }, String(localized: "建立系統聲音的 IO"))
         try check(AudioDeviceStart(aggregateID, procID), String(localized: "開始擷取系統聲音"))
         // 預設輸出換了（接上耳機、換成藍牙喇叭）：聚合裝置還綁著舊的輸出，要用新的重建（design §20.2）
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.onInterruption?(true) }
-        if AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutputAddress, queue, listener) == noErr {
-            outputListener = listener
+        let output = PropertyListener(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice) { [weak self] in
+            self?.onInterruption?()
         }
         // 輸出裝置換了取樣率：聚合裝置的取樣率跟著變，照新的取樣率解讀（不用重新連接，錄音不中斷）。tap 的格式也聽，哪個先到都一樣
         let (tap, device) = (tapID, aggregateID)
-        let formatListener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.refreshFormat(tap: tap, aggregate: device) }
-        AudioObjectAddPropertyListenerBlock(tapID, &Self.tapFormatAddress, queue, formatListener)
-        AudioObjectAddPropertyListenerBlock(aggregateID, &Self.nominalRateAddress, queue, formatListener)
-        self.formatListener = formatListener
+        let refresh: () -> Void = { [weak self] in self?.refreshFormat(tap: tap, aggregate: device) }
+        listeners = [output, PropertyListener(tapID, kAudioTapPropertyFormat, action: refresh),
+                     PropertyListener(aggregateID, kAudioDevicePropertyNominalSampleRate, action: refresh)].compactMap { $0 }
     }
 
-    /// 在 IO 的佇列上：tap 的格式配上聚合裝置現在的取樣率，跟正在用的不同就換掉
+    /// tap 的格式配上聚合裝置現在的取樣率，跟正在用的不同就換掉
     private func refreshFormat(tap: AudioObjectID, aggregate: AudioObjectID) {
         guard var asbd = Self.tapFormat(tap) else { return }
         let tapRate = asbd.mSampleRate
@@ -306,15 +448,8 @@ final class SystemAudioSource: AudioSource {
 
     /// 一定要依序清乾淨，否則 HAL 可能卡住（design §5.1）
     func stop() {
-        if let outputListener {
-            AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &Self.defaultOutputAddress, queue, outputListener)
-        }
-        outputListener = nil
-        if let formatListener {
-            AudioObjectRemovePropertyListenerBlock(tapID, &Self.tapFormatAddress, queue, formatListener)
-            AudioObjectRemovePropertyListenerBlock(aggregateID, &Self.nominalRateAddress, queue, formatListener)
-        }
-        formatListener = nil
+        listeners.forEach { $0.remove() }
+        listeners = []
         if aggregateID != kAudioObjectUnknown {
             if let procID {
                 AudioDeviceStop(aggregateID, procID)
@@ -340,7 +475,7 @@ final class SystemAudioSource: AudioSource {
 /// 只在 DEBUG：用音訊檔模擬音源，speed 是播放倍速（驗證錄音流程用，見 design §13 of v2）
 final class FileSource: MicrophoneInput {
     var onSamples: (([Float]) -> Void)?
-    var onInterruption: ((_ counted: Bool) -> Void)?
+    var onInterruption: (() -> Void)?
     /// 模擬錄音的麥克風（design §38.7）：照 `MicrophoneMonitor` 的清單（含 `fakemic` 的假裝置）決定是哪一支
     var deviceUID = ""
     private(set) var current: AudioDevices.Device?
@@ -383,7 +518,7 @@ final class FileSource: MicrophoneInput {
         }
         if slow > 0 && !Thread.isMainThread { Thread.sleep(forTimeInterval: slow) }
         if flap {
-            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.onInterruption?(true) }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.onInterruption?() }
         }
         let url = url, speed = speed, stereo = stereo
         task = Task.detached { [weak self] in
@@ -441,7 +576,7 @@ final class FileSource: MicrophoneInput {
     /// recordflap：接下來 times 次開始收音後都送出「裝置變了」，每次在背景重新開始花 seconds 秒；馬上先送一次（design §50.4）
     func flap(times: Int, seconds: Double) {
         lock.withLock { (flapsLeft, slowStart) = (times, seconds) }
-        onInterruption?(true)
+        onInterruption?()
     }
 }
 
@@ -450,7 +585,7 @@ final class MirroredSource: AudioSource {
     var onSamples: (([Float]) -> Void)?
     /// 送全是 0 的音訊（record-sim 的第三個參數 2）
     var silent = false
-    var onInterruption: ((_ counted: Bool) -> Void)?
+    var onInterruption: (() -> Void)?
     func start() throws {}
     func stop() {}
 }
@@ -461,8 +596,8 @@ enum CaptureError: LocalizedError {
     case noOutputDevice
     case unsupportedFormat
     case coreAudio(String, OSStatus)
-    /// AVAudioEngine 丟的 Objective-C 例外（design §50.3）
-    case engine(String)
+    /// 麥克風的 IO proc 建不起來、開始不了（design §50.6）
+    case microphone(OSStatus)
 
     var errorDescription: String? {
         switch self {
@@ -470,7 +605,7 @@ enum CaptureError: LocalizedError {
         case .noOutputDevice: return String(localized: "找不到輸出裝置，沒辦法擷取系統聲音")
         case .unsupportedFormat: return String(localized: "不支援這個音訊格式")
         case .coreAudio(let step, let status): return String(localized: "\(step)失敗（錯誤代碼 \(status)）。請確認已允許拾音「錄製系統音訊」")
-        case .engine(let reason): return String(localized: "麥克風沒辦法開始收音（\(reason)）")
+        case .microphone(let status): return String(localized: "麥克風沒辦法開始收音（錯誤代碼 \(status)）")
         }
     }
 }
@@ -515,6 +650,15 @@ enum AudioDevices {
         size = UInt32(MemoryLayout<UInt32>.size)
         _ = AudioObjectGetPropertyData(id, &address, 0, nil, &size, &source)
         return Device(uid: uid, name: name, transport: transport, dataSource: source)
+    }
+
+    /// 裝置還在（沒有拔掉、藍牙沒有斷）
+    static func isAlive(_ id: AudioObjectID) -> Bool {
+        var alive: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceIsAlive, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        return AudioObjectGetPropertyData(id, &address, 0, nil, &size, &alive) == noErr && alive != 0
     }
 
     /// 系統預設的輸入裝置
