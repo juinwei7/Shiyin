@@ -1695,6 +1695,8 @@ enum DebugControl {
             "viewingNotesVersion": model.viewingNotes?.versionId ?? -1,   // 紀錄頂部可以顯示「待確認都處理完了」的會議（design §88）
             // 在 Dock 顯示拾音（design §113）：policy 0 是 regular（Dock 有圖示）、1 是 accessory
             "dockIcon": ["policy": NSApp.activationPolicy().rawValue, "openWindow": DockIcon.hasOpenWindow, "setting": AppSettings.showDockIcon],
+            // 正在用麥克風的別的 app（design §45.2；MeetingDetector 讀 Core Audio 的程序物件）
+            "microphoneUser": model.meetingDetector.microphoneUser()?.name ?? "",
             // 視窗的最小尺寸（SwiftUI 依內容算的）：錄音中卡住的調查用；sharing 是分享畫面時藏不藏（0 none、1 readOnly，design §53）
             "windows": NSApp.windows.map { ["id": $0.identifier?.rawValue ?? "", "title": $0.title, "visible": $0.isVisible,
                                             "minWidth": $0.contentMinSize.width, "minHeight": $0.contentMinSize.height,
