@@ -1,10 +1,10 @@
-# Windows 版的測試（design-windows §15.1）：推到 windows 分支、或 PR 改到 windows/、shared/ 時，
+# Windows 版的測試（design-windows §15.1）：推到 main、windows 分支、或 PR 改到 windows/、shared/ 時，
 # 在 x64、ARM64 的 Windows 和 macOS 跑 dotnet test（標準答案的比對、資料庫、整理工具）
 name: Windows 版測試
 
 on:
   push:
-    branches: [windows]
+    branches: [main, windows]
     paths: ['windows/**', 'shared/**', 'scripts/windows/**', 'Resources/languages.json', 'Resources/opencc/**', '.github/workflows/windows.yml']
   pull_request:
     paths: ['windows/**', 'shared/**', 'scripts/windows/**', 'Resources/languages.json', 'Resources/opencc/**', '.github/workflows/windows.yml']
@@ -25,8 +25,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: windows/global.json
+      # 卡住時自己停、點名超過 60 秒的測試（同 release-windows.yml）
       - name: 測試
-        run: dotnet test --project tests/Shiyin.Tests
+        timeout-minutes: 15
+        run: dotnet test --project tests/Shiyin.Tests --long-running 60 --xunit-diagnostics on --timeout 10m
       - name: 介面文字都有英文
         if: runner.os == 'macOS'
         working-directory: .

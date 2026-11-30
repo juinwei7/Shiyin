@@ -251,6 +251,8 @@ final class JobRunner {
     private(set) var running: [JobLane: Running] = [:]
     @ObservationIgnored private let db: AppDatabase
     @ObservationIgnored private var sleepers: [JobLane: Task<Void, Never>] = [:]
+    /// 正在結束 app：不再領工作（terminateAll 剛放回排隊的不能被下一圈又領走）
+    @ObservationIgnored private var terminating = false
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored var onFinished: ((Job, Error?) -> Void)?
     /// 自動放進資料夾了（design §72）：會議 id、資料夾
@@ -310,12 +312,13 @@ final class JobRunner {
 
     /// 結束 app 時：執行中的工作先改回排隊（不算意外結束，design §20.5），再停止，下次開啟會從頭重跑
     func terminateAll() {
+        terminating = true
         do { try db.releaseRunning() } catch { log.error("release running jobs failed: \(error.localizedDescription)") }
         running.values.forEach { $0.cancelAction?() }
     }
 
     private func loop(_ lane: JobLane) async {
-        while !Task.isCancelled {
+        while !Task.isCancelled && !terminating {
             let job: Job?
             // 模型還沒下載好的語言先用 macOS 內建辨識轉錄（design §21.17），模型在背景下載；
             // 日文模型在日文會議第一次要轉錄時才下載（design §18.2）
@@ -357,7 +360,7 @@ final class JobRunner {
             case .revise:
                 let payload = try JSONDecoder().decode(RevisePayload.self, from: Data((job.payload ?? "{}").utf8))
                 notify = try await summarize(job, lane: lane, answers: payload.answers)
-            case .compress: try await compress(job)
+            case .compress: try await compress(job, lane: lane)
             case .correct: await correct(job, lane: lane)
             case .clean: try await clean(job, lane: lane)
             case .nameSpeakers: await nameSpeakers(job, lane: lane)
@@ -367,6 +370,8 @@ final class JobRunner {
             failure = error
         }
         ProcessInfo.processInfo.endActivity(activity)
+        // 這個工作用的整理工具：跑的這段時間使用者可能已經換了一家，暫停和統計要記在當時用的那家
+        let provider = running[lane]?.provider ?? AppSettings.provider
         running[lane] = nil
 
         let jobId = job.id!
@@ -377,8 +382,8 @@ final class JobRunner {
                     log.error("job \(jobId) failed: \(failure.logSummary, privacy: .public)")
                     // 設定問題（沒登入、key 錯誤…）：暫停自動整理，設定改了、登入了、測試成功才再排（R46.3、design §34.4）
                     if job.kind == .summarize || job.kind == .revise, (failure as? LLMError)?.isSetupProblem == true,
-                       AppSettings.provider != .none {
-                        SummarizerPause.pause(AppSettings.provider, message: failure.localizedDescription)
+                       provider != .none {
+                        SummarizerPause.pause(provider, message: failure.localizedDescription)
                         log.info("summarizer paused after setup problem")
                     }
                 } else {
@@ -386,7 +391,7 @@ final class JobRunner {
                     log.info("job \(jobId) done")
                     if job.kind == .summarize || job.kind == .revise { SummarizerPause.clear() }
                 }
-                countUsage(job, failure: failure)
+                countUsage(job, failure: failure, provider: provider)
             } catch {
                 log.error("finish failed: \(error.localizedDescription)")
             }
@@ -398,18 +403,26 @@ final class JobRunner {
 
     private func isStillRunning(_ job: Job) -> Bool { (try? db.jobStatus(job.id!)) == .running }
 
+    /// 進度：整數的百分比變了才設。running 每改一次，讀工作狀態的畫面（側欄每一列、逐字稿、會議頁、選單列）都跟著重算，
+    /// 引擎的回呼比 1% 密得多（值真的變了才設，CLAUDE.md 的坑）
+    private func setProgress(_ value: Double, lane: JobLane) {
+        guard let current = running[lane] else { return }
+        if let old = current.progress, Int(old * 100) == Int(value * 100) { return }
+        running[lane]?.progress = value
+    }
+
     /// 匿名使用統計（design §30.1）：只算真的跑完的工作（取消的不算）；轉錄成功在 transcribe 裡算（要用到長度）
-    private func countUsage(_ job: Job, failure: Error?) {
+    private func countUsage(_ job: Job, failure: Error?, provider: LLMProvider) {
         switch (job.kind, failure) {
         case (.transcribe, .some): UsageStats.shared.failed(.transcribe)
         case (.rediarize, .none): UsageStats.shared.rediarized()
         case (.rediarize, .some): UsageStats.shared.failed(.diarize)
-        case (.summarize, .none), (.revise, .none): UsageStats.shared.summarized(with: AppSettings.provider)
+        case (.summarize, .none), (.revise, .none): UsageStats.shared.summarized(with: provider)
         case (.summarize, .some(let error)), (.revise, .some(let error)):
             // 種類、整理工具、是不是草稿另外記（R47、design §34.5）
             let draft = job.kind == .summarize
                 && ((try? JSONDecoder().decode(SummarizePayload.self, from: Data((job.payload ?? "{}").utf8)))?.draft ?? false)
-            UsageStats.shared.summarizeFailed(error, provider: AppSettings.provider, draft: draft)
+            UsageStats.shared.summarizeFailed(error, provider: provider, draft: draft)
         default: break
         }
     }
@@ -451,7 +464,7 @@ final class JobRunner {
                                                                     channels: meeting.channels, minSpeakers: meeting.minSpeakers, local: local,
                                                                     uploaded: payload.remoteId != nil))
             pipeline.stage = { [weak self] in self?.running[lane]?.stage = $0 }
-            pipeline.progress = { [weak self] value in Task { @MainActor in self?.running[lane]?.progress = value } }
+            pipeline.progress = { [weak self] value in Task { @MainActor in self?.setProgress(value, lane: lane) } }
             pipeline.setCancel = { [weak self] in self?.running[lane]?.cancelAction = $0 }
             pipeline.shouldContinue = { [weak self] in self?.isStillRunning(job) ?? false }
             // 企業伺服器（design §36.3）：記下伺服器上的工作，app 重開時接著傳；等伺服器時畫面可以改在這台 Mac 轉
@@ -493,6 +506,8 @@ final class JobRunner {
             result = value
         }
         if let id = job.id { localJobs.remove(id) }
+        // 最後一段（說話者辨識、短句再確認）跑的時候被取消、會議被丟掉：不存逐字稿、不排後面的整理（每個引擎都經過這裡）
+        guard isStillRunning(job) else { return }
         let transcribedWith = result.transcribedWith ?? pipeline.options.transcribedWith
         let (transcribed, speakers, duration) = (result.segments, result.speakers, result.duration)
         // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
@@ -548,7 +563,7 @@ final class JobRunner {
             running[lane]?.stage = String(localized: "重新辨識說話者")
             let samples = try await AudioDecoder.decode(meeting.audioURL)
             guard isStillRunning(job) else { return }
-            let report: @Sendable (Double) -> Void = { [weak self] value in Task { @MainActor in self?.running[lane]?.progress = value } }
+            let report: @Sendable (Double) -> Void = { [weak self] value in Task { @MainActor in self?.setProgress(value, lane: lane) } }
             let minSpeakers = meeting.minSpeakers
             let task = Task { try await Diarizer.diarize(samples: samples, minSpeakers: minSpeakers, onProgress: report) }
             running[lane]?.cancelAction = { task.cancel() }
@@ -715,7 +730,7 @@ final class JobRunner {
             let suggestions = try await callLLM(lane) { onStart in
                 try await TranscriptCorrection.suggest(
                     context, provider: provider, model: AppSettings.model, onStart: onStart,
-                    onProgress: { [weak self] value in self?.running[lane]?.progress = value })
+                    onProgress: { [weak self] value in self?.setProgress(value, lane: lane) })
             }
             guard isStillRunning(job) else { return }
             // 中文會議用簡體時，建議和原因轉成簡體（原文照逐字稿，已經對過，design §47.2）
@@ -748,7 +763,7 @@ final class JobRunner {
         })
         let changed = try await callLLM(lane) { onStart in
             try await TranscriptCleanup.clean(context, provider: provider, model: AppSettings.model, onStart: onStart,
-                                              onProgress: { [weak self] value in self?.running[lane]?.progress = value })
+                                              onProgress: { [weak self] value in self?.setProgress(value, lane: lane) })
         }
         guard isStillRunning(job) else { return }
         var lines: [Int64: String] = [:]
@@ -761,16 +776,35 @@ final class JobRunner {
 
     // MARK: 壓縮（design §6.4）
 
-    private func compress(_ job: Job) async throws {
+    private func compress(_ job: Job, lane: JobLane) async throws {
         guard let meeting = try db.meeting(job.meetingId), meeting.hasAudio,
               meeting.audioURL.pathExtension.lowercased() == "wav" else { return }
         let output = Paths.audioDir.appendingPathComponent("\(job.meetingId).m4a")
         try? FileManager.default.removeItem(at: output)
-        guard let export = AVAssetExportSession(asset: AVURLAsset(url: meeting.audioURL), presetName: AVAssetExportPresetAppleM4A)
+        let source = AVURLAsset(url: meeting.audioURL)
+        guard let export = AVAssetExportSession(asset: source, presetName: AVAssetExportPresetAppleM4A)
         else { throw LLMError.failed(String(localized: "無法建立壓縮工作")) }
-        try await export.export(to: output, as: .m4a)
+        running[lane]?.cancelAction = { export.cancelExport() }
+        do { try await export.export(to: output, as: .m4a) } catch {
+            try? FileManager.default.removeItem(at: output)
+            throw error
+        }
+        // 壓縮的時候工作被取消、會議被永久刪除了：不能留下沒有會議的 m4a（使用者以為錄音已經刪掉）
+        guard isStillRunning(job) else {
+            try? FileManager.default.removeItem(at: output)
+            return
+        }
+        // 刪掉唯一的原始錄音之前，確認壓好的檔案長度對得上
+        let (original, compressed) = (try await source.load(.duration).seconds, try await AVURLAsset(url: output).load(.duration).seconds)
+        guard compressed.isFinite, abs(compressed - original) <= max(1, original * 0.01) else {
+            try? FileManager.default.removeItem(at: output)
+            log.error("compress: length mismatch (\(Int(original))s → \(Int(compressed))s), keeping the original")
+            throw LLMError.failed(String(localized: "無法建立壓縮工作"))
+        }
         try db.setAudioFile(job.meetingId, output.lastPathComponent)
-        try? FileManager.default.removeItem(at: meeting.audioURL)
+        do { try FileManager.default.removeItem(at: meeting.audioURL) } catch {
+            log.error("compress: could not remove the original recording: \(error.logSummary, privacy: .public)")
+        }
         onAudioReplaced?(job.meetingId)
     }
 

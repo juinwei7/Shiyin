@@ -733,6 +733,15 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 - `applicationShouldTerminate` 確認之後：停止錄音、`terminateAll`（送出取消）；還有 whisper context 沒釋放就回 `.terminateLater`，用 run loop 的 Timer（common modes）每 0.1 秒看一次，都釋放了（最多 10 秒）再 `NSApp.reply(toApplicationShouldTerminate: true)`。
 - 不能用 MainActor 的 Task 等：從主佇列的工作裡呼叫 `NSApp.terminate`（例如 DEBUG 的 `quit`、選單列的按鈕）時，AppKit 在原地跑 run loop 等回覆，主佇列不會再執行別的工作，兩邊互相等。Timer 是 run loop 的來源，不受影響；whisper 的 context 在自己的執行緒上釋放，也不需要主佇列。
 - whisper 的取消是在計算中途由 `abort_callback` 檢查。
+- `terminateAll` 一開始設 `terminating`，工作佇列的迴圈看到就不再領工作（2026-12-01 審查）：不然 whisper 一中止，迴圈的下一圈會把剛放回排隊的同一個工作又領走、標成執行中，下次啟動被算成意外結束（正常結束兩次就標成「意外結束了 2 次」），還可能在等待的 10 秒內又開一個 whisper context 或整理的子程序。
+
+### 20.13 讀寫失敗不能看起來像成功、像沒有資料（2026-12-01 審查）
+
+- `AppModel.perform` 回傳成不成功（`@discardableResult`），失敗時顯示錯誤、寫 log（只有錯誤的種類）。後面要顯示「已經…」、換選取、停止播放的呼叫端（移到垃圾桶、移到資料夾、建資料夾、改會議語言、加詞彙、移除文件、改或刪畫面）先看結果：寫不進去（磁碟滿了）時不會同時跳出錯誤和「已移到垃圾桶」、選取跳到下一場而那場其實還在。
+- `reloadDetail()`：會議本身、逐字稿讀不到時不當成「沒有」。原本十幾個 `try?` 讓任何讀取錯誤都變成空白的會議、「沒有逐字稿」，使用者以為資料不見而按重新轉錄，那會真的蓋掉原本的逐字稿和手動的修改。現在留著畫面上原本的、顯示錯誤；換到別場時讀不到就空白，不顯示上一場。
+- 外面來的時間（匯入的字幕檔、別人給的封包、伺服器、模型）一律經過 `TimeFormat.sane`（0～10 億秒，不是有限的數字當 0）：`Int()` 遇到 inf、NaN、超過範圍的值會當掉。字幕檔的時間寫 `inf`（`Double("inf")` 解得出來）匯入時就當；封包裡 `"end": 1e300` 存進資料庫後，每次匯出字幕都當。`TranscriptImporter.seconds`、`MeetingPackage` 的段落、重點、畫面時間、`TimeFormat.subtitle` 都補上。
+- 壓縮（wav → m4a）：可以取消；壓完先看工作還在不在（會議在壓縮中被永久刪除時不留下沒有會議的 m4a）、長度對得上原檔（差 1 秒或 1% 以內）才刪掉原本的 wav，刪不掉寫 log。
+- 轉錄存逐字稿前再確認工作沒被取消（每個引擎都經過這一處；Qwen 最後的短句再確認跑到一半取消時，原本會照樣存逐字稿、排後面的整理）。整理失敗時暫停和統計記在那個工作當時用的整理工具（跑的時候使用者可能已經換了一家）。
 
 ## 21. 錄完就有紀錄、認得說話者、可以提問（3.5，R19、R20）
 

@@ -66,7 +66,7 @@ extension AppModel {
     /// 移除：不另外確認（重新加入就回來了）
     func removeDocument(_ document: MeetingDocument) {
         guard let id = document.id else { return }
-        perform(.detail([.documents])) { try db.deleteDocument(id) }
+        guard perform(.detail([.documents]), { try db.deleteDocument(id) }) else { return }
         noticeMessage = String(localized: "已移除「\(document.name)」")
         markDocumentsChanged(document.meetingId)
     }

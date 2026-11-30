@@ -54,6 +54,8 @@ public sealed class Recorder
         Func<IReadOnlyList<PlayingApp>>? PlayingApps = null);
 
     readonly object gate = new();
+    /// <summary>正在停止（Stop 放掉鎖去停音源、關檔的那一小段）：不再開始別的動作</summary>
+    bool stopping;
     readonly AppSettings settings;
     readonly ShiyinPaths paths;
     readonly IPowerRequests power;
@@ -430,15 +432,26 @@ public sealed class Recorder
         ILiveTranscriber? finishing;
         double duration;
         long meetingId;
+        List<IAudioSource> stopped;
+        RecordingWriter w;
         lock (gate)
         {
-            if (!IsRecording || MeetingId is not long id || writer is null) return;
+            if (!IsRecording || MeetingId is not long id || writer is null || stopping) return;
+            stopping = true;
             meetingId = id;
-            foreach (var s in sources.Values) s.Stop();
+            stopped = [.. sources.Values];
             sources = [];
-            duration = writer.Finish();
-            var file = writer.Path;
-            if (writer.WriteFailed)
+            w = writer;
+        }
+        // 停音源、等寫檔執行緒收尾都放在鎖外面：寫檔執行緒正在把最後一段交給即時逐字稿時，逐字稿的事件要拿同一把鎖，
+        // 鎖裡 Join 會互等到永遠（測試的 FakeLive 在同一條執行緒上發事件，CI 偶爾整個卡死）；裝置停得慢時畫面也不會跟著凍住
+        foreach (var s in stopped) s.Stop();
+        duration = w.Finish();
+        lock (gate)
+        {
+            stopping = false;
+            var file = w.Path;
+            if (w.WriteFailed)
             {
                 // 寫不進去時標頭的大小可能沒更新，照實際的檔案大小補上（復原流程也是這樣修）
                 try { WavRepair.Repair(file); } catch (Exception e) when (e is IOException or WavRepair.RepairException) { }
@@ -662,7 +675,7 @@ public sealed class Recorder
 
     void SwitchLanguageLocked(MeetingLanguage language)
     {
-        if (!IsRecording || MeetingId is not long id || writer is null || language == Language) return;
+        if (!IsRecording || MeetingId is not long id || writer is null || stopping || language == Language) return;
         Language = language;
         LanguageSwitch = null;
         tap.SetDetector(null);
@@ -689,7 +702,7 @@ public sealed class Recorder
         double? idleSince = null;
         lock (gate)
         {
-            if (generation != current || writer is not { } w) return;
+            if (generation != current || stopping || writer is not { } w) return;
             if (w.WriteFailed) stop = true;
             // 定時停止（M§84）：放在整秒的判斷外面，暫停時 Elapsed 不走也要停。時間到先倒數，倒數完才停（R110.3）
             else if (stopCountdown is DateTime end && DateTime.Now >= end)
@@ -883,7 +896,7 @@ public sealed class Recorder
     /// <summary>counted：算進重新連接的次數（使用者換麥克風不算）</summary>
     void RestartSource(int channel, bool counted = true)
     {
-        if (!IsRecording || !sources.TryGetValue(channel, out var source)) return;
+        if (!IsRecording || stopping || !sources.TryGetValue(channel, out var source)) return;
         if (counted)
         {
             if (!restarts.TryGetValue(channel, out var times)) restarts[channel] = times = [];

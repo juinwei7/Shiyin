@@ -369,9 +369,15 @@ extension MeetingNotes {
 
 /// 時間點格式：mm:ss，超過一小時用 h:mm:ss（與逐字稿一致）
 enum TimeFormat {
+    /// 外面來的時間（匯入的字幕檔、別人給的封包、伺服器、模型）先限在 0～10 億秒，不是有限的數字當 0：
+    /// Int() 遇到 inf、NaN、超過範圍的值會當掉，存進資料庫後每次打開、匯出都當
+    static func sane(_ seconds: Double) -> Double {
+        seconds.isFinite ? min(max(0, seconds), 1e9) : 0
+    }
+
     static func string(_ seconds: Double) -> String {
-        // Int() 遇到不是有限的數字、超過範圍的值會當掉（例如伺服器、模型給的怪時間）：先限在 0～10 億秒，一般的值結果不變
-        let s = seconds.isFinite ? Int(min(max(0, seconds), 1e9)) : 0
+        // 一般的值結果不變
+        let s = Int(sane(seconds))
         if s >= 3600 { return String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60) }
         return String(format: "%02d:%02d", s / 60, s % 60)
     }
@@ -409,7 +415,7 @@ enum TimeFormat {
 
     /// srt 用 00:01:02,345；vtt 用 00:01:02.345
     static func subtitle(_ seconds: Double, separator: String) -> String {
-        let ms = Int((max(0, seconds) * 1000).rounded())
+        let ms = Int((sane(seconds) * 1000).rounded())
         return String(format: "%02d:%02d:%02d%@%03d", ms / 3_600_000, ms % 3_600_000 / 60_000, ms % 60_000 / 1000, separator, ms % 1000)
     }
 }

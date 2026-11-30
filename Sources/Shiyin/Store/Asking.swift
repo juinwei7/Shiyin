@@ -253,7 +253,12 @@ extension AppModel {
                 guard !Task.isCancelled else { return }
                 try db.saveQuestion(record)
                 UsageStats.shared.asked()
-                if case .meeting(let id) = target { loadMeetingQuestions(id) } else { loadAllQuestions() }
+                // 等回答的時候可能已經換到別場：只在還看著這一場時重讀（meetingQuestions 整個 app 只有一份；回到這一場時分頁出現會再讀）
+                if case .meeting(let id) = target {
+                    if selection == id { loadMeetingQuestions(id) }
+                } else {
+                    loadAllQuestions()
+                }
             } catch is CancellationError {
             } catch {
                 // CLI 被結束（按了取消）時也會丟錯誤

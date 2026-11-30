@@ -132,14 +132,14 @@ extension AppModel {
     /// 改時間（共用的彈窗，design §80）
     func moveScreen(_ id: Int64, to seconds: Double) {
         guard let meetingId = detail?.meeting.id else { return }
-        perform(.detail([.documents])) { try db.setScreenTime(id, at: seconds) }
+        guard perform(.detail([.documents]), { try db.setScreenTime(id, at: seconds) }) else { return }
         noticeMessage = String(localized: "已改到 \(TimeFormat.string(seconds))")
         markScreensChanged(meetingId)
     }
 
     func deleteScreen(_ id: Int64) {
         guard let screen = detail?.screens.first(where: { $0.id == id }) else { return }
-        perform(.detail([.documents])) { try db.deleteDocument(id) }
+        guard perform(.detail([.documents]), { try db.deleteDocument(id) }) else { return }
         noticeMessage = String(localized: "已刪除 \(TimeFormat.string(screen.at ?? 0)) 的畫面")
         markScreensChanged(screen.meetingId)
     }

@@ -238,8 +238,12 @@ final class Recorder {
     /// 可以單獨暫停麥克風：麥克風＋電腦聲音的錄音（design §90）
     var canPauseMic: Bool { isRecording && source == "both" }
 
+    /// 正在等使用者回答麥克風權限的詢問（第一次錄音）：這時還不算錄音中，再按一次錄音、全域快捷鍵不能再開始一場
+    /// （會建兩場會議、begin 兩次，第一組音源被蓋掉、沒人停，麥克風一直開著）
+    @ObservationIgnored private(set) var isAskingPermission = false
+
     func start(meetingId: Int64, source: String = AppSettings.recordSource, language: MeetingLanguage) {
-        guard !isRecording else { return }
+        guard !isRecording, !isAskingPermission else { return }
         self.source = source
         self.language = language
         if source == "system" {
@@ -250,8 +254,10 @@ final class Recorder {
         case .authorized:
             begin(meetingId: meetingId, makeSources: makeDeviceSources)
         case .notDetermined:
+            isAskingPermission = true
             AVCaptureDevice.requestAccess(for: .audio) { granted in
                 Task { @MainActor in
+                    self.isAskingPermission = false
                     if granted { self.begin(meetingId: meetingId, makeSources: self.makeDeviceSources) }
                     else { self.abort(meetingId, permission: true) }
                 }
@@ -517,6 +523,7 @@ final class Recorder {
     }
 
     private func begin(meetingId: Int64, makeSources: () -> [(Int, AudioSource)]) {
+        guard !isRecording else { return }
         do {
             try Paths.ensureDirectories()
             // 檔名帶會議 id：當掉後可以接回原本的會議（AppModel.recoverRecordings）
@@ -615,14 +622,18 @@ final class Recorder {
             guard let self else { return }
             let (start, end) = (start + offset.seconds, end + offset.seconds)
             let text = AppSettings.script(text, for: self.language)
-            self.liveLines.append(LiveLine(start: start, end: end, text: text))
-            if !text.isEmpty { self.liveHeard() }
+            // 停止後馬上又開始錄：上一場收尾的最後幾行不能進新這一場的畫面（資料庫照樣寫進原本那一場）
+            if self.meetingId == nil || self.meetingId == meetingId {
+                self.liveLines.append(LiveLine(start: start, end: end, text: text))
+                if !text.isEmpty { self.liveHeard() }
+            }
             self.onLiveFinal?(meetingId, start, end, text)
         }
         Task {
             do {
                 try await live.start()
-                guard self.live === live else { return }   // 準備期間又換了語言
+                // 準備期間又換了語言、停止了錄音：這一個已經沒人用，收掉（不然辨識器一直留著）
+                guard self.live === live else { await live.finish(); return }
                 if restarted { offset.seconds = writer.recordedSeconds }
                 tap.setLive(live.feedHandler)
                 liveStatus = ""

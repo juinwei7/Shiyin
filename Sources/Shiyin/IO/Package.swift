@@ -171,17 +171,18 @@ enum MeetingPackage {
             }
             let id = meeting.id!
             try db.saveTranscript(id, segments: segments.enumerated().map { i, s in
-                Segment(meetingId: id, seq: i, start: s.start, end: s.end, text: s.text, lowConfidence: s.lowConfidence,
-                        speaker: s.speaker, kind: "final")
+                // 封包是別人給的：時間先限在合理的範圍（TimeFormat.sane）
+                Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
+                        lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
             }, duration: info.durationSeconds ?? 0, speakerCount: 0)
             for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
-            for bookmark in info.bookmarks { try db.addBookmark(id, time: bookmark.time, label: bookmark.label) }
+            for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
             if let notes = info.notes { try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "匯入")) }
             try db.updateUserNotes(id, info.userNotes)
             for entry in documents {
                 if let at = entry.at {
                     // 會議中的畫面：照原本的時間和讀出來的文字放回去
-                    let screen = try db.addScreen(id, at: at)
+                    let screen = try db.addScreen(id, at: TimeFormat.sane(at))
                     let destination = Paths.documentsDir.appendingPathComponent(screen.file)
                     try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
                     try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
@@ -256,7 +257,8 @@ enum TranscriptImporter {
     /// 00:01:02,345 或 00:01:02.345 或 01:02.345
     static func seconds(_ text: String) -> Double? {
         let parts = text.replacingOccurrences(of: ",", with: ".").split(separator: ":").map { Double($0) }
-        guard !parts.isEmpty, parts.allSatisfy({ $0 != nil }) else { return nil }
-        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+        // Double("inf")、Double("nan") 也解得出來：不是有限的數字、負的都不算時間
+        guard !parts.isEmpty, parts.allSatisfy({ $0?.isFinite == true && $0! >= 0 }) else { return nil }
+        return TimeFormat.sane(parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 })
     }
 }

@@ -584,6 +584,21 @@ final class AppDatabase: @unchecked Sendable {
         }
     }
 
+    /// 清單上的一列（同 meetingRows 的算法）：只改了一場的說話者、紀錄時換掉那一列，不用整份重讀
+    func meetingRow(_ id: Int64) throws -> MeetingRow? {
+        try pool.read { db in
+            guard let meeting = try Meeting.fetchOne(db, key: id) else { return nil }
+            let auxiliary = JobKind.allCases.filter(\.isAuxiliary).map { "'\($0.rawValue)'" }.joined(separator: ", ")
+            let latest = try Job.fetchOne(db, sql: "SELECT * FROM jobs WHERE meeting_id = ? AND kind NOT IN (\(auxiliary)) ORDER BY id DESC LIMIT 1",
+                                          arguments: [id])
+            let speakerQuestions = try Int.fetchOne(db, sql: """
+                SELECT COUNT(*) FROM speakers WHERE meeting_id = ? AND name_source = 'default' AND suggested_name IS NOT NULL
+                """, arguments: [id]) ?? 0
+            return MeetingRow(meeting: meeting, latestJob: latest,
+                              reviewCount: (meeting.decodedNotes?.reviewItems.count ?? 0) + speakerQuestions)
+        }
+    }
+
     func meeting(_ id: Int64) throws -> Meeting? {
         try pool.read { db in try Meeting.fetchOne(db, key: id) }
     }
