@@ -302,6 +302,8 @@ public interface IEnterpriseAccess
     HttpClient Http { get; }
     /// <summary>拾音雲端：算在哪個工作區（請求帶 X-Shiyin-Workspace，M§109.2）；公司的伺服器、沒選過是 null</summary>
     string? Workspace { get; }
+    /// <summary>登入的是拾音雲端（錯誤訊息裡的名字照這個寫，R136.9）</summary>
+    bool IsCloud { get; }
     /// <summary>伺服器說不是那個工作區的成員（workspace_forbidden）：清掉選的工作區，改用帳號的預設</summary>
     void ForgetWorkspace();
 }

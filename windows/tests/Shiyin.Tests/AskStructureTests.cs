@@ -7,6 +7,16 @@ namespace Shiyin.Tests;
 public sealed class AskStructureTests
 {
     [Fact]
+    public void DateRangeIsRewrittenWithZeroPadding()
+    {
+        // 模型可能回沒補零的日期：重新寫成 YYYY-MM-DD，照字串比才對得上會議日期（同 Mac 的 dateRange）
+        Assert.Equal(("2026-02-03", "2026-02-09"), AskPrompt.DateRange("2026-2-3", "2026-2-9"));
+        Assert.Equal(("2026-02-03", "2026-02-09"), AskPrompt.DateRange(" 2026-02-09", "2026-2-3 "));
+        Assert.Null(AskPrompt.DateRange("上週", "2026-02-09"));
+        Assert.Null(AskPrompt.DateRange("", ""));
+    }
+
+    [Fact]
     public void ValidateMergesDuplicateCitationsAndRenumbersPoints()
     {
         var answer = new AskPrompt.Answer("結論", true,

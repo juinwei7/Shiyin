@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import os
 
 /// 企業伺服器（design §36、R49～R52）：網址、登入（伺服器的登入頁＋OAuth 授權碼＋PKCE，D121）、換 token、呼叫 API。
 /// 網址和帳號（信箱、名字、伺服器名稱，不是密鑰）存 UserDefaults，有帳號就算登入了；refresh token 只存在鑰匙圈（R49.6），
@@ -62,11 +63,17 @@ final class EnterpriseServer {
     var kind: Kind { account.map { $0.cloud == true ? .cloud : .company } ?? .none }
 
     /// 存著的帳號是拾音雲端（`Shiyin --mcp`、錯誤訊息這些地方不一定有 EnterpriseServer，直接讀存著的帳號）
+    /// 畫面上每一列都會問（named、狀態的字），存著的帳號沒變時用上次解出來的結果，不每次解碼
     nonisolated static var isCloud: Bool {
-        guard let data = UserDefaults.standard.data(forKey: accountKey),
-              let account = try? JSONDecoder().decode(Account.self, from: data) else { return false }
-        return account.cloud == true
+        guard let data = UserDefaults.standard.data(forKey: accountKey) else { return false }
+        return isCloudCache.withLock { cache in
+            if let cached = cache, cached.data == data { return cached.cloud }
+            let cloud = (try? JSONDecoder().decode(Account.self, from: data))?.cloud == true
+            cache = (data, cloud)
+            return cloud
+        }
     }
+    private nonisolated static let isCloudCache = OSAllocatedUnfairLock<(data: Data, cloud: Bool)?>(initialState: nil)
 
     /// 介面上的字照登入的是哪一種寫（R136.9）：公司的字一字不改，雲端另一句
     nonisolated static func named(_ company: @autoclosure () -> String, cloud: @autoclosure () -> String) -> String {
@@ -79,7 +86,7 @@ final class EnterpriseServer {
         return account.cloud == true ? String(localized: "拾音雲端") : String(localized: "企業伺服器（\(account.serverName)）")
     }
 
-    /// 雲端的帳號、方案、用量（design §109.3）：只放記憶體，登入後、打開設定頁、轉錄或整理完成後重拿
+    /// 雲端的帳號、方案、用量（design §109.3）：只放記憶體，登入後、打開設定頁、用雲端的轉錄或整理完成後（AppModel.jobFinished）重拿
     private(set) var cloudAccount: CloudAccount?
     @ObservationIgnored private var cloudAccountFetched = Date.distantPast
 
@@ -163,6 +170,11 @@ final class EnterpriseServer {
     }
 
     enum Failure: LocalizedError, Equatable {
+        /// 伺服器回的東西解不開（分享的 API 共用）
+        static var badResponse: Failure {
+            .server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
+        }
+
         case invalidURL
         case notShiyin
         case serverTooOld
@@ -542,7 +554,9 @@ final class EnterpriseServer {
         // 中途換了伺服器（加入連結，design §36.2）：新伺服器的 token 不能送到舊的伺服器、舊伺服器的回應不能動到新的登入；
         // 當成工作不在了（轉錄在新的伺服器重建）
         func switched() -> Bool { savedURL.map { !Self.sameServer($0, base) } ?? true }
-        for attempt in 0..<2 {
+        // 401 換 token、工作區被拒改用預設，各自最多重送一次（同 Windows 的兩個旗標）
+        var refreshed = false, workspaceDropped = false
+        while true {
             let token = try await validAccessToken()
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             var request = URLRequest(url: Self.url(base, path))
@@ -562,7 +576,8 @@ final class EnterpriseServer {
             }
             let (data, response) = try await Self.send(request)
             if switched() { throw Failure.server(kind: "not_found", message: "") }
-            if response.statusCode == 401 && attempt == 0 {
+            if response.statusCode == 401 && !refreshed {
+                refreshed = true
                 accessToken = nil
                 accessExpires = .distantPast
                 continue
@@ -571,7 +586,8 @@ final class EnterpriseServer {
             if response.statusCode == 403 {
                 let failure = Self.failure(data, response)
                 // 不再是那個工作區的成員：改用帳號的預設，再送一次
-                if case .server(let kind, _) = failure, kind == "workspace_forbidden", workspace != nil, attempt == 0 {
+                if case .server(let kind, _) = failure, kind == "workspace_forbidden", workspace != nil, !workspaceDropped {
+                    workspaceDropped = true
                     UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
                     continue
                 }
@@ -583,7 +599,6 @@ final class EnterpriseServer {
             }
             return (data, response)
         }
-        throw Failure.loginExpired
     }
 
     /// 伺服器網址＋路徑；路徑裡的「?」後面當成查詢字串（appending(path:) 會把「?」編碼掉，分享的 people?q=、?t= 要用）

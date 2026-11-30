@@ -325,10 +325,10 @@ public static class AskPrompt
     /// <summary>抽出來的日期範圍：兩個都是 YYYY-MM-DD 才算；顛倒了就對調（同 Mac）</summary>
     public static (string From, string To)? DateRange(string? from, string? to)
     {
-        from = from?.Trim();
-        to = to?.Trim();
-        if (from is null || to is null || DateText.Date(from) is null || DateText.Date(to) is null) return null;
-        return string.CompareOrdinal(from, to) <= 0 ? (from, to) : (to, from);
+        // 重新寫成 YYYY-MM-DD（模型可能回沒補零的「2026-2-3」，照字串比會對不上會議日期；同 Mac）
+        if (from?.Trim() is not { } f || to?.Trim() is not { } t || DateText.Date(f) is not { } fromDate || DateText.Date(t) is not { } toDate) return null;
+        var (a, b) = (DateText.String(fromDate), DateText.String(toDate));
+        return string.CompareOrdinal(a, b) <= 0 ? (a, b) : (b, a);
     }
 
     /// <summary>追問時帶進提示詞的上一個回答：結論接重點（「- 」開頭）</summary>

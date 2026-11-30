@@ -516,7 +516,8 @@ final class AppModel {
         recorder.onLanguageChange = { [weak self] id, language in
             guard let self else { return }
             self.perform { try self.db.setLanguage(id, language) }
-            Task { await self.liveTranslator.start(language: language, enabled: AppSettings.liveTranslation) }
+            // 換了會議語言（R16）：已經翻好的句子留著
+            Task { await self.liveTranslator.start(language: language, enabled: AppSettings.liveTranslation, keepTranslations: true) }
         }
         notifier.onOpen = { [weak self] id in self?.reveal(id) }
     }
@@ -2609,6 +2610,8 @@ final class AppModel {
     }
 
     private func jobFinished(_ job: Job, error: Error?) {
+        // 用了雲端的方案（轉錄的分鐘、整理的次數）：設定頁的用量跟著更新（design §109.3）
+        if EnterpriseServer.shared.kind == .cloud { Task { await EnterpriseServer.shared.refreshCloudAccount(force: true) } }
         guard let meeting = try? db.meeting(job.meetingId) else { return }
         notifier.jobFinished(job, meeting: meeting, error: error)
     }
@@ -2616,6 +2619,22 @@ final class AppModel {
 
 extension AppModel {
     /// 登入企業伺服器後預設轉錄、整理都用它（R49.3）：設定頁的登入、加入連結共用
+    /// 轉錄改用伺服器（公司或雲端）、改回這台電腦（R136.6）：改用伺服器前記住原本的本機引擎，改回時用它。
+    /// 引導、彈窗的「轉錄」選單和設定頁的開關共用
+    func setServerTranscription(_ on: Bool) {
+        let defaults = UserDefaults.standard
+        let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey) ?? "breeze"
+        if on {
+            if engine != "server" { defaults.set(engine, forKey: "accountLocalEngine") }  // l10n-skip
+            defaults.set("server", forKey: AppSettings.transcriptionEngineKey)
+        } else {
+            let local = defaults.string(forKey: "accountLocalEngine") ?? "breeze"  // l10n-skip
+            defaults.set(local == "server" ? "breeze" : local, forKey: AppSettings.transcriptionEngineKey)
+        }
+        runner.wake()
+        refreshEnvironment()
+    }
+
     func applyEnterpriseDefaults(llm: Bool) {
         // 記住登入前的設定：取消「用企業伺服器轉錄／整理」時改回去（ServerUseToggles）
         let defaults = UserDefaults.standard
