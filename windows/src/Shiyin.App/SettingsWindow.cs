@@ -93,14 +93,25 @@ public sealed class SettingsWindow : Window
             items[current].StartBringIntoView();
         };
         Ui.OnContrastChanged(root, () => { ColorIcons(); Show(); });
-        host.Models.Changed += _ => host.Post(() => { if (current is "models" or "transcription") Show(); });
+        // 服務的事件在視窗關掉時都要取消訂閱：設定視窗每次打開都是新的，不取消的話關掉的視窗一直被留著，
+        // 模型下載時（每 0.25 秒一次事件）每個關掉的視窗都在重畫整頁，開關越多次越卡
+        Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (current is "models" or "transcription") Show(); });
         // 企業伺服器、拾音雲端的登入狀態變了（登入、失效、登出、雲端的帳號資料）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
-        host.Enterprise.Changed += () => host.Post(() => { if (current is "enterprise" or "provider" or "transcription" or "ai") Show(); });
+        Action enterpriseChanged = () => host.Post(() => { if (current is "enterprise" or "provider" or "transcription" or "ai") Show(); });
+        // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
+        Action? updaterChanged = host.Updater is { } updater ? () => host.Post(() => { if (current == "status") FillUpdate(updater); }) : null;
+        host.Models.Changed += modelsChanged;
+        host.Enterprise.Changed += enterpriseChanged;
         // 帳號頁的登入中、登入失敗（R136.3）
         AccountSignIn.Changed += AccountChanged;
-        Closed += (_, _) => AccountSignIn.Changed -= AccountChanged;
-        // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
-        if (host.Updater is { } updater) updater.Changed += () => host.Post(() => { if (current == "status") FillUpdate(updater); });
+        if (updaterChanged is not null) host.Updater!.Changed += updaterChanged;
+        Closed += (_, _) =>
+        {
+            host.Models.Changed -= modelsChanged;
+            host.Enterprise.Changed -= enterpriseChanged;
+            AccountSignIn.Changed -= AccountChanged;
+            if (updaterChanged is not null) host.Updater!.Changed -= updaterChanged;
+        };
         Show();
     }
 

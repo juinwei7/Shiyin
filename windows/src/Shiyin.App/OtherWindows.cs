@@ -96,13 +96,15 @@ public static class OtherWindows
         root.Children.Add(buttons);
         window.Content = Ui.WindowBackground(root);
         // 最後一步顯示模型下載的狀態
-        host.Models.Changed += _ => host.Post(() => { if (step == titles.Length - 1) Render(); });
+        Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (step == titles.Length - 1) Render(); });
+        host.Models.Changed += modelsChanged;
         // 帳號那一步：登入中、登入成功、失敗、登出時重畫（整理工具那一步的「拾音雲端」也跟著登入）
         void AccountChanged() => host.Post(() => { if (pages[step] is OnboardingPage.Account or OnboardingPage.Providers) Render(); });
         AccountSignIn.Changed += AccountChanged;
         host.Enterprise.Changed += AccountChanged;
         window.Closed += (_, _) =>
         {
+            host.Models.Changed -= modelsChanged;
             AccountSignIn.Changed -= AccountChanged;
             host.Enterprise.Changed -= AccountChanged;
         };
