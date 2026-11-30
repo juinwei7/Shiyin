@@ -4079,6 +4079,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - DEBUG 跟正式版用同一個身分（現在也是），本機建置不送公證。
 - `make-dmg.sh`（有 Developer ID 時）：app 用 `ditto -c -k --keepParent` 壓成 zip → `notarytool submit --wait` → `stapler staple Shiyin.app` → 建 DMG → DMG 也用 Developer ID 簽 → 再送一次公證 → `stapler staple` DMG。app 和 DMG 都釘上，離線打開也不會被擋。公證沒過（`status` 不是 Accepted）就失敗、印出 `notarytool log`，不產生 `shiyin-update.json`；`shiyin-update.json` 的 sha256 是釘好之後的 DMG。
 - 公證的帳密：本機用 `--keychain-profile shiyin-notary`；CI 從 secrets 寫出暫存的 `.p8`，用 `--key`、`--key-id`、`--issuer`，跑完刪掉。
+- 沒有憑證時先試 Hardened Runtime：ad-hoc 或自簽沒有 Team ID，library validation 會擋自己的框架，測試時暫時多加 `com.apple.security.cs.disable-library-validation`（正式的不加）。2026-11-30 用這個方式試過：即時逐字稿、Breeze 轉錄（Metal）、說話者辨識都正常，log 沒有 AMFI、簽章相關的錯誤；真的麥克風、系統聲音、截圖還沒試。
 - 驗證：`spctl -a -vv Shiyin.app` 顯示 `source=Notarized Developer ID`；`spctl -a -t open --context context:primary-signature -vv` DMG 通過；`xcrun stapler validate` 兩個都通過；`codesign -d --entitlements - Shiyin.app` 只有麥克風那一條。
 
 ### 112.3 過渡版本（app 內更新）
