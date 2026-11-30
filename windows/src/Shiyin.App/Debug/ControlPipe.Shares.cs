@@ -23,6 +23,7 @@ public static partial class ControlPipe
             ["kind"] = server.Kind.ToString().ToLowerInvariant(), ["displayName"] = server.DisplayName, ["cloudAvailable"] = server.CloudAvailable,
             ["cloudUrl"] = server.CloudUrl.ToString(), ["workspace"] = host.Settings.String(CloudService.WorkspaceKey),
             ["promptShown"] = host.Settings.Flag(CloudService.AccountPromptShownKey, false), ["promptOpen"] = AccountDialog.IsOpen,
+            ["promptCloud"] = host.Settings.Flag(CloudService.AccountPromptCloudKey, false),
             ["busy"] = AccountSignIn.Busy?.ToString().ToLowerInvariant(),
             ["errors"] = new JsonObject { ["cloud"] = AccountSignIn.Error(AccountSignIn.Target.Cloud), ["company"] = AccountSignIn.Error(AccountSignIn.Target.Company) },
             ["transcriptionEngine"] = host.Settings.TranscriptionEngine, ["provider"] = host.Settings.ChosenProvider?.Code(),
@@ -51,6 +52,7 @@ public static partial class ControlPipe
                 if (args.Length > 1 && args[1] == "reset")
                 {
                     host.Settings.Remove(CloudService.AccountPromptShownKey);
+                    host.Settings.Remove(CloudService.AccountPromptCloudKey);
                     host.Post(App.Current.PromptAccountIfNeeded);
                 }
                 else host.Post(() => _ = App.Current.ShowAccountDialog());

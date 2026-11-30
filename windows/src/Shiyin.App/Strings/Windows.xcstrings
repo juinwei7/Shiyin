@@ -1633,6 +1633,23 @@
         }
       }
     },
+    "可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can sign in to the Shiyin server your company runs. Shiyin Cloud is coming soon. Everything on this PC keeps working without signing in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以登录公司架好的拾音服务器；拾音云端即将推出。不登录也照旧能用所有本地的功能。"
+          }
+        }
+      }
+    },
     "同一個人被記成兩個名字時，合併成一個": {
       "extractionState": "manual",
       "localizations": {

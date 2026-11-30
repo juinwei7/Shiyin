@@ -1360,5 +1360,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.71 拾音雲端還沒開放時照樣讓使用者選帳號（R136.8，M§109.3）
 
-- 同 Mac：引導一律有「帳號」那一步、舊用戶照樣跳一次對話框、設定的「帳號」頁照樣列出，拾音雲端那一格停用（淡色、按鈕「即將推出」不能按）；對話框的說明在雲端沒開放時換成「可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。」；`accountPromptCloud` 記跳的時候雲端開放了沒，開放後沒看過的再跳一次。細節在做的時候寫進這裡。
+- 同 Mac：引導一律有「帳號」那一步（`OtherWindows.Onboarding` 的 `pages` 固定四步）、舊用戶照樣跳一次對話框、設定的「帳號」頁照樣列出（`AccountChooser.Build` 一律放 `CloudRow`）。
+- `CloudRow`：雲端沒開放時 `Row(…, enabled: false)`（圖示、標題和說明 `Opacity = 0.45`），右邊 `Sheet.Pill("即將推出", compact: true)`、`IsEnabled = false`、`AutomationProperties.HelpText`「拾音雲端還沒開放」。
+- 對話框（`AccountDialog.Show`）的說明：雲端沒開放時「可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。」英文在 `Windows.xcstrings` 另外寫一條（Mac 的英文寫「this Mac」，Windows 寫「this PC」）。
+- 要不要跳（`CloudService.ShouldPromptAccount(onboarded, shown, sawCloud, cloudAvailable)`，有測試）：完成過引導，而且還沒跳過、或跳的時候雲端還沒開放現在開放了。`App.MarkAccountPrompt(host)` 記 `accountPromptShown` 和 `accountPromptCloud`（settings.json），跳對話框時、走完引導時都叫。
+- 啟動時跳對話框改成等主視窗有 `XamlRoot` 再等一秒才開（`ShowAccountPromptWhenReady`，最多等 15 秒；等不到或開始錄音就把 `accountPromptShown` 改回 false）。原本是一秒的計時器直接開：剛啟動時 `XamlRoot` 還是 null，`AccountDialog.Show` 直接返回，記了「跳過了」卻什麼都沒跳（2026-11-30 虛擬機驗證時發現，log 寫 `account prompt: window ready after … ms`）。之前虛擬機驗舊用戶的對話框是用 `accountprompt` 指令在啟動後打開，沒走到這條路。
+- 控制通道：`account` 多 `promptCloud`；`accountprompt reset` 也清 `accountPromptCloud`。
+- 驗證（2026-11-30 虛擬機）：新的資料夾走引導到帳號那一步（雲端停用）；完成過引導的資料夾：雲端沒開放第一次跳（說明是即將推出那句）、再開不跳；`--set cloudServerURL=` 開放後再跳一次（`promptCloud` 變 true）、再開不跳；設定的帳號頁雲端停用；英文介面的對話框。
 

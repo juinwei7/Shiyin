@@ -23,6 +23,15 @@ public static class CloudService
     public const string WorkspaceKey = "cloudWorkspace";
     /// <summary>舊用戶的「帳號」對話框跳過了（R136.4）</summary>
     public const string AccountPromptShownKey = "accountPromptShown";
+    /// <summary>跳舊用戶的對話框（或走完引導）時拾音雲端開放了沒（R136.8，同 Mac 的 accountPromptCloud）</summary>
+    public const string AccountPromptCloudKey = "accountPromptCloud";
+
+    /// <summary>
+    /// 舊用戶要不要跳「帳號」對話框（R136.4、R136.8、M§109.3）：完成過引導，而且還沒跳過，
+    /// 或跳的時候雲端還沒開放、現在開放了（再跳一次）。有沒有登入、在不在錄音由呼叫的地方看
+    /// </summary>
+    public static bool ShouldPromptAccount(bool onboarded, bool shown, bool sawCloud, bool cloudAvailable) =>
+        onboarded && (!shown || (!sawCloud && cloudAvailable));
 }
 
 /// <summary>雲端的帳號、方案、用量（GET /api/v1/account，M§109.2；同 Mac 的 CloudAccount）：只放記憶體</summary>
