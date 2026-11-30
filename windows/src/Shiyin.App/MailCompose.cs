@@ -5,7 +5,7 @@ using Shiyin.Services;
 namespace Shiyin.App;
 
 /// <summary>
-/// 用 email 寄出（R125.11、M§99.4、design-windows §11.58、D215）：用使用者的郵件程式開新郵件、附件放好。
+/// 用 email 寄出（R125.11、M§99.4、design-windows §11.58、D225）：用使用者的郵件程式開新郵件、附件放好。
 /// 先用 Simple MAPI（傳統 Outlook、Thunderbird 這類），不支援時（新版 Outlook、Windows 的郵件、沒有預設的郵件程式）改開 Windows 的分享視窗
 /// </summary>
 public static class MailCompose
