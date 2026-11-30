@@ -297,7 +297,7 @@ public sealed partial class EnterpriseTests
     {
         settings.Set(AppSettings.TranscriptionEngineKey, "qwen");
         settings.Set(AppSettings.ProviderKey, "gemini");
-        ServerUse.ApplyCompanyDefaults(settings, llm: true);
+        ServerUse.ApplyCompanyDefaults(settings, llm: true, transcription: true);
         Assert.Equal(("server", LLMProvider.Enterprise), (settings.TranscriptionEngine, settings.ChosenProvider));
         ServerUse.SetTranscription(settings, false);
         ServerUse.SetSummarizer(settings, false);

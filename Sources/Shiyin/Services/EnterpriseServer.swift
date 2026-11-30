@@ -312,10 +312,6 @@ final class EnterpriseServer {
         updated.transcription = info.transcription.enabled == false ? false : nil
         if updated != current {
             save(updated)
-            // 公司關掉了伺服器轉錄（R50.9）：選伺服器的改回本機；之後又打開不自動切回
-            if current.transcription != false, updated.transcription == false, AppSettings.transcriptionEngine == "server" {
-                AppModel.shared.setServerTranscription(false)
-            }
             NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
         }
         await refreshGlossary()
@@ -479,9 +475,12 @@ final class EnterpriseServer {
         accessExpires = .distantPast
     }
 
+    /// 存帳號的唯一入口（重讀 info、登入、加入別台都經過這裡）：公司沒有提供伺服器轉錄（R50.9）而轉錄還選著伺服器時改回本機的，
+    /// 不然設定會卡在 server（例如從有提供的公司換到關掉的公司）。之後公司又打開不自動切回
     private func save(_ account: Account) {
         self.account = account
         if let data = try? JSONEncoder().encode(account) { UserDefaults.standard.set(data, forKey: Self.accountKey) }
+        if account.transcription == false, AppSettings.transcriptionEngine == "server" { AppModel.shared.setServerTranscription(false) }
     }
 
     private struct TokenResponse {

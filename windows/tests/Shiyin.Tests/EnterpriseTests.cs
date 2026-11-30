@@ -1067,6 +1067,44 @@ public sealed partial class EnterpriseTests : IDisposable
     }
 
     [Fact]
+    public async Task SigningInWhereTranscriptionIsOffFixesStaleServerSetting()
+    {
+        // 從有提供轉錄的公司換到關掉的公司（加入連結換一台、重新登入）：設定還是 server 時改回之前的本機引擎（R50.9），不會卡在 server
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        settings.Set(ServerUse.LocalEngineKey, "qwen");
+        fake.TranscriptionEnabled = false;
+        var server = await SignedIn();
+        ServerUse.AfterSignIn(settings, server);
+        Assert.False(server.Transcribes);
+        Assert.Equal("qwen", settings.TranscriptionEngine);
+        Assert.False(ServerUse.UsesServerTranscription(settings));
+    }
+
+    [Fact]
+    public async Task UploadedJobStillCollectsFromServerAfterCompanyTurnsTranscriptionOff()
+    {
+        // 已經送到伺服器、還沒拿到結果的工作（有 RemoteId）：公司後來關掉伺服器轉錄也照樣去伺服器拿，伺服器的訊息照 R50.5 顯示（R50.9）
+        var server = await SignedIn();
+        ServerUse.SetTranscription(settings, true);
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
+            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+            { Enterprise = server };
+        var job = new Job { Id = 7, Kind = JobKind.Transcribe };
+        fake.TranscriptionEnabled = false;
+        await server.RefreshInfo();
+        Assert.False(runner.UsesEnterprise);
+        Assert.True(runner.TranscribesOnServer(job, new TranscribePayload(null, "job1")));
+        // 還沒送出去的照本機轉
+        Assert.False(runner.TranscribesOnServer(job, new TranscribePayload(null)));
+        // 登出了：沒辦法去拿，照本機轉
+        await server.SignOut();
+        Assert.False(runner.TranscribesOnServer(job, new TranscribePayload(null, "job1")));
+    }
+
+    [Fact]
     public async Task CompanyCanTurnOffMcp()
     {
         // 舊的伺服器（沒有 mcp）：允許

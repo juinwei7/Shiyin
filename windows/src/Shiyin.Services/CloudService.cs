@@ -110,7 +110,7 @@ public static class ServerUse
     /// 登入公司後預設轉錄、整理都用它（R49.3）：設定頁的登入、加入連結共用；雲端不呼叫（R136.6：使用者自己選）。
     /// 公司關掉伺服器轉錄時轉錄留在這台電腦（R50.9）
     /// </summary>
-    public static void ApplyCompanyDefaults(AppSettings settings, bool llm, bool transcription = true)
+    public static void ApplyCompanyDefaults(AppSettings settings, bool llm, bool transcription)
     {
         if (transcription) SetTranscription(settings, true);
         if (llm) SetSummarizer(settings, true);

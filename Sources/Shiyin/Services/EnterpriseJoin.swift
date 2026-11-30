@@ -35,7 +35,7 @@ enum EnterpriseJoin {
         let confirm = NSAlert()
         confirm.messageText = String(localized: "加入 \(host) 的企業伺服器？")
         var info = String(localized: "這台伺服器自稱「\(attempt.info.name)」。") + "\n\n"
-            + String(localized: "會打開 \(host) 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。")
+            + joinDetail(host, attempt.info)
         if let current = server.account {
             info += "\n\n" + String(localized: "登入成功之後，才會登出目前的「\(current.serverName)」（\(server.host)）；沒有登入成功就維持原本的登入。")
         }
@@ -48,12 +48,31 @@ enum EnterpriseJoin {
             try await server.completeSignIn(attempt, callback: callback)
             AppModel.shared.applyEnterpriseDefaults(llm: attempt.info.llm)
             notice(String(localized: "已加入「\(attempt.info.name)」"),
-                   server.transcribes ? String(localized: "錄音會交給公司的伺服器轉錄。要改回這台 Mac，到「設定 → 帳號」。")
-                       : String(localized: "錄音在這台 Mac 上轉錄，整理和分享用公司的伺服器。"))
+                   server.transcribes ? String(localized: "錄音會交給公司的伺服器轉錄。要改回這台 Mac，到「設定 → 帳號」。") : joinedLocal(attempt.info))
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
         } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
         } catch {
             notice(String(localized: "沒辦法登入"), error.localizedDescription, style: .warning)
+        }
+    }
+
+    /// 加入前的說明：照伺服器提供的寫（公司可以關掉伺服器轉錄、整理，R50.9、R51）
+    private static func joinDetail(_ host: String, _ info: EnterpriseServer.Info) -> String {
+        switch (info.transcription.enabled != false, info.llm) {
+        case (true, true): String(localized: "會打開 \(host) 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。")
+        case (true, false): String(localized: "會打開 \(host) 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄。")
+        case (false, true): String(localized: "會打開 \(host) 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台 Mac 上轉錄；登入後整理用公司設定的模型。")
+        case (false, false): String(localized: "會打開 \(host) 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台 Mac 上轉錄。")
+        }
+    }
+
+    /// 加入後、公司關掉伺服器轉錄時（R50.9）：只寫公司真的有提供的整理、分享
+    private static func joinedLocal(_ info: EnterpriseServer.Info) -> String {
+        switch (info.llm, info.sharing?.enabled == true) {
+        case (true, true): String(localized: "錄音在這台 Mac 上轉錄，整理和分享用公司的伺服器。")
+        case (true, false): String(localized: "錄音在這台 Mac 上轉錄，整理用公司的伺服器。")
+        case (false, true): String(localized: "錄音在這台 Mac 上轉錄，分享用公司的伺服器。")
+        case (false, false): String(localized: "錄音在這台 Mac 上轉錄。")
         }
     }
 

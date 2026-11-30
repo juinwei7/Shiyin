@@ -388,8 +388,6 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud || current.Transcription != transcription)
         {
             SaveAccount(current.Email, current.Name, info);
-            // 公司關掉了伺服器轉錄（R50.9）：選伺服器的改回本機；之後又打開不自動切回
-            if (current.Transcription != false && transcription == false && ServerUse.UsesServerTranscription(settings)) ServerUse.SetTranscription(settings, false);
             Changed?.Invoke();
             settings.NotifySummarizerChanged();
         }
@@ -445,6 +443,9 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             account["sharing"] = saved;
         }
         settings.Set(AccountKey, account.ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+        // 存帳號的唯一入口（重讀 info、登入、加入別台都經過這裡）：公司沒有提供伺服器轉錄（R50.9）而轉錄還選著伺服器時改回本機的，
+        // 不然設定會卡在 server（例如從有提供的公司換到關掉的公司）。之後公司又打開不自動切回
+        if (info.TranscriptionEnabled == false && ServerUse.UsesServerTranscription(settings)) ServerUse.SetTranscription(settings, false);
     }
 
     static bool? OptionalBool(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;

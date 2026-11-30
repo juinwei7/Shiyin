@@ -1362,7 +1362,7 @@ public sealed class SettingsWindow : Window
             return;
         }
         var detail = L.F("這台伺服器自稱「%@」。", info.Name) + "\n\n"
-            + L.F("會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。", hostName);
+            + JoinDetail(hostName, info);
         if (server.Account is { } current)
             detail += "\n\n" + L.F("登入成功之後，才會登出目前的「%@」（%@）；沒有登入成功就維持原本的登入。", current.ServerName, server.Host);
         var dialog = new ContentDialog
@@ -1381,6 +1381,15 @@ public sealed class SettingsWindow : Window
         }
         catch (EnterpriseException e) { await Message(L.T("沒辦法登入"), e.Message); }
     }
+
+    /// 加入前的說明：照伺服器提供的寫（公司可以關掉伺服器轉錄、整理，R50.9、R51；同 Mac 的 EnterpriseJoin.joinDetail）
+    static string JoinDetail(string hostName, EnterpriseInfo info) => (info.TranscriptionEnabled != false, info.Llm) switch
+    {
+        (true, true) => L.F("會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。", hostName),
+        (true, false) => L.F("會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄。", hostName),
+        (false, true) => L.F("會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄；登入後整理用公司設定的模型。", hostName),
+        (false, false) => L.F("會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄。", hostName),
+    };
 
     async Task Message(string title, string text)
     {

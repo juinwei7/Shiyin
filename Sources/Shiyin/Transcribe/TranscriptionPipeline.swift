@@ -66,10 +66,11 @@ struct TranscriptionOptions: Codable {
     /// 寫進 meetings.transcribed_with（design §21.17）
     var transcribedWith: String { engine == .system ? "system" : engine == .qwen ? "qwen" : language.usesTurbo ? "japanese" : "breeze" }
 
-    /// local：使用者在這一場按了「改在這台電腦轉錄」（R50.5），不用企業伺服器
+    /// local：使用者在這一場按了「改在這台電腦轉錄」（R50.5），不用企業伺服器。
+    /// uploaded：已經送到伺服器、還沒拿到結果的工作（有 remoteId）：公司後來關掉伺服器轉錄也照樣去拿，伺服器的訊息照 R50.5 顯示（R50.9）
     @MainActor
     static func current(language: MeetingLanguage, glossary: [String], channels: String, minSpeakers: Int? = nil,
-                        local: Bool = false) -> TranscriptionOptions {
+                        local: Bool = false, uploaded: Bool = false) -> TranscriptionOptions {
         var options = TranscriptionOptions()
         options.minSpeakers = minSpeakers
         // 這個語言的模型還沒下載好時，這一場先用 macOS 內建辨識（design §21.17、D35）；
@@ -77,7 +78,7 @@ struct TranscriptionOptions: Codable {
         // 固定用 Qwen3-ASR 的語言（粵語）不用 Breeze，先用內建（design §41.3）
         let wanted = ModelStore.transcription(for: language)
         // 企業伺服器（R50.1）：登入失效時也照樣選它，工作停著等重新登入（R49.4）
-        if AppSettings.usesEnterpriseTranscription && !local { options.engine = .server }
+        if (AppSettings.usesEnterpriseTranscription || uploaded && EnterpriseServer.shared.hasAccount) && !local { options.engine = .server }
         else if AppSettings.useSystemTranscriber { options.engine = .system }
         else if ModelStore.isDownloaded(wanted) { options.engine = wanted == .qwen ? .qwen : .breeze }
         else if wanted == .qwen && language.profile.transcription.engineSetting && ModelStore.isDownloaded(.breeze) { options.engine = .breeze }

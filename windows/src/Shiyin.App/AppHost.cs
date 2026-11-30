@@ -350,6 +350,8 @@ public sealed class AppHost
         Runner.Finished += (job, error) => Post(() => Notifier.JobFinished(job, error));
         // 企業伺服器連不上太久，自動改在這台電腦轉錄了（R93）
         Runner.ServerFallback += id => Post(() => Notifier.ServerFallback(id));
+        // 帳號變了（公司關掉伺服器轉錄時轉錄改回本機，R50.9）：等著的工作照新的設定接著做、該下載的模型開始下載
+        Enterprise.Changed += () => Runner.Wake();
         // 有人分享了會議、分享者更新過（R125.5）
         Controller.SharedMeetingArrived += item => Post(() => Notifier.SharedMeeting(item));
         // claude、codex、agy 的登入狀態（M§34.1）：沒登入時不自動整理

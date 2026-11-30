@@ -448,7 +448,8 @@ final class JobRunner {
         func makePipeline(local: Bool) throws -> TranscriptionPipeline {
             var pipeline = TranscriptionPipeline(options: .current(language: meeting.meetingLanguage,
                                                                     glossary: glossary,
-                                                                    channels: meeting.channels, minSpeakers: meeting.minSpeakers, local: local))
+                                                                    channels: meeting.channels, minSpeakers: meeting.minSpeakers, local: local,
+                                                                    uploaded: payload.remoteId != nil))
             pipeline.stage = { [weak self] in self?.running[lane]?.stage = $0 }
             pipeline.progress = { [weak self] value in Task { @MainActor in self?.running[lane]?.progress = value } }
             pipeline.setCancel = { [weak self] in self?.running[lane]?.cancelAction = $0 }
