@@ -133,10 +133,31 @@
 - 隱私的企業伺服器那一段：加分享（R125.8：你分享的會議存在公司的伺服器，直到你停止分享或到期；同事分享的網址可以「從連結匯入」）。另外寫「用 email 寄出」不經過任何伺服器。
 - 功能清單（結構化資料）：翻譯那一條改成包含浮動字幕；加「分享會議：透過公司的伺服器或用 email 寄出」。
 
+### 4.6 電腦上左右交錯（2026-11-30 使用者：「在電腦上可以切左右」，選了左右交錯分欄）
+
+- 寬度 960 以上（電腦）：
+  - 首屏左右兩欄：左邊圖示、標題、說明、下載和點星、下載次數、看影片；右邊是重刻的拾音視窗（§10，照右欄的寬度縮放）和下面的段落按鈕、說明。外框最寬 1200。
+  - 功能的每一段（開會時…、停止後…、整理成…、資料夾、分享）左右交錯：第一段字在左、截圖在右，下一段對調，依序交替。字那一欄約 40%，截圖約 60%，上下置中。
+  - 影片、隱私、下載、最近更新、常見問題、更多說明照舊是置中的一欄。
+- 寬度 960 以下（平板、手機）照舊一欄，字在上、截圖在下。
+- 沒有 JavaScript 也照樣是左右排（純 CSS grid）。
+
+### 4.7 動畫（TypeScript，2026-11-30 使用者：「可以用 typescript 做動畫」，選了細緻、點到為止）
+
+- 捲到才出現：功能的每一段、隱私、下載、常見問題，進到畫面時淡入、往上移 16 px（0.6 秒）；截圖比字晚 0.1 秒、從旁邊（截圖在右就從右、在左就從左）滑進 24 px。只做一次。
+- 首屏：標題、說明、按鈕依序淡入；拾音視窗從下方浮上來、稍微放大到原本的大小。
+- 數字：下載次數、點星數進到畫面時從 0 跑到實際的數字（1 秒，先快後慢）。
+- 截圖滑過時稍微浮起（陰影加深、往上 2 px）。
+- 系統打開「減少動態效果」時都不動、直接顯示。沒有 JavaScript 時內容照樣都看得到（要動的元素由腳本先藏起來再顯示，不是 CSS 先藏）。
+
+### 4.8 企業版的分頁（2026-11-30 使用者：「加上企業版專屬分頁」，選了中英日都做、寫信聯絡）
+
+見 §18。
+
 ## 6. 技術
 
 - **不用框架，一支沒有相依套件的 Node 程式**（`site/build.mjs`，只用 Node 內建功能）產生靜態網頁到 `site/dist/`。專案放在有 iCloud 同步的桌面，不要帶進 `node_modules`。
-  - 本機需要 Node 20 以上；CI 用 GitHub 的 ubuntu 機器內建的 Node。
+  - 本機需要 Node 22.13 以上（`node:module` 的 `stripTypeScriptTypes` 把動畫的 TypeScript 轉成 JavaScript，不用裝 TypeScript）；CI 用 `actions/setup-node` 指定 Node 24。
 - 檔案：
   - `site/src/content.mjs`：中文、英文、日文三種語言的文字（首頁、版本說明、Windows 版的頁面、指南的共用文字）
   - `site/src/guides.mjs`：指南的內容（§14.2）
@@ -146,6 +167,8 @@
   - `site/src/style.css`：建置時直接寫進每一頁（少一個請求）
   - `site/src/demo-content.mjs`、`demo-markup.mjs`、`demo.css`、`demo.js`：首屏示範的文字、HTML、樣式、播放（§10）
   - `site/src/platform.js`：用 Windows 的訪客提示（§16.2）
+  - `site/src/motion.ts`：動畫（§4.7），建置時用 `stripTypeScriptTypes` 轉成 `/motion.js`（只拿掉型別，不轉語法，所以只寫瀏覽器都支援的語法、不用 enum、namespace 這類要轉譯的 TypeScript 功能）
+  - `site/src/enterprise.mjs`：企業版分頁的文字和 HTML（§18）
   - `site/public/`：圖示、分享預覽圖、截圖的 AVIF、介紹影片（`videos/`，§15）、`_headers`、Search Console 的驗證檔，原樣複製
   - `site/serve.mjs`：本機預覽，會照 `_redirects` 轉址、找不到時回 404 頁
   - `site/indexnow.mjs`：部署後把 sitemap 的網址送給 IndexNow（§14.1）
@@ -158,7 +181,7 @@
 - 日文版：介面名稱照 app 的英文寫（「Record」「To confirm」），常見問題和下載區寫清楚 app 只有英文、繁體中文介面；截圖用英文版的；字體改用 Hiragino Sans（`:lang(ja)`），不然漢字會用蘋方的中文字形。
 - SEO：每頁的標題和說明、canonical、`hreflang`（三種語言互相指向，x-default 指中文）、`sitemap.xml`、分享預覽（Open Graph、1200×630 的圖）。網站網址從環境變數 `SITE_URL` 讀，預設 `https://shiyin.weibuilds.com`。
 - Google Search Console：用 HTML 檔驗證網站擁有權，驗證通過後也要一直留著，刪掉會失去驗證。檔名要多一個 `.html`（`site/public/google<代碼>.html.html`）：Cloudflare Pages 會把 `.html` 結尾的網址 308 轉址到沒有副檔名的網址，而且不能關；多一個副檔名，`/google<代碼>.html` 才會直接回 200。sitemap 在 Search Console 送出 `/sitemap.xml`。
-- `_headers`：`nosniff`、Referrer-Policy、CSP（script 只允許自己網站的檔案，也就是 `/demo.js`、`/platform.js`；不允許 inline script）、圖片快取一天。
+- `_headers`：`nosniff`、Referrer-Policy、CSP（script 只允許自己網站的檔案，也就是 `/demo.js`、`/platform.js`、`/motion.js`；不允許 inline script）、圖片快取一天。
 
 ### 6.1 第一次打開被擋的示範
 
@@ -518,3 +541,16 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 
 - 不寫價格、方案、「聯絡業務」這類字，語氣跟贊助一樣是順帶一提
 - 不做表單：官網沒有後端，也不收訪客的資料
+
+## 18. 企業版的分頁（`/enterprise/`、`/en/enterprise/`、`/ja/enterprise/`）
+
+- 導覽列多一個「企業版」（英文 Enterprise、日文 企業向け），在「Windows」後面；頁尾也放。首頁隱私區塊企業伺服器那一段的「想在公司導入…」連到這一頁（信箱照舊在這一頁）。
+- 內容（只寫公司自己架的伺服器，不提拾音雲端；不寫價格、方案、「聯絡業務」；不放任何一家公司的資料）：
+  1. 首屏：標題（例如「讓整間公司用拾音，會議資料不出公司」）、一句說明、按鈕「寫信洽詢」（`mailto:`）。
+  2. 左右交錯的幾段（同 §4.6 的版面，截圖可以先用示意的圖，之後再換真的後台截圖）：資料留在公司（自己的伺服器、顯示卡轉錄、整理用公司接的模型）；同事之間分享會議（網頁版、通知信、期限、誰打得開、存取紀錄）；公司詞彙表（員工的拾音自動帶入）；用公司帳號登入（Google Workspace）；管理後台（員工、邀請、用量、稽核紀錄）；Mac、Windows 都能用、員工照常用拾音。
+  3. 怎麼導入：三步（寫信 → 在公司的主機裝伺服器（Docker、安裝說明）→ 員工在拾音的「設定 → 帳號」或第一次打開時登入）。
+  4. 常見問題：要什麼主機、沒有顯示卡可以嗎、資料會不會送到拾音、跟免費版的差別、可以先試用嗎。
+  5. 最後一段再放一次「寫信洽詢」和信箱。
+- 功能照私人伺服器專案的公司版寫（`docs/requirements.md` 的 SR*），只寫已經做好的；還沒做的（密碼連結、只能看、Microsoft 365 登入）不寫。
+- SEO：自己的標題、說明、canonical、hreflang、sitemap。
+
