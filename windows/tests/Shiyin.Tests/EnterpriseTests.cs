@@ -1105,6 +1105,34 @@ public sealed partial class EnterpriseTests : IDisposable
     }
 
     [Fact]
+    public async Task UploadedJobFollowsOwnChoiceWhileCompanyStillTranscribes()
+    {
+        // 公司照樣提供轉錄、使用者自己改成這台電腦：已經送出去的也照本機轉（同改之前）
+        var server = await SignedIn();
+        ServerUse.SetTranscription(settings, false);
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
+            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+            { Enterprise = server };
+        Assert.True(server.Transcribes);
+        Assert.False(runner.TranscribesOnServer(new Job { Id = 8, Kind = JobKind.Transcribe }, new TranscribePayload(null, "job1")));
+    }
+
+    [Fact]
+    public async Task CollectOnlyDoesNotUploadAgainWhenServerJobIsGone()
+    {
+        // 只去拿（R50.9）：伺服器上那份不見了（not_found）就改在這台電腦轉，不重新建立、不重新上傳
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        var transcriber = new ServerTranscriber(server) { CollectOnly = true };
+        await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "gone", CancellationToken.None));
+        Assert.Equal(0, fake.CreateCount);
+    }
+
+    [Fact]
     public async Task CompanyCanTurnOffMcp()
     {
         // 舊的伺服器（沒有 mcp）：允許

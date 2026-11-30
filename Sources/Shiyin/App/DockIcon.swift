@@ -11,6 +11,8 @@ enum DockIcon {
 
     static func install() {
         guard observers.isEmpty else { return }
+        // 先記下現在的值：不然啟動後任何設定一改就提前算（主視窗還沒出現，會先藏起來）
+        setting = AppSettings.showDockIcon
         let center = NotificationCenter.default
         // 視窗出現、關掉、縮到 Dock、整個 app 藏起來都重算；關掉的通知來時視窗還看得到，等這一輪跑完再看
         let names = [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification, NSWindow.willCloseNotification,
