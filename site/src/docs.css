@@ -52,6 +52,8 @@
 .docs-menu-label { flex: none; color: var(--muted); font-size: 13px; }
 .docs-menu-current { overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
 .docs-menu-body { padding: 12px 10px; border-top: 1px solid var(--line); }
+/* 指南首頁已經有大搜尋框和每個主題的卡片，手機上不再放下拉 */
+.docs:has(.docs-index) .docs-menu { display: none; }
 
 /* 內容：字體沿用 style.css 的 .guide */
 .doc { min-width: 0; }
