@@ -1,0 +1,137 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 模型與空間（R108）：模型清單、儲存空間、第二版留下的檔案
+struct ModelsSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section("模型") { ModelRows() }
+            Section("儲存空間") { StorageSection() }
+            if model.legacyBytes > 0 {
+                Section("第二版留下的檔案") {
+                    Text("第二版用的 Python 環境和舊模型已經用不到了，佔用 \(ByteCountFormatter.string(fromByteCount: model.legacyBytes, countStyle: .file))。")
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("刪除第二版的 Python 環境和舊模型", role: .destructive) { model.deleteLegacyItems() }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// 模型清單（R10.3；R108 在「模型與空間」一頁）
+struct ModelRows: View {
+    @Environment(AppModel.self) private var model
+
+    private var transcribing: Bool { model.runner.running[.transcribe] != nil }
+
+    var body: some View {
+        ModelRow(title: ModelStore.breeze.name, state: model.models.state,
+                 start: { model.models.start() }, pause: { model.models.pause() },
+                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteDisabled: transcribing)
+        Text("中文、英文會議用，1.66 GB。").font(.caption).foregroundStyle(.secondary)
+        ModelRow(title: String(localized: "Qwen3-ASR 1.7B（q8_0，含音訊編碼器）"), state: model.models.combinedState(.qwen),
+                 start: { model.models.startAll(.qwen) }, pause: { model.models.pauseAll(.qwen) },
+                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteDisabled: transcribing)
+        Text(MeetingLanguage.uiNames(model: "qwen").isEmpty ? String(localized: "正式轉錄選「Qwen3-ASR」時用，2.5 GB。")
+             : String(localized: "正式轉錄選「Qwen3-ASR」時用；\(MeetingLanguage.uiNames(model: "qwen"))會議一律用。2.5 GB。"))
+            .font(.caption).foregroundStyle(.secondary)
+        ModelRow(title: ModelStore.japanese.name, state: model.models.state(.japanese),
+                 start: { model.models.start(.japanese) }, pause: { model.models.pause(.japanese) },
+                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteDisabled: transcribing)
+        Text("\(MeetingLanguage.uiNames(model: "turbo"))會議用，574 MB。第一次轉錄這些語言的會議時會自動下載。").font(.caption).foregroundStyle(.secondary)
+        ModelRow(title: ModelStore.languageDetection.name, state: model.models.state(.languageDetection),
+                 start: { model.models.start(.languageDetection) }, pause: { model.models.pause(.languageDetection) },
+                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteDisabled: model.recorder.isRecording)
+        Text("自動偵測會議語言用，60 MB。").font(.caption).foregroundStyle(.secondary)
+        ModelRow(title: String(localized: "說話者辨識模型（FluidAudio）"), state: model.models.diarizerState,
+                 start: model.models.prepareDiarizer, pause: nil, delete: nil)
+        // Nemotron-3（R87）：選了或下載過才列
+        if AppSettings.diarizationModel == .nemotron || model.models.nemotronState != .missing {
+            ModelRow(title: String(localized: "說話者辨識模型 Nemotron-3（NVIDIA）"), state: model.models.nemotronState,
+                     start: model.models.prepareNemotron, pause: nil,
+                     delete: { model.models.deleteNemotron() }, deleteDisabled: transcribing)
+            Text("說話者辨識選「Nemotron-3」時用，約 190 MB。").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// 儲存空間（R9.4；R44.5 從「模型與儲存空間」搬到「進階」）：是 Form 的 Section 的內容
+struct StorageSection: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.compressAudioKey) private var compress = true
+    @State private var audioBytes: Int64 = 0
+    @State private var modelBytes: Int64 = 0
+
+    var body: some View {
+        LabeledContent(MeetingLanguage.ui(zh: "錄音", en: "Recordings"), value: ByteCountFormatter.string(fromByteCount: audioBytes, countStyle: .file))
+        LabeledContent("模型", value: ByteCountFormatter.string(fromByteCount: modelBytes, countStyle: .file))
+        Toggle("轉錄完成後把錄音壓縮成 m4a（約每小時 10～30 MB）", isOn: $compress)
+        LabeledContent("資料位置") {
+            Button(Paths.home.path) { NSWorkspace.shared.activateFileViewerSelecting([Paths.home]) }
+                .buttonStyle(.link)
+        }
+        .onAppear(perform: measure)
+    }
+
+    private func measure() {
+        audioBytes = AppModel.directorySize(Paths.audioDir)
+        modelBytes = AppModel.directorySize(Paths.modelsDir)
+    }
+}
+
+struct ModelRow: View {
+    let title: String
+    let state: ModelStore.State
+    let start: () -> Void
+    let pause: (() -> Void)?
+    let delete: (() -> Void)?
+    /// 正在轉錄時不能刪：用到一半的模型被刪掉，那場轉錄會失敗
+    var deleteDisabled = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                switch state {
+                case .downloading(let received, let total):
+                    if total > 0 {
+                        ProgressView(value: Double(received), total: Double(total))
+                        Text("\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file))／\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
+                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                case .paused(let received, _):
+                    Text(received > 0 ? "已暫停（\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file))）" : "已暫停，可以接著下載")
+                        .font(.caption).foregroundStyle(.secondary)
+                case .verifying: Text("正在驗證檔案…").font(.caption).foregroundStyle(.secondary)
+                case .installed: Text("已下載").font(.caption).foregroundStyle(Color.celadon)
+                case .missing: Text("還沒下載").font(.caption).foregroundStyle(.secondary)
+                case .failed(let message): Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer()
+            switch state {
+            case .downloading: if let pause { Button("暫停", action: pause) }
+            case .verifying: EmptyView()
+            case .installed:
+                if let delete {
+                    Button("刪除", role: .destructive) { confirmDelete = true }
+                        .disabled(deleteDisabled)
+                        .help(deleteDisabled ? "正在轉錄，完成後才能刪除模型" : "")
+                        .confirmationDialog("刪除「\(title)」？", isPresented: $confirmDelete) {
+                            Button("刪除", role: .destructive, action: delete)
+                        } message: {
+                            Text("之後要用的時候需要重新下載。")
+                        }
+                }
+            case .paused, .failed: Button("繼續下載", action: start)
+            case .missing: Button("下載", action: start).buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
