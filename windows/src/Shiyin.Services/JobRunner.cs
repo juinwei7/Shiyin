@@ -382,6 +382,13 @@ public sealed class JobRunner
 
     bool IsLocal(Job job) { lock (gate) return job.Id is long id && localJobs.Contains(id); }
 
+    /// <summary>
+    /// 這場用企業伺服器轉錄：設定是伺服器而且公司有提供；或已經送到伺服器、還沒拿到結果（有 RemoteId），公司後來關掉伺服器轉錄也照樣去拿，
+    /// 伺服器的訊息照 R50.5 顯示（R50.9）。按了「改在這台電腦轉錄」的不算
+    /// </summary>
+    internal bool TranscribesOnServer(Job job, TranscribePayload payload) =>
+        (UsesEnterprise || payload.RemoteId is not null && Enterprise is { HasAccount: true }) && !IsLocal(job);
+
     void Transcribe(Job job, RunningJob state, CancellationToken cancel)
     {
         if (db.Meeting(job.MeetingId) is not { } meeting) return;
@@ -398,7 +405,7 @@ public sealed class JobRunner
         var onServer = false;
         try
         {
-            if (UsesEnterprise && !IsLocal(job))
+            if (TranscribesOnServer(job, payload))
             {
                 try
                 {

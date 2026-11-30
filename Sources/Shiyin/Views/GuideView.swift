@@ -125,7 +125,10 @@ struct GuideView: View {
                 GuideBullet(String(localized: "「一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。"))
                 // 只在選單列（design §113、R141）
                 GuideBullet(String(localized: "「一般」的「在 Dock 顯示拾音」：關掉後，沒有開著拾音的視窗時 Dock 上不會有拾音，只留選單列的圖示；打開主視窗或設定時才暫時出現。"))
-                if EnterpriseServer.shared.hasAccount {
+                if EnterpriseServer.shared.hasAccount && !EnterpriseServer.shared.transcribes {
+                    // 公司關掉伺服器轉錄（R50.9）：帳號頁沒有轉錄的選項
+                    GuideBullet(String(localized: "「帳號」：登入的公司伺服器、你的帳號，可以選要不要用它整理，或登出。公司的伺服器沒有提供轉錄，錄音在這台 Mac 上轉錄。整理工具選「公司」就用公司的模型。"))
+                } else if EnterpriseServer.shared.hasAccount {
                     GuideBullet(String(localized: "「帳號」：登入的拾音雲端或公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」或「拾音雲端」就用那邊的模型。"))
                 } else if !CloudService.isAvailable {
                     // 雲端還沒開放（R136.8）：帳號只能登入公司的伺服器
@@ -142,6 +145,9 @@ struct GuideView: View {
                 // 企業伺服器（R52.1）：登入了才寫，沒登入的人照原本的說明
                 if EnterpriseServer.shared.kind == .cloud {
                     GuideBullet(String(localized: "登入拾音雲端時：選「用拾音雲端轉錄」才會把錄音上傳到拾音雲端轉錄，轉完就刪；選拾音雲端整理時，逐字稿送到拾音雲端整理。說話者在這台 Mac 辨識，聲紋不會上傳。帳號、用量（分鐘、次數，不含會議內容）存在拾音雲端。"))
+                } else if EnterpriseServer.shared.hasAccount && !EnterpriseServer.shared.transcribes {
+                    // 公司關掉伺服器轉錄（R50.9）：錄音不會上傳
+                    GuideBullet(String(localized: "登入公司的企業伺服器時：公司的伺服器沒有提供轉錄，錄音在這台 Mac 上轉錄，不會上傳；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。"))
                 } else if EnterpriseServer.shared.hasAccount {
                     GuideBullet(String(localized: "登入公司的企業伺服器時：錄音會上傳到公司自己的伺服器轉錄，不經過其他雲端服務，轉完就刪；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。說話者在這台 Mac 辨識，聲紋不會上傳。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。"))
                 }

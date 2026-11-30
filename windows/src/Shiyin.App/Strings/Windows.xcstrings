@@ -2903,6 +2903,74 @@
         }
       }
     },
+    "會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opens the sign-in page at %@. Sign in with your company account. Your company server doesn't provide transcription, so recordings are still transcribed on this PC."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会打开 %@ 的登录页，用公司账号登录。公司的服务器没有提供转录，录音照样在这台电脑上转录。"
+          }
+        }
+      }
+    },
+    "會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄；登入後整理用公司設定的模型。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opens the sign-in page at %@. Sign in with your company account. Your company server doesn't provide transcription, so recordings are still transcribed on this PC; after you sign in, notes use your company's model."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会打开 %@ 的登录页，用公司账号登录。公司的服务器没有提供转录，录音照样在这台电脑上转录；登录后整理用公司设置的模型。"
+          }
+        }
+      }
+    },
+    "會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opens the sign-in page at %@. Sign in with your company account; recordings are then transcribed on your company's server."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会打开 %@ 的登录页，用公司账号登录。登录后录音交给公司的服务器转录。"
+          }
+        }
+      }
+    },
+    "會打開 %@ 的登入頁，用公司帳號登入。登入後錄音交給公司的伺服器轉錄，整理也用公司設定的模型。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This opens the sign-in page at %@. Sign in with your company account; recordings are then transcribed on your company's server and summarized with your company's model."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会打开 %@ 的登录页，用公司账号登录。登录后录音交给公司的服务器转录，整理也用公司设置的模型。"
+          }
+        }
+      }
+    },
     "會議內容的文字回到實際大小": {
       "extractionState": "manual",
       "localizations": {
@@ -3460,6 +3528,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "版本 %@"
+          }
+        }
+      }
+    },
+    "登入公司的企業伺服器時：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄、辨識說話者，不會上傳；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When you’re signed in to your company’s enterprise server: your company’s server doesn’t provide transcription, so recordings are transcribed and speakers identified on this PC, and nothing is uploaded. With the “Company” summarizer, the transcript goes to your company’s server and is summarized by the model your company chose (one in its own data center, or an AI service it uses). The company’s admin console shows only usage numbers (minutes, counts), never meeting content. Meetings you share stay on your company’s server until you stop sharing or they expire."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录公司的企业服务器时：公司的服务器没有提供转录，录音在这台电脑上转录、识别说话者，不会上传；选“公司”整理时，逐字稿送到公司的服务器，由公司选的模型整理（公司机房里的模型，或公司接的 AI 服务）。公司的后台只看得到用量的数字（几分钟、几次），看不到会议内容。你分享的会议存在公司的服务器，直到你停止分享或到期。"
           }
         }
       }
