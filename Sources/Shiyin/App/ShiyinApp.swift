@@ -10,6 +10,7 @@ struct ShiyinApp: App {
                 .environment(AppModel.shared)
                 .frame(minWidth: 960, minHeight: 620)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .defaultSize(width: 1180, height: 780)
         .defaultLaunchBehavior(.presented)
@@ -19,6 +20,7 @@ struct ShiyinApp: App {
             OnboardingView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -28,6 +30,7 @@ struct ShiyinApp: App {
                 .tint(.celadon)
                 .frame(minWidth: 520, minHeight: 480)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .defaultSize(width: 680, height: 780)
         .defaultLaunchBehavior(.suppressed)
@@ -37,6 +40,7 @@ struct ShiyinApp: App {
             ReportProblemView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
@@ -46,6 +50,7 @@ struct ShiyinApp: App {
             AskAllView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .defaultSize(width: 680, height: 720)
         .defaultLaunchBehavior(.suppressed)
@@ -55,6 +60,7 @@ struct ShiyinApp: App {
             SettingsView()
                 .environment(AppModel.shared)
                 .chineseGlyphs()
+                .dockIconWindow()
         }
         .windowResizability(.contentMinSize)
         .defaultSize(width: 820, height: 620)

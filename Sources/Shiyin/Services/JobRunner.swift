@@ -44,6 +44,7 @@ enum AppSettings {
     static let mcpEnabledKey = "mcpEnabled"   // 讓 AI 工具讀取會議（本地 MCP，design §44.1），預設關
     static let chineseScriptKey = "chineseScript"   // 中文的字：traditional／simplified（沒有值 = traditional，design §47.2）
     static let hideFromScreenSharingKey = "hideFromScreenSharing"   // 分享畫面時藏起拾音的視窗，預設關（design §53）
+    static let showDockIconKey = "showDockIcon"   // 在 Dock 顯示拾音，預設開；關掉時沒有開著的視窗就只留選單列（design §113）
     static let remindersListKey = "remindersListId"   // 提醒事項裡「拾音」列表的 id（design §52.1）
     static let recordingIslandKey = "recordingIsland"   // 在螢幕上方顯示錄音島，預設開（design §57.2）
     static let autoStopOnMeetingEndKey = "autoStopOnMeetingEnd"   // 會議結束時倒數後自動停止錄音，預設開（design §69）
@@ -147,6 +148,8 @@ enum AppSettings {
     }
     /// 分享畫面時藏起拾音的視窗（design §53、R77）
     static var hideFromScreenSharing: Bool { flag(hideFromScreenSharingKey, default: false) }
+    /// 在 Dock 顯示拾音（design §113、R141）
+    static var showDockIcon: Bool { flag(showDockIconKey, default: true) }
     /// 錄音中按 ⌃⌥⌘B 標記重點（design §21.10、R19.5）
     static var bookmarkHotKey: Bool { flag(bookmarkHotKeyKey, default: true) }
     /// 錄音中按 ⌃⌥⌘S 截圖（R109.1、design §83.2）

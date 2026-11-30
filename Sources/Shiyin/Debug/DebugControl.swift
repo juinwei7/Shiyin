@@ -1015,6 +1015,9 @@ enum DebugControl {
         case "hidesharing":   // hidesharing on|off：改預設值（只在記憶體，不寫進共用設定；共用設定裡有值時以它為準），套用到所有視窗（design §53）
             UserDefaults.standard.register(defaults: [AppSettings.hideFromScreenSharingKey: args[1] == "on"])
             WindowSharing.applyAll()
+        case "dockicon":   // dockicon on|off：改「在 Dock 顯示拾音」的預設值（只在記憶體，共用設定裡有值時以它為準），馬上重算（design §113）
+            UserDefaults.standard.register(defaults: [AppSettings.showDockIconKey: args[1] == "on"])
+            DockIcon.update()
         case "systempermission":   // systempermission <denied|granted|notDetermined|real>：蓋掉查到的「錄製系統音訊」權限（design §51.1）
             SystemAudioPermission.debugOverride = SystemAudioPermission(rawValue: args[1])
         case "seek": model.player.seek(to: Double(args[1]) ?? 0, play: args.count > 2 && args[2] == "play")
@@ -1689,13 +1692,17 @@ enum DebugControl {
                 ["versionId": e.versionId ?? -1, "templateId": e.templateId ?? "", "label": model.notesVersionLabel(e),
                  "time": e.time ?? "", "title": e.notes.title]
             } } ?? [],
-            "viewingNotesVersion": model.viewingNotes?.versionId ?? -1,   // 紀錄頂部可以顯示「待確認都處理完了」的會議（design §88）
+            "viewingNotesVersion": model.viewingNotes?.versionId ?? -1,
+            // 在 Dock 顯示拾音（design §113）：policy 0 是 regular（Dock 有圖示）、1 是 accessory
+            "dockIcon": ["policy": NSApp.activationPolicy().rawValue, "openWindow": DockIcon.hasOpenWindow, "setting": AppSettings.showDockIcon],   // 紀錄頂部可以顯示「待確認都處理完了」的會議（design §88）
             // 視窗的最小尺寸（SwiftUI 依內容算的）：錄音中卡住的調查用；sharing 是分享畫面時藏不藏（0 none、1 readOnly，design §53）
             "windows": NSApp.windows.map { ["id": $0.identifier?.rawValue ?? "", "title": $0.title, "visible": $0.isVisible,
                                             "minWidth": $0.contentMinSize.width, "minHeight": $0.contentMinSize.height,
                                             "minSizeW": $0.minSize.width, "minSizeH": $0.minSize.height,
                                             "width": $0.frame.width, "height": $0.frame.height,
                                             "number": $0.windowNumber, "sharing": $0.sharingType.rawValue,
+                                            "class": String(describing: type(of: $0)), "panel": $0 is NSPanel, "titled": $0.styleMask.contains(.titled),
+                                            "miniaturized": $0.isMiniaturized,
                                             // 最大尺寸可能是無限大（錄音島），JSON 寫不進去會當掉：寫 -1
                                             "resizable": $0.styleMask.contains(.resizable), "maxW": finite($0.maxSize.width), "maxH": finite($0.maxSize.height),
                                             "contentMaxW": finite($0.contentMaxSize.width), "contentMaxH": finite($0.contentMaxSize.height)] },

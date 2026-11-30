@@ -84,7 +84,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .speakers: [String(localized: "記住說話者的聲音，之後的會議自動帶入名字"), String(localized: "我的聲音"), String(localized: "認識的人")]
         case .glossary: [String(localized: "新增詞彙")]
         case .general:
-            [String(localized: "會議內容的文字大小"), String(localized: "分享畫面時藏起拾音的視窗"), String(localized: "重新顯示首次使用引導"),
+            [String(localized: "會議內容的文字大小"), String(localized: "分享畫面時藏起拾音的視窗"), String(localized: "在 Dock 顯示拾音"),
+             String(localized: "選單列"), String(localized: "重新顯示首次使用引導"),
              String(localized: "重建搜尋索引"), String(localized: "匿名使用統計")]
         case .ai: [String(localized: "讓 AI 工具讀取會議"), "MCP", "Claude Code", "Claude Desktop", "Codex"]
         case .enterprise: [String(localized: "網址"), String(localized: "登入"), String(localized: "企業伺服器"), String(localized: "拾音雲端"), String(localized: "方案"), String(localized: "登出")]
@@ -1451,6 +1452,7 @@ struct AdvancedSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.textSizeKey) private var textSize = 0
     @AppStorage(AppSettings.hideFromScreenSharingKey) private var hideFromScreenSharing = false
+    @AppStorage(AppSettings.showDockIconKey) private var showDockIcon = true
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage(Updater.urlKey) private var updateURL = ""
     @State private var showingUsageStats = false
@@ -1470,6 +1472,10 @@ struct AdvancedSettings: View {
                     // 分享畫面時藏起拾音的視窗（design §53、R77）
                     Toggle("分享畫面時藏起拾音的視窗", isOn: $hideFromScreenSharing)
                     Text("打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時，別人看不到拾音（例如其他會議的紀錄）。截圖、螢幕錄影也拍不到拾音。")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // 只在選單列（design §113、R141）
+                    Toggle("在 Dock 顯示拾音", isOn: $showDockIcon)
+                    Text("關掉後，沒有開著拾音的視窗時 Dock 上不會有拾音，從選單列的圖示打開；打開主視窗或設定時才暫時出現在 Dock。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Section {

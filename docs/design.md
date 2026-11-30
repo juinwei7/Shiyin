@@ -4138,6 +4138,17 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 安裝說明（`scripts/install-guide*.html` → DMG 裡的 PDF）只剩「拖進『應用程式』」，拿掉「第一次打開被擋」「強制打開」「xattr」。官網的安裝段落先改 website.md 再改頁面。
 - Developer ID 版發布後，§12 的簽章那幾段、本檔開頭表格的「簽章」那一列改寫成現在的樣子。
 
+
+## 113. 只在選單列（R141，D229；GitHub #36）
+
+- 設定鍵 `showDockIcon`（`AppSettings.showDockIcon`，預設 true）。設定 → 一般的「顯示」一段，「分享畫面時藏起拾音的視窗」下面；搜尋關鍵字加「在 Dock 顯示拾音」「選單列」。
+- `DockIcon`（`App/DockIcon.swift`，`AppDelegate` 啟動時 `install()`）：`showDockIcon` 或有開著的一般視窗時 `NSApp.setActivationPolicy(.regular)`，不然 `.accessory`（不在 Dock、⌘Tab，沒有選單列的選單）。值一樣不重設，換了寫 log「dock icon: shown／hidden」。
+- 一般視窗（`hasOpenWindow`）：有標題列、不是 `NSPanel`，`isVisible` 或縮在 Dock 裡（`isMiniaturized`）；`NSApp.isHidden`（⌘H）也算。浮動的小視窗（選單列的小視窗 `NSStatusBarWindow`、錄音島、字幕、偵測會議的提醒、自己畫的選單）都是 NSPanel 或沒有標題列，不算。DEBUG 的 `preview` 是無邊框視窗，不算。
+- 什麼時候重算：視窗 `didBecomeKey`、`didBecomeMain`、`willClose`、縮到 Dock、還原、遮蔽狀態變了，app 藏起來、取消藏起來（在下一輪 main queue 算，關掉的通知來時視窗還看得到）；設定改了（`UserDefaults.didChangeNotification`，只比對這個值，同 §53）。
+- 從背景打開視窗（被別的 app 的視窗蓋著）時上面的通知一個都不會來（2026-11-30 實測），所以六個 SwiftUI 的 `Window` 的內容掛 `dockIconWindow()`：`onAppear` 直接換成 `.regular`（視窗馬上就會出現），`onDisappear` 在下一輪重算。
+- DEBUG：`shiyinctl dockicon on|off`（改預設值，只在記憶體，共用設定或啟動參數有值時以它們為準）；state 的 `dockIcon`（`policy` 0 是 regular、1 是 accessory，`openWindow`、`setting`），`windows` 多 `class`、`panel`、`titled`、`miniaturized`。啟動參數 `-showDockIcon NO` 只在這次有效。
+- 驗證：DEBUG（暫存 SHIYIN_HOME，主視窗放桌面層）依序：啟動（regular）→ `dockicon off`（主視窗開著，regular）→ 關主視窗（accessory）→ 從背景開設定（regular）→ 關掉（accessory）→ 開使用說明、關掉（regular → accessory）→ `dockicon on`（沒有視窗也 regular）→ `off`（accessory）→ 開主視窗（regular）。都要對。真的畫面上（2026-11-30，使用者同意借前景）：藏起來時叫到前面再開主視窗，螢幕上方換成拾音的選單（從 accessory 換成 regular 時選單列沒有沿用前一個 app 的；`NSWorkspace.menuBarOwningApplication` 從別的程序查不準，以截圖為準）；在前景關掉主視窗，回到 accessory、前景還給原本的 app。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4312,3 +4323,4 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 | D226 | 授權從 MIT 改成 GNU AGPL-3.0（§12.1、R13.4；2026-11-30 使用者要求） | 照舊 MIT：任何人都能拿去改成不開源的產品、包成服務賣；GPL-3.0：別人改了之後只透過網路提供服務（不散布程式）就不用公開，AGPL 連這種情況也要公開。已經發布的 5.5.0（含）以前照舊是 MIT（發出去的授權收不回來）；外部貢獻者的提交是 MIT，可以併進 AGPL 的程式裡 |
 | D227 | Mac 改用 Developer ID 簽章、公證，先出過渡版本，鑰匙圈換新的 service（§112、R140；2026-11-30 使用者買了個人的開發者帳號） | 照舊自簽：每個新使用者第一次打開都被擋，要到系統設定按「強制打開」（macOS 15 起不能右鍵開啟）；上 Mac App Store：要開沙盒，外部的 claude、codex CLI 跑不了；直接換、不出過渡版：舊版的 app 內更新全部失敗；鑰匙圈沿用同一個 service：取代不了別的簽章存的項目時，要使用者自己到鑰匙圈存取刪（2026-11-30 重新登入公司的伺服器時遇到）；組織帳號：要公司登記和鄧白氏編號，拾音不是公司的產品 |
 | D228 | Mac 的麥克風改用 Core Audio 的 IO proc 直接收那支麥克風，不經過 AVAudioEngine：格式變了只換解讀、不重新開始，只有麥克風真的換了才重新連接；Core Audio 的監聽改用函式指標的 API（§50.6、R74.8；2026-11-30，GitHub #37） | 照 5.5.0（只有輸出變了時重新開始不算次數）：輸出或別的 app 一直在變時變成沒有煞車的重開迴圈，麥克風指示燈一直閃、每次少錄 0.3～1 秒；別的 app 開著語音處理時麥克風聲道還是全 0。恢復拉長等待：迴圈慢下來，但每次停得更久（#34 的情況）。AVAudioEngine 指定那支麥克風：別的 app 結束語音處理時照樣停（實測），麥克風和輸出取樣率不同時開不起來（D214）。AUHAL 只開輸入：一樣要自己管格式和裝置，比 IO proc 多一層 AudioUnit 的設定，沒有好處。D214 當時沒選 IO proc 是因為藍牙麥克風在這台驗不到，現在照樣驗不到，但 AVAudioEngine 的做法已經確定會出問題 |
+| D229 | 「在 Dock 顯示拾音」關掉時，只在沒有開著的一般視窗時藏起 Dock 圖示（`.accessory`），開著視窗時照樣在 Dock（§113、R141；2026-11-30，GitHub #36） | 一直藏著（Info.plist 的 `LSUIElement`、一直 `.accessory`）：視窗開著時 ⌘Tab 切不回來、螢幕上方沒有拾音的選單（匯入、⌘R 錄音、文字大小都在選單裡），而且要重新開啟才生效。預設就藏：舊使用者關掉視窗後找不到拾音（以前點 Dock 圖示打開）。只聽視窗的通知：從背景打開視窗時一個都不會來，所以視窗的內容出現時直接換回 |

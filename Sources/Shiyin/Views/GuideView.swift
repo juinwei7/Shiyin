@@ -123,6 +123,8 @@ struct GuideView: View {
                 GuideBullet(String(localized: "「檢查與更新」：檢查更新（有新版時拾音會詢問，同意後自動下載、驗證並重新打開；也可以從「拾音」選單選「檢查更新…」）、環境檢查；錄音和模型佔用的空間在「模型與空間」。"))
                 // 分享畫面時藏起拾音的視窗（design §53、R77.2）
                 GuideBullet(String(localized: "「一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。"))
+                // 只在選單列（design §113、R141）
+                GuideBullet(String(localized: "「一般」的「在 Dock 顯示拾音」：關掉後，沒有開著拾音的視窗時 Dock 上不會有拾音，只留選單列的圖示；打開主視窗或設定時才暫時出現。"))
                 if EnterpriseServer.shared.hasAccount {
                     GuideBullet(String(localized: "「帳號」：登入的拾音雲端或公司的伺服器、你的帳號，可以選要不要用它轉錄、整理，或登出。整理工具選「公司」或「拾音雲端」就用那邊的模型。"))
                 } else if !CloudService.isAvailable {
