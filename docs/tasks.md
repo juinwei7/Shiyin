@@ -18,10 +18,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
-## 5.5.2 發布後
-
-- [ ] **發布後回 GitHub**：#37、#34 說已經在新版推出、請更新（#34 可以關，#37 等回報者回答是哪個會議軟體、內建還是藍牙）；#36 說設定在「一般 → 在 Dock 顯示拾音」、關閉。
-
 ## 發布後
 
 - [ ] **回覆 GitHub #31**（smilehappy126）：詞彙表的群組（R126）、轉錄時先放有關的詞（R124）都做好了，說是哪一版。
