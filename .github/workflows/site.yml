@@ -47,6 +47,11 @@ jobs:
         with:
           ref: main
 
+      # 動畫的 TypeScript 用 Node 內建的 stripTypeScriptTypes 轉（docs/website.md §6），要 22.13 以上
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
       - name: 產生網站
         env:
           GITHUB_TOKEN: ${{ github.token }}

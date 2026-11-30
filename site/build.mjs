@@ -8,11 +8,13 @@
 
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage } from './src/pages.mjs';
+import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
 import { content, LANGS } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
@@ -56,6 +58,10 @@ try {
   const platformJs = await readFile(path.join(here, 'src/platform.js'));
   await writeFile(path.join(out, 'platform.js'), platformJs);
   const platform = `/platform.js?v=${createHash('sha256').update(platformJs).digest('hex').slice(0, 10)}`;
+  // 動畫（docs/website.md §4.7）：TypeScript 只拿掉型別就是瀏覽器跑得動的 JavaScript，不用裝 TypeScript
+  const motionJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/motion.ts'), 'utf8'));
+  await writeFile(path.join(out, 'motion.js'), motionJs);
+  const motion = `/motion.js?v=${createHash('sha256').update(motionJs).digest('hex').slice(0, 10)}`;
 
   // 介紹影片的雜湊（docs/website.md §15）：網址加 ?v=，換影片後瀏覽器不會用快取裡的舊檔
   const videos = {};
@@ -63,12 +69,14 @@ try {
     const file = path.join(here, `public/videos/shiyin-promo-${lang}.mp4`);
     videos[lang] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 10);
   }
-  const page = { site, css, releases, windows: windows[0] ?? null, stats, videos };
+  const page = { site, css, releases, windows: windows[0] ?? null, stats, videos, motion };
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page }));
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page }));
+    // 企業版（docs/website.md §18）
+    await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
   // 指南（docs/website.md §14.2）
@@ -135,6 +143,7 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...entries(all('home'), updated.slice(0, 10)),
     ...entries(all('changelog'), updated.slice(0, 10)),
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
+    ...entries(all('enterprise'), enterpriseUpdated),
     ...(GUIDES.length ? entries(all('guides', guidesLangs()), GUIDES.map((g) => g.updated).sort().at(-1)) : []),
     ...GUIDES.flatMap((g) => entries(Object.fromEntries(guideLangs(g).map((l) => [l, guidePath(l, g.slug)])), g.updated)),
   ];

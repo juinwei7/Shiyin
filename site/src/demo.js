@@ -24,7 +24,9 @@
   let k = 1;
   let focusX = 0;
   function fit() {
-    const avail = demo.clientWidth - 40;
+    // 首屏左右兩欄時示範沒有左右內距（style.css 的 .hero .demo）
+    const style = getComputedStyle(demo);
+    const avail = demo.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const pan = avail / 960 < PAN_K;
     demo.classList.toggle('pan', pan);
     k = pan ? PAN_K : avail / 960;
