@@ -2,7 +2,7 @@
 // 根據：匿名使用統計 design §30（Services/UsageStats.swift、workers/usage）；送給整理工具的內容 design §19、§39、§83.5
 // （LLMProvider.sendsScreenImages）；更新 Services/Updater.swift；模型 Services/ModelStore.swift；回報問題 Services/ProblemReport.swift；
 // 公司的伺服器 design §36、§99；網站 site/public/_headers（沒有 cookie、沒有第三方 script）。
-// 拾音雲端（付費服務，雲端的 design §10、§12、§13）：錄音、結果最多留 2 天，整理的內容不存，IP 留 90 天，log 14 天，刪帳號 30 天內可以復原；
+// 拾音雲端（付費服務，雲端的 design §10、§12、§13）：錄音、結果最多留 2 天，整理的內容不存，IP 留 90 天，log 14 天，刪帳號 60 天內可以下載資料或復原（2026-12-02 從 30 天改）；
 // 退款政策（2026-12-01 使用者選的：第一次付款 7 天內全額退款）。
 // 段落的 body 是 HTML；{{contact}} 換成信箱的 mailto 連結，{{pricing}}、{{refund}}、{{privacy}}、{{terms}} 換成那個語言的網址。使用條款是草稿，法律用語由使用者確認。
 
@@ -10,7 +10,7 @@
 // 雲端紀錄的那一段要伺服器開放才放（docs/website.md §21；2026-12-01 使用者看過中文）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
-export const legalUpdated = '2026-12-01';
+export const legalUpdated = '2026-12-02';
 
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');
@@ -82,7 +82,7 @@ export const legal = {
           '<strong>用量和紀錄</strong>：每個月用了多少分鐘、幾次整理，用來算額度和費用。為了安全和防止濫用，我們記登入和註冊時的 IP 位址，保留 90 天；伺服器的紀錄只記路由、狀態和時間，不記內容，保留 14 天。',
           '<strong>網頁</strong>：登入拾音雲端的網頁（我的訂閱、分享）時，會用一個登入用的 cookie；沒有廣告和追蹤。',
           '<strong>服務提供者</strong>：Google（登入）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）。它們只為了提供這些功能處理你的資料。',
-          '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 30 天內可以用同一個 Google 帳號登入復原；30 天後刪除登入資料、電腦和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
+          '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 60 天內，用同一個 Google 或 Apple 帳號登入可以下載你的資料或復原帳號；60 天後刪除登入資料、電腦和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
         ]) },
         { id: 'company', h2: '公司的伺服器', body: p(
           '你登入公司架設的拾音伺服器後：登入在公司的登入頁進行；轉錄、整理可以交給公司的伺服器做，這時錄音和整理用的內容會送到公司的伺服器；公司的詞彙表會下載到你的電腦；透過伺服器分享的會議存在公司的伺服器，直到你停止分享或分享到期。',
@@ -154,7 +154,7 @@ export const legal = {
           '<strong>合理使用</strong>：不要用拾音雲端處理你沒有權利處理的錄音或違法的內容，也不要用程式大量呼叫、轉售或繞過額度。發現濫用（例如大量註冊帳號拿免費額度）時，我們可以暫停或停用相關的帳號。',
           '<strong>服務的可用性</strong>：拾音雲端由個人維運，主機在臺灣。我們會盡力維持服務，但可能因為維護、網路或第三方服務（Google、Cloudflare、GPUtw、AI 服務、Paddle）的問題暫時無法使用，不保證不中斷。雲端轉錄和整理的結果，請照「AI 整理的內容」那段自己確認。',
           '<strong>停止服務</strong>：如果我們要結束拾音雲端，會至少 30 天前公告並寫信通知；已經預付、還沒用到的期間按比例退款。',
-          '<strong>刪除帳號</strong>：在「我的訂閱 → 刪除帳號」刪除，會先取消訂閱；30 天內用同一個 Google 帳號登入可以復原，之後就刪除（細節見<a href="{{privacy}}#cloud">隱私權政策</a>）。',
+          '<strong>刪除帳號</strong>：在「我的訂閱 → 刪除帳號」刪除，會先取消訂閱；60 天內用同一個 Google 或 Apple 帳號登入可以下載資料或復原，之後就刪除（細節見<a href="{{privacy}}#cloud">隱私權政策</a>）。',
         ]) },
         { id: 'enterprise', h2: '企業版', body: p(
           '公司自己架設的拾音伺服器，使用範圍、資料保存和支援方式由公司和我們另外約定。員工透過公司的伺服器使用拾音時，也要遵守公司的規定。',
@@ -267,7 +267,7 @@ export const legal = {
           '<strong>Usage and logs</strong>: minutes and notes used each month, to apply your quota and costs. For security and to prevent abuse, we record the IP address used to sign up and sign in and keep it for 90 days. Server logs record only routes, status and timing, never content, and are kept for 14 days.',
           '<strong>Web pages</strong>: the Shiyin Cloud pages (My subscription, sharing) use one sign-in cookie. There are no ads or trackers.',
           '<strong>Service providers</strong>: Google (sign-in), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes) and Paddle (payments). They process your data only to provide these features.',
-          '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 30 days of deletion, signing in with the same Google account restores it; after 30 days, sign-in data, computers and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
+          '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 60 days of deletion, signing in with the same Google or Apple account lets you download your data or restore the account; after 60 days, sign-in data, computers and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
         ]) },
         { id: 'company', h2: 'Your company’s server', body: p(
           'Once you sign in to a Shiyin server run by your company, you sign in on your company’s login page; transcription and summarizing can be handed to the company server, in which case the recording and the content needed for notes are sent there; the company glossary is downloaded to your computer; and meetings you share through the server are stored on it until you stop sharing or the share expires.',
@@ -339,7 +339,7 @@ export const legal = {
           '<strong>Fair use</strong>: don’t use Shiyin Cloud for recordings you have no right to process or for illegal content, and don’t call it in bulk with scripts, resell it or get around the quotas. If we find abuse (for example, many accounts created to collect free quota), we may suspend or disable the accounts involved.',
           '<strong>Availability</strong>: Shiyin Cloud is run by an individual, on servers in Taiwan. We do our best to keep it running, but it may be unavailable at times because of maintenance, the network or third-party services (Google, Cloudflare, GPUtw, AI services, Paddle), and we don’t guarantee uninterrupted service. Check cloud transcripts and notes as described under “AI-written content”.',
           '<strong>Ending the service</strong>: if we decide to end Shiyin Cloud, we’ll announce it and email you at least 30 days in advance, and refund any prepaid, unused time pro rata.',
-          '<strong>Deleting your account</strong>: delete it under My subscription → Delete account, which cancels your subscription first. Signing in with the same Google account within 30 days restores it; after that it’s deleted (see the <a href="{{privacy}}#cloud">Privacy Policy</a>).',
+          '<strong>Deleting your account</strong>: delete it under My subscription → Delete account, which cancels your subscription first. Within 60 days, signing in with the same Google or Apple account lets you download your data or restore it; after that it’s deleted (see the <a href="{{privacy}}#cloud">Privacy Policy</a>).',
         ]) },
         { id: 'enterprise', h2: 'Enterprise use', body: p(
           'For a Shiyin server run by a company, the scope of use, data retention and support are agreed separately between the company and us. Employees using Shiyin through their company’s server must also follow their company’s policies.',
@@ -452,7 +452,7 @@ export const legal = {
           '<strong>使用量と記録</strong>：毎月の文字起こしの分数と要約の回数を、利用枠と費用の計算に使います。安全と不正利用の防止のため、登録時とログイン時の IP アドレスを記録し、90 日間保存します。サーバーのログはルート、ステータス、時間だけを記録し、内容は記録せず、14 日間保存します。',
           '<strong>ウェブページ</strong>：拾音クラウドのページ（マイ・サブスクリプション、共有）にログインすると、ログイン用の Cookie を 1 つ使います。広告やトラッキングはありません。',
           '<strong>サービス提供者</strong>：Google（ログイン）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）。これらの機能を提供するためだけにデータを処理します。',
-          '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 30 日以内に同じ Google アカウントでログインすると復元できます。30 日を過ぎると、ログイン情報、コンピューター、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
+          '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます。60 日を過ぎると、ログイン情報、コンピューター、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
         ]) },
         { id: 'company', h2: '会社のサーバー', body: p(
           '会社が設置した拾音サーバーにログインすると、ログインは会社のログインページで行います。文字起こしと要約を会社のサーバーに任せることができ、その場合は録音と要約に使う内容が会社のサーバーに送られます。会社の用語集はあなたのコンピューターにダウンロードされます。サーバー経由で共有した会議は、共有を停止するか期限が切れるまで会社のサーバーに保存されます。',
@@ -524,7 +524,7 @@ export const legal = {
           '<strong>適正な利用</strong>：処理する権利のない録音や違法な内容に拾音クラウドを使わないでください。また、プログラムでの大量の呼び出し、転売、利用枠の回避もしないでください。不正利用（たとえば無料枠を得るための大量のアカウント登録）を見つけた場合、関係するアカウントを一時停止または停止することがあります。',
           '<strong>サービスの可用性</strong>：拾音クラウドは個人が運営し、サーバーは台湾にあります。サービスの維持に努めますが、メンテナンス、ネットワーク、第三者のサービス（Google、Cloudflare、GPUtw、AI サービス、Paddle）の問題で一時的に使えないことがあり、中断しないことは保証しません。クラウドの文字起こしと要約の結果は、「AI が作る内容」のとおりご自身で確認してください。',
           '<strong>サービスの終了</strong>：拾音クラウドを終了する場合は、少なくとも 30 日前にお知らせし、メールでもご連絡します。前払いでまだ使っていない期間の分は日割りで返金します。',
-          '<strong>アカウントの削除</strong>：マイ・サブスクリプション → アカウントの削除で削除でき、先にサブスクリプションを解約します。30 日以内に同じ Google アカウントでログインすると復元でき、それを過ぎると削除します（<a href="{{privacy}}#cloud">プライバシーポリシー</a>を参照）。',
+          '<strong>アカウントの削除</strong>：マイ・サブスクリプション → アカウントの削除で削除でき、先にサブスクリプションを解約します。60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードや復元ができ、それを過ぎると削除します（<a href="{{privacy}}#cloud">プライバシーポリシー</a>を参照）。',
         ]) },
         { id: 'enterprise', h2: '企業での利用', body: p(
           '会社が設置する拾音サーバーについては、利用範囲、データの保存、サポートを会社と私たちの間で別途取り決めます。会社のサーバー経由で拾音を使う社員は、会社の規定にも従ってください。',

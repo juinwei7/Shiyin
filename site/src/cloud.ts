@@ -209,13 +209,35 @@ async function signinPage() {
   if (session.signedIn && !app && !restore && !hash.get('error')) return location.replace(target);
 
   if (restore) {
+    const until = hash.get('until') ?? '';
     const yes = button(t.restore.button, 'btn primary wide', (b) => act(b, async () => {
       const result = await post('/restore', { token: restore });
       location.href = result.redirect;
     }, t.restore));
+    // 刪除 60 天內不復原、只下載我的資料（同一個 token；回的是檔案，存成 JSON）
+    const data = button(t.restore.data, 'btn wide', (b) => act(b, async () => {
+      let response: Response;
+      try {
+        response = await fetch(API + '/web/v1/restore/data', {
+          method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: restore }),
+        });
+      } catch {
+        throw new ApiError('offline', 0, null);
+      }
+      if (!response.ok) {
+        const error = (await response.json().catch(() => null))?.error;
+        throw new ApiError(error?.kind ?? 'error', response.status, error ?? null);
+      }
+      const link = h('a', { href: URL.createObjectURL(await response.blob()), download: 'shiyin-cloud-data.json' }) as HTMLAnchorElement;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      b.disabled = false;
+      notice(fmt(t.restore.downloaded, { until }));
+    }, t.restore));
     return render(h('div', { class: 'cloud-auth' }, head(t.restore.h1),
-      h('p', { class: 'lead' }, fmt(t.restore.text, { email: hash.get('email') ?? '', until: hash.get('until') ?? '' })),
-      yes, h('p', { class: 'center' }, h('a', { href: page('/signin/') }, t.restore.no))));
+      h('p', { class: 'lead' }, fmt(t.restore.text, { email: hash.get('email') ?? '', until })),
+      h('div', { class: 'stack' }, yes, data), h('p', { class: 'center' }, h('a', { href: page('/signin/') }, t.restore.no))));
   }
 
   const error = hash.get('error');
