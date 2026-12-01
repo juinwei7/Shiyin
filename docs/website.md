@@ -625,6 +625,6 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
 - 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
 - 建置：`SHIYIN_API_URL`（預設 `https://shiyin-api.weibuilds.com`；staging、本機換掉）。`_headers` 後面加上這幾頁的規則：先 `! Content-Security-Policy` 拿掉全站的，再換成多放行 API（`connect-src`、`media-src`）的；`/checkout/*` 另外放行 Paddle.js 和它的結帳視窗（`cdn.paddle.com`、`*.paddle.com`）。
-- 還沒上線：不進選單和頁尾、`noindex`（`<meta>`、`X-Robots-Tag`）、不在 sitemap 和 `llms.txt`。app 打開雲端功能時再加入口。
+- 還沒上線：建置時要 `SHIYIN_CLOUD_PAGES=1` 才產生這幾頁（2026-12-01 使用者：「mac app 要先上，官網才能上」）：staging 的 workflow 設了，正式的 `site.yml` 讀 GitHub 的變數 `vars.SHIYIN_CLOUD_PAGES`，app 發版開放雲端時才設成 1。產生了也不進選單和頁尾、`noindex`（`<meta>`、`X-Robots-Tag`）、不在 sitemap 和 `llms.txt`；入口等上線時再加。
 - staging：`.github/workflows/site-staging.yml`，推 `site-staging` 分支就建置（`SHIYIN_API_URL` 指 staging 的 API）、部署到同一個 Pages 專案的 `staging` 分支（自訂網域 `shiyin-staging.weibuilds.com`），不動正式的官網。
-- 本機測：API 跑在 `http://localhost:18100`（`SITE_URL` 設成官網的網址，CORS 才放行），`SHIYIN_API_URL=http://localhost:18100 node site/build.mjs`、`node site/serve.mjs`；兩邊都用 `localhost`（同一個 site，cookie 才帶得到）。
+- 本機測：API 跑在 `http://localhost:18100`（`SITE_URL` 設成官網的網址，CORS 才放行），`SHIYIN_CLOUD_PAGES=1 SHIYIN_API_URL=http://localhost:18100 node site/build.mjs`、`node site/serve.mjs`；兩邊都用 `localhost`（同一個 site，cookie 才帶得到）。
