@@ -62,6 +62,10 @@ public sealed partial class AppController
     public Recorder Recorder { get; }
     /// <summary>匿名使用統計（design-windows §12.10）；沒給（測試）就不累計</summary>
     public UsageStats? Usage { get; init; }
+    /// <summary>動態（R146、M§123.1）：錄音存好時寫「錄音完成」；沒給（測試）就不寫</summary>
+    public ActivityLog? Activity { get; init; }
+    /// <summary>因為會議結束而自動停止的那場（R95）：AppHost 停止錄音前設，錄音存好時動態寫原因 meetingEnd（同 Mac 的 meetingEndStopped）</summary>
+    public long? MeetingEndStopped { get; set; }
     readonly IAudioDecoder decoder;
     readonly IExportPlatform? exporter;
     readonly string appVersion;

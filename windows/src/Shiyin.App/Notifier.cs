@@ -96,19 +96,30 @@ public sealed class Notifier
         if (host.Db.Meeting(job.MeetingId) is not { } meeting) return;
         var title = meeting.DisplayTitle;
         var launch = NotificationLinks.OpenMeeting(job.MeetingId);
+        // 動態（R146.2、M§123.1）：同一件事，字在顯示時組；通知關掉也寫
+        var activity = host.Activity;
         if (error is not null)
         {
             // 只取第一行（M§40.2）：額度用完的第二行是 CLI 的原文，放不下就不要擠進來
             var firstLine = error.Message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? error.Message;
             var message = firstLine.Length > 60 ? firstLine[..60] : firstLine;
+            activity.JobFinished(job.Kind == JobKind.Transcribe ? ActivityLog.Kind.TranscribeFailed : ActivityLog.Kind.SummarizeFailed, job.MeetingId, title, message);
             Show(launch, job.Kind == JobKind.Transcribe ? L.T("轉錄失敗") : L.T("整理失敗"), L.F("%@：%@", title, message));
         }
-        else if (job.Kind == JobKind.Transcribe) Show(launch, L.T("轉錄完成"), title);
+        else if (job.Kind == JobKind.Transcribe)
+        {
+            activity.JobFinished(ActivityLog.Kind.Transcribed, job.MeetingId, title);
+            Show(launch, L.T("轉錄完成"), title);
+        }
         else if (job.Kind == JobKind.Summarize && job.Payload?.Contains("\"draft\":true") == true)
+        {
+            activity.JobFinished(ActivityLog.Kind.Draft, job.MeetingId, title);
             Show(launch, L.T("會議紀錄草稿好了"), L.F("%@（正式轉錄完成後會自動更新）", title));
+        }
         else
         {
             var count = meeting.DecodedNotes?.ReviewItems.Count ?? 0;
+            activity.JobFinished(ActivityLog.Kind.Summarized, job.MeetingId, title, count > 0 ? count.ToString(System.Globalization.CultureInfo.InvariantCulture) : null);
             Show(launch, L.T("會議紀錄整理好了"), count > 0 ? L.F("%@，有 %lld 題待確認", title, count) : title);
         }
     }
@@ -147,6 +158,7 @@ public sealed class Notifier
     public void ServerFallback(long meetingId)
     {
         if (host.Db.Meeting(meetingId) is not { } meeting) return;
+        host.Activity.ServerFallback(meetingId, meeting.DisplayTitle);
         Show(NotificationLinks.OpenMeeting(meetingId), host.Enterprise.Named(L.T("企業伺服器連不上，已改在這台電腦轉錄"), L.T("拾音雲端連不上，已改在這台電腦轉錄")), meeting.DisplayTitle);
     }
 
@@ -167,9 +179,19 @@ public sealed class Notifier
     }
 
     /// <summary>有人透過企業伺服器分享了會議（R125.5）：點了打開「與我分享」的那一場</summary>
-    public void SharedMeeting(EnterpriseShares.SharedItem item) =>
+    public void SharedMeeting(EnterpriseShares.SharedItem item)
+    {
+        host.Activity.Shared(item.Id, item.Title, item.From.Display, item.ImportedVersion is not null);
         Show(NotificationLinks.OpenShare(item.Id), L.F("%@分享了「%@」給你", item.From.Display, item.Title),
             item.ImportedVersion is null ? L.T("在側欄的「與我分享」匯入") : L.T("分享的內容更新了，可以再匯入一次"));
+    }
+
+    /// <summary>伺服器的新公告（R146.5、M§123.2）：標題；內容的第一段，維護的先寫時間。點了打開動態、展開那一則</summary>
+    public void Announcement(ActivityLog.Item item)
+    {
+        if (item.Announcement is not { } announcement) return;
+        Show(NotificationLinks.OpenActivity(item.Id), announcement.Title, ActivityLog.Summary(announcement));
+    }
 
     /// <summary>點了通知或按鈕（第二個拾音轉過來的 shiyin: 網址，或拾音沒開時啟動參數裡的網址）</summary>
     public void Open(string url)
@@ -187,6 +209,8 @@ public sealed class Notifier
             case NotificationLinks.Link.Prompt { Action: "continue" }: host.MeetingEnd.Cancel(); break;   // 繼續錄
             case NotificationLinks.Link.Prompt: break;
             case NotificationLinks.Link.OpenShare { Id: var share }: host.ShowShared?.Invoke(share); break;
+            // 公告的通知（M§123.2）：打開動態、展開那一則
+            case NotificationLinks.Link.OpenActivity { Id: var activity }: host.ShowActivity?.Invoke(activity); break;
             // AI 工具給的會議連結有時間點（M§44.5）：切到逐字稿、從那裡開始
             case NotificationLinks.Link.Open { MeetingId: long id, Seconds: double at } when host.ShowMeetingAt is { } show: show(id, at); break;
             case NotificationLinks.Link.Open { MeetingId: var id }: host.ShowMain?.Invoke(id); break;

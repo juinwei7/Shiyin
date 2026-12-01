@@ -132,6 +132,12 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             ShowMain();
             main?.ShowShared(id);
         };
+        // 點了公告的通知（R146.5、M§123.2）：打開主視窗和動態、展開那一則
+        host.ShowActivity = id =>
+        {
+            ShowMain();
+            main?.OpenActivity(id);
+        };
         // 倒數收起了（時間到、錄音先停了）：島上、小視窗的「會議好像結束了」跟著收起（R95）
         host.MeetingEnd.Ended += () => host.Post(() =>
         {

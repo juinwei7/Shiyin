@@ -1407,7 +1407,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.73 動態、公告（R146，M§123）
 
-- 資料：`Shiyin.Services/ActivityLog.cs`、`Announcements.cs`，`activity.json` 的格式、檢查、合併的規則同 Mac（同一份 `shared/fixtures/announcements.json` 跑測試）。寫入照 Mac 的時機：`Notifier` 的轉錄、整理完成、分享、伺服器改本機，`AppController` 錄音存好之後。
-- 拿公告：啟動、主視窗 `Activated`、登入成功、`DispatcherQueueTimer` 每 15 分鐘，60 秒內不重拿（同 Mac）；新的跳 toast（`Notifier.Announcement`），點了打開主視窗和動態。不推播（D233）。
-- 介面：側欄上方那一排（錄音、提問、設定）設定鈕的右邊多一顆鈴鐺（`Ui.IconButton`，Segoe Fluent Icons `\uEA8F`），有新的時右上角一個紅點。點了開 `Flyout`（寬 380、最高 520）：頂部「動態」＋「全部清除」；每一列同 Mac（圖示、標題、說明、時間），新的粗體；右鍵 `MenuFlyout`：打開、打開連結、刪除；點公告在原地展開。
-- 控制通道：`activity <輸出.json>`、`activity open|close`、`announcements fetch`（同 Mac）。
+- 資料：`Shiyin.Services/ActivityLog.cs`（動態、合併、存讀、顯示的字、時間）、`Announcements.cs`（伺服器回應的檢查、拿公告的時機），`activity.json` 的格式、檢查、合併的規則同 Mac（同一份 `shared/fixtures/announcements.json` 跑測試）：鍵照字母排、日期寫 UTC 帶毫秒（`2026-12-02T02:44:56.123Z`），讀的時候只收有時間和時區的 ISO 8601（`DateTimeOffset.TryParse` 會收只有日期的，不用）；時間在記憶體裡就截到毫秒，存讀前後一樣。錄音存好是在背景執行緒寫的，動態裡面上鎖，改了發 `Changed`。
+- 寫入照 Mac 的時機：`Notifier` 的轉錄、整理完成／失敗、草稿、分享、伺服器改本機（送 toast 之前寫，通知關掉也寫）；`AppController.RecordingFinished` 排了轉錄之後（`Activity` 由 AppHost 給，測試沒給就不寫）。會議結束的倒數停止錄音前 AppHost 先設 `AppController.MeetingEndStopped`，錄音存好時寫原因 `meetingEnd`（同 Mac 的 `meetingEndStopped`）。
+- 拿公告（`AppHost.Announcements`）：主視窗建好時、主視窗 `Activated`、`DispatcherQueueTimer` 每 15 分鐘，60 秒內不重拿；`EnterpriseServer.Changed` 時看（伺服器 key、登入了沒）有沒有變，變了馬上拿（登入、登出、換伺服器、登入失效後重新登入），沒登入時拿掉公告（同 Mac）。新的跳 toast（`Notifier.Announcement`，一次最多 3 則），`shiyin:open?activity=<id>`：點了打開主視窗和動態、展開那一則，順便重拿一次。不推播（D233）。
+- 介面（`ActivityViews.cs` 的 `ActivityBell`）：側欄上方那一排（錄音、提問、設定）設定鈕的右邊多一顆鈴鐺（樣子同設定鈕，Segoe Fluent Icons `` Ringer），有新的時右上角一個 7 的紅點（`Ui.Danger`），UI Automation 的狀態「有新的動態」。鈴鐺不放進會重建的那一排（錄音狀態一變那一排就重建，Flyout 開著時按鈕不能被拿掉），錄音中也在（停止鈕的右邊）。點了開 `Flyout`（寬 380、清單最高 460，整個約 520，`BottomEdgeAlignedLeft`）：頂部「動態」＋「全部清除」（灰字，沒有時停用）；每一列同 Mac（圖示 15、標題（新的粗體，最多兩行）、說明（灰字，最多兩行，錄音完成三行）、右邊時間），列的上半是一顆沒有框的按鈕（滑過淡底、Tab、Enter）；右鍵 `MenuFlyout`（`RowMore.Context`）：打開、打開連結、刪除；點會議類的收起動態、打開那場（分享的打開「與我分享」那一場），點公告在原地展開（維護時間、全文可以選取、「打開連結」）。開著時動態變了就重建清單。
+- 圖示（Mac 的 SF Symbols → Segoe Fluent Icons）：錄音完成 waveform → `E9D9` Diagnostic（引導的「錄下來」同一個）、轉錄完成 text.quote → `E8E4` AlignLeft、草稿和整理好 doc.text → `E8A5` Document、失敗 exclamationmark.triangle → `E7BA` Warning、伺服器改本機 icloud.slash → `EC9C` CloudNotSynced、分享 person.2 → `E716` People、公告一般 megaphone → `E789` Megaphone、維護 wrench.and.screwdriver → `E90F` Repair、重要 exclamationmark.circle → `E783` Error；選單的「打開」`E8A7`、「打開連結」`E774` Globe（同「在網頁上看」）。
+- 時間：「剛剛」、今天的「N 分鐘前」「N 小時前」（沿用雲端紀錄的字，英文是「N min ago」；Mac 用系統的相對時間，英文是「N minutes ago」）、「昨天」、今年的「12/1」、更早的「2025/12/1」（英文 12/1/2025）。維護時間「12/5 22:00～12/6 02:00」（英文「12/5, 22:00」）。
+- 控制通道（`ControlPipe.Activity.cs`）：`activity [輸出.json]`（直接回 JSON，給了路徑也寫檔：`hasUnseen`、`open`、`lastSeen`、`items`）、`activity open|close`、`announcements fetch`（拿完再回，同 Mac）。
+- 測試：`ActivityTests.cs`（同 Mac 的 ActivityLogTests：共用的測試資料、合併、存讀、看過、壞檔、保留、顯示的字；另外 Mac 寫的檔讀得懂、寫出來的格式）；`EnterpriseTests.Announcements.cs`（假伺服器：舊的伺服器 404、新的最多跳 3 則、60 秒內不重拿、撤掉的拿掉、伺服器錯誤不動、登出拿掉）；`NotificationLinksTests` 的 `shiyin:open?activity=`。

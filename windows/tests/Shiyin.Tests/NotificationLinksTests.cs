@@ -34,6 +34,16 @@ public sealed class NotificationLinksTests
         Assert.Equal(new Link.Open(12), links.Parse("shiyin:open?share=x&meeting=12"));
     }
 
+    /// <summary>公告的通知（R146.5、M§123.2）：打開動態、展開那一條；動態的 id 有空白、網址、信箱，原樣帶回來</summary>
+    [Fact]
+    public void OpensActivity()
+    {
+        var links = new NotificationLinks();
+        const string id = "announcement https://shiyin.example.com/base amy+test@example.com a_8f2c&x=1";
+        Assert.Equal(new Link.OpenActivity(id), links.Parse(NotificationLinks.OpenActivity(id)));
+        Assert.Equal(new Link.OpenActivity(null), links.Parse("shiyin:open?activity="));
+    }
+
     [Fact]
     public void PromptNeedsThisRunsToken()
     {
