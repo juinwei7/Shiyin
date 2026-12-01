@@ -384,6 +384,8 @@ async function plansPage() {
     return h('section', { class: `cloud-card plan${data.current === p.id ? ' current' : ''}` },
       h('h2', {}, p.name),
       h('p', { class: 'price' }, month ? fmt(t.perMonth, { amount: money(month.amount) }) : t.free),
+      // 首次訂閱的優惠（沒登入、還沒訂過的才有）
+      month?.introAmount != null ? h('p', { class: 'hint intro-price' }, fmt(t.introMonth, { intro: money(month.introAmount), amount: money(month.amount) })) : null,
       year ? h('p', { class: 'hint' }, fmt(t.perYear, { amount: money(year.amount) })) : null,
       limitItems(p.limits), actions);
   });
@@ -442,16 +444,23 @@ async function checkoutPage() {
   try { paddle = await loadPaddle(); } catch (error) { return fail(error, t.errors); }
   if (data.paddle.sandbox) paddle.Environment.set('sandbox');
   paddle.Initialize({ token: data.paddle.token });
-  const open = () => paddle.Checkout.open({
-    items: data.paddle.items,
-    customer: data.paddle.customer,
-    customData: data.paddle.customData,
-    settings: { displayMode: 'overlay', locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', successUrl: location.origin + page('/account/?paid=1') },
-  });
+  const settings = { displayMode: 'overlay', locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', successUrl: location.origin + page('/account/?paid=1') };
+  // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（design §10.1），同一頁只建一次
+  let transactionId: string | null = null;
+  const open = async () => {
+    if (!data.intro) return paddle.Checkout.open({ items: data.paddle.items, customer: data.paddle.customer, customData: data.paddle.customData, settings });
+    transactionId ??= (await post('/checkout/transaction', { price: data.price.id })).transactionId;
+    paddle.Checkout.open({ transactionId, customer: data.paddle.customer.email ? { email: data.paddle.customer.email } : undefined, settings });
+  };
+  const price = data.intro
+    ? fmt(t.introPrice, { intro: money(data.intro.amount), amount: money(data.price.amount) })
+    : fmt(t.price, { amount: money(data.price.amount), interval: per });
+  const pay = (b: HTMLButtonElement) => act(b, async () => { await open(); b.disabled = false; }, t.errors);
+  const payButton = button(t.pay, 'btn primary', pay);
   render(accountNav('plans'), head(t.h1), card(data.plan.name,
-    h('p', {}, fmt(t.price, { amount: money(data.price.amount), interval: per })), limitItems(data.plan.limits),
-    h('div', { class: 'row' }, button(t.pay, 'btn primary', open), back)));
-  open();
+    h('p', {}, price), limitItems(data.plan.limits),
+    h('div', { class: 'row' }, payButton, back)));
+  pay(payButton);
 }
 
 // MARK: 分享的網頁版

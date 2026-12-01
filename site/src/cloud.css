@@ -65,6 +65,7 @@
 .plans .current { border-color: var(--accent); }
 .plans .cloud-card > .badge { justify-self: start; }
 .plans .price { font-size: 22px; font-weight: 700; }
+.plans .intro-price { color: var(--accent); font-weight: 600; }   /* 首次訂閱的首月價（docs/website.md §20） */
 .limits { margin: 8px 0; padding-left: 18px; line-height: 1.8; font-size: 14px; }
 /* 分享的網頁版 */
 .share-head { margin: 8px 0 18px; }
