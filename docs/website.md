@@ -632,6 +632,8 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - staging：`.github/workflows/site-staging.yml`，推 `site-staging` 分支就建置（`SHIYIN_API_URL` 指 staging 的 API）、部署到同一個 Pages 專案的 `staging` 分支（自訂網域 `shiyin-staging.weibuilds.com`），不動正式的官網。
 - 本機測：API 跑在 `http://localhost:18100`（`SITE_URL` 設成官網的網址，CORS 才放行），`SHIYIN_CLOUD_PAGES=1 SHIYIN_API_URL=http://localhost:18100 node site/build.mjs`、`node site/serve.mjs`；兩邊都用 `localhost`（同一個 site，cookie 才帶得到）。
 
+- 精簡模式（2026-12-01）：網址帶 `?embed=1` 時，這個分頁裡雲端的頁面不顯示整站的公告列、頁首、頁尾，也不顯示「我的訂閱」上面的選單（`sessionStorage` 記著，去登入再回來照舊）。給只需要做一件事的入口用，例如直接開 `/account/delete/?embed=1` 刪除帳號。
+
 ## 21. 還沒開放的功能先寫好、用開關關著：雲端紀錄（2026-12-01 使用者選「先把文字和頁面寫好，先不放上正式官網」）
 
 雲端紀錄（R144）要公司的伺服器打開模組才看得到，目前沒有正式的伺服器開著；官網的內容先寫好，開放那天打開開關就上線。

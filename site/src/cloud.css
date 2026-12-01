@@ -1,5 +1,7 @@
 /* 拾音雲端的網頁（docs/website.md §20）：沿用官網的顏色變數，淺色、深色都跟著系統 */
 .cloud { padding-top: 40px; padding-bottom: 72px; max-width: 760px; }
+/* 精簡模式（?embed=1）：不顯示整站的公告列、頁首、頁尾 */
+.cloud-embed .announce, .cloud-embed .site-head, .cloud-embed body > footer, .cloud-embed footer { display: none; }
 .cloud-loading { color: var(--muted); padding: 48px 0; text-align: center; }
 .cloud-head { margin: 8px 0 24px; }
 .cloud-head h1 { font-size: 30px; letter-spacing: -0.01em; }

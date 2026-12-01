@@ -72,6 +72,16 @@ const money = (n: number) => number(n);
 const page = (path: string) => PREFIX + path;
 const here = () => location.pathname + location.search + location.hash;
 
+// 精簡模式（網址帶 ?embed=1，docs/website.md §20）：只做這一頁的事，不顯示整站的頁首頁尾、我的訂閱的選單。
+// 這個分頁之後的頁面（去登入再回來）照舊是精簡的
+const EMBED = (() => {
+  try {
+    if (new URLSearchParams(location.search).get('embed') === '1') sessionStorage.setItem('cloudEmbed', '1');
+    return sessionStorage.getItem('cloudEmbed') === '1';
+  } catch { return new URLSearchParams(location.search).get('embed') === '1'; }
+})();
+if (EMBED) document.documentElement.classList.add('cloud-embed');
+
 // MARK: API
 
 class ApiError extends Error {
@@ -152,6 +162,7 @@ const usedSize = (gb: number) => gb <= 0 ? '0' : gb < 1 ? size(gb * 1e9) : `${nu
 
 // 我的訂閱的幾頁上面的選單
 function accountNav(current: string) {
+  if (EMBED) return null;
   const link = (key: string, path: string) => h('a', { href: page(path), 'aria-current': key === current ? 'page' : null }, T.nav[key]);
   const signout = h('button', { type: 'button', class: 'link' }, T.nav.signout) as HTMLButtonElement;
   signout.addEventListener('click', () => act(signout, async () => {
