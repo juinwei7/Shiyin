@@ -229,6 +229,8 @@ final class EnterpriseServer {
             components.queryItems = path.queryItems
             guard let url = components.url, let (data, response) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 15)),
                   (response as? HTTPURLResponse)?.statusCode == 200, Self.isLogoImage(data) else { return }
+            // 下載的這段時間登出、換了帳號或 logo：這張不是現在的，不存、不顯示
+            guard account?.branding?.logo == logo else { return }
             try? FileManager.default.createDirectory(at: Self.logoDirectory, withIntermediateDirectories: true)
             guard (try? data.write(to: file, options: .atomic)) != nil else { return }
         }
@@ -440,16 +442,15 @@ final class EnterpriseServer {
         updated.watermark = info.watermark
         updated.transcriptionExternal = info.transcription.external
         updated.records = info.records?.enabled == true ? true : nil
-        // logo 換了、還沒下載過（剛升級的 app）：先存帳號再下載
-        if updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil) {
-            save(updated)
-            await refreshLogo(base: url)
-        }
+        let logoChanged = updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil)
         if updated != current {
             save(updated)
             useLocalIfServerOff()
             NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
         }
+        // logo 換了、還沒下載過（剛升級的 app）：帳號先存好再下載。下載要等（最多 15 秒），回來之後不能再寫帳號：
+        // 這段時間登出、換了帳號的話，會把舊的帳號寫回去（登出的人又出現帳號）
+        if logoChanged { await refreshLogo(base: url) }
         await refreshGlossary()
     }
 

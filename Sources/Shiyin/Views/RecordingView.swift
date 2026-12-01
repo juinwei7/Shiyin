@@ -91,7 +91,7 @@ struct RecordingPanel: View {
                     Spacer()
                     if problem == .denied {
                         Button("打開系統設定") { Recorder.openPrivacySettings("Privacy_ScreenCapture") }
-                            .buttonStyle(.borderedProminent)
+                            .primaryActionStyle()
                     }
                     Button("知道了") { model.screenshotProblem = nil }
                 }
@@ -107,7 +107,7 @@ struct RecordingPanel: View {
                     Spacer()
                     if let builtIn = hint.builtIn {
                         Button("改用 \(builtIn.name)") { model.switchMicrophone(builtIn.uid) }
-                            .buttonStyle(.borderedProminent)
+                            .primaryActionStyle()
                             .help("錄音不會中斷，接著用這支麥克風錄；之後的錄音也用這支")
                     }
                     Button("知道了") { recorder.dismissMicHint() }
@@ -127,7 +127,7 @@ struct RecordingPanel: View {
                     if hint == .systemDenied {
                         // 錄不到電腦聲音（design §51.1、R75.2）：允許之後拾音自己接上，不用重新開始錄音
                         Button("打開系統設定") { Recorder.openPrivacySettings("Privacy_AudioCapture") }
-                            .buttonStyle(.borderedProminent)
+                            .primaryActionStyle()
                             .help("允許之後，拾音會自己接上電腦的聲音")
                     }
                     Button("知道了") { recorder.dismissLevelHint() }

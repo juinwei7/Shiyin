@@ -73,9 +73,9 @@ struct OnboardingView: View {
                 Spacer()
                 if step < titles.count - 1 {
                     Button("略過") { step += 1 }.buttonStyle(.borderless)
-                    Button("下一步") { step += 1 }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    Button("下一步") { step += 1 }.keyboardShortcut(.defaultAction).primaryActionStyle()
                 } else {
-                    Button("開始使用") { finish() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
+                    Button("開始使用") { finish() }.keyboardShortcut(.defaultAction).primaryActionStyle()
                 }
             }
         }

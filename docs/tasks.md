@@ -34,6 +34,20 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
 
+## 雲端紀錄開放前要修的（5.5.3 發布前的 code review，2026-12-01）
+
+雲端紀錄（R144）的程式在 5.5.3 裡，但要伺服器回報有開這個模組才會出現，目前沒有任何正式的伺服器開著。下面是讀程式推出來的，還沒實際重現；開放（公司伺服器打開模組、拾音雲端上線）之前要逐項確認、修掉。
+
+- [ ] **CRV1「刪除雲端上的紀錄…」會讓其他裝置把本機的會議永久刪掉**（`CloudRecords.swift` 的刪除、Windows `CloudRecords.cs`）：伺服器逐筆刪除會留下 deleted 的墓碑，別台下一輪 pull 就照「別台永久刪掉了」處理（`deleteFromCloudSync`，不進垃圾桶）。確認文字寫的是「其他裝置不再同步」。驗證：兩台都開雲端紀錄，A 按刪除雲端紀錄，B 的會議要留著。
+- [ ] **CRV2「存到雲端」的選單項不會出現**（`CloudRecordsViews.swift` 的 `cloudMenuEntries`、Windows 同）：先要求 `status(id)` 不是 nil，但還沒算這個帳號的會議（選「只存之後的」時的舊會議、按過「不再同步這場」的）`status` 就是 nil。驗證：選「只存之後的」後，舊會議的「⋯」有「存到雲端」。
+- [ ] **CRV3 Windows 的內容封包不讀不寫畫面的時間 `at`**（`AppController.Cloud.cs`、`Importers.cs` 的 `DocumentInfo`）：Mac 有「會議中的畫面」的會議經過 Windows 改一次再同步回來，畫面全變成一般的參考文件。驗證：Mac 有畫面的會議，Windows 改標題後同步回 Mac，畫面和時間點還在。
+- [ ] **CRV4 Mac 的 `changed()` 會取消正在跑的同步**：同步是在 `soon` 這個 Task 裡跑的，套用一筆後的 `reload()` 又回頭叫 `changed()` 取消自己，每輪只套用一筆；上傳長錄音時任何重讀都會中斷重來。驗證：一次拉 10 筆，一輪做完；上傳中改別場的筆記，上傳不中斷。
+- [ ] **CRV5 pull 裡一筆壞的紀錄會讓這台永遠不同步**（兩邊）：一筆 `apply` 丟錯整輪失敗、cursor 不前進，push 排在後面也做不到。push 有「三次跳過」，pull 沒有；跳過的也沒有照 design §117.3 在側欄列出來。驗證：假伺服器放一筆解不開的，其他的照樣同步、側欄寫出有一場失敗。
+- [ ] **CRV6 pull 新增會議時照封包裡的資料夾名字建資料夾**（`importPackage`，兩邊）：資料夾改名後雲端的封包還是舊名字，新電腦會多建一個舊名字的空資料夾、再推給所有裝置。
+- [ ] **CRV7 `MeetingPackage.apply` 不是一個交易**（design §117.3 寫的是同一個交易）：套用到一半結束 app、複製文件失敗時，下一輪會判成兩邊都改過的假衝突；也沒有做「編輯器開著時先不套用」。
+- [ ] **CRV8 官網登入頁的 `return` 是開放轉址**（`site/src/cloud.ts`）：只檢查「/ 開頭、不是 // 開頭」，`/\evil.com` 擋不住。目前這幾頁只在 staging 產生。
+- [ ] **CRV9 `CloudRecords.enabled`、`status(id)` 每次畫面重算、每次 `reload()` 都查資料庫**（跟 design §118.3「畫面裡不查資料庫」不一致，嚴重度低）。
+
 ## Windows 跟上 Mac
 
 - [ ] **W-PEEK 資料夾展開的列顯示狀態**（R101.7、design §75；Mac 做了，GitHub #38）：`MainWindow.Sidebar.cs` 的 `PeekRow` 只有標題。錄音中、排隊、轉錄、整理、失敗時標題下面多一行狀態、錄音中前面加紅點；狀態的字每秒在變，不能放進 `scopesSignature`（整段重建），要像 `StylePeeks` 一樣就地更新。驗證：虛擬機 `record-sim` 錄在展開的資料夾裡，那一列有紅點和「錄音中」，停止後變成「轉錄中 N%」，做完只剩標題。

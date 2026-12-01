@@ -65,7 +65,7 @@ struct AdvancedSettings: View {
                             .disabled(model.updater.state == .checking || model.updater.state == .downloading || model.updater.state == .installing)
                         if case .available(let manifest) = model.updater.state {
                             Button("下載並更新到 \(manifest.version)") { Task { await model.updater.install(manifest, model: model) } }
-                                .buttonStyle(.borderedProminent)
+                                .primaryActionStyle()
                         }
                         Text(model.updater.progress?.text ?? model.updater.state.label)
                             .font(.callout)

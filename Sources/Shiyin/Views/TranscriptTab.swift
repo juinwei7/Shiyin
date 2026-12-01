@@ -409,8 +409,7 @@ struct TranscriptTab: View {
             // 不能加 fixedSize：在 HStack 裡量最小高度時會用很窄的寬度，算出很高的高度，整個視窗的內容被往上推
             Spacer()
             Button("重新轉錄") { model.retranscribe() }
-                .buttonStyle(.borderedProminent)
-                .tint(.celadon)
+                .primaryActionStyle()
                 .help("逐字稿裡改過的文字會換成新的逐字稿，說話者的名字會留著")
         }
         .padding(.horizontal, 20)
@@ -430,8 +429,7 @@ struct TranscriptTab: View {
             Button("不用了") { model.dismissSpeakerHint() }
                 .help("這場會議不再提示")
             Button("重新辨識說話者…") { model.requestRediarize() }
-                .buttonStyle(.borderedProminent)
-                .tint(.celadon)
+                .primaryActionStyle()
                 .help("只重新分辨誰在說話，逐字稿的文字不會變")
         }
         .padding(.horizontal, 20)
@@ -455,8 +453,7 @@ struct TranscriptTab: View {
                 Button("全部忽略") { model.rejectAllCorrections() }
                 // 會議頁的 tint 是一般的字色（design §102.5）：主要動作的按鈕自己指定青瓷綠，不然視窗在最前面時是黑底、字看不見（GitHub #39）
                 Button("全部接受") { model.acceptAllCorrections() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.celadon)
+                    .primaryActionStyle()
                     .help("把所有建議套用到逐字稿，之後還能逐條還原")
             }
             .padding(.horizontal, 20)
