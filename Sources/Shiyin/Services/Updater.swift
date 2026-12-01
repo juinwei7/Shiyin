@@ -245,8 +245,18 @@ final class Updater {
         return staged
     }
 
-    /// 新 app 的簽章要有效，而且符合目前這個 app 的 designated requirement（自簽憑證時等於同一張憑證）
-    static func checkSignature(_ app: URL) throws {
+    /// Developer ID 版的拾音（design §112.3）：Apple 發的 Developer ID 憑證、這個 Team 簽的、bundle id 是拾音。
+    /// 是真的 Developer ID 版 `codesign -d -r-` 印出來的 designated requirement；Team ID 是作者的開發者帳號
+    nonisolated static let developerTeamID = "YBKD3L94QR"
+    nonisolated static func developerIDRequirement(team: String = developerTeamID) -> String {
+        "identifier \"com.weiwei.shiyin\" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6]"
+            + " and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = \"\(team)\""
+    }
+
+    /// 新 app 的簽章要有效，而且符合目前這個 app 的 designated requirement（自簽憑證時等於同一張憑證），
+    /// 或是 Developer ID 版的拾音（過渡，design §112.3：自簽的版本要能更新成 Developer ID 簽的版本；
+    /// 換成 Developer ID 之後這兩個條件是同一條）
+    static func checkSignature(_ app: URL, team: String = developerTeamID) throws {
         var selfCode: SecCode?
         var selfStatic: SecStaticCode?
         var requirement: SecRequirement?
@@ -260,9 +270,15 @@ final class Updater {
         }
         let flags = SecCSFlags(rawValue: UInt32(kSecCSCheckAllArchitectures | kSecCSCheckNestedCode | kSecCSStrictValidate))
         let status = SecStaticCodeCheckValidity(newStatic, flags, requirement)
-        guard status == errSecSuccess else {
-            throw UpdateError.signature(SecCopyErrorMessageString(status, nil) as String? ?? String(localized: "錯誤代碼 \(status)"))
+        guard status != errSecSuccess else { return }
+        var developerID: SecRequirement?
+        if SecRequirementCreateWithString(developerIDRequirement(team: team) as CFString, [], &developerID) == errSecSuccess, let developerID,
+           SecStaticCodeCheckValidity(newStatic, flags, developerID) == errSecSuccess {
+            log.info("update signed with Developer ID")
+            return
         }
+        // 兩個都不符合：說的是跟目前的簽章比的結果（一般人遇到的是這個）
+        throw UpdateError.signature(SecCopyErrorMessageString(status, nil) as String? ?? String(localized: "錯誤代碼 \(status)"))
     }
 
     /// 寫一個固定內容的小腳本，路徑用參數傳入：等這個 app 結束 → 舊版改名備份 → 放進新版 → 成功刪備份、失敗還原 → 重新開啟
