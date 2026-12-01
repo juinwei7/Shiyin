@@ -95,7 +95,7 @@ try {
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
     await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page }));
     // 隱私權政策、使用條款（docs/website.md §4.12）
-    for (const kind of ['privacy', 'terms']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
+    for (const kind of ['privacy', 'terms', 'refund']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
   // 拾音雲端的網頁（docs/website.md §20）：外框、script（TypeScript 只拿掉型別）；CSP 加在 _headers 後面（要放行 API 的網址）。
@@ -198,6 +198,7 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...entries(all('pricing'), pricingUpdated),
     ...entries(all('privacy'), legalUpdated),
     ...entries(all('terms'), legalUpdated),
+    ...entries(all('refund'), legalUpdated),
     ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
     // 指南的主題總覽、小頁（§19）：中文、英文
     ...TOPICS.flatMap((t) => [

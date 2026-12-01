@@ -1,9 +1,11 @@
 // 方案頁（docs/website.md §4.12）：個人版免費、企業版寫信洽詢，下面一張功能對照表和常見問題。
 // 不寫價格；之後要收費時在 plans 加一個方案、compare 的每一列加一格就好（欄數照 plans 的數量排）。
-// 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫），不寫拾音雲端。
+// 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫）。
+// 拾音雲端（cloud）：Paddle 的審核要網站上有價格（2026-12-01 使用者同意先放、標即將推出；登入、結帳頁照舊關著）。
+// 價格、額度要跟拾音雲端的方案表（雲端的 0001、0004、0005 migration，後台的方案頁）一樣，改了兩邊一起改。
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const pricingUpdated = '2026-11-30';
+export const pricingUpdated = '2026-12-01';
 
 // compare 的每一格：true 打勾、false 沒有、字串直接寫
 export const pricing = {
@@ -60,6 +62,25 @@ export const pricing = {
         ['Mac、Windows', true, true],
         ['費用', '免費', '寫信洽詢'],
       ],
+    },
+    cloud: {
+      h2: '拾音雲端',
+      badge: '即將推出',
+      lead: '不想自己準備整理工具、電腦跑不動轉錄，或要分享給沒有拾音的人時，用拾音雲端：轉錄和整理在我們臺灣的伺服器做，用 Google 帳號登入。不用拾音雲端，也能用拾音的全部功能。',
+      head: '項目',
+      plans: [
+        { name: 'Free', price: '免費', sub: '' },
+        { name: 'Standard', price: 'NT$299／月', sub: '第一次訂閱首月 NT$199<br>年繳 NT$2,990' },
+        { name: 'Pro', price: 'NT$699／月', sub: '第一次訂閱首月 NT$599<br>年繳 NT$6,990' },
+      ],
+      rows: [
+        ['雲端轉錄', '每月 150 分鐘', '每月 18 小時', '每月 48 小時'],
+        ['一場最長', '30 分鐘', '2 小時', '4 小時'],
+        ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
+        ['分享', '1 GB、最長 7 天、連結要設密碼', '10 GB、最長 30 天、可以公開連結', '50 GB、不限期限、可以公開連結'],
+        ['同時登入的電腦', '2 台', '5 台', '10 台'],
+      ],
+      note: '價格含稅，以新台幣計價，付款由 Paddle 處理。隨時可以取消，用到這一期結束；第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
     },
     faq: {
       h2: '常見問題',
@@ -125,6 +146,25 @@ export const pricing = {
         ['Price', 'Free', 'Get in touch'],
       ],
     },
+    cloud: {
+      h2: 'Shiyin Cloud',
+      badge: 'Coming soon',
+      lead: 'For when you don’t want to set up your own summarizer, your computer is too slow to transcribe, or you want to share with people who don’t have Shiyin: transcription and notes run on our servers in Taiwan, and you sign in with Google. Every Shiyin feature still works without it.',
+      head: 'Included',
+      plans: [
+        { name: 'Free', price: 'Free', sub: '' },
+        { name: 'Standard', price: 'NT$299/mo', sub: 'NT$199 for your first month<br>or NT$2,990/year' },
+        { name: 'Pro', price: 'NT$699/mo', sub: 'NT$599 for your first month<br>or NT$6,990/year' },
+      ],
+      rows: [
+        ['Cloud transcription', '150 minutes a month', '18 hours a month', '48 hours a month'],
+        ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
+        ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
+        ['Sharing', '1 GB, up to 7 days, password links', '10 GB, up to 30 days, public links', '50 GB, no time limit, public links'],
+        ['Signed-in computers', '2', '5', '10'],
+      ],
+      note: 'Prices are in New Taiwan dollars and include tax. Payments are handled by Paddle. Cancel any time and keep your plan until the end of the period; your first payment is fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
+    },
     faq: {
       h2: 'Questions',
       items: [
@@ -189,6 +229,25 @@ export const pricing = {
         ['料金', '無料', 'お問い合わせ'],
       ],
     },
+    cloud: {
+      h2: '拾音クラウド',
+      badge: '近日公開',
+      lead: '要約ツールを自分で用意したくないとき、コンピューターでの文字起こしが重いとき、拾音を持っていない人に共有したいときは拾音クラウド：文字起こしと要約を台湾にある私たちのサーバーで行い、Google アカウントでログインします。使わなくても拾音のすべての機能を使えます。',
+      head: '内容',
+      plans: [
+        { name: 'Free', price: '無料', sub: '' },
+        { name: 'Standard', price: 'NT$299／月', sub: '初回のご契約は初月 NT$199<br>年払い NT$2,990' },
+        { name: 'Pro', price: 'NT$699／月', sub: '初回のご契約は初月 NT$599<br>年払い NT$6,990' },
+      ],
+      rows: [
+        ['クラウド文字起こし', '毎月 150 分', '毎月 18 時間', '毎月 48 時間'],
+        ['1 回の会議の上限', '30 分', '2 時間', '4 時間'],
+        ['クラウド要約', '毎月 10 回（小さいモデル）', '毎月 200 回（大きいモデル）', '回数無制限（大きいモデル）'],
+        ['共有', '1 GB、最長 7 日、リンクはパスワード付き', '10 GB、最長 30 日、公開リンク可', '50 GB、期限なし、公開リンク可'],
+        ['同時にログインできるパソコン', '2 台', '5 台', '10 台'],
+      ],
+      note: '価格は新台湾ドルで税込み、お支払いは Paddle が処理します。いつでも解約でき、その期間の終わりまで使えます。初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',
+    },
     faq: {
       h2: 'よくある質問',
       items: [
@@ -210,8 +269,11 @@ const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
  * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
  * contact：洽詢信箱；escape：pages.mjs 的跳脫；enterpriseHref、downloadHref、guidesHref：這個語言的網址
  */
-export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref }) {
+export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref, refundHref, termsHref, privacyHref }) {
   const t = pricing[lang];
+  const c = t.cloud;
+  const links = { refund: refundHref, terms: termsHref, privacy: privacyHref };
+  const fill = (html) => Object.entries(links).reduce((out, [key, href]) => out.replaceAll(`{{${key}}}`, escape(href)), html);
   const mailto = `mailto:${contact}?subject=${encodeURIComponent(`${t.plans.find((p) => p.id === 'enterprise').name}｜Shiyin`)}`;
   const href = { download: downloadHref, mail: mailto, enterprise: enterpriseHref, guides: guidesHref };
   const plans = t.plans.map((plan) => `<div class="pr-plan pr-${plan.id}">
@@ -245,6 +307,20 @@ ${rows}
     </tbody>
   </table>
   </div>
+</section>
+
+<section class="pr-compare pr-cloud" id="cloud" data-reveal>
+  <h2>${c.h2} <span class="pr-badge">${c.badge}</span></h2>
+  <p class="pr-cloud-lead">${c.lead}</p>
+  <div class="pr-table">
+  <table>
+    <thead><tr><th scope="col">${c.head}</th>${c.plans.map((p) => `<th scope="col"><span class="pr-cloud-name">${p.name}</span><span class="pr-cloud-price">${p.price}</span>${p.sub ? `<span class="pr-cloud-sub">${p.sub}</span>` : ''}</th>`).join('')}</tr></thead>
+    <tbody>
+${c.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('\n')}
+    </tbody>
+  </table>
+  </div>
+  <p class="pr-cloud-note">${fill(c.note)}</p>
 </section>
 
 <section class="col part faq" data-reveal>
