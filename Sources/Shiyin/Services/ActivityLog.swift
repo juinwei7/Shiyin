@@ -160,9 +160,10 @@ final class ActivityLog {
         return CloudRecords.accountKey(url, email: email)
     }
 
-    /// 登入、登出、換帳號之後（AppModel.refreshEnvironment）：馬上拿一次，原本那台的公告拿掉
+    /// 登入、登出、換帳號之後（AppModel.refreshEnvironment）：馬上拿一次，原本那台的公告拿掉。
+    /// 同一個帳號登入失效後再登入也算（帳號一樣、登入狀態變了）
     func accountChanged() {
-        let key = serverKey
+        let key = serverKey.map { "\($0) \(EnterpriseServer.shared.isSignedIn)" }
         guard knownServer != .some(key) else { return }
         knownServer = .some(key)
         Task { await refreshAnnouncements(force: true) }
