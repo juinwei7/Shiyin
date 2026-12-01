@@ -1,0 +1,478 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Shiyin.Data;
+using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Notes;
+using Shiyin.Services;
+
+namespace Shiyin.App;
+
+/// <summary>主視窗：會議列表。顯示方式（R97、M§71）、會議和人物的列表、每一列的狀態、右鍵選單、移到資料夾的選單</summary>
+public sealed partial class MainWindow
+{
+    // MARK: 顯示方式（R97、M§71）
+
+    /// <summary>「顯示方式」按鈕：細線的滑桿圖示（SidebarLook.HeaderIcon），打開時才建選單（篩選的人、範本會變）</summary>
+    Button ViewOptionsButton(bool trash)
+    {
+        var button = new Button();
+        ConfigureViewOptions(button, trash);
+        return button;
+    }
+
+    void ConfigureViewOptions(Button button, bool trash)
+    {
+        ToolTipService.SetToolTip(button, trash ? L.T("排序方式") : L.T("排序、分組、篩選會議"));
+        AutomationProperties.SetName(button, L.T("顯示方式"));
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+        menu.Opening += (_, _) => Ui.Guard(() => FillViewOptions(menu, trash));
+        button.Flyout = menu;
+        StyleViewOptions(button, force: true);
+    }
+
+    /// <summary>
+    /// 「顯示方式」（R97、M§75 的 SidebarHeaderIcon，7fb4224）：跟「資料夾」的「+」同一種細線的圖示，Segoe Fluent 的 Equalizer（E9E9，橫的三條滑桿）
+    ///（同 Mac 的 slider.horizontal.3）；沒篩選時灰色、滑過變亮，篩選中是強調色的字（原本有圈的漏斗、實心的強調色按鈕）。垃圾桶裡不篩選，一直是灰的
+    /// </summary>
+    void StyleViewOptions(Button button, bool force = false)
+    {
+        var active = button != viewOptions ? false : State?.Filter.IsActive == true;
+        if (!force && button.Tag is bool shown && shown == active) return;
+        button.Tag = active;
+        SidebarLook.HeaderIcon(button, "\uE9E9", active);
+    }
+
+    /// <summary>
+    /// 三段（同 Mac 的 MeetingListMenu）：排序方式（單選）、分組方式（單選，看某個資料夾時沒有「依資料夾」）、篩選（打勾、可以多選；
+    /// 有誰參加、範本是子選單），篩選中最後多「清除篩選」。垃圾桶裡只有排序
+    /// </summary>
+    void FillViewOptions(MenuFlyout menu, bool trash)
+    {
+        menu.Items.Clear();
+        menu.Items.Add(Ui.Item(L.T("排序方式"), () => { }, enabled: false));
+        foreach (var sort in MeetingSorts.All)
+            menu.Items.Add(Radio(sort.Label(), "sort", State.Sort == sort, () => State.SetSort(sort)));
+        if (trash) return;
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Ui.Item(L.T("分組方式"), () => { }, enabled: false));
+        var effective = State.EffectiveGrouping;
+        foreach (var grouping in MeetingList.Available(State.FolderFilter))
+            menu.Items.Add(Radio(grouping.Label(), "group", effective == grouping, () => State.SetGrouping(grouping)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Ui.Item(L.T("篩選"), () => { }, enabled: false));
+        var f = State.Filter;
+        menu.Items.Add(Ui.Check(L.T("有待確認的"), f.NeedsReview, () => State.SetFilter(State.Filter with { NeedsReview = !State.Filter.NeedsReview })));
+        // 沒有設定「我」時不出現（R97.3）
+        if (State.MyName is not null)
+            menu.Items.Add(Ui.Check(L.T("有我的待辦的"), f.MyActionItems, () => State.SetFilter(State.Filter with { MyActionItems = !State.Filter.MyActionItems })));
+        if (State.People.Count > 0)
+        {
+            var who = new MenuFlyoutSubItem { Text = L.T("有誰參加"), Icon = new SymbolIcon(Symbol.People) };
+            who.Items.Add(Radio(L.T("不限"), "person", f.PersonId is null, () => State.SetFilter(State.Filter with { PersonId = null })));
+            who.Items.Add(new MenuFlyoutSeparator());
+            foreach (var person in State.People)
+            {
+                var id = person.Id;
+                who.Items.Add(Radio(person.IsMe ? L.F("%@（我）", person.Name) : person.Name, "person", f.PersonId == id,
+                    () => State.SetFilter(State.Filter with { PersonId = id })));
+            }
+            menu.Items.Add(who);
+        }
+        var templates = new MenuFlyoutSubItem { Text = L.T("範本"), Icon = new SymbolIcon(Symbol.Document) };
+        templates.Items.Add(Radio(L.T("不限"), "template", f.TemplateId is null, () => State.SetFilter(State.Filter with { TemplateId = null })));
+        templates.Items.Add(new MenuFlyoutSeparator());
+        foreach (var t in State.Templates)
+        {
+            var id = t.Id;
+            templates.Items.Add(Radio(t.DisplayName(), "template", f.TemplateId == id, () => State.SetFilter(State.Filter with { TemplateId = id })));
+        }
+        menu.Items.Add(templates);
+        if (f.IsActive)
+        {
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(Ui.Item(L.T("清除篩選"), () => State.SetFilter(new MeetingFilter()), icon: Symbol.Clear));
+        }
+    }
+
+    static RadioMenuFlyoutItem Radio(string text, string group, bool on, Action click)
+    {
+        var item = new RadioMenuFlyoutItem { Text = text, GroupName = group, IsChecked = on };
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    /// <summary>一列會議：狀態文字、進度條直接改，不用整個列表重建</summary>
+    sealed class RowView(ListViewItem item, StackPanel column, TextBlock status)
+    {
+        public ListViewItem Item { get; } = item;
+        public StackPanel Column { get; } = column;
+        public TextBlock Status { get; } = status;
+        public ProgressBar? Progress { get; set; }
+    }
+
+    readonly Dictionary<long, RowView> rowViews = [];
+    string? listSignature;
+
+    /// <summary>
+    /// 會議列表。哪幾場、順序、標題、日期、資料夾都沒變時，只更新每一列的狀態和進度（轉錄、整理中每秒一次）：
+    /// 整個清掉重建會一直閃（2026-10-21 使用者在虛擬機看到），捲動位置、滑鼠停留的效果也會重來
+    /// </summary>
+    void BuildList()
+    {
+        var signature = ListSignature();
+        if (signature is not null && signature == listSignature)
+        {
+            UpdateRows();
+            return;
+        }
+        listSignature = signature;
+        rowViews.Clear();
+        updatingSelection = true;
+        list.Items.Clear();
+        // 會議列表可以多選（Ctrl、Shift 點選，R88.1）；搜尋結果、人物只能選一個
+        var mode = State.ShowsPeople || State.SearchActive ? ListViewSelectionMode.Single : ListViewSelectionMode.Extended;
+        if (list.SelectionMode != mode) list.SelectionMode = mode;
+        // 會議可以拖到資料夾、定期會議、標題、垃圾桶（R103.1）；垃圾桶裡、搜尋結果、人物不能拖
+        list.CanDragItems = !State.ShowsPeople && !State.SearchActive && !State.ShowTrash;
+        // 會議列表、人物列表收起來時只剩上面的標題列（R101.1）；垃圾桶、搜尋結果不收合
+        var collapsed = SidebarCollapse.Collapsed(host.Settings);
+        if (State.ShowsPeople)
+        {
+            if (!collapsed.Contains("people")) BuildPeopleList();
+        }
+        else if (State.SearchActive)
+        {
+            if (State.SearchResults.Count == 0) list.Items.Add(new ListViewItem { Content = Ui.Text(L.F("找不到「%@」", State.SearchQuery), color: Ui.Secondary), IsEnabled = false });
+            foreach (var group in State.SearchResults.GroupBy(h => h.MeetingId))
+            {
+                var meeting = State.Meetings.FirstOrDefault(m => m.Id == group.Key)?.Meeting;
+                list.Items.Add(new ListViewItem { Content = Ui.Text(meeting?.DisplayTitle ?? L.T("會議"), 13, bold: true), IsEnabled = false });
+                foreach (var hit in group)
+                {
+                    var snippet = Ui.Text(hit.Snippet, 13, maxLines: 3);
+                    if (meeting is not null) snippet.Language = Ui.ContentLanguage(meeting.MeetingLanguage);
+                    var hitItem = SidebarLook.Row(new ListViewItem { Tag = hit, Content = Ui.FollowForeground(Ui.Column(2, Ui.Caption(KindLabel(hit.Kind)), snippet)) });
+                    AutomationProperties.SetName(hitItem, KindLabel(hit.Kind) + MeetingLanguages.Ui("：", ": ") + hit.Snippet);
+                    list.Items.Add(hitItem);
+                }
+            }
+        }
+        else
+        {
+            // 排序、篩選過的列表；分組時每組一段，標題是月份或資料夾名稱（R97.2、M§71）
+            var groups = State.Groups;
+            var grouped = State.EffectiveGrouping != MeetingGrouping.None;
+            if (State.ShowTrash && State.Trash.Count == 0) list.Items.Add(new ListViewItem { Content = Ui.Text(L.T("垃圾桶是空的"), color: Ui.Secondary), IsEnabled = false });
+            var open = State.ShowTrash || !collapsed.Contains("meetings");
+            // 「其他會議」是空的（會議都在資料夾裡，R101.6）
+            if (open && State.ListShowsOthersOnly && State.FilteredMeetings.Count == 0)
+                list.Items.Add(new ListViewItem
+                {
+                    Content = Ui.Text(L.T("不在資料夾裡的會議會列在這裡"), 13, color: Ui.Secondary), IsEnabled = false, IsTabStop = false, Padding = new Thickness(16, 8, 12, 4),
+                });
+            foreach (var group in open ? groups : [])
+            {
+                if (grouped)
+                {
+                    // 每一組的標題可以收起（R101.1）：SidebarItem，上下鍵走得到但選不到
+                    var key = SidebarCollapse.GroupKey(group);
+                    var groupOpen = !collapsed.Contains(key);
+                    list.Items.Add(SectionItem(key, group.Title, groupOpen, top: 10));
+                    if (!groupOpen) continue;
+                }
+                foreach (var row in group.Rows)
+                {
+                    var view = MeetingRow(row);
+                    rowViews[row.Id] = view;
+                    SetStatus(view, row);
+                    view.Item.ContextFlyout = RowMenu(row.Id);
+                    list.Items.Add(view.Item);
+                }
+            }
+            SyncSelection();
+        }
+        updatingSelection = false;
+    }
+
+    /// <summary>列表的選取跟著 State：多選時是那幾場，不然是目前這場；一樣時不動（滑鼠、鍵盤焦點不會跳）</summary>
+    void SyncSelection()
+    {
+        var multi = State.MultiSelected;
+        // 看著詞彙表時列表沒有選到的（R129）：點哪一場（包括原本那場）都會回到會議
+        var wanted = State.ShowsGlossary ? [] : multi.Count > 1 ? multi.ToHashSet() : State.Selection is long id && rowViews.ContainsKey(id) ? [id] : new HashSet<long>();
+        var current = list.SelectedItems.OfType<ListViewItem>().Select(i => i.Tag).OfType<long>().ToHashSet();
+        if (current.SetEquals(wanted)) return;
+        var was = updatingSelection;
+        updatingSelection = true;
+        if (wanted.Count == 1 && rowViews.TryGetValue(wanted.First(), out var only)) list.SelectedItem = only.Item;
+        else
+        {
+            list.SelectedItems.Clear();
+            foreach (var row in State.FilteredMeetings)
+                if (wanted.Contains(row.Id) && rowViews.TryGetValue(row.Id, out var view)) list.SelectedItems.Add(view.Item);
+        }
+        updatingSelection = was;
+    }
+
+    /// <summary>人物列表（M§60.2、R85.1）：頭像、名字（我的話後面「（我）」）、「N 場會議・最近 &lt;日期&gt;」</summary>
+    void BuildPeopleList()
+    {
+        if (State.People.Count == 0)
+        {
+            var empty = Ui.Text(L.T("在逐字稿點「說話者 1」改成名字，或到設定錄一段你自己的聲音，拾音就會記住這個人。"), 13, color: Ui.Secondary);
+            empty.TextAlignment = TextAlignment.Center;
+            list.Items.Add(new ListViewItem { Content = empty, IsEnabled = false, Padding = new Thickness(16, 24, 16, 0) });
+            return;
+        }
+        foreach (var person in State.People)
+        {
+            var name = person.IsMe ? L.F("%@（我）", person.Name) : person.Name;
+            var summary = Views.PersonPage.SummaryLine(person);
+            var avatar = Ui.Avatar(person.Name, Ui.Person(person.Name), 26, person.IsMe);
+            avatar.VerticalAlignment = VerticalAlignment.Center;
+            var text = Ui.Column(2, Ui.Text(name, 14, wrap: false), Ui.Text(summary, 12, color: Ui.Secondary, wrap: false));
+            // 右鍵和右邊的「⋯」（R85.7、R100）：跟人物頁的「更多」同一份（重新命名…、合併到 ▸、移除這個人…），打開時才建
+            var personId = person.Id;
+            void Fill(MenuFlyout menu)
+            {
+                if (State.People.FirstOrDefault(p => p.Id == personId) is { } current)
+                    foreach (var entry in personPage.MenuItems(current, sidebar: true)) menu.Items.Add(entry);
+            }
+            var more = RowMore.Button(Fill);
+            var row = new Grid { ColumnSpacing = 10, Padding = new Thickness(0, 4, 0, 4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(text, 1);
+            Grid.SetColumn(more, 2);
+            row.Children.Add(avatar);
+            row.Children.Add(text);
+            row.Children.Add(more);
+            var item = SidebarLook.Row(new ListViewItem { Tag = person, Content = Ui.FollowForeground(row), HorizontalContentAlignment = HorizontalAlignment.Stretch });
+            // 列裡是好幾個元件：螢幕閱讀器、UI Automation 讀的名稱
+            AutomationProperties.SetName(item, name + MeetingLanguages.Ui("，", ", ") + summary);
+            item.ContextFlyout = RowMore.Context(Fill);
+            RowMore.Attach(item, more, () => item.IsSelected);
+            list.Items.Add(item);
+            if (person.Id == State.SelectedPerson) list.SelectedItem = item;
+        }
+    }
+
+    /// <summary>列表的樣子；搜尋結果（不顯示狀態）每次重建，回傳 null</summary>
+    string? ListSignature()
+    {
+        if (State.SearchActive) return null;
+        if (State.ShowsPeople)
+        {
+            // 人物：名字、場數、日期（選了誰只換選取，UpdateRows；每秒的進度更新不會重建）
+            var people = new System.Text.StringBuilder("people").Append(SidebarCollapse.IsSectionExpanded(host.Settings, "people"));
+            foreach (var p in State.People)
+                people.Append('\u001E').Append(p.Id).Append('\u001F').Append(p.Name).Append('\u001F').Append(p.MeetingCount)
+                    .Append('\u001F').Append(p.LastMeetingDate).Append('\u001F').Append(p.IsMe);
+            return people.ToString();
+        }
+        var text = new System.Text.StringBuilder(State.ShowTrash ? "trash" : "meetings");
+        // 分組（R97.2）：每組的標題跟著分組方式、語言
+        text.Append('\u001D').Append(State.EffectiveGrouping.Code()).Append('\u001D').Append(State.Sort.Code()).Append('\u001D').Append(State.ListShowsOthersOnly);
+        // 收起來的段落（會議列表、分組的每一組，R101）
+        text.Append('\u001D').Append(string.Join(',', SidebarCollapse.Collapsed(host.Settings).Order(StringComparer.Ordinal)));
+        // 右鍵選單的「移到資料夾」列出所有資料夾：資料夾變了也要重建
+        foreach (var (folderId, name, _) in State.Folders) text.Append('\u001D').Append(folderId).Append('\u001F').Append(name);
+        foreach (var row in State.FilteredMeetings)
+            text.Append('\u001E').Append(row.Id).Append('\u001F').Append(row.Meeting.DisplayTitle).Append('\u001F').Append(row.Meeting.MeetingDate)
+                .Append('\u001F').Append(row.Meeting.FolderId).Append('\u001F').Append(row.Meeting.Language);
+        return text.ToString();
+    }
+
+    void UpdateRows()
+    {
+        if (State.ShowsPeople)
+        {
+            // 選的人換了只換選取，不重建列表（重建時焦點離開列表，按 Delete 移除收不到，R85.7）
+            var wanted = list.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag is PersonOverview p && p.Id == State.SelectedPerson);
+            if (!ReferenceEquals(list.SelectedItem, wanted))
+            {
+                updatingSelection = true;
+                list.SelectedItem = wanted;
+                updatingSelection = false;
+            }
+            return;
+        }
+        updatingSelection = true;
+        foreach (var row in State.FilteredMeetings)
+            if (rowViews.TryGetValue(row.Id, out var view)) SetStatus(view, row);
+        SyncSelection();
+        updatingSelection = false;
+    }
+
+    static string KindLabel(SearchKind kind) => kind switch
+    {
+        SearchKind.Title => L.T("標題"),
+        SearchKind.Segment => L.T("逐字稿"),
+        SearchKind.Notes => L.T("會議紀錄"),
+        _ => L.T("我的筆記"),
+    };
+
+    RowView MeetingRow(MeetingRow row)
+    {
+        var title = Ui.Text(row.Meeting.DisplayTitle, 14, wrap: false);
+        title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
+        var status = Ui.Text("", 12, wrap: false);
+        var info = Ui.Row(8, Ui.Text(ShortDate(row.Meeting.MeetingDate), 12, color: Ui.Secondary, wrap: false), status);
+        var column = Ui.Column(3, title, info);
+        column.Padding = new Thickness(0, 3, 0, 3);
+        // 右邊的「⋯」（R100）：滑過、選到時顯示，跟右鍵同一份選單
+        var id = row.Id;
+        var more = RowMore.Button(menu => FillRowMenu(menu, id));
+        var content = Ui.Split(column, more, 4, new GridLength(1, GridUnitType.Star));
+        Grid.SetColumn(column, 0);
+        content.ColumnDefinitions[1].Width = GridLength.Auto;
+        var item = SidebarLook.Row(new ListViewItem { Tag = row.Id, Content = Ui.FollowForeground(content), HorizontalContentAlignment = HorizontalAlignment.Stretch });
+        RowMore.Attach(item, more, () => item.IsSelected);
+        return new RowView(item, column, status);
+    }
+
+    /// <summary>狀態、顏色、轉錄的進度條，只在值變了才設（每秒呼叫一次）</summary>
+    void SetStatus(RowView view, MeetingRow row)
+    {
+        var status = host.Controller.Status(row);
+        if (view.Status.Text != status.Label)
+        {
+            view.Status.Text = status.Label;
+            // 對比主題：跟著列的前景色（選到、滑過時是反白的字），不用自己的顏色（Ui.FollowForeground）
+            if (Ui.HighContrast) view.Status.ClearValue(TextBlock.ForegroundProperty);
+            else view.Status.Foreground = status switch
+            {
+                MeetingStatus.Recording or MeetingStatus.Failed => Ui.Danger,
+                MeetingStatus.Queued or MeetingStatus.Transcribing or MeetingStatus.Summarizing or MeetingStatus.Review => Ui.Signal,
+                _ => Ui.Secondary,
+            };
+            // 螢幕閱讀器、UI Automation 讀的名稱（列裡是好幾個文字元件，ListViewItem 本身沒有名稱）
+            AutomationProperties.SetName(view.Item, string.Join(MeetingLanguages.Ui("，", ", "),
+                row.Meeting.DisplayTitle, ShortDate(row.Meeting.MeetingDate), status.Label));
+        }
+        if (status is MeetingStatus.Transcribing { Progress: double p })
+        {
+            if (view.Progress is null)
+            {
+                view.Progress = new ProgressBar { Maximum = 100, Foreground = Ui.Signal };
+                view.Column.Children.Add(view.Progress);
+            }
+            view.Progress.Value = p * 100;
+        }
+        else if (view.Progress is not null)
+        {
+            view.Column.Children.Remove(view.Progress);
+            view.Progress = null;
+        }
+    }
+
+    static string ShortDate(string date)
+    {
+        var parts = date.Split('-');
+        if (parts.Length != 3) return date;
+        return parts[0] == DateTime.Now.Year.ToString() ? $"{parts[1]}/{parts[2]}" : $"{parts[0]}/{parts[1]}/{parts[2]}";
+    }
+
+    /// <summary>
+    /// 一列會議的右鍵選單（R88.1、M§62）：打開時才決定是哪幾場：在多選裡的列是全部，不在多選裡只有那一列（WinUI 的右鍵不改選取）
+    /// </summary>
+    MenuFlyout RowMenu(long id)
+    {
+        var menu = new MenuFlyout();
+        FillRowMenu(menu, id);
+        MenuLook.Apply(menu);
+        // 選單的樣子（R105、design-windows §11.38）
+        menu.Opening += (_, _) => Ui.Guard(() => { FillRowMenu(menu, id); MenuLook.Apply(menu); });
+        return menu;
+    }
+
+    /// <param name="single">只這一場、不管多選（資料夾展開的會議，R101，同 Mac 的 MeetingMenuItems(ids: [id])）</param>
+    void FillRowMenu(MenuFlyout menu, long id, bool single = false)
+    {
+        menu.Items.Clear();
+        var multi = State.MultiSelected;
+        List<long> ids = !single && multi.Count > 1 && multi.Contains(id) ? multi : [id];
+        if (State.ShowTrash)
+        {
+            menu.Items.Add(Ui.Item(L.T("還原"), () => host.Controller.Restore(ids), icon: Symbol.Undo));
+            menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("永久刪除…"), () => _ = ConfirmPurge(ids)), MenuLook.Delete));
+            return;
+        }
+        // 先轉錄這場（R122、M§96.3）：有排隊等轉錄、還不在最前面時才有，放第一項
+        if (PrioritizeTitle(ids) is { } prioritize)
+        {
+            menu.Items.Add(Ui.Item(prioritize, () => host.Controller.PrioritizeTranscription(ids, announce: true), icon: Symbol.Up));
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
+        // 一場：重新命名…（重新命名的對話框，R100、R102）
+        if (ids.Count == 1)
+        {
+            menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("重新命名…"), () => RenameMeetingUi(id), icon: Symbol.Edit), MenuLook.Rename));
+            // 編輯會議（R107.1）；編輯過的會議多一項還原，右邊寫還剩幾天（R107.8）
+            foreach (var item in EditMenuItems(id)) menu.Items.Add(item);
+            menu.Items.Add(new MenuFlyoutSeparator());
+        }
+        menu.Items.Add(FolderSubMenu(ids, CommonFolder(ids)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        // 一場直接移（可以還原）；好幾場先確認（M§62）
+        menu.Items.Add(MenuLook.Hint(ids.Count == 1 ? Ui.DangerItem(L.T("移到垃圾桶"), () => host.Controller.MoveToTrash(ids))
+            : Ui.DangerItem(L.F("把 %lld 場會議移到垃圾桶…", ids.Count), () => _ = ConfirmTrash(ids)), MenuLook.Delete));
+    }
+
+    /// <summary>「先轉錄這場」的字（選單、多選畫面的按鈕，同 Mac 的 prioritizeTitle）；不能做（沒有排隊的、已經在最前面）是 null</summary>
+    string? PrioritizeTitle(IReadOnlyList<long> ids)
+    {
+        var targets = AppController.PrioritizeTargets(State.TranscribeQueue, ids);
+        if (targets.Count == 0) return null;
+        if (ids.Count == 1) return L.T("先轉錄這場");
+        return targets.Count == ids.Count ? L.F("先轉錄這 %lld 場", targets.Count) : L.F("先轉錄其中排隊的 %lld 場", targets.Count);
+    }
+
+    /// <summary>「編輯會議…」、編輯過的會議多「還原成編輯前的樣子…」（右邊「還有 N 天」）：右鍵、「⋯」、會議頁的「更多」共用</summary>
+    public List<MenuFlyoutItem> EditMenuItems(long id)
+    {
+        var items = new List<MenuFlyoutItem>
+        {
+            Ui.Item(L.T("編輯會議…"), () => OpenEditor(id), icon: Symbol.Cut),
+            // 分享（R125.1）：透過企業伺服器或用檔案
+            Ui.Item(L.T("分享…"), () => _ = ShareDialog.Show(this, id), icon: Symbol.Share),
+        };
+        if (host.Db.EditRecord(id) is { } record)
+            items.Add(MenuLook.Hint(Ui.Item(L.T("還原成編輯前的樣子…"), () => _ = ConfirmRestoreEdit(id), icon: Symbol.Undo), L.F("還有 %lld 天", record.DaysLeft())));
+        return items;
+    }
+
+    /// <summary>這幾場會議都在同一個資料夾時是那個資料夾（FolderId 是 null：都不在資料夾裡），不一樣時是 null</summary>
+    CommonFolder? CommonFolder(IReadOnlyList<long> ids) => AppController.CommonFolderOf(State.ShowTrash ? State.Trash : State.Meetings, ids);
+
+    /// <summary>「移到資料夾」選單：既有的資料夾、新資料夾、移出資料夾（R9.2）；current 是這場會議的資料夾（null 是不在資料夾）</summary>
+    public MenuFlyoutSubItem FolderMenu(long id, long? current) => FolderSubMenu([id], new CommonFolder(current));
+
+    MenuFlyoutSubItem FolderSubMenu(IReadOnlyList<long> ids, CommonFolder? current)
+    {
+        var sub = new MenuFlyoutSubItem { Text = L.T("移到資料夾"), Icon = new SymbolIcon(Symbol.Folder) };
+        foreach (var item in FolderMenuItems(ids, current)) sub.Items.Add(item);
+        return sub;
+    }
+
+    /// <summary>
+    /// 「移到資料夾」的項目（同 Mac 的 FolderMenu，M§62）：都在同一個資料夾（current）時不列那個資料夾、最後是「移出「名稱」」；
+    /// 在不同的資料夾（current 是 null，多選時）列全部、最後是「移出資料夾」；都不在資料夾裡時沒有「移出」
+    /// </summary>
+    List<MenuFlyoutItemBase> FolderMenuItems(IReadOnlyList<long> ids, CommonFolder? current)
+    {
+        var items = new List<MenuFlyoutItemBase>();
+        // 有自動加入條件的資料夾、空的資料夾沒有會議也列出來（M§72、§78）
+        var others = State.Folders.Where(f => current is null || f.Id != current.FolderId).ToList();
+        foreach (var (folderId, name, _) in others) items.Add(Ui.Item(name, () => host.Controller.MoveToFolder(ids, folderId), icon: Symbol.Folder));
+        if (others.Count > 0) items.Add(new MenuFlyoutSeparator());
+        items.Add(Ui.Item(L.T("新資料夾…"), () => { if (ids.Count > 0) RenameUi(new RenameTarget.NewFolder([.. ids])); }, icon: Symbol.NewFolder));
+        if (current is null) items.Add(Ui.Item(L.T("移出資料夾"), () => host.Controller.MoveToFolder(ids, null), icon: Symbol.Remove));
+        else if (current.FolderId is long folder)
+            items.Add(Ui.Item(L.F("移出「%@」", State.FolderName(folder)), () => host.Controller.MoveToFolder(ids, null), icon: Symbol.Remove));
+        return items;
+    }
+}

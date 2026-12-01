@@ -1,0 +1,549 @@
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Shiyin.Data;
+using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Services;
+using Windows.System;
+
+namespace Shiyin.App;
+
+/// <summary>
+/// 主視窗：側欄的導覽（M§60.2、R85.1）和收合（R101、design-windows §11.34）。所有會議、人物、詞彙、資料夾的列，段落的收合、
+/// 捲動位置和焦點，資料夾在原地展開的最近幾場，資料夾的選單
+/// </summary>
+public sealed partial class MainWindow
+{
+    /// <summary>側欄導覽的一列：人物、詞彙（R129），或所有會議（Folder 是 null）、某個資料夾（id，R118）</summary>
+    sealed record Scope(bool People, long? Folder, bool Glossary = false);
+
+    string? scopesSignature;
+
+    /// <summary>
+    /// 側欄的導覽（M§60.2、R85.1，2026-11-15 照 Mac 改，拿掉 SelectorBar）：搜尋框下面一直有「所有會議」「人物」兩列（圖示、名字、數量），
+    /// 下面是資料夾，最後是下面那一段的標題（選的那一項的名字）。點所有會議回到會議模式，點人物切到人物模式；
+    /// 點資料夾是在原地展開、收起最近 5 場（R101、design-windows §11.34），只看它要用展開後的「顯示全部」。
+    /// 「資料夾」一段一直顯示，標題右邊「+」建空的資料夾（R104、design-windows §11.37），可以收起（定期會議 D177 拿掉）。垃圾桶裡、搜尋中不顯示（搜尋的結果是會議）。名字、數量沒變時只換選取，不重建（滑鼠停留、鍵盤焦點不會跳）
+    /// </summary>
+    void BuildFolders()
+    {
+        var hidden = State.ShowTrash || State.SearchActive;
+        folders.Visibility = hidden ? Visibility.Collapsed : Visibility.Visible;
+        // 垃圾桶裡：說明和「清空垃圾桶…」，垃圾桶是空的時停用（R88.3）
+        trashHeader.Visibility = State.ShowTrash && !State.SearchActive ? Visibility.Visible : Visibility.Collapsed;
+        emptyTrash.IsEnabled = State.Trash.Count > 0;
+        if (hidden) return;
+        var people = State.Sidebar == SidebarMode.People;
+        var all = State.Folders;
+        var collapsed = SidebarCollapse.Collapsed(host.Settings);
+        var expanded = SidebarCollapse.Expanded(host.Settings);
+        // 在原地展開的資料夾：裡面的會議也要算進樣子（改名、新的會議）
+        var peeks = new Dictionary<string, List<MeetingRow>>();
+        foreach (var (id, _, _) in all)
+            if (expanded.Contains(SidebarCollapse.FolderKey(id))) peeks[SidebarCollapse.FolderKey(id)] = SidebarCollapse.PeekRows(State.Meetings, id);
+        // 「資料夾」那一段的順序（R103.2）：拖曳排過的照 sidebarOrder，新的在後面
+        var order = SidebarKeys();
+        var glossaryCount = host.Db.Glossary().Count;
+        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), glossaryCount.ToString(), Ui.ThemeKey, "order", .. order,
+            .. all.Select(f => $"{f.Id}\u001E{f.Name}\u001E{f.Count}\u001E{(State.RuleFor(f.Id) is { } rule ? RuleTip(rule) : "")}"),
+            "collapsed", collapsed.Contains("folders").ToString(), collapsed.Contains("shared").ToString(),
+            .. host.Controller.SharedWithMe.Select(i => $"{i.Id}\u001E{i.Title}\u001E{i.From.Display}\u001E{i.Meeting?.MeetingDate}\u001E{i.IsNew}\u001E{i.ImportedVersion}"),
+            .. peeks.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "\u001E" + p.Value.Count + "\u001E" + string.Join('\u001E',
+                p.Value.Take(SidebarCollapse.PeekCount).Select(r => $"{r.Id}\u001D{r.Meeting.DisplayTitle}\u001D{r.Meeting.MeetingDate}\u001D{r.Meeting.Language}")))]);
+        if (signature != scopesSignature)
+        {
+            scopesSignature = signature;
+            updatingSelection = true;
+            scopes.Items.Clear();
+            peekViews.Clear();
+            sharedViews.Clear();
+            scopes.Items.Add(ScopeRow(L.T("所有會議"), State.Meetings.Count, new Scope(false, null), new SymbolIcon(Symbol.AllApps)));
+            scopes.Items.Add(ScopeRow(L.T("人物"), State.People.Count, new Scope(true, null), new SymbolIcon(Symbol.People)));
+            // 詞彙表（R129、M§103）：同一種列，下面的列表照舊是會議；「詞彙」在字串表是輸入框的 Term，英文另外給
+            scopes.Items.Add(ScopeRow(MeetingLanguages.Ui("詞彙", "Glossary"), glossaryCount, new Scope(false, null, true), new FontIcon { Glyph = "\uE82D", FontSize = 18 }));
+            // 「資料夾」一段（R101.3）：一直顯示，標題右邊「+」建空的資料夾（R104）
+            {
+                var open = !collapsed.Contains("folders");
+                scopes.Items.Add(SectionItem("folders", L.T("資料夾"), open, trailing: NewFolderButton()));
+                if (open)
+                {
+                    // 還沒有任何資料夾：一行說明（R104.2）
+                    if (all.Count == 0)
+                    {
+                        var none = new ListViewItem
+                        {
+                            Content = Ui.Text(L.T("按 + 新增資料夾"), 13, color: Ui.Secondary, wrap: false), IsEnabled = false, IsTabStop = false,
+                            MinHeight = 30, Padding = new Thickness(16, 0, 12, 0),
+                        };
+                        AutomationProperties.SetName(none, L.T("按 + 新增資料夾"));
+                        scopes.Items.Add(none);
+                    }
+                    var byId = all.ToDictionary(f => f.Id);
+                    foreach (var key in order)
+                    {
+                        var rows = peeks.GetValueOrDefault(key);
+                        if (SidebarCollapse.FolderId(key) is long folder && byId.TryGetValue(folder, out var info))
+                        {
+                            // 有自動加入條件的資料夾右下角一個小齒輪（同 Mac 的 folder.badge.gearshape），滑過去看條件（M§72）
+                            var (name, count) = (info.Name, info.Count);
+                            var rule = State.RuleFor(folder);
+                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3）
+                            var drop = new RowDrop(key, ids => host.Controller.MoveToFolder(ids, folder), L.F("移到「%@」", name),
+                                files => ImportInto(files, folder), L.F("匯入到「%@」", name));
+                            var row = FolderRow(name, count, new Scope(false, folder), key, rows is not null, rule is null ? null : RuleBadge, drop,
+                                menu => FillFolderMenu(menu, folder), () => RenameUi(new RenameTarget.Folder(folder)), () => ConfirmDeleteFolder(folder));
+                            if (rule is not null) ToolTipService.SetToolTip(row, RuleTip(rule));
+                            scopes.Items.Add(row);
+                            if (rows is not null) AddPeek(rows, key, () => State.ShowMeetings(folder));
+                        }
+                    }
+                }
+            }
+            // 「與我分享」（R125.5、M§99.4）：資料夾那一段下面，有東西時才出現
+            if (host.Controller.SharedWithMe.Count > 0)
+            {
+                var open = !collapsed.Contains("shared");
+                scopes.Items.Add(SectionItem("shared", L.T("與我分享"), open, top: 12));
+                if (open) foreach (var item in host.Controller.SharedWithMe) scopes.Items.Add(SharedRow(item));
+            }
+            updatingSelection = false;
+        }
+        SyncScopeSelection();
+        // 標題：「所有會議」（或資料夾的名稱），分組時接「・依月份」；人物模式沒有「顯示方式」
+        // 下面只放資料夾以外的會議時叫「其他會議」（R101.6）
+        var scope = State.FolderFilter is long current ? State.FolderName(current) : State.ListShowsOthersOnly ? L.T("其他會議") : L.T("所有會議");
+        var grouping = State.EffectiveGrouping;
+        sectionTitle.Text = people ? L.T("人物") : grouping == MeetingGrouping.None ? scope : scope + "・" + grouping.Label();
+        // 名稱是收合的按鈕（R101）：會議列表（人物模式是人物列表）收起時只剩這一行
+        var sectionKey = people ? "people" : "meetings";
+        var sectionOpen = !collapsed.Contains(sectionKey);
+        AutomationProperties.SetName(sectionToggle, sectionTitle.Text);
+        AutomationProperties.SetAutomationId(sectionToggle, "section:" + sectionKey);
+        if (sectionOpenShown != sectionOpen)
+        {
+            sectionOpenShown = sectionOpen;
+            sectionChevron.Glyph = sectionOpen ? ChevronDown : ChevronRight;
+            UpdateSectionChevron();
+            AutomationProperties.SetItemStatus(sectionToggle, sectionOpen ? L.T("已展開") : L.T("已收起"));
+            ToolTipService.SetToolTip(sectionToggle, sectionOpen ? L.T("收起這一段") : L.T("展開這一段"));
+        }
+        viewOptions.Visibility = people ? Visibility.Collapsed : Visibility.Visible;
+        StyleViewOptions(viewOptions);
+        var filtering = !people && sectionOpen && State.Filter.IsActive;
+        filterBar.Visibility = filtering ? Visibility.Visible : Visibility.Collapsed;
+        filterText.Text = filtering ? L.F("篩選：%@", State.FilterSummary) : "";
+        filterEmpty.Visibility = filtering && State.FilteredMeetings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// 側欄的選取跟著 State：人物、資料夾或所有會議；一樣時不動。只看某個資料夾時（「顯示全部」）
+    /// 那一列照舊是選到的樣子。展開的會議的「選到」樣子也在這裡換（R101）
+    /// </summary>
+    void SyncScopeSelection()
+    {
+        StylePeeks();
+        var current = State.Sidebar switch
+        {
+            SidebarMode.People => new Scope(true, null),
+            SidebarMode.Glossary => new Scope(false, null, true),
+            _ => new Scope(false, State.FolderFilter),
+        };
+        var selected = scopes.Items.OfType<ListViewItem>().FirstOrDefault(i => i.Tag is Scope s && s == current);
+        if (ReferenceEquals(scopes.SelectedItem, selected)) return;
+        var was = updatingSelection;
+        updatingSelection = true;
+        scopes.SelectedItem = selected;
+        updatingSelection = was;
+    }
+
+    string RuleTip(FolderRule rule) => Organizing.RuleSummary(rule, State.People, State.Templates);
+
+    // MARK: 收合（R101、design-windows §11.34）
+
+    const string ChevronDown = "\uE70D";
+    const string ChevronRight = "\uE76C";
+    /// <summary>側欄每一列圖示的寬度（SymbolIcon 20）：展開的會議留這個空位，名稱跟資料夾名稱對齊</summary>
+    const double IconWidth = 20;
+    /// <summary>資料夾圖示上的小標記：自動加入的條件（齒輪，右下角）</summary>
+    const string RuleBadge = "\uE713";
+    const string FolderGlyph = "\uE8B7";
+    const string FolderOpenGlyph = "\uE838";
+
+    static FontIcon ChevronIcon(bool expanded, Brush? color = null)
+    {
+        var icon = new FontIcon { Glyph = expanded ? ChevronDown : ChevronRight, FontSize = 10, VerticalAlignment = VerticalAlignment.Center };
+        if (color is not null) icon.Foreground = color;
+        return icon;
+    }
+
+    /// <summary>
+    /// 資料夾的圖示（R101.2）：收起時關著的資料夾（Segoe Fluent 的 Folder E8B7）、展開時打開的資料夾（FolderOpen E838）。
+    /// 有自動加入條件的資料夾右下角一個小齒輪（M§72），放在側欄底色的小圓上，不跟資料夾的線疊在一起
+    /// </summary>
+    static FrameworkElement FolderIcon(bool open, string? badge, out FontIcon folder)
+    {
+        folder = new FontIcon { Glyph = open ? FolderOpenGlyph : FolderGlyph, FontSize = 20 };
+        var grid = new Grid { Width = IconWidth, Height = 20, Children = { folder } };
+        if (badge is null) return grid;
+        var mark = new FontIcon
+        {
+            Glyph = badge, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        grid.Children.Add(new Border
+        {
+            Width = 13, Height = 13, CornerRadius = new CornerRadius(6.5), Child = mark, Background = Ui.SidebarColor,
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, -4, -4),
+        });
+        return grid;
+    }
+
+    /// <summary>展開的會議：哪一場、標題、框（對比主題時選到的樣子）、「⋯」重新判斷要不要顯示</summary>
+    sealed record PeekView(long Id, SidebarItem Item, TextBlock Title, Border Frame, Action UpdateMore)
+    {
+        public bool? Selected { get; set; }
+    }
+
+    readonly List<PeekView> peekViews = [];
+    /// <summary>「與我分享」的列：分享的 id、那一列、「⋯」重新判斷要不要顯示</summary>
+    sealed record SharedView(string Id, SidebarItem Item, Action UpdateMore)
+    {
+        public bool? Selected { get; set; }
+    }
+    readonly List<SharedView> sharedViews = [];
+    /// <summary>用鍵盤收合、展開時焦點所在那一列的 AutomationId 和焦點的樣子：清單重建、選取換了之後找回來</summary>
+    string? pendingFocus;
+    FocusState pendingFocusState = FocusState.Keyboard;
+
+    void ToggleSection(string key)
+    {
+        RememberFocus();
+        RememberScroll();
+        SidebarCollapse.SetSection(host.Settings, key, !SidebarCollapse.IsSectionExpanded(host.Settings, key));
+    }
+
+    void SetRow(string key, bool expanded)
+    {
+        RememberFocus();
+        RememberScroll();
+        SidebarCollapse.SetRow(host.Settings, key, expanded);
+    }
+
+    /// <summary>收合前兩個清單捲到哪裡：清單重建後會回到最上面，排好版後捲回來（不然展開下面的資料夾時那一列被捲走）</summary>
+    (double Scopes, double List)? pendingScroll;
+
+    void RememberScroll() => pendingScroll = (Scroller(scopes)?.VerticalOffset ?? 0, Scroller(list)?.VerticalOffset ?? 0);
+
+    void RestoreScroll()
+    {
+        if (pendingScroll is not { } offsets) return;
+        pendingScroll = null;
+        root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() =>
+        {
+            Scroller(scopes)?.ChangeView(null, offsets.Scopes, null, true);
+            Scroller(list)?.ChangeView(null, offsets.List, null, true);
+        }));
+    }
+
+    /// <summary>ListView 範本裡的 ScrollViewer</summary>
+    static ScrollViewer? Scroller(DependencyObject element)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            var child = VisualTreeHelper.GetChild(element, i);
+            if (child is ScrollViewer viewer) return viewer;
+            if (Scroller(child) is { } found) return found;
+        }
+        return null;
+    }
+
+    /// <summary>鍵盤的焦點在側欄的某一列（有 AutomationId）時記下來；滑鼠點的不用（any：滑鼠點的也記）</summary>
+    void RememberFocus(bool any = false)
+    {
+        if (root.XamlRoot is { } xamlRoot && FocusManager.GetFocusedElement(xamlRoot) is Control focused
+            && (any ? focused.FocusState != FocusState.Unfocused : focused.FocusState == FocusState.Keyboard)
+            && AutomationProperties.GetAutomationId(focused) is { Length: > 0 } id)
+            (pendingFocus, pendingFocusState) = (id, focused.FocusState);
+    }
+
+    /// <summary>收合後清單重建了：焦點回到同一列（新的列要排好版才拿得到焦點）</summary>
+    void RestoreFocus()
+    {
+        if (pendingFocus is not { } id) return;
+        pendingFocus = null;
+        root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() =>
+        {
+            Control? target = scopes.Items.Concat(list.Items).OfType<ListViewItem>().FirstOrDefault(i => AutomationProperties.GetAutomationId(i) == id);
+            if (target is null && id == AutomationProperties.GetAutomationId(sectionToggle)) target = sectionToggle;
+            target?.Focus(pendingFocusState);
+        }));
+    }
+
+    /// <summary>
+    /// 段落標題（定期會議、資料夾、分組的每一組）：標題後面一個小箭頭，點標題、Enter、空白鍵切換（R101.1）。
+    /// 是 SidebarItem：上下鍵走得到但選不到；UI Automation 是有名字的項目（Invoke、ExpandCollapse）。
+    /// trailing：標題右邊的按鈕（「資料夾」的「+」，R104）；點按鈕不會收合（SidebarItem 不管從按鈕來的點擊）
+    /// </summary>
+    SidebarItem SectionItem(string key, string title, bool expanded, double top = 8, FrameworkElement? trailing = null)
+    {
+        // 跟列一樣大的灰字、不加粗（R101.4）
+        var text = Ui.Text(title, 14, color: Ui.Secondary, wrap: false);
+        var chevron = ChevronIcon(expanded, Ui.Tertiary);
+        var label = Ui.Row(6, text, chevron);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var item = new SidebarItem(() => ToggleSection(key), expanded)
+        {
+            Content = Ui.FollowForeground<FrameworkElement>(trailing is null ? label : Ui.Bar(label, null, trailing, 4)),
+            MinHeight = 28, Padding = new Thickness(12, top, trailing is null ? 12 : 4, 0),
+        };
+        // 標題不是一列：滑過去沒有底色，箭頭出現（R101.1）。對比主題時照平台（滑過去反白，字是反白的字）
+        if (!Ui.HighContrast)
+            foreach (var resource in new[] { "ListViewItemBackgroundPointerOver", "ListViewItemBackgroundPressed" })
+                item.Resources[resource] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        ChevronOnHover(item, chevron, expanded);
+        AutomationProperties.SetName(item, title);
+        AutomationProperties.SetAutomationId(item, "section:" + key);
+        AutomationProperties.SetItemStatus(item, expanded ? L.T("已展開") : L.T("已收起"));
+        AutomationProperties.SetHeadingLevel(item, Microsoft.UI.Xaml.Automation.Peers.AutomationHeadingLevel.Level2);
+        ToolTipService.SetToolTip(item, expanded ? L.T("收起這一段") : L.T("展開這一段"));
+        return item;
+    }
+
+    /// <summary>「資料夾」標題右邊的「+」（R104、design-windows §11.37）：打開新資料夾的對話框，建一個空的資料夾</summary>
+    Button NewFolderButton()
+    {
+        // 細線、灰色、滑過變亮加淡底，跟列的「⋯」對齊（SidebarLook.HeaderIcon，同 Mac 的 SidebarHeaderIcon）
+        var button = SidebarLook.HeaderIcon(new Button(), "\uE710");
+        ToolTipService.SetToolTip(button, L.T("新資料夾"));
+        AutomationProperties.SetName(button, L.T("新資料夾"));
+        button.Click += (_, _) => RenameUi(new RenameTarget.NewFolder([]));
+        return button;
+    }
+
+    /// <summary>段落標題的箭頭：收起來時一直顯示，展開時只在滑過、有鍵盤焦點時出現（位置留著，R101.1）</summary>
+    static void ChevronOnHover(Control owner, UIElement chevron, bool expanded)
+    {
+        if (!expanded) return;
+        var hovering = false;
+        void Update() => chevron.Opacity = hovering || owner.FocusState == FocusState.Keyboard ? 1 : 0;
+        owner.PointerEntered += (_, _) => { hovering = true; Update(); };
+        owner.PointerExited += (_, _) => { hovering = false; Update(); };
+        owner.GotFocus += (_, _) => Update();
+        owner.LostFocus += (_, _) => Update();
+        Update();
+    }
+
+    /// <summary>
+    /// 資料夾、定期會議的一列（R101.2）：圖示（關著／打開的資料夾）、名字、數量；點一下（Enter、空白鍵、UI Automation 的 Invoke）在原地展開、收起，
+    /// 不換下面的列表。只看它的時候（「顯示全部」、右鍵）照舊是選到的樣子（SyncScopeSelection 選它）。
+    /// 右鍵和右邊的「⋯」同一份（R100）；F2 重新命名、Delete 刪除、→ 展開、← 收起、Alt+↑／↓ 往上、往下移（R103.2）。
+    /// 可以拖曳排序，收拖過來的會議、檔案（資料夾）、別的資料夾或定期會議（排序，R103、design-windows §11.36）
+    /// </summary>
+    SidebarItem FolderRow(string name, int count, Scope scope, string key, bool expanded, string? badge, RowDrop drop, Action<MenuFlyout> fill,
+                          Action rename, Func<Task> delete)
+    {
+        // 右邊不放場數（R101.4），滑過或選到時「⋯」；場數在無障礙的值
+        var more = RowMore.Button(fill);
+        more.HorizontalAlignment = HorizontalAlignment.Right;
+        var icon = FolderIcon(expanded, badge, out var glyph);
+        bool Key(VirtualKey k)
+        {
+            // Alt+↑／↓：往上、往下移一格（排序；UI Automation 沒有 VoiceOver 的自訂動作，design-windows §11.36）
+            if (Down(VirtualKey.Menu) && !Down(VirtualKey.Control) && k is VirtualKey.Up or VirtualKey.Down)
+            {
+                MoveFolderRow(key, k == VirtualKey.Up ? -1 : 1);
+                return true;
+            }
+            if (Down(VirtualKey.Control) || Down(VirtualKey.Menu)) return false;
+            switch (k)
+            {
+                case VirtualKey.F2: rename(); return true;
+                case VirtualKey.Delete: _ = delete(); return true;
+                case VirtualKey.Right: if (!expanded) SetRow(key, true); return true;
+                case VirtualKey.Left: if (expanded) SetRow(key, false); return true;
+                default: return false;
+            }
+        }
+        var bar = Ui.Bar(icon, Ui.Text(name, 14, wrap: false), more, 10);
+        bar.VerticalAlignment = VerticalAlignment.Center;
+        // 排序時的插入線（上緣或下緣），伸到整列的寬
+        var line = new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            Height = 2, RadiusX = 1, RadiusY = 1, Fill = Ui.Celadon, IsHitTestVisible = false, Visibility = Visibility.Collapsed,
+            Margin = new Thickness(-8, -1, -8, -1),
+        };
+        var item = new SidebarItem(() => SetRow(key, !expanded), expanded, Key)
+        {
+            Tag = scope, MinHeight = 36, VerticalContentAlignment = VerticalAlignment.Stretch,
+            Content = Ui.FollowForeground(new Grid { Children = { bar, line } }),
+        };
+        SidebarLook.Row(item);
+        AutomationProperties.SetName(item, name);
+        AutomationProperties.SetAutomationId(item, "scope:" + key);
+        SidebarLook.Status(item, expanded, L.F("%lld 場", count));
+        AutomationProperties.SetHelpText(item, L.T("按 Alt+↑、Alt+↓ 可以往上移、往下移"));
+        item.ContextFlyout = RowMore.Context(fill);
+        RowMore.Attach(item, more, () => item.IsSelected);
+        // 拖曳排序：拖的是這一列的鍵
+        item.DragData = data => BeginItemDrag(data, key);
+        item.DropCompleted += (_, _) => EndDrag();
+        AttachRowDrop(item, drop with { Glyph = glyph, Line = line, Expanded = expanded });
+        return item;
+    }
+
+    /// <summary>展開的會議、「顯示全部」「沒有會議」的一列：前面留圖示的空位，名稱跟資料夾名稱對齊</summary>
+    static Grid PeekLine(FrameworkElement text, FrameworkElement? right) => Ui.Bar(new Border { Width = IconWidth }, text, right, 10);
+
+    /// <summary>
+    /// 資料夾、定期會議在原地展開的最近 5 場；超過時最後一列「顯示全部 N 場」（下面的列表只看它，定期會議是打開系列頁）；
+    /// 沒有會議時一列「沒有會議」（R101.2）
+    /// </summary>
+    void AddPeek(List<MeetingRow> rows, string key, Action showAll)
+    {
+        if (rows.Count == 0)
+        {
+            var none = new ListViewItem
+            {
+                Content = PeekLine(Ui.Text(L.T("沒有會議"), 13, color: Ui.Secondary, wrap: false), null), IsEnabled = false, IsTabStop = false,
+                MinHeight = 30, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            };
+            AutomationProperties.SetName(none, L.T("沒有會議"));
+            scopes.Items.Add(none);
+            return;
+        }
+        foreach (var row in rows.Take(SidebarCollapse.PeekCount)) scopes.Items.Add(PeekRow(row, key));
+        if (rows.Count <= SidebarCollapse.PeekCount) return;
+        var text = L.F("顯示全部 %lld 場", rows.Count);
+        var item = new SidebarItem(() =>
+        {
+            detailView.FlushDrafts();
+            showAll();
+        })
+        {
+            Content = Ui.FollowForeground(PeekLine(Ui.Text(text, 13, color: Ui.Secondary, wrap: false), null)), MinHeight = 30,
+        };
+        SidebarLook.Row(item);
+        AutomationProperties.SetName(item, text);
+        AutomationProperties.SetAutomationId(item, "showall:" + key);
+        scopes.Items.Add(item);
+    }
+
+    /// <summary>
+    /// 展開的一場：標題一行；點了打開（人物模式換回會議、下面的列表不換）。選到時青瓷綠粗體（不用清單的選取：上面的選取是目前的範圍，
+    /// 同一場也在下面的列表）；對比主題時粗體加一圈反白顏色的框。右鍵、「⋯」同會議列表（只這一場）
+    /// </summary>
+    SidebarItem PeekRow(MeetingRow row, string key)
+    {
+        var id = row.Id;
+        var title = Ui.Text(row.Meeting.DisplayTitle, 13, wrap: false);
+        title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
+        title.VerticalAlignment = VerticalAlignment.Center;
+        var more = RowMore.Button(menu => FillRowMenu(menu, id, single: true));
+        var frame = new Border { Child = PeekLine(title, more), CornerRadius = new CornerRadius(4), Padding = new Thickness(0, 1, 0, 1) };
+        var item = SidebarLook.Row(new SidebarItem(() => OpenPeek(id), key: k => PeekKey(id, k)) { Content = Ui.FollowForeground(frame), MinHeight = 30 });
+        AutomationProperties.SetName(item, row.Meeting.DisplayTitle);
+        AutomationProperties.SetAutomationId(item, $"peek:{key}:{id}");
+        var tip = $"{row.Meeting.MeetingDate}・{row.Meeting.DisplayTitle}";
+        ToolTipService.SetToolTip(item, tip);
+        AutomationProperties.SetHelpText(item, tip);
+        item.ContextFlyout = RowMore.Context(menu => FillRowMenu(menu, id, single: true));
+        // 拖到別的資料夾、定期會議、列表的標題、垃圾桶（R103.1）；在多選裡時拖整個多選
+        item.DragData = data => BeginMeetingDrag(data, SidebarDrag.DragIds(id, State.MultiSelected));
+        item.DropCompleted += (_, _) => EndDrag();
+        var update = RowMore.Attach(item, more, () => PeekSelected(id));
+        peekViews.Add(new PeekView(id, item, title, frame, update));
+        return item;
+    }
+
+    /// <summary>展開的那一場是不是正在看的會議（會議模式、不在垃圾桶、沒有多選）</summary>
+    bool PeekSelected(long id) => State.Sidebar == SidebarMode.Meetings && !State.ShowTrash && State.Selection == id && State.MultiSelected.Count < 2;
+
+    void OpenPeek(long id)
+    {
+        detailView.FlushDrafts();
+        // 人物模式換回會議時上面的選取換成「所有會議」，清單把焦點帶過去：焦點留在這一列，接著按 Enter 才是重新命名這場
+        RememberFocus(any: true);
+        State.OpenFromSidebar(id);
+        RestoreFocus();
+    }
+
+    /// <summary>焦點在展開的會議時：Enter／F2 選到的那場重新命名、還沒選到的打開；Delete 選到的那場移到垃圾桶（先確認，R101、R100）</summary>
+    bool PeekKey(long id, VirtualKey key)
+    {
+        if (Down(VirtualKey.Control) || Down(VirtualKey.Menu)) return false;
+        var selected = PeekSelected(id);
+        if (key is VirtualKey.Enter or VirtualKey.F2)
+        {
+            if (selected) RenameMeetingUi(id);
+            else OpenPeek(id);
+            return true;
+        }
+        if (key == VirtualKey.Delete && selected)
+        {
+            _ = ConfirmTrash([id]);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>展開的會議的「選到」樣子：值變了才改（每次重畫都會呼叫）</summary>
+    void StylePeeks()
+    {
+        foreach (var peek in peekViews)
+        {
+            var selected = PeekSelected(peek.Id);
+            if (peek.Selected == selected) continue;
+            peek.Selected = selected;
+            if (Ui.HighContrast)
+            {
+                // 對比主題：字跟著列的前景色（滑過去是反白的底，反白的顏色的字會看不見），改成粗體加一圈反白顏色的框
+                peek.Title.FontWeight = selected ? FontWeights.Bold : FontWeights.Normal;
+                peek.Frame.BorderBrush = selected ? Ui.Celadon : null;
+                peek.Frame.BorderThickness = new Thickness(selected ? 1 : 0);
+            }
+            // 選到時一塊灰底、字照常（R101.4；同下面列表選到的樣子）
+            else peek.Item.Backplate(selected ? SidebarLook.Selected : null);
+            peek.UpdateMore();
+        }
+        foreach (var view in sharedViews)
+        {
+            var selected = SharedSelected(view.Id);
+            if (view.Selected == selected) continue;
+            view.Selected = selected;
+            view.Item.Backplate(selected && !Ui.HighContrast ? SidebarLook.Selected : null);
+            view.UpdateMore();
+        }
+    }
+
+    /// <summary>
+    /// 一列：圖示、名字（所有會議、人物：點了換下面的列表）。右邊不放數量（R101.4），無障礙的值唸得到；
+    /// 「所有會議」是回到預設的畫面，不畫選到的樣子，人物模式時「人物」亮
+    /// </summary>
+    ListViewItem ScopeRow(string name, int count, Scope scope, FrameworkElement icon)
+    {
+        var item = SidebarLook.Row(new ListViewItem
+        {
+            Tag = scope, HorizontalContentAlignment = HorizontalAlignment.Stretch, MinHeight = 36,
+            Content = Ui.FollowForeground(Ui.Bar(icon, Ui.Text(name, 14, wrap: false), null, 10)),
+        }, showSelected: scope.People || scope.Glossary);
+        AutomationProperties.SetName(item, name);
+        SidebarLook.Status(item, null, scope.People ? L.F("%lld 人", count) : scope.Glossary ? L.F("%lld 個詞", count) : L.F("%lld 場", count));
+        AutomationProperties.SetAutomationId(item, "scope:" + (scope.People ? "people" : scope.Glossary ? "glossary" : "all"));
+        return item;
+    }
+
+    /// <summary>資料夾的動作（R100、同 Mac 的 FolderMenuItems）：右鍵、「⋯」</summary>
+    void FillFolderMenu(MenuFlyout menu, long folder)
+    {
+        // 點資料夾是在原地展開（R101.2）；只看它從展開後的「顯示全部」（選單不放「只看這個資料夾」，R101.2、M§75）
+        // 每一項有圖示、刪除是紅字（R101.4，同 Mac 的 FolderMenuItems）
+        menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("重新命名…"), () => RenameUi(new RenameTarget.Folder(folder)), icon: Symbol.Edit), MenuLook.Rename));
+        menu.Items.Add(Ui.Item(State.RuleFor(folder) is null ? L.T("自動加入的條件…") : L.T("編輯自動加入的條件…"),
+            () => _ = Dialogs.FolderRule(this, folder), icon: Symbol.Setting));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("刪除資料夾…"), () => _ = ConfirmDeleteFolder(folder)), MenuLook.Delete));
+    }
+}
