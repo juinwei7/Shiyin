@@ -54,7 +54,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 動態、公告、推播（R146、design §123、design-windows §11.73）
 
-- [ ] AC1 Mac：動態（`ActivityLog`、寫入的地方、鈴鐺、popover）、拿公告、新公告的系統通知。驗證：`swift test`（`shared/fixtures/announcements.json` 的檢查、合併、保留）；DEBUG 接假雲端（`--announcements`）：發一則 → 回到前景後鈴鐺有紅點、跳通知、popover 看得到；改檔案撤掉 → 下一次拿就不見；錄一段、轉錄、整理 → 動態依序出現三條；淺色、深色、英文截圖。
+- [~] AC1 Mac：程式和 DEBUG 的驗證做完了（72129a0e）。剩使用者在真的 app 上點一次：鈴鐺打開 popover、點一條打開會議、右鍵刪除、點公告的系統通知打開動態。
 - [ ] AC2 Windows：同 AC1。驗證：`dotnet test`（同一份測試資料）；虛擬機接 Mac 上的假雲端走一次 AC1 的流程、截圖。
 - [ ] AC3 iPhone（ios 分支，design-ios）：鈴鐺、動態頁、推播的登記和點開、背景拿公司的公告。驗證：模擬器截圖；真機接雲端 staging 收到推播。
 - [ ] AC4 伺服器（伺服器專案）：公司的伺服器和拾音雲端的 `GET /api/v1/announcements`、管理頁發公告；雲端的 `push/devices`、APNs 發送、給方案、勾推播。驗證：伺服器的測試；app 接真的伺服器走一次。
