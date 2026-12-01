@@ -113,6 +113,8 @@ enum DocumentStore {
         let document = try db.addDocument(meetingId, name: safeName(name), kind: kind, pages: pages, ocr: ocr)
         do {
             let destination = Paths.documentsDir.appendingPathComponent(document.file)
+            // 這個 id 是剛拿到的，那個位置不該有東西；有的話是之前寫到一半退回的交易留下的（id 會被重新發出來），先清掉
+            try? FileManager.default.removeItem(at: destination)
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try FileManager.default.copyItem(at: source, to: destination)
         } catch {

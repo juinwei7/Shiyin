@@ -25,7 +25,42 @@ struct SearchHit: Identifiable, Hashable {
 }
 
 final class AppDatabase: @unchecked Sendable {
-    let pool: DatabasePool
+    /// 資料庫本身。讀寫一律經過 pool（下面），不直接用它
+    private let storage: DatabasePool
+    /// 讀寫的入口：平常就是 GRDB 的 read、write（各自一個交易）；在 transaction { } 裡面改用那一個交易
+    var pool: Access { Access(database: self) }
+
+    struct Access {
+        fileprivate let database: AppDatabase
+
+        func read<T>(_ value: (Database) throws -> T) throws -> T {
+            if let db = database.current { return try value(db) }
+            return try database.storage.read(value)
+        }
+
+        func write<T>(_ updates: (Database) throws -> T) throws -> T {
+            if let db = database.current { return try updates(db) }
+            return try database.storage.write(updates)
+        }
+    }
+
+    /// 這條執行緒正在 transaction { } 裡的話，是那個交易的連線（每個資料庫各記各的）
+    private let transactionKey = "com.weiwei.shiyin.transaction." + UUID().uuidString   // l10n-skip
+    private var current: Database? { Thread.current.threadDictionary[transactionKey] as? Database }
+
+    /// 把好幾個各自一個交易的方法湊成一個交易（雲端紀錄套用別台的版本，design §117.3）：body 裡面（同一條執行緒、同步地）呼叫這個資料庫的
+    /// 方法，讀寫都在同一個交易裡，丟錯就整個退回。body 裡不要做慢的事（其他寫入會等它），不能跨執行緒
+    func transaction<T>(_ body: () throws -> T) throws -> T {
+        if current != nil { return try body() }
+        let key = transactionKey
+        return try storage.write { db in
+            let thread = Thread.current
+            thread.threadDictionary[key] = db
+            defer { thread.threadDictionary.removeObject(forKey: key) }
+            return try body()
+        }
+    }
+
     /// 參考文件原始檔的資料夾（design §39.1）；nil 時刪除會議、文件不碰檔案（標準答案的暫存資料庫）
     let documentsRoot: URL?
 
@@ -34,12 +69,12 @@ final class AppDatabase: @unchecked Sendable {
         self.documentsRoot = documentsRoot
         var config = Configuration()
         config.foreignKeysEnabled = true
-        pool = try DatabasePool(path: path, configuration: config)
+        storage = try DatabasePool(path: path, configuration: config)
         let migrator = Self.migrator
         let applied = try pool.read { try migrator.appliedIdentifiers($0) }
         let pending = migrator.migrations.filter { !applied.contains($0) }
         if !applied.isEmpty && !pending.isEmpty {
-            _ = try pool.writeWithoutTransaction { try $0.checkpoint(.truncate) }
+            _ = try storage.writeWithoutTransaction { try $0.checkpoint(.truncate) }
             try FileManager.default.createDirectory(at: Paths.backupsDir, withIntermediateDirectories: true)
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "")
             let backup = Paths.backupsDir.appendingPathComponent("shiyin-\(stamp)-before-\(pending[0]).sqlite")
@@ -47,7 +82,7 @@ final class AppDatabase: @unchecked Sendable {
             log.info("database backed up before migration \(pending[0])")
             Self.pruneBackups(in: Paths.backupsDir)
         }
-        try migrator.migrate(pool)
+        try migrator.migrate(storage)
     }
 
     /// 升級前的備份只留最近幾份（design §118.4）：每一份都是整個資料庫，每次有新 migration 的更新就多一份，一直留著會越佔越多。
@@ -77,10 +112,10 @@ final class AppDatabase: @unchecked Sendable {
         var config = Configuration()
         config.readonly = true
         do {
-            pool = try DatabasePool(path: path, configuration: config)
+            storage = try DatabasePool(path: path, configuration: config)
         } catch let error as DatabaseError where error.resultCode == .SQLITE_CANTOPEN {
             config.readonly = false
-            pool = try DatabasePool(path: path, configuration: config)
+            storage = try DatabasePool(path: path, configuration: config)
         }
         let migrator = Self.migrator
         let (superseded, completed) = try pool.read { db in

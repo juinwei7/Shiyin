@@ -123,13 +123,34 @@ enum MeetingPackage {
     }
 
     /// folderFromPackage：false 時不照封包裡的資料夾名字建資料夾（雲端紀錄用雲端的資料夾 id，名字可能是改名前的，design §117.3）
+    /// inTransaction：整場的寫入包成一個交易，最後在同一個交易裡叫它（雲端紀錄記下資料夾、垃圾桶、雲端的版本，design §117.3）；
+    /// 中途失敗、app 被結束都是整場沒進來，不會留下半場會議
     static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil,
-                              folderFromPackage: Bool = true) throws -> Meeting {
+                              folderFromPackage: Bool = true, inTransaction: ((Int64) throws -> Void)? = nil) throws -> Meeting {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let unpacked = try unpack(url, into: dir)
+        guard let inTransaction else { return try insert(unpacked, db: db, folder: folder, shared: shared, folderFromPackage: folderFromPackage) }
+        // 交易退回時資料庫裡什麼都沒有，但複製好的文件原始檔要自己清
+        var created: [String] = []
+        do {
+            return try db.transaction {
+                let meeting = try insert(unpacked, db: db, folder: folder, shared: shared, folderFromPackage: folderFromPackage) { created.append($0) }
+                try inTransaction(meeting.id!)
+                return try db.meeting(meeting.id!) ?? meeting
+            }
+        } catch {
+            created.forEach(db.removeDocumentFile)
+            throw error
+        }
+    }
+
+    /// 解開的封包寫成新的一場。created：每放好一份文件的原始檔就回報它的位置（documents 底下）
+    private static func insert(_ unpacked: Unpacked, db: AppDatabase, folder: Int64?, shared: (from: String, id: String)?, folderFromPackage: Bool,
+                               created: (String) -> Void = { _ in }) throws -> Meeting {
+        let dir = unpacked.dir
         let (info, segments, audioName, documents) = (unpacked.info, unpacked.segments, unpacked.audioName, unpacked.documents)
 
         let audioExt = audioName.map { Importer.safeExtension(URL(fileURLWithPath: $0)) }
@@ -156,19 +177,7 @@ enum MeetingPackage {
             for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
             if let notes = info.notes { try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "匯入")) }
             try db.updateUserNotes(id, info.userNotes)
-            for entry in documents {
-                if let at = entry.at {
-                    // 會議中的畫面：照原本的時間和讀出來的文字放回去
-                    let screen = try db.addScreen(id, at: TimeFormat.sane(at))
-                    let destination = Paths.documentsDir.appendingPathComponent(screen.file)
-                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
-                    try db.setScreenText(screen.id!, text: entry.pages.joined(separator: "\n"))
-                    continue
-                }
-                _ = try DocumentStore.save(dir.appendingPathComponent(entry.file), name: entry.name, kind: DocumentKind(rawValue: entry.kind)!,
-                                           pages: entry.pages, ocr: entry.ocr, meetingId: id, db: db)
-            }
+            for entry in documents { created(try addDocument(entry, from: dir, to: id, db: db)) }
             meeting = try db.meeting(id) ?? meeting
         } catch {
             try? db.deleteMeeting(meeting.id!)
@@ -224,57 +233,73 @@ enum MeetingPackage {
         return Unpacked(dir: dir, info: info, segments: segments, audioName: audioName, documents: documents)
     }
 
-    /// 雲端紀錄（design §117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
-    /// 參考文件和畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音、資料夾、垃圾桶由呼叫的人處理
-    static func apply(_ url: URL, into id: Int64, db: AppDatabase) throws {
-        let dir = try Paths.makeTempDirectory()
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let unpacked = try unpack(url, into: dir)
-        let info = unpacked.info
-        guard var meeting = try db.meeting(id) else { return }
-        meeting.title = info.title
-        meeting.titleLocked = info.titleLocked
-        meeting.meetingDate = info.meetingDate
-        meeting.participants = info.participants
-        meeting.sourceFilename = info.sourceFilename
-        meeting.durationSeconds = info.durationSeconds
-        meeting.templateId = info.templateId
-        meeting.userNotes = info.userNotes
-        meeting.channels = info.channels
-        meeting.language = info.language ?? "zh"
-        try db.updateMeeting(meeting)
-        // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
-        let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
-        try db.saveTranscript(id, segments: unpacked.segments.enumerated().map { i, s in
-            Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
-                    lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
-        }, duration: info.durationSeconds ?? 0, speakerCount: speakerCount)
-        for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
-        for bookmark in try db.bookmarks(id) { try db.deleteBookmark(bookmark.id!) }
-        for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
-        // 會議紀錄一樣就不存（不多一個版本紀錄）
-        if let notes = info.notes, notes != meeting.decodedNotes {
-            try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "從其他裝置同步"))
+    /// 封包裡的一份文件或畫面放進這場：寫資料庫、複製原始檔。回傳原始檔的位置（documents 底下）
+    private static func addDocument(_ entry: DocumentJSON, from dir: URL, to id: Int64, db: AppDatabase) throws -> String {
+        if let at = entry.at {
+            // 會議中的畫面：照原本的時間和讀出來的文字放回去
+            let screen = try db.addScreen(id, at: TimeFormat.sane(at))
+            let destination = Paths.documentsDir.appendingPathComponent(screen.file)
+            try? FileManager.default.removeItem(at: destination)   // 同 DocumentStore.save：退回的交易留下的
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
+            try db.setScreenText(screen.id!, text: entry.pages.joined(separator: "\n"))
+            return screen.file
         }
-        // 參考文件、畫面：整份換掉
-        for document in try db.documents(id) + db.screens(id) {
-            if let removed = try db.deleteDocument(document.id!) { db.removeDocumentFile(removed.file) }
-        }
-        for entry in unpacked.documents {
-            if let at = entry.at {
-                let screen = try db.addScreen(id, at: TimeFormat.sane(at))
-                let destination = Paths.documentsDir.appendingPathComponent(screen.file)
-                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
-                try db.setScreenText(screen.id!, text: entry.pages.joined(separator: "\n"))
-                continue
-            }
-            _ = try DocumentStore.save(dir.appendingPathComponent(entry.file), name: entry.name, kind: DocumentKind(rawValue: entry.kind)!,
-                                       pages: entry.pages, ocr: entry.ocr, meetingId: id, db: db)
-        }
+        return try DocumentStore.save(dir.appendingPathComponent(entry.file), name: entry.name, kind: DocumentKind(rawValue: entry.kind)!,
+                                      pages: entry.pages, ocr: entry.ocr, meetingId: id, db: db).file
     }
 
-    /// watching：每 0.2 秒回報這個檔案寫了多大（匯出封包的進度）；在 Task 裡跑時取消就停掉 ditto、刪掉這個檔案
+    /// 雲端紀錄（design §117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
+    /// 參考文件和畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音由呼叫的人處理。
+    /// 整個是一個交易，also 在同一個交易的最後叫（記下資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來。
+    /// 檔案：新的文件原始檔在交易裡複製（退回時清掉），舊的等交易成功才刪（documents 的 id 是 AUTOINCREMENT，新的不會用到舊的 id）
+    static func apply(_ url: URL, into id: Int64, db: AppDatabase, also: (() throws -> Void)? = nil) throws {
+        let dir = try Paths.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let unpacked = try unpack(url, into: dir)   // 解壓縮、檢查在交易外面（慢）
+        let info = unpacked.info
+        var created: [String] = [], removed: [String] = []
+        do {
+            try db.transaction {
+                guard var meeting = try db.meeting(id) else { return }
+                meeting.title = info.title
+                meeting.titleLocked = info.titleLocked
+                meeting.meetingDate = info.meetingDate
+                meeting.participants = info.participants
+                meeting.sourceFilename = info.sourceFilename
+                meeting.durationSeconds = info.durationSeconds
+                meeting.templateId = info.templateId
+                meeting.userNotes = info.userNotes
+                meeting.channels = info.channels
+                meeting.language = info.language ?? "zh"
+                try db.updateMeeting(meeting)
+                // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
+                let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
+                try db.saveTranscript(id, segments: unpacked.segments.enumerated().map { i, s in
+                    Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
+                            lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
+                }, duration: info.durationSeconds ?? 0, speakerCount: speakerCount)
+                for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
+                for bookmark in try db.bookmarks(id) { try db.deleteBookmark(bookmark.id!) }
+                for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
+                // 會議紀錄一樣就不存（不多一個版本紀錄）
+                if let notes = info.notes, notes != meeting.decodedNotes {
+                    try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "從其他裝置同步"))
+                }
+                // 參考文件、畫面：整份換掉（舊的只先刪資料庫的列）
+                for document in try db.documents(id) + db.screens(id) {
+                    if let gone = try db.deleteDocumentRow(document.id!) { removed.append(gone.file) }
+                }
+                for entry in unpacked.documents { created.append(try addDocument(entry, from: dir, to: id, db: db)) }
+                try also?()
+            }
+        } catch {
+            created.forEach(db.removeDocumentFile)
+            throw error
+        }
+        removed.forEach(db.removeDocumentFile)
+    }
+
     private static func ditto(_ arguments: [String], watching output: URL? = nil, written: ((Int64) -> Void)? = nil) throws {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")

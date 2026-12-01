@@ -47,6 +47,7 @@ public sealed class CloudRecords
         controller.Cloud = this;
         // 這台改了東西：30 秒後同步（同步自己套用的變更也會來，多跑一輪沒關係，同 Mac）
         controller.Changed += _ => Changed();
+        RefreshCounts();
     }
 
     AppDatabase Db => controller.Db;
@@ -63,6 +64,8 @@ public sealed class CloudRecords
     public event Action? StateChanged;
     /// <summary>畫面上正在看的那場（錄音先下載它）</summary>
     public Func<long?>? Selected { get; set; }
+    /// <summary>這場的編輯器開著嗎（會議紀錄的編輯器、逐字稿改一段；主視窗回答）：開著時別台的版本先不套用（M§117.3）</summary>
+    public Func<long, bool>? Editing { get; set; }
 
     /// <summary>這個帳號的代號（「伺服器網址 信箱」）：可以用雲端紀錄才有</summary>
     public string? Account => server.SavedUrl is { } url && server.Account is { Records: true } account ? AccountKey(url, account.Email) : null;
@@ -130,8 +133,6 @@ public sealed class CloudRecords
     /// <summary>側欄的「重試」：跳過的那幾場再試一次（下載的從頭拉變更）</summary>
     public void RetrySkipped()
     {
-        if (Account is not { } account) return;
-        if (SkippedRemote.Count > 0) Db.SetCloudCursor(account, "0");
         ClearSkipped();
         _ = Task.Run(Sync);
     }
@@ -357,6 +358,12 @@ public sealed class CloudRecords
         if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject reply) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
         var revision = reply["revision"]?.GetValue<int>() ?? 0;
         if (Db.CloudStateOf(account) is not { } state || revision == state.FoldersRevision) return;
+        if (revision == 0)
+        {
+            // 雲端的資料夾整份沒了（別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的資料夾留著，不是別台刪掉了；接著重新傳上去
+            Db.SetCloudFolders(account, 0, "");
+            return;
+        }
         var remote = ParseFolders(reply["folders"]);
         var previous = ParseFolders(JsonNode.Parse(state.FoldersSynced ?? "[]")).Select(f => f.Id).ToHashSet();
         foreach (var folder in remote)
@@ -420,6 +427,9 @@ public sealed class CloudRecords
     async Task Pull(string account)
     {
         var cursor = Db.CloudStateOf(account)?.Cursor ?? "0";
+        // 有沒套用的那筆（跳過的、編輯中先不套用的）之後 cursor 就不往前存：下一輪、重開拾音時重列，套用過的看版本略過，
+        // 不會把那一場忘掉（M§117.3）
+        var persist = true;
         while (true)
         {
             var response = await server.CallRaw(HttpMethod.Get, $"api/v1/records/changes?since={Uri.EscapeDataString(cursor)}", expireOnForbidden: false);
@@ -429,11 +439,11 @@ public sealed class CloudRecords
             for (var i = 0; i < records.Count; i++)
             {
                 var record = records[i];
-                if (SkippedRemote.Contains(record.Id)) continue;
+                if (SkippedRemote.Contains(record.Id)) { persist = false; continue; }
                 SetPhase(new Phase.Syncing(i, records.Count));
                 try
                 {
-                    await Apply(record, account);
+                    if (!await Apply(record, account)) persist = false;
                     remoteFailures.Remove(record.Id);
                 }
                 catch (Exception e) when (e is not (EnterpriseException or HttpRequestException or OperationCanceledException or OutOfMemoryException))
@@ -442,10 +452,11 @@ public sealed class CloudRecords
                     remoteFailures[record.Id] = remoteFailures.GetValueOrDefault(record.Id) + 1;
                     if (remoteFailures[record.Id] < 3) throw;
                     SkippedRemote.Add(record.Id);
+                    persist = false;
                     Log.Error($"cloud pull skipped a record: {e.GetType().Name}");
                 }
             }
-            Db.SetCloudCursor(account, next);
+            if (persist) Db.SetCloudCursor(account, next);
             cursor = next;
             if (reply["more"]?.GetValue<bool>() != true) break;
         }
@@ -457,14 +468,14 @@ public sealed class CloudRecords
         StateChanged?.Invoke();
     }
 
-    /// <summary>一筆別台的變更（M§117.3 的 1）</summary>
-    async Task Apply(RemoteRecord record, string account)
+    /// <summary>一筆別台的變更（M§117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著），之後再來</summary>
+    async Task<bool> Apply(RemoteRecord record, string account)
     {
         var local = Db.MeetingIdByCloudId(record.Id, account);
         var cloud = local is { } l ? Db.CloudMeetingOf(l) : null;
         if (record.Deleted)
         {
-            if (local is not { } gone || cloud is null) return;
+            if (local is not { } gone || cloud is null) return true;
             if (record.Purged)
             {
                 // 雲端整個清掉了：這台的會議留著，同「不再同步這場」（之後不會自動存上去）
@@ -474,32 +485,41 @@ public sealed class CloudRecords
             }
             else if (cloud.Dirty == 0 && cloud.Conflict is null) controller.DeleteFromCloudSync(gone, account, record.Id);
             else Db.SetCloudConflict(gone, -1);
-            return;
+            return true;
         }
-        if (cloud?.Revision is { } revision && revision >= record.Revision) return;   // 自己傳上去的、已經套用過的
+        if (cloud?.Revision is { } revision && revision >= record.Revision) return true;   // 自己傳上去的、已經套用過的
         if (local is { } changed && cloud is { } c && (c.Dirty != 0 || c.Conflict is not null))
         {
             // 兩邊都改了：等使用者選（M§117.4）
             if (c.Conflict != record.Revision) Db.SetCloudConflict(changed, record.Revision);
-            return;
+            return true;
         }
+        // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；存了之後（Changed）、下一輪再來
+        if (local is { } open && Editing?.Invoke(open) == true) return false;
         var file = await Download($"api/v1/records/{record.Id}/content", record.Revision);
         try
         {
             var folder = record.MetaString("folderId") is { } folderCloudId ? Db.FolderIdByCloudId(folderCloudId) : null;
-            long id;
-            if (local is { } existing)
-            {
-                await Task.Run(() => controller.ApplyCloudContent(file, existing));
-                id = existing;
-            }
-            else id = (await Task.Run(() => controller.ImportCloudContent(file, folder))).Id!.Value;
-            Db.SetFolderForSync(id, folder);
-            Db.SetTrashedForSync(id, record.MetaString("trashedAt"));
+            var trashedAt = record.MetaString("trashedAt");
             // 錄音：雲端換了（或這台還沒有）就排著下載
             var audioLocal = record.AudioSha is null ? null : record.AudioSha == cloud?.AudioSha ? cloud?.AudioLocal : AppDatabase.CloudAudioPending;
-            Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
-            controller.CloudChanged(id);
+            // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（M§117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
+            // 不會留下套用一半、被當成這台改過的假衝突
+            void Mark(long id)
+            {
+                Db.SetFolderForSync(id, folder);
+                Db.SetTrashedForSync(id, trashedAt);
+                Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
+            }
+            long applied;
+            if (local is { } existing)
+            {
+                await Task.Run(() => controller.ApplyCloudContent(file, existing, () => Mark(existing)));
+                applied = existing;
+            }
+            else applied = (await Task.Run(() => controller.ImportCloudContent(file, folder, Mark))).Id!.Value;
+            controller.CloudChanged(applied);
+            return true;
         }
         finally
         {

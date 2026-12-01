@@ -107,6 +107,8 @@ public static class DocumentStore
         {
             var destination = paths.DocumentPath(document);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            // 這個 id 是剛拿到的，那個位置不該有東西；有的話是之前寫到一半退回的交易留下的（id 會被重新發出來），先清掉
+            File.Delete(destination);
             File.Copy(source, destination);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -126,7 +128,7 @@ public static class DocumentStore
         {
             var destination = paths.DocumentPath(document);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-            source.ExtractToFile(destination, overwrite: false);
+            source.ExtractToFile(destination, overwrite: true);   // 同上：退回的交易留下的
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
         {

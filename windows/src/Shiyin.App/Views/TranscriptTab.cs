@@ -43,6 +43,9 @@ public sealed class TranscriptTab
     int matchCursor;
     int? filter;
     long? editingId;
+
+    /// <summary>正在改某一段（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
+    public bool Editing => editingId is not null;
     string editText = "";
     long? currentId;
     long? highlightId;

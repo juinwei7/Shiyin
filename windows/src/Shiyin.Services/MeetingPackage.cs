@@ -101,11 +101,39 @@ public static class MeetingPackage
     /// sharedFrom、sharedId：從企業伺服器的分享匯入時的分享者和分享 id（M§99.4），跟會議一起寫進去
     /// </summary>
     /// <param name="folderFromPackage">false 時不照封包裡的資料夾名字建資料夾（雲端紀錄用雲端的資料夾 id，名字可能是改名前的，M§117.3）</param>
+    /// <param name="inTransaction">整場的寫入包成一個交易，最後在同一個交易裡叫它（雲端紀錄記下資料夾、垃圾桶、雲端的版本，M§117.3）：
+    /// 中途失敗、app 被結束都是整場沒進來</param>
     public static Meeting Import(string path, AppDatabase db, ShiyinPaths paths, long? folder = null, string? sharedFrom = null, string? sharedId = null,
-                                 bool folderFromPackage = true)
+                                 bool folderFromPackage = true, Action<long>? inTransaction = null)
     {
         using var zip = OpenZip(path);
-        var (info, segments, audio, documents) = Unpack(zip);
+        var unpacked = Unpack(zip);
+        if (inTransaction is null) return Insert(unpacked, db, paths, folder, sharedFrom, sharedId, folderFromPackage, null);
+        // 交易退回時資料庫裡什麼都沒有，但複製好的文件原始檔要自己清
+        var created = new List<MeetingDocument>();
+        try
+        {
+            return db.Transaction(() =>
+            {
+                var meeting = Insert(unpacked, db, paths, folder, sharedFrom, sharedId, folderFromPackage, created);
+                inTransaction(meeting.Id!.Value);
+                return db.Meeting(meeting.Id!.Value) ?? meeting;
+            });
+        }
+        catch
+        {
+            foreach (var document in created) DeleteDocumentFolder(document, paths);
+            throw;
+        }
+    }
+
+    /// <summary>讀好的封包寫成新的一場；created 有給時，每放好一份文件就記下來（交易退回時清檔）</summary>
+    static Meeting Insert((PackageJson.MeetingInfo Info, List<PackageJson.SegmentInfo> Segments, ZipArchiveEntry? Audio,
+                           List<(PackageJson.DocumentInfo Info, ZipArchiveEntry Entry)> Documents) unpacked,
+                          AppDatabase db, ShiyinPaths paths, long? folder, string? sharedFrom, string? sharedId, bool folderFromPackage,
+                          List<MeetingDocument>? created)
+    {
+        var (info, segments, audio, documents) = unpacked;
         var meeting = db.InsertMeeting(new Meeting
         {
             Title = info.Title, TitleLocked = info.TitleLocked, MeetingDate = info.MeetingDate, Participants = info.Participants,
@@ -132,7 +160,10 @@ public static class MeetingPackage
             if (info.Notes is not null) db.SaveNotes(id, info.Notes, info.NotesBy, L.T("匯入"));
             db.UpdateUserNotes(id, info.UserNotes);
             foreach (var (doc, entry) in documents)
-                DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At);
+            {
+                var saved = DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At);
+                created?.Add(saved);
+            }
             return db.Meeting(id) ?? meeting;
         }
         catch
@@ -145,40 +176,64 @@ public static class MeetingPackage
 
     /// <summary>
     /// 雲端紀錄（M§117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
-    /// 參考文件換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音、資料夾、垃圾桶由呼叫的人處理（同 Mac 的 MeetingPackage.apply）
+    /// 參考文件、畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音由呼叫的人處理（同 Mac 的 MeetingPackage.apply）。
+    /// 整個是一個交易，also 在同一個交易的最後叫（記資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來
     /// </summary>
-    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths)
+    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths, Action? also = null)
     {
         using var zip = OpenZip(path);
-        var (info, segments, _, documents) = Unpack(zip);
-        if (db.Meeting(id) is not { } meeting) return;
-        meeting.Title = info.Title;
-        meeting.TitleLocked = info.TitleLocked;
-        meeting.MeetingDate = info.MeetingDate;
-        meeting.Participants = info.Participants;
-        meeting.SourceFilename = info.SourceFilename;
-        meeting.DurationSeconds = info.DurationSeconds;
-        meeting.TemplateId = info.TemplateId;
-        meeting.UserNotes = info.UserNotes;
-        meeting.Channels = info.Channels;
-        meeting.Language = info.Language ?? "zh";
-        db.UpdateMeeting(meeting);
-        // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
-        var speakerCount = Math.Max(info.Speakers.Select(s => s.Idx).DefaultIfEmpty(0).Max(), segments.Select(s => s.Speaker ?? 0).DefaultIfEmpty(0).Max());
-        db.SaveTranscript(id, segments.Select((s, i) => new Segment
+        var (info, segments, _, documents) = Unpack(zip);   // 讀、檢查在交易外面
+        var created = new List<MeetingDocument>();
+        var removed = new List<MeetingDocument>();
+        try
         {
-            MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence, Speaker = s.Speaker, Kind = "final",
-        }).ToList(), info.DurationSeconds ?? 0, speakerCount);
-        foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
-        foreach (var bookmark in db.Bookmarks(id)) db.DeleteBookmark(bookmark.Id!.Value);
-        foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
-        // 會議紀錄一樣就不存（不多一個版本紀錄）
-        if (info.Notes is not null && MeetingNotes.Decode(meeting.Notes)?.JsonString() != info.Notes.JsonString())
-            db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"));
-        // 參考文件、會議中的畫面：整份換掉
-        foreach (var document in db.Documents(id).Concat(db.Screens(id))) db.DeleteDocument(document.Id!.Value);
-        foreach (var (doc, entry) in documents)
-            DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At);
+            db.Transaction(() =>
+            {
+                if (db.Meeting(id) is not { } meeting) return;
+                meeting.Title = info.Title;
+                meeting.TitleLocked = info.TitleLocked;
+                meeting.MeetingDate = info.MeetingDate;
+                meeting.Participants = info.Participants;
+                meeting.SourceFilename = info.SourceFilename;
+                meeting.DurationSeconds = info.DurationSeconds;
+                meeting.TemplateId = info.TemplateId;
+                meeting.UserNotes = info.UserNotes;
+                meeting.Channels = info.Channels;
+                meeting.Language = info.Language ?? "zh";
+                db.UpdateMeeting(meeting);
+                // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
+                var speakerCount = Math.Max(info.Speakers.Select(s => s.Idx).DefaultIfEmpty(0).Max(), segments.Select(s => s.Speaker ?? 0).DefaultIfEmpty(0).Max());
+                db.SaveTranscript(id, segments.Select((s, i) => new Segment
+                {
+                    MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence, Speaker = s.Speaker, Kind = "final",
+                }).ToList(), info.DurationSeconds ?? 0, speakerCount);
+                foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
+                foreach (var bookmark in db.Bookmarks(id)) db.DeleteBookmark(bookmark.Id!.Value);
+                foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
+                // 會議紀錄一樣就不存（不多一個版本紀錄）
+                if (info.Notes is not null && MeetingNotes.Decode(meeting.Notes)?.JsonString() != info.Notes.JsonString())
+                    db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"));
+                // 參考文件、會議中的畫面：整份換掉（舊的先只刪資料庫的列，原始檔等交易成功才刪；documents 的 id 是 AUTOINCREMENT，新的不會用到舊的 id）
+                foreach (var document in db.Documents(id).Concat(db.Screens(id)))
+                    if (db.DeleteDocumentRow(document.Id!.Value) is { } gone) removed.Add(gone);
+                foreach (var (doc, entry) in documents)
+                    created.Add(DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At));
+                also?.Invoke();
+            });
+        }
+        catch
+        {
+            foreach (var document in created) DeleteDocumentFolder(document, paths);
+            throw;
+        }
+        foreach (var document in removed) DeleteDocumentFolder(document, paths);
+    }
+
+    /// <summary>文件的原始檔放在 documents\&lt;id&gt;\ 底下，整個資料夾刪掉</summary>
+    static void DeleteDocumentFolder(MeetingDocument document, ShiyinPaths paths)
+    {
+        try { if (Path.GetDirectoryName(paths.DocumentPath(document)) is { } folder) Directory.Delete(folder, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     static ZipArchive OpenZip(string path)

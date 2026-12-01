@@ -31,6 +31,9 @@ public sealed class DetailView
     readonly RecordingPanel recording;
     readonly PlayerBar playerBar;
     readonly NotesTabs notes;
+
+    /// <summary>會議紀錄的編輯器、逐字稿的一段正在改（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
+    public bool Editing => notes.Editing || transcript.Editing;
     /// <summary>紀錄分頁（DEBUG 的控制通道：就地改一條紀錄）</summary>
     public NotesTabs Notes => notes;
     readonly ReviewTab review;
