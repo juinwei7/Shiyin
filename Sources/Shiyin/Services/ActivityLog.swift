@@ -163,9 +163,9 @@ final class ActivityLog {
     }
 
     /// 登入、登出、換帳號之後（AppModel.refreshEnvironment）：馬上拿一次，原本那台的公告拿掉。
-    /// 同一個帳號登入失效後再登入也算（帳號一樣、登入狀態變了）
+    /// 同一個帳號重新登入也算（登入失效後再登入：中間的失效不一定經過這裡，所以比登入的次數，不比登入狀態）
     func accountChanged() {
-        let key = serverKey.map { "\($0) \(EnterpriseServer.shared.isSignedIn)" }
+        let key = serverKey.map { "\($0) \(EnterpriseServer.shared.loginGeneration)" }
         guard knownServer != .some(key) else { return }
         knownServer = .some(key)
         Task { await refreshAnnouncements(force: true) }

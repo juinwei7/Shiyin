@@ -177,8 +177,9 @@ final class EnterpriseServer {
     @ObservationIgnored private var refreshing: Task<String, Error>?
     /// 公司沒有提供伺服器轉錄、設定還選著伺服器：AppModel 把轉錄改回本機的（R50.9）
     @ObservationIgnored var onServerTranscriptionOff: (() -> Void)?
-    /// 登入、登出各加一：進行中的換 token 回來時登入已經換過了，就不能動到新的登入（design §36.2）
-    @ObservationIgnored private var loginGeneration = 0
+    /// 登入、登出各加一：進行中的換 token 回來時登入已經換過了，就不能動到新的登入（design §36.2）；
+    /// 動態、iPhone 的推播用它判斷重新登入了（design §123）
+    @ObservationIgnored private(set) var loginGeneration = 0
     /// 換到了新的 refresh token 但鑰匙圈寫不進去：先留在記憶體用（舊的已經作廢），下次換 token 時再寫
     @ObservationIgnored private var unsavedRefresh: String?
 
