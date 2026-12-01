@@ -39,6 +39,7 @@ jobs:
           SITE_URL: https://shiyin-staging.weibuilds.com
           SHIYIN_API_URL: ${{ vars.SHIYIN_STAGING_API_URL || 'https://shiyin-api-staging.weibuilds.com' }}
           SHIYIN_CLOUD_PAGES: "1"
+          SHIYIN_CLOUD_RECORDS: "1"
         run: node site/build.mjs
 
       - name: 部署到 Cloudflare Pages 的 staging 分支

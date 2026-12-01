@@ -111,7 +111,7 @@ export const content = {
     organize: {
       h2: '會議多了，用資料夾整理',
       short: '會議多了也找得到：拖進資料夾，或讓它自動歸類。',
-      points: ['設好條件，新會議自動放進資料夾', '依日期、月份、資料夾分組排序', '只看待確認、有你待辦的會議'],
+      points: ['設好條件，新會議自動放進資料夾', '展開資料夾，就看得到哪一場在錄音、轉錄到哪裡', '依日期、月份、資料夾分組排序', '只看待確認、有你待辦的會議'],
       docs: 'organize',
       more: '了解資料夾的細節',
     },
@@ -398,7 +398,7 @@ export const content = {
     organize: {
       h2: 'Lots of meetings? Keep them in folders',
       short: 'Find any meeting: drag it into a folder, or let folders file it for you.',
-      points: ['Rules file new meetings automatically', 'Group by month or folder, sort any way', 'Show only meetings that need you'],
+      points: ['Rules file new meetings automatically', 'Open a folder to see what’s recording or transcribing', 'Group by month or folder, sort any way', 'Show only meetings that need you'],
       docs: 'organize',
       more: 'More about folders',
     },
@@ -670,7 +670,7 @@ export const content = {
     organize: {
       h2: '会議が増えたら、フォルダで整理',
       short: '会議が増えても迷わない。フォルダにドラッグ、または自動で振り分け。',
-      points: ['条件を付ければ新しい会議を自動で整理', '月やフォルダでまとめ、自由に並べ替え', '要確認や自分の ToDo がある会議だけ表示'],
+      points: ['条件を付ければ新しい会議を自動で整理', 'フォルダを開けば、録音中・文字起こし中の会議がわかる', '月やフォルダでまとめ、自由に並べ替え', '要確認や自分の ToDo がある会議だけ表示'],
       docs: 'organize',
       more: 'フォルダについて詳しく',
     },
