@@ -141,6 +141,7 @@ Mac 的 DEBUG 控制通道加 `shiyinctl dump-golden <fixtures.json> <輸出資�
   - 字典的順序不固定：一段逐字稿跟兩位說話者重疊一樣多時，Mac 選哪一位不一定（`Diarizer.assignNumbering`、重新辨識的名字沿用）。Windows 一律選編號小的；測試資料避開剛好一樣的情況
 - **Swift 的字串規則**（不照做提示詞就會差一個字）：長度、截斷用字形叢集；排序用 Unicode 純量值（不是 UTF-16）；`rounded()` 是四捨五入；正規表示式的 `\d` 是 `Character.isNumber`，包括「一」「十」「兩」「萬」這些 Unihan 有數值的漢字（「說話者 一」也算預設名稱）。都放在 `Shiyin.Core/Text/SwiftText.cs`
 - **.shiyin 雙向匯入**：Mac 匯出的封包 Windows 匯入、Windows 匯出的 Mac 匯入，內容完整（R28.3）。這是最能抓到格式差異的測試。
+- **直接讀 Mac 的原始碼比**（標準答案沒有的常數；CI 上 `.swift` 是 CRLF，讀進來先換成 `\n`）：設定的頁面和分組（`SettingsPagesTests`）、共用模型的下載網址、大小、SHA-256（`ModelCatalogTests` 讀 `Sources/Shiyin/Services/ModelStore.swift`：Breeze、large-v3-turbo、語言偵測、Qwen3-ASR 和它的音訊編碼器；Windows 專用的快速辨識、說話者辨識、顯示卡元件、llama.cpp 執行檔列成明確的清單，任何一邊新增模型沒有歸類測試就紅）。
 
 ### 4.3 以後 Mac 改了提示詞或匯出
 
