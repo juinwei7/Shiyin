@@ -33,4 +33,18 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertTrue(EnterpriseServer.sameServer(a, b))
         XCTAssertFalse(EnterpriseServer.sameServer(a, URL(string: "https://other.example.com")!))
     }
+
+    /// 公司的伺服器用外部服務轉錄（R143、design §116）：info 解得出來，名稱接在中文句子裡時英文字前後才有空白
+    func testExternalTranscription() throws {
+        let json = #"{"engine": "openai", "languages": ["zh"], "enabled": true, "external": {"provider": "openai", "model": "gpt-transcribe"}}"#
+        let transcription = try JSONDecoder().decode(EnterpriseServer.Info.Transcription.self, from: Data(json.utf8))
+        let external = try XCTUnwrap(transcription.external)
+        XCTAssertEqual(external.label, "OpenAI（gpt-transcribe）")
+        XCTAssertEqual(external.phrase, " OpenAI（gpt-transcribe）")
+        XCTAssertEqual(EnterpriseServer.ExternalTranscription(provider: "gemini", model: nil).phrase, " Google Gemini ")
+        XCTAssertEqual(EnterpriseServer.ExternalTranscription(provider: "compatible", model: "").phrase, "公司自架的轉錄服務")
+        // 舊的伺服器、在伺服器自己轉：沒有 external
+        let old = try JSONDecoder().decode(EnterpriseServer.Info.Transcription.self, from: Data(#"{"engine": "breeze", "languages": ["zh"]}"#.utf8))
+        XCTAssertNil(old.external)
+    }
 }

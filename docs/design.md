@@ -4209,6 +4209,12 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - CI：`.github/workflows/mac-tests.yml`，推 main、PR 改到 Mac 的程式或標準答案時跑，不擋發布。
 - 之後要加測試的地方列在 tasks AR1。新的純邏輯盡量寫成不讀單例、可以直接傳參數的函式（`nonisolated static`），就能直接測。
 
+## 116. 公司的伺服器用外部服務轉錄（R143）
+
+- info（M§36.2）的 `transcription` 多一個 `external`（伺服器用外部服務轉錄時才有）：`"transcription": {"engine": "openai", "languages": [...], "enabled": true, "external": {"provider": "openai", "model": "gpt-transcribe"}}`。`provider`：`openai`、`gemini`、`compatible`（公司自架），不認得的當 `compatible`。`engine` 這時是 provider（寫進 `transcribed_with`，app 不用它判斷別的）。
+- 帳號（Mac `Account.transcriptionExternal`、Windows `EnterpriseAccount.External`，`provider`、`model`）：舊的伺服器、在伺服器自己轉的都是 nil；登入、`refreshInfo` 照 info 更新，變了才存。名稱（`label`／`Label`）：「OpenAI（gpt-transcribe）」。DEBUG 的 `state` 多 `transcriptionExternal`。
+- 隱私說明（Mac `EnterpriseServerSettings`、Windows `AccountViews`）：有 provider 時第一句換成「轉錄：錄音會送到 <主機>（公司的伺服器），再由伺服器切成小段送到 <服務>（<模型>）轉錄，轉完就刪。」，後面照舊（Mac：說話者辨識和聲紋在這台 Mac 上做…；Windows：說話者辨識也在伺服器上做…），最後不寫「伺服器用的轉錄引擎」。服務的名稱：`openai` → OpenAI、`gemini` → Google Gemini、其他 →「公司自架的轉錄服務」；模型名稱空的就不加括號。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |

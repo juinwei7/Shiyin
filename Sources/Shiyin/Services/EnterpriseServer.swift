@@ -34,6 +34,28 @@ final class EnterpriseServer {
         var text: String
         var diagonal: Bool?
     }
+    /// 伺服器把轉錄交給外部服務（R143、design §116）：provider 是 openai、gemini、compatible（公司自架）
+    struct ExternalTranscription: Codable, Equatable {
+        var provider: String
+        var model: String?
+
+        /// 隱私說明裡的名稱：「OpenAI（gpt-transcribe）」
+        var label: String {
+            let name = switch provider {
+            case "openai": "OpenAI"
+            case "gemini": "Google Gemini"
+            default: String(localized: "公司自架的轉錄服務")
+            }
+            guard let model, !model.isEmpty else { return name }
+            return MeetingLanguage.ui(zh: "\(name)（\(model)）", en: "\(name) (\(model))")  // l10n-skip
+        }
+
+        /// 接在中文句子裡：開頭、結尾是英文字時前後加空白（「送到 OpenAI（gpt-transcribe）轉錄」「送到公司自架的轉錄服務轉錄」）
+        var phrase: String {
+            let label = label
+            return (label.first?.isASCII == true ? " " : "") + label + (label.last?.isASCII == true ? " " : "")
+        }
+    }
 
     /// 伺服器的 /api/v1/info
     struct Info: Codable, Equatable {
@@ -42,6 +64,8 @@ final class EnterpriseServer {
             var languages: [String]
             /// 公司關掉伺服器轉錄時是 false（R50.9）；舊的伺服器沒有這個欄位 = 有提供
             var enabled: Bool?
+            /// 伺服器用外部服務轉錄（R143）；在伺服器自己轉、舊的伺服器是 nil
+            var external: ExternalTranscription?
         }
         var server: String
         var apiVersion: Int
@@ -83,6 +107,8 @@ final class EnterpriseServer {
         var branding: Branding?
         var deviceRetention: DeviceRetention?
         var watermark: Watermark?
+        /// 伺服器用外部服務轉錄（R143）：在伺服器自己轉是 nil
+        var transcriptionExternal: ExternalTranscription?
 
         /// 頁面、選項上的公司名稱：品牌打開時是公司設定的名稱
         var companyName: String { branding?.name ?? serverName }
@@ -394,6 +420,7 @@ final class EnterpriseServer {
         updated.branding = info.branding
         updated.deviceRetention = info.deviceRetention
         updated.watermark = info.watermark
+        updated.transcriptionExternal = info.transcription.external
         // logo 換了、還沒下載過（剛升級的 app）：先存帳號再下載
         if updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil) {
             save(updated)
@@ -487,7 +514,8 @@ final class EnterpriseServer {
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
                               cloud: attempt.info.cloud == true ? true : nil,
                               transcription: attempt.info.transcription.enabled == false ? false : nil,
-                              branding: attempt.info.branding, deviceRetention: attempt.info.deviceRetention, watermark: attempt.info.watermark)
+                              branding: attempt.info.branding, deviceRetention: attempt.info.deviceRetention, watermark: attempt.info.watermark,
+                              transcriptionExternal: attempt.info.transcription.external)
         // 換了一台：上一台的工作區、帳號資料不能帶過去
         UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil
@@ -821,7 +849,7 @@ final class EnterpriseServer {
         case .signedIn: state["status"] = "signedIn"
         case .expired(let message): state["status"] = "expired"; state["message"] = message
         }
-        if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine }
+        if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine; state["transcriptionExternal"] = account.transcriptionExternal?.label }
         state["transcribes"] = transcribes
         state["transcriptionEngine"] = AppSettings.transcriptionEngine
         state["glossary"] = CompanyGlossary.terms
