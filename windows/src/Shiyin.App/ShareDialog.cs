@@ -439,21 +439,26 @@ public sealed class ShareDialog
     /// <summary>員工名單補完（打字停 0.25 秒才問；字改了就不用舊的結果）</summary>
     async void Lookup(string text)
     {
-        var query = text.Trim();
-        var version = ++lookupVersion;
-        if (query.Length == 0)
+        // async void：沒接到的例外會直接結束 app。補完只是輔助，出錯就當成沒有結果
+        try
         {
-            if (suggested.Count > 0) { suggested = []; ShowSuggestions(); }
-            return;
+            var query = text.Trim();
+            var version = ++lookupVersion;
+            if (query.Length == 0)
+            {
+                if (suggested.Count > 0) { suggested = []; ShowSuggestions(); }
+                return;
+            }
+            await Task.Delay(250);
+            if (version != lookupVersion) return;
+            List<EnterpriseShares.Person> people;
+            try { people = await new EnterpriseShares(host.Enterprise).People(query); }
+            catch (Exception e) when (e is EnterpriseException or HttpRequestException) { people = []; }
+            if (version != lookupVersion) return;
+            suggested = people.Where(p => !emails.Contains(p.Email.ToLowerInvariant())).ToList();
+            ShowSuggestions();
         }
-        await Task.Delay(250);
-        if (version != lookupVersion) return;
-        List<EnterpriseShares.Person> people;
-        try { people = await new EnterpriseShares(host.Enterprise).People(query); }
-        catch (Exception e) when (e is EnterpriseException or HttpRequestException) { people = []; }
-        if (version != lookupVersion) return;
-        suggested = people.Where(p => !emails.Contains(p.Email.ToLowerInvariant())).ToList();
-        ShowSuggestions();
+        catch (Exception e) { Log.Error($"share lookup failed: {e.GetType().Name}"); }
     }
 
     void ShowSuggestions()
@@ -538,12 +543,22 @@ public sealed class ShareDialog
             body.Children.Add(Sheet.Pill(L.T("加入名單"), click: async () =>
             {
                 var added = emails.ToList();
-                emails.Clear();
-                error = null;
-                Rebuild();
-                var back = await host.Controller.AddShareRecipients(meetingId, added);
-                foreach (var email in back) if (!emails.Contains(email)) emails.Add(email);
-                Rebuild();
+                // 按鈕的 async 動作同 async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
+                try
+                {
+                    emails.Clear();
+                    error = null;
+                    Rebuild();
+                    added = await host.Controller.AddShareRecipients(meetingId, added);
+                    foreach (var email in added) if (!emails.Contains(email)) emails.Add(email);
+                    Rebuild();
+                }
+                catch (Exception e)
+                {
+                    Log.Error($"add share recipients failed: {e.GetType().Name}");
+                    foreach (var email in added) if (!emails.Contains(email)) emails.Add(email);
+                    Ui.Guard(() => ShowError(e.Message));
+                }
             }));
         body.Children.Add(new Border { Height = 1, Background = Ui.Divider });
         if (detail.Link is { } link)
@@ -704,13 +719,24 @@ public sealed class ShareDialog
     public async void Share()
     {
         if (PasswordMissing) return;
-        error = null;
-        var (list, link, secret) = (emails.ToList(), withLink && CanLink ? access : null, password);
-        emails.Clear();
-        Rebuild();
-        var back = await host.Controller.ShareMeeting(meetingId, list, link, days, contents, link == "password" ? secret : null, viewOnly);
-        foreach (var email in back) if (!emails.Contains(email)) emails.Add(email);
-        Rebuild();
+        var list = emails.ToList();
+        // async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
+        try
+        {
+            error = null;
+            var (link, secret) = (withLink && CanLink ? access : null, password);
+            emails.Clear();
+            Rebuild();
+            list = await host.Controller.ShareMeeting(meetingId, list, link, days, contents, link == "password" ? secret : null, viewOnly);
+            foreach (var email in list) if (!emails.Contains(email)) emails.Add(email);
+            Rebuild();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"share failed: {e.GetType().Name}");
+            foreach (var email in list) if (!emails.Contains(email)) emails.Add(email);
+            Ui.Guard(() => ShowError(e.Message));
+        }
     }
 
     // MARK: DEBUG

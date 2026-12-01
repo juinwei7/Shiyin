@@ -56,6 +56,13 @@ public sealed class Recorder
     readonly object gate = new();
     /// <summary>正在停止（Stop 放掉鎖去停音源、關檔的那一小段）：不再開始別的動作</summary>
     bool stopping;
+    /// <summary>
+    /// 停、開音源一次只做一件（Stop 停音源、RestartSource 重新連接），都在 gate 外面：同一個音源不會兩條執行緒同時動，
+    /// Stop 等正在重新連接的做完才停。拿著 gate 的時候不能拿這把（裡面會等收音的執行緒，那條執行緒可能正在等 gate）
+    /// </summary>
+    readonly object sourceGate = new();
+    /// <summary>正在重新連接的音源（BeginRestart 之後、RestartSource 做完之前）；值是做完要不要再來一次（中途又有人要重新連接：換了麥克風、裝置又變了）</summary>
+    readonly Dictionary<IAudioSource, bool> restarting = [];
     readonly AppSettings settings;
     readonly ShiyinPaths paths;
     readonly IPowerRequests power;
@@ -369,14 +376,15 @@ public sealed class Recorder
     public void SwitchMicrophone(string id)
     {
         settings.Set(AppSettings.InputDeviceKey, id.Length == 0 ? null : id);
+        IAudioSource? restart;
         lock (gate)
         {
             if (!IsRecording || !HasMic || !sources.TryGetValue(0, out var source)) return;
             if (source is IMicrophoneSource mic) mic.DeviceId = id;
             Log.Info("switching microphone");
-            RestartSource(0, counted: false);
-            UpdateMicrophone();
+            restart = BeginRestart(0, counted: false);
         }
+        if (restart is not null) RestartSource(0, restart);
         Notify();
     }
 
@@ -445,7 +453,7 @@ public sealed class Recorder
         }
         // 停音源、等寫檔執行緒收尾都放在鎖外面：寫檔執行緒正在把最後一段交給即時逐字稿時，逐字稿的事件要拿同一把鎖，
         // 鎖裡 Join 會互等到永遠（測試的 FakeLive 在同一條執行緒上發事件，CI 偶爾整個卡死）；裝置停得慢時畫面也不會跟著凍住
-        foreach (var s in stopped) s.Stop();
+        lock (sourceGate) foreach (var s in stopped) s.Stop();
         duration = w.Finish();
         lock (gate)
         {
@@ -700,6 +708,8 @@ public sealed class Recorder
         var scheduled = false;
         var due = false;
         double? idleSince = null;
+        // 看門狗決定要重新連接的音源：放掉鎖才做
+        List<(int Channel, IAudioSource Source)>? restartsDue = null;
         lock (gate)
         {
             if (generation != current || stopping || writer is not { } w) return;
@@ -751,7 +761,7 @@ public sealed class Recorder
                 }
                 else MicLevel = w.Level(0);
                 if (silent != SystemSilent) { SystemSilent = silent; changed = true; }
-                changed |= Watchdog(w);
+                changed |= Watchdog(w, ref restartsDue);
                 if (DateTime.UtcNow - lastDiskCheck >= TimeSpan.FromSeconds(30)) changed |= CheckDiskSpace(w, starting: false);
             }
         }
@@ -760,6 +770,11 @@ public sealed class Recorder
         {
             if (changed) Notify();
             if (due) StopTimerDue?.Invoke();
+            if (restartsDue is not null)
+            {
+                foreach (var (channel, source) in restartsDue) RestartSource(channel, source);
+                Notify();
+            }
         }
     }
 
@@ -882,52 +897,94 @@ public sealed class Recorder
         _ = Task.Delay(TimeSpan.FromSeconds(delay), cts.Token).ContinueWith(t =>
         {
             if (t.IsCanceled) return;
+            IAudioSource? restart;
             lock (gate)
             {
                 if (pendingRestarts.GetValueOrDefault(channel) != cts) return;
                 pendingRestarts.Remove(channel);
-                RestartSource(channel);
-                if (channel == 0) UpdateMicrophone();
+                restart = BeginRestart(channel);
             }
+            if (restart is not null) RestartSource(channel, restart);
             Notify();
         }, TaskScheduler.Default);
     }
 
-    /// <summary>counted：算進重新連接的次數（使用者換麥克風不算）</summary>
-    void RestartSource(int channel, bool counted = true)
+    /// <summary>
+    /// 重新連接的前半（拿著 gate）：算次數、記下這個音源正在重新連接，回傳要重開的音源，呼叫的人放掉鎖之後交給 RestartSource。
+    /// 不用做時是 null：沒在錄、正在停；這個音源已經在重新連接（做完會再來一次）。counted：算進重新連接的次數（使用者換麥克風不算）
+    /// </summary>
+    IAudioSource? BeginRestart(int channel, bool counted = true)
     {
-        if (!IsRecording || stopping || !sources.TryGetValue(channel, out var source)) return;
+        if (!IsRecording || stopping || !sources.TryGetValue(channel, out var source)) return null;
         if (counted)
         {
             if (!restarts.TryGetValue(channel, out var times)) restarts[channel] = times = [];
             times.Add(DateTime.UtcNow);
         }
-        try
+        if (restarting.ContainsKey(source))
         {
-            source.Restart();
-            reconnectErrors.Remove(channel);
-            Log.Info($"audio source {channel} restarted");
+            restarting[source] = true;
+            return null;
         }
-        catch (Exception e)
+        restarting[source] = false;
+        return source;
+    }
+
+    /// <summary>
+    /// 重新連接的後半，不能拿著 gate 呼叫（design-windows §6：鎖裡不等別的執行緒）：停、開音源會等收音的執行緒，那條執行緒可能正在等 gate
+    /// （OnInterruption → ScheduleRestart）；藍牙裝置開得慢的時候，讀狀態的畫面、Tick 也不會跟著卡住。source 是 BeginRestart 給的。
+    /// 輪到的時候錄音已經停了（Stop 把音源拿走、停掉了）就不再開
+    /// </summary>
+    void RestartSource(int channel, IAudioSource source)
+    {
+        while (true)
         {
-            // 錄音不停：另一個音源照常錄，雙聲道時這段會補靜音；看門狗再試
-            reconnectErrors[channel] = e.Message;
-            Log.Error($"audio source {channel} restart failed: {e.GetType().Name}");
+            var ran = false;
+            string? error = null;
+            lock (sourceGate)
+            {
+                bool current;
+                lock (gate) current = IsRecording && !stopping && sources.GetValueOrDefault(channel) == source;
+                if (current)
+                {
+                    ran = true;
+                    try { source.Restart(); }
+                    catch (Exception e)
+                    {
+                        // 錄音不停：另一個音源照常錄，雙聲道時這段會補靜音；看門狗再試
+                        error = e.Message;
+                        Log.Error($"audio source {channel} restart failed: {e.GetType().Name}");
+                    }
+                }
+            }
+            lock (gate)
+            {
+                var again = restarting.Remove(source, out var more) && more;
+                if (!ran || !IsRecording || stopping || sources.GetValueOrDefault(channel) != source) return;
+                if (error is null)
+                {
+                    reconnectErrors.Remove(channel);
+                    Log.Info($"audio source {channel} restarted");
+                }
+                else reconnectErrors[channel] = error;
+                restartedAt[channel] = DateTime.UtcNow;
+                UpdateDeviceWarning();
+                if (channel == 0) UpdateMicrophone();
+                if (!again) return;
+                restarting[source] = false;
+            }
         }
-        restartedAt[channel] = DateTime.UtcNow;
-        UpdateDeviceWarning();
     }
 
     /// <summary>
     /// 音源超過 3 秒沒送資料：提示並重新連接；重新連接完 5 秒內、等著重新連接時不再重開（R74.1），
     /// 重試的間隔 max(5, 重新連接的節奏)；收到資料後提示消失
     /// </summary>
-    bool Watchdog(RecordingWriter w)
+    bool Watchdog(RecordingWriter w, ref List<(int Channel, IAudioSource Source)>? restartsDue)
     {
         if (simulationEnded) return false;
         var now = DateTime.UtcNow;
         var before = DeviceWarning;
-        var micChanged = false;
         foreach (var channel in sources.Keys.Order().ToList())
         {
             if (w.SecondsSinceSamples(channel) > 3)
@@ -938,13 +995,12 @@ public sealed class Recorder
                     reconnecting[channel] = DateTime.MinValue;
                     UpdateDeviceWarning();
                 }
-                if (pendingRestarts.ContainsKey(channel)) continue;
+                if (pendingRestarts.ContainsKey(channel) || restarting.ContainsKey(sources[channel])) continue;
                 if (restartedAt.TryGetValue(channel, out var done) && now - done < TimeSpan.FromSeconds(5)) continue;
                 var interval = TimeSpan.FromSeconds(Math.Max(5, RestartDelay(RecentRestarts(channel, now))));
                 if (now - reconnecting[channel] < interval) continue;
                 reconnecting[channel] = now;
-                RestartSource(channel);
-                if (channel == 0) micChanged |= UpdateMicrophone();
+                if (BeginRestart(channel) is { } restart) (restartsDue ??= []).Add((channel, restart));
             }
             else if (reconnecting.Remove(channel))
             {
@@ -953,8 +1009,8 @@ public sealed class Recorder
                 UpdateDeviceWarning();
             }
         }
-        micChanged |= RestartIfMicSendsZeros(w, now);
-        return before != DeviceWarning || micChanged;
+        RestartIfMicSendsZeros(w, now, ref restartsDue);
+        return before != DeviceWarning;
     }
 
     /// <summary>
@@ -962,20 +1018,19 @@ public sealed class Recorder
     /// 完全是 0 是裝置那頭斷了但音源沒停、看門狗看不到。收音提醒（R24.3）照舊；還是 0 就至少隔 ZeroRetrySeconds 再試。
     /// 一開始就是 0 的（硬體靜音）、自己暫停麥克風（寫檔那邊不累計無聲的秒數）不重試
     /// </summary>
-    bool RestartIfMicSendsZeros(RecordingWriter w, DateTime now)
+    void RestartIfMicSendsZeros(RecordingWriter w, DateTime now, ref List<(int Channel, IAudioSource Source)>? restartsDue)
     {
-        if (!HasMic || IsPaused || MicPaused || !sources.ContainsKey(0) || !w.HasHeard(0) || w.Silence(0) <= ZeroRestartSeconds)
+        if (!HasMic || IsPaused || MicPaused || !sources.TryGetValue(0, out var mic) || !w.HasHeard(0) || w.Silence(0) <= ZeroRestartSeconds)
         {
             zeroRestartAt = null;
-            return false;
+            return;
         }
-        if (pendingRestarts.ContainsKey(0) || reconnecting.ContainsKey(0)) return false;
+        if (pendingRestarts.ContainsKey(0) || reconnecting.ContainsKey(0) || restarting.ContainsKey(mic)) return;
         var interval = TimeSpan.FromSeconds(Math.Max(ZeroRetrySeconds, RestartDelay(RecentRestarts(0, now))));
-        if (zeroRestartAt is DateTime last && now - last < interval) return false;
+        if (zeroRestartAt is DateTime last && now - last < interval) return;
         zeroRestartAt = now;
         Log.Info($"microphone sent only zeros for {(int)w.Silence(0)} s, reconnecting");
-        RestartSource(0);
-        return UpdateMicrophone();
+        if (BeginRestart(0) is { } restart) (restartsDue ??= []).Add((0, restart));
     }
 
     /// <summary>提示列（M§50.1）：重新連接失敗的原因 ＞ 一直在重新連接（60 秒內 3 次以上）＞ 正在重新連接…</summary>
@@ -1016,6 +1071,7 @@ public sealed class Recorder
         generation++;
         foreach (var p in pendingRestarts.Values) p.Cancel();
         pendingRestarts.Clear();
+        restarting.Clear();
         restarts.Clear();
         restartedAt.Clear();
         zeroRestartAt = null;

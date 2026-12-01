@@ -156,7 +156,8 @@ Mac 改完重跑 `dump-golden`、commit 新的 `shared/golden/`，Windows 的測
 
 ## 6. 錄音
 
-- **鎖裡不等別的執行緒**（2026-12-01，win-v5.5.2 的 CI 在 x64 卡了兩次）：`Recorder.Stop()` 原本拿著 `gate` 停音源、`writer.Finish()`（裡面 `Join` 寫檔執行緒），寫檔執行緒這時如果正把最後一段交給即時逐字稿，逐字稿的事件要拿同一把 `gate`，兩邊互等到永遠。測試的 `FakeLive` 在同一條執行緒上發事件，所以整個測試程序卡死、沒有輸出；真的 app 的逐字稿從自己的執行緒發事件，不會永久卡住，但裝置停得慢時畫面會跟著凍住。現在鎖裡只取出音源和 writer、設 `stopping`，放掉鎖才停音源、關檔，再拿鎖收尾；`Tick`、換語言、重新連接看到 `stopping` 就跳過。`RecorderTests.StopWhileLiveTranscriptIsFedDoesNotDeadlock`（逐字稿每次收音拖 95 毫秒）在舊的程式上整個卡死、修正後 3 秒過。重新連接（`RestartSource`）還是在鎖裡 `Stop`＋`Start`，藍牙裝置慢的時候畫面可能凍幾秒，列在 tasks。
+- **鎖裡不等別的執行緒**（2026-12-01，win-v5.5.2 的 CI 在 x64 卡了兩次）：`Recorder.Stop()` 原本拿著 `gate` 停音源、`writer.Finish()`（裡面 `Join` 寫檔執行緒），寫檔執行緒這時如果正把最後一段交給即時逐字稿，逐字稿的事件要拿同一把 `gate`，兩邊互等到永遠。測試的 `FakeLive` 在同一條執行緒上發事件，所以整個測試程序卡死、沒有輸出；真的 app 的逐字稿從自己的執行緒發事件，不會永久卡住，但裝置停得慢時畫面會跟著凍住。現在鎖裡只取出音源和 writer、設 `stopping`，放掉鎖才停音源、關檔，再拿鎖收尾；`Tick`、換語言、重新連接看到 `stopping` 就跳過。`RecorderTests.StopWhileLiveTranscriptIsFedDoesNotDeadlock`（逐字稿每次收音拖 95 毫秒）在舊的程式上整個卡死、修正後 3 秒過。
+  - 重新連接也一樣（2026-12-01）：原本 `RestartSource` 在鎖裡 `Stop`＋`Start`，音源停的時候要等收音的執行緒，那條執行緒正好回報「裝置變了」（`OnInterruption` → `ScheduleRestart` 要拿 `gate`）就互等；藍牙裝置開得慢時，讀狀態的畫面、每 0.05 秒的 `Tick` 也跟著卡。現在分兩半：`BeginRestart`（鎖裡：算次數、把音源記進 `restarting`）回傳音源，呼叫的人放掉鎖才 `RestartSource`（停、開音源），做完再拿鎖更新提示、正在收音的麥克風。看門狗（`Tick` 的鎖裡）決定要重新連接的先記下，放掉鎖才做。同一個音源正在重新連接時不再同時來一次（`restarting`），中途又有人要（換了麥克風、裝置又變了）就做完再來一次。停音源和重新連接用另一把 `sourceGate` 排隊（都在 `gate` 外面；拿著 `gate` 不能拿 `sourceGate`）：`Stop` 等正在重新連接的做完才停音源，輪到重新連接時錄音已經停了就不再開。`RecorderTests.RestartWhileTheSourceThreadReportsBackDoesNotDeadlock`、`SlowRestartDoesNotHoldTheRecorderLockAndStopWaitsForIt`（舊的程式上一個整個卡死、一個 2 秒失敗）。
 - CI 的測試步驟有上限（步驟 15 分鐘、測試程序 10 分鐘），超過 60 秒的測試會被點名（`--long-running 60 --xunit-diagnostics on`）；`windows.yml` 推 main 也跑（原本只有 `windows` 分支和 PR，實際上只有發布時才跑到 Windows 的測試）。
 
 - **麥克風**：WASAPI 共用模式、事件驅動，用 Console／Multimedia 角色的端點，**不用 Communications**（Windows 會把其他聲音自動降低 80%）。裝置用端點 ID 記在設定。換裝置、拔耳機：NAudio 3.2 起的 `MMDeviceEnumerator.CreateNotificationClient()` 事件（3.0 起 `IMMNotificationClient` 不公開了），收到就重新開（D25）。
@@ -329,7 +330,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - 一直在變的東西（音量條、計時、播放位置）不經過綁定通知整個畫面：音量條用 Composition 的 visual 自己定時讀音量（對應 D40）；計時只更新那一個 TextBlock。
 - 逐字稿列表用 `ListView` 的虛擬化，`ContainerContentChanging` 時才建出那一段的畫面（不用 DataTemplate 和綁定），播放、搜尋時只重畫看得到的幾段。
-- 服務的事件在背景執行緒觸發，`AppHost.Post` 切回 UI 執行緒；資料改了 0.15 秒內合併成一次重讀（`MainState`）。錄音中的變化（計時、即時文字、提示）只更新錄音的畫面，不重讀資料庫；工作的進度每秒更新一次，只改列表每一列的狀態文字、進度條和會議頁狀態列的文字、進度條：會議沒有增減、標題日期資料夾沒變時不重建列表（整個重建會一直閃），狀態列的樣子（狀態、階段、在跑的工作）沒變時不換掉（不然「取消」按鈕每秒被換掉一次）。
+- 服務的事件在背景執行緒觸發，`AppHost.Post` 切回 UI 執行緒；資料改了 0.15 秒內合併成一次重讀（`MainState`），一直有新的變動進來時從第一個算起最多等 0.5 秒（`ReloadDebounce`，原本每個變動都把計時器往後延）。模型的狀態（`ModelStore.Changed`，下載中約每 0.25 秒一次）不在資料庫裡，不重讀：進度往前只重畫側欄底部的進度條（`MainState.ModelProgress`），開始、暫停、裝好、刪掉才重畫整個畫面（「可以重新轉錄」的提示會變）。錄音中的變化（計時、即時文字、提示）只更新錄音的畫面，不重讀資料庫；工作的進度每秒更新一次，只改列表每一列的狀態文字、進度條和會議頁狀態列的文字、進度條：會議沒有增減、標題日期資料夾沒變時不重建列表（整個重建會一直閃），狀態列的樣子（狀態、階段、在跑的工作）沒變時不換掉（不然「取消」按鈕每秒被換掉一次）。
 - 量法同 Mac：DEBUG 的 `metrics` 回報 UI 執行緒最長卡住多久（每 10 毫秒一次的計時器，`metrics reset` 歸零）。T-W10（虛擬機）：2,100 段、2.1 小時的逐字稿只建出看得到的 54 列；一頁一頁捲最長卡 82 ms、一行一行 51 ms、跳著捲 122 ms（Mac 播放跟隨的標準是 85 ms）。播放跟隨要有音效裝置，虛擬機量不到。
 - 錄音中（`record-sim` 1 倍速、即時逐字稿開著）CPU 約一個核心的 31%（虛擬機 4 核；SenseVoice 在程序裡跑，Mac 的 SpeechAnalyzer 在系統的程序裡，不能直接比）。
 
@@ -350,6 +351,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 無障礙名稱（螢幕閱讀器、UI Automation）：只有圖示的按鈕、沒有標題的輸入框和下拉選單、`ListViewItem`（內容是好幾個文字元件時，名稱會是空的或資料的型別名稱）都要設 `AutomationProperties.Name`。新的畫面用虛擬機的 `uia.sh dump` 檢查。
 - 錄音開始時先接好每個聲道的 `OnSamples`，全部接好再 `Start()`：模擬錄音的第二個聲道是第一個的鏡像，第一個一開始就送資料，第二個還沒接上的話開頭那幾段會丟掉、兩個聲道對不齊（CI 的 macOS 機器比較慢時 `RecorderTests` 失敗）。真的錄音（WASAPI）順序沒有差別。
 - `ReleasePointerCapture` 會馬上（同步）觸發 `PointerCaptureLost`：在 `PointerReleased` 裡放掉捕捉之前，先把要用的拖曳狀態記下來（2026-11-17 虛擬機：編輯會議在波形上拖曳選取，`PointerCaptureLost` 先把「拖曳中」清掉，放開時變成點一下）。
+- `ContentDialog` 一律走 `Dialogs.Show`（主視窗、設定視窗、`SheetDialog` 都是）：閘門一個 `XamlRoot` 一個（`ConditionalWeakTable`，視窗關了跟著回收），同一個視窗前一個還開著時排在後面，不同視窗互不擋；直接 `ShowAsync()` 遇到已經開著的會丟 `COMException`。等的時候、開著的時候要拿著那個 `XamlRoot` 的物件（表是照物件比對的）。
+- `async void`、事件裡的 `async` lambda 最外層要接 `Exception`（log 只寫型別，該讓使用者知道的顯示出來）：沒接到的例外不會走 `UnhandledException`，程序直接結束；`await` 之前丟的也一樣。接住之後還要動畫面的用 `Ui.Guard`。
 - 服務要在 UI 執行緒建、在 UI 執行緒關（MediaPlayer、全域快捷鍵）；結束時背景只做停止錄音和工作，`AppHost.Post` 不再更新畫面，回到 UI 執行緒再關播放器和資料庫（錄音中按「結束」曾經卡死）。
 
 ### 11.3 外觀、字型

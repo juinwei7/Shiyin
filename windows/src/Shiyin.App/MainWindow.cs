@@ -161,6 +161,8 @@ public sealed class MainWindow : Window
         };
         State.Changed += Refresh;
         State.RecorderChanged += () => { BuildToolbar(); detailView.UpdateRecording(); };
+        // 模型下載的進度只重畫側欄底部（同更新下載的進度）
+        State.ModelProgress += BuildFooter;
         // 主視窗是不是前景（R42.1：在前景時收音提醒不送通知，只有畫面和系統匣的提示）
         Activated += (_, e) =>
         {
@@ -354,9 +356,14 @@ public sealed class MainWindow : Window
         root.DragLeave += (_, _) => ClearDropTargets();
         root.Drop += async (_, e) =>
         {
-            if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
-            var items = await e.DataView.GetStorageItemsAsync();
-            RequestImport(items.OfType<StorageFile>().Select(f => f.Path).ToList());
+            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app（拿不到拖進來的檔案時 GetStorageItemsAsync 會丟 COMException）
+            try
+            {
+                if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+                var items = await e.DataView.GetStorageItemsAsync();
+                RequestImport(items.OfType<StorageFile>().Select(f => f.Path).ToList());
+            }
+            catch (Exception ex) { Log.Error($"drop failed: {ex.GetType().Name} 0x{ex.HResult:X8}"); }
         };
 
         // 鍵盤快捷鍵（同 Mac 的選單，⌘ 換成 Ctrl）。掛在整個視窗上，所以不顯示 WinUI 的快捷鍵提示：
@@ -1208,32 +1215,37 @@ public sealed class MainWindow : Window
         item.DragLeave += (_, _) => ShowDropRow(item, drop, null);
         item.Drop += async (_, e) =>
         {
-            var kind = RowDropKind(e, item, drop);
-            ClearDropTargets();
-            if (kind is null) return;
-            e.Handled = true;
-            switch (kind)
+            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app
+            try
             {
-                case DropKind.Before or DropKind.After when DraggingItem(e) is { } key:
-                    EndDrag();
-                    RememberScroll();
-                    if (!SidebarDrag.Move(host.Settings, SidebarKeys(), key, drop.Key, kind == DropKind.Before)) pendingScroll = null;
-                    break;
-                case DropKind.Into when DraggingMeetings(e) is { } ids:
-                    EndDrag();
-                    drop.Meetings?.Invoke(ids);
-                    break;
-                case DropKind.Files:
+                var kind = RowDropKind(e, item, drop);
+                ClearDropTargets();
+                if (kind is null) return;
+                e.Handled = true;
+                switch (kind)
                 {
-                    var deferral = e.GetDeferral();
-                    List<string> paths;
-                    try { paths = (await e.DataView.GetStorageItemsAsync()).OfType<StorageFile>().Select(f => f.Path).ToList(); }
-                    catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { paths = []; }
-                    finally { deferral.Complete(); }
-                    if (paths.Count > 0) Ui.Guard(() => drop.Files?.Invoke(paths));
-                    break;
+                    case DropKind.Before or DropKind.After when DraggingItem(e) is { } key:
+                        EndDrag();
+                        RememberScroll();
+                        if (!SidebarDrag.Move(host.Settings, SidebarKeys(), key, drop.Key, kind == DropKind.Before)) pendingScroll = null;
+                        break;
+                    case DropKind.Into when DraggingMeetings(e) is { } ids:
+                        EndDrag();
+                        drop.Meetings?.Invoke(ids);
+                        break;
+                    case DropKind.Files:
+                    {
+                        var deferral = e.GetDeferral();
+                        List<string> paths;
+                        try { paths = (await e.DataView.GetStorageItemsAsync()).OfType<StorageFile>().Select(f => f.Path).ToList(); }
+                        catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { paths = []; }
+                        finally { deferral.Complete(); }
+                        if (paths.Count > 0) Ui.Guard(() => drop.Files?.Invoke(paths));
+                        break;
+                    }
                 }
             }
+            catch (Exception ex) { Log.Error($"sidebar drop failed: {ex.GetType().Name} 0x{ex.HResult:X8}"); }
         };
     }
 
@@ -1531,8 +1543,13 @@ public sealed class MainWindow : Window
     /// <summary>點了分享的通知（R125.5）：重新查一次，選到那一場</summary>
     public async void ShowShared(string id)
     {
-        await host.Controller.RefreshSharedWithMe(notify: false);
-        if (host.Controller.SharedWithMe.Any(i => i.Id == id)) State.SelectShared(id);
+        // async void：沒接到的例外會直接結束 app。查不到就是不選，不另外顯示錯誤（同回到前景時的查詢）
+        try
+        {
+            await host.Controller.RefreshSharedWithMe(notify: false);
+            if (host.Controller.SharedWithMe.Any(i => i.Id == id)) State.SelectShared(id);
+        }
+        catch (Exception e) { Log.Error($"show shared failed: {e.GetType().Name}"); }
     }
 
     /// <summary>「匯入」「再匯入一次」（R125.5）：之前匯入的那份還在時先問取代或另存</summary>
@@ -2601,26 +2618,36 @@ public sealed class MainWindow : Window
     /// </summary>
     async void ShowRecorderAlerts()
     {
-        var r = host.Recorder;
-        if (recorderAlertOpen || XamlRoot is null) return;
-        if (r.PermissionDenied)
+        // async void：沒接到的例外會直接結束 app（對話框開不起來時 ShowAsync 會丟 COMException）；recorderAlertOpen 要放掉，不然之後的提醒都不出現
+        var opened = false;
+        try
         {
-            r.PermissionDenied = false;
-            recorderAlertOpen = true;
-            if (await Dialogs.Confirm(this, L.T("拾音沒有麥克風權限"),
-                    L.T("請到「設定 → 隱私權與安全性 → 麥克風」打開「麥克風存取」和「讓傳統型應用程式存取您的麥克風」，再重新開始錄音。"), L.T("打開設定")))
-                Platform.Shell.OpenMicrophoneSettings();
-            recorderAlertOpen = false;
+            var r = host.Recorder;
+            if (recorderAlertOpen || XamlRoot is null) return;
+            if (r.PermissionDenied)
+            {
+                r.PermissionDenied = false;
+                recorderAlertOpen = opened = true;
+                if (await Dialogs.Confirm(this, L.T("拾音沒有麥克風權限"),
+                        L.T("請到「設定 → 隱私權與安全性 → 麥克風」打開「麥克風存取」和「讓傳統型應用程式存取您的麥克風」，再重新開始錄音。"), L.T("打開設定")))
+                    Platform.Shell.OpenMicrophoneSettings();
+                recorderAlertOpen = opened = false;
+            }
+            else if (r.FailureMessage is { } message)
+            {
+                r.FailureMessage = null;
+                recorderAlertOpen = opened = true;
+                await Dialogs.Alert(this, L.T("錄音的提醒"), message);
+                recorderAlertOpen = opened = false;
+            }
+            else return;
+            ShowRecorderAlerts();
         }
-        else if (r.FailureMessage is { } message)
+        catch (Exception e)
         {
-            r.FailureMessage = null;
-            recorderAlertOpen = true;
-            await Dialogs.Alert(this, L.T("錄音的提醒"), message);
-            recorderAlertOpen = false;
+            if (opened) recorderAlertOpen = false;
+            Log.Error($"recorder alert failed: {e.GetType().Name} 0x{e.HResult:X8}");
         }
-        else return;
-        ShowRecorderAlerts();
     }
 
     /// <summary>WinRT 的例外會把同一句錯誤描述再接在訊息後面一次：重複的行只留一行</summary>

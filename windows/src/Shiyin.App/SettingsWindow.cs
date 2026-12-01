@@ -349,23 +349,32 @@ public sealed class SettingsWindow : Window
             login.Visibility = Visibility.Collapsed;
             async void Check(bool userInitiated)
             {
-                if (userInitiated) host.Locator.ClearCache();
-                if (host.Tools.Find(cliName) is null)
+                // async void：沒接到的例外會直接結束 app。查不出來就照「看不出登入狀態」顯示
+                try
                 {
-                    status.Text = provider == LLMProvider.Codex ? L.T("這台電腦沒有安裝 codex：沒有在用 Codex 的話，請改選 API")
-                        : provider == LLMProvider.Antigravity ? L.T("這台電腦沒有安裝 agy：沒有在用 Antigravity 的話，請改選 API")
-                        : claudeHint ? L.T("這台電腦沒有安裝 Claude Code（命令列版），安裝方法在下面")
-                        : L.T("這台電腦沒有安裝 claude：沒有在用 Claude Code 的話，請改選 API");
-                    if (userInitiated) Show();
-                    return;
+                    if (userInitiated) host.Locator.ClearCache();
+                    if (host.Tools.Find(cliName) is null)
+                    {
+                        status.Text = provider == LLMProvider.Codex ? L.T("這台電腦沒有安裝 codex：沒有在用 Codex 的話，請改選 API")
+                            : provider == LLMProvider.Antigravity ? L.T("這台電腦沒有安裝 agy：沒有在用 Antigravity 的話，請改選 API")
+                            : claudeHint ? L.T("這台電腦沒有安裝 Claude Code（命令列版），安裝方法在下面")
+                            : L.T("這台電腦沒有安裝 claude：沒有在用 Claude Code 的話，請改選 API");
+                        if (userInitiated) Show();
+                        return;
+                    }
+                    var result = await CliLogin.Refresh(provider);
+                    if (S.Provider != provider) return;   // 查的時候換了整理工具
+                    // 使用者按了「重新檢查」、查到已登入就測一次（R45.3）；打開設定頁時的自動檢查不測（不花額度）
+                    if (userInitiated && result is { LoggedIn: true }) { autoTest = true; Show(); return; }
+                    status.Text = result is null ? L.T("已安裝，看不出登入狀態") : result.LoggedIn ? L.F("已登入 %@", result.Detail) : L.T("沒有登入");
+                    status.Foreground = result is null ? Ui.Secondary : result.LoggedIn ? Ui.Celadon : Ui.Danger;
+                    login.Visibility = result is { LoggedIn: false } ? Visibility.Visible : Visibility.Collapsed;
                 }
-                var result = await CliLogin.Refresh(provider);
-                if (S.Provider != provider) return;   // 查的時候換了整理工具
-                // 使用者按了「重新檢查」、查到已登入就測一次（R45.3）；打開設定頁時的自動檢查不測（不花額度）
-                if (userInitiated && result is { LoggedIn: true }) { autoTest = true; Show(); return; }
-                status.Text = result is null ? L.T("已安裝，看不出登入狀態") : result.LoggedIn ? L.F("已登入 %@", result.Detail) : L.T("沒有登入");
-                status.Foreground = result is null ? Ui.Secondary : result.LoggedIn ? Ui.Celadon : Ui.Danger;
-                login.Visibility = result is { LoggedIn: false } ? Visibility.Visible : Visibility.Collapsed;
+                catch (Exception e)
+                {
+                    Log.Error($"cli login check failed: {e.GetType().Name}");
+                    Ui.Guard(() => status.Text = L.T("已安裝，看不出登入狀態"));
+                }
             }
             Check(false);
             column.Children.Add(Ui.Row(8, Ui.Text(L.T("狀態"), 13), status, login, Ui.IconButton(Symbol.Refresh, L.T("重新檢查登入狀態"), () => Check(true))));
@@ -451,10 +460,20 @@ public sealed class SettingsWindow : Window
                 pick.Flyout = menu;
                 menu.Opening += async (_, _) =>
                 {
-                    var models = await host.Llm.ListModels(provider, CancellationToken.None);
-                    menu.Items.Clear();
-                    if (models.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = L.T("取得不到模型清單，可以直接輸入模型名稱。"), IsEnabled = false });
-                    foreach (var name in models) menu.Items.Add(Ui.Item(name, () => model.Text = name));
+                    // 事件裡的 async 同 async void：沒接到的例外會直接結束 app。拿不到就照「取得不到模型清單」顯示
+                    List<string> models;
+                    try { models = await host.Llm.ListModels(provider, CancellationToken.None); }
+                    catch (Exception e)
+                    {
+                        Log.Error($"list models failed: {e.GetType().Name}");
+                        models = [];
+                    }
+                    Ui.Guard(() =>
+                    {
+                        menu.Items.Clear();
+                        if (models.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = L.T("取得不到模型清單，可以直接輸入模型名稱。"), IsEnabled = false });
+                        foreach (var name in models) menu.Items.Add(Ui.Item(name, () => model.Text = name));
+                    });
                 };
                 column.Children.Add(Ui.Bar(null, model, pick));
             }
@@ -467,21 +486,27 @@ public sealed class SettingsWindow : Window
             var test = Ui.Button(L.T("測試整理工具"), () => { });
             async void RunTest()
             {
-                test.IsEnabled = false;
-                test.Content = L.T("測試中…");
+                // async void：沒接到的例外會直接結束 app，沒預期的也當成測試失敗顯示（log 只寫型別），按鈕要恢復
                 try
                 {
-                    var seconds = await SummarizerSetup.Test(host, provider, S.Model);
-                    result.Text = L.F("可以使用（%lld 秒）", seconds);
-                    result.Foreground = Ui.Celadon;
+                    test.IsEnabled = false;
+                    test.Content = L.T("測試中…");
+                    try
+                    {
+                        var seconds = await SummarizerSetup.Test(host, provider, S.Model);
+                        result.Text = L.F("可以使用（%lld 秒）", seconds);
+                        result.Foreground = Ui.Celadon;
+                    }
+                    catch (Exception e)
+                    {
+                        if (!SummarizerSetup.IsTestFailure(e)) Log.Error($"summarizer test failed: {e.GetType().Name}");
+                        result.Text = e.Message;
+                        result.Foreground = Ui.Danger;
+                    }
+                    test.IsEnabled = true;
+                    test.Content = L.T("測試整理工具");
                 }
-                catch (Exception e) when (SummarizerSetup.IsTestFailure(e))
-                {
-                    result.Text = e.Message;
-                    result.Foreground = Ui.Danger;
-                }
-                test.IsEnabled = true;
-                test.Content = L.T("測試整理工具");
+                catch (Exception e) { Log.Error($"summarizer test failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
             }
             test.Click += (_, _) => RunTest();
             column.Children.Add(Ui.Row(10, test, result));
@@ -516,7 +541,14 @@ public sealed class SettingsWindow : Window
         slot.Children.Add(Note(L.T("模型和 API key 由公司在伺服器的後台設定。")));
         async void Load()
         {
-            var models = await host.Llm.EnterpriseModels(CancellationToken.None);
+            // async void：沒接到的例外會直接結束 app。拿不到就照「公司的預設」顯示
+            List<EnterpriseModel>? models = null;
+            try { models = await host.Llm.EnterpriseModels(CancellationToken.None); }
+            catch (Exception e) { Log.Error($"enterprise models failed: {e.GetType().Name}"); }
+            Ui.Guard(() => Fill(models));
+        }
+        void Fill(List<EnterpriseModel>? models)
+        {
             if (S.Provider != LLMProvider.Enterprise) return;
             slot.Children.RemoveAt(0);
             FrameworkElement row;
@@ -774,12 +806,17 @@ public sealed class SettingsWindow : Window
         deleteAll.IsEnabled = people.Count > 0;
         deleteAll.Click += async (_, _) =>
         {
-            var dialog = new ContentDialog
+            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app
+            try
             {
-                XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("刪除所有認識的人的聲音特徵？")), Content = L.T("已經帶入的名字會留著，之後的會議不會再自動帶入。"),
-                PrimaryButtonText = L.T("全部刪除"), CloseButtonText = L.T("取消"),
-            };
-            if (await Ui.InterfaceLanguage(dialog).ShowAsync() == ContentDialogResult.Primary) { host.Controller.DeleteAllPeople(); Show(); }
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("刪除所有認識的人的聲音特徵？")), Content = L.T("已經帶入的名字會留著，之後的會議不會再自動帶入。"),
+                    PrimaryButtonText = L.T("全部刪除"), CloseButtonText = L.T("取消"),
+                };
+                if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) { host.Controller.DeleteAllPeople(); Show(); }
+            }
+            catch (Exception e) { Log.Error($"delete people dialog failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
         };
         column.Children.Add(Ui.Bar(Ui.Text(L.T("認識的人"), 15, bold: true), null, deleteAll));
         if (people.Count == 0) column.Children.Add(Ui.Text(L.T("還沒有認識的人。在逐字稿點「說話者 1」改成名字，拾音就會記住這個人。"), 13, color: Ui.Secondary));
@@ -800,7 +837,7 @@ public sealed class SettingsWindow : Window
                         XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("重新命名")), Content = box, PrimaryButtonText = L.T("儲存"), CloseButtonText = L.T("取消"),
                         DefaultButton = ContentDialogButton.Primary,
                     };
-                    if (await Ui.InterfaceLanguage(dialog).ShowAsync() == ContentDialogResult.Primary && box.Text.Trim().Length > 0) { host.Controller.RenamePerson(person.Id, box.Text.Trim()); Show(); }
+                    if (await Dialogs.Show(dialog) == ContentDialogResult.Primary && box.Text.Trim().Length > 0) { host.Controller.RenamePerson(person.Id, box.Text.Trim()); Show(); }
                 }
                 finally { confirmingPerson = false; }
             }
@@ -816,7 +853,7 @@ public sealed class SettingsWindow : Window
                         Content = Ui.Text(L.T("會從「人物」拿掉，也會刪掉他的聲音特徵。會議裡已經帶入的名字會留著，之後的會議不會再自動認出他。")),
                         PrimaryButtonText = L.T("移除"), CloseButtonText = L.T("取消"), DefaultButton = ContentDialogButton.Close,
                     };
-                    if (await Ui.InterfaceLanguage(dialog).ShowAsync() == ContentDialogResult.Primary) { host.Controller.DeletePerson(person.Id); Show(); }
+                    if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) { host.Controller.DeletePerson(person.Id); Show(); }
                 }
                 finally { confirmingPerson = false; }
             }
@@ -900,39 +937,53 @@ public sealed class SettingsWindow : Window
         timer.Start();
         dialog.PrimaryButtonClick += async (_, e) =>
         {
-            e.Cancel = true;
-            if (dialog.PrimaryButtonText != L.T("完成"))
+            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app；deferral 要放掉，不然對話框關不掉
+            ContentDialogButtonClickDeferral? deferral = null;
+            try
             {
-                warning.Text = "";
-                try { enrollment.Start(); }
-                catch (Exception ex) when (ex is CaptureException or System.Runtime.InteropServices.COMException)
+                e.Cancel = true;
+                if (dialog.PrimaryButtonText != L.T("完成"))
                 {
-                    warning.Text = L.F("沒辦法開始錄音：%@", ex.Message);
+                    warning.Text = "";
+                    try { enrollment.Start(); }
+                    catch (Exception ex) when (ex is CaptureException or System.Runtime.InteropServices.COMException)
+                    {
+                        warning.Text = L.F("沒辦法開始錄音：%@", ex.Message);
+                        return;
+                    }
+                    dialog.PrimaryButtonText = L.T("完成");
+                    dialog.IsPrimaryButtonEnabled = false;
                     return;
                 }
-                dialog.PrimaryButtonText = L.T("完成");
+                deferral = e.GetDeferral();
+                var samples = enrollment.Stop();
+                computing = true;
                 dialog.IsPrimaryButtonEnabled = false;
-                return;
+                status.Text = L.T("正在算聲音特徵…第一次要先下載說話者辨識的模型");
+                var error = await host.Controller.EnrollVoice(nameBox.Text.Trim(), samples);
+                computing = false;
+                deferral.Complete();
+                deferral = null;
+                if (error is null)
+                {
+                    dialog.Hide();
+                    App.Current.Notice(L.F("已記住你的聲音：之後的會議聽到像你的聲音，會帶入「%@」或在待確認問你", nameBox.Text.Trim()));
+                    return;
+                }
+                warning.Text = error;
+                dialog.PrimaryButtonText = L.T("重新開始");
+                dialog.IsPrimaryButtonEnabled = true;
             }
-            var deferral = e.GetDeferral();
-            var samples = enrollment.Stop();
-            computing = true;
-            dialog.IsPrimaryButtonEnabled = false;
-            status.Text = L.T("正在算聲音特徵…第一次要先下載說話者辨識的模型");
-            var error = await host.Controller.EnrollVoice(nameBox.Text.Trim(), samples);
-            computing = false;
-            deferral.Complete();
-            if (error is null)
+            catch (Exception ex)
             {
-                dialog.Hide();
-                App.Current.Notice(L.F("已記住你的聲音：之後的會議聽到像你的聲音，會帶入「%@」或在待確認問你", nameBox.Text.Trim()));
-                return;
+                Log.Error($"my voice failed: {ex.GetType().Name} 0x{ex.HResult:X8}");
+                computing = false;
+                Ui.Guard(() => deferral?.Complete());
             }
-            warning.Text = error;
-            dialog.PrimaryButtonText = L.T("重新開始");
-            dialog.IsPrimaryButtonEnabled = true;
         };
-        await Ui.InterfaceLanguage(dialog).ShowAsync();
+        // 對話框開不起來（視窗正在關）也要收掉計時器、停掉麥克風
+        try { await Dialogs.Show(dialog); }
+        catch (Exception e) { Log.Error($"my voice dialog failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
         timer.Stop();
         enrollment.Stop();
         Show();
@@ -1196,12 +1247,17 @@ public sealed class SettingsWindow : Window
         if (disabled) ToolTipService.SetToolTip(button, reason ?? L.T("正在轉錄，完成後才能刪除模型"));
         button.Click += async (_, _) =>
         {
-            var dialog = new ContentDialog
+            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app
+            try
             {
-                XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.F("刪除「%@」？", name)), Content = L.T("之後要用的時候需要重新下載。"),
-                PrimaryButtonText = L.T("刪除"), CloseButtonText = L.T("取消"),
-            };
-            if (await Ui.InterfaceLanguage(dialog).ShowAsync() == ContentDialogResult.Primary) { host.Models.Delete(model); Show(); }
+                var dialog = new ContentDialog
+                {
+                    XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.F("刪除「%@」？", name)), Content = L.T("之後要用的時候需要重新下載。"),
+                    PrimaryButtonText = L.T("刪除"), CloseButtonText = L.T("取消"),
+                };
+                if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) { host.Models.Delete(model); Show(); }
+            }
+            catch (Exception e) { Log.Error($"delete model dialog failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
         };
         return button;
     }
@@ -1275,12 +1331,21 @@ public sealed class SettingsWindow : Window
             button.IsEnabled = available;
             button.Click += async (_, _) =>
             {
-                button.IsEnabled = false;
-                result.Text = "";
-                var outcome = await action();
-                result.Text = outcome.Message;
-                result.Foreground = outcome.Ok ? Ui.Secondary : Ui.Danger;
-                button.IsEnabled = true;
+                // 事件裡的 async 同 async void：沒接到的例外會直接結束 app；按鈕要恢復
+                try
+                {
+                    button.IsEnabled = false;
+                    result.Text = "";
+                    var outcome = await action();
+                    result.Text = outcome.Message;
+                    result.Foreground = outcome.Ok ? Ui.Secondary : Ui.Danger;
+                }
+                catch (Exception e)
+                {
+                    Log.Error($"mcp setup failed: {e.GetType().Name}");
+                    Ui.Guard(() => { result.Text = e.Message; result.Foreground = Ui.Danger; });
+                }
+                Ui.Guard(() => button.IsEnabled = true);
             };
             return button;
         }
@@ -1382,7 +1447,7 @@ public sealed class SettingsWindow : Window
             Content = Ui.Text(detail, 14), PrimaryButtonText = L.T("加入"), CloseButtonText = L.T("取消"), DefaultButton = ContentDialogButton.Primary,
         };
         ContentDialogResult answer;
-        try { answer = await Ui.InterfaceLanguage(dialog).ShowAsync(); }
+        try { answer = await Dialogs.Show(dialog); }
         catch (Exception e) { Log.Error($"join dialog failed: {e.GetType().Name}"); return; }
         if (answer != ContentDialogResult.Primary) return;
         try
@@ -1409,12 +1474,18 @@ public sealed class SettingsWindow : Window
             XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(title), Content = Ui.Text(text, 14),
             CloseButtonText = L.T("好"), DefaultButton = ContentDialogButton.Close,
         };
-        try { await Ui.InterfaceLanguage(dialog).ShowAsync(); }
+        try { await Dialogs.Show(dialog); }
         catch (Exception e) { Log.Error($"message dialog failed: {e.GetType().Name}"); }
     }
 
     /// <summary>「匿名使用統計」的「詳細…」（M§30.5、R40.4）：開關、說明、重設匿名 ID。不顯示送出的 JSON（使用者決定）</summary>
     async void ShowUsageStats()
+    {
+        try { await UsageStatsDialog(); }
+        catch (Exception e) { Log.Error($"usage dialog failed: {e.GetType().Name}"); }
+    }
+
+    async Task UsageStatsDialog()
     {
         var usage = host.Usage;
         var toggle = Ui.Toggle(L.T("分享匿名使用統計"), usage.IsEnabled, on =>
@@ -1432,7 +1503,6 @@ public sealed class SettingsWindow : Window
                 Ui.Row(10, Ui.Button(L.T("重設匿名 ID"), () => { usage.ResetInstallId(); reset.Text = L.T("已重設匿名 ID"); }), reset)),
             CloseButtonText = L.T("完成"), DefaultButton = ContentDialogButton.Close,
         };
-        try { await Ui.InterfaceLanguage(dialog).ShowAsync(); }
-        catch (Exception e) { Log.Error($"usage dialog failed: {e.GetType().Name}"); }
+        await Dialogs.Show(dialog);
     }
 }

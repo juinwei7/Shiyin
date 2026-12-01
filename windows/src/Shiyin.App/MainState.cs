@@ -7,13 +7,17 @@ namespace Shiyin.App;
 
 /// <summary>
 /// 主視窗的狀態（同 Mac 的 AppModel 裡畫面的部分）：選的會議、分頁、篩選、搜尋。
-/// 資料改了（服務的事件）先記下，0.15 秒內合併成一次重讀，免得工作進度一直更新時畫面每次都整個重畫（M§21.12）
+/// 資料改了（服務的事件）先記下，0.15 秒內合併成一次重讀，免得工作進度一直更新時畫面每次都整個重畫（M§21.12）；
+/// 一直有新的變動進來時最多等 0.5 秒（ReloadDebounce），不會一直往後延
 /// </summary>
 public sealed class MainState
 {
     readonly AppHost host;
     readonly DispatcherQueueTimer coalesce;
+    readonly ReloadDebounce debounce = new();
     bool listDirty, detailDirty;
+    /// <summary>每個模型上次看到的狀態：只是下載進度往前就不重畫整個畫面</summary>
+    readonly Dictionary<ModelStore.Model, ModelStore.State> modelStates = [];
 
     public List<MeetingRow> Meetings { get; private set; } = [];
     public List<MeetingRow> Trash { get; private set; } = [];
@@ -68,6 +72,8 @@ public sealed class MainState
     public event Action? Changed;
     /// <summary>錄音的狀態變了（在 UI 執行緒）：只更新錄音的畫面和工具列</summary>
     public event Action? RecorderChanged;
+    /// <summary>模型下載的進度往前了（在 UI 執行緒）：只重畫側欄底部的進度條</summary>
+    public event Action? ModelProgress;
 
     public MainState(AppHost host)
     {
@@ -77,7 +83,15 @@ public sealed class MainState
         coalesce.IsRepeating = false;
         coalesce.Tick += (_, _) => Ui.Guard(Flush);
         host.Controller.Changed += id => host.Post(() => MarkDirty(id));
-        host.Models.Changed += _ => host.Post(() => MarkDirty(null));
+        // 模型的狀態不在資料庫裡，不重讀（原本每個下載進度都整份重讀、重建會議頁）。主視窗跟著變的只有側欄底部的下載進度、
+        // 「可以重新轉錄」的提示（CanUpgradeTranscript）：進度往前（約每 0.25 秒一次）只重畫側欄底部，其他的變化合併成一次重畫
+        host.Models.Changed += model => host.Post(() =>
+        {
+            var state = host.Models.StateOf(model);
+            var progressOnly = ModelStore.IsProgressOnly(modelStates.GetValueOrDefault(model), state);
+            modelStates[model] = state;
+            if (progressOnly) ModelProgress?.Invoke(); else Schedule();
+        });
         // 錄音中的狀態（計時、即時文字、音量提示）變得很頻繁：只通知錄音的畫面，不重讀資料庫（M§25）
         host.Recorder.Changed += () => host.Post(() => RecorderChanged?.Invoke());
         host.Runner.AudioReplaced += id => host.Post(() =>
@@ -122,12 +136,20 @@ public sealed class MainState
     {
         listDirty = true;
         if (meetingId is null || meetingId == Selection) detailDirty = true;
+        Schedule();
+    }
+
+    /// <summary>0.15 秒內沒有新的變動就 Flush（沒有要重讀的就只重畫）；一直有新的進來時，從第一個算起最多等 0.5 秒</summary>
+    void Schedule()
+    {
+        if (!debounce.Extend(Environment.TickCount64)) return;
         coalesce.Stop();
         coalesce.Start();
     }
 
     void Flush()
     {
+        debounce.Flushed();
         if (listDirty) LoadLists();
         if (detailDirty) ReloadDetail();
         listDirty = detailDirty = false;

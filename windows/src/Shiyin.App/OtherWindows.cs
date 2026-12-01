@@ -619,26 +619,32 @@ public static class OtherWindows
         }
         async void Submit()
         {
-            var question = input.Text.Trim();
-            if (question.Length == 0 || asking is not null || host.Ask.UnavailableReason is not null) return;
-            input.Text = "";
-            asking = new CancellationTokenSource();
-            phase = new AskPhase.Keywords();
-            Render();
-            var token = asking.Token;
-            void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (asking is not null && !token.IsCancellationRequested) { phase = p; Ui.Guard(Render); } });
-            try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, token, Report)); }
-            catch (OperationCanceledException) { }
-            catch (Exception e) when (e is LLMException or HttpRequestException or IOException or TimeoutException)
+            // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
+            try
             {
-                if (!asking.IsCancellationRequested) main.ShowError(e.Message);
-            }
-            finally
-            {
-                asking = null;
-                phase = null;
+                var question = input.Text.Trim();
+                if (question.Length == 0 || asking is not null || host.Ask.UnavailableReason is not null) return;
+                input.Text = "";
+                var source = asking = new CancellationTokenSource();
+                phase = new AskPhase.Keywords();
                 Render();
+                var token = source.Token;
+                void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (asking is not null && !token.IsCancellationRequested) { phase = p; Ui.Guard(Render); } });
+                try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, token, Report)); }
+                catch (OperationCanceledException) { }
+                catch (Exception e)
+                {
+                    if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"ask all failed: {e.GetType().Name}");
+                    if (!source.IsCancellationRequested) main.ShowError(e.Message);
+                }
+                finally
+                {
+                    asking = null;
+                    phase = null;
+                    Render();
+                }
             }
+            catch (Exception e) { Log.Error($"ask all failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
         }
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);

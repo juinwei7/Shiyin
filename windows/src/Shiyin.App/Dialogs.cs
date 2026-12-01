@@ -103,15 +103,31 @@ public static partial class Dialogs
         return list;
     }
 
-    /// <summary>同時只能開一個 ContentDialog：前一個還開著時等它關掉</summary>
-    static readonly SemaphoreSlim Gate = new(1, 1);
+    /// <summary>
+    /// 同一個視窗（XamlRoot）同時只能開一個 ContentDialog：前一個還開著時等它關掉。閘門一個視窗一個，不同視窗的對話框互不擋
+    /// （設定視窗的確認不用等主視窗的匯出關掉）。用弱參照的表：視窗關了、XamlRoot 被回收時閘門跟著消失，不會把視窗留住
+    /// </summary>
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<XamlRoot, SemaphoreSlim> Gates = new();
+    /// <summary>還沒給 XamlRoot 的對話框（ShowAsync 自己會丟例外）共用這一個</summary>
+    static readonly SemaphoreSlim NoRootGate = new(1, 1);
 
     internal static async Task<ContentDialogResult> Show(ContentDialog dialog)
     {
-        await Gate.WaitAsync();
-        Ui.InterfaceLanguage(dialog);
-        try { return await dialog.ShowAsync(); }
-        finally { Gate.Release(); }
+        // root 一路拿到最後：表是照物件比對的，等的時候、開著的時候這個 XamlRoot 的包裝物件不能被回收（回收後再拿到的是新的物件、新的閘門，
+        // 同一個視窗就會同時開兩個）
+        var root = dialog.XamlRoot;
+        var gate = root is null ? NoRootGate : Gates.GetValue(root, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync();
+        try
+        {
+            Ui.InterfaceLanguage(dialog);
+            return await dialog.ShowAsync();
+        }
+        finally
+        {
+            gate.Release();
+            GC.KeepAlive(root);
+        }
     }
 
     /// <summary>「大約幾個人」的選項：自動判斷、2～12 人</summary>

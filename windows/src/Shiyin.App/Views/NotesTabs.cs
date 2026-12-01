@@ -950,25 +950,31 @@ public sealed class AskTab
 
     async void Submit()
     {
-        var question = input.Text.Trim();
-        if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
-        var id = detail.Meeting.Id!.Value;
-        input.Text = "";
-        asking = new CancellationTokenSource();
-        askingMeeting = id;
-        window.Refresh();
-        try { await Task.Run(() => host.Ask.AskMeeting(id, question, asking.Token)); }
-        catch (OperationCanceledException) { }
-        catch (Exception e) when (e is LLMException or HttpRequestException or IOException or TimeoutException)
+        // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
+        try
         {
-            if (!asking.IsCancellationRequested) window.ShowError(e.Message);
-        }
-        finally
-        {
-            asking = null;
-            askingMeeting = null;
+            var question = input.Text.Trim();
+            if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
+            var id = detail.Meeting.Id!.Value;
+            input.Text = "";
+            var source = asking = new CancellationTokenSource();
+            askingMeeting = id;
             window.Refresh();
+            try { await Task.Run(() => host.Ask.AskMeeting(id, question, source.Token)); }
+            catch (OperationCanceledException) { }
+            catch (Exception e)
+            {
+                if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"ask failed: {e.GetType().Name}");
+                if (!source.IsCancellationRequested) window.ShowError(e.Message);
+            }
+            finally
+            {
+                asking = null;
+                askingMeeting = null;
+                window.Refresh();
+            }
         }
+        catch (Exception e) { Log.Error($"ask failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
     }
 
     /// <summary>提問的輸入列（單場和所有會議共用）</summary>

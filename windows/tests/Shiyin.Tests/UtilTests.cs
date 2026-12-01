@@ -27,6 +27,38 @@ public class UtilTests
         Assert.Equal(3, settings.TextSize);
     }
 
+    /// <summary>主視窗合併重讀（MainState）：安靜 0.15 秒才重讀；一直有新的變動進來時，從第一個算起最多等 0.5 秒</summary>
+    [Fact]
+    public void ReloadDebounceHasAMaximumWait()
+    {
+        var debounce = new Shiyin.Services.ReloadDebounce(quietMs: 150, maxWaitMs: 500);
+        // 每 100 毫秒一個變動（比 quiet 密）：計時器最後一次重新開始是在第 300 毫秒，到的時間（450）不超過 500
+        var restarts = Enumerable.Range(0, 20).Select(i => i * 100L).Where(debounce.Extend).ToList();
+        Assert.Equal([0, 100, 200, 300], restarts);
+        Assert.True(restarts[^1] + 150 <= 500);
+        // 重讀之後重新算
+        debounce.Flushed();
+        Assert.True(debounce.Extend(5000));
+        Assert.True(debounce.Extend(5350));
+        Assert.False(debounce.Extend(5351));
+        // 只有一個變動：照 quiet
+        debounce.Flushed();
+        Assert.True(debounce.Extend(9000));
+    }
+
+    /// <summary>模型下載的進度往前只重畫側欄底部；開始、暫停、裝好、刪掉才重畫整個畫面（都不重讀資料庫）</summary>
+    [Fact]
+    public void ModelProgressIsNotAFullChange()
+    {
+        var downloading = new Shiyin.Services.ModelStore.State.Downloading(10, 100);
+        Assert.True(Shiyin.Services.ModelStore.IsProgressOnly(downloading, new Shiyin.Services.ModelStore.State.Downloading(20, 100)));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(null, downloading));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(new Shiyin.Services.ModelStore.State.Missing(), downloading));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(downloading, new Shiyin.Services.ModelStore.State.Paused(20, 100)));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(downloading, new Shiyin.Services.ModelStore.State.Verifying()));
+        Assert.False(Shiyin.Services.ModelStore.IsProgressOnly(new Shiyin.Services.ModelStore.State.Verifying(), new Shiyin.Services.ModelStore.State.Installed()));
+    }
+
     /// <summary>雙聲道的錄音混在一起（R73、M§49.1）：(L + R) × 0.7071、截在 ±1；其他聲道數取平均</summary>
     [Fact]
     public void ChannelMixSumsStereo()
