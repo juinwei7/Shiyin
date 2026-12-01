@@ -4119,9 +4119,9 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 
 ### 112.1 帳號、憑證、金鑰
 
-- 個人的 Apple 開發者帳號（2026-11-30 買的），Team ID `TEAMID`（帳號啟用後填進這裡和 §112.3）。年費每年續；沒續時已經發布的版本照常打開（簽章有時間戳、公證過），但不能再簽新版、送公證。
-- 簽章用「Developer ID Application: <名字> (TEAMID)」，只有帳號持有人能建（Xcode → 設定 → 帳號 → 管理憑證 → ＋）。私鑰在作者的登入鑰匙圈，憑證有效 5 年；到期換新不影響已經裝好的 app 和權限（designated requirement 看 Team ID，不看哪一張憑證）。
-- 公證用 App Store Connect 的 API 金鑰（「使用者與存取權限 → 整合 → App Store Connect API」，角色 Developer），`.p8` 只能下載一次。作者的電腦用 `xcrun notarytool store-credentials shiyin-notary --key <p8> --key-id <id> --issuer <issuer>` 存進鑰匙圈，存好後 `.p8` 檔刪掉。
+- 個人的 Apple 開發者帳號（2026-11-30 買、12-01 啟用），Team ID `YBKD3L94QR`。年費每年續（下次 2027-12-01）；沒續時已經發布的版本照常打開（簽章有時間戳、公證過），但不能再簽新版、送公證。
+- 簽章用「Developer ID Application: CHANG CHUN WEI (YBKD3L94QR)」（2026-12-01 建的；在開發者網站用本機產生的申請檔建，私鑰沒有離開這台電腦）。憑證和私鑰放在簽章專用的鑰匙圈（`~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`，跟自簽憑證同一個；密碼在旁邊的 `password`），不放登入鑰匙圈：腳本簽章時自己解鎖，不會跳出詢問。**這張憑證 2027-12-31 到期**（不是原本以為的 5 年），到期前在開發者網站重建一張、放進同一個鑰匙圈；到期換新不影響已經裝好的 app 和權限（designated requirement 看 Team ID，不看哪一張憑證），已經發布的版本有時間戳、照常打開。
+- 公證用 App Store Connect 的 API 金鑰「Shiyin Notary」（「使用者與存取權限 → 整合 → App Store Connect API」，角色開發者；第一次要先同意服務條款、要求存取 API）。`.p8` 只能下載一次，收在 `ShiyinSigning/AuthKey_<金鑰 ID>.p8`（權限 600），等 CI 的 secrets 設好再刪。作者的電腦用 `xcrun notarytool store-credentials shiyin-notary --key <p8> --key-id <id> --issuer <issuer>` 存進鑰匙圈（已經存好、驗證過）。
 - CI：repo secrets `SHIYIN_DEVID_P12`、`SHIYIN_DEVID_P12_PASSWORD`（`export-signing-cert.sh --devid` 匯出）、`SHIYIN_NOTARY_KEY`（`.p8` 的 base64）、`SHIYIN_NOTARY_KEY_ID`、`SHIYIN_NOTARY_ISSUER`。私鑰會離開電腦，放上去前要使用者同意（同 §12）。舊的 `SHIYIN_SIGNING_P12` 留到過渡版發布完。
 
 ### 112.2 簽章、公證
@@ -4137,10 +4137,11 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 ### 112.3 過渡版本（app 內更新）
 
 - 現在 `Updater.checkSignature` 要求新版符合目前 app 的 designated requirement（自簽憑證的 leaf hash，§12），Developer ID 簽的新版會被擋。
-- 過渡版（照舊用自簽憑證簽）：符合目前的 designated requirement，或符合寫死的 Developer ID 條件，都算通過。條件抄真的 Developer ID 版 `codesign -d -r-` 印出來的那條（`identifier "com.weiwei.shiyin" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = TEAMID`），用 `SecRequirementCreateWithString` 建。
+- 過渡版（照舊用自簽憑證簽）：符合目前的 designated requirement，或符合寫死的 Developer ID 條件，都算通過。條件抄真的 Developer ID 版 `codesign -d -r-` 印出來的那條（`identifier "com.weiwei.shiyin" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = YBKD3L94QR`，2026-12-01 用真的憑證簽出來對過），用 `SecRequirementCreateWithString` 建（`Updater.developerIDRequirement`）。兩個都不符合時，錯誤訊息說的是跟目前的簽章比的結果。
 - Developer ID 版之後：自己的 designated requirement 就是上面那條，照舊檢查「符合目前的」，不用再寫死。§12 說的「憑證到期前先出過渡版」不再需要（換憑證 Team ID 不變）。
 - 時程：過渡版跟下一次發布一起出；匿名統計（usage_daily 的版本）大部分人升上去後（約兩週）再發 Developer ID 版。沒升到過渡版的人按「下載並更新」會看到「新版的簽章不符」（舊版的字，改不了），所以 Developer ID 版的發布說明第一條寫「從某某版以前更新請到官網下載一次」。
-- 驗證：DEBUG（自簽）用 `scripts/dev/make-update-fixtures.sh` 做 Developer ID 簽的假新版（版本號加大），`setupdateurl`／`checkupdate`／`installupdate`：Developer ID 的通過、裝好、重新打開；ad-hoc 和別的 Team ID 簽的被擋。
+- 驗證（2026-12-01 做過）：DEBUG 版複製一份、用自簽憑證簽（designated requirement 跟正式版一樣是那張憑證的 leaf hash），`make-update-fixtures.sh` 做 Developer ID 簽的假新版（`devid.json`）。`shiyinctl checksignature <app> <輸出> [Team ID]`：Developer ID 簽的通過；同一份但 Team ID 換成別的、ad-hoc 簽的（identifier 一樣或不同）被擋；自簽的照舊通過。`checkupdate`／`installupdate`：裝好、重新打開，替換後的 app 是 Developer ID 簽的新版。
+- **更新的測試不能碰到正式資料**：替換完是 `/usr/bin/open` 重新打開的，不帶環境變數，測試裝好的那一份會用預設的資料夾（正式的資料，而且新的 migration 會跑下去）。DEBUG 版多看 Info.plist 的 `ShiyinDebugHome`、`ShiyinDebugChannel`（沒有環境變數時才用）；測試的複本和假新版都要寫進去（`make-update-fixtures.sh` 的 `SHIYIN_FIXTURE_HOME`、`SHIYIN_FIXTURE_CHANNEL`）。先用 `<複本>/Contents/MacOS/Shiyin --mcp`（只讀）不帶環境變數問 `list_meetings`，回「沒有會議」才開始測；更新檢查會寫共用設定的 `updateLastChecked`，測完還原。
 
 ### 112.4 鑰匙圈
 

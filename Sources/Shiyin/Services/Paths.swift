@@ -6,6 +6,13 @@ enum Paths {
         if let custom = ProcessInfo.processInfo.environment["SHIYIN_HOME"], !custom.isEmpty {
             return URL(fileURLWithPath: (custom as NSString).expandingTildeInPath, isDirectory: true)
         }
+        #if DEBUG
+        // 測試用的複本可以把資料夾寫在 Info.plist（ShiyinDebugHome）：app 內更新替換完是用 open 重新打開的，不帶環境變數，
+        // 不這樣的話測試裝好的那一份會開到正式的資料（design §112.3 的驗證）
+        if let fixed = Bundle.main.object(forInfoDictionaryKey: "ShiyinDebugHome") as? String, !fixed.isEmpty {
+            return URL(fileURLWithPath: fixed, isDirectory: true)
+        }
+        #endif
         return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Shiyin", isDirectory: true)
     }()

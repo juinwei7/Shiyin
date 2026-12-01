@@ -11,8 +11,10 @@ import UserNotifications
 /// 用 scripts/dev/shiyinctl 送指令；結果寫到指令指定的檔案。正式版（release）不會編進這段程式。
 @MainActor
 enum DebugControl {
-    /// 啟動時帶 SHIYIN_DEBUG_CHANNEL 就只收同一個值的 shiyinctl（好幾個測試版同時開著時分開）
-    static let notificationName = Notification.Name(ProcessInfo.processInfo.environment["SHIYIN_DEBUG_CHANNEL"]
+    /// 啟動時帶 SHIYIN_DEBUG_CHANNEL 就只收同一個值的 shiyinctl（好幾個測試版同時開著時分開）；
+    /// 沒帶環境變數時看 Info.plist 的 ShiyinDebugChannel（更新測試替換完重新打開的那一份，同 Paths.home 的 ShiyinDebugHome）
+    static let notificationName = Notification.Name((ProcessInfo.processInfo.environment["SHIYIN_DEBUG_CHANNEL"]
+        ?? Bundle.main.object(forInfoDictionaryKey: "ShiyinDebugChannel") as? String)
         .map { "com.weiwei.shiyin.debug." + $0 } ?? "com.weiwei.shiyin.debug")
     static let separator: Character = "\u{1F}"
     /// quit 指令：結束時不跳確認對話框，直接當成按了「結束」
@@ -1340,6 +1342,11 @@ enum DebugControl {
         // 更新（R10.6）
         case "setupdateurl": UserDefaults.standard.set(args.count > 1 && args[1] != "-" ? args[1] : nil, forKey: Updater.urlKey)
         case "checkupdate": Task { await model.updater.check(userInitiated: true) }
+        case "checksignature":   // checksignature <app> <輸出.json> [Team ID]：新版的簽章過不過（design §112.3）；Team ID 換成別的可以確認真的有比
+            do {
+                try Updater.checkSignature(URL(fileURLWithPath: args[1]), team: args.count > 3 ? args[3] : Updater.developerTeamID)
+                write(["ok": true], to: args[2])
+            } catch { write(["ok": false, "error": error.localizedDescription], to: args[2]) }
         case "quitprompt":   // quitprompt <輸出.json>：現在結束拾音的話會問什麼（不真的結束；design §12 的下載中提醒）
             let prompt = AppDelegate.terminationPrompt()
             write(["prompt": prompt != nil, "title": prompt?.title ?? "", "info": prompt?.info ?? ""], to: args[1])
