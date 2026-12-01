@@ -151,6 +151,7 @@ const zh = {
     lead: '價格含稅；付款由 Paddle 處理。升級立即生效，降級下一期生效，隨時可以取消。',
     free: '免費',
     perMonth: 'NT${amount}／月',
+    introMonth: '首月 NT${intro}，之後 NT${amount}／月',
     perYear: '年繳 NT${amount}',
     monthly: '月繳',
     yearly: '年繳',
@@ -175,6 +176,7 @@ const zh = {
   checkout: {
     h1: '結帳',
     price: 'NT${amount}／{interval}（含稅）。付款由 Paddle 處理，拾音不經手卡號。',
+    introPrice: '第一次訂閱：首月 NT${intro}，第二個月起 NT${amount}／月（含稅）。付款由 Paddle 處理，拾音不經手卡號。',
     month: '月',
     year: '年',
     pay: '前往付款',
@@ -188,6 +190,8 @@ const zh = {
       payments_unavailable: '線上付款還在準備中，請稍後再試。',
       payments_failed: '付款服務沒有回應，請稍後再試。',
       no_subscription: '目前沒有可以換的訂閱。',
+      has_subscription: '你已經有訂閱了，換方案請到「我的訂閱」。',
+      no_intro: '首月優惠只給第一次訂閱。請重新整理頁面，用原價訂閱。',
     },
   },
   share: {
@@ -357,6 +361,7 @@ const en = {
     lead: 'Prices include tax; payments are handled by Paddle. Upgrades apply immediately, downgrades next period, cancel anytime.',
     free: 'Free',
     perMonth: 'NT${amount}/mo',
+    introMonth: 'NT${intro} for the first month, then NT${amount}/mo',
     perYear: 'NT${amount} billed yearly',
     monthly: 'Monthly',
     yearly: 'Yearly',
@@ -381,6 +386,7 @@ const en = {
   checkout: {
     h1: 'Checkout',
     price: 'NT${amount}/{interval} (tax included). Paddle handles the payment; Shiyin never sees your card.',
+    introPrice: 'First subscription: NT${intro} for the first month, then NT${amount}/month (tax included). Paddle handles the payment; Shiyin never sees your card.',
     month: 'month',
     year: 'year',
     pay: 'Pay',
@@ -394,6 +400,8 @@ const en = {
       payments_unavailable: 'Online payment is not ready yet. Please try again later.',
       payments_failed: "The payment service didn't respond. Please try again later.",
       no_subscription: "You don't have a subscription to change.",
+      has_subscription: 'You already have a subscription. Change plans from My subscription.',
+      no_intro: 'The first-month price is only for your first subscription. Reload the page to subscribe at the regular price.',
     },
   },
   share: {
@@ -563,6 +571,7 @@ const ja = {
     lead: '価格は税込みです。お支払いは Paddle が処理します。アップグレードはすぐに、ダウングレードは次の期間から反映され、いつでもキャンセルできます。',
     free: '無料',
     perMonth: 'NT${amount}／月',
+    introMonth: '初月 NT${intro}、以降 NT${amount}／月',
     perYear: '年払い NT${amount}',
     monthly: '月払い',
     yearly: '年払い',
@@ -587,6 +596,7 @@ const ja = {
   checkout: {
     h1: 'お支払い',
     price: 'NT${amount}／{interval}（税込み）。お支払いは Paddle が処理し、拾音がカード番号を扱うことはありません。',
+    introPrice: '初回のご契約：初月 NT${intro}、2 か月目から NT${amount}／月（税込み）。お支払いは Paddle が処理し、拾音がカード番号を扱うことはありません。',
     month: '月',
     year: '年',
     pay: '支払いに進む',
@@ -600,6 +610,8 @@ const ja = {
       payments_unavailable: 'オンライン決済はまだ準備中です。しばらくしてからお試しください。',
       payments_failed: '決済サービスから応答がありません。しばらくしてからお試しください。',
       no_subscription: '変更できるサブスクリプションがありません。',
+      has_subscription: 'すでにご契約中です。プランの変更は「サブスクリプション」から行ってください。',
+      no_intro: '初月価格は初回のご契約のみです。ページを再読み込みして通常価格でご契約ください。',
     },
   },
   share: {

@@ -629,7 +629,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   | `/signin/` | 「使用 Google 帳戶繼續」（連到 API 的 `/web/v1/signin/google?return=<這裡的路徑>`）；登入失敗的原因、刪除 30 天內「要復原帳號嗎？」（參數放在 `#` 後面，讀完從網址拿掉）；開發用的信箱登入（API 說 `signin.dev` 時） |
   | `/signin/app/` | app 登入完成：打開 `#url=` 的 `shiyin://auth?…`，另外放「打開拾音」；失敗時說明原因 |
   | `/account/`、`/account/devices/`、`/account/shares/`、`/account/plans/`、`/account/delete/` | 我的訂閱（方案和用量、訂閱、付款和收據、換方案、取消、繼續、下載我的資料）、已登入的電腦、我的分享、方案（價格向 API 拿，這裡不寫死）、刪除帳號 |
-  | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認 |
+  | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認。第一次訂閱的月繳有首月價（API 給 `intro`）：寫「首月 NT$199，第二個月起 NT$299／月」，付款前先 `POST /web/v1/checkout/transaction` 拿 `transactionId` 再開（折扣只有 API 建的交易帶得上，雲端的 design §10.1）；方案頁的月繳價下面也寫首月價 |
   | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從連結匯入」解析那個網址），打開時轉到這裡 |
 - 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
 - 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
