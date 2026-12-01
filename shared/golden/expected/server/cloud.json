@@ -5,9 +5,13 @@
         "accountPage" : null,
         "email" : "amy@example.com",
         "name" : "Amy",
+        "planHasNoRecords" : false,
         "planId" : "free",
         "planName" : "Free",
         "pricing" : "https://cloud.example.com/pricing",
+        "records" : null,
+        "recordsExpiresAt" : null,
+        "recordsPage" : null,
         "resetsAt" : "2026-12-01T00:00:00+08:00",
         "summaries" : {
           "limit" : null,
@@ -81,9 +85,13 @@
         "accountPage" : null,
         "email" : "bob@example.com",
         "name" : "",
+        "planHasNoRecords" : false,
         "planId" : "pro",
         "planName" : "pro",
         "pricing" : null,
+        "records" : null,
+        "recordsExpiresAt" : null,
+        "recordsPage" : null,
         "resetsAt" : null,
         "summaries" : null,
         "transcribeMinutes" : null,
@@ -127,6 +135,138 @@
     {
       "account" : null,
       "input" : "不是物件"
+    },
+    {
+      "account" : {
+        "accountPage" : "https://cloud.example.com/account/",
+        "email" : "cara@example.com",
+        "name" : "Cara",
+        "planHasNoRecords" : false,
+        "planId" : "standard",
+        "planName" : "Standard",
+        "pricing" : "https://cloud.example.com/pricing",
+        "records" : {
+          "limit" : 10000000000,
+          "used" : 3200000000
+        },
+        "recordsExpiresAt" : null,
+        "recordsPage" : "https://cloud.example.com/account/records/",
+        "resetsAt" : null,
+        "summaries" : null,
+        "transcribeMinutes" : {
+          "limit" : 900,
+          "used" : 30
+        },
+        "workspace" : null,
+        "workspaces" : [
+
+        ]
+      },
+      "input" : {
+        "email" : "cara@example.com",
+        "links" : {
+          "account" : "https://cloud.example.com/account/",
+          "pricing" : "https://cloud.example.com/pricing",
+          "records" : "https://cloud.example.com/account/records/"
+        },
+        "name" : "Cara",
+        "plan" : {
+          "id" : "standard",
+          "name" : "Standard"
+        },
+        "usage" : {
+          "records" : {
+            "count" : 128,
+            "limit" : 10000000000,
+            "used" : 3200000000
+          },
+          "transcribeMinutes" : {
+            "limit" : 900,
+            "used" : 30
+          }
+        }
+      }
+    },
+    {
+      "account" : {
+        "accountPage" : null,
+        "email" : "dan@example.com",
+        "name" : "",
+        "planHasNoRecords" : true,
+        "planId" : "free",
+        "planName" : "Free",
+        "pricing" : null,
+        "records" : {
+          "limit" : 0,
+          "used" : 52310000
+        },
+        "recordsExpiresAt" : "2026-12-31T04:00:00Z",
+        "recordsPage" : null,
+        "resetsAt" : null,
+        "summaries" : null,
+        "transcribeMinutes" : null,
+        "workspace" : null,
+        "workspaces" : [
+
+        ]
+      },
+      "input" : {
+        "email" : "dan@example.com",
+        "links" : {
+          "records" : "ftp://cloud.example.com/records"
+        },
+        "plan" : {
+          "id" : "free",
+          "name" : "Free"
+        },
+        "usage" : {
+          "records" : {
+            "count" : 4,
+            "expiresAt" : "2026-12-31T04:00:00Z",
+            "limit" : 0,
+            "used" : 52310000
+          }
+        }
+      }
+    },
+    {
+      "account" : {
+        "accountPage" : null,
+        "email" : "eve@example.com",
+        "name" : "",
+        "planHasNoRecords" : false,
+        "planId" : "pro",
+        "planName" : "Pro",
+        "pricing" : null,
+        "records" : {
+          "limit" : null,
+          "used" : 0
+        },
+        "recordsExpiresAt" : null,
+        "recordsPage" : null,
+        "resetsAt" : null,
+        "summaries" : null,
+        "transcribeMinutes" : null,
+        "workspace" : null,
+        "workspaces" : [
+
+        ]
+      },
+      "input" : {
+        "email" : "eve@example.com",
+        "plan" : {
+          "id" : "pro",
+          "name" : "Pro"
+        },
+        "usage" : {
+          "records" : {
+            "count" : 0,
+            "expiresAt" : 20261231,
+            "limit" : null,
+            "used" : 0
+          }
+        }
+      }
     }
   ],
   "errors" : [

@@ -33,6 +33,8 @@ public sealed class CloudRecords
 
     readonly AppController controller;
     readonly EnterpriseServer server;
+    /// <summary>登入的是拾音雲端（方案沒有空間時的文字用，R144.10）</summary>
+    public bool IsCloud => server.IsCloud;
     readonly IAudioCompressor compressor;
     readonly object gate = new();
     /// <summary>同一時間只有一輪：同時要同步的排隊、依序跑（叫了 Sync 就等到自己那一輪做完）</summary>
@@ -318,6 +320,8 @@ public sealed class CloudRecords
     {
         if (Db.CloudStateOf(account) is not { EnabledAt: { } since }) return;
         Db.AssignCloudMeetings(account, since);
+        // 拾音雲端：方案有沒有空間、到期日跟著帳號資料（30 秒內不重拿）
+        await server.RefreshCloudAccount();
         await PushDeletes(account);
         await PullFolders(account);
         await Pull(account);
@@ -532,6 +536,12 @@ public sealed class CloudRecords
     async Task Push(string account)
     {
         var ids = Db.CloudMeetingsToPush(account).Where(id => !controller.IsRecordingMeeting(id) && !Skipped.Contains(id)).ToList();
+        // 拾音雲端的方案沒有空間（R144.10）：不打包、不轉錄音就知道傳不上去；升級後帳號資料的上限變了，下一輪接著傳
+        if (ids.Count > 0 && server.IsCloud && server.CloudAccount?.Records is { Limit: 0 } records)
+        {
+            SetPhase(new Phase.Full(records.Used, 0));
+            return;
+        }
         for (var i = 0; i < ids.Count; i++)
         {
             var id = ids[i];

@@ -36,8 +36,12 @@ public static class CloudService
 
 /// <summary>雲端的帳號、方案、用量（GET /api/v1/account，M§109.2；同 Mac 的 CloudAccount）：只放記憶體</summary>
 public sealed record CloudAccount(string Email, string Name, IReadOnlyList<CloudAccount.Workspace> Workspaces, string? CurrentWorkspace, string PlanId, string PlanName,
-    string? ResetsAt, CloudAccount.Meter? TranscribeMinutes, CloudAccount.Meter? Summaries, string? PricingUrl, string? AccountUrl)
+    string? ResetsAt, CloudAccount.Meter? TranscribeMinutes, CloudAccount.Meter? Summaries, string? PricingUrl, string? AccountUrl,
+    CloudAccount.Meter? Records = null, string? RecordsExpiresAt = null, string? RecordsUrl = null)
 {
+    /// <summary>這個方案沒有雲端紀錄的空間（R144.10；Records 是位元組，Limit 0）：不給打開，已經打開的不再上傳</summary>
+    public bool PlanHasNoRecords => Records?.Limit == 0;
+
     public sealed record Workspace(string Id, string Kind, string Name, string Role);
 
     /// <summary>這個月用了多少；Limit 是 null 表示不限</summary>
@@ -59,7 +63,8 @@ public sealed record CloudAccount(string Email, string Name, IReadOnlyList<Cloud
         var links = json["links"] as JsonObject;
         return new CloudAccount(email, Str(json["name"]) ?? "", workspaces, Text(json["workspace"]), planId,
             Str(plan?["name"]) is { Length: > 0 } planName ? planName : planId, Str(usage?["resetsAt"]),
-            MeterOf(usage?["transcribeMinutes"]), MeterOf(usage?["summaries"]), Link(links?["pricing"]), Link(links?["account"]));
+            MeterOf(usage?["transcribeMinutes"]), MeterOf(usage?["summaries"]), Link(links?["pricing"]), Link(links?["account"]),
+            MeterOf(usage?["records"]), Str((usage?["records"] as JsonObject)?["expiresAt"]), Link(links?["records"]));
     }
 
     static string? Str(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;

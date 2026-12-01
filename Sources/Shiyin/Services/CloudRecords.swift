@@ -278,6 +278,8 @@ final class CloudRecords {
         let db = model.db
         guard let state = try db.cloudState(account), let since = state.enabledAt else { return }
         try db.assignCloudMeetings(account, since: since)
+        // 拾音雲端：方案有沒有空間、到期日跟著帳號資料（30 秒內不重拿）
+        await server.refreshCloudAccount()
         try await pushDeletes(account, db: db)
         try await pullFolders(account, db: db)
         try await pull(account, model: model)
@@ -496,6 +498,11 @@ final class CloudRecords {
         let db = model.db
         let ids = try db.cloudMeetingsToPush(account).filter { id in
             !(model.recorder.isRecording && model.recorder.meetingId == id) && !skipped.contains(id)
+        }
+        // 拾音雲端的方案沒有空間（R144.10）：不打包、不轉錄音就知道傳不上去；升級後帳號資料的上限變了，下一輪接著傳
+        if !ids.isEmpty, server.kind == .cloud, let records = server.cloudAccount?.records, records.limit == 0 {
+            phase = .full(used: Int64(records.used), quota: 0)
+            return
         }
         for (index, id) in ids.enumerated() {
             try Task.checkCancellation()

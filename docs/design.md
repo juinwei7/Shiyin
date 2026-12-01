@@ -4038,9 +4038,12 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
  "plan": {"id": "free", "name": "Free"},
  "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
            "transcribeMinutes": {"used": 12, "limit": 60},
-           "summaries": {"used": 3, "limit": 10}},
- "links": {"pricing": "https://…/pricing", "account": "https://…/account"}}
+           "summaries": {"used": 3, "limit": 10},
+           "records": {"used": 3200000000, "limit": 10000000000, "count": 128}},
+ "links": {"pricing": "https://…/pricing", "account": "https://…/account", "records": "https://…/account/records/"}}
 ```
+
+  `usage.records`（雲端紀錄的空間，R144.10）：`used`、`limit` 是位元組，`limit` 是 0 表示這個方案沒有雲端紀錄（`CloudAccount.planHasNoRecords`）；方案沒有空間、雲端上還留著紀錄時多 `"expiresAt": "<ISO 8601>"`（哪一天清掉）。沒有 `records` 的（舊的伺服器）當成有。`links.records` 是雲端紀錄的網頁版。
 
   `workspace` 是這次請求算在哪個工作區（帶了 `X-Shiyin-Workspace` 而且是成員時是它，否則是帳號的預設）；`limit` 是 null 表示不限；`id` 是字串（app 不解讀）。`links` 是 http(s) 才用。
 - 工作區：設定選了工作區（`AppSettings.cloudWorkspace`）時，送給雲端的每個請求帶 `X-Shiyin-Workspace: <id>`（公司版不帶）。不是那個工作區的成員：403 `workspace_forbidden`，app 清掉選的工作區、重拿 `account`。
@@ -4312,6 +4315,14 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 刪除：永久刪除已同步的會議時，確認的說明多一句「其他裝置和網頁上也會刪掉」；移到垃圾桶不用確認（同步到其他台，可以還原）。
 - 會議的「⋯」和右鍵（三條路）：沒同步的會議多「存到雲端」；已同步的多「不再同步這場…」（雲端上刪掉，這台留著，確認）。
 - 文字照 R136.9：公司的伺服器寫「存到 <公司名稱> 的伺服器」，拾音雲端寫「存到拾音雲端」。
+
+### 117.5.1 拾音雲端的方案沒有空間（R144.10）
+
+- 看 `account` 的 `usage.records.limit`（§109.2）；每一輪同步開頭重拿一次帳號資料（30 秒內不重拿）。
+- 帳號頁（`CloudRecordsSettings`，雲端的帳號頁 `CloudAccountSettings` 也放這一段）：上限是 0、還沒打開 → 開關換成一行「目前的方案（Free）沒有雲端紀錄」＋「升級方案…」。打開過 → 開關留著（可以關），狀態下面多一行說明（有 `expiresAt` 時寫保留到哪一天）＋「升級方案…」。
+- 同步：推之前上限是 0 就不打包、不轉錄音，直接算 `.full(used, 0)`（原本每一輪都會轉一場的錄音再被伺服器 413 擋下來）；拉、資料夾、刪除照常。上限 0 的 `.full` 在帳號頁、側欄寫「目前的方案沒有雲端紀錄」。升級後帳號資料的上限變了，下一輪照常推。
+- 「在網頁上看」：雲端用 `links.records`（沒給就不顯示），公司的伺服器照舊是 `<伺服器>/records`。
+- 標準答案 `server/cloud.json` 多 `records`、`recordsExpiresAt`、`recordsPage`、`planHasNoRecords`。
 
 ### 117.6 測試、驗證
 

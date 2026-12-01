@@ -11,13 +11,34 @@ struct CloudRecordsSettings: View {
     private var cloud: CloudRecords { .shared }
     private var server: EnterpriseServer { .shared }
 
+    /// 拾音雲端的方案沒有雲端紀錄的空間（R144.10）
+    private var noPlan: Bool { server.cloudAccount?.planHasNoRecords == true }
+
     var body: some View {
-        Toggle("把會議存到雲端", isOn: Binding(get: { cloud.enabled }, set: { on in
-            if on { enabling = true } else { cloud.disable() }
-        }))
+        if noPlan && !cloud.enabled {
+            // 沒有空間的方案不給打開：寫出來、給「升級方案…」
+            LabeledContent("雲端紀錄") {
+                HStack(spacing: 10) {
+                    Text(CloudRecordsText.noPlan(server.cloudAccount)).multilineTextAlignment(.trailing)
+                    Button("升級方案…") { model.openCloudPricing() }
+                }
+            }
+        } else {
+            Toggle("把會議存到雲端", isOn: Binding(get: { cloud.enabled }, set: { on in
+                if on { enabling = true } else { cloud.disable() }
+            }))
+        }
         if cloud.enabled {
             LabeledContent("雲端紀錄") {
                 Text(CloudRecordsText.status(cloud)).multilineTextAlignment(.trailing)
+            }
+            // 打開之後方案降回沒有空間的：新的不再上傳，雲端上的留到哪一天寫出來
+            if noPlan {
+                HStack(spacing: 10) {
+                    Text(CloudRecordsText.noPlan(server.cloudAccount)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("升級方案…") { model.openCloudPricing() }
+                }
             }
             HStack(spacing: 10) {
                 if let web = CloudRecordsText.webURL { Link("在網頁上看", destination: web) }
@@ -47,12 +68,26 @@ enum CloudRecordsText {
                                cloud: String(localized: "雲端紀錄：會議（含錄音）會加密存在拾音雲端。你在其他電腦登入同一個帳號、或用瀏覽器打開網頁版，就看得到。"))
     }
 
-    /// 網頁版（R144.7）：伺服器網址的 /records
-    @MainActor static var webURL: URL? { EnterpriseServer.shared.savedURL?.appending(path: "records") }
+    /// 網頁版（R144.7）：公司的伺服器是伺服器網址的 /records；拾音雲端的網頁在官網，網址由帳號資料給（沒給就不顯示）
+    @MainActor static var webURL: URL? {
+        let server = EnterpriseServer.shared
+        return server.kind == .cloud ? server.cloudAccount?.recordsURL : server.savedURL?.appending(path: "records")
+    }
+
+    /// 方案沒有雲端紀錄的空間（R144.10）：還沒打開時說這個方案沒有；打開過的說新的不再上傳、雲端上的留到哪一天
+    @MainActor static func noPlan(_ account: CloudAccount?) -> String {
+        let plan = account?.planName ?? ""
+        guard CloudRecords.shared.enabled else { return String(localized: "目前的方案（\(plan)）沒有雲端紀錄") }
+        if let day = account?.recordsExpiresAt.map(ShareDate.day) {
+            return String(localized: "目前的方案（\(plan)）沒有雲端紀錄，新的會議只存在這台電腦。雲端上的紀錄保留到 \(day)，之後會刪除；這台電腦的會議不受影響。")
+        }
+        return String(localized: "目前的方案（\(plan)）沒有雲端紀錄，新的會議只存在這台電腦。")
+    }
 
     @MainActor static func status(_ cloud: CloudRecords) -> String {
         switch cloud.phase {
         case .syncing(let done, let total): return String(localized: "同步中（\(done)／\(total)）")
+        case .full(_, 0) where EnterpriseServer.shared.kind == .cloud: return String(localized: "目前的方案沒有雲端紀錄，新的會議只存在這台電腦")
         case .full(let used, let quota): return String(localized: "雲端紀錄的空間滿了（\(bytes(used))／\(bytes(quota))），新的會議只存在這台電腦")
         case .failed(let message): return String(localized: "上次沒有同步成功：\(message)")
         case .idle: break
@@ -132,8 +167,11 @@ struct CloudSyncStatus: View {
                         Text("同步中（\(done)／\(total)）").foregroundStyle(.secondary)
                         Spacer()
                     }
-                case .full:
-                    row(icon: "exclamationmark.icloud", text: String(localized: "雲端紀錄的空間滿了"), action: String(localized: "管理…")) {
+                case .full(_, let quota):
+                    // 拾音雲端的方案沒有空間（上限 0，R144.10）不是「滿了」
+                    row(icon: "exclamationmark.icloud",
+                        text: quota == 0 && EnterpriseServer.shared.kind == .cloud ? String(localized: "目前的方案沒有雲端紀錄") : String(localized: "雲端紀錄的空間滿了"),
+                        action: String(localized: "管理…")) {
                         openWindow.settings(.enterprise)
                     }
                 case .failed:
