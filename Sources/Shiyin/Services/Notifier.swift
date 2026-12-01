@@ -153,6 +153,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.body = item.importedVersion == nil ? String(localized: "在側欄的「與我分享」匯入") : String(localized: "分享的內容更新了，可以再匯入一次")
         content.sound = .default
         content.userInfo = ["shareId": item.id]
+        ActivityLog.shared.shared(id: item.id, title: item.title, from: item.from.display, updated: item.importedVersion != nil)
         #if DEBUG
         recent = Array(([["title": content.title, "body": content.body, "shareId": item.id]] + recent).prefix(10))
         #endif
@@ -166,6 +167,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.body = meeting.displayTitle
         content.sound = .default
         content.userInfo = ["meetingId": NSNumber(value: meeting.id ?? 0)]
+        ActivityLog.shared.serverFallback(meetingId: meeting.id ?? 0, title: meeting.displayTitle)
         #if DEBUG
         recent = Array(([["title": content.title, "body": content.body, "meetingId": meeting.id ?? 0]] + recent).prefix(10))
         #endif
@@ -175,22 +177,29 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func jobFinished(_ job: Job, meeting: Meeting, error: Error?) {
         let content = UNMutableNotificationContent()
         let title = meeting.displayTitle
+        // 動態（design §123.1）：同一件事，字在顯示時組
+        let activity = ActivityLog.shared
+        let id = meeting.id ?? 0
         if let error {
             content.title = job.kind == .transcribe ? String(localized: "轉錄失敗") : String(localized: "整理失敗")
             // 只取第一行（design §40.2）：額度用完的第二行是 CLI 的原文，放不下就不要擠進來
             let firstLine = error.localizedDescription.split(whereSeparator: \.isNewline).first.map(String.init) ?? error.localizedDescription
             content.body = String(localized: "\(title)：\(String(firstLine.prefix(60)))")
+            activity.jobFinished(job.kind == .transcribe ? .transcribeFailed : .summarizeFailed, meetingId: id, title: title, detail: String(firstLine.prefix(60)))
         } else if job.kind == .transcribe {
             content.title = String(localized: "轉錄完成")
             content.body = title
+            activity.jobFinished(.transcribed, meetingId: id, title: title)
         } else if job.kind == .summarize, let payload = job.payload,
                   (try? JSONDecoder().decode(SummarizePayload.self, from: Data(payload.utf8)))?.draft == true {
             content.title = String(localized: "會議紀錄草稿好了")
             content.body = String(localized: "\(title)（正式轉錄完成後會自動更新）")
+            activity.jobFinished(.draft, meetingId: id, title: title)
         } else {
             let count = meeting.decodedNotes?.reviewItems.count ?? 0
             content.title = String(localized: "會議紀錄整理好了")
             content.body = count > 0 ? String(localized: "\(title)，有 \(count) 題待確認") : title
+            activity.jobFinished(.summarized, meetingId: id, title: title, detail: count > 0 ? String(count) : nil)
         }
         content.sound = .default
         content.userInfo = ["meetingId": NSNumber(value: meeting.id ?? 0)]
@@ -200,7 +209,27 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         post(content)
     }
 
+    /// 伺服器的新公告（design §123.2）：點了打開動態、展開那一則
+    var onOpenActivity: ((String) -> Void)?
+
+    func announcement(_ item: ActivityLog.Item) {
+        guard let announcement = item.announcement else { return }
+        let content = UNMutableNotificationContent()
+        content.title = announcement.title
+        content.body = announcement.summary
+        content.sound = .default
+        content.userInfo = ["activity": item.id]
+        #if DEBUG
+        recent = Array(([["title": content.title, "body": content.body, "activity": item.id]] + recent).prefix(10))
+        #endif
+        post(content)
+    }
+
     private func post(_ content: UNNotificationContent) {
+        #if DEBUG
+        // -debugNoNotifications YES：測試版不跳系統通知、不問權限（不打擾使用者；要發的內容看 recent、state 的 notifications）
+        if UserDefaults.standard.bool(forKey: "debugNoNotifications") { return }
+        #endif
         let center = UNUserNotificationCenter.current()
         Task {
             var settings = await center.notificationSettings()
@@ -221,6 +250,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let idle = response.notification.request.content.userInfo["idle"] as? Bool ?? false
         let stopTimer = response.notification.request.content.userInfo["stopTimer"] as? Bool ?? false
         let shareId = response.notification.request.content.userInfo["shareId"] as? String
+        let activity = response.notification.request.content.userInfo["activity"] as? String
         let action = response.actionIdentifier
         Task { @MainActor in
             let button = action != UNNotificationDefaultActionIdentifier && action != UNNotificationDismissActionIdentifier
@@ -232,6 +262,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
                 self.onStopTimerAction?(action)
             } else if let shareId {
                 self.onOpenShare?(shareId)
+            } else if let activity {
+                self.onOpenActivity?(activity)
             } else if let id, id > 0 { self.onOpen?(id) }
             completionHandler()
         }

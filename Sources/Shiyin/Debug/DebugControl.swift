@@ -1236,6 +1236,26 @@ enum DebugControl {
                     write(["error": error.localizedDescription], to: args[3])
                 }
             }
+        case "activity":
+            // 動態（design §123.5）：activity <輸出.json>（內容、紅點）、activity open|close（打開、關掉鈴鐺的 popover）
+            switch args[1] {
+            case "open": model.showActivity = true
+            case "close": model.showActivity = false
+            default:
+                let activity = ActivityLog.shared
+                write(["hasUnseen": activity.hasUnseen, "showActivity": model.showActivity,
+                       "lastSeen": activity.lastSeen == .distantPast ? "" : ISO8601DateFormatter().string(from: activity.lastSeen),
+                       "items": activity.items.map { item -> [String: Any] in
+                           let meeting = item.meetingId.flatMap { try? model.db.meeting($0) }
+                           let text = item.display(meeting: meeting)
+                           return ["id": item.id, "kind": item.kind.rawValue, "title": text.title, "detail": text.detail,
+                                   "meetingId": item.meetingId ?? 0, "unseen": item.date > activity.lastSeen,
+                                   "level": item.announcement?.level.rawValue ?? "", "url": item.announcement?.url?.absoluteString ?? ""]
+                       }], to: args[1])
+            }
+        case "announcements":
+            // announcements fetch：馬上跟伺服器拿一次公告（不管 60 秒）
+            Task { await ActivityLog.shared.refreshAnnouncements(force: true) }
         case "cloud":
             // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、
             // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）
@@ -1482,7 +1502,7 @@ enum DebugControl {
         case "setkey": try? Keychain.set(args[1], args[2])          // setkey anthropic|openai <key>
         case "delkey": Keychain.delete(args[1])
         case "settings": model.openWindowById?(SettingsPage.windowID)
-        case "preview":   // preview <settings|onboarding [步驟]|import|rename|stoptimer|menubar|askall> [front] [height=<點>]（import：匯入對話框；rename：說話者的改名小視窗，design §26.2、§24.2）
+        case "preview":   // preview <settings|onboarding [步驟]|import|rename|stoptimer|menubar|askall|activity> [front] [height=<點>]（import：匯入對話框；rename：說話者的改名小視窗，design §26.2、§24.2）
             // 設定視窗要 app 在前景才打得開；這裡把畫面放進桌面層的無邊框視窗（被所有視窗蓋住；
             // 螢幕外的視窗截不到），不搶前景，再用 screencapture -l 截（closewindow <settings|onboarding>-preview 關掉）。
             // preview detail：目前選取的會議頁（量長會議的效能用，design §21.12：不在畫面上的視窗 SwiftUI 不更新）
@@ -1510,12 +1530,13 @@ enum DebugControl {
             window.title = window.identifier!.rawValue
             window.isReleasedWhenClosed = false
             // editinfo、replace：會議頁裡自己打開的彈窗（編輯會議資訊、用詞修正，design §80），用目前選取的會議
-            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account", "cloudenable"].contains(args[1]) {
+            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account", "cloudenable", "activity"].contains(args[1]) {
                 window.identifier = NSUserInterfaceItemIdentifier("\(args[1])-preview")
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
                 case "import": AnyView(ImportSheet(urls: [URL(fileURLWithPath: "/tmp/週會 0827.m4a")]).environment(model))   // l10n-skip
                 case "cloudenable": AnyView(CloudEnableSheet().environment(model))   // 雲端紀錄第一次打開的說明（design §117.5）
+                case "activity": AnyView(ActivityPanel().environment(model))   // 鈴鐺的動態（design §123.4；真的是 popover，截不到）
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }
                 case "replace": AnyView(ReplaceSheet(initialFind: "Lumeo").environment(model))

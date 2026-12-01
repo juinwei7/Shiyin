@@ -463,6 +463,11 @@ final class AppModel {
     /// 會議結束的倒數（R95）：時間到時還在錄同一場、會議 app 沒有又開始用麥克風，就停止並轉錄
     @ObservationIgnored var meetingEndTask: Task<Void, Never>?
     var meetingEndDeadline: Date?
+    /// 因為會議結束而自動停止的那場（動態的「錄音完成」寫原因，design §123.1）
+    @ObservationIgnored var meetingEndStopped: Int64?
+    /// 動態（鈴鐺，design §123.4）：打開著、要展開的那一條（點了公告的通知）
+    var showActivity = false
+    var activityFocus: String?
 
     @ObservationIgnored var openMainWindow: (() -> Void)?
     @ObservationIgnored var openWindowById: ((String) -> Void)?
@@ -553,6 +558,8 @@ final class AppModel {
         notifier.activate()
         // 與我分享（design §99.4）：啟動、回到前景、每 15 分鐘查一次
         startSharePolling()
+        // 動態的公告（design §123.2）：同上
+        startActivityPolling()
         // 偵測線上會議、提醒錄音（design §21.7、R19.4）
         meetingDetector.isRecording = { [weak self] in self?.recorder.isRecording ?? false }
         meetingDetector.onPrompt = { [weak self] in self?.showMeetingPrompt($0) }
@@ -812,6 +819,8 @@ final class AppModel {
         environment = EnvironmentStatus.check(models: models)
         // 登入、登出、換帳號之後：雲端紀錄的狀態重算，打開著就馬上同步一次
         CloudRecords.shared.accountChanged()
+        // 動態的公告：拿新的伺服器的、拿掉原本那台的（design §123.2）
+        ActivityLog.shared.accountChanged()
     }
 
     // MARK: 編輯中的草稿（design §21.15、R20.6）：會議內容，存在資料庫，不放 UserDefaults

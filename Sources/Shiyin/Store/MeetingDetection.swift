@@ -76,6 +76,7 @@ extension AppModel {
                   let id = meetingId else { return }
             let title = (try? self.db.meeting(id))?.displayTitle ?? ""
             log.info("meeting ended, auto-stopping the recording after \(seconds)s")
+            self.meetingEndStopped = id
             self.recorder.stop()
             self.notifier.meetingEndStopped(meetingId: id, title: title)
         }

@@ -4473,9 +4473,9 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
   伺服器只回已經發布、還沒過顯示期限的，新的在前，最多 50 則；`url`、`startsAt`、`endsAt` 沒有就不給或 null。管理者寫了好幾種語言時伺服器照 `Accept-Language` 挑。
 - 舊的伺服器回 404：當成沒有公告（不是錯誤）。401 照一般換 token 再送。其他錯誤、連不上：這次略過，動態不動（拿不到不會把公告拿掉）。
-- app 檢查（兩邊同一個規則，測試資料 `shared/fixtures/announcements.json`，Mac、Windows 的單元測試都跑）：`id`、`title` 去掉頭尾空白後是空的略過；`id` 超過 100 字略過；`title` 超過 200 字、`body` 超過 4000 字截斷（UTF-16 單位）；`url` 不是 `https://` 開頭的丟掉（公告照留）；`level` 只認 `info`、`maintenance`、`important`，其他當 `info`；日期解不開當成沒有；同一個 `id` 只留第一則；最多 50 則。
+- app 檢查（兩邊同一個規則，測試資料 `shared/fixtures/announcements.json`，Mac、Windows 的單元測試都跑）：`id`、`title` 去掉頭尾空白後是空的略過；`id` 超過 100 字略過；`title` 超過 200 字、`body` 超過 4000 字截斷（UTF-16 單位）；`url` 不是 `https://` 開頭的丟掉（公告照留）；`level` 只認 `info`、`maintenance`、`important`，其他當 `info`；日期要有時間和時區的 ISO 8601（可以有小數秒），只有日期、沒有時區、解不開都當成沒有；同一個 `id` 只留第一則；最多 50 則；截斷切在代理對中間時少留那半個。
 - 合併（`Announcements.merge`）：公告的 key 是「〈伺服器 key〉 〈id〉」，伺服器 key 同雲端紀錄（`CloudRecords.accountKey`：網址＋信箱）。
-  - 新的（動態裡沒有、`dismissed` 裡也沒有）：加一條（`date` 是現在），跳一次系統通知（標題；內容的第一段，維護的先寫時間）。
+  - 新的（動態裡沒有、`dismissed` 裡也沒有）：加一條（`date` 是現在），跳一次系統通知（標題；內容的第一段，維護的先寫時間）。一次最多跳 3 則（第一次登入時伺服器上已經有好幾則），其他的只在動態裡。
   - 已經有的、內容改了（標題、內容、等級、連結、時間）：更新那一條，`date` 不變、不再跳通知。
   - 動態裡有、這次沒拿到的（撤掉、過期）：拿掉。
   - 不是目前登入的伺服器的公告：拿掉（登出、換伺服器時也直接拿掉）。
@@ -4493,7 +4493,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 ### 123.4 介面
 
-- Mac：`SettingsToolbarItem` 多一顆鈴鐺（`bell`，有新的時右上角一個 7 點的紅點），在齒輪左邊；每一種頁面的工具列都有。點了開 popover（寬 380、最高 520）：
+- Mac：`SettingsToolbarItem` 多一顆鈴鐺（`ActivityBellButton`，`bell`，有新的時右上角一個 7 點的紅點），在齒輪左邊；每一種頁面的工具列都有。程式在 `Services/ActivityLog.swift`（資料、公告的檢查和合併、顯示的字）、`Store/ActivityActions.swift`（拿公告的時機、點了要做的事）、`Views/ActivityViews.swift`。點了開 popover（寬 380、最高 520）：
   - 頂部「動態」（headline），右邊「全部清除」（灰字小按鈕，沒有時停用）。
   - 每一列：圖示（15 點、框寬 22、secondary）、標題（新的粗體）、說明（secondary、最多兩行）、右邊時間（「剛剛」「5 分鐘前」「昨天」「12/1」，caption、tertiary）；滑過淡底（`primary` 6%、圓角 8）、右邊「⋯」；右鍵和「⋯」同一份選單：打開（會議、分享）、打開連結（公告有連結時）、刪除。
   - 點會議類的：關 popover、打開那場。點公告：在原地展開全文（可以選取文字）、「打開連結」。
@@ -4504,7 +4504,8 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 ### 123.5 DEBUG、驗證
 
 - 假伺服器 `scripts/dev/fake-cloud-server.py`：`GET /api/v1/announcements` 回 `--announcements <檔案>` 的內容（每次重讀檔案，改了檔案就是發新公告／撤掉）；`POST`、`DELETE /api/v1/push/devices` 印出收到的（token 只印前 8 個字）。
-- 控制通道：`activity <輸出.json>`（動態的內容、紅點、`lastSeen`）、`activity open`／`close`（打開、關掉 popover）、`announcements fetch`（馬上拿一次，不管 60 秒）。
+- 控制通道：`activity <輸出.json>`（動態的內容、紅點、`lastSeen`）、`activity open`／`close`（打開、關掉 popover）、`announcements fetch`（馬上拿一次，不管 60 秒）、`preview activity`（動態的清單放進桌面層的視窗截圖；真的 popover 跟著工具列，截不到）。
+- 啟動參數 `-debugNoNotifications YES`：DEBUG 版不跳系統通知、不問通知權限（換了 bundle id 的測試版第一次發通知會跳權限的對話框，打擾使用者），要發的內容照樣記在 `state` 的 `notifications`。
 - 單元測試：`shared/fixtures/announcements.json` 的檢查、合併（新的、改了、撤掉、刪過的、換伺服器）、保留（200 條、30 天）。
 - iPhone 推播：要有雲端 staging 的 APNs 金鑰；開發版的 token 用 sandbox。驗：雲端後台發一則勾推播 → 鎖定畫面看到 → 點了打開動態。
 

@@ -1733,6 +1733,23 @@
         }
       }
     },
+    "30 分鐘沒有人說話，已自動停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 分钟没有人说话，已自动停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped automatically: no one spoke for 30 minutes"
+          }
+        }
+      }
+    },
     "30 天內可以從「更多」還原成編輯前的樣子。": {
       "extractionState": "manual",
       "localizations": {
@@ -6176,6 +6193,23 @@
         }
       }
     },
+    "全部清除": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部清除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear All"
+          }
+        }
+      }
+    },
     "全部略過": {
       "extractionState": "manual",
       "localizations": {
@@ -8272,6 +8306,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "加好之后在 AI 工具里直接问，例如“列出我这周的会议”“上周所有会议的待办有哪些”“找出提到预算的会议，整理成一段给主管”，也可以跟其他工具一起用（把待办开成工单、写周报）。回答里的会议链接点了会打开拾音、跳到那个时间点。"
+          }
+        }
+      }
+    },
+    "動態": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "动态"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activity"
           }
         }
       }
@@ -11571,6 +11622,23 @@
         }
       }
     },
+    "已到設定的時間，自動停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已到设置的时间，自动停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped automatically at the set time"
+          }
+        }
+      }
+    },
     "已到設定的時間，自動停止錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -14567,6 +14635,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open this meeting and play from here"
+          }
+        }
+      }
+    },
+    "打開連結": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开链接"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Link"
           }
         }
       }
@@ -18485,6 +18570,23 @@
         }
       }
     },
+    "昨天": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "昨天"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yesterday"
+          }
+        }
+      }
+    },
     "是": {
       "extractionState": "manual",
       "localizations": {
@@ -19857,6 +19959,23 @@
         }
       }
     },
+    "會議結束，已自動停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议结束，已自动停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped automatically when the meeting ended"
+          }
+        }
+      }
+    },
     "會議結束，已自動停止錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -20154,6 +20273,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "有新版本 %@"
+          }
+        }
+      }
+    },
+    "有新的動態": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有新的动态"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New activity"
           }
         }
       }
@@ -25576,6 +25712,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anything else for the summarizer, for example: keep amounts and numbers as spoken. You can use several lines."
+          }
+        }
+      }
+    },
+    "維護時間：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "维护时间：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maintenance: %@"
           }
         }
       }
@@ -31116,6 +31269,23 @@
         }
       }
     },
+    "還沒有動態": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有动态"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No Activity Yet"
+          }
+        }
+      }
+    },
     "還沒有填 %@ 的 API key，請到設定 → 整理工具填寫": {
       "extractionState": "manual",
       "localizations": {
@@ -32374,6 +32544,23 @@
         }
       }
     },
+    "錄音、轉錄、整理完成和伺服器的公告會列在這裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音、转录、整理完成和服务器的公告会列在这里"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finished recordings, transcripts, and notes, plus announcements from your server, appear here."
+          }
+        }
+      }
+    },
     "錄音、轉錄、整理都在這台電腦，不用帳號。之後可以在「設定 → 帳號」登入。": {
       "extractionState": "manual",
       "localizations": {
@@ -32914,6 +33101,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音保存失败：%@（文件还在 %@）"
+          }
+        }
+      }
+    },
+    "錄音完成": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音完成"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording finished"
           }
         }
       }
