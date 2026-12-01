@@ -1519,7 +1519,7 @@ public sealed class ServicesTests : IDisposable
             // 第一批：0 改過、1 整句贅字、2 跟原文一樣（丟掉）、0 重複（丟掉）、130 不在這一批（丟掉）；第二批：121 改過
             var lines = prompt.Contains("[120]")
                 ? """[{"segment":121,"text":"第二批改過的這個"}]"""
-                : """[{"segment":0,"text":" 好，開始。 "},{"segment":1,"text":""},{"segment":2,"text":"第三句"},{"segment":0,"text":"重複"},{"segment":130,"text":"範圍外"}]""";
+                : """[{"segment":0,"text":" 好，開始。 "},{"segment":1,"text":""},{"segment":2,"text":"第三句"},{"segment":0,"text":"重複"},{"segment":130,"text":"範圍外"},{"segment":3,"text":"小明：第 3 句"},{"segment":4,"text":"[4] 第4句。"}]""";
             var reply = new JsonObject
             {
                 ["content"] = new JsonArray(new JsonObject { ["type"] = "tool_use", ["name"] = "save_clean_transcript", ["input"] = JsonNode.Parse($$"""{"lines":{{lines}}}""") }),
@@ -1534,7 +1534,7 @@ public sealed class ServicesTests : IDisposable
         var id = db.InsertMeeting(new Meeting { SourceFilename = "a", Title = "週會" }, null).Id!.Value;
         var segments = Enumerable.Range(0, 125).Select(i => new Segment
         {
-            MeetingId = id, Seq = i, Start = i, End = i + 1, Text = i switch { 0 => "嗯，好，開始。", 1 => "嗯。", 2 => "第三句", _ => $"第 {i} 句" }, Speaker = i % 2 + 1,
+            MeetingId = id, Seq = i, Start = i, End = i + 1, Text = i switch { 0 => "嗯，好，開始。", 1 => "嗯。", 2 => "第三句", 121 => "嗯，那個第二批改過的這個", _ => $"第 {i} 句" }, Speaker = i % 2 + 1,
         }).ToList();
         db.SaveTranscript(id, segments, 125, 2);
         db.RenameSpeaker(id, 1, "小明");
@@ -1546,9 +1546,11 @@ public sealed class ServicesTests : IDisposable
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal(JobStatus.Done, db.LastJob(id, JobKind.Clean)!.Status);
         Assert.Equal(2, prompts.Count);
-        Assert.StartsWith("逐字稿（每行開頭的數字是句子編號，segment 欄位填這個數字）：\n[0] 小明：嗯，好，開始。\n[1] 說話者 2：嗯。\n", prompts[0]);
-        Assert.EndsWith("[119] 說話者 2：第 119 句", prompts[0]);
-        Assert.Contains("\n[120] 小明：第 120 句\n", prompts[1]);
+        // 只送文字，不送說話者的名字（GitHub #42：模型看不到名字就不會寫回來）
+        Assert.StartsWith("逐字稿（每行開頭的數字是句子編號，segment 欄位填這個數字）：\n[0] 嗯，好，開始。\n[1] 嗯。\n", prompts[0]);
+        Assert.EndsWith("[119] 第 119 句", prompts[0]);
+        Assert.Contains("\n[120] 第 120 句\n", prompts[1]);
+        Assert.All(prompts, text => Assert.DoesNotContain("小明", text));
         Assert.All(systems, s => Assert.Equal(Notes.TranscriptCleanup.System(MeetingLanguage.Zh), s));
         var ids = db.Segments(id).Select(s => s.Id!.Value).ToList();
         var clean = db.CleanLines(id);
@@ -1556,7 +1558,8 @@ public sealed class ServicesTests : IDisposable
         Assert.Equal("好，开始。", clean[ids[0]]);
         Assert.Equal("", clean[ids[1]]);
         Assert.Equal("第三句", clean[ids[2]]);
-        Assert.Equal("第 3 句", clean[ids[3]]);
+        Assert.Equal("第 3 句", clean[ids[3]]);    // 回來的多了「小明：」（原文沒有的字）：不用，照原文
+        Assert.Equal("第4句。", clean[ids[4]]);     // 照抄的行首編號拿掉，剩下的只動了空白和標點
         Assert.Equal("第二批改过的这个", clean[ids[121]]);
         Assert.Empty(finished);
         var detail = MeetingDetail.Load(db, id)!;

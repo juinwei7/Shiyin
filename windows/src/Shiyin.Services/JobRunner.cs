@@ -756,9 +756,7 @@ public sealed class JobRunner
         state.Provider = provider;
         state.Stage = L.T("產生精簡版");
         var language = meeting.MeetingLanguage;
-        var names = db.Speakers(job.MeetingId).ToDictionary(s => s.Idx, s => s.Name);
-        var context = new TranscriptCleanup.Context(language, segments.Select(s =>
-            (s.Text, s.Speaker is int i ? names.TryGetValue(i, out var n) ? n : language.DefaultSpeaker(i) : null)).ToList());
+        var context = new TranscriptCleanup.Context(language, segments.Select(s => s.Text).ToList());
         var changed = new Dictionary<int, string>();
         for (var start = 0; start < segments.Count; start += TranscriptCleanup.ChunkSize)
         {

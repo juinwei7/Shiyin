@@ -96,10 +96,7 @@ extension JobRunner {
         running[lane]?.provider = provider
         running[lane]?.stage = String(localized: "產生精簡版")
         let language = meeting.meetingLanguage
-        let names = Dictionary(uniqueKeysWithValues: try db.speakers(job.meetingId).map { ($0.idx, $0.name) })
-        let context = TranscriptCleanup.Context(language: language, segments: segments.map { segment in
-            (segment.text, segment.speaker.map { names[$0] ?? language.defaultSpeaker($0) })
-        })
+        let context = TranscriptCleanup.Context(language: language, segments: segments.map(\.text))
         let changed = try await callLLM(lane) { onStart in
             try await TranscriptCleanup.clean(context, provider: provider, model: AppSettings.model, onStart: onStart,
                                               onProgress: { [weak self] value in self?.setProgress(value, lane: lane) })
