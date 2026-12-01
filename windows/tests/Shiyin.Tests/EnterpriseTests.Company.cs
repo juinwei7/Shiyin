@@ -108,7 +108,9 @@ public sealed partial class EnterpriseTests
             }
             return id;
         }
-        var now = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.FromHours(8));
+        // 這台電腦的時區的中午：會議日期是照這台電腦的時區算的，「現在」寫死成 +08:00 的話，在時區偏西的機器上
+        //（CI 的 windows-11-arm 是美國時區）剩幾天會多算一天
+        var now = new DateTimeOffset(new DateTime(2026, 11, 30, 12, 0, 0, DateTimeKind.Local));
         var old = Add("2026-10-01", true);          // 60 天：刪錄音
         var ancient = Add("2025-10-01", true);      // 超過一年：移到垃圾桶，錄音也刪
         var recent = Add("2026-11-28", true);       // 2 天：不動

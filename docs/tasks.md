@@ -27,12 +27,10 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 順序是先有測試、再搬檔、最後才拆狀態；每一項獨立提交，debug、release 兩種組態都要編（DebugControl 只在 DEBUG）。
 
 - [ ] **AR1 Mac 的單元測試（接著補）**：架構已經有了（design §115：`Tests/ShiyinTests`、`swift test`、標準答案的自我比對、`mac-tests.yml`）。還沒寫的：`StopTimer`、`EditPlan`、`Importer.inferDate`、`EnterpriseShares.parse*`、`ServerTranscriber.parse`／`settings`、`WhisperEngine.chunks`／`prompt`、`QwenEngine.chunks`、`Diarizer.assignNumbering`、`JobRunner.oldToNew`／`inheritNames`、`LLMError` 的分類、CLI 輸出的解析（`AntigravityCLI.parse`、`ClaudeCLI.streamMessage`）、`TranscriptCorrection.validate`、`GlossaryOrder.rank`、`Segmenting`、`MCPServer.handle`、`CompanyPolicy`。已經有的：時間和匯入、工作佇列、標準答案的自我比對、`Subprocess`、`NotesCache`、備份、選引擎的規則、設定的預設值、`SearchStore`（33 個）。驗證：`swift test` 全過。第一次在 CI（`mac-tests.yml`）跑時看標準答案的自我比對在 GitHub 的機器上過不過（心智圖、文字辨識可能跟這台 Mac 不同，不同的話那幾個資料夾在 CI 上不比）。
-- [~] **AR2 流程的可靠性：Windows 還沒在虛擬機點過的**（程式都做完了：Mac 見 design §20.14、§36.3；Windows 見 design-windows §6、§12.11，`dotnet test` 383 個全過）。2026-12-01 在虛擬機驗過的：不同視窗的對話框同時開（主視窗的匯出＋設定的匿名使用統計）、同一個視窗的第二個對話框排在後面出現（匯出開著時要求清空垃圾桶的確認）、模擬錄音中連續中斷和中斷當下停止（重新連接、停止都正常）、拆檔後主視窗和設定視窗開得起來。還沒點的：
-  - 更新詢問（`ctl checkupdate`，要先 `setupdateurl`）和系統匣的「結束拾音」的確認（要有工作在跑）：主視窗開著對話框時觸發，要排在後面出現、不是沒反應。
-  - 設定視窗其他改走 `Dialogs.Show` 的對話框各開一次：「全部刪除…」、重新命名、移除某人、「錄一段我的聲音…」、刪除模型。
-  - 模型下載時的主視窗：側欄底部的進度往前、會議頁不閃、編輯中的輸入框不掉焦點；裝好後用快速辨識轉的會議出現「可以重新轉錄」。
-  - 伺服器轉錄（DEBUG 接 Mac 上的伺服器）：轉錄完成後伺服器收到 `DELETE`；等伺服器時到設定按「登出」，改在這台電腦轉完。
-  - 包過例外的動作各點一次（提問、測試整理工具、分享、拖曳檔案進主視窗）；主視窗巡檢（右鍵選單、編輯會議、匯出、F2、Delete）。
+- [~] **AR2 流程的可靠性：Windows 剩下沒點到的**（其他的 2026-12-01 都在虛擬機驗過了，見那天的提交說明）：
+  - 更新詢問：虛擬機沒辦法讓它出現（沒有可以換掉更新來源的測試指令）。它跟結束確認走同一個 `Dialogs.Show`、同一個視窗，結束確認驗過會排在開著的對話框後面。要驗的話先加一個換更新來源的 DEBUG 指令（Mac 有 `setupdateurl`）。
+  - 提問送出、分享對話框：測試資料的整理工具沒登入、沒有登入伺服器，按鈕是停用的。要用假的整理工具（`llmurl`＋通道接到 Mac 的 `fake-llm-server.py`）和登入著的伺服器再點一次。
+  - 真的拖曳檔案進主視窗、藍牙麥克風的重新連接：虛擬機做不到，要在真的 Windows 電腦上試。
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
 
