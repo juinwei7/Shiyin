@@ -154,6 +154,8 @@ final class CloudRecords {
     /// 「⋯」的「存到雲端」
     func add(_ id: Int64) {
         guard let account, let model else { return }
+        // 之前存在別的帳號（別台伺服器）的：那邊的雲端 id、版本在這裡用不上，當成新的一場
+        if let other = (try? model.db.cloudMeeting(id))?.account, !other.isEmpty, other != account { try? model.db.newCloudIdentity(id) }
         try? model.db.addToCloud(id, account: account)
         changed()
         refreshCounts()
