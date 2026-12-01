@@ -170,7 +170,7 @@ function accountNav(current: string) {
     location.href = page('/signin/');
   }));
   return h('nav', { class: 'cloud-nav' }, link('account', '/account/'), link('devices', '/account/devices/'), link('shares', '/account/shares/'),
-    link('plans', '/account/plans/'), h('span', { class: 'spacer' }), signout);
+    link('records', '/account/records/'), link('plans', '/account/plans/'), h('span', { class: 'spacer' }), signout);
 }
 
 const card = (title: string | null, ...children: Child[]) =>
@@ -302,6 +302,11 @@ async function accountPage() {
     usageRow(t.transcribe, data.usage.transcribeMinutes, limits.transcribeMinutes, t.min),
     usageRow(t.summaries, data.usage.summaries, limits.summaries, t.times),
     usageRow(t.share, shareGB, limits.shareGB, t.gb, usedSize(shareGB)),
+    // 雲端紀錄：方案沒有（上限 0）而且雲端上沒有東西時不列；等著到期時寫哪一天清掉
+    limits.recordsGB === 0 && !data.usage.recordsBytes ? null
+      : usageRow(t.records, (data.usage.recordsBytes ?? 0) / 1e9, limits.recordsGB ?? null, t.gb, usedSize((data.usage.recordsBytes ?? 0) / 1e9)),
+    data.usage.recordsExpiresAt
+      ? h('p', { class: 'cloud-notice bad' }, fmt(t.recordsExpire, { count: data.usage.recordsCount ?? 0, date: day(data.usage.recordsExpiresAt) })) : null,
     h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
 
   const sub = data.subscription;
@@ -389,7 +394,10 @@ function limitItems(limits: Json) {
   const item = (key: string, value: number | null) => h('li', {}, value == null ? t[key + 'Unlimited'] : fmt(t[key], { n: number(value, 1) }));
   return h('ul', { class: 'limits' },
     item('transcribe', limits.transcribeMinutes), item('maxMeeting', limits.maxMeetingMinutes), item('summaries', limits.summaries),
-    h('li', {}, limits.summaryModel === 'large' ? t.large : t.small), item('share', limits.shareGB), item('devices', limits.devices));
+    h('li', {}, limits.summaryModel === 'large' ? t.large : t.small), item('share', limits.shareGB),
+    // 雲端紀錄：0 是這個方案沒有；舊的 api 沒有這個鍵就不列
+    limits.recordsGB === undefined ? null : limits.recordsGB === 0 ? h('li', {}, t.recordsNone) : item('records', limits.recordsGB),
+    item('devices', limits.devices));
 }
 
 async function plansPage() {
@@ -487,6 +495,28 @@ async function checkoutPage() {
 
 // MARK: 分享的網頁版
 
+// 一場會議的內容（分享的網頁版、雲端紀錄共用）：錄音、會議紀錄、逐字稿（點時間跳播）、參考文件的檔名
+function meetingBody(view: Json, audioSrc: string | null, t: Json): Child[] {
+  const parts: Child[] = [];
+  let audio: HTMLAudioElement | null = null;
+  if (audioSrc) {
+    audio = h('audio', { class: 'share-audio', controls: true, preload: 'none', src: audioSrc }) as HTMLAudioElement;
+    parts.push(audio);
+  }
+  if (view.notesHtml) {
+    const notes = h('section', { class: 'cloud-card share-notes' });
+    notes.innerHTML = view.notesHtml;   // API 轉好、escape 過（只有標題、清單、表格、粗體）
+    parts.push(notes);
+  }
+  if (view.segments.length > 0) {
+    parts.push(card(t.transcript, h('ol', { class: 'transcript' }, ...view.segments.map((s: Json, index: number) => h('li', { id: `seg-${index}` },
+      audio ? button(clock(s.start), 'time', () => { audio!.currentTime = s.start; audio!.play(); }) : h('span', { class: 'time' }, clock(s.start)),
+      h('div', {}, s.speaker ? h('span', { class: 'speaker' }, s.speaker) : null, s.text))))));
+  }
+  if (view.documents.length > 0) parts.push(card(t.documents, h('ul', {}, ...view.documents.map((d: string) => h('li', {}, d)))));
+  return parts;
+}
+
 function shareView(data: Json, link: string | null) {
   const t = T.share;
   const view = data.view;
@@ -508,22 +538,7 @@ function shareView(data: Json, link: string | null) {
     parts.push(card(null, h('p', {}, data.viewOnly ? t.cannotShowViewOnly : t.cannotShow)));
     return render(...parts);
   }
-  let audio: HTMLAudioElement | null = null;
-  if (data.audio) {
-    audio = h('audio', { class: 'share-audio', controls: true, preload: 'none', src: data.audio }) as HTMLAudioElement;
-    parts.push(audio);
-  }
-  if (view.notesHtml) {
-    const notes = h('section', { class: 'cloud-card share-notes' });
-    notes.innerHTML = view.notesHtml;   // API 轉好、escape 過（只有標題、清單、表格、粗體）
-    parts.push(notes);
-  }
-  if (view.segments.length > 0) {
-    parts.push(card(t.transcript, h('ol', { class: 'transcript' }, ...view.segments.map((s: Json) => h('li', {},
-      audio ? button(clock(s.start), 'time', () => { audio!.currentTime = s.start; audio!.play(); }) : h('span', { class: 'time' }, clock(s.start)),
-      h('div', {}, s.speaker ? h('span', { class: 'speaker' }, s.speaker) : null, s.text))))));
-  }
-  if (view.documents.length > 0) parts.push(card(t.documents, h('ul', {}, ...view.documents.map((d: string) => h('li', {}, d)))));
+  parts.push(...meetingBody(view, data.audio, t));
   render(...parts);
 }
 
@@ -576,8 +591,125 @@ async function sharedWithMePage() {
   }
 }
 
+// MARK: 雲端紀錄（我的會議；只看不改）
+
+// 網址的 # 後面：空的是列表；「<id>」是一場會議，「<id>/<第幾段>」捲到搜尋到的那一句
+function recordsHash() {
+  const [id, segment] = decodeURIComponent(location.hash.slice(1)).split('/');
+  return { id: id ?? '', segment: segment != null && /^\d+$/.test(segment) ? Number(segment) : null };
+}
+
+// 列表的篩選留在記憶體：看完一場回來還在
+const recordsFilter = { q: '', folder: '', trash: false };
+let recordsRequest = 0;
+
+async function recordsPage() {
+  const { id, segment } = recordsHash();
+  if (id) return recordView(id, segment);
+  const t = T.records;
+  const request = ++recordsRequest;
+  const query = new URLSearchParams();
+  if (recordsFilter.q) query.set('q', recordsFilter.q);
+  if (recordsFilter.folder) query.set('folder', recordsFilter.folder);
+  if (recordsFilter.trash) query.set('trash', '1');
+  let data: Json;
+  try { data = await api('/records' + (query.size > 0 ? `?${query}` : '')); } catch (error) { return request === recordsRequest ? fail(error, t.errors) : undefined; }
+  if (request !== recordsRequest || recordsHash().id) return;   // 這期間又打了字、或點進一場了
+
+  const usage = data.usage;
+  const used = usedSize(usage.usedBytes / 1e9);
+  const usageText = usage.limitBytes == null ? fmt(t.usageUnlimited, { count: usage.count, used })
+    : usage.limitBytes === 0 ? fmt(t.usageNone, { count: usage.count, used })
+      : fmt(t.usage, { count: usage.count, used, limit: number(usage.limitBytes / 1e9, 2) });
+  const plans = h('a', { class: 'btn small', href: page('/account/plans/') }, t.seePlans);
+
+  // 方案沒有、雲端上也沒有東西：只說這個方案沒有
+  if (usage.limitBytes === 0 && usage.count === 0) {
+    return render(accountNav('records'), head(t.h1, t.lead),
+      card(null, h('div', { class: 'empty' }, h('strong', {}, t.emptyNoPlan), h('span', {}, t.emptyNoPlanHint), h('p', {}, plans))));
+  }
+
+  const search = h('input', { type: 'search', class: 'records-search', placeholder: t.search, 'aria-label': t.search, maxlength: 100, value: recordsFilter.q }) as HTMLInputElement;
+  let timer = 0;
+  search.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(() => { recordsFilter.q = search.value.trim(); recordsPage(); }, 350);
+  });
+  const folders = h('select', { 'aria-label': t.allFolders },
+    h('option', { value: '' }, t.allFolders),
+    ...data.folders.map((f: Json) => h('option', { value: f.id, selected: f.id === recordsFilter.folder || null }, f.name)),
+    h('option', { value: 'trash', selected: recordsFilter.trash || null }, t.trash)) as HTMLSelectElement;
+  folders.addEventListener('change', () => {
+    recordsFilter.trash = folders.value === 'trash';
+    recordsFilter.folder = recordsFilter.trash ? '' : folders.value;
+    recordsPage();
+  });
+  const folderName = new Map<string, string>(data.folders.map((f: Json) => [f.id, f.name]));
+  const where: Record<string, string> = { title: t.inTitle, notes: t.inNotes, transcript: t.inTranscript };
+
+  // 照日期分組（meetingDate 是「2026-11-30 14:00」：前 10 個字是日期）
+  const groups: [string, Json[]][] = [];
+  for (const r of data.records) {
+    const date = String(r.meetingDate ?? '').slice(0, 10);
+    if (groups.length === 0 || groups[groups.length - 1][0] !== date) groups.push([date, []]);
+    groups[groups.length - 1][1].push(r);
+  }
+  const row = (r: Json) => {
+    const time = String(r.meetingDate ?? '').slice(11, 16);
+    const info = [time, r.durationSeconds > 0 ? clock(r.durationSeconds) : null, r.folderId ? folderName.get(r.folderId) : null, r.audio ? null : t.noAudio]
+      .filter(Boolean).join(' · ');
+    const link = '#' + encodeURIComponent(r.id);
+    const matches = (r.matches ?? []).map((m: Json) => h('a', { class: 'match', href: `${link}/${m.index}` },
+      h('span', { class: 'time' }, clock(m.start)), h('span', { class: 'said' }, m.speaker ? h('b', {}, m.speaker) : null, m.text)));
+    const matched = recordsFilter.q && r.matchedIn?.length > 0 && matches.length === 0
+      ? h('span', {}, fmt(t.matched, { where: r.matchedIn.map((k: string) => where[k] ?? k).join('、') })) : null;
+    return h('li', {}, h('div', { class: 'main' }, h('a', { class: 'record-title', href: link }, r.title || T.common.untitled), h('span', {}, info), matched, ...matches));
+  };
+  const list = data.records.length === 0
+    ? h('div', { class: 'empty' }, h('strong', {}, recordsFilter.q ? t.emptySearch : recordsFilter.trash ? t.emptyTrash : t.empty),
+      !recordsFilter.q && !recordsFilter.trash && !recordsFilter.folder ? h('span', {}, t.emptyHint) : null)
+    : groups.map(([date, items]) => h('section', { class: 'record-day' }, h('h2', {}, date), h('ul', { class: 'items records' }, ...items.map(row))));
+  const more = data.total > data.records.length ? h('p', { class: 'hint' }, fmt(t.shown, { shown: data.records.length, total: data.total })) : null;
+
+  render(accountNav('records'), head(t.h1, t.lead),
+    usage.expiresAt ? h('p', { class: 'cloud-notice bad' }, fmt(t.expires, { date: day(usage.expiresAt) }), ' ', plans) : null,
+    card(null, h('p', { class: 'hint' }, usageText), h('div', { class: 'records-filter' }, search, folders), list, more));
+  // 重畫之後游標留在搜尋框（邊打邊找）
+  if (recordsFilter.q) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+}
+
+async function recordView(id: string, segment: number | null) {
+  const t = T.records;
+  const request = ++recordsRequest;
+  let data: Json;
+  try { data = await api(`/records/${encodeURIComponent(id)}`); } catch (error) {
+    if (request !== recordsRequest) return;
+    fail(error, t.errors);
+    root.prepend(accountNav('records'));
+    return;
+  }
+  if (request !== recordsRequest) return;
+  const title = data.title || T.common.untitled;
+  document.title = `${title} · ${T.common.appName}`;
+  const updated = data.updatedBy ? fmt(t.updated, { date: dayTime(data.updatedAt), device: data.updatedBy }) : fmt(t.updatedNoDevice, { date: dayTime(data.updatedAt) });
+  const meta = [data.meetingDate, data.durationSeconds > 0 ? clock(data.durationSeconds) : null, data.folder, data.view?.participants, updated].filter(Boolean).join(' · ');
+  const parts: Child[] = [
+    accountNav('records'),
+    h('p', {}, h('a', { href: '#' }, '← ' + t.back)),
+    h('header', { class: 'share-head' }, h('h1', {}, title, data.trashed ? [' ', h('span', { class: 'badge plain' }, t.trashed)] : null), h('p', { class: 'muted' }, meta)),
+  ];
+  if (!data.view) parts.push(card(null, h('p', {}, t.cannotShow)));
+  else parts.push(...meetingBody(data.view, data.audio, t));
+  render(...parts);
+  // 從搜尋結果點進來：捲到那一句
+  const target = segment != null ? document.getElementById(`seg-${segment}`) : null;
+  if (target) { target.classList.add('hit'); target.scrollIntoView({ block: 'center' }); } else window.scrollTo(0, 0);
+}
+
 const pages: Record<string, () => unknown> = {
-  signin: signinPage, signinApp: signinAppPage, account: accountPage, devices: devicesPage, shares: sharesPage, plans: plansPage,
+  signin: signinPage, signinApp: signinAppPage, account: accountPage, devices: devicesPage, shares: sharesPage, records: recordsPage, plans: plansPage,
   delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage,
 };
 pages[PAGE]?.();
+// 雲端紀錄：列表和一場會議是同一頁，用 # 切換
+if (PAGE === 'records') window.addEventListener('hashchange', () => { recordsPage(); });

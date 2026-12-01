@@ -18,6 +18,9 @@ final class CloudRecords {
         case failed(String)
     }
 
+    /// 空間滿了、或方案沒有空間（上限 0）
+    var isFull: Bool { if case .full = phase { true } else { false } }
+
     struct Counts: Equatable { var synced = 0, pending = 0, conflicts = 0 }
     struct Usage: Equatable { var count: Int; var used: Int64; var quota: Int64? }
 

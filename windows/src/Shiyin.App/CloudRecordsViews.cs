@@ -92,9 +92,13 @@ public static class CloudRecordsUi
         }
         if (cloud.Enabled)
         {
-            var status = Ui.Text(Status(cloud), 14, color: Ui.Secondary);
-            status.TextAlignment = TextAlignment.Right;
-            column.Children.Add(Ui.Bar(Ui.Text(L.T("雲端紀錄"), 14), null, status));
+            // 方案沒有空間、有會議等著上傳時，狀態那一行跟下面的說明是同一句：只留說明
+            if (!(noPlan && cloud.Current is CloudRecords.Phase.Full))
+            {
+                var status = Ui.Text(Status(cloud), 14, color: Ui.Secondary);
+                status.TextAlignment = TextAlignment.Right;
+                column.Children.Add(Ui.Bar(Ui.Text(L.T("雲端紀錄"), 14), null, status));
+            }
             // 打開之後方案降回沒有空間的：新的不再上傳，雲端上的留到哪一天寫出來
             if (noPlan)
                 column.Children.Add(Ui.Bar(Ui.Text(NoPlan(server.CloudAccount, enabled: true), 13, color: Ui.Secondary), null,

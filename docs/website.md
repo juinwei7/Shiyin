@@ -624,6 +624,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   | `/signin/app/` | app 登入完成：打開 `#url=` 的 `shiyin://auth?…`，另外放「打開拾音」；失敗時說明原因 |
   | `/account/`、`/account/devices/`、`/account/shares/`、`/account/plans/`、`/account/delete/` | 我的訂閱（方案和用量、訂閱、付款和收據、換方案、取消、繼續、下載我的資料）、已登入的電腦、我的分享、方案（價格向 API 拿，這裡不寫死）、刪除帳號 |
   | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認。第一次訂閱的月繳有首月價（API 給 `intro`）：寫「首月 NT$199，第二個月起 NT$299／月」，付款前先 `POST /web/v1/checkout/transaction` 拿 `transactionId` 再開（折扣只有 API 建的交易帶得上，雲端的 design §10.1）；方案頁的月繳價下面也寫首月價 |
+  | `/account/records/` | 雲端紀錄（R144.7、R144.10；`/web/v1/records`）：只看不改。列表照日期分組（標題、時間、長度、資料夾），上面一行用量；搜尋標題、逐字稿、會議紀錄（邊打邊找，符合的句子列在那一場下面、點了開那一場並捲到那一句）；資料夾和垃圾桶用下拉選。一場會議是同一頁的 `#<id>`（`#<id>/<第幾段>` 是從搜尋點進來的那一句）：錄音、會議紀錄、逐字稿（點時間跳播）、參考文件的檔名，畫法跟分享的網頁版共用（`meetingBody`）。方案沒有雲端紀錄：雲端上也沒有東西時只說這個方案沒有、給「看方案」；還留著紀錄時上面寫保留到哪一天。我的訂閱多「雲端紀錄的空間」一列和到期的提醒，方案頁每個方案多一項（`recordsGB`，0 寫「沒有雲端紀錄」） |
   | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從連結匯入」解析那個網址），打開時轉到這裡 |
 - 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
 - 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
@@ -639,6 +640,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 雲端紀錄（R144）要公司的伺服器打開模組才看得到，目前沒有正式的伺服器開著；官網的內容先寫好，開放那天打開開關就上線。
 
 - 開關：建置時的環境變數 `SHIYIN_CLOUD_RECORDS=1`。staging（`site-staging.yml`）設了；正式的 `site.yml` 讀 GitHub 的變數 `vars.SHIYIN_CLOUD_RECORDS`，開放時設成 1、重新部署。跟 §20 的 `SHIYIN_CLOUD_PAGES` 分開（那是拾音雲端自己的網頁；雲端紀錄公司的伺服器先有）。
+- 方案頁（`pricing.mjs`）拾音雲端的對照表多「雲端紀錄」一列（Free 沒有、Standard 10 GB、Pro 50 GB）也用這個開關。
 - 關著時：頁面、側欄、搜尋索引、sitemap、`llms.txt` 都沒有這些內容（`grep -r 雲端紀錄 site/dist` 是空的）。
 - 內容：
   - 企業版分頁多一段「換一台電腦，會議都還在」（加密存在公司的伺服器、其他電腦同步、手機用網頁版看、管理者只看得到幾場和多大），放在「公司的規定」後面；常見問題多一題「雲端紀錄存了什麼？管理者看得到嗎？」。`enterprise.mjs` 裡標 `unreleased: true`（常見問題是第三個元素 `'records'`）。
