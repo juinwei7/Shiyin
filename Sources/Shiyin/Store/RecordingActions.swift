@@ -1,0 +1,303 @@
+import AppKit
+import Foundation
+import GRDB
+import os
+
+/// 錄音的操作：開始、停止、定時停止、錄完之後、快捷鍵、換麥克風（R1、R2；AppModel 照功能分檔，2026-12-01）
+extension AppModel {
+    // MARK: 錄音（R1、R2）
+
+    func toggleRecording() {
+        if recorder.isRecording { recorder.stop() } else { startRecording() }
+    }
+
+    func startRecording() {
+        guard !recorder.isRecording, !recorder.isAskingPermission else { return }
+        MeetingPromptPanel.shared.close()
+        RecordingIsland.shared.closePrompt()
+        #if DEBUG
+        // 啟動參數 -debugRecordFile <音檔>：開始錄音改用模擬錄音，驗證時不要真的用使用者的麥克風錄（design §21.7）
+        if let file = UserDefaults.standard.string(forKey: "debugRecordFile") {
+            startSimulatedRecording(file: URL(fileURLWithPath: file), speed: 1, both: false)
+            return
+        }
+        #endif
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        let now = Date()
+        do {
+            let meeting = try db.insertMeeting(Meeting(
+                meetingDate: DateText.string(now), sourceFilename: String(localized: "錄音 \(formatter.string(from: now))"),
+                templateId: AppSettings.defaultTemplate, source: "recording", channels: AppSettings.recordSource,
+                folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+                audioExtension: nil)
+            recorder.start(meetingId: meeting.id!, language: meeting.meetingLanguage)
+            reload()
+            showTrash = false
+            selection = meeting.id
+            tab = .transcript
+        } catch {
+            errorMessage = String(localized: "沒辦法開始錄音：\(error.localizedDescription)")
+        }
+    }
+
+    /// 定時停止（design §84、R110）：從現在起幾分鐘後
+    func setStopTimer(minutes: Int) {
+        setStopTimer(Date().addingTimeInterval(TimeInterval(minutes * 60)))
+    }
+
+    /// 設定、取消（nil）定時停止；倒數中改了時間也收起倒數的提醒
+    func setStopTimer(_ date: Date?) {
+        recorder.setStopTimer(date)
+        closeStopTimerPrompt()
+    }
+
+    /// 倒數中的「繼續錄」（R110.3）：取消定時，照常錄下去
+    func continueAfterStopTimer() { setStopTimer(nil) }
+
+    /// 時間到了、開始倒數（R110.3、design §84）：分流同 showMeetingPrompt。錄音島打開時由島倒數；
+    /// 島關掉時有通知權限用通知（帶按鈕），沒有用右上角的小視窗（不倒數）
+    func showStopTimerPrompt() {
+        guard let deadline = recorder.stopCountdown, let meetingId = recorder.meetingId else { return }
+        let actions: [(id: String, title: String, action: () -> Void)] = [
+            ("continue", String(localized: "繼續錄"), { [weak self] in self?.continueAfterStopTimer() }),
+            ("stop", String(localized: "停止並轉錄"), { [weak self] in self?.recorder.stop() }),
+        ]
+        let countdown: (Int) -> String = { String(localized: "已到設定的時間，\($0) 秒後停止錄音") }
+        let seconds = Int(Recorder.stopCountdownSeconds)
+        if RecordingIsland.isEnabled {
+            RecordingIsland.shared.showPrompt(nil, actions: actions, message: countdown(seconds), deadline: deadline, countdown: countdown)
+            return
+        }
+        Task {
+            if await notifier.isAuthorized() {
+                notifier.stopTimerPrompt(meetingId: meetingId, seconds: seconds)
+            } else if recorder.stopCountdown != nil {
+                MeetingPromptPanel.shared.show(nil, actions: actions, message: countdown(seconds))
+            }
+        }
+    }
+
+    /// 收起島上、小視窗裡定時停止的提醒（會議 app 的提醒不動）
+    private func closeStopTimerPrompt() {
+        if let prompt = RecordingIsland.shared.state.prompt, prompt.prompt == nil { RecordingIsland.shared.closePrompt() }
+        if MeetingPromptPanel.shared.showsStopTimer { MeetingPromptPanel.shared.close() }
+    }
+
+    func openStopTimerSheet() {
+        guard recorder.isRecording else { return }
+        openMainWindow?()
+        showStopTimerSheet = true
+    }
+
+    #if DEBUG
+    /// 只在 DEBUG：用音訊檔模擬錄音（shiyinctl record-sim）
+    func startSimulatedRecording(file: URL, speed: Double, both: Bool, systemSilent: Bool = false, stereo: Bool = false, systemOnly: Bool = false) {
+        guard !recorder.isRecording, let meeting = try? db.insertMeeting(Meeting(
+            meetingDate: DateText.string(Date()), sourceFilename: String(localized: "模擬錄音"), source: "recording",
+            channels: both ? "both" : systemOnly ? "system" : "mic", folderId: currentFolder, language: AppSettings.defaultMeetingLanguage.rawValue),
+            audioExtension: nil) else { return }
+        recorder.startSimulated(meetingId: meeting.id!, file: file, speed: speed, both: both, systemSilent: systemSilent, stereo: stereo,
+                                systemOnly: systemOnly, language: meeting.meetingLanguage)
+        reload()
+        selection = meeting.id
+    }
+    #endif
+
+    /// 錄音結束：把錄音檔接到會議上並排轉錄（R2.5）
+    func recordingFinished(_ result: Recorder.Result) {
+        MeetingPromptPanel.shared.close()   // 還開著的「要停止錄音嗎？」不用了
+        closeStopTimerPrompt()   // 定時停止的倒數（按了停止、倒數完）
+        GlobalHotKey.shared.setBookmarkEnabled(false)   // 不錄音時不佔用 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T
+        GlobalHotKey.shared.setScreenshotEnabled(false)
+        GlobalHotKey.shared.setSubtitleEnabled(false)
+        GlobalHotKey.shared.setMicEnabled(false)
+        // 麥克風暫停的時段（R116.7）：逐字稿標示用
+        if !result.micPauses.isEmpty { try? db.setMicPauses(result.meetingId, result.micPauses) }
+        liveTranslator.stop()
+        syncSubtitles()
+        do {
+            if let error = result.error {
+                errorMessage = error
+                UsageStats.shared.failed(.recording)
+            }
+            guard var meeting = try db.meeting(result.meetingId) else { return }
+            // 只有檔案本身確實幾乎是空的（不到 0.5 秒的音訊）才當作沒錄到東西；
+            // 不能只看 duration，萬一計算出錯會把整場錄音刪掉
+            let bytes = (result.file.flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.size] as? Int }) ?? 0
+            guard let file = result.file, bytes > 44 + Int(CaptureFormat.sampleRate) else {
+                if let file = result.file { try? FileManager.default.removeItem(at: file) }
+                try db.deleteMeeting(result.meetingId)
+                reload()
+                return
+            }
+            let destination = Paths.audioDir.appendingPathComponent("\(result.meetingId).wav")
+            try? FileManager.default.removeItem(at: destination)
+            try FileManager.default.moveItem(at: file, to: destination)
+            let original = meeting
+            do {
+                meeting.audioFile = destination.lastPathComponent
+                if result.duration > 0 { meeting.durationSeconds = Int(result.duration.rounded()) }
+                try db.updateMeeting(meeting)
+                // 沒人說話太久而自動停止：只轉錄到最後說話後 15 秒（design §35.3、R48.3）
+                let until = result.idleSince.map { $0 + 15 }.flatMap { $0 < result.duration ? $0 : nil }
+                let payload = until.flatMap { try? JSONEncoder().encode(TranscribePayload(until: $0)) }.map { String(decoding: $0, as: UTF8.self) }
+                try db.enqueue(result.meetingId, kind: .transcribe, payload: payload)
+                if result.idleSince != nil { notifier.idleStopped(meetingId: result.meetingId, title: meeting.displayTitle) }
+                if result.scheduled { notifier.timerStopped(meetingId: result.meetingId, title: meeting.displayTitle) }
+                UsageStats.shared.recorded(seconds: result.duration)
+            } catch {
+                // 資料庫寫不進去（磁碟滿時常一起發生）：搬回 recording/，下次開啟由復原流程接回（design §20.3）。
+                // 會議已經改到一半的話改回去，不要指向搬走的檔案
+                try? FileManager.default.moveItem(at: destination, to: file)
+                try? db.updateMeeting(original)
+                throw error
+            }
+            runner.wake()
+            reload()
+            selection = result.meetingId
+        } catch {
+            errorMessage = String(localized: "錄音存檔失敗：\(error.localizedDescription)（檔案還在 \(result.file?.path ?? "")）")
+        }
+    }
+
+    /// 草稿紀錄（design §21.3、R19.1）：即時辨識收尾後，錄音夠長、即時逐字稿夠多、會自動整理時，
+    /// 轉錄的同時先用即時逐字稿整理一份草稿
+    func enqueueDraftNotes(meetingId: Int64, duration: Double) {
+        guard duration >= Self.draftMinimumSeconds, AppSettings.autoSummarize, AppSettings.summarizerReady,
+              let meeting = try? db.meeting(meetingId), meeting.hasAudio, meeting.notes == nil,
+              let live = try? db.segments(meetingId, kind: "live"),
+              live.reduce(0, { $0 + $1.text.count }) >= 100 else { return }
+        let payload = String(decoding: (try? JSONEncoder().encode(SummarizePayload(draft: true))) ?? Data(), as: UTF8.self)
+        do {
+            try db.enqueue(meetingId, kind: .summarize, payload: payload)
+            runner.wake()
+        } catch { log.error("enqueue draft notes failed: \(error.localizedDescription)") }
+    }
+
+    /// 錄音太短就不整理草稿：轉錄很快，等正式版就好
+    static var draftMinimumSeconds: Double {
+        #if DEBUG
+        // 啟動參數 -debugDraftMinimumSeconds 10：驗證時不用真的錄 3 分鐘
+        if UserDefaults.standard.object(forKey: "debugDraftMinimumSeconds") != nil {
+            return UserDefaults.standard.double(forKey: "debugDraftMinimumSeconds")
+        }
+        #endif
+        return 180
+    }
+
+    /// 啟動時處理上次沒正常結束的錄音（R1.5）
+    func recoverRecordings() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: Paths.recordingDir, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension.lowercased() == "wav" {
+            do {
+                try WAVRepair.repair(file)
+                // 檔名是 <會議id>-<uuid>.wav；找不到會議就建一場新的
+                let id = Int64(file.deletingPathExtension().lastPathComponent.split(separator: "-").first ?? "")
+                if let id, var meeting = try db.meeting(id) {
+                    let destination = Paths.audioDir.appendingPathComponent("\(id).wav")
+                    try? FileManager.default.removeItem(at: destination)
+                    try FileManager.default.moveItem(at: file, to: destination)
+                    let original = meeting
+                    do {
+                        meeting.audioFile = destination.lastPathComponent
+                        if meeting.title.isEmpty { meeting.title = String(localized: "復原的錄音") }
+                        try db.updateMeeting(meeting)
+                        try db.enqueue(id, kind: .transcribe)
+                    } catch {
+                        // 搬回 recording/、會議改回去，下次開啟再試（design §20.6）
+                        try? FileManager.default.moveItem(at: destination, to: file)
+                        try? db.updateMeeting(original)
+                        throw error
+                    }
+                } else {
+                    try Importer.importFile(file, options: ImportOptions(title: String(localized: "復原的錄音"), sourceName: String(localized: "復原的錄音.wav")),
+                                            db: db, move: true)
+                }
+                noticeMessage = String(localized: "找到上次沒有正常結束的錄音，已經復原並開始轉錄。")
+            } catch {
+                log.error("recover recording failed: \(error.localizedDescription)")
+            }
+        }
+        // 錄音中途當掉、連錄音檔都沒有的空會議（design §20.6）。直接查資料庫（這時 meetings 還沒載入）；
+        // recording/ 裡還有錄音檔的會議是這次沒復原成功的，留著下次再試
+        let remaining = Set(((try? FileManager.default.contentsOfDirectory(at: Paths.recordingDir, includingPropertiesForKeys: nil)) ?? [])
+            .compactMap { Int64($0.deletingPathExtension().lastPathComponent.split(separator: "-").first ?? "") })
+        for id in (try? db.emptyRecordingMeetings()) ?? [] where !remaining.contains(id) && recorder.meetingId != id {
+            try? db.deleteMeeting(id)
+        }
+    }
+
+    func cleanUpPreviousRun() {
+        if let leftovers = try? FileManager.default.contentsOfDirectory(at: Paths.tmpDir, includingPropertiesForKeys: nil) {
+            leftovers.forEach { try? FileManager.default.removeItem(at: $0) }
+        }
+    }
+
+    /// ⌃⌥⌘B：在其他 app 裡標記重點，有音效和選單列圖示的回饋
+    func bookmarkFromHotKey() {
+        guard recorder.isRecording, let id = recorder.meetingId else { return }
+        addBookmark(at: recorder.elapsed, meetingId: id)
+        NSSound(named: "Tink")?.play()
+        bookmarkFlash = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            bookmarkFlash = false
+        }
+    }
+
+    /// ⌃⌥⌘M（R116.6、design §90.1）：在別的 app 裡暫停或繼續錄麥克風；只有一個音源時響一聲錯誤提示
+    func micFromHotKey() {
+        guard recorder.isRecording else { return }
+        guard recorder.canPauseMic else { NSSound.beep(); return }
+        recorder.setMicPaused(!recorder.micPaused)
+        NSSound(named: "Pop")?.play()
+    }
+
+    var menuBarSymbol: String {
+        if bookmarkFlash { return "star.circle.fill" }
+        if screenFlash { return "camera.circle.fill" }
+        // 收音提醒還在時換成警示的樣子（R42.2），按「知道了」或提示消失就換回來。
+        // 圖示同提示列（mic.badge.exclamationmark 不是系統有的 SF Symbol，4.1～4.8.1 選單列在這時是空白的）
+        if recorder.isRecording {
+            if let hint = recorder.levelHint { return hint.symbol }
+            if recorder.micHint != nil || recorder.idlePrompt { return "mic.badge.xmark" }
+            // 麥克風暫停中（R116.6）：在別的 app 裡也看得到
+            return recorder.micPaused ? "mic.slash.circle.fill" : "record.circle.fill"
+        }
+        if runner.isBusy || queuedCount > 0 { return "waveform.circle.fill" }
+        return "waveform"
+    }
+
+    /// 收音提醒第一次出現（R42.1、design §31.5）：拾音不是最前面的 app、或主視窗沒開時送通知，點了打開錄音中的會議。
+    /// 每場每種最多一次由 Recorder 管；拾音在前面時只有錄音畫面和選單列的提示
+    func levelHintAppeared(_ hint: Recorder.LevelHint) {
+        // 錄音島打開時提醒在島上，不另外送通知（design §57.2、R81.4）
+        guard let id = recorder.meetingId, !mainWindowInFront, !RecordingIsland.isEnabled else { return }
+        notifier.levelHint(recorder.text(for: hint), kind: hint.rawValue, meetingId: id)
+    }
+
+    /// 用藍牙耳機的麥克風錄現場會議（design §38.4、R58.3）：通知的規則同收音提醒
+    func micHintAppeared(_ hint: Recorder.MicHint) {
+        guard let id = recorder.meetingId, !mainWindowInFront, !RecordingIsland.isEnabled else { return }
+        notifier.levelHint(hint.text, kind: "bluetooth", meetingId: id)
+    }
+
+    private var mainWindowInFront: Bool {
+        NSApp.isActive && NSApp.windows.contains { $0.isVisible && $0.identifier?.rawValue.hasPrefix("main") == true }
+    }
+
+    /// 換麥克風（design §38.2、§38.3、R58）：錄音中就接著用新的這支錄；沒在錄音時只改設定。提示讓人知道選到了
+    func switchMicrophone(_ uid: String) {
+        let monitor = MicrophoneMonitor.shared
+        recorder.switchMicrophone(uid: uid)
+        let name = monitor.resolve(uid)?.name ?? ""
+        if recorder.isRecording {
+            noticeMessage = uid.isEmpty ? String(localized: "已改用系統預設的麥克風（\(name)），之後的錄音也用系統預設")
+                : String(localized: "已改用 \(name)，之後的錄音也用這支")
+        } else {
+            noticeMessage = uid.isEmpty ? String(localized: "之後的錄音用系統預設的麥克風（\(name)）")
+                : String(localized: "之後的錄音用 \(name)")
+        }
+    }
+}

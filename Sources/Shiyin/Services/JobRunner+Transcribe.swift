@@ -1,0 +1,116 @@
+import AVFoundation
+import Foundation
+import os
+
+/// 轉錄（JobRunner 照工作的種類分檔，2026-12-01）
+extension JobRunner {
+    // MARK: 轉錄（design §6）
+
+    func transcribe(_ job: Job, lane: JobLane) async throws {
+        guard let meeting = try db.meeting(job.meetingId) else { return }
+        let startedAt = Date()
+        let payload = (try? JSONDecoder().decode(TranscribePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? TranscribePayload()
+        let glossary = try await transcriptionGlossary(job.meetingId)
+        func makePipeline(local: Bool) throws -> TranscriptionPipeline {
+            var pipeline = TranscriptionPipeline(options: .current(language: meeting.meetingLanguage,
+                                                                    glossary: glossary,
+                                                                    channels: meeting.channels, minSpeakers: meeting.minSpeakers, local: local,
+                                                                    uploaded: payload.remoteId != nil))
+            pipeline.stage = { [weak self] in self?.running[lane]?.stage = $0 }
+            pipeline.progress = { [weak self] value in Task { @MainActor in self?.setProgress(value, lane: lane) } }
+            pipeline.setCancel = { [weak self] in self?.running[lane]?.cancelAction = $0 }
+            pipeline.shouldContinue = { [weak self] in self?.isStillRunning(job) ?? false }
+            // 企業伺服器（design §36.3）：記下伺服器上的工作，app 重開時接著傳；等伺服器時畫面可以改在這台 Mac 轉
+            pipeline.remoteId = payload.remoteId
+            pipeline.onRemoteId = { [weak self] remoteId in
+                var updated = payload
+                updated.remoteId = remoteId
+                if let id = job.id, let data = try? JSONEncoder().encode(updated) {
+                    try? self?.db.setJobPayload(id, String(decoding: data, as: UTF8.self))
+                }
+            }
+            pipeline.onServer = { [weak self] note in
+                if self?.running[lane]?.server != note { self?.running[lane]?.server = note }
+                self?.keepAwake(lane, note?.waiting != true)
+            }
+            pipeline.switchToLocal = { [weak self] in job.id.map { self?.localJobs.contains($0) ?? false } ?? false }
+            return pipeline
+        }
+        var pipeline = try makePipeline(local: false)
+        if pipeline.options.engine == .system && !AppSettings.useSystemTranscriber {
+            log.info("transcription model not ready, using the system recognizer")
+        }
+        // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（design §35.3、R48.3）
+        let until = payload.until
+        let trimmed = try until.flatMap { try AudioTrim.prefix(of: meeting.audioURL, seconds: $0) }
+        defer { if let trimmed { try? FileManager.default.removeItem(at: trimmed.deletingLastPathComponent()) } }
+        if let until, trimmed != nil { log.info("transcribing only the first \(Int(until))s (idle auto-stop)") }
+        let result: TranscriptionResult
+        do {
+            guard let value = try await pipeline.run(trimmed ?? meeting.audioURL) else { return }
+            result = value
+        } catch let switched as ServerTranscriber.SwitchToLocal {
+            // 改在這台 Mac 轉（R50.5）：用本機的引擎，模型還沒下載好就先下載、先用 macOS 內建（同 D35）；
+            // 連不上太久自動改的（R93）發通知
+            running[lane]?.server = nil
+            if switched.automatic { AppModel.shared.notifier.serverFallback(meeting: meeting) }
+            pipeline = try makePipeline(local: true)
+            if !AppSettings.useSystemTranscriber { AppModel.shared.models.autoStartTranscription(for: meeting.meetingLanguage) }
+            guard let value = try await pipeline.run(trimmed ?? meeting.audioURL) else { return }
+            result = value
+        }
+        if let id = job.id { localJobs.remove(id) }
+        // 最後一段（說話者辨識、短句再確認）跑的時候被取消、會議被丟掉：不存逐字稿、不排後面的整理（每個引擎都經過這裡）
+        guard isStillRunning(job) else { await ServerTranscriber.remove(result.serverJob); return }
+        let transcribedWith = result.transcribedWith ?? pipeline.options.transcribedWith
+        let (transcribed, speakers, duration) = (result.segments, result.speakers, result.duration)
+        // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
+        let savedDuration = trimmed != nil ? max(Double(meeting.durationSeconds ?? 0), duration) : duration
+        // 中文會議用簡體時，存檔前才轉（design §47.2、D154）
+        let simplified = AppSettings.simplifiedChinese(for: meeting.meetingLanguage)
+        let segments = transcribed.enumerated().map { i, s in
+            Segment(meetingId: job.meetingId, seq: i, start: s.start, end: s.end, text: simplified ? ChineseScript.toSimplified(s.text) : s.text,
+                    lowConfidence: s.lowConfidence, speaker: speakers[i], kind: "final", channel: result.channels[i])
+        }
+        // 幾千段的逐字稿連搜尋索引一起寫要幾十到上百毫秒，在背景寫（design §118.3）
+        let db = self.db
+        try await Task.detached(priority: .userInitiated) {
+            try db.saveTranscript(job.meetingId, segments: segments, duration: Int(savedDuration.rounded()),
+                                  speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
+                                  transcribedWith: transcribedWith)
+        }.value
+        // 伺服器上那份（錄音、結果）存好了才刪（design §36.3）：之前結束 app 的話，下次直接再拿結果、不用重傳重轉
+        if let serverJob = result.serverJob { Task { await ServerTranscriber.remove(serverJob) } }
+        // 匿名使用統計（design §30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
+        UsageStats.shared.transcribed(seconds: duration, wallSeconds: Date().timeIntervalSince(startedAt),
+                                      engine: pipeline.options.engine == .server ? "server" : transcribedWith, language: meeting.meetingLanguage,
+                                      imported: meeting.source == "import", diarized: pipeline.options.diarize && duration > 5)
+        // 說話者辨識的碰撞率（design §24.3）：可能把人併在一起時，逐字稿分頁會提示
+        try db.setSpeakerCheck(job.meetingId, result.diarizationQuality?.mergeRisk)
+        // 聲紋比對（design §21.4）：在整理之前，會議紀錄裡就會是名字
+        if AppSettings.voiceprints {
+            let matched = try db.matchVoiceprints(job.meetingId)
+            if matched > 0 { log.info("voiceprints matched \(matched) speakers") }
+        }
+        // 說話者對到人物之後：照資料夾的條件放（design §72）
+        if let filed = try db.autoFile(job.meetingId) { onOrganized?(job.meetingId, filed) }
+        if AppSettings.compressAudio && meeting.audioURL.pathExtension.lowercased() == "wav" {
+            try db.enqueue(job.meetingId, kind: .compress)
+        }
+        // 校正在輔助線、整理在整理線，兩個同時開始（design §21.2、R20.1）。
+        // 整理工具還沒準備好（沒登入、沒有 key…）就都不排，不會「整理失敗」（R45.4、§34.2）
+        let summarizerReady = AppSettings.summarizerReady
+        if !summarizerReady { log.info("summarizer not ready, skip auto jobs") }
+        if AppSettings.correctTranscript && summarizerReady {
+            try db.enqueue(job.meetingId, kind: .correct)
+        }
+        if AppSettings.autoSummarize && summarizerReady {
+            try db.enqueue(job.meetingId, kind: .summarize)
+            // 還有預設名稱的說話者就猜名字（design §21.5）：在輔助線、校正後面，不擋整理
+            if try db.speakers(job.meetingId).contains(where: { $0.nameSource == "default" }) {
+                try db.enqueue(job.meetingId, kind: .nameSpeakers)
+            }
+        }
+        wake()
+    }
+}
