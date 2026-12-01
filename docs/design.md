@@ -4130,16 +4130,18 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 個人的 Apple 開發者帳號（2026-11-30 買、12-01 啟用），Team ID `YBKD3L94QR`。年費每年續（下次 2027-12-01）；沒續時已經發布的版本照常打開（簽章有時間戳、公證過），但不能再簽新版、送公證。
 - 簽章用「Developer ID Application: CHANG CHUN WEI (YBKD3L94QR)」（2026-12-01 建的；在開發者網站用本機產生的申請檔建，私鑰沒有離開這台電腦）。憑證和私鑰放在簽章專用的鑰匙圈（`~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`，跟自簽憑證同一個；密碼在旁邊的 `password`），不放登入鑰匙圈：腳本簽章時自己解鎖，不會跳出詢問。**這張憑證 2027-12-31 到期**（不是原本以為的 5 年），到期前在開發者網站重建一張、放進同一個鑰匙圈；到期換新不影響已經裝好的 app 和權限（designated requirement 看 Team ID，不看哪一張憑證），已經發布的版本有時間戳、照常打開。
 - 公證用 App Store Connect 的 API 金鑰「Shiyin Notary」（「使用者與存取權限 → 整合 → App Store Connect API」，角色開發者；第一次要先同意服務條款、要求存取 API）。`.p8` 只能下載一次，收在 `ShiyinSigning/AuthKey_<金鑰 ID>.p8`（權限 600），等 CI 的 secrets 設好再刪。作者的電腦用 `xcrun notarytool store-credentials shiyin-notary --key <p8> --key-id <id> --issuer <issuer>` 存進鑰匙圈（已經存好、驗證過）。
+- 匯出私鑰（`export-signing-cert.sh`）時 macOS 一定會跳視窗問簽章鑰匙圈的密碼（在 `ShiyinSigning/password`），要有人在電腦前，不能在背景、測試裡跑；鑰匙圈裡有自簽和 Developer ID 兩個身分，腳本一次只匯出指定的那一個（`--devid` 還沒實際跑過）。
 - CI：repo secrets `SHIYIN_DEVID_P12`、`SHIYIN_DEVID_P12_PASSWORD`（`export-signing-cert.sh --devid` 匯出）、`SHIYIN_NOTARY_KEY`（`.p8` 的 base64）、`SHIYIN_NOTARY_KEY_ID`、`SHIYIN_NOTARY_ISSUER`。私鑰會離開電腦，放上去前要使用者同意（同 §12）。舊的 `SHIYIN_SIGNING_P12` 留到過渡版發布完。
 
 ### 112.2 簽章、公證
 
-- `build-app.sh`：找得到 Developer ID 的身分（`security find-identity -v -p codesigning` 裡 `Developer ID Application:` 開頭、Team ID 對的那個）就用它，找不到照舊（自簽 → ad-hoc）。Developer ID 簽章一律 `--options runtime --timestamp`：先簽 `whisper.framework`、`llama.framework`，最後簽 app 並帶 `Resources/Shiyin.entitlements`。
+- `build-app.sh`：**要明說才用 Developer ID**（環境變數 `SHIYIN_DEVELOPER_ID=1`），沒設照舊（自簽 → ad-hoc）。不是「找得到就用」：過渡版還要用自簽憑證出、這台電腦的鑰匙圈裡已經有 Developer ID 的身分；時間戳要連 Apple 的伺服器，平常的本機建置也不該每次都連。設了但找不到身分（簽章的鑰匙圈裡 `Developer ID Application:`、Team ID 對的那個）就失敗、不退回別的簽法。Developer ID 簽章一律 `--options runtime --timestamp`：先簽 `whisper.framework`、`llama.framework`，最後簽 app 並帶 `Resources/Shiyin.entitlements`。
 - entitlements 只有 `com.apple.security.device.audio-input`（Hardened Runtime 下用麥克風）。系統聲音（process tap）、螢幕截圖（ScreenCaptureKit）、語音辨識、提醒事項、通知只看 TCC 和 Info.plist 的說明文字；不開 JIT、不關 library validation（框架都是同一個身分簽的）。`AudioSources` 用 `dlopen` 讀系統的私有 `TCC.framework`（§51.1）：系統的 framework 不受 library validation 限制。claude、codex 這些 CLI 是另外的程序，不受影響。
-- DEBUG 跟正式版用同一個身分（現在也是），本機建置不送公證。
+- 本機的 DEBUG 建置照舊是 ad-hoc；要測 Developer ID 版的行為（鑰匙圈、權限）才 `SHIYIN_DEVELOPER_ID=1 scripts/build-app.sh --debug`，不送公證。
 - `make-dmg.sh`（有 Developer ID 時）：app 用 `ditto -c -k --keepParent` 壓成 zip → `notarytool submit --wait` → `stapler staple Shiyin.app` → 建 DMG → DMG 也用 Developer ID 簽 → 再送一次公證 → `stapler staple` DMG。app 和 DMG 都釘上，離線打開也不會被擋。公證沒過（`status` 不是 Accepted）就失敗、印出 `notarytool log`，不產生 `shiyin-update.json`；`shiyin-update.json` 的 sha256 是釘好之後的 DMG。
 - 公證的帳密：本機用 `--keychain-profile shiyin-notary`；CI 從 secrets 寫出暫存的 `.p8`，用 `--key`、`--key-id`、`--issuer`，跑完刪掉。
 - 沒有憑證時先試 Hardened Runtime：ad-hoc 或自簽沒有 Team ID，library validation 會擋自己的框架，測試時暫時多加 `com.apple.security.cs.disable-library-validation`（正式的不加）。2026-11-30 用這個方式試過：即時逐字稿、Breeze 轉錄（Metal）、說話者辨識都正常，log 沒有 AMFI、簽章相關的錯誤；真的麥克風、系統聲音、截圖還沒試。
+- 2026-12-01 實際跑過一次（`SHIYIN_DEVELOPER_ID=1 SHIYIN_SCRATCH=… scripts/make-dmg.sh`）：app 和 DMG 的公證都是 Accepted（新帳號的第一次送件等了約 50 分鐘，第二次幾分鐘），`spctl` 兩個都是 `source=Notarized Developer ID`，`stapler validate` 兩個都過。Developer ID 簽的 DEBUG 版（Hardened Runtime）跑 `record-sim`：即時逐字稿、Breeze 轉錄、說話者辨識、壓縮都正常，log 沒有 AMFI、簽章的錯誤；真的麥克風、系統聲音、截圖還沒試（要使用者）。CI（`release.yml`、`scripts/ci/`）還沒接。
 - 驗證：`spctl -a -vv Shiyin.app` 顯示 `source=Notarized Developer ID`；`spctl -a -t open --context context:primary-signature -vv` DMG 通過；`xcrun stapler validate` 兩個都通過；`codesign -d --entitlements - Shiyin.app` 只有麥克風那一條。
 
 ### 112.3 過渡版本（app 內更新）
