@@ -52,6 +52,14 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **SM5 帳號頁寫出外部服務**（Mac、Windows）：做完了；剩 Windows 在虛擬機上看一次帳號頁的句子（跟 SM2～SM4 一起）
   - 驗證：虛擬機的 DEBUG 版接 Mac 上的本機伺服器（後台選機房自架或 OpenAI），帳號頁寫「再由伺服器切成小段送到 … 轉錄」；伺服器改回 Breeze、重開設定頁換回原本的句子
 
+## 動態、公告、推播（R146、design §123、design-windows §11.73）
+
+- [ ] AC1 Mac：動態（`ActivityLog`、寫入的地方、鈴鐺、popover）、拿公告、新公告的系統通知。驗證：`swift test`（`shared/fixtures/announcements.json` 的檢查、合併、保留）；DEBUG 接假雲端（`--announcements`）：發一則 → 回到前景後鈴鐺有紅點、跳通知、popover 看得到；改檔案撤掉 → 下一次拿就不見；錄一段、轉錄、整理 → 動態依序出現三條；淺色、深色、英文截圖。
+- [ ] AC2 Windows：同 AC1。驗證：`dotnet test`（同一份測試資料）；虛擬機接 Mac 上的假雲端走一次 AC1 的流程、截圖。
+- [ ] AC3 iPhone（ios 分支，design-ios）：鈴鐺、動態頁、推播的登記和點開、背景拿公司的公告。驗證：模擬器截圖；真機接雲端 staging 收到推播。
+- [ ] AC4 伺服器（伺服器專案）：公司的伺服器和拾音雲端的 `GET /api/v1/announcements`、管理頁發公告；雲端的 `push/devices`、APNs 發送、給方案、勾推播。驗證：伺服器的測試；app 接真的伺服器走一次。
+- [ ] AC5 Apple 推播的設定：App ID 打開 Push Notifications、建 APNs 金鑰（使用者在開發者網站按產生、下載），放進雲端 staging、正式的 `.env`（照 IAP 金鑰的做法，不經過對話）。
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

@@ -1404,3 +1404,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 測試（`EnterpriseTests.Records.cs`）：trigger 只標真的改過、上傳中又改、衝突、刪除、只存之後的；兩台 Windows 透過假伺服器（記憶體裡的 `/records`）互相同步：新增（含錄音、資料夾、說話者）、改了只傳文字、衝突兩份都留、永久刪除。
 - 驗證（2026-12-01 虛擬機）：`ssh -R 8791` 接 Mac 上的本機公司伺服器，跟 Mac DEBUG 版同一個帳號。Windows 拉下 Mac 的兩場（錄音大小一樣、16 kHz 的 AAC 播得出長度）；Windows 改標題和一段逐字稿 → 伺服器只收 866 bytes（沒重傳錄音）、網頁版和 Mac 都看到；兩邊同時改同一場 → Windows 出現衝突提示條、側欄「1 場有衝突　看看」，UI Automation 按「兩份都留」→ 原本那場換成 Mac 的、另存的那份（含錄音）Mac 也收到。帳號頁的開關：關掉、再打開跳出說明（開在設定視窗上）、按「取消」回到關著、按「打開」打開並同步。深色的會議頁、雲朵的選單（「不再同步這場…」）看過。開關在 UI Automation 的名稱是「把會議存到雲端 開啟／關閉」（`Ui.Toggle` 把狀態接在後面）。
 - 拾音雲端的方案沒有空間（R144.10、M§117.5.1）：`CloudAccount.Records`（位元組）、`RecordsExpiresAt`、`RecordsUrl`、`PlanHasNoRecords`；帳號頁、側欄、同步的做法和字同 Mac。測試 `CloudPlanWithoutRecordsDoesNotUpload`（上限 0 不上傳、升級後接著傳）。
+
+### 11.73 動態、公告（R146，M§123）
+
+- 資料：`Shiyin.Services/ActivityLog.cs`、`Announcements.cs`，`activity.json` 的格式、檢查、合併的規則同 Mac（同一份 `shared/fixtures/announcements.json` 跑測試）。寫入照 Mac 的時機：`Notifier` 的轉錄、整理完成、分享、伺服器改本機，`AppController` 錄音存好之後。
+- 拿公告：啟動、主視窗 `Activated`、登入成功、`DispatcherQueueTimer` 每 15 分鐘，60 秒內不重拿（同 Mac）；新的跳 toast（`Notifier.Announcement`），點了打開主視窗和動態。不推播（D233）。
+- 介面：側欄上方那一排（錄音、提問、設定）設定鈕的右邊多一顆鈴鐺（`Ui.IconButton`，Segoe Fluent Icons `\uEA8F`），有新的時右上角一個紅點。點了開 `Flyout`（寬 380、最高 520）：頂部「動態」＋「全部清除」；每一列同 Mac（圖示、標題、說明、時間），新的粗體；右鍵 `MenuFlyout`：打開、打開連結、刪除；點公告在原地展開。
+- 控制通道：`activity <輸出.json>`、`activity open|close`、`announcements fetch`（同 Mac）。

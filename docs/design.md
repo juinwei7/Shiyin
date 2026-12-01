@@ -4438,6 +4438,76 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - **不能搬、不能改名的檔**（Windows 的測試用路徑讀 Mac 的原始碼來比對）：`Views/SettingsView.swift`（`SettingsPage`）、`Notes/Backends/CLIBackends.swift`、`Notes/NotesPrompt.swift`、`Notes/Templates.swift`、`Notes/TranscriptCorrection.swift`、`Store/Shares.swift`、`Services/ModelStore.swift`、`Debug/DebugControl.swift`、`Transcribe/ChineseVariantsData.swift`。要動之前先 `grep -rn "\.swift" windows/tests scripts`。
 - Windows：`AppController`、`MainWindow` 照功能拆成 partial 檔（`AppController.Folders.cs`、`MainWindow.Sidebar.cs`…）。
 
+## 123. 動態、公告、推播（R146，D233、D234）
+
+### 123.1 動態（`ActivityLog`）
+
+- 存在 `SHIYIN_HOME/activity.json`（D234，不進資料庫）：`{"version": 1, "lastSeen": "<ISO 8601>", "dismissed": ["<公告的 key>"], "items": […]}`，`items` 新的在前。寫入時清掉超過 200 條、30 天前的；`dismissed` 留最近 200 個。先寫暫存檔再換名。檔案不在、讀不了、格式不對都當成空的，不影響其他功能。
+- 一條：`{"id", "kind", "date", "meetingId", "title", "detail", "shareId", "announcement"}`（沒有的欄位不寫）。`date` 是這台收到、發生的時間（排序、算有沒有看過都用它）；`title` 是當時的會議標題（會議刪了才用它，平常顯示資料庫裡現在的標題）；`detail` 是要另外顯示的字（錯誤的第一行、待確認幾題、自動停止的原因代碼）。
+- 種類（標題、說明在顯示時用現在的介面語言組，字同系統通知 §10）：
+
+| kind | 什麼時候寫 | 標題 | 說明 | 點了 |
+|---|---|---|---|---|
+| `recorded` | `recordingFinished` 存好錄音、排了轉錄之後（沒錄到東西、存檔失敗不寫） | 錄音完成 | 〈會議〉· 〈長度〉；`detail` 是 `idle`／`timer`／`meetingEnd` 時後面加「30 分鐘沒有人說話，已自動停止」「已到設定的時間，自動停止」「會議結束，已自動停止」 | 打開那場 |
+| `transcribed`、`transcribeFailed` | `Notifier.jobFinished` | 轉錄完成／轉錄失敗 | 〈會議〉；失敗的接「：〈錯誤第一行〉」 | 打開那場 |
+| `draft`、`summarized`、`summarizeFailed` | 同上 | 會議紀錄草稿好了／會議紀錄整理好了／整理失敗 | 〈會議〉；整理好的有待確認時「〈會議〉，有 N 題待確認」 | 打開那場 |
+| `serverFallback` | `Notifier.serverFallback` | 同通知（企業伺服器／拾音雲端連不上，已改在這台電腦轉錄） | 〈會議〉 | 打開那場 |
+| `shared` | `Notifier.sharedMeeting` | 〈誰〉分享了「〈標題〉」給你 | 在側欄的「與我分享」匯入／分享的內容更新了 | 打開「與我分享」那一場 |
+| `announcement` | 拿到新的公告（§123.2） | 公告的標題 | 維護的先寫「維護時間：12/5 22:00～12/6 02:00」，再接內容的第一段 | 在原地展開全文、「打開連結」 |
+
+- 寫動態不看通知權限（沒開通知也寫）；系統通知照舊。錄音完成不另外跳系統通知（自動停止的照舊有通知）。
+- 圖示（跟字同色、細線）：`recorded` waveform、`transcribed` text.quote、`draft`／`summarized` doc.text、失敗的 exclamationmark.triangle、`serverFallback` icloud.slash、`shared` person.2、公告 一般 megaphone／維護 wrench.and.screwdriver／重要 exclamationmark.circle。
+- 看過：紅點＝有 `date` 比 `lastSeen` 晚的。打開動態時先記下哪幾條是新的（這次照樣粗體），再把 `lastSeen` 設成現在；開著時進來的新的照樣算沒看過。
+- 刪除一條：公告的另外把 key 記進 `dismissed`，之後拿到同一則不再加。全部清除：`items` 清空，公告的 key 都記進 `dismissed`。
+
+### 123.2 公告的 API（公司的伺服器、拾音雲端同一套）
+
+- `GET /api/v1/announcements`（要登入，帶 `Accept-Language`）→
+
+```json
+{"announcements": [{"id": "a_8f2c", "level": "maintenance", "title": "12/5 晚上系統維護",
+  "body": "12/5 22:00～12/6 02:00 維護，這段時間雲端轉錄、整理會暫停，錄音不受影響。",
+  "url": "https://shiyin.example.com/status", "publishedAt": "2026-12-02T10:00:00+08:00",
+  "startsAt": "2026-12-05T22:00:00+08:00", "endsAt": "2026-12-06T02:00:00+08:00"}]}
+```
+
+  伺服器只回已經發布、還沒過顯示期限的，新的在前，最多 50 則；`url`、`startsAt`、`endsAt` 沒有就不給或 null。管理者寫了好幾種語言時伺服器照 `Accept-Language` 挑。
+- 舊的伺服器回 404：當成沒有公告（不是錯誤）。401 照一般換 token 再送。其他錯誤、連不上：這次略過，動態不動（拿不到不會把公告拿掉）。
+- app 檢查（兩邊同一個規則，測試資料 `shared/fixtures/announcements.json`，Mac、Windows 的單元測試都跑）：`id`、`title` 去掉頭尾空白後是空的略過；`id` 超過 100 字略過；`title` 超過 200 字、`body` 超過 4000 字截斷（UTF-16 單位）；`url` 不是 `https://` 開頭的丟掉（公告照留）；`level` 只認 `info`、`maintenance`、`important`，其他當 `info`；日期解不開當成沒有；同一個 `id` 只留第一則；最多 50 則。
+- 合併（`Announcements.merge`）：公告的 key 是「〈伺服器 key〉 〈id〉」，伺服器 key 同雲端紀錄（`CloudRecords.accountKey`：網址＋信箱）。
+  - 新的（動態裡沒有、`dismissed` 裡也沒有）：加一條（`date` 是現在），跳一次系統通知（標題；內容的第一段，維護的先寫時間）。
+  - 已經有的、內容改了（標題、內容、等級、連結、時間）：更新那一條，`date` 不變、不再跳通知。
+  - 動態裡有、這次沒拿到的（撤掉、過期）：拿掉。
+  - 不是目前登入的伺服器的公告：拿掉（登出、換伺服器時也直接拿掉）。
+- 什麼時候拿：啟動後、回到前景（Mac `NSApplication.didBecomeActiveNotification`、iPhone `scenePhase == .active`、Windows 主視窗 `Activated`）、登入成功、開著時每 15 分鐘；距離上一次不到 60 秒的略過（登入、收到推播不受限）。沒登入不拿。
+- 系統通知：`Notifier.announcement(_:)`，userInfo `activity: <id>`；點了打開動態、展開那一條。
+
+### 123.3 iPhone 的推播（只有拾音雲端，D233）
+
+- App ID `com.weiwei.shiyin.ios` 打開 Push Notifications；entitlement `aps-environment`（開發版 development、App Store／TestFlight production）。雲端用 token 認證的 APNs 金鑰（.p8、Key ID、Team ID `YBKD3L94QR`）送，topic 是 bundle id；開發版的 token 送 sandbox（`api.sandbox.push.apple.com`），正式的送 `api.push.apple.com`。
+- 登記：登入拾音雲端之後、啟動時已經登入，就 `registerForRemoteNotifications()`（不用等通知權限）；拿到 token（hex）跟上次送的不同、或換了帳號，就 `POST /api/v1/push/devices` `{"token", "platform": "ios", "environment": "development|production", "bundleId", "language": "zh-Hant|zh-Hans|en"}` → 204。伺服器把 token 跟這台的登入（refresh token）綁在一起：`auth/logout`、刪除帳號、APNs 回 410 時刪掉。
+- 取消：登出前 `DELETE /api/v1/push/devices` `{"token"}`，送不出去不管（logout 也會清）。
+- 推播的內容：`{"aps": {"alert": {"title", "body"}, "sound": "default"}, "announcement": "<id>"}`。點了：拿一次公告、打開動態、展開那一則。app 開著時收到：照通知的樣子顯示（`willPresent`），同時拿一次公告。
+- 通知權限：登入拾音雲端成功時還沒問過就問（不然要等第一次有通知才問）。
+- 公司的伺服器、推播沒送到時的備援：`BGAppRefreshTask`（`com.weiwei.shiyin.ios.announcements`），登入時排，最早 1 小時後；叫醒時拿公告（新的跳通知），再排下一次。
+
+### 123.4 介面
+
+- Mac：`SettingsToolbarItem` 多一顆鈴鐺（`bell`，有新的時右上角一個 7 點的紅點），在齒輪左邊；每一種頁面的工具列都有。點了開 popover（寬 380、最高 520）：
+  - 頂部「動態」（headline），右邊「全部清除」（灰字小按鈕，沒有時停用）。
+  - 每一列：圖示（15 點、框寬 22、secondary）、標題（新的粗體）、說明（secondary、最多兩行）、右邊時間（「剛剛」「5 分鐘前」「昨天」「12/1」，caption、tertiary）；滑過淡底（`primary` 6%、圓角 8）、右邊「⋯」；右鍵和「⋯」同一份選單：打開（會議、分享）、打開連結（公告有連結時）、刪除。
+  - 點會議類的：關 popover、打開那場。點公告：在原地展開全文（可以選取文字）、「打開連結」。
+  - 沒有動態：「還沒有動態」＋灰字「錄音、轉錄、整理完成和伺服器的公告會列在這裡」。
+- iPhone：首頁右上角的圓形按鈕，排在匯入的左邊；點了推進「動態」頁（卡片樣式同會議清單）。往左滑刪除、右上角「全部清除」（先確認）。
+- Windows：見 design-windows §11.73。
+
+### 123.5 DEBUG、驗證
+
+- 假伺服器 `scripts/dev/fake-cloud-server.py`：`GET /api/v1/announcements` 回 `--announcements <檔案>` 的內容（每次重讀檔案，改了檔案就是發新公告／撤掉）；`POST`、`DELETE /api/v1/push/devices` 印出收到的（token 只印前 8 個字）。
+- 控制通道：`activity <輸出.json>`（動態的內容、紅點、`lastSeen`）、`activity open`／`close`（打開、關掉 popover）、`announcements fetch`（馬上拿一次，不管 60 秒）。
+- 單元測試：`shared/fixtures/announcements.json` 的檢查、合併（新的、改了、撤掉、刪過的、換伺服器）、保留（200 條、30 天）。
+- iPhone 推播：要有雲端 staging 的 APNs 金鑰；開發版的 token 用 sandbox。驗：雲端後台發一則勾推播 → 鎖定畫面看到 → 點了打開動態。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4615,3 +4685,5 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 | D229 | 「在 Dock 顯示拾音」關掉時，只在沒有開著的一般視窗時藏起 Dock 圖示（`.accessory`），開著視窗時照樣在 Dock（§113、R141；2026-11-30，GitHub #36） | 一直藏著（Info.plist 的 `LSUIElement`、一直 `.accessory`）：視窗開著時 ⌘Tab 切不回來、螢幕上方沒有拾音的選單（匯入、⌘R 錄音、文字大小都在選單裡），而且要重新開啟才生效。預設就藏：舊使用者關掉視窗後找不到拾音（以前點 Dock 圖示打開）。只聽視窗的通知：從背景打開視窗時一個都不會來，所以視窗的內容出現時直接換回 |
 | D230 | 雲端紀錄以「一場會議」為單位：內容封包（不帶錄音）＋錄音分開傳，伺服器每場一個版本號，送新版本要帶 baseRevision，對不上就讓使用者選（§117、R144；2026-12-01） | 逐筆同步每一段、每一個欄位（CRDT、操作紀錄）：兩邊的資料表、兩個平台都要改成記操作，工程量大好幾倍，會議的編輯本來就少同時發生；直接蓋掉（最後寫的贏）：同時改時會默默丟掉另一台的修改；端對端加密（伺服器看不到內容）：網頁版、搜尋、公司的資料保留都做不了，忘了密碼就全部救不回；只做單向備份：使用者選了雙向 |
 | D231 | 整理工具的輸出管不住時：不該出現的東西不要送給它，回來的不合格就不用、照原文，不事後修補（精簡逐字稿不送說話者的名字；結果只能刪字、補標點，加了原文沒有的字那一句照原文；§70、GitHub #42；2026-12-01 使用者：「強制拿掉是好做法嗎？AI 某方面是不可控的」「治本」） | 回來的文字開頭有「名字＋冒號」就拿掉：只擋得住看過的那一種寫法（換成括號、只抄一半就漏），規則越補越多、誤刪使用者真的說的話的機會越大；容許加一兩個字（給模型順手改錯字）：多一個「不」意思就反了，兩個字的名字也擋不住 |
+| D233 | 公告：app 打開、回到前景時跟登入的伺服器拿；iPhone 另外用 Apple 推播，但只有拾音雲端送（金鑰在雲端）；公司的伺服器不推播，iPhone 用背景重新整理不定時拿（§123、R146；2026-12-02） | APNs 金鑰給每一家公司：等於誰拿到都能用拾音的名義推播給所有人；公司伺服器透過拾音雲端轉送：公司自架的伺服器要連到外面、公告經過我們，跟自架的目的相反；Mac、Windows 也推播：桌面版平常開著、打開時拿就夠，Mac 推播還要換成帶 provisioning profile 的簽法 |
+| D234 | 動態存成 `SHIYIN_HOME/activity.json`，不進資料庫（§123.1） | 資料庫加一張表：要 migration、重跑標準答案、Windows 跟著改；動態只是提示，壞了清掉就好，不值得 |
