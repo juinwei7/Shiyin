@@ -4251,19 +4251,18 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 
 ### 117.2 本機的資料（migration）
 
-- `meetings` 加 `cloud_id TEXT`（uuid，第一次上傳前產生）、`cloud_revision INTEGER`（上次同步到的版本）、`cloud_dirty INTEGER NOT NULL DEFAULT 0`、`cloud_audio_sha TEXT`（上次傳上去的錄音）、`cloud_conflict INTEGER`（衝突時伺服器的版本）；`folders` 加 `cloud_id TEXT`。
-- `cloud_state(account TEXT PRIMARY KEY, cursor TEXT, folders_revision INTEGER, enabled_at TEXT)`：`account` 是「伺服器網址＋信箱」，換帳號不會混在一起；`meetings.cloud_account` 記這場是哪個帳號的（別的帳號的會議不上傳）。
-- 改了什麼都要標成要上傳：用 SQLite 的 trigger（`segments`、`speakers`、`notes`、`user_notes`、`highlights`、`documents`、`meetings` 的欄位改了 → 那場的 `cloud_dirty = 1`），不靠每個寫入的地方記得；套用下載下來的版本時在同一個交易裡最後把 `cloud_dirty` 設回 0。只有 `cloud_*` 欄位改變不算。
-- Windows 的 migration 逐字相同（同 R28 的做法）。
+- migration v25（`cloudRecordsSQL`，Windows 的 `MigrationSql.V25` 逐字相同）：`meetings` 加 `cloud_account`（「伺服器網址 信箱」；null 是還沒決定、空字串是這場不同步）、`cloud_id`（uuid，第一次上傳前產生）、`cloud_revision`（上次同步到的版本）、`cloud_dirty`（0 已同步、1 改過要上傳、2 上傳中）、`cloud_conflict`（衝突時雲端的版本，雲端刪掉了是 -1）、`cloud_audio_sha`（雲端那份錄音）、`cloud_audio_local`（雲端那份錄音在這台的檔「大小:修改時間」，`pending` 是還沒下載）；`folders` 加 `cloud_id`；`cloud_state(account, enabled_at, cursor, folders_revision, folders_synced)`；`cloud_deletes(account, cloud_id, base_revision)`（這台永久刪掉、要通知雲端的）。
+- 改了什麼都要標成要上傳：SQLite 的 trigger，不靠每個寫入的地方記得：`meetings` 的內容欄位（標題、日期、與會者、長度、會議紀錄、範本、筆記、聲道、資料夾、語言、垃圾桶、錄音檔）、`segments`（`final` 的）、`speakers` 的名字、`bookmarks`、`documents` 有變（比對舊值和新值，GRDB 整列寫回、值沒變的不算）→ 那場的 `cloud_dirty = 1`；`meetings` 刪掉時有同步過的記進 `cloud_deletes`。套用別台的版本後 `markCloudSynced` 把 `cloud_dirty` 設回 0；上傳前設 2，上傳中又改了 trigger 改回 1，傳完只有還是 2 才設 0。
+- 打開時（`enable`）記 `enabled_at`（全部存上去是 `0000`）；每一輪先把 `cloud_account` 還是 null、`created_at` ≥ `enabled_at` 的會議算進這個帳號。
 
 ### 117.3 同步（`Services/CloudRecords.swift`，`@MainActor` 的狀態＋背景的工作）
 
 - 什麼時候跑：打開拾音、打開開關、每 5 分鐘、這台改了東西後 30 秒（連續改只跑一次）、網路恢復、從睡眠醒來。同一時間只有一輪。
 - 一輪：
   1. 拉變更：`changes?since=cursor` 直到 `more` 是 false。每一筆：本機沒有 → 新增一場（先只有資訊，`content` 背景下載、套用）；本機有、沒改過（`cloud_dirty = 0`）、伺服器的版本比較新 → 下載、套用；本機也改過 → 衝突（§117.4）；`deleted` → 本機沒改過就永久刪除，改過就變成衝突。`trashedAt` 不一樣 → 移到垃圾桶或還原。存好 `cursor`。
-  2. 推變更：`cloud_dirty = 1`、不在錄音、沒有排隊或執行中的轉錄、整理的會議，照最近改的先：打包內容（`Package.export` 不帶錄音、到暫存檔）、錄音的 SHA-256 跟 `cloud_audio_sha` 不同時轉 AAC（`AVAssetExportSession`，單聲道 48 kbps、雙聲道 96 kbps，暫存檔）→ `PUT` → 照回的 `uploads` 傳 → 新的 `revision` 記下來、`cloud_dirty = 0`。
+  2. 推變更：`cloud_dirty = 1`、不在錄音、沒有排隊或執行中的轉錄、整理的會議，照最近改的先：打包內容（`Package.export` 不帶錄音、到暫存檔）、這台的錄音檔（大小:修改時間）跟 `cloud_audio_local` 不同時轉 AAC（`CloudAudio.encode`：AVAssetReader＋AVAssetWriter，錄音是 16 kHz、每聲道 32 kbps，單聲道一小時約 14 MB、雙聲道約 29 MB；編碼器不收時降一級，都不行用 `AVAssetExportPresetAppleM4A`），一樣就 `"keep"`；這台沒有錄音（被資料保留刪了）也 `"keep"`→ `PUT` → 照回的 `uploads` 傳 → 新的 `revision` 記下來、`cloud_dirty = 0`。
   3. 資料夾：本機的資料夾有變就 `PUT folders`。
-- 套用下載的版本：新的 `Package.apply(_:into:)`：在同一個交易裡換掉那場的資訊、段落、說話者、筆記、重點、文件，保留這台才有的東西（說話者連到的認識的人、聲紋、播放位置）；錄音另外下載好才換檔。正在看的那場被更新時，頁面重新讀、捲動位置不動；正在編輯（編輯器開著）時先不套用，關掉後再套。
+- 套用下載的版本：新的 `MeetingPackage.apply(_:into:db:)`：在同一個交易裡換掉那場的資訊、段落、說話者、筆記、重點、文件，保留這台才有的東西（說話者連到的認識的人、聲紋、播放位置）；錄音另外下載好才換檔。正在看的那場被更新時，頁面重新讀、捲動位置不動；正在編輯（編輯器開著）時先不套用，關掉後再套。
 - 錄音：新電腦先只下載內容；錄音在背景一場一場下載（最近的先），使用者打開那場時插到最前面；下載完存成這台的錄音檔（`audio/` 下，m4a，播放、重新轉錄照常）。
 - 失敗：網路錯誤、5xx 等下一輪（最多每 5 分鐘一次）；`too_large` 停止上傳、側欄寫空間滿了；401 照帳號的規則（重新登入）；某一場一直失敗（例如封包打不開）跳過、側欄列出來。
 - log 只寫場數、位元組、HTTP 狀態，不寫標題、內容。
