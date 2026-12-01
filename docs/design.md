@@ -4096,6 +4096,15 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 驗證：Mac DEBUG 接假的雲端：引導的帳號那一步（三列、登入、轉錄選單、登出）、舊用戶的彈窗（跳一次、不再跳、公司登入的人不跳）、設定的帳號頁（方案、用量、工作區）、額度用完（轉錄停著等＋兩個按鈕、整理失敗的字、沒有登出）、分享的密碼連結（建立、改密碼、從連結匯入要密碼、猜錯）、只能看（分享視窗的開關、與我分享和從連結匯入換成「在網頁上看」）；接本機的公司伺服器照舊（公司版的名稱、沒有雲端的東西）。Windows 同樣的流程（design-windows §11.67）。
 
 
+### 109.7 整理的請求帶哪一場、哪一種工作（R136.11）
+
+- `LLMUse(meeting:purpose:)`（`Notes/LLMClient.swift`，`@TaskLocal`）：工作佇列的 `callLLM(lane, use:)`、提問（`Asking.run`）、連線測試（`SummarizerTest`）在呼叫整理工具前設好；`EnterpriseAPI` 送出時加兩個標頭（其他整理工具不送）：
+  - `X-Shiyin-Purpose`：`summarize`（整理）、`draft`（草稿）、`revise`（校稿）、`review`（再找不確定的地方）、`people`（補每個人的重點）、`correct`（校正逐字稿）、`names`（猜說話者）、`cleanup`（精簡逐字稿）、`ask`（提問）、`test`（連線測試）。
+  - `X-Shiyin-Meeting`：這台電腦的會議編號（整數）；問所有會議、連線測試沒有這個標頭。
+- 伺服器（拾音雲端）怎麼算寫在它的 design：有會議編號的，同一台裝置的同一場一個月算一次；沒有會議編號、有種類的不算次數；兩個標頭都沒有的（舊的 app）照舊一個請求算一次。公司的伺服器不看這兩個標頭。
+- 只有編號和種類：不帶標題、不帶內容；會議編號是這台電腦資料庫的流水號。
+- Windows：`LLMUse.Begin(meeting, purpose)`（`AsyncLocal`，`using` 的範圍內送出的請求都帶），同樣的種類。測試 `LlmRequestsCarryMeetingAndPurpose`（範圍外不帶、巢狀的出來後回到外面的、同時的兩個工作各帶各的）。
+
 ## 110. 詞彙頁：清單為主（R138）
 
 Windows 的做法在 design-windows §11.68。取代 §103 的頁面排法（入口、設定頁、DEBUG 照舊）。

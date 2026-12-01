@@ -652,6 +652,7 @@ public sealed class JobRunner
                 GlossaryTerms(), unnamed,
                 idx => names.TryGetValue(idx, out var n) ? n : language.DefaultSpeaker(idx),
                 segments.Select(s => (s.Start, s.Speaker, s.Text)).ToList());
+            using var use = LLMUse.Begin(job.MeetingId, "names");   // 送到雲端時帶這是哪一場的哪一種工作（M§109.7）
             var json = await llm.GenerateJson(provider, settings.Model, SpeakerNaming.System(language), SpeakerNaming.Prompt(context),
                 SpeakerNaming.Format, cancel);
             var suggestions = SpeakerNaming.Validate(ParseSuggestions(json, provider), context);
@@ -706,6 +707,7 @@ public sealed class JobRunner
             for (var start = 0; start < segments.Count; start += TranscriptCorrection.ChunkSize)
             {
                 var end = Math.Min(start + TranscriptCorrection.ChunkSize, segments.Count);
+                using var use = LLMUse.Begin(job.MeetingId, "correct");
                 var json = await llm.GenerateJson(provider, settings.Model, TranscriptCorrection.System(language),
                     TranscriptCorrection.Prompt(context, start, end), TranscriptCorrection.Format, cancel);
                 result.AddRange(TranscriptCorrection.Validate(ParseCorrections(json, provider), context, start, end));
@@ -761,6 +763,7 @@ public sealed class JobRunner
         for (var start = 0; start < segments.Count; start += TranscriptCleanup.ChunkSize)
         {
             var end = Math.Min(start + TranscriptCleanup.ChunkSize, segments.Count);
+            using var use = LLMUse.Begin(job.MeetingId, "cleanup");
             var json = await llm.GenerateJson(provider, settings.Model, TranscriptCleanup.System(language),
                 TranscriptCleanup.Prompt(context, start, end), TranscriptCleanup.Format, cancel);
             foreach (var line in TranscriptCleanup.Validate(ParseCleanLines(json, provider), context, start, end)) changed[line.Segment] = line.Text;
@@ -850,6 +853,7 @@ public sealed class JobRunner
         }
         else if (review && meeting.DecodedNotes is { } shown) prompt = NotesPrompt.MoreReview(context, shown, asked);
         else prompt = NotesPrompt.Summarize(context);
+        using var use = LLMUse.Begin(job.MeetingId, draft ? "draft" : review ? "review" : peopleOnly ? "people" : answers is null ? "summarize" : "revise");
         var notes = await llm.Generate(provider, settings.Model, NotesPrompt.System(meeting.MeetingLanguage, context.Documents is { Count: > 0 }), prompt, cancel);
         if (!IsStillRunning(job)) return false;
         // 中文會議用簡體時，整理完才轉（提示詞照舊，M§47.2、D154）

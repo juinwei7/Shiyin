@@ -32,6 +32,7 @@ public static class SummarizerSetup
         var prompt = language.Text("這是連線測試。逐字稿：\n[00:00] 說話者 1：大家好，今天只是測試一下。",
             "This is a connection test. Transcript:\n[00:00] Speaker 1: Hi everyone, this is just a test.",
             "これは接続テストです。文字起こし：\n[00:00] 話者 1：皆さん、今日はテストだけです。");  // l10n-skip
+        using var use = LLMUse.Begin(null, "test");   // 連線測試不算雲端的整理次數（M§109.7）
         await host.Llm.Generate(provider, model, NotesPrompt.System(language), prompt, CancellationToken.None);
         host.Settings.ClearSummarizerPause();
         return (long)Math.Round((DateTime.UtcNow - started).TotalSeconds);

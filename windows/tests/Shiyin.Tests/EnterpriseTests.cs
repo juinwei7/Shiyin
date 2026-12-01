@@ -171,6 +171,8 @@ public sealed partial class EnterpriseTests : IDisposable
             {
                 var workspace = c.Request.Headers["X-Shiyin-Workspace"];
                 lock (Requests) WorkspaceHeaders.Add($"{method} {path} {workspace ?? "-"}");
+                if (path == "/api/v1/llm/chat/completions")
+                    lock (Requests) UseHeaders.Add($"{c.Request.Headers["X-Shiyin-Purpose"] ?? "-"} {c.Request.Headers["X-Shiyin-Meeting"] ?? "-"}");
                 if (workspace is not null && !Workspaces.Any(w => w.Id == workspace)) { await Error(c, 403, "workspace_forbidden", "你不是這個工作區的成員"); return; }
             }
             // 分享會議（M§99.2）：用連結打開的不用登入

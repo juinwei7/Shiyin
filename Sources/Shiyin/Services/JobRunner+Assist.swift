@@ -25,7 +25,7 @@ extension JobRunner {
                 knownPeople: try db.peopleNames(), glossary: try glossaryTerms(), unnamed: unnamed,
                 speakerName: { names[$0] ?? language.defaultSpeaker($0) },
                 segments: segments.map { ($0.start, $0.speaker, $0.text) })
-            var suggestions = try await callLLM(lane) { onStart in
+            var suggestions = try await callLLM(lane, use: LLMUse(meeting: job.meetingId, purpose: "names")) { onStart in
                 try await SpeakerNaming.suggest(context, provider: provider, model: AppSettings.model, onStart: onStart)
             }
             guard isStillRunning(job) else { return }
@@ -66,7 +66,7 @@ extension JobRunner {
                 language: language, title: meeting.title, participants: meeting.participantList,
                 speakerNames: Array(Set(names.values)).sorted(), glossary: try glossaryTerms(),
                 segments: segments.map { ($0.text, speakerName($0.speaker)) })
-            let suggestions = try await callLLM(lane) { onStart in
+            let suggestions = try await callLLM(lane, use: LLMUse(meeting: job.meetingId, purpose: "correct")) { onStart in
                 try await TranscriptCorrection.suggest(
                     context, provider: provider, model: AppSettings.model, onStart: onStart,
                     onProgress: { [weak self] value in self?.setProgress(value, lane: lane) })
@@ -97,7 +97,7 @@ extension JobRunner {
         running[lane]?.stage = String(localized: "產生精簡版")
         let language = meeting.meetingLanguage
         let context = TranscriptCleanup.Context(language: language, segments: segments.map(\.text))
-        let changed = try await callLLM(lane) { onStart in
+        let changed = try await callLLM(lane, use: LLMUse(meeting: job.meetingId, purpose: "cleanup")) { onStart in
             try await TranscriptCleanup.clean(context, provider: provider, model: AppSettings.model, onStart: onStart,
                                               onProgress: { [weak self] value in self?.setProgress(value, lane: lane) })
         }

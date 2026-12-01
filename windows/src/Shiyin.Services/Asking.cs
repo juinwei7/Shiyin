@@ -67,6 +67,7 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
             .Where(h => h.Question is not null).ToList();
         var documents = db.Documents(id).Select(DocumentText.From).ToList();
         var prompt = AskPrompt.MeetingPrompt(meeting, meeting.DecodedNotes, lines, history, question, AskPrompt.Today(), documents);
+        using var use = LLMUse.Begin(id, "ask");   // 送到雲端時帶這是哪一場的提問（M§109.7）
         var json = await llm.GenerateJson(provider, model, AskPrompt.MeetingSystem(language, documents.Count > 0), prompt, AskPrompt.MeetingFormat, cancel);
         var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
         var record = new QuestionRecord
@@ -88,6 +89,7 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         var today = AskPrompt.Today();
         phase?.Invoke(new AskPhase.Keywords());
         // 1. 抽關鍵詞；問題有時間範圍時也抽日期（R139.3）
+        using var use = LLMUse.Begin(null, "ask");   // 問所有會議沒有會議編號
         var keywordsJson = await llm.GenerateJson(provider, model, AskPrompt.KeywordsSystem(language), AskPrompt.KeywordsPrompt(language, question, today),
             AskPrompt.KeywordsFormat, cancel);
         var (rawKeywords, dateFrom, dateTo) = ParseKeywords(keywordsJson, provider);
