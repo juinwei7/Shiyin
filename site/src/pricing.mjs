@@ -74,7 +74,7 @@ export const pricing = {
         { name: 'Pro', price: 'NT$699／月', sub: '第一次訂閱首月 NT$599<br>年繳 NT$6,990' },
       ],
       rows: [
-        ['雲端轉錄', '每月 150 分鐘', '每月 18 小時', '每月 48 小時'],
+        ['雲端轉錄', '每月 120 分鐘', '每月 15 小時', '每月 42 小時'],
         ['一場最長', '30 分鐘', '2 小時', '4 小時'],
         ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
         ['分享', '1 GB、最長 7 天、連結要設密碼', '10 GB、最長 30 天、可以公開連結', '50 GB、不限期限、可以公開連結'],
@@ -157,7 +157,7 @@ export const pricing = {
         { name: 'Pro', price: 'NT$699/mo', sub: 'NT$599 for your first month<br>or NT$6,990/year' },
       ],
       rows: [
-        ['Cloud transcription', '150 minutes a month', '18 hours a month', '48 hours a month'],
+        ['Cloud transcription', '120 minutes a month', '15 hours a month', '42 hours a month'],
         ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
         ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
         ['Sharing', '1 GB, up to 7 days, password links', '10 GB, up to 30 days, public links', '50 GB, no time limit, public links'],
@@ -240,7 +240,7 @@ export const pricing = {
         { name: 'Pro', price: 'NT$699／月', sub: '初回のご契約は初月 NT$599<br>年払い NT$6,990' },
       ],
       rows: [
-        ['クラウド文字起こし', '毎月 150 分', '毎月 18 時間', '毎月 48 時間'],
+        ['クラウド文字起こし', '毎月 120 分', '毎月 15 時間', '毎月 42 時間'],
         ['1 回の会議の上限', '30 分', '2 時間', '4 時間'],
         ['クラウド要約', '毎月 10 回（小さいモデル）', '毎月 200 回（大きいモデル）', '回数無制限（大きいモデル）'],
         ['共有', '1 GB、最長 7 日、リンクはパスワード付き', '10 GB、最長 30 日、公開リンク可', '50 GB、期限なし、公開リンク可'],
