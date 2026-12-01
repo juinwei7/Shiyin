@@ -360,7 +360,8 @@ public sealed partial class EnterpriseTests
         Assert.Equal(1, a.Cloud.UnassignedSummary().Count);
         a.Cloud.Enable(all: true);
         await a.Cloud.Sync();
-        Assert.IsType<CloudRecords.Phase.Idle>(a.Cloud.Current);
+        // Enable 自己也在背景跑一輪：排在這一輪後面時，這裡看到的可能是它正在同步（CI 的 windows-11-arm 上遇過），等它也做完
+        await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle);
         Assert.Equal((1, 0, 0), a.Cloud.Counts);
         var stored = fake.StoredRecords.Values.Single();
         Assert.Equal("週會", stored.Meta["title"]!.GetValue<string>());
@@ -443,7 +444,7 @@ public sealed partial class EnterpriseTests
         broken.Content = "not a zip"u8.ToArray();
         b.Cloud.Enable(all: true);   // 打開時背景也跑一輪；這裡至少再跑三輪
         for (var i = 0; i < 3; i++) await b.Cloud.Sync();
-        Assert.IsType<CloudRecords.Phase.Idle>(b.Cloud.Current);
+        await Eventually(() => b.Cloud.Current is CloudRecords.Phase.Idle);   // 背景的那一輪可能排在最後面
         Assert.Single(b.Cloud.SkippedRemote);
         Assert.Equal(["週會"], b.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
         Assert.Equal(["專案 B"], b.Db.CloudFolders().Select(f => f.Name));
