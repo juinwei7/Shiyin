@@ -1,0 +1,200 @@
+using Shiyin.LLM;
+using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Services.Capture;
+
+namespace Shiyin.Services;
+
+/// <summary>錄音（R1、R2）：開始、模擬錄音、停止後存檔和排轉錄、即時逐字稿的草稿紀錄、當掉後復原、清掉上次的暫存</summary>
+public sealed partial class AppController
+{
+    // MARK: 錄音（R1、R2）
+
+    /// <summary>開始錄音：建一場會議、開始錄。回傳會議 id（沒開始回傳 null）</summary>
+    public long? StartRecording(long? folder)
+    {
+        if (Recorder.IsRecording) return null;
+        var now = DateTime.Now;
+        try
+        {
+            var meeting = Db.InsertMeeting(new Meeting
+            {
+                MeetingDate = DateText.String(DateOnly.FromDateTime(now)),
+                SourceFilename = L.F("錄音 %@", now.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture)),
+                TemplateId = Settings.DefaultTemplate, Source = "recording", Channels = Settings.RecordSource, FolderId = folder,
+                Language = Settings.DefaultMeetingLanguage.Code(),
+            }, null);
+            Recorder.Start(meeting.Id!.Value, meeting.MeetingLanguage);
+            Changed?.Invoke(null);
+            Reveal?.Invoke(meeting.Id!.Value);
+            return meeting.Id;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException e)
+        {
+            Error?.Invoke(L.F("沒辦法開始錄音：%@", e.Message));
+            return null;
+        }
+    }
+
+    /// <summary>DEBUG：用音訊檔模擬錄音（record-sim）</summary>
+    public long? StartSimulatedRecording(string file, double speed, bool both, long? folder, bool systemSilent = false, bool stereo = false)
+    {
+        if (Recorder.IsRecording) return null;
+        var meeting = Db.InsertMeeting(new Meeting
+        {
+            MeetingDate = DateText.String(Importer.Today), SourceFilename = L.T("模擬錄音"), Source = "recording",
+            Channels = both ? "both" : "mic", FolderId = folder, Language = Settings.DefaultMeetingLanguage.Code(),
+        }, null);
+        Recorder.StartSimulated(meeting.Id!.Value, file, speed, both, meeting.MeetingLanguage, decoder, systemSilent, stereo);
+        Changed?.Invoke(null);
+        Reveal?.Invoke(meeting.Id!.Value);
+        return meeting.Id;
+    }
+
+    public void ToggleRecording(long? folder)
+    {
+        if (Recorder.IsRecording) Recorder.Stop();
+        else StartRecording(folder);
+    }
+
+    /// <summary>錄音結束：把錄音檔接到會議上並排轉錄（R2.5）</summary>
+    void RecordingFinished(Recorder.Result result)
+    {
+        try
+        {
+            if (result.Error is not null)
+            {
+                Error?.Invoke(result.Error);
+                Usage?.Failed(UsageStats.Failure.Recording);
+            }
+            if (Db.Meeting(result.MeetingId) is not { } meeting) return;
+            // 麥克風暫停的時段（R116.7）：逐字稿標示用；存不進去不影響錄音（同 Mac 的 try?）
+            if (result.MicPauses is { Count: > 0 } pauses)
+                try { Db.SetMicPauses(result.MeetingId, pauses); } catch (Microsoft.Data.Sqlite.SqliteException) { }
+            // 只有檔案本身確實幾乎是空的（不到 0.5 秒的音訊）才當作沒錄到東西；不能只看 duration，萬一計算出錯會把整場錄音刪掉
+            var bytes = result.File is { } f && File.Exists(f) ? new FileInfo(f).Length : 0;
+            if (result.File is not { } file || bytes <= 44 + 16000)
+            {
+                if (result.File is { } empty) File.Delete(empty);
+                Db.DeleteMeeting(result.MeetingId);
+                Changed?.Invoke(null);
+                return;
+            }
+            var destination = Path.Combine(Paths.Audio, $"{result.MeetingId}.wav");
+            File.Delete(destination);
+            File.Move(file, destination);
+            var original = meeting.Clone();
+            try
+            {
+                meeting.AudioFile = Path.GetFileName(destination);
+                if (result.Duration > 0) meeting.DurationSeconds = (int)Math.Round(result.Duration, MidpointRounding.AwayFromZero);
+                Db.UpdateMeeting(meeting);
+                // 沒人說話太久而自動停止：只轉錄到最後說話後 15 秒（M§35.3、R48.3）
+                var until = result.IdleSince is double since && since + 15 < result.Duration ? since + 15 : (double?)null;
+                Db.Enqueue(result.MeetingId, JobKind.Transcribe, until is double u ? JobRunner.Encode(new TranscribePayload(u)) : null);
+                Usage?.Recorded(result.Duration);
+                if (result.IdleSince is not null) IdleStopped?.Invoke(result.MeetingId, meeting.DisplayTitle);
+                if (result.Scheduled) TimerStopped?.Invoke(result.MeetingId, meeting.DisplayTitle);
+            }
+            catch
+            {
+                // 資料庫寫不進去（磁碟滿時常一起發生）：搬回 recording，下次開啟由復原流程接回（M§20.3）。會議改到一半的話改回去
+                try { File.Move(destination, file); } catch (IOException) { }
+                try { Db.UpdateMeeting(original); } catch (Microsoft.Data.Sqlite.SqliteException) { }
+                throw;
+            }
+            Runner.Wake();
+            Changed?.Invoke(null);
+            Reveal?.Invoke(result.MeetingId);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            Error?.Invoke(L.F("錄音存檔失敗：%@（檔案還在 %@）", e.Message, result.File ?? ""));
+        }
+    }
+
+    /// <summary>錄音太短就不整理草稿：轉錄很快，等正式版就好（DEBUG 用 debugDraftMinimumSeconds 改）</summary>
+    public double DraftMinimumSeconds => Settings.Double("debugDraftMinimumSeconds") ?? 180;
+
+    /// <summary>
+    /// 草稿紀錄（M§21.3、R19.1）：即時辨識收尾後，錄音夠長、即時逐字稿夠多、會自動整理時，轉錄的同時先用即時逐字稿整理一份草稿
+    /// </summary>
+    void EnqueueDraftNotes(long meetingId, double duration)
+    {
+        if (duration < DraftMinimumSeconds || !Settings.AutoSummarize || !Settings.SummarizerReady) return;
+        if (Db.Meeting(meetingId) is not { } meeting || !Paths.HasAudio(meeting) || meeting.Notes is not null) return;
+        if (Db.Segments(meetingId, "live").Sum(s => Shiyin.Text.SwiftText.Count(s.Text)) < 100) return;
+        try
+        {
+            Db.Enqueue(meetingId, JobKind.Summarize, JobRunner.Encode(new SummarizePayload(true)));
+            Runner.Wake();
+        }
+        catch (Exception e) { Log.Error($"enqueue draft notes failed: {e.GetType().Name}"); }
+    }
+
+    /// <summary>啟動時處理上次沒正常結束的錄音（R1.5）</summary>
+    public void RecoverRecordings()
+    {
+        var files = Directory.Exists(Paths.Recording) ? Directory.GetFiles(Paths.Recording) : [];
+        foreach (var file in files.Where(f => Importer.Extension(f) == "wav"))
+        {
+            try
+            {
+                WavRepair.Repair(file);
+                // 檔名是 <會議id>-<uuid>.wav；找不到會議就建一場新的
+                if (MeetingIdOf(file) is long id && Db.Meeting(id) is { } meeting)
+                {
+                    var destination = Path.Combine(Paths.Audio, $"{id}.wav");
+                    File.Delete(destination);
+                    File.Move(file, destination);
+                    var original = meeting.Clone();
+                    try
+                    {
+                        meeting.AudioFile = Path.GetFileName(destination);
+                        if (meeting.Title.Length == 0) meeting.Title = L.T("復原的錄音");
+                        Db.UpdateMeeting(meeting);
+                        Db.Enqueue(id, JobKind.Transcribe);
+                    }
+                    catch
+                    {
+                        // 搬回 recording、會議改回去，下次開啟再試（M§20.6）
+                        try { File.Move(destination, file); } catch (IOException) { }
+                        try { Db.UpdateMeeting(original); } catch (Microsoft.Data.Sqlite.SqliteException) { }
+                        throw;
+                    }
+                }
+                else
+                {
+                    Importer.ImportFile(file, new ImportOptions { Title = L.T("復原的錄音"), SourceName = L.T("復原的錄音.wav") }, Db, Paths, Settings, move: true);
+                }
+                Notice?.Invoke(L.T("找到上次沒有正常結束的錄音，已經復原並開始轉錄。"));
+            }
+            catch (Exception e) when (e is IOException or WavRepair.RepairException or ImportException or Microsoft.Data.Sqlite.SqliteException)
+            {
+                Log.Error($"recover recording failed: {e.GetType().Name}");
+                // 只有標頭、沒有聲音（錄音開始一兩秒內就當掉，資料還在緩衝區）：沒有東西可以復原，刪掉，空的會議在下面一起清掉。
+                // Mac 會一直留著、每次開啟都再失敗一次（design-windows §6）
+                try { if (new FileInfo(file).Length <= 44) File.Delete(file); } catch (IOException) { }
+            }
+        }
+        // 錄音中途當掉、連錄音檔都沒有的空會議（M§20.6）；recording 裡還有錄音檔的會議是這次沒復原成功的，留著下次再試
+        var remaining = (Directory.Exists(Paths.Recording) ? Directory.GetFiles(Paths.Recording) : []).Select(MeetingIdOf).OfType<long>().ToHashSet();
+        foreach (var id in Db.EmptyRecordingMeetings())
+            if (!remaining.Contains(id) && Recorder.MeetingId != id)
+                try { Db.DeleteMeeting(id); } catch (Microsoft.Data.Sqlite.SqliteException) { }
+    }
+
+    static long? MeetingIdOf(string file) =>
+        long.TryParse(Path.GetFileNameWithoutExtension(file).Split('-')[0], out var id) ? id : null;
+
+    void CleanUpPreviousRun()
+    {
+        if (!Directory.Exists(Paths.Tmp)) return;
+        foreach (var entry in Directory.EnumerateFileSystemEntries(Paths.Tmp))
+            try
+            {
+                if (Directory.Exists(entry)) Directory.Delete(entry, true); else File.Delete(entry);
+            }
+            catch (IOException) { }
+    }
+}
