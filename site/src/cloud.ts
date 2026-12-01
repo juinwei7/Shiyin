@@ -685,7 +685,9 @@ async function recordView(id: string, segment: number | null) {
   try { data = await api(`/records/${encodeURIComponent(id)}`); } catch (error) {
     if (request !== recordsRequest) return;
     fail(error, t.errors);
-    root.prepend(accountNav('records'));
+    // 精簡模式下 accountNav 可能沒有東西（prepend(null) 會放進「null」這個字）
+    const nav = accountNav('records');
+    if (nav) root.prepend(nav);
     return;
   }
   if (request !== recordsRequest) return;
