@@ -4,16 +4,18 @@
 //   node site/build.mjs --releases <檔案>      改讀這份 JSON（跟 API 同樣格式），不連網路
 //   node site/build.mjs --releases <檔案> --repo <檔案>   星星數也從檔案讀（repo API 的格式）
 //
-// 環境變數：SITE_URL（預設 https://shiyin.weibuilds.com）、GITHUB_TOKEN（選填，避免 API 次數限制）
+// 環境變數：SITE_URL（預設 https://shiyin.weibuilds.com）、GITHUB_TOKEN（選填，避免 API 次數限制）、
+// SHIYIN_API_URL（雲端的網頁呼叫的 API，預設 https://shiyin-api.weibuilds.com；staging、本機換掉，§20）
 
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage } from './src/pages.mjs';
+import { CLOUD_PAGES, cloudHeaders } from './src/cloud.mjs';
 import { pricingUpdated } from './src/pricing.mjs';
 import { legalUpdated } from './src/legal.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
@@ -27,6 +29,7 @@ const repo = path.resolve(here, '..');
 const { values: args } = parseArgs({ options: { releases: { type: 'string' }, repo: { type: 'string' }, out: { type: 'string' } } });
 const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
+const cloudApi = (process.env.SHIYIN_API_URL || 'https://shiyin-api.weibuilds.com').replace(/\/+$/, '');
 // Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）
 const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
 const SHOTS = [
@@ -92,6 +95,18 @@ try {
     for (const kind of ['privacy', 'terms']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
   }
+  // 拾音雲端的網頁（docs/website.md §20）：外框、script（TypeScript 只拿掉型別）；CSP 加在 _headers 後面（要放行 API 的網址）
+  const cloudJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/cloud.ts'), 'utf8'));
+  await writeFile(path.join(out, 'cloud.js'), cloudJs);
+  const cloud = {
+    api: cloudApi,
+    css: await readFile(path.join(here, 'src/cloud.css'), 'utf8'),
+    script: `/cloud.js?v=${createHash('sha256').update(cloudJs).digest('hex').slice(0, 10)}`,
+  };
+  for (const lang of LANGS) for (const kind of Object.keys(CLOUD_PAGES)) {
+    await write(content[lang].prefix + CLOUD_PAGES[kind] + 'index.html', cloudPage({ lang, ...page, kind, cloud }));
+  }
+  await appendFile(path.join(out, '_headers'), cloudHeaders(cloudApi, LANGS.map((l) => content[l].prefix)));
   // 指南（docs/website.md §14.2、§19）：教學文章、主題的總覽、小頁、指南的首頁都用說明文件的版面；樣式另外一份，搜尋是另一個小 script
   const searchJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/docs-search.ts'), 'utf8'));
   await writeFile(path.join(out, 'docs-search.js'), searchJs);
