@@ -391,11 +391,25 @@ public sealed class JobRunner
     /// 這場用企業伺服器轉錄：設定是伺服器而且公司有提供；或公司後來關掉伺服器轉錄、這場已經送出去（有 RemoteId）：照樣去拿、不再上傳
     /// （CollectsUploaded），伺服器的訊息照 R50.5 顯示（R50.9）。公司照樣提供、使用者自己改成這台電腦時照本機轉；按了「改在這台電腦轉錄」的不算
     /// </summary>
-    internal bool TranscribesOnServer(Job job, TranscribePayload payload) =>
-        (UsesEnterprise || payload.RemoteId is not null && CollectsUploaded) && !IsLocal(job);
+    internal bool TranscribesOnServer(Job job, TranscribePayload payload) => Decide(job, payload).Server;
+
+    (bool Server, bool CollectOnly) Decide(Job job, TranscribePayload payload) =>
+        ServerDecision(settings.TranscriptionEngine == "server", Enterprise is { HasAccount: true }, Enterprise is { Transcribes: true },
+            IsLocal(job), payload.RemoteId is not null);
 
     /// <summary>公司關掉了伺服器轉錄、帳號還在：之前送出去的轉錄照樣去伺服器拿（R50.9）</summary>
     bool CollectsUploaded => Enterprise is { HasAccount: true, Transcribes: false };
+
+    /// <summary>
+    /// 這一場走不走伺服器、是不是只去拿（R50.1、R50.5、R50.9）：純函式，跟 Mac 的 TranscriptionOptions.resolve 同一套規則，
+    /// 每一種組合照標準答案 server/decisions.json 對（M§119.1）。只去拿：公司關掉了伺服器轉錄、帳號還在、這場已經送出去
+    /// </summary>
+    public static (bool Server, bool CollectOnly) ServerDecision(bool settingIsServer, bool hasAccount, bool serverTranscribes, bool local, bool uploaded)
+    {
+        var collect = uploaded && hasAccount && !serverTranscribes;
+        var server = ((settingIsServer && serverTranscribes) || collect) && !local;
+        return (server, server && collect);
+    }
 
     void Transcribe(Job job, RunningJob state, CancellationToken cancel)
     {
@@ -531,7 +545,7 @@ public sealed class JobRunner
                 ShouldContinue = () => IsStillRunning(job),
                 SwitchToLocal = () => IsLocal(job),
                 AutoLocalAfter = ServerAutoLocalAfter,
-                CollectOnly = !UsesEnterprise,
+                CollectOnly = Decide(job, payload).CollectOnly,
                 OnServer = note => { state.Server = note; Changed?.Invoke(); },
                 OnRemoteId = remoteId => { if (job.Id is long id) db.SetJobPayload(id, Encode(payload with { RemoteId = remoteId })); },
             };

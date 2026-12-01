@@ -1,0 +1,266 @@
+[
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : true,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : true
+    },
+    "server" : true
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : false,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : true,
+      "settingIsServer" : false,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : true,
+      "settingIsServer" : false,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : true,
+      "settingIsServer" : false,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : true,
+      "settingIsServer" : false,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : false,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : true,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : true
+    },
+    "server" : true
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : false,
+      "settingIsServer" : true,
+      "uploaded" : true
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : true,
+      "settingIsServer" : true,
+      "uploaded" : false
+    },
+    "server" : true
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : false,
+      "serverTranscribes" : true,
+      "settingIsServer" : true,
+      "uploaded" : true
+    },
+    "server" : true
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : true,
+      "settingIsServer" : true,
+      "uploaded" : false
+    },
+    "server" : false
+  },
+  {
+    "collectOnly" : false,
+    "input" : {
+      "hasAccount" : true,
+      "local" : true,
+      "serverTranscribes" : true,
+      "settingIsServer" : true,
+      "uploaded" : true
+    },
+    "server" : false
+  }
+]

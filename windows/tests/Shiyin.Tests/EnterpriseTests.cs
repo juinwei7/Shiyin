@@ -985,6 +985,23 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.True((await Assert.ThrowsAsync<LLMException>(() => signedOut.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline))).IsSetupProblem);
     }
 
+    /// <summary>標準答案（M§119.1）：這一場走不走伺服器、是不是只去拿，每一種組合跟 Mac 的 TranscriptionOptions.resolve 一樣</summary>
+    [Fact]
+    public void ServerDecisionMatchesMac()
+    {
+        var decisions = Golden.ExpectedJson("server/decisions.json").EnumerateArray().ToList();
+        Assert.Equal(24, decisions.Count);
+        foreach (var item in decisions)
+        {
+            var input = item.GetProperty("input");
+            bool Flag(string name) => input.GetProperty(name).GetBoolean();
+            var (server, collectOnly) = JobRunner.ServerDecision(Flag("settingIsServer"), Flag("hasAccount"), Flag("serverTranscribes"),
+                Flag("local"), Flag("uploaded"));
+            Assert.True(item.GetProperty("server").GetBoolean() == server && item.GetProperty("collectOnly").GetBoolean() == collectOnly,
+                $"server/decisions.json：{input.GetRawText()} 應該是 server={item.GetProperty("server")}、collectOnly={item.GetProperty("collectOnly")}，這邊算出 {server}、{collectOnly}");
+        }
+    }
+
     /// <summary>標準答案（M§36.7、E1）：送給伺服器的 settings、伺服器的結果換成段落跟 Mac 一樣（Mac 的說話者在本機辨識，所以比的時候 diarize 用 false）</summary>
     [Fact]
     public void ServerSettingsAndResultsMatchMac()
