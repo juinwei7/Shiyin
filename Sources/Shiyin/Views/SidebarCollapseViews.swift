@@ -252,10 +252,19 @@ private struct SidebarPeekRow: View {
     var body: some View {
         let selected = model.sidebarMode == .meetings && !model.showTrash && model.selection == row.id
         let open = { model.openFromSidebar(row.id) }
-        SidebarPeekLine {
-            Text(row.meeting.displayTitle).lineLimit(1)
-                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                .accessibilityAction(.default, open)
+        // 錄音中、排隊、轉錄、整理、失敗也寫在這裡（GitHub #38）：放進資料夾的會議在下面的清單看不到時，只剩這一列。
+        // 平常（完成、待確認）照舊只有標題，展開的幾列才安靜
+        let status = model.status(row)
+        SidebarPeekLine(recording: status == .recording) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.meeting.displayTitle).lineLimit(1)
+                if let note = Self.note(status) {
+                    Text(note.text).font(.caption).foregroundStyle(note.color).lineLimit(1)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAction(.default, open)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
@@ -268,14 +277,27 @@ private struct SidebarPeekRow: View {
         .help("\(row.meeting.meetingDate)・\(row.meeting.displayTitle)")
         .selectionDisabled()
     }
+
+    /// 要寫出來的狀態（顏色同會議清單的列）；完成、待確認、取消不寫
+    private static func note(_ status: MeetingStatus) -> (text: String, color: Color)? {
+        switch status {
+        case .recording, .failed: return (status.label, .red)
+        case .queued, .transcribing, .summarizing: return (status.label, .signal)
+        case .cancelled, .review, .done: return nil
+        }
+    }
 }
 
-/// 縮排到跟資料夾名稱對齊：看不見的資料夾圖示
+/// 縮排到跟資料夾名稱對齊：看不見的資料夾圖示；錄音中的那一場在圖示的位置放紅點（同工具列的錄音時間）
 private struct SidebarPeekLine<Content: View>: View {
+    var recording = false
     @ViewBuilder var content: Content
 
     var body: some View {
-        Label { content } icon: { Image(systemName: "folder").hidden() }
-            .labelStyle(SidebarLabelStyle())
+        Label { content } icon: {
+            Image(systemName: "folder").hidden()
+                .overlay { if recording { Circle().fill(.red).frame(width: 7, height: 7) } }
+        }
+        .labelStyle(SidebarLabelStyle())
     }
 }
