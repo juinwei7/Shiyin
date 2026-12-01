@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.LLM;
@@ -206,7 +207,13 @@ public sealed class AppSettings
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            File.WriteAllText(temp, values.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            // 內容真的寫到磁碟才換檔名：只靠換檔名的話，突然斷電、當機之後可能留下檔名換好了、內容還沒寫進去的檔，
+            // 下次啟動整份設定讀不出來、全部變回預設（2026-12-01 虛擬機被強制關機後遇到）
+            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
+            {
+                stream.Write(new UTF8Encoding(false).GetBytes(values.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(temp, path, overwrite: true);
         }
         catch (IOException e)
