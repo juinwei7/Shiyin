@@ -134,6 +134,8 @@ struct TranscriptionResult {
     var diarizationQuality: Diarizer.Quality? = nil
     /// 企業伺服器用的引擎（breeze、qwen、japanese）：寫進 transcribed_with，取代 options.transcribedWith（design §36.3）
     var transcribedWith: String? = nil
+    /// 企業伺服器上的工作：逐字稿存好了由 JobRunner 刪掉（design §36.3）
+    var serverJob: String? = nil
 }
 
 struct SpeakerVoice {
@@ -233,25 +235,27 @@ struct TranscriptionPipeline {
     /// 錄音解成 16 kHz 單聲道、寫成 16-bit WAV 上傳；伺服器轉錄的同時，Mac 在本機辨識說話者（聲紋跟本機一樣，D122）
     private func runServer(_ audio: URL) async throws -> TranscriptionResult? {
         stage(String(localized: "讀取錄音"))
-        let samples = try await AudioDecoder.decode(audio)
+        // 整段樣本只留到 WAV 寫好、說話者辨識做完（design §36.3）：伺服器可能排隊排很久，不能整段時間都佔著記憶體；
+        // 逐字稿回來、要標說話者時再解一次
+        var samples = try await AudioDecoder.decode(audio)
         guard shouldContinue() else { return nil }
         let duration = Double(samples.count) / AudioDecoder.sampleRate
         let folder = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }
         let wav = folder.appendingPathComponent("upload.wav")
-        let samplesForWAV = samples
-        let (bytes, sha256) = try await Task.detached(priority: .userInitiated) { try ServerTranscriber.writeWAV(samplesForWAV, to: wav) }.value
+        let (bytes, sha256) = try await Task.detached(priority: .userInitiated) { [samples] in try ServerTranscriber.writeWAV(samples, to: wav) }.value
         guard shouldContinue() else { return nil }
         progress(0)
 
         // 說話者辨識不用等逐字稿，跟伺服器同時做
         let diarize = options.diarize && duration > 5
         let minSpeakers = options.minSpeakers
-        let diarization: Task<Diarizer.Output?, Never>? = diarize ? Task {
+        let diarization: Task<Diarizer.Output?, Never>? = diarize ? Task { [samples] in
             do { return try await Diarizer.diarize(samples: samples, minSpeakers: minSpeakers) { _ in } }
             catch { log.error("diarization failed: \(error.localizedDescription, privacy: .public)"); return nil }
         } : nil
         defer { diarization?.cancel() }
+        samples = []
 
         let transcriber = ServerTranscriber(options: options, stage: stage, progress: progress, shouldContinue: shouldContinue,
                                             switchToLocal: switchToLocal, onServer: onServer, onRemoteId: onRemoteId)
@@ -262,15 +266,18 @@ struct TranscriptionPipeline {
         if let diarization {
             stage(String(localized: "辨識說話者"))
             if let output = await diarization.value {
-                guard shouldContinue() else { return nil }
+                // 在這裡被取消的，伺服器上那份也刪掉（存好逐字稿才刪的是 JobRunner）
+                guard shouldContinue() else { await ServerTranscriber.remove(remote.id); return nil }
+                samples = try await AudioDecoder.decode(audio)
                 (speakers, voices) = await assignSpeakers(output, to: remote.segments, in: samples, source: options.audioSource)
                 quality = output.quality
             }
         }
         progress(1)
-        guard shouldContinue() else { return nil }
+        guard shouldContinue() else { await ServerTranscriber.remove(remote.id); return nil }
         return TranscriptionResult(segments: remote.segments, speakers: speakers, channels: remote.segments.map { _ in nil }, duration: duration,
-                                   voices: voices, seams: remote.seams, diarizationQuality: quality, transcribedWith: remote.engine)
+                                   voices: voices, seams: remote.seams, diarizationQuality: quality, transcribedWith: remote.engine,
+                                   serverJob: remote.id)
     }
 
     // MARK: whisper 從檔案依序讀（design §21.16）
