@@ -29,6 +29,16 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     /// <summary>伺服器轉錄失敗（例如錄音太長）：不是暫時的問題，工作算失敗</summary>
     public sealed class FailedException(string message) : Exception(message);
 
+    /// <summary>
+    /// 這場會議比拾音雲端方案的單場上限長（quota_exceeded 的 maxMeetingMinutes，R136.7，同 Mac）：等也不會變，不佔著轉錄線，
+    /// 工作直接失敗；會議頁給「改在這台電腦轉錄」「升級方案…」「重試」（ErrorKind ServerTranscriber.tooLong）
+    /// </summary>
+    public sealed class TooLongException(string message) : Exception(message), ILogSummary
+    {
+        public const string Kind = "ServerTranscriber.tooLong";
+        public string LogSummary => Kind;
+    }
+
     public const int ChunkSize = 8 * 1024 * 1024;
     /// <summary>伺服器上的工作不見了（過期、被取消、不認得的狀態）最多重建幾次（M§36.3，同 Mac）：超過算失敗，不會一直重傳</summary>
     public const int MaxRecreations = 2;
@@ -165,6 +175,13 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                 catch (EnterpriseException e) when (e.ServerKind == "not_found")
                 {
                     Lost();
+                }
+                catch (EnterpriseException e) when (e.IsQuota && e.Quota?.Limit == "maxMeetingMinutes")
+                {
+                    // 比方案的單場上限長：不停著等（後面的會議照常轉），使用者決定改在這台電腦轉或升級方案後重試
+                    await Delete(id);
+                    OnRemoteId(null);
+                    throw new TooLongException(e.Message);
                 }
                 catch (EnterpriseException e) when (e.IsTemporary || e.IsSetupProblem || e.IsQuota)
                 {

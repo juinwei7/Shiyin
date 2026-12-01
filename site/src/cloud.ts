@@ -147,6 +147,8 @@ function head(title: string, lead?: string) {
 
 // 檔案大小：1 MB 以下用 KB
 const size = (bytes: number) => bytes < 1e6 ? `${number(Math.max(1, bytes / 1e3))} KB` : `${number(bytes / 1e6, 1)} MB`;
+// 分享用了多少：上限用 GB，用的量不到 1 GB 時寫 MB、KB（用了 1.7 MB 寫成「0 GB」看起來像沒算到）；沒用是 0
+const usedSize = (gb: number) => gb <= 0 ? '0' : gb < 1 ? size(gb * 1e9) : `${number(gb, 2)} GB`;
 
 // 我的訂閱的幾頁上面的選單
 function accountNav(current: string) {
@@ -255,9 +257,15 @@ function signinAppPage() {
 
 // MARK: 我的訂閱
 
-function usageRow(label: string, used: number, limit: number | null, unit: string) {
+// usedText：用的量自己帶單位時（分享的空間）
+function usageRow(label: string, used: number, limit: number | null, unit: string, usedText?: string) {
   const t = T.account;
-  const text = limit == null ? fmt(t.unlimitedOf, { used: number(used, 2), unit }) : fmt(t.of, { used: number(used, 2), limit: number(limit, 1), unit });
+  // 自己帶 KB、MB 的就不再接單位（上限照樣是 GB）
+  const own = usedText != null && /[KM]B$/.test(usedText);
+  const shown = own ? usedText : usedText != null ? usedText.replace(/ GB$/, '') : number(used, 2);
+  const text = (limit == null ? fmt(t.unlimitedOf, { used: shown, unit: own ? '' : unit })
+    : own ? `${shown} / ${number(limit, 1)} ${unit}` : fmt(t.of, { used: shown, limit: number(limit, 1), unit }))
+    .replace(/\s{2,}/g, ' ').replace(' （', '（');
   const row = h('div', { class: 'usage' }, h('div', { class: 'usage-top' }, h('span', {}, label), h('b', {}, text.trim())));
   if (limit != null) {
     const percent = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
@@ -279,7 +287,7 @@ async function accountPage() {
     h('p', { class: 'plan-name' }, h('span', { class: 'badge' }, data.plan.name)),
     usageRow(t.transcribe, data.usage.transcribeMinutes, limits.transcribeMinutes, t.min),
     usageRow(t.summaries, data.usage.summaries, limits.summaries, t.times),
-    usageRow(t.share, data.usage.shareGB, limits.shareGB, t.gb),
+    usageRow(t.share, data.usage.shareGB, limits.shareGB, t.gb, usedSize(data.usage.shareGB)),
     h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
 
   const sub = data.subscription;
@@ -337,7 +345,7 @@ async function sharesPage() {
   const t = T.shares;
   let data: Json;
   try { data = await api('/shares'); } catch (error) { return fail(error); }
-  const used = number(data.space.usedBytes / 1e9, 2);
+  const used = usedSize(data.space.usedBytes / 1e9);
   const space = data.space.limitGB == null ? fmt(t.spaceUnlimited, { used }) : fmt(t.space, { used, limit: number(data.space.limitGB, 2) });
   const list = data.shares.length === 0
     ? h('div', { class: 'empty' }, h('strong', {}, t.empty), h('span', {}, t.emptyHint))

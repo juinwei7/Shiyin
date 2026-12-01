@@ -71,7 +71,7 @@ export const legal = {
           '只有你登入拾音雲端、用它的功能時，下面的資料才會送到我們這裡。沒有登入時，拾音照上面說的都在你的電腦上做。',
         ) + ul([
           '<strong>帳號</strong>：Google 帳號的信箱和名字（用來登入和聯絡你），以及登入的電腦（名稱、平台、最近使用的時間）。我們拿不到你的 Google 密碼。',
-          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字，說話者辨識在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
+          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字。說話者辨識：Mac 版在你的電腦上做，Windows 版在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
           '<strong>雲端整理</strong>：你選用雲端整理時，整理需要的內容（同上面「送給你選的整理工具」列的）會經過我們的伺服器，送到我們選用的 AI 服務。我們不保存送出和收到的內容，只記用了多少（次數、token 數、費用）。',
           '<strong>分享</strong>：你用拾音雲端分享的會議以加密的方式存在我們的主機，直到你停止分享、分享到期或刪除帳號。分享時填的收件人信箱，用來讓對方登入後看得到。',
           '<strong>付款</strong>：付款由 Paddle（Paddle.com，我們的經銷商）處理，你的付款資料照 Paddle 的隱私權政策處理。我們只收到訂閱的狀態、方案、金額、國家和 Paddle 的客戶編號，看不到卡號。',
@@ -255,7 +255,7 @@ export const legal = {
           'We receive the data below only when you sign in to Shiyin Cloud and use its features. Without signing in, Shiyin works entirely on your computer as described above.',
         ) + ul([
           '<strong>Account</strong>: the email address and name of your Google account (to sign you in and contact you), and your signed-in computers (name, platform, last used). We never get your Google password.',
-          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text; speaker identification runs on our server. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
+          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text. Speaker identification runs on your computer in the Mac app and on our server in the Windows app. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
           '<strong>Cloud notes</strong>: when you choose cloud notes, the content needed (the same as listed under “What goes to the summarizer you choose”) passes through our server to the AI service we use. We don’t store what is sent or returned, only how much was used (counts, tokens and cost).',
           '<strong>Sharing</strong>: meetings you share through Shiyin Cloud are stored encrypted on our server until you stop sharing, the share expires or you delete your account. Recipients’ email addresses are used so they can view the meeting after signing in.',
           '<strong>Payments</strong>: payments are handled by Paddle (Paddle.com, our reseller), which processes your payment details under its own privacy policy. We only receive the subscription status, plan, amount, country and Paddle customer ID, never your card number.',
@@ -439,7 +439,7 @@ export const legal = {
           '以下のデータが私たちに届くのは、拾音クラウドにログインしてその機能を使うときだけです。ログインしていなければ、拾音は上記のとおりすべてあなたのコンピューターで動きます。',
         ) + ul([
           '<strong>アカウント</strong>：Google アカウントのメールアドレスと名前（ログインと連絡のため）、ログインしているコンピューター（名前、プラットフォーム、最近使った日時）。Google のパスワードを私たちが受け取ることはありません。',
-          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
+          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は、Mac 版はあなたのコンピューターで、Windows 版は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
           '<strong>クラウド要約</strong>：クラウド要約を選ぶと、必要な内容（上の「選んだ要約ツールに送るもの」と同じ）が私たちのサーバーを経由して、私たちが利用する AI サービスに送られます。送受信した内容は保存せず、使用量（回数、トークン数、費用）だけを記録します。',
           '<strong>共有</strong>：拾音クラウドで共有した会議は、共有を停止するか、期限が切れるか、アカウントを削除するまで、暗号化して私たちのサーバーに保存します。共有時に入力した受信者のメールアドレスは、相手がログイン後に閲覧できるようにするために使います。',
           '<strong>お支払い</strong>：お支払いは Paddle（Paddle.com、私たちの販売代理店）が処理し、支払い情報は Paddle のプライバシーポリシーに従って扱われます。私たちが受け取るのはサブスクリプションの状態、プラン、金額、国、Paddle の顧客 ID だけで、カード番号は見られません。',

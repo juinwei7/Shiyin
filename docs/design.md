@@ -4063,6 +4063,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 - `Failure.quotaExceeded(Quota)`：`Quota { limit, used, max, resetsAt, message }`；`errorDescription` 依 `limit` 組 R136.7 的字（不認得的項目用伺服器的 `message`）。不是 `isSetupProblem`、也不是 `isTemporary`。
 - 轉錄（`ServerTranscriber`）：建工作時收到 → 停著等（`waitForServer`：60 秒再試一次，說明是 R136.7 的字），進度旁照舊有「改在這台電腦轉錄」，多一個「升級方案…」（`ServerNote.upgrade`）。不自動改本機（使用者選）。
+  - 例外：`limit` 是 `maxMeetingMinutes`（這場比方案的單場上限長）不停著等：等也不會變，停著會佔住轉錄線、後面的會議都不能轉（2026-12-01 接 staging 驗證時發現）。丟 `ServerTranscriber.TooLong`（Windows `TooLongException`），工作失敗、`errorKind` 是 `ServerTranscriber.tooLong`，說明同 R136.7 的字；會議頁的失敗說明旁「改在這台電腦轉錄」（`retryLocally`：重新排，那個工作記在 `localJobs`）、「升級方案…」、「重試」（升級後）。
 - 整理（`APIRequest.serverError`）：`kind == "quota_exceeded"` → `LLMError.limited(R136.7 的字)`（工作失敗，不登出）；會議頁的失敗說明旁多「升級方案…」（`errorKind` 是 `quota`）。
 
 ### 109.5 分享的權限（R137）

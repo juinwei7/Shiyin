@@ -220,6 +220,16 @@ extension AppModel {
         runner.wake()
     }
 
+    /// 比拾音雲端方案的單場上限長而轉錄失敗的會議（R136.7）：重新排，這一次在這台電腦轉（同等伺服器時的「改在這台電腦轉錄」，只在記憶體）
+    func retryLocally() {
+        guard let id = selection, let job = detail?.latestJob, job.kind == .transcribe, job.status == .failed else { return }
+        perform {
+            let queued = try db.enqueue(id, kind: .transcribe, payload: job.payload)
+            if let jobId = queued.id { runner.localJobs.insert(jobId) }
+        }
+        runner.wake()
+    }
+
     /// 重新轉錄、重新整理、檢查聽錯的字、復原上一版之前再擋一次：工具列和選單的停用狀態可能沒有更新，
     /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑
     func readyForAction(_ id: Int64) -> Bool {

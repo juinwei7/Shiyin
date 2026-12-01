@@ -42,6 +42,13 @@ struct ServerTranscriber {
         var errorDescription: String? { message }
     }
 
+    /// 這場會議比拾音雲端方案的單場上限長（quota_exceeded 的 maxMeetingMinutes，R136.7）：等也不會變，不佔著轉錄線，
+    /// 工作直接失敗；會議頁給「改在這台電腦轉錄」「升級方案…」「重試」（errorKind ServerTranscriber.tooLong）
+    struct TooLong: LocalizedError {
+        var message: String
+        var errorDescription: String? { message }
+    }
+
     var options: TranscriptionOptions
     var stage: (String) -> Void
     /// 0～1：上傳 0～0.1、伺服器轉錄 0.1～0.9（之後的 0.9～1 是本機的說話者辨識）
@@ -164,6 +171,12 @@ struct ServerTranscriber {
                 if case .server(let kind, _) = failure, kind == "not_found" {
                     try lost()
                     continue
+                }
+                // 比方案的單場上限長：不停著等（後面的會議照常轉），使用者決定改在這台電腦轉或升級方案後重試
+                if case .quotaExceeded(let quota) = failure, quota.limit == "maxMeetingMinutes" {
+                    await delete(id)
+                    onRemoteId(nil)
+                    throw TooLong(message: failure.errorDescription ?? "")
                 }
                 // 連不上（網路、伺服器出錯）連續太久：自動改在這台電腦轉錄（R93）；伺服器忙、登入失效照舊等
                 var limit: TimeInterval?

@@ -594,6 +594,12 @@ public sealed class DetailView
                     // 雲端的整理次數用完（R136.7）
                     if (f.Kind != JobKind.Transcribe && Detail.LatestJob?.ErrorKind == "LLMError.quota")
                         actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
+                    // 比雲端方案的單場上限長（R136.7）：改在這台電腦轉，或升級後重試
+                    if (f.Kind == JobKind.Transcribe && Detail.LatestJob?.ErrorKind == ServerTranscriber.TooLongException.Kind)
+                    {
+                        actions.Children.Add(Ui.Button(L.T("改在這台電腦轉錄"), () => host.Controller.RetryLocally(id)));
+                        actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
+                    }
                     actions.Children.Add(Ui.Button(L.T("重試"), () => host.Controller.Retry(id)));
                 }
                 var message = Ui.Text(f.Kind == JobKind.Transcribe ? L.F("轉錄失敗：%@", L.Ui(f.Error)) : L.F("整理失敗：%@", L.Ui(f.Error)), 13, maxLines: 3, select: true);
