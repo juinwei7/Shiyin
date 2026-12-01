@@ -271,7 +271,9 @@ public sealed class RecorderTests : IDisposable
         Recorder.Result? result = null;
         recorder.Finished += r => result = r;
         // 兩聲道是同一個音檔（同 Mac 的 record-sim）：沒暫停的地方兩邊一樣
-        recorder.StartSimulated(1, Wav(8), 4, both: true, MeetingLanguage.Zh, new WavDecoder());
+        // 2 倍速、檢查的區段離切換的時間點至少 1 秒（實際 0.5 秒）：Elapsed 是計時器更新的，機器忙的時候會比實際送到哪裡晚，
+        // 靜音是照樣本送到的時間算的。4 倍速、只留 0.5 秒時，在慢的 CI（macOS）上暫停前就多送了一塊進去
+        recorder.StartSimulated(1, Wav(8), 2, both: true, MeetingLanguage.Zh, new WavDecoder());
         Assert.True(recorder.CanPauseMic);
         await Eventually(() => recorder.Elapsed >= 2);
         recorder.SetMicPaused(true);
@@ -280,12 +282,12 @@ public sealed class RecorderTests : IDisposable
         var open = Assert.Single(recorder.MicPauses);
         Assert.InRange(open.Start, 2, 2.5);
         Assert.Null(open.End);
-        await Eventually(() => recorder.Elapsed >= 5);
+        await Eventually(() => recorder.Elapsed >= 5.5);
         recorder.SetMicPaused(false);
         var closed = Assert.Single(recorder.MicPauses);
-        Assert.InRange(closed.End!.Value, 5, 5.5);
+        Assert.InRange(closed.End!.Value, 5.5, 6);
         // 第二次暫停到停止都沒繼續：結束時間是錄音長度
-        await Eventually(() => recorder.Elapsed >= 7);
+        await Eventually(() => recorder.Elapsed >= 7.4);
         recorder.SetMicPaused(true);
         await Eventually(() => recorder.Elapsed >= 7.95);
         recorder.Stop();
@@ -295,11 +297,11 @@ public sealed class RecorderTests : IDisposable
         var (_, frames, data) = Read(result!.File!);
         // 長度不變：暫停麥克風時那一聲道寫 0，不是丟掉（R116.1）
         Assert.Equal(8 * 16000, frames);
-        // 暫停的那段（3～4 秒，離切換的時間點遠一點）麥克風全是 0、電腦聲音照常
-        Assert.All(data[0][(3 * 16000)..(4 * 16000)], s => Assert.Equal(0f, s));
-        Assert.Contains(data[1][(3 * 16000)..(4 * 16000)], s => s != 0);
+        // 暫停的那段（3.5～4.5 秒，離切換的時間點遠一點）麥克風全是 0、電腦聲音照常
+        Assert.All(data[0][(7 * 8000)..(9 * 8000)], s => Assert.Equal(0f, s));
+        Assert.Contains(data[1][(7 * 8000)..(9 * 8000)], s => s != 0);
         Assert.Equal(data[1][..16000], data[0][..16000]);
-        Assert.Equal(data[1][(6 * 16000)..(7 * 16000)], data[0][(6 * 16000)..(7 * 16000)]);
+        Assert.Equal(data[1][(13 * 8000)..(14 * 8000)], data[0][(13 * 8000)..(14 * 8000)]);
     }
 
     [Fact]
