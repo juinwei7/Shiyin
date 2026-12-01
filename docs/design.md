@@ -4215,6 +4215,72 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 帳號（Mac `Account.transcriptionExternal`、Windows `EnterpriseAccount.External`，`provider`、`model`）：舊的伺服器、在伺服器自己轉的都是 nil；登入、`refreshInfo` 照 info 更新，變了才存。名稱（`label`／`Label`）：「OpenAI（gpt-transcribe）」。DEBUG 的 `state` 多 `transcriptionExternal`。
 - 隱私說明（Mac `EnterpriseServerSettings`、Windows `AccountViews`）：有 provider 時第一句換成「轉錄：錄音會送到 <主機>（公司的伺服器），再由伺服器切成小段送到 <服務>（<模型>）轉錄，轉完就刪。」，後面照舊（Mac：說話者辨識和聲紋在這台 Mac 上做…；Windows：說話者辨識也在伺服器上做…），最後不寫「伺服器用的轉錄引擎」。服務的名稱：`openai` → OpenAI、`gemini` → Google Gemini、其他 →「公司自架的轉錄服務」；模型名稱空的就不加括號。
 
+## 117. 雲端紀錄（R144，D230）
+
+同步的單位是一場會議：會議的文字是一個「內容封包」（§10 的 `.shiyin`，不帶錄音），錄音是另一個檔（AAC），各自有 SHA-256。伺服器替每場記一個遞增的版本號（`revision`），app 帶著「我是從哪個版本改的」（`baseRevision`）送新版本，對不上就是衝突（D230）。公司的伺服器、拾音雲端用同一套 API（M§36.2 的延伸）；伺服器怎麼存、網頁版、後台寫在伺服器專案的 design §18。
+
+### 117.1 API
+
+- `GET /api/v1/info` 多 `"records": {"enabled": true}`（模組打開、或雲端的方案有這個功能時才有）。
+- `GET /api/v1/records/changes?since=<cursor>&limit=500` →
+  `{"cursor": "1234", "more": false, "records": [{"id": "<uuid>", "revision": 7, "deleted": false, "meta": {…}, "content": {"bytes": 52310, "sha256": "…"}, "audio": {"bytes": 43100000, "sha256": "…", "channels": 2} | null, "updatedAt": "…", "updatedBy": "<電腦名稱>"}]}`。
+  `cursor` 是伺服器的變更序號（不透明的字串），沒有 `since` 是從頭。`meta`：`title`、`meetingDate`、`durationSeconds`、`language`、`folderId`（資料夾的 uuid，沒有是 null）、`trashedAt`（在垃圾桶裡才有）、`createdAt`。刪掉的只有 `id`、`revision`、`deleted: true`。
+- `PUT /api/v1/records/<id>`（新的一場：`baseRevision` 是 0）：`{"baseRevision": 6, "meta": {…}, "content": {"bytes", "sha256"}, "audio": {"bytes", "sha256", "channels"} | "keep" | null}` →
+  - `200 {"revision": 7, "uploads": []}`：不用傳檔（例如只改了 meta、或內容的 SHA-256 跟伺服器上的一樣），已經是新版本。
+  - `202 {"pending": "<上傳代號>", "uploads": ["content", "audio"]}`：要傳哪些；`PATCH /api/v1/records/<id>/uploads/<代號>/<content|audio>`，`Upload-Offset`、8 MB 一塊、409 時從伺服器說的位置接著傳（同轉錄的上傳，M§36.2）。兩個都收好、SHA-256 對了，伺服器才換成新版本；`GET …/uploads/<代號>` 看收到哪裡、完成了沒（完成時回 `revision`）。沒傳完的 24 小時後丟掉。
+  - `409 {"kind": "conflict", "revision": 8}`：伺服器上已經是更新的版本 → 衝突（§117.4）。
+  - `413 {"kind": "too_large", "usedBytes", "quotaBytes"}`、`402`（授權）、`404 module_off`。
+- `DELETE /api/v1/records/<id>?baseRevision=7` → 永久刪除（留一筆 `deleted` 讓其他台知道）；版本對不上回 409。
+- `GET /api/v1/records/<id>/content`、`GET /api/v1/records/<id>/audio`（支援 `Range`，下載中斷可以接著）：最新版本的檔；`?revision=` 指定版本（換版後舊版留 10 分鐘，同分享）。
+- 資料夾：`GET /api/v1/records/folders` → `{"revision": 3, "folders": [{"id": "<uuid>", "name", "order"}]}`；`PUT` 同一份加 `baseRevision`（整份換掉，409 時 app 拿新的合併：用 id 對，名字以後改的為準，兩邊都新增的照留）。
+- `GET /api/v1/records/usage` → `{"count", "usedBytes", "quotaBytes"}`；`DELETE /api/v1/records?confirm=all` 刪掉這個人雲端上的全部。
+- 所有 `/records` 都要登入，只看得到自己的。伺服器不寫內容進 log（同 M§36）。
+
+### 117.2 本機的資料（migration）
+
+- `meetings` 加 `cloud_id TEXT`（uuid，第一次上傳前產生）、`cloud_revision INTEGER`（上次同步到的版本）、`cloud_dirty INTEGER NOT NULL DEFAULT 0`、`cloud_audio_sha TEXT`（上次傳上去的錄音）、`cloud_conflict INTEGER`（衝突時伺服器的版本）；`folders` 加 `cloud_id TEXT`。
+- `cloud_state(account TEXT PRIMARY KEY, cursor TEXT, folders_revision INTEGER, enabled_at TEXT)`：`account` 是「伺服器網址＋信箱」，換帳號不會混在一起；`meetings.cloud_account` 記這場是哪個帳號的（別的帳號的會議不上傳）。
+- 改了什麼都要標成要上傳：用 SQLite 的 trigger（`segments`、`speakers`、`notes`、`user_notes`、`highlights`、`documents`、`meetings` 的欄位改了 → 那場的 `cloud_dirty = 1`），不靠每個寫入的地方記得；套用下載下來的版本時在同一個交易裡最後把 `cloud_dirty` 設回 0。只有 `cloud_*` 欄位改變不算。
+- Windows 的 migration 逐字相同（同 R28 的做法）。
+
+### 117.3 同步（`Services/CloudRecords.swift`，`@MainActor` 的狀態＋背景的工作）
+
+- 什麼時候跑：打開拾音、打開開關、每 5 分鐘、這台改了東西後 30 秒（連續改只跑一次）、網路恢復、從睡眠醒來。同一時間只有一輪。
+- 一輪：
+  1. 拉變更：`changes?since=cursor` 直到 `more` 是 false。每一筆：本機沒有 → 新增一場（先只有資訊，`content` 背景下載、套用）；本機有、沒改過（`cloud_dirty = 0`）、伺服器的版本比較新 → 下載、套用；本機也改過 → 衝突（§117.4）；`deleted` → 本機沒改過就永久刪除，改過就變成衝突。`trashedAt` 不一樣 → 移到垃圾桶或還原。存好 `cursor`。
+  2. 推變更：`cloud_dirty = 1`、不在錄音、沒有排隊或執行中的轉錄、整理的會議，照最近改的先：打包內容（`Package.export` 不帶錄音、到暫存檔）、錄音的 SHA-256 跟 `cloud_audio_sha` 不同時轉 AAC（`AVAssetExportSession`，單聲道 48 kbps、雙聲道 96 kbps，暫存檔）→ `PUT` → 照回的 `uploads` 傳 → 新的 `revision` 記下來、`cloud_dirty = 0`。
+  3. 資料夾：本機的資料夾有變就 `PUT folders`。
+- 套用下載的版本：新的 `Package.apply(_:into:)`：在同一個交易裡換掉那場的資訊、段落、說話者、筆記、重點、文件，保留這台才有的東西（說話者連到的認識的人、聲紋、播放位置）；錄音另外下載好才換檔。正在看的那場被更新時，頁面重新讀、捲動位置不動；正在編輯（編輯器開著）時先不套用，關掉後再套。
+- 錄音：新電腦先只下載內容；錄音在背景一場一場下載（最近的先），使用者打開那場時插到最前面；下載完存成這台的錄音檔（`audio/` 下，m4a，播放、重新轉錄照常）。
+- 失敗：網路錯誤、5xx 等下一輪（最多每 5 分鐘一次）；`too_large` 停止上傳、側欄寫空間滿了；401 照帳號的規則（重新登入）；某一場一直失敗（例如封包打不開）跳過、側欄列出來。
+- log 只寫場數、位元組、HTTP 狀態，不寫標題、內容。
+
+### 117.4 衝突
+
+- 發生在：推的時候伺服器回 409，或拉的時候本機也改過。那場記 `cloud_conflict = 伺服器的版本`，不上傳也不覆蓋。
+- 會議頁頂部的提示條（同 §114.3 的樣子）：「這場在另一台裝置也改過（<電腦名稱>，<時間>）」，三個按鈕：
+  - 「用另一台的」：下載伺服器的版本套用，丟掉這台的修改。
+  - 「保留這台的」：用伺服器的版本號當 `baseRevision` 重新上傳這台的（蓋掉另一台的）。
+  - 「兩份都留」：這台的另存成新的一場（新的 `cloud_id`，標題加「（這台電腦的版本）」），原本這場套用伺服器的版本。
+- 一邊刪掉、一邊改過：提示「另一台裝置刪掉了這場」：「刪掉」「留著（重新上傳）」。
+- 側欄下方的同步狀態寫「N 場有衝突」，點了列出來。
+
+### 117.5 介面
+
+- 設定「帳號」頁（`EnterpriseServerSettings`／雲端的帳號頁）：`info.records.enabled` 時多一段「雲端紀錄」：開關「把會議存到雲端」；打開後一行狀態「已同步 128 場・3.2 GB／20 GB・剛剛」（有空間上限才寫上限；同步中寫進度）、「在網頁上看」（打開 `<伺服器>/records`）、「刪除雲端上的紀錄…」。第一次打開：R144.1 的說明（`SheetHeader` 的彈窗，「打開」「取消」），接著「這台電腦現有的 N 場（約 X GB）也存上去嗎？」「全部存上去」「只存之後的」（只存之後的：現有的會議 `cloud_account` 留空，之後在會議的「⋯」可以「存到雲端」）。
+- 側欄最下面（同「正在匯入 N 個檔案…」的位置）：同步中「同步中（3／12）」＋細的進度；有衝突、失敗、空間滿了寫出來（點了打開清單或設定）；平常不顯示。
+- 會議頁第二列（日期、長度旁邊）：已同步的一個小雲朵圖示（灰色，滑過寫「已存到雲端・<時間>」）；上傳中、等待中、衝突用不同的圖示和說明。
+- 刪除：永久刪除已同步的會議時，確認的說明多一句「其他裝置和網頁上也會刪掉」；移到垃圾桶不用確認（同步到其他台，可以還原）。
+- 會議的「⋯」和右鍵（三條路）：沒同步的會議多「存到雲端」；已同步的多「不再同步這場…」（雲端上刪掉，這台留著，確認）。
+- 文字照 R136.9：公司的伺服器寫「存到 <公司名稱> 的伺服器」，拾音雲端寫「存到拾音雲端」。
+
+### 117.6 測試、驗證
+
+- 單元測試（Mac `swift test`、Windows）：trigger 標記 dirty、套用下載的版本不留 dirty、衝突的三種處理、資料夾合併、打包不帶錄音、AAC 的轉檔長度。
+- 假的伺服器：`scripts/dev/fake-cloud-server.py` 加 `/records`（記憶體裡存、可以設回 409、413、5xx、斷線）。
+- 兩個 DEBUG 版（不同的 `SHIYIN_HOME`、不同的 bundle id，§109.6）登入同一個帳號：A 錄一場（`record-sim`）→ B 幾分鐘內出現、錄音下載好能播；B 改標題和一段逐字稿 → A 跟著變、錄音沒有重傳（伺服器的紀錄）；兩邊同時改同一場 → 後送的那台出現衝突提示，三個按鈕各試一次；A 永久刪除 → B 也不見；斷網上傳一半再接回、關掉 app 再打開接著傳。
+- 網頁版、後台在伺服器專案驗（伺服器的 tasks）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4390,3 +4456,4 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 | D227 | Mac 改用 Developer ID 簽章、公證，先出過渡版本，鑰匙圈換新的 service（§112、R140；2026-11-30 使用者買了個人的開發者帳號） | 照舊自簽：每個新使用者第一次打開都被擋，要到系統設定按「強制打開」（macOS 15 起不能右鍵開啟）；上 Mac App Store：要開沙盒，外部的 claude、codex CLI 跑不了；直接換、不出過渡版：舊版的 app 內更新全部失敗；鑰匙圈沿用同一個 service：取代不了別的簽章存的項目時，要使用者自己到鑰匙圈存取刪（2026-11-30 重新登入公司的伺服器時遇到）；組織帳號：要公司登記和鄧白氏編號，拾音不是公司的產品 |
 | D228 | Mac 的麥克風改用 Core Audio 的 IO proc 直接收那支麥克風，不經過 AVAudioEngine：格式變了只換解讀、不重新開始，只有麥克風真的換了才重新連接；Core Audio 的監聽改用函式指標的 API（§50.6、R74.8；2026-11-30，GitHub #37） | 照 5.5.0（只有輸出變了時重新開始不算次數）：輸出或別的 app 一直在變時變成沒有煞車的重開迴圈，麥克風指示燈一直閃、每次少錄 0.3～1 秒；別的 app 開著語音處理時麥克風聲道還是全 0。恢復拉長等待：迴圈慢下來，但每次停得更久（#34 的情況）。AVAudioEngine 指定那支麥克風：別的 app 結束語音處理時照樣停（實測），麥克風和輸出取樣率不同時開不起來（D214）。AUHAL 只開輸入：一樣要自己管格式和裝置，比 IO proc 多一層 AudioUnit 的設定，沒有好處。D214 當時沒選 IO proc 是因為藍牙麥克風在這台驗不到，現在照樣驗不到，但 AVAudioEngine 的做法已經確定會出問題 |
 | D229 | 「在 Dock 顯示拾音」關掉時，只在沒有開著的一般視窗時藏起 Dock 圖示（`.accessory`），開著視窗時照樣在 Dock（§113、R141；2026-11-30，GitHub #36） | 一直藏著（Info.plist 的 `LSUIElement`、一直 `.accessory`）：視窗開著時 ⌘Tab 切不回來、螢幕上方沒有拾音的選單（匯入、⌘R 錄音、文字大小都在選單裡），而且要重新開啟才生效。預設就藏：舊使用者關掉視窗後找不到拾音（以前點 Dock 圖示打開）。只聽視窗的通知：從背景打開視窗時一個都不會來，所以視窗的內容出現時直接換回 |
+| D230 | 雲端紀錄以「一場會議」為單位：內容封包（不帶錄音）＋錄音分開傳，伺服器每場一個版本號，送新版本要帶 baseRevision，對不上就讓使用者選（§117、R144；2026-12-01） | 逐筆同步每一段、每一個欄位（CRDT、操作紀錄）：兩邊的資料表、兩個平台都要改成記操作，工程量大好幾倍，會議的編輯本來就少同時發生；直接蓋掉（最後寫的贏）：同時改時會默默丟掉另一台的修改；端對端加密（伺服器看不到內容）：網頁版、搜尋、公司的資料保留都做不了，忘了密碼就全部救不回；只做單向備份：使用者選了雙向 |

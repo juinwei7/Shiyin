@@ -68,6 +68,20 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **SM5 帳號頁寫出外部服務**（Mac、Windows）：做完了；剩 Windows 在虛擬機上看一次帳號頁的句子（跟 SM2～SM4 一起）
   - 驗證：虛擬機的 DEBUG 版接 Mac 上的本機伺服器（後台選機房自架或 OpenAI），帳號頁寫「再由伺服器切成小段送到 … 轉錄」；伺服器改回 Breeze、重開設定頁換回原本的句子
 
+## 雲端紀錄（R144、design §117、D230；伺服器專案的 SR45、design §18）
+
+順序：伺服器的 API 和假的伺服器 → Mac → 網頁版（伺服器）→ Windows。拾音雲端照同一份 API 做（雲端的 session）。
+
+- [ ] **CR1 假的伺服器**：`scripts/dev/fake-cloud-server.py` 加 §117.1 的 `/records`（記憶體裡存；可以設回 409、413、5xx、上傳到一半斷線）
+  - 驗證：用 curl 走一次新增、更新（只改 meta、只改內容、換錄音）、409、刪除、changes 的 cursor
+- [ ] **CR2 Mac 的資料和同步**（§117.2～§117.4）：migration（`cloud_*` 欄位、`cloud_state`、trigger）、`CloudRecords`（拉、推、資料夾、錄音轉 AAC、下載錄音）、`Package.apply(_:into:)`、衝突
+  - 驗證：`swift test`（trigger、套用不留 dirty、衝突三種、資料夾合併）；兩個 DEBUG 版接假的伺服器跑 §117.6 的流程；dump-golden 不變
+- [ ] **CR3 Mac 的介面**（§117.5）：帳號頁的「雲端紀錄」、第一次打開的說明和「現有的也存上去嗎」、側欄的同步狀態、會議頁的雲朵和衝突提示條、「⋯」和右鍵的「存到雲端」「不再同步這場…」、刪除的說明
+  - 驗證：淺色、深色截圖；按鈕都真的按過；英文介面（`l10n.py check`）
+- [ ] **CR4 接公司的伺服器**：伺服器的 C37～C39 做完後，Mac DEBUG 接本機的伺服器走 §117.6；網頁版用手機寬度看同一個帳號的會議
+- [ ] **CR5 Windows**（R28）：同 CR2、CR3（migration 逐字相同、`CloudRecords.cs`、`Package.Apply`、帳號頁、側欄、會議頁）
+  - 驗證：Windows 的單元測試；虛擬機登入同一個帳號，跟 Mac 互相同步一場（含衝突）
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。
