@@ -577,6 +577,8 @@ final class AppModel {
             await EnterpriseServer.shared.refreshInfo()
             refreshSummarizerProblem()
         }
+        // 雲端紀錄（R144、design §117.3）：登入的帳號打開了才同步
+        CloudRecords.shared.start(model: self)
         // 公司規定的資料保留（R142.2、design §114.3）
         retentionTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(10))
@@ -654,6 +656,8 @@ final class AppModel {
         let started = Date()
         defer { DebugMetrics.time("reloadList", since: started) }
         #endif
+        // 資料改過了：雲端紀錄 30 秒後同步（沒打開時什麼都不做）
+        CloudRecords.shared.changed()
         do {
             // 值真的變了才設（@Observable 設了就通知，不比較）：工作佇列每換一個階段都會來重讀，
             // 大部分時候清單、詞彙、範本都沒變，設了會讓側欄和每一列白白重算（design §118.1）

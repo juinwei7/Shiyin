@@ -873,6 +873,23 @@
         }
       }
     },
+    "%@（這台電腦的版本）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@（这台电脑的版本）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (this computer's version)"
+          }
+        }
+      }
+    },
     "%@（還沒改用 %@）": {
       "extractionState": "manual",
       "localizations": {
@@ -13336,6 +13353,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld days from today"
+          }
+        }
+      }
+    },
+    "從其他裝置同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从其他装置同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced from another device"
           }
         }
       }

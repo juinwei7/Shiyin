@@ -346,8 +346,83 @@ extension AppDatabase {
         migrator.registerMigration("v24") { db in
             try db.execute(sql: Self.micPausesSQL)
         }
+        // 雲端紀錄（design §117.2、R144）：哪個帳號的、雲端的 id 和版本、要不要上傳（trigger 標）、衝突、錄音；同步的狀態、刪掉的要通知雲端
+        migrator.registerMigration("v25") { db in
+            try db.execute(sql: Self.cloudRecordsSQL)
+        }
         return migrator
     }
+
+    /// migration v25 的 SQL（design §117.2；Windows 的 MigrationSql.V25 逐字相同）。
+    /// cloud_account：這場存到哪個帳號（「伺服器網址 信箱」），null 是還沒決定、空字串是這場不同步；
+    /// cloud_dirty：0 已同步、1 改過要上傳（trigger 標）、2 上傳中（上傳中又改了會變回 1）；
+    /// cloud_conflict：衝突時雲端的版本（雲端刪掉了是 -1）；cloud_audio_local：雲端那份錄音在這台的檔（大小:修改時間），pending 是還沒下載
+    nonisolated static let cloudRecordsSQL = """
+        ALTER TABLE meetings ADD COLUMN cloud_account TEXT;
+        ALTER TABLE meetings ADD COLUMN cloud_id TEXT;
+        ALTER TABLE meetings ADD COLUMN cloud_revision INTEGER;
+        ALTER TABLE meetings ADD COLUMN cloud_dirty INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE meetings ADD COLUMN cloud_conflict INTEGER;
+        ALTER TABLE meetings ADD COLUMN cloud_audio_sha TEXT;
+        ALTER TABLE meetings ADD COLUMN cloud_audio_local TEXT;
+        ALTER TABLE folders ADD COLUMN cloud_id TEXT;
+        CREATE UNIQUE INDEX meetings_cloud ON meetings(cloud_account, cloud_id) WHERE cloud_id IS NOT NULL;
+        CREATE TABLE cloud_state (
+            account          TEXT PRIMARY KEY,
+            enabled_at       TEXT,
+            cursor           TEXT,
+            folders_revision INTEGER NOT NULL DEFAULT 0,
+            folders_synced   TEXT
+        );
+        CREATE TABLE cloud_deletes (
+            account       TEXT NOT NULL,
+            cloud_id      TEXT NOT NULL,
+            base_revision INTEGER NOT NULL,
+            PRIMARY KEY (account, cloud_id)
+        );
+        CREATE TRIGGER cloud_meetings_changed AFTER UPDATE OF title, title_locked, meeting_date, participants, duration_seconds, notes, notes_by,
+            template_id, user_notes, channels, folder_id, language, deleted_at, audio_file ON meetings
+            WHEN NEW.cloud_account IS NOT NULL AND NEW.cloud_account <> '' AND NEW.cloud_dirty <> 1 AND (
+                 OLD.title IS NOT NEW.title OR OLD.title_locked IS NOT NEW.title_locked
+                 OR OLD.meeting_date IS NOT NEW.meeting_date OR OLD.participants IS NOT NEW.participants
+                 OR OLD.duration_seconds IS NOT NEW.duration_seconds OR OLD.notes IS NOT NEW.notes
+                 OR OLD.notes_by IS NOT NEW.notes_by OR OLD.template_id IS NOT NEW.template_id
+                 OR OLD.user_notes IS NOT NEW.user_notes OR OLD.channels IS NOT NEW.channels
+                 OR OLD.folder_id IS NOT NEW.folder_id OR OLD.language IS NOT NEW.language
+                 OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.audio_file IS NOT NEW.audio_file)
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.id; END;
+        CREATE TRIGGER cloud_meetings_deleted AFTER DELETE ON meetings
+            WHEN OLD.cloud_account IS NOT NULL AND OLD.cloud_account <> '' AND OLD.cloud_id IS NOT NULL AND OLD.cloud_revision IS NOT NULL
+            BEGIN INSERT OR REPLACE INTO cloud_deletes (account, cloud_id, base_revision) VALUES (OLD.cloud_account, OLD.cloud_id, OLD.cloud_revision); END;
+        CREATE TRIGGER cloud_segments_insert AFTER INSERT ON segments WHEN NEW.kind = 'final'
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_segments_update AFTER UPDATE OF start, end, text, low_confidence, speaker ON segments
+            WHEN OLD.start IS NOT NEW.start OR OLD.end IS NOT NEW.end OR OLD.text IS NOT NEW.text OR OLD.low_confidence IS NOT NEW.low_confidence
+                 OR OLD.speaker IS NOT NEW.speaker
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_segments_delete AFTER DELETE ON segments WHEN OLD.kind = 'final'
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_speakers_insert AFTER INSERT ON speakers
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_speakers_update AFTER UPDATE OF name ON speakers WHEN OLD.name IS NOT NEW.name
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_speakers_delete AFTER DELETE ON speakers
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_bookmarks_insert AFTER INSERT ON bookmarks
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_bookmarks_update AFTER UPDATE OF time, label ON bookmarks
+            WHEN OLD.time IS NOT NEW.time OR OLD.label IS NOT NEW.label
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_bookmarks_delete AFTER DELETE ON bookmarks
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_documents_insert AFTER INSERT ON documents
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_documents_update AFTER UPDATE OF name, pages, at ON documents
+            WHEN OLD.name IS NOT NEW.name OR OLD.pages IS NOT NEW.pages OR OLD.at IS NOT NEW.at
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_documents_delete AFTER DELETE ON documents
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        """
 
     /// migration v23 的 SQL（design §104.1；Windows 的 MigrationSql.V23 逐字相同）
     nonisolated static let micPausesSQL = """

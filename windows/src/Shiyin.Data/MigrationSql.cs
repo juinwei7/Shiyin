@@ -365,4 +365,72 @@ static class MigrationSql
         );
         CREATE INDEX mic_pauses_meeting ON mic_pauses(meeting_id);
         """;
+
+    /// <summary>v25（M§117.2、R144）：雲端紀錄；同 Mac 的 cloudRecordsSQL</summary>
+    public const string V25 = """
+        ALTER TABLE meetings ADD COLUMN cloud_account TEXT;
+        ALTER TABLE meetings ADD COLUMN cloud_id TEXT;
+        ALTER TABLE meetings ADD COLUMN cloud_revision INTEGER;
+        ALTER TABLE meetings ADD COLUMN cloud_dirty INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE meetings ADD COLUMN cloud_conflict INTEGER;
+        ALTER TABLE meetings ADD COLUMN cloud_audio_sha TEXT;
+        ALTER TABLE meetings ADD COLUMN cloud_audio_local TEXT;
+        ALTER TABLE folders ADD COLUMN cloud_id TEXT;
+        CREATE UNIQUE INDEX meetings_cloud ON meetings(cloud_account, cloud_id) WHERE cloud_id IS NOT NULL;
+        CREATE TABLE cloud_state (
+            account          TEXT PRIMARY KEY,
+            enabled_at       TEXT,
+            cursor           TEXT,
+            folders_revision INTEGER NOT NULL DEFAULT 0,
+            folders_synced   TEXT
+        );
+        CREATE TABLE cloud_deletes (
+            account       TEXT NOT NULL,
+            cloud_id      TEXT NOT NULL,
+            base_revision INTEGER NOT NULL,
+            PRIMARY KEY (account, cloud_id)
+        );
+        CREATE TRIGGER cloud_meetings_changed AFTER UPDATE OF title, title_locked, meeting_date, participants, duration_seconds, notes, notes_by,
+            template_id, user_notes, channels, folder_id, language, deleted_at, audio_file ON meetings
+            WHEN NEW.cloud_account IS NOT NULL AND NEW.cloud_account <> '' AND NEW.cloud_dirty <> 1 AND (
+                 OLD.title IS NOT NEW.title OR OLD.title_locked IS NOT NEW.title_locked
+                 OR OLD.meeting_date IS NOT NEW.meeting_date OR OLD.participants IS NOT NEW.participants
+                 OR OLD.duration_seconds IS NOT NEW.duration_seconds OR OLD.notes IS NOT NEW.notes
+                 OR OLD.notes_by IS NOT NEW.notes_by OR OLD.template_id IS NOT NEW.template_id
+                 OR OLD.user_notes IS NOT NEW.user_notes OR OLD.channels IS NOT NEW.channels
+                 OR OLD.folder_id IS NOT NEW.folder_id OR OLD.language IS NOT NEW.language
+                 OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.audio_file IS NOT NEW.audio_file)
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.id; END;
+        CREATE TRIGGER cloud_meetings_deleted AFTER DELETE ON meetings
+            WHEN OLD.cloud_account IS NOT NULL AND OLD.cloud_account <> '' AND OLD.cloud_id IS NOT NULL AND OLD.cloud_revision IS NOT NULL
+            BEGIN INSERT OR REPLACE INTO cloud_deletes (account, cloud_id, base_revision) VALUES (OLD.cloud_account, OLD.cloud_id, OLD.cloud_revision); END;
+        CREATE TRIGGER cloud_segments_insert AFTER INSERT ON segments WHEN NEW.kind = 'final'
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_segments_update AFTER UPDATE OF start, end, text, low_confidence, speaker ON segments
+            WHEN OLD.start IS NOT NEW.start OR OLD.end IS NOT NEW.end OR OLD.text IS NOT NEW.text OR OLD.low_confidence IS NOT NEW.low_confidence
+                 OR OLD.speaker IS NOT NEW.speaker
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_segments_delete AFTER DELETE ON segments WHEN OLD.kind = 'final'
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_speakers_insert AFTER INSERT ON speakers
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_speakers_update AFTER UPDATE OF name ON speakers WHEN OLD.name IS NOT NEW.name
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_speakers_delete AFTER DELETE ON speakers
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_bookmarks_insert AFTER INSERT ON bookmarks
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_bookmarks_update AFTER UPDATE OF time, label ON bookmarks
+            WHEN OLD.time IS NOT NEW.time OR OLD.label IS NOT NEW.label
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_bookmarks_delete AFTER DELETE ON bookmarks
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_documents_insert AFTER INSERT ON documents
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_documents_update AFTER UPDATE OF name, pages, at ON documents
+            WHEN OLD.name IS NOT NEW.name OR OLD.pages IS NOT NEW.pages OR OLD.at IS NOT NEW.at
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = NEW.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        CREATE TRIGGER cloud_documents_delete AFTER DELETE ON documents
+            BEGIN UPDATE meetings SET cloud_dirty = 1 WHERE id = OLD.meeting_id AND cloud_account IS NOT NULL AND cloud_account <> '' AND cloud_dirty <> 1; END;
+        """;
 }

@@ -142,6 +142,18 @@ extension AppModel {
         selectedMeetings = []
     }
 
+    /// 別台永久刪掉了這場（雲端紀錄，design §117.3）：同永久刪除，但不跳確認、不通知雲端（呼叫的人清掉 cloud_deletes）
+    func deleteFromCloudSync(_ id: Int64) {
+        guard let meeting = try? db.meeting(id), !(recorder.isRecording && recorder.meetingId == id) else { return }
+        runner.cancel(meetingId: id)
+        if selection == id { player.unload() }
+        perform {
+            try db.deleteMeeting(id)
+            if meeting.hasAudio { try? FileManager.default.removeItem(at: meeting.audioURL) }
+            TranscriptTranslation.removeCache(meetingId: id)
+        }
+    }
+
     /// 清空垃圾桶（R88.3）
     func emptyTrash() {
         deletePermanently(trash.map(\.id))

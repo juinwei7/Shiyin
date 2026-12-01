@@ -1206,6 +1206,39 @@ enum DebugControl {
                     write(["error": error.localizedDescription], to: args[3])
                 }
             }
+        case "cloud":
+            // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、
+            // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）
+            let cloud = CloudRecords.shared
+            switch args[1] {
+            case "enable": cloud.enable(all: args.count > 2 && args[2] == "all")
+            case "disable": cloud.disable()
+            case "sync": let output = args[2]; Task { await cloud.sync(); write(cloud.debugState(model), to: output) }
+            case "state": write(cloud.debugState(model), to: args[2])
+            case "resolve":
+                let choice: CloudRecords.Resolution = args[3] == "remote" ? .useRemote : args[3] == "local" ? .keepLocal : .keepBoth
+                Task { await cloud.resolve(Int64(args[2]) ?? -1, choice) }
+            case "add": cloud.add(Int64(args[2]) ?? -1)
+            case "exclude": Task { try? await cloud.exclude(Int64(args[2]) ?? -1) }
+            case "wipe": Task { try? await cloud.deleteRemote() }
+            // 模擬編輯：title <會議 id> <標題>、segment <會議 id> <第幾段，從 0> <文字>
+            case "title":
+                if var meeting = try? model.db.meeting(Int64(args[2]) ?? -1) {
+                    meeting.title = args[3]
+                    meeting.titleLocked = true
+                    model.perform { try model.db.updateMeeting(meeting) }
+                }
+            case "folder":   // folder <會議 id> <資料夾名稱>：放進資料夾（沒有就建）
+                model.perform {
+                    let folder = try model.db.createFolder(args[3])
+                    try model.db.setFolder([Int64(args[2]) ?? -1], folderId: folder)
+                }
+            case "segment":
+                if let segment = try? model.db.segments(Int64(args[2]) ?? -1).dropFirst(Int(args[3]) ?? 0).first {
+                    model.perform { try model.db.updateSegmentText(segment.id!, text: args[4]) }
+                }
+            default: break
+            }
         case "enterprise":
             // 企業伺服器（design §36.7）：login <網址> <信箱> <輸出.json>（伺服器開發用的登入，不經過瀏覽器）、logout、expire（access token 立刻過期）、
             // local <會議 id>（等於按「改在這台電腦轉錄」）。登入會寫進共用的設定（網址、帳號），測完用 defaults delete 清掉

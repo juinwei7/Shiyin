@@ -84,7 +84,10 @@ final class EnterpriseServer {
         var branding: Branding?
         var deviceRetention: DeviceRetention?
         var watermark: Watermark?
+        /// 雲端紀錄（R144、design §117.1）：公司打開了模組、雲端的方案有才有
+        var records: Records?
     }
+    struct Records: Codable, Equatable { var enabled: Bool? }
 
     /// 登入的帳號（不含密鑰）
     struct Account: Codable, Equatable {
@@ -109,6 +112,8 @@ final class EnterpriseServer {
         var watermark: Watermark?
         /// 伺服器用外部服務轉錄（R143）：在伺服器自己轉是 nil
         var transcriptionExternal: ExternalTranscription?
+        /// 這個帳號可以用雲端紀錄（R144）；沒有是 nil
+        var records: Bool?
 
         /// 頁面、選項上的公司名稱：品牌打開時是公司設定的名稱
         var companyName: String { branding?.name ?? serverName }
@@ -434,6 +439,7 @@ final class EnterpriseServer {
         updated.deviceRetention = info.deviceRetention
         updated.watermark = info.watermark
         updated.transcriptionExternal = info.transcription.external
+        updated.records = info.records?.enabled == true ? true : nil
         // logo 換了、還沒下載過（剛升級的 app）：先存帳號再下載
         if updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil) {
             save(updated)
@@ -531,7 +537,8 @@ final class EnterpriseServer {
                               cloud: attempt.info.cloud == true ? true : nil,
                               transcription: attempt.info.transcription.enabled == false ? false : nil,
                               branding: attempt.info.branding, deviceRetention: attempt.info.deviceRetention, watermark: attempt.info.watermark,
-                              transcriptionExternal: attempt.info.transcription.external)
+                              transcriptionExternal: attempt.info.transcription.external,
+                              records: attempt.info.records?.enabled == true ? true : nil)
         // 換了一台：上一台的工作區、帳號資料不能帶過去
         UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil

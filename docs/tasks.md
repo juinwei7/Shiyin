@@ -62,12 +62,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 雲端紀錄（R144、design §117、D230；伺服器專案的 SR45、design §18）
 
-順序：伺服器的 API 和假的伺服器 → Mac → 網頁版（伺服器）→ Windows。拾音雲端照同一份 API 做（雲端的 session）。
+順序：伺服器的 API → Mac → 網頁版（伺服器）→ Windows（Mac 直接接本機的公司伺服器測，不另外做假的伺服器）。拾音雲端照同一份 API 做（雲端的 session）。
 
-- [ ] **CR1 假的伺服器**：`scripts/dev/fake-cloud-server.py` 加 §117.1 的 `/records`（記憶體裡存；可以設回 409、413、5xx、上傳到一半斷線）
-  - 驗證：用 curl 走一次新增、更新（只改 meta、只改內容、換錄音）、409、刪除、changes 的 cursor
-- [ ] **CR2 Mac 的資料和同步**（§117.2～§117.4）：migration（`cloud_*` 欄位、`cloud_state`、trigger）、`CloudRecords`（拉、推、資料夾、錄音轉 AAC、下載錄音）、`Package.apply(_:into:)`、衝突
-  - 驗證：`swift test`（trigger、套用不留 dirty、衝突三種、資料夾合併）；兩個 DEBUG 版接假的伺服器跑 §117.6 的流程；dump-golden 不變
 - [ ] **CR3 Mac 的介面**（§117.5）：帳號頁的「雲端紀錄」、第一次打開的說明和「現有的也存上去嗎」、側欄的同步狀態、會議頁的雲朵和衝突提示條、「⋯」和右鍵的「存到雲端」「不再同步這場…」、刪除的說明
   - 驗證：淺色、深色截圖；按鈕都真的按過；英文介面（`l10n.py check`）
 - [ ] **CR4 接公司的伺服器**：伺服器的 C37～C39 做完後，Mac DEBUG 接本機的伺服器走 §117.6；網頁版用手機寬度看同一個帳號的會議

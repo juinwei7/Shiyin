@@ -65,14 +65,15 @@ enum MeetingPackage {
 
     /// progress：完成的比例（R120、design §94）：複製錄音 0～10%，壓縮時照寫出來的大小估 10～99%；
     /// 在 Task 裡跑時每一步看取消，壓縮中取消就停掉 ditto、刪掉寫到一半的檔案
-    static func export(_ b: ExportBundle, to url: URL, progress: ((Double) -> Void)? = nil) throws {
+    /// includeAudio：雲端紀錄的內容封包不帶錄音（錄音另外傳，design §117）
+    static func export(_ b: ExportBundle, to url: URL, includeAudio: Bool = true, progress: ((Double) -> Void)? = nil) throws {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let m = b.meeting
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         var audioName: String?
-        if m.hasAudio {
+        if m.hasAudio && includeAudio {
             audioName = "audio.\(m.audioURL.pathExtension.lowercased())"
             try FileManager.default.copyItem(at: m.audioURL, to: dir.appendingPathComponent(audioName!))
         }
@@ -112,52 +113,25 @@ enum MeetingPackage {
 
     /// folder：封包沒帶資料夾時放進的資料夾（目前正在看的那個）。封包帶的是名字（R118），找同名的、沒有就建一個。在背景執行（design §21.13）
     /// shared：從企業伺服器的分享匯入時，分享者和分享 id（design §99.4），跟會議一起寫進去
+    /// 解開、檢查過的封包（匯入、雲端紀錄的套用共用）
+    struct Unpacked {
+        var dir: URL
+        var info: MeetingJSON
+        var segments: [SegmentJSON]
+        var audioName: String?
+        var documents: [DocumentJSON]
+    }
+
     static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil) throws -> Meeting {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        try ditto(["-x", "-k", url.path, dir.path])
-        let decoder = JSONDecoder()
-        guard let manifestData = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
-              let manifest = try? decoder.decode(Manifest.self, from: manifestData) else { throw PackageError.invalid(String(localized: "缺少 manifest.json")) }
-        guard manifest.format <= formatVersion else { throw PackageError.tooNew(manifest.format) }
-        guard let meetingData = try? Data(contentsOf: dir.appendingPathComponent("meeting.json")),
-              let info = try? decoder.decode(MeetingJSON.self, from: meetingData) else { throw PackageError.invalid(String(localized: "缺少 meeting.json")) }
-        // transcript.json 存在卻讀不出來就報錯，不要當成沒有逐字稿（design §20.10、R18.10）
-        let transcriptURL = dir.appendingPathComponent("transcript.json")
-        var segments: [SegmentJSON] = []
-        if FileManager.default.fileExists(atPath: transcriptURL.path) {
-            guard let data = try? Data(contentsOf: transcriptURL), let decoded = try? decoder.decode([SegmentJSON].self, from: data) else {
-                throw PackageError.invalid(String(localized: "transcript.json 讀不出來"))
-            }
-            segments = decoded
-        }
-        // 錄音檔只接受封包裡的一般檔案：封包可能來自別人，路徑或符號連結可以指到這台電腦上的任何檔案
-        var audioName: String?
-        if let audio = manifest.audio {
-            let name = (audio as NSString).lastPathComponent
-            let values = try? dir.appendingPathComponent(name).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard name == audio, !name.isEmpty, !name.hasPrefix("."), values?.isRegularFile == true, values?.isSymbolicLink != true else {
-                throw PackageError.invalid(String(localized: "封包裡的錄音檔不正確"))
-            }
-            audioName = name
-        }
-        // 參考文件（design §39.5）：先全部檢查過，再建立會議
-        var documents: [DocumentJSON] = []
-        let documentsURL = dir.appendingPathComponent("documents.json")
-        if FileManager.default.fileExists(atPath: documentsURL.path) {
-            guard let data = try? Data(contentsOf: documentsURL), let decoded = try? decoder.decode([DocumentJSON].self, from: data),
-                  decoded.allSatisfy({ entry in
-                      let values = try? dir.appendingPathComponent(entry.file).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-                      return DocumentKind(rawValue: entry.kind) != nil && isSafeDocumentPath(entry.file)
-                          && values?.isRegularFile == true && values?.isSymbolicLink != true
-                  })
-            else { throw PackageError.invalid(String(localized: "封包裡的文件不正確")) }
-            documents = decoded
-        }
+        let unpacked = try unpack(url, into: dir)
+        let (info, segments, audioName, documents) = (unpacked.info, unpacked.segments, unpacked.audioName, unpacked.documents)
 
         let audioExt = audioName.map { Importer.safeExtension(URL(fileURLWithPath: $0)) }
+
         var meeting = try db.insertMeeting(Meeting(
             title: info.title, titleLocked: info.titleLocked, meetingDate: info.meetingDate, participants: info.participants,
             sourceFilename: info.sourceFilename, durationSeconds: info.durationSeconds, notesBy: info.notesBy,
@@ -199,6 +173,101 @@ enum MeetingPackage {
             throw error
         }
         return meeting
+    }
+
+    /// 解開封包、檢查內容（design §20.10）：manifest、meeting、逐字稿、錄音檔的名字、參考文件都檢查過才回傳
+    static func unpack(_ url: URL, into dir: URL) throws -> Unpacked {
+        try ditto(["-x", "-k", url.path, dir.path])
+
+        let decoder = JSONDecoder()
+        guard let manifestData = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
+              let manifest = try? decoder.decode(Manifest.self, from: manifestData) else { throw PackageError.invalid(String(localized: "缺少 manifest.json")) }
+        guard manifest.format <= formatVersion else { throw PackageError.tooNew(manifest.format) }
+        guard let meetingData = try? Data(contentsOf: dir.appendingPathComponent("meeting.json")),
+              let info = try? decoder.decode(MeetingJSON.self, from: meetingData) else { throw PackageError.invalid(String(localized: "缺少 meeting.json")) }
+        // transcript.json 存在卻讀不出來就報錯，不要當成沒有逐字稿（design §20.10、R18.10）
+        let transcriptURL = dir.appendingPathComponent("transcript.json")
+        var segments: [SegmentJSON] = []
+        if FileManager.default.fileExists(atPath: transcriptURL.path) {
+            guard let data = try? Data(contentsOf: transcriptURL), let decoded = try? decoder.decode([SegmentJSON].self, from: data) else {
+                throw PackageError.invalid(String(localized: "transcript.json 讀不出來"))
+            }
+            segments = decoded
+        }
+        // 錄音檔只接受封包裡的一般檔案：封包可能來自別人，路徑或符號連結可以指到這台電腦上的任何檔案
+        var audioName: String?
+        if let audio = manifest.audio {
+            let name = (audio as NSString).lastPathComponent
+            let values = try? dir.appendingPathComponent(name).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard name == audio, !name.isEmpty, !name.hasPrefix("."), values?.isRegularFile == true, values?.isSymbolicLink != true else {
+                throw PackageError.invalid(String(localized: "封包裡的錄音檔不正確"))
+            }
+            audioName = name
+        }
+        // 參考文件（design §39.5）：先全部檢查過，再建立會議
+        var documents: [DocumentJSON] = []
+        let documentsURL = dir.appendingPathComponent("documents.json")
+        if FileManager.default.fileExists(atPath: documentsURL.path) {
+            guard let data = try? Data(contentsOf: documentsURL), let decoded = try? decoder.decode([DocumentJSON].self, from: data),
+                  decoded.allSatisfy({ entry in
+                      let values = try? dir.appendingPathComponent(entry.file).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+                      return DocumentKind(rawValue: entry.kind) != nil && isSafeDocumentPath(entry.file)
+                          && values?.isRegularFile == true && values?.isSymbolicLink != true
+                  })
+            else { throw PackageError.invalid(String(localized: "封包裡的文件不正確")) }
+            documents = decoded
+        }
+        return Unpacked(dir: dir, info: info, segments: segments, audioName: audioName, documents: documents)
+    }
+
+    /// 雲端紀錄（design §117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
+    /// 參考文件和畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音、資料夾、垃圾桶由呼叫的人處理
+    static func apply(_ url: URL, into id: Int64, db: AppDatabase) throws {
+        let dir = try Paths.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let unpacked = try unpack(url, into: dir)
+        let info = unpacked.info
+        guard var meeting = try db.meeting(id) else { return }
+        meeting.title = info.title
+        meeting.titleLocked = info.titleLocked
+        meeting.meetingDate = info.meetingDate
+        meeting.participants = info.participants
+        meeting.sourceFilename = info.sourceFilename
+        meeting.durationSeconds = info.durationSeconds
+        meeting.templateId = info.templateId
+        meeting.userNotes = info.userNotes
+        meeting.channels = info.channels
+        meeting.language = info.language ?? "zh"
+        try db.updateMeeting(meeting)
+        // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
+        let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
+        try db.saveTranscript(id, segments: unpacked.segments.enumerated().map { i, s in
+            Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
+                    lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
+        }, duration: info.durationSeconds ?? 0, speakerCount: speakerCount)
+        for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
+        for bookmark in try db.bookmarks(id) { try db.deleteBookmark(bookmark.id!) }
+        for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
+        // 會議紀錄一樣就不存（不多一個版本紀錄）
+        if let notes = info.notes, notes != meeting.decodedNotes {
+            try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "從其他裝置同步"))
+        }
+        // 參考文件、畫面：整份換掉
+        for document in try db.documents(id) + db.screens(id) {
+            if let removed = try db.deleteDocument(document.id!) { db.removeDocumentFile(removed.file) }
+        }
+        for entry in unpacked.documents {
+            if let at = entry.at {
+                let screen = try db.addScreen(id, at: TimeFormat.sane(at))
+                let destination = Paths.documentsDir.appendingPathComponent(screen.file)
+                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: dir.appendingPathComponent(entry.file), to: destination)
+                try db.setScreenText(screen.id!, text: entry.pages.joined(separator: "\n"))
+                continue
+            }
+            _ = try DocumentStore.save(dir.appendingPathComponent(entry.file), name: entry.name, kind: DocumentKind(rawValue: entry.kind)!,
+                                       pages: entry.pages, ocr: entry.ocr, meetingId: id, db: db)
+        }
     }
 
     /// watching：每 0.2 秒回報這個檔案寫了多大（匯出封包的進度）；在 Task 裡跑時取消就停掉 ditto、刪掉這個檔案
