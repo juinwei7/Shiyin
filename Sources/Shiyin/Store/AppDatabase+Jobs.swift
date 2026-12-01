@@ -29,7 +29,10 @@ extension AppDatabase {
 
     /// 取出下一個排隊的工作，改成 running。模型還沒下載好的語言也照樣轉錄（先用 macOS 內建辨識，design §21.17）
     func claimNext(lane: JobLane) throws -> Job? {
-        try pool.write { db in
+        // 先用讀的看有沒有排隊的（design §118.3）：閒著的時候每條線每 2 秒來問一次，不用每次都開寫入交易；
+        // 背景有長的寫入（重建搜尋索引、存逐字稿）時讀不會被擋，主執行緒不會卡在這裡等它寫完
+        guard try pool.read({ try Self.queued(lane).fetchCount($0) > 0 }) else { return nil }
+        return try pool.write { db in
             guard var job = try Self.queued(lane).fetchOne(db) else { return nil }
             job.status = .running
             job.startedAt = Clock.now()

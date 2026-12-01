@@ -241,6 +241,8 @@ final class AppModel {
     /// 整理工具準備好了沒（design §34.1）：會議頁的提示、失敗橫幅跟著變。只在值真的變了才設（重排整個視窗很貴，§21.12）
     private(set) var summarizerProblem: SummarizerProblem?
     @ObservationIgnored private var summarizerObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var summarizerRefreshedAt = Date.distantPast
+    @ObservationIgnored private var summarizerRefreshPending = false
     /// 員工端的資料保留（R142.2）：啟動後 10 秒、之後每 6 小時
     @ObservationIgnored private var retentionTask: Task<Void, Never>?
     var meetings: [MeetingRow] = []
@@ -409,8 +411,11 @@ final class AppModel {
     var companyGlossary: [String] = CompanyGlossary.terms
     var templates: [TemplateRecord] = []
 
-    var searchQuery = "" { didSet { runSearch() } }
+    var searchQuery = "" { didSet { if searchQuery != oldValue { runSearch() } } }
     var searchResults: [SearchHit] = []
+    /// searchResults 是哪一次查的：還在等、還在查的時候畫面不說「找不到」
+    var searchedQuery = ""
+    @ObservationIgnored private var searchTask: Task<Void, Never>?
     /// 搜尋結果點進來時要高亮的逐字稿段落
     var highlightSegment: Int64?
     /// 逐字稿要進入拆成兩句的模式（design §46.2）：右鍵選單、DEBUG 的 splitmode 設，逐字稿分頁接手後清掉
@@ -450,6 +455,8 @@ final class AppModel {
     var addingReminders = false
     /// 第二版留下的 Python 環境、mlx 模型（R10.5）
     var legacyBytes: Int64 = 0
+    /// 正在重建搜尋索引（設定頁的按鈕先關掉）
+    var rebuildingSearch = false
 
     @ObservationIgnored var openMainWindow: (() -> Void)?
     @ObservationIgnored var openWindowById: ((String) -> Void)?
@@ -566,11 +573,12 @@ final class AppModel {
         }
         refreshSummarizerProblem()
         // 設定（整理工具、模型、網址）、key、登入狀態、暫停變了就重算
-        for name in [UserDefaults.didChangeNotification, .summarizerStateChanged] {
-            summarizerObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { AppModel.shared.refreshSummarizerProblem() }
-            })
-        }
+        summarizerObservers.append(NotificationCenter.default.addObserver(forName: .summarizerStateChanged, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.refreshSummarizerProblem() }
+        })
+        summarizerObservers.append(NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { AppModel.shared.settingsChanged() }
+        })
         summarizerObservers.append(NotificationCenter.default.addObserver(forName: .companyGlossaryChanged, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated {
                 AppModel.shared.companyGlossary = CompanyGlossary.terms
@@ -612,38 +620,48 @@ final class AppModel {
         UsageStats.shared.touch()
         UsageStats.shared.scheduleAutomaticSends()
         refreshEnvironment()
-        legacyBytes = Paths.legacyItems.reduce(0) { $0 + Self.directorySize($1) }
+        // 第二版留下的資料夾有多大（設定頁才看得到）：幾 GB 的 Python 環境一個檔一個檔算要一陣子，不擋啟動
+        Task { [weak self] in
+            let bytes = await Task.detached(priority: .utility) { Paths.legacyItems.reduce(0) { $0 + AppModel.directorySize($1) } }.value
+            if bytes > 0 { self?.legacyBytes = bytes }
+        }
         reload()
     }
 
     // MARK: 讀取
 
+    private func assign<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
     func reload() {
         #if DEBUG
         DebugMetrics.bump("reloadList")
+        let started = Date()
+        defer { DebugMetrics.time("reloadList", since: started) }
         #endif
         do {
-            meetings = try db.meetingRows()
-            trash = try db.meetingRows(trash: true)
-            glossary = try db.glossary()
-            glossaryGroups = try db.glossaryGroups()
-            glossaryMemberships = try db.glossaryMemberships()
+            // 值真的變了才設（@Observable 設了就通知，不比較）：工作佇列每換一個階段都會來重讀，
+            // 大部分時候清單、詞彙、範本都沒變，設了會讓側欄和每一列白白重算（design §118.1）
+            assign(\.meetings, try db.meetingRows())
+            assign(\.trash, try db.meetingRows(trash: true))
+            assign(\.glossary, try db.glossary())
+            assign(\.glossaryGroups, try db.glossaryGroups())
+            assign(\.glossaryMemberships, try db.glossaryMemberships())
             // 公司已經有的詞不再建議（R53.3）
-            glossarySuggestions = try db.glossarySuggestions().filter { !CompanyGlossary.contains($0.term) }
-            templates = try db.templates()
-            meetingPeople = try db.meetingPeople()
-            // 人物的清單跟著（轉錄完聲紋自動認出人、猜出名字之後側欄「人物」的數字要對）；值真的變了才設
-            let overview = try db.peopleOverview()
-            if overview != peopleOverview { peopleOverview = overview }
-            folderRules = try db.folderRules()
-            folderList = try db.folders()
+            assign(\.glossarySuggestions, try db.glossarySuggestions().filter { !CompanyGlossary.contains($0.term) })
+            assign(\.templates, try db.templates())
+            assign(\.meetingPeople, try db.meetingPeople())
+            // 人物的清單跟著（轉錄完聲紋自動認出人、猜出名字之後側欄「人物」的數字要對）
+            assign(\.peopleOverview, try db.peopleOverview())
+            assign(\.folderRules, try db.folderRules())
+            assign(\.folderList, try db.folders())
             // 一次查完：排隊中的數量、轉錄線的順序（同 claimNext：priority 大的先，再照 id）
             let queued = try db.activeJobs().filter { $0.status == .queued }
-            queuedCount = queued.count
-            let queue = queued.filter { $0.kind == .transcribe }
+            assign(\.queuedCount, queued.count)
+            assign(\.transcribeQueue, queued.filter { $0.kind == .transcribe }
                 .sorted { $0.priority != $1.priority ? $0.priority > $1.priority : ($0.id ?? 0) < ($1.id ?? 0) }
-                .map(\.meetingId)
-            if queue != transcribeQueue { transcribeQueue = queue }
+                .map(\.meetingId))
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -813,7 +831,8 @@ final class AppModel {
         loaded.linkReviewItems()
         // 紀錄變了（整理完、改用某一版、編輯）：回到目前的版本（R115.6）
         if viewingNotes != nil, previous?.id != meeting.id || detail?.notes != loaded.notes { viewingNotes = nil }
-        detail = loaded
+        // 沒變就不設：整份重讀常常只是別場的工作換了階段，設了這一場的每個分頁都要重算
+        if detail != loaded { detail = loaded }
         syncReviewDraft()
         if previous?.id != meeting.id { refreshReminderStatus() }
         if forceAudio || previous?.id != meeting.id || previous?.audioFile != meeting.audioFile {
@@ -2513,8 +2532,25 @@ final class AppModel {
 
     // MARK: 搜尋（R9.1）
 
+    /// 停 0.2 秒沒再打字才查、在背景查（design §118.2）：中文一兩個字走全表的 LIKE，逐字稿多了每個按鍵都在主執行緒查會頓。
+    /// 清空馬上清；回來時字已經變了的結果不用
     private func runSearch() {
-        searchResults = (try? db.search(searchQuery)) ?? []
+        searchTask?.cancel()
+        let query = searchQuery
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            searchResults = []
+            searchedQuery = query
+            return
+        }
+        let db = self.db
+        searchTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            let hits = await Task.detached(priority: .userInitiated) { (try? db.search(query)) ?? [] }.value
+            guard !Task.isCancelled, let self, self.searchQuery == query else { return }
+            self.searchResults = hits
+            self.searchedQuery = query
+        }
     }
 
     func openSearchHit(_ hit: SearchHit) {
@@ -2537,13 +2573,30 @@ final class AppModel {
 
     // MARK: 第二版留下的檔案（R10.5）
 
+    /// 重建搜尋索引（設定「進階」）：整張表重寫，逐字稿多了要好幾秒，在背景做
+    func rebuildSearchIndex() {
+        guard !rebuildingSearch else { return }
+        rebuildingSearch = true
+        let db = self.db
+        Task {
+            defer { rebuildingSearch = false }
+            do {
+                try await Task.detached(priority: .userInitiated) { try db.rebuildSearchIndex() }.value
+                noticeMessage = String(localized: "搜尋索引已重建")
+            } catch {
+                errorMessage = error.localizedDescription
+                log.error("rebuild search index failed: \(error.logSummary, privacy: .public)")
+            }
+        }
+    }
+
     func deleteLegacyItems() {
         for url in Paths.legacyItems { try? FileManager.default.removeItem(at: url) }
         legacyBytes = 0
         noticeMessage = String(localized: "已刪除第二版的 Python 環境和舊模型")
     }
 
-    static func directorySize(_ url: URL) -> Int64 {
+    nonisolated static func directorySize(_ url: URL) -> Int64 {
         guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
         else { return 0 }
         var total: Int64 = 0
@@ -2758,8 +2811,23 @@ extension AppModel {
     }
 
     func refreshSummarizerProblem() {
+        summarizerRefreshedAt = Date()
         let problem = AppSettings.summarizerProblem
         if problem != summarizerProblem { summarizerProblem = problem }
+    }
+
+    /// UserDefaults 有任何一個鍵寫入（design §118.3）：整理工具「準備好了沒」可能要重算，但這個通知連視窗位置、側欄展開、
+    /// 使用統計的寫入都會來，每次都去查鑰匙圈、找 CLI 太多。單獨的一次馬上算（設定頁改了要立刻反應），
+    /// 0.3 秒內接著來的合成最後一次
+    private func settingsChanged() {
+        let wait = 0.3 - Date().timeIntervalSince(summarizerRefreshedAt)
+        if wait <= 0 { return refreshSummarizerProblem() }
+        guard !summarizerRefreshPending else { return }
+        summarizerRefreshPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+            self?.summarizerRefreshPending = false
+            self?.refreshSummarizerProblem()
+        }
     }
 }
 
