@@ -403,15 +403,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 
 ## 13. 贊助
 
-Ko-fi：`https://ko-fi.com/weiwei_chang`（PayPal 收款；GitHub Sponsors 沒有開放台灣）。
-
-| 位置 | 內容 |
-|---|---|
-| 下載區最後的點星區塊 | 說明後面加一句「也可以請我喝杯咖啡」（英文 or you can buy me a coffee、日文 コーヒーをおごっていただくこともできます）；點星按鈕下面加一顆一樣寬的「請我喝杯咖啡」（Buy me a coffee、コーヒーをおごる），咖啡杯圖示用內嵌的 SVG |
-| 頁尾 | GitHub 後面加「贊助」（Sponsor、支援する） |
-
-- 只連到 Ko-fi 的頁面。Ko-fi 的浮動按鈕要在官網跑它的 script，贊助面板要開 iframe，都要放寬 CSP，也會讓訪客連到第三方，不用
-- 不寫要湊錢做什麼（例如開發者帳號的年費），語氣是「覺得好用的話」
+官網不放贊助（2026-12-01 起）：Paddle 正式帳號的網域審核把網站歸成「捐款（Other/Donations）」退件，捐款是 Paddle 不接的類別；使用者選了拿掉官網的贊助、讓拾音雲端（付費訂閱）成為網站上唯一的付費項目，再請 Paddle 重審。Ko-fi（`https://ko-fi.com/weiwei_chang`）只留在 GitHub 的 README。之後不要在官網加贊助、捐款的連結或文字。
 
 ## 14. 搜尋和 AI 找得到
 
