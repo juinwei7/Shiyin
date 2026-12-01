@@ -69,11 +69,14 @@ public sealed class CloudRecords
 
     public static string AccountKey(Uri url, string email) => url.ToString().Trim('/').ToLowerInvariant() + " " + email.ToLowerInvariant();
 
-    /// <summary>這個帳號有沒有打開雲端紀錄</summary>
-    public bool Enabled => Account is { } account && Db.CloudStateOf(account)?.Enabled == true;
+    /// <summary>這個帳號有沒有打開雲端紀錄（記憶體裡的，RefreshCounts 讀一次；畫面重算時不查資料庫，M§118.3）</summary>
+    public bool Enabled { get; private set; }
+    /// <summary>這個帳號每場的同步狀態（整份換掉，不改裡面，別的執行緒讀到的是舊的或新的一份）</summary>
+    IReadOnlyDictionary<long, AppDatabase.CloudMeeting> statuses = new Dictionary<long, AppDatabase.CloudMeeting>();
 
     public void Start()
     {
+        RefreshCounts();
         loop?.Cancel();
         var cancel = (loop = new CancellationTokenSource()).Token;
         _ = Task.Run(async () =>
@@ -105,6 +108,7 @@ public sealed class CloudRecords
     /// <summary>這台改了東西：30 秒後同步，連續改只跑一次</summary>
     public void Changed()
     {
+        RefreshCounts();   // 改了東西：trigger 標了要上傳，雲朵、側欄跟著變
         if (!Enabled) return;
         CancellationToken cancel;
         lock (gate)
@@ -180,18 +184,33 @@ public sealed class CloudRecords
         return (meetings.Count, bytes);
     }
 
+    /// <summary>重讀開關、每場的狀態、場數；跟原本一樣就不通知畫面（每次 AppController.Changed 都會來）</summary>
     public void RefreshCounts()
     {
-        Counts = Account is { } account ? Db.CloudCounts(account) : (0, 0, 0);
+        var enabled = false;
+        var current = new Dictionary<long, AppDatabase.CloudMeeting>();
+        if (Account is { } account)
+        {
+            enabled = Db.CloudStateOf(account)?.Enabled == true;
+            foreach (var m in Db.CloudMeetings(account)) current[m.Id] = m;
+        }
+        var values = current.Values.ToList();
+        var counts = (values.Count(m => m.Revision is not null && m.Dirty == 0 && m.Conflict is null), values.Count(m => m.Dirty != 0 && m.Conflict is null),
+            values.Count(m => m.Conflict is not null));
+        lock (gate)
+        {
+            if (enabled == Enabled && counts == Counts && current.Count == statuses.Count
+                && current.All(p => statuses.TryGetValue(p.Key, out var old) && old == p.Value)) return;
+            (Enabled, Counts, statuses) = (enabled, counts, current);
+        }
         StateChanged?.Invoke();
     }
 
     /// <summary>這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有</summary>
-    public AppDatabase.CloudMeeting? Status(long id) =>
-        Enabled && Account is { } account && Db.CloudMeetingOf(id) is { } cloud && cloud.Account == account ? cloud : null;
+    public AppDatabase.CloudMeeting? Status(long id) => Enabled && statuses.TryGetValue(id, out var cloud) ? cloud : null;
 
     /// <summary>有衝突的會議（側欄的「看看」跳到第一場）</summary>
-    public List<long> Conflicted() => Account is { } account ? Db.CloudMeetings(account).Where(m => m.Conflict is not null).Select(m => m.Id).ToList() : [];
+    public List<long> Conflicted() => statuses.Values.Where(m => m.Conflict is not null).Select(m => m.Id).Order().ToList();
 
     // MARK: 一場會議
 

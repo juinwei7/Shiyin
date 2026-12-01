@@ -457,4 +457,28 @@ public sealed partial class EnterpriseTests
         Assert.False(a.Cloud.Enabled);
         Assert.Equal(2, a.Db.MeetingRows(trash: false).Count);
     }
+
+    [Fact]
+    public async Task ScreensKeepTheirTimeThroughCloudPackages()
+    {
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        // Mac 錄的會議中的畫面（documents.at）：Windows 不錄畫面，但經過封包、雲端紀錄要留著時間點，不能變成一般的參考文件
+        var id = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        var screen = a.Db.AddDocument(id, "screen.jpg", DocumentKind.Image, ["畫面上的字"], true, at: 12.5);
+        Directory.CreateDirectory(Path.GetDirectoryName(a.Paths.DocumentPath(screen))!);
+        File.WriteAllBytes(a.Paths.DocumentPath(screen), [0xFF, 0xD8, 0xFF]);
+        Assert.Empty(a.Db.Documents(id));
+        var file = Path.Combine(home.Path, "content.shiyin");
+        a.Controller.ExportCloudContent(id, file);
+
+        var copy = b.Controller.ImportCloudContent(file, null).Id!.Value;
+        Assert.Empty(b.Db.Documents(copy));
+        Assert.Equal([(12.5, "畫面上的字")], b.Db.Screens(copy).Select(d => (d.At!.Value, d.PageTexts.Single())));
+        // 再套用一次（別台改了別的地方）：畫面換成封包的，不會多一份
+        b.Controller.ApplyCloudContent(file, copy);
+        Assert.Single(b.Db.Screens(copy));
+        Assert.True(File.Exists(b.Paths.DocumentPath(b.Db.Screens(copy).Single())));
+    }
 }

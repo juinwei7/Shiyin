@@ -149,18 +149,6 @@ public sealed partial class AppDatabase
     public void RemoveCloudDelete(string account, string cloudId) =>
         Write(db => db.Execute("DELETE FROM cloud_deletes WHERE account = ? AND cloud_id = ?", account, cloudId));
 
-    /// <summary>已同步、要上傳、衝突各幾場（設定頁、側欄）</summary>
-    public (int Synced, int Pending, int Conflicts) CloudCounts(string account) => Read(db =>
-    {
-        var r = db.QueryOne("""
-            SELECT SUM(CASE WHEN cloud_revision IS NOT NULL AND cloud_dirty = 0 AND cloud_conflict IS NULL THEN 1 ELSE 0 END) AS synced,
-                   SUM(CASE WHEN cloud_dirty <> 0 AND cloud_conflict IS NULL THEN 1 ELSE 0 END) AS pending,
-                   SUM(CASE WHEN cloud_conflict IS NOT NULL THEN 1 ELSE 0 END) AS conflicts
-            FROM meetings WHERE cloud_account = ?
-            """, account);
-        return (r?.Int("synced") ?? 0, r?.Int("pending") ?? 0, r?.Int("conflicts") ?? 0);
-    });
-
     // MARK: 資料夾
 
     public sealed record CloudFolder(long Id, string Name, string? CloudId);

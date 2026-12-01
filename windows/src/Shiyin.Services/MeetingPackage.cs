@@ -45,7 +45,7 @@ public static class MeetingPackage
                 if (audioName is not null) CopyIntoZip(zip, paths.AudioPath(m), audioName, progress, cancel);
                 cancel.ThrowIfCancellationRequested();
                 // 參考文件（M§39.5）：原始檔不在了的那份不放（不然匯入時會被當成壞掉的封包）
-                var documents = b.Documents.Where(d => File.Exists(paths.DocumentPath(d))).ToList();
+                var documents = b.Documents.Concat(b.Screens).Where(d => File.Exists(paths.DocumentPath(d))).ToList();
                 if (documents.Count > 0)
                 {
                     var entries = PackageJson.DocumentEntries(documents);
@@ -132,7 +132,7 @@ public static class MeetingPackage
             if (info.Notes is not null) db.SaveNotes(id, info.Notes, info.NotesBy, L.T("匯入"));
             db.UpdateUserNotes(id, info.UserNotes);
             foreach (var (doc, entry) in documents)
-                DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths);
+                DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At);
             return db.Meeting(id) ?? meeting;
         }
         catch
@@ -175,10 +175,10 @@ public static class MeetingPackage
         // 會議紀錄一樣就不存（不多一個版本紀錄）
         if (info.Notes is not null && MeetingNotes.Decode(meeting.Notes)?.JsonString() != info.Notes.JsonString())
             db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"));
-        // 參考文件：整份換掉
-        foreach (var document in db.Documents(id)) db.DeleteDocument(document.Id!.Value);
+        // 參考文件、會議中的畫面：整份換掉
+        foreach (var document in db.Documents(id).Concat(db.Screens(id))) db.DeleteDocument(document.Id!.Value);
         foreach (var (doc, entry) in documents)
-            DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths);
+            DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At);
     }
 
     static ZipArchive OpenZip(string path)

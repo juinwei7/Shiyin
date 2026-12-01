@@ -214,16 +214,19 @@ public static class PackageJson
 
     // MARK: 參考文件（M§39.5）
 
-    /// <summary>documents.json 的一項：file 是封包裡原始檔的位置</summary>
-    public sealed record DocumentInfo(string Name, string File, string Kind, List<string> Pages, bool Ocr);
+    /// <summary>documents.json 的一項：file 是封包裡原始檔的位置；At 是會議中的畫面的錄音時間（M§83.1，一般的參考文件沒有）</summary>
+    public sealed record DocumentInfo(string Name, string File, string Kind, List<string> Pages, bool Ocr, double? At = null);
 
     /// <summary>原始檔放 documents/&lt;序號&gt;-&lt;檔名&gt;，序號從 1（同 Mac 的 documentEntries）</summary>
     public static List<DocumentInfo> DocumentEntries(IEnumerable<MeetingDocument> documents) =>
-        documents.Select((d, i) => new DocumentInfo(d.Name, $"documents/{i + 1}-{d.Name}", d.Kind, d.PageTexts, d.Ocr)).ToList();
+        documents.Select((d, i) => new DocumentInfo(d.Name, $"documents/{i + 1}-{d.Name}", d.Kind, d.PageTexts, d.Ocr, d.At)).ToList();
 
     public static string Write(IEnumerable<DocumentInfo> documents) => Pretty(new JNode.Arr(documents.Select(d =>
-        (JNode)new JNode.Obj().Add("name", d.Name).Add("file", d.File).Add("kind", d.Kind).Add("pages", JNode.Of(d.Pages))
-            .Add("ocr", JNode.Of(d.Ocr)))));
+    {
+        var o = new JNode.Obj().Add("name", d.Name).Add("file", d.File).Add("kind", d.Kind).Add("pages", JNode.Of(d.Pages)).Add("ocr", JNode.Of(d.Ocr));
+        if (d.At is { } at) o.Add("at", JNode.Of(at));   // 同 Mac：沒有就不寫這個鍵
+        return (JNode)o;
+    })));
 
     public static List<DocumentInfo>? ReadDocuments(string json)
     {
@@ -233,7 +236,7 @@ public static class PackageJson
         {
             if (d.Str("name") is not { } name || d.Str("file") is not { } file || d.Str("kind") is not { } kind
                 || d.Strings("pages") is not { } pages || d.Bool("ocr") is not { } ocr) return null;
-            list.Add(new DocumentInfo(name, file, kind, pages, ocr));
+            list.Add(new DocumentInfo(name, file, kind, pages, ocr, d.Get("at") is { ValueKind: JsonValueKind.Number } at ? at.GetDouble() : null));
         }
         return list;
     }
