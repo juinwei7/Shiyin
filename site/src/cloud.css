@@ -106,3 +106,16 @@
 .items .main a.match b { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
 .transcript li.hit { margin: 0 -10px; padding: 8px 10px; border-radius: 8px; background: var(--soft); }
 @media (max-width: 560px) { .records-filter { grid-template-columns: 1fr; } }
+
+/* 登入的按鈕（Google、Apple）一直排；Apple 的照它的規定用黑底白字（深色模式白底黑字）、左邊放標誌 */
+.cloud .providers { gap: 10px; margin-top: 8px; }
+.cloud .providers .google { margin-top: 0; }
+.cloud .btn.apple { background: #000; border-color: #000; color: #fff; }
+.cloud .btn.apple:hover { background: #1d1d1f; }
+.cloud .apple-logo { width: 15px; height: 18px; flex: none; margin-top: -2px; }
+@media (prefers-color-scheme: dark) { .cloud .btn.apple { background: #fff; border-color: #fff; color: #000; } .cloud .btn.apple:hover { background: #e8e8ed; } }
+/* 審核人員的登入：收起來、不顯眼 */
+.review-signin { margin-top: 18px; color: var(--muted); font-size: 13px; }
+.review-signin summary { cursor: pointer; text-align: center; }
+.review-signin form { margin-top: 12px; }
+.cloud .providers + .hint { margin-top: 14px; }

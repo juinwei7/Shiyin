@@ -220,30 +220,56 @@ async function signinPage() {
 
   const error = hash.get('error');
   const message = error === 'disabled' && hash.get('reason') ? fmt(t.errors.disabledReason, { reason: hash.get('reason') ?? '' }) : error ? t.errors[error] ?? t.errors.failed : null;
+  // 信箱、密碼的表單（開發用、審核人員）：送到 api，app 的登入帶 state、challenge；回來的 redirect 換頁
+  const emailForm = (path: string, withPassword: boolean, label: string, intro: string | null) => {
+    const email = h('input', { type: 'email', name: 'email', required: true, autocomplete: 'username', placeholder: withPassword ? t.review.email : 'amy@example.com', 'aria-label': t.email }) as HTMLInputElement;
+    const password = withPassword ? h('input', { type: 'password', name: 'password', required: true, autocomplete: 'current-password', placeholder: t.review.password, 'aria-label': t.review.password }) as HTMLInputElement : null;
+    const submit = h('button', { type: 'submit', class: 'btn primary wide' }, label) as HTMLButtonElement;
+    const form = h('form', { class: 'stack' }, intro ? h('p', { class: 'hint' }, intro) : null, email, password, submit);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      act(submit, async () => {
+        const result = await post(path, { email: email.value, password: password?.value, return: app ? page('/') : target, state: app?.state, challenge: app?.challenge });
+        location.href = result.redirect;
+      }, t.errors);
+    });
+    return form;
+  };
+  // Google、Apple 的按鈕：整頁轉到 api（app 的登入帶 state、challenge，登入完 api 轉到這個語言的 /signin/app/）
+  const providerUrl = (name: string) => app
+    ? `${API}/web/v1/signin/${name}?state=${encodeURIComponent(app.state)}&challenge=${encodeURIComponent(app.challenge)}&return=${encodeURIComponent(page('/'))}`
+    : `${API}/web/v1/signin/${name}?return=${encodeURIComponent(target)}`;
   const terms = h('p', { class: 'hint center' }, ...rich(t.terms, {
     terms: h('a', { href: page('/terms/'), target: '_blank', rel: 'noopener' }, t.termsLink),
     privacy: h('a', { href: page('/privacy/'), target: '_blank', rel: 'noopener' }, t.privacyLink),
   }));
-  const parts: Child[] = [head(t.h1, t.lead), message ? h('p', { class: 'cloud-notice bad', role: 'alert' }, message) : null];
-  if (session.signin.dev) {
-    const input = h('input', { type: 'email', name: 'email', required: true, placeholder: 'amy@example.com', 'aria-label': t.email }) as HTMLInputElement;
-    const submit = h('button', { type: 'submit', class: 'btn primary wide' }, t.devButton) as HTMLButtonElement;
-    const form = h('form', { class: 'stack' }, h('p', { class: 'hint' }, t.dev), input, submit);
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      act(submit, async () => {
-        const result = await post('/signin/dev', { email: input.value, return: app ? page('/') : target, state: app?.state, challenge: app?.challenge });
-        location.href = result.redirect;
-      });
-    });
-    parts.push(form);
-  } else if (session.signin.google) {
-    parts.push(h('a', { class: 'btn primary wide google', href: `${API}/web/v1/signin/google?return=${encodeURIComponent(target)}` }, t.google));
-  } else {
-    parts.push(h('p', { class: 'cloud-notice bad' }, t.errors.unavailable));
+  // 取消登入不是錯誤，不用紅字
+  const parts: Child[] = [head(t.h1, t.lead), message ? h('p', { class: `cloud-notice${error === 'cancelled' ? '' : ' bad'}`, role: 'alert' }, message) : null];
+  const signin = session.signin ?? {};
+  if (signin.dev) parts.push(emailForm('/signin/dev', false, t.devButton, t.dev));
+  else {
+    const buttons: Child[] = [];
+    if (signin.google) buttons.push(h('a', { class: 'btn primary wide google', href: providerUrl('google') }, t.google));
+    if (signin.apple) buttons.push(h('a', { class: 'btn wide apple', href: providerUrl('apple') }, appleLogo(), t.apple));
+    parts.push(buttons.length > 0 ? h('div', { class: 'stack providers' }, ...buttons) : signin.review ? null : h('p', { class: 'cloud-notice bad' }, t.errors.unavailable));
   }
   parts.push(terms);
+  // 審核人員（App Store 的審核）：設了才有，收在不顯眼的地方（雲端 design §6.9）
+  if (signin.review && !signin.dev) parts.push(h('details', { class: 'review-signin' }, h('summary', {}, t.review.toggle), emailForm('/signin/review', true, t.review.button, null)));
   render(h('div', { class: 'cloud-auth' }, ...parts));
+}
+
+// Apple 的標誌（「透過 Apple 繼續」的按鈕；Windows、Android 沒有  這個字，用 SVG）
+function appleLogo(): Element {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 17 20');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'apple-logo');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('fill', 'currentColor');
+  path.setAttribute('d', 'M14.2 10.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9 0 0-2.7-1-2.7-4.1zM11.6 3c.7-.9 1.2-2 1.1-3.1-1 0-2.2.7-2.9 1.5-.6.7-1.2 1.9-1 3 1.1.1 2.2-.6 2.8-1.4z');
+  svg.append(path);
+  return svg;
 }
 
 // app 登入完成（或失敗）：打開 shiyin://auth?…，讓 app 拿到結果
@@ -311,7 +337,13 @@ async function accountPage() {
 
   const sub = data.subscription;
   let subscription: HTMLElement;
-  if (!sub || sub.source !== 'paddle') {
+  if (sub?.managedBy === 'app_store') {
+    // 在 iPhone 用 Apple 訂閱的：官網不能換、取消、看收據，只說要去哪裡管理（雲端 design §10.6.7）
+    const state = sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : fmt(t.renews, { date: day(sub.periodEnd) });
+    const next = sub.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
+    subscription = card(t.subscription, h('p', {}, state + next), h('p', { class: 'hint' }, t.appStore),
+      sub.manageUrl ? h('p', {}, h('a', { class: 'btn', href: sub.manageUrl, target: '_blank', rel: 'noopener' }, t.manageApple)) : null);
+  } else if (!sub || sub.source !== 'paddle') {
     const text = sub?.source === 'manual' ? fmt(t.manual, { date: day(sub.periodEnd) }) : t.free;
     subscription = card(t.subscription, h('p', { class: 'muted' }, text), h('p', {}, h('a', { class: 'btn primary', href: page('/account/plans/') }, t.seePlans)));
   } else {
@@ -404,11 +436,18 @@ async function plansPage() {
   const t = T.plans;
   let data: Json;
   try { data = await api('/plans'); } catch (error) { return fail(error); }
+  // 在 iPhone 用 Apple 訂閱的：換方案要在 iPhone 上（官網的結帳會被擋）
+  let apple: Json = null;
+  if (data.current) {
+    try { apple = (await api('/account')).subscription; } catch { apple = null; }
+    if (apple?.managedBy !== 'app_store') apple = null;
+  }
   const cards = data.plans.map((p: Json) => {
     const month = p.prices.find((x: Json) => x.interval === 'month');
     const year = p.prices.find((x: Json) => x.interval === 'year');
     const checkout = (interval: string) => page('/checkout/') + `?plan=${encodeURIComponent(p.id)}&interval=${interval}`;
     const actions = data.current === p.id ? h('span', { class: 'badge' }, t.current)
+      : apple ? null
       : month ? h('div', { class: 'row' }, h('a', { class: 'btn primary small', href: checkout('month') }, t.monthly),
         year ? h('a', { class: 'btn small', href: checkout('year') }, t.yearly) : null) : null;
     return h('section', { class: `cloud-card plan${data.current === p.id ? ' current' : ''}` },
@@ -419,7 +458,10 @@ async function plansPage() {
       year ? h('p', { class: 'hint' }, fmt(t.perYear, { amount: money(year.amount) })) : null,
       limitItems(p.limits), actions);
   });
-  render(data.current ? accountNav('plans') : null, head(t.h1, t.lead), h('div', { class: 'plans' }, ...cards));
+  render(data.current ? accountNav('plans') : null, head(t.h1, t.lead),
+    apple ? h('p', { class: 'cloud-notice' }, T.checkout.errors.apple_subscription, ' ',
+      apple.manageUrl ? h('a', { href: apple.manageUrl, target: '_blank', rel: 'noopener' }, T.account.manageApple) : null) : null,
+    h('div', { class: 'plans' }, ...cards));
 }
 
 async function deletePage() {
@@ -427,14 +469,33 @@ async function deletePage() {
   let data: Json;
   try { data = await api('/account'); } catch (error) { return fail(error); }
   const check = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  // 在 iPhone 用 Apple 訂閱、還會自動續訂：拾音取消不了，先說清楚；要明確勾了「知道了」才刪（雲端 design §10.6.7、CD36）
+  const ack = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const appleCard = (sub: Json) => card(t.appleH, h('p', {}, fmt(t.appleText, { date: day(sub?.periodEnd) })),
+    sub?.manageUrl ? h('p', {}, h('a', { class: 'btn', href: sub.manageUrl, target: '_blank', rel: 'noopener' }, t.manageApple)) : null,
+    h('label', { class: 'check' }, ack, ' ', t.appleAck));
+  const sub = data.subscription;
+  let apple = sub?.managedBy === 'app_store' && !sub.cancelAt ? appleCard(sub) : null;
   const remove = button(t.button, 'btn danger', (b) => {
     if (!check.checked) return check.focus();
+    if (apple && !ack.checked) return ack.focus();
     act(b, async () => {
-      await post('/account/delete', { confirm: true });
+      try {
+        await post('/account/delete', { confirm: true, acknowledgeAppleBilling: apple ? true : undefined });
+      } catch (error) {
+        // 這一頁打開之後才知道有 Apple 的訂閱（剛買、通知剛到）：把說明放上來，等使用者勾
+        if (error instanceof ApiError && error.kind === 'apple_subscription' && !apple) {
+          apple = appleCard({ periodEnd: error.detail?.periodEnd, manageUrl: error.detail?.manageUrl });
+          root.querySelector('.cloud-card')?.before(apple);
+          b.disabled = false;
+          return;
+        }
+        throw error;
+      }
       render(h('div', { class: 'cloud-auth' }, head(t.doneH1), h('p', { class: 'lead' }, t.done)));
     });
   });
-  render(accountNav('account'), head(t.h1), card(t.before, h('p', {}, t.text),
+  render(accountNav('account'), head(t.h1), apple, card(t.before, h('p', {}, t.text),
     h('label', { class: 'check' }, check, ' ', fmt(t.confirm, { email: data.user.email })), h('p', {}, remove)));
 }
 
