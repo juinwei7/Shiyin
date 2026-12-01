@@ -176,6 +176,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     }
 
     public bool HasAccount => Account is not null;
+    /// <summary>登出了（不是登入失效）：等伺服器的轉錄改回這台電腦（R49.5，同 Mac 的 isSignedOut）</summary>
+    public bool IsSignedOut => !DebugUnreachable && !HasAccount;
 
     /// <summary>伺服器有提供轉錄（R50.9）：有帳號，而且公司沒有關掉</summary>
     public bool Transcribes => Account is { Transcription: not false };

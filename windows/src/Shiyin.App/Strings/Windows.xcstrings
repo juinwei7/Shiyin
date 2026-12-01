@@ -1055,6 +1055,23 @@
         }
       }
     },
+    "企業伺服器一直沒有留住這場的轉錄工作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The enterprise server keeps losing this meeting's transcription job"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "企业服务器一直没有留住这场的转录工作"
+          }
+        }
+      }
+    },
     "企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證": {
       "extractionState": "manual",
       "localizations": {
@@ -2321,6 +2338,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音录音岛"
+          }
+        }
+      }
+    },
+    "拾音雲端一直沒有留住這場的轉錄工作": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud keeps losing this meeting's transcription job"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端一直没有留住这场的转录工作"
           }
         }
       }
