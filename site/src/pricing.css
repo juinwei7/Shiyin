@@ -29,6 +29,15 @@
 .pr-compare thead th:first-child { padding-left: 0; }
 .pr-compare td { width: 26%; color: var(--muted); font-size: 14.5px; }
 .pr-compare td.pr-yes svg { color: var(--accent); vertical-align: middle; }
+/* 拾音雲端（即將推出）：表頭是方案名、價格、首月和年繳 */
+.pr-cloud h2 { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.pr-badge { padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; }
+.pr-cloud-lead { max-width: 40em; margin: 12px auto 0; color: var(--muted); text-align: center; }
+.pr-cloud thead th { vertical-align: top; }
+.pr-cloud-name { display: block; color: var(--text); font-size: 15px; }
+.pr-cloud-price { display: block; margin-top: 4px; color: var(--text); font-size: 20px; font-weight: 700; }
+.pr-cloud-sub { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 400; line-height: 1.5; }
+.pr-cloud-note { max-width: 46em; margin: 18px auto 0; color: var(--muted); font-size: 14px; text-align: center; }
 .pr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 @media (min-width: 760px) {

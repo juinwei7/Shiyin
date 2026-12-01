@@ -2,17 +2,19 @@
 // 根據：匿名使用統計 design §30（Services/UsageStats.swift、workers/usage）；送給整理工具的內容 design §19、§39、§83.5
 // （LLMProvider.sendsScreenImages）；更新 Services/Updater.swift；模型 Services/ModelStore.swift；回報問題 Services/ProblemReport.swift；
 // 公司的伺服器 design §36、§99；網站 site/public/_headers（沒有 cookie、沒有第三方 script）。
-// 段落的 body 是 HTML；{{contact}} 換成信箱的 mailto 連結。使用條款是草稿，法律用語由使用者確認。
+// 拾音雲端（付費服務，雲端的 design §10、§12、§13）：錄音、結果最多留 2 天，整理的內容不存，IP 留 90 天，log 14 天，刪帳號 30 天內可以復原；
+// 退款政策（2026-12-01 使用者選的：第一次付款 7 天內全額退款）。
+// 段落的 body 是 HTML；{{contact}} 換成信箱的 mailto 連結，{{pricing}}、{{refund}}、{{privacy}}、{{terms}} 換成那個語言的網址。使用條款是草稿，法律用語由使用者確認。
 
 // 內容改了就改這個日期（頁面的「最後更新」、sitemap）
-export const legalUpdated = '2026-11-30';
+export const legalUpdated = '2026-12-01';
 
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');
 
 export const legal = {
   zh: {
-    nav: { privacy: '隱私權政策', terms: '使用條款' },
+    nav: { privacy: '隱私權政策', terms: '使用條款', refund: '退款政策' },
     ui: { updated: '最後更新：', toc: '這一頁的內容' },
     privacy: {
       title: '隱私權政策｜拾音 Shiyin',
@@ -26,6 +28,7 @@ export const legal = {
           '你選了整理工具（例如 Claude、ChatGPT）時，整理和提問需要的內容會直接從你的電腦送到那一家；選「不整理」就什麼都不送。',
           'app 每天送一份匿名的使用統計，不含任何會議內容，可以關掉。',
           '沒有廣告，不賣、不出租任何資料。',
+          '用拾音雲端時，雲端轉錄的錄音、雲端整理的內容會送到我們在臺灣的伺服器處理，處理完就刪；付款由 Paddle 處理，我們看不到卡號。',
         ]) },
         { id: 'local', h2: '存在你電腦上的資料', body: p(
           '錄音、即時逐字稿和正式逐字稿、會議紀錄、你的筆記、參考文件、會議中的截圖、聲紋、詞彙表和設定，都存在拾音的資料夾：Mac 是「~/Library/Application Support/Shiyin」，Windows 是「%LOCALAPPDATA%\\Shiyin」。API key 存在 Mac 的鑰匙圈或 Windows 的認證管理員，不會寫進檔案。',
@@ -64,6 +67,19 @@ export const legal = {
         { id: 'report', h2: '回報問題', body: p(
           '按「回報問題」時，拾音用瀏覽器打開 GitHub 的新問題頁面，先填好環境資訊：拾音和系統的版本、晶片和記憶體、介面語言、轉錄和整理的設定、最近失敗的工作種類，不含會議內容、檔名、API key 和網址。送出前你看得到、可以修改；送出後是公開的。拾音不會自己送出任何回報。',
         ) },
+        { id: 'cloud', h2: '拾音雲端', body: p(
+          '只有你登入拾音雲端、用它的功能時，下面的資料才會送到我們這裡。沒有登入時，拾音照上面說的都在你的電腦上做。',
+        ) + ul([
+          '<strong>帳號</strong>：Google 帳號的信箱和名字（用來登入和聯絡你），以及登入的電腦（名稱、平台、最近使用的時間）。我們拿不到你的 Google 密碼。',
+          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字，說話者辨識在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
+          '<strong>雲端整理</strong>：你選用雲端整理時，整理需要的內容（同上面「送給你選的整理工具」列的）會經過我們的伺服器，送到我們選用的 AI 服務。我們不保存送出和收到的內容，只記用了多少（次數、token 數、費用）。',
+          '<strong>分享</strong>：你用拾音雲端分享的會議以加密的方式存在我們的主機，直到你停止分享、分享到期或刪除帳號。分享時填的收件人信箱，用來讓對方登入後看得到。',
+          '<strong>付款</strong>：付款由 Paddle（Paddle.com，我們的經銷商）處理，你的付款資料照 Paddle 的隱私權政策處理。我們只收到訂閱的狀態、方案、金額、國家和 Paddle 的客戶編號，看不到卡號。',
+          '<strong>用量和紀錄</strong>：每個月用了多少分鐘、幾次整理，用來算額度和費用。為了安全和防止濫用，我們記登入和註冊時的 IP 位址，保留 90 天；伺服器的紀錄只記路由、狀態和時間，不記內容，保留 14 天。',
+          '<strong>網頁</strong>：登入拾音雲端的網頁（我的訂閱、分享）時，會用一個登入用的 cookie；沒有廣告和追蹤。',
+          '<strong>服務提供者</strong>：Google（登入）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）。它們只為了提供這些功能處理你的資料。',
+          '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 30 天內可以用同一個 Google 帳號登入復原；30 天後刪除登入資料、電腦和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
+        ]) },
         { id: 'company', h2: '公司的伺服器', body: p(
           '你登入公司架設的拾音伺服器後：登入在公司的登入頁進行；轉錄、整理可以交給公司的伺服器做，這時錄音和整理用的內容會送到公司的伺服器；公司的詞彙表會下載到你的電腦；透過伺服器分享的會議存在公司的伺服器，直到你停止分享或分享到期。',
           '這些資料由你的公司管理，保存和使用的方式照公司的規定，我們收不到。沒有登入公司的伺服器時，以上都不會發生。',
@@ -76,6 +92,7 @@ export const legal = {
         { id: 'website', h2: '這個網站', body: p(
           'shiyin.weibuilds.com 是放在 Cloudflare Pages 上的靜態網站：不用 cookie，也沒有廣告、追蹤或第三方的統計程式。Cloudflare 為了傳送網頁和防止攻擊，會處理連線的資料（例如 IP 位址）；我們只看得到 Cloudflare 提供的整體流量數字。',
           '網站記住的設定（例如你關掉了最上面的公告）只存在你的瀏覽器。下載連結指向 GitHub。寄到 {{contact}} 的信只用來回覆你。',
+          '方案頁、條款這些頁面一樣不用 cookie；登入拾音雲端的網頁才會用（見「拾音雲端」）。',
         ) },
         { id: 'children', h2: '兒童', body: p(
           '拾音不是為 13 歲以下的兒童設計的，我們也不會刻意收集兒童的資料。',
@@ -84,6 +101,7 @@ export const legal = {
           '關掉匿名使用統計（見上面）。',
           '整理工具選「不整理」，就不會有內容送出去。',
           '隨時刪除會議，或刪掉整個拾音的資料夾。',
+          '不用拾音雲端，或在「我的訂閱」下載你的資料、刪除帳號。',
           '有任何疑問，寫信到 {{contact}}。',
         ]) },
         { id: 'changes', h2: '這份政策的變更', body: p(
@@ -96,9 +114,9 @@ export const legal = {
     },
     terms: {
       title: '使用條款｜拾音 Shiyin',
-      description: '使用拾音 app 和這個網站的條款：以 AGPL-3.0 授權、不提供保證、錄音前要遵守法律和取得同意、AI 整理的內容要自己確認。',
+      description: '使用拾音 app、拾音雲端和這個網站的條款：以 AGPL-3.0 授權、不提供保證、錄音前要遵守法律和取得同意、AI 整理的內容要自己確認；拾音雲端的付款、續訂、取消和退款。',
       h1: '使用條款',
-      lead: '拾音是個人開發的開源 app。使用 app 或這個網站，就表示你同意下面的條款；有看不懂的地方，歡迎寫信問。',
+      lead: '拾音是 CHUN WEI CHANG 個人開發的開源 app，拾音雲端也由他提供。使用 app、拾音雲端或這個網站，就表示你同意下面的條款；有看不懂的地方，歡迎寫信問。',
       sections: [
         { id: 'license', h2: '授權', body: p(
           '拾音的程式以 GNU Affero 通用公共授權條款第 3 版（AGPL-3.0）發布，原始碼在 <a href="https://github.com/juinwei7/Shiyin">GitHub</a>。你可以免費使用、修改和散布；散布修改過的版本，或讓別人透過網路使用修改過的版本時，要用同樣的授權提供原始碼。完整的權利和義務以<a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">授權全文</a>為準。',
@@ -117,7 +135,23 @@ export const legal = {
         ) },
         { id: 'thirdparty', h2: '第三方服務', body: p(
           '你選的整理工具（例如 Claude、ChatGPT、Gemini 和各家的 API）、提供模型下載的 Hugging Face、放程式和更新檔的 GitHub，以及作業系統提供的服務，都照它們自己的條款和隱私政策。使用 API 的費用由你自己的帳號支付。我們不對這些服務的內容、可用性或費用負責。',
+          '拾音雲端用到的服務（Google 登入、Cloudflare、GPUtw、AI 服務、Paddle）也照它們自己的條款。',
         ) },
+        { id: 'cloud', h2: '拾音雲端', body: ul([
+          '<strong>提供者</strong>：拾音雲端由 CHUN WEI CHANG（個人，臺灣）提供。',
+          '<strong>帳號</strong>：用 Google 帳號登入。帳號只能自己使用，不要借給別人或多人共用；請保管好登入的電腦，不用的電腦在「我的訂閱 → 已登入的電腦」登出。',
+          '<strong>方案和額度</strong>：各方案的價格和額度寫在<a href="{{pricing}}">方案頁</a>。額度每個計費期重新計算，沒用完的不累積到下一期。一場錄音超過方案的上限，或這一期的額度用完時，雲端轉錄和整理會暫停，到下一期或升級後再用；拾音在你電腦上的功能不受影響。',
+          '<strong>付款</strong>：付款由我們的經銷商 Paddle.com 處理。Paddle 是這筆交易的賣方（Merchant of Record），負責收款、開立收據、代收稅金。價格以新台幣計價、含稅。我們看不到你的卡號。',
+          '<strong>自動續訂</strong>：訂閱會在每一期（每月或每年）結束時自動續訂並扣款，直到你取消。第一次訂閱的首月優惠價只適用於第一期，第二期起照原價。',
+          '<strong>取消</strong>：隨時可以在「我的訂閱」取消。取消後照用到這一期結束，不會再扣款，之後回到 Free。',
+          '<strong>換方案</strong>：升級立即生效，這一期剩下的天數按比例補差額；降級在這一期結束時生效。',
+          '<strong>退款</strong>：見<a href="{{refund}}">退款政策</a>。',
+          '<strong>價格調整</strong>：調整價格前至少 30 天在網站上公告並寫信通知。已經付款的這一期不受影響，新價格從下一期開始；不同意可以在新價格生效前取消。',
+          '<strong>合理使用</strong>：不要用拾音雲端處理你沒有權利處理的錄音或違法的內容，也不要用程式大量呼叫、轉售或繞過額度。發現濫用（例如大量註冊帳號拿免費額度）時，我們可以暫停或停用相關的帳號。',
+          '<strong>服務的可用性</strong>：拾音雲端由個人維運，主機在臺灣。我們會盡力維持服務，但可能因為維護、網路或第三方服務（Google、Cloudflare、GPUtw、AI 服務、Paddle）的問題暫時無法使用，不保證不中斷。雲端轉錄和整理的結果，請照「AI 整理的內容」那段自己確認。',
+          '<strong>停止服務</strong>：如果我們要結束拾音雲端，會至少 30 天前公告並寫信通知；已經預付、還沒用到的期間按比例退款。',
+          '<strong>刪除帳號</strong>：在「我的訂閱 → 刪除帳號」刪除，會先取消訂閱；30 天內用同一個 Google 帳號登入可以復原，之後就刪除（細節見<a href="{{privacy}}#cloud">隱私權政策</a>）。',
+        ]) },
         { id: 'enterprise', h2: '企業版', body: p(
           '公司自己架設的拾音伺服器，使用範圍、資料保存和支援方式由公司和我們另外約定。員工透過公司的伺服器使用拾音時，也要遵守公司的規定。',
         ) },
@@ -135,10 +169,36 @@ export const legal = {
         ) },
       ],
     },
+    refund: {
+      title: '退款政策｜拾音 Shiyin',
+      description: '拾音雲端的退款政策：第一次訂閱付款後 7 天內寫信就全額退款；續訂、升級補的差額不退，隨時可以取消、用到這一期結束。',
+      h1: '退款政策',
+      lead: '拾音 app 本身免費。這份政策只適用於拾音雲端的付費方案（Standard、Pro），由 CHUN WEI CHANG 提供，付款由 Paddle.com 處理。',
+      sections: [
+        { id: 'first', h2: '第一次付款 7 天內全額退款', body: p(
+          '第一次訂閱拾音雲端（月繳或年繳都算）付款後 7 天內，寫信到 {{contact}}，附上你登入用的 Google 信箱或 Paddle 收據上的訂單編號，我們會全額退款。退款後訂閱立即取消，帳號回到 Free。',
+        ) },
+        { id: 'other', h2: '其他款項', body: p(
+          '續訂的款項、升級補的差額，以及不是第一次訂閱的付款都不退款。你可以隨時在「我的訂閱」取消，用到這一期結束，之後不會再扣款。',
+        ) },
+        { id: 'how', h2: '退款怎麼進行', body: p(
+          '款項由 Paddle 退回你付款時用的方式（例如信用卡），實際入帳時間依銀行或發卡機構，通常是 5～10 個工作天。你也可以透過 Paddle 收據上的連結直接聯絡 Paddle。',
+        ) },
+        { id: 'problems', h2: '服務出問題', body: p(
+          '因為我們的問題（例如雲端轉錄長時間無法使用）讓你沒辦法使用付費的功能，請寫信給我們，我們會個別處理，包括退款。',
+        ) },
+        { id: 'law', h2: '法律的權利', body: p(
+          '如果你所在地的法律（例如消費者保護的規定）給你更多的權利，照法律的規定。',
+        ) },
+        { id: 'contact', h2: '聯絡我們', body: p(
+          '退款或付款的問題，寫信到 {{contact}}。相關的條款見<a href="{{terms}}#cloud">使用條款</a>。',
+        ) },
+      ],
+    },
   },
 
   en: {
-    nav: { privacy: 'Privacy Policy', terms: 'Terms of Use' },
+    nav: { privacy: 'Privacy Policy', terms: 'Terms of Use', refund: 'Refund Policy' },
     ui: { updated: 'Last updated: ', toc: 'On this page' },
     privacy: {
       title: 'Privacy Policy | Shiyin',
@@ -152,6 +212,7 @@ export const legal = {
           'When you pick a summarizer (such as Claude or ChatGPT), the content needed for notes and questions goes straight from your computer to that provider. Choose Don’t summarize and nothing is sent.',
           'The app sends anonymous daily usage statistics with no meeting content. You can turn them off.',
           'No ads. We never sell or rent any data.',
+          'If you use Shiyin Cloud, recordings you send for cloud transcription and content for cloud notes are processed on our servers in Taiwan and deleted afterwards. Payments are handled by Paddle, and we never see your card number.',
         ]) },
         { id: 'local', h2: 'Data stored on your computer', body: p(
           'Recordings, live and final transcripts, meeting notes, your notes, reference documents, screenshots from meetings, voiceprints, the glossary and your settings are stored in Shiyin’s data folder: “~/Library/Application Support/Shiyin” on a Mac and “%LOCALAPPDATA%\\Shiyin” on Windows. API keys are kept in the macOS Keychain or Windows Credential Manager, never in a file.',
@@ -190,6 +251,19 @@ export const legal = {
         { id: 'report', h2: 'Reporting a problem', body: p(
           'Report a Problem opens a new GitHub issue in your browser with environment details filled in: Shiyin and OS versions, chip and memory, interface language, transcription and summarizer settings, and the kinds of recent failed jobs. No meeting content, file names, API keys or addresses are included. You can see and edit it before submitting, and it’s public once submitted. Shiyin never sends a report on its own.',
         ) },
+        { id: 'cloud', h2: 'Shiyin Cloud', body: p(
+          'We receive the data below only when you sign in to Shiyin Cloud and use its features. Without signing in, Shiyin works entirely on your computer as described above.',
+        ) + ul([
+          '<strong>Account</strong>: the email address and name of your Google account (to sign you in and contact you), and your signed-in computers (name, platform, last used). We never get your Google password.',
+          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text; speaker identification runs on our server. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
+          '<strong>Cloud notes</strong>: when you choose cloud notes, the content needed (the same as listed under “What goes to the summarizer you choose”) passes through our server to the AI service we use. We don’t store what is sent or returned, only how much was used (counts, tokens and cost).',
+          '<strong>Sharing</strong>: meetings you share through Shiyin Cloud are stored encrypted on our server until you stop sharing, the share expires or you delete your account. Recipients’ email addresses are used so they can view the meeting after signing in.',
+          '<strong>Payments</strong>: payments are handled by Paddle (Paddle.com, our reseller), which processes your payment details under its own privacy policy. We only receive the subscription status, plan, amount, country and Paddle customer ID, never your card number.',
+          '<strong>Usage and logs</strong>: minutes and notes used each month, to apply your quota and costs. For security and to prevent abuse, we record the IP address used to sign up and sign in and keep it for 90 days. Server logs record only routes, status and timing, never content, and are kept for 14 days.',
+          '<strong>Web pages</strong>: the Shiyin Cloud pages (My subscription, sharing) use one sign-in cookie. There are no ads or trackers.',
+          '<strong>Service providers</strong>: Google (sign-in), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes) and Paddle (payments). They process your data only to provide these features.',
+          '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 30 days of deletion, signing in with the same Google account restores it; after 30 days, sign-in data, computers and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
+        ]) },
         { id: 'company', h2: 'Your company’s server', body: p(
           'Once you sign in to a Shiyin server run by your company, you sign in on your company’s login page; transcription and summarizing can be handed to the company server, in which case the recording and the content needed for notes are sent there; the company glossary is downloaded to your computer; and meetings you share through the server are stored on it until you stop sharing or the share expires.',
           'Your company manages this data under its own policies; we don’t receive it. None of this happens unless you sign in to a company server.',
@@ -202,6 +276,7 @@ export const legal = {
         { id: 'website', h2: 'This website', body: p(
           'shiyin.weibuilds.com is a static site hosted on Cloudflare Pages. It uses no cookies and has no ads, tracking or third-party analytics scripts. Cloudflare processes connection data (such as IP addresses) to serve pages and block attacks; we only see the overall traffic numbers Cloudflare provides.',
           'Anything the site remembers (for example, that you closed the announcement at the top) stays in your browser. Download links point to GitHub. Email sent to {{contact}} is used only to reply to you.',
+          'Pages like pricing and these policies use no cookies; only the Shiyin Cloud pages do once you sign in (see “Shiyin Cloud”).',
         ) },
         { id: 'children', h2: 'Children', body: p(
           'Shiyin isn’t designed for children under 13, and we don’t knowingly collect data from children.',
@@ -210,6 +285,7 @@ export const legal = {
           'Turn off anonymous usage statistics (see above).',
           'Choose Don’t summarize so no content is sent anywhere.',
           'Delete meetings at any time, or delete Shiyin’s whole data folder.',
+          'Don’t use Shiyin Cloud, or download your data and delete your account on My subscription.',
           'Questions? Email {{contact}}.',
         ]) },
         { id: 'changes', h2: 'Changes to this policy', body: p(
@@ -222,9 +298,9 @@ export const legal = {
     },
     terms: {
       title: 'Terms of Use | Shiyin',
-      description: 'The terms for using the Shiyin app and this website: licensed under the AGPL-3.0, no warranty, follow the law and get consent before recording, and check AI-written content yourself.',
+      description: 'The terms for using the Shiyin app, Shiyin Cloud and this website: licensed under the AGPL-3.0, no warranty, follow the law and get consent before recording, check AI-written content yourself, and how Shiyin Cloud payments, renewals, cancellations and refunds work.',
       h1: 'Terms of Use',
-      lead: 'Shiyin is an open-source app made by an individual developer. By using the app or this website, you agree to the terms below. If anything is unclear, feel free to email.',
+      lead: 'Shiyin is an open-source app made by CHUN WEI CHANG, an individual developer, who also provides Shiyin Cloud. By using the app, Shiyin Cloud or this website, you agree to the terms below. If anything is unclear, feel free to email.',
       sections: [
         { id: 'license', h2: 'License', body: p(
           'Shiyin is released under the GNU Affero General Public License version 3 (AGPL-3.0), and the source code is on <a href="https://github.com/juinwei7/Shiyin">GitHub</a>. You may use, modify and share it for free; if you distribute a modified version, or let people use one over a network, you must provide its source under the same license. The <a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">full license text</a> sets out your rights and obligations.',
@@ -243,7 +319,23 @@ export const legal = {
         ) },
         { id: 'thirdparty', h2: 'Third-party services', body: p(
           'The summarizer you choose (such as Claude, ChatGPT, Gemini or a provider’s API), Hugging Face for model downloads, GitHub for the app and updates, and services provided by your operating system are governed by their own terms and privacy policies. API usage is billed to your own account. We’re not responsible for these services’ content, availability or fees.',
+          'The services Shiyin Cloud relies on (Google sign-in, Cloudflare, GPUtw, AI services and Paddle) are also governed by their own terms.',
         ) },
+        { id: 'cloud', h2: 'Shiyin Cloud', body: ul([
+          '<strong>Provider</strong>: Shiyin Cloud is provided by CHUN WEI CHANG, an individual based in Taiwan.',
+          '<strong>Account</strong>: you sign in with a Google account. Your account is for you only; don’t lend or share it. Keep your signed-in computers safe, and sign out of ones you no longer use under My subscription → Signed-in computers.',
+          '<strong>Plans and quotas</strong>: prices and quotas for each plan are on the <a href="{{pricing}}">pricing page</a>. Quotas reset every billing period, and unused amounts don’t carry over. If a recording is longer than your plan allows or you’ve used up this period’s quota, cloud transcription and notes pause until the next period or until you upgrade; Shiyin’s features on your computer aren’t affected.',
+          '<strong>Payment</strong>: our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders, and handles payment, receipts and taxes. Prices are in New Taiwan dollars and include tax. We never see your card number.',
+          '<strong>Automatic renewal</strong>: subscriptions renew and are charged automatically at the end of each period (monthly or yearly) until you cancel. The first-month price for a first subscription applies to the first period only; later periods are charged the regular price.',
+          '<strong>Cancellation</strong>: you can cancel at any time on My subscription. You keep your plan until the end of the current period and won’t be charged again; after that, you’re on Free.',
+          '<strong>Changing plans</strong>: upgrades take effect immediately, with the rest of the current period charged pro rata; downgrades take effect at the end of the current period.',
+          '<strong>Refunds</strong>: see the <a href="{{refund}}">Refund Policy</a>.',
+          '<strong>Price changes</strong>: we’ll announce any price change on this website and by email at least 30 days in advance. The period you’ve already paid for isn’t affected; the new price applies from the next period, and you can cancel before it takes effect.',
+          '<strong>Fair use</strong>: don’t use Shiyin Cloud for recordings you have no right to process or for illegal content, and don’t call it in bulk with scripts, resell it or get around the quotas. If we find abuse (for example, many accounts created to collect free quota), we may suspend or disable the accounts involved.',
+          '<strong>Availability</strong>: Shiyin Cloud is run by an individual, on servers in Taiwan. We do our best to keep it running, but it may be unavailable at times because of maintenance, the network or third-party services (Google, Cloudflare, GPUtw, AI services, Paddle), and we don’t guarantee uninterrupted service. Check cloud transcripts and notes as described under “AI-written content”.',
+          '<strong>Ending the service</strong>: if we decide to end Shiyin Cloud, we’ll announce it and email you at least 30 days in advance, and refund any prepaid, unused time pro rata.',
+          '<strong>Deleting your account</strong>: delete it under My subscription → Delete account, which cancels your subscription first. Signing in with the same Google account within 30 days restores it; after that it’s deleted (see the <a href="{{privacy}}#cloud">Privacy Policy</a>).',
+        ]) },
         { id: 'enterprise', h2: 'Enterprise use', body: p(
           'For a Shiyin server run by a company, the scope of use, data retention and support are agreed separately between the company and us. Employees using Shiyin through their company’s server must also follow their company’s policies.',
         ) },
@@ -261,10 +353,36 @@ export const legal = {
         ) },
       ],
     },
+    refund: {
+      title: 'Refund Policy | Shiyin',
+      description: 'The refund policy for Shiyin Cloud: a full refund within 7 days of your first payment. Renewals and upgrade charges aren’t refunded, and you can cancel any time and keep your plan until the end of the period.',
+      h1: 'Refund Policy',
+      lead: 'The Shiyin app itself is free. This policy covers only the paid Shiyin Cloud plans (Standard and Pro), provided by CHUN WEI CHANG, with payments handled by Paddle.com.',
+      sections: [
+        { id: 'first', h2: 'Full refund within 7 days of your first payment', body: p(
+          'Within 7 days of paying for your first Shiyin Cloud subscription (monthly or yearly), email {{contact}} with the Google email address you sign in with or the order number on your Paddle receipt, and we’ll refund you in full. Your subscription is canceled right away and your account returns to Free.',
+        ) },
+        { id: 'other', h2: 'Other payments', body: p(
+          'Renewal payments, upgrade charges and payments for any subscription other than your first aren’t refunded. You can cancel at any time on My subscription and keep your plan until the end of the current period, and you won’t be charged again.',
+        ) },
+        { id: 'how', h2: 'How refunds are made', body: p(
+          'Paddle returns the money to the payment method you used (such as your credit card). How long it takes to appear depends on your bank or card issuer, usually 5–10 business days. You can also contact Paddle directly through the link on your Paddle receipt.',
+        ) },
+        { id: 'problems', h2: 'If something goes wrong on our side', body: p(
+          'If a problem on our side (for example, cloud transcription being unavailable for a long time) keeps you from using the paid features, email us and we’ll sort it out case by case, including a refund.',
+        ) },
+        { id: 'law', h2: 'Your legal rights', body: p(
+          'If the law where you live (such as consumer protection law) gives you more rights, the law applies.',
+        ) },
+        { id: 'contact', h2: 'Contact', body: p(
+          'For refund or payment questions, email {{contact}}. See also the <a href="{{terms}}#cloud">Terms of Use</a>.',
+        ) },
+      ],
+    },
   },
 
   ja: {
-    nav: { privacy: 'プライバシーポリシー', terms: '利用規約' },
+    nav: { privacy: 'プライバシーポリシー', terms: '利用規約', refund: '返金ポリシー' },
     ui: { updated: '最終更新：', toc: 'このページの内容' },
     privacy: {
       title: 'プライバシーポリシー｜拾音 Shiyin',
@@ -278,6 +396,7 @@ export const legal = {
           '要約ツール（Claude、ChatGPT など）を選ぶと、議事録の作成や質問に必要な内容があなたのコンピューターからその提供元へ直接送られます。Don’t summarize を選べば何も送りません。',
           'アプリは毎日、会議の内容を含まない匿名の利用統計を送ります。オフにできます。',
           '広告はなく、データを販売・貸与することもありません。',
+          '拾音クラウドを使うと、クラウド文字起こしの録音とクラウド要約の内容は台湾にある私たちのサーバーで処理し、処理後に削除します。お支払いは Paddle が処理し、私たちがカード番号を見ることはありません。',
         ]) },
         { id: 'local', h2: 'あなたのコンピューターに保存されるデータ', body: p(
           '録音、リアルタイムと最終の文字起こし、議事録、メモ、参考資料、会議中のスクリーンショット、声の特徴、用語集、設定は拾音のデータフォルダーに保存されます。Mac は「~/Library/Application Support/Shiyin」、Windows は「%LOCALAPPDATA%\\Shiyin」です。API キーは Mac のキーチェーンまたは Windows の資格情報マネージャーに保存し、ファイルには書き込みません。',
@@ -316,6 +435,19 @@ export const legal = {
         { id: 'report', h2: '問題の報告', body: p(
           'Report a Problem を押すと、ブラウザーで GitHub の新しい Issue のページを開き、環境情報をあらかじめ入力します。拾音と OS のバージョン、チップとメモリ、インターフェースの言語、文字起こしと要約の設定、最近失敗した処理の種類で、会議の内容、ファイル名、API キー、アドレスは含みません。送信前に確認・編集でき、送信すると公開されます。拾音が自動で報告を送ることはありません。',
         ) },
+        { id: 'cloud', h2: '拾音クラウド', body: p(
+          '以下のデータが私たちに届くのは、拾音クラウドにログインしてその機能を使うときだけです。ログインしていなければ、拾音は上記のとおりすべてあなたのコンピューターで動きます。',
+        ) + ul([
+          '<strong>アカウント</strong>：Google アカウントのメールアドレスと名前（ログインと連絡のため）、ログインしているコンピューター（名前、プラットフォーム、最近使った日時）。Google のパスワードを私たちが受け取ることはありません。',
+          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
+          '<strong>クラウド要約</strong>：クラウド要約を選ぶと、必要な内容（上の「選んだ要約ツールに送るもの」と同じ）が私たちのサーバーを経由して、私たちが利用する AI サービスに送られます。送受信した内容は保存せず、使用量（回数、トークン数、費用）だけを記録します。',
+          '<strong>共有</strong>：拾音クラウドで共有した会議は、共有を停止するか、期限が切れるか、アカウントを削除するまで、暗号化して私たちのサーバーに保存します。共有時に入力した受信者のメールアドレスは、相手がログイン後に閲覧できるようにするために使います。',
+          '<strong>お支払い</strong>：お支払いは Paddle（Paddle.com、私たちの販売代理店）が処理し、支払い情報は Paddle のプライバシーポリシーに従って扱われます。私たちが受け取るのはサブスクリプションの状態、プラン、金額、国、Paddle の顧客 ID だけで、カード番号は見られません。',
+          '<strong>使用量と記録</strong>：毎月の文字起こしの分数と要約の回数を、利用枠と費用の計算に使います。安全と不正利用の防止のため、登録時とログイン時の IP アドレスを記録し、90 日間保存します。サーバーのログはルート、ステータス、時間だけを記録し、内容は記録せず、14 日間保存します。',
+          '<strong>ウェブページ</strong>：拾音クラウドのページ（マイ・サブスクリプション、共有）にログインすると、ログイン用の Cookie を 1 つ使います。広告やトラッキングはありません。',
+          '<strong>サービス提供者</strong>：Google（ログイン）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）。これらの機能を提供するためだけにデータを処理します。',
+          '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 30 日以内に同じ Google アカウントでログインすると復元できます。30 日を過ぎると、ログイン情報、コンピューター、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
+        ]) },
         { id: 'company', h2: '会社のサーバー', body: p(
           '会社が設置した拾音サーバーにログインすると、ログインは会社のログインページで行います。文字起こしと要約を会社のサーバーに任せることができ、その場合は録音と要約に使う内容が会社のサーバーに送られます。会社の用語集はあなたのコンピューターにダウンロードされます。サーバー経由で共有した会議は、共有を停止するか期限が切れるまで会社のサーバーに保存されます。',
           'これらのデータはあなたの会社が管理し、保存や利用の方法は会社の規定に従います。私たちには届きません。会社のサーバーにログインしていなければ、どれも起こりません。',
@@ -328,6 +460,7 @@ export const legal = {
         { id: 'website', h2: 'このウェブサイト', body: p(
           'shiyin.weibuilds.com は Cloudflare Pages でホストしている静的なサイトです。Cookie を使わず、広告、トラッキング、第三者の解析スクリプトもありません。Cloudflare はページの配信と攻撃の防止のために接続データ（IP アドレスなど）を処理します。私たちが見られるのは、Cloudflare が提供する全体のトラフィックの数字だけです。',
           'サイトが覚える設定（たとえば上部のお知らせを閉じたこと）は、あなたのブラウザーにだけ保存されます。ダウンロードのリンクは GitHub を指しています。{{contact}} に届いたメールは返信のためだけに使います。',
+          '料金や規約などのページは Cookie を使いません。使うのは拾音クラウドのページにログインしたときだけです（「拾音クラウド」を参照）。',
         ) },
         { id: 'children', h2: '子ども', body: p(
           '拾音は 13 歳未満の子ども向けに作られておらず、子どものデータを意図して収集することはありません。',
@@ -336,6 +469,7 @@ export const legal = {
           '匿名の利用統計をオフにする（上記を参照）。',
           '要約ツールで Don’t summarize を選び、内容をどこにも送らない。',
           'いつでも会議を削除する、または拾音のデータフォルダーごと削除する。',
+          '拾音クラウドを使わない、またはマイ・サブスクリプションでデータをダウンロードし、アカウントを削除する。',
           'ご不明な点は {{contact}} までメールでどうぞ。',
         ]) },
         { id: 'changes', h2: 'このポリシーの変更', body: p(
@@ -348,9 +482,9 @@ export const legal = {
     },
     terms: {
       title: '利用規約｜拾音 Shiyin',
-      description: '拾音アプリとこのウェブサイトの利用規約：AGPL-3.0 で公開、保証なし、録音の前に法律を守り同意を得ること、AI が作った内容は自分で確認すること。',
+      description: '拾音アプリ、拾音クラウド、このウェブサイトの利用規約：AGPL-3.0 で公開、保証なし、録音の前に法律を守り同意を得ること、AI が作った内容は自分で確認すること、拾音クラウドの支払い・更新・解約・返金。',
       h1: '利用規約',
-      lead: '拾音は個人が開発しているオープンソースのアプリです。アプリまたはこのウェブサイトを使うと、以下の規約に同意したものとみなされます。わからない点があれば、お気軽にメールでお問い合わせください。',
+      lead: '拾音は CHUN WEI CHANG が個人で開発しているオープンソースのアプリで、拾音クラウドも同人が提供しています。アプリ、拾音クラウド、またはこのウェブサイトを使うと、以下の規約に同意したものとみなされます。わからない点があれば、お気軽にメールでお問い合わせください。',
       sections: [
         { id: 'license', h2: 'ライセンス', body: p(
           '拾音は GNU Affero 一般公衆利用許諾書 第 3 版（AGPL-3.0）で公開しており、ソースコードは <a href="https://github.com/juinwei7/Shiyin">GitHub</a> にあります。無料で使用、改変、再配布できます。改変したバージョンを配布する場合、またはネットワーク経由で他の人に使わせる場合は、同じライセンスでソースコードを提供する必要があります。権利と義務の詳細は<a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">ライセンスの全文</a>に従います。',
@@ -369,7 +503,23 @@ export const legal = {
         ) },
         { id: 'thirdparty', h2: '第三者のサービス', body: p(
           '選んだ要約ツール（Claude、ChatGPT、Gemini、各社の API など）、モデルを配布する Hugging Face、アプリとアップデートを置いている GitHub、OS が提供するサービスには、それぞれの規約とプライバシーポリシーが適用されます。API の料金はあなた自身のアカウントに請求されます。これらのサービスの内容、可用性、料金について私たちは責任を負いません。',
+          '拾音クラウドが利用するサービス（Google のログイン、Cloudflare、GPUtw、AI サービス、Paddle）にも、それぞれの規約が適用されます。',
         ) },
+        { id: 'cloud', h2: '拾音クラウド', body: ul([
+          '<strong>提供者</strong>：拾音クラウドは CHUN WEI CHANG（個人、台湾）が提供しています。',
+          '<strong>アカウント</strong>：Google アカウントでログインします。アカウントはご本人だけが使い、他人に貸したり複数人で共有したりしないでください。ログインしたコンピューターは大切に管理し、使わなくなったものはマイ・サブスクリプション → ログイン中のパソコンでログアウトしてください。',
+          '<strong>プランと利用枠</strong>：各プランの料金と利用枠は<a href="{{pricing}}">料金のページ</a>にあります。利用枠は請求期間ごとにリセットされ、使い残しは繰り越されません。録音がプランの上限より長い場合や、その期間の利用枠を使い切った場合は、次の期間またはアップグレードまでクラウド文字起こしと要約が止まります。あなたのコンピューター上の拾音の機能には影響しません。',
+          '<strong>お支払い</strong>：ご注文の手続きは、私たちのオンライン販売代理店 Paddle.com が行います。Paddle.com がすべてのご注文の販売者（Merchant of Record）として、決済、領収書、税金を扱います。価格は新台湾ドルで、税込みです。私たちがカード番号を見ることはありません。',
+          '<strong>自動更新</strong>：サブスクリプションは解約するまで、各期間（毎月または毎年）の終わりに自動で更新・請求されます。初回のご契約の初月価格は最初の期間だけに適用され、2 期目からは通常価格です。',
+          '<strong>解約</strong>：マイ・サブスクリプションからいつでも解約できます。解約後もその期間の終わりまで使え、それ以降は請求されず、Free に戻ります。',
+          '<strong>プランの変更</strong>：アップグレードはすぐに反映され、その期間の残りの日数分を日割りで請求します。ダウングレードはその期間の終わりに反映されます。',
+          '<strong>返金</strong>：<a href="{{refund}}">返金ポリシー</a>をご覧ください。',
+          '<strong>価格の変更</strong>：価格を変更するときは、少なくとも 30 日前にこのウェブサイトとメールでお知らせします。支払い済みの期間には影響せず、新しい価格は次の期間から適用されます。同意しない場合は、新しい価格が適用される前に解約できます。',
+          '<strong>適正な利用</strong>：処理する権利のない録音や違法な内容に拾音クラウドを使わないでください。また、プログラムでの大量の呼び出し、転売、利用枠の回避もしないでください。不正利用（たとえば無料枠を得るための大量のアカウント登録）を見つけた場合、関係するアカウントを一時停止または停止することがあります。',
+          '<strong>サービスの可用性</strong>：拾音クラウドは個人が運営し、サーバーは台湾にあります。サービスの維持に努めますが、メンテナンス、ネットワーク、第三者のサービス（Google、Cloudflare、GPUtw、AI サービス、Paddle）の問題で一時的に使えないことがあり、中断しないことは保証しません。クラウドの文字起こしと要約の結果は、「AI が作る内容」のとおりご自身で確認してください。',
+          '<strong>サービスの終了</strong>：拾音クラウドを終了する場合は、少なくとも 30 日前にお知らせし、メールでもご連絡します。前払いでまだ使っていない期間の分は日割りで返金します。',
+          '<strong>アカウントの削除</strong>：マイ・サブスクリプション → アカウントの削除で削除でき、先にサブスクリプションを解約します。30 日以内に同じ Google アカウントでログインすると復元でき、それを過ぎると削除します（<a href="{{privacy}}#cloud">プライバシーポリシー</a>を参照）。',
+        ]) },
         { id: 'enterprise', h2: '企業での利用', body: p(
           '会社が設置する拾音サーバーについては、利用範囲、データの保存、サポートを会社と私たちの間で別途取り決めます。会社のサーバー経由で拾音を使う社員は、会社の規定にも従ってください。',
         ) },
@@ -387,15 +537,41 @@ export const legal = {
         ) },
       ],
     },
+    refund: {
+      title: '返金ポリシー｜拾音 Shiyin',
+      description: '拾音クラウドの返金ポリシー：初回のお支払いから 7 日以内なら全額返金。更新やアップグレードの差額は返金しません。いつでも解約でき、その期間の終わりまで使えます。',
+      h1: '返金ポリシー',
+      lead: '拾音アプリ自体は無料です。このポリシーは、CHUN WEI CHANG が提供する拾音クラウドの有料プラン（Standard、Pro）だけに適用され、お支払いは Paddle.com が処理します。',
+      sections: [
+        { id: 'first', h2: '初回のお支払いから 7 日以内は全額返金', body: p(
+          '拾音クラウドを初めてご契約（月払い・年払いとも）してお支払いから 7 日以内に、ログインに使っている Google のメールアドレスまたは Paddle の領収書の注文番号を添えて {{contact}} までメールでご連絡いただければ、全額を返金します。返金後はサブスクリプションをすぐに解約し、アカウントは Free に戻ります。',
+        ) },
+        { id: 'other', h2: 'その他のお支払い', body: p(
+          '更新のお支払い、アップグレードの差額、初回以外のご契約のお支払いは返金しません。マイ・サブスクリプションからいつでも解約でき、その期間の終わりまで使え、それ以降は請求されません。',
+        ) },
+        { id: 'how', h2: '返金の方法', body: p(
+          'Paddle がお支払いに使った方法（クレジットカードなど）に返金します。反映までの期間は銀行やカード会社によって異なり、通常 5～10 営業日です。Paddle の領収書にあるリンクから Paddle に直接問い合わせることもできます。',
+        ) },
+        { id: 'problems', h2: '私たちの側で問題が起きたとき', body: p(
+          '私たちの側の問題（たとえばクラウド文字起こしが長時間使えない）で有料の機能を使えなかった場合は、メールでご連絡ください。返金を含め、個別に対応します。',
+        ) },
+        { id: 'law', h2: '法律上の権利', body: p(
+          'お住まいの地域の法律（消費者保護の規定など）でより多くの権利が認められている場合は、法律に従います。',
+        ) },
+        { id: 'contact', h2: 'お問い合わせ', body: p(
+          '返金やお支払いに関するご質問は {{contact}} までメールでご連絡ください。<a href="{{terms}}#cloud">利用規約</a>もあわせてご覧ください。',
+        ) },
+      ],
+    },
   },
 };
 
 /** 頁面主體：h1、一句開頭、最後更新、段落的小目錄，和每一段（h2 有錨點）。外面的頁首頁尾由 pages.mjs 的 layout 包 */
-export function legalBody(lang, kind, { contact, escape }) {
+export function legalBody(lang, kind, { contact, escape, links = {} }) {
   const L = legal[lang];
   const doc = L[kind];
   const mail = `<a href="mailto:${escape(contact)}">${escape(contact)}</a>`;
-  const fill = (html) => html.replaceAll('{{contact}}', mail);
+  const fill = (html) => Object.entries(links).reduce((out, [key, href]) => out.replaceAll(`{{${key}}}`, escape(href)), html.replaceAll('{{contact}}', mail));
   return `<article class="guide legal">
 <h1>${doc.h1}</h1>
 <p class="lead">${doc.lead}</p>
