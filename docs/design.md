@@ -4330,6 +4330,30 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - `swift test`：`PerformanceTests`（`NotesCache` 同一份只解一次、JSON 變了重解、解不開的也記著；`pruneBackups` 只留最近三份、別的檔案不動）、`GoldenTests` 不變。
 - DEBUG 版用放大的資料庫（上面的數字）；搜尋打字、清空、開結果；資料夾條件的彈窗打字時符合的場數跟著變；「重建搜尋索引」做完跳出提示、搜尋結果跟重建前一樣。
 
+## 119. 選引擎的規則、設定的預設值、服務層的依賴方向（2026-12-01 架構審查）
+
+### 119.1 這一場用哪個引擎
+
+- `TranscriptionOptions.current` 原本一邊讀設定、模型、企業伺服器的狀態一邊決定，R50.9（公司關掉伺服器轉錄）前後改過兩次都改在這裡，沒辦法單獨測。規則抽成純函式 `TranscriptionOptions.resolve(EngineInputs)`：`EngineInputs` 是九個值（設定的引擎、這個語言要的模型、能不能選、下載好了沒、Breeze 下載好了沒、有沒有帳號、伺服器有沒有提供轉錄、這一場按了改本機沒、送出去了沒），`current` 只負責把它們讀出來。
+- 規則的順序寫在 `resolve` 的註解；`EngineResolveTests` 一格一格寫下來（本機的各種組合、企業伺服器、公司關掉之後新的和已經送出去的工作）。
+- 設定存的字串不改成 enum：不認得的值 `AppSettings.transcriptionEngine` 已經當成 breeze，三個 `@AppStorage` 和 Windows 讀的 `SettingsView.swift` 都不用動。
+
+### 119.2 設定的預設值
+
+- SwiftUI 的 `@AppStorage` 每個用到的地方都要寫一次預設值（`liveTranslation` 有 7 處），`AppSettings` 的 `flag(…, default:)` 又是一次。目前都一致。不把 67 處改成共用常數（改的過程寫錯一個就是所有人的預設值變了），改成測試顧著：`SettingsDefaultsTests` 讀原始碼，同一個鍵各處的預設值要一樣、跟 `AppSettings` 的也要一樣（故意改錯一個確認會紅）。
+- 不做：`ServerTranscriber` 和 `EnterpriseShares` 的續傳上傳不合成一份。各四十行，停下來的條件不同（轉錄要看工作被取消、改本機，伺服器說檔案不對要從頭傳；分享是使用者取消），合起來要多一層參數，省不到幾行。
+
+### 119.3 服務層不直接找 AppModel
+
+- `Services/`、`Capture/`、`Transcribe/` 原本有 7 處 `AppModel.shared`（要別的服務幫忙：開始下載模型、發通知、叫醒工作佇列、改設定）。改成各自的回呼，在 `AppModel.init` 接起來，跟 `JobRunner` 原本的 `onChange`、`onFinished` 同一個做法：
+  - `JobRunner.onModelNeeded`（有會議要轉錄、模型還沒下載）、`onServerFallback`（連不上太久自動改本機，發通知）。
+  - `ModelStore.onInstalled`（模型放好了，叫醒工作佇列）。
+  - `Recorder.onLanguageModelNeeded`（要自動偵測語言、模型還沒下載）。
+  - `EnterpriseServer.onServerTranscriptionOff`（公司沒有提供轉錄、設定還選著伺服器，R50.9）。
+  - `EnterpriseJoin.onJoined`（加入成功，套用預設）。
+- 好處：這幾個服務可以不帶整個 app 的狀態單獨建起來測；依賴只有一個方向（AppModel 知道服務，服務不知道 AppModel）。本地 MCP 的程序不建 AppModel，這些回呼是 nil、不會被叫到。
+- 驗證：`git grep AppModel.shared -- Sources/Shiyin/Services Sources/Shiyin/Transcribe Sources/Shiyin/Capture` 是空的；DEBUG 版沒有模型時匯入錄音，模型自動開始下載（本機的 HTTP 來源）、裝好，這一場先用內建轉完；登入本機的開發伺服器、設定是伺服器轉錄，後台關掉伺服器轉錄後重讀 info，存下來的設定改回 breeze。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |

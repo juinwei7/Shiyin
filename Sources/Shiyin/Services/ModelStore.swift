@@ -7,6 +7,8 @@ import Observation
 @MainActor
 @Observable
 final class ModelStore: NSObject {
+    /// 一個模型下載、驗證完放好了：AppModel 叫醒工作佇列（等這個模型的轉錄馬上接著做）
+    @ObservationIgnored var onInstalled: ((Model) -> Void)?
     enum Model: String, CaseIterable, Sendable {
         case breeze, japanese, languageDetection, qwen, qwenEncoder
     }
@@ -306,7 +308,7 @@ final class ModelStore: NSObject {
                         try? FileManager.default.removeItem(at: Self.resumeDataPath(model))
                         self.states[model] = .installed
                         log.info("model installed: \(model.rawValue, privacy: .public)")
-                        AppModel.shared.runner.wake()
+                        self.onInstalled?(model)
                     } catch {
                         self.states[model] = .failed(String(localized: "無法存放模型：\(error.localizedDescription)"))
                     }

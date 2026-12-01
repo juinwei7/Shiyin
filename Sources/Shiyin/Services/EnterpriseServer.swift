@@ -170,6 +170,8 @@ final class EnterpriseServer {
     @ObservationIgnored private var accessToken: String?
     @ObservationIgnored private var accessExpires = Date.distantPast
     @ObservationIgnored private var refreshing: Task<String, Error>?
+    /// 公司沒有提供伺服器轉錄、設定還選著伺服器：AppModel 把轉錄改回本機的（R50.9）
+    @ObservationIgnored var onServerTranscriptionOff: (() -> Void)?
     /// 登入、登出各加一：進行中的換 token 回來時登入已經換過了，就不能動到新的登入（design §36.2）
     @ObservationIgnored private var loginGeneration = 0
     /// 換到了新的 refresh token 但鑰匙圈寫不進去：先留在記憶體用（舊的已經作廢），下次換 token 時再寫
@@ -623,7 +625,7 @@ final class EnterpriseServer {
     /// 重讀 info、登入完成（加入別台也是）之後：公司沒有提供伺服器轉錄（R50.9）而轉錄還選著伺服器時改回本機的，
     /// 不然設定會卡在 server（例如從有提供的公司換到關掉的公司）。之後公司又打開不自動切回
     private func useLocalIfServerOff() {
-        if account?.transcription == false, AppSettings.transcriptionEngine == "server" { AppModel.shared.setServerTranscription(false) }
+        if account?.transcription == false, AppSettings.transcriptionEngine == "server" { onServerTranscriptionOff?() }
     }
 
     private struct TokenResponse {
