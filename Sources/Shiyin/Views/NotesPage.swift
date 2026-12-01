@@ -185,6 +185,7 @@ struct NotesVersionBanner: View {
             Button("回到目前的版本") { model.viewingNotes = nil }
             Button("改用這一版") { model.useViewedNotesVersion() }
                 .buttonStyle(.borderedProminent)
+                .tint(.celadon)
                 .disabled(model.detailStatus?.isActive == true)
                 .help("這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來")
         }

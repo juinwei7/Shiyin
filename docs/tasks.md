@@ -34,6 +34,10 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
 
+## Windows 跟上 Mac
+
+- [ ] **W-PEEK 資料夾展開的列顯示狀態**（R101.7、design §75；Mac 做了，GitHub #38）：`MainWindow.Sidebar.cs` 的 `PeekRow` 只有標題。錄音中、排隊、轉錄、整理、失敗時標題下面多一行狀態、錄音中前面加紅點；狀態的字每秒在變，不能放進 `scopesSignature`（整段重建），要像 `StylePeeks` 一樣就地更新。驗證：虛擬機 `record-sim` 錄在展開的資料夾裡，那一列有紅點和「錄音中」，停止後變成「轉錄中 N%」，做完只剩標題。
+
 ## 發布後
 
 - [ ] **回覆 GitHub #31**（smilehappy126）：詞彙表的群組（R126）、轉錄時先放有關的詞（R124）都做好了，說是哪一版。

@@ -70,6 +70,7 @@ struct DocumentsBanner: View {
             Button("不用") { model.dismissDocumentsChanged() }
             Button("重新整理會議紀錄") { model.resummarize() }
                 .buttonStyle(.borderedProminent)
+                .tint(.celadon)
         }
         .font(.callout)
         .padding(.horizontal, 14)
