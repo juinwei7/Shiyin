@@ -26,17 +26,15 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 順序是先有測試、再搬檔、最後才拆狀態；每一項獨立提交，debug、release 兩種組態都要編（DebugControl 只在 DEBUG）。
 
-- [ ] **AR1 Mac 的單元測試（接著補）**：架構已經有了（design §115：`Tests/ShiyinTests`、`swift test`、標準答案的自我比對、`mac-tests.yml`）。還沒寫的：`StopTimer`、`EditPlan`、`Importer.inferDate`、`EnterpriseShares.parse*`、`ServerTranscriber.parse`／`settings`、`WhisperEngine.chunks`／`prompt`、`QwenEngine.chunks`、`Diarizer.assignNumbering`、`JobRunner.oldToNew`／`inheritNames`、`LLMError` 的分類、CLI 輸出的解析（`AntigravityCLI.parse`、`ClaudeCLI.streamMessage`）、`TranscriptCorrection.validate`、`GlossaryOrder.rank`、`Segmenting`、`MCPServer.handle`、`CompanyPolicy`；用 `debugToolDirectory` 放假的 `claude`／`codex` 腳本測 `Subprocess` 的逾時和取消（AR2 第一項先寫成失敗的測試）。驗證：`swift test` 全過。第一次在 CI（`mac-tests.yml`）跑時看標準答案的自我比對在 GitHub 的機器上過不過（心智圖、文字辨識可能跟這台 Mac 不同，不同的話那幾個資料夾在 CI 上不比）。
-- [ ] **AR2 流程的可靠性（第二批修正）**：Mac 的做完了（design §20.14、§36.3：子程序的管線和取消、等伺服器不擋睡眠、登出改回本機、存好才刪伺服器的工作、重建上限、換 token 的競態、Qwen 算進結束時要等的 context）。
-  - Windows（已經做的：`JobRunner.Loop` 包住 `Execute`、設定和引導視窗關掉時取消訂閱、封包匯入接住所有例外、`Recorder.Stop` 移到鎖外面）。還沒做的：`MainState.MarkDirty` 加最長等待、`Models.Changed` 不觸發整份重讀；其他 `async void`（`SettingsWindow` 的 Check、Load、RunTest，`MainWindow.ShowShared`，`NotesTabs`、`OtherWindows` 的 Submit）最外層接 `Exception`；設定視窗裡 8 處直接 `ShowAsync()` 的對話框改走 `Dialogs.Show`（閘門改成每個 `XamlRoot` 一個）；`RestartSource` 移到鎖外面。驗證：`dotnet test`、虛擬機。
-  - [~] Windows 更新詢問、結束確認改走 `Dialogs.Show`（`Program.cs`）：程式改好、編譯和測試過了，還差在虛擬機點一次：主視窗開著匯出或確認的對話框時觸發更新詢問（`ctl` 的 `checkupdate`）和系統匣的「結束拾音」，要排在後面出現，不是沒反應。
-- [ ] **AR4 純搬移的拆檔**（行為不變）：Mac 的做完了。`JobRunner` 照工作種類分成 `+Transcribe`／`+Rediarize`／`+Assist`／`+Compress`／`+Summarize`；`AppModel.swift`（2839 → 1333 行）的操作搬成 `FolderActions`／`RecordingActions`／`Importing`／`MeetingActions`／`SpeakerActions`／`NotesActions`／`TranscriptActions`／`MeetingDetection`／`Exporting`；`MainWindow`、`TranscriptTab`、`NotesTabs`、`MeetingEditSheet`、`RecordingView` 裡獨立的畫面各自成檔；`MixTap` 從 `Recorder.swift` 分出來。沒搬的：`Recorder` 的 `LevelHint`、`MicHint`、DEBUG 的模擬（跟狀態交錯在一起，搬出去要把二十幾個 private 的狀態放寬，不划算）；`TranscriptTab`（995 行是同一個 struct）。不能搬、不能改名的（Windows 的測試用路徑讀）：`Views/SettingsView.swift`、`Notes/Backends/CLIBackends.swift`、`Store/Shares.swift`、`Notes/NotesPrompt.swift`、`Notes/Templates.swift`、`Notes/TranscriptCorrection.swift`、`Debug/DebugControl.swift`、`Transcribe/ChineseVariantsData.swift`。
-  - Windows：`MainWindow.cs`（2638 行）、`AppController.cs`（1527 行）照功能拆成 partial 檔（專案已有 `AppController.Shares.cs` 的慣例）。
-  - 驗證：`swift build`（debug、release）、`dump-golden` 跟 `shared/golden/expected` 完全相同、`l10n.py check`／`windows-check`、`dotnet test`、`git diff --stat` 只有搬移；做完看行數和 iCloud 的「 2.swift」。
+- [ ] **AR1 Mac 的單元測試（接著補）**：架構已經有了（design §115：`Tests/ShiyinTests`、`swift test`、標準答案的自我比對、`mac-tests.yml`）。還沒寫的：`StopTimer`、`EditPlan`、`Importer.inferDate`、`EnterpriseShares.parse*`、`ServerTranscriber.parse`／`settings`、`WhisperEngine.chunks`／`prompt`、`QwenEngine.chunks`、`Diarizer.assignNumbering`、`JobRunner.oldToNew`／`inheritNames`、`LLMError` 的分類、CLI 輸出的解析（`AntigravityCLI.parse`、`ClaudeCLI.streamMessage`）、`TranscriptCorrection.validate`、`GlossaryOrder.rank`、`Segmenting`、`MCPServer.handle`、`CompanyPolicy`。已經有的：時間和匯入、工作佇列、標準答案的自我比對、`Subprocess`、`NotesCache`、備份、選引擎的規則、設定的預設值、`SearchStore`（33 個）。驗證：`swift test` 全過。第一次在 CI（`mac-tests.yml`）跑時看標準答案的自我比對在 GitHub 的機器上過不過（心智圖、文字辨識可能跟這台 Mac 不同，不同的話那幾個資料夾在 CI 上不比）。
+- [~] **AR2 流程的可靠性：Windows 要在虛擬機點過的**（程式都做完了：Mac 見 design §20.14、§36.3；Windows 見 design-windows §6、§12.11，`dotnet test` 383 個全過）。Mac 上測不到的畫面行為：
+  - 對話框的閘門（`Dialogs.Show` 改成一個 `XamlRoot` 一個）：主視窗開著匯出對話框時，到設定「模型與空間」按某個模型的「刪除」，確認要馬上出現、兩個各自能關；主視窗開著對話框時觸發更新詢問（`ctl checkupdate`）和系統匣的「結束拾音」，要排在後面出現、不是沒反應；設定視窗的「全部刪除…」、重新命名、移除某人、「錄一段我的聲音…」、匿名使用統計的「詳細…」各開一次。
+  - 模型下載時的主視窗：側欄底部的進度往前、會議頁不閃、編輯中的輸入框不掉焦點；裝好後用快速辨識轉的會議出現「可以重新轉錄」。
+  - 重新連接（`ctl recordinterrupt`、`recordstall`）：錄音不中斷、「正在重新連接…」會消失；重新連接當下按停止能正常停、錄音檔完整。
+  - 伺服器轉錄（DEBUG 接 Mac 上的伺服器）：轉錄完成後伺服器收到 `DELETE`；等伺服器時到設定按「登出」，改在這台電腦轉完。
+  - 包過例外的動作各點一次（提問、測試整理工具、分享、拖曳檔案進主視窗）；拆檔後主視窗巡檢（側欄、右鍵選單、編輯會議、匯出、F2、Delete）。
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
-- [ ] **AR8 兩邊一致的保證**：（標準答案是不是最新的已經有 `GoldenTests` 在顧）Windows 加一個讀 `ModelStore.swift` 的測試比模型的網址和 SHA-256；`dump-golden` 多輸出伺服器 info 的解析和「要不要走伺服器」的決策表（R50.9 兩邊各寫各的測試）。驗證：故意改一個 Mac 的常數，Windows 的測試要紅。
-- [ ] **AR9 Windows 測試的整理**：共用的 `Eventually(條件, 逾時)`、每個測試自帶 30 秒的 `CancellationToken`（`ServerTranscriber` 遇到登入失效是設計成一直等）、在 Windows 上直接 `return` 的 7 個測試改成 `Assert.Skip`、`ModelStore` 給假的 catalog（現在有測試會真的連 huggingface.co）、沒 Dispose 的 `AppDatabase`、`AppTests.cs:213` 的阻塞等待。驗證：把假伺服器改成不回應，測試在 30 秒內失敗而不是卡住。
 
 ## 發布後
 

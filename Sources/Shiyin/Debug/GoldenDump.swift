@@ -894,6 +894,20 @@ enum GoldenDump {
                 return ["error": error is WhisperError ? "empty" : "\(error)"]
             }
         })
+        // 這一場走不走伺服器、是不是只去拿（R50.1、R50.5、R50.9）：每一種組合的答案，Windows 的 JobRunner.ServerDecision 照這份對（design §119.1）。
+        // 伺服器有提供轉錄一定有帳號，沒有帳號又有提供的組合不列
+        var decisions: [Object] = []
+        for settingIsServer in [false, true] { for hasAccount in [false, true] { for transcribes in [false, true] where hasAccount || !transcribes {
+            for local in [false, true] { for uploaded in [false, true] {
+                let choice = TranscriptionOptions.resolve(.init(
+                    setting: settingIsServer ? "server" : "breeze", wanted: .breeze, engineSetting: true, wantedDownloaded: true, breezeDownloaded: true,
+                    hasAccount: hasAccount, serverTranscribes: transcribes, local: local, uploaded: uploaded))
+                decisions.append(["input": ["settingIsServer": settingIsServer, "hasAccount": hasAccount, "serverTranscribes": transcribes,
+                                            "local": local, "uploaded": uploaded] as Object,
+                                  "server": choice.engine == .server, "collectOnly": choice.collectOnly])
+            } }
+        } } }
+        w.json("server/decisions.json", decisions)
     }
 
     /// 分享會議（design §99.6）：建分享送的本體、伺服器回應的檢查（不合理的數字、日期、名單超過 500 人）、shiyin://share 連結

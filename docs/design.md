@@ -4337,6 +4337,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 
 - `TranscriptionOptions.current` 原本一邊讀設定、模型、企業伺服器的狀態一邊決定，R50.9（公司關掉伺服器轉錄）前後改過兩次都改在這裡，沒辦法單獨測。規則抽成純函式 `TranscriptionOptions.resolve(EngineInputs)`：`EngineInputs` 是九個值（設定的引擎、這個語言要的模型、能不能選、下載好了沒、Breeze 下載好了沒、有沒有帳號、伺服器有沒有提供轉錄、這一場按了改本機沒、送出去了沒），`current` 只負責把它們讀出來。
 - 規則的順序寫在 `resolve` 的註解；`EngineResolveTests` 一格一格寫下來（本機的各種組合、企業伺服器、公司關掉之後新的和已經送出去的工作）。
+- 兩邊一致：「走不走伺服器、是不是只去拿」的每一種組合（24 格）由 `dump-golden` 輸出成 `shared/golden/expected/server/decisions.json`，Windows 的 `JobRunner.ServerDecision`（同樣抽成純函式）照這份對（`ServerDecisionMatchesMac`）。本機引擎的選法兩邊本來就不同（Windows 是快速辨識、沒有 macOS 內建），不比。模型的網址、大小、SHA-256 由 Windows 的 `ModelCatalogTests` 讀 `ModelStore.swift` 來比。
 - 設定存的字串不改成 enum：不認得的值 `AppSettings.transcriptionEngine` 已經當成 breeze，三個 `@AppStorage` 和 Windows 讀的 `SettingsView.swift` 都不用動。
 
 ### 119.2 設定的預設值
@@ -4378,6 +4379,18 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 - `swift test`：`SearchStoreTests` 4 個。
 - DEBUG 版：永久刪除的確認按 Esc（會議還在、狀態清掉）；接著要求清空垃圾桶（前一件被蓋掉，彈窗換成清空垃圾桶）、按 Return（垃圾桶清空）；搜尋有結果、開第一筆、清空。
+
+## 121. 程式放在哪（2026-12-01 拆檔之後）
+
+- 大的型別照功能分成 extension 檔，一個檔一件事：
+  - `AppDatabase`：`AppDatabase.swift`（開檔、備份）＋ `+Migrations`／`+Meetings`／`+Transcript`／`+Documents`／`+Notes`／`+Search`／`+Jobs`／`+Glossary`／`+Shares`。
+  - `JobRunner`：`JobRunner.swift`（佇列、迴圈、收尾）＋ `+Transcribe`／`+Rediarize`／`+Assist`（猜說話者、校正、精簡）／`+Compress`／`+Summarize`。
+  - `AppModel`：`AppModel.swift`（狀態、啟動、重讀）＋ `Store/` 裡照功能的檔：`FolderActions`、`RecordingActions`、`Importing`、`MeetingActions`、`SpeakerActions`、`NotesActions`、`TranscriptActions`、`MeetingDetection`、`Exporting`，和原本就有的 `Asking`、`MeetingEditing`、`OrganizeActions`、`ObjectEdits`…。
+  - 畫面：一個檔一個主要的畫面和只有它用的小零件（`SidebarView`、`FolderRow`、`NotesPage`、`NotesEditor`、`EditTimelinePanel`…）；設定的每一頁在 `Views/Settings/`。
+- extension 不能放狀態：狀態都在型別的本體（`AppModel.swift` 的最上面），旁邊註明操作在哪個檔。跨檔用到的成員是 internal（Swift 的 private 只到同一個檔）；只在自己那個檔用的照舊 private。
+- 沒有拆的和原因：`Recorder` 的 `LevelHint`、`MicHint`、DEBUG 的模擬跟狀態交錯在一起，搬出去要把二十幾個 private 的狀態放寬；`TranscriptTab`（約 1000 行）是同一個 struct。
+- **不能搬、不能改名的檔**（Windows 的測試用路徑讀 Mac 的原始碼來比對）：`Views/SettingsView.swift`（`SettingsPage`）、`Notes/Backends/CLIBackends.swift`、`Notes/NotesPrompt.swift`、`Notes/Templates.swift`、`Notes/TranscriptCorrection.swift`、`Store/Shares.swift`、`Services/ModelStore.swift`、`Debug/DebugControl.swift`、`Transcribe/ChineseVariantsData.swift`。要動之前先 `grep -rn "\.swift" windows/tests scripts`。
+- Windows：`AppController`、`MainWindow` 照功能拆成 partial 檔（`AppController.Folders.cs`、`MainWindow.Sidebar.cs`…）。
 
 ## 14. 決策紀錄
 
