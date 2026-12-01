@@ -60,11 +60,13 @@ const zh = {
     },
     restore: {
       h1: '要復原帳號嗎？',
-      text: '{email} 的帳號已經刪除，{until} 以前可以復原。復原後分享不會回來。',
+      text: '{email} 的帳號已經刪除，{until} 以前可以下載你的資料或復原帳號。復原後分享不會回來。',
       button: '復原帳號',
+      data: '下載我的資料（不復原）',
+      downloaded: '資料下載好了。要復原帳號可以按上面的按鈕，不復原的話 {until} 後會刪除。',
       no: '不要復原',
       expired: '這個頁面已經過期，請重新登入。',
-      too_late: '這個帳號已經超過 30 天，資料已經刪除。',
+      too_late: '這個帳號刪除已經超過 60 天，資料已經刪除。',
     },
   },
   signinApp: {
@@ -212,7 +214,7 @@ const zh = {
   remove: {
     h1: '刪除帳號',
     before: '刪除之前',
-    text: '刪除之後：所有電腦立刻登出、你分享的會議停止分享、雲端紀錄刪除、官網的訂閱在這一期結束時取消（不會再扣款）。30 天內用同一個帳號（Google 或 Apple）登入可以復原（分享、雲端紀錄不會回來），之後個人資料會刪掉。拾音 app 裡的會議都在你的電腦上，不受影響。',
+    text: '刪除之後：所有電腦立刻登出、你分享的會議停止分享、雲端紀錄刪除、官網的訂閱在這一期結束時取消（不會再扣款）。60 天內用同一個帳號（Google 或 Apple）登入，可以下載你的資料或復原帳號（分享、雲端紀錄不會回來），之後個人資料會刪掉。拾音 app 裡的會議都在你的電腦上，不受影響。',
     appleH: '你有在 iPhone 用 Apple 訂閱',
     appleText: '拾音沒辦法替你取消 Apple 的訂閱（{date} 會自動續訂）。請先到 iPhone 的「設定 → Apple 帳號 → 訂閱」取消，不然帳號刪了 Apple 還是會繼續扣款。',
     manageApple: '管理 Apple 的訂閱',
@@ -220,7 +222,7 @@ const zh = {
     confirm: '我確定要刪除 {email} 的拾音雲端帳號',
     button: '刪除帳號',
     doneH1: '帳號已經刪除',
-    done: '30 天內用同一個帳號（Google 或 Apple）登入可以復原。謝謝你用過拾音雲端。',
+    done: '60 天內用同一個帳號（Google 或 Apple）登入，可以下載你的資料或復原帳號。謝謝你用過拾音雲端。',
   },
   checkout: {
     h1: '結帳',
@@ -319,11 +321,13 @@ const en = {
     },
     restore: {
       h1: 'Restore your account?',
-      text: "The account {email} was deleted. You can restore it until {until}. Shares won't come back.",
+      text: "The account {email} was deleted. Until {until} you can download your data or restore the account. Shares won't come back.",
       button: 'Restore account',
+      data: 'Download my data (without restoring)',
+      downloaded: "Your data has been downloaded. To restore the account, use the button above; otherwise it's deleted after {until}.",
       no: "Don't restore",
       expired: 'This page has expired. Please sign in again.',
-      too_late: 'This account was deleted more than 30 days ago.',
+      too_late: 'This account was deleted more than 60 days ago, and its data has been erased.',
     },
   },
   signinApp: {
@@ -471,7 +475,7 @@ const en = {
   remove: {
     h1: 'Delete account',
     before: 'Before you delete',
-    text: "After deletion: every computer is signed out, your shares stop, your cloud records are deleted, and a subscription bought on this website is canceled at the end of this period. You can restore the account within 30 days by signing in with the same Google or Apple account (shares and cloud records won't come back); after that your personal data is deleted. Meetings in the Shiyin app stay on your computer.",
+    text: "After deletion: every computer is signed out, your shares stop, your cloud records are deleted, and a subscription bought on this website is canceled at the end of this period. Within 60 days, signing in with the same Google or Apple account lets you download your data or restore the account (shares and cloud records won't come back); after that your personal data is deleted. Meetings in the Shiyin app stay on your computer.",
     appleH: 'You have an Apple subscription from iPhone',
     appleText: "Shiyin can't cancel an Apple subscription for you (it renews on {date}). Cancel it first in Settings → Apple Account → Subscriptions on your iPhone, or Apple will keep charging you after the account is deleted.",
     manageApple: 'Manage Apple subscription',
@@ -479,7 +483,7 @@ const en = {
     confirm: 'I want to delete the Shiyin Cloud account {email}',
     button: 'Delete account',
     doneH1: 'Account deleted',
-    done: 'Sign in with the same Google or Apple account within 30 days to restore it. Thank you for using Shiyin Cloud.',
+    done: 'Within 60 days, sign in with the same Google or Apple account to download your data or restore the account. Thank you for using Shiyin Cloud.',
   },
   checkout: {
     h1: 'Checkout',
@@ -578,11 +582,13 @@ const ja = {
     },
     restore: {
       h1: 'アカウントを復元しますか？',
-      text: '{email} のアカウントは削除されました。{until} まで復元できます。共有は元に戻りません。',
+      text: '{email} のアカウントは削除されました。{until} まではデータのダウンロードやアカウントの復元ができます。共有は元に戻りません。',
       button: 'アカウントを復元',
+      data: 'データをダウンロード（復元しない）',
+      downloaded: 'データをダウンロードしました。アカウントを復元する場合は上のボタンを押してください。復元しない場合は {until} 以降に削除されます。',
       no: '復元しない',
       expired: 'このページの有効期限が切れました。もう一度ログインしてください。',
-      too_late: '削除から 30 日以上たったため、データは削除されました。',
+      too_late: '削除から 60 日以上たったため、データは削除されました。',
     },
   },
   signinApp: {
@@ -730,7 +736,7 @@ const ja = {
   remove: {
     h1: 'アカウントの削除',
     before: '削除する前に',
-    text: '削除すると、すべてのパソコンがすぐにログアウトされ、共有した会議は共有が停止し、クラウド記録は削除され、このサイトで購読したサブスクリプションは今期の終わりにキャンセルされます（これ以上請求されません）。30 日以内に同じ Google または Apple のアカウントでログインすると復元できます（共有とクラウド記録は元に戻りません）。その後、個人データは削除されます。拾音アプリの会議はお使いのパソコンにあり、影響を受けません。',
+    text: '削除すると、すべてのパソコンがすぐにログアウトされ、共有した会議は共有が停止し、クラウド記録は削除され、このサイトで購読したサブスクリプションは今期の終わりにキャンセルされます（これ以上請求されません）。60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます（共有とクラウド記録は元に戻りません）。その後、個人データは削除されます。拾音アプリの会議はお使いのパソコンにあり、影響を受けません。',
     appleH: 'iPhone で Apple のサブスクリプションを購読しています',
     appleText: '拾音は Apple のサブスクリプションをキャンセルできません（{date} に自動更新されます）。先に iPhone の「設定 → Apple アカウント → サブスクリプション」でキャンセルしてください。キャンセルしないと、アカウントを削除しても Apple からの請求は続きます。',
     manageApple: 'Apple のサブスクリプションを管理',
@@ -738,7 +744,7 @@ const ja = {
     confirm: '{email} の拾音クラウドのアカウントを削除します',
     button: 'アカウントを削除',
     doneH1: 'アカウントを削除しました',
-    done: '30 日以内に同じ Google または Apple のアカウントでログインすると復元できます。拾音クラウドをご利用いただきありがとうございました。',
+    done: '60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます。拾音クラウドをご利用いただきありがとうございました。',
   },
   checkout: {
     h1: 'お支払い',

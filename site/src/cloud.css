@@ -119,3 +119,4 @@
 .review-signin summary { cursor: pointer; text-align: center; }
 .review-signin form { margin-top: 12px; }
 .cloud .providers + .hint { margin-top: 14px; }
+.cloud-auth .stack + .center { margin-top: 14px; }
