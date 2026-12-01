@@ -194,6 +194,8 @@ final class Recorder {
     #endif
 
     @ObservationIgnored var onFinished: ((Result) -> Void)?
+    /// 要自動偵測語言、但語言偵測的模型還沒下載：AppModel 接到 ModelStore 開始下載
+    @ObservationIgnored var onLanguageModelNeeded: (() -> Void)?
     /// 錄音開始了（全域快捷鍵標記重點這時才註冊，design §21.10）
     @ObservationIgnored var onStarted: (() -> Void)?
     /// 停止後即時辨識收尾完（最後還沒定稿的文字已經存進去），給草稿紀錄用（design §21.3）：會議 id、錄到的秒數
@@ -652,7 +654,7 @@ final class Recorder {
         guard AppSettings.autoDetectLanguage else { return }
         let path = ModelStore.path(.languageDetection).path
         guard FileManager.default.fileExists(atPath: path) else {
-            AppModel.shared.models.autoStart(.languageDetection)   // 這次來不及，下次錄音就能用
+            onLanguageModelNeeded?()   // 這次來不及，下次錄音就能用
             return
         }
         tap.setDetector(LanguageDetector.Collector { [weak self] samples in

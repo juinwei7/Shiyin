@@ -68,6 +68,42 @@ struct TranscriptionOptions: Codable {
     /// 寫進 meetings.transcribed_with（design §21.17）
     var transcribedWith: String { engine == .system ? "system" : engine == .qwen ? "qwen" : language.usesTurbo ? "japanese" : "breeze" }
 
+    /// 選引擎要看的東西，都是值（design §119.1）：規則是純函式 `resolve`，可以一格一格測
+    struct EngineInputs: Equatable {
+        /// 設定的正式轉錄引擎（AppSettings.transcriptionEngine）：breeze、qwen、system、server
+        var setting: String
+        /// 這個語言要用的模型（ModelStore.transcription(for:)：日文、韓文是 japanese，粵語是 qwen，中文、英文照設定）
+        var wanted: ModelStore.Model
+        /// 這個語言可以在 Breeze、Qwen3-ASR 之間選（中文、英文）
+        var engineSetting: Bool
+        var wantedDownloaded: Bool
+        var breezeDownloaded: Bool
+        /// 企業伺服器登入過（登入失效也算）
+        var hasAccount: Bool
+        /// 伺服器有提供轉錄（有帳號，而且公司沒有關掉，R50.9）
+        var serverTranscribes: Bool
+        /// 這一場按了「改在這台電腦轉錄」（R50.5）
+        var local = false
+        /// 這一場已經送到伺服器、還沒拿到結果（工作有 remoteId）
+        var uploaded = false
+    }
+
+    /// 這一場用哪個引擎（R50.1、R50.5、R50.9；design §21.17、§32.3、§41.3）：
+    /// 1. 企業伺服器：設定是伺服器而且公司有提供；或公司後來關掉了、這場已經送出去（只去拿，`collectOnly`）。按了「改在這台電腦」就不算。
+    ///    登入失效時也照樣選它，工作停著等重新登入（R49.4）
+    /// 2. 設定是 macOS 內建
+    /// 3. 這個語言的模型下載好了：Qwen3-ASR 或 whisper（Breeze、large-v3-turbo）
+    /// 4. 選了 Qwen3-ASR 還沒下載好、已經有 Breeze（中文、英文才有得選）：先用 Breeze（R43.7）；粵語固定 Qwen3-ASR，不用 Breeze
+    /// 5. 都沒有：這一場先用 macOS 內建（D35）
+    nonisolated static func resolve(_ inputs: EngineInputs) -> (engine: Engine, collectOnly: Bool) {
+        let collect = inputs.uploaded && inputs.hasAccount && !inputs.serverTranscribes
+        if ((inputs.setting == "server" && inputs.serverTranscribes) || collect) && !inputs.local { return (.server, collect) }
+        if inputs.setting == "system" { return (.system, false) }
+        if inputs.wantedDownloaded { return (inputs.wanted == .qwen ? .qwen : .breeze, false) }
+        if inputs.wanted == .qwen && inputs.engineSetting && inputs.breezeDownloaded { return (.breeze, false) }
+        return (.system, false)
+    }
+
     /// local：使用者在這一場按了「改在這台電腦轉錄」（R50.5），不用企業伺服器。
     /// uploaded：已經送到伺服器、還沒拿到結果的工作（有 remoteId）：公司後來關掉伺服器轉錄時照樣去拿、不再上傳，伺服器的訊息照 R50.5 顯示（R50.9）。
     /// 公司照樣提供、使用者自己改成這台電腦時照本機轉
@@ -76,20 +112,14 @@ struct TranscriptionOptions: Codable {
                         local: Bool = false, uploaded: Bool = false) -> TranscriptionOptions {
         var options = TranscriptionOptions()
         options.minSpeakers = minSpeakers
-        // 這個語言的模型還沒下載好時，這一場先用 macOS 內建辨識（design §21.17、D35）；
-        // 中文、英文選了 Qwen3-ASR（design §32.3）而還沒下載好、已經有 Breeze 時先用 Breeze（R43.7）；
-        // 固定用 Qwen3-ASR 的語言（粵語）不用 Breeze，先用內建（design §41.3）
         let wanted = ModelStore.transcription(for: language)
-        // 企業伺服器（R50.1）：登入失效時也照樣選它，工作停著等重新登入（R49.4）
-        let collect = uploaded && EnterpriseServer.shared.hasAccount && !EnterpriseServer.shared.transcribes
-        if (AppSettings.usesEnterpriseTranscription || collect) && !local {
-            options.engine = .server
-            options.collectOnly = collect
-        }
-        else if AppSettings.useSystemTranscriber { options.engine = .system }
-        else if ModelStore.isDownloaded(wanted) { options.engine = wanted == .qwen ? .qwen : .breeze }
-        else if wanted == .qwen && language.profile.transcription.engineSetting && ModelStore.isDownloaded(.breeze) { options.engine = .breeze }
-        else { options.engine = .system }
+        let choice = resolve(EngineInputs(
+            setting: AppSettings.transcriptionEngine, wanted: wanted, engineSetting: language.profile.transcription.engineSetting,
+            wantedDownloaded: ModelStore.isDownloaded(wanted), breezeDownloaded: ModelStore.isDownloaded(.breeze),
+            hasAccount: EnterpriseServer.shared.hasAccount, serverTranscribes: EnterpriseServer.shared.transcribes,
+            local: local, uploaded: uploaded))
+        options.engine = choice.engine
+        options.collectOnly = choice.collectOnly
         options.language = language
         options.glossary = glossary
         options.diarize = AppSettings.diarize

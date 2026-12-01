@@ -496,6 +496,13 @@ final class AppModel {
         runner = JobRunner(db: db)
         environment = EnvironmentStatus(items: [])
         runner.onChange = { [weak self] in self?.reload() }
+        // 服務層不直接找 AppModel（design §119.3）：要別的服務幫忙的事用回呼，在這裡接起來
+        runner.onModelNeeded = { [weak self] in self?.models.autoStartTranscription(for: $0) }
+        runner.onServerFallback = { [weak self] in self?.notifier.serverFallback(meeting: $0) }
+        models.onInstalled = { [weak self] _ in self?.runner.wake() }
+        recorder.onLanguageModelNeeded = { [weak self] in self?.models.autoStart(.languageDetection) }
+        EnterpriseServer.shared.onServerTranscriptionOff = { [weak self] in self?.setServerTranscription(false) }
+        EnterpriseJoin.onJoined = { [weak self] llm in self?.applyEnterpriseDefaults(llm: llm) }
         runner.onFinished = { [weak self] job, error in self?.jobFinished(job, error: error) }
         runner.onOrganized = { [weak self] id, folder in self?.organized(id, folderId: folder) }
         recorder.onLiveFinished = { [weak self] id, duration in self?.enqueueDraftNotes(meetingId: id, duration: duration) }

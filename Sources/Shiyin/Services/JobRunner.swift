@@ -45,6 +45,10 @@ final class JobRunner {
     @ObservationIgnored var onRediarized: ((Int64, Result<Int, Error>) -> Void)?
     /// 再找不確定的地方做完：會議 id、多找到幾題（design §88）
     @ObservationIgnored var onMoreReview: ((Int64, Int) -> Void)?
+    /// 有這個語言的會議要轉錄、模型還沒下載：開始下載（這一場先用 macOS 內建，design §21.17）。AppModel 接到 ModelStore
+    @ObservationIgnored var onModelNeeded: ((MeetingLanguage) -> Void)?
+    /// 連不上企業伺服器太久，自動改在這台電腦轉錄了（R93）：AppModel 發通知
+    @ObservationIgnored var onServerFallback: ((Meeting) -> Void)?
 
     /// 使用者按了「改在這台電腦轉錄」的工作（R50.5）：只在記憶體，app 重開後照設定
     @ObservationIgnored var localJobs: Set<Int64> = []
@@ -106,7 +110,7 @@ final class JobRunner {
             if lane == .transcribe && !AppSettings.useSystemTranscriber && !AppSettings.usesEnterpriseTranscription {
                 for language in MeetingLanguage.allCases where !ModelStore.hasTranscriptionModel(for: language)
                     && (try? db.hasQueuedTranscribe(language: language)) == true {
-                    AppModel.shared.models.autoStartTranscription(for: language)
+                    onModelNeeded?(language)
                 }
             }
             do { job = try db.claimNext(lane: lane) } catch {
