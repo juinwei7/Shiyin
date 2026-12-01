@@ -707,18 +707,21 @@ struct SearchResultsList: View {
     var body: some View {
         let groups = Dictionary(grouping: model.searchResults, by: \.meetingId)
         let order = model.searchResults.map(\.meetingId).reduce(into: [Int64]()) { if !$0.contains($1) { $0.append($1) } }
+        // 這幾場的標題和語言先查好，不要每一筆結果都掃一次整份清單
+        let meetings = Dictionary(model.meetings.filter { groups[$0.id] != nil }.map { ($0.id, $0.meeting) }, uniquingKeysWith: { a, _ in a })
         List {
-            if model.searchResults.isEmpty {
+            // 還在等、還在查的時候不說找不到（結果是上一次查的）
+            if model.searchResults.isEmpty && model.searchedQuery == model.searchQuery {
                 Text("找不到「\(model.searchQuery)」").foregroundStyle(.secondary)
             }
             ForEach(order, id: \.self) { meetingId in
-                Section(model.meetings.first { $0.id == meetingId }?.meeting.displayTitle ?? String(localized: "會議")) {
+                Section(meetings[meetingId]?.displayTitle ?? String(localized: "會議")) {
                     ForEach(groups[meetingId] ?? []) { hit in
                         Button { model.openSearchHit(hit) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(kindLabel(hit.kind)).font(.caption2).foregroundStyle(.secondary)
                                 Text(hit.snippet).font(.callout).lineLimit(3)
-                                    .contentGlyphs(model.meetings.first { $0.id == meetingId }?.meeting.meetingLanguage ?? .zh)
+                                    .contentGlyphs(meetings[meetingId]?.meetingLanguage ?? .zh)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .contentShape(Rectangle())

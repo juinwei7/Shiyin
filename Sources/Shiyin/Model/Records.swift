@@ -1,4 +1,5 @@
 import Foundation
+import os
 import GRDB
 
 /// 資料表對應（design §3）。欄位名稱在資料庫是 snake_case。
@@ -67,9 +68,11 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
         return (sourceFilename as NSString).deletingPathExtension
     }
 
+    /// 解開的會議紀錄。同一場、同一份 JSON 只解一次（`NotesCache`）：清單每次重讀都要每一場的待確認題數，
+    /// 幾百場各解一次要幾十毫秒，而且都在主執行緒（design §118.1）
     var decodedNotes: MeetingNotes? {
-        guard let notes, let data = notes.data(using: .utf8) else { return nil }
-        return try? JSONDecoder().decode(MeetingNotes.self, from: data)
+        guard let notes else { return nil }
+        return NotesCache.decode(notes, meetingId: id)
     }
 
     var audioURL: URL { Paths.audioDir.appendingPathComponent(audioFile) }
@@ -350,5 +353,29 @@ struct MeetingDocument: SnakeCaseRecord, Identifiable, Hashable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         return String(data: (try? encoder.encode(pages)) ?? Data(), encoding: .utf8) ?? "[]"
+    }
+}
+
+/// 會議紀錄 JSON 解開後的結果，每場會議留最近的一份（design §118.1）。JSON 一個字都沒變才用留著的
+enum NotesCache {
+    private struct Entry {
+        var json: String
+        var notes: MeetingNotes?
+    }
+
+    private static let entries = OSAllocatedUnfairLock<[Int64: Entry]>(initialState: [:])
+    /// 留幾場：超過就整個清掉重來（用得到的馬上又會放回來）
+    private static let limit = 3000
+
+    static func decode(_ json: String, meetingId: Int64?) -> MeetingNotes? {
+        if let meetingId, let cached = entries.withLock({ $0[meetingId] }), cached.json == json { return cached.notes }
+        let notes = json.data(using: .utf8).flatMap { try? JSONDecoder().decode(MeetingNotes.self, from: $0) }
+        if let meetingId {
+            entries.withLock {
+                if $0.count >= limit { $0.removeAll() }
+                $0[meetingId] = Entry(json: json, notes: notes)
+            }
+        }
+        return notes
     }
 }

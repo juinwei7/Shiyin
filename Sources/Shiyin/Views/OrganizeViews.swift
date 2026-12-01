@@ -18,7 +18,12 @@ struct FolderRuleSheet: View {
     }
 
     var body: some View {
-        let matching = (try? model.db.meetingsMatching(rule).count) ?? 0
+        // 用已經在記憶體的清單算（同 AppDatabase.meetingsMatching）：每打一個字都會重算，不能每次都去讀整張表
+        let rule = self.rule
+        let matching = model.meetings.count { row in
+            row.meeting.folderId == nil
+                && rule.matches(title: row.meeting.displayTitle, attended: model.meetingPeople[row.id] ?? [], templateId: row.meeting.templateId)
+        }
         VStack(alignment: .leading, spacing: 16) {
             // 同其他彈窗的樣子（R106、design §80）
             SheetHeader(title: String(localized: "「\(model.folderName(folderId))」自動加入的條件"),

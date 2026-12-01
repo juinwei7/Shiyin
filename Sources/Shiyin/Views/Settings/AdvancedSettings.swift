@@ -41,10 +41,8 @@ struct AdvancedSettings: View {
                         hasCompletedOnboarding = false
                         openWindow(id: "onboarding")
                     }
-                    Button("重建搜尋索引") {
-                        model.perform { try model.db.rebuildSearchIndex() }
-                        model.noticeMessage = String(localized: "搜尋索引已重建")
-                    }
+                    Button("重建搜尋索引") { model.rebuildSearchIndex() }
+                        .disabled(model.rebuildingSearch)
                 }
                 // 匿名使用統計（design §30.5、R40.4）：有統計網址的版本才有。放在最下面、只留一行，開關收在「詳細…」裡
                 if UsageStats.isOffered {

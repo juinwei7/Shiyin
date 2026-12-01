@@ -163,7 +163,9 @@ extension AppDatabase {
                 let key = term.lowercased()
                 if let existing = found[key] { found[key]?.count = existing.count + 1 } else { found[key] = (term, source, 1) }
             }
-            let meetings = try Meeting.filter(Column("deleted_at") == nil).fetchAll(db)
+            // 只讀用得到的三欄：整筆的 Meeting 帶著會議紀錄的 JSON，清單每次重讀都會算一次建議（design §118.1）
+            let meetings = try Row.fetchAll(db, sql: "SELECT title, participants, language FROM meetings WHERE deleted_at IS NULL")
+                .map { Meeting(title: $0["title"], meetingDate: "", participants: $0["participants"], sourceFilename: "", language: $0["language"]) }
             for meeting in meetings { meeting.participantList.forEach { add($0, .participant) } }
             let names = try String.fetchAll(db, sql: """
                 SELECT s.name FROM speakers s JOIN meetings m ON m.id = s.meeting_id WHERE m.deleted_at IS NULL

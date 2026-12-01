@@ -25,8 +25,10 @@ extension AppModel {
     func mergeCandidates(for id: Int64) -> (near: [MeetingRow], older: [MeetingRow]) {
         guard let base = meetings.first(where: { $0.id == id })?.meeting,
               let day = DateText.date(base.meetingDate) else { return ([], []) }
+        // 有工作在排隊、在跑的會議一次查完（畫面每打一個字都會來算，不能每一場各查一次）
+        let busy = Set(((try? db.activeJobs()) ?? []).map(\.meetingId))
         let rows = meetings.filter { row in
-            row.id != id && !(recorder.meetingId == row.id && recorder.isRecording) && (try? db.hasActiveJobs(row.id)) != true
+            row.id != id && !(recorder.meetingId == row.id && recorder.isRecording) && !busy.contains(row.id)
         }
         func distance(_ row: MeetingRow) -> Double {
             DateText.date(row.meeting.meetingDate).map { abs($0.timeIntervalSince(day)) / 86_400 } ?? .infinity

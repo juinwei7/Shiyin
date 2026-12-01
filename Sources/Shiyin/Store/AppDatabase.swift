@@ -45,8 +45,22 @@ final class AppDatabase: @unchecked Sendable {
             let backup = Paths.backupsDir.appendingPathComponent("shiyin-\(stamp)-before-\(pending[0]).sqlite")
             try FileManager.default.copyItem(at: URL(fileURLWithPath: path), to: backup)
             log.info("database backed up before migration \(pending[0])")
+            Self.pruneBackups(in: Paths.backupsDir)
         }
         try migrator.migrate(pool)
+    }
+
+    /// 升級前的備份只留最近幾份（design §118.4）：每一份都是整個資料庫，每次有新 migration 的更新就多一份，一直留著會越佔越多。
+    /// 檔名開頭是時間（`shiyin-<ISO 時間>-before-…`），照檔名排就是照時間排；不是這個樣子的檔案不動
+    static let backupsKept = 3
+
+    static func pruneBackups(in folder: URL) {
+        let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+            .filter { $0.hasPrefix("shiyin-") && $0.contains("-before-") && $0.hasSuffix(".sqlite") }.sorted()
+        for name in names.dropLast(backupsKept) {
+            do { try FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+            catch { log.error("remove old backup failed: \(error.logSummary, privacy: .public)") }
+        }
     }
 
     enum ReadOnlyError: Error {
