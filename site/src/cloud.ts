@@ -242,7 +242,8 @@ function signinAppPage() {
   const t = T.signinApp;
   const url = hash.get('url');
   const error = hash.get('error');
-  const target = url && url.startsWith('shiyin://') ? url : null;
+  // 只開 api 給的登入結果（shiyin://auth?…）：別人做的 #url=shiyin://… 連結不會借官網的名義打開 app
+  const target = url && url.startsWith('shiyin://auth?') ? url : null;
   if (!error && target) {
     render(h('div', { class: 'cloud-auth' }, head(t.h1), h('p', { class: 'lead' }, t.opening),
       h('a', { class: 'btn primary wide', href: target }, t.button), h('p', { class: 'hint center' }, t.hint)));
@@ -263,12 +264,12 @@ function usageRow(label: string, used: number, limit: number | null, unit: strin
   // 自己帶 KB、MB 的就不再接單位（上限照樣是 GB）
   const own = usedText != null && /[KM]B$/.test(usedText);
   const shown = own ? usedText : usedText != null ? usedText.replace(/ GB$/, '') : number(used, 2);
-  const text = (limit == null ? fmt(t.unlimitedOf, { used: shown, unit: own ? '' : unit })
-    : own ? `${shown} / ${number(limit, 1)} ${unit}` : fmt(t.of, { used: shown, limit: number(limit, 1), unit }))
+  const text = (limit == null ? fmt(t.unlimitedOf, { used: shown, unit: own ? '' : unit }) : fmt(t.of, { used: shown, limit: number(limit, 1), unit }))
     .replace(/\s{2,}/g, ' ').replace(' （', '（');
   const row = h('div', { class: 'usage' }, h('div', { class: 'usage-top' }, h('span', {}, label), h('b', {}, text.trim())));
   if (limit != null) {
-    const percent = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+    // 上限 0 還有用量（降級之後）：滿的
+    const percent = limit > 0 ? Math.min(100, (used / limit) * 100) : used > 0 ? 100 : 0;
     const bar = h('span', {});
     bar.style.width = `${percent.toFixed(0)}%`;
     row.append(h('div', { class: `meter${percent >= 100 ? ' full' : ''}` }, bar));
@@ -283,11 +284,13 @@ async function accountPage() {
   const query = new URLSearchParams(location.search);
   const flash = query.get('paid') ? t.notices.paid : t.notices[query.get('notice') ?? ''];
   const limits = data.plan.limits;
+  // shareGB 四捨五入到 10 MB：用精確的位元組數（舊的 api 沒有就退回 shareGB）
+  const shareGB = data.usage.shareBytes != null ? data.usage.shareBytes / 1e9 : data.usage.shareGB;
   const usage = card(t.usage,
     h('p', { class: 'plan-name' }, h('span', { class: 'badge' }, data.plan.name)),
     usageRow(t.transcribe, data.usage.transcribeMinutes, limits.transcribeMinutes, t.min),
     usageRow(t.summaries, data.usage.summaries, limits.summaries, t.times),
-    usageRow(t.share, data.usage.shareGB, limits.shareGB, t.gb, usedSize(data.usage.shareGB)),
+    usageRow(t.share, shareGB, limits.shareGB, t.gb, usedSize(shareGB)),
     h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
 
   const sub = data.subscription;
