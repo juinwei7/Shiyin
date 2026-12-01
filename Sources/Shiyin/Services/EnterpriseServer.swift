@@ -170,6 +170,10 @@ final class EnterpriseServer {
     @ObservationIgnored private var accessToken: String?
     @ObservationIgnored private var accessExpires = Date.distantPast
     @ObservationIgnored private var refreshing: Task<String, Error>?
+    /// 登入、登出各加一：進行中的換 token 回來時登入已經換過了，就不能動到新的登入（design §36.2）
+    @ObservationIgnored private var loginGeneration = 0
+    /// 換到了新的 refresh token 但鑰匙圈寫不進去：先留在記憶體用（舊的已經作廢），下次換 token 時再寫
+    @ObservationIgnored private var unsavedRefresh: String?
 
     /// 公司的 logo（R142.1、design §114.2）：下載到 SHIYIN_HOME/cache/，帳號頁顯示；沒有是 nil
     private(set) var companyLogo: NSImage?
@@ -240,6 +244,13 @@ final class EnterpriseServer {
     }
     /// 有登入過（失效了也算）：設定頁顯示帳號、正式轉錄的選項照樣出現
     var hasAccount: Bool { account != nil }
+    /// 登出了（不是登入失效）：等伺服器的轉錄改回這台電腦（R49.5）
+    var isSignedOut: Bool {
+        #if DEBUG
+        if Self.debugUnreachable { return false }
+        #endif
+        return account == nil
+    }
     /// 伺服器有提供轉錄（R50.9）：有帳號，而且公司沒有關掉
     var transcribes: Bool { account.map { $0.transcription != false } ?? false }
 
@@ -508,6 +519,9 @@ final class EnterpriseServer {
             previous = (old, try? await validAccessToken())
         }
         try Keychain.set(Self.keychainAccount, tokens.refreshToken)
+        loginGeneration += 1
+        refreshing = nil
+        unsavedRefresh = nil
         UserDefaults.standard.set(attempt.base.absoluteString, forKey: Self.urlKey)
         let account = Account(email: tokens.email, name: tokens.name, serverName: attempt.info.name,
                               engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
@@ -594,6 +608,9 @@ final class EnterpriseServer {
 
     private func forgetLogin() {
         Keychain.delete(Self.keychainAccount)
+        loginGeneration += 1
+        refreshing = nil
+        unsavedRefresh = nil
         accessToken = nil
         accessExpires = .distantPast
     }
@@ -643,22 +660,33 @@ final class EnterpriseServer {
         guard account != nil, let base = savedURL else { throw Failure.loginExpired }
         if let accessToken, accessExpires > Date() { return accessToken }
         if let refreshing { return try await refreshing.value }
+        let generation = loginGeneration
         let task = Task { @MainActor () throws -> String in
-            defer { self.refreshing = nil }
+            defer { if self.loginGeneration == generation { self.refreshing = nil } }
             // 鑰匙圈讀不到（沒有、使用者拒絕存取）：當成要重新登入，但不刪鑰匙圈的項目
-            guard let refresh = try? Keychain.read(Self.keychainAccount), !refresh.isEmpty else {
+            guard let refresh = self.unsavedRefresh ?? (try? Keychain.read(Self.keychainAccount)), !refresh.isEmpty else {
                 self.status = .expired(Failure.loginExpired.errorDescription ?? "")
                 throw Failure.loginExpired
             }
             do {
                 let tokens = try await self.tokenRequest(base, ["grant_type": "refresh_token", "refresh_token": refresh,
                                                                 "appVersion": Updater.currentVersion])
-                try Keychain.set(Self.keychainAccount, tokens.refreshToken)
+                // 換的這段時間重新登入、登出了：這是上一次登入的 token，不能蓋掉新的
+                guard self.loginGeneration == generation else { return try await self.validAccessToken() }
+                // 先放記憶體再寫鑰匙圈：舊的 refresh token 換過就作廢，寫不進去也不能丟掉新的
                 self.accessToken = tokens.accessToken
                 self.accessExpires = Date().addingTimeInterval(TimeInterval(tokens.expiresIn) - 60)
+                do {
+                    try Keychain.set(Self.keychainAccount, tokens.refreshToken)
+                    self.unsavedRefresh = nil
+                } catch {
+                    self.unsavedRefresh = tokens.refreshToken
+                    log.error("enterprise refresh token not saved to keychain: \(error.localizedDescription, privacy: .public)")
+                }
                 if self.status != .signedIn { self.status = .signedIn }
                 return tokens.accessToken
             } catch let failure as Failure {
+                guard self.loginGeneration == generation else { return try await self.validAccessToken() }
                 // 伺服器說登入失效、帳號被停用：清掉這台的登入，等使用者重新登入（R49.4）
                 if failure == .loginExpired { self.markExpired(nil) }
                 else if case .forbidden(let message) = failure { self.markExpired(message) }
@@ -692,9 +720,10 @@ final class EnterpriseServer {
         // 當成工作不在了（轉錄在新的伺服器重建）
         func switched() -> Bool { savedURL.map { !Self.sameServer($0, base) } ?? true }
         // 401 換 token、工作區被拒改用預設，各自最多重送一次（同 Windows 的兩個旗標）
-        var refreshed = false, workspaceDropped = false
+        var refreshed = false, workspaceDropped = false, reloggedIn = false
         while true {
             let token = try await validAccessToken()
+            let generation = loginGeneration
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             var request = URLRequest(url: Self.url(base, path))
             request.httpMethod = method
@@ -713,6 +742,11 @@ final class EnterpriseServer {
             }
             let (data, response) = try await Self.send(request)
             if switched() { throw Failure.server(kind: "not_found", message: "") }
+            // 送出去之後重新登入了：被拒的是上一次登入的 token，不能把新的登入當成失效，用新的再送一次
+            if (response.statusCode == 401 || response.statusCode == 403), loginGeneration != generation, !reloggedIn {
+                reloggedIn = true
+                continue
+            }
             if response.statusCode == 401 && !refreshed {
                 refreshed = true
                 accessToken = nil

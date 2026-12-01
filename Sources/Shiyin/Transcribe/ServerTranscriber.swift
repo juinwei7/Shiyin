@@ -20,6 +20,8 @@ struct ServerTranscriber {
         var seams: [Double]
         /// 伺服器用的引擎：breeze、qwen、japanese（寫進 transcribed_with）
         var engine: String
+        /// 伺服器上的工作：逐字稿存好了才刪（design §36.3），中途結束 app 的話下次直接再拿結果、不用重傳
+        var id: String?
     }
 
     /// 使用者按了「改在這台電腦轉錄」；automatic 是連不上太久自動改的（R93）
@@ -52,6 +54,8 @@ struct ServerTranscriber {
     var onRemoteId: (String?) -> Void
 
     static let chunkSize = 8 * 1024 * 1024
+    /// 伺服器上的工作不見了（過期、被取消、不認得的狀態）最多重建幾次（design §36.3）：超過算失敗，不會一直重傳
+    static let maxRecreations = 2
     /// 伺服器給的時間的上限（design §36.2）：一天的錄音再多一成（24 × 3600 × 1.1 秒）。超過的段落、接縫不收（太大的值換成 Int 會當掉）
     nonisolated static let maxSeconds: Double = 95_040
     private var server: EnterpriseServer { .shared }
@@ -100,6 +104,17 @@ struct ServerTranscriber {
         var id = remoteId
         var waited = 0
         var rejectedUploads = 0
+        var recreations = 0
+        /// 伺服器上的工作不見了：重新建一個、從頭上傳；一直不見就算失敗（只去拿的改在這台電腦轉）
+        func lost() throws {
+            id = nil
+            onRemoteId(nil)
+            recreations += 1
+            guard recreations > Self.maxRecreations else { return }
+            log.error("enterprise job lost \(recreations) times, giving up")
+            if options.collectOnly { throw SwitchToLocal() }
+            throw Failed(message: EnterpriseServer.named(String(localized: "企業伺服器一直沒有留住這場的轉錄工作"), cloud: String(localized: "拾音雲端一直沒有留住這場的轉錄工作")))
+        }
         /// 從什麼時候開始連續連不上（R93）：跟伺服器說上話就清掉
         var unreachableSince: Date?
         onServer(ServerNote(text: ""))
@@ -107,6 +122,8 @@ struct ServerTranscriber {
         while true {
             guard shouldContinue() else { await delete(id); return nil }
             if switchToLocal() { await delete(id); onRemoteId(nil); throw SwitchToLocal() }
+            // 登出了（R49.5）：轉錄改回這台電腦，不是停著等重新登入（登入失效的才等）
+            if server.isSignedOut { onRemoteId(nil); throw SwitchToLocal() }
             do {
                 if id == nil {
                     // 只去拿（R50.9）：伺服器上那份不見了（過期、被取消）就改在這台電腦轉，不再上傳到不提供轉錄的伺服器
@@ -125,13 +142,13 @@ struct ServerTranscriber {
                         if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音一直沒辦法完整傳到拾音雲端"))) }
                     }
                 case "queued", "running":
+                    recreations = 0
                     report(state)
                     try await Task.sleep(for: .seconds(state.status == "running" ? 2 : 5))
                 case "done":
                     progress(0.9)
-                    let remote = try await result(id!)
-                    await delete(id)
-                    onRemoteId(nil)
+                    var remote = try await result(id!)
+                    remote.id = id
                     return remote
                 case "failed":
                     await delete(id)
@@ -140,14 +157,12 @@ struct ServerTranscriber {
                     if options.collectOnly { throw SwitchToLocal() }
                     throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企業伺服器轉錄失敗"), cloud: String(localized: "拾音雲端轉錄失敗")))
                 default:
-                    // 取消、過期（伺服器清掉了）：重新建一個工作，從頭上傳
-                    id = nil
-                    onRemoteId(nil)
+                    // 取消、過期（伺服器清掉了）、不認得的狀態
+                    try lost()
                 }
             } catch let failure as EnterpriseServer.Failure where failure.isTemporary || failure.isSetupProblem || failure.isQuota {
                 if case .server(let kind, _) = failure, kind == "not_found" {
-                    id = nil
-                    onRemoteId(nil)
+                    try lost()
                     continue
                 }
                 // 連不上（網路、伺服器出錯）連續太久：自動改在這台電腦轉錄（R93）；伺服器忙、登入失效照舊等
@@ -170,8 +185,7 @@ struct ServerTranscriber {
                 try await waitForServer(failure, attempt: waited, atMost: limit)
             } catch let failure as EnterpriseServer.Failure {
                 if case .server(let kind, _) = failure, kind == "not_found" {
-                    id = nil
-                    onRemoteId(nil)
+                    try lost()
                     continue
                 }
                 await delete(id)
@@ -207,7 +221,7 @@ struct ServerTranscriber {
         for _ in 0..<seconds {
             try await Task.sleep(for: .seconds(1))
             guard shouldContinue() else { return }
-            if switchToLocal() { return }
+            if switchToLocal() || server.isSignedOut { return }
             // 重新登入了就馬上再試
             if setup && server.isSignedIn { return }
         }
@@ -352,8 +366,11 @@ struct ServerTranscriber {
                       engine: json["transcribedWith"] as? String ?? json["engine"] as? String ?? "breeze")
     }
 
-    private func delete(_ id: String?) async {
+    private func delete(_ id: String?) async { await Self.remove(id) }
+
+    /// 刪掉伺服器上的工作（錄音、結果）；送不出去不管，伺服器過期會自己清
+    static func remove(_ id: String?) async {
         guard let id else { return }
-        _ = try? await server.call("DELETE", "api/v1/transcriptions/\(id)", timeout: 15)
+        _ = try? await EnterpriseServer.shared.call("DELETE", "api/v1/transcriptions/\(id)", timeout: 15)
     }
 }

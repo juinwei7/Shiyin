@@ -30,6 +30,9 @@ final class JobRunner {
     @ObservationIgnored private var sleepers: [JobLane: Task<Void, Never>] = [:]
     /// 正在結束 app：不再領工作（terminateAll 剛放回排隊的不能被下一圈又領走）
     @ObservationIgnored private var terminating = false
+    /// 擋住系統睡眠的 activity（每條線一個）：工作在跑時拿著，等企業伺服器（連不上、登入失效、額度用完）時放掉，
+    /// 不然筆電會為了一個只是在等的工作整晚不睡（design §20.14）
+    @ObservationIgnored private var activities: [JobLane: NSObjectProtocol] = [:]
     @ObservationIgnored var onChange: (() -> Void)?
     @ObservationIgnored var onFinished: ((Job, Error?) -> Void)?
     /// 自動放進資料夾了（design §72）：會議 id、資料夾
@@ -120,10 +123,18 @@ final class JobRunner {
         }
     }
 
+    private func keepAwake(_ lane: JobLane, _ awake: Bool) {
+        if awake, activities[lane] == nil {
+            activities[lane] = ProcessInfo.processInfo.beginActivity(
+                options: [.idleSystemSleepDisabled, .userInitiated], reason: String(localized: "拾音正在轉錄或整理會議紀錄"))
+        } else if !awake, let activity = activities.removeValue(forKey: lane) {
+            ProcessInfo.processInfo.endActivity(activity)
+        }
+    }
+
     private func execute(_ job: Job, lane: JobLane) async {
         running[lane] = Running(job: job)
-        let activity = ProcessInfo.processInfo.beginActivity(
-            options: [.idleSystemSleepDisabled, .userInitiated], reason: String(localized: "拾音正在轉錄或整理會議紀錄"))
+        keepAwake(lane, true)
         onChange?()
         log.info("job \(job.id ?? 0) \(job.kind.rawValue) started")
         var failure: Error?
@@ -146,7 +157,7 @@ final class JobRunner {
         } catch {
             failure = error
         }
-        ProcessInfo.processInfo.endActivity(activity)
+        keepAwake(lane, false)
         // 這個工作用的整理工具：跑的這段時間使用者可能已經換了一家，暫停和統計要記在當時用的那家
         let provider = running[lane]?.provider ?? AppSettings.provider
         running[lane] = nil
@@ -255,6 +266,7 @@ final class JobRunner {
             }
             pipeline.onServer = { [weak self] note in
                 if self?.running[lane]?.server != note { self?.running[lane]?.server = note }
+                self?.keepAwake(lane, note?.waiting != true)
             }
             pipeline.switchToLocal = { [weak self] in job.id.map { self?.localJobs.contains($0) ?? false } ?? false }
             return pipeline
@@ -284,7 +296,7 @@ final class JobRunner {
         }
         if let id = job.id { localJobs.remove(id) }
         // 最後一段（說話者辨識、短句再確認）跑的時候被取消、會議被丟掉：不存逐字稿、不排後面的整理（每個引擎都經過這裡）
-        guard isStillRunning(job) else { return }
+        guard isStillRunning(job) else { await ServerTranscriber.remove(result.serverJob); return }
         let transcribedWith = result.transcribedWith ?? pipeline.options.transcribedWith
         let (transcribed, speakers, duration) = (result.segments, result.speakers, result.duration)
         // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
@@ -298,6 +310,8 @@ final class JobRunner {
         try db.saveTranscript(job.meetingId, segments: segments, duration: Int(savedDuration.rounded()),
                               speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
                               transcribedWith: transcribedWith)
+        // 伺服器上那份（錄音、結果）存好了才刪（design §36.3）：之前結束 app 的話，下次直接再拿結果、不用重傳重轉
+        if let serverJob = result.serverJob { Task { await ServerTranscriber.remove(serverJob) } }
         // 匿名使用統計（design §30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
         UsageStats.shared.transcribed(seconds: duration, wallSeconds: Date().timeIntervalSince(startedAt),
                                       engine: pipeline.options.engine == .server ? "server" : transcribedWith, language: meeting.meetingLanguage,

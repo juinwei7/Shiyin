@@ -4479,6 +4479,23 @@
         }
       }
     },
+    "企業伺服器一直沒有留住這場的轉錄工作": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "企业服务器一直没有留住这场的转录工作"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The enterprise server keeps losing this meeting's transcription job"
+          }
+        }
+      }
+    },
     "企業伺服器回傳錯誤（HTTP %lld）": {
       "extractionState": "manual",
       "localizations": {
@@ -15317,6 +15334,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "拾音雲端一直沒有留住這場的轉錄工作": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端一直没有留住这场的转录工作"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud keeps losing this meeting's transcription job"
           }
         }
       }

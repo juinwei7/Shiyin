@@ -35,6 +35,12 @@ final class Subprocess: @unchecked Sendable {
     private var stderrData = Data()
     private var onLine: (@Sendable (String) -> Void)?
     private var timedOut = false
+    private var cancelled = false
+    private var resumed = false
+
+    /// 子程序結束後等管線讀完的時間（design §20.14）：孫程序還開著 stdout、stderr 時管線不會關，
+    /// 等到這麼久就用已經讀到的回去，不然整理會卡到孫程序結束
+    static let drainGrace: TimeInterval = 2
 
     init(_ executable: URL, _ arguments: [String], environment: [String: String]? = nil, directory: URL? = nil) {
         process.executableURL = executable
@@ -43,8 +49,19 @@ final class Subprocess: @unchecked Sendable {
         if let directory { process.currentDirectoryURL = directory }
     }
 
+    /// 這個 Task 被取消時會結束子程序（回來的是被訊號結束的結果，呼叫端照原本的方式看 `Task.isCancelled`）
     func run(input: Data? = nil, timeout: TimeInterval? = nil,
              onLine: (@Sendable (String) -> Void)? = nil) async throws -> SubprocessResult {
+        try await withTaskCancellationHandler {
+            try await start(input: input, timeout: timeout, onLine: onLine)
+        } onCancel: {
+            lock.withLock { cancelled = true }
+            terminate()
+        }
+    }
+
+    private func start(input: Data?, timeout: TimeInterval?,
+                       onLine: (@Sendable (String) -> Void)?) async throws -> SubprocessResult {
         self.onLine = onLine
         let outPipe = Pipe(), errPipe = Pipe()
         process.standardOutput = outPipe
@@ -66,25 +83,33 @@ final class Subprocess: @unchecked Sendable {
         }
         group.enter()
         DispatchQueue.global().async {
-            let data = errPipe.fileHandleForReading.readDataToEndOfFile()
-            self.lock.withLock { self.stderrData = data }
+            // 一段一段收：管線一直沒關時（孫程序開著），已經讀到的也拿得到
+            let handle = errPipe.fileHandleForReading
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                self.lock.withLock { self.stderrData.append(chunk) }
+            }
             group.leave()
         }
 
         return try await withCheckedThrowingContinuation { continuation in
-            process.terminationHandler = { process in
-                group.notify(queue: .global()) {
-                    let result = self.lock.withLock {
-                        SubprocessResult(status: process.terminationStatus, reason: process.terminationReason,
-                                         stdout: self.stdoutData,
-                                         stderr: String(decoding: self.stderrData, as: UTF8.self))
-                    }
-                    if self.lock.withLock({ self.timedOut }), let timeout {
-                        continuation.resume(throwing: SubprocessError.timeout(Int(timeout / 60)))
-                    } else {
-                        continuation.resume(returning: result)
-                    }
+            // 只回去一次：管線讀完、等管線逾時，誰先到算誰的
+            let finish: @Sendable () -> Void = {
+                let outcome: Result<SubprocessResult, Error>? = self.lock.withLock {
+                    guard !self.resumed else { return nil }
+                    self.resumed = true
+                    if self.timedOut, let timeout { return .failure(SubprocessError.timeout(Int(timeout / 60))) }
+                    return .success(SubprocessResult(status: self.process.terminationStatus,
+                                                     reason: self.process.terminationReason,
+                                                     stdout: self.stdoutData,
+                                                     stderr: String(decoding: self.stderrData, as: UTF8.self)))
                 }
+                if let outcome { continuation.resume(with: outcome) }
+            }
+            process.terminationHandler = { _ in
+                group.notify(queue: .global(), execute: finish)
+                DispatchQueue.global().asyncAfter(deadline: .now() + Self.drainGrace, execute: finish)
             }
             do {
                 try process.run()
@@ -92,9 +117,12 @@ final class Subprocess: @unchecked Sendable {
                 process.terminationHandler = nil
                 try? outPipe.fileHandleForWriting.close()
                 try? errPipe.fileHandleForWriting.close()
+                lock.withLock { resumed = true }
                 continuation.resume(throwing: error)
                 return
             }
+            // 還沒開始就被取消：onCancel 那次 terminate 時子程序還不在
+            if lock.withLock({ cancelled }) { terminate() }
             if let input, let inPipe {
                 // 子程序先結束時寫入只回傳錯誤，不送 SIGPIPE（design §20.1）
                 _ = fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
