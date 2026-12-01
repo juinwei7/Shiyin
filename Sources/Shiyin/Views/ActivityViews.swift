@@ -131,7 +131,7 @@ private struct ActivityRow: View {
                 if expanded, let announcement = item.announcement {
                     VStack(alignment: .leading, spacing: 8) {
                         if let window = announcement.window { Text(window).foregroundStyle(.secondary) }
-                        if !announcement.body.isEmpty { Text(announcement.body).textSelection(.enabled) }
+                        if !announcement.body.isEmpty { Text(announcement.shownBody).textSelection(.enabled) }
                         if let url = announcement.url {
                             Button("打開連結") { NSWorkspace.shared.open(url) }
                                 .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))

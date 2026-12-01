@@ -397,7 +397,7 @@ public sealed partial class ActivityLog
                 return (L.F("%@分享了「%@」給你", item.Detail ?? "", item.Title ?? ""),
                     item.Updated == true ? L.T("分享的內容更新了，可以再匯入一次") : L.T("在側欄的「與我分享」匯入"));
             default:
-                return item.Announcement is { } announcement ? (announcement.Title, Summary(announcement)) : ("", "");
+                return item.Announcement is { } announcement ? (L.Ui(announcement.Title), Summary(announcement)) : ("", "");
         }
     }
 
@@ -419,7 +419,8 @@ public sealed partial class ActivityLog
     {
         // 空白的行（空格、全形空格、tab，同 Mac 的 .whitespaces）略過
         static bool Blank(string line) => line.All(c => c == '\t' || char.GetUnicodeCategory(c) == UnicodeCategory.SpaceSeparator);
-        var first = announcement.Body.Split('\n').FirstOrDefault(line => !Blank(line)) ?? "";
+        // 伺服器給的中文是繁體，簡體介面轉成簡體（M§123.2）
+        var first = L.Ui(announcement.Body).Split('\n').FirstOrDefault(line => !Blank(line)) ?? "";
         var window = announcement.Level == Level.Maintenance ? Window(announcement) : null;
         return string.Join("\n", new[] { window, first }.Where(s => !string.IsNullOrEmpty(s)));
     }

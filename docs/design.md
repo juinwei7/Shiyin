@@ -4472,6 +4472,8 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 ```
 
   伺服器只回已經發布、還沒過顯示期限的，新的在前，最多 50 則；`url`、`startsAt`、`endsAt` 沒有就不給或 null。管理者寫了好幾種語言時伺服器照 `Accept-Language` 挑。
+  - `push`（拾音雲端才有）：true 是這則會推播到 iPhone，iPhone 拿到時不再跳本地通知（§123.3）；Mac、Windows 不看。
+  - 中文一律給繁體（`zh-Hans` 也是）：簡體介面的 app 自己轉（Mac `ChineseScript.toSimplifiedUI`、Windows `L.Ui`，標題、內容、通知都是）。
 - 舊的伺服器回 404：當成沒有公告（不是錯誤）。401 照一般換 token 再送。其他錯誤、連不上：這次略過，動態不動（拿不到不會把公告拿掉）。
 - app 檢查（兩邊同一個規則，測試資料 `shared/fixtures/announcements.json`，Mac、Windows 的單元測試都跑）：`id`、`title` 去掉頭尾空白後是空的略過；`id` 超過 100 字略過；`title` 超過 200 字、`body` 超過 4000 字截斷（UTF-16 單位）；`url` 不是 `https://` 開頭的丟掉（公告照留）；`level` 只認 `info`、`maintenance`、`important`，其他當 `info`；日期要有時間和時區的 ISO 8601（可以有小數秒），只有日期、沒有時區、解不開都當成沒有；同一個 `id` 只留第一則；最多 50 則；截斷切在代理對中間時少留那半個。
 - 合併（`Announcements.merge`）：公告的 key 是「〈伺服器 key〉 〈id〉」，伺服器 key 同雲端紀錄（`CloudRecords.accountKey`：網址＋信箱）。
@@ -4487,7 +4489,8 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - App ID `com.weiwei.shiyin.ios` 打開 Push Notifications；entitlement `aps-environment`（開發版 development、App Store／TestFlight production）。雲端用 token 認證的 APNs 金鑰（.p8、Key ID、Team ID `YBKD3L94QR`）送，topic 是 bundle id；開發版的 token 送 sandbox（`api.sandbox.push.apple.com`），正式的送 `api.push.apple.com`。
 - 登記：登入拾音雲端之後、啟動時已經登入，就 `registerForRemoteNotifications()`（不用等通知權限）；拿到 token（hex）跟上次送的不同、或換了帳號，就 `POST /api/v1/push/devices` `{"token", "platform": "ios", "environment": "development|production", "bundleId", "language": "zh-Hant|zh-Hans|en"}` → 204。伺服器把 token 跟這台的登入（refresh token）綁在一起：`auth/logout`、刪除帳號、APNs 回 410 時刪掉。
 - 取消：登出前 `DELETE /api/v1/push/devices` `{"token"}`，送不出去不管（logout 也會清）。
-- 推播的內容：`{"aps": {"alert": {"title", "body"}, "sound": "default"}, "announcement": "<id>"}`。點了：拿一次公告、打開動態、展開那一則。app 開著時收到：照通知的樣子顯示（`willPresent`），同時拿一次公告。
+- 推播的內容：`{"aps": {"alert": {"title", "body"}, "sound": "default"}, "announcement": "<id>"}`，登記時 `language` 是 `zh-Hans` 的裝置伺服器送簡體（系統直接顯示，app 轉不到）。點了：拿一次公告、打開動態、展開那一則。app 開著時收到：照通知的樣子顯示（`willPresent`），同時拿一次公告。
+- 不重複通知：這支 iPhone 已經把代碼送給目前的帳號時，拿到 `push` 是 true 的新公告只放進動態，不再跳本地通知（推播已經跳過）；`push` 不是 true 的照 §123.2 跳。
 - 通知權限：登入拾音雲端成功時還沒問過就問（不然要等第一次有通知才問）。
 - 公司的伺服器、推播沒送到時的備援：`BGAppRefreshTask`（`com.weiwei.shiyin.ios.announcements`），登入時排，最早 1 小時後；叫醒時拿公告（新的跳通知），再排下一次。
 

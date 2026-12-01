@@ -220,7 +220,7 @@ public sealed class ActivityBell
     {
         var column = Ui.Column(8);
         if (ActivityLog.Window(announcement) is { } period) column.Children.Add(Ui.Text(period, 13, color: Ui.Secondary, select: true));
-        if (announcement.Body.Length > 0) column.Children.Add(Ui.Text(announcement.Body, 13, select: true));
+        if (announcement.Body.Length > 0) column.Children.Add(Ui.Text(L.Ui(announcement.Body), 13, select: true));
         if (announcement.Url is { } url)
         {
             var link = Sheet.Pill(L.T("打開連結"), Sheet.Kind.Secondary, compact: true, click: () => OpenUrl(url));
