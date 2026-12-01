@@ -31,12 +31,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
 
-## 雲端紀錄開放前要修的（5.5.3 發布前的 code review，2026-12-01）
-
-雲端紀錄（R144）的程式在 5.5.3 裡，但要伺服器回報有開這個模組才會出現，目前沒有任何正式的伺服器開著。下面是讀程式推出來的，還沒實際重現；開放（公司伺服器打開模組、拾音雲端上線）之前要逐項確認、修掉。
-
-- [ ] **CRV7 `MeetingPackage.apply` 不是一個交易**（design §117.3 寫的是同一個交易）：套用到一半結束 app、複製文件失敗時，下一輪會判成兩邊都改過的假衝突；也沒有做「編輯器開著時先不套用」。
-
 ## 發布後
 
 - [ ] **回覆 GitHub #31**（smilehappy126）：詞彙表的群組（R126）、轉錄時先放有關的詞（R124）都做好了，說是哪一版。

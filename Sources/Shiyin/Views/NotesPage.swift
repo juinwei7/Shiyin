@@ -19,6 +19,7 @@ struct NotesPage: View {
         if let current = editing {
             NotesEditor(notes: Binding(draft: $editing, fallback: current)) { finish($0) }
                 .onDisappear { finish(true, automatically: true) }   // 切到別的分頁、別場會議：自動存，不丟掉打的字
+                .holdsCloudUpdates(detail.meeting.id!, while: true)   // 編輯中別台的版本先不套用（design §117.3）
         } else if let notes = detail.notes, !notes.isEmpty, notesView == "mindMap" {
             mindMapPage(notes)
         } else if let notes = detail.notes, !notes.isEmpty, notesView == "people" {

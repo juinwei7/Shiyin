@@ -169,6 +169,23 @@ struct CloudSyncStatus: View {
     }
 }
 
+/// 編輯器開著時，別台的版本先不套用（design §117.3）：開著的時候登記、關掉或畫面消失時取消
+private struct CloudEditingHold: ViewModifier {
+    let meetingId: Int64
+    let active: Bool
+    @State private var token = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: active, initial: true) { _, on in CloudRecords.shared.setEditing(token, on ? meetingId : nil) }
+            .onDisappear { CloudRecords.shared.setEditing(token, nil) }
+    }
+}
+
+extension View {
+    func holdsCloudUpdates(_ meetingId: Int64, while active: Bool) -> some View { modifier(CloudEditingHold(meetingId: meetingId, active: active)) }
+}
+
 /// 會議頁第二列的雲朵（design §117.5）：已同步、等著上傳、衝突；點了是這場的雲端動作（同「⋯」的那兩項）
 struct CloudMeetingBadge: View {
     @Environment(AppModel.self) private var model

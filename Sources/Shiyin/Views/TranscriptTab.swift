@@ -241,6 +241,8 @@ struct TranscriptTab: View {
         .sheet(isPresented: $showReplace) {
             ReplaceSheet(initialFind: query)
         }
+        // 正在改一段時別台的版本先不套用（design §117.3）
+        .holdsCloudUpdates(detail.meeting.id!, while: editingId != nil)
         // 合併、改說話者後篩選的那位不見了：回到所有說話者
         .onChange(of: detail.speakers.keys.sorted()) { _, keys in
             if let speakerFilter, !keys.contains(speakerFilter) { self.speakerFilter = nil }

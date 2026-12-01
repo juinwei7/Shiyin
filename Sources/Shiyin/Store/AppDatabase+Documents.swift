@@ -82,6 +82,16 @@ extension AppDatabase {
         return document
     }
 
+    /// 只刪資料庫裡的那一列（連搜尋索引），原始檔由呼叫的人在交易成功之後刪（雲端紀錄的套用，design §117.3）
+    func deleteDocumentRow(_ id: Int64) throws -> MeetingDocument? {
+        try pool.write { db -> MeetingDocument? in
+            guard let document = try MeetingDocument.fetchOne(db, key: id) else { return nil }
+            _ = try MeetingDocument.deleteOne(db, key: id)
+            try db.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [Self.screenRowidBase + id])
+            return document
+        }
+    }
+
     /// 原始檔放在 documents/<id>/ 底下，整個資料夾刪掉。標準答案的暫存資料庫不碰檔案（documentsRoot 是 nil）
     func removeDocumentFile(_ file: String) {
         guard let documentsRoot, let folder = file.split(separator: "/").first, Int64(folder) != nil else { return }

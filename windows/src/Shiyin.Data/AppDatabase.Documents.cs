@@ -32,6 +32,14 @@ public sealed partial class AppDatabase
         return document;
     });
 
+    /// <summary>只刪資料庫裡的那一列，原始檔由呼叫的人在交易成功之後刪（雲端紀錄的套用，M§117.3）</summary>
+    public MeetingDocument? DeleteDocumentRow(long id) => Write(db =>
+    {
+        var row = db.Query("SELECT * FROM documents WHERE id = ?", id).Select(ToDocument).FirstOrDefault();
+        if (row is not null) db.Execute("DELETE FROM documents WHERE id = ?", id);
+        return row;
+    });
+
     /// <summary>刪掉一份文件，連同原始檔；回傳刪掉的那筆</summary>
     public MeetingDocument? DeleteDocument(long id)
     {

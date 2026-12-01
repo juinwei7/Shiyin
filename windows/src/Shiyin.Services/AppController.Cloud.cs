@@ -19,11 +19,12 @@ public sealed partial class AppController
     public void ExportCloudContent(long id, string destination) =>
         MeetingPackage.Export(Bundle(id), destination, Paths, appVersion, includeAudio: false);
 
-    /// <summary>別台新增的那場：匯入成新的一場</summary>
-    public Meeting ImportCloudContent(string file, long? folder) => MeetingPackage.Import(file, Db, Paths, folder, folderFromPackage: false);
+    /// <summary>別台新增的那場：匯入成新的一場；inTransaction 在同一個交易的最後叫（記資料夾、垃圾桶、雲端的版本）</summary>
+    public Meeting ImportCloudContent(string file, long? folder, Action<long>? inTransaction = null) =>
+        MeetingPackage.Import(file, Db, Paths, folder, folderFromPackage: false, inTransaction: inTransaction);
 
-    /// <summary>別台改過的那場：套用到這台的（錄音另外下載）</summary>
-    public void ApplyCloudContent(string file, long id) => MeetingPackage.Apply(file, id, Db, Paths);
+    /// <summary>別台改過的那場：套用到這台的（錄音另外下載）；also 在同一個交易的最後叫</summary>
+    public void ApplyCloudContent(string file, long id, Action? also = null) => MeetingPackage.Apply(file, id, Db, Paths, also);
 
     /// <summary>別台刪掉的那場：這台也永久刪除（不用再通知雲端）</summary>
     public void DeleteFromCloudSync(long id, string account, string cloudId)

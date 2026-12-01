@@ -149,6 +149,43 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(target)?.revision, 2)
     }
 
+    @MainActor func testApplyIsOneTransaction() throws {
+        let db = try makeDatabase()
+        let source = try insertMeeting(db, title: "來源")
+        var meeting = try XCTUnwrap(db.meeting(source))
+        meeting.title = "別台的標題"
+        try db.updateMeeting(meeting)
+        try db.saveTranscript(source, segments: [Segment(meetingId: source, seq: 0, start: 0, end: 2, text: "別台的第一句", lowConfidence: false, kind: "final")],
+                              duration: 2, speakerCount: 1)
+        let bundle = ExportBundle(meeting: try XCTUnwrap(db.meeting(source)), segments: try db.segments(source),
+                                  speakers: [:], bookmarks: [], notes: nil)
+        let file = Self.home.appendingPathComponent("content-\(UUID().uuidString).shiyin")
+        try MeetingPackage.export(bundle, to: file, includeAudio: false)
+
+        let target = try insertMeeting(db, title: "這台的")
+        try db.saveTranscript(target, segments: [Segment(meetingId: target, seq: 0, start: 0, end: 1, text: "這台的", lowConfidence: false, kind: "final")],
+                              duration: 1, speakerCount: 1)
+        try synced(db, target)
+        let before = try db.cloudMeeting(target)
+        let beforeMeeting = try db.meeting(target)
+        // 最後一步（記雲端的版本）失敗：整個退回，不會變成套用一半、被當成這台改過（design §117.3）
+        XCTAssertThrowsError(try MeetingPackage.apply(file, into: target, db: db) { throw CocoaError(.userCancelled) })
+        XCTAssertEqual(try db.meeting(target)?.title, beforeMeeting?.title)
+        XCTAssertEqual(try db.segments(target).map(\.text), ["這台的"])
+        XCTAssertEqual(try db.cloudMeeting(target), before)
+        // 成功：內容和雲端的版本在同一個交易裡
+        try MeetingPackage.apply(file, into: target, db: db) {
+            try db.markCloudSynced(target, account: self.account, cloudId: "x", revision: 3, audioSha: nil, audioLocal: nil)
+        }
+        XCTAssertEqual(try db.meeting(target)?.title, "別台的標題")
+        XCTAssertEqual(try db.segments(target).map(\.text), ["別台的第一句"])
+        XCTAssertEqual(try db.cloudMeeting(target)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(target)?.revision, 3)
+        // 交易外面照常各自一個交易
+        try db.updateUserNotes(target, "之後改的")
+        XCTAssertEqual(try db.cloudMeeting(target)?.dirty, 1)
+    }
+
     func testAudioIsEncodedSmall() async throws {
         // 10 秒、16 kHz 的雙聲道 WAV → AAC：長度一樣、比原本小很多
         let wav = Self.home.appendingPathComponent("tone-\(UUID().uuidString).wav")

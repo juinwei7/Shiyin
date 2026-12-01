@@ -37,6 +37,9 @@ final class CloudRecords {
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var failures: [Int64: Int] = [:]
     @ObservationIgnored private var remoteFailures: [String: Int] = [:]
+    /// 開著的編輯器（token → 會議 id）、因為編輯中先不套用的會議
+    @ObservationIgnored private var editors: [UUID: Int64] = [:]
+    @ObservationIgnored private var held: Set<Int64> = []
     @ObservationIgnored private weak var model: AppModel?
 
     nonisolated static let interval: Duration = .seconds(300)
@@ -103,8 +106,6 @@ final class CloudRecords {
     /// all：這台現有的也存上去；否則只存之後建的
     /// 側欄的「重試」：跳過的那幾場再試一次（下載的從頭拉變更）
     func retrySkipped() {
-        guard let account, let model else { return }
-        if !skippedRemote.isEmpty { try? model.db.setCloudCursor(account, "0") }
         (skipped, skippedRemote, failures, remoteFailures) = ([], [], [:], [:])
         Task { await sync() }
     }
@@ -313,6 +314,11 @@ final class CloudRecords {
         struct Reply: Decodable { var revision: Int; var folders: [FolderJSON] }
         let reply = try JSONDecoder().decode(Reply.self, from: data)
         guard let state = try db.cloudState(account), reply.revision != state.foldersRevision else { return }
+        if reply.revision == 0 {
+            // 雲端的資料夾整份沒了（別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的資料夾留著，不是別台刪掉了；接著重新傳上去
+            try db.setCloudFolders(account, revision: 0, synced: "")
+            return
+        }
         let previous = Set(((try? JSONDecoder().decode([FolderJSON].self, from: Data((state.foldersSynced ?? "[]").utf8))) ?? []).map(\.id))
         let remote = Set(reply.folders.map(\.id))
         for folder in reply.folders {
@@ -373,15 +379,19 @@ final class CloudRecords {
     private func pull(_ account: String, model: AppModel) async throws {
         let db = model.db
         var cursor = try db.cloudState(account)?.cursor ?? "0"
+        // 有沒套用的那筆（跳過的、編輯中先不套用的）之後 cursor 就不往前存：下一輪、重開拾音時重列，套用過的看版本略過，
+        // 不會把那一場忘掉（design §117.3）
+        var persist = true
         while true {
             let (data, response) = try await server.call("GET", "api/v1/records/changes?since=\(cursor)", expireOnForbidden: false)
             guard response.statusCode == 200, let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let next = reply["cursor"] as? String else { throw EnterpriseServer.failure(data, response) }
             let records = (reply["records"] as? [Any] ?? []).compactMap(RemoteRecord.init)
-            for (index, record) in records.enumerated() where !skippedRemote.contains(record.id) {
+            for (index, record) in records.enumerated() {
+                if skippedRemote.contains(record.id) { persist = false; continue }
                 phase = .syncing(done: index, total: records.count)
                 do {
-                    try await apply(record, account: account, model: model)
+                    if try await !apply(record, account: account, model: model) { persist = false }
                     remoteFailures[record.id] = nil
                 } catch let error where error is EnterpriseServer.Failure || error is URLError || error is CancellationError {
                     throw error   // 連線、伺服器的問題：整輪停下來，cursor 不前進
@@ -390,22 +400,23 @@ final class CloudRecords {
                     remoteFailures[record.id, default: 0] += 1
                     guard remoteFailures[record.id]! >= 3 else { throw error }
                     skippedRemote.insert(record.id)
+                    persist = false
                     log.error("cloud pull skipped a record: \(error.logSummary, privacy: .public)")
                 }
             }
-            try db.setCloudCursor(account, next)
+            if persist { try db.setCloudCursor(account, next) }
             cursor = next
             if (reply["more"] as? Bool) != true { break }
         }
     }
 
-    /// 一筆別台的變更（design §117.3 的 1）
-    private func apply(_ record: RemoteRecord, account: String, model: AppModel) async throws {
+    /// 一筆別台的變更（design §117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著），之後再來
+    private func apply(_ record: RemoteRecord, account: String, model: AppModel) async throws -> Bool {
         let db = model.db
         let local = try db.meetingId(cloudId: record.id, account: account)
         let cloud = try local.flatMap { try db.cloudMeeting($0) }
         if record.deleted {
-            guard let local, let cloud else { return }
+            guard let local, let cloud else { return true }
             if record.purged {
                 // 雲端整個清掉了：這台的會議留著，同「不再同步這場」（之後不會自動存上去）
                 try db.excludeFromCloud(local)
@@ -417,33 +428,66 @@ final class CloudRecords {
             } else {
                 try db.setCloudConflict(local, remoteRevision: -1)
             }
-            return
+            return true
         }
-        if let cloud, let revision = cloud.revision, revision >= record.revision { return }   // 自己傳上去的、已經套用過的
+        if let cloud, let revision = cloud.revision, revision >= record.revision { return true }   // 自己傳上去的、已經套用過的
         if let local, let cloud, cloud.dirty != 0 || cloud.conflict != nil {
             // 兩邊都改了：等使用者選（design §117.4）
             if cloud.conflict != record.revision { try db.setCloudConflict(local, remoteRevision: record.revision) }
-            return
+            return true
+        }
+        // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；關掉後（setEditing）再同步一次
+        if let local, isEditing(local, model: model) {
+            held.insert(local)
+            return false
         }
         let file = try await download("api/v1/records/\(record.id)/content", revision: record.revision)
         defer { try? FileManager.default.removeItem(at: file) }
         let folder = try (record.meta["folderId"] as? String).flatMap { try db.folderId(cloudId: $0) }
-        let id: Int64
-        if let local {
-            try await Task.detached { try MeetingPackage.apply(file, into: local, db: db) }.value
-            try db.setFolderForSync(local, folderId: folder)
-            id = local
-        } else {
-            let meeting = try await Task.detached { try MeetingPackage.importPackage(file, db: db, folder: folder, folderFromPackage: false) }.value
-            id = meeting.id!
-            try db.setFolderForSync(id, folderId: folder)
-        }
-        try db.setTrashedForSync(id, deletedAt: record.meta["trashedAt"] as? String)
+        let trashedAt = record.meta["trashedAt"] as? String
         // 錄音：雲端換了（或這台還沒有）就排著下載
         let audioLocal: String? = record.audioSha == nil ? nil : (record.audioSha == cloud?.audioSha ? cloud?.audioLocal : AppDatabase.cloudAudioPending)
-        try db.markCloudSynced(id, account: account, cloudId: record.id, revision: record.revision, audioSha: record.audioSha, audioLocal: audioLocal)
+        // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（design §117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
+        // 不會留下套用一半、被當成這台改過的假衝突
+        let (cloudId, revision, audioSha) = (record.id, record.revision, record.audioSha)
+        let id: Int64
+        if let local {
+            try await Task.detached {
+                try MeetingPackage.apply(file, into: local, db: db) {
+                    try db.setFolderForSync(local, folderId: folder)
+                    try db.setTrashedForSync(local, deletedAt: trashedAt)
+                    try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
+                }
+            }.value
+            id = local
+        } else {
+            id = try await Task.detached {
+                try MeetingPackage.importPackage(file, db: db, folder: folder, folderFromPackage: false) { id in
+                    try db.setFolderForSync(id, folderId: folder)
+                    try db.setTrashedForSync(id, deletedAt: trashedAt)
+                    try db.markCloudSynced(id, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
+                }
+            }.value.id!
+        }
         model.reload()
         if model.selection == id { model.reloadDetail() }
+        return true
+    }
+
+    // MARK: 編輯器開著的那場先不套用（design §117.3）
+
+    /// 會議紀錄的編輯、逐字稿改一段開著（id 有值）、關掉（nil）。關掉時有先不套用的就馬上同步一次
+    func setEditing(_ token: UUID, _ id: Int64?) {
+        let before = editors[token]
+        editors[token] = id
+        guard let before, before != id, held.contains(before), let model, !isEditing(before, model: model) else { return }
+        held.remove(before)
+        Task { await sync() }
+    }
+
+    /// 編輯會議的畫面開著、正在套用編輯，或會議紀錄、逐字稿的編輯器開著
+    private func isEditing(_ id: Int64, model: AppModel) -> Bool {
+        editors.values.contains(id) || model.editingMeeting == id || model.applyingEdit == id
     }
 
     // MARK: 推

@@ -4274,9 +4274,12 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
   1. 拉變更：`changes?since=cursor` 直到 `more` 是 false。每一筆：本機沒有 → 新增一場（先只有資訊，`content` 背景下載、套用）；本機有、沒改過（`cloud_dirty = 0`）、伺服器的版本比較新 → 下載、套用；本機也改過 → 衝突（§117.4）；`deleted` → 本機沒改過就永久刪除，改過就變成衝突。`trashedAt` 不一樣 → 移到垃圾桶或還原。存好 `cursor`。
   2. 推變更：`cloud_dirty = 1`、不在錄音、沒有排隊或執行中的轉錄、整理的會議，照最近改的先：打包內容（`Package.export` 不帶錄音、到暫存檔）、這台的錄音檔（大小:修改時間）跟 `cloud_audio_local` 不同時轉 AAC（`CloudAudio.encode`：AVAssetReader＋AVAssetWriter，錄音是 16 kHz、每聲道 32 kbps，單聲道一小時約 14 MB、雙聲道約 29 MB；編碼器不收時降一級，都不行用 `AVAssetExportPresetAppleM4A`），一樣就 `"keep"`；這台沒有錄音（被資料保留刪了）也 `"keep"`→ `PUT` → 照回的 `uploads` 傳 → 新的 `revision` 記下來、`cloud_dirty = 0`。
   3. 資料夾：本機的資料夾有變就 `PUT folders`。
-- 套用下載的版本：新的 `MeetingPackage.apply(_:into:db:)`：在同一個交易裡換掉那場的資訊、段落、說話者、筆記、重點、文件，保留這台才有的東西（說話者連到的認識的人、聲紋、播放位置）；錄音另外下載好才換檔。正在看的那場被更新時，頁面重新讀、捲動位置不動；正在編輯（編輯器開著）時先不套用，關掉後再套。
+- 套用下載的版本：新的 `MeetingPackage.apply(_:into:db:also:)`：在同一個交易裡換掉那場的資訊、段落、說話者、筆記、重點、文件，保留這台才有的東西（說話者連到的認識的人、聲紋、播放位置）；錄音另外下載好才換檔。正在看的那場被更新時，頁面重新讀、捲動位置不動；正在編輯（編輯器開著）時先不套用，關掉後再套。
+  - 交易：`AppDatabase.transaction { }`（`pool` 包了一層：交易裡同一條執行緒的 `pool.read`、`pool.write` 都併進那一個交易，原本的方法不用改）。套用和新增（`importPackage(…, inTransaction:)`）連同資料夾、垃圾桶、雲端的版本（`also`）寫在同一個交易裡：中途失敗、app 被結束都是整個沒做，下一輪重來，不會留下套用一半、被當成這台改過的假衝突。文件的原始檔在交易裡複製（退回時清掉）、舊的等交易成功才刪（`deleteDocumentRow`；`documents` 的 id 是 AUTOINCREMENT，新的不會用到舊的 id；退回的交易會讓 id 重發，`DocumentStore.save` 先清掉那個位置）。
+  - 編輯器開著：會議紀錄的編輯器、逐字稿改一段（`holdsCloudUpdates(_:while:)` 登記）、編輯會議的畫面、正在套用編輯的那場先不套用（這一筆之後 cursor 不往前存），關掉時有先不套用的就馬上同步一次。
+  - 拉下來的某一筆沒套用（跳過、編輯中）之後 cursor 就不往前存：下一輪、重開拾音時重列，套用過的看版本略過，不會把那一場忘掉。
 - 錄音：新電腦先只下載內容；錄音在背景一場一場下載（最近的先），使用者打開那場時插到最前面；下載完存成這台的錄音檔（`audio/` 下，m4a，播放、重新轉錄照常）。
-- 別台整個清掉（伺服器的 deleted 帶 `purged`：在別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的那場留著，同「不再同步這場」（`excludeFromCloud`），不是「別台永久刪掉了」。
+- 別台整個清掉（伺服器的 deleted 帶 `purged`：在別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的那場留著，同「不再同步這場」（`excludeFromCloud`），不是「別台永久刪掉了」。雲端的資料夾清單也一起沒了（`folders` 的 revision 回到 0）：這台的資料夾留著、會議不移出來，重新傳上去（原本會把這台的資料夾刪掉，會議被移出資料夾、算成改過，接著收到刪除就變成衝突）。
 - 新增別台的那場時不照封包裡的資料夾名字建資料夾（`importPackage(folderFromPackage: false)`），用 `meta.folderId` 對到的資料夾：資料夾改名後封包裡還是舊名字。
 - 開關、這個帳號每場的同步狀態、場數記在記憶體（`refreshCounts()` 讀一次，跟原本一樣就不加 `tick`）：畫面重算時 `enabled`、`status(id)` 不查資料庫（§118.3）；`changed()`（每次 `reload()`）重讀一次。
 - `changed()` 等 30 秒後另外開一個 Task 跑同步：套用別台的變更時 `reload()` 又會叫 `changed()`，只能取消等待，不能中斷正在跑的這一輪。

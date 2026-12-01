@@ -19,6 +19,9 @@ public sealed class NotesTabs
     readonly MainWindow window;
     readonly ReviewDraft draft;
     NotesEditor? editor;
+
+    /// <summary>會議紀錄的編輯器、某一條正在改（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
+    public bool Editing => editor is not null || editingItem is not null;
     readonly TextBox userNotes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     readonly UserNotesBox notesBox;
     /// <summary>心智圖的縮放（R91、design-windows §11.24）：整頁重畫時留著；mindMapMeeting 是哪一場的</summary>

@@ -112,6 +112,7 @@ public sealed partial class EnterpriseTests
                     return true;
                 case ("DELETE", "") when query["confirm"] == "all":
                     lock (StoredRecords) foreach (var r in StoredRecords.Values.Where(r => !r.Deleted)) (r.Deleted, r.Purged, r.Revision, r.Seq) = (true, true, r.Revision + 1, ++recordSeq);
+                    (FoldersRevision, RecordFolders) = (0, []);   // 同伺服器：資料夾的清單也一起刪
                     await Json(c, 200, new JsonObject { ["ok"] = true });
                     return true;
                 case ("DELETE", var id):
@@ -453,6 +454,9 @@ public sealed partial class EnterpriseTests
         var kept = b.Db.MeetingRows(trash: false).Single();
         Assert.Equal("週會", kept.Meeting.Title);
         Assert.Equal("", b.Db.CloudMeetingOf(kept.Id)!.Account);
+        // 雲端的資料夾清單也沒了：B 的資料夾留著、會議還在裡面（不是別台刪掉了資料夾）
+        Assert.Equal(["專案 B"], b.Db.CloudFolders().Select(f => f.Name));
+        Assert.NotNull(b.Db.Meeting(kept.Id)!.FolderId);
         Assert.Equal((0, 0, 0), b.Cloud.Counts);
         Assert.False(a.Cloud.Enabled);
         Assert.Equal(2, a.Db.MeetingRows(trash: false).Count);
@@ -480,5 +484,66 @@ public sealed partial class EnterpriseTests
         b.Controller.ApplyCloudContent(file, copy);
         Assert.Single(b.Db.Screens(copy));
         Assert.True(File.Exists(b.Paths.DocumentPath(b.Db.Screens(copy).Single())));
+    }
+
+    [Fact]
+    public async Task CloudApplyIsOneTransactionAndWaitsForTheEditor()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        var id = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        var doc = a.Db.AddDocument(id, "報價單.txt", DocumentKind.Text, ["報價"], false);
+        Directory.CreateDirectory(Path.GetDirectoryName(a.Paths.DocumentPath(doc))!);
+        File.WriteAllText(a.Paths.DocumentPath(doc), "報價");
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        b.Cloud.Enable(all: true);
+        await b.Cloud.Sync();
+        var copy = b.Db.MeetingRows(trash: false).Single().Id;
+        var before = b.Db.CloudMeetingOf(copy)!;
+        var oldDoc = b.Paths.DocumentPath(b.Db.Documents(copy).Single());
+
+        // 套用到一半失敗（最後記雲端版本時丟例外）：會議、文件、同步狀態都是套用前的樣子，新複製的文件原始檔清掉，舊的還在
+        a.Controller.UpdateInfo(id, "週會（A 改的）", "2026-12-01", "");
+        await a.Cloud.Sync();
+        var file = Path.Combine(home.Path, "content.shiyin");
+        a.Controller.ExportCloudContent(id, file);
+        Assert.Throws<InvalidOperationException>(() => b.Controller.ApplyCloudContent(file, copy, () => throw new InvalidOperationException()));
+        Assert.Equal("週會", b.Db.Meeting(copy)!.Title);
+        Assert.Equal(before, b.Db.CloudMeetingOf(copy));
+        Assert.Single(b.Db.Documents(copy));
+        Assert.True(File.Exists(oldDoc));
+        Assert.Single(Directory.GetDirectories(b.Paths.Documents));
+
+        // 編輯器開著：先不套用、cursor 不往前；關掉之後下一輪套上
+        var editing = true;
+        b.Cloud.Editing = meeting => editing && meeting == copy;
+        var cursor = b.Db.CloudStateOf(b.Cloud.Account!)!.Cursor;
+        await b.Cloud.Sync();
+        Assert.Equal("週會", b.Db.Meeting(copy)!.Title);
+        Assert.Equal(cursor, b.Db.CloudStateOf(b.Cloud.Account!)!.Cursor);
+        editing = false;
+        await b.Cloud.Sync();
+        Assert.Equal("週會（A 改的）", b.Db.Meeting(copy)!.Title);
+        Assert.Equal(0, b.Db.CloudMeetingOf(copy)!.Dirty);
+        Assert.Single(b.Db.Documents(copy));
+        Assert.False(File.Exists(oldDoc));   // 舊文件的檔等交易成功才刪
+
+        // 跳過的那筆 cursor 不往前：雲端修好之後，重開拾音（新的 CloudRecords）還會再試
+        var broken = fake.StoredRecords.Values.Single();
+        var good = broken.Content;
+        a.Controller.UpdateInfo(id, "週會（第二版）", "2026-12-01", "");
+        await a.Cloud.Sync();
+        broken.Content = "not a zip"u8.ToArray();
+        for (var i = 0; i < 3; i++) await b.Cloud.Sync();
+        Assert.Single(b.Cloud.SkippedRemote);
+        broken.Content = good;
+        a.Controller.UpdateInfo(id, "週會（第三版）", "2026-12-01", "");
+        await a.Cloud.Sync();
+        var reopened = new CloudRecords(b.Controller, server, new CopyCompressor());
+        await reopened.Sync();
+        Assert.Equal("週會（第三版）", b.Db.Meeting(copy)!.Title);
     }
 }
