@@ -125,7 +125,7 @@ public static class CloudRecordsUi
         if (!cloud.Enabled) return null;
         FrameworkElement Row(string text, string action, Action perform)
         {
-            var label = Ui.Row(8, new FontIcon { Glyph = "", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(text, 13, color: Ui.Secondary, maxLines: 1));
+            var label = Ui.Row(8, new FontIcon { Glyph = "\uE753", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(text, 13, color: Ui.Secondary, maxLines: 1));
             var link = Ui.Link(action, perform);
             label.VerticalAlignment = link.VerticalAlignment = VerticalAlignment.Center;
             return Ui.Bar(label, null, link);
@@ -149,9 +149,9 @@ public static class CloudRecordsUi
     public static FrameworkElement? Badge(MainWindow window, AppHost host, long id)
     {
         if (host.Cloud.Status(id) is not { } cloud || !(cloud.Synced || cloud.Dirty != 0)) return null;
-        var (glyph, help) = cloud.Conflict is not null ? ("", L.T("這場在另一台裝置也改過，還沒決定用哪一份"))
-            : cloud.Dirty != 0 || cloud.Revision is null ? ("", L.T("等著存到雲端"))
-            : ("", L.T("已存到雲端"));
+        var (glyph, help) = cloud.Conflict is not null ? ("\uE7BA", L.T("這場在另一台裝置也改過，還沒決定用哪一份"))
+            : cloud.Dirty != 0 || cloud.Revision is null ? ("\uE898", L.T("等著存到雲端"))
+            : ("\uE753", L.T("已存到雲端"));
         var menu = new MenuFlyout();
         foreach (var item in MenuItems(window, host, id)) menu.Items.Add(item);
         var button = Ui.Borderless(new DropDownButton { Content = new FontIcon { Glyph = glyph, FontSize = 14 }, Flyout = menu }, Ui.Secondary);
@@ -165,7 +165,7 @@ public static class CloudRecordsUi
     {
         if (host.Cloud.Status(id) is not { Conflict: { } remote }) return null;
         void Resolve(CloudRecords.Resolution resolution) => _ = Task.Run(() => host.Cloud.Resolve(id, resolution));
-        var text = Ui.Row(8, new FontIcon { Glyph = "", FontSize = 14 },
+        var text = Ui.Row(8, new FontIcon { Glyph = "\uE7BA", FontSize = 14 },
             Ui.Text(remote < 0 ? L.T("另一台裝置刪掉了這場，你在這台改過。") : L.T("這場在另一台裝置也改過，要用哪一份？"), 13));
         var buttons = remote < 0
             ? Ui.Row(8, Ui.Button(L.T("刪掉"), () => Resolve(CloudRecords.Resolution.UseRemote)), Ui.Button(L.T("留著（重新存上去）"), () => Resolve(CloudRecords.Resolution.KeepLocal)))
@@ -181,10 +181,11 @@ public static class CloudRecordsUi
     public static List<MenuFlyoutItem> MenuItems(MainWindow window, AppHost host, long id)
     {
         var cloud = host.Cloud;
-        if (!cloud.Enabled || cloud.Status(id) is not { } status) return [];
-        if (status.Synced || status.Dirty != 0 && !string.IsNullOrEmpty(status.Account))
-            return [Ui.Item(L.T("不再同步這場…"), () => _ = ConfirmExclude(window, host, id), glyph: "")];
-        return [Ui.Item(L.T("存到雲端"), () => cloud.Add(id), glyph: "")];
+        if (!cloud.Enabled || cloud.Account is not { } account || host.Db.CloudMeetingOf(id) is not { } status || host.Controller.IsRecordingMeeting(id)) return [];
+        if (status.Account == account && (status.Synced || status.Dirty != 0))
+            return [Ui.Item(L.T("不再同步這場…"), () => _ = ConfirmExclude(window, host, id), glyph: "\uE8D8")];
+        // 不在這個帳號的雲端上：還沒決定的（只存之後的）、不再同步的、別的帳號的
+        return [Ui.Item(L.T("存到雲端"), () => cloud.Add(id), glyph: "\uE898")];
     }
 
     static async Task ConfirmExclude(MainWindow window, AppHost host, long id)

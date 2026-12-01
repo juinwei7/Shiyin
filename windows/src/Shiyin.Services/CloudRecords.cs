@@ -180,6 +180,8 @@ public sealed class CloudRecords
     public void Add(long id)
     {
         if (Account is not { } account) return;
+        // 之前存在別的帳號（別台伺服器）的：那邊的雲端 id、版本在這裡用不上，當成新的一場
+        if (Db.CloudMeetingOf(id)?.Account is { Length: > 0 } other && other != account) Db.NewCloudIdentity(id);
         Db.AddToCloud(id, account);
         Changed();
         RefreshCounts();

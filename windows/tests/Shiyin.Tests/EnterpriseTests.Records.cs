@@ -401,5 +401,15 @@ public sealed partial class EnterpriseTests
         await b.Cloud.Sync();
         Assert.Equal(["A 的標題（這台電腦的版本）"], b.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
         Assert.Equal((1, 0, 0), b.Cloud.Counts);
+
+        // 之前存在別台伺服器的那場「存到雲端」：那邊的 id、版本用不上，當成新的一場傳上去
+        var other = b.Db.InsertMeeting(new Meeting { Title = "別台伺服器的", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        b.Db.MarkCloudSynced(other, "https://other.example.com x@example.com", "old-id", 9, null, null);
+        b.Cloud.Add(other);
+        await b.Cloud.Sync();
+        var moved = b.Db.CloudMeetingOf(other)!;
+        Assert.Equal((b.Cloud.Account, 1, 0), (moved.Account, moved.Revision, moved.Dirty));
+        Assert.NotEqual("old-id", moved.CloudId);
+        Assert.Contains(fake.StoredRecords.Values, r => r.Meta["title"]?.GetValue<string>() == "別台伺服器的");
     }
 }
