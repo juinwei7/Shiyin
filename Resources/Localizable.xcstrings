@@ -1249,6 +1249,23 @@
         }
       }
     },
+    "%lld 場沒辦法同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场没办法同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld couldn't sync"
+          }
+        }
+      }
+    },
     "%lld 場等著上傳": {
       "extractionState": "manual",
       "localizations": {

@@ -122,7 +122,9 @@ enum MeetingPackage {
         var documents: [DocumentJSON]
     }
 
-    static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil) throws -> Meeting {
+    /// folderFromPackage：false 時不照封包裡的資料夾名字建資料夾（雲端紀錄用雲端的資料夾 id，名字可能是改名前的，design §117.3）
+    static func importPackage(_ url: URL, db: AppDatabase, folder: Int64? = nil, shared: (from: String, id: String)? = nil,
+                              folderFromPackage: Bool = true) throws -> Meeting {
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let dir = try Paths.makeTempDirectory()
@@ -136,7 +138,8 @@ enum MeetingPackage {
             title: info.title, titleLocked: info.titleLocked, meetingDate: info.meetingDate, participants: info.participants,
             sourceFilename: info.sourceFilename, durationSeconds: info.durationSeconds, notesBy: info.notesBy,
             templateId: info.templateId, userNotes: info.userNotes, source: "package", channels: info.channels,
-            folderId: try info.folder.flatMap { $0.isEmpty ? nil : $0 }.map { try db.createFolder($0) } ?? folder, language: info.language ?? "zh",
+            folderId: try info.folder.flatMap { $0.isEmpty || !folderFromPackage ? nil : $0 }.map { try db.createFolder($0) } ?? folder,
+            language: info.language ?? "zh",
             sharedFrom: shared?.from, sharedId: shared?.id),
             audioExtension: audioExt)
         do {

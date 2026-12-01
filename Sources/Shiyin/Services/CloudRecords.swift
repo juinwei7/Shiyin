@@ -25,8 +25,9 @@ final class CloudRecords {
     private(set) var counts = Counts()
     private(set) var usage: Usage?
     private(set) var lastSynced: Date?
-    /// 一直失敗、跳過的會議（側欄列出來）
+    /// 一直失敗、跳過的會議（側欄列出來）：上傳的是這台的 id，下載的是雲端的 id
     private(set) var skipped: Set<Int64> = []
+    private(set) var skippedRemote: Set<String> = []
     /// 每次同步、改了狀態就加一：畫面讀它，每場的雲朵跟著更新
     private(set) var tick = 0
 
@@ -35,6 +36,7 @@ final class CloudRecords {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var failures: [Int64: Int] = [:]
+    @ObservationIgnored private var remoteFailures: [String: Int] = [:]
     @ObservationIgnored private weak var model: AppModel?
 
     nonisolated static let interval: Duration = .seconds(300)
@@ -86,17 +88,26 @@ final class CloudRecords {
         soon = Task { [weak self] in
             try? await Task.sleep(for: Self.debounce)
             guard !Task.isCancelled else { return }
-            await self?.sync()
+            // 同步另外開一個 Task：套用別台的變更時 reload() 又會叫 changed()、取消 soon，只能取消等待，不能中斷正在跑的這一輪
+            Task { await self?.sync() }
         }
     }
 
     // MARK: 開關（R144.1、R144.8）
 
     /// all：這台現有的也存上去；否則只存之後建的
+    /// 側欄的「重試」：跳過的那幾場再試一次（下載的從頭拉變更）
+    func retrySkipped() {
+        guard let account, let model else { return }
+        if !skippedRemote.isEmpty { try? model.db.setCloudCursor(account, "0") }
+        (skipped, skippedRemote, failures, remoteFailures) = ([], [], [:], [:])
+        Task { await sync() }
+    }
+
     func enable(all: Bool) {
         guard let account, let model else { return }
         try? model.db.enableCloud(account, since: all ? nil : Clock.now())
-        skipped = []
+        (skipped, skippedRemote, failures, remoteFailures) = ([], [], [:], [:])
         refreshCounts()
         Task { await sync() }
     }
@@ -330,6 +341,8 @@ final class CloudRecords {
         var deleted: Bool
         var meta: [String: Any]
         var audioSha: String?
+        /// 整個清掉的（別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的留著，只停止同步
+        var purged: Bool
 
         init?(_ value: Any?) {
             guard let o = value as? [String: Any], let id = o["id"] as? String, let revision = o["revision"] as? Int else { return nil }
@@ -338,6 +351,7 @@ final class CloudRecords {
             deleted = o["deleted"] as? Bool ?? false
             meta = o["meta"] as? [String: Any] ?? [:]
             audioSha = (o["audio"] as? [String: Any])?["sha256"] as? String
+            purged = o["purged"] as? Bool ?? false
         }
     }
 
@@ -349,9 +363,20 @@ final class CloudRecords {
             guard response.statusCode == 200, let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let next = reply["cursor"] as? String else { throw EnterpriseServer.failure(data, response) }
             let records = (reply["records"] as? [Any] ?? []).compactMap(RemoteRecord.init)
-            for (index, record) in records.enumerated() {
+            for (index, record) in records.enumerated() where !skippedRemote.contains(record.id) {
                 phase = .syncing(done: index, total: records.count)
-                try await apply(record, account: account, model: model)
+                do {
+                    try await apply(record, account: account, model: model)
+                    remoteFailures[record.id] = nil
+                } catch let error where error is EnterpriseServer.Failure || error is URLError || error is CancellationError {
+                    throw error   // 連線、伺服器的問題：整輪停下來，cursor 不前進
+                } catch {
+                    // 這一筆本身有問題（封包打不開、寫不進資料庫）：三次之後跳過，其他的照樣同步（design §117.3）
+                    remoteFailures[record.id, default: 0] += 1
+                    guard remoteFailures[record.id]! >= 3 else { throw error }
+                    skippedRemote.insert(record.id)
+                    log.error("cloud pull skipped a record: \(error.logSummary, privacy: .public)")
+                }
             }
             try db.setCloudCursor(account, next)
             cursor = next
@@ -366,7 +391,12 @@ final class CloudRecords {
         let cloud = try local.flatMap { try db.cloudMeeting($0) }
         if record.deleted {
             guard let local, let cloud else { return }
-            if cloud.dirty == 0 && cloud.conflict == nil {
+            if record.purged {
+                // 雲端整個清掉了：這台的會議留著，同「不再同步這場」（之後不會自動存上去）
+                try db.excludeFromCloud(local)
+                try db.removeCloudDelete(account, cloudId: record.id)
+                model.reload()
+            } else if cloud.dirty == 0 && cloud.conflict == nil {
                 model.deleteFromCloudSync(local)
                 try db.removeCloudDelete(account, cloudId: record.id)
             } else {
@@ -389,7 +419,7 @@ final class CloudRecords {
             try db.setFolderForSync(local, folderId: folder)
             id = local
         } else {
-            let meeting = try await Task.detached { try MeetingPackage.importPackage(file, db: db, folder: folder) }.value
+            let meeting = try await Task.detached { try MeetingPackage.importPackage(file, db: db, folder: folder, folderFromPackage: false) }.value
             id = meeting.id!
             try db.setFolderForSync(id, folderId: folder)
         }

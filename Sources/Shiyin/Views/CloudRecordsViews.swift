@@ -145,6 +145,10 @@ struct CloudSyncStatus: View {
                         row(icon: "exclamationmark.icloud", text: String(localized: "\(cloud.counts.conflicts) 場有衝突"), action: String(localized: "看看")) {
                             if let first = cloud.conflicted().first { model.selection = first }
                         }
+                    } else if cloud.skipped.count + cloud.skippedRemote.count > 0 {
+                        // 一直失敗、跳過的（封包打不開、錄音轉不了，design §117.3）
+                        row(icon: "exclamationmark.icloud", text: String(localized: "\(cloud.skipped.count + cloud.skippedRemote.count) 場沒辦法同步"),
+                            action: String(localized: "重試")) { cloud.retrySkipped() }
                     }
                 }
             }

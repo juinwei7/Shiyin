@@ -103,6 +103,23 @@
         }
       }
     },
+    "%lld 場沒辦法同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld couldn't sync"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场没办法同步"
+          }
+        }
+      }
+    },
     "%lld 小時前": {
       "extractionState": "manual",
       "localizations": {

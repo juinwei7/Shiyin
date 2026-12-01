@@ -20,7 +20,7 @@ public sealed partial class AppController
         MeetingPackage.Export(Bundle(id), destination, Paths, appVersion, includeAudio: false);
 
     /// <summary>別台新增的那場：匯入成新的一場</summary>
-    public Meeting ImportCloudContent(string file, long? folder) => MeetingPackage.Import(file, Db, Paths, folder);
+    public Meeting ImportCloudContent(string file, long? folder) => MeetingPackage.Import(file, Db, Paths, folder, folderFromPackage: false);
 
     /// <summary>別台改過的那場：套用到這台的（錄音另外下載）</summary>
     public void ApplyCloudContent(string file, long id) => MeetingPackage.Apply(file, id, Db, Paths);
