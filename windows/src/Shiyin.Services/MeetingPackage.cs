@@ -21,13 +21,13 @@ public static class MeetingPackage
 
     /// <summary>
     /// progress：完成的比例（R120、design-windows §11.53）：錄音一段一段放進 zip（每 1 MB），照寫了多少位元組回報；
-    /// 取消時停下來、刪掉寫到一半的檔案（丟 OperationCanceledException）
+    /// 取消時停下來、刪掉寫到一半的檔案（丟 OperationCanceledException）。includeAudio：雲端紀錄的內容封包不帶錄音（錄音另外傳，M§117）
     /// </summary>
     public static void Export(ExportBundle b, string destination, ShiyinPaths paths, string appVersion,
-        IProgress<double>? progress = null, CancellationToken cancel = default)
+        IProgress<double>? progress = null, CancellationToken cancel = default, bool includeAudio = true)
     {
         var m = b.Meeting;
-        string? audioName = paths.HasAudio(m) ? "audio." + Importer.Extension(m.AudioFile) : null;
+        string? audioName = includeAudio && paths.HasAudio(m) ? "audio." + Importer.Extension(m.AudioFile) : null;
         var temp = destination + ".tmp";
         try
         {
@@ -102,10 +102,93 @@ public static class MeetingPackage
     /// </summary>
     public static Meeting Import(string path, AppDatabase db, ShiyinPaths paths, long? folder = null, string? sharedFrom = null, string? sharedId = null)
     {
-        ZipArchive zip;
-        try { zip = ZipFile.OpenRead(path); }
+        using var zip = OpenZip(path);
+        var (info, segments, audio, documents) = Unpack(zip);
+        var meeting = db.InsertMeeting(new Meeting
+        {
+            Title = info.Title, TitleLocked = info.TitleLocked, MeetingDate = info.MeetingDate, Participants = info.Participants,
+            SourceFilename = info.SourceFilename, DurationSeconds = info.DurationSeconds, NotesBy = info.NotesBy,
+            TemplateId = info.TemplateId, UserNotes = info.UserNotes, Source = "package", Channels = info.Channels,
+            FolderId = string.IsNullOrEmpty(info.Folder) ? folder : db.CreateFolder(info.Folder), Language = info.Language ?? "zh",
+            SharedFrom = sharedFrom, SharedId = sharedId,
+        }, audio is null ? null : ImportRules.SafeExtension(audio.Name));
+        var id = meeting.Id!.Value;
+        try
+        {
+            if (audio is not null)
+            {
+                paths.EnsureDirectories();
+                audio.ExtractToFile(paths.AudioPath(meeting), overwrite: true);
+            }
+            db.SaveTranscript(id, segments.Select((s, i) => new Segment
+            {
+                MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence,
+                Speaker = s.Speaker, Kind = "final",
+            }).ToList(), info.DurationSeconds ?? 0, 0);
+            foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
+            foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
+            if (info.Notes is not null) db.SaveNotes(id, info.Notes, info.NotesBy, L.T("匯入"));
+            db.UpdateUserNotes(id, info.UserNotes);
+            foreach (var (doc, entry) in documents)
+                DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths);
+            return db.Meeting(id) ?? meeting;
+        }
+        catch
+        {
+            try { db.DeleteMeeting(id); } catch (Microsoft.Data.Sqlite.SqliteException) { }
+            if (meeting.AudioFile.Length > 0) try { File.Delete(paths.AudioPath(meeting)); } catch (IOException) { }
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// 雲端紀錄（M§117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
+    /// 參考文件換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音、資料夾、垃圾桶由呼叫的人處理（同 Mac 的 MeetingPackage.apply）
+    /// </summary>
+    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths)
+    {
+        using var zip = OpenZip(path);
+        var (info, segments, _, documents) = Unpack(zip);
+        if (db.Meeting(id) is not { } meeting) return;
+        meeting.Title = info.Title;
+        meeting.TitleLocked = info.TitleLocked;
+        meeting.MeetingDate = info.MeetingDate;
+        meeting.Participants = info.Participants;
+        meeting.SourceFilename = info.SourceFilename;
+        meeting.DurationSeconds = info.DurationSeconds;
+        meeting.TemplateId = info.TemplateId;
+        meeting.UserNotes = info.UserNotes;
+        meeting.Channels = info.Channels;
+        meeting.Language = info.Language ?? "zh";
+        db.UpdateMeeting(meeting);
+        // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
+        var speakerCount = Math.Max(info.Speakers.Select(s => s.Idx).DefaultIfEmpty(0).Max(), segments.Select(s => s.Speaker ?? 0).DefaultIfEmpty(0).Max());
+        db.SaveTranscript(id, segments.Select((s, i) => new Segment
+        {
+            MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence, Speaker = s.Speaker, Kind = "final",
+        }).ToList(), info.DurationSeconds ?? 0, speakerCount);
+        foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
+        foreach (var bookmark in db.Bookmarks(id)) db.DeleteBookmark(bookmark.Id!.Value);
+        foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
+        // 會議紀錄一樣就不存（不多一個版本紀錄）
+        if (info.Notes is not null && MeetingNotes.Decode(meeting.Notes)?.JsonString() != info.Notes.JsonString())
+            db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"));
+        // 參考文件：整份換掉
+        foreach (var document in db.Documents(id)) db.DeleteDocument(document.Id!.Value);
+        foreach (var (doc, entry) in documents)
+            DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths);
+    }
+
+    static ZipArchive OpenZip(string path)
+    {
+        try { return ZipFile.OpenRead(path); }
         catch (InvalidDataException) { throw PackageException.Invalid(L.T("壓縮檔讀寫失敗")); }
-        using (zip)
+    }
+
+    /// <summary>讀封包、檢查內容（M§20.10）：manifest、meeting、逐字稿、錄音檔的名字、參考文件都檢查過才回傳</summary>
+    static (PackageJson.MeetingInfo Info, List<PackageJson.SegmentInfo> Segments, ZipArchiveEntry? Audio,
+            List<(PackageJson.DocumentInfo Info, ZipArchiveEntry Entry)> Documents) Unpack(ZipArchive zip)
+    {
         {
             var manifest = Read(zip, "manifest.json") is { } mj ? PackageJson.ReadManifest(mj) : null;
             if (manifest is null) throw PackageException.Invalid(L.T("缺少 manifest.json"));
@@ -137,41 +220,7 @@ public static class MeetingPackage
                 }
             }
 
-            var meeting = db.InsertMeeting(new Meeting
-            {
-                Title = info.Title, TitleLocked = info.TitleLocked, MeetingDate = info.MeetingDate, Participants = info.Participants,
-                SourceFilename = info.SourceFilename, DurationSeconds = info.DurationSeconds, NotesBy = info.NotesBy,
-                TemplateId = info.TemplateId, UserNotes = info.UserNotes, Source = "package", Channels = info.Channels,
-                FolderId = string.IsNullOrEmpty(info.Folder) ? folder : db.CreateFolder(info.Folder), Language = info.Language ?? "zh",
-                SharedFrom = sharedFrom, SharedId = sharedId,
-            }, audio is null ? null : ImportRules.SafeExtension(audio.Name));
-            var id = meeting.Id!.Value;
-            try
-            {
-                if (audio is not null)
-                {
-                    paths.EnsureDirectories();
-                    audio.ExtractToFile(paths.AudioPath(meeting), overwrite: true);
-                }
-                db.SaveTranscript(id, segments.Select((s, i) => new Segment
-                {
-                    MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence,
-                    Speaker = s.Speaker, Kind = "final",
-                }).ToList(), info.DurationSeconds ?? 0, 0);
-                foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
-                foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
-                if (info.Notes is not null) db.SaveNotes(id, info.Notes, info.NotesBy, L.T("匯入"));
-                db.UpdateUserNotes(id, info.UserNotes);
-                foreach (var (doc, entry) in documents)
-                    DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths);
-                return db.Meeting(id) ?? meeting;
-            }
-            catch
-            {
-                try { db.DeleteMeeting(id); } catch (Microsoft.Data.Sqlite.SqliteException) { }
-                if (meeting.AudioFile.Length > 0) try { File.Delete(paths.AudioPath(meeting)); } catch (IOException) { }
-                throw;
-            }
+            return (info, segments, audio, documents);
         }
     }
 

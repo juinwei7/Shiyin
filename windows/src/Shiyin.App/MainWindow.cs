@@ -669,6 +669,8 @@ public sealed partial class MainWindow : Window
         if (host.Controller.ImportingCount > 0)
             footer.Children.Add(Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true },
                 Ui.Text(L.F("正在匯入 %lld 個檔案…", host.Controller.ImportingCount), 13, color: Ui.Secondary)));
+        // 雲端紀錄（R144、M§117.5）：同步中、空間滿了、沒同步成功、有衝突
+        if (CloudRecordsUi.SidebarStatus(this, host) is { } cloud) footer.Children.Add(cloud);
         // 模型下載中（M§7）
         foreach (var model in Enum.GetValues<ModelStore.Model>())
             if (host.Models.StateOf(model) is ModelStore.State.Downloading { Total: > 0 } d)

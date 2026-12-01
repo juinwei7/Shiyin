@@ -86,6 +86,40 @@
         }
       }
     },
+    "%lld 分鐘前": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld min ago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 分钟前"
+          }
+        }
+      }
+    },
+    "%lld 小時前": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld hr ago"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 小时前"
+          }
+        }
+      }
+    },
     "- 企業伺服器：%@（伺服器 %@）": {
       "extractionState": "manual",
       "localizations": {
@@ -800,6 +834,23 @@
         }
       }
     },
+    "不再同步這場失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't stop syncing this meeting"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再同步这场失败"
+          }
+        }
+      }
+    },
     "不支援 %lld 位元": {
       "extractionState": "manual",
       "localizations": {
@@ -1408,6 +1459,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "删除这一条"
+          }
+        }
+      }
+    },
+    "刪除雲端上的紀錄失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't delete the cloud records"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除云端上的记录失败"
           }
         }
       }

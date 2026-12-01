@@ -226,6 +226,8 @@ public sealed class DetailView
             status.Child = StatusBanner();
             top.Children.Add(status);
         }
+        // 雲端紀錄的衝突（M§117.4）：三個選擇
+        if (CloudRecordsUi.ConflictBanner(host, meeting.Id!.Value) is { } conflict) top.Children.Add(conflict);
         // 公司規定的錄音保留（R142.3）：3 天內會被刪時提醒，可以先匯出
         if (!IsTrashed && !IsRecordingThis && host.Paths.HasAudio(meeting)
             && CompanyPolicy.AudioDaysLeft(meeting, host.Enterprise.Account is { Cloud: false } a ? a.Retention : null, DateTimeOffset.Now) is int left and <= 3)
@@ -264,6 +266,8 @@ public sealed class DetailView
             info.Children.Add(Ui.Row(4, new FontIcon { Glyph = "\uE896", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(L.F("來自 %@ 的分享", from), 13, color: Ui.Secondary, wrap: false)));
         info.Children.Add(Ui.Text($"{meeting.MeetingDate} {DateText.Weekday(meeting.MeetingDate, MeetingLanguages.Interface)}", 13, color: Ui.Secondary, wrap: false));
         if (meeting.DurationSeconds is not null) info.Children.Add(Ui.Text(L.Ui(TimeFormat.Duration(meeting.DurationSeconds, MeetingLanguages.Interface)), 13, color: Ui.Secondary, wrap: false));
+        // 雲端紀錄（R144、M§117.5）：已存到雲端、等著上傳、衝突
+        if (meeting.Id is long cloudId && CloudRecordsUi.Badge(window, host, cloudId) is { } badge) info.Children.Add(badge);
         if (Detail.UntranscribedMinutes is int minutes)
         {
             // 自動停止的錄音（M§35.3、R48.3）：後面沒人說話的部分沒有轉錄

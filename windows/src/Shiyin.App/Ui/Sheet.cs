@@ -290,10 +290,11 @@ public sealed class SheetDialog
     public string Title { get; }
     bool closing;
 
-    public SheetDialog(MainWindow window, string title, double width = Sheet.Width, double spacing = 18)
+    /// <summary>window：主視窗，或設定視窗（雲端紀錄的打開、刪除，design-windows §11.72）</summary>
+    public SheetDialog(Window window, string title, double width = Sheet.Width, double spacing = 18)
     {
         Title = title;
-        Dialog = new ContentDialog { XamlRoot = window.XamlRoot };
+        Dialog = new ContentDialog { XamlRoot = window.Content?.XamlRoot };
         // 深淺色跟著主視窗：開著拾音時換了 Windows 的深淺色，ContentDialog 照樣是開 app 時的顏色（2026-11-17 虛擬機：換成深色後對話框是淺色的底、
         // 字卻是 Ui 照深色給的白字，整個看不清楚）。Ui 的顏色照主視窗的 ActualTheme（Ui.IsDark），對話框也照它
         if (!Ui.HighContrast) Dialog.RequestedTheme = Ui.IsDark ? ElementTheme.Dark : ElementTheme.Light;

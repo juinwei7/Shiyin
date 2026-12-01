@@ -1386,3 +1386,14 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 控制通道：`account` 多 `promptCloud`；`accountprompt reset` 也清 `accountPromptCloud`。
 - 驗證（2026-11-30 虛擬機）：新的資料夾走引導到帳號那一步（雲端停用）；完成過引導的資料夾：雲端沒開放第一次跳（說明是即將推出那句）、再開不跳；`--set cloudServerURL=` 開放後再跳一次（`promptCloud` 變 true）、再開不跳；設定的帳號頁雲端停用；英文介面的對話框。
 
+
+
+### 11.72 雲端紀錄（R144，M§117）
+
+- 資料：migration v25 跟 Mac 一字不差（`MigrationSql.V25`）；`AppDatabase.Cloud.cs` 照 Mac 的 `AppDatabase+Cloud` 一個方法一個方法寫（名字 `CloudStateOf`、`CloudMeetingOf`、`MeetingIdByCloudId`、`CloudAudioPendingOf` 避開 C# 的型別名稱）。
+- 同步：`Shiyin.Services/CloudRecords.cs`，一輪的順序、衝突、刪除、資料夾、上傳下載同 Mac。Mac 的 `@MainActor` 換成背景執行緒＋`SemaphoreSlim`：同時要同步的排隊、依序跑（叫了 `Sync()` 就等到自己那一輪做完；Mac 是正在跑時記一下、跑完再一輪）。狀態變了發 `StateChanged`，畫面 `Post` 後重畫。`AppController.Changed` → 30 秒後同步（同 Mac 的 `reload()`）。
+- 錄音：Windows 錄完本來就壓成 m4a（48 kHz、96 kbps，一小時約 43 MB，§13），雲端直接傳這個檔；還是 WAV 的用同一個壓縮器；匯入的 mp3、影片用編輯錄音的 Media Foundation（`AudioEditor.Compose` 整段）轉成 m4a。聲道數從檔案讀（Windows 的 `Meeting.Channels` 是 mic／both 這種文字）。Mac 傳的 16 kHz AAC 在 Windows 照樣解得開。下載好的錄音先發 `ReleasingAudio`（播放器放開舊檔，Windows 開著的檔案不能取代）再搬檔、發 `AudioReplaced`。
+- 封包：`MeetingPackage.Export(…, includeAudio: false)`、`MeetingPackage.Apply`（讀封包、檢查的部分跟匯入共用 `Unpack`）。Windows 沒有會議中的畫面，`documents.json` 帶 `at` 的照文件匯入（同現在的匯入）。
+- 介面：`CloudRecordsViews.cs`。帳號頁（公司、雲端兩種）多一段開關、狀態、「在網頁上看」、「刪除雲端上的紀錄…」、說明；第一次打開的對話框開在設定視窗上（`SheetDialog`、`Dialogs.Confirm`、`Dialogs.Alert` 改收任何 `Window`）。側欄底部、會議頁第二列的雲朵（下拉選單是那一項）、衝突的提示條、`EditMenuItems`（右鍵、「⋯」、會議頁的「更多」共用）、永久刪除和清空垃圾桶的說明，字同 Mac。
+- 控制通道：`cloud enable [all]|disable|sync|state|resolve <id> remote|local|both|add <id>|exclude <id>|wipe|title <id> <標題>|segment <id> <第幾段> <文字>|folder <id> <名稱>`（同 Mac，結果直接回 JSON）。
+- 測試（`EnterpriseTests.Records.cs`）：trigger 只標真的改過、上傳中又改、衝突、刪除、只存之後的；兩台 Windows 透過假伺服器（記憶體裡的 `/records`）互相同步：新增（含錄音、資料夾、說話者）、改了只傳文字、衝突兩份都留、永久刪除。

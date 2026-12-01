@@ -1,0 +1,405 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using Shiyin.Data;
+using Shiyin.LLM;
+using Shiyin.Model;
+using Shiyin.Services;
+using Shiyin.Services.Capture;
+using Xunit;
+
+namespace Shiyin.Tests;
+
+/// <summary>
+/// 雲端紀錄（R144、M§117、design-windows §11.72）：本機資料（trigger、上傳中又改、衝突、刪除、只存之後的），
+/// 兩台 Windows 透過假的伺服器互相同步（新增、錄音、改了只傳文字、衝突、兩份都留、永久刪除）
+/// </summary>
+public sealed partial class EnterpriseTests
+{
+    sealed partial class FakeEnterprise
+    {
+        /// <summary>info 的 records.enabled（雲端紀錄的模組）</summary>
+        public bool Records;
+
+        public sealed class StoredRecord
+        {
+            public int Revision;
+            public long Seq;
+            public bool Deleted;
+            public JsonObject Meta = [];
+            public byte[] Content = [];
+            public string ContentSha = "";
+            public byte[]? Audio;
+            public string? AudioSha;
+        }
+
+        sealed class PendingUpload
+        {
+            public required string Id;
+            public required int Base;
+            public required JsonObject Meta;
+            public required string ContentSha;
+            public byte[]? Content;
+            public byte[]? Audio;
+            public string? AudioSha;
+            public bool KeepAudio;
+            public readonly Dictionary<string, MemoryStream> Parts = [];
+            public readonly Dictionary<string, long> Sizes = [];
+        }
+
+        public readonly Dictionary<string, StoredRecord> StoredRecords = [];
+        readonly Dictionary<string, PendingUpload> pendingUploads = [];
+        long recordSeq;
+        public int FoldersRevision;
+        public JsonArray RecordFolders = [];
+        /// <summary>收到的錄音上傳幾次（改了只傳文字時不會再傳）</summary>
+        public int AudioUploads;
+
+        void Commit(StoredRecord record, PendingUpload upload)
+        {
+            record.Revision++;
+            record.Seq = ++recordSeq;
+            record.Meta = upload.Meta;
+            record.ContentSha = upload.ContentSha;
+            if (upload.Content is not null) record.Content = upload.Content;
+            if (upload.Audio is not null) (record.Audio, record.AudioSha) = (upload.Audio, upload.AudioSha);
+            else if (!upload.KeepAudio) (record.Audio, record.AudioSha) = (null, null);
+        }
+
+        static JsonObject Describe(string id, StoredRecord r)
+        {
+            var o = new JsonObject { ["id"] = id, ["revision"] = r.Revision, ["deleted"] = r.Deleted };
+            if (r.Deleted) return o;
+            o["meta"] = r.Meta.DeepClone();
+            if (r.AudioSha is not null) o["audio"] = new JsonObject { ["sha256"] = r.AudioSha, ["bytes"] = r.Audio!.Length, ["channels"] = 1 };
+            return o;
+        }
+
+        async Task<bool> HandleRecords(HttpListenerContext c, string method, string path, byte[] body)
+        {
+            if (!path.StartsWith("/api/v1/records")) return false;
+            var query = c.Request.QueryString;
+            var parts = path["/api/v1/records".Length..].Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            switch (method, parts.Length > 0 ? parts[0] : "")
+            {
+                case ("GET", "changes"):
+                {
+                    var since = long.TryParse(query["since"], out var s) ? s : 0;
+                    JsonArray list;
+                    lock (StoredRecords) list = new JsonArray([.. StoredRecords.Where(p => p.Value.Seq > since && p.Value.Revision > 0).OrderBy(p => p.Value.Seq)
+                        .Select(p => (JsonNode)Describe(p.Key, p.Value))]);
+                    await Json(c, 200, new JsonObject { ["records"] = list, ["cursor"] = recordSeq.ToString(), ["more"] = false });
+                    return true;
+                }
+                case ("GET", "folders"):
+                    await Json(c, 200, new JsonObject { ["revision"] = FoldersRevision, ["folders"] = RecordFolders.DeepClone() });
+                    return true;
+                case ("PUT", "folders"):
+                {
+                    var o = JsonNode.Parse(body)!.AsObject();
+                    if (o["baseRevision"]!.GetValue<int>() != FoldersRevision) { await Error(c, 409, "conflict"); return true; }
+                    RecordFolders = o["folders"]!.AsArray();
+                    await Json(c, 200, new JsonObject { ["revision"] = ++FoldersRevision });
+                    return true;
+                }
+                case ("GET", "usage"):
+                    lock (StoredRecords)
+                        _ = Json(c, 200, new JsonObject
+                        {
+                            ["count"] = StoredRecords.Values.Count(r => !r.Deleted && r.Revision > 0),
+                            ["usedBytes"] = StoredRecords.Values.Where(r => !r.Deleted).Sum(r => r.Content.Length + (r.Audio?.Length ?? 0)), ["quotaBytes"] = 20_000_000_000,
+                        });
+                    return true;
+                case ("DELETE", "") when query["confirm"] == "all":
+                    lock (StoredRecords) foreach (var r in StoredRecords.Values.Where(r => !r.Deleted)) (r.Deleted, r.Revision, r.Seq) = (true, r.Revision + 1, ++recordSeq);
+                    await Json(c, 200, new JsonObject { ["ok"] = true });
+                    return true;
+                case ("DELETE", var id):
+                {
+                    StoredRecord? r;
+                    lock (StoredRecords) StoredRecords.TryGetValue(id, out r);
+                    if (r is null || r.Deleted) { await Error(c, 404, "not_found"); return true; }
+                    if (int.TryParse(query["baseRevision"], out var b) && b != r.Revision) { await Json(c, 409, new JsonObject { ["revision"] = r.Revision }); return true; }
+                    lock (StoredRecords) (r.Deleted, r.Revision, r.Seq) = (true, r.Revision + 1, ++recordSeq);
+                    await Json(c, 200, new JsonObject { ["revision"] = r.Revision });
+                    return true;
+                }
+                case ("PUT", var id):
+                {
+                    var o = JsonNode.Parse(body)!.AsObject();
+                    var baseRevision = o["baseRevision"]!.GetValue<int>();
+                    StoredRecord record;
+                    lock (StoredRecords) record = StoredRecords.TryGetValue(id, out var existing) ? existing : StoredRecords[id] = new StoredRecord();
+                    if (record.Revision != baseRevision)
+                    {
+                        await Json(c, 409, new JsonObject { ["revision"] = record.Revision, ["deleted"] = record.Deleted });
+                        return true;
+                    }
+                    var upload = new PendingUpload
+                    {
+                        Id = id, Base = baseRevision, Meta = o["meta"]!.AsObject().DeepClone().AsObject(), ContentSha = o["content"]!["sha256"]!.GetValue<string>(),
+                        KeepAudio = o["audio"] is JsonValue keep && keep.GetValue<string>() == "keep",
+                    };
+                    var uploads = new JsonArray();
+                    if (upload.ContentSha != record.ContentSha) { uploads.Add("content"); upload.Sizes["content"] = o["content"]!["bytes"]!.GetValue<long>(); }
+                    if (o["audio"] is JsonObject audio)
+                    {
+                        uploads.Add("audio");
+                        upload.Sizes["audio"] = audio["bytes"]!.GetValue<long>();
+                        upload.AudioSha = audio["sha256"]!.GetValue<string>();
+                    }
+                    if (uploads.Count == 0)
+                    {
+                        upload.Content = record.Content;
+                        lock (StoredRecords) Commit(record, upload);
+                        await Json(c, 200, new JsonObject { ["revision"] = record.Revision });
+                        return true;
+                    }
+                    var token = Guid.NewGuid().ToString("N");
+                    lock (StoredRecords) pendingUploads[token] = upload;
+                    await Json(c, 202, new JsonObject { ["pending"] = token, ["uploads"] = uploads });
+                    return true;
+                }
+                case ("PATCH", var id) when parts.Length == 4 && parts[1] == "uploads":
+                {
+                    PendingUpload? upload;
+                    lock (StoredRecords) pendingUploads.TryGetValue(parts[2], out upload);
+                    if (upload is null || upload.Id != id) { await Error(c, 404, "not_found"); return true; }
+                    var part = parts[3];
+                    if (!upload.Parts.TryGetValue(part, out var stream)) upload.Parts[part] = stream = new MemoryStream();
+                    var offset = long.Parse(c.Request.Headers["Upload-Offset"]!);
+                    if (offset != stream.Length)
+                    {
+                        c.Response.Headers["Upload-Offset"] = stream.Length.ToString();
+                        await Error(c, 409, "offset");
+                        return true;
+                    }
+                    stream.Write(body);
+                    if (stream.Length < upload.Sizes[part])
+                    {
+                        c.Response.StatusCode = 204;
+                        c.Response.Headers["Upload-Offset"] = stream.Length.ToString();
+                        c.Response.Close();
+                        return true;
+                    }
+                    if (part == "audio") { upload.Audio = stream.ToArray(); AudioUploads++; }
+                    else upload.Content = stream.ToArray();
+                    if (upload.Sizes.Keys.Any(k => !upload.Parts.TryGetValue(k, out var s) || s.Length < upload.Sizes[k]))
+                    {
+                        c.Response.StatusCode = 204;
+                        c.Response.Headers["Upload-Offset"] = stream.Length.ToString();
+                        c.Response.Close();
+                        return true;
+                    }
+                    StoredRecord record;
+                    lock (StoredRecords)
+                    {
+                        record = StoredRecords[id];
+                        if (upload.Content is null) upload.Content = record.Content;
+                        Commit(record, upload);
+                        pendingUploads.Remove(parts[2]);
+                    }
+                    await Json(c, 200, new JsonObject { ["revision"] = record.Revision });
+                    return true;
+                }
+                case ("GET", var id) when parts.Length == 2:
+                {
+                    StoredRecord? r;
+                    lock (StoredRecords) StoredRecords.TryGetValue(id, out r);
+                    var bytes = parts[1] == "audio" ? r?.Audio : r?.Content;
+                    if (r is null || bytes is null) { await Error(c, 404, "not_found"); return true; }
+                    if (int.TryParse(query["revision"], out var revision) && revision != r.Revision) { await Error(c, 409, "revision"); return true; }
+                    c.Response.StatusCode = 200;
+                    await c.Response.OutputStream.WriteAsync(bytes);
+                    c.Response.Close();
+                    return true;
+                }
+            }
+            await Error(c, 404, "not_found");
+            return true;
+        }
+    }
+
+    /// <summary>錄完的 WAV「壓縮」成 m4a：照原樣複製（測試不需要真的編碼）</summary>
+    sealed class CopyCompressor : IAudioCompressor
+    {
+        public Task Compress(string wavPath, string m4aPath, CancellationToken cancel)
+        {
+            File.Copy(wavPath, m4aPath, overwrite: true);
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>一台電腦：自己的 SHIYIN_HOME、資料庫、同步；伺服器、帳號共用（同一個人的兩台電腦）</summary>
+    (AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) Device(EnterpriseServer server, string name)
+    {
+        var paths = new ShiyinPaths(Path.Combine(home.Path, name));
+        paths.EnsureDirectories();
+        var db = new AppDatabase(paths.Database, paths.Backups);
+        opened.Add(db);
+        settings.Set(AppSettings.ProviderKey, "none");
+        var models = new ModelStore(paths.Models, http, OfflineModels());
+        var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
+        var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
+        var recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
+        var controller = new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "5.2.0") { Enterprise = server };
+        return (controller, db, paths, new CloudRecords(controller, server, new CopyCompressor()));
+    }
+
+    const string Account = "http://127.0.0.1:8791 it@example.com";
+
+    void Synced(AppDatabase db, long id) => db.MarkCloudSynced(id, Account, Guid.NewGuid().ToString(), 1, null, null);
+
+    [Fact]
+    public void CloudTriggersMarkRealChangesOnly()
+    {
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        // 還沒算進哪個帳號：改了也不標
+        db.RenameSpeaker(id, 1, "Amy");
+        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        Synced(db, id);
+        // 整列寫回、值沒變：不算改過
+        var meeting = db.Meeting(id)!;
+        db.UpdateMeeting(meeting);
+        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        meeting.Title = "新標題";
+        db.UpdateMeeting(meeting);
+        Assert.Equal(1, db.CloudMeetingOf(id)!.Dirty);
+        foreach (var change in new Action[]
+        {
+            () => db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Kind = "final" }], 2, 1),
+            () => db.RenameSpeaker(id, 1, "Bob"),
+            () => db.AddBookmark(id, 1, "重點"),
+            () => db.UpdateUserNotes(id, "我的筆記"),
+            () => db.SetTrashed(id, true),
+        })
+        {
+            Synced(db, id);
+            change();
+            Assert.Equal(1, db.CloudMeetingOf(id)!.Dirty);
+        }
+        // 錄音中的即時段落不算
+        Synced(db, id);
+        db.AppendLiveSegment(id, 3, 4, "即時");
+        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        // 不同步的會議（空字串）不標
+        db.ExcludeFromCloud(id);
+        meeting = db.Meeting(id)!;
+        meeting.Title = "又改了";
+        db.UpdateMeeting(meeting);
+        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+    }
+
+    [Fact]
+    public void CloudUploadInFlightKeepsLaterEditsAndConflicts()
+    {
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        db.AddToCloud(id, Account);
+        var (cloudId, baseRevision) = db.BeginCloudUpload(id);
+        Assert.Equal(0, baseRevision);
+        Assert.Equal(2, db.CloudMeetingOf(id)!.Dirty);
+        // 上傳中又改了：傳完不能當成同步好
+        db.UpdateUserNotes(id, "上傳中寫的");
+        db.FinishCloudUpload(id, 1, null, null);
+        Assert.Equal(1, db.CloudMeetingOf(id)!.Dirty);
+        Assert.Equal(cloudId, db.CloudMeetingOf(id)!.CloudId);
+        db.BeginCloudUpload(id);
+        db.FinishCloudUpload(id, 2, null, null);
+        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+
+        // 衝突：不上傳；保留這台的才再傳
+        db.UpdateUserNotes(id, "又改了");
+        db.SetCloudConflict(id, 5);
+        Assert.Empty(db.CloudMeetingsToPush(Account));
+        db.KeepLocalVersion(id, 5);
+        Assert.Equal([id], db.CloudMeetingsToPush(Account));
+        // 永久刪除：記下要通知雲端（版本是上次同步的）；還沒上傳過的不記
+        db.FinishCloudUpload(id, 6, null, null);
+        db.DeleteMeeting(id);
+        Assert.Equal([6], db.CloudDeletes(Account).Select(d => d.BaseRevision));
+        db.RemoveCloudDelete(Account, cloudId);
+        var fresh = db.InsertMeeting(new Meeting { Title = "新的" }, null).Id!.Value;
+        db.AddToCloud(fresh, Account);
+        db.DeleteMeeting(fresh);
+        Assert.Empty(db.CloudDeletes(Account));
+
+        // 只存之後的：打開之前的會議不算
+        var old = db.InsertMeeting(new Meeting { Title = "舊的" }, null).Id!.Value;
+        db.EnableCloud(Account, "2999-01-01T00:00:00Z");
+        Assert.Equal(0, db.AssignCloudMeetings(Account, "2999-01-01T00:00:00Z"));
+        db.EnableCloud(Account, null);
+        Assert.Equal(1, db.AssignCloudMeetings(Account, db.CloudStateOf(Account)!.EnabledAt!));
+        Assert.Equal(Account, db.CloudMeetingOf(old)!.Account);
+    }
+
+    [Fact]
+    public async Task TwoComputersSyncThroughTheServer()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        Assert.True(server.Account!.Records);
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+
+        // A：一場有錄音的會議，全部存上去
+        // 匯入會排轉錄（有工作在排的不上傳）：直接建一場、放錄音檔
+        var source = Wav(2).Wav;
+        var created = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01", Source = "import" }, "wav");
+        File.Copy(source, a.Paths.AudioPath(created));
+        var id = created.Id!.Value;
+        a.Db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Speaker = 1, Kind = "final" }], 2, 1);
+        a.Db.RenameSpeaker(id, 1, "Amy");
+        a.Db.SetFolder([id], a.Db.CreateFolder("專案 A"));
+        Assert.Equal(1, a.Cloud.UnassignedSummary().Count);
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        Assert.IsType<CloudRecords.Phase.Idle>(a.Cloud.Current);
+        Assert.Equal((1, 0, 0), a.Cloud.Counts);
+        var stored = fake.StoredRecords.Values.Single();
+        Assert.Equal("週會", stored.Meta["title"]!.GetValue<string>());
+        Assert.Equal(File.ReadAllBytes(source), stored.Audio);
+        Assert.Equal(1, fake.AudioUploads);
+
+        // B：打開後拉下來，逐字稿、說話者、資料夾、錄音都在
+        b.Cloud.Enable(all: true);
+        await b.Cloud.Sync();
+        var copy = b.Db.MeetingRows(trash: false).Single().Id;
+        Assert.Equal(["大家好"], b.Db.Segments(copy).Select(s => s.Text));
+        Assert.Equal("Amy", b.Db.Speakers(copy).Single(s => s.Idx == 1).Name);
+        Assert.Equal("專案 A", b.Db.FolderName(b.Db.Meeting(copy)!.FolderId!.Value));
+        Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(b.Paths.AudioPath(b.Db.Meeting(copy)!)));
+        Assert.Equal(0, b.Db.CloudMeetingOf(copy)!.Dirty);   // 換了錄音檔不算這台改過
+
+        // B 改標題 → A 跟著變，錄音沒有重傳
+        b.Controller.UpdateInfo(copy, "週會（B 改的）", b.Db.Meeting(copy)!.MeetingDate, "");
+        await b.Cloud.Sync();
+        await a.Cloud.Sync();
+        Assert.Equal("週會（B 改的）", a.Db.Meeting(id)!.Title);
+        Assert.Equal(1, fake.AudioUploads);
+
+        // 兩邊都改：後送的 A 出現衝突；兩份都留 → A 多一場「這台電腦的版本」，原本那場換成 B 的
+        b.Controller.UpdateInfo(copy, "B 的標題", b.Db.Meeting(copy)!.MeetingDate, "");
+        a.Controller.UpdateInfo(id, "A 的標題", a.Db.Meeting(id)!.MeetingDate, "");
+        await b.Cloud.Sync();
+        await a.Cloud.Sync();
+        Assert.Equal((0, 0, 1), a.Cloud.Counts);
+        Assert.Equal([id], a.Cloud.Conflicted());
+        await a.Cloud.Resolve(id, CloudRecords.Resolution.KeepBoth);
+        Assert.Equal("B 的標題", a.Db.Meeting(id)!.Title);
+        Assert.Contains(a.Db.MeetingRows(trash: false), m => m.Meeting.Title == "A 的標題（這台電腦的版本）");
+        await b.Cloud.Sync();
+        Assert.Equal(2, b.Db.MeetingRows(trash: false).Count);
+
+        // A 永久刪除原本那場 → B 也不見；另一份留著
+        a.Controller.DeletePermanently(id);
+        await a.Cloud.Sync();
+        await b.Cloud.Sync();
+        Assert.Equal(["A 的標題（這台電腦的版本）"], b.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
+        Assert.Equal((1, 0, 0), b.Cloud.Counts);
+    }
+}

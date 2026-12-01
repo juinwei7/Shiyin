@@ -38,6 +38,8 @@ public sealed class AppHost
     public JobRunner Runner { get; }
     public Recorder Recorder { get; }
     public AppController Controller { get; }
+    /// <summary>雲端紀錄的同步（R144、M§117）</summary>
+    public CloudRecords Cloud { get; }
     public MeetingDetector Detector { get; }
     /// <summary>會議結束時倒數自動停止錄音（R95、design-windows §11.28）</summary>
     public MeetingEndCountdown MeetingEnd { get; }
@@ -168,6 +170,7 @@ public sealed class AppHost
         {
             Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise,
         };
+        Cloud = new CloudRecords(Controller, Enterprise, Compressor);
         Detector = new MeetingDetector(new ConsentStoreMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
         // 會議結束的倒數（R95）：時間到時停止錄音，通知「會議結束，已自動停止錄音」（內文是會議標題，停止前先拿）
         MeetingEnd = new MeetingEndCountdown(() => Recorder.IsRecording ? Recorder.MeetingId : null, () => Detector.MeetingAppActive, id =>
@@ -327,6 +330,7 @@ public sealed class AppHost
         // Intel 還沒檢查：先在這裡載入一次 Vulkan 版，載入時當掉下次就改用 CPU（R4.8）
         Gpu.ProbeFirstLoad(() => WhisperEngine.GpuDevice);
         Controller.Start();
+        Cloud.Start();
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
         Detector.Start();
         HotKeys.RecordPressed += () => Post(() => Controller.ToggleRecording(null));
@@ -358,6 +362,8 @@ public sealed class AppHost
         Runner.ServerFallback += id => Post(() => Notifier.ServerFallback(id));
         // 帳號變了（公司關掉伺服器轉錄時轉錄改回本機，R50.9）：等著的工作照新的設定接著做、該下載的模型開始下載
         Enterprise.Changed += () => Runner.Wake();
+        // 登入、登出、換帳號、公司打開或關掉雲端紀錄（R144）：狀態重算，打開著就馬上同步
+        Enterprise.Changed += () => Cloud.AccountChanged();
         // 有人分享了會議、分享者更新過（R125.5）
         Controller.SharedMeetingArrived += item => Post(() => Notifier.SharedMeeting(item));
         // claude、codex、agy 的登入狀態（M§34.1）：沒登入時不自動整理

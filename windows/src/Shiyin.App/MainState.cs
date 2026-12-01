@@ -83,6 +83,9 @@ public sealed class MainState
         coalesce.IsRepeating = false;
         coalesce.Tick += (_, _) => Ui.Guard(Flush);
         host.Controller.Changed += id => host.Post(() => MarkDirty(id));
+        // 雲端紀錄（R144）：正在看的那場的錄音先下載；同步的狀態變了重畫（側欄底部、會議頁的雲朵和衝突提示條）
+        host.Cloud.Selected = () => Selection;
+        host.Cloud.StateChanged += () => host.Post(() => Changed?.Invoke());
         // 模型的狀態不在資料庫裡，不重讀（原本每個下載進度都整份重讀、重建會議頁）。主視窗跟著變的只有側欄底部的下載進度、
         // 「可以重新轉錄」的提示（CanUpgradeTranscript）：進度往前（約每 0.25 秒一次）只重畫側欄底部，其他的變化合併成一次重畫
         host.Models.Changed += model => host.Post(() =>

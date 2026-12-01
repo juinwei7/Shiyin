@@ -117,7 +117,7 @@ public sealed partial class MainWindow
         try
         {
             ok = await Dialogs.Confirm(this, ids.Count > 1 ? L.F("永久刪除 %lld 場會議？", ids.Count) : L.T("永久刪除這場會議？"),
-                L.T("會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。"), L.T("永久刪除"), destructive: true);
+                CloudRecordsUi.DeleteMessage(host, ids), L.T("永久刪除"), destructive: true);
         }
         finally { PurgeTargets = []; }
         // 正在播的那場：AppController 先發 ReleasingAudio，MainState 停止播放
@@ -133,7 +133,7 @@ public sealed partial class MainWindow
         bool ok;
         try
         {
-            ok = await Dialogs.Confirm(this, L.F("永久刪除垃圾桶裡的 %lld 場會議？", count), L.T("會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。"),
+            ok = await Dialogs.Confirm(this, L.F("永久刪除垃圾桶裡的 %lld 場會議？", count), CloudRecordsUi.DeleteMessage(host, State.Trash.Select(m => m.Id)),
                 L.T("清空垃圾桶"), destructive: true);
         }
         finally { ConfirmingEmptyTrash = false; }
