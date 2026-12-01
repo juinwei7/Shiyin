@@ -6290,6 +6290,23 @@
         }
       }
     },
+    "公司自架的轉錄服務": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司自架的转录服务"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your company's own transcription service"
+          }
+        }
+      }
+    },
     "公司裡登入的人": {
       "extractionState": "manual",
       "localizations": {
@@ -28082,6 +28099,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transcription: with \"Transcribe with Shiyin Cloud\" on, recordings are sent to Shiyin Cloud and deleted afterward; speaker recognition and voiceprints stay on this Mac. Notes: with Shiyin Cloud chosen, the transcript is sent there and not kept. Your account and usage (minutes and counts, no meeting content) are stored on Shiyin Cloud."
+          }
+        }
+      }
+    },
+    "轉錄：錄音會送到 %@（公司的伺服器），再由伺服器切成小段送到%@轉錄，轉完就刪。說話者辨識和聲紋在這台 Mac 上做，聲紋、筆記、會議紀錄不會因為轉錄送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录：录音会送到 %@（公司的服务器），再由服务器切成小段送到%@转录，转完就删。说话者识别和声纹在这台 Mac 上做，声纹、笔记、会议记录不会因为转录送出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: recordings are sent to %1$@ (your company's server), which cuts them into short pieces and sends them to%2$@for transcription; they're deleted afterwards. Speaker identification and voiceprints stay on this Mac; voiceprints, notes and meeting notes are not sent for transcription."
           }
         }
       }

@@ -385,11 +385,14 @@ public static class AccountSettings
             column.Children.Add(Ui.Bar(Ui.Text(L.T("公司規定"), 14), null, list));
         }
         Toggles(host, column);
-        // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器
-        column.Children.Add(Note(server.Transcribes
-            ? L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
-                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))
-            : L.T("轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。")));
+        // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器；伺服器用外部服務轉錄時寫出送到哪裡（R143）
+        column.Children.Add(Note(!server.Transcribes
+            ? L.T("轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。")
+            : account.External is { } external
+            ? L.F("轉錄：錄音會送到 %@（公司的伺服器），再由伺服器切成小段送到%@轉錄，轉完就刪。說話者辨識在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。",
+                server.Host, external.Phrase)
+            : L.F("轉錄：錄音會送到 %@（公司的伺服器），轉完就刪。說話者辨識也在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。伺服器用的轉錄引擎：%@。",
+                server.Host, account.Engine == "qwen" ? L.T("Qwen3-ASR（阿里巴巴開源）") : L.T("Breeze ASR 25（聯發科）"))));
         // 分享（R125.8、M§99.5）：公司有開時
         if (account.Sharing is not null)
             column.Children.Add(Note(L.F("分享：你分享的會議（封包）存在 %@，直到你停止分享或到期；收到的人匯入後是他自己的一份。", server.Host)));

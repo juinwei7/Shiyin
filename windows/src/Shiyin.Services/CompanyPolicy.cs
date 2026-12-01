@@ -12,6 +12,23 @@ public sealed record DeviceRetention(int? AudioDays, int? MeetingDays);
 /// <summary>Text 是範本：{company}、{name}、{email}、{time}</summary>
 public sealed record CompanyWatermark(string Text, bool Diagonal);
 
+/// <summary>伺服器把轉錄交給外部服務（R143、M§116）：Provider 是 openai、gemini、compatible（公司自架）</summary>
+public sealed record ExternalTranscription(string Provider, string? Model)
+{
+    /// <summary>隱私說明裡的名稱：「OpenAI（gpt-transcribe）」</summary>
+    public string Label
+    {
+        get
+        {
+            var name = Provider switch { "openai" => "OpenAI", "gemini" => "Google Gemini", _ => L.T("公司自架的轉錄服務") };
+            return string.IsNullOrEmpty(Model) ? name : MeetingLanguages.Ui($"{name}（{Model}）", $"{name} ({Model})");  // l10n-skip
+        }
+    }
+
+    /// <summary>接在中文句子裡：開頭、結尾是英文字時前後加空白（「送到 OpenAI（gpt-transcribe）轉錄」「送到公司自架的轉錄服務轉錄」）</summary>
+    public string Phrase => (char.IsAscii(Label[0]) ? " " : "") + Label + (char.IsAscii(Label[^1]) ? " " : "");
+}
+
 /// <summary>照公司伺服器的設定做（R142、M§114，同 Mac 的 CompanyPolicy）：公司規定的文字、員工端的資料保留、匯出浮水印的文字</summary>
 public static class CompanyPolicy
 {
@@ -26,11 +43,16 @@ public static class CompanyPolicy
         node is JsonObject o && o["text"] is JsonValue v && v.TryGetValue<string>(out var text)
             ? new CompanyWatermark(text, !(o["diagonal"] is JsonValue d && d.TryGetValue<bool>(out var diagonal) && !diagonal)) : null;
 
+    public static ExternalTranscription? ParseExternal(JsonNode? node) =>
+        node is JsonObject o && o["provider"] is JsonValue v && v.TryGetValue<string>(out var provider)
+            ? new ExternalTranscription(provider, o["model"] is JsonValue m && m.TryGetValue<string>(out var model) ? model : null) : null;
+
     static int? Int(JsonNode? node) => node is JsonValue v && v.TryGetValue<int>(out var i) ? i : null;
 
     public static JsonObject Save(CompanyBranding b) { var o = new JsonObject { ["name"] = b.Name }; if (b.Logo is { } logo) o["logo"] = logo; return o; }
     public static JsonObject Save(DeviceRetention r) => new() { ["audioDays"] = r.AudioDays, ["meetingDays"] = r.MeetingDays };
     public static JsonObject Save(CompanyWatermark w) => new() { ["text"] = w.Text, ["diagonal"] = w.Diagonal };
+    public static JsonObject Save(ExternalTranscription e) { var o = new JsonObject { ["provider"] = e.Provider }; if (e.Model is { } model) o["model"] = model; return o; }
 
     /// <summary>設定「帳號」頁的公司規定（R142.3）</summary>
     public static List<string> Lines(EnterpriseAccount account)

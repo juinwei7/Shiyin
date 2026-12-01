@@ -37,6 +37,8 @@ public sealed partial class EnterpriseTests : IDisposable
         public bool? TranscriptionEnabled;
         /// <summary>公司伺服器的模組（R142）：info 的 branding、deviceRetention、watermark；Logo 是 /branding/logo 回的圖</summary>
         public JsonObject? Branding, Retention, Watermark;
+        /// <summary>伺服器用外部服務轉錄（R143）：info 的 transcription.external</summary>
+        public JsonObject? External;
         public byte[]? Logo;
         /// <summary>公司詞彙表（R53）；null 是舊的伺服器（404）</summary>
         public List<string>? GlossaryTerms = [];
@@ -102,6 +104,7 @@ public sealed partial class EnterpriseTests : IDisposable
                         ["maxAudioSeconds"] = 28800, ["transcription"] = new JsonObject { ["engine"] = "breeze" }, ["llm"] = Llm,
                     };
                     if (TranscriptionEnabled is bool enabled) info["transcription"]!["enabled"] = enabled;
+                    if (External is not null) { info["transcription"]!["engine"] = External["provider"]!.DeepClone(); info["transcription"]!["external"] = External.DeepClone(); }
                     if (Mcp is bool mcp) info["mcp"] = mcp;
                     if (Sharing is not null) info["sharing"] = Sharing.DeepClone();
                     if (Cloud) info["cloud"] = true;

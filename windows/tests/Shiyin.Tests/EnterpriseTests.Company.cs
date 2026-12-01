@@ -52,6 +52,34 @@ public sealed partial class EnterpriseTests
     }
 
     [Fact]
+    public async Task ExternalTranscriptionComesFromInfo()
+    {
+        // 伺服器把轉錄交給 OpenAI（R143、M§116）：帳號記下來，隱私說明用它的名稱
+        fake.External = new JsonObject { ["provider"] = "openai", ["model"] = "gpt-transcribe" };
+        var server = new EnterpriseServer(settings, http, secrets, "5.5.2", "測試的筆電") { AllowLocalHttp = true };
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        Assert.Equal(new ExternalTranscription("openai", "gpt-transcribe"), server.Account!.External);
+        Assert.Equal("OpenAI（gpt-transcribe）", server.Account.External!.Label);
+        Assert.Equal(" OpenAI（gpt-transcribe）", server.Account.External.Phrase);
+        Assert.Equal("openai", server.Account.Engine);
+        // app 重開讀回來一樣
+        Assert.Equal(server.Account, new EnterpriseServer(settings, http, secrets, "5.5.2", "測試的筆電") { AllowLocalHttp = true }.Account);
+
+        // 公司自架、沒有模型名稱
+        fake.External = new JsonObject { ["provider"] = "compatible" };
+        await server.RefreshInfo();
+        Assert.Equal("公司自架的轉錄服務", server.Account!.External!.Label);
+        Assert.Equal("公司自架的轉錄服務", server.Account.External.Phrase);
+        Assert.Equal("Google Gemini（gemini-3.5-transcribe）", new ExternalTranscription("gemini", "gemini-3.5-transcribe").Label);
+
+        // 改回在伺服器自己轉：沒有了，說明換回引擎的名稱
+        fake.External = null;
+        await server.RefreshInfo();
+        Assert.Null(server.Account!.External);
+        Assert.Equal("breeze", server.Account.Engine);
+    }
+
+    [Fact]
     public async Task LogoMustBeAnImage()
     {
         fake.Branding = new JsonObject { ["name"] = "範例金控", ["logo"] = "/branding/logo?v=svg1" };

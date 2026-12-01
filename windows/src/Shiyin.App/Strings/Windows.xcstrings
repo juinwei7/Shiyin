@@ -1259,6 +1259,23 @@
         }
       }
     },
+    "公司自架的轉錄服務": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your company's own transcription service"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司自架的转录服务"
+          }
+        }
+      }
+    },
     "其他": {
       "extractionState": "manual",
       "localizations": {
@@ -4373,6 +4390,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "转录：选“用拾音云端转录”时，录音会送到拾音云端，转完就删；说话者识别也在拾音云端做，声纹只存在这台电脑。整理：选拾音云端时，逐字稿送到拾音云端整理，不会留着。账号、用量（分钟、次数，不含会议内容）存在拾音云端。"
+          }
+        }
+      }
+    },
+    "轉錄：錄音會送到 %@（公司的伺服器），再由伺服器切成小段送到%@轉錄，轉完就刪。說話者辨識在伺服器上做，聲紋只存在這台電腦；筆記、會議紀錄不會因為轉錄送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription: recordings are sent to %1$@ (your company's server), which cuts them into short pieces and sends them to%2$@for transcription; they're deleted afterwards. Speakers are identified on the server; voiceprints stay on this computer, and notes and meeting notes are not sent for transcription."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转录：录音会送到 %@（公司的服务器），再由服务器切成小段送到%@转录，转完就删。说话者识别在服务器上做，声纹只存在这台电脑；笔记、会议记录不会因为转录送出。"
           }
         }
       }
