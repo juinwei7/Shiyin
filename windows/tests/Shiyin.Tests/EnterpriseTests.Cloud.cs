@@ -251,8 +251,8 @@ public sealed partial class EnterpriseTests
             Stage = stage => { lock (stages) stages.Add(stage); },
             QuotaRetry = TimeSpan.FromMilliseconds(100), PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
         };
-        var task = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, CancellationToken.None);
-        for (var i = 0; i < 200 && !notes.ToArray().Any(n => n?.Quota == true); i++) await Task.Delay(20);
+        var task = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, Deadline);
+        await Eventually(() => { lock (notes) return notes.Any(n => n?.Quota == true); }, 10);
         ServerNote waiting;
         lock (notes) waiting = notes.First(n => n?.Quota == true)!;
         Assert.True(waiting.Waiting);
@@ -274,10 +274,10 @@ public sealed partial class EnterpriseTests
         await server.SelectWorkspace("34");
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
         var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
-        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Contains("POST /api/v1/llm/chat/completions 34", fake.WorkspaceHeaders);
         fake.QuotaSummarize = true;
-        var e = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        var e = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Equal((LLMErrorKind.Quota, "LLMError.quota", false), (e.Kind, e.LogSummary, e.IsSetupProblem));
         Assert.StartsWith("這個月的雲端整理用完了（10／10 次，", e.Message);
         Assert.Equal("limited", UsageStats.SummarizeFailureKind(e));
@@ -286,7 +286,7 @@ public sealed partial class EnterpriseTests
         fake.QuotaSummarize = false;
         fake.Workspaces.RemoveAt(1);
         fake.WorkspaceHeaders.Clear();
-        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        Assert.Contains("好", await llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Equal(["POST /api/v1/llm/chat/completions 34", "POST /api/v1/llm/chat/completions -"], fake.WorkspaceHeaders);
         Assert.True(server.IsSignedIn);
     }

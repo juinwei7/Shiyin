@@ -72,7 +72,7 @@ public sealed class MeetingEditTests : IDisposable
     AppController Controller(string provider = "none")
     {
         var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = provider, ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" });
-        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", "http://unused", 1, "")]));
+        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         var models = new ModelStore(paths.Models, http, catalog);
         var runner = new JobRunner(db, settings, paths, models, new LLMClient(new Keys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(),
             new NoEngines(), new NoCompressor(), NoPower.Instance);

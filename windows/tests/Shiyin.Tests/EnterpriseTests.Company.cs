@@ -96,7 +96,7 @@ public sealed partial class EnterpriseTests
     {
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
-        var db = new AppDatabase(paths.Database, paths.Backups);
+        using var db = new AppDatabase(paths.Database, paths.Backups);
         long Add(string date, bool audio, string source = "import")
         {
             var meeting = new Meeting { Title = date, MeetingDate = date, SourceFilename = "x.m4a", Source = source };

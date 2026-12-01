@@ -427,8 +427,9 @@ public sealed partial class EnterpriseTests
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
         var db = new AppDatabase(paths.Database, paths.Backups);
+        opened.Add(db);
         settings.Set(AppSettings.ProviderKey, "none");
-        var models = new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>());
+        var models = new ModelStore(paths.Models, http, OfflineModels());
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
         var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
         var recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
@@ -571,12 +572,12 @@ public sealed partial class EnterpriseTests
         var id = ShareableMeeting(db, paths);
         fake.PatchDelayMs = 800;
         var task = controller.ShareMeeting(id, ["bob@example.com"], null, null, new EnterpriseShares.Contents());
-        for (var i = 0; i < 200 && fake.Shares.Count == 0; i++) await Task.Delay(10);
+        await Eventually(() => fake.Shares.Count > 0, 5);
         Assert.Single(fake.Shares);
         Assert.True(controller.ShareBusy);
         controller.CancelShare();
         Assert.Equal(["bob@example.com"], await task);
-        for (var i = 0; i < 200 && fake.Shares.Count > 0; i++) await Task.Delay(10);
+        await Eventually(() => fake.Shares.Count == 0, 5);
         Assert.Empty(fake.Shares);
         Assert.Null(controller.ShareId(id));
         Assert.False(controller.ShareBusy);

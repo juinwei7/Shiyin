@@ -184,7 +184,7 @@ public sealed class McpTests : IDisposable
     [Fact]
     public async Task AddToClaudeCodeAndCodexArguments()
     {
-        if (OperatingSystem.IsWindows()) return;   // 假的 CLI 是 sh 腳本
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
         var log = Path.Combine(dir, "calls.txt");
         var script = Path.Combine(dir, "fake-cli.sh");
         // 每次呼叫記一行參數（用 | 分隔）；remove 失敗（還沒加過）也沒關係

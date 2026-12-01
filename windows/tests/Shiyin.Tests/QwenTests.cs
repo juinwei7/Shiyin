@@ -28,7 +28,7 @@ public class QwenTests
     [Fact]
     public void ServerSeesOnlyTheAssignedGpu()
     {
-        if (OperatingSystem.IsWindows()) return;   // 假的 llama-server 是 shell 腳本
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 llama-server 是 shell 腳本，只在有 /bin/sh 的機器跑");
         using var home = new TempHome();
         string Run(int? device)
         {
