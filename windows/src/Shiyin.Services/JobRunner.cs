@@ -385,6 +385,9 @@ public sealed class JobRunner
         Log.Info("transcription switched to this computer");
     }
 
+    /// <summary>重新排的這個工作在這台電腦轉（比雲端方案的單場上限長、按了「改在這台電腦轉錄」，R136.7）：只在記憶體</summary>
+    public void MarkLocal(long jobId) { lock (gate) localJobs.Add(jobId); }
+
     bool IsLocal(Job job) { lock (gate) return job.Id is long id && localJobs.Contains(id); }
 
     /// <summary>

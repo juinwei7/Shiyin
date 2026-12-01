@@ -2,10 +2,10 @@
 """假的拾音雲端（design §109.6）：照 design §109.2 的 API 回應，給 app 端驗證帳號、方案和用量、工作區、額度用完、分享的密碼和只能看。
 真的雲端伺服器在私人伺服器專案；這裡只用 Python 內建模組、資料只放記憶體。
 
-用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize] [--team] [--no-share-links]
+用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize,meeting] [--team] [--no-share-links]
   拾音 DEBUG 版：open … --args -cloudServerURL http://127.0.0.1:8789
   登入：瀏覽器的登入頁輸入任何信箱；或 shiyinctl enterprise login http://127.0.0.1:8789 amy@example.com <輸出.json>
-  --quota：雲端轉錄、整理回 403 quota_exceeded；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
+  --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
 import argparse, base64, hashlib, html, json, re, secrets, threading, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -136,7 +136,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/account":
             return self.account(user, workspace)
         if path == "/api/v1/transcriptions" and m == "POST":
-            self.body()
+            if "meeting" in QUOTA:
+                # 長度照 16 kHz、16 位元算（同雲端的 estimated_seconds）
+                seconds = (int((self.json().get("audio") or {}).get("bytes") or 0) - 44) / 32000 / max(1, int((self.json().get("audio") or {}).get("channels") or 1))
+                if seconds > 30 * 60:
+                    return self.error(403, "quota_exceeded", "這場比方案的單場上限長", limit="maxMeetingMinutes", used=round(seconds / 60), max=30)
             if "transcribe" in QUOTA:
                 return self.error(403, "quota_exceeded", "這個月的雲端轉錄用完了", limit="transcribeMinutes", used=60, max=60, resetsAt="2026-12-01T00:00:00+08:00")
             return self.error(503, "busy", "假的雲端不轉錄")

@@ -258,6 +258,7 @@ extension Error {
             case .badAnswer: return "LLMError.badAnswer"
             }
         }
+        if self is ServerTranscriber.TooLong { return "ServerTranscriber.tooLong" }
         let error = self as NSError
         return "\(error.domain) \(error.code)"
     }

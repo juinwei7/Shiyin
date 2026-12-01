@@ -7,6 +7,14 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertEqual([0, 1, 2, 3, 4, 5, 6, 7, 20].map(Recorder.restartDelay), [0.3, 0.3, 0.3, 2, 4, 8, 16, 30, 30])
     }
 
+    /// 比雲端方案的單場上限長（R136.7）：工作的錯誤種類（會議頁看這個給「改在這台電腦轉錄」「升級方案…」，同 Windows）和說明的字
+    func testMeetingLongerThanThePlan() {
+        let quota = EnterpriseServer.Quota.parse(["limit": "maxMeetingMinutes", "used": 31, "max": 30, "message": "x"])
+        let failure = ServerTranscriber.TooLong(message: EnterpriseServer.Failure.quotaExceeded(quota).errorDescription ?? "")
+        XCTAssertEqual((failure as Error).logSummary, "ServerTranscriber.tooLong")
+        XCTAssertEqual(failure.localizedDescription, "這場會議比方案的單場上限（30 分鐘）長。可以升級方案，或改在這台電腦轉錄。")
+    }
+
     @MainActor func testVersionCompare() {
         XCTAssertTrue(Updater.isNewer("3.0.10", than: "3.0.9"))
         XCTAssertTrue(Updater.isNewer("5.6", than: "5.5.2"))

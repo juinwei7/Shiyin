@@ -27,6 +27,8 @@ public sealed partial class EnterpriseTests
         public readonly List<string> WorkspaceHeaders = [];
         /// <summary>建轉錄工作、整理回 403 quota_exceeded</summary>
         public bool QuotaTranscribe;
+        /// <summary>建轉錄工作回 403 quota_exceeded 的 maxMeetingMinutes（比方案的單場上限長）</summary>
+        public bool TooLongTranscribe;
         public bool QuotaSummarize;
         public int AccountRequests;
 
@@ -59,6 +61,11 @@ public sealed partial class EnterpriseTests
             if (QuotaTranscribe && method == "POST" && path == "/api/v1/transcriptions")
             {
                 await Quota(c, "transcribeMinutes", 60, 60);
+                return true;
+            }
+            if (TooLongTranscribe && method == "POST" && path == "/api/v1/transcriptions")
+            {
+                await Quota(c, "maxMeetingMinutes", 31, 30);
                 return true;
             }
             if (QuotaSummarize && method == "POST" && path == "/api/v1/llm/chat/completions")
@@ -264,6 +271,32 @@ public sealed partial class EnterpriseTests
         var result = await task;
         Assert.NotNull(result);
         lock (stages) Assert.Contains("拾音雲端轉錄", stages);
+    }
+
+    /// <summary>
+    /// 比雲端方案的單場上限長（R136.7、maxMeetingMinutes）：不停著等（不佔著轉錄線，後面的會議照常轉），工作直接失敗、
+    /// 種類是 ServerTranscriber.tooLong（同 Mac，會議頁給「改在這台電腦轉錄」「升級方案…」），不登出
+    /// </summary>
+    [Fact]
+    public async Task MeetingLongerThanThePlanFailsWithoutWaiting()
+    {
+        var server = await CloudSignedIn();
+        fake.TooLongTranscribe = true;
+        var (wav, bytes, sha) = Wav(4);
+        var notes = new List<ServerNote?>();
+        var transcriber = new ServerTranscriber(server)
+        {
+            OnServer = note => { lock (notes) notes.Add(note); },
+            QuotaRetry = TimeSpan.FromSeconds(30), PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
+        };
+        var started = DateTime.UtcNow;
+        var failure = await Assert.ThrowsAsync<ServerTranscriber.TooLongException>(() =>
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions { Language = MeetingLanguage.Zh }, null, Deadline));
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10), "沒有等額度");
+        Assert.Equal("ServerTranscriber.tooLong", failure.LogSummary());
+        Assert.Equal("這場會議比方案的單場上限（30 分鐘）長。可以升級方案，或改在這台電腦轉錄。", failure.Message);
+        lock (notes) Assert.DoesNotContain(notes, n => n?.Waiting == true);
+        Assert.True(server.IsSignedIn);
     }
 
     /// <summary>雲端的整理次數用完（R136.7）：整理失敗、不是設定問題、不登出；整理的請求也帶工作區</summary>

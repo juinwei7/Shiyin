@@ -151,6 +151,14 @@ public sealed partial class AppController
         Runner.Wake();
     }
 
+    /// <summary>比拾音雲端方案的單場上限長而轉錄失敗的會議（R136.7，同 Mac）：重新排，這一次在這台電腦轉</summary>
+    public void RetryLocally(long id)
+    {
+        if (Db.LatestJob(id) is not { Status: JobStatus.Failed, Kind: JobKind.Transcribe } job) return;
+        Perform(id, () => { var queued = Db.Enqueue(id, JobKind.Transcribe, job.Payload); if (queued.Id is long jobId) Runner.MarkLocal(jobId); });
+        Runner.Wake();
+    }
+
     /// <summary>
     /// 重新轉錄、重新整理、檢查聽錯的字、復原上一版之前再擋一次：選單的停用狀態可能沒有更新，
     /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑
