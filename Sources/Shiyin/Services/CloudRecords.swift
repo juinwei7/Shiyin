@@ -27,6 +27,8 @@ final class CloudRecords {
     private(set) var lastSynced: Date?
     /// 一直失敗、跳過的會議（側欄列出來）
     private(set) var skipped: Set<Int64> = []
+    /// 每次同步、改了狀態就加一：畫面讀它，每場的雲朵跟著更新
+    private(set) var tick = 0
 
     @ObservationIgnored private var running = false
     @ObservationIgnored private var again = false
@@ -50,8 +52,9 @@ final class CloudRecords {
         url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() + " " + email.lowercased()
     }
 
-    /// 這個帳號有沒有打開雲端紀錄
+    /// 這個帳號有沒有打開雲端紀錄（讀 tick：登入、打開、每一輪之後畫面跟著重算）
     var enabled: Bool {
+        _ = tick
         guard let account, let model else { return false }
         return (try? model.db.cloudState(account))?.enabled == true
     }
@@ -66,6 +69,14 @@ final class CloudRecords {
                 try? await Task.sleep(for: Self.interval)
             }
         }
+    }
+
+    /// 登入、登出、換帳號（AppModel.refreshEnvironment 叫）
+    func accountChanged() {
+        refreshCounts()
+        guard enabled else { return }
+        soon?.cancel()
+        Task { await sync() }
     }
 
     /// 這台改了東西（AppModel.reload 叫）：30 秒後同步，連續改只跑一次
@@ -85,6 +96,7 @@ final class CloudRecords {
     func enable(all: Bool) {
         guard let account, let model else { return }
         try? model.db.enableCloud(account, since: all ? nil : Clock.now())
+        skipped = []
         refreshCounts()
         Task { await sync() }
     }
@@ -119,8 +131,22 @@ final class CloudRecords {
     }
 
     func refreshCounts() {
+        tick += 1
         guard let account, let model, let c = try? model.db.cloudCounts(account) else { counts = Counts(); return }
         counts = Counts(synced: c.synced, pending: c.pending, conflicts: c.conflicts)
+    }
+
+    /// 這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有
+    func status(_ id: Int64) -> AppDatabase.CloudMeeting? {
+        _ = tick
+        guard enabled, let account, let model, let cloud = try? model.db.cloudMeeting(id), cloud.account == account else { return nil }
+        return cloud
+    }
+
+    /// 有衝突的會議（側欄的「看看」跳到第一場）
+    func conflicted() -> [Int64] {
+        guard let account, let model else { return [] }
+        return (try? model.db.cloudMeetings(account).filter { $0.conflict != nil }.map(\.id)) ?? []
     }
 
     // MARK: 一場會議

@@ -1232,6 +1232,40 @@
         }
       }
     },
+    "%lld 場有衝突": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场有冲突"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld with conflicts"
+          }
+        }
+      }
+    },
+    "%lld 場等著上傳": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场等着上传"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld waiting to upload"
+          }
+        }
+      }
+    },
     "%lld 天": {
       "extractionState": "manual",
       "localizations": {
@@ -3442,6 +3476,23 @@
         }
       }
     },
+    "上次沒有同步成功：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上次没有同步成功：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Last sync failed: %@"
+          }
+        }
+      }
+    },
     "上次產生精簡版失敗。": {
       "extractionState": "manual",
       "localizations": {
@@ -3693,6 +3744,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载的文件验证失败（SHA-256 不符），已删除"
+          }
+        }
+      }
+    },
+    "不再同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Syncing"
+          }
+        }
+      }
+    },
+    "不再同步這場…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再同步这场…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Syncing This Meeting…"
+          }
+        }
+      }
+    },
+    "不再同步這場？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不再同步这场？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop syncing this meeting?"
           }
         }
       }
@@ -5268,6 +5370,23 @@
         }
       }
     },
+    "保留這台的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留这台的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep This Mac's"
+          }
+        }
+      }
+    },
     "個人": {
       "extractionState": "manual",
       "localizations": {
@@ -5989,6 +6108,23 @@
         }
       }
     },
+    "全部存上去": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部存上去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store All"
+          }
+        }
+      }
+    },
     "全部忽略": {
       "extractionState": "manual",
       "localizations": {
@@ -6036,6 +6172,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部略过"
+          }
+        }
+      }
+    },
+    "兩份都留": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "两份都留"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Both"
           }
         }
       }
@@ -7601,6 +7754,57 @@
         }
       }
     },
+    "刪除雲端上的紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除云端上的记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Cloud Records"
+          }
+        }
+      }
+    },
+    "刪除雲端上的紀錄…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除云端上的记录…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Cloud Records…"
+          }
+        }
+      }
+    },
+    "刪除雲端上的紀錄？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除云端上的记录？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete your cloud records?"
+          }
+        }
+      }
+    },
     "到 %@ 麥克風暫停中，只錄電腦聲音": {
       "extractionState": "manual",
       "localizations": {
@@ -7813,6 +8017,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "A newly granted permission takes effect after Shiyin reopens. Reopen it after this recording."
+          }
+        }
+      }
+    },
+    "剛剛": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚刚"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "just now"
           }
         }
       }
@@ -8900,6 +9121,23 @@
         }
       }
     },
+    "另一台裝置刪掉了這場，你在這台改過。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另一台装置删掉了这场，你在这台改过。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another device deleted this meeting, but you changed it here."
+          }
+        }
+      }
+    },
     "另存一份": {
       "extractionState": "manual",
       "localizations": {
@@ -8930,6 +9168,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deletes only this voice profile. Names in your meetings stay as they are."
+          }
+        }
+      }
+    },
+    "只存之後的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只存之后的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only New Meetings"
           }
         }
       }
@@ -9457,6 +9712,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Also create a link"
+          }
+        }
+      }
+    },
+    "同步中（%lld／%lld）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步中（%lld／%lld）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncing (%lld/%lld)"
           }
         }
       }
@@ -10590,6 +10862,40 @@
         }
       }
     },
+    "存到雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存到云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store in the Cloud"
+          }
+        }
+      }
+    },
+    "存到雲端的也會從其他裝置和網頁上刪掉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存到云端的也会从其他装置和网页上删掉。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " Meetings stored in the cloud are also deleted from your other devices and the web."
+          }
+        }
+      }
+    },
     "存成檔案或用其他方式分享…": {
       "extractionState": "manual",
       "localizations": {
@@ -11675,6 +11981,23 @@
         }
       }
     },
+    "已同步 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已同步 %lld 场"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld synced"
+          }
+        }
+      }
+    },
     "已在提醒事項裡完成": {
       "extractionState": "manual",
       "localizations": {
@@ -11688,6 +12011,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Completed in Reminders"
+          }
+        }
+      }
+    },
+    "已存到雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存到云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stored in the cloud"
           }
         }
       }
@@ -14688,6 +15028,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "把所有建议套用到逐字稿，之后还能逐条还原"
+          }
+        }
+      }
+    },
+    "把會議存到雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把会议存到云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store meetings in the cloud"
+          }
+        }
+      }
+    },
+    "把會議存到雲端？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把会议存到云端？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store your meetings in the cloud?"
           }
         }
       }
@@ -22938,6 +23312,23 @@
         }
       }
     },
+    "用另一台的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用另一台的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the Other Device's"
+          }
+        }
+      }
+    },
     "用拾音雲端": {
       "extractionState": "manual",
       "localizations": {
@@ -23240,6 +23631,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "留空使用默认模型"
+          }
+        }
+      }
+    },
+    "留著（重新存上去）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "留着（重新存上去）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep (Store Again)"
           }
         }
       }
@@ -23813,6 +24221,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "看会议记录"
+          }
+        }
+      }
+    },
+    "看看": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "看看"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show"
           }
         }
       }
@@ -24492,6 +24917,23 @@
         }
       }
     },
+    "等著存到雲端": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等着存到云端"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to be stored in the cloud"
+          }
+        }
+      }
+    },
     "算在": {
       "extractionState": "manual",
       "localizations": {
@@ -24505,6 +24947,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bill To"
+          }
+        }
+      }
+    },
+    "管理…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage…"
           }
         }
       }
@@ -29142,6 +29601,57 @@
         }
       }
     },
+    "這台電腦現有 %lld 場會議（錄音壓縮後約 %@）。要一起存上去，還是只存之後的會議？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑现有 %lld 场会议（录音压缩后约 %@）。要一起存上去，还是只存之后的会议？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
+          }
+        }
+      }
+    },
+    "這場在另一台裝置也改過，要用哪一份？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场在另一台装置也改过，要用哪一份？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting was also changed on another device. Which version do you want?"
+          }
+        }
+      }
+    },
+    "這場在另一台裝置也改過，還沒決定用哪一份": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场在另一台装置也改过，还没决定用哪一份"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Also changed on another device; choose which version to keep"
+          }
+        }
+      }
+    },
     "這場很像「%@」裡的會議：%@ 都參加（%lld 場）": {
       "extractionState": "manual",
       "localizations": {
@@ -33173,6 +33683,57 @@
         }
       }
     },
+    "雲端上有 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端上有 %lld 场"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in the cloud"
+          }
+        }
+      }
+    },
+    "雲端上的 %lld 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端上的 %lld 场会议会删掉，其他装置不再同步、网页上也看不到。这台电脑的会议不会删。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this Mac are kept."
+          }
+        }
+      }
+    },
+    "雲端上的這場會刪掉，其他裝置和網頁上看不到；這台電腦的會留著，之後也不會自動存上去。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端上的这场会删掉，其他装置和网页上看不到；这台电脑的会留着，之后也不会自动存上去。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is deleted from the cloud, so your other devices and the web won't have it. It stays on this Mac and won't be stored again automatically."
+          }
+        }
+      }
+    },
     "雲端整理": {
       "extractionState": "manual",
       "localizations": {
@@ -33186,6 +33747,108 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cloud Notes"
+          }
+        }
+      }
+    },
+    "雲端紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records"
+          }
+        }
+      }
+    },
+    "雲端紀錄沒有同步成功": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录没有同步成功"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records didn't sync"
+          }
+        }
+      }
+    },
+    "雲端紀錄的空間滿了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录的空间满了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records are full"
+          }
+        }
+      }
+    },
+    "雲端紀錄的空間滿了（%@／%@），新的會議只存在這台電腦": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录的空间满了（%@／%@），新的会议只存在这台电脑"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records are full (%1$@ / %2$@). New meetings stay on this Mac only."
+          }
+        }
+      }
+    },
+    "雲端紀錄：會議（含錄音）會加密存在 %@。你在其他電腦登入同一個帳號、或用瀏覽器打開網頁版，就看得到。公司的管理者只看得到你存了幾場、佔多少空間，看不到標題和內容。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录：会议（含录音）会加密存在 %@。你在其他电脑登录同一个账号、或用浏览器打开网页版，就看得到。公司的管理者只看得到你存了几场、占多少空间，看不到标题和内容。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records: meetings (with audio) are stored encrypted on %@. Sign in with the same account on another computer, or open the web version in a browser, to see them. Your company's administrators only see how many you stored and how much space they use, not titles or content."
+          }
+        }
+      }
+    },
+    "雲端紀錄：會議（含錄音）會加密存在拾音雲端。你在其他電腦登入同一個帳號、或用瀏覽器打開網頁版，就看得到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录：会议（含录音）会加密存在拾音云端。你在其他电脑登录同一个账号、或用浏览器打开网页版，就看得到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records: meetings (with audio) are stored encrypted in Shiyin Cloud. Sign in with the same account on another computer, or open the web version in a browser, to see them."
           }
         }
       }

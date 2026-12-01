@@ -57,6 +57,8 @@ struct EnterpriseServerSettings: View {
                 }
             }
             ServerUseToggles()
+            // 雲端紀錄（R144.1）：公司打開了才有
+            if account.records == true { CloudRecordsSettings() }
             // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器；伺服器用外部服務轉錄時寫出送到哪裡（R143）
             Group {
                 if !server.transcribes {

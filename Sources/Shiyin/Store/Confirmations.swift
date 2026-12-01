@@ -22,6 +22,8 @@ enum Confirmation: Equatable {
     case deleteScreen(Int64)
     /// 移到垃圾桶：哪幾場在 AppModel.deleteTargets（按下的時候就決定）
     case trash
+    /// 「不再同步這場…」（雲端紀錄，R144、design §117.5）
+    case cloudExclude(Int64)
 }
 
 /// 主視窗依 `confirmation` 顯示同一種確認彈窗
@@ -46,11 +48,11 @@ extension AppModel {
         case .purge(let ids):
             return ConfirmRequest(id: "purge:\(ids)", title: ids.count > 1 ? String(localized: "永久刪除 \(ids.count) 場會議？")
                                                                          : String(localized: "永久刪除這場會議？"),
-                                  message: String(localized: "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。"),
+                                  message: cloudDeleteMessage(ids),
                                   confirmTitle: String(localized: "永久刪除")) { self.deletePermanently(ids) }
         case .emptyTrash:
             return ConfirmRequest(id: "emptyTrash", title: String(localized: "永久刪除垃圾桶裡的 \(trash.count) 場會議？"),
-                                  message: String(localized: "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。"),
+                                  message: cloudDeleteMessage(trash.map(\.id)),
                                   confirmTitle: String(localized: "清空垃圾桶")) { self.emptyTrash() }
         case .deleteTerms(let ids):
             return ConfirmRequest(id: "terms:\(ids)", title: String(localized: "刪除 \(ids.count) 個詞彙？"),
@@ -75,6 +77,14 @@ extension AppModel {
         case .restoreEdit(let id):
             return ConfirmRequest(id: "restoreEdit:\(id)", title: String(localized: "還原成編輯前的樣子？"), message: restoreEditMessage(id),
                                   confirmTitle: String(localized: "還原"), destructive: false) { self.restoreMeetingEdit(id) }
+        case .cloudExclude(let id):
+            return ConfirmRequest(id: "cloudExclude:\(id)", title: String(localized: "不再同步這場？"),
+                                  message: String(localized: "雲端上的這場會刪掉，其他裝置和網頁上看不到；這台電腦的會留著，之後也不會自動存上去。"),
+                                  confirmTitle: String(localized: "不再同步")) {
+                Task {
+                    do { try await CloudRecords.shared.exclude(id) } catch { self.errorMessage = error.localizedDescription }
+                }
+            }
         case .deleteScreen(let id):
             // 那張畫面已經不在了（換了會議、被刪了）：不顯示
             guard let at = detail?.screens.first(where: { $0.id == id })?.at else { return nil }
@@ -141,5 +151,14 @@ extension AppModel {
     var confirmDelete: Bool {
         get { confirmation == .trash }
         set { setConfirmation(newValue ? .trash : nil, isCurrent: confirmDelete) }
+    }
+}
+
+extension AppModel {
+    /// 永久刪除的說明：有存到雲端的多一句（R144.3：其他裝置、網頁上也會刪掉）
+    func cloudDeleteMessage(_ ids: [Int64]) -> String {
+        let base = String(localized: "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。")
+        let synced = ids.contains { CloudRecords.shared.status($0)?.synced == true }
+        return synced ? base + String(localized: "存到雲端的也會從其他裝置和網頁上刪掉。") : base
     }
 }

@@ -22,6 +22,8 @@ extension AppModel {
             entries.append(.action(String(localized: "編輯會議…"), icon: "scissors") { self.requestEditMeeting(id) })
             // 分享（R125.1）
             entries.append(.action(String(localized: "分享…"), icon: "square.and.arrow.up") { self.shareTarget = ShareTarget(meetingId: id) })
+            // 雲端紀錄（R144、design §117.5）：存到雲端／不再同步這場
+            entries.append(contentsOf: cloudMenuEntries(id))
             if let record = try? db.editRecord(id) {
                 entries.append(.action(String(localized: "還原成編輯前的樣子…"), icon: "arrow.uturn.backward",
                                        shortcut: String(localized: "還有 \(record.daysLeft()) 天")) { self.requestRestoreEdit(id) })
