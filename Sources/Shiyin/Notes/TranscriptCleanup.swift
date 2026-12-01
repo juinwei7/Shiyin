@@ -105,15 +105,56 @@ enum TranscriptCleanup {
         return result
     }
 
-    /// 丟掉不能用的句子：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多（模型在補字或改寫，照原文）
+    /// 丟掉不能用的句子：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多（模型在補字或改寫，照原文）。
+    /// 模型照抄進來的行首（編號、說話者的名字）先拿掉
     static func validate(_ raw: [Line], context: Context, range: Range<Int>) -> [Line] {
         var seen = Set<Int>()
         return raw.compactMap { item in
-            let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard range.contains(item.segment), seen.insert(item.segment).inserted else { return nil }
             let original = context.segments[item.segment].text
+            let text = stripEcho(item.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: context.segments[item.segment].speaker,
+                                 original: original)
             guard text != original, text.count <= original.count + max(10, original.count / 5) else { return nil }
             return Line(segment: item.segment, text: text)
         }
+    }
+
+    /// 送出去的每一行是「[編號] 說話者：文字」，模型有時把行首照抄進 text（GitHub #42：精簡版每一句前面多了說話者的名字）。
+    /// 開頭的「[數字]」、「說話者＋冒號」拿掉；原文本來就這樣開頭的不動。冒號全形半形都算，後面的空白一起拿掉
+    static func stripEcho(_ text: String, speaker: String?, original: String) -> String {
+        let blank: (Character) -> Bool = { $0 == " " || $0 == "\u{3000}" || $0 == "\t" }
+        // 開頭是「[數字]」的話回傳後面的；不是就 nil
+        func afterNumber(_ s: Substring) -> Substring? {
+            guard s.hasPrefix("["), let close = s.firstIndex(of: "]") else { return nil }
+            let digits = s[s.index(after: s.startIndex)..<close]
+            guard !digits.isEmpty, digits.allSatisfy({ ("0"..."9").contains($0) }) else { return nil }
+            return s[s.index(after: close)...].drop(while: blank)
+        }
+        // 開頭是「說話者＋冒號」的話回傳後面的
+        func afterSpeaker(_ s: Substring) -> Substring? {
+            guard let speaker, !speaker.isEmpty, s.hasPrefix(speaker) else { return nil }
+            let after = s.dropFirst(speaker.count).drop(while: blank)
+            guard let colon = after.first, colon == "：" || colon == ":" else { return nil }
+            return after.dropFirst().drop(while: blank)
+        }
+        var rest = Substring(text)
+        if let after = afterNumber(rest), afterNumber(Substring(original)) == nil { rest = after }
+        if let after = afterSpeaker(rest), afterSpeaker(Substring(original)) == nil { rest = after }
+        return String(rest)
+    }
+
+    /// 已經存下來的精簡版（修正前產生的）讀出來時也拿掉照抄的行首。names：說話者編號 → 名字（沒取名的用預設的「說話者 N」）；
+    /// 中文會議存的時候可能轉過簡體，兩種寫法的名字都試
+    static func stripEchoes(_ lines: [Int64: String], segments: [Segment], names: [Int: String], language: MeetingLanguage) -> [Int64: String] {
+        guard !lines.isEmpty else { return lines }
+        var result = lines
+        for segment in segments {
+            guard let id = segment.id, let text = lines[id], !text.isEmpty, let idx = segment.speaker else { continue }
+            let name = names[idx] ?? language.defaultSpeaker(idx)
+            var cleaned = stripEcho(text, speaker: name, original: segment.text)
+            if cleaned == text { cleaned = stripEcho(text, speaker: ChineseScript.toSimplified(name), original: segment.text) }
+            if cleaned != text { result[id] = cleaned }
+        }
+        return result
     }
 }

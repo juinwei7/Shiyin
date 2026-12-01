@@ -749,7 +749,8 @@ final class AppModel {
         loaded.screens = (try? db.screens(id)) ?? []
         loaded.micPauses = (try? db.micPauses(id)) ?? []
         loaded.speakerCandidates = (try? db.voiceprintCandidates(id)) ?? [:]
-        loaded.cleanLines = (try? db.cleanLines(id)) ?? [:]
+        loaded.cleanLines = TranscriptCleanup.stripEchoes((try? db.cleanLines(id)) ?? [:], segments: segments, names: loaded.speakers,
+                                                          language: meeting.meetingLanguage)
         loaded.cleanFailure = ((try? db.lastJob(id, kind: .clean)) ?? nil).flatMap { $0.status == .failed ? ($0.error ?? "") : nil }
         // 「我」（R80）：連到有 enroll 聲紋的那個人的說話者，頭像加一圈青瓷綠（design §58.2）
         if let me = (try? db.enrollment()) ?? nil { loaded.selfIdx = speakerRows.first { $0.personId == me.personId }?.idx }
@@ -1145,7 +1146,8 @@ final class AppModel {
         if parts.contains(.bookmarks) { updated.bookmarks = (try? db.bookmarks(id)) ?? [] }
         if parts.contains(.segments) {
             updated.segments = (try? db.segments(id)) ?? []
-            updated.cleanLines = (try? db.cleanLines(id)) ?? [:]
+            updated.cleanLines = TranscriptCleanup.stripEchoes((try? db.cleanLines(id)) ?? [:], segments: updated.segments, names: updated.speakers,
+                                                               language: updated.meeting.meetingLanguage)
         }
         if parts.contains(.corrections) { updated.corrections = (try? db.corrections(id)) ?? [] }
         if parts.contains(.documents) {

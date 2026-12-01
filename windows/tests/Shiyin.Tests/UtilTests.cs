@@ -423,6 +423,30 @@ public class UtilTests
             Assert.Equal(expectedClean[i].Long("segment"), validClean[i].Segment);
             Assert.Equal(expectedClean[i].Str("text"), validClean[i].Text);
         }
+
+        // 模型把行首（編號、說話者的名字）照抄進來時拿掉（GitHub #42，輸入同 Mac 的 GoldenDump）：拿掉後跟原文一樣的照樣丟
+        var echo = new TranscriptCleanup.Context(MeetingLanguage.Zh, zh.Segments.Select(s => (s.Text, (string?)"王小明")).ToList());
+        string Shorter(int n) => SwiftText.Prefix(zh.Segments[n].Text, SwiftText.Count(zh.Segments[n].Text) - 1);
+        TranscriptCleanup.Line[] echoRaw =
+        [
+            new(0, "王小明：" + Shorter(0)), new(1, "[1] 王小明: " + zh.Segments[1].Text), new(2, "[2]\u3000" + Shorter(2)), new(3, "王小明 ： " + Shorter(3)),
+        ];
+        var validEcho = TranscriptCleanup.Validate(echoRaw, echo, 0, 4);
+        var expectedEcho = Items("util/validate-clean-echo.json").ToList();
+        Assert.Equal(expectedEcho.Count, validEcho.Count);
+        for (var n = 0; n < validEcho.Count; n++)
+        {
+            Assert.Equal(expectedEcho[n].Long("segment"), validEcho[n].Segment);
+            Assert.Equal(expectedEcho[n].Str("text"), validEcho[n].Text);
+        }
+        // 原文本來就是「名字：」開頭的不動；英文的冒號、預設的說話者名字；已經存下來的整份一起處理（兩種寫法的名字都試）
+        Assert.Equal("王小明：我先說", TranscriptCleanup.StripEcho("王小明：我先說", "王小明", "王小明：我先說一下"));
+        Assert.Equal("Let's start.", TranscriptCleanup.StripEcho("Speaker 1: Let's start.", "Speaker 1", "Um, let's start."));
+        Assert.Equal("[重點] 先看時程", TranscriptCleanup.StripEcho("[重點] 先看時程", null, "嗯，[重點] 先看時程"));
+        Assert.Equal("劉先生說的對", TranscriptCleanup.StripEcho("劉先生說的對", "劉先生", "嗯，劉先生說的對"));
+        var stored = new Dictionary<long, string> { [1] = "刘先生：先看时程", [2] = "", [3] = "沒有說話者：照舊" };
+        var stripped = TranscriptCleanup.StripEchoes(stored, [(1L, "嗯，先看時程", (IReadOnlyList<string>)["劉先生", "刘先生"]), (2L, "嗯。", (IReadOnlyList<string>)["劉先生", "刘先生"])]);
+        Assert.Equal(["先看时程", "", "沒有說話者：照舊"], [stripped[1], stripped[2], stripped[3]]);
     }
 
     /// <summary>一次貼上好幾個詞彙（R94.1、M§68）：分隔、去空白、去重複同 Mac 的 GlossaryInput.split</summary>
