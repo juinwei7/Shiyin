@@ -717,6 +717,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 - `manifest.audio` 只接受單純的檔名（等於 `lastPathComponent`、不是空的、不以 `.` 開頭），而且解壓後是一般檔案、不是符號連結；不符合就丟出「封包裡的錄音檔不正確」。副檔名用 `Importer.safeExtension`。
 - `transcript.json` 存在但讀不出來：丟出「transcript.json 讀不出來」。檔案不存在才當成沒有逐字稿。
+- 匯入失敗的清理只刪「這場自己的錄音檔」：沒帶錄音的封包建出來的會議 `audioFile` 是空的，`meeting.audioURL` 就是整個 `audio/`，3.0 起的清理照著刪，別場的錄音會全部不見（2026-12-01 修；有帶錄音才刪，`PackageImportTests` 用 trigger 讓匯入中途失敗來驗）。其他刪錄音的地方都先看 `hasAudio` 或 `audioFile` 不是空的。
 
 ### 20.11 搜尋索引（R18.11，D27）
 
