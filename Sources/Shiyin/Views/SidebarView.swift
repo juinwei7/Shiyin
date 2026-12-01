@@ -31,6 +31,8 @@ struct SidebarView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
             }
+            // 雲端紀錄的同步狀態（design §117.5）：同步中、衝突、失敗、空間滿了才出現
+            CloudSyncStatus()
             HStack {
                 Button {
                     model.showTrash.toggle()

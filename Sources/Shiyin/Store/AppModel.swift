@@ -809,6 +809,8 @@ final class AppModel {
     func refreshEnvironment() {
         models.refresh()
         environment = EnvironmentStatus.check(models: models)
+        // 登入、登出、換帳號之後：雲端紀錄的狀態重算，打開著就馬上同步一次
+        CloudRecords.shared.accountChanged()
     }
 
     // MARK: 編輯中的草稿（design §21.15、R20.6）：會議內容，存在資料庫，不放 UserDefaults
