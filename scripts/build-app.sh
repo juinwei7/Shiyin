@@ -1,6 +1,8 @@
 #!/bin/bash
-# 建置拾音：swift build → 組成 build/Shiyin.app → ad-hoc 簽章。
+# 建置拾音：swift build → 組成 build/Shiyin.app → 簽章（自簽憑證、ad-hoc，或 Developer ID）。
 # 用法：scripts/build-app.sh [--install | --debug]
+#   SHIYIN_DEVELOPER_ID=1  用 Developer ID 簽（Hardened Runtime、時間戳、entitlements，design §112.2）；找不到身分就失敗。
+#                          要連到 Apple 的時間戳伺服器，平常的本機建置不用開
 #   --install  先結束執行中的拾音，再裝到 ~/Applications
 #   --debug    建置 DEBUG 版（含驗證用控制通道，見 scripts/dev/shiyinctl.swift），不能和 --install 一起用
 set -euo pipefail
@@ -99,9 +101,22 @@ xattr -cr "$APP"
 SIGN_DIR="$HOME/Library/Application Support/ShiyinSigning"
 SIGN_KC="$SIGN_DIR/shiyin-signing.keychain-db"
 IDENTITY=""
+# Developer ID（design §112.2）：要明說才用（SHIYIN_DEVELOPER_ID=1）。過渡版還是自簽的，換的那一版才打開；
+# 身分是「Developer ID Application: …（Team ID）」，Team ID 對才算
+TEAM_ID="YBKD3L94QR"
+DEVELOPER_ID=""
 if [ -f "$SIGN_KC" ] && [ -f "$SIGN_DIR/password" ]; then
   security unlock-keychain -p "$(cat "$SIGN_DIR/password")" "$SIGN_KC" 2>/dev/null || true
-  IDENTITY="$(security find-identity -v -p codesigning "$SIGN_KC" 2>/dev/null | awk '/Shiyin Self-Signed/ {print $2; exit}')"
+  if [ "${SHIYIN_DEVELOPER_ID:-}" = "1" ]; then
+    IDENTITY="$(security find-identity -v -p codesigning "$SIGN_KC" 2>/dev/null | awk -v team="($TEAM_ID)" '/Developer ID Application:/ && index($0, team) {print $2; exit}')"
+    DEVELOPER_ID="$IDENTITY"
+  else
+    IDENTITY="$(security find-identity -v -p codesigning "$SIGN_KC" 2>/dev/null | awk '/Shiyin Self-Signed/ {print $2; exit}')"
+  fi
+fi
+if [ "${SHIYIN_DEVELOPER_ID:-}" = "1" ] && [ -z "$DEVELOPER_ID" ]; then
+  echo "SHIYIN_DEVELOPER_ID=1，但簽章的鑰匙圈（${SIGN_KC}）裡找不到 Team ${TEAM_ID} 的 Developer ID Application 身分" >&2
+  exit 1
 fi
 # codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 --keychain 也一樣，不然會 no identity found），
 # 簽章期間暫時加進清單，簽完或失敗都還原
@@ -113,7 +128,10 @@ if [ -n "$IDENTITY" ]; then
   security list-keychains -d user -s "$SIGN_KC" ${ORIG_KCS[@]+"${ORIG_KCS[@]}"}
 fi
 sign() {
-  if [ -n "$IDENTITY" ]; then
+  if [ -n "$DEVELOPER_ID" ]; then
+    # 公證的條件：Hardened Runtime、Apple 的時間戳
+    codesign --force --sign "$DEVELOPER_ID" --keychain "$SIGN_KC" --options runtime --timestamp "$@"
+  elif [ -n "$IDENTITY" ]; then
     codesign --force --sign "$IDENTITY" --keychain "$SIGN_KC" --timestamp=none "$@"
   else
     codesign --force --sign - "$@"
@@ -121,7 +139,13 @@ sign() {
 }
 sign "$APP/Contents/Frameworks/whisper.framework"
 sign "$APP/Contents/Frameworks/llama.framework"
-if [ -n "$IDENTITY" ]; then
+if [ -n "$DEVELOPER_ID" ]; then
+  # entitlements 只有麥克風（Hardened Runtime 下收音要它）；框架先簽、app 最後簽
+  sign --identifier "$BUNDLE_ID" --entitlements Resources/Shiyin.entitlements "$APP"
+  restore_keychains
+  trap - EXIT
+  echo "簽章：Developer ID（Team ${TEAM_ID}，Hardened Runtime）"
+elif [ -n "$IDENTITY" ]; then
   sign --identifier "$BUNDLE_ID" "$APP"
   restore_keychains
   trap - EXIT
