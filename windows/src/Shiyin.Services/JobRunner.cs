@@ -411,6 +411,8 @@ public sealed class JobRunner
         TranscriptionResult? ran = null;
         var transcribedWith = options.TranscribedWith;
         var onServer = false;
+        // 伺服器上的工作：逐字稿存好了才刪（M§36.3），之前結束 app 的話下次直接再拿結果、不用重傳重轉
+        string? serverJob = null;
         try
         {
             if (TranscribesOnServer(job, payload))
@@ -418,7 +420,7 @@ public sealed class JobRunner
                 try
                 {
                     if (TranscribeOnServer(job, state, trimmed ?? paths.AudioPath(meeting), options, payload, cancel) is not { } remote) return;
-                    (ran, transcribedWith, onServer) = (remote.Transcription, remote.TranscribedWith, true);
+                    (ran, transcribedWith, onServer, serverJob) = (remote.Transcription, remote.TranscribedWith, true, remote.RemoteId);
                 }
                 catch (ServerTranscriber.SwitchToLocalException switched)
                 {
@@ -450,6 +452,12 @@ public sealed class JobRunner
             if (job.Id is long jobId) lock (gate) localJobs.Remove(jobId);
         }
         if (ran is not { } result) return;
+        // 拿到結果後被取消、會議被丟掉：不存逐字稿、不排後面的整理（同 Mac，每個引擎都經過這裡）；伺服器上那份也刪掉
+        if (!IsStillRunning(job))
+        {
+            RemoveServerJob(serverJob);
+            return;
+        }
         // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
         var savedDuration = trimmed is not null ? Math.Max(meeting.DurationSeconds ?? 0, result.Duration) : result.Duration;
         // 中文會議用簡體時，存檔前才轉（M§47.2、D154）
@@ -461,6 +469,11 @@ public sealed class JobRunner
         }).ToList();
         db.SaveTranscript(job.MeetingId, segments, (int)Math.Round(savedDuration, MidpointRounding.AwayFromZero),
             result.Speakers.Max() ?? 0, result.Voices, transcribedWith);
+        if (serverJob is not null)
+        {
+            if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload with { RemoteId = null }));
+            RemoveServerJob(serverJob);
+        }
         // 匿名使用統計（M§30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
         Usage?.Transcribed(result.Duration, (DateTime.UtcNow - startedAt).TotalSeconds, onServer ? "server" : transcribedWith, meeting.MeetingLanguage,
             meeting.Source == "import", options.Diarize && result.Duration > 5);
@@ -488,6 +501,12 @@ public sealed class JobRunner
             if (db.Speakers(job.MeetingId).Any(s => s.NameSource == "default")) db.Enqueue(job.MeetingId, JobKind.NameSpeakers);
         }
         Wake();
+    }
+
+    /// <summary>刪掉伺服器上的工作（不等它：連不上時不拖住後面的整理；刪不掉伺服器自己會過期）</summary>
+    void RemoveServerJob(string? remoteId)
+    {
+        if (remoteId is not null && Enterprise is { } enterprise) _ = ServerTranscriber.Remove(enterprise, remoteId);
     }
 
     /// <summary>

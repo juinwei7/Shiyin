@@ -10,7 +10,8 @@ using Shiyin.Whisper;
 namespace Shiyin.Services;
 
 /// <summary>
-/// 用企業伺服器轉錄（M§36.3、R50、design-windows §12.11）：寫成 16-bit WAV → 建工作 → 分塊上傳（可以接著傳）→ 等結果 → 刪掉伺服器上的工作。
+/// 用企業伺服器轉錄（M§36.3、R50、design-windows §12.11）：寫成 16-bit WAV → 建工作 → 分塊上傳（可以接著傳）→ 等結果；
+/// 伺服器上的工作等 JobRunner 把逐字稿存好才刪（Remove）。
 /// Windows 的說話者辨識也交給伺服器（同一個模型，聲紋直接用伺服器算的，沒有 NVIDIA 的電腦不用自己跑）。
 /// 連不上、伺服器忙、登入失效時不算失敗：一直等、自動再試（R50.5、R49.4），使用者可以按「改在這台電腦轉錄」
 /// </summary>
@@ -29,6 +30,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     public sealed class FailedException(string message) : Exception(message);
 
     public const int ChunkSize = 8 * 1024 * 1024;
+    /// <summary>伺服器上的工作不見了（過期、被取消、不認得的狀態）最多重建幾次（M§36.3，同 Mac）：超過算失敗，不會一直重傳</summary>
+    public const int MaxRecreations = 2;
     /// <summary>伺服器給的時間的上限（M§36.2，同 Mac）：一天的錄音再多一成（24 × 3600 × 1.1 秒）。超過的段落、接縫不收</summary>
     public const double MaxSeconds = 95_040;
     /// <summary>伺服器給的說話者編號只接受 1～64（M§36.2）：資料庫照最大的編號一個一個建說話者</summary>
@@ -41,7 +44,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     public Func<bool> SwitchToLocal { get; init; } = () => false;
     /// <summary>伺服器的狀態（null：伺服器的部分做完了）</summary>
     public Action<ServerNote?> OnServer { get; init; } = _ => { };
-    /// <summary>伺服器的工作 id 換了：JobRunner 記進工作的 payload，app 重開時接著做</summary>
+    /// <summary>伺服器的工作 id 換了（建立、重建、放棄）：JobRunner 記進工作的 payload，app 重開時接著做。拿到結果時不清（存好逐字稿才刪）</summary>
     public Action<string?> OnRemoteId { get; init; } = _ => { };
     /// <summary>只去拿已經送出的工作、不重新上傳（公司後來關掉伺服器轉錄，R50.9）：伺服器上那份不見了、被拒絕、轉錄失敗時改在這台電腦轉</summary>
     public bool CollectOnly { get; init; }
@@ -54,7 +57,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     /// <summary>連不上連續多久自動改本機（JobRunner 給；DEBUG 的 --set serverAutoLocalSeconds 改短，測試也改短）</summary>
     public TimeSpan AutoLocalAfter { get; init; } = DefaultAutoLocalAfter;
 
-    public sealed record Result(TranscriptionResult Transcription, string TranscribedWith);
+    /// <summary>RemoteId：伺服器上的工作。逐字稿存好了才刪（M§36.3），中途結束 app 的話下次直接再拿結果、不用重傳</summary>
+    public sealed record Result(TranscriptionResult Transcription, string TranscribedWith, string? RemoteId = null);
 
     // MARK: WAV
 
@@ -91,12 +95,23 @@ public sealed class ServerTranscriber(EnterpriseServer server)
 
     // MARK: 流程
 
-    /// <summary>回傳 null 表示被取消（伺服器上的工作也刪掉）</summary>
+    /// <summary>回傳 null 表示被取消（伺服器上的工作也刪掉）。拿到結果時伺服器上的工作還在（Result.RemoteId），呼叫的人存好逐字稿再 Remove</summary>
     public async Task<Result?> Transcribe(string wav, long bytes, string sha256, TranscriptionOptions options, string? remoteId, CancellationToken cancel)
     {
         var id = remoteId;
         var waited = 0;
         var rejected = 0;
+        var recreations = 0;
+        // 伺服器上的工作不見了：重新建一個、從頭上傳；一直不見就算失敗（只去拿的改在這台電腦轉）
+        void Lost()
+        {
+            id = null;
+            OnRemoteId(null);
+            if (++recreations <= MaxRecreations) return;
+            Log.Error($"enterprise job lost {recreations} times, giving up");
+            if (CollectOnly) throw new SwitchToLocalException();
+            throw new FailedException(server.Named(L.T("企業伺服器一直沒有留住這場的轉錄工作"), L.T("拾音雲端一直沒有留住這場的轉錄工作")));
+        }
         // 從什麼時候開始連續連不上（R93）：跟伺服器說上話就清掉
         DateTime? unreachableSince = null;
         OnServer(new ServerNote(""));
@@ -107,6 +122,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                 cancel.ThrowIfCancellationRequested();
                 if (!ShouldContinue()) { await Delete(id); return null; }
                 if (SwitchToLocal()) { await Delete(id); OnRemoteId(null); throw new SwitchToLocalException(); }
+                // 登出了（R49.5）：轉錄改回這台電腦，不是停著等重新登入（登入失效的才等）
+                if (server.IsSignedOut) { OnRemoteId(null); throw new SwitchToLocalException(); }
                 try
                 {
                     if (id is null)
@@ -126,15 +143,13 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                                 throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音一直沒辦法完整傳到拾音雲端")));
                             break;
                         case "queued" or "running":
+                            recreations = 0;
                             Report(state);
                             await Task.Delay(state.Status == "running" ? PollRunning : PollQueued, cancel);
                             break;
                         case "done":
                             Progress(1);
-                            var result = await Fetch(id, cancel);
-                            await Delete(id);
-                            OnRemoteId(null);
-                            return result;
+                            return await Fetch(id, cancel) with { RemoteId = id };
                         case "failed":
                             await Delete(id);
                             OnRemoteId(null);
@@ -142,16 +157,14 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                             if (CollectOnly) throw new SwitchToLocalException();
                             throw new FailedException(state.ErrorMessage ?? server.Named(L.T("企業伺服器轉錄失敗"), L.T("拾音雲端轉錄失敗")));
                         default:
-                            // 取消、過期（伺服器清掉了）：重新建一個工作，從頭上傳
-                            id = null;
-                            OnRemoteId(null);
+                            // 取消、過期（伺服器清掉了）、不認得的狀態
+                            Lost();
                             break;
                     }
                 }
                 catch (EnterpriseException e) when (e.ServerKind == "not_found")
                 {
-                    id = null;
-                    OnRemoteId(null);
+                    Lost();
                 }
                 catch (EnterpriseException e) when (e.IsTemporary || e.IsSetupProblem || e.IsQuota)
                 {
@@ -210,7 +223,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         while (DateTime.UtcNow < until)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(1000, Math.Max(10, (until - DateTime.UtcNow).TotalMilliseconds))), cancel);
-            if (!ShouldContinue() || SwitchToLocal()) return;
+            if (!ShouldContinue() || SwitchToLocal() || server.IsSignedOut) return;
             // 重新登入了就馬上再試
             if (setup && server.IsSignedIn) return;
         }
@@ -372,7 +385,10 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         return new Result(transcription, o["transcribedWith"]?.GetValue<string>() ?? o["engine"]?.GetValue<string>() ?? "breeze");
     }
 
-    async Task Delete(string? id)
+    Task Delete(string? id) => Remove(server, id);
+
+    /// <summary>刪掉伺服器上的工作（錄音、結果）：JobRunner 存好逐字稿之後、拿到結果後被取消時用；刪不掉不算錯（伺服器自己會過期）</summary>
+    public static async Task Remove(EnterpriseServer server, string? id)
     {
         if (id is null) return;
         try { await server.Call(HttpMethod.Delete, $"api/v1/transcriptions/{id}", timeout: TimeSpan.FromSeconds(15)); }

@@ -51,6 +51,12 @@ public sealed partial class EnterpriseTests : IDisposable
         public bool Diarize;
         public string? LastSettings;
         public int CreateCount;
+        /// <summary>查狀態時先照這裡回（伺服器回不認得的狀態、把工作清掉）；用完才照真的狀態</summary>
+        public readonly Queue<string> StatusScript = new();
+        /// <summary>查狀態一律回 404 not_found（伺服器留不住工作）</summary>
+        public bool JobGone;
+        /// <summary>回結果之前先做這件事（測試在這時候取消工作）</summary>
+        public Action? OnResult;
         /// <summary>收到第一塊之後伺服器忙（代理、伺服器出狀況）：之後的請求都回 503，直到測試清掉 Busy</summary>
         public bool DropAfterFirstChunk;
         public bool Busy;
@@ -240,6 +246,12 @@ public sealed partial class EnterpriseTests : IDisposable
                     c.Response.Close();
                     return;
                 }
+                case ("GET", "/api/v1/transcriptions/job1") when JobGone:
+                    await Error(c, 404, "not_found");
+                    return;
+                case ("GET", "/api/v1/transcriptions/job1") when StatusScript.TryDequeue(out var scripted):
+                    await Json(c, 200, new JsonObject { ["id"] = "job1", ["status"] = scripted });
+                    return;
                 case ("GET", "/api/v1/transcriptions/job1"):
                     StatusPolls++;
                     if (JobStatus == "queued" && StatusPolls > 2) JobStatus = "running";
@@ -247,6 +259,7 @@ public sealed partial class EnterpriseTests : IDisposable
                     await Json(c, 200, new JsonObject { ["id"] = "job1", ["status"] = JobStatus, ["queueAhead"] = JobStatus == "queued" ? 2 : null, ["progress"] = 0.5 });
                     return;
                 case ("GET", "/api/v1/transcriptions/job1/result"):
+                    OnResult?.Invoke();
                     await Json(c, 200, JsonNode.Parse("""
                         {"engine":"breeze","transcribedWith":"breeze","duration":4.0,"seams":[],
                          "segments":[{"start":0,"end":2,"text":"大家好","lowConfidence":false,"speaker":1,"channel":null},
@@ -672,10 +685,14 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.Equal("拾音", sent["glossary"]![0]!.GetValue<string>());
         Assert.False(sent["splitChannels"]!.GetValue<bool>());
         Assert.Equal(File.ReadAllBytes(wav), fake.Received);
-        Assert.Equal(["job1", null], remoteIds);
         Assert.Contains(notes, n => n?.Text.Contains('2') == true);
         Assert.Null(notes[^1]);
-        Assert.Equal("none", fake.JobStatus);   // 拿到結果後刪掉伺服器上的工作
+        // 拿到結果時伺服器上的工作還在、payload 的 id 不清（M§36.3）：逐字稿存好了才刪，之前結束 app 的話下次直接再拿
+        Assert.Equal(["job1"], remoteIds);
+        Assert.Equal("job1", result.RemoteId);
+        Assert.Equal("done", fake.JobStatus);
+        await ServerTranscriber.Remove(server, result.RemoteId);
+        Assert.Equal("none", fake.JobStatus);
     }
 
     [Fact]
@@ -856,8 +873,10 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.Equal([1, 2], db.Segments(id).Select(s => s.Speaker ?? 0));
         Assert.Equal("breeze", db.Meeting(id)!.TranscribedWith);
         Assert.Equal(2, db.Speakers(id).Count);
-        // 伺服器的工作 id 用完就從 payload 清掉
+        // 逐字稿存好之後：伺服器的工作 id 從 payload 清掉、伺服器上那份刪掉
         Assert.DoesNotContain("remoteId", db.LastTranscribePayload(id) ?? "");
+        for (var i = 0; i < 200 && fake.JobStatus != "none"; i++) await Task.Delay(25);
+        Assert.Equal("none", fake.JobStatus);
         // 自己的詞在前、公司的接在後面，重複的去掉（R53.2）
         Assert.Equal(["自己的詞", "拾音"], JsonNode.Parse(fake.LastSettings!)!["glossary"]!.AsArray().Select(t => t!.GetValue<string>()));
     }
@@ -1145,6 +1164,176 @@ public sealed partial class EnterpriseTests : IDisposable
         await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
             transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "gone", CancellationToken.None));
         Assert.Equal(0, fake.CreateCount);
+    }
+
+    /// <summary>伺服器一直留不住工作（狀態是不認得的字、查不到）：重建最多 MaxRecreations 次就算失敗，不會一直重傳（M§36.3，同 Mac）</summary>
+    [Fact]
+    public async Task LostServerJobIsRecreatedAtMostTwice()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        // 不認得的狀態
+        for (var i = 0; i < 10; i++) fake.StatusScript.Enqueue("archived");
+        var remoteIds = new List<string?>();
+        var failure = await Assert.ThrowsAsync<ServerTranscriber.FailedException>(() =>
+            Transcriber(server, remoteIds, []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token));
+        Assert.Equal("企業伺服器一直沒有留住這場的轉錄工作", failure.Message);
+        Assert.Equal(1 + ServerTranscriber.MaxRecreations, fake.CreateCount);
+        Assert.Null(remoteIds[^1]);
+        // 查不到（not_found）
+        fake.StatusScript.Clear();
+        fake.CreateCount = 0;
+        fake.JobGone = true;
+        await Assert.ThrowsAsync<ServerTranscriber.FailedException>(() =>
+            Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token));
+        Assert.Equal(1 + ServerTranscriber.MaxRecreations, fake.CreateCount);
+        // 只去拿的（R50.9）：不重建，改在這台電腦轉
+        fake.JobGone = false;
+        fake.CreateCount = 0;
+        fake.JobStatus = "archived";
+        await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
+            new ServerTranscriber(server) { CollectOnly = true }.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", timeout.Token));
+        Assert.Equal(0, fake.CreateCount);
+    }
+
+    /// <summary>重建的次數是「連續」的：伺服器收下工作（排隊、轉錄中）就歸零</summary>
+    [Fact]
+    public async Task LostServerJobCountResetsOnceTheServerKeepsIt()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        foreach (var status in new[] { "expired", "cancelled", "queued", "expired", "cancelled" }) fake.StatusScript.Enqueue(status);
+        var result = await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token);
+        Assert.NotNull(result);
+        Assert.Equal(5, fake.CreateCount);
+        Assert.Equal(File.ReadAllBytes(wav), fake.Received);
+    }
+
+    /// <summary>登出了（不是登入失效，R49.5）：等伺服器的轉錄改在這台電腦轉，不是停著等重新登入</summary>
+    [Fact]
+    public async Task SigningOutWhileWaitingSwitchesToThisComputer()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        fake.Busy = true;
+        var remoteIds = new List<string?>();
+        var notes = new List<ServerNote?>();
+        // 等伺服器要等 20 秒才再試：登出時不用等到那時候
+        var transcriber = new ServerTranscriber(server)
+        {
+            OnRemoteId = id => remoteIds.Add(id),
+            OnServer = note => { lock (notes) notes.Add(note); },
+            RetryDelay = _ => TimeSpan.FromSeconds(20),
+        };
+        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", timeout.Token);
+        for (var i = 0; i < 250 && !Waiting(); i++) await Task.Delay(20);
+        Assert.True(Waiting());
+        var started = DateTime.UtcNow;
+        await server.SignOut();
+        Assert.True(server.IsSignedOut);
+        var switched = await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() => run);
+        Assert.False(switched.Automatic);
+        Assert.True(DateTime.UtcNow - started < TimeSpan.FromSeconds(10));
+        Assert.Equal([null], remoteIds);
+        // 一開始就沒有帳號：不連伺服器
+        int before;
+        lock (fake.Requests) before = fake.Requests.Count;
+        await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
+            new ServerTranscriber(Server()).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token));
+        lock (fake.Requests) Assert.Equal(before, fake.Requests.Count);
+
+        bool Waiting() { lock (notes) return notes.Any(n => n?.Waiting == true); }
+    }
+
+    /// <summary>登入失效不算登出：照舊等使用者重新登入（R49.4）；DEBUG 假裝連不上的伺服器也不算</summary>
+    [Fact]
+    public async Task ExpiredLoginIsNotSignedOut()
+    {
+        var server = await SignedIn();
+        Assert.False(server.IsSignedOut);
+        server.InvalidateAccess();
+        fake.RejectRefresh = true;
+        await Assert.ThrowsAsync<EnterpriseException>(() => server.AccessToken());
+        Assert.False(server.IsSignedIn);
+        Assert.False(server.IsSignedOut);
+        Assert.True(Server().IsSignedOut is false);
+        await server.SignOut();
+        Assert.True(server.IsSignedOut);
+        Assert.False(new EnterpriseServer(AppSettings.InMemory(), http, new MemorySecrets(), "4.2.0", "測試的筆電") { DebugUnreachable = true }.IsSignedOut);
+        Assert.True(new EnterpriseServer(AppSettings.InMemory(), http, new MemorySecrets(), "4.2.0", "測試的筆電").IsSignedOut);
+    }
+
+    JobRunner ServerRunner(AppDatabase db, ShiyinPaths paths, EnterpriseServer server)
+    {
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        settings.Set(AppSettings.ProviderKey, "none");
+        return new JobRunner(db, settings, paths, new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+            new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+        {
+            IdleDelay = TimeSpan.FromMilliseconds(100), Enterprise = server,
+        };
+    }
+
+    /// <summary>
+    /// 上次拿到結果、還沒存逐字稿 app 就結束了（M§36.3）：伺服器上的工作還在、payload 還記著 id，
+    /// 重開後直接再拿結果，不重新上傳、不重新轉錄；存好了才刪
+    /// </summary>
+    [Fact]
+    public async Task FinishedServerJobIsCollectedAgainAfterRestart()
+    {
+        var server = await SignedIn();
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var runner = ServerRunner(db, paths, server);
+        var source = Path.Combine(home.Path, "會議.wav");
+        File.Copy(Wav(4).Wav, source);
+        var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
+        db.SetJobPayload(db.LatestJob(id)!.Id!.Value, JobRunner.Encode(new TranscribePayload(null, "job1")));
+        fake.JobStatus = "done";
+        runner.Start();
+        try
+        {
+            for (var i = 0; i < 400 && db.Segments(id).Count == 0; i++) await Task.Delay(25);
+            for (var i = 0; i < 200 && fake.JobStatus != "none"; i++) await Task.Delay(25);
+        }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
+        Assert.Equal(["大家好", "開始開會"], db.Segments(id).Select(s => s.Text));
+        Assert.Equal(0, fake.CreateCount);
+        lock (fake.Requests) Assert.DoesNotContain(fake.Requests, r => r.StartsWith("PATCH", StringComparison.Ordinal));
+        Assert.Equal("none", fake.JobStatus);
+        Assert.DoesNotContain("remoteId", db.LastTranscribePayload(id) ?? "");
+    }
+
+    /// <summary>拿到伺服器的結果後工作被取消（按了取消、會議被丟掉）：不存逐字稿，伺服器上那份也刪掉</summary>
+    [Fact]
+    public async Task ServerJobIsRemovedWhenCancelledAfterTheResult()
+    {
+        var server = await SignedIn();
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var runner = ServerRunner(db, paths, server);
+        var source = Path.Combine(home.Path, "會議.wav");
+        File.Copy(Wav(4).Wav, source);
+        var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
+        // 伺服器回結果的同時使用者按了取消
+        fake.OnResult = () => db.CancelJobs(id);
+        runner.Start();
+        try
+        {
+            for (var i = 0; i < 400 && !Requested("DELETE /api/v1/transcriptions/job1"); i++) await Task.Delay(25);
+        }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
+        Assert.True(Requested("GET /api/v1/transcriptions/job1/result"));
+        Assert.True(Requested("DELETE /api/v1/transcriptions/job1"));
+        Assert.Equal("none", fake.JobStatus);
+        Assert.Empty(db.Segments(id));
+
+        bool Requested(string request) { lock (fake.Requests) return fake.Requests.Contains(request); }
     }
 
     [Fact]
