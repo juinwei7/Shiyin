@@ -2780,6 +2780,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 標準答案：`prompts/<語言>/clean-system.txt`、`clean-prompt.txt`、`schemas/clean.json`、`schemas/formats.json` 的 clean、`util/validate-clean.json`、`db/schema.sql`。
 - DEBUG：`cleantranscript <會議 id>`（等於按「產生精簡版」）、`transcriptview original|clean`。
 - Windows：design-windows §11.29。
+- 模型照抄的行首（GitHub #42）：送出去的每一行是「[編號] 說話者：文字」，模型有時把「說話者：」「[編號]」一起寫進 `text`，精簡版的每一句前面就多了說話者的名字。`TranscriptCleanup.stripEcho` 把開頭的「[數字]」「說話者＋冒號（全形、半形）」拿掉，原文本來就這樣開頭的不動；`validate` 先拿掉再比（拿掉後跟原文一樣就是沒改）。已經存下來的精簡版在讀出來時也拿掉（`stripEchoes`：名字、轉成簡體的名字都試，沒取名的用預設的「說話者 N」），不用重新產生。提示詞不動（改了要重錄標準答案的請求，而且模型不一定照做）。標準答案 `util/validate-clean-echo.json`；`TranscriptCleanupTests`。
 
 ## 71. 會議列表的排序、分組、篩選（R97）
 

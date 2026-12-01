@@ -91,12 +91,70 @@ public static class TranscriptCleanup
         var result = new List<Line>();
         foreach (var item in raw)
         {
-            var text = SwiftText.Trim(item.Text);
             if (item.Segment < start || item.Segment >= end || !seen.Add(item.Segment)) continue;
-            var original = context.Segments[item.Segment].Text;
+            var (original, speaker) = context.Segments[item.Segment];
+            // 模型照抄進來的行首（編號、說話者的名字）先拿掉
+            var text = StripEcho(SwiftText.Trim(item.Text), speaker, original);
             var count = SwiftText.Count(original);
             if (text == original || SwiftText.Count(text) > count + Math.Max(10, count / 5)) continue;
             result.Add(new Line(item.Segment, text));
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 送出去的每一行是「[編號] 說話者：文字」，模型有時把行首照抄進 text（GitHub #42：精簡版每一句前面多了說話者的名字）。
+    /// 開頭的「[數字]」、「說話者＋冒號」拿掉；原文本來就這樣開頭的不動。冒號全形半形都算，後面的空白一起拿掉（同 Mac 的 stripEcho）
+    /// </summary>
+    public static string StripEcho(string text, string? speaker, string original)
+    {
+        static string DropBlank(string s)
+        {
+            var i = 0;
+            while (i < s.Length && (s[i] == ' ' || s[i] == '\u3000' || s[i] == '\t')) i++;
+            return s[i..];
+        }
+        // 開頭是「[數字]」的話回傳後面的；不是就 null
+        static string? AfterNumber(string s)
+        {
+            if (!s.StartsWith('[')) return null;
+            var close = s.IndexOf(']');
+            if (close < 2) return null;
+            for (var i = 1; i < close; i++) if (s[i] is < '0' or > '9') return null;
+            return DropBlank(s[(close + 1)..]);
+        }
+        // 開頭是「說話者＋冒號」的話回傳後面的
+        string? AfterSpeaker(string s)
+        {
+            if (string.IsNullOrEmpty(speaker) || !s.StartsWith(speaker, StringComparison.Ordinal)) return null;
+            var after = DropBlank(s[speaker.Length..]);
+            if (after.Length == 0 || (after[0] != '：' && after[0] != ':')) return null;
+            return DropBlank(after[1..]);
+        }
+        var rest = text;
+        if (AfterNumber(rest) is { } number && AfterNumber(original) is null) rest = number;
+        if (AfterSpeaker(rest) is { } spoken && AfterSpeaker(original) is null) rest = spoken;
+        return rest;
+    }
+
+    /// <summary>
+    /// 已經存下來的精簡版（修正前產生的）讀出來時也拿掉照抄的行首。speakerOf：這一段的說話者名字的寫法（名字、中文會議轉成簡體的名字），
+    /// 沒有說話者是空的
+    /// </summary>
+    public static Dictionary<long, string> StripEchoes(Dictionary<long, string> lines, IEnumerable<(long Id, string Text, IReadOnlyList<string> Speakers)> segments)
+    {
+        if (lines.Count == 0) return lines;
+        var result = new Dictionary<long, string>(lines);
+        foreach (var (id, original, speakers) in segments)
+        {
+            if (!lines.TryGetValue(id, out var text) || text.Length == 0) continue;
+            foreach (var speaker in speakers)
+            {
+                var cleaned = StripEcho(text, speaker, original);
+                if (cleaned == text) continue;
+                result[id] = cleaned;
+                break;
+            }
         }
         return result;
     }

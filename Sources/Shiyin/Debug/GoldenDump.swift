@@ -788,6 +788,14 @@ enum GoldenDump {
         w.json("util/validate-clean.json", TranscriptCleanup.validate(cleanRaw, context: cleanContext, range: 0..<4).map {
             ["segment": $0.segment, "text": $0.text] as Object
         })
+        // 模型把行首（編號、說話者的名字）照抄進來時拿掉（GitHub #42）：拿掉後跟原文一樣的照樣丟
+        let echoContext = TranscriptCleanup.Context(language: .zh, segments: zh.segments.map { ($0.text, "王小明") })  // l10n-skip
+        let shorter = { (i: Int) in String(zh.segments[i].text.dropLast()) }
+        let echoRaw = [TranscriptCleanup.Line(segment: 0, text: "王小明：" + shorter(0)), TranscriptCleanup.Line(segment: 1, text: "[1] 王小明: " + zh.segments[1].text),  // l10n-skip
+                       TranscriptCleanup.Line(segment: 2, text: "[2]\u{3000}" + shorter(2)), TranscriptCleanup.Line(segment: 3, text: "王小明 ： " + shorter(3))]  // l10n-skip
+        w.json("util/validate-clean-echo.json", TranscriptCleanup.validate(echoRaw, context: echoContext, range: 0..<4).map {
+            ["segment": $0.segment, "text": $0.text] as Object
+        })
         let valid = TranscriptCorrection.validate(raw, context: correctionContext, range: 0..<4)
         w.json("util/validate-corrections.json", valid.map { s -> Object in
             let text = zh.segments[s.segment].text
