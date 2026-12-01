@@ -175,6 +175,10 @@ public static partial class ControlPipe
                 searching.Search(args.Length > 1 ? args[1] : "");
                 return new JsonObject { ["page"] = searching.CurrentPage, ["visible"] = new JsonArray([.. searching.VisiblePages.Select(x => (JsonNode)x)]) };
             case "quit": _ = app.Quit(confirmed: true); return Ok;
+            // updateprompt <版本> [說明]：直接跳出「拾音 x 可以更新了」的詢問（不檢查更新；開發版沒有更新器，按「下載並更新」什麼都不做）
+            case "updateprompt" when args.Length > 1:
+                { var (version, notes) = (args[1], args.Length > 2 ? args[2] : null); host.Post(() => _ = App.Current.DebugAskToUpdate(version, notes)); }
+                return Ok;
             // openlink <shiyin:…>：等於點了這個網址（AI 工具給的會議連結 shiyin://open?meeting=…&t=…，M§44.5）
             case "openlink" when args.Length > 1: { var link = args[1]; host.Post(() => App.Current.OpenLink(link)); } return Ok;
             // 待確認就地回答（R41，M§31.2）：reviewexpand <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置]（- 收合）；

@@ -441,9 +441,19 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
 
     ContentDialog? askDialog;
 
-    async Task AskToUpdate(string version, string? notes)
+#if DEBUG
+    /// <summary>
+    /// shiyinctl updateprompt：直接跳出更新詢問（開發版沒有更新器、也沒有真的新版；驗證它會排在開著的對話框後面）。
+    /// 按「下載並更新」什麼都不做
+    /// </summary>
+    internal Task DebugAskToUpdate(string version, string? notes) => AskToUpdate(version, notes, forDebug: true);
+#endif
+
+    async Task AskToUpdate(string version, string? notes, bool forDebug = false)
     {
-        if (main?.XamlRoot is null || host?.Updater is not { } updater || askDialog is not null) return;
+        if (main?.XamlRoot is null || host is null || askDialog is not null) return;
+        var updater = host.Updater;
+        if (updater is null && !forDebug) return;
         // 更新內容只列前幾項（R10.6、M§12）：tag 的說明中英各一段、每段好幾條，整段放進對話框太長
         var (items, more) = ReleaseNotes.Brief(notes ?? "", L.English);
         // 簡體介面：說明只有繁體、英文兩段，中文那段執行時轉（M§48.3）
@@ -460,7 +470,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         try { result = await Dialogs.Show(dialog); }
         catch (Exception e) { Log.Error($"update dialog failed: {e.GetType().Name}"); return; }
         finally { askDialog = null; }
-        if (result != ContentDialogResult.Primary) return;
+        if (result != ContentDialogResult.Primary || updater is null) return;
         main.ShowNotice(L.T("正在下載更新，完成後拾音會自動重新打開"));
         if (await updater.Install(version) is { } reason) main.ShowError(L.F("更新失敗：%@", reason));
     }

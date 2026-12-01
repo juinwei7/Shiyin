@@ -288,6 +288,8 @@ public sealed partial class MainWindow
 
     void UpdateRows()
     {
+        // 資料夾裡展開的會議的狀態（R101.7）：人物模式上面也有資料夾，所以放最前面
+        UpdatePeekStatuses();
         if (State.ShowsPeople)
         {
             // 選的人換了只換選取，不重建列表（重建時焦點離開列表，按 Delete 移除收不到，R85.7）
