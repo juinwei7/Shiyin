@@ -1,0 +1,216 @@
+using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Services.Capture;
+
+namespace Shiyin.Services;
+
+/// <summary>會議操作：改資訊、語言、人數、範本；垃圾桶、還原、永久刪除、照公司的規定清掉舊的；取消工作、先轉錄這場（R122、M§96.2）、重試、重新轉錄、重新辨識說話者</summary>
+public sealed partial class AppController
+{
+    // MARK: 會議操作
+
+    public void UpdateInfo(long id, string title, string date, string participants) =>
+        Perform(id, () => Db.UpdateInfo(id, title, date, participants));
+
+    /// <summary>改會議語言（M§16.3）：之後的轉錄、整理、匯出都用新的語言，已經有的逐字稿和紀錄不會自動重做</summary>
+    public void SetMeetingLanguage(long id, MeetingLanguage language)
+    {
+        if (Db.Meeting(id) is not { } meeting || meeting.MeetingLanguage == language) return;
+        if (Recorder.IsRecording && Recorder.MeetingId == id)
+        {
+            // 錄音中：即時逐字稿也要換語言（跟自動偵測換語言同一條路，會一起更新資料庫）
+            Recorder.SwitchLanguage(language);
+            Notice?.Invoke(L.F("會議語言改成 %@，即時逐字稿也跟著換了", language.Name()));
+            return;
+        }
+        Perform(id, () => Db.SetLanguage(id, language));
+        Notice?.Invoke(L.F("會議語言改成 %@，要重新轉錄或整理的話，從「更多 → 重新處理」選", language.Name()));
+    }
+
+    /// <summary>錄音中選「大約幾個人」（M§26.2）：錄完轉錄時用</summary>
+    public void SetMinSpeakers(long id, int? count) => Perform(id, () => Db.SetMinSpeakers(id, count));
+
+    public void SetTemplate(long id, string templateId) => Perform(id, () => Db.SetTemplate(id, templateId));
+
+    public void MoveToTrash(long id) => MoveToTrash([id]);
+
+    /// <summary>移到垃圾桶（R9.3）；多選時一起移（R88.2），正在錄音的那場跳過、說明原因</summary>
+    public void MoveToTrash(IReadOnlyList<long> ids)
+    {
+        long? recording = Recorder.IsRecording ? Recorder.MeetingId : null;
+        if (recording is long r && ids.Contains(r))
+            Error?.Invoke(ids.Count == 1 ? L.T("這場會議還在錄音，請先停止錄音再移到垃圾桶") : L.T("還在錄音的那場會議沒有移到垃圾桶，請先停止錄音"));
+        // 已經在垃圾桶裡就不再處理，不然 30 天的期限會重新計算
+        var targets = ids.Where(id => id != recording && Db.Meeting(id) is { DeletedAt: null }).ToList();
+        if (targets.Count == 0) return;
+        foreach (var id in targets) Runner.Cancel(id);
+        Perform(null, () => { foreach (var id in targets) Db.SetTrashed(id, true); });
+        Notice?.Invoke(targets.Count == 1 ? L.T("已移到垃圾桶，30 天內都可以還原") : L.F("已把 %lld 場會議移到垃圾桶，30 天內都可以還原", targets.Count));
+    }
+
+    public void Restore(long id) => Restore([id]);
+
+    /// <summary>還原（多選時一起，R88）：回到會議列表，選取還原的那幾場</summary>
+    public void Restore(IReadOnlyList<long> ids)
+    {
+        if (ids.Count == 0) return;
+        Perform(null, () => { foreach (var id in ids) Db.SetTrashed(id, false); });
+        if (ids.Count == 1) Reveal?.Invoke(ids[0]);
+        else RevealMany?.Invoke(ids);
+    }
+
+    public void DeletePermanently(long id) => DeletePermanently([id]);
+
+    /// <summary>永久刪除（垃圾桶裡的「永久刪除」，多選時一起，R88）；正在錄音的那場不刪</summary>
+    public void DeletePermanently(IReadOnlyList<long> ids)
+    {
+        var meetings = ids.Select(Db.Meeting).OfType<Meeting>().Where(m => !(Recorder.IsRecording && Recorder.MeetingId == m.Id)).ToList();
+        if (meetings.Count == 0) return;
+        foreach (var meeting in meetings)
+        {
+            Runner.Cancel(meeting.Id!.Value);
+            ReleasingAudio?.Invoke(meeting.Id!.Value);
+        }
+        Perform(null, () =>
+        {
+            foreach (var meeting in meetings)
+            {
+                Db.DeleteMeeting(meeting.Id!.Value);
+                if (Paths.HasAudio(meeting)) try { File.Delete(Paths.AudioPath(meeting)); } catch (IOException) { }
+            }
+            // 編輯前的錄音（M§81.3）跟著快照刪掉
+            PurgeExpiredEdits();
+        });
+    }
+
+    /// <summary>清空垃圾桶（R88.3）</summary>
+    public void EmptyTrash() => DeletePermanently(Db.MeetingRows(trash: true).Select(r => r.Id).ToList());
+
+    void PurgeExpiredTrash()
+    {
+        foreach (var meeting in Db.ExpiredTrash(30))
+        {
+            try { Db.DeleteMeeting(meeting.Id!.Value); } catch (Microsoft.Data.Sqlite.SqliteException) { continue; }
+            if (Paths.HasAudio(meeting)) try { File.Delete(Paths.AudioPath(meeting)); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>照公司規定清掉舊的錄音、會議（R142.2、M§114.3）：錄音中的不動；有變動時重畫</summary>
+    public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DeviceRetention? policy, DateTimeOffset now)
+    {
+        if (policy is null) return null;
+        var skip = new HashSet<long>();
+        if (Recorder.MeetingId is long recording) skip.Add(recording);
+        var result = CompanyPolicy.Apply(Db, Paths, policy, skip, now);
+        if (result.AudioRemoved.Count > 0 || result.Trashed.Count > 0)
+        {
+            Log.Info($"device retention: {result.AudioRemoved.Count} audio removed, {result.Trashed.Count} meetings trashed");
+            Changed?.Invoke(null);
+        }
+        return result;
+    }
+
+    public void CancelJobs(long id) => Runner.Cancel(id);
+
+    // MARK: 先轉錄這場（R122、M§96.2）
+
+    /// <summary>排隊等轉錄的會議 id，照轉錄的順序（不含正在轉的那場）</summary>
+    public List<long> TranscribeQueue() => Db.TranscriptionQueue().Where(j => j.Kind == JobKind.Transcribe).Select(j => j.MeetingId).ToList();
+
+    /// <summary>選到的會議裡排隊等轉錄的那幾場（照隊伍的順序）；它們已經是隊伍最前面那幾場（按了也不會變）時是空的（同 Mac 的 prioritizeTargets）</summary>
+    public static List<long> PrioritizeTargets(IReadOnlyList<long> queue, IEnumerable<long> ids)
+    {
+        var wanted = ids.ToHashSet();
+        var targets = queue.Where(wanted.Contains).ToList();
+        return queue.Take(targets.Count).ToHashSet().SetEquals(targets) ? [] : targets;
+    }
+
+    /// <summary>
+    /// 選到的會議排隊中的轉錄排到最前面：目前正在轉的不中斷，轉完接著轉這幾場。
+    /// announce：選單來的才提示（會議頁那一條本身會變）
+    /// </summary>
+    public void PrioritizeTranscription(IReadOnlyList<long> ids, bool announce)
+    {
+        var targets = PrioritizeTargets(TranscribeQueue(), ids);
+        if (targets.Count == 0) return;
+        try { Db.PrioritizeTranscription(targets); }
+        catch (Microsoft.Data.Sqlite.SqliteException e) { Error?.Invoke(e.Message); return; }
+        Changed?.Invoke(null);
+        Runner.Wake();
+        if (!announce) return;
+        Notice?.Invoke(targets.Count == 1 && Db.Meeting(targets[0]) is { } meeting
+            ? L.F("「%@」排在下一個轉錄", meeting.DisplayTitle) : L.F("這 %lld 場排到最前面，接著轉錄", targets.Count));
+    }
+
+    public void Retry(long id)
+    {
+        if (Db.LatestJob(id) is not { Status: JobStatus.Failed or JobStatus.Cancelled } job) return;
+        // 整理工具還沒準備好時重試也一樣會失敗（R46.2）：說原因
+        if (job.Kind.UsesSummarizer() && Settings.SummarizerProblem is { } problem) { Error?.Invoke(problem.Message); return; }
+        Perform(id, () => Db.Enqueue(id, job.Kind, job.Payload));
+        Runner.Wake();
+    }
+
+    /// <summary>
+    /// 重新轉錄、重新整理、檢查聽錯的字、復原上一版之前再擋一次：選單的停用狀態可能沒有更新，
+    /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑
+    /// </summary>
+    bool ReadyForAction(long id)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail) return false;
+        if (detail.Meeting.DeletedAt is not null) { Notice?.Invoke(L.T("垃圾桶裡的會議要先還原才能操作")); return false; }
+        if (Recorder.IsRecording && Recorder.MeetingId == id) { Notice?.Invoke(L.T("這場會議還在錄音")); return false; }
+        if (Status(detail).IsActive) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
+        return true;
+    }
+
+    public void Retranscribe(long id)
+    {
+        if (!ReadyForAction(id)) return;
+        if (Db.Meeting(id) is not { } meeting || !Paths.HasAudio(meeting))
+        {
+            Notice?.Invoke(L.T("這場會議沒有錄音，沒辦法重新轉錄"));
+            return;
+        }
+        Perform(id, () => Db.Enqueue(id, JobKind.Transcribe));
+        Runner.Wake();
+    }
+
+    /// <summary>「更多 → 重新處理 → 重新辨識說話者…」（M§23.4）：能做的話回傳 true，畫面打開選人數的視窗（R22.4）</summary>
+    public bool RequestRediarize(long id)
+    {
+        if (!ReadyForAction(id)) return false;
+        if (RediarizeProblem(id) is { } problem)
+        {
+            Notice?.Invoke(problem);
+            return false;
+        }
+        return true;
+    }
+
+    string? RediarizeProblem(long id)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail) return null;
+        if (!Paths.HasAudio(detail.Meeting)) return L.T("這場會議沒有錄音，沒辦法重新辨識說話者");
+        if (!detail.Segments.Any(s => s.Kind == "final")) return L.T("還沒有正式逐字稿，轉錄完成後再試一次");
+        if (detail.Segments.Any(s => s.Channel is not null)) return L.T("這場會議是分聲道轉錄的，請用「重新轉錄」");
+        if (Db.HasActiveJob(id, JobKind.Rediarize)) return L.T("已經在重新辨識說話者了");
+        if (!Models.IsInstalled(ModelStore.Model.Diarization))
+        {
+            Models.AutoStart(ModelStore.Model.Diarization);
+            return L.T("說話者辨識的模型還在下載，下載好後再試一次");
+        }
+        return null;
+    }
+
+    /// <summary>選人數的視窗按「開始」：記住人數（R22.3），排重新辨識的工作</summary>
+    public void Rediarize(long id, int? minSpeakers)
+    {
+        Perform(id, () =>
+        {
+            Db.SetMinSpeakers(id, minSpeakers);
+            Db.Enqueue(id, JobKind.Rediarize);
+        });
+        Runner.Wake();
+    }
+}

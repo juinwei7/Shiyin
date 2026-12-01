@@ -1,0 +1,189 @@
+using Shiyin.Localization;
+using Shiyin.Model;
+using Shiyin.Text;
+
+namespace Shiyin.Services;
+
+/// <summary>說話者的修正（M§24、R23）：刪一句、分成兩場、合併說話者、改這句是誰說的、拆成兩句、復原、改名、聲紋對錯了、猜到的名字</summary>
+public sealed partial class AppController
+{
+    // MARK: 說話者的修正（M§24、R23）
+
+    /// <summary>轉錄或重新辨識說話者時不能改：完成時會整份寫回段落的說話者</summary>
+    string? SpeakerEditProblem(long id, MeetingDetail detail, bool transcript = false)
+    {
+        if (detail.Meeting.DeletedAt is not null) return L.T("垃圾桶裡的會議要先還原才能操作");
+        if (Status(detail).IsActive || Db.HasActiveJob(id, JobKind.Rediarize))
+            return transcript ? L.T("正在處理這場會議，完成後才能修改逐字稿") : L.T("正在處理這場會議，完成後才能改說話者");
+        return null;
+    }
+
+    /// <summary>「刪除這句」（R89、M§63）：不用確認，跟說話者的調整共用「復原」（D171）</summary>
+    public void DeleteSegment(long id, long segmentId)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail || detail.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment) return;
+        if (SpeakerEditProblem(id, detail, transcript: true) is { } problem) { Notice?.Invoke(problem); return; }
+        // 復原的說明：前 12 個字（Swift 的字形叢集）
+        var preview = SwiftText.Count(segment.Text) > 12 ? SwiftText.Prefix(segment.Text, 12) + "…" : segment.Text;
+        Perform(id, () =>
+        {
+            if (Db.DeleteSegment(id, segmentId, L.F("刪除一句「%@」", preview)))
+                Notice?.Invoke(L.T("已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。"));
+        });
+    }
+
+    /// <summary>
+    /// 從某一句分成兩場（R90、M§64）：走編輯會議的套用（整場保留、在這句切開，M§81.6），所以一樣能還原（D180）。
+    /// 片段是整場（會議長度、錄音長度、最後一句的結尾取大的）、切點是那一句的開始（四捨五入到 0.01 秒）。選取留在原本那場
+    /// </summary>
+    public async Task SplitMeeting(long id, long segmentId)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail || detail.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment) return;
+        var cut = Math.Round(segment.Start * 100, MidpointRounding.AwayFromZero) / 100;
+        if (cut <= 0) return;
+        var meeting = detail.Meeting;
+        var audio = Paths.HasAudio(meeting) ? AudioSeconds(Paths.AudioPath(meeting)) ?? 0 : 0;
+        var end = new[] { meeting.DurationSeconds ?? 0, audio, Db.Segments(id).Select(s => s.End).DefaultIfEmpty(0).Max(),
+            Db.Segments(id, "live").Select(s => s.End).DefaultIfEmpty(0).Max() }.Max();
+        await ApplyMeetingEdit(id, new EditPlan([new EditPlan.Piece(id, 0, end)]), cut);
+    }
+
+    /// <summary>搬檔案、取代舊的；播放器剛放掉的檔案可能還被系統開著一下子：遇到 IOException 每 0.2 秒重試，最多 2 秒</summary>
+    static async Task MoveWithRetry(string source, string destination)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            try
+            {
+                File.Move(source, destination, overwrite: true);
+                return;
+            }
+            catch (Exception e) when ((e is IOException or UnauthorizedAccessException) && attempt < 10) { await Task.Delay(200); }
+        }
+    }
+
+    /// <summary>「合併到…」（R23.1）：from 說的話全部算 into 的；會議紀錄裡的名字跟著換</summary>
+    public void MergeSpeaker(long id, int from, int into)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail) return;
+        if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return; }
+        var fromName = detail.SpeakerName(from)!;
+        var intoName = detail.SpeakerName(into)!;
+        var source = detail.SpeakerSources.GetValueOrDefault(into);
+        Perform(id, () =>
+        {
+            if (Db.MergeSpeakers(id, from, into, L.F("把「%@」合併到「%@」", fromName, intoName)) is null) return;
+            // 使用者取的名字：用合併後的聲紋重新學（自動帶入的名字不學，M§21.4）
+            if (Settings.Voiceprints && source is "manual" or "suggestion") Db.LearnVoiceprint(id, into, intoName, source);
+            Notice?.Invoke(L.F("已把「%@」合併到「%@」。要復原的話，點說話者的名字選「復原」。", fromName, intoName));
+        });
+    }
+
+    /// <summary>「這句是誰說的」（R23.2）：to 是 null 時新增一位說話者</summary>
+    public void ReassignSegments(long id, IReadOnlyList<long> ids, int? to)
+    {
+        if (ids.Count == 0 || MeetingDetail.Load(Db, id) is not { } detail) return;
+        if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return; }
+        var target = to is int t ? detail.SpeakerName(t)! : L.T("新的說話者");
+        var label = ids.Count == 1 ? L.F("把一句改成「%@」說的", target) : L.F("把 %lld 句改成「%@」說的", ids.Count, target);
+        Perform(id, () => Db.ReassignSegments(id, ids, to, label));
+    }
+
+    /// <summary>「拆成兩句…」（R70、M§46）：at 是 UTF-16 的位置，to 是後半句的說話者（null 是新的說話者）</summary>
+    public void SplitSegment(long id, long segmentId, int at, int? to)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail) return;
+        if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return; }
+        var target = to is int t ? detail.SpeakerName(t)! : L.T("新的說話者");
+        Perform(id, () =>
+        {
+            if (Db.SplitSegment(id, segmentId, at, to, L.F("把一句拆成兩句（後半句是「%@」說的）", target)) is not null)
+                Notice?.Invoke(L.T("已拆成兩句。要復原的話，在逐字稿按右鍵選「復原」。"));
+        });
+    }
+
+    /// <summary>說話者改名視窗、右鍵選單的「復原：…」（R44.4）：只復原最近一次合併或改句子</summary>
+    public void UndoSpeakerEdit(long id)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail) return;
+        if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return; }
+        if (Db.SpeakerUndoLabel(id) is not { } label)
+        {
+            Notice?.Invoke(L.T("沒有可以復原的說話者調整（改名、重新辨識說話者之後就不能復原之前的調整）"));
+            return;
+        }
+        Perform(id, () => { if (Db.UndoSpeakerEdit(id)) Notice?.Invoke(L.F("已復原：%@", label)); });
+    }
+
+    public void DismissSpeakerHint(long id) => Perform(id, () => Db.DismissSpeakerHint(id));
+
+    /// <summary>source：manual（使用者改名）或 suggestion（套用 AI 猜的名字，M§21.5）。
+    /// learnVoice：要不要用這段聲音認他（R130.1）；null 照這位說話者上次的選擇（套用建議、待確認傳 true，R130.3）</summary>
+    public void RenameSpeaker(long id, int idx, string name, string source = "manual", bool? learnVoice = null)
+    {
+        if (Db.Meeting(id) is not { } meeting) return;
+        var trimmed = name.Trim();
+        // 清空就回到預設名稱，用會議語言（會帶進會議紀錄和匯出），不是介面語言
+        var fallback = meeting.MeetingLanguage.DefaultSpeaker(idx);  // l10n-skip
+        var newName = trimmed.Length == 0 ? fallback : trimmed;
+        var speaker = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx);
+        var old = speaker?.Name;
+        var learn = learnVoice ?? speaker?.LearnVoice ?? true;
+        Perform(id, () =>
+        {
+            Db.RenameSpeaker(id, idx, newName);
+            // 記住這個人的聲音（M§21.4）；改回預設名稱就忘掉這場會議的這一份
+            if (Settings.Voiceprints) Db.LearnVoiceprint(id, idx, newName, source, learn);
+            Db.ClearSpeakerSuggestion(id, idx);
+            // 會議紀錄裡的舊名字換成新名字（M§21.6）
+            if (old is not null) Db.ReplaceSpeakerNameInNotes(id, old, newName);
+        });
+    }
+
+    /// <summary>「不是他」：聲紋自動帶入的名字不對，回到預設名稱（M§21.4）；會議紀錄裡的名字也換回去</summary>
+    public void RejectVoiceprintMatch(long id, int idx)
+    {
+        if (Db.Meeting(id) is not { } meeting) return;
+        var fallback = meeting.MeetingLanguage.DefaultSpeaker(idx);  // l10n-skip
+        var old = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx)?.Name;
+        Perform(id, () =>
+        {
+            Db.RejectVoiceprintMatch(id, idx, fallback);
+            if (old is not null) Db.ReplaceSpeakerNameInNotes(id, old, fallback);
+        });
+    }
+
+    public void ApplySpeakerSuggestion(long id, int idx)
+    {
+        if (Db.Speakers(id).FirstOrDefault(s => s.Idx == idx) is { NameSource: "default", SuggestedName: { } name })
+            RenameSpeaker(id, idx, name, "suggestion", learnVoice: true);
+    }
+
+    public void ApplyAllSpeakerSuggestions(long id)
+    {
+        foreach (var s in Db.Speakers(id).Where(s => s.NameSource == "default" && s.SuggestedName is not null).OrderBy(s => s.Idx))
+            ApplySpeakerSuggestion(id, s.Idx);
+    }
+
+    public void DismissSpeakerSuggestion(long id, int idx) => Perform(id, () => Db.ClearSpeakerSuggestion(id, idx));
+
+    /// <summary>待確認的說話者題目送出（R33.2、M§27）：回答是 YesNoAnswer 的文字（依會議語言）。
+    /// 是 = 套用建議；不是而且有名字 = 改成那個名字；不是沒填、略過 = 清掉建議；還沒選的不動</summary>
+    public void AnswerSpeakerQuestions(long id, IReadOnlyDictionary<int, string> answers, IReadOnlySet<int> skipped)
+    {
+        if (Db.Meeting(id) is not { } meeting) return;
+        foreach (var s in Db.Speakers(id).Where(s => s.NameSource == "default" && s.SuggestedName is not null).OrderBy(s => s.Idx))
+        {
+            if (skipped.Contains(s.Idx))
+            {
+                DismissSpeakerSuggestion(id, s.Idx);
+                continue;
+            }
+            if (YesNoAnswer.Parse(answers.GetValueOrDefault(s.Idx) ?? "", meeting.MeetingLanguage) is not { IsYes: { } yes } choice) continue;
+            var name = choice.Correction.Trim();
+            if (yes) ApplySpeakerSuggestion(id, s.Idx);
+            else if (name.Length > 0) RenameSpeaker(id, s.Idx, name, learnVoice: true);   // 待確認回答的照舊會學（R130.3）
+            else DismissSpeakerSuggestion(id, s.Idx);
+        }
+    }
+}
