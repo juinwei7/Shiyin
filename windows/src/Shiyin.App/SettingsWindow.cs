@@ -100,8 +100,11 @@ public sealed class SettingsWindow : Window
         Action enterpriseChanged = () => host.Post(() => { if (current is "enterprise" or "provider" or "transcription" or "ai") Show(); });
         // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
         Action? updaterChanged = host.Updater is { } updater ? () => host.Post(() => { if (current == "status") FillUpdate(updater); }) : null;
+        // 雲端紀錄的狀態（開關、同步的結果）：帳號頁跟著重畫
+        Action cloudChanged = () => host.Post(() => { if (current == "enterprise") Show(); });
         host.Models.Changed += modelsChanged;
         host.Enterprise.Changed += enterpriseChanged;
+        host.Cloud.StateChanged += cloudChanged;
         // 帳號頁的登入中、登入失敗（R136.3）
         AccountSignIn.Changed += AccountChanged;
         if (updaterChanged is not null) host.Updater!.Changed += updaterChanged;
@@ -109,6 +112,7 @@ public sealed class SettingsWindow : Window
         {
             host.Models.Changed -= modelsChanged;
             host.Enterprise.Changed -= enterpriseChanged;
+            host.Cloud.StateChanged -= cloudChanged;
             AccountSignIn.Changed -= AccountChanged;
             if (updaterChanged is not null) host.Updater!.Changed -= updaterChanged;
         };
@@ -236,7 +240,7 @@ public sealed class SettingsWindow : Window
         "general" => General(),
         "ai" => Ui.Card(Mcp()),
         // 帳號（R136.5）：原本的企業伺服器那一頁，內容在 AccountViews
-        "enterprise" => AccountSettings.Build(host),
+        "enterprise" => AccountSettings.Build(host, this),
         "status" => Status(),
         _ => Ui.Card(Provider()),
     };

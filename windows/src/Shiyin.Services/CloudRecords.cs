@@ -1,0 +1,707 @@
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Shiyin.Data;
+using Shiyin.Localization;
+using Shiyin.Model;
+
+namespace Shiyin.Services;
+
+/// <summary>
+/// 雲端紀錄（R144、M§117，同 Mac 的 CloudRecords）：登入的帳號（公司的伺服器、拾音雲端）打開了雲端紀錄時，會議雙向同步。
+/// 一輪：通知雲端這台刪掉的 → 資料夾 → 拉別台的變更 → 推這台改過的 → 下載還沒有的錄音。同一時間只有一輪；
+/// 打開拾音、打開開關、每 5 分鐘、這台改了東西後 30 秒跑。log 只寫場數、位元組、HTTP 狀態。在背景執行緒跑，畫面看 StateChanged
+/// </summary>
+public sealed class CloudRecords
+{
+    public abstract record Phase
+    {
+        public sealed record Idle : Phase;
+        public sealed record Syncing(int Done, int Total) : Phase;
+        /// <summary>雲端的空間滿了（R144.5）</summary>
+        public sealed record Full(long Used, long Quota) : Phase;
+        public sealed record Failed(string Message) : Phase;
+    }
+
+    public sealed record Usage(int Count, long Used, long? Quota);
+
+    public enum Resolution { UseRemote, KeepLocal, KeepBoth }
+
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5), Debounce = TimeSpan.FromSeconds(30);
+
+    readonly AppController controller;
+    readonly EnterpriseServer server;
+    readonly IAudioCompressor compressor;
+    readonly object gate = new();
+    /// <summary>同一時間只有一輪：同時要同步的排隊、依序跑（叫了 Sync 就等到自己那一輪做完）</summary>
+    readonly SemaphoreSlim one = new(1, 1);
+    CancellationTokenSource? soon;
+    CancellationTokenSource? loop;
+    readonly Dictionary<long, int> failures = [];
+
+    public CloudRecords(AppController controller, EnterpriseServer server, IAudioCompressor compressor)
+    {
+        (this.controller, this.server, this.compressor) = (controller, server, compressor);
+        controller.Cloud = this;
+        // 這台改了東西：30 秒後同步（同步自己套用的變更也會來，多跑一輪沒關係，同 Mac）
+        controller.Changed += _ => Changed();
+    }
+
+    AppDatabase Db => controller.Db;
+
+    public Phase Current { get; private set; } = new Phase.Idle();
+    public (int Synced, int Pending, int Conflicts) Counts { get; private set; }
+    public Usage? CloudUsage { get; private set; }
+    public DateTimeOffset? LastSynced { get; private set; }
+    /// <summary>一直失敗、跳過的會議</summary>
+    public HashSet<long> Skipped { get; } = [];
+    /// <summary>狀態變了（任何執行緒，畫面要 Post）</summary>
+    public event Action? StateChanged;
+    /// <summary>畫面上正在看的那場（錄音先下載它）</summary>
+    public Func<long?>? Selected { get; set; }
+
+    /// <summary>這個帳號的代號（「伺服器網址 信箱」）：可以用雲端紀錄才有</summary>
+    public string? Account => server.SavedUrl is { } url && server.Account is { Records: true } account ? AccountKey(url, account.Email) : null;
+
+    public static string AccountKey(Uri url, string email) => url.ToString().Trim('/').ToLowerInvariant() + " " + email.ToLowerInvariant();
+
+    /// <summary>這個帳號有沒有打開雲端紀錄</summary>
+    public bool Enabled => Account is { } account && Db.CloudStateOf(account)?.Enabled == true;
+
+    public void Start()
+    {
+        loop?.Cancel();
+        var cancel = (loop = new CancellationTokenSource()).Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), cancel);
+                while (!cancel.IsCancellationRequested)
+                {
+                    await Sync();
+                    await Task.Delay(Interval, cancel);
+                }
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    public void Stop() => loop?.Cancel();
+
+    /// <summary>登入、登出、換帳號</summary>
+    public void AccountChanged()
+    {
+        RefreshCounts();
+        if (!Enabled) return;
+        soon?.Cancel();
+        _ = Task.Run(Sync);
+    }
+
+    /// <summary>這台改了東西：30 秒後同步，連續改只跑一次</summary>
+    public void Changed()
+    {
+        if (!Enabled) return;
+        CancellationToken cancel;
+        lock (gate)
+        {
+            soon?.Cancel();
+            cancel = (soon = new CancellationTokenSource()).Token;
+        }
+        _ = Task.Run(async () =>
+        {
+            try { await Task.Delay(Debounce, cancel); }
+            catch (OperationCanceledException) { return; }
+            await Sync();
+        });
+    }
+
+    // MARK: 開關（R144.1、R144.8）
+
+    /// <summary>all：這台現有的也存上去；否則只存之後建的</summary>
+    public void Enable(bool all)
+    {
+        if (Account is not { } account) return;
+        Db.EnableCloud(account, all ? null : Clock.Now());
+        Skipped.Clear();
+        RefreshCounts();
+        _ = Task.Run(Sync);
+    }
+
+    public void Disable()
+    {
+        if (Account is not { } account) return;
+        Db.DisableCloud(account);
+        Current = new Phase.Idle();
+        RefreshCounts();
+    }
+
+    /// <summary>刪除雲端上的全部（這台的不刪）</summary>
+    public async Task DeleteRemote()
+    {
+        if (Account is not { } account) return;
+        var response = await server.CallRaw(HttpMethod.Delete, "api/v1/records?confirm=all", expireOnForbidden: false);
+        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+        Db.ForgetCloud(account);
+        (CloudUsage, LastSynced, Current) = (null, null, new Phase.Idle());
+        RefreshCounts();
+        controller.CloudChanged();
+    }
+
+    /// <summary>這台的會議有幾場、多大（第一次打開時問要不要全部存上去；錄音壓縮後約原本的 1/4）</summary>
+    public (int Count, long Bytes) UnassignedSummary()
+    {
+        var meetings = Db.UnassignedMeetings();
+        long bytes = 0;
+        foreach (var m in meetings)
+            if (controller.Paths.HasAudio(m) && new FileInfo(controller.Paths.AudioPath(m)) is { Exists: true } file)
+                bytes += Importer.Extension(m.AudioFile) == "wav" ? file.Length / 4 : file.Length;
+        return (meetings.Count, bytes);
+    }
+
+    public void RefreshCounts()
+    {
+        Counts = Account is { } account ? Db.CloudCounts(account) : (0, 0, 0);
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有</summary>
+    public AppDatabase.CloudMeeting? Status(long id) =>
+        Enabled && Account is { } account && Db.CloudMeetingOf(id) is { } cloud && cloud.Account == account ? cloud : null;
+
+    /// <summary>有衝突的會議（側欄的「看看」跳到第一場）</summary>
+    public List<long> Conflicted() => Account is { } account ? Db.CloudMeetings(account).Where(m => m.Conflict is not null).Select(m => m.Id).ToList() : [];
+
+    // MARK: 一場會議
+
+    /// <summary>「⋯」的「存到雲端」</summary>
+    public void Add(long id)
+    {
+        if (Account is not { } account) return;
+        Db.AddToCloud(id, account);
+        Changed();
+        RefreshCounts();
+        controller.CloudChanged(id);
+    }
+
+    /// <summary>「不再同步這場」：雲端上刪掉，這台留著</summary>
+    public async Task Exclude(long id)
+    {
+        if (Db.CloudMeetingOf(id) is not { } cloud) return;
+        if (cloud is { CloudId: { } cloudId, Revision: { } revision })
+        {
+            var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={revision}", expireOnForbidden: false);
+            if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+        }
+        Db.ExcludeFromCloud(id);
+        RefreshCounts();
+        controller.CloudChanged(id);
+    }
+
+    /// <summary>衝突的三個按鈕（M§117.4）</summary>
+    public async Task Resolve(long id, Resolution resolution)
+    {
+        if (Account is not { } account || Db.CloudMeetingOf(id) is not { Conflict: { } remote } cloud) return;
+        try
+        {
+            switch (resolution)
+            {
+                case Resolution.KeepLocal:
+                    // 雲端刪掉了：用新的 id 重新上傳；改過：蓋掉雲端的
+                    if (remote < 0) Db.NewCloudIdentity(id); else Db.KeepLocalVersion(id, remote);
+                    break;
+                case Resolution.UseRemote:
+                    if (remote < 0) controller.DeleteFromCloudSync(id, account, cloud.CloudId ?? "");
+                    else
+                    {
+                        // 這台的版本歸零、從頭拉一次變更：拉到雲端的版本時套用（只有這場會真的下載）
+                        Db.MarkCloudSynced(id, account, cloud.CloudId ?? "", 0, cloud.AudioSha, cloud.AudioLocal);
+                        Db.SetCloudCursor(account, "0");
+                    }
+                    break;
+                case Resolution.KeepBoth:
+                    // 這台的另存一場（新的 id、標題加註），原本這場等下一輪套用雲端的版本
+                    if (remote < 0) { Db.NewCloudIdentity(id); break; }
+                    var copy = controller.DuplicateForCloud(id);
+                    Db.AddToCloud(copy, account);
+                    Db.MarkCloudSynced(id, account, cloud.CloudId ?? "", 0, cloud.AudioSha, cloud.AudioLocal);
+                    Db.SetCloudCursor(account, "0");
+                    break;
+            }
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Log.Error($"cloud resolve failed: {e.GetType().Name}");
+            Current = new Phase.Failed(e.Message);
+        }
+        RefreshCounts();
+        controller.CloudChanged();
+        await Sync();
+    }
+
+    // MARK: 一輪
+
+    public async Task Sync()
+    {
+        if (Account is null || !Enabled) return;
+        await one.WaitAsync();
+        try
+        {
+            // 排隊的時候登出、關掉了
+            if (Account is not { } account || !Enabled) return;
+            await Round(account);
+            if (Current is not Phase.Full) Current = new Phase.Idle();
+            LastSynced = DateTimeOffset.Now;
+        }
+        catch (OperationCanceledException) { Current = new Phase.Idle(); }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            Log.Error($"cloud sync failed: {Describe(e)}");
+            Current = new Phase.Failed(e.Message);
+        }
+        finally
+        {
+            one.Release();
+            RefreshCounts();
+        }
+    }
+
+    /// <summary>一輪在跑嗎（DEBUG 的 cloud state）</summary>
+    public bool Running => one.CurrentCount == 0;
+
+    static string Describe(Exception e) => e is EnterpriseException ee ? $"{ee.Kind} {ee.ServerKind}" : e.GetType().Name;
+
+    async Task Round(string account)
+    {
+        if (Db.CloudStateOf(account) is not { EnabledAt: { } since }) return;
+        Db.AssignCloudMeetings(account, since);
+        await PushDeletes(account);
+        await PullFolders(account);
+        await Pull(account);
+        await PushFolders(account);
+        await Push(account);
+        await DownloadAudio(account);
+        await RefreshUsage();
+    }
+
+    // MARK: 刪除
+
+    async Task PushDeletes(string account)
+    {
+        foreach (var (cloudId, baseRevision) in Db.CloudDeletes(account))
+        {
+            var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={baseRevision}", expireOnForbidden: false);
+            // 409：刪之前別台又改了，下一輪拉下來當成新的一場（不默默丟掉別台的修改）
+            if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            Db.RemoveCloudDelete(account, cloudId);
+        }
+    }
+
+    // MARK: 資料夾
+
+    sealed record FolderInfo(string Id, string Name, int Order);
+
+    /// <summary>比對用的固定寫法（照 id 排、鍵照字母）</summary>
+    static string Canonical(IEnumerable<FolderInfo> folders) => new JsonArray(folders.OrderBy(f => f.Id, StringComparer.Ordinal)
+        .Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["order"] = f.Order }).ToArray()).ToJsonString();
+
+    static List<FolderInfo> ParseFolders(JsonNode? node) => (node as JsonArray ?? []).OfType<JsonObject>()
+        .Select(f => new FolderInfo(f["id"]?.GetValue<string>() ?? "", f["name"]?.GetValue<string>() ?? "", f["order"]?.GetValue<int>() ?? 0))
+        .Where(f => f.Id.Length > 0).ToList();
+
+    async Task PullFolders(string account)
+    {
+        var response = await server.CallRaw(HttpMethod.Get, "api/v1/records/folders", expireOnForbidden: false);
+        if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject reply) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+        var revision = reply["revision"]?.GetValue<int>() ?? 0;
+        if (Db.CloudStateOf(account) is not { } state || revision == state.FoldersRevision) return;
+        var remote = ParseFolders(reply["folders"]);
+        var previous = ParseFolders(JsonNode.Parse(state.FoldersSynced ?? "[]")).Select(f => f.Id).ToHashSet();
+        foreach (var folder in remote)
+        {
+            if (Db.FolderIdByCloudId(folder.Id) is { } local)
+            {
+                if (Db.FolderName(local) != folder.Name) Db.RenameFolder(local, folder.Name);
+            }
+            else
+            {
+                var created = Db.CreateFolder(folder.Name);
+                if (Db.FolderCloudId(created) is null) Db.SetFolderCloudId(created, folder.Id);
+            }
+        }
+        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）
+        foreach (var gone in previous.Except(remote.Select(f => f.Id)))
+            if (Db.FolderIdByCloudId(gone) is { } local) Db.DeleteFolder(local);
+        Db.SetCloudFolders(account, revision, Canonical(remote));
+    }
+
+    async Task PushFolders(string account)
+    {
+        if (Db.CloudStateOf(account) is not { } state) return;
+        var list = new List<FolderInfo>();
+        foreach (var (folder, order) in Db.CloudFolders().Select((f, i) => (f, i)))
+        {
+            var cloudId = folder.CloudId ?? Guid.NewGuid().ToString().ToLowerInvariant();
+            if (folder.CloudId is null) Db.SetFolderCloudId(folder.Id, cloudId);
+            list.Add(new FolderInfo(cloudId, folder.Name, order));
+        }
+        var canonical = Canonical(list);
+        if (canonical == state.FoldersSynced) return;
+        var body = new JsonObject
+        {
+            ["baseRevision"] = state.FoldersRevision,
+            ["folders"] = new JsonArray(list.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["order"] = f.Order }).ToArray()),
+        };
+        var response = await server.CallRaw(HttpMethod.Put, "api/v1/records/folders", Json(body), expireOnForbidden: false);
+        if (response.Status == 409) return;   // 別台先改了：下一輪先拉下來再推
+        if (response.Status != 200 || JsonNode.Parse(response.Text)?["revision"]?.GetValue<int>() is not { } revision)
+            throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+        Db.SetCloudFolders(account, revision, canonical);
+    }
+
+    static StringContent Json(JsonNode body) => new(body.ToJsonString(), Encoding.UTF8, "application/json");
+
+    // MARK: 拉
+
+    sealed record RemoteRecord(string Id, int Revision, bool Deleted, JsonObject Meta, string? AudioSha)
+    {
+        public static RemoteRecord? From(JsonNode? node) =>
+            node is JsonObject o && o["id"]?.GetValue<string>() is { } id && o["revision"]?.GetValue<int>() is { } revision
+                ? new RemoteRecord(id, revision, o["deleted"]?.GetValue<bool>() ?? false, o["meta"] as JsonObject ?? [], o["audio"]?["sha256"]?.GetValue<string>())
+                : null;
+
+        public string? MetaString(string name) => Meta[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    }
+
+    async Task Pull(string account)
+    {
+        var cursor = Db.CloudStateOf(account)?.Cursor ?? "0";
+        while (true)
+        {
+            var response = await server.CallRaw(HttpMethod.Get, $"api/v1/records/changes?since={Uri.EscapeDataString(cursor)}", expireOnForbidden: false);
+            if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject reply || reply["cursor"]?.GetValue<string>() is not { } next)
+                throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            var records = (reply["records"] as JsonArray ?? []).Select(RemoteRecord.From).OfType<RemoteRecord>().ToList();
+            for (var i = 0; i < records.Count; i++)
+            {
+                SetPhase(new Phase.Syncing(i, records.Count));
+                await Apply(records[i], account);
+            }
+            Db.SetCloudCursor(account, next);
+            cursor = next;
+            if (reply["more"]?.GetValue<bool>() != true) break;
+        }
+    }
+
+    void SetPhase(Phase phase)
+    {
+        Current = phase;
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>一筆別台的變更（M§117.3 的 1）</summary>
+    async Task Apply(RemoteRecord record, string account)
+    {
+        var local = Db.MeetingIdByCloudId(record.Id, account);
+        var cloud = local is { } l ? Db.CloudMeetingOf(l) : null;
+        if (record.Deleted)
+        {
+            if (local is not { } gone || cloud is null) return;
+            if (cloud.Dirty == 0 && cloud.Conflict is null) controller.DeleteFromCloudSync(gone, account, record.Id);
+            else Db.SetCloudConflict(gone, -1);
+            return;
+        }
+        if (cloud?.Revision is { } revision && revision >= record.Revision) return;   // 自己傳上去的、已經套用過的
+        if (local is { } changed && cloud is { } c && (c.Dirty != 0 || c.Conflict is not null))
+        {
+            // 兩邊都改了：等使用者選（M§117.4）
+            if (c.Conflict != record.Revision) Db.SetCloudConflict(changed, record.Revision);
+            return;
+        }
+        var file = await Download($"api/v1/records/{record.Id}/content", record.Revision);
+        try
+        {
+            var folder = record.MetaString("folderId") is { } folderCloudId ? Db.FolderIdByCloudId(folderCloudId) : null;
+            long id;
+            if (local is { } existing)
+            {
+                await Task.Run(() => controller.ApplyCloudContent(file, existing));
+                id = existing;
+            }
+            else id = (await Task.Run(() => controller.ImportCloudContent(file, folder))).Id!.Value;
+            Db.SetFolderForSync(id, folder);
+            Db.SetTrashedForSync(id, record.MetaString("trashedAt"));
+            // 錄音：雲端換了（或這台還沒有）就排著下載
+            var audioLocal = record.AudioSha is null ? null : record.AudioSha == cloud?.AudioSha ? cloud?.AudioLocal : AppDatabase.CloudAudioPending;
+            Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
+            controller.CloudChanged(id);
+        }
+        finally
+        {
+            TryDelete(file);
+        }
+    }
+
+    // MARK: 推
+
+    async Task Push(string account)
+    {
+        var ids = Db.CloudMeetingsToPush(account).Where(id => !controller.IsRecordingMeeting(id) && !Skipped.Contains(id)).ToList();
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var id = ids[i];
+            SetPhase(new Phase.Syncing(i, ids.Count));
+            try
+            {
+                await Push(id);
+                failures.Remove(id);
+            }
+            catch (EnterpriseException e)
+            {
+                Db.FailCloudUpload(id);
+                if (e.ServerKind == "too_large") return;
+                throw;
+            }
+            catch (OperationCanceledException)
+            {
+                Db.FailCloudUpload(id);
+                throw;
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // 這場本身有問題（封包打不開、錄音轉不了）：三次之後跳過，其他場照傳
+                Db.FailCloudUpload(id);
+                failures[id] = failures.GetValueOrDefault(id) + 1;
+                if (failures[id] >= 3) Skipped.Add(id);
+                Log.Error($"cloud push skipped a meeting: {e.GetType().Name}");
+            }
+        }
+    }
+
+    async Task Push(long id)
+    {
+        if (Db.CloudMeetingOf(id) is not { } cloud || Db.Meeting(id) is not { } meeting) return;
+        var (cloudId, baseRevision) = Db.BeginCloudUpload(id);
+        var temp = Path.Combine(Path.GetTempPath(), $"shiyin-cloud-{Guid.NewGuid()}");
+        Directory.CreateDirectory(temp);
+        try
+        {
+            var content = Path.Combine(temp, "content.shiyin");
+            await Task.Run(() => controller.ExportCloudContent(id, content));
+            var contentSha = await Task.Run(() => Sha256(content));
+            var contentBytes = new FileInfo(content).Length;
+
+            // 錄音：這台的檔跟上次傳的一樣就沿用；這台沒有錄音（被資料保留刪了）也沿用雲端的
+            JsonNode? audio = null;
+            string? audioFile = null;
+            var (audioSha, audioLocal) = (cloud.AudioSha, cloud.AudioLocal);
+            var paths = controller.Paths;
+            if (paths.HasAudio(meeting) && File.Exists(paths.AudioPath(meeting)) && Signature(paths.AudioPath(meeting)) is { } signature)
+            {
+                if (signature == cloud.AudioLocal && cloud.AudioSha is not null) audio = "keep";
+                else if (await controller.CloudAudioFile(meeting, compressor, temp, CancellationToken.None) is { } file)
+                {
+                    audioFile = file;
+                    var sha = await Task.Run(() => Sha256(file));
+                    audio = new JsonObject { ["bytes"] = new FileInfo(file).Length, ["sha256"] = sha, ["channels"] = controller.AudioChannels(file) };
+                    (audioSha, audioLocal) = (sha, signature);
+                }
+                else if (cloud.AudioSha is not null) audio = "keep";
+            }
+            else if (cloud.AudioSha is not null) audio = "keep";
+            var meta = new JsonObject
+            {
+                ["title"] = meeting.DisplayTitle, ["meetingDate"] = meeting.MeetingDate, ["language"] = meeting.Language, ["createdAt"] = meeting.CreatedAt,
+                ["folderId"] = Db.FolderCloudId(meeting.FolderId), ["trashedAt"] = meeting.DeletedAt,
+            };
+            if (meeting.DurationSeconds is { } duration) meta["durationSeconds"] = duration;
+            var body = new JsonObject
+            {
+                ["baseRevision"] = baseRevision, ["meta"] = meta, ["content"] = new JsonObject { ["bytes"] = contentBytes, ["sha256"] = contentSha }, ["audio"] = audio,
+            };
+            var response = await server.CallRaw(HttpMethod.Put, $"api/v1/records/{cloudId}", Json(body), timeout: TimeSpan.FromMinutes(2), expireOnForbidden: false);
+            var reply = response.Text.Length > 0 && response.Text.TrimStart().StartsWith('{') ? JsonNode.Parse(response.Text) as JsonObject ?? [] : [];
+            switch (response.Status)
+            {
+                case 200:
+                    Db.FinishCloudUpload(id, reply["revision"]?.GetValue<int>() ?? baseRevision + 1, audioSha, audioLocal);
+                    break;
+                case 202:
+                    if (reply["pending"]?.GetValue<string>() is not { } token) throw EnterpriseServer.Failure(500, "", server.IsCloud);
+                    int? revision = null;
+                    foreach (var part in (reply["uploads"] as JsonArray ?? []).Select(p => p?.GetValue<string>()))
+                    {
+                        var file = part == "audio" ? audioFile : content;
+                        if (file is null || part is null) throw EnterpriseServer.Failure(500, "", server.IsCloud);
+                        if (await Upload(cloudId, token, part, file) is { } done) revision = done;
+                    }
+                    if (revision is not { } finished) throw EnterpriseServer.Failure(500, "", server.IsCloud);
+                    Db.FinishCloudUpload(id, finished, audioSha, audioLocal);
+                    break;
+                case 409:
+                    Db.SetCloudConflict(id, reply["deleted"]?.GetValue<bool>() == true ? -1 : reply["revision"]?.GetValue<int>() ?? 0);
+                    break;
+                case 413:
+                    SetPhase(new Phase.Full(reply["usedBytes"]?.GetValue<long>() ?? 0, reply["quotaBytes"]?.GetValue<long>() ?? 0));
+                    throw new EnterpriseException(EnterpriseFailure.Server, reply["message"]?.GetValue<string>() ?? "", "too_large");
+                default:
+                    throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(temp, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>傳一個檔（8 MB 一塊，從伺服器收到的地方接著傳）；最後一塊收齊時伺服器回新的版本（這個檔好了、還要等另一個是 null）</summary>
+    async Task<int?> Upload(string cloudId, string token, string part, string file)
+    {
+        await using var stream = File.OpenRead(file);
+        var bytes = stream.Length;
+        var buffer = new byte[EnterpriseShares.ChunkSize];
+        var (offset, stalled) = (0L, 0);
+        while (true)
+        {
+            stream.Seek(offset, SeekOrigin.Begin);
+            var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(EnterpriseShares.ChunkSize, Math.Max(0, bytes - offset))));
+            var content = new ByteArrayContent(buffer, 0, read);
+            content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
+            var response = await server.CallRaw(HttpMethod.Patch, $"api/v1/records/{cloudId}/uploads/{token}/{part}", content,
+                new Dictionary<string, string> { ["Upload-Offset"] = offset.ToString() }, TimeSpan.FromMinutes(5), expireOnForbidden: false);
+            var before = offset;
+            switch (response.Status)
+            {
+                case 200:
+                    return JsonNode.Parse(response.Text)?["revision"]?.GetValue<int>();
+                case 204:
+                    offset = EnterpriseShares.Offset(response, bytes) ?? offset + read;
+                    if (offset >= bytes) return null;
+                    break;
+                case 409 when (JsonNode.Parse(response.Text)?["kind"]?.GetValue<string>() == "offset"):
+                    offset = EnterpriseShares.Offset(response, bytes) ?? 0;
+                    break;
+                default:
+                    throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            }
+            stalled = offset > before ? 0 : stalled + 1;
+            if (stalled >= 3)
+                throw new EnterpriseException(EnterpriseFailure.Server, server.Named(L.T("會議一直沒辦法完整傳到企業伺服器"), L.T("會議一直沒辦法完整傳到拾音雲端")), "upload_stalled");
+        }
+    }
+
+    // MARK: 下載
+
+    /// <summary>下載到暫存檔（8 MB 一段，用 Range；中途換了版本從頭來）</summary>
+    async Task<string> Download(string path, int revision, string? expectedSha = null)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"shiyin-cloud-{Guid.NewGuid()}");
+        try
+        {
+            await using (var output = File.Create(file))
+            {
+                long offset = 0;
+                while (true)
+                {
+                    var end = offset + EnterpriseShares.ChunkSize - 1;
+                    var response = await server.CallRaw(HttpMethod.Get, $"{path}?revision={revision}", headers: new Dictionary<string, string> { ["Range"] = $"bytes={offset}-{end}" },
+                        timeout: TimeSpan.FromMinutes(5), expireOnForbidden: false);
+                    if (response.Status is not (200 or 206)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+                    await output.WriteAsync(response.Body);
+                    offset += response.Body.Length;
+                    // 總長度在 Content-Range 的斜線後面；200 是整個檔
+                    var total = response.Status == 200 ? offset
+                        : response.Header("Content-Range") is { } range && long.TryParse(range[(range.LastIndexOf('/') + 1)..], out var t) ? t : offset;
+                    if (offset >= total || response.Body.Length == 0) break;
+                }
+            }
+            if (expectedSha is not null && Sha256(file) != expectedSha)
+                throw new EnterpriseException(EnterpriseFailure.Server, L.T("下載的檔案不完整"), "bad_download");
+            return file;
+        }
+        catch
+        {
+            TryDelete(file);
+            throw;
+        }
+    }
+
+    /// <summary>還沒有的錄音（新電腦、雲端換了錄音）：一場一場下載，打開的那場先（M§117.3）</summary>
+    async Task DownloadAudio(string account)
+    {
+        var pending = Db.CloudAudioPendingOf(account);
+        if (Selected?.Invoke() is { } selected && pending.Remove(selected)) pending.Insert(0, selected);
+        foreach (var id in pending)
+        {
+            if (Db.CloudMeetingOf(id) is not { CloudId: { } cloudId, Revision: { } revision, AudioSha: { } sha, Dirty: 0 }) continue;
+            var file = await Download($"api/v1/records/{cloudId}/audio", revision, sha);
+            try { await controller.ReplaceAudioFromCloud(id, file); }
+            finally { TryDelete(file); }
+            // 換了錄音檔名會被 trigger 標成改過：這是雲端的那份，不用再傳
+            var target = Path.Combine(controller.Paths.Audio, $"{id}.m4a");
+            Db.MarkCloudSynced(id, account, cloudId, revision, sha, Signature(target));
+        }
+    }
+
+    async Task RefreshUsage()
+    {
+        try
+        {
+            var response = await server.CallRaw(HttpMethod.Get, "api/v1/records/usage", expireOnForbidden: false);
+            if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject o) return;
+            CloudUsage = new Usage(o["count"]?.GetValue<int>() ?? 0, o["usedBytes"]?.GetValue<long>() ?? 0, o["quotaBytes"]?.GetValue<long?>());
+            if (Current is Phase.Full && CloudUsage is { Quota: { } quota, Used: var used } && used < quota) Current = new Phase.Idle();
+        }
+        catch (Exception e) when (e is EnterpriseException or HttpRequestException or JsonException or InvalidOperationException) { }
+    }
+
+    // MARK: 檔案
+
+    public static string Sha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
+    }
+
+    /// <summary>這台的錄音檔（大小:修改時間）：跟上次傳上去的那份比，換了才重傳</summary>
+    public static string? Signature(string path) =>
+        new FileInfo(path) is { Exists: true } file ? $"{file.Length}:{new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeSeconds()}" : null;
+
+    static void TryDelete(string path)
+    {
+        try { File.Delete(path); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>DEBUG 的 cloud state：帳號、開關、階段、每場的同步狀態（標題給測試比對用）</summary>
+    public JsonObject DebugState()
+    {
+        var state = new JsonObject
+        {
+            ["account"] = Account, ["enabled"] = Enabled, ["synced"] = Counts.Synced, ["pending"] = Counts.Pending, ["conflicts"] = Counts.Conflicts,
+            ["running"] = Running,
+            ["phase"] = Current switch
+            {
+                Phase.Syncing s => $"syncing {s.Done}/{s.Total}",
+                Phase.Full f => $"full {f.Used}/{f.Quota}",
+                Phase.Failed f => $"failed: {f.Message}",
+                _ => "idle",
+            },
+        };
+        if (CloudUsage is { } usage) state["usage"] = new JsonObject { ["count"] = usage.Count, ["used"] = usage.Used, ["quota"] = usage.Quota ?? -1 };
+        if (Account is { } account)
+            state["meetings"] = new JsonArray(Db.CloudMeetings(account).Select(m =>
+            {
+                var meeting = Db.Meeting(m.Id);
+                return (JsonNode)new JsonObject
+                {
+                    ["id"] = m.Id, ["title"] = meeting?.DisplayTitle ?? "", ["cloudId"] = m.CloudId ?? "", ["revision"] = m.Revision ?? -1, ["dirty"] = m.Dirty,
+                    ["conflict"] = m.Conflict, ["audioSha"] = m.AudioSha ?? "", ["audioLocal"] = m.AudioLocal ?? "",
+                    ["hasAudio"] = meeting is not null && controller.Paths.HasAudio(meeting), ["trashed"] = meeting?.DeletedAt is not null,
+                    ["folder"] = (meeting?.FolderId is { } folder) ? Db.FolderName(folder) : "",
+                };
+            }).ToArray());
+        return state;
+    }
+}

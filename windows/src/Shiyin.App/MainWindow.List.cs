@@ -440,6 +440,8 @@ public sealed partial class MainWindow
             // 分享（R125.1）：透過企業伺服器或用檔案
             Ui.Item(L.T("分享…"), () => _ = ShareDialog.Show(this, id), icon: Symbol.Share),
         };
+        // 雲端紀錄（R144）：存到雲端／不再同步這場…
+        items.AddRange(CloudRecordsUi.MenuItems(this, host, id));
         if (host.Db.EditRecord(id) is { } record)
             items.Add(MenuLook.Hint(Ui.Item(L.T("還原成編輯前的樣子…"), () => _ = ConfirmRestoreEdit(id), icon: Symbol.Undo), L.F("還有 %lld 天", record.DaysLeft())));
         return items;

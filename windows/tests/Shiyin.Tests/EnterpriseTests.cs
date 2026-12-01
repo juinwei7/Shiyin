@@ -117,6 +117,7 @@ public sealed partial class EnterpriseTests : IDisposable
                     if (Branding is not null) info["branding"] = Branding.DeepClone();
                     if (Retention is not null) info["deviceRetention"] = Retention.DeepClone();
                     if (Watermark is not null) info["watermark"] = Watermark.DeepClone();
+                    if (Records) info["records"] = new JsonObject { ["enabled"] = true };
                     await Json(c, 200, info);
                     return;
                 case ("GET", "/branding/logo") when Logo is not null:
@@ -178,6 +179,7 @@ public sealed partial class EnterpriseTests : IDisposable
             if (Busy) { await Error(c, 503, "busy", "伺服器忙"); return; }
             if (ServerError) { await Error(c, 500, "server_error", "伺服器出錯"); return; }
             if (await HandleCloud(c, method, path)) return;
+            if (await HandleRecords(c, method, path, body)) return;
             if (method == "GET" && path == "/api/v1/glossary")
             {
                 if (GlossaryTerms is null) { await Error(c, 404, "not_found"); return; }

@@ -315,10 +315,11 @@ public static class AccountDialog
 /// </summary>
 public static class AccountSettings
 {
-    public static FrameworkElement Build(AppHost host) => host.Enterprise.Kind switch
+    /// <summary>window：設定視窗（雲端紀錄的對話框開在它上面）</summary>
+    public static FrameworkElement Build(AppHost host, Window window) => host.Enterprise.Kind switch
     {
-        EnterpriseKind.Company => Ui.Card(Company(host)),
-        EnterpriseKind.Cloud => Cloud(host),
+        EnterpriseKind.Company => Ui.Card(Company(host, window)),
+        EnterpriseKind.Cloud => Cloud(host, window),
         _ => Ui.Column(12, AccountChooser.Build(host, AccountChooser.Mode.Settings),
             Ui.Text(L.T("不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台電腦，整理用你選的 AI。"), 12, color: Ui.Secondary)),
     };
@@ -360,7 +361,7 @@ public static class AccountSettings
     }
 
     /// <summary>公司的伺服器（R49、design-windows §12.11）：伺服器、帳號、轉錄和整理要不要用、說明、登出</summary>
-    static FrameworkElement Company(AppHost host)
+    static FrameworkElement Company(AppHost host, Window window)
     {
         var server = host.Enterprise;
         var account = server.Account!;
@@ -385,6 +386,8 @@ public static class AccountSettings
             column.Children.Add(Ui.Bar(Ui.Text(L.T("公司規定"), 14), null, list));
         }
         Toggles(host, column);
+        // 雲端紀錄（R144）：公司打開了模組時
+        if (account.Records) CloudRecordsUi.AddSettings(host, column, window);
         // 公司關掉伺服器轉錄時（R50.9）：錄音不會送到伺服器；伺服器用外部服務轉錄時寫出送到哪裡（R143）
         column.Children.Add(Note(!server.Transcribes
             ? L.T("轉錄：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄，不會送出。")
@@ -401,7 +404,7 @@ public static class AccountSettings
     }
 
     /// <summary>登入雲端時（M§109.3）：拿不到帳號資料時顯示上次的、沒有就只顯示信箱</summary>
-    static FrameworkElement Cloud(AppHost host)
+    static FrameworkElement Cloud(AppHost host, Window window)
     {
         var server = host.Enterprise;
         // 30 秒內不重拿；內容變了 EnterpriseServer.Changed 會讓這一頁重畫
@@ -433,6 +436,13 @@ public static class AccountSettings
         if (server.Account?.Sharing is not null)
             use.Children.Add(Note(L.T("分享：你分享的會議（封包）存在拾音雲端，直到你停止分享或到期；收到的人匯入後是他自己的一份。")));
         page.Children.Add(Ui.Card(use));
+        // 雲端紀錄（R144）：方案有提供時
+        if (server.Account?.Records == true)
+        {
+            var records = Ui.Column(10);
+            CloudRecordsUi.AddSettings(host, records, window);
+            page.Children.Add(Ui.Card(records));
+        }
         var manage = Ui.Link(L.T("管理帳號…"), () => AccountSignIn.OpenAccountPage(host));
         manage.VerticalAlignment = VerticalAlignment.Center;
         var signOut = Ui.Button(L.T("登出"), () => _ = AccountSignIn.SignOut(host));

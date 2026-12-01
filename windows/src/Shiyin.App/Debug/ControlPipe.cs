@@ -89,6 +89,8 @@ public static partial class ControlPipe
         if (Shares(host, main, args) is { } shared) return shared;
         // 紀錄的時間點、詞彙頁、聲紋（design-windows §11.60～§11.63）
         if (Polish(host, main, args) is { } polished) return polished;
+        // 雲端紀錄（M§117、design-windows §11.72）
+        if (Cloud(host, args) is { } cloud) return cloud;
         switch (args.FirstOrDefault())
         {
             case "state": return State(host, main);

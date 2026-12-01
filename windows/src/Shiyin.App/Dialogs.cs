@@ -22,12 +22,12 @@ public static partial class Dialogs
     /// <summary>DEBUG 的 state（sheet）：開著的、照 Sheet 樣子的對話框的標題（沒開是 null）</summary>
     public static string? OpenSheet { get; internal set; }
 
-    public static async Task Alert(MainWindow window, string title, string message)
+    public static async Task Alert(Window window, string title, string message)
     {
-        if (window.XamlRoot is null) return;
+        if (window.Content?.XamlRoot is not { } root) return;
         var dialog = new ContentDialog
         {
-            XamlRoot = window.XamlRoot, Title = Ui.DialogTitle(title), Content = Ui.Text(message, select: true), CloseButtonText = L.T("好"), DefaultButton = ContentDialogButton.Close,
+            XamlRoot = root, Title = Ui.DialogTitle(title), Content = Ui.Text(message, select: true), CloseButtonText = L.T("好"), DefaultButton = ContentDialogButton.Close,
         };
         await Show(dialog);
     }
@@ -36,9 +36,9 @@ public static partial class Dialogs
     /// 確認（R106.2，同 Mac 的 ConfirmSheet）：標題、說明、右上角 ✕；右下「取消」、確認的按鈕（destructive：刪除、移除這類，紅底白字；其他是主要按鈕）。
     /// Enter 是確認（打開時焦點在確認的按鈕）、Esc／✕／取消是取消
     /// </summary>
-    public static async Task<bool> Confirm(MainWindow window, string title, string message, string action, bool destructive = false)
+    public static async Task<bool> Confirm(Window window, string title, string message, string action, bool destructive = false)
     {
-        if (window.XamlRoot is null) return false;
+        if (window.Content?.XamlRoot is null) return false;
         var sheet = new SheetDialog(window, title, spacing: 22);
         var confirmed = false;
         var ok = Sheet.Pill(action, destructive ? Sheet.Kind.Destructive : Sheet.Kind.Primary);
