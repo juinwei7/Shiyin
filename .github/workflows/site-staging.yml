@@ -1,0 +1,49 @@
+# 官網的 staging（docs/website.md §20）：拾音雲端的網頁接 staging 的 API 先試
+# - 推到 site-staging 分支，或在 Actions 頁面手動執行
+# - 部署到同一個 Pages 專案的 staging 分支（staging.<專案>.pages.dev，自訂網域 shiyin-staging.weibuilds.com），不動正式的官網
+#
+# 用 site.yml 同一組 secrets；vars.SHIYIN_STAGING_API_URL 選填（預設 https://shiyin-api-staging.weibuilds.com）
+name: 官網（staging）
+
+on:
+  push:
+    branches: [site-staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-staging
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT || 'shiyin' }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: 產生網站（API 指 staging）
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SITE_URL: https://shiyin-staging.weibuilds.com
+          SHIYIN_API_URL: ${{ vars.SHIYIN_STAGING_API_URL || 'https://shiyin-api-staging.weibuilds.com' }}
+        run: node site/build.mjs
+
+      - name: 部署到 Cloudflare Pages 的 staging 分支
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::還沒設定 CLOUDFLARE_API_TOKEN、CLOUDFLARE_ACCOUNT_ID，只建置、不部署"
+            exit 0
+          fi
+          npx --yes wrangler@4 pages deploy site/dist --project-name="$PAGES_PROJECT" --branch=staging --commit-dirty=true
