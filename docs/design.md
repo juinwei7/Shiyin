@@ -4303,6 +4303,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - `reload()` 的每一樣（清單、垃圾桶、詞彙、群組、建議、範本、人物、資料夾、條件、排隊）值真的變了才設；`reloadDetail()` 讀出來的跟畫面上的一樣就不設。`@Observable` 不比較、設了就通知：工作佇列每開始、結束一個工作都來重讀，大部分時候這些都沒變，原本每次都讓側欄每一列、目前會議的每個分頁重算。
 - 詞彙表建議只讀標題、參加者、語言三欄（原本讀整筆會議，帶著會議紀錄的 JSON）。
 - 結果：小操作（移到資料夾、移到垃圾桶、還原、改筆記）的 `perform` 37～62 毫秒（104～131）；主執行緒最長卡住 91～263 毫秒（205～316）。
+- **不做**：補索引（`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`）。刪會議、重新轉錄時外鍵檢查會掃這幾張表，但它們很小（用了幾個月的正式資料庫：校正 360 筆、版本 44 筆、標記 1 筆），放大的資料庫上永久刪除一場的資料庫部分是 3 毫秒。為了它加一個 migration（兩邊各一個、重跑標準答案、每個人更新時多備份一次資料庫）不值得；下次有別的結構變更時順便加。
 - **不做**（量過才決定的）：`perform` 的預設不改成不重讀。四十幾個呼叫端各自要判斷改到了什麼，漏一個就是畫面停在舊的；重讀本身便宜之後不值得。永久刪除資料庫的部分只有 3 毫秒，不用放背景。
 
 ### 118.2 搜尋
@@ -4353,6 +4354,30 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
   - `EnterpriseJoin.onJoined`（加入成功，套用預設）。
 - 好處：這幾個服務可以不帶整個 app 的狀態單獨建起來測；依賴只有一個方向（AppModel 知道服務，服務不知道 AppModel）。本地 MCP 的程序不建 AppModel，這些回呼是 nil、不會被叫到。
 - 驗證：`git grep AppModel.shared -- Sources/Shiyin/Services Sources/Shiyin/Transcribe Sources/Shiyin/Capture` 是空的；DEBUG 版沒有模型時匯入錄音，模型自動開始下載（本機的 HTTP 來源）、裝好，這一場先用內建轉完；登入本機的開發伺服器、設定是伺服器轉錄，後台關掉伺服器轉錄後重讀 info，存下來的設定改回 breeze。
+
+## 120. AppModel 的狀態分區（2026-12-01 架構審查）
+
+AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 約 1300 行）；這裡是狀態本身。`@Observable` 是一個屬性一個屬性追蹤的，把狀態搬到別的物件不會讓畫面少重算，值得搬的是「可以單獨測」和「原本的寫法會出錯」的。
+
+### 120.1 確認彈窗
+
+- 原本十個各自的旗標（`confirmDeleteFolder`、`confirmPurge`、`confirmEmptyTrash`、`splitMeetingRequest`…），可以同時設好幾個，`activeConfirmation` 照寫死的順序挑一個顯示，`clearConfirmations` 要記得每一個都清。加一種確認要改三個地方，漏了清就是下一次彈窗跳出上一次的事。
+- 現在是一個值 `AppModel.confirmation: Confirmation?`（`Store/Confirmations.swift` 的 enum，十種）：同時只有一件，新的蓋掉舊的；`activeConfirmation` 是一個 `switch`（少一種編譯不過），清掉就是設成 nil。
+- 原本的名字留著當別名（讀：目前是不是這一種；寫 nil：是這一種才清）：畫面、選單、DEBUG 的指令和 `state` 的鍵都不用改。移到垃圾桶要刪哪幾場照舊在 `deleteTargets`（按下的時候就決定）。
+
+### 120.2 搜尋
+
+- `SearchStore`（`Store/SearchStore.swift`）：打的字、結果、結果是哪一次查的、延後和背景查詢（§118.2）。只認資料庫、不認 AppModel，`SearchStoreTests` 用暫存資料庫測（延後才查、連打只留最後一次、清空馬上清、找不到）。
+- `AppModel.search` 拿著它；`searchQuery`、`searchResults`、`searchedQuery` 是別名，畫面照舊用 `$model.searchQuery`（讀別名時追蹤的是 `SearchStore` 的屬性，照樣會更新）。
+
+### 120.3 還沒分的
+
+- 提問（6 個狀態，流程在 `Asking.swift`）、詞彙（8 個狀態，畫面 56 處用到）、分享：搬成獨立的 store 是整理、不是修正，要改的地方多（尤其詞彙）；等那一塊有功能要改的時候一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。
+
+### 120.4 驗證
+
+- `swift test`：`SearchStoreTests` 4 個。
+- DEBUG 版：永久刪除的確認按 Esc（會議還在、狀態清掉）；接著要求清空垃圾桶（前一件被蓋掉，彈窗換成清空垃圾桶）、按 Return（垃圾桶清空）；搜尋有結果、開第一筆、清空。
 
 ## 14. 決策紀錄
 

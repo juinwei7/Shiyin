@@ -337,11 +337,7 @@ final class AppModel {
     var screenshotProblem: ScreenShot.Failure?
     /// 搜尋結果點到的畫面：逐字稿捲過去、亮一下
     var highlightScreen: Int64?
-    /// 要刪除的畫面（確認彈窗）、要改時間的畫面（彈窗）
-    var confirmDeleteScreen: Int64?
-    /// 詞彙頁（R138、design §110）：刪除好幾個詞、刪除群組的確認
-    var confirmDeleteTerms: [Int64]?
-    var confirmDeleteGlossaryGroup: Int64?
+    /// 要改時間的畫面（彈窗）
     var movingScreen: Int64?
     /// 放大（Quick Look）：目前這張、可以 ← → 的全部
     var screenPreview: URL?
@@ -411,23 +407,25 @@ final class AppModel {
     var companyGlossary: [String] = CompanyGlossary.terms
     var templates: [TemplateRecord] = []
 
-    var searchQuery = "" { didSet { if searchQuery != oldValue { runSearch() } } }
-    var searchResults: [SearchHit] = []
-    /// searchResults 是哪一次查的：還在等、還在查的時候畫面不說「找不到」
-    var searchedQuery = ""
-    @ObservationIgnored private var searchTask: Task<Void, Never>?
+    /// 全文搜尋（SearchStore；下面三個是它的別名，畫面照原本的名字用）
+    @ObservationIgnored let search: SearchStore
+    var searchQuery: String {
+        get { search.query }
+        set { search.query = newValue }
+    }
+    var searchResults: [SearchHit] { search.results }
+    var searchedQuery: String { search.searchedQuery }
     /// 搜尋結果點進來時要高亮的逐字稿段落
     var highlightSegment: Int64?
     /// 逐字稿要進入拆成兩句的模式（design §46.2）：右鍵選單、DEBUG 的 splitmode 設，逐字稿分頁接手後清掉
     var splitRequest: Int64?
-    /// 「從這裡分成兩場…」要確認的段落（R90、design §64）
-    var splitMeetingRequest: Int64?
     /// 編輯會議的畫面（R107、design §81.5）打開的那場
     var editingMeeting: Int64?
     /// 正在套用編輯、分成兩場、還原的那場（錄音接檔要幾秒）
     var applyingEdit: Int64?
-    /// 「還原成編輯前的樣子…」要確認的那場（R107.8）
-    var confirmRestoreEdit: Int64?
+    /// 正在等使用者確認的事（R106、design §80、§120.1）：同時只有一件。各種確認的名字（confirmDeleteFolder、confirmPurge…）
+    /// 是它的別名，在 Confirmations.swift
+    var confirmation: Confirmation?
 
     var pendingImport: [URL] = []
     var showImportSheet = false
@@ -438,11 +436,6 @@ final class AppModel {
     var rediarizeMeetingId: Int64?
     /// 匯出對話框要匯出的會議：打開時記下，對話框開著時選取的會議換了也不變（design §20.9、R18.9）
     var exportMeetingId: Int64?
-    var confirmDelete = false
-    /// 垃圾桶裡「永久刪除」要確認的會議（多選時是好幾場，R88）
-    var confirmPurge: [Int64]?
-    /// 「清空垃圾桶…」的確認（R88.3）
-    var confirmEmptyTrash = false
     /// 確認對話框要刪的會議：按下 ⌘⌫ 時就決定，不然確認前選取的會議變了（例如錄音停止後跳到那場）會刪到別場
     var deleteTargets: [Int64] = []
     var queuedCount = 0
@@ -494,6 +487,7 @@ final class AppModel {
             exit(1)
         }
         runner = JobRunner(db: db)
+        search = SearchStore(db: db)
         environment = EnvironmentStatus(items: [])
         runner.onChange = { [weak self] in self?.reload() }
         // 服務層不直接找 AppModel（design §119.3）：要別的服務幫忙的事用回呼，在這裡接起來
@@ -865,10 +859,7 @@ final class AppModel {
     var sidebarMode: SidebarMode = .meetings
     var selectedPerson: Int64?
     var peopleOverview: [PersonOverview] = []
-    /// 移除一個人的確認（R85.7、design §60.2）
-    var confirmRemovePerson: Int64?
-    /// 每一種東西都能直接改、刪（R100、design §74）：刪除資料夾的確認、正在就地改的那一條紀錄
-    var confirmDeleteFolder: Int64?
+    /// 每一種東西都能直接改、刪（R100、design §74）：正在就地改的那一條紀錄
     var editingNoteItem: NoteItemRef?
 
     func reloadPeople() {
@@ -1032,27 +1023,6 @@ final class AppModel {
     func deleteTemplate(_ id: String) { perform { try db.deleteTemplate(id) } }
 
     // MARK: 搜尋（R9.1）
-
-    /// 停 0.2 秒沒再打字才查、在背景查（design §118.2）：中文一兩個字走全表的 LIKE，逐字稿多了每個按鍵都在主執行緒查會頓。
-    /// 清空馬上清；回來時字已經變了的結果不用
-    private func runSearch() {
-        searchTask?.cancel()
-        let query = searchQuery
-        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            searchResults = []
-            searchedQuery = query
-            return
-        }
-        let db = self.db
-        searchTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
-            let hits = await Task.detached(priority: .userInitiated) { (try? db.search(query)) ?? [] }.value
-            guard !Task.isCancelled, let self, self.searchQuery == query else { return }
-            self.searchResults = hits
-            self.searchedQuery = query
-        }
-    }
 
     func openSearchHit(_ hit: SearchHit) {
         showTrash = false
