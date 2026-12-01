@@ -847,8 +847,40 @@ final class EnterpriseServer {
     /// shiyinctl enterpriselogin：伺服器開發用的登入（design §11.1 的 devLogin）不經過瀏覽器，直接送出信箱，走一樣的 completeSignIn
     func debugDevSignIn(_ text: String, email: String) async throws {
         let attempt = try await beginSignIn(text)
+        if let site = try await debugSiteOrigin(attempt) { return try await debugSiteDevSignIn(attempt, site: site, email: email) }
         _ = try await Self.send(URLRequest(url: attempt.loginURL))
         try await debugSubmit(attempt, path: "login/dev", fields: ["email": email])
+    }
+
+    /// 拾音雲端的登入頁在官網（伺服器專案的 CD27）：登入網址 302 轉到官網。回傳官網的 origin；不轉的（公司的伺服器）是 nil
+    private func debugSiteOrigin(_ attempt: Attempt) async throws -> String? {
+        final class NoRedirect: NSObject, URLSessionTaskDelegate {
+            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                            newRequest request: URLRequest) async -> URLRequest? { nil }
+        }
+        let (_, response) = try await URLSession.shared.data(for: URLRequest(url: attempt.loginURL), delegate: NoRedirect())
+        guard let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
+              let location = http.value(forHTTPHeaderField: "Location"), let site = URL(string: location, relativeTo: attempt.loginURL),
+              let components = URLComponents(url: site.absoluteURL, resolvingAgainstBaseURL: false), let scheme = components.scheme, let host = components.host
+        else { return nil }
+        return "\(scheme)://\(host)" + (components.port.map { ":\($0)" } ?? "")
+    }
+
+    /// 官網登入頁的開發用登入：POST web/v1/signin/dev（JSON、Origin 是官網），回來的 redirect 是官網的 /signin/app/#url=shiyin://auth?…
+    private func debugSiteDevSignIn(_ attempt: Attempt, site: String, email: String) async throws {
+        let challenge = URLComponents(url: attempt.loginURL, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "code_challenge" }?.value ?? ""
+        var request = URLRequest(url: attempt.base.appending(path: "web/v1/signin/dev"))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue(site, forHTTPHeaderField: "Origin")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["email": email, "return": "/", "state": attempt.state, "challenge": challenge])
+        let (data, _) = try await Self.send(request)
+        guard let redirect = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["redirect"] as? String,
+              let fragment = URLComponents(string: redirect)?.percentEncodedFragment,   // 解碼過的會被裡面的 & 切開
+              let callback = URLComponents(string: "?" + fragment)?.queryItems?.first(where: { $0.name == "url" })?.value,
+              let url = URL(string: callback)
+        else { throw Failure.notShiyin }
+        try await completeSignIn(attempt, callback: url)
     }
 
     /// shiyinctl enterprise signup：雲端版的「建立帳號」（伺服器專案的 design §14.2）不經過瀏覽器：登入頁 → 建立帳號頁 → 送出，走一樣的 completeSignIn
