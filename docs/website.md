@@ -609,3 +609,21 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 內容：`site/src/docs.mjs` 的 `DOCS` 是段落的材料（照 5.5.0 已經發布的功能寫，README、app 的使用說明、規格；還沒上線的拾音雲端不寫），`TOPICS` 是主題和小頁：每個小頁用 `from` 指定拿哪幾段、寫一句話的 `desc`（好幾段併一頁時另外寫 `h1`）。段落裡「`../舊的頁/#段落`」的連結產生時換成新的網址。Mac 為主，Windows 不同的地方各頁用灰色的「Windows」標出來，另外集中在參考的兩頁。錄音截圖的 AMI 出處跟著截圖。
 - 語言：主題、小頁有中文、英文；日文版的指南首頁、面板列出日文的教學文章，主題、小頁連到英文（標「English」），日文之後再補。教學文章照舊只有寫了的語言。
 - 樣式只寫進指南的頁面（`site/src/docs.css`）；sitemap、`llms.txt`（英文的主題和小頁）列出每一頁；結構化資料：小頁 `TechArticle`、總覽 `CollectionPage`，麵包屑到主題、小頁。頁面標題「小頁｜主題｜拾音指南」（英文「小頁 – 主題 | Shiyin Guides」）。
+
+## 20. 拾音雲端的網頁（`/signin/`、`/account/…`、`/checkout/`、`/s/`、`/shares/`；2026-12-01 使用者：「後台應該只能提供api，頁面全部由官網處理」）
+
+拾音雲端（app 設定「帳號」頁登入的雲端服務）給人看的頁面都在官網；雲端那邊只給 API（`/web/v1`，JSON）、檔案（錄音、`.shiyin` 封包、下載我的資料）和轉址（Google 登入、回到 app、舊的網址轉到這裡）。
+
+- 頁面：每種語言（中文、`/en`、`/ja`）各一份，`site/src/cloud.mjs` 產生外框和文字（`CLOUD_PAGES`），`site/src/cloud.ts`（建置時 `stripTypeScriptTypes` 成 `/cloud.js`）依 `data-page` 向 API 拿資料畫：
+  | 網址 | 內容 |
+  |---|---|
+  | `/signin/` | 「使用 Google 帳戶繼續」（連到 API 的 `/web/v1/signin/google?return=<這裡的路徑>`）；登入失敗的原因、刪除 30 天內「要復原帳號嗎？」（參數放在 `#` 後面，讀完從網址拿掉）；開發用的信箱登入（API 說 `signin.dev` 時） |
+  | `/signin/app/` | app 登入完成：打開 `#url=` 的 `shiyin://auth?…`，另外放「打開拾音」；失敗時說明原因 |
+  | `/account/`、`/account/devices/`、`/account/shares/`、`/account/plans/`、`/account/delete/` | 我的訂閱（方案和用量、訂閱、付款和收據、換方案、取消、繼續、下載我的資料）、已登入的電腦、我的分享、方案（價格向 API 拿，這裡不寫死）、刪除帳號 |
+  | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認 |
+  | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從連結匯入」解析那個網址），打開時轉到這裡 |
+- 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
+- 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
+- 建置：`SHIYIN_API_URL`（預設 `https://shiyin-api.weibuilds.com`；staging、本機換掉）。`_headers` 後面加上這幾頁的規則：先 `! Content-Security-Policy` 拿掉全站的，再換成多放行 API（`connect-src`、`media-src`）的；`/checkout/*` 另外放行 Paddle.js 和它的結帳視窗（`cdn.paddle.com`、`*.paddle.com`）。
+- 還沒上線：不進選單和頁尾、`noindex`（`<meta>`、`X-Robots-Tag`）、不在 sitemap 和 `llms.txt`。app 打開雲端功能時再加入口。
+- 本機測：API 跑在 `http://localhost:18100`（`SITE_URL` 設成官網的網址，CORS 才放行），`SHIYIN_API_URL=http://localhost:18100 node site/build.mjs`、`node site/serve.mjs`；兩邊都用 `localhost`（同一個 site，cookie 才帶得到）。

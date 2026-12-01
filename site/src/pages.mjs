@@ -9,6 +9,7 @@ import { demoSection } from './demo-markup.mjs';
 import { sceneHtml } from './scenes.mjs';
 import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, AUTHOR_SITE } from './seo.mjs';
 import { GUIDES } from './guides.mjs';
+import { CLOUD_PAGES, cloudText, cloudBody } from './cloud.mjs';
 import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, topicIcon, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
 
 export const ROUTES = {
@@ -86,13 +87,14 @@ function languageMenu(lang, href) {
 // 共用的外框：head、頁首、頁尾。route 是 ROUTES 的鍵；404 頁沒有 route，不放 canonical，語言選單連到各語言首頁
 // paths：沒有 route 的頁面（教學、比較，§14.2）各語言的網址，只列有這一頁的語言；沒有的語言，語言選單連到那個語言的首頁
 // head：首頁的示範樣式、各頁的結構化資料；scripts：只有首頁用（示範）
-function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null }) {
+// noindex：有各語言的網址（語言選單切到同一頁），但不給搜尋引擎（雲端的頁面，§20）
+function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null, noindex = false }) {
   const c = content[lang];
   const others = LANGS.filter((l) => l !== lang);
   const target = route || 'home';
   const href = (l) => (paths ? paths[l] ?? ROUTES.home(l) : ROUTES[target](l));
   const alternates = paths ? LANGS.filter((l) => paths[l]) : LANGS;
-  const indexable = Boolean(route || paths);
+  const indexable = !noindex && Boolean(route || paths);
   const seo = indexable
     ? `<link rel="canonical" href="${site}${href(lang)}">
 ${alternates.map((l) => `<link rel="alternate" hreflang="${content[l].lang}" href="${site}${href(l)}">`).join('\n')}
@@ -642,6 +644,18 @@ export function notFoundPage({ lang, site, css, windows }) {
 <p class="links"><a href="${ROUTES.home(lang)}">${c.notFound.home}</a><a href="${ROUTES.changelog(lang)}">${c.notFound.changelog}</a></p>
 </div>`;
   return layout({ lang, site, css, title: c.meta.notFoundTitle, description: c.meta.description, body, windows });
+}
+
+// 拾音雲端的網頁（docs/website.md §20）：外框和文字在 cloud.mjs，畫面由 cloud.js 向 API 拿資料畫。不進選單、noindex、不在 sitemap
+export function cloudPage({ lang, site, css, windows, kind, cloud }) {
+  const t = cloudText[lang];
+  const paths = Object.fromEntries(LANGS.map((l) => [l, content[l].prefix + CLOUD_PAGES[kind]]));
+  return layout({
+    lang, site, css: css + cloud.css, paths, noindex: true, windows,
+    title: `${t.titles[kind]} · ${t.common.appName}`, description: t.common.description,
+    body: cloudBody(lang, content[lang].prefix, kind, cloud.api),
+    scripts: `<script src="${cloud.script}"></script>\n`,
+  });
 }
 
 // 指南的頁面都用說明文件的版面（docs/website.md §19）：左邊有框線的面板（搜尋、照主題收合）、中間內容、右邊「這一頁」。

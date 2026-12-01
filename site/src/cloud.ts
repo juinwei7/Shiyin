@@ -1,0 +1,542 @@
+// 拾音雲端的網頁（docs/website.md §20）：外框是 build 產生的靜態頁，這裡向拾音雲端的 API（/web/v1）拿資料、畫畫面、送出動作。
+// 登入狀態是 API 網域的 cookie（官網和 API 同一個 site，fetch 帶 credentials）。文字由頁面裡的 JSON 給；
+// 使用者、會議的資料一律用 textContent 放，只有分享的會議紀錄是 API 轉好、escape 過的 HTML
+
+type Json = any;
+type Child = Node | string | number | null | undefined | false | Child[];
+
+const root = document.getElementById('cloud') as HTMLElement;
+const API = (root.dataset.api ?? '').replace(/\/+$/, '');
+const PAGE = root.dataset.page ?? '';
+const PREFIX = root.dataset.prefix ?? '';
+const LANG = root.dataset.lang ?? 'zh';
+const T: Json = JSON.parse(document.getElementById('cloud-text')?.textContent ?? '{}');
+
+// MARK: 小工具
+
+function fmt(text: string, values: Record<string, string | number> = {}): string {
+  return text.replace(/\{(\w+)\}/g, (_: string, key: string) => String(values[key] ?? ''));
+}
+
+function h(tag: string, attrs: Record<string, any> = {}, ...children: Child[]): HTMLElement {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (value == null || value === false) continue;
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else el.setAttribute(key, value === true ? '' : String(value));
+  }
+  append(el, children);
+  return el;
+}
+
+function append(el: HTMLElement, children: Child[]) {
+  for (const child of children) {
+    if (child == null || child === false) continue;
+    if (Array.isArray(child)) append(el, child);
+    else el.append(child instanceof Node ? child : String(child));
+  }
+}
+
+function render(...children: Child[]) {
+  root.replaceChildren();
+  append(root, children);
+}
+
+// 文字裡的 {名字} 換成元素（例如條款的連結）
+function rich(text: string, parts: Record<string, Node>): Node[] {
+  return text.split(/(\{\w+\})/).filter(Boolean).map((piece) => {
+    const key = /^\{(\w+)\}$/.exec(piece)?.[1];
+    return key && parts[key] ? parts[key] : document.createTextNode(piece);
+  });
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+function day(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+function dayTime(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${day(iso)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function clock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}` : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+}
+const number = (n: number, digits = 0) => new Intl.NumberFormat({ zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' }[LANG] ?? 'en-US', { maximumFractionDigits: digits }).format(n);
+const money = (n: number) => number(n);
+
+const page = (path: string) => PREFIX + path;
+const here = () => location.pathname + location.search + location.hash;
+
+// MARK: API
+
+class ApiError extends Error {
+  kind: string;
+  status: number;
+  detail: Json;
+  constructor(kind: string, status: number, detail: Json) {
+    super(kind);
+    this.kind = kind;
+    this.status = status;
+    this.detail = detail;
+  }
+}
+
+async function api(path: string, options: { method?: string; body?: Json } = {}): Promise<Json> {
+  let response: Response;
+  try {
+    response = await fetch(API + '/web/v1' + path, {
+      method: options.method ?? 'GET',
+      credentials: 'include',
+      headers: options.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    });
+  } catch {
+    throw new ApiError('offline', 0, null);
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiError(data?.error?.kind ?? 'error', response.status, data?.error ?? null);
+  return data;
+}
+
+const post = (path: string, body: Json = undefined) => api(path, { method: 'POST', body });
+
+function signIn() {
+  location.href = page('/signin/') + '?return=' + encodeURIComponent(here());
+}
+
+// 一般的錯誤：沒登入去登入；其他的說明（文字先找這一頁的，再找共用的）
+function fail(error: unknown, texts: Json = {}) {
+  const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
+  if (e.kind === 'signed_out') return signIn();
+  const message = texts[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error);
+  render(h('div', { class: 'cloud-card' }, h('p', { class: 'cloud-notice bad', role: 'alert' }, message),
+    h('p', {}, h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T.common.retry))));
+}
+
+// 按鈕送出時先關掉，失敗時開回來、說明
+async function act(button: HTMLButtonElement, action: () => Promise<void>, texts: Json = {}) {
+  button.disabled = true;
+  try {
+    await action();
+  } catch (error) {
+    button.disabled = false;
+    const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
+    if (e.kind === 'signed_out') return signIn();
+    notice(texts[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error), true);
+  }
+}
+
+// 這一頁的訊息：放在標題下面（沒有標題就放最上面）
+function notice(text: string | null | undefined, bad = false) {
+  root.querySelector('.cloud-notice.flash')?.remove();
+  if (!text) return;
+  const note = h('p', { class: `cloud-notice flash${bad ? ' bad' : ''}`, role: 'status' }, text);
+  const header = root.querySelector('.cloud-head');
+  if (header) header.after(note); else root.prepend(note);
+}
+
+// 頁面的標題（瀏覽器分頁的標題用 build 給的，分享的頁面另外換成會議的標題）
+function head(title: string, lead?: string) {
+  return h('header', { class: 'cloud-head' }, h('h1', {}, title), lead ? h('p', { class: 'lead' }, lead) : null);
+}
+
+// 檔案大小：1 MB 以下用 KB
+const size = (bytes: number) => bytes < 1e6 ? `${number(Math.max(1, bytes / 1e3))} KB` : `${number(bytes / 1e6, 1)} MB`;
+
+// 我的訂閱的幾頁上面的選單
+function accountNav(current: string) {
+  const link = (key: string, path: string) => h('a', { href: page(path), 'aria-current': key === current ? 'page' : null }, T.nav[key]);
+  const signout = h('button', { type: 'button', class: 'link' }, T.nav.signout) as HTMLButtonElement;
+  signout.addEventListener('click', () => act(signout, async () => {
+    await post('/signout');
+    location.href = page('/signin/');
+  }));
+  return h('nav', { class: 'cloud-nav' }, link('account', '/account/'), link('devices', '/account/devices/'), link('shares', '/account/shares/'),
+    link('plans', '/account/plans/'), h('span', { class: 'spacer' }), signout);
+}
+
+const card = (title: string | null, ...children: Child[]) =>
+  h('section', { class: 'cloud-card' }, title ? h('h2', {}, title) : null, ...children);
+
+function button(text: string, cls = 'btn', onclick?: (b: HTMLButtonElement) => void) {
+  const b = h('button', { type: 'button', class: cls }, text) as HTMLButtonElement;
+  if (onclick) b.addEventListener('click', () => onclick(b));
+  return b;
+}
+
+// MARK: 登入
+
+async function signinPage() {
+  const query = new URLSearchParams(location.search);
+  const hash = new URLSearchParams(location.hash.slice(1));
+  // 復原的 token、錯誤的原因讀完就從網址拿掉（不留在瀏覽紀錄）
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  const t = T.signin;
+  const back = query.get('return');
+  const target = back && back.startsWith('/') && !back.startsWith('//') ? back : page('/account/');
+  const app = query.get('app') === '1' ? { state: query.get('state') ?? '', challenge: query.get('challenge') ?? '' } : null;
+  let session: Json;
+  try { session = await api('/session'); } catch (error) { return fail(error); }
+  const restore = hash.get('restore');
+  if (session.signedIn && !app && !restore && !hash.get('error')) return location.replace(target);
+
+  if (restore) {
+    const yes = button(t.restore.button, 'btn primary wide', (b) => act(b, async () => {
+      const result = await post('/restore', { token: restore });
+      location.href = result.redirect;
+    }, t.restore));
+    return render(h('div', { class: 'cloud-auth' }, head(t.restore.h1),
+      h('p', { class: 'lead' }, fmt(t.restore.text, { email: hash.get('email') ?? '', until: hash.get('until') ?? '' })),
+      yes, h('p', { class: 'center' }, h('a', { href: page('/signin/') }, t.restore.no))));
+  }
+
+  const error = hash.get('error');
+  const message = error === 'disabled' && hash.get('reason') ? fmt(t.errors.disabledReason, { reason: hash.get('reason') ?? '' }) : error ? t.errors[error] ?? t.errors.failed : null;
+  const terms = h('p', { class: 'hint center' }, ...rich(t.terms, {
+    terms: h('a', { href: page('/terms/'), target: '_blank', rel: 'noopener' }, t.termsLink),
+    privacy: h('a', { href: page('/privacy/'), target: '_blank', rel: 'noopener' }, t.privacyLink),
+  }));
+  const parts: Child[] = [head(t.h1, t.lead), message ? h('p', { class: 'cloud-notice bad', role: 'alert' }, message) : null];
+  if (session.signin.dev) {
+    const input = h('input', { type: 'email', name: 'email', required: true, placeholder: 'amy@example.com', 'aria-label': t.email }) as HTMLInputElement;
+    const submit = h('button', { type: 'submit', class: 'btn primary wide' }, t.devButton) as HTMLButtonElement;
+    const form = h('form', { class: 'stack' }, h('p', { class: 'hint' }, t.dev), input, submit);
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      act(submit, async () => {
+        const result = await post('/signin/dev', { email: input.value, return: app ? page('/') : target, state: app?.state, challenge: app?.challenge });
+        location.href = result.redirect;
+      });
+    });
+    parts.push(form);
+  } else if (session.signin.google) {
+    parts.push(h('a', { class: 'btn primary wide google', href: `${API}/web/v1/signin/google?return=${encodeURIComponent(target)}` }, t.google));
+  } else {
+    parts.push(h('p', { class: 'cloud-notice bad' }, t.errors.unavailable));
+  }
+  parts.push(terms);
+  render(h('div', { class: 'cloud-auth' }, ...parts));
+}
+
+// app 登入完成（或失敗）：打開 shiyin://auth?…，讓 app 拿到結果
+function signinAppPage() {
+  const hash = new URLSearchParams(location.hash.slice(1));
+  if (location.hash) history.replaceState(null, '', location.pathname);
+  const t = T.signinApp;
+  const url = hash.get('url');
+  const error = hash.get('error');
+  const target = url && url.startsWith('shiyin://') ? url : null;
+  if (!error && target) {
+    render(h('div', { class: 'cloud-auth' }, head(t.h1), h('p', { class: 'lead' }, t.opening),
+      h('a', { class: 'btn primary wide', href: target }, t.button), h('p', { class: 'hint center' }, t.hint)));
+    location.href = target;
+    return;
+  }
+  const message = error === 'disabled' && hash.get('reason') ? fmt(T.signin.errors.disabledReason, { reason: hash.get('reason') ?? '' })
+    : t.errors[error ?? ''] ?? T.signin.errors[error ?? ''] ?? T.signin.errors.failed;
+  render(h('div', { class: 'cloud-auth' }, head(t.failed), h('p', { class: 'cloud-notice bad', role: 'alert' }, message),
+    target ? h('a', { class: 'btn wide', href: target }, t.back) : null));
+}
+
+// MARK: 我的訂閱
+
+function usageRow(label: string, used: number, limit: number | null, unit: string) {
+  const t = T.account;
+  const text = limit == null ? fmt(t.unlimitedOf, { used: number(used, 2), unit }) : fmt(t.of, { used: number(used, 2), limit: number(limit, 1), unit });
+  const row = h('div', { class: 'usage' }, h('div', { class: 'usage-top' }, h('span', {}, label), h('b', {}, text.trim())));
+  if (limit != null) {
+    const percent = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+    const bar = h('span', {});
+    bar.style.width = `${percent.toFixed(0)}%`;
+    row.append(h('div', { class: `meter${percent >= 100 ? ' full' : ''}` }, bar));
+  }
+  return row;
+}
+
+async function accountPage() {
+  const t = T.account;
+  let data: Json;
+  try { data = await api('/account'); } catch (error) { return fail(error); }
+  const query = new URLSearchParams(location.search);
+  const flash = query.get('paid') ? t.notices.paid : t.notices[query.get('notice') ?? ''];
+  const limits = data.plan.limits;
+  const usage = card(t.usage,
+    h('p', { class: 'plan-name' }, h('span', { class: 'badge' }, data.plan.name)),
+    usageRow(t.transcribe, data.usage.transcribeMinutes, limits.transcribeMinutes, t.min),
+    usageRow(t.summaries, data.usage.summaries, limits.summaries, t.times),
+    usageRow(t.share, data.usage.shareGB, limits.shareGB, t.gb),
+    h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
+
+  const sub = data.subscription;
+  let subscription: HTMLElement;
+  if (!sub || sub.source !== 'paddle') {
+    const text = sub?.source === 'manual' ? fmt(t.manual, { date: day(sub.periodEnd) }) : t.free;
+    subscription = card(t.subscription, h('p', { class: 'muted' }, text), h('p', {}, h('a', { class: 'btn primary', href: page('/account/plans/') }, t.seePlans)));
+  } else {
+    const state = sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : sub.status === 'past_due' ? t.pastDue : fmt(t.renews, { date: day(sub.periodEnd) });
+    const next = sub.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
+    const billing = sub.billing ? button(t.billing, 'btn', (b) => act(b, async () => {
+      const result = await post('/billing');
+      location.href = result.url;
+    }, T.checkout.errors)) : null;
+    const toggle = sub.cancelAt
+      ? button(t.resume, 'btn', (b) => act(b, async () => { await post('/subscription/resume'); location.href = page('/account/?notice=resumed'); }, T.checkout.errors))
+      : button(t.cancelSub, 'btn ghost danger', (b) => {
+        if (!confirm(t.cancelConfirm)) return;
+        act(b, async () => { await post('/subscription/cancel'); location.href = page('/account/?notice=canceled'); }, T.checkout.errors);
+      });
+    subscription = card(t.subscription, h('p', {}, state + next),
+      h('div', { class: 'row' }, billing, h('a', { class: 'btn', href: page('/account/plans/') }, t.change), toggle));
+  }
+
+  const who = card(t.who, h('dl', { class: 'fields' },
+    h('dt', {}, t.name), h('dd', {}, data.user.name),
+    h('dt', {}, t.email), h('dd', {}, data.user.email, h('div', { class: 'hint' }, t.emailHint))),
+    h('div', { class: 'row' }, h('a', { class: 'btn', href: `${API}/web/v1/account/data` }, t.data),
+      h('a', { class: 'btn ghost danger', href: page('/account/delete/') }, t.delete)));
+  render(accountNav('account'), head(t.h1, t.lead), usage, subscription, who);
+  if (flash) notice(flash);
+}
+
+async function devicesPage() {
+  const t = T.devices;
+  let data: Json;
+  try { data = await api('/devices'); } catch (error) { return fail(error); }
+  const platform = (p: string) => ({ mac: 'Mac', windows: 'Windows' } as Json)[p] ?? p;
+  const list = data.devices.length === 0
+    ? h('div', { class: 'empty' }, h('strong', {}, t.empty), h('span', {}, t.emptyHint))
+    : h('ul', { class: 'items' }, ...data.devices.map((d: Json) => h('li', {},
+      h('div', { class: 'main' }, h('strong', {}, d.name), h('span', {}, fmt(t.line, {
+        platform: platform(d.platform), version: d.appVersion ? fmt(t.version, { version: d.appVersion }) : '',
+        last: dayTime(d.lastSeenAt), created: day(d.createdAt),
+      }))),
+      button(t.revoke, 'btn small', (b) => {
+        if (!confirm(fmt(t.revokeConfirm, { name: d.name }))) return;
+        act(b, async () => { await post(`/devices/${encodeURIComponent(d.id)}/revoke`); await devicesPage(); notice(t.revoked); });
+      }))));
+  const everywhere = button(t.webButton, 'btn', (b) => act(b, async () => { await post('/signout-all'); location.href = page('/signin/'); }));
+  render(accountNav('devices'), head(t.h1, t.lead), card(null, list), card(t.web, h('p', { class: 'muted' }, t.webText), h('p', {}, everywhere)));
+}
+
+async function sharesPage() {
+  const t = T.shares;
+  let data: Json;
+  try { data = await api('/shares'); } catch (error) { return fail(error); }
+  const used = number(data.space.usedBytes / 1e9, 2);
+  const space = data.space.limitGB == null ? fmt(t.spaceUnlimited, { used }) : fmt(t.space, { used, limit: number(data.space.limitGB, 2) });
+  const list = data.shares.length === 0
+    ? h('div', { class: 'empty' }, h('strong', {}, t.empty), h('span', {}, t.emptyHint))
+    : h('ul', { class: 'items' }, ...data.shares.map((s: Json) => {
+      const title = s.title || T.common.untitled;
+      const badges = [s.uploading && t.uploading, s.updating && t.updating, s.disabled ? t.disabled : s.expired && t.expired, s.viewOnly && t.viewOnly]
+        .filter(Boolean).map((b: string) => h('span', { class: 'badge plain' }, b));
+      const line1 = fmt(t.line1, {
+        created: day(s.createdAt), expiry: s.expiresAt ? fmt(t.expires, { date: day(s.expiresAt) }) : t.noExpiry,
+        people: s.people, link: t.links[s.linkAccess ?? 'none'] ?? s.linkAccess, size: size(s.bytes),
+      });
+      const line2 = fmt(t.line2, s) + (s.lastOpenedAt ? fmt(t.lastOpened, { date: dayTime(s.lastOpenedAt) }) : '');
+      return h('li', {},
+        h('div', { class: 'main' }, h('strong', {}, title, ' ', ...badges), h('span', {}, line1), h('span', {}, line2)),
+        h('div', { class: 'row' },
+          s.viewable ? h('a', { class: 'btn small', href: page('/shares/') + '#' + encodeURIComponent(s.id) }, t.open) : null,
+          button(t.stop, 'btn small ghost danger', (b) => {
+            if (!confirm(fmt(t.stopConfirm, { title }))) return;
+            act(b, async () => { await post(`/shares/${encodeURIComponent(s.id)}/stop`); await sharesPage(); notice(t.stopped); });
+          })));
+    }));
+  render(accountNav('shares'), head(t.h1, t.lead), card(null, h('p', { class: 'hint' }, space), list));
+}
+
+function limitItems(limits: Json) {
+  const t = T.plans.limits;
+  const item = (key: string, value: number | null) => h('li', {}, value == null ? t[key + 'Unlimited'] : fmt(t[key], { n: number(value, 1) }));
+  return h('ul', { class: 'limits' },
+    item('transcribe', limits.transcribeMinutes), item('maxMeeting', limits.maxMeetingMinutes), item('summaries', limits.summaries),
+    h('li', {}, limits.summaryModel === 'large' ? t.large : t.small), item('share', limits.shareGB), item('devices', limits.devices));
+}
+
+async function plansPage() {
+  const t = T.plans;
+  let data: Json;
+  try { data = await api('/plans'); } catch (error) { return fail(error); }
+  const cards = data.plans.map((p: Json) => {
+    const month = p.prices.find((x: Json) => x.interval === 'month');
+    const year = p.prices.find((x: Json) => x.interval === 'year');
+    const checkout = (interval: string) => page('/checkout/') + `?plan=${encodeURIComponent(p.id)}&interval=${interval}`;
+    const actions = data.current === p.id ? h('span', { class: 'badge' }, t.current)
+      : month ? h('div', { class: 'row' }, h('a', { class: 'btn primary small', href: checkout('month') }, t.monthly),
+        year ? h('a', { class: 'btn small', href: checkout('year') }, t.yearly) : null) : null;
+    return h('section', { class: `cloud-card plan${data.current === p.id ? ' current' : ''}` },
+      h('h2', {}, p.name),
+      h('p', { class: 'price' }, month ? fmt(t.perMonth, { amount: money(month.amount) }) : t.free),
+      year ? h('p', { class: 'hint' }, fmt(t.perYear, { amount: money(year.amount) })) : null,
+      limitItems(p.limits), actions);
+  });
+  render(data.current ? accountNav('plans') : null, head(t.h1, t.lead), h('div', { class: 'plans' }, ...cards));
+}
+
+async function deletePage() {
+  const t = T.remove;
+  let data: Json;
+  try { data = await api('/account'); } catch (error) { return fail(error); }
+  const check = h('input', { type: 'checkbox' }) as HTMLInputElement;
+  const remove = button(t.button, 'btn danger', (b) => {
+    if (!check.checked) return check.focus();
+    act(b, async () => {
+      await post('/account/delete', { confirm: true });
+      render(h('div', { class: 'cloud-auth' }, head(t.doneH1), h('p', { class: 'lead' }, t.done)));
+    });
+  });
+  render(accountNav('account'), head(t.h1), card(t.before, h('p', {}, t.text),
+    h('label', { class: 'check' }, check, ' ', fmt(t.confirm, { email: data.user.email })), h('p', {}, remove)));
+}
+
+// MARK: 結帳
+
+function loadPaddle(): Promise<Json> {
+  return new Promise((resolve, reject) => {
+    const w = window as Json;
+    if (w.Paddle) return resolve(w.Paddle);
+    const script = document.createElement('script');
+    script.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+    script.onload = () => resolve(w.Paddle);
+    script.onerror = () => reject(new ApiError('payments_unavailable', 0, null));
+    document.head.append(script);
+  });
+}
+
+async function checkoutPage() {
+  const t = T.checkout;
+  const query = new URLSearchParams(location.search);
+  const plan = query.get('plan') ?? '';
+  const interval = query.get('interval') === 'year' ? 'year' : 'month';
+  let data: Json;
+  try { data = await api(`/checkout?plan=${encodeURIComponent(plan)}&interval=${interval}`); } catch (error) { return fail(error, t.errors); }
+  const per = data.price ? (data.price.interval === 'year' ? t.year : t.month) : '';
+  const back = h('a', { class: 'btn ghost', href: page('/account/plans/') }, t.back);
+  if (data.mode === 'current') return location.replace(page('/account/'));
+  if (data.mode === 'change') {
+    const text = data.upgrade ? fmt(t.upgrade, { amount: money(data.price.amount), interval: per }) : fmt(t.downgrade, { date: day(data.periodEnd) });
+    const go = button(t.confirm, 'btn primary', (b) => act(b, async () => {
+      const result = await post('/checkout/change', { price: data.price.id });
+      location.href = page(`/account/?notice=${result.result === 'changed' ? 'changed' : 'scheduled'}`);
+    }, t.errors));
+    return render(accountNav('plans'), head(t.changeH1), card(`${data.from.name} → ${data.to.name}`, h('p', {}, text), h('div', { class: 'row' }, go, back)));
+  }
+  let paddle: Json;
+  try { paddle = await loadPaddle(); } catch (error) { return fail(error, t.errors); }
+  if (data.paddle.sandbox) paddle.Environment.set('sandbox');
+  paddle.Initialize({ token: data.paddle.token });
+  const open = () => paddle.Checkout.open({
+    items: data.paddle.items,
+    customer: data.paddle.customer,
+    customData: data.paddle.customData,
+    settings: { displayMode: 'overlay', locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', successUrl: location.origin + page('/account/?paid=1') },
+  });
+  render(accountNav('plans'), head(t.h1), card(data.plan.name,
+    h('p', {}, fmt(t.price, { amount: money(data.price.amount), interval: per })), limitItems(data.plan.limits),
+    h('div', { class: 'row' }, button(t.pay, 'btn primary', open), back)));
+  open();
+}
+
+// MARK: 分享的網頁版
+
+function shareView(data: Json, link: string | null) {
+  const t = T.share;
+  const view = data.view;
+  const meta = [view?.meetingDate, view?.durationSeconds > 0 ? clock(view.durationSeconds) : null, fmt(t.sharedBy, { name: data.owner })].filter(Boolean).join(' · ');
+  document.title = `${data.title || T.common.untitled} · ${T.common.appName}`;
+  const parts: Child[] = [h('header', { class: 'share-head' }, h('h1', {}, data.title || T.common.untitled), h('p', { class: 'muted' }, meta))];
+  if (data.viewOnly) parts.push(h('p', { class: 'cloud-notice' }, t.viewOnly));
+  else {
+    const copy = link ? button(t.copy, 'btn', async (b) => {
+      await navigator.clipboard?.writeText(link);
+      b.textContent = t.copied;
+    }) : null;
+    parts.push(h('div', { class: 'row' },
+      data.open ? h('a', { class: 'btn primary', href: data.open }, t.open) : null,
+      data.package ? h('a', { class: 'btn', href: data.package }, t.download) : null, copy));
+    parts.push(h('p', { class: 'hint' }, t.note, ' ', h('a', { href: page('/') + '#download', target: '_blank', rel: 'noopener' }, t.getApp)));
+  }
+  if (!view) {
+    parts.push(card(null, h('p', {}, data.viewOnly ? t.cannotShowViewOnly : t.cannotShow)));
+    return render(...parts);
+  }
+  let audio: HTMLAudioElement | null = null;
+  if (data.audio) {
+    audio = h('audio', { class: 'share-audio', controls: true, preload: 'none', src: data.audio }) as HTMLAudioElement;
+    parts.push(audio);
+  }
+  if (view.notesHtml) {
+    const notes = h('section', { class: 'cloud-card share-notes' });
+    notes.innerHTML = view.notesHtml;   // API 轉好、escape 過（只有標題、清單、表格、粗體）
+    parts.push(notes);
+  }
+  if (view.segments.length > 0) {
+    parts.push(card(t.transcript, h('ol', { class: 'transcript' }, ...view.segments.map((s: Json) => h('li', {},
+      audio ? button(clock(s.start), 'time', () => { audio!.currentTime = s.start; audio!.play(); }) : h('span', { class: 'time' }, clock(s.start)),
+      h('div', {}, s.speaker ? h('span', { class: 'speaker' }, s.speaker) : null, s.text))))));
+  }
+  if (view.documents.length > 0) parts.push(card(t.documents, h('ul', {}, ...view.documents.map((d: string) => h('li', {}, d)))));
+  render(...parts);
+}
+
+async function sharePage() {
+  const t = T.share;
+  const token = decodeURIComponent(location.hash.slice(1));
+  if (!token) return fail(new ApiError('not_found', 404, null), t.errors);
+  const link = `${API}/s/${encodeURIComponent(token)}`;
+  try {
+    shareView(await api(`/s/${encodeURIComponent(token)}`), link);
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'password') return passwordForm(token, false);
+    fail(error, t.errors);
+  }
+}
+
+function passwordForm(token: string, wrong: boolean) {
+  const t = T.share.password;
+  const input = h('input', { type: 'password', autocomplete: 'off', maxlength: 64, required: true, 'aria-label': t.label }) as HTMLInputElement;
+  const submit = h('button', { type: 'submit', class: 'btn primary wide' }, t.button) as HTMLButtonElement;
+  const form = h('form', { class: 'stack' }, input, submit);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    act(submit, async () => {
+      try {
+        await post(`/s/${encodeURIComponent(token)}/unlock`, { password: input.value });
+      } catch (error) {
+        if (error instanceof ApiError && error.kind === 'wrong_password') return passwordForm(token, true);
+        throw error;
+      }
+      await sharePage();
+    }, T.share.errors);
+  });
+  render(h('div', { class: 'cloud-auth' }, head(t.h1, t.lead), wrong ? h('p', { class: 'cloud-notice bad', role: 'alert' }, t.wrong) : null, form));
+  input.focus();
+}
+
+async function sharedWithMePage() {
+  const t = T.share;
+  const id = decodeURIComponent(location.hash.slice(1));
+  if (!id) return fail(new ApiError('not_found', 404, null), t.errors);
+  try {
+    shareView(await api(`/shares/${encodeURIComponent(id)}/view`), null);
+  } catch (error) {
+    if (error instanceof ApiError && error.kind === 'not_shared') {
+      const out = button(t.switchAccount, 'btn', (b) => act(b, async () => { await post('/signout'); signIn(); }));
+      return render(card(null, h('p', { class: 'cloud-notice bad' }, fmt(t.errors.not_shared, { email: error.detail?.email ?? '' })), h('p', {}, out)));
+    }
+    fail(error, t.errors);
+  }
+}
+
+const pages: Record<string, () => unknown> = {
+  signin: signinPage, signinApp: signinAppPage, account: accountPage, devices: devicesPage, shares: sharesPage, plans: plansPage,
+  delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage,
+};
+pages[PAGE]?.();
