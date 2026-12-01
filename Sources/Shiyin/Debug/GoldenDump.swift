@@ -233,7 +233,7 @@ enum GoldenDump {
                 w.text(dir + "correction-prompt-range.txt", TranscriptCorrection.prompt(correction, range: r[0]..<r[1]))
             }
             // 精簡逐字稿（R96、design §70）：跟 JobRunner.clean 一樣組 Context
-            let cleanup = TranscriptCleanup.Context(language: l, segments: fx.segments.map { ($0.text, speakerName($0.speaker)) })
+            let cleanup = TranscriptCleanup.Context(language: l, segments: fx.segments.map(\.text))
             w.text(dir + "clean-system.txt", TranscriptCleanup.system(l))
             w.text(dir + "clean-prompt.txt", TranscriptCleanup.prompt(cleanup, range: 0..<fx.segments.count))
 
@@ -780,7 +780,7 @@ enum GoldenDump {
                                  suggestion: $0["suggestion"] as? String ?? "", reason: $0["reason"] as? String ?? "")
         }
         // 精簡逐字稿的驗證（R96）：編號不在這一批、重複、跟原文一樣、比原文長太多的丟掉；空字串留著（整句都是贅字）
-        let cleanContext = TranscriptCleanup.Context(language: .zh, segments: zh.segments.map { ($0.text, nil) })
+        let cleanContext = TranscriptCleanup.Context(language: .zh, segments: zh.segments.map(\.text))
         let cleanRaw = [TranscriptCleanup.Line(segment: 0, text: "  " + String(zh.segments[0].text.dropLast()) + " "),
                         TranscriptCleanup.Line(segment: 0, text: "重複的第二個"), TranscriptCleanup.Line(segment: 1, text: zh.segments[1].text),  // l10n-skip
                         TranscriptCleanup.Line(segment: 2, text: ""), TranscriptCleanup.Line(segment: 3, text: zh.segments[3].text + String(repeating: "補", count: 40)),  // l10n-skip
@@ -788,14 +788,24 @@ enum GoldenDump {
         w.json("util/validate-clean.json", TranscriptCleanup.validate(cleanRaw, context: cleanContext, range: 0..<4).map {
             ["segment": $0.segment, "text": $0.text] as Object
         })
-        // 模型把行首（編號、說話者的名字）照抄進來時拿掉（GitHub #42）：拿掉後跟原文一樣的照樣丟
-        let echoContext = TranscriptCleanup.Context(language: .zh, segments: zh.segments.map { ($0.text, "王小明") })  // l10n-skip
+        // 精簡只能刪字、補標點（GitHub #42）：照抄的行首編號拿掉（拿掉後跟原文一樣的照樣丟）；加了原文沒有的字就丟
+        // （說話者的名字、只換一個字的都算）
         let shorter = { (i: Int) in String(zh.segments[i].text.dropLast()) }
-        let echoRaw = [TranscriptCleanup.Line(segment: 0, text: "王小明：" + shorter(0)), TranscriptCleanup.Line(segment: 1, text: "[1] 王小明: " + zh.segments[1].text),  // l10n-skip
-                       TranscriptCleanup.Line(segment: 2, text: "[2]\u{3000}" + shorter(2)), TranscriptCleanup.Line(segment: 3, text: "王小明 ： " + shorter(3))]  // l10n-skip
-        w.json("util/validate-clean-echo.json", TranscriptCleanup.validate(echoRaw, context: echoContext, range: 0..<4).map {
+        let addedRaw = [TranscriptCleanup.Line(segment: 0, text: "[0] " + shorter(0)), TranscriptCleanup.Line(segment: 1, text: "[1]\u{3000}" + zh.segments[1].text),
+                        TranscriptCleanup.Line(segment: 2, text: "王小明：" + shorter(2)),  // l10n-skip
+                        TranscriptCleanup.Line(segment: 3, text: shorter(3).replacingOccurrences(of: "沒變", with: "不變"))]  // l10n-skip
+        w.json("util/validate-clean-added.json", TranscriptCleanup.validate(addedRaw, context: cleanContext, range: 0..<4).map {
             ["segment": $0.segment, "text": $0.text] as Object
         })
+        // 「加了幾個字」的算法：標點、空白、符號不算，英文不分大小寫，照順序對
+        let addedPairs: [(String, String)] = [
+            ("那個我們下週三上線", "嗯，那個，我們就是下週三，下週三上線。"), ("我們下週三上線。", "我們下週三上線"), ("", "嗯。"), ("好", ""),  // l10n-skip
+            ("王小明：我們下週三上線", "我們下週三上線"), ("我們下周三上線", "我們下週三上線"), ("預算是 100 萬", "預算是一百萬"),  // l10n-skip
+            ("We ship on Wednesday.", "um, we, we ship on wednesday"), ("We will ship on Wednesday", "we ship on wednesday"),
+            ("Kubernetes の デプロイ は 来週 です", "えーと、kubernetesのデプロイは、来週です"), ("来週リリースします", "来週、リリースする予定です"),  // l10n-skip
+            ("We launch next Wednesday.", "我們下週三上線"), ("café", "cafe\u{301}"), ("ＡＢＣ", "abc"),  // l10n-skip
+        ]
+        w.json("util/clean-added.json", addedPairs.map { ["cleaned": $0.0, "original": $0.1, "added": TranscriptCleanup.addedCount($0.0, original: $0.1)] as Object })
         let valid = TranscriptCorrection.validate(raw, context: correctionContext, range: 0..<4)
         w.json("util/validate-corrections.json", valid.map { s -> Object in
             let text = zh.segments[s.segment].text

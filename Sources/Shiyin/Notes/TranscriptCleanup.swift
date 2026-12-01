@@ -6,10 +6,15 @@ enum TranscriptCleanup {
     /// 每次送出的句數（同校正，design §17.4）
     static let chunkSize = 120
 
+    /// 只送每一句的文字，不送說話者的名字（GitHub #42）：一句一句去贅字用不到是誰說的，模型看不到名字就不會把名字寫回來
     struct Context {
         var language: MeetingLanguage
-        var segments: [(text: String, speaker: String?)]
+        var segments: [String]
     }
+
+    /// 精簡只能刪字、補標點：結果裡不是從原文來的字最多幾個（design §70）。0：一個字都不能加，多一個「不」意思就反了；
+    /// 模型順手改了錯字的那一句也照原文（寧可少精簡一句，不顯示改過意思的句子）
+    static let maxAdded = 0
 
     struct Line: Codable, Hashable {
         /// 句子在整份逐字稿裡的位置（從 0 開始）
@@ -69,15 +74,10 @@ enum TranscriptCleanup {
 
     static func prompt(_ c: Context, range: Range<Int>) -> String {
         let l = c.language
-        let colon = l.prompt(zh: "：", en: ": ", ja: "：")
         var lines = [l.prompt(zh: "逐字稿（每行開頭的數字是句子編號，segment 欄位填這個數字）：",
                               en: "Transcript (the number at the start of each line is the line number; put it in the \"segment\" field):",
                               ja: "文字起こし（各行の先頭の数字は行番号。segment 欄にこの数字を入れる）：")]  // l10n-skip
-        for i in range {
-            let segment = c.segments[i]
-            let speaker = segment.speaker.map { $0 + colon } ?? ""
-            lines.append("[\(i)] \(speaker)\(segment.text)")
-        }
+        for i in range { lines.append("[\(i)] \(c.segments[i])") }
         return lines.joined(separator: "\n")
     }
 
@@ -105,22 +105,48 @@ enum TranscriptCleanup {
         return result
     }
 
-    /// 丟掉不能用的句子：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多（模型在補字或改寫，照原文）。
-    /// 模型照抄進來的行首（編號、說話者的名字）先拿掉
+    /// 丟掉不能用的句子：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多、加了原文沒有的字（模型在補字、改寫、翻譯，
+    /// 那一句照原文）。模型的輸出管不住，不合格就不用，不去猜它做了什麼再修；只有我們自己放在行首的編號被照抄時先拿掉
     static func validate(_ raw: [Line], context: Context, range: Range<Int>) -> [Line] {
         var seen = Set<Int>()
         return raw.compactMap { item in
             guard range.contains(item.segment), seen.insert(item.segment).inserted else { return nil }
-            let original = context.segments[item.segment].text
-            let text = stripEcho(item.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: context.segments[item.segment].speaker,
-                                 original: original)
-            guard text != original, text.count <= original.count + max(10, original.count / 5) else { return nil }
+            let original = context.segments[item.segment]
+            let text = stripEcho(item.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: nil, original: original)
+            guard text != original, text.count <= original.count + max(10, original.count / 5),
+                  addedCount(text, original: original) <= maxAdded else { return nil }
             return Line(segment: item.segment, text: text)
         }
     }
 
-    /// 送出去的每一行是「[編號] 說話者：文字」，模型有時把行首照抄進 text（GitHub #42：精簡版每一句前面多了說話者的名字）。
-    /// 開頭的「[數字]」、「說話者＋冒號」拿掉；原文本來就這樣開頭的不動。冒號全形半形都算，後面的空白一起拿掉
+    /// 結果裡有幾個字不是從原文來的：只看字母、數字（標點、空白、符號不算，英文不分大小寫），照順序對（最長共同子序列）。
+    /// 去贅字、刪掉改口的前半、補標點都是 0；補了原文沒有的詞、換了說法、翻成別的語言就會有
+    static func addedCount(_ cleaned: String, original: String) -> Int {
+        let a = letters(cleaned), b = letters(original)
+        guard !a.isEmpty, !b.isEmpty else { return a.count }
+        var previous = [Int](repeating: 0, count: b.count + 1), current = previous
+        for x in a {
+            for (j, y) in b.enumerated() { current[j + 1] = x == y ? previous[j] + 1 : max(previous[j + 1], current[j]) }
+            swap(&previous, &current)
+        }
+        return a.count - previous[b.count]
+    }
+
+    /// 字母、數字、附加符號的 Unicode 純量；先做 NFKC（全形半形、組合字元的寫法不同不算改字），A～Z 換成小寫
+    private static func letters(_ text: String) -> [UInt32] {
+        text.precomposedStringWithCompatibilityMapping.unicodeScalars.compactMap { scalar in
+            switch scalar.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .nonspacingMark, .spacingMark, .enclosingMark, .decimalNumber, .letterNumber, .otherNumber:
+                return (65...90).contains(scalar.value) ? scalar.value + 32 : scalar.value
+            default: return nil
+            }
+        }
+    }
+
+    /// 開頭的「[數字]」、「說話者＋冒號」拿掉；原文本來就這樣開頭的不動。冒號全形半形都算，後面的空白一起拿掉。
+    /// 兩個用途：行首的編號是我們自己加的，模型照抄時拿掉（validate）；5.5.3 以前連說話者的名字一起送，模型有時把名字寫回來
+    /// （GitHub #42），那時存下來的精簡版讀出來時拿掉（stripEchoes）
     static func stripEcho(_ text: String, speaker: String?, original: String) -> String {
         let blank: (Character) -> Bool = { $0 == " " || $0 == "\u{3000}" || $0 == "\t" }
         // 開頭是「[數字]」的話回傳後面的；不是就 nil
@@ -134,7 +160,7 @@ enum TranscriptCleanup {
         func afterSpeaker(_ s: Substring) -> Substring? {
             guard let speaker, !speaker.isEmpty, s.hasPrefix(speaker) else { return nil }
             let after = s.dropFirst(speaker.count).drop(while: blank)
-            guard let colon = after.first, colon == "：" || colon == ":" else { return nil }
+            guard let colon = after.first, colon == "：" || colon == ":" else { return nil }  // l10n-skip
             return after.dropFirst().drop(while: blank)
         }
         var rest = Substring(text)

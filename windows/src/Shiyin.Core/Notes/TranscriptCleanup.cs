@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Shiyin.Model;
 using Shiyin.Text;
 
@@ -12,7 +14,11 @@ public static class TranscriptCleanup
     /// <summary>每次送出的句數（同 Mac）</summary>
     public const int ChunkSize = 120;
 
-    public sealed record Context(MeetingLanguage Language, IReadOnlyList<(string Text, string? Speaker)> Segments);
+    /// <summary>只送每一句的文字，不送說話者的名字（GitHub #42，同 Mac）：模型看不到名字就不會把名字寫回來</summary>
+    public sealed record Context(MeetingLanguage Language, IReadOnlyList<string> Segments);
+
+    /// <summary>精簡只能刪字、補標點：結果裡不是從原文來的字最多幾個（M§70）。0：一個字都不能加，多一個「不」意思就反了</summary>
+    public const int MaxAdded = 0;
 
     /// <summary>Segment：句子在整份逐字稿裡的位置（從 0 開始）</summary>
     public sealed record Line(int Segment, string Text);
@@ -62,27 +68,23 @@ public static class TranscriptCleanup
         5. 変更した行だけを返し、変更のない行は含めない。
         """;
 
-    /// <summary>這一批的句子 [start, end)：「[編號] 說話者：文字」</summary>
+    /// <summary>這一批的句子 [start, end)：「[編號] 文字」</summary>
     public static string Prompt(Context c, int start, int end)
     {
         var l = c.Language;
-        var colon = l.Prompt("：", ": ", "：");
         var lines = new List<string>
         {
             l.Prompt("逐字稿（每行開頭的數字是句子編號，segment 欄位填這個數字）：",
                 "Transcript (the number at the start of each line is the line number; put it in the \"segment\" field):",
                 "文字起こし（各行の先頭の数字は行番号。segment 欄にこの数字を入れる）："),  // l10n-skip
         };
-        for (var i = start; i < end; i++)
-        {
-            var (text, speaker) = c.Segments[i];
-            lines.Add($"[{i}] {(speaker is null ? "" : speaker + colon)}{text}");
-        }
+        for (var i = start; i < end; i++) lines.Add($"[{i}] {c.Segments[i]}");
         return string.Join("\n", lines);
     }
 
     /// <summary>
-    /// 丟掉不能用的句子（同 Mac）：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多（原文字數＋max(10, 20%)，模型在補字或改寫，照原文）。
+    /// 丟掉不能用的句子（同 Mac）：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多（原文字數＋max(10, 20%)）、
+    /// 加了原文沒有的字（超過 MaxAdded：模型在補字、改寫、翻譯，那一句照原文）。
     /// 文字去頭尾空白；空字串（整句都是贅字）留著。字數照 Swift 的字形叢集
     /// </summary>
     public static List<Line> Validate(IEnumerable<Line> raw, Context context, int start, int end)
@@ -92,19 +94,60 @@ public static class TranscriptCleanup
         foreach (var item in raw)
         {
             if (item.Segment < start || item.Segment >= end || !seen.Add(item.Segment)) continue;
-            var (original, speaker) = context.Segments[item.Segment];
-            // 模型照抄進來的行首（編號、說話者的名字）先拿掉
-            var text = StripEcho(SwiftText.Trim(item.Text), speaker, original);
+            var original = context.Segments[item.Segment];
+            // 我們自己放在行首的編號被照抄時先拿掉；其他的不去修，不合格就不用
+            var text = StripEcho(SwiftText.Trim(item.Text), null, original);
             var count = SwiftText.Count(original);
-            if (text == original || SwiftText.Count(text) > count + Math.Max(10, count / 5)) continue;
+            if (text == original || SwiftText.Count(text) > count + Math.Max(10, count / 5) || AddedCount(text, original) > MaxAdded) continue;
             result.Add(new Line(item.Segment, text));
         }
         return result;
     }
 
     /// <summary>
-    /// 送出去的每一行是「[編號] 說話者：文字」，模型有時把行首照抄進 text（GitHub #42：精簡版每一句前面多了說話者的名字）。
-    /// 開頭的「[數字]」、「說話者＋冒號」拿掉；原文本來就這樣開頭的不動。冒號全形半形都算，後面的空白一起拿掉（同 Mac 的 stripEcho）
+    /// 結果裡有幾個字不是從原文來的（同 Mac 的 addedCount）：只看字母、數字（標點、空白、符號不算，A～Z 不分大小寫），照 Unicode 純量、
+    /// 照順序對（最長共同子序列）。去贅字、補標點是 0；補了原文沒有的詞、換了說法、翻成別的語言就會有
+    /// </summary>
+    public static int AddedCount(string cleaned, string original)
+    {
+        var a = Letters(cleaned);
+        var b = Letters(original);
+        if (a.Count == 0 || b.Count == 0) return a.Count;
+        var previous = new int[b.Count + 1];
+        var current = new int[b.Count + 1];
+        foreach (var x in a)
+        {
+            for (var j = 0; j < b.Count; j++) current[j + 1] = x == b[j] ? previous[j] + 1 : Math.Max(previous[j + 1], current[j]);
+            (previous, current) = (current, previous);
+        }
+        return a.Count - previous[b.Count];
+    }
+
+    static List<int> Letters(string text)
+    {
+        var result = new List<int>(text.Length);
+        // 先做 NFKC（全形半形、組合字元的寫法不同不算改字）
+        foreach (var rune in text.Normalize(NormalizationForm.FormKC).EnumerateRunes())
+        {
+            switch (Rune.GetUnicodeCategory(rune))
+            {
+                case UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter
+                    or UnicodeCategory.TitlecaseLetter or UnicodeCategory.ModifierLetter
+                    or UnicodeCategory.OtherLetter or UnicodeCategory.NonSpacingMark
+                    or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark
+                    or UnicodeCategory.DecimalDigitNumber or UnicodeCategory.LetterNumber
+                    or UnicodeCategory.OtherNumber:
+                    result.Add(rune.Value is >= 65 and <= 90 ? rune.Value + 32 : rune.Value);
+                    break;
+            }
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 開頭的「[數字]」、「說話者＋冒號」拿掉；原文本來就這樣開頭的不動。冒號全形半形都算，後面的空白一起拿掉（同 Mac 的 stripEcho）。
+    /// 兩個用途：行首的編號是我們自己加的，模型照抄時拿掉（Validate）；5.5.3 以前連說話者的名字一起送，模型有時把名字寫回來
+    /// （GitHub #42），那時存下來的精簡版讀出來時拿掉（StripEchoes）
     /// </summary>
     public static string StripEcho(string text, string? speaker, string original)
     {

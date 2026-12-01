@@ -66,7 +66,7 @@ public class PromptTests
         if (range[1] <= fx.Segments.Count)
             Golden.Text(dir + "correction-prompt-range.txt", TranscriptCorrection.Prompt(correction, range[0], range[1]));
         // 精簡逐字稿（R96、M§70）：跟 JobRunner.Clean 一樣組 Context
-        var cleanup = new TranscriptCleanup.Context(l, fx.Segments.Select(s => (s.Text, SpeakerName(s.Speaker))).ToList());
+        var cleanup = new TranscriptCleanup.Context(l, fx.Segments.Select(s => s.Text).ToList());
         Golden.Text(dir + "clean-system.txt", TranscriptCleanup.System(l));
         Golden.Text(dir + "clean-prompt.txt", TranscriptCleanup.Prompt(cleanup, 0, fx.Segments.Count));
 

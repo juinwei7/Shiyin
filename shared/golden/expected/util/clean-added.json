@@ -1,0 +1,72 @@
+[
+  {
+    "added" : 0,
+    "cleaned" : "那個我們下週三上線",
+    "original" : "嗯，那個，我們就是下週三，下週三上線。"
+  },
+  {
+    "added" : 0,
+    "cleaned" : "我們下週三上線。",
+    "original" : "我們下週三上線"
+  },
+  {
+    "added" : 0,
+    "cleaned" : "",
+    "original" : "嗯。"
+  },
+  {
+    "added" : 1,
+    "cleaned" : "好",
+    "original" : ""
+  },
+  {
+    "added" : 3,
+    "cleaned" : "王小明：我們下週三上線",
+    "original" : "我們下週三上線"
+  },
+  {
+    "added" : 1,
+    "cleaned" : "我們下周三上線",
+    "original" : "我們下週三上線"
+  },
+  {
+    "added" : 3,
+    "cleaned" : "預算是 100 萬",
+    "original" : "預算是一百萬"
+  },
+  {
+    "added" : 0,
+    "cleaned" : "We ship on Wednesday.",
+    "original" : "um, we, we ship on wednesday"
+  },
+  {
+    "added" : 4,
+    "cleaned" : "We will ship on Wednesday",
+    "original" : "we ship on wednesday"
+  },
+  {
+    "added" : 0,
+    "cleaned" : "Kubernetes の デプロイ は 来週 です",
+    "original" : "えーと、kubernetesのデプロイは、来週です"
+  },
+  {
+    "added" : 2,
+    "cleaned" : "来週リリースします",
+    "original" : "来週、リリースする予定です"
+  },
+  {
+    "added" : 21,
+    "cleaned" : "We launch next Wednesday.",
+    "original" : "我們下週三上線"
+  },
+  {
+    "added" : 0,
+    "cleaned" : "café",
+    "original" : "café"
+  },
+  {
+    "added" : 0,
+    "cleaned" : "ＡＢＣ",
+    "original" : "abc"
+  }
+]

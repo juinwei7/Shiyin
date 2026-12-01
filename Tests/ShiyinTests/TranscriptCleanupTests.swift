@@ -1,8 +1,40 @@
 import XCTest
 @testable import Shiyin
 
-/// 精簡逐字稿（design §70）：模型照抄進來的行首（編號、說話者的名字）要拿掉（GitHub #42）
+/// 精簡逐字稿（design §70）：不送說話者的名字；結果只能刪字、補標點，加了原文沒有的字就不用（GitHub #42）
 final class TranscriptCleanupTests: ShiyinTestCase {
+    func testPromptHasNoSpeakerNames() {
+        let context = TranscriptCleanup.Context(language: .zh, segments: ["嗯，先看時程", "好的"])
+        XCTAssertEqual(TranscriptCleanup.prompt(context, range: 0..<2).split(separator: "\n").dropFirst().map(String.init), ["[0] 嗯，先看時程", "[1] 好的"])
+    }
+
+    func testAddedCount() {
+        let added = TranscriptCleanup.addedCount
+        XCTAssertEqual(added("那個我們下週三上線", "嗯，那個，我們就是下週三，下週三上線。"), 0)   // 只刪字
+        XCTAssertEqual(added("我們下週三上線。", "我們下週三上線"), 0)                              // 補標點
+        XCTAssertEqual(added("We ship on Wednesday.", "um, we, we ship on wednesday"), 0)          // 大小寫
+        XCTAssertEqual(added("", "嗯。"), 0)
+        XCTAssertEqual(added("王小明：我們下週三上線", "我們下週三上線"), 3)                          // 多了名字
+        XCTAssertEqual(added("我們下周三上線", "我們下週三上線"), 1)                                 // 換一個字
+        XCTAssertEqual(added("We will ship on Wednesday", "we ship on wednesday"), 4)
+        XCTAssertGreaterThan(added("We launch next Wednesday.", "我們下週三上線"), 10)               // 翻譯
+    }
+
+    func testValidateRejectsAddedText() {
+        let context = TranscriptCleanup.Context(language: .zh, segments: ["嗯，先看時程", "好的，沒問題", "對對對。", "那個，預算大概一百萬", "就是下週三上線",
+                                                                         "嗯，我同意這個做法", "那個，下週一再看"])
+        let lines = TranscriptCleanup.validate([
+            .init(segment: 0, text: "王小明：先看時程"),          // 名字是原文沒有的：不用
+            .init(segment: 1, text: "[1] 好的，沒問題"),          // 編號拿掉後跟原文一樣：當成沒改
+            .init(segment: 2, text: ""),                          // 整句都是贅字
+            .init(segment: 3, text: "預算大概一百萬元左右"),       // 補了字：不用
+            .init(segment: 4, text: "[4] 下週三上線。"),           // 編號拿掉、只刪字
+            .init(segment: 5, text: "我不同意這個做法"),           // 多一個字意思就反了：不用
+            .init(segment: 6, text: "下周一再看"),                 // 順手改了一個字：也不用，照原文
+        ], context: context, range: 0..<7)
+        XCTAssertEqual(lines, [.init(segment: 2, text: ""), .init(segment: 4, text: "下週三上線。")])
+    }
+
     func testStripEcho() {
         let strip = TranscriptCleanup.stripEcho
         XCTAssertEqual(strip("王小明：先看時程", "王小明", "嗯，先看時程"), "先看時程")
@@ -19,15 +51,7 @@ final class TranscriptCleanupTests: ShiyinTestCase {
         XCTAssertEqual(strip("", "王小明", "嗯。"), "")
     }
 
-    func testValidateDropsEchoedPrefix() {
-        let context = TranscriptCleanup.Context(language: .zh, segments: [("嗯，先看時程", "王小明"), ("好的，沒問題", "王小明"), ("對對對。", "李大華")])
-        let lines = TranscriptCleanup.validate([.init(segment: 0, text: "王小明：先看時程"), .init(segment: 1, text: "王小明：好的，沒問題"),
-                                                .init(segment: 2, text: "")], context: context, range: 0..<3)
-        // 第二句拿掉名字後跟原文一樣：當成沒改
-        XCTAssertEqual(lines, [.init(segment: 0, text: "先看時程"), .init(segment: 2, text: "")])
-    }
-
-    /// 修正前存下來的精簡版讀出來時也要拿掉；簡體會議存的名字是轉過的
+    /// 5.5.3 以前存下來的精簡版（那時連名字一起送）讀出來時拿掉；簡體會議存的名字是轉過的
     func testStripEchoesOnStoredLines() {
         let segments = [Segment(id: 1, meetingId: 1, seq: 0, start: 0, end: 1, text: "嗯，先看時程", lowConfidence: false, speaker: 1, kind: "final"),
                         Segment(id: 2, meetingId: 1, seq: 1, start: 1, end: 2, text: "嗯。", lowConfidence: false, speaker: 2, kind: "final"),

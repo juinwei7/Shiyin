@@ -122,6 +122,34 @@ enum DebugControl {
         case "peoplenotes": model.selection = id; model.generatePeopleNotes()   // 「人物」的「產生每個人的重點」（design §66）
         case "cleantranscript": model.selection = id; model.generateCleanTranscript()   // 逐字稿「精簡」的「產生精簡版」（design §70）
         case "transcriptview": UserDefaults.standard.set(args[1] == "clean" ? "clean" : "original", forKey: AppSettings.transcriptViewKey)
+        case "cleaneval":
+            // cleaneval <會議 id> <輸出.json>：用目前的整理工具跑精簡，不存；寫出模型回的每一句、加了幾個原文沒有的字、驗證過不過
+            // （量 maxAdded 會退回多少句，design §70）
+            guard let id, args.count > 2, let meeting = try? model.db.meeting(id), let segments = try? model.db.segments(id) else { break }
+            let output = args[2]
+            let context = TranscriptCleanup.Context(language: meeting.meetingLanguage, segments: segments.map(\.text))
+            Task {
+                var rows: [[String: Any]] = [], failure = ""
+                var start = 0
+                while start < segments.count, failure.isEmpty {
+                    let range = start..<min(start + TranscriptCleanup.chunkSize, segments.count)
+                    do {
+                        let data = try await LLMClient.generateJSON(provider: AppSettings.provider, model: AppSettings.model, system: TranscriptCleanup.system(context.language),
+                                                                    prompt: TranscriptCleanup.prompt(context, range: range), format: TranscriptCleanup.format, onStart: { _ in })
+                        struct Output: Decodable { var lines: [TranscriptCleanup.Line] }
+                        let raw = try JSONDecoder().decode(Output.self, from: data).lines
+                        let kept = Set(TranscriptCleanup.validate(raw, context: context, range: range).map(\.segment))
+                        for line in raw where range.contains(line.segment) {
+                            let original = context.segments[line.segment]
+                            let text = TranscriptCleanup.stripEcho(line.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: nil, original: original)
+                            rows.append(["segment": line.segment, "original": original, "raw": line.text, "added": TranscriptCleanup.addedCount(text, original: original),
+                                         "kept": kept.contains(line.segment)])
+                        }
+                    } catch { failure = error.localizedDescription }
+                    start = range.upperBound
+                }
+                write(["segments": segments.count, "lines": rows, "error": failure], to: output)
+            }
         case "reload": model.reloadPeopleOverview(); model.reload()   // 直接改資料庫之後重讀
         // 資料夾自動歸類（design §72）
         case "folderrule":   // folderrule <資料夾> <JSON|-> [apply]：JSON 是 {"keywords":[…],"people":[id…],"templateId":…}
