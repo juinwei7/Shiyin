@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
 using Shiyin.Data;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -202,7 +203,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>展開的會議：哪一場、標題、框（對比主題時選到的樣子）、「⋯」重新判斷要不要顯示</summary>
-    sealed record PeekView(long Id, SidebarItem Item, TextBlock Title, Border Frame, Action UpdateMore)
+    sealed record PeekView(long Id, SidebarItem Item, TextBlock Title, Border Frame, Action UpdateMore, TextBlock Status, Ellipse Dot)
     {
         public bool? Selected { get; set; }
     }
@@ -440,9 +441,20 @@ public sealed partial class MainWindow
         var id = row.Id;
         var title = Ui.Text(row.Meeting.DisplayTitle, 13, wrap: false);
         title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
-        title.VerticalAlignment = VerticalAlignment.Center;
+        // 錄音中、排隊、轉錄、整理、失敗時標題下面多一行狀態，錄音中前面加紅點（R101.7，同 Mac；UpdatePeekStatuses 每秒更新）。
+        // 平常只有標題，那一行收起來
+        var status = Ui.Text("", 12, wrap: false);
+        status.Visibility = Visibility.Collapsed;
+        var text = Ui.Column(1, title, status);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var dot = new Ellipse
+        {
+            Width = 7, Height = 7, Fill = Ui.Danger, Visibility = Visibility.Collapsed,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
         var more = RowMore.Button(menu => FillRowMenu(menu, id, single: true));
-        var frame = new Border { Child = PeekLine(title, more), CornerRadius = new CornerRadius(4), Padding = new Thickness(0, 1, 0, 1) };
+        var line = Ui.Bar(new Border { Width = IconWidth, Child = dot }, text, more, 10);
+        var frame = new Border { Child = line, CornerRadius = new CornerRadius(4), Padding = new Thickness(0, 1, 0, 1) };
         var item = SidebarLook.Row(new SidebarItem(() => OpenPeek(id), key: k => PeekKey(id, k)) { Content = Ui.FollowForeground(frame), MinHeight = 30 });
         AutomationProperties.SetName(item, row.Meeting.DisplayTitle);
         AutomationProperties.SetAutomationId(item, $"peek:{key}:{id}");
@@ -454,7 +466,9 @@ public sealed partial class MainWindow
         item.DragData = data => BeginMeetingDrag(data, SidebarDrag.DragIds(id, State.MultiSelected));
         item.DropCompleted += (_, _) => EndDrag();
         var update = RowMore.Attach(item, more, () => PeekSelected(id));
-        peekViews.Add(new PeekView(id, item, title, frame, update));
+        var view = new PeekView(id, item, title, frame, update, status, dot);
+        peekViews.Add(view);
+        SetPeekStatus(view);
         return item;
     }
 
@@ -487,6 +501,34 @@ public sealed partial class MainWindow
             return true;
         }
         return false;
+    }
+
+    /// <summary>展開的會議的狀態（R101.7）：每秒跟會議列表一起更新，值變了才改</summary>
+    void UpdatePeekStatuses()
+    {
+        foreach (var peek in peekViews) SetPeekStatus(peek);
+    }
+
+    /// <summary>
+    /// 錄音中、失敗是紅字，排隊、轉錄（有百分比）、整理中是琥珀色（同會議列表的字和顏色）；完成、待確認、取消不寫，收起那一行。
+    /// 狀態不放進 scopesSignature：每秒在變，放進去整段側欄會一直重建
+    /// </summary>
+    void SetPeekStatus(PeekView peek)
+    {
+        var row = State.Meetings.FirstOrDefault(m => m.Id == peek.Id);
+        var status = row is null ? null : host.Controller.Status(row);
+        var note = status is MeetingStatus.Recording or MeetingStatus.Failed or MeetingStatus.Queued or MeetingStatus.Transcribing or MeetingStatus.Summarizing
+            ? status.Label : "";
+        var recording = status is MeetingStatus.Recording;
+        if (peek.Dot.Visibility == Visibility.Visible != recording) peek.Dot.Visibility = recording ? Visibility.Visible : Visibility.Collapsed;
+        if (peek.Status.Text == note) return;
+        peek.Status.Text = note;
+        peek.Status.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        // 對比主題：跟著列的前景色（選到、滑過時是反白的字），不用自己的顏色
+        if (Ui.HighContrast) peek.Status.ClearValue(TextBlock.ForegroundProperty);
+        else peek.Status.Foreground = status is MeetingStatus.Recording or MeetingStatus.Failed ? Ui.Danger : Ui.Signal;
+        var title = peek.Title.Text;
+        AutomationProperties.SetName(peek.Item, note.Length > 0 ? string.Join(MeetingLanguages.Ui("，", ", "), title, note) : title);
     }
 
     /// <summary>展開的會議的「選到」樣子：值變了才改（每次重畫都會呼叫）</summary>

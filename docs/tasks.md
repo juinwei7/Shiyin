@@ -27,10 +27,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 順序是先有測試、再搬檔、最後才拆狀態；每一項獨立提交，debug、release 兩種組態都要編（DebugControl 只在 DEBUG）。
 
 - [ ] **AR1 Mac 的單元測試（接著補）**：架構已經有了（design §115：`Tests/ShiyinTests`、`swift test`、標準答案的自我比對、`mac-tests.yml`）。還沒寫的：`StopTimer`、`EditPlan`、`Importer.inferDate`、`EnterpriseShares.parse*`、`ServerTranscriber.parse`／`settings`、`WhisperEngine.chunks`／`prompt`、`QwenEngine.chunks`、`Diarizer.assignNumbering`、`JobRunner.oldToNew`／`inheritNames`、`LLMError` 的分類、CLI 輸出的解析（`AntigravityCLI.parse`、`ClaudeCLI.streamMessage`）、`TranscriptCorrection.validate`、`GlossaryOrder.rank`、`Segmenting`、`MCPServer.handle`、`CompanyPolicy`。已經有的：時間和匯入、工作佇列、標準答案的自我比對、`Subprocess`、`NotesCache`、備份、選引擎的規則、設定的預設值、`SearchStore`（33 個）。驗證：`swift test` 全過。第一次在 CI（`mac-tests.yml`）跑時看標準答案的自我比對在 GitHub 的機器上過不過（心智圖、文字辨識可能跟這台 Mac 不同，不同的話那幾個資料夾在 CI 上不比）。
-- [~] **AR2 流程的可靠性：Windows 剩下沒點到的**（其他的 2026-12-01 都在虛擬機驗過了，見那天的提交說明）：
-  - 更新詢問：虛擬機沒辦法讓它出現（沒有可以換掉更新來源的測試指令）。它跟結束確認走同一個 `Dialogs.Show`、同一個視窗，結束確認驗過會排在開著的對話框後面。要驗的話先加一個換更新來源的 DEBUG 指令（Mac 有 `setupdateurl`）。
-  - 提問送出、分享對話框：測試資料的整理工具沒登入、沒有登入伺服器，按鈕是停用的。要用假的整理工具（`llmurl`＋通道接到 Mac 的 `fake-llm-server.py`）和登入著的伺服器再點一次。
-  - 真的拖曳檔案進主視窗、藍牙麥克風的重新連接：虛擬機做不到，要在真的 Windows 電腦上試。
+- [~] **AR2 流程的可靠性：Windows 要真機才能試的**（其他的 2026-12-01 都在虛擬機驗過了，見那天的提交說明）：真的拖曳檔案進主視窗、藍牙麥克風的重新連接（#37），虛擬機做不到，要在真的 Windows 電腦上試。
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
 
@@ -41,10 +38,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **CRV3 Windows 的內容封包不讀不寫畫面的時間 `at`**（`AppController.Cloud.cs`、`Importers.cs` 的 `DocumentInfo`）：Mac 有「會議中的畫面」的會議經過 Windows 改一次再同步回來，畫面全變成一般的參考文件。驗證：Mac 有畫面的會議，Windows 改標題後同步回 Mac，畫面和時間點還在。
 - [ ] **CRV7 `MeetingPackage.apply` 不是一個交易**（design §117.3 寫的是同一個交易）：套用到一半結束 app、複製文件失敗時，下一輪會判成兩邊都改過的假衝突；也沒有做「編輯器開著時先不套用」。
 - [ ] **CRV9 `CloudRecords.enabled`、`status(id)` 每次畫面重算、每次 `reload()` 都查資料庫**（跟 design §118.3「畫面裡不查資料庫」不一致，嚴重度低）。
-
-## Windows 跟上 Mac
-
-- [ ] **W-PEEK 資料夾展開的列顯示狀態**（R101.7、design §75；Mac 做了，GitHub #38）：`MainWindow.Sidebar.cs` 的 `PeekRow` 只有標題。錄音中、排隊、轉錄、整理、失敗時標題下面多一行狀態、錄音中前面加紅點；狀態的字每秒在變，不能放進 `scopesSignature`（整段重建），要像 `StylePeeks` 一樣就地更新。驗證：虛擬機 `record-sim` 錄在展開的資料夾裡，那一列有紅點和「錄音中」，停止後變成「轉錄中 N%」，做完只剩標題。
 
 ## 發布後
 
