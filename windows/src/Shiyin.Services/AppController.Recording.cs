@@ -60,6 +60,9 @@ public sealed partial class AppController
     /// <summary>錄音結束：把錄音檔接到會議上並排轉錄（R2.5）</summary>
     void RecordingFinished(Recorder.Result result)
     {
+        // 會議結束的倒數停的（動態寫原因，M§123.1）：用過就清掉
+        var meetingEnded = MeetingEndStopped == result.MeetingId;
+        MeetingEndStopped = null;
         try
         {
             if (result.Error is not null)
@@ -95,6 +98,9 @@ public sealed partial class AppController
                 Usage?.Recorded(result.Duration);
                 if (result.IdleSince is not null) IdleStopped?.Invoke(result.MeetingId, meeting.DisplayTitle);
                 if (result.Scheduled) TimerStopped?.Invoke(result.MeetingId, meeting.DisplayTitle);
+                // 動態（R146.2、M§123.1）：錄音完成，自動停止的寫原因
+                Activity?.Recorded(result.MeetingId, meeting.DisplayTitle,
+                    result.IdleSince is not null ? "idle" : result.Scheduled ? "timer" : meetingEnded ? "meetingEnd" : null);
             }
             catch
             {
