@@ -31,6 +31,8 @@ public sealed partial class EnterpriseTests
         public bool TooLongTranscribe;
         public bool QuotaSummarize;
         public int AccountRequests;
+        /// <summary>account 的 usage.records（雲端紀錄的空間，R144.10）；null 是伺服器沒給</summary>
+        public JsonObject? AccountRecords;
 
         async Task<bool> HandleCloud(HttpListenerContext c, string method, string path)
         {
@@ -42,6 +44,7 @@ public sealed partial class EnterpriseTests
                 var header = c.Request.Headers["X-Shiyin-Workspace"];
                 var current = Workspaces.FirstOrDefault(w => w.Id == header) is { Id: not null } found ? found : Workspaces[0];
                 var team = current.Kind == "team";
+                var records = AccountRecords?.DeepClone();
                 await Json(c, 200, new JsonObject
                 {
                     ["email"] = "amy@example.com", ["name"] = "Amy",
@@ -53,6 +56,7 @@ public sealed partial class EnterpriseTests
                         ["resetsAt"] = "2026-12-01T00:00:00+08:00",
                         ["transcribeMinutes"] = new JsonObject { ["used"] = 12, ["limit"] = team ? null : 60 },
                         ["summaries"] = new JsonObject { ["used"] = 3, ["limit"] = 10 },
+                        ["records"] = records,
                     },
                     ["links"] = new JsonObject { ["pricing"] = Server.Url + "/pricing", ["account"] = Server.Url + "/account" },
                 });
@@ -129,6 +133,8 @@ public sealed partial class EnterpriseTests
                         ["workspaces"] = new JsonArray([.. a.Workspaces.Select(w => (JsonNode)new JsonObject { ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Name, ["role"] = w.Role })]),
                         ["resetsAt"] = a.ResetsAt, ["transcribeMinutes"] = Meter(a.TranscribeMinutes), ["summaries"] = Meter(a.Summaries),
                         ["pricing"] = a.PricingUrl, ["accountPage"] = a.AccountUrl,
+                        ["records"] = Meter(a.Records), ["recordsExpiresAt"] = a.RecordsExpiresAt, ["recordsPage"] = a.RecordsUrl,
+                        ["planHasNoRecords"] = a.PlanHasNoRecords,
                     },
                 };
             })]),

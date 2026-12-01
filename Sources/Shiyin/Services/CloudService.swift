@@ -48,8 +48,14 @@ struct CloudAccount: Equatable {
     var resetsAt: String?
     var transcribeMinutes: Meter?
     var summaries: Meter?
+    /// 雲端紀錄的空間（位元組，R144.10）：limit 是 0 表示這個方案沒有雲端紀錄；伺服器沒給是 nil
+    var records: Meter?
+    /// 方案沒有空間、雲端上還留著紀錄時，哪一天清掉
+    var recordsExpiresAt: String?
     var pricingURL: URL?
     var accountURL: URL?
+    /// 雲端紀錄的網頁版（官網的頁面）
+    var recordsURL: URL?
 
     /// email 是空的、不是物件就是 nil；工作區少了 id 的略過；數字是負的、不是整數的不算；連結不是 http(s) 的不用
     nonisolated static func parse(_ value: Any?) -> CloudAccount? {
@@ -84,8 +90,12 @@ struct CloudAccount: Equatable {
         return CloudAccount(email: email, name: json["name"] as? String ?? "", workspaces: workspaces, workspace: text(json["workspace"]),
                             planId: planId, planName: (plan["name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? planId,
                             resetsAt: usage["resetsAt"] as? String, transcribeMinutes: meter(usage["transcribeMinutes"]), summaries: meter(usage["summaries"]),
-                            pricingURL: link(links["pricing"]), accountURL: link(links["account"]))
+                            records: meter(usage["records"]), recordsExpiresAt: (usage["records"] as? [String: Any])?["expiresAt"] as? String,
+                            pricingURL: link(links["pricing"]), accountURL: link(links["account"]), recordsURL: link(links["records"]))
     }
+
+    /// 這個方案沒有雲端紀錄的空間（R144.10）：不給打開，已經打開的不再上傳
+    var planHasNoRecords: Bool { records?.limit == 0 }
 
     /// 現在算在哪個工作區的名字（個人的是「個人」）
     var workspaceName: String? {

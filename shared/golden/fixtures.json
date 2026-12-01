@@ -3422,7 +3422,64 @@
    {
     "name": "沒有信箱"
    },
-   "不是物件"
+   "不是物件",
+   {
+    "email": "cara@example.com",
+    "name": "Cara",
+    "plan": {
+     "id": "standard",
+     "name": "Standard"
+    },
+    "usage": {
+     "transcribeMinutes": {
+      "used": 30,
+      "limit": 900
+     },
+     "records": {
+      "used": 3200000000,
+      "limit": 10000000000,
+      "count": 128
+     }
+    },
+    "links": {
+     "pricing": "https://cloud.example.com/pricing",
+     "account": "https://cloud.example.com/account/",
+     "records": "https://cloud.example.com/account/records/"
+    }
+   },
+   {
+    "email": "dan@example.com",
+    "plan": {
+     "id": "free",
+     "name": "Free"
+    },
+    "usage": {
+     "records": {
+      "used": 52310000,
+      "limit": 0,
+      "count": 4,
+      "expiresAt": "2026-12-31T04:00:00Z"
+     }
+    },
+    "links": {
+     "records": "ftp://cloud.example.com/records"
+    }
+   },
+   {
+    "email": "eve@example.com",
+    "plan": {
+     "id": "pro",
+     "name": "Pro"
+    },
+    "usage": {
+     "records": {
+      "used": 0,
+      "limit": null,
+      "count": 0,
+      "expiresAt": 20261231
+     }
+    }
+   }
   ],
   "errors": [
    {

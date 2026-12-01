@@ -410,6 +410,10 @@ struct CloudAccountSettings: View {
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
+            // 雲端紀錄（R144.1、R144.10）：方案有空間才有開關
+            if server.account?.records == true {
+                Section { CloudRecordsSettings() }
+            }
             Section {
                 HStack {
                     Button("管理帳號…") { model.openCloudAccountPage() }

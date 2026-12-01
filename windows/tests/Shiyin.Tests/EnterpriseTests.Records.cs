@@ -107,7 +107,7 @@ public sealed partial class EnterpriseTests
                         _ = Json(c, 200, new JsonObject
                         {
                             ["count"] = StoredRecords.Values.Count(r => !r.Deleted && r.Revision > 0),
-                            ["usedBytes"] = StoredRecords.Values.Where(r => !r.Deleted).Sum(r => r.Content.Length + (r.Audio?.Length ?? 0)), ["quotaBytes"] = 20_000_000_000,
+                            ["usedBytes"] = StoredRecords.Values.Where(r => !r.Deleted).Sum(r => r.Content.Length + (r.Audio?.Length ?? 0)), ["quotaBytes"] = AccountRecords?["limit"]?.GetValue<long>() ?? 20_000_000_000,   // 雲端：同帳號資料的上限
                         });
                     return true;
                 case ("DELETE", "") when query["confirm"] == "all":
@@ -414,6 +414,37 @@ public sealed partial class EnterpriseTests
         Assert.Equal((b.Cloud.Account, 1, 0), (moved.Account, moved.Revision, moved.Dirty));
         Assert.NotEqual("old-id", moved.CloudId);
         Assert.Contains(fake.StoredRecords.Values, r => r.Meta["title"]?.GetValue<string>() == "別台伺服器的");
+    }
+
+    /// <summary>拾音雲端的方案沒有雲端紀錄的空間（R144.10）：不上傳（不打包、不轉錄音），狀態是「方案沒有」不是失敗；升級後下一輪接著傳</summary>
+    [Fact]
+    public async Task CloudPlanWithoutRecordsDoesNotUpload()
+    {
+        fake.Records = true;
+        fake.AccountRecords = new JsonObject { ["used"] = 0, ["limit"] = 0, ["count"] = 0 };
+        var server = await CloudSignedIn();
+        await server.RefreshCloudAccount(force: true);
+        Assert.True(server.CloudAccount!.PlanHasNoRecords);
+        var a = Device(server, "a");
+        var created = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01", Source = "import" }, "wav");
+        File.Copy(Wav(2).Wav, a.Paths.AudioPath(created));
+        var id = created.Id!.Value;
+        a.Db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Speaker = 1, Kind = "final" }], 2, 1);
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Full { Quota: 0 });
+        Assert.Empty(fake.StoredRecords);
+        Assert.Equal(0, fake.AudioUploads);
+        Assert.Equal(1, a.Cloud.Counts.Pending);
+
+        // 升級了（帳號資料的上限變了）：下一輪傳上去
+        fake.AccountRecords = new JsonObject { ["used"] = 0, ["limit"] = 10_000_000_000, ["count"] = 0 };
+        await server.RefreshCloudAccount(force: true);
+        Assert.False(server.CloudAccount!.PlanHasNoRecords);
+        await a.Cloud.Sync();
+        await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle);
+        Assert.Equal("週會", fake.StoredRecords.Values.Single().Meta["title"]!.GetValue<string>());
+        Assert.Equal((1, 0, 0), a.Cloud.Counts);
     }
 
     [Fact]

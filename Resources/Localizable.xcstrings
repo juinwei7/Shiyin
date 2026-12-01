@@ -24123,6 +24123,91 @@
         }
       }
     },
+    "目前的方案沒有雲端紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的方案没有云端记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plan doesn't include cloud records"
+          }
+        }
+      }
+    },
+    "目前的方案沒有雲端紀錄，新的會議只存在這台電腦": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的方案没有云端记录，新的会议只存在这台电脑"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plan doesn't include cloud records. New meetings stay on this computer only."
+          }
+        }
+      }
+    },
+    "目前的方案（%@）沒有雲端紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的方案（%@）没有云端记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plan (%@) doesn't include cloud records"
+          }
+        }
+      }
+    },
+    "目前的方案（%@）沒有雲端紀錄，新的會議只存在這台電腦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的方案（%@）没有云端记录，新的会议只存在这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plan (%@) doesn't include cloud records. New meetings stay on this computer only."
+          }
+        }
+      }
+    },
+    "目前的方案（%@）沒有雲端紀錄，新的會議只存在這台電腦。雲端上的紀錄保留到 %@，之後會刪除；這台電腦的會議不受影響。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前的方案（%@）没有云端记录，新的会议只存在这台电脑。云端上的记录保留到 %@，之后会删除；这台电脑的会议不受影响。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plan (%1$@) doesn't include cloud records. New meetings stay on this computer only. Records in the cloud are kept until %2$@ and then deleted; meetings on this computer aren't affected."
+          }
+        }
+      }
+    },
     "目前的資料夾": {
       "extractionState": "manual",
       "localizations": {

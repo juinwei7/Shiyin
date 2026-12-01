@@ -1402,3 +1402,4 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 控制通道：`cloud enable [all]|disable|sync|state|resolve <id> remote|local|both|add <id>|exclude <id>|wipe|title <id> <標題>|segment <id> <第幾段> <文字>|folder <id> <名稱>`（同 Mac，結果直接回 JSON）。
 - 測試（`EnterpriseTests.Records.cs`）：trigger 只標真的改過、上傳中又改、衝突、刪除、只存之後的；兩台 Windows 透過假伺服器（記憶體裡的 `/records`）互相同步：新增（含錄音、資料夾、說話者）、改了只傳文字、衝突兩份都留、永久刪除。
 - 驗證（2026-12-01 虛擬機）：`ssh -R 8791` 接 Mac 上的本機公司伺服器，跟 Mac DEBUG 版同一個帳號。Windows 拉下 Mac 的兩場（錄音大小一樣、16 kHz 的 AAC 播得出長度）；Windows 改標題和一段逐字稿 → 伺服器只收 866 bytes（沒重傳錄音）、網頁版和 Mac 都看到；兩邊同時改同一場 → Windows 出現衝突提示條、側欄「1 場有衝突　看看」，UI Automation 按「兩份都留」→ 原本那場換成 Mac 的、另存的那份（含錄音）Mac 也收到。帳號頁的開關：關掉、再打開跳出說明（開在設定視窗上）、按「取消」回到關著、按「打開」打開並同步。深色的會議頁、雲朵的選單（「不再同步這場…」）看過。開關在 UI Automation 的名稱是「把會議存到雲端 開啟／關閉」（`Ui.Toggle` 把狀態接在後面）。
+- 拾音雲端的方案沒有空間（R144.10、M§117.5.1）：`CloudAccount.Records`（位元組）、`RecordsExpiresAt`、`RecordsUrl`、`PlanHasNoRecords`；帳號頁、側欄、同步的做法和字同 Mac。測試 `CloudPlanWithoutRecordsDoesNotUpload`（上限 0 不上傳、升級後接著傳）。

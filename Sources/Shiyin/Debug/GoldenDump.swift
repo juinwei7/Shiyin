@@ -943,6 +943,9 @@ enum GoldenDump {
                     "workspaces": a.workspaces.map { ["id": $0.id, "kind": $0.kind, "name": $0.name, "role": $0.role] as Object },
                     "resetsAt": optional(a.resetsAt), "transcribeMinutes": meter(a.transcribeMinutes), "summaries": meter(a.summaries),
                     "pricing": optional(a.pricingURL?.absoluteString), "accountPage": optional(a.accountURL?.absoluteString),
+                    // 雲端紀錄的空間（位元組，R144.10）：上限 0 是方案沒有
+                    "records": meter(a.records), "recordsExpiresAt": optional(a.recordsExpiresAt), "recordsPage": optional(a.recordsURL?.absoluteString),
+                    "planHasNoRecords": a.planHasNoRecords,
                 ] as Object]
             },
             "errors": (c["errors"] as? [Object] ?? []).map { input -> Object in

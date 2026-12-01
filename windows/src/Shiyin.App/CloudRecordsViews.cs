@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Shiyin.Localization;
+using Shiyin.Model;
 using Shiyin.Services;
 
 namespace Shiyin.App;
@@ -18,14 +19,27 @@ public static class CloudRecordsUi
         L.F("雲端紀錄：會議（含錄音）會加密存在 %@。你在其他電腦登入同一個帳號、或用瀏覽器打開網頁版，就看得到。公司的管理者只看得到你存了幾場、佔多少空間，看不到標題和內容。", server.Host),
         L.T("雲端紀錄：會議（含錄音）會加密存在拾音雲端。你在其他電腦登入同一個帳號、或用瀏覽器打開網頁版，就看得到。"));
 
-    /// <summary>網頁版（R144.7）：伺服器網址的 /records</summary>
-    public static Uri? WebUrl(EnterpriseServer server) => server.SavedUrl is { } url ? new Uri(url, "records") : null;
+    /// <summary>網頁版（R144.7）：公司的伺服器是伺服器網址的 /records；拾音雲端的網頁在官網，網址由帳號資料給（沒給就不顯示）</summary>
+    public static Uri? WebUrl(EnterpriseServer server) => server.IsCloud
+        ? server.CloudAccount?.RecordsUrl is { } page ? new Uri(page) : null
+        : server.SavedUrl is { } url ? new Uri(url, "records") : null;
+
+    /// <summary>方案沒有雲端紀錄的空間（R144.10）：還沒打開時說這個方案沒有；打開過的說新的不再上傳、雲端上的留到哪一天</summary>
+    public static string NoPlan(CloudAccount? account, bool enabled)
+    {
+        var plan = account?.PlanName ?? "";
+        if (!enabled) return L.F("目前的方案（%@）沒有雲端紀錄", plan);
+        return account?.RecordsExpiresAt is { } stamp
+            ? L.F("目前的方案（%@）沒有雲端紀錄，新的會議只存在這台電腦。雲端上的紀錄保留到 %@，之後會刪除；這台電腦的會議不受影響。", plan, DateText.ServerDay(stamp))
+            : L.F("目前的方案（%@）沒有雲端紀錄，新的會議只存在這台電腦。", plan);
+    }
 
     public static string Status(CloudRecords cloud)
     {
         switch (cloud.Current)
         {
             case CloudRecords.Phase.Syncing s: return L.F("同步中（%lld／%lld）", s.Done, s.Total);
+            case CloudRecords.Phase.Full { Quota: 0 } when cloud.IsCloud: return L.T("目前的方案沒有雲端紀錄，新的會議只存在這台電腦");
             case CloudRecords.Phase.Full f: return L.F("雲端紀錄的空間滿了（%@／%@），新的會議只存在這台電腦", Bytes(f.Used), Bytes(f.Quota));
             case CloudRecords.Phase.Failed f: return L.F("上次沒有同步成功：%@", f.Message);
         }
@@ -60,16 +74,31 @@ public static class CloudRecordsUi
     {
         var cloud = host.Cloud;
         var server = host.Enterprise;
-        column.Children.Add(Ui.Toggle(L.T("把會議存到雲端"), cloud.Enabled, on =>
+        // 拾音雲端的方案沒有雲端紀錄的空間（R144.10）：不給打開，寫出來、給「升級方案…」
+        var noPlan = server.CloudAccount?.PlanHasNoRecords == true;
+        if (noPlan && !cloud.Enabled)
         {
-            if (on) _ = Enable(window, host);
-            else cloud.Disable();
-        }));
+            var none = Ui.Text(NoPlan(server.CloudAccount, enabled: false), 14, color: Ui.Secondary);
+            none.VerticalAlignment = VerticalAlignment.Center;
+            column.Children.Add(Ui.Bar(Ui.Text(L.T("雲端紀錄"), 14), null, Ui.Row(10, none, Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)))));
+        }
+        else
+        {
+            column.Children.Add(Ui.Toggle(L.T("把會議存到雲端"), cloud.Enabled, on =>
+            {
+                if (on) _ = Enable(window, host);
+                else cloud.Disable();
+            }));
+        }
         if (cloud.Enabled)
         {
             var status = Ui.Text(Status(cloud), 14, color: Ui.Secondary);
             status.TextAlignment = TextAlignment.Right;
             column.Children.Add(Ui.Bar(Ui.Text(L.T("雲端紀錄"), 14), null, status));
+            // 打開之後方案降回沒有空間的：新的不再上傳，雲端上的留到哪一天寫出來
+            if (noPlan)
+                column.Children.Add(Ui.Bar(Ui.Text(NoPlan(server.CloudAccount, enabled: true), 13, color: Ui.Secondary), null,
+                    Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host))));
             var web = WebUrl(server) is { } url ? Ui.Link(L.T("在網頁上看"), () => _ = Windows.System.Launcher.LaunchUriAsync(url)) : null;
             var delete = Ui.Button(L.T("刪除雲端上的紀錄…"), () => _ = DeleteRemote(window, host));
             if (!Ui.HighContrast) delete.Foreground = Ui.Danger;
@@ -133,6 +162,8 @@ public static class CloudRecordsUi
         return cloud.Current switch
         {
             CloudRecords.Phase.Syncing s => Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.F("同步中（%lld／%lld）", s.Done, s.Total), 13, color: Ui.Secondary)),
+            // 拾音雲端的方案沒有空間（上限 0，R144.10）不是「滿了」
+            CloudRecords.Phase.Full { Quota: 0 } when cloud.IsCloud => Row(L.T("目前的方案沒有雲端紀錄"), L.T("管理…"), () => App.Current.ShowSettings("enterprise")),
             CloudRecords.Phase.Full => Row(L.T("雲端紀錄的空間滿了"), L.T("管理…"), () => App.Current.ShowSettings("enterprise")),
             CloudRecords.Phase.Failed => Row(L.T("雲端紀錄沒有同步成功"), L.T("重試"), () => _ = Task.Run(cloud.Sync)),
             _ when cloud.Counts.Conflicts > 0 => Row(L.F("%lld 場有衝突", cloud.Counts.Conflicts), L.T("看看"), () =>
