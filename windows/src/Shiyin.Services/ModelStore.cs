@@ -259,6 +259,8 @@ public sealed class ModelStore
 
     public State StateOf(Model model) { lock (gate) return states.GetValueOrDefault(model) ?? new State.Missing(); }
     public bool IsInstalled(Model model) => StateOf(model) is State.Installed;
+    /// <summary>只是下載的進度往前（主視窗只重畫側欄底部的進度條）；其他的變化（開始、暫停、驗證、裝好、失敗、刪掉）畫面別的地方也會跟著變</summary>
+    public static bool IsProgressOnly(State? before, State after) => before is State.Downloading && after is State.Downloading;
     public bool HasTranscriptionModel(MeetingLanguage language) => IsInstalled(Transcription(language));
     public bool HasTranscriptionModel(MeetingLanguage language, string engine) => IsInstalled(Transcription(language, engine));
 

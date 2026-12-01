@@ -33,21 +33,21 @@ public static class AccountSignIn
     {
         if (Busy is not null) return;
         if (target == Target.Company && CompanyUrl.Trim().Length == 0) return;
-        Busy = target;
-        from = origin;
-        errors.Remove(target);
-        Changed?.Invoke();
         try
         {
+            Busy = target;
+            from = origin;
+            errors.Remove(target);
+            Changed?.Invoke();
             var attempt = await host.Enterprise.BeginSignIn(target == Target.Cloud ? host.Enterprise.CloudUrl.ToString() : CompanyUrl);
             if (Busy != target) return;   // 等的時候按了「取消」
             await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
         }
-        catch (EnterpriseException e) { Fail(target, e.Message); }
+        catch (EnterpriseException e) { Ui.Guard(() => Fail(target, e.Message)); }
         catch (Exception e)
         {
             Log.Error($"account sign-in failed: {e.GetType().Name}");
-            Fail(target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message);
+            Ui.Guard(() => Fail(target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message));
         }
     }
 

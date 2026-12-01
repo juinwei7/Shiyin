@@ -156,6 +156,94 @@ public sealed class RecorderTests : IDisposable
         }).WaitAsync(TimeSpan.FromSeconds(60));
     }
 
+    /// <summary>
+    /// 停的時候等收音的執行緒結束的音源（真的 WASAPI 音源也是這樣）。那條執行緒結束前還會回報「裝置變了」（InterruptsOnStop 次，
+    /// 回報要拿 Recorder 的鎖）；SlowRestart：重新開始要這麼久（藍牙裝置）
+    /// </summary>
+    sealed class JoiningSource : IAudioSource
+    {
+        public Action<float[]>? OnSamples { get; set; }
+        public Action? OnInterruption { get; set; }
+        public int InterruptsOnStop;
+        public TimeSpan SlowRestart;
+        public int Starts => Volatile.Read(ref starts);
+        public bool Running => thread is { IsAlive: true };
+        int starts;
+        CancellationTokenSource? cancel;
+        volatile Thread? thread;
+
+        public void Start()
+        {
+            if (Interlocked.Increment(ref starts) > 1 && SlowRestart > TimeSpan.Zero) Thread.Sleep(SlowRestart);
+            var cts = cancel = new CancellationTokenSource();
+            var capture = new Thread(() =>
+            {
+                while (!cts.Token.WaitHandle.WaitOne(20)) OnSamples?.Invoke(new float[320]);
+                if (Interlocked.Decrement(ref InterruptsOnStop) >= 0) OnInterruption?.Invoke();
+            }) { IsBackground = true };
+            thread = capture;
+            capture.Start();
+        }
+
+        public void Stop()
+        {
+            cancel?.Cancel();
+            thread?.Join();
+            thread = null;
+        }
+    }
+
+    [Fact]
+    public async Task RestartWhileTheSourceThreadReportsBackDoesNotDeadlock()
+    {
+        // 重新連接要等音源收音的執行緒結束，那條執行緒這時正好回報「裝置變了」（要拿 Recorder 的鎖）：重新連接不能拿著同一把鎖等它，
+        // 不然互等到永遠（design-windows §6：鎖裡不等別的執行緒）。整段放在背景跑、給 60 秒：再壞掉時是這個測試失敗，不是整個測試程序卡住
+        await Task.Run(async () =>
+        {
+            var source = new JoiningSource { InterruptsOnStop = 2 };
+            var recorder = Make(Quiet(), source: source);
+            recorder.Start(11, MeetingLanguage.Zh, "mic");
+            await Until(() => recorder.Elapsed > 0.2);
+            // 換麥克風：在呼叫的執行緒上重新連接，回來時已經接上
+            recorder.SwitchMicrophone("");
+            Assert.Equal(2, source.Starts);
+            // 收音的執行緒回報的「裝置變了」排的兩次重新連接也做得完
+            await Until(() => source.Starts >= 4, 10);
+            var before = recorder.Elapsed;
+            await Until(() => recorder.Elapsed > before + 0.2);
+            recorder.Stop();
+            Assert.False(recorder.IsRecording);
+            Assert.False(source.Running);
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
+    [Fact]
+    public async Task SlowRestartDoesNotHoldTheRecorderLockAndStopWaitsForIt()
+    {
+        // 重新開始很慢的音源（藍牙）：重新連接的那 1.5 秒裡讀狀態不用等（畫面不會凍住）；這時候按停止，等重新連接做完才停音源，
+        // 停止回來之後音源沒有在收音，之後也不會又被開起來
+        await Task.Run(async () =>
+        {
+            var source = new JoiningSource { SlowRestart = TimeSpan.FromSeconds(1.5) };
+            var recorder = Make(Quiet(), source: source);
+            recorder.Start(12, MeetingLanguage.Zh, "mic");
+            await Until(() => recorder.Elapsed > 0.2);
+            recorder.SimulateInterruption(0, 1);
+            // 0.3 秒後開始重新連接：音源停了、還沒開起來
+            await Until(() => source.Starts == 2 && !source.Running, 5);
+            var reading = System.Diagnostics.Stopwatch.StartNew();
+            _ = recorder.LiveLines;
+            _ = recorder.StopAt;
+            Assert.True(reading.ElapsedMilliseconds < 500, $"讀狀態等了 {reading.ElapsedMilliseconds} 毫秒");
+            recorder.Stop();
+            Assert.False(recorder.IsRecording);
+            Assert.False(source.Running);
+            await Task.Delay(500);
+            Assert.False(source.Running);
+            Assert.Equal(2, source.Starts);
+        }).WaitAsync(TimeSpan.FromSeconds(60));
+    }
+
     [Fact]
     public async Task PauseDropsAudio()
     {

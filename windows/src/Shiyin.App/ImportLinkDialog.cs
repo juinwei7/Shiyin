@@ -81,7 +81,14 @@ public static class ImportLinkDialog
                 Ui.Row(8, field, ok));
         }
 
+        // async void：沒接到的例外會直接結束 app（貼上的網址誰都做得出來）
         async void Refresh(int delay, string? secret = null)
+        {
+            try { await Lookup(delay, secret); }
+            catch (Exception e) { Log.Error($"import link lookup failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+        }
+
+        async Task Lookup(int delay, string? secret)
         {
             pending?.Cancel();
             var cancel = pending = new CancellationTokenSource();
@@ -112,8 +119,10 @@ public static class ImportLinkDialog
                 }
             }
             catch (OperationCanceledException) { }
-            catch (Exception e) when (e is EnterpriseException or HttpRequestException)
+            catch (Exception e)
             {
+                // 沒預期的例外也照「讀不到」寫在對話框裡（log 只寫型別）
+                if (e is not (EnterpriseException or HttpRequestException)) Log.Error($"import link lookup failed: {e.GetType().Name}");
                 if (!cancel.IsCancellationRequested) Set("failed", Note("", e.Message), message: e.Message);
             }
         }
