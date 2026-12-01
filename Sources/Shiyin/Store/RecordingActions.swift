@@ -106,6 +106,7 @@ extension AppModel {
 
     /// 錄音結束：把錄音檔接到會議上並排轉錄（R2.5）
     func recordingFinished(_ result: Recorder.Result) {
+        defer { meetingEndStopped = nil }
         MeetingPromptPanel.shared.close()   // 還開著的「要停止錄音嗎？」不用了
         closeStopTimerPrompt()   // 定時停止的倒數（按了停止、倒數完）
         GlobalHotKey.shared.setBookmarkEnabled(false)   // 不錄音時不佔用 ⌃⌥⌘B、⌃⌥⌘S、⌃⌥⌘T
@@ -145,6 +146,9 @@ extension AppModel {
                 try db.enqueue(result.meetingId, kind: .transcribe, payload: payload)
                 if result.idleSince != nil { notifier.idleStopped(meetingId: result.meetingId, title: meeting.displayTitle) }
                 if result.scheduled { notifier.timerStopped(meetingId: result.meetingId, title: meeting.displayTitle) }
+                // 動態（design §123.1）：自動停止的寫原因
+                let reason = result.idleSince != nil ? "idle" : result.scheduled ? "timer" : meetingEndStopped == result.meetingId ? "meetingEnd" : nil
+                ActivityLog.shared.recorded(meetingId: result.meetingId, title: meeting.displayTitle, reason: reason)
                 UsageStats.shared.recorded(seconds: result.duration)
             } catch {
                 // 資料庫寫不進去（磁碟滿時常一起發生）：搬回 recording/，下次開啟由復原流程接回（design §20.3）。
