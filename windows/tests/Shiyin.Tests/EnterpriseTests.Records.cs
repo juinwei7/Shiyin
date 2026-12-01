@@ -25,6 +25,7 @@ public sealed partial class EnterpriseTests
             public int Revision;
             public long Seq;
             public bool Deleted;
+            public bool Purged;
             public JsonObject Meta = [];
             public byte[] Content = [];
             public string ContentSha = "";
@@ -68,7 +69,7 @@ public sealed partial class EnterpriseTests
         static JsonObject Describe(string id, StoredRecord r)
         {
             var o = new JsonObject { ["id"] = id, ["revision"] = r.Revision, ["deleted"] = r.Deleted };
-            if (r.Deleted) return o;
+            if (r.Deleted) { o["purged"] = r.Purged; return o; }
             o["meta"] = r.Meta.DeepClone();
             if (r.AudioSha is not null) o["audio"] = new JsonObject { ["sha256"] = r.AudioSha, ["bytes"] = r.Audio!.Length, ["channels"] = 1 };
             return o;
@@ -110,7 +111,7 @@ public sealed partial class EnterpriseTests
                         });
                     return true;
                 case ("DELETE", "") when query["confirm"] == "all":
-                    lock (StoredRecords) foreach (var r in StoredRecords.Values.Where(r => !r.Deleted)) (r.Deleted, r.Revision, r.Seq) = (true, r.Revision + 1, ++recordSeq);
+                    lock (StoredRecords) foreach (var r in StoredRecords.Values.Where(r => !r.Deleted)) (r.Deleted, r.Purged, r.Revision, r.Seq) = (true, true, r.Revision + 1, ++recordSeq);
                     await Json(c, 200, new JsonObject { ["ok"] = true });
                     return true;
                 case ("DELETE", var id):
@@ -411,5 +412,49 @@ public sealed partial class EnterpriseTests
         Assert.Equal((b.Cloud.Account, 1, 0), (moved.Account, moved.Revision, moved.Dirty));
         Assert.NotEqual("old-id", moved.CloudId);
         Assert.Contains(fake.StoredRecords.Values, r => r.Meta["title"]?.GetValue<string>() == "別台伺服器的");
+    }
+
+    [Fact]
+    public async Task CloudWipeKeepsOtherComputersAndBadRecordsAreSkipped()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        long Meeting((AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) d, string title, long? folder = null)
+        {
+            var id = d.Db.InsertMeeting(new Meeting { Title = title, TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+            d.Db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 1, Text = title, Kind = "final" }], 1, 0);
+            if (folder is { } f) d.Db.SetFolder([id], f);
+            return id;
+        }
+        // 資料夾傳上去之後改名：新電腦照雲端的資料夾（新名字），不照封包裡的舊名字多建一個
+        var folder = a.Db.CreateFolder("專案 A");
+        Meeting(a, "週會", folder);
+        Meeting(a, "壞掉的那場");
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        a.Db.RenameFolder(folder, "專案 B");
+        await a.Cloud.Sync();
+
+        // 一筆的內容打不開：三次之後跳過，其他的照樣同步，側欄寫幾場沒辦法同步
+        var broken = fake.StoredRecords.Values.Single(r => r.Meta["title"]!.GetValue<string>() == "壞掉的那場");
+        broken.Content = "not a zip"u8.ToArray();
+        b.Cloud.Enable(all: true);   // 打開時背景也跑一輪；這裡至少再跑三輪
+        for (var i = 0; i < 3; i++) await b.Cloud.Sync();
+        Assert.IsType<CloudRecords.Phase.Idle>(b.Cloud.Current);
+        Assert.Single(b.Cloud.SkippedRemote);
+        Assert.Equal(["週會"], b.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
+        Assert.Equal(["專案 B"], b.Db.CloudFolders().Select(f => f.Name));
+
+        // A 按「刪除雲端上的紀錄」：B 的會議留著、不再同步（不是「別台永久刪掉了」）
+        await a.Cloud.DeleteRemote();
+        await b.Cloud.Sync();
+        var kept = b.Db.MeetingRows(trash: false).Single();
+        Assert.Equal("週會", kept.Meeting.Title);
+        Assert.Equal("", b.Db.CloudMeetingOf(kept.Id)!.Account);
+        Assert.Equal((0, 0, 0), b.Cloud.Counts);
+        Assert.False(a.Cloud.Enabled);
+        Assert.Equal(2, a.Db.MeetingRows(trash: false).Count);
     }
 }

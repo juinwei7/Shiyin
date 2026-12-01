@@ -139,6 +139,9 @@ public static class CloudRecordsUi
             {
                 if (cloud.Conflicted().FirstOrDefault() is var first and > 0) window.State.Select(first, keepSearch: false);
             }),
+            // 一直失敗、跳過的（封包打不開、錄音轉不了，M§117.3）
+            _ when cloud.Skipped.Count + cloud.SkippedRemote.Count > 0 => Row(L.F("%lld 場沒辦法同步", cloud.Skipped.Count + cloud.SkippedRemote.Count), L.T("重試"),
+                cloud.RetrySkipped),
             _ => null,
         };
     }

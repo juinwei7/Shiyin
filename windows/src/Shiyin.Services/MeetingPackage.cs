@@ -100,7 +100,9 @@ public static class MeetingPackage
     /// 在背景執行（M§21.13）。只讀根目錄的這幾個檔案，不解開整個 zip：封包可能來自別人，裡面的路徑可以指到這台電腦上的任何地方。
     /// sharedFrom、sharedId：從企業伺服器的分享匯入時的分享者和分享 id（M§99.4），跟會議一起寫進去
     /// </summary>
-    public static Meeting Import(string path, AppDatabase db, ShiyinPaths paths, long? folder = null, string? sharedFrom = null, string? sharedId = null)
+    /// <param name="folderFromPackage">false 時不照封包裡的資料夾名字建資料夾（雲端紀錄用雲端的資料夾 id，名字可能是改名前的，M§117.3）</param>
+    public static Meeting Import(string path, AppDatabase db, ShiyinPaths paths, long? folder = null, string? sharedFrom = null, string? sharedId = null,
+                                 bool folderFromPackage = true)
     {
         using var zip = OpenZip(path);
         var (info, segments, audio, documents) = Unpack(zip);
@@ -109,7 +111,7 @@ public static class MeetingPackage
             Title = info.Title, TitleLocked = info.TitleLocked, MeetingDate = info.MeetingDate, Participants = info.Participants,
             SourceFilename = info.SourceFilename, DurationSeconds = info.DurationSeconds, NotesBy = info.NotesBy,
             TemplateId = info.TemplateId, UserNotes = info.UserNotes, Source = "package", Channels = info.Channels,
-            FolderId = string.IsNullOrEmpty(info.Folder) ? folder : db.CreateFolder(info.Folder), Language = info.Language ?? "zh",
+            FolderId = string.IsNullOrEmpty(info.Folder) || !folderFromPackage ? folder : db.CreateFolder(info.Folder), Language = info.Language ?? "zh",
             SharedFrom = sharedFrom, SharedId = sharedId,
         }, audio is null ? null : ImportRules.SafeExtension(audio.Name));
         var id = meeting.Id!.Value;

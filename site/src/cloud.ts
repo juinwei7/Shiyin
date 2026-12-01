@@ -171,14 +171,24 @@ function button(text: string, cls = 'btn', onclick?: (b: HTMLButtonElement) => v
 
 // MARK: 登入
 
+
+/** 登入完回到哪裡：只接受這個網站裡的路徑。/\evil.com、//evil.com、夾了 tab 的這類會被瀏覽器當成別的網站，解析之後再比對來源 */
+function sameSite(back: string | null): string | null {
+  if (!back || !back.startsWith('/') || back.startsWith('//') || back.includes('\\')) return null;
+  try {
+    const url = new URL(back, location.origin);
+    return url.origin === location.origin ? url.pathname + url.search + url.hash : null;
+  } catch {
+    return null;
+  }
+}
 async function signinPage() {
   const query = new URLSearchParams(location.search);
   const hash = new URLSearchParams(location.hash.slice(1));
   // 復原的 token、錯誤的原因讀完就從網址拿掉（不留在瀏覽紀錄）
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   const t = T.signin;
-  const back = query.get('return');
-  const target = back && back.startsWith('/') && !back.startsWith('//') ? back : page('/account/');
+  const target = sameSite(query.get('return')) ?? page('/account/');
   const app = query.get('app') === '1' ? { state: query.get('state') ?? '', challenge: query.get('challenge') ?? '' } : null;
   let session: Json;
   try { session = await api('/session'); } catch (error) { return fail(error); }

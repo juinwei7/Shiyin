@@ -55,8 +55,10 @@ public sealed class CloudRecords
     public (int Synced, int Pending, int Conflicts) Counts { get; private set; }
     public Usage? CloudUsage { get; private set; }
     public DateTimeOffset? LastSynced { get; private set; }
-    /// <summary>一直失敗、跳過的會議</summary>
+    /// <summary>一直失敗、跳過的會議（側欄列出來）：上傳的是這台的 id，下載的是雲端的 id</summary>
     public HashSet<long> Skipped { get; } = [];
+    public HashSet<string> SkippedRemote { get; } = [];
+    readonly Dictionary<string, int> remoteFailures = [];
     /// <summary>狀態變了（任何執行緒，畫面要 Post）</summary>
     public event Action? StateChanged;
     /// <summary>畫面上正在看的那場（錄音先下載它）</summary>
@@ -121,11 +123,28 @@ public sealed class CloudRecords
     // MARK: 開關（R144.1、R144.8）
 
     /// <summary>all：這台現有的也存上去；否則只存之後建的</summary>
+    /// <summary>側欄的「重試」：跳過的那幾場再試一次（下載的從頭拉變更）</summary>
+    public void RetrySkipped()
+    {
+        if (Account is not { } account) return;
+        if (SkippedRemote.Count > 0) Db.SetCloudCursor(account, "0");
+        ClearSkipped();
+        _ = Task.Run(Sync);
+    }
+
+    void ClearSkipped()
+    {
+        Skipped.Clear();
+        SkippedRemote.Clear();
+        failures.Clear();
+        remoteFailures.Clear();
+    }
+
     public void Enable(bool all)
     {
         if (Account is not { } account) return;
         Db.EnableCloud(account, all ? null : Clock.Now());
-        Skipped.Clear();
+        ClearSkipped();
         RefreshCounts();
         _ = Task.Run(Sync);
     }
@@ -367,11 +386,13 @@ public sealed class CloudRecords
 
     // MARK: 拉
 
-    sealed record RemoteRecord(string Id, int Revision, bool Deleted, JsonObject Meta, string? AudioSha)
+    /// <param name="Purged">整個清掉的（別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的留著，只停止同步</param>
+    sealed record RemoteRecord(string Id, int Revision, bool Deleted, JsonObject Meta, string? AudioSha, bool Purged)
     {
         public static RemoteRecord? From(JsonNode? node) =>
             node is JsonObject o && o["id"]?.GetValue<string>() is { } id && o["revision"]?.GetValue<int>() is { } revision
-                ? new RemoteRecord(id, revision, o["deleted"]?.GetValue<bool>() ?? false, o["meta"] as JsonObject ?? [], o["audio"]?["sha256"]?.GetValue<string>())
+                ? new RemoteRecord(id, revision, o["deleted"]?.GetValue<bool>() ?? false, o["meta"] as JsonObject ?? [], o["audio"]?["sha256"]?.GetValue<string>(),
+                    o["purged"]?.GetValue<bool>() ?? false)
                 : null;
 
         public string? MetaString(string name) => Meta[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
@@ -388,8 +409,22 @@ public sealed class CloudRecords
             var records = (reply["records"] as JsonArray ?? []).Select(RemoteRecord.From).OfType<RemoteRecord>().ToList();
             for (var i = 0; i < records.Count; i++)
             {
+                var record = records[i];
+                if (SkippedRemote.Contains(record.Id)) continue;
                 SetPhase(new Phase.Syncing(i, records.Count));
-                await Apply(records[i], account);
+                try
+                {
+                    await Apply(record, account);
+                    remoteFailures.Remove(record.Id);
+                }
+                catch (Exception e) when (e is not (EnterpriseException or HttpRequestException or OperationCanceledException or OutOfMemoryException))
+                {
+                    // 這一筆本身有問題（封包打不開、寫不進資料庫）：三次之後跳過，其他的照樣同步（M§117.3）；連線、伺服器的問題整輪停下來
+                    remoteFailures[record.Id] = remoteFailures.GetValueOrDefault(record.Id) + 1;
+                    if (remoteFailures[record.Id] < 3) throw;
+                    SkippedRemote.Add(record.Id);
+                    Log.Error($"cloud pull skipped a record: {e.GetType().Name}");
+                }
             }
             Db.SetCloudCursor(account, next);
             cursor = next;
@@ -411,7 +446,14 @@ public sealed class CloudRecords
         if (record.Deleted)
         {
             if (local is not { } gone || cloud is null) return;
-            if (cloud.Dirty == 0 && cloud.Conflict is null) controller.DeleteFromCloudSync(gone, account, record.Id);
+            if (record.Purged)
+            {
+                // 雲端整個清掉了：這台的會議留著，同「不再同步這場」（之後不會自動存上去）
+                Db.ExcludeFromCloud(gone);
+                Db.RemoveCloudDelete(account, record.Id);
+                controller.CloudChanged(gone);
+            }
+            else if (cloud.Dirty == 0 && cloud.Conflict is null) controller.DeleteFromCloudSync(gone, account, record.Id);
             else Db.SetCloudConflict(gone, -1);
             return;
         }
