@@ -17,7 +17,7 @@ struct EnterpriseAPI: LLMBackend {
                                        return token
                                    }, requiresModel: false,
                                    name: EnterpriseServer.named(String(localized: "公司的伺服器"), cloud: String(localized: "拾音雲端")), plainServerErrors: true,
-                                   session: EnterpriseServer.session, extraHeaders: { EnterpriseServer.shared.workspaceHeaders })
+                                   session: EnterpriseServer.session, extraHeaders: { EnterpriseServer.shared.workspaceHeaders.merging(LLMUse.headers) { $1 } })
     }
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],

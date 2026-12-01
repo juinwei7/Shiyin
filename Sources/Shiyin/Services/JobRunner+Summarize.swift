@@ -58,7 +58,8 @@ extension JobRunner {
         let screens = context.screens, language = meeting.meetingLanguage
         let images = provider.sendsScreenImages && !screens.isEmpty
             ? await Task.detached(priority: .userInitiated) { ScreenPrompt.images(screens, language: language) }.value : []
-        var notes = try await callLLM(lane) { onStart in
+        let purpose = draft ? "draft" : review ? "review" : peopleOnly ? "people" : answers == nil ? "summarize" : "revise"
+        var notes = try await callLLM(lane, use: LLMUse(meeting: job.meetingId, purpose: purpose)) { onStart in
             try await LLMClient.generate(provider: provider, model: AppSettings.model, system: system, prompt: prompt, images: images, onStart: onStart)
         }
         guard isStillRunning(job) else { return false }

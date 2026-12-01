@@ -329,6 +329,41 @@ public interface ILLMBackend
     Task<List<string>> ListModels(CancellationToken cancel);
 }
 
+/// <summary>
+/// 這次請求是哪一場會議的哪一種工作（R136.11、M§109.7；同 Mac 的 LLMUse）：送到拾音雲端、公司的伺服器時帶在標頭
+/// （X-Shiyin-Meeting、X-Shiyin-Purpose），雲端的整理次數一場會議一個月只算一次。只有這台的會議編號和種類，沒有內容。
+/// Purpose：summarize、draft、revise、review、people、correct、names、cleanup、ask、test
+/// </summary>
+public sealed record LLMUse(long? Meeting, string Purpose)
+{
+    static readonly AsyncLocal<LLMUse?> current = new();
+
+    public static LLMUse? Current => current.Value;
+
+    /// <summary>從這裡到 Dispose 之間（包含 await 下去的呼叫）送出的請求都帶這個</summary>
+    public static IDisposable Begin(long? meeting, string purpose)
+    {
+        var previous = current.Value;
+        current.Value = new LLMUse(meeting, purpose);
+        return new Scope(previous);
+    }
+
+    /// <summary>加在其他標頭（工作區）後面</summary>
+    public static IReadOnlyDictionary<string, string> Headers(IReadOnlyDictionary<string, string>? others)
+    {
+        var headers = others is null ? new Dictionary<string, string>() : new Dictionary<string, string>(others);
+        if (Current is not { } use) return headers;
+        headers["X-Shiyin-Purpose"] = use.Purpose;
+        if (use.Meeting is { } meeting) headers["X-Shiyin-Meeting"] = meeting.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return headers;
+    }
+
+    sealed class Scope(LLMUse? previous) : IDisposable
+    {
+        public void Dispose() => current.Value = previous;
+    }
+}
+
 /// <summary>整理工具的入口（M§8.4、§19）：輸出一律用 JSON schema 限制</summary>
 public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner runner, HttpClient http)
 {

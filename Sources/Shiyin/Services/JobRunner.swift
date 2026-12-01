@@ -221,9 +221,10 @@ final class JobRunner {
     }
 
     /// 呼叫整理工具，按「取消」時 CLI 結束子程序、API 取消請求（design §21.14、R20.5）
-    func callLLM<T>(_ lane: JobLane, _ work: @escaping @MainActor (_ onStart: @escaping (Subprocess) -> Void) async throws -> T) async throws -> T {
+    /// use：哪一場會議的哪一種工作（送到雲端時帶在標頭，LLMUse）
+    func callLLM<T>(_ lane: JobLane, use: LLMUse, _ work: @escaping @MainActor (_ onStart: @escaping (Subprocess) -> Void) async throws -> T) async throws -> T {
         var process: Subprocess?
-        let task = Task { @MainActor in try await work { process = $0 } }
+        let task = Task { @MainActor in try await LLMUse.$current.withValue(use) { try await work { process = $0 } } }
         running[lane]?.cancelAction = { process?.terminate(); task.cancel() }
         return try await task.value
     }

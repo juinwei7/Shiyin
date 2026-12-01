@@ -293,6 +293,24 @@ extension LLMProvider {
 }
 
 /// 產生會議紀錄的入口（design §8.4、§19）。
+/// 這次請求是哪一場會議的哪一種工作（R136.11、design §109.7）：送到拾音雲端、公司的伺服器時帶在標頭，
+/// 雲端的整理次數一場會議一個月只算一次（校正、猜名字、提問、精簡不另外算）。只有這台的會議編號和種類，沒有內容
+struct LLMUse: Sendable, Equatable {
+    /// 這台電腦的會議編號；不是某一場的（問所有會議、連線測試）是 nil
+    var meeting: Int64?
+    /// summarize、draft、revise、review、people、correct、names、cleanup、ask、test
+    var purpose: String
+
+    @TaskLocal static var current: LLMUse?
+
+    static var headers: [String: String] {
+        guard let use = current else { return [:] }
+        var headers = ["X-Shiyin-Purpose": use.purpose]
+        if let meeting = use.meeting { headers["X-Shiyin-Meeting"] = String(meeting) }
+        return headers
+    }
+}
+
 /// 輸出一律用 JSON schema 限制；逐字稿校正（design §17.4）用同一套呼叫方式，只是格式不同
 @MainActor
 enum LLMClient {

@@ -25,6 +25,8 @@ public sealed partial class EnterpriseTests
         public List<(string Id, string Kind, string Name)> Workspaces = [("12", "personal", "Amy"), ("34", "team", "設計部")];
         /// <summary>每個請求帶的 X-Shiyin-Workspace（「方法 路徑 工作區」，沒帶是 -）</summary>
         public readonly List<string> WorkspaceHeaders = [];
+        /// <summary>整理的請求帶的「種類 會議編號」（X-Shiyin-Purpose、X-Shiyin-Meeting，M§109.7）；沒帶是 -</summary>
+        public readonly List<string> UseHeaders = [];
         /// <summary>建轉錄工作、整理回 403 quota_exceeded</summary>
         public bool QuotaTranscribe;
         /// <summary>建轉錄工作回 403 quota_exceeded 的 maxMeetingMinutes（比方案的單場上限長）</summary>
@@ -303,6 +305,35 @@ public sealed partial class EnterpriseTests
         Assert.Equal("這場會議比方案的單場上限（30 分鐘）長。可以升級方案，或改在這台電腦轉錄。", failure.Message);
         lock (notes) Assert.DoesNotContain(notes, n => n?.Waiting == true);
         Assert.True(server.IsSignedIn);
+    }
+
+    /// <summary>整理的請求帶這是哪一場會議的哪一種工作（R136.11、M§109.7）：雲端一場會議只算一次；範圍外的請求不帶、巢狀的出來後回到外面的</summary>
+    [Fact]
+    public async Task LlmRequestsCarryMeetingAndPurpose()
+    {
+        var server = await CloudSignedIn();
+        var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
+        var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
+        Task Ask() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline);
+        await Ask();
+        using (LLMUse.Begin(7, "summarize"))
+        {
+            await Ask();
+            using (LLMUse.Begin(null, "test")) await Ask();
+            await Ask();
+        }
+        await Ask();
+        Assert.Equal(["- -", "summarize 7", "test -", "summarize 7", "- -"], fake.UseHeaders);
+        // 同時進行的兩個工作各帶各的
+        fake.UseHeaders.Clear();
+        async Task Job(long id, string purpose)
+        {
+            using var use = LLMUse.Begin(id, purpose);
+            await Task.Yield();
+            await Ask();
+        }
+        await Task.WhenAll(Job(1, "correct"), Job(2, "names"));
+        Assert.Equal(["correct 1", "names 2"], fake.UseHeaders.Order());
     }
 
     /// <summary>雲端的整理次數用完（R136.7）：整理失敗、不是設定問題、不登出；整理的請求也帶工作區</summary>

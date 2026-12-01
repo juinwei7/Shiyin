@@ -249,7 +249,9 @@ extension AppModel {
                 askProcess = nil
             }
             do {
-                let record = try await work()
+                // 送到雲端時帶這是哪一場的提問（LLMUse）；問所有會議沒有會議編號
+                let meeting: Int64? = if case .meeting(let id) = target { id } else { nil }
+                let record = try await LLMUse.$current.withValue(LLMUse(meeting: meeting, purpose: "ask")) { try await work() }
                 guard !Task.isCancelled else { return }
                 try db.saveQuestion(record)
                 UsageStats.shared.asked()

@@ -1123,6 +1123,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
 
 ## 12. 系統整合
+- 整理的請求帶哪一場、哪一種工作（R136.11、M§109.7）：`Shiyin.LLM/LLMClient.cs` 的 `LLMUse.Begin`（`AsyncLocal`），`JobRunner` 的整理、校正、猜說話者、精簡，`Asking`、連線測試在送出前 `using`；企業伺服器、拾音雲端的後端加 `X-Shiyin-Purpose`、`X-Shiyin-Meeting`。
 
 ### 12.1 單一執行個體、開檔
 
