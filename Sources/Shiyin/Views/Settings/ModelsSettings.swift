@@ -130,7 +130,7 @@ struct ModelRow: View {
                         }
                 }
             case .paused, .failed: Button("繼續下載", action: start)
-            case .missing: Button("下載", action: start).buttonStyle(.borderedProminent)
+            case .missing: Button("下載", action: start).primaryActionStyle()
             }
         }
     }

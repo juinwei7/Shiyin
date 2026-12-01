@@ -35,7 +35,7 @@ struct ReportProblemView: View {
                     if let url = ProblemReport.url(body: text) { NSWorkspace.shared.open(url) }
                     dismissWindow(id: "report")
                 }
-                .buttonStyle(.borderedProminent)
+                .primaryActionStyle()
                 .keyboardShortcut(.defaultAction)
             }
         }

@@ -47,6 +47,12 @@ extension Color {
     static let signal = Color(nsColor: .dynamic(light: 0xB97F06, dark: 0xE2AD3B))
 }
 
+extension View {
+    /// 填色的主要按鈕：一律青瓷綠，不看外面的 tint（design §102.5）。會議頁整個是 `.tint(.primary)`，直接用
+    /// `.borderedProminent` 的話視窗在最前面時是黑底、字看不見（GitHub #39）；要別的顏色（停止錄音的紅）不要用這個
+    func primaryActionStyle() -> some View { buttonStyle(.borderedProminent).tint(.celadon) }
+}
+
 extension Color {
     /// 說話者的顏色（8 色循環，深淺色模式都看得清楚），也是頭像的「釉色」（design §58.1）：
     /// 天青、茄皮紫、茶葉末、鈞紫、霽紅、松石、醬釉、青瓷。

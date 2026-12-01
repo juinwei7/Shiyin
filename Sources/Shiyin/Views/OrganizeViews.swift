@@ -104,7 +104,7 @@ struct FolderSuggestionBanner: View {
             Spacer(minLength: 8)
             Button("不用") { model.dismissFolderSuggestion(meetingId) }
             Button("放進去") { model.acceptFolderSuggestion(meetingId, folderId: suggestion.folderId) }
-                .buttonStyle(.borderedProminent)
+                .primaryActionStyle()
         }
         .font(.callout)
         .padding(.horizontal, 14)

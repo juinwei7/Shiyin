@@ -163,7 +163,7 @@ struct TemplateSettings: View {
                             model.saveTemplate(TemplateRecord(id: template.id, name: draftName.isEmpty ? String(localized: "未命名範本") : draftName,
                                                               builtin: false, definition: binding.wrappedValue.jsonString()))
                         }
-                        .buttonStyle(.borderedProminent)
+                        .primaryActionStyle()
                     }
                 }
             }

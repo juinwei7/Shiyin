@@ -3840,7 +3840,7 @@ Windows 的做法在 design-windows §11.61。
 
 - `rg "Color.celadon"` 每一處照 R128.6 歸類：要引人注意的狀態（正在播放、錄音中、拖曳時可以放的地方、篩選中、完成的打勾、選到的開關）保留；文字按鈕、連結、說明裡的動作（「編輯」「重新整理」「加入」「打開系統設定」這類）改 `.primary`（主要動作）或 `.secondary`（次要）。改過的清單寫在提交說明。
 - 不改：app 的圖示、官網、匯出的 HTML（另外的東西）。
-- **填色的主要按鈕**（`.borderedProminent`）：會議頁整個是 `.tint(Color.primary)`，填色按鈕拿它當底色，視窗在最前面時變成黑底、字是深色的看不見（GitHub #39「全部接受」；視窗在後面時系統畫成一般的灰按鈕，所以放桌面層截圖看不出來）。會議頁裡的五個填色按鈕（全部接受、重新轉錄、重新辨識說話者…、改用這一版、重新整理會議紀錄）各自 `.tint(.celadon)`；之後在會議頁加填色按鈕都要指定。驗證要讓視窗照「在最前面」的樣子畫：暫時在 `MeetingDetailView` 加 `.environment(\.controlActiveState, .key)` 再截圖（不提交）。
+- **填色的主要按鈕**（`.borderedProminent`）：會議頁整個是 `.tint(Color.primary)`，填色按鈕拿它當底色，視窗在最前面時變成黑底、字是深色的看不見（GitHub #39「全部接受」；視窗在後面時系統畫成一般的灰按鈕，所以放桌面層截圖看不出來）。所有填色按鈕改用 `primaryActionStyle()`（`Theme.swift`：`.borderedProminent` 加 `.tint(.celadon)`，自己帶顏色、不看外面的 tint）；第一次修是一顆一顆補，code review 抓到漏了資料夾建議的「放進去」，才改成共用的樣式。只有停止錄音的那一顆自己指定紅色、不用它。之後要填色按鈕一律用 `primaryActionStyle()`，不直接寫 `.borderedProminent`。驗證要讓視窗照「在最前面」的樣子畫：暫時在 `MeetingDetailView` 加 `.environment(\.controlActiveState, .key)` 再截圖（不提交）。
 
 ### 102.6 DEBUG、驗證
 
