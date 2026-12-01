@@ -119,9 +119,9 @@ public static class DocumentStore
 
     /// <summary>從封包的 zip 項目存（不先解到暫存檔）</summary>
     public static MeetingDocument Save(ZipArchiveEntry source, string name, DocumentKind kind, IReadOnlyList<string> pages,
-                                       bool ocr, long meetingId, AppDatabase db, ShiyinPaths paths)
+                                       bool ocr, long meetingId, AppDatabase db, ShiyinPaths paths, double? at = null)
     {
-        var document = db.AddDocument(meetingId, DocumentReader.SafeName(name), kind, pages, ocr);
+        var document = db.AddDocument(meetingId, DocumentReader.SafeName(name), kind, pages, ocr, at);
         try
         {
             var destination = paths.DocumentPath(document);

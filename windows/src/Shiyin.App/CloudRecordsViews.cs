@@ -184,8 +184,9 @@ public static class CloudRecordsUi
     public static List<MenuFlyoutItem> MenuItems(MainWindow window, AppHost host, long id)
     {
         var cloud = host.Cloud;
-        if (!cloud.Enabled || cloud.Account is not { } account || host.Db.CloudMeetingOf(id) is not { } status || host.Controller.IsRecordingMeeting(id)) return [];
-        if (status.Account == account && (status.Synced || status.Dirty != 0))
+        if (!cloud.Enabled || host.Controller.IsRecordingMeeting(id)) return [];
+        // Status 只有算這個帳號的會議（記憶體裡的，不查資料庫）
+        if (cloud.Status(id) is { } status && (status.Synced || status.Dirty != 0))
             return [Ui.Item(L.T("不再同步這場…"), () => _ = ConfirmExclude(window, host, id), glyph: "\uE8D8")];
         // 不在這個帳號的雲端上：還沒決定的（只存之後的）、不再同步的、別的帳號的
         return [Ui.Item(L.T("存到雲端"), () => cloud.Add(id), glyph: "\uE898")];

@@ -57,12 +57,16 @@ final class CloudRecords {
     /// 這個帳號有沒有打開雲端紀錄（讀 tick：登入、打開、每一輪之後畫面跟著重算）
     var enabled: Bool {
         _ = tick
-        guard let account, let model else { return false }
-        return (try? model.db.cloudState(account))?.enabled == true
+        return isEnabled
     }
+
+    /// 開關和這個帳號每場的同步狀態記在記憶體（refreshCounts 讀一次）：畫面重算時不查資料庫（design §118.3）
+    @ObservationIgnored private var isEnabled = false
+    @ObservationIgnored private var statuses: [Int64: AppDatabase.CloudMeeting] = [:]
 
     func start(model: AppModel) {
         self.model = model
+        refreshCounts()
         loop?.cancel()
         loop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
@@ -83,6 +87,7 @@ final class CloudRecords {
 
     /// 這台改了東西（AppModel.reload 叫）：30 秒後同步，連續改只跑一次
     func changed() {
+        refreshCounts()   // 改了東西：trigger 標了要上傳，雲朵、側欄跟著變
         guard enabled else { return }
         soon?.cancel()
         soon = Task { [weak self] in
@@ -141,23 +146,33 @@ final class CloudRecords {
         return (meetings.count, bytes)
     }
 
+    /// 重讀開關、每場的狀態、場數；跟原本一樣就不通知畫面
     func refreshCounts() {
+        var enabled = false
+        var statuses: [Int64: AppDatabase.CloudMeeting] = [:]
+        if let account, let model {
+            enabled = (try? model.db.cloudState(account))?.enabled == true
+            for m in (try? model.db.cloudMeetings(account)) ?? [] { statuses[m.id] = m }
+        }
+        let values = Array(statuses.values)
+        let counts = Counts(synced: values.filter { $0.revision != nil && $0.dirty == 0 && $0.conflict == nil }.count,
+                            pending: values.filter { $0.dirty != 0 && $0.conflict == nil }.count,
+                            conflicts: values.filter { $0.conflict != nil }.count)
+        guard enabled != isEnabled || statuses != self.statuses || counts != self.counts else { return }
+        (isEnabled, self.statuses) = (enabled, statuses)
+        if counts != self.counts { self.counts = counts }
         tick += 1
-        guard let account, let model, let c = try? model.db.cloudCounts(account) else { counts = Counts(); return }
-        counts = Counts(synced: c.synced, pending: c.pending, conflicts: c.conflicts)
     }
 
     /// 這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有
     func status(_ id: Int64) -> AppDatabase.CloudMeeting? {
         _ = tick
-        guard enabled, let account, let model, let cloud = try? model.db.cloudMeeting(id), cloud.account == account else { return nil }
-        return cloud
+        return isEnabled ? statuses[id] : nil
     }
 
     /// 有衝突的會議（側欄的「看看」跳到第一場）
     func conflicted() -> [Int64] {
-        guard let account, let model else { return [] }
-        return (try? model.db.cloudMeetings(account).filter { $0.conflict != nil }.map(\.id)) ?? []
+        statuses.values.filter { $0.conflict != nil }.map(\.id).sorted()
     }
 
     // MARK: 一場會議

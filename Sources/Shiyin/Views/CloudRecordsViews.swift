@@ -227,9 +227,9 @@ extension AppModel {
     /// 會議的「⋯」、右鍵、會議頁的雲朵：存到雲端／不再同步這場（雲端紀錄打開時才有）
     func cloudMenuEntries(_ id: Int64) -> [MenuEntry] {
         let cloud = CloudRecords.shared
-        guard cloud.enabled, let account = cloud.account, let status = try? db.cloudMeeting(id),
-              !(recorder.isRecording && recorder.meetingId == id) else { return [] }
-        if status.account == account && (status.synced || status.dirty != 0) {
+        guard cloud.enabled, !(recorder.isRecording && recorder.meetingId == id) else { return [] }
+        // status 只有算這個帳號的會議（記憶體裡的，不查資料庫）
+        if let status = cloud.status(id), status.synced || status.dirty != 0 {
             return [.action(String(localized: "不再同步這場…"), icon: "icloud.slash") { self.confirmation = .cloudExclude(id) }]
         }
         // 不在這個帳號的雲端上：還沒決定的（只存之後的）、不再同步的、別的帳號的

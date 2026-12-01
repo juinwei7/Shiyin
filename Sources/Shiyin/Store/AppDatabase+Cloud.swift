@@ -235,19 +235,6 @@ extension AppDatabase {
         }
     }
 
-    /// 已同步、要上傳、衝突各幾場（設定頁、側欄）
-    func cloudCounts(_ account: String) throws -> (synced: Int, pending: Int, conflicts: Int) {
-        try pool.read { db in
-            let row = try Row.fetchOne(db, sql: """
-                SELECT SUM(CASE WHEN cloud_revision IS NOT NULL AND cloud_dirty = 0 AND cloud_conflict IS NULL THEN 1 ELSE 0 END) AS synced,
-                       SUM(CASE WHEN cloud_dirty <> 0 AND cloud_conflict IS NULL THEN 1 ELSE 0 END) AS pending,
-                       SUM(CASE WHEN cloud_conflict IS NOT NULL THEN 1 ELSE 0 END) AS conflicts
-                FROM meetings WHERE cloud_account = ?
-                """, arguments: [account])
-            return ((row?["synced"] as Int?) ?? 0, (row?["pending"] as Int?) ?? 0, (row?["conflicts"] as Int?) ?? 0)
-        }
-    }
-
     // MARK: 資料夾
 
     struct CloudFolder: Equatable { var id: Int64; var name: String; var cloudId: String? }
