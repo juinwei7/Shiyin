@@ -1273,6 +1273,13 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 評估資料在 Mac 的 `~/Library/Caches/ShiyinSpike/`：`eval32/`（AMI、日文、合成會議）、`aishell4/`、`Datasets/ami_public_1.6.2`（AMI 的標註）。
 
+`dotnet test` 的規矩（2026-12-01 整理，`tests/Shiyin.Tests/TestSupport.cs`）：
+- 等背景的事（工作佇列、錄音、下載、假伺服器收到請求）用 `Eventually(條件, 秒數)`，不自己寫迴圈：逾時就是這個測試失敗、訊息寫出等的是什麼。
+- 會等伺服器的測試（`EnterpriseTests`、`LLMTests`）每個測試一個 30 秒的 `Deadline`，所有收 `CancellationToken` 的呼叫都帶它（`ServerTranscriber` 遇到伺服器忙、登入失效是設計成一直等）；`EnterpriseTests` 的 HttpClient 每個請求最多 30 秒。假伺服器不回應時測試在 30 秒內失敗，不會卡到 CI 的上限。
+- `ModelStore` 一律給完整的清單 `OfflineModels(自己要換的)`：清單裡沒有的模型會用正式的網址，一碰到自動下載就真的連 huggingface.co（原本「改在這台電腦轉錄」的測試會在背景下載 Breeze 和說話者辨識的模型）。
+- 只在某些系統跑的測試用 `Assert.Skip(原因)`，不要直接 `return`（會算成通過）。
+- 測試裡開的 `AppDatabase` 要關（`using`，或類別的 `Dispose`）：Windows 上開著的檔案刪不掉，暫存資料夾會留著。
+
 ### 15.2 虛擬機
 
 工具在 `scripts/windows/vm/`；金鑰、IP、密碼、Windows 的 ISO 放在 `$SHIYIN_VM`（預設 `~/Library/Caches/ShiyinBuild-win/vm`），不進 repo。

@@ -66,7 +66,7 @@ public sealed class AppTests : IDisposable
 
     AppController Controller(AppSettings settings, out Recorder recorder)
     {
-        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", "http://unused", 1, "")]));
+        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
         var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
@@ -181,7 +181,7 @@ public sealed class AppTests : IDisposable
         var id = controller.StartSimulatedRecording(source, 10, false, project)!.Value;
         Assert.Equal("recording", db.Meeting(id)!.Source);
         Assert.Equal(project, db.Meeting(id)!.FolderId);
-        for (var i = 0; i < 200 && recorder.Elapsed < 2.9; i++) await Task.Delay(20);
+        await Eventually(() => recorder.Elapsed >= 2.9, 10);
         recorder.Stop();
         var meeting = db.Meeting(id)!;
         Assert.Equal($"{id}.wav", meeting.AudioFile);
@@ -200,7 +200,7 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
-    public void ControllerAddsInOrderAndMarksChangedNotes()
+    public async Task ControllerAddsInOrderAndMarksChangedNotes()
     {
         // 會議的參考文件（design-windows §11.8、M§39.4）
         var samples = Path.Combine(Golden.Root, "documents");
@@ -209,8 +209,7 @@ public sealed class AppTests : IDisposable
         var controller = Controller(AppSettings.InMemory(), out _);
         var errors = new List<string>();
         controller.Error += errors.Add;
-        controller.AddDocuments([Path.Combine(samples, "簡報.pptx"), Path.Combine(samples, "簡報.key"), Path.Combine(samples, "議程.md")], id)
-            .GetAwaiter().GetResult();
+        await controller.AddDocuments([Path.Combine(samples, "簡報.pptx"), Path.Combine(samples, "簡報.key"), Path.Combine(samples, "議程.md")], id);
         Assert.Equal(["簡報.pptx", "議程.md"], db.Documents(id).Select(d => d.Name));
         Assert.Contains("Keynote", Assert.Single(errors));
         Assert.Contains(id, controller.DocumentsChanged);

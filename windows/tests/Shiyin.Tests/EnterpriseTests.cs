@@ -342,16 +342,33 @@ public sealed partial class EnterpriseTests : IDisposable
     }
 
     readonly FakeEnterprise fake = new();
-    // 跟 app 一樣用不跟著轉址的 HttpClient（M§36.2、D126）
-    readonly HttpClient http = EnterpriseServer.NoRedirectClient();
+    // 跟 app 一樣用不跟著轉址的 HttpClient（M§36.2、D126）；每個請求最多 30 秒（app 的上傳、下載是 5 分鐘）
+    readonly HttpClient http = TestHttp();
+    /// <summary>
+    /// 每個測試 30 秒：會等伺服器的呼叫（ServerTranscriber 遇到伺服器忙、登入失效是設計成一直等）都帶這個，
+    /// 假伺服器沒照預期回應時是這個測試失敗，不是整個測試程序卡到 CI 的上限
+    /// </summary>
+    readonly CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
+    CancellationToken Deadline => deadline.Token;
+
+    static HttpClient TestHttp()
+    {
+        var client = EnterpriseServer.NoRedirectClient();
+        client.Timeout = TimeSpan.FromSeconds(30);
+        return client;
+    }
     readonly MemorySecrets secrets = new();
     readonly AppSettings settings = AppSettings.InMemory();
     readonly TempHome home = new();
+    /// <summary>測試中途開的資料庫（ShareController）：測完關掉，暫存資料夾才刪得掉（Windows 上開著的檔案刪不了）</summary>
+    readonly List<AppDatabase> opened = [];
 
     public void Dispose()
     {
         fake.Dispose();
         http.Dispose();
+        deadline.Dispose();
+        foreach (var db in opened) db.Dispose();
         home.Dispose();
     }
 
@@ -446,7 +463,7 @@ public sealed partial class EnterpriseTests : IDisposable
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), shared) { Enterprise = await SignedIn() };
         var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
         fake.RedirectPath = "/api/v1/llm/chat/completions";
-        var failed = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "逐字稿", format, CancellationToken.None));
+        var failed = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "逐字稿", format, Deadline));
         Assert.Contains("307", failed.Message);
         // 加入連結、登入：info 轉到別的地方也不跟
         fake.RedirectPath = "/api/v1/info";
@@ -531,10 +548,10 @@ public sealed partial class EnterpriseTests : IDisposable
         var (wav, bytes, sha) = Wav(5);
         // HEAD 說收到 -5、比檔案還多：從頭傳，照樣傳完
         fake.HeadOffset = "-5";
-        Assert.NotNull(await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None));
+        Assert.NotNull(await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         Assert.Equal(File.ReadAllBytes(wav), fake.Received);
         fake.HeadOffset = (bytes + 100).ToString();
-        Assert.NotNull(await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None));
+        Assert.NotNull(await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         fake.HeadOffset = null;
         // PATCH 之後位置一直不往前（負的、比檔案大、0）：失敗，不會一直送
         foreach (var offset in new[] { "-1", (bytes * 10).ToString(), "0" })
@@ -542,7 +559,7 @@ public sealed partial class EnterpriseTests : IDisposable
             fake.PatchOffset = offset;
             lock (fake.Requests) fake.Requests.Clear();
             var failure = await Assert.ThrowsAsync<ServerTranscriber.FailedException>(() =>
-                Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None));
+                Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
             Assert.Equal("錄音一直沒辦法完整傳到企業伺服器", failure.Message);
             Assert.Equal(3, fake.Requests.Count(r => r.StartsWith("PATCH", StringComparison.Ordinal)));
         }
@@ -671,7 +688,7 @@ public sealed partial class EnterpriseTests : IDisposable
         var remoteIds = new List<string?>();
         var notes = new List<ServerNote?>();
         var options = new TranscriptionOptions { Language = MeetingLanguage.Zh, Glossary = ["拾音"], Diarize = true, MinSpeakers = 2 };
-        var result = await Transcriber(server, remoteIds, notes).Transcribe(wav, bytes, sha, options, null, CancellationToken.None);
+        var result = await Transcriber(server, remoteIds, notes).Transcribe(wav, bytes, sha, options, null, Deadline);
         Assert.NotNull(result);
         Assert.Equal("breeze", result.TranscribedWith);
         Assert.Equal(["大家好", "開始開會"], result.Transcription.Segments.Select(s => s.Text));
@@ -704,9 +721,9 @@ public sealed partial class EnterpriseTests : IDisposable
         var remoteIds = new List<string?>();
         var notes = new List<ServerNote?>();
         var transcriber = Transcriber(server, remoteIds, notes);
-        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None);
+        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline);
         // 斷線後在等伺服器；伺服器回來就從收到的地方接著傳
-        for (var i = 0; i < 100 && !notes.Any(n => n?.Waiting == true); i++) await Task.Delay(20);
+        await Eventually(() => { lock (notes) return notes.Any(n => n?.Waiting == true); }, 10);
         Assert.Contains(notes, n => n?.Waiting == true && n.Text.Contains("伺服器忙"));
         fake.Busy = false;
         var result = await run;
@@ -728,7 +745,7 @@ public sealed partial class EnterpriseTests : IDisposable
         }.ToJsonString(), Encoding.UTF8, "application/json"));
         fake.Received = File.ReadAllBytes(wav)[..1000];
         var remoteIds = new List<string?>();
-        var result = await Transcriber(server, remoteIds, []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", CancellationToken.None);
+        var result = await Transcriber(server, remoteIds, []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", Deadline);
         Assert.NotNull(result);
         Assert.Equal(1, fake.CreateCount);
         Assert.Equal(File.ReadAllBytes(wav), fake.Received);
@@ -744,8 +761,8 @@ public sealed partial class EnterpriseTests : IDisposable
         settings.Set(EnterpriseServer.UrlKey, "http://127.0.0.1:9");
         var notes = new List<ServerNote?>();
         var local = false;
-        var run = Transcriber(server, [], notes, () => local).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None);
-        for (var i = 0; i < 100 && !notes.Any(n => n?.Waiting == true); i++) await Task.Delay(20);
+        var run = Transcriber(server, [], notes, () => local).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline);
+        await Eventually(() => { lock (notes) return notes.Any(n => n?.Waiting == true); }, 10);
         var waiting = notes.First(n => n?.Waiting == true)!;
         Assert.Contains("連不上", waiting.Text);
         local = true;
@@ -773,7 +790,7 @@ public sealed partial class EnterpriseTests : IDisposable
             RetryDelay = _ => TimeSpan.FromMilliseconds(50), AutoLocalAfter = TimeSpan.FromMilliseconds(400),
         };
         var error = await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
-            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None));
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         Assert.True(error.Automatic);
         Assert.True(DateTime.UtcNow - started >= TimeSpan.FromMilliseconds(400));
         Assert.Contains(notes, n => n?.Waiting == true && n.Text.Contains("伺服器出錯"));
@@ -782,7 +799,7 @@ public sealed partial class EnterpriseTests : IDisposable
         fake.ServerError = false;
         settings.Set(EnterpriseServer.UrlKey, "http://127.0.0.1:9");
         error = await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
-            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None));
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         Assert.True(error.Automatic);
         // 使用者自己按的不是 Automatic
         Assert.False(new ServerTranscriber.SwitchToLocalException().Automatic);
@@ -801,7 +818,7 @@ public sealed partial class EnterpriseTests : IDisposable
             RetryDelay = _ => TimeSpan.FromMilliseconds(50), AutoLocalAfter = TimeSpan.FromMilliseconds(200),
             PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
         };
-        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, CancellationToken.None);
+        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline);
         await Task.Delay(800);
         Assert.False(run.IsCompleted);
         lock (notes) Assert.Contains(notes, n => n?.Waiting == true && n.Text.Contains("伺服器忙"));
@@ -818,10 +835,10 @@ public sealed partial class EnterpriseTests : IDisposable
         settings.Set(EnterpriseServer.UrlKey, "http://127.0.0.1:9");
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
-        var db = new AppDatabase(paths.Database, paths.Backups);
+        using var db = new AppDatabase(paths.Database, paths.Backups);
         settings.Set(AppSettings.TranscriptionEngineKey, "server");
         settings.Set(AppSettings.ProviderKey, "none");
-        var models = new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>());
+        var models = new ModelStore(paths.Models, http, OfflineModels());
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
         var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
         {
@@ -835,7 +852,8 @@ public sealed partial class EnterpriseTests : IDisposable
         runner.Start();
         try
         {
-            for (var i = 0; i < 400 && (fallbacks.Count == 0 || db.LatestJob(id)?.Status is JobStatus.Queued or JobStatus.Running); i++) await Task.Delay(25);
+            await Eventually(() => { lock (fallbacks) return fallbacks.Count > 0; }, 15);
+            await Eventually(() => db.LatestJob(id)?.Status is not (JobStatus.Queued or JobStatus.Running), 15);
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal([id], fallbacks);
@@ -848,11 +866,11 @@ public sealed partial class EnterpriseTests : IDisposable
         var server = await SignedIn();
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
-        var db = new AppDatabase(paths.Database, paths.Backups);
+        using var db = new AppDatabase(paths.Database, paths.Backups);
         settings.Set(AppSettings.TranscriptionEngineKey, "server");
         settings.Set(AppSettings.ProviderKey, "none");
         // 這台電腦沒有任何模型：轉錄用企業伺服器時不用等下載（R50.7）
-        var models = new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>());
+        var models = new ModelStore(paths.Models, http, OfflineModels());
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
         var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
         {
@@ -866,17 +884,17 @@ public sealed partial class EnterpriseTests : IDisposable
         runner.Start();
         try
         {
-            for (var i = 0; i < 400 && db.Segments(id).Count == 0; i++) await Task.Delay(25);
+            await Eventually(() => db.Segments(id).Count > 0, 15);
+            // 逐字稿存好之後：伺服器上那份刪掉
+            await Eventually(() => fake.JobStatus == "none", 10);
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal(["大家好", "開始開會"], db.Segments(id).Select(s => s.Text));
         Assert.Equal([1, 2], db.Segments(id).Select(s => s.Speaker ?? 0));
         Assert.Equal("breeze", db.Meeting(id)!.TranscribedWith);
         Assert.Equal(2, db.Speakers(id).Count);
-        // 逐字稿存好之後：伺服器的工作 id 從 payload 清掉、伺服器上那份刪掉
+        // 伺服器的工作 id 從 payload 清掉
         Assert.DoesNotContain("remoteId", db.LastTranscribePayload(id) ?? "");
-        for (var i = 0; i < 200 && fake.JobStatus != "none"; i++) await Task.Delay(25);
-        Assert.Equal("none", fake.JobStatus);
         // 自己的詞在前、公司的接在後面，重複的去掉（R53.2）
         Assert.Equal(["自己的詞", "拾音"], JsonNode.Parse(fake.LastSettings!)!["glossary"]!.AsArray().Select(t => t!.GetValue<string>()));
     }
@@ -951,20 +969,20 @@ public sealed partial class EnterpriseTests : IDisposable
         var server = await SignedIn();
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
         var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
-        var json = await llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, CancellationToken.None);
+        var json = await llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, Deadline);
         Assert.Equal("""{"answer":"好"}""", json);
         Assert.Equal("Bearer " + fake.Access, fake.LastLlmAuth);
         // access token 被伺服器撤銷：換一次再送
         fake.LlmRejectsLeft = 1;
-        Assert.Equal("""{"answer":"好"}""", await llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, CancellationToken.None));
+        Assert.Equal("""{"answer":"好"}""", await llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, Deadline));
         // 一直被拒絕：登入失效，是設定問題（暫停自動整理）
         fake.LlmRejectsLeft = 5;
-        var failure = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, CancellationToken.None));
+        var failure = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, Deadline));
         Assert.True(failure.IsSetupProblem);
         // 沒登入
         var signedOut = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = Server() };
         await server.SignOut();
-        Assert.True((await Assert.ThrowsAsync<LLMException>(() => signedOut.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None))).IsSetupProblem);
+        Assert.True((await Assert.ThrowsAsync<LLMException>(() => signedOut.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline))).IsSetupProblem);
     }
 
     /// <summary>標準答案（M§36.7、E1）：送給伺服器的 settings、伺服器的結果換成段落跟 Mac 一樣（Mac 的說話者在本機辨識，所以比的時候 diarize 用 false）</summary>
@@ -1024,11 +1042,11 @@ public sealed partial class EnterpriseTests : IDisposable
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
         var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
         fake.LlmReply = (400, new JsonObject { ["error"] = new JsonObject { ["kind"] = "bad_request", ["message"] = "不是拾音的整理請求，企業伺服器不轉送" } });
-        var blocked = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        var blocked = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Equal("不是拾音的整理請求，企業伺服器不轉送", blocked.Message);
         // 轉送的模型回的錯誤（沒有 kind）：前綴說明是公司的伺服器轉回來的
         fake.LlmReply = (400, new JsonObject { ["error"] = new JsonObject { ["message"] = "model overloaded", ["type"] = "invalid_request_error" } });
-        var upstream = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, CancellationToken.None));
+        var upstream = await Assert.ThrowsAsync<LLMException>(() => llm.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline));
         Assert.Contains("HTTP 400", upstream.Message);
         Assert.Contains("model overloaded", upstream.Message);
         // 額度用完（429）是用量上限，暫停（429）一樣；只有訊息
@@ -1084,8 +1102,9 @@ public sealed partial class EnterpriseTests : IDisposable
         ServerUse.SetTranscription(settings, true);
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
-        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
-            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var runner = new JobRunner(db, settings, paths,
+            new ModelStore(paths.Models, http, OfflineModels()),
             new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
             { Enterprise = server };
         Assert.True(runner.UsesEnterprise);
@@ -1122,8 +1141,9 @@ public sealed partial class EnterpriseTests : IDisposable
         ServerUse.SetTranscription(settings, true);
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
-        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
-            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var runner = new JobRunner(db, settings, paths,
+            new ModelStore(paths.Models, http, OfflineModels()),
             new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
             { Enterprise = server };
         var job = new Job { Id = 7, Kind = JobKind.Transcribe };
@@ -1146,8 +1166,9 @@ public sealed partial class EnterpriseTests : IDisposable
         ServerUse.SetTranscription(settings, false);
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
-        var runner = new JobRunner(new AppDatabase(paths.Database, paths.Backups), settings, paths,
-            new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var runner = new JobRunner(db, settings, paths,
+            new ModelStore(paths.Models, http, OfflineModels()),
             new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
             { Enterprise = server };
         Assert.True(server.Transcribes);
@@ -1162,7 +1183,7 @@ public sealed partial class EnterpriseTests : IDisposable
         var (wav, bytes, sha) = Wav(2);
         var transcriber = new ServerTranscriber(server) { CollectOnly = true };
         await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
-            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "gone", CancellationToken.None));
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "gone", Deadline));
         Assert.Equal(0, fake.CreateCount);
     }
 
@@ -1170,14 +1191,13 @@ public sealed partial class EnterpriseTests : IDisposable
     [Fact]
     public async Task LostServerJobIsRecreatedAtMostTwice()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var server = await SignedIn();
         var (wav, bytes, sha) = Wav(2);
         // 不認得的狀態
         for (var i = 0; i < 10; i++) fake.StatusScript.Enqueue("archived");
         var remoteIds = new List<string?>();
         var failure = await Assert.ThrowsAsync<ServerTranscriber.FailedException>(() =>
-            Transcriber(server, remoteIds, []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token));
+            Transcriber(server, remoteIds, []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         Assert.Equal("企業伺服器一直沒有留住這場的轉錄工作", failure.Message);
         Assert.Equal(1 + ServerTranscriber.MaxRecreations, fake.CreateCount);
         Assert.Null(remoteIds[^1]);
@@ -1186,14 +1206,14 @@ public sealed partial class EnterpriseTests : IDisposable
         fake.CreateCount = 0;
         fake.JobGone = true;
         await Assert.ThrowsAsync<ServerTranscriber.FailedException>(() =>
-            Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token));
+            Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         Assert.Equal(1 + ServerTranscriber.MaxRecreations, fake.CreateCount);
         // 只去拿的（R50.9）：不重建，改在這台電腦轉
         fake.JobGone = false;
         fake.CreateCount = 0;
         fake.JobStatus = "archived";
         await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
-            new ServerTranscriber(server) { CollectOnly = true }.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", timeout.Token));
+            new ServerTranscriber(server) { CollectOnly = true }.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", Deadline));
         Assert.Equal(0, fake.CreateCount);
     }
 
@@ -1201,11 +1221,10 @@ public sealed partial class EnterpriseTests : IDisposable
     [Fact]
     public async Task LostServerJobCountResetsOnceTheServerKeepsIt()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var server = await SignedIn();
         var (wav, bytes, sha) = Wav(2);
         foreach (var status in new[] { "expired", "cancelled", "queued", "expired", "cancelled" }) fake.StatusScript.Enqueue(status);
-        var result = await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token);
+        var result = await Transcriber(server, [], []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline);
         Assert.NotNull(result);
         Assert.Equal(5, fake.CreateCount);
         Assert.Equal(File.ReadAllBytes(wav), fake.Received);
@@ -1215,7 +1234,6 @@ public sealed partial class EnterpriseTests : IDisposable
     [Fact]
     public async Task SigningOutWhileWaitingSwitchesToThisComputer()
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var server = await SignedIn();
         var (wav, bytes, sha) = Wav(2);
         fake.Busy = true;
@@ -1228,9 +1246,8 @@ public sealed partial class EnterpriseTests : IDisposable
             OnServer = note => { lock (notes) notes.Add(note); },
             RetryDelay = _ => TimeSpan.FromSeconds(20),
         };
-        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", timeout.Token);
-        for (var i = 0; i < 250 && !Waiting(); i++) await Task.Delay(20);
-        Assert.True(Waiting());
+        var run = transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), "job1", Deadline);
+        await Eventually(Waiting, 10);
         var started = DateTime.UtcNow;
         await server.SignOut();
         Assert.True(server.IsSignedOut);
@@ -1242,7 +1259,7 @@ public sealed partial class EnterpriseTests : IDisposable
         int before;
         lock (fake.Requests) before = fake.Requests.Count;
         await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
-            new ServerTranscriber(Server()).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, timeout.Token));
+            new ServerTranscriber(Server()).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
         lock (fake.Requests) Assert.Equal(before, fake.Requests.Count);
 
         bool Waiting() { lock (notes) return notes.Any(n => n?.Waiting == true); }
@@ -1270,7 +1287,7 @@ public sealed partial class EnterpriseTests : IDisposable
     {
         settings.Set(AppSettings.TranscriptionEngineKey, "server");
         settings.Set(AppSettings.ProviderKey, "none");
-        return new JobRunner(db, settings, paths, new ModelStore(paths.Models, http, new Dictionary<ModelStore.Model, ModelStore.ModelInfo>()),
+        return new JobRunner(db, settings, paths, new ModelStore(paths.Models, http, OfflineModels()),
             new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
         {
             IdleDelay = TimeSpan.FromMilliseconds(100), Enterprise = server,
@@ -1297,8 +1314,8 @@ public sealed partial class EnterpriseTests : IDisposable
         runner.Start();
         try
         {
-            for (var i = 0; i < 400 && db.Segments(id).Count == 0; i++) await Task.Delay(25);
-            for (var i = 0; i < 200 && fake.JobStatus != "none"; i++) await Task.Delay(25);
+            await Eventually(() => db.Segments(id).Count > 0, 15);
+            await Eventually(() => fake.JobStatus == "none", 10);
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal(["大家好", "開始開會"], db.Segments(id).Select(s => s.Text));
@@ -1325,7 +1342,7 @@ public sealed partial class EnterpriseTests : IDisposable
         runner.Start();
         try
         {
-            for (var i = 0; i < 400 && !Requested("DELETE /api/v1/transcriptions/job1"); i++) await Task.Delay(25);
+            await Eventually(() => Requested("DELETE /api/v1/transcriptions/job1"), 15);
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.True(Requested("GET /api/v1/transcriptions/job1/result"));
@@ -1365,13 +1382,13 @@ public sealed partial class EnterpriseTests : IDisposable
     {
         var server = await SignedIn();
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
-        var models = await llm.EnterpriseModels(CancellationToken.None);
+        var models = await llm.EnterpriseModels(Deadline);
         Assert.NotNull(models);
         Assert.Equal(["機房的 Gemma 3", "Claude"], models!.Select(m => m.Name));
         Assert.Equal("gemma-3-27b", models.Single(m => m.IsDefault).Id);
-        Assert.Equal(["gemma-3-27b", "claude-sonnet-5-5"], await llm.ListModels(LLMProvider.Enterprise, CancellationToken.None));
+        Assert.Equal(["gemma-3-27b", "claude-sonnet-5-5"], await llm.ListModels(LLMProvider.Enterprise, Deadline));
         Assert.Equal("公司", LLMProvider.Enterprise.Label());
         await server.SignOut();
-        Assert.Null(await llm.EnterpriseModels(CancellationToken.None));
+        Assert.Null(await llm.EnterpriseModels(Deadline));
     }
 }

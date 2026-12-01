@@ -286,7 +286,7 @@ public sealed class ServicesTests : IDisposable
     [Fact]
     public void PathsRequireHomeOutsideWindows()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) Assert.Skip("Windows 上沒有 SHIYIN_HOME 時用 %LOCALAPPDATA%，這條規則只管其他系統");
         var saved = Environment.GetEnvironmentVariable("SHIYIN_HOME");
         try
         {
@@ -334,13 +334,9 @@ public sealed class ServicesTests : IDisposable
 
     static async Task<ModelStore.State> WaitFor(ModelStore store, ModelStore.Model model, Func<ModelStore.State, bool> done, int seconds = 20)
     {
-        for (var i = 0; i < seconds * 20; i++)
-        {
-            var s = store.StateOf(model);
-            if (done(s)) return s;
-            await Task.Delay(50);
-        }
-        return store.StateOf(model);
+        var state = store.StateOf(model);
+        await Eventually(() => done(state = store.StateOf(model)), seconds);
+        return state;
     }
 
     [Fact]
@@ -350,11 +346,11 @@ public sealed class ServicesTests : IDisposable
         var b = Bytes(5_000, 2);
         var ranges = new List<string>();
         Serve(new() { ["/a.bin"] = new(a, DelayPerChunkMs: 5), ["/b.txt"] = new(b) }, ranges);
-        var catalog = new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        var catalog = OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
         {
             [ModelStore.Model.FastRecognition] = new("fast", [new("sensevoice/a.bin", server.Url + "/a.bin", a.Length, Sha(a)),
                                                               new("sensevoice/b.txt", server.Url + "/b.txt", b.Length, Sha(b))]),
-        };
+        });
         var store = new ModelStore(paths.Models, http, catalog);
         var installed = new TaskCompletionSource();
         store.Installed += _ => installed.TrySetResult();
@@ -383,12 +379,12 @@ public sealed class ServicesTests : IDisposable
     {
         var a = Bytes(10_000, 3);
         Serve(new() { ["/bad.bin"] = new(a), ["/missing.bin"] = new(a, Status: 404), ["/norange.bin"] = new(a, SupportsRange: false) });
-        var catalog = new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        var catalog = OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
         {
             [ModelStore.Model.Breeze] = new("bad", [new("bad.bin", server.Url + "/bad.bin", a.Length, new string('0', 64))]),
             [ModelStore.Model.Japanese] = new("missing", [new("missing.bin", server.Url + "/missing.bin", a.Length, Sha(a))]),
             [ModelStore.Model.LanguageDetection] = new("norange", [new("norange.bin", server.Url + "/norange.bin", a.Length, Sha(a))]),
-        };
+        });
         var store = new ModelStore(paths.Models, http, catalog);
         store.Start(ModelStore.Model.Breeze);
         var bad = await WaitFor(store, ModelStore.Model.Breeze, s => s is ModelStore.State.Failed or ModelStore.State.Installed);
@@ -434,12 +430,12 @@ public sealed class ServicesTests : IDisposable
         var broken = Zip(("Release/a.dll", a));
         Serve(new() { ["/pack.zip"] = new(zip), ["/broken.zip"] = new(broken) });
         ModelStore.ArchiveEntry[] entries = [new("Release/a.dll", "gpu/a.dll", a.Length), new("Release/b.dll", "gpu/b.dll", b.Length)];
-        var catalog = new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        var catalog = OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
         {
             [ModelStore.Model.GpuCuda] = new("gpu", [new("gpu/pack.zip", server.Url + "/pack.zip", zip.Length, Sha(zip), entries)], Folder: "gpu"),
             [ModelStore.Model.Japanese] = new("broken", [new("broken/pack.zip", server.Url + "/broken.zip", broken.Length, Sha(broken),
                 [new("Release/a.dll", "broken/a.dll", a.Length), new("Release/b.dll", "broken/b.dll", b.Length)])], Folder: "broken"),
-        };
+        });
         var store = new ModelStore(paths.Models, http, catalog);
         store.Start(ModelStore.Model.GpuCuda);
         var state = await WaitFor(store, ModelStore.Model.GpuCuda, s => s is ModelStore.State.Installed or ModelStore.State.Failed);
@@ -472,11 +468,11 @@ public sealed class ServicesTests : IDisposable
         var a = Bytes(1_000, 8);
         var zip = Zip(("Release/whisper.dll", a));
         Serve(new() { ["/pack.zip"] = new(zip) });
-        var catalog = new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        var catalog = OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
         {
             [ModelStore.Model.GpuCuda] = new("gpu", [new("gpu/pack.zip", server.Url + "/pack.zip", zip.Length, Sha(zip),
                 [new ModelStore.ArchiveEntry("Release/whisper.dll", "gpu/whisper.dll", a.Length)])], Folder: "gpu"),
-        };
+        });
         var app = Path.Combine(home.Path, "app");
         Directory.CreateDirectory(app);
         File.WriteAllBytes(Path.Combine(app, "shiyin_whisper.dll"), [1, 2, 3]);
@@ -496,7 +492,7 @@ public sealed class ServicesTests : IDisposable
             Assert.True(settings.GpuPackOffered);
             Assert.IsType<ModelStore.State.Installed>(await WaitFor(store, ModelStore.Model.GpuCuda, s => s is ModelStore.State.Installed or ModelStore.State.Failed));
             var dir = Path.Combine(paths.Models, "gpu");
-            for (var i = 0; i < 100 && Whisper.WhisperEngine.NativeDirectory != dir; i++) await Task.Delay(20);
+            await Eventually(() => Whisper.WhisperEngine.NativeDirectory == dir, 5);
             Assert.Equal(dir, Whisper.WhisperEngine.NativeDirectory);
             Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(dir, "shiyin_whisper.dll")));
             Assert.Equal([4], File.ReadAllBytes(Path.Combine(dir, "msvcp140.dll")));
@@ -575,13 +571,13 @@ public sealed class ServicesTests : IDisposable
         var whisperZip = Zip(("whisper.dll", a));
         var llamaZip = Zip(("llama-server.exe", b));
         Serve(new() { ["/vulkan.zip"] = new(whisperZip), ["/llama.zip"] = new(llamaZip) });
-        var catalog = new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        var catalog = OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
         {
             [ModelStore.Model.GpuVulkan] = new("vulkan", [new("gpu-vulkan/pack.zip", server.Url + "/vulkan.zip", whisperZip.Length, Sha(whisperZip),
                 [new ModelStore.ArchiveEntry("whisper.dll", "gpu-vulkan/whisper.dll", a.Length)])], Folder: "gpu-vulkan"),
             [ModelStore.Model.QwenVulkan] = new("qwen vulkan", [new("qwen-runtime-vulkan/llama.zip", server.Url + "/llama.zip", llamaZip.Length, Sha(llamaZip),
                 [new ModelStore.ArchiveEntry("llama-server.exe", "qwen-runtime-vulkan/llama-server.exe", b.Length)])], Folder: "qwen-runtime-vulkan"),
-        };
+        });
         var app = Path.Combine(home.Path, "app");
         Directory.CreateDirectory(app);
         File.WriteAllBytes(Path.Combine(app, "shiyin_whisper.dll"), [1, 2, 3]);
@@ -596,7 +592,7 @@ public sealed class ServicesTests : IDisposable
             Assert.True(settings.GpuVulkanOffered);
             Assert.IsType<ModelStore.State.Installed>(await WaitFor(store, ModelStore.Model.GpuVulkan, s => s is ModelStore.State.Installed or ModelStore.State.Failed));
             var dir = Path.Combine(paths.Models, "gpu-vulkan");
-            for (var i = 0; i < 100 && Whisper.WhisperEngine.NativeDirectory != dir; i++) await Task.Delay(20);
+            await Eventually(() => Whisper.WhisperEngine.NativeDirectory == dir, 5);
             Assert.Equal(dir, Whisper.WhisperEngine.NativeDirectory);
             Assert.False(Whisper.WhisperEngine.UseGpu);
             Assert.Null(gpu.CheckState);
@@ -651,7 +647,7 @@ public sealed class ServicesTests : IDisposable
             Whisper.WhisperEngine.UseGpu = true;
             store.Start(ModelStore.Model.GpuVulkan);
             Assert.IsType<ModelStore.State.Installed>(await WaitFor(store, ModelStore.Model.GpuVulkan, s => s is ModelStore.State.Installed or ModelStore.State.Failed));
-            for (var i = 0; i < 100 && Whisper.WhisperEngine.NativeDirectory != dir; i++) await Task.Delay(20);
+            await Eventually(() => Whisper.WhisperEngine.NativeDirectory == dir, 5);
             Assert.Equal(dir, Whisper.WhisperEngine.NativeDirectory);
             Assert.Null(gpu.CheckState);
             Assert.False(Whisper.WhisperEngine.UseGpu);
@@ -789,13 +785,13 @@ public sealed class ServicesTests : IDisposable
         var whisperZip = Zip(("whisper.dll", a));
         var llamaZip = Zip(("llama-server.exe", b));
         Serve(new() { ["/vulkan.zip"] = new(whisperZip), ["/llama.zip"] = new(llamaZip) });
-        var catalog = new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        var catalog = OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
         {
             [ModelStore.Model.GpuVulkan] = new("vulkan", [new("gpu-vulkan/pack.zip", server.Url + "/vulkan.zip", whisperZip.Length, Sha(whisperZip),
                 [new ModelStore.ArchiveEntry("whisper.dll", "gpu-vulkan/whisper.dll", a.Length)])], Folder: "gpu-vulkan"),
             [ModelStore.Model.QwenVulkan] = new("qwen vulkan", [new("qwen-runtime-vulkan/llama.zip", server.Url + "/llama.zip", llamaZip.Length, Sha(llamaZip),
                 [new ModelStore.ArchiveEntry("llama-server.exe", "qwen-runtime-vulkan/llama-server.exe", b.Length)])], Folder: "qwen-runtime-vulkan"),
-        };
+        });
         var app = Path.Combine(home.Path, "app");
         Directory.CreateDirectory(app);
         File.WriteAllBytes(Path.Combine(app, "shiyin_whisper.dll"), [1, 2, 3]);
@@ -810,7 +806,7 @@ public sealed class ServicesTests : IDisposable
             Assert.False(settings.GpuPackOffered);
             Assert.IsType<ModelStore.State.Installed>(await WaitFor(store, ModelStore.Model.GpuVulkan, s => s is ModelStore.State.Installed or ModelStore.State.Failed));
             var dir = Path.Combine(paths.Models, "gpu-vulkan");
-            for (var i = 0; i < 100 && Whisper.WhisperEngine.NativeDirectory != dir; i++) await Task.Delay(20);
+            await Eventually(() => Whisper.WhisperEngine.NativeDirectory == dir, 5);
             Assert.Equal(dir, Whisper.WhisperEngine.NativeDirectory);
             Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(dir, "shiyin_whisper.dll")));
             Assert.IsType<ModelStore.State.Missing>(store.StateOf(ModelStore.Model.GpuCuda));
@@ -1285,7 +1281,7 @@ public sealed class ServicesTests : IDisposable
     (JobRunner Runner, FakeEngines Engines, ModelStore Models) Runner(AppSettings settings, UsageStats? usage = null)
     {
         // 模型都「裝好了」：放跟目錄裡大小一樣的空檔案
-        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", "http://unused", 1, "")]));
+        var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
@@ -1298,12 +1294,6 @@ public sealed class ServicesTests : IDisposable
         return (runner, engines, models);
     }
 
-    static async Task Until(Func<bool> condition, int seconds = 20)
-    {
-        for (var i = 0; i < seconds * 20 && !condition(); i++) await Task.Delay(50);
-        Assert.True(condition());
-    }
-
     [Fact]
     public async Task TranscriptionFailureKindReachesProblemReport()
     {
@@ -1314,7 +1304,7 @@ public sealed class ServicesTests : IDisposable
         WriteWav(source, 1, 9);
         var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
         runner.Start();
-        try { await Until(() => db.LatestJob(id) is { Kind: JobKind.Transcribe, Status: JobStatus.Failed }); }
+        try { await Eventually(() => db.LatestJob(id) is { Kind: JobKind.Transcribe, Status: JobStatus.Failed }); }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal("WhisperError.loadFailed", db.LatestJob(id)!.ErrorKind);
         var report = ProblemReport.Text(db, settings, new ProblemReport.Environment("4.2.1", "4.2.1", "Windows", "CPU", 16L << 30, "MX330", "CUDA0"));
@@ -1339,7 +1329,7 @@ public sealed class ServicesTests : IDisposable
         runner.Start();
         try
         {
-            await Until(() => db.Meeting(id)?.Notes is not null && db.Corrections(id).Count > 0
+            await Eventually(() => db.Meeting(id)?.Notes is not null && db.Corrections(id).Count > 0
                               && db.Speakers(id).Any(s => s.SuggestedName == "小華") && db.Meeting(id)!.AudioFile.EndsWith(".m4a")
                               && db.ActiveJobs().Count == 0);
         }
@@ -1377,7 +1367,7 @@ public sealed class ServicesTests : IDisposable
         runner.Start();
         try
         {
-            await Until(() => db.LatestJob(meeting.Id!.Value)?.Status == JobStatus.Done);
+            await Eventually(() => db.LatestJob(meeting.Id!.Value)?.Status == JobStatus.Done);
             Assert.Equal("system", db.Meeting(meeting.Id!.Value)!.TranscribedWith);
             Assert.Contains("fast en", engines.Calls);
             Assert.IsNotType<ModelStore.State.Missing>(models.StateOf(ModelStore.Model.Breeze));
@@ -1398,7 +1388,7 @@ public sealed class ServicesTests : IDisposable
         runner.Start();
         try
         {
-            await Until(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
+            await Eventually(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
             Assert.Equal([1, 1, 2], db.Segments(id).Select(s => s.Speaker ?? 0));
             // 使用者把第一句改成說話者 2；重新辨識時前兩句的聲音都比較像說話者 2
             db.ReassignSegments(id, [db.Segments(id)[0].Id!.Value], 2, "x");
@@ -1431,7 +1421,7 @@ public sealed class ServicesTests : IDisposable
         runner.Start();
         try
         {
-            await Until(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
+            await Eventually(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
             db.RenameSpeaker(id, 1, "Alice");
             db.LearnVoiceprint(id, 1, "Alice", learn: false);
             db.RenameSpeaker(id, 2, "Bob");
@@ -1552,7 +1542,7 @@ public sealed class ServicesTests : IDisposable
         var finished = new List<JobKind>();
         runner.Finished += (job, _) => { lock (finished) finished.Add(job.Kind); };
         runner.Start();
-        try { await Until(() => db.LastJob(id, JobKind.Clean)?.Status is JobStatus.Done or JobStatus.Failed); }
+        try { await Eventually(() => db.LastJob(id, JobKind.Clean)?.Status is JobStatus.Done or JobStatus.Failed); }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal(JobStatus.Done, db.LastJob(id, JobKind.Clean)!.Status);
         Assert.Equal(2, prompts.Count);
@@ -1601,7 +1591,7 @@ public sealed class ServicesTests : IDisposable
         db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 1, Text = "嗯，好" }], 1, 0);
         db.Enqueue(id, JobKind.Clean);
         runner.Start();
-        try { await Until(() => db.LastJob(id, JobKind.Clean)?.Status is JobStatus.Done or JobStatus.Failed); }
+        try { await Eventually(() => db.LastJob(id, JobKind.Clean)?.Status is JobStatus.Done or JobStatus.Failed); }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal(JobStatus.Failed, db.LastJob(id, JobKind.Clean)!.Status);
         var detail = MeetingDetail.Load(db, id)!;
@@ -1707,7 +1697,7 @@ public sealed class ServicesTests : IDisposable
         runner.Start();
         try
         {
-            await Until(() => db.LatestJob(id)?.Status is JobStatus.Done or JobStatus.Failed);
+            await Eventually(() => db.LatestJob(id)?.Status is JobStatus.Done or JobStatus.Failed);
             Assert.Equal(JobStatus.Done, db.LatestJob(id)!.Status);
             var prompt = Assert.Single(prompts);
             Assert.Contains("要產生的段落：\n", prompt);
@@ -1723,7 +1713,7 @@ public sealed class ServicesTests : IDisposable
             var versions = db.VersionCount(id);
             db.Enqueue(id, JobKind.Summarize, JobRunner.Encode(new SummarizePayload(Review: true)));
             runner.Wake();
-            await Until(() => found.Count == 2);
+            await Eventually(() => found.Count == 2);
             Assert.Equal((id, 0), found[1]);
             Assert.Equal(versions, db.VersionCount(id));
         }
@@ -1779,7 +1769,7 @@ public sealed class ServicesTests : IDisposable
         var finished = new List<JobKind>();
         runner.Finished += (job, _) => { lock (finished) finished.Add(job.Kind); };
         runner.Start();
-        try { await Until(() => db.LatestJob(id)?.Status is JobStatus.Done or JobStatus.Failed); }
+        try { await Eventually(() => db.LatestJob(id)?.Status is JobStatus.Done or JobStatus.Failed); }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal(JobStatus.Done, db.LatestJob(id)!.Status);
         var prompt = Assert.Single(prompts);
@@ -1833,7 +1823,7 @@ public sealed class ServicesTests : IDisposable
         var organized = new List<(long, long?)>();
         runner.Organized += (id, folder) => { lock (organized) organized.Add((id, folder)); };
         runner.Start();
-        try { await Until(() => db.LatestJob(current)?.Status is JobStatus.Done or JobStatus.Failed); }
+        try { await Eventually(() => db.LatestJob(current)?.Status is JobStatus.Done or JobStatus.Failed); }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         var prompt = Assert.Single(prompts);
         Assert.DoesNotContain("上次會議", prompt);
@@ -1873,11 +1863,11 @@ public sealed class ServicesTests : IDisposable
                 return Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
             }
             var first = Import("一.wav");
-            await Until(() => db.LatestJob(first) is { Kind: JobKind.Summarize, Status: JobStatus.Failed } && db.ActiveJobs().Count == 0);
+            await Eventually(() => db.LatestJob(first) is { Kind: JobKind.Summarize, Status: JobStatus.Failed } && db.ActiveJobs().Count == 0);
             Assert.Equal("LLMError.rejected", db.LatestJob(first)!.ErrorKind);
             Assert.Equal(SummarizerProblemKind.Paused, settings.SummarizerProblem?.Kind);
             var second = Import("二.wav");
-            await Until(() => db.Segments(second).Count == 3 && db.ActiveJobs().Count == 0);
+            await Eventually(() => db.Segments(second).Count == 3 && db.ActiveJobs().Count == 0);
             Assert.NotEqual(JobKind.Summarize, db.LatestJob(second)!.Kind);
             settings.NotifyKeysChanged();
             Assert.True(settings.SummarizerReady);
@@ -1905,7 +1895,7 @@ public sealed class ServicesTests : IDisposable
         runner.Start();
         try
         {
-            await Until(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
+            await Eventually(() => db.Segments(id).Count == 3 && db.ActiveJobs().Count == 0);
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.DoesNotContain(finished, f => f.Kind is JobKind.Summarize or JobKind.Correct or JobKind.NameSpeakers);

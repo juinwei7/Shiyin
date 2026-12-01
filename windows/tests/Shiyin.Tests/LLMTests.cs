@@ -93,11 +93,15 @@ public sealed class LLMTests : IDisposable
 
     readonly FakeServer server = new();
     readonly HttpClient http = new();
+    /// <summary>每個測試 30 秒：送給假伺服器的請求都帶這個，假伺服器沒回應時是這個測試失敗，不是卡到整理工具自己的逾時（幾分鐘）</summary>
+    readonly CancellationTokenSource deadline = new(TimeSpan.FromSeconds(30));
+    CancellationToken Deadline => deadline.Token;
 
     public void Dispose()
     {
         server.Dispose();
         http.Dispose();
+        deadline.Dispose();
     }
 
     LLMClient Client(Dictionary<string, string>? keys = null)
@@ -133,7 +137,7 @@ public sealed class LLMTests : IDisposable
         foreach (var provider in new[] { LLMProvider.Anthropic, LLMProvider.OpenAI, LLMProvider.Gemini, LLMProvider.OpenAICompatible })
         {
             var model = provider == LLMProvider.OpenAICompatible ? "llama" : "";
-            var notes = await client.Generate(provider, model, "SYSTEM", "PROMPT", CancellationToken.None);
+            var notes = await client.Generate(provider, model, "SYSTEM", "PROMPT", Deadline);
             Assert.Equal("t", notes.Title);
         }
         var requests = server.Requests.ToList();
@@ -202,19 +206,19 @@ public sealed class LLMTests : IDisposable
             {
                 case "/v1/messages":
                     await client.Generate(LLMProvider.Anthropic, body["model"]!.GetValue<string>(), body["system"]!.GetValue<string>(),
-                        body["messages"]![0]!["content"]!.GetValue<string>(), CancellationToken.None);
+                        body["messages"]![0]!["content"]!.GetValue<string>(), Deadline);
                     break;
                 case "/v1/responses":
                     await client.Generate(LLMProvider.OpenAI, body["model"]!.GetValue<string>(), body["instructions"]!.GetValue<string>(),
-                        body["input"]!.GetValue<string>(), CancellationToken.None);
+                        body["input"]!.GetValue<string>(), Deadline);
                     break;
                 case "/v1beta/interactions":
                     await client.Generate(LLMProvider.Gemini, body["model"]!.GetValue<string>(), body["system_instruction"]!.GetValue<string>(),
-                        body["input"]!.GetValue<string>(), CancellationToken.None);
+                        body["input"]!.GetValue<string>(), Deadline);
                     break;
                 default:
                     await client.Generate(LLMProvider.OpenAICompatible, body["model"]!.GetValue<string>(), body["messages"]![0]!["content"]!.GetValue<string>(),
-                        body["messages"]![1]!["content"]!.GetValue<string>(), CancellationToken.None);
+                        body["messages"]![1]!["content"]!.GetValue<string>(), Deadline);
                     break;
             }
             var sent = server.Requests.ToList()[before];
@@ -236,7 +240,7 @@ public sealed class LLMTests : IDisposable
         server.Respond = c => (c.Body?["response_format"]?["type"]?.GetValue<string>() == "json_schema"
             ? (400, """{"error":{"message":"response_format json_schema is not supported"}}""", null)
             : (200, Reply(c), null));
-        var json = await Client().GenerateJson(LLMProvider.OpenAICompatible, "m", "SYS", "P", SpeakerNaming.Format, CancellationToken.None);
+        var json = await Client().GenerateJson(LLMProvider.OpenAICompatible, "m", "SYS", "P", SpeakerNaming.Format, Deadline);
         Assert.Equal(NotesJson, json);
         var second = server.Requests.Last();
         Assert.Equal("json_object", second.Body!["response_format"]!["type"]!.GetValue<string>());
@@ -253,12 +257,12 @@ public sealed class LLMTests : IDisposable
         {
             var calls = 0;
             server.Respond = c => Interlocked.Increment(ref calls) == 1 ? (503, "{}", new() { ["retry-after"] = "1" }) : (200, Reply(c), null);
-            await Client().Generate(LLMProvider.Anthropic, "", "S", "P", CancellationToken.None);
+            await Client().Generate(LLMProvider.Anthropic, "", "S", "P", Deadline);
             Assert.Equal(2, calls);
 
             calls = 0;
             server.Respond = _ => { Interlocked.Increment(ref calls); return (401, """{"error":{"message":"invalid x-api-key"}}""", null); };
-            var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", CancellationToken.None));
+            var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", Deadline));
             Assert.Equal(1, calls);
             Assert.Contains("HTTP 401", e.Message);
             Assert.Contains("（API key 錯誤或已失效）", e.Message);
@@ -266,7 +270,7 @@ public sealed class LLMTests : IDisposable
 
             calls = 0;
             server.Respond = _ => { Interlocked.Increment(ref calls); return (429, """{"error":{"message":"Your credit balance is too low"}}""", null); };
-            e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", CancellationToken.None));
+            e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", Deadline));
             Assert.Equal(1, calls);
             Assert.Contains("（帳戶沒有額度，要到服務的網站加值）", e.Message);
             Assert.Equal("LLMError.limited", e.LogSummary);   // 用量上限不是設定問題（M§34.4）
@@ -283,7 +287,7 @@ public sealed class LLMTests : IDisposable
         {
             var client = Client();
             client.BaseUrlOverrides[LLMProvider.OpenAI] = "http://127.0.0.1:1";
-            var e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.OpenAI, "", "S", "P", CancellationToken.None));
+            var e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.OpenAI, "", "S", "P", Deadline));
             Assert.StartsWith("連不到 OpenAI：", e.Message);
         }
         finally { ApiRequest.NetworkRetryDelay = TimeSpan.FromSeconds(5); }
@@ -303,15 +307,15 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task MissingKeyAndBadUrl()
     {
-        var e = await Assert.ThrowsAsync<LLMException>(() => Client([]).Generate(LLMProvider.Anthropic, "", "S", "P", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<LLMException>(() => Client([]).Generate(LLMProvider.Anthropic, "", "S", "P", Deadline));
         Assert.Equal(LLMErrorKind.MissingKey, e.Kind);
         var client = Client();
         client.CompatibleBaseUrl = () => "ftp://x";
-        e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.OpenAICompatible, "m", "S", "P", CancellationToken.None));
+        e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.OpenAICompatible, "m", "S", "P", Deadline));
         Assert.Contains("http://", e.Message);
-        e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Claude, "", "S", "P", CancellationToken.None));
+        e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Claude, "", "S", "P", Deadline));
         Assert.Equal(LLMErrorKind.NotInstalled, e.Kind);
-        e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.None, "", "S", "P", CancellationToken.None));
+        e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.None, "", "S", "P", Deadline));
         Assert.Contains("不整理", e.Message);
     }
 
@@ -320,11 +324,11 @@ public sealed class LLMTests : IDisposable
     public async Task GeminiErrorsAndStatus()
     {
         server.Respond = _ => (400, """[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}]""", null);
-        var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", Deadline));
         Assert.Contains("（API key 錯誤或已失效）", e.Message);
         Assert.Contains("API key not valid", e.Message);
         server.Respond = _ => (200, """{"status":"incomplete"}""", null);
-        e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", CancellationToken.None));
+        e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", Deadline));
         Assert.Contains("回應不完整", e.Message);
     }
 
@@ -335,11 +339,11 @@ public sealed class LLMTests : IDisposable
         foreach (var (status, key) in new[] { (404, "http404"), (400, "http400"), (413, "http413"), (418, "httpOther") })
         {
             server.Respond = _ => (status, """{"error":{"message":"model not found"}}""", null);
-            var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", CancellationToken.None));
+            var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", Deadline));
             Assert.Equal($"LLMError.failed.{key}", e.LogSummary);
         }
         server.Respond = _ => (200, """{"status":"incomplete"}""", null);
-        var incomplete = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", CancellationToken.None));
+        var incomplete = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", Deadline));
         Assert.Equal("LLMError.failed.incomplete", incomplete.LogSummary);
     }
 
@@ -347,7 +351,7 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task FailureCausesFromCli()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
         var dir = TempDirectory.Create();
         try
         {
@@ -368,7 +372,7 @@ public sealed class LLMTests : IDisposable
                 await File.WriteAllTextAsync(script, "#!/bin/sh\ncat > /dev/null\n" + body + "\n");
                 File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
                 var e = await Assert.ThrowsAsync<LLMException>(() =>
-                    new LLMClient(new MemoryKeys([]), new FixedTool(script), new ProcessRunner(), http).Generate(provider, "", "S", "P", CancellationToken.None));
+                    new LLMClient(new MemoryKeys([]), new FixedTool(script), new ProcessRunner(), http).Generate(provider, "", "S", "P", Deadline));
                 Assert.Equal($"LLMError.failed.{key}", e.LogSummary);
             }
         }
@@ -379,7 +383,7 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task ClaudeCliArgumentsAndStdin()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
         var dir = TempDirectory.Create();
         try
         {
@@ -390,7 +394,7 @@ public sealed class LLMTests : IDisposable
             File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var client = new LLMClient(new MemoryKeys([]), new FixedTool(script), new ProcessRunner(), http);
             var system = "系統 \"提示\" $HOME `x` & | ;" + new string('長', 12000);
-            var notes = await client.Generate(LLMProvider.Claude, "opus", system, "使用者提示", CancellationToken.None);
+            var notes = await client.Generate(LLMProvider.Claude, "opus", system, "使用者提示", Deadline);
             Assert.Equal("t", notes.Title);
             var args = (await File.ReadAllTextAsync(log)).Split('\n');
             Assert.Equal(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt"], args[..8]);
@@ -407,7 +411,7 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task CliLimitsSayWhatToDo()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
         var dir = TempDirectory.Create();
         try
         {
@@ -423,7 +427,7 @@ public sealed class LLMTests : IDisposable
                 File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
             var e = await Assert.ThrowsAsync<LLMException>(() =>
-                new LLMClient(new MemoryKeys([]), new FixedTool(claude), new ProcessRunner(), http).Generate(LLMProvider.Claude, "", "S", "P", CancellationToken.None));
+                new LLMClient(new MemoryKeys([]), new FixedTool(claude), new ProcessRunner(), http).Generate(LLMProvider.Claude, "", "S", "P", Deadline));
             Assert.Equal(LLMErrorKind.Limited, e.Kind);
             Assert.Equal("LLMError.limited", e.LogSummary);
             Assert.Equal("Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。\n"
@@ -431,7 +435,7 @@ public sealed class LLMTests : IDisposable
             Assert.False(LLMException.IsLoginMessage(e.Message));
 
             e = await Assert.ThrowsAsync<LLMException>(() =>
-                new LLMClient(new MemoryKeys([]), new FixedTool(codex), new ProcessRunner(), http).Generate(LLMProvider.Codex, "", "S", "P", CancellationToken.None));
+                new LLMClient(new MemoryKeys([]), new FixedTool(codex), new ProcessRunner(), http).Generate(LLMProvider.Codex, "", "S", "P", Deadline));
             Assert.Equal(LLMErrorKind.Limited, e.Kind);
             Assert.Equal("Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。\n"
                 + "Codex 的訊息：ERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again in 4 days 2 hours.", e.Message);
@@ -547,7 +551,7 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task AgyCliRunsLikeTheMac()
     {
-        if (OperatingSystem.IsWindows()) return;
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
         var dir = TempDirectory.Create();
         try
         {
@@ -570,7 +574,7 @@ public sealed class LLMTests : IDisposable
 
             var ok = await Agy("echo '{\"event\":\"assistant\",\"text\":\"…\"}'\n"
                 + "echo '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"conversation_id\":\"" + id + "\",\"structured_output\":" + NotesJson + "}}'");
-            var notes = await ok.Generate(LLMProvider.Antigravity, "gemini-3.8-flash-high", "系統", "逐字稿", CancellationToken.None);
+            var notes = await ok.Generate(LLMProvider.Antigravity, "gemini-3.8-flash-high", "系統", "逐字稿", Deadline);
             Assert.Equal("t", notes.Title);
             var args = (await File.ReadAllTextAsync(log)).TrimEnd('\n').Split('\n');
             Assert.Equal(["--input-format", "stream-json", "--output-format", "stream-json", "--json-schema"], args[..5]);
@@ -607,7 +611,7 @@ public sealed class LLMTests : IDisposable
             foreach (var (body, kind, summary, message) in cases)
             {
                 var client = await Agy(body);
-                var e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.Antigravity, "", "S", "P", CancellationToken.None));
+                var e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.Antigravity, "", "S", "P", Deadline));
                 Assert.Equal((kind, summary, message), (e.Kind, e.LogSummary, e.Message));
             }
 
@@ -622,10 +626,10 @@ public sealed class LLMTests : IDisposable
 
             // 模型清單：agy models；沒登入（結束代碼 1）是空的
             var models = await Agy("printf 'gemini-4-hydrogen-high\\tGemini 4 Hydrogen High\\nclaude-sonnet-4-6\\tClaude Sonnet 4.6\\n'");
-            Assert.Equal(["gemini-4-hydrogen-high", "claude-sonnet-4-6"], await models.ListModels(LLMProvider.Antigravity, CancellationToken.None));
+            Assert.Equal(["gemini-4-hydrogen-high", "claude-sonnet-4-6"], await models.ListModels(LLMProvider.Antigravity, Deadline));
             Assert.Equal("models", (await File.ReadAllTextAsync(log)).TrimEnd('\n').Split('\n')[^1]);
             var signedOut = await Agy("echo 'Please sign in to view available models' >&2\nexit 1");
-            Assert.Empty(await signedOut.ListModels(LLMProvider.Antigravity, CancellationToken.None));
+            Assert.Empty(await signedOut.ListModels(LLMProvider.Antigravity, Deadline));
         }
         finally { TempDirectory.Delete(dir); }
     }
@@ -634,10 +638,10 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task AgyNotInstalled()
     {
-        var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Antigravity, "", "S", "P", CancellationToken.None));
+        var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Antigravity, "", "S", "P", Deadline));
         Assert.Equal(("LLMError.notInstalled(agy)", "這台電腦找不到 agy。沒有在用 Antigravity 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」"),
             (e.LogSummary, e.Message));
-        Assert.Empty(await Client().ListModels(LLMProvider.Antigravity, CancellationToken.None));
+        Assert.Empty(await Client().ListModels(LLMProvider.Antigravity, Deadline));
     }
 
     static string MeetingNotesSchema => Model.MeetingNotes.JsonSchema;
