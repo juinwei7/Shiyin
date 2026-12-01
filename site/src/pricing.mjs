@@ -4,6 +4,9 @@
 // 拾音雲端（cloud）：Paddle 的審核要網站上有價格（2026-12-01 使用者同意先放、標即將推出；登入、結帳頁照舊關著）。
 // 價格、額度要跟拾音雲端的方案表（雲端的 0001、0004、0005 migration，後台的方案頁）一樣，改了兩邊一起改。
 
+// 雲端紀錄的那一列要伺服器開放才放（docs/website.md §21）
+const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
+
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
 export const pricingUpdated = '2026-12-01';
 
@@ -78,6 +81,7 @@ export const pricing = {
         ['一場最長', '30 分鐘', '2 小時', '4 小時'],
         ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
         ['分享', '1 GB、最長 7 天、連結要設密碼', '10 GB、最長 30 天、可以公開連結', '50 GB、不限期限、可以公開連結'],
+        ...(RECORDS ? [['雲端紀錄（各台裝置同步、網頁上看）', '沒有', '10 GB', '50 GB']] : []),
         ['同時登入的電腦', '2 台', '5 台', '10 台'],
       ],
       note: '價格含稅，以新台幣計價，付款由 Paddle 處理。隨時可以取消，用到這一期結束；第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
@@ -161,6 +165,7 @@ export const pricing = {
         ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
         ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
         ['Sharing', '1 GB, up to 7 days, password links', '10 GB, up to 30 days, public links', '50 GB, no time limit, public links'],
+        ...(RECORDS ? [['Cloud records (sync across devices, view on the web)', 'Not included', '10 GB', '50 GB']] : []),
         ['Signed-in computers', '2', '5', '10'],
       ],
       note: 'Prices are in New Taiwan dollars and include tax. Payments are handled by Paddle. Cancel any time and keep your plan until the end of the period; your first payment is fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
@@ -244,6 +249,7 @@ export const pricing = {
         ['1 回の会議の上限', '30 分', '2 時間', '4 時間'],
         ['クラウド要約', '毎月 10 回（小さいモデル）', '毎月 200 回（大きいモデル）', '回数無制限（大きいモデル）'],
         ['共有', '1 GB、最長 7 日、リンクはパスワード付き', '10 GB、最長 30 日、公開リンク可', '50 GB、期限なし、公開リンク可'],
+        ...(RECORDS ? [['クラウド記録（端末間で同期、ウェブで閲覧）', 'なし', '10 GB', '50 GB']] : []),
         ['同時にログインできるパソコン', '2 台', '5 台', '10 台'],
       ],
       note: '価格は新台湾ドルで税込み、お支払いは Paddle が処理します。いつでも解約でき、その期間の終わりまで使えます。初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',

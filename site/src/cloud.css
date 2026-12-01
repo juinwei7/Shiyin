@@ -35,7 +35,7 @@
 .cloud .btn.small { padding: 6px 12px; font-size: 13px; }
 .cloud .btn.wide { display: flex; width: 100%; }
 .cloud .link { border: 0; background: none; font: inherit; cursor: pointer; }
-.cloud input[type=email], .cloud input[type=password] { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
+.cloud input[type=email], .cloud input[type=password], .cloud input[type=search], .cloud select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
 .cloud input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cloud .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; line-height: 1.5; }
 .cloud .badge { display: inline-block; padding: 2px 10px; border-radius: 980px; background: var(--soft); color: var(--accent); font-size: 12px; font-weight: 600; vertical-align: middle; }
@@ -92,3 +92,17 @@
   .fields { grid-template-columns: 1fr; gap: 4px; }
   .fields dd { margin-bottom: 8px; }
 }
+
+/* 雲端紀錄：搜尋和資料夾一列、照日期分組的列表、搜尋到的句子 */
+.records-filter { display: grid; grid-template-columns: 1fr minmax(140px, 220px); gap: 10px; margin: 12px 0 8px; }
+.record-day h2 { margin: 22px 0 6px; color: var(--muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.items.records li { display: block; padding: 12px 0; }
+.items.records li:first-child { padding-top: 6px; }
+.record-title { color: var(--text); font-size: 16px; font-weight: 600; text-decoration: none; word-break: break-word; }
+.record-title:hover { color: var(--accent); }
+.items .main a.match { display: grid; grid-template-columns: 56px 1fr; gap: 10px; margin-top: 2px; padding: 8px 12px; border-radius: 8px; background: var(--soft); text-decoration: none; }
+.items .main a.match .time { color: var(--accent); font-variant-numeric: tabular-nums; }
+.items .main a.match .said { color: var(--text); }
+.items .main a.match b { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+.transcript li.hit { margin: 0 -10px; padding: 8px 10px; border-radius: 8px; background: var(--soft); }
+@media (max-width: 560px) { .records-filter { grid-template-columns: 1fr; } }
