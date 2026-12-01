@@ -3,7 +3,10 @@
 // 這裡的 HTML 是自己寫的，會原樣輸出（同 content.mjs）；信箱、圖裡的字經過 escape。
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const enterpriseUpdated = '2026-11-30';
+export const enterpriseUpdated = '2026-12-01';
+
+// 雲端紀錄（R144）要伺服器開放才看得到：SHIYIN_CLOUD_RECORDS=1 才把那一段、那一題放進頁面（docs/website.md §21）
+const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 export const enterprise = {
   zh: {
@@ -60,6 +63,23 @@ export const enterprise = {
         more: '了解企業伺服器的細節',
       },
       {
+        id: 'policy',
+        h2: '公司的規定，每台電腦自動照做',
+        short: '錄音留幾天、匯出要不要浮水印，後台設一次就好。',
+        points: ['錄音、會議到期自動清掉，快到期先提醒', '匯出的 PDF、Word 加上公司的浮水印', '帳號頁顯示公司的標誌和這些規定'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
+      },
+      {
+        id: 'records',
+        unreleased: true,
+        h2: '換一台電腦，會議都還在',
+        short: '員工的會議加密存在公司的伺服器，其他電腦登入就同步，手機用瀏覽器看。',
+        points: ['每台電腦都能改，幾分鐘內同步', '手機、平板用網頁版看紀錄、聽錄音', '管理者只看得到幾場、多大，看不到內容'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
+      },
+      {
         id: 'apps',
         h2: '員工照常用拾音',
         short: 'Mac、Windows 的拾音登入就能用，操作跟平常一樣。',
@@ -81,8 +101,11 @@ export const enterprise = {
       items: [
         ['需要什麼樣的主機？', '一台 Linux 主機（x86_64，建議 Ubuntu 22.04 或 24.04），有 NVIDIA 顯示卡（驅動支援 CUDA 12.6 以上），裝好 Docker 和 NVIDIA Container Toolkit。磁碟要放模型（約 2.3 GB）和轉錄中的錄音（一小時約 115 MB，轉完就刪）。另外要一個員工電腦信任的 HTTPS 網址，由公司的反向代理轉到這台主機。'],
         ['沒有顯示卡可以嗎？', '可以啟動，改用 CPU 轉錄，但很慢，只適合先試試看。正式使用建議 NVIDIA 顯示卡；有好幾張時自動全部用上，也可以在後台指定只用哪幾張。'],
-        ['會議資料會送到拾音嗎？', '不會。伺服器裝在公司自己的主機，錄音、逐字稿、分享的會議都在那台主機上，拾音的開發者拿不到。會連到外面的只有公司自己設定的服務：下載模型（機房不能連外網時可以事先放進去）、Google 登入、寄信，和整理用的模型 API（機房自架的就不出公司）。'],
+        ['沒有顯示卡，可以把轉錄交給外部的服務嗎？', '可以。管理者在後台把轉錄改成送到機房自架的 OpenAI 相容服務、OpenAI 或 Google Gemini。這時錄音會離開這台主機，所以員工的拾音會在「設定 → 帳號」寫清楚錄音送到哪個服務、用哪個模型。'],
+        ['會議資料會送到拾音嗎？', '不會。伺服器裝在公司自己的主機，錄音、逐字稿、分享的會議都在那台主機上，拾音的開發者拿不到。會連到外面的只有公司自己設定的服務：下載模型（機房不能連外網時可以事先放進去）、Google 登入、寄信，和整理用的模型 API（機房自架的就不出公司）；管理者把轉錄交給外部的服務時，錄音也會送到那個服務。'],
         ['管理者看得到會議內容嗎？', '看不到。後台只記誰、什麼時候、錄音多長、用了多少 token，不記錄音、逐字稿、提示詞、會議名稱。分享的會議加密存放，後台看得到誰分享給誰、多大、什麼時候到期，看不到標題和內容。'],
+        ['員工電腦上的會議會留多久？', '由公司決定。管理者可以規定錄音留幾天、會議留幾天：到期時員工的拾音自己刪掉錄音檔（逐字稿和會議紀錄留著），會議超過期限就移到垃圾桶；錄音快到期的會議會先提示，可以先匯出。沒設定就一直留著。'],
+        ['雲端紀錄存了什麼？管理者看得到嗎？', '員工自己打開才會存：逐字稿、會議紀錄、筆記、參考文件和壓縮過的錄音，加密存在公司的伺服器。管理者在後台只看得到每個人存了幾場、佔多少空間、最後同步的時間，看不到標題和內容；可以設每人的空間上限，也可以刪掉某個人的雲端紀錄（例如離職時）。', 'records'],
         ['整理用哪個模型？', '管理者在後台選一個，全公司共用：機房自架的 OpenAI 相容伺服器（例如 vLLM、Ollama、LM Studio），或 OpenAI、Anthropic（Claude）、Gemini 的 API。員工在拾音的整理工具選「公司」就好。'],
         ['跟免費下載的拾音有什麼不同？', '拾音本身免費、開源，一個人在自己的電腦上就能錄音、轉錄、整理。企業版多了一台全公司共用的伺服器：用公司的顯示卡轉錄、公司統一的整理模型、公司詞彙表、同事之間分享會議、管理後台和稽核紀錄。員工沒登入時，拾音跟平常一樣。'],
         ['可以先試用嗎？', '寫信告訴我們大概多少人用、有沒有 NVIDIA 顯示卡的主機，我們會回覆怎麼在你們的主機上先裝起來試。'],
@@ -111,6 +134,11 @@ export const enterprise = {
       password: '帳號密碼',
       nav: ['首頁', '人員', '用量', '設定', '系統'],
       signedIn: '已登入公司的伺服器',
+      rules: '公司規定',
+      policy: ['錄音保留 90 天', '會議保留 1 年', '匯出加浮水印'],
+      watermark: '公司內部文件',
+      encrypted: '加密存放',
+      web: '網頁版',
     },
     alt: {
       hero: '示意圖：公司裡的 Mac、Windows 電腦連到公司自己的拾音伺服器',
@@ -120,6 +148,8 @@ export const enterprise = {
       signin: '示意圖：用 Google Workspace 或帳號密碼登入',
       admin: '示意圖：管理後台的用量頁',
       apps: '示意圖：Mac 和 Windows 的拾音都登入了公司的伺服器',
+      policy: '示意圖：後台設定的公司規定（錄音、會議保留多久、匯出加浮水印）套用到員工匯出的文件',
+      records: '示意圖：會議加密存在公司的伺服器，Mac、Windows 和手機的網頁版都看得到',
     },
   },
 
@@ -177,6 +207,23 @@ export const enterprise = {
         more: 'More about the enterprise server',
       },
       {
+        id: 'policy',
+        h2: 'Company rules, followed on every computer',
+        short: 'Decide once in the console how long recordings are kept and whether exports carry a watermark.',
+        points: ['Recordings and meetings are cleared when they expire, with a warning first', 'PDF and Word exports carry the company watermark', 'The account page shows the company logo and these rules'],
+        docs: 'account',
+        more: 'More about the enterprise server',
+      },
+      {
+        id: 'records',
+        unreleased: true,
+        h2: 'Switch computers and your meetings are still there',
+        short: 'Meetings are stored encrypted on the company server, sync to every computer you sign in on, and open in a browser on your phone.',
+        points: ['Edit on any computer; changes sync within minutes', 'Read notes and play recordings on a phone or tablet in the web version', 'Admins see only how many meetings and how much space, never the content'],
+        docs: 'account',
+        more: 'More about the enterprise server',
+      },
+      {
         id: 'apps',
         h2: 'Employees keep using Shiyin',
         short: 'Shiyin on Mac and Windows just signs in and works the same as always.',
@@ -198,8 +245,11 @@ export const enterprise = {
       items: [
         ['What kind of machine do we need?', 'A Linux machine (x86_64, Ubuntu 22.04 or 24.04 recommended) with an NVIDIA GPU (driver supporting CUDA 12.6 or later), Docker and the NVIDIA Container Toolkit. Disk space for the models (about 2.3 GB) and recordings being transcribed (about 115 MB per hour, deleted when done). You also need an HTTPS address that employees’ computers trust, forwarded to the machine by your reverse proxy.'],
         ['Can we run it without a GPU?', 'It starts and transcribes on the CPU, but slowly, so it’s only good for trying things out. For real use we recommend an NVIDIA GPU. Multiple GPUs are used automatically, or you can choose which ones in the console.'],
-        ['Is any meeting data sent to Shiyin?', 'No. The server runs on your own machine, and recordings, transcripts and shared meetings stay there, out of reach of Shiyin’s developer. The only outside connections are services you set up yourself: model downloads (or place the models in advance if the machine is offline), Google sign-in, email, and the summarizer model’s API (a self-hosted model stays in-house).'],
+        ['Without a GPU, can an outside service do the transcription?', 'Yes. In the console an admin can send transcription to a self-hosted OpenAI-compatible service, OpenAI or Google Gemini instead. Recordings then leave this machine, so each employee’s Shiyin states in Settings → Account which service and model the recordings go to.'],
+        ['Is any meeting data sent to Shiyin?', 'No. The server runs on your own machine, and recordings, transcripts and shared meetings stay there, out of reach of Shiyin’s developer. The only outside connections are services you set up yourself: model downloads (or place the models in advance if the machine is offline), Google sign-in, email, and the summarizer model’s API (a self-hosted model stays in-house). If an admin sends transcription to an outside service, recordings go to that service too.'],
         ['Can admins see meeting content?', 'No. The console records who, when, how long the recording was and how many tokens were used, never audio, transcripts, prompts or meeting titles. Shared meetings are stored encrypted: admins see who shared with whom, the size and the expiry date, but not the title or content.'],
+        ['How long do meetings stay on employees’ computers?', 'That’s up to the company. An admin can set how many days recordings and meetings are kept: when the time is up, each employee’s Shiyin deletes the audio file (the transcript and notes stay) and moves meetings past their limit to the trash. Meetings whose recording is about to be deleted show a notice first, so it can be exported. With nothing set, everything is kept.'],
+        ['What do cloud records store, and can admins see them?', 'Nothing is stored until an employee turns it on. Then transcripts, notes, reference documents and compressed recordings are stored encrypted on the company server. In the console admins see only how many meetings each person has stored, how much space they use and when they last synced, never titles or content. Admins can set a space limit per person and delete one person’s cloud records, for example when they leave.', 'records'],
         ['Which model writes the meeting notes?', 'An admin picks one for the whole company in the console: a self-hosted OpenAI-compatible server (such as vLLM, Ollama or LM Studio) or the OpenAI, Anthropic (Claude) or Gemini API. Employees just choose “Company” as their summarizer in Shiyin.'],
         ['How is this different from the free Shiyin?', 'Shiyin itself is free and open source: one person can record, transcribe and summarize on their own computer. The enterprise edition adds a server shared by the whole company: transcription on your GPUs, one company summarizer, a company glossary, meeting sharing between colleagues, and an admin console with audit log. Employees who don’t sign in use Shiyin as usual.'],
         ['Can we try it first?', 'Email us roughly how many people would use it and whether you have a machine with an NVIDIA GPU, and we’ll reply with how to set up a trial on your own machine.'],
@@ -227,6 +277,11 @@ export const enterprise = {
       password: 'Email & password',
       nav: ['Home', 'People', 'Usage', 'Settings', 'System'],
       signedIn: 'Signed in to the company server',
+      rules: 'Company rules',
+      policy: ['Keep recordings 90 days', 'Keep meetings 1 year', 'Watermark exports'],
+      watermark: 'Internal use only',
+      encrypted: 'Stored encrypted',
+      web: 'Web',
     },
     alt: {
       hero: 'Illustration: Macs and Windows PCs in a company connected to the company’s own Shiyin server',
@@ -236,6 +291,8 @@ export const enterprise = {
       signin: 'Illustration: signing in with Google Workspace or email and password',
       admin: 'Illustration: the usage page of the admin console',
       apps: 'Illustration: Shiyin on a Mac and on a Windows PC, both signed in to the company server',
+      policy: 'Illustration: company rules set in the console (how long recordings and meetings are kept, watermarked exports) applied to an exported document',
+      records: 'Illustration: meetings stored encrypted on the company server and available on Mac, Windows and the web version on a phone',
     },
   },
 
@@ -293,6 +350,23 @@ export const enterprise = {
         more: 'エンタープライズサーバーについて詳しく',
       },
       {
+        id: 'policy',
+        h2: '会社のルールを、すべての PC で自動適用',
+        short: '録音を何日残すか、書き出しに透かしを入れるかを、管理画面で一度決めるだけ。',
+        points: ['録音・会議は期限が来たら自動で整理、事前にお知らせ', '書き出した PDF・Word に会社の透かしを追加', 'アカウント画面に会社のロゴとルールを表示'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
+      },
+      {
+        id: 'records',
+        unreleased: true,
+        h2: 'PC を替えても、会議はそのまま',
+        short: '会議は暗号化して会社のサーバーに保存。サインインした PC に同期し、スマートフォンではブラウザで確認できます。',
+        points: ['どの PC でも編集でき、数分で同期', 'スマートフォンやタブレットは Web 版で議事録と録音を確認', '管理者に見えるのは件数と容量だけ、内容は見えません'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
+      },
+      {
         id: 'apps',
         h2: '社員はいつもどおり拾音を使うだけ',
         short: 'Mac・Windows の拾音はログインするだけ。使い方はいつもどおり。',
@@ -314,8 +388,11 @@ export const enterprise = {
       items: [
         ['どんなマシンが必要ですか？', 'Linux マシン（x86_64、Ubuntu 22.04 か 24.04 を推奨）と NVIDIA の GPU（CUDA 12.6 以降に対応したドライバー）、Docker と NVIDIA Container Toolkit です。ディスクにはモデル（約 2.3 GB）と文字起こし中の録音（1 時間あたり約 115 MB、終われば削除）を置きます。ほかに、社員の PC が信頼する HTTPS のアドレスを用意し、社内のリバースプロキシからこのマシンに転送します。'],
         ['GPU がなくても使えますか？', '起動はでき、CPU で文字起こししますが、とても遅いので試用向けです。本番では NVIDIA の GPU をおすすめします。GPU が複数あれば自動ですべて使い、管理画面で使う GPU を選ぶこともできます。'],
-        ['会議のデータが拾音に送られることはありますか？', 'ありません。サーバーは自社のマシンで動き、録音、文字起こし、共有した会議はそのマシンの中にあって、拾音の開発者は見られません。外部に接続するのは自社で設定したサービスだけです：モデルのダウンロード（インターネットにつながらない環境では事前に配置できます）、Google のサインイン、メール送信、まとめに使うモデルの API（社内で動かすモデルなら社外に出ません）。'],
+        ['GPU がない場合、文字起こしを外部のサービスに任せられますか？', 'できます。管理者が管理画面で、文字起こしの送り先を社内で動かす OpenAI 互換のサービス、OpenAI、Google Gemini のいずれかに変更できます。この場合、録音はこのマシンの外に出るため、社員の拾音は「設定 → アカウント」に、録音がどのサービスのどのモデルに送られるかを表示します。'],
+        ['会議のデータが拾音に送られることはありますか？', 'ありません。サーバーは自社のマシンで動き、録音、文字起こし、共有した会議はそのマシンの中にあって、拾音の開発者は見られません。外部に接続するのは自社で設定したサービスだけです：モデルのダウンロード（インターネットにつながらない環境では事前に配置できます）、Google のサインイン、メール送信、まとめに使うモデルの API（社内で動かすモデルなら社外に出ません）。管理者が文字起こしを外部のサービスに任せた場合は、録音もそのサービスに送られます。'],
         ['管理者は会議の内容を見られますか？', '見られません。管理画面に残るのは、誰が、いつ、どれくらいの長さの録音を、何トークン使ったかだけで、録音、文字起こし、プロンプト、会議名は記録しません。共有した会議は暗号化して保存され、管理者に見えるのは誰が誰に共有したか、サイズ、期限だけで、タイトルや内容は見えません。'],
+        ['社員の PC にある会議はいつまで残りますか？', '会社が決められます。管理者は録音と会議をそれぞれ何日残すかを設定できます。期限が来ると、社員の拾音が録音ファイルを削除し（文字起こしと議事録は残ります）、期限を過ぎた会議はゴミ箱に移します。録音がまもなく削除される会議には事前にお知らせが出て、先に書き出せます。設定しなければずっと残ります。'],
+        ['クラウド記録には何が保存されますか？管理者は見られますか？', '社員が自分でオンにしたときだけ保存されます。文字起こし、議事録、メモ、参考資料、圧縮した録音を、暗号化して会社のサーバーに保存します。管理者に見えるのは、各自が保存した件数、使用容量、最後に同期した日時だけで、タイトルや内容は見えません。ひとりあたりの容量の上限を決めたり、退職時などに特定の人のクラウド記録を削除したりできます。', 'records'],
         ['まとめにはどのモデルを使いますか？', '管理者が管理画面で、会社全体で使うモデルをひとつ選びます。社内で動かす OpenAI 互換のサーバー（vLLM、Ollama、LM Studio など）か、OpenAI、Anthropic（Claude）、Gemini の API です。社員は拾音のまとめツールで「Company」を選ぶだけです。'],
         ['無料の拾音とは何が違いますか？', '拾音そのものは無料のオープンソースで、ひとりでも自分の PC で録音、文字起こし、まとめができます。企業向けでは会社全体で使うサーバーが加わります：社内の GPU での文字起こし、会社共通のまとめモデル、社内の用語集、同僚同士の会議共有、管理画面と監査ログ。サインインしない社員はこれまでどおり使えます。'],
         ['試してみることはできますか？', 'おおよその利用人数と、NVIDIA の GPU があるマシンをお持ちかどうかをメールでお知らせください。自社のマシンで試す方法をご案内します。'],
@@ -343,6 +420,11 @@ export const enterprise = {
       password: 'メールとパスワード',
       nav: ['ホーム', 'ユーザー', '利用量', '設定', 'システム'],
       signedIn: '会社のサーバーにサインイン済み',
+      rules: '会社のルール',
+      policy: ['録音は 90 日保存', '会議は 1 年保存', '書き出しに透かし'],
+      watermark: '社内限り',
+      encrypted: '暗号化して保存',
+      web: 'Web 版',
     },
     alt: {
       hero: 'イラスト：社内の Mac と Windows の PC が、自社の拾音サーバーにつながっている',
@@ -352,6 +434,8 @@ export const enterprise = {
       signin: 'イラスト：Google Workspace かメールとパスワードでサインインする',
       admin: 'イラスト：管理画面の利用量のページ',
       apps: 'イラスト：Mac と Windows の拾音がどちらも会社のサーバーにサインインしている',
+      policy: 'イメージ：管理画面で決めた会社のルール（録音・会議の保存期間、書き出しの透かし）が、社員の書き出した文書に適用される',
+      records: 'イメージ：会議を暗号化して会社のサーバーに保存し、Mac、Windows、スマートフォンの Web 版で確認できる',
     },
   },
 };
@@ -367,7 +451,7 @@ export function enterpriseBody(lang, { contact, escape }) {
   // 細節在指南的 account 那一頁（docs/website.md §19）；日文還沒有功能頁，連到英文
   const docs = lang === 'zh' ? '/guides/account/' : '/en/guides/account/';
   // 第一段功能的圖放左邊，跟首屏（圖在右邊）錯開
-  const features = t.features.map((f, i) => `<section class="split${i % 2 === 0 ? ' split-reverse' : ''}" id="${f.id}" data-reveal>
+  const features = t.features.filter((f) => RECORDS || !f.unreleased).map((f, i) => `<section class="split${i % 2 === 0 ? ' split-reverse' : ''}" id="${f.id}" data-reveal>
   <div class="split-text">
     <h2>${f.h2}</h2>
     <p class="lead">${f.short}</p>
@@ -398,7 +482,7 @@ ${t.steps.items.map(([h, p]) => `    <li><h3>${h}</h3><p>${p}</p></li>`).join('\
 
 <section class="col part faq" data-reveal>
   <h2>${t.faq.h2}</h2>
-${t.faq.items.map(([q, a]) => `  <details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
+${t.faq.items.filter(([, , flag]) => RECORDS || !flag).map(([q, a]) => `  <details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
 </section>
 
 <section class="col part ent-cta" data-reveal>
@@ -565,6 +649,32 @@ const ART = {
       + path('M25.75 75.5H154V363.25H38.75A13 13 0 0 1 25.75 350.25Z', C.bg) + nav
       + tiles + bars + rect(176, 274, 340, 1.5, 0, C.line)
       + rows + rect(176, 318, 340, 1, 0, C.line));
+  },
+
+  // 公司的規定：左邊一張卡三條規定都打勾，右邊一份匯出的文件、頁尾是浮水印
+  policy(a, escape, alt) {
+    const rows = a.policy.map((text, i) => {
+      const y = 166 + i * 54;
+      return check(76, y - 6, 11, true) + label(100, y, escape(text), { size: 16, style: C.dim });
+    }).join('');
+    const lines = [112, 130, 148, 178, 196, 214, 232, 262].map((y, i) => rect(372, y, [112, 126, 96, 126, 118, 126, 80, 104][i], 6, 3, C.line)).join('');
+    return svg(alt, escape,
+      rect(36, 76, 286, 250, 16, C.card) + label(62, 118, escape(a.rules), { size: 18, weight: 700, style: C.text }) + rows
+      + arrowRight(330, 346, 200)
+      + rect(354, 50, 162, 300, 10, C.card) + rect(372, 80, 76, 10, 5, C.dim) + lines
+      + rect(366, 306, 138, 28, 7, C.tint) + label(435, 325, escape(a.watermark), { size: 12, weight: 700, anchor: 'middle', style: C.accent }));
+  },
+
+  // 雲端紀錄：上面是公司的伺服器（鎖頭、加密存放），往下分到 Mac、手機的網頁版、Windows
+  records(a, escape, alt) {
+    const phone = rect(256, 216, 48, 84, 9, C.card) + rect(266, 232, 20, 6, 3, C.accent) + rect(266, 246, 28, 5, 2.5, C.line) + rect(266, 257, 24, 5, 2.5, C.line) + rect(266, 268, 28, 5, 2.5, C.line);
+    return svg(alt, escape,
+      rect(180, 40, 200, 70, 12, C.card) + lock(200, 62) + label(224, 81, escape(a.server), { size: 16, weight: 700, style: C.text })
+      + label(280, 134, escape(a.encrypted), { size: 14, anchor: 'middle' })
+      + path('M280 148V176M280 176H130V204M280 176H430V204M280 176V204', C.stroke) + arrowHeadDown(130, 206) + arrowHeadDown(280, 206) + arrowHeadDown(430, 206)
+      + laptop(75, 216, 110, screenLines(89, 230, 82)) + label(130, 318, 'Mac', { size: 16, anchor: 'middle' })
+      + phone + label(280, 324, escape(a.web), { size: 16, anchor: 'middle' })
+      + laptop(375, 216, 110, screenLines(389, 230, 82)) + label(430, 318, 'Windows', { size: 16, anchor: 'middle' }));
   },
 
   // Mac、Windows：筆電和桌機的螢幕上是同一個拾音，角落打勾，下面寫已登入公司的伺服器

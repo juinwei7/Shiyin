@@ -8,6 +8,7 @@
 #   vars.SHIYIN_SITE_URL                                  選填，網址不是 https://shiyin.weibuilds.com 時設定
 #   vars.CLOUDFLARE_PAGES_PROJECT                         選填，Pages 專案名稱，預設 shiyin
 #   vars.SHIYIN_CLOUD_PAGES                               app 發版開放拾音雲端時設成 1，正式的官網才產生雲端的網頁（docs/website.md §20）
+#   vars.SHIYIN_CLOUD_RECORDS                             雲端紀錄開放時設成 1，企業版分頁、指南才出現雲端紀錄的內容（docs/website.md §21）
 name: 官網
 
 on:
@@ -58,6 +59,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           SITE_URL: ${{ vars.SHIYIN_SITE_URL }}
           SHIYIN_CLOUD_PAGES: ${{ vars.SHIYIN_CLOUD_PAGES }}
+          SHIYIN_CLOUD_RECORDS: ${{ vars.SHIYIN_CLOUD_RECORDS }}
         run: |
           node --version
           node site/build.mjs

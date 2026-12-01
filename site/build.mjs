@@ -7,6 +7,7 @@
 // 環境變數：SITE_URL（預設 https://shiyin.weibuilds.com）、GITHUB_TOKEN（選填，避免 API 次數限制）、
 // SHIYIN_API_URL（雲端的網頁呼叫的 API，預設 https://shiyin-api.weibuilds.com；staging、本機換掉，§20）、
 // SHIYIN_CLOUD_PAGES=1（產生雲端的網頁；app 發版開放雲端之前，正式的官網不產生，§20）
+// SHIYIN_CLOUD_RECORDS=1（企業版分頁、指南放進雲端紀錄的內容；伺服器開放雲端紀錄之前，正式的官網不放，§21）
 
 import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
