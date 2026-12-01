@@ -240,6 +240,20 @@ public sealed class ActivityTests : IDisposable
         Assert.Equal(log.Items, new ActivityLog(file).Items);
     }
 
+    /// <summary>簡體介面把伺服器給的繁體轉成簡體（M§123.2；字同 Mac 的 testPushFlagAndSimplified）</summary>
+    [Fact]
+    public void AnnouncementsInSimplifiedInterface()
+    {
+        L.UseSimplified(new Dictionary<string, string>());
+        try
+        {
+            var item = new ActivityLog.Item("a", ActivityLog.Kind.Announcement, DateTimeOffset.UtcNow)
+                { Announcement = Announcement("p") with { Title = "系統維護", Body = "錄音不受影響" } };
+            Assert.Equal(("系统维护", "录音不受影响"), ActivityLog.Display(item, null));
+        }
+        finally { L.Use(null); }
+    }
+
     [Fact]
     public void Display()
     {

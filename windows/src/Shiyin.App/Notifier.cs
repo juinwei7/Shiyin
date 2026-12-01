@@ -190,7 +190,7 @@ public sealed class Notifier
     public void Announcement(ActivityLog.Item item)
     {
         if (item.Announcement is not { } announcement) return;
-        Show(NotificationLinks.OpenActivity(item.Id), announcement.Title, ActivityLog.Summary(announcement));
+        Show(NotificationLinks.OpenActivity(item.Id), L.Ui(announcement.Title), ActivityLog.Summary(announcement));
     }
 
     /// <summary>點了通知或按鈕（第二個拾音轉過來的 shiyin: 網址，或拾音沒開時啟動參數裡的網址）</summary>

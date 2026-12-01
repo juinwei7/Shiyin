@@ -215,7 +215,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     func announcement(_ item: ActivityLog.Item) {
         guard let announcement = item.announcement else { return }
         let content = UNMutableNotificationContent()
-        content.title = announcement.title
+        content.title = announcement.shownTitle
         content.body = announcement.summary
         content.sound = .default
         content.userInfo = ["activity": item.id]

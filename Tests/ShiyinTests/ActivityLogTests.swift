@@ -132,6 +132,17 @@ final class ActivityLogTests: ShiyinTestCase {
         XCTAssertFalse(log.items.contains { $0.id == "old" })
     }
 
+    /// 雲端的 push 欄位（只有 true 才算）；簡體介面把伺服器給的繁體轉成簡體（design §123.2）
+    func testPushFlagAndSimplified() throws {
+        let data = Data(#"{"announcements":[{"id":"p","title":"系統維護","body":"錄音不受影響","push":true},{"id":"q","title":"x","push":"true"}]}"#.utf8)
+        let list = ActivityLog.parseAnnouncements(data, server: "s")
+        XCTAssertEqual(list.map(\.push), [true, nil])
+        MeetingLanguage.testInterface = "zh-Hans"
+        defer { MeetingLanguage.testInterface = "zh-Hant" }
+        XCTAssertEqual(list[0].shownTitle, "系统维护")
+        XCTAssertEqual(list[0].summary, "录音不受影响")
+    }
+
     func testDisplay() {
         let recorded = ActivityLog.Item(id: "1", kind: .recorded, date: Date(), meetingId: 9, title: "訪談", detail: "meetingEnd")
         XCTAssertEqual(recorded.display(meeting: nil).title, "錄音完成")

@@ -39,6 +39,8 @@ final class ActivityLog {
         var publishedAt: Date?
         var startsAt: Date?
         var endsAt: Date?
+        /// 拾音雲端會推播到 iPhone 的（iPhone 登記過推播時，拿到這則不再跳本地通知，design §123.3）
+        var push: Bool? = nil
 
         var key: String { "\(server) \(id)" }
     }
@@ -213,7 +215,7 @@ final class ActivityLog {
             result.append(Announcement(server: server, id: id, level: (entry["level"] as? String).flatMap(Announcement.Level.init) ?? .info,
                                        title: Self.prefix(title, 200), body: Self.prefix(body, 4000), url: url,
                                        publishedAt: Self.date(entry["publishedAt"]), startsAt: Self.date(entry["startsAt"]),
-                                       endsAt: Self.date(entry["endsAt"])))
+                                       endsAt: Self.date(entry["endsAt"]), push: entry["push"] as? Bool == true ? true : nil))
         }
         return result
     }
@@ -355,7 +357,7 @@ extension ActivityLog.Item {
                     updated == true ? String(localized: "分享的內容更新了，可以再匯入一次") : String(localized: "在側欄的「與我分享」匯入"))
         case .announcement:
             guard let announcement else { return ("", "") }
-            return (announcement.title, announcement.summary)
+            return (announcement.shownTitle, announcement.summary)
         }
     }
 
@@ -388,9 +390,17 @@ extension ActivityLog.Announcement {
         return String(localized: "維護時間：\(text)")
     }
 
+    /// 介面上的標題、內容：伺服器給的中文是繁體，簡體介面轉成簡體（design §123.2）
+    var shownTitle: String { Self.ui(title) }
+    var shownBody: String { Self.ui(body) }
+
+    private static func ui(_ text: String) -> String {
+        MeetingLanguage.simplifiedInterface ? ChineseScript.toSimplifiedUI(text) : text
+    }
+
     /// 清單上的說明：維護的先寫時間，再接內容的第一段
     var summary: String {
-        let first = body.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
+        let first = shownBody.components(separatedBy: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty } ?? ""
         return [level == .maintenance ? window : nil, first].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 }
