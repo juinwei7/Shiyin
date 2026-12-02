@@ -56,8 +56,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [~] AC1 Mac：程式和 DEBUG 的驗證做完了（72129a0e）。剩使用者在真的 app 上點一次：鈴鐺打開 popover、點一條打開會議、右鍵刪除、點公告的系統通知打開動態。
 - [ ] AC3 iPhone（ios 分支，design-ios）：鈴鐺、動態頁、推播的登記和點開、背景拿公司的公告。驗證：模擬器截圖；真機接雲端 staging 收到推播。
-- [ ] AC4 伺服器（伺服器專案）：公司的伺服器和拾音雲端的 `GET /api/v1/announcements`、管理頁發公告；雲端的 `push/devices`、APNs 發送、給方案、勾推播。驗證：伺服器的測試；app 接真的伺服器走一次。
-- [ ] AC5 Apple 推播的設定：App ID 打開 Push Notifications、建 APNs 金鑰（使用者在開發者網站按產生、下載），放進雲端 staging、正式的 `.env`（照 IAP 金鑰的做法，不經過對話）。
+- [~] AC4 伺服器（伺服器專案）：拾音雲端做完、部署到 staging（公告 API、後台發公告、push/devices、APNs 排程送，2026-12-02）；公司的伺服器做完在伺服器專案的 announcements 分支（SR46），合進它的 main 之後用 Mac、Windows 接本機的公司伺服器走一次（伺服器專案的 C47）。
+- [~] AC5 Apple 推播的設定：App ID 的推播（Xcode 自動加上）、APNs 金鑰（Key ID 7QUYXG8GZ9，Sandbox & Production、Team Scoped）2026-12-02 建好、放進雲端 staging 的 `.env`（`APNS_KEY_ID`、`APNS_PRIVATE_KEY`），真機收到 staging 發的推播。剩正式的雲端主機建好時，`.env` 也放同一把（.p8 使用者備份在 NAS）。
 
 ## 等使用者決定
 
