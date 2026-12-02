@@ -115,7 +115,8 @@ public sealed class ReviewTab
         var speakers = L.T("說話者的題目不會送給整理工具，送出後直接換名字。");
         if (Items.Count == 0) return speakers;
         var provider = host.Settings.Provider == LLMProvider.None ? "LLM" : host.Settings.Provider.Label();
-        var notes = L.F("有回答的題目會交給 %@ 依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。", provider);
+        // 整理工具的名字放括號裡（同 Mac）：公司的伺服器叫「公司」，直接接在句子中間會變成「交給 公司 依答案…」
+        var notes = L.F("有回答的題目會交給整理工具（%@）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。", provider);
         return hasSpeakers ? notes + " " + speakers : notes;
     }
 }
