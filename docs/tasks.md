@@ -61,7 +61,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## iCloud 雲碟同步（R147、design §124）
 
-- [ ] IC1 Mac：`RecordsRemote` 抽出來（伺服器的行為不變）、`FolderRecordsRemote`、設定的「iCloud 雲碟同步」、匯入選單的「iCloud 同步」、Mac 轉 iPhone 錄的。驗證：`swift test`（資料夾的遠端、兩個資料庫互相同步）；雲端紀錄的測試照過；兩個 DEBUG 同一個資料夾來回改、刪、衝突。
+- [~] IC1 Mac：程式做完（`RecordsRemote`、`FolderRecordsRemote`、`FolderSync`、帳號頁的「iCloud 雲碟同步」、匯入選單的「iCloud 同步」、下載到沒正式轉錄的錄音就排轉錄），兩個 DEBUG 同一個資料夾驗過。剩使用者的 Mac 在真的 iCloud 雲碟試（跟 IC2 的 iPhone 一起）。
 - [ ] IC2 iPhone（ios 分支）：選資料夾、iCloud 雲碟同步、錄音打開才下載、匯入選單、套用到正式逐字稿時取消等著的轉錄。驗證：模擬器跟 Mac DEBUG 同一個資料夾；使用者的 Mac 和 iPhone 在 iCloud 雲碟的「拾音測試」資料夾試。
 
 ## 等使用者決定
