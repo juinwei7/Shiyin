@@ -2731,6 +2731,23 @@
         }
       }
     },
+    "iCloud 沒有同步成功": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 没有同步成功"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud didn’t sync"
+          }
+        }
+      }
+    },
     "iCloud 的空間不夠": {
       "extractionState": "manual",
       "localizations": {
@@ -2829,6 +2846,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Can’t decrypt the file in iCloud (the encryption key doesn’t match)"
+          }
+        }
+      }
+    },
+    "iCloud：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud: "
           }
         }
       }
@@ -12743,23 +12777,6 @@
         }
       }
     },
-    "已改用 iCloud 同步，雲端紀錄停下來了（雲端上的照樣留著）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已改用 iCloud 同步，云端记录停下来了（云端上的照样留着）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Using iCloud sync instead, so Cloud Records is paused (records already in the cloud are kept)"
-          }
-        }
-      }
-    },
     "已改用系統預設的麥克風（%@），之後的錄音也用系統預設": {
       "extractionState": "manual",
       "localizations": {
@@ -12790,6 +12807,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Switched to this version. The previous one is kept in Version History."
+          }
+        }
+      }
+    },
+    "已放進 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已放进 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In iCloud"
           }
         }
       }
@@ -17601,6 +17635,23 @@
         }
       }
     },
+    "放進 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放进 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put in iCloud"
+          }
+        }
+      }
+    },
     "放進去": {
       "extractionState": "manual",
       "localizations": {
@@ -20316,19 +20367,19 @@
         }
       }
     },
-    "會議（含錄音）加密後存在你自己的 iCloud，只有登入同一個 Apple ID 的 Mac、iPhone 讀得到，拾音的伺服器看不到。兩台都能改，幾秒內同步。打開時「雲端紀錄」會停下來，兩個只能用一個。": {
+    "會議（含錄音）加密後存在你自己的 iCloud，只有登入同一個 Apple ID 的 Mac、iPhone 讀得到，拾音的伺服器看不到。兩台都能改，幾秒內同步。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议（含录音）加密后存在你自己的 iCloud，只有登录同一个 Apple ID 的 Mac、iPhone 读得到，拾音的服务器看不到。两台都能改，几秒内同步。打开时“云端记录”会停下来，两个只能用一个。"
+            "value": "会议（含录音）加密后存在你自己的 iCloud，只有登录同一个 Apple ID 的 Mac、iPhone 读得到，拾音的服务器看不到。两台都能改，几秒内同步。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meetings (including recordings) are encrypted and stored in your own iCloud. Only Macs and iPhones signed in to the same Apple ID can read them; Shiyin’s servers can’t. Edit on either device and changes sync within seconds. Turning this on pauses Cloud Records; you can use only one of them."
+            "value": "Meetings (including recordings) are encrypted and stored in your own iCloud. Only Macs and iPhones signed in to the same Apple ID can read them; Shiyin’s servers can’t. Edit on either device and changes sync within seconds."
           }
         }
       }
@@ -25457,6 +25508,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting to be stored in the cloud"
+          }
+        }
+      }
+    },
+    "等著放進 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等着放进 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to go to iCloud"
           }
         }
       }
@@ -34431,6 +34499,40 @@
         }
       }
     },
+    "雲端紀錄也開著：這些會議也會存在 %@，iPhone 的修改由這台傳上去。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录也开着：这些会议也会存在 %@，iPhone 的修改由这台传上去。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Records is also on: these meetings are also stored on %@, and changes from your iPhone are uploaded by this Mac."
+          }
+        }
+      }
+    },
+    "雲端紀錄也開著：這些會議也會存在拾音雲端，iPhone 的修改由這台傳上去。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录也开着：这些会议也会存在拾音云端，iPhone 的修改由这台传上去。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Records is also on: these meetings are also stored in Shiyin Cloud, and changes from your iPhone are uploaded by this Mac."
+          }
+        }
+      }
+    },
     "雲端紀錄沒有同步成功": {
       "extractionState": "manual",
       "localizations": {
@@ -34478,6 +34580,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cloud records are full (%1$@ / %2$@). New meetings stay on this Mac only."
+          }
+        }
+      }
+    },
+    "雲端紀錄：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Records: "
           }
         }
       }

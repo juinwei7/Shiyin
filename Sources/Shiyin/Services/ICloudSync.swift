@@ -45,7 +45,7 @@ final class ICloudSync {
         load()
     }
 
-    /// 雲端紀錄用的帳號（CloudRecords.account）：打開了、這台登入了 iCloud 才有
+    /// iCloud 同步的帳號（CloudRecords.icloud 的 account）：打開了、這台登入了 iCloud 才有
     var account: String? {
         guard isOn, Self.supported, let user else { return nil }
         switch status {
@@ -130,7 +130,7 @@ final class ICloudSync {
             status = .failed(error.localizedDescription)
         }
         if isOn, status == .available { registerForNotifications() }
-        if account != before { CloudRecords.shared.accountChanged() }
+        if account != before { CloudRecords.icloud.accountChanged() }
     }
 
     /// 一輪開始前（CloudKitRecordsRemote.prepare 之前）：zone、通知的訂閱，這次開 app 做一次
@@ -151,7 +151,7 @@ final class ICloudSync {
         isOn = on
         save()
         if on { registerForNotifications() }
-        CloudRecords.shared.accountChanged()
+        CloudRecords.icloud.accountChanged()
     }
 
     /// CloudKit 的通知（design §124.3）：打開了才登記（要 aps-environment 的權限）

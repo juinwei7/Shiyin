@@ -2,7 +2,7 @@
 """假的拾音雲端（design §109.6）：照 design §109.2 的 API 回應，給 app 端驗證帳號、方案和用量、工作區、額度用完、分享的密碼和只能看。
 真的雲端伺服器在私人伺服器專案；這裡只用 Python 內建模組、資料只放記憶體。
 
-用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize,meeting] [--team] [--no-share-links] [--announcements <檔案>]
+用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize,meeting] [--team] [--no-share-links] [--announcements <檔案>] [--records]
   拾音 DEBUG 版：open … --args -cloudServerURL http://127.0.0.1:8789
   登入：瀏覽器的登入頁輸入任何信箱；或 shiyinctl enterprise login http://127.0.0.1:8789 amy@example.com <輸出.json>
   --announcements：GET /api/v1/announcements 回這個檔案的內容（{"announcements": […]}，每次重讀：改檔案就是發新的、撤掉，design §123.5）；
@@ -18,11 +18,14 @@ parser.add_argument("--quota", default="")
 parser.add_argument("--team", action="store_true")
 parser.add_argument("--no-share-links", action="store_true")
 parser.add_argument("--announcements", default="")
+# 雲端紀錄（design §117.1）：info 的 records.enabled、/api/v1/records/…（同 Windows 測試的 FakeEnterprise，記憶體裡；同一個信箱的兩台共用）
+parser.add_argument("--records", action="store_true")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
 lock = threading.Lock()
 codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
+records, uploads, record_state = {}, {}, {"seq": 0, "folders_revision": 0, "folders": []}
 
 
 def b64url(data):
@@ -82,6 +85,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self): self.route()
     def do_PATCH(self): self.route()
     def do_DELETE(self): self.route()
+    def do_PUT(self): self.route()
 
     def route(self):
         length = int(self.headers.get("Content-Length") or 0)
@@ -101,7 +105,8 @@ class Handler(BaseHTTPRequestHandler):
                 "server": "shiyin", "apiVersion": 1, "minAppApi": 1, "name": "拾音雲端（測試）", "version": "0.1.0-fake", "login": "/login",
                 "maxAudioSeconds": 28800, "transcription": {"engine": "breeze", "languages": ["zh", "en", "ja"]}, "llm": True, "cloud": True,
                 "sharing": {"enabled": True, "publicLinks": True, "maxDays": 30, "maxBytes": 2 * 1024 ** 3,
-                            "linkAccess": ["team", "password", "public"] if options.team else ["password", "public"], "viewOnly": True}})
+                            "linkAccess": ["team", "password", "public"] if options.team else ["password", "public"], "viewOnly": True},
+                **({"records": {"enabled": True}} if options.records else {})})
         if path == "/login" and m == "GET":
             return self.login_page(query)
         if path == "/login/dev" and m == "POST":
@@ -154,6 +159,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.error(503, "busy", "假的雲端不整理")
         if path == "/api/v1/llm/models":
             return self.send(200, {"data": [{"id": "default", "name": "雲端的模型", "default": True}]})
+        if options.records and path.startswith("/api/v1/records"):
+            return self.records_api(m, path, query)
         if path == "/api/v1/people":
             return self.send(200, {"people": []})
         if path == "/api/v1/announcements" and m == "GET":
@@ -222,8 +229,123 @@ class Handler(BaseHTTPRequestHandler):
             "plan": {"id": "team", "name": "Team"} if current == "2" else {"id": "free", "name": "Free"},
             "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
                       "transcribeMinutes": {"used": 60 if "transcribe" in QUOTA else 12, "limit": 60},
-                      "summaries": {"used": 10 if "summarize" in QUOTA else 3, "limit": None if current == "2" else 10}},
+                      "summaries": {"used": 10 if "summarize" in QUOTA else 3, "limit": None if current == "2" else 10},
+                      **({"records": {"used": sum(len(r["content"]) + len(r["audio"] or b"") for r in records.values() if not r["deleted"]),
+                                      "limit": 20_000_000_000}} if options.records else {})},
             "links": {"pricing": BASE + "/pricing", "account": BASE + "/account"}})
+
+    # MARK: 雲端紀錄（design §117.1；同 Windows 測試的 FakeEnterprise）
+
+    def describe(self, rid, r):
+        o = {"id": rid, "revision": r["revision"], "deleted": r["deleted"]}
+        if r["deleted"]:
+            o["purged"] = r["purged"]
+            return o
+        o["meta"] = r["meta"]
+        if r["audio_sha"]:
+            o["audio"] = {"sha256": r["audio_sha"], "bytes": len(r["audio"]), "channels": 1}
+        return o
+
+    def commit(self, r, up):
+        record_state["seq"] += 1
+        r.update(revision=r["revision"] + 1, seq=record_state["seq"], meta=up["meta"], content_sha=up["content_sha"], deleted=False, purged=False)
+        if up["content"] is not None:
+            r["content"] = up["content"]
+        if up["audio"] is not None:
+            r["audio"], r["audio_sha"] = up["audio"], up["audio_sha"]
+        elif not up["keep_audio"]:
+            r["audio"], r["audio_sha"] = None, None
+        print("fake-cloud: record", r["revision"], "audio" if r["audio_sha"] else "-", flush=True)
+
+    def records_api(self, m, path, query):
+        parts = [p for p in path[len("/api/v1/records"):].split("/") if p]
+        head = parts[0] if parts else ""
+        if m == "GET" and head == "changes":
+            since = int((query.get("since") or ["0"])[0] or 0)
+            changed = sorted(((k, r) for k, r in records.items() if r["seq"] > since and r["revision"] > 0), key=lambda p: p[1]["seq"])
+            return self.send(200, {"records": [self.describe(k, r) for k, r in changed], "cursor": str(record_state["seq"]), "more": False})
+        if head == "folders":
+            if m == "GET":
+                return self.send(200, {"revision": record_state["folders_revision"], "folders": record_state["folders"]})
+            body = self.json()
+            if body.get("baseRevision") != record_state["folders_revision"]:
+                return self.error(409, "conflict", "資料夾別台先改了")
+            record_state["folders_revision"] += 1
+            record_state["folders"] = body.get("folders") or []
+            return self.send(200, {"revision": record_state["folders_revision"]})
+        if m == "GET" and head == "usage":
+            alive = [r for r in records.values() if not r["deleted"] and r["revision"] > 0]
+            return self.send(200, {"count": len(alive), "usedBytes": sum(len(r["content"]) + len(r["audio"] or b"") for r in alive),
+                                   "quotaBytes": 20_000_000_000})
+        if m == "DELETE" and not head and query.get("confirm") == ["all"]:
+            for r in records.values():
+                if not r["deleted"]:
+                    record_state["seq"] += 1
+                    r.update(deleted=True, purged=True, revision=r["revision"] + 1, seq=record_state["seq"])
+            record_state["folders_revision"], record_state["folders"] = 0, []
+            return self.send(200, {"ok": True})
+        if m == "DELETE":
+            r = records.get(head)
+            if r is None or r["deleted"]:
+                return self.error(404, "not_found", "沒有這場")
+            base = (query.get("baseRevision") or [None])[0]
+            if base is not None and int(base) != r["revision"]:
+                return self.send(409, {"revision": r["revision"]})
+            record_state["seq"] += 1
+            r.update(deleted=True, revision=r["revision"] + 1, seq=record_state["seq"])
+            return self.send(200, {"revision": r["revision"]})
+        if m == "PUT" and len(parts) == 1:
+            body = self.json()
+            r = records.setdefault(head, {"revision": 0, "seq": 0, "deleted": False, "purged": False, "meta": {}, "content": b"",
+                                          "content_sha": "", "audio": None, "audio_sha": None})
+            if r["revision"] != body.get("baseRevision"):
+                return self.send(409, {"revision": r["revision"], "deleted": r["deleted"]})
+            audio = body.get("audio")
+            up = {"id": head, "meta": body.get("meta") or {}, "content_sha": (body.get("content") or {}).get("sha256", ""), "content": None,
+                  "audio": None, "audio_sha": None, "keep_audio": audio == "keep", "parts": {}, "sizes": {}}
+            need = []
+            if up["content_sha"] != r["content_sha"]:
+                need.append("content")
+                up["sizes"]["content"] = int(body["content"]["bytes"])
+            if isinstance(audio, dict):
+                need.append("audio")
+                up["sizes"]["audio"] = int(audio["bytes"])
+                up["audio_sha"] = audio["sha256"]
+            if not need:
+                self.commit(r, up)
+                return self.send(200, {"revision": r["revision"]})
+            token = secrets.token_hex(16)
+            uploads[token] = up
+            return self.send(202, {"pending": token, "uploads": need})
+        if m == "PATCH" and len(parts) == 4 and parts[1] == "uploads":
+            up = uploads.get(parts[2])
+            if up is None or up["id"] != head:
+                return self.error(404, "not_found", "沒有這次上傳")
+            part = parts[3]
+            data = up["parts"].setdefault(part, bytearray())
+            offset = int(self.headers.get("Upload-Offset") or 0)
+            if offset != len(data):
+                return self.send(409, {"error": {"kind": "offset", "message": "位置不對"}}, headers={"Upload-Offset": str(len(data))})
+            data.extend(self.body())
+            if len(data) < up["sizes"][part] or any(len(up["parts"].get(k, b"")) < n for k, n in up["sizes"].items()):
+                return self.send(204, headers={"Upload-Offset": str(len(data))})
+            if "audio" in up["parts"]:
+                up["audio"] = bytes(up["parts"]["audio"])
+            if "content" in up["parts"]:
+                up["content"] = bytes(up["parts"]["content"])
+            self.commit(records[head], up)
+            del uploads[parts[2]]
+            return self.send(200, {"revision": records[head]["revision"]})
+        if m == "GET" and len(parts) == 2:
+            r = records.get(head)
+            data = None if r is None else (r["audio"] if parts[1] == "audio" else r["content"])
+            if r is None or data is None:
+                return self.error(404, "not_found", "沒有這場")
+            revision = (query.get("revision") or [None])[0]
+            if revision is not None and int(revision) != r["revision"]:
+                return self.error(409, "revision", "版本換了")
+            return self.send(200, data, "application/octet-stream")
+        return self.error(404, "not_found", "沒有這個端點")
 
     # MARK: 分享（M§99.2、design §109.2）
 

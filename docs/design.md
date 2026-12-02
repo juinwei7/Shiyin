@@ -4571,10 +4571,11 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - 改了要上傳：trigger 把這場所有沒排除的 link 標成 1（上傳中的 2 變回 1），同時換一個新的 `meetings.cloud_version`（隨機的 32 個十六進位字）。刪掉一場：每個 link 有雲端 id、版本的都記進 `cloud_deletes`。
 - 兩個 `CloudRecords`（`.server`、`.icloud`）各跑各的：帳號、遠端、時機、狀態、跳過的、編輯中先不套用都分開；一輪只動自己帳號的 link。打開的時機各自照原本的（伺服器 5 分鐘、iCloud 1 分鐘＋通知）。
 - 轉到另一邊：套用一邊拉下來的版本時，trigger 把另一邊的 link 標成要上傳，那一邊下一輪就推上去（iPhone 的修改這樣經過 Mac 到雲端紀錄）。
-- 同一份修改從兩邊到（兩台 Mac 都開著兩個）：推的時候 meta 帶 `version`（這場的 `cloud_version`）；套用時把這台的 `cloud_version` 設成遠端的。拉的時候這台的 link 改過或有衝突，但遠端的 `version` 跟這台的一樣：內容相同，不算衝突，直接記成同步到那個版本（不下載內容）。沒有 `version` 的（舊版推的）照以前的規則。
+- 同一份修改從兩邊到（兩台 Mac 都開著兩個）：推的時候 meta 帶 `version`（這場的 `cloud_version`，還沒有就先給一個：不帶的話另一台從兩邊拉到時認不出是同一份，兩邊會互相一直推）；套用時把這台的 `cloud_version` 設成遠端的。拉的時候這台的 link 改過或有衝突，但遠端的 `version` 跟這台的一樣：內容相同，不算衝突，直接記成同步到那個版本（不下載內容）。沒有 `version` 的（舊版推的）照以前的規則。
+- 同一場在兩邊用同一個雲端 id：第一次推的時候這場別的帳號已經有 id 就沿用（`beginCloudUpload`）；拉到一筆這一邊沒有、別的帳號有同一個 id 的，接在那一場上（不另外建一場）：內容版本一樣就直接記成同步，不一樣時那場別的帳號沒有改過就套用，改過就是衝突。雲端刪掉後「留著（重新存上去）」給新的 id（沿用的話那一邊一直是刪掉的）。
 - 錄音：每個 link 記自己那邊的錄音（`audio_sha`、`audio_local`）。一邊下載好錄音時，同一場別的 link 錄音 sha 一樣的一起記成有了；推的時候這台的錄音就是某一邊的那份（`audio_local` 的檔案簽名對得上），直接用那個檔、那個 sha，不重新壓縮。
 - 「全部存上去」、「只存之後的」照帳號各自決定（`cloud_state` 本來就分帳號），`cloud_excluded` 的不放。
-- 介面：設定兩段都在、各自的開關；側欄底部的同步狀態兩個各一行（同時打開時寫「iCloud」「雲端紀錄」分清楚）；會議的雲朵合併兩邊（有衝突 > 等著上傳 > 已同步）；衝突提示條每邊一條，兩個都開時說明前面加「iCloud：」「雲端紀錄：」；「⋯」的「存到雲端」放到所有打開的帳號、「不再同步這場…」從所有帳號刪掉並記 `cloud_excluded`；只開 iCloud 時字是「放進 iCloud」「不再同步這場…」。
+- 介面：設定兩段都在、各自的開關；側欄底部的同步狀態兩個各一行（同時打開時寫「iCloud」「雲端紀錄」分清楚）；會議的雲朵合併兩邊（有衝突 > 等著上傳 > 已同步）；衝突提示條每邊一條，兩個都開時說明前面加「iCloud：」「雲端紀錄：」，選了一條另一邊同一場的衝突跟著處理（保留這台的：兩邊都保留；用另一台的、兩份都留：另一邊從頭再比一次，內容版本一樣就消掉）；「⋯」的「存到雲端」放到所有打開的帳號、「不再同步這場…」從所有帳號刪掉並記 `cloud_excluded`；只開 iCloud 時字是「放進 iCloud」「不再同步這場…」。
 - Windows：只有雲端紀錄一個遠端，資料一樣改成 `cloud_links`；推的時候帶 `version`、套用時記下來、同版本不算衝突（不然 Windows 推的修改經過 Mac 到 iCloud 再回來會變成衝突）。
 
 ### 124.6 驗證
@@ -4582,6 +4583,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - 單元測試：`CloudKitRecordsRemote` 接假的 CloudKit（`CloudKitStore` 協定，記憶體裡的 record、用 revision 模擬 `ifServerRecordUnchanged`）：put／changes／衝突（base 不對、存的時候別台先存）／刪除墓碑／整個清掉／資料夾的 revision／錄音和內容加解密來回／用量。
 - 兩個 Mac DEBUG（`SHIYIN_ICLOUD=1` 建、不同的 `SHIYIN_HOME`、同一個測試用的 zone）在真的 CloudKit（Development）來回改：新增、改名、衝突、資料夾、錄音、轉錄、刪除、整個清掉；通知有沒有讓另一台馬上拉。測完刪掉測試的 zone。
 - 使用者的 Mac（DEBUG，預設的 zone）和 iPhone 實機：iPhone 打開 iCloud 同步、兩邊改同一場、iPhone 打開會議下載錄音、關掉雲端處理錄一段讓 Mac 轉。
+- 兩個一起用（§124.7）：假的雲端 `scripts/dev/fake-cloud-server.py --records`（雲端紀錄的 API，記憶體裡）＋測試 zone；兩個 Mac DEBUG 各用 `SHIYIN_DEBUG_LOGIN_SUITE=<自己的名字>` 啟動（登入的網址、帳號存在那一份設定，不寫共用的：使用者的拾音是即時讀共用設定的），`shiyinctl enterprise login`、`cloudsrv enable all`、`icloud on`、`cloud enable all`。測完刪掉那兩份設定（`defaults delete <名字>`）和測試 zone。
 
 ## 14. 決策紀錄
 

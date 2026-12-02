@@ -76,7 +76,7 @@ enum APIRequest {
         if error["kind"] as? String == "quota_exceeded" { return LLMError.quota(EnterpriseServer.Quota.parse(error).text) }
         // 不再是那個工作區的成員（design §109.2）：清掉選的工作區，EnterpriseAPI 收到 rejected 會再送一次
         if error["kind"] as? String == "workspace_forbidden" {
-            UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+            EnterpriseServer.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
             return LLMError.rejected(message)
         }
         switch response.status {

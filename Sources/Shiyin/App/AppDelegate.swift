@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// iCloud 同步的通知（design §124.3）：別台改了，馬上拉一輪
     func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
         guard ICloudSync.isCloudKitNotification(userInfo) else { return }
-        Task { await CloudRecords.shared.sync() }
+        Task { await CloudRecords.icloud.sync() }
     }
 
     func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
