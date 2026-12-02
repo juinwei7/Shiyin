@@ -2714,36 +2714,121 @@
         }
       }
     },
-    "iCloud 雲碟": {
+    "iCloud 暫時不能用，稍後再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud 云碟"
+            "value": "iCloud 暂时不能用，稍后再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud Drive"
+            "value": "iCloud is temporarily unavailable. Try again later."
           }
         }
       }
     },
-    "iCloud 雲碟同步": {
+    "iCloud 的空間不夠": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud 云碟同步"
+            "value": "iCloud 的空间不够"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud Drive Sync"
+            "value": "Not enough iCloud storage"
+          }
+        }
+      }
+    },
+    "iCloud 的空間不夠，新的會議先留在這台，空出空間後接著同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 的空间不够，新的会议先留在这台，空出空间后接着同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough iCloud storage. New meetings stay on this device and sync once there’s space."
+          }
+        }
+      }
+    },
+    "iCloud 裡有 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里有 %lld 场"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in iCloud"
+          }
+        }
+      }
+    },
+    "iCloud 裡的 %lld 場會議會刪掉，其他裝置不再同步。各台裝置上的會議不會刪。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里的 %lld 场会议会删掉，其他装置不再同步。各台装置上的会议不会删。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %lld meetings in iCloud will be deleted and your other devices will stop syncing. Meetings on each device aren’t deleted."
+          }
+        }
+      }
+    },
+    "iCloud 裡的加密金鑰讀不到（可能重設過 iCloud 的加密資料）：在設定刪除 iCloud 裡的會議，再重新打開同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里的加密密钥读不到（可能重置过 iCloud 的加密资料）：在设置删除 iCloud 里的会议，再重新打开同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t read the encryption key in iCloud (iCloud encrypted data may have been reset). Delete the meetings in iCloud in Settings, then turn syncing back on."
+          }
+        }
+      }
+    },
+    "iCloud 裡的檔案解不開（加密的金鑰對不上）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里的文件解不开（加密的密钥对不上）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t decrypt the file in iCloud (the encryption key doesn’t match)"
           }
         }
       }
@@ -4139,57 +4224,6 @@
         }
       }
     },
-    "不用這個資料夾": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不用这个文件夹"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop Using Folder"
-          }
-        }
-      }
-    },
-    "不用這個資料夾…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不用这个文件夹…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop Using This Folder…"
-          }
-        }
-      }
-    },
-    "不用這個資料夾同步？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "不用这个文件夹同步？"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Stop syncing with this folder?"
-          }
-        }
-      }
-    },
     "不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台 Mac，整理用你選的 AI。": {
       "extractionState": "manual",
       "localizations": {
@@ -5053,23 +5087,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "使用 %@ 附的 codex（这台 Mac 没有另外安装 Codex CLI）"
-          }
-        }
-      }
-    },
-    "使用 iCloud 雲碟的「拾音」資料夾": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "使用 iCloud 云碟的“拾音”文件夹"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the “Shiyin” Folder in iCloud Drive"
           }
         }
       }
@@ -7618,6 +7635,57 @@
         }
       }
     },
+    "刪除 iCloud 裡的會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 iCloud 里的会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Meetings in iCloud"
+          }
+        }
+      }
+    },
+    "刪除 iCloud 裡的會議…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 iCloud 里的会议…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Meetings in iCloud…"
+          }
+        }
+      }
+    },
+    "刪除 iCloud 裡的會議？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 iCloud 里的会议？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the meetings in iCloud?"
+          }
+        }
+      }
+    },
     "刪除 key": {
       "extractionState": "manual",
       "localizations": {
@@ -9920,23 +9988,6 @@
         }
       }
     },
-    "同步這台的會議": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步这台的会议"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync This Mac’s Meetings"
-          }
-        }
-      }
-    },
     "名字": {
       "extractionState": "manual",
       "localizations": {
@@ -10341,23 +10392,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Show Shiyin in the Dock"
-          }
-        }
-      }
-    },
-    "在 Finder 顯示": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "在 Finder 显示"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show in Finder"
           }
         }
       }
@@ -12709,19 +12743,19 @@
         }
       }
     },
-    "已改用 iCloud 雲碟同步，雲端紀錄停下來了（雲端上的照樣留著）": {
+    "已改用 iCloud 同步，雲端紀錄停下來了（雲端上的照樣留著）": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已改用 iCloud 云碟同步，云端记录停下来了（云端上的照样留着）"
+            "value": "已改用 iCloud 同步，云端记录停下来了（云端上的照样留着）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Using iCloud Drive sync instead, so Cloud Records is paused (records already in the cloud are kept)"
+            "value": "Using iCloud sync instead, so Cloud Records is paused (records already in the cloud are kept)"
           }
         }
       }
@@ -13202,19 +13236,19 @@
         }
       }
     },
-    "已經跟 iCloud 雲碟同步": {
+    "已經跟 iCloud 同步": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已经跟 iCloud 云碟同步"
+            "value": "已经跟 iCloud 同步"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synced with iCloud Drive"
+            "value": "Synced with iCloud"
           }
         }
       }
@@ -14945,23 +14979,6 @@
         }
       }
     },
-    "找不到同步的資料夾，請重新選一次": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "找不到同步的文件夹，请重新选一次"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can’t find the sync folder. Please choose it again."
-          }
-        }
-      }
-    },
     "找不到提醒事項裡的「拾音」列表": {
       "extractionState": "manual",
       "localizations": {
@@ -15372,19 +15389,19 @@
         }
       }
     },
-    "把會議放進 iCloud 雲碟？": {
+    "把會議放進 iCloud？": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "把会议放进 iCloud 云碟？"
+            "value": "把会议放进 iCloud？"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put meetings in iCloud Drive?"
+            "value": "Put meetings in iCloud?"
           }
         }
       }
@@ -20299,19 +20316,19 @@
         }
       }
     },
-    "會議（含錄音）存在你自己的 iCloud 雲碟，拾音的伺服器看不到。其他 Mac、iPhone 選同一個資料夾就會同步，兩台都能改。資料夾裡的檔案不要手動改。打開時「雲端紀錄」會停下來，兩個只能用一個。": {
+    "會議（含錄音）加密後存在你自己的 iCloud，只有登入同一個 Apple ID 的 Mac、iPhone 讀得到，拾音的伺服器看不到。兩台都能改，幾秒內同步。打開時「雲端紀錄」會停下來，兩個只能用一個。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议（含录音）存在你自己的 iCloud 云碟，拾音的服务器看不到。其他 Mac、iPhone 选同一个文件夹就会同步，两台都能改。文件夹里的文件不要手动改。打开时“云端记录”会停下来，两个只能用一个。"
+            "value": "会议（含录音）加密后存在你自己的 iCloud，只有登录同一个 Apple ID 的 Mac、iPhone 读得到，拾音的服务器看不到。两台都能改，几秒内同步。打开时“云端记录”会停下来，两个只能用一个。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meetings (including recordings) are stored in your own iCloud Drive; Shiyin’s servers can’t see them. Choose the same folder on your other Macs and iPhone to sync, and edit on either. Don’t change the files in the folder by hand. Turning this on pauses Cloud Records; you can use only one of them."
+            "value": "Meetings (including recordings) are encrypted and stored in your own iCloud. Only Macs and iPhones signed in to the same Apple ID can read them; Shiyin’s servers can’t. Edit on either device and changes sync within seconds. Turning this on pauses Cloud Records; you can use only one of them."
           }
         }
       }
@@ -21632,6 +21649,23 @@
         }
       }
     },
+    "正在確認 iCloud 帳號…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认 iCloud 账号…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking iCloud account…"
+          }
+        }
+      }
+    },
     "正在算聲音特徵…第一次要先下載說話者辨識的模型": {
       "extractionState": "manual",
       "localizations": {
@@ -22880,23 +22914,6 @@
         }
       }
     },
-    "沒辦法用這個資料夾同步：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没办法用这个文件夹同步：%@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can’t sync with this folder: %@"
-          }
-        }
-      }
-    },
     "沒辦法登入": {
       "extractionState": "manual",
       "localizations": {
@@ -23567,6 +23584,23 @@
         }
       }
     },
+    "用 iCloud 同步這台的會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iCloud 同步这台的会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync This Mac’s Meetings with iCloud"
+          }
+        }
+      }
+    },
     "用%@找到": {
       "extractionState": "manual",
       "localizations": {
@@ -23903,23 +23937,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Uses template"
-          }
-        }
-      }
-    },
-    "用這個資料夾同步": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用这个文件夹同步"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sync with This Folder"
           }
         }
       }
@@ -28290,6 +28307,23 @@
         }
       }
     },
+    "讀不到 iCloud 帳號：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到 iCloud 账号：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t read the iCloud account: %@"
+          }
+        }
+      }
+    },
     "讀不到「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -28303,23 +28337,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "读不到“%@”"
-          }
-        }
-      }
-    },
-    "讀不到同步的資料夾（%@）：iCloud 雲碟有沒有打開？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "读不到同步的文件夹（%@）：iCloud 云碟有没有打开？"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can’t read the sync folder (%@). Is iCloud Drive turned on?"
           }
         }
       }
@@ -28626,23 +28643,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件夹名称"
-          }
-        }
-      }
-    },
-    "資料夾裡有 %lld 場": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "文件夹里有 %lld 场"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld in folder"
           }
         }
       }
@@ -29890,6 +29890,23 @@
         }
       }
     },
+    "這個版本不能用 iCloud 同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个版本不能用 iCloud 同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud sync isn’t available in this version"
+          }
+        }
+      }
+    },
     "這個網址不是拾音的企業伺服器": {
       "extractionState": "manual",
       "localizations": {
@@ -30128,19 +30145,19 @@
         }
       }
     },
-    "這台 Mac 沒有打開 iCloud 雲碟：到「系統設定 → Apple 帳號 → iCloud」打開 iCloud 雲碟。": {
+    "這台 Mac 沒有登入 iCloud：到「系統設定」登入 Apple 帳號、打開 iCloud": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台 Mac 没有打开 iCloud 云碟：到“系统设置 → Apple 账号 → iCloud”打开 iCloud 云碟。"
+            "value": "这台 Mac 没有登录 iCloud：到“系统设置”登录 Apple 账号、打开 iCloud"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "iCloud Drive isn’t on for this Mac. Turn it on in System Settings → Apple Account → iCloud."
+            "value": "This Mac isn’t signed in to iCloud. Sign in to your Apple Account and turn on iCloud in System Settings."
           }
         }
       }
@@ -30179,19 +30196,19 @@
         }
       }
     },
-    "這台的會議和資料夾裡的都留著，只是不再同步。之後可以再選同一個資料夾接著同步。": {
+    "這台裝置不允許使用 iCloud（家長控制、公司的管理設定）": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这台的会议和文件夹里的都留着，只是不再同步。之后可以再选同一个文件夹接着同步。"
+            "value": "这台装置不允许使用 iCloud（家长控制、公司的管理设置）"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Meetings on this Mac and in the folder are kept; they just stop syncing. You can choose the same folder later to continue."
+            "value": "iCloud isn’t allowed on this device (parental controls or your organization’s settings)"
           }
         }
       }
@@ -31109,23 +31126,6 @@
         }
       }
     },
-    "選 iCloud 雲碟裡的資料夾；其他 Mac、iPhone 要選同一個": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选 iCloud 云碟里的文件夹；其他 Mac、iPhone 要选同一个"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose a folder in iCloud Drive. Choose the same folder on your other Macs and iPhone."
-          }
-        }
-      }
-    },
     "選一個人，看一起開過的會議和負責的待辦": {
       "extractionState": "manual",
       "localizations": {
@@ -31258,23 +31258,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "选择"
-          }
-        }
-      }
-    },
-    "選擇別的資料夾…": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "选择别的文件夹…"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Choose Another Folder…"
           }
         }
       }
