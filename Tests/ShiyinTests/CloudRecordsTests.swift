@@ -3,7 +3,7 @@ import GRDB
 import XCTest
 @testable import Shiyin
 
-/// 雲端紀錄的本機資料（design §117.2～§117.4、R144）：trigger 標要上傳、套用別台的版本不留標記、衝突、刪除、錄音轉 AAC
+/// 雲端紀錄的本機資料（design §117.2～§117.4、R144）：trigger 標要上傳、套用別台的版本不留標記、兩台都改了、刪除、錄音轉 AAC
 final class CloudRecordsTests: ShiyinTestCase {
     private let account = "http://127.0.0.1:8791 it@example.com"
 
@@ -73,16 +73,13 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 2)
     }
 
-    func testConflictAndDeletes() throws {
+    func testKeepLocalAndDeletes() throws {
         let db = try makeDatabase()
         let id = try insertMeeting(db)
         try db.addToCloud(id, account: account)
         _ = try db.beginCloudUpload(id, account: account)
-        try db.setCloudConflict(id, account: account, remoteRevision: 5)
-        let cloud = try XCTUnwrap(db.cloudMeeting(id, account: account))
-        XCTAssertEqual(cloud.conflict, 5)
-        XCTAssertEqual(cloud.dirty, 1)
-        XCTAssertEqual(try db.cloudMeetingsToPush(account), [])   // 衝突的不上傳
+        try db.failCloudUpload(id, account: account)
+        // 兩台都改了、這台的比較晚：版本記成雲端的、維持要上傳
         try db.keepLocalVersion(id, account: account, remoteRevision: 5)
         XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 5)
@@ -210,7 +207,7 @@ final class CloudRecordsTests: ShiyinTestCase {
         try db.transaction {
             try db.updateUserNotes(id, "iPhone 改的")
             try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 2, audioSha: nil, audioLocal: nil)
-            try db.setCloudVersion(id, "remote-version")
+            try db.setCloudVersion(id, "remote-version", editedAt: "2026-01-01T00:00:00Z")
         }
         XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.dirty, 0)
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
@@ -250,24 +247,52 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertNotEqual(try db.cloudMeeting(id, account: account)?.cloudId, first)
     }
 
-    /// 衝突記下遠端那份的內容版本：這台變成同一份（另一邊套用了）時消掉，不一樣的留著（design §124.7）
-    func testConflictClearsWhenContentMatches() throws {
+    /// 改的時間（design §117.4、v27）：內容版本換了就記下；套用遠端的版本時設成遠端的；錄音下載完還原；沒有時用 updated_at
+    func testEditedAtFollowsContentVersion() throws {
         let db = try makeDatabase()
         let id = try insertMeeting(db)
-        let icloud = "icloud _abc"
+        let updated = "2020-01-01T00:00:00Z"
+        try db.pool.write { db in try db.execute(sql: "UPDATE meetings SET updated_at = ? WHERE id = ?", arguments: [updated, id]) }
+        XCTAssertEqual(try db.cloudEditedAt(id), updated)   // 還沒改過：updated_at
         try synced(db, id)
-        try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 1, audioSha: nil, audioLocal: nil)
-        try db.updateUserNotes(id, "這台改的")
-        try db.setCloudConflict(id, account: account, remoteRevision: 5, version: "remote-v")
-        try db.setCloudConflict(id, account: icloud, remoteRevision: 3, version: "other-v")
-        XCTAssertEqual(try db.clearConflictsWithSameVersion(id), 0)
-        try db.setCloudVersion(id, "remote-v")   // 從另一邊套用了那一份
-        XCTAssertEqual(try db.clearConflictsWithSameVersion(id), 1)
-        let cleared = try XCTUnwrap(db.cloudMeeting(id, account: account))
-        XCTAssertEqual(cleared.revision, 5)
-        XCTAssertEqual(cleared.dirty, 0)
-        XCTAssertNil(cleared.conflict)
-        XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.conflict, 3)
+        try db.updateUserNotes(id, "改了")
+        let stamped = try db.cloudEditedAt(id)
+        XCTAssertNotEqual(stamped, updated)
+        XCTAssertTrue(stamped.hasSuffix("Z") && stamped.count == 20, stamped)   // 同 Clock.now() 的格式
+        // 套用遠端的那一份：時間是遠端的
+        try db.setCloudVersion(id, "remote-v", editedAt: "2026-01-01T00:00:00Z")
+        XCTAssertEqual(try db.cloudEditedAt(id), "2026-01-01T00:00:00Z")
+        XCTAssertEqual(try db.cloudVersion(id), "remote-v")
+        // 錄音下載完：內容版本、時間都不變
+        try db.markCloudSynced(id, account: account, cloudId: "c1", revision: 2, audioSha: "sha", audioLocal: AppDatabase.cloudAudioPending)
+        try db.setCloudAudioFile(id, file: "\(id).m4a", account: account, cloudId: "c1", revision: 2, sha: "sha", local: "1:1")
+        XCTAssertEqual(try db.cloudEditedAt(id), "2026-01-01T00:00:00Z")
+        XCTAssertEqual(try db.cloudVersion(id), "remote-v")
+    }
+
+    /// 兩台都改了（design §117.4）：比改的時間，一樣時比內容版本；雲端沒帶時間的當成比較早
+    func testLastEditWins() {
+        XCTAssertTrue(CloudRecords.remoteIsLater(editedAt: "2026-12-02T09:03:00Z", version: "a", localEditedAt: "2026-12-02T09:02:40Z", localVersion: "b"))
+        XCTAssertFalse(CloudRecords.remoteIsLater(editedAt: "2026-12-02T09:02:00Z", version: "z", localEditedAt: "2026-12-02T09:02:40Z", localVersion: "b"))
+        // 同一秒：兩台各自比，結果相反才對（一台用遠端的、另一台留著自己的，最後兩台一樣）
+        XCTAssertTrue(CloudRecords.remoteIsLater(editedAt: "2026-12-02T09:02:40Z", version: "b", localEditedAt: "2026-12-02T09:02:40Z", localVersion: "a"))
+        XCTAssertFalse(CloudRecords.remoteIsLater(editedAt: "2026-12-02T09:02:40Z", version: "a", localEditedAt: "2026-12-02T09:02:40Z", localVersion: "b"))
+        XCTAssertFalse(CloudRecords.remoteIsLater(editedAt: nil, version: "z", localEditedAt: "2026-12-02T09:02:40Z", localVersion: "a"))
+    }
+
+    /// v27 之前記的衝突：每一輪開頭清掉、維持要上傳（design §117.4）
+    func testOldConflictsCleared() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        try synced(db, id)
+        try db.pool.write { db in
+            try db.execute(sql: "UPDATE cloud_links SET conflict = 5, conflict_version = 'x', dirty = 1 WHERE meeting_id = ?", arguments: [id])
+        }
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [])
+        XCTAssertEqual(try db.clearCloudConflicts(account), 1)
+        XCTAssertNil(try db.cloudMeeting(id, account: account)?.conflict)
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
+        XCTAssertEqual(try db.clearCloudConflicts(account), 0)
     }
 
     /// 錄音下載好了（design §124.7）：這一邊同步好、內容版本不變；另一邊同一份錄音的照舊不用傳，不是同一份的要傳（把錄音轉過去）
@@ -277,7 +302,7 @@ final class CloudRecordsTests: ShiyinTestCase {
         let icloud = "icloud _abc"
         for id in [a, b] {
             try db.markCloudSynced(id, account: icloud, cloudId: "i\(id)", revision: 1, audioSha: "sha-x", audioLocal: AppDatabase.cloudAudioPending)
-            try db.setCloudVersion(id, "v\(id)")
+            try db.setCloudVersion(id, "v\(id)", editedAt: nil)
         }
         try db.markCloudSynced(a, account: account, cloudId: "s1", revision: 1, audioSha: "sha-x", audioLocal: AppDatabase.cloudAudioPending)
         try db.markCloudSynced(b, account: account, cloudId: "s2", revision: 1, audioSha: nil, audioLocal: nil)
@@ -322,6 +347,7 @@ final class CloudRecordsTests: ShiyinTestCase {
         let columns = try db.pool.read { db in try db.columns(in: "meetings").map(\.name) }
         XCTAssertFalse(columns.contains("cloud_account"))
         XCTAssertTrue(columns.contains("cloud_version"))
+        XCTAssertTrue(columns.contains("cloud_edited_at"))
     }
 
     func testAudioIsEncodedSmall() async throws {

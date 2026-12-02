@@ -113,12 +113,12 @@ public sealed partial class AppDatabase
     public void FailCloudUpload(long id, string account) =>
         Write(db => db.Execute("UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND account = ? AND dirty = 2", id, account));
 
-    /// <summary>衝突（M§117.4）：記雲端的版本，不上傳也不覆蓋</summary>
-    public void SetCloudConflict(long id, string account, int remoteRevision) => Write(db => db.Execute("""
-        UPDATE cloud_links SET conflict = ?, dirty = CASE WHEN dirty = 2 THEN 1 ELSE dirty END WHERE meeting_id = ? AND account = ?
-        """, remoteRevision, id, account));
+    /// <summary>v27 之前記的衝突（M§117.4）：清掉、維持要上傳，回傳清了幾場（有的話呼叫的人從頭拉一次，照時間重新比）</summary>
+    public int ClearCloudConflicts(string account) => Write(db => db.Execute("""
+        UPDATE cloud_links SET conflict = NULL, conflict_version = NULL, dirty = 1 WHERE account = ? AND conflict IS NOT NULL
+        """, account));
 
-    /// <summary>「保留這台的」：用雲端的版本號重新上傳</summary>
+    /// <summary>兩台都改了、這台的比較晚（M§117.4）：版本記成雲端的、維持要上傳，推的時候蓋掉雲端的</summary>
     public void KeepLocalVersion(long id, string account, int remoteRevision) => Write(db =>
         db.Execute("UPDATE cloud_links SET revision = ?, conflict = NULL, dirty = 1 WHERE meeting_id = ? AND account = ?", remoteRevision, id, account));
 
@@ -133,18 +133,31 @@ public sealed partial class AppDatabase
     /// <summary>這場的內容版本（推的時候放 meta 的 version，M§124.7）</summary>
     public string? CloudVersion(long id) => Read(db => db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string);
 
-    /// <summary>套用遠端的版本時：內容版本設成遠端的（套用時 trigger 換的那個蓋掉）</summary>
-    public void SetCloudVersion(long id, string? version) => Write(db => db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id));
+    /// <summary>這場最後改的時間（M§117.4）：內容版本換了時 trigger 記的；v27 之前改的用 updated_at</summary>
+    public string CloudEditedAt(long id) => Read(db => db.Scalar("SELECT coalesce(cloud_edited_at, updated_at) FROM meetings WHERE id = ?", id) as string) ?? "";
 
-    /// <summary>錄音下載好了（M§117.3、M§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡；trigger 換掉的內容版本改回來（下載不是新的修改）；
+    /// <summary>trigger 記的改的時間（沒有是 null；錄音下載完原樣還原用）</summary>
+    public string? CloudEditedAtOrNull(long id) => Read(db => db.Scalar("SELECT cloud_edited_at FROM meetings WHERE id = ?", id) as string);
+
+    /// <summary>套用遠端的版本時：內容版本、改的時間設成遠端的（套用時 trigger 換的那個蓋掉）；推的時候補一個內容版本，改的時間給 updated_at。
+    /// 分兩句：換內容版本的那句 trigger 會把改的時間記成現在，第二句再蓋掉</summary>
+    public void SetCloudVersion(long id, string? version, string? editedAt) => Write(db =>
+    {
+        db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
+        db.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", editedAt, id);
+    });
+
+    /// <summary>錄音下載好了（M§117.3、M§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡；trigger 換掉的內容版本、改的時間改回來（下載不是新的修改）；
     /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳</summary>
     public void SetCloudAudioFile(long id, string file, string account, string cloudId, int revision, string sha, string? local) => Write(db =>
     {
         var version = db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string;
+        var editedAt = db.Scalar("SELECT cloud_edited_at FROM meetings WHERE id = ?", id) as string;
         var before = db.Query("SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?", id, account, sha)
             .Select(r => (r.Str("account"), r.Int("dirty"))).ToList();
         db.Execute("UPDATE meetings SET audio_file = ? WHERE id = ?", file, id);
         db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
+        db.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", editedAt, id);
         foreach (var (other, dirty) in before)
             db.Execute("UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?", local, dirty, id, other);
         db.Execute("""

@@ -873,23 +873,6 @@
         }
       }
     },
-    "%@（這台電腦的版本）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@（这台电脑的版本）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (this computer's version)"
-          }
-        }
-      }
-    },
     "%@（還沒改用 %@）": {
       "extractionState": "manual",
       "localizations": {
@@ -1228,23 +1211,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld 場有衝突": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 场有冲突"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld with conflicts"
           }
         }
       }
@@ -5574,23 +5540,6 @@
         }
       }
     },
-    "保留這台的": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保留这台的"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep This Mac's"
-          }
-        }
-      }
-    },
     "個人": {
       "extractionState": "manual",
       "localizations": {
@@ -6393,23 +6342,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部略过"
-          }
-        }
-      }
-    },
-    "兩份都留": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "两份都留"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep Both"
           }
         }
       }
@@ -9406,23 +9338,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消略过"
-          }
-        }
-      }
-    },
-    "另一台裝置刪掉了這場，你在這台改過。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "另一台装置删掉了这场，你在这台改过。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Another device deleted this meeting, but you changed it here."
           }
         }
       }
@@ -23805,23 +23720,6 @@
         }
       }
     },
-    "用另一台的": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用另一台的"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the Other Device's"
-          }
-        }
-      }
-    },
     "用拾音雲端": {
       "extractionState": "manual",
       "localizations": {
@@ -24124,23 +24022,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "留空使用默认模型"
-          }
-        }
-      }
-    },
-    "留著（重新存上去）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "留着（重新存上去）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep (Store Again)"
           }
         }
       }
@@ -24799,23 +24680,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "看会议记录"
-          }
-        }
-      }
-    },
-    "看看": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show"
           }
         }
       }
@@ -30294,40 +30158,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This Mac has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
-          }
-        }
-      }
-    },
-    "這場在另一台裝置也改過，要用哪一份？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这场在另一台装置也改过，要用哪一份？"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This meeting was also changed on another device. Which version do you want?"
-          }
-        }
-      }
-    },
-    "這場在另一台裝置也改過，還沒決定用哪一份": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这场在另一台装置也改过，还没决定用哪一份"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Also changed on another device; choose which version to keep"
           }
         }
       }

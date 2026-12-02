@@ -1286,7 +1286,7 @@ enum DebugControl {
             }
         case "cloud", "cloudsrv":
             // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、
-            // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）。
+            // add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）。
             // cloud 是 iCloud 同步打開時的 iCloud、不然是雲端紀錄；cloudsrv 一定是雲端紀錄（兩個一起開時，design §124.7）
             let cloud = args[0] == "cloud" && ICloudSync.shared.isOn ? CloudRecords.icloud : CloudRecords.server
             switch args[1] {
@@ -1294,9 +1294,6 @@ enum DebugControl {
             case "disable": cloud.disable()
             case "sync": let output = args[2]; Task { await cloud.sync(); write(cloud.debugState(model), to: output) }
             case "state": write(cloud.debugState(model), to: args[2])
-            case "resolve":
-                let choice: CloudRecords.Resolution = args[3] == "remote" ? .useRemote : args[3] == "local" ? .keepLocal : .keepBoth
-                Task { await CloudRecords.resolve(Int64(args[2]) ?? -1, choice, from: cloud) }
             case "add": cloud.add(Int64(args[2]) ?? -1)
             case "exclude": Task { try? await CloudRecords.exclude(Int64(args[2]) ?? -1) }
             case "wipe": Task { try? await cloud.deleteRemote() }

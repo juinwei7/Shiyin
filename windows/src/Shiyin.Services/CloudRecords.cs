@@ -27,7 +27,6 @@ public sealed class CloudRecords
 
     public sealed record Usage(int Count, long Used, long? Quota);
 
-    public enum Resolution { UseRemote, KeepLocal, KeepBoth }
 
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5), Debounce = TimeSpan.FromSeconds(30);
 
@@ -42,6 +41,9 @@ public sealed class CloudRecords
     CancellationTokenSource? soon;
     CancellationTokenSource? loop;
     readonly Dictionary<long, int> failures = [];
+    /// <summary>推的時候別台先存了、已經再拉過一次的（同一場只多跑一次，M§117.4）；這一輪有新的就再拉、再推</summary>
+    readonly HashSet<long> retried = [];
+    bool pushConflicts;
 
     public CloudRecords(AppController controller, EnterpriseServer server, IAudioCompressor compressor)
     {
@@ -55,7 +57,7 @@ public sealed class CloudRecords
     AppDatabase Db => controller.Db;
 
     public Phase Current { get; private set; } = new Phase.Idle();
-    public (int Synced, int Pending, int Conflicts) Counts { get; private set; }
+    public (int Synced, int Pending) Counts { get; private set; }
     public Usage? CloudUsage { get; private set; }
     public DateTimeOffset? LastSynced { get; private set; }
     /// <summary>一直失敗、跳過的會議（側欄列出來）：上傳的是這台的 id，下載的是雲端的 id</summary>
@@ -199,8 +201,7 @@ public sealed class CloudRecords
             foreach (var m in Db.CloudMeetings(account)) current[m.Id] = m;
         }
         var values = current.Values.ToList();
-        var counts = (values.Count(m => m.Revision is not null && m.Dirty == 0 && m.Conflict is null), values.Count(m => m.Dirty != 0 && m.Conflict is null),
-            values.Count(m => m.Conflict is not null));
+        var counts = (values.Count(m => m.Revision is not null && m.Dirty == 0), values.Count(m => m.Dirty != 0));
         lock (gate)
         {
             if (enabled == Enabled && counts == Counts && current.Count == statuses.Count
@@ -212,9 +213,6 @@ public sealed class CloudRecords
 
     /// <summary>這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有</summary>
     public AppDatabase.CloudMeeting? Status(long id) => Enabled && statuses.TryGetValue(id, out var cloud) ? cloud : null;
-
-    /// <summary>有衝突的會議（側欄的「看看」跳到第一場）</summary>
-    public List<long> Conflicted() => statuses.Values.Where(m => m.Conflict is not null).Select(m => m.Id).Order().ToList();
 
     // MARK: 一場會議
 
@@ -240,47 +238,6 @@ public sealed class CloudRecords
         Db.ExcludeFromCloud(id);
         RefreshCounts();
         controller.CloudChanged(id);
-    }
-
-    /// <summary>衝突的三個按鈕（M§117.4）</summary>
-    public async Task Resolve(long id, Resolution resolution)
-    {
-        if (Account is not { } account || Db.CloudMeetingOf(id, account) is not { Conflict: { } remote } cloud) return;
-        try
-        {
-            switch (resolution)
-            {
-                case Resolution.KeepLocal:
-                    // 雲端刪掉了：用新的 id 重新上傳；改過：蓋掉雲端的
-                    if (remote < 0) Db.NewCloudIdentity(id, account); else Db.KeepLocalVersion(id, account, remote);
-                    break;
-                case Resolution.UseRemote:
-                    if (remote < 0) controller.DeleteFromCloudSync(id, account, cloud.CloudId ?? "");
-                    else
-                    {
-                        // 這台的版本歸零、從頭拉一次變更：拉到雲端的版本時套用（只有這場會真的下載）
-                        Db.MarkCloudSynced(id, account, cloud.CloudId ?? "", 0, cloud.AudioSha, cloud.AudioLocal);
-                        Db.SetCloudCursor(account, "0");
-                    }
-                    break;
-                case Resolution.KeepBoth:
-                    // 這台的另存一場（新的 id、標題加註），原本這場等下一輪套用雲端的版本
-                    if (remote < 0) { Db.NewCloudIdentity(id, account); break; }
-                    var copy = controller.DuplicateForCloud(id);
-                    Db.AddToCloud(copy, account);
-                    Db.MarkCloudSynced(id, account, cloud.CloudId ?? "", 0, cloud.AudioSha, cloud.AudioLocal);
-                    Db.SetCloudCursor(account, "0");
-                    break;
-            }
-        }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            Log.Error($"cloud resolve failed: {e.GetType().Name}");
-            Current = new Phase.Failed(e.Message);
-        }
-        RefreshCounts();
-        controller.CloudChanged();
-        await Sync();
     }
 
     // MARK: 一輪
@@ -319,6 +276,8 @@ public sealed class CloudRecords
     {
         if (Db.CloudStateOf(account) is not { EnabledAt: { } since }) return;
         Db.AssignCloudMeetings(account, since);
+        // v27 之前記的衝突：清掉、從頭拉一次，照時間重新比（M§117.4）
+        if (Db.ClearCloudConflicts(account) > 0) Db.SetCloudCursor(account, "0");
         // 拾音雲端：方案有沒有空間、到期日跟著帳號資料（30 秒內不重拿）
         await server.RefreshCloudAccount();
         await PushDeletes(account);
@@ -326,6 +285,13 @@ public sealed class CloudRecords
         await Pull(account);
         await PushFolders(account);
         await Push(account);
+        // 推的時候別台先存了（M§117.4）：馬上再拉一次、比時間、再推（同一場只多跑一次）
+        if (pushConflicts)
+        {
+            pushConflicts = false;
+            await Pull(account);
+            await Push(account);
+        }
         await DownloadAudio(account);
         await RefreshUsage();
     }
@@ -486,12 +452,14 @@ public sealed class CloudRecords
                 Db.RemoveCloudDelete(account, record.Id);
                 controller.CloudChanged(gone);
             }
-            else if (cloud.Dirty == 0 && cloud.Conflict is null) controller.DeleteFromCloudSync(gone, account, record.Id);
-            else Db.SetCloudConflict(gone, account, -1);
+            else if (cloud.Dirty == 0) controller.DeleteFromCloudSync(gone, account, record.Id);
+            // 別台永久刪除、這台改過（M§117.4）：改過的留著，用新的雲端 id 重新存上去
+            else Db.NewCloudIdentity(gone, account);
             return true;
         }
         if (cloud?.Revision is { } revision && revision >= record.Revision) return true;   // 自己傳上去的、已經套用過的
         var version = record.MetaString("version");
+        var editedAt = record.MetaString("editedAt");
         // 錄音：跟上次一樣照舊，不然排著下載
         var audioLocal = record.AudioSha is null ? null : record.AudioSha == cloud?.AudioSha ? cloud?.AudioLocal : AppDatabase.CloudAudioPending;
         if (local is { } same && version is not null && version == Db.CloudVersion(same))
@@ -500,10 +468,12 @@ public sealed class CloudRecords
             Db.MarkCloudSynced(same, account, record.Id, record.Revision, record.AudioSha, audioLocal);
             return true;
         }
-        if (local is { } changed && cloud is { } c && (c.Dirty != 0 || c.Conflict is not null))
+        // 兩台都改了：整場以最後改的為準（M§117.4、D239）。這台的比較晚：記成從雲端這一版改的，這一輪推上去蓋掉；
+        // 雲端的比較晚：照下面套用，這台那次的修改不要了
+        if (local is { } changed && cloud is { Dirty: not 0 }
+            && !RemoteIsLater(editedAt, version, Db.CloudEditedAt(changed), Db.CloudVersion(changed)))
         {
-            // 兩邊都改了：等使用者選（M§117.4）
-            if (c.Conflict != record.Revision) Db.SetCloudConflict(changed, account, record.Revision);
+            Db.KeepLocalVersion(changed, account, record.Revision);
             return true;
         }
         // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；存了之後（Changed）、下一輪再來
@@ -520,7 +490,7 @@ public sealed class CloudRecords
                 Db.SetFolderForSync(id, folder);
                 Db.SetTrashedForSync(id, trashedAt);
                 Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
-                Db.SetCloudVersion(id, version);
+                Db.SetCloudVersion(id, version, editedAt);
             }
             long applied;
             if (local is { } existing)
@@ -536,6 +506,14 @@ public sealed class CloudRecords
         {
             TryDelete(file);
         }
+    }
+
+    /// <summary>兩台都改了時雲端的是不是比較晚（M§117.4）：比改的時間，一樣時比內容版本（兩台各自比，結果一樣）；
+    /// 雲端沒帶時間的（舊版推的）當成比較早</summary>
+    public static bool RemoteIsLater(string? editedAt, string? version, string localEditedAt, string? localVersion)
+    {
+        var byTime = string.CompareOrdinal(editedAt ?? "", localEditedAt);
+        return byTime != 0 ? byTime > 0 : string.CompareOrdinal(version ?? "", localVersion ?? "") > 0;
     }
 
     // MARK: 推
@@ -622,9 +600,11 @@ public sealed class CloudRecords
             if (version is null)
             {
                 version = Guid.NewGuid().ToString().ToLowerInvariant();
-                Db.SetCloudVersion(id, version);
+                Db.SetCloudVersion(id, version, meeting.UpdatedAt);
             }
             meta["version"] = version;
+            // 改的時間：兩台都改了時以最後改的為準（M§117.4）
+            meta["editedAt"] = Db.CloudEditedAt(id);
             var body = new JsonObject
             {
                 ["baseRevision"] = baseRevision, ["meta"] = meta, ["content"] = new JsonObject { ["bytes"] = contentBytes, ["sha256"] = contentSha }, ["audio"] = audio,
@@ -635,6 +615,7 @@ public sealed class CloudRecords
             {
                 case 200:
                     Db.FinishCloudUpload(id, account, reply["revision"]?.GetValue<int>() ?? baseRevision + 1, audioSha, audioLocal);
+                    retried.Remove(id);
                     break;
                 case 202:
                     if (reply["pending"]?.GetValue<string>() is not { } token) throw EnterpriseServer.Failure(500, "", server.IsCloud);
@@ -647,9 +628,13 @@ public sealed class CloudRecords
                     }
                     if (revision is not { } finished) throw EnterpriseServer.Failure(500, "", server.IsCloud);
                     Db.FinishCloudUpload(id, account, finished, audioSha, audioLocal);
+                    retried.Remove(id);
                     break;
                 case 409:
-                    Db.SetCloudConflict(id, account, reply["deleted"]?.GetValue<bool>() == true ? -1 : reply["revision"]?.GetValue<int>() ?? 0);
+                    // 雲端已經刪了、這台改過：改過的留著，用新的雲端 id 重新存上去；別台先存了：維持要上傳，再拉一次比時間（M§117.4）
+                    if (reply["deleted"]?.GetValue<bool>() == true) Db.NewCloudIdentity(id, account);
+                    else Db.FailCloudUpload(id, account);
+                    if (retried.Add(id)) pushConflicts = true;
                     break;
                 case 413:
                     SetPhase(new Phase.Full(reply["usedBytes"]?.GetValue<long>() ?? 0, reply["quotaBytes"]?.GetValue<long>() ?? 0));
@@ -745,13 +730,13 @@ public sealed class CloudRecords
         {
             if (Db.CloudMeetingOf(id, account) is not { CloudId: { } cloudId, Revision: { } revision, AudioSha: { } sha, Dirty: 0 }) continue;
             var file = await Download($"api/v1/records/{cloudId}/audio", revision, sha);
-            var version = Db.CloudVersion(id);
+            var (version, editedAt) = (Db.CloudVersion(id), Db.CloudEditedAtOrNull(id));
             try { await controller.ReplaceAudioFromCloud(id, file); }
             finally { TryDelete(file); }
-            // 換了錄音檔名會被 trigger 標成改過、換了內容版本：這是雲端的那份，不用再傳，內容版本也改回來（下載不是新的修改，M§124.7）
+            // 換了錄音檔名會被 trigger 標成改過、換了內容版本：這是雲端的那份，不用再傳，內容版本、改的時間也改回來（下載不是新的修改，M§124.7）
             var target = Path.Combine(controller.Paths.Audio, $"{id}.m4a");
             Db.MarkCloudSynced(id, account, cloudId, revision, sha, Signature(target));
-            Db.SetCloudVersion(id, version);
+            Db.SetCloudVersion(id, version, editedAt);
         }
     }
 
@@ -789,7 +774,7 @@ public sealed class CloudRecords
     {
         var state = new JsonObject
         {
-            ["account"] = Account, ["enabled"] = Enabled, ["synced"] = Counts.Synced, ["pending"] = Counts.Pending, ["conflicts"] = Counts.Conflicts,
+            ["account"] = Account, ["enabled"] = Enabled, ["synced"] = Counts.Synced, ["pending"] = Counts.Pending,
             ["running"] = Running,
             ["phase"] = Current switch
             {
