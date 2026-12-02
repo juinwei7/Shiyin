@@ -210,10 +210,13 @@ struct MainView: View {
 }
 
 /// 選了兩場以上的會議（R88、design §62）：能一起做的事
-/// 工具列最右邊的齒輪：打開設定（R108.1，同選單列的「設定⋯」、⌘,）。每一種頁面在自己工具列的最後放一個：
+/// 工具列最右邊的齒輪：打開設定（R108.1，同選單列的「設定⋯」、⌘,），左邊是動態的鈴鐺（R146.1）。每一種頁面在自己工具列的最後放一個：
 /// 掛在外層的話會排到「匯出」「更多」前面
 struct SettingsToolbarItem: ToolbarContent {
     var body: some ToolbarContent {
+        // 動態的鈴鐺在齒輪左邊（R146.1）
+        ToolbarItem(placement: .primaryAction) { ActivityBellButton() }
+            .sharedBackgroundVisibility(.hidden)
         ToolbarItem(placement: .primaryAction) { SettingsButton() }
             .sharedBackgroundVisibility(.hidden)   // 不畫玻璃膠囊（design §102.1）
     }

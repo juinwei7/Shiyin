@@ -64,14 +64,14 @@ public sealed class AppTests : IDisposable
         writer.Write([Enumerable.Range(0, count).Select(i => 0.1f * MathF.Sin(i * 0.05f)).ToArray()], count);
     }
 
-    AppController Controller(AppSettings settings, out Recorder recorder)
+    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null)
     {
         var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
         var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
         recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
-        return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0");
+        return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0") { Activity = activity };
     }
 
     sealed class NoEngines : ISpeechEngines
@@ -172,7 +172,8 @@ public sealed class AppTests : IDisposable
     public async Task RecordingIsSavedAndQueued()
     {
         var settings = AppSettings.InMemory(new Dictionary<string, string> { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO" });
-        var controller = Controller(settings, out var recorder);
+        var activity = new ActivityLog(Path.Combine(home.Path, "activity.json"));
+        var controller = Controller(settings, out var recorder, activity);
         var source = Path.Combine(home.Path, "src.wav");
         WriteWav(source, 3);
         var revealed = new List<long>();
@@ -189,14 +190,26 @@ public sealed class AppTests : IDisposable
         Assert.Equal(JobKind.Transcribe, db.LatestJob(id)!.Kind);
         Assert.Empty(Directory.GetFiles(paths.Recording));
         Assert.Equal(id, revealed[^1]);
+        // 動態（R146.2、M§123.1）：錄音完成；按停止的沒有原因
+        var recorded = Assert.Single(activity.Items);
+        Assert.Equal((ActivityLog.Kind.Recorded, id, meeting.DisplayTitle, (string?)null), (recorded.Kind, recorded.MeetingId!.Value, recorded.Title!, recorded.Detail));
 
-        // 太短（不到 0.5 秒）的錄音：會議刪掉
+        // 太短（不到 0.5 秒）的錄音：會議刪掉，動態不寫
         var shortSource = Path.Combine(home.Path, "short.wav");
         WriteWav(shortSource, 0.2);
         var shortId = controller.StartSimulatedRecording(shortSource, 10, false, null)!.Value;
         await Task.Delay(300);
         recorder.Stop();
         Assert.Null(db.Meeting(shortId));
+        Assert.Single(activity.Items);
+
+        // 會議結束的倒數停的（R95）：動態寫原因，用過就清掉
+        var endedId = controller.StartSimulatedRecording(source, 10, false, null)!.Value;
+        await Eventually(() => recorder.Elapsed >= 2.9, 10);
+        controller.MeetingEndStopped = endedId;
+        recorder.Stop();
+        Assert.Equal((endedId, "meetingEnd"), (activity.Items[0].MeetingId!.Value, activity.Items[0].Detail!));
+        Assert.Null(controller.MeetingEndStopped);
     }
 
     [Fact]

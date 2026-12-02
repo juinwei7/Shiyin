@@ -2,9 +2,11 @@
 """假的拾音雲端（design §109.6）：照 design §109.2 的 API 回應，給 app 端驗證帳號、方案和用量、工作區、額度用完、分享的密碼和只能看。
 真的雲端伺服器在私人伺服器專案；這裡只用 Python 內建模組、資料只放記憶體。
 
-用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize,meeting] [--team] [--no-share-links]
+用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize,meeting] [--team] [--no-share-links] [--announcements <檔案>]
   拾音 DEBUG 版：open … --args -cloudServerURL http://127.0.0.1:8789
   登入：瀏覽器的登入頁輸入任何信箱；或 shiyinctl enterprise login http://127.0.0.1:8789 amy@example.com <輸出.json>
+  --announcements：GET /api/v1/announcements 回這個檔案的內容（{"announcements": […]}，每次重讀：改檔案就是發新的、撤掉，design §123.5）；
+    沒給是舊的伺服器（404）。POST、DELETE /api/v1/push/devices 印出收到的（token 只印前 8 個字）
   --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
 import argparse, base64, hashlib, html, json, re, secrets, threading, urllib.parse
@@ -15,6 +17,7 @@ parser.add_argument("--port", type=int, default=8789)
 parser.add_argument("--quota", default="")
 parser.add_argument("--team", action="store_true")
 parser.add_argument("--no-share-links", action="store_true")
+parser.add_argument("--announcements", default="")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -153,6 +156,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {"data": [{"id": "default", "name": "雲端的模型", "default": True}]})
         if path == "/api/v1/people":
             return self.send(200, {"people": []})
+        if path == "/api/v1/announcements" and m == "GET":
+            if not options.announcements:
+                return self.error(404, "not_found", "沒有這個 API")
+            with open(options.announcements, encoding="utf-8") as f:
+                return self.send(200, json.load(f))
+        if path == "/api/v1/push/devices" and m in ("POST", "DELETE"):
+            request = self.json()
+            print("fake-cloud: push", m, str(request.get("token", ""))[:8], request.get("environment"), request.get("language"), flush=True)
+            return self.send(204)
         if path == "/api/v1/shared-with-me" and m == "GET":
             return self.send(200, {"shares": [self.item(s, user) for s in shares.values() if user in s["recipients"] and s["status"] == "ready"]})
         if path.startswith("/api/v1/shared-with-me/") and m == "DELETE":

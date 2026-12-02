@@ -1,0 +1,926 @@
+{
+ "_說明": "公告的檢查規則（design §123.2）：input 是伺服器回的 JSON，expected 是 app 留下來的；日期是 Unix 秒數；要有時間和時區的 ISO 8601（可以有小數秒），只有日期、沒有時區、解不開、沒有都是 null。Mac（Tests/ShiyinTests/ActivityLogTests.swift）、Windows（ActivityTests.cs）都跑這一份。",
+ "cases": [
+  {
+   "name": "完整的一則（維護，有連結、時間）",
+   "input": {
+    "announcements": [
+     {
+      "id": "a_8f2c",
+      "level": "maintenance",
+      "title": "12/5 晚上系統維護",
+      "body": "12/5 22:00～12/6 02:00 維護。\n錄音不受影響。",
+      "url": "https://shiyin.example.com/status",
+      "publishedAt": "2026-12-02T10:00:00+08:00",
+      "startsAt": "2026-12-05T22:00:00+08:00",
+      "endsAt": "2026-12-06T02:00:00+08:00"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "a_8f2c",
+     "level": "maintenance",
+     "title": "12/5 晚上系統維護",
+     "body": "12/5 22:00～12/6 02:00 維護。\n錄音不受影響。",
+     "url": "https://shiyin.example.com/status",
+     "publishedAt": 1796176800,
+     "startsAt": 1796479200,
+     "endsAt": 1796493600
+    }
+   ]
+  },
+  {
+   "name": "沒有的欄位、不認得的等級、不是 https 的連結、毫秒和 Z 的日期",
+   "input": {
+    "announcements": [
+     {
+      "id": "b1",
+      "title": "只有標題"
+     },
+     {
+      "id": "b2",
+      "level": "urgent",
+      "title": "等級不認得",
+      "url": "http://example.com/x",
+      "publishedAt": "2026-12-02T02:00:00.250Z"
+     },
+     {
+      "id": "b3",
+      "level": "important",
+      "title": "重要",
+      "url": "https://example.com/a?b=1",
+      "publishedAt": "不是日期",
+      "endsAt": "2026-12-31"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "b1",
+     "level": "info",
+     "title": "只有標題",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "b2",
+     "level": "info",
+     "title": "等級不認得",
+     "body": "",
+     "url": null,
+     "publishedAt": 1796176800.25,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "b3",
+     "level": "important",
+     "title": "重要",
+     "body": "",
+     "url": "https://example.com/a?b=1",
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    }
+   ]
+  },
+  {
+   "name": "略過：id 或標題空的、id 太長、重複的 id、不是物件；頭尾空白去掉",
+   "input": {
+    "announcements": [
+     {
+      "id": "  ",
+      "title": "沒有 id"
+     },
+     {
+      "id": "c1",
+      "title": "   "
+     },
+     {
+      "id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "title": "id 太長"
+     },
+     "不是物件",
+     {
+      "id": " c2 ",
+      "title": "  前後有空白  ",
+      "body": "  內容 \n"
+     },
+     {
+      "id": "c2",
+      "title": "重複的 id"
+     },
+     {
+      "id": "c3",
+      "title": 7
+     },
+     {
+      "id": 5,
+      "title": "id 是數字"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "c2",
+     "level": "info",
+     "title": "前後有空白",
+     "body": "內容",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    }
+   ]
+  },
+  {
+   "name": "標題 200、內容 4000 個 UTF-16 單位截斷，不切在代理對中間",
+   "input": {
+    "announcements": [
+     {
+      "id": "d1",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "body": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+     },
+     {
+      "id": "d2",
+      "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀zz",
+      "body": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc😀"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "d1",
+     "level": "info",
+     "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "body": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "d2",
+     "level": "info",
+     "title": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "body": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    }
+   ]
+  },
+  {
+   "name": "最多 50 則",
+   "input": {
+    "announcements": [
+     {
+      "id": "e0",
+      "title": "第 0 則"
+     },
+     {
+      "id": "e1",
+      "title": "第 1 則"
+     },
+     {
+      "id": "e2",
+      "title": "第 2 則"
+     },
+     {
+      "id": "e3",
+      "title": "第 3 則"
+     },
+     {
+      "id": "e4",
+      "title": "第 4 則"
+     },
+     {
+      "id": "e5",
+      "title": "第 5 則"
+     },
+     {
+      "id": "e6",
+      "title": "第 6 則"
+     },
+     {
+      "id": "e7",
+      "title": "第 7 則"
+     },
+     {
+      "id": "e8",
+      "title": "第 8 則"
+     },
+     {
+      "id": "e9",
+      "title": "第 9 則"
+     },
+     {
+      "id": "e10",
+      "title": "第 10 則"
+     },
+     {
+      "id": "e11",
+      "title": "第 11 則"
+     },
+     {
+      "id": "e12",
+      "title": "第 12 則"
+     },
+     {
+      "id": "e13",
+      "title": "第 13 則"
+     },
+     {
+      "id": "e14",
+      "title": "第 14 則"
+     },
+     {
+      "id": "e15",
+      "title": "第 15 則"
+     },
+     {
+      "id": "e16",
+      "title": "第 16 則"
+     },
+     {
+      "id": "e17",
+      "title": "第 17 則"
+     },
+     {
+      "id": "e18",
+      "title": "第 18 則"
+     },
+     {
+      "id": "e19",
+      "title": "第 19 則"
+     },
+     {
+      "id": "e20",
+      "title": "第 20 則"
+     },
+     {
+      "id": "e21",
+      "title": "第 21 則"
+     },
+     {
+      "id": "e22",
+      "title": "第 22 則"
+     },
+     {
+      "id": "e23",
+      "title": "第 23 則"
+     },
+     {
+      "id": "e24",
+      "title": "第 24 則"
+     },
+     {
+      "id": "e25",
+      "title": "第 25 則"
+     },
+     {
+      "id": "e26",
+      "title": "第 26 則"
+     },
+     {
+      "id": "e27",
+      "title": "第 27 則"
+     },
+     {
+      "id": "e28",
+      "title": "第 28 則"
+     },
+     {
+      "id": "e29",
+      "title": "第 29 則"
+     },
+     {
+      "id": "e30",
+      "title": "第 30 則"
+     },
+     {
+      "id": "e31",
+      "title": "第 31 則"
+     },
+     {
+      "id": "e32",
+      "title": "第 32 則"
+     },
+     {
+      "id": "e33",
+      "title": "第 33 則"
+     },
+     {
+      "id": "e34",
+      "title": "第 34 則"
+     },
+     {
+      "id": "e35",
+      "title": "第 35 則"
+     },
+     {
+      "id": "e36",
+      "title": "第 36 則"
+     },
+     {
+      "id": "e37",
+      "title": "第 37 則"
+     },
+     {
+      "id": "e38",
+      "title": "第 38 則"
+     },
+     {
+      "id": "e39",
+      "title": "第 39 則"
+     },
+     {
+      "id": "e40",
+      "title": "第 40 則"
+     },
+     {
+      "id": "e41",
+      "title": "第 41 則"
+     },
+     {
+      "id": "e42",
+      "title": "第 42 則"
+     },
+     {
+      "id": "e43",
+      "title": "第 43 則"
+     },
+     {
+      "id": "e44",
+      "title": "第 44 則"
+     },
+     {
+      "id": "e45",
+      "title": "第 45 則"
+     },
+     {
+      "id": "e46",
+      "title": "第 46 則"
+     },
+     {
+      "id": "e47",
+      "title": "第 47 則"
+     },
+     {
+      "id": "e48",
+      "title": "第 48 則"
+     },
+     {
+      "id": "e49",
+      "title": "第 49 則"
+     },
+     {
+      "id": "e50",
+      "title": "第 50 則"
+     },
+     {
+      "id": "e51",
+      "title": "第 51 則"
+     },
+     {
+      "id": "e52",
+      "title": "第 52 則"
+     },
+     {
+      "id": "e53",
+      "title": "第 53 則"
+     },
+     {
+      "id": "e54",
+      "title": "第 54 則"
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "e0",
+     "level": "info",
+     "title": "第 0 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e1",
+     "level": "info",
+     "title": "第 1 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e2",
+     "level": "info",
+     "title": "第 2 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e3",
+     "level": "info",
+     "title": "第 3 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e4",
+     "level": "info",
+     "title": "第 4 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e5",
+     "level": "info",
+     "title": "第 5 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e6",
+     "level": "info",
+     "title": "第 6 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e7",
+     "level": "info",
+     "title": "第 7 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e8",
+     "level": "info",
+     "title": "第 8 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e9",
+     "level": "info",
+     "title": "第 9 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e10",
+     "level": "info",
+     "title": "第 10 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e11",
+     "level": "info",
+     "title": "第 11 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e12",
+     "level": "info",
+     "title": "第 12 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e13",
+     "level": "info",
+     "title": "第 13 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e14",
+     "level": "info",
+     "title": "第 14 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e15",
+     "level": "info",
+     "title": "第 15 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e16",
+     "level": "info",
+     "title": "第 16 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e17",
+     "level": "info",
+     "title": "第 17 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e18",
+     "level": "info",
+     "title": "第 18 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e19",
+     "level": "info",
+     "title": "第 19 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e20",
+     "level": "info",
+     "title": "第 20 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e21",
+     "level": "info",
+     "title": "第 21 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e22",
+     "level": "info",
+     "title": "第 22 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e23",
+     "level": "info",
+     "title": "第 23 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e24",
+     "level": "info",
+     "title": "第 24 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e25",
+     "level": "info",
+     "title": "第 25 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e26",
+     "level": "info",
+     "title": "第 26 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e27",
+     "level": "info",
+     "title": "第 27 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e28",
+     "level": "info",
+     "title": "第 28 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e29",
+     "level": "info",
+     "title": "第 29 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e30",
+     "level": "info",
+     "title": "第 30 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e31",
+     "level": "info",
+     "title": "第 31 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e32",
+     "level": "info",
+     "title": "第 32 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e33",
+     "level": "info",
+     "title": "第 33 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e34",
+     "level": "info",
+     "title": "第 34 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e35",
+     "level": "info",
+     "title": "第 35 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e36",
+     "level": "info",
+     "title": "第 36 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e37",
+     "level": "info",
+     "title": "第 37 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e38",
+     "level": "info",
+     "title": "第 38 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e39",
+     "level": "info",
+     "title": "第 39 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e40",
+     "level": "info",
+     "title": "第 40 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e41",
+     "level": "info",
+     "title": "第 41 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e42",
+     "level": "info",
+     "title": "第 42 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e43",
+     "level": "info",
+     "title": "第 43 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e44",
+     "level": "info",
+     "title": "第 44 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e45",
+     "level": "info",
+     "title": "第 45 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e46",
+     "level": "info",
+     "title": "第 46 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e47",
+     "level": "info",
+     "title": "第 47 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e48",
+     "level": "info",
+     "title": "第 48 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    },
+    {
+     "id": "e49",
+     "level": "info",
+     "title": "第 49 則",
+     "body": "",
+     "url": null,
+     "publishedAt": null,
+     "startsAt": null,
+     "endsAt": null
+    }
+   ]
+  },
+  {
+   "name": "格式不對：沒有 announcements、不是陣列",
+   "input": {
+    "items": []
+   },
+   "expected": []
+  },
+  {
+   "name": "格式不對：announcements 不是陣列",
+   "input": {
+    "announcements": {
+     "id": "f1",
+     "title": "x"
+    }
+   },
+   "expected": []
+  }
+ ]
+}

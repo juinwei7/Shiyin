@@ -40,6 +40,10 @@ public sealed class AppHost
     public AppController Controller { get; }
     /// <summary>雲端紀錄的同步（R144、M§117）</summary>
     public CloudRecords Cloud { get; }
+    /// <summary>動態（鈴鐺，R146、M§123、design-windows §11.73）：SHIYIN_HOME\activity.json</summary>
+    public ActivityLog Activity { get; }
+    /// <summary>伺服器的公告（R146.5、M§123.2）</summary>
+    public Announcements Announcements { get; }
     public MeetingDetector Detector { get; }
     /// <summary>會議結束時倒數自動停止錄音（R95、design-windows §11.28）</summary>
     public MeetingEndCountdown MeetingEnd { get; }
@@ -61,6 +65,8 @@ public sealed class AppHost
     public Action<long?>? ShowMain { get; set; }
     /// <summary>打開「與我分享」的那一場（點了分享的通知，R125.5）</summary>
     public Action<string>? ShowShared { get; set; }
+    /// <summary>打開主視窗和動態，展開這一條（點了公告的通知，M§123.2）；null 只打開動態</summary>
+    public Action<string?>? ShowActivity { get; set; }
     /// <summary>打開那場會議的逐字稿、從這個秒數開始（本地 MCP 的會議連結，M§44.5）</summary>
     public Action<long, double>? ShowMeetingAt { get; set; }
     public Action<MeetingDetector.Prompt>? ShowMeetingPrompt { get; set; }
@@ -166,9 +172,12 @@ public sealed class AppHost
             if (double.TryParse(Settings.String("stopTimerCountdownSeconds"), System.Globalization.CultureInfo.InvariantCulture, out var stopCountdown) && stopCountdown > 0)
                 Recorder.StopCountdownSeconds = stopCountdown;
         }
+        // 動態（R146、D234）：存在 SHIYIN_HOME，不進資料庫
+        Activity = new ActivityLog(Path.Combine(Paths.Home, "activity.json"));
+        Announcements = new Announcements(Enterprise, Activity);
         Controller = new AppController(Db, Settings, Paths, Models, Runner, Recorder, Decoder, new ExportPlatform(this), Version)
         {
-            Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise,
+            Usage = Usage, Ocr = new WindowsOcr(), AudioEditor = new MediaFoundationAudioEditor(), Enterprise = Enterprise, Activity = Activity,
         };
         Cloud = new CloudRecords(Controller, Enterprise, Compressor);
         Detector = new MeetingDetector(new ConsentStoreMicrophoneUsage(), Settings) { IsRecording = () => Recorder.IsRecording };
@@ -176,6 +185,8 @@ public sealed class AppHost
         MeetingEnd = new MeetingEndCountdown(() => Recorder.IsRecording ? Recorder.MeetingId : null, () => Detector.MeetingAppActive, id =>
         {
             var title = Db.Meeting(id)?.DisplayTitle ?? "";
+            // 動態的「錄音完成」寫原因（M§123.1）
+            Controller.MeetingEndStopped = id;
             Recorder.Stop();
             Post(() => Notifier.MeetingEndStopped(id, title));
         });
@@ -366,6 +377,9 @@ public sealed class AppHost
         Enterprise.Changed += () => Cloud.AccountChanged();
         // 有人分享了會議、分享者更新過（R125.5）
         Controller.SharedMeetingArrived += item => Post(() => Notifier.SharedMeeting(item));
+        // 伺服器的公告（R146.5、M§123.2）：登入、登出、換伺服器時馬上拿，原本那台的拿掉；新的跳 toast
+        Enterprise.Changed += () => Announcements.AccountChanged();
+        Announcements.Arrived += item => Post(() => Notifier.Announcement(item));
         // claude、codex、agy 的登入狀態（M§34.1）：沒登入時不自動整理
         Post(() => _ = CliLogin.RefreshIfStale());
         // 企業伺服器：公司在後台加了模型、改了設定，不用重新登入（R51.5）
