@@ -17,7 +17,7 @@ const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');
 
 export const legal = {
   zh: {
-    nav: { privacy: '隱私權政策', terms: '使用條款', refund: '退款政策' },
+    nav: { privacy: '隱私權政策', terms: '使用條款', refund: '退款政策', cookies: 'Cookie 政策' },
     ui: { updated: '最後更新：', toc: '這一頁的內容' },
     privacy: {
       title: '隱私權政策｜拾音 Shiyin',
@@ -80,7 +80,7 @@ export const legal = {
           ...(RECORDS ? ['<strong>雲端紀錄</strong>：只有你在拾音打開「把會議存到雲端」時，會議的逐字稿、會議紀錄和錄音才會以加密的方式存在我們的主機，讓你在其他裝置和網頁上看得到。你可以隨時在拾音刪除雲端上的紀錄；方案沒有雲端紀錄的空間後保留 60 天再刪除；刪除帳號後也保留 60 天（期間內復原帳號就回來），之後刪除。存在你電腦上的會議不受影響。'] : []),
           '<strong>付款</strong>：付款由 Paddle（Paddle.com，我們的經銷商）處理，你的付款資料照 Paddle 的隱私權政策處理。我們只收到訂閱的狀態、方案、金額、國家和 Paddle 的客戶編號，看不到卡號。',
           '<strong>用量和紀錄</strong>：每個月用了多少分鐘、幾次整理，用來算額度和費用。為了安全和防止濫用，我們記登入和註冊時的 IP 位址，保留 90 天；伺服器的紀錄只記路由、狀態和時間，不記內容，保留 14 天。',
-          '<strong>網頁</strong>：登入拾音雲端的網頁（我的訂閱、分享）時，會用一個登入用的 cookie；沒有廣告和追蹤。',
+          '<strong>網頁</strong>：登入拾音雲端的網頁（我的訂閱、分享、結帳）時，會用登入和安全必要的 cookie（見 <a href="{{cookies}}">Cookie 政策</a>）；沒有廣告和追蹤。',
           '<strong>服務提供者</strong>：Google（登入）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）。它們只為了提供這些功能處理你的資料。',
           '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 60 天內，用同一個 Google 或 Apple 帳號登入可以下載你的資料或復原帳號；60 天後刪除登入資料、電腦和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
         ]) },
@@ -199,10 +199,39 @@ export const legal = {
         ) },
       ],
     },
+    cookies: {
+      title: 'Cookie 政策｜拾音 Shiyin',
+      description: '拾音的網站和拾音雲端的網頁用了哪些 cookie：只有登入和安全必要的，沒有廣告、追蹤或分析的 cookie。',
+      h1: 'Cookie 政策',
+      lead: '拾音的網站本身不用 cookie。只有登入拾音雲端的網頁（我的訂閱、分享、結帳）時，才會用下面這些讓登入和安全能運作的 cookie；沒有廣告、追蹤或分析的 cookie。',
+      sections: [
+        { id: 'none', h2: '不用 cookie 的頁面', body: p(
+          '首頁、功能、指南、方案、版本說明和這幾份政策都不用 cookie，也沒有第三方的統計、廣告程式。',
+        ) },
+        { id: 'necessary', h2: '拾音雲端用的 cookie（都是必要的）', body: ul([
+          '<code>__Host-shiyin</code>：記住你已經登入拾音雲端的網頁，7 天。',
+          '<code>__Host-shiyin-ext</code>、<code>.AspNetCore.Correlation.…</code>、<code>.AspNetCore.OpenIdConnect.Nonce.…</code>：用 Google 或 Apple 登入的那幾分鐘，確認登入是你在這個瀏覽器發起的（防止別人偽造登入），登入完就刪，最多 15 分鐘。',
+          '<code>shiyin-restore</code>：刪除帳號後 60 天內再登入時，「要復原帳號嗎？」那一頁用來確認是同一個瀏覽器，15 分鐘。',
+          '<code>shiyin-unlock-…</code>：打開要密碼的分享後，記住這個瀏覽器已經輸入過密碼，12 小時；分享的人改了密碼就失效。',
+        ]) + p('這些 cookie 由 shiyin-api.weibuilds.com 設定，只透過 HTTPS 傳送、網頁的程式讀不到，不拿來追蹤你。') },
+        { id: 'thirdparty', h2: '第三方', body: p(
+          '結帳頁會打開 Paddle 的付款視窗，Paddle 可能用它自己的 cookie 處理付款和防止詐騙，見 <a href="https://www.paddle.com/legal/privacy" rel="noopener">Paddle 的隱私權政策</a>。網站經過 Cloudflare 傳送，Cloudflare 為了擋掉攻擊，可能設定安全用的 cookie。',
+        ) },
+        { id: 'consent', h2: '為什麼沒有「同意 cookie」的視窗', body: p(
+          '上面都是讓登入、付款和安全能運作所必需的 cookie，不需要先取得同意。之後如果加了分析或廣告用的 cookie，我們會先改這份政策，並在網站上請你同意後才使用。',
+        ) },
+        { id: 'control', h2: '你可以怎麼做', body: p(
+          '你可以在瀏覽器的設定裡刪除或擋掉 cookie。擋掉的話，拾音雲端的網頁會沒辦法登入；其他頁面不受影響。',
+        ) },
+        { id: 'contact', h2: '聯絡我們', body: p(
+          '有問題寫信到 {{contact}}。我們怎麼處理你的資料，見<a href="{{privacy}}">隱私權政策</a>。',
+        ) },
+      ],
+    },
   },
 
   en: {
-    nav: { privacy: 'Privacy Policy', terms: 'Terms of Use', refund: 'Refund Policy' },
+    nav: { privacy: 'Privacy Policy', terms: 'Terms of Use', refund: 'Refund Policy', cookies: 'Cookie Policy' },
     ui: { updated: 'Last updated: ', toc: 'On this page' },
     privacy: {
       title: 'Privacy Policy | Shiyin',
@@ -265,7 +294,7 @@ export const legal = {
           ...(RECORDS ? ['<strong>Cloud records</strong>: only when you turn on “Store meetings in the cloud” in Shiyin are a meeting’s transcript, notes and recording stored encrypted on our server, so you can see them on your other devices and on the web. You can delete the records in the cloud from Shiyin at any time; once your plan no longer includes cloud records storage they are kept for 60 days and then deleted; after you delete your account they are also kept for 60 days (restoring the account brings them back) and then deleted. Meetings stored on your computer are not affected.'] : []),
           '<strong>Payments</strong>: payments are handled by Paddle (Paddle.com, our reseller), which processes your payment details under its own privacy policy. We only receive the subscription status, plan, amount, country and Paddle customer ID, never your card number.',
           '<strong>Usage and logs</strong>: minutes and notes used each month, to apply your quota and costs. For security and to prevent abuse, we record the IP address used to sign up and sign in and keep it for 90 days. Server logs record only routes, status and timing, never content, and are kept for 14 days.',
-          '<strong>Web pages</strong>: the Shiyin Cloud pages (My subscription, sharing) use one sign-in cookie. There are no ads or trackers.',
+          '<strong>Web pages</strong>: the Shiyin Cloud pages (My subscription, sharing, checkout) use cookies needed for sign-in and security (see the <a href="{{cookies}}">Cookie Policy</a>). There are no ads or trackers.',
           '<strong>Service providers</strong>: Google (sign-in), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes) and Paddle (payments). They process your data only to provide these features.',
           '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 60 days of deletion, signing in with the same Google or Apple account lets you download your data or restore the account; after 60 days, sign-in data, computers and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
         ]) },
@@ -384,10 +413,39 @@ export const legal = {
         ) },
       ],
     },
+    cookies: {
+      title: 'Cookie Policy | Shiyin',
+      description: 'The cookies used by the Shiyin website and the Shiyin Cloud pages: only those needed for sign-in and security, with no advertising, tracking or analytics cookies.',
+      h1: 'Cookie Policy',
+      lead: 'The Shiyin website itself uses no cookies. Only when you sign in to the Shiyin Cloud pages (My subscription, sharing, checkout) do we use the cookies below, which sign-in and security need to work. There are no advertising, tracking or analytics cookies.',
+      sections: [
+        { id: 'none', h2: 'Pages without cookies', body: p(
+          'The home page, features, guides, pricing, release notes and these policies use no cookies and have no third-party analytics or advertising scripts.',
+        ) },
+        { id: 'necessary', h2: 'Cookies used by Shiyin Cloud (all strictly necessary)', body: ul([
+          '<code>__Host-shiyin</code>: keeps you signed in to the Shiyin Cloud pages, for 7 days.',
+          '<code>__Host-shiyin-ext</code>, <code>.AspNetCore.Correlation.…</code>, <code>.AspNetCore.OpenIdConnect.Nonce.…</code>: during the few minutes of signing in with Google or Apple, they confirm the sign-in was started by you in this browser (preventing forged sign-ins), and are deleted afterwards — 15 minutes at most.',
+          '<code>shiyin-restore</code>: when you sign in again within 60 days of deleting your account, the “Restore your account?” page uses it to confirm it’s the same browser, for 15 minutes.',
+          '<code>shiyin-unlock-…</code>: after you open a password-protected share, it remembers that this browser entered the password, for 12 hours; it stops working if the sharer changes the password.',
+        ]) + p('These cookies are set by shiyin-api.weibuilds.com, sent only over HTTPS, can’t be read by page scripts, and aren’t used to track you.') },
+        { id: 'thirdparty', h2: 'Third parties', body: p(
+          'The checkout page opens Paddle’s payment window, and Paddle may use its own cookies to process payments and prevent fraud; see <a href="https://www.paddle.com/legal/privacy" rel="noopener">Paddle’s Privacy Policy</a>. The site is delivered through Cloudflare, which may set security cookies to block attacks.',
+        ) },
+        { id: 'consent', h2: 'Why there’s no cookie consent banner', body: p(
+          'All of the above are strictly necessary for sign-in, payment and security, so they don’t require prior consent. If we ever add analytics or advertising cookies, we’ll update this policy first and ask for your consent on the site before using them.',
+        ) },
+        { id: 'control', h2: 'Your choices', body: p(
+          'You can delete or block cookies in your browser settings. If you block them, you won’t be able to sign in to the Shiyin Cloud pages; other pages aren’t affected.',
+        ) },
+        { id: 'contact', h2: 'Contact us', body: p(
+          'Questions? Email {{contact}}. For how we handle your data, see the <a href="{{privacy}}">Privacy Policy</a>.',
+        ) },
+      ],
+    },
   },
 
   ja: {
-    nav: { privacy: 'プライバシーポリシー', terms: '利用規約', refund: '返金ポリシー' },
+    nav: { privacy: 'プライバシーポリシー', terms: '利用規約', refund: '返金ポリシー', cookies: 'Cookie ポリシー' },
     ui: { updated: '最終更新：', toc: 'このページの内容' },
     privacy: {
       title: 'プライバシーポリシー｜拾音 Shiyin',
@@ -450,7 +508,7 @@ export const legal = {
           ...(RECORDS ? ['<strong>クラウド記録</strong>：拾音で「会議をクラウドに保存」をオンにした場合にのみ、会議の文字起こし、議事録、録音を暗号化して私たちのサーバーに保存し、ほかの端末やウェブで見られるようにします。クラウド上の記録は拾音からいつでも削除できます。プランにクラウド記録の容量がなくなった場合は 60 日間保存したあと削除します。アカウントを削除した場合も 60 日間保存し（その間にアカウントを復元すれば元に戻ります）、その後削除します。パソコンに保存されている会議は影響を受けません。'] : []),
           '<strong>お支払い</strong>：お支払いは Paddle（Paddle.com、私たちの販売代理店）が処理し、支払い情報は Paddle のプライバシーポリシーに従って扱われます。私たちが受け取るのはサブスクリプションの状態、プラン、金額、国、Paddle の顧客 ID だけで、カード番号は見られません。',
           '<strong>使用量と記録</strong>：毎月の文字起こしの分数と要約の回数を、利用枠と費用の計算に使います。安全と不正利用の防止のため、登録時とログイン時の IP アドレスを記録し、90 日間保存します。サーバーのログはルート、ステータス、時間だけを記録し、内容は記録せず、14 日間保存します。',
-          '<strong>ウェブページ</strong>：拾音クラウドのページ（マイ・サブスクリプション、共有）にログインすると、ログイン用の Cookie を 1 つ使います。広告やトラッキングはありません。',
+          '<strong>ウェブページ</strong>：拾音クラウドのページ（マイ・サブスクリプション、共有、お支払い）にログインすると、ログインとセキュリティに必要な Cookie を使います（<a href="{{cookies}}">Cookie ポリシー</a>を参照）。広告やトラッキングはありません。',
           '<strong>サービス提供者</strong>：Google（ログイン）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）。これらの機能を提供するためだけにデータを処理します。',
           '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます。60 日を過ぎると、ログイン情報、コンピューター、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
         ]) },
@@ -566,6 +624,35 @@ export const legal = {
         ) },
         { id: 'contact', h2: 'お問い合わせ', body: p(
           '返金やお支払いに関するご質問は {{contact}} までメールでご連絡ください。<a href="{{terms}}#cloud">利用規約</a>もあわせてご覧ください。',
+        ) },
+      ],
+    },
+    cookies: {
+      title: 'Cookie ポリシー｜拾音 Shiyin',
+      description: '拾音のウェブサイトと拾音クラウドのページで使う Cookie：ログインとセキュリティに必要なものだけで、広告、トラッキング、解析用の Cookie はありません。',
+      h1: 'Cookie ポリシー',
+      lead: '拾音のウェブサイト自体は Cookie を使いません。拾音クラウドのページ（マイ・サブスクリプション、共有、お支払い）にログインしたときだけ、ログインとセキュリティに必要な次の Cookie を使います。広告、トラッキング、解析用の Cookie はありません。',
+      sections: [
+        { id: 'none', h2: 'Cookie を使わないページ', body: p(
+          'トップページ、機能、ガイド、料金、リリースノート、これらのポリシーは Cookie を使わず、第三者の解析や広告のスクリプトもありません。',
+        ) },
+        { id: 'necessary', h2: '拾音クラウドで使う Cookie（すべて必須）', body: ul([
+          '<code>__Host-shiyin</code>：拾音クラウドのページにログインしている状態を 7 日間保持します。',
+          '<code>__Host-shiyin-ext</code>、<code>.AspNetCore.Correlation.…</code>、<code>.AspNetCore.OpenIdConnect.Nonce.…</code>：Google または Apple でログインする数分間、このブラウザーで本人が始めたログインであることを確認し（なりすましの防止）、ログイン後に削除します。最長 15 分です。',
+          '<code>shiyin-restore</code>：アカウントの削除から 60 日以内に再ログインしたとき、「アカウントを復元しますか？」のページで同じブラウザーであることを確認します。15 分間です。',
+          '<code>shiyin-unlock-…</code>：パスワード付きの共有を開いたあと、このブラウザーでパスワードを入力済みであることを 12 時間覚えておきます。共有した人がパスワードを変えると無効になります。',
+        ]) + p('これらの Cookie は shiyin-api.weibuilds.com が設定し、HTTPS でのみ送信され、ページのスクリプトからは読めず、追跡には使いません。') },
+        { id: 'thirdparty', h2: '第三者', body: p(
+          'お支払いのページでは Paddle の決済画面を開きます。Paddle は決済の処理や不正防止のために独自の Cookie を使うことがあります。<a href="https://www.paddle.com/legal/privacy" rel="noopener">Paddle のプライバシーポリシー</a>をご覧ください。サイトは Cloudflare を経由して配信され、Cloudflare が攻撃を防ぐためにセキュリティ用の Cookie を設定することがあります。',
+        ) },
+        { id: 'consent', h2: 'Cookie の同意画面がない理由', body: p(
+          '上記はいずれもログイン、お支払い、セキュリティに必要な Cookie のため、事前の同意は必要ありません。今後、解析や広告用の Cookie を追加する場合は、先にこのポリシーを更新し、サイト上で同意をいただいてから使います。',
+        ) },
+        { id: 'control', h2: 'できること', body: p(
+          'ブラウザーの設定で Cookie を削除またはブロックできます。ブロックすると拾音クラウドのページにはログインできなくなりますが、ほかのページには影響しません。',
+        ) },
+        { id: 'contact', h2: 'お問い合わせ', body: p(
+          'ご質問は {{contact}} までメールでお寄せください。データの取り扱いについては<a href="{{privacy}}">プライバシーポリシー</a>をご覧ください。',
         ) },
       ],
     },
