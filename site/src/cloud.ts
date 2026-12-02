@@ -18,13 +18,34 @@ function fmt(text: string, values: Record<string, string | number> = {}): string
   return text.replace(/\{(\w+)\}/g, (_: string, key: string) => String(values[key] ?? ''));
 }
 
+// 連結、轉址只用 https:、shiyin:（app）、blob:（自己產生的下載）和站內的路徑：API 給的網址就算被弄壞了，
+// 也不會變成 javascript: 之類的（上線前資安 review）。本機開發（http 的頁面）才收 http:
+function safeUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || !url) return null;
+  if (url.startsWith('#') || (url.startsWith('/') && !url.startsWith('//') && !url.includes('\\'))) return url;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'shiyin:' || protocol === 'blob:' || (protocol === 'http:' && location.protocol === 'http:') ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 轉到 API 給的網址；不安全的不轉，回 fallback */
+function go(url: unknown, fallback = page('/account/')) {
+  location.href = safeUrl(url) ?? fallback;
+}
+
 function h(tag: string, attrs: Record<string, any> = {}, ...children: Child[]): HTMLElement {
   const el = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
     if (value == null || value === false) continue;
     if (key === 'class') el.className = value;
     else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
-    else el.setAttribute(key, value === true ? '' : String(value));
+    else if (key === 'href' || key === 'src') {
+      const safe = safeUrl(value);
+      if (safe) el.setAttribute(key, safe);
+    } else el.setAttribute(key, value === true ? '' : String(value));
   }
   append(el, children);
   return el;
@@ -212,7 +233,7 @@ async function signinPage() {
     const until = hash.get('until') ?? '';
     const yes = button(t.restore.button, 'btn primary wide', (b) => act(b, async () => {
       const result = await post('/restore', { token: restore });
-      location.href = result.redirect;
+      go(result.redirect);
     }, t.restore));
     // 刪除 60 天內不復原、只下載我的資料（同一個 token；回的是檔案，存成 JSON）
     const data = button(t.restore.data, 'btn wide', (b) => act(b, async () => {
@@ -252,7 +273,7 @@ async function signinPage() {
       event.preventDefault();
       act(submit, async () => {
         const result = await post(path, { email: email.value, password: password?.value, return: app ? page('/') : target, state: app?.state, challenge: app?.challenge });
-        location.href = result.redirect;
+        go(result.redirect);
       }, t.errors);
     });
     return form;
@@ -373,7 +394,7 @@ async function accountPage() {
     const next = sub.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
     const billing = sub.billing ? button(t.billing, 'btn', (b) => act(b, async () => {
       const result = await post('/billing');
-      location.href = result.url;
+      go(result.url);
     }, T.checkout.errors)) : null;
     const toggle = sub.cancelAt
       ? button(t.resume, 'btn', (b) => act(b, async () => { await post('/subscription/resume'); location.href = page('/account/?notice=resumed'); }, T.checkout.errors))
@@ -678,7 +699,9 @@ async function sharedWithMePage() {
 
 // 網址的 # 後面：空的是列表；「<id>」是一場會議，「<id>/<第幾段>」捲到搜尋到的那一句
 function recordsHash() {
-  const [id, segment] = decodeURIComponent(location.hash.slice(1)).split('/');
+  let hash = '';
+  try { hash = decodeURIComponent(location.hash.slice(1)); } catch { hash = ''; }   // 壞掉的 %（手打的網址）：當成沒有
+  const [id, segment] = hash.split('/');
   return { id: id ?? '', segment: segment != null && /^\d+$/.test(segment) ? Number(segment) : null };
 }
 
