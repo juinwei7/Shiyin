@@ -4518,8 +4518,8 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 - 雲端紀錄（§117）的同步流程、衝突、編輯中先不套用、資料庫的狀態（`cloud_*` 表）照用；對伺服器的呼叫抽成 `RecordsRemote`（`Services/RecordsRemote.swift`）：`prepare`、`deleteAll`、`delete(cloudId, base)`、`folders`／`putFolders`、`changes(since:)`、`content(cloudId, revision)`、`put(cloudId, base, meta, content, audio)`、`audio(cloudId, revision, sha)`、`usage`。伺服器那份（`ServerRecordsRemote`）是原本的程式搬過去，行為不變；iCloud 那份是 `CloudKitRecordsRemote`（D236）。
 - `ICloudSync`（`Services/ICloudSync.swift`）：開關（`SHIYIN_HOME/icloud-sync.json` 的 `on`，跟著這份資料，不放共用的設定：測試版用暫存資料夾時不會動到使用者的）、iCloud 帳號的狀態、使用者的 id（`userRecordID` 的 recordName，記在同一個檔，開 app 時不用等網路就知道帳號）、加密金鑰（記憶體）、用量的快取。
-- `CloudRecords.account`：iCloud 同步打開、這台登入了 iCloud 就是 `icloud <使用者的 id>`（R147.5，優先），否則照舊是登入的伺服器。換了 Apple ID 是另一個帳號，原本那個的會議留著、不再同步。
-- iPhone 原本不做雲端紀錄（`CloudRecords.account` 是 nil）：改成只有 iCloud 的帳號。
+- 兩個同步：`CloudRecords.server`（登入的伺服器的雲端紀錄，§117）、`CloudRecords.icloud`（帳號是 `icloud <使用者的 id>`，iCloud 同步打開、這台登入了 iCloud 才有），可以一起開（R147.5、§124.7）。換了 Apple ID 是另一個帳號，原本那個的會議留著、不再同步。
+- iPhone 不做雲端紀錄（`CloudRecords.server` 的帳號是 nil），只有 iCloud。
 - 能不能用：Mac 看這個程式有沒有 `com.apple.developer.icloud-services` 的權限（`SecTaskCopyValueForEntitlement`）：ad-hoc、自簽的版本沒有，`CKContainer` 一建就會讓 app 結束，所以沒有權限時完全不碰 CloudKit，設定寫「這個版本不能用 iCloud 同步」。iPhone 一定有。
 
 ### 124.2 CloudKit 裡的東西
@@ -4551,7 +4551,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 ### 124.4 介面
 
-- Mac：設定的「帳號」頁最下面一段「iCloud 同步」（沒登入、公司、雲端三種畫面都有）：開關「用 iCloud 同步這台的會議」、狀態（同雲端紀錄的狀態列，用量寫「iCloud 裡有 N 場」）、說明（R147.6）、「刪除 iCloud 裡的會議…」（確認後做）。開關打不開時開關下面寫原因：沒登入 iCloud「這台 Mac 沒有登入 iCloud：到「系統設定」登入 Apple 帳號」、這個版本不能用「這個版本不能用 iCloud 同步」、iCloud 暫時不能用。第一次打開跳雲端紀錄的那個彈窗（標題「把會議放進 iCloud？」）。登入的伺服器有雲端紀錄時，雲端紀錄那一段寫「已改用 iCloud 同步，雲端紀錄停下來了（雲端上的照樣留著）」。側欄底部的同步狀態、會議的雲朵、衝突的提示條都照雲端紀錄的。
+- Mac：設定的「帳號」頁最下面一段「iCloud 同步」（沒登入、公司、雲端三種畫面都有）：開關「用 iCloud 同步這台的會議」、狀態（同雲端紀錄的狀態列，用量寫「iCloud 裡有 N 場」）、說明（R147.6）、雲端紀錄也開著時多一句「雲端紀錄也開著：這些會議也會存在 <伺服器>，iPhone 的修改由這台傳上去」、「刪除 iCloud 裡的會議…」（確認後做）。開關打不開時開關下面寫原因：沒登入 iCloud「這台 Mac 沒有登入 iCloud：到「系統設定」登入 Apple 帳號」、這個版本不能用「這個版本不能用 iCloud 同步」、iCloud 暫時不能用。第一次打開跳雲端紀錄的那個彈窗（標題「把會議放進 iCloud？」）。側欄底部的同步狀態、會議的雲朵、衝突的提示條見 §124.7。
 - iPhone：設定首頁「雲端處理」下面一列「iCloud 同步」（右邊「已打開」／「關」），點進去同一個 `ICloudSyncSettings`；衝突提示條在 iPhone 說明一排、按鈕一排（design-ios §26）。
 - 匯入的選單多「iCloud 同步」（R147.7）：沒打開時打開設定，打開了馬上同步一輪、提示「已經跟 iCloud 同步」。
 
@@ -4564,6 +4564,18 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
   - 其他（平常的 DEBUG、自簽的過渡版）：照舊 ad-hoc／自簽，沒有 iCloud 的權限，設定寫不能用。
 - CloudKit 的環境：開發的建置用 Development、正式的用 Production，兩邊的資料不相通。第一次發正式版之前，要在 CloudKit Console 把 Development 的 schema（測試時自動建的 record 類型、欄位）部署到 Production。
 - CI（DV2）：描述檔也要放 GitHub secrets（放之前問使用者）。
+
+### 124.7 雲端紀錄和 iCloud 一起用（R147.5）
+
+- 資料（migration v26，Windows 的 `MigrationSql.V26` 逐字相同）：每場會議對每個帳號一列 `cloud_links(meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local, excluded)`，取代 v25 放在 `meetings` 的 `cloud_*` 欄位（搬過去之後拿掉那些欄位、trigger、索引）。`meetings.cloud_excluded`：使用者選了「不再同步這場」（每個帳號都不同步，之後打開別的帳號也不會自動放上去）；`cloud_links.excluded`：那個帳號的雲端整個清掉了（只停那一邊）。v25 的 `cloud_account = ''` 搬成 `cloud_excluded = 1`。
+- 改了要上傳：trigger 把這場所有沒排除的 link 標成 1（上傳中的 2 變回 1），同時換一個新的 `meetings.cloud_version`（隨機的 32 個十六進位字）。刪掉一場：每個 link 有雲端 id、版本的都記進 `cloud_deletes`。
+- 兩個 `CloudRecords`（`.server`、`.icloud`）各跑各的：帳號、遠端、時機、狀態、跳過的、編輯中先不套用都分開；一輪只動自己帳號的 link。打開的時機各自照原本的（伺服器 5 分鐘、iCloud 1 分鐘＋通知）。
+- 轉到另一邊：套用一邊拉下來的版本時，trigger 把另一邊的 link 標成要上傳，那一邊下一輪就推上去（iPhone 的修改這樣經過 Mac 到雲端紀錄）。
+- 同一份修改從兩邊到（兩台 Mac 都開著兩個）：推的時候 meta 帶 `version`（這場的 `cloud_version`）；套用時把這台的 `cloud_version` 設成遠端的。拉的時候這台的 link 改過或有衝突，但遠端的 `version` 跟這台的一樣：內容相同，不算衝突，直接記成同步到那個版本（不下載內容）。沒有 `version` 的（舊版推的）照以前的規則。
+- 錄音：每個 link 記自己那邊的錄音（`audio_sha`、`audio_local`）。一邊下載好錄音時，同一場別的 link 錄音 sha 一樣的一起記成有了；推的時候這台的錄音就是某一邊的那份（`audio_local` 的檔案簽名對得上），直接用那個檔、那個 sha，不重新壓縮。
+- 「全部存上去」、「只存之後的」照帳號各自決定（`cloud_state` 本來就分帳號），`cloud_excluded` 的不放。
+- 介面：設定兩段都在、各自的開關；側欄底部的同步狀態兩個各一行（同時打開時寫「iCloud」「雲端紀錄」分清楚）；會議的雲朵合併兩邊（有衝突 > 等著上傳 > 已同步）；衝突提示條每邊一條，兩個都開時說明前面加「iCloud：」「雲端紀錄：」；「⋯」的「存到雲端」放到所有打開的帳號、「不再同步這場…」從所有帳號刪掉並記 `cloud_excluded`；只開 iCloud 時字是「放進 iCloud」「不再同步這場…」。
+- Windows：只有雲端紀錄一個遠端，資料一樣改成 `cloud_links`；推的時候帶 `version`、套用時記下來、同版本不算衝突（不然 Windows 推的修改經過 Mac 到 iCloud 再回來會變成衝突）。
 
 ### 124.6 驗證
 
@@ -4753,3 +4765,4 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 | D235 | Mac 和 iPhone 的同步用 CloudKit（使用者的私人資料庫）（§124、R147；2026-12-02） | iCloud 雲碟的資料夾（先做了、實機試過）：Mac 不用改簽章，但每台都要選同一個資料夾（iPhone 上選到「我的 iPhone」就看不到 Mac 的），iPhone 要打開拾音才同步、iCloud 傳檔有時要等幾分鐘，資料夾也可能被誤刪；使用者問「所以這算是共用資料夾而已？」。CloudKit 不用設定、有通知幾秒內同步，代價是 Mac 要嵌描述檔、用 Developer ID 簽（本來就要換，DV2）、測試版也要用開發憑證簽。自己的伺服器（雲端紀錄）：資料會經過我們，使用者要的是不出自己的資料 |
 | D236 | iCloud 同步是雲端紀錄（§117）的另一個「遠端」：同步流程、衝突、資料庫共用；CloudKit 裡每場一個 record，寫之前比版本、存的時候 `ifServerRecordUnchanged`，刪除留墓碑（§124） | 另寫一套同步：重複的衝突、編輯中、資料庫的處理。`CKSyncEngine`：排程、重試它管，但衝突、編輯中先不套用、錄音要聽才下載這些都要再接一次，現有的流程已經有 |
 | D237 | 內容封包、錄音在裝置上用 AES-GCM 加密再上傳，金鑰放 CloudKit 的加密欄位（§124.2） | 直接放 asset：CloudKit 的 asset 只有使用者打開「進階資料保護」時才是端對端加密，平常 Apple 的伺服器讀得到；全部塞加密欄位：一個 record 上限 1 MB，長會議的逐字稿、錄音放不下。金鑰跟著 iCloud 鑰匙圈：使用者重設 iCloud 的加密資料時金鑰會不見，這時舊的內容解不開，要「刪除 iCloud 裡的會議」再重新放上去（各台的會議都還在） |
+| D238 | 雲端紀錄和 iCloud 一起用：每場會議對每個帳號一列同步狀態（`cloud_links`），兩邊各自同步，靠 trigger 把一邊套用的內容標給另一邊上傳；`meetings.cloud_version` 讓同一份修改從兩邊到時不算衝突（§124.7） | 二選一（原本的做法）：有雲端紀錄的人 iPhone 就不能同步。`meetings` 再加一組 iCloud 的欄位：trigger、查詢都要寫兩份，之後再多一種遠端又要再加。比對內容封包的 sha：匯出的封包不保證每台一模一樣（時間、順序），比不準 |
