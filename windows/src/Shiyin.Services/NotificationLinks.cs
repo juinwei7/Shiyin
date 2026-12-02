@@ -18,6 +18,8 @@ public sealed class NotificationLinks
         public sealed record Prompt(string Action, string App) : Link;
         /// <summary>有人透過企業伺服器分享了會議（R125.5）：打開「與我分享」的那一場</summary>
         public sealed record OpenShare(string Id) : Link;
+        /// <summary>伺服器的新公告（R146.5、M§123.2）：打開主視窗和動態，展開那一條（Id 是動態的 id；沒有時只打開動態）</summary>
+        public sealed record OpenActivity(string? Id) : Link;
     }
 
     static readonly string[] Actions = ["start", "mute", "stop", "continue"];
@@ -30,6 +32,8 @@ public sealed class NotificationLinks
     public static string OpenMeeting(long meetingId) => $"{Scheme}:open?meeting={meetingId}";
 
     public static string OpenShare(string shareId) => $"{Scheme}:open?share={Uri.EscapeDataString(shareId)}";
+
+    public static string OpenActivity(string activityId) => $"{Scheme}:open?activity={Uri.EscapeDataString(activityId)}";
 
     public string Prompt(string action, string app) =>
         $"{Scheme}:prompt?action={Uri.EscapeDataString(action)}&app={Uri.EscapeDataString(app)}&token={Token}";
@@ -46,6 +50,8 @@ public sealed class NotificationLinks
         {
             case "open" when query.TryGetValue("share", out var share) && share.Length == 32 && share.All(Uri.IsHexDigit):
                 return new Link.OpenShare(share.ToLowerInvariant());
+            case "open" when query.TryGetValue("activity", out var activity):
+                return new Link.OpenActivity(activity.Length > 0 ? activity : null);
             case "open":
                 long? meeting = query.TryGetValue("meeting", out var id) && long.TryParse(id, out var meetingId) && meetingId > 0 ? meetingId : null;
                 double? seconds = meeting is not null && query.TryGetValue("t", out var t)

@@ -618,6 +618,8 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 
 拾音雲端（app 設定「帳號」頁登入的雲端服務）給人看的頁面都在官網；雲端那邊只給 API（`/web/v1`，JSON）、檔案（錄音、`.shiyin` 封包、下載我的資料）和轉址（Google 登入、回到 app、舊的網址轉到這裡）。
 
+- 網址（2026-12-02 上線前資安 review）：連結的 `href`、`src` 和轉址（`go()`）只用 `https:`、`shiyin:`、`blob:`（自己產生的下載）和站內的路徑，API 給的網址就算被弄壞了也不會變成 `javascript:`（`safeUrl()`；本機開發的 http 頁面才收 `http:`）。雲端紀錄頁的 `#` 有壞掉的 `%` 時當成沒有，不會卡在載入中。
+
 - 頁面：每種語言（中文、`/en`、`/ja`）各一份，`site/src/cloud.mjs` 產生外框和文字（`CLOUD_PAGES`），`site/src/cloud.ts`（建置時 `stripTypeScriptTypes` 成 `/cloud.js`）依 `data-page` 向 API 拿資料畫：
   | 網址 | 內容 |
   |---|---|

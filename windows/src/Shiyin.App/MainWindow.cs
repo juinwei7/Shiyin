@@ -25,7 +25,12 @@ public sealed partial class MainWindow : Window
     readonly AppHost host;
     public MainState State { get; }
     readonly Grid root = new();
-    readonly StackPanel toolbar = new() { Orientation = Orientation.Horizontal, Spacing = 6, Margin = new Thickness(12, 10, 12, 6) };
+    /// <summary>側欄上方那一排（錄音、提問、設定）：錄音狀態一變就重建；動態的鈴鐺在它右邊，不跟著重建（Flyout 開著時按鈕不能被拿掉）</summary>
+    readonly StackPanel toolbar = new() { Orientation = Orientation.Horizontal, Spacing = 6 };
+    /// <summary>動態的鈴鐺（R146、design-windows §11.73）</summary>
+    readonly ActivityBell bell;
+    /// <summary>拿伺服器的公告（R146.5）：每 15 分鐘（還有打開時、回到前景）</summary>
+    readonly Microsoft.UI.Dispatching.DispatcherQueueTimer announcementTimer;
     readonly AutoSuggestBox search = new() { PlaceholderText = L.T("搜尋所有會議"), Margin = new Thickness(12, 0, 12, 8), QueryIcon = new SymbolIcon(Symbol.Find) };
     readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Single, Padding = new Thickness(4, 0, 4, 0) };
     /// <summary>
@@ -134,6 +139,8 @@ public sealed partial class MainWindow : Window
         filterEmpty.Margin = new Thickness(16, 4, 12, 4);
         trashHeader.Margin = new Thickness(16, 0, 12, 6);
         trashHeader.Visibility = Visibility.Collapsed;
+        bell = new ActivityBell(host, this);
+        restyle.Add(bell.Restyle);
         restyle.Add(() =>
         {
             trashNote.Foreground = emptyNote.Foreground = Ui.Secondary;
@@ -170,9 +177,15 @@ public sealed partial class MainWindow : Window
             if (IsForeground) _ = CliLogin.RefreshIfStale();
             // 回到前景時查新的分享（R125.5、M§99.4）
             if (IsForeground) _ = host.Controller.RefreshSharedWithMe();
+            // 回到前景時拿伺服器的公告（R146.5、M§123.2；60 秒內不重拿）
+            if (IsForeground) _ = host.Announcements.Refresh();
         };
         shareTimer.Tick += (_, _) => _ = host.Controller.RefreshSharedWithMe();
         shareTimer.Start();
+        announcementTimer = DispatcherQueue.CreateTimer();
+        announcementTimer.Interval = TimeSpan.FromMinutes(15);
+        announcementTimer.Tick += (_, _) => _ = host.Announcements.Refresh();
+        announcementTimer.Start();
         // 整理工具準備好了沒變了（登入狀態、key、暫停、設定）：會議頁的提示和失敗橫幅跟著變（M§34.2）
         host.Settings.SummarizerChanged += () => host.Post(Refresh);
         host.Settings.Changed += key =>
@@ -214,6 +227,17 @@ public sealed partial class MainWindow : Window
         restyle.ForEach(a => a());
         State.Reload();
         _ = host.Controller.RefreshSharedWithMe();
+        _ = host.Announcements.Refresh();
+    }
+
+    /// <summary>動態的鈴鐺（DEBUG 控制通道的 activity open|close 用）</summary>
+    public ActivityBell Activity => bell;
+
+    /// <summary>打開動態（點了公告的通知，M§123.2）：focus 是要展開的那一條；順便重拿一次公告</summary>
+    public void OpenActivity(string? focus)
+    {
+        bell.Show(focus);
+        _ = host.Announcements.Refresh(force: true);
     }
 
     public XamlRoot? XamlRoot => root.XamlRoot;
@@ -229,7 +253,10 @@ public sealed partial class MainWindow : Window
         restyle.Add(() => sidebar.BorderBrush = Ui.Divider);
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             sidebar.RowDefinitions.Add(new RowDefinition { Height = h });
-        Place(sidebar, toolbar, 0);
+        // 鈴鐺在設定鈕的右邊（R146.1）；錄音中在停止鈕的右邊
+        var toolbarRow = Ui.Row(6, toolbar, bell.Button);
+        toolbarRow.Margin = new Thickness(12, 10, 12, 6);
+        Place(sidebar, toolbarRow, 0);
         Place(sidebar, search, 1);
         folders.Children.Add(scopes);
         folders.Children.Add(sectionHeader);

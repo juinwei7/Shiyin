@@ -182,6 +182,7 @@ public sealed partial class EnterpriseTests : IDisposable
             if (ServerError) { await Error(c, 500, "server_error", "伺服器出錯"); return; }
             if (await HandleCloud(c, method, path)) return;
             if (await HandleRecords(c, method, path, body)) return;
+            if (await HandleAnnouncements(c, method, path)) return;
             if (method == "GET" && path == "/api/v1/glossary")
             {
                 if (GlossaryTerms is null) { await Error(c, 404, "not_found"); return; }
