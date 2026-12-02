@@ -4152,7 +4152,8 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 簽章用「Developer ID Application: CHANG CHUN WEI (YBKD3L94QR)」（2026-12-01 建的；在開發者網站用本機產生的申請檔建，私鑰沒有離開這台電腦）。憑證和私鑰放在簽章專用的鑰匙圈（`~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`，跟自簽憑證同一個；密碼在旁邊的 `password`），不放登入鑰匙圈：腳本簽章時自己解鎖，不會跳出詢問。**這張憑證 2027-12-31 到期**（不是原本以為的 5 年），到期前在開發者網站重建一張、放進同一個鑰匙圈；到期換新不影響已經裝好的 app 和權限（designated requirement 看 Team ID，不看哪一張憑證），已經發布的版本有時間戳、照常打開。
 - 公證用 App Store Connect 的 API 金鑰「Shiyin Notary」（「使用者與存取權限 → 整合 → App Store Connect API」，角色開發者；第一次要先同意服務條款、要求存取 API）。`.p8` 只能下載一次，收在 `ShiyinSigning/AuthKey_<金鑰 ID>.p8`（權限 600），等 CI 的 secrets 設好再刪。作者的電腦用 `xcrun notarytool store-credentials shiyin-notary --key <p8> --key-id <id> --issuer <issuer>` 存進鑰匙圈（已經存好、驗證過）。
 - 匯出私鑰（`export-signing-cert.sh`）時 macOS 一定會跳視窗問簽章鑰匙圈的密碼（在 `ShiyinSigning/password`），要有人在電腦前，不能在背景、測試裡跑；鑰匙圈裡有自簽和 Developer ID 兩個身分，腳本一次只匯出指定的那一個（`--devid` 還沒實際跑過）。
-- CI：repo secrets `SHIYIN_DEVID_P12`、`SHIYIN_DEVID_P12_PASSWORD`（`export-signing-cert.sh --devid` 匯出）、`SHIYIN_NOTARY_KEY`（`.p8` 的 base64）、`SHIYIN_NOTARY_KEY_ID`、`SHIYIN_NOTARY_ISSUER`。私鑰會離開電腦，放上去前要使用者同意（同 §12）。舊的 `SHIYIN_SIGNING_P12` 留到過渡版發布完。
+- CI：repo secrets `SHIYIN_DEVID_P12`、`SHIYIN_DEVID_P12_PASSWORD`（`export-signing-cert.sh --devid` 匯出）、`SHIYIN_DEVID_PROFILE`（iCloud 用的描述檔，§124.5）、`SHIYIN_NOTARY_KEY`（`.p8` 的 base64）、`SHIYIN_NOTARY_KEY_ID`、`SHIYIN_NOTARY_ISSUER`，`export-signing-cert.sh --devid --to-github <repo>` 一次設好。私鑰會離開電腦，放上去前要使用者同意（同 §12；2026-12-02 使用者同意「用正式簽章」）。舊的 `SHIYIN_SIGNING_P12` 留到過渡版發布完。
+- CI 什麼時候用 Developer ID：repo 變數 `SHIYIN_DEVELOPER_ID` 設成 `1` 之後推的 tag（DV5 由作者決定從哪一版開始）；手動執行時勾「用 Developer ID 簽、送公證」只建置、不發布（試 CI 用）。沒用的那一次不帶 Developer ID 的 secrets。`import-signing-cert.sh` 匯入 Developer ID 的憑證時另外從 Apple 的網站拿中繼憑證（`DeveloperIDG2CA.cer`，匯出的 .p12 只有自己那一張）、把描述檔放進簽章資料夾；公證的 .p8 寫到 runner 的暫存資料夾。建置完印出 app 的權限（要有麥克風、iCloud、`aps-environment`）、有沒有嵌描述檔。
 
 ### 112.2 簽章、公證
 
@@ -4566,7 +4567,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
   - `SHIYIN_ICLOUD=1`（測試 iCloud 的 DEBUG）：用登入鑰匙圈的 Apple Development 身分簽、嵌開發的描述檔，環境 `Development`。
   - 其他（平常的 DEBUG、自簽的過渡版）：照舊 ad-hoc／自簽，沒有 iCloud 的權限，設定寫不能用。
 - CloudKit 的環境：開發的建置用 Development、正式的用 Production，兩邊的資料不相通。第一次發正式版之前，要在 CloudKit Console 把 Development 的 schema（測試時自動建的 record 類型、欄位）部署到 Production。
-- CI（DV2）：描述檔也要放 GitHub secrets（放之前問使用者）。
+- CI（DV2）：描述檔放 secrets `SHIYIN_DEVID_PROFILE`，Developer ID 版的建置嵌進去（§112.1）。
 
 ### 124.7 雲端紀錄和 iCloud 一起用（R147.5）
 
