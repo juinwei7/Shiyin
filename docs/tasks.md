@@ -61,7 +61,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## iCloud 同步（R147、design §124）
 
-- [ ] IC3 發正式版之前：CloudKit Console 把 schema 部署到 Production；CI 放描述檔（DV2，放 secrets 前問使用者）；Developer ID 版實際打開 iCloud 同步看一次。
+- [ ] IC3 發正式版之前：CloudKit Console 把 schema 部署到 Production（測試時 Development 已經自動建好 Meeting、Folders、Key 三種 record）；CI 放描述檔（DV2，放 secrets 前問使用者）；Developer ID 版用正式資料實際打開 iCloud 同步看一次（2026-12-02 本機已經建過 Developer ID 版、確認系統讓它執行，正式環境的 iCloud 也連得上）。
 
 ## 等使用者決定
 
