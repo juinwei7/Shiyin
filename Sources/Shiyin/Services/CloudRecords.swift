@@ -108,6 +108,13 @@ final class CloudRecords {
         }
     }
 
+    /// 回到前景（design §124.3）：iCloud 馬上同步一輪；雲端紀錄上一輪超過 5 分鐘才跑（每點一下 app 都打伺服器太頻繁）
+    func becameActive() {
+        guard enabled else { return }
+        if channel == .server, let lastSynced, Date().timeIntervalSince(lastSynced) < 300 { return }
+        Task { await sync() }
+    }
+
     /// 登入、登出、換帳號（AppModel.refreshEnvironment 叫）
     func accountChanged() {
         refreshCounts()

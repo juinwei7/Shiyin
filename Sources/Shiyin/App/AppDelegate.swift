@@ -35,6 +35,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 回到前景時更新 claude、codex 的登入狀態（使用者可能剛在終端機登入，design §34.1）
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await CLILogin.refreshIfStale() }
+        // 別台在這段時間改過的（通知可能沒收到）：iCloud 馬上同步一輪（design §124.3）
+        CloudRecords.all.forEach { $0.becameActive() }
         // 使用者可能剛在提醒事項裡完成了待辦（design §52.2）
         AppModel.shared.refreshReminderStatus()
     }
