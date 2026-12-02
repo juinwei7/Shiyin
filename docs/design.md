@@ -4164,6 +4164,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 公證的帳密：本機用 `--keychain-profile shiyin-notary`；CI 從 secrets 寫出暫存的 `.p8`，用 `--key`、`--key-id`、`--issuer`，跑完刪掉。
 - 沒有憑證時先試 Hardened Runtime：ad-hoc 或自簽沒有 Team ID，library validation 會擋自己的框架，測試時暫時多加 `com.apple.security.cs.disable-library-validation`（正式的不加）。2026-11-30 用這個方式試過：即時逐字稿、Breeze 轉錄（Metal）、說話者辨識都正常，log 沒有 AMFI、簽章相關的錯誤；真的麥克風、系統聲音、截圖還沒試。
 - 2026-12-01 實際跑過一次（`SHIYIN_DEVELOPER_ID=1 SHIYIN_SCRATCH=… scripts/make-dmg.sh`）：app 和 DMG 的公證都是 Accepted（新帳號的第一次送件等了約 50 分鐘，第二次幾分鐘），`spctl` 兩個都是 `source=Notarized Developer ID`，`stapler validate` 兩個都過。Developer ID 簽的 DEBUG 版（Hardened Runtime）跑 `record-sim`：即時逐字稿、Breeze 轉錄、說話者辨識、壓縮都正常，log 沒有 AMFI、簽章的錯誤；真的麥克風、系統聲音、截圖還沒試（要使用者）。CI（`release.yml`、`scripts/ci/`）還沒接。
+- 2026-12-02 實機驗完（使用者在電腦前允許權限）：Developer ID＋Hardened Runtime 簽的 DEBUG 複本（bundle id 改成 `com.weiwei.shiyin.devidtest`，權限跟正式的拾音分開，測完 `tccutil reset`）真的麥克風、系統聲音（播放的那 13 秒有聲音、其他時間是 0）、截圖（ScreenCaptureKit，2560×1681）、Qwen3-ASR 轉錄（llama.framework 在 library validation 下正常）都正常，系統紀錄沒有 AMFI、簽章的錯誤。允許「螢幕錄製」時 macOS 會結束並重新打開 app、不帶環境變數：測試的複本要先把 `ShiyinDebugHome`、`ShiyinDebugChannel` 寫進 Info.plist 再簽（這次第一次沒寫，重開後開到正式的資料庫、跑了新的 migration，用自動備份還原了）。
 - 驗證：`spctl -a -vv Shiyin.app` 顯示 `source=Notarized Developer ID`；`spctl -a -t open --context context:primary-signature -vv` DMG 通過；`xcrun stapler validate` 兩個都通過；`codesign -d --entitlements - Shiyin.app` 只有麥克風那一條。
 
 ### 112.3 過渡版本（app 內更新）

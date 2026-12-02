@@ -37,7 +37,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## Developer ID 簽章（R140，design §112）
 
-- [~] **DV2 簽章、公證（剩實機）**（§112.1、§112.2）：本機、CI 都做完了。2026-12-02 使用者同意用正式簽章：`export-signing-cert.sh --devid --to-github` 設好 secrets（憑證、公證金鑰、iCloud 的描述檔）；`release.yml` 手動執行勾 Developer ID 跑過一次（公證 app、DMG 都 Accepted，`spctl` 兩個都是 Notarized Developer ID、`stapler validate` 兩個都過，權限有麥克風和 iCloud Production、嵌了描述檔）。推 tag 要換成 Developer ID 時把 repo 變數 `SHIYIN_DEVELOPER_ID` 設成 `1`（DV5 決定哪一版）。剩：使用者用 Developer ID 簽的版本真的錄一段（麥克風＋電腦聲音）、截一張圖、Qwen3-ASR 轉一場。
 - [ ] **DV3 鑰匙圈換 service**（§112.4）：驗證見 §112.4（要使用者在電腦前按一次允許）。
 - [ ] **DV4 權限的說明、安裝說明、官網**（§112.5、§112.6）：一次的提示；安裝說明 PDF 重產；website.md 先改再改官網。驗證：`seedfixtures` 的 DEBUG 第一次打開看到提示，按「知道了」後重開不再出現，沒完成引導的不出現；PDF 只剩拖進應用程式；`node site/build.mjs` 建得起。
 - [ ] **DV5 發布**：過渡版發布 → usage_daily 大部分人升上去 → Developer ID 版（DV2～DV4）；發布說明寫要重新允許權限、從太舊的版本更新要到官網下載一次。驗證：發布後用瀏覽器下載 DMG，在另一個使用者帳號打開，不被擋。
