@@ -241,6 +241,12 @@ final class CloudRecords {
     /// 這場在打開的任何一邊（畫面用：雲朵、刪除的說明）
     static func anyStatus(_ id: Int64) -> [AppDatabase.CloudMeeting] { all.compactMap { $0.status(id) } }
 
+    /// 這場的錄音在等雲端下載（新電腦、別台換了錄音）：從哪一邊（iCloud 先）；會議頁在播放條的位置寫「正在從…下載錄音…」（design §117.3、§124.3）
+    static func downloadingAudio(_ id: Int64?) -> CloudRecords? {
+        guard let id else { return nil }
+        return all.first { $0.status(id)?.audioPending == true }
+    }
+
     // MARK: 一輪
 
     func sync() async {

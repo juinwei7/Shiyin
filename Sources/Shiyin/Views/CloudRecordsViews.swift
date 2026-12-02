@@ -165,6 +165,22 @@ struct CloudEnableSheet: View {
     }
 }
 
+/// 會議頁播放條的位置：這場的錄音還在從 iCloud、雲端紀錄下載（design §117.3、§124.3；2026-12-02 使用者問「介面上會提示嗎？」）
+struct CloudAudioDownloading: View {
+    let cloud: CloudRecords
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView().controlSize(.small)
+            Text(cloud.usesICloud ? String(localized: "正在從 iCloud 下載錄音…") : String(localized: "正在從雲端下載錄音…"))
+                .foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+    }
+}
+
 /// 側欄最下面（同「正在匯入 N 個檔案…」的位置）：同步中、沒同步成功、空間滿了才出現；iCloud、雲端紀錄各一行（design §124.7）
 struct CloudSyncStatus: View {
     var body: some View {

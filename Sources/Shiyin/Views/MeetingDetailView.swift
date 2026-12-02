@@ -30,6 +30,11 @@ struct MeetingDetailView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 if detail.meeting.hasAudio { PlayerBar(detail: shown) }
+                else if let cloud = CloudRecords.downloadingAudio(detail.meeting.id) {
+                    // 錄音還在從雲端下載：打開時馬上同步一輪（這場排最前面），下載好就換成播放條（design §117.3）
+                    CloudAudioDownloading(cloud: cloud)
+                        .task(id: detail.meeting.id) { await cloud.sync() }
+                }
             }
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 內容的字形、標題字型（design §18.6）

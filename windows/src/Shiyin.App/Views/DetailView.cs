@@ -131,7 +131,20 @@ public sealed class DetailView
             DetailTab.Transcript => transcript.Show(value, changed, notes.UserNotesDisclosure(value)),
             _ => ask.Show(value, changed),
         };
-        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : null;
+        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed);
+    }
+
+    /// <summary>
+    /// 播放條的位置：這場的錄音還在從雲端紀錄下載（同 Mac，M§117.3）；打開時馬上同步一輪（這場排最前面），下載好就換成播放條
+    /// </summary>
+    UIElement? AudioDownloading(MeetingDetail value, bool changed)
+    {
+        if (value.Meeting.Id is not long id || host.Cloud.Status(id) is not { AudioPending: true }) return null;
+        if (changed) _ = Task.Run(host.Cloud.Sync);
+        var row = Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在從雲端下載錄音…"), 13, color: Ui.Secondary));
+        row.HorizontalAlignment = HorizontalAlignment.Center;
+        row.Margin = new Thickness(0, 12, 0, 12);
+        return row;
     }
 
     /// <summary>文字大小改了（R59）：逐字稿看得到的那幾段、錄音中的即時逐字稿重建（其他分頁由主視窗重畫）</summary>
