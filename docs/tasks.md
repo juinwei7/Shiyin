@@ -61,8 +61,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## iCloud 同步（R147、design §124）
 
-- [~] IC1 Mac：CloudKit 版做完、兩個 DEBUG 在真的 CloudKit 驗過（1195daef）。剩通知（要跟 iPhone 一起試）。
-- [ ] IC2 iPhone（ios 分支，design-ios §26）：合進 icloud、entitlements、設定首頁的「iCloud 同步」、通知（背景也拉）、「雲端處理」的說明改成不送到拾音的伺服器（R147.4）。驗證：使用者的 iPhone 和 Mac DEBUG（design §124.6 的第三項）。
 - [ ] IC3 發正式版之前：CloudKit Console 把 schema 部署到 Production；CI 放描述檔（DV2，放 secrets 前問使用者）；Developer ID 版實際打開 iCloud 同步看一次。
 
 ## 等使用者決定
