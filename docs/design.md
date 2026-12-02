@@ -4566,7 +4566,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
   - `SHIYIN_DEVELOPER_ID=1`：嵌 Developer ID 的描述檔，entitlements 加 iCloud（`Production`）、`aps-environment` `production`、`application-identifier`、`team-identifier`。
   - `SHIYIN_ICLOUD=1`（測試 iCloud 的 DEBUG）：用登入鑰匙圈的 Apple Development 身分簽、嵌開發的描述檔，環境 `Development`。
   - 其他（平常的 DEBUG、自簽的過渡版）：照舊 ad-hoc／自簽，沒有 iCloud 的權限，設定寫不能用。
-- CloudKit 的環境：開發的建置用 Development、正式的用 Production，兩邊的資料不相通。第一次發正式版之前，要在 CloudKit Console 把 Development 的 schema（測試時自動建的 record 類型、欄位）部署到 Production。
+- CloudKit 的環境：開發的建置用 Development、正式的用 Production，兩邊的資料不相通。Production 的 schema 要在 CloudKit Console 從 Development 部署（Production 不會自動建 record 類型、欄位）：2026-12-02 部署了 Meeting、Folders、Key（先刪掉早期測試留下的 Probe）；部署後只能加、不能刪，之後加欄位要先在 Development 用到、再部署一次。Developer ID 簽的 DEBUG 版（Production）用測試 zone 驗過：新增、另一台拉下來、兩台都改（以最後為準）、永久刪除。
 - CI（DV2）：描述檔放 secrets `SHIYIN_DEVID_PROFILE`，Developer ID 版的建置嵌進去（§112.1）。
 
 ### 124.7 雲端紀錄和 iCloud 一起用（R147.5）
