@@ -152,7 +152,8 @@ struct CloudEnableSheet: View {
                     }
                     .buttonStyle(SheetPillButtonStyle(.secondary))
                 }
-                Button(existing.count > 0 ? String(localized: "全部存上去") : String(localized: "打開")) {
+                // 「打開」這裡是打開同步（英文 Turn On，跟打開檔案的 Open 分開）
+                Button(existing.count > 0 ? String(localized: "全部存上去") : MeetingLanguage.ui(zh: "打開", en: "Turn On")) {
                     dismiss()
                     cloud.enable(all: true)
                 }
