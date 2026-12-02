@@ -354,8 +354,22 @@ extension AppDatabase {
         migrator.registerMigration("v26") { db in
             try db.execute(sql: Self.cloudLinksSQL)
         }
+        migrator.registerMigration("v27") { db in
+            try db.execute(sql: Self.cloudEditedSQL)
+        }
         return migrator
     }
+
+    /// migration v27 的 SQL（design §117.4；Windows 的 MigrationSql.V27 逐字相同）：兩台都改了以最後改的為準，
+    /// 改的時間在內容版本換了時記下（套用遠端的版本、還原內容版本時由 setCloudVersion 另外蓋掉）
+    nonisolated static let cloudEditedSQL = """
+        ALTER TABLE meetings ADD COLUMN cloud_edited_at TEXT;
+        CREATE TRIGGER cloud_meetings_edited AFTER UPDATE OF cloud_version ON meetings
+            WHEN OLD.cloud_version IS NOT NEW.cloud_version
+            BEGIN
+                UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+            END;
+        """
 
     /// 改了要上傳（v26）：這場沒排除的 link 都標成 1、換一個新的內容版本（只有在同步的會議才換，沒同步的不動）
     nonisolated private static func cloudChanged(_ meeting: String) -> String {

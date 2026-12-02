@@ -45,6 +45,7 @@
     {
       "audio_file" : "1.m4a",
       "channels" : "both",
+      "cloud_edited_at" : null,
       "cloud_excluded" : 0,
       "cloud_version" : null,
       "created_at" : "<time>",
@@ -78,6 +79,7 @@
     {
       "audio_file" : "2.m4a",
       "channels" : "mic",
+      "cloud_edited_at" : null,
       "cloud_excluded" : 0,
       "cloud_version" : null,
       "created_at" : "<time>",
@@ -111,6 +113,7 @@
     {
       "audio_file" : "3.m4a",
       "channels" : "mic",
+      "cloud_edited_at" : null,
       "cloud_excluded" : 0,
       "cloud_version" : null,
       "created_at" : "<time>",

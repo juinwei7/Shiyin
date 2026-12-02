@@ -577,4 +577,14 @@ static class MigrationSql
                     WHERE id = OLD.meeting_id AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = OLD.meeting_id AND excluded = 0);
             END;
         """;
+
+    /// <summary>v27（M§117.4、D239）：兩台都改了以最後改的為準，改的時間在內容版本換了時記下；同 Mac 的 cloudEditedSQL</summary>
+    public const string V27 = """
+        ALTER TABLE meetings ADD COLUMN cloud_edited_at TEXT;
+        CREATE TRIGGER cloud_meetings_edited AFTER UPDATE OF cloud_version ON meetings
+            WHEN OLD.cloud_version IS NOT NEW.cloud_version
+            BEGIN
+                UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+            END;
+        """;
 }

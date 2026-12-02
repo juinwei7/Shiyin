@@ -1394,15 +1394,15 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 ### 11.72 雲端紀錄（R144，M§117）
 
 - 資料：migration v25 跟 Mac 一字不差（`MigrationSql.V25`）；`AppDatabase.Cloud.cs` 照 Mac 的 `AppDatabase+Cloud` 一個方法一個方法寫（名字 `CloudStateOf`、`CloudMeetingOf`、`MeetingIdByCloudId`、`CloudAudioPendingOf` 避開 C# 的型別名稱）。
-- 同步：`Shiyin.Services/CloudRecords.cs`，一輪的順序、衝突、刪除、資料夾、上傳下載同 Mac。Mac 的 `@MainActor` 換成背景執行緒＋`SemaphoreSlim`：同時要同步的排隊、依序跑（叫了 `Sync()` 就等到自己那一輪做完；Mac 是正在跑時記一下、跑完再一輪）。狀態變了發 `StateChanged`，畫面 `Post` 後重畫。`AppController.Changed` → 30 秒後同步（同 Mac 的 `reload()`）。
+- 同步：`Shiyin.Services/CloudRecords.cs`，一輪的順序、兩台都改了（以最後為準，design §117.4）、刪除、資料夾、上傳下載同 Mac。Mac 的 `@MainActor` 換成背景執行緒＋`SemaphoreSlim`：同時要同步的排隊、依序跑（叫了 `Sync()` 就等到自己那一輪做完；Mac 是正在跑時記一下、跑完再一輪）。狀態變了發 `StateChanged`，畫面 `Post` 後重畫。`AppController.Changed` → 30 秒後同步（同 Mac 的 `reload()`）。
 - 錄音：Windows 錄完本來就壓成 m4a（48 kHz、96 kbps，一小時約 43 MB，§13），雲端直接傳這個檔；還是 WAV 的用同一個壓縮器；匯入的 mp3、影片用編輯錄音的 Media Foundation（`AudioEditor.Compose` 整段）轉成 m4a。聲道數從檔案讀（Windows 的 `Meeting.Channels` 是 mic／both 這種文字）。Mac 傳的 16 kHz AAC 在 Windows 照樣解得開。下載好的錄音先發 `ReleasingAudio`（播放器放開舊檔，Windows 開著的檔案不能取代）再搬檔、發 `AudioReplaced`。
 - 封包：`MeetingPackage.Export(…, includeAudio: false)`、`MeetingPackage.Apply`（讀封包、檢查的部分跟匯入共用 `Unpack`）。Windows 不錄會議中的畫面，但 Mac 錄的畫面要留著時間點：`documents.json` 的 `at` 照讀照寫（`PackageJson.DocumentInfo.At`，沒有就不寫這個鍵，同 Mac），存成 `documents.at`（`AddDocument(…, at)`），匯出時 `ExportBundle.Screens`（`Db.Screens`，照時間排）跟文件一起放；套用時文件、畫面整份換掉。畫面不列在參考文件裡（`Db.Documents` 只拿 `at IS NULL` 的）。
 - 交易（M§117.3）：`AppDatabase.Write` 可以重入，同一條執行緒已經在交易裡再叫 `Write`、`Read` 就併進外面那個交易（`Transaction(…)` 把好幾個方法湊成一個）。`MeetingPackage.Import(…, inTransaction)`、`Apply(…, also)` 連同資料夾、垃圾桶、雲端的版本在同一個交易裡寫；文件的原始檔在交易裡放好（退回時清掉）、舊的等交易成功才刪（`DeleteDocumentRow`）。編輯器開著（`CloudRecords.Editing`：主視窗回答正在看的那場的會議紀錄編輯器、某一條、逐字稿的一段在不在改）時先不套用，cursor 不往前存，存了之後（`Changed`）、下一輪再來。雲端的資料夾清單整份沒了（revision 0）時這台的資料夾留著、重新傳上去。
 - 開關和這個帳號每場的同步狀態記在記憶體（`RefreshCounts` 讀一次，跟原本一樣就不發 `StateChanged`）：畫面重算（側欄底部、會議頁、選單）不查資料庫（M§118.3）。`AppController.Changed` 每次來都重讀一次（trigger 標了要上傳，雲朵跟著變）。
-- 介面：`CloudRecordsViews.cs`。帳號頁（公司、雲端兩種）多一段開關、狀態、「在網頁上看」、「刪除雲端上的紀錄…」、說明；第一次打開的對話框開在設定視窗上（`SheetDialog`、`Dialogs.Confirm`、`Dialogs.Alert` 改收任何 `Window`）。側欄底部、會議頁第二列的雲朵（下拉選單是那一項）、衝突的提示條、`EditMenuItems`（右鍵、「⋯」、會議頁的「更多」共用）、永久刪除和清空垃圾桶的說明，字同 Mac。
+- 介面：`CloudRecordsViews.cs`。帳號頁（公司、雲端兩種）多一段開關、狀態、「在網頁上看」、「刪除雲端上的紀錄…」、說明；第一次打開的對話框開在設定視窗上（`SheetDialog`、`Dialogs.Confirm`、`Dialogs.Alert` 改收任何 `Window`）。側欄底部、會議頁第二列的雲朵（下拉選單是那一項）、`EditMenuItems`（右鍵、「⋯」、會議頁的「更多」共用）、永久刪除和清空垃圾桶的說明，字同 Mac。
 - 控制通道：`cloud enable [all]|disable|sync|state|resolve <id> remote|local|both|add <id>|exclude <id>|wipe|title <id> <標題>|segment <id> <第幾段> <文字>|folder <id> <名稱>`（同 Mac，結果直接回 JSON）。
-- 測試（`EnterpriseTests.Records.cs`）：trigger 只標真的改過、上傳中又改、衝突、刪除、只存之後的；兩台 Windows 透過假伺服器（記憶體裡的 `/records`）互相同步：新增（含錄音、資料夾、說話者）、改了只傳文字、衝突兩份都留、永久刪除。
-- 驗證（2026-12-01 虛擬機）：`ssh -R 8791` 接 Mac 上的本機公司伺服器，跟 Mac DEBUG 版同一個帳號。Windows 拉下 Mac 的兩場（錄音大小一樣、16 kHz 的 AAC 播得出長度）；Windows 改標題和一段逐字稿 → 伺服器只收 866 bytes（沒重傳錄音）、網頁版和 Mac 都看到；兩邊同時改同一場 → Windows 出現衝突提示條、側欄「1 場有衝突　看看」，UI Automation 按「兩份都留」→ 原本那場換成 Mac 的、另存的那份（含錄音）Mac 也收到。帳號頁的開關：關掉、再打開跳出說明（開在設定視窗上）、按「取消」回到關著、按「打開」打開並同步。深色的會議頁、雲朵的選單（「不再同步這場…」）看過。開關在 UI Automation 的名稱是「把會議存到雲端 開啟／關閉」（`Ui.Toggle` 把狀態接在後面）。
+- 測試（`EnterpriseTests.Records.cs`）：trigger 只標真的改過、上傳中又改、兩台都改了以最後為準、刪除、只存之後的；兩台 Windows 透過假伺服器（記憶體裡的 `/records`）互相同步：新增（含錄音、資料夾、說話者）、改了只傳文字、永久刪除。
+- 驗證（2026-12-01 虛擬機）：`ssh -R 8791` 接 Mac 上的本機公司伺服器，跟 Mac DEBUG 版同一個帳號。Windows 拉下 Mac 的兩場（錄音大小一樣、16 kHz 的 AAC 播得出長度）；Windows 改標題和一段逐字稿 → 伺服器只收 866 bytes（沒重傳錄音）、網頁版和 Mac 都看到。帳號頁的開關：關掉、再打開跳出說明（開在設定視窗上）、按「取消」回到關著、按「打開」打開並同步。深色的會議頁、雲朵的選單（「不再同步這場…」）看過。開關在 UI Automation 的名稱是「把會議存到雲端 開啟／關閉」（`Ui.Toggle` 把狀態接在後面）。
 - 拾音雲端的方案沒有空間（R144.10、M§117.5.1）：`CloudAccount.Records`（位元組）、`RecordsExpiresAt`、`RecordsUrl`、`PlanHasNoRecords`；帳號頁、側欄、同步的做法和字同 Mac。測試 `CloudPlanWithoutRecordsDoesNotUpload`（上限 0 不上傳、升級後接著傳）。
 
 ### 11.73 動態、公告（R146，M§123）

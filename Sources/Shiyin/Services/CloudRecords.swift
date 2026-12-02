@@ -28,7 +28,7 @@ final class CloudRecords {
     /// 空間滿了、或方案沒有空間（上限 0）
     var isFull: Bool { if case .full = phase { true } else { false } }
 
-    struct Counts: Equatable { var synced = 0, pending = 0, conflicts = 0 }
+    struct Counts: Equatable { var synced = 0, pending = 0 }
     struct Usage: Equatable { var count: Int; var used: Int64; var quota: Int64? }
 
     private(set) var phase: Phase = .idle
@@ -47,6 +47,8 @@ final class CloudRecords {
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var failures: [Int64: Int] = [:]
     @ObservationIgnored private var remoteFailures: [String: Int] = [:]
+    /// 推的時候別台先存了、已經再跑過一輪的（同一場只多跑一次，design §117.4）
+    @ObservationIgnored private var retried: Set<Int64> = []
     /// 開著的編輯器（token → 會議 id）、因為編輯中先不套用的會議
     @ObservationIgnored private var editors: [UUID: Int64] = [:]
     @ObservationIgnored private var held: Set<Int64> = []
@@ -199,9 +201,8 @@ final class CloudRecords {
             for m in (try? model.db.cloudMeetings(account)) ?? [] { statuses[m.id] = m }
         }
         let values = Array(statuses.values)
-        let counts = Counts(synced: values.filter { $0.revision != nil && $0.dirty == 0 && $0.conflict == nil }.count,
-                            pending: values.filter { $0.dirty != 0 && $0.conflict == nil }.count,
-                            conflicts: values.filter { $0.conflict != nil }.count)
+        let counts = Counts(synced: values.filter { $0.revision != nil && $0.dirty == 0 }.count,
+                            pending: values.filter { $0.dirty != 0 }.count)
         guard enabled != isEnabled || statuses != self.statuses || counts != self.counts else { return }
         (isEnabled, self.statuses) = (enabled, statuses)
         if counts != self.counts { self.counts = counts }
@@ -212,11 +213,6 @@ final class CloudRecords {
     func status(_ id: Int64) -> AppDatabase.CloudMeeting? {
         _ = tick
         return isEnabled ? statuses[id] : nil
-    }
-
-    /// 有衝突的會議（側欄的「看看」跳到第一場）
-    func conflicted() -> [Int64] {
-        statuses.values.filter { $0.conflict != nil }.map(\.id).sorted()
     }
 
     // MARK: 一場會議
@@ -245,75 +241,6 @@ final class CloudRecords {
     /// 這場在打開的任何一邊（畫面用：雲朵、刪除的說明）
     static func anyStatus(_ id: Int64) -> [AppDatabase.CloudMeeting] { all.compactMap { $0.status(id) } }
 
-    enum Resolution { case useRemote, keepLocal, keepBoth }
-
-    /// 衝突提示條的選擇（design §124.7）：先照選的那一邊處理，另一邊同一場也有衝突的跟著處理：
-    /// 「保留這台的」兩邊都保留；用另一台的、兩份都留之後，另一邊的衝突如果就是這一份（內容版本一樣）就消掉，不一樣的留著讓使用者選
-    static func resolve(_ id: Int64, _ resolution: Resolution, from origin: CloudRecords) async {
-        await origin.resolve(id, resolution)
-        for other in all where other !== origin && other.status(id)?.conflict != nil {
-            if resolution == .keepLocal {
-                await other.resolve(id, .keepLocal)
-            } else if let model = other.model {
-                try? model.db.clearConflictsWithSameVersion(id)
-                other.refreshCounts()
-            }
-        }
-    }
-
-    /// 衝突的三個按鈕（design §117.4）
-    func resolve(_ id: Int64, _ resolution: Resolution) async {
-        guard let model, let account, let cloud = try? model.db.cloudMeeting(id, account: account), let remote = cloud.conflict else { return }
-        do {
-            switch resolution {
-            case .keepLocal:
-                // 雲端刪掉了：用新的 id 重新上傳；改過：蓋掉雲端的
-                if remote < 0 {
-                    try model.db.newCloudIdentity(id, account: account)
-                } else {
-                    try model.db.keepLocalVersion(id, account: account, remoteRevision: remote)
-                }
-            case .useRemote:
-                if remote < 0 {
-                    model.deleteFromCloudSync(id)
-                    if let cloudId = cloud.cloudId { try model.db.removeCloudDelete(account, cloudId: cloudId) }
-                } else {
-                    // 這台的版本歸零、從頭拉一次變更：拉到雲端的版本時套用（只有這場會真的下載）
-                    try model.db.markCloudSynced(id, account: account, cloudId: cloud.cloudId ?? "", revision: 0, audioSha: cloud.audioSha,
-                                                 audioLocal: cloud.audioLocal)
-                    try model.db.setCloudCursor(account, "0")
-                }
-            case .keepBoth:
-                // 這台的另存一場（新的 id、標題加註），原本這場等下一輪套用雲端的版本
-                guard remote >= 0 else { try model.db.newCloudIdentity(id, account: account); break }
-                let copy = try duplicate(id, model: model)
-                try model.db.addToCloud(copy, account: account)
-                try model.db.markCloudSynced(id, account: account, cloudId: cloud.cloudId ?? "", revision: 0, audioSha: cloud.audioSha,
-                                             audioLocal: cloud.audioLocal)
-                try model.db.setCloudCursor(account, "0")
-            }
-        } catch {
-            log.error("resolve failed: \(error.logSummary, privacy: .public)")
-            model.errorMessage = error.localizedDescription
-        }
-        refreshCounts()
-        model.reload()
-        await sync()
-    }
-
-    /// 「兩份都留」：這台的版本另存成新的一場（標題加「（這台電腦的版本）」）
-    private func duplicate(_ id: Int64, model: AppModel) throws -> Int64 {
-        let bundle = try model.exportBundle(meetingId: id)
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-copy-\(UUID().uuidString).shiyin")
-        defer { try? FileManager.default.removeItem(at: file) }
-        try MeetingPackage.export(bundle, to: file)
-        var copy = try MeetingPackage.importPackage(file, db: model.db, folder: bundle.meeting.folderId)
-        copy.title = String(localized: "\(bundle.meeting.displayTitle)（這台電腦的版本）")
-        copy.titleLocked = true
-        try model.db.updateMeeting(copy)
-        return copy.id!
-    }
-
     // MARK: 一輪
 
     func sync() async {
@@ -341,6 +268,8 @@ final class CloudRecords {
         let db = model.db
         guard let state = try db.cloudState(account), let since = state.enabledAt else { return }
         try db.assignCloudMeetings(account, since: since)
+        // v27 之前記的衝突：清掉、從頭拉一次，照時間重新比（design §117.4）
+        if try db.clearCloudConflicts(account) > 0 { try db.setCloudCursor(account, "0") }
         if usesICloud { await ICloudSync.shared.prepare() }
         let remote = self.remote
         await remote.prepare()
@@ -475,16 +404,18 @@ final class CloudRecords {
                 try db.excludeFromCloud(local, account: account)
                 try db.removeCloudDelete(account, cloudId: record.id)
                 model.reload()
-            } else if cloud.dirty == 0 && cloud.conflict == nil {
+            } else if cloud.dirty == 0 {
                 model.deleteFromCloudSync(local)
                 try db.removeCloudDelete(account, cloudId: record.id)
             } else {
-                try db.setCloudConflict(local, account: account, remoteRevision: -1)
+                // 別台永久刪除、這台改過（design §117.4）：改過的留著，用新的雲端 id 重新存上去
+                try db.newCloudIdentity(local, account: account)
             }
             return true
         }
         if ownLink, let cloud, let revision = cloud.revision, revision >= record.revision { return true }   // 自己傳上去的、已經套用過的
         let version = record.meta["version"] as? String
+        let editedAt = record.meta["editedAt"] as? String
         let audioLocal = try audioLocal(record, local: local, cloud: ownLink ? cloud : nil, db: db)
         if let local, let version, version == (try db.cloudVersion(local)) {
             // 同一份內容（從另一邊先到了、兩台都開著雲端紀錄和 iCloud，design §124.7）：不算衝突、不用下載，記成同步到這個版本
@@ -495,18 +426,18 @@ final class CloudRecords {
         // 這台有沒有還沒傳的修改：這一邊的 link 改過；接上別的帳號那場時，看那場別的帳號有沒有改過
         let edited: Bool
         if let local, ownLink, let cloud {
-            edited = cloud.dirty != 0 || cloud.conflict != nil
+            edited = cloud.dirty != 0
         } else if let local {
             edited = try db.cloudLinks(local).contains { $0.account != account && $0.dirty != 0 }
         } else {
             edited = false
         }
-        if let local, edited {
-            // 兩邊都改了：等使用者選（design §117.4）
+        // 兩台都改了：整場以最後改的為準（design §117.4、D239）。這台的比較晚：記成從雲端這一版改的，這一輪推上去蓋掉；
+        // 雲端的比較晚：照下面套用，這台那次的修改不要了
+        if let local, edited,
+           try !Self.remoteIsLater(editedAt: editedAt, version: version, localEditedAt: db.cloudEditedAt(local), localVersion: db.cloudVersion(local)) {
             if !ownLink { try db.linkCloudId(local, account: account, cloudId: record.id) }
-            if cloud?.conflict != record.revision {
-                try db.setCloudConflict(local, account: account, remoteRevision: record.revision, version: version)
-            }
+            try db.keepLocalVersion(local, account: account, remoteRevision: record.revision)
             return true
         }
         // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；關掉後（setEditing）再同步一次
@@ -528,7 +459,7 @@ final class CloudRecords {
                     try db.setFolderForSync(local, folderId: folder)
                     try db.setTrashedForSync(local, deletedAt: trashedAt)
                     try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
-                    try db.setCloudVersion(local, version)
+                    try db.setCloudVersion(local, version, editedAt: editedAt)
                 }
             }.value
             id = local
@@ -538,15 +469,19 @@ final class CloudRecords {
                     try db.setFolderForSync(id, folderId: folder)
                     try db.setTrashedForSync(id, deletedAt: trashedAt)
                     try db.markCloudSynced(id, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
-                    try db.setCloudVersion(id, version)
+                    try db.setCloudVersion(id, version, editedAt: editedAt)
                 }
             }.value.id!
         }
-        // 另一邊同一場的衝突，如果就是這一份（內容版本一樣）就消掉（design §124.7）
-        if try db.clearConflictsWithSameVersion(id) > 0 { Self.all.forEach { $0.refreshCounts() } }
         model.reload()
         if model.selection == id { model.reloadDetail() }
         return true
+    }
+
+    /// 兩台都改了時雲端的是不是比較晚（design §117.4）：比改的時間，一樣時比內容版本（兩台各自比，結果一樣）；
+    /// 雲端沒帶時間的（舊版推的）當成比較早
+    nonisolated static func remoteIsLater(editedAt: String?, version: String?, localEditedAt: String, localVersion: String?) -> Bool {
+        (editedAt ?? "", version ?? "") > (localEditedAt, localVersion ?? "")
     }
 
     /// 這一筆的錄音在這台的狀態：跟這一邊上次的一樣就照舊；這場別的帳號有同一份（sha 一樣）就用那份；不然排著下載
@@ -650,14 +585,24 @@ final class CloudRecords {
         var version = try db.cloudVersion(id)
         if version == nil {
             version = UUID().uuidString.lowercased()
-            try db.setCloudVersion(id, version)
+            try db.setCloudVersion(id, version, editedAt: meeting.updatedAt)
         }
         meta["version"] = version
+        // 改的時間：兩台都改了時以最後改的為準（design §117.4）
+        meta["editedAt"] = try db.cloudEditedAt(id)
         switch try await remote.put(cloudId, base: baseRevision, meta: meta, content: content, audio: audio) {
         case .done(let revision):
             try db.finishCloudUpload(id, account: account, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
+            retried.remove(id)
         case .conflict(let remote):
-            try db.setCloudConflict(id, account: account, remoteRevision: remote)
+            if remote < 0 {
+                // 雲端已經刪了、這台改過（design §117.4）：改過的留著，用新的雲端 id 重新存上去
+                try db.newCloudIdentity(id, account: account)
+            } else {
+                // 拉完到推之間別台先存了：維持要上傳，再一輪拉下來比時間
+                try db.failCloudUpload(id, account: account)
+            }
+            if retried.insert(id).inserted { again = true }
         case .full(let used, let quota, let message):
             phase = .full(used: used, quota: quota)
             throw EnterpriseServer.Failure.server(kind: "too_large", message: message)
@@ -706,7 +651,7 @@ final class CloudRecords {
     /// shiyinctl cloud state：帳號、開關、階段、每場的同步狀態（標題給測試比對用，DEBUG 才有）
     func debugState(_ model: AppModel) -> [String: Any] {
         var state: [String: Any] = ["account": account ?? NSNull(), "enabled": enabled, "synced": counts.synced, "pending": counts.pending,
-                                    "conflicts": counts.conflicts, "running": running]
+                                    "running": running]
         switch phase {
         case .idle: state["phase"] = "idle"
         case .syncing(let done, let total): state["phase"] = "syncing \(done)/\(total)"

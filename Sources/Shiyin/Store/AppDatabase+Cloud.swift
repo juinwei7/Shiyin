@@ -205,30 +205,17 @@ extension AppDatabase {
         }
     }
 
-    /// 衝突（design §117.4）：記雲端的版本（和那份的內容版本，知道的話），不上傳也不覆蓋
-    func setCloudConflict(_ id: Int64, account: String, remoteRevision: Int, version: String? = nil) throws {
+    /// v27 之前記的衝突（design §117.4）：清掉、維持要上傳，回傳清了幾場（有的話呼叫的人從頭拉一次，照時間重新比）
+    func clearCloudConflicts(_ account: String) throws -> Int {
         try pool.write { db in
             try db.execute(sql: """
-                UPDATE cloud_links SET conflict = ?, conflict_version = ?, dirty = CASE WHEN dirty = 2 THEN 1 ELSE dirty END
-                WHERE meeting_id = ? AND account = ?
-                """, arguments: [remoteRevision, version, id, account])
-        }
-    }
-
-    /// 這台的內容變成衝突的那一份了（從另一邊套用了、在另一邊選了用另一台的，design §124.7）：那些衝突消掉，記成同步到那個版本。回傳消掉幾個
-    @discardableResult
-    func clearConflictsWithSameVersion(_ id: Int64) throws -> Int {
-        try pool.write { db in
-            try db.execute(sql: """
-                UPDATE cloud_links SET revision = conflict, conflict = NULL, conflict_version = NULL, dirty = 0
-                WHERE meeting_id = ? AND conflict >= 0 AND conflict_version IS NOT NULL
-                  AND conflict_version = (SELECT cloud_version FROM meetings WHERE id = ?)
-                """, arguments: [id, id])
+                UPDATE cloud_links SET conflict = NULL, conflict_version = NULL, dirty = 1 WHERE account = ? AND conflict IS NOT NULL
+                """, arguments: [account])
             return db.changesCount
         }
     }
 
-    /// 「保留這台的」：用雲端的版本號重新上傳
+    /// 兩台都改了、這台的比較晚（design §117.4）：版本記成雲端的、維持要上傳，推的時候蓋掉雲端的
     func keepLocalVersion(_ id: Int64, account: String, remoteRevision: Int) throws {
         try pool.write { db in
             try db.execute(sql: """
@@ -254,20 +241,32 @@ extension AppDatabase {
         try pool.read { db in try String.fetchOne(db, sql: "SELECT cloud_version FROM meetings WHERE id = ?", arguments: [id]) }
     }
 
-    /// 套用遠端的版本時：內容版本設成遠端的（套用時 trigger 換的那個蓋掉）
-    func setCloudVersion(_ id: Int64, _ version: String?) throws {
-        try pool.write { db in try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [version, id]) }
+    /// 這場最後改的時間（design §117.4）：內容版本換了時 trigger 記的；v27 之前改的用 updated_at
+    func cloudEditedAt(_ id: Int64) throws -> String {
+        try pool.read { db in
+            try String.fetchOne(db, sql: "SELECT coalesce(cloud_edited_at, updated_at) FROM meetings WHERE id = ?", arguments: [id]) ?? ""
+        }
     }
 
-    /// 錄音下載好了（design §117.3、§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡。下載不是新的修改：trigger 換掉的內容版本改回來；
+    /// 套用遠端的版本時：內容版本、改的時間設成遠端的（套用時 trigger 換的那個蓋掉）；推的時候補一個內容版本，改的時間給 updated_at。
+    /// 分兩句：換內容版本的那句 trigger 會把改的時間記成現在，第二句再蓋掉
+    func setCloudVersion(_ id: Int64, _ version: String?, editedAt: String?) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [version, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [editedAt, id])
+        }
+    }
+
+    /// 錄音下載好了（design §117.3、§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡。下載不是新的修改：trigger 換掉的內容版本、改的時間改回來；
     /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳，不是同一份的照 trigger 標的要上傳（把這份錄音轉過去）
     func setCloudAudioFile(_ id: Int64, file: String, account: String, cloudId: String, revision: Int, sha: String, local: String?) throws {
         try pool.write { db in
-            let version = try String.fetchOne(db, sql: "SELECT cloud_version FROM meetings WHERE id = ?", arguments: [id])
+            let row = try Row.fetchOne(db, sql: "SELECT cloud_version, cloud_edited_at FROM meetings WHERE id = ?", arguments: [id])
             let before = try Row.fetchAll(db, sql: "SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?",
                                           arguments: [id, account, sha])
             try db.execute(sql: "UPDATE meetings SET audio_file = ? WHERE id = ?", arguments: [file, id])
-            try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [version, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
             for row in before {
                 try db.execute(sql: "UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?",
                                arguments: [local, row["dirty"] as Int, id, row["account"] as String])

@@ -135,7 +135,7 @@ struct MeetingHeader: View {
             }
             Text("\(meeting.meetingDate) \(DateText.weekday(meeting.meetingDate))")
             if meeting.durationSeconds != nil { Text(TimeFormat.duration(meeting.durationSeconds)) }
-            // 雲端紀錄（design §117.5）：已同步、等著上傳、衝突
+            // 雲端紀錄（design §117.5）：已同步、等著上傳
             if let id = meeting.id { CloudMeetingBadge(meetingId: id) }
             if let minutes = detail.untranscribedMinutes {
                 // 自動停止的錄音（design §35.3、R48.3）：後面沒人說話的部分沒有轉錄
@@ -627,8 +627,6 @@ struct MeetingTop: View {
         VStack(alignment: .leading, spacing: 14) {
             MeetingHeader(detail: detail)
             if trashed { TrashBanner(meetingId: detail.meeting.id!) } else { StatusBanner(detail: detail) }
-            // 雲端紀錄的衝突（design §117.4）
-            CloudConflictBanner(meetingId: detail.meeting.id!)
             // 公司規定的錄音保留（R142.3）：3 天內會被刪時提醒，可以先匯出
             if !trashed, !isRecording, detail.meeting.hasAudio,
                let left = CompanyPolicy.audioDaysLeft(detail.meeting, policy: CompanyPolicy.account?.deviceRetention), left <= 3 {
