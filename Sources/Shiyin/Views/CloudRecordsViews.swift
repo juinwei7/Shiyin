@@ -15,9 +15,9 @@ struct CloudRecordsSettings: View {
     private var noPlan: Bool { server.cloudAccount?.planHasNoRecords == true }
 
     var body: some View {
-        if FolderSync.shared.account != nil {
-            // 打開了 iCloud 雲碟同步（R147.5）：兩個只能用一個
-            LabeledContent("雲端紀錄") { Text("已改用 iCloud 雲碟同步，雲端紀錄停下來了（雲端上的照樣留著）").multilineTextAlignment(.trailing) }
+        if ICloudSync.shared.account != nil {
+            // 打開了 iCloud 同步（R147.5）：兩個只能用一個
+            LabeledContent("雲端紀錄") { Text("已改用 iCloud 同步，雲端紀錄停下來了（雲端上的照樣留著）").multilineTextAlignment(.trailing) }
         } else {
             serverBody
         }
@@ -99,13 +99,14 @@ enum CloudRecordsText {
     @MainActor static func status(_ cloud: CloudRecords) -> String {
         switch cloud.phase {
         case .syncing(let done, let total): return String(localized: "同步中（\(done)／\(total)）")
+        case .full where cloud.usesICloud: return String(localized: "iCloud 的空間不夠，新的會議先留在這台，空出空間後接著同步")
         case .full(_, 0) where EnterpriseServer.shared.kind == .cloud: return String(localized: "目前的方案沒有雲端紀錄，新的會議只存在這台電腦")
         case .full(let used, let quota): return String(localized: "雲端紀錄的空間滿了（\(bytes(used))／\(bytes(quota))），新的會議只存在這台電腦")
         case .failed(let message): return String(localized: "上次沒有同步成功：\(message)")
         case .idle: break
         }
         // 場數照雲端上的（衝突、等著上傳的也算在雲端上）；還沒問過伺服器時用這台已同步的
-        var parts = [cloud.usage.map { cloud.usesFolder ? String(localized: "資料夾裡有 \($0.count) 場") : String(localized: "雲端上有 \($0.count) 場") }
+        var parts = [cloud.usage.map { cloud.usesICloud ? String(localized: "iCloud 裡有 \($0.count) 場") : String(localized: "雲端上有 \($0.count) 場") }
                      ?? String(localized: "已同步 \(cloud.counts.synced) 場")]
         if let usage = cloud.usage {
             parts.append(usage.quota.map { "\(bytes(usage.used))／\(bytes($0))" } ?? bytes(usage.used))  // l10n-skip
@@ -128,15 +129,16 @@ enum CloudRecordsText {
 struct CloudEnableSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var existing: (count: Int, bytes: Int64) = (0, 0)
+    /// 按了取消（iCloud 同步：關回去）
+    var onCancel: () -> Void = {}
 
     private var cloud: CloudRecords { .shared }
 
     var body: some View {
-        let folder = cloud.usesFolder
         VStack(alignment: .leading, spacing: 22) {
-            if folder {
-                // iCloud 雲碟同步（R147.1）
-                SheetHeader(title: String(localized: "把會議放進 iCloud 雲碟？"), subtitle: ICloudSyncSettings.explanation)
+            if cloud.usesICloud {
+                // iCloud 同步（R147.1）
+                SheetHeader(title: String(localized: "把會議放進 iCloud？"), subtitle: ICloudSyncSettings.explanation)
             } else {
                 SheetHeader(title: String(localized: "把會議存到雲端？"), subtitle: CloudRecordsText.explanation(host: EnterpriseServer.shared.host))
             }
@@ -146,7 +148,10 @@ struct CloudEnableSheet: View {
             }
             HStack(spacing: 10) {
                 Spacer()
-                Button("取消") { dismiss() }
+                Button("取消") {
+                    dismiss()
+                    onCancel()
+                }
                     .buttonStyle(SheetPillButtonStyle(.secondary))
                     .keyboardShortcut(.cancelAction)
                 if existing.count > 0 {
@@ -189,7 +194,8 @@ struct CloudSyncStatus: View {
                 case .full(_, let quota):
                     // 拾音雲端的方案沒有空間（上限 0，R144.10）不是「滿了」
                     row(icon: "exclamationmark.icloud",
-                        text: quota == 0 && EnterpriseServer.shared.kind == .cloud ? String(localized: "目前的方案沒有雲端紀錄") : String(localized: "雲端紀錄的空間滿了"),
+                        text: cloud.usesICloud ? String(localized: "iCloud 的空間不夠")
+                            : quota == 0 && EnterpriseServer.shared.kind == .cloud ? String(localized: "目前的方案沒有雲端紀錄") : String(localized: "雲端紀錄的空間滿了"),
                         action: String(localized: "管理…")) {
                         openWindow.settings(.enterprise)
                     }

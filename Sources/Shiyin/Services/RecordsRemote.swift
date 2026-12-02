@@ -1,6 +1,6 @@
 import Foundation
 
-/// 雲端紀錄的「遠端」（design §124.1）：登入的伺服器（§117）或 iCloud 雲碟的資料夾（§124、D236）。
+/// 雲端紀錄的「遠端」（design §124.1）：登入的伺服器（§117）或使用者的 iCloud（§124、D236）。
 /// 同步的流程、衝突、資料庫在 CloudRecords，這裡只管把東西放上去、拿下來
 @MainActor
 protocol RecordsRemote {
@@ -16,7 +16,7 @@ protocol RecordsRemote {
     func folders() async throws -> (revision: Int, folders: [RecordFolder])
     /// 推資料夾：版本對不上（別台先改了）回 nil，下一輪先拉再推
     func putFolders(_ folders: [RecordFolder], base: Int) async throws -> Int?
-    /// 別台的變更：cursor 之後的（資料夾的遠端每次給全部，套用時看版本略過）
+    /// 別台的變更：cursor 之後的（套用時看版本略過自己推的、套用過的）
     func changes(since cursor: String) async throws -> (records: [RemoteRecord], next: String, more: Bool)
     /// 一場的內容封包（不含錄音），下載到暫存檔
     func content(_ cloudId: String, revision: Int) async throws -> URL
@@ -67,7 +67,7 @@ struct RemoteRecord {
     }
 }
 
-/// 資料夾的遠端暫時讀不到（iCloud 雲碟還沒把檔案傳到這台）：這一筆這一輪略過、不算失敗，下一輪再來
+/// 遠端的這一筆暫時拿不到（剛好在換錄音、內容）：這一筆這一輪略過、不算失敗，下一輪再來
 struct RecordsRemoteNotReady: Error {}
 
 // MARK: - 登入的伺服器（§117，原本 CloudRecords 裡的呼叫搬過來，行為不變）

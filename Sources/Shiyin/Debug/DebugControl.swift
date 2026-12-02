@@ -1256,20 +1256,33 @@ enum DebugControl {
         case "announcements":
             // announcements fetch：馬上跟伺服器拿一次公告（不管 60 秒）
             Task { await ActivityLog.shared.refreshAnnouncements(force: true) }
-        case "foldersync":
-            // iCloud 雲碟同步（design §124.5）：choose <資料夾>（記下來，接著用 cloud enable [all] 打開）、clear、state <輸出.json>
+        case "icloud":
+            // iCloud 同步（design §124.6）：on（記下來，接著用 cloud enable [all] 打開同步）、off、refresh、state <輸出.json>、
+            // resetzone <輸出.json>（刪掉整個 zone：測試用的 zone 測完清掉；用 SHIYIN_ICLOUD_ZONE 換 zone）
+            let icloud = ICloudSync.shared
             switch args[1] {
-            case "choose":
-                do { try FolderSync.shared.choose(URL(fileURLWithPath: args[2], isDirectory: true)) } catch { model.errorMessage = error.localizedDescription }
-                CloudRecords.shared.refreshCounts()
-            case "clear":
-                CloudRecords.shared.disable()
-                FolderSync.shared.clear()
-                CloudRecords.shared.refreshCounts()
+            case "on": icloud.setOn(true); CloudRecords.shared.refreshCounts()
+            case "off": CloudRecords.shared.disable(); icloud.setOn(false)
+            case "refresh": Task { await icloud.refresh() }
+            case "resetzone":
+                let output = args[2]
+                Task {
+                    var result: [String: Any] = ["zone": ICloudSync.zoneName]
+                    do { try await icloud.store?.deleteZone(); result["ok"] = true } catch { result["error"] = error.localizedDescription }
+                    write(result, to: output)
+                }
             default:
-                let folder = FolderSync.shared
-                write(["root": folder.root?.path ?? "", "account": folder.account ?? "", "problem": folder.problem ?? "",
-                       "cloudAccount": CloudRecords.shared.account ?? ""], to: args[2])
+                let status = switch icloud.status {
+                case .available: "available"
+                case .checking: "checking"
+                case .noAccount: "noAccount"
+                case .restricted: "restricted"
+                case .temporarilyUnavailable: "temporarilyUnavailable"
+                case .unsupportedBuild: "unsupportedBuild"
+                case .failed(let message): "failed: \(message)"
+                }
+                write(["on": icloud.isOn, "status": status, "supported": ICloudSync.supported, "zone": ICloudSync.zoneName,
+                       "account": icloud.account ?? "", "cloudAccount": CloudRecords.shared.account ?? ""], to: args[2])
             }
         case "cloud":
             // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、

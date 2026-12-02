@@ -1,9 +1,9 @@
 import Foundation
 
 /// 雲端紀錄（R144、design §117）：登入的帳號（公司的伺服器、拾音雲端）打開了雲端紀錄時，會議雙向同步；
-/// 打開了 iCloud 雲碟同步（R147、design §124）時遠端換成那個資料夾，流程一樣。
+/// 打開了 iCloud 同步（R147、design §124）時遠端換成使用者的 iCloud（CloudKit），流程一樣。
 /// 一輪：通知雲端這台刪掉的 → 資料夾 → 拉別台的變更 → 推這台改過的 → 下載還沒有的錄音。同一時間只有一輪；
-/// 打開拾音、打開開關、每 5 分鐘（資料夾 30 秒）、這台改了東西後 30 秒（資料夾 10 秒）跑。log 只寫場數、位元組、HTTP 狀態
+/// 打開拾音、打開開關、每 5 分鐘（iCloud 60 秒）、這台改了東西後 30 秒（iCloud 5 秒）、收到 iCloud 的通知時跑。log 只寫場數、位元組、HTTP 狀態
 @MainActor @Observable
 final class CloudRecords {
     static let shared = CloudRecords()
@@ -45,28 +45,28 @@ final class CloudRecords {
 
     nonisolated static let interval: Duration = .seconds(300)
     nonisolated static let debounce: Duration = .seconds(30)
-    /// iCloud 雲碟的資料夾（design §124.3）：讀寫只是檔案，看得勤一點
-    nonisolated static let folderInterval: Duration = .seconds(30)
-    nonisolated static let folderDebounce: Duration = .seconds(10)
+    /// iCloud（design §124.3）：別台改了有通知，定時的只是補漏；這台改了很快送出
+    nonisolated static let icloudInterval: Duration = .seconds(60)
+    nonisolated static let icloudDebounce: Duration = .seconds(5)
 
     private var server: EnterpriseServer { .shared }
 
-    /// 這個帳號的代號：打開了 iCloud 雲碟同步是「folder <資料夾的 id>」（R147.5，優先），
+    /// 這個帳號的代號：打開了 iCloud 同步是「icloud <iCloud 使用者的 id>」（R147.5，優先），
     /// 否則是登入的伺服器（「伺服器網址 信箱」，可以用雲端紀錄才有）
     var account: String? {
-        if let folder = FolderSync.shared.account { return folder }
+        if let icloud = ICloudSync.shared.account { return icloud }
         guard let url = server.savedURL, let account = server.account, account.records == true else { return nil }
         return Self.accountKey(url, email: account.email)
     }
 
     /// 現在的遠端（design §124.1）
     var remote: RecordsRemote {
-        if let root = FolderSync.shared.root, FolderSync.shared.account != nil { return FolderRecordsRemote(root: root) }
+        if ICloudSync.shared.account != nil, let remote = ICloudSync.shared.remote { return remote }
         return ServerRecordsRemote()
     }
 
-    /// 遠端是 iCloud 雲碟的資料夾
-    var usesFolder: Bool { FolderSync.shared.account != nil }
+    /// 遠端是使用者的 iCloud
+    var usesICloud: Bool { ICloudSync.shared.account != nil }
 
     nonisolated static func accountKey(_ url: URL, email: String) -> String {
         url.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() + " " + email.lowercased()
@@ -84,13 +84,14 @@ final class CloudRecords {
 
     func start(model: AppModel) {
         self.model = model
+        ICloudSync.shared.start()
         refreshCounts()
         loop?.cancel()
         loop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(5))
             while !Task.isCancelled {
                 await self?.sync()
-                try? await Task.sleep(for: self?.usesFolder == true ? Self.folderInterval : Self.interval)
+                try? await Task.sleep(for: self?.usesICloud == true ? Self.icloudInterval : Self.interval)
             }
         }
     }
@@ -108,7 +109,7 @@ final class CloudRecords {
         refreshCounts()   // 改了東西：trigger 標了要上傳，雲朵、側欄跟著變
         guard enabled else { return }
         soon?.cancel()
-        let wait = usesFolder ? Self.folderDebounce : Self.debounce
+        let wait = usesICloud ? Self.icloudDebounce : Self.debounce
         soon = Task { [weak self] in
             try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
@@ -144,6 +145,14 @@ final class CloudRecords {
     /// 刪除雲端上的全部（這台的不刪）
     func deleteRemote() async throws {
         guard let account, let model else { return }
+        // 等正在跑的那一輪結束、刪完之前不開新的一輪：不然那一輪會拉到剛寫的「整個清掉」，把這台的會議當成別台清掉的、
+        // 標成不再同步，重新打開時就不會放回去
+        while running { try await Task.sleep(for: .milliseconds(200)) }
+        running = true
+        defer {
+            running = false
+            again = false
+        }
         try await remote.deleteAll()
         try model.db.forgetCloud(account)
         usage = nil
@@ -292,6 +301,7 @@ final class CloudRecords {
         let db = model.db
         guard let state = try db.cloudState(account), let since = state.enabledAt else { return }
         try db.assignCloudMeetings(account, since: since)
+        if usesICloud { await ICloudSync.shared.prepare() }
         let remote = self.remote
         await remote.prepare()
         try await pushDeletes(account, db: db)
@@ -374,7 +384,7 @@ final class CloudRecords {
         let remote = self.remote
         while true {
             let (all, next, more) = try await remote.changes(since: cursor)
-            // 已經套用過的先濾掉（iCloud 雲碟的遠端每次給全部，不濾的話每一輪側欄都在「同步中」；伺服器的照樣，design §124.2）
+            // 已經套用過的先濾掉（自己剛推上去的也會在變更裡，不濾的話每一輪側欄都在「同步中」；伺服器的照樣，design §124.3）
             let records = try all.filter { try needsApply($0, account: account, db: db) }
             for (index, record) in records.enumerated() {
                 if skippedRemote.contains(record.id) { persist = false; continue }
@@ -383,7 +393,7 @@ final class CloudRecords {
                     if try await !apply(record, account: account, model: model) { persist = false }
                     remoteFailures[record.id] = nil
                 } catch is RecordsRemoteNotReady {
-                    // iCloud 雲碟還沒把這場的檔案傳到這台：下一輪再來，不算失敗（design §124.2）
+                    // 遠端的這場剛好在換（錄音、內容換了）：下一輪再來，不算失敗
                     persist = false
                 } catch let error where error is EnterpriseServer.Failure || error is URLError || error is CancellationError {
                     throw error   // 連線、伺服器的問題：整輪停下來，cursor 不前進
