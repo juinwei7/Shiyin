@@ -562,8 +562,10 @@ final class CloudRecords {
         if meeting.hasAudio, FileManager.default.fileExists(atPath: meeting.audioURL.path), let signature = CloudAudio.signature(meeting.audioURL) {
             if signature == cloud.audioLocal, cloud.audioSha != nil {
                 audio = .keep
-            } else if let same = try db.cloudLinks(id).first(where: { $0.audioLocal == signature && $0.audioSha != nil }), let sha = same.audioSha {
-                // 這台的錄音就是另一邊下載來的那份（壓縮過的 AAC）：直接用，不重新壓縮（design §124.7）
+            } else if let same = try db.cloudLinks(id).first(where: { $0.audioLocal == signature && $0.audioSha != nil }), let sha = same.audioSha,
+                      try CloudAudio.sha256(meeting.audioURL) == sha {
+                // 這台的錄音就是另一邊下載來的那份（壓縮過的 AAC）：直接用，不重新壓縮（design §124.7）。
+                // 要比過內容：另一邊是這台自己上傳的話，那邊記的 sha 是壓縮後的檔，跟這台的原始檔（WAV、原本的 m4a）不一樣
                 let bytes = Int64((try meeting.audioURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
                 audio = .file(CloudAudio.Encoded(url: meeting.audioURL, bytes: bytes, sha256: sha, channels: CloudAudio.channels(meeting.audioURL)))
                 (audioSha, audioLocal) = (sha, signature)
@@ -620,7 +622,12 @@ final class CloudRecords {
             try Task.checkCancellation()
             guard let cloud = try db.cloudMeeting(id, account: account), let cloudId = cloud.cloudId, let revision = cloud.revision,
                   let sha = cloud.audioSha, cloud.dirty == 0, var meeting = try db.meeting(id) else { continue }
-            let file = try await remote.audio(cloudId, revision: revision, sha: sha)
+            let file: URL
+            do {
+                file = try await remote.audio(cloudId, revision: revision, sha: sha)
+            } catch is RecordsRemoteNotReady {
+                continue   // 雲端的這場剛好在換錄音、還沒傳完：這場下一輪再來，其他場照樣下載、這一輪不算失敗
+            }
             let old = meeting.hasAudio ? meeting.audioURL : nil
             meeting.audioFile = "\(id).m4a"
             if FileManager.default.fileExists(atPath: meeting.audioURL.path) { try FileManager.default.removeItem(at: meeting.audioURL) }
