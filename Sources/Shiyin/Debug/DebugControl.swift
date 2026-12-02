@@ -1256,6 +1256,21 @@ enum DebugControl {
         case "announcements":
             // announcements fetch：馬上跟伺服器拿一次公告（不管 60 秒）
             Task { await ActivityLog.shared.refreshAnnouncements(force: true) }
+        case "foldersync":
+            // iCloud 雲碟同步（design §124.5）：choose <資料夾>（記下來，接著用 cloud enable [all] 打開）、clear、state <輸出.json>
+            switch args[1] {
+            case "choose":
+                do { try FolderSync.shared.choose(URL(fileURLWithPath: args[2], isDirectory: true)) } catch { model.errorMessage = error.localizedDescription }
+                CloudRecords.shared.refreshCounts()
+            case "clear":
+                CloudRecords.shared.disable()
+                FolderSync.shared.clear()
+                CloudRecords.shared.refreshCounts()
+            default:
+                let folder = FolderSync.shared
+                write(["root": folder.root?.path ?? "", "account": folder.account ?? "", "problem": folder.problem ?? "",
+                       "cloudAccount": CloudRecords.shared.account ?? ""], to: args[2])
+            }
         case "cloud":
             // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、
             // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）

@@ -332,12 +332,22 @@ struct AccountSettings: View {
                     AccountChooser(mode: .settings, signIn: signIn)
                     Text("不登入也能用所有本機的功能：錄音、轉錄、說話者辨識都在這台 Mac，整理用你選的 AI。")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // iCloud 雲碟同步（R147）：不用登入
+                    Text("iCloud 雲碟同步").font(.headline).padding(.top, 12)
+                    ICloudSyncSettings()
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.cardFill))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Color.cardStroke))
                 }
                 .padding(20)
                 .frame(maxWidth: 640, alignment: .leading)
             }
         case .company:
-            Form { Section { EnterpriseServerSettings() } }.formStyle(.grouped)
+            Form {
+                Section { EnterpriseServerSettings() }
+                Section("iCloud 雲碟同步") { ICloudSyncSettings() }
+            }
+            .formStyle(.grouped)
         case .cloud:
             CloudAccountSettings(signIn: signIn)
         }
@@ -414,6 +424,8 @@ struct CloudAccountSettings: View {
             if server.account?.records == true {
                 Section { CloudRecordsSettings() }
             }
+            // iCloud 雲碟同步（R147）
+            Section("iCloud 雲碟同步") { ICloudSyncSettings() }
             Section {
                 HStack {
                     Button("管理帳號…") { model.openCloudAccountPage() }

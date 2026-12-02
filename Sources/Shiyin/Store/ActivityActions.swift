@@ -37,3 +37,20 @@ extension AppModel {
         }
     }
 }
+
+/// iCloud 雲碟同步（R147.7、design §124.4）
+extension AppModel {
+    /// 匯入選單的「iCloud 同步」：還沒設定（或沒打開）時打開設定的帳號頁，設定好了馬上同步一輪
+    func syncICloudNow() {
+        guard FolderSync.shared.account != nil, CloudRecords.shared.enabled else {
+            // 設定記住的頁面改成帳號，再打開設定視窗（同 OpenWindowAction.settings）
+            UserDefaults.standard.set(SettingsPage.enterprise.rawValue, forKey: SettingsPage.storageKey)
+            openWindowById?(SettingsPage.windowID)
+            return
+        }
+        Task {
+            await CloudRecords.shared.sync()
+            noticeMessage = String(localized: "已經跟 iCloud 雲碟同步")
+        }
+    }
+}

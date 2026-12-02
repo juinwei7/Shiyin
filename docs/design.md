@@ -4538,11 +4538,14 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - 推：先讀 `record.json`，版本跟這台記得的（base）一樣才寫 base＋1；不一樣是衝突（刪掉的是 -1），同伺服器回 409。刪除：寫一個 `deleted: true` 的 `record.json`、刪掉內容和錄音（留著墓碑，另一台才知道刪了）。
 - 兩台幾秒內都改同一場、同時寫：iCloud 雲碟留下的衝突版本（`NSFileVersion` 的 unresolved），讀的時候留版本大的、一樣大留 `updatedAt` 晚的，其他標成已處理（D236：很少見，代價是慢的那台那次的修改不見；之後再改會照常同步）。
 - 資料夾：`folders.json` 同 §117 的資料夾（版本對不上先拉再推）。
-- 用量：資料夾的總大小（場數、位元組），沒有上限（iCloud 的空間滿了寫檔會失敗，顯示「iCloud 雲碟的空間不夠」）。
+- 用量：資料夾裡沒刪的場數、內容加錄音的大小，沒有上限（iCloud 的空間滿了寫檔會失敗，那一輪記成沒同步成功、寫出原因）。
+- 設定記在 `SHIYIN_HOME/folder-sync.json`（`FolderSync`：Mac 記路徑、iPhone 記 security-scoped bookmark），不放共用的設定：跟著這份資料，測試版用暫存資料夾時不會動到使用者的。
+- DEBUG：`foldersync choose <資料夾>|clear|state <輸出.json>`，接著用原本的 `cloud enable [all]`、`cloud sync <輸出.json>`、`cloud title`、`cloud resolve`、`cloud exclude`。
 
 ### 124.3 時機、錄音
 
-- 開著時每 30 秒一輪（伺服器的是 5 分鐘）、這台改了 10 秒後一輪（伺服器 30 秒）、回到前景一輪；Mac 另外看資料夾的變化（`DispatchSource` 監看 `meetings/`，有變化 3 秒後一輪）。
+- 開著時每 30 秒一輪（伺服器的是 5 分鐘）、這台改了 10 秒後一輪（伺服器 30 秒）、回到前景一輪。不另外監看資料夾的變化（只看得到第一層，裡面每場的 `record.json` 變了看不到；30 秒掃一次幾百個小檔就夠）。
+- 拉的時候先濾掉已經套用過的（沒有這場的墓碑、這台的版本已經一樣或更新的），側欄才不會每一輪都「同步中」；伺服器的照樣濾，結果一樣。
 - 錄音：Mac 照舊一輪裡把還沒有的錄音都下載；iPhone 只下載打開的那場（`model.selection`），打開會議時馬上同步一次（R147.2）。
 - iPhone 關掉雲端處理時錄的（R147.4）：Mac 下載完錄音、這場還沒有正式逐字稿（只有即時的）就排轉錄，之後照常自動整理；改了就推回去。iPhone 套用到有正式逐字稿的版本時，取消這場還在等的轉錄工作。
 

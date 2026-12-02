@@ -63,7 +63,9 @@ struct SidebarView: View {
                         .buttonStyle(.borderless)
                         FloatingMenuDropdown(name: String(localized: "更多匯入方式"), entries: {
                             [.action(String(localized: "匯入錄音或檔案…"), icon: "square.and.arrow.down", shortcut: "⌘O") { model.showFileImporter = true },
-                             .action(String(localized: "從連結匯入…"), icon: "link", shortcut: "⇧⌘O") { model.showLinkImport() }]
+                             .action(String(localized: "從連結匯入…"), icon: "link", shortcut: "⇧⌘O") { model.showLinkImport() },
+                             // iCloud 雲碟同步（R147.7）：沒設定時打開設定，設定好了馬上同步一次
+                             .action(String(localized: "iCloud 同步"), icon: "icloud") { model.syncICloudNow() }]
                         }) { EmptyView() }
                     }
                     .fixedSize()

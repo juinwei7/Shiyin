@@ -15,6 +15,15 @@ struct CloudRecordsSettings: View {
     private var noPlan: Bool { server.cloudAccount?.planHasNoRecords == true }
 
     var body: some View {
+        if FolderSync.shared.account != nil {
+            // 打開了 iCloud 雲碟同步（R147.5）：兩個只能用一個
+            LabeledContent("雲端紀錄") { Text("已改用 iCloud 雲碟同步，雲端紀錄停下來了（雲端上的照樣留著）").multilineTextAlignment(.trailing) }
+        } else {
+            serverBody
+        }
+    }
+
+    @ViewBuilder private var serverBody: some View {
         if noPlan && !cloud.enabled {
             // 沒有空間的方案不給打開：寫出來、給「升級方案…」
             LabeledContent("雲端紀錄") {
@@ -96,7 +105,8 @@ enum CloudRecordsText {
         case .idle: break
         }
         // 場數照雲端上的（衝突、等著上傳的也算在雲端上）；還沒問過伺服器時用這台已同步的
-        var parts = [cloud.usage.map { String(localized: "雲端上有 \($0.count) 場") } ?? String(localized: "已同步 \(cloud.counts.synced) 場")]
+        var parts = [cloud.usage.map { cloud.usesFolder ? String(localized: "資料夾裡有 \($0.count) 場") : String(localized: "雲端上有 \($0.count) 場") }
+                     ?? String(localized: "已同步 \(cloud.counts.synced) 場")]
         if let usage = cloud.usage {
             parts.append(usage.quota.map { "\(bytes(usage.used))／\(bytes($0))" } ?? bytes(usage.used))  // l10n-skip
         }
@@ -122,8 +132,14 @@ struct CloudEnableSheet: View {
     private var cloud: CloudRecords { .shared }
 
     var body: some View {
+        let folder = cloud.usesFolder
         VStack(alignment: .leading, spacing: 22) {
-            SheetHeader(title: String(localized: "把會議存到雲端？"), subtitle: CloudRecordsText.explanation(host: EnterpriseServer.shared.host))
+            if folder {
+                // iCloud 雲碟同步（R147.1）
+                SheetHeader(title: String(localized: "把會議放進 iCloud 雲碟？"), subtitle: ICloudSyncSettings.explanation)
+            } else {
+                SheetHeader(title: String(localized: "把會議存到雲端？"), subtitle: CloudRecordsText.explanation(host: EnterpriseServer.shared.host))
+            }
             if existing.count > 0 {
                 Text("這台電腦現有 \(existing.count) 場會議（錄音壓縮後約 \(CloudRecordsText.bytes(existing.bytes))）。要一起存上去，還是只存之後的會議？")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
