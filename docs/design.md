@@ -4512,53 +4512,64 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - 單元測試：`shared/fixtures/announcements.json` 的檢查、合併（新的、改了、撤掉、刪過的、換伺服器）、保留（200 條、30 天）。
 - iPhone 推播：要有雲端 staging 的 APNs 金鑰；開發版的 token 用 sandbox。驗：雲端後台發一則勾推播 → 鎖定畫面看到 → 點了打開動態。
 
-## 124. iCloud 雲碟同步（R147，D235、D236）
+## 124. iCloud 同步（R147，D235、D236、D237）
 
 ### 124.1 做法：雲端紀錄換一個「遠端」
 
-- 雲端紀錄（§117）的同步流程、衝突、編輯中先不套用、資料庫的狀態（`cloud_*` 表）照用；對伺服器的呼叫抽成 `RecordsRemote`（`Services/RecordsRemote.swift`）：`deleteAll`、`delete(cloudId, base)`、`folders`／`putFolders`、`changes(since:)`、`content(cloudId, revision)`、`put(cloudId, base, meta, content, audio)`、`audio(cloudId, revision, sha)`、`usage`。伺服器那份（`ServerRecordsRemote`）是原本的程式搬過去，行為不變；資料夾那份是 `FolderRecordsRemote`（D236）。
-- `CloudRecords.account`：打開了 iCloud 雲碟同步就是資料夾的帳號（`folder <資料夾的 id>`），否則照舊是登入的伺服器（R147.5）。資料夾的 id 寫在資料夾裡的 `shiyin-sync.json`（第一次用時建），兩台同一個 id，所以會議的雲端 id、版本兩台一樣。
-- iPhone 原本不做雲端紀錄（`CloudRecords.account` 是 nil）：改成只有資料夾的帳號。
+- 雲端紀錄（§117）的同步流程、衝突、編輯中先不套用、資料庫的狀態（`cloud_*` 表）照用；對伺服器的呼叫抽成 `RecordsRemote`（`Services/RecordsRemote.swift`）：`prepare`、`deleteAll`、`delete(cloudId, base)`、`folders`／`putFolders`、`changes(since:)`、`content(cloudId, revision)`、`put(cloudId, base, meta, content, audio)`、`audio(cloudId, revision, sha)`、`usage`。伺服器那份（`ServerRecordsRemote`）是原本的程式搬過去，行為不變；iCloud 那份是 `CloudKitRecordsRemote`（D236）。
+- `ICloudSync`（`Services/ICloudSync.swift`）：開關（`SHIYIN_HOME/icloud-sync.json` 的 `on`，跟著這份資料，不放共用的設定：測試版用暫存資料夾時不會動到使用者的）、iCloud 帳號的狀態、使用者的 id（`userRecordID` 的 recordName，記在同一個檔，開 app 時不用等網路就知道帳號）、加密金鑰（記憶體）、用量的快取。
+- `CloudRecords.account`：iCloud 同步打開、這台登入了 iCloud 就是 `icloud <使用者的 id>`（R147.5，優先），否則照舊是登入的伺服器。換了 Apple ID 是另一個帳號，原本那個的會議留著、不再同步。
+- iPhone 原本不做雲端紀錄（`CloudRecords.account` 是 nil）：改成只有 iCloud 的帳號。
+- 能不能用：Mac 看這個程式有沒有 `com.apple.developer.icloud-services` 的權限（`SecTaskCopyValueForEntitlement`）：ad-hoc、自簽的版本沒有，`CKContainer` 一建就會讓 app 結束，所以沒有權限時完全不碰 CloudKit，設定寫「這個版本不能用 iCloud 同步」。iPhone 一定有。
 
-### 124.2 資料夾裡的東西
+### 124.2 CloudKit 裡的東西
 
-```
-拾音/
-  shiyin-sync.json            {"format": 1, "id": "<uuid>"}
-  folders.json                {"revision": 3, "folders": [{"id", "name", "order"}]}
-  meetings/<雲端 id>/
-    record.json               {"id", "revision", "deleted", "meta": {同 §117 的 meta}, "content": {"file", "sha256", "bytes"},
-                               "audio": {"file", "sha256", "bytes", "channels"} | null, "updatedAt", "device"}
-    content-<sha 前 12 碼>.shiyin   會議封包（不含錄音，同 §117）
-    audio-<sha 前 12 碼>.m4a        壓縮過的錄音（同 §117）
-```
+容器 `iCloud.com.weiwei.shiyin`（Mac、iPhone 共用），使用者的私人資料庫，自訂的 zone `Shiyin`（DEBUG 可以用環境變數 `SHIYIN_ICLOUD_ZONE` 換成別的 zone，測試不會碰到使用者的）：
 
-- 讀寫都用 `NSFileCoordinator`（iCloud 雲碟的檔案可能還在雲上，協調的讀會先下載）。先寫內容、錄音，最後寫 `record.json`：另一台看到新的 `record.json` 時，檔名指到的內容可能還沒傳到，讀不到就這一輪略過、下一輪再來（不算失敗）。舊版本的內容、錄音在寫完新的之後刪掉。
-- 拉：`changes` 每次掃全部的 `record.json`（每場一個小檔），版本比這台記得的新才套用（原本的 `apply` 就會略過舊的）；游標不用。
-- 推：先讀 `record.json`，版本跟這台記得的（base）一樣才寫 base＋1；不一樣是衝突（刪掉的是 -1），同伺服器回 409。刪除：寫一個 `deleted: true` 的 `record.json`、刪掉內容和錄音（留著墓碑，另一台才知道刪了）。
-- 兩台幾秒內都改同一場、同時寫：iCloud 雲碟留下的衝突版本（`NSFileVersion` 的 unresolved），讀的時候留版本大的、一樣大留 `updatedAt` 晚的，其他標成已處理（D236：很少見，代價是慢的那台那次的修改不見；之後再改會照常同步）。
-- 資料夾：`folders.json` 同 §117 的資料夾（版本對不上先拉再推）。
-- 用量：資料夾裡沒刪的場數、內容加錄音的大小，沒有上限（iCloud 的空間滿了寫檔會失敗，那一輪記成沒同步成功、寫出原因）。
-- 設定記在 `SHIYIN_HOME/folder-sync.json`（`FolderSync`：Mac 記路徑、iPhone 記 security-scoped bookmark），不放共用的設定：跟著這份資料，測試版用暫存資料夾時不會動到使用者的。
-- DEBUG：`foldersync choose <資料夾>|clear|state <輸出.json>`，接著用原本的 `cloud enable [all]`、`cloud sync <輸出.json>`、`cloud title`、`cloud resolve`、`cloud exclude`。
+| record | recordName | 欄位 |
+|---|---|---|
+| `Meeting` | 雲端 id | `revision`、`deleted`（0／1）、`purged`（0／1）、`meta`（加密欄位，§117 的 meta 轉成 JSON）、`content`（asset，加密過的會議封包，不含錄音）、`contentBytes`、`audio`（asset，加密過的 AAC）、`audioSha`（沒加密前的 sha256）、`audioBytes`、`audioChannels`、`updatedAt` |
+| `Folders` | `folders` | `revision`、`list`（加密欄位，資料夾的 JSON） |
+| `Key` | `key` | `key`（加密欄位，32 bytes 的 AES 金鑰，D237） |
 
-### 124.3 時機、錄音
+- 加密（D237）：內容封包、錄音用 `Key` 的金鑰 AES-GCM 加密成暫存檔再當 asset 傳，下載後解開；`meta`、資料夾、金鑰本身放 CloudKit 的加密欄位（`encryptedValues`，金鑰在使用者的 iCloud 鑰匙圈）。第一台建 `Key`（存的時候已經有了就用別台的）。
+- 推：先抓這場的 record（不抓 asset），版本跟這台記得的（base）一樣才寫 base＋1，存的時候用 `ifServerRecordUnchanged`：抓完到存之間別台先存了，CloudKit 回 `serverRecordChanged`，同伺服器的 409（回伺服器上的版本）。沒有這場、base 不是 0、或是墓碑：-1。錄音沿用時不動錄音的欄位（只存改過的欄位）。
+- 刪除：同資料夾的做法留墓碑（`deleted`＝1、版本＋1、拿掉 asset 和 meta），版本對不上就不刪；不用 CloudKit 的刪除，因為刪除不能看版本，墓碑也讓別台知道刪了。「刪除 iCloud 裡的會議」：每場改成 `purged` 的墓碑、刪掉 `Folders`（別台照「雲端整個清掉」處理：會議留著、停止同步）；`Key` 留著。
+- 拉：`recordZoneChanges`，游標是 CloudKit 的 change token（`NSKeyedArchiver` 轉 base64）；第一次（游標 "0"）從頭拿。token 過期（`changeTokenExpired`）從頭拿；zone 不在（還沒有人用過、被刪了）建 zone、回空的。只拿 `Meeting` 的 `revision`、`deleted`、`purged`、`meta`、`audioSha`（不拿 asset），套用時再抓那一場的 `content`。
+- 資料夾：`Folders` 同 §117 的資料夾（版本對不上先拉再推，一樣用 `ifServerRecordUnchanged`）。
+- 用量：拉的時候順便記每場的 `contentBytes`＋`audioBytes`（`ICloudSync` 的快取，從頭拉時重算），沒有上限（iCloud 的空間由 Apple 管）。空間滿了（`quotaExceeded`）：`put` 回 `.full`，狀態寫「iCloud 的空間不夠」（R147.8）。
+- 一個 asset 一次讀進記憶體加解密：錄音每小時約 14～29 MB（§117.3），三小時的會議也在 100 MB 以內。
 
-- 開著時每 30 秒一輪（伺服器的是 5 分鐘）、這台改了 10 秒後一輪（伺服器 30 秒）、回到前景一輪。不另外監看資料夾的變化（只看得到第一層，裡面每場的 `record.json` 變了看不到；30 秒掃一次幾百個小檔就夠）。
+### 124.3 時機、通知、錄音
+
+- 這台改了 5 秒後一輪（伺服器 30 秒）；開著時每 60 秒一輪（伺服器 5 分鐘）；回到前景一輪；收到 CloudKit 的通知馬上一輪。
+- 通知：`CKRecordZoneSubscription`（`shouldSendContentAvailable`，不顯示），每次開 app 確認一次。Mac 的 `AppDelegate`、iPhone 的 `PushAppDelegate` 收到遠端通知時，是 CloudKit 的（`CKNotification(fromRemoteNotificationDictionary:)`）就叫 `CloudRecords.remoteChanged()`；iPhone 在背景收到時跑一輪再結束（`fetchCompletionHandler`）。Mac 打開 iCloud 同步時才 `registerForRemoteNotifications`（要 `aps-environment` 的權限）。
+- iCloud 帳號換了、登出（`CKAccountChanged`）：重讀帳號，換了 id 就是另一個帳號（§124.1）。
 - 拉的時候先濾掉已經套用過的（沒有這場的墓碑、這台的版本已經一樣或更新的），側欄才不會每一輪都「同步中」；伺服器的照樣濾，結果一樣。
-- 錄音：Mac 照舊一輪裡把還沒有的錄音都下載；iPhone 只下載打開的那場（`model.selection`），打開會議時馬上同步一次（R147.2）。
-- iPhone 關掉雲端處理時錄的（R147.4）：Mac 下載完錄音、這場還沒有正式逐字稿（只有即時的）就排轉錄，之後照常自動整理；改了就推回去。iPhone 套用到有正式逐字稿的版本時，取消這場還在等的轉錄工作。
+- 錄音：Mac 照舊一輪裡把還沒有的錄音都下載；iPhone 只下載打開的那場（`model.selection`），打開會議時馬上同步一次、播放條的位置寫「正在從 iCloud 下載錄音…」（R147.2）。
+- iPhone 關掉雲端處理時錄的（R147.4）：轉錄、整理只是在等，不擋上傳（`cloudMeetingsToPush(ignoringJobs:)`）；Mac 下載完錄音、這場還沒有正式逐字稿（只有即時的）就排轉錄，之後照常自動整理、推回去。iPhone 套用到有正式逐字稿的版本時，取消這場還在等的轉錄。
 
 ### 124.4 介面
 
-- Mac：設定的「帳號」頁最下面一段「iCloud 雲碟同步」：資料夾（「iCloud 雲碟／拾音」或選的路徑）、「使用 iCloud 雲碟的「拾音」資料夾」（沒有就建）、「選擇別的資料夾…」、開關、狀態（同雲端紀錄的狀態列）、說明（R147.6）。打開時登入的伺服器有雲端紀錄的話說「打開之後雲端紀錄會停下來」。側欄底部的同步狀態、會議的雲朵、衝突的提示條都照雲端紀錄的。
-- iPhone：設定首頁「雲端處理」下面「iCloud 雲碟同步」一頁：「選擇資料夾…」（`UIDocumentPickerViewController` 選資料夾，存 security-scoped bookmark）、開關、狀態、說明；會議清單的卡片、會議頁沿用雲端紀錄的狀態和衝突提示（iPhone 版先補上）。
-- 匯入的選單多「iCloud 同步」（R147.7）：沒設定時打開設定的那一段，設定好了馬上同步一輪、提示「已經跟 iCloud 雲碟同步」。
+- Mac：設定的「帳號」頁最下面一段「iCloud 同步」（沒登入、公司、雲端三種畫面都有）：開關「用 iCloud 同步這台的會議」、狀態（同雲端紀錄的狀態列，用量寫「iCloud 裡有 N 場」）、說明（R147.6）、「刪除 iCloud 裡的會議…」（確認後做）。開關打不開時開關下面寫原因：沒登入 iCloud「這台 Mac 沒有登入 iCloud：到「系統設定」登入 Apple 帳號」、這個版本不能用「這個版本不能用 iCloud 同步」、iCloud 暫時不能用。第一次打開跳雲端紀錄的那個彈窗（標題「把會議放進 iCloud？」）。登入的伺服器有雲端紀錄時，雲端紀錄那一段寫「已改用 iCloud 同步，雲端紀錄停下來了（雲端上的照樣留著）」。側欄底部的同步狀態、會議的雲朵、衝突的提示條都照雲端紀錄的。
+- iPhone：設定首頁「雲端處理」下面一列「iCloud 同步」（右邊「已打開」／「關」），點進去同一個 `ICloudSyncSettings`；衝突提示條在 iPhone 說明一排、按鈕一排（design-ios §26）。
+- 匯入的選單多「iCloud 同步」（R147.7）：沒打開時打開設定，打開了馬上同步一輪、提示「已經跟 iCloud 同步」。
 
-### 124.5 驗證
+### 124.5 簽章、環境
 
-- 單元測試：`FolderRecordsRemote` 在暫存資料夾：put／changes／衝突（base 不對）／刪除墓碑／資料夾的 revision、兩個 `AppDatabase` 透過同一個資料夾互相同步（新增、改、刪、衝突、錄音）。
-- 兩個 Mac DEBUG（不同的 `SHIYIN_HOME`、同一個暫存資料夾）來回改；Mac DEBUG＋iPhone 模擬器用同一個資料夾（模擬器選 Mac 上的資料夾）；最後用使用者的 Mac 和 iPhone 在真的 iCloud 雲碟（測試用的「拾音測試」資料夾）試。
+- iPhone：App ID `com.weiwei.shiyin.ios` 打開 iCloud（CloudKit，這個容器），專案的 entitlements 加容器、`CloudKit`、環境（`icloud-container-environment`：開發的建置 `Development`，上架的封存 `Production`）。
+- Mac：App ID `com.weiwei.shiyin` 打開 iCloud（這個容器）、推播；描述檔放簽章資料夾（`~/Library/Application Support/ShiyinSigning/`，不進 repo）：`Shiyin_Mac_Development.provisionprofile`（這台 Mac、Apple Development 憑證，2027-12 到期）、`Shiyin_Mac_Developer_ID.provisionprofile`（Developer ID，2044 到期）。`build-app.sh`：
+  - `SHIYIN_DEVELOPER_ID=1`：嵌 Developer ID 的描述檔，entitlements 加 iCloud（`Production`）、`aps-environment` `production`、`application-identifier`、`team-identifier`。
+  - `SHIYIN_ICLOUD=1`（測試 iCloud 的 DEBUG）：用登入鑰匙圈的 Apple Development 身分簽、嵌開發的描述檔，環境 `Development`。
+  - 其他（平常的 DEBUG、自簽的過渡版）：照舊 ad-hoc／自簽，沒有 iCloud 的權限，設定寫不能用。
+- CloudKit 的環境：開發的建置用 Development、正式的用 Production，兩邊的資料不相通。第一次發正式版之前，要在 CloudKit Console 把 Development 的 schema（測試時自動建的 record 類型、欄位）部署到 Production。
+- CI（DV2）：描述檔也要放 GitHub secrets（放之前問使用者）。
+
+### 124.6 驗證
+
+- 單元測試：`CloudKitRecordsRemote` 接假的 CloudKit（`CloudKitStore` 協定，記憶體裡的 record、用 revision 模擬 `ifServerRecordUnchanged`）：put／changes／衝突（base 不對、存的時候別台先存）／刪除墓碑／整個清掉／資料夾的 revision／錄音和內容加解密來回／用量。
+- 兩個 Mac DEBUG（`SHIYIN_ICLOUD=1` 建、不同的 `SHIYIN_HOME`、同一個測試用的 zone）在真的 CloudKit（Development）來回改：新增、改名、衝突、資料夾、錄音、轉錄、刪除、整個清掉；通知有沒有讓另一台馬上拉。測完刪掉測試的 zone。
+- 使用者的 Mac（DEBUG，預設的 zone）和 iPhone 實機：iPhone 打開 iCloud 同步、兩邊改同一場、iPhone 打開會議下載錄音、關掉雲端處理錄一段讓 Mac 轉。
 
 ## 14. 決策紀錄
 
@@ -4739,5 +4750,6 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 | D231 | 整理工具的輸出管不住時：不該出現的東西不要送給它，回來的不合格就不用、照原文，不事後修補（精簡逐字稿不送說話者的名字；結果只能刪字、補標點，加了原文沒有的字那一句照原文；§70、GitHub #42；2026-12-01 使用者：「強制拿掉是好做法嗎？AI 某方面是不可控的」「治本」） | 回來的文字開頭有「名字＋冒號」就拿掉：只擋得住看過的那一種寫法（換成括號、只抄一半就漏），規則越補越多、誤刪使用者真的說的話的機會越大；容許加一兩個字（給模型順手改錯字）：多一個「不」意思就反了，兩個字的名字也擋不住 |
 | D233 | 公告：app 打開、回到前景時跟登入的伺服器拿；iPhone 另外用 Apple 推播，但只有拾音雲端送（金鑰在雲端）；公司的伺服器不推播，iPhone 用背景重新整理不定時拿（§123、R146；2026-12-02） | APNs 金鑰給每一家公司：等於誰拿到都能用拾音的名義推播給所有人；公司伺服器透過拾音雲端轉送：公司自架的伺服器要連到外面、公告經過我們，跟自架的目的相反；Mac、Windows 也推播：桌面版平常開著、打開時拿就夠，Mac 推播還要換成帶 provisioning profile 的簽法 |
 | D234 | 動態存成 `SHIYIN_HOME/activity.json`，不進資料庫（§123.1） | 資料庫加一張表：要 migration、重跑標準答案、Windows 跟著改；動態只是提示，壞了清掉就好，不值得 |
-| D235 | Mac 和 iPhone 的同步用 iCloud 雲碟的資料夾，不用 CloudKit（§124、R147；2026-12-02 使用者選的） | CloudKit：即時、衝突由系統管，但 Mac 版（Developer ID、不上 App Store）要在 app 裡放 Developer ID 的描述檔、改建置和簽章，描述檔到期 app 打不開，測試版也要正式簽；資料夾只是讀寫檔案，Mac 不用改簽章，同一份程式之後也能用 Dropbox 這類同步資料夾 |
-| D236 | iCloud 雲碟同步是雲端紀錄（§117）的另一個「遠端」：同步流程、衝突、資料庫共用，資料夾裡每場一個 `record.json`＋內容＋錄音，寫之前比版本；兩台同時寫留版本大的那份（§124） | 另寫一套同步：重複的衝突、編輯中、資料庫的處理；用 iCloud 自己的檔案版本管衝突：兩台幾秒內同時改很少見，自己比版本就能涵蓋大部分 |
+| D235 | Mac 和 iPhone 的同步用 CloudKit（使用者的私人資料庫）（§124、R147；2026-12-02） | iCloud 雲碟的資料夾（先做了、實機試過）：Mac 不用改簽章，但每台都要選同一個資料夾（iPhone 上選到「我的 iPhone」就看不到 Mac 的），iPhone 要打開拾音才同步、iCloud 傳檔有時要等幾分鐘，資料夾也可能被誤刪；使用者問「所以這算是共用資料夾而已？」。CloudKit 不用設定、有通知幾秒內同步，代價是 Mac 要嵌描述檔、用 Developer ID 簽（本來就要換，DV2）、測試版也要用開發憑證簽。自己的伺服器（雲端紀錄）：資料會經過我們，使用者要的是不出自己的資料 |
+| D236 | iCloud 同步是雲端紀錄（§117）的另一個「遠端」：同步流程、衝突、資料庫共用；CloudKit 裡每場一個 record，寫之前比版本、存的時候 `ifServerRecordUnchanged`，刪除留墓碑（§124） | 另寫一套同步：重複的衝突、編輯中、資料庫的處理。`CKSyncEngine`：排程、重試它管，但衝突、編輯中先不套用、錄音要聽才下載這些都要再接一次，現有的流程已經有 |
+| D237 | 內容封包、錄音在裝置上用 AES-GCM 加密再上傳，金鑰放 CloudKit 的加密欄位（§124.2） | 直接放 asset：CloudKit 的 asset 只有使用者打開「進階資料保護」時才是端對端加密，平常 Apple 的伺服器讀得到；全部塞加密欄位：一個 record 上限 1 MB，長會議的逐字稿、錄音放不下。金鑰跟著 iCloud 鑰匙圈：使用者重設 iCloud 的加密資料時金鑰會不見，這時舊的內容解不開，要「刪除 iCloud 裡的會議」再重新放上去（各台的會議都還在） |
