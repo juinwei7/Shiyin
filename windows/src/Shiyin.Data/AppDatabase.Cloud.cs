@@ -3,8 +3,9 @@ using Shiyin.Model;
 namespace Shiyin.Data;
 
 /// <summary>
-/// 雲端紀錄的本機資料（M§117.2、R144，同 Mac 的 AppDatabase+Cloud）：哪場存到哪個帳號、雲端的 id 和版本、要不要上傳（trigger 標的 cloud_dirty）、
-/// 衝突、錄音
+/// 雲端紀錄的本機資料（M§117.2、M§124.7、R144，同 Mac 的 AppDatabase+Cloud）：每場會議對每個帳號一列 cloud_links
+/// （雲端的 id 和版本、要不要上傳（trigger 標的 dirty）、衝突、錄音）；meetings.cloud_excluded 是「不再同步這場」，
+/// meetings.cloud_version 是內容版本（Windows 只有雲端紀錄一個帳號，資料跟 Mac 一樣）
 /// </summary>
 public sealed partial class AppDatabase
 {
@@ -13,21 +14,21 @@ public sealed partial class AppDatabase
         public bool Enabled => EnabledAt is not null;
     }
 
-    /// <summary>一場會議的同步狀態</summary>
+    /// <summary>一場會議在一個帳號的同步狀態</summary>
     /// <param name="Dirty">0 已同步、1 改過要上傳、2 上傳中</param>
     /// <param name="Conflict">衝突時雲端的版本（雲端刪掉了是 -1）</param>
-    public sealed record CloudMeeting(long Id, string? Account, string? CloudId, int? Revision, int Dirty, int? Conflict, string? AudioSha, string? AudioLocal)
+    public sealed record CloudMeeting(long Id, string Account, string? CloudId, int? Revision, int Dirty, int? Conflict, string? AudioSha, string? AudioLocal)
     {
-        public bool Synced => !string.IsNullOrEmpty(Account) && Revision is not null;
+        public bool Synced => Revision is not null;
         public bool AudioPending => AudioLocal == CloudAudioPending;
     }
 
     public const string CloudAudioPending = "pending";
 
-    const string CloudColumns = "id, cloud_account, cloud_id, cloud_revision, cloud_dirty, cloud_conflict, cloud_audio_sha, cloud_audio_local";
+    const string LinkColumns = "meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local";
 
-    static CloudMeeting ToCloudMeeting(Row r) => new(r.Long("id"), r.StrOrNull("cloud_account"), r.StrOrNull("cloud_id"), r.IntOrNull("cloud_revision"),
-        r.Int("cloud_dirty"), r.IntOrNull("cloud_conflict"), r.StrOrNull("cloud_audio_sha"), r.StrOrNull("cloud_audio_local"));
+    static CloudMeeting ToCloudMeeting(Row r) => new(r.Long("meeting_id"), r.Str("account"), r.StrOrNull("cloud_id"), r.IntOrNull("revision"),
+        r.Int("dirty"), r.IntOrNull("conflict"), r.StrOrNull("audio_sha"), r.StrOrNull("audio_local"));
 
     // MARK: 帳號的狀態
 
@@ -48,13 +49,11 @@ public sealed partial class AppDatabase
     /// <summary>雲端上的全部刪掉了：這台的會議不再算這個帳號的（要再存上去重新打開）</summary>
     public void ForgetCloud(string account) => Write(db =>
     {
-        db.Execute("""
-            UPDATE meetings SET cloud_account = NULL, cloud_id = NULL, cloud_revision = NULL, cloud_dirty = 0, cloud_conflict = NULL,
-                cloud_audio_sha = NULL, cloud_audio_local = NULL WHERE cloud_account = ?
-            """, account);
+        db.Execute("DELETE FROM cloud_links WHERE account = ?", account);
         db.Execute("DELETE FROM cloud_deletes WHERE account = ?", account);
         db.Execute("DELETE FROM cloud_state WHERE account = ?", account);
-        db.Execute("UPDATE folders SET cloud_id = NULL");
+        // 資料夾的雲端 id 別的帳號還在用就留著
+        db.Execute("UPDATE folders SET cloud_id = NULL WHERE NOT EXISTS (SELECT 1 FROM cloud_state)");
     });
 
     public void SetCloudCursor(string account, string cursor) => Write(db => db.Execute("UPDATE cloud_state SET cursor = ? WHERE account = ?", cursor, account));
@@ -62,85 +61,132 @@ public sealed partial class AppDatabase
     public void SetCloudFolders(string account, int revision, string synced) =>
         Write(db => db.Execute("UPDATE cloud_state SET folders_revision = ?, folders_synced = ? WHERE account = ?", revision, synced, account));
 
-    /// <summary>打開之後建的會議（還沒決定的）算這個帳號的、要上傳</summary>
-    public int AssignCloudMeetings(string account, string since) => Write(db =>
-        db.Execute("UPDATE meetings SET cloud_account = ?, cloud_dirty = 1 WHERE cloud_account IS NULL AND created_at >= ?", account, since));
+    /// <summary>打開之後建的會議（這個帳號還沒決定的、不是「不再同步這場」的）算這個帳號的、要上傳</summary>
+    public int AssignCloudMeetings(string account, string since) => Write(db => db.Execute("""
+        INSERT INTO cloud_links (meeting_id, account, dirty)
+        SELECT id, ?, 1 FROM meetings m WHERE cloud_excluded = 0 AND created_at >= ?
+          AND NOT EXISTS (SELECT 1 FROM cloud_links l WHERE l.meeting_id = m.id AND l.account = ?)
+        """, account, since, account));
 
-    /// <summary>這台現有、還沒決定的會議（第一次打開時問要不要全部存上去）</summary>
-    public List<Meeting> UnassignedMeetings() => Read(db => db.Query("SELECT * FROM meetings WHERE cloud_account IS NULL").Select(ToMeeting).ToList());
+    /// <summary>這台現有、這個帳號還沒決定的會議（第一次打開時問要不要全部存上去）</summary>
+    public List<Meeting> UnassignedMeetings(string account) => Read(db => db.Query("""
+        SELECT * FROM meetings m WHERE cloud_excluded = 0
+          AND NOT EXISTS (SELECT 1 FROM cloud_links l WHERE l.meeting_id = m.id AND l.account = ?)
+        """, account).Select(ToMeeting).ToList());
 
     // MARK: 會議
 
-    public CloudMeeting? CloudMeetingOf(long id) => Read(db => db.QueryOne($"SELECT {CloudColumns} FROM meetings WHERE id = ?", id) is { } r ? ToCloudMeeting(r) : null);
+    /// <summary>這場在這個帳號的狀態（沒有、整個清掉而停掉的是 null）</summary>
+    public CloudMeeting? CloudMeetingOf(long id, string account) => Read(db =>
+        db.QueryOne($"SELECT {LinkColumns} FROM cloud_links WHERE meeting_id = ? AND account = ? AND excluded = 0", id, account) is { } r ? ToCloudMeeting(r) : null);
 
     public List<CloudMeeting> CloudMeetings(string account) =>
-        Read(db => db.Query($"SELECT {CloudColumns} FROM meetings WHERE cloud_account = ?", account).Select(ToCloudMeeting).ToList());
+        Read(db => db.Query($"SELECT {LinkColumns} FROM cloud_links WHERE account = ? AND excluded = 0", account).Select(ToCloudMeeting).ToList());
 
     public long? MeetingIdByCloudId(string cloudId, string account) =>
-        Read(db => db.Scalar("SELECT id FROM meetings WHERE cloud_account = ? AND cloud_id = ?", account, cloudId) as long?);
+        Read(db => db.Scalar("SELECT meeting_id FROM cloud_links WHERE account = ? AND cloud_id = ? AND excluded = 0", account, cloudId) as long?);
 
     /// <summary>要上傳的：改過、沒有衝突、沒有排隊或執行中的工作（照最近改的先）</summary>
     public List<long> CloudMeetingsToPush(string account) => Read(db => db.Query("""
-        SELECT id FROM meetings m WHERE cloud_account = ? AND cloud_dirty = 1 AND cloud_conflict IS NULL
+        SELECT m.id FROM cloud_links l JOIN meetings m ON m.id = l.meeting_id
+        WHERE l.account = ? AND l.excluded = 0 AND l.dirty = 1 AND l.conflict IS NULL
           AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = m.id AND j.status IN ('queued', 'running'))
-        ORDER BY updated_at DESC
+        ORDER BY m.updated_at DESC
         """, account).Select(r => r.Long("id")).ToList());
 
     /// <summary>開始上傳：沒有雲端的 id 就給一個，標成上傳中（上傳中又改了 trigger 會改回 1）。回傳 id 和要帶的 baseRevision</summary>
-    public (string CloudId, int BaseRevision) BeginCloudUpload(long id) => Write(db =>
+    public (string CloudId, int BaseRevision) BeginCloudUpload(long id, string account) => Write(db =>
     {
-        var row = db.QueryOne("SELECT cloud_id, cloud_revision FROM meetings WHERE id = ?", id);
+        var row = db.QueryOne("SELECT cloud_id, revision FROM cloud_links WHERE meeting_id = ? AND account = ?", id, account);
         var cloudId = row?.StrOrNull("cloud_id") ?? Guid.NewGuid().ToString().ToLowerInvariant();
-        db.Execute("UPDATE meetings SET cloud_id = ?, cloud_dirty = 2 WHERE id = ?", cloudId, id);
-        return (cloudId, row?.IntOrNull("cloud_revision") ?? 0);
+        db.Execute("UPDATE cloud_links SET cloud_id = ?, dirty = 2 WHERE meeting_id = ? AND account = ?", cloudId, id, account);
+        return (cloudId, row?.IntOrNull("revision") ?? 0);
     });
 
     /// <summary>上傳好了：記新的版本、錄音；上傳中沒有再改才算同步好</summary>
-    public void FinishCloudUpload(long id, int revision, string? audioSha, string? audioLocal) => Write(db => db.Execute("""
-        UPDATE meetings SET cloud_revision = ?, cloud_audio_sha = ?, cloud_audio_local = ?, cloud_conflict = NULL,
-            cloud_dirty = CASE WHEN cloud_dirty = 2 THEN 0 ELSE cloud_dirty END WHERE id = ?
-        """, revision, audioSha, audioLocal, id));
+    public void FinishCloudUpload(long id, string account, int revision, string? audioSha, string? audioLocal) => Write(db => db.Execute("""
+        UPDATE cloud_links SET revision = ?, audio_sha = ?, audio_local = ?, conflict = NULL,
+            dirty = CASE WHEN dirty = 2 THEN 0 ELSE dirty END WHERE meeting_id = ? AND account = ?
+        """, revision, audioSha, audioLocal, id, account));
 
     /// <summary>沒傳成（網路、伺服器）：下一輪再傳</summary>
-    public void FailCloudUpload(long id) => Write(db => db.Execute("UPDATE meetings SET cloud_dirty = 1 WHERE id = ? AND cloud_dirty = 2", id));
+    public void FailCloudUpload(long id, string account) =>
+        Write(db => db.Execute("UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND account = ? AND dirty = 2", id, account));
 
     /// <summary>衝突（M§117.4）：記雲端的版本，不上傳也不覆蓋</summary>
-    public void SetCloudConflict(long id, int remoteRevision) => Write(db =>
-        db.Execute("UPDATE meetings SET cloud_conflict = ?, cloud_dirty = CASE WHEN cloud_dirty = 2 THEN 1 ELSE cloud_dirty END WHERE id = ?", remoteRevision, id));
+    public void SetCloudConflict(long id, string account, int remoteRevision) => Write(db => db.Execute("""
+        UPDATE cloud_links SET conflict = ?, dirty = CASE WHEN dirty = 2 THEN 1 ELSE dirty END WHERE meeting_id = ? AND account = ?
+        """, remoteRevision, id, account));
 
     /// <summary>「保留這台的」：用雲端的版本號重新上傳</summary>
-    public void KeepLocalVersion(long id, int remoteRevision) =>
-        Write(db => db.Execute("UPDATE meetings SET cloud_revision = ?, cloud_conflict = NULL, cloud_dirty = 1 WHERE id = ?", remoteRevision, id));
+    public void KeepLocalVersion(long id, string account, int remoteRevision) => Write(db =>
+        db.Execute("UPDATE cloud_links SET revision = ?, conflict = NULL, dirty = 1 WHERE meeting_id = ? AND account = ?", remoteRevision, id, account));
 
-    /// <summary>從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給</summary>
+    /// <summary>從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給。這場這個帳號還沒有 link 就建一列</summary>
     public void MarkCloudSynced(long id, string account, string cloudId, int revision, string? audioSha, string? audioLocal) => Write(db => db.Execute("""
-        UPDATE meetings SET cloud_account = ?, cloud_id = ?, cloud_revision = ?, cloud_dirty = 0, cloud_conflict = NULL,
-            cloud_audio_sha = ?, cloud_audio_local = ? WHERE id = ?
-        """, account, cloudId, revision, audioSha, audioLocal, id));
+        INSERT INTO cloud_links (meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local, excluded)
+        VALUES (?, ?, ?, ?, 0, NULL, ?, ?, 0)
+        ON CONFLICT(meeting_id, account) DO UPDATE SET cloud_id = excluded.cloud_id, revision = excluded.revision, dirty = 0,
+            conflict = NULL, audio_sha = excluded.audio_sha, audio_local = excluded.audio_local, excluded = 0
+        """, id, account, cloudId, revision, audioSha, audioLocal));
 
-    /// <summary>錄音下載好了</summary>
-    public void SetCloudAudioLocal(long id, string? local) => Write(db => db.Execute("UPDATE meetings SET cloud_audio_local = ? WHERE id = ?", local, id));
+    /// <summary>這場的內容版本（推的時候放 meta 的 version，M§124.7）</summary>
+    public string? CloudVersion(long id) => Read(db => db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string);
+
+    /// <summary>套用遠端的版本時：內容版本設成遠端的（套用時 trigger 換的那個蓋掉）</summary>
+    public void SetCloudVersion(long id, string? version) => Write(db => db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id));
+
+    /// <summary>錄音下載好了（M§117.3、M§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡；trigger 換掉的內容版本改回來（下載不是新的修改）；
+    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳</summary>
+    public void SetCloudAudioFile(long id, string file, string account, string cloudId, int revision, string sha, string? local) => Write(db =>
+    {
+        var version = db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string;
+        var before = db.Query("SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?", id, account, sha)
+            .Select(r => (r.Str("account"), r.Int("dirty"))).ToList();
+        db.Execute("UPDATE meetings SET audio_file = ? WHERE id = ?", file, id);
+        db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
+        foreach (var (other, dirty) in before)
+            db.Execute("UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?", local, dirty, id, other);
+        db.Execute("""
+            UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = 0, conflict = NULL, audio_sha = ?, audio_local = ?
+            WHERE meeting_id = ? AND account = ?
+            """, cloudId, revision, sha, local, id, account);
+    });
 
     /// <summary>存到雲端（還沒同步的這場，「⋯」的「存到雲端」）</summary>
-    public void AddToCloud(long id, string account) =>
-        Write(db => db.Execute("UPDATE meetings SET cloud_account = ?, cloud_dirty = 1, cloud_conflict = NULL WHERE id = ?", account, id));
+    public void AddToCloud(long id, string account) => Write(db =>
+    {
+        db.Execute("UPDATE meetings SET cloud_excluded = 0 WHERE id = ?", id);
+        db.Execute("""
+            INSERT INTO cloud_links (meeting_id, account, dirty) VALUES (?, ?, 1)
+            ON CONFLICT(meeting_id, account) DO UPDATE SET dirty = 1, conflict = NULL, excluded = 0
+            """, id, account);
+    });
 
-    /// <summary>不再同步這場（雲端上刪掉，這台留著）：cloud_account 改成空字串，之後也不會自動存上去</summary>
-    public void ExcludeFromCloud(long id) => Write(db => db.Execute("""
-        UPDATE meetings SET cloud_account = '', cloud_id = NULL, cloud_revision = NULL, cloud_dirty = 0, cloud_conflict = NULL,
-            cloud_audio_sha = NULL, cloud_audio_local = NULL WHERE id = ?
-        """, id));
+    /// <summary>不再同步這場（雲端上刪掉，這台留著）：每個帳號都不同步，之後也不會自動存上去</summary>
+    public void ExcludeFromCloud(long id) => Write(db =>
+    {
+        db.Execute("UPDATE meetings SET cloud_excluded = 1 WHERE id = ?", id);
+        db.Execute("DELETE FROM cloud_links WHERE meeting_id = ?", id);
+    });
 
-    /// <summary>這場換一個新的雲端 id（「兩份都留」的另一份、雲端刪掉後「留著（重新上傳）」）</summary>
-    public void NewCloudIdentity(long id) => Write(db => db.Execute("""
-        UPDATE meetings SET cloud_id = NULL, cloud_revision = NULL, cloud_dirty = 1, cloud_conflict = NULL, cloud_audio_sha = NULL,
-            cloud_audio_local = NULL WHERE id = ?
-        """, id));
+    /// <summary>這個帳號的雲端整個清掉了：這場只停這一邊，之後也不會自動存上去這一邊</summary>
+    public void ExcludeFromCloud(long id, string account) => Write(db => db.Execute("""
+        UPDATE cloud_links SET excluded = 1, cloud_id = NULL, revision = NULL, dirty = 0, conflict = NULL, audio_sha = NULL,
+            audio_local = NULL WHERE meeting_id = ? AND account = ?
+        """, id, account));
+
+    /// <summary>這場在這個帳號換一個新的雲端 id（「兩份都留」的另一份、雲端刪掉後「留著（重新上傳）」）</summary>
+    public void NewCloudIdentity(long id, string account) => Write(db => db.Execute("""
+        UPDATE cloud_links SET cloud_id = NULL, revision = NULL, dirty = 1, conflict = NULL, audio_sha = NULL, audio_local = NULL
+        WHERE meeting_id = ? AND account = ?
+        """, id, account));
 
     /// <summary>錄音還沒下載的（新電腦、雲端換了錄音）</summary>
-    public List<long> CloudAudioPendingOf(string account) => Read(db =>
-        db.Query("SELECT id FROM meetings WHERE cloud_account = ? AND cloud_audio_local = ? ORDER BY meeting_date DESC", account, CloudAudioPending)
-            .Select(r => r.Long("id")).ToList());
+    public List<long> CloudAudioPendingOf(string account) => Read(db => db.Query("""
+        SELECT m.id FROM cloud_links l JOIN meetings m ON m.id = l.meeting_id
+        WHERE l.account = ? AND l.excluded = 0 AND l.audio_local = ? ORDER BY m.meeting_date DESC
+        """, account, CloudAudioPending).Select(r => r.Long("id")).ToList());
 
     /// <summary>這台永久刪掉的（trigger 記的），要通知雲端</summary>
     public List<(string CloudId, int BaseRevision)> CloudDeletes(string account) => Read(db =>

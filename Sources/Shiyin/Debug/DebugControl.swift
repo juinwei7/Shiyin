@@ -73,7 +73,7 @@ enum DebugControl {
                                       "provider": UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "",
                                       "promptShown": UserDefaults.standard.bool(forKey: AppSettings.accountPromptShownKey), "sheet": model.showAccountSheet,
                                       "promptCloud": UserDefaults.standard.bool(forKey: AppSettings.accountPromptCloudKey),
-                                      "workspaceSetting": UserDefaults.standard.string(forKey: CloudService.workspaceKey) ?? ""]
+                                      "workspaceSetting": EnterpriseServer.loginDefaults.string(forKey: CloudService.workspaceKey) ?? ""]
             if let cloud = server.cloudAccount {
                 out["cloud"] = ["plan": cloud.planName, "workspace": cloud.workspace ?? "", "workspaces": cloud.workspaces.map(\.id),
                                 "transcribe": cloud.transcribeMinutes.map { ["used": $0.used, "limit": $0.limit ?? -1] } ?? [:],
@@ -1261,8 +1261,8 @@ enum DebugControl {
             // resetzone <輸出.json>（刪掉整個 zone：測試用的 zone 測完清掉；用 SHIYIN_ICLOUD_ZONE 換 zone）
             let icloud = ICloudSync.shared
             switch args[1] {
-            case "on": icloud.setOn(true); CloudRecords.shared.refreshCounts()
-            case "off": CloudRecords.shared.disable(); icloud.setOn(false)
+            case "on": icloud.setOn(true); CloudRecords.icloud.refreshCounts()
+            case "off": CloudRecords.icloud.disable(); icloud.setOn(false)
             case "refresh": Task { await icloud.refresh() }
             case "resetzone":
                 let output = args[2]
@@ -1282,12 +1282,13 @@ enum DebugControl {
                 case .failed(let message): "failed: \(message)"
                 }
                 write(["on": icloud.isOn, "status": status, "supported": ICloudSync.supported, "zone": ICloudSync.zoneName,
-                       "account": icloud.account ?? "", "cloudAccount": CloudRecords.shared.account ?? ""], to: args[2])
+                       "account": icloud.account ?? "", "cloudAccount": CloudRecords.icloud.account ?? ""], to: args[2])
             }
-        case "cloud":
+        case "cloud", "cloudsrv":
             // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、
-            // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）
-            let cloud = CloudRecords.shared
+            // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）。
+            // cloud 是 iCloud 同步打開時的 iCloud、不然是雲端紀錄；cloudsrv 一定是雲端紀錄（兩個一起開時，design §124.7）
+            let cloud = args[0] == "cloud" && ICloudSync.shared.isOn ? CloudRecords.icloud : CloudRecords.server
             switch args[1] {
             case "enable": cloud.enable(all: args.count > 2 && args[2] == "all")
             case "disable": cloud.disable()
@@ -1295,9 +1296,9 @@ enum DebugControl {
             case "state": write(cloud.debugState(model), to: args[2])
             case "resolve":
                 let choice: CloudRecords.Resolution = args[3] == "remote" ? .useRemote : args[3] == "local" ? .keepLocal : .keepBoth
-                Task { await cloud.resolve(Int64(args[2]) ?? -1, choice) }
+                Task { await CloudRecords.resolve(Int64(args[2]) ?? -1, choice, from: cloud) }
             case "add": cloud.add(Int64(args[2]) ?? -1)
-            case "exclude": Task { try? await cloud.exclude(Int64(args[2]) ?? -1) }
+            case "exclude": Task { try? await CloudRecords.exclude(Int64(args[2]) ?? -1) }
             case "wipe": Task { try? await cloud.deleteRemote() }
             // 模擬編輯：title <會議 id> <標題>、segment <會議 id> <第幾段，從 0> <文字>
             case "title":
@@ -1563,7 +1564,7 @@ enum DebugControl {
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
                 case "import": AnyView(ImportSheet(urls: [URL(fileURLWithPath: "/tmp/週會 0827.m4a")]).environment(model))   // l10n-skip
-                case "cloudenable": AnyView(CloudEnableSheet().environment(model))   // 雲端紀錄第一次打開的說明（design §117.5）
+                case "cloudenable": AnyView(CloudEnableSheet(cloud: ICloudSync.shared.isOn ? .icloud : .server).environment(model))   // 第一次打開的說明（design §117.5）
                 case "activity": AnyView(ActivityPanel().environment(model))   // 鈴鐺的動態（design §123.4；真的是 popover，截不到）
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }

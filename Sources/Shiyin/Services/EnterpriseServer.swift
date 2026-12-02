@@ -12,6 +12,17 @@ final class EnterpriseServer {
     static let shared = EnterpriseServer()
 
     static let urlKey = "enterpriseServerURL"
+
+    /// 登入的網址、帳號、工作區存的地方：平常是共用的設定；DEBUG 可以用環境變數 SHIYIN_DEBUG_LOGIN_SUITE 換成另一份
+    /// （測登入時不動到使用者正在用的拾音：共用的設定是即時讀的，design §124.6）
+    nonisolated static var loginDefaults: UserDefaults {
+        #if DEBUG
+        if let suite = ProcessInfo.processInfo.environment["SHIYIN_DEBUG_LOGIN_SUITE"], !suite.isEmpty, let defaults = UserDefaults(suiteName: suite) {
+            return defaults
+        }
+        #endif
+        return .standard
+    }
     nonisolated static let accountKey = "enterpriseServerAccount"
     static let keychainAccount = "enterpriseServer"
     /// 這版 app 說的 API 版本（M§36.2）
@@ -127,7 +138,7 @@ final class EnterpriseServer {
     /// 存著的帳號是拾音雲端（`Shiyin --mcp`、錯誤訊息這些地方不一定有 EnterpriseServer，直接讀存著的帳號）
     /// 畫面上每一列都會問（named、狀態的字），存著的帳號沒變時用上次解出來的結果，不每次解碼
     nonisolated static var isCloud: Bool {
-        guard let data = UserDefaults.standard.data(forKey: accountKey) else { return false }
+        guard let data = Self.loginDefaults.data(forKey: accountKey) else { return false }
         return isCloudCache.withLock { cache in
             if let cached = cache, cached.data == data { return cached.cloud }
             let cloud = (try? JSONDecoder().decode(Account.self, from: data))?.cloud == true
@@ -154,7 +165,7 @@ final class EnterpriseServer {
 
     /// 公司的企業伺服器關掉了「讓 AI 工具讀取會議」（R69.6、design §44.1）。直接讀存著的帳號：`Shiyin --mcp` 不建 EnterpriseServer
     nonisolated static var mcpBlocked: Bool {
-        guard let data = UserDefaults.standard.data(forKey: accountKey),
+        guard let data = Self.loginDefaults.data(forKey: accountKey),
               let account = try? JSONDecoder().decode(Account.self, from: data) else { return false }
         return account.mcp == false
     }
@@ -187,7 +198,7 @@ final class EnterpriseServer {
     private(set) var companyLogo: NSImage?
 
     private init() {
-        if let data = UserDefaults.standard.data(forKey: Self.accountKey), let saved = try? JSONDecoder().decode(Account.self, from: data) {
+        if let data = Self.loginDefaults.data(forKey: Self.accountKey), let saved = try? JSONDecoder().decode(Account.self, from: data) {
             account = saved
             status = .signedIn
             companyLogo = Self.cachedLogo(saved.branding?.logo)
@@ -268,7 +279,7 @@ final class EnterpriseServer {
         #if DEBUG
         if Self.debugUnreachable { return URL(string: "http://127.0.0.1:9") }
         #endif
-        return UserDefaults.standard.string(forKey: Self.urlKey).flatMap { Self.normalized($0) }
+        return Self.loginDefaults.string(forKey: Self.urlKey).flatMap { Self.normalized($0) }
     }
     /// 隱私說明用的主機名稱（design §36.5）
     var host: String { savedURL.map(Self.displayHost) ?? "" }
@@ -532,7 +543,7 @@ final class EnterpriseServer {
         loginGeneration += 1
         refreshing = nil
         unsavedRefresh = nil
-        UserDefaults.standard.set(attempt.base.absoluteString, forKey: Self.urlKey)
+        Self.loginDefaults.set(attempt.base.absoluteString, forKey: Self.urlKey)
         let account = Account(email: tokens.email, name: tokens.name, serverName: attempt.info.name,
                               engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
@@ -542,7 +553,7 @@ final class EnterpriseServer {
                               transcriptionExternal: attempt.info.transcription.external,
                               records: attempt.info.records?.enabled == true ? true : nil)
         // 換了一台：上一台的工作區、帳號資料不能帶過去
-        UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+        Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil
         save(account)
         accessToken = tokens.accessToken
@@ -567,8 +578,8 @@ final class EnterpriseServer {
         if let url = savedURL, let token = try? await validAccessToken() { await Self.revoke(url, token: token) }
         forgetLogin()
         CompanyGlossary.clear()
-        UserDefaults.standard.removeObject(forKey: Self.accountKey)
-        UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+        Self.loginDefaults.removeObject(forKey: Self.accountKey)
+        Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
         account = nil
         cloudAccount = nil
         companyLogo = nil
@@ -592,13 +603,13 @@ final class EnterpriseServer {
 
     /// 送給雲端的請求要帶的工作區（使用者選過才帶；公司的伺服器不帶）
     var workspaceHeaders: [String: String] {
-        guard account?.cloud == true, let id = UserDefaults.standard.string(forKey: CloudService.workspaceKey) else { return [:] }
+        guard account?.cloud == true, let id = Self.loginDefaults.string(forKey: CloudService.workspaceKey) else { return [:] }
         return ["X-Shiyin-Workspace": id]
     }
 
     /// 換工作區（個人、團隊）：之後的請求算在那裡
     func selectWorkspace(_ id: String) async {
-        UserDefaults.standard.set(id, forKey: CloudService.workspaceKey)
+        Self.loginDefaults.set(id, forKey: CloudService.workspaceKey)
         await refreshCloudAccount(force: true)
     }
 
@@ -613,8 +624,8 @@ final class EnterpriseServer {
 
     /// 只清掉存下來的值是企業伺服器的設定（啟動參數帶的值不算：曾經因此刪掉使用者自己選的整理工具）
     private static func removeSaved(_ key: String, ifEqual value: String) {
-        let saved = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
-        if saved[key] as? String == value { UserDefaults.standard.removeObject(forKey: key) }
+        let saved = Bundle.main.bundleIdentifier.flatMap { Self.loginDefaults.persistentDomain(forName: $0) } ?? [:]
+        if saved[key] as? String == value { Self.loginDefaults.removeObject(forKey: key) }
     }
 
     private func forgetLogin() {
@@ -628,7 +639,7 @@ final class EnterpriseServer {
 
     private func save(_ account: Account) {
         self.account = account
-        if let data = try? JSONEncoder().encode(account) { UserDefaults.standard.set(data, forKey: Self.accountKey) }
+        if let data = try? JSONEncoder().encode(account) { Self.loginDefaults.set(data, forKey: Self.accountKey) }
     }
 
     /// 重讀 info、登入完成（加入別台也是）之後：公司沒有提供伺服器轉錄（R50.9）而轉錄還選著伺服器時改回本機的，
@@ -770,7 +781,7 @@ final class EnterpriseServer {
                 // 不再是那個工作區的成員：改用帳號的預設，再送一次
                 if case .server(let kind, _) = failure, kind == "workspace_forbidden", workspace != nil, !workspaceDropped {
                     workspaceDropped = true
-                    UserDefaults.standard.removeObject(forKey: CloudService.workspaceKey)
+                    Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
                     continue
                 }
                 if expireOnForbidden {

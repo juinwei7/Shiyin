@@ -1,4 +1,5 @@
 import AVFoundation
+import GRDB
 import XCTest
 @testable import Shiyin
 
@@ -13,20 +14,21 @@ final class CloudRecordsTests: ShiyinTestCase {
     func testTriggersMarkRealChangesOnly() throws {
         let db = try makeDatabase()
         let id = try insertMeeting(db)
-        // 還沒算進哪個帳號：改了也不標
+        // 還沒算進哪個帳號：改了也不標、內容版本也不換（沒同步的不動，標準答案才固定）
         try db.renameSpeaker(id, idx: 1, name: "Amy")
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 0)
+        XCTAssertNil(try db.cloudMeeting(id, account: account))
+        XCTAssertNil(try db.cloudVersion(id))
         try synced(db, id)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
 
         // 整列寫回、值沒變：不算改過（GRDB 的 update 會寫所有欄位）
         var meeting = try XCTUnwrap(db.meeting(id))
         try db.updateMeeting(meeting)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
         // 標題、段落、說話者、重點、筆記改了：標成要上傳
         meeting.title = "新標題"
         try db.updateMeeting(meeting)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 1)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
         for change in [
             { try db.saveTranscript(id, segments: [Segment(meetingId: id, seq: 0, start: 0, end: 2, text: "大家好", lowConfidence: false, kind: "final")], duration: 2, speakerCount: 1) },
             { try db.renameSpeaker(id, idx: 1, name: "Bob") },
@@ -37,55 +39,56 @@ final class CloudRecordsTests: ShiyinTestCase {
         ] {
             try synced(db, id)
             try change()
-            XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 1)
+            XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
         }
         // 錄音中的即時段落不算
         try synced(db, id)
         try db.appendLiveSegment(id, start: 3, end: 4, text: "即時")
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 0)
-        // 不同步的會議（空字串）不標
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
+        // 不再同步這場：沒有 link、之後打開「全部存上去」也不會放上去
         try db.excludeFromCloud(id)
         meeting = try XCTUnwrap(db.meeting(id))
         meeting.title = "又改了"
         try db.updateMeeting(meeting)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 0)
+        XCTAssertNil(try db.cloudMeeting(id, account: account))
+        XCTAssertEqual(try db.assignCloudMeetings("icloud someone", since: "0000"), 0)
     }
 
     func testUploadInFlightKeepsLaterEdits() throws {
         let db = try makeDatabase()
         let id = try insertMeeting(db)
         try db.addToCloud(id, account: account)
-        let (cloudId, base) = try db.beginCloudUpload(id)
+        let (cloudId, base) = try db.beginCloudUpload(id, account: account)
         XCTAssertEqual(base, 0)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 2)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 2)
         // 上傳中又改了：傳完不能當成同步好
         try db.updateUserNotes(id, "上傳中寫的")
-        try db.finishCloudUpload(id, revision: 1, audioSha: nil, audioLocal: nil)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 1)
-        XCTAssertEqual(try db.cloudMeeting(id)?.cloudId, cloudId)
+        try db.finishCloudUpload(id, account: account, revision: 1, audioSha: nil, audioLocal: nil)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.cloudId, cloudId)
         // 沒再改：傳完就是同步好
-        _ = try db.beginCloudUpload(id)
-        try db.finishCloudUpload(id, revision: 2, audioSha: nil, audioLocal: nil)
-        XCTAssertEqual(try db.cloudMeeting(id)?.dirty, 0)
-        XCTAssertEqual(try db.cloudMeeting(id)?.revision, 2)
+        _ = try db.beginCloudUpload(id, account: account)
+        try db.finishCloudUpload(id, account: account, revision: 2, audioSha: nil, audioLocal: nil)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 2)
     }
 
     func testConflictAndDeletes() throws {
         let db = try makeDatabase()
         let id = try insertMeeting(db)
         try db.addToCloud(id, account: account)
-        _ = try db.beginCloudUpload(id)
-        try db.setCloudConflict(id, remoteRevision: 5)
-        let cloud = try XCTUnwrap(db.cloudMeeting(id))
+        _ = try db.beginCloudUpload(id, account: account)
+        try db.setCloudConflict(id, account: account, remoteRevision: 5)
+        let cloud = try XCTUnwrap(db.cloudMeeting(id, account: account))
         XCTAssertEqual(cloud.conflict, 5)
         XCTAssertEqual(cloud.dirty, 1)
         XCTAssertEqual(try db.cloudMeetingsToPush(account), [])   // 衝突的不上傳
-        try db.keepLocalVersion(id, remoteRevision: 5)
+        try db.keepLocalVersion(id, account: account, remoteRevision: 5)
         XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
-        XCTAssertEqual(try db.cloudMeeting(id)?.revision, 5)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 5)
 
         // 永久刪除：記下要通知雲端（版本是上次同步的）；還沒上傳過的不記
-        try db.finishCloudUpload(id, revision: 6, audioSha: nil, audioLocal: nil)
+        try db.finishCloudUpload(id, account: account, revision: 6, audioSha: nil, audioLocal: nil)
         try db.deleteMeeting(id)
         let deletes = try db.cloudDeletes(account)
         XCTAssertEqual(deletes.map(\.baseRevision), [6])
@@ -105,8 +108,8 @@ final class CloudRecordsTests: ShiyinTestCase {
         let state = try XCTUnwrap(db.cloudState(account))
         XCTAssertTrue(state.enabled)
         XCTAssertEqual(try db.assignCloudMeetings(account, since: state.enabledAt!), 1)
-        XCTAssertEqual(try db.cloudMeeting(old)?.account, account)
-        XCTAssertEqual(try db.cloudMeeting(old)?.dirty, 1)
+        XCTAssertEqual(try db.unassignedMeetings(account).count, 0)
+        XCTAssertEqual(try db.cloudMeeting(old, account: account)?.dirty, 1)
         try db.disableCloud(account)
         XCTAssertFalse(try XCTUnwrap(db.cloudState(account)).enabled)
     }
@@ -145,8 +148,8 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.segments(target).map(\.text), ["第一句", "第二句"])
         XCTAssertEqual(try db.speakers(target).first { $0.idx == 2 }?.name, "Bob")
         XCTAssertEqual(try db.bookmarks(target).map(\.label), ["決議"])
-        XCTAssertEqual(try db.cloudMeeting(target)?.dirty, 0)
-        XCTAssertEqual(try db.cloudMeeting(target)?.revision, 2)
+        XCTAssertEqual(try db.cloudMeeting(target, account: account)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(target, account: account)?.revision, 2)
     }
 
     @MainActor func testApplyIsOneTransaction() throws {
@@ -166,24 +169,159 @@ final class CloudRecordsTests: ShiyinTestCase {
         try db.saveTranscript(target, segments: [Segment(meetingId: target, seq: 0, start: 0, end: 1, text: "這台的", lowConfidence: false, kind: "final")],
                               duration: 1, speakerCount: 1)
         try synced(db, target)
-        let before = try db.cloudMeeting(target)
+        let before = try db.cloudMeeting(target, account: account)
         let beforeMeeting = try db.meeting(target)
         // 最後一步（記雲端的版本）失敗：整個退回，不會變成套用一半、被當成這台改過（design §117.3）
         XCTAssertThrowsError(try MeetingPackage.apply(file, into: target, db: db) { throw CocoaError(.userCancelled) })
         XCTAssertEqual(try db.meeting(target)?.title, beforeMeeting?.title)
         XCTAssertEqual(try db.segments(target).map(\.text), ["這台的"])
-        XCTAssertEqual(try db.cloudMeeting(target), before)
+        XCTAssertEqual(try db.cloudMeeting(target, account: account), before)
         // 成功：內容和雲端的版本在同一個交易裡
         try MeetingPackage.apply(file, into: target, db: db) {
             try db.markCloudSynced(target, account: self.account, cloudId: "x", revision: 3, audioSha: nil, audioLocal: nil)
         }
         XCTAssertEqual(try db.meeting(target)?.title, "別台的標題")
         XCTAssertEqual(try db.segments(target).map(\.text), ["別台的第一句"])
-        XCTAssertEqual(try db.cloudMeeting(target)?.dirty, 0)
-        XCTAssertEqual(try db.cloudMeeting(target)?.revision, 3)
+        XCTAssertEqual(try db.cloudMeeting(target, account: account)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(target, account: account)?.revision, 3)
         // 交易外面照常各自一個交易
         try db.updateUserNotes(target, "之後改的")
-        XCTAssertEqual(try db.cloudMeeting(target)?.dirty, 1)
+        XCTAssertEqual(try db.cloudMeeting(target, account: account)?.dirty, 1)
+    }
+
+    /// 兩個帳號（雲端紀錄、iCloud，design §124.7）：改了兩邊都標、內容版本換新的；套用一邊的版本後那一邊乾淨、另一邊要上傳（轉過去）
+    func testTwoAccountsBridgeAndVersion() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        try synced(db, id)
+        try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 1, audioSha: nil, audioLocal: nil)
+        try db.updateUserNotes(id, "這台改的")
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
+        XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.dirty, 1)
+        let mine = try XCTUnwrap(db.cloudVersion(id))
+        XCTAssertEqual(mine.count, 32)
+        try db.updateUserNotes(id, "又改了")
+        XCTAssertNotEqual(try db.cloudVersion(id), mine)
+
+        // iCloud 拉到別台的版本：在一個交易裡套用、記成同步、內容版本設成遠端的；雲端紀錄那邊標著要上傳
+        try synced(db, id)
+        try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 1, audioSha: nil, audioLocal: nil)
+        try db.transaction {
+            try db.updateUserNotes(id, "iPhone 改的")
+            try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 2, audioSha: nil, audioLocal: nil)
+            try db.setCloudVersion(id, "remote-version")
+        }
+        XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
+        XCTAssertEqual(try db.cloudVersion(id), "remote-version")
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
+        XCTAssertEqual(try db.cloudMeetingsToPush(icloud), [])
+
+        // 一邊整個清掉：只停那一邊
+        try db.excludeFromCloud(id, account: icloud)
+        XCTAssertNil(try db.cloudMeeting(id, account: icloud))
+        XCTAssertNotNil(try db.cloudMeeting(id, account: account))
+        XCTAssertEqual(try db.assignCloudMeetings(icloud, since: "0000"), 0)   // 清掉的那一邊不自動放回去
+        // 永久刪除：每個有雲端 id 的帳號都記要通知
+        try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 3, audioSha: nil, audioLocal: nil)
+        try db.deleteMeeting(id)
+        XCTAssertEqual(try db.cloudDeletes(icloud).map(\.baseRevision), [3])
+        XCTAssertEqual(try db.cloudDeletes(account).map(\.baseRevision), [1])
+        XCTAssertTrue(try db.cloudLinks(id).isEmpty)
+    }
+
+    /// 同一場在兩邊用同一個雲端 id（design §124.7）：先推的那邊給的 id，另一邊推的時候沿用；拉到別的帳號已有的 id 認得出是哪一場；
+    /// 雲端刪掉後重新存上去給新的
+    func testSameCloudIdAcrossAccounts() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        try db.addToCloud(id, account: icloud)
+        let (first, _) = try db.beginCloudUpload(id, account: icloud)
+        try db.addToCloud(id, account: account)
+        let (second, _) = try db.beginCloudUpload(id, account: account)
+        XCTAssertEqual(first, second)
+        XCTAssertNil(try db.meetingId(cloudId: first, account: "別的帳號"))
+        XCTAssertEqual(try db.meetingId(cloudId: first), id)
+        try db.linkCloudId(id, account: "第三個", cloudId: first)
+        XCTAssertEqual(try db.meetingId(cloudId: first, account: "第三個"), id)
+        try db.newCloudIdentity(id, account: account)
+        XCTAssertNotEqual(try db.cloudMeeting(id, account: account)?.cloudId, first)
+    }
+
+    /// 衝突記下遠端那份的內容版本：這台變成同一份（另一邊套用了）時消掉，不一樣的留著（design §124.7）
+    func testConflictClearsWhenContentMatches() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        try synced(db, id)
+        try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 1, audioSha: nil, audioLocal: nil)
+        try db.updateUserNotes(id, "這台改的")
+        try db.setCloudConflict(id, account: account, remoteRevision: 5, version: "remote-v")
+        try db.setCloudConflict(id, account: icloud, remoteRevision: 3, version: "other-v")
+        XCTAssertEqual(try db.clearConflictsWithSameVersion(id), 0)
+        try db.setCloudVersion(id, "remote-v")   // 從另一邊套用了那一份
+        XCTAssertEqual(try db.clearConflictsWithSameVersion(id), 1)
+        let cleared = try XCTUnwrap(db.cloudMeeting(id, account: account))
+        XCTAssertEqual(cleared.revision, 5)
+        XCTAssertEqual(cleared.dirty, 0)
+        XCTAssertNil(cleared.conflict)
+        XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.conflict, 3)
+    }
+
+    /// 錄音下載好了（design §124.7）：這一邊同步好、內容版本不變；另一邊同一份錄音的照舊不用傳，不是同一份的要傳（把錄音轉過去）
+    func testDownloadedAudioMarksSameAudioElsewhere() throws {
+        let db = try makeDatabase()
+        let a = try insertMeeting(db), b = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        for id in [a, b] {
+            try db.markCloudSynced(id, account: icloud, cloudId: "i\(id)", revision: 1, audioSha: "sha-x", audioLocal: AppDatabase.cloudAudioPending)
+            try db.setCloudVersion(id, "v\(id)")
+        }
+        try db.markCloudSynced(a, account: account, cloudId: "s1", revision: 1, audioSha: "sha-x", audioLocal: AppDatabase.cloudAudioPending)
+        try db.markCloudSynced(b, account: account, cloudId: "s2", revision: 1, audioSha: nil, audioLocal: nil)
+        for id in [a, b] {
+            try db.setCloudAudioFile(id, file: "\(id).m4a", account: icloud, cloudId: "i\(id)", revision: 1, sha: "sha-x", local: "100:1")
+        }
+        XCTAssertEqual(try db.cloudVersion(a), "v\(a)")
+        XCTAssertEqual(try db.cloudMeeting(a, account: icloud)?.audioLocal, "100:1")
+        XCTAssertEqual(try db.cloudMeeting(a, account: account)?.audioLocal, "100:1")
+        XCTAssertEqual(try db.cloudMeeting(a, account: account)?.dirty, 0)
+        XCTAssertEqual(try db.cloudMeeting(b, account: account)?.dirty, 1)   // 雲端紀錄那邊沒有這份錄音：要傳
+        XCTAssertEqual(try db.meeting(b)?.audioFile, "\(b).m4a")
+    }
+
+    /// v25 → v26（design §124.7）：meetings 的 cloud_* 搬到 cloud_links，空字串變成不再同步這場，舊的欄位拿掉
+    func testMigrationMovesLinks() throws {
+        let folder = Self.home.appendingPathComponent("db-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent("shiyin.sqlite").path
+        let queue = try DatabaseQueue(path: path)
+        try AppDatabase.migrator.migrate(queue, upTo: "v25")
+        try queue.write { db in
+            for (title, account, cloudId, revision, dirty) in [("同步的", "http://srv a@b.c" as String?, "c1" as String?, 4 as Int?, 1),
+                                                              ("不同步的", "", nil, nil, 0), ("還沒決定的", nil, nil, nil, 0)] {
+                try db.execute(sql: """
+                    INSERT INTO meetings (title, meeting_date, source_filename, audio_file, template_id, source, created_at, updated_at,
+                        cloud_account, cloud_id, cloud_revision, cloud_dirty, cloud_audio_sha, cloud_audio_local)
+                    VALUES (?, '2026-12-01', ?, '', 'general', 'import', '2026-12-01T00:00:00Z', '2026-12-01T00:00:00Z', ?, ?, ?, ?, 'sha', 'pending')
+                    """, arguments: [title, title, account, cloudId, revision, dirty])
+            }
+        }
+        try queue.close()
+        let db = try AppDatabase(path: path)
+        let links = try db.cloudMeetings("http://srv a@b.c")
+        XCTAssertEqual(links.count, 1)
+        XCTAssertEqual(links.first?.cloudId, "c1")
+        XCTAssertEqual(links.first?.revision, 4)
+        XCTAssertEqual(links.first?.dirty, 1)
+        XCTAssertEqual(links.first?.audioLocal, AppDatabase.cloudAudioPending)
+        // 另一個帳號（iCloud）：不同步的不會被放上去，存在雲端紀錄的、還沒決定的會
+        XCTAssertEqual(Set(try db.unassignedMeetings("icloud x").map(\.title)), ["同步的", "還沒決定的"])
+        let columns = try db.pool.read { db in try db.columns(in: "meetings").map(\.name) }
+        XCTAssertFalse(columns.contains("cloud_account"))
+        XCTAssertTrue(columns.contains("cloud_version"))
     }
 
     func testAudioIsEncodedSmall() async throws {

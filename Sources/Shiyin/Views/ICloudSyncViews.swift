@@ -7,7 +7,7 @@ struct ICloudSyncSettings: View {
     @State private var confirm: ConfirmRequest?
 
     private var icloud: ICloudSync { .shared }
-    private var cloud: CloudRecords { .shared }
+    private var cloud: CloudRecords { .icloud }
 
     /// 打開了、這個帳號也打開了同步
     private var syncing: Bool { icloud.account != nil && cloud.enabled }
@@ -51,13 +51,19 @@ struct ICloudSyncSettings: View {
             }
             Text(Self.explanation)
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if syncing, CloudRecords.server.enabled {
+                // 雲端紀錄也開著（R147.5、design §124.7）：這些會議也會在伺服器上
+                Text(EnterpriseServer.named(String(localized: "雲端紀錄也開著：這些會議也會存在 \(EnterpriseServer.shared.host)，iPhone 的修改由這台傳上去。"),
+                                            cloud: String(localized: "雲端紀錄也開著：這些會議也會存在拾音雲端，iPhone 的修改由這台傳上去。")))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         // 第一次打開：現有的要不要也放進去；取消就關回去（不然雲端紀錄停著、iCloud 也沒在同步）
-        .sheet(isPresented: $enabling) { CloudEnableSheet(onCancel: { icloud.setOn(false) }) }
+        .sheet(isPresented: $enabling) { CloudEnableSheet(cloud: .icloud, onCancel: { icloud.setOn(false) }) }
         .sheet(item: $confirm) { ConfirmSheet(request: $0) }
     }
 
     nonisolated static var explanation: String {
-        String(localized: "會議（含錄音）加密後存在你自己的 iCloud，只有登入同一個 Apple ID 的 Mac、iPhone 讀得到，拾音的伺服器看不到。兩台都能改，幾秒內同步。打開時「雲端紀錄」會停下來，兩個只能用一個。")
+        String(localized: "會議（含錄音）加密後存在你自己的 iCloud，只有登入同一個 Apple ID 的 Mac、iPhone 讀得到，拾音的伺服器看不到。兩台都能改，幾秒內同步。")
     }
 }

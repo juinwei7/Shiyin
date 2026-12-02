@@ -8,22 +8,13 @@ struct CloudRecordsSettings: View {
     @State private var enabling = false
     @State private var confirm: ConfirmRequest?
 
-    private var cloud: CloudRecords { .shared }
+    private var cloud: CloudRecords { .server }
     private var server: EnterpriseServer { .shared }
 
     /// 拾音雲端的方案沒有雲端紀錄的空間（R144.10）
     private var noPlan: Bool { server.cloudAccount?.planHasNoRecords == true }
 
-    var body: some View {
-        if ICloudSync.shared.account != nil {
-            // 打開了 iCloud 同步（R147.5）：兩個只能用一個
-            LabeledContent("雲端紀錄") { Text("已改用 iCloud 同步，雲端紀錄停下來了（雲端上的照樣留著）").multilineTextAlignment(.trailing) }
-        } else {
-            serverBody
-        }
-    }
-
-    @ViewBuilder private var serverBody: some View {
+    @ViewBuilder var body: some View {
         if noPlan && !cloud.enabled {
             // 沒有空間的方案不給打開：寫出來、給「升級方案…」
             LabeledContent("雲端紀錄") {
@@ -69,7 +60,7 @@ struct CloudRecordsSettings: View {
         }
         Text(CloudRecordsText.explanation(host: server.host))
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            .sheet(isPresented: $enabling) { CloudEnableSheet() }
+            .sheet(isPresented: $enabling) { CloudEnableSheet(cloud: .server) }
             .sheet(item: $confirm) { ConfirmSheet(request: $0) }
     }
 }
@@ -89,7 +80,7 @@ enum CloudRecordsText {
     /// 方案沒有雲端紀錄的空間（R144.10）：還沒打開時說這個方案沒有；打開過的說新的不再上傳、雲端上的留到哪一天
     @MainActor static func noPlan(_ account: CloudAccount?) -> String {
         let plan = account?.planName ?? ""
-        guard CloudRecords.shared.enabled else { return String(localized: "目前的方案（\(plan)）沒有雲端紀錄") }
+        guard CloudRecords.server.enabled else { return String(localized: "目前的方案（\(plan)）沒有雲端紀錄") }
         if let day = account?.recordsExpiresAt.map(ShareDate.day) {
             return String(localized: "目前的方案（\(plan)）沒有雲端紀錄，新的會議只存在這台電腦。雲端上的紀錄保留到 \(day)，之後會刪除；這台電腦的會議不受影響。")
         }
@@ -129,10 +120,10 @@ enum CloudRecordsText {
 struct CloudEnableSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var existing: (count: Int, bytes: Int64) = (0, 0)
+    /// 打開哪一個（雲端紀錄、iCloud）
+    let cloud: CloudRecords
     /// 按了取消（iCloud 同步：關回去）
     var onCancel: () -> Void = {}
-
-    private var cloud: CloudRecords { .shared }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -174,51 +165,67 @@ struct CloudEnableSheet: View {
     }
 }
 
-/// 側欄最下面（同「正在匯入 N 個檔案…」的位置）：同步中、有衝突、沒同步成功、空間滿了才出現
+/// 側欄最下面（同「正在匯入 N 個檔案…」的位置）：同步中、有衝突、沒同步成功、空間滿了才出現；iCloud、雲端紀錄各一行（design §124.7）
 struct CloudSyncStatus: View {
+    var body: some View {
+        let both = CloudRecords.icloud.enabled && CloudRecords.server.enabled
+        ForEach([CloudRecords.icloud, CloudRecords.server].filter(\.enabled), id: \.channel) { cloud in
+            CloudChannelStatus(cloud: cloud, labeled: both)
+        }
+    }
+}
+
+private struct CloudChannelStatus: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openWindow) private var openWindow
-
-    private var cloud: CloudRecords { .shared }
+    let cloud: CloudRecords
+    /// 兩個都開著：前面寫是哪一邊
+    let labeled: Bool
 
     var body: some View {
-        if cloud.enabled {
-            Group {
-                switch cloud.phase {
-                case .syncing(let done, let total):
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text("同步中（\(done)／\(total)）").foregroundStyle(.secondary)
-                        Spacer()
+        Group {
+            switch cloud.phase {
+            case .syncing(let done, let total):
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(labeledText(String(localized: "同步中（\(done)／\(total)）"))).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            case .full(_, let quota):
+                // 拾音雲端的方案沒有空間（上限 0，R144.10）不是「滿了」
+                row(icon: "exclamationmark.icloud",
+                    text: cloud.usesICloud ? String(localized: "iCloud 的空間不夠")
+                        : quota == 0 && EnterpriseServer.shared.kind == .cloud ? String(localized: "目前的方案沒有雲端紀錄") : String(localized: "雲端紀錄的空間滿了"),
+                    action: String(localized: "管理…")) {
+                    openWindow.settings(.enterprise)
+                }
+            case .failed:
+                row(icon: "exclamationmark.icloud",
+                    text: cloud.usesICloud ? String(localized: "iCloud 沒有同步成功") : String(localized: "雲端紀錄沒有同步成功"),
+                    action: String(localized: "重試")) {
+                    Task { await cloud.sync() }
+                }
+            case .idle:
+                if cloud.counts.conflicts > 0 {
+                    row(icon: "exclamationmark.icloud", text: labeledText(String(localized: "\(cloud.counts.conflicts) 場有衝突")), action: String(localized: "看看")) {
+                        if let first = cloud.conflicted().first { model.selection = first }
                     }
-                case .full(_, let quota):
-                    // 拾音雲端的方案沒有空間（上限 0，R144.10）不是「滿了」
-                    row(icon: "exclamationmark.icloud",
-                        text: cloud.usesICloud ? String(localized: "iCloud 的空間不夠")
-                            : quota == 0 && EnterpriseServer.shared.kind == .cloud ? String(localized: "目前的方案沒有雲端紀錄") : String(localized: "雲端紀錄的空間滿了"),
-                        action: String(localized: "管理…")) {
-                        openWindow.settings(.enterprise)
-                    }
-                case .failed:
-                    row(icon: "exclamationmark.icloud", text: String(localized: "雲端紀錄沒有同步成功"), action: String(localized: "重試")) {
-                        Task { await cloud.sync() }
-                    }
-                case .idle:
-                    if cloud.counts.conflicts > 0 {
-                        row(icon: "exclamationmark.icloud", text: String(localized: "\(cloud.counts.conflicts) 場有衝突"), action: String(localized: "看看")) {
-                            if let first = cloud.conflicted().first { model.selection = first }
-                        }
-                    } else if cloud.skipped.count + cloud.skippedRemote.count > 0 {
-                        // 一直失敗、跳過的（封包打不開、錄音轉不了，design §117.3）
-                        row(icon: "exclamationmark.icloud", text: String(localized: "\(cloud.skipped.count + cloud.skippedRemote.count) 場沒辦法同步"),
-                            action: String(localized: "重試")) { cloud.retrySkipped() }
-                    }
+                } else if cloud.skipped.count + cloud.skippedRemote.count > 0 {
+                    // 一直失敗、跳過的（封包打不開、錄音轉不了，design §117.3）
+                    row(icon: "exclamationmark.icloud", text: labeledText(String(localized: "\(cloud.skipped.count + cloud.skippedRemote.count) 場沒辦法同步")),
+                        action: String(localized: "重試")) { cloud.retrySkipped() }
                 }
             }
-            .font(.callout)
-            .padding(.horizontal, 14)
-            .padding(.top, 8)
         }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.top, 8)
+    }
+
+    /// 兩個都開著時前面加「iCloud：」「雲端紀錄：」
+    private func labeledText(_ text: String) -> String {
+        guard labeled else { return text }
+        return (cloud.usesICloud ? String(localized: "iCloud：") : String(localized: "雲端紀錄：")) + text  // l10n-skip
     }
 
     private func row(icon: String, text: String, action: String, perform: @escaping () -> Void) -> some View {
@@ -240,8 +247,8 @@ private struct CloudEditingHold: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: active, initial: true) { _, on in CloudRecords.shared.setEditing(token, on ? meetingId : nil) }
-            .onDisappear { CloudRecords.shared.setEditing(token, nil) }
+            .onChange(of: active, initial: true) { _, on in CloudRecords.all.forEach { $0.setEditing(token, on ? meetingId : nil) } }
+            .onDisappear { CloudRecords.all.forEach { $0.setEditing(token, nil) } }
     }
 }
 
@@ -249,14 +256,16 @@ extension View {
     func holdsCloudUpdates(_ meetingId: Int64, while active: Bool) -> some View { modifier(CloudEditingHold(meetingId: meetingId, active: active)) }
 }
 
-/// 會議頁第二列的雲朵（design §117.5）：已同步、等著上傳、衝突；點了是這場的雲端動作（同「⋯」的那兩項）
+/// 會議頁第二列的雲朵（design §117.5）：已同步、等著上傳、衝突；兩邊都開著時看比較要緊的那邊（衝突 > 等著上傳 > 已同步，design §124.7）；
+/// 點了是這場的雲端動作（同「⋯」的那幾項）
 struct CloudMeetingBadge: View {
     @Environment(AppModel.self) private var model
     let meetingId: Int64
 
     var body: some View {
-        if let cloud = CloudRecords.shared.status(meetingId), cloud.synced || cloud.dirty != 0 {
-            let (icon, help) = Self.look(cloud)
+        let statuses = CloudRecords.anyStatus(meetingId).filter { $0.synced || $0.dirty != 0 }
+        if let cloud = statuses.max(by: { Self.rank($0) < Self.rank($1) }) {
+            let (icon, help) = Self.look(cloud, icloudOnly: !CloudRecords.server.enabled)
             FloatingMenuDropdown(name: help, chevron: false, help: help, entries: { model.cloudMenuEntries(meetingId) }) {
                 Image(systemName: icon)
             }
@@ -264,55 +273,84 @@ struct CloudMeetingBadge: View {
         }
     }
 
-    static func look(_ cloud: AppDatabase.CloudMeeting) -> (String, String) {
+    private static func rank(_ cloud: AppDatabase.CloudMeeting) -> Int {
+        cloud.conflict != nil ? 2 : cloud.dirty != 0 || cloud.revision == nil ? 1 : 0
+    }
+
+    static func look(_ cloud: AppDatabase.CloudMeeting, icloudOnly: Bool = false) -> (String, String) {
         if cloud.conflict != nil { return ("exclamationmark.icloud", String(localized: "這場在另一台裝置也改過，還沒決定用哪一份")) }
-        if cloud.dirty != 0 || cloud.revision == nil { return ("icloud.and.arrow.up", String(localized: "等著存到雲端")) }
-        return ("icloud", String(localized: "已存到雲端"))
+        if cloud.dirty != 0 || cloud.revision == nil {
+            return ("icloud.and.arrow.up", icloudOnly ? String(localized: "等著放進 iCloud") : String(localized: "等著存到雲端"))
+        }
+        return ("icloud", icloudOnly ? String(localized: "已放進 iCloud") : String(localized: "已存到雲端"))
     }
 }
 
-/// 衝突的提示條（design §117.4）：三個選擇；雲端刪掉了、這台改過時兩個
+/// 衝突的提示條（design §117.4）：每一邊各一條（兩邊都開著時說明前面寫是哪一邊）；三個選擇，雲端刪掉了、這台改過時兩個
 struct CloudConflictBanner: View {
     let meetingId: Int64
 
     var body: some View {
-        if let cloud = CloudRecords.shared.status(meetingId), let remote = cloud.conflict {
-            HStack(spacing: 12) {
-                Label(remote < 0 ? String(localized: "另一台裝置刪掉了這場，你在這台改過。")
-                                 : String(localized: "這場在另一台裝置也改過，要用哪一份？"), systemImage: "exclamationmark.icloud")
-                    .lineLimit(2)
-                Spacer(minLength: 8)
-                if remote < 0 {
-                    Button("刪掉") { resolve(.useRemote) }
-                    Button("留著（重新存上去）") { resolve(.keepLocal) }
-                } else {
-                    Button("用另一台的") { resolve(.useRemote) }
-                    Button("保留這台的") { resolve(.keepLocal) }
-                    Button("兩份都留") { resolve(.keepBoth) }
-                }
+        let both = CloudRecords.icloud.enabled && CloudRecords.server.enabled
+        ForEach([CloudRecords.icloud, CloudRecords.server], id: \.channel) { cloud in
+            if let status = cloud.status(meetingId), let remote = status.conflict {
+                CloudConflictRow(cloud: cloud, meetingId: meetingId, remote: remote, labeled: both)
             }
-            .font(.callout)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
         }
+    }
+}
+
+private struct CloudConflictRow: View {
+    let cloud: CloudRecords
+    let meetingId: Int64
+    let remote: Int
+    let labeled: Bool
+
+    var body: some View {
+        let text = remote < 0 ? String(localized: "另一台裝置刪掉了這場，你在這台改過。") : String(localized: "這場在另一台裝置也改過，要用哪一份？")
+        let prefix = !labeled ? "" : cloud.usesICloud ? String(localized: "iCloud：") : String(localized: "雲端紀錄：")
+        HStack(spacing: 12) {
+            Label(prefix + text, systemImage: "exclamationmark.icloud")  // l10n-skip
+                .lineLimit(2)
+            Spacer(minLength: 8)
+            if remote < 0 {
+                Button("刪掉") { resolve(.useRemote) }
+                Button("留著（重新存上去）") { resolve(.keepLocal) }
+            } else {
+                Button("用另一台的") { resolve(.useRemote) }
+                Button("保留這台的") { resolve(.keepLocal) }
+                Button("兩份都留") { resolve(.keepBoth) }
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private func resolve(_ resolution: CloudRecords.Resolution) {
-        Task { await CloudRecords.shared.resolve(meetingId, resolution) }
+        Task { await CloudRecords.resolve(meetingId, resolution, from: cloud) }
     }
 }
 
 extension AppModel {
-    /// 會議的「⋯」、右鍵、會議頁的雲朵：存到雲端／不再同步這場（雲端紀錄打開時才有）
+    /// 會議的「⋯」、右鍵、會議頁的雲朵：存到雲端／不再同步這場（雲端紀錄或 iCloud 打開時才有；兩個都開著時對兩邊，design §124.7）
     func cloudMenuEntries(_ id: Int64) -> [MenuEntry] {
-        let cloud = CloudRecords.shared
-        guard cloud.enabled, !(recorder.isRecording && recorder.meetingId == id) else { return [] }
+        let open = CloudRecords.all.filter(\.enabled)
+        guard !open.isEmpty, !(recorder.isRecording && recorder.meetingId == id) else { return [] }
+        let icloudOnly = !CloudRecords.server.enabled
         // status 只有算這個帳號的會議（記憶體裡的，不查資料庫）
-        if let status = cloud.status(id), status.synced || status.dirty != 0 {
-            return [.action(String(localized: "不再同步這場…"), icon: "icloud.slash") { self.confirmation = .cloudExclude(id) }]
+        var entries: [MenuEntry] = []
+        let missing = open.filter { cloud in cloud.status(id).map { !($0.synced || $0.dirty != 0) } ?? true }
+        if !missing.isEmpty {
+            // 不在（某一邊的）雲端上：還沒決定的（只存之後的）、不再同步的、那一邊整個清掉的
+            entries.append(.action(icloudOnly ? String(localized: "放進 iCloud") : String(localized: "存到雲端"), icon: "icloud.and.arrow.up") {
+                missing.forEach { $0.add(id) }
+            })
         }
-        // 不在這個帳號的雲端上：還沒決定的（只存之後的）、不再同步的、別的帳號的
-        return [.action(String(localized: "存到雲端"), icon: "icloud.and.arrow.up") { cloud.add(id) }]
+        if missing.count < open.count {
+            entries.append(.action(String(localized: "不再同步這場…"), icon: "icloud.slash") { self.confirmation = .cloudExclude(id) })
+        }
+        return entries
     }
 }
