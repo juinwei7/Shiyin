@@ -344,8 +344,11 @@ final class EnterpriseServer {
             case .notShiyin: return String(localized: "這個網址不是拾音的企業伺服器")
             case .serverTooOld: return named(String(localized: "企業伺服器的版本太舊，請通知公司的管理者更新"), cloud: String(localized: "拾音雲端暫時不能用，請稍後再試"))
             case .appTooOld: return String(localized: "拾音的版本太舊，請先更新拾音")
-            case .unreachable(let detail): return named(String(localized: "連不到企業伺服器（\(detail)）。請確認網址，在公司外面要先連 VPN。"),
-                                                        cloud: String(localized: "連不到拾音雲端（\(detail)）。請確認網路連線。"))
+            case .unreachable(let raw):
+                // 系統的錯誤說明自己有句號（「無法連接伺服器。」），放進括號會變成「（無法連接伺服器。）。」
+                let detail = raw.trimmingCharacters(in: CharacterSet(charactersIn: "。.").union(.whitespaces))  // l10n-skip
+                return named(String(localized: "連不到企業伺服器（\(detail)）。請確認網址，在公司外面要先連 VPN。"),
+                             cloud: String(localized: "連不到拾音雲端（\(detail)）。請確認網路連線。"))
             case .untrusted: return named(String(localized: "企業伺服器的憑證不受這台 Mac 信任，請公司的管理者協助安裝憑證"),
                                           cloud: String(localized: "拾音雲端的憑證不受這台 Mac 信任：所在的網路可能攔截了連線，換一個網路再試"))
             case .loginExpired: return named(String(localized: "企業伺服器的登入已失效，請重新登入"), cloud: String(localized: "拾音雲端的登入已失效，請重新登入"))
