@@ -9,7 +9,7 @@
     沒給是舊的伺服器（404）。POST、DELETE /api/v1/push/devices 印出收到的（token 只印前 8 個字）
   --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
-import argparse, base64, hashlib, html, json, re, secrets, threading, urllib.parse
+import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 parser = argparse.ArgumentParser()
@@ -20,6 +20,8 @@ parser.add_argument("--no-share-links", action="store_true")
 parser.add_argument("--announcements", default="")
 # 雲端紀錄（design §117.1）：info 的 records.enabled、/api/v1/records/…（同 Windows 測試的 FakeEnterprise，記憶體裡；同一個信箱的兩台共用）
 parser.add_argument("--records", action="store_true")
+# 下載錄音前等幾秒：看會議頁的「正在從雲端下載錄音…」（design §117.3）
+parser.add_argument("--audio-delay", type=float, default=0)
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -344,6 +346,8 @@ class Handler(BaseHTTPRequestHandler):
             revision = (query.get("revision") or [None])[0]
             if revision is not None and int(revision) != r["revision"]:
                 return self.error(409, "revision", "版本換了")
+            if parts[1] == "audio" and options.audio_delay:
+                time.sleep(options.audio_delay)
             return self.send(200, data, "application/octet-stream")
         return self.error(404, "not_found", "沒有這個端點")
 

@@ -21360,6 +21360,40 @@
         }
       }
     },
+    "正在從 iCloud 下載錄音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从 iCloud 下载录音…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading recording from iCloud…"
+          }
+        }
+      }
+    },
+    "正在從雲端下載錄音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从云端下载录音…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading recording from the cloud…"
+          }
+        }
+      }
+    },
     "正在想要找什麼…": {
       "extractionState": "manual",
       "localizations": {
