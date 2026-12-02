@@ -219,11 +219,9 @@ struct CloudKitRecordsRemote: RecordsRemote {
         guard let record = try await store.fetch([cloudId], keys: ["audio", "audioSha"])[cloudId], record["audioSha"] as? String == sha,
               let asset = record["audio"] as? CKAsset, let file = asset.fileURL else { throw RecordsRemoteNotReady() }
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-icloud-\(UUID().uuidString).m4a")
+        // AES-GCM 解得開就是上傳的那一份、沒有壞（D237），不再比 sha：2026-12-02 以前，這台自己上傳過的錄音會被當成「別的帳號下載來的那份」
+        // 沿用，原始檔配上壓縮檔的 sha 傳上去（design §124.7）；比 sha 的話那幾場在別台永遠下載不了
         try RecordCrypto.open(file, to: destination, key: key)
-        guard try CloudAudio.sha256(destination) == sha else {
-            try? FileManager.default.removeItem(at: destination)
-            throw RecordsRemoteNotReady()
-        }
         return destination
     }
 

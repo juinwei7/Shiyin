@@ -47,6 +47,18 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         XCTAssertNil(store.plainValue("m1", "title"))
     }
 
+    /// 舊版傳錯 sha 的錄音（design §124.7：這台上傳過的錄音被當成下載來的那份沿用）：解得開就收下，不然別台永遠下載不了
+    func testAudioWithWrongShaStillDownloads() async throws {
+        let store = FakeCloudKitStore(directory: temp)
+        let a = device(store), b = device(store)
+        let original = try file("原始的錄音")
+        let wrong = CloudAudio.Encoded(url: original, bytes: 15, sha256: "壓縮檔的 sha", channels: 1)
+        guard case .done = try await a.put("m1", base: 0, meta: ["title": "週會"], content: try file("內容"), audio: .file(wrong))
+        else { return XCTFail("推") }
+        let downloaded = try await b.audio("m1", revision: 1, sha: "壓縮檔的 sha")
+        XCTAssertEqual(try String(contentsOf: downloaded, encoding: .utf8), "原始的錄音")
+    }
+
     /// 推新的、拉得到、沿用錄音、版本對不上是衝突、錄音換了舊的 sha 拿不到
     func testPutChangesAndConflicts() async throws {
         let store = FakeCloudKitStore(directory: temp)
