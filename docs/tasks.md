@@ -59,10 +59,11 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] AC4 伺服器（伺服器專案）：拾音雲端做完、部署到 staging（公告 API、後台發公告、push/devices、APNs 排程送，2026-12-02）；公司的伺服器做完在伺服器專案的 announcements 分支（SR46），合進它的 main 之後用 Mac、Windows 接本機的公司伺服器走一次（伺服器專案的 C47）。
 - [~] AC5 Apple 推播的設定：App ID 的推播（Xcode 自動加上）、APNs 金鑰（Key ID 7QUYXG8GZ9，Sandbox & Production、Team Scoped）2026-12-02 建好、放進雲端 staging 的 `.env`（`APNS_KEY_ID`、`APNS_PRIVATE_KEY`），真機收到 staging 發的推播。剩正式的雲端主機建好時，`.env` 也放同一把（.p8 使用者備份在 NAS）。
 
-## iCloud 雲碟同步（R147、design §124）
+## iCloud 同步（R147、design §124）
 
-- [~] IC1 Mac：程式做完（`RecordsRemote`、`FolderRecordsRemote`、`FolderSync`、帳號頁的「iCloud 雲碟同步」、匯入選單的「iCloud 同步」、下載到沒正式轉錄的錄音就排轉錄），兩個 DEBUG 同一個資料夾驗過。剩使用者的 Mac 在真的 iCloud 雲碟試（跟 IC2 的 iPhone 一起）。
-- [ ] IC2 iPhone（ios 分支）：選資料夾、iCloud 雲碟同步、錄音打開才下載、匯入選單、套用到正式逐字稿時取消等著的轉錄。驗證：模擬器跟 Mac DEBUG 同一個資料夾；使用者的 Mac 和 iPhone 在 iCloud 雲碟的「拾音測試」資料夾試。
+- [ ] IC1 Mac：`CloudKitRecordsRemote`（加密、墓碑、衝突）、`ICloudSync`（開關、帳號、權限）、CloudKit 的通知、帳號頁的「iCloud 同步」、匯入選單、`build-app.sh` 的 iCloud 簽章（`SHIYIN_ICLOUD=1`、Developer ID）；拿掉資料夾版。驗證見 design §124.6 的前兩項。
+- [ ] IC2 iPhone（ios 分支，design-ios §26）：合進 icloud、entitlements、設定首頁的「iCloud 同步」、通知（背景也拉）、「雲端處理」的說明改成不送到拾音的伺服器（R147.4）。驗證：使用者的 iPhone 和 Mac DEBUG（design §124.6 的第三項）。
+- [ ] IC3 發正式版之前：CloudKit Console 把 schema 部署到 Production；CI 放描述檔（DV2，放 secrets 前問使用者）；Developer ID 版實際打開 iCloud 同步看一次。
 
 ## 等使用者決定
 
