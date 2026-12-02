@@ -61,7 +61,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## iCloud 同步（R147、design §124）
 
-- [ ] IC1 Mac：`CloudKitRecordsRemote`（加密、墓碑、衝突）、`ICloudSync`（開關、帳號、權限）、CloudKit 的通知、帳號頁的「iCloud 同步」、匯入選單、`build-app.sh` 的 iCloud 簽章（`SHIYIN_ICLOUD=1`、Developer ID）；拿掉資料夾版。驗證見 design §124.6 的前兩項。
+- [~] IC1 Mac：CloudKit 版做完、兩個 DEBUG 在真的 CloudKit 驗過（1195daef）。剩通知（要跟 iPhone 一起試）。
+- [ ] IC4 雲端紀錄和 iCloud 一起用（R147.5、design §124.7、D238）：migration v26（`cloud_links`、`cloud_version`、`cloud_excluded`，Mac、Windows 一樣）、兩個 `CloudRecords`、同版本不算衝突、錄音沿用、介面。驗證：單元測試（搬資料、trigger、兩邊轉、同版本）、dump-golden 兩次一樣、Windows 測試；兩個 Mac DEBUG 都接假的雲端（`fake-cloud-server.py`）＋測試 zone，A 改了 B 從兩邊收到不衝突、iCloud 那邊的修改轉到雲端紀錄。
 - [ ] IC2 iPhone（ios 分支，design-ios §26）：合進 icloud、entitlements、設定首頁的「iCloud 同步」、通知（背景也拉）、「雲端處理」的說明改成不送到拾音的伺服器（R147.4）。驗證：使用者的 iPhone 和 Mac DEBUG（design §124.6 的第三項）。
 - [ ] IC3 發正式版之前：CloudKit Console 把 schema 部署到 Production；CI 放描述檔（DV2，放 secrets 前問使用者）；Developer ID 版實際打開 iCloud 同步看一次。
 
