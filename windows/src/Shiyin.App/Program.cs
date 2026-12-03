@@ -231,7 +231,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
 
     /// <summary>
     /// 瀏覽器登入完回到拾音：從設定頁、加入連結開始的拉到前面、打開設定的「帳號」，失敗時說明原因；
-    /// 從引導、「帳號」對話框開始的回到那裡（那一列換成已登入，失敗的原因寫在那一列，R136.3）
+    /// 從引導、「帳號」對話框開始的回到那裡（那一列換成已登入，失敗的原因寫在那一列，R136.3）；
+    /// 從會議頁的「用拾音雲端整理」開始的回到主視窗，成功就改用雲端、整理那場，失敗的原因寫在那一排，不打開設定（R148.3）
     /// </summary>
     public void EnterpriseSignedIn(string? error)
     {
@@ -242,6 +243,10 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
                 return;
             case AccountSignIn.Origin.Prompt:
                 ShowMain();
+                return;
+            case AccountSignIn.Origin.CloudOffer:
+                ShowMain();
+                if (error is null && host is not null) AccountSignIn.UseCloud(host);
                 return;
         }
         ShowSettings("enterprise");
@@ -470,12 +475,17 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             XamlRoot = main.XamlRoot, Title = Ui.DialogTitle(L.F("拾音 %@ 可以更新了", version)), Content = Ui.Text(text), PrimaryButtonText = L.T("下載並更新"), CloseButtonText = L.T("稍後"),
         };
         askDialog = dialog;
+        // 匿名統計（R149、M§125.2）：跳出詢問、沒按「下載並更新」各記一次
+        host.Usage.UpdateEvent("prompted");
         ContentDialogResult result;
         // 走同一個閘門（同時只能開一個 ContentDialog）：主視窗有別的對話框開著時排在它後面。直接 ShowAsync 會丟例外，
         // askDialog 沒清掉，這次執行之後就再也不會詢問更新
         try { result = await Dialogs.Show(dialog); }
         catch (Exception e) { Log.Error($"update dialog failed: {e.GetType().Name}"); return; }
         finally { askDialog = null; }
+        // 設定頁開始下載時這裡的詢問被收起來（不是按了「稍後」）
+        if (result != ContentDialogResult.Primary && updater?.Current is not (Updater.State.Downloading or Updater.State.Installing))
+            host.Usage.UpdateEvent("later");
         if (result != ContentDialogResult.Primary || updater is null) return;
         main.ShowNotice(L.T("正在下載更新，完成後拾音會自動重新打開"));
         if (await updater.Install(version) is { } reason) main.ShowError(L.F("更新失敗：%@", reason));

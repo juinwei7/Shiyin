@@ -386,6 +386,60 @@ public sealed partial class EnterpriseTests
         Assert.Equal(("breeze", (LLMProvider?)null), (fresh.TranscriptionEngine, fresh.ChosenProvider));
     }
 
+    /// <summary>
+    /// 會議頁的「用拾音雲端整理」（R148.3、R148.4、M§125.1）：登入拾音雲端（而且雲端提供整理）才把整理工具改成雲端、排這場的整理（只排一個）；
+    /// 沒登入、登入公司、雲端不提供整理時什麼都不改
+    /// </summary>
+    [Fact]
+    public async Task UseCloudSummarizerOnlyForTheCloud()
+    {
+        EnterpriseServer? current = null;
+        settings.EnterpriseSignedIn = () => current?.IsSignedIn == true;
+        settings.EnterpriseHasModels = () => current?.Account?.Llm == true;
+        (bool Used, List<Job> Jobs) Offer(EnterpriseServer server, string name)
+        {
+            current = server;
+            var (controller, db, _, _) = Device(server, name);
+            settings.Remove(AppSettings.ProviderKey);   // 沒選過整理工具（R35.2）
+            Assert.True(settings.NeedsProviderSetup);
+            var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+            db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Kind = "final" }], 2, 1);
+            db.InsertMeeting(new Meeting { Title = "沒整理的另一場" }, null);
+            return (controller.UseCloudSummarizer(id), db.ActiveJobs());
+        }
+        // 沒登入
+        var none = Offer(CloudServer(), "none");
+        Assert.False(none.Used);
+        Assert.Empty(none.Jobs);
+        Assert.Null(settings.ChosenProvider);
+        // 登入公司
+        var company = Server();
+        await company.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        Assert.Equal(EnterpriseKind.Company, company.Kind);
+        var used = Offer(company, "company");
+        Assert.False(used.Used);
+        Assert.Empty(used.Jobs);
+        Assert.Null(settings.ChosenProvider);
+        await company.SignOut();
+        // 拾音雲端不提供整理
+        fake.Llm = false;
+        var noLlm = await CloudSignedIn();
+        used = Offer(noLlm, "nollm");
+        Assert.False(used.Used);
+        Assert.Empty(used.Jobs);
+        Assert.Null(settings.ChosenProvider);
+        await noLlm.SignOut();
+        // 登入拾音雲端：整理工具改成雲端、只排這一場
+        fake.Llm = true;
+        var cloud = await CloudSignedIn();
+        used = Offer(cloud, "cloud");
+        Assert.True(used.Used);
+        Assert.Equal(LLMProvider.Enterprise, settings.ChosenProvider);
+        Assert.False(settings.NeedsProviderSetup);
+        var job = Assert.Single(used.Jobs);
+        Assert.Equal(JobKind.Summarize, job.Kind);
+    }
+
     /// <summary>整理工具的名稱、回報問題照登入的是哪一種寫（R136.9）</summary>
     [Fact]
     public void NamesFollowTheAccount()

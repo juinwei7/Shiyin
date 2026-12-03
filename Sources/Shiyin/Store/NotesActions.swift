@@ -5,8 +5,17 @@ import os
 
 /// 會議紀錄的操作：重新整理、精簡版、版本紀錄、編輯、待確認（AppModel 照功能分檔，2026-12-01）
 extension AppModel {
-    func resummarize() {
-        guard let id = selection, readyForAction(id) else { return }
+    /// meetingId：沒指定是選取的那場
+    func resummarize(_ meetingId: Int64? = nil) {
+        guard let id = meetingId ?? selection else { return }
+        // 指定的不是正在看的那場（用拾音雲端整理時登入到一半換了會議，R148.3）：畫面上的狀態不是它的，設定好了就直接排
+        if id != selection {
+            guard AppSettings.provider != .none, AppSettings.summarizerProblem == nil else { return }
+            perform { try db.enqueue(id, kind: .summarize) }
+            runner.wake()
+            return
+        }
+        guard readyForAction(id) else { return }
         if let detail, detail.segments.isEmpty && detail.meeting.userNotes.isEmpty {
             noticeMessage = String(localized: "還沒有逐字稿或筆記可以整理")
             return
@@ -23,6 +32,20 @@ extension AppModel {
         screensChanged.remove(id)
         perform { try db.enqueue(id, kind: .summarize) }
         runner.wake()
+    }
+
+    /// 會議頁「用拾音雲端整理」確認、登入之後（R148.3、design §125.1）：整理工具改成拾音雲端，整理按下去的那場。
+    /// 之前其他沒整理的會議不自動整理（同 R45.4）。登入有效、雲端提供整理才改；改不了回傳 false
+    @discardableResult
+    func useCloudSummarizer(for meetingId: Int64) -> Bool {
+        let server = EnterpriseServer.shared
+        guard server.kind == .cloud, server.status == .signedIn, server.account?.llm == true else { return false }
+        UserDefaults.standard.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey)
+        runner.wake()
+        refreshEnvironment()
+        NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
+        resummarize(meetingId)
+        return true
     }
 
     /// 逐字稿「精簡」的「產生精簡版」（R96、design §70）：在輔助線跑，不發通知

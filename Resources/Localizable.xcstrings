@@ -3423,6 +3423,57 @@
     "・": {
       "extractionState": "manual"
     },
+    "・之後的會議轉錄完也會自動用拾音雲端整理，可以在「設定 → 整理工具」換掉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・之后的会议转录完也会自动用拾音云端整理，可以在“设置 → 整理工具”换掉。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・Future meetings are also written up with Shiyin Cloud automatically after transcription. You can change this in Settings → Summarizer."
+          }
+        }
+      }
+    },
+    "・接下來會在瀏覽器登入，沒有帳號可以免費註冊。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・接下来会在浏览器登录，没有账号可以免费注册。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・Next you'll sign in in your browser. If you don't have an account, you can sign up for free."
+          }
+        }
+      }
+    },
+    "・整理、提問、猜說話者時，會把逐字稿文字、你的筆記、參考文件的文字、詞彙表和會議基本資料送到拾音雲端整理，整理完不會留著。錄音檔不會送出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・整理、提问、猜说话者时，会把逐字稿文字、你的笔记、参考文档的文字、词汇表和会议基本资料送到拾音云端整理，整理完不会留着。录音文件不会送出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "・When writing notes, answering questions or guessing speakers, the transcript text, your notes, the text of reference documents, the glossary and basic meeting details are sent to Shiyin Cloud and not kept after the notes are written. Recordings aren't sent."
+          }
+        }
+      }
+    },
     "・用 %lld 場的聲音和錄的聲音認得他": {
       "extractionState": "manual",
       "localizations": {
@@ -16239,6 +16290,23 @@
         }
       }
     },
+    "拾音雲端目前不能整理會議紀錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端目前不能整理会议记录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud can't write meeting notes right now"
+          }
+        }
+      }
+    },
     "拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。": {
       "extractionState": "manual",
       "localizations": {
@@ -19569,6 +19637,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "This opens the sign-in page at %@. Sign in with your company account; recordings are then transcribed on your company's server and summarized with your company's model."
+          }
+        }
+      }
+    },
+    "會把這場的逐字稿送到拾音雲端整理。免費註冊，每個月有整理的次數。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会把这场的逐字稿送到拾音云端整理。免费注册，每个月有整理的次数。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends this meeting's transcript to Shiyin Cloud to write notes. Free to sign up, with a monthly allowance of notes."
           }
         }
       }
@@ -23805,6 +23890,23 @@
         }
       }
     },
+    "用拾音雲端整理": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端整理"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write Notes with Shiyin Cloud"
+          }
+        }
+      }
+    },
     "用拾音雲端整理會議紀錄": {
       "extractionState": "manual",
       "localizations": {
@@ -23818,6 +23920,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write meeting notes with Shiyin Cloud"
+          }
+        }
+      }
+    },
+    "用拾音雲端整理會議紀錄？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端整理会议记录？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write meeting notes with Shiyin Cloud?"
           }
         }
       }
@@ -24272,6 +24391,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "登录 %@"
+          }
+        }
+      }
+    },
+    "登入並整理": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录并整理"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In and Write Notes"
           }
         }
       }

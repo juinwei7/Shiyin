@@ -29,6 +29,8 @@ final class UsageStats: @unchecked Sendable {
         var summarizeOther: [String: Int] = [:]
         /// 透過企業伺服器分享會議（R125.10、§99.4）：分享、從「與我分享」匯入、停止分享、從連結匯入的次數
         var shares = ["shared": 0, "imported": 0, "stopped": 0, "linkImported": 0]
+        /// app 內更新（R149、§125.2）：跳出詢問、按「稍後」、開始下載、更新失敗、檢查更新失敗的次數
+        var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0]
 
         static let summarizeErrorKinds = ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected",
                                           "limited", "timeout", "unreachable", "badOutput", "other"]
@@ -58,6 +60,7 @@ final class UsageStats: @unchecked Sendable {
             summarizeDraftErrors = try c.decodeIfPresent(Int.self, forKey: .summarizeDraftErrors) ?? 0
             summarizeOther = try c.decodeIfPresent([String: Int].self, forKey: .summarizeOther) ?? [:]
             shares = try c.decodeIfPresent([String: Int].self, forKey: .shares) ?? base.shares
+            updates = try c.decodeIfPresent([String: Int].self, forKey: .updates) ?? base.updates
         }
     }
 
@@ -140,6 +143,11 @@ final class UsageStats: @unchecked Sendable {
     /// 分享會議（R125.10）：shared、imported、stopped、linkImported；不記標題、信箱、人數
     func shareEvent(_ key: String) {
         add { $0.shares[key, default: 0] += 1 }
+    }
+
+    /// app 內更新的一件事（R149）：prompted、later、started、failed、checkFailed
+    func updateEvent(_ key: String) {
+        add { $0.updates[key, default: 0] += 1 }
     }
 
     /// 重新辨識說話者完成
@@ -380,6 +388,8 @@ final class UsageStats: @unchecked Sendable {
         var review: [String: Int]
         /// 2026-11-29 加（R125.10）：舊後台不認得這組就忽略
         var shares: [String: Int]
+        /// 2026-12-03 加（R149）：舊後台不認得這組就忽略
+        var updates: [String: Int]
     }
 
     static func payload(installId: String, date: String, counters c: Counters) -> Payload {
@@ -392,7 +402,8 @@ final class UsageStats: @unchecked Sendable {
                          transcribedSeconds: c.transcribedSeconds, transcribeWallSeconds: c.transcribeWallSeconds,
                          engines: c.engines, meetingLanguages: c.meetingLanguages, diarizationRuns: c.diarizationRuns,
                          diarizationNemotron: c.diarizationNemotron,
-                         summarizer: c.summarizer, questionsAsked: c.questionsAsked, review: c.review, shares: c.shares),
+                         summarizer: c.summarizer, questionsAsked: c.questionsAsked, review: c.review, shares: c.shares,
+                         updates: c.updates),
             errors: c.errors,
             errorDetail: ErrorDetail(summarize: c.summarizeErrors, summarizeProvider: c.summarizeErrorProviders,
                                      summarizeDraft: c.summarizeDraftErrors, summarizeOther: c.summarizeOther.filter { $0.value > 0 }))

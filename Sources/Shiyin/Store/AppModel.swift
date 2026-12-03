@@ -426,6 +426,10 @@ final class AppModel {
     /// 正在等使用者確認的事（R106、design §80、§120.1）：同時只有一件。各種確認的名字（confirmDeleteFolder、confirmPurge…）
     /// 是它的別名，在 Confirmations.swift
     var confirmation: Confirmation?
+    /// 會議頁「用拾音雲端整理」正在確認的那場（R148.2、design §125.1）：確認彈窗由預留位置自己開（要用畫面的登入工作階段）
+    var cloudOfferRequest: Int64?
+    /// 「用拾音雲端整理」的登入（R148.3）：放在這裡，登入中換了會議、預留位置重建，狀態和登入完要做的事都還在
+    @ObservationIgnored let cloudOfferSignIn = AccountSignIn()
 
     var pendingImport: [URL] = []
     var showImportSheet = false

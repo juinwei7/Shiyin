@@ -51,7 +51,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **SM5 帳號頁寫出外部服務**（Mac、Windows）：做完了；剩 Windows 在虛擬機上看一次帳號頁的句子（跟 SM2～SM4 一起）
   - 驗證：虛擬機的 DEBUG 版接 Mac 上的本機伺服器（後台選機房自架或 OpenAI），帳號頁寫「再由伺服器切成小段送到 … 轉錄」；伺服器改回 Breeze、重開設定頁換回原本的句子
 
-## 動態、公告、推播（R146、design §123、design-windows §11.73）
+## 動態、公告、推播（R146、design §123、design-windows §11.74）
 
 - [~] AC1 Mac：程式和 DEBUG 的驗證做完了（72129a0e）。剩使用者在真的 app 上點一次：鈴鐺打開 popover、點一條打開會議、右鍵刪除、點公告的系統通知打開動態。
 - [ ] AC3 iPhone（ios 分支，design-ios）：鈴鐺、動態頁、推播的登記和點開、背景拿公司的公告。驗證：模擬器截圖；真機接雲端 staging 收到推播。
@@ -60,6 +60,11 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## iCloud 同步（R147、design §124）
 
+
+## 從使用統計看到的三項改進（R148～R150，design §125、design-windows §11.74）
+
+- [~] **ST2 更新的統計：發布後看數字**（§125.2）：正式的 D1 已經加了五欄、worker 已部署（2026-12-03，version 87658c45）；要等有 R149 的版本發布
+  - 驗證：發布後隔天 `SELECT platform, SUM(update_prompted), SUM(update_later), SUM(update_started), SUM(update_failed), SUM(update_check_failed) FROM usage_daily WHERE date >= <發布日> GROUP BY platform` 有值
 
 ## 等使用者決定
 

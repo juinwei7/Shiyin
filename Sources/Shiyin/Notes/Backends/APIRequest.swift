@@ -18,19 +18,20 @@ enum APIRequest {
     }
 
     /// 送出請求，不檢查 HTTP 狀態（OpenAI 相容 API 要看錯誤內容決定要不要退回 JSON 模式）。
-    /// 網路暫時出錯、429、5xx 時自動重試一次（design §21.14、R20.5）；取消（Task 被取消）時丟出 CancellationError。
-    /// session：企業伺服器用不跟著轉址的那一個（design §36.2、D126）
+    /// 網路暫時出錯時自動重試一次（design §21.14、R20.5）；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久（R150、design §125.3）。
+    /// 取消（Task 被取消）時丟出 CancellationError。session：企業伺服器用不跟著轉址的那一個（design §36.2、D126）
     static func fetch(_ request: URLRequest, provider: String, session: URLSession = .shared) async throws -> Response {
-        var retried = false
+        var networkRetried = false
+        var busyRetries = 0
         while true {
             let (data, response): (Data, URLResponse)
             do { (data, response) = try await session.data(for: request) }
             catch {
                 if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-                if !retried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
-                    retried = true
+                if !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
+                    networkRetried = true
                     log.info("API request retry after network error \((error as NSError).code)")
-                    try await Task.sleep(for: .seconds(5))
+                    try await Task.sleep(for: .seconds(networkRetryDelay))
                     continue
                 }
                 throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
@@ -38,10 +39,12 @@ enum APIRequest {
             let http = response as? HTTPURLResponse
             let result = parse(data, status: http?.statusCode ?? 0)
             // 429 是帳戶沒有額度時，等多久都不會好，不重試
-            if !retried, retryableStatuses.contains(result.status), !isNoCredit(result) {
-                retried = true
-                let wait = min(30, max(1, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 5))
-                log.info("API request retry after HTTP \(result.status), wait \(Int(wait))s")
+            if busyRetries < retryDelays.count, retryableStatuses.contains(result.status), !isNoCredit(result) {
+                // 伺服器說要等更久時照它的（最多 60 秒）
+                let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
+                let wait = max(retryDelays[busyRetries], asked)
+                busyRetries += 1
+                log.info("API request retry \(busyRetries) after HTTP \(result.status), wait \(Int(wait))s")
                 try await Task.sleep(for: .seconds(wait))
                 continue
             }
@@ -49,7 +52,11 @@ enum APIRequest {
         }
     }
 
-    private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504]
+    /// 伺服器忙時第幾次重試前等幾秒（R150.1）；測試改成 0
+    static var retryDelays: [Double] = [5, 15, 30]
+    static var networkRetryDelay: Double = 5
+    /// 529：Anthropic 的伺服器過載（R150.2）
+    private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504, 529]
     private static let retryableErrors: Set<URLError.Code> = [.timedOut, .networkConnectionLost, .notConnectedToInternet,
                                                               .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed]
 

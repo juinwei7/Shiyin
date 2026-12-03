@@ -967,6 +967,45 @@ public sealed class AppTests : IDisposable
         Assert.Equal(1, slow.Downloads);
     }
 
+    /// <summary>檢查、下載都失敗的平台（更新的統計用）；取消時丟 OperationCanceledException</summary>
+    sealed class BrokenUpdates : IUpdatePlatform
+    {
+        public string CurrentVersion => "3.6.0";
+        public string Arch => "x64";
+        public Task<(string Version, string? Notes)?> Check(CancellationToken cancel) => throw new HttpRequestException("offline");
+        public Task<IReadOnlyDictionary<string, string>> Download(string v, Action<int> progress, CancellationToken cancel)
+        {
+            cancel.ThrowIfCancellationRequested();
+            throw new IOException("disk full");
+        }
+        public Task<(byte[] Manifest, string Signature)> FetchManifest(string v, CancellationToken cancel) => throw new NotSupportedException();
+        public void DeleteDownloads(string v) { }
+        public void ApplyAndRestart(string v) { }
+    }
+
+    /// <summary>更新的匿名統計（R149、M§125.2）：檢查失敗、開始下載、更新失敗各記一次；取消的不算失敗；錄音中被擋下算失敗</summary>
+    [Fact]
+    public async Task UpdaterReportsUsageEvents()
+    {
+        var events = new List<string>();
+        var busy = false;
+        var updater = new Updater(new BrokenUpdates(), UpdateSignature.Generate().Public, AppSettings.InMemory(), () => busy, events.Add);
+        await updater.Check(userInitiated: false);
+        Assert.Equal(["checkFailed"], events);
+        events.Clear();
+        Assert.Equal("disk full", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed"], events);
+        events.Clear();
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        Assert.Equal("已取消更新，舊版沒有改動", await updater.Install("3.6.1", cancel.Token));
+        Assert.Equal(["started"], events);
+        events.Clear();
+        busy = true;
+        Assert.Contains("進行中", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed"], events);
+    }
+
     // MARK: 提問、回報問題
 
     [Fact]

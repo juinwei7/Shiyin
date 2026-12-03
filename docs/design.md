@@ -1200,6 +1200,7 @@ User-Agent: Shiyin/<版本>
 - `review`（2026-10-23 加，R41.7）：待確認的回答、確認、略過的題數。只加字典不改 `schema`：後台對不認得的字典忽略、少的鍵當 0，所以舊 app 和舊後台互相都能收。
 - Qwen3-ASR（4.1 加，R43）：`engines.qwen` 是用 Qwen3-ASR 轉錄的秒數；後台的欄是 `engine_qwen`（`workers/usage/migrate-qwen.sql`）。
 - 分享會議（2026-11-29 加，R125.10、§99.4）：`usage.shares` 的 `shared`、`imported`、`stopped`、`linkImported`；後台的欄見 §99.4。
+- app 內更新（2026-12-03 加，R149、§125.2）：`usage.updates` 的 `prompted`、`later`、`started`、`failed`、`checkFailed`；後台的欄見 §125.2。
 - 企業伺服器（4.2 加，R52.2、§36）：`engines.server` 是在企業伺服器轉錄的秒數（不分 Breeze、Qwen），`summarizer.enterprise`、`errorDetail.summarizeProvider.enterprise` 是整理工具是「公司」的次數；不記伺服器的網址、公司名稱、帳號。後台的欄是 `engine_server`、`summarizer_enterprise`、`summarize_err_enterprise`（`workers/usage/migrate-enterprise.sql`）。
 
 ### 30.5 設定頁、使用說明
@@ -4594,6 +4595,36 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - 使用者的 Mac（DEBUG，預設的 zone）和 iPhone 實機：iPhone 打開 iCloud 同步、兩邊改同一場（iPhone 飛航模式時改、Mac 後改 → 接回後 iPhone 變成 Mac 的；反過來 iPhone 的留著）、iPhone 打開會議下載錄音、關掉雲端處理錄一段讓 Mac 轉。
 - 兩個一起用（§124.7）：假的雲端 `scripts/dev/fake-cloud-server.py --records`（雲端紀錄的 API，記憶體裡）＋測試 zone；兩個 Mac DEBUG 各用 `SHIYIN_DEBUG_LOGIN_SUITE=<自己的名字>` 啟動（登入的網址、帳號存在那一份設定，不寫共用的：使用者的拾音是即時讀共用設定的），`shiyinctl enterprise login`、`cloudsrv enable all`、`icloud on`、`cloud enable all`。測完刪掉那兩份設定（`defaults delete <名字>`）和測試 zone。
 
+## 125. 從使用統計看到的三項改進（R148～R150，D241、D242）
+
+### 125.1 還沒設定整理工具時用拾音雲端整理（R148、D241）
+
+- `NotesPlaceholder` 的 `AppSettings.needsProviderSetup` 那一支：`CloudService.isAvailable` 而且 `EnterpriseServer.shared.kind != .company` 時，原本的說明下面換成 `CloudSummarizeOffer(meetingId:)`（`Views/CloudSummarizeOffer.swift`）：一排按鈕「用拾音雲端整理」「設定整理工具」，下面一行灰字（R148.1）。登入中那一排換成小的轉圈、「在瀏覽器登入中…」和「取消」（同 `AccountChooser` 的 `signInButton`）；`AccountSignIn.errors[.cloud]` 有值時下面一行 ⚠ 加原因。其他情況（雲端沒開放、登入公司）照舊只有「設定整理工具」。
+- 確認用同一種確認彈窗 `ConfirmSheet`（`destructive: false`，說明是「・」開頭的條列，§81.5），由 `CloudSummarizeOffer` 自己用 `.sheet(item:)` 開：動作要用畫面的 `webAuthenticationSession` 登入，`Confirmation` 的列舉帶不了。要確認的會議放 `AppModel.cloudOfferRequest: Int64?`（DEBUG 指令也設得到）。文字見 R148.2；標題、按鈕依 `EnterpriseServer.shared.kind == .cloud`（已登入）分兩種。
+- 登入的狀態放 `AppModel.cloudOfferSignIn`（一個 `AccountSignIn`，`AppModel.swift`）：登入中換了會議、預留位置重建，按鈕的狀態和登入完要做的事都還在。`AccountSignIn.signIn` 多一個參數 `onSignedIn`：登入成功、`afterSignIn` 之後呼叫；伺服器的 `info.llm` 是 false（不提供整理）時不呼叫，`errors[.cloud]` 寫「拾音雲端目前不能整理會議紀錄」。
+- `AppModel.useCloudSummarizer(for:)`（`Store/NotesActions.swift`）：登入拾音雲端、登入有效（`status == .signedIn`）、雲端提供整理（`account.llm`）才做，不然回傳 false、那一排寫「拾音雲端目前不能整理會議紀錄」；確認的「已登入」也看登入有效，登入失效的照沒登入走（重新登入）；`llmProvider` 寫成 `enterprise`（同 `applyEnterpriseDefaults` 的整理那一半，沒有原本的整理工具要記），`runner.wake()`、`refreshEnvironment()`、發 `.summarizerStateChanged`；接著整理那一場（`resummarize(_:)` 改成可以指定會議，沒指定是選取的那場：登入的時候換到別場也照樣整理按下去的那場）。
+- 隱私：只有確認後才改設定（R148.4）；取消、關掉登入網頁（`canceledLogin`）、失敗都不碰 `llmProvider`。確認的文字比設定頁整理工具的隱私說明多寫「參考文件的文字」（R61.10：文件的文字也送給整理工具），設定頁的那幾句這次不動。
+- DEBUG：`-cloudServerURL <網址>` 接假的雲端（§109.6）、`-llmProvider ""` 當成沒選過（§19.6）、`-debugNoCLI YES` 當成沒有 claude、codex。`shiyinctl cloudoffer <會議 id> [信箱]`：選那場、打開確認；有信箱時這次的雲端登入改用開發用的登入（`AccountSignIn.debugDevEmail`，同 `enterprise login`），不開瀏覽器。確認用 `keyat return <確認視窗>`（預設按鈕），取消用 `keyat escape`。
+- 驗證：有逐字稿、沒整理的會議 → 預留位置有兩個按鈕和灰字（截圖淺色、深色）→ 確認的字（沒登入、已登入兩種）→ 確認 → 整理工具變成拾音雲端、這場排了整理、假雲端收到 `POST /api/v1/llm`、紀錄出來；取消、登入失敗時 `llmProvider` 沒變；雲端沒開放（不帶 `-cloudServerURL`）時跟原本一樣；登入公司時沒有這個按鈕。
+
+### 125.2 匿名統計記 app 內更新（R149）
+
+- `UsageStats.Counters.updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0]`，`Usage.updates`（§30.4 多一個字典，`schema` 仍是 1）；`UsageStats.updateEvent(_ key:)`。
+- 什麼時候加（Mac）：
+  - `prompted`：`Updater.check` 找到新版、設 `prompt`（主視窗跳出詢問）時
+  - `later`：主視窗詢問的「稍後」
+  - `started`：`Updater.install` 開始（詢問的「下載並更新」、設定頁的按鈕；已經在下載就不算）
+  - `failed`：`install` 的 `catch`、沒有權限替換改開 DMG 的那一支；結束被取消（「已取消更新」）不算
+  - `checkFailed`：`check` 的 `catch`（沒有更新網址的 `noURL` 不算）
+- 後台：`usage_daily` 加 `update_prompted`、`update_later`、`update_started`、`update_failed`、`update_check_failed`（`workers/usage/migrate-updates.sql`、`schema.sql`），worker 的 `USAGE_DICTS` 加 `updates`。部署：先跑 migration 再 `wrangler deploy`（自動模式會擋，給使用者一整行用 `!` 跑）。
+- 查：`SELECT platform, SUM(update_prompted), SUM(update_later), SUM(update_started), SUM(update_failed), SUM(update_check_failed) FROM usage_daily WHERE date >= … GROUP BY platform`；成功的看隔天 `app_version` 有沒有變。
+
+### 125.3 API 的伺服器忙時多等幾次（R150、D242）
+
+- `APIRequest.fetch`：HTTP 的重試改成最多 3 次，等 `retryDelays = [5, 15, 30]` 秒的第 n 個，有 `retry-after` 時取兩者大的、最多 60 秒；`retryableStatuses` 加 529。帳戶沒有額度的 429（`isNoCredit`）照舊不重試。網路錯誤照舊只重試一次（等 5 秒）。每次重試 log 一行（狀態碼、第幾次、等幾秒）。
+- 等待用 `Task.sleep`：整理被取消時馬上丟 `CancellationError`（R150.4）。
+- 測試：`retryDelays` 是 `static var`（測試改成 0）；`Tests/ShiyinTests/APIRequestTests.swift` 用 `URLProtocol` 的假回應：503 三次後成功 → 成功、共 4 個請求；503 四次 → 第 4 個的錯誤、共 4 個請求；529 會重試；沒有額度的 429 不重試、1 個請求。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -4779,3 +4810,5 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 | D238 | 雲端紀錄和 iCloud 一起用：每場會議對每個帳號一列同步狀態（`cloud_links`），兩邊各自同步，靠 trigger 把一邊套用的內容標給另一邊上傳；`meetings.cloud_version` 讓同一份修改從兩邊到時不算衝突（§124.7） | 二選一（原本的做法）：有雲端紀錄的人 iPhone 就不能同步。`meetings` 再加一組 iCloud 的欄位：trigger、查詢都要寫兩份，之後再多一種遠端又要再加。比對內容封包的 sha：匯出的封包不保證每台一模一樣（時間、順序），比不準 |
 | D239 | 兩台都改了同一場：整場以最後改的為準，不問使用者（§117.4；2026-12-02 使用者選的）。改的時間在內容版本換了時由 trigger 記下（`cloud_edited_at`），推的時候帶著；時間一樣比內容版本 | 讓使用者選（原本的做法：實機上提示條不好找、要多一步）；分開比各部分、同一部分才以最後為準（不會丟掉另一台改的別的部分，但 Mac、iPhone、Windows 都要記上次同步的那份、逐項合併，工作量大）；用傳上去的時間（離線改的會蓋掉之後在別台改的）；用 `updated_at`（不是每一種修改都會更新它，trigger 標了要上傳的才可靠） |
 | D240 | 合併兩場的先後：預設照 `created_at`，編輯畫面上可以對調（§81.4、R107.11；2026-12-02 GitHub #43） | 匯入時把 `created_at` 改成錄音檔的時間（檔名、修改時間推的不一定對，而且 `created_at` 也是會議清單「建立時間」排序用的）；合併前先問哪場在前（多一步，大部分時候預設就對）；讓使用者拖曳時間軸上的兩段排順序（只有兩場，按一顆按鈕就夠） |
+| D241 | 沒設定整理工具的人：會議頁的「還沒設定整理工具」多一個「用拾音雲端整理」，按了先確認（寫出會送什麼），確認後才登入、改設定、整理（§125.1；2026-12-03 使用者：「可以接雲端，但要說明會議會往外送」） | 先評估本機的整理模型（R79 量過 9B 只有 Claude 的三分之一到一半，還要分步驟的提示詞、16 GB 以上才能用）；只加強說明（會議頁本來就有設定的按鈕，卡住的是沒有不用花錢、不用裝的工具）；沒設定的人自動用雲端（逐字稿沒經過同意就送出去，違反 R35「沒選過就不送」） |
+| D242 | API 回伺服器忙（5xx、529、短時間用太多的 429）時最多重試 3 次，等 5、15、30 秒（§125.3） | 一直重試到成功（佔住整理的工作線，後面的會議都等著）；換別的模型（輸出跟使用者選的不同）；維持一次（統計看到同幾台的 503 一直失敗） |

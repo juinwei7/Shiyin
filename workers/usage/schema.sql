@@ -63,6 +63,11 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   shares_imported INTEGER NOT NULL DEFAULT 0,
   shares_stopped INTEGER NOT NULL DEFAULT 0,
   shares_link_imported INTEGER NOT NULL DEFAULT 0,
+  update_prompted INTEGER NOT NULL DEFAULT 0,            -- 2026-12-03（R149）：app 內更新的詢問、稍後、開始下載、失敗、檢查失敗的次數；已經建好的資料庫跑 migrate-updates.sql
+  update_later INTEGER NOT NULL DEFAULT 0,
+  update_started INTEGER NOT NULL DEFAULT 0,
+  update_failed INTEGER NOT NULL DEFAULT 0,
+  update_check_failed INTEGER NOT NULL DEFAULT 0,
   received_at TEXT NOT NULL,
   PRIMARY KEY (install_id, date)
 );

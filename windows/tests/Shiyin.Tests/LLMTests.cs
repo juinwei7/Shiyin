@@ -248,17 +248,20 @@ public sealed class LLMTests : IDisposable
             second.Body["messages"]![0]!["content"]!.GetValue<string>());
     }
 
-    /// <summary>503 重試一次後成功；401、沒有額度的 429 不重試（R20.5）</summary>
+    /// <summary>503 重試後成功（retry-after 照它的、有上限）；401、沒有額度的 429 不重試（R20.5、R150）</summary>
     [Fact]
-    public async Task RetriesOnceForTemporaryErrors()
+    public async Task RetriesTemporaryErrors()
     {
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
         ApiRequest.MaxRetryAfterSeconds = 0.05;
         try
         {
             var calls = 0;
             server.Respond = c => Interlocked.Increment(ref calls) == 1 ? (503, "{}", new() { ["retry-after"] = "1" }) : (200, Reply(c), null);
+            var watch = System.Diagnostics.Stopwatch.StartNew();
             await Client().Generate(LLMProvider.Anthropic, "", "S", "P", Deadline);
             Assert.Equal(2, calls);
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(0.9), $"retry-after 沒有照上限，等了 {watch.Elapsed}");
 
             calls = 0;
             server.Respond = _ => { Interlocked.Increment(ref calls); return (401, """{"error":{"message":"invalid x-api-key"}}""", null); };
@@ -275,7 +278,83 @@ public sealed class LLMTests : IDisposable
             Assert.Contains("（帳戶沒有額度，要到服務的網站加值）", e.Message);
             Assert.Equal("LLMError.limited", e.LogSummary);   // 用量上限不是設定問題（M§34.4）
         }
-        finally { ApiRequest.MaxRetryAfterSeconds = 30; }
+        finally
+        {
+            ApiRequest.RetryDelays = DefaultRetryDelays;
+            ApiRequest.MaxRetryAfterSeconds = 60;
+        }
+    }
+
+    // MARK: 伺服器忙時的重試（R150、M§125.3）：假的 HttpMessageHandler，請求數同 Mac 的 APIRequestTests
+
+    static readonly TimeSpan[] DefaultRetryDelays = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
+
+    /// <summary>照順序回 replies 裡的狀態碼和內容（用完了回最後一個），記下收到幾個請求</summary>
+    sealed class ScriptedHandler(params (int Status, string Body)[] replies) : HttpMessageHandler
+    {
+        public int Requests;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            var (status, body) = replies[Math.Min(Interlocked.Increment(ref Requests), replies.Length) - 1];
+            return Task.FromResult(new HttpResponseMessage((HttpStatusCode)status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+    }
+
+    static async Task<(JsonObject? Result, LLMException? Error, int Requests)> FetchWith(params (int, string)[] replies)
+    {
+        var handler = new ScriptedHandler(replies);
+        using var client = new HttpClient(handler);
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        try
+        {
+            var result = await ApiRequest.Send(client, () => new HttpRequestMessage(HttpMethod.Post, "http://api.test/v1/messages"), "Anthropic", CancellationToken.None);
+            return (result, null, handler.Requests);
+        }
+        catch (LLMException e) { return (null, e, handler.Requests); }
+        finally { ApiRequest.RetryDelays = DefaultRetryDelays; }
+    }
+
+    static (int, string) Busy(int status, int n) => (status, new JsonObject { ["error"] = new JsonObject { ["message"] = $"busy {n}" } }.ToJsonString());
+
+    [Fact]
+    public async Task BusyServerRetriesThreeTimes()
+    {
+        // 503 三次後成功：共 4 個請求
+        var (result, error, requests) = await FetchWith(Busy(503, 1), Busy(503, 2), Busy(503, 3), (200, """{"ok":true}"""));
+        Assert.Null(error);
+        Assert.True((bool)result!["ok"]!);
+        Assert.Equal(4, requests);
+        // 503 四次：放棄，丟第 4 個的錯誤，共 4 個請求
+        (_, error, requests) = await FetchWith(Busy(503, 1), Busy(503, 2), Busy(503, 3), Busy(503, 4), (200, "{}"));
+        Assert.Equal(4, requests);
+        Assert.Contains("HTTP 503", error!.Message);
+        Assert.Contains("busy 4", error.Message);
+        // Anthropic 的 529（伺服器過載，R150.2）也重試
+        (_, error, requests) = await FetchWith(Busy(529, 1), (200, "{}"));
+        Assert.Null(error);
+        Assert.Equal(2, requests);
+        // 短時間用太多的 429 重試；沒有額度的 429 不重試（1 個請求）
+        (_, error, requests) = await FetchWith((429, """{"error":{"message":"Rate limit reached"}}"""), (200, "{}"));
+        Assert.Null(error);
+        Assert.Equal(2, requests);
+        (_, error, requests) = await FetchWith((429, """{"error":{"message":"Your credit balance is too low"}}"""), (200, "{}"));
+        Assert.Equal(1, requests);
+        Assert.Equal(LLMErrorKind.Limited, error!.Kind);
+    }
+
+    /// <summary>等下一次重試的時候取消：馬上停，不等完（R150.4）</summary>
+    [Fact]
+    public async Task CancelDuringRetryWaitStopsQuickly()
+    {
+        var handler = new ScriptedHandler(Busy(503, 1));
+        using var client = new HttpClient(handler);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            ApiRequest.Send(client, () => new HttpRequestMessage(HttpMethod.Post, "http://api.test/v1/messages"), "Anthropic", cancel.Token));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"取消花了 {watch.Elapsed}");
+        Assert.Equal(1, handler.Requests);
     }
 
     /// <summary>連不到主機：重試一次後報錯</summary>
