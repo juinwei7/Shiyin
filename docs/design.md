@@ -4183,20 +4183,24 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 
 - 舊版存的項目（service `com.weiwei.shiyin.apikey`）的存取權限只信任自簽憑證。Developer ID 版讀的時候 macOS 跳出詢問（輸入登入密碼、按「永遠允許」），允許後之後不再問。照 §22.1，真的要用時才讀，不在啟動、打開設定頁時讀；按拒絕照舊是 `denied` 的訊息。
 - 但取代、刪除別的簽章存的項目不一定被允許（2026-11-30：5.5.0 刪不掉 11/3 存的 `enterpriseServer`，`set` 先刪再加 → `errSecDuplicateItem`）。所以 Developer ID 版改用新的 service `com.weiwei.shiyin.keys`：
-  - 讀：先找新的；沒有再讀舊的（會問一次），讀到就寫進新的、試著刪舊的（刪不掉就留著，之後不再讀）。
-  - 存：只寫新的，不會撞到舊的。刪除：刪新的，也試著刪舊的（拿掉的 key 不能又從舊的讀回來）。
-  - `exists`：新的或舊的有一個就算（只讀屬性，不會跳詢問）。
+  - 只有 Developer ID 簽的拾音用新的（`CodeSignature.isDeveloperID`：`SecCodeCopySelf` 符合 `Updater.developerIDRequirement()`，問一次記住）；自簽、ad-hoc 的照舊只用舊的。自簽版不能先搬：自簽版建的新項目，Developer ID 版一樣可能取代不了。
+  - 讀：先找新的；沒有再讀舊的（會問一次），讀到就寫進新的、試著刪舊的（刪不掉就留著），記成不再讀舊的。
+  - 存：只寫新的，不會撞到舊的。刪除：刪新的，也試著刪舊的。存、刪之後都記成不再讀舊的（拿掉的 key 不能又從舊的讀回來）。
+  - 不再讀舊的帳號記在設定 `keychainLegacyRetired`（帳號名稱的陣列，不含 key）。
+  - `exists`：新的，或（還沒記成不再讀的）舊的有一個就算（只讀屬性，不會跳詢問）。
   - 項目的標籤照舊「拾音 API key（帳號）」。Windows 的認證管理員照舊（`com.weiwei.shiyin.apikey/<帳號>`）。
-- 驗證：自簽的 DEBUG 加 `-debugRealKeychain YES` 存一個測試用的帳號（`devidMigrationTest`，不碰使用者的 key），換成 Developer ID 簽的 DEBUG 讀：跳一次詢問（使用者在電腦前按）、讀到、新的 service 有這一筆；再存一次不會出現「已經有舊的 key」；重開不再問。測完刪掉兩個測試項目。
+- 驗證：自簽的 DEBUG 加 `-debugRealKeychain YES` 存一個測試用的帳號（`devidMigrationTest`，不碰使用者的 key；`shiyinctl keychainprobe <帳號> <輸出.json>` 只回新、舊位置有沒有、記成不再讀了沒、讀不讀得到，不含 key），換成 Developer ID 簽的 DEBUG 讀：跳一次詢問（使用者在電腦前按）、讀到、新的 service 有這一筆；再存一次不會出現「已經有舊的 key」；重開不再問。測完刪掉兩個測試項目。
 
 ### 112.5 權限
 
 - TCC 用 designated requirement 認 app：換成 Developer ID 後，麥克風、錄製系統音訊、螢幕錄製、語音辨識、提醒事項都會再問一次（通知看 bundle id，不受影響）。系統設定裡舊簽章的紀錄留著，不影響、不去清。
-- Developer ID 版第一次打開時（完成過引導、`developerIDNoticeShown` 沒記過），主視窗下方常駐的提示（同更新下載進度的位置）顯示一次：「拾音改用 Apple 認證的簽章，macOS 會再問一次麥克風、錄製系統音訊等權限，按「允許」就好。」按「知道了」或開始錄音時收起並記下。新的使用者走引導，不顯示。
+- Developer ID 版第一次打開時（完成過引導、`developerIDNoticeShown` 沒記過），主視窗下方常駐的提示（同更新下載進度的位置，`DeveloperIDNotice`）顯示一次：「拾音改用 Apple 認證的簽章，macOS 會再問一次麥克風、錄製系統音訊等權限，按「允許」就好。」按「知道了」或開始錄音時收起並記下。新的使用者走引導，不顯示（Developer ID 版走完引導時一起記下）。
+- DEBUG：`-debugDeveloperIDNotice YES` 當成 Developer ID 版（只影響這個提示，鑰匙圈照舊），驗提示的出現、收起；`shiyinctl devidnotice reset` 清掉 `developerIDNoticeShown`。
 
 ### 112.6 安裝說明、官網
 
-- 安裝說明（`scripts/install-guide*.html` → DMG 裡的 PDF）只剩「拖進『應用程式』」，拿掉「第一次打開被擋」「強制打開」「xattr」。官網的安裝段落先改 website.md 再改頁面。
+- 安裝說明（`scripts/install-guide*.html` → DMG 裡的 PDF）只剩「拖進『應用程式』」，拿掉「第一次打開被擋」「強制打開」「xattr」。兩種寫法都放在同一份 HTML：自簽的段落包在 `<!-- unsigned:start -->`～`<!-- unsigned:end -->`，Developer ID 的段落寫在註解 `<!-- devid:start` ～ `devid:end -->` 裡；`make-dmg.sh` 在 `SHIYIN_DEVELOPER_ID=1` 時拿掉前者、打開後者（`scripts/install-guide-variant.py`），平常照原樣轉 PDF。
+- 官網：`site/build.mjs` 讀 `SHIYIN_DEVELOPER_ID`（`site.yml` 帶 repo 變數 `vars.SHIYIN_DEVELOPER_ID`，同 release.yml 換簽章用的那一個）：是 1 時下載區、使用說明的安裝步驟換成 Developer ID 的寫法（中、英、日），中文首頁「第一次打開被擋」的真畫面示範不放，疑難排解的「第一次打開被擋下來」換成「從舊版更新時說簽章不符」（到官網下載一次）。官網在「打包」跑完後會重建（`workflow_run`），所以 DV5 把變數設成 1、推 tag 後，官網跟著新版一起換。文字先寫進 website.md。
 - Developer ID 版發布後，§12 的簽章那幾段、本檔開頭表格的「簽章」那一列改寫成現在的樣子。
 
 

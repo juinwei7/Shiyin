@@ -37,9 +37,9 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## Developer ID 簽章（R140，design §112）
 
-- [ ] **DV3 鑰匙圈換 service**（§112.4）：驗證見 §112.4（要使用者在電腦前按一次允許）。
-- [ ] **DV4 權限的說明、安裝說明、官網**（§112.5、§112.6）：一次的提示；安裝說明 PDF 重產；website.md 先改再改官網。驗證：`seedfixtures` 的 DEBUG 第一次打開看到提示，按「知道了」後重開不再出現，沒完成引導的不出現；PDF 只剩拖進應用程式；`node site/build.mjs` 建得起。
-- [ ] **DV5 發布**：過渡版發布 → usage_daily 大部分人升上去 → Developer ID 版（DV2～DV4）；發布說明寫要重新允許權限、從太舊的版本更新要到官網下載一次。驗證：發布後用瀏覽器下載 DMG，在另一個使用者帳號打開，不被擋。
+- [~] **DV3 鑰匙圈換 service**（§112.4）：程式做完了（Developer ID 版才用新的 `com.weiwei.shiyin.keys`、舊的讀到就搬、`keychainLegacyRetired`、`shiyinctl keychainprobe`）。剩實機驗證，要使用者在電腦前輸入登入密碼、按一次「永遠允許」。
+  - 驗證：§112.4 的驗證（自簽的 DEBUG 存 `devidMigrationTest` → Developer ID 簽的 DEBUG 讀：跳一次詢問、`keychainprobe` 看到搬進新的、舊的刪掉或記成不再讀；再存一次沒有「已經有舊的 key」；重開不再問）。Developer ID 版的 bundle id 一定是 `com.weiwei.shiyin`，跟使用者的拾音共用設定：測前 `defaults read` 存一份、測後 diff 還原；測完刪掉兩個測試項目。
+- [ ] **DV5 發布**：過渡版（5.5.3）發布 → usage_daily 大部分人升上去（2026-12-03 是 56%，約一週後再看）→ Developer ID 版（DV2～DV4）；repo 變數 `SHIYIN_DEVELOPER_ID=1` 之後推 tag，DMG 的安裝說明、官網的安裝步驟跟著換（§112.6、website.md §6.2）；README 的安裝段落、website.md §1、§6.1、design §12 的簽章段落同一版改寫；發布說明第一條寫要重新允許權限、比 5.5.3 舊的版本要到官網下載一次。驗證：發布後用瀏覽器下載 DMG，在另一個使用者帳號打開，不被擋。
 
 ## 照公司伺服器的設定做（R142、design §114）
 

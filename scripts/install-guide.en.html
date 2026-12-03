@@ -14,6 +14,7 @@ code { font-family: Menlo, monospace; font-size: 10.5pt; background: #EEF1EF; pa
 <p>Drag Shiyin from the DMG into the Applications folder next to it.</p>
 
 <h2>2. First launch</h2>
+<!-- unsigned:start -->
 <p>Shiyin isn’t notarized by Apple, so macOS blocks it the first time you open it, saying “Shiyin” Not Opened because Apple can’t verify it’s free of malware. Allow it once:</p>
 <ol>
 <li>Double-click Shiyin in Applications. When the warning appears, click Done (not Move to Trash).</li>
@@ -21,6 +22,10 @@ code { font-family: Menlo, monospace; font-size: 10.5pt; background: #EEF1EF; pa
 <li>Next to “Shiyin was blocked”, click Open Anyway, then click Open Anyway again and enter your password.</li>
 </ol>
 <p>If you’re comfortable with Terminal, you can run this instead: <code>xattr -dr com.apple.quarantine /Applications/Shiyin.app</code></p>
+<!-- unsigned:end -->
+<!-- devid:start
+<p>Shiyin is notarized by Apple. The first time you open it, macOS checks that it’s an app downloaded from the internet — just click Open.</p>
+devid:end -->
 
 <h2>3. Welcome guide</h2>
 <p>On first launch, a short guide walks you through allowing the microphone, downloading the transcription model (about 1.7 GB, once) and choosing a summarizer.</p>

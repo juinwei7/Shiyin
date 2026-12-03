@@ -56,6 +56,7 @@ struct RootView: View {
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
+                    DeveloperIDNotice()
                     UpdateProgressToast()
                     NoticeToast()
                 }
@@ -79,6 +80,37 @@ struct NoticeToast: View {
                     try? await Task.sleep(for: .seconds(3))
                     if model.noticeMessage == message { model.noticeMessage = nil }
                 }
+        }
+    }
+}
+
+/// 換成 Developer ID 簽章後第一次打開（design §112.5）：macOS 會再問一次權限，先說一聲。按「知道了」或開始錄音時收起，只顯示一次；
+/// 新的使用者走引導，不顯示（走完引導時一起記下）
+struct DeveloperIDNotice: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.developerIDNoticeShownKey) private var shown = false
+    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
+
+    static var applies: Bool {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugDeveloperIDNotice") { return true }
+        #endif
+        return CodeSignature.isDeveloperID
+    }
+
+    var body: some View {
+        if Self.applies, hasCompletedOnboarding, !shown {
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.seal").foregroundStyle(.secondary)
+                Text("拾音改用 Apple 認證的簽章，macOS 會再問一次麥克風、錄製系統音訊等權限，按「允許」就好。")
+                Button("知道了") { shown = true }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .frame(maxWidth: 520)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            .onChange(of: model.recorder.isRecording) { _, recording in if recording { shown = true } }
         }
     }
 }
