@@ -1,7 +1,9 @@
 import Foundation
 import GRDB
 
-/// 雲端紀錄的本機資料（design §117.2、R144）：哪場存到哪個帳號、雲端的 id 和版本、要不要上傳（trigger 標的 cloud_dirty）、衝突、錄音
+/// 雲端紀錄、iCloud 同步的本機資料（design §117.2、§124.7）：每場會議對每個帳號一列 cloud_links
+/// （雲端的 id 和版本、要不要上傳（trigger 標的 dirty）、衝突、錄音）；meetings.cloud_excluded 是「不再同步這場」，
+/// meetings.cloud_version 是內容版本
 extension AppDatabase {
     struct CloudState: Equatable {
         var account: String
@@ -12,10 +14,10 @@ extension AppDatabase {
         var enabled: Bool { enabledAt != nil }
     }
 
-    /// 一場會議的同步狀態
+    /// 一場會議在一個帳號的同步狀態
     struct CloudMeeting: Equatable {
         var id: Int64
-        var account: String?
+        var account: String
         var cloudId: String?
         var revision: Int?
         /// 0 已同步、1 改過要上傳、2 上傳中
@@ -25,18 +27,18 @@ extension AppDatabase {
         var audioSha: String?
         var audioLocal: String?
 
-        var synced: Bool { account.map { !$0.isEmpty } == true && revision != nil }
+        var synced: Bool { revision != nil }
         var audioPending: Bool { audioLocal == AppDatabase.cloudAudioPending }
     }
 
     nonisolated static let cloudAudioPending = "pending"
 
     nonisolated private static func cloudMeeting(_ row: Row) -> CloudMeeting {
-        CloudMeeting(id: row["id"], account: row["cloud_account"], cloudId: row["cloud_id"], revision: row["cloud_revision"],
-                     dirty: row["cloud_dirty"], conflict: row["cloud_conflict"], audioSha: row["cloud_audio_sha"], audioLocal: row["cloud_audio_local"])
+        CloudMeeting(id: row["meeting_id"], account: row["account"], cloudId: row["cloud_id"], revision: row["revision"],
+                     dirty: row["dirty"], conflict: row["conflict"], audioSha: row["audio_sha"], audioLocal: row["audio_local"])
     }
 
-    private static let cloudColumns = "id, cloud_account, cloud_id, cloud_revision, cloud_dirty, cloud_conflict, cloud_audio_sha, cloud_audio_local"
+    private static let linkColumns = "meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local"
 
     // MARK: 帳號的狀態
 
@@ -67,13 +69,11 @@ extension AppDatabase {
     /// 雲端上的全部刪掉了：這台的會議不再算這個帳號的（要再存上去重新打開）
     func forgetCloud(_ account: String) throws {
         try pool.write { db in
-            try db.execute(sql: """
-                UPDATE meetings SET cloud_account = NULL, cloud_id = NULL, cloud_revision = NULL, cloud_dirty = 0, cloud_conflict = NULL,
-                    cloud_audio_sha = NULL, cloud_audio_local = NULL WHERE cloud_account = ?
-                """, arguments: [account])
+            try db.execute(sql: "DELETE FROM cloud_links WHERE account = ?", arguments: [account])
             try db.execute(sql: "DELETE FROM cloud_deletes WHERE account = ?", arguments: [account])
             try db.execute(sql: "DELETE FROM cloud_state WHERE account = ?", arguments: [account])
-            try db.execute(sql: "UPDATE folders SET cloud_id = NULL")
+            // 資料夾的雲端 id 別的帳號還在用就留著（兩邊用同一個 id）
+            try db.execute(sql: "UPDATE folders SET cloud_id = NULL WHERE NOT EXISTS (SELECT 1 FROM cloud_state)")
         }
     }
 
@@ -87,137 +87,244 @@ extension AppDatabase {
         }
     }
 
-    /// 打開之後建的會議（還沒決定的）算這個帳號的、要上傳
+    /// 打開之後建的會議（這個帳號還沒決定的、不是「不再同步這場」的）算這個帳號的、要上傳
     @discardableResult
     func assignCloudMeetings(_ account: String, since: String) throws -> Int {
         try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET cloud_account = ?, cloud_dirty = 1 WHERE cloud_account IS NULL AND created_at >= ?",
-                           arguments: [account, since])
+            try db.execute(sql: """
+                INSERT INTO cloud_links (meeting_id, account, dirty)
+                SELECT id, ?, 1 FROM meetings m WHERE cloud_excluded = 0 AND created_at >= ?
+                  AND NOT EXISTS (SELECT 1 FROM cloud_links l WHERE l.meeting_id = m.id AND l.account = ?)
+                """, arguments: [account, since, account])
             return db.changesCount
         }
     }
 
-    /// 這台現有、還沒決定的會議有幾場、錄音多大（第一次打開時問要不要全部存上去）
-    func unassignedMeetings() throws -> [Meeting] {
-        try pool.read { db in try Meeting.fetchAll(db, sql: "SELECT * FROM meetings WHERE cloud_account IS NULL") }
+    /// 這台現有、這個帳號還沒決定的會議（第一次打開時問要不要全部存上去）
+    func unassignedMeetings(_ account: String) throws -> [Meeting] {
+        try pool.read { db in
+            try Meeting.fetchAll(db, sql: """
+                SELECT * FROM meetings m WHERE cloud_excluded = 0
+                  AND NOT EXISTS (SELECT 1 FROM cloud_links l WHERE l.meeting_id = m.id AND l.account = ?)
+                """, arguments: [account])
+        }
     }
 
     // MARK: 會議
 
-    func cloudMeeting(_ id: Int64) throws -> CloudMeeting? {
-        try pool.read { db in try Row.fetchOne(db, sql: "SELECT \(Self.cloudColumns) FROM meetings WHERE id = ?", arguments: [id]).map(Self.cloudMeeting) }
+    /// 這場在這個帳號的狀態（沒有、整個清掉而停掉的是 nil）
+    func cloudMeeting(_ id: Int64, account: String) throws -> CloudMeeting? {
+        try pool.read { db in
+            try Row.fetchOne(db, sql: "SELECT \(Self.linkColumns) FROM cloud_links WHERE meeting_id = ? AND account = ? AND excluded = 0",
+                             arguments: [id, account]).map(Self.cloudMeeting)
+        }
+    }
+
+    /// 這場在所有帳號的狀態
+    func cloudLinks(_ id: Int64) throws -> [CloudMeeting] {
+        try pool.read { db in
+            try Row.fetchAll(db, sql: "SELECT \(Self.linkColumns) FROM cloud_links WHERE meeting_id = ? AND excluded = 0", arguments: [id])
+                .map(Self.cloudMeeting)
+        }
     }
 
     func cloudMeetings(_ account: String) throws -> [CloudMeeting] {
         try pool.read { db in
-            try Row.fetchAll(db, sql: "SELECT \(Self.cloudColumns) FROM meetings WHERE cloud_account = ?", arguments: [account]).map(Self.cloudMeeting)
+            try Row.fetchAll(db, sql: "SELECT \(Self.linkColumns) FROM cloud_links WHERE account = ? AND excluded = 0", arguments: [account])
+                .map(Self.cloudMeeting)
         }
     }
 
     func meetingId(cloudId: String, account: String) throws -> Int64? {
         try pool.read { db in
-            try Int64.fetchOne(db, sql: "SELECT id FROM meetings WHERE cloud_account = ? AND cloud_id = ?", arguments: [account, cloudId])
+            try Int64.fetchOne(db, sql: "SELECT meeting_id FROM cloud_links WHERE account = ? AND cloud_id = ? AND excluded = 0",
+                               arguments: [account, cloudId])
         }
     }
 
-    /// 要上傳的：改過、沒有衝突、沒有排隊或執行中的工作（照最近改的先）
-    func cloudMeetingsToPush(_ account: String) throws -> [Int64] {
+    /// 別的帳號用這個雲端 id 的那場（同一場會議在雲端紀錄和 iCloud 用同一個 id，design §124.7）
+    func meetingId(cloudId: String) throws -> Int64? {
+        try pool.read { db in
+            try Int64.fetchOne(db, sql: "SELECT meeting_id FROM cloud_links WHERE cloud_id = ? AND excluded = 0 LIMIT 1", arguments: [cloudId])
+        }
+    }
+
+    /// 這場在這個帳號記上雲端 id（別的帳號已經有這場：拉到同一個 id 時接起來，design §124.7）
+    func linkCloudId(_ id: Int64, account: String, cloudId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                INSERT INTO cloud_links (meeting_id, account, cloud_id, dirty) VALUES (?, ?, ?, 1)
+                ON CONFLICT(meeting_id, account) DO UPDATE SET cloud_id = excluded.cloud_id, excluded = 0
+                """, arguments: [id, account, cloudId])
+        }
+    }
+
+    /// 要上傳的：改過、沒有衝突、沒有排隊或執行中的工作（照最近改的先）。
+    /// ignoringJobs：工作只是在等、不會動（iPhone 關掉雲端處理時，design §124.3）也照傳，讓 Mac 轉錄
+    func cloudMeetingsToPush(_ account: String, ignoringJobs: Bool = false) throws -> [Int64] {
         try pool.read { db in
             try Int64.fetchAll(db, sql: """
-                SELECT id FROM meetings m WHERE cloud_account = ? AND cloud_dirty = 1 AND cloud_conflict IS NULL
-                  AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = m.id AND j.status IN ('queued', 'running'))
-                ORDER BY updated_at DESC
-                """, arguments: [account])
+                SELECT m.id FROM cloud_links l JOIN meetings m ON m.id = l.meeting_id
+                WHERE l.account = ? AND l.excluded = 0 AND l.dirty = 1 AND l.conflict IS NULL
+                  AND (? OR NOT EXISTS (SELECT 1 FROM jobs j WHERE j.meeting_id = m.id AND j.status IN ('queued', 'running')))
+                ORDER BY m.updated_at DESC
+                """, arguments: [account, ignoringJobs])
         }
     }
 
-    /// 開始上傳：沒有雲端的 id 就給一個，標成上傳中（上傳中又改了 trigger 會改回 1）。回傳 id 和要帶的 baseRevision
-    func beginCloudUpload(_ id: Int64) throws -> (cloudId: String, baseRevision: Int) {
+    /// 開始上傳：沒有雲端的 id 就給一個（別的帳號已經有這場就用同一個，別台從兩邊拉到時認得是同一場，design §124.7），
+    /// 標成上傳中（上傳中又改了 trigger 會改回 1）。回傳 id 和要帶的 baseRevision
+    func beginCloudUpload(_ id: Int64, account: String) throws -> (cloudId: String, baseRevision: Int) {
         try pool.write { db in
-            let row = try Row.fetchOne(db, sql: "SELECT cloud_id, cloud_revision FROM meetings WHERE id = ?", arguments: [id])
-            let cloudId: String = (row?["cloud_id"] as String?) ?? UUID().uuidString.lowercased()
-            try db.execute(sql: "UPDATE meetings SET cloud_id = ?, cloud_dirty = 2 WHERE id = ?", arguments: [cloudId, id])
-            return (cloudId, (row?["cloud_revision"] as Int?) ?? 0)
+            let row = try Row.fetchOne(db, sql: "SELECT cloud_id, revision FROM cloud_links WHERE meeting_id = ? AND account = ?", arguments: [id, account])
+            let shared = try String.fetchOne(db, sql: """
+                SELECT cloud_id FROM cloud_links l WHERE meeting_id = ? AND account <> ? AND cloud_id IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM cloud_links o WHERE o.account = ? AND o.cloud_id = l.cloud_id)
+                LIMIT 1
+                """, arguments: [id, account, account])
+            let cloudId: String = (row?["cloud_id"] as String?) ?? shared ?? UUID().uuidString.lowercased()
+            try db.execute(sql: "UPDATE cloud_links SET cloud_id = ?, dirty = 2 WHERE meeting_id = ? AND account = ?", arguments: [cloudId, id, account])
+            return (cloudId, (row?["revision"] as Int?) ?? 0)
         }
     }
 
     /// 上傳好了：記新的版本、錄音；上傳中沒有再改才算同步好
-    func finishCloudUpload(_ id: Int64, revision: Int, audioSha: String?, audioLocal: String?) throws {
+    func finishCloudUpload(_ id: Int64, account: String, revision: Int, audioSha: String?, audioLocal: String?) throws {
         try pool.write { db in
             try db.execute(sql: """
-                UPDATE meetings SET cloud_revision = ?, cloud_audio_sha = ?, cloud_audio_local = ?, cloud_conflict = NULL,
-                    cloud_dirty = CASE WHEN cloud_dirty = 2 THEN 0 ELSE cloud_dirty END WHERE id = ?
-                """, arguments: [revision, audioSha, audioLocal, id])
+                UPDATE cloud_links SET revision = ?, audio_sha = ?, audio_local = ?, conflict = NULL, conflict_version = NULL,
+                    dirty = CASE WHEN dirty = 2 THEN 0 ELSE dirty END WHERE meeting_id = ? AND account = ?
+                """, arguments: [revision, audioSha, audioLocal, id, account])
         }
     }
 
     /// 沒傳成（網路、伺服器）：下一輪再傳
-    func failCloudUpload(_ id: Int64) throws {
-        try pool.write { db in try db.execute(sql: "UPDATE meetings SET cloud_dirty = 1 WHERE id = ? AND cloud_dirty = 2", arguments: [id]) }
-    }
-
-    /// 衝突（design §117.4）：記雲端的版本，不上傳也不覆蓋
-    func setCloudConflict(_ id: Int64, remoteRevision: Int) throws {
+    func failCloudUpload(_ id: Int64, account: String) throws {
         try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET cloud_conflict = ?, cloud_dirty = CASE WHEN cloud_dirty = 2 THEN 1 ELSE cloud_dirty END WHERE id = ?",
-                           arguments: [remoteRevision, id])
+            try db.execute(sql: "UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND account = ? AND dirty = 2", arguments: [id, account])
         }
     }
 
-    /// 「保留這台的」：用雲端的版本號重新上傳
-    func keepLocalVersion(_ id: Int64, remoteRevision: Int) throws {
+    /// v27 之前記的衝突（design §117.4）：清掉、維持要上傳，回傳清了幾場（有的話呼叫的人從頭拉一次，照時間重新比）
+    func clearCloudConflicts(_ account: String) throws -> Int {
         try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET cloud_revision = ?, cloud_conflict = NULL, cloud_dirty = 1 WHERE id = ?", arguments: [remoteRevision, id])
+            try db.execute(sql: """
+                UPDATE cloud_links SET conflict = NULL, conflict_version = NULL, dirty = 1 WHERE account = ? AND conflict IS NOT NULL
+                """, arguments: [account])
+            return db.changesCount
         }
     }
 
-    /// 從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給
+    /// 兩台都改了、這台的比較晚（design §117.4）：版本記成雲端的、維持要上傳，推的時候蓋掉雲端的
+    func keepLocalVersion(_ id: Int64, account: String, remoteRevision: Int) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE cloud_links SET revision = ?, conflict = NULL, conflict_version = NULL, dirty = 1 WHERE meeting_id = ? AND account = ?
+                """, arguments: [remoteRevision, id, account])
+        }
+    }
+
+    /// 從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給。這場這個帳號還沒有 link 就建一列
     func markCloudSynced(_ id: Int64, account: String, cloudId: String, revision: Int, audioSha: String?, audioLocal: String?) throws {
         try pool.write { db in
             try db.execute(sql: """
-                UPDATE meetings SET cloud_account = ?, cloud_id = ?, cloud_revision = ?, cloud_dirty = 0, cloud_conflict = NULL,
-                    cloud_audio_sha = ?, cloud_audio_local = ? WHERE id = ?
-                """, arguments: [account, cloudId, revision, audioSha, audioLocal, id])
+                INSERT INTO cloud_links (meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local, excluded)
+                VALUES (?, ?, ?, ?, 0, NULL, ?, ?, 0)
+                ON CONFLICT(meeting_id, account) DO UPDATE SET cloud_id = excluded.cloud_id, revision = excluded.revision, dirty = 0,
+                    conflict = NULL, conflict_version = NULL, audio_sha = excluded.audio_sha, audio_local = excluded.audio_local, excluded = 0
+                """, arguments: [id, account, cloudId, revision, audioSha, audioLocal])
         }
     }
 
-    /// 錄音下載好了
-    func setCloudAudioLocal(_ id: Int64, _ local: String?) throws {
-        try pool.write { db in try db.execute(sql: "UPDATE meetings SET cloud_audio_local = ? WHERE id = ?", arguments: [local, id]) }
+    /// 這場的內容版本（推的時候放 meta 的 version，design §124.7）
+    func cloudVersion(_ id: Int64) throws -> String? {
+        try pool.read { db in try String.fetchOne(db, sql: "SELECT cloud_version FROM meetings WHERE id = ?", arguments: [id]) }
+    }
+
+    /// 這場最後改的時間（design §117.4）：內容版本換了時 trigger 記的；v27 之前改的用 updated_at
+    func cloudEditedAt(_ id: Int64) throws -> String {
+        try pool.read { db in
+            try String.fetchOne(db, sql: "SELECT coalesce(cloud_edited_at, updated_at) FROM meetings WHERE id = ?", arguments: [id]) ?? ""
+        }
+    }
+
+    /// 套用遠端的版本時：內容版本、改的時間設成遠端的（套用時 trigger 換的那個蓋掉）；推的時候補一個內容版本，改的時間給 updated_at。
+    /// 分兩句：換內容版本的那句 trigger 會把改的時間記成現在，第二句再蓋掉
+    func setCloudVersion(_ id: Int64, _ version: String?, editedAt: String?) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [version, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [editedAt, id])
+        }
+    }
+
+    /// 錄音下載好了（design §117.3、§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡。下載不是新的修改：trigger 換掉的內容版本、改的時間改回來；
+    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳，不是同一份的照 trigger 標的要上傳（把這份錄音轉過去）
+    func setCloudAudioFile(_ id: Int64, file: String, account: String, cloudId: String, revision: Int, sha: String, local: String?) throws {
+        try pool.write { db in
+            let row = try Row.fetchOne(db, sql: "SELECT cloud_version, cloud_edited_at FROM meetings WHERE id = ?", arguments: [id])
+            let before = try Row.fetchAll(db, sql: "SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?",
+                                          arguments: [id, account, sha])
+            try db.execute(sql: "UPDATE meetings SET audio_file = ? WHERE id = ?", arguments: [file, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
+            for row in before {
+                try db.execute(sql: "UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?",
+                               arguments: [local, row["dirty"] as Int, id, row["account"] as String])
+            }
+            try db.execute(sql: """
+                UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = 0, conflict = NULL, conflict_version = NULL, audio_sha = ?, audio_local = ?
+                WHERE meeting_id = ? AND account = ?
+                """, arguments: [cloudId, revision, sha, local, id, account])
+        }
     }
 
     /// 存到雲端（還沒同步的這場，「⋯」的「存到雲端」）
     func addToCloud(_ id: Int64, account: String) throws {
         try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET cloud_account = ?, cloud_dirty = 1, cloud_conflict = NULL WHERE id = ?", arguments: [account, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_excluded = 0 WHERE id = ?", arguments: [id])
+            try db.execute(sql: """
+                INSERT INTO cloud_links (meeting_id, account, dirty) VALUES (?, ?, 1)
+                ON CONFLICT(meeting_id, account) DO UPDATE SET dirty = 1, conflict = NULL, conflict_version = NULL, excluded = 0
+                """, arguments: [id, account])
         }
     }
 
-    /// 不再同步這場（雲端上刪掉，這台留著）：cloud_account 改成空字串，之後也不會自動存上去
+    /// 不再同步這場（雲端上刪掉，這台留著）：每個帳號都不同步，之後也不會自動存上去
     func excludeFromCloud(_ id: Int64) throws {
         try pool.write { db in
-            try db.execute(sql: """
-                UPDATE meetings SET cloud_account = '', cloud_id = NULL, cloud_revision = NULL, cloud_dirty = 0, cloud_conflict = NULL,
-                    cloud_audio_sha = NULL, cloud_audio_local = NULL WHERE id = ?
-                """, arguments: [id])
+            try db.execute(sql: "UPDATE meetings SET cloud_excluded = 1 WHERE id = ?", arguments: [id])
+            try db.execute(sql: "DELETE FROM cloud_links WHERE meeting_id = ?", arguments: [id])
         }
     }
 
-    /// 這場換一個新的雲端 id（「兩份都留」的另一份、雲端刪掉後「留著（重新上傳）」）
-    func newCloudIdentity(_ id: Int64) throws {
+    /// 這個帳號的雲端整個清掉了：這場只停這一邊（別的帳號照常），之後也不會自動存上去這一邊
+    func excludeFromCloud(_ id: Int64, account: String) throws {
         try pool.write { db in
             try db.execute(sql: """
-                UPDATE meetings SET cloud_id = NULL, cloud_revision = NULL, cloud_dirty = 1, cloud_conflict = NULL, cloud_audio_sha = NULL,
-                    cloud_audio_local = NULL WHERE id = ?
-                """, arguments: [id])
+                UPDATE cloud_links SET excluded = 1, cloud_id = NULL, revision = NULL, dirty = 0, conflict = NULL, conflict_version = NULL,
+                    audio_sha = NULL, audio_local = NULL WHERE meeting_id = ? AND account = ?
+                """, arguments: [id, account])
+        }
+    }
+
+    /// 這場在這個帳號換一個新的雲端 id（雲端刪掉後「留著（重新上傳）」）：直接給新的，不沿用別的帳號的
+    /// （那個 id 在這一邊是刪掉的，沿用會一直衝突）
+    func newCloudIdentity(_ id: Int64, account: String) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                UPDATE cloud_links SET cloud_id = ?, revision = NULL, dirty = 1, conflict = NULL, conflict_version = NULL, audio_sha = NULL,
+                    audio_local = NULL WHERE meeting_id = ? AND account = ?
+                """, arguments: [UUID().uuidString.lowercased(), id, account])
         }
     }
 
     /// 錄音還沒下載的（新電腦、雲端換了錄音）
     func cloudAudioPending(_ account: String) throws -> [Int64] {
         try pool.read { db in
-            try Int64.fetchAll(db, sql: "SELECT id FROM meetings WHERE cloud_account = ? AND cloud_audio_local = ? ORDER BY meeting_date DESC",
-                               arguments: [account, Self.cloudAudioPending])
+            try Int64.fetchAll(db, sql: """
+                SELECT m.id FROM cloud_links l JOIN meetings m ON m.id = l.meeting_id
+                WHERE l.account = ? AND l.excluded = 0 AND l.audio_local = ? ORDER BY m.meeting_date DESC
+                """, arguments: [account, Self.cloudAudioPending])
         }
     }
 

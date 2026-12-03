@@ -73,7 +73,7 @@ enum DebugControl {
                                       "provider": UserDefaults.standard.string(forKey: AppSettings.providerKey) ?? "",
                                       "promptShown": UserDefaults.standard.bool(forKey: AppSettings.accountPromptShownKey), "sheet": model.showAccountSheet,
                                       "promptCloud": UserDefaults.standard.bool(forKey: AppSettings.accountPromptCloudKey),
-                                      "workspaceSetting": UserDefaults.standard.string(forKey: CloudService.workspaceKey) ?? ""]
+                                      "workspaceSetting": EnterpriseServer.loginDefaults.string(forKey: CloudService.workspaceKey) ?? ""]
             if let cloud = server.cloudAccount {
                 out["cloud"] = ["plan": cloud.planName, "workspace": cloud.workspace ?? "", "workspaces": cloud.workspaces.map(\.id),
                                 "transcribe": cloud.transcribeMinutes.map { ["used": $0.used, "limit": $0.limit ?? -1] } ?? [:],
@@ -332,6 +332,7 @@ enum DebugControl {
                 case "merge":
                     if let other = Int64(value), let m = try? model.db.meeting(other) { editor.merge(with: m, db: model.db) }
                     else { editor.unmerge(db: model.db) }
+                case "swap": editor.swapMergeOrder(db: model.db)   // 合併時對調先後（R107.11）
                 case "play": editor.togglePlay()
                 default: break
                 }
@@ -712,6 +713,11 @@ enum DebugControl {
             if let w = Double(args[1]), let h = Double(args[2]),
                let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
                 window.setContentSize(NSSize(width: w, height: h))
+            }
+        case "windoworigin":   // windoworigin <x> <y>：把主視窗的左下角搬到螢幕上這一點（左下原點）。驗證選單在螢幕邊緣的位置用（GitHub #44）
+            if args.count > 2, let x = Double(args[1]), let y = Double(args[2]),
+               let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
+                window.setFrameOrigin(NSPoint(x: x, y: y))
             }
         case "summon":   // summon：把拾音的視窗移到目前的桌面、放到最前面（真的畫面上用輔助使用測試時，視窗在別的桌面會按不到）
             for window in NSApp.windows where window.isVisible && window.frame.width > 400 {
@@ -1256,20 +1262,46 @@ enum DebugControl {
         case "announcements":
             // announcements fetch：馬上跟伺服器拿一次公告（不管 60 秒）
             Task { await ActivityLog.shared.refreshAnnouncements(force: true) }
-        case "cloud":
+        case "icloud":
+            // iCloud 同步（design §124.6）：on（記下來，接著用 cloud enable [all] 打開同步）、off、refresh、state <輸出.json>、
+            // resetzone <輸出.json>（刪掉整個 zone：測試用的 zone 測完清掉；用 SHIYIN_ICLOUD_ZONE 換 zone）
+            let icloud = ICloudSync.shared
+            switch args[1] {
+            case "on": icloud.setOn(true); CloudRecords.icloud.refreshCounts()
+            case "off": CloudRecords.icloud.disable(); icloud.setOn(false)
+            case "refresh": Task { await icloud.refresh() }
+            case "resetzone":
+                let output = args[2]
+                Task {
+                    var result: [String: Any] = ["zone": ICloudSync.zoneName]
+                    do { try await icloud.store?.deleteZone(); result["ok"] = true } catch { result["error"] = error.localizedDescription }
+                    write(result, to: output)
+                }
+            default:
+                let status = switch icloud.status {
+                case .available: "available"
+                case .checking: "checking"
+                case .noAccount: "noAccount"
+                case .restricted: "restricted"
+                case .temporarilyUnavailable: "temporarilyUnavailable"
+                case .unsupportedBuild: "unsupportedBuild"
+                case .failed(let message): "failed: \(message)"
+                }
+                write(["on": icloud.isOn, "status": status, "supported": ICloudSync.supported, "zone": ICloudSync.zoneName,
+                       "account": icloud.account ?? "", "cloudAccount": CloudRecords.icloud.account ?? ""], to: args[2])
+            }
+        case "cloud", "cloudsrv":
             // 雲端紀錄（design §117）：enable [all]、disable、sync <輸出.json>（跑一輪再寫狀態）、state <輸出.json>、
-            // resolve <會議 id> <remote|local|both>、add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）
-            let cloud = CloudRecords.shared
+            // add <會議 id>、exclude <會議 id>、wipe（刪掉雲端上的全部）。
+            // cloud 是 iCloud 同步打開時的 iCloud、不然是雲端紀錄；cloudsrv 一定是雲端紀錄（兩個一起開時，design §124.7）
+            let cloud = args[0] == "cloud" && ICloudSync.shared.isOn ? CloudRecords.icloud : CloudRecords.server
             switch args[1] {
             case "enable": cloud.enable(all: args.count > 2 && args[2] == "all")
             case "disable": cloud.disable()
             case "sync": let output = args[2]; Task { await cloud.sync(); write(cloud.debugState(model), to: output) }
             case "state": write(cloud.debugState(model), to: args[2])
-            case "resolve":
-                let choice: CloudRecords.Resolution = args[3] == "remote" ? .useRemote : args[3] == "local" ? .keepLocal : .keepBoth
-                Task { await cloud.resolve(Int64(args[2]) ?? -1, choice) }
             case "add": cloud.add(Int64(args[2]) ?? -1)
-            case "exclude": Task { try? await cloud.exclude(Int64(args[2]) ?? -1) }
+            case "exclude": Task { try? await CloudRecords.exclude(Int64(args[2]) ?? -1) }
             case "wipe": Task { try? await cloud.deleteRemote() }
             // 模擬編輯：title <會議 id> <標題>、segment <會議 id> <第幾段，從 0> <文字>
             case "title":
@@ -1535,7 +1567,7 @@ enum DebugControl {
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
                 case "import": AnyView(ImportSheet(urls: [URL(fileURLWithPath: "/tmp/週會 0827.m4a")]).environment(model))   // l10n-skip
-                case "cloudenable": AnyView(CloudEnableSheet().environment(model))   // 雲端紀錄第一次打開的說明（design §117.5）
+                case "cloudenable": AnyView(CloudEnableSheet(cloud: ICloudSync.shared.isOn ? .icloud : .server).environment(model))   // 第一次打開的說明（design §117.5）
                 case "activity": AnyView(ActivityPanel().environment(model))   // 鈴鐺的動態（design §123.4；真的是 popover，截不到）
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }
@@ -1593,7 +1625,7 @@ enum DebugControl {
             "sidebarCollapsed": model.sidebarCollapsed.sorted(), "sidebarExpanded": model.sidebarExpanded.sorted(),
             "sidebarOrder": model.sidebarFolderItems.map(\.key), "showImportSheet": model.showImportSheet,
             "floatingMenu": FloatingMenuController.shared.debugTitles, "floatingMenuState": FloatingMenuController.shared.debugState,
-            "floatingMenuWindow": FloatingMenuController.shared.debugWindowNumber,
+            "floatingMenuWindow": FloatingMenuController.shared.debugWindowNumber, "floatingMenuLayout": FloatingMenuController.shared.debugLayout,
             "list": ["sort": model.meetingSort.rawValue, "group": model.effectiveGrouping.rawValue,
                      "filter": ["review": model.meetingFilter.needsReview, "mine": model.meetingFilter.myActionItems,
                                 "person": model.meetingFilter.personId ?? -1, "template": model.meetingFilter.templateId ?? ""] as [String: Any],

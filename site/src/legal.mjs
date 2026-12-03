@@ -81,7 +81,8 @@ export const legal = {
           '<strong>付款</strong>：付款由 Paddle（Paddle.com，我們的經銷商）處理，你的付款資料照 Paddle 的隱私權政策處理。我們只收到訂閱的狀態、方案、金額、國家和 Paddle 的客戶編號，看不到卡號。',
           '<strong>用量和紀錄</strong>：每個月用了多少分鐘、幾次整理，用來算額度和費用。為了安全和防止濫用，我們記登入和註冊時的 IP 位址，保留 90 天；伺服器的紀錄只記路由、狀態和時間，不記內容，保留 14 天。',
           '<strong>網頁</strong>：登入拾音雲端的網頁（我的訂閱、分享、結帳）時，會用登入和安全必要的 cookie（見 <a href="{{cookies}}">Cookie 政策</a>）；沒有廣告和追蹤。',
-          '<strong>服務提供者</strong>：Google（登入）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）。它們只為了提供這些功能處理你的資料。',
+          '<strong>通知信</strong>：我們會寄信到你登入用的信箱：訂閱開通時的歡迎信，以及雲端轉錄、雲端整理、雲端紀錄的額度快用完和用完時的提醒。額度提醒可以在「我的訂閱」或信裡的連結關掉。信由 Resend 寄出，我們不追蹤你有沒有打開信、點了哪個連結，也不寄廣告信。',
+          '<strong>服務提供者</strong>：Google（登入）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）、Resend（寄送通知信）。它們只為了提供這些功能處理你的資料。',
           '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 60 天內，用同一個 Google 或 Apple 帳號登入可以下載你的資料或復原帳號；60 天後刪除登入資料、電腦和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
         ]) },
         { id: 'company', h2: '公司的伺服器', body: p(
@@ -295,7 +296,8 @@ export const legal = {
           '<strong>Payments</strong>: payments are handled by Paddle (Paddle.com, our reseller), which processes your payment details under its own privacy policy. We only receive the subscription status, plan, amount, country and Paddle customer ID, never your card number.',
           '<strong>Usage and logs</strong>: minutes and notes used each month, to apply your quota and costs. For security and to prevent abuse, we record the IP address used to sign up and sign in and keep it for 90 days. Server logs record only routes, status and timing, never content, and are kept for 14 days.',
           '<strong>Web pages</strong>: the Shiyin Cloud pages (My subscription, sharing, checkout) use cookies needed for sign-in and security (see the <a href="{{cookies}}">Cookie Policy</a>). There are no ads or trackers.',
-          '<strong>Service providers</strong>: Google (sign-in), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes) and Paddle (payments). They process your data only to provide these features.',
+          '<strong>Notification emails</strong>: we email the address you sign in with: a welcome email when a subscription starts, and reminders when your cloud transcription, cloud notes or cloud records allowance is nearly or fully used. You can turn off usage reminders on My subscription or with the link in the email. Emails are sent through Resend; we don\'t track whether you open them or which links you click, and we don\'t send marketing emails.',
+          '<strong>Service providers</strong>: Google (sign-in), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes), Paddle (payments) and Resend (notification emails). They process your data only to provide these features.',
           '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 60 days of deletion, signing in with the same Google or Apple account lets you download your data or restore the account; after 60 days, sign-in data, computers and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
         ]) },
         { id: 'company', h2: 'Your company’s server', body: p(
@@ -509,7 +511,8 @@ export const legal = {
           '<strong>お支払い</strong>：お支払いは Paddle（Paddle.com、私たちの販売代理店）が処理し、支払い情報は Paddle のプライバシーポリシーに従って扱われます。私たちが受け取るのはサブスクリプションの状態、プラン、金額、国、Paddle の顧客 ID だけで、カード番号は見られません。',
           '<strong>使用量と記録</strong>：毎月の文字起こしの分数と要約の回数を、利用枠と費用の計算に使います。安全と不正利用の防止のため、登録時とログイン時の IP アドレスを記録し、90 日間保存します。サーバーのログはルート、ステータス、時間だけを記録し、内容は記録せず、14 日間保存します。',
           '<strong>ウェブページ</strong>：拾音クラウドのページ（マイ・サブスクリプション、共有、お支払い）にログインすると、ログインとセキュリティに必要な Cookie を使います（<a href="{{cookies}}">Cookie ポリシー</a>を参照）。広告やトラッキングはありません。',
-          '<strong>サービス提供者</strong>：Google（ログイン）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）。これらの機能を提供するためだけにデータを処理します。',
+          '<strong>お知らせメール</strong>：ログインに使ったメールアドレスに、サブスクリプション開始時のご案内メールと、クラウド文字起こし・クラウド要約・クラウド記録の使用量が上限に近づいたとき、上限に達したときのお知らせをお送りします。使用量のお知らせは、マイ・サブスクリプションまたはメール内のリンクから停止できます。メールは Resend を通じて送信し、開封やリンクのクリックは追跡せず、広告メールも送りません。',
+          '<strong>サービス提供者</strong>：Google（ログイン）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）、Resend（お知らせメールの送信）。これらの機能を提供するためだけにデータを処理します。',
           '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます。60 日を過ぎると、ログイン情報、コンピューター、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
         ]) },
         { id: 'company', h2: '会社のサーバー', body: p(

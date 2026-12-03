@@ -31,7 +31,7 @@ struct SidebarView: View {
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
             }
-            // 雲端紀錄的同步狀態（design §117.5）：同步中、衝突、失敗、空間滿了才出現
+            // 雲端紀錄的同步狀態（design §117.5）：同步中、失敗、空間滿了才出現
             CloudSyncStatus()
             HStack {
                 Button {
@@ -64,6 +64,8 @@ struct SidebarView: View {
                         FloatingMenuDropdown(name: String(localized: "更多匯入方式"), entries: {
                             [.action(String(localized: "匯入錄音或檔案…"), icon: "square.and.arrow.down", shortcut: "⌘O") { model.showFileImporter = true },
                              .action(String(localized: "從連結匯入…"), icon: "link", shortcut: "⇧⌘O") { model.showLinkImport() }]
+                            // iCloud 同步（R147.7）：沒打開時打開設定，打開了馬上同步一次；沒有 iCloud 權限的版本沒有這一項（R147.1）
+                            + (ICloudSync.supported ? [.action(String(localized: "iCloud 同步"), icon: "icloud") { model.syncICloudNow() }] : [])
                         }) { EmptyView() }
                     }
                     .fixedSize()

@@ -131,7 +131,20 @@ public sealed class DetailView
             DetailTab.Transcript => transcript.Show(value, changed, notes.UserNotesDisclosure(value)),
             _ => ask.Show(value, changed),
         };
-        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : null;
+        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed);
+    }
+
+    /// <summary>
+    /// 播放條的位置：這場的錄音還在從雲端紀錄下載（同 Mac，M§117.3）；打開時馬上同步一輪（這場排最前面），下載好就換成播放條
+    /// </summary>
+    UIElement? AudioDownloading(MeetingDetail value, bool changed)
+    {
+        if (value.Meeting.Id is not long id || host.Cloud.Status(id) is not { AudioPending: true }) return null;
+        if (changed) _ = Task.Run(host.Cloud.Sync);
+        var row = Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在從雲端下載錄音…"), 13, color: Ui.Secondary));
+        row.HorizontalAlignment = HorizontalAlignment.Center;
+        row.Margin = new Thickness(0, 12, 0, 12);
+        return row;
     }
 
     /// <summary>文字大小改了（R59）：逐字稿看得到的那幾段、錄音中的即時逐字稿重建（其他分頁由主視窗重畫）</summary>
@@ -229,8 +242,6 @@ public sealed class DetailView
             status.Child = StatusBanner();
             top.Children.Add(status);
         }
-        // 雲端紀錄的衝突（M§117.4）：三個選擇
-        if (CloudRecordsUi.ConflictBanner(host, meeting.Id!.Value) is { } conflict) top.Children.Add(conflict);
         // 公司規定的錄音保留（R142.3）：3 天內會被刪時提醒，可以先匯出
         if (!IsTrashed && !IsRecordingThis && host.Paths.HasAudio(meeting)
             && CompanyPolicy.AudioDaysLeft(meeting, host.Enterprise.Account is { Cloud: false } a ? a.Retention : null, DateTimeOffset.Now) is int left and <= 3)
@@ -269,7 +280,7 @@ public sealed class DetailView
             info.Children.Add(Ui.Row(4, new FontIcon { Glyph = "\uE896", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(L.F("來自 %@ 的分享", from), 13, color: Ui.Secondary, wrap: false)));
         info.Children.Add(Ui.Text($"{meeting.MeetingDate} {DateText.Weekday(meeting.MeetingDate, MeetingLanguages.Interface)}", 13, color: Ui.Secondary, wrap: false));
         if (meeting.DurationSeconds is not null) info.Children.Add(Ui.Text(L.Ui(TimeFormat.Duration(meeting.DurationSeconds, MeetingLanguages.Interface)), 13, color: Ui.Secondary, wrap: false));
-        // 雲端紀錄（R144、M§117.5）：已存到雲端、等著上傳、衝突
+        // 雲端紀錄（R144、M§117.5）：已存到雲端、等著上傳
         if (meeting.Id is long cloudId && CloudRecordsUi.Badge(window, host, cloudId) is { } badge) info.Children.Add(badge);
         if (Detail.UntranscribedMinutes is int minutes)
         {

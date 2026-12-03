@@ -37,7 +37,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## Developer ID 簽章（R140，design §112）
 
-- [ ] **DV2 簽章、公證（剩 CI 和實機）**（§112.2）：本機的做完了：`build-app.sh`（`SHIYIN_DEVELOPER_ID=1` 才用 Developer ID）、`Resources/Shiyin.entitlements`、`make-dmg.sh`（app 和 DMG 公證、釘上、檢查）、`export-signing-cert.sh --devid`（還沒實際跑：會跳鑰匙圈的詢問，要使用者在場）。剩：`release.yml`、`scripts/ci/import-signing-cert.sh` 接 Developer ID 和公證的 secrets（放 GitHub secrets 要使用者同意），用 repo 變數決定哪一版開始換；CI 手動執行一次（不發布）。驗證：Hardened Runtime 下使用者用 Developer ID 簽的版本真的錄一段（麥克風＋電腦聲音）、截一張圖、Qwen3-ASR 轉一場；CI 的 DMG 照 §112.2 的 `spctl`、`stapler validate` 都過。
 - [ ] **DV3 鑰匙圈換 service**（§112.4）：驗證見 §112.4（要使用者在電腦前按一次允許）。
 - [ ] **DV4 權限的說明、安裝說明、官網**（§112.5、§112.6）：一次的提示；安裝說明 PDF 重產；website.md 先改再改官網。驗證：`seedfixtures` 的 DEBUG 第一次打開看到提示，按「知道了」後重開不再出現，沒完成引導的不出現；PDF 只剩拖進應用程式；`node site/build.mjs` 建得起。
 - [ ] **DV5 發布**：過渡版發布 → usage_daily 大部分人升上去 → Developer ID 版（DV2～DV4）；發布說明寫要重新允許權限、從太舊的版本更新要到官網下載一次。驗證：發布後用瀏覽器下載 DMG，在另一個使用者帳號打開，不被擋。
@@ -58,6 +57,9 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] AC3 iPhone（ios 分支，design-ios）：鈴鐺、動態頁、推播的登記和點開、背景拿公司的公告。驗證：模擬器截圖；真機接雲端 staging 收到推播。
 - [~] AC4 伺服器（伺服器專案）：拾音雲端做完、部署到 staging（公告 API、後台發公告、push/devices、APNs 排程送，2026-12-02）；公司的伺服器做完在伺服器專案的 announcements 分支（SR46），合進它的 main 之後用 Mac、Windows 接本機的公司伺服器走一次（伺服器專案的 C47）。
 - [~] AC5 Apple 推播的設定：App ID 的推播（Xcode 自動加上）、APNs 金鑰（Key ID 7QUYXG8GZ9，Sandbox & Production、Team Scoped）2026-12-02 建好、放進雲端 staging 的 `.env`（`APNS_KEY_ID`、`APNS_PRIVATE_KEY`），真機收到 staging 發的推播。剩正式的雲端主機建好時，`.env` 也放同一把（.p8 使用者備份在 NAS）。
+
+## iCloud 同步（R147、design §124）
+
 
 ## 等使用者決定
 

@@ -351,4 +351,4 @@ Shiyin is a free, personal open-source project. If you find it useful, you can b
 
 ## License
 
-[GNU AGPL-3.0](../LICENSE): you're free to use, modify and share Shiyin; if you distribute a modified version, or let people use one over a network, you must release its source under the same license. Versions up to and including 5.5.0 were released under the MIT License, and those versions remain under MIT. The open-source projects and models above are under their own licenses.
+[GNU AGPL-3.0](../LICENSE): you're free to use, modify and share Shiyin; if you distribute a modified version, or let people use one over a network, you must release its source under the same license. Versions up to and including 5.5.0 were released under the MIT License, and those versions remain under MIT. The open-source projects and models above are under their own licenses. Before opening a pull request, please read the contribution license in [CONTRIBUTING.md](../CONTRIBUTING.md#english).

@@ -258,17 +258,18 @@ public sealed partial class EnterpriseTests
         paths.EnsureDirectories();
         using var db = new AppDatabase(paths.Database, paths.Backups);
         var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
-        // 還沒算進哪個帳號：改了也不標
+        // 還沒算進哪個帳號：改了也不標、內容版本也不換（M§124.7）
         db.RenameSpeaker(id, 1, "Amy");
-        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        Assert.Null(db.CloudMeetingOf(id, Account));
+        Assert.Null(db.CloudVersion(id));
         Synced(db, id);
         // 整列寫回、值沒變：不算改過
         var meeting = db.Meeting(id)!;
         db.UpdateMeeting(meeting);
-        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        Assert.Equal(0, db.CloudMeetingOf(id, Account)!.Dirty);
         meeting.Title = "新標題";
         db.UpdateMeeting(meeting);
-        Assert.Equal(1, db.CloudMeetingOf(id)!.Dirty);
+        Assert.Equal(1, db.CloudMeetingOf(id, Account)!.Dirty);
         foreach (var change in new Action[]
         {
             () => db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "大家好", Kind = "final" }], 2, 1),
@@ -280,48 +281,53 @@ public sealed partial class EnterpriseTests
         {
             Synced(db, id);
             change();
-            Assert.Equal(1, db.CloudMeetingOf(id)!.Dirty);
+            Assert.Equal(1, db.CloudMeetingOf(id, Account)!.Dirty);
         }
         // 錄音中的即時段落不算
         Synced(db, id);
         db.AppendLiveSegment(id, 3, 4, "即時");
-        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
-        // 不同步的會議（空字串）不標
+        Assert.Equal(0, db.CloudMeetingOf(id, Account)!.Dirty);
+        // 不再同步這場：沒有 link、之後「全部存上去」也不會放上去
         db.ExcludeFromCloud(id);
         meeting = db.Meeting(id)!;
         meeting.Title = "又改了";
         db.UpdateMeeting(meeting);
-        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        Assert.Null(db.CloudMeetingOf(id, Account));
+        Assert.Equal(0, db.AssignCloudMeetings(Account, "0000"));
     }
 
     [Fact]
-    public void CloudUploadInFlightKeepsLaterEditsAndConflicts()
+    public void CloudUploadInFlightKeepsLaterEdits()
     {
         var paths = new ShiyinPaths(home.Path);
         paths.EnsureDirectories();
         using var db = new AppDatabase(paths.Database, paths.Backups);
         var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
         db.AddToCloud(id, Account);
-        var (cloudId, baseRevision) = db.BeginCloudUpload(id);
+        var (cloudId, baseRevision) = db.BeginCloudUpload(id, Account);
         Assert.Equal(0, baseRevision);
-        Assert.Equal(2, db.CloudMeetingOf(id)!.Dirty);
+        Assert.Equal(2, db.CloudMeetingOf(id, Account)!.Dirty);
         // 上傳中又改了：傳完不能當成同步好
         db.UpdateUserNotes(id, "上傳中寫的");
-        db.FinishCloudUpload(id, 1, null, null);
-        Assert.Equal(1, db.CloudMeetingOf(id)!.Dirty);
-        Assert.Equal(cloudId, db.CloudMeetingOf(id)!.CloudId);
-        db.BeginCloudUpload(id);
-        db.FinishCloudUpload(id, 2, null, null);
-        Assert.Equal(0, db.CloudMeetingOf(id)!.Dirty);
+        db.FinishCloudUpload(id, Account, 1, null, null);
+        Assert.Equal(1, db.CloudMeetingOf(id, Account)!.Dirty);
+        Assert.Equal(cloudId, db.CloudMeetingOf(id, Account)!.CloudId);
+        db.BeginCloudUpload(id, Account);
+        db.FinishCloudUpload(id, Account, 2, null, null);
+        Assert.Equal(0, db.CloudMeetingOf(id, Account)!.Dirty);
 
-        // 衝突：不上傳；保留這台的才再傳
+        // 兩台都改了、這台的比較晚：版本記成雲端的、維持要上傳（M§117.4）
         db.UpdateUserNotes(id, "又改了");
-        db.SetCloudConflict(id, 5);
+        db.KeepLocalVersion(id, Account, 5);
+        Assert.Equal([id], db.CloudMeetingsToPush(Account));
+        Assert.Equal(5, db.CloudMeetingOf(id, Account)!.Revision);
+        // v27 之前記的衝突：清掉、照樣上傳
+        db.Write(d => d.Execute("UPDATE cloud_links SET conflict = 7 WHERE meeting_id = ?", id));
         Assert.Empty(db.CloudMeetingsToPush(Account));
-        db.KeepLocalVersion(id, 5);
+        Assert.Equal(1, db.ClearCloudConflicts(Account));
         Assert.Equal([id], db.CloudMeetingsToPush(Account));
         // 永久刪除：記下要通知雲端（版本是上次同步的）；還沒上傳過的不記
-        db.FinishCloudUpload(id, 6, null, null);
+        db.FinishCloudUpload(id, Account, 6, null, null);
         db.DeleteMeeting(id);
         Assert.Equal([6], db.CloudDeletes(Account).Select(d => d.BaseRevision));
         db.RemoveCloudDelete(Account, cloudId);
@@ -336,7 +342,7 @@ public sealed partial class EnterpriseTests
         Assert.Equal(0, db.AssignCloudMeetings(Account, "2999-01-01T00:00:00Z"));
         db.EnableCloud(Account, null);
         Assert.Equal(1, db.AssignCloudMeetings(Account, db.CloudStateOf(Account)!.EnabledAt!));
-        Assert.Equal(Account, db.CloudMeetingOf(old)!.Account);
+        Assert.Equal(Account, db.CloudMeetingOf(old, Account)!.Account);
     }
 
     [Fact]
@@ -362,7 +368,7 @@ public sealed partial class EnterpriseTests
         await a.Cloud.Sync();
         // Enable 自己也在背景跑一輪：排在這一輪後面時，這裡看到的可能是它正在同步（CI 的 windows-11-arm 上遇過），等它也做完
         await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle);
-        Assert.Equal((1, 0, 0), a.Cloud.Counts);
+        Assert.Equal((1, 0), a.Cloud.Counts);
         var stored = fake.StoredRecords.Values.Single();
         Assert.Equal("週會", stored.Meta["title"]!.GetValue<string>());
         Assert.Equal(File.ReadAllBytes(source), stored.Audio);
@@ -376,7 +382,7 @@ public sealed partial class EnterpriseTests
         Assert.Equal("Amy", b.Db.Speakers(copy).Single(s => s.Idx == 1).Name);
         Assert.Equal("專案 A", b.Db.FolderName(b.Db.Meeting(copy)!.FolderId!.Value));
         Assert.Equal(File.ReadAllBytes(source), File.ReadAllBytes(b.Paths.AudioPath(b.Db.Meeting(copy)!)));
-        Assert.Equal(0, b.Db.CloudMeetingOf(copy)!.Dirty);   // 換了錄音檔不算這台改過
+        Assert.Equal(0, b.Db.CloudMeetingOf(copy, b.Cloud.Account!)!.Dirty);   // 換了錄音檔不算這台改過
 
         // B 改標題 → A 跟著變，錄音沒有重傳
         b.Controller.UpdateInfo(copy, "週會（B 改的）", b.Db.Meeting(copy)!.MeetingDate, "");
@@ -385,32 +391,50 @@ public sealed partial class EnterpriseTests
         Assert.Equal("週會（B 改的）", a.Db.Meeting(id)!.Title);
         Assert.Equal(1, fake.AudioUploads);
 
-        // 兩邊都改：後送的 A 出現衝突；兩份都留 → A 多一場「這台電腦的版本」，原本那場換成 B 的
+        // 兩邊都改（M§117.4）：整場以最後改的為準，不用選。B 先改、先送（時間比較早），A 後改 → 兩台都是 A 的
+        static void EditedAt(AppDatabase db, long meeting, string at) =>
+            db.Write(d => d.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", at, meeting));
         b.Controller.UpdateInfo(copy, "B 的標題", b.Db.Meeting(copy)!.MeetingDate, "");
+        EditedAt(b.Db, copy, "2026-01-01T00:00:00Z");
         a.Controller.UpdateInfo(id, "A 的標題", a.Db.Meeting(id)!.MeetingDate, "");
         await b.Cloud.Sync();
         await a.Cloud.Sync();
-        Assert.Equal((0, 0, 1), a.Cloud.Counts);
-        Assert.Equal([id], a.Cloud.Conflicted());
-        await a.Cloud.Resolve(id, CloudRecords.Resolution.KeepBoth);
-        Assert.Equal("B 的標題", a.Db.Meeting(id)!.Title);
-        Assert.Contains(a.Db.MeetingRows(trash: false), m => m.Meeting.Title == "A 的標題（這台電腦的版本）");
         await b.Cloud.Sync();
-        Assert.Equal(2, b.Db.MeetingRows(trash: false).Count);
+        Assert.Equal(("A 的標題", "A 的標題"), (a.Db.Meeting(id)!.Title, b.Db.Meeting(copy)!.Title));
+        Assert.Equal(((1, 0), (1, 0)), (a.Cloud.Counts, b.Cloud.Counts));
+        // 反過來：A 先送的比較早，B 後改的留著、蓋掉雲端的
+        a.Controller.UpdateInfo(id, "A 早改的", a.Db.Meeting(id)!.MeetingDate, "");
+        EditedAt(a.Db, id, "2026-01-02T00:00:00Z");
+        b.Controller.UpdateInfo(copy, "B 晚改的", b.Db.Meeting(copy)!.MeetingDate, "");
+        await a.Cloud.Sync();
+        await b.Cloud.Sync();
+        await a.Cloud.Sync();
+        Assert.Equal(("B 晚改的", "B 晚改的"), (a.Db.Meeting(id)!.Title, b.Db.Meeting(copy)!.Title));
+        Assert.Equal(1, a.Db.MeetingRows(trash: false).Count);
 
-        // A 永久刪除原本那場 → B 也不見；另一份留著
+        // 一台永久刪除、另一台改過：改過的留著（新的雲端 id 重新存上去），刪掉的那台再拉回來
+        var before = b.Db.CloudMeetingOf(copy, b.Cloud.Account!)!.CloudId;
+        b.Controller.UpdateInfo(copy, "B 刪除前改的", b.Db.Meeting(copy)!.MeetingDate, "");
         a.Controller.DeletePermanently(id);
         await a.Cloud.Sync();
         await b.Cloud.Sync();
-        Assert.Equal(["A 的標題（這台電腦的版本）"], b.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
-        Assert.Equal((1, 0, 0), b.Cloud.Counts);
+        await a.Cloud.Sync();
+        Assert.Equal(["B 刪除前改的"], a.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
+        Assert.NotEqual(before, b.Db.CloudMeetingOf(copy, b.Cloud.Account!)!.CloudId);
+
+        // A 再永久刪除（B 沒改）→ B 也不見
+        a.Controller.DeletePermanently(a.Db.MeetingRows(trash: false).Single().Id);
+        await a.Cloud.Sync();
+        await b.Cloud.Sync();
+        Assert.Empty(b.Db.MeetingRows(trash: false));
+        Assert.Equal((0, 0), b.Cloud.Counts);
 
         // 之前存在別台伺服器的那場「存到雲端」：那邊的 id、版本用不上，當成新的一場傳上去
         var other = b.Db.InsertMeeting(new Meeting { Title = "別台伺服器的", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
         b.Db.MarkCloudSynced(other, "https://other.example.com x@example.com", "old-id", 9, null, null);
         b.Cloud.Add(other);
         await b.Cloud.Sync();
-        var moved = b.Db.CloudMeetingOf(other)!;
+        var moved = b.Db.CloudMeetingOf(other, b.Cloud.Account!)!;
         Assert.Equal((b.Cloud.Account, 1, 0), (moved.Account, moved.Revision, moved.Dirty));
         Assert.NotEqual("old-id", moved.CloudId);
         Assert.Contains(fake.StoredRecords.Values, r => r.Meta["title"]?.GetValue<string>() == "別台伺服器的");
@@ -444,7 +468,73 @@ public sealed partial class EnterpriseTests
         await a.Cloud.Sync();
         await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle);
         Assert.Equal("週會", fake.StoredRecords.Values.Single().Meta["title"]!.GetValue<string>());
-        Assert.Equal((1, 0, 0), a.Cloud.Counts);
+        Assert.Equal((1, 0), a.Cloud.Counts);
+    }
+
+    /// <summary>兩台都改了（M§117.4）：比改的時間，一樣時比內容版本；雲端沒帶時間的當成比較早</summary>
+    [Fact]
+    public void LastEditWinsByTimeThenVersion()
+    {
+        Assert.True(CloudRecords.RemoteIsLater("2026-12-02T09:03:00Z", "a", "2026-12-02T09:02:40Z", "b"));
+        Assert.False(CloudRecords.RemoteIsLater("2026-12-02T09:02:00Z", "z", "2026-12-02T09:02:40Z", "b"));
+        Assert.True(CloudRecords.RemoteIsLater("2026-12-02T09:02:40Z", "b", "2026-12-02T09:02:40Z", "a"));
+        Assert.False(CloudRecords.RemoteIsLater("2026-12-02T09:02:40Z", "a", "2026-12-02T09:02:40Z", "b"));
+        Assert.False(CloudRecords.RemoteIsLater(null, "z", "2026-12-02T09:02:40Z", "a"));
+    }
+
+    /// <summary>改的時間（v27）：內容版本換了就記下；套用遠端的版本時設成遠端的；錄音下載完還原；沒有時用 updated_at</summary>
+    [Fact]
+    public void EditedAtFollowsContentVersion()
+    {
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        db.Write(d => d.Execute("UPDATE meetings SET updated_at = '2020-01-01T00:00:00Z' WHERE id = ?", id));
+        Assert.Equal("2020-01-01T00:00:00Z", db.CloudEditedAt(id));
+        db.MarkCloudSynced(id, Account, "c1", 1, null, null);
+        db.UpdateUserNotes(id, "改了");
+        var stamped = db.CloudEditedAt(id);
+        Assert.NotEqual("2020-01-01T00:00:00Z", stamped);
+        Assert.Matches(@"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$", stamped);
+        db.SetCloudVersion(id, "remote-v", "2026-01-01T00:00:00Z");
+        Assert.Equal("2026-01-01T00:00:00Z", db.CloudEditedAt(id));
+        db.MarkCloudSynced(id, Account, "c1", 2, "sha", AppDatabase.CloudAudioPending);
+        db.SetCloudAudioFile(id, $"{id}.m4a", Account, "c1", 2, "sha", "1:1");
+        Assert.Equal(("2026-01-01T00:00:00Z", "remote-v"), (db.CloudEditedAt(id), db.CloudVersion(id)));
+    }
+
+    [Fact]
+    public async Task SameVersionFromTheOtherSideIsNotAConflict()
+    {
+        // M§124.7：Mac 同時開著雲端紀錄和 iCloud 時，同一份修改可能先從 iCloud 到、再從伺服器到：內容版本一樣就不算衝突、不重新下載
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        var id = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        b.Cloud.Enable(all: true);
+        await b.Cloud.Sync();
+        var copy = b.Db.MeetingRows(trash: false).Single().Id;
+        Assert.Equal(a.Db.CloudVersion(id), b.Db.CloudVersion(copy));
+
+        // A 改了、推上去（帶新的內容版本）
+        a.Controller.UpdateInfo(id, "週會（改）", a.Db.Meeting(id)!.MeetingDate, "");
+        await a.Cloud.Sync();
+        var version = a.Db.CloudVersion(id);
+        Assert.NotNull(version);
+        Assert.Equal(version, fake.StoredRecords.Values.Single().Meta["version"]!.GetValue<string>());
+
+        // B 已經從另一邊拿到同一份（內容版本一樣、這一邊標著要上傳）：拉的時候記成同步，不是衝突
+        b.Db.AddToCloud(copy, b.Cloud.Account!);
+        b.Db.SetCloudVersion(copy, version, null);
+        await b.Cloud.Sync();
+        Assert.Equal((1, 0), b.Cloud.Counts);
+        var link = b.Db.CloudMeetingOf(copy, b.Cloud.Account!)!;
+        Assert.Equal((2, 0), (link.Revision!.Value, link.Dirty));
+        Assert.Equal("週會", b.Db.Meeting(copy)!.Title);   // 沒有重新下載（真的情況內容本來就一樣）
     }
 
     [Fact]
@@ -485,11 +575,12 @@ public sealed partial class EnterpriseTests
         await b.Cloud.Sync();
         var kept = b.Db.MeetingRows(trash: false).Single();
         Assert.Equal("週會", kept.Meeting.Title);
-        Assert.Equal("", b.Db.CloudMeetingOf(kept.Id)!.Account);
+        Assert.Null(b.Db.CloudMeetingOf(kept.Id, b.Cloud.Account!));   // 這一邊停了（M§124.7 的 excluded），之後也不會自動放回去
+        Assert.Equal(0, b.Db.AssignCloudMeetings(b.Cloud.Account!, "0000"));
         // 雲端的資料夾清單也沒了：B 的資料夾留著、會議還在裡面（不是別台刪掉了資料夾）
         Assert.Equal(["專案 B"], b.Db.CloudFolders().Select(f => f.Name));
         Assert.NotNull(b.Db.Meeting(kept.Id)!.FolderId);
-        Assert.Equal((0, 0, 0), b.Cloud.Counts);
+        Assert.Equal((0, 0), b.Cloud.Counts);
         Assert.False(a.Cloud.Enabled);
         Assert.Equal(2, a.Db.MeetingRows(trash: false).Count);
     }
@@ -534,7 +625,7 @@ public sealed partial class EnterpriseTests
         b.Cloud.Enable(all: true);
         await b.Cloud.Sync();
         var copy = b.Db.MeetingRows(trash: false).Single().Id;
-        var before = b.Db.CloudMeetingOf(copy)!;
+        var before = b.Db.CloudMeetingOf(copy, b.Cloud.Account!)!;
         var oldDoc = b.Paths.DocumentPath(b.Db.Documents(copy).Single());
 
         // 套用到一半失敗（最後記雲端版本時丟例外）：會議、文件、同步狀態都是套用前的樣子，新複製的文件原始檔清掉，舊的還在
@@ -544,7 +635,7 @@ public sealed partial class EnterpriseTests
         a.Controller.ExportCloudContent(id, file);
         Assert.Throws<InvalidOperationException>(() => b.Controller.ApplyCloudContent(file, copy, () => throw new InvalidOperationException()));
         Assert.Equal("週會", b.Db.Meeting(copy)!.Title);
-        Assert.Equal(before, b.Db.CloudMeetingOf(copy));
+        Assert.Equal(before, b.Db.CloudMeetingOf(copy, b.Cloud.Account!));
         Assert.Single(b.Db.Documents(copy));
         Assert.True(File.Exists(oldDoc));
         Assert.Single(Directory.GetDirectories(b.Paths.Documents));
@@ -559,7 +650,7 @@ public sealed partial class EnterpriseTests
         editing = false;
         await b.Cloud.Sync();
         Assert.Equal("週會（A 改的）", b.Db.Meeting(copy)!.Title);
-        Assert.Equal(0, b.Db.CloudMeetingOf(copy)!.Dirty);
+        Assert.Equal(0, b.Db.CloudMeetingOf(copy, b.Cloud.Account!)!.Dirty);
         Assert.Single(b.Db.Documents(copy));
         Assert.False(File.Exists(oldDoc));   // 舊文件的檔等交易成功才刪
 

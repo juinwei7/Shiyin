@@ -10,7 +10,7 @@ namespace Shiyin.App.Debug;
 public static partial class ControlPipe
 {
     /// <summary>
-    /// cloud enable [all]、disable、sync（跑一輪再回狀態）、state、resolve &lt;會議 id&gt; &lt;remote|local|both&gt;、add &lt;會議 id&gt;、exclude &lt;會議 id&gt;、
+    /// cloud enable [all]、disable、sync（跑一輪再回狀態）、state、add &lt;會議 id&gt;、exclude &lt;會議 id&gt;、
     /// wipe（刪掉雲端上的全部）；模擬編輯：title &lt;會議 id&gt; &lt;標題&gt;、segment &lt;會議 id&gt; &lt;第幾段，從 0&gt; &lt;文字&gt;、folder &lt;會議 id&gt; &lt;資料夾名稱&gt;
     /// </summary>
     static JsonNode? Cloud(AppHost host, string[] args)
@@ -25,9 +25,6 @@ public static partial class ControlPipe
             case "disable": cloud.Disable(); break;
             case "sync": return Later(async () => { await cloud.Sync(); return cloud.DebugState(); });
             case "state": return cloud.DebugState();
-            case "resolve" when args.Length > 3:
-                var choice = args[3] switch { "remote" => CloudRecords.Resolution.UseRemote, "local" => CloudRecords.Resolution.KeepLocal, _ => CloudRecords.Resolution.KeepBoth };
-                return Later(async () => { await cloud.Resolve(Id(2), choice); return cloud.DebugState(); });
             case "add": cloud.Add(Id(2)); break;
             case "exclude": return Later(async () => { await cloud.Exclude(Id(2)); return cloud.DebugState(); });
             case "wipe": return Later(async () => { await cloud.DeleteRemote(); return cloud.DebugState(); });

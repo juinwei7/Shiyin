@@ -76,8 +76,9 @@ public sealed class EnterpriseException(EnterpriseFailure kind, string message, 
             EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
             EnterpriseFailure.ServerTooOld => isCloud ? L.T("拾音雲端暫時不能用，請稍後再試") : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
             EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
-            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", detail ?? "")
-                : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", detail ?? ""),
+            // 系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
+            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", (detail ?? "").TrimEnd('。', '.', ' '))
+                : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", (detail ?? "").TrimEnd('。', '.', ' ')),
             EnterpriseFailure.Untrusted => isCloud ? L.T("拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試")
                 : L.T("企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證"),
             EnterpriseFailure.LoginExpired => isCloud ? L.T("拾音雲端的登入已失效，請重新登入") : L.T("企業伺服器的登入已失效，請重新登入"),

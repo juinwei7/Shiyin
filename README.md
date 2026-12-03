@@ -369,4 +369,4 @@ sqlite3 ~/Library/Application\ Support/Shiyin/shiyin.sqlite             # 看資
 
 ## 授權
 
-[GNU AGPL-3.0](LICENSE)：可以自由使用、修改、散布；散布修改過的版本，或讓別人透過網路使用修改過的版本時，要用同樣的授權公開原始碼。5.5.0（含）以前的版本以 MIT 授權發布，那些版本照舊適用 MIT。使用的開源專案和模型各自依上表的授權條款。
+[GNU AGPL-3.0](LICENSE)：可以自由使用、修改、散布；散布修改過的版本，或讓別人透過網路使用修改過的版本時，要用同樣的授權公開原始碼。5.5.0（含）以前的版本以 MIT 授權發布，那些版本照舊適用 MIT。使用的開源專案和模型各自依上表的授權條款。送 PR 前請看 [CONTRIBUTING.md](CONTRIBUTING.md) 的「貢獻的授權」。

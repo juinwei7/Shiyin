@@ -82,7 +82,7 @@ extension AppModel {
                                   message: String(localized: "雲端上的這場會刪掉，其他裝置和網頁上看不到；這台電腦的會留著，之後也不會自動存上去。"),
                                   confirmTitle: String(localized: "不再同步")) {
                 Task {
-                    do { try await CloudRecords.shared.exclude(id) } catch { self.errorMessage = error.localizedDescription }
+                    do { try await CloudRecords.exclude(id) } catch { self.errorMessage = error.localizedDescription }
                 }
             }
         case .deleteScreen(let id):
@@ -158,7 +158,7 @@ extension AppModel {
     /// 永久刪除的說明：有存到雲端的多一句（R144.3：其他裝置、網頁上也會刪掉）
     func cloudDeleteMessage(_ ids: [Int64]) -> String {
         let base = String(localized: "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。")
-        let synced = ids.contains { CloudRecords.shared.status($0)?.synced == true }
+        let synced = ids.contains { id in CloudRecords.anyStatus(id).contains { $0.synced } }
         return synced ? base + String(localized: "存到雲端的也會從其他裝置和網頁上刪掉。") : base
     }
 }

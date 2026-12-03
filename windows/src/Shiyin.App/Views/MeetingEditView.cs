@@ -49,7 +49,7 @@ public sealed class MeetingEditView : IDisposable
     readonly StackPanel legend = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly Slider zoom = new() { Width = 90, Minimum = 0, Maximum = Math.Log(MeetingEditor.MaxZoom), StepFrequency = 0.01, VerticalAlignment = VerticalAlignment.Center };
     readonly Button zoomOut, zoomIn;
-    readonly Button setStart, setEnd, deleteSelection, cutButton, mergeButton;
+    readonly Button setStart, setEnd, deleteSelection, cutButton, mergeButton, swapButton;
     readonly ListView list = new() { SelectionMode = ListViewSelectionMode.Extended, IsItemClickEnabled = true, Padding = new Thickness(0, 2, 0, 2) };
     readonly Dictionary<long, Row> rows = [];
     readonly TextBlock summary = new() { FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxLines = 2, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
@@ -130,8 +130,10 @@ public sealed class MeetingEditView : IDisposable
         deleteSelection = Action(Glyph(""), L.T("刪掉選取的範圍"), L.T("在波形上拖曳選一段，再按這裡（或 Delete）刪掉"), Editor.DeleteSelection);
         cutButton = Action(Glyph(""), L.T("在這裡分成兩場"), "", Editor.ToggleCut);
         mergeButton = Action(Glyph(""), L.T("合併另一場…"), "", () => _ = MergeOrUnmerge());
+        // 先後排錯時對調（R107.11、GitHub #43）：合併時才顯示
+        swapButton = Action(Glyph(""), L.T("對調先後"), L.T("把兩場的先後對調：合併照會議開始的時間排，匯入的會議記的是匯入的時間，可能排錯"), Editor.SwapMergeOrder);
         var actions = new FlowPanel { Spacing = 8, LineSpacing = 8 };
-        foreach (var b in new[] { setStart, setEnd, deleteSelection, cutButton, mergeButton }) actions.Children.Add(b);
+        foreach (var b in new[] { setStart, setEnd, deleteSelection, cutButton, mergeButton, swapButton }) actions.Children.Add(b);
         Add(actions, 3);
 
         // 逐字稿：標題、說明、分隔線
@@ -347,6 +349,7 @@ public sealed class MeetingEditView : IDisposable
             Editor.Cut is not null ? L.T("有切點時不能同時合併") : L.T("把另一場會議接到這場，照開始的時間排先後"));
         ((FontIcon)((StackPanel)mergeButton.Content).Children[0]).Glyph = merged ? "" : "";
         mergeButton.IsEnabled = Editor.Cut is null;
+        swapButton.Visibility = merged ? Visibility.Visible : Visibility.Collapsed;
         RefreshLegend();
         RefreshFooter();
         RefreshRows();

@@ -91,6 +91,11 @@ enum CloudAudio {
     }
 
     /// 這台的錄音檔（大小:修改時間）：跟上次傳上去的那份比，換了才重傳
+    /// 錄音的聲道數（讀不到算 1）
+    static func channels(_ url: URL) -> Int {
+        (try? AVAudioFile(forReading: url)).map { max(1, Int($0.fileFormat.channelCount)) } ?? 1
+    }
+
     static func signature(_ url: URL) -> String? {
         guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]), let size = values.fileSize else { return nil }
         return "\(size):\(Int(values.contentModificationDate?.timeIntervalSince1970 ?? 0))"

@@ -37,3 +37,20 @@ extension AppModel {
         }
     }
 }
+
+/// iCloud 同步（R147.7、design §124.4）
+extension AppModel {
+    /// 匯入選單的「iCloud 同步」：還沒打開時打開設定的帳號頁，打開了馬上同步一輪
+    func syncICloudNow() {
+        guard ICloudSync.shared.account != nil, CloudRecords.icloud.enabled else {
+            // 設定記住的頁面改成帳號，再打開設定視窗（同 OpenWindowAction.settings）
+            UserDefaults.standard.set(SettingsPage.enterprise.rawValue, forKey: SettingsPage.storageKey)
+            openWindowById?(SettingsPage.windowID)
+            return
+        }
+        Task {
+            await CloudRecords.icloud.sync()
+            noticeMessage = String(localized: "已經跟 iCloud 同步")
+        }
+    }
+}

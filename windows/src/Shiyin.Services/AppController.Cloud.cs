@@ -33,26 +33,6 @@ public sealed partial class AppController
         Db.RemoveCloudDelete(account, cloudId);
     }
 
-    /// <summary>「兩份都留」：這台的版本另存成新的一場（標題加「（這台電腦的版本）」）</summary>
-    public long DuplicateForCloud(long id)
-    {
-        var bundle = Bundle(id);
-        var file = Path.Combine(Path.GetTempPath(), $"shiyin-copy-{Guid.NewGuid()}.shiyin");
-        try
-        {
-            MeetingPackage.Export(bundle, file, Paths, appVersion);
-            var copy = MeetingPackage.Import(file, Db, Paths, bundle.Meeting.FolderId);
-            copy.Title = L.F("%@（這台電腦的版本）", bundle.Meeting.DisplayTitle);
-            copy.TitleLocked = true;
-            Db.UpdateMeeting(copy);
-            return copy.Id!.Value;
-        }
-        finally
-        {
-            try { File.Delete(file); } catch (IOException) { }
-        }
-    }
-
     /// <summary>
     /// 雲端紀錄要傳的錄音（M§117.3、design-windows §11.72）：m4a 直接傳；WAV 用錄完壓縮的同一個壓縮器；其他格式（匯入的 mp3、影片）
     /// 用編輯錄音的 Media Foundation 轉成 m4a。回傳要傳的檔（directory 裡的暫存或原檔），轉不了是 null

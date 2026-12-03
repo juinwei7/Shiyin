@@ -9,7 +9,7 @@ namespace Shiyin.App;
 
 /// <summary>
 /// 雲端紀錄的畫面（R144、M§117.5、design-windows §11.72，同 Mac 的 CloudRecordsViews）：帳號頁的一段、第一次打開的說明、側欄的同步狀態、
-/// 會議頁的雲朵和衝突提示條、「⋯」和右鍵的兩項、確認
+/// 會議頁的雲朵、「⋯」和右鍵的兩項、確認
 /// </summary>
 public static class CloudRecordsUi
 {
@@ -43,11 +43,10 @@ public static class CloudRecordsUi
             case CloudRecords.Phase.Full f: return L.F("雲端紀錄的空間滿了（%@／%@），新的會議只存在這台電腦", Bytes(f.Used), Bytes(f.Quota));
             case CloudRecords.Phase.Failed f: return L.F("上次沒有同步成功：%@", f.Message);
         }
-        // 場數照雲端上的（衝突、等著上傳的也算在雲端上）；還沒問過伺服器時用這台已同步的
+        // 場數照雲端上的（等著上傳的也算在雲端上）；還沒問過伺服器時用這台已同步的
         var parts = new List<string> { cloud.CloudUsage is { } usage ? L.F("雲端上有 %lld 場", usage.Count) : L.F("已同步 %lld 場", cloud.Counts.Synced) };
         if (cloud.CloudUsage is { } u) parts.Add(u.Quota is { } quota ? $"{Bytes(u.Used)}／{Bytes(quota)}" : Bytes(u.Used));  // l10n-skip
         if (cloud.Counts.Pending > 0) parts.Add(L.F("%lld 場等著上傳", cloud.Counts.Pending));
-        if (cloud.Counts.Conflicts > 0) parts.Add(L.F("%lld 場有衝突", cloud.Counts.Conflicts));
         if (cloud.LastSynced is { } last) parts.Add(When(last));
         return string.Join("・", parts);  // l10n-skip
     }
@@ -151,7 +150,7 @@ public static class CloudRecordsUi
 
     // MARK: 側欄
 
-    /// <summary>側欄最下面（同「正在匯入 N 個檔案…」的位置）：同步中、空間滿了、沒同步成功、有衝突才出現</summary>
+    /// <summary>側欄最下面（同「正在匯入 N 個檔案…」的位置）：同步中、空間滿了、沒同步成功才出現</summary>
     public static FrameworkElement? SidebarStatus(MainWindow window, AppHost host)
     {
         var cloud = host.Cloud;
@@ -170,10 +169,6 @@ public static class CloudRecordsUi
             CloudRecords.Phase.Full { Quota: 0 } when cloud.IsCloud => Row(L.T("目前的方案沒有雲端紀錄"), L.T("管理…"), () => App.Current.ShowSettings("enterprise")),
             CloudRecords.Phase.Full => Row(L.T("雲端紀錄的空間滿了"), L.T("管理…"), () => App.Current.ShowSettings("enterprise")),
             CloudRecords.Phase.Failed => Row(L.T("雲端紀錄沒有同步成功"), L.T("重試"), () => _ = Task.Run(cloud.Sync)),
-            _ when cloud.Counts.Conflicts > 0 => Row(L.F("%lld 場有衝突", cloud.Counts.Conflicts), L.T("看看"), () =>
-            {
-                if (cloud.Conflicted().FirstOrDefault() is var first and > 0) window.State.Select(first, keepSearch: false);
-            }),
             // 一直失敗、跳過的（封包打不開、錄音轉不了，M§117.3）
             _ when cloud.Skipped.Count + cloud.SkippedRemote.Count > 0 => Row(L.F("%lld 場沒辦法同步", cloud.Skipped.Count + cloud.SkippedRemote.Count), L.T("重試"),
                 cloud.RetrySkipped),
@@ -183,12 +178,11 @@ public static class CloudRecordsUi
 
     // MARK: 會議頁
 
-    /// <summary>會議頁第二列的雲朵（M§117.5）：已同步、等著上傳、衝突；點了是這場的雲端動作（同「⋯」的那一項）</summary>
+    /// <summary>會議頁第二列的雲朵（M§117.5）：已同步、等著上傳；點了是這場的雲端動作（同「⋯」的那一項）</summary>
     public static FrameworkElement? Badge(MainWindow window, AppHost host, long id)
     {
         if (host.Cloud.Status(id) is not { } cloud || !(cloud.Synced || cloud.Dirty != 0)) return null;
-        var (glyph, help) = cloud.Conflict is not null ? ("\uE7BA", L.T("這場在另一台裝置也改過，還沒決定用哪一份"))
-            : cloud.Dirty != 0 || cloud.Revision is null ? ("\uE898", L.T("等著存到雲端"))
+        var (glyph, help) = cloud.Dirty != 0 || cloud.Revision is null ? ("\uE898", L.T("等著存到雲端"))
             : ("\uE753", L.T("已存到雲端"));
         var menu = new MenuFlyout();
         foreach (var item in MenuItems(window, host, id)) menu.Items.Add(item);
@@ -196,21 +190,6 @@ public static class CloudRecordsUi
         ToolTipService.SetToolTip(button, help);
         AutomationProperties.SetName(button, help);
         return button;
-    }
-
-    /// <summary>衝突的提示條（M§117.4）：三個選擇；雲端刪掉了、這台改過時兩個</summary>
-    public static Border? ConflictBanner(AppHost host, long id)
-    {
-        if (host.Cloud.Status(id) is not { Conflict: { } remote }) return null;
-        void Resolve(CloudRecords.Resolution resolution) => _ = Task.Run(() => host.Cloud.Resolve(id, resolution));
-        var text = Ui.Row(8, new FontIcon { Glyph = "\uE7BA", FontSize = 14 },
-            Ui.Text(remote < 0 ? L.T("另一台裝置刪掉了這場，你在這台改過。") : L.T("這場在另一台裝置也改過，要用哪一份？"), 13));
-        var buttons = remote < 0
-            ? Ui.Row(8, Ui.Button(L.T("刪掉"), () => Resolve(CloudRecords.Resolution.UseRemote)), Ui.Button(L.T("留著（重新存上去）"), () => Resolve(CloudRecords.Resolution.KeepLocal)))
-            : Ui.Row(8, Ui.Button(L.T("用另一台的"), () => Resolve(CloudRecords.Resolution.UseRemote)), Ui.Button(L.T("保留這台的"), () => Resolve(CloudRecords.Resolution.KeepLocal)),
-                Ui.Button(L.T("兩份都留"), () => Resolve(CloudRecords.Resolution.KeepBoth)));
-        text.VerticalAlignment = buttons.VerticalAlignment = VerticalAlignment.Center;
-        return Ui.Tinted(new Border { Child = Ui.Bar(null, text, buttons, 12), Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(8) }, Ui.Subtle);
     }
 
     // MARK: 選單、確認

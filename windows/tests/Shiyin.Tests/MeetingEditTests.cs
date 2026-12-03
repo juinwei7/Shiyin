@@ -625,9 +625,30 @@ public sealed class MeetingEditTests : IDisposable
         Assert.Equal([(30.0, 32.0), (50.0, 60.0), (85.0, 89.0)], editor.Deleted);
         Assert.Equal([(other.Id!.Value, 0.0, 30.0), (id, 2.0, 20.0), (id, 30.0, 55.0)], editor.Plan.Pieces.Select(p => (p.MeetingId, p.Start, p.End)));
         Assert.Equal("包裝會議・原本 00:59（合併「前一場」00:30）", editor.Subtitle);
+        Assert.Equal(("合併後 01:13", "（「前一場」00:30＋這場 00:43）"), editor.Summary);
+        // 對調先後（R107.11、GitHub #43）：各場的刪掉的段落跟著那場走；再對調一次回到原本的樣子
+        editor.SwapMergeOrder();
+        Assert.Equal([id, other.Id!.Value], editor.Parts.Select(p => p.Id));
+        Assert.Equal([(0.0, 2.0), (20.0, 30.0), (55.0, 59.0)], editor.Deleted);
+        Assert.Equal([(id, 2.0, 20.0), (id, 30.0, 55.0), (other.Id!.Value, 0.0, 30.0)], editor.Plan.Pieces.Select(p => (p.MeetingId, p.Start, p.End)));
         Assert.Equal(("合併後 01:13", "（這場 00:43＋「前一場」00:30）"), editor.Summary);
+        Assert.Equal("包裝會議・原本 00:59（合併「前一場」00:30）", editor.Subtitle);
+        editor.SwapMergeOrder();
+        Assert.Equal([(30.0, 32.0), (50.0, 60.0), (85.0, 89.0)], editor.Deleted);
+        Assert.Equal([(other.Id!.Value, 0.0, 30.0), (id, 2.0, 20.0), (id, 30.0, 55.0)], editor.Plan.Pieces.Select(p => (p.MeetingId, p.Start, p.End)));
+        // 把手裁進兩場：外面的部分變成那場的刪掉的段落，把手回到兩端；播放頭留在同一場的同一個時間
+        editor.SetStart(10);
+        editor.SetEnd(80);
+        editor.Seek(40);
+        editor.SwapMergeOrder();
+        Assert.Equal((89.0, 0.0, 89.0, 10.0), (editor.Total, editor.Start, editor.End, editor.Playhead));
+        Assert.Equal([(0.0, 2.0), (20.0, 30.0), (50.0, 69.0)], editor.Deleted);
+        Assert.Equal([(id, 2.0, 20.0), (id, 30.0, 50.0), (other.Id!.Value, 10.0, 30.0)], editor.Plan.Pieces.Select(p => (p.MeetingId, p.Start, p.End)));
+        editor.SwapMergeOrder();
+        Assert.Equal([(0.0, 10.0), (30.0, 32.0), (50.0, 60.0), (80.0, 89.0)], editor.Deleted);
+        Assert.Equal(40.0, editor.Playhead);
         editor.Unmerge();
-        Assert.Equal((59.0, 2.0, 55.0), (editor.Total, editor.Start, editor.End));
+        Assert.Equal((59.0, 2.0, 50.0), (editor.Total, editor.Start, editor.End));
         Assert.Equal([(20.0, 30.0)], editor.Deleted);
     }
 

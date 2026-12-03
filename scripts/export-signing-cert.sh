@@ -6,6 +6,7 @@
 #   scripts/export-signing-cert.sh --devid [--to-github <owner/repo>]
 #       Developer ID 的憑證（SHIYIN_DEVID_P12、SHIYIN_DEVID_P12_PASSWORD）；--to-github 時連公證用的金鑰一起設
 #       （SHIYIN_NOTARY_KEY、SHIYIN_NOTARY_KEY_ID、SHIYIN_NOTARY_ISSUER，讀 ShiyinSigning 裡的 AuthKey_*.p8 和 notary.env）
+#       和 iCloud 用的描述檔（SHIYIN_DEVID_PROFILE，ShiyinSigning 裡的 Shiyin_Mac_Developer_ID.provisionprofile，design §124.5）
 # 簽章的鑰匙圈裡有兩個身分（自簽、Developer ID），一次只匯出要的那一個。
 # 注意：私鑰會離開這台電腦。只設在自己的 repo，不要放進任何檔案或 commit。
 # 匯出私鑰時 macOS 會跳出視窗，要輸入簽章鑰匙圈「shiyin-signing」的密碼（在 ShiyinSigning/password，用 pbcopy < 那個檔 複製來貼）：
@@ -68,6 +69,12 @@ if [ "${1:-}" = "--to-github" ]; then
     printf '%s' "$SHIYIN_NOTARY_KEY_ID" | gh secret set SHIYIN_NOTARY_KEY_ID --repo "$REPO"
     printf '%s' "$SHIYIN_NOTARY_ISSUER" | gh secret set SHIYIN_NOTARY_ISSUER --repo "$REPO"
     SET="${SET}、SHIYIN_NOTARY_KEY、SHIYIN_NOTARY_KEY_ID、SHIYIN_NOTARY_ISSUER"
+    # iCloud 同步要的描述檔（design §124.5）：沒有的話 CI 出的 Developer ID 版不能用 iCloud
+    PROFILE="$DIR/Shiyin_Mac_Developer_ID.provisionprofile"
+    if [ -f "$PROFILE" ]; then
+      base64 -i "$PROFILE" | gh secret set SHIYIN_DEVID_PROFILE --repo "$REPO"
+      SET="${SET}、SHIYIN_DEVID_PROFILE"
+    fi
   fi
   rm -rf "$WORK"
   echo "已設定 ${REPO} 的 ${SET}"
