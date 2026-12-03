@@ -81,9 +81,13 @@ enum Keychain {
         }
         // Developer ID 版：新的沒有就讀舊的（macOS 會問一次），讀到就搬進新的、試著刪舊的，之後不再讀舊的
         guard usesNewService, !isRetired(account), let key = try copy(legacyService, account) else { return nil }
-        if add(newService, account, key) == errSecSuccess {
+        let status = add(newService, account, key)
+        if status == errSecSuccess {
             retire(account)
             remove(legacyService, account)
+        } else {
+            // 搬不進去：這次照樣用讀到的，下次打開再搬（帳號名稱、狀態碼，不含 key）
+            log.error("keychain move to new service failed: \(account, privacy: .public) \(Int(status))")
         }
         cache.withLock { $0[account] = key }
         return key

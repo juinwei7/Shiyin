@@ -19,8 +19,11 @@ enum APIRequest {
 
     /// 送出請求，不檢查 HTTP 狀態（OpenAI 相容 API 要看錯誤內容決定要不要退回 JSON 模式）。
     /// 網路暫時出錯時自動重試一次（design §21.14、R20.5）；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久（R150、design §125.3）。
-    /// 取消（Task 被取消）時丟出 CancellationError。session：企業伺服器用不跟著轉址的那一個（design §36.2、D126）
-    static func fetch(_ request: URLRequest, provider: String, session: URLSession = .shared) async throws -> Response {
+    /// 取消（Task 被取消）時丟出 CancellationError。session：企業伺服器用不跟著轉址的那一個（design §36.2、D126）。
+    /// busyRetries：伺服器忙最多重試幾次；公司的伺服器、拾音雲端只重試一次（它們自己會重試上游的模型，app 再多送會重跑長的整理、多扣用量）
+    static func fetch(_ request: URLRequest, provider: String, session: URLSession = .shared,
+                      busyRetries maxBusyRetries: Int? = nil) async throws -> Response {
+        let busyLimit = min(maxBusyRetries ?? retryDelays.count, retryDelays.count)
         var networkRetried = false
         var busyRetries = 0
         while true {
@@ -38,8 +41,8 @@ enum APIRequest {
             }
             let http = response as? HTTPURLResponse
             let result = parse(data, status: http?.statusCode ?? 0)
-            // 429 是帳戶沒有額度時，等多久都不會好，不重試
-            if busyRetries < retryDelays.count, retryableStatuses.contains(result.status), !isNoCredit(result) {
+            // 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
+            if busyRetries < busyLimit, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
                 // 伺服器說要等更久時照它的（最多 60 秒）
                 let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
                 let wait = max(retryDelays[busyRetries], asked)
@@ -67,6 +70,11 @@ enum APIRequest {
         let errorObject = (object["error"] ?? (parsed as? [[String: Any]])?.first?["error"]) as? [String: Any]
         let message = (errorObject?["message"] as? String) ?? String(decoding: data.prefix(300), as: UTF8.self)
         return Response(status: status, object: object, message: message)
+    }
+
+    /// 公司的伺服器、拾音雲端自己的錯誤（design §36.2 的 `{"error": {"kind", …}}`）：只看有沒有，不做 serverError 的處理
+    private static func hasServerKind(_ response: Response) -> Bool {
+        (response.object["error"] as? [String: Any])?["kind"] is String
     }
 
     private static func isNoCredit(_ response: Response) -> Bool {

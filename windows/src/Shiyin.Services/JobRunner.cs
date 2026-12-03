@@ -758,7 +758,7 @@ public sealed class JobRunner
         state.Provider = provider;
         state.Stage = L.T("產生精簡版");
         var language = meeting.MeetingLanguage;
-        var context = new TranscriptCleanup.Context(language, segments.Select(s => s.Text).ToList());
+        var context = new TranscriptCleanup.Context(language, segments.Select(s => s.Text).ToList(), settings.SimplifiedChinese(language));
         var changed = new Dictionary<int, string>();
         for (var start = 0; start < segments.Count; start += TranscriptCleanup.ChunkSize)
         {

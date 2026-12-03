@@ -125,7 +125,7 @@ struct OpenAICompatibleAPI: LLMBackend {
         if let extraHeaders { for (name, value) in await extraHeaders() { request.setValue(value, forHTTPHeaderField: name) } }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return try await APIRequest.fetch(request, provider: provider, session: session)
+        return try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil)
     }
 
     private func currentKey() async throws -> String? {

@@ -10,6 +10,8 @@ enum TranscriptCleanup {
     struct Context {
         var language: MeetingLanguage
         var segments: [String]
+        /// 這場存的是簡體（R71 的「中文的字」選簡體）：比較時不分繁簡
+        var simplified = false
     }
 
     /// 精簡只能刪字、補標點：結果裡不是從原文來的字最多幾個（design §70）。0：一個字都不能加，多一個「不」意思就反了；
@@ -106,15 +108,18 @@ enum TranscriptCleanup {
     }
 
     /// 丟掉不能用的句子：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多、加了原文沒有的字（模型在補字、改寫、翻譯，
-    /// 那一句照原文）。模型的輸出管不住，不合格就不用，不去猜它做了什麼再修；只有我們自己放在行首的編號被照抄時先拿掉
+    /// 那一句照原文）。模型的輸出管不住，不合格就不用，不去猜它做了什麼再修；只有我們自己放在行首的編號被照抄時先拿掉。
+    /// 簡體的會議（context.simplified）比較時不分繁簡（R71）：存的是簡體、提示詞是繁體，模型常照繁體寫回來，只差字形不算改字
+    /// （存的時候照設定轉）。繁體的會議照字比：「週」改成「周」也是改字
     static func validate(_ raw: [Line], context: Context, range: Range<Int>) -> [Line] {
         var seen = Set<Int>()
         return raw.compactMap { item in
             guard range.contains(item.segment), seen.insert(item.segment).inserted else { return nil }
             let original = context.segments[item.segment]
             let text = stripEcho(item.text.trimmingCharacters(in: .whitespacesAndNewlines), speaker: nil, original: original)
-            guard text != original, text.count <= original.count + max(10, original.count / 5),
-                  addedCount(text, original: original) <= maxAdded else { return nil }
+            let (a, b) = context.simplified ? (ChineseScript.toSimplified(text), ChineseScript.toSimplified(original)) : (text, original)
+            guard a != b, text.count <= original.count + max(10, original.count / 5),
+                  addedCount(a, original: b) <= maxAdded else { return nil }
             return Line(segment: item.segment, text: text)
         }
     }
@@ -174,11 +179,18 @@ enum TranscriptCleanup {
     static func stripEchoes(_ lines: [Int64: String], segments: [Segment], names: [Int: String], language: MeetingLanguage) -> [Int64: String] {
         guard !lines.isEmpty else { return lines }
         var result = lines
+        // 每個說話者的兩種寫法只算一次（一場會議只有幾個人，段落可能有幾千句）
+        var spellings: [Int: (String, String)] = [:]
         for segment in segments {
             guard let id = segment.id, let text = lines[id], !text.isEmpty, let idx = segment.speaker else { continue }
-            let name = names[idx] ?? language.defaultSpeaker(idx)
+            let (name, simplified) = spellings[idx] ?? {
+                let name = names[idx] ?? language.defaultSpeaker(idx)
+                let pair = (name, ChineseScript.toSimplified(name))
+                spellings[idx] = pair
+                return pair
+            }()
             var cleaned = stripEcho(text, speaker: name, original: segment.text)
-            if cleaned == text { cleaned = stripEcho(text, speaker: ChineseScript.toSimplified(name), original: segment.text) }
+            if cleaned == text { cleaned = stripEcho(text, speaker: simplified, original: segment.text) }
             if cleaned != text { result[id] = cleaned }
         }
         return result

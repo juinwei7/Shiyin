@@ -15,7 +15,8 @@ public static class TranscriptCleanup
     public const int ChunkSize = 120;
 
     /// <summary>只送每一句的文字，不送說話者的名字（GitHub #42，同 Mac）：模型看不到名字就不會把名字寫回來</summary>
-    public sealed record Context(MeetingLanguage Language, IReadOnlyList<string> Segments);
+    /// <summary>Simplified：這場存的是簡體（R71 的「中文的字」選簡體），比較時不分繁簡</summary>
+    public sealed record Context(MeetingLanguage Language, IReadOnlyList<string> Segments, bool Simplified = false);
 
     /// <summary>精簡只能刪字、補標點：結果裡不是從原文來的字最多幾個（M§70）。0：一個字都不能加，多一個「不」意思就反了</summary>
     public const int MaxAdded = 0;
@@ -85,7 +86,9 @@ public static class TranscriptCleanup
     /// <summary>
     /// 丟掉不能用的句子（同 Mac）：編號不在這一批、同一句重複（留第一個）、跟原文一樣、比原文長太多（原文字數＋max(10, 20%)）、
     /// 加了原文沒有的字（超過 MaxAdded：模型在補字、改寫、翻譯，那一句照原文）。
-    /// 文字去頭尾空白；空字串（整句都是贅字）留著。字數照 Swift 的字形叢集
+    /// 文字去頭尾空白；空字串（整句都是贅字）留著。字數照 Swift 的字形叢集。
+    /// 簡體的會議（Context.Simplified）比較時不分繁簡（R71）：存的是簡體、提示詞是繁體，模型常照繁體寫回來，只差字形不算改字
+    /// （存的時候照設定轉）。繁體的會議照字比：「週」改成「周」也是改字
     /// </summary>
     public static List<Line> Validate(IEnumerable<Line> raw, Context context, int start, int end)
     {
@@ -98,7 +101,8 @@ public static class TranscriptCleanup
             // 我們自己放在行首的編號被照抄時先拿掉；其他的不去修，不合格就不用
             var text = StripEcho(SwiftText.Trim(item.Text), null, original);
             var count = SwiftText.Count(original);
-            if (text == original || SwiftText.Count(text) > count + Math.Max(10, count / 5) || AddedCount(text, original) > MaxAdded) continue;
+            var (a, b) = context.Simplified ? (ChineseScript.ToSimplified(text), ChineseScript.ToSimplified(original)) : (text, original);
+            if (a == b || SwiftText.Count(text) > count + Math.Max(10, count / 5) || AddedCount(a, b) > MaxAdded) continue;
             result.Add(new Line(item.Segment, text));
         }
         return result;

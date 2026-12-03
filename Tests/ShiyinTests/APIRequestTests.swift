@@ -85,6 +85,24 @@ final class APIRequestTests: ShiyinTestCase {
         XCTAssertEqual(StubProtocol.requests, 1)
     }
 
+    /// 公司的伺服器、拾音雲端（busyRetries: 1）：伺服器忙只重試一次，不重跑長的整理、不多扣用量
+    func testEnterpriseRetriesOnce() async throws {
+        StubProtocol.statuses = [503]
+        let response = try await APIRequest.fetch(URLRequest(url: URL(string: "https://api.example.com/v1/llm/chat/completions")!),
+                                                  provider: "Test", session: session, busyRetries: 1)
+        XCTAssertEqual(response.status, 503)
+        XCTAssertEqual(StubProtocol.requests, 2)
+    }
+
+    /// 伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆：不重試
+    func testServerKindIsNotRetried() async throws {
+        StubProtocol.statuses = [429]
+        StubProtocol.bodies[429] = #"{"error": {"kind": "quota_exceeded", "message": "這個月的雲端整理用完了"}}"#
+        let response = try await fetch()
+        XCTAssertEqual(response.status, 429)
+        XCTAssertEqual(StubProtocol.requests, 1)
+    }
+
     /// 400 這類不是伺服器忙的錯誤不重試
     func testClientErrorIsNotRetried() async throws {
         StubProtocol.statuses = [400]

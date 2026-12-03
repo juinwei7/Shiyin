@@ -35,6 +35,20 @@ final class TranscriptCleanupTests: ShiyinTestCase {
         XCTAssertEqual(lines, [.init(segment: 2, text: ""), .init(segment: 4, text: "下週三上線。")])
     }
 
+    /// 簡體的會議（存的是簡體）模型照繁體寫回來：只差字形不算加字，精簡過的那句留著；真的加了字照樣不用（R71、design §70）。
+    /// 繁體的會議照字比（testValidateRejectsAddedText 的「週」改「周」）
+    func testValidateIgnoresScriptDifference() {
+        let context = TranscriptCleanup.Context(language: .zh, segments: ["嗯，我们讨论一下这个问题", "那个，预算大概一百万", "我们讨论一下这个问题"],
+                                                simplified: true)
+        let raw: [TranscriptCleanup.Line] = [
+            .init(segment: 0, text: "我們討論一下這個問題"),      // 去贅字、繁體：留
+            .init(segment: 1, text: "預算大概不到一百萬"),          // 加了「不到」：不用
+            .init(segment: 2, text: "我們討論一下這個問題"),      // 只換字形、沒精簡：不用
+        ]
+        let kept = TranscriptCleanup.validate(raw, context: context, range: 0..<3)
+        XCTAssertEqual(kept.map(\.segment), [0])
+    }
+
     func testStripEcho() {
         let strip = TranscriptCleanup.stripEcho
         XCTAssertEqual(strip("王小明：先看時程", "王小明", "嗯，先看時程"), "先看時程")

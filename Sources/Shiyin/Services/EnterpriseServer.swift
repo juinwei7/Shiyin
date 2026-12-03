@@ -625,10 +625,11 @@ final class EnterpriseServer {
         _ = try? await send(request)
     }
 
-    /// 只清掉存下來的值是企業伺服器的設定（啟動參數帶的值不算：曾經因此刪掉使用者自己選的整理工具）
+    /// 只清掉存下來的值是企業伺服器的設定（啟動參數帶的值不算：曾經因此刪掉使用者自己選的整理工具）。
+    /// 整理工具、轉錄引擎存在一般的設定，不是登入的那一份（DEBUG 的 SHIYIN_DEBUG_LOGIN_SUITE 只換登入的網址、帳號）
     private static func removeSaved(_ key: String, ifEqual value: String) {
-        let saved = Bundle.main.bundleIdentifier.flatMap { Self.loginDefaults.persistentDomain(forName: $0) } ?? [:]
-        if saved[key] as? String == value { Self.loginDefaults.removeObject(forKey: key) }
+        let saved = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        if saved[key] as? String == value { UserDefaults.standard.removeObject(forKey: key) }
     }
 
     private func forgetLogin() {

@@ -38,11 +38,13 @@ public static class ApiRequest
 
     /// <summary>不檢查 HTTP 狀態（OpenAI 相容 API 要看錯誤內容決定要不要退回 JSON 模式）。
     /// 網路暫時出錯時自動重試一次（R20.5）；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久（R150、M§125.3）。
-    /// 取消時馬上丟出 OperationCanceledException（等的時候也是）</summary>
-    public static async Task<Response> Fetch(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, CancellationToken cancel)
+    /// 取消時馬上丟出 OperationCanceledException（等的時候也是）。
+    /// maxBusyRetries：伺服器忙最多重試幾次；公司的伺服器、拾音雲端只重試一次（它們自己會重試上游的模型，app 再多送會重跑長的整理、多扣用量）</summary>
+    public static async Task<Response> Fetch(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, CancellationToken cancel, int? maxBusyRetries = null)
     {
         var networkRetried = false;
         var busyRetries = 0;
+        var busyLimit = Math.Min(maxBusyRetries ?? RetryDelays.Length, RetryDelays.Length);
         while (true)
         {
             HttpResponseMessage message;
@@ -71,8 +73,8 @@ public static class ApiRequest
             {
                 var data = await message.Content.ReadAsByteArrayAsync(cancel);
                 var result = Parse(data, (int)message.StatusCode);
-                // 429 是帳戶沒有額度時，等多久都不會好，不重試
-                if (busyRetries < RetryDelays.Length && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result))
+                // 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
+                if (busyRetries < busyLimit && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result) && !HasServerKind(result))
                 {
                     // 伺服器說要等更久時照它的（最多 MaxRetryAfterSeconds）
                     var header = message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
@@ -88,6 +90,9 @@ public static class ApiRequest
             }
         }
     }
+
+    /// <summary>公司的伺服器、拾音雲端自己的錯誤（M§36.2 的 {"error": {"kind", …}}）：只看有沒有</summary>
+    static bool HasServerKind(Response response) => (response.Object["error"] as JsonObject)?["kind"] is JsonValue kind && kind.TryGetValue<string>(out _);
 
     /// <summary>網路暫時出錯（逾時、斷線、連不到主機、DNS）才重試</summary>
     static bool IsRetryable(Exception e) => e switch

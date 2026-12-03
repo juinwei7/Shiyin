@@ -343,6 +343,25 @@ public sealed class LLMTests : IDisposable
         Assert.Equal(LLMErrorKind.Limited, error!.Kind);
     }
 
+    /// <summary>公司的伺服器、拾音雲端只重試一次（不重跑長的整理、不多扣用量）；伺服器自己的錯誤（有 kind）不重試（M§125.3）</summary>
+    [Fact]
+    public async Task EnterpriseBusyRetriesOnceAndServerKindIsNotRetried()
+    {
+        var handler = new ScriptedHandler(Busy(503, 1), Busy(503, 2), (200, "{}"));
+        using var client = new HttpClient(handler);
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        try
+        {
+            var response = await ApiRequest.Fetch(client, () => new HttpRequestMessage(HttpMethod.Post, "http://api.test/api/v1/llm/chat/completions"),
+                "公司的伺服器", CancellationToken.None, maxBusyRetries: 1);
+            Assert.Equal(503, response.Status);
+            Assert.Equal(2, handler.Requests);
+        }
+        finally { ApiRequest.RetryDelays = DefaultRetryDelays; }
+        var (_, _, requests) = await FetchWith((429, """{"error":{"kind":"quota_exceeded","message":"這個月的雲端整理用完了"}}"""), (200, "{}"));
+        Assert.Equal(1, requests);
+    }
+
     /// <summary>等下一次重試的時候取消：馬上停，不等完（R150.4）</summary>
     [Fact]
     public async Task CancelDuringRetryWaitStopsQuickly()
