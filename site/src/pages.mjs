@@ -162,7 +162,7 @@ function footer(lang, { windows, href, others }) {
 <div class="foot">
   <div class="foot-brand"><a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="22" height="22">${c.appName}</a><p>${c.footer.tagline}</p></div>
   ${col(f.product, [a(`${ROUTES.home(lang)}#how`, c.nav.features), a(`${ROUTES.home(lang)}#download`, f.download), windows && a(ROUTES.windows(lang), f.windows), a(ROUTES.enterprise(lang), enterprise[lang].navLabel), a(ROUTES.pricing(lang), pricing[lang].navLabel), a(ROUTES.changelog(lang), c.nav.changelog)])}
-  ${col(f.resources, [guidesLangs().includes(lang) && a(ROUTES.guides(lang), c.guides.nav), guidesLangs().includes(lang) && a(`${ROUTES.guides(lang)}#articles`, f.articles), a(GITHUB, 'GitHub'), a(`${GITHUB}/issues`, f.issues)])}
+  ${col(f.resources, [guidesLangs().includes(lang) && a(ROUTES.guides(lang), c.guides.nav), guidesLangs().includes(lang) && a(`${ROUTES.guides(lang)}#articles`, f.articles), a(GITHUB, 'GitHub'), a('/discord', 'Discord'), a(`${GITHUB}/issues`, f.issues)])}
   ${col(f.about, [a(ROUTES.privacy(lang), legal[lang].nav.privacy), a(ROUTES.terms(lang), legal[lang].nav.terms), a(ROUTES.refund(lang), legal[lang].nav.refund), a(ROUTES.cookies(lang), legal[lang].nav.cookies), a(`${GITHUB}/blob/main/LICENSE`, f.license), a(`mailto:${CONTACT}`, f.contact), a(AUTHOR_SITE, 'Wei Builds')])}
   ${col(f.language, [`<span aria-current="true">${c.label}</span>`, ...others.map((l) => a(href(l), content[l].label, ` lang="${content[l].lang}" hreflang="${content[l].lang}"`))])}
 </div>

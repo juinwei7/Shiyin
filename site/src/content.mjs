@@ -4,6 +4,8 @@
 export const GITHUB = 'https://github.com/juinwei7/Shiyin';
 // 公司導入企業伺服器的洽詢（website.md §17）：Cloudflare Email Routing 轉到作者的信箱
 export const CONTACT = 'shiyin@weibuilds.com';
+// Discord 社群的邀請連結（永久）；網站上一律連 /discord（_redirects 轉過去），換邀請碼只改這裡
+export const DISCORD = 'https://discord.gg/bnZBUzWsEn';
 const AMI = 'https://groups.inf.ed.ac.uk/ami/corpus/';
 
 export const content = {
