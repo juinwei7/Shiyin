@@ -197,6 +197,22 @@ final class CloudKitRecordsTests: ShiyinTestCase {
         store.full = true
         guard case .full = try await remote.put("m4", base: 0, meta: [:], content: try file("x"), audio: .none) else { return XCTFail("應該是滿了") }
     }
+
+    /// token 太舊、CloudKit 從頭給（changeTokenExpired）：之前記的每場大小要清掉，中間整個刪掉的不能還算在用量裡
+    func testExpiredTokenResetsUsage() async throws {
+        let store = FakeCloudKitStore(directory: temp)
+        let remote = device(store)
+        _ = try await remote.put("m1", base: 0, meta: [:], content: try file("12345"), audio: .none)
+        _ = try await remote.put("m2", base: 0, meta: [:], content: try file("12"), audio: .none)
+        let first = try await remote.changes(since: "0")
+        let before = await remote.usage()
+        XCTAssertEqual(before?.count, 2)
+        try await store.delete(["m2"])   // 別台整個刪掉（沒有墓碑，增量拿不到）
+        store.expireTokens = true
+        _ = try await remote.changes(since: first.next)
+        let after = await remote.usage()
+        XCTAssertEqual(after?.count, 1)
+    }
 }
 
 /// 記憶體裡的 CloudKit：存的時候 asset 複製一份（同上傳），用 revision 模擬 ifServerRecordUnchanged，變更用流水號當 token
@@ -207,6 +223,8 @@ final class FakeCloudKitStore: CloudKitStore, @unchecked Sendable {
     private var counter = 0
     private let zoneID = CKRecordZone.ID(zoneName: "Test")
     var full = false
+    /// 模擬 token 太舊（changeTokenExpired）：給了 token 也從頭拿
+    var expireTokens = false
     /// 存之前（模擬別台剛好先存）
     var beforeSave: (() async -> Void)?
 
@@ -247,10 +265,11 @@ final class FakeCloudKitStore: CloudKitStore, @unchecked Sendable {
         for name in names { records[name] = nil; sequence[name] = nil }
     }
 
-    func changes(since token: Data?, keys: [String]?) async throws -> (records: [CKRecord], token: Data?, more: Bool) {
-        let after = token.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
+    func changes(since token: Data?, keys: [String]?) async throws -> (records: [CKRecord], token: Data?, more: Bool, fromStart: Bool) {
+        let fromStart = token == nil || expireTokens
+        let after = fromStart ? 0 : token.flatMap { Int(String(decoding: $0, as: UTF8.self)) } ?? 0
         let changed = sequence.filter { $0.value > after }.sorted { $0.value < $1.value }.compactMap { records[$0.key]?.copy() as? CKRecord }
-        return (changed, Data(String(counter).utf8), false)
+        return (changed, Data(String(counter).utf8), false, fromStart)
     }
 
     private func store(_ record: CKRecord) {

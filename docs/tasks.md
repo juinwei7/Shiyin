@@ -56,16 +56,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] AC4 伺服器（伺服器專案）：拾音雲端做完、部署到 staging（公告 API、後台發公告、push/devices、APNs 排程送，2026-12-02）；公司的伺服器做完在伺服器專案的 announcements 分支（SR46），合進它的 main 之後用 Mac、Windows 接本機的公司伺服器走一次（伺服器專案的 C47）。
 - [~] AC5 Apple 推播的設定：App ID 的推播（Xcode 自動加上）、APNs 金鑰（Key ID 7QUYXG8GZ9，Sandbox & Production、Team Scoped）2026-12-02 建好、放進雲端 staging 的 `.env`（`APNS_KEY_ID`、`APNS_PRIVATE_KEY`），真機收到 staging 發的推播。剩正式的雲端主機建好時，`.env` 也放同一把（.p8 使用者備份在 NAS）。
 
-## iCloud 同步（R147、design §124）
-
-- [ ] **IC5 5.6.0 發版前 code review 找到的（只有 iCloud 打開才會遇到；自簽版藏起來，這版的使用者碰不到）**：
-  - `CloudRecords.swift` 推（約 544 行）、拉（約 375 行）：CloudKit 的暫時錯誤（沒網路、服務暫停、太頻繁、zone 忙）沒有讓整輪停下，算成那一場的錯，3 次後那場跳過到重開 app；離線幾分鐘就會有一堆會議不再同步。
-  - `downloadAudio`（約 632 行）只接 `RecordsRemoteNotReady`：一場的錄音解不開（`RecordCrypto.BadFile`）或 CloudKit 錯誤會讓整輪下載中斷，後面的錄音都下不來，也沒有像推、拉那樣的失敗次數和跳過。
-  - `static exclude`（約 228 行）：iCloud、雲端紀錄都開時一邊一邊刪，iCloud 刪了、伺服器那邊丟錯就沒走到 `excludeFromCloud`，下一輪又用新的 id 推回 iCloud。
-  - `CloudKitStore.swift`（約 135 行）`changeTokenExpired` 從頭拿時沒清 `cache.sizes`：設定裡 iCloud 的用量、空間滿時的數字偏大。
-  - 驗證：各補單元測試（假的 CloudKit 錯誤）；`SHIYIN_ICLOUD=1` 的 DEBUG 斷網幾分鐘再接上，會議照常同步、側欄沒有一直列著跳過的
-
-
 ## 從使用統計看到的三項改進（R148～R150，design §125、design-windows §11.74）
 
 - [~] **ST2 更新的統計：發布後看數字**（§125.2）：正式的 D1 已經加了五欄、worker 已部署（2026-12-03，version 87658c45）；要等有 R149 的版本發布

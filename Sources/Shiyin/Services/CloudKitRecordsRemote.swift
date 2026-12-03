@@ -127,7 +127,8 @@ struct CloudKitRecordsRemote: RecordsRemote {
     func changes(since cursor: String) async throws -> (records: [RemoteRecord], next: String, more: Bool) {
         let token = cursor == "0" ? nil : Data(base64Encoded: cursor)
         let page = try await store.changes(since: token, keys: Self.listKeys)
-        if token == nil { cache.sizes = [:] }
+        // 從頭拿的（包括 token 太舊、CloudKit 要從頭來的）：之前記的每場大小清掉，不然中間刪掉的還算在用量裡
+        if page.fromStart { cache.sizes = [:] }
         var records: [RemoteRecord] = []
         for record in page.records where record.recordType == Self.meetingType {
             let id = record.recordID.recordName
@@ -140,7 +141,7 @@ struct CloudKitRecordsRemote: RecordsRemote {
             if let sha = record["audioSha"] as? String { value["audio"] = ["sha256": sha] }
             if let remote = RemoteRecord(value) { records.append(remote) }
         }
-        if token == nil, !page.more { cache.complete = true }
+        if page.fromStart, !page.more { cache.complete = true }
         return (records, page.token?.base64EncodedString() ?? cursor, page.more)
     }
 

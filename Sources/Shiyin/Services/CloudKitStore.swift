@@ -12,8 +12,8 @@ protocol CloudKitStore: Sendable {
     /// 改過的欄位直接蓋掉，不看別台（整個清掉的墓碑）
     func overwrite(_ records: [CKRecord]) async throws
     func delete(_ names: [String]) async throws
-    /// token 之後改過的 record（nil 從頭）、新的 token、還有沒有下一批
-    func changes(since token: Data?, keys: [String]?) async throws -> (records: [CKRecord], token: Data?, more: Bool)
+    /// token 之後改過的 record（nil 從頭）、新的 token、還有沒有下一批、這一批是不是從頭拿的（token 太舊時 CloudKit 會從頭來）
+    func changes(since token: Data?, keys: [String]?) async throws -> (records: [CKRecord], token: Data?, more: Bool, fromStart: Bool)
     func newRecord(type: String, name: String) -> CKRecord
 }
 
@@ -102,17 +102,18 @@ struct CloudKitDatabaseStore: CloudKitStore {
         }
     }
 
-    func changes(since token: Data?, keys: [String]?) async throws -> (records: [CKRecord], token: Data?, more: Bool) {
+    /// fromStart：這一頁是從頭拿的（沒給 token，或 token 太舊、CloudKit 要從頭來）：呼叫的人照從頭處理（例如清掉記的每場大小）
+    func changes(since token: Data?, keys: [String]?) async throws -> (records: [CKRecord], token: Data?, more: Bool, fromStart: Bool) {
         let serverToken = token.flatMap { try? NSKeyedUnarchiver.unarchivedObject(ofClass: CKServerChangeToken.self, from: $0) }
         do {
             let reply = try await database.recordZoneChanges(inZoneWith: zoneID, since: serverToken, desiredKeys: keys, resultsLimit: 200)
             let records = reply.modificationResultsByID.values.compactMap { try? $0.get().record }
             let next = try NSKeyedArchiver.archivedData(withRootObject: reply.changeToken, requiringSecureCoding: true)
-            return (records, next, reply.moreComing)
+            return (records, next, reply.moreComing, serverToken == nil)
         } catch let error as CKError where error.code == .changeTokenExpired && serverToken != nil {
             return try await changes(since: nil, keys: keys)   // 太久沒拉：從頭拿，套用時看版本略過
         } catch let error as CKError where error.code == .zoneNotFound {
-            return ([], token, false)   // 還沒有人用過（prepare 會建）
+            return ([], token, false, serverToken == nil)   // 還沒有人用過（prepare 會建）
         }
     }
 

@@ -297,6 +297,20 @@ extension AppDatabase {
         }
     }
 
+    /// 「不再同步這場」（design §117.5）：每一邊雲端上的那份排進刪除的佇列（cloud_deletes，各自那一輪刪、刪不成下一輪再來），
+    /// 這場停止同步、之後也不會自動放上去；同一個交易
+    func excludeFromCloudQueuingDeletes(_ id: Int64) throws {
+        try pool.write { db in
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO cloud_deletes (account, cloud_id, base_revision)
+                    SELECT account, cloud_id, revision FROM cloud_links
+                    WHERE meeting_id = ? AND excluded = 0 AND cloud_id IS NOT NULL AND revision IS NOT NULL
+                """, arguments: [id])
+            try db.execute(sql: "UPDATE meetings SET cloud_excluded = 1 WHERE id = ?", arguments: [id])
+            try db.execute(sql: "DELETE FROM cloud_links WHERE meeting_id = ?", arguments: [id])
+        }
+    }
+
     /// 這個帳號的雲端整個清掉了：這場只停這一邊（別的帳號照常），之後也不會自動存上去這一邊
     func excludeFromCloud(_ id: Int64, account: String) throws {
         try pool.write { db in

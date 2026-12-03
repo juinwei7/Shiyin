@@ -4316,6 +4316,8 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 開關、這個帳號每場的同步狀態、場數記在記憶體（`refreshCounts()` 讀一次，跟原本一樣就不加 `tick`）：畫面重算時 `enabled`、`status(id)` 不查資料庫（§118.3）；`changed()`（每次 `reload()`）重讀一次。
 - `changed()` 等 30 秒後另外開一個 Task 跑同步：套用別台的變更時 `reload()` 又會叫 `changed()`，只能取消等待，不能中斷正在跑的這一輪。
 - 失敗：網路錯誤、5xx 等下一輪（最多每 5 分鐘一次）；拉下來的某一筆本身有問題（封包打不開、寫不進資料庫）三次之後跳過、cursor 照樣前進，其他的照樣同步，側欄寫「N 場沒辦法同步　重試」（重試時下載的從頭拉）；上傳中斷（斷網、關掉 app）時那場還是 `cloud_dirty = 1`，下一輪整場重新 `PUT`、從頭傳（不記沒傳完的 token；一小時約 29 MB，重傳比把 token、轉好的 AAC 留到下次簡單；伺服器 24 小時後清掉沒傳完的）；`too_large` 停止上傳、側欄寫空間滿了；401 照帳號的規則（重新登入）；某一場一直失敗（例如封包打不開）跳過、側欄列出來。
+  - 哪些錯誤讓整輪停下、不算哪一場的錯（`CloudRecords.stopsRound`，推、拉、下載錄音共用）：`EnterpriseServer.Failure`、`URLError`、取消，以及 iCloud 暫時的問題（CloudKit 的 `networkUnavailable`、`networkFailure`、`serviceUnavailable`、`requestRateLimited`、`zoneBusy`、`notAuthenticated`、`accountTemporarilyUnavailable`、`operationCancelled`）。其他（封包、錄音解不開、寫不進資料庫）才算那一場的，三次後跳過。原本 CloudKit 的暫時錯誤算成那一場的，離線幾分鐘就把會議都跳過到重開 app（5.6.0 發版前的 code review）。
+  - 下載錄音一場一場處理：那一場解不開、寫不進來三次後跳過（列在側欄，「重試」重來），其他場照樣下載；原本一場出錯整輪下載就停了。
 - log 只寫場數、位元組、HTTP 狀態，不寫標題、內容。
 
 ### 117.4 兩台都改了（D239）
@@ -4338,6 +4340,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 會議頁第二列（日期、長度旁邊）：已同步的一個小雲朵圖示（灰色，滑過寫「已存到雲端・<時間>」）；上傳中、等待中用不同的圖示和說明。
 - 刪除：永久刪除已同步的會議時，確認的說明多一句「其他裝置和網頁上也會刪掉」；移到垃圾桶不用確認（同步到其他台，可以還原）。
 - 會議的「⋯」和右鍵（三條路）：沒同步的會議多「存到雲端」；已同步的多「不再同步這場…」（雲端上刪掉，這台留著，確認）。
+  - 「不再同步這場」（Mac）：`excludeFromCloudQueuingDeletes` 在同一個交易裡把每一邊雲端上的那份排進 `cloud_deletes`、記 `cloud_excluded`、拿掉 `cloud_links`，接著每一邊跑一輪由 `pushDeletes` 刪；一邊連不上就下一輪再刪。原本是當場一邊一邊刪，iCloud 刪了、伺服器丟錯就沒記成不同步，下一輪又用新的 id 推回 iCloud（5.6.0 發版前的 code review）。Windows 只有雲端紀錄一邊，照舊當場刪。
 - 文字照 R136.9：公司的伺服器寫「存到 <公司名稱> 的伺服器」，拾音雲端寫「存到拾音雲端」。
 
 ### 117.5.1 拾音雲端的方案沒有空間（R144.10）
