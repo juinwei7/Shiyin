@@ -96,7 +96,8 @@ extension JobRunner {
         running[lane]?.provider = provider
         running[lane]?.stage = String(localized: "產生精簡版")
         let language = meeting.meetingLanguage
-        let context = TranscriptCleanup.Context(language: language, segments: segments.map(\.text))
+        let context = TranscriptCleanup.Context(language: language, segments: segments.map(\.text),
+                                                simplified: AppSettings.simplifiedChinese(for: language))
         let changed = try await callLLM(lane, use: LLMUse(meeting: job.meetingId, purpose: "cleanup")) { onStart in
             try await TranscriptCleanup.clean(context, provider: provider, model: AppSettings.model, onStart: onStart,
                                               onProgress: { [weak self] value in self?.setProgress(value, lane: lane) })

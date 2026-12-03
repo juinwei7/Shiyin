@@ -58,6 +58,13 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## iCloud 同步（R147、design §124）
 
+- [ ] **IC5 5.6.0 發版前 code review 找到的（只有 iCloud 打開才會遇到；自簽版藏起來，這版的使用者碰不到）**：
+  - `CloudRecords.swift` 推（約 544 行）、拉（約 375 行）：CloudKit 的暫時錯誤（沒網路、服務暫停、太頻繁、zone 忙）沒有讓整輪停下，算成那一場的錯，3 次後那場跳過到重開 app；離線幾分鐘就會有一堆會議不再同步。
+  - `downloadAudio`（約 632 行）只接 `RecordsRemoteNotReady`：一場的錄音解不開（`RecordCrypto.BadFile`）或 CloudKit 錯誤會讓整輪下載中斷，後面的錄音都下不來，也沒有像推、拉那樣的失敗次數和跳過。
+  - `static exclude`（約 228 行）：iCloud、雲端紀錄都開時一邊一邊刪，iCloud 刪了、伺服器那邊丟錯就沒走到 `excludeFromCloud`，下一輪又用新的 id 推回 iCloud。
+  - `CloudKitStore.swift`（約 135 行）`changeTokenExpired` 從頭拿時沒清 `cache.sizes`：設定裡 iCloud 的用量、空間滿時的數字偏大。
+  - 驗證：各補單元測試（假的 CloudKit 錯誤）；`SHIYIN_ICLOUD=1` 的 DEBUG 斷網幾分鐘再接上，會議照常同步、側欄沒有一直列著跳過的
+
 
 ## 從使用統計看到的三項改進（R148～R150，design §125、design-windows §11.74）
 

@@ -232,11 +232,16 @@ public sealed class MeetingDetail
         // 修正前產生的精簡版可能帶著模型照抄的行首（說話者的名字，GitHub #42）：讀出來時拿掉。中文會議存的時候可能轉過簡體，兩種寫法都試
         var language = meeting.MeetingLanguage;
         var names = speakers.ToDictionary(s => s.Idx, s => s.Name);
-        detail.CleanLines = TranscriptCleanup.StripEchoes(db.CleanLines(id), detail.Segments.Where(s => s.Id is not null && s.Speaker is not null).Select(s =>
+        // 每個說話者的兩種寫法只算一次（一場會議只有幾個人，段落可能有幾千句）
+        var spellings = new Dictionary<int, IReadOnlyList<string>>();
+        IReadOnlyList<string> SpellingsOf(int idx)
         {
-            var name = names.TryGetValue(s.Speaker!.Value, out var n) ? n : language.DefaultSpeaker(s.Speaker.Value);
-            return (s.Id!.Value, s.Text, (IReadOnlyList<string>)[name, Shiyin.Text.ChineseScript.ToSimplified(name)]);
-        }));
+            if (spellings.TryGetValue(idx, out var known)) return known;
+            var name = names.TryGetValue(idx, out var n) ? n : language.DefaultSpeaker(idx);
+            return spellings[idx] = [name, Shiyin.Text.ChineseScript.ToSimplified(name)];
+        }
+        detail.CleanLines = TranscriptCleanup.StripEchoes(db.CleanLines(id), detail.Segments.Where(s => s.Id is not null && s.Speaker is not null)
+            .Select(s => (s.Id!.Value, s.Text, SpellingsOf(s.Speaker!.Value))));
         detail.CleanFailure = db.LastJob(id, JobKind.Clean) is { Status: JobStatus.Failed } failed ? failed.Error ?? "" : null;
         if (JobRunner.TranscribedUntil(db.LastTranscribePayload(id)) is double until && meeting.DurationSeconds is int duration && duration - until >= 60)
             detail.UntranscribedMinutes = (int)Math.Round((duration - until) / 60, MidpointRounding.AwayFromZero);

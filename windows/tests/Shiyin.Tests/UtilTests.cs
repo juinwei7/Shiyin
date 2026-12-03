@@ -438,6 +438,14 @@ public class UtilTests
             Assert.Equal(expectedAdded[n].Long("segment"), validAdded[n].Segment);
             Assert.Equal(expectedAdded[n].Str("text"), validAdded[n].Text);
         }
+
+        // 簡體的會議（存的是簡體）模型照繁體寫回來：只差字形不算加字；真的加了字、只換字形沒精簡的照樣不用（R71，同 Mac 的 testValidateIgnoresScriptDifference）
+        var simplified = new TranscriptCleanup.Context(MeetingLanguage.Zh, ["嗯，我们讨论一下这个问题", "那个，预算大概一百万", "我们讨论一下这个问题"], Simplified: true);
+        var validScript = TranscriptCleanup.Validate([new(0, "我們討論一下這個問題"), new(1, "預算大概不到一百萬"), new(2, "我們討論一下這個問題")], simplified, 0, 3);
+        Assert.Equal([0], validScript.Select(l => l.Segment));
+        // 繁體的會議照字比：「週」改成「周」也是改字
+        var traditional = new TranscriptCleanup.Context(MeetingLanguage.Zh, ["那個，下週一再看"]);
+        Assert.Empty(TranscriptCleanup.Validate([new(0, "下周一再看")], traditional, 0, 1));
         // 「加了幾個字」的算法：每一組照 Mac 算出來的數字
         var pairs = Items("util/clean-added.json").ToList();
         Assert.Equal(14, pairs.Count);

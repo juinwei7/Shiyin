@@ -293,7 +293,7 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             if (Language is not null) r.Headers.AcceptLanguage.ParseAdd(Language);
             AddHeaders(r);
             return r;
-        }, provider, cancel);
+        }, provider, cancel, PlainServerErrors ? 1 : null);
     }
 
     void AddHeaders(HttpRequestMessage request)
