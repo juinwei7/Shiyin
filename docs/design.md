@@ -4190,6 +4190,8 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
   - `exists`：新的，或（還沒記成不再讀的）舊的有一個就算（只讀屬性，不會跳詢問）。
   - 項目的標籤照舊「拾音 API key（帳號）」。Windows 的認證管理員照舊（`com.weiwei.shiyin.apikey/<帳號>`）。
 - 驗證：自簽的 DEBUG 加 `-debugRealKeychain YES` 存一個測試用的帳號（`devidMigrationTest`，不碰使用者的 key；`shiyinctl keychainprobe <帳號> <輸出.json>` 只回新、舊位置有沒有、記成不再讀了沒、讀不讀得到，不含 key），換成 Developer ID 簽的 DEBUG 讀：跳一次詢問（使用者在電腦前按）、讀到、新的 service 有這一筆；再存一次不會出現「已經有舊的 key」；重開不再問。測完刪掉兩個測試項目。
+  - 2026-12-03 做過：自簽的複本（跟正式版同一張自簽憑證）存 `devidMigrationTest` → Developer ID 簽的 DEBUG 讀：跳一次詢問、按「永遠允許」後讀到，舊的刪掉、搬進新的、記成不再讀；重開讀新的不再問；再存一次成功（沒有「已經有舊的 key」）；刪掉後讀不到、也不會從舊的讀回來。
+  - Developer ID 版的 bundle id 一定是 `com.weiwei.shiyin`（designated requirement 寫死的），跟使用者的拾音共用設定：一定要加 `SHIYIN_DEBUG_LOGIN_SUITE=<名字>`，不然它會讀到使用者真的企業伺服器登入（`enterpriseServer`），搬一份進新的 service（2026-12-03 發生過：舊的那份刪不掉、使用者的拾音不受影響，但新的 service 多了一份登入，要刪掉）。測完照樣 diff 還原共用設定的 `keychainLegacyRetired`。
 
 ### 112.5 權限
 
