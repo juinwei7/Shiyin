@@ -436,14 +436,28 @@ async function accountPage() {
   if (flash) notice(flash);
 }
 
-// MARK: 退訂完成（信裡的一鍵退訂由 api 處理完轉到這裡，不用登入；連結不對時 api 加 #error=invalid，雲端 design §19.5）
+// MARK: 退訂（信裡的連結由 api 轉到這裡，u、t 在 # 後面；按了「不再收到」才 POST 關掉，郵件安全掃描自己打開連結不會退訂。
+// 不用登入；連結不對時 api 加 #error=invalid，雲端 design §19.5）
 
 function unsubscribedPage() {
   const t = T.unsubscribed;
-  const invalid = new URLSearchParams(location.hash.slice(1)).get('error') === 'invalid';
+  const hash = new URLSearchParams(location.hash.slice(1));
   const back = h('p', {}, h('a', { class: 'btn', href: page('/account/') }, t.account));
-  if (invalid) return render(head(T.titles.unsubscribed), card(null, h('p', { class: 'cloud-notice bad', role: 'alert' }, t.invalid), back));
-  render(head(t.h1, t.lead), card(null, h('p', {}, t.again), back));
+  const invalid = () => render(head(T.titles.unsubscribed), card(null, h('p', { class: 'cloud-notice bad', role: 'alert' }, t.invalid), back));
+  if (hash.get('error') === 'invalid') return invalid();
+  const user = hash.get('u'), token = hash.get('t');
+  if (!user || !token) return render(head(T.titles.unsubscribed), card(null, h('p', {}, t.manage), back));
+  const confirm = button(t.confirm, 'btn primary', (b) => act(b, async () => {
+    try {
+      await post(`/mail/unsubscribe?u=${encodeURIComponent(user)}&t=${encodeURIComponent(token)}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) return invalid();
+      throw error;
+    }
+    history.replaceState(null, '', location.pathname);   // 網址列不留 token
+    render(head(t.h1, t.lead), card(null, h('p', {}, t.again), back));
+  }));
+  render(head(t.confirmH1, t.confirmLead), card(null, h('div', { class: 'row' }, confirm)));
 }
 
 async function devicesPage() {
