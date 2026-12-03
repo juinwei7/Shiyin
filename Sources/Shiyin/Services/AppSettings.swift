@@ -5,6 +5,8 @@ enum AppSettings {
     static let providerKey = "llmProvider"
     /// 舊用戶的「帳號」彈窗跳過了（R136.4）
     static let accountPromptShownKey = "accountPromptShown"
+    /// 換成 Developer ID 簽章的提示看過了（design §112.5）
+    static let developerIDNoticeShownKey = "developerIDNoticeShown"
     static let accountPromptCloudKey = "accountPromptCloud"   // 跳舊用戶彈窗（或走完引導）時拾音雲端開放了沒（R136.8）
     static let autoSummarizeKey = "autoSummarize"
     static let compressAudioKey = "compressAudio"

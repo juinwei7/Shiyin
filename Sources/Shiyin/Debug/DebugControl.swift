@@ -119,6 +119,8 @@ enum DebugControl {
         case "retry": model.selection = id; model.retry()
         case "retranscribe": model.selection = id; model.retranscribe()
         case "resummarize": model.selection = id; model.resummarize()
+        case "devidnotice":   // devidnotice reset：清掉「換簽章的提示看過了」（design §112.5；配 -debugDeveloperIDNotice YES）
+            if args.count > 1, args[1] == "reset" { UserDefaults.standard.removeObject(forKey: AppSettings.developerIDNoticeShownKey) }
         case "cloudoffer":   // cloudoffer <會議 id> [信箱]：會議頁「用拾音雲端整理」的確認（design §125.1）；有信箱時這次登入用開發用的登入
             AccountSignIn.debugDevEmail = args.count > 2 ? args[2] : nil
             model.showTrash = false
@@ -1380,6 +1382,7 @@ enum DebugControl {
         case "keychainsim":   // keychainsim <account> denied|duplicate|-：模擬鑰匙圈回「拒絕」「已經有舊的」（design §22.1）
             Keychain.debugSimulated[args[1]] = args[2] == "-" ? nil : args[2]
             Keychain.debugForget(args[1])
+        case "keychainprobe": write(Keychain.debugProbe(args[1]), to: args[2])   // keychainprobe <account> <輸出.json>：新舊位置、讀不讀得到（不含 key，design §112.4）
         case "keychainreads": write(["reads": Keychain.debugReads], to: args[1])   // keychainreads <輸出.json>：查鑰匙圈的次數
         case "llmprovider":   // llmprovider <整理工具> [模型]：只放記憶體，不改共用的設定；給 - 改回設定
             AppSettings.debugProvider = args[1] == "-" ? nil : LLMProvider(rawValue: args[1])

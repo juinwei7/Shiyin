@@ -14,6 +14,7 @@ code { font-family: Menlo, monospace; font-size: 10.5pt; background: #EEF1EF; pa
 <p>把 DMG 裡的「拾音」拖到旁邊的 Applications（應用程式）資料夾。</p>
 
 <h2>2. 第一次打開</h2>
+<!-- unsigned:start -->
 <p>拾音沒有經過 Apple 公證，第一次打開時 macOS 會擋下來，顯示「未打開『拾音』」（Apple 無法驗證是否為惡意軟體）。請照下面的步驟放行（只要做一次）：</p>
 <ol>
 <li>先在「應用程式」裡雙擊拾音，看到警告後按「完成」（不要按「丟到垃圾桶」）。</li>
@@ -21,6 +22,10 @@ code { font-family: Menlo, monospace; font-size: 10.5pt; background: #EEF1EF; pa
 <li>會看到「已阻擋『拾音』以保護你的 Mac」，按旁邊的「強制打開」，再按一次「強制打開」並輸入密碼確認。</li>
 </ol>
 <p>熟悉終端機的話，也可以執行：<code>xattr -dr com.apple.quarantine /Applications/Shiyin.app</code></p>
+<!-- unsigned:end -->
+<!-- devid:start
+<p>拾音經過 Apple 公證。第一次打開時 macOS 會確認這是從網路下載的 app，按「打開」就好。</p>
+devid:end -->
 
 <h2>3. 首次使用引導</h2>
 <p>打開後會出現引導，依序：允許麥克風、下載轉錄模型（約 1.7 GB，只需要一次）、選擇整理會議紀錄的工具。</p>

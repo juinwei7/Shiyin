@@ -244,6 +244,15 @@
 - 圖：`site/public/images/gatekeeper-dialog`、`gatekeeper-settings`（AVIF＋PNG 備援），2026-11-18 在這台 Mac 用隔離過的拾音複本觸發、`screencapture -l` 截的（深色）；系統設定只裁「安全性」那塊（側欄有使用者的名字和 Apple 帳號）。
 - 英文、日文首頁只有步驟文字（畫面上的字是中文）：Done／Move to Trash、Open Anyway；完了／ゴミ箱に入れる、このまま開く。
 
+### 6.2 換成 Apple 認證的簽章之後（design §112.6、DV5）
+
+`SHIYIN_DEVELOPER_ID=1`（`site.yml` 帶 repo 變數 `vars.SHIYIN_DEVELOPER_ID`，同 release.yml 換簽章用的那一個）時，官網照 Developer ID 版寫；沒設照現在的寫法。官網在「打包」跑完後會重建，所以 DV5 設好變數、推 tag 之後跟著新版一起換。
+
+- 首頁下載區的步驟（中、英、日）剩兩步：① 打開 DMG，把拾音拖進「應用程式」；② 第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好（拾音經過 Apple 公證）。中文的真畫面示範（§6.1）不放。
+- 使用說明「開始使用」的安裝（中、英）同樣剩兩步。
+- 疑難排解的「第一次打開被擋下來」（中、英，錨點照舊 `blocked`）換成「更新時說『新版的簽章不符』」：比 5.5.3 舊的拾音不認得新的簽章，app 裡的更新會停在這句；到官網下載最新的 DMG，拖進「應用程式」取代一次就好，會議資料都會保留，之後的更新照常在 app 裡完成。
+- W3（§1）「沒有 Apple 開發者簽章，要先按完成…」那句在這時候不成立；換之後 §1、§6.1 一起改寫成現在的樣子（README 的安裝段落也是，DV5 一起改）。
+
 ## 7. 版本說明自動更新
 
 **只有一個來源：GitHub Release。** 發布時 tag 的說明文字會變成 Release 的內容，網站在建置時讀 GitHub Releases API 產生版本說明。

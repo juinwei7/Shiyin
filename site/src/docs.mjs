@@ -1,7 +1,7 @@
 // 指南做成的說明文件（docs/website.md §19）：主題和小頁的內容（中文、英文），和面板、搜尋索引、上一頁下一頁的產生。
 // 內容照 5.5.0 已經發布的功能寫；介面名稱照 app 的用詞（Resources/Localizable.xcstrings），app 改了這裡要跟著改。
 // 頁面的版面在 pages.mjs 的 guidesIndexPage、topicPage、docPage、guidePage；搜尋在 docs-search.ts。
-import { content } from './content.mjs';
+import { content, NOTARIZED } from './content.mjs';
 import { GUIDES } from './guides.mjs';
 
 // 功能、參考頁有中文、英文；日文先連到英文那一頁（§19）
@@ -102,7 +102,10 @@ export const DOCS = [
           ['磁碟空間', '轉錄模型約 1.7 GB（第一次使用時下載）；日文、韓文會議另外 574 MB，改用 Qwen3-ASR 或開廣東話會議另外約 2.5 GB；錄音轉錄完壓縮成 m4a，每小時約 10～30 MB'],
           ['網路', '第一次下載模型、整理會議紀錄、提問時需要；錄音、轉錄、說話者辨識都不需要'],
         ]) + `<p>Windows 版的需求寫在 <a href="../windows/">Windows 版</a>那一頁。</p>` },
-        { id: 'install', h2: '安裝', body: ol([
+        { id: 'install', h2: '安裝', body: ol(NOTARIZED ? [
+          '從官網下載 <code>Shiyin-&lt;版本&gt;.dmg</code>，打開後把「拾音」拖到旁邊的「應用程式」。',
+          '第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好。拾音經過 Apple 公證，不會被擋。',
+        ] : [
           '從官網下載 <code>Shiyin-&lt;版本&gt;.dmg</code>，打開後把「拾音」拖到旁邊的「應用程式」。',
           '拾音沒有經過 Apple 公證，第一次打開會被擋下來：先按「完成」（不要按「丟到垃圾桶」）。',
           '到「系統設定 → 隱私權與安全性」，往下捲到「安全性」，按「強制打開」，再按一次「強制打開」並輸入密碼或用 Touch ID。只要做一次。',
@@ -139,7 +142,10 @@ export const DOCS = [
           ['Disk space', 'About 1.7 GB for the transcription model (downloaded the first time); 574 MB more for Japanese and Korean meetings, about 2.5 GB more for Qwen3-ASR or Cantonese meetings. Recordings are compressed to m4a after transcription, about 10–30 MB an hour'],
           ['Internet', 'Needed to download the models the first time, write notes and ask questions. Recording, transcription and speaker identification work offline'],
         ]) + `<p>Requirements for the Windows version are on the <a href="../windows/">Windows</a> page.</p>` },
-        { id: 'install', h2: 'Install', body: ol([
+        { id: 'install', h2: 'Install', body: ol(NOTARIZED ? [
+          'Download <code>Shiyin-&lt;version&gt;.dmg</code> from the website, open it and drag Shiyin to Applications.',
+          'The first time you open it, macOS asks whether to open an app downloaded from the internet: click Open. Shiyin is notarized by Apple, so it isn’t blocked.',
+        ] : [
           'Download <code>Shiyin-&lt;version&gt;.dmg</code> from the website, open it and drag Shiyin to Applications.',
           'Shiyin isn’t notarized by Apple, so macOS blocks it the first time you open it. Click Done (not Move to Trash).',
           'Open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password or use Touch ID. You only do this once.',
@@ -858,7 +864,7 @@ export const DOCS = [
     updated: '2026-11-30',
     zh: {
       sections: [
-        { id: 'blocked', h2: '第一次打開被擋下來', body: `<p>拾音沒有經過 Apple 公證。先按「完成」（不要按「丟到垃圾桶」），到「系統設定 → 隱私權與安全性」，往下捲到「安全性」按「強制打開」，再按一次「強制打開」並輸入密碼。只要做一次，見<a href="../getting-started/#install">安裝</a>。</p>` },
+        NOTARIZED ? { id: 'blocked', h2: '更新時說「新版的簽章不符」', body: `<p>比 5.5.3 舊的拾音不認得 Apple 認證的新簽章，app 裡的更新會停在「新版的簽章跟目前的拾音不符」。到官網下載最新的 DMG，把拾音拖進「應用程式」取代舊的一次就好，會議資料都會保留；之後的更新照常在 app 裡完成。</p>` } : { id: 'blocked', h2: '第一次打開被擋下來', body: `<p>拾音沒有經過 Apple 公證。先按「完成」（不要按「丟到垃圾桶」），到「系統設定 → 隱私權與安全性」，往下捲到「安全性」按「強制打開」，再按一次「強制打開」並輸入密碼。只要做一次，見<a href="../getting-started/#install">安裝</a>。</p>` },
         { id: 'computer-audio', h2: '錄不到對方的聲音', body: ul([
           '錄音來源要選「麥克風＋電腦聲音（線上會議）」。',
           '錄不到電腦聲音時，錄音畫面會說明原因（例如沒有「錄製系統音訊」的權限）和怎麼修，照著打開權限就好。',
@@ -883,7 +889,7 @@ export const DOCS = [
     },
     en: {
       sections: [
-        { id: 'blocked', h2: 'macOS blocks the first launch', body: `<p>Shiyin isn’t notarized by Apple. Click Done (not Move to Trash), open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password. You only do this once; see <a href="../getting-started/#install">Install</a>.</p>` },
+        NOTARIZED ? { id: 'blocked', h2: 'An update says the new version’s signature doesn’t match', body: `<p>Versions of Shiyin older than 5.5.3 don’t recognize the new Apple-notarized signature, so the in-app update stops with “The new version’s signature doesn’t match this Shiyin”. Download the latest DMG from the website and drag Shiyin to Applications to replace the old one, just this once. Your meetings are kept, and later updates work in the app as usual.</p>` } : { id: 'blocked', h2: 'macOS blocks the first launch', body: `<p>Shiyin isn’t notarized by Apple. Click Done (not Move to Trash), open System Settings → Privacy &amp; Security, scroll down to Security and click Open Anyway, then Open Anyway again and enter your password. You only do this once; see <a href="../getting-started/#install">Install</a>.</p>` },
         { id: 'computer-audio', h2: 'The other side isn’t recorded', body: ul([
           'Set the source to “Microphone + computer audio (online meetings)”.',
           'If computer audio can’t be recorded, the recording screen explains why (for example, the System Audio Recording permission is missing) and how to fix it.',

@@ -48,9 +48,17 @@ fi
 ditto "$SCRATCH/app/Shiyin.app" "$STAGE/Shiyin.app"   # Finder 會依在地化設定顯示成「拾音」
 # 中英文共用一個 DMG：捷徑和磁碟名稱用不分語言的英文
 ln -s /Applications "$STAGE/Applications"
-# 安裝說明：HTML 用系統的文字排版轉成 PDF
-swift scripts/html-to-pdf.swift scripts/install-guide.html "$STAGE/安裝說明.pdf"
-swift scripts/html-to-pdf.swift scripts/install-guide.en.html "$STAGE/Install Guide.pdf"
+# 安裝說明：HTML 用系統的文字排版轉成 PDF；Developer ID 版拿掉「第一次打開被擋」那段（design §112.6）
+GUIDE_ZH=scripts/install-guide.html
+GUIDE_EN=scripts/install-guide.en.html
+if [ "${SHIYIN_DEVELOPER_ID:-}" = "1" ]; then
+  GUIDE_ZH="$SCRATCH/install-guide.devid.html"
+  GUIDE_EN="$SCRATCH/install-guide.devid.en.html"
+  python3 scripts/install-guide-variant.py scripts/install-guide.html "$GUIDE_ZH"
+  python3 scripts/install-guide-variant.py scripts/install-guide.en.html "$GUIDE_EN"
+fi
+swift scripts/html-to-pdf.swift "$GUIDE_ZH" "$STAGE/安裝說明.pdf"
+swift scripts/html-to-pdf.swift "$GUIDE_EN" "$STAGE/Install Guide.pdf"
 cp Resources/ThirdPartyLicenses.txt "$STAGE/Third-Party Licenses.txt"   # 第三方授權（design §12.1、R13.1）
 cp LICENSE "$STAGE/License.txt"   # 拾音自己的授權（AGPL-3.0，R13.4）
 

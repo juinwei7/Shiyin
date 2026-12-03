@@ -15763,6 +15763,23 @@
         }
       }
     },
+    "拾音改用 Apple 認證的簽章，macOS 會再問一次麥克風、錄製系統音訊等權限，按「允許」就好。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音改用 Apple 认证的签名，macOS 会再问一次麦克风、录制系统音频等权限，按“允许”就好。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin is now signed with an Apple-notarized signature, so macOS will ask again for the microphone, system audio recording and other permissions. Just click Allow."
+          }
+        }
+      }
+    },
     "拾音會在這台 Mac 上把會議錄下來，轉成逐字稿，再整理成會議紀錄。我現在唸這一段，是要讓拾音記住我的聲音。之後開會的時候，拾音聽到這個聲音，就會在逐字稿上標出我的名字。聲音特徵只存在這台電腦裡，不會上傳。下午三點，我們要討論下一季的計畫，請大家先看一下上週的數字。": {
       "extractionState": "manual",
       "localizations": {

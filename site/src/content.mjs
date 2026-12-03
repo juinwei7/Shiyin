@@ -7,6 +7,9 @@ export const CONTACT = 'shiyin@weibuilds.com';
 // Discord 社群的邀請連結（永久）；網站上一律連 /discord（_redirects 轉過去），換邀請碼只改這裡
 export const DISCORD = 'https://discord.gg/bnZBUzWsEn';
 const AMI = 'https://groups.inf.ed.ac.uk/ami/corpus/';
+// Mac 版換成 Apple 認證的簽章之後（website.md §6.2、design §112.6）：site.yml 帶 repo 變數 SHIYIN_DEVELOPER_ID，
+// 安裝步驟剩兩步、不放被擋的示範
+export const NOTARIZED = process.env.SHIYIN_DEVELOPER_ID === '1';
 
 export const content = {
   zh: {
@@ -139,13 +142,16 @@ export const content = {
       ],
       firstOpen: '第一次打開：',
       starAsk: '拾音是個人的開源專案。覺得好用的話，到 GitHub 點一顆星，能讓更多人看到它。',
-      steps: [
+      steps: NOTARIZED ? [
+        '打開 DMG，把拾音拖進「應用程式」。',
+        '第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好（拾音經過 Apple 公證）。',
+      ] : [
         '打開 DMG，把拾音拖進「應用程式」。',
         '第一次打開時 macOS 會擋下來（拾音沒有 Apple 開發者簽章）：按「完成」，不要按「丟到垃圾桶」。',
         '到「系統設定 → 隱私權與安全性」，往下捲到「安全性」，按「強制打開」，再按一次「強制打開」並輸入密碼。',
       ],
-      // 第一次打開被擋時的示範（真的 macOS 26 畫面，只有中文版：警告和系統設定的字是中文）
-      gatekeeper: {
+      // 第一次打開被擋時的示範（真的 macOS 26 畫面，只有中文版：警告和系統設定的字是中文）；換成 Apple 認證的簽章之後不放
+      gatekeeper: NOTARIZED ? undefined : {
         label: '第一次打開被擋的時候',
         alt1: 'macOS 的警告「未打開『拾音』」，下面有「完成」和「丟到垃圾桶」兩個按鈕',
         alt2: '系統設定的「隱私權與安全性」：已阻擋「拾音」以保護你的 Mac，旁邊有「強制打開」按鈕',
@@ -423,7 +429,10 @@ export const content = {
       ],
       firstOpen: 'Opening it the first time:',
       starAsk: 'Shiyin is a personal open-source project. If you find it useful, a star on GitHub helps more people find it.',
-      steps: [
+      steps: NOTARIZED ? [
+        'Open the DMG and drag Shiyin to Applications.',
+        'The first time you open it, macOS asks whether to open an app downloaded from the internet: click Open (Shiyin is notarized by Apple).',
+      ] : [
         'Open the DMG and drag Shiyin to Applications.',
         'macOS blocks Shiyin the first time you open it, because it isn’t notarized by Apple: click Done, not Move to Trash.',
         'Go to System Settings → Privacy & Security, scroll down to Security and click Open Anyway, then click Open Anyway again and enter your password.',
@@ -695,7 +704,10 @@ export const content = {
       ],
       firstOpen: '初めて開くとき：',
       starAsk: '拾音は個人のオープンソースプロジェクトです。役に立ったら GitHub でスターを付けてください。もっと多くの人に届きます。',
-      steps: [
+      steps: NOTARIZED ? [
+        'DMG を開き、拾音を「アプリケーション」フォルダにドラッグします。',
+        '初めて開くとき、インターネットからダウンロードしたアプリを開くか macOS に確認されるので、「開く」をクリックします（拾音は Apple の公証を受けています）。',
+      ] : [
         'DMG を開き、拾音を「アプリケーション」フォルダにドラッグします。',
         '拾音は Apple の公証を受けていないため、初めて開くときは macOS にブロックされます。「完了」をクリックしてください（「ゴミ箱に入れる」は押さないでください）。',
         '「システム設定」→「プライバシーとセキュリティ」の「セキュリティ」で「このまま開く」をクリックし、もう一度「このまま開く」を押してパスワードを入力します。',

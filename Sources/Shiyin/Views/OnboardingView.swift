@@ -424,6 +424,8 @@ struct OnboardingView: View {
         hasCompletedOnboarding = true
         // 引導裡已經有帳號那一步：之後不用再跳舊用戶的彈窗（R136.4；雲端開放後沒看過的再跳一次，R136.8）
         AppModel.markAccountPrompt()
+        // 在 Developer ID 版走完引導的人，權限是新問的：不用再跳換簽章的提示（design §112.5）
+        if DeveloperIDNotice.applies { UserDefaults.standard.set(true, forKey: AppSettings.developerIDNoticeShownKey) }
         hasSeenGuide = true
         model.refreshEnvironment()
         openWindow(id: "guide")
