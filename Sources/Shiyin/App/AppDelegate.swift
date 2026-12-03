@@ -21,9 +21,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
     }
 
+    /// iCloud 同步的通知（design §124.3）：別台改了，馬上拉一輪
+    func application(_ application: NSApplication, didReceiveRemoteNotification userInfo: [String: Any]) {
+        guard ICloudSync.isCloudKitNotification(userInfo) else { return }
+        Task { await CloudRecords.icloud.sync() }
+    }
+
+    func application(_ application: NSApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        // 沒有通知也會每分鐘拉一次（design §124.3）
+        log.error("remote notifications unavailable: \(error.logSummary, privacy: .public)")
+    }
+
     /// 回到前景時更新 claude、codex 的登入狀態（使用者可能剛在終端機登入，design §34.1）
     func applicationDidBecomeActive(_ notification: Notification) {
         Task { await CLILogin.refreshIfStale() }
+        // 別台在這段時間改過的（通知可能沒收到）：iCloud 馬上同步一輪（design §124.3）
+        CloudRecords.all.forEach { $0.becameActive() }
         // 使用者可能剛在提醒事項裡完成了待辦（design §52.2）
         AppModel.shared.refreshReminderStatus()
     }

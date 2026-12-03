@@ -350,8 +350,156 @@ extension AppDatabase {
         migrator.registerMigration("v25") { db in
             try db.execute(sql: Self.cloudRecordsSQL)
         }
+        // 雲端紀錄和 iCloud 一起用（design §124.7、R147.5）：同步狀態改成每個帳號一列、內容版本、不再同步這場
+        migrator.registerMigration("v26") { db in
+            try db.execute(sql: Self.cloudLinksSQL)
+        }
+        migrator.registerMigration("v27") { db in
+            try db.execute(sql: Self.cloudEditedSQL)
+        }
         return migrator
     }
+
+    /// migration v27 的 SQL（design §117.4；Windows 的 MigrationSql.V27 逐字相同）：兩台都改了以最後改的為準，
+    /// 改的時間在內容版本換了時記下（套用遠端的版本、還原內容版本時由 setCloudVersion 另外蓋掉）
+    nonisolated static let cloudEditedSQL = """
+        ALTER TABLE meetings ADD COLUMN cloud_edited_at TEXT;
+        CREATE TRIGGER cloud_meetings_edited AFTER UPDATE OF cloud_version ON meetings
+            WHEN OLD.cloud_version IS NOT NEW.cloud_version
+            BEGIN
+                UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
+            END;
+        """
+
+    /// 改了要上傳（v26）：這場沒排除的 link 都標成 1、換一個新的內容版本（只有在同步的會議才換，沒同步的不動）
+    nonisolated private static func cloudChanged(_ meeting: String) -> String {
+        """
+        UPDATE cloud_links SET dirty = 1 WHERE meeting_id = \(meeting) AND excluded = 0 AND dirty <> 1;
+                UPDATE meetings SET cloud_version = lower(hex(randomblob(16)))
+                    WHERE id = \(meeting) AND EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = \(meeting) AND excluded = 0);
+        """
+    }
+
+    /// migration v26 的 SQL（design §124.7；Windows 的 MigrationSql.V26 逐字相同）。
+    /// cloud_links：每場會議對每個帳號一列（v25 放在 meetings 的 cloud_* 搬過來，那些欄位、trigger、索引拿掉）；
+    /// conflict_version：衝突時遠端那份的內容版本（這台變成同一份時衝突就消掉）；
+    /// excluded：那個帳號的雲端整個清掉了（只停那一邊）；meetings.cloud_excluded：使用者選了「不再同步這場」（v25 的 cloud_account = ''）；
+    /// meetings.cloud_version：內容版本，改了就換、套用遠端的版本時設成遠端的（同一份修改從兩邊到不算衝突）
+    nonisolated static let cloudLinksSQL = """
+        CREATE TABLE cloud_links (
+            meeting_id  INTEGER NOT NULL,
+            account     TEXT NOT NULL,
+            cloud_id    TEXT,
+            revision    INTEGER,
+            dirty       INTEGER NOT NULL DEFAULT 0,
+            conflict    INTEGER,
+            conflict_version TEXT,
+            audio_sha   TEXT,
+            audio_local TEXT,
+            excluded    INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (meeting_id, account)
+        );
+        CREATE UNIQUE INDEX cloud_links_cloud ON cloud_links(account, cloud_id) WHERE cloud_id IS NOT NULL;
+        INSERT INTO cloud_links (meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local)
+            SELECT id, cloud_account, cloud_id, cloud_revision, cloud_dirty, cloud_conflict, cloud_audio_sha, cloud_audio_local
+            FROM meetings WHERE cloud_account IS NOT NULL AND cloud_account <> '';
+        ALTER TABLE meetings ADD COLUMN cloud_excluded INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE meetings ADD COLUMN cloud_version TEXT;
+        UPDATE meetings SET cloud_excluded = 1 WHERE cloud_account = '';
+        DROP TRIGGER cloud_meetings_changed;
+        DROP TRIGGER cloud_meetings_deleted;
+        DROP TRIGGER cloud_segments_insert;
+        DROP TRIGGER cloud_segments_update;
+        DROP TRIGGER cloud_segments_delete;
+        DROP TRIGGER cloud_speakers_insert;
+        DROP TRIGGER cloud_speakers_update;
+        DROP TRIGGER cloud_speakers_delete;
+        DROP TRIGGER cloud_bookmarks_insert;
+        DROP TRIGGER cloud_bookmarks_update;
+        DROP TRIGGER cloud_bookmarks_delete;
+        DROP TRIGGER cloud_documents_insert;
+        DROP TRIGGER cloud_documents_update;
+        DROP TRIGGER cloud_documents_delete;
+        DROP INDEX meetings_cloud;
+        ALTER TABLE meetings DROP COLUMN cloud_account;
+        ALTER TABLE meetings DROP COLUMN cloud_id;
+        ALTER TABLE meetings DROP COLUMN cloud_revision;
+        ALTER TABLE meetings DROP COLUMN cloud_dirty;
+        ALTER TABLE meetings DROP COLUMN cloud_conflict;
+        ALTER TABLE meetings DROP COLUMN cloud_audio_sha;
+        ALTER TABLE meetings DROP COLUMN cloud_audio_local;
+        CREATE TRIGGER cloud_meetings_changed AFTER UPDATE OF title, title_locked, meeting_date, participants, duration_seconds, notes, notes_by,
+            template_id, user_notes, channels, folder_id, language, deleted_at, audio_file ON meetings
+            WHEN OLD.title IS NOT NEW.title OR OLD.title_locked IS NOT NEW.title_locked
+                 OR OLD.meeting_date IS NOT NEW.meeting_date OR OLD.participants IS NOT NEW.participants
+                 OR OLD.duration_seconds IS NOT NEW.duration_seconds OR OLD.notes IS NOT NEW.notes
+                 OR OLD.notes_by IS NOT NEW.notes_by OR OLD.template_id IS NOT NEW.template_id
+                 OR OLD.user_notes IS NOT NEW.user_notes OR OLD.channels IS NOT NEW.channels
+                 OR OLD.folder_id IS NOT NEW.folder_id OR OLD.language IS NOT NEW.language
+                 OR OLD.deleted_at IS NOT NEW.deleted_at OR OLD.audio_file IS NOT NEW.audio_file
+            BEGIN
+                \(cloudChanged("NEW.id"))
+            END;
+        CREATE TRIGGER cloud_meetings_deleted AFTER DELETE ON meetings
+            BEGIN
+                INSERT OR REPLACE INTO cloud_deletes (account, cloud_id, base_revision)
+                    SELECT account, cloud_id, revision FROM cloud_links
+                    WHERE meeting_id = OLD.id AND excluded = 0 AND cloud_id IS NOT NULL AND revision IS NOT NULL;
+                DELETE FROM cloud_links WHERE meeting_id = OLD.id;
+            END;
+        CREATE TRIGGER cloud_segments_insert AFTER INSERT ON segments WHEN NEW.kind = 'final'
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_segments_update AFTER UPDATE OF start, end, text, low_confidence, speaker ON segments
+            WHEN OLD.start IS NOT NEW.start OR OLD.end IS NOT NEW.end OR OLD.text IS NOT NEW.text OR OLD.low_confidence IS NOT NEW.low_confidence
+                 OR OLD.speaker IS NOT NEW.speaker
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_segments_delete AFTER DELETE ON segments WHEN OLD.kind = 'final'
+            BEGIN
+                \(cloudChanged("OLD.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_speakers_insert AFTER INSERT ON speakers
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_speakers_update AFTER UPDATE OF name ON speakers WHEN OLD.name IS NOT NEW.name
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_speakers_delete AFTER DELETE ON speakers
+            BEGIN
+                \(cloudChanged("OLD.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_bookmarks_insert AFTER INSERT ON bookmarks
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_bookmarks_update AFTER UPDATE OF time, label ON bookmarks
+            WHEN OLD.time IS NOT NEW.time OR OLD.label IS NOT NEW.label
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_bookmarks_delete AFTER DELETE ON bookmarks
+            BEGIN
+                \(cloudChanged("OLD.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_documents_insert AFTER INSERT ON documents
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_documents_update AFTER UPDATE OF name, pages, at ON documents
+            WHEN OLD.name IS NOT NEW.name OR OLD.pages IS NOT NEW.pages OR OLD.at IS NOT NEW.at
+            BEGIN
+                \(cloudChanged("NEW.meeting_id"))
+            END;
+        CREATE TRIGGER cloud_documents_delete AFTER DELETE ON documents
+            BEGIN
+                \(cloudChanged("OLD.meeting_id"))
+            END;
+        """
 
     /// migration v25 的 SQL（design §117.2；Windows 的 MigrationSql.V25 逐字相同）。
     /// cloud_account：這場存到哪個帳號（「伺服器網址 信箱」），null 是還沒決定、空字串是這場不同步；

@@ -411,8 +411,53 @@ async function accountPage() {
     h('dt', {}, t.email), h('dd', {}, data.user.email, h('div', { class: 'hint' }, t.emailHint))),
     h('div', { class: 'row' }, h('a', { class: 'btn', href: `${API}/web/v1/account/data` }, t.data),
       h('a', { class: 'btn ghost danger', href: page('/account/delete/') }, t.delete)));
-  render(accountNav('account'), head(t.h1, t.lead), usage, subscription, who);
+  // 通知信（雲端 design §19.5）：只管額度提醒，歡迎信沒有開關；舊的 api 沒有 mail 就不放
+  let mail: HTMLElement | null = null;
+  if (data.mail) {
+    const quota = h('input', { type: 'checkbox' }) as HTMLInputElement;
+    quota.checked = !!data.mail.quota;
+    quota.addEventListener('change', async () => {
+      quota.disabled = true;
+      try {
+        await post('/account/mail', { quota: quota.checked });
+        notice(t.mailSaved);
+      } catch (error) {
+        quota.checked = !quota.checked;
+        const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
+        if (e.kind === 'signed_out') return signIn();
+        notice(e.kind === 'offline' ? T.common.offline : T.common.error, true);
+      } finally {
+        quota.disabled = false;
+      }
+    });
+    mail = card(t.mail, h('label', { class: 'check' }, quota, ' ', t.mailQuota), h('p', { class: 'hint' }, t.mailHint));
+  }
+  render(accountNav('account'), head(t.h1, t.lead), usage, subscription, mail, who);
   if (flash) notice(flash);
+}
+
+// MARK: 退訂（信裡的連結由 api 轉到這裡，u、t 在 # 後面；按了「不再收到」才 POST 關掉，郵件安全掃描自己打開連結不會退訂。
+// 不用登入；連結不對時 api 加 #error=invalid，雲端 design §19.5）
+
+function unsubscribedPage() {
+  const t = T.unsubscribed;
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const back = h('p', {}, h('a', { class: 'btn', href: page('/account/') }, t.account));
+  const invalid = () => render(head(T.titles.unsubscribed), card(null, h('p', { class: 'cloud-notice bad', role: 'alert' }, t.invalid), back));
+  if (hash.get('error') === 'invalid') return invalid();
+  const user = hash.get('u'), token = hash.get('t');
+  if (!user || !token) return render(head(T.titles.unsubscribed), card(null, h('p', {}, t.manage), back));
+  const confirm = button(t.confirm, 'btn primary', (b) => act(b, async () => {
+    try {
+      await post(`/mail/unsubscribe?u=${encodeURIComponent(user)}&t=${encodeURIComponent(token)}`);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 400) return invalid();
+      throw error;
+    }
+    history.replaceState(null, '', location.pathname);   // 網址列不留 token
+    render(head(t.h1, t.lead), card(null, h('p', {}, t.again), back));
+  }));
+  render(head(t.confirmH1, t.confirmLead), card(null, h('div', { class: 'row' }, confirm)));
 }
 
 async function devicesPage() {
@@ -816,7 +861,7 @@ async function recordView(id: string, segment: number | null) {
 
 const pages: Record<string, () => unknown> = {
   signin: signinPage, signinApp: signinAppPage, account: accountPage, devices: devicesPage, shares: sharesPage, records: recordsPage, plans: plansPage,
-  delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage,
+  delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage, unsubscribed: unsubscribedPage,
 };
 pages[PAGE]?.();
 // 雲端紀錄：列表和一場會議是同一頁，用 # 切換

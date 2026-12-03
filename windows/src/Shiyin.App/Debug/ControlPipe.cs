@@ -478,6 +478,7 @@ public static partial class ControlPipe
                             if (long.TryParse(value, out var mergeId) && host.Db.Meeting(mergeId) is { } mergeMeeting) view.MergeForDebug(mergeMeeting);
                             else e.Unmerge();
                             break;
+                        case "swap": e.SwapMergeOrder(); break;   // 合併時對調先後（R107.11）
                         case "play": view.TogglePlayForDebug(); break;
                         case "apply": _ = view.ConfirmApply(); break;
                         case "cancel": _ = view.Cancel(); break;

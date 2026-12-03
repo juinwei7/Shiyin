@@ -873,23 +873,6 @@
         }
       }
     },
-    "%@（這台電腦的版本）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@（这台电脑的版本）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ (this computer's version)"
-          }
-        }
-      }
-    },
     "%@（還沒改用 %@）": {
       "extractionState": "manual",
       "localizations": {
@@ -1228,23 +1211,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "%lld 場有衝突": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 场有冲突"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld with conflicts"
           }
         }
       }
@@ -2693,6 +2659,176 @@
           "stringUnit": {
             "state": "translated",
             "value": "codex 没有返回结果（退出代码 %d）"
+          }
+        }
+      }
+    },
+    "iCloud 同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync with iCloud"
+          }
+        }
+      }
+    },
+    "iCloud 暫時不能用，稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 暂时不能用，稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud is temporarily unavailable. Try again later."
+          }
+        }
+      }
+    },
+    "iCloud 沒有同步成功": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 没有同步成功"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud didn’t sync"
+          }
+        }
+      }
+    },
+    "iCloud 的空間不夠": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 的空间不够"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough iCloud storage"
+          }
+        }
+      }
+    },
+    "iCloud 的空間不夠，新的會議先留在這台，空出空間後接著同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 的空间不够，新的会议先留在这台，空出空间后接着同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Not enough iCloud storage. New meetings stay on this device and sync once there’s space."
+          }
+        }
+      }
+    },
+    "iCloud 裡有 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里有 %lld 场"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld in iCloud"
+          }
+        }
+      }
+    },
+    "iCloud 裡的 %lld 場會議會刪掉，其他裝置不再同步。各台裝置上的會議不會刪。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里的 %lld 场会议会删掉，其他装置不再同步。各台装置上的会议不会删。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %lld meetings in iCloud will be deleted and your other devices will stop syncing. Meetings on each device aren’t deleted."
+          }
+        }
+      }
+    },
+    "iCloud 裡的加密金鑰讀不到（可能重設過 iCloud 的加密資料）：在設定刪除 iCloud 裡的會議，再重新打開同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里的加密密钥读不到（可能重置过 iCloud 的加密资料）：在设置删除 iCloud 里的会议，再重新打开同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t read the encryption key in iCloud (iCloud encrypted data may have been reset). Delete the meetings in iCloud in Settings, then turn syncing back on."
+          }
+        }
+      }
+    },
+    "iCloud 裡的檔案解不開（加密的金鑰對不上）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud 里的文件解不开（加密的密钥对不上）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t decrypt the file in iCloud (the encryption key doesn’t match)"
+          }
+        }
+      }
+    },
+    "iCloud：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud: "
           }
         }
       }
@@ -5404,23 +5540,6 @@
         }
       }
     },
-    "保留這台的": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保留这台的"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep This Mac's"
-          }
-        }
-      }
-    },
     "個人": {
       "extractionState": "manual",
       "localizations": {
@@ -6223,23 +6342,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "全部略过"
-          }
-        }
-      }
-    },
-    "兩份都留": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "两份都留"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep Both"
           }
         }
       }
@@ -7495,6 +7597,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete %lld terms?"
+          }
+        }
+      }
+    },
+    "刪除 iCloud 裡的會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 iCloud 里的会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Meetings in iCloud"
+          }
+        }
+      }
+    },
+    "刪除 iCloud 裡的會議…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 iCloud 里的会议…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Meetings in iCloud…"
+          }
+        }
+      }
+    },
+    "刪除 iCloud 裡的會議？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 iCloud 里的会议？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the meetings in iCloud?"
           }
         }
       }
@@ -9185,23 +9338,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "取消略过"
-          }
-        }
-      }
-    },
-    "另一台裝置刪掉了這場，你在這台改過。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "另一台装置删掉了这场，你在这台改过。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Another device deleted this meeting, but you changed it here."
           }
         }
       }
@@ -11236,6 +11372,23 @@
         }
       }
     },
+    "對調先後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对调先后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap Order"
+          }
+        }
+      }
+    },
     "展開這一段": {
       "extractionState": "manual",
       "localizations": {
@@ -12590,6 +12743,23 @@
         }
       }
     },
+    "已放進 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已放进 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In iCloud"
+          }
+        }
+      }
+    },
     "已是最新版本": {
       "extractionState": "manual",
       "localizations": {
@@ -13028,6 +13198,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” already exists. The terms will be added to that group."
+          }
+        }
+      }
+    },
+    "已經跟 iCloud 同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经跟 iCloud 同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synced with iCloud"
           }
         }
       }
@@ -15100,6 +15287,23 @@
         }
       }
     },
+    "把兩場的先後對調：合併照會議開始的時間排，匯入的會議記的是匯入的時間，可能排錯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把两场的先后对调：合并照会议开始的时间排，导入的会议记的是导入的时间，可能排错"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap which meeting comes first. Merging orders them by start time, but an imported meeting's time is when it was imported, so the order can be wrong"
+          }
+        }
+      }
+    },
     "把另一場會議接到這場，照開始的時間排先後": {
       "extractionState": "manual",
       "localizations": {
@@ -15164,6 +15368,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Store your meetings in the cloud?"
+          }
+        }
+      }
+    },
+    "把會議放進 iCloud？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把会议放进 iCloud？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put meetings in iCloud?"
           }
         }
       }
@@ -17359,6 +17580,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Discard These Changes?"
+          }
+        }
+      }
+    },
+    "放進 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放进 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Put in iCloud"
           }
         }
       }
@@ -20078,6 +20316,23 @@
         }
       }
     },
+    "會議（含錄音）加密後存在你自己的 iCloud，只有登入同一個 Apple ID 的 Mac、iPhone 讀得到，拾音的伺服器看不到。兩台都能改，幾秒內同步。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议（含录音）加密后存在你自己的 iCloud，只有登录同一个 Apple ID 的 Mac、iPhone 读得到，拾音的服务器看不到。两台都能改，几秒内同步。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings (including recordings) are encrypted and stored in your own iCloud. Only Macs and iPhones signed in to the same Apple ID can read them; Shiyin’s servers can’t. Edit on either device and changes sync within seconds."
+          }
+        }
+      }
+    },
     "有 %lld 則建議的段落已經改過，沒有套用": {
       "extractionState": "manual",
       "localizations": {
@@ -20158,19 +20413,19 @@
         }
       }
     },
-    "有回答的題目會交給 %@ 依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。": {
+    "有回答的題目會交給整理工具（%@）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Answered items are sent to %@ to revise the notes; skipped items are simply removed. If something goes wrong, use Restore previous version next to Edit."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "有回答的题目会交给 %@ 依答案修正会议记录；略过的题目直接移除。改错了可以按“编辑”旁的“恢复上一版”。"
+            "value": "有回答的题目会交给整理工具（%@）依答案修正会议记录；略过的题目直接移除。改错了可以按“编辑”旁的“恢复上一版”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answered items are sent to the AI (%@) to revise the notes; skipped items are simply removed. If something goes wrong, use Restore previous version next to Edit."
           }
         }
       }
@@ -21139,6 +21394,40 @@
         }
       }
     },
+    "正在從 iCloud 下載錄音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从 iCloud 下载录音…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading recording from iCloud…"
+          }
+        }
+      }
+    },
+    "正在從雲端下載錄音…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在从云端下载录音…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Downloading recording from the cloud…"
+          }
+        }
+      }
+    },
     "正在想要找什麼…": {
       "extractionState": "manual",
       "localizations": {
@@ -21390,6 +21679,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Viewing an earlier version: %@"
+          }
+        }
+      }
+    },
+    "正在確認 iCloud 帳號…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认 iCloud 账号…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking iCloud account…"
           }
         }
       }
@@ -23312,6 +23618,23 @@
         }
       }
     },
+    "用 iCloud 同步這台的會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用 iCloud 同步这台的会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sync This Mac’s Meetings with iCloud"
+          }
+        }
+      }
+    },
     "用%@找到": {
       "extractionState": "manual",
       "localizations": {
@@ -23461,23 +23784,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "用你的订阅，不另外收费"
-          }
-        }
-      }
-    },
-    "用另一台的": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "用另一台的"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use the Other Device's"
           }
         }
       }
@@ -23784,23 +24090,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "留空使用默认模型"
-          }
-        }
-      }
-    },
-    "留著（重新存上去）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "留着（重新存上去）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keep (Store Again)"
           }
         }
       }
@@ -24459,23 +24748,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "看会议记录"
-          }
-        }
-      }
-    },
-    "看看": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "看看"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Show"
           }
         }
       }
@@ -25168,6 +25440,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting to be stored in the cloud"
+          }
+        }
+      }
+    },
+    "等著放進 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "等着放进 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Waiting to go to iCloud"
           }
         }
       }
@@ -28018,6 +28307,23 @@
         }
       }
     },
+    "讀不到 iCloud 帳號：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到 iCloud 账号：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can’t read the iCloud account: %@"
+          }
+        }
+      }
+    },
     "讀不到「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -29584,6 +29890,23 @@
         }
       }
     },
+    "這個版本不能用 iCloud 同步": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个版本不能用 iCloud 同步"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud sync isn’t available in this version"
+          }
+        }
+      }
+    },
     "這個網址不是拾音的企業伺服器": {
       "extractionState": "manual",
       "localizations": {
@@ -29822,6 +30145,23 @@
         }
       }
     },
+    "這台 Mac 沒有登入 iCloud：到「系統設定」登入 Apple 帳號、打開 iCloud": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台 Mac 没有登录 iCloud：到“系统设置”登录 Apple 账号、打开 iCloud"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Mac isn’t signed in to iCloud. Sign in to your Apple Account and turn on iCloud in System Settings."
+          }
+        }
+      }
+    },
     "這台伺服器自稱「%@」。": {
       "extractionState": "manual",
       "localizations": {
@@ -29856,6 +30196,23 @@
         }
       }
     },
+    "這台裝置不允許使用 iCloud（家長控制、公司的管理設定）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台装置不允许使用 iCloud（家长控制、公司的管理设置）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud isn’t allowed on this device (parental controls or your organization’s settings)"
+          }
+        }
+      }
+    },
     "這台電腦現有 %lld 場會議（錄音壓縮後約 %@）。要一起存上去，還是只存之後的會議？": {
       "extractionState": "manual",
       "localizations": {
@@ -29869,40 +30226,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "This Mac has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
-          }
-        }
-      }
-    },
-    "這場在另一台裝置也改過，要用哪一份？": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这场在另一台装置也改过，要用哪一份？"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This meeting was also changed on another device. Which version do you want?"
-          }
-        }
-      }
-    },
-    "這場在另一台裝置也改過，還沒決定用哪一份": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这场在另一台装置也改过，还没决定用哪一份"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Also changed on another device; choose which version to keep"
           }
         }
       }
@@ -34074,6 +34397,40 @@
         }
       }
     },
+    "雲端紀錄也開著：這些會議也會存在 %@，iPhone 的修改由這台傳上去。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录也开着：这些会议也会存在 %@，iPhone 的修改由这台传上去。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Records is also on: these meetings are also stored on %@, and changes from your iPhone are uploaded by this Mac."
+          }
+        }
+      }
+    },
+    "雲端紀錄也開著：這些會議也會存在拾音雲端，iPhone 的修改由這台傳上去。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录也开着：这些会议也会存在拾音云端，iPhone 的修改由这台传上去。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Records is also on: these meetings are also stored in Shiyin Cloud, and changes from your iPhone are uploaded by this Mac."
+          }
+        }
+      }
+    },
     "雲端紀錄沒有同步成功": {
       "extractionState": "manual",
       "localizations": {
@@ -34121,6 +34478,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cloud records are full (%1$@ / %2$@). New meetings stay on this Mac only."
+          }
+        }
+      }
+    },
+    "雲端紀錄：": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录："
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud Records: "
           }
         }
       }
@@ -34847,6 +35221,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "（API key 错误或已失效）"
+          }
+        }
+      }
+    },
+    "（「%@」%@＋這場 %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（“%@”%@＋这场 %@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(“%@” %@ + this meeting %@)"
           }
         }
       }

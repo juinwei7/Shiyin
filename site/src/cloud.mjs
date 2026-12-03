@@ -12,6 +12,7 @@ export const CLOUD_PAGES = {
   records: '/account/records/',
   plans: '/account/plans/',
   delete: '/account/delete/',
+  unsubscribed: '/account/unsubscribed/',
   checkout: '/checkout/',
   share: '/s/',
   sharedWithMe: '/shares/',
@@ -20,7 +21,7 @@ export const CLOUD_PAGES = {
 const zh = {
   titles: {
     signin: '登入', signinApp: '回到拾音', account: '我的訂閱', devices: '已登入的電腦', shares: '我的分享', records: '雲端紀錄', plans: '方案',
-    delete: '刪除帳號', checkout: '結帳', share: '分享的會議', sharedWithMe: '分享的會議',
+    delete: '刪除帳號', checkout: '結帳', share: '分享的會議', sharedWithMe: '分享的會議', unsubscribed: '額度提醒信',
   },
   common: {
     appName: '拾音雲端',
@@ -124,6 +125,21 @@ const zh = {
       canceled: '已經取消，這一期結束前照常使用。',
       resumed: '已經恢復訂閱。',
     },
+    mail: '通知信',
+    mailQuota: '額度快用完、用完時寄信提醒',
+    mailHint: '雲端轉錄、雲端整理、雲端紀錄的額度到 80%（雲端紀錄是 90%）和用完時各寄一封。訂閱開通的歡迎信不受這個開關影響。',
+    mailSaved: '已經儲存。',
+  },
+  unsubscribed: {
+    confirmH1: '不再收到額度提醒信？',
+    confirmLead: '按下「不再收到」之後，額度快用完、用完時就不會再寄信給你。訂閱開通的歡迎信不受影響。',
+    confirm: '不再收到',
+    manage: '額度提醒信可以在「我的訂閱」打開或關掉。',
+    h1: '已經關掉額度提醒信',
+    lead: '之後不會再寄額度快用完、用完的提醒信給你。',
+    again: '想再收到的話，可以在「我的訂閱」打開。',
+    invalid: '這個退訂連結不對或已經失效。請登入「我的訂閱」關掉額度提醒信。',
+    account: '到我的訂閱',
   },
   devices: {
     h1: '已登入的電腦',
@@ -281,7 +297,7 @@ const zh = {
 const en = {
   titles: {
     signin: 'Sign in', signinApp: 'Back to Shiyin', account: 'My subscription', devices: 'Signed-in computers', shares: 'My shares', records: 'Cloud records', plans: 'Plans',
-    delete: 'Delete account', checkout: 'Checkout', share: 'Shared meeting', sharedWithMe: 'Shared meeting',
+    delete: 'Delete account', checkout: 'Checkout', share: 'Shared meeting', sharedWithMe: 'Shared meeting', unsubscribed: 'Usage reminder emails',
   },
   common: {
     appName: 'Shiyin Cloud',
@@ -385,6 +401,21 @@ const en = {
       canceled: 'Canceled. You can keep using it until the end of this period.',
       resumed: 'Your subscription will continue.',
     },
+    mail: 'Email notifications',
+    mailQuota: 'Email me when my allowance is nearly or fully used',
+    mailHint: 'One email each when cloud transcription, cloud summaries or cloud records reach 80% (90% for cloud records) and when they run out. The welcome email for a new subscription isn\'t affected by this setting.',
+    mailSaved: 'Saved.',
+  },
+  unsubscribed: {
+    confirmH1: 'Stop usage reminder emails?',
+    confirmLead: "After you click Unsubscribe, we won't email you when your allowance is nearly or fully used. The welcome email for a new subscription isn't affected.",
+    confirm: 'Unsubscribe',
+    manage: 'You can turn usage reminder emails on or off in My subscription.',
+    h1: 'Usage reminder emails are off',
+    lead: "We won't email you when your allowance is nearly or fully used.",
+    again: 'To get them again, turn them back on in My subscription.',
+    invalid: "This unsubscribe link isn't valid. Sign in to My subscription to turn off usage reminder emails.",
+    account: 'Go to My subscription',
   },
   devices: {
     h1: 'Signed-in computers',
@@ -542,7 +573,7 @@ const en = {
 const ja = {
   titles: {
     signin: 'ログイン', signinApp: '拾音に戻る', account: 'マイ・サブスクリプション', devices: 'ログイン中のパソコン', shares: '共有した会議', records: 'クラウド記録', plans: 'プラン',
-    delete: 'アカウントの削除', checkout: 'お支払い', share: '共有された会議', sharedWithMe: '共有された会議',
+    delete: 'アカウントの削除', checkout: 'お支払い', share: '共有された会議', sharedWithMe: '共有された会議', unsubscribed: '使用量のお知らせメール',
   },
   common: {
     appName: '拾音クラウド',
@@ -646,6 +677,21 @@ const ja = {
       canceled: 'キャンセルしました。今期の終わりまではそのまま使えます。',
       resumed: 'サブスクリプションを続けます。',
     },
+    mail: 'お知らせメール',
+    mailQuota: '使用量が上限に近づいたとき・上限に達したときにメールで知らせる',
+    mailHint: 'クラウド文字起こし・クラウド要約・クラウド記録の使用量が 80%（クラウド記録は 90%）に達したときと、上限に達したときに 1 通ずつお送りします。サブスクリプション開始時のご案内メールはこの設定に関係なくお送りします。',
+    mailSaved: '保存しました。',
+  },
+  unsubscribed: {
+    confirmH1: '使用量のお知らせメールを停止しますか？',
+    confirmLead: '「配信を停止する」を押すと、使用量が上限に近づいたとき・上限に達したときのメールはお送りしなくなります。サブスクリプション開始時のご案内メールには影響しません。',
+    confirm: '配信を停止する',
+    manage: '使用量のお知らせメールは、マイ・サブスクリプションでオン・オフできます。',
+    h1: '使用量のお知らせメールを停止しました',
+    lead: '今後、使用量が上限に近づいたとき・上限に達したときのメールはお送りしません。',
+    again: 'また受け取りたい場合は、マイ・サブスクリプションでオンにしてください。',
+    invalid: 'この配信停止リンクは無効です。マイ・サブスクリプションにログインして、使用量のお知らせメールをオフにしてください。',
+    account: 'マイ・サブスクリプションへ',
   },
   devices: {
     h1: 'ログイン中のパソコン',

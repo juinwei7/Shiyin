@@ -135,6 +135,11 @@ struct MeetingEditSheet: View {
             }
             .disabled(editor.cut != nil)
             .help(editor.cut != nil ? String(localized: "有切點時不能同時合併") : String(localized: "把另一場會議接到這場，照開始的時間排先後"))
+            // 先後排錯時對調（R107.11、GitHub #43）
+            if editor.mergedPart != nil {
+                Button { editor.swapMergeOrder(db: model.db) } label: { Label("對調先後", systemImage: "arrow.left.arrow.right") }
+                    .help("把兩場的先後對調：合併照會議開始的時間排，匯入的會議記的是匯入的時間，可能排錯")
+            }
         }
         .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
         .labelStyle(EditActionLabelStyle())
@@ -162,7 +167,11 @@ struct MeetingEditSheet: View {
         let main: String, detail: String
         if let other = editor.mergedPart, let own = editor.ownPart {
             main = String(localized: "合併後 \(TimeFormat.string(kept))")
-            detail = String(localized: "（這場 \(TimeFormat.string(editor.keptDuration(own.offset, own.offset + own.length)))＋「\(other.title)」\(TimeFormat.string(editor.keptDuration(other.offset, other.offset + other.length)))）")
+            // 照時間軸上的先後寫（可以對調，R107.11）
+            let ownKept = TimeFormat.string(editor.keptDuration(own.offset, own.offset + own.length))
+            let otherKept = TimeFormat.string(editor.keptDuration(other.offset, other.offset + other.length))
+            detail = other.offset < own.offset ? String(localized: "（「\(other.title)」\(otherKept)＋這場 \(ownKept)）")
+                                               : String(localized: "（這場 \(ownKept)＋「\(other.title)」\(otherKept)）")
         } else if let cut = editor.cut {
             main = String(localized: "分成兩場：\(TimeFormat.string(editor.keptDuration(0, cut))) 和 \(TimeFormat.string(editor.keptDuration(cut, nil)))")
             detail = removed > 0 ? String(localized: "（刪掉 \(TimeFormat.string(editor.total - kept))、\(removed) 句）") : ""

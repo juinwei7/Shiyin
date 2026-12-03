@@ -316,6 +316,7 @@ struct ReviewChip: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Image(systemName: "questionmark.circle.fill").font(.system(size: 12)).foregroundStyle(Color.signal)
+                    .accessibilityHidden(true)   // 按鈕本身唸「待確認 N 題」，圖示不另外唸（原本唸圖示的英文名字）
                 Text("待確認 \(count)").font(.callout).foregroundStyle(.secondary)
                 Image(systemName: expanded ? "chevron.up" : "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
@@ -379,6 +380,7 @@ struct ActionItemsTable: View {
                                 .foregroundStyle(done ? Color.celadon : Color.secondary)
                                 .contentFont(.caption)
                                 .help(done ? "已在提醒事項裡完成" : "已加到提醒事項")
+                                .accessibilityLabel(Text(done ? "已在提醒事項裡完成" : "已加到提醒事項"))
                         }
                         }
                     }
