@@ -32,6 +32,7 @@
 | 首頁 | `/`、`/en/`、`/ja/` | 一句話介紹、示範、怎麼用（附真實截圖）、隱私與整理工具、系統需求與下載、最近更新、常見問題 |
 | 版本說明 | `/changelog/`、`/en/changelog/`、`/ja/changelog/` | 每一版的更新內容，附發布日期和下載連結（日文版顯示英文的更新內容） |
 | 下載 | `/download`、`/download/windows`、`/download/windows-arm64` | 直接轉到最新版的 DMG、Windows 的 x64、ARM64 安裝檔，給 README、社群貼文用的固定連結 |
+| Discord | `/discord` | 轉到 Discord 社群的邀請連結（`content.mjs` 的 `DISCORD`，永久的邀請）；頁尾「資源」那一欄連這裡 |
 | Windows 版 | `/windows/`、`/en/windows/`、`/ja/windows/` | Windows 版的介紹、需求、下載和安裝步驟（§16） |
 | 指南 | `/guides/`、`/guides/<slug>/`（英文、日文加 `/en`、`/ja`） | 教學和比較（§14.2） |
 | 找不到頁面 | 404 | 說明找不到，給回首頁和版本說明的連結 |
@@ -229,7 +230,7 @@
 - 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（原尺寸和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）；Mac 的截圖淺色、深色各一張（`<name>.png`、`<name>-dark.png`），網頁依訪客的系統用 `prefers-color-scheme` 選（§16.5）。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
 - 網址（英文、日文在前面加 `/en`、`/ja`）：
   - 頁面：`/`、`/changelog/`、`/windows/`（有 Windows 版才有）、`/guides/`、`/guides/<slug>/`（只有寫了的語言）、404 頁（`/404.html`）
-  - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔），三種語言都有
+  - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔），三種語言都有；`/discord`（Discord 社群的邀請連結，只有這一個網址）
   - 其他（只有根目錄）：`/robots.txt`、`/sitemap.xml`、`/llms.txt`、`/<IndexNow 的金鑰>.txt`、`/demo.js`、`/platform.js`、`/images/`、`/videos/`
 - 日文版：介面名稱照 app 的英文寫（「Record」「To confirm」），常見問題和下載區寫清楚 app 只有英文、繁體中文介面；截圖用英文版的；字體改用 Hiragino Sans（`:lang(ja)`），不然漢字會用蘋方的中文字形。
 - SEO：每頁的標題和說明、canonical、`hreflang`（三種語言互相指向，x-default 指中文）、`sitemap.xml`、分享預覽（Open Graph、1200×630 的圖）。網站網址從環境變數 `SITE_URL` 讀，預設 `https://shiyin.weibuilds.com`。

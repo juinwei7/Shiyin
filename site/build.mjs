@@ -23,7 +23,7 @@ import { legalUpdated } from './src/legal.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
-import { content, LANGS } from './src/content.mjs';
+import { content, LANGS, DISCORD } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -135,8 +135,10 @@ try {
   const dmg = releases[0].dmg.url;
   // Windows 版（docs/website.md §7）：/download/windows 是 x64、/download/windows-arm64 是 ARM64；還沒有 Windows 版時不加
   const win = windows[0];
+  // /discord 轉到 Discord 社群的邀請連結（頁尾、社群貼文用；換邀請碼只改 content.mjs 的 DISCORD）
   await write('/_redirects', LANGS.map((lang) => `${content[lang].prefix}/download ${dmg} 302\n`
-    + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join(''));
+    + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join('')
+    + `/discord ${DISCORD} 302\n`);
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date));
   // llms.txt 的說明文件：英文的主題總覽和小頁
