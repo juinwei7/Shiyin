@@ -186,7 +186,10 @@ struct MainView: View {
         // 有新版時詢問（R10.6）
         .alert(String(localized: "拾音 \(model.updater.prompt?.version ?? "") 可以更新了"), isPresented: Binding(
             get: { model.updater.prompt != nil }, set: { if !$0 { model.updater.prompt = nil } })) {
-            Button("稍後", role: .cancel) { model.updater.prompt = nil }
+            Button("稍後", role: .cancel) {
+                model.updater.prompt = nil
+                UsageStats.shared.updateEvent("later")
+            }
             Button("下載並更新") {
                 if let manifest = model.updater.prompt {
                     model.updater.prompt = nil

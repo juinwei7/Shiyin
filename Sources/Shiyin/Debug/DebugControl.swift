@@ -119,6 +119,11 @@ enum DebugControl {
         case "retry": model.selection = id; model.retry()
         case "retranscribe": model.selection = id; model.retranscribe()
         case "resummarize": model.selection = id; model.resummarize()
+        case "cloudoffer":   // cloudoffer <會議 id> [信箱]：會議頁「用拾音雲端整理」的確認（design §125.1）；有信箱時這次登入用開發用的登入
+            AccountSignIn.debugDevEmail = args.count > 2 ? args[2] : nil
+            model.showTrash = false
+            model.selection = id
+            model.cloudOfferRequest = id
         case "peoplenotes": model.selection = id; model.generatePeopleNotes()   // 「人物」的「產生每個人的重點」（design §66）
         case "cleantranscript": model.selection = id; model.generateCleanTranscript()   // 逐字稿「精簡」的「產生精簡版」（design §70）
         case "transcriptview": UserDefaults.standard.set(args[1] == "clean" ? "clean" : "original", forKey: AppSettings.transcriptViewKey)

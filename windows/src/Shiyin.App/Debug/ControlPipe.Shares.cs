@@ -24,7 +24,7 @@ public static partial class ControlPipe
             ["cloudUrl"] = server.CloudUrl.ToString(), ["workspace"] = host.Settings.String(CloudService.WorkspaceKey),
             ["promptShown"] = host.Settings.Flag(CloudService.AccountPromptShownKey, false), ["promptOpen"] = AccountDialog.IsOpen,
             ["promptCloud"] = host.Settings.Flag(CloudService.AccountPromptCloudKey, false),
-            ["busy"] = AccountSignIn.Busy?.ToString().ToLowerInvariant(),
+            ["busy"] = AccountSignIn.Busy?.ToString().ToLowerInvariant(), ["fromCloudOffer"] = AccountSignIn.FromCloudOffer,
             ["errors"] = new JsonObject { ["cloud"] = AccountSignIn.Error(AccountSignIn.Target.Cloud), ["company"] = AccountSignIn.Error(AccountSignIn.Target.Company) },
             ["transcriptionEngine"] = host.Settings.TranscriptionEngine, ["provider"] = host.Settings.ChosenProvider?.Code(),
             ["cloudAccount"] = cloud is null ? null : new JsonObject
@@ -80,6 +80,13 @@ public static partial class ControlPipe
                 return Ok;
             }
             case "accountcancel": host.Post(() => AccountSignIn.Cancel(host)); return Ok;
+            // cloudoffer <會議 id> [信箱]（R148、M§125.1，同 Mac）：選那場、打開「用拾音雲端整理」的確認（用 dialogui 按）；
+            // 有信箱時這次的雲端登入用伺服器開發用的登入（同 enterprise login），不開瀏覽器。結果看 account 的 provider、errors.cloud
+            case "cloudoffer" when Id(1) is long offerId && main is not null:
+                AccountSignIn.DebugDevEmail = args.Length > 2 ? args[2] : null;
+                main.Reveal(offerId);
+                host.Post(() => _ = main.NotesTabs.ConfirmCloudOffer(offerId));
+                return Ok;
             // share <會議 id> <JSON 選項> [nowait]：同按「分享」（不開對話框）；選項 {"emails": [...], "link": "company|team|password|public", "password": "…",
             // "viewOnly": true, "days": 7, "contents": {...}}。
             // 回傳 ok、error、shareId、notAdded（沒加進名單的信箱）；nowait 時馬上回，結果用 shareresult 拿（測 sharecancel）

@@ -100,9 +100,10 @@ public interface IUpdatePlatform
 
 /// <summary>
 /// app 內更新（R10.6、M§12；design-windows §14.2）：檢查 → 使用者同意 → 下載 → 驗證更新金鑰的簽章、版本、架構、SHA-256 → 套用。
-/// 錄音、轉錄、整理進行中不更新；驗證不過就刪掉下載的檔案，舊版完全不受影響
+/// 錄音、轉錄、整理進行中不更新；驗證不過就刪掉下載的檔案，舊版完全不受影響。
+/// onEvent：匿名統計的次數（R149、M§125.2，AppHost 接到 UsageStats.UpdateEvent）：started、failed、checkFailed
 /// </summary>
-public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSettings settings, Func<bool> busy)
+public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSettings settings, Func<bool> busy, Action<string>? onEvent = null)
 {
     public abstract record State
     {
@@ -180,6 +181,7 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
         {
             // 自動檢查失敗不跳視窗打擾使用者，只顯示在設定裡
             Set(new State.Failed(e.Message));
+            onEvent?.Invoke("checkFailed");
             Log.Error($"update check failed: {e.GetType().Name}");
         }
     }
@@ -189,6 +191,7 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
     {
         // 已經在下載（例如設定頁按了、主視窗的詢問又按一次）就不再下載一次
         if (Current is State.Downloading or State.Installing) return null;
+        onEvent?.Invoke("started");
         try
         {
             if (busy()) throw new UpdateException(L.T("錄音或轉錄、整理進行中，完成後再更新"));
@@ -209,6 +212,8 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
             platform.DeleteDownloads(version);
             var reason = e is OperationCanceledException ? L.T("已取消更新，舊版沒有改動") : e.Message;
             Set(new State.Failed(reason));
+            // 取消的不算失敗（R149.1：下載、驗證、錄音或轉錄中被擋下才算）
+            if (e is not OperationCanceledException) onEvent?.Invoke("failed");
             Log.Error($"update failed: {e.GetType().Name}");
             return reason;
         }

@@ -9,7 +9,7 @@
     沒給是舊的伺服器（404）。POST、DELETE /api/v1/push/devices 印出收到的（token 只印前 8 個字）
   --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
-import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.parse
+import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 parser = argparse.ArgumentParser()
@@ -22,12 +22,17 @@ parser.add_argument("--announcements", default="")
 parser.add_argument("--records", action="store_true")
 # 下載錄音前等幾秒：看會議頁的「正在從雲端下載錄音…」（design §117.3）
 parser.add_argument("--audio-delay", type=float, default=0)
+# 整理（design §125）：--llm-proxy 把 /api/v1/llm/chat/completions 轉給 fake-llm-server.py（例如 http://127.0.0.1:8792/v1）；
+# 沒給是「假的雲端不整理」（503）。--llm-busy N：前 N 個整理請求先回 503（看 app 的重試，R150）
+parser.add_argument("--llm-proxy", default="")
+parser.add_argument("--llm-busy", type=int, default=0)
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
 lock = threading.Lock()
 codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
 records, uploads, record_state = {}, {}, {"seq": 0, "folders_revision": 0, "folders": []}
+llm_state = {"requests": 0}
 
 
 def b64url(data):
@@ -155,10 +160,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(403, "quota_exceeded", "這個月的雲端轉錄用完了", limit="transcribeMinutes", used=60, max=60, resetsAt="2026-12-01T00:00:00+08:00")
             return self.error(503, "busy", "假的雲端不轉錄")
         if path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and m == "POST":
-            self.body()
+            body = self.body()
             if "summarize" in QUOTA:
                 return self.error(403, "quota_exceeded", "這個月的雲端整理用完了", limit="summaries", used=10, max=10, resetsAt="2026-12-01T00:00:00+08:00")
-            return self.error(503, "busy", "假的雲端不整理")
+            llm_state["requests"] += 1   # route 已經拿著 lock
+            busy = llm_state["requests"] <= options.llm_busy
+            print("fake-cloud: llm request", llm_state["requests"], "busy" if busy or not options.llm_proxy else "proxy", flush=True)
+            if busy or not options.llm_proxy:
+                return self.error(503, "busy", "假的雲端不整理")
+            forward = urllib.request.Request(options.llm_proxy.rstrip("/") + "/chat/completions", data=body, method="POST",
+                                             headers={"Content-Type": "application/json", "Authorization": "Bearer fake"})
+            with urllib.request.urlopen(forward, timeout=120) as response:
+                return self.send(response.status, json.loads(response.read()))
         if path == "/api/v1/llm/models":
             return self.send(200, {"data": [{"id": "default", "name": "雲端的模型", "default": True}]})
         if options.records and path.startswith("/api/v1/records"):

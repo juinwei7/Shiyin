@@ -35,6 +35,20 @@ public sealed partial class AppController
         Runner.Wake();
     }
 
+    /// <summary>
+    /// 會議頁「用拾音雲端整理」確認、登入之後（R148.3、M§125.1）：整理工具改成拾音雲端（企業伺服器，同登入公司時整理的那一半），
+    /// 整理按下去的那場（登入的時候換到別場也一樣）。只在登入拾音雲端、雲端提供整理時才做，回傳有沒有改；
+    /// 之前其他沒整理的會議不自動整理（同 R45.4）
+    /// </summary>
+    public bool UseCloudSummarizer(long meetingId)
+    {
+        if (Enterprise is not { IsCloud: true, LlmReady: true }) return false;
+        ServerUse.SetSummarizer(Settings, true);
+        Runner.Wake();
+        Resummarize(meetingId);
+        return true;
+    }
+
     /// <summary>「人物」的「產生每個人的重點」（R92、M§66）：只補上這一段，摘要、決議、待辦這些段落不動</summary>
     /// <summary>
     /// 逐字稿「精簡」的「產生精簡版」（R96、M§70）：擋法和訊息同「產生每個人的重點」；在輔助線跑，不發通知。

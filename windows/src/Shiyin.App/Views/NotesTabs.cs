@@ -387,7 +387,9 @@ public sealed class NotesTabs
         {
             // 沒選過整理工具、也沒有 claude、codex（R35.2）：說還沒設定，給打開設定的按鈕（打開整理工具那一頁）
             panel.Children.Add(Ui.Text(L.T("還沒設定整理工具。選好之後，就能把逐字稿整理成摘要、決議和待辦；之後的會議轉錄完會自動整理。"), color: Ui.Secondary));
-            panel.Children.Add(Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
+            // 拾音雲端開放、沒登入公司時多一條不用設定的路（R148、M§125.1）
+            if (host.Enterprise.CloudAvailable && host.Enterprise.Kind != EnterpriseKind.Company) panel.Children.Add(CloudOffer(detail.Meeting.Id!.Value));
+            else panel.Children.Add(Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
         }
         else if (host.Settings.Provider != LLMProvider.None && host.Settings.SummarizerProblem is { } problem)
         {
@@ -407,6 +409,55 @@ public sealed class NotesTabs
             panel.Children.Add(button);
         }
         return panel;
+    }
+
+    /// <summary>
+    /// 「用拾音雲端整理」（R148.1、M§125.1，同 Mac 的 CloudSummarizeOffer）：一排「用拾音雲端整理」「設定整理工具」，下面一行灰字；
+    /// 從這裡開始的雲端登入進行中，那一排換成「在瀏覽器登入中…」和「取消」（同 R136.3）；登入失敗、雲端不提供整理時再下面一行原因
+    /// </summary>
+    FrameworkElement CloudOffer(long meetingId)
+    {
+        var offering = AccountSignIn.FromCloudOffer;
+        FrameworkElement row;
+        if (offering && AccountSignIn.Busy == AccountSignIn.Target.Cloud)
+        {
+            var waiting = Ui.Text(L.T("在瀏覽器登入中…"), color: Ui.Secondary, wrap: false);
+            waiting.VerticalAlignment = VerticalAlignment.Center;
+            row = Ui.Row(8, new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center },
+                waiting, Ui.Button(L.T("取消"), () => AccountSignIn.Cancel(host)));
+        }
+        else
+        {
+            var use = Ui.Button(L.T("用拾音雲端整理"), () => _ = ConfirmCloudOffer(meetingId));
+            use.IsEnabled = AccountSignIn.Busy is null;
+            row = Ui.Row(8, use, Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
+        }
+        var column = Ui.Column(8, row, Ui.Text(L.T("會把這場的逐字稿送到拾音雲端整理。免費註冊，每個月有整理的次數。"), 13, color: Ui.Secondary));
+        if (offering && AccountSignIn.Error(AccountSignIn.Target.Cloud) is { } error)
+            column.Children.Add(Ui.Split(new FontIcon { Glyph = "\uE7BA", FontSize = 13, Foreground = Ui.Secondary, Margin = new Thickness(0, 2, 0, 0) },
+                Ui.Text(error, 13, color: Ui.Secondary), 6, GridLength.Auto));
+        return column;
+    }
+
+    /// <summary>
+    /// 「用拾音雲端整理」的確認（R148.2）：寫清楚會送出什麼、之後的會議也會用雲端、還沒登入時接下來要登入。
+    /// 確認之後才登入、改設定、整理這場（R148.4）；控制通道的 cloudoffer 也用這個
+    /// </summary>
+    public async Task ConfirmCloudOffer(long meetingId)
+    {
+        if (!host.Enterprise.CloudAvailable || host.Enterprise.Kind == EnterpriseKind.Company) return;
+        bool SignedIn() => host.Enterprise.IsCloud && host.Enterprise.IsSignedIn;
+        var signedIn = SignedIn();
+        var lines = new List<string>
+        {
+            L.T("・整理、提問、猜說話者時，會把逐字稿文字、你的筆記、參考文件的文字、詞彙表和會議基本資料送到拾音雲端整理，整理完不會留著。錄音檔不會送出。"),
+            L.T("・之後的會議轉錄完也會自動用拾音雲端整理，可以在「設定 → 整理工具」換掉。"),
+        };
+        if (!signedIn) lines.Add(L.T("・接下來會在瀏覽器登入，沒有帳號可以免費註冊。"));
+        if (!await Dialogs.Confirm(window, L.T("用拾音雲端整理會議紀錄？"), string.Join("\n", lines), signedIn ? L.T("用拾音雲端整理") : L.T("登入並整理"))) return;
+        // 確認的時候登入狀態可能變了（登出、失效）：照現在的
+        if (SignedIn()) AccountSignIn.UseCloud(host, meetingId);
+        else AccountSignIn.StartCloudOffer(host, meetingId);
     }
 
     /// <summary>

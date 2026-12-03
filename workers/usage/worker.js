@@ -33,6 +33,8 @@ const USAGE_DICTS = {
   review: { answered: 'review_answered', confirmed: 'review_confirmed', skipped: 'review_skipped' },
   // 2026-11-29 加（R125.10、design §99.4）：透過企業伺服器分享、匯入分享、停止分享、從連結匯入的次數；舊版 app 沒有這組就全部當 0
   shares: { shared: 'shares_shared', imported: 'shares_imported', stopped: 'shares_stopped', linkImported: 'shares_link_imported' },
+  // 2026-12-03 加（R149、design §125.2）：app 內更新的詢問、稍後、開始下載、失敗、檢查失敗的次數；舊版 app 沒有這組就全部當 0
+  updates: { prompted: 'update_prompted', later: 'update_later', started: 'update_started', failed: 'update_failed', checkFailed: 'update_check_failed' },
 };
 const ERRORS = { recording: 'errors_recording', transcribe: 'errors_transcribe', diarize: 'errors_diarize', summarize: 'errors_summarize' };
 // 2026-10-25 加（R47、design §34.5）：整理失敗的種類、當時的整理工具、其中幾次是草稿；舊版 app 沒有 errorDetail 就全部當 0

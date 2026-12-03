@@ -188,6 +188,8 @@ public sealed partial class MainWindow : Window
         announcementTimer.Start();
         // 整理工具準備好了沒變了（登入狀態、key、暫停、設定）：會議頁的提示和失敗橫幅跟著變（M§34.2）
         host.Settings.SummarizerChanged += () => host.Post(Refresh);
+        // 會議頁的「用拾音雲端整理」（R148.3）：登入中、登入失敗那一排跟著變
+        AccountSignIn.Changed += () => host.Post(Refresh);
         host.Settings.Changed += key =>
         {
             if (key is AppSettings.ProviderKey or AppSettings.CompatibleBaseUrlKey || key.EndsWith("Model", StringComparison.Ordinal)) host.Post(Refresh);

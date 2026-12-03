@@ -1416,3 +1416,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 控制通道（`ControlPipe.Activity.cs`）：`activity [輸出.json]`（直接回 JSON，給了路徑也寫檔：`hasUnseen`、`open`、`lastSeen`、`items`）、`activity open|close`、`announcements fetch`（拿完再回，同 Mac）。
 - 測試：`ActivityTests.cs`（同 Mac 的 ActivityLogTests：共用的測試資料、合併、存讀、看過、壞檔、保留、顯示的字；另外 Mac 寫的檔讀得懂、寫出來的格式）；`EnterpriseTests.Announcements.cs`（假伺服器：舊的伺服器 404、新的最多跳 3 則、60 秒內不重拿、撤掉的拿掉、伺服器錯誤不動、登出拿掉）；`NotificationLinksTests` 的 `shiyin:open?activity=`。
 - 驗證（2026-12-02 虛擬機）：`ssh -R 8795` 接 Mac 上的假雲端（`--announcements`）：登入後拿到兩則公告、鈴鐺紅點；`record-sim` 錄一段 → 錄音完成、轉錄完成進動態；真的滑鼠點鈴鐺打開清單（`uia.sh menukeys`），Tab 到公告按 Enter 原地展開（維護時間、全文、「打開連結」）、選單鍵打開右鍵選單（公告是打開連結、刪除）、刪除一則、Enter 打開會議並關掉清單；主視窗藏起來時用通知的連結（`openlink shiyin:open?activity=…`）打開主視窗和清單、展開那一則；深色、淺色、英文截圖看過。用程式打開清單時第一個焦點在「全部清除」（鍵盤操作才有焦點框）；選單鍵打開的右鍵選單在那一列的上方。
+
+### 11.74 從使用統計看到的三項改進（R148～R150，M§125）
+
+- 用拾音雲端整理（R148、M§125.1）：`NotesTabs.cs` 的預留位置在 `NeedsProviderSetup`、雲端開放、沒登入公司時，一排兩個按鈕「用拾音雲端整理」「設定整理工具」＋一行灰字；`AccountSignIn.Busy == Cloud` 而且是從這裡開始的時候，那一排換成「在瀏覽器登入中…」和「取消」，`Error(Cloud)` 有值時下面一行原因。確認用 `Dialogs.Confirm`（不是破壞性的樣子），標題、條列、按鈕的字同 Mac。
+  - 登入：`AccountSignIn.Origin` 多 `CloudOffer`，`StartCloudOffer(host, meetingId)` 記下要整理的會議再走原本的 `Start`（預設瀏覽器 → `shiyin://auth`）。`Program.EnterpriseSignedIn` 收到 `CloudOffer`：成功、伺服器提供整理（`Info.Llm`）就 `AppController.UseCloudSummarizer(meetingId)`（整理工具寫成企業伺服器、`Runner.Wake`、排這場的整理），回到主視窗；`Llm` 是 false 時那一列寫「拾音雲端目前不能整理會議紀錄」；失敗時原因寫在預留位置，不打開設定。已經登入雲端的直接 `UseCloudSummarizer`。
+  - 控制通道：`cloudoffer <會議 id> [信箱]`（同 Mac：選那場、打開確認；有信箱時用開發用的登入，不開瀏覽器）。確認對話框用 `dialogui` 按。
+  - 測試：`UseCloudSummarizer` 只在登入雲端時改設定、排一個整理工作；沒登入、登入公司時什麼都不改。
+- 更新的統計（R149、M§125.2）：`UsageStats` 的字典加 `("updates", ["prompted", "later", "started", "failed", "checkFailed"])`、`UpdateEvent(key)`。`prompted`：`Program.AskToUpdate` 真的打開對話框時；`later`：對話框不是按「下載並更新」；`started`：`Updater.Install` 開始（已經在下載的不算）；`failed`：`Install` 的 `catch`（「已取消更新」不算）；`checkFailed`：`Check` 的 `catch`。`Updater` 收一個 `Action<string>? onEvent`（`AppHost` 接到 `UsageStats`），不直接碰統計。測試：`UsageStats` 的格式跟 Mac 一樣（`updates` 五個鍵）；`Updater` 的假平台：檢查失敗、安裝失敗各記一次。
+- API 的重試（R150、M§125.3）：`Shiyin.LLM/ApiRequest.cs` 同 Mac：HTTP 重試最多 3 次，等 `RetryDelays`（`static TimeSpan[]`，預設 5、15、30 秒；測試改成 0）的第 n 個，`retry-after` 取大的、最多 `MaxRetryAfterSeconds`（改成 60）；`RetryableStatuses` 加 529；網路錯誤照舊一次。測試（假的 `HttpMessageHandler`）：503 三次後成功、四次失敗、529 重試、沒有額度的 429 不重試，請求數同 Mac 的測試。

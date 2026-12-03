@@ -150,6 +150,7 @@ final class Updater {
             if Self.isNewer(manifest.version, than: Self.currentVersion) {
                 state = .available(manifest)
                 prompt = manifest
+                UsageStats.shared.updateEvent("prompted")
             } else {
                 state = .upToDate
             }
@@ -158,6 +159,7 @@ final class Updater {
         } catch {
             // 自動檢查失敗不跳視窗打擾使用者，只顯示在設定裡
             state = .failed(error.localizedDescription)
+            UsageStats.shared.updateEvent("checkFailed")
             log.error("update check failed: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -170,6 +172,7 @@ final class Updater {
         if case .installing = state { return }
         // 從設定頁開始時，主視窗還開著的詢問收起來：開著的 alert 會擋住結束（下載中結束要能問）
         prompt = nil
+        UsageStats.shared.updateEvent("started")
         var workDir: URL?
         do {
             guard !model.recorder.isRecording, !model.runner.isBusy else { throw UpdateError.busy }
@@ -201,6 +204,7 @@ final class Updater {
             guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
                 // 一般使用者帳號不能改 /Applications：打開 DMG 讓使用者自己拖
                 NSWorkspace.shared.open(dmg)
+                UsageStats.shared.updateEvent("failed")
                 state = .failed(String(localized: "沒有權限替換「\(target.deletingLastPathComponent().path)」裡的拾音，已經打開下載好的 DMG，請把拾音拖進「應用程式」取代舊版"))
                 return
             }
@@ -216,6 +220,7 @@ final class Updater {
             progress = nil
             // 失敗時把下載和解出來的檔案都刪掉，舊版完全不受影響
             if let workDir { try? FileManager.default.removeItem(at: workDir) }
+            UsageStats.shared.updateEvent("failed")
             state = .failed(error.localizedDescription)
             model.errorMessage = String(localized: "更新失敗：\(error.localizedDescription)")
         }

@@ -15,8 +15,11 @@ namespace Shiyin.App;
 public static class AccountSignIn
 {
     public enum Target { Cloud, Company }
-    /// <summary>從哪裡開始登入的：登入完設定頁的才打開設定，引導、對話框的留在原地</summary>
-    public enum Origin { Settings, Onboarding, Prompt }
+    /// <summary>
+    /// 從哪裡開始登入的：登入完設定頁的才打開設定，引導、對話框的留在原地；CloudOffer 是會議頁的「用拾音雲端整理」（R148.3），
+    /// 登入完回到主視窗、整理記下的那場
+    /// </summary>
+    public enum Origin { Settings, Onboarding, Prompt, CloudOffer }
 
     /// <summary>正在登入哪一個（按鈕換成「在瀏覽器登入中…」、其他停用）</summary>
     public static Target? Busy { get; private set; }
@@ -27,6 +30,41 @@ public static class AccountSignIn
     public static event Action? Changed;
 
     public static string? Error(Target target) => errors.GetValueOrDefault(target);
+
+    // MARK: 會議頁的「用拾音雲端整理」（R148、M§125.1）
+
+    /// <summary>「用拾音雲端整理」確認之後要整理的那場：登入中換了會議也照樣整理按下去的那場</summary>
+    static long? offerMeeting;
+
+    /// <summary>雲端的登入是從會議頁的「用拾音雲端整理」開始的（那一排換成「在瀏覽器登入中…」、下面寫這次的錯誤；設定頁開始的不算）</summary>
+    public static bool FromCloudOffer => from == Origin.CloudOffer;
+
+    /// <summary>確認之後還沒登入：記下這場，在瀏覽器登入拾音雲端（同 R136.3）</summary>
+    public static void StartCloudOffer(AppHost host, long meetingId)
+    {
+        if (Busy is not null) return;
+        offerMeeting = meetingId;
+        Start(host, Target.Cloud, Origin.CloudOffer);
+    }
+
+    /// <summary>
+    /// 登入了拾音雲端（本來就登入、或剛從瀏覽器回來）：雲端提供整理就改用雲端、整理這場；不提供時那一排寫原因，設定不動（R148.3、R148.4）
+    /// </summary>
+    public static void UseCloud(AppHost host, long? meetingId = null)
+    {
+        var id = meetingId ?? offerMeeting;
+        offerMeeting = null;
+        if (id is not long meeting) return;
+        if (host.Controller.UseCloudSummarizer(meeting)) return;
+        from = Origin.CloudOffer;
+        errors[Target.Cloud] = L.T("拾音雲端目前不能整理會議紀錄");
+        Changed?.Invoke();
+    }
+
+#if DEBUG
+    /// <summary>控制通道的 cloudoffer &lt;會議 id&gt; &lt;信箱&gt;：這次的雲端登入用伺服器開發用的登入（同 enterprise login），不開瀏覽器</summary>
+    public static string? DebugDevEmail { get; set; }
+#endif
 
     /// <summary>檢查網址 → 用預設瀏覽器打開伺服器的登入頁（雲端的網址是內建的）。async void：任何例外都接住，不能讓 app 當掉</summary>
     public static async void Start(AppHost host, Target target, Origin origin)
@@ -39,6 +77,17 @@ public static class AccountSignIn
             from = origin;
             errors.Remove(target);
             Changed?.Invoke();
+#if DEBUG
+            if (target == Target.Cloud && DebugDevEmail is { } email)
+            {
+                DebugDevEmail = null;
+                await host.Enterprise.DebugDevSignIn(host.Enterprise.CloudUrl.ToString(), email);
+                if (Busy != target) return;
+                host.ApplyEnterpriseDefaults();
+                App.Current.EnterpriseSignedIn(null);
+                return;
+            }
+#endif
             var attempt = await host.Enterprise.BeginSignIn(target == Target.Cloud ? host.Enterprise.CloudUrl.ToString() : CompanyUrl);
             if (Busy != target) return;   // 等的時候按了「取消」
             await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
@@ -55,6 +104,7 @@ public static class AccountSignIn
     {
         if (Busy != target) return;
         Busy = null;
+        offerMeeting = null;
         errors[target] = message;
         Changed?.Invoke();
     }
@@ -65,6 +115,8 @@ public static class AccountSignIn
         if (Busy is null) return;
         host.Enterprise.CancelSignIn();
         Busy = null;
+        // 取消了就不整理（R148.4）
+        offerMeeting = null;
         Changed?.Invoke();
     }
 

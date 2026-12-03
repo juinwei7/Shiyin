@@ -142,6 +142,8 @@ public sealed class AppHost
         // DEBUG 的 --set debugToday=2026-11-29：固定提問的「今天」（驗證日期範圍，M§111，同 Mac 的 -debugToday）
         if (Debug && Settings.String("debugToday") is { } fixedToday && DateText.Date(fixedToday) is not null) AskPrompt.Today = () => fixedToday;
         Llm = new LLMClient(Keys, Tools, runner, Http) { CompatibleBaseUrl = () => Settings.CompatibleBaseUrl, Enterprise = Enterprise };
+        // API 伺服器忙時的重試寫進 log（R150，只有狀態碼、第幾次、等幾秒）
+        ApiRequest.LogInfo = Log.Info;
         Settings.EnterpriseSignedIn = () => Enterprise.IsSignedIn;
         Settings.EnterpriseHasModels = () => Enterprise.Account?.Llm == true;
         // 沒選過整理工具時用找得到的 CLI（R35.1）：要掃過 PATH 的每個資料夾，快取 30 秒
@@ -205,7 +207,7 @@ public sealed class AppHost
         if (!Debug && updateKey.Length > 0)
         {
             Updates = new VelopackUpdates(Http, updateSource);
-            Updater = new Updater(Updates, updateKey, Settings, () => Recorder.IsRecording || Runner.IsBusy);
+            Updater = new Updater(Updates, updateKey, Settings, () => Recorder.IsRecording || Runner.IsBusy, Usage.UpdateEvent);
         }
     }
 

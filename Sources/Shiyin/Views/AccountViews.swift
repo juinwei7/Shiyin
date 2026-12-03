@@ -15,18 +15,32 @@ final class AccountSignIn {
     var companyURL = ""
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel) {
+    /// onSignedIn：登入成功、伺服器提供整理時再做的事（會議頁的「用拾音雲端整理」，design §125.1）
+    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel, onSignedIn: (() -> Void)? = nil) {
         task?.cancel()
         busy = target
         errors[target] = nil
         task = Task {
             do {
                 let server = EnterpriseServer.shared
-                let attempt = try await server.beginSignIn(target == .cloud ? CloudService.url.absoluteString : companyURL)
-                let callback = try await session.authenticate(using: attempt.loginURL, callbackURLScheme: EnterpriseServer.callbackScheme,
-                                                              preferredBrowserSession: .shared)
-                try await server.completeSignIn(attempt, callback: callback)
-                Self.afterSignIn(model: model, llm: attempt.info.llm)
+                let address = target == .cloud ? CloudService.url.absoluteString : companyURL
+                let llm: Bool
+                #if DEBUG
+                if let email = Self.debugDevEmail {
+                    // shiyinctl cloudoffer <id> <信箱>：開發用的登入，不開瀏覽器（只用這一次）
+                    Self.debugDevEmail = nil
+                    try await server.debugDevSignIn(address, email: email)
+                    llm = server.account?.llm ?? false
+                } else {
+                    llm = try await browserSignIn(address, session: session)
+                }
+                #else
+                llm = try await browserSignIn(address, session: session)
+                #endif
+                Self.afterSignIn(model: model, llm: llm)
+                if let onSignedIn {
+                    if llm { onSignedIn() } else { errors[target] = String(localized: "拾音雲端目前不能整理會議紀錄") }
+                }
             } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
                 // 使用者關掉登入的網頁
             } catch is CancellationError {
@@ -41,6 +55,21 @@ final class AccountSignIn {
         }
     }
 
+    /// 瀏覽器登入（同 R49）：回傳伺服器提供不提供整理
+    private func browserSignIn(_ address: String, session: WebAuthenticationSession) async throws -> Bool {
+        let server = EnterpriseServer.shared
+        let attempt = try await server.beginSignIn(address)
+        let callback = try await session.authenticate(using: attempt.loginURL, callbackURLScheme: EnterpriseServer.callbackScheme,
+                                                      preferredBrowserSession: .shared)
+        try await server.completeSignIn(attempt, callback: callback)
+        return attempt.info.llm
+    }
+
+    #if DEBUG
+    /// shiyinctl cloudoffer 的信箱：有值時登入改用開發用的登入
+    static var debugDevEmail: String?
+    #endif
+
     /// 登入之後：公司照 R49.3 預設轉錄、整理都用公司的；雲端轉錄留在這台電腦、整理不動（R136.6：使用者自己選）
     static func afterSignIn(model: AppModel, llm: Bool) {
         let server = EnterpriseServer.shared
@@ -51,6 +80,11 @@ final class AccountSignIn {
             NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
             Task { await server.refreshCloudAccount(force: true) }
         }
+    }
+
+    /// 這一列寫一個原因（會議頁的「用拾音雲端整理」改不了設定時，design §125.1）
+    func report(_ target: Target, _ message: String) {
+        errors[target] = message
     }
 
     func cancel() {

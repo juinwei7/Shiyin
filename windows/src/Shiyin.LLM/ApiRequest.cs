@@ -16,9 +16,14 @@ public static class ApiRequest
         public JsonObject Object => Body as JsonObject ?? [];
     }
 
-    /// <summary>重試前等的時間：測試可以改短</summary>
+    /// <summary>網路錯誤重試前等的時間：測試可以改短</summary>
     public static TimeSpan NetworkRetryDelay { get; set; } = TimeSpan.FromSeconds(5);
-    public static double MaxRetryAfterSeconds { get; set; } = 30;
+    /// <summary>伺服器忙時第幾次重試前等多久（R150.1、M§125.3）；測試改成 0</summary>
+    public static TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
+    /// <summary>伺服器的 retry-after 最多照它等這麼久</summary>
+    public static double MaxRetryAfterSeconds { get; set; } = 60;
+    /// <summary>重試時寫一行 log（這個專案沒有 Log，AppHost 接到 Services 的 Log.Info）；只寫狀態碼、次數、秒數</summary>
+    public static Action<string>? LogInfo { get; set; }
 
     /// <summary>送出請求，HTTP 狀態不是 200 時丟出看得懂的錯誤</summary>
     public static async Task<JsonObject> Send(HttpClient http, Func<HttpRequestMessage> request, string provider, CancellationToken cancel)
@@ -28,13 +33,16 @@ public static class ApiRequest
         return response.Object;
     }
 
-    static readonly int[] RetryableStatuses = [429, 500, 502, 503, 504];
+    /// <summary>529：Anthropic 的伺服器過載（R150.2）</summary>
+    static readonly int[] RetryableStatuses = [429, 500, 502, 503, 504, 529];
 
     /// <summary>不檢查 HTTP 狀態（OpenAI 相容 API 要看錯誤內容決定要不要退回 JSON 模式）。
-    /// 網路暫時出錯、429、5xx 時自動重試一次（R20.5）；取消時丟出 OperationCanceledException</summary>
+    /// 網路暫時出錯時自動重試一次（R20.5）；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久（R150、M§125.3）。
+    /// 取消時馬上丟出 OperationCanceledException（等的時候也是）</summary>
     public static async Task<Response> Fetch(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, CancellationToken cancel)
     {
-        var retried = false;
+        var networkRetried = false;
+        var busyRetries = 0;
         while (true)
         {
             HttpResponseMessage message;
@@ -50,9 +58,10 @@ public static class ApiRequest
             }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
-                if (!retried && IsRetryable(e))
+                if (!networkRetried && IsRetryable(e))
                 {
-                    retried = true;
+                    networkRetried = true;
+                    LogInfo?.Invoke($"API request retry after network error {e.GetType().Name}");
                     await Task.Delay(NetworkRetryDelay, cancel);
                     continue;
                 }
@@ -63,12 +72,15 @@ public static class ApiRequest
                 var data = await message.Content.ReadAsByteArrayAsync(cancel);
                 var result = Parse(data, (int)message.StatusCode);
                 // 429 是帳戶沒有額度時，等多久都不會好，不重試
-                if (!retried && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result))
+                if (busyRetries < RetryDelays.Length && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result))
                 {
-                    retried = true;
+                    // 伺服器說要等更久時照它的（最多 MaxRetryAfterSeconds）
                     var header = message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
-                    var wait = Math.Min(MaxRetryAfterSeconds, Math.Max(Math.Min(1, MaxRetryAfterSeconds),
-                        double.TryParse(header, System.Globalization.CultureInfo.InvariantCulture, out var seconds) ? seconds : 5));
+                    var asked = double.TryParse(header, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                        && seconds > 0 ? Math.Min(MaxRetryAfterSeconds, seconds) : 0;
+                    var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, asked);
+                    busyRetries++;
+                    LogInfo?.Invoke($"API request retry {busyRetries} after HTTP {result.Status}, wait {wait:0}s");
                     await Task.Delay(TimeSpan.FromSeconds(wait), cancel);
                     continue;
                 }
