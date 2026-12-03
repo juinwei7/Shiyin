@@ -11372,6 +11372,23 @@
         }
       }
     },
+    "對調先後": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "对调先后"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap Order"
+          }
+        }
+      }
+    },
     "展開這一段": {
       "extractionState": "manual",
       "localizations": {
@@ -15266,6 +15283,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "把一句改成“%@”说的"
+          }
+        }
+      }
+    },
+    "把兩場的先後對調：合併照會議開始的時間排，匯入的會議記的是匯入的時間，可能排錯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把两场的先后对调：合并照会议开始的时间排，导入的会议记的是导入的时间，可能排错"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Swap which meeting comes first. Merging orders them by start time, but an imported meeting's time is when it was imported, so the order can be wrong"
           }
         }
       }
@@ -35187,6 +35221,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "（API key 错误或已失效）"
+          }
+        }
+      }
+    },
+    "（「%@」%@＋這場 %@）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（“%@”%@＋这场 %@）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "(“%@” %@ + this meeting %@)"
           }
         }
       }

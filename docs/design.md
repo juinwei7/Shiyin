@@ -2928,7 +2928,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 所有的改動都化成同一件事：**新的時間軸＝依序接起來的片段** `pieces: [(meetingId, start, end)]`。
 
 - 裁掉開頭、結尾、刪掉中間幾段：只有這場會議的片段，`[(A, 開頭, 第一段刪除的開始), (A, 第一段刪除的結束, …), …, (A, …, 結尾)]`。
-- 合併：兩場的片段照會議開始的時間（`created_at`）排，先開的在前；兩場各自的裁切、刪除照樣算在各自的片段裡。
+- 合併：兩場的片段照會議開始的時間（`created_at`）排，先開的在前（排錯時可以對調，§81.4）；兩場各自的裁切、刪除照樣算在各自的片段裡。
 - 分成兩場：切點 `cut` 是新時間軸上的一個時間；前半留在這場，後半變成新的一場（同 §64，切點只能落在保留的部分）。分成兩場和合併同一次不能一起用（畫面上選了一個，另一個按不了）。
 
 時間對應 `EditPlan.map(meetingId, t) -> t'?`（純邏輯，Mac、Windows 同一套，標準答案 `util/edit-plan.json`）：`t` 在某個片段裡時，`t'` 是前面所有片段的長度加上 `t - 片段開始`；不在任何片段裡回傳 nil。`EditPlan.snap(meetingId, t)`：不在片段裡時對到「下一個片段的開始」（後面沒有片段時對到最後一個片段的結束）。
@@ -2973,6 +2973,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 我的筆記：兩份照先後接起來，中間空一行，各自的時間點照對應改。
 - 會議語言、範本、與會者、收音來源照留下的那場；與會者加上另一場的（去掉重複）。
 - 兩場的會議語言不一樣時，選另一場的清單裡照樣列出，選了之後說明「兩場的會議語言不同，合併後照「這場」的語言整理」。
+- 對調先後（R107.11、GitHub #43、D240）：合併後動作列「取消合併」右邊多一顆「對調先後」（`arrow.left.arrow.right`），按了 `MeetingEditor.swapMergeOrder`：兩場的順序反過來、重排每場的 offset；每場自己的刪掉的段落跟著那場走，把手外面的部分變成那場的刪掉的段落（同合併時這場的裁切），把手放回整條的兩端；播放頭留在同一場的同一個時間；選取清掉。下方摘要照時間軸上的先後寫（「（「X」00:30＋這場 00:43）」）。套用（`applyEdit`）本來就照片段的順序（我的筆記的先後、會議的開始時間取第一個片段那場），不用改。
 
 ### 81.5 編輯畫面（Mac，`MeetingEditSheet`，D183）
 
@@ -3010,7 +3011,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 81.6 驗證、DEBUG、Windows
 
 - 標準答案：`util/edit-plan.json`（片段 → 句子、標記、筆記、紀錄的時間，含跨切口的句子、刪光、合併的先後、切點在刪掉的段落裡）；`db/` 加編輯、合併、還原的結果（同 35～38 的分割）。
-- DEBUG：`editmeeting <會議 id> keep=<開始>-<結束>[,…] [split=<秒>] [merge=<會議 id>[:<開始>-<結束>,…]]`（不經過畫面和確認）、`restoreedit`、`confirmrestoreedit <會議 id>`、`editage <會議 id> <天數>`（把 `edited_at` 改早，接著清一次）、`openedit <會議 id>`（打開編輯畫面）、`editorstate start= end= del= sel= cut= playhead= zoom= merge= lines= play`（直接改打開的編輯畫面：背景的視窗第一下點擊只會叫出視窗，不會交給按鈕和手勢）、`mouseat dragq <x> <y> <視窗> <x2> <y2>`（拖曳手勢）、`keyat space`；啟動參數 `-debugMutePreview YES`（試聽不出聲）。`state` 加 `meetingEdit`（快照、剩幾天）、`editor`（打開的編輯畫面：把手、刪掉的段落、片段、試聽的時間）、`applyingEdit`、`editingMeeting`。
+- DEBUG：`editmeeting <會議 id> keep=<開始>-<結束>[,…] [split=<秒>] [merge=<會議 id>[:<開始>-<結束>,…]]`（不經過畫面和確認）、`restoreedit`、`confirmrestoreedit <會議 id>`、`editage <會議 id> <天數>`（把 `edited_at` 改早，接著清一次）、`openedit <會議 id>`（打開編輯畫面）、`editorstate start= end= del= sel= cut= playhead= zoom= merge= swap lines= play`（直接改打開的編輯畫面：背景的視窗第一下點擊只會叫出視窗，不會交給按鈕和手勢）、`mouseat dragq <x> <y> <視窗> <x2> <y2>`（拖曳手勢）、`keyat space`；啟動參數 `-debugMutePreview YES`（試聽不出聲）。`state` 加 `meetingEdit`（快照、剩幾天）、`editor`（打開的編輯畫面：把手、刪掉的段落、片段、試聽的時間）、`applyingEdit`、`editingMeeting`。
 - 逐字稿右鍵「從這裡分成兩場…」（§64）改走 `applyMeetingEdit`：片段是整場（會議長度、錄音長度、最後一句的結尾取大的）、切點是那一句的開始；整場保留時不動會議紀錄、不多存一版（`EditPlan.keepsWhole`）。
 - Windows：design-windows §11.40：同一套 `EditPlan`、migration v15、還原；錄音用 Media Foundation 解碼、寫 m4a（同 Windows 的分割），WAV 照原本的格式；編輯畫面是主視窗上的覆蓋層（裡面還要開 ContentDialog）。
 
@@ -4777,3 +4778,4 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 | D237 | 內容封包、錄音在裝置上用 AES-GCM 加密再上傳，金鑰放 CloudKit 的加密欄位（§124.2） | 直接放 asset：CloudKit 的 asset 只有使用者打開「進階資料保護」時才是端對端加密，平常 Apple 的伺服器讀得到；全部塞加密欄位：一個 record 上限 1 MB，長會議的逐字稿、錄音放不下。金鑰跟著 iCloud 鑰匙圈：使用者重設 iCloud 的加密資料時金鑰會不見，這時舊的內容解不開，要「刪除 iCloud 裡的會議」再重新放上去（各台的會議都還在） |
 | D238 | 雲端紀錄和 iCloud 一起用：每場會議對每個帳號一列同步狀態（`cloud_links`），兩邊各自同步，靠 trigger 把一邊套用的內容標給另一邊上傳；`meetings.cloud_version` 讓同一份修改從兩邊到時不算衝突（§124.7） | 二選一（原本的做法）：有雲端紀錄的人 iPhone 就不能同步。`meetings` 再加一組 iCloud 的欄位：trigger、查詢都要寫兩份，之後再多一種遠端又要再加。比對內容封包的 sha：匯出的封包不保證每台一模一樣（時間、順序），比不準 |
 | D239 | 兩台都改了同一場：整場以最後改的為準，不問使用者（§117.4；2026-12-02 使用者選的）。改的時間在內容版本換了時由 trigger 記下（`cloud_edited_at`），推的時候帶著；時間一樣比內容版本 | 讓使用者選（原本的做法：實機上提示條不好找、要多一步）；分開比各部分、同一部分才以最後為準（不會丟掉另一台改的別的部分，但 Mac、iPhone、Windows 都要記上次同步的那份、逐項合併，工作量大）；用傳上去的時間（離線改的會蓋掉之後在別台改的）；用 `updated_at`（不是每一種修改都會更新它，trigger 標了要上傳的才可靠） |
+| D240 | 合併兩場的先後：預設照 `created_at`，編輯畫面上可以對調（§81.4、R107.11；2026-12-02 GitHub #43） | 匯入時把 `created_at` 改成錄音檔的時間（檔名、修改時間推的不一定對，而且 `created_at` 也是會議清單「建立時間」排序用的）；合併前先問哪場在前（多一步，大部分時候預設就對）；讓使用者拖曳時間軸上的兩段排順序（只有兩場，按一顆按鈕就夠） |
