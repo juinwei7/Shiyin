@@ -131,6 +131,10 @@ const zh = {
     mailSaved: '已經儲存。',
   },
   unsubscribed: {
+    confirmH1: '不再收到額度提醒信？',
+    confirmLead: '按下「不再收到」之後，額度快用完、用完時就不會再寄信給你。訂閱開通的歡迎信不受影響。',
+    confirm: '不再收到',
+    manage: '額度提醒信可以在「我的訂閱」打開或關掉。',
     h1: '已經關掉額度提醒信',
     lead: '之後不會再寄額度快用完、用完的提醒信給你。',
     again: '想再收到的話，可以在「我的訂閱」打開。',
@@ -403,6 +407,10 @@ const en = {
     mailSaved: 'Saved.',
   },
   unsubscribed: {
+    confirmH1: 'Stop usage reminder emails?',
+    confirmLead: "After you click Unsubscribe, we won't email you when your allowance is nearly or fully used. The welcome email for a new subscription isn't affected.",
+    confirm: 'Unsubscribe',
+    manage: 'You can turn usage reminder emails on or off in My subscription.',
     h1: 'Usage reminder emails are off',
     lead: "We won't email you when your allowance is nearly or fully used.",
     again: 'To get them again, turn them back on in My subscription.',
@@ -675,6 +683,10 @@ const ja = {
     mailSaved: '保存しました。',
   },
   unsubscribed: {
+    confirmH1: '使用量のお知らせメールを停止しますか？',
+    confirmLead: '「配信を停止する」を押すと、使用量が上限に近づいたとき・上限に達したときのメールはお送りしなくなります。サブスクリプション開始時のご案内メールには影響しません。',
+    confirm: '配信を停止する',
+    manage: '使用量のお知らせメールは、マイ・サブスクリプションでオン・オフできます。',
     h1: '使用量のお知らせメールを停止しました',
     lead: '今後、使用量が上限に近づいたとき・上限に達したときのメールはお送りしません。',
     again: 'また受け取りたい場合は、マイ・サブスクリプションでオンにしてください。',
