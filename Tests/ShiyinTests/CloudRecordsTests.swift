@@ -1,4 +1,5 @@
 import AVFoundation
+import CloudKit
 import GRDB
 import XCTest
 @testable import Shiyin
@@ -226,6 +227,35 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudDeletes(icloud).map(\.baseRevision), [3])
         XCTAssertEqual(try db.cloudDeletes(account).map(\.baseRevision), [1])
         XCTAssertTrue(try db.cloudLinks(id).isEmpty)
+    }
+
+    /// 「不再同步這場」（design §117.5）：每一邊雲端上的那份排進刪除的佇列，這場停止同步、之後也不會自動放上去；
+    /// 一邊連不上也不會下一輪又用新的 id 推回去（5.6.0 發版前的 code review）
+    func testExcludeQueuesDeletesForEverySide() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        try synced(db, id)
+        try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 4, audioSha: nil, audioLocal: nil)
+        try db.excludeFromCloudQueuingDeletes(id)
+        XCTAssertEqual(try db.cloudDeletes(icloud).map(\.baseRevision), [4])
+        XCTAssertEqual(try db.cloudDeletes(account).map(\.baseRevision), [1])
+        XCTAssertTrue(try db.cloudLinks(id).isEmpty)
+        XCTAssertEqual(try db.assignCloudMeetings(account, since: "0000"), 0)
+        XCTAssertEqual(try db.assignCloudMeetings(icloud, since: "0000"), 0)
+        XCTAssertEqual(try db.cloudMeetingsToPush(icloud), [])
+    }
+
+    /// 整輪停下來的錯誤（design §117.3、§124.3）：連線、伺服器、iCloud 暫時的問題不算哪一場的錯；解不開、格式錯才是那一場的
+    func testWhichErrorsStopTheRound() {
+        XCTAssertTrue(CloudRecords.stopsRound(URLError(.notConnectedToInternet)))
+        XCTAssertTrue(CloudRecords.stopsRound(CancellationError()))
+        for code in [CKError.Code.networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy] {
+            XCTAssertTrue(CloudRecords.stopsRound(CKError(code)), "\(code)")
+        }
+        XCTAssertFalse(CloudRecords.stopsRound(CKError(.invalidArguments)))
+        XCTAssertFalse(CloudRecords.stopsRound(RecordCrypto.BadFile()))
+        XCTAssertFalse(CloudRecords.stopsRound(CocoaError(.fileReadCorruptFile)))
     }
 
     /// 同一場在兩邊用同一個雲端 id（design §124.7）：先推的那邊給的 id，另一邊推的時候沿用；拉到別的帳號已有的 id 認得出是哪一場；

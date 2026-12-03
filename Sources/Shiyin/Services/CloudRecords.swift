@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 
 /// 會議的雙向同步，兩個各跑各的、可以一起開（design §124.7）：
@@ -47,6 +48,8 @@ final class CloudRecords {
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var failures: [Int64: Int] = [:]
     @ObservationIgnored private var remoteFailures: [String: Int] = [:]
+    /// 下載錄音失敗的次數（解不開、寫不進來）：三次之後那場跳過（列在 skipped），其他場照樣下載
+    @ObservationIgnored private var audioFailures: [Int64: Int] = [:]
     /// 推的時候別台先存了、已經再跑過一輪的（同一場只多跑一次，design §117.4）
     @ObservationIgnored private var retried: Set<Int64> = []
     /// 開著的編輯器（token → 會議 id）、因為編輯中先不套用的會議
@@ -144,14 +147,14 @@ final class CloudRecords {
     /// all：這台現有的也存上去；否則只存之後建的
     /// 側欄的「重試」：跳過的那幾場再試一次（下載的從頭拉變更）
     func retrySkipped() {
-        (skipped, skippedRemote, failures, remoteFailures) = ([], [], [:], [:])
+        (skipped, skippedRemote, failures, remoteFailures, audioFailures) = ([], [], [:], [:], [:])
         Task { await sync() }
     }
 
     func enable(all: Bool) {
         guard let account, let model else { return }
         try? model.db.enableCloud(account, since: all ? nil : Clock.now())
-        (skipped, skippedRemote, failures, remoteFailures) = ([], [], [:], [:])
+        (skipped, skippedRemote, failures, remoteFailures, audioFailures) = ([], [], [:], [:], [:])
         refreshCounts()
         Task { await sync() }
     }
@@ -225,17 +228,14 @@ final class CloudRecords {
         refreshCounts()
     }
 
-    /// 「不再同步這場」：每一邊的雲端上都刪掉，這台留著，之後也不會自動放上去
+    /// 「不再同步這場」：這台留著、之後也不會自動放上去；每一邊雲端上的那份排進刪除的佇列（cloud_deletes），在各自的那一輪刪
+    /// （一邊連不上就下一輪再刪，不會因為另一邊刪了一半，下一輪又用新的 id 推回去）
     static func exclude(_ id: Int64) async throws {
-        for channel in all {
-            guard let model = channel.model, let account = channel.account, let cloud = try model.db.cloudMeeting(id, account: account),
-                  let cloudId = cloud.cloudId, let revision = cloud.revision else { continue }
-            try await channel.remote.delete(cloudId, base: revision)
-        }
         guard let model = server.model ?? icloud.model else { return }
-        try model.db.excludeFromCloud(id)
+        try model.db.excludeFromCloudQueuingDeletes(id)
         all.forEach { $0.refreshCounts() }
         model.reload()
+        for channel in all where channel.enabled { Task { await channel.sync() } }
     }
 
     /// 這場在打開的任何一邊（畫面用：雲朵、刪除的說明）
@@ -370,8 +370,8 @@ final class CloudRecords {
                 } catch is RecordsRemoteNotReady {
                     // 遠端的這場剛好在換（錄音、內容換了）：下一輪再來，不算失敗
                     persist = false
-                } catch let error where error is EnterpriseServer.Failure || error is URLError || error is CancellationError {
-                    throw error   // 連線、伺服器的問題：整輪停下來，cursor 不前進
+                } catch let error where Self.stopsRound(error) {
+                    throw error   // 連線、伺服器、iCloud 暫時的問題：整輪停下來，cursor 不前進
                 } catch {
                     // 這一筆本身有問題（封包打不開、寫不進資料庫）：三次之後跳過，其他的照樣同步（design §117.3）
                     remoteFailures[record.id, default: 0] += 1
@@ -384,6 +384,20 @@ final class CloudRecords {
             if persist { try db.setCloudCursor(account, next) }
             cursor = next
             if !more { break }
+        }
+    }
+
+    /// 連線、伺服器、iCloud 暫時的問題：整輪停下來，不算哪一場的錯（design §117.3、§124.3）。
+    /// 其他（封包打不開、錄音解不開、寫不進資料庫）才是那一場本身的問題，三次之後跳過
+    nonisolated static func stopsRound(_ error: Error) -> Bool {
+        if error is EnterpriseServer.Failure || error is URLError || error is CancellationError { return true }
+        guard let error = error as? CKError else { return false }
+        switch error.code {
+        case .networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy,
+             .notAuthenticated, .accountTemporarilyUnavailable, .operationCancelled:
+            return true
+        default:
+            return false
         }
     }
 
@@ -538,9 +552,10 @@ final class CloudRecords {
                 try? db.failCloudUpload(id, account: account)
                 if case .server(let kind, _) = failure, kind == "too_large" { return }
                 throw failure
-            } catch is CancellationError {
+            } catch let error where Self.stopsRound(error) {
+                // 取消、連不上、iCloud 暫時不能用：整輪停下來，不算這場的錯（離線幾分鐘不會把會議都跳過）
                 try? db.failCloudUpload(id, account: account)
-                throw CancellationError()
+                throw error
             } catch {
                 // 這場本身有問題（封包打不開、錄音轉不了）：三次之後跳過，其他場照傳
                 try? db.failCloudUpload(id, account: account)
@@ -624,34 +639,46 @@ final class CloudRecords {
         let db = model.db
         var pending = try db.cloudAudioPending(account)
         if let selected = model.selection, let index = pending.firstIndex(of: selected) { pending.insert(pending.remove(at: index), at: 0) }
-        for id in pending {
+        for id in pending where !skipped.contains(id) {
             try Task.checkCancellation()
-            guard let cloud = try db.cloudMeeting(id, account: account), let cloudId = cloud.cloudId, let revision = cloud.revision,
-                  let sha = cloud.audioSha, cloud.dirty == 0, var meeting = try db.meeting(id) else { continue }
-            let file: URL
             do {
-                file = try await remote.audio(cloudId, revision: revision, sha: sha)
+                try await downloadAudio(id, account: account, model: model)
+                audioFailures[id] = nil
             } catch is RecordsRemoteNotReady {
                 continue   // 雲端的這場剛好在換錄音、還沒傳完：這場下一輪再來，其他場照樣下載、這一輪不算失敗
+            } catch let error where Self.stopsRound(error) {
+                throw error
+            } catch {
+                // 這場的錄音本身有問題（解不開、寫不進來）：三次之後跳過（列在側欄），其他場照樣下載
+                audioFailures[id, default: 0] += 1
+                if audioFailures[id]! >= 3 { skipped.insert(id) }
+                log.error("cloud audio download skipped a meeting: \(error.logSummary, privacy: .public)")
             }
-            let old = meeting.hasAudio ? meeting.audioURL : nil
-            meeting.audioFile = "\(id).m4a"
-            if FileManager.default.fileExists(atPath: meeting.audioURL.path) { try FileManager.default.removeItem(at: meeting.audioURL) }
-            try FileManager.default.moveItem(at: file, to: meeting.audioURL)
-            if let old, old != meeting.audioURL { try? FileManager.default.removeItem(at: old) }
-            // 換了錄音檔名會被 trigger 標成改過：這是雲端的那份，這一邊不用再傳（別的帳號沒有這份的轉過去）
-            try db.setCloudAudioFile(id, file: meeting.audioFile, account: account, cloudId: cloudId, revision: revision, sha: sha,
-                                     local: CloudAudio.signature(meeting.audioURL))
-            if model.selection == id { model.reloadDetail(forceAudio: true) }
-            #if os(macOS)
-            // iPhone 關掉雲端處理時錄的（R147.4、design §124.3）：只有即時逐字稿、還沒正式轉錄，就在這台轉錄、之後照常整理
-            if try db.segments(id).isEmpty, try !db.activeJobs().contains(where: { $0.meetingId == id }) {
-                _ = try db.enqueue(id, kind: .transcribe)
-                model.runner.wake()
-                log.info("cloud: queued transcription for a synced recording")
-            }
-            #endif
         }
+    }
+
+    private func downloadAudio(_ id: Int64, account: String, model: AppModel) async throws {
+        let db = model.db
+        guard let cloud = try db.cloudMeeting(id, account: account), let cloudId = cloud.cloudId, let revision = cloud.revision,
+              let sha = cloud.audioSha, cloud.dirty == 0, var meeting = try db.meeting(id) else { return }
+        let file = try await remote.audio(cloudId, revision: revision, sha: sha)
+        let old = meeting.hasAudio ? meeting.audioURL : nil
+        meeting.audioFile = "\(id).m4a"
+        if FileManager.default.fileExists(atPath: meeting.audioURL.path) { try FileManager.default.removeItem(at: meeting.audioURL) }
+        try FileManager.default.moveItem(at: file, to: meeting.audioURL)
+        if let old, old != meeting.audioURL { try? FileManager.default.removeItem(at: old) }
+        // 換了錄音檔名會被 trigger 標成改過：這是雲端的那份，這一邊不用再傳（別的帳號沒有這份的轉過去）
+        try db.setCloudAudioFile(id, file: meeting.audioFile, account: account, cloudId: cloudId, revision: revision, sha: sha,
+                                 local: CloudAudio.signature(meeting.audioURL))
+        if model.selection == id { model.reloadDetail(forceAudio: true) }
+        #if os(macOS)
+        // iPhone 關掉雲端處理時錄的（R147.4、design §124.3）：只有即時逐字稿、還沒正式轉錄，就在這台轉錄、之後照常整理
+        if try db.segments(id).isEmpty, try !db.activeJobs().contains(where: { $0.meetingId == id }) {
+            _ = try db.enqueue(id, kind: .transcribe)
+            model.runner.wake()
+            log.info("cloud: queued transcription for a synced recording")
+        }
+        #endif
     }
 
     private func refreshUsage() async {
@@ -664,7 +691,7 @@ final class CloudRecords {
     /// shiyinctl cloud state：帳號、開關、階段、每場的同步狀態（標題給測試比對用，DEBUG 才有）
     func debugState(_ model: AppModel) -> [String: Any] {
         var state: [String: Any] = ["account": account ?? NSNull(), "enabled": enabled, "synced": counts.synced, "pending": counts.pending,
-                                    "running": running]
+                                    "running": running, "skipped": skipped.sorted(), "skippedRemote": skippedRemote.sorted()]
         switch phase {
         case .idle: state["phase"] = "idle"
         case .syncing(let done, let total): state["phase"] = "syncing \(done)/\(total)"
