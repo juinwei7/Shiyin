@@ -340,6 +340,42 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
         Notify();
     }
 
+    /// <summary>對調兩場的先後（R107.11、GitHub #43；同 Mac 的 swapMergeOrder）：合併時照開始的時間排，匯入的會議記的是匯入的時間，可能排錯。
+    /// 每場的裁切、刪掉的段落跟著那場走（把手外面的部分同 Merge 變成刪掉的段落，把手放回整條的兩端），播放頭留在同一個地方</summary>
+    public void SwapMergeOrder()
+    {
+        if (Parts.Count != 2) return;
+        Stop();
+        var removed = new Dictionary<long, List<(double Lower, double Upper)>>();
+        foreach (var part in Parts)
+        {
+            double lo = part.Offset, length = part.Length;
+            var local = Deleted.Select(r => (A: r.Lower - lo, B: r.Upper - lo)).Where(r => r.B > 0 && r.A < length)
+                .Select(r => (Lower: Math.Max(0, r.A), Upper: Math.Min(length, r.B))).ToList();
+            if (Start > lo + 0.05) local.Add((0, Math.Min(length, Start - lo)));
+            if (End < lo + length - 0.05) local.Add((Math.Max(0, End - lo), length));
+            removed[part.Id] = local;
+        }
+        var playing = Parts.LastOrDefault(p => p.Offset <= Playhead) ?? Parts[0];
+        var playLocal = Playhead - playing.Offset;
+        var offset = 0.0;
+        var swapped = new List<Part>();
+        foreach (var part in Enumerable.Reverse(Parts))
+        {
+            swapped.Add(part with { Offset = offset });
+            offset += part.Length;
+        }
+        Parts = swapped;
+        Deleted = EditPlan.Normalized(Parts.SelectMany(p => removed[p.Id].Select(r => (r.Lower + p.Offset, r.Upper + p.Offset))));
+        Playhead = (Parts.FirstOrDefault(p => p.Id == playing.Id)?.Offset ?? 0) + playLocal;
+        Selection = null;
+        SelectedLines.Clear();
+        RebuildContent();
+        Start = 0;
+        End = Total;
+        Notify();
+    }
+
     public void Unmerge()
     {
         if (OwnPart is not { } own || MergedPart is null) return;
@@ -411,9 +447,14 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
             var kept = KeptDuration();
             var removed = RemovedLines;
             if (MergedPart is { } other && OwnPart is { } own)
-                return (L.F("合併後 %@", TimeFormat.String(kept)),
-                    L.F("（這場 %@＋「%@」%@）", TimeFormat.String(KeptDuration(own.Offset, own.Offset + own.Length)), other.Title,
-                        TimeFormat.String(KeptDuration(other.Offset, other.Offset + other.Length))));
+            {
+                // 照時間軸上的先後寫（可以對調，R107.11）
+                string ownKept = TimeFormat.String(KeptDuration(own.Offset, own.Offset + own.Length)),
+                    otherKept = TimeFormat.String(KeptDuration(other.Offset, other.Offset + other.Length));
+                return (L.F("合併後 %@", TimeFormat.String(kept)), other.Offset < own.Offset
+                    ? L.F("（「%@」%@＋這場 %@）", other.Title, otherKept, ownKept)
+                    : L.F("（這場 %@＋「%@」%@）", ownKept, other.Title, otherKept));
+            }
             if (Cut is double cut)
                 return (L.F("分成兩場：%@ 和 %@", TimeFormat.String(KeptDuration(0, cut)), TimeFormat.String(KeptDuration(cut))),
                     removed > 0 ? L.F("（刪掉 %@、%lld 句）", TimeFormat.String(Total - kept), removed) : "");

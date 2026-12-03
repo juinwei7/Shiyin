@@ -332,6 +332,7 @@ enum DebugControl {
                 case "merge":
                     if let other = Int64(value), let m = try? model.db.meeting(other) { editor.merge(with: m, db: model.db) }
                     else { editor.unmerge(db: model.db) }
+                case "swap": editor.swapMergeOrder(db: model.db)   // 合併時對調先後（R107.11）
                 case "play": editor.togglePlay()
                 default: break
                 }
