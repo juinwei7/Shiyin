@@ -713,6 +713,11 @@ enum DebugControl {
                let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
                 window.setContentSize(NSSize(width: w, height: h))
             }
+        case "windoworigin":   // windoworigin <x> <y>：把主視窗的左下角搬到螢幕上這一點（左下原點）。驗證選單在螢幕邊緣的位置用（GitHub #44）
+            if args.count > 2, let x = Double(args[1]), let y = Double(args[2]),
+               let window = NSApp.windows.first(where: { $0.isVisible && $0.identifier?.rawValue == "main" }) ?? NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 400 }) {
+                window.setFrameOrigin(NSPoint(x: x, y: y))
+            }
         case "summon":   // summon：把拾音的視窗移到目前的桌面、放到最前面（真的畫面上用輔助使用測試時，視窗在別的桌面會按不到）
             for window in NSApp.windows where window.isVisible && window.frame.width > 400 {
                 // preview 的視窗本來就在每個桌面：再加 moveToActiveSpace 會被 AppKit 丟例外、整個 app 當掉（2026-10-29）
@@ -1619,7 +1624,7 @@ enum DebugControl {
             "sidebarCollapsed": model.sidebarCollapsed.sorted(), "sidebarExpanded": model.sidebarExpanded.sorted(),
             "sidebarOrder": model.sidebarFolderItems.map(\.key), "showImportSheet": model.showImportSheet,
             "floatingMenu": FloatingMenuController.shared.debugTitles, "floatingMenuState": FloatingMenuController.shared.debugState,
-            "floatingMenuWindow": FloatingMenuController.shared.debugWindowNumber,
+            "floatingMenuWindow": FloatingMenuController.shared.debugWindowNumber, "floatingMenuLayout": FloatingMenuController.shared.debugLayout,
             "list": ["sort": model.meetingSort.rawValue, "group": model.effectiveGrouping.rawValue,
                      "filter": ["review": model.meetingFilter.needsReview, "mine": model.meetingFilter.myActionItems,
                                 "person": model.meetingFilter.personId ?? -1, "template": model.meetingFilter.templateId ?? ""] as [String: Any],
