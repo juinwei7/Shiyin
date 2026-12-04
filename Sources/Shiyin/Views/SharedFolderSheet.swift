@@ -381,8 +381,10 @@ struct SharedFolderMoveSheet: View {
 
     private func message(_ cloudOn: Bool) -> String {
         let only = prompt.ids.count > 1 ? String(localized: "只移過去的話，這幾場只在這台電腦，同事看不到。") : String(localized: "只移過去的話，這場只在這台電腦，同事看不到。")
-        guard cloudOn else { return String(localized: "要打開雲端紀錄（這場也要同步）同事才看得到。") + only }
-        return (prompt.ids.count > 1 ? String(localized: "有幾場不同步，要存到雲端同事才看得到。") : String(localized: "這場不同步，要存到雲端同事才看得到。")) + only
+        // 兩句各自翻譯再接：英文中間要空一格（CloudRecordsText.sentences）
+        guard cloudOn else { return CloudRecordsText.sentences(String(localized: "要打開雲端紀錄（這場也要同步）同事才看得到。"), only) }
+        return CloudRecordsText.sentences(prompt.ids.count > 1 ? String(localized: "有幾場不同步，要存到雲端同事才看得到。")
+                                                               : String(localized: "這場不同步，要存到雲端同事才看得到。"), only)
     }
 }
 
