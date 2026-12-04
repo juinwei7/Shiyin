@@ -127,6 +127,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     string? expiredMessage;
     CloudAccount? cloudAccount;
     DateTime cloudAccountFetched = DateTime.MinValue;
+    /// <summary>第幾次拿帳號資料：比較早送出的比較晚回來時（強制重拿、換工作區），不要用舊的蓋掉新的</summary>
+    int cloudAccountRequest;
 
     /// <summary>登入狀態、帳號改了（在呼叫的執行緒上觸發）</summary>
     public event Action? Changed;
@@ -587,10 +589,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public async Task RefreshCloudAccount(bool force = false, CancellationToken cancel = default)
     {
         if (!IsCloud || !IsSignedIn) return;
+        int request;
         lock (gate)
         {
             if (!force && DateTime.UtcNow - cloudAccountFetched < TimeSpan.FromSeconds(30)) return;
             cloudAccountFetched = DateTime.UtcNow;
+            request = ++cloudAccountRequest;
         }
         try
         {
@@ -599,6 +603,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             bool changed;
             lock (gate)
             {
+                if (request != cloudAccountRequest) return;
                 changed = cloudAccount != parsed;
                 cloudAccount = parsed;
             }

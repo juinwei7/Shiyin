@@ -166,6 +166,8 @@ final class EnterpriseServer {
     /// 雲端的帳號、方案、用量（design §109.3）：只放記憶體，登入後、打開設定頁、用雲端的轉錄或整理完成後（AppModel.jobFinished）重拿
     private(set) var cloudAccount: CloudAccount?
     @ObservationIgnored private var cloudAccountFetched = Date.distantPast
+    /// 第幾次拿帳號資料：比較早送出的比較晚回來時（強制重拿、換工作區），不要用舊的蓋掉新的
+    @ObservationIgnored private var cloudAccountRequest = 0
 
     /// 公司的企業伺服器關掉了「讓 AI 工具讀取會議」（R69.6、design §44.1）。直接讀存著的帳號：`Shiyin --mcp` 不建 EnterpriseServer
     nonisolated static var mcpBlocked: Bool {
@@ -605,8 +607,11 @@ final class EnterpriseServer {
     func refreshCloudAccount(force: Bool = false) async {
         guard account?.cloud == true, isSignedIn, force || Date().timeIntervalSince(cloudAccountFetched) > 30 else { return }
         cloudAccountFetched = Date()
+        cloudAccountRequest += 1
+        let request = cloudAccountRequest
         guard let (data, response) = try? await call("GET", "api/v1/account", timeout: 15, expireOnForbidden: false), response.statusCode == 200,
-              let parsed = CloudAccount.parse(try? JSONSerialization.jsonObject(with: data)), account?.cloud == true else { return }
+              let parsed = CloudAccount.parse(try? JSONSerialization.jsonObject(with: data)), account?.cloud == true,
+              request == cloudAccountRequest else { return }
         cloudAccount = parsed
     }
 
