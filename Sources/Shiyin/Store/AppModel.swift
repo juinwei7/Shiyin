@@ -378,6 +378,11 @@ final class AppModel {
     /// 所有資料夾（R104：空的也在；R118：其他地方都記 id，名字問 folderName）
     var folderList: [Folder] = []
     var editingFolderRule: Int64?
+    /// 共用資料夾（R151、design §126.2）：共用的視窗開著的資料夾；移進共用資料夾、雲端紀錄沒打開或這場不同步時的說明；
+    /// 打開雲端紀錄的說明（共用、移進共用資料夾時接 R144.1 的流程，打開後接著做的事）
+    var sharingFolder: SharingFolder?
+    var sharedMovePrompt: SharedMovePrompt?
+    var cloudEnablePrompt: CloudEnablePrompt?
     /// 重新命名的彈窗（R102、design §76）：會議、資料夾、新資料夾、人物、標記都用這一個
     var renameTarget: RenameTarget?
     var glossary: [GlossaryTerm] = []

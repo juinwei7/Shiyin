@@ -217,11 +217,18 @@ struct OpenFolderShape: Shape {
 /// 資料夾在原地展開的最近 5 場；超過時最後一列「顯示全部 N 場」（下面的列表只看這個資料夾）；
 /// 沒有會議時一列「沒有會議」
 struct SidebarPeek: View {
+    @Environment(AppModel.self) private var model
     let rows: [MeetingRow]
+    /// 共用資料夾（R151.3）：最上面一行「還有 N 場是同事放的・在網頁上看」
+    var sharedFolder: Int64? = nil
     let showAll: () -> Void
 
     var body: some View {
-        if rows.isEmpty {
+        let others = sharedFolder.flatMap { model.folderRecord($0)?.sharedOthers } ?? 0
+        if let sharedFolder, others > 0 {
+            SidebarPeekLine { SharedOthersLine(folderId: sharedFolder) }
+                .selectionDisabled()
+        } else if rows.isEmpty {
             SidebarPeekLine { Text("沒有會議").foregroundStyle(.secondary) }
                 .selectionDisabled()
         }

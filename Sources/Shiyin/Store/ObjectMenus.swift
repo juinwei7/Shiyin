@@ -60,13 +60,36 @@ extension AppModel {
         return entries
     }
 
+    /// 資料夾的「⋯」、右鍵、「資料夾」選單（R100）。共用資料夾（R151、design §126.2）：一般的多「共用…」（帳號有共用資料夾時），
+    /// 我建立的「共用設定…」「在網頁上看」「停止共用…」，我加入的不能改名、刪除，換成「共用設定…」「在網頁上看」「離開…」
     func folderMenu(_ folder: Int64) -> [MenuEntry] {
-        [.action(String(localized: "重新命名…"), icon: "pencil") { self.renameTarget = .folder(folder) },
-         .action(folderRule(folder) == nil ? String(localized: "自動加入的條件…") : String(localized: "編輯自動加入的條件…"), icon: "gearshape") {
-             self.editingFolderRule = folder
-         },
-         .divider,
-         .action(String(localized: "刪除資料夾…"), icon: "trash", destructive: true) { self.confirmDeleteFolder = folder }]
+        let sharing = folderSharing(folder)
+        var entries: [MenuEntry] = []
+        if sharing != 2 { entries.append(.action(String(localized: "重新命名…"), icon: "pencil", shortcut: "↩") { self.renameTarget = .folder(folder) }) }
+        if sharing != 0 {
+            entries.append(.action(String(localized: "共用設定…"), icon: "person.2", shortcut: sharing == 2 ? "↩" : nil) { self.openSharing(folder) })
+            if let web = sharedFolderWebURL(folder) {
+                entries.append(.action(String(localized: "在網頁上看"), icon: "safari") { NSWorkspace.shared.open(web) })
+            }
+        } else if canShareFolders {
+            entries.append(.action(String(localized: "共用…"), icon: "person.2") { self.openSharing(folder) })
+        }
+        entries.append(.action(folderRule(folder) == nil ? String(localized: "自動加入的條件…") : String(localized: "編輯自動加入的條件…"), icon: "gearshape") {
+            self.editingFolderRule = folder
+        })
+        entries.append(.divider)
+        switch sharing {
+        case 1:
+            entries.append(.action(String(localized: "停止共用…"), icon: "person.2.slash", destructive: true) { self.confirmation = .stopSharingFolder(folder) })
+            entries.append(.action(String(localized: "刪除資料夾…"), icon: "trash", shortcut: "⌫", destructive: true) { self.confirmDeleteFolder = folder })
+        case 2:
+            entries.append(.action(String(localized: "離開…"), icon: "rectangle.portrait.and.arrow.right", shortcut: "⌫", destructive: true) {
+                self.confirmation = .leaveFolder(folder)
+            })
+        default:
+            entries.append(.action(String(localized: "刪除資料夾…"), icon: "trash", shortcut: "⌫", destructive: true) { self.confirmDeleteFolder = folder })
+        }
+        return entries
     }
 
     func personMenu(_ person: PersonOverview) -> [MenuEntry] {

@@ -53,7 +53,8 @@ extension AppModel {
         if let id = selection {
             requestRenameMeeting(id)
         } else if let folder = folderFilter {
-            renameTarget = .folder(folder)
+            // 我加入的共用資料夾不能改名：打開共用設定（design §126.2）
+            if folderSharing(folder) == 2 { openSharing(folder) } else { renameTarget = .folder(folder) }
         } else {
             return false
         }
@@ -76,7 +77,8 @@ extension AppModel {
                 confirmDelete = true
             }
         } else if !showTrash, let folder = folderFilter {
-            confirmDeleteFolder = folder
+            // 我加入的共用資料夾：Delete 是「離開…」（design §126.2）
+            if folderSharing(folder) == 2 { confirmation = .leaveFolder(folder) } else { confirmDeleteFolder = folder }
         }
     }
 }

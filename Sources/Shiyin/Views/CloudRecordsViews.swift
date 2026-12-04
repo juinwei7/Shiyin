@@ -149,6 +149,8 @@ struct CloudEnableSheet: View {
     let cloud: CloudRecords
     /// 按了取消（iCloud 同步：關回去）
     var onCancel: () -> Void = {}
+    /// 打開了（共用資料夾：回到共用的視窗、把移進去的幾場存上去，design §126.2）
+    var onEnabled: () -> Void = {}
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -174,6 +176,7 @@ struct CloudEnableSheet: View {
                     Button("只存之後的") {
                         dismiss()
                         cloud.enable(all: false)
+                        onEnabled()
                     }
                     .buttonStyle(SheetPillButtonStyle(.secondary))
                 }
@@ -181,6 +184,7 @@ struct CloudEnableSheet: View {
                 Button(existing.count > 0 ? String(localized: "全部存上去") : MeetingLanguage.ui(zh: "打開", en: "Turn On")) {
                     dismiss()
                     cloud.enable(all: true)
+                    onEnabled()
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)

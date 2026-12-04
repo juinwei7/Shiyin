@@ -45,10 +45,15 @@ extension AppModel {
         if let id { moveToFolder(ids, folderId: id) }
     }
 
-    /// 移到資料夾（R9.2）；folderId 是 nil 時移出資料夾。多選時一起移（R88），已經在那裡的跳過
-    func moveToFolder(_ ids: [Int64], folderId: Int64?) {
+    /// 移到資料夾（R9.2）；folderId 是 nil 時移出資料夾。多選時一起移（R88），已經在那裡的跳過。
+    /// 移進共用資料夾、同事還看不到（雲端紀錄沒打開、這場不同步）時先說明（design §126.2），checkShared 是 false 時不問
+    func moveToFolder(_ ids: [Int64], folderId: Int64?, checkShared: Bool = true) {
         let name = folderName(folderId)
         let targets = ids.filter { (try? db.meeting($0))?.folderId != folderId }
+        if checkShared, !targets.isEmpty, sharedMoveNeedsCloud(targets, folderId: folderId), let folderId {
+            sharedMovePrompt = SharedMovePrompt(ids: targets, folderId: folderId)
+            return
+        }
         if targets.isEmpty {
             if ids.count == 1 {
                 noticeMessage = name.isEmpty ? String(localized: "這場會議沒有在任何資料夾裡") : String(localized: "這場會議已經在「\(name)」")
@@ -71,10 +76,16 @@ extension AppModel {
         return folders.count == 1 ? .same(folders.first!) : .mixed
     }
 
-    /// 重新命名（R118：只改資料夾那一筆）；改成已經有的名字時合併進那一個（design §92.2）
+    /// 重新命名（R118：只改資料夾那一筆）；改成已經有的名字時合併進那一個（design §92.2）。
+    /// 共用資料夾：我建立的先改伺服器的名稱、不合併；我加入的不能改（design §126.2）
     func renameFolder(_ id: Int64, to newName: String) {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, name != folderName(id) else { return }
+        switch folderSharing(id) {
+        case 1: return renameSharedFolder(id, to: name)
+        case 2: return
+        default: break
+        }
         let wasFiltering = folderFilter == id
         var kept = id
         perform { kept = try db.renameFolder(id, to: name) }

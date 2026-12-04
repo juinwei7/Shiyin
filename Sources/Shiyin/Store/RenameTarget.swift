@@ -54,6 +54,14 @@ extension AppModel {
         }
     }
 
+    /// 不能用這個名字的原因（共用資料夾不能跟別的資料夾合併，design §126.2）；可以的是 nil
+    func renameBlocked(for target: RenameTarget, name: String) -> String? {
+        guard case .folder(let id) = target, let other = renameConflict(for: target, name: name),
+              let otherId = folders.first(where: { $0.name == other && $0.id != id })?.id,
+              folderSharing(id) != 0 || folderSharing(otherId) != 0 else { return nil }
+        return String(localized: "已經有「\(other)」。共用資料夾不能跟別的資料夾合併，換一個名字。")
+    }
+
     /// 彈窗按「儲存」（或「建立並移入」）
     func commitRename(_ target: RenameTarget, to name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)

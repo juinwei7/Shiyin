@@ -226,6 +226,10 @@ struct SidebarView: View {
                 let expanded = model.isSectionExpanded("meetings")
                 Section {
                     if expanded {
+                        // 看著共用資料夾：最上面一行「還有 N 場是同事放的・在網頁上看」（R151.3）
+                        if let folder = model.folderFilter, model.folderRecord(folder)?.sharedOthers ?? 0 > 0 {
+                            SharedOthersLine(folderId: folder).selectionDisabled()
+                        }
                         if model.meetingFilter.isActive { MeetingFilterBar() }
                         if model.meetingFilter.isActive && model.filteredMeetings.isEmpty { MeetingFilterEmpty() }
                         if model.listShowsOthersOnly && model.filteredMeetings.isEmpty {
