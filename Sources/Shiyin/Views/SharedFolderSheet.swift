@@ -236,7 +236,8 @@ struct SharedFolderSheet: View {
         run { await model.removeSharedFolderMember(folderId, email: email) }
     }
 
-    /// 送到伺服器：不在員工名單的信箱留在輸入框、說是哪幾個；其他錯誤寫出伺服器的訊息（not_owner 這類不會登出）
+    /// 送到伺服器：不在員工名單的信箱放回輸入框讓人改、說是哪幾個（伺服器整筆退回，其他人留成一顆，改好再按一次）；
+    /// 其他錯誤寫出伺服器的訊息（not_owner 這類不會登出）
     private func run(_ work: @escaping () async throws -> Void) {
         busy = true
         problem = nil
@@ -245,7 +246,9 @@ struct SharedFolderSheet: View {
             do {
                 try await work()
             } catch let unknown as SharedFolders.UnknownMembers {
-                emails = emails.filter { email in unknown.emails.contains { $0.caseInsensitiveCompare(email) == .orderedSame } }
+                let rejected = emails.filter { email in unknown.emails.contains { $0.caseInsensitiveCompare(email) == .orderedSame } }
+                emails.removeAll { rejected.contains($0) }
+                draft = (rejected + [draft]).filter { !$0.isEmpty }.joined(separator: " ")
                 problem = unknown.message
             } catch {
                 problem = error.localizedDescription
