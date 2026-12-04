@@ -101,6 +101,8 @@ struct MeetingDetail: Equatable {
     var selfIdx: Int?
     /// 每位說話者的聲音能不能拿來認人（說話夠長、有聲紋）、要不要拿來認人（design §104.3、R130.1）
     var speakerVoice: [Int: SpeakerVoiceState] = [:]
+    /// 錄音只在雲端（這台移走了、或等著下載，R152、design §127）
+    var audioInCloud = false
 
     /// 名字（不分大小寫）是這場哪一位說話者：待辦的負責人放頭像用（design §58.2）
     func speakerIdx(named name: String) -> Int? {
@@ -507,6 +509,10 @@ final class AppModel {
         EnterpriseServer.shared.onServerTranscriptionOff = { [weak self] in self?.setServerTranscription(false) }
         EnterpriseJoin.onJoined = { [weak self] llm in self?.applyEnterpriseDefaults(llm: llm) }
         runner.onFinished = { [weak self] job, error in self?.jobFinished(job, error: error) }
+        player.onPlay = { [weak self] in
+            guard let self, let id = selection, detail?.meeting.id == id else { return }
+            try? db.touchAudio(id)
+        }
         runner.onOrganized = { [weak self] id, folder in self?.organized(id, folderId: folder) }
         recorder.onLiveFinished = { [weak self] id, duration in self?.enqueueDraftNotes(meetingId: id, duration: duration) }
         runner.onRediarized = { [weak self] id, result in
@@ -595,6 +601,8 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(10))
             while !Task.isCancelled {
                 self?.applyDeviceRetention()
+                // 本機只留最近的錄音（R152、design §127）：同一個計時
+                self?.offloadLocalAudio()
                 try? await Task.sleep(for: .seconds(6 * 3600))
             }
         }
@@ -766,6 +774,7 @@ final class AppModel {
         // 「我」（R80）：連到有 enroll 聲紋的那個人的說話者，頭像加一圈青瓷綠（design §58.2）
         if let me = (try? db.enrollment()) ?? nil { loaded.selfIdx = speakerRows.first { $0.personId == me.personId }?.idx }
         loaded.speakerUndoLabel = try? db.speakerUndoLabel(id)
+        loaded.audioInCloud = !meeting.hasAudio && (try? db.audioInCloud(id)) == true
         if let until = try? db.transcribedUntil(id), let duration = meeting.durationSeconds, Double(duration) - until >= 60 {
             loaded.untranscribedMinutes = Int(((Double(duration) - until) / 60).rounded())
         }

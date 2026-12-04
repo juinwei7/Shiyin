@@ -34,6 +34,9 @@ struct MeetingDetailView: View {
                     // 錄音還在從雲端下載：打開時馬上同步一輪（這場排最前面），下載好就換成播放條（design §117.3）
                     CloudAudioDownloading(cloud: cloud)
                         .task(id: detail.meeting.id) { await cloud.sync() }
+                } else if detail.audioInCloud {
+                    // 這台沒有留錄音（本機只留最近的錄音，R152）：按「下載」再拉回來
+                    CloudAudioOffloaded(meetingId: detail.meeting.id!)
                 }
             }
         }

@@ -47,6 +47,13 @@ struct ExportSheet: View {
                 }
             }
             .disabled(working)
+            // 錄音只在雲端（R152.3）：「錄音」是灰的，寫原因、可以先下載
+            if let meeting = bundle?.meeting, !meeting.hasAudio, let id = meeting.id, model.detail?.meeting.id == id, model.detail?.audioInCloud == true {
+                HStack(spacing: 8) {
+                    Text("這場的錄音在雲端，下載回來才能匯出錄音").font(.callout).foregroundStyle(.secondary)
+                    Button("下載") { model.downloadCloudAudio([id]) }.controlSize(.small)
+                }
+            }
             if item == .transcript {
                 HStack(spacing: 18) {
                     Toggle("包含時間點", isOn: $times).disabled(format == "srt" || format == "vtt")

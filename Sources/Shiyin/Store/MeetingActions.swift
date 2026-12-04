@@ -252,7 +252,7 @@ extension AppModel {
     func retranscribe() {
         guard let id = selection, readyForAction(id) else { return }
         guard detail?.meeting.hasAudio == true else {
-            noticeMessage = String(localized: "這場會議沒有錄音，沒辦法重新轉錄")
+            noticeMessage = cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新轉錄")
             return
         }
         perform { try db.enqueue(id, kind: .transcribe) }
@@ -272,7 +272,7 @@ extension AppModel {
 
     private func rediarizeProblem(_ id: Int64) -> String? {
         guard let detail, detail.meeting.id == id else { return nil }
-        if !detail.meeting.hasAudio { return String(localized: "這場會議沒有錄音，沒辦法重新辨識說話者") }
+        if !detail.meeting.hasAudio { return cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新辨識說話者") }
         if !detail.segments.contains(where: { $0.kind == "final" }) { return String(localized: "還沒有正式逐字稿，轉錄完成後再試一次") }
         if detail.segments.contains(where: { $0.channel != nil }) { return String(localized: "這場會議是分聲道轉錄的，請用「重新轉錄」") }
         if (try? db.hasActiveJob(id, kind: .rediarize)) == true { return String(localized: "已經在重新辨識說話者了") }

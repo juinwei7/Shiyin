@@ -315,6 +315,13 @@ enum DebugControl {
             let now = Date().addingTimeInterval((Double(args.count > 2 ? args[2] : "0") ?? 0) * 86_400)
             let result = model.applyDeviceRetention(now: now)
             write(["ok": result != nil, "audioRemoved": result?.audioRemoved ?? [], "trashed": result?.trashed ?? []], to: args[1])
+        // 本機只留最近的錄音（R152、design §127）：localaudio <天數>（只改記憶體裡的預設值，共用設定有值時以它為準）；
+        // offloadnow <輸出.json> [往後幾天]：馬上跑一輪（可以假裝是幾天後）；requestaudio <會議 id>：等於按會議頁的「下載」
+        case "localaudio": UserDefaults.standard.register(defaults: [AppSettings.localAudioDaysKey: Int(args[1]) ?? 0])
+        case "offloadnow":
+            let now = Date().addingTimeInterval((Double(args.count > 2 ? args[2] : "0") ?? 0) * 86_400)
+            write(["ok": true, "removed": model.offloadLocalAudio(now: now)], to: args[1])
+        case "requestaudio": if let id { model.downloadCloudAudio([id]) }
         case "openedit": if let id { model.requestEditMeeting(id) }
         // editorstate start=<秒> end=<秒> del=<a-b,…> sel=<a-b|none> cut=<秒|none> playhead=<秒> zoom=<倍> merge=<會議 id|none> play lines=<id,…>：
         // 直接改打開的編輯畫面（背景的視窗收不到點擊，截圖、驗畫面用）

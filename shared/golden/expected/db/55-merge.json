@@ -41,6 +41,7 @@
   "meetings" : [
     {
       "audio_file" : "1.m4a",
+      "audio_used_at" : null,
       "channels" : "both",
       "cloud_edited_at" : null,
       "cloud_excluded" : 0,
@@ -75,6 +76,7 @@
     },
     {
       "audio_file" : "2.m4a",
+      "audio_used_at" : null,
       "channels" : "mic",
       "cloud_edited_at" : null,
       "cloud_excluded" : 0,

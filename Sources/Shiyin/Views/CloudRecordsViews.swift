@@ -43,13 +43,15 @@ struct CloudRecordsSettings: View {
                     Button("升級方案…") { model.openCloudPricing() }
                 }
             }
+            LocalAudioSetting()
             HStack(spacing: 10) {
                 if let web = CloudRecordsText.webURL { Link("在網頁上看", destination: web) }
                 Spacer()
                 Button("刪除雲端上的紀錄…", role: .destructive) {
                     let count = cloud.usage?.count ?? cloud.counts.synced
                     confirm = ConfirmRequest(id: "cloudDeleteRemote", title: String(localized: "刪除雲端上的紀錄？"),
-                                             message: String(localized: "雲端上的 \(count) 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。"),
+                                             message: String(localized: "雲端上的 \(count) 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。")
+                                                + CloudRecordsText.deleteRemoteWarning(cloud),
                                              confirmTitle: String(localized: "刪除雲端上的紀錄")) {
                         Task {
                             do { try await cloud.deleteRemote() } catch { model.errorMessage = error.localizedDescription }
@@ -108,6 +110,25 @@ enum CloudRecordsText {
     }
 
     static func bytes(_ value: Int64) -> String { ByteCountFormatter.string(fromByteCount: value, countStyle: .file) }
+
+    /// 錄音只在雲端、這個帳號沒登入或同步沒打開（R152）
+    static var audioNeedsSignIn: String { String(localized: "錄音在雲端，登入同一個帳號、打開同步才能下載") }
+
+    /// 錄音只在雲端的會議估計有多大（R152.1）：照長度和聲道算，同雲端的 AAC（單聲道一小時約 14 MB、雙聲道約 29 MB，design §117.3）
+    @MainActor static func offloadedBytes(_ ids: [Int64], model: AppModel) -> Int64 {
+        let set = Set(ids)
+        return model.meetings.filter { set.contains($0.id) }.reduce(Int64(0)) { total, row in
+            total + Int64(row.meeting.durationSeconds ?? 0) * (row.meeting.channels == "both" ? 29_000_000 : 14_000_000) / 3600
+        }
+    }
+
+    /// 刪除雲端上的會議前（R152.6）：這一邊有錄音只在雲端的會議時多一句
+    @MainActor static func deleteRemoteWarning(_ cloud: CloudRecords) -> String {
+        let count = cloud.offloadedIds.count
+        let others = String(localized: "其他電腦只留在雲端的錄音也會一起刪除。")
+        guard count > 0 else { return others }
+        return String(localized: "這台電腦有 \(count) 場的錄音只在雲端，刪除後就沒有了；要留著請先在「只在雲端的錄音」那一列按「全部下載」。") + others
+    }
 
     static func when(_ date: Date) -> String {
         Date().timeIntervalSince(date) < 60 ? String(localized: "剛剛")
@@ -171,13 +192,78 @@ struct CloudAudioDownloading: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(cloud.usesICloud ? String(localized: "正在從 iCloud 下載錄音…") : String(localized: "正在從雲端下載錄音…"))
-                .foregroundStyle(.secondary)
+            if case .failed = cloud.phase {
+                // 連不上（離線、伺服器出錯）：不要一直轉圈（R152.4）
+                Image(systemName: "exclamationmark.icloud").foregroundStyle(.secondary)
+                Text("要連上網路才能下載錄音").foregroundStyle(.secondary)
+                Button("再試一次") { cloud.retrySkipped() }
+            } else {
+                ProgressView().controlSize(.small)
+                Text(cloud.usesICloud ? String(localized: "正在從 iCloud 下載錄音…") : String(localized: "正在從雲端下載錄音…"))
+                    .foregroundStyle(.secondary)
+            }
         }
         .font(.callout)
         .frame(maxWidth: .infinity)
         .padding(.vertical, 12)
+    }
+}
+
+/// 會議頁播放條的位置：這台沒有留錄音、在雲端（R152、design §127）。按「下載」拉回來（下載中換成 CloudAudioDownloading）
+struct CloudAudioOffloaded: View {
+    @Environment(AppModel.self) private var model
+    let meetingId: Int64
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "icloud").foregroundStyle(.secondary)
+            if CloudRecords.anyStatus(meetingId).isEmpty {
+                Text(CloudRecordsText.audioNeedsSignIn).foregroundStyle(.secondary)
+            } else {
+                Text("錄音在雲端，這台電腦沒有留").foregroundStyle(.secondary)
+                Button("下載") { model.downloadCloudAudio([meetingId]) }
+            }
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+    }
+}
+
+/// 帳號頁雲端紀錄、iCloud 同步那一段：「這台電腦只留最近的錄音」（R152.1）。兩段是同一個設定
+struct LocalAudioSetting: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.localAudioDaysKey) private var days = 0
+
+    /// 一列一個控制項（設定頁的 Form 裡每一列各自畫）
+    @ViewBuilder var body: some View {
+        Toggle("這台電腦只留最近的錄音", isOn: Binding(get: { days > 0 }, set: { on in change(on ? 30 : 0) }))
+        if days > 0 {
+            Picker("只留最近", selection: Binding(get: { days }, set: change)) {
+                Text("7 天").tag(7)
+                Text("30 天").tag(30)
+                Text("90 天").tag(90)
+            }
+        }
+        let offloaded = Array(Set(CloudRecords.all.flatMap(\.offloadedIds)))
+        if !offloaded.isEmpty {
+            LabeledContent("只在雲端的錄音") {
+                HStack(spacing: 10) {
+                    Text("\(offloaded.count) 場，這台省了約 \(CloudRecordsText.bytes(CloudRecordsText.offloadedBytes(offloaded, model: model)))")
+                    Button("全部下載") { model.downloadCloudAudio(offloaded) }
+                }
+            }
+        }
+        // 公司有規定錄音保留幾天時才提（R152.5）；拾音雲端、iCloud 的個人使用者沒有
+        let company = CompanyPolicy.account?.deviceRetention?.audioDays != nil ? String(localized: "公司規定的錄音保留到期時，雲端的錄音一樣會刪除。") : ""
+        Text(String(localized: "已經存到雲端的錄音，超過這個天數、也這麼久沒聽的，這台電腦就不留了；逐字稿和會議紀錄照樣留著，要聽時再從雲端下載。") + company)
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func change(_ value: Int) {
+        days = value
+        // 打開、改短了馬上跑一次；關掉不會自動下載回來（要聽時照樣下載，design §127）
+        if value > 0 { model.offloadLocalAudio() }
     }
 }
 

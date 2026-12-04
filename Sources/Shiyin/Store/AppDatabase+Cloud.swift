@@ -29,9 +29,12 @@ extension AppDatabase {
 
         var synced: Bool { revision != nil }
         var audioPending: Bool { audioLocal == AppDatabase.cloudAudioPending }
+        /// 這台不留錄音、要聽再下載（R152、design §127）
+        var audioOffloaded: Bool { audioLocal == AppDatabase.cloudAudioOffloaded }
     }
 
     nonisolated static let cloudAudioPending = "pending"
+    nonisolated static let cloudAudioOffloaded = "offloaded"
 
     nonisolated private static func cloudMeeting(_ row: Row) -> CloudMeeting {
         CloudMeeting(id: row["meeting_id"], account: row["account"], cloudId: row["cloud_id"], revision: row["revision"],
@@ -264,7 +267,7 @@ extension AppDatabase {
             let row = try Row.fetchOne(db, sql: "SELECT cloud_version, cloud_edited_at FROM meetings WHERE id = ?", arguments: [id])
             let before = try Row.fetchAll(db, sql: "SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?",
                                           arguments: [id, account, sha])
-            try db.execute(sql: "UPDATE meetings SET audio_file = ? WHERE id = ?", arguments: [file, id])
+            try db.execute(sql: "UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", arguments: [file, Date().ISO8601Format(), id])
             try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
             try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
             for row in before {
@@ -339,6 +342,81 @@ extension AppDatabase {
                 SELECT m.id FROM cloud_links l JOIN meetings m ON m.id = l.meeting_id
                 WHERE l.account = ? AND l.excluded = 0 AND l.audio_local = ? ORDER BY m.meeting_date DESC
                 """, arguments: [account, Self.cloudAudioPending])
+        }
+    }
+
+    // MARK: 本機只留最近的錄音（R152、design §127）
+
+    /// 可以移走錄音的會議：同步中的每個帳號都已經有這台的這份錄音（沒有要上傳的、雲端有錄音、記的簽章都一樣），
+    /// 會議日期和最後一次用到錄音都早於 cutoff。回傳會議和記的簽章；呼叫的人再比對檔案的簽章
+    func offloadCandidates(before cutoff: Date) throws -> [(meeting: Meeting, signature: String)] {
+        let date = DateText.string(cutoff), time = cutoff.ISO8601Format()
+        return try pool.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT m.*, MIN(l.audio_local) AS link_signature FROM meetings m
+                JOIN cloud_links l ON l.meeting_id = m.id AND l.excluded = 0
+                WHERE m.audio_file <> '' AND m.cloud_excluded = 0 AND m.meeting_date < ? AND COALESCE(m.audio_used_at, m.created_at) < ?
+                GROUP BY m.id
+                HAVING SUM(l.dirty <> 0) = 0 AND SUM(l.audio_sha IS NULL) = 0 AND SUM(l.audio_local IS NULL) = 0
+                   AND MIN(l.audio_local) = MAX(l.audio_local) AND MIN(l.audio_local) NOT IN (?, ?)
+                """, arguments: [date, time, Self.cloudAudioPending, Self.cloudAudioOffloaded]).map { (try Meeting(row: $0), $0["link_signature"]) }
+        }
+    }
+
+    /// 移走這場的錄音（錄音檔由呼叫的人在這之後刪）。audio_file 清空會被 trigger 標成要上傳、換內容版本：
+    /// 這是雲端已經有的那份，不用再傳，同 setCloudAudioFile 還原。這之間又改了、簽章不對就不動，回傳 false
+    func setCloudAudioOffloaded(_ id: Int64, signature: String) throws -> Bool {
+        try pool.write { db in
+            let links = try Row.fetchAll(db, sql: "SELECT dirty, audio_sha, audio_local FROM cloud_links WHERE meeting_id = ? AND excluded = 0",
+                                         arguments: [id])
+            guard !links.isEmpty, links.allSatisfy({ ($0["dirty"] as Int) == 0 && ($0["audio_sha"] as String?) != nil
+                                                      && ($0["audio_local"] as String?) == signature }) else { return false }
+            let row = try Row.fetchOne(db, sql: "SELECT cloud_version, cloud_edited_at FROM meetings WHERE id = ?", arguments: [id])
+            try db.execute(sql: "UPDATE meetings SET audio_file = '' WHERE id = ?", arguments: [id])
+            try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
+            try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
+            try db.execute(sql: "UPDATE cloud_links SET dirty = 0, audio_local = ? WHERE meeting_id = ? AND excluded = 0",
+                           arguments: [Self.cloudAudioOffloaded, id])
+            return true
+        }
+    }
+
+    /// 這場的錄音只在雲端（移走了，或等著下載）
+    func audioInCloud(_ id: Int64) throws -> Bool {
+        try pool.read { db in
+            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = ? AND excluded = 0 AND audio_local IN (?, ?))",
+                              arguments: [id, Self.cloudAudioOffloaded, Self.cloudAudioPending]) ?? false
+        }
+    }
+
+    /// 錄音只在雲端的會議（id、長度、聲道）：省了多少空間、刪除雲端上的紀錄前列出來
+    func offloadedMeetings(_ account: String? = nil) throws -> [(id: Int64, seconds: Int, channels: String)] {
+        try pool.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT m.id, COALESCE(m.duration_seconds, 0) AS seconds, m.channels FROM meetings m
+                WHERE EXISTS (SELECT 1 FROM cloud_links l WHERE l.meeting_id = m.id AND l.excluded = 0 AND l.audio_local = ?
+                              AND (? IS NULL OR l.account = ?))
+                """, arguments: [Self.cloudAudioOffloaded, account, account]).map { ($0["id"], $0["seconds"], $0["channels"]) }
+        }
+    }
+
+    /// 要聽了：移走的錄音改成等著下載（背景下載會照「打開的那場先」拉回來）；回傳有沒有要下載的
+    @discardableResult
+    func requestCloudAudio(_ ids: [Int64]) throws -> Bool {
+        guard !ids.isEmpty else { return false }
+        return try pool.write { db in
+            try db.execute(sql: "UPDATE cloud_links SET audio_local = ? WHERE audio_local = ? AND meeting_id IN (\(ids.map { _ in "?" }.joined(separator: ",")))",  // l10n-skip
+                           arguments: StatementArguments([Self.cloudAudioPending, Self.cloudAudioOffloaded] + ids.map { $0 as DatabaseValueConvertible }))
+            return db.changesCount > 0
+        }
+    }
+
+    /// 這台用到這場的錄音（播放、下載回來）：本機只留最近的錄音從這時候算；一天最多寫一次
+    func touchAudio(_ id: Int64, now: Date = Date()) throws {
+        let time = now.ISO8601Format(), dayAgo = now.addingTimeInterval(-86_400).ISO8601Format()
+        try pool.write { db in
+            try db.execute(sql: "UPDATE meetings SET audio_used_at = ? WHERE id = ? AND (audio_used_at IS NULL OR audio_used_at < ?)",
+                           arguments: [time, id, dayAgo])
         }
     }
 

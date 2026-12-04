@@ -20,7 +20,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **SF1 共用資料夾 Mac**：migration v28（`folders.shared`、`shared_others`）、`CloudRecords` 拉 `shared` 和帶 `sharedFolder`、共用的視窗、側欄的圖示和右鍵／「⋯」／選單、「還有 N 場是同事放的・在網頁上看」、移進共用資料夾時的說明。驗證：§126.4（本機伺服器、兩份 Mac DEBUG）。
 - [ ] **SF2 共用資料夾 Windows**：同 SF1（design-windows §11.75）。驗證：§126.4 的 B 用虛擬機；`dotnet test`。
-- [ ] **LA1 本機只留最近的錄音 Mac**：`localAudioDays`、`LocalAudio.offloadable`、`setCloudAudioOffloaded`、會議頁「錄音在雲端」和各入口先下載、帳號頁的設定和省下的空間、`audio_used_at`。驗證：§127 的驗證（假雲端 `--records`、iCloud 測試 zone）；`swift test` 加 `offloadable` 的條件。
+- [~] **LA1 本機只留最近的錄音 Mac**：做完，接假的雲端紀錄驗過（見提交說明）。剩 iCloud 的測試 zone 走一次（同一套 `CloudRecords`，要 `SHIYIN_ICLOUD=1` 的建置）。
 - [ ] **LA2 本機只留最近的錄音 Windows**：同 LA1。驗證：§127 的 Windows 那一組；`dotnet test`。
 
 ## 使用說明、官網

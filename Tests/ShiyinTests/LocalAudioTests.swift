@@ -1,0 +1,93 @@
+import GRDB
+import XCTest
+@testable import Shiyin
+
+/// 本機只留最近的錄音（R152、design §127）：哪些可以移走、移走時不標成要上傳、要聽時改回等著下載、最後用到的時間
+final class LocalAudioTests: ShiyinTestCase {
+    private let account = "http://127.0.0.1:8791 it@example.com"
+    private let icloud = "icloud someone"
+    private let signature = "597137:1796399593"
+    private let now = Date(timeIntervalSince1970: 1_796_400_000)   // 2026-12-04
+    private var cutoff: Date { now.addingTimeInterval(-7 * 86_400) }
+
+    /// 一場 20 天前的會議，有錄音、已經傳到雲端（雲端記的就是這個簽章）
+    private func oldSyncedMeeting(_ db: AppDatabase) throws -> Int64 {
+        let id = try insertMeeting(db)
+        var meeting = try XCTUnwrap(db.meeting(id))
+        meeting.audioFile = "\(id).m4a"
+        meeting.meetingDate = "2026-11-14"
+        meeting.createdAt = "2026-11-14T02:00:00Z"
+        try db.updateMeeting(meeting)
+        try db.markCloudSynced(id, account: account, cloudId: UUID().uuidString.lowercased(), revision: 1, audioSha: "sha", audioLocal: signature)
+        return id
+    }
+
+    func testCandidatesNeedEveryRemoteToHaveThisRecording() throws {
+        let db = try makeDatabase()
+        let id = try oldSyncedMeeting(db)
+        XCTAssertEqual(try db.offloadCandidates(before: cutoff).map(\.meeting.id), [id])
+        XCTAssertEqual(try db.offloadCandidates(before: cutoff).first?.signature, signature)
+
+        // 另一邊（iCloud）還沒傳上去：不能移走
+        try db.markCloudSynced(id, account: icloud, cloudId: "i", revision: 1, audioSha: nil, audioLocal: nil)
+        XCTAssertTrue(try db.offloadCandidates(before: cutoff).isEmpty)
+        // 兩邊都有同一份：可以
+        try db.markCloudSynced(id, account: icloud, cloudId: "i", revision: 1, audioSha: "sha", audioLocal: signature)
+        XCTAssertEqual(try db.offloadCandidates(before: cutoff).count, 1)
+        // 一邊記的是別的檔（錄音換過還沒傳）：不能
+        try db.markCloudSynced(id, account: icloud, cloudId: "i", revision: 1, audioSha: "sha", audioLocal: "1:2")
+        XCTAssertTrue(try db.offloadCandidates(before: cutoff).isEmpty)
+        try db.markCloudSynced(id, account: icloud, cloudId: "i", revision: 1, audioSha: "sha", audioLocal: signature)
+
+        // 改過還沒上傳：不能
+        try db.renameSpeaker(id, idx: 1, name: "Amy")
+        XCTAssertTrue(try db.offloadCandidates(before: cutoff).isEmpty)
+    }
+
+    func testCandidatesWaitForDaysSinceMeetingAndLastUse() throws {
+        let db = try makeDatabase()
+        let id = try oldSyncedMeeting(db)
+        // 會議還在天數內
+        XCTAssertTrue(try db.offloadCandidates(before: DateText.date("2026-11-10")!).isEmpty)
+        // 最近聽過
+        try db.touchAudio(id, now: now.addingTimeInterval(-86_400))
+        XCTAssertTrue(try db.offloadCandidates(before: cutoff).isEmpty)
+        XCTAssertEqual(try db.offloadCandidates(before: now).map(\.meeting.id), [id])
+    }
+
+    func testOffloadKeepsTheCloudVersionAndDoesNotUpload() throws {
+        let db = try makeDatabase()
+        let id = try oldSyncedMeeting(db)
+        try db.setCloudVersion(id, "v1", editedAt: "2026-11-14T03:00:00Z")
+        XCTAssertFalse(try db.setCloudAudioOffloaded(id, signature: "1:2"), "簽章不對不動")
+        XCTAssertTrue(try db.setCloudAudioOffloaded(id, signature: signature))
+
+        XCTAssertEqual(try db.meeting(id)?.audioFile, "")
+        let link = try XCTUnwrap(db.cloudMeeting(id, account: account))
+        XCTAssertEqual(link.dirty, 0)
+        XCTAssertTrue(link.audioOffloaded)
+        XCTAssertEqual(link.audioSha, "sha")
+        XCTAssertEqual(try db.cloudVersion(id), "v1")
+        XCTAssertEqual(try db.cloudEditedAt(id), "2026-11-14T03:00:00Z")
+        XCTAssertTrue(try db.audioInCloud(id))
+        XCTAssertEqual(try db.offloadedMeetings().map(\.id), [id])
+        XCTAssertTrue(try db.offloadCandidates(before: cutoff).isEmpty, "已經移走的不再算")
+
+        // 要聽了：改成等著下載（背景下載會拉回來）；再按一次沒有要改的
+        XCTAssertTrue(try db.requestCloudAudio([id]))
+        XCTAssertTrue(try XCTUnwrap(db.cloudMeeting(id, account: account)).audioPending)
+        XCTAssertTrue(try db.audioInCloud(id))
+        XCTAssertFalse(try db.requestCloudAudio([id]))
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
+    }
+
+    func testTouchAudioWritesAtMostOncePerDay() throws {
+        let db = try makeDatabase()
+        let id = try oldSyncedMeeting(db)
+        try db.touchAudio(id, now: now)
+        try db.touchAudio(id, now: now.addingTimeInterval(3600))
+        let used = try db.pool.read { try String.fetchOne($0, sql: "SELECT audio_used_at FROM meetings WHERE id = ?", arguments: [id]) }
+        XCTAssertEqual(used, now.ISO8601Format())
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0, "用到錄音不算改了會議")
+    }
+}

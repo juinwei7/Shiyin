@@ -10,6 +10,7 @@ enum AppSettings {
     static let accountPromptCloudKey = "accountPromptCloud"   // 跳舊用戶彈窗（或走完引導）時拾音雲端開放了沒（R136.8）
     static let autoSummarizeKey = "autoSummarize"
     static let compressAudioKey = "compressAudio"
+    static let localAudioDaysKey = "localAudioDays"   // 雲端有一份的錄音，本機只留最近幾天（R152、design §127）；0 是關
     static let diarizeKey = "diarize"
     static let diarizationModelKey = "diarizationModel"
     static let splitChannelsKey = "splitChannels"
@@ -105,6 +106,8 @@ enum AppSettings {
     static var autoSummarize: Bool { flag(autoSummarizeKey, default: true) }
     static var mcpEnabled: Bool { flag(mcpEnabledKey, default: false) }
     static var compressAudio: Bool { flag(compressAudioKey, default: true) }
+    /// 本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）
+    static var localAudioDays: Int { max(0, d.integer(forKey: localAudioDaysKey)) }
     static var diarize: Bool { flag(diarizeKey, default: true) }
     /// 說話者辨識的模型（design §61.2、R87）：standard（預設）、nemotron；不認得的值當 standard
     static var diarizationModel: Diarizer.Model { Diarizer.Model(rawValue: d.string(forKey: diarizationModelKey) ?? "") ?? .standard }
