@@ -357,6 +357,9 @@ extension AppDatabase {
         migrator.registerMigration("v27") { db in
             try db.execute(sql: Self.cloudEditedSQL)
         }
+        migrator.registerMigration("v28") { db in
+            try db.execute(sql: Self.sharedFoldersSQL)
+        }
         return migrator
     }
 
@@ -369,6 +372,14 @@ extension AppDatabase {
             BEGIN
                 UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
             END;
+        """
+
+    /// migration v28 的 SQL（design §126.2、§127；Windows 的 MigrationSql.V28 逐字相同）：
+    /// 共用資料夾（0 一般、1 我建立的、2 我加入的；同事放的場數只顯示用）、這台最後一次用到錄音的時間（本機只留最近的錄音）
+    nonisolated static let sharedFoldersSQL = """
+        ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE folders ADD COLUMN shared_others INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE meetings ADD COLUMN audio_used_at TEXT;
         """
 
     /// 改了要上傳（v26）：這場沒排除的 link 都標成 1、換一個新的內容版本（只有在同步的會議才換，沒同步的不動）

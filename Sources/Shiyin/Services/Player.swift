@@ -19,6 +19,8 @@ final class Player {
     @ObservationIgnored private var loadedURL: URL?
     /// 雙聲道的錄音混在一起播（design §49、R73）：音軌讀到、裝好混音後才是 true
     @ObservationIgnored private(set) var isMixing = false
+    /// 開始播放時（本機只留最近的錄音從最後一次用到算，design §127）
+    @ObservationIgnored var onPlay: (() -> Void)?
 
     /// mixChannels：「麥克風＋電腦聲音」的錄音（左右聲道是不同的音源），兩個聲道混在一起播
     func load(_ url: URL, mixChannels: Bool = false) {
@@ -87,6 +89,7 @@ final class Player {
         } else {
             if duration > 0 && currentTime >= duration - 0.2 { seek(to: 0, play: false) }
             player.play()
+            onPlay?()
         }
         isPlaying = player.rate > 0
     }
@@ -97,7 +100,10 @@ final class Player {
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        if play { player.play() }
+        if play {
+            player.play()
+            onPlay?()
+        }
         isPlaying = player.rate > 0 || play
     }
 }

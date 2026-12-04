@@ -17,6 +17,11 @@ extension AppModel {
             if !problem.isEmpty { noticeMessage = problem }
             return
         }
+        // 錄音只在雲端（R152）：先下載。沒有錄音的編輯會讓雲端留著舊的完整錄音（design §127）
+        if let problem = cloudAudioProblem([id]) {
+            noticeMessage = problem
+            return
+        }
         if selection != id { selection = id }
         editingMeeting = id
     }
@@ -45,6 +50,11 @@ extension AppModel {
             return
         }
         guard let meeting = try? db.meeting(id) else { return }
+        // 合併進來的那場錄音只在雲端：先下載，不然那一段會變成安靜（design §127）
+        if let problem = cloudAudioProblem(Array(Set(plan.pieces.map(\.meetingId)))) {
+            noticeMessage = problem
+            return
+        }
         var sources: [Int64: URL] = [:]
         var titles: [Int64: String] = [:]
         for meetingId in Set(plan.pieces.map(\.meetingId)) {

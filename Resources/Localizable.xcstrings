@@ -1249,6 +1249,23 @@
         }
       }
     },
+    "%lld 場，這台省了約 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场，这台省了约 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld meetings, about %@ saved on this computer"
+          }
+        }
+      }
+    },
     "%lld 天": {
       "extractionState": "manual",
       "localizations": {
@@ -1716,6 +1733,23 @@
         }
       }
     },
+    "30 天": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 天"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "30 days"
+          }
+        }
+      }
+    },
     "30 天內可以從「更多」還原成編輯前的樣子。": {
       "extractionState": "manual",
       "localizations": {
@@ -1750,6 +1784,23 @@
         }
       }
     },
+    "7 天": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 天"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "7 days"
+          }
+        }
+      }
+    },
     "8 GB 以上。轉錄加說話者辨識時最高約 2.9 GB，長錄音分段轉錄，會議長短影響不大（4 小時的會議 2.9 GB，M3 Pro 實測）": {
       "extractionState": "manual",
       "localizations": {
@@ -1763,6 +1814,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "8 GB 以上。转录加说话者识别时最高约 2.9 GB，长录音分段转录，会议长短影响不大（4 小时的会议 2.9 GB，M3 Pro 实测）"
+          }
+        }
+      }
+    },
+    "90 天": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 天"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "90 days"
           }
         }
       }
@@ -6244,6 +6312,23 @@
         }
       }
     },
+    "全部下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download All"
+          }
+        }
+      }
+    },
     "全部刪除": {
       "extractionState": "manual",
       "localizations": {
@@ -6732,6 +6817,23 @@
         }
       }
     },
+    "公司規定的錄音保留到期時，雲端的錄音一樣會刪除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公司规定的录音保留到期时，云端的录音一样会删除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When your company's recording retention period ends, the recording in the cloud is deleted too."
+          }
+        }
+      }
+    },
     "公司（%@）": {
       "extractionState": "manual",
       "localizations": {
@@ -6864,6 +6966,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Other participants"
+          }
+        }
+      }
+    },
+    "其他電腦只留在雲端的錄音也會一起刪除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他电脑只留在云端的录音也会一起删除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings that other computers keep only in the cloud will be deleted too."
           }
         }
       }
@@ -9427,6 +9546,23 @@
         }
       }
     },
+    "只在雲端的錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只在云端的录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings Only in the Cloud"
+          }
+        }
+      }
+    },
     "只存之後的": {
       "extractionState": "manual",
       "localizations": {
@@ -9474,6 +9610,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use This Computer Only"
+          }
+        }
+      }
+    },
+    "只留最近": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只留最近"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Recent"
           }
         }
       }
@@ -13130,6 +13283,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经在重新识别说话者了"
+          }
+        }
+      }
+    },
+    "已經存到雲端的錄音，超過這個天數、也這麼久沒聽的，這台電腦就不留了；逐字稿和會議紀錄照樣留著，要聽時再從雲端下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经存到云端的录音，超过这个天数、也这么久没听的，这台电脑就不留了；逐字稿和会议记录照样留着，要听时再从云端下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings already saved to the cloud are removed from this computer once they're older than this and haven't been played for this long. Transcripts and notes stay; the recording downloads from the cloud when you want to listen."
           }
         }
       }
@@ -27666,6 +27836,23 @@
         }
       }
     },
+    "要連上網路才能下載錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要连上网络才能下载录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to the internet to download the recording"
+          }
+        }
+      }
+    },
     "要開始錄音嗎？": {
       "extractionState": "manual",
       "localizations": {
@@ -30366,6 +30553,40 @@
         }
       }
     },
+    "這台電腦只留最近的錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑只留最近的录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep Only Recent Recordings on This Computer"
+          }
+        }
+      }
+    },
+    "這台電腦有 %lld 場的錄音只在雲端，刪除後就沒有了；要留著請先在「只在雲端的錄音」那一列按「全部下載」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑有 %lld 场的录音只在云端，删除后就没有了；要留着请先在“只在云端的录音”那一列按“全部下载”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld meetings on this computer have their recording only in the cloud and will lose it. To keep them, first click Download All in the \"Recordings Only in the Cloud\" row."
+          }
+        }
+      }
+    },
     "這台電腦現有 %lld 場會議（錄音壓縮後約 %@）。要一起存上去，還是只存之後的會議？": {
       "extractionState": "manual",
       "localizations": {
@@ -30974,6 +31195,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "These meeting notes don't have key points by person yet."
+          }
+        }
+      }
+    },
+    "這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场的录音只在云端，先下载回来，好了再选“不再同步这场”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting's recording is only in the cloud. Downloading it first; choose \"Stop Syncing This Meeting\" again when it's done."
+          }
+        }
+      }
+    },
+    "這場的錄音在雲端，下載回來才能匯出錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场的录音在云端，下载回来才能导出录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting's recording is in the cloud. Download it to export the audio."
           }
         }
       }
@@ -33560,6 +33815,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Recordings are transcribed on this Mac; summaries use your company server."
+          }
+        }
+      }
+    },
+    "錄音在雲端，正在下載，好了再試一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音在云端，正在下载，好了再试一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording is in the cloud. Downloading it now; try again when it's done."
+          }
+        }
+      }
+    },
+    "錄音在雲端，登入同一個帳號、打開同步才能下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音在云端，登录同一个账号、打开同步才能下载"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording is in the cloud. Sign in to the same account and turn on syncing to download it."
+          }
+        }
+      }
+    },
+    "錄音在雲端，這台電腦沒有留": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音在云端，这台电脑没有留"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording is in the cloud, not on this computer"
           }
         }
       }

@@ -587,4 +587,11 @@ static class MigrationSql
                 UPDATE meetings SET cloud_edited_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = NEW.id;
             END;
         """;
+
+    /// <summary>v28（M§126.2、§127）：共用資料夾（0 一般、1 我建立的、2 我加入的）、同事放的場數，這台最後一次用到錄音的時間；同 Mac 的 sharedFoldersSQL</summary>
+    public const string V28 = """
+        ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE folders ADD COLUMN shared_others INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE meetings ADD COLUMN audio_used_at TEXT;
+        """;
 }

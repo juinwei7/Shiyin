@@ -212,6 +212,12 @@ final class CloudRecords {
         tick += 1
     }
 
+    /// 錄音只在雲端的會議（這一邊；本機只留最近的錄音，R152）：畫面用，讀記憶體裡的狀態
+    var offloadedIds: [Int64] {
+        _ = tick
+        return isEnabled ? statuses.values.filter(\.audioOffloaded).map(\.id) : []
+    }
+
     /// 這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有
     func status(_ id: Int64) -> AppDatabase.CloudMeeting? {
         _ = tick
@@ -232,6 +238,12 @@ final class CloudRecords {
     /// （一邊連不上就下一輪再刪，不會因為另一邊刪了一半，下一輪又用新的 id 推回去）
     static func exclude(_ id: Int64) async throws {
         guard let model = server.model ?? icloud.model else { return }
+        // 錄音只在雲端（R152.6）：雲端那份刪了錄音就沒了，先下載回來
+        if let problem = model.cloudAudioProblem([id]) {
+            model.noticeMessage = problem == CloudRecordsText.audioNeedsSignIn ? problem
+                : String(localized: "這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」")
+            return
+        }
         try model.db.excludeFromCloudQueuingDeletes(id)
         all.forEach { $0.refreshCounts() }
         model.reload()
