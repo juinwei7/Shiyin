@@ -50,8 +50,8 @@ struct CloudRecordsSettings: View {
                 Button("刪除雲端上的紀錄…", role: .destructive) {
                     let count = cloud.usage?.count ?? cloud.counts.synced
                     confirm = ConfirmRequest(id: "cloudDeleteRemote", title: String(localized: "刪除雲端上的紀錄？"),
-                                             message: String(localized: "雲端上的 \(count) 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。")
-                                                + CloudRecordsText.deleteRemoteWarning(cloud),
+                                             message: CloudRecordsText.sentences(String(localized: "雲端上的 \(count) 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。"),
+                                                                                 CloudRecordsText.deleteRemoteWarning(cloud)),
                                              confirmTitle: String(localized: "刪除雲端上的紀錄")) {
                         Task {
                             do { try await cloud.deleteRemote() } catch { model.errorMessage = error.localizedDescription }
@@ -111,6 +111,11 @@ enum CloudRecordsText {
 
     static func bytes(_ value: Int64) -> String { ByteCountFormatter.string(fromByteCount: value, countStyle: .file) }
 
+    /// 把幾句接成一段：中文直接接，英文中間空一格（兩句各自翻譯後再接）
+    static func sentences(_ parts: String...) -> String {
+        parts.filter { !$0.isEmpty }.joined(separator: MeetingLanguage.interface == .en ? " " : "")
+    }
+
     /// 錄音只在雲端、這個帳號沒登入或同步沒打開（R152）
     static var audioNeedsSignIn: String { String(localized: "錄音在雲端，登入同一個帳號、打開同步才能下載") }
 
@@ -127,7 +132,7 @@ enum CloudRecordsText {
         let count = cloud.offloadedIds.count
         let others = String(localized: "其他電腦只留在雲端的錄音也會一起刪除。")
         guard count > 0 else { return others }
-        return String(localized: "這台電腦有 \(count) 場的錄音只在雲端，刪除後就沒有了；要留著請先在「只在雲端的錄音」那一列按「全部下載」。") + others
+        return sentences(String(localized: "這台電腦有 \(count) 場的錄音只在雲端，刪除後就沒有了；要留著請先在「只在雲端的錄音」那一列按「全部下載」。"), others)
     }
 
     static func when(_ date: Date) -> String {
@@ -256,7 +261,7 @@ struct LocalAudioSetting: View {
         }
         // 公司有規定錄音保留幾天時才提（R152.5）；拾音雲端、iCloud 的個人使用者沒有
         let company = CompanyPolicy.account?.deviceRetention?.audioDays != nil ? String(localized: "公司規定的錄音保留到期時，雲端的錄音一樣會刪除。") : ""
-        Text(String(localized: "已經存到雲端的錄音，超過這個天數、也這麼久沒聽的，這台電腦就不留了；逐字稿和會議紀錄照樣留著，要聽時再從雲端下載。") + company)
+        Text(CloudRecordsText.sentences(String(localized: "已經存到雲端的錄音，超過這個天數、也這麼久沒聽的，這台電腦就不留了；逐字稿和會議紀錄照樣留著，要聽時再從雲端下載。"), company))
             .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 

@@ -36,8 +36,8 @@ struct ICloudSyncSettings: View {
                     Button("刪除 iCloud 裡的會議…", role: .destructive) {
                         let count = cloud.usage?.count ?? cloud.counts.synced
                         confirm = ConfirmRequest(id: "icloudDeleteRemote", title: String(localized: "刪除 iCloud 裡的會議？"),
-                                                 message: String(localized: "iCloud 裡的 \(count) 場會議會刪掉，其他裝置不再同步。各台裝置上的會議不會刪。")
-                                                    + CloudRecordsText.deleteRemoteWarning(cloud),
+                                                 message: CloudRecordsText.sentences(String(localized: "iCloud 裡的 \(count) 場會議會刪掉，其他裝置不再同步。各台裝置上的會議不會刪。"),
+                                                                                     CloudRecordsText.deleteRemoteWarning(cloud)),
                                                  confirmTitle: String(localized: "刪除 iCloud 裡的會議")) {
                             Task {
                                 do {
