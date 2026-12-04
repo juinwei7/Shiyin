@@ -7,7 +7,7 @@ namespace Shiyin.Tests;
 
 /// <summary>
 /// 本機只留最近的錄音（R152、M§127、design-windows §11.75）接假的伺服器：存上雲端的錄音超過天數就移走（不重傳、不算改過），
-/// 改了只傳文字、雲端的錄音照留；「不再同步這場」、重新轉錄、編輯會議先下載；下載回來算剛用過；連不上時等著下載的留著、再試一次
+/// 改了只傳文字、雲端的錄音照留；「不再同步這場」、重新轉錄、編輯會議、轉錄失敗的重試先下載；下載回來算剛用過；連不上時等著下載的留著、再試一次
 /// </summary>
 public sealed partial class EnterpriseTests
 {
@@ -95,8 +95,17 @@ public sealed partial class EnterpriseTests
         var changes = 0;
         a.Cloud.StateChanged += () => Interlocked.Increment(ref changes);
         fake.Down = true;
-        a.Controller.DownloadCloudAudio([id]);
+        // 轉錄失敗的「重試」「改在這台電腦轉錄」：要用到錄音的工作先下載、不排（連不上，這時下載不回來，不會搶在前面）
+        var failed = a.Db.Enqueue(id, JobKind.Transcribe);
+        a.Db.Finish(failed.Id!.Value, JobStatus.Failed, "逾時");
+        var before = notices.Count;
+        a.Controller.Retry(id);
+        a.Controller.RetryLocally(id);
+        Assert.Equal(["錄音在雲端，正在下載，好了再試一次", "錄音在雲端，正在下載，好了再試一次"], notices.Skip(before));
+        Assert.False(a.Db.HasActiveJobs(id));
         await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Failed && !a.Cloud.Running);
+        Assert.True(Link().AudioPending);
+        a.Controller.DownloadCloudAudio([id]);   // 已經在等著下載：不重複排
         Assert.True(Link().AudioPending);
         Assert.True(changes > 0);   // 畫面收得到「沒有同步成功」
         fake.Down = false;

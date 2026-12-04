@@ -116,7 +116,10 @@ public sealed class ShareDialog
         if (dialog.host.Controller.Sharing is { MaxDays: int max }) dialog.days = Math.Min(30, max);
         if (dialog.host.Controller.Sharing?.AllowedAccess.FirstOrDefault() is { } first) dialog.access = first;
         void Changed() => dialog.host.Post(() => { if (Current == dialog && dialog.rendered != dialog.Snapshot) dialog.Rebuild(); });
+        // 錄音從雲端下載回來了（本機只留最近的錄音，R152.3）：「錄音」那一項可以選了
+        void AudioArrived(long id) => dialog.host.Post(() => { if (Current == dialog && id == dialog.meetingId) dialog.Rebuild(); });
         dialog.host.Controller.SharesChanged += Changed;
+        dialog.host.Controller.AudioReplaced += AudioArrived;
         dialog.Rebuild();
         _ = dialog.Load();
         try { await dialog.sheet.Show(); }
@@ -124,6 +127,7 @@ public sealed class ShareDialog
         {
             if (dialog.emailing) dialog.host.Controller.CancelShare();
             dialog.host.Controller.SharesChanged -= Changed;
+            dialog.host.Controller.AudioReplaced -= AudioArrived;
             if (Current == dialog) Current = null;
         }
     }
@@ -305,9 +309,33 @@ public sealed class ShareDialog
             Sheet.Label(L.T("要帶的內容")),
             Ui.Text(L.T("會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。"), 12, color: Ui.Tertiary),
             audio,
+            !hasAudio && host.Db.AudioInCloud(meetingId) ? CloudAudioRow() : null,
             Check(L.T("我的筆記"), contents.UserNotes, on => contents = contents with { UserNotes = on }),
             Check(L.T("參考文件和會議中的畫面"), contents.Documents, on => contents = contents with { Documents = on })));
         if (host.Controller.Sharing?.SupportsViewOnly == true) body.Children.Add(ViewOnlyToggle(viewOnly, on => viewOnly = on));
+    }
+
+    /// <summary>
+    /// 「錄音」底下那一列：錄音只在雲端（本機只留最近的錄音，R152.3、M§127，同 Mac 的 ShareSheet）時寫原因、可以先下載；
+    /// 下載中寫「正在從雲端下載錄音…」，下載回來（AudioReplaced）整個重畫、「錄音」可以選。這個帳號沒登入、雲端紀錄沒打開時只說明
+    /// </summary>
+    FrameworkElement CloudAudioRow()
+    {
+        var cloud = host.Cloud.Status(meetingId);
+        if (cloud is null) return Ui.Text(LocalAudio.NeedsSignIn, 12, color: Ui.Secondary);
+        if (cloud.AudioPending)
+            return Ui.Row(8, new ProgressRing { Width = 14, Height = 14, IsActive = true, VerticalAlignment = VerticalAlignment.Center },
+                Ui.Text(L.T("正在從雲端下載錄音…"), 12, color: Ui.Secondary));
+        var text = Ui.Text(L.T("這場的錄音在雲端，下載回來才能一起分享錄音"), 12, color: Ui.Secondary);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var download = Ui.Button(L.T("下載"), () =>
+        {
+            host.Controller.DownloadCloudAudio([meetingId]);
+            Rebuild();
+        });
+        download.VerticalAlignment = VerticalAlignment.Center;
+        // 文字放中間那欄：英文比較長，放不下時換行
+        return Ui.Bar(null, text, download);
     }
 
     /// <summary>只能看，不能下載或匯入（R137.2）</summary>

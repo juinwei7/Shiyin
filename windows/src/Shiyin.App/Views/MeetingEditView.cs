@@ -521,6 +521,21 @@ public sealed class MeetingEditView : IDisposable
             return;
         }
         if (await Dialogs.MergePicker(window, MeetingId) is not { } other || closed) return;
+        await Merge(other);
+    }
+
+    /// <summary>
+    /// 合併選到的那場。那場的錄音只在雲端（本機只留最近的錄音，R152、M§127）：先開始下載、說明，這次不合併
+    /// （套用時才擋的話編輯畫面已經關了，這裡做的都白做）。提示條在編輯畫面底下看不到，用對話框說（選會議的對話框已經關了）
+    /// </summary>
+    async Task Merge(Meeting other)
+    {
+        if (other.Id is long id && host.Controller.CloudAudioProblem([id]) is { } problem)
+        {
+            await Dialogs.Alert(window, L.T("合併另一場會議"), problem);
+            return;
+        }
+        if (closed) return;
         Editor.Merge(other);
         LoadPeaks();
     }
@@ -587,11 +602,8 @@ public sealed class MeetingEditView : IDisposable
     public void SetZoomForDebug(double value) => SetZoom(value);
     public void TogglePlayForDebug() => preview.Toggle();
 
-    public void MergeForDebug(Meeting other)
-    {
-        Editor.Merge(other);
-        LoadPeaks();
-    }
+    /// <summary>同按了「合併另一場…」選這場（錄音只在雲端時一樣擋）</summary>
+    public void MergeForDebug(Meeting other) => _ = Merge(other);
 
     public void SelectLinesForDebug(IEnumerable<long> ids)
     {

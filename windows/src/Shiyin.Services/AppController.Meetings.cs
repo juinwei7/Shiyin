@@ -147,6 +147,8 @@ public sealed partial class AppController
         if (Db.LatestJob(id) is not { Status: JobStatus.Failed or JobStatus.Cancelled } job) return;
         // 整理工具還沒準備好時重試也一樣會失敗（R46.2）：說原因
         if (job.Kind.UsesSummarizer() && Settings.SummarizerProblem is { } problem) { Error?.Invoke(problem.Message); return; }
+        // 要用到錄音的工作、錄音只在雲端（本機只留最近的錄音，R152、M§127）：先下載
+        if ((job.Kind is JobKind.Transcribe or JobKind.Compress or JobKind.Rediarize) && CloudAudioProblem([id]) is { } inCloud) { Notice?.Invoke(inCloud); return; }
         Perform(id, () => Db.Enqueue(id, job.Kind, job.Payload));
         Runner.Wake();
     }
@@ -155,6 +157,7 @@ public sealed partial class AppController
     public void RetryLocally(long id)
     {
         if (Db.LatestJob(id) is not { Status: JobStatus.Failed, Kind: JobKind.Transcribe } job) return;
+        if (CloudAudioProblem([id]) is { } inCloud) { Notice?.Invoke(inCloud); return; }
         Perform(id, () => { var queued = Db.Enqueue(id, JobKind.Transcribe, job.Payload); if (queued.Id is long jobId) Runner.MarkLocal(jobId); });
         Runner.Wake();
     }
