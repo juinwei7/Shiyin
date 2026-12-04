@@ -412,3 +412,23 @@ struct SharedOthersLine: View {
         }
     }
 }
+
+/// 主視窗的共用資料夾彈窗（R151、design §126.2）：共用的視窗、移進共用資料夾的說明、打開雲端紀錄（接著回到共用、存這幾場）
+struct SharedFolderSheets: ViewModifier {
+    @Environment(AppModel.self) private var model
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: Binding(get: { model.sharingFolder }, set: { model.sharingFolder = $0 })) { SharedFolderSheet(folderId: $0.id) }
+            .sheet(item: Binding(get: { model.sharedMovePrompt }, set: { model.sharedMovePrompt = $0 })) { SharedFolderMoveSheet(prompt: $0) }
+            .sheet(item: Binding(get: { model.cloudEnablePrompt }, set: { model.cloudEnablePrompt = $0 })) { prompt in
+                CloudEnableSheet(cloud: .server, onEnabled: {
+                    // 這個彈窗關掉之後才能開下一個
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(350))
+                        model.cloudEnabled(after: prompt)
+                    }
+                })
+            }
+    }
+}
