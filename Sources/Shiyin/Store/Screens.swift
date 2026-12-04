@@ -85,9 +85,8 @@ extension AppModel {
         }
     }
 
-    /// 截圖的回饋：音效、選單列圖示換成相機 1 秒、錄音島展開顯示縮圖（design §83.2）
+    /// 截圖的回饋：選單列圖示換成相機 1 秒、錄音島展開顯示縮圖（design §83.2）。不出聲：用喇叭時提示音會被錄進去（GitHub #47、D243）
     private func screenCaptured(_ image: CGImage, at: Double) {
-        NSSound(named: "Pop")?.play()
         screenFlash = true
         RecordingIsland.shared.flashScreen(NSImage(cgImage: image, size: .zero), at: at)
         Task { @MainActor in

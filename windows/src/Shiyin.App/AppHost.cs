@@ -351,13 +351,12 @@ public sealed class AppHost
         {
             if (Controller.BookmarkRecording()) Notifier.Notice(L.F("已標記 %@ 為重點", TimeFormat.String(Recorder.Elapsed)));
         });
-        // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：有聲音回饋；只有一個音源時響錯誤提示音、不暫停
+        // 暫停或繼續錄麥克風（R116.6、design-windows §11.70）：系統匣看得到暫停中；只有一個音源時不暫停。
+        // 不出聲：電腦聲音錄的是整個輸出裝置，提示音會被錄進去（GitHub #47、M D243）
         HotKeys.MicPressed += () => Post(() =>
         {
-            if (!Recorder.IsRecording) return;
-            if (!Recorder.CanPauseMic) { GlobalHotKeys.Feedback(false); return; }
+            if (!Recorder.IsRecording || !Recorder.CanPauseMic) return;
             Recorder.SetMicPaused(!Recorder.MicPaused);
-            GlobalHotKeys.Feedback(true);
         });
         Recorder.Started += () => Post(() =>
         {
