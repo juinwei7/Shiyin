@@ -24,6 +24,9 @@ enum Confirmation: Equatable {
     case trash
     /// 「不再同步這場…」（雲端紀錄，R144、design §117.5）
     case cloudExclude(Int64)
+    /// 共用資料夾（R151.2、design §126.2）：建立的人「停止共用…」、成員「離開…」
+    case stopSharingFolder(Int64)
+    case leaveFolder(Int64)
 }
 
 /// 主視窗依 `confirmation` 顯示同一種確認彈窗
@@ -33,10 +36,26 @@ extension AppModel {
         case nil: return nil
         case .deleteFolder(let folder):
             let count = meetings.filter { $0.meeting.folderId == folder }.count
+            // 我建立的共用資料夾：一起停止共用（停成功才刪，design §126.2）
+            let shared = folderSharing(folder) == 1
+            let stop = shared ? String(localized: "也會停止共用，成員看不到了。") : ""
             return ConfirmRequest(id: "folder:\(folder)", title: String(localized: "刪除資料夾「\(folderName(folder))」？"),
-                                  message: count > 0 ? String(localized: "裡面的 \(count) 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。")
-                                                     : String(localized: "自動加入的條件也會刪掉。"),
-                                  confirmTitle: String(localized: "刪除資料夾")) { self.deleteFolder(folder) }
+                                  message: stop + (count > 0 ? String(localized: "裡面的 \(count) 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。")
+                                                             : String(localized: "自動加入的條件也會刪掉。")),
+                                  confirmTitle: String(localized: "刪除資料夾")) {
+                guard shared else { return self.deleteFolder(folder) }
+                Task { if await self.stopSharingFolder(folder, quiet: true) { self.deleteFolder(folder) } }
+            }
+        case .stopSharingFolder(let folder):
+            return ConfirmRequest(id: "stopSharing:\(folder)", title: String(localized: "停止共用「\(folderName(folder))」？"),
+                                  message: String(localized: "成員看不到這個資料夾了，大家自己的會議留在自己的拾音裡。資料夾和你的會議留在這台電腦。"),
+                                  confirmTitle: String(localized: "停止共用")) { Task { await self.stopSharingFolder(folder) } }
+        case .leaveFolder(let folder):
+            let owner = sharedFolderInfo(folder)?.owner.display ?? ""
+            return ConfirmRequest(id: "leaveFolder:\(folder)", title: String(localized: "離開「\(folderName(folder))」？"),
+                                  message: owner.isEmpty ? String(localized: "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。")
+                                                         : String(localized: "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。要再加入請 \(owner) 加你。"),
+                                  confirmTitle: String(localized: "離開")) { Task { await self.leaveSharedFolder(folder) } }
         case .removePerson(let id):
             let name = peopleOverview.first { $0.id == id }?.name ?? ""
             return ConfirmRequest(id: "person:\(id)", title: String(localized: "移除「\(name)」？"),

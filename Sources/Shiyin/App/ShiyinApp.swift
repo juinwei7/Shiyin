@@ -191,6 +191,15 @@ struct AppCommands: Commands {
                 .keyboardShortcut(.delete)
                 .disabled(model.detail == nil || model.showTrash)
         }
+        // 選到資料夾時的鍵盤選單（R100、design §126.2）：同資料夾的「⋯」、右鍵那一組（重新命名、共用、條件、刪除…）
+        CommandMenu("資料夾") {
+            if let folder = model.folderFilter, model.sidebarMode == .meetings, !model.showTrash, model.folderRecord(folder) != nil {
+                MenuEntryItems(entries: model.folderMenu(folder))
+                    .menuIcons()
+            } else {
+                Button("在側欄選一個資料夾") {}.disabled(true)
+            }
+        }
     }
 }
 

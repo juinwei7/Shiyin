@@ -134,16 +134,18 @@ struct SidebarFolderRows: View {
             }
             // 有自動加入條件的資料夾加齒輪標記，滑過去看條件（design §72）
             let rule = model.folderRule(folderId)
+            let shared = model.folderSharing(folderId) != 0
             FolderRow(name: name, count: item.count, symbol: "folder",
                       selected: !people && model.folderFilter == folderId,
-                      folder: .init(expanded: expanded, badge: rule == nil ? nil : "gearshape.fill"),
+                      folder: .init(expanded: expanded, badge: rule == nil ? nil : "gearshape.fill", shared: shared),
                       dragKey: key,
                       drop: SidebarRowDrop(meetings: { model.moveToFolder($0, folderId: folderId) }, item: reorder,
                                            files: { model.importDropped($0, into: folderId) }),
                       menu: { model.folderMenu(folderId) }, action: toggle)
-            .help(rule.map { model.folderRuleSummary($0) } ?? "")
+            .help([shared ? model.sharedFolderHelp(folderId) : nil, rule.map { model.folderRuleSummary($0) }].compactMap { $0 }.joined(separator: "\n"))
             if expanded {
-                SidebarPeek(rows: model.peekRows(folderId: folderId)) { model.showFolder(folderId) }
+                // 共用資料夾：最上面一行「還有 N 場是同事放的・在網頁上看」（R151.3）
+                SidebarPeek(rows: model.peekRows(folderId: folderId), sharedFolder: shared ? folderId : nil) { model.showFolder(folderId) }
             }
         }
     }

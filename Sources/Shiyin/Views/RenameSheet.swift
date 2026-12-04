@@ -13,6 +13,7 @@ struct RenameSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         // 「+」建空的資料夾時，同名的已經有就不能建（R104）
         let canSave = !trimmed.isEmpty && (isNew || trimmed != original) && !(isEmptyNew && model.renameConflict(for: target, name: trimmed) != nil)
+            && model.renameBlocked(for: target, name: trimmed) == nil
         // 共用的彈窗元件（design §80）
         VStack(alignment: .leading, spacing: 18) {
             SheetHeader(title: title, subtitle: hint(trimmed))
@@ -74,6 +75,7 @@ struct RenameSheet: View {
 
     /// 說明；改成會合併的名字時換成提醒
     private func hint(_ name: String) -> String {
+        if let blocked = model.renameBlocked(for: target, name: name) { return blocked }
         if let other = model.renameConflict(for: target, name: name) {
             switch target {
             case .newFolder(let ids) where ids.isEmpty: return String(localized: "已經有「\(other)」。")
@@ -85,6 +87,7 @@ struct RenameSheet: View {
         }
         switch target {
         case .meeting: return String(localized: "保持簡短、容易辨識。日期和與會者在會議頁的「編輯」改。")
+        case .folder(let id) where model.folderSharing(id) == 1: return String(localized: "共用資料夾的成員看到的名稱也會跟著改。")
         case .folder: return String(localized: "資料夾裡的會議都會跟著改。")
         case .newFolder(let ids) where ids.isEmpty: return String(localized: "例如專案名稱或客戶名稱。")
         case .newFolder(let ids):

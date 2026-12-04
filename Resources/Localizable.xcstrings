@@ -115,6 +115,40 @@
         }
       }
     },
+    "%@ 建立的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 建立的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created by %@"
+          }
+        }
+      }
+    },
+    "%@ 建立的共用資料夾。你放進來的會議成員都看得到，只有你能改、移出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 建立的共用文件夹。你放进来的会议成员都看得到，只有你能改、移出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shared folder created by %@. Everyone in it can see the meetings you put here; only you can change or remove them."
+          }
+        }
+      }
+    },
     "%@ 方案": {
       "extractionState": "manual",
       "localizations": {
@@ -3131,6 +3165,40 @@
         }
       }
     },
+    "。要打開雲端紀錄（這場也要同步）同事才看得到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "。要打开云端记录（这场也要同步）同事才看得到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". Turn on cloud records (and sync this meeting) so colleagues can see it"
+          }
+        }
+      }
+    },
+    "。這場不同步，要存到雲端同事才看得到": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "。这场不同步，要存到云端同事才看得到"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". This meeting isn't synced; store it in the cloud so colleagues can see it"
+          }
+        }
+      }
+    },
     "「%@」→「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -3178,6 +3246,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%1$@” was moved to “%2$@”"
+          }
+        }
+      }
+    },
+    "「%@」已經停止共用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已经停止共用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer shared"
+          }
+        }
+      }
+    },
+    "「%@」已經停止共用，你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已经停止共用，你放的会议留在这台电脑的同名文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer shared. Your meetings stay in the folder of the same name on this Mac"
           }
         }
       }
@@ -3246,6 +3348,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@”有密码保护，拾音读不了。请先移除密码再加入。"
+          }
+        }
+      }
+    },
+    "「%@」的共用設定": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的共用设置"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing for “%@”"
           }
         }
       }
@@ -4768,6 +4887,23 @@
         }
       }
     },
+    "也會停止共用，成員看不到了。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "也会停止共用，成员看不到了。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing also stops, and members can no longer see it. "
+          }
+        }
+      }
+    },
     "事項": {
       "extractionState": "manual",
       "localizations": {
@@ -5142,6 +5278,40 @@
         }
       }
     },
+    "你": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You"
+          }
+        }
+      }
+    },
+    "你加入的共用資料夾。你放進來的會議成員都看得到，只有你能改、移出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你加入的共用文件夹。你放进来的会议成员都看得到，只有你能改、移出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shared folder you joined. Everyone in it can see the meetings you put here; only you can change or remove them."
+          }
+        }
+      }
+    },
     "你平常用哪個 AI？": {
       "extractionState": "manual",
       "localizations": {
@@ -5155,6 +5325,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "你平常用哪个 AI？"
+          }
+        }
+      }
+    },
+    "你建立的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你建立的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Created by you"
+          }
+        }
+      }
+    },
+    "你建立的共用資料夾。成員看得到放進來的會議（含錄音），誰放的只有他自己能改、移出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你建立的共用文件夹。成员看得到放进来的会议（含录音），谁放的只有他自己能改、移出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A shared folder you created. Members can see the meetings put here (including recordings); only the person who added a meeting can change or remove it."
+          }
+        }
+      }
+    },
+    "你放了 %lld 場、同事放了 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你放了 %lld 场、同事放了 %lld 场"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You added %lld, colleagues added %lld"
+          }
+        }
+      }
+    },
+    "你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你放的会议留在这台电脑的同名文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your meetings stay in the folder of the same name on this Mac"
           }
         }
       }
@@ -5189,6 +5427,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "你的回答"
+          }
+        }
+      }
+    },
+    "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看不到同事放的会议了；你放的会议留在这台电脑的同名文件夹，同事看不到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll no longer see your colleagues' meetings. Your meetings stay in the folder of the same name on this Mac, and colleagues won't see them."
+          }
+        }
+      }
+    },
+    "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。要再加入請 %@ 加你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看不到同事放的会议了；你放的会议留在这台电脑的同名文件夹，同事看不到。要再加入请 %@ 加你。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll no longer see your colleagues' meetings. Your meetings stay in the folder of the same name on this Mac, and colleagues won't see them. To rejoin, ask %@ to add you."
           }
         }
       }
@@ -5706,6 +5978,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "停止并转录"
+          }
+        }
+      }
+    },
+    "停止共用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止共用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Sharing"
+          }
+        }
+      }
+    },
+    "停止共用…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止共用…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop Sharing…"
+          }
+        }
+      }
+    },
+    "停止共用「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止共用“%@”？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop sharing “%@”?"
           }
         }
       }
@@ -6881,6 +7204,159 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld terms in total; the transcription hint fits about %lld, so terms related to that meeting go in first."
+          }
+        }
+      }
+    },
+    "共用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share"
+          }
+        }
+      }
+    },
+    "共用…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share Folder…"
+          }
+        }
+      }
+    },
+    "共用「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Share “%@”"
+          }
+        }
+      }
+    },
+    "共用設定…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用设置…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharing Settings…"
+          }
+        }
+      }
+    },
+    "共用資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folder"
+          }
+        }
+      }
+    },
+    "共用資料夾、%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹、%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folder, %@"
+          }
+        }
+      }
+    },
+    "共用資料夾・%@・%lld 位成員": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹・%@・%lld 位成员"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folder · %@ · %lld members"
+          }
+        }
+      }
+    },
+    "共用資料夾建在雲端紀錄上：要先打開雲端紀錄，資料夾裡的會議才會存到 %@，讓選的同事看得到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹建在云端记录上：要先打开云端记录，文件夹里的会议才会存到 %@，让选的同事看得到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folders are built on cloud records: turn on cloud records first so the meetings in this folder are stored on %@ and the colleagues you choose can see them."
+          }
+        }
+      }
+    },
+    "共用資料夾的成員看到的名稱也會跟著改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹的成员看到的名称也会跟着改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members of this shared folder will see the new name too."
           }
         }
       }
@@ -8429,6 +8905,23 @@
         }
       }
     },
+    "加人": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加人"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add People"
+          }
+        }
+      }
+    },
     "加入": {
       "extractionState": "manual",
       "localizations": {
@@ -9665,6 +10158,40 @@
         }
       }
     },
+    "只移過去的話，這場只在這台電腦，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只移过去的话，这场只在这台电脑，同事看不到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just move it, it stays on this Mac only and colleagues won't see it."
+          }
+        }
+      }
+    },
+    "只移過去的話，這幾場只在這台電腦，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只移过去的话，这几场只在这台电脑，同事看不到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just move them, they stay on this Mac only and colleagues won't see them."
+          }
+        }
+      }
+    },
     "只能匯入錄音、影片、逐字稿（srt、vtt、txt）、Markdown 或 .shiyin 檔": {
       "extractionState": "manual",
       "localizations": {
@@ -10103,6 +10630,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Colleague’s email"
+          }
+        }
+      }
+    },
+    "同事的名字或信箱": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同事的名字或信箱"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Colleague’s name or email"
           }
         }
       }
@@ -10579,6 +11123,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Import it from “Shared with Me” in the sidebar"
+          }
+        }
+      }
+    },
+    "在側欄選一個資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在侧边栏选一个文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a Folder in the Sidebar"
           }
         }
       }
@@ -11287,6 +11848,23 @@
         }
       }
     },
+    "存到雲端並移過去": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存到云端并移过去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Store in the Cloud and Move"
+          }
+        }
+      }
+    },
     "存到雲端的也會從其他裝置和網頁上刪掉。": {
       "extractionState": "manual",
       "localizations": {
@@ -11695,6 +12273,23 @@
         }
       }
     },
+    "已停止共用「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止共用“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped sharing “%@”"
+          }
+        }
+      }
+    },
     "已停止分享": {
       "extractionState": "manual",
       "localizations": {
@@ -11793,6 +12388,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已允许"
+          }
+        }
+      }
+    },
+    "已共用「%@」給 %lld 位同事": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已共用“%@”给 %lld 位同事"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared “%@” with %lld colleagues"
           }
         }
       }
@@ -13355,6 +13967,23 @@
         }
       }
     },
+    "已經有「%@」。共用資料夾不能跟別的資料夾合併，換一個名字。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经有“%@”。共用文件夹不能跟别的文件夹合并，换一个名字。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists. A shared folder can't be merged with another folder; choose a different name."
+          }
+        }
+      }
+    },
     "已經有「%@」，儲存後會合併成一個。": {
       "extractionState": "manual",
       "localizations": {
@@ -13719,6 +14348,23 @@
         }
       }
     },
+    "已離開「%@」，你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已离开“%@”，你放的会议留在这台电脑的同名文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left “%@”. Your meetings stay in the folder of the same name on this Mac"
+          }
+        }
+      }
+    },
     "帳號": {
       "extractionState": "manual",
       "localizations": {
@@ -13817,6 +14463,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "建立并移入"
+          }
+        }
+      }
+    },
+    "建立的人": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建立的人"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Owner"
           }
         }
       }
@@ -14661,6 +15324,57 @@
         }
       }
     },
+    "成員": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成员"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members"
+          }
+        }
+      }
+    },
+    "成員看不到這個資料夾了，大家自己的會議留在自己的拾音裡。資料夾和你的會議留在這台電腦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成员看不到这个文件夹了，大家自己的会议留在自己的拾音里。文件夹和你的会议留在这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members will no longer see this folder; everyone keeps their own meetings in their own Shiyin. The folder and your meetings stay on this Mac."
+          }
+        }
+      }
+    },
+    "成員（%lld 人）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成员（%lld 人）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members (%lld)"
+          }
+        }
+      }
+    },
     "我": {
       "extractionState": "manual",
       "localizations": {
@@ -15060,6 +15774,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Open Link"
+          }
+        }
+      }
+    },
+    "打開雲端紀錄…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开云端记录…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn On Cloud Records…"
           }
         }
       }
@@ -20702,6 +21433,23 @@
         }
       }
     },
+    "有幾場不同步，要存到雲端同事才看得到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有几场不同步，要存到云端同事才看得到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of these meetings aren't synced; store them in the cloud so colleagues can see them."
+          }
+        }
+      }
+    },
     "有待確認": {
       "extractionState": "manual",
       "localizations": {
@@ -22948,6 +23696,23 @@
         }
       }
     },
+    "沒有改名：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有改名：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't rename: %@"
+          }
+        }
+      }
+    },
     "沒有會議": {
       "extractionState": "manual",
       "localizations": {
@@ -23624,6 +24389,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Write Email Anyway"
+          }
+        }
+      }
+    },
+    "照樣移過去": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照样移过去"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move Anyway"
           }
         }
       }
@@ -25253,6 +26035,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移出文件夹"
+          }
+        }
+      }
+    },
+    "移到共用資料夾「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到共用文件夹“%@”？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to the shared folder “%@”?"
           }
         }
       }
@@ -27802,6 +28601,23 @@
         }
       }
     },
+    "要打開雲端紀錄（這場也要同步）同事才看得到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要打开云端记录（这场也要同步）同事才看得到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn on cloud records (and sync this meeting) so colleagues can see it."
+          }
+        }
+      }
+    },
     "要拆開的句子": {
       "extractionState": "manual",
       "localizations": {
@@ -29055,6 +29871,23 @@
         }
       }
     },
+    "跟「分享」不同：分享是給一場、對方匯入成自己的一份；共用資料夾是同一份，放的人改了大家看到新的。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "跟“分享”不同：分享是给一场、对方导入成自己的一份；共用文件夹是同一份，放的人改了大家看到新的。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unlike Share, which sends one meeting that the other person imports as their own copy, a shared folder has a single copy: when the person who added a meeting changes it, everyone sees the update."
+          }
+        }
+      }
+    },
     "跳到第一處": {
       "extractionState": "manual",
       "localizations": {
@@ -30264,6 +31097,23 @@
         }
       }
     },
+    "這個資料夾的會議（含錄音）會讓選的同事看得到；他們也可以把自己的會議放進來。誰放的會議只有他自己能改、移出。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件夹的会议（含录音）会让选的同事看得到；他们也可以把自己的会议放进来。谁放的会议只有他自己能改、移出。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The colleagues you choose can see the meetings in this folder (including recordings), and they can add their own meetings too. Only the person who added a meeting can change or remove it."
+          }
+        }
+      }
+    },
     "這個連結要密碼（%@）。請向分享的人要密碼。": {
       "extractionState": "manual",
       "localizations": {
@@ -30600,6 +31450,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "This Mac has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
+          }
+        }
+      }
+    },
+    "這場不同步，要存到雲端同事才看得到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场不同步，要存到云端同事才看得到。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting isn't synced; store it in the cloud so colleagues can see it."
           }
         }
       }
@@ -31785,6 +32652,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The meeting that is still recording wasn't moved to Trash. Stop the recording first"
+          }
+        }
+      }
+    },
+    "還有 %lld 場是同事放的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还有 %lld 场是同事放的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld more added by colleagues"
           }
         }
       }
@@ -34784,6 +35668,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "Double-click to edit"
+          }
+        }
+      }
+    },
+    "離開": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave"
+          }
+        }
+      }
+    },
+    "離開…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave…"
+          }
+        }
+      }
+    },
+    "離開「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开“%@”？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leave “%@”?"
           }
         }
       }

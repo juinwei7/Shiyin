@@ -438,10 +438,17 @@ extension AppDatabase {
 
     struct CloudFolder: Equatable { var id: Int64; var name: String; var cloudId: String? }
 
+    /// 自己的資料夾（推上去的清單）：我加入的共用資料夾不算（別人的，由 GET shared 決定，design §126.2）
     func cloudFolders() throws -> [CloudFolder] {
         try pool.read { db in
-            try Row.fetchAll(db, sql: "SELECT id, name, cloud_id FROM folders ORDER BY id").map { CloudFolder(id: $0["id"], name: $0["name"], cloudId: $0["cloud_id"]) }
+            try Row.fetchAll(db, sql: "SELECT id, name, cloud_id FROM folders WHERE shared <> 2 ORDER BY id")
+                .map { CloudFolder(id: $0["id"], name: $0["name"], cloudId: $0["cloud_id"]) }
         }
+    }
+
+    /// 這個資料夾是不是共用的（拉到別台刪掉的資料夾時，共用的不刪：由 GET shared 決定）
+    func folderIsShared(_ id: Int64) throws -> Bool {
+        try pool.read { db in try Bool.fetchOne(db, sql: "SELECT shared <> 0 FROM folders WHERE id = ?", arguments: [id]) ?? false }
     }
 
     func setFolderCloudId(_ id: Int64, _ cloudId: String) throws {

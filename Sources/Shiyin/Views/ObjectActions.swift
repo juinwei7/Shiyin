@@ -29,6 +29,33 @@ extension View {
     func menuIcons() -> some View { labelStyle(.titleAndIcon).tint(.primary) }
 }
 
+/// 選單列（系統選單）裡放同一份「⋯」的內容（R100：選到資料夾時的「資料夾」選單，design §126.2）
+struct MenuEntryItems: View {
+    let entries: [MenuEntry]
+
+    var body: some View {
+        ForEach(entries) { entry in
+            switch entry.kind {
+            case .divider: Divider()
+            case .header: Text(verbatim: entry.title)
+            case .submenu(let items):
+                Menu { MenuEntryItems(entries: items) } label: { label(entry) }
+                    .disabled(!entry.enabled)
+            case .action(let action):
+                if entry.destructive {
+                    DestructiveMenuButton(entry.title, systemImage: entry.icon ?? "trash", action: action).disabled(!entry.enabled)
+                } else {
+                    Button(action: action) { label(entry) }.disabled(!entry.enabled)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func label(_ entry: MenuEntry) -> some View {
+        if let icon = entry.icon { Label { Text(verbatim: entry.title) } icon: { Image(systemName: icon) } } else { Text(verbatim: entry.title) }
+    }
+}
+
 // MARK: - 紀錄的條目（R100、design §74）
 
 /// 一條紀錄的動作：雙擊就地改、右鍵、滑過時行尾的「⋯」。ref 是 nil（不是這場會議的紀錄）時什麼都不加

@@ -97,6 +97,8 @@ final class EnterpriseServer {
         var watermark: Watermark?
         /// 雲端紀錄（R144、design §117.1）：公司打開了模組、雲端的方案有才有
         var records: Records?
+        /// 共用資料夾（R151、design §126.1）：雲端紀錄和模組 archive 都打開才有
+        var sharedFolders: Records?
     }
     struct Records: Codable, Equatable { var enabled: Bool? }
 
@@ -125,6 +127,8 @@ final class EnterpriseServer {
         var transcriptionExternal: ExternalTranscription?
         /// 這個帳號可以用雲端紀錄（R144）；沒有是 nil
         var records: Bool?
+        /// 公司打開了共用資料夾（R151）；沒有是 nil
+        var sharedFolders: Bool?
 
         /// 頁面、選項上的公司名稱：品牌打開時是公司設定的名稱
         var companyName: String { branding?.name ?? serverName }
@@ -457,6 +461,7 @@ final class EnterpriseServer {
         updated.watermark = info.watermark
         updated.transcriptionExternal = info.transcription.external
         updated.records = info.records?.enabled == true ? true : nil
+        updated.sharedFolders = info.sharedFolders?.enabled == true ? true : nil
         let logoChanged = updated.branding != current.branding || (companyLogo == nil && updated.branding?.logo != nil)
         if updated != current {
             save(updated)
@@ -554,7 +559,8 @@ final class EnterpriseServer {
                               transcription: attempt.info.transcription.enabled == false ? false : nil,
                               branding: attempt.info.branding, deviceRetention: attempt.info.deviceRetention, watermark: attempt.info.watermark,
                               transcriptionExternal: attempt.info.transcription.external,
-                              records: attempt.info.records?.enabled == true ? true : nil)
+                              records: attempt.info.records?.enabled == true ? true : nil,
+                              sharedFolders: attempt.info.sharedFolders?.enabled == true ? true : nil)
         // 換了一台：上一台的工作區、帳號資料不能帶過去
         Self.loginDefaults.removeObject(forKey: CloudService.workspaceKey)
         cloudAccount = nil
@@ -846,7 +852,9 @@ final class EnterpriseServer {
         case (401, _), (_, "unauthorized"): return .loginExpired
         case (_, "quota_exceeded"): return .quotaExceeded(Quota.parse(error ?? [:]))
         // 不是登入失效的 403（D221）：照種類處理
-        case (403, "workspace_forbidden"), (403, "password_required"), (403, "wrong_password"), (403, "view_only"): return .server(kind: kind, message: message)
+        // 共用資料夾（design §126.1）：不是成員、不是建立的人
+        case (403, "workspace_forbidden"), (403, "password_required"), (403, "wrong_password"), (403, "view_only"),
+             (403, "not_member"), (403, "not_owner"): return .server(kind: kind, message: message)
         case (403, _), (_, "forbidden"): return .forbidden(message)
         default: return .server(kind: kind, message: message)
         }

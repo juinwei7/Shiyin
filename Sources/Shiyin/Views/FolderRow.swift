@@ -26,17 +26,20 @@ struct FolderRow: View {
     @State private var dropState: SidebarDropState?
     @State private var height: CGFloat = 28
 
-    /// 輔助使用的值：展開了沒、幾場（右邊不顯示場數）
+    /// 輔助使用的值：展開了沒、幾場（右邊不顯示場數）、共用資料夾
     private var accessibilityState: String {
         let meetings = countLabel ?? String(localized: "\(count) 場")
         guard let folder else { return meetings }
-        return String(localized: "\(folder.expanded ? String(localized: "已展開") : String(localized: "已收起"))、\(meetings)")
+        let state = String(localized: "\(folder.expanded ? String(localized: "已展開") : String(localized: "已收起"))、\(meetings)")
+        return folder.shared ? String(localized: "共用資料夾、\(state)") : state
     }
 
     struct FolderState {
         var expanded: Bool
         /// 右上角的標記：齒輪（有自動加入條件）
         var badge: String?
+        /// 共用資料夾（R151.2）：名稱旁邊一個灰色的小 person.2
+        var shared = false
     }
 
     var body: some View {
@@ -46,7 +49,15 @@ struct FolderRow: View {
         HStack {
             HStack {
                 Label {
-                    Text(name)
+                    if folder?.shared == true {
+                        HStack(spacing: 5) {
+                            Text(name)
+                            Image(systemName: "person.2").font(.system(size: 10)).foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                    } else {
+                        Text(name)
+                    }
                 } icon: {
                     // 拖東西進來時也是打開的資料夾
                     if let folder { FolderGlyph(open: folder.expanded || into, badge: folder.badge) } else { Image(systemName: symbol) }

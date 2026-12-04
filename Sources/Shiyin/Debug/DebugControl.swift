@@ -1335,6 +1335,63 @@ enum DebugControl {
                 }
             default: break
             }
+        case "mainmenu":
+            // mainmenu <選單標題> <輸出.json>：選單列那個選單現在的項目（標題、能不能按）；mainmenu <選單標題> pick <項目>：按那一項（同從選單列選）
+            guard args.count > 2, let menu = NSApp.mainMenu?.items.first(where: { $0.title == args[1] })?.submenu else { break }
+            // 同打開選單：SwiftUI 的選單內容在要打開時才更新
+            menu.delegate?.menuNeedsUpdate?(menu)
+            menu.delegate?.menuWillOpen?(menu)
+            menu.update()
+            if args[2] == "pick", args.count > 3 {
+                if let index = menu.items.firstIndex(where: { $0.title == args[3] }), menu.items[index].isEnabled { menu.performActionForItem(at: index) }
+            } else {
+                write(["items": menu.items.map { $0.isSeparatorItem ? "——" : $0.title + ($0.isEnabled ? "" : "（停用）") }], to: args[2])
+            }
+            menu.delegate?.menuDidClose?(menu)
+        case "sharedfolder":
+            // 共用資料夾（R151、design §126.4）：資料夾用名稱，信箱用逗號分開。
+            // state <輸出.json>、ui <資料夾>（共用的視窗）、share <資料夾> <信箱,…> <輸出.json>、add <資料夾> <信箱,…> <輸出.json>、
+            // remove <資料夾> <信箱>、stop|leave <資料夾>（直接做）、stopui|leaveui <資料夾>（打開確認）、move <會議 id> <資料夾>（同拖進去，會跳說明）、
+            // sync <輸出.json>（雲端紀錄跑一輪再寫 state）、rawput <會議的雲端 id> <共用資料夾 id> <輸出.json>（直接 PUT 一場帶 sharedFolder，看 403 的處理）、
+            // rawpatch <共用資料夾 id> <名稱> <輸出.json>（直接改名，成員送是 not_owner）
+            let emails = { (text: String) in text.split(separator: ",").map { String($0).trimmingCharacters(in: .whitespaces) } }
+            let result = { (path: String, error: Error?) in
+                write(["ok": error == nil, "error": error?.localizedDescription ?? "", "status": "\(EnterpriseServer.shared.status)"], to: path)
+            }
+            switch args[1] {
+            case "state": write(sharedFolderState(model), to: args[2])
+            case "sync": let output = args[2]; Task { await CloudRecords.server.sync(); write(sharedFolderState(model), to: output) }
+            case "ui": if let folder = named(args[2]) { model.openSharing(folder) }
+            case "share":
+                guard let folder = named(args[2]) else { break }
+                let output = args[4]
+                Task { do { try await model.shareFolder(folder, emails: emails(args[3])); result(output, nil) } catch { result(output, error) } }
+            case "add":
+                guard let folder = named(args[2]) else { break }
+                let output = args[4]
+                Task { do { try await model.addSharedFolderMembers(folder, emails: emails(args[3])); result(output, nil) } catch { result(output, error) } }
+            case "remove": if let folder = named(args[2]) { Task { await model.removeSharedFolderMember(folder, email: args[3]) } }
+            case "stop": if let folder = named(args[2]) { Task { await model.stopSharingFolder(folder) } }
+            case "leave": if let folder = named(args[2]) { Task { await model.leaveSharedFolder(folder) } }
+            case "stopui": if let folder = named(args[2]) { model.confirmation = .stopSharingFolder(folder) }
+            case "leaveui": if let folder = named(args[2]) { model.confirmation = .leaveFolder(folder) }
+            case "move": if let meeting = Int64(args[2]), let folder = named(args[3]) { model.moveToFolder([meeting], folderId: folder) }
+            case "rawput":
+                let output = args[4]
+                Task {
+                    do {
+                        let file = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-debug-\(UUID().uuidString).shiyin")
+                        try Data("x".utf8).write(to: file)
+                        defer { try? FileManager.default.removeItem(at: file) }
+                        _ = try await ServerRecordsRemote().put(args[2], base: 0, meta: ["title": "debug"], content: file, audio: .none, sharedFolder: args[3])
+                        result(output, nil)
+                    } catch { result(output, error) }
+                }
+            case "rawpatch":
+                let output = args[4]
+                Task { do { _ = try await SharedFolders.update(id: args[2], name: args[3]); result(output, nil) } catch { result(output, error) } }
+            default: break
+            }
         case "enterprise":
             // 企業伺服器（design §36.7）：login <網址> <信箱> <輸出.json>（伺服器開發用的登入，不經過瀏覽器）、logout、expire（access token 立刻過期）、
             // local <會議 id>（等於按「改在這台電腦轉錄」）。登入會寫進共用的設定（網址、帳號），測完用 defaults delete 清掉
@@ -1577,12 +1634,20 @@ enum DebugControl {
             window.title = window.identifier!.rawValue
             window.isReleasedWhenClosed = false
             // editinfo、replace：會議頁裡自己打開的彈窗（編輯會議資訊、用詞修正，design §80），用目前選取的會議
-            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account", "cloudenable", "activity"].contains(args[1]) {
+            if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account", "cloudenable", "activity",
+                                "sharedfolder", "sharedmove"].contains(args[1]) {
                 window.identifier = NSUserInterfaceItemIdentifier("\(args[1])-preview")
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
                 case "import": AnyView(ImportSheet(urls: [URL(fileURLWithPath: "/tmp/週會 0827.m4a")]).environment(model))   // l10n-skip
                 case "cloudenable": AnyView(CloudEnableSheet(cloud: ICloudSync.shared.isOn ? .icloud : .server).environment(model))   // 第一次打開的說明（design §117.5）
+                // 共用資料夾（design §126.4）：preview sharedfolder <資料夾>、preview sharedmove <資料夾>（目前選取的會議移進去的說明）
+                case "sharedfolder":
+                    if args.count > 2, let folder = named(args[2]) { AnyView(SharedFolderSheet(folderId: folder).environment(model)) } else { AnyView(EmptyView()) }
+                case "sharedmove":
+                    if args.count > 2, let folder = named(args[2]), let id = model.selection {
+                        AnyView(SharedFolderMoveSheet(prompt: SharedMovePrompt(ids: [id], folderId: folder)).environment(model))
+                    } else { AnyView(EmptyView()) }
                 case "activity": AnyView(ActivityPanel().environment(model))   // 鈴鐺的動態（design §123.4；真的是 popover，截不到）
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }
@@ -1817,7 +1882,8 @@ enum DebugControl {
             "search": ["query": model.searchQuery, "searched": model.searchedQuery, "rebuilding": model.rebuildingSearch, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
             "trash": model.trash.map { $0.id },
             "templates": model.templates.map { $0.id },
-            "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id] },
+            "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id, "shared": model.folderSharing($0.id),
+                                             "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0] },
             "folderFilter": model.folderName(model.folderFilter),
             "update": ["state": model.updater.state.label, "prompt": model.updater.prompt?.version ?? "",
                        "received": model.updater.progress?.received ?? -1, "total": model.updater.progress?.total ?? -1,
@@ -1984,6 +2050,33 @@ enum DebugControl {
 
     /// 無限大、NaN 寫成 -1（JSONSerialization 遇到會丟 Objective-C 例外，整個 app 當掉）
     private static func finite(_ x: CGFloat) -> CGFloat { x.isFinite ? x : -1 }
+
+    /// sharedfolder state：資料夾（共用的狀態、同事放的場數）、上一次 GET shared、開著的視窗和說明、通知
+    private static func sharedFolderState(_ model: AppModel) -> [String: Any] {
+        let cloud = CloudRecords.server
+        return [
+            "canShare": model.canShareFolders,
+            "cloudEnabled": cloud.enabled,
+            "folders": model.folderList.map { f -> [String: Any] in
+                ["id": f.id ?? -1, "name": f.name, "cloudId": f.cloudId ?? "", "shared": f.shared, "sharedOthers": f.sharedOthers,
+                 "meetings": model.meetings.filter { $0.meeting.folderId == f.id }.map(\.meeting.displayTitle),
+                 "web": model.sharedFolderWebURL(f.id)?.absoluteString ?? ""]
+            },
+            "remote": cloud.sharedFolders.values.map { r -> [String: Any] in
+                ["id": r.id, "name": r.name, "owner": r.isOwner, "ownerEmail": r.owner.email, "members": r.members.map(\.email),
+                 "mine": r.mine, "others": r.others, "webUrl": r.webPath]
+            },
+            "sharing": model.sharingFolder.map { model.folderName($0.id) } ?? "",
+            "movePrompt": model.sharedMovePrompt.map { ["ids": $0.ids, "folder": model.folderName($0.folderId)] } ?? [:],
+            "cloudEnablePrompt": model.cloudEnablePrompt != nil,
+            "confirmation": model.activeConfirmation.map { ["title": $0.title, "message": $0.message] } ?? [:],
+            "phase": "\(cloud.phase)",
+            "status": "\(EnterpriseServer.shared.status)",
+            "notifications": model.notifier.recent,
+            "noticeMessage": model.noticeMessage ?? "",
+            "errorMessage": model.errorMessage ?? "",
+        ]
+    }
 
     private static func write(_ object: [String: Any], to path: String) {
         guard JSONSerialization.isValidJSONObject(object),

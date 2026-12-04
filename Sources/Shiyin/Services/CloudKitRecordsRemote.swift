@@ -154,7 +154,8 @@ struct CloudKitRecordsRemote: RecordsRemote {
         return destination
     }
 
-    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio) async throws -> RecordPutResult {
+    /// sharedFolder 不用（共用資料夾只在公司的伺服器，design §126）
+    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio, sharedFolder: String?) async throws -> RecordPutResult {
         let key = try await key()
         let record: CKRecord
         if let current = try await store.fetch([cloudId], keys: ["revision", "deleted", "audioBytes"])[cloudId] {

@@ -4,7 +4,7 @@ import Foundation
 /// 會議的雙向同步，兩個各跑各的、可以一起開（design §124.7）：
 /// `server` 是雲端紀錄（R144、design §117，登入的公司伺服器、拾音雲端打開了雲端紀錄時）；
 /// `icloud` 是 iCloud 同步（R147、design §124，使用者的 iCloud）。每場會議對每個帳號一列同步狀態（cloud_links）。
-/// 一輪：通知雲端這台刪掉的 → 資料夾 → 拉別台的變更 → 推這台改過的 → 下載還沒有的錄音。同一時間只有一輪；
+/// 一輪：通知雲端這台刪掉的 → 共用資料夾（雲端紀錄這一邊，design §126.2）→ 資料夾 → 拉別台的變更 → 推這台改過的 → 下載還沒有的錄音。同一時間只有一輪；
 /// 打開拾音、打開開關、每 5 分鐘（iCloud 60 秒）、這台改了東西後 30 秒（iCloud 5 秒）、收到 iCloud 的通知時跑。log 只寫場數、位元組、HTTP 狀態
 @MainActor @Observable
 final class CloudRecords {
@@ -41,6 +41,10 @@ final class CloudRecords {
     private(set) var skippedRemote: Set<String> = []
     /// 每次同步、改了狀態就加一：畫面讀它，每場的雲朵跟著更新
     private(set) var tick = 0
+    /// 共用資料夾（design §126.2，只有雲端紀錄這一邊）：上一次 GET shared 拿到的，雲端 id → 成員、場數、網頁版；共用的視窗讀它
+    var sharedFolders: [String: SharedFolders.Remote] = [:]
+    /// 這台共用、停止、離開、改了成員就加一：同步拿 GET shared 的時候剛好改了，那次的清單可能是舊的，不套用
+    @ObservationIgnored var sharedEdits = 0
 
     @ObservationIgnored private var running = false
     @ObservationIgnored private var again = false
@@ -292,6 +296,8 @@ final class CloudRecords {
         let remote = self.remote
         await remote.prepare()
         try await pushDeletes(account, db: db)
+        // 共用資料夾在拉資料夾之前套用（design §126.2）：被移除、停止共用的先變回一般的，我加入的不會被當成別台刪掉的資料夾
+        try await pullShared(model: model)
         try await pullFolders(account, db: db)
         try await pull(account, model: model)
         try await pushFolders(account, db: db)
@@ -308,6 +314,21 @@ final class CloudRecords {
             try await remote.delete(cloudId, base: base)
             try db.removeCloudDelete(account, cloudId: cloudId)
         }
+    }
+
+    // MARK: 共用資料夾（design §126.2）
+
+    /// GET shared：公司的伺服器、帳號有共用資料夾時才拿（iCloud、拾音雲端沒有）
+    private func pullShared(model: AppModel) async throws {
+        guard channel == .server, server.kind == .company, server.account?.sharedFolders == true else { return }
+        let edits = sharedEdits
+        guard let list = try await SharedFolders.list() else { return }
+        // 拿的時候這台剛好共用、停止、離開了：這次的清單可能是舊的（會把剛共用的資料夾變回一般的），下一輪再套用
+        guard edits == sharedEdits else {
+            again = true
+            return
+        }
+        try applyShared(list, model: model)
     }
 
     // MARK: 資料夾
@@ -332,15 +353,17 @@ final class CloudRecords {
         let remoteIds = Set(reply.folders.map(\.id))
         for folder in reply.folders {
             if let local = try db.folderId(cloudId: folder.id) {
-                if try db.folderName(local) != folder.name { try db.renameFolder(local, to: folder.name) }
+                // 共用資料夾的名稱照 GET shared（同名時不合併，design §126.2）
+                if try !db.folderIsShared(local), try db.folderName(local) != folder.name { try db.renameFolder(local, to: folder.name) }
             } else {
-                let local = try db.createFolder(folder.name)
+                // 同名的是我加入的共用資料夾時不併進去（design §126.2）
+                let local = try db.createOwnFolder(folder.name)
                 if try db.folderCloudId(local) == nil { try db.setFolderCloudId(local, folder.id) }
             }
         }
-        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）
+        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）
         for gone in previous.subtracting(remoteIds) {
-            if let local = try db.folderId(cloudId: gone) { try db.deleteFolder(local) }
+            if let local = try db.folderId(cloudId: gone), try !db.folderIsShared(local) { try db.deleteFolder(local) }
         }
         try db.setCloudFolders(account, revision: reply.revision, synced: Self.canonical(reply.folders))
     }
@@ -563,6 +586,13 @@ final class CloudRecords {
             } catch let failure as EnterpriseServer.Failure {
                 try? db.failCloudUpload(id, account: account)
                 if case .server(let kind, _) = failure, kind == "too_large" { return }
+                // 共用資料夾已經不是成員（拿 GET shared 之後才被移除）：這場留著要上傳，馬上再一輪（先套用 GET shared，
+                // 資料夾變回一般的，就不帶 sharedFolder；同一場只多跑一次），其他場照傳（design §126.1）
+                if case .server(let kind, _) = failure, kind == "not_member" {
+                    if retried.insert(id).inserted { again = true }
+                    log.info("cloud push: not a member of the shared folder any more")
+                    continue
+                }
                 throw failure
             } catch let error where Self.stopsRound(error) {
                 // 取消、連不上、iCloud 暫時不能用：整輪停下來，不算這場的錯（離線幾分鐘不會把會議都跳過）
@@ -625,7 +655,9 @@ final class CloudRecords {
         meta["version"] = version
         // 改的時間：兩台都改了時以最後改的為準（design §117.4）
         meta["editedAt"] = try db.cloudEditedAt(id)
-        switch try await remote.put(cloudId, base: baseRevision, meta: meta, content: content, audio: audio) {
+        // 所在的資料夾是共用的：帶 sharedFolder（design §126.1，只有伺服器）
+        let sharedFolder = channel == .server ? try db.sharedFolderCloudId(meeting.folderId) : nil
+        switch try await remote.put(cloudId, base: baseRevision, meta: meta, content: content, audio: audio, sharedFolder: sharedFolder) {
         case .done(let revision):
             try db.finishCloudUpload(id, account: account, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
             retried.remove(id)

@@ -294,6 +294,15 @@ struct Folder: SnakeCaseRecord, Identifiable, Hashable {
     var id: Int64?
     var name: String
     var createdAt: String = Clock.now()
+    /// 雲端紀錄的資料夾 id（design §117.2）；共用資料夾的 id 也是它（design §126）
+    var cloudId: String? = nil
+    /// 共用資料夾（migration v28、design §126.2）：0 一般、1 我建立的、2 我加入的
+    var shared: Int = 0
+    /// 同事放的場數（顯示用，GET shared 的 meetings.others）
+    var sharedOthers: Int = 0
+
+    /// 我加入的共用資料夾（不進自己的資料夾清單、不能改名）
+    var isJoined: Bool { shared == 2 }
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
 }

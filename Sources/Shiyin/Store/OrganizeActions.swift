@@ -14,7 +14,7 @@ extension AppModel {
             let ids = try db.meetingsMatching(rule)
             guard !ids.isEmpty else { return }
             try db.setFolder(ids, folderId: rule.folderId)
-            noticeMessage = String(localized: "已把 \(ids.count) 場會議放進「\(folderName(rule.folderId))」")
+            noticeMessage = String(localized: "已把 \(ids.count) 場會議放進「\(folderName(rule.folderId))」") + (sharedFolderHint(ids, folderId: rule.folderId) ?? "")
         }
     }
 
@@ -69,6 +69,7 @@ extension AppModel {
     func organized(_ meetingId: Int64, folderId: Int64?) {
         reload()
         let title = (try? db.meeting(meetingId))?.displayTitle ?? ""
-        if let folderId { noticeMessage = String(localized: "「\(title)」已放進「\(folderName(folderId))」") }
+        // 共用資料夾、同事還看不到時提示一下（自動放的不跳彈窗，design §126.2）
+        if let folderId { noticeMessage = String(localized: "「\(title)」已放進「\(folderName(folderId))」") + (sharedFolderHint([meetingId], folderId: folderId) ?? "") }
     }
 }

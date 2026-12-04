@@ -160,6 +160,18 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         post(content)
     }
 
+    /// 共用資料夾不再共用（被移除、建立的人停止共用，design §126.2）：通知一次；點了打開拾音
+    func sharedFolderStopped(_ name: String) {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "「\(name)」已經停止共用")
+        content.body = String(localized: "你放的會議留在這台電腦的同名資料夾")
+        content.sound = .default
+        #if DEBUG
+        recent = Array(([["title": content.title, "body": content.body, "sharedFolder": name]] + recent).prefix(10))
+        #endif
+        post(content)
+    }
+
     /// 企業伺服器連不上太久，自動改在這台電腦轉錄（R93、design §67）
     func serverFallback(meeting: Meeting) {
         let content = UNMutableNotificationContent()

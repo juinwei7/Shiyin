@@ -20,12 +20,19 @@ protocol RecordsRemote {
     func changes(since cursor: String) async throws -> (records: [RemoteRecord], next: String, more: Bool)
     /// 一場的內容封包（不含錄音），下載到暫存檔
     func content(_ cloudId: String, revision: Int) async throws -> URL
-    /// 推一場
-    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio) async throws -> RecordPutResult
+    /// 推一場。sharedFolder：所在的資料夾是共用的（design §126.1，明碼欄位，只有伺服器用；iCloud 不管）
+    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio, sharedFolder: String?) async throws -> RecordPutResult
     /// 一場的錄音，下載到暫存檔（sha256 對不上算失敗）
     func audio(_ cloudId: String, revision: Int, sha: String) async throws -> URL
     /// 用了多少（設定頁顯示）
     func usage() async -> CloudRecords.Usage?
+}
+
+extension RecordsRemote {
+    /// 不在共用資料夾的一場
+    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio) async throws -> RecordPutResult {
+        try await put(cloudId, base: base, meta: meta, content: content, audio: audio, sharedFolder: nil)
+    }
 }
 
 /// 雲端紀錄的資料夾（名稱、順序同步，§117.5）
@@ -126,7 +133,7 @@ struct ServerRecordsRemote: RecordsRemote {
         try await download("api/v1/records/\(cloudId)/content", revision: revision)
     }
 
-    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio) async throws -> RecordPutResult {
+    func put(_ cloudId: String, base: Int, meta: [String: Any], content: URL, audio: RecordAudio, sharedFolder: String?) async throws -> RecordPutResult {
         let contentSha = try await Task.detached { try CloudAudio.sha256(content) }.value
         let contentBytes = Int64((try content.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         let audioBody: Any = switch audio {
@@ -134,9 +141,11 @@ struct ServerRecordsRemote: RecordsRemote {
         case .keep: "keep"
         case .file(let encoded): ["bytes": encoded.bytes, "sha256": encoded.sha256, "channels": encoded.channels] as [String: Any]
         }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "baseRevision": base, "meta": meta, "content": ["bytes": contentBytes, "sha256": contentSha], "audio": audioBody,
         ]
+        // 共用資料夾（design §126.1）：明碼的 sharedFolder，伺服器靠它決定誰讀得到；不在共用資料夾時不帶（伺服器清掉）
+        if let sharedFolder { body["sharedFolder"] = sharedFolder }
         let (data, response) = try await server.call("PUT", "api/v1/records/\(cloudId)", json: body, timeout: 120, expireOnForbidden: false)
         let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         switch response.statusCode {
