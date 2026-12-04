@@ -281,6 +281,6 @@ public static class CloudRecordsUi
     public static string DeleteMessage(AppHost host, IEnumerable<long> ids)
     {
         var message = L.T("會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。");
-        return ids.Any(id => host.Cloud.Status(id)?.Synced == true) ? message + L.T("存到雲端的也會從其他裝置和網頁上刪掉。") : message;
+        return ids.Any(id => host.Cloud.Status(id)?.Synced == true) ? message + Gap + L.T("存到雲端的也會從其他裝置和網頁上刪掉。") : message;
     }
 }
