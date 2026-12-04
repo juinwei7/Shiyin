@@ -116,11 +116,11 @@ public sealed class SharedFolderDialog
     {
         // 重建時輸入框會先拿下來再放回去：打字中的焦點留在欄位裡
         var typing = field.Box.FocusState != FocusState.Unfocused;
+        // 一直留著的輸入框、「完成」：還掛在上一次的欄位裡，清掉之前先拿下來（同一個元件不能有兩個上層，再放進去會丟例外）
+        Detach(body, field.Root);
+        Detach(body, done);
         body.Children.Clear();
         addButton = null;
-        // 一直留著的輸入框、「完成」：還掛在上一次的欄位裡，先拿下來（同一個元件不能有兩個上層，再放進去會丟例外）
-        Detach(field.Root);
-        Detach(done);
         var name = Folder?.Name ?? "";
         if (Sharing == 0)
         {
@@ -258,13 +258,23 @@ public sealed class SharedFolderDialog
         return Sheet.Buttons(leftSide, done);
     }
 
-    static void Detach(FrameworkElement element)
+    /// <summary>
+    /// 從 root 往下找到 element、從那一層拿下來。不用 element.Parent 往上找：上一層已經離開畫面（先清掉了、視窗關了）時
+    /// WinUI 的 Parent 是 null，拿不下來，放回去就丟 0x800F1000（2026-12-05 虛擬機：按「共用」後只剩標題、共用設定沒有按鈕）
+    /// </summary>
+    static bool Detach(UIElement root, UIElement element)
     {
-        switch (element.Parent)
+        switch (root)
         {
-            case Panel panel: panel.Children.Remove(element); break;
-            case Border border: border.Child = null; break;
-            case ContentControl control: control.Content = null; break;
+            case Panel panel:
+                return panel.Children.Remove(element) || panel.Children.Any(child => Detach(child, element));
+            case Border border:
+                if (border.Child == element) { border.Child = null; return true; }
+                return border.Child is { } child && Detach(child, element);
+            case ContentControl control:
+                if (control.Content == element) { control.Content = null; return true; }
+                return control.Content is UIElement content && Detach(content, element);
+            default: return false;
         }
     }
 
