@@ -131,20 +131,50 @@ public sealed class DetailView
             DetailTab.Transcript => transcript.Show(value, changed, notes.UserNotesDisclosure(value)),
             _ => ask.Show(value, changed),
         };
-        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed);
+        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed) ?? AudioOffloaded(value);
     }
 
     /// <summary>
-    /// 播放條的位置：這場的錄音還在從雲端紀錄下載（同 Mac，M§117.3）；打開時馬上同步一輪（這場排最前面），下載好就換成播放條
+    /// 播放條的位置：這場的錄音還在從雲端紀錄下載（同 Mac，M§117.3）；打開時馬上同步一輪（這場排最前面），下載好就換成播放條。
+    /// 連不上（離線、伺服器出錯）時不要一直轉圈：寫「要連上網路才能下載錄音」和「再試一次」（R152.4）
     /// </summary>
     UIElement? AudioDownloading(MeetingDetail value, bool changed)
     {
         if (value.Meeting.Id is not long id || host.Cloud.Status(id) is not { AudioPending: true }) return null;
         if (changed) _ = Task.Run(host.Cloud.Sync);
-        var row = Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在從雲端下載錄音…"), 13, color: Ui.Secondary));
+        if (host.Cloud.Current is CloudRecords.Phase.Failed)
+            return PlayerRow(Ui.Row(8, Glyph("\uE7BA"), Centered(Ui.Text(L.T("要連上網路才能下載錄音"), 13, color: Ui.Secondary)),
+                Ui.Button(L.T("再試一次"), host.Cloud.RetrySkipped)));
+        return PlayerRow(Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在從雲端下載錄音…"), 13, color: Ui.Secondary)));
+    }
+
+    /// <summary>
+    /// 播放條的位置：這台沒有留錄音、在雲端（本機只留最近的錄音，R152、M§127，同 Mac 的 CloudAudioOffloaded）。
+    /// 按「下載」拉回來（下載中換成上面的「正在從雲端下載錄音…」）；這個帳號沒登入、雲端紀錄沒打開時只說明
+    /// </summary>
+    UIElement? AudioOffloaded(MeetingDetail value)
+    {
+        if (!value.AudioInCloud || value.Meeting.Id is not long id) return null;
+        if (host.Cloud.Status(id) is null) return PlayerRow(Ui.Row(8, Glyph("\uE753"), Centered(Ui.Text(LocalAudio.NeedsSignIn, 13, color: Ui.Secondary))));
+        return PlayerRow(Ui.Row(8, Glyph("\uE753"), Centered(Ui.Text(L.T("錄音在雲端，這台電腦沒有留"), 13, color: Ui.Secondary)),
+            Ui.Button(L.T("下載"), () => host.Controller.DownloadCloudAudio([id]))));
+    }
+
+    static StackPanel PlayerRow(StackPanel row)
+    {
         row.HorizontalAlignment = HorizontalAlignment.Center;
         row.Margin = new Thickness(0, 12, 0, 12);
+        // 橫排裡的字不會自己換行：英文的說明比較長，限制寬度讓它換行，不要超出會議頁
+        foreach (var text in row.Children.OfType<TextBlock>()) text.MaxWidth = 520;
         return row;
+    }
+
+    static FontIcon Glyph(string glyph) => Centered(new FontIcon { Glyph = glyph, FontSize = 14, Foreground = Ui.Secondary });
+
+    static T Centered<T>(T element) where T : FrameworkElement
+    {
+        element.VerticalAlignment = VerticalAlignment.Center;
+        return element;
     }
 
     /// <summary>文字大小改了（R59）：逐字稿看得到的那幾段、錄音中的即時逐字稿重建（其他分頁由主視窗重畫）</summary>

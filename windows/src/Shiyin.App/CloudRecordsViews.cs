@@ -102,6 +102,7 @@ public static class CloudRecordsUi
             if (noPlan)
                 column.Children.Add(Ui.Bar(Ui.Text(NoPlan(server.CloudAccount, enabled: true), 13, color: Ui.Secondary), null,
                     Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host))));
+            AddLocalAudio(host, column);
             var web = WebUrl(server) is { } url ? Ui.Link(L.T("在網頁上看"), () => _ = Windows.System.Launcher.LaunchUriAsync(url)) : null;
             var delete = Ui.Button(L.T("刪除雲端上的紀錄…"), () => _ = DeleteRemote(window, host));
             if (!Ui.HighContrast) delete.Foreground = Ui.Danger;
@@ -138,12 +139,71 @@ public static class CloudRecordsUi
         else cloud.RefreshCounts();   // 取消：開關回到關著（設定頁跟著重畫）
     }
 
+    /// <summary>
+    /// 「這台電腦只留最近的錄音」（R152.1、M§127，同 Mac 的 LocalAudioSetting）：開關一列、打開後天數一列、
+    /// 有錄音只在雲端的會議時一列（場數、省了多少、「全部下載」），底下說明（公司有規定錄音保留幾天時才多一句）
+    /// </summary>
+    static void AddLocalAudio(AppHost host, StackPanel column)
+    {
+        var days = host.Settings.LocalAudioDays;
+        // 天數那一列跟著開關就地出現、收起（整頁重畫會捲回頂端）
+        var label = Ui.Text(L.T("只留最近"), 14);
+        label.VerticalAlignment = VerticalAlignment.Center;
+        var box = Ui.Combo(new (int, string)[] { (7, L.T("7 天")), (30, L.T("30 天")), (90, L.T("90 天")) }, days > 0 ? days : 30,
+            value => ChangeLocalAudio(host, value));
+        box.MinWidth = 140;
+        AutomationProperties.SetName(box, L.T("只留最近"));
+        var daysRow = Ui.Bar(label, null, box);
+        daysRow.Visibility = days > 0 ? Visibility.Visible : Visibility.Collapsed;
+        column.Children.Add(Ui.Toggle(L.T("這台電腦只留最近的錄音"), days > 0, on =>
+        {
+            daysRow.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+            // 打開時從 30 天開始（同 Mac）
+            if (on) box.SelectedIndex = 1;
+            ChangeLocalAudio(host, on ? 30 : 0);
+        }));
+        column.Children.Add(daysRow);
+        var offloaded = host.Cloud.OffloadedIds;
+        if (offloaded.Count > 0)
+        {
+            var bytes = LocalAudio.EstimatedBytes(host.Db.OffloadedMeetings(host.Cloud.Account));
+            var title = Ui.Text(L.T("只在雲端的錄音"), 14);
+            var value = Ui.Text(L.F("%lld 場，這台省了約 %@", offloaded.Count, Bytes(bytes)), 14, color: Ui.Secondary);
+            title.VerticalAlignment = value.VerticalAlignment = VerticalAlignment.Center;
+            column.Children.Add(Ui.Bar(title, null, Ui.Row(10, value, Ui.Button(L.T("全部下載"), () => host.Controller.DownloadCloudAudio(offloaded)))));
+        }
+        // 公司有規定錄音保留幾天時才提（R152.5）；拾音雲端的個人使用者沒有
+        var company = host.Enterprise.Account is { Cloud: false, Retention.AudioDays: not null }
+            ? Gap + L.T("公司規定的錄音保留到期時，雲端的錄音一樣會刪除。") : "";
+        column.Children.Add(Ui.Text(L.T("已經存到雲端的錄音，超過這個天數、也這麼久沒聽的，這台電腦就不留了；逐字稿和會議紀錄照樣留著，要聽時再從雲端下載。") + company,
+            12, color: Ui.Secondary));
+    }
+
+    /// <summary>打開、改了天數馬上跑一次；關掉不會自動下載回來（要聽時照樣下載，M§127）</summary>
+    static void ChangeLocalAudio(AppHost host, int days)
+    {
+        if (days == host.Settings.LocalAudioDays) return;
+        host.Settings.Set(AppSettings.LocalAudioDaysKey, days);
+        if (days > 0) _ = host.Controller.OffloadLocalAudio();
+    }
+
+    /// <summary>兩句接在一起：中文直接接，英文中間一個空格</summary>
+    static string Gap => MeetingLanguages.Ui("", " ");
+
+    /// <summary>刪除雲端上的紀錄前（R152.6）：這台有錄音只在雲端的會議時多一句；其他電腦只留在雲端的錄音一定提</summary>
+    public static string DeleteRemoteWarning(int offloaded)
+    {
+        var others = L.T("其他電腦只留在雲端的錄音也會一起刪除。");
+        return offloaded == 0 ? Gap + others
+            : Gap + L.F("這台電腦有 %lld 場的錄音只在雲端，刪除後就沒有了；要留著請先在「只在雲端的錄音」那一列按「全部下載」。", offloaded) + Gap + others;
+    }
+
     static async Task DeleteRemote(Window window, AppHost host)
     {
         var cloud = host.Cloud;
         var count = cloud.CloudUsage?.Count ?? cloud.Counts.Synced;
-        if (!await Dialogs.Confirm(window, L.T("刪除雲端上的紀錄？"), L.F("雲端上的 %lld 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。", count),
-                L.T("刪除雲端上的紀錄"), destructive: true)) return;
+        if (!await Dialogs.Confirm(window, L.T("刪除雲端上的紀錄？"), L.F("雲端上的 %lld 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。", count)
+                + DeleteRemoteWarning(cloud.OffloadedIds.Count), L.T("刪除雲端上的紀錄"), destructive: true)) return;
         try { await cloud.DeleteRemote(); }
         catch (Exception e) when (e is EnterpriseException or HttpRequestException) { host.Post(() => _ = Dialogs.Alert(window, L.T("刪除雲端上的紀錄失敗"), e.Message)); }
     }

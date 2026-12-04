@@ -116,6 +116,8 @@ public sealed class MeetingDetail
     public Dictionary<long, string> CleanLines { get; set; } = [];
     /// <summary>最後一次產生精簡版失敗的原因（可能是空字串）；沒失敗是 null</summary>
     public string? CleanFailure { get; set; }
+    /// <summary>錄音只在雲端（這台移走了、或等著下載，R152、M§127）</summary>
+    public bool AudioInCloud { get; set; }
 
     /// <summary>名字（不分大小寫、去掉頭尾空白）是這場哪一位說話者：待辦的負責人放頭像用（M§58.2）</summary>
     public int? SpeakerIdx(string name)
@@ -243,6 +245,7 @@ public sealed class MeetingDetail
         detail.CleanLines = TranscriptCleanup.StripEchoes(db.CleanLines(id), detail.Segments.Where(s => s.Id is not null && s.Speaker is not null)
             .Select(s => (s.Id!.Value, s.Text, SpellingsOf(s.Speaker!.Value))));
         detail.CleanFailure = db.LastJob(id, JobKind.Clean) is { Status: JobStatus.Failed } failed ? failed.Error ?? "" : null;
+        detail.AudioInCloud = meeting.AudioFile.Length == 0 && db.AudioInCloud(id);
         if (JobRunner.TranscribedUntil(db.LastTranscribePayload(id)) is double until && meeting.DurationSeconds is int duration && duration - until >= 60)
             detail.UntranscribedMinutes = (int)Math.Round((duration - until) / 60, MidpointRounding.AwayFromZero);
         detail.BuildIndexes();

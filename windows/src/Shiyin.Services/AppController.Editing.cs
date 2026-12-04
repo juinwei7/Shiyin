@@ -48,9 +48,18 @@ public sealed partial class AppController
     /// <summary>「編輯會議…」（右鍵、「⋯」、更多）：可以的話回傳 true，畫面打開編輯畫面；不行就說原因</summary>
     public bool RequestEditMeeting(long id)
     {
-        if (EditProblem(id) is not { } problem) return true;
-        if (problem.Length > 0) Notice?.Invoke(problem);
-        return false;
+        if (EditProblem(id) is { } problem)
+        {
+            if (problem.Length > 0) Notice?.Invoke(problem);
+            return false;
+        }
+        // 錄音只在雲端（R152）：先下載。沒有錄音的編輯會讓雲端留著舊的完整錄音（M§127）
+        if (CloudAudioProblem([id]) is { } inCloud)
+        {
+            Notice?.Invoke(inCloud);
+            return false;
+        }
+        return true;
     }
 
     /// <summary>
@@ -77,6 +86,12 @@ public sealed partial class AppController
             return;
         }
         if (Db.Meeting(id) is not { } meeting) return;
+        // 合併進來的那場錄音只在雲端：先下載，不然那一段會變成安靜（M§127）
+        if (CloudAudioProblem(AudioEdit.MeetingsIn(plan)) is { } inCloud)
+        {
+            Notice?.Invoke(inCloud);
+            return;
+        }
         var sources = new Dictionary<long, string>();
         var titles = new Dictionary<long, string>();
         foreach (var meetingId in AudioEdit.MeetingsIn(plan))

@@ -1431,5 +1431,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - 資料同 Mac：`MigrationSql.V28`（`folders.shared`、`shared_others`、`meetings.audio_used_at`，逐字相同）；`CloudRecords` 每一輪拉 `GET /api/v1/records/shared`、上傳帶 `sharedFolder`，規則同 M§126.2。
 - 共用：`SharedFolderDialog`（`ContentDialog`，同時只開一個；選人用分享的員工名單補完 `ShareDialog` 那一個 `AutoSuggestBox`）；側欄資料夾的圖示用 Segoe Fluent 的 People（`E716`），右鍵、「⋯」同 Mac 的那一組；「在網頁上看」用預設瀏覽器打開。
-- 本機只留最近的錄音：`LocalAudio.Offloadable` 同 Mac 的條件；會議頁播放條那一列「錄音在雲端」＋「下載」（同 `pending` 的「正在從雲端下載錄音…」）；播放、跳播、匯出錄音、重新轉錄、編輯會議先下載。
-- 驗證：同 M§126.4、§127（虛擬機當 B；假雲端 `--records` 接 `--set cloudServerURL=`）；`dotnet test` 加 `LocalAudio.Offloadable` 的條件、`shared` 的同步規則。
+- 本機只留最近的錄音（M§127）：設定 `localAudioDays`（settings.json，0 是關、7／30／90）。`AppController.OffloadLocalAudio`（`Shiyin.Services/LocalAudio.cs`）跟公司的資料保留同一個計時（`AppHost.Start`：10 秒後、之後每 6 小時），打開、改了天數時也跑；條件同 Mac（`AppDatabase.OffloadCandidates`、`SetCloudAudioOffloaded`、`RequestCloudAudio`、`TouchAudio` 的 SQL 一樣；會議日期照這台的日期比），再排除有工作的、錄音中、套用編輯中、主視窗說在用的（`AudioInUse`：編輯畫面開著、正在播）。Windows 的播放器開著檔案時刪不掉：刪之前先 `ReleasingAudio` 放掉。
+- 會議頁播放條那一列（`DetailView`）：`pending` 是「正在從雲端下載錄音…」，那一輪沒同步成功時換成「要連上網路才能下載錄音」＋「再試一次」（`RetrySkipped`；`CloudRecords.Sync` 結束時階段變了另外發 `StateChanged`，原本離線失敗不會通知畫面）；`offloaded` 是雲朵（`E753`）＋「錄音在雲端，這台電腦沒有留」＋「下載」（`DownloadCloudAudio`）；這個帳號沒登入、雲端紀錄關著時只寫「錄音在雲端，登入同一個帳號、打開同步才能下載」。說明的字限寬 520 換行（英文比較長）。
+- 要用到錄音的動作同 Mac 的 `cloudAudioProblem`（`CloudAudioProblem`：先開始下載、說明「錄音在雲端，正在下載，好了再試一次」，這次不做）：`RequestEditMeeting`、`ApplyMeetingEdit`（合併進來的那場）、`Retranscribe`、`RediarizeProblem`；`CloudRecords.Exclude`（不再同步這場）改成先下載、不刪雲端。匯出視窗：沒有「錄音」那一項，下面一列「這場的錄音在雲端，下載回來才能匯出錄音」＋「下載」（按了停用）。分享視窗不動（同 Mac）。
+- 帳號頁雲端紀錄那一段（`CloudRecordsUi.AddLocalAudio`，雲端紀錄打開時）：開關一列、天數一列（`ComboBox`；開關、天數就地變，不整頁重畫，整頁重畫會捲回頂端）、有只在雲端的錄音時一列（場數、照長度和聲道估的大小、「全部下載」）、說明（公司有規定錄音保留天數才加那一句）。「刪除雲端上的紀錄…」的確認加「這台電腦有 N 場的錄音只在雲端…」和「其他電腦只留在雲端的錄音也會一起刪除。」（英文兩句中間加空格）。
+- `audio_used_at`：`Player.Played`（`Toggle`、`Seek(play: true)` 開始播時）→ `TouchAudio`（一天最多寫一次）；`CloudRecords.DownloadAudio` 下載完一定寫（Windows 的下載不走 `SetCloudAudioFile`，那一個也照 Mac 寫）。
+- 控制通道（名稱同 Mac）：`localaudio <天數>`（寫進這次 `SHIYIN_HOME` 的 settings.json）、`offloadnow [往後幾天]`（直接回 `removed`）、`requestaudio <會議 id>`；`cloud state` 每場多 `audioUsedAt`。
+- 驗證：同 M§126.4、§127（虛擬機當 B；假雲端 `--records` 接 `--set cloudServerURL=`）。`dotnet test`：`LocalAudioTests`（移走的條件、不標成要上傳、改回等著下載、一天寫一次，同 Mac 的四個）、`EnterpriseTests.OffloadedRecordingStaysInTheCloudAndComesBack`（接假伺服器：移走、改了只傳文字、不再同步這場和重新轉錄先下載、下載回來不重傳也不馬上又移走、連不上再試一次、關掉雲端紀錄只說明）；`shared` 的同步規則（SF2）。

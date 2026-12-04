@@ -17,6 +17,8 @@ public sealed class AppSettings
     public const string ProviderKey = "llmProvider";
     public const string AutoSummarizeKey = "autoSummarize";
     public const string CompressAudioKey = "compressAudio";
+    /// <summary>雲端有一份的錄音，本機只留最近幾天（R152、M§127）：7、30、90；0 是關（預設）</summary>
+    public const string LocalAudioDaysKey = "localAudioDays";
     public const string DiarizeKey = "diarize";
     public const string SplitChannelsKey = "splitChannels";
     public const string EchoCancellationKey = "echoCancellation";
@@ -328,6 +330,8 @@ public sealed class AppSettings
     public bool McpEnabled => Flag(McpEnabledKey, false);
     public bool HideFromScreenSharing => Flag(HideFromScreenSharingKey, false);
     public bool CompressAudio => Flag(CompressAudioKey, true);
+    /// <summary>本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）</summary>
+    public int LocalAudioDays => Math.Max(0, (int)(Double(LocalAudioDaysKey) ?? 0));
     public bool Diarize => Flag(DiarizeKey, true);
     /// <summary>線上會議的麥克風、電腦聲音分開轉錄（M§17.3）；還在評估，設定裡沒有開關</summary>
     public bool SplitChannels => Flag(SplitChannelsKey, false);

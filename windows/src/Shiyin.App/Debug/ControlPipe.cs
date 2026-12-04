@@ -91,6 +91,8 @@ public static partial class ControlPipe
         if (Polish(host, main, args) is { } polished) return polished;
         // 雲端紀錄（M§117、design-windows §11.72）
         if (Cloud(host, args) is { } cloud) return cloud;
+        // 本機只留最近的錄音（M§127、design-windows §11.75）
+        if (LocalAudioCommand(host, args) is { } localAudio) return localAudio;
         // 動態、公告（M§123.5、design-windows §11.73）
         if (Activity(host, main, args) is { } activity) return activity;
         switch (args.FirstOrDefault())
