@@ -111,11 +111,23 @@ public sealed class CloudRecords
 
     public void Stop() => loop?.Cancel();
 
-    /// <summary>登入、登出、換帳號</summary>
+    /// <summary>上一次 AccountChanged 看到的帳號、登入了沒</summary>
+    (string? Account, bool SignedIn) known;
+
+    /// <summary>
+    /// 登入、登出、換帳號（Enterprise.Changed）：帳號、登入了沒變了才馬上同步（同 Announcements）。Changed 很常來，登入過期也會：
+    /// 過期了還同步會再過期一次、又來一次，一直轉（2026-12-05 虛擬機：DEBUG 版重開後幾分鐘記了 1.9 萬次）
+    /// </summary>
     public void AccountChanged()
     {
         RefreshCounts();
-        if (!Enabled) return;
+        var now = (Account, server.IsSignedIn);
+        lock (gate)
+        {
+            if (now == known) return;
+            known = now;
+        }
+        if (!Enabled || !now.IsSignedIn) return;
         soon?.Cancel();
         _ = Task.Run(Sync);
     }

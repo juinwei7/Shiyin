@@ -471,6 +471,43 @@ public sealed partial class EnterpriseTests
         Assert.Equal((1, 0), a.Cloud.Counts);
     }
 
+    /// <summary>
+    /// 登入過期：帳號變了（Enterprise.Changed，同 AppHost）才馬上同步。過期本身也會發 Changed，不能又同步、再過期一次一直轉
+    /// （2026-12-05 虛擬機：DEBUG 版重開後登入沒了，幾分鐘記了 1.9 萬次「cloud sync failed: LoginExpired」）；重新登入後照樣同步
+    /// </summary>
+    [Fact]
+    public async Task ExpiredLoginDoesNotSyncAgainAndAgain()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        server.Changed += a.Cloud.AccountChanged;
+        var changes = 0;
+        server.Changed += () => Interlocked.Increment(ref changes);
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle && !a.Cloud.Running);
+
+        server.InvalidateAccess();
+        fake.RejectRefresh = true;
+        await a.Cloud.Sync();
+        Assert.False(server.IsSignedIn);
+        await Task.Delay(300);
+        var settled = Volatile.Read(ref changes);
+        await Task.Delay(500);
+        Assert.Equal(settled, Volatile.Read(ref changes));
+
+        // 重新登入：馬上同步一輪
+        fake.RejectRefresh = false;
+        int before;
+        lock (fake.Requests) before = fake.Requests.Count;
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        await Eventually(() =>
+        {
+            lock (fake.Requests) return fake.Requests.Skip(before).Any(r => r.StartsWith("GET /api/v1/records", StringComparison.Ordinal));
+        });
+    }
+
     /// <summary>兩台都改了（M§117.4）：比改的時間，一樣時比內容版本；雲端沒帶時間的當成比較早</summary>
     [Fact]
     public void LastEditWinsByTimeThenVersion()
