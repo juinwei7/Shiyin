@@ -193,7 +193,7 @@ export const DOCS = [
         { id: 'live', h2: '即時逐字稿和我的筆記', body: ul([
           '畫面左邊是即時逐字稿，講完幾秒內就出現。開始錄音後約 10 秒會判斷是中文、英文、日文還是韓文，跟會議語言不同又有把握時自動切換，錄音畫面可以改回來。',
           '右邊「我的筆記」每換一行會自動記下當時的錄音時間；錄完在逐字稿分頁頂部的「我的筆記」還能改。整理時會優先納入這些內容。',
-          '重要的地方按「標記重點」（⌘B）；人在別的 app 時按 ⌃⌥⌘B，有音效和選單列圖示的回饋。',
+          '重要的地方按「標記重點」（⌘B）；人在別的 app 時按 ⌃⌥⌘B，選單列圖示會換成星號一下。',
           '需要中斷時按「暫停」（⇧⌘P），暫停的時間不會錄進去。',
         ]) },
         { id: 'screenshots', h2: '截圖：會議中的畫面', body: `<p>按「截圖」（⇧⌘S，在其他 app 裡按 ⌃⌥⌘S）截下游標所在的螢幕，例如正在分享的簡報；也可以把圖片拖進或貼到錄音畫面。每張畫面對到錄音的時間點，夾在逐字稿裡，畫面上的字搜尋得到。</p><p>整理會議紀錄時會參考畫面上的內容（能看圖的整理工具連圖片一起看），紀錄裡註明用到哪個時間的畫面；匯出的會議紀錄、逐字稿和整場會議封包也帶著畫面。</p>` },
@@ -230,7 +230,7 @@ export const DOCS = [
         { id: 'live', h2: 'Live transcript and My notes', body: ul([
           'The live transcript on the left appears a few seconds after people speak. About 10 seconds in, Shiyin works out whether the meeting is in English, Chinese, Japanese or Korean; if it differs from the meeting language and Shiyin is confident, it switches, and you can switch back on the recording screen.',
           'Each new line in My notes on the right is stamped with the recording time. You can still edit them after the meeting at the top of the Transcript tab. Your notes are given priority when the meeting notes are written.',
-          'Click Bookmark (⌘B) at important moments, or press ⌃⌥⌘B from any other app; a sound and the menu bar icon confirm it.',
+          'Click Bookmark (⌘B) at important moments, or press ⌃⌥⌘B from any other app; the menu bar icon briefly turns into a star to confirm it.',
           'Click Pause (⇧⌘P) for a break; paused time isn’t recorded.',
         ]) },
         { id: 'screenshots', h2: 'Screenshots of the meeting', body: `<p>Click Screenshot (⇧⌘S, or ⌃⌥⌘S from other apps) to capture the screen under the pointer, such as shared slides; you can also drop or paste images into the recording screen. Each image is pinned to its moment in the transcript, and the text in it is searchable.</p><p>The notes take what’s on screen into account (summarizers that can read images get the images too) and say which moment they used. Exported notes, transcripts and whole-meeting bundles include the images.</p>` },

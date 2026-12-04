@@ -88,9 +88,6 @@ public sealed class GlobalHotKeys : IDisposable
         return error;
     }
 
-    /// <summary>快捷鍵的聲音回饋（R116.6）：做了是系統的預設提示音，做不了（例如只錄一個音源）是錯誤提示音</summary>
-    public static void Feedback(bool done) => Native.MessageBeep(done ? Native.MB_OK : Native.MB_ICONHAND);
-
     /// <summary>DEBUG 的 hotkey：模擬按下（不能用送按鍵測）</summary>
     public void Simulate(string which)
     {

@@ -238,11 +238,10 @@ extension AppModel {
         }
     }
 
-    /// ⌃⌥⌘B：在其他 app 裡標記重點，有音效和選單列圖示的回饋
+    /// ⌃⌥⌘B：在其他 app 裡標記重點，選單列圖示換成星號 1 秒。錄音中拾音不出聲：用喇叭時提示音會被錄進去（GitHub #47、D243）
     func bookmarkFromHotKey() {
         guard recorder.isRecording, let id = recorder.meetingId else { return }
         addBookmark(at: recorder.elapsed, meetingId: id)
-        NSSound(named: "Tink")?.play()
         bookmarkFlash = true
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
@@ -250,12 +249,11 @@ extension AppModel {
         }
     }
 
-    /// ⌃⌥⌘M（R116.6、design §90.1）：在別的 app 裡暫停或繼續錄麥克風；只有一個音源時響一聲錯誤提示
+    /// ⌃⌥⌘M（R116.6、design §90.1）：在別的 app 裡暫停或繼續錄麥克風，選單列、錄音島看得到暫停中；只有一個音源時不做事。
+    /// 不出聲（同標記重點，D243）
     func micFromHotKey() {
-        guard recorder.isRecording else { return }
-        guard recorder.canPauseMic else { NSSound.beep(); return }
+        guard recorder.isRecording, recorder.canPauseMic else { return }
         recorder.setMicPaused(!recorder.micPaused)
-        NSSound(named: "Pop")?.play()
     }
 
     var menuBarSymbol: String {
