@@ -178,6 +178,6 @@ extension AppModel {
     func cloudDeleteMessage(_ ids: [Int64]) -> String {
         let base = String(localized: "會議紀錄、逐字稿和錄音都會刪掉，沒辦法還原。")
         let synced = ids.contains { id in CloudRecords.anyStatus(id).contains { $0.synced } }
-        return synced ? base + String(localized: "存到雲端的也會從其他裝置和網頁上刪掉。") : base
+        return synced ? CloudRecordsText.sentences(base, String(localized: "存到雲端的也會從其他裝置和網頁上刪掉。")) : base
     }
 }
