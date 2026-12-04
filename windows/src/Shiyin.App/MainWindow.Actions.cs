@@ -193,7 +193,8 @@ public sealed partial class MainWindow
         }
         if (State.MultiSelected.Count > 1) return false;
         if (SelectedMeetings() is [var id]) RenameMeetingUi(id);
-        else if (State.FolderFilter is long folder) RenameUi(new RenameTarget.Folder(folder));
+        // 我加入的共用資料夾不能改名：打開共用設定（M§126.2）
+        else if (State.FolderFilter is long folder) FolderRename(folder);
         else return false;
         return true;
     }
@@ -215,7 +216,8 @@ public sealed partial class MainWindow
         }
         var ids = SelectedMeetings();
         if (ids.Count > 0) _ = State.ShowTrash ? ConfirmPurge(ids) : ConfirmTrash(ids);
-        else if (!State.ShowTrash && State.FolderFilter is long folder) _ = ConfirmDeleteFolder(folder);
+        // 我加入的共用資料夾：Delete 是「離開…」（M§126.2）
+        else if (!State.ShowTrash && State.FolderFilter is long folder) _ = FolderDelete(folder);
         else return false;
         return true;
     }
@@ -282,16 +284,20 @@ public sealed partial class MainWindow
     {
         if (DeletingFolder is not null) return;
         var count = State.Meetings.Count(m => m.Meeting.FolderId == folder);
+        // 我建立的共用資料夾：一起停止共用（停成功才刪，M§126.2）
+        var shared = State.FolderSharing(folder) == 1;
         DeletingFolder = folder;
         bool ok;
         try
         {
             ok = await Dialogs.Confirm(this, L.F("刪除資料夾「%@」？", State.FolderName(folder)),
-                count > 0 ? L.F("裡面的 %lld 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。", count) : L.T("自動加入的條件也會刪掉。"),
+                (shared ? L.T("也會停止共用，成員看不到了。") : "")
+                + (count > 0 ? L.F("裡面的 %lld 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。", count) : L.T("自動加入的條件也會刪掉。")),
                 L.T("刪除資料夾"), destructive: true);
         }
         finally { DeletingFolder = null; }
         if (!ok) return;
+        if (shared && !await host.Controller.StopSharingFolder(folder, quiet: true)) return;
         if (State.FolderFilter == folder) State.ShowMeetings(null);
         host.Controller.DeleteFolder(folder);
     }

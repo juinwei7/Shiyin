@@ -286,8 +286,12 @@ public sealed partial class AppDatabase
 
     public sealed record CloudFolder(long Id, string Name, string? CloudId);
 
+    /// <summary>自己的資料夾（推上去的清單）：我加入的共用資料夾不算（別人的，由 GET shared 決定，M§126.2）</summary>
     public List<CloudFolder> CloudFolders() =>
-        Read(db => db.Query("SELECT id, name, cloud_id FROM folders ORDER BY id").Select(r => new CloudFolder(r.Long("id"), r.Str("name"), r.StrOrNull("cloud_id"))).ToList());
+        Read(db => db.Query("SELECT id, name, cloud_id FROM folders WHERE shared <> 2 ORDER BY id").Select(r => new CloudFolder(r.Long("id"), r.Str("name"), r.StrOrNull("cloud_id"))).ToList());
+
+    /// <summary>這個資料夾是不是共用的（拉到別台刪掉、改名的資料夾時，共用的不動：由 GET shared 決定）</summary>
+    public bool FolderIsShared(long id) => Read(db => db.Scalar("SELECT shared <> 0 FROM folders WHERE id = ?", id) is long v && v != 0);
 
     public void SetFolderCloudId(long id, string cloudId) => Write(db => db.Execute("UPDATE folders SET cloud_id = ? WHERE id = ?", cloudId, id));
 

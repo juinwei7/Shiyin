@@ -15,20 +15,20 @@ namespace Shiyin.Services;
 /// <summary>Mcp：公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許。Sharing：分享會議（R125、M§99.2），關著、舊的伺服器是 null。
 /// Cloud：拾音雲端（R136、M§109.2 的 "cloud": true），公司版沒有這個欄位。TranscriptionEnabled：公司關掉伺服器轉錄時是 false（R50.9），舊的伺服器沒有 = 有提供。
 /// Branding、Retention、Watermark：公司伺服器的模組（R142、M§114.1），模組沒開是 null。External：伺服器用外部服務轉錄（R143、M§116），在伺服器自己轉是 null。
-/// Records：雲端紀錄的模組打開了（R144、M§117.1）</summary>
+/// Records：雲端紀錄的模組打開了（R144、M§117.1）；SharedFolders：共用資料夾（雲端紀錄和模組 archive 都打開，R151、M§126.1）</summary>
 public sealed record EnterpriseInfo(string Name, string Version, int ApiVersion, int MinAppApi, int? MaxAudioSeconds, string Engine, bool Llm, bool? Mcp = null,
     EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? TranscriptionEnabled = null,
     CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
-    bool Records = false);
+    bool Records = false, bool SharedFolders = false);
 
 /// <summary>登入的帳號（不含密鑰），存在 settings.json</summary>
 /// <summary>登入的帳號（不含密鑰）；ServerVersion 是伺服器的版本（回報問題用，R52.3），4.2 以前存的帳號沒有</summary>
 /// Mcp 是公司關掉本地 MCP 時的 false（R69.6）；Sharing 是公司開了分享會議（R125），沒開是 null；Cloud 是登入了拾音雲端（R136.1）；
-/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null
+/// Transcription 是公司關掉伺服器轉錄時的 false（R50.9），有提供是 null；SharedFolders 是公司打開了共用資料夾（R151）
 public sealed record EnterpriseAccount(string Email, string Name, string ServerName, string Engine, bool Llm, string? ServerVersion = null, bool? Mcp = null,
     EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? Transcription = null,
     CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
-    bool Records = false)
+    bool Records = false, bool SharedFolders = false)
 {
     /// <summary>頁面、選項上的公司名稱：品牌打開時是公司設定的名稱（R142.1）</summary>
     public string CompanyName => Branding?.Name ?? ServerName;
@@ -173,7 +173,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                     o["llm"]?.GetValue<bool>() ?? false, o["serverVersion"]?.GetValue<string>(), OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]),
                     OptionalBool(o["cloud"]) == true, OptionalBool(o["transcription"]) == false ? false : null,
                     CompanyPolicy.ParseBranding(o["branding"]), CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
-                    CompanyPolicy.ParseExternal(o["transcriptionExternal"]), OptionalBool(o["records"]) == true);
+                    CompanyPolicy.ParseExternal(o["transcriptionExternal"]), OptionalBool(o["records"]) == true, OptionalBool(o["sharedFolders"]) == true);
             }
             catch (JsonException) { return null; }
         }
@@ -332,7 +332,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                         OptionalBool(o["mcp"]), EnterpriseShares.ParseSharing(o["sharing"]), OptionalBool(o["cloud"]) == true,
                         OptionalBool(o["transcription"]?["enabled"]), CompanyPolicy.ParseBranding(o["branding"]),
                         CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
-                        CompanyPolicy.ParseExternal(o["transcription"]?["external"]), OptionalBool(o["records"]?["enabled"]) == true);
+                        CompanyPolicy.ParseExternal(o["transcription"]?["external"]), OptionalBool(o["records"]?["enabled"]) == true,
+                        OptionalBool(o["sharedFolders"]?["enabled"]) == true);
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
@@ -457,7 +458,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (current.ServerName != info.Name || current.Engine != info.Engine || current.Llm != info.Llm || current.ServerVersion != info.Version
             || current.Mcp != info.Mcp || current.Sharing != info.Sharing || current.Cloud != info.Cloud || current.Transcription != transcription
             || current.Branding != info.Branding || current.Retention != info.Retention || current.Watermark != info.Watermark || current.External != info.External
-            || current.Records != info.Records)
+            || current.Records != info.Records || current.SharedFolders != info.SharedFolders)
         {
             SaveAccount(current.Email, current.Name, info);
             // logo 換了：下載新的（M§114.2）
@@ -513,6 +514,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         if (info.External is { } external) account["transcriptionExternal"] = CompanyPolicy.Save(external);
         // 雲端紀錄（R144）：模組打開了才記
         if (info.Records) account["records"] = true;
+        // 共用資料夾（R151）：公司打開了才記
+        if (info.SharedFolders) account["sharedFolders"] = true;
         // 分享會議（R125）：公司開了才記（同 Mac 的 Account.sharing）；連結的權限、只能看（R137）照伺服器給的原樣記
         if (info.Sharing is { Enabled: true } sharing)
         {
@@ -874,7 +877,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             var quota = CloudQuota.Parse(error);
             return new EnterpriseException(EnterpriseFailure.QuotaExceeded, quota.Text, kind) { Quota = quota };
         }
-        if (status == 403 && kind is "workspace_forbidden" or "password_required" or "wrong_password" or "view_only")
+        // 不是登入失效的 403（D221）：照種類處理。共用資料夾（M§126.1）：不是成員、不是建立的人
+        if (status == 403 && kind is "workspace_forbidden" or "password_required" or "wrong_password" or "view_only" or "not_member" or "not_owner")
             return new EnterpriseException(EnterpriseFailure.Server, message, kind);
         if (status == 403 || kind == "forbidden") return new EnterpriseException(EnterpriseFailure.Forbidden, message, kind);
         return new EnterpriseException(EnterpriseFailure.Server, message, kind);

@@ -64,6 +64,8 @@ public sealed partial class MainWindow : Window
     readonly List<Action> restyle = [];
     readonly TextBlock filterText = Ui.Text("", 13, maxLines: 2);
     readonly StackPanel filterEmpty;
+    /// <summary>看著共用資料夾時列表最上面一行（R151.3）：「還有 N 場是同事放的・在網頁上看」</summary>
+    readonly Border sharedOthersBar = new() { Margin = new Thickness(16, 2, 12, 4), Visibility = Visibility.Collapsed };
     readonly StackPanel folders = new() { Spacing = 2, Margin = new Thickness(0, 0, 0, 2) };
     /// <summary>垃圾桶裡列表上方的一行：說明和「清空垃圾桶…」（R88.3）。放在列表外面：停用的 ListViewItem 裡的按鈕按不了</summary>
     readonly Grid trashHeader;
@@ -100,6 +102,8 @@ public sealed partial class MainWindow : Window
         detailView = new DetailView(host, this);
         // 雲端紀錄（M§117.3）：正在看的那場的編輯器開著時，別台的版本先不套用（同步的那條執行緒來問，只讀兩個欄位）
         host.Cloud.Editing = id => State.Selection == id && detailView.Editing;
+        // 移進共用資料夾、同事還看不到時（M§126.2）：說明＋照樣移過去／打開雲端紀錄
+        host.Controller.SharedMovePrompt = (ids, folder) => _ = SharedFolderDialog.MovePrompt(this, ids, folder);
         // 本機只留最近的錄音（M§127）：編輯畫面開著、正在播的那場不移走
         host.Controller.AudioInUse = id => EditingMeeting == id || (State.Selection == id && host.Player.IsPlaying);
         personPage = new PersonPage(host, this);
@@ -264,6 +268,7 @@ public sealed partial class MainWindow : Window
         Place(sidebar, search, 1);
         folders.Children.Add(scopes);
         folders.Children.Add(sectionHeader);
+        folders.Children.Add(sharedOthersBar);
         folders.Children.Add(filterBar);
         folders.Children.Add(filterEmpty);
         Place(sidebar, folders, 2);

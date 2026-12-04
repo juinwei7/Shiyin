@@ -18,7 +18,8 @@ public sealed partial class AppController
             var ids = Db.MeetingsMatching(rule);
             if (ids.Count == 0) return;
             Db.SetFolder(ids, rule.FolderId);
-            Notice?.Invoke(L.F("已把 %lld 場會議放進「%@」", ids.Count, Db.FolderName(rule.FolderId)));
+            // 共用資料夾、同事還看不到時提示一下（自動放的不跳彈窗，M§126.2）
+            Notice?.Invoke(L.F("已把 %lld 場會議放進「%@」", ids.Count, Db.FolderName(rule.FolderId)) + SharedFolderHint(ids, rule.FolderId));
         });
     }
 
@@ -59,6 +60,7 @@ public sealed partial class AppController
     {
         Changed?.Invoke(null);
         var title = Db.Meeting(meetingId)?.DisplayTitle ?? "";
-        if (folderId is not null) Notice?.Invoke(L.F("「%@」已放進「%@」", title, Db.FolderName(folderId)));
+        // 共用資料夾、同事還看不到時提示一下（自動放的不跳彈窗，M§126.2）
+        if (folderId is not null) Notice?.Invoke(L.F("「%@」已放進「%@」", title, Db.FolderName(folderId)) + SharedFolderHint([meetingId], folderId));
     }
 }

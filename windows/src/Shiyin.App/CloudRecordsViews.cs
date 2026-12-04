@@ -111,8 +111,11 @@ public static class CloudRecordsUi
         column.Children.Add(Ui.Text(Explanation(server), 12, color: Ui.Secondary));
     }
 
-    /// <summary>第一次打開（R144.1）：說明存什麼、存在哪裡、誰看得到；這台現有的會議要不要也存上去</summary>
-    static async Task Enable(Window window, AppHost host)
+    /// <summary>
+    /// 第一次打開（R144.1）：說明存什麼、存在哪裡、誰看得到；這台現有的會議要不要也存上去。回傳打開了沒
+    ///（共用資料夾接著回到共用的視窗、把移進去的幾場存上去，M§126.2）
+    /// </summary>
+    public static async Task<bool> Enable(Window window, AppHost host)
     {
         var cloud = host.Cloud;
         var existing = cloud.UnassignedSummary();
@@ -137,6 +140,7 @@ public static class CloudRecordsUi
         await sheet.Show();
         if (all is { } choice) cloud.Enable(choice);
         else cloud.RefreshCounts();   // 取消：開關回到關著（設定頁跟著重畫）
+        return all is not null;
     }
 
     /// <summary>

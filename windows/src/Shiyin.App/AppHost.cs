@@ -378,6 +378,12 @@ public sealed class AppHost
         Enterprise.Changed += () => Cloud.AccountChanged();
         // 有人分享了會議、分享者更新過（R125.5）
         Controller.SharedMeetingArrived += item => Post(() => Notifier.SharedMeeting(item));
+        // 共用資料夾被移除、停止共用（R151、M§126.2）：app 裡的提示和系統通知各一次
+        Cloud.SharedFolderStopped += name => Post(() =>
+        {
+            Notifier.Notice(L.F("「%@」已經停止共用，你放的會議留在這台電腦的同名資料夾", name));
+            Notifier.SharedFolderStopped(name);
+        });
         // 伺服器的公告（R146.5、M§123.2）：登入、登出、換伺服器時馬上拿，原本那台的拿掉；新的跳 toast
         Enterprise.Changed += () => Announcements.AccountChanged();
         Announcements.Arrived += item => Post(() => Notifier.Announcement(item));
