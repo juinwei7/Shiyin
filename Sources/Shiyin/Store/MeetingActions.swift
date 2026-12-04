@@ -216,6 +216,8 @@ extension AppModel {
         guard let id = selection, let job = detail?.latestJob, job.status == .failed || job.status == .cancelled else { return }
         // 整理工具還沒準備好時重試也一樣會失敗（R46.2）：說原因
         if job.kind.usesSummarizer, let problem = AppSettings.summarizerProblem { errorMessage = problem.message; return }
+        // 要用到錄音的工作、錄音只在雲端（R152）：先下載
+        if [.transcribe, .compress, .rediarize].contains(job.kind), let problem = cloudAudioProblem([id]) { noticeMessage = problem; return }
         perform { try db.enqueue(id, kind: job.kind, payload: job.payload) }
         runner.wake()
     }
@@ -223,6 +225,7 @@ extension AppModel {
     /// 比拾音雲端方案的單場上限長而轉錄失敗的會議（R136.7）：重新排，這一次在這台電腦轉（同等伺服器時的「改在這台電腦轉錄」，只在記憶體）
     func retryLocally() {
         guard let id = selection, let job = detail?.latestJob, job.kind == .transcribe, job.status == .failed else { return }
+        if let problem = cloudAudioProblem([id]) { noticeMessage = problem; return }
         perform {
             let queued = try db.enqueue(id, kind: .transcribe, payload: job.payload)
             if let jobId = queued.id { runner.localJobs.insert(jobId) }

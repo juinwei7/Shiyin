@@ -31216,6 +31216,23 @@
         }
       }
     },
+    "這場的錄音在雲端，下載回來才能一起分享錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场的录音在云端，下载回来才能一起分享录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting's recording is in the cloud. Download it to include the audio when sharing."
+          }
+        }
+      }
+    },
     "這場的錄音在雲端，下載回來才能匯出錄音": {
       "extractionState": "manual",
       "localizations": {

@@ -164,6 +164,13 @@ struct ShareSheet: View {
             Text("要帶的內容").font(.callout).foregroundStyle(.secondary)
             Text("會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。").font(.caption).foregroundStyle(.tertiary)
             Toggle(audioLabel, isOn: $contents.audio).toggleStyle(.checkbox).disabled(meeting?.hasAudio != true)
+            // 錄音只在雲端（R152.3）：「錄音」是灰的，寫原因、可以先下載
+            if let meeting, !meeting.hasAudio, let id = meeting.id, model.detail?.meeting.id == id, model.detail?.audioInCloud == true {
+                HStack(spacing: 8) {
+                    Text("這場的錄音在雲端，下載回來才能一起分享錄音").font(.caption).foregroundStyle(.secondary)
+                    Button("下載") { model.downloadCloudAudio([id]) }.controlSize(.small)
+                }
+            }
             Toggle("我的筆記", isOn: $contents.userNotes).toggleStyle(.checkbox)
             Toggle("參考文件和會議中的畫面", isOn: $contents.documents).toggleStyle(.checkbox)
         }

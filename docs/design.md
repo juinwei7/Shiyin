@@ -4688,7 +4688,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - 誰會被移走（`LocalAudio.offloadable`，啟動後 30 秒、之後每 6 小時，同資料保留的計時）：會議有一個雲端的 link（`cloud_links`，雲端紀錄或 iCloud），`dirty = 0`、`audio_sha` 有值、`audio_local` 等於這台錄音檔的簽章（大小:修改時間，就是傳上去或從雲端下載的那一份）；`meeting_date` 加天數 ≤ 現在、`audio_used_at`（沒有用 `created_at`）加天數 ≤ 現在；沒有排隊或執行中的工作、不在錄音、編輯會議的畫面沒開著。編輯前的錄音（`audio/edits/`）不動。
 - 移走：刪錄音檔，`setCloudAudioOffloaded`：`audio_file = ''`、那個 link 的 `audio_local = 'offloaded'`，同一個交易裡把 trigger 標的 `dirty` 設回原本的值（同 `setCloudAudioFile`：這是雲端已經有的那份，不用再傳）。
 - 會議頁：`audio_local` 是 `offloaded` 時，播放條的位置寫「錄音在雲端」＋「下載」（`CloudAudioOffloaded`）。按了把這場的 link 改回 `pending`（`requestCloudAudio`）、叫那一邊同步一輪：沿用背景下載（打開的那場排第一）和「正在從雲端下載錄音…」，下載好就換成播放條。
-- 要用到錄音的動作（`editProblem`、`retranscribe`、`rediarizeProblem`、匯出視窗的錄音、分享視窗的「錄音」）：錄音被移走時不做，`requestCloudAudio` 後說明「錄音在雲端，正在下載，好了再試一次」。編輯會議一定要擋：沒有錄音時 `AudioEdit.compose` 回 nil，編輯後的會議沒有錄音、雲端卻沿用舊的完整錄音（§117.3 的 `.keep`）。
+- 要用到錄音的動作（`requestEditMeeting`、編輯畫面選要合併的那場（選了就擋，不等套用）、`retranscribe`、`rediarizeProblem`、轉錄失敗的「重試」、匯出視窗的錄音、分享視窗的「錄音」）：錄音被移走時不做，`requestCloudAudio` 後說明「錄音在雲端，正在下載，好了再試一次」。編輯會議一定要擋：沒有錄音時 `AudioEdit.compose` 回 nil，編輯後的會議沒有錄音、雲端卻沿用舊的完整錄音（§117.3 的 `.keep`）。
 - 會刪掉雲端那份的動作（R152.6）：`exclude`（不再同步這場）遇到 `offloaded` → 改成先 `requestCloudAudio`、說明，不排刪除；「刪除雲端上的紀錄…」有 `offloaded` 時確認視窗上方列出場數和「先下載這些錄音」（全部改回 `pending`），說明加「其他電腦只留在雲端的錄音也會一起刪除」。
 - `audio_used_at`：下載完（`setCloudAudioFile`）設成現在；播放開始時也設（`Player` 開始播、每場一天最多寫一次）。不在 trigger 的欄位裡，不會標成要上傳。
 - 離線：下載失敗時那一列寫「要連上網路才能下載錄音」，按鈕變「再試一次」。
