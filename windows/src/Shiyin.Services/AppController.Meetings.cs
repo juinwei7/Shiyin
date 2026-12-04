@@ -177,7 +177,8 @@ public sealed partial class AppController
         if (!ReadyForAction(id)) return;
         if (Db.Meeting(id) is not { } meeting || !Paths.HasAudio(meeting))
         {
-            Notice?.Invoke(L.T("這場會議沒有錄音，沒辦法重新轉錄"));
+            // 錄音只在雲端（本機只留最近的錄音，R152.3）：先開始下載、說明
+            Notice?.Invoke(CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新轉錄"));
             return;
         }
         Perform(id, () => Db.Enqueue(id, JobKind.Transcribe));
@@ -199,7 +200,7 @@ public sealed partial class AppController
     string? RediarizeProblem(long id)
     {
         if (MeetingDetail.Load(Db, id) is not { } detail) return null;
-        if (!Paths.HasAudio(detail.Meeting)) return L.T("這場會議沒有錄音，沒辦法重新辨識說話者");
+        if (!Paths.HasAudio(detail.Meeting)) return CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新辨識說話者");
         if (!detail.Segments.Any(s => s.Kind == "final")) return L.T("還沒有正式逐字稿，轉錄完成後再試一次");
         if (detail.Segments.Any(s => s.Channel is not null)) return L.T("這場會議是分聲道轉錄的，請用「重新轉錄」");
         if (Db.HasActiveJob(id, JobKind.Rediarize)) return L.T("已經在重新辨識說話者了");

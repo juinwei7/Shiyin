@@ -100,6 +100,8 @@ public sealed partial class MainWindow : Window
         detailView = new DetailView(host, this);
         // 雲端紀錄（M§117.3）：正在看的那場的編輯器開著時，別台的版本先不套用（同步的那條執行緒來問，只讀兩個欄位）
         host.Cloud.Editing = id => State.Selection == id && detailView.Editing;
+        // 本機只留最近的錄音（M§127）：編輯畫面開著、正在播的那場不移走
+        host.Controller.AudioInUse = id => EditingMeeting == id || (State.Selection == id && host.Player.IsPlaying);
         personPage = new PersonPage(host, this);
         glossaryPage = new GlossaryPage(host, this);
         emptyTrash = Ui.Button(L.T("清空垃圾桶…"), () => _ = ConfirmEmptyTrash());

@@ -214,6 +214,9 @@ public sealed class CloudRecords
     /// <summary>這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有</summary>
     public AppDatabase.CloudMeeting? Status(long id) => Enabled && statuses.TryGetValue(id, out var cloud) ? cloud : null;
 
+    /// <summary>錄音只在雲端的會議（本機只留最近的錄音，R152）：畫面用，讀記憶體裡的狀態</summary>
+    public List<long> OffloadedIds => Enabled ? statuses.Values.Where(m => m.AudioOffloaded).Select(m => m.Id).ToList() : [];
+
     // MARK: 一場會議
 
     /// <summary>「⋯」的「存到雲端」</summary>
@@ -230,6 +233,12 @@ public sealed class CloudRecords
     public async Task Exclude(long id)
     {
         if (Account is not { } account || Db.CloudMeetingOf(id, account) is not { } cloud) return;
+        // 錄音只在雲端（R152.6）：雲端那份刪了錄音就沒了，先下載回來
+        if (controller.CloudAudioProblem([id]) is { } problem)
+        {
+            controller.Announce(problem == LocalAudio.NeedsSignIn ? problem : L.T("這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」"));
+            return;
+        }
         if (cloud is { CloudId: { } cloudId, Revision: { } revision })
         {
             var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={revision}", expireOnForbidden: false);
@@ -246,6 +255,7 @@ public sealed class CloudRecords
     {
         if (Account is null || !Enabled) return;
         await one.WaitAsync();
+        var before = Current;
         try
         {
             // 排隊的時候登出、關掉了
@@ -264,6 +274,9 @@ public sealed class CloudRecords
         {
             one.Release();
             RefreshCounts();
+            // 沒同步成功、又好了：RefreshCounts 只看開關、場數、每場的狀態，階段變了另外通知
+            // （側欄的「沒有同步成功」、會議頁的「要連上網路才能下載錄音」，M§127）
+            if (Current != before) StateChanged?.Invoke();
         }
     }
 
@@ -737,6 +750,8 @@ public sealed class CloudRecords
             var target = Path.Combine(controller.Paths.Audio, $"{id}.m4a");
             Db.MarkCloudSynced(id, account, cloudId, revision, sha, Signature(target));
             Db.SetCloudVersion(id, version, editedAt);
+            // 下載回來也算用到這場的錄音：本機只留最近的錄音從這時候算，剛下載的不會馬上又被移走（同 Mac 的 setCloudAudioFile，M§127）
+            Db.TouchAudio(id, always: true);
         }
     }
 
@@ -792,7 +807,7 @@ public sealed class CloudRecords
                 return (JsonNode)new JsonObject
                 {
                     ["id"] = m.Id, ["title"] = meeting?.DisplayTitle ?? "", ["cloudId"] = m.CloudId ?? "", ["revision"] = m.Revision ?? -1, ["dirty"] = m.Dirty,
-                    ["conflict"] = m.Conflict, ["audioSha"] = m.AudioSha ?? "", ["audioLocal"] = m.AudioLocal ?? "",
+                    ["conflict"] = m.Conflict, ["audioSha"] = m.AudioSha ?? "", ["audioLocal"] = m.AudioLocal ?? "", ["audioUsedAt"] = Db.AudioUsedAt(m.Id) ?? "",
                     ["hasAudio"] = meeting is not null && controller.Paths.HasAudio(meeting), ["trashed"] = meeting?.DeletedAt is not null,
                     ["folder"] = (meeting?.FolderId is { } folder) ? Db.FolderName(folder) : "",
                 };

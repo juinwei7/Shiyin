@@ -42,5 +42,31 @@ public static partial class ControlPipe
         }
         return Ok;
     }
+
+    /// <summary>
+    /// 本機只留最近的錄音（R152、M§127），名稱同 Mac：localaudio &lt;天數&gt;（0 是關；寫進這次 SHIYIN_HOME 的 settings.json，測試一律用暫存的）、
+    /// offloadnow [往後幾天]（馬上跑一輪，可以假裝是幾天後；回移走了哪幾場）、requestaudio &lt;會議 id&gt;（等於按會議頁的「下載」）。
+    /// 每場的 audioLocal、audioUsedAt 看 cloud state
+    /// </summary>
+    static JsonNode? LocalAudioCommand(AppHost host, string[] args)
+    {
+        switch (args.FirstOrDefault())
+        {
+            case "localaudio" when args.Length > 1 && int.TryParse(args[1], out var days):
+                host.Settings.Set(AppSettings.LocalAudioDaysKey, Math.Max(0, days));
+                return Ok;
+            case "offloadnow":
+                var ahead = args.Length > 1 && double.TryParse(args[1], System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 0;
+                return Later(async () =>
+                {
+                    var removed = await host.Controller.OffloadLocalAudio(DateTimeOffset.Now.AddDays(ahead));
+                    return new JsonObject { ["ok"] = true, ["removed"] = new JsonArray(removed.Select(id => (JsonNode)id).ToArray()) };
+                });
+            case "requestaudio" when args.Length > 1 && long.TryParse(args[1], out var id):
+                host.Controller.DownloadCloudAudio([id]);
+                return Ok;
+            default: return null;
+        }
+    }
 }
 #endif

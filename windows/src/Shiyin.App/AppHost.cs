@@ -391,7 +391,12 @@ public sealed class AppHost
             await Task.Delay(TimeSpan.FromSeconds(10));
             while (true)
             {
-                Post(() => ApplyDeviceRetention());
+                Post(() =>
+                {
+                    ApplyDeviceRetention();
+                    // 本機只留最近的錄音（R152、M§127）：同一個計時
+                    _ = Controller.OffloadLocalAudio();
+                });
                 await Task.Delay(TimeSpan.FromHours(6));
             }
         });

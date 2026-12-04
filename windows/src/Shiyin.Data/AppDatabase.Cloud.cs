@@ -21,9 +21,12 @@ public sealed partial class AppDatabase
     {
         public bool Synced => Revision is not null;
         public bool AudioPending => AudioLocal == CloudAudioPending;
+        /// <summary>這台不留錄音、要聽再下載（R152、M§127）</summary>
+        public bool AudioOffloaded => AudioLocal == CloudAudioOffloaded;
     }
 
     public const string CloudAudioPending = "pending";
+    public const string CloudAudioOffloaded = "offloaded";
 
     const string LinkColumns = "meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local";
 
@@ -155,7 +158,8 @@ public sealed partial class AppDatabase
         var editedAt = db.Scalar("SELECT cloud_edited_at FROM meetings WHERE id = ?", id) as string;
         var before = db.Query("SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?", id, account, sha)
             .Select(r => (r.Str("account"), r.Int("dirty"))).ToList();
-        db.Execute("UPDATE meetings SET audio_file = ? WHERE id = ?", file, id);
+        // 下載回來也算用到這場的錄音（本機只留最近的錄音從這時候算，M§127）
+        db.Execute("UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", file, Clock.Now(), id);
         db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
         db.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", editedAt, id);
         foreach (var (other, dirty) in before)
@@ -200,6 +204,76 @@ public sealed partial class AppDatabase
         SELECT m.id FROM cloud_links l JOIN meetings m ON m.id = l.meeting_id
         WHERE l.account = ? AND l.excluded = 0 AND l.audio_local = ? ORDER BY m.meeting_date DESC
         """, account, CloudAudioPending).Select(r => r.Long("id")).ToList());
+
+    // MARK: 本機只留最近的錄音（R152、M§127，同 Mac 的 AppDatabase+Cloud）
+
+    static string Stamp(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// 可以移走錄音的會議：同步中的每個帳號都已經有這台的這份錄音（沒有要上傳的、雲端有錄音、記的簽章都一樣），
+    /// 會議日期（這台的日期）和最後一次用到錄音都早於 cutoff。回傳會議和記的簽章；呼叫的人再比對檔案的簽章
+    /// </summary>
+    public List<(Meeting Meeting, string Signature)> OffloadCandidates(DateTimeOffset cutoff)
+    {
+        var date = DateText.String(DateOnly.FromDateTime(cutoff.LocalDateTime));
+        return Read(db => db.Query("""
+            SELECT m.*, MIN(l.audio_local) AS link_signature FROM meetings m
+            JOIN cloud_links l ON l.meeting_id = m.id AND l.excluded = 0
+            WHERE m.audio_file <> '' AND m.cloud_excluded = 0 AND m.meeting_date < ? AND COALESCE(m.audio_used_at, m.created_at) < ?
+            GROUP BY m.id
+            HAVING SUM(l.dirty <> 0) = 0 AND SUM(l.audio_sha IS NULL) = 0 AND SUM(l.audio_local IS NULL) = 0
+               AND MIN(l.audio_local) = MAX(l.audio_local) AND MIN(l.audio_local) NOT IN (?, ?)
+            """, date, Stamp(cutoff), CloudAudioPending, CloudAudioOffloaded).Select(r => (ToMeeting(r), r.Str("link_signature"))).ToList());
+    }
+
+    /// <summary>
+    /// 移走這場的錄音（錄音檔由呼叫的人在這之後刪）。audio_file 清空會被 trigger 標成要上傳、換內容版本：
+    /// 這是雲端已經有的那份，不用再傳，同 SetCloudAudioFile 還原。這之間又改了、簽章不對就不動，回傳 false
+    /// </summary>
+    public bool SetCloudAudioOffloaded(long id, string signature) => Write(db =>
+    {
+        var links = db.Query("SELECT dirty, audio_sha, audio_local FROM cloud_links WHERE meeting_id = ? AND excluded = 0", id);
+        if (links.Count == 0 || !links.All(l => l.Int("dirty") == 0 && l.StrOrNull("audio_sha") is not null && l.StrOrNull("audio_local") == signature)) return false;
+        var version = db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string;
+        var editedAt = db.Scalar("SELECT cloud_edited_at FROM meetings WHERE id = ?", id) as string;
+        db.Execute("UPDATE meetings SET audio_file = '' WHERE id = ?", id);
+        db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
+        db.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", editedAt, id);
+        db.Execute("UPDATE cloud_links SET dirty = 0, audio_local = ? WHERE meeting_id = ? AND excluded = 0", CloudAudioOffloaded, id);
+        return true;
+    });
+
+    /// <summary>這場的錄音只在雲端（移走了，或等著下載）</summary>
+    public bool AudioInCloud(long id) => Read(db =>
+        (long)db.Scalar("SELECT EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = ? AND excluded = 0 AND audio_local IN (?, ?))",
+            id, CloudAudioOffloaded, CloudAudioPending)! != 0);
+
+    /// <summary>錄音只在雲端的會議（id、長度、聲道）：省了多少空間、刪除雲端上的紀錄前列出來；account 是 null 時不分帳號</summary>
+    public List<(long Id, int Seconds, string Channels)> OffloadedMeetings(string? account = null) => Read(db => db.Query("""
+        SELECT m.id, COALESCE(m.duration_seconds, 0) AS seconds, m.channels FROM meetings m
+        WHERE EXISTS (SELECT 1 FROM cloud_links l WHERE l.meeting_id = m.id AND l.excluded = 0 AND l.audio_local = ?
+                      AND (? IS NULL OR l.account = ?))
+        """, CloudAudioOffloaded, account, account).Select(r => (r.Long("id"), r.Int("seconds"), r.Str("channels"))).ToList());
+
+    /// <summary>要聽了：移走的錄音改成等著下載（背景下載會照「打開的那場先」拉回來）；回傳有沒有要下載的</summary>
+    public bool RequestCloudAudio(IReadOnlyCollection<long> ids)
+    {
+        if (ids.Count == 0) return false;
+        return Write(db => db.Execute(
+            $"UPDATE cloud_links SET audio_local = ? WHERE audio_local = ? AND meeting_id IN ({string.Join(",", ids.Select(_ => "?"))})",  // l10n-skip
+            [CloudAudioPending, CloudAudioOffloaded, .. ids.Cast<object?>()]) > 0);
+    }
+
+    /// <summary>這台最後一次用到這場錄音的時間（沒有是 null；DEBUG 的 cloud state、測試）</summary>
+    public string? AudioUsedAt(long id) => Read(db => db.Scalar("SELECT audio_used_at FROM meetings WHERE id = ?", id) as string);
+
+    /// <summary>這台用到這場的錄音（播放、下載回來）：本機只留最近的錄音從這時候算；一天最多寫一次（always：下載完一定寫）</summary>
+    public void TouchAudio(long id, DateTimeOffset? now = null, bool always = false)
+    {
+        var at = now ?? Clock.Source();
+        Write(db => db.Execute("UPDATE meetings SET audio_used_at = ? WHERE id = ? AND (? OR audio_used_at IS NULL OR audio_used_at < ?)",
+            Stamp(at), id, always, Stamp(at.AddDays(-1))));
+    }
 
     /// <summary>這台永久刪掉的（trigger 記的），要通知雲端</summary>
     public List<(string CloudId, int BaseRevision)> CloudDeletes(string account) => Read(db =>

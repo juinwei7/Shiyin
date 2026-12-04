@@ -285,6 +285,8 @@ public static partial class Dialogs
         sheet.Form.Children.Add(Sheet.Pair(Sheet.Labeled(L.T("項目"), itemBox), Sheet.Labeled(L.T("格式"), formatBox)));
         sheet.Form.Children.Add(checks);
         sheet.Form.Children.Add(hint);
+        // 錄音只在雲端（本機只留最近的錄音，R152.3、M§127）：項目裡沒有「錄音」，寫原因、可以先下載
+        if (!hasAudio && host.Db.AudioInCloud(meetingId)) sheet.Form.Children.Add(CloudAudioRow(host, meetingId));
         sheet.Form.Children.Add(Sheet.Buttons(share, Sheet.Pill(L.T("取消"), click: sheet.Cancel), save));
         sheet.Submit = () => { action = 1; sheet.Close(); };
         sheet.Primary = save;
@@ -339,6 +341,23 @@ public static partial class Dialogs
     }
 
     static string ExportBusy(string running) => L.F("正在匯出 %@，完成或取消後再匯出。", running);
+
+    /// <summary>匯出視窗裡「這場的錄音在雲端」那一列：按「下載」開始下載（按了就停用）；這個帳號沒登入、雲端紀錄沒打開時只說明</summary>
+    static FrameworkElement CloudAudioRow(AppHost host, long meetingId)
+    {
+        if (host.Cloud.Status(meetingId) is null) return Ui.Text(LocalAudio.NeedsSignIn, 13, color: Ui.Secondary);
+        var text = Ui.Text(L.T("這場的錄音在雲端，下載回來才能匯出錄音"), 13, color: Ui.Secondary);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        Button? download = null;
+        download = Ui.Button(L.T("下載"), () =>
+        {
+            download!.IsEnabled = false;
+            host.Controller.DownloadCloudAudio([meetingId]);
+        });
+        download.VerticalAlignment = VerticalAlignment.Center;
+        // 文字放中間那欄：英文比較長，視窗寬度放不下時換行
+        return Ui.Bar(null, text, download);
+    }
 
     // MARK: 重新辨識說話者（M§23.4、R22）
 

@@ -26,6 +26,8 @@ public sealed class Player : IDisposable
     }
 
     public event Action? StateChanged;
+    /// <summary>開始播放時（本機只留最近的錄音從最後一次用到算，M§127）</summary>
+    public event Action? Played;
 
     /// <summary>從哪一條紀錄的時間點開始播的（M§101.2、R127.3）：那一條的時間點用強調色；其他地方跳轉、換錄音就清掉</summary>
     public string? Anchor { get; private set; }
@@ -97,13 +99,21 @@ public sealed class Player : IDisposable
         if (!IsLoaded) return;
         SetAnchor(anchor);
         Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Max(0, seconds)));
-        if (play) Do(player.Play);
+        if (!play) return;
+        Do(player.Play);
+        Played?.Invoke();
     }
 
     public void Toggle()
     {
         if (!IsLoaded) return;
-        if (IsPlaying) Do(player.Pause); else Do(player.Play);
+        if (IsPlaying)
+        {
+            Do(player.Pause);
+            return;
+        }
+        Do(player.Play);
+        Played?.Invoke();
     }
 
     public void Dispose()
