@@ -348,7 +348,10 @@ public sealed class SharedFolderDialog
 
     void Remove(string email) => Run(() => host.Controller.RemoveSharedFolderMember(folderId, email));
 
-    /// <summary>送到伺服器：不在員工名單的信箱留在輸入框、寫出伺服器的訊息；其他錯誤寫出伺服器的訊息（not_owner 這類不會登出）</summary>
+    /// <summary>
+    /// 送到伺服器：不在員工名單的信箱放回輸入框、寫出伺服器的訊息（伺服器整筆退回，其他人留成一顆，改好再按一次）；
+    /// 其他錯誤寫出伺服器的訊息（not_owner 這類不會登出）
+    /// </summary>
     async void Run(Func<Task> work)
     {
         // async void：沒接到的例外會直接結束 app
@@ -358,7 +361,7 @@ public sealed class SharedFolderDialog
         try { await work(); }
         catch (SharedFolders.UnknownMembersException e)
         {
-            field.Keep(e.Emails);
+            field.Reject(e.Emails);
             problem = e.Message;
         }
         catch (Exception e) when (e is EnterpriseException or HttpRequestException or OperationCanceledException) { problem = e.Message; }
@@ -512,10 +515,12 @@ public sealed class ColleagueEmailsField
         if (name is { Length: > 0 }) names[trimmed] = name;
     }
 
-    /// <summary>不在員工名單的信箱（unknown_member）：只留那幾個在名單上，讓使用者改</summary>
-    public void Keep(IReadOnlyList<string> unknown)
+    /// <summary>不在員工名單的信箱（unknown_member，伺服器整筆退回）：放回輸入框讓使用者改，其他人留成一顆（同 Mac）</summary>
+    public void Reject(IReadOnlyList<string> unknown)
     {
-        Emails.RemoveAll(e => !unknown.Any(u => string.Equals(u, e, StringComparison.OrdinalIgnoreCase)));
+        var rejected = Emails.Where(e => unknown.Any(u => string.Equals(u, e, StringComparison.OrdinalIgnoreCase))).ToList();
+        Emails.RemoveAll(rejected.Contains);
+        Box.Text = string.Join(" ", rejected.Append(Box.Text.Trim()).Where(t => t.Length > 0));
         RebuildChips();
         Changed?.Invoke();
     }
