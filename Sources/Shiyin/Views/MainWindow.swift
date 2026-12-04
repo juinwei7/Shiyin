@@ -215,18 +215,8 @@ struct MainView: View {
         .sheet(item: Binding(get: { model.editingFolderRule.map(EditingFolder.init) }, set: { model.editingFolderRule = $0?.id })) {
             FolderRuleSheet(folderId: $0.id)
         }
-        // 共用資料夾（R151、design §126.2）：共用的視窗、移進共用資料夾的說明、打開雲端紀錄（接著回到共用、存這幾場）
-        .sheet(item: Binding(get: { model.sharingFolder }, set: { model.sharingFolder = $0 })) { SharedFolderSheet(folderId: $0.id) }
-        .sheet(item: Binding(get: { model.sharedMovePrompt }, set: { model.sharedMovePrompt = $0 })) { SharedFolderMoveSheet(prompt: $0) }
-        .sheet(item: Binding(get: { model.cloudEnablePrompt }, set: { model.cloudEnablePrompt = $0 })) { prompt in
-            CloudEnableSheet(cloud: .server, onEnabled: {
-                // 這個彈窗關掉之後才能開下一個
-                Task {
-                    try? await Task.sleep(for: .milliseconds(350))
-                    model.cloudEnabled(after: prompt)
-                }
-            })
-        }
+        // 共用資料夾（R151、design §126.2）：拆成自己的修飾器，這一串太長時 CI 的編譯器型別檢查會逾時
+        .modifier(SharedFolderSheets())
         // 有新版時詢問（R10.6）
         .alert(String(localized: "拾音 \(model.updater.prompt?.version ?? "") 可以更新了"), isPresented: Binding(
             get: { model.updater.prompt != nil }, set: { if !$0 { model.updater.prompt = nil } })) {
