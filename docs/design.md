@@ -4654,6 +4654,15 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 - `POST /api/v1/records/shared`：`{"id", "name", "members": ["信箱"…]}`（`id` 用本機資料夾的 `cloud_id`）；`PATCH /api/v1/records/shared/<id>`：`{"name"?, "add"?: [信箱], "remove"?: [信箱]}`（只有建立的人）；`DELETE /api/v1/records/shared/<id>`（停止共用，只有建立的人）；`POST /api/v1/records/shared/<id>/leave`（成員）。不在公司的員工名單、帳號停用的信箱回 400 `unknown_member`（列出是哪幾個）。
 - 放進去：上傳那一場時（§117.1 的 `PUT`）多一個明碼欄位 `sharedFolder`（資料夾的 uuid，不在加密的 `meta` 裡：伺服器要靠它決定誰讀得到）；不是成員回 403 `not_member`。移出資料夾、資料夾不是共用的就不帶（伺服器清掉）。
 - 網頁版：`<伺服器>/records/shared/<id>`（成員才看得到）：資料夾裡每個人的會議（列表多一欄「放的人」）、搜尋、會議頁（同 §117 的網頁版，只看不改）。
+- 伺服器實作時定下的細節（伺服器專案的 §21、SD43）：
+  - `POST` 新建回 201；同一個人重送同一個 `id` 是把名稱和成員換成這次的，回 200；`id` 是別人的資料夾回 409 `exists`。
+  - 只有建立的人能做的事（改名、加人、移除、停止共用），成員做回 403 `not_owner`；不是成員一律 404（不透露有這個資料夾）；建立的人呼叫 `leave` 回 400。`PUT records` 帶不是自己加入的資料夾回 403 `not_member`。
+  - `unknown_member` 的錯誤物件多一個 `emails`（是哪幾個信箱）。
+  - `members` 不含建立的人、不列停用的帳號；`meetings` 的場數不算垃圾桶裡的。
+  - 管理者可以改建立的人：`role` 會變（新的人變 `owner`、原本的人變 `member`），app 每一輪照 `GET shared` 的 `role` 改 `folders.shared`（1、2 互換）。
+  - 管理者把停用的人的會議交給別人時，那些會議變成新的人的雲端紀錄、留在原本的資料夾（新的人不是成員就一起加進去）。
+  - 授權到期：建立、改名、加人回 402；停止共用、離開、只移除人照常。
+- 403 的 `not_member`、`not_owner` 不是登入失效（同 D221 的例外，`EnterpriseServer.failure` 照種類處理），寫出伺服器的訊息，不登出。
 
 ### 126.2 app
 
