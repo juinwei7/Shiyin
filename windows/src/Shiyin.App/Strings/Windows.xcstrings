@@ -613,6 +613,23 @@
         }
       }
     },
+    "「%@」已經停止共用，你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is no longer shared. Your meetings stay in the folder of the same name on this PC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”已经停止共用，你放的会议留在这台电脑的同名文件夹"
+          }
+        }
+      }
+    },
     "「%@」裡讀不到文字。這台電腦沒有%@的文字辨識：到「設定 → 時間與語言 → 語言與地區」加入%@再試。": {
       "extractionState": "manual",
       "localizations": {
@@ -1170,6 +1187,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "企业服务器识别说话者"
+          }
+        }
+      }
+    },
+    "你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your meetings stay in the folder of the same name on this PC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你放的会议留在这台电脑的同名文件夹"
+          }
+        }
+      }
+    },
+    "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll no longer see your colleagues' meetings. Your meetings stay in the folder of the same name on this PC, and colleagues won't see them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看不到同事放的会议了；你放的会议留在这台电脑的同名文件夹，同事看不到。"
+          }
+        }
+      }
+    },
+    "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。要再加入請 %@ 加你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You'll no longer see your colleagues' meetings. Your meetings stay in the folder of the same name on this PC, and colleagues won't see them. To rejoin, ask %@ to add you."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你看不到同事放的会议了；你放的会议留在这台电脑的同名文件夹，同事看不到。要再加入请 %@ 加你。"
           }
         }
       }
@@ -1735,6 +1803,40 @@
         }
       }
     },
+    "只移過去的話，這場只在這台電腦，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just move it, it stays on this PC only and colleagues won't see it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只移过去的话，这场只在这台电脑，同事看不到。"
+          }
+        }
+      }
+    },
+    "只移過去的話，這幾場只在這台電腦，同事看不到。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "If you just move them, they stay on this PC only and colleagues won't see them."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只移过去的话，这几场只在这台电脑，同事看不到。"
+          }
+        }
+      }
+    },
     "只能讀、不能改；垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦；關掉開關就讀不到了。": {
       "extractionState": "manual",
       "localizations": {
@@ -1990,6 +2092,23 @@
         }
       }
     },
+    "已離開「%@」，你放的會議留在這台電腦的同名資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Left “%@”. Your meetings stay in the folder of the same name on this PC"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已离开“%@”，你放的会议留在这台电脑的同名文件夹"
+          }
+        }
+      }
+    },
     "待辦可以加到 macOS 的「提醒事項」：在紀錄的「待辦」右邊按「加到提醒事項」，會加進「拾音」列表；期限是日期的會設成到期日，點提醒裡的連結就回到這場會議的那個時間點。加過的不會重複加，在提醒事項裡完成的，紀錄裡那一條會打勾。": {
       "extractionState": "manual",
       "localizations": {
@@ -2134,6 +2253,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "快速识别的模型还在下载"
+          }
+        }
+      }
+    },
+    "成員看不到這個資料夾了，大家自己的會議留在自己的拾音裡。資料夾和你的會議留在這台電腦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Members will no longer see this folder; everyone keeps their own meetings in their own Shiyin. The folder and your meetings stay on this PC."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "成员看不到这个文件夹了，大家自己的会议留在自己的拾音里。文件夹和你的会议留在这台电脑。"
           }
         }
       }
@@ -5495,6 +5631,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "双击可以修改"
+          }
+        }
+      }
+    },
+    "雲端上的 %lld 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this PC are kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端上的 %lld 场会议会删掉，其他装置不再同步、网页上也看不到。这台电脑的会议不会删。"
           }
         }
       }

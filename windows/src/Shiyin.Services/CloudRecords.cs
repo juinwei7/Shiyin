@@ -11,7 +11,7 @@ namespace Shiyin.Services;
 
 /// <summary>
 /// 雲端紀錄（R144、M§117，同 Mac 的 CloudRecords）：登入的帳號（公司的伺服器、拾音雲端）打開了雲端紀錄時，會議雙向同步。
-/// 一輪：通知雲端這台刪掉的 → 資料夾 → 拉別台的變更 → 推這台改過的 → 下載還沒有的錄音。同一時間只有一輪；
+/// 一輪：通知雲端這台刪掉的 → 共用資料夾（M§126.2）→ 資料夾 → 拉別台的變更 → 推這台改過的 → 下載還沒有的錄音。同一時間只有一輪；
 /// 打開拾音、打開開關、每 5 分鐘、這台改了東西後 30 秒跑。log 只寫場數、位元組、HTTP 狀態。在背景執行緒跑，畫面看 StateChanged
 /// </summary>
 public sealed class CloudRecords
@@ -44,6 +44,12 @@ public sealed class CloudRecords
     /// <summary>推的時候別台先存了、已經再拉過一次的（同一場只多跑一次，M§117.4）；這一輪有新的就再拉、再推</summary>
     readonly HashSet<long> retried = [];
     bool pushConflicts;
+    /// <summary>這一輪做完馬上再一輪（拿 GET shared 時剛好共用、停止了；推的時候 403 not_member，M§126.2）</summary>
+    volatile bool again;
+    /// <summary>這台共用、停止、離開、改了名稱就加一：同步拿 GET shared 的時候剛好改了，那次的清單可能是舊的，不套用</summary>
+    int sharedEdits;
+    /// <summary>共用資料夾（M§126.2）：上一次 GET shared 拿到的，雲端 id → 成員、場數、網頁版（整份換掉，共用的視窗、側欄讀它）</summary>
+    IReadOnlyDictionary<string, SharedFolders.Remote> sharedFolders = new Dictionary<string, SharedFolders.Remote>();
 
     public CloudRecords(AppController controller, EnterpriseServer server, IAudioCompressor compressor)
     {
@@ -70,6 +76,8 @@ public sealed class CloudRecords
     public Func<long?>? Selected { get; set; }
     /// <summary>這場的編輯器開著嗎（會議紀錄的編輯器、逐字稿改一段；主視窗回答）：開著時別台的版本先不套用（M§117.3）</summary>
     public Func<long, bool>? Editing { get; set; }
+    /// <summary>共用資料夾不再共用了（被移除、建立的人停止共用，M§126.2）：原本的名稱；App 通知一次（任何執行緒）</summary>
+    public event Action<string>? SharedFolderStopped;
 
     /// <summary>這個帳號的代號（「伺服器網址 信箱」）：可以用雲端紀錄才有</summary>
     public string? Account => server.SavedUrl is { } url && server.Account is { Records: true } account ? AccountKey(url, account.Email) : null;
@@ -277,6 +285,12 @@ public sealed class CloudRecords
             // 沒同步成功、又好了：RefreshCounts 只看開關、場數、每場的狀態，階段變了另外通知
             // （側欄的「沒有同步成功」、會議頁的「要連上網路才能下載錄音」，M§127）
             if (Current != before) StateChanged?.Invoke();
+            // 共用資料夾的清單可能是舊的、推的時候不是成員了：馬上再一輪（M§126.2）
+            if (again)
+            {
+                again = false;
+                _ = Task.Run(Sync);
+            }
         }
     }
 
@@ -294,6 +308,8 @@ public sealed class CloudRecords
         // 拾音雲端：方案有沒有空間、到期日跟著帳號資料（30 秒內不重拿）
         await server.RefreshCloudAccount();
         await PushDeletes(account);
+        // 共用資料夾在拉資料夾之前套用（M§126.2）：被移除、停止共用的先變回一般的，我加入的不會被當成別台刪掉的資料夾
+        await PullShared(account);
         await PullFolders(account);
         await Pull(account);
         await PushFolders(account);
@@ -320,6 +336,56 @@ public sealed class CloudRecords
             if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
             Db.RemoveCloudDelete(account, cloudId);
         }
+    }
+
+    // MARK: 共用資料夾（M§126.2）
+
+    /// <summary>上一次 GET shared 拿到的共用資料夾（雲端 id → 成員、場數、網頁版）</summary>
+    public IReadOnlyDictionary<string, SharedFolders.Remote> Shared => sharedFolders;
+
+    /// <summary>共用、改名、加人、移除之後伺服器回的那一筆（共用的視窗馬上看得到）；null 是停止共用、離開了</summary>
+    public void RememberShared(string cloudId, SharedFolders.Remote? remote)
+    {
+        lock (gate)
+        {
+            var copy = new Dictionary<string, SharedFolders.Remote>(sharedFolders);
+            if (remote is null) copy.Remove(cloudId); else copy[cloudId] = remote;
+            sharedFolders = copy;
+        }
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>這台要共用、停止、離開、改名了（前後各叫一次）：這中間拿到的 GET shared 不套用</summary>
+    public void SharedEdit() => Interlocked.Increment(ref sharedEdits);
+
+    /// <summary>公司的伺服器、帳號有共用資料夾時才拿（拾音雲端沒有）</summary>
+    bool SharesFolders => !server.IsCloud && server.Account is { SharedFolders: true };
+
+    async Task PullShared(string account)
+    {
+        if (!SharesFolders) return;
+        var edits = Volatile.Read(ref sharedEdits);
+        if (await new SharedFolders(server).List() is not { } list) return;
+        // 拿的時候這台剛好共用、停止、離開了：這次的清單可能是舊的（會把剛共用的資料夾變回一般的），下一輪再套用
+        if (edits != Volatile.Read(ref sharedEdits))
+        {
+            again = true;
+            return;
+        }
+        ApplyShared(list, account);
+    }
+
+    void ApplyShared(List<SharedFolders.Remote> list, string account)
+    {
+        var byId = new Dictionary<string, SharedFolders.Remote>();
+        foreach (var remote in list) byId.TryAdd(remote.Id, remote);
+        lock (gate) sharedFolders = byId;
+        var changes = Db.ApplySharedFolders(list.Select(r => new AppDatabase.SharedFolderState(r.Id, r.Name, r.IsOwner, r.Others, SharedFolders.FallbackName(r))).ToList(),
+            account);
+        if (changes.Joined.Count > 0) Log.Info($"shared folders: joined {changes.Joined.Count}");
+        if (changes.Changed) controller.CloudChanged();
+        // 被移除、停止共用：資料夾變回一般的，通知一次（名稱不寫進 log）
+        foreach (var name in changes.Stopped) SharedFolderStopped?.Invoke(name);
     }
 
     // MARK: 資料夾
@@ -352,17 +418,19 @@ public sealed class CloudRecords
         {
             if (Db.FolderIdByCloudId(folder.Id) is { } local)
             {
-                if (Db.FolderName(local) != folder.Name) Db.RenameFolder(local, folder.Name);
+                // 共用資料夾的名稱照 GET shared（同名時不合併，M§126.2）
+                if (!Db.FolderIsShared(local) && Db.FolderName(local) != folder.Name) Db.RenameFolder(local, folder.Name);
             }
             else
             {
-                var created = Db.CreateFolder(folder.Name);
+                // 同名的是我加入的共用資料夾時不併進去（M§126.2）
+                var created = Db.CreateOwnFolder(folder.Name);
                 if (Db.FolderCloudId(created) is null) Db.SetFolderCloudId(created, folder.Id);
             }
         }
-        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）
+        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）
         foreach (var gone in previous.Except(remote.Select(f => f.Id)))
-            if (Db.FolderIdByCloudId(gone) is { } local) Db.DeleteFolder(local);
+            if (Db.FolderIdByCloudId(gone) is { } local && !Db.FolderIsShared(local)) Db.DeleteFolder(local);
         Db.SetCloudFolders(account, revision, Canonical(remote));
     }
 
@@ -553,6 +621,14 @@ public sealed class CloudRecords
             {
                 Db.FailCloudUpload(id, account);
                 if (e.ServerKind == "too_large") return;
+                // 共用資料夾已經不是成員（拿 GET shared 之後才被移除）：這場留著要上傳，馬上再一輪（先套用 GET shared，
+                // 資料夾變回一般的，就不帶 sharedFolder；同一場只多跑一次），其他場照傳（M§126.1）
+                if (e.ServerKind == "not_member")
+                {
+                    if (retried.Add(id)) again = true;
+                    Log.Info("cloud push: not a member of the shared folder any more");
+                    continue;
+                }
                 throw;
             }
             catch (OperationCanceledException)
@@ -622,6 +698,8 @@ public sealed class CloudRecords
             {
                 ["baseRevision"] = baseRevision, ["meta"] = meta, ["content"] = new JsonObject { ["bytes"] = contentBytes, ["sha256"] = contentSha }, ["audio"] = audio,
             };
+            // 所在的資料夾是共用的：明碼的 sharedFolder，伺服器靠它決定誰讀得到；不在共用資料夾時不帶（伺服器清掉，M§126.1）
+            if (Db.SharedFolderCloudId(meeting.FolderId) is { } sharedFolder) body["sharedFolder"] = sharedFolder;
             var response = await server.CallRaw(HttpMethod.Put, $"api/v1/records/{cloudId}", Json(body), timeout: TimeSpan.FromMinutes(2), expireOnForbidden: false);
             var reply = response.Text.Length > 0 && response.Text.TrimStart().StartsWith('{') ? JsonNode.Parse(response.Text) as JsonObject ?? [] : [];
             switch (response.Status)

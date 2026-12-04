@@ -186,6 +186,10 @@ public sealed class Notifier
             item.ImportedVersion is null ? L.T("在側欄的「與我分享」匯入") : L.T("分享的內容更新了，可以再匯入一次"));
     }
 
+    /// <summary>共用資料夾不再共用（被移除、建立的人停止共用，M§126.2）：通知一次；點了打開拾音</summary>
+    public void SharedFolderStopped(string name) =>
+        Show($"{NotificationLinks.Scheme}:open", L.F("「%@」已經停止共用", name), L.T("你放的會議留在這台電腦的同名資料夾"));
+
     /// <summary>伺服器的新公告（R146.5、M§123.2）：標題；內容的第一段，維護的先寫時間。點了打開動態、展開那一則</summary>
     public void Announcement(ActivityLog.Item item)
     {

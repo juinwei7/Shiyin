@@ -126,8 +126,11 @@ public sealed partial class AppDatabase
     }
 
     /// <summary>所有資料夾（會議都移走了也還在，R104），依 id</summary>
-    public List<Folder> Folders() => Read(db => db.Query("SELECT id, name, created_at FROM folders ORDER BY id")
-        .Select(r => new Folder(r.Long("id"), r.Str("name"), r.Str("created_at"))).ToList());
+    public List<Folder> Folders() => Read(db => db.Query("SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders ORDER BY id")
+        .Select(ToFolder).ToList());
+
+    internal static Folder ToFolder(Row r) =>
+        new(r.Long("id"), r.Str("name"), r.Str("created_at"), r.StrOrNull("cloud_id"), r.Int("shared"), r.Int("shared_others"));
 
     /// <summary>資料夾的名字（封包、MCP、提示用；畫面上問 MainState.FolderName）：null、找不到時是空字串</summary>
     public string FolderName(long? id) =>

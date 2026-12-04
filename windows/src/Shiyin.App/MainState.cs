@@ -315,6 +315,9 @@ public sealed class MainState
     /// <summary>資料夾的名字（R118：只用來顯示）；null、找不到是空字串</summary>
     public string FolderName(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Name ?? "" : "";
 
+    /// <summary>共用資料夾（R151、M§126.2）：0 一般、1 我建立的、2 我加入的（讀記憶體裡的資料夾清單）</summary>
+    public int FolderSharing(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Shared ?? 0 : 0;
+
     public void SetSort(MeetingSort sort)
     {
         if (Sort == sort) return;

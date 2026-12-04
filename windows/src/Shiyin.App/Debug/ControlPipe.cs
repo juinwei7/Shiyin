@@ -93,6 +93,8 @@ public static partial class ControlPipe
         if (Cloud(host, args) is { } cloud) return cloud;
         // 本機只留最近的錄音（M§127、design-windows §11.75）
         if (LocalAudioCommand(host, args) is { } localAudio) return localAudio;
+        // 共用資料夾（M§126.4、design-windows §11.75）
+        if (SharedFolderCommand(host, main, args) is { } sharedFolder) return sharedFolder;
         // 動態、公告（M§123.5、design-windows §11.73）
         if (Activity(host, main, args) is { } activity) return activity;
         switch (args.FirstOrDefault())

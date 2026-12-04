@@ -1,4 +1,5 @@
 #if DEBUG
+using System.Text;
 using System.Text.Json.Nodes;
 using Shiyin.Services;
 
@@ -67,6 +68,94 @@ public static partial class ControlPipe
                 return Ok;
             default: return null;
         }
+    }
+
+    /// <summary>
+    /// 共用資料夾（R151、M§126.4），名稱同 Mac 的 sharedfolder；資料夾用名稱，信箱用逗號分開，Mac 寫到檔案的這裡直接回 JSON（要等伺服器的等做完才回）：
+    /// state、sync（雲端紀錄跑一輪再回 state）、ui &lt;資料夾&gt;（共用的視窗）、share &lt;資料夾&gt; &lt;信箱,…&gt;、add &lt;資料夾&gt; &lt;信箱,…&gt;、
+    /// remove &lt;資料夾&gt; &lt;信箱&gt;、stop|leave &lt;資料夾&gt;（直接做）、stopui|leaveui &lt;資料夾&gt;（打開確認）、move &lt;會議 id&gt; &lt;資料夾&gt;（同拖進去，會跳說明）、
+    /// rawput &lt;會議的雲端 id&gt; &lt;共用資料夾 id&gt;（直接 PUT 一場帶 sharedFolder，看 403 的處理）、rawpatch &lt;共用資料夾 id&gt; &lt;名稱&gt;（直接改名，成員送是 not_owner）
+    /// </summary>
+    static JsonNode? SharedFolderCommand(AppHost host, MainWindow? main, string[] args)
+    {
+        if (args.Length < 2 || args[0] != "sharedfolder") return null;
+        var controller = host.Controller;
+        long? Named(int i) => args.Length > i ? host.Db.Folders().FirstOrDefault(f => f.Name == args[i])?.Id : null;
+        string[] Emails(int i) => args.Length > i ? args[i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
+        // 結果：成功沒、錯誤（伺服器的訊息）、還登入著沒（403 not_member、not_owner 不能登出）
+        JsonNode Result(Exception? error) => new JsonObject
+        {
+            ["ok"] = error is null, ["error"] = error?.Message ?? "", ["kind"] = (error as EnterpriseException)?.ServerKind ?? "",
+            ["unknown"] = error is SharedFolders.UnknownMembersException u ? new JsonArray([.. u.Emails.Select(e => (JsonNode)e)]) : null,
+            ["signedIn"] = host.Enterprise.HasAccount && host.Enterprise.ExpiredMessage is null,
+        };
+        JsonNode Run(Func<Task> work) => Later(async () =>
+        {
+            try { await work(); return Result(null); }
+            catch (Exception e) when (e is EnterpriseException or HttpRequestException or SharedFolders.UnknownMembersException) { return Result(e); }
+        });
+        switch (args[1])
+        {
+            case "state": return SharedFolderState(host);
+            case "sync": return Later(async () => { await host.Cloud.Sync(); return SharedFolderState(host); });
+            case "ui" when Named(2) is long folder && main is not null: _ = SharedFolderDialog.Show(main, folder); break;
+            case "share" when Named(2) is long folder: return Run(() => controller.ShareFolder(folder, Emails(3)));
+            case "add" when Named(2) is long folder: return Run(() => controller.AddSharedFolderMembers(folder, Emails(3)));
+            case "remove" when Named(2) is long folder && args.Length > 3: return Run(() => controller.RemoveSharedFolderMember(folder, args[3]));
+            case "stop" when Named(2) is long folder: return Later(async () => Result(await controller.StopSharingFolder(folder) ? null : new InvalidOperationException("stop failed")));
+            case "leave" when Named(2) is long folder: return Later(async () => Result(await controller.LeaveSharedFolder(folder) ? null : new InvalidOperationException("leave failed")));
+            case "stopui" when Named(2) is long folder && main is not null: _ = SharedFolderDialog.ConfirmStop(main, folder); break;
+            case "leaveui" when Named(2) is long folder && main is not null: _ = SharedFolderDialog.ConfirmLeave(main, folder); break;
+            case "move" when args.Length > 3 && long.TryParse(args[2], out var meeting) && Named(3) is long folder: controller.MoveToFolder([meeting], folder); break;
+            case "rawput" when args.Length > 3:
+                return Run(async () =>
+                {
+                    var body = new JsonObject
+                    {
+                        ["baseRevision"] = 0, ["meta"] = new JsonObject { ["title"] = "debug" },
+                        ["content"] = new JsonObject { ["bytes"] = 1, ["sha256"] = CloudRecordsDebugSha }, ["audio"] = null, ["sharedFolder"] = args[3],
+                    };
+                    var response = await host.Enterprise.CallRaw(HttpMethod.Put, $"api/v1/records/{args[2]}",
+                        new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), expireOnForbidden: false);
+                    if (response.Status is < 200 or >= 300) throw EnterpriseServer.Failure(response.Status, response.Text, host.Enterprise.IsCloud);
+                });
+            case "rawpatch" when args.Length > 3: return Run(() => new SharedFolders(host.Enterprise).Update(args[2], name: args[3]));
+            default: return null;
+        }
+        return Ok;
+    }
+
+    /// <summary>rawput 的內容（一個位元組 "x"）的 sha256</summary>
+    const string CloudRecordsDebugSha = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881";
+
+    /// <summary>sharedfolder state：資料夾（共用的狀態、同事放的場數、裡面的會議、網頁版）、上一次 GET shared、開著的視窗和說明、通知</summary>
+    static JsonObject SharedFolderState(AppHost host)
+    {
+        var controller = host.Controller;
+        var meetings = host.Db.MeetingRows();
+        return new JsonObject
+        {
+            ["canShare"] = controller.CanShareFolders, ["cloudEnabled"] = host.Cloud.Enabled,
+            ["folders"] = new JsonArray([.. host.Db.Folders().Select(f => (JsonNode)new JsonObject
+            {
+                ["id"] = f.Id, ["name"] = f.Name, ["cloudId"] = f.CloudId ?? "", ["shared"] = f.Shared, ["sharedOthers"] = f.SharedOthers,
+                ["meetings"] = new JsonArray([.. meetings.Where(m => m.Meeting.FolderId == f.Id).Select(m => (JsonNode)m.Meeting.DisplayTitle)]),
+                ["web"] = controller.SharedFolderWebUrl(f.Id)?.ToString() ?? "",
+            })]),
+            ["remote"] = new JsonArray([.. host.Cloud.Shared.Values.Select(r => (JsonNode)new JsonObject
+            {
+                ["id"] = r.Id, ["name"] = r.Name, ["owner"] = r.IsOwner, ["ownerEmail"] = r.Owner.Email,
+                ["members"] = new JsonArray([.. r.Members.Select(m => (JsonNode)m.Email)]), ["mine"] = r.Mine, ["others"] = r.Others, ["webUrl"] = r.WebPath,
+            })]),
+            ["sharing"] = SharedFolderDialog.Current is { } dialog ? host.Db.FolderName(dialog.FolderId) : "",
+            ["sharingProblem"] = SharedFolderDialog.Current?.Problem ?? "",
+            ["movePrompt"] = SharedFolderDialog.MovePromptOpen is { } prompt
+                ? new JsonObject { ["ids"] = new JsonArray([.. prompt.Ids.Select(i => (JsonNode)i)]), ["folder"] = host.Db.FolderName(prompt.Folder) } : null,
+            ["sheet"] = Dialogs.OpenSheet ?? "",
+            ["phase"] = host.Cloud.DebugState()["phase"]?.DeepClone(),
+            ["signedIn"] = host.Enterprise.HasAccount && host.Enterprise.ExpiredMessage is null,
+            ["lastToast"] = host.Notifier.LastShown is { } toast ? new JsonObject { ["title"] = toast.Title, ["body"] = toast.Body } : null,
+        };
     }
 }
 #endif

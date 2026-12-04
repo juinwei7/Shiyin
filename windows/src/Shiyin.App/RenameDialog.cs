@@ -49,10 +49,22 @@ public static partial class Dialogs
         var folders = state.Folders.Select(f => (f.Id, f.Name)).ToList();
         var people = host.Db.PeopleOverview().Select(p => (p.Id, p.Name)).ToList();
         var time = target is RenameTarget.Bookmark b ? host.Db.Bookmark(b.Id)?.Time ?? 0 : 0;
-        bool CanSave() => Renaming.CanSave(target, original, box.Text, Renaming.Conflict(target, box.Text, folders, people));
+        // 共用資料夾不能跟別的資料夾合併（M§126.2）：改成另一個資料夾的名字時（任一個是共用的）說明、不能存
+        string? Blocked()
+        {
+            if (target is not RenameTarget.Folder f || Renaming.Conflict(target, box.Text, folders, people) is not { } other) return null;
+            var otherId = folders.FirstOrDefault(x => x.Name == other && x.Id != f.Id).Id;
+            return state.FolderSharing(f.Id) != 0 || state.FolderSharing(otherId) != 0
+                ? L.F("已經有「%@」。共用資料夾不能跟別的資料夾合併，換一個名字。", other) : null;
+        }
+        bool CanSave() => Renaming.CanSave(target, original, box.Text, Renaming.Conflict(target, box.Text, folders, people)) && Blocked() is null;
         void Update()
         {
-            hint.Text = RenameHint(target, Renaming.Conflict(target, box.Text, folders, people), time);
+            var conflict = Renaming.Conflict(target, box.Text, folders, people);
+            hint.Text = Blocked()
+                // 我建立的共用資料夾：成員看到的名稱也會跟著改
+                ?? (conflict is null && target is RenameTarget.Folder shared && state.FolderSharing(shared.Id) == 1
+                    ? L.T("共用資料夾的成員看到的名稱也會跟著改。") : RenameHint(target, conflict, time));
             primary.IsEnabled = CanSave();
         }
         void Save()

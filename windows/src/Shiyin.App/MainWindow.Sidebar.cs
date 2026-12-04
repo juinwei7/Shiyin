@@ -50,7 +50,7 @@ public sealed partial class MainWindow
         var order = SidebarKeys();
         var glossaryCount = host.Db.Glossary().Count;
         var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), glossaryCount.ToString(), Ui.ThemeKey, "order", .. order,
-            .. all.Select(f => $"{f.Id}\u001E{f.Name}\u001E{f.Count}\u001E{(State.RuleFor(f.Id) is { } rule ? RuleTip(rule) : "")}"),
+            .. all.Select(f => $"{f.Id}\u001E{f.Name}\u001E{f.Count}\u001E{(State.RuleFor(f.Id) is { } rule ? RuleTip(rule) : "")}\u001E{SharedSignature(f.Id)}"),
             "collapsed", collapsed.Contains("folders").ToString(), collapsed.Contains("shared").ToString(),
             .. host.Controller.SharedWithMe.Select(i => $"{i.Id}\u001E{i.Title}\u001E{i.From.Display}\u001E{i.Meeting?.MeetingDate}\u001E{i.IsNew}\u001E{i.ImportedVersion}"),
             .. peeks.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Key + "\u001E" + p.Value.Count + "\u001E" + string.Join('\u001E',
@@ -92,14 +92,17 @@ public sealed partial class MainWindow
                             // 有自動加入條件的資料夾右下角一個小齒輪（同 Mac 的 folder.badge.gearshape），滑過去看條件（M§72）
                             var (name, count) = (info.Name, info.Count);
                             var rule = State.RuleFor(folder);
+                            // 共用資料夾（R151.2、M§126.2）：名稱旁邊灰色的小 People，滑過去看誰建立的、幾位成員
+                            var sharing = State.FolderSharing(folder);
                             // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3）
                             var drop = new RowDrop(key, ids => host.Controller.MoveToFolder(ids, folder), L.F("移到「%@」", name),
                                 files => ImportInto(files, folder), L.F("匯入到「%@」", name));
                             var row = FolderRow(name, count, new Scope(false, folder), key, rows is not null, rule is null ? null : RuleBadge, drop,
-                                menu => FillFolderMenu(menu, folder), () => RenameUi(new RenameTarget.Folder(folder)), () => ConfirmDeleteFolder(folder));
-                            if (rule is not null) ToolTipService.SetToolTip(row, RuleTip(rule));
+                                menu => FillFolderMenu(menu, folder), () => FolderRename(folder), () => FolderDelete(folder), sharing != 0);
+                            var tip = string.Join("\n", new[] { sharing != 0 ? host.Controller.SharedFolderHelp(folder) : null, rule is null ? null : RuleTip(rule) }.OfType<string>());
+                            if (tip.Length > 0) ToolTipService.SetToolTip(row, tip);
                             scopes.Items.Add(row);
-                            if (rows is not null) AddPeek(rows, key, () => State.ShowMeetings(folder));
+                            if (rows is not null) AddPeek(rows, key, () => State.ShowMeetings(folder), sharing != 0 ? folder : null);
                         }
                     }
                 }
@@ -134,6 +137,7 @@ public sealed partial class MainWindow
         }
         viewOptions.Visibility = people ? Visibility.Collapsed : Visibility.Visible;
         StyleViewOptions(viewOptions);
+        UpdateSharedOthersBar(!people && sectionOpen);
         var filtering = !people && sectionOpen && State.Filter.IsActive;
         filterBar.Visibility = filtering ? Visibility.Visible : Visibility.Collapsed;
         filterText.Text = filtering ? L.F("篩選：%@", State.FilterSummary) : "";
@@ -344,7 +348,7 @@ public sealed partial class MainWindow
     /// 可以拖曳排序，收拖過來的會議、檔案（資料夾）、別的資料夾或定期會議（排序，R103、design-windows §11.36）
     /// </summary>
     SidebarItem FolderRow(string name, int count, Scope scope, string key, bool expanded, string? badge, RowDrop drop, Action<MenuFlyout> fill,
-                          Action rename, Func<Task> delete)
+                          Action rename, Func<Task> delete, bool shared = false)
     {
         // 右邊不放場數（R101.4），滑過或選到時「⋯」；場數在無障礙的值
         var more = RowMore.Button(fill);
@@ -368,7 +372,15 @@ public sealed partial class MainWindow
                 default: return false;
             }
         }
-        var bar = Ui.Bar(icon, Ui.Text(name, 14, wrap: false), more, 10);
+        // 共用資料夾（R151.2）：名稱旁邊一個灰色的小 People（同其他狀態圖示）
+        FrameworkElement label = Ui.Text(name, 14, wrap: false);
+        if (shared)
+        {
+            var people = new FontIcon { Glyph = SharedGlyph, FontSize = 11, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
+            label.VerticalAlignment = VerticalAlignment.Center;
+            label = Ui.Row(5, label, people);
+        }
+        var bar = Ui.Bar(icon, label, more, 10);
         bar.VerticalAlignment = VerticalAlignment.Center;
         // 排序時的插入線（上緣或下緣），伸到整列的寬
         var line = new Microsoft.UI.Xaml.Shapes.Rectangle
@@ -384,7 +396,7 @@ public sealed partial class MainWindow
         SidebarLook.Row(item);
         AutomationProperties.SetName(item, name);
         AutomationProperties.SetAutomationId(item, "scope:" + key);
-        SidebarLook.Status(item, expanded, L.F("%lld 場", count));
+        SidebarLook.Status(item, expanded, shared ? L.F("共用資料夾、%@", L.F("%lld 場", count)) : L.F("%lld 場", count));
         AutomationProperties.SetHelpText(item, L.T("按 Alt+↑、Alt+↓ 可以往上移、往下移"));
         item.ContextFlyout = RowMore.Context(fill);
         RowMore.Attach(item, more, () => item.IsSelected);
@@ -402,9 +414,11 @@ public sealed partial class MainWindow
     /// 資料夾、定期會議在原地展開的最近 5 場；超過時最後一列「顯示全部 N 場」（下面的列表只看它，定期會議是打開系列頁）；
     /// 沒有會議時一列「沒有會議」（R101.2）
     /// </summary>
-    void AddPeek(List<MeetingRow> rows, string key, Action showAll)
+    void AddPeek(List<MeetingRow> rows, string key, Action showAll, long? sharedFolder = null)
     {
-        if (rows.Count == 0)
+        // 共用資料夾（R151.3）：最上面一行「還有 N 場是同事放的・在網頁上看」（有這一行時不寫「沒有會議」）
+        if (sharedFolder is long shared && SharedOthersItem(shared, key) is { } others) scopes.Items.Add(others);
+        else if (rows.Count == 0)
         {
             var none = new ListViewItem
             {
@@ -577,15 +591,121 @@ public sealed partial class MainWindow
         return item;
     }
 
-    /// <summary>資料夾的動作（R100、同 Mac 的 FolderMenuItems）：右鍵、「⋯」</summary>
+    /// <summary>
+    /// 資料夾的動作（R100、同 Mac 的 folderMenu）：右鍵、「⋯」。共用資料夾（R151、M§126.2）：一般的多「共用…」（帳號有共用資料夾時），
+    /// 我建立的「共用設定…」「在網頁上看」「停止共用…」，我加入的不能改名、刪除，換成「共用設定…」「在網頁上看」「離開…」；
+    /// 鍵盤（F2、Delete）照同一組（FolderRename、FolderDelete）
+    /// </summary>
     void FillFolderMenu(MenuFlyout menu, long folder)
     {
         // 點資料夾是在原地展開（R101.2）；只看它從展開後的「顯示全部」（選單不放「只看這個資料夾」，R101.2、M§75）
         // 每一項有圖示、刪除是紅字（R101.4，同 Mac 的 FolderMenuItems）
-        menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("重新命名…"), () => RenameUi(new RenameTarget.Folder(folder)), icon: Symbol.Edit), MenuLook.Rename));
+        var sharing = State.FolderSharing(folder);
+        if (sharing != 2) menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("重新命名…"), () => RenameUi(new RenameTarget.Folder(folder)), icon: Symbol.Edit), MenuLook.Rename));
+        if (sharing != 0)
+        {
+            var settings = Ui.Item(L.T("共用設定…"), () => _ = SharedFolderDialog.Show(this, folder), glyph: SharedGlyph);
+            menu.Items.Add(sharing == 2 ? MenuLook.Hint(settings, MenuLook.Rename) : settings);
+            if (host.Controller.SharedFolderWebUrl(folder) is { } web)
+                menu.Items.Add(Ui.Item(L.T("在網頁上看"), () => _ = Windows.System.Launcher.LaunchUriAsync(web), glyph: "\uE774"));
+        }
+        else if (host.Controller.CanShareFolders) menu.Items.Add(Ui.Item(L.T("共用…"), () => _ = SharedFolderDialog.Show(this, folder), glyph: SharedGlyph));
         menu.Items.Add(Ui.Item(State.RuleFor(folder) is null ? L.T("自動加入的條件…") : L.T("編輯自動加入的條件…"),
             () => _ = Dialogs.FolderRule(this, folder), icon: Symbol.Setting));
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("刪除資料夾…"), () => _ = ConfirmDeleteFolder(folder)), MenuLook.Delete));
+        switch (sharing)
+        {
+            case 1:
+                menu.Items.Add(Ui.DangerItem(L.T("停止共用…"), () => _ = SharedFolderDialog.ConfirmStop(this, folder), icon: null, glyph: "\uE8D8"));
+                menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("刪除資料夾…"), () => _ = ConfirmDeleteFolder(folder)), MenuLook.Delete));
+                break;
+            case 2:
+                menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("離開…"), () => _ = SharedFolderDialog.ConfirmLeave(this, folder), icon: null, glyph: "\uF3B1"), MenuLook.Delete));
+                break;
+            default:
+                menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("刪除資料夾…"), () => _ = ConfirmDeleteFolder(folder)), MenuLook.Delete));
+                break;
+        }
+    }
+
+    string? sharedOthersShown;
+
+    /// <summary>看著共用資料夾（只看這個資料夾）時列表最上面一行：「還有 N 場是同事放的・在網頁上看」；值變了才重建</summary>
+    void UpdateSharedOthersBar(bool listShown)
+    {
+        var record = listShown && State.FolderFilter is long folder ? State.FolderList.FirstOrDefault(f => f.Id == folder) : null;
+        var web = record is { Shared: not 0, SharedOthers: > 0 } ? host.Controller.SharedFolderWebUrl(record.Id) : null;
+        var key = record is { Shared: not 0, SharedOthers: > 0 } ? $"{record.Id}\u001E{record.SharedOthers}\u001E{web}" : null;
+        if (key == sharedOthersShown) return;
+        sharedOthersShown = key;
+        if (key is null)
+        {
+            sharedOthersBar.Child = null;
+            sharedOthersBar.Visibility = Visibility.Collapsed;
+            return;
+        }
+        var text = Ui.Text(L.F("還有 %lld 場是同事放的", record!.SharedOthers), 13, color: Ui.Secondary, wrap: false);
+        text.VerticalAlignment = VerticalAlignment.Center;
+        var line = Ui.Row(4, text);
+        if (web is not null)
+        {
+            var dot = Ui.Text("・", 13, color: Ui.Tertiary, wrap: false);  // l10n-skip
+            dot.VerticalAlignment = VerticalAlignment.Center;
+            line.Children.Add(dot);
+            line.Children.Add(SharedFolderDialog.WebLink(web, 13));
+        }
+        sharedOthersBar.Child = line;
+        sharedOthersBar.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>共用資料夾的圖示：Segoe Fluent 的 People（同 Mac 的 person.2）</summary>
+    const string SharedGlyph = "\uE716";
+
+    /// <summary>資料夾的 F2（R100、M§126.2）：一般和我建立的重新命名；我加入的不能改名，打開共用設定</summary>
+    void FolderRename(long folder)
+    {
+        if (State.FolderSharing(folder) == 2) _ = SharedFolderDialog.Show(this, folder);
+        else RenameUi(new RenameTarget.Folder(folder));
+    }
+
+    /// <summary>資料夾的 Delete（R100、M§126.2）：一般的、我建立的刪除（確認）；我加入的是「離開…」</summary>
+    Task FolderDelete(long folder) => State.FolderSharing(folder) == 2 ? SharedFolderDialog.ConfirmLeave(this, folder) : ConfirmDeleteFolder(folder);
+
+    /// <summary>側欄要重建的共用資料夾狀態（共用了沒、同事放的場數、成員數）</summary>
+    string SharedSignature(long folder)
+    {
+        var sharing = State.FolderSharing(folder);
+        if (sharing == 0) return "";
+        var info = host.Controller.SharedFolderInfo(folder);
+        return $"{sharing}\u001D{State.FolderList.FirstOrDefault(f => f.Id == folder)?.SharedOthers}\u001D{info?.Members.Count}\u001D{info?.Owner.Display}";
+    }
+
+    /// <summary>
+    /// 共用資料夾在原地展開時最上面一行（R151.3、M§126.2）：「還有 N 場是同事放的・在網頁上看」，點了用預設瀏覽器打開那個資料夾的網頁版。
+    /// 同事沒放東西時沒有這一行
+    /// </summary>
+    SidebarItem? SharedOthersItem(long folder, string key)
+    {
+        if (State.FolderList.FirstOrDefault(f => f.Id == folder) is not { Shared: not 0, SharedOthers: > 0 } record) return null;
+        var web = host.Controller.SharedFolderWebUrl(folder);
+        var text = Ui.Text(L.F("還有 %lld 場是同事放的", record.SharedOthers), 13, color: Ui.Secondary, wrap: false);
+        var line = Ui.Row(4, text);
+        if (web is not null)
+        {
+            line.Children.Add(Ui.Text("・", 13, color: Ui.Tertiary, wrap: false));  // l10n-skip
+            var link = new TextBlock { FontSize = 13, Foreground = Ui.Secondary, TextDecorations = Windows.UI.Text.TextDecorations.Underline };
+            link.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = L.T("在網頁上看") });
+            line.Children.Add(link);
+        }
+        var item = new SidebarItem(() => { if (web is not null) _ = Windows.System.Launcher.LaunchUriAsync(web); })
+        {
+            Content = Ui.FollowForeground(PeekLine(line, null)), MinHeight = 30,
+        };
+        SidebarLook.Row(item);
+        var name = web is null ? text.Text : string.Join(MeetingLanguages.Ui("，", ", "), text.Text, L.T("在網頁上看"));
+        AutomationProperties.SetName(item, name);
+        AutomationProperties.SetAutomationId(item, "sharedothers:" + key);
+        if (web is not null) ToolTipService.SetToolTip(item, web.ToString());
+        return item;
     }
 }
