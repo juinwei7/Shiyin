@@ -4,7 +4,6 @@ import Translation
 /// 錄音中的畫面（design §5.4、R2）：即時逐字稿＋我的筆記＋重點
 struct RecordingPanel: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.textScale) private var scale
     let detail: MeetingDetail
     @State private var followLatest = true
@@ -354,15 +353,16 @@ struct RecordingPanel: View {
                     ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0, timeWidth: 52, spacing: 12, inset: 0) }
                     // 還沒定稿的文字一直在變，只讓這一行重算，不拖著整份即時逐字稿（design §21.12）
                     Isolated {
+                        let volatileTranslation = translating ? model.liveTranslator.volatile?.text : nil
                         if !recorder.volatileText.isEmpty {
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
                                 Text("…").frame(width: 52 * scale, alignment: .trailing).foregroundStyle(.tertiary)
                                 // 辨識中的那一行也先翻（R132.4），整行淡一點
-                                LiveLineText(text: recorder.volatileText, translation: translating ? model.liveTranslator.volatile?.text : nil, display: display)
+                                LiveLineText(text: recorder.volatileText, translation: volatileTranslation, display: display)
                                     .opacity(0.6)
                             }
                             .id("volatile")
-                            .onChange(of: recorder.volatileText.count) { _, _ in
+                            .onChange(of: [recorder.volatileText.count, volatileTranslation?.count ?? 0]) { _, _ in
                                 guard followLatest else { return }
                                 proxy.scrollTo("bottom", anchor: .bottom)
                             }
@@ -389,10 +389,11 @@ struct RecordingPanel: View {
                 #endif
                 DispatchQueue.main.async { if followLatest != follow { followLatest = follow } }
             }
-            .onChange(of: recorder.liveLines.count + detail.screens.count) { _, _ in
+            // 新的一句、截圖、翻好一句（那一句變高）：跟著最新時捲到底。不用動畫：捲動的動畫還沒跑完、內容又變高再捲一次時，
+            // 前一個動畫會把位置往回拉一點，被當成使用者往上捲，就停在舊的地方（GitHub #45）
+            .onChange(of: [recorder.liveLines.count, detail.screens.count, translations.count]) { _, _ in
                 guard followLatest else { return }
-                if reduceMotion { proxy.scrollTo("bottom", anchor: .bottom) }
-                else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
+                proxy.scrollTo("bottom", anchor: .bottom)
             }
             .overlay(alignment: .bottomTrailing) {
                 if !followLatest {
