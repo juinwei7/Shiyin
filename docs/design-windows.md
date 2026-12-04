@@ -1426,3 +1426,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 更新的統計（R149、M§125.2）：`UsageStats` 的字典加 `("updates", ["prompted", "later", "started", "failed", "checkFailed"])`、`UpdateEvent(key)`。`prompted`：`Program.AskToUpdate` 真的打開對話框時；`later`：對話框不是按「下載並更新」；`started`：`Updater.Install` 開始（已經在下載的不算）；`failed`：`Install` 的 `catch`（「已取消更新」不算）；`checkFailed`：`Check` 的 `catch`。`Updater` 收一個 `Action<string>? onEvent`（`AppHost` 接到 `UsageStats`），不直接碰統計。測試：`UsageStats` 的格式跟 Mac 一樣（`updates` 五個鍵）；`Updater` 的假平台：檢查失敗、安裝失敗各記一次。
 - API 的重試（R150、M§125.3）：`Shiyin.LLM/ApiRequest.cs` 同 Mac：HTTP 重試最多 3 次，等 `RetryDelays`（`static TimeSpan[]`，預設 5、15、30 秒；測試改成 0）的第 n 個，`retry-after` 取大的、最多 `MaxRetryAfterSeconds`（改成 60）；`RetryableStatuses` 加 529；網路錯誤照舊一次。公司的伺服器、拾音雲端（`PlainServerErrors`）傳 `maxBusyRetries: 1`；有 `kind` 的伺服器錯誤不重試（同 Mac）。測試（假的 `HttpMessageHandler`）：503 三次後成功、四次失敗、529 重試、沒有額度的 429 不重試、公司的只重試一次、有 kind 的不重試，請求數同 Mac 的測試。
 - 精簡逐字稿（M§70）：`TranscriptCleanup.Context` 多 `Simplified`（`JobRunner` 照 `settings.SimplifiedChinese`），簡體的會議比較時不分繁簡（同 Mac）；讀出來時拿掉照抄的名字，每個說話者的兩種寫法只算一次（`MeetingDetail`）。
+
+### 11.75 共用資料夾、本機只留最近的錄音（R151、R152，M§126、§127）
+
+- 資料同 Mac：`MigrationSql.V28`（`folders.shared`、`shared_others`、`meetings.audio_used_at`，逐字相同）；`CloudRecords` 每一輪拉 `GET /api/v1/records/shared`、上傳帶 `sharedFolder`，規則同 M§126.2。
+- 共用：`SharedFolderDialog`（`ContentDialog`，同時只開一個；選人用分享的員工名單補完 `ShareDialog` 那一個 `AutoSuggestBox`）；側欄資料夾的圖示用 Segoe Fluent 的 People（`E716`），右鍵、「⋯」同 Mac 的那一組；「在網頁上看」用預設瀏覽器打開。
+- 本機只留最近的錄音：`LocalAudio.Offloadable` 同 Mac 的條件；會議頁播放條那一列「錄音在雲端」＋「下載」（同 `pending` 的「正在從雲端下載錄音…」）；播放、跳播、匯出錄音、重新轉錄、編輯會議先下載。
+- 驗證：同 M§126.4、§127（虛擬機當 B；假雲端 `--records` 接 `--set cloudServerURL=`）；`dotnet test` 加 `LocalAudio.Offloadable` 的條件、`shared` 的同步規則。
