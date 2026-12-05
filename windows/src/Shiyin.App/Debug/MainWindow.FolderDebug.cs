@@ -72,14 +72,17 @@ public sealed partial class MainWindow
                 lines.Add(Indent(level) + (open ? "▾ " : "▸ ") + folder.Name);
                 if (!open) continue;
                 Add(folder.Id, level + 1);
+                // 「顯示全部 N 場」照連子資料夾的場數（同 AddPeek、Mac 的 folderTotal）
                 var rows = SidebarCollapse.PeekRows(State.Meetings, folder.Id);
-                if (rows.Count == 0)
+                var inTree = tree.WithDescendants(folder.Id);
+                var total = State.Meetings.Count(m => m.Meeting.FolderId is long f && inTree.Contains(f));
+                if (rows.Count == 0 && !tree.HasChildren(folder.Id))
                 {
-                    if (!tree.HasChildren(folder.Id)) lines.Add(Indent(level + 1) + "（沒有會議）");   // l10n-skip
+                    lines.Add(Indent(level + 1) + "（沒有會議）");   // l10n-skip
                     continue;
                 }
                 lines.AddRange(rows.Take(SidebarCollapse.PeekCount).Select(r => Indent(level + 1) + "· " + r.Meeting.DisplayTitle));
-                if (rows.Count > SidebarCollapse.PeekCount) lines.Add(Indent(level + 1) + $"顯示全部 {rows.Count} 場");   // l10n-skip
+                if (total > Math.Min(rows.Count, SidebarCollapse.PeekCount)) lines.Add(Indent(level + 1) + $"顯示全部 {total} 場");   // l10n-skip
             }
         }
         if (SidebarCollapse.IsSectionExpanded(host.Settings, "folders")) Add(null, 0);
