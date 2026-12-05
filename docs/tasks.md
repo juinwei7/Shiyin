@@ -21,8 +21,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 錄音中提問（R154，design §129，D247；GitHub #24）
 
-- [ ] **LQ1 Mac**：§129 全部：錄音畫面右欄「我的筆記｜提問」、提問區（說明那一行、不能問的原因、出處點了捲即時逐字稿、取消）、`AskPrompt.liveSystem`／`livePrompt`（中英日）、`scope = "live"` 存取和提問分頁的標記、`liveask` 控制通道、標準答案。驗證：§129.3 的單元測試和 Mac DEBUG 的那幾項（含 `maxMainGapMs` 前後比較）。
-- [ ] **LQ2 Windows**：同 LQ1（提示詞照標準答案）。驗證：`dotnet test`、虛擬機的那幾項。兩邊都好了回覆 #24（單一語言的即時翻譯已經有，R132；多種語言先不做）、關掉。
+- [ ] **LQ2 Windows**：§129 全部，同 Mac（Mac 已做完：右欄「我的筆記｜提問」、提問區、`liveask`／`livejump`／`recordingtab`、state 的 `sideTab`、`liveQuestions`、`liveJump`、`liveAskReason`；提示詞照標準答案 `prompts/<語言>/ask-live-*.txt`、`util/live-ask-lines.json`）。驗證：`dotnet test`、虛擬機的那幾項。兩邊都好了回覆 #24（單一語言的即時翻譯已經有，R132；多種語言先不做）、關掉。
 
 ## 使用說明、官網
 

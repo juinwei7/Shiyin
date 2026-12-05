@@ -50,6 +50,8 @@ final class Recorder {
     @ObservationIgnored private(set) var systemLevel: Float = 0
     private(set) var source = "mic"            // mic / system / both
     private(set) var liveLines: [LiveLine] = []
+    /// 有沒有任何定稿的句子（錄音中提問，design §129.1）：只在第一句定稿、新的錄音開始時變；提問區看這個、不看 liveLines
+    private(set) var hasLiveLines = false
     private(set) var volatileText = ""
     private(set) var liveStatus = ""
     /// 系統聲音一直是靜音：可能沒有允許「錄製系統音訊」或沒有東西在播
@@ -272,7 +274,7 @@ final class Recorder {
     #if DEBUG
     /// 只在 DEBUG：直接塞假的即時文字，壓力測試即時逐字稿的捲動（design §25）。final 是定稿的一行，volatile 是還沒定稿的字
     func injectLive(final text: String?, volatile: String) {
-        if let text { liveLines.append(LiveLine(start: elapsed, end: elapsed, text: text)) }
+        if let text { appendLive(LiveLine(start: elapsed, end: elapsed, text: text)) }
         volatileText = volatile
         onVolatileText?(volatile)
     }
@@ -578,6 +580,7 @@ final class Recorder {
             liveActive = false
             idlePrompt = false
             liveLines = []
+            hasLiveLines = false
             volatileText = ""
             systemSilent = false
             isPaused = false
@@ -599,6 +602,12 @@ final class Recorder {
         } catch {
             abort(meetingId, message: String(localized: "沒辦法開始錄音：\(error.localizedDescription)"))
         }
+    }
+
+    /// 加一句定稿的即時逐字稿；hasLiveLines 只在第一句時變（值沒變不設，§25）
+    private func appendLive(_ line: LiveLine) {
+        liveLines.append(line)
+        if !hasLiveLines { hasLiveLines = true }
     }
 
     private func startLive(writer: RecordingWriter, meetingId: Int64, restarted: Bool = false) {
@@ -626,7 +635,7 @@ final class Recorder {
             let text = AppSettings.script(text, for: self.language)
             // 停止後馬上又開始錄：上一場收尾的最後幾行不能進新這一場的畫面（資料庫照樣寫進原本那一場）
             if self.meetingId == nil || self.meetingId == meetingId {
-                self.liveLines.append(LiveLine(start: start, end: end, text: text))
+                self.appendLive(LiveLine(start: start, end: end, text: text))
                 if !text.isEmpty { self.liveHeard() }
             }
             self.onLiveFinal?(meetingId, start, end, text)

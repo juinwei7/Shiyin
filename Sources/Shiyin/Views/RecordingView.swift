@@ -170,13 +170,20 @@ struct RecordingPanel: View {
                         }
                     }
                 Divider()
+                // 右欄「我的筆記｜提問」（design §129.1、R154.1）：只換右欄，左欄的即時逐字稿不動
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("我的筆記").font(.songti(16))
-                    Text("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    UserNotesEditor(meetingId: detail.meeting.id!, initial: detail.meeting.userNotes) { recorder.elapsed }
+                    RecordingSideTabs(selection: Binding(get: { model.recordingSideTab }, set: { model.recordingSideTab = $0 }))
+                    switch model.recordingSideTab {
+                    case .notes:
+                        Text("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        UserNotesEditor(meetingId: detail.meeting.id!, initial: detail.meeting.userNotes) { recorder.elapsed }
+                    case .ask:
+                        // 自己的 body：只看問答的清單、回答中的狀態（§25），不拖著錄音畫面重算
+                        LiveAskPanel()
+                    }
                 }
                 .padding(16)
                 .frame(width: 300)
@@ -324,6 +331,8 @@ struct RecordingPanel: View {
         // 翻好的句子（R132.1）：一句翻完才變一次；翻譯關著時不放
         let translations = translating ? model.liveTranslator.translations : [:]
         let display = display
+        // 點了錄音中回答的出處（design §129.1）：那一句亮一下；點的時候才變
+        let highlight = model.liveHighlight
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 8) {
@@ -346,6 +355,10 @@ struct RecordingPanel: View {
                             if starred.contains(line.id) {
                                 Image(systemName: "star.fill").foregroundStyle(Color.signal).contentFont(.caption)
                             }
+                        }
+                        .background {
+                            // 底色往外多 4 點，不改這一句的排版
+                            if highlight == line.id { RoundedRectangle(cornerRadius: 6).fill(Color.signal.opacity(0.18)).padding(-4) }
                         }
                         .id(line.id)
                     }
@@ -395,6 +408,13 @@ struct RecordingPanel: View {
                 guard followLatest else { return }
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
+            // 點了錄音中回答的出處（R154.2）：不再跟著最新（同使用者往上捲，「回到最新」照舊），把那一句捲到中間
+            .onChange(of: model.liveJump) { _, jump in
+                guard let jump else { return }
+                liveFollow.following = false
+                followLatest = false
+                proxy.scrollTo(jump.line, anchor: .center)
+            }
             .overlay(alignment: .bottomTrailing) {
                 if !followLatest {
                     Button("回到最新", systemImage: "arrow.down") {
@@ -406,6 +426,160 @@ struct RecordingPanel: View {
                 }
             }
         }
+    }
+}
+
+/// 錄音畫面右欄的分頁（design §129.1）；state 的 sideTab 用 rawValue（Windows 同名）
+enum RecordingSideTab: String, CaseIterable, Identifiable {
+    case notes, ask
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .notes: return String(localized: "我的筆記")
+        case .ask: return String(localized: "提問")
+        }
+    }
+}
+
+/// 右欄上方「我的筆記｜提問」（design §129.1）：同會議頁的分頁（§102.1），選到的淡灰圓角底、沒選到灰字；
+/// 字同左欄的「即時逐字稿」，兩欄的標題對齊
+struct RecordingSideTabs: View {
+    @Binding var selection: RecordingSideTab
+    @State private var hovered: RecordingSideTab?
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(RecordingSideTab.allCases) { tab in
+                let selected = tab == selection
+                Button { selection = tab } label: {
+                    Text(tab.label)
+                        .font(.songti(16))
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(selected ? Color.primary.opacity(0.09) : hovered == tab ? Color.primary.opacity(0.05) : .clear,
+                                    in: RoundedRectangle(cornerRadius: 7))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { hovered = $0 ? tab : (hovered == tab ? nil : hovered) }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        // 第一個字對齊下面的內容；上下的內距抵掉，跟左欄的標題同一條線
+        .padding(.leading, -8)
+        .padding(.vertical, -2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text("分頁"))
+    }
+}
+
+/// 錄音中提問（design §129.1、R154）：這場錄音中問過的問答、輸入框；出處點了即時逐字稿捲過去。
+/// 自己的 body 只看 liveQuestions、asking、hasLiveLines（送出、回答回來、第一句定稿時才變），不讀即時逐字稿（§25）
+struct LiveAskPanel: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.snapshotMode) private var snapshotMode
+    @State private var question = ""
+
+    private var asking: Bool { if case .live = model.asking { true } else { false } }
+
+    var body: some View {
+        #if DEBUG
+        let _ = DebugMetrics.bump("liveAskPanelBody")
+        #endif
+        VStack(alignment: .leading, spacing: 8) {
+            if snapshotMode {
+                list
+                Spacer(minLength: 0)
+            } else {
+                ScrollViewReader { proxy in
+                    ScrollView { list }
+                        .onChange(of: model.liveQuestions.count) { _, _ in
+                            if let last = model.liveQuestions.last?.id { withAnimation { proxy.scrollTo(last, anchor: .top) } }
+                        }
+                        .onChange(of: asking) { _, now in
+                            if now { withAnimation { proxy.scrollTo("asking", anchor: .bottom) } }
+                        }
+                }
+            }
+            input
+        }
+    }
+
+    private var list: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if model.liveQuestions.isEmpty && !asking {
+                Text("問這場會議到目前為止說過的內容，例如「剛剛決定了什麼？」「上線日期講到哪一天？」回答根據即時逐字稿，點時間點就捲到那一句。")
+                    .contentFont(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(model.liveQuestions) { record in
+                QuestionView(record: record, caption: String(localized: "根據即時逐字稿：錯字還沒校正、還沒分說話者")) { time in
+                    model.jumpLive(to: time)
+                }
+                .id(record.id)
+            }
+            if asking {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("正在用 \(AppSettings.provider.shortLabel) 回答…").foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("取消") { model.cancelAsk() }.buttonStyle(.link)
+                }
+                .contentFont(.callout)
+                .id("asking")
+            }
+        }
+        .contentFont()   // 文字大小（design §38.5）
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// 輸入框和「提問」；不能問時停用、寫原因（R154.3）。整理工具的問題同會議頁用警示的樣子，其他是一般的灰字
+    private var input: some View {
+        let reason = model.liveAskUnavailableReason
+        let providerProblem = reason != nil && reason == model.askUnavailableReason
+        return VStack(alignment: .leading, spacing: 6) {
+            if let reason {
+                if providerProblem {
+                    Label(reason, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Color.signal)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text(reason).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                TextField(String(localized: "問到目前為止的內容"), text: $question, axis: .vertical)
+                    .textFieldStyle(.sheet)
+                    .lineLimit(1...4)
+                    .disabled(reason != nil)
+                    .onSubmit(submit)
+                Button("提問", action: submit)
+                    .buttonStyle(SheetPillButtonStyle(.primary))
+                    .disabled(!canSubmit(reason))
+                if !model.liveQuestions.isEmpty {
+                    // 同會議頁的提問（R105.5）：「⋯」清除這場的問答紀錄
+                    FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
+                        [.action(String(localized: "清除問答紀錄"), icon: "trash", destructive: true, {
+                            if let id = model.recorder.meetingId { model.clearQuestions(meetingId: id); model.loadLiveQuestions() }
+                        })]
+                    }) {
+                        Image(systemName: "ellipsis").frame(width: 18, height: 18)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func canSubmit(_ reason: String?) -> Bool {
+        reason == nil && model.asking == nil && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func submit() {
+        guard canSubmit(model.liveAskUnavailableReason) else { return }
+        model.askLive(question)
+        question = ""
     }
 }
 

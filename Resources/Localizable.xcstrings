@@ -9750,6 +9750,23 @@
         }
       }
     },
+    "即時逐字稿關著，錄完才能提問": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时逐字稿关着，录完才能提问"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live transcript is off. You can ask after the recording ends"
+          }
+        }
+      }
+    },
     "原因：%@\n\n你的資料沒有被改動。升級前的備份在：%@\n請把這個訊息截圖給維護拾音的人。": {
       "extractionState": "manual",
       "localizations": {
@@ -10770,6 +10787,23 @@
         }
       }
     },
+    "問到目前為止的內容": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问到目前为止的内容"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask a question"
+          }
+        }
+      }
+    },
     "問所有會議": {
       "extractionState": "manual",
       "localizations": {
@@ -10834,6 +10868,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "问这场会议"
+          }
+        }
+      }
+    },
+    "問這場會議到目前為止說過的內容，例如「剛剛決定了什麼？」「上線日期講到哪一天？」回答根據即時逐字稿，點時間點就捲到那一句。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问这场会议到目前为止说过的内容，例如“刚刚决定了什么？”“上线日期讲到哪一天？”回答根据实时逐字稿，点时间点就卷到那一句。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask about what has been said in this meeting so far, for example “What did we just decide?” or “Which launch date was mentioned?” Answers are based on the live transcript; click a time to scroll to that line."
           }
         }
       }
@@ -21939,6 +21990,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "校稿"
+          }
+        }
+      }
+    },
+    "根據即時逐字稿：錯字還沒校正、還沒分說話者": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "根据实时逐字稿：错字还没校正、还没分说话者"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on the live transcript: typos not yet corrected, speakers not yet identified"
           }
         }
       }
@@ -34613,6 +34681,23 @@
         }
       }
     },
+    "錄音中問的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中问的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Asked during recording"
+          }
+        }
+      }
+    },
     "錄音中在其他 app 裡也能標記重點": {
       "extractionState": "manual",
       "localizations": {
@@ -35561,6 +35646,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始撷取系统声音"
+          }
+        }
+      }
+    },
+    "開始說話後才能提問": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始说话后才能提问"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can ask once someone starts speaking"
           }
         }
       }
