@@ -14,10 +14,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **CA6 伺服器那邊**（私人伺服器專案的雲端版，另一個 session）：§109.2 的 API（雲端版的 `info.cloud`、`account`、`X-Shiyin-Workspace`、`quota_exceeded` 的欄位；公司版、雲端版的 `linkAccess`、`viewOnly`、密碼連結和 `X-Shiyin-Share-Password` 的百分比編碼）。驗證：Mac DEBUG（`-cloudServerURL`）、Windows 虛擬機（`--set cloudServerURL=`）接真的雲端伺服器走一次引導、舊用戶的彈窗、帳號頁、額度用完、分享、從連結匯入。
 - [ ] **雲端上線**（R136.8、R136.9）：Mac `CloudService.released`、Windows `CloudService.Released` 改成 true，`defaultURL`／`DefaultUrl` 換成定下來的網址（伺服器專案 Q8）；官網的隱私段落、使用說明加拾音雲端（website.md 先寫）。驗證：正式版（不帶 DEBUG 參數）的引導有帳號那一步、舊用戶跳一次彈窗；`node site/build.mjs` 建得起來。
 
-## 子資料夾（R153，design §128，D246；GitHub #18）
-
-- [~] **NF1 Mac 的拖曳**（程式、其他驗證都做完了）：拖曳只能用真的滑鼠。驗證：使用者在 Mac 上把資料夾拖到另一個資料夾的中間（放進去，青瓷綠的底）、拖到兩個資料夾之間（排序、不同層時移到那一層）、拖到放不下的地方（第三層底下、自己的子資料夾、共用資料夾：沒有放進去的樣子、放開不做事），配合 `eventlog` 看 `drop:` 的紀錄。驗完回覆 #18、關掉（Windows 的 NF2 在虛擬機用真的滑鼠拖過、標準答案通過，已完成）。
-
 ## 使用說明、官網
 
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
