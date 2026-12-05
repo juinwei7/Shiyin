@@ -111,7 +111,10 @@ public sealed partial class MainWindow
                             scopes.Items.Add(row);
                             if (rows is null) continue;
                             AddFolders(folder, level + 1);
-                            AddPeek(rows, key, () => State.ShowMeetings(folder), sharing != 0 ? folder : null, level, tree.HasChildren(folder));
+                            // 「顯示全部 N 場」照這個資料夾連子資料夾的場數（只看它時列出的就是這些；會議大多在子資料夾時也要有入口）
+                            var inTree = tree.WithDescendants(folder);
+                            var total = State.Meetings.Count(m => m.Meeting.FolderId is long f && inTree.Contains(f));
+                            AddPeek(rows, key, () => State.ShowMeetings(folder), sharing != 0 ? folder : null, level, tree.HasChildren(folder), total);
                         }
                     }
                     AddFolders(null, 0);
@@ -447,11 +450,11 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 資料夾、定期會議在原地展開的最近 5 場；超過時最後一列「顯示全部 N 場」（下面的列表只看它，定期會議是打開系列頁）；
-    /// 沒有會議時一列「沒有會議」（R101.2）。子資料夾（R153.3、M§128.3，同 Mac）：rows 只算直接放在這一層的（「顯示全部 N 場」也是），
-    /// 子資料夾已經列在上面（hasChildren）時不寫「沒有會議」
+    /// 資料夾、定期會議在原地展開的最近 5 場；連子資料夾的場數（total，沒給就是 rows 的）比列出來的多時，最後一列「顯示全部 N 場」
+    /// （下面的列表只看它、含子資料夾，定期會議是打開系列頁）；沒有會議時一列「沒有會議」（R101.2）。子資料夾（R153.3、M§128.3，同 Mac）：
+    /// rows 只算直接放在這一層的，子資料夾已經列在上面（hasChildren）時不寫「沒有會議」
     /// </summary>
-    void AddPeek(List<MeetingRow> rows, string key, Action showAll, long? sharedFolder = null, int level = 0, bool hasChildren = false)
+    void AddPeek(List<MeetingRow> rows, string key, Action showAll, long? sharedFolder = null, int level = 0, bool hasChildren = false, int? total = null)
     {
         // 共用資料夾（R151.3）：最上面一行「還有 N 場是同事放的・在網頁上看」（有這一行時不寫「沒有會議」）
         if (sharedFolder is long shared && SharedOthersItem(shared, key) is { } others) scopes.Items.Add(others);
@@ -467,8 +470,9 @@ public sealed partial class MainWindow
             return;
         }
         foreach (var row in rows.Take(SidebarCollapse.PeekCount)) scopes.Items.Add(PeekRow(row, key, level));
-        if (rows.Count <= SidebarCollapse.PeekCount) return;
-        var text = L.F("顯示全部 %lld 場", rows.Count);
+        var all = total ?? rows.Count;
+        if (all <= Math.Min(rows.Count, SidebarCollapse.PeekCount)) return;
+        var text = L.F("顯示全部 %lld 場", all);
         var item = new SidebarItem(() =>
         {
             detailView.FlushDrafts();

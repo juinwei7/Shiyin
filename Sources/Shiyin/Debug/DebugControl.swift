@@ -2137,10 +2137,10 @@ enum DebugControl {
                 let expanded = model.isRowExpanded(item.key)
                 return [MenuEntry.indented((expanded ? "▾ " : "▸ ") + item.name, item.depth)]
             case .peek(let folderId, let depth):
-                let rows = model.peekRows(folderId: folderId)
-                if rows.isEmpty { return tree.hasChildren(folderId) ? [] : [MenuEntry.indented("（沒有會議）", depth + 1)] }   // l10n-skip
-                return rows.prefix(5).map { MenuEntry.indented("· " + $0.meeting.displayTitle, depth + 1) }
-                    + (rows.count > 5 ? [MenuEntry.indented("顯示全部 \(rows.count) 場", depth + 1)] : [])   // l10n-skip
+                let rows = model.peekRows(folderId: folderId), total = model.folderTotal(folderId)
+                let showAll = total > min(rows.count, 5) ? [MenuEntry.indented("顯示全部 \(total) 場", depth + 1)] : []   // l10n-skip
+                if rows.isEmpty { return tree.hasChildren(folderId) ? showAll : [MenuEntry.indented("（沒有會議）", depth + 1)] }   // l10n-skip
+                return rows.prefix(5).map { MenuEntry.indented("· " + $0.meeting.displayTitle, depth + 1) } + showAll
             }
         }
         return [

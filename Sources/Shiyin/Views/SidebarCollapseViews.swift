@@ -214,8 +214,8 @@ struct OpenFolderShape: Shape {
     }
 }
 
-/// 資料夾在原地展開的最近 5 場；超過時最後一列「顯示全部 N 場」（下面的列表只看這個資料夾）；
-/// 沒有會議時一列「沒有會議」
+/// 資料夾在原地展開的最近 5 場；這個資料夾連子資料夾的場數比列出來的多時，最後一列「顯示全部 N 場」
+/// （下面的列表只看這個資料夾，含子資料夾，R153.3）；沒有會議時一列「沒有會議」
 struct SidebarPeek: View {
     @Environment(AppModel.self) private var model
     let rows: [MeetingRow]
@@ -225,6 +225,8 @@ struct SidebarPeek: View {
     var indent = 0
     /// 有子資料夾：這一層沒有會議時不寫「沒有會議」（子資料夾已經列在上面）
     var hasSubfolders = false
+    /// 這個資料夾連子資料夾的場數（`folderTotal`）；nil 是只算這一層
+    var total: Int? = nil
     let showAll: () -> Void
 
     var body: some View {
@@ -240,9 +242,10 @@ struct SidebarPeek: View {
         ForEach(rows.prefix(5).map { (key: "peek:\($0.id)", row: $0) }, id: \.key) { item in
             SidebarPeekRow(row: item.row, indent: indent)
         }
-        if rows.count > 5 {
+        let all = total ?? rows.count
+        if all > min(rows.count, 5) {
             SidebarPeekLine(indent: indent) {
-                Text("顯示全部 \(rows.count) 場").foregroundStyle(.secondary)
+                Text("顯示全部 \(all) 場").foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(.default, showAll)
             }
