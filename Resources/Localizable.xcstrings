@@ -4479,6 +4479,23 @@
         }
       }
     },
+    "不能放進自己或自己的子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不能放进自己或自己的子文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder can’t go inside itself or one of its subfolders"
+          }
+        }
+      }
+    },
     "不要再提醒這個 app": {
       "extractionState": "manual",
       "localizations": {
@@ -7323,6 +7340,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shared folder · %@ · %lld members"
+          }
+        }
+      }
+    },
+    "共用資料夾只能在第一層，裡面不能有子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹只能在第一层，里面不能有子文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folders stay at the top level and can’t have subfolders"
           }
         }
       }
@@ -11729,6 +11763,23 @@
         }
       }
     },
+    "子資料夾、有子資料夾的資料夾不能共用": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子文件夹、有子文件夹的文件夹不能共用"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subfolders and folders with subfolders can’t be shared"
+          }
+        }
+      }
+    },
     "字大一點": {
       "extractionState": "manual",
       "localizations": {
@@ -13440,6 +13491,40 @@
         }
       }
     },
+    "已把「%@」移到「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已把“%@”移到“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@” into “%@”"
+          }
+        }
+      }
+    },
+    "已把「%@」移到第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已把“%@”移到第一层"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@” to the top level"
+          }
+        }
+      }
+    },
     "已拆成兩句。要復原的話，在逐字稿按右鍵選「復原」。": {
       "extractionState": "manual",
       "localizations": {
@@ -13997,6 +14082,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "“%@” already exists. A shared folder can't be merged with another folder; choose a different name."
+          }
+        }
+      }
+    },
+    "已經有「%@」。有子資料夾的資料夾不能合併，換一個名字。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经有“%@”。有子文件夹的文件夹不能合并，换一个名字。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists. Folders with subfolders can’t be merged. Choose another name."
           }
         }
       }
@@ -15961,6 +16063,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到输出装置，没办法撷取系统声音"
+          }
+        }
+      }
+    },
+    "找不到這個資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find this folder"
           }
         }
       }
@@ -18485,6 +18604,23 @@
         }
       }
     },
+    "放在「%@」裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放在“%@”里"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inside “%@”"
+          }
+        }
+      }
+    },
     "放大": {
       "extractionState": "manual",
       "localizations": {
@@ -19501,6 +19637,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加一条"
+          }
+        }
+      }
+    },
+    "新增子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加子文件夹"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Subfolder"
+          }
+        }
+      }
+    },
+    "新增子資料夾…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加子文件夹…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Subfolder…"
           }
         }
       }
@@ -26056,6 +26226,23 @@
         }
       }
     },
+    "移到…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move To…"
+          }
+        }
+      }
+    },
     "移到共用資料夾「%@」？": {
       "extractionState": "manual",
       "localizations": {
@@ -26307,6 +26494,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fit to Width"
+          }
+        }
+      }
+    },
+    "第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一层"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top Level"
           }
         }
       }
@@ -28198,6 +28402,35 @@
         }
       }
     },
+    "裡面的 %lld 個子資料夾也會刪掉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "里面的 %lld 个子文件夹也会删掉。"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld subfolder will also be deleted. "
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld subfolders will also be deleted. "
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "裡面的 %lld 個詞彙不會被刪除。": {
       "extractionState": "manual",
       "localizations": {
@@ -29816,6 +30049,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "文件夹名称"
+          }
+        }
+      }
+    },
+    "資料夾最多三層": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹最多三层"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders can be nested up to three levels"
           }
         }
       }
@@ -33441,6 +33691,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "边录边看、边记"
+          }
+        }
+      }
+    },
+    "那裡已經有「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那里已经有“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists there"
           }
         }
       }

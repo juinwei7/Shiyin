@@ -37,16 +37,18 @@ extension AppDatabase {
             var changes = SharedFolderChanges()
             for folder in remote {
                 let role = folder.isOwner ? 1 : 2
-                if let row = try Row.fetchOne(db, sql: "SELECT id, name, shared, shared_others FROM folders WHERE cloud_id = ?", arguments: [folder.cloudId]) {
+                if let row = try Row.fetchOne(db, sql: "SELECT id, name, shared, shared_others, parent_id FROM folders WHERE cloud_id = ?",
+                                              arguments: [folder.cloudId]) {
                     let id: Int64 = row["id"]
                     if (row["shared"] as Int) != role || (row["shared_others"] as Int) != folder.others {
                         try db.execute(sql: "UPDATE folders SET shared = ?, shared_others = ? WHERE id = ?", arguments: [role, folder.others, id])
                         changes.changed = true
                     }
                     if (row["shared"] as Int) == 0, let account { try Self.markFolderMeetingsForPush(db, folderId: id, account: account) }
+                    // 共用資料夾只能在第一層（R153.7）：這台剛好是子資料夾時（同步還沒跟上）移到第一層，名字照第一層的檢查
                     let wanted = try Self.sharedFolderName(db, folder, excluding: id)
-                    if wanted != (row["name"] as String) {
-                        try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: [wanted, id])
+                    if wanted != (row["name"] as String) || (row["parent_id"] as Int64?) != nil {
+                        try db.execute(sql: "UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", arguments: [wanted, id])
                         changes.changed = true
                     }
                 } else {
@@ -67,10 +69,12 @@ extension AppDatabase {
         }
     }
 
-    /// 我加入的資料夾在這台的名稱：伺服器的名稱，被別的資料夾用掉時用 fallbackName，再不行加數字
+    /// 我加入的資料夾在這台的名稱：伺服器的名稱，被第一層別的資料夾用掉時用 fallbackName，再不行加數字
+    /// （共用資料夾一律在第一層，名字只要第一層裡不重複，design §128）
     nonisolated private static func sharedFolderName(_ db: Database, _ folder: SharedFolderState, excluding id: Int64?) throws -> String {
         func taken(_ name: String) throws -> Bool {
-            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND id IS NOT ?)", arguments: [name, id]) ?? false
+            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ? AND id IS NOT ?)",
+                              arguments: [name, id]) ?? false
         }
         if try !taken(folder.name) { return folder.name }
         if try !taken(folder.fallbackName) { return folder.fallbackName }
@@ -79,17 +83,20 @@ extension AppDatabase {
         return "\(folder.fallbackName) \(n)"
     }
 
-    /// 雲端紀錄拉到自己的資料夾、要建一個（design §117.3、§126.2）：同名的是我加入的共用資料夾時，不併進去，
-    /// 那個共用資料夾先換一個名字（下一輪 GET shared 照 fallbackName 改），再建自己的
-    func createOwnFolder(_ name: String) throws -> Int64 {
+    /// 雲端紀錄拉到自己的資料夾、要建一個（design §117.3、§126.2、§128.4）：建在 parent 底下（nil 是第一層），同一層同名的就用那個；
+    /// 同名的是我加入的共用資料夾（只會在第一層）時，不併進去，那個共用資料夾先換一個名字（下一輪 GET shared 照 fallbackName 改），再建自己的
+    func createOwnFolder(_ name: String, parent: Int64? = nil) throws -> Int64 {
         try pool.write { db in
-            if let row = try Row.fetchOne(db, sql: "SELECT id, shared FROM folders WHERE name = ?", arguments: [name]) {
+            if let row = try Row.fetchOne(db, sql: "SELECT id, shared FROM folders WHERE COALESCE(parent_id, 0) = ? AND name = ?",
+                                          arguments: [parent ?? 0, name]) {
                 guard (row["shared"] as Int) == 2 else { return row["id"] }
                 var n = 2
-                while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE name = ?)", arguments: ["\(name) \(n)"]) == true { n += 1 }
+                while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ?)", arguments: ["\(name) \(n)"]) == true {
+                    n += 1
+                }
                 try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: ["\(name) \(n)", row["id"] as Int64])
             }
-            return try Self.folderId(db, creating: name)
+            return try Self.folderId(db, creating: name, parent: parent)
         }
     }
 

@@ -21,8 +21,10 @@ enum MeetingPackage {
         var templateId: String
         var userNotes: String
         var channels: String
-        /// 資料夾名稱（R9.2）；舊封包沒有這個欄位
+        /// 資料夾名稱（R9.2）；舊封包沒有這個欄位。子資料夾照舊只寫自己的名稱（舊版看得懂）
         var folder: String?
+        /// 資料夾的完整路徑（名稱陣列，第一層到這一層；R153.8、design §128.4）；舊封包沒有這個欄位
+        var folderPath: [String]? = nil
         /// 會議語言（design §16.3）；舊封包沒有這個欄位，當成中文
         var language: String?
         var notes: MeetingNotes?
@@ -83,7 +85,8 @@ enum MeetingPackage {
         try encoder.encode(MeetingJSON(
             title: m.title, titleLocked: m.titleLocked, meetingDate: m.meetingDate, participants: m.participants,
             sourceFilename: m.sourceFilename, durationSeconds: m.durationSeconds, templateId: m.templateId,
-            userNotes: m.userNotes, channels: m.channels, folder: b.folderName, language: m.language, notes: b.notes, notesBy: m.notesBy,
+            userNotes: m.userNotes, channels: m.channels, folder: b.folderName, folderPath: b.folderPath.isEmpty ? nil : b.folderPath,
+            language: m.language, notes: b.notes, notesBy: m.notesBy,
             speakers: b.speakers.map { SpeakerJSON(idx: $0.key, name: $0.value) }.sorted { $0.idx < $1.idx },
             bookmarks: b.bookmarks.map { BookmarkJSON(time: $0.time, label: $0.label) }))
             .write(to: dir.appendingPathComponent("meeting.json"))
@@ -111,7 +114,8 @@ enum MeetingPackage {
         progress?(1)
     }
 
-    /// folder：封包沒帶資料夾時放進的資料夾（目前正在看的那個）。封包帶的是名字（R118），找同名的、沒有就建一個。在背景執行（design §21.13）
+    /// folder：封包沒帶資料夾時放進的資料夾（目前正在看的那個）。封包帶的是名字（R118）：有完整路徑（folderPath）的照路徑一層一層找、
+    /// 沒有就建（超過三層的放在第三層），只有名字的（舊封包）放第一層的同名資料夾（R153.8）。在背景執行（design §21.13）
     /// shared：從企業伺服器的分享匯入時，分享者和分享 id（design §99.4），跟會議一起寫進去
     /// 解開、檢查過的封包（匯入、雲端紀錄的套用共用）
     struct Unpacked {
@@ -147,6 +151,13 @@ enum MeetingPackage {
         }
     }
 
+    /// 封包帶的資料夾（R153.8、design §128.4）：有 folderPath 照路徑放，只有 folder 的放第一層的同名資料夾；沒有是 nil
+    static func packageFolder(_ info: MeetingJSON, db: AppDatabase) throws -> Int64? {
+        if let path = info.folderPath, let id = try db.folderId(creatingPath: path) { return id }
+        guard let name = info.folder?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
+        return try db.createFolder(name)
+    }
+
     /// 解開的封包寫成新的一場。created：每放好一份文件的原始檔就回報它的位置（documents 底下）
     private static func insert(_ unpacked: Unpacked, db: AppDatabase, folder: Int64?, shared: (from: String, id: String)?, folderFromPackage: Bool,
                                created: (String) -> Void = { _ in }) throws -> Meeting {
@@ -159,7 +170,7 @@ enum MeetingPackage {
             title: info.title, titleLocked: info.titleLocked, meetingDate: info.meetingDate, participants: info.participants,
             sourceFilename: info.sourceFilename, durationSeconds: info.durationSeconds, notesBy: info.notesBy,
             templateId: info.templateId, userNotes: info.userNotes, source: "package", channels: info.channels,
-            folderId: try info.folder.flatMap { $0.isEmpty || !folderFromPackage ? nil : $0 }.map { try db.createFolder($0) } ?? folder,
+            folderId: try (folderFromPackage ? packageFolder(info, db: db) : nil) ?? folder,
             language: info.language ?? "zh",
             sharedFrom: shared?.from, sharedId: shared?.id),
             audioExtension: audioExt)

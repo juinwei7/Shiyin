@@ -436,13 +436,89 @@ extension AppDatabase {
 
     // MARK: 資料夾
 
-    struct CloudFolder: Equatable { var id: Int64; var name: String; var cloudId: String? }
+    struct CloudFolder: Equatable { var id: Int64; var name: String; var cloudId: String?; var parentId: Int64? = nil }
 
     /// 自己的資料夾（推上去的清單）：我加入的共用資料夾不算（別人的，由 GET shared 決定，design §126.2）
     func cloudFolders() throws -> [CloudFolder] {
         try pool.read { db in
-            try Row.fetchAll(db, sql: "SELECT id, name, cloud_id FROM folders WHERE shared <> 2 ORDER BY id")
-                .map { CloudFolder(id: $0["id"], name: $0["name"], cloudId: $0["cloud_id"]) }
+            try Row.fetchAll(db, sql: "SELECT id, name, cloud_id, parent_id FROM folders WHERE shared <> 2 ORDER BY id")
+                .map { CloudFolder(id: $0["id"], name: $0["name"], cloudId: $0["cloud_id"], parentId: $0["parent_id"]) }
+        }
+    }
+
+    /// 推上去的資料夾清單（design §117.1、§128.4）：自己的資料夾，還沒有雲端 id 的先給一個（上層也要有 id）；
+    /// parent 是上層的雲端 id，第一層寫 ""。順序：synced（上一次同步的清單）裡有的照它的順序，新的接在後面照 id——
+    /// 每台的 id 順序不同（拉到時上層先建），照 id 排的話兩台會一直互相推
+    func cloudFolderList(synced: [RecordFolder] = []) throws -> [RecordFolder] {
+        var folders = try cloudFolders()
+        for i in folders.indices where folders[i].cloudId == nil {
+            let cloudId = UUID().uuidString.lowercased()
+            try setFolderCloudId(folders[i].id, cloudId)
+            folders[i].cloudId = cloudId
+        }
+        let known = Dictionary(synced.map { ($0.id, $0.order) }, uniquingKeysWith: { first, _ in first })
+        folders.sort { a, b in
+            let x = known[a.cloudId!] ?? .max, y = known[b.cloudId!] ?? .max
+            return x != y ? x < y : a.id < b.id
+        }
+        let cloudIds = Dictionary(uniqueKeysWithValues: folders.map { ($0.id, $0.cloudId!) })
+        return folders.enumerated().map { order, folder in
+            RecordFolder(id: folder.cloudId!, name: folder.name, order: order, parent: folder.parentId.flatMap { cloudIds[$0] } ?? "")
+        }
+    }
+
+    /// 套用拉到的資料夾清單（design §117.3、§126.2、§128.4）。previous：上一次同步的清單裡的 id（上次有、這次沒有＝別台刪掉的）
+    /// - 新的：照 parent 建在對的上層（上層先建；parent 指到清單裡沒有的 id、沒有這個欄位的是第一層）
+    /// - 已經有的：名稱照清單（同一層撞名、有子資料夾不能合併的先不改）；有 parent 欄位、跟本機不同時移過去
+    ///   （規則不允許的不動，下一輪推的時候照本機的覆蓋）；沒有 parent 欄位＝舊版的拾音推的，本機的層次不動
+    /// - 共用資料夾的名稱、位置照 GET shared，不動
+    /// - 別台刪掉的：這台也刪（會議留著、移出資料夾）；子資料夾還在清單裡的（舊版的拾音只刪了上層）先移到上一層，不跟著刪
+    func applyCloudFolders(_ list: [RecordFolder], previous: Set<String>) throws {
+        let remoteIds = Set(list.map(\.id))
+        let byCloudId = Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // 清單裡的深度（繞圈的停在繞回來的地方）：上層先處理
+        func remoteDepth(_ folder: RecordFolder) -> Int {
+            var depth = 0
+            var seen: Set<String> = [folder.id]
+            var current = folder.parent
+            while let parent = current, !parent.isEmpty, let next = byCloudId[parent], seen.insert(parent).inserted {
+                depth += 1
+                current = next.parent
+            }
+            return depth
+        }
+        let ordered = list.enumerated().map { (depth: remoteDepth($0.element), index: $0.offset, folder: $0.element) }
+            .sorted { ($0.depth, $0.index) < ($1.depth, $1.index) }.map(\.folder)
+        for folder in ordered {
+            // 清單要的上層：nil 是沒有這個欄位（不動層次），.some(nil) 是第一層
+            var wanted: Int64?? = nil
+            if let parent = folder.parent {
+                wanted = .some(parent.isEmpty || byCloudId[parent] == nil || parent == folder.id ? nil : try folderId(cloudId: parent))
+            }
+            if let local = try folderId(cloudId: folder.id) {
+                guard try !folderIsShared(local) else { continue }
+                if let wanted, try folderTree().parent(local) != wanted {
+                    do { try moveFolder(local, parent: wanted) } catch is FolderError {}
+                }
+                if try folderName(local) != folder.name {
+                    do { try renameFolder(local, to: folder.name) } catch is FolderError {}
+                }
+            } else {
+                // 同名的是我加入的共用資料夾時不併進去（design §126.2）；上層放不下（第三層、共用的）時放第一層
+                let local: Int64
+                do { local = try createOwnFolder(folder.name, parent: wanted ?? nil) } catch is FolderError { local = try createOwnFolder(folder.name) }
+                if try folderCloudId(local) == nil { try setFolderCloudId(local, folder.id) }
+            }
+        }
+        // 別台刪掉的資料夾：這台也刪。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）
+        for gone in previous.subtracting(remoteIds) {
+            guard let local = try folderId(cloudId: gone), try !folderIsShared(local) else { continue }
+            let tree = try folderTree()
+            for child in tree.childIds(local) {
+                guard let cloudId = tree.folder(child)?.cloudId, remoteIds.contains(cloudId) else { continue }
+                do { try moveFolder(child, parent: tree.parent(local)) } catch is FolderError { try? moveFolder(child, parent: nil) }
+            }
+            try deleteFolder(local)
         }
     }
 

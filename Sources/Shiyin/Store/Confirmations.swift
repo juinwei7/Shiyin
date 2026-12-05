@@ -35,13 +35,17 @@ extension AppModel {
         switch confirmation {
         case nil: return nil
         case .deleteFolder(let folder):
-            let count = meetings.filter { $0.meeting.folderId == folder }.count
+            // 子資料夾一起刪，會議算所有層的（R153.5）
+            let scope = folderScope(folder)
+            let count = meetings.filter { $0.meeting.folderId.map(scope.contains) == true }.count
+            let subfolders = scope.count - 1
             // 我建立的共用資料夾：一起停止共用（停成功才刪，design §126.2）
             let shared = folderSharing(folder) == 1
             let stop = shared ? String(localized: "也會停止共用，成員看不到了。") : ""
+            let children = subfolders > 0 ? String(localized: "裡面的 \(subfolders) 個子資料夾也會刪掉。") : ""
             return ConfirmRequest(id: "folder:\(folder)", title: String(localized: "刪除資料夾「\(folderName(folder))」？"),
-                                  message: stop + (count > 0 ? String(localized: "裡面的 \(count) 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。")
-                                                             : String(localized: "自動加入的條件也會刪掉。")),
+                                  message: stop + children + (count > 0 ? String(localized: "裡面的 \(count) 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。")
+                                                                        : String(localized: "自動加入的條件也會刪掉。")),
                                   confirmTitle: String(localized: "刪除資料夾")) {
                 guard shared else { return self.deleteFolder(folder) }
                 Task { if await self.stopSharingFolder(folder, quiet: true) { self.deleteFolder(folder) } }

@@ -21,11 +21,24 @@ struct MenuEntry: Identifiable {
     var destructive = false
     var enabled = true
     var kind: Kind
+    /// 縮排幾格（子資料夾，R153.6）：一格 16 pt
+    var indent = 0
+    /// 滑過的說明（停用的原因，例如「子資料夾、有子資料夾的資料夾不能共用」）
+    var help: String?
+    /// 輔助使用唸的名字（子資料夾唸完整路徑）；nil 照標題
+    var accessibilityName: String?
 
     static func action(_ title: String, icon: String? = nil, shortcut: String? = nil, destructive: Bool = false,
-                       enabled: Bool = true, _ action: @escaping () -> Void) -> MenuEntry {
-        MenuEntry(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .action(action))
+                       enabled: Bool = true, indent: Int = 0, help: String? = nil, accessibilityName: String? = nil,
+                       _ action: @escaping () -> Void) -> MenuEntry {
+        MenuEntry(title: title, icon: icon, shortcut: shortcut, destructive: destructive, enabled: enabled, kind: .action(action),
+                  indent: indent, help: help, accessibilityName: accessibilityName)
     }
+
+    /// 系統選單（選單列、SwiftUI 的 Menu）的縮排：標題前面加全形空白（NSMenuItem 的 indentationLevel SwiftUI 拿不到）
+    var indentedTitle: String { Self.indented(title, indent) }
+
+    static func indented(_ title: String, _ indent: Int) -> String { String(repeating: "\u{3000}", count: max(0, indent)) + title }
 
     static func submenu(_ title: String, icon: String? = nil, _ items: [MenuEntry]) -> MenuEntry {
         MenuEntry(title: title, icon: icon, enabled: !items.isEmpty, kind: .submenu(items))
@@ -45,6 +58,20 @@ struct MenuEntry: Identifiable {
                                           _ pick: @escaping (Value) -> Void) -> [MenuEntry] {
         options.map { option in .action(option.title, icon: option.value == selected ? "checkmark" : nil) { pick(option.value) } }
     }
+
+    #if DEBUG
+    /// DEBUG：選單的項目一行一個（子選單寫「移到資料夾 ▸ 客戶」，縮排是全形空白，停用的加「（停用）」、打勾的圖示加「（✓）」）
+    static func debugTitles(_ entries: [MenuEntry], _ prefix: String = "") -> [String] {
+        entries.flatMap { e -> [String] in
+            if e.isDivider { return [prefix + "——"] }
+            if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
+            let line = prefix + e.indentedTitle + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "")   // l10n-skip
+                + (e.icon == "checkmark" ? "（✓）" : "") + (e.enabled ? "" : "（停用）")   // l10n-skip
+            if case .submenu(let items) = e.kind { return [line] + debugTitles(items, prefix + e.title + " ▸ ") }
+            return [line]
+        }
+    }
+    #endif
 
     var isDivider: Bool { if case .divider = kind { true } else { false } }
     var isHeader: Bool { if case .header = kind { true } else { false } }
@@ -75,25 +102,15 @@ final class FloatingMenuController {
     var ignoreOtherApps = false
 
     /// DEBUG：開著的選單的項目（子選單寫「移到資料夾 ▸ 客戶」）、選某一項
-    var debugTitles: [String] {
-        func titles(_ entries: [MenuEntry], _ prefix: String) -> [String] {
-            entries.flatMap { e -> [String] in
-                if e.isDivider { return [prefix + "——"] }
-                if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
-                let line = prefix + e.title + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "") + (e.enabled ? "" : "（停用）")   // l10n-skip
-                if case .submenu(let items) = e.kind { return [line] + titles(items, prefix + e.title + " ▸ ") }
-                return [line]
-            }
-        }
-        return state.map { titles($0.entries, "") } ?? []
-    }
+    var debugTitles: [String] { state.map { MenuEntry.debugTitles($0.entries) } ?? [] }
 
     func debugPick(_ path: String) {
         guard let state else { return }
         var entries = state.entries
         let parts = path.components(separatedBy: " ▸ ")
         for (i, part) in parts.enumerated() {
-            guard let entry = entries.first(where: { $0.title == part }) else { return }
+            // 同名的子資料夾用完整路徑（輔助使用的名字）指定
+            guard let entry = entries.first(where: { $0.title == part }) ?? entries.first(where: { $0.accessibilityName == part }) else { return }
             if i == parts.count - 1 { state.activate(entry) } else if case .submenu(let items) = entry.kind { entries = items }
         }
     }
@@ -491,6 +508,8 @@ struct FloatingMenuView: View {
     private func row(_ entry: MenuEntry, highlighted: Bool) -> some View {
         let color: Color = entry.destructive ? .red : .primary
         return HStack(spacing: 10) {
+            // 子資料夾一層一格（R153.6）
+            if entry.indent > 0 { Color.clear.frame(width: CGFloat(entry.indent) * 16 - 10, height: 1) }
             Group {
                 if let icon = entry.icon { Image(systemName: icon) } else { Color.clear }
             }
@@ -511,8 +530,10 @@ struct FloatingMenuView: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(highlighted && entry.enabled ? 0.09 : 0)))
         .contentShape(Rectangle())
         .opacity(entry.enabled ? 1 : 0.35)
+        .help(entry.help ?? "")
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .modifier(MenuEntryAccessibilityName(name: entry.accessibilityName))
     }
 }
 
@@ -656,7 +677,7 @@ struct FloatingMenuButton: View {
             Image(systemName: "ellipsis")
                 .frame(width: 22, height: 20)
                 .contentShape(Rectangle())
-                .background(MenuAnchor(box: box))
+                .background(NotInSnapshot { MenuAnchor(box: box) })
         }
         .buttonStyle(.borderless)
         .tint(.secondary)
@@ -711,7 +732,7 @@ private final class RightClickRegistry {
 extension View {
     /// 右鍵打開自己畫的選單（取代系統的 contextMenu）
     func floatingContextMenu(_ entries: @escaping () -> [MenuEntry]) -> some View {
-        overlay(RightClickCatcher(entries: entries))
+        overlay(NotInSnapshot { RightClickCatcher(entries: entries) })
     }
 
     /// 列右邊的「⋯」（滑過或選到時顯示）＋右鍵，同一份選單
@@ -755,5 +776,14 @@ extension View {
                 .shadow(color: .black.opacity(0.28), radius: 10, y: 4)
         }
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+    }
+}
+
+/// 有另外的輔助使用名字（子資料夾的完整路徑）時換掉標題
+struct MenuEntryAccessibilityName: ViewModifier {
+    let name: String?
+
+    func body(content: Content) -> some View {
+        if let name { content.accessibilityLabel(Text(name)) } else { content }
     }
 }

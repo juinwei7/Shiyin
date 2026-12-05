@@ -5,6 +5,9 @@
   "channels" : "mic",
   "durationSeconds" : 3725,
   "folder" : "제품",
+  "folderPath" : [
+    "제품"
+  ],
   "language" : "ko",
   "meetingDate" : "2026-11-03",
   "notes" : {

@@ -10,7 +10,7 @@
       "inputSchema" : {
         "properties" : {
           "folder" : {
-            "description" : "Only meetings in this folder (exact name).",
+            "description" : "Only meetings in this folder and its subfolders: the exact folder name, or the full path like Product / Client / 2026-12.",
             "type" : "string"
           },
           "from" : {

@@ -108,12 +108,11 @@ extension AppModel {
                 MeetingGroup(id: "month-" + key, title: Self.monthTitle(key), rows: rows.filter { $0.meeting.meetingDate.hasPrefix(key) })
             }
         case .folder:
-            // 不在資料夾的放最後，其他照名字；組的 id 用資料夾 id（R118，改名不會讓收合的狀態跑掉）
-            let folders = Set(rows.map(\.meeting.folderId)).sorted { a, b in
-                (a == nil) != (b == nil) ? a != nil : folderName(a).localizedStandardCompare(folderName(b)) == .orderedAscending
-            }
-            return folders.map { folder in
-                MeetingGroup(id: folder.map { "folder-\($0)" } ?? "folder-none", title: folder == nil ? String(localized: "不在資料夾") : folderName(folder),
+            // 不在資料夾的放最後，其他照完整路徑；組名是完整路徑「產品 / 客戶 / 2026-12」，子資料夾的會議在子資料夾那一組（R153.6）；
+            // 組的 id 用資料夾 id（R118，改名不會讓收合的狀態跑掉）
+            let tree = folderTree
+            return tree.groupOrder(Set(rows.map(\.meeting.folderId))).map { folder in
+                MeetingGroup(id: folder.map { "folder-\($0)" } ?? "folder-none", title: folder == nil ? String(localized: "不在資料夾") : tree.pathText(folder),
                              rows: rows.filter { $0.meeting.folderId == folder })
             }
         }

@@ -481,7 +481,8 @@ enum GoldenDump {
             let info = MeetingPackage.MeetingJSON(
                 title: m.title, titleLocked: m.titleLocked, meetingDate: m.meetingDate, participants: m.participants,
                 sourceFilename: m.sourceFilename, durationSeconds: m.durationSeconds, templateId: m.templateId,
-                userNotes: m.userNotes, channels: m.channels, folder: fx.folderName, language: m.language, notes: fx.notes, notesBy: "claude",
+                userNotes: m.userNotes, channels: m.channels, folder: fx.folderName, folderPath: fx.folderName.isEmpty ? nil : [fx.folderName],
+                language: m.language, notes: fx.notes, notesBy: "claude",
                 speakers: bundle.speakers.map { MeetingPackage.SpeakerJSON(idx: $0.key, name: $0.value) }.sorted { $0.idx < $1.idx },
                 bookmarks: fx.bookmarks.map { MeetingPackage.BookmarkJSON(time: $0.time, label: $0.label) })
             if let data = try? encoder.encode(info) { w.text("package/\(fx.key)/meeting.json", String(decoding: data, as: UTF8.self)) }

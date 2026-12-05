@@ -14,7 +14,7 @@ extension AppModel {
             let ids = try db.meetingsMatching(rule)
             guard !ids.isEmpty else { return }
             try db.setFolder(ids, folderId: rule.folderId)
-            noticeMessage = String(localized: "已把 \(ids.count) 場會議放進「\(folderName(rule.folderId))」") + (sharedFolderHint(ids, folderId: rule.folderId) ?? "")
+            noticeMessage = String(localized: "已把 \(ids.count) 場會議放進「\(folderPathText(rule.folderId))」") + (sharedFolderHint(ids, folderId: rule.folderId) ?? "")
         }
     }
 
@@ -39,7 +39,7 @@ extension AppModel {
         guard let id = meeting.id, meeting.folderId == nil, !meeting.folderDecided, meeting.deletedAt == nil,
               meeting.notes != nil, recorder.meetingId != id else { return nil }
         let input = FolderSuggester.Input(id: id, folderId: nil, folder: "", title: meeting.displayTitle, people: meetingPeople[id] ?? [])
-        let others = meetings.map { FolderSuggester.Input(id: $0.id, folderId: $0.meeting.folderId, folder: folderName($0.meeting.folderId), title: $0.meeting.displayTitle,
+        let others = meetings.map { FolderSuggester.Input(id: $0.id, folderId: $0.meeting.folderId, folder: folderPathText($0.meeting.folderId), title: $0.meeting.displayTitle,
                                                           people: meetingPeople[$0.id] ?? []) }
         return FolderSuggester.best(for: input, among: others)
     }
@@ -70,6 +70,6 @@ extension AppModel {
         reload()
         let title = (try? db.meeting(meetingId))?.displayTitle ?? ""
         // 共用資料夾、同事還看不到時提示一下（自動放的不跳彈窗，design §126.2）
-        if let folderId { noticeMessage = String(localized: "「\(title)」已放進「\(folderName(folderId))」") + (sharedFolderHint([meetingId], folderId: folderId) ?? "") }
+        if let folderId { noticeMessage = String(localized: "「\(title)」已放進「\(folderPathText(folderId))」") + (sharedFolderHint([meetingId], folderId: folderId) ?? "") }
     }
 }

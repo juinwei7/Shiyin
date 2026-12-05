@@ -298,7 +298,7 @@ final class CloudRecords {
         try await pushDeletes(account, db: db)
         // 共用資料夾在拉資料夾之前套用（design §126.2）：被移除、停止共用的先變回一般的，我加入的不會被當成別台刪掉的資料夾
         try await pullShared(model: model)
-        try await pullFolders(account, db: db)
+        try await pullFolders(account, model: model)
         try await pull(account, model: model)
         try await pushFolders(account, db: db)
         try await push(account, model: model)
@@ -341,7 +341,8 @@ final class CloudRecords {
         return String(decoding: (try? encoder.encode(folders.sorted { $0.id < $1.id })) ?? Data(), as: UTF8.self)
     }
 
-    private func pullFolders(_ account: String, db: AppDatabase) async throws {
+    private func pullFolders(_ account: String, model: AppModel) async throws {
+        let db = model.db
         let reply = try await remote.folders()
         guard let state = try db.cloudState(account), reply.revision != state.foldersRevision else { return }
         if reply.revision == 0 {
@@ -350,32 +351,18 @@ final class CloudRecords {
             return
         }
         let previous = Set(((try? JSONDecoder().decode([FolderJSON].self, from: Data((state.foldersSynced ?? "[]").utf8))) ?? []).map(\.id))
-        let remoteIds = Set(reply.folders.map(\.id))
-        for folder in reply.folders {
-            if let local = try db.folderId(cloudId: folder.id) {
-                // 共用資料夾的名稱照 GET shared（同名時不合併，design §126.2）
-                if try !db.folderIsShared(local), try db.folderName(local) != folder.name { try db.renameFolder(local, to: folder.name) }
-            } else {
-                // 同名的是我加入的共用資料夾時不併進去（design §126.2）
-                let local = try db.createOwnFolder(folder.name)
-                if try db.folderCloudId(local) == nil { try db.setFolderCloudId(local, folder.id) }
-            }
-        }
-        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）
-        for gone in previous.subtracting(remoteIds) {
-            if let local = try db.folderId(cloudId: gone), try !db.folderIsShared(local) { try db.deleteFolder(local) }
-        }
+        // 層次照清單的 parent（design §128.4）；舊版推的（沒有 parent）本機的層次不動。有改到就重讀（側欄的名稱、層次）
+        let before = try db.folders()
+        try db.applyCloudFolders(reply.folders, previous: previous)
+        if try db.folders() != before { model.reload() }
         try db.setCloudFolders(account, revision: reply.revision, synced: Self.canonical(reply.folders))
     }
 
     private func pushFolders(_ account: String, db: AppDatabase) async throws {
         guard let state = try db.cloudState(account) else { return }
-        var list: [FolderJSON] = []
-        for (order, folder) in try db.cloudFolders().enumerated() {
-            let cloudId = folder.cloudId ?? UUID().uuidString.lowercased()
-            if folder.cloudId == nil { try db.setFolderCloudId(folder.id, cloudId) }
-            list.append(FolderJSON(id: cloudId, name: folder.name, order: order))
-        }
+        // 每個資料夾帶上層的雲端 id，第一層 ""（design §128.4）；順序沿用上一次同步的清單
+        let synced = (try? JSONDecoder().decode([FolderJSON].self, from: Data((state.foldersSynced ?? "[]").utf8))) ?? []
+        let list = try db.cloudFolderList(synced: synced)
         let canonical = Self.canonical(list)
         guard canonical != state.foldersSynced else { return }
         // 別台先改了（nil）：下一輪先拉下來再推

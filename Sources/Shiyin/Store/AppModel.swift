@@ -378,7 +378,11 @@ final class AppModel {
     /// 資料夾的自動加入條件（R98、design §72）；正在編輯哪個資料夾的條件
     var folderRules: [FolderRule] = []
     /// 所有資料夾（R104：空的也在；R118：其他地方都記 id，名字問 folderName）
-    var folderList: [Folder] = []
+    var folderList: [Folder] = [] {
+        didSet { if oldValue != folderList { folderTree = FolderTree(folderList) } }
+    }
+    /// 資料夾的層次（R153、design §128），跟著 folderList 換；操作在 FolderActions.swift
+    private(set) var folderTree = FolderTree()
     var editingFolderRule: Int64?
     /// 共用資料夾（R151、design §126.2）：共用的視窗開著的資料夾；移進共用資料夾、雲端紀錄沒打開或這場不同步時的說明；
     /// 打開雲端紀錄的說明（共用、移進共用資料夾時接 R144.1 的流程，打開後接著做的事）
@@ -803,7 +807,11 @@ final class AppModel {
     var filteredMeetings: [MeetingRow] {
         var source = showTrash ? trash : meetings
         if listShowsOthersOnly { source = source.filter { $0.meeting.folderId == nil } }
-        if !showTrash, let folderFilter { source = source.filter { $0.meeting.folderId == folderFilter } }
+        // 看某個資料夾：包含所有子資料夾的會議（R153.3）
+        if !showTrash, let folderFilter {
+            let scope = folderScope(folderFilter)
+            source = source.filter { $0.meeting.folderId.map(scope.contains) == true }
+        }
         if !showTrash, meetingFilter.isActive { source = source.filter { matches($0, meetingFilter) } }
         let keyword = filter.trimmingCharacters(in: .whitespaces)
         if !keyword.isEmpty { source = source.filter { $0.meeting.displayTitle.localizedCaseInsensitiveContains(keyword) } }

@@ -12,6 +12,9 @@
   "channels" : "both",
   "durationSeconds" : 3912,
   "folder" : "專案 A",
+  "folderPath" : [
+    "專案 A"
+  ],
   "language" : "zh",
   "meetingDate" : "2026-10-15",
   "notes" : {

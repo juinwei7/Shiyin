@@ -41,7 +41,7 @@ enum MCPTools {
             tool("list_meetings", "List meetings",
                  "List the user's recorded meetings, newest first, with id, date, title, length, folder, speakers and whether AI notes are ready. Use the id with get_meeting_notes or get_transcript.",
                  ["from": from, "to": to,
-                  "folder": ["type": "string", "description": "Only meetings in this folder (exact name)."] as [String: Any],
+                  "folder": ["type": "string", "description": "Only meetings in this folder and its subfolders: the exact folder name, or the full path like Product / Client / 2026-12."] as [String: Any],
                   "limit": limit(100, 20, "meetings")]),
             tool("search_meetings", "Search meetings",
                  "Full-text search across meeting titles, AI notes, the user's own notes and transcripts. It matches the exact word or phrase, so search one keyword at a time and try a synonym or another spelling (English or Chinese) if nothing is found. Returns matching meetings, newest first, with snippets and time points.",
@@ -110,6 +110,7 @@ enum MCPTools {
         let limit = number(args["limit"], fallback: 20, max: 100)
         let all = try meetings(db, filter)
         guard !all.isEmpty else { return Result(text: "No meetings found\(filter.text).", isError: false) }
+        let tree = try db.folderTree()
         var out = ["\(count(all.count, "meeting", "meetings")) (newest first). Read one with get_meeting_notes or get_transcript."]
         if all.count > limit { out.append("Showing the newest \(limit). Narrow with from, to or folder, or raise limit (up to 100).") }
         for m in all.prefix(limit) {
@@ -117,7 +118,8 @@ enum MCPTools {
             var info: [String] = []
             if let seconds = m.durationSeconds, seconds > 0 { info.append("duration \(TimeFormat.string(Double(seconds)))") }
             info.append("language \(m.language)")
-            if let name = try db.folderName(m.folderId) { info.append("folder \(name)") }
+            // 子資料夾寫完整路徑「A / B / C」（R153.8）
+            if tree.folder(m.folderId) != nil { info.append("folder \(tree.pathText(m.folderId))") }
             if !m.participantList.isEmpty { info.append("participants \(m.participantList.joined(separator: ", "))") }
             let speakers = try db.speakers(id).map { speakerName($0.name, idx: $0.idx, m) }
             if !speakers.isEmpty { info.append("speakers \(speakers.joined(separator: ", "))") }
@@ -324,9 +326,25 @@ enum MCPTools {
         var arguments: [any DatabaseValueConvertible] = []
         if let from = filter.from { sql += " AND substr(meeting_date, 1, 10) >= ?"; arguments.append(from) }
         if let to = filter.to { sql += " AND substr(meeting_date, 1, 10) <= ?"; arguments.append(to) }
-        if let folder = filter.folder { sql += " AND folder_id = (SELECT id FROM folders WHERE name = ?)"; arguments.append(folder) }
+        // 資料夾：名稱或完整路徑，包含所有子資料夾（R153.8）；同名的好幾個都算
+        if let folder = filter.folder {
+            let ids = folderScope(folder, try db.folderTree())
+            sql += " AND folder_id IN (\(ids.isEmpty ? "NULL" : ids.map(String.init).joined(separator: ", ")))"
+        }
         sql += " ORDER BY meeting_date DESC, id DESC"
         return try db.pool.read { try Meeting.fetchAll($0, sql: sql, arguments: StatementArguments(arguments)) }
+    }
+
+    /// 資料夾參數指到的資料夾和所有子孫：完整路徑「A / B / C」（分隔前後的空白可有可無）或名稱（同名的好幾個都算）
+    static func folderScope(_ text: String, _ tree: FolderTree) -> Set<Int64> {
+        func normalized(_ path: String) -> [String] {
+            path.components(separatedBy: "/").map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let wanted = text.trimmingCharacters(in: .whitespaces)
+        let all = tree.sortedByPath()
+        var matched = all.filter { tree.folder($0)?.name == wanted }
+        if matched.isEmpty { matched = all.filter { tree.path($0) == normalized(wanted) } }
+        return matched.reduce(into: Set<Int64>()) { $0.formUnion(tree.subtree($1)) }
     }
 
     private static func meeting(_ args: [String: Any], _ db: AppDatabase) throws -> Meeting {

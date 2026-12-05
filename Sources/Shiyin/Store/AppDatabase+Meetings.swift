@@ -118,58 +118,6 @@ extension AppDatabase {
         }
     }
 
-    /// 建一個資料夾（R104）：已經有這個名字就回傳那一個的 id
-    @discardableResult
-    func createFolder(_ name: String) throws -> Int64 {
-        try pool.write { db in try Self.folderId(db, creating: name) }
-    }
-
-    nonisolated static func folderId(_ db: Database, creating name: String) throws -> Int64 {
-        if let id = try Int64.fetchOne(db, sql: "SELECT id FROM folders WHERE name = ?", arguments: [name]) { return id }
-        try db.execute(sql: "INSERT INTO folders (name, created_at) VALUES (?, ?)", arguments: [name, Clock.now()])
-        return db.lastInsertedRowID
-    }
-
-    /// 資料夾的名字（MCP、背景工作用；畫面用 AppModel.folderName）；nil、找不到時 nil
-    func folderName(_ id: Int64?) throws -> String? {
-        guard let id else { return nil }
-        return try pool.read { db in try String.fetchOne(db, sql: "SELECT name FROM folders WHERE id = ?", arguments: [id]) }
-    }
-
-    /// 所有資料夾（會議都移走了也還在，R104）
-    func folders() throws -> [Folder] {
-        try pool.read { db in try Folder.order(Column("id")).fetchAll(db) }
-    }
-
-    /// 重新命名（design §92.2）：跟別的資料夾同名時合併進那一個（會議移過去；那一個沒有條件就帶過去，有就用它的），
-    /// 回傳最後留下的資料夾 id
-    @discardableResult
-    func renameFolder(_ id: Int64, to name: String) throws -> Int64 {
-        guard !name.isEmpty else { return id }
-        return try pool.write { db in
-            guard let target = try Int64.fetchOne(db, sql: "SELECT id FROM folders WHERE name = ? AND id <> ?", arguments: [name, id]) else {
-                try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: [name, id])
-                return id
-            }
-            try db.execute(sql: "UPDATE meetings SET folder_id = ?, updated_at = ? WHERE folder_id = ?", arguments: [target, Clock.now(), id])
-            let targetHasRule = try Bool.fetchOne(db, sql: "SELECT 1 FROM folder_rules WHERE folder_id = ?", arguments: [target]) ?? false
-            if !targetHasRule {
-                try db.execute(sql: "UPDATE folder_rules SET folder_id = ? WHERE folder_id = ?", arguments: [target, id])
-            }
-            // 條件還掛在這個資料夾上的話跟著刪（ON DELETE CASCADE）
-            try db.execute(sql: "DELETE FROM folders WHERE id = ?", arguments: [id])
-            return target
-        }
-    }
-
-    /// 刪除資料夾：會議留著、移回「不在資料夾」（垃圾桶裡的也是），條件一起刪
-    func deleteFolder(_ id: Int64) throws {
-        try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET folder_id = NULL, updated_at = ? WHERE folder_id = ?", arguments: [Clock.now(), id])
-            try db.execute(sql: "DELETE FROM folders WHERE id = ?", arguments: [id])
-        }
-    }
-
     /// 錄音中途當掉、連錄音檔都沒有的會議（design §20.6）
     func emptyRecordingMeetings() throws -> [Int64] {
         try pool.read { db in
