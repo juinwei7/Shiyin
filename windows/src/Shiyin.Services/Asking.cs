@@ -3,6 +3,7 @@ using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Notes;
+using Shiyin.Services.Capture;
 using Shiyin.Text;
 
 namespace Shiyin.Services;
@@ -56,6 +57,7 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
     /// <summary>問一場會議，存進資料庫並回傳</summary>
     public async Task<QuestionRecord> AskMeeting(long id, string question, CancellationToken cancel)
     {
+        using var inFlight = new InFlight(this, live: false);
         question = question.Trim();
         var meeting = db.Meeting(id) ?? throw LLMException.Failed(L.T("這場會議已經被刪除，沒辦法匯出"));
         var (provider, model) = (settings.Provider, settings.Model);
@@ -80,9 +82,81 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         return record;
     }
 
+    // MARK: 錄音中提問（M§129、R154）
+
+    int asking, askingLive;
+    /// <summary>正在問（這場會議、所有會議、錄音中都算）：錄音中正在問時其他的提問不能送，反過來也是（M§129.1，同時只問一題）</summary>
+    public bool Busy => Volatile.Read(ref asking) > 0;
+    /// <summary>錄音中的提問正在回答</summary>
+    public bool LiveBusy => Volatile.Read(ref askingLive) > 0;
+
+    sealed class InFlight : IDisposable
+    {
+        readonly AskService owner;
+        readonly bool live;
+        public InFlight(AskService owner, bool live)
+        {
+            (this.owner, this.live) = (owner, live);
+            Interlocked.Increment(ref owner.asking);
+            if (live) Interlocked.Increment(ref owner.askingLive);
+        }
+        public void Dispose()
+        {
+            Interlocked.Decrement(ref owner.asking);
+            if (live) Interlocked.Decrement(ref owner.askingLive);
+        }
+    }
+
+    /// <summary>
+    /// 錄音中不能問的原因（M§129.1，同 Mac 的 LiveAsk.unavailableReason）：即時逐字稿關著（而且沒有句子）→ 整理工具還沒設定好
+    ///（同會議頁的提問，開會前就能先去設定）→ 還沒有定稿的句子；可以問是 null
+    /// </summary>
+    public static string? LiveUnavailableReason(bool liveTranscription, bool hasLines, string? provider)
+    {
+        if (!liveTranscription && !hasLines) return L.T("即時逐字稿關著，錄完才能提問");
+        if (provider is not null) return provider;
+        return hasLines ? null : L.T("開始說話後才能提問");
+    }
+
+    /// <summary>這場錄音現在能不能問（hasLines：錄音有沒有定稿的句子，Recorder.HasLiveLines）</summary>
+    public string? LiveUnavailableReason(bool hasLines) => LiveUnavailableReason(settings.LiveTranscription, hasLines, UnavailableReason);
+
+    /// <summary>送出的即時逐字稿（M§129.2，同 Mac 的 LiveAsk.transcript）：只有已定稿的句子（Recorder.LiveLines；還在變的那一句在 VolatileText，不送）</summary>
+    public static List<string> LiveTranscript(IReadOnlyList<Recorder.LiveLine> lines) => AskPrompt.LiveLines(lines.Select(l => (l.Start, l.Text)));
+
+    /// <summary>
+    /// 錄音中問這場會議（M§129.2，同 Mac 的 askLive）：用送出時的即時逐字稿、存好的我的筆記、標記重點、參考文件、這場錄音中最近 3 組問答；
+    /// 回答的格式、解析、Validate 同單場。存進 questions，scope 是 live
+    /// </summary>
+    public async Task<QuestionRecord> AskLive(long id, string question, IReadOnlyList<Recorder.LiveLine> live, CancellationToken cancel)
+    {
+        using var inFlight = new InFlight(this, live: true);
+        question = question.Trim();
+        var meeting = db.Meeting(id) ?? throw LLMException.Failed(L.T("這場會議已經被刪除，沒辦法匯出"));
+        var (provider, model) = (settings.Provider, settings.Model);
+        var history = db.Questions(id).Where(q => q.IsLive).TakeLast(3)
+            .Select(q => AskPrompt.Answer.Decode(q.Answer) is { } a ? (q.Question, AskPrompt.HistoryText(a)) : default)
+            .Where(h => h.Question is not null).ToList();
+        var documents = db.Documents(id).Select(DocumentText.From).ToList();
+        var prompt = AskPrompt.LivePrompt(meeting, LiveTranscript(live), db.Bookmarks(id), history, question, AskPrompt.Today(), documents);
+        using var use = LLMUse.Begin(id, "ask");   // 送到雲端時帶這是哪一場的提問（M§109.7）
+        var json = await llm.GenerateJson(provider, model, AskPrompt.LiveSystem(meeting.MeetingLanguage, documents.Count > 0), prompt, AskPrompt.MeetingFormat, cancel);
+        var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
+        var record = new QuestionRecord
+        {
+            MeetingId = id, Scope = AskPrompt.LiveScope, Question = question, Answer = AskPrompt.Validate(raw, null, documents.Count > 0).JsonString(),
+            Provider = provider.Code(),
+        };
+        cancel.ThrowIfCancellationRequested();
+        db.SaveQuestion(record);
+        Usage?.Asked();
+        return record;
+    }
+
     /// <summary>問所有會議：抽關鍵詞 → 全文搜尋挑會議和片段 → 回答（M§21.8）。phase：問到哪一步（R133.2，在背景的執行緒呼叫）</summary>
     public async Task<QuestionRecord> AskAll(string question, AskScope scope, long? folder, CancellationToken cancel, Action<AskPhase>? phase = null)
     {
+        using var inFlight = new InFlight(this, live: false);
         question = question.Trim();
         var (provider, model) = (settings.Provider, settings.Model);
         var language = MeetingLanguages.Interface;

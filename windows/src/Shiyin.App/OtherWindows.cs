@@ -623,7 +623,8 @@ public static class OtherWindows
             try
             {
                 var question = input.Text.Trim();
-                if (question.Length == 0 || asking is not null || host.Ask.UnavailableReason is not null) return;
+                // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
+                if (question.Length == 0 || asking is not null || host.Ask.LiveBusy || host.Ask.UnavailableReason is not null) return;
                 input.Text = "";
                 var source = asking = new CancellationTokenSource();
                 phase = new AskPhase.Keywords();

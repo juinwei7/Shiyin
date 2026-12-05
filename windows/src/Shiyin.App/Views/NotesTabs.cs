@@ -959,20 +959,25 @@ public sealed class NotesEditor
     }
 }
 
-/// <summary>對這場會議提問（同 Mac 的 AskTab，M§21.8、R19.6）：回答附上錄音時間點，點了跳過去；問答紀錄留在會議裡</summary>
+/// <summary>
+/// 對這場會議提問（同 Mac 的 AskTab，M§21.8、R19.6）：回答附上錄音時間點，點了跳過去；問答紀錄留在會議裡。
+/// 錄音中問的（M§129）也列在這裡，結論上方標「錄音中問的」；錄完時還在回答的那一題在這裡顯示「正在回答…」和取消
+/// </summary>
 public sealed class AskTab
 {
     readonly AppHost host;
     readonly MainWindow window;
+    readonly LiveAsk liveAsk;
     readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap };
     CancellationTokenSource? asking;
     long? askingMeeting;
     MeetingDetail? detail;
 
-    public AskTab(AppHost host, MainWindow window)
+    public AskTab(AppHost host, MainWindow window, LiveAsk liveAsk)
     {
         this.host = host;
         this.window = window;
+        this.liveAsk = liveAsk;
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
     }
 
@@ -983,13 +988,17 @@ public sealed class AskTab
         input.PlaceholderText = L.T("問這場會議，例如：誰負責寄信的部分？");
         var records = host.Db.Questions(id);
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(32, 20, 32, 20) };
-        if (records.Count == 0 && askingMeeting != id)
+        if (records.Count == 0 && askingMeeting != id && liveAsk.MeetingId != id)
             list.Children.Add(Ui.Column(6, Ui.Heading(L.T("問這場會議"), MeetingLanguage.Zh, Ui.C(18)),
                 Ui.Text(L.T("例如：「誰負責寄信的部分？」「最後決定的上線日期是哪一天？」回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。"), Ui.C(14), color: Ui.Secondary)));
-        foreach (var record in records) list.Children.Add(QuestionCard(record, null, time => { if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s); }, null));
-        if (askingMeeting == id)
+        // 錄音中問的（M§129.1）：結論上方灰字「錄音中問的」；出處照一般的提問跳播放
+        foreach (var record in records)
+            list.Children.Add(QuestionCard(record, null, time => { if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s); }, null,
+                caption: record.IsLive ? L.T("錄音中問的") : null));
+        if (askingMeeting == id || liveAsk.MeetingId == id)
             list.Children.Add(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 },
-                Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary), Ui.Link(L.T("取消"), () => asking?.Cancel())));
+                Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary),
+                Ui.Link(L.T("取消"), () => { if (askingMeeting == id) asking?.Cancel(); else liveAsk.Cancel(); })));
         var scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
         var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => { host.Db.DeleteQuestions(id); window.Refresh(); }, host);
         var grid = new Grid();
@@ -1010,6 +1019,8 @@ public sealed class AskTab
             var question = input.Text.Trim();
             if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
             var id = detail.Meeting.Id!.Value;
+            // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
+            if (liveAsk.MeetingId is not null) return;
             input.Text = "";
             var source = asking = new CancellationTokenSource();
             askingMeeting = id;
@@ -1060,13 +1071,15 @@ public sealed class AskTab
 
     /// <summary>
     /// 一組問答（R139、M§111）：問題、結論、重點（右邊的 ①②）、來源（跨會議照會議分組，同一段原文只列一次）；
-    /// 問所有會議（meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）：meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場
+    /// 問所有會議（meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）：meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場。
+    /// caption：結論上方一行灰字（同 Mac 的 QuestionView.caption，M§129.1：錄音畫面寫根據即時逐字稿、錄完寫「錄音中問的」）
     /// </summary>
     public static FrameworkElement QuestionCard(Data.QuestionRecord record, Func<long, string?>? meetingTitle, Action<string> onCitation, Action<long, string>? onMeetingCitation,
-        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null)
+        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null, string? caption = null)
     {
         // 問答是會議內容，跟著文字大小（R59.2）
         var panel = Ui.Column(10, Ui.Text(record.Question, Ui.C(14), bold: true, select: true));
+        if (caption is not null) panel.Children.Add(Ui.Text(caption, Ui.C(12), color: Ui.Secondary));
         if (AskPrompt.Answer.Decode(record.Answer) is { } answer)
         {
             var content = new AskAnswerContent(answer, meetingTitle, id => meetingOf?.Invoke(id)?.MeetingDate);

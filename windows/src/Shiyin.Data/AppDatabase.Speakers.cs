@@ -23,6 +23,8 @@ public sealed class QuestionRecord
     public string Provider { get; set; } = "";
     public string CreatedAt { get; set; } = Clock.Now();
     public AskPrompt.Answer? Decoded => AskPrompt.Answer.Decode(Answer);
+    /// <summary>錄音中問的（M§129.2：scope 是 live，用即時逐字稿回答）</summary>
+    public bool IsLive => Scope == AskPrompt.LiveScope;
 }
 
 public sealed partial class AppDatabase

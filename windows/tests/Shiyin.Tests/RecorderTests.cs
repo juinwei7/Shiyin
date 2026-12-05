@@ -128,6 +128,30 @@ public sealed class RecorderTests : IDisposable
         Assert.Contains("第 1 句", finals);
     }
 
+    /// <summary>
+    /// 錄音中提問（M§129.2，同 Mac 的 testVolatileNotSent）：送出時讀錄音的即時逐字稿，只有已定稿的句子，還在變的那一句（VolatileText）不送；
+    /// 有沒有句子（HasLiveLines）第一句定稿時才變
+    /// </summary>
+    [Fact]
+    public async Task LiveAskSendsOnlyFinishedLines()
+    {
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), []);
+        Assert.False(recorder.HasLiveLines);
+        recorder.StartSimulated(8, Wav(12), 8, both: false, MeetingLanguage.Zh, new WavDecoder());
+        await Eventually(() => recorder.LiveLines.Count >= 2 && recorder.VolatileText.Length > 0);
+        Assert.True(recorder.HasLiveLines);
+        var live = recorder.LiveLines;
+        var volatileText = recorder.VolatileText;
+        recorder.Stop();
+        var lines = AskService.LiveTranscript(live);
+        Assert.Equal("[00:00] 第 1 句", lines[0]);
+        Assert.Equal("[00:01] 第 2 句", lines[1]);
+        Assert.Equal("說話中", volatileText);
+        var prompt = Shiyin.Notes.AskPrompt.LivePrompt(new Meeting { MeetingDate = "2026-12-05" }, lines, [], [], "剛剛說了什麼？", "2026-12-05");
+        Assert.Contains("[00:00] 第 1 句", prompt);
+        Assert.DoesNotContain(volatileText, prompt);
+    }
+
     [Fact]
     public async Task StopWhileLiveTranscriptIsFedDoesNotDeadlock()
     {

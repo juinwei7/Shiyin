@@ -90,6 +90,8 @@ public sealed class Recorder
     public string Source { get; private set; } = "mic";
     public MeetingLanguage Language { get; private set; } = MeetingLanguage.Zh;
     public IReadOnlyList<LiveLine> LiveLines { get { lock (gate) return [.. liveLines]; } }
+    /// <summary>有沒有任何定稿的句子（錄音中提問，M§129.1，同 Mac 的 hasLiveLines）：提問區看這個、不複製整份 LiveLines</summary>
+    public bool HasLiveLines { get { lock (gate) return liveLines.Count > 0; } }
     /// <summary>麥克風暫停的時段（R116.7、M§90.2）：只在暫停、繼續時改，還沒繼續的那段 End 是 null</summary>
     public IReadOnlyList<MicPause> MicPauses { get { lock (gate) return [.. micPauses]; } }
     public string VolatileText { get; private set; } = "";
