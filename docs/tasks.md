@@ -14,11 +14,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **CA6 伺服器那邊**（私人伺服器專案的雲端版，另一個 session）：§109.2 的 API（雲端版的 `info.cloud`、`account`、`X-Shiyin-Workspace`、`quota_exceeded` 的欄位；公司版、雲端版的 `linkAccess`、`viewOnly`、密碼連結和 `X-Shiyin-Share-Password` 的百分比編碼）。驗證：Mac DEBUG（`-cloudServerURL`）、Windows 虛擬機（`--set cloudServerURL=`）接真的雲端伺服器走一次引導、舊用戶的彈窗、帳號頁、額度用完、分享、從連結匯入。
 - [ ] **雲端上線**（R136.8、R136.9）：Mac `CloudService.released`、Windows `CloudService.Released` 改成 true，`defaultURL`／`DefaultUrl` 換成定下來的網址（伺服器專案 Q8）；官網的隱私段落、使用說明加拾音雲端（website.md 先寫）。驗證：正式版（不帶 DEBUG 參數）的引導有帳號那一步、舊用戶跳一次彈窗；`node site/build.mjs` 建得起來。
 
-## 會議存在哪、誰看得到（requirements 第 68 節：R151 共用資料夾、R152 本機只留最近的錄音；design §126、§127、design-windows §11.75；GitHub #48）
+## Windows 介面
 
-伺服器那邊是私人伺服器專案的 SR33、design §21、tasks C22（模組 `archive` 改成共用資料夾，要先有 `records`）。
-
-- [~] **SF1 共用資料夾 Mac**：做完，接本機伺服器、兩份 Mac DEBUG 照 §126.4 驗過（見提交說明）。剩真的用滑鼠把會議拖進共用資料夾、看跳出說明（拖曳只能用真的滑鼠；走的是跟右鍵「移到資料夾」同一個 `moveToFolder`，已經驗過）。
 - [ ] **W-SUBMENU 會議頁「更多 → 重新處理」的子選單開到螢幕外**：2026-12-05 虛擬機上主視窗靠螢幕右邊時，子選單往右開、被螢幕切掉（只看得到圖示，滑鼠點不到，鍵盤 → 可以選）。查是不是 WinUI 的 `MenuFlyoutSubItem` 不會翻到左邊（視窗放大到全螢幕時可能也會）。驗證：虛擬機主視窗放大、打開「更多 → 重新處理」，子選單整個看得到、點得到。
 
 ## 使用說明、官網
