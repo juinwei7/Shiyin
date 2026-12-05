@@ -4725,13 +4725,15 @@ CREATE TABLE folders_new (
 );
 INSERT INTO folders_new (id, name, created_at, cloud_id, shared, shared_others)
   SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders;
+DELETE FROM sqlite_sequence WHERE name = 'folders_new';
+INSERT INTO sqlite_sequence (name, seq) SELECT 'folders_new', MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'folders'), 0), COALESCE((SELECT MAX(id) FROM folders_new), 0));
 DROP TABLE folders;
 ALTER TABLE folders_new RENAME TO folders;
 CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
 CREATE INDEX folders_parent ON folders (parent_id);
 ```
 
-- `AUTOINCREMENT` 的下一號在 `sqlite_sequence`：新表照搬 id 之後，下一號要從原本的最大號接著（`INSERT` 帶 id 時 SQLite 自己更新 `sqlite_sequence`；舊表的那一列在 `DROP` 時刪掉、新表改名時跟著改名）。單元測試驗：遷移後新建的資料夾 id 比原本的都大。
+- `AUTOINCREMENT` 的下一號在 `sqlite_sequence`：新表照搬 id 之後，下一號要從舊表的下一號接著，不能只看現有的最大 id（刪掉的最大號會再被用；側欄的展開、順序用 `folderid:<id>` 記，重用會套到新的資料夾上）。帶 id 的 `INSERT` 只會把新表那一列設成現有的最大 id，所以搬完先刪掉新表那一列、再寫成「舊表的 seq」和「現有最大 id」取大的；舊表的那一列在 `DROP` 時刪掉，新表改名時那一列跟著改名。單元測試驗：遷移後新建的資料夾 id 比原本的都大；刪掉最大號的資料夾後遷移，新建的 id 比刪掉的大。
 - 刪資料夾：子孫跟著刪（`parent_id` 的 `ON DELETE CASCADE`），所有層的會議 `folder_id` 變 NULL（原本的 `ON DELETE SET NULL`），條件跟著刪（原本的 `CASCADE`）。不靠外鍵的地方（雲端紀錄的資料夾清單、側欄的展開和順序、草稿）照原本刪資料夾的流程，子孫一起處理。
 - 標準答案：migration 改了，Mac 重跑 dump-golden（§4 的做法），Windows 的 `MigrationSql.V29` 逐字相同。
 

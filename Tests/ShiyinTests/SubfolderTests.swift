@@ -18,6 +18,12 @@ final class SubfolderTests: ShiyinTestCase {
 
     // MARK: migration v29
 
+    /// 打開只跑到 v28 的資料庫（跑 v29）：升級前的備份檔名只到秒，兩個遷移的測試在同一秒會撞名，先清掉測試暫存資料夾裡的備份
+    private func openMigrated(_ path: String) throws -> AppDatabase {
+        try? FileManager.default.removeItem(at: Paths.backupsDir)
+        return try AppDatabase(path: path)
+    }
+
     /// 遷移：舊資料的 id 不變、會議和條件照舊、遷移後新建的 id 比原本的大、不同層可以同名、同一層不行
     func testMigrationKeepsIdsAndAllowsSameNameInDifferentLevels() throws {
         let folder = Self.home.appendingPathComponent("db-\(UUID().uuidString)", isDirectory: true)
@@ -40,7 +46,7 @@ final class SubfolderTests: ShiyinTestCase {
         }
         try queue.close()
 
-        let db = try AppDatabase(path: path)
+        let db = try openMigrated(path)
         let folders = try db.folders()
         XCTAssertEqual(folders.map(\.id), [1, 3, 4])
         XCTAssertEqual(folders.map(\.name), ["週會", "共用的", "要刪的"])
@@ -71,6 +77,35 @@ final class SubfolderTests: ShiyinTestCase {
         XCTAssertThrowsError(try db.pool.write { db in
             try db.execute(sql: "INSERT INTO folders (name, created_at) VALUES ('新的', '2026-12-05T00:00:00Z')")
         })
+    }
+
+    /// 遷移：刪掉的最大號不會再被用（側欄的展開、順序用 folderid:<id> 記，重用會套到新的資料夾上）
+    func testMigrationKeepsDeletedHighestIdsUnused() throws {
+        let folder = Self.home.appendingPathComponent("db-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let path = folder.appendingPathComponent("shiyin.sqlite").path
+        let queue = try DatabaseQueue(path: path)
+        try AppDatabase.makeMigrator(sidebarKeys: false).migrate(queue, upTo: "v28")
+        try queue.write { db in
+            for name in ["一", "二", "三", "四", "五"] {
+                try db.execute(sql: "INSERT INTO folders (name, created_at) VALUES (?, '2026-12-01T00:00:00Z')", arguments: [name])
+            }
+            try db.execute(sql: "DELETE FROM folders WHERE id IN (4, 5)")
+        }
+        try queue.close()
+
+        let db = try openMigrated(path)
+        XCTAssertEqual(try db.folders().compactMap(\.id), [1, 2, 3])
+        let sequences = try db.pool.read { db in try Row.fetchAll(db, sql: "SELECT name, seq FROM sqlite_sequence WHERE name LIKE 'folders%'") }
+        XCTAssertEqual(sequences.map { $0["name"] as String }, ["folders"])
+        XCTAssertEqual(sequences.first?["seq"] as Int64?, 5)
+        XCTAssertEqual(try db.createFolder("新的"), 6)
+
+        // 一個資料夾都沒有的（seq 也沒有）：照常從 1 開始
+        let emptyFolder = Self.home.appendingPathComponent("db-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: emptyFolder, withIntermediateDirectories: true)
+        let empty = try AppDatabase(path: emptyFolder.appendingPathComponent("shiyin.sqlite").path)
+        XCTAssertEqual(try empty.createFolder("第一個"), 1)
     }
 
     // MARK: 規則
