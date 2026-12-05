@@ -40,16 +40,18 @@ public sealed partial class MainWindow
         if (hidden) return;
         var people = State.Sidebar == SidebarMode.People;
         var all = State.Folders;
+        var tree = State.FolderTree;
         var collapsed = SidebarCollapse.Collapsed(host.Settings);
         var expanded = SidebarCollapse.Expanded(host.Settings);
         // 在原地展開的資料夾：裡面的會議也要算進樣子（改名、新的會議）
         var peeks = new Dictionary<string, List<MeetingRow>>();
         foreach (var (id, _, _) in all)
             if (expanded.Contains(SidebarCollapse.FolderKey(id))) peeks[SidebarCollapse.FolderKey(id)] = SidebarCollapse.PeekRows(State.Meetings, id);
-        // 「資料夾」那一段的順序（R103.2）：拖曳排過的照 sidebarOrder，新的在後面
-        var order = SidebarKeys();
+        // 「資料夾」那一段的順序（R103.2）：同一層照拖曳排過的 sidebarOrder，新的在後面；子資料夾接在上層底下（R153.3）
+        var layout = SidebarDrag.Tree(host.Settings, tree);
         var glossaryCount = host.Db.Glossary().Count;
-        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), glossaryCount.ToString(), Ui.ThemeKey, "order", .. order,
+        var signature = string.Join('\u001F', [State.Meetings.Count.ToString(), State.People.Count.ToString(), glossaryCount.ToString(), Ui.ThemeKey, "order",
+            .. layout.Select(x => $"{x.Folder.Id}\u001E{x.Level}\u001E{tree.Parent(x.Folder.Id)}"),
             .. all.Select(f => $"{f.Id}\u001E{f.Name}\u001E{f.Count}\u001E{(State.RuleFor(f.Id) is { } rule ? RuleTip(rule) : "")}\u001E{SharedSignature(f.Id)}"),
             "collapsed", collapsed.Contains("folders").ToString(), collapsed.Contains("shared").ToString(),
             .. host.Controller.SharedWithMe.Select(i => $"{i.Id}\u001E{i.Title}\u001E{i.From.Display}\u001E{i.Meeting?.MeetingDate}\u001E{i.IsNew}\u001E{i.ImportedVersion}"),
@@ -84,27 +86,35 @@ public sealed partial class MainWindow
                         scopes.Items.Add(none);
                     }
                     var byId = all.ToDictionary(f => f.Id);
-                    foreach (var key in order)
+                    // 子資料夾（R153.3、M§128.3）：排在上層底下、每一層縮排；展開時先列子資料夾、再列這一層最近的 5 場，收起時子資料夾一起藏起來
+                    void AddFolders(long? parent, int level)
                     {
-                        var rows = peeks.GetValueOrDefault(key);
-                        if (SidebarCollapse.FolderId(key) is long folder && byId.TryGetValue(folder, out var info))
+                        foreach (var (record, _) in layout.Where(x => tree.Parent(x.Folder.Id) == parent))
                         {
+                            var folder = record.Id;
+                            if (!byId.TryGetValue(folder, out var info)) continue;
+                            var key = SidebarCollapse.FolderKey(folder);
+                            var rows = peeks.GetValueOrDefault(key);
                             // 有自動加入條件的資料夾右下角一個小齒輪（同 Mac 的 folder.badge.gearshape），滑過去看條件（M§72）
-                            var (name, count) = (info.Name, info.Count);
+                            var name = info.Name;
+                            var path = tree.PathText(folder);
                             var rule = State.RuleFor(folder);
                             // 共用資料夾（R151.2、M§126.2）：名稱旁邊灰色的小 People，滑過去看誰建立的、幾位成員
                             var sharing = State.FolderSharing(folder);
-                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3）
-                            var drop = new RowDrop(key, ids => host.Controller.MoveToFolder(ids, folder), L.F("移到「%@」", name),
-                                files => ImportInto(files, folder), L.F("匯入到「%@」", name));
-                            var row = FolderRow(name, count, new Scope(false, folder), key, rows is not null, rule is null ? null : RuleBadge, drop,
-                                menu => FillFolderMenu(menu, folder), () => FolderRename(folder), () => FolderDelete(folder), sharing != 0);
+                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3）；別的資料夾拖到中間＝放進去（R153.4）
+                            var drop = new RowDrop(key, ids => host.Controller.MoveToFolder(ids, folder), L.F("移到「%@」", path),
+                                files => ImportInto(files, folder), L.F("匯入到「%@」", path)) { Folder = folder };
+                            var row = FolderRow(name, info.Count, new Scope(false, folder), key, rows is not null, rule is null ? null : RuleBadge, drop,
+                                menu => FillFolderMenu(menu, folder), () => FolderRename(folder), () => FolderDelete(folder), sharing != 0, level);
                             var tip = string.Join("\n", new[] { sharing != 0 ? host.Controller.SharedFolderHelp(folder) : null, rule is null ? null : RuleTip(rule) }.OfType<string>());
                             if (tip.Length > 0) ToolTipService.SetToolTip(row, tip);
                             scopes.Items.Add(row);
-                            if (rows is not null) AddPeek(rows, key, () => State.ShowMeetings(folder), sharing != 0 ? folder : null);
+                            if (rows is null) continue;
+                            AddFolders(folder, level + 1);
+                            AddPeek(rows, key, () => State.ShowMeetings(folder), sharing != 0 ? folder : null, level, tree.HasChildren(folder));
                         }
                     }
+                    AddFolders(null, 0);
                 }
             }
             // 「與我分享」（R125.5、M§99.4）：資料夾那一段下面，有東西時才出現
@@ -119,7 +129,7 @@ public sealed partial class MainWindow
         SyncScopeSelection();
         // 標題：「所有會議」（或資料夾的名稱），分組時接「・依月份」；人物模式沒有「顯示方式」
         // 下面只放資料夾以外的會議時叫「其他會議」（R101.6）
-        var scope = State.FolderFilter is long current ? State.FolderName(current) : State.ListShowsOthersOnly ? L.T("其他會議") : L.T("所有會議");
+        var scope = State.FolderFilter is long current ? State.FolderPathText(current) : State.ListShowsOthersOnly ? L.T("其他會議") : L.T("所有會議");
         var grouping = State.EffectiveGrouping;
         sectionTitle.Text = people ? L.T("人物") : grouping == MeetingGrouping.None ? scope : scope + "・" + grouping.Label();
         // 名稱是收合的按鈕（R101）：會議列表（人物模式是人物列表）收起時只剩這一行
@@ -341,14 +351,19 @@ public sealed partial class MainWindow
         Update();
     }
 
+    /// <summary>每一層子資料夾縮排多少（R153.3、M§128.3：跟展開的會議縮排一樣，16 epx）</summary>
+    const double LevelIndent = 16;
+
     /// <summary>
     /// 資料夾、定期會議的一列（R101.2）：圖示（關著／打開的資料夾）、名字、數量；點一下（Enter、空白鍵、UI Automation 的 Invoke）在原地展開、收起，
     /// 不換下面的列表。只看它的時候（「顯示全部」、右鍵）照舊是選到的樣子（SyncScopeSelection 選它）。
     /// 右鍵和右邊的「⋯」同一份（R100）；F2 重新命名、Delete 刪除、→ 展開、← 收起、Alt+↑／↓ 往上、往下移（R103.2）。
-    /// 可以拖曳排序，收拖過來的會議、檔案（資料夾）、別的資料夾或定期會議（排序，R103、design-windows §11.36）
+    /// 子資料夾（R153、M§128.3）：level 是第幾層（第一層 0），每一層縮排 16；Alt+← 移到上一層、Alt+→ 移進上面那個同一層的資料夾、
+    /// Ctrl+Shift+N 新增子資料夾（Windows 沒有選單列，第三條路是鍵盤）。
+    /// 可以拖曳排序，收拖過來的會議、檔案（資料夾）、別的資料夾（排序、拖到中間放進去，R103、R153.4、design-windows §11.36）
     /// </summary>
     SidebarItem FolderRow(string name, int count, Scope scope, string key, bool expanded, string? badge, RowDrop drop, Action<MenuFlyout> fill,
-                          Action rename, Func<Task> delete, bool shared = false)
+                          Action rename, Func<Task> delete, bool shared = false, int level = 0)
     {
         // 右邊不放場數（R101.4），滑過或選到時「⋯」；場數在無障礙的值
         var more = RowMore.Button(fill);
@@ -360,6 +375,18 @@ public sealed partial class MainWindow
             if (Down(VirtualKey.Menu) && !Down(VirtualKey.Control) && k is VirtualKey.Up or VirtualKey.Down)
             {
                 MoveFolderRow(key, k == VirtualKey.Up ? -1 : 1);
+                return true;
+            }
+            // Alt+←／→：移到上一層、移進上面那個資料夾（R153.4）
+            if (Down(VirtualKey.Menu) && !Down(VirtualKey.Control) && k is VirtualKey.Left or VirtualKey.Right && scope.Folder is long moving)
+            {
+                MoveFolderLevel(moving, k == VirtualKey.Right);
+                return true;
+            }
+            // Ctrl+Shift+N：新增子資料夾（Windows 新資料夾的慣用鍵，R153.1）
+            if (Down(VirtualKey.Control) && Down(VirtualKey.Shift) && !Down(VirtualKey.Menu) && k == VirtualKey.N && scope.Folder is long parent)
+            {
+                NewSubfolderUi(parent);
                 return true;
             }
             if (Down(VirtualKey.Control) || Down(VirtualKey.Menu)) return false;
@@ -382,11 +409,12 @@ public sealed partial class MainWindow
         }
         var bar = Ui.Bar(icon, label, more, 10);
         bar.VerticalAlignment = VerticalAlignment.Center;
-        // 排序時的插入線（上緣或下緣），伸到整列的寬
+        bar.Margin = new Thickness(LevelIndent * level, 0, 0, 0);
+        // 排序時的插入線（上緣或下緣），伸到整列的寬（子資料夾從縮排的地方開始，看得出是哪一層）
         var line = new Microsoft.UI.Xaml.Shapes.Rectangle
         {
             Height = 2, RadiusX = 1, RadiusY = 1, Fill = Ui.Celadon, IsHitTestVisible = false, Visibility = Visibility.Collapsed,
-            Margin = new Thickness(-8, -1, -8, -1),
+            Margin = new Thickness(LevelIndent * level - 8, -1, -8, -1),
         };
         var item = new SidebarItem(() => SetRow(key, !expanded), expanded, Key)
         {
@@ -397,7 +425,10 @@ public sealed partial class MainWindow
         AutomationProperties.SetName(item, name);
         AutomationProperties.SetAutomationId(item, "scope:" + key);
         SidebarLook.Status(item, expanded, shared ? L.F("共用資料夾、%@", L.F("%lld 場", count)) : L.F("%lld 場", count));
-        AutomationProperties.SetHelpText(item, L.T("按 Alt+↑、Alt+↓ 可以往上移、往下移"));
+        // 第幾層（UI Automation 的 Level，從 1）：報讀器唸得出是子資料夾
+        AutomationProperties.SetLevel(item, level + 1);
+        AutomationProperties.SetHelpText(item, shared ? L.T("按 Alt+↑、Alt+↓ 可以往上移、往下移")
+            : L.T("按 Alt+↑、Alt+↓ 可以往上移、往下移，Alt+← 移到上一層，Alt+→ 移進上面那個資料夾，Ctrl+Shift+N 新增子資料夾"));
         item.ContextFlyout = RowMore.Context(fill);
         RowMore.Attach(item, more, () => item.IsSelected);
         // 拖曳排序：拖的是這一列的鍵
@@ -407,29 +438,35 @@ public sealed partial class MainWindow
         return item;
     }
 
-    /// <summary>展開的會議、「顯示全部」「沒有會議」的一列：前面留圖示的空位，名稱跟資料夾名稱對齊</summary>
-    static Grid PeekLine(FrameworkElement text, FrameworkElement? right) => Ui.Bar(new Border { Width = IconWidth }, text, right, 10);
+    /// <summary>展開的會議、「顯示全部」「沒有會議」的一列：前面留圖示的空位，名稱跟資料夾名稱對齊；子資料夾裡的再縮排（level，R153.3）</summary>
+    static Grid PeekLine(FrameworkElement text, FrameworkElement? right, int level = 0)
+    {
+        var line = Ui.Bar(new Border { Width = IconWidth }, text, right, 10);
+        line.Margin = new Thickness(LevelIndent * level, 0, 0, 0);
+        return line;
+    }
 
     /// <summary>
     /// 資料夾、定期會議在原地展開的最近 5 場；超過時最後一列「顯示全部 N 場」（下面的列表只看它，定期會議是打開系列頁）；
-    /// 沒有會議時一列「沒有會議」（R101.2）
+    /// 沒有會議時一列「沒有會議」（R101.2）。子資料夾（R153.3、M§128.3，同 Mac）：rows 只算直接放在這一層的（「顯示全部 N 場」也是），
+    /// 子資料夾已經列在上面（hasChildren）時不寫「沒有會議」
     /// </summary>
-    void AddPeek(List<MeetingRow> rows, string key, Action showAll, long? sharedFolder = null)
+    void AddPeek(List<MeetingRow> rows, string key, Action showAll, long? sharedFolder = null, int level = 0, bool hasChildren = false)
     {
         // 共用資料夾（R151.3）：最上面一行「還有 N 場是同事放的・在網頁上看」（有這一行時不寫「沒有會議」）
         if (sharedFolder is long shared && SharedOthersItem(shared, key) is { } others) scopes.Items.Add(others);
-        else if (rows.Count == 0)
+        else if (rows.Count == 0 && !hasChildren)
         {
             var none = new ListViewItem
             {
-                Content = PeekLine(Ui.Text(L.T("沒有會議"), 13, color: Ui.Secondary, wrap: false), null), IsEnabled = false, IsTabStop = false,
+                Content = PeekLine(Ui.Text(L.T("沒有會議"), 13, color: Ui.Secondary, wrap: false), null, level), IsEnabled = false, IsTabStop = false,
                 MinHeight = 30, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             };
             AutomationProperties.SetName(none, L.T("沒有會議"));
             scopes.Items.Add(none);
             return;
         }
-        foreach (var row in rows.Take(SidebarCollapse.PeekCount)) scopes.Items.Add(PeekRow(row, key));
+        foreach (var row in rows.Take(SidebarCollapse.PeekCount)) scopes.Items.Add(PeekRow(row, key, level));
         if (rows.Count <= SidebarCollapse.PeekCount) return;
         var text = L.F("顯示全部 %lld 場", rows.Count);
         var item = new SidebarItem(() =>
@@ -438,7 +475,7 @@ public sealed partial class MainWindow
             showAll();
         })
         {
-            Content = Ui.FollowForeground(PeekLine(Ui.Text(text, 13, color: Ui.Secondary, wrap: false), null)), MinHeight = 30,
+            Content = Ui.FollowForeground(PeekLine(Ui.Text(text, 13, color: Ui.Secondary, wrap: false), null, level)), MinHeight = 30,
         };
         SidebarLook.Row(item);
         AutomationProperties.SetName(item, text);
@@ -450,7 +487,7 @@ public sealed partial class MainWindow
     /// 展開的一場：標題一行；點了打開（人物模式換回會議、下面的列表不換）。選到時青瓷綠粗體（不用清單的選取：上面的選取是目前的範圍，
     /// 同一場也在下面的列表）；對比主題時粗體加一圈反白顏色的框。右鍵、「⋯」同會議列表（只這一場）
     /// </summary>
-    SidebarItem PeekRow(MeetingRow row, string key)
+    SidebarItem PeekRow(MeetingRow row, string key, int level = 0)
     {
         var id = row.Id;
         var title = Ui.Text(row.Meeting.DisplayTitle, 13, wrap: false);
@@ -468,7 +505,7 @@ public sealed partial class MainWindow
         };
         var more = RowMore.Button(menu => FillRowMenu(menu, id, single: true));
         var line = Ui.Bar(new Border { Width = IconWidth, Child = dot }, text, more, 10);
-        var frame = new Border { Child = line, CornerRadius = new CornerRadius(4), Padding = new Thickness(0, 1, 0, 1) };
+        var frame = new Border { Child = line, CornerRadius = new CornerRadius(4), Padding = new Thickness(0, 1, 0, 1), Margin = new Thickness(LevelIndent * level, 0, 0, 0) };
         var item = SidebarLook.Row(new SidebarItem(() => OpenPeek(id), key: k => PeekKey(id, k)) { Content = Ui.FollowForeground(frame), MinHeight = 30 });
         AutomationProperties.SetName(item, row.Meeting.DisplayTitle);
         AutomationProperties.SetAutomationId(item, $"peek:{key}:{id}");
@@ -594,14 +631,23 @@ public sealed partial class MainWindow
     /// <summary>
     /// 資料夾的動作（R100、同 Mac 的 folderMenu）：右鍵、「⋯」。共用資料夾（R151、M§126.2）：一般的多「共用…」（帳號有共用資料夾時），
     /// 我建立的「共用設定…」「在網頁上看」「停止共用…」，我加入的不能改名、刪除，換成「共用設定…」「在網頁上看」「離開…」；
-    /// 鍵盤（F2、Delete）照同一組（FolderRename、FolderDelete）
+    /// 鍵盤（F2、Delete）照同一組（FolderRename、FolderDelete）。
+    /// 子資料夾（R153、M§128.3）：一般的加「新增子資料夾…」（第三層沒有）、「移到 ›」（第一層、可以放的資料夾照路徑縮排列出）；共用資料夾都沒有。
+    /// 子資料夾、有子資料夾的「共用…」停用，右邊寫原因（R153.7）
     /// </summary>
     void FillFolderMenu(MenuFlyout menu, long folder)
     {
         // 點資料夾是在原地展開（R101.2）；只看它從展開後的「顯示全部」（選單不放「只看這個資料夾」，R101.2、M§75）
         // 每一項有圖示、刪除是紅字（R101.4，同 Mac 的 FolderMenuItems）
         var sharing = State.FolderSharing(folder);
+        var tree = State.FolderTree;
         if (sharing != 2) menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("重新命名…"), () => RenameUi(new RenameTarget.Folder(folder)), icon: Symbol.Edit), MenuLook.Rename));
+        if (sharing == 0)
+        {
+            if (tree.CreateProblem(folder) is null)
+                menu.Items.Add(MenuLook.Hint(Ui.Item(L.T("新增子資料夾…"), () => NewSubfolderUi(folder), icon: Symbol.NewFolder), NewSubfolderKeys));
+            menu.Items.Add(MoveFolderMenu(folder));
+        }
         if (sharing != 0)
         {
             var settings = Ui.Item(L.T("共用設定…"), () => _ = SharedFolderDialog.Show(this, folder), glyph: SharedGlyph);
@@ -609,7 +655,18 @@ public sealed partial class MainWindow
             if (host.Controller.SharedFolderWebUrl(folder) is { } web)
                 menu.Items.Add(Ui.Item(L.T("在網頁上看"), () => _ = Windows.System.Launcher.LaunchUriAsync(web), glyph: "\uE774"));
         }
-        else if (host.Controller.CanShareFolders) menu.Items.Add(Ui.Item(L.T("共用…"), () => _ = SharedFolderDialog.Show(this, folder), glyph: SharedGlyph));
+        else if (host.Controller.CanShareFolders)
+        {
+            var canShare = tree.CanShare(folder);
+            var share = Ui.Item(L.T("共用…"), () => _ = SharedFolderDialog.Show(this, folder), enabled: canShare, glyph: SharedGlyph);
+            if (!canShare)
+            {
+                // 停用的項目沒有工具提示：原因寫在右邊（快捷鍵的位置）、無障礙的說明
+                share.KeyboardAcceleratorTextOverride = AppController.SubfolderShareHelp;
+                AutomationProperties.SetHelpText(share, AppController.SubfolderShareHelp);
+            }
+            menu.Items.Add(share);
+        }
         menu.Items.Add(Ui.Item(State.RuleFor(folder) is null ? L.T("自動加入的條件…") : L.T("編輯自動加入的條件…"),
             () => _ = Dialogs.FolderRule(this, folder), icon: Symbol.Setting));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -660,6 +717,97 @@ public sealed partial class MainWindow
 
     /// <summary>共用資料夾的圖示：Segoe Fluent 的 People（同 Mac 的 person.2）</summary>
     const string SharedGlyph = "\uE716";
+
+    /// <summary>「新增子資料夾…」右邊的快捷鍵提示（FolderRow 的 Ctrl+Shift+N）</summary>
+    const string NewSubfolderKeys = "Ctrl+Shift+N";
+
+    /// <summary>新增子資料夾（R153.1，右鍵、「⋯」、Ctrl+Shift+N）：同「+」的輸入彈窗，標題「新增子資料夾」、說明「放在「X」裡」；第三層、共用資料夾不行時提示原因</summary>
+    public void NewSubfolderUi(long parent)
+    {
+        if (State.FolderTree.CreateProblem(parent) is { } problem)
+        {
+            ShowNotice(AppController.FolderProblemText(problem, State.FolderName(parent)));
+            return;
+        }
+        RenameUi(new RenameTarget.NewFolder([], parent));
+    }
+
+    /// <summary>
+    /// 「移到… ›」（R153.4、M§128.3，同 Mac 的 FolderTree.moveTargets）：「第一層」、分隔線、資料夾照路徑順序縮排列出；
+    /// 自己、自己的子孫、共用資料夾、第三層（本來就不能有子資料夾）不列；現在的位置打勾停用；
+    /// 放完超過三層、那一層有同名的停用，原因寫在右邊（停用的項目沒有工具提示）、無障礙的說明
+    /// </summary>
+    MenuFlyoutSubItem MoveFolderMenu(long folder)
+    {
+        var tree = State.FolderTree;
+        var sub = new MenuFlyoutSubItem { Text = L.T("移到…"), Icon = new FontIcon { Glyph = "\uE8DE" } };
+        var current = tree.Parent(folder);
+        sub.Items.Add(MoveFolderTarget(folder, null, L.T("第一層"), 0, current is null));
+        var skip = tree.WithDescendants(folder);
+        var targets = tree.Ordered().Where(x => !skip.Contains(x.Folder.Id) && tree.CreateProblem(x.Folder.Id) is null).ToList();
+        if (targets.Count > 0) sub.Items.Add(new MenuFlyoutSeparator());
+        foreach (var (target, level) in targets) sub.Items.Add(MoveFolderTarget(folder, target.Id, target.Name, level, current == target.Id));
+        return sub;
+    }
+
+    MenuFlyoutItem MoveFolderTarget(long folder, long? target, string text, int level, bool here)
+    {
+        var tree = State.FolderTree;
+        var problem = here ? null : tree.MoveProblem(folder, target);
+        var item = Ui.Item(text, () => host.Controller.MoveFolder(folder, target), enabled: !here && problem is null,
+            glyph: here ? "\uE73E" : target is null ? "\uE80F" : FolderGlyph);
+        IndentMenuItem(item, level);
+        AutomationProperties.SetName(item, target is long t ? tree.PathText(t) : text);
+        if (here) AutomationProperties.SetItemStatus(item, L.T("現在的位置"));
+        if (problem is { } p)
+        {
+            var reason = AppController.FolderProblemText(p, tree.Get(folder)?.Name ?? "");
+            item.KeyboardAcceleratorTextOverride = reason;
+            AutomationProperties.SetHelpText(item, reason);
+        }
+        return item;
+    }
+
+    /// <summary>
+    /// 選單項目縮排（子資料夾，R153.6、M§128.3）：每一層 16，整項（圖示、字、滑過的底）往右，看起來像一棵樹。
+    /// 不用 Padding：平台的範本用滑鼠打開時換成窄的內距（NarrowPadding 的 VisualState 直接設 LayoutRoot.Padding，StaticResource），
+    /// 本機的 Padding、覆寫內距的資源都蓋不過（2026-12-05 虛擬機）；改外距，平台是 4,2（MenuLook）
+    /// </summary>
+    public static void IndentMenuItem(MenuFlyoutItem item, int level)
+    {
+        if (level <= 0) return;
+        item.Margin = new Thickness(4 + LevelIndent * level, 2, 4, 2);
+    }
+
+    /// <summary>
+    /// Alt+←、Alt+→（R153.4，資料夾那一列）：移到上一層（上層的上層；已經是第一層不動）、移進上面那個同一層的資料夾（沒有就不動）。
+    /// 不行時提示原因；焦點留在這一列（移過去的上層會展開）
+    /// </summary>
+    void MoveFolderLevel(long folder, bool into)
+    {
+        var tree = State.FolderTree;
+        long? target;
+        if (into)
+        {
+            var siblings = SidebarDrag.Siblings(host.Settings, tree, folder);
+            var index = siblings.IndexOf(SidebarCollapse.FolderKey(folder));
+            if (index <= 0 || SidebarCollapse.FolderId(siblings[index - 1]) is not long above) return;
+            target = above;
+        }
+        else
+        {
+            if (tree.Parent(folder) is not long parent) return;
+            target = tree.Parent(parent);
+        }
+        // 一定是鍵盤按的：焦點的樣子不限鍵盤（UI Automation 給的焦點也記），移完回到同一列
+        RememberFocus(any: true);
+        RememberScroll();
+        if (host.Controller.MoveFolder(folder, target) is not null)
+        {
+            pendingFocus = null;
+            pendingScroll = null;
+        }
+    }
 
     /// <summary>資料夾的 F2（R100、M§126.2）：一般和我建立的重新命名；我加入的不能改名，打開共用設定</summary>
     void FolderRename(long folder)

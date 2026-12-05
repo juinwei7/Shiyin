@@ -1,6 +1,8 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Shiyin.Localization;
+using Shiyin.Model;
 using Shiyin.Services;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage;
@@ -16,6 +18,8 @@ public sealed partial class MainWindow
     /// </summary>
     sealed record RowDrop(string Key, Action<List<long>>? Meetings, string? MeetingCaption, Action<List<string>>? Files, string? FilesCaption)
     {
+        /// <summary>資料夾那一列：別的資料夾拖到中間放進去（R153.4）</summary>
+        public long? Folder { get; init; }
         public FontIcon? Glyph { get; init; }
         public Microsoft.UI.Xaml.Shapes.Rectangle? Line { get; init; }
         public bool Expanded { get; init; }
@@ -63,7 +67,16 @@ public sealed partial class MainWindow
 
     DropKind? RowDropKind(DragEventArgs e, SidebarItem item, RowDrop drop)
     {
-        if (DraggingItem(e) is { } key) return key == drop.Key ? null : e.GetPosition(item).Y < item.ActualHeight / 2 ? DropKind.Before : DropKind.After;
+        if (DraggingItem(e) is { } key)
+        {
+            if (key == drop.Key) return null;
+            var (y, height) = (e.GetPosition(item).Y, item.ActualHeight);
+            // 資料夾拖到另一個資料夾（R153.4、M§128.3）：上下四分之一是排序（放在它前面、後面，那一層），中間一半是放進去；
+            // 第三層、共用資料夾的列本來就不能有子資料夾，只有排序（同 Mac）
+            if (drop.Folder is long row && State.FolderTree.CreateProblem(row) is null && SidebarCollapse.FolderId(key) is not null
+                && y >= height / 4 && y <= height * 3 / 4) return DropKind.Into;
+            return y < height / 2 ? DropKind.Before : DropKind.After;
+        }
         if (DraggingMeetings(e) is not null) return drop.Meetings is null ? null : DropKind.Into;
         if (e.DataView.Contains(StandardDataFormats.StorageItems)) return drop.Files is null ? null : DropKind.Files;
         return null;
@@ -79,6 +92,25 @@ public sealed partial class MainWindow
         void Over(DragEventArgs e)
         {
             var kind = RowDropKind(e, item, drop);
+            // 拖到自己的上層中間：已經在裡面，不做事
+            if (kind == DropKind.Into && FolderDrop(e, drop, kind.Value) is { Moves: false, Problem: null })
+            {
+                ShowDropRow(item, drop, null);
+                e.AcceptedOperation = DataPackageOperation.None;
+                Caption(e, null);
+                e.Handled = true;
+                return;
+            }
+            // 資料夾放不進去、移不到那一層（R153.4）：不顯示放進去的樣子、放開不做事，說明原因同「移到…」
+            if (kind is not null && FolderDrop(e, drop, kind.Value) is { Problem: { } problem } blocked)
+            {
+                ShowDropRow(item, drop, null);
+                e.AcceptedOperation = DataPackageOperation.None;
+                Caption(e, AppController.FolderProblemText(problem, State.FolderName(blocked.Id)));
+                e.DragUIOverride.IsGlyphVisible = false;
+                e.Handled = true;
+                return;
+            }
             ShowDropRow(item, drop, kind);
             if (kind is null)
             {
@@ -91,9 +123,11 @@ public sealed partial class MainWindow
                 return;
             }
             e.AcceptedOperation = kind == DropKind.Files ? DataPackageOperation.Copy : DataPackageOperation.Move;
-            Caption(e, kind switch { DropKind.Into => drop.MeetingCaption, DropKind.Files => drop.FilesCaption, _ => null });
-            // 排序：只有插入線，不要說明和圖示
-            e.DragUIOverride.IsGlyphVisible = kind is DropKind.Into or DropKind.Files;
+            // 資料夾換一層（放進去、排到別層的資料夾旁邊）：說明移到哪裡；同一層的排序只有插入線，不要說明和圖示
+            var moving = FolderDrop(e, drop, kind.Value);
+            Caption(e, moving is { Moves: true } ? (moving.Target is long to ? L.F("移到「%@」", State.FolderPathText(to)) : L.T("移到第一層"))
+                : kind switch { DropKind.Into => drop.MeetingCaption, DropKind.Files => drop.FilesCaption, _ => null });
+            e.DragUIOverride.IsGlyphVisible = kind is DropKind.Into or DropKind.Files || moving is { Moves: true };
             e.Handled = true;
         }
         item.DragEnter += (_, e) => Over(e);
@@ -108,8 +142,15 @@ public sealed partial class MainWindow
                 ClearDropTargets();
                 if (kind is null) return;
                 e.Handled = true;
+                var moving = FolderDrop(e, drop, kind.Value);
+                if (moving is not null && !CanDropFolder(moving, kind.Value)) return;
                 switch (kind)
                 {
+                    case DropKind.Into or DropKind.Before or DropKind.After when moving is not null:
+                        EndDrag();
+                        RememberScroll();
+                        if (!DropFolder(moving, drop.Key, kind.Value)) pendingScroll = null;
+                        break;
                     case DropKind.Before or DropKind.After when DraggingItem(e) is { } key:
                         EndDrag();
                         RememberScroll();
@@ -133,6 +174,48 @@ public sealed partial class MainWindow
             }
             catch (Exception ex) { Log.Error($"sidebar drop failed: {ex.GetType().Name} 0x{ex.HResult:X8}"); }
         };
+    }
+
+    /// <summary>
+    /// 拖的資料夾要放到哪一層（R153.4、M§128.3）：Id 是拖的資料夾，Target 是新的上層（放進去：這一列；排序：這一列的上層），
+    /// Moves：換了一層，Problem：不能放的原因。拖的不是資料夾、這一列不是資料夾時 null
+    /// </summary>
+    sealed record FolderMove(long Id, long? Target, bool Moves, FolderProblem? Problem);
+
+    FolderMove? FolderDrop(DragEventArgs e, RowDrop drop, DropKind kind) =>
+        DraggingItem(e) is { } key && SidebarCollapse.FolderId(key) is long id && drop.Folder is long row ? FolderDrop(id, row, kind) : null;
+
+    /// <summary>資料夾 id 放到資料夾 row 那一列（拖曳、DEBUG 的 folderdrop 共用同一個判斷，同 Mac 的 canDropSidebarItem）</summary>
+    FolderMove? FolderDrop(long id, long row, DropKind kind)
+    {
+        if (kind is not (DropKind.Into or DropKind.Before or DropKind.After) || id == row) return null;
+        var tree = State.FolderTree;
+        var target = kind == DropKind.Into ? row : tree.Parent(row);
+        if (tree.Parent(id) == target) return new FolderMove(id, target, false, null);
+        return new FolderMove(id, target, true, tree.MoveProblem(id, target));
+    }
+
+    /// <summary>能不能放：不行的原因是 null；放進去時已經在裡面的不算（不做事）</summary>
+    static bool CanDropFolder(FolderMove move, DropKind kind) => move.Problem is null && !(kind == DropKind.Into && !move.Moves);
+
+    /// <summary>
+    /// 放下去（R153.4、M§128.3）：放進去是移到那個資料夾；排到別層的資料夾旁邊先移到那一層、再照那一層排順序。回傳有沒有改（設定或資料夾）
+    /// </summary>
+    bool DropFolder(FolderMove move, string rowKey, DropKind kind)
+    {
+        if (kind == DropKind.Into) return host.Controller.MoveFolder(move.Id, move.Target) is null;
+        if (move.Moves && host.Controller.MoveFolder(move.Id, move.Target, announce: false) is not null) return false;
+        return SidebarDrag.Move(host.Settings, SidebarKeys(), SidebarCollapse.FolderKey(move.Id), rowKey, kind == DropKind.Before) || move.Moves;
+    }
+
+    /// <summary>DEBUG 的 folderdrop &lt;id&gt; &lt;目標 id&gt; &lt;into|before|after&gt;（同 Mac）：跟真的拖曳同一個判斷、同一個動作；不能放時回傳 false</summary>
+    public bool DebugFolderDrop(long id, long target, string where)
+    {
+        var kind = where switch { "into" => DropKind.Into, "before" => DropKind.Before, _ => DropKind.After };
+        if (kind == DropKind.Into && State.FolderTree.CreateProblem(target) is not null) return false;
+        if (FolderDrop(id, target, kind) is not { } move || !CanDropFolder(move, kind)) return false;
+        DropFolder(move, SidebarCollapse.FolderKey(target), kind);
+        return true;
     }
 
     /// <summary>亮著的那一列（拖東西進來、排序的線）：同時只有一列，換到別列時前一列收掉</summary>
@@ -194,15 +277,16 @@ public sealed partial class MainWindow
         else sectionTitle.ClearValue(TextBlock.ForegroundProperty);
     }
 
-    /// <summary>「資料夾」那一段的鍵，照拖曳排好的順序（新的在後面，預設照名稱）</summary>
-    public List<string> SidebarKeys() => SidebarDrag.Sorted(host.Settings, [.. State.Folders.Select(f => SidebarCollapse.FolderKey(f.Id))]);
+    /// <summary>「資料夾」那一段的鍵，照側欄的順序（同一層照拖曳排好的，新的在後面，預設照名稱；子資料夾接在上層後面，R153.3）</summary>
+    public List<string> SidebarKeys() => [.. SidebarDrag.Tree(host.Settings, State.FolderTree).Select(x => SidebarCollapse.FolderKey(x.Folder.Id))];
 
-    /// <summary>Alt+↑／↓：往上、往下移一格，焦點留在這一列（設定改了才重畫；到頭了不動）</summary>
+    /// <summary>Alt+↑／↓：在同一層裡往上、往下移一格，焦點留在這一列（設定改了才重畫；到頭了不動）</summary>
     void MoveFolderRow(string key, int offset)
     {
         RememberFocus();
         RememberScroll();
-        if (SidebarDrag.MoveBy(host.Settings, SidebarKeys(), key, offset)) return;
+        var siblings = SidebarCollapse.FolderId(key) is long id ? SidebarDrag.Siblings(host.Settings, State.FolderTree, id) : null;
+        if (SidebarDrag.MoveBy(host.Settings, SidebarKeys(), key, offset, siblings)) return;
         pendingFocus = null;
         pendingScroll = null;
     }

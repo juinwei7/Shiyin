@@ -278,12 +278,14 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// 刪除資料夾（R100）：會議留著（移到「不在資料夾」），自動加入的條件一起刪；確認的按鈕紅底、Enter 是確認（R106.2）。
-    /// 側欄的右鍵、「⋯」、Delete 都走這裡
+    /// 側欄的右鍵、「⋯」、Delete 都走這裡。有子資料夾時（R153.5）加一句「裡面的 N 個子資料夾也會刪掉。」，會議數算所有層的
     /// </summary>
     public async Task ConfirmDeleteFolder(long folder)
     {
         if (DeletingFolder is not null) return;
-        var count = State.Meetings.Count(m => m.Meeting.FolderId == folder);
+        var subfolders = State.FolderTree.Descendants(folder);
+        var scope = State.FolderTree.WithDescendants(folder);
+        var count = State.Meetings.Count(m => m.Meeting.FolderId is long id && scope.Contains(id));
         // 我建立的共用資料夾：一起停止共用（停成功才刪，M§126.2）
         var shared = State.FolderSharing(folder) == 1;
         DeletingFolder = folder;
@@ -292,13 +294,14 @@ public sealed partial class MainWindow
         {
             ok = await Dialogs.Confirm(this, L.F("刪除資料夾「%@」？", State.FolderName(folder)),
                 (shared ? L.T("也會停止共用，成員看不到了。") : "")
+                + (subfolders.Count > 0 ? L.F("裡面的 %lld 個子資料夾也會刪掉。", subfolders.Count) : "")
                 + (count > 0 ? L.F("裡面的 %lld 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。", count) : L.T("自動加入的條件也會刪掉。")),
                 L.T("刪除資料夾"), destructive: true);
         }
         finally { DeletingFolder = null; }
         if (!ok) return;
         if (shared && !await host.Controller.StopSharingFolder(folder, quiet: true)) return;
-        if (State.FolderFilter == folder) State.ShowMeetings(null);
+        if (State.FolderFilter is long viewing && scope.Contains(viewing)) State.ShowMeetings(null);
         host.Controller.DeleteFolder(folder);
     }
 

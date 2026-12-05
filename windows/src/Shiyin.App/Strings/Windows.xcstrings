@@ -953,6 +953,23 @@
         }
       }
     },
+    "不能放進自己或自己的子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A folder can’t go inside itself or one of its subfolders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不能放进自己或自己的子文件夹"
+          }
+        }
+      }
+    },
     "中文、英文可選的引擎（阿里巴巴開源），約 2.5 GB，含 llama.cpp 的執行檔；「正式轉錄」選了它才會用。": {
       "extractionState": "manual",
       "localizations": {
@@ -1425,6 +1442,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "公司自架的转录服务"
+          }
+        }
+      }
+    },
+    "共用資料夾只能在第一層，裡面不能有子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shared folders stay at the top level and can’t have subfolders"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "共用文件夹只能在第一层，里面不能有子文件夹"
           }
         }
       }
@@ -1922,6 +1956,23 @@
         }
       }
     },
+    "子資料夾、有子資料夾的資料夾不能共用": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subfolders and folders with subfolders can’t be shared"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "子文件夹、有子文件夹的文件夹不能共用"
+          }
+        }
+      }
+    },
     "完整的授權條款": {
       "extractionState": "manual",
       "localizations": {
@@ -2024,6 +2075,40 @@
         }
       }
     },
+    "已把「%@」移到「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@” into “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已把“%@”移到“%@”"
+          }
+        }
+      }
+    },
+    "已把「%@」移到第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moved “%@” to the top level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已把“%@”移到第一层"
+          }
+        }
+      }
+    },
     "已改用 %@，之後的錄音也用這支": {
       "extractionState": "manual",
       "localizations": {
@@ -2071,6 +2156,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已登录拾音云端"
+          }
+        }
+      }
+    },
+    "已經有「%@」。有子資料夾的資料夾不能合併，換一個名字。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists. Folders with subfolders can’t be merged. Choose another name."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经有“%@”。有子文件夹的文件夹不能合并，换一个名字。"
           }
         }
       }
@@ -2338,6 +2440,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到授权条款的文件，请重新安装拾音。"
+          }
+        }
+      }
+    },
+    "找不到這個資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find this folder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个文件夹"
           }
         }
       }
@@ -2699,6 +2818,23 @@
         }
       }
     },
+    "按 Alt+↑、Alt+↓ 可以往上移、往下移，Alt+← 移到上一層，Alt+→ 移進上面那個資料夾，Ctrl+Shift+N 新增子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Press Alt+Up or Alt+Down to move up or down, Alt+Left to move out one level, Alt+Right to move into the folder above, and Ctrl+Shift+N for a new subfolder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "按 Alt+↑、Alt+↓ 可以往上移、往下移，Alt+← 移到上一层，Alt+→ 移进上面那个文件夹，Ctrl+Shift+N 添加子文件夹"
+          }
+        }
+      }
+    },
     "按 Enter 加入 %lld 個詞": {
       "extractionState": "manual",
       "localizations": {
@@ -2971,6 +3107,23 @@
         }
       }
     },
+    "放在「%@」裡": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inside “%@”"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放在“%@”里"
+          }
+        }
+      }
+    },
     "放大、縮小會議內容的文字": {
       "extractionState": "manual",
       "localizations": {
@@ -3018,6 +3171,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "整理、提问、猜说话者时会把逐字稿文字、你的笔记、词汇表和会议基本资料送到这台电脑上的服务（%@），不会离开电脑。录音文件不会送出。"
+          }
+        }
+      }
+    },
+    "新增子資料夾": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Subfolder"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加子文件夹"
+          }
+        }
+      }
+    },
+    "新增子資料夾…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New Subfolder…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "添加子文件夹…"
           }
         }
       }
@@ -3821,6 +4008,23 @@
         }
       }
     },
+    "現在的位置": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Current location"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在的位置"
+          }
+        }
+      }
+    },
     "登入公司的企業伺服器時：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄、辨識說話者，不會上傳；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。": {
       "extractionState": "manual",
       "localizations": {
@@ -3906,6 +4110,23 @@
         }
       }
     },
+    "移到…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move To…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到…"
+          }
+        }
+      }
+    },
     "移到「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -3919,6 +4140,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移到“%@”"
+          }
+        }
+      }
+    },
+    "移到第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Move to the top level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移到第一层"
           }
         }
       }
@@ -3970,6 +4208,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "移除这个人…"
+          }
+        }
+      }
+    },
+    "第一層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Top Level"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一层"
           }
         }
       }
@@ -4089,6 +4344,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "自动加入的条件也会删掉。"
+          }
+        }
+      }
+    },
+    "裡面的 %lld 個子資料夾也會刪掉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld subfolder will also be deleted. "
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Its %lld subfolders will also be deleted. "
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "里面的 %lld 个子文件夹也会删掉。"
           }
         }
       }
@@ -4373,6 +4657,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "读不到凭据管理器里的 key（错误代码 %lld）"
+          }
+        }
+      }
+    },
+    "資料夾最多三層": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Folders can be nested up to three levels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文件夹最多三层"
           }
         }
       }
@@ -5189,6 +5490,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没设置整理工具：录音、转录、逐字稿全部留在这台电脑。选好整理工具之后，才会整理成会议记录。"
+          }
+        }
+      }
+    },
+    "那裡已經有「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” already exists there"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那里已经有“%@”"
           }
         }
       }

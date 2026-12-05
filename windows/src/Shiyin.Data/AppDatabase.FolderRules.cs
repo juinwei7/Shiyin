@@ -57,15 +57,15 @@ public sealed partial class AppDatabase
     public void SetFolderDecided(long id) => Write(db => db.Execute("UPDATE meetings SET folder_decided = 1 WHERE id = ?", id));
 
     /// <summary>
-    /// 自動放進資料夾（M§72）：不在資料夾、還沒決定過、不在垃圾桶；符合好幾個時放名稱排第一的（同 Mac 的 localizedStandardCompare）。
-    /// 回傳資料夾 id（R118、M§92.2）
+    /// 自動放進資料夾（M§72）：不在資料夾、還沒決定過、不在垃圾桶；符合好幾個時放完整路徑排第一的
+    /// （一層一層照名稱比，同 Mac 的 localizedStandardCompare；子資料夾的條件也算，R153.6、M§128.2）。回傳資料夾 id（R118、M§92.2）
     /// </summary>
     public long? AutoFile(long meetingId)
     {
         if (Meeting(meetingId) is not { } meeting || meeting.FolderId is not null || meeting.FolderDecided || meeting.DeletedAt is not null) return null;
         var attended = MeetingPeople().GetValueOrDefault(meetingId) ?? [];
-        var names = Folders().ToDictionary(f => f.Id, f => f.Name);
-        var rule = FolderRules().OrderBy(r => names.GetValueOrDefault(r.FolderId) ?? "", NaturalComparer.Instance)
+        var tree = LoadFolderTree();
+        var rule = FolderRules().OrderBy(r => r.FolderId, tree.PathComparer)
             .FirstOrDefault(r => r.Matches(meeting.DisplayTitle, attended, meeting.TemplateId));
         if (rule is null) return null;
         Write(db => db.Execute("UPDATE meetings SET folder_id = ?, folder_decided = 1, updated_at = ? WHERE id = ?", rule.FolderId, Clock.Now(), meetingId));

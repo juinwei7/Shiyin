@@ -34,19 +34,21 @@ public sealed partial class AppDatabase
         foreach (var folder in remote)
         {
             var role = folder.IsOwner ? 1 : 2;
-            if (db.QueryOne("SELECT id, name, shared, shared_others FROM folders WHERE cloud_id = ?", folder.CloudId) is { } row)
+            if (db.QueryOne("SELECT id, name, shared, shared_others, parent_id FROM folders WHERE cloud_id = ?", folder.CloudId) is { } row)
             {
                 var id = row.Long("id");
+
                 if (row.Int("shared") != role || row.Int("shared_others") != folder.Others)
                 {
                     db.Execute("UPDATE folders SET shared = ?, shared_others = ? WHERE id = ?", role, folder.Others, id);
                     changed = true;
                 }
                 if (row.Int("shared") == 0 && account is not null) MarkFolderMeetingsForPush(db, id, account);
+                // 共用資料夾只能在第一層（R153.7、M§128.4）：這台剛好是子資料夾時（同步還沒跟上）移到第一層，名字照第一層的檢查（同 Mac）
                 var wanted = SharedFolderName(db, folder, id);
-                if (wanted != row.Str("name"))
+                if (wanted != row.Str("name") || row.LongOrNull("parent_id") is not null)
                 {
-                    db.Execute("UPDATE folders SET name = ? WHERE id = ?", wanted, id);
+                    db.Execute("UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", wanted, id);
                     changed = true;
                 }
             }
@@ -70,10 +72,13 @@ public sealed partial class AppDatabase
         return new SharedFolderChanges(stopped, joined, changed);
     });
 
-    /// <summary>我加入的資料夾在這台的名稱：伺服器的名稱，被別的資料夾用掉時用 FallbackName，再不行加數字</summary>
+    /// <summary>
+    /// 我加入的資料夾在這台的名稱：伺服器的名稱，被第一層別的資料夾用掉時用 FallbackName，再不行加數字
+    /// （共用資料夾一定在第一層，名字只要同一層不重複，R153.7）
+    /// </summary>
     static string SharedFolderName(Db db, SharedFolderState folder, long? id)
     {
-        bool Taken(string name) => db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND id IS NOT ?)", name, id) is long v && v != 0;
+        bool Taken(string name) => db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL AND id IS NOT ?)", name, id) is long v && v != 0;
         if (!Taken(folder.Name)) return folder.Name;
         if (!Taken(folder.FallbackName)) return folder.FallbackName;
         var n = 2;
@@ -82,16 +87,17 @@ public sealed partial class AppDatabase
     }
 
     /// <summary>
-    /// 雲端紀錄拉到自己的資料夾、要建一個（M§117.3、§126.2）：同名的是我加入的共用資料夾時不併進去，
-    /// 那個共用資料夾先換一個名字（下一輪 GET shared 照 FallbackName 改），再建自己的；一般的同名資料夾照舊用那一個（同 CreateFolder）
+    /// 雲端紀錄拉到自己的第一層資料夾、要建一個（M§117.3、§126.2）：同名的是我加入的共用資料夾時不併進去，
+    /// 那個共用資料夾先換一個名字（下一輪 GET shared 照 FallbackName 改），再建自己的；一般的同名資料夾照舊用那一個（同 CreateFolder）。
+    /// 子資料夾直接用 CreateFolder（共用資料夾只在第一層，R153.7）
     /// </summary>
     public long CreateOwnFolder(string name) => Write(db =>
     {
-        if (db.QueryOne("SELECT id, shared FROM folders WHERE name = ?", name) is { } row)
+        if (db.QueryOne("SELECT id, shared FROM folders WHERE name = ? AND parent_id IS NULL", name) is { } row)
         {
             if (row.Int("shared") != 2) return row.Long("id");
             var n = 2;
-            while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ?)", $"{name} {n}") is long v && v != 0) n++;
+            while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL)", $"{name} {n}") is long v && v != 0) n++;
             db.Execute("UPDATE folders SET name = ? WHERE id = ?", $"{name} {n}", row.Long("id"));
         }
         return FolderId(db, name);
@@ -149,5 +155,5 @@ public sealed partial class AppDatabase
 
     /// <summary>一個資料夾（共用的狀態、雲端 id）；找不到是 null</summary>
     public Folder? FolderById(long? id) =>
-        id is long folderId ? Read(db => db.QueryOne("SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders WHERE id = ?", folderId) is { } r ? ToFolder(r) : null) : null;
+        id is long folderId ? Read(db => db.QueryOne($"SELECT {FolderColumns} FROM folders WHERE id = ?", folderId) is { } r ? ToFolder(r) : null) : null;
 }

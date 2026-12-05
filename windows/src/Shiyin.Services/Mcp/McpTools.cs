@@ -52,7 +52,7 @@ public static partial class McpTools
         [
             Tool("list_meetings", "List meetings",
                 "List the user's recorded meetings, newest first, with id, date, title, length, folder, speakers and whether AI notes are ready. Use the id with get_meeting_notes or get_transcript.",
-                new JsonObject { ["from"] = From(), ["to"] = To(), ["folder"] = Str("Only meetings in this folder (exact name)."), ["limit"] = Limit(100, 20, "meetings") }),
+                new JsonObject { ["from"] = From(), ["to"] = To(), ["folder"] = Str("Only meetings in this folder and its subfolders: the exact folder name, or the full path like Product / Client / 2026-12."), ["limit"] = Limit(100, 20, "meetings") }),
             Tool("search_meetings", "Search meetings",
                 "Full-text search across meeting titles, AI notes, the user's own notes and transcripts. It matches the exact word or phrase, so search one keyword at a time and try a synonym or another spelling (English or Chinese) if nothing is found. Returns matching meetings, newest first, with snippets and time points.",
                 new JsonObject { ["query"] = Str("A keyword or short phrase."), ["from"] = From(), ["to"] = To(), ["limit"] = Limit(20, 10, "meetings") },
@@ -135,8 +135,9 @@ public static partial class McpTools
         var limit = Number(args["limit"], 20, 100);
         var all = Meetings(db, filter);
         if (all.Count == 0) return new Result($"No meetings found{filter.Text}.", false);
-        // 會議只記資料夾 id，輸出照舊是名字（R118、M§92.4）
-        var folders = db.Folders().ToDictionary(f => f.Id, f => f.Name);
+        // 會議只記資料夾 id，輸出照舊是名字（R118、M§92.4）；子資料夾寫完整路徑「A / B / C」（R153.8、M§128.4）
+        var tree = db.LoadFolderTree();
+        var folders = tree.All.ToDictionary(f => f.Id, f => tree.PathText(f.Id));
         var output = new List<string> { $"{Count(all.Count, "meeting", "meetings")} (newest first). Read one with get_meeting_notes or get_transcript." };
         if (all.Count > limit) output.Add($"Showing the newest {limit}. Narrow with from, to or folder, or raise limit (up to 100).");
         foreach (var m in all.Take(limit))

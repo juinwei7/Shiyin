@@ -188,6 +188,7 @@ public sealed class MainState
             MeetingPeople = host.Db.MeetingPeople();
             FolderRules = host.Db.FolderRules();
             FolderList = host.Db.Folders();
+            FolderTree = new FolderTree(FolderList);
             TranscribeQueue = host.Controller.TranscribeQueue();
         }
         catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"reload failed: {e.SqliteErrorCode}"); }
@@ -279,7 +280,7 @@ public sealed class MainState
     {
         get
         {
-            var rows = MeetingList.Filtered(ShowTrash ? Trash : Meetings, ShowTrash, FolderFilter, Filter, Sort, MeetingPeople, MyName);
+            var rows = MeetingList.Filtered(ShowTrash ? Trash : Meetings, ShowTrash, FolderFilter, Filter, Sort, MeetingPeople, MyName, FolderTree);
             // 只放資料夾以外的會議（R101.6）
             return ListShowsOthersOnly ? rows.Where(r => !SidebarCollapse.InFolder(r)).ToList() : rows;
         }
@@ -296,7 +297,7 @@ public sealed class MainState
     public MeetingGrouping EffectiveGrouping => ShowTrash ? MeetingGrouping.None : MeetingList.Effective(Grouping, FolderFilter);
 
     /// <summary>分組後的列表（不分組時一段、標題是空的）</summary>
-    public List<MeetingGroup> Groups => MeetingList.Groups(FilteredMeetings, EffectiveGrouping, Sort, ShowTrash, FolderName);
+    public List<MeetingGroup> Groups => MeetingList.Groups(FilteredMeetings, EffectiveGrouping, Sort, ShowTrash, FolderName, FolderTree);
 
     /// <summary>「我」的名字（R80）：「有我的待辦的」用；沒有設定「我」是 null</summary>
     public string? MyName => MeetingList.MyName(People);
@@ -312,8 +313,14 @@ public sealed class MainState
     /// <summary>側欄的資料夾和場數：資料夾表裡的每一個，依名稱排序（沒有會議的是 0 場）</summary>
     public List<(long Id, string Name, int Count)> Folders => Organizing.Folders(Meetings, FolderList);
 
+    /// <summary>資料夾的層次（子資料夾，R153、M§128）：跟 FolderList 一起讀</summary>
+    public FolderTree FolderTree { get; private set; } = new([]);
+
     /// <summary>資料夾的名字（R118：只用來顯示）；null、找不到是空字串</summary>
     public string FolderName(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Name ?? "" : "";
+
+    /// <summary>完整路徑「產品 / 客戶 / 2026-12」（R153.3、R153.6：會議頁的資料夾、列表的標題、依資料夾分組）；null、找不到是空字串</summary>
+    public string FolderPathText(long? id) => FolderTree.PathText(id);
 
     /// <summary>共用資料夾（R151、M§126.2）：0 一般、1 我建立的、2 我加入的（讀記憶體裡的資料夾清單）</summary>
     public int FolderSharing(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Shared ?? 0 : 0;
@@ -417,7 +424,7 @@ public sealed class MainState
     /// 程式帶你去某場會議時（reveal、搜尋結果點進去）：展開側欄的會議列表和那場所在的那一組（R101.1、design-windows §11.34）。
     /// 設定改了主視窗會重畫
     /// </summary>
-    public void ExpandToShow(long id) => SidebarCollapse.ExpandToShow(host.Settings, id, Groups, Meetings);
+    public void ExpandToShow(long id) => SidebarCollapse.ExpandToShow(host.Settings, id, Groups, Meetings, FolderTree);
 
     /// <summary>
     /// 點了資料夾、定期會議在原地展開的那一場（R101.2）：人物模式換回會議、選那場；下面的列表不換（同 Mac 的 openFromSidebar）

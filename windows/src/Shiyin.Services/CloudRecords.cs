@@ -402,16 +402,32 @@ public sealed class CloudRecords
 
     // MARK: 資料夾
 
-    sealed record FolderInfo(string Id, string Name, int Order);
+    /// <summary>
+    /// 資料夾清單的一項（M§117.1）。Parent（R153.8、M§128.4）：上層的雲端 id，第一層是空字串；null 是沒有這個欄位（舊版的拾音推的，不知道層次）
+    /// </summary>
+    sealed record FolderInfo(string Id, string Name, int Order, string? Parent = null);
+
+    static JsonObject FolderJson(FolderInfo f)
+    {
+        var o = new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["order"] = f.Order };
+        if (f.Parent is not null) o["parent"] = f.Parent;
+        return o;
+    }
 
     /// <summary>比對用的固定寫法（照 id 排、鍵照字母）</summary>
     static string Canonical(IEnumerable<FolderInfo> folders) => new JsonArray(folders.OrderBy(f => f.Id, StringComparer.Ordinal)
-        .Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["order"] = f.Order }).ToArray()).ToJsonString();
+        .Select(f => (JsonNode)FolderJson(f)).ToArray()).ToJsonString();
 
     static List<FolderInfo> ParseFolders(JsonNode? node) => (node as JsonArray ?? []).OfType<JsonObject>()
-        .Select(f => new FolderInfo(f["id"]?.GetValue<string>() ?? "", f["name"]?.GetValue<string>() ?? "", f["order"]?.GetValue<int>() ?? 0))
+        .Select(f => new FolderInfo(f["id"]?.GetValue<string>() ?? "", f["name"]?.GetValue<string>() ?? "", f["order"]?.GetValue<int>() ?? 0,
+            f["parent"] is JsonValue parent && parent.TryGetValue<string>(out var p) ? p : null))
         .Where(f => f.Id.Length > 0).ToList();
 
+    /// <summary>
+    /// 拉資料夾清單（M§117.3）：新的建起來、改名、別台刪掉的刪掉。子資料夾（R153.8、M§128.4）：新的照 parent 建在對的上層（照清單的層次先建上層）；
+    /// 已經有的，parent 跟本機不同時移過去（MoveFolder 不允許時不動，下一輪推的時候照本機的蓋掉）；沒有 parent 欄位的（舊版推的）本機的層次不動，
+    /// parent 指向清單裡沒有的 id 時當成第一層。先移、再改名（改名照新的那一層合併）、最後刪：被刪的資料夾底下還在清單裡的子資料夾先移出來，不跟著刪
+    /// </summary>
     async Task PullFolders(string account)
     {
         var response = await server.CallRaw(HttpMethod.Get, "api/v1/records/folders", expireOnForbidden: false);
@@ -426,42 +442,90 @@ public sealed class CloudRecords
         }
         var remote = ParseFolders(reply["folders"]);
         var previous = ParseFolders(JsonNode.Parse(state.FoldersSynced ?? "[]")).Select(f => f.Id).ToHashSet();
-        foreach (var folder in remote)
+        var before = Db.Folders();
+        var byId = remote.GroupBy(f => f.Id).ToDictionary(g => g.Key, g => g.First());
+        // 清單裡的上層（沒有欄位、空字串、指向清單裡沒有的：第一層）
+        string? RemoteParent(FolderInfo f) => f.Parent is { Length: > 0 } p && p != f.Id && byId.ContainsKey(p) ? p : null;
+        int RemoteDepth(FolderInfo f)
         {
-            if (Db.FolderIdByCloudId(folder.Id) is { } local)
-            {
-                // 共用資料夾的名稱照 GET shared（同名時不合併，M§126.2）
-                if (!Db.FolderIsShared(local) && Db.FolderName(local) != folder.Name) Db.RenameFolder(local, folder.Name);
-            }
-            else
-            {
-                // 同名的是我加入的共用資料夾時不併進去（M§126.2）
-                var created = Db.CreateOwnFolder(folder.Name);
-                if (Db.FolderCloudId(created) is null) Db.SetFolderCloudId(created, folder.Id);
-            }
+            var depth = 1;
+            var seen = new HashSet<string> { f.Id };
+            for (var p = RemoteParent(f); p is not null && seen.Add(p) && depth < 10; p = RemoteParent(byId[p])) depth++;
+            return depth;
         }
-        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）
-        foreach (var gone in previous.Except(remote.Select(f => f.Id)))
-            if (Db.FolderIdByCloudId(gone) is { } local && !Db.FolderIsShared(local)) Db.DeleteFolder(local);
+        var ordered = remote.OrderBy(RemoteDepth).ToList();
+        long? LocalParent(FolderInfo f) => RemoteParent(f) is { } p ? Db.FolderIdByCloudId(p) : null;
+        // 新的：照層次先建上層，建在對的上層（同一層同名的就用那一個）；我加入的共用資料夾同名時不併進去（只在第一層，M§126.2）
+        foreach (var folder in ordered)
+        {
+            if (Db.FolderIdByCloudId(folder.Id) is not null) continue;
+            long created;
+            var parent = folder.Parent is null ? null : LocalParent(folder);
+            try { created = parent is long p ? Db.CreateFolder(folder.Name, p) : Db.CreateOwnFolder(folder.Name); }
+            catch (FolderException) { created = Db.CreateOwnFolder(folder.Name); }   // 上層建不了子資料夾（共用、超過三層）：放第一層
+            if (Db.FolderCloudId(created) is null) Db.SetFolderCloudId(created, folder.Id);
+        }
+        // 已經有的：上層不同時移過去（沒有 parent 欄位的不動）
+        foreach (var folder in ordered)
+        {
+            if (folder.Parent is null || Db.FolderIdByCloudId(folder.Id) is not { } local || Db.FolderIsShared(local)) continue;
+            var parent = LocalParent(folder);
+            if (Db.FolderById(local)?.ParentId != parent && Db.LoadFolderTree().MoveProblem(local, parent) is null) Db.MoveFolder(local, parent);
+        }
+        // 改名（共用資料夾的名稱照 GET shared，同名時不合併，M§126.2；有子資料夾的不合併，留著原本的名字）
+        foreach (var folder in ordered)
+        {
+            if (Db.FolderIdByCloudId(folder.Id) is not { } local || Db.FolderIsShared(local) || Db.FolderName(local) == folder.Name) continue;
+            try { Db.RenameFolder(local, folder.Name); }
+            catch (FolderException) { Log.Info("cloud folders: rename would merge folders with subfolders, kept"); }
+        }
+        // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）。
+        // 子資料夾還在清單裡的（舊版的拾音只刪了上層，它不知道層次）先移到上一層（不行就第一層），不跟著刪（同 Mac 的 applyCloudFolders）
+        var keep = remote.Select(f => f.Id).ToHashSet();
+        foreach (var gone in previous.Except(keep))
+        {
+            if (Db.FolderIdByCloudId(gone) is not { } local || Db.FolderIsShared(local)) continue;
+            var tree = Db.LoadFolderTree();
+            foreach (var child in tree.Children(local).Where(c => c.CloudId is { } id && keep.Contains(id)))
+            {
+                var now = Db.LoadFolderTree();
+                if (now.MoveProblem(child.Id, tree.Parent(local)) is null) Db.MoveFolder(child.Id, tree.Parent(local));
+                else if (now.MoveProblem(child.Id, null) is null) Db.MoveFolder(child.Id, null);
+            }
+            Db.DeleteFolder(local);
+        }
+        // 拉到的清單有改到這台的資料夾（名稱、層次、新的、刪的）：畫面重讀（同 Mac）
+        if (!Db.Folders().SequenceEqual(before)) controller.CloudChanged();
         Db.SetCloudFolders(account, revision, Canonical(remote));
     }
 
+    /// <summary>
+    /// 推資料夾清單（M§117.3）：每個自己的資料夾（我加入的共用資料夾不算）寫 parent（上層的雲端 id，第一層空字串，R153.8）；
+    /// 還沒有雲端 id 的先給一個。順序：上一次同步的清單裡有的照它的順序，新的接在後面照 id（同 Mac 的 cloudFolderList(synced:)）——
+    /// 拉到時上層先建、每台的 id 順序不同，照 id 排的話兩台會一直互相推
+    /// </summary>
     async Task PushFolders(string account)
     {
         if (Db.CloudStateOf(account) is not { } state) return;
-        var list = new List<FolderInfo>();
-        foreach (var (folder, order) in Db.CloudFolders().Select((f, i) => (f, i)))
+        var folders = Db.CloudFolders();
+        var cloudIds = new Dictionary<long, string>();
+        foreach (var folder in folders)
         {
             var cloudId = folder.CloudId ?? Guid.NewGuid().ToString().ToLowerInvariant();
             if (folder.CloudId is null) Db.SetFolderCloudId(folder.Id, cloudId);
-            list.Add(new FolderInfo(cloudId, folder.Name, order));
+            cloudIds[folder.Id] = cloudId;
         }
+        var known = new Dictionary<string, int>();
+        foreach (var f in ParseFolders(JsonNode.Parse(state.FoldersSynced is { Length: > 0 } synced ? synced : "[]"))) known.TryAdd(f.Id, f.Order);
+        var list = folders.OrderBy(f => known.TryGetValue(cloudIds[f.Id], out var o) ? o : int.MaxValue).ThenBy(f => f.Id)
+            .Select((folder, order) => new FolderInfo(cloudIds[folder.Id], folder.Name, order,
+                folder.ParentId is long parent ? cloudIds.GetValueOrDefault(parent) ?? Db.FolderCloudId(parent) ?? "" : "")).ToList();
         var canonical = Canonical(list);
         if (canonical == state.FoldersSynced) return;
         var body = new JsonObject
         {
             ["baseRevision"] = state.FoldersRevision,
-            ["folders"] = new JsonArray(list.Select(f => (JsonNode)new JsonObject { ["id"] = f.Id, ["name"] = f.Name, ["order"] = f.Order }).ToArray()),
+            ["folders"] = new JsonArray(list.Select(f => (JsonNode)FolderJson(f)).ToArray()),
         };
         var response = await server.CallRaw(HttpMethod.Put, "api/v1/records/folders", Json(body), expireOnForbidden: false);
         if (response.Status == 409) return;   // 別台先改了：下一輪先拉下來再推
@@ -899,7 +963,7 @@ public sealed class CloudRecords
                     ["id"] = m.Id, ["title"] = meeting?.DisplayTitle ?? "", ["cloudId"] = m.CloudId ?? "", ["revision"] = m.Revision ?? -1, ["dirty"] = m.Dirty,
                     ["conflict"] = m.Conflict, ["audioSha"] = m.AudioSha ?? "", ["audioLocal"] = m.AudioLocal ?? "", ["audioUsedAt"] = Db.AudioUsedAt(m.Id) ?? "",
                     ["hasAudio"] = meeting is not null && controller.Paths.HasAudio(meeting), ["trashed"] = meeting?.DeletedAt is not null,
-                    ["folder"] = (meeting?.FolderId is { } folder) ? Db.FolderName(folder) : "",
+                    ["folder"] = (meeting?.FolderId is { } folder) ? Db.FolderPathText(folder) : "",
                 };
             }).ToArray());
         return state;

@@ -115,57 +115,6 @@ public sealed partial class AppDatabase
         });
     }
 
-    /// <summary>建一個資料夾（R104、M§78、§92.2）：已經有這個名字（區分大小寫）就回傳那一個的 id</summary>
-    public long CreateFolder(string name) => Write(db => FolderId(db, name));
-
-    internal static long FolderId(Db db, string name)
-    {
-        if (db.Scalar("SELECT id FROM folders WHERE name = ?", name) is long id) return id;
-        db.Execute("INSERT INTO folders (name, created_at) VALUES (?, ?)", name, Clock.Now());
-        return db.LastInsertRowId;
-    }
-
-    /// <summary>所有資料夾（會議都移走了也還在，R104），依 id</summary>
-    public List<Folder> Folders() => Read(db => db.Query("SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders ORDER BY id")
-        .Select(ToFolder).ToList());
-
-    internal static Folder ToFolder(Row r) =>
-        new(r.Long("id"), r.Str("name"), r.Str("created_at"), r.StrOrNull("cloud_id"), r.Int("shared"), r.Int("shared_others"));
-
-    /// <summary>資料夾的名字（封包、MCP、提示用；畫面上問 MainState.FolderName）：null、找不到時是空字串</summary>
-    public string FolderName(long? id) =>
-        id is long folderId ? Read(db => db.Scalar("SELECT name FROM folders WHERE id = ?", folderId) as string) ?? "" : "";
-
-    /// <summary>
-    /// 重新命名（M§92.2）：名字是空的不做；沒有同名的就只改資料夾表。跟別的資料夾同名時合併進那一個：會議（垃圾桶裡的也是）移過去、
-    /// 那一個沒有條件就把這個的條件帶過去，有就用它的（這個的條件跟著資料夾刪掉，ON DELETE CASCADE），最後刪掉這個資料夾。
-    /// 回傳最後留下的資料夾 id
-    /// </summary>
-    public long RenameFolder(long id, string name)
-    {
-        if (name.Length == 0) return id;
-        return Write(db =>
-        {
-            if (db.Scalar("SELECT id FROM folders WHERE name = ? AND id <> ?", name, id) is not long target)
-            {
-                db.Execute("UPDATE folders SET name = ? WHERE id = ?", name, id);
-                return id;
-            }
-            db.Execute("UPDATE meetings SET folder_id = ?, updated_at = ? WHERE folder_id = ?", target, Clock.Now(), id);
-            if (db.Scalar("SELECT 1 FROM folder_rules WHERE folder_id = ?", target) is null)
-                db.Execute("UPDATE folder_rules SET folder_id = ? WHERE folder_id = ?", target, id);
-            db.Execute("DELETE FROM folders WHERE id = ?", id);
-            return target;
-        });
-    }
-
-    /// <summary>刪除資料夾：會議留著、移回「不在資料夾」（垃圾桶裡的也是；folder_decided 不動），條件跟著刪（ON DELETE CASCADE）</summary>
-    public void DeleteFolder(long id) => Write(db =>
-    {
-        db.Execute("UPDATE meetings SET folder_id = NULL, updated_at = ? WHERE folder_id = ?", Clock.Now(), id);
-        db.Execute("DELETE FROM folders WHERE id = ?", id);
-    });
-
     /// <summary>錄音中途當掉、連錄音檔都沒有的會議（M§20.6）</summary>
     public List<long> EmptyRecordingMeetings() => Read(db =>
         db.Query("SELECT id FROM meetings WHERE source = 'recording' AND audio_file = '' AND deleted_at IS NULL").Select(r => r.Long("id")).ToList());

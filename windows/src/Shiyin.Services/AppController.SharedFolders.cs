@@ -17,6 +17,9 @@ public sealed partial class AppController
     /// <summary>這個帳號有共用資料夾（公司的伺服器、公司打開了這個模組和雲端紀錄）：沒有時看不到「共用…」（R151.7）</summary>
     public bool CanShareFolders => Enterprise is { IsCloud: false, Account: { SharedFolders: true, Records: true } };
 
+    /// <summary>「共用…」停用時的說明（R153.7）</summary>
+    public static string SubfolderShareHelp => L.T("子資料夾、有子資料夾的資料夾不能共用");
+
     /// <summary>0 一般、1 我建立的、2 我加入的</summary>
     public int FolderSharing(long? id) => Db.FolderById(id)?.Shared ?? 0;
 
@@ -47,6 +50,8 @@ public sealed partial class AppController
     public async Task ShareFolder(long id, IReadOnlyList<string> emails)
     {
         if (Db.FolderById(id) is not { } folder) return;
+        // 子資料夾、有子資料夾的不能共用（R153.7）：選單停用了，這裡是控制通道、共用視窗開著時剛好移動了
+        if (!CanShareFolder(id)) throw new InvalidOperationException(SubfolderShareHelp);
         var cloudId = Db.EnsureFolderCloudId(id);
         Cloud?.SharedEdit();
         SharedFolders.Remote remote;

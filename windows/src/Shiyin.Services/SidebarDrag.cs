@@ -5,7 +5,8 @@ namespace Shiyin.Services;
 
 /// <summary>
 /// 側欄的拖曳（R103、M§77、design-windows §11.36，同 Mac 的 Store/SidebarDrag.swift）：「資料夾」那一段拖曳排好的順序，
-/// 存在 settings.json 的 sidebarOrder（字串陣列，照順序；鍵同 sidebarExpanded：folderid:&lt;id&gt;，R118）；拖一場會議時帶哪幾場
+/// 存在 settings.json 的 sidebarOrder（字串陣列，照順序；鍵同 sidebarExpanded：folderid:&lt;id&gt;，R118）；拖一場會議時帶哪幾場。
+/// 子資料夾（R153、M§128.3）：順序只比同一層的（一個清單裡混著每一層的鍵，各層照各自的先後）
 /// </summary>
 public static class SidebarDrag
 {
@@ -31,6 +32,33 @@ public static class SidebarDrag
     public static List<string> Sorted(AppSettings settings, IReadOnlyList<string> defaults) => Sorted(defaults, Order(settings));
 
     /// <summary>
+    /// 子資料夾（R153.3、M§128.3）：側欄的資料夾照層次排，每個資料夾底下接它的子資料夾；同一層照 sidebarOrder（拖曳排過的），
+    /// 沒排過的照名稱。Level 是縮排（第一層 0）。全部列出（不管展開了沒），收起來的子資料夾由畫面略過
+    /// </summary>
+    public static List<(Model.Folder Folder, int Level)> Tree(IReadOnlyList<string> order, Model.FolderTree folders)
+    {
+        var result = new List<(Model.Folder, int)>();
+        void Walk(long? parent, int level)
+        {
+            var siblings = folders.SortedChildren(parent);
+            var byKey = siblings.ToDictionary(f => SidebarCollapse.FolderKey(f.Id));
+            foreach (var key in Sorted([.. byKey.Keys], order))
+            {
+                result.Add((byKey[key], level));
+                Walk(byKey[key].Id, level + 1);
+            }
+        }
+        Walk(null, 0);
+        return result;
+    }
+
+    public static List<(Model.Folder Folder, int Level)> Tree(AppSettings settings, Model.FolderTree folders) => Tree(Order(settings), folders);
+
+    /// <summary>同一層的鍵，照側欄的順序（Alt+↑／↓ 只在同一層裡移）</summary>
+    public static List<string> Siblings(AppSettings settings, Model.FolderTree folders, long id) =>
+        Tree(settings, folders).Where(x => folders.Parent(x.Folder.Id) == folders.Parent(id)).Select(x => SidebarCollapse.FolderKey(x.Folder.Id)).ToList();
+
+    /// <summary>
     /// 把一個資料夾拖到另一個的前面或後面（current 是畫面上的順序）；整段的順序寫回 sidebarOrder。回傳有沒有寫（設定改了才重畫）
     /// </summary>
     public static bool Move(AppSettings settings, IReadOnlyList<string> current, string key, string target, bool before)
@@ -45,12 +73,15 @@ public static class SidebarDrag
         return Save(settings, keys);
     }
 
-    /// <summary>往上、往下移一格（Alt+↑／Alt+↓）；到頭了不動</summary>
-    public static bool MoveBy(AppSettings settings, IReadOnlyList<string> current, string key, int offset)
+    /// <summary>
+    /// 往上、往下移一格（Alt+↑／Alt+↓）；到頭了不動。siblings 有給時只在同一層裡移（子資料夾，R153.3），current 是整個側欄的順序（寫回 sidebarOrder 的）
+    /// </summary>
+    public static bool MoveBy(AppSettings settings, IReadOnlyList<string> current, string key, int offset, IReadOnlyList<string>? siblings = null)
     {
-        var i = current.ToList().IndexOf(key);
-        if (i < 0 || i + offset < 0 || i + offset >= current.Count) return false;
-        return Move(settings, current, key, current[i + offset], before: offset < 0);
+        var line = siblings ?? current;
+        var i = line.ToList().IndexOf(key);
+        if (i < 0 || i + offset < 0 || i + offset >= line.Count) return false;
+        return Move(settings, current, key, line[i + offset], before: offset < 0);
     }
 
     /// <summary>刪除資料夾、改名時合併進別的資料夾（留下的那個照舊的位置，R118）：拿掉它的鍵。鍵是 id，改名不用搬</summary>

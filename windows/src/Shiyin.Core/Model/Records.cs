@@ -64,11 +64,11 @@ public sealed class Meeting
 }
 
 /// <summary>
-/// 資料夾（資料表 folders，v18、R118、M§92）：會議、自動加入條件、側欄都記 id，名字只用來顯示（不能重複，區分大小寫）。
+/// 資料夾（資料表 folders，v18、R118、M§92）：會議、自動加入條件、側欄都記 id，名字只用來顯示（同一層裡不能重複，區分大小寫，v29、R153.2）。
 /// CloudId：雲端紀錄的資料夾 id（M§117.2），共用資料夾的 id 也是它（M§126）；Shared：共用資料夾（v28、M§126.2）0 一般、1 我建立的、2 我加入的；
-/// SharedOthers：同事放的場數（顯示用，GET shared 的 meetings.others）
+/// SharedOthers：同事放的場數（顯示用，GET shared 的 meetings.others）；ParentId：上層（v29、R153、M§128），第一層是 null，層次問 FolderTree
 /// </summary>
-public sealed record Folder(long Id, string Name, string CreatedAt, string? CloudId = null, int Shared = 0, int SharedOthers = 0)
+public sealed record Folder(long Id, string Name, string CreatedAt, string? CloudId = null, int Shared = 0, int SharedOthers = 0, long? ParentId = null)
 {
     /// <summary>我加入的共用資料夾（不進自己的資料夾清單、不能改名、刪除）</summary>
     public bool IsJoined => Shared == 2;

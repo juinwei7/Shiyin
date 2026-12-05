@@ -55,9 +55,9 @@ public static class SidebarCollapse
 
     /// <summary>
     /// 程式帶你去某場會議時（reveal）：看得到它在哪裡。在下面的列表（groups）就展開會議列表和那一組；在資料夾裡（下面的列表沒有）
-    /// 就展開「資料夾」那一段和那個資料夾（最新的會議一定在展開的最近 5 場裡）
+    /// 就展開「資料夾」那一段和那個資料夾（最新的會議一定在展開的最近 5 場裡）；在子資料夾裡時上面每一層也展開（R153.3，folders 有給時）
     /// </summary>
-    public static void ExpandToShow(AppSettings settings, long id, IEnumerable<MeetingGroup> groups, IEnumerable<MeetingRow> meetings)
+    public static void ExpandToShow(AppSettings settings, long id, IEnumerable<MeetingGroup> groups, IEnumerable<MeetingRow> meetings, Model.FolderTree? folders = null)
     {
         if (groups.FirstOrDefault(g => g.Rows.Any(r => r.Id == id)) is { } group)
         {
@@ -67,7 +67,7 @@ public static class SidebarCollapse
         else if (meetings.FirstOrDefault(m => m.Id == id)?.Meeting is { } meeting)
         {
             SetSection(settings, "folders", true);
-            if (meeting.FolderId is long folderId) SetRow(settings, FolderKey(folderId), true);
+            for (var folder = meeting.FolderId; folder is long folderId; folder = folders?.Parent(folderId)) SetRow(settings, FolderKey(folderId), true);
         }
     }
 

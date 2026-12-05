@@ -25,7 +25,7 @@ public static partial class Dialogs
         var host = AppHost.Current;
         var state = window.State;
         var existing = state.RuleFor(folder);
-        var name = state.FolderName(folder);
+        var name = state.FolderPathText(folder);
         var keywords = Sheet.TextField(string.Join(MeetingLanguages.Ui("、", ", "), existing?.Keywords ?? []), L.T("例如：週會、sync（任一個詞）"));
         AutomationProperties.SetName(keywords, L.T("標題包含"));
         var people = new HashSet<long>(existing?.People ?? []);

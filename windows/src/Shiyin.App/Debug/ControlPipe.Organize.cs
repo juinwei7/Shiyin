@@ -17,9 +17,10 @@ public static partial class ControlPipe
         if (args.Length == 0) return null;
         long? Id(int i) => args.Length > i && long.TryParse(args[i], out var v) ? v : null;
         var state = main?.State;
-        // 資料夾的參數照舊收名字（R118、M§92.4），進來就換成 id：Named 只找已經有的，Ensure 沒有就建（同以前移進不存在的資料夾時會建）
-        long? Named(string name) => host.Db.Folders().FirstOrDefault(f => f.Name == name)?.Id;
-        long Ensure(string name) => host.Db.CreateFolder(name);
+        // 資料夾的參數照舊收名字（R118、M§92.4），進來就換成 id：Named 只找已經有的，Ensure 沒有就建（同以前移進不存在的資料夾時會建）。
+        // 子資料夾（R153、M§128.5）：也收 #<id> 和完整路徑「A / B」；只給名字而不同層有同名的時候用照路徑排第一個
+        long? Named(string name) => FolderNamed(host, name);
+        long Ensure(string name) => Named(name) ?? host.Db.CreateFolder(name);
         switch (args[0])
         {
             // 移除一個人（R85.7、M§60.2，同 Mac）：personremove <id>（等於選了「移除這個人…」，打開確認）；
@@ -65,16 +66,42 @@ public static partial class ControlPipe
                     "person" when Id(2) is long p => new RenameTarget.Person(p),
                     "bookmark" when Id(2) is long b => new RenameTarget.Bookmark(b),
                     "newfolder" => new RenameTarget.NewFolder(SidebarDrag.Decode(args[2])),
+                    // renameui subfolder <上層 id>：新增子資料夾的彈窗（R153.1，同 Mac）
+                    "subfolder" when Id(2) is long sub => new RenameTarget.NewFolder([], sub),
                     _ => null,
                 };
                 if (target is null) return new JsonObject { ["error"] = "target" };
                 main.RenameUi(target);
                 return Ok;
             }
-            // foldernew <名稱>：等於按「資料夾」標題的「+」建立（R104，同 Mac）
+            // foldernew <名稱> [上層 id]：等於按「資料夾」標題的「+」建立（R104，同 Mac）；有上層時等於那個資料夾的「新增子資料夾…」（R153.1）。
+            // 回傳新的 id（建不了是 null，原因看提示）
             case "foldernew" when args.Length > 1:
-                host.Controller.CreateFolder(args[1]);
+                return new JsonObject { ["folderId"] = host.Controller.CreateFolder(args[1], Id(2)) };
+            // foldermove <id> <上層 id|top>：等於「移到…」選那一層（R153.4，同 Mac）；不行時 error 是原因（FolderProblem）
+            case "foldermove" when args.Length > 2 && Id(1) is long moveFolder:
+            {
+                long? parent = args[2] == "top" ? null : Id(2);
+                if (args[2] != "top" && parent is null) return new JsonObject { ["error"] = "parent" };
+                return host.Controller.MoveFolder(moveFolder, parent) is { } problem ? new JsonObject { ["error"] = problem.ToString() } : Ok;
+            }
+            // folderdrop <id> <目標 id> <into|before|after>：把資料夾放到另一個上面（跟真的拖曳同一個判斷、同一個動作，不經過拖曳本身，同 Mac）；
+            // 不能放的回 error，寫 log「folderdrop: refused」
+            case "folderdrop" when args.Length > 3 && Id(1) is long dropFolder && Id(2) is long dropTarget && main is not null:
+                if (main.DebugFolderDrop(dropFolder, dropTarget, args[3])) return Ok;
+                Log.Info("folderdrop: refused");
+                return new JsonObject { ["error"] = "refused" };
+            // folderfilter <資料夾|->：只看這個資料夾（等於展開後的「顯示全部」，含子資料夾；- 是回到所有會議，同 Mac）
+            case "folderfilter" when args.Length > 1 && main is not null:
+            {
+                long? filter = args[1] == "-" ? null : Named(args[1]);
+                if (args[1] != "-" && filter is null) return new JsonObject { ["error"] = "folder" };
+                main.State.ShowMeetings(filter);
                 return Ok;
+            }
+            // folderstate：資料夾的層次、選單、側欄（R153、M§128.5，名稱同 Mac；Mac 寫到檔案，這裡直接回 JSON）
+            case "folderstate":
+                return FolderState(host, main);
             // importinto <資料夾> <檔案>：等於從檔案總管把檔案拖到側欄的資料夾（R103.3，同 Mac）
             case "importinto" when args.Length > 2 && main is not null:
                 main.ImportInto([args[2]], Ensure(args[1]));
@@ -204,7 +231,7 @@ public static partial class ControlPipe
             case "foldersuggest" when Id(1) is long suggestId && state is not null:
             {
                 var meeting = host.Db.Meeting(suggestId);
-                var s = meeting is null ? null : Organizing.Suggestion(meeting, state.Meetings, state.MeetingPeople, host.Recorder.MeetingId, state.FolderName);
+                var s = meeting is null ? null : Organizing.Suggestion(meeting, state.Meetings, state.MeetingPeople, host.Recorder.MeetingId, state.FolderPathText);
                 var reason = new JsonObject();
                 if (s?.People is { } people) reason["people"] = new JsonArray([.. people.Select(p => (JsonNode)p)]);
                 if (s?.Title is { } word) reason["title"] = word;
@@ -218,7 +245,7 @@ public static partial class ControlPipe
             case "foldersuggestion" when args.Length > 2 && Id(2) is long accepted && state is not null:
             {
                 if (args[1] == "accept" && host.Db.Meeting(accepted) is { } meeting
-                    && Organizing.Suggestion(meeting, state.Meetings, state.MeetingPeople, host.Recorder.MeetingId, state.FolderName) is { } s)
+                    && Organizing.Suggestion(meeting, state.Meetings, state.MeetingPeople, host.Recorder.MeetingId, state.FolderPathText) is { } s)
                     host.Controller.AcceptFolderSuggestion(accepted, s.FolderId);
                 else if (args[1] == "dismiss") host.Controller.DismissFolderSuggestion(accepted);
                 state.Reload();
