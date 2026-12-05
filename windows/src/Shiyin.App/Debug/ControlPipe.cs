@@ -251,6 +251,26 @@ public static partial class ControlPipe
                                                                             args.Length > 3 && args[3] == "3"),
                 };
             case "recordstop": host.Recorder.Stop(); return Ok;
+            // 錄音中提問（M§129.3，名稱同 Mac）：liveask <問題>（等於在錄音畫面的提問按送出；不能問時回原因，Mac 是跳錯誤訊息）；
+            // livejump <時間>（等於點回答裡出處的時間點）；recordingtab notes|ask（等於按右欄的分頁）；cancelask（等於按「取消」，Windows 只取消錄音中的提問）
+            case "liveask" when args.Length > 1 && main is not null:
+                return main.Recording.Ask.Send(string.Join(" ", args[1..])) is { } why ? new JsonObject { ["error"] = why } : Ok;
+            case "livejump" when args.Length > 1 && main is not null: main.Recording.Jump(args[1]); return Ok;
+            case "recordingtab" when args.Length > 1 && main is not null && args[1] is "notes" or "ask": main.Recording.SetPane(args[1] == "ask"); return Ok;
+            case "cancelask" when main is not null: main.LiveAsk.Cancel(); return Ok;
+            // questions <會議 id|all>：這場（或問所有會議）的問答（同 Mac 的 questions，Windows 直接回 JSON）：題目、scope（錄音中問的是 live）、回答
+            case "questions" when args.Length > 1:
+            {
+                var list = host.Db.Questions(args[1] == "all" ? null : long.TryParse(args[1], out var qid) ? qid : -1);
+                return new JsonObject
+                {
+                    ["askingLive"] = main?.LiveAsk.MeetingId is not null,
+                    ["questions"] = new JsonArray([.. list.Select(q => (JsonNode)new JsonObject
+                    {
+                        ["question"] = q.Question, ["scope"] = q.Scope, ["provider"] = q.Provider, ["answer"] = JsonNode.Parse(q.Answer.Length > 0 ? q.Answer : "{}"),
+                    })]),
+                };
+            }
             // stoptimer <秒數|off>：從現在起幾秒後定時停止（M§84）
             case "stoptimer" when args.Length > 1:
                 host.Recorder.SetStopTimer(args[1] != "off" && double.TryParse(args[1], out var after) ? DateTime.Now.AddSeconds(after) : null);
@@ -851,6 +871,13 @@ public static partial class ControlPipe
                 ["micPauses"] = new JsonArray([.. r.MicPauses.Select(p => (JsonNode)new JsonObject { ["start"] = p.Start, ["end"] = p.End })]),
                 ["micHotKey"] = host.HotKeys.MicRegistered, ["trayMicPaused"] = App.Current.TrayMicPaused,
                 ["language"] = r.Language.Code(), ["liveLines"] = r.LiveLines.Count, ["volatile"] = r.VolatileText, ["liveStatus"] = r.LiveStatus,
+                // 錄音中提問（M§129.3，同 Mac）：右欄的分頁、問答、捲到哪一句、不能問的原因（可以問是空字串）；
+                // followLatest（即時逐字稿有沒有跟著最新）是 Windows 多的
+                ["sideTab"] = main?.Recording.SideTab ?? "notes",
+                ["liveQuestions"] = LiveQuestions(host, main),
+                ["liveJump"] = main?.Recording.LiveJump ?? -1,
+                ["liveAskReason"] = host.Ask.LiveUnavailableReason(r.HasLiveLines) ?? "",
+                ["followLatest"] = main?.Recording.FollowLatest,
                 ["deviceWarning"] = r.DeviceWarning, ["hint"] = r.Hint?.ToString(), ["systemSilent"] = r.SystemSilent,
                 ["hintText"] = r.Hint is { } shown ? r.HintText(shown) : null, ["systemCulprit"] = r.SystemCulprit?.Name,
                 // 正在收音的麥克風、藍牙耳機的提醒（R58、M§38.7）
@@ -878,6 +905,27 @@ public static partial class ControlPipe
             ["notifications"] = host.Notifier.Enabled,
             ["lastToast"] = host.Notifier.LastShown is { } toast ? new JsonObject { ["title"] = toast.Title, ["body"] = toast.Body } : null,
         };
+    }
+
+    /// <summary>
+    /// state 的 recorder.liveQuestions（M§129.3，同 Mac 的 liveQuestionsInfo）：這場錄音中問的題數、狀態（none／answering／answered）、
+    /// 最後一題（題目、有沒有找到、結論、出處的時間點）
+    /// </summary>
+    static JsonObject LiveQuestions(AppHost host, MainWindow? main)
+    {
+        var list = main?.Recording.Ask.MeetingId is long id ? host.Db.Questions(id).Where(q => q.IsLive).ToList() : [];
+        var answering = main?.LiveAsk.MeetingId is not null;
+        var info = new JsonObject { ["count"] = list.Count, ["status"] = answering ? "answering" : list.Count == 0 ? "none" : "answered" };
+        if (list.LastOrDefault() is { } last)
+        {
+            var answer = last.Decoded;
+            info["last"] = new JsonObject
+            {
+                ["question"] = last.Question, ["found"] = answer?.Found ?? false, ["answer"] = answer?.Text ?? "",
+                ["citations"] = new JsonArray([.. (answer?.Citations ?? []).Select(c => (JsonNode)c.Time)]),
+            };
+        }
+        return info;
     }
 }
 #endif

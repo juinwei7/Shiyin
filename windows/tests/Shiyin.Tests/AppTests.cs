@@ -1098,6 +1098,58 @@ public sealed class AppTests : IDisposable
         Assert.NotNull(new AskService(db, AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), Llm()).UnavailableReason);
     }
 
+    /// <summary>
+    /// 錄音中提問（R154、M§129.2）：送出時的即時逐字稿、存好的我的筆記、標記重點送到整理工具，system 是錄音中的版本；存成 scope live；
+    /// 錄完之後在提問分頁追問，之前的問答包含錄音中問的
+    /// </summary>
+    [Fact]
+    public async Task AskLiveUsesTheLiveTranscriptAndSavesLiveScope()
+    {
+        var bodies = new List<JsonNode>();
+        server.Handle = async c =>
+        {
+            using var reader = new StreamReader(c.Request.InputStream);
+            var body = JsonNode.Parse(await reader.ReadToEndAsync())!;
+            lock (bodies) bodies.Add(body);
+            var input = JsonNode.Parse("""{"answer":"決定下週上線","found":true,"points":[{"text":"下週上線","sources":[1]}],"citations":[{"time":"00:03","quote":"下週上線"},{"time":"不是時間","quote":"x"}]}""");
+            var bytes = Encoding.UTF8.GetBytes(new JsonObject { ["content"] = new JsonArray(new JsonObject { ["type"] = "tool_use", ["name"] = "save_answer", ["input"] = input }) }.ToJsonString());
+            await c.Response.OutputStream.WriteAsync(bytes);
+            c.Response.Close();
+        };
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "錄音 2026-12-05 14:00", MeetingDate = "2026-12-05", Source = "recording",
+                                                UserNotes = "[00:02] 預算再確認" }, null).Id!.Value;
+        db.AddBookmark(id, 4);
+        var ask = new AskService(db, settings, Llm());
+        // 還在變的那一句不在 LiveLines 裡（Recorder 的 VolatileText），這裡只給定稿的句子；空的不送
+        var record = await ask.AskLive(id, "  剛剛決定什麼？ ", [new Recorder.LiveLine(1, 2, "我們先看預算"), new Recorder.LiveLine(2.5, 3, " "),
+            new Recorder.LiveLine(3, 5, "決定下週上線")], default);
+        Assert.Equal(("剛剛決定什麼？", "live"), (record.Question, record.Scope));
+        // 出處同單場的規則檢查：時間格式不對的拿掉
+        var answer = AskPrompt.Answer.Decode(record.Answer)!;
+        Assert.Equal(["00:03"], answer.Citations.Select(c => c.Time));
+        Assert.True(db.Questions(id).Single().IsLive);
+        static List<string> Strings(JsonNode? node) => node switch
+        {
+            JsonValue v when v.TryGetValue<string>(out var text) => [text],
+            JsonObject o => [.. o.SelectMany(p => Strings(p.Value))],
+            JsonArray a => [.. a.SelectMany(Strings)],
+            _ => [],
+        };
+        var sent = string.Join("\n", Strings(bodies.Single()));
+        Assert.Contains(AskPrompt.LiveSystem(MeetingLanguage.Zh), sent);
+        Assert.Contains("即時逐字稿（[時間] 內容；會議進行中，還沒分說話者）：\n[00:01] 我們先看預算\n[00:03] 決定下週上線\n", sent);
+        Assert.Contains("使用者筆記（[時間] 是做筆記時的錄音時間）：\n[00:02] 預算再確認", sent);
+        Assert.Contains("重點標記：00:04", sent);
+        Assert.DoesNotContain("會議紀錄（JSON）", sent);
+        // 錄完之後在提問分頁追問：照原本的規則（最近 3 組），包含錄音中問的
+        await ask.AskMeeting(id, "誰負責？", default);
+        var followUp = string.Join("\n", Strings(bodies[1]));
+        Assert.Contains("之前的問答（追問時參考）：\nQ：剛剛決定什麼？\nA：決定下週上線\n- 下週上線", followUp);
+        Assert.Contains(AskPrompt.MeetingSystem(MeetingLanguage.Zh), followUp);
+        Assert.Equal([true, false], db.Questions(id).Select(q => q.IsLive));
+    }
+
     [Fact]
     public void PrioritizeTranscriptionMovesQueuedMeetingsAhead()
     {
