@@ -659,6 +659,19 @@ public static class OtherWindows
         grid.Children.Add(scroll);
         Grid.SetRow(bar, 2);
         grid.Children.Add(bar);
+        // 整理工具的狀態變了（開著這個視窗去設定、登入）：回到這個視窗時重建輸入列。輸入列只在建的時候看能不能問，
+        // 不重建的話一直寫舊的原因、「提問」停用，要關掉重開（2026-12-06 虛擬機）
+        var barReason = host.Ask.UnavailableReason;
+        window.Activated += (_, e) => Ui.Guard(() =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
+            barReason = host.Ask.UnavailableReason;
+            var fresh = AskTab.InputBar(input, Submit, () => { host.Db.DeleteQuestions(null); Render(); }, host);
+            grid.Children.Remove(bar);
+            bar = fresh;
+            Grid.SetRow(bar, 2);
+            grid.Children.Add(bar);
+        });
         window.Content = Ui.WindowBackground(grid);
         Render();
         return window;

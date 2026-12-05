@@ -872,6 +872,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - 問答存在 `questions`；`answer` 存 JSON。回答裡的時間點、會議都可以點。
 - 用設定的整理工具（`LLMClient.generateJSON`，新的 `OutputFormat`）。CLI 可以結束子程序、API 可以取消 Task（§21.14）。不排進工作佇列（使用者在等），同時只問一題。
 - 提示詞新寫（`Notes/AskPrompt.swift`），要求只根據提供的內容回答、每個重點附時間點、找不到就說沒提到。
+- 不能問的原因（還沒設定、不整理、沒登入、沒有 key…）讀 `AppModel.summarizerProblem`（設定改了、登入了、回到 app 時重算的那一份），開著的「問所有會議」、會議頁、錄音中的提問區跟著更新；送出前再算一次。原本直接讀 AppSettings，開著視窗去設定或登入後回來，一直寫舊的原因、「提問」停用（2026-12-06）。Windows 是回到視窗時原因變了就重建輸入列（design-windows）。
 
 ### 21.9 回報問題（R19.7，D33）
 
