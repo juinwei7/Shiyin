@@ -114,4 +114,10 @@ extension EnterpriseServer.Failure {
         if case .server(let kind, _) = self { return kind == "not_found" }
         return false
     }
+
+    /// 409 exists（建共用資料夾時，這個 id 已經是別人的共用資料夾）
+    var isTaken: Bool {
+        if case .server(let kind, _) = self { return kind == "exists" }
+        return false
+    }
 }
