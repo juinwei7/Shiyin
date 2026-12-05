@@ -1482,6 +1482,24 @@
   "loud": 0.3,
   "quiet": 0.0005
  },
+ "liveAskLines": [
+  {
+   "start": 0.4,
+   "text": "大家好，我們開始吧。"
+  },
+  {
+   "start": 59.96,
+   "text": "  上線日期先訂在下週三。 "
+  },
+  {
+   "start": 75.0,
+   "text": "   "
+  },
+  {
+   "start": 3725.7,
+   "text": "Redis 的部分我再確認一次。"
+  }
+ ],
  "validateAnswers": {
   "answer": {
    "answer": "  答案\n",

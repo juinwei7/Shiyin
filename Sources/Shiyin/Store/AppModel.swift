@@ -649,6 +649,11 @@ final class AppModel {
             GlobalHotKey.shared.setSubtitleEnabled(AppSettings.subtitleHotKey)
             GlobalHotKey.shared.setMicEnabled(AppSettings.micHotKey)
             self?.recordingStartedTranslation()
+            // 錄音中提問（design §129.1）：右欄回到「我的筆記」，提問區列這場的問答
+            self?.recordingSideTab = .notes
+            self?.liveJump = nil
+            self?.liveHighlight = nil
+            self?.loadLiveQuestions()
         }
         recorder.onVolatileText = { [weak self] text in self?.liveTranslator.noteVolatile(text) }
         recorder.onLevelHint = { [weak self] hint in self?.levelHintAppeared(hint) }
@@ -896,6 +901,13 @@ final class AppModel {
     var allQuestions: [QuestionRecord] = []
     @ObservationIgnored var askTask: Task<Void, Never>?
     @ObservationIgnored var askProcess: Subprocess?
+    /// 錄音中提問（design §129、R154）：這場錄音中問過的問答（錄音開始、回答回來時才變，錄音畫面的提問區只看這個）
+    var liveQuestions: [QuestionRecord] = []
+    /// 錄音畫面右欄目前的分頁（我的筆記｜提問）：跟著這場錄音，錄音開始時回到筆記
+    var recordingSideTab: RecordingSideTab = .notes
+    /// 點了錄音中回答的出處：即時逐字稿捲到的那一句、亮一下的那一句（點的時候才變）
+    var liveJump: LiveJump?
+    var liveHighlight: UUID?
 
     // MARK: 認識的人（設定頁，design §21.4）
 

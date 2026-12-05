@@ -302,6 +302,21 @@ enum GoldenDump {
                     today: today, screens: fx.screens))
                 w.json(dir + "screen-image-labels.json", fx.screens.map { ScreenPrompt.imageLabel($0.at, language: l) })
             }
+
+            // 錄音中提問（design §129.2）：這場的段落當成即時逐字稿（只有開始時間和文字，沒有說話者）、筆記、標記重點、追問；
+            // 有參考文件、畫面時另外一份（檔名接 -documents、-screens）
+            let liveLines = AskPrompt.liveLines(fx.segments.map { ($0.start, $0.text) })
+            func livePrompt(documents: [DocumentText] = [], screens: [ScreenText] = []) -> String {
+                AskPrompt.livePrompt(meeting: fx.meeting, lines: liveLines, bookmarks: fx.bookmarks, history: Array(fx.history.suffix(3)),
+                                     question: fx.question, today: today, documents: documents, screens: screens)
+            }
+            w.text(dir + "ask-live-system.txt", AskPrompt.liveSystem(l))
+            w.text(dir + "ask-live-prompt.txt", livePrompt())
+            if !fx.documents.isEmpty || !fx.screens.isEmpty {
+                let suffix = (fx.documents.isEmpty ? "" : "-documents") + (fx.screens.isEmpty ? "" : "-screens")
+                w.text(dir + "ask-live-system\(suffix).txt", AskPrompt.liveSystem(l, documents: !fx.documents.isEmpty, screens: !fx.screens.isEmpty))
+                w.text(dir + "ask-live-prompt\(suffix).txt", livePrompt(documents: fx.documents.map(DocumentText.init), screens: fx.screens))
+            }
         }
 
         w.text("schemas/notes.json", MeetingNotes.jsonSchema)
@@ -750,6 +765,10 @@ enum GoldenDump {
                       let encoded = try? encoder.encode(answer) else { return NSNull() }
                 return String(decoding: encoded, as: UTF8.self)
             })
+        }
+        // 錄音中提問的即時逐字稿（design §129.2）：[時間] 內容，前後空白去掉、空的句子不送
+        if let lines = f["liveAskLines"] as? [Object] {
+            w.json("util/live-ask-lines.json", AskPrompt.liveLines(lines.map { (double($0["start"]), $0["text"] as? String ?? "") }))
         }
         if let item = f["validateAnswers"] as? Object, let answer = item["answer"],
            let data = try? JSONSerialization.data(withJSONObject: answer),

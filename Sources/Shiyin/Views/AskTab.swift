@@ -8,7 +8,8 @@ struct AskTab: View {
     let detail: MeetingDetail
     @State private var question = ""
 
-    private var asking: Bool { model.asking == .meeting(detail.meeting.id!) }
+    /// 正在問這場：會議頁問的，或錄音中問、停止錄音後才回來的（design §129.1）
+    private var asking: Bool { model.asking == .meeting(detail.meeting.id!) || model.asking == .live(detail.meeting.id!) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -47,7 +48,8 @@ struct AskTab: View {
                 }
             }
             ForEach(model.meetingQuestions) { record in
-                QuestionView(record: record) { time in
+                // 錄音中問的（R154.4）：結論上方一行灰字
+                QuestionView(record: record, caption: record.liveCaption) { time in
                     if let seconds = TimeFormat.seconds(time) { model.player.seek(to: seconds) }
                 }
                 .id(record.id)
@@ -118,6 +120,8 @@ struct QuestionView: View {
     @Environment(AppModel.self) private var model
     let record: QuestionRecord
     var meetingTitle: ((Int64) -> String?)? = nil
+    /// 結論上方一行灰字：錄音中的「根據即時逐字稿…」、錄完之後的「錄音中問的」（design §129.1）
+    var caption: String? = nil
     let onCitation: (String) -> Void
     var onMeetingCitation: ((Int64, String) -> Void)? = nil
 
@@ -125,6 +129,9 @@ struct QuestionView: View {
         let answer = record.decoded
         VStack(alignment: .leading, spacing: 10) {
             Text(record.question).fontWeight(.semibold).textSelection(.enabled)
+            if let caption {
+                Text(caption).contentFont(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if let answer {
                 let content = AnswerContent(answer, meetingTitle: meetingTitle) { id in model.meetings.first { $0.id == id }?.meeting.meetingDate }
                 // 結論

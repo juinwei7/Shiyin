@@ -468,6 +468,11 @@ enum DebugControl {
                                                                             "answer": (try? JSONSerialization.jsonObject(with: Data($0.answer.utf8))) ?? [:]] }],
                   to: args[2])
         case "cancelask": model.cancelAsk()
+        // 錄音中提問（design §129.3）：liveask <問題>（等於在錄音畫面的提問按送出）；livejump <時間>（等於點回答裡出處的時間點）；
+        // recordingtab notes|ask（等於按右欄的分頁）
+        case "liveask": model.askLive(args.dropFirst().joined(separator: " "))
+        case "livejump": if args.count > 1 { model.jumpLive(to: args[1]) }
+        case "recordingtab": if args.count > 1, let tab = RecordingSideTab(rawValue: args[1]) { model.recordingSideTab = tab }
         // 偵測會議（design §21.7）：meetingapp <bundleID> start|stop；meetingprompts <輸出.json>；meetingaction <按鈕>
         case "meetingapp": model.meetingDetector.simulated[args[1]] = args[2] == "start"
         case "meetingprompts":
@@ -1913,7 +1918,12 @@ enum DebugControl {
                          "capture": model.recorder.captureInfo,   // 各聲道實際的取樣速度、電腦聲音的格式（design §50.4）
                          // 麥克風（design §38.7）
                          "micDevice": model.recorder.micDevice.map { ["name": $0.name, "uid": $0.uid, "bluetooth": $0.isBluetooth] } as Any,
-                         "micHint": model.recorder.micHint.map { ["text": $0.text, "builtIn": $0.builtIn?.name ?? ""] } as Any],
+                         "micHint": model.recorder.micHint.map { ["text": $0.text, "builtIn": $0.builtIn?.name ?? ""] } as Any,
+                         // 錄音中提問（design §129.3）：右欄的分頁、問答、捲到哪一句、不能問的原因
+                         "sideTab": model.recordingSideTab.rawValue,
+                         "liveQuestions": liveQuestionsInfo(model),
+                         "liveJump": model.liveJump.flatMap { jump in model.recorder.liveLines.first { $0.id == jump.line }?.start } ?? -1,
+                         "liveAskReason": model.liveAskUnavailableReason ?? ""],
             "microphones": ["inputs": MicrophoneMonitor.shared.inputs.map { ["name": $0.name, "uid": $0.uid, "bluetooth": $0.isBluetooth,
                                                                             "builtIn": $0.isBuiltIn] },
                             "default": MicrophoneMonitor.shared.defaultInput?.uid ?? "", "setting": AppSettings.inputDeviceUID],
@@ -2097,6 +2107,19 @@ enum DebugControl {
 
     /// 無限大、NaN 寫成 -1（JSONSerialization 遇到會丟 Objective-C 例外，整個 app 當掉）
     private static func finite(_ x: CGFloat) -> CGFloat { x.isFinite ? x : -1 }
+
+    /// state 的 recorder.liveQuestions（design §129.3）：題數、狀態（none／answering／answered）、最後一題
+    private static func liveQuestionsInfo(_ model: AppModel) -> [String: Any] {
+        let list = model.liveQuestions
+        let answering = if case .live = model.asking { true } else { false }
+        var info: [String: Any] = ["count": list.count, "status": answering ? "answering" : list.isEmpty ? "none" : "answered"]
+        if let last = list.last {
+            let answer = last.decoded
+            info["last"] = ["question": last.question, "found": answer?.found ?? false, "answer": answer?.answer ?? "",
+                            "citations": answer?.citations.map(\.time) ?? []] as [String: Any]
+        }
+        return info
+    }
 
     /// sharedfolder state：資料夾（共用的狀態、同事放的場數）、上一次 GET shared、開著的視窗和說明、通知
     /// folderstate（R153、design §128.5）：每個資料夾的 id、名稱、上層、完整路徑、層、子樹高度、場數（直接放的、含子資料夾的）、
