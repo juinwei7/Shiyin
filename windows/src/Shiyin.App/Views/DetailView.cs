@@ -869,6 +869,8 @@ public sealed class RecordingPanel
     /// <summary>點了出處亮著的那一句（3 秒，同 Mac 的 liveHighlight）</summary>
     Grid? highlighted;
     readonly DispatcherTimer highlightTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    /// <summary>即時逐字稿的句子是用哪一個主題建的（Ui.ThemeKey）</summary>
+    string? linesTheme;
     int shownLines;
     bool followLatest = true;
     long? meetingId;
@@ -986,7 +988,8 @@ public sealed class RecordingPanel
         var notesPanel = new Grid { Padding = new Thickness(16), Width = 300, RowSpacing = 8 };
         notesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         notesPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        notesPanel.Children.Add(pane);
+        // 分頁那一列的右邊：提問那頁的「⋯」（清除問答紀錄）
+        notesPanel.Children.Add(Ui.Bar(pane, null, Ask.More, 0));
         Grid.SetRow(paneContent, 1);
         notesPanel.Children.Add(paneContent);
         var body = new Grid { BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -1022,6 +1025,12 @@ public sealed class RecordingPanel
         }
         // 換了深淺色、對比主題時跟著換（同會議頁的分頁）；主視窗重讀時設定可能改了，提問那頁重新看能不能問
         Ui.QuietTabs(pane);
+        // 已經出現的句子是建的時候給的顏色（時間點的灰字）：錄音中換了主題就重建，不然淺色換深色後時間點看不見（2026-12-05 虛擬機）
+        if (linesTheme != Ui.ThemeKey)
+        {
+            if (linesTheme is not null) Rescale();
+            linesTheme = Ui.ThemeKey;
+        }
         if (askItem.IsSelected) Ask.Refresh();
         bookmarkTimes = [.. detail.Bookmarks.Select(b => b.Time)];
         Update();
@@ -1042,6 +1051,7 @@ public sealed class RecordingPanel
             notesBox.Save();
             Ask.Shown();
         }
+        else Ask.Hidden();
     }
 
     /// <summary>
@@ -1205,6 +1215,7 @@ public sealed class RecordingPanel
         for (var i = 0; i < stars.Count; i++) stars[i].Visibility = starred.Contains(i) ? Visibility.Visible : Visibility.Collapsed;
         volatileText.Text = r.VolatileText;
         volatileText.Foreground = Ui.Secondary;
+        volatileMark.Foreground = Ui.Secondary;
         if (r.VolatileText.Length > 0) lines.Children.Add(volatileRow);
         if (followLatest) scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
     }

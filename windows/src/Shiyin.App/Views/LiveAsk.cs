@@ -72,12 +72,20 @@ public sealed class LiveAskPanel
     // 輸入框、按鈕一直用同一個、不換位置（重畫時打到一半的字還在；同一個元件放進第二個地方 WinUI 會丟 0x800F1000）
     readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 110 };
     readonly Button send;
-    readonly DropDownButton more = new() { Content = new SymbolIcon(Symbol.More), Visibility = Visibility.Collapsed };
+    /// <summary>
+    /// 「⋯」（清除問答紀錄）：放在右欄分頁那一列的右邊（RecordingPanel 放），不跟輸入框同一列。右欄只有 300 寬，
+    /// 輸入框旁邊再放「⋯」時提示字會折成兩行（2026-12-05 虛擬機；Mac 放在「提問」旁邊）
+    /// </summary>
+    public Button More { get; } = new() { Content = new FontIcon { Glyph = "\uE712", FontSize = 14 }, Visibility = Visibility.Collapsed };
+    Button more => More;
+    bool shown;
     readonly FontIcon reasonIcon = new() { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
     readonly TextBlock reasonText = Ui.Text("", 12);
     readonly Grid reasonRow;
     bool hasLines;
     int shownCount;
+    /// <summary>上一次給顏色時的深淺色、對比主題（Ui.ThemeKey）：一直留著的輸入框、按鈕、問答換了主題要重新給（同會議頁每次重建）</summary>
+    string? themeKey;
     /// <summary>這場錄音（最後一次錄的那場）；DEBUG 的 state 用</summary>
     public long? MeetingId { get; private set; }
 
@@ -88,22 +96,22 @@ public sealed class LiveAskPanel
         this.saveNotes = saveNotes;
         this.jump = jump;
         input.PlaceholderText = L.T("問到目前為止的內容");
-        Sheet.Field(input);
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Send(); e.Handled = true; } };
-        send = Sheet.Pill(L.T("提問"), Sheet.Kind.Primary, click: () => Send());
+        send = new Button { Content = L.T("提問") };
+        send.Click += (_, _) => Send();
         // 同會議頁的提問（R105.5）：「⋯」清除這場的問答紀錄
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
         ToolTipService.SetToolTip(more, L.T("更多"));
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
         menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄"), Clear, icon: null));
-        more.Flyout = menu;
+        more.Flyout = MenuLook.Apply(menu);
         reasonRow = Ui.Split(reasonIcon, reasonText, 4);
         reasonRow.Visibility = Visibility.Collapsed;
         scroll.Content = list;
         Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.Children.Add(scroll);
-        var bar = Ui.Column(6, reasonRow, Ui.Bar(null, input, Ui.Row(8, send, more), 8));
+        var bar = Ui.Column(6, reasonRow, Ui.Bar(null, input, send, 8));
         Grid.SetRow(bar, 1);
         Root.Children.Add(bar);
         ask.Changed += () => Ui.Guard(() =>
@@ -113,9 +121,32 @@ public sealed class LiveAskPanel
         });
     }
 
+    /// <summary>深淺色、對比主題換了（或第一次）：輸入框、按鈕重新給顏色，問答重建（卡片的底色是建的時候給的）</summary>
+    void Restyle()
+    {
+        var key = Ui.ThemeKey;
+        if (key == themeKey) return;
+        themeKey = key;
+        // 上一個主題留下的覆寫先拿掉：對比主題時 Field、Pill 照平台的樣子、不覆寫，留著的話是淺色、深色的框和底（2026-12-05 虛擬機）
+        input.Resources.Clear();
+        send.Resources.Clear();
+        Sheet.Field(input);
+        send.ClearValue(FrameworkElement.StyleProperty);
+        send.ClearValue(Control.BackgroundProperty);
+        send.ClearValue(Control.ForegroundProperty);
+        send.ClearValue(Control.BorderBrushProperty);
+        Sheet.Pill(send, Sheet.Kind.Primary);
+        Ui.Borderless(more, Ui.Secondary);
+        more.Padding = new Thickness(5, 4, 5, 4);
+        more.MinWidth = 0;
+        more.VerticalAlignment = VerticalAlignment.Center;
+        if (MeetingId is not null) Rebuild();
+    }
+
     /// <summary>換一場錄音：清掉打到一半的字，重建問答</summary>
     public void Load(long id)
     {
+        Restyle();
         if (MeetingId == id) return;
         MeetingId = id;
         input.Text = "";
@@ -128,6 +159,7 @@ public sealed class LiveAskPanel
     /// <summary>主視窗重讀時（設定可能改了）：重新看能不能問</summary>
     public void Refresh()
     {
+        Restyle();
         hasLines = host.Recorder.HasLiveLines;
         UpdateReason();
     }
@@ -135,9 +167,20 @@ public sealed class LiveAskPanel
     /// <summary>切到這一頁：重新看能不能問、捲到最新的問答</summary>
     public void Shown()
     {
+        shown = true;
         Refresh();
+        UpdateMore();
         ScrollToLatest();
     }
+
+    /// <summary>切到我的筆記：分頁列的「⋯」收起來</summary>
+    public void Hidden()
+    {
+        shown = false;
+        UpdateMore();
+    }
+
+    void UpdateMore() => more.Visibility = shown && shownCount > 0 ? Visibility.Visible : Visibility.Collapsed;
 
     /// <summary>錄音畫面更新時：有沒有定稿的句子變了才重新看（第一句定稿、新的錄音開始時）</summary>
     public void LinesChanged(bool has)
@@ -210,10 +253,10 @@ public sealed class LiveAskPanel
             var ring = new ProgressRing { IsActive = true, Width = 16, Height = 16 };
             list.Children.Add(Ui.Bar(ring, Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), Ui.C(13), color: Ui.Secondary), cancel));
         }
-        more.Visibility = records.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         // 回答中捲到最下面（「正在回答…」）；多了一題時那一題的開頭捲到上面（同 Mac）
         if (answering || records.Count != shownCount) ScrollToLatest();
         shownCount = records.Count;
+        UpdateMore();
     }
 
     void ScrollToLatest()
