@@ -370,7 +370,8 @@ extension AppDatabase {
     /// migration v29 的 SQL（design §128.1；Windows 的 MigrationSql.V29 逐字相同）：子資料夾。
     /// 拿掉 name 的 UNIQUE 只能重建表：建新表、搬資料、刪舊表、新表改名（先把舊表改名的話，參照它的 meetings.folder_id、
     /// folder_rules.folder_id 會跟著改到舊表）。遷移時外鍵是關的（GRDB 的遷移），id 照搬、參照不用動；
-    /// AUTOINCREMENT 的下一號：帶 id 的 INSERT 會更新新表的 sqlite_sequence，改名時跟著改名
+    /// AUTOINCREMENT 的下一號：新表的 sqlite_sequence 設成舊表的下一號和現有最大 id 取大的（刪掉的最大號不會再被用，
+    /// 側欄的展開、順序用 folderid:<id> 記），改名時那一列跟著改名
     nonisolated static let subfoldersSQL = """
         CREATE TABLE folders_new (
           id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -383,6 +384,8 @@ extension AppDatabase {
         );
         INSERT INTO folders_new (id, name, created_at, cloud_id, shared, shared_others)
           SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders;
+        DELETE FROM sqlite_sequence WHERE name = 'folders_new';
+        INSERT INTO sqlite_sequence (name, seq) SELECT 'folders_new', MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'folders'), 0), COALESCE((SELECT MAX(id) FROM folders_new), 0));
         DROP TABLE folders;
         ALTER TABLE folders_new RENAME TO folders;
         CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
