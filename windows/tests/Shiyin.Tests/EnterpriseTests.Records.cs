@@ -506,6 +506,8 @@ public sealed partial class EnterpriseTests
         {
             lock (fake.Requests) return fake.Requests.Skip(before).Any(r => r.StartsWith("GET /api/v1/records", StringComparison.Ordinal));
         });
+        // 等這一輪同步跑完再結束：不然 Dispose 關資料庫時同步還在寫（偶發 SqliteTransaction.Complete 的 NullReferenceException）
+        await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle && !a.Cloud.Running);
     }
 
     /// <summary>兩台都改了（M§117.4）：比改的時間，一樣時比內容版本；雲端沒帶時間的當成比較早</summary>
