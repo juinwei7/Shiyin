@@ -345,8 +345,9 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal((MeetingLanguage.Zh, MeetingLanguage.En), recorder.LanguageSwitch);
         Assert.Equal(MeetingLanguage.En, recorder.Language);
         Assert.Equal([MeetingLanguage.En], changes);
-        // 湊滿 10 秒有聲音的片段才交出去；20 倍速時寫檔一次送 2 秒，會多一點
-        Assert.InRange(detected!.Length / 16000.0, 9.9, 12.1);
+        // 湊滿 10 秒有聲音的片段才交出去；20 倍速時寫檔一次送 2 秒，會多一點。機器忙的時候一次送得更多（CI 偶發 12 秒多），
+        // 上限只擋明顯不對的
+        Assert.InRange(detected!.Length / 16000.0, 9.9, 20);
         // 新的即時辨識從錄到的秒數接著算
         await Eventually(() => lives.Count == 2 && lives[1].Offset > 0);
         recorder.Stop();
