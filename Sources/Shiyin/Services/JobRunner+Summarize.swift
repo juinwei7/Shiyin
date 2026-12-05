@@ -93,6 +93,9 @@ extension JobRunner {
             return true
         }
         let hadDraft = try db.meeting(job.meetingId)?.notesDraft ?? 0
+        if answers != nil, let start = meeting.decodedNotes, let current = try db.meeting(job.meetingId)?.decodedNotes {
+            notes.dropReviewItems(resolvedBetween: start, and: current)
+        }
         let replacedEdited = try db.saveNotes(job.meetingId, notes: notes, by: provider.rawValue,
                                               reason: answers == nil ? String(localized: "重新整理") : String(localized: "校稿"),
                                               source: answers == nil ? .generated : .revised, template: template?.id)

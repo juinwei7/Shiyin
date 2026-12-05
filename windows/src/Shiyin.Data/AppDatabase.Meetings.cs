@@ -256,6 +256,11 @@ public sealed partial class AppDatabase
     }
 
     /// <summary>這場會議有沒有排隊中或執行中的工作（任何種類，含壓縮、校正這些輔助工作；M§64）</summary>
+    /// <summary>排隊中、進行中的依回答修正的 payload：前一批還在修正時可以接著送，每一批是一個工作（M§31.2、GitHub #41）</summary>
+    public List<string> RevisingPayloads(long meetingId) => Read(db =>
+        db.Query("SELECT payload FROM jobs WHERE meeting_id = ? AND kind = ? AND status IN ('queued', 'running') AND payload IS NOT NULL",
+            meetingId, JobKind.Revise.Code()).Select(r => r.Str("payload")).ToList());
+
     public bool HasActiveJobs(long meetingId) => Read(db =>
         (long)db.Scalar("SELECT COUNT(*) FROM jobs WHERE meeting_id = ? AND status IN ('queued', 'running')", meetingId)! > 0);
 

@@ -685,6 +685,52 @@ public sealed class AppTests : IDisposable
     }
 
     /// <summary>
+    /// 前一批還在依回答修正時又送出（M§31.2、GitHub #41）：不擋，排成第二個修正工作（原本擋下來只跳提示，回答沒送出），
+    /// 兩批的題目都先不列；修正期間略過的題目從紀錄拿掉，修正存結果時也不會跑回來
+    /// </summary>
+    [Fact]
+    public void AnswersWhileRevisingQueueAnotherRevision()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        settings.HasKey = _ => true;
+        var controller = Controller(settings, out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 30, Text = "一", Speaker = 1 }], 30, 1);
+        db.SaveNotes(id, new MeetingNotes
+        {
+            Title = "週會", Summary = [new("決定省錢", "00:01")],
+            ReviewItems = [new("00:01", "省多少？"), new("00:20", "誰定預算？"), new("00:25", "哪一週？")],
+        }, "anthropic", "整理", NotesSource.Generated);
+        var start = db.Meeting(id)!.DecodedNotes!;
+
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [0] = "一成" }, new HashSet<int>()));
+        var first = db.ClaimNext(JobLane.Llm)!;
+        Assert.Empty(notices);
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [1] = "老闆" }, new HashSet<int>()));
+        Assert.Equal(["前面的回答還在修正，這次的回答排在後面接著改"], notices);
+        var detail = MeetingDetail.Load(db, id)!;
+        Assert.True(detail.IsRevising);
+        Assert.Equal([0, 1], detail.RevisingReviewItems.Order());
+        Assert.Equal(1, detail.ReviewCount);
+
+        // 修正期間略過第三題：馬上從紀錄拿掉；第一批的結果（照開始時的紀錄，還有第三題）存的時候也拿掉
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string>(), new HashSet<int> { 2 }));
+        var current = db.Meeting(id)!.DecodedNotes!;
+        Assert.Equal(["省多少？", "誰定預算？"], current.ReviewItems.Select(r => r.Question));
+        var revised = new MeetingNotes { Title = "週會", ReviewItems = [new("00:20", "誰定預算？"), new("00:25", "哪 一週？"), new("00:28", "新的題目？")] };
+        Assert.Equal(["誰定預算？", "新的題目？"], revised.WithoutReviewItemsResolvedBetween(start, current).ReviewItems.Select(r => r.Question));
+        Assert.Same(revised, revised.WithoutReviewItemsResolvedBetween(start, start));
+
+        // 第一批做完，第二批接著跑
+        db.Finish(first.Id!.Value, JobStatus.Done, null);
+        var second = db.ClaimNext(JobLane.Llm)!;
+        Assert.Equal(JobKind.Revise, second.Kind);
+        Assert.Equal(["誰定預算？"], JobRunner.Decode<RevisePayload>(second.Payload)!.Answers.Select(a => a.Question));
+    }
+
+    /// <summary>
     /// 「人物」的每一張（R92.2、M§66）：有重點的人才有；名字不分大小寫、去頭尾空白對說話者；說了幾秒、百分比只算正式逐字稿、
     /// 對不到說話者時沒有；負責人跟名字一樣或包含名字（不分大小寫）的待辦和原本的位置
     /// </summary>

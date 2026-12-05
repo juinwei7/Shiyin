@@ -182,6 +182,10 @@ public sealed class MeetingDetail
     /// <summary>送去依回答修正、整理工具還沒改好的題號（R41.3、M§31.2；GitHub #32）：題目要等改完才從紀錄移除，
     /// 這段期間待確認不列、不標記、不算題數；工作失敗或取消就再出現</summary>
     public HashSet<int> RevisingReviewItems { get; private set; } = [];
+    /// <summary>排隊中、進行中的依回答修正送了哪些題目（可能好幾批，GitHub #41）</summary>
+    public HashSet<string> RevisingQuestions { get; set; } = [];
+    /// <summary>正在依回答修正（排隊中或進行中）：這時送出的回答排在後面接著改，不擋（M§31.2、GitHub #41）</summary>
+    public bool IsRevising => RevisingQuestions.Count > 0;
 
     /// <summary>這一條紀錄對到幾題待確認</summary>
     public int ReviewCountOf(NoteItemRef r) => ReviewLinks.TryGetValue(r, out var list) ? list.Count : 0;
@@ -193,12 +197,8 @@ public sealed class MeetingDetail
     public void LinkReviewItems()
     {
         RevisingReviewItems = [];
-        if (LatestJob is { Kind: JobKind.Revise, Status: JobStatus.Queued or JobStatus.Running } job && Notes is { } notes
-            && JobRunner.Decode<RevisePayload>(job.Payload) is { } payload)
-        {
-            var asked = payload.Answers.Select(a => a.Question).ToHashSet();
-            RevisingReviewItems = Enumerable.Range(0, notes.ReviewItems.Count).Where(i => asked.Contains(notes.ReviewItems[i].Question)).ToHashSet();
-        }
+        if (RevisingQuestions.Count > 0 && Notes is { } notes)
+            RevisingReviewItems = Enumerable.Range(0, notes.ReviewItems.Count).Where(i => RevisingQuestions.Contains(notes.ReviewItems[i].Question)).ToHashSet();
         var hidden = RevisingReviewItems;
         ReviewLinks = Notes is null ? [] : Model.ReviewLinks.Compute(Notes)
             .Select(p => (p.Key, Shown: p.Value.Where(i => !hidden.Contains(i)).ToList()))
@@ -249,6 +249,7 @@ public sealed class MeetingDetail
         if (JobRunner.TranscribedUntil(db.LastTranscribePayload(id)) is double until && meeting.DurationSeconds is int duration && duration - until >= 60)
             detail.UntranscribedMinutes = (int)Math.Round((duration - until) / 60, MidpointRounding.AwayFromZero);
         detail.BuildIndexes();
+        detail.RevisingQuestions = db.RevisingPayloads(id).SelectMany(p => JobRunner.Decode<RevisePayload>(p)?.Answers.Select(a => a.Question) ?? []).ToHashSet();
         detail.LinkReviewItems();
         return detail;
     }

@@ -882,6 +882,8 @@ public sealed class JobRunner
             db.SaveNotes(job.MeetingId, notes, provider.Code(), L.T("草稿"), NotesSource.Draft, template?.Id);
             return true;
         }
+        if (answers is not null && meeting.DecodedNotes is { } startNotes && db.Meeting(job.MeetingId)?.DecodedNotes is { } savedNotes)
+            notes = notes.WithoutReviewItemsResolvedBetween(startNotes, savedNotes);
         var hadDraft = db.Meeting(job.MeetingId)?.NotesDraft ?? 0;
         var replacedEdited = db.SaveNotes(job.MeetingId, notes, provider.Code(), answers is null ? L.T("重新整理") : L.T("校稿"),
             answers is null ? NotesSource.Generated : NotesSource.Revised, template?.Id);
