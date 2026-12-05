@@ -90,7 +90,8 @@ function languageMenu(lang, href) {
 // paths：沒有 route 的頁面（教學、比較，§14.2）各語言的網址，只列有這一頁的語言；沒有的語言，語言選單連到那個語言的首頁
 // head：首頁的示範樣式、各頁的結構化資料；scripts：只有首頁用（示範）
 // noindex：有各語言的網址（語言選單切到同一頁），但不給搜尋引擎（雲端的頁面，§20）
-function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null, noindex = false }) {
+// holdIndex：Google 收錄官網之前先不給收的頁面（指南的主題、小頁，法律頁，§14.6）：canonical、分享預覽照舊，只多一個 noindex
+function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null, noindex = false, holdIndex = false }) {
   const c = content[lang];
   const others = LANGS.filter((l) => l !== lang);
   const target = route || 'home';
@@ -112,7 +113,7 @@ ${alternates.map((l) => `<link rel="alternate" hreflang="${content[l].lang}" hre
 <meta property="og:image:alt" content="${escape(c.ogAlt)}">
 <meta property="og:locale" content="${c.ogLocale}">
 ${alternates.filter((l) => l !== lang).map((l) => `<meta property="og:locale:alternate" content="${content[l].ogLocale}">`).join('\n')}
-<meta name="twitter:card" content="summary_large_image">`
+<meta name="twitter:card" content="summary_large_image">${holdIndex ? '\n<meta name="robots" content="noindex, follow">' : ''}`
     : '<meta name="robots" content="noindex">';
   return `<!doctype html>
 <html lang="${c.lang}">
@@ -491,7 +492,7 @@ export function pricingPage({ lang, site, css, pricingCss, windows }) {
 export function legalPage({ lang, site, css, windows, kind }) {
   const t = legal[lang][kind];
   return layout({
-    lang, site, css, route: kind, title: t.title, description: t.description, windows,
+    lang, site, css, route: kind, title: t.title, description: t.description, windows, holdIndex: true,
     head: pageSchema({ lang, site, route: kind, title: t.title, description: t.description, modified: legalUpdated }),
     body: `<div class="col legal-page">\n${legalBody(lang, kind, { contact: CONTACT, escape, links: { pricing: ROUTES.pricing(lang), refund: ROUTES.refund(lang), privacy: ROUTES.privacy(lang), terms: ROUTES.terms(lang), cookies: ROUTES.cookies(lang) } })}\n</div>`,
   });
@@ -721,7 +722,7 @@ ${docsPager(lang, topic.id)}
   const title = ui.pageTitle(t.name);
   const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows,
+    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows, holdIndex: true,
     body: docsLayout({ lang, current: topic.id, article }), scripts: extras.scripts,
     head: docSchema({ lang, site, url, type: 'CollectionPage', headline: t.name, description: t.lead, updated, crumbs: [{ name: t.name, url }] }),
   });
@@ -750,7 +751,7 @@ ${docsPager(lang, `${topic.id}/${page.slug}`)}
   const extras = docsExtras(lang, docs);
   return layout({
     lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, topic.id, page.slug)])),
-    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows,
+    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows, holdIndex: true,
     body: docsLayout({ lang, current: `${topic.id}/${page.slug}`, article, toc: d.single ? '' : docsToc(lang, d.sections.map((s) => ({ id: s.id, text: s.h2 }))) }),
     scripts: extras.scripts,
     head: docSchema({ lang, site, url, headline: d.h1, description: d.desc, updated: d.updated, crumbs: [{ name: topic[lang].name, url: `${site}${topicUrl}` }, { name: d.h1, url }] }),
