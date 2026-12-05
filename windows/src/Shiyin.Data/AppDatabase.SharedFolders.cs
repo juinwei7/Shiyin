@@ -126,6 +126,17 @@ public sealed partial class AppDatabase
         return cloudId;
     }
 
+    /// <summary>
+    /// 換一個新的雲端 id：共用時伺服器說這個 id 是別人的共用資料夾（以前加入的，離開、被移除之後留在這台的同名資料夾
+    /// 沿用了那個 id，M§126.2）。回傳新的 id
+    /// </summary>
+    public string RenewFolderCloudId(long id) => Write(db =>
+    {
+        var cloudId = Guid.NewGuid().ToString().ToLowerInvariant();
+        db.Execute("UPDATE folders SET cloud_id = ? WHERE id = ?", cloudId, id);
+        return cloudId;
+    });
+
     /// <summary>停止共用、離開、被移除：變回一般的資料夾（裡面自己的會議留著）</summary>
     public void MarkFolderNotShared(long id) => Write(db => db.Execute("UPDATE folders SET shared = 0, shared_others = 0 WHERE id = ?", id));
 

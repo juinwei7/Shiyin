@@ -65,9 +65,16 @@ extension AppModel {
     func shareFolder(_ id: Int64, emails: [String]) async throws {
         guard let folder = folderRecord(id) else { return }
         let cloud = CloudRecords.server
-        let cloudId = try db.ensureFolderCloudId(id)
+        var cloudId = try db.ensureFolderCloudId(id)
         cloud.sharedEdits += 1
-        let remote = try await SharedFolders.create(id: cloudId, name: folder.name, members: emails)
+        let remote: SharedFolders.Remote
+        do {
+            remote = try await SharedFolders.create(id: cloudId, name: folder.name, members: emails)
+        } catch let failure as EnterpriseServer.Failure where failure.isTaken {
+            // 這個 id 是以前加入的共用資料夾留下的（離開、被移除之後留在這台的同名資料夾）：換一個自己的再建
+            cloudId = try db.renewFolderCloudId(id)
+            remote = try await SharedFolders.create(id: cloudId, name: folder.name, members: emails)
+        }
         try db.markFolderShared(id, account: cloud.account)
         cloud.sharedEdits += 1
         cloud.sharedFolders[cloudId] = remote

@@ -49,7 +49,14 @@ public sealed partial class AppController
         if (Db.FolderById(id) is not { } folder) return;
         var cloudId = Db.EnsureFolderCloudId(id);
         Cloud?.SharedEdit();
-        var remote = await Api.Create(cloudId, folder.Name, emails);
+        SharedFolders.Remote remote;
+        try { remote = await Api.Create(cloudId, folder.Name, emails); }
+        catch (EnterpriseException e) when (e.ServerKind == "exists")
+        {
+            // 這個 id 是以前加入的共用資料夾留下的（離開、被移除之後留在這台的同名資料夾）：換一個自己的再建
+            cloudId = Db.RenewFolderCloudId(id);
+            remote = await Api.Create(cloudId, folder.Name, emails);
+        }
         Db.MarkFolderShared(id, Cloud?.Account);
         Cloud?.SharedEdit();
         Cloud?.RememberShared(cloudId, remote);

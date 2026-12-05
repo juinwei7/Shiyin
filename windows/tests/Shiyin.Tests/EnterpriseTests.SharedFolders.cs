@@ -448,6 +448,17 @@ public sealed partial class EnterpriseTests
         Assert.Equal(0, bob.Db.FolderById(joined.Id)!.Shared);   // 下一輪也不會又變回共用的
         Assert.Single(stopped);   // 自己離開的不通知
 
+        // 留下的同名資料夾自己共用出去：沿用的 id 還是 amy 的共用資料夾（409 exists），換一個新的 id 再建，amy 的不動
+        await bob.Controller.ShareFolder(joined.Id, ["amy@example.com"]);
+        var ownId = bob.Db.FolderById(joined.Id)!.CloudId!;
+        Assert.NotEqual(sharedId, ownId);
+        Assert.Equal(1, bob.Db.FolderById(joined.Id)!.Shared);
+        Assert.Equal("bob@example.com", fake.SharedFolders[ownId].Owner);
+        Assert.Equal("amy@example.com", fake.SharedFolders[sharedId].Owner);
+        await Synced(bob.Cloud);
+        Assert.Equal(ownId, fake.RecordOf("bob@example.com", _ => true)!.SharedFolder);
+        Assert.True(await bob.Controller.StopSharingFolder(joined.Id));
+
         // amy 停止共用：成員看不到了，amy 的資料夾變回一般的
         Assert.True(await amy.Controller.StopSharingFolder(project));
         Assert.Equal(0, amy.Controller.FolderSharing(project));

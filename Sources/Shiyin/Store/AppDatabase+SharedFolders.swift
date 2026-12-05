@@ -117,6 +117,14 @@ extension AppDatabase {
             """, arguments: [account, folderId])
     }
 
+    /// 換一個新的雲端 id：共用時伺服器說這個 id 是別人的共用資料夾（以前加入的，離開、被移除之後留在這台的同名資料夾沿用了那個 id，
+    /// design §126.2）。回傳新的 id
+    func renewFolderCloudId(_ id: Int64) throws -> String {
+        let cloudId = UUID().uuidString.lowercased()
+        try pool.write { db in try db.execute(sql: "UPDATE folders SET cloud_id = ? WHERE id = ?", arguments: [cloudId, id]) }
+        return cloudId
+    }
+
     /// 這台還沒有雲端 id 的資料夾先給一個（共用要用它當共用資料夾的 id）
     func ensureFolderCloudId(_ id: Int64) throws -> String {
         try pool.write { db in
