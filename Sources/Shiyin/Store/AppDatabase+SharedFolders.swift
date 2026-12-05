@@ -51,6 +51,18 @@ extension AppDatabase {
                         try db.execute(sql: "UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", arguments: [wanted, id])
                         changes.changed = true
                     }
+                    // 共用資料夾裡不分層（R153.7）：這台在裡面建了子資料夾（別台共用出去時還沒同步過來）的，子資料夾連同裡面的移到第一層，
+                    // 名字在第一層撞到的加數字；裡面的會議是自己的、不跟著共用
+                    for child in try Row.fetchAll(db, sql: "SELECT id, name FROM folders WHERE parent_id = ? ORDER BY id", arguments: [id]) {
+                        let name: String = child["name"]
+                        var free = name, n = 2
+                        while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ?)", arguments: [free]) == true {
+                            free = "\(name) \(n)"
+                            n += 1
+                        }
+                        try db.execute(sql: "UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", arguments: [free, child["id"] as Int64])
+                        changes.changed = true
+                    }
                 } else {
                     let name = try Self.sharedFolderName(db, folder, excluding: nil)
                     try db.execute(sql: "INSERT INTO folders (name, created_at, cloud_id, shared, shared_others) VALUES (?, ?, ?, ?, ?)",
@@ -83,21 +95,35 @@ extension AppDatabase {
         return "\(folder.fallbackName) \(n)"
     }
 
-    /// 雲端紀錄拉到自己的資料夾、要建一個（design §117.3、§126.2、§128.4）：建在 parent 底下（nil 是第一層），同一層同名的就用那個；
-    /// 同名的是我加入的共用資料夾（只會在第一層）時，不併進去，那個共用資料夾先換一個名字（下一輪 GET shared 照 fallbackName 改），再建自己的
+    /// 雲端紀錄拉到自己的資料夾、要建一個（design §117.3、§126.2、§128.4）：見 ownFolderId
     func createOwnFolder(_ name: String, parent: Int64? = nil) throws -> Int64 {
-        try pool.write { db in
-            if let row = try Row.fetchOne(db, sql: "SELECT id, shared FROM folders WHERE COALESCE(parent_id, 0) = ? AND name = ?",
-                                          arguments: [parent ?? 0, name]) {
-                guard (row["shared"] as Int) == 2 else { return row["id"] }
-                var n = 2
-                while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ?)", arguments: ["\(name) \(n)"]) == true {
-                    n += 1
-                }
-                try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: ["\(name) \(n)", row["id"] as Int64])
-            }
-            return try Self.folderId(db, creating: name, parent: parent)
+        try pool.write { db in try Self.ownFolderId(db, name, parent: parent) }
+    }
+
+    /// 自己的資料夾（雲端紀錄拉到的、封包匯入的，design §126.2、§128.4）：建在 parent 底下（nil 是第一層），同一層同名的一般資料夾就用那個。
+    /// 同名的是共用資料夾（只會在第一層）時不併進去，不然自己的會議沒經過確認就變成同事看得到：
+    /// 我加入的那個先換一個名字（下一輪 GET shared 照 fallbackName 改）再建自己的；我共用出去的那個名字不動，自己的改用「名字 2」
+    nonisolated static func ownFolderId(_ db: Database, _ name: String, parent: Int64?) throws -> Int64 {
+        guard let row = try Row.fetchOne(db, sql: "SELECT id, shared FROM folders WHERE COALESCE(parent_id, 0) = ? AND name = ?",
+                                         arguments: [parent ?? 0, name]) else {
+            return try folderId(db, creating: name, parent: parent)
         }
+        let shared: Int = row["shared"]
+        guard shared != 0 else { return row["id"] }
+        var n = 2
+        if shared == 1 {
+            // 「名字 2」已經是自己的（上一次匯入建的）就用那個，是共用資料夾才往下數
+            while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ? AND shared <> 0)",
+                                    arguments: ["\(name) \(n)"]) == true {
+                n += 1
+            }
+            return try folderId(db, creating: "\(name) \(n)", parent: parent)
+        }
+        while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ?)", arguments: ["\(name) \(n)"]) == true {
+            n += 1
+        }
+        try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: ["\(name) \(n)", row["id"] as Int64])
+        return try folderId(db, creating: name, parent: parent)
     }
 
     /// 資料夾變成共用（我建立的）：設 shared = 1（還沒有雲端 id 的先給一個），裡面已經同步過的會議在這個帳號標成要上傳，

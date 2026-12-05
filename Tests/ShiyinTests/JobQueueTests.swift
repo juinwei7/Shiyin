@@ -18,6 +18,18 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertNil(try db.claimNext(lane: .transcribe))
     }
 
+    /// 依回答修正進行中又送回答（design §31.2）：只有 revise 時可以接著排；還有別種工作（整理、壓縮…）時要擋
+    func testActiveJobsExceptRevise() throws {
+        let db = try makeDatabase()
+        let a = try insertMeeting(db)
+        XCTAssertFalse(try db.hasActiveJobs(a))
+        _ = try db.enqueue(a, kind: .revise)
+        XCTAssertTrue(try db.hasActiveJobs(a))
+        XCTAssertFalse(try db.hasActiveJobs(a, except: .revise))
+        _ = try db.enqueue(a, kind: .summarize)
+        XCTAssertTrue(try db.hasActiveJobs(a, except: .revise))
+    }
+
     /// 正常結束：執行中的改回排隊，不算意外結束（design §20.5、§20.12）
     func testReleaseRunningIsNotACrash() throws {
         let db = try makeDatabase()

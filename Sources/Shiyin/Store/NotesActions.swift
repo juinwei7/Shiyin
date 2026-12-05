@@ -171,8 +171,10 @@ extension AppModel {
     func submitReview(answers: [Int: String], dismissed: Set<Int>) -> Bool {
         guard let id = selection, let detail, let notes = detail.notes else { return false }
         // 前一批回答還在依回答修正（design §31.2、GitHub #41）：照樣送，排在後面接著改（每一批是一個工作，開始時讀當下的紀錄）。
-        // 原本擋下來只跳一個提示、回答留在原處，看起來送了、AI 卻沒處理。轉錄、整理這些會整份換掉紀錄的工作照舊擋
+        // 原本擋下來只跳一個提示、回答留在原處，看起來送了、AI 卻沒處理。轉錄、整理這些會整份換掉紀錄的工作照舊擋：
+        // 還有修正以外的工作在排、在跑時走 readyForAction
         let revising = detail.isRevising && detail.meeting.deletedAt == nil && applyingEdit != id
+            && (try? db.hasActiveJobs(id, except: .revise)) == false
         guard revising || readyForAction(id) else { return false }
         let language = detail.meeting.meetingLanguage
         // 回答分三類（design §31.3）：確認（是非題回答「是」、沒填答案）和略過直接從紀錄移除，不送整理工具（R41.4、D103）；

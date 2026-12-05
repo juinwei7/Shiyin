@@ -73,16 +73,15 @@ extension AppDatabase {
         return db.lastInsertedRowID
     }
 
-    /// 照路徑一層一層找、沒有就建（封包匯入，R153.8、design §128.4）：每一層照「同一層同名就用那個」；
-    /// 超過三層、碰到共用資料夾（裡面不能有子資料夾）就停在能放的最深那一層。空的路徑是 nil
+    /// 照路徑一層一層找、沒有就建（封包匯入，R153.8、design §128.4）：每一層照「同一層同名就用那個」，同名的是共用資料夾時不放進去
+    /// （ownFolderId：封包不能不經確認就把會議放進共用資料夾）；超過三層的放在第三層。空的路徑是 nil
     func folderId(creatingPath path: [String]) throws -> Int64? {
         let names = path.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !names.isEmpty else { return nil }
         return try pool.write { db in
             var parent: Int64?
             for name in names.prefix(Self.maxFolderDepth) {
-                if let parent, let shared = try Int.fetchOne(db, sql: "SELECT shared FROM folders WHERE id = ?", arguments: [parent]), shared != 0 { break }
-                parent = try Self.folderId(db, creating: name, parent: parent)
+                parent = try Self.ownFolderId(db, name, parent: parent)
             }
             return parent
         }
@@ -126,7 +125,8 @@ extension AppDatabase {
     }
 
     /// 重新命名（design §92.2、§128.2）：跟同一層的資料夾同名時合併進那一個（會議移過去；那一個沒有條件就帶過去，有就用它的），
-    /// 回傳最後留下的資料夾 id。兩個裡面任一個有子資料夾時不合併，丟 FolderError.cannotMerge
+    /// 回傳最後留下的資料夾 id。兩個裡面任一個有子資料夾時不合併，丟 FolderError.cannotMerge；
+    /// 同名的是共用資料夾時不合併（自己的會議會變成同事看得到；介面先擋了，這裡擋雲端紀錄拉到的別台改名，design §126.2），丟 FolderError.nameTaken
     @discardableResult
     func renameFolder(_ id: Int64, to name: String) throws -> Int64 {
         guard !name.isEmpty else { return id }
@@ -136,6 +136,9 @@ extension AppDatabase {
                                                   arguments: [parent ?? 0, name, id]) else {
                 try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: [name, id])
                 return id
+            }
+            if try Int.fetchOne(db, sql: "SELECT shared FROM folders WHERE id = ?", arguments: [target]) != 0 {
+                throw FolderError.nameTaken(name)
             }
             if try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IN (?, ?))", arguments: [id, target]) == true {
                 throw FolderError.cannotMerge(name)

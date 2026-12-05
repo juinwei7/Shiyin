@@ -29,10 +29,21 @@ public sealed partial class AppController
                 // 檔案的簽章要跟雲端記的一樣（雲端那份就是這個檔）
                 if (meeting.Id is not long id || Db.HasActiveJobs(id) || IsRecordingMeeting(id) || ApplyingEdit == id || AudioInUse?.Invoke(id) == true) continue;
                 var path = Paths.AudioPath(meeting);
-                if (CloudRecords.Signature(path) != signature || !Db.SetCloudAudioOffloaded(id, signature)) continue;
-                // 播放器開著這個檔時 Windows 刪不掉：先放掉
+                if (CloudRecords.Signature(path) != signature) continue;
+                // 播放器開著這個檔時 Windows 動不了：先放掉。錄音檔先改名移開，移不開（被別的程式開著）就不動這場；
+                // 資料庫改不成（這之間又改了）就移回來、會議頁重讀。原本先改資料庫再刪、刪不掉只記 log，
+                // 留下資料庫沒記的錄音檔（5.7.0 發布前的 code review；Mac 在同一個交易裡刪，刪不掉整筆退回）
                 ReleasingAudio?.Invoke(id);
-                try { await DeleteWithRetry(path); }
+                var aside = path + ".offloading";
+                try { await MoveWithRetry(path, aside); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"local audio move failed: {e.GetType().Name}"); continue; }
+                if (!Db.SetCloudAudioOffloaded(id, signature))
+                {
+                    File.Move(aside, path);
+                    Changed?.Invoke(id);
+                    continue;
+                }
+                try { File.Delete(aside); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"local audio delete failed: {e.GetType().Name}"); }
                 removed.Add(id);
             }

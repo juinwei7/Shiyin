@@ -130,12 +130,13 @@ public static class MeetingPackage
 
     /// <summary>
     /// 封包帶的資料夾（R153.8、M§128.4）：有 folderPath 照路徑一層一層找、沒有就建（超過三層的放在第三層）；只有 folder 的舊封包放第一層的同名資料夾
-    /// （沒有就建）。都沒有是 null（放進目前看的資料夾）
+    /// （沒有就建）。都沒有是 null（放進目前看的資料夾）。名字去掉前後空白；同名的是共用資料夾時不放進去（CreateOwnFolder，同 Mac）
     /// </summary>
     static long? PackageFolder(PackageJson.MeetingInfo info, AppDatabase db)
     {
         if (info.FolderPath is { Count: > 0 } path && db.EnsureFolderPath(path) is long found) return found;
-        return string.IsNullOrEmpty(info.Folder) ? null : db.CreateFolder(info.Folder);
+        var name = info.Folder?.Trim() ?? "";
+        return name.Length == 0 ? null : db.CreateOwnFolder(name);
     }
 
     /// <summary>讀好的封包寫成新的一場；created 有給時，每放好一份文件就記下來（交易退回時清檔）</summary>

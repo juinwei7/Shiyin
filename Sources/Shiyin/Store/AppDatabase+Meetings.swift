@@ -216,11 +216,12 @@ extension AppDatabase {
         return meeting
     }
 
-    /// 這場會議有沒有排隊中或執行中的工作（任何種類，含壓縮、校正這些輔助工作）
-    func hasActiveJobs(_ meetingId: Int64) throws -> Bool {
+    /// 這場會議有沒有排隊中或執行中的工作（任何種類，含壓縮、校正這些輔助工作）；except 的那一種不算
+    func hasActiveJobs(_ meetingId: Int64, except kind: JobKind? = nil) throws -> Bool {
         try pool.read { db in
             try Job.filter(Column("meeting_id") == meetingId
-                           && [JobStatus.queued.rawValue, JobStatus.running.rawValue].contains(Column("status"))).fetchCount(db) > 0
+                           && [JobStatus.queued.rawValue, JobStatus.running.rawValue].contains(Column("status"))
+                           && Column("kind") != kind?.rawValue).fetchCount(db) > 0
         }
     }
 

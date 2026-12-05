@@ -153,6 +153,55 @@ final class SharedFoldersTests: ShiyinTestCase {
         XCTAssertEqual(try db.createOwnFolder("週會"), own)
     }
 
+    /// 自己的會議不會沒經過確認就進共用資料夾（5.7.0 發布前的 code review）：雲端紀錄拉到的改名不合併進共用資料夾；
+    /// 封包的資料夾（folderPath、只有 folder）同名的是共用資料夾時建自己的；別台剛共用出去的資料夾，這台在裡面建的子資料夾移到第一層
+    func testOwnMeetingsNeverLandInSharedFolders() throws {
+        let db = try makeDatabase()
+        let joined = try db.createFolder("專案")
+        try db.setFolderCloudId(joined, "s1")
+        let mine = try db.createFolder("週會")
+        let mineId = try db.markFolderShared(mine, account: nil)
+        let remote = [state("s1", "專案"), state(mineId, "週會", owner: true)]
+        _ = try db.applySharedFolders(remote)
+
+        // 改名撞到共用資料夾（我加入的、我共用出去的）：不合併，會議留在原本的資料夾
+        let q = try db.createFolder("Q")
+        let meeting = try insertMeeting(db)
+        try db.setFolder([meeting], folderId: q)
+        XCTAssertThrowsError(try db.renameFolder(q, to: "專案")) { XCTAssertEqual($0 as? AppDatabase.FolderError, .nameTaken("專案")) }
+        XCTAssertThrowsError(try db.renameFolder(q, to: "週會")) { XCTAssertEqual($0 as? AppDatabase.FolderError, .nameTaken("週會")) }
+        XCTAssertEqual(try db.meeting(meeting)?.folderId, q)
+
+        // 封包的路徑：第一層同名的是我共用出去的，自己的改用「名字 2」
+        let path = try XCTUnwrap(db.folderId(creatingPath: ["週會", "客戶"]))
+        let tree = try db.folderTree()
+        let top = try XCTUnwrap(tree.parent(path))
+        XCTAssertNotEqual(top, mine)
+        XCTAssertEqual(tree.folder(top)?.shared, 0)
+        XCTAssertEqual(tree.folder(top)?.name, "週會 2")
+        XCTAssertEqual(try db.folderId(creatingPath: ["週會", "客戶"]), path, "再匯入一次放同一個")
+        // 只有 folder 的舊封包：同名的是我加入的，那個換名字、自己的用原本的名字
+        let own = try db.createOwnFolder("專案")
+        XCTAssertNotEqual(own, joined)
+        XCTAssertEqual(try db.folders().first { $0.id == own }?.shared, 0)
+        XCTAssertEqual(try db.folders().first { $0.id == own }?.name, "專案")
+
+        // 別台剛共用出去的資料夾 F，這台在 F 裡建了「客戶」：移到第一層，第一層已經有「客戶」的加數字；裡面的會議不跟著共用
+        let f = try db.createFolder("F")
+        let g = try db.createFolder("客戶", parent: f)
+        _ = try db.createFolder("客戶")
+        let inG = try insertMeeting(db)
+        try db.setFolder([inG], folderId: g)
+        try db.setFolderCloudId(f, "s2")
+        _ = try db.applySharedFolders(remote + [state("s2", "F", owner: true)])
+        let after = try db.folderTree()
+        XCTAssertNil(after.parent(g))
+        XCTAssertEqual(after.folder(g)?.name, "客戶 2")
+        XCTAssertEqual(after.folder(g)?.shared, 0)
+        XCTAssertEqual(after.childIds(f), [])
+        XCTAssertEqual(try db.meeting(inG)?.folderId, g)
+    }
+
     // MARK: 上傳
 
     /// 共用（我建立的）：裡面已經同步過的會議在雲端紀錄這一邊標成要上傳（帶 sharedFolder 重推），iCloud 那邊不動；

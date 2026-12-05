@@ -326,12 +326,17 @@ public sealed class SubfolderTests : IDisposable
             Assert.NotEqual(sub, placed);
             Assert.Equal("2026-12", fresh.FolderPathText(placed));
         }
-        // 共用資料夾底下建不了：放在共用資料夾（建得了的最後一層）
+        // 路徑的第一層同名的是共用資料夾：不放進去（要經過確認），建自己的「產品週會 2」；名字去掉前後空白（同 Mac）
         var shared = db.CreateFolder("產品週會");
         db.MarkFolderShared(shared, null);
         var into = Path.Combine(home.Path, "into.shiyin");
-        Rewrite(file, into, o => o["folderPath"] = new JsonArray("產品週會", "子"));
-        Assert.Equal(shared, MeetingPackage.Import(into, db, paths).FolderId);
+        Rewrite(file, into, o => o["folderPath"] = new JsonArray(" 產品週會 ", "子"));
+        var beside = MeetingPackage.Import(into, db, paths).FolderId;
+        Assert.Equal("產品週會 2 / 子", db.FolderPathText(beside));
+        Assert.Equal(beside, MeetingPackage.Import(into, db, paths).FolderId);
+        var legacy = Path.Combine(home.Path, "legacy-shared.shiyin");
+        Rewrite(file, legacy, o => { o.Remove("folderPath"); o["folder"] = "產品週會 "; });
+        Assert.NotEqual(shared, MeetingPackage.Import(legacy, db, paths).FolderId);
     }
 
     static void Rewrite(string source, string destination, Action<JsonObject> change)

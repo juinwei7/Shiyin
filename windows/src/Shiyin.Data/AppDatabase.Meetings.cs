@@ -210,8 +210,10 @@ public sealed partial class AppDatabase
         db.Query("SELECT payload FROM jobs WHERE meeting_id = ? AND kind = ? AND status IN ('queued', 'running') AND payload IS NOT NULL",
             meetingId, JobKind.Revise.Code()).Select(r => r.Str("payload")).ToList());
 
-    public bool HasActiveJobs(long meetingId) => Read(db =>
-        (long)db.Scalar("SELECT COUNT(*) FROM jobs WHERE meeting_id = ? AND status IN ('queued', 'running')", meetingId)! > 0);
+    /// <summary>這場會議有沒有排隊中或執行中的工作（任何種類）；except 的那一種不算（同 Mac 的 hasActiveJobs）</summary>
+    public bool HasActiveJobs(long meetingId, JobKind? except = null) => Read(db =>
+        (long)db.Scalar("SELECT COUNT(*) FROM jobs WHERE meeting_id = ? AND status IN ('queued', 'running') AND kind IS NOT ?",
+            meetingId, except?.Code())! > 0);
 
     /// <summary>所有會議（含垃圾桶裡的）：公司規定的資料保留（R142.2）</summary>
     public List<Meeting> AllMeetingsIncludingTrash() => Read(db => db.Query("SELECT * FROM meetings").Select(ToMeeting).ToList());

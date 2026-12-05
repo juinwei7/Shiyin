@@ -16,8 +16,7 @@ extension AppModel {
             guard let id = meeting.id, !busy.contains(id), editingMeeting != id, applyingEdit != id,
                   !(selection == id && player.isPlaying),
                   CloudAudio.signature(meeting.audioURL) == signature,
-                  (try? db.setCloudAudioOffloaded(id, signature: signature)) == true else { continue }
-            try? FileManager.default.removeItem(at: meeting.audioURL)
+                  (try? db.setCloudAudioOffloaded(id, signature: signature, removing: meeting.audioURL)) == true else { continue }
             removed.append(id)
         }
         guard !removed.isEmpty else { return removed }

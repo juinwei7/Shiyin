@@ -157,11 +157,13 @@ extension AppModel {
     }
 
     /// 錄音中提問（R154.1）：用到目前為止定稿的即時逐字稿（還在變的那一句不送）、我的筆記、標記重點、參考文件、畫面的文字
-    func askLive(_ question: String) {
+    /// 回傳送出了沒；沒送出（不能問、正在問別的）時輸入框的字要留著
+    @discardableResult
+    func askLive(_ question: String) -> Bool {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, asking == nil, recorder.isRecording, let id = recorder.meetingId, let meeting = try? db.meeting(id) else { return }
+        guard !question.isEmpty, asking == nil, recorder.isRecording, let id = recorder.meetingId, let meeting = try? db.meeting(id) else { return false }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
-        if let reason = liveAskUnavailableReason { errorMessage = reason; return }
+        if let reason = liveAskUnavailableReason { errorMessage = reason; return false }
         let provider = AppSettings.provider, model = AppSettings.model
         let lines = LiveAsk.transcript(recorder.liveLines)
         let history = liveQuestions.suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0)) } }
@@ -177,6 +179,7 @@ extension AppModel {
                                   answer: Self.json(AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)),
                                   provider: provider.rawValue)
         }
+        return true
     }
 
     /// 點了錄音中回答的出處（R154.2）：即時逐字稿捲到那一句、不再跟著最新，那一句亮一下

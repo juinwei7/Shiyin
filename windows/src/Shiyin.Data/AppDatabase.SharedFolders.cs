@@ -51,6 +51,15 @@ public sealed partial class AppDatabase
                     db.Execute("UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", wanted, id);
                     changed = true;
                 }
+                // 共用資料夾裡不分層（R153.7）：這台在裡面建了子資料夾（別台共用出去時還沒同步過來）的，子資料夾連同裡面的移到第一層，
+                // 名字在第一層撞到的加數字；裡面的會議是自己的、不跟著共用（同 Mac）
+                foreach (var child in db.Query("SELECT id, name FROM folders WHERE parent_id = ? ORDER BY id", id))
+                {
+                    var (name, free, n) = (child.Str("name"), child.Str("name"), 2);
+                    while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL)", free) is long t && t != 0) free = $"{name} {n++}";
+                    db.Execute("UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", free, child.Long("id"));
+                    changed = true;
+                }
             }
             else
             {
@@ -86,22 +95,30 @@ public sealed partial class AppDatabase
         return $"{folder.FallbackName} {n}";
     }
 
+    /// <summary>雲端紀錄拉到自己的資料夾、封包匯入的資料夾要建一個（M§117.3、§126.2、§128.4）：見 OwnFolderId</summary>
+    public long CreateOwnFolder(string name, long? parent = null) => Write(db => OwnFolderId(db, name, parent));
+
     /// <summary>
-    /// 雲端紀錄拉到自己的第一層資料夾、要建一個（M§117.3、§126.2）：同名的是我加入的共用資料夾時不併進去，
-    /// 那個共用資料夾先換一個名字（下一輪 GET shared 照 FallbackName 改），再建自己的；一般的同名資料夾照舊用那一個（同 CreateFolder）。
-    /// 子資料夾直接用 CreateFolder（共用資料夾只在第一層，R153.7）
+    /// 自己的資料夾（同 Mac 的 ownFolderId）：建在 parent 底下（null 是第一層），同一層同名的一般資料夾就用那個。
+    /// 同名的是共用資料夾（只會在第一層）時不併進去，不然自己的會議沒經過確認就變成同事看得到：
+    /// 我加入的那個先換一個名字（下一輪 GET shared 照 FallbackName 改）再建自己的；我共用出去的那個名字不動，自己的改用「名字 2」
+    /// （已經是自己的「名字 2」就用那個，是共用資料夾才往下數）
     /// </summary>
-    public long CreateOwnFolder(string name) => Write(db =>
+    internal static long OwnFolderId(Db db, string name, long? parent)
     {
-        if (db.QueryOne("SELECT id, shared FROM folders WHERE name = ? AND parent_id IS NULL", name) is { } row)
+        if (db.QueryOne("SELECT id, shared FROM folders WHERE name = ? AND parent_id IS ?", name, parent) is not { } row) return FolderId(db, name, parent);
+        var shared = row.Int("shared");
+        if (shared == 0) return row.Long("id");
+        var n = 2;
+        if (shared == 1)
         {
-            if (row.Int("shared") != 2) return row.Long("id");
-            var n = 2;
-            while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL)", $"{name} {n}") is long v && v != 0) n++;
-            db.Execute("UPDATE folders SET name = ? WHERE id = ?", $"{name} {n}", row.Long("id"));
+            while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL AND shared <> 0)", $"{name} {n}") is long t && t != 0) n++;
+            return FolderId(db, $"{name} {n}", parent);
         }
-        return FolderId(db, name);
-    });
+        while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL)", $"{name} {n}") is long v && v != 0) n++;
+        db.Execute("UPDATE folders SET name = ? WHERE id = ?", $"{name} {n}", row.Long("id"));
+        return FolderId(db, name, parent);
+    }
 
     /// <summary>
     /// 資料夾變成共用（我建立的）：shared = 1（還沒有雲端 id 的先給一個），裡面已經同步過的會議在這個帳號標成要上傳，

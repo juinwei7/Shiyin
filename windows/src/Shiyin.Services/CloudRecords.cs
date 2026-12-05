@@ -477,7 +477,7 @@ public sealed class CloudRecords
         {
             if (Db.FolderIdByCloudId(folder.Id) is not { } local || Db.FolderIsShared(local) || Db.FolderName(local) == folder.Name) continue;
             try { Db.RenameFolder(local, folder.Name); }
-            catch (FolderException) { Log.Info("cloud folders: rename would merge folders with subfolders, kept"); }
+            catch (FolderException) { Log.Info("cloud folders: rename would merge with subfolders or a shared folder, kept"); }
         }
         // 別台刪掉的資料夾：這台也刪（會議留著、移出資料夾）。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）。
         // 子資料夾還在清單裡的（舊版的拾音只刪了上層，它不知道層次）先移到上一層（不行就第一層），不跟著刪（同 Mac 的 applyCloudFolders）

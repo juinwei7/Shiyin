@@ -247,6 +247,8 @@ final class AppModel {
     @ObservationIgnored private var summarizerObservers: [NSObjectProtocol] = []
     @ObservationIgnored private var summarizerRefreshedAt = Date.distantPast
     @ObservationIgnored private var summarizerRefreshPending = false
+    /// 上一次記「錄音用過」的那場和時間（player.onPlay；design §127）
+    @ObservationIgnored private var lastAudioTouch: (id: Int64, at: Date)?
     /// 員工端的資料保留（R142.2）：啟動後 10 秒、之後每 6 小時
     @ObservationIgnored private var retentionTask: Task<Void, Never>?
     var meetings: [MeetingRow] = []
@@ -522,7 +524,11 @@ final class AppModel {
         runner.onFinished = { [weak self] job, error in self?.jobFinished(job, error: error) }
         player.onPlay = { [weak self] in
             guard let self, let id = selection, detail?.meeting.id == id else { return }
-            try? db.touchAudio(id)
+            // 一直點時間點時每一下都會來：同一場一小時內記過就不再寫資料庫（只記到哪一天，§127）
+            let now = Date()
+            if let last = lastAudioTouch, last.id == id, now.timeIntervalSince(last.at) < 3600 { return }
+            lastAudioTouch = (id, now)
+            try? db.touchAudio(id, now: now)
         }
         runner.onOrganized = { [weak self] id, folder in self?.organized(id, folderId: folder) }
         recorder.onLiveFinished = { [weak self] id, duration in self?.enqueueDraftNotes(meetingId: id, duration: duration) }

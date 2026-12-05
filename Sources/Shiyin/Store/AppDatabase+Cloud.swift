@@ -363,9 +363,10 @@ extension AppDatabase {
         }
     }
 
-    /// 移走這場的錄音（錄音檔由呼叫的人在這之後刪）。audio_file 清空會被 trigger 標成要上傳、換內容版本：
-    /// 這是雲端已經有的那份，不用再傳，同 setCloudAudioFile 還原。這之間又改了、簽章不對就不動，回傳 false
-    func setCloudAudioOffloaded(_ id: Int64, signature: String) throws -> Bool {
+    /// 移走這場的錄音。audio_file 清空會被 trigger 標成要上傳、換內容版本：
+    /// 這是雲端已經有的那份，不用再傳，同 setCloudAudioFile 還原。這之間又改了、簽章不對就不動，回傳 false。
+    /// removing：錄音檔，在同一個交易裡刪；刪不掉（檔案被鎖住、沒有權限）時整筆退回、丟錯誤，不會留下資料庫沒記的錄音檔（code review）
+    func setCloudAudioOffloaded(_ id: Int64, signature: String, removing file: URL? = nil) throws -> Bool {
         try pool.write { db in
             let links = try Row.fetchAll(db, sql: "SELECT dirty, audio_sha, audio_local FROM cloud_links WHERE meeting_id = ? AND excluded = 0",
                                          arguments: [id])
@@ -377,6 +378,7 @@ extension AppDatabase {
             try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
             try db.execute(sql: "UPDATE cloud_links SET dirty = 0, audio_local = ? WHERE meeting_id = ? AND excluded = 0",
                            arguments: [Self.cloudAudioOffloaded, id])
+            if let file, FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
             return true
         }
     }
