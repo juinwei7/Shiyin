@@ -18,10 +18,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [~] **NF1 Mac 的拖曳**（程式、其他驗證都做完了）：拖曳只能用真的滑鼠。驗證：使用者在 Mac 上把資料夾拖到另一個資料夾的中間（放進去，青瓷綠的底）、拖到兩個資料夾之間（排序、不同層時移到那一層）、拖到放不下的地方（第三層底下、自己的子資料夾、共用資料夾：沒有放進去的樣子、放開不做事），配合 `eventlog` 看 `drop:` 的紀錄。驗完回覆 #18、關掉（Windows 的 NF2 在虛擬機用真的滑鼠拖過、標準答案通過，已完成）。
 
-## 錄音中提問（R154，design §129，D247；GitHub #24）
-
-- [ ] **LQ2 Windows**：§129 全部，同 Mac（Mac 已做完：右欄「我的筆記｜提問」、提問區、`liveask`／`livejump`／`recordingtab`、state 的 `sideTab`、`liveQuestions`、`liveJump`、`liveAskReason`；提示詞照標準答案 `prompts/<語言>/ask-live-*.txt`、`util/live-ask-lines.json`）。驗證：`dotnet test`、虛擬機的那幾項。兩邊都好了回覆 #24（單一語言的即時翻譯已經有，R132；多種語言先不做）、關掉。
-
 ## 使用說明、官網
 
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
