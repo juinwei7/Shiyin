@@ -92,7 +92,9 @@ public static partial class ControlPipe
         JsonNode Run(Func<Task> work) => Later(async () =>
         {
             try { await work(); return Result(null); }
-            catch (Exception e) when (e is EnterpriseException or HttpRequestException or SharedFolders.UnknownMembersException) { return Result(e); }
+            // 全部接住寫進結果（同共用視窗的 Run）：只接伺服器的那幾種時，規則擋下的（子資料夾不能共用的 InvalidOperationException）
+            // 會在控制通道的執行緒上沒人接，整個 app 結束（2026-12-06 虛擬機 sharedfolder share 有子資料夾的資料夾）
+            catch (Exception e) { return Result(e); }
         });
         switch (args[1])
         {

@@ -60,7 +60,9 @@ public static partial class ControlPipe
                 if (result is JsonObject marker && marker.ContainsKey(LaterKey) && later is { } work)
                 {
                     later = null;
-                    result = work.Wait(TimeSpan.FromMinutes(10)) ? work.Result : new JsonObject { ["error"] = "timeout" };
+                    // 工作丟出沒接住的例外時回錯誤：Wait 丟的 AggregateException 在這個執行緒上沒人接，整個 app 會結束（2026-12-06）
+                    try { result = work.Wait(TimeSpan.FromMinutes(10)) ? work.Result : new JsonObject { ["error"] = "timeout" }; }
+                    catch (AggregateException e) { result = new JsonObject { ["error"] = e.InnerException?.Message ?? e.Message }; }
                 }
                 writer.WriteLine(result.ToJsonString());
             }
