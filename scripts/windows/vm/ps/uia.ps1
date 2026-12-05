@@ -50,6 +50,8 @@ public static class RealInput {
     mouse_event(0x8001, (int)((x * 65535L + w / 2) / Math.Max(1, w - 1)), (int)((y * 65535L + h / 2) / Math.Max(1, h - 1)), 0, UIntPtr.Zero);
   }
   public static void Click(int x, int y, bool right, bool ctrl) {
+    // 先真的移過去：滑過才出現的按鈕（列上的「⋯」，沒滑過時點不到）要先收到 PointerEntered
+    MoveTo(x - 8, y); System.Threading.Thread.Sleep(150); MoveTo(x, y); System.Threading.Thread.Sleep(150);
     SetCursorPos(x, y); System.Threading.Thread.Sleep(80);
     // Ctrl 按住久一點：清單可以拖曳時（CanDragItems）選取在放開時才決定，那時 Ctrl 要還按著
     if (ctrl) { keybd_event(0x11, 0, 0, UIntPtr.Zero); System.Threading.Thread.Sleep(100); }
