@@ -19,6 +19,11 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **NF1 Mac**：§128 全部：migration v29（重跑 dump-golden）、`AppDatabase` 的規則（同一層不重名、三層、移動、刪除連子孫、改名合併的限制）、側欄的層次和展開、拖曳、「新增子資料夾…」「移到…」、會議的移到資料夾選單、依資料夾分組和只看資料夾、自動加入、共用資料夾的限制、雲端紀錄和 iCloud 的 `parent`、封包的 `folderPath`、MCP 和匯出的路徑。驗證：§128.5 的單元測試、Mac DEBUG 的那幾項（拖曳請使用者用真的滑鼠）。
 - [ ] **NF2 Windows**：同 NF1（`MigrationSql.V29` 逐字相同、標準答案通過）。驗證：`dotnet test`、虛擬機的那幾項。兩邊都好了回覆 #18、關掉。
 
+## 錄音中提問（R154，design §129，D247；GitHub #24）
+
+- [ ] **LQ1 Mac**：§129 全部：錄音畫面右欄「我的筆記｜提問」、提問區（說明那一行、不能問的原因、出處點了捲即時逐字稿、取消）、`AskPrompt.liveSystem`／`livePrompt`（中英日）、`scope = "live"` 存取和提問分頁的標記、`liveask` 控制通道、標準答案。驗證：§129.3 的單元測試和 Mac DEBUG 的那幾項（含 `maxMainGapMs` 前後比較）。
+- [ ] **LQ2 Windows**：同 LQ1（提示詞照標準答案）。驗證：`dotnet test`、虛擬機的那幾項。兩邊都好了回覆 #24（單一語言的即時翻譯已經有，R132；多種語言先不做）、關掉。
+
 ## 使用說明、官網
 
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
