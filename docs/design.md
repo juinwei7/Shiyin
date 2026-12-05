@@ -4455,7 +4455,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 ## 121. 程式放在哪（2026-12-01 拆檔之後）
 
 - 大的型別照功能分成 extension 檔，一個檔一件事：
-  - `AppDatabase`：`AppDatabase.swift`（開檔、備份）＋ `+Migrations`／`+Meetings`／`+Transcript`／`+Documents`／`+Notes`／`+Search`／`+Jobs`／`+Glossary`／`+Shares`。
+  - `AppDatabase`：`AppDatabase.swift`（開檔、備份）＋ `+Migrations`／`+Meetings`／`+Folders`／`+Transcript`／`+Documents`／`+Notes`／`+Search`／`+Jobs`／`+Glossary`／`+Shares`。資料夾的層次規則是純邏輯的 `FolderTree`（`Store/FolderTree.swift`，§128）。
   - `JobRunner`：`JobRunner.swift`（佇列、迴圈、收尾）＋ `+Transcribe`／`+Rediarize`／`+Assist`（猜說話者、校正、精簡）／`+Compress`／`+Summarize`。
   - `AppModel`：`AppModel.swift`（狀態、啟動、重讀）＋ `Store/` 裡照功能的檔：`FolderActions`、`RecordingActions`、`Importing`、`MeetingActions`、`SpeakerActions`、`NotesActions`、`TranscriptActions`、`MeetingDetection`、`Exporting`，和原本就有的 `Asking`、`MeetingEditing`、`OrganizeActions`、`ObjectEdits`…。
   - 畫面：一個檔一個主要的畫面和只有它用的小零件（`SidebarView`、`FolderRow`、`NotesPage`、`NotesEditor`、`EditTimelinePanel`…）；設定的每一頁在 `Views/Settings/`。
@@ -4735,7 +4735,7 @@ CREATE INDEX folders_parent ON folders (parent_id);
 - 刪資料夾：子孫跟著刪（`parent_id` 的 `ON DELETE CASCADE`），所有層的會議 `folder_id` 變 NULL（原本的 `ON DELETE SET NULL`），條件跟著刪（原本的 `CASCADE`）。不靠外鍵的地方（雲端紀錄的資料夾清單、側欄的展開和順序、草稿）照原本刪資料夾的流程，子孫一起處理。
 - 標準答案：migration 改了，Mac 重跑 dump-golden（§4 的做法），Windows 的 `MigrationSql.V29` 逐字相同。
 
-### 128.2 規則（`AppDatabase`）
+### 128.2 規則（`AppDatabase+Folders.swift`；層次的判斷在 `FolderTree`，資料庫在同一個交易裡讀整份資料夾再檢查）
 
 - 層數：第一層是 1，最多 3（`AppDatabase.maxFolderDepth`）。`folderPath(id)` 回傳名稱陣列（第一層到這一層），`folderDescendants(id)`（不含自己），`folderDepth(id)`、子樹的高度（自己算 1）。
 - 建立：`createFolder(name, parent:)`；同一層已經有同名的就用那個（照舊「已經有就用」）。上層已經是第三層、或上層是共用資料夾的不能建（介面不給這個選項；資料庫這一層也擋，回傳錯誤）。
@@ -4750,21 +4750,31 @@ CREATE INDEX folders_parent ON folders (parent_id);
 - 資料夾列照層次排：每個資料夾底下接它的子資料夾（展開時），每一層縮排一格（Mac 16 pt、Windows 16 epx，跟展開的會議縮排一樣）。同一層的順序照原本的側欄順序（`sidebarOrder`，拖曳排序只在同一層裡）。
 - 點資料夾在原地展開（§75、R101.2）：先列子資料夾（各自可以再展開），再列這一層最近的 5 場會議（只算直接放在這一層的）。收起時子資料夾一起藏起來；展開的狀態每個資料夾各自記（原本的 `folderid:<id>` 鍵）。沒有會議也沒有子資料夾的照舊「沒有會議」。
 - 只看這個資料夾（`scope folder`）：列表是這個資料夾和所有子孫資料夾的會議；每一列的資料夾欄（R84.3 日期那一列的資料夾名稱）寫完整路徑。共用資料夾的「還有 N 場是同事放的」照舊。
-- 拖曳：資料夾拖到另一個資料夾上（`SidebarDropState.into`，同會議拖進資料夾）就放進去；拖到兩個資料夾之間照原本的排序，目標是那一層（不同層時等於移到那一層再排序）。不能放的位置不顯示放進去的樣子、放開不做事（說明原因同「移到…」）。Mac 拖曳只能用真的滑鼠；Windows 虛擬機的 `uia.sh drag`。
-- 「⋯」、右鍵（`folderMenu`，Windows `FolderMenu`）：一般的加「新增子資料夾…」（第三層沒有）、「移到…」（子選單：「第一層」、可以放的資料夾照路徑順序縮排列出，自己現在的位置打勾停用）；我建立的共用資料夾、我加入的共用資料夾都沒有這兩項。Mac 選單列「資料夾」選單同樣兩項（對選到的資料夾）。新增子資料夾用跟 + 同一個輸入彈窗（§78），標題「新增子資料夾」、說明「放在「X」裡」。
-- 會議的「移到資料夾」（右鍵、「⋯」、更多、多選、拖曳以外的那一條）：照路徑順序列出所有資料夾，子資料夾縮排一層一格（Mac 的選單用項目的縮排，Windows 的 MenuFlyoutItem 左邊加 Padding）；無障礙名稱是完整路徑。共用資料夾（我加入的）照 §126 列在第一層。
+- 拖曳：資料夾拖到另一個資料夾上（`SidebarDropState.into`，同會議拖進資料夾）就放進去；拖到兩個資料夾之間照原本的排序，目標是那一層（不同層時等於移到那一層再排序）。資料夾列的上下各四分之一是排序、中間一半是放進去（第三層、共用資料夾的列只有排序）。不能放的位置不顯示放進去的樣子、放開不做事（說明原因同「移到…」）：拖曳開始時把手記下拖的鍵（`SidebarDragHandle.draggingItem`），放的地方用 `canDropSidebarItem` 判斷（讀拖的資料是非同步的）。Mac 拖曳只能用真的滑鼠；Windows 虛擬機的 `uia.sh drag`。
+- 「⋯」、右鍵（`folderMenu`，Windows `FolderMenu`）：一般的加「新增子資料夾…」（第三層沒有）、「移到…」（子選單：「第一層」、可以放的資料夾照路徑順序縮排列出，自己現在的位置打勾停用）；我建立的共用資料夾、我加入的共用資料夾都沒有這兩項。「移到…」不列自己、自己的子孫、共用資料夾、第三層（本來就不能有子資料夾）；放完超過三層、那一層有同名的列出來但停用，滑過說明原因（`FolderTree.moveTargets`）。順序：重新命名…、新增子資料夾…、移到… ›、共用…、自動加入的條件…、刪除。Mac 選單列「資料夾」選單同樣兩項（對選到的資料夾）。新增子資料夾用跟 + 同一個輸入彈窗（§78），標題「新增子資料夾」、說明「放在「X」裡」。
+- 會議的「移到資料夾」（右鍵、「⋯」、更多、多選、拖曳以外的那一條）：照路徑順序列出所有資料夾，子資料夾縮排一層一格（Mac 自己畫的選單用項目的縮排；系統選單（選單列、工具列的「更多」）SwiftUI 拿不到 `indentationLevel`，標題前面加全形空白；Windows 的 MenuFlyoutItem 左邊加 Padding）；無障礙名稱是完整路徑。這幾場現在在的資料夾也列出來、打勾停用（原本不列：拿掉的話它的子資料夾會接在別的上層底下）。共用資料夾（我加入的）照 §126 列在第一層。
+- 說明、標題寫完整路徑的地方：「已移到「A / B」」這類說明、自動加入的說明、建議放進資料夾的說明、條件的彈窗標題、會議頁日期那一列的資料夾、合併會議的選擇、側欄下面列表的標題（只看資料夾時）。選單、側欄、改名的彈窗照舊只寫名稱。
 - 刪除的確認（§78 的 `confirmDeleteFolder`）：有子資料夾時加一句「裡面的 N 個子資料夾也會刪掉。」，會議數算所有層的。
 - 共用（§126）：`canShareFolder` 加條件：第一層、沒有子資料夾；不符合時「共用…」停用，滑過說明「子資料夾、有子資料夾的資料夾不能共用」。共用的視窗、`shareFolder` 也擋。
 
 ### 128.4 同步
 
 - 雲端紀錄、iCloud 的資料夾清單（`FolderJSON`，§117.1、§124 的 `Folders`）加 `parent`：上層的雲端 id；**第一層寫空字串 `""`**。沒有 `parent` 這個欄位＝舊版的拾音推的（不知道層次），拉到時**本機的層次不動**，只照名字、順序；有欄位的才照它改上層。兩個伺服器（公司的、拾音雲端）都把清單整份原樣加密存、不看欄位（`ValidFolder` 只看 id、name），iCloud 的 `Folders.list` 也是整份 JSON，都不用改；伺服器的網頁版照舊只寫資料夾名稱。
-- 推：每個自己的資料夾（`shared <> 2`）寫 `parent`（上層的 `cloud_id`，上層還沒有雲端 id 的先給一個）。順序（`order`）照側欄順序，跟原本一樣。
-- 拉：新的資料夾照 `parent` 建在對的上層（上層也是這一輪新的，先建上層：照清單先建全部再設上層）；已經有的，`parent` 跟本機不同時移過去（`moveFolder` 的規則不允許時不動，下一輪推的時候照本機的覆蓋）；我加入的共用資料夾一律第一層。拉到 `parent` 指向清單裡沒有的 id 時當成第一層。
+- 推：每個自己的資料夾（`shared <> 2`）寫 `parent`（上層的 `cloud_id`，上層還沒有雲端 id 的先給一個）。順序（`order`）：上一次同步的清單裡有的照它的順序，新的接在後面照 id（`cloudFolderList(synced:)`）。原本照這台的 id 排，拉到時上層先建、每台的 id 順序不同，兩台會一直互相推（每一輪都換一個版本）；拉的時候不看 `order`。
+- 拉（`AppDatabase.applyCloudFolders`）：照清單裡的深度上層先處理，新的資料夾直接建在對的上層（上層也是這一輪新的已經先建好；不先在第一層建再移：第一層剛好有同名的會被當成同一個）；上層放不下（第三層、共用的）時建在第一層。已經有的，`parent` 跟本機不同時移過去（`moveFolder` 的規則不允許時不動，下一輪推的時候照本機的覆蓋）；改名撞到同一層有子資料夾的不改（同上）。我加入的共用資料夾一律第一層（GET shared 套用時，這台剛好是子資料夾的移到第一層、名字照第一層檢查）。拉到 `parent` 指向清單裡沒有的 id 時當成第一層。
+- 拉到的清單有改到這台的資料夾（名稱、層次、新的、刪的）時重讀畫面（原本拉資料夾不重讀，別台改的名稱要等下一次重讀才出現）。
+- 拉到別台刪掉的資料夾：子孫還在清單裡的（舊版的拾音刪了上層，它不知道層次）先移到上一層（不行就第一層）再刪，不跟著刪；新版刪的上層，子孫本來就一起不在清單裡。
+- 新舊版混用的限制：舊版的資料庫名字整個不重複，拉到兩個同名（不同層）的資料夾時會併成一個再推回去，新版這邊就會刪掉其中一個（會議留著、移出資料夾）。不處理（舊版很快就換掉；要處理得改舊版）。
 - 封包（.shiyin）：`folder` 照舊寫資料夾名稱（舊版看得懂），另外加 `folderPath`（名稱陣列）。匯入：有 `folderPath` 照路徑一層一層找、沒有就建（每一層照「同一層同名就用那個」），超過三層的放在第三層；只有 `folder` 的照舊放第一層的同名資料夾。分享（§113）的封包同一份格式。
-- 本地 MCP（§44）：會議的 `folder` 寫完整路徑「A / B / C」；資料夾參數接受名稱或完整路徑，含子孫資料夾。匯出（Markdown、PDF、Word）寫資料夾的地方寫完整路徑。
+- 本地 MCP（§44）：會議的 `folder` 寫完整路徑「A / B / C」；資料夾參數接受名稱或完整路徑（`/` 前後的空白可有可無；先比名稱，同名的好幾個都算），含子孫資料夾。匯出（Markdown、PDF、Word）寫資料夾的地方寫完整路徑（目前匯出檔都沒有寫資料夾，只有封包）。
 
-### 128.5 驗證
+### 128.5 DEBUG 控制通道（Windows 照同樣的名字）
+
+- `foldernew <名稱> [上層 id]`：等於「+」、「新增子資料夾…」。`foldermove <id> <上層 id|top>`：等於「移到…」。`folderdrop <id> <目標 id> <into|before|after>`：把資料夾放到另一個上面（跟真的拖曳同一個判斷、同一個動作，不經過拖曳本身；不能放的寫 log「folderdrop: refused」）。`renameui subfolder <上層 id>`：打開新增子資料夾的彈窗。
+- `folderstate <輸出.json>`：`folders`（照路徑：`id`、`name`、`parent`、`path`、`depth`、`height`、`shared`、`cloudId`、`count` 直接放的、`total` 含子孫、`expanded`、`canAddSubfolder`、`canShare`、`menu` 是「⋯」的項目，縮排用全形空白、打勾加「（✓）」、停用加「（停用）」）、`sidebar`（側欄「資料夾」那一段看得到的行，▸／▾ 和縮排）、`sidebarOrder`、`selection`、`meetingMenu`（選到的會議的選單）、`grouping`、`groups`（`id`、`title`、`rows`）、`folderFilter`、`folderFilterPath`、`filtered`、`meetings`（`folderPath`）、`rename`、`confirmation`、`noticeMessage`、`errorMessage`。
+- 收資料夾名稱的指令（`folderfilter`、`renamefolder`、`deletefolder`、`sharedfolder …`…）也收 `#<id>` 和完整路徑（同名的有好幾個時用）。
+
+### 128.6 驗證
 
 - 單元測試（Mac `swift test`、Windows `dotnet test`，同樣的案例）：遷移（舊資料 id 不變、會議和條件照舊、遷移後新建的 id 比較大、不同層可以同名、同一層不行）；深度上限（建、移都擋）；移到自己的子孫底下擋；刪除連子孫、所有層的會議變不在資料夾；有子資料夾時改名撞名不合併；共用資料夾的限制；看資料夾含子孫；依資料夾分組的路徑；自動加入照路徑排序；`FolderJSON` 的 `parent` 來回、舊版清單（沒有欄位）不動層次、`""` 移回第一層；封包路徑來回（含超過三層、只有 `folder` 的舊封包）；MCP 的路徑。
 - Mac DEBUG、Windows 虛擬機：建三層（第三層沒有「新增子資料夾」）、拖曳和「移到…」、不能放的情況、刪除的確認、改名撞名、側欄展開和縮排、會議的移到資料夾選單、依資料夾分組、只看資料夾含子資料夾、提問的範圍；兩台接假雲端（`fake-cloud-server.py --records`）互相同步層次，一台用舊版推一次清單，層次不被弄平；封包匯出、匯入；共用資料夾接本機的伺服器（停用和說明）；深淺色、英文、Windows 對比主題。
