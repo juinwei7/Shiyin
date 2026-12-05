@@ -466,10 +466,11 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 |---|---|---|
 | AlternativeTo | 登錄 app，加到 Otter、Granola、MacWhisper、Meetily 的替代清單 | 要驗證 email |
 | OpenAlternative | 表單送出 | 要登入 |
-| open-source-mac-os-apps | 改 applications.json 發 PR | 2026-10-21 發了 serhii-londar/open-source-mac-os-apps#1730，2026-10-29 還沒合併 |
+| open-source-mac-os-apps | 改 applications.json 發 PR | 2026-10-21 發了 serhii-londar/open-source-mac-os-apps#1730，2026-11-22 合併 |
 | Product Hunt、Show HN | 本人發、本人回應 | 不能拉票 |
 | 台灣媒體、社群 | 寄給報導過 Breeze ASR 25 的 INSIDE、TechNews；PTT MAC 板 | |
-| awesome-whisper | 要 100 顆星以上 | 之後再說 |
+| awesome-whisper、awesome-macOS | 發 PR | 2026-12-05 都送不進去：sindresorhus/awesome-whisper（2026-09 起）、iCHAIT/awesome-macOS（2026-10-21 起）只讓協作者、以前的貢獻者開 PR |
+| awesome-privacy | Speech to Text 分類 | pluja/awesome-privacy 要專案滿 6 個月、有穩定版，2027-04 以後再送 |
 
 不做：awesome-selfhosted（只收網路服務）、Homebrew 官方 cask（要公證）、買連結、灌評論、用多個帳號推薦。
 
@@ -485,12 +486,37 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
   - 所以 Google 這邊要靠 §14.4 的站外連結和在 Search Console 手動「要求建立索引」（一天約 10 個），再改站內的字幫助不大。2026-11-18 送了 7 個：三種語言的首頁、Windows 頁、指南列表、比較（中文）、Google Meet 逐字稿。
   - Bing 這邊（ChatGPT 搜尋、Copilot、DuckDuckGo 用它的索引）：DuckDuckGo 搜 `site:shiyin.weibuilds.com` 有首頁、英日文首頁、Windows 頁和 5 篇指南，IndexNow 有用。
   - 用各家爬蟲的 User-Agent（Googlebot、bingbot、GPTBot、OAI-SearchBot、ClaudeBot、PerplexityBot、ChatGPT-User、Claude-User）抓首頁、指南、llms.txt 都是 200，Cloudflare 沒有擋。
+- **2026-12-05 的狀況**（上線 6 週半）：
+  - Google：sitemap 12-04 讀取成功、155 個網址，**編入索引仍是 0**（索引報表還停在 23 個：已檢索未建立索引 10、已找到未建立索引 13）。首頁 11-19 被抓過（11-18 要求建立索引之後）還是沒收；即時測試「Google 可為網址建立索引」、轉譯畫面正常；沒有人工判決處罰、安全性問題。90 天只抓 105 次，404 只有 11-03 以前的 `/favicon.ico`。外部連結仍是 0。
+  - 整個網域 Google 只收了 `www.weibuilds.com` 首頁，而那一頁沒有直接連到官網（只連到部落格自己的 `/projects/shiyin/`，那頁沒收）。
+  - 第三方的目錄 veryearth.com 從 awesome-mac 自動收錄了官網，整段照抄標題和說明，Google 已經收了它的 4 頁。README 和首頁只有一句一樣，不是跟 GitHub 重複。
+  - 搜「拾音 Shiyin」Google 會改搜「十音 Shiyin」（同名的影片創作者），AI 摘要有提到拾音，引用的是工具目錄 heooo.com。
+  - 11-30 指南拆成短頁後，網站從 23 頁變成 152 頁可收錄，其中 93 頁正文不到 800 字（50 頁不到 400 字）。
+  - 12-05 重新要求建立索引 11 個：三種語言的首頁、Windows 頁（中、英）、指南列表（中）、比較（英）、離線轉錄（中）、錄線上會議（英）、中英夾雜、ChatGPT／Claude（英）。第 12 個就「超過配額」；網址前綴和網域兩個資源共用同一份額度。
+  - 12-05 做了 §14.6 的收斂：可收錄的頁面 152 → 29；部落格首頁「施工中」的拾音直接連到官網。
 - **Bing**：使用者到 Bing Webmaster Tools 從 Search Console 匯入網站（ChatGPT 搜尋、Copilot 用 Bing 的索引）。
 - **AI 回答**：固定一組問題，每月各問 3 次（ChatGPT、Perplexity、Gemini、Google AI 摘要），記錄拾音被提到幾次（例如 2/3）、被引用的是哪一頁：
   - 中文：「Mac 上推薦的會議記錄 app」「Google Meet 中文逐字稿怎麼做」「不上傳的會議逐字稿工具」「中英夾雜的逐字稿工具」
   - 英文：「open source Granola alternative for Mac」「local meeting transcription app for Mac」「meeting notes app that uses my ChatGPT subscription」
   - 日文：「Mac 議事録 アプリ 無料 ローカル」
 - **Cloudflare 流量**：參照來源主機（google、bing、chatgpt.com、perplexity.ai）。
+
+### 14.6 Google 收錄之前先收斂
+
+官網上線 6 週半 Google 一頁都沒收（§14.5），網址審查、即時測試都沒有技術問題。Google 的說明和實務文章對這種狀況的做法一致：
+
+- 「已檢索 - 目前尚未建立索引」常常是看整個網站的品質，不是單一頁。Google 對網站整體的判斷說過：沒幫助的內容比例高，其他頁面也會受影響，拿掉沒幫助的內容可以幫其他頁面。
+- 新網站先求少而扎實：先讓首頁收錄，Google 再從首頁往下收。
+- 從 Google 已經收錄的頁面連過來，比只在 sitemap 裡有力。
+
+所以 2026-12-05 起：
+
+- **只開放 29 頁給搜尋引擎**：三種語言的首頁、版本說明、Windows 頁、企業版、方案、指南列表，和 §14.2 的 11 篇教學、比較。這些在 sitemap 裡。
+- **指南的主題總覽、小頁（§19，126 頁）和法律頁（隱私權、條款、退款、Cookie）`noindex, follow`、不放 sitemap**：小頁一頁講一件事，正文多半只有兩三百字；法律頁對搜尋沒有幫助。頁面照常顯示、連結照常可以點，canonical、分享預覽照舊（`layout` 的 `holdIndex`）。`llms.txt` 照樣列出每一頁（給 AI 工具讀，跟 Google 收錄無關）。
+- **作者的部落格首頁（Google 唯一收錄的頁面）直接連到官網**：「施工中」的拾音原本連到部落格的 `/projects/shiyin/`，改成 `https://shiyin.weibuilds.com/`。
+- 部署後每天在 Search Console 對這 29 頁要求建立索引，額度用完隔天繼續。
+
+**什麼時候加回來**：首頁、教學文章開始編入索引（Search Console 的「已編入索引」大於 0，且維持兩週）之後，先把主題總覽加回 sitemap、拿掉 noindex，再一批一批加小頁；正文太短的小頁先補內容或併到總覽再加。
 
 ## 15. 介紹影片
 
@@ -622,7 +648,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 搜尋（`site/src/docs-search.ts`，建置時用 `stripTypeScriptTypes` 轉成 `/docs-search.js`）：索引寫在每一頁的 `<script type="application/json" id="docs-index">`（CSP 不允許另外抓檔案）：每一頁的標題、主題、一句話、小標題、內文。每個詞都要出現，標題最重要，再來小標題、一句話、內文；最多八筆，打的詞標出來，對到小標題時連到那一段。↑↓ 選、Enter 或點了過去、Esc 清掉；打了字時面板只列結果。沒有 JavaScript 時搜尋框藏著。
 - 內容：`site/src/docs.mjs` 的 `DOCS` 是段落的材料（照 5.5.0 已經發布的功能寫，README、app 的使用說明、規格；還沒上線的拾音雲端不寫），`TOPICS` 是主題和小頁：每個小頁用 `from` 指定拿哪幾段、寫一句話的 `desc`（好幾段併一頁時另外寫 `h1`）。段落裡「`../舊的頁/#段落`」的連結產生時換成新的網址。Mac 為主，Windows 不同的地方各頁用灰色的「Windows」標出來，另外集中在參考的兩頁。錄音截圖的 AMI 出處跟著截圖。
 - 語言：主題、小頁有中文、英文；日文版的指南首頁、面板列出日文的教學文章，主題、小頁連到英文（標「English」），日文之後再補。教學文章照舊只有寫了的語言。
-- 樣式只寫進指南的頁面（`site/src/docs.css`）；sitemap、`llms.txt`（英文的主題和小頁）列出每一頁；結構化資料：小頁 `TechArticle`、總覽 `CollectionPage`，麵包屑到主題、小頁。頁面標題「小頁｜主題｜拾音指南」（英文「小頁 – 主題 | Shiyin Guides」）。
+- 樣式只寫進指南的頁面（`site/src/docs.css`）；`llms.txt`（英文的主題和小頁）列出每一頁，sitemap 在 Google 收錄官網之前先不放主題和小頁（noindex，§14.6）；結構化資料：小頁 `TechArticle`、總覽 `CollectionPage`，麵包屑到主題、小頁。頁面標題「小頁｜主題｜拾音指南」（英文「小頁 – 主題 | Shiyin Guides」）。
 
 ## 20. 拾音雲端的網頁（`/signin/`、`/account/…`、`/checkout/`、`/s/`、`/shares/`；2026-12-01 使用者：「後台應該只能提供api，頁面全部由官網處理」）
 

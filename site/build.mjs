@@ -20,7 +20,6 @@ import { loadAllReleases, loadStars } from './src/releases.mjs';
 import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage } from './src/pages.mjs';
 import { CLOUD_PAGES, cloudHeaders } from './src/cloud.mjs';
 import { pricingUpdated } from './src/pricing.mjs';
-import { legalUpdated } from './src/legal.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
@@ -199,16 +198,8 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
     ...entries(all('enterprise'), enterpriseUpdated),
     ...entries(all('pricing'), pricingUpdated),
-    ...entries(all('privacy'), legalUpdated),
-    ...entries(all('terms'), legalUpdated),
-    ...entries(all('refund'), legalUpdated),
-    ...entries(all('cookies'), legalUpdated),
+    // 法律頁、指南的主題總覽和小頁先不放（noindex，§14.6）：Google 收錄官網之後再加回來
     ...(GUIDES.length ? entries(all('guides', guidesLangs()), [...GUIDES, ...DOCS].map((g) => g.updated).sort().at(-1)) : []),
-    // 指南的主題總覽、小頁（§19）：中文、英文
-    ...TOPICS.flatMap((t) => [
-      ...entries(Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, t.id)])), t.pages.map((p) => pageContent('en', t, p).updated).sort().at(-1)),
-      ...t.pages.flatMap((p) => entries(Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, t.id, p.slug)])), pageContent('en', t, p).updated)),
-    ]),
     ...GUIDES.flatMap((g) => entries(Object.fromEntries(guideLangs(g).map((l) => [l, guidePath(l, g.slug)])), g.updated)),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>
