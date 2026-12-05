@@ -1187,6 +1187,19 @@ public sealed class AppTests : IDisposable
         Assert.Equal(b, db.ClaimNext(JobLane.Transcribe)!.MeetingId);
     }
 
+    /// <summary>依回答修正進行中又送回答（M§31.2）：只有 revise 時可以接著排；還有別種工作（整理、壓縮…）時要擋（同 Mac）</summary>
+    [Fact]
+    public void ActiveJobsExceptRevise()
+    {
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        Assert.False(db.HasActiveJobs(id));
+        db.Enqueue(id, JobKind.Revise);
+        Assert.True(db.HasActiveJobs(id));
+        Assert.False(db.HasActiveJobs(id, except: JobKind.Revise));
+        db.Enqueue(id, JobKind.Summarize);
+        Assert.True(db.HasActiveJobs(id, except: JobKind.Revise));
+    }
+
     [Fact]
     public void ProblemReportHasNoMeetingContent()
     {

@@ -578,8 +578,7 @@ struct LiveAskPanel: View {
 
     private func submit() {
         guard canSubmit(model.liveAskUnavailableReason) else { return }
-        model.askLive(question)
-        question = ""
+        if model.askLive(question) { question = "" }
     }
 }
 

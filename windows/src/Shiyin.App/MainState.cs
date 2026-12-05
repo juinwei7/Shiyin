@@ -18,6 +18,8 @@ public sealed class MainState
     bool listDirty, detailDirty;
     /// <summary>每個模型上次看到的狀態：只是下載進度往前就不重畫整個畫面</summary>
     readonly Dictionary<ModelStore.Model, ModelStore.State> modelStates = [];
+    /// <summary>上一次記「錄音用過」的那場和時間（Player.Played；M§127）</summary>
+    (long Id, DateTimeOffset At)? lastAudioTouch;
 
     public List<MeetingRow> Meetings { get; private set; } = [];
     public List<MeetingRow> Trash { get; private set; } = [];
@@ -86,10 +88,14 @@ public sealed class MainState
         // 雲端紀錄（R144）：正在看的那場的錄音先下載；同步的狀態變了重畫（側欄底部、會議頁的雲朵）
         host.Cloud.Selected = () => Selection;
         host.Cloud.StateChanged += () => host.Post(() => Changed?.Invoke());
-        // 本機只留最近的錄音（R152、M§127）：開始播放時記這台用到這場的錄音（一天最多寫一次）
+        // 本機只留最近的錄音（R152、M§127）：開始播放時記這台用到這場的錄音（一天最多寫一次）。
+        // 一直點時間點時每一下都會來：同一場一小時內記過就不再寫資料庫（同 Mac）
         host.Player.Played += () =>
         {
             if (Selection is not long id || Detail?.Meeting.Id != id) return;
+            var now = DateTimeOffset.Now;
+            if (lastAudioTouch is { } last && last.Id == id && now - last.At < TimeSpan.FromHours(1)) return;
+            lastAudioTouch = (id, now);
             try { host.Db.TouchAudio(id); }
             catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"touch audio failed: {e.SqliteErrorCode}"); }
         };

@@ -40,6 +40,20 @@ public sealed partial class EnterpriseTests
         Assert.Empty(await a.Controller.OffloadLocalAudio(later));
         a.Controller.AudioInUse = null;
 
+        // 錄音檔移不開（Windows 是被別的程式開著；其他系統用唯讀的資料夾）：這場不動，資料庫照舊記著這個檔（5.7.0 發布前的 code review）
+        var dir = Path.GetDirectoryName(path)!;
+        var locked = OperatingSystem.IsWindows() ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read) : null;
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try { Assert.Empty(await a.Controller.OffloadLocalAudio(later)); }
+        finally
+        {
+            locked?.Dispose();
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        Assert.True(File.Exists(path));
+        Assert.NotEqual("", a.Db.Meeting(id)!.AudioFile);
+        Assert.False(Link().AudioOffloaded);
+
         // 移走：錄音檔刪了、這台記成只在雲端；不算改過、內容版本不變（不會重傳）
         var version = a.Db.CloudVersion(id);
         Assert.Equal([id], await a.Controller.OffloadLocalAudio(later));

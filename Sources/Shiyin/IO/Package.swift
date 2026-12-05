@@ -151,11 +151,12 @@ enum MeetingPackage {
         }
     }
 
-    /// 封包帶的資料夾（R153.8、design §128.4）：有 folderPath 照路徑放，只有 folder 的放第一層的同名資料夾；沒有是 nil
+    /// 封包帶的資料夾（R153.8、design §128.4）：有 folderPath 照路徑放，只有 folder 的放第一層的同名資料夾；沒有是 nil。
+    /// 同名的是共用資料夾時不放進去（createOwnFolder；放進共用資料夾要經過確認，design §126.2）
     static func packageFolder(_ info: MeetingJSON, db: AppDatabase) throws -> Int64? {
         if let path = info.folderPath, let id = try db.folderId(creatingPath: path) { return id }
         guard let name = info.folder?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
-        return try db.createFolder(name)
+        return try db.createOwnFolder(name)
     }
 
     /// 解開的封包寫成新的一場。created：每放好一份文件的原始檔就回報它的位置（documents 底下）

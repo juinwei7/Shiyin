@@ -184,6 +184,54 @@ public sealed class SharedFoldersTests : IDisposable
         Assert.Equal(own, db.CreateOwnFolder("週會"));
     }
 
+    /// <summary>
+    /// 自己的會議不會沒經過確認就進共用資料夾（5.7.0 發布前的 code review，同 Mac）：雲端紀錄拉到的改名不合併進共用資料夾；
+    /// 只有 folder 的封包、雲端紀錄拉到的資料夾同名的是共用資料夾時建自己的；別台剛共用出去的資料夾，這台在裡面建的子資料夾移到第一層
+    /// </summary>
+    [Fact]
+    public void OwnMeetingsNeverLandInSharedFolders()
+    {
+        var joined = db.CreateFolder("專案");
+        db.SetFolderCloudId(joined, "s1");
+        var mine = db.CreateFolder("週會");
+        var mineId = db.MarkFolderShared(mine, null);
+        List<AppDatabase.SharedFolderState> remote = [State("s1", "專案"), State(mineId, "週會", owner: true)];
+        db.ApplySharedFolders(remote);
+
+        // 改名撞到共用資料夾（我加入的、我共用出去的）：不合併，會議留在原本的資料夾
+        var q = db.CreateFolder("Q");
+        var meeting = Meeting();
+        db.SetFolder([meeting], q);
+        Assert.Equal(FolderProblem.NameTaken, Assert.Throws<FolderException>(() => db.RenameFolder(q, "專案")).Problem);
+        Assert.Equal(FolderProblem.NameTaken, Assert.Throws<FolderException>(() => db.RenameFolder(q, "週會")).Problem);
+        Assert.Equal(q, db.Meeting(meeting)!.FolderId);
+
+        // 同名的是我共用出去的：自己的改用「週會 2」，再來一次用同一個
+        var beside = db.CreateOwnFolder("週會");
+        Assert.NotEqual(mine, beside);
+        Assert.Equal("週會 2", db.FolderById(beside)!.Name);
+        Assert.Equal(0, db.FolderById(beside)!.Shared);
+        Assert.Equal(beside, db.CreateOwnFolder("週會"));
+        // 同名的是我加入的：那個換名字，自己的用原本的名字
+        var own = db.CreateOwnFolder("專案");
+        Assert.NotEqual(joined, own);
+        Assert.Equal("專案", db.FolderById(own)!.Name);
+
+        // 別台剛共用出去的資料夾 F，這台在 F 裡建了「客戶」：移到第一層，第一層已經有「客戶」的加數字；裡面的會議不跟著共用
+        var f = db.CreateFolder("F");
+        var g = db.CreateFolder("客戶", f);
+        db.CreateFolder("客戶");
+        var inG = Meeting("客戶的會");
+        db.SetFolder([inG], g);
+        db.SetFolderCloudId(f, "s2");
+        db.ApplySharedFolders([.. remote, State("s2", "F", owner: true)]);
+        Assert.Null(db.FolderById(g)!.ParentId);
+        Assert.Equal("客戶 2", db.FolderById(g)!.Name);
+        Assert.Equal(0, db.FolderById(g)!.Shared);
+        Assert.DoesNotContain(db.Folders(), x => x.ParentId == f);
+        Assert.Equal(g, db.Meeting(inG)!.FolderId);
+    }
+
     // MARK: 上傳
 
     /// <summary>

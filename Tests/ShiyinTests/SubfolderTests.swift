@@ -375,10 +375,12 @@ final class SubfolderTests: ShiyinTestCase {
         let legacy = try XCTUnwrap(MeetingPackage.packageFolder(info(folder: "2026-12", path: nil), db: b))
         XCTAssertEqual(try b.folderPath(legacy), ["2026-12"])
         XCTAssertNil(try MeetingPackage.packageFolder(info(folder: "", path: nil), db: b))
-        // 路徑碰到共用資料夾：停在共用資料夾（裡面不能有子資料夾）
+        // 路徑的第一層同名的是共用資料夾：不放進去（要經過確認），建自己的「共用 2」
         let shared = try b.createFolder("共用")
         try b.markFolderShared(shared, account: nil)
-        XCTAssertEqual(try MeetingPackage.packageFolder(info(folder: "子", path: ["共用", "子"]), db: b), shared)
+        let beside = try XCTUnwrap(MeetingPackage.packageFolder(info(folder: "子", path: ["共用", "子"]), db: b))
+        XCTAssertEqual(try b.folderPath(beside), ["共用 2", "子"])
+        XCTAssertNotEqual(try MeetingPackage.packageFolder(info(folder: "共用", path: nil), db: b), shared)
         // JSON：folder 照舊是名稱，另外有 folderPath
         let data = try JSONEncoder().encode(info(folder: "2026-12", path: ["產品", "2026-12"]))
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])

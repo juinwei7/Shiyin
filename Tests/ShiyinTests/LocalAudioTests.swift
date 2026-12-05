@@ -55,6 +55,27 @@ final class LocalAudioTests: ShiyinTestCase {
         XCTAssertEqual(try db.offloadCandidates(before: now).map(\.meeting.id), [id])
     }
 
+    /// 錄音檔在同一個交易裡刪：刪不掉時整筆退回，資料庫照舊記著這個檔（5.7.0 發布前的 code review）；刪得掉時檔案沒了
+    func testOffloadRemovesTheFileOrRollsBack() throws {
+        let db = try makeDatabase()
+        let id = try oldSyncedMeeting(db)
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("offload-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path); try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("audio.wav")
+        try Data("x".utf8).write(to: file)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: dir.path)
+        XCTAssertThrowsError(try db.setCloudAudioOffloaded(id, signature: signature, removing: file))
+        XCTAssertNotEqual(try db.meeting(id)?.audioFile, "")
+        XCTAssertFalse(try XCTUnwrap(db.cloudMeeting(id, account: account)).audioOffloaded)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+        XCTAssertTrue(try db.setCloudAudioOffloaded(id, signature: signature, removing: file))
+        XCTAssertEqual(try db.meeting(id)?.audioFile, "")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
     func testOffloadKeepsTheCloudVersionAndDoesNotUpload() throws {
         let db = try makeDatabase()
         let id = try oldSyncedMeeting(db)

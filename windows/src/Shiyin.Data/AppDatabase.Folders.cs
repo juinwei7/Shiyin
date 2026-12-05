@@ -41,18 +41,13 @@ public sealed partial class AppDatabase
     }
 
     /// <summary>
-    /// 照路徑一層一層找、沒有就建（封包的 folderPath，R153.8、M§128.4）：每一層照「同一層同名就用那個」；超過三層的放在第三層，
-    /// 某一層建不了（上層是共用資料夾）就放在建得了的最後一層。路徑是空的回傳 null
+    /// 照路徑一層一層找、沒有就建（封包的 folderPath，R153.8、M§128.4）：名字去掉前後空白（同 Mac），每一層照「同一層同名就用那個」，
+    /// 同名的是共用資料夾時不放進去（OwnFolderId：封包不能不經確認就把會議放進共用資料夾）；超過三層的放在第三層。路徑是空的回傳 null
     /// </summary>
     public long? EnsureFolderPath(IReadOnlyList<string> path) => Write(db =>
     {
         long? current = null;
-        foreach (var name in path.Where(n => n.Length > 0).Take(MaxFolderDepth))
-        {
-            if (db.Scalar("SELECT id FROM folders WHERE name = ? AND parent_id IS ?", name, current) is long found) { current = found; continue; }
-            if (current is not null && Tree(db).CreateProblem(current) is not null) break;
-            current = FolderId(db, name, current);
-        }
+        foreach (var name in path.Select(n => n.Trim()).Where(n => n.Length > 0).Take(MaxFolderDepth)) current = OwnFolderId(db, name, current);
         return current;
     });
 
@@ -78,7 +73,8 @@ public sealed partial class AppDatabase
     /// <summary>
     /// 重新命名（M§92.2、§128.2）：名字是空的不做；同一層沒有同名的就只改資料夾表。跟同一層的資料夾同名時合併進那一個：會議（垃圾桶裡的也是）移過去、
     /// 那一個沒有條件就把這個的條件帶過去，有就用它的（這個的條件跟著資料夾刪掉，ON DELETE CASCADE），最後刪掉這個資料夾。
-    /// 兩個裡面任一個有子資料夾時不合併，丟 FolderException（HasSubfolders，R153.2）。回傳最後留下的資料夾 id
+    /// 兩個裡面任一個有子資料夾時不合併，丟 FolderException（HasSubfolders，R153.2）；同名的是共用資料夾時不合併（自己的會議會變成同事看得到；
+    /// 介面先擋了，這裡擋雲端紀錄拉到的別台改名，M§126.2），丟 FolderException（NameTaken）。回傳最後留下的資料夾 id
     /// </summary>
     public long RenameFolder(long id, string name)
     {
@@ -91,6 +87,7 @@ public sealed partial class AppDatabase
                 db.Execute("UPDATE folders SET name = ? WHERE id = ?", name, id);
                 return id;
             }
+            if (db.Scalar("SELECT shared FROM folders WHERE id = ?", target) is long shared && shared != 0) throw new FolderException(FolderProblem.NameTaken);
             if (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IN (?, ?))", id, target) is long v && v != 0)
                 throw new FolderException(FolderProblem.HasSubfolders);
             db.Execute("UPDATE meetings SET folder_id = ?, updated_at = ? WHERE folder_id = ?", target, Clock.Now(), id);
