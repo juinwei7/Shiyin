@@ -149,7 +149,8 @@ struct SidebarFolderRows: View {
             case .peek(let folderId, let depth):
                 // 共用資料夾：最上面一行「還有 N 場是同事放的・在網頁上看」（R151.3）
                 SidebarPeek(rows: model.peekRows(folderId: folderId), sharedFolder: model.folderSharing(folderId) != 0 ? folderId : nil,
-                            indent: depth, hasSubfolders: model.folderTree.hasChildren(folderId)) { model.showFolder(folderId) }
+                            indent: depth, hasSubfolders: model.folderTree.hasChildren(folderId),
+                            total: model.folderTotal(folderId)) { model.showFolder(folderId) }
             }
         }
     }

@@ -36,6 +36,13 @@ extension AppModel {
     /// 直接放在這個資料夾裡的會議（不含子資料夾的、垃圾桶），日期新到舊（資料庫讀出來的順序）
     func peekRows(folderId: Int64) -> [MeetingRow] { meetings.filter { $0.meeting.folderId == folderId } }
 
+    /// 這個資料夾和所有子資料夾裡的場數：「顯示全部 N 場」照這個（只看這個資料夾時列出的就是這些，R153.3）。
+    /// 會議大多放在子資料夾、這一層不到 5 場時也要有入口
+    func folderTotal(_ folderId: Int64) -> Int {
+        let ids = Set([folderId] + folderTree.descendants(folderId))
+        return meetings.filter { $0.meeting.folderId.map(ids.contains) == true }.count
+    }
+
     /// 點了展開的那一場：人物模式換回會議、選那場；下面的列表不換
     func openFromSidebar(_ id: Int64) {
         sidebarMode = .meetings
