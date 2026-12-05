@@ -11,15 +11,17 @@ public abstract record RenameTarget
     public sealed record Meeting(long Id) : RenameTarget;
     /// <summary>資料夾（id，R118）</summary>
     public sealed record Folder(long Id) : RenameTarget;
-    public sealed record NewFolder(IReadOnlyList<long> Ids) : RenameTarget;
+    /// <summary>新資料夾：Ids 是要移進去的會議（「+」建的是空的）；Parent 有給時是「新增子資料夾…」（R153.1），建在那個資料夾裡</summary>
+    public sealed record NewFolder(IReadOnlyList<long> Ids, long? Parent = null) : RenameTarget;
     public sealed record Person(long Id) : RenameTarget;
     public sealed record Bookmark(long Id) : RenameTarget;
 
-    /// <summary>DEBUG 的 state（renameTarget）：同 Mac 的 "\(self)"，例如 meeting(42)、folder(3)、newFolder([1, 2])</summary>
+    /// <summary>DEBUG 的 state（renameTarget）：同 Mac 的 "\(self)"，例如 meeting(42)、folder(3)、newFolder([1, 2])、newSubfolder(3)（新增子資料夾）</summary>
     public string Key => this switch
     {
         Meeting m => $"meeting({m.Id})",
         Folder f => $"folder({f.Id})",
+        NewFolder { Parent: long parent } => $"newSubfolder({parent})",
         NewFolder n => $"newFolder([{string.Join(", ", n.Ids)}])",
         Person p => $"person({p.Id})",
         Bookmark b => $"bookmark({b.Id})",
@@ -39,21 +41,26 @@ public static class Renaming
         return trimmed.Length > 0 && (target is RenameTarget.NewFolder || trimmed != original) && !(IsEmptyNewFolder(target) && conflict is not null);
     }
 
-    /// <summary>「資料夾」標題的「+」建的空資料夾（R104）；從會議的選單建的新資料夾會把會議移進去</summary>
+    /// <summary>「資料夾」標題的「+」建的空資料夾（R104）、「新增子資料夾…」（R153.1）；從會議的選單建的新資料夾會把會議移進去</summary>
     public static bool IsEmptyNewFolder(RenameTarget target) => target is RenameTarget.NewFolder { Ids.Count: 0 };
 
+    /// <summary>資料夾都在第一層（還沒有子資料夾時、測試）</summary>
+    public static string? Conflict(RenameTarget target, string name, IEnumerable<(long Id, string Name)> folders, IEnumerable<(long Id, string Name)> people) =>
+        Conflict(target, name, folders.Select(f => (f.Id, f.Name, (long?)null)), people);
+
     /// <summary>
-    /// 改成這個名字會跟別的東西合併時，那個東西的名字（說明換成合併的提醒）：別的資料夾同名（區分大小寫，同資料庫）、
-    /// 人物同名（大小寫不分，同 AppDatabase.RenamePerson）。其他是 null
+    /// 改成這個名字會跟別的東西合併時，那個東西的名字（說明換成合併的提醒）：同一層別的資料夾同名（區分大小寫，同資料庫；子資料夾 R153.2，
+    /// Parent 是上層）、人物同名（大小寫不分，同 AppDatabase.RenamePerson）。其他是 null
     /// </summary>
-    public static string? Conflict(RenameTarget target, string name, IEnumerable<(long Id, string Name)> folders, IEnumerable<(long Id, string Name)> people)
+    public static string? Conflict(RenameTarget target, string name, IEnumerable<(long Id, string Name, long? Parent)> folders, IEnumerable<(long Id, string Name)> people)
     {
         var trimmed = name.Trim();
         if (trimmed.Length == 0) return null;
+        var list = folders.ToList();
         return target switch
         {
-            RenameTarget.Folder f => folders.Any(x => x.Name == trimmed && x.Id != f.Id) ? trimmed : null,
-            RenameTarget.NewFolder => folders.Any(x => x.Name == trimmed) ? trimmed : null,
+            RenameTarget.Folder f => list.Any(x => x.Name == trimmed && x.Id != f.Id && x.Parent == list.FirstOrDefault(y => y.Id == f.Id).Parent) ? trimmed : null,
+            RenameTarget.NewFolder n => list.Any(x => x.Name == trimmed && x.Parent == n.Parent) ? trimmed : null,
             RenameTarget.Person p => people.Where(x => x.Id != p.Id && string.Equals(x.Name, trimmed, StringComparison.OrdinalIgnoreCase))
                 .Select(x => x.Name).FirstOrDefault(),
             _ => null,
@@ -92,8 +99,8 @@ public sealed partial class AppController
                 UpdateInfo(m.Id, trimmed, meeting.MeetingDate, meeting.Participants);
                 break;
             case RenameTarget.Folder f: return RenameFolder(f.Id, trimmed);
-            // 「+」建的是空的資料夾（R104），從會議的選單建的會把會議移進去
-            case RenameTarget.NewFolder n when n.Ids.Count == 0: CreateFolder(trimmed); break;
+            // 「+」建的是空的資料夾（R104），「新增子資料夾…」建在那個資料夾裡（R153.1），從會議的選單建的會把會議移進去
+            case RenameTarget.NewFolder n when n.Ids.Count == 0: CreateFolder(trimmed, n.Parent); break;
             case RenameTarget.NewFolder n: MoveToNewFolder(n.Ids, trimmed); break;
             case RenameTarget.Person p: RenamePerson(p.Id, trimmed); break;
             case RenameTarget.Bookmark b:

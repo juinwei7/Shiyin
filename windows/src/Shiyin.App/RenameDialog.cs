@@ -36,6 +36,8 @@ public static partial class Dialogs
             _ => L.T("名稱"),
         };
         var heading = RenameTitle(target);
+        // 新增子資料夾（R153.1、M§128.3）：說明「放在「X」裡」
+        var parentPath = target is RenameTarget.NewFolder { Parent: long parent } ? state.FolderPathText(parent) : null;
         var sheet = new SheetDialog(window, heading);
         var saved = false;
         var hint = Sheet.Subtitle("");
@@ -45,17 +47,18 @@ public static partial class Dialogs
         sheet.Form.Children.Add(box);
         sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), primary));
 
-        // 資料夾、人物（合併的提醒）：打開時的名單
-        var folders = state.Folders.Select(f => (f.Id, f.Name)).ToList();
+        // 資料夾、人物（合併的提醒）：打開時的名單；資料夾的名字只在同一層裡不重複（R153.2）
+        var tree = state.FolderTree;
+        var folders = tree.All.Select(f => (f.Id, f.Name, tree.Parent(f.Id))).ToList();
         var people = host.Db.PeopleOverview().Select(p => (p.Id, p.Name)).ToList();
         var time = target is RenameTarget.Bookmark b ? host.Db.Bookmark(b.Id)?.Time ?? 0 : 0;
-        // 共用資料夾不能跟別的資料夾合併（M§126.2）：改成另一個資料夾的名字時（任一個是共用的）說明、不能存
+        // 共用資料夾不能跟別的資料夾合併（M§126.2）、有子資料夾的不能合併（R153.2）：改成同一層另一個資料夾的名字時說明、不能存
         string? Blocked()
         {
             if (target is not RenameTarget.Folder f || Renaming.Conflict(target, box.Text, folders, people) is not { } other) return null;
-            var otherId = folders.FirstOrDefault(x => x.Name == other && x.Id != f.Id).Id;
-            return state.FolderSharing(f.Id) != 0 || state.FolderSharing(otherId) != 0
-                ? L.F("已經有「%@」。共用資料夾不能跟別的資料夾合併，換一個名字。", other) : null;
+            var otherId = folders.FirstOrDefault(x => x.Name == other && x.Id != f.Id && x.Item3 == tree.Parent(f.Id)).Id;
+            if (state.FolderSharing(f.Id) != 0 || state.FolderSharing(otherId) != 0) return L.F("已經有「%@」。共用資料夾不能跟別的資料夾合併，換一個名字。", other);
+            return tree.HasChildren(f.Id) || tree.HasChildren(otherId) ? AppController.FolderProblemText(FolderProblem.HasSubfolders, other) : null;
         }
         bool CanSave() => Renaming.CanSave(target, original, box.Text, Renaming.Conflict(target, box.Text, folders, people)) && Blocked() is null;
         void Update()
@@ -64,7 +67,7 @@ public static partial class Dialogs
             hint.Text = Blocked()
                 // 我建立的共用資料夾：成員看到的名稱也會跟著改
                 ?? (conflict is null && target is RenameTarget.Folder shared && state.FolderSharing(shared.Id) == 1
-                    ? L.T("共用資料夾的成員看到的名稱也會跟著改。") : RenameHint(target, conflict, time));
+                    ? L.T("共用資料夾的成員看到的名稱也會跟著改。") : RenameHint(target, conflict, time, parentPath));
             primary.IsEnabled = CanSave();
         }
         void Save()
@@ -97,14 +100,18 @@ public static partial class Dialogs
     {
         RenameTarget.Meeting => L.T("重新命名會議"),
         RenameTarget.Folder => L.T("重新命名資料夾"),
+        RenameTarget.NewFolder { Parent: not null } => L.T("新增子資料夾"),
         RenameTarget.NewFolder => L.T("新資料夾"),
         RenameTarget.Person => L.T("重新命名這個人"),
         _ => L.T("重新命名標記"),
     };
 
-    /// <summary>說明（R102.2，同 Mac）；改成會合併的名字時換成提醒</summary>
-    static string RenameHint(RenameTarget target, string? conflict, double bookmarkTime)
+    /// <summary>說明（R102.2，同 Mac）；改成會合併的名字時換成提醒。新增子資料夾：「放在「X」裡」（parentPath 是上層的完整路徑）</summary>
+    static string RenameHint(RenameTarget target, string? conflict, double bookmarkTime, string? parentPath = null)
     {
+        // 新增子資料夾：同一層有同名的不能建（同「+」），說明同 Mac
+        if (conflict is not null && parentPath is not null) return L.F("已經有「%@」。", conflict);
+        if (parentPath is not null) return L.F("放在「%@」裡", parentPath);
         if (conflict is not null)
             return Renaming.IsEmptyNewFolder(target) ? L.F("已經有「%@」。", conflict)
                 : target is RenameTarget.NewFolder ? L.F("已經有「%@」，會議會移進那個資料夾。", conflict) : L.F("已經有「%@」，儲存後會合併成一個。", conflict);

@@ -146,9 +146,11 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
             foreach (var hit in db.Search(keyword, 300))
                 (hits.TryGetValue(hit.MeetingId, out var list) ? list : hits[hit.MeetingId] = []).Add(hit);
         var cutoff = DateText.String(DateOnly.FromDateTime(DateTime.Now.AddDays(-30)));
+        // 「目前的資料夾」包含子孫資料夾的會議（R153.3）
+        var folders = scope == AskScope.Folder && folder is long f ? db.LoadFolderTree().WithDescendants(f) : [];
         bool InScope(Meeting? m) => m is { DeletedAt: null } && scope switch
         {
-            AskScope.Folder => folder is not null && m.FolderId == folder,
+            AskScope.Folder => m.FolderId is long id && folders.Contains(id),
             AskScope.Recent => string.CompareOrdinal(m.MeetingDate, cutoff) >= 0,
             _ => true,
         };

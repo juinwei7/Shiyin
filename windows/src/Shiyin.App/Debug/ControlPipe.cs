@@ -783,7 +783,11 @@ public static partial class ControlPipe
             ["sidebarOrder"] = new JsonArray([.. (main?.SidebarKeys() ?? []).Select(x => (JsonNode)x)]),
             ["showImportSheet"] = Dialogs.ImportOpen,
             // 側欄的資料夾（R104，同 Mac）：資料夾表裡的每一個和場數（名字，另外多 folderId，R118）
-            ["folders"] = new JsonArray([.. (main?.State.Folders ?? []).Select(f => (JsonNode)new JsonObject { ["name"] = f.Name, ["count"] = f.Count, ["folderId"] = f.Id })]),
+            // 子資料夾（R153）：上層的 id、完整路徑
+            ["folders"] = new JsonArray([.. (main?.State.Folders ?? []).Select(f => (JsonNode)new JsonObject
+            {
+                ["name"] = f.Name, ["count"] = f.Count, ["folderId"] = f.Id, ["parent"] = main!.State.FolderTree.Parent(f.Id), ["path"] = main.State.FolderPathText(f.Id),
+            })]),
             ["folderRuleDialog"] = Dialogs.EditingFolderRule is long editing ? main?.State.FolderName(editing) : null,
             // 會議結束的倒數（R95、M§69）：剩幾秒，沒在倒數是 -1（同 Mac 的 meetingprompts 的 countdown）
             ["meetingEndCountdown"] = host.MeetingEnd.Remaining(DateTime.UtcNow),

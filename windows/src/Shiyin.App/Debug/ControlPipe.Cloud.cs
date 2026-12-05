@@ -80,7 +80,7 @@ public static partial class ControlPipe
     {
         if (args.Length < 2 || args[0] != "sharedfolder") return null;
         var controller = host.Controller;
-        long? Named(int i) => args.Length > i ? host.Db.Folders().FirstOrDefault(f => f.Name == args[i])?.Id : null;
+        long? Named(int i) => args.Length > i ? FolderNamed(host, args[i]) : null;
         string[] Emails(int i) => args.Length > i ? args[i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) : [];
         // 結果：成功沒、錯誤（伺服器的訊息）、還登入著沒（403 not_member、not_owner 不能登出）
         JsonNode Result(Exception? error) => new JsonObject

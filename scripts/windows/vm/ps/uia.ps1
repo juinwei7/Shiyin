@@ -12,7 +12,7 @@
 #                                         再點選單裡的選項（沒給就列出選單）。同一次做完：下一個 PowerShell 會搶到焦點，選單會被關掉
 #   uia.ps1 lclick <視窗> <名稱> [第幾個] [選項] [子選項]  真的滑鼠左鍵點（DropDownButton 用 Invoke 打不開選單時）
 #   uia.ps1 ctrlclick <視窗> <名稱> [第幾個] 按住 Ctrl 點（清單多選）
-#   uia.ps1 key <視窗> <虛擬鍵碼（十六進位）> [ctrl|alt]  按一個鍵（2E 是 Delete、26 是 ↑）
+#   uia.ps1 key <視窗> <虛擬鍵碼（十六進位）> [ctrl|alt|shift|ctrl+shift]  按一個鍵（2E 是 Delete、26 是 ↑）
 #   uia.ps1 menukeys <視窗> <名稱> <鍵,鍵,…|-> [right|left|more]  真的滑鼠點那個元件打開選單（right 右鍵、left 左鍵、more 點列最右邊的「⋯」），
 #                                         接著按那幾個鍵（十六進位，逗號分隔，例如 28,27,0D；- 不按），印出有焦點的選項。選單照樣開著（截圖用）
 #   uia.ps1 drag <視窗> <來源> <目標> [top|center|bottom] [停留秒數]  真的滑鼠拖曳（來源可以是「檔案總管的視窗標題::檔名」）。
@@ -242,12 +242,13 @@ switch ($Action) {
         $front = [RealInput]::Front([IntPtr]$w.Current.NativeWindowHandle)
         Start-Sleep -Milliseconds 400
         $vk = [Convert]::ToByte($Target, 16)
-        $mod = switch ($Extra) { 'ctrl' { 0x11 } 'alt' { 0x12 } 'shift' { 0x10 } default { 0 } }
+        # 修飾鍵可以疊：ctrl+shift
+        $mods = @(($Extra -split '\+') | ForEach-Object { switch ($_) { 'ctrl' { 0x11 } 'alt' { 0x12 } 'shift' { 0x10 } } })
         # ↑↓←→ 這些是延伸鍵（KEYEVENTF_EXTENDEDKEY），不然會被當成數字鍵盤的鍵
         $ext = if ($vk -ge 0x21 -and $vk -le 0x28) { 1 } else { 0 }
-        if ($mod) { [RealInput]::keybd_event($mod, 0, 0, [UIntPtr]::Zero) }
+        foreach ($mod in $mods) { [RealInput]::keybd_event($mod, 0, 0, [UIntPtr]::Zero) }
         [RealInput]::keybd_event($vk, 0, $ext, [UIntPtr]::Zero); [RealInput]::keybd_event($vk, 0, $ext -bor 2, [UIntPtr]::Zero)
-        if ($mod) { [RealInput]::keybd_event($mod, 0, 2, [UIntPtr]::Zero) }
+        foreach ($mod in $mods) { [RealInput]::keybd_event($mod, 0, 2, [UIntPtr]::Zero) }
         Start-Sleep -Milliseconds 800
         "key $Target$(if ($Extra) { "+$Extra" })$(if (-not $front) { '（拉到前面失敗）' })"
     }

@@ -594,4 +594,29 @@ static class MigrationSql
         ALTER TABLE folders ADD COLUMN shared_others INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE meetings ADD COLUMN audio_used_at TEXT;
         """;
+
+    /// <summary>
+    /// v29（R153、M§128.1、D246）：子資料夾。名字改成同一層裡不重複，拿掉 name 的 UNIQUE 只能重建表：建新表、搬資料、刪舊表、新表改名
+    /// （先把舊表改名的話，meetings、folder_rules 參照 folders 的地方會跟著改到舊表）；跑的時候外鍵是關的，id 照搬。
+    /// AUTOINCREMENT 的下一號接著舊表的下一號（刪掉的最大號不再用：側欄的鍵記 folderid:&lt;id&gt;）。同 Mac，一字不差
+    /// </summary>
+    public const string V29 = """
+        CREATE TABLE folders_new (
+          id            INTEGER PRIMARY KEY AUTOINCREMENT,
+          name          TEXT NOT NULL,
+          created_at    TEXT NOT NULL,
+          cloud_id      TEXT,
+          shared        INTEGER NOT NULL DEFAULT 0,
+          shared_others INTEGER NOT NULL DEFAULT 0,
+          parent_id     INTEGER REFERENCES folders(id) ON DELETE CASCADE
+        );
+        INSERT INTO folders_new (id, name, created_at, cloud_id, shared, shared_others)
+          SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders;
+        DELETE FROM sqlite_sequence WHERE name = 'folders_new';
+        INSERT INTO sqlite_sequence (name, seq) SELECT 'folders_new', MAX(COALESCE((SELECT seq FROM sqlite_sequence WHERE name = 'folders'), 0), COALESCE((SELECT MAX(id) FROM folders_new), 0));
+        DROP TABLE folders;
+        ALTER TABLE folders_new RENAME TO folders;
+        CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
+        CREATE INDEX folders_parent ON folders (parent_id);
+        """;
 }

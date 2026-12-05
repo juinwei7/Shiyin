@@ -131,7 +131,14 @@ public static class PackageJson
     public sealed record MeetingInfo(
         string Title, bool TitleLocked, string MeetingDate, string Participants, string SourceFilename, int? DurationSeconds,
         string TemplateId, string UserNotes, string Channels, string? Folder, string? Language, MeetingNotes? Notes, string? NotesBy,
-        List<(int Idx, string Name)> Speakers, List<(double Time, string Label)> Bookmarks);
+        List<(int Idx, string Name)> Speakers, List<(double Time, string Label)> Bookmarks)
+    {
+        /// <summary>
+        /// 子資料夾（R153.8、M§128.4）：完整路徑（名稱陣列，第一層到這一層）。Folder 照舊是資料夾的名稱（舊版看得懂，放第一層的同名資料夾）；
+        /// 沒有在資料夾、舊的封包是 null
+        /// </summary>
+        public List<string>? FolderPath { get; init; }
+    }
 
     public sealed record SegmentInfo(double Start, double End, string Text, bool LowConfidence, int? Speaker);
 
@@ -150,6 +157,7 @@ public static class PackageJson
         if (i.DurationSeconds is int d) o.Add("durationSeconds", new JNode.Int(d));
         o.Add("templateId", i.TemplateId).Add("userNotes", i.UserNotes).Add("channels", i.Channels);
         if (i.Folder is not null) o.Add("folder", i.Folder);
+        if (i.FolderPath is { Count: > 0 } path) o.Add("folderPath", JNode.Of(path));
         if (i.Language is not null) o.Add("language", i.Language);
         if (i.Notes is not null) o.Add("notes", i.Notes.ToJson());
         if (i.NotesBy is not null) o.Add("notesBy", i.NotesBy);
@@ -209,7 +217,7 @@ public static class PackageJson
         }
         MeetingNotes? notes = r.Get("notes") is { ValueKind: JsonValueKind.Object } n ? MeetingNotes.Decode(n) : null;
         return new MeetingInfo(title, locked, date, participants, source, (int?)r.Long("durationSeconds"), template, userNotes, channels,
-            r.Str("folder"), r.Str("language"), notes, r.Str("notesBy"), speakers, bookmarks);
+            r.Str("folder"), r.Str("language"), notes, r.Str("notesBy"), speakers, bookmarks) { FolderPath = r.Strings("folderPath") };
     }
 
     // MARK: 參考文件（M§39.5）

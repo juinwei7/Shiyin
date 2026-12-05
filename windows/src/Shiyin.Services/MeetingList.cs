@@ -123,9 +123,11 @@ public static class MeetingList
     /// <summary>
     /// 分組（R97.2）：月份照日期新到舊（舊到新排序時反過來）；資料夾照名稱（folderName：id → 名字），最後是「不在資料夾」；每一段裡照排序。
     /// 資料夾那一組的 id 是 folder-&lt;資料夾 id&gt;（不在資料夾是 folder-none），改名時收合的狀態不會跑掉（R118，同 Mac）。
+    /// 子資料夾（R153.6、M§128.2）：照會議自己的資料夾分組（子資料夾的會議在子資料夾那一組），folders 有給時組名是完整路徑「A / B / C」、照路徑排序。
     /// rows 是已經篩過、排好的列表；垃圾桶不分組
     /// </summary>
-    public static List<MeetingGroup> Groups(List<MeetingRow> rows, MeetingGrouping effective, MeetingSort sort, bool trash, Func<long?, string>? folderName = null)
+    public static List<MeetingGroup> Groups(List<MeetingRow> rows, MeetingGrouping effective, MeetingSort sort, bool trash, Func<long?, string>? folderName = null,
+        FolderTree? folders = null)
     {
         if (trash) return [new MeetingGroup("all", "", rows)];
         switch (effective)
@@ -136,10 +138,12 @@ public static class MeetingList
                 if (sort != MeetingSort.DateAsc) months.Reverse();
                 return months.Select(key => new MeetingGroup("month-" + key, MonthTitle(key), rows.Where(r => Month(r.Meeting.MeetingDate) == key).ToList())).ToList();
             case MeetingGrouping.Folder:
-                var name = folderName ?? (_ => "");
-                var folders = rows.Select(r => r.Meeting.FolderId).OfType<long>().Distinct().OrderBy(id => name(id), NaturalComparer.Instance).Select(id => (long?)id).ToList();
-                if (rows.Any(r => r.Meeting.FolderId is null)) folders.Add(null);
-                return folders.Select(folder => new MeetingGroup(folder is long id ? $"folder-{id}" : "folder-none", folder is null ? L.T("不在資料夾") : name(folder),
+                var name = folders is not null ? folders.PathText : folderName ?? (_ => "");
+                var ids = rows.Select(r => r.Meeting.FolderId).OfType<long>().Distinct();
+                var ordered = (folders is not null ? ids.OrderBy(id => id, folders.PathComparer) : ids.OrderBy(id => name(id), NaturalComparer.Instance))
+                    .Select(id => (long?)id).ToList();
+                if (rows.Any(r => r.Meeting.FolderId is null)) ordered.Add(null);
+                return ordered.Select(folder => new MeetingGroup(folder is long id ? $"folder-{id}" : "folder-none", folder is null ? L.T("不在資料夾") : name(folder),
                     rows.Where(r => r.Meeting.FolderId == folder).ToList())).ToList();
             default:
                 return [new MeetingGroup("all", "", rows)];
@@ -170,13 +174,17 @@ public static class MeetingList
     }
 
     /// <summary>
-    /// 列表上的會議（R97、M§71）：資料夾、篩選（垃圾桶不篩選）、排序
+    /// 列表上的會議（R97、M§71）：資料夾、篩選（垃圾桶不篩選）、排序。看某個資料夾時包含所有子孫資料夾的會議（R153.3，folders 有給時）
     /// </summary>
     public static List<MeetingRow> Filtered(IEnumerable<MeetingRow> source, bool trash, long? folderFilter, MeetingFilter filter,
-        MeetingSort sort, IReadOnlyDictionary<long, HashSet<long>> meetingPeople, string? myName)
+        MeetingSort sort, IReadOnlyDictionary<long, HashSet<long>> meetingPeople, string? myName, FolderTree? folders = null)
     {
         var rows = source;
-        if (!trash && folderFilter is long folder) rows = rows.Where(r => r.Meeting.FolderId == folder);
+        if (!trash && folderFilter is long folder)
+        {
+            var scope = folders?.WithDescendants(folder) ?? [folder];
+            rows = rows.Where(r => r.Meeting.FolderId is long id && scope.Contains(id));
+        }
         if (!trash && filter.IsActive) rows = rows.Where(r => Matches(r, filter, meetingPeople, myName));
         return Sorted(rows, sort);
     }
@@ -186,13 +194,13 @@ public static class MeetingList
 public static class Organizing
 {
     /// <summary>
-    /// 現有的資料夾和各自的場數（不含垃圾桶），依名稱排序：資料夾表裡的每一個（自己建的空資料夾、會議都移走了的、只有自動加入條件的都在，
-    /// R104、M§78、§92.3；v18 起每個資料夾一定在表裡，不用再跟會議、條件取聯集），沒有會議的是 0 場
+    /// 現有的資料夾和各自的場數（只算直接放在這一層的，不含垃圾桶）：資料夾表裡的每一個（自己建的空資料夾、會議都移走了的、只有自動加入條件的都在，
+    /// R104、M§78、§92.3；v18 起每個資料夾一定在表裡，不用再跟會議、條件取聯集），沒有會議的是 0 場。照完整路徑排序（子資料夾接在上層後面，R153.6，同 Mac）
     /// </summary>
     public static List<(long Id, string Name, int Count)> Folders(IEnumerable<MeetingRow> meetings, IEnumerable<Folder> folders)
     {
         var counts = meetings.Select(m => m.Meeting.FolderId).OfType<long>().GroupBy(id => id).ToDictionary(g => g.Key, g => g.Count());
-        return folders.Select(f => (f.Id, f.Name, counts.GetValueOrDefault(f.Id))).OrderBy(f => f.Name, NaturalComparer.Instance).ToList();
+        return new FolderTree(folders).Ordered().Select(x => (x.Folder.Id, x.Folder.Name, counts.GetValueOrDefault(x.Folder.Id))).ToList();
     }
 
     /// <summary>

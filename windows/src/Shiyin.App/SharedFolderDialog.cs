@@ -69,7 +69,13 @@ public sealed class SharedFolderDialog
     public static async Task Show(MainWindow window, long folderId)
     {
         var host = window.Host;
-        if (window.XamlRoot is null || Current is not null || host.Db.FolderById(folderId) is null) return;
+        if (window.XamlRoot is null || Current is not null || host.Db.FolderById(folderId) is not { } folder) return;
+        // 子資料夾、有子資料夾的不能共用（R153.7）：選單停用了，這裡是控制通道
+        if (folder.Shared == 0 && !host.Controller.CanShareFolder(folderId))
+        {
+            window.ShowNotice(AppController.SubfolderShareHelp);
+            return;
+        }
         var dialog = new SharedFolderDialog(window, folderId);
         Current = dialog;
         dialog.Rebuild();

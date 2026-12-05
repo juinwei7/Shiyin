@@ -289,7 +289,8 @@ public sealed class DetailView
         // 每一項上下置中（名字是按鈕時比一般的文字高一點）。放不下時換行，不切掉：資料夾、日期、長度加上四位與會者和「自動」，
         // 英文介面在一般的視窗寬度會超出、最後一位被切一半（2026-11-16 英文巡檢；Mac 的 HStack 是把字縮成省略號）
         var info = new FlowPanel { Spacing = 16, LineSpacing = 6 };
-        if (window.State.FolderName(meeting.FolderId) is { Length: > 0 } folderName)
+        // 資料夾寫完整路徑（子資料夾不同層可以同名，R153.3）
+        if (window.State.FolderPathText(meeting.FolderId) is { Length: > 0 } folderName)
             info.Children.Add(Ui.Row(4, new SymbolIcon(Symbol.Folder) { Foreground = Ui.Secondary }, Ui.Text(folderName, 13, color: Ui.Secondary, wrap: false)));
         // 分享（R125.4、R125.5）：分享出去的寫幾個人、有沒有連結（點了打開分享對話框）；匯入的分享寫是誰分享的
         if (meeting.Id is long meetingId && host.Controller.ShareDetail(meetingId) is { } share)

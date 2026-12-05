@@ -37,7 +37,8 @@ public static class MeetingPackage
                 Add(zip, "meeting.json", PackageJson.Write(new PackageJson.MeetingInfo(
                     m.Title, m.TitleLocked, m.MeetingDate, m.Participants, m.SourceFilename, m.DurationSeconds, m.TemplateId, m.UserNotes,
                     m.Channels, b.FolderName, m.Language, b.Notes, m.NotesBy,
-                    b.Speakers.Select(s => (s.Key, s.Value)).ToList(), b.Bookmarks.Select(x => (x.Time, x.Label)).ToList())));
+                    b.Speakers.Select(s => (s.Key, s.Value)).ToList(), b.Bookmarks.Select(x => (x.Time, x.Label)).ToList())
+                    { FolderPath = b.FolderPath.Count > 0 ? [.. b.FolderPath] : null }));
                 Add(zip, "transcript.json", PackageJson.Write(b.Segments.Select(s =>
                     new PackageJson.SegmentInfo(s.Start, s.End, s.Text, s.LowConfidence, s.Speaker))));
                 // 錄音已經壓縮過，不再壓；自己一段一段複製，才回報得了進度、取消得了
@@ -96,7 +97,7 @@ public static class MeetingPackage
     }
 
     /// <summary>
-    /// folder：封包沒帶資料夾時放進的資料夾（目前正在看的那個）；封包帶的是資料夾的名字，用名字找（沒有就建）那個資料夾（R118、M§92.4）。
+    /// folder：封包沒帶資料夾時放進的資料夾（目前正在看的那個）；封包帶的是資料夾的路徑（folderPath，R153.8）或名字，照路徑、名字找（沒有就建）那個資料夾（R118、M§92.4）。
     /// 在背景執行（M§21.13）。只讀根目錄的這幾個檔案，不解開整個 zip：封包可能來自別人，裡面的路徑可以指到這台電腦上的任何地方。
     /// sharedFrom、sharedId：從企業伺服器的分享匯入時的分享者和分享 id（M§99.4），跟會議一起寫進去
     /// </summary>
@@ -127,6 +128,16 @@ public static class MeetingPackage
         }
     }
 
+    /// <summary>
+    /// 封包帶的資料夾（R153.8、M§128.4）：有 folderPath 照路徑一層一層找、沒有就建（超過三層的放在第三層）；只有 folder 的舊封包放第一層的同名資料夾
+    /// （沒有就建）。都沒有是 null（放進目前看的資料夾）
+    /// </summary>
+    static long? PackageFolder(PackageJson.MeetingInfo info, AppDatabase db)
+    {
+        if (info.FolderPath is { Count: > 0 } path && db.EnsureFolderPath(path) is long found) return found;
+        return string.IsNullOrEmpty(info.Folder) ? null : db.CreateFolder(info.Folder);
+    }
+
     /// <summary>讀好的封包寫成新的一場；created 有給時，每放好一份文件就記下來（交易退回時清檔）</summary>
     static Meeting Insert((PackageJson.MeetingInfo Info, List<PackageJson.SegmentInfo> Segments, ZipArchiveEntry? Audio,
                            List<(PackageJson.DocumentInfo Info, ZipArchiveEntry Entry)> Documents) unpacked,
@@ -139,7 +150,7 @@ public static class MeetingPackage
             Title = info.Title, TitleLocked = info.TitleLocked, MeetingDate = info.MeetingDate, Participants = info.Participants,
             SourceFilename = info.SourceFilename, DurationSeconds = info.DurationSeconds, NotesBy = info.NotesBy,
             TemplateId = info.TemplateId, UserNotes = info.UserNotes, Source = "package", Channels = info.Channels,
-            FolderId = string.IsNullOrEmpty(info.Folder) || !folderFromPackage ? folder : db.CreateFolder(info.Folder), Language = info.Language ?? "zh",
+            FolderId = !folderFromPackage ? folder : PackageFolder(info, db) ?? folder, Language = info.Language ?? "zh",
             SharedFrom = sharedFrom, SharedId = sharedId,
         }, audio is null ? null : ImportRules.SafeExtension(audio.Name));
         var id = meeting.Id!.Value;

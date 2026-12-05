@@ -16,7 +16,7 @@ public sealed partial class AppController
     {
         if (Db.Meeting(meetingId) is not { } meeting) throw new ExportException(L.T("這場會議已經被刪除，沒辦法匯出"));
         return new ExportBundle(meeting, Db.Segments(meetingId), Db.Speakers(meetingId).ToDictionary(s => s.Idx, s => s.Name),
-            Db.Bookmarks(meetingId), meeting.DecodedNotes) { Documents = Db.Documents(meetingId), Screens = Db.Screens(meetingId), FolderName = Db.FolderName(meeting.FolderId) };
+            Db.Bookmarks(meetingId), meeting.DecodedNotes) { Documents = Db.Documents(meetingId), Screens = Db.Screens(meetingId), FolderName = Db.FolderName(meeting.FolderId), FolderPath = Db.FolderPath(meeting.FolderId) };
     }
 
     /// <summary>

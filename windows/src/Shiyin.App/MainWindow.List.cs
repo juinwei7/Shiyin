@@ -279,7 +279,7 @@ public sealed partial class MainWindow
         // 收起來的段落（會議列表、分組的每一組，R101）
         text.Append('\u001D').Append(string.Join(',', SidebarCollapse.Collapsed(host.Settings).Order(StringComparer.Ordinal)));
         // 右鍵選單的「移到資料夾」列出所有資料夾：資料夾變了也要重建
-        foreach (var (folderId, name, _) in State.Folders) text.Append('\u001D').Append(folderId).Append('\u001F').Append(name);
+        foreach (var folder in State.FolderList) text.Append('\u001D').Append(folder.Id).Append('\u001F').Append(folder.Name).Append('\u001F').Append(folder.ParentId);
         foreach (var row in State.FilteredMeetings)
             text.Append('\u001E').Append(row.Id).Append('\u001F').Append(row.Meeting.DisplayTitle).Append('\u001F').Append(row.Meeting.MeetingDate)
                 .Append('\u001F').Append(row.Meeting.FolderId).Append('\u001F').Append(row.Meeting.Language);
@@ -463,20 +463,30 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 「移到資料夾」的項目（同 Mac 的 FolderMenu，M§62）：都在同一個資料夾（current）時不列那個資料夾、最後是「移出「名稱」」；
-    /// 在不同的資料夾（current 是 null，多選時）列全部、最後是「移出資料夾」；都不在資料夾裡時沒有「移出」
+    /// 「移到資料夾」的項目（同 Mac 的 FolderMenu，M§62）：都在同一個資料夾（current）時最後是「移出「名稱」」；
+    /// 在不同的資料夾（current 是 null，多選時）最後是「移出資料夾」；都不在資料夾裡時沒有「移出」。
+    /// 子資料夾（R153.6、M§128.3）：照路徑順序列出所有資料夾，子資料夾縮排一層一格，無障礙名稱是完整路徑；
+    /// 都在的那個資料夾打勾停用（不拿掉，不然它的子資料夾看起來像接在上一個資料夾底下）
     /// </summary>
     List<MenuFlyoutItemBase> FolderMenuItems(IReadOnlyList<long> ids, CommonFolder? current)
     {
         var items = new List<MenuFlyoutItemBase>();
         // 有自動加入條件的資料夾、空的資料夾沒有會議也列出來（M§72、§78）
-        var others = State.Folders.Where(f => current is null || f.Id != current.FolderId).ToList();
-        foreach (var (folderId, name, _) in others) items.Add(Ui.Item(name, () => host.Controller.MoveToFolder(ids, folderId), icon: Symbol.Folder));
-        if (others.Count > 0) items.Add(new MenuFlyoutSeparator());
+        var tree = State.FolderTree;
+        foreach (var (folder, level) in tree.Ordered())
+        {
+            var folderId = folder.Id;
+            var here = current?.FolderId == folderId;
+            var item = Ui.Item(folder.Name, () => host.Controller.MoveToFolder(ids, folderId), enabled: !here, icon: here ? Symbol.Accept : Symbol.Folder);
+            IndentMenuItem(item, level);
+            AutomationProperties.SetName(item, tree.PathText(folderId));
+            items.Add(item);
+        }
+        if (items.Count > 0) items.Add(new MenuFlyoutSeparator());
         items.Add(Ui.Item(L.T("新資料夾…"), () => { if (ids.Count > 0) RenameUi(new RenameTarget.NewFolder([.. ids])); }, icon: Symbol.NewFolder));
         if (current is null) items.Add(Ui.Item(L.T("移出資料夾"), () => host.Controller.MoveToFolder(ids, null), icon: Symbol.Remove));
         else if (current.FolderId is long folder)
-            items.Add(Ui.Item(L.F("移出「%@」", State.FolderName(folder)), () => host.Controller.MoveToFolder(ids, null), icon: Symbol.Remove));
+            items.Add(Ui.Item(L.F("移出「%@」", State.FolderPathText(folder)), () => host.Controller.MoveToFolder(ids, null), icon: Symbol.Remove));
         return items;
     }
 }
