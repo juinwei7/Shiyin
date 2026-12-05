@@ -16,6 +16,8 @@ struct ExportBundle {
     var screens: [MeetingDocument] = []
     /// 會議所在資料夾的名字（R118：封包對外照舊寫名字）；不在資料夾是空字串
     var folderName: String = ""
+    /// 資料夾的完整路徑（R153.8：封包的 folderPath）；不在資料夾是空的
+    var folderPath: [String] = []
 
     func speakerName(_ idx: Int?) -> String? { idx.map { speakers[$0] ?? text.speaker($0) } }
 

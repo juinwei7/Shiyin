@@ -18,13 +18,13 @@ extension AppModel {
         return ExportBundle(meeting: meeting, segments: try db.segments(meetingId),
                             speakers: Dictionary(uniqueKeysWithValues: try db.speakers(meetingId).map { ($0.idx, $0.name) }),
                             bookmarks: try db.bookmarks(meetingId), notes: meeting.decodedNotes, documents: try db.documents(meetingId),
-                            screens: try db.screens(meetingId), folderName: folderName(meeting.folderId))
+                            screens: try db.screens(meetingId), folderName: folderName(meeting.folderId), folderPath: folderTree.path(meeting.folderId))
     }
 
     func exportBundle() -> ExportBundle? {
         guard let d = detail else { return nil }
         return ExportBundle(meeting: d.meeting, segments: d.segments, speakers: d.speakers, bookmarks: d.bookmarks, notes: d.notes,
-                            documents: d.documents, screens: d.screens, folderName: folderName(d.meeting.folderId))
+                            documents: d.documents, screens: d.screens, folderName: folderName(d.meeting.folderId), folderPath: folderTree.path(d.meeting.folderId))
     }
 
     /// 寫出檔案。

@@ -300,6 +300,8 @@ struct Folder: SnakeCaseRecord, Identifiable, Hashable {
     var shared: Int = 0
     /// 同事放的場數（顯示用，GET shared 的 meetings.others）
     var sharedOthers: Int = 0
+    /// 上層（migration v29、design §128）：nil 是第一層
+    var parentId: Int64? = nil
 
     /// 我加入的共用資料夾（不進自己的資料夾清單、不能改名）
     var isJoined: Bool { shared == 2 }

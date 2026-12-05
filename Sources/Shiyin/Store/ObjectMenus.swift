@@ -43,11 +43,14 @@ extension AppModel {
         return entries
     }
 
-    /// 「移到資料夾 ›」：別的資料夾、新資料夾、移出
+    /// 「移到資料夾 ›」：所有資料夾照路徑順序、子資料夾縮排（R153.6；現在的那個打勾停用）、新資料夾、移出
     private func folderMoveEntries(_ ids: [Int64]) -> [MenuEntry] {
         let current = commonFolder(ids)
-        let targets = folders.filter { current != .same($0.id) }
-        var entries: [MenuEntry] = targets.map { f in .action(f.name, icon: "folder") { self.moveToFolder(ids, folderId: f.id) } }
+        var entries: [MenuEntry] = folders.map { f in
+            let here = current == .same(f.id)
+            return .action(f.name, icon: here ? "checkmark" : "folder", enabled: !here, indent: folderIndent(f.id),
+                           accessibilityName: folderPathText(f.id)) { self.moveToFolder(ids, folderId: f.id) }
+        }
         if !entries.isEmpty { entries.append(.divider) }
         entries.append(.action(String(localized: "新資料夾…"), icon: "folder.badge.plus") { self.renameTarget = .newFolder(ids) })
         switch current {
@@ -61,18 +64,34 @@ extension AppModel {
     }
 
     /// 資料夾的「⋯」、右鍵、「資料夾」選單（R100）。共用資料夾（R151、design §126.2）：一般的多「共用…」（帳號有共用資料夾時），
-    /// 我建立的「共用設定…」「在網頁上看」「停止共用…」，我加入的不能改名、刪除，換成「共用設定…」「在網頁上看」「離開…」
+    /// 我建立的「共用設定…」「在網頁上看」「停止共用…」，我加入的不能改名、刪除，換成「共用設定…」「在網頁上看」「離開…」。
+    /// 子資料夾（R153、design §128.3）：一般的多「新增子資料夾…」（第三層沒有）、「移到…」；子資料夾、有子資料夾的「共用…」停用
     func folderMenu(_ folder: Int64) -> [MenuEntry] {
         let sharing = folderSharing(folder)
         var entries: [MenuEntry] = []
         if sharing != 2 { entries.append(.action(String(localized: "重新命名…"), icon: "pencil", shortcut: "↩") { self.renameTarget = .folder(folder) }) }
+        if sharing == 0 {
+            if canAddSubfolder(folder) {
+                entries.append(.action(String(localized: "新增子資料夾…"), icon: "folder.badge.plus") { self.renameTarget = .newSubfolder(folder) })
+            }
+            entries.append(.submenu(String(localized: "移到…"), icon: "arrow.right.to.line", folderMoveTargets(folder).map { target in
+                .action(target.parent.map { self.folderName($0) } ?? String(localized: "第一層"),
+                        icon: target.current ? "checkmark" : target.parent == nil ? "arrow.up.to.line" : "folder",
+                        enabled: !target.current && target.problem == nil, indent: target.indent,
+                        help: target.problem.map { AppDatabase.FolderError($0).localizedDescription },
+                        accessibilityName: target.parent.map { self.folderPathText($0) }) { self.moveFolder(folder, parent: target.parent) }
+            }))
+        }
         if sharing != 0 {
             entries.append(.action(String(localized: "共用設定…"), icon: "person.2", shortcut: sharing == 2 ? "↩" : nil) { self.openSharing(folder) })
             if let web = sharedFolderWebURL(folder) {
                 entries.append(.action(String(localized: "在網頁上看"), icon: "safari") { NSWorkspace.shared.open(web) })
             }
         } else if canShareFolders {
-            entries.append(.action(String(localized: "共用…"), icon: "person.2") { self.openSharing(folder) })
+            let can = canShareFolder(folder)
+            entries.append(.action(String(localized: "共用…"), icon: "person.2", enabled: can, help: can ? nil : Self.cannotShareSubfolderText) {
+                self.openSharing(folder)
+            })
         }
         entries.append(.action(folderRule(folder) == nil ? String(localized: "自動加入的條件…") : String(localized: "編輯自動加入的條件…"), icon: "gearshape") {
             self.editingFolderRule = folder

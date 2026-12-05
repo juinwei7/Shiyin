@@ -33,7 +33,7 @@ extension AppModel {
         folderFilter = id
     }
 
-    /// 資料夾裡的會議（不含垃圾桶），日期新到舊（資料庫讀出來的順序）
+    /// 直接放在這個資料夾裡的會議（不含子資料夾的、垃圾桶），日期新到舊（資料庫讀出來的順序）
     func peekRows(folderId: Int64) -> [MeetingRow] { meetings.filter { $0.meeting.folderId == folderId } }
 
     /// 點了展開的那一場：人物模式換回會議、選那場；下面的列表不換
@@ -59,7 +59,8 @@ extension AppModel {
         } else if let meeting = meetings.first(where: { $0.id == id })?.meeting {
             setSection("folders", expanded: true)
             if let folderId = meeting.folderId {
-                setRow(Self.folderKey(folderId), expanded: true)
+                // 子資料夾裡的：上層也要展開（R153.3）
+                for id in folderTree.ancestors(folderId) + [folderId] { setRow(Self.folderKey(id), expanded: true) }
             }
         }
     }

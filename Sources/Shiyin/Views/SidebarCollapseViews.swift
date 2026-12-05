@@ -221,23 +221,27 @@ struct SidebarPeek: View {
     let rows: [MeetingRow]
     /// 共用資料夾（R151.3）：最上面一行「還有 N 場是同事放的・在網頁上看」
     var sharedFolder: Int64? = nil
+    /// 資料夾的層（第一層 0，R153.3）：跟資料夾的名稱對齊
+    var indent = 0
+    /// 有子資料夾：這一層沒有會議時不寫「沒有會議」（子資料夾已經列在上面）
+    var hasSubfolders = false
     let showAll: () -> Void
 
     var body: some View {
         let others = sharedFolder.flatMap { model.folderRecord($0)?.sharedOthers } ?? 0
         if let sharedFolder, others > 0 {
-            SidebarPeekLine { SharedOthersLine(folderId: sharedFolder) }
+            SidebarPeekLine(indent: indent) { SharedOthersLine(folderId: sharedFolder) }
                 .selectionDisabled()
-        } else if rows.isEmpty {
-            SidebarPeekLine { Text("沒有會議").foregroundStyle(.secondary) }
+        } else if rows.isEmpty && !hasSubfolders {
+            SidebarPeekLine(indent: indent) { Text("沒有會議").foregroundStyle(.secondary) }
                 .selectionDisabled()
         }
         // id 用字串：ForEach 會把 id 當成列的 tag，用會議 id 的話 List 會把這幾列當成選取（跟下面的列表一起亮成一整條）
         ForEach(rows.prefix(5).map { (key: "peek:\($0.id)", row: $0) }, id: \.key) { item in
-            SidebarPeekRow(row: item.row)
+            SidebarPeekRow(row: item.row, indent: indent)
         }
         if rows.count > 5 {
-            SidebarPeekLine {
+            SidebarPeekLine(indent: indent) {
                 Text("顯示全部 \(rows.count) 場").foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(.default, showAll)
@@ -255,6 +259,7 @@ struct SidebarPeek: View {
 private struct SidebarPeekRow: View {
     @Environment(AppModel.self) private var model
     let row: MeetingRow
+    var indent = 0
 
     var body: some View {
         let selected = model.sidebarMode == .meetings && !model.showTrash && model.selection == row.id
@@ -262,7 +267,7 @@ private struct SidebarPeekRow: View {
         // 錄音中、排隊、轉錄、整理、失敗也寫在這裡（GitHub #38）：放進資料夾的會議在下面的清單看不到時，只剩這一列。
         // 平常（完成、待確認）照舊只有標題，展開的幾列才安靜
         let status = model.status(row)
-        SidebarPeekLine(recording: status == .recording) {
+        SidebarPeekLine(recording: status == .recording, indent: indent) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.meeting.displayTitle).lineLimit(1)
                 if let note = Self.note(status) {
@@ -298,6 +303,8 @@ private struct SidebarPeekRow: View {
 /// 縮排到跟資料夾名稱對齊：看不見的資料夾圖示；錄音中的那一場在圖示的位置放紅點（同工具列的錄音時間）
 private struct SidebarPeekLine<Content: View>: View {
     var recording = false
+    /// 資料夾的層（R153.3）：一層一格
+    var indent = 0
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -306,5 +313,11 @@ private struct SidebarPeekLine<Content: View>: View {
                 .overlay { if recording { Circle().fill(.red).frame(width: 7, height: 7) } }
         }
         .labelStyle(SidebarLabelStyle())
+        .padding(.leading, CGFloat(indent) * SidebarPeekIndent.step)
     }
+}
+
+/// 子資料夾一層縮排一格（R153.3、design §128.3：16 pt，跟展開的會議縮排一樣）
+enum SidebarPeekIndent {
+    static let step: CGFloat = 16
 }

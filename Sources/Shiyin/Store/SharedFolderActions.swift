@@ -20,6 +20,11 @@ struct CloudEnablePrompt: Identifiable, Equatable {
     let id = UUID()
 }
 
+/// 子資料夾、有子資料夾的資料夾不能共用（R153.7）
+struct FolderShareBlocked: LocalizedError {
+    var errorDescription: String? { AppModel.cannotShareSubfolderText }
+}
+
 /// 共用資料夾的操作（R151、design §126.2）：共用、加人、移除、改名、停止共用、離開；移進共用資料夾的說明
 extension AppModel {
     /// 這個帳號有共用資料夾（公司的伺服器、公司打開了這個模組）：沒有時看不到「共用…」（R151.7）
@@ -54,8 +59,12 @@ extension AppModel {
         return String(localized: "共用資料夾・\(owner)・\(info.members.count + 1) 位成員")
     }
 
-    /// 打開共用的視窗（「共用…」「共用設定…」）
+    /// 打開共用的視窗（「共用…」「共用設定…」）；子資料夾、有子資料夾的不能共用（R153.7，選單已經停用，這裡也擋）
     func openSharing(_ folderId: Int64) {
+        if folderSharing(folderId) == 0, !canShareFolder(folderId) {
+            errorMessage = Self.cannotShareSubfolderText
+            return
+        }
         sharingFolder = SharingFolder(id: folderId)
     }
 
@@ -64,6 +73,8 @@ extension AppModel {
     /// 共用（R151.1）：用資料夾的雲端 id 建共用資料夾、成員是選的人；裡面已經同步過的會議重新推一次（帶 sharedFolder）
     func shareFolder(_ id: Int64, emails: [String]) async throws {
         guard let folder = folderRecord(id) else { return }
+        // 共用資料夾只能在第一層、裡面沒有子資料夾（R153.7）
+        guard canShareFolder(id) else { throw FolderShareBlocked() }
         let cloud = CloudRecords.server
         var cloudId = try db.ensureFolderCloudId(id)
         cloud.sharedEdits += 1

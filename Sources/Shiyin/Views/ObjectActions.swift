@@ -46,13 +46,15 @@ struct MenuEntryItems: View {
                     DestructiveMenuButton(entry.title, systemImage: entry.icon ?? "trash", action: action).disabled(!entry.enabled)
                 } else {
                     Button(action: action) { label(entry) }.disabled(!entry.enabled)
+                        .help(entry.help ?? "")
+                        .modifier(MenuEntryAccessibilityName(name: entry.accessibilityName))
                 }
             }
         }
     }
 
     @ViewBuilder private func label(_ entry: MenuEntry) -> some View {
-        if let icon = entry.icon { Label { Text(verbatim: entry.title) } icon: { Image(systemName: icon) } } else { Text(verbatim: entry.title) }
+        if let icon = entry.icon { Label { Text(verbatim: entry.indentedTitle) } icon: { Image(systemName: icon) } } else { Text(verbatim: entry.indentedTitle) }
     }
 }
 

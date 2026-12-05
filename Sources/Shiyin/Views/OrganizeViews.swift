@@ -26,7 +26,7 @@ struct FolderRuleSheet: View {
         }
         VStack(alignment: .leading, spacing: 16) {
             // 同其他彈窗的樣子（R106、design §80）
-            SheetHeader(title: String(localized: "「\(model.folderName(folderId))」自動加入的條件"),
+            SheetHeader(title: String(localized: "「\(model.folderPathText(folderId))」自動加入的條件"),
                         subtitle: String(localized: "符合任一個條件的新會議，會自動放進這個資料夾。已經在別的資料夾的會議不會移動。"))
             VStack(alignment: .leading, spacing: 6) {
                 SheetFieldLabel(String(localized: "標題包含"))

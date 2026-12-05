@@ -10,6 +10,16 @@ extension EnvironmentValues {
     @Entry var textScale: CGFloat = 1
 }
 
+/// DEBUG 截圖（ImageRenderer）畫不出 AppKit 的 view（畫成黃底的禁止符號）：拖曳把手、右鍵、選單的位置這些看不見的 view 截圖時不放
+struct NotInSnapshot<Content: View>: View {
+    @Environment(\.snapshotMode) private var snapshotMode
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        if !snapshotMode { content }
+    }
+}
+
 /// 會議內容的文字大小（design §38.5、R59、D131）：設定存 −1～5，0 是 100%
 enum TextSize {
     static let levels = -1...5

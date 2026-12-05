@@ -37,8 +37,12 @@ enum DebugControl {
         let model = AppModel.shared
         guard let name = args.first else { return }
         let id = args.count > 1 ? Int64(args[1]) : nil
-        // 指令照舊收資料夾的名字（R118、design §92.4），進來就換成 id；named 找不到是 nil，creating 找不到就建
-        func named(_ folder: String) -> Int64? { model.folders.first { $0.name == folder }?.id }
+        // 指令照舊收資料夾的名字（R118、design §92.4），進來就換成 id；named 找不到是 nil，creating 找不到就建（第一層）。
+        // 子資料夾（R153）：同名的有好幾個時用 #<id> 或完整路徑「A / B」
+        func named(_ folder: String) -> Int64? {
+            if folder.hasPrefix("#"), let id = Int64(folder.dropFirst()) { return model.folderTree.folder(id) != nil ? id : nil }
+            return model.folders.first { $0.name == folder }?.id ?? model.folders.first { model.folderPathText($0.id) == folder }?.id
+        }
         func creating(_ folder: String) -> Int64? { named(folder) ?? (try? model.db.createFolder(folder)) }
         switch name {
         case "select": model.showTrash = false; model.selection = id
@@ -230,7 +234,18 @@ enum DebugControl {
         case "floatpick": if args.count > 1 { FloatingMenuController.shared.debugPick(args.dropFirst().joined(separator: " ")) }
         case "floatclose": FloatingMenuController.shared.close()
         case "floatothers": FloatingMenuController.shared.ignoreOtherApps = args.count > 1 && args[1] == "off"   // floatothers off：點別的 app 不關選單
-        case "foldernew": if args.count > 1 { model.createFolder(args[1]) }   // 等於按「資料夾」標題的「+」建立（R104）
+        // foldernew <名稱> [上層 id]：等於按「資料夾」標題的「+」建立（R104）；帶上層是資料夾的「新增子資料夾…」（R153.1）
+        case "foldernew": if args.count > 1 { model.createFolder(args[1], parent: args.count > 2 ? Int64(args[2]) : nil) }
+        // 子資料夾（R153、design §128）：foldermove <id> <上層 id|top>＝「移到…」；folderdrop <id> <目標 id> <into|before|after>＝
+        // 把資料夾拖到另一個上面放開（跟真的拖曳同一個判斷、同一個動作，不經過拖曳本身）；folderstate <輸出.json>：層次、選單、側欄的行
+        case "foldermove": if let id, args.count > 2 { model.moveFolder(id, parent: args[2] == "top" ? nil : Int64(args[2])) }
+        case "folderdrop":
+            guard let id, args.count > 3, let target = Int64(args[2]) else { break }
+            let key = AppModel.folderKey(id), on = AppModel.folderKey(target)
+            let state: SidebarDropState = args[3] == "into" ? .into : args[3] == "before" ? .before : .after
+            guard model.canDropSidebarItem(key, on: on, state) else { note("folderdrop: refused"); break }
+            if state == .into { model.moveFolder(id, parent: target) } else { model.moveSidebarItem(key, to: on, before: state == .before) }
+        case "folderstate": if args.count > 1 { write(folderState(model), to: args[1]) }
         case "importinto": if args.count > 2, let folder = creating(args[1]) { model.reload(); model.importDropped([URL(fileURLWithPath: args[2])], into: folder) }   // 等於從 Finder 把檔案拖到資料夾（R103.3）
         // 重新命名的彈窗（R102、design §76）：renameui <meeting|folder|person|bookmark|newfolder> <id、名稱或會議 id,…>
         case "renameui":
@@ -241,6 +256,7 @@ enum DebugControl {
             case "person": if let i = Int64(args[2]) { model.renameTarget = .person(i) }
             case "bookmark": if let i = Int64(args[2]) { model.renameTarget = .bookmark(i) }
             case "newfolder": model.renameTarget = .newFolder(args[2].split(separator: ",").compactMap { Int64($0) })
+            case "subfolder": if let i = Int64(args[2]) { model.renameTarget = .newSubfolder(i) }   // renameui subfolder <上層 id>（R153.1）
             default: break
             }
         case "termrename": if let id { model.renameTerm(id, to: args[2]) }
@@ -1348,7 +1364,17 @@ enum DebugControl {
             if args[2] == "pick", args.count > 3 {
                 if let index = menu.items.firstIndex(where: { $0.title == args[3] }), menu.items[index].isEnabled { menu.performActionForItem(at: index) }
             } else {
-                write(["items": menu.items.map { $0.isSeparatorItem ? "——" : $0.title + ($0.isEnabled ? "" : "（停用）") }], to: args[2])
+                // 子選單（資料夾的「移到…」，R153）寫成「移到… ▸ 項目」
+                func lines(_ menu: NSMenu, _ prefix: String) -> [String] {
+                    menu.items.flatMap { item -> [String] in
+                        let line = prefix + (item.isSeparatorItem ? "——" : item.title + (item.isEnabled ? "" : "（停用）") + (item.state == .on ? "（✓）" : ""))
+                        guard let sub = item.submenu else { return [line] }
+                        sub.delegate?.menuNeedsUpdate?(sub)
+                        sub.update()
+                        return [line] + lines(sub, prefix + item.title + " ▸ ")
+                    }
+                }
+                write(["items": lines(menu, "")], to: args[2])
             }
             menu.delegate?.menuDidClose?(menu)
         case "sharedfolder":
@@ -1638,7 +1664,7 @@ enum DebugControl {
             window.isReleasedWhenClosed = false
             // editinfo、replace：會議頁裡自己打開的彈窗（編輯會議資訊、用詞修正，design §80），用目前選取的會議
             if args.count > 1, ["import", "rename", "editinfo", "replace", "rediarize", "noteseditor", "stoptimer", "menubar", "askall", "account", "cloudenable", "activity",
-                                "sharedfolder", "sharedmove"].contains(args[1]) {
+                                "sharedfolder", "sharedmove", "floatmenu"].contains(args[1]) {
                 window.identifier = NSUserInterfaceItemIdentifier("\(args[1])-preview")
                 window.title = window.identifier!.rawValue
                 let view: AnyView = switch args[1] {
@@ -1652,6 +1678,23 @@ enum DebugControl {
                         AnyView(SharedFolderMoveSheet(prompt: SharedMovePrompt(ids: [id], folderId: folder)).environment(model))
                     } else { AnyView(EmptyView()) }
                 case "activity": AnyView(ActivityPanel().environment(model))   // 鈴鐺的動態（design §123.4；真的是 popover，截不到）
+                // 自己畫的選單（R153、design §128.5）：preview floatmenu folder <資料夾>（「⋯」）、move <資料夾>（「移到…」的子選單）、
+                // meeting（選到的會議的「移到資料夾」子選單）。真的選單開在使用者的畫面上，截圖用這個
+                case "floatmenu":
+                    {
+                        let kind = args.count > 2 ? args[2] : "folder"
+                        let folder = args.count > 3 ? named(args[3]) : nil
+                        func submenu(_ entries: [MenuEntry], _ title: String) -> [MenuEntry] {
+                            for entry in entries where entry.title == title { if case .submenu(let items) = entry.kind { return items } }
+                            return []
+                        }
+                        let entries: [MenuEntry] = switch kind {
+                        case "move": folder.map { submenu(model.folderMenu($0), String(localized: "移到…")) } ?? []
+                        case "meeting": model.selection.map { submenu(model.meetingMenu([$0]), String(localized: "移到資料夾")) } ?? []
+                        default: folder.map { model.folderMenu($0) } ?? []
+                        }
+                        return AnyView(FloatingMenuView(state: FloatingMenuState(entries: entries) {}).environment(model))
+                    }()
                 case "editinfo":
                     if let meeting = model.detail?.meeting { AnyView(EditInfoForm(meeting: meeting) {}.environment(model)) } else { AnyView(EmptyView()) }
                 case "replace": AnyView(ReplaceSheet(initialFind: "Lumeo").environment(model))
@@ -1886,7 +1929,8 @@ enum DebugControl {
             "trash": model.trash.map { $0.id },
             "templates": model.templates.map { $0.id },
             "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id, "shared": model.folderSharing($0.id),
-                                             "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0] },
+                                             "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0,
+                                             "parent": model.folderTree.parent($0.id) ?? NSNull(), "path": model.folderPathText($0.id)] },
             "folderFilter": model.folderName(model.folderFilter),
             "update": ["state": model.updater.state.label, "prompt": model.updater.prompt?.version ?? "",
                        "received": model.updater.progress?.received ?? -1, "total": model.updater.progress?.total ?? -1,
@@ -2055,6 +2099,54 @@ enum DebugControl {
     private static func finite(_ x: CGFloat) -> CGFloat { x.isFinite ? x : -1 }
 
     /// sharedfolder state：資料夾（共用的狀態、同事放的場數）、上一次 GET shared、開著的視窗和說明、通知
+    /// folderstate（R153、design §128.5）：每個資料夾的 id、名稱、上層、完整路徑、層、子樹高度、場數（直接放的、含子資料夾的）、
+    /// 展開了沒、「⋯」選單的項目；側欄「資料夾」那一段看得到的行（全形空白縮排）、選到的會議的選單、依資料夾分組的組、
+    /// 只看資料夾時列表的會議、開著的確認、說明
+    private static func folderState(_ model: AppModel) -> [String: Any] {
+        let tree = model.folderTree
+        func total(_ id: Int64) -> Int {
+            let scope = tree.subtree(id)
+            return model.meetings.filter { $0.meeting.folderId.map(scope.contains) == true }.count
+        }
+        let lines = model.sidebarFolderLines.flatMap { line -> [String] in
+            switch line {
+            case .folder(let item):
+                let expanded = model.isRowExpanded(item.key)
+                return [MenuEntry.indented((expanded ? "▾ " : "▸ ") + item.name, item.depth)]
+            case .peek(let folderId, let depth):
+                let rows = model.peekRows(folderId: folderId)
+                if rows.isEmpty { return tree.hasChildren(folderId) ? [] : [MenuEntry.indented("（沒有會議）", depth + 1)] }   // l10n-skip
+                return rows.prefix(5).map { MenuEntry.indented("· " + $0.meeting.displayTitle, depth + 1) }
+                    + (rows.count > 5 ? [MenuEntry.indented("顯示全部 \(rows.count) 場", depth + 1)] : [])   // l10n-skip
+            }
+        }
+        return [
+            "folders": tree.sortedByPath().compactMap { id -> [String: Any]? in
+                guard let f = tree.folder(id) else { return nil }
+                return ["id": id, "name": f.name, "parent": tree.parent(id) ?? NSNull(), "path": tree.pathText(id), "depth": tree.depth(id),
+                        "height": tree.height(id), "shared": f.shared, "cloudId": f.cloudId ?? "",
+                        "count": model.meetings.filter { $0.meeting.folderId == id }.count, "total": total(id),
+                        "expanded": model.isRowExpanded(AppModel.folderKey(id)), "canAddSubfolder": model.canAddSubfolder(id),
+                        "canShare": model.canShareFolder(id), "menu": MenuEntry.debugTitles(model.folderMenu(id))]
+            },
+            "sidebar": lines,
+            "sidebarOrder": model.sidebarFolderItems.map(\.key),
+            "selection": model.selection ?? NSNull(),
+            "meetingMenu": model.selection.map { MenuEntry.debugTitles(model.meetingMenu([$0])) } ?? [],
+            "grouping": model.effectiveGrouping.rawValue,
+            "groups": model.meetingGroups.map { ["id": $0.id, "title": $0.title, "rows": $0.rows.map(\.id)] as [String: Any] },
+            "folderFilter": model.folderFilter ?? NSNull(),
+            "folderFilterPath": model.folderPathText(model.folderFilter),
+            "filtered": model.filteredMeetings.map(\.id),
+            "meetings": model.meetings.map { ["id": $0.id, "title": $0.meeting.displayTitle, "folderId": $0.meeting.folderId ?? NSNull(),
+                                              "folderPath": model.folderPathText($0.meeting.folderId)] as [String: Any] },
+            "rename": model.renameTarget.map { "\($0)" } ?? "",
+            "confirmation": model.activeConfirmation.map { ["title": $0.title, "message": $0.message] } ?? [:],
+            "noticeMessage": model.noticeMessage ?? "",
+            "errorMessage": model.errorMessage ?? "",
+        ]
+    }
+
     private static func sharedFolderState(_ model: AppModel) -> [String: Any] {
         let cloud = CloudRecords.server
         return [
@@ -2305,14 +2397,12 @@ enum DebugControl {
         case "replace":
             content = AnyView(ReplaceSheet(initialFind: "Lumeo"))
         case "folders":
-            // 側欄的資料夾區塊（List 畫不出來，用同樣的列重組）
+            // 側欄的資料夾區塊（List 畫不出來，用同樣的列重組；子資料夾、展開的會議用側欄同一份 SidebarFolderRows，R153）
             content = AnyView(VStack(alignment: .leading, spacing: 8) {
                 Text("資料夾").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 FolderRow(name: "所有會議", count: model.meetings.count, symbol: "tray.full", selected: model.folderFilter == nil) {}
-                ForEach(model.folders, id: \.id) { folder in
-                    FolderRow(name: folder.name, count: folder.count, symbol: "folder", selected: model.folderFilter == folder.id) {}
-                }
-                Text(model.folderFilter.map { model.folderName($0) } ?? "所有會議").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
+                SidebarFolderRows()
+                Text(model.folderFilter.map { model.folderPathText($0) } ?? "所有會議").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top, 8)
                 ForEach(model.filteredMeetings) { row in MeetingRowView(row: row, status: model.status(row)) }
             }
             .padding(14).frame(width: 280))

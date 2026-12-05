@@ -15,15 +15,42 @@ struct SidebarFolderItem: Identifiable {
     var folderId: Int64
     var name: String
     var count: Int
+    /// 第一層是 0（子資料夾一層縮排一格，R153.3）
+    var depth = 0
 
     var key: String { AppModel.folderKey(folderId) }
     var id: String { key }
 }
 
+/// 側欄「資料夾」那一段看得到的一行（R153.3）：資料夾，或展開的資料夾這一層最近的會議（排在它的子資料夾後面）
+enum SidebarFolderLine: Identifiable {
+    case folder(SidebarFolderItem)
+    case peek(folderId: Int64, depth: Int)
+
+    var id: String {
+        switch self {
+        case .folder(let item): item.key
+        case .peek(let folderId, _): "peek-" + AppModel.folderKey(folderId)
+        }
+    }
+}
+
 extension AppModel {
-    /// 「資料夾」那一段的順序：拖曳排過的照 sidebarOrder，沒排過的（新的）在後面，照名稱
-    var sidebarFolderItems: [SidebarFolderItem] {
-        let defaults = folders.map { SidebarFolderItem(folderId: $0.id, name: $0.name, count: $0.count) }
+    /// 拖曳排序的鍵 → 資料夾 id
+    nonisolated static func folderId(fromKey key: String) -> Int64? {
+        key.hasPrefix("folderid:") ? Int64(key.dropFirst("folderid:".count)) : nil
+    }
+
+    /// 同一層的資料夾（parent nil 是第一層）：拖曳排過的照 sidebarOrder，沒排過的（新的）在後面，照名稱
+    func sidebarChildren(_ parent: Int64?) -> [SidebarFolderItem] {
+        let tree = folderTree
+        let counts = Dictionary(grouping: meetings.compactMap(\.meeting.folderId), by: { $0 }).mapValues(\.count)
+        let depth = parent.map { tree.depth($0) } ?? 0
+        let defaults = tree.childIds(parent).compactMap { id in tree.folder(id).map { SidebarFolderItem(folderId: id, name: $0.name, count: counts[id] ?? 0, depth: depth) } }
+            .sorted { a, b in
+                let order = a.name.localizedStandardCompare(b.name)
+                return order == .orderedSame ? a.folderId < b.folderId : order == .orderedAscending
+            }
         let rank = Dictionary(sidebarOrder.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
         return defaults.enumerated().sorted { a, b in
             switch (rank[a.element.key], rank[b.element.key]) {
@@ -35,21 +62,76 @@ extension AppModel {
         }.map(\.element)
     }
 
-    /// 把一個資料夾拖到另一個的前面或後面
-    func moveSidebarItem(_ key: String, to target: String, before: Bool) {
-        var keys = sidebarFolderItems.map(\.key)
-        guard key != target, let from = keys.firstIndex(of: key) else { return }
-        keys.remove(at: from)
-        guard let to = keys.firstIndex(of: target) else { return }
-        keys.insert(key, at: before ? to : to + 1)
-        sidebarOrder = keys
+    /// 所有資料夾照側欄的順序：每個資料夾後面接它的子資料夾（不管有沒有展開）
+    var sidebarFolderItems: [SidebarFolderItem] { sidebarFolderItems(replacing: nil) }
+
+    /// replacing：某一層換成這個順序（拖曳排序後寫回 sidebarOrder 用）
+    private func sidebarFolderItems(replacing: (parent: Int64?, items: [SidebarFolderItem])?) -> [SidebarFolderItem] {
+        var out: [SidebarFolderItem] = []
+        var seen: Set<Int64> = []
+        func visit(_ parent: Int64?) {
+            let items = replacing.flatMap { $0.parent == parent ? $0.items : nil } ?? sidebarChildren(parent)
+            for item in items where seen.insert(item.folderId).inserted {
+                out.append(item)
+                visit(item.folderId)
+            }
+        }
+        visit(nil)
+        return out
     }
 
-    /// 往上、往下移一格（VoiceOver 的動作）
+    /// 側欄「資料夾」那一段看得到的行（R153.3）：展開的資料夾先列子資料夾（各自可以再展開），再列這一層最近的會議；
+    /// 收起時子資料夾一起藏起來
+    var sidebarFolderLines: [SidebarFolderLine] {
+        var out: [SidebarFolderLine] = []
+        var seen: Set<Int64> = []
+        func visit(_ parent: Int64?) {
+            for item in sidebarChildren(parent) where seen.insert(item.folderId).inserted {
+                out.append(.folder(item))
+                guard isRowExpanded(item.key) else { continue }
+                visit(item.folderId)
+                out.append(.peek(folderId: item.folderId, depth: item.depth))
+            }
+        }
+        visit(nil)
+        return out
+    }
+
+    /// 把一個資料夾拖到另一個的前面或後面（R103.2）：排序只在同一層裡；不同層時先移到那一層再排序（R153.4，不能放的不動）
+    func moveSidebarItem(_ key: String, to target: String, before: Bool) {
+        guard key != target, let dragged = Self.folderId(fromKey: key), let targetId = Self.folderId(fromKey: target),
+              folderTree.folder(dragged) != nil, folderTree.folder(targetId) != nil else { return }
+        let parent = folderTree.parent(targetId)
+        if folderTree.parent(dragged) != parent {
+            guard folderTree.moveProblem(dragged, to: parent) == nil else { return }
+            moveFolder(dragged, parent: parent)
+            guard folderTree.parent(dragged) == parent else { return }
+        }
+        var items = sidebarChildren(parent)
+        guard let from = items.firstIndex(where: { $0.key == key }) else { return }
+        let moved = items.remove(at: from)
+        guard let to = items.firstIndex(where: { $0.key == target }) else { return }
+        items.insert(moved, at: before ? to : to + 1)
+        sidebarOrder = sidebarFolderItems(replacing: (parent, items)).map(\.key)
+    }
+
+    /// 往上、往下移一格（VoiceOver 的動作）：同一層裡
     func moveSidebarItem(_ key: String, by offset: Int) {
-        let keys = sidebarFolderItems.map(\.key)
+        guard let id = Self.folderId(fromKey: key), folderTree.folder(id) != nil else { return }
+        let keys = sidebarChildren(folderTree.parent(id)).map(\.key)
         guard let i = keys.firstIndex(of: key), keys.indices.contains(i + offset) else { return }
         moveSidebarItem(key, to: keys[i + offset], before: offset < 0)
+    }
+
+    /// 拖一個資料夾放到另一個資料夾上（R153.4）：放進去、放在前面或後面（那一層）可不可以
+    func canDropSidebarItem(_ key: String, on target: String, _ state: SidebarDropState) -> Bool {
+        guard let dragged = Self.folderId(fromKey: key), let targetId = Self.folderId(fromKey: target), dragged != targetId else { return false }
+        switch state {
+        case .into: return folderTree.moveProblem(dragged, to: targetId) == nil && folderTree.parent(dragged) != targetId
+        case .before, .after:
+            let parent = folderTree.parent(targetId)
+            return folderTree.parent(dragged) == parent || folderTree.moveProblem(dragged, to: parent) == nil
+        }
     }
 
     /// 拖一場會議時帶的會議：在多選裡就是整個多選（列表的順序）

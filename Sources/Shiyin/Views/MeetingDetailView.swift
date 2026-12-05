@@ -126,7 +126,8 @@ struct MeetingHeader: View {
     private func infoRow(_ meeting: Meeting) -> some View {
         HStack(spacing: 16) {
             if meeting.folderId != nil {
-                Label(model.folderName(meeting.folderId), systemImage: "folder").help("這場會議所在的資料夾")
+                // 子資料夾寫完整路徑（R153、design §128.3）
+                Label(model.folderPathText(meeting.folderId), systemImage: "folder").help("這場會議所在的資料夾")
             }
             // 分享（R125.4、R125.5）：分享出去的寫幾個人、有沒有連結（點了打開分享視窗）；匯入的分享寫是誰分享的
             if let share = model.shareDetails[meeting.id ?? -1] {

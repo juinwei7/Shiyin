@@ -182,11 +182,13 @@ extension AppModel {
             for hit in (try? db.search(keyword, limit: 300)) ?? [] { hits[hit.meetingId, default: []].append(hit) }
         }
         let cutoff = DateText.string(Date().addingTimeInterval(-30 * 86_400))
+        // 「目前的資料夾」包含所有子資料夾（R153.3）
+        let folders = folder.map(folderScope) ?? []
         func inScope(_ meeting: Meeting) -> Bool {
             guard meeting.deletedAt == nil else { return false }
             switch scope {
             case .all: return true
-            case .folder: return folder != nil && meeting.folderId == folder
+            case .folder: return meeting.folderId.map(folders.contains) == true
             case .recent: return meeting.meetingDate >= cutoff
             }
         }

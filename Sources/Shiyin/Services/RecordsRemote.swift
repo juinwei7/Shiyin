@@ -35,8 +35,14 @@ extension RecordsRemote {
     }
 }
 
-/// 雲端紀錄的資料夾（名稱、順序同步，§117.5）
-struct RecordFolder: Codable, Equatable { var id: String; var name: String; var order: Int }
+/// 雲端紀錄的資料夾（名稱、順序同步，§117.5）。parent：上層的雲端 id，第一層是 ""（design §128.4）；
+/// nil（沒有這個欄位）＝舊版的拾音推的，不知道層次，拉到時本機的層次不動
+struct RecordFolder: Codable, Equatable {
+    var id: String
+    var name: String
+    var order: Int
+    var parent: String? = nil
+}
 
 /// 推一場時的錄音：沒有、沿用遠端的、換一個新的
 enum RecordAudio {
@@ -114,7 +120,11 @@ struct ServerRecordsRemote: RecordsRemote {
     }
 
     func putFolders(_ folders: [RecordFolder], base: Int) async throws -> Int? {
-        let body: [String: Any] = ["baseRevision": base, "folders": folders.map { ["id": $0.id, "name": $0.name, "order": $0.order] }]
+        let body: [String: Any] = ["baseRevision": base, "folders": folders.map { folder -> [String: Any] in
+            var item: [String: Any] = ["id": folder.id, "name": folder.name, "order": folder.order]
+            if let parent = folder.parent { item["parent"] = parent }
+            return item
+        }]
         let (data, response) = try await server.call("PUT", "api/v1/records/folders", json: body, expireOnForbidden: false)
         if response.statusCode == 409 { return nil }
         guard response.statusCode == 200, let revision = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["revision"] as? Int

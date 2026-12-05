@@ -38,11 +38,12 @@ struct RenameSheet: View {
     }
 
     /// 新資料夾、新群組：建立後把會議移進去、把詞加進去（空的就是只建立）
-    private var isNew: Bool { switch target { case .newFolder, .newGlossaryGroup: true; default: false } }
+    private var isNew: Bool { switch target { case .newFolder, .newSubfolder, .newGlossaryGroup: true; default: false } }
     private var isNewGlossaryGroup: Bool { if case .newGlossaryGroup = target { true } else { false } }
     private var isEmptyNew: Bool {
         switch target {
         case .newFolder(let ids), .newGlossaryGroup(let ids): ids.isEmpty
+        case .newSubfolder: true
         default: false
         }
     }
@@ -57,6 +58,7 @@ struct RenameSheet: View {
         case .meeting: String(localized: "重新命名會議")
         case .folder: String(localized: "重新命名資料夾")
         case .newFolder: String(localized: "新資料夾")
+        case .newSubfolder: String(localized: "新增子資料夾")
         case .person: String(localized: "重新命名這個人")
         case .bookmark: String(localized: "重新命名標記")
         case .glossaryGroup: String(localized: "重新命名群組")
@@ -66,7 +68,7 @@ struct RenameSheet: View {
 
     private var placeholder: String {
         switch target {
-        case .folder, .newFolder: String(localized: "資料夾名稱")
+        case .folder, .newFolder, .newSubfolder: String(localized: "資料夾名稱")
         case .person: String(localized: "名字")
         case .glossaryGroup, .newGlossaryGroup: String(localized: "群組名稱")
         default: String(localized: "名稱")
@@ -79,6 +81,7 @@ struct RenameSheet: View {
         if let other = model.renameConflict(for: target, name: name) {
             switch target {
             case .newFolder(let ids) where ids.isEmpty: return String(localized: "已經有「\(other)」。")
+            case .newSubfolder: return String(localized: "已經有「\(other)」。")
             case .newFolder: return String(localized: "已經有「\(other)」，會議會移進那個資料夾。")
             case .newGlossaryGroup(let ids) where ids.isEmpty: return String(localized: "已經有「\(other)」。")
             case .newGlossaryGroup: return String(localized: "已經有「\(other)」，詞彙會加進那一組。")
@@ -90,6 +93,7 @@ struct RenameSheet: View {
         case .folder(let id) where model.folderSharing(id) == 1: return String(localized: "共用資料夾的成員看到的名稱也會跟著改。")
         case .folder: return String(localized: "資料夾裡的會議都會跟著改。")
         case .newFolder(let ids) where ids.isEmpty: return String(localized: "例如專案名稱或客戶名稱。")
+        case .newSubfolder(let parent): return String(localized: "放在「\(model.folderPathText(parent))」裡")
         case .newFolder(let ids):
             return ids.count > 1 ? String(localized: "例如專案名稱或客戶名稱。這 \(ids.count) 場會議會移進新資料夾。")
                                  : String(localized: "例如專案名稱或客戶名稱。這場會議會移進新資料夾。")

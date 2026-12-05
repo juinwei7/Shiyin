@@ -360,8 +360,34 @@ extension AppDatabase {
         migrator.registerMigration("v28") { db in
             try db.execute(sql: Self.sharedFoldersSQL)
         }
+        // 子資料夾（design §128.1、R153）：名字只在同一層裡不重複、上層
+        migrator.registerMigration("v29") { db in
+            try db.execute(sql: Self.subfoldersSQL)
+        }
         return migrator
     }
+
+    /// migration v29 的 SQL（design §128.1；Windows 的 MigrationSql.V29 逐字相同）：子資料夾。
+    /// 拿掉 name 的 UNIQUE 只能重建表：建新表、搬資料、刪舊表、新表改名（先把舊表改名的話，參照它的 meetings.folder_id、
+    /// folder_rules.folder_id 會跟著改到舊表）。遷移時外鍵是關的（GRDB 的遷移），id 照搬、參照不用動；
+    /// AUTOINCREMENT 的下一號：帶 id 的 INSERT 會更新新表的 sqlite_sequence，改名時跟著改名
+    nonisolated static let subfoldersSQL = """
+        CREATE TABLE folders_new (
+          id            INTEGER PRIMARY KEY AUTOINCREMENT,
+          name          TEXT NOT NULL,
+          created_at    TEXT NOT NULL,
+          cloud_id      TEXT,
+          shared        INTEGER NOT NULL DEFAULT 0,
+          shared_others INTEGER NOT NULL DEFAULT 0,
+          parent_id     INTEGER REFERENCES folders(id) ON DELETE CASCADE
+        );
+        INSERT INTO folders_new (id, name, created_at, cloud_id, shared, shared_others)
+          SELECT id, name, created_at, cloud_id, shared, shared_others FROM folders;
+        DROP TABLE folders;
+        ALTER TABLE folders_new RENAME TO folders;
+        CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
+        CREATE INDEX folders_parent ON folders (parent_id);
+        """
 
     /// migration v27 的 SQL（design §117.4；Windows 的 MigrationSql.V27 逐字相同）：兩台都改了以最後改的為準，
     /// 改的時間在內容版本換了時記下（套用遠端的版本、還原內容版本時由 setCloudVersion 另外蓋掉）

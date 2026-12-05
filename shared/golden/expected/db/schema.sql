@@ -1,6 +1,8 @@
 CREATE UNIQUE INDEX cloud_links_cloud ON cloud_links(account, cloud_id) WHERE cloud_id IS NOT NULL;
 CREATE INDEX corrections_meeting ON corrections(meeting_id);
 CREATE INDEX documents_meeting ON documents(meeting_id, id);
+CREATE INDEX folders_parent ON folders (parent_id);
+CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
 CREATE INDEX glossary_group_terms_term ON glossary_group_terms(term_id);
 CREATE INDEX jobs_meeting ON jobs(meeting_id, id);
 CREATE INDEX jobs_status ON jobs(status, id);
@@ -82,11 +84,15 @@ CREATE TABLE folder_rules (
   series_id   INTEGER REFERENCES series(id) ON DELETE SET NULL,
   created_at  TEXT NOT NULL
 );
-CREATE TABLE folders (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  name       TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL
-, cloud_id TEXT, shared INTEGER NOT NULL DEFAULT 0, shared_others INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE "folders" (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  name          TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  cloud_id      TEXT,
+  shared        INTEGER NOT NULL DEFAULT 0,
+  shared_others INTEGER NOT NULL DEFAULT 0,
+  parent_id     INTEGER REFERENCES folders(id) ON DELETE CASCADE
+);
 CREATE TABLE glossary (
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
   term       TEXT NOT NULL UNIQUE,

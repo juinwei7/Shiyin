@@ -21,6 +21,8 @@ struct FolderRow: View {
     var menu: (() -> [MenuEntry])? = nil
     /// 輔助使用唸的數量（預設「N 場」；詞彙是「N 個詞」）
     var countLabel: String? = nil
+    /// 子資料夾縮排幾格（R153.3，一格 16 pt）
+    var indent = 0
     let action: () -> Void
     @State private var hovering = false
     @State private var dropState: SidebarDropState?
@@ -64,6 +66,7 @@ struct FolderRow: View {
                 }
                 // 圖示跟字同色（不用側欄預設的主色）；選到時一塊灰底，拖東西進來時青瓷綠
                 .labelStyle(SidebarLabelStyle())
+                .padding(.leading, CGFloat(indent) * SidebarPeekIndent.step)
                 .foregroundStyle(into ? Color.celadon : .primary)
                 // 輔助使用照舊是一顆按鈕（「⋯」另外一顆）；資料夾的值是展開了沒，可以往上、往下移（R103.2）
                 .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
@@ -142,10 +145,12 @@ private struct FolderRowDragModifier: ViewModifier {
     let drop: SidebarRowDrop?
     let height: CGFloat
     @Binding var state: SidebarDropState?
+    /// DEBUG 截圖（ImageRenderer）畫不出收拖曳的 view
+    @Environment(\.snapshotMode) private var snapshotMode
 
     func body(content: Content) -> some View {
-        if let drop {
-            let types = [drop.meetings != nil ? UTType.shiyinMeetingIDs : nil, drop.item != nil ? .shiyinSidebarItem : nil,
+        if let drop, !snapshotMode {
+            let types = [drop.meetings != nil ? UTType.shiyinMeetingIDs : nil, drop.item != nil || drop.into != nil ? .shiyinSidebarItem : nil,
                          drop.files != nil ? .fileURL : nil].compactMap { $0 }
             content.onDrop(of: types, delegate: SidebarRowDropDelegate(drop: drop, height: height, state: $state))
         } else {
@@ -170,23 +175,34 @@ struct FolderMenu: View {
                 // 工具列的選單內容不會更新，列出全部資料夾和固定的「移出資料夾」，選到原本的資料夾時 AppModel 會說明；
                 // 多選而且在不同資料夾時也是這樣
                 ForEach(model.folders, id: \.id) { item in
-                    Button(item.name) { model.moveToFolder(targets, folderId: item.id) }
+                    folderButton(item.id, name: item.name)
                 }
                 if !model.folders.isEmpty { Divider() }
                 Button("新資料夾…", systemImage: "folder.badge.plus") { if !targets.isEmpty { model.renameTarget = .newFolder(targets) } }
                 Button("移出資料夾", systemImage: "minus.circle") { model.moveToFolder(targets, folderId: nil) }
             } else if case .same(let folder) = current {
-                let others = model.folders.filter { $0.id != folder }
-                ForEach(others, id: \.id) { item in
-                    Button(item.name) { model.moveToFolder(targets, folderId: item.id) }
+                // 照路徑順序、子資料夾縮排（R153.6）；現在的那個打勾停用
+                ForEach(model.folders, id: \.id) { item in
+                    folderButton(item.id, name: item.name, current: item.id == folder)
                 }
-                if !others.isEmpty { Divider() }
+                if !model.folders.isEmpty { Divider() }
                 Button("新資料夾…", systemImage: "folder.badge.plus") { if !targets.isEmpty { model.renameTarget = .newFolder(targets) } }
                 if let folder {
                     Button("移出「\(model.folderName(folder))」", systemImage: "minus.circle") { model.moveToFolder(targets, folderId: nil) }
                 }
             }
         }
+    }
+}
+
+extension FolderMenu {
+    /// 一個資料夾：子資料夾縮排（標題前面加全形空白），輔助使用唸完整路徑
+    fileprivate func folderButton(_ id: Int64, name: String, current: Bool = false) -> some View {
+        Button { model.moveToFolder(targets, folderId: id) } label: {
+            if current { Label(MenuEntry.indented(name, model.folderIndent(id)), systemImage: "checkmark") } else { Text(MenuEntry.indented(name, model.folderIndent(id))) }
+        }
+        .disabled(current)
+        .accessibilityLabel(Text(model.folderPathText(id)))
     }
 }
 
