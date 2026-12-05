@@ -169,7 +169,11 @@ extension AppModel {
     /// 回傳是否送出成功；失敗時畫面上的回答要留著
     @discardableResult
     func submitReview(answers: [Int: String], dismissed: Set<Int>) -> Bool {
-        guard let id = selection, let detail, let notes = detail.notes, readyForAction(id) else { return false }
+        guard let id = selection, let detail, let notes = detail.notes else { return false }
+        // 前一批回答還在依回答修正（design §31.2、GitHub #41）：照樣送，排在後面接著改（每一批是一個工作，開始時讀當下的紀錄）。
+        // 原本擋下來只跳一個提示、回答留在原處，看起來送了、AI 卻沒處理。轉錄、整理這些會整份換掉紀錄的工作照舊擋
+        let revising = detail.isRevising && detail.meeting.deletedAt == nil && applyingEdit != id
+        guard revising || readyForAction(id) else { return false }
         let language = detail.meeting.meetingLanguage
         // 回答分三類（design §31.3）：確認（是非題回答「是」、沒填答案）和略過直接從紀錄移除，不送整理工具（R41.4、D103）；
         // 只有要改內容的回答（打字的、「不是」）才送整理工具依回答修正
@@ -207,6 +211,7 @@ extension AppModel {
             }
         }
         runner.wake()
+        if revising && !answered.isEmpty { noticeMessage = String(localized: "前面的回答還在修正，這次的回答排在後面接著改") }
         // 題目都處理完時紀錄頂部可以接著再找（R114.5）；還有題目、校稿還沒好時畫面不顯示
         reviewFinished.insert(id)
         // 匿名統計（R41.7）：只記題數

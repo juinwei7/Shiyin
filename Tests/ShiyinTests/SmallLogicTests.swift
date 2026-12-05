@@ -23,6 +23,20 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertFalse(Updater.isNewer("5.5.1", than: "5.5.2"))
     }
 
+    /// 依回答修正的期間題目被確認、略過了（GitHub #41）：整份換掉時也拿掉，其他題目、整理工具新問的留著
+    func testRevisedNotesDropReviewItemsResolvedMeanwhile() {
+        func notes(_ questions: [String]) -> MeetingNotes {
+            var n = MeetingNotes(title: "x")
+            n.reviewItems = questions.map { MeetingNotes.ReviewItem(time: "", question: $0) }
+            return n
+        }
+        let start = notes(["A 是誰？", "B 的日期對嗎？", "C 要改嗎？"])
+        let current = notes(["A 是誰？", "C 要改嗎？"])          // 修正期間 B 被確認了
+        var revised = notes(["B 的 日期對嗎？", "C 要改嗎？", "D 是新的題目？"])   // 整理工具照開始時的紀錄回（A 已經依回答改好）
+        revised.dropReviewItems(resolvedBetween: start, and: current)
+        XCTAssertEqual(revised.reviewItems.map(\.question), ["C 要改嗎？", "D 是新的題目？"])
+    }
+
     /// 正在看的那場移走後改選哪一場（R9.3）
     func testNeighborAfterRemoval() {
         XCTAssertEqual(MeetingNeighbor.after(2, in: [1, 2, 3, 4], removing: [2]), 3)

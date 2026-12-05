@@ -35,6 +35,15 @@ public sealed record MeetingNotes
     /// <summary>比對待確認的題目是不是問過了用（M§88）：去掉所有空白</summary>
     public static string QuestionKey(string question) => new([.. question.Where(c => !char.IsWhiteSpace(c))]);
 
+    /// <summary>依回答修正的結果拿掉修正期間被確認、略過的題目（開始時有、存的時候紀錄裡已經沒有）：整份換掉時不然又跑回來
+    /// （前一批還在修正時又送出，M§31.2、GitHub #41；同 Mac 的 dropReviewItems）</summary>
+    public MeetingNotes WithoutReviewItemsResolvedBetween(MeetingNotes start, MeetingNotes current)
+    {
+        var now = current.ReviewItems.Select(r => QuestionKey(r.Question)).ToHashSet();
+        var resolved = start.ReviewItems.Select(r => QuestionKey(r.Question)).Where(k => !now.Contains(k)).ToHashSet();
+        return resolved.Count == 0 ? this : this with { ReviewItems = [.. ReviewItems.Where(r => !resolved.Contains(QuestionKey(r.Question)))] };
+    }
+
     // MARK: 讀取
 
     /// <summary>解析失敗（不是 JSON 物件）回傳 null，跟 Swift 的 <c>try? JSONDecoder().decode</c> 一樣</summary>

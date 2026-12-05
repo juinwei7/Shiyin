@@ -27,6 +27,15 @@ struct MeetingNotes: Codable, Hashable {
         question.filter { !$0.isWhitespace }
     }
 
+    /// 依回答修正的結果拿掉修正期間被確認、略過的題目（開始時有、存的時候紀錄裡已經沒有）：整份換掉時不然又跑回來
+    /// （前一批還在修正時又送出，design §31.2、GitHub #41）
+    mutating func dropReviewItems(resolvedBetween start: MeetingNotes, and current: MeetingNotes) {
+        let now = Set(current.reviewItems.map { Self.questionKey($0.question) })
+        let resolved = Set(start.reviewItems.map { Self.questionKey($0.question) }).subtracting(now)
+        guard !resolved.isEmpty else { return }
+        reviewItems.removeAll { resolved.contains(Self.questionKey($0.question)) }
+    }
+
     struct Topic: Codable, Hashable {
         var title: String
         var start: String

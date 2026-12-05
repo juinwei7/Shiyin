@@ -367,6 +367,9 @@ enum DebugControl {
             default: nil
             }
             model.reviewDraft?.expanded = ref
+        case "reviewanswer":   // reviewanswer <會議 id> <題號> <回答>：等於在待確認的那一題打字，還沒送出（GitHub #41）
+            model.selection = id
+            if let index = Int(args[2]) { model.reviewDraft?.answers[index] = args.count > 3 ? args[3] : "" }
         case "reviewsubmit":   // reviewsubmit <會議 id> [段落 位置 [第二個位置]]：等於按待確認分頁的「送出」；給了段落就是按那一條卡片的「送出」（只送那幾題）
             model.selection = id
             if args.count > 3 {

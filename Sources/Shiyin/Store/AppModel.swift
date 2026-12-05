@@ -133,6 +133,10 @@ struct MeetingDetail: Equatable {
     /// 送去依回答修正、整理工具還沒改好的題號（R41.3、design §31.2；GitHub #32）：題目要等改完才從紀錄移除，
     /// 這段期間待確認條不列、不標記、不算題數；工作失敗或取消就再出現
     var revisingReviewItems: Set<Int> = []
+    /// 排隊中、進行中的依回答修正送了哪些題目（`AppDatabase.revisingQuestions`，可能好幾批，GitHub #41）
+    var revisingQuestions: Set<String> = []
+    /// 正在依回答修正（排隊中或進行中）：這時送出的回答排在後面接著改，不擋（design §31.2、GitHub #41）
+    var isRevising: Bool { !revisingQuestions.isEmpty }
 
     /// 這一條紀錄對到幾題待確認
     func reviewCount(_ ref: NoteItemRef) -> Int { reviewLinks[ref]?.count ?? 0 }
@@ -143,10 +147,8 @@ struct MeetingDetail: Equatable {
     /// 會議紀錄或最新的工作換了就重算（載入時、紀錄更新時）
     mutating func linkReviewItems() {
         revisingReviewItems = []
-        if let job = latestJob, job.kind == .revise, job.status == .queued || job.status == .running, let items = notes?.reviewItems,
-           let payload = try? JSONDecoder().decode(RevisePayload.self, from: Data((job.payload ?? "{}").utf8)) {
-            let asked = Set(payload.answers.map(\.question))
-            revisingReviewItems = Set(items.indices.filter { asked.contains(items[$0].question) })
+        if !revisingQuestions.isEmpty, let items = notes?.reviewItems {
+            revisingReviewItems = Set(items.indices.filter { revisingQuestions.contains(items[$0].question) })
         }
         let hidden = revisingReviewItems
         reviewLinks = (notes?.reviewLinks() ?? [:]).compactMapValues { indexes in
@@ -784,6 +786,7 @@ final class AppModel {
             loaded.untranscribedMinutes = Int(((Double(duration) - until) / 60).rounded())
         }
         loaded.buildIndexes()
+        loaded.revisingQuestions = (try? db.revisingQuestions(id)) ?? []
         loaded.linkReviewItems()
         // 紀錄變了（整理完、改用某一版、編輯）：回到目前的版本（R115.6）
         if viewingNotes != nil, previous?.id != meeting.id || detail?.notes != loaded.notes { viewingNotes = nil }

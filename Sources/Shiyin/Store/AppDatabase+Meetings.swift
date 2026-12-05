@@ -66,6 +66,15 @@ extension AppDatabase {
         }
     }
 
+    /// 排隊中、進行中的依回答修正送了哪些題目（題目文字）：前一批還在修正時可以接著送，每一批是一個工作（design §31.2、GitHub #41）
+    func revisingQuestions(_ meetingId: Int64) throws -> Set<String> {
+        let payloads = try pool.read { db in
+            try String.fetchAll(db, sql: "SELECT payload FROM jobs WHERE meeting_id = ? AND kind = ? AND status IN (?, ?) AND payload IS NOT NULL",
+                                arguments: [meetingId, JobKind.revise.rawValue, JobStatus.queued.rawValue, JobStatus.running.rawValue])
+        }
+        return Set(payloads.flatMap { (try? JSONDecoder().decode(RevisePayload.self, from: Data($0.utf8)))?.answers.map(\.question) ?? [] })
+    }
+
     /// 最後一次完成的轉錄只做到第幾秒（沒人說話太久而自動停止，design §35.3）；轉錄了全部是 nil
     func transcribedUntil(_ meetingId: Int64) throws -> Double? {
         try pool.read { db in

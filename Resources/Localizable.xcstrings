@@ -8825,6 +8825,23 @@
         }
       }
     },
+    "前面的回答還在修正，這次的回答排在後面接著改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前面的回答还在修正，这次的回答排在后面接着改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Still revising with your earlier answers. These answers are queued and will be applied next"
+          }
+        }
+      }
+    },
     "前面還有 %lld 場": {
       "extractionState": "manual",
       "localizations": {
