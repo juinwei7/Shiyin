@@ -1283,6 +1283,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 
 - `submitReview` 把回答分三類：**確認**（`YesNoAnswer` 認出 `isYes == true` 而且沒有 correction）、**略過**（dismissed，加上「不是」沒填答案的：有問題但不知道對的是什麼，模型拿到也只能刪掉或留著，2026-10-24 加）、**修改**（其他）。確認和略過一起從 `reviewItems` 移除：`dismissReviewItems` 擴充成 `resolveReviewItems(id, confirmed:, dismissed:)`，版本原因分別寫「確認待確認」「略過待確認」，兩種都有時一個版本、原因「確認、略過待確認」。只有修改的題目進 `revise` 工作，payload 格式不變。
 - 校稿的提示詞不變，送出去的 answers 不再包含「是」。以前「是」也會送去校稿，校稿收到「是」只會原樣保留，結果相同。
+- 送出的題目都是確認、略過（沒有要交給整理工具的）時，底部的提示寫「已確認 N 題、略過 M 題，會議紀錄不用修改」（只有一種時只寫那一種；`AppModel.resolvedNotice`，Windows `AppController.ResolvedNotice`），不然只看到「待確認都處理完了」會以為 AI 沒處理（GitHub #52）。
 - 說明要跟著講清楚（GitHub #52，2026-12-07）：待確認條底下（`ReviewTab.footnote`）、卡片（`InlineReviewCard`）的說明原本寫「有回答的題目會交給整理工具修正」，回答「是」、略過完按送出馬上出現「待確認都處理完了」，回報者以為 AI 沒有重新整理。列出來的題目有是非題時改寫「打字的回答、「不是」加上正確答案會交給整理工具（X）修正會議紀錄；回答「是」和略過的題目直接移除，不用等」（卡片是短的那一句）；沒有是非題時照舊。
 - 整理工具是 `.none` 或還沒設定時，只擋修改類（現在的 guard 改成看修改的題數）；確認和略過照樣能送。
 - 統計（R41.7）：`UsageStats.Counters` 加 `review = ["answered": 0, "confirmed": 0, "skipped": 0]`，`submitReview` 成功後依三類加。§30.1、§30.4 跟著補。後台（§30.10）`usage_daily` 加 `review_answered`、`review_confirmed`、`review_skipped` 三欄（`ALTER TABLE … ADD COLUMN … NOT NULL DEFAULT 0`），worker 的 `USAGE_DICTS` 加 `review`；舊的 worker 遇到不認得的字典會忽略（§30.4「多的鍵忽略」），`schema` 維持 1。
