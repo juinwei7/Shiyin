@@ -14,7 +14,7 @@
 
 /* 視窗的顏色：macOS 26 的系統色＋拾音的 Theme.swift */
 .win {
-  --w-bg: #FFFFFF; --w-side: #F7F7F7; --w-text: #1F1F1F; --w-2: rgba(0,0,0,.52); --w-3: rgba(0,0,0,.3);
+  --w-bg: #FFFFFF; --w-side: #F7F7F7; --w-text: #1F1F1F; --w-2: rgba(0,0,0,.52); --w-3: rgba(0,0,0,.3); --w-search: #616161;
   --w-line: rgba(0,0,0,.1); --w-ctl: rgba(0,0,0,.055); --w-ctl2: rgba(0,0,0,.09); --w-sel: rgba(0,0,0,.075);
   --w-pill: #FFFFFF; --w-pill-sh: 0 1px 2px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.08);
   --w-box: rgba(0,0,0,.035); --w-hl: rgba(45,106,93,.1); --w-icon: rgba(0,0,0,.62); --w-pop: #FBFBFB;
@@ -23,7 +23,7 @@
 }
 @media (prefers-color-scheme: dark) {
   .win {
-    --w-bg: #2C2B2B; --w-side: #2D2C2C; --w-text: #E8E8E8; --w-2: #9C9B9B; --w-3: #6E6D6D;
+    --w-bg: #2C2B2B; --w-side: #2D2C2C; --w-text: #E8E8E8; --w-2: #9C9B9B; --w-3: #6E6D6D; --w-search: #A9A8A8;
     --w-line: #414040; --w-ctl: #3C3B3B; --w-ctl2: #474646; --w-sel: #464546;
     --w-pill: #545353; --w-pill-sh: none;
     --w-box: #343333; --w-hl: #373C3A; --w-icon: #B9B8B8; --w-pop: #363535;
@@ -41,9 +41,9 @@
 .win svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 .win svg .f { fill: currentColor; stroke: none; }
 .win p, .win h3, .win h4, .win ul, .win table { margin: 0; }
-.win a.ts { color: var(--cel); font-variant-numeric: tabular-nums; margin-left: 8px; white-space: nowrap; cursor: pointer; font-size: 12.5px; text-decoration: none; }
-.win.free a.ts:hover { text-decoration: underline; }
-.win a.ts.hover { text-decoration: underline; }
+.win .ts { color: var(--cel); font-variant-numeric: tabular-nums; margin-left: 8px; white-space: nowrap; cursor: pointer; font-size: 12.5px; text-decoration: none; }
+.win.free .ts:hover { text-decoration: underline; }
+.win .ts.hover { text-decoration: underline; }
 .dim { color: var(--w-2); }
 
 /* 側邊欄 */
@@ -67,7 +67,8 @@
 .win[data-mode="rec"] .tb-idle { display: none; }
 .win[data-mode="rec"] .tb-live { display: block; }
 
-.search { margin: 9px 10px 0 18px; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--w-ctl); color: var(--w-3); font-size: 13px; }
+/* 搜尋框的提示字比 app 深一點：網頁上要符合對比（WCAG AA 4.5:1） */
+.search { margin: 9px 10px 0 18px; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 14px; background: var(--w-ctl); color: var(--w-search); font-size: 13px; }
 .search svg { width: 15px; height: 15px; color: var(--w-2); }
 .side .mlist { list-style: none; margin: 28px 10px 0 18px; padding: 0; }
 .m { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 6px 7px 7px; border-radius: 8px; }

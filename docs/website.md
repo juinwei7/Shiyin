@@ -26,6 +26,7 @@
 - W14 搜尋和 AI 找得到：在 Google、Bing 搜「會議記錄 app」「逐字稿」「本機轉錄」這類詞，以及在 ChatGPT、Perplexity、Gemini 問「Mac 上推薦的會議記錄工具」時，拾音要出現、被引用（§14）。要量得到成效：Search Console 的曝光、點擊、收錄數，和固定一組問題問 AI 的被提到次數。不用買連結、不灌評論、不寫假的比較。
 - W15 介紹影片：首頁放 52 秒的介紹影片（中文版、英文版），沒時間玩示範的人看完就知道拾音在做什麼（§15）。
 - W16 企業版的洽詢：想在公司導入企業伺服器的人知道找誰（§17）。只放信箱，不放價格、表單（2026-11-26 使用者評估收費時決定先測有沒有公司來問）。
+- W17 iPhone 版（2026-12-07，§22）：官網可以下載 iPhone 版（App Store），有自己的介紹頁；講清楚 iPhone 版的轉錄、整理在伺服器做（跟電腦版不同），法律頁、方案頁、指南跟著補。
 
 | 頁面 | 網址 | 內容 |
 |---|---|---|
@@ -34,6 +35,7 @@
 | 下載 | `/download`、`/download/windows`、`/download/windows-arm64` | 直接轉到最新版的 DMG、Windows 的 x64、ARM64 安裝檔，給 README、社群貼文用的固定連結 |
 | Discord | `/discord` | 轉到 Discord 社群的邀請連結（`content.mjs` 的 `DISCORD`，永久的邀請）；頁尾「資源」那一欄連這裡 |
 | Windows 版 | `/windows/`、`/en/windows/`、`/ja/windows/` | Windows 版的介紹、需求、下載和安裝步驟（§16） |
+| iPhone 版 | `/iphone/`、`/en/iphone/`、`/ja/iphone/` | iPhone 版的介紹、轉錄在哪裡做、方案、下載（App Store）和開始用的步驟（§22） |
 | 指南 | `/guides/`、`/guides/<slug>/`（英文、日文加 `/en`、`/ja`） | 教學和比較（§14.2） |
 | 找不到頁面 | 404 | 說明找不到，給回首頁和版本說明的連結 |
 
@@ -116,9 +118,9 @@
 
 第一屏的下載按鈕先捲到「下載」區（那裡有系統需求和第一次打開的步驟），「下載」區的按鈕才直接下載 DMG。
 
-語言切換：頁首最右邊的下拉選單，跟 app 的語言選單同一個樣子（地球圖示、目前的語言、向下箭頭）。點開列出「中文」「English」「日本語」，目前的語言前面打勾，選了就到同一頁的那個語言。用 `<details>` 做，不需要 JavaScript；點選單外面不會自動收起，再點一次按鈕收起。頁尾也列出另外兩種語言。
+語言切換：頁首最右邊的下拉選單，跟 app 的語言選單同一個樣子（地球圖示、目前的語言、向下箭頭）。點開列出「中文」「English」「日本語」，目前的語言前面打勾，選了就到同一頁的那個語言。用 `<details>` 做，不需要 JavaScript；有 JavaScript 時點選單外面、按 Esc 會收起，跟手機的選單一次只開一個（`motion.ts` 的 `headMenus`，§22.2）。頁尾也列出另外兩種語言。
 
-手機：導覽列只留「版本說明」和語言選單，「留在 Mac／送到整理工具」改成上下排，其他不變。
+手機：頁首見 §22.2（☰ 選單），「留在 Mac／送到整理工具」改成上下排，其他不變。
 
 ### 4.4 版本說明頁
 
@@ -184,12 +186,12 @@
 
 ### 4.11 下載區直接給兩個（2026-11-30 使用者：「這裡我建議直接給他兩個，避免他不知道 Windows 可以下載」）
 
-- 首頁、Windows 頁的「下載」最上面兩張平台卡片並排（手機上下排）：圖示、平台名稱、版本、系統需求一行、一顆下載按鈕（Mac 直接下載 DMG，Windows 直接下載 x64 安裝檔），下面的小連結：Mac 卡是「這一版改了什麼」（在 Windows 頁是連到首頁的需求和安裝步驟），Windows 卡是 ARM 版的下載和「系統需求和安裝步驟」（在 Windows 頁是 GitHub 上的版本說明）。這一頁的平台放前面。
+- （2026-12-07 起三張，多 iPhone，§22.2）首頁、Windows 頁的「下載」最上面兩張平台卡片並排（手機上下排）：圖示、平台名稱、版本、系統需求一行、一顆下載按鈕（Mac 直接下載 DMG，Windows 直接下載 x64 安裝檔），下面的小連結：Mac 卡是「這一版改了什麼」（在 Windows 頁是連到首頁的需求和安裝步驟），Windows 卡是 ARM 版的下載和「系統需求和安裝步驟」（在 Windows 頁是 GitHub 上的版本說明）。這一頁的平台放前面。
 - 卡片下面是這一頁平台的需求表（小標題「Mac 版」「Windows 版」）和第一次打開的步驟、示範；原本放在下載區底下的 Windows 卡片拿掉。
 
 ### 4.12 像成熟產品的官網（2026-11-30 使用者：「如果我想讓它更像成熟產品的官網呢？」，選了版面和品牌感、多欄頁尾＋隱私權政策和使用條款、方案頁，加上頂部公告列、首屏自動判斷平台、使用情境分頁）
 
-- 頁首：固定在上方，捲動後半透明（`backdrop-filter`）加一條細線；導覽：功能、指南、企業版、方案、版本說明，右邊語言選單和一顆「下載」按鈕（到首頁的下載區）。「隱私」「Windows」移到頁尾（下載區已經有 Windows 的卡片）。手機只留語言和下載按鈕。
+- 頁首：固定在上方，捲動後半透明（`backdrop-filter`）加一條細線；導覽：功能、指南、企業版、方案、版本說明，右邊語言選單和一顆「下載」按鈕（到首頁的下載區）。「隱私」「Windows」移到頁尾（下載區已經有 Windows 的卡片）。手機只留語言和下載按鈕。（2026-12-07 改成三個平台並排、手機有 ☰ 選單，見 §22.2）
 - 頂部公告列：頁首上面一細條，「拾音 5.5.0：<Release 標題冒號後面那段> →」連到版本說明的那一版；跟著最新的 Mac Release 自動換，不用手動改。可以關掉（記在 localStorage，換了版本再出現；沒有 JavaScript 時一直顯示）。
 - 首屏：H1 保留「Mac 上的會議紀錄 app」（§14.3），縮成標題上方的一行小字（青瓷色、粗體）；下面一句大標題「專心開會，紀錄交給拾音。」（英文 Focus on the meeting. Shiyin takes the notes.、日文 会議に集中。議事録は拾音に。），再下面原本的說明。
 - 首屏自動判斷平台（`platform.js`）：首頁用 Windows 的訪客，首屏的主要按鈕換成「下載 Windows 版 X.Y.Z」（連到 Windows 頁的下載區，那裡有 Windows 的需求和 SmartScreen 的步驟），小字換成 Windows 的需求，「也有 Windows 版」換成「也有 Mac 版」；Windows 頁用 Mac 的訪客反過來。元素上寫 `data-alt-when`、`data-alt-text`、`data-alt-href`；沒有 JavaScript、判斷不出來時照原本的。原本那行「你用的是 Windows」的提示拿掉。
@@ -199,7 +201,7 @@
 - 使用情境分頁：「不只一般會議」一段，四個分頁（一對一、客戶訪談、課堂／演講、腦力激盪，照 app 的範本），點了換成那種範本整理出來的紀錄範例；用 radio 做，不用 JavaScript（`site/src/usecases.mjs`、`usecases.css`）。
 - 方案頁（`/pricing/`，三種語言）：個人版「免費」（全部功能，用自己的 Claude、ChatGPT、Gemini 或 API 整理）和企業版「寫信洽詢」（多了公司的伺服器、分享、公司詞彙表、公司帳號登入、管理後台）兩欄，下面一張功能對照表和幾題常見問題。`site/src/pricing.mjs`。
   - 拾音雲端（`#cloud`，2026-12-01）：Paddle 正式帳號的審核要網站上有價格（使用者同意先放、標「即將推出」，登入、結帳頁照舊關著，§20）。Free／Standard／Pro 的價格、首月價、年繳和額度一張表，下面一行含稅、Paddle、取消、退款、條款的說明；數字要跟雲端的方案表一樣，改了兩邊一起改。
-- 頁尾：四欄（產品：功能、下載、Windows 版、企業版、方案、版本說明；資源：指南、教學文章、GitHub、回報問題；關於：隱私權政策、使用條款、退款政策、Cookie 政策、授權（AGPL-3.0）、贊助、聯絡信箱；語言），最下面一行「© 2026 拾音 Shiyin」和個人開源專案的說明。
+- 頁尾（2026-12-07 起品牌那一句改成「個人開發的會議紀錄 app，Mac、Windows 版開源」，§22）：四欄（產品：功能、下載、Windows 版、企業版、方案、版本說明；資源：指南、教學文章、GitHub、回報問題；關於：隱私權政策、使用條款、退款政策、Cookie 政策、授權（AGPL-3.0）、贊助、聯絡信箱；語言），最下面一行「© 2026 拾音 Shiyin」和個人開源專案的說明。
 - 隱私權政策（`/privacy/`）、使用條款（`/terms/`）、退款政策（`/refund/`）、Cookie 政策（`/cookies/`，2026-12-02 使用者要的）：三種語言，照 app 和網站實際的做法寫（`site/src/legal.mjs`）；條款是草稿，法律用語由使用者確認。
   - Cookie 政策：網站本身不用 cookie；拾音雲端的網頁只用登入和安全必要的（`__Host-shiyin` 7 天、Google／Apple 登入時的幾個 15 分鐘內刪、`shiyin-restore` 15 分鐘、`shiyin-unlock-…` 12 小時，名稱和期限照雲端 api 的程式），結帳頁的 Paddle、Cloudflare 的安全 cookie 照它們的政策。都是必要的，所以**不放 cookie 同意的視窗**；之後加了分析、廣告的 cookie 才要加。雲端的 api 加了新的 cookie 要跟著改這一頁。
   - 拾音雲端（2026-12-01，使用者看過中文草稿）：使用條款寫提供者 CHUN WEI CHANG（個人、臺灣）、Paddle 是賣方、自動續訂、取消、換方案、調價和停止服務前 30 天通知、合理使用、可用性、刪帳號；隱私權政策寫雲端收到哪些資料、留多久（錄音和結果最多 2 天、整理的內容不存、IP 90 天、log 14 天、刪帳號 30 天內可以復原）、交給誰（Google、Cloudflare、GPUtw、AI 服務、Paddle）；退款政策：第一次付款 7 天內寫信全額退款，續訂和升級的差額不退。雲端整理決定用哪家 AI 後，隱私權政策的「我們選用的 AI 服務」要寫出名字。
@@ -220,7 +222,9 @@
   - `site/src/seo.mjs`：結構化資料（JSON-LD）、`/llms.txt`、IndexNow 的金鑰（§14.1）
   - `site/src/style.css`：建置時直接寫進每一頁（少一個請求）
   - `site/src/demo-content.mjs`、`demo-markup.mjs`、`demo.css`、`demo.js`：首屏示範的文字、HTML、樣式、播放（§10）
-  - `site/src/platform.js`：用 Windows 的訪客提示（§16.2）
+  - `site/src/platform.js`：首屏照訪客的平台換按鈕、小字、「也有…」（§16.2、§22.2）
+  - `site/src/iphone.mjs`：iPhone 版頁面的文字、App Store 的網址和備用的版本資料（§22）
+  - `site/make-qr.swift`：產生 iPhone 下載的 QR code（§22.1）
   - `site/src/motion.ts`：動畫（§4.7），建置時用 `stripTypeScriptTypes` 轉成 `/motion.js`（只拿掉型別，不轉語法，所以只寫瀏覽器都支援的語法、不用 enum、namespace 這類要轉譯的 TypeScript 功能）
   - `site/src/enterprise.mjs`：企業版分頁的文字和 HTML（§18）
   - `site/public/`：圖示、分享預覽圖、截圖的 AVIF、介紹影片（`videos/`，§15）、`_headers`、Search Console 的驗證檔，原樣複製
@@ -310,7 +314,7 @@ Shiyin 3.3.0: Japanese meetings and automatic language detection
 
 ## 9. 品質
 
-- 手機 390px、桌機 1440px、淺色深色都截圖檢查
+- 手機 390px、桌機 1440px、淺色深色都截圖檢查；320、360、390、700、768、880、1024、1440 每一種頁面都不能左右捲（2026-12-07 起，用 Chrome 找出右邊超過視窗的元素）
 - 鍵盤可以操作所有連結，看得到焦點框；顏色對比符合 WCAG AA
 - 不載入追蹤程式、不用 cookie；script 只有首頁示範的 `/demo.js` 和 Windows 訪客提示的 `/platform.js`（§16.2）
 - 示範照 §10.6 檢查
@@ -687,3 +691,106 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 還沒寫的（開放前補）：首頁要不要提、拾音雲端版的說法（空間照方案）、日文的指南。別台永久刪除時這台怎麼處理還沒定案，頁面先不寫。
 - 驗證：不帶開關建置，`site/dist` 裡找不到「雲端紀錄」「Cloud records」「クラウド記録」；帶 `SHIYIN_CLOUD_RECORDS=1` 建置，企業版分頁三種語言有那一段、指南中英有那一頁。
 
+
+## 22. iPhone 版（2026-12-07 使用者：「官網要更新 可以下載iphone 版本，規劃一下」「還有相關介紹也要規劃」）
+
+iPhone 版 2026-12-04 上架 App Store（Apple ID `6841512998`，只有 iPhone、iOS 26 以上，147 個國家或地區，不含歐盟和中國大陸）。iPhone 版跟電腦版有幾個不同，官網的說法要跟著分開：
+
+- 正式轉錄、說話者辨識、整理都在伺服器做（拾音雲端或公司自己的拾音伺服器）；手機上只有錄音和即時逐字稿。「雲端處理」預設關著，登入時才問；關著時什麼都不送，只是不轉錄、不整理。
+- 不開源。官網不主動寫，但「免費、開源」「錄音不出電腦」「100% 在你的電腦上轉錄」只放在 Mac、Windows 旁邊；iPhone 寫「免費下載」。
+- 不送匿名使用統計。
+- 正式版的 Mac、Windows 還沒開放拾音雲端（`CloudService.released`）、iCloud 同步（自簽的版本藏著，design §124.4），所以不寫「跟電腦同步」「同一個帳號電腦也能用」：iPhone 和電腦互通靠 .shiyin 封包。這兩樣開放時再改這一節和頁面。
+
+使用者決定（2026-12-07）：README 加一行連到 iPhone 頁，不寫「不開源」；方案頁中文列 App Store 的價格，英文、日文寫台灣的價格、其他地區以 App Store 顯示的為準，官網訂閱（Paddle）的價格留著、標「即將推出」；站外（Threads、Discord、LinkedIn）先不發。
+
+### 22.1 iPhone 版的頁面（`/iphone/`、`/en/iphone/`、`/ja/iphone/`）
+
+文字和 HTML 在 `site/src/iphone.mjs`（同企業版、方案頁的做法），頁面外框照 Windows 頁。
+
+| 區塊 | 內容 |
+|---|---|
+| 第一屏 | 「iPhone 上的會議紀錄 app」（英文 A meeting-notes app for iPhone、日文 iPhone の議事録アプリ）、同首頁的大標題、一句說明；App Store 的徽章（連到 App Store）；小字「免費下載，需要 iOS 26・也有 Mac、Windows 版」（日文的 app 介面語言寫在下載區的需求表） |
+| 截圖 | 第一屏右邊兩張並排（會議紀錄、提問），下面三段各一張（錄音：會議清單、轉錄：逐字稿、整理：心智圖），每張只出現一次：App Store 用的那一份模擬器截圖（示範的虛構會議，`docs/images/iphone/`、`docs/images/en/iphone/`），縮成 660×1434，圓角、細框，**不畫 iPhone 的外框**（Apple 的行銷規定不能自己畫、模擬 Apple 的產品），只有淺色。中文、英文各一份，日文用英文的 |
+| 錄音 | 「開會，按一下就錄」：鎖定螢幕、切到別的 app 都繼續錄，即時動態看得到錄了多久；即時逐字稿、筆記、拍投影片；錄音中也能提問 |
+| 轉錄 | 「錄完，自動轉成逐字稿」：分出說話者、改一次名字之後自動帶入；中英日粵韓；點一句就從那裡播 |
+| 整理 | 「整理成會議紀錄，也能直接問」：摘要、決議、待辦每點對得回原話；心智圖、依人整理；問這場會議 |
+| 還有這些 | 一排小卡（不連到別頁）：分享進來（語音備忘錄、LINE、郵件的錄音和影片）、匯出和分享（Markdown、Word、PDF、字幕檔、分享給同事）、資料夾（子資料夾、自動歸類）、iCloud 同步（換手機會議跟著回來）、小工具和捷徑 |
+| 轉錄在哪裡做（`#privacy`） | 兩欄卡片，同首頁的隱私段：「留在你的 iPhone」（錄音、逐字稿和會議紀錄、即時逐字稿用 iOS 內建的辨識）；「打開雲端處理後送到你登入的伺服器」（錄音，轉完就刪；整理、提問用的逐字稿文字；分享的會議）。說明拾音雲端在臺灣、公司的伺服器由公司管；連到隱私權政策的 iPhone 段 |
+| 方案 | 拾音雲端 Free 每月 120 分鐘轉錄、10 次整理；Standard、Pro 在 app 裡訂閱（用 Apple 帳號付款）；公司有拾音伺服器就登入公司的；連到方案頁 `#cloud` |
+| 下載（`#download`） | 三張平台卡片（iPhone 在前，§22.2）；需求表：版本（連 App Store）、系統（iOS 26 以上，iPhone，沒有 iPad 版）、大小（App Store 讀來的）、網路（錄音、即時逐字稿不用，轉錄、整理要）、費用、地區；開始用三步（下載、允許麥克風就能錄、「設定 → 帳號」登入後選「打開雲端處理」）；電腦上看的人多一個 QR code（手機寬度藏起來） |
+| 最近更新 | 不放（2026-12-07）：App Store 的更新說明會寫到打賞，官網不放打賞、贊助的文字（§13）。版本和「App Store 上的更新說明」的連結在下載區的需求表 |
+| 常見問題 | 要付費嗎；錄音會上傳嗎；為什麼不在手機上轉錄（準的模型和說話者辨識在手機上慢、耗電，要全部在本機做用 Mac、Windows 版）；沒有網路能用嗎（能錄、看即時逐字稿，連上後接著做）；可以跟 Mac、Windows 一起用嗎（.shiyin 封包）；有 iPad、Android 版嗎；App Store 找不到（歐盟、中國大陸還沒上架） |
+
+- App Store 的徽章：Apple 官方的黑色徽章，每種語言用自己的（`site/public/images/app-store-badge.svg` 英文、`-zh.svg` 繁中「App Store 下載」、`-ja.svg` 日文），從 App Store Marketing Tools 下載（`https://toolbox.marketingtools.apple.com/api/v2/badges/download-on-the-app-store/black/<zh-tw|ja-jp|en-us>`）。照 Apple 的規定：用黑色的、不改圖、高度至少 40 px、四周留徽章高度四分之一的空白，**一個版面只放一個**：iPhone 頁放在第一屏，下載區的 iPhone 卡片用一般的文字按鈕「在 App Store 打開」；首頁只在下載區的 iPhone 卡片放。
+- QR code：`site/public/images/iphone-qr.svg`，內容是 `https://shiyin.weibuilds.com/download/iphone`（轉到 App Store，之後換目的地不用重產），用 macOS 的 Core Image（CIQRCodeGenerator）產生再轉成 SVG（`site/make-qr.swift`）。
+- 結構化資料：`SoftwareApplication`（operatingSystem `iOS 26`、downloadUrl 是 App Store 的網址、免費、截圖是 iPhone 的）、`FAQPage`。sitemap 加這三頁（lastmod 用 App Store 的版本日期）。
+- Safari 的智慧型 App 橫幅：首頁和 iPhone 頁加 `<meta name="apple-itunes-app" content="app-id=6841512998">`，用 iPhone 的 Safari 打開時上面出現「打開／取得」。
+
+### 22.2 首頁和全站
+
+- 第一屏：標題、說明照舊以 Mac 為主（§14.3）；小字「・也有 Windows 版」改成「・也有 Windows、iPhone 版」（兩個字各自連到那一頁）。`platform.js` 多判斷 iPhone（`iPhone` 在 user agent 裡）：首頁、Windows 頁的主要按鈕換成「在 App Store 下載」（連 `/download/iphone`）、小字換成 iPhone 的需求、「也有…」換成「看 iPhone 版的介紹」；iPhone 頁不換（那一頁就是要介紹 iPhone）。
+  - 做法：按鈕、小字寫 `data-alt-<平台>`（換成的字）、`data-alt-<平台>-href`；「也有…」那一行每個平台一個 `<span>`，這一頁的那個寫 `data-off="<其他平台>"`（預設顯示），其他的 `hidden data-on="<平台>"`（連結不能用換字的做法，會把裡面的 `<a>` 洗掉）。沒有 JavaScript、判斷不出平台（iPad、Android、Linux）時照這一頁的。
+- 下載區三張平台卡片（寬的時候三欄、窄的時候兩欄或上下排；每張卡片四列用 `subgrid` 對齊，連結有一行、兩行的卡片按鈕一樣高），這一頁的平台在前面：首頁 Mac、Windows、iPhone；Windows 頁 Windows、Mac、iPhone；iPhone 頁 iPhone、Mac、Windows。iPhone 卡：版本（App Store）、需求一行（iOS 26、轉錄和整理在伺服器做）、按鈕（首頁、Windows 頁是 App Store 的徽章，iPhone 頁是文字按鈕，見上面一個版面一個徽章）、小連結「看 iPhone 版的介紹」（iPhone 頁是「App Store 上的更新說明」）。
+- 頁首（2026-12-07 使用者：「也要重新規劃」，選了「平台並排」；接著「手機版的根本沒地方點」「全面修正」）：
+  - 導覽：`Mac  Windows  iPhone │ 企業版  方案  指南`，右邊語言選單、「下載」。目前這一頁的那一項字變深、底下一條青瓷色的線（指南的各頁沒有 route，看網址有沒有 `/guides/`）。「功能」拿掉（就是 Mac 的首頁），「版本說明」移到頁尾和選單裡（只有 Mac 的）。
+  - 「下載」：Windows、iPhone 頁到這一頁的下載區；其他頁到首頁的下載區，用 Windows、iPhone 的訪客到那個平台的下載區（`platform.js` 每一頁都載入）。
+  - 860 寬以下（導覽放不下）：導覽藏起來，多一顆 ☰。點了從頁首下面展開一塊整寬的面板：上面三個平台的方塊（圖示、名稱，目前這一頁的框線和字是青瓷色），下面企業版、方案、指南、版本說明，每一列 48 點高、右邊「›」。用 `<details>`，沒有 JavaScript 也能開關；`motion.ts` 的 `headMenus`：點外面、按 Esc（焦點回到 ☰）、點了面板裡的連結就收起，跟語言選單一次只開一個。
+  - 400 寬以下頁首的間距、下載按鈕縮小；320 寬語言選單只留地球圖示（`aria-label` 照樣念出語言），英文的「Download」才放得下。
+- 頁尾的「產品」加「iPhone 版」。
+- 全站 RWD（同一天「全面修正」時一起檢查、修好的）：Cookie 政策的 cookie 名稱（`<code>`）可以斷行；指南、教學文章的表格比畫面寬可以左右滑時兩邊出現淡淡的陰影；麵包屑照文字換行，前面幾段不從中間斷；上一頁、下一頁在手機上上下排；指南的標題 `text-wrap: balance`；方案頁的拾音雲端在手機上改成每個方案一張卡片（四欄的表格留給寬的畫面）；下載區的平台卡片 700 寬以上三張並排、更窄就上下排（不會兩欄加一張落單），四列用 `subgrid` 對齊按鈕。功能總覽「還有這些」不加（三欄剛好九張，多一張最後一排落單；入口已經有第一屏、下載區、頁尾、常見問題和公告列）。
+- 首頁的隱私段照舊寫 Mac；下面的說明加一句「iPhone 版的轉錄、整理在伺服器做，見 iPhone 版的說明」。
+- 常見問題「有 Windows 版或手機版嗎？」：有 Windows 版、也有 iPhone 版（App Store，轉錄和整理在伺服器做），沒有 Android 版。
+- 頂部公告列（§4.12）：`IPHONE_ANNOUNCE_UNTIL`（2026-12-21）之前建置的換成「拾音 iPhone 版上架了 →」連到 iPhone 頁（關掉記在 `data-version="iphone"`），之後回到最新 Mac 版。官網每天早上重新建置，日期過了自己換回來。
+- `/download/iphone`（三種語言）轉到 App Store（`https://apps.apple.com/app/id6841512998`，Apple 依訪客的地區開對的商店）。之後要分來源統計時，在網址加 App Store Connect 的 `pt`（供應商代碼）和 `ct`（來源），各管道用不同的 `ct`。
+- 分享預覽圖：標題改成「Mac、Windows 和 iPhone 的會議紀錄 app」（英文 A meeting-notes app for Mac, Windows and iPhone、日文 Mac・Windows・iPhone の議事録アプリ），右下多一張 iPhone 的截圖；`content.mjs` 的 `?v=` 加一。
+- `/llms.txt`：拿掉「沒有 iPhone 版」，寫 iPhone 版的需求、伺服器轉錄和頁面。
+- 雲端網頁的刪除帳號頁（`/account/delete/`）說明裡「拾音 app 裡的會議都在你的電腦上」改成不分裝置的說法（iPhone 的「刪除帳號…」開的就是這一頁）。
+
+### 22.3 方案頁的拾音雲端
+
+- 標籤「即將推出」改成「iPhone 版可以用」；說明改成：轉錄和整理在臺灣的伺服器做、用 Google 或 Apple 帳號登入；目前用在 iPhone 版（iPhone 的轉錄、整理靠它），電腦版之後開放，電腦上不用它也能用全部功能。
+- 價格：iPhone 的 App Store 價格（Standard NT$349／月，第一次訂閱首月 NT$249，年繳 NT$3,490；Pro NT$799／月，首月 NT$699，年繳 NT$7,990）。英文、日文一樣寫新台幣，下面註明其他地區以 App Store 顯示的價格為準。數字跟 App Store Connect 一樣，改了兩邊一起改（iPhone 的 design-ios §19.3）。
+- 下面那一行：在 iPhone 的 app 裡訂閱、用 Apple 帳號付款，在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定；官網訂閱（Paddle）即將推出，價格照舊列（Standard NT$299／月、首月 199、年繳 2,990；Pro NT$699、首月 599、年繳 6,990），第一次付款 7 天內可以全額退款。
+- 「同時登入的電腦」改成「同時登入的裝置」（iPhone 也算，雲端照這個數）。常見問題「真的免費嗎？」「資料存在哪裡？」加 iPhone 版的一句。
+
+### 22.4 隱私權政策、使用條款、退款政策
+
+App Store 的隱私權政策網址、app 裡的條款連結都指到這三頁，要寫到 iPhone：
+
+- 三頁都不寫打賞、贊助、感謝名單（§13，Paddle 會把有捐款的網站退件）：iPhone 的打賞寫成一般的「App 內購買」。
+- 隱私權政策：簡單說加 iPhone 一條；新的一段「iPhone 版」（`#iphone`）：存在 iPhone 的資料、即時逐字稿在手機上（iOS 的辨識）、雲端處理預設關、打開後送到你登入的伺服器、推播的裝置代碼（登入時送到伺服器，送動態和公告）、iCloud 同步和備份存在你自己的 iCloud（我們拿不到）、App 內購買（Apple 處理付款，我們只收到交易的狀態）、自己選擇公開的名字（不寫打賞、感謝名單，§13）、不送匿名使用統計；「匿名使用統計」那段寫明是電腦版。拾音雲端的帳號寫 Google 或 Apple（Apple 的隱藏信箱）、「登入的電腦」改「登入的裝置」、說話者辨識 iPhone 在主機上做、付款分 Paddle 和 Apple、服務提供者加 Apple。
+- 使用條款：開頭不寫「開源 app」，授權那段寫 Mac、Windows 版是 AGPL-3.0，iPhone 版從 App Store 下載、照 Apple 的標準授權條款（Licensed Application End User License Agreement）和這份條款；拾音雲端的帳號（Google 或 Apple）、付款（在 iPhone 訂閱時 Apple 是賣方，價格以 App Store 為準）、自動續訂（Apple 的：到期前 24 小時內續訂，要在到期至少 24 小時前關掉自動續訂）、取消（iPhone 的設定）、刪除帳號時 Apple 的訂閱要自己先取消；第三方服務加 Apple。
+- 退款政策：開頭分成官網訂閱（Paddle）和 iPhone 的訂閱、其他 App 內購買（Apple）；新的一段：在 iPhone 買的由 Apple 退款（reportaproblem.apple.com），我們沒辦法替你退；7 天全額退款只適用官網訂閱。
+
+### 22.5 指南：「iPhone 版」主題（`/guides/iphone/…`，中文、英文）
+
+`docs.mjs` 加一篇 `iphone` 和一個主題（放在「參考」前面）：
+
+| 小頁 | 內容 |
+|---|---|
+| `start` 開始用 | 需求、下載、允許麥克風、登入（設定 → 帳號：拾音雲端用 Google 或 Apple，或公司的伺服器）、「要用拾音雲端轉錄、整理嗎？」選「打開雲端處理」、設定首頁的「雲端處理」開關 |
+| `recording` 錄音 | 按一下錄、鎖定螢幕和切到別的 app 都繼續錄、即時動態、錄音畫面的即時逐字稿｜我的筆記｜提問、拍照、小工具和長按圖示的捷徑 |
+| `import` 分享進來 | 語音備忘錄的步驟（「⋯」→ 分享 → 拾音）、其他 app 的錄音和影片、「檔案」、.shiyin 封包 |
+| `plans` 額度和方案 | Free／Standard／Pro 的額度、在 app 裡「升級方案…」、回復購買、在 iPhone 的設定取消、額度用完時（不寫「支持拾音」的打賞，§13） |
+| `sync` iCloud 和電腦 | iCloud 同步（換手機會議跟著回來，錄音要聽才下載）、iCloud 備份；跟 Mac、Windows 互通用 .shiyin 封包 |
+| `account` 帳號和隱私 | 什麼留在 iPhone、什麼送出去、雲端處理關掉時、登出、刪除帳號（設定 → 帳號 → 刪除帳號…，Apple 的訂閱要先取消） |
+
+介面名稱照 iPhone 版的 `Localizable.xcstrings`（雲端處理 Cloud Processing、升級方案… Upgrade Plan…、刪除帳號… Delete Account…、iCloud 同步 Sync with iCloud）。日文照指南的做法連到英文。
+
+### 22.6 App Store 的資料
+
+- 建置時讀 App Store 公開的查詢（`https://itunes.apple.com/lookup?id=6841512998&country=tw`）：版本、這一版的日期、大小、最低的 iOS 版本。不讀更新說明（會寫到打賞，§13）。10 秒逾時；讀不到或 `--releases` 離線建置時用 `iphone.mjs` 裡的備用值（上次的版本），建置不失敗。
+- App Store 的更新不會觸發建置；官網本來每天早上重建一次（§11），一天內會跟上。
+
+### 22.7 README
+
+下載那一段加一行 iPhone 版（App Store 的連結、轉錄和整理在伺服器做），「還沒有：…iPhone 版」拿掉（中文 `README.md`、英文 `.github/README.md`）。
+
+### 22.8 驗證
+
+- `node site/build.mjs`（連網、讀得到 App Store）和 `--releases` 離線（用備用值）都建得起來；`site/dist/iphone/index.html` 三種語言都有。
+- iPhone 頁和首頁、方案頁、法律頁沒有把「開源」「錄音不上傳」用在 iPhone：`grep` iPhone 頁的「開源」「open source」「オープンソース」是空的。
+- 本機預覽（`site/serve.mjs`）截圖：首頁、iPhone 頁、方案頁，桌機 1440、手機 390，淺色、深色，中英日。
+- iPhone 模擬器的 Safari 打開首頁：智慧型 App 橫幅、第一屏的按鈕換成「在 App Store 下載」；`/download/iphone` 轉到 App Store。
+- 徽章、QR code 在 CSP 下載得到（只用自己網站的圖），QR code 用手機掃得到 `/download/iphone`。
+- 2026-12-07 跑過：iOS 模擬器（iPhone 17、iOS 26）的 Safari 打開首頁，第一屏換成「在 App Store 下載」、中日文徽章、大標題斷行（`<wbr>`，Safari 在 keep-all 時不在「，」後面換行，原本把「。」單獨擠到下一行）；模擬器沒有 App Store，Safari 的 App 橫幅要在真的 iPhone 上看。Lighthouse 12（首頁、iPhone、方案、Windows、企業版、指南、教學文章、隱私權政策、日文 iPhone；手機深色、桌機淺色）：效能、無障礙、最佳做法、SEO 都 95 以上（指南的小頁、法律頁 SEO 69 是 §14.6 的 noindex）。順手修了：小字和指南內文的連結加淡底線、首頁示範的時間點改成 `<span>`（沒有 href 的 `<a>` 被當成壞連結）、示範的搜尋框字色、指南側欄的點擊範圍。首頁淺色無障礙 97：剩示範視窗裡模仿 app 的淡灰次要文字，跟 app 一致先不改。

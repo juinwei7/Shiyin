@@ -100,6 +100,33 @@ export async function loadStars({ file, offline = false } = {}) {
   }
 }
 
+/**
+ * iPhone 版在 App Store 的資料（docs/website.md §22.6）：版本、日期、最低的 iOS、大小（台灣的商店）。不讀更新說明（§13）。
+ * 讀不到、offline 時回傳 fallback（iphone.mjs 裡上次的版本），不讓建置失敗
+ */
+export async function loadAppStore({ id, fallback, offline = false }) {
+  if (offline) return fallback;
+  const one = async (country) => {
+    const res = await fetch(`https://itunes.apple.com/lookup?id=${id}&country=${country}`, { signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const app = (await res.json()).results?.[0];
+    if (!app?.version) throw new Error(`${country} 的商店沒有這個 app`);
+    return app;
+  };
+  try {
+    const tw = await one('tw');
+    return {
+      version: tw.version,
+      date: tw.currentVersionReleaseDate,
+      minimumOs: tw.minimumOsVersion,
+      bytes: Number(tw.fileSizeBytes) || fallback.bytes,
+    };
+  } catch (e) {
+    console.warn(`讀不到 App Store 的 iPhone 版資料（${e.message}），用 ${fallback.version} 的備用值`);
+    return fallback;
+  }
+}
+
 async function fetchReleases() {
   const headers = apiHeaders();
   const all = [];

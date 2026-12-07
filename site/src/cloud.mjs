@@ -230,7 +230,7 @@ const zh = {
   remove: {
     h1: '刪除帳號',
     before: '刪除之前',
-    text: '刪除之後：所有電腦立刻登出、你分享的會議停止分享、官網的訂閱在這一期結束時取消（不會再扣款）。60 天內用同一個帳號（Google 或 Apple）登入，可以下載你的資料或復原帳號（雲端紀錄會回來，分享不會），之後個人資料和雲端紀錄都會刪掉。拾音 app 裡的會議都在你的電腦上，不受影響。',
+    text: '刪除之後：所有電腦立刻登出、你分享的會議停止分享、官網的訂閱在這一期結束時取消（不會再扣款）。60 天內用同一個帳號（Google 或 Apple）登入，可以下載你的資料或復原帳號（雲端紀錄會回來，分享不會），之後個人資料和雲端紀錄都會刪掉。拾音 app 裡的會議存在你的電腦或 iPhone 上，不受影響。',
     appleH: '你有在 iPhone 用 Apple 訂閱',
     appleText: '拾音沒辦法替你取消 Apple 的訂閱（{date} 會自動續訂）。請先到 iPhone 的「設定 → Apple 帳號 → 訂閱」取消，不然帳號刪了 Apple 還是會繼續扣款。',
     manageApple: '管理 Apple 的訂閱',
@@ -506,7 +506,7 @@ const en = {
   remove: {
     h1: 'Delete account',
     before: 'Before you delete',
-    text: "After deletion: every computer is signed out, your shares stop, and a subscription bought on this website is canceled at the end of this period. Within 60 days, signing in with the same Google or Apple account lets you download your data or restore the account (your cloud records come back; shares don't); after that your personal data and cloud records are deleted. Meetings in the Shiyin app stay on your computer.",
+    text: "After deletion: every computer is signed out, your shares stop, and a subscription bought on this website is canceled at the end of this period. Within 60 days, signing in with the same Google or Apple account lets you download your data or restore the account (your cloud records come back; shares don't); after that your personal data and cloud records are deleted. Meetings in the Shiyin app stay on your computer or iPhone.",
     appleH: 'You have an Apple subscription from iPhone',
     appleText: "Shiyin can't cancel an Apple subscription for you (it renews on {date}). Cancel it first in Settings → Apple Account → Subscriptions on your iPhone, or Apple will keep charging you after the account is deleted.",
     manageApple: 'Manage Apple subscription',
@@ -782,7 +782,7 @@ const ja = {
   remove: {
     h1: 'アカウントの削除',
     before: '削除する前に',
-    text: '削除すると、すべてのパソコンがすぐにログアウトされ、共有した会議は共有が停止し、このサイトで購読したサブスクリプションは今期の終わりにキャンセルされます（これ以上請求されません）。60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます（クラウド記録は元に戻りますが、共有は戻りません）。その後、個人データとクラウド記録は削除されます。拾音アプリの会議はお使いのパソコンにあり、影響を受けません。',
+    text: '削除すると、すべてのパソコンがすぐにログアウトされ、共有した会議は共有が停止し、このサイトで購読したサブスクリプションは今期の終わりにキャンセルされます（これ以上請求されません）。60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます（クラウド記録は元に戻りますが、共有は戻りません）。その後、個人データとクラウド記録は削除されます。拾音アプリの会議はお使いのパソコンや iPhone にあり、影響を受けません。',
     appleH: 'iPhone で Apple のサブスクリプションを購読しています',
     appleText: '拾音は Apple のサブスクリプションをキャンセルできません（{date} に自動更新されます）。先に iPhone の「設定 → Apple アカウント → サブスクリプション」でキャンセルしてください。キャンセルしないと、アカウントを削除しても Apple からの請求は続きます。',
     manageApple: 'Apple のサブスクリプションを管理',

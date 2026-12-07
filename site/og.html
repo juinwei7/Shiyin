@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- 分享預覽圖的版型（1200×630，Mac、Windows 兩個平台一張），make-images.sh 用 Chrome 截成 site/public/og.png、og-en.png、og-ja.png。不會部署。 -->
+<!-- 分享預覽圖的版型（1200×630，Mac、Windows、iPhone 三個平台一張，docs/website.md §22.2），make-images.sh 用 Chrome 截成 site/public/og.png、og-en.png、og-ja.png。不會部署。 -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -9,38 +9,43 @@
   .text { position: absolute; left: 80px; top: 0; bottom: 0; width: 520px; display: flex; flex-direction: column; justify-content: center; }
   .name { display: flex; align-items: center; gap: 18px; font-size: 40px; font-weight: 700; }
   .name img { width: 88px; height: 88px; }
-  h1 { margin: 36px 0 0; font-size: 50px; line-height: 1.25; font-weight: 700; }
+  h1 { margin: 36px 0 0; font-size: 46px; line-height: 1.25; font-weight: 700; }
   p { margin: 20px 0 0; font-size: 26px; line-height: 1.6; color: #6E6E73; }
   .shot { position: absolute; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, .45), 0 0 0 1px rgba(0, 0, 0, .08); }
   /* Mac 在後面露出左上角的紅黃綠，Windows 在前面露出右上角的視窗按鈕 */
   .mac { left: 640px; top: 64px; width: 620px; border-radius: 10px; }
   .win { left: 708px; top: 246px; width: 472px; border-radius: 6px; }
+  /* iPhone 在最前面、左下角，不蓋到 Mac 的紅黃綠和 Windows 的視窗按鈕；不畫 iPhone 的外框 */
+  .phone { left: 618px; top: 292px; width: 136px; border-radius: 16px; }
 </style>
 </head>
 <body>
 <div class="text">
   <div class="name"><img src="../docs/images/icon.png" alt=""><span id="name">拾音</span></div>
-  <h1 id="title">Mac 和 Windows 的<br>會議紀錄 app</h1>
-  <p id="lead">錄音不出電腦，<br>每一條紀錄都點得回原話。</p>
+  <h1 id="title">Mac、Windows 和<br>iPhone 的會議紀錄 app</h1>
+  <p id="lead">錄完就整理成會議紀錄，<br>每一條都點得回原話。</p>
 </div>
 <img class="shot mac" id="mac" src="../docs/images/summary-dark.png" alt="">
 <img class="shot win" id="win" src="../docs/images/windows/summary.png" alt="">
+<img class="shot phone" id="phone" src="../docs/images/iphone/notes.png" alt="">
 <script>
   if (location.search === '?ja') {
     document.documentElement.lang = 'ja';
     document.body.style.fontFamily = '-apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif';
-    document.getElementById('title').innerHTML = 'Mac と Windows の<br>議事録アプリ';
-    document.getElementById('lead').innerHTML = '録音はパソコンの外に出ません。<br>各項目から実際の発言を聞き直せます。';
+    document.getElementById('title').innerHTML = 'Mac・Windows・<br>iPhone の議事録アプリ';
+    document.getElementById('lead').innerHTML = '録音から議事録まで自動で。<br>各項目から実際の発言を聞き直せます。';
     document.getElementById('mac').src = '../docs/images/en/summary-dark.png';
     document.getElementById('win').src = '../docs/images/en/windows/summary.png';
+    document.getElementById('phone').src = '../docs/images/en/iphone/notes.png';
   }
   if (location.search === '?en') {
     document.documentElement.lang = 'en';
     document.getElementById('name').textContent = 'Shiyin';
-    document.getElementById('title').innerHTML = 'A meeting-notes app<br>for Mac and Windows';
-    document.getElementById('lead').innerHTML = 'Recordings stay on your computer.<br>Every note links back to what was said.';
+    document.getElementById('title').innerHTML = 'A meeting-notes app<br>for Mac, Windows<br>and iPhone';
+    document.getElementById('lead').innerHTML = 'Notes written as soon as you stop.<br>Every point links back to what was said.';
     document.getElementById('mac').src = '../docs/images/en/summary-dark.png';
     document.getElementById('win').src = '../docs/images/en/windows/summary.png';
+    document.getElementById('phone').src = '../docs/images/en/iphone/notes.png';
   }
 </script>
 </body>

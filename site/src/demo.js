@@ -668,7 +668,7 @@
     }
     const sg = e.target.closest('.sg');
     if (sg) { setTab(sg.dataset.tab); showPane(sg.dataset.tab); return; }
-    const ts = e.target.closest('a.ts');
+    const ts = e.target.closest('.ts');
     if (ts) { setPlayer(secs(ts.textContent)); freePlay(true); return; }
     if (e.target.closest('.pl-btn')) { freePlay(!pl.playing); return; }
     const track = e.target.closest('.track');

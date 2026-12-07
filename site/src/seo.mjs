@@ -2,6 +2,7 @@
 
 import { content, LANGS, GITHUB } from './content.mjs';
 import { ROUTES } from './pages.mjs';
+import { iphone, APP_STORE_URL } from './iphone.mjs';
 
 // IndexNow（docs/website.md §14.1）：金鑰是公開的，建置時放在根目錄，讓搜尋引擎確認網站是我們的
 export const INDEXNOW_KEY = 'fb4f61486ebf3a373e2b3da60a37f158';
@@ -130,6 +131,47 @@ export function windowsSchema({ lang, site, win }) {
   });
 }
 
+/** iPhone 版的頁面（docs/website.md §22.1）：iPhone 版的 app、常見問題；ios 是 App Store 讀來的版本資料 */
+export function iphoneSchema({ lang, site, ios }) {
+  const c = content[lang];
+  const t = iphone[lang];
+  const url = `${site}${ROUTES.iphone(lang)}`;
+  const os = String(ios.minimumOs).replace(/\.0$/, '');
+  return jsonLd({
+    '@context': 'https://schema.org',
+    '@graph': [
+      {
+        '@type': 'MobileApplication',
+        '@id': `${site}/#app-iphone`,
+        name: `${c.seo.appName} for iPhone`,
+        alternateName: ['Shiyin for iPhone', '拾音 iPhone 版'],
+        description: t.description,
+        url,
+        image: `${site}/icon.png`,
+        screenshot: `${site}${c.images}/iphone/notes.png`,
+        applicationCategory: 'BusinessApplication',
+        applicationSubCategory: c.seo.category,
+        operatingSystem: `iOS ${os} or later`,
+        softwareVersion: ios.version,
+        datePublished: ios.date.slice(0, 10),
+        downloadUrl: APP_STORE_URL,
+        installUrl: `${site}${c.prefix}/download/iphone`,
+        softwareRequirements: `iPhone with iOS ${os} or later. Transcription, speaker identification and notes run on Shiyin Cloud or a company's own Shiyin server`,
+        inLanguage: ['zh-Hant', 'zh-Hans', 'en'],
+        isAccessibleForFree: true,
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+        author: AUTHOR,
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': `${url}#faq`,
+        inLanguage: c.lang,
+        mainEntity: t.faq.map(([q, a]) => ({ '@type': 'Question', name: plain(q), acceptedAnswer: { '@type': 'Answer', text: plain(a) } })),
+      },
+    ],
+  });
+}
+
 /** 一般頁面（版本說明、指南列表）：url 沒給時用 route 算 */
 export function pageSchema({ lang, site, route, url, type = 'WebPage', title, description, modified }) {
   return jsonLd({
@@ -208,7 +250,7 @@ export function docSchema({ lang, site, url, type = 'TechArticle', headline, des
 }
 
 /** /llms.txt（llmstxt.org）：英文為主，附繁中摘要。功能有變要跟著改（docs/website.md §14.1） */
-export function llmsTxt({ site, latest, windows = null, guides = [], docs = [] }) {
+export function llmsTxt({ site, latest, windows = null, ios = null, guides = [], docs = [] }) {
   // 指南裡功能、參考的頁面（§19）：英文那一頁
   // docs：指南的主題和小頁（英文），[{ name, path, description }]
   const docLinks = docs.map((d) => `- [${d.name}](${site}${d.path}): ${plain(d.description)}`);
@@ -222,11 +264,17 @@ export function llmsTxt({ site, latest, windows = null, guides = [], docs = [] }
   const windowsPage = windows ? `- [Shiyin for Windows](${site}/en/windows/): requirements, download and install steps for Windows 11\n- [Download the latest Windows installer (x64)](${site}/download/windows)\n` : '';
   const windowsZh = windows ? `也有 Windows 版（Windows 11，x64 和 ARM）：${site}/windows/。` : 'Windows 版開發中。';
   const platforms = windows ? 'macOS and Windows' : 'macOS';
+  // iPhone 版（docs/website.md §22.2）：轉錄、整理在伺服器做，跟電腦版分開寫
+  const iphoneLine = ios
+    ? `\n\nShiyin for iPhone ${ios.version} is on the App Store (iOS 26 or later, iPhone only; free download): ${APP_STORE_URL}. It records on the iPhone, keeps recording with the screen locked and shows a live transcript on the device; final transcription, speaker identification and notes run on a server, either Shiyin Cloud (servers in Taiwan, with a free monthly allowance and paid subscriptions in the app) or a company's own Shiyin server. Cloud processing stays off until the user turns it on, and recordings are deleted from the server after transcription. See ${site}/en/iphone/.`
+    : '';
+  const iphonePage = ios ? `- [Shiyin for iPhone](${site}/en/iphone/): what the iPhone app does, where transcription runs, plans and download\n- [Download Shiyin for iPhone (App Store)](${site}/download/iphone)\n` : '';
+  const iphoneZh = ios ? `也有 iPhone 版（App Store，iOS 26 以上）：錄音、即時逐字稿在 iPhone 上，正式轉錄和整理交給拾音雲端或公司的拾音伺服器，${site}/iphone/。` : '';
   return `# Shiyin (拾音)
 
 > Shiyin is a free, open-source (AGPL-3.0) meeting-notes app for ${platforms}. It records in-person and online meetings (Zoom, Google Meet, Microsoft Teams) without a bot joining the call, shows a live transcript, transcribes the recording locally on your computer, identifies speakers, and writes meeting notes where every item has a timestamp that plays the original audio. Recordings never leave your computer.
 
-Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later on Apple Silicon (M1 or later) and 8 GB of RAM. ${windowsLine} Made by an independent developer in Taiwan (${AUTHOR_SITE}).
+Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later on Apple Silicon (M1 or later) and 8 GB of RAM. ${windowsLine} Made by an independent developer in Taiwan (${AUTHOR_SITE}).${iphoneLine}
 
 ## What makes it different
 
@@ -239,11 +287,11 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 - Ask your meetings: ask a question about one meeting or all meetings and get answers with timestamps.
 - Works inside AI tools (MCP): a built-in local MCP server lets Claude Code, Codex and Claude Desktop read your meetings, added with one click in Settings. Ask "what were last week's action items?" there and the answer links back to the meeting and the timestamp. Read-only, and Shiyin doesn't need to be open.
 - Keeps meetings organized: folders (drag meetings in, or file them automatically with rules) and people (every meeting with someone and the action items they own).
-- Price: free. No account, no subscription, no usage limits. The only cost is your own AI subscription or API usage, if you use one.
+- Price (Mac and Windows): free. No account, no subscription, no usage limits. The only cost is your own AI subscription or API usage, if you use one.
 
 ## Limits
 
-- Needs macOS 26 on Apple Silicon, or Windows 11. There is no Linux, iPhone or Android version.
+- Needs macOS 26 on Apple Silicon, or Windows 11; the iPhone app needs iOS 26 and transcribes on a server. There is no Linux, iPad or Android version.
 - Meeting languages: Chinese (Mandarin), English, Japanese, Cantonese and Korean (experimental). Taiwanese Hokkien is not supported.
 - The interface is in English, Traditional Chinese and Simplified Chinese.
 - macOS and Windows block the app the first time it is opened (it is not notarized by Apple, and Windows SmartScreen does not recognize it yet). The home page and the Windows page show the one extra step to open it.
@@ -255,11 +303,11 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 - [Home (Japanese)](${site}/ja/)
 - [Release notes](${site}/en/changelog/): what changed in each version
 - [Download the latest DMG](${site}/download)
-${windowsPage}- [Source code on GitHub](${GITHUB})
+${windowsPage}${iphonePage}- [Source code on GitHub](${GITHUB})
 - [README (English)](${GITHUB}/blob/main/.github/README.md)
 ${docLinks.length ? `\n## Documentation\n\n${docLinks.join('\n')}\n` : ''}${guideLinks.length || guideLinksZh.length ? `\n## Guides and comparisons\n\n${[...guideLinks, ...guideLinksZh].join('\n')}\n` : ''}
 ## 繁體中文摘要
 
-拾音是 Mac 上免費、開源（AGPL-3.0）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（錄音不上傳、可離線），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}
+拾音是 Mac 上免費、開源（AGPL-3.0）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（錄音不上傳、可離線），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}${iphoneZh}
 `;
 }

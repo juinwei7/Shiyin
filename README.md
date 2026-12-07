@@ -160,6 +160,10 @@ pwsh scripts/windows/pack.ps1 -Version 4.0.0 -Arch x64 -Whisper build\whisper-x6
 
 不碰畫面的程式（資料庫、提示詞、整理工具、轉錄流程）在 Mac 上也能測：`cd windows && dotnet test --project tests/Shiyin.Tests`。
 
+## iPhone 版
+
+iPhone 版在 [App Store](https://apps.apple.com/app/id6841512998)（iOS 26 以上，免費下載），介紹在[官網](https://shiyin.weibuilds.com/iphone/)。錄音和即時逐字稿在 iPhone 上做；正式轉錄、說話者辨識和整理交給拾音雲端或公司的拾音伺服器（打開「雲端處理」才會送出，錄音轉完就刪）。會議可以用 .shiyin 封包跟 Mac、Windows 版互通。
+
 ## 企業伺服器
 
 公司可以在自己的機房架拾音的企業伺服器（另外的專案，不在這個 repo；app 和伺服器之間的 API 寫在 [`docs/design.md`](docs/design.md) §36）。員工登入之後：
@@ -333,7 +337,7 @@ sqlite3 ~/Library/Application\ Support/Shiyin/shiyin.sqlite             # 看資
 - 英文會議的轉錄：在公開的英文會議片段（AMI，4 人）上，字錯誤率 Breeze 約 36%、Qwen3-ASR 約 34%、macOS 內建約 37%（去掉語助詞後約 33%、31%、34%），大多是同時說話的漏字。
 - 日文會議的轉錄：在日本國會公開的專家聽證（6 人）上，字錯誤率 Whisper large-v3-turbo 約 8～9%。正確答案用的國會會議錄刪掉了語助詞，實際的錯誤率會比這個低。
 - 廣東話、韓文會議的轉錄（用 macOS 語音合成的開發週會和 FLEURS 朗讀句子，2026-11-04）：廣東話用 Qwen3-ASR，字錯誤率約 2～4%，照粵語口語寫；韓文用 Whisper large-v3-turbo，約 6%。還沒有用真人會議量過。
-- 還沒有：其他會議語言（加在語言檔裡，見 design §41）、日文和韓文介面、行事曆整合、iPhone 版。
+- 還沒有：其他會議語言（加在語言檔裡，見 design §41）、日文和韓文介面、行事曆整合。
 
 ## 開發筆記
 
