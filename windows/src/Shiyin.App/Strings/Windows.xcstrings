@@ -4474,23 +4474,6 @@
         }
       }
     },
-    "覺得拾音好用的話，可以請我喝杯咖啡。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enjoying Shiyin? Buy me a coffee."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "觉得拾音好用的话，可以请我喝杯咖啡。"
-          }
-        }
-      }
-    },
     "詞彙": {
       "extractionState": "manual",
       "localizations": {
