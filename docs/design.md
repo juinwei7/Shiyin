@@ -2879,6 +2879,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ## 77. 拖曳（R103）
 
 - 拖的東西：會議（`MeetingDragItem`，型別 `com.weiwei.shiyin.meeting-ids`，`Info.plist` 宣告，只在這個 app 裡）帶會議 id；拖的那場在多選裡時帶整個多選（列表的順序）。資料夾列（`SidebarItemDrag`，型別 `com.weiwei.shiyin.sidebar-item`）帶鍵（`folder:名稱`）。從 Finder 來的是檔案網址。
+- 放的地方（`SidebarDropDelegate`）：放下時判斷拖的是什麼一律用 `DropInfo.hasItemsConforming(to:)`（`kind` 同一套），不能用 `itemProviders(for:)` 有沒有東西：拖會議時 `itemProviders(for: [資料夾])` 也會給，5.7.0 加子資料夾後資料夾列先走到「放進子資料夾」那一支，讀不到鍵就結束，會議放不進資料夾（GitHub #51，2026-12-07 使用者用真的滑鼠和 `eventlog` 確認修好）。
 - 放的地方（`SidebarDropDelegate`）：
   - 資料夾列：會議 → `moveToFolder`；檔案（錄音、影片、逐字稿）→ 匯入到這個資料夾（`requestImport(urls, folder:)`，跟拖到右邊一樣，只是資料夾先設好）；側欄項目 → 排序。
   - 「其他會議」的標題（`MeetingListHeader`，只在 `listShowsOthersOnly` 時）：會議 → 移出資料夾。
