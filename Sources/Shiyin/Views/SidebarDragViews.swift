@@ -18,79 +18,85 @@ struct SidebarRowDrop {
     var accepts: ((String, SidebarDropState) -> Bool)? = nil
 }
 
+/// 放在一列上會做什麼（R103、R153.4）：能不能放（亮不亮）和放下時走哪一支都照這一個決定。
+/// 以前兩邊各判斷一次、條件不一樣，拖會議時放下走到了資料夾那一支，會議放不進資料夾（GitHub #51）
+enum SidebarDropAction: Equatable {
+    /// 拖的是側欄的資料夾：排在前面、後面，或放進去（子資料夾）
+    case folder(SidebarDropState)
+    case meetings
+    case files
+
+    /// 列上顯示的樣子
+    var state: SidebarDropState { if case .folder(let state) = self { state } else { .into } }
+}
+
+extension SidebarRowDrop {
+    /// 拖過來的東西有哪幾種（`DropInfo.hasItemsConforming` 看的）、游標在列裡的高度、拖著的資料夾的鍵 → 要做什麼。
+    /// 收資料夾放進去的列：上下各四分之一是排序，中間是放進去；拖的是側欄裡的資料夾（把手記著鍵）時，不能放的位置不收
+    func action(folder: Bool, meetings hasMeetings: Bool, files hasFiles: Bool, y: CGFloat, height: CGFloat, dragging: String?) -> SidebarDropAction? {
+        if item != nil || into != nil, folder {
+            let state: SidebarDropState = into == nil ? (y < height / 2 ? .before : .after)
+                : y < height / 4 ? .before : y > height * 3 / 4 ? .after : .into
+            if state != .into && item == nil { return nil }
+            if let accepts, let dragging, !accepts(dragging, state) { return nil }
+            return .folder(state)
+        }
+        if meetings != nil, hasMeetings { return .meetings }
+        if files != nil, hasFiles { return .files }
+        return nil
+    }
+}
+
 struct SidebarRowDropDelegate: DropDelegate {
     let drop: SidebarRowDrop
     let height: CGFloat
     @Binding var state: SidebarDropState?
 
-    private func kind(_ info: DropInfo) -> SidebarDropState? {
-        if drop.item != nil || drop.into != nil, info.hasItemsConforming(to: [.shiyinSidebarItem]) {
-            // 收資料夾放進去的列：上下各四分之一是排序，中間是放進去（R153.4）
-            let y = info.location.y
-            let state: SidebarDropState = drop.into == nil ? (y < height / 2 ? .before : .after)
-                : y < height / 4 ? .before : y > height * 3 / 4 ? .after : .into
-            if state != .into && drop.item == nil { return nil }
-            // 拖的是側欄裡的資料夾（把手記著鍵）：不能放的位置不顯示
-            if let accepts = drop.accepts, let dragged = SidebarDragHandle.draggingItem, !accepts(dragged, state) { return nil }
-            return state
-        }
-        if drop.meetings != nil, info.hasItemsConforming(to: [.shiyinMeetingIDs]) { return .into }
-        if drop.files != nil, info.hasItemsConforming(to: [.fileURL]) { return .into }
-        return nil
+    private func action(_ info: DropInfo) -> SidebarDropAction? {
+        drop.action(folder: info.hasItemsConforming(to: [.shiyinSidebarItem]), meetings: info.hasItemsConforming(to: [.shiyinMeetingIDs]),
+                    files: info.hasItemsConforming(to: [.fileURL]), y: info.location.y, height: height, dragging: SidebarDragHandle.draggingItem)
     }
 
-    func validateDrop(info: DropInfo) -> Bool { kind(info) != nil }
-    func dropEntered(info: DropInfo) { state = kind(info) }
+    func validateDrop(info: DropInfo) -> Bool { action(info) != nil }
+    func dropEntered(info: DropInfo) { state = action(info)?.state }
     func dropExited(info: DropInfo) { state = nil }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        let current = kind(info)
-        if state != current { state = current }
-        guard current != nil else { return DropProposal(operation: .forbidden) }
-        return DropProposal(operation: info.hasItemsConforming(to: [.fileURL]) ? .copy : .move)
+        let current = action(info)
+        if state != current?.state { state = current?.state }
+        guard let current else { return DropProposal(operation: .forbidden) }
+        return DropProposal(operation: current == .files ? .copy : .move)
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        let current = kind(info)
+        let current = action(info)
         #if DEBUG
         DebugControl.note("drop: \(String(describing: current))")
         #endif
         state = nil
         switch current {
-        case .before?, .after?:
-            guard let provider = info.itemProviders(for: [.shiyinSidebarItem]).first, let item = drop.item else { return false }
-            let before = current == .before
+        case .folder(let target)?:
+            guard let provider = info.itemProviders(for: [.shiyinSidebarItem]).first else { return false }
+            let (item, into) = (drop.item, drop.into)
             provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinSidebarItem.identifier) { data, _ in
                 guard let data, let key = String(data: data, encoding: .utf8) else { return }
-                DispatchQueue.main.async { item(key, before) }
+                DispatchQueue.main.async {
+                    if target == .into { into?(key) } else { item?(key, target == .before) }
+                }
             }
             return true
-        case .into?:
-            // 拖的是什麼要用 hasItemsConforming 看（同 kind）：itemProviders(for:) 拖別的東西時也會給，先走到資料夾那一支
-            // 讀不到鍵就結束，會議永遠放不進資料夾（GitHub #51，5.7.0 加子資料夾時壞的）；Finder 的檔案也不能先走到會議那一支
-            if let into = drop.into, info.hasItemsConforming(to: [.shiyinSidebarItem]),
-               let provider = info.itemProviders(for: [.shiyinSidebarItem]).first {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinSidebarItem.identifier) { data, _ in
-                    guard let data, let key = String(data: data, encoding: .utf8) else { return }
-                    DispatchQueue.main.async { into(key) }
-                }
-                return true
+        case .meetings?:
+            guard let meetings = drop.meetings, let provider = info.itemProviders(for: [.shiyinMeetingIDs]).first else { return false }
+            provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinMeetingIDs.identifier) { data, _ in
+                let ids = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: ",").compactMap { Int64($0) } ?? []
+                DispatchQueue.main.async { if !ids.isEmpty { meetings(ids) } }
             }
-            if let meetings = drop.meetings, info.hasItemsConforming(to: [.shiyinMeetingIDs]),
-               let provider = info.itemProviders(for: [.shiyinMeetingIDs]).first {
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinMeetingIDs.identifier) { data, _ in
-                    let ids = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: ",").compactMap { Int64($0) } ?? []
-                    DispatchQueue.main.async { if !ids.isEmpty { meetings(ids) } }
-                }
-                return true
-            }
-            if let files = drop.files {
-                let providers = info.itemProviders(for: [.fileURL])
-                guard !providers.isEmpty else { return false }
-                SidebarRowDropDelegate.loadURLs(providers) { files($0) }
-                return true
-            }
-            return false
+            return true
+        case .files?:
+            let providers = info.itemProviders(for: [.fileURL])
+            guard let files = drop.files, !providers.isEmpty else { return false }
+            SidebarRowDropDelegate.loadURLs(providers) { files($0) }
+            return true
         case nil:
             return false
         }

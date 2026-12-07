@@ -323,13 +323,14 @@ public sealed class MainState
     public FolderTree FolderTree { get; private set; } = new([]);
 
     /// <summary>資料夾的名字（R118：只用來顯示）；null、找不到是空字串</summary>
-    public string FolderName(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Name ?? "" : "";
+    public string FolderName(long? id) => FolderTree.Get(id)?.Name ?? "";
 
     /// <summary>完整路徑「產品 / 客戶 / 2026-12」（R153.3、R153.6：會議頁的資料夾、列表的標題、依資料夾分組）；null、找不到是空字串</summary>
     public string FolderPathText(long? id) => FolderTree.PathText(id);
 
     /// <summary>共用資料夾（R151、M§126.2）：0 一般、1 我建立的、2 我加入的（讀記憶體裡的資料夾清單）</summary>
-    public int FolderSharing(long? id) => id is long folderId ? FolderList.FirstOrDefault(f => f.Id == folderId)?.Shared ?? 0 : 0;
+    /// <summary>側欄每一列重畫都會問：用 FolderTree 的字典，不逐一找（code review 2026-12-07，同 Mac 的 folderRecord）</summary>
+    public int FolderSharing(long? id) => FolderTree.Get(id)?.Shared ?? 0;
 
     public void SetSort(MeetingSort sort)
     {

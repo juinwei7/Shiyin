@@ -59,12 +59,21 @@ public sealed class Notifier
     public (string Title, string Body)? LastShown { get; private set; }
 
     /// <summary>收音提醒（R42.3、M§31.5）：內容跟錄音畫面同一句，點了打開錄音中的會議</summary>
-    public void LevelHint(string text, long meetingId) => Show(NotificationLinks.OpenMeeting(meetingId), L.T("收音提醒"), text);
+    public void LevelHint(string text, long meetingId) => Prompt(NotificationLinks.OpenMeeting(meetingId), L.T("收音提醒"), text);
 
     /// <summary>用藍牙耳機的麥克風錄現場會議（R58.3）：同收音提醒，點了打開錄音中的會議</summary>
-    public void MicHint(Recorder.MicHintInfo hint, long meetingId) => Show(NotificationLinks.OpenMeeting(meetingId), L.T("收音提醒"), hint.Text);
+    public void MicHint(Recorder.MicHintInfo hint, long meetingId) => Prompt(NotificationLinks.OpenMeeting(meetingId), L.T("收音提醒"), hint.Text);
 
-    void Show(string launch, string title, string body, params (string Label, string Url)[] buttons)
+    /// <summary>叫正在錄的人注意這場錄音的提示（收音、忘了停止、定時停止、偵測到會議開始或結束）：錄音中照樣出聲</summary>
+    void Prompt(string launch, string title, string body, params (string Label, string Url)[] buttons) => Post(launch, title, body, true, buttons);
+
+    /// <summary>
+    /// 其他的通知（別場轉錄完成、分享、公告…）：錄音中不出聲、橫幅照常（D243：Windows 錄的是整個輸出裝置，提示音會錄進會議；
+    /// code review 2026-12-07，同 Mac 的 Notifier.post）
+    /// </summary>
+    void Show(string launch, string title, string body, params (string Label, string Url)[] buttons) => Post(launch, title, body, false, buttons);
+
+    void Post(string launch, string title, string body, bool recordingPrompt, (string Label, string Url)[] buttons)
     {
         LastShown = (title, body);
         if (!Enabled) return;
@@ -78,6 +87,7 @@ public sealed class Notifier
                 xml.Append($"<action content=\"{SecurityElement.Escape(label)}\" activationType=\"protocol\" arguments=\"{SecurityElement.Escape(url)}\"/>");
             xml.Append("</actions>");
         }
+        if (!recordingPrompt && host.Recorder.IsRecording) xml.Append("<audio silent=\"true\"/>");
         xml.Append("</toast>");
         try
         {
@@ -128,7 +138,7 @@ public sealed class Notifier
     public bool IdlePrompt(long meetingId)
     {
         if (!Enabled) return false;
-        Show(NotificationLinks.OpenMeeting(meetingId), L.T("好像沒人在說話了"), L.T("要停止錄音嗎？再 15 分鐘沒人說話會自動停止。"),
+        Prompt(NotificationLinks.OpenMeeting(meetingId), L.T("好像沒人在說話了"), L.T("要停止錄音嗎？再 15 分鐘沒人說話會自動停止。"),
             (L.T("停止錄音"), Links.Prompt("stop", "idle")), (L.T("繼續錄"), Links.Prompt("continue", "idle")));
         return true;
     }
@@ -141,7 +151,7 @@ public sealed class Notifier
     public bool StopTimerPrompt(long meetingId, int seconds)
     {
         if (!Enabled) return false;
-        Show(NotificationLinks.OpenMeeting(meetingId), L.T("已到設定的時間"), L.F("%lld 秒後自動停止錄音並轉錄", (long)seconds),
+        Prompt(NotificationLinks.OpenMeeting(meetingId), L.T("已到設定的時間"), L.F("%lld 秒後自動停止錄音並轉錄", (long)seconds),
             (L.T("停止並轉錄"), Links.Prompt("stop", "stoptimer")), (L.T("繼續錄"), Links.Prompt("continue", "stoptimer")));
         return true;
     }
@@ -169,10 +179,10 @@ public sealed class Notifier
         if (!Enabled) return false;
         var app = prompt.App.Id;
         if (prompt is MeetingDetector.Prompt.Start)
-            Show(NotificationLinks.Scheme + ":open", L.F("%@ 正在開會", prompt.App.Name), L.T("要開始錄音嗎？"),
+            Prompt(NotificationLinks.Scheme + ":open", L.F("%@ 正在開會", prompt.App.Name), L.T("要開始錄音嗎？"),
                 (L.T("開始錄音"), Links.Prompt("start", app)), (L.T("不要再提醒這個 app"), Links.Prompt("mute", app)));
         else
-            Show(NotificationLinks.Scheme + ":open", L.T("會議好像結束了"),
+            Prompt(NotificationLinks.Scheme + ":open", L.T("會議好像結束了"),
                 host.MeetingEnd.Active ? L.F("%lld 秒後自動停止錄音並轉錄", (long)host.MeetingEnd.Seconds) : L.T("要停止錄音並轉錄嗎？"),
                 (L.T("停止並轉錄"), Links.Prompt("stop", app)), (L.T("繼續錄"), Links.Prompt("continue", app)));
         return true;

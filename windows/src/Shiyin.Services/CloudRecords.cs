@@ -249,16 +249,23 @@ public sealed class CloudRecords
         controller.CloudChanged(id);
     }
 
+    /// <summary>
+    /// 「不再同步這場」做不了：錄音只在雲端（R152.6），雲端那份刪了錄音就沒了。開始下載、說明「先下載回來」，回傳 true。
+    /// 選單在跳確認之前先問：不然讀完「雲端上的這場會刪掉」按了「不再同步」才說要先下載（code review 2026-12-07，同 Mac）
+    /// </summary>
+    public bool ExcludeBlocked(long id)
+    {
+        if (controller.CloudAudioProblem([id]) is not { } problem) return false;
+        controller.Announce(problem == LocalAudio.NeedsSignIn ? problem : L.T("這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」"));
+        return true;
+    }
+
     /// <summary>「不再同步這場」：雲端上刪掉，這台留著</summary>
     public async Task Exclude(long id)
     {
         if (Account is not { } account || Db.CloudMeetingOf(id, account) is not { } cloud) return;
-        // 錄音只在雲端（R152.6）：雲端那份刪了錄音就沒了，先下載回來
-        if (controller.CloudAudioProblem([id]) is { } problem)
-        {
-            controller.Announce(problem == LocalAudio.NeedsSignIn ? problem : L.T("這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」"));
-            return;
-        }
+        // 錄音只在雲端（R152.6）：選單那裡跳確認前就擋了（ExcludeBlocked），這裡是確認期間又變了的時候
+        if (ExcludeBlocked(id)) return;
         if (cloud is { CloudId: { } cloudId, Revision: { } revision })
         {
             var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={revision}", expireOnForbidden: false);

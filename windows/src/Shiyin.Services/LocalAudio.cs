@@ -29,17 +29,23 @@ public sealed partial class AppController
                 // 檔案的簽章要跟雲端記的一樣（雲端那份就是這個檔）
                 if (meeting.Id is not long id || Db.HasActiveJobs(id) || IsRecordingMeeting(id) || ApplyingEdit == id || AudioInUse?.Invoke(id) == true) continue;
                 var path = Paths.AudioPath(meeting);
+                var aside = path + ".offloading";
+                // 上一次移開之後沒改成資料庫（中途結束了）：先移回來，這一輪照常判斷
+                if (!File.Exists(path) && File.Exists(aside)) RestoreAside(aside, path);
                 if (CloudRecords.Signature(path) != signature) continue;
                 // 播放器開著這個檔時 Windows 動不了：先放掉。錄音檔先改名移開，移不開（被別的程式開著）就不動這場；
                 // 資料庫改不成（這之間又改了）就移回來、會議頁重讀。原本先改資料庫再刪、刪不掉只記 log，
                 // 留下資料庫沒記的錄音檔（5.7.0 發布前的 code review；Mac 在同一個交易裡刪，刪不掉整筆退回）
                 ReleasingAudio?.Invoke(id);
-                var aside = path + ".offloading";
                 try { await MoveWithRetry(path, aside); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"local audio move failed: {e.GetType().Name}"); continue; }
-                if (!Db.SetCloudAudioOffloaded(id, signature))
+                // 資料庫寫不進去（忙、磁碟滿）也要把錄音檔移回來：不然檔案留在 .offloading、資料庫還指著原本的路徑，這場在這台等於沒有錄音
+                bool offloaded;
+                try { offloaded = Db.SetCloudAudioOffloaded(id, signature); }
+                catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"local audio offload failed: {e.SqliteErrorCode}"); offloaded = false; }
+                if (!offloaded)
                 {
-                    File.Move(aside, path);
+                    RestoreAside(aside, path);
                     Changed?.Invoke(id);
                     continue;
                 }
@@ -54,6 +60,13 @@ public sealed partial class AppController
         Cloud?.RefreshCounts();
         Changed?.Invoke(null);
         return removed;
+    }
+
+    /// <summary>移開的錄音檔移回原本的位置；移不回來只記 log（下一輪開始時會再試）</summary>
+    static void RestoreAside(string aside, string path)
+    {
+        try { File.Move(aside, path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"local audio restore failed: {e.GetType().Name}"); }
     }
 
     /// <summary>

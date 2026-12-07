@@ -351,6 +351,8 @@ struct EditInfoForm: View {
     @State private var title = ""
     @State private var date = Date()
     @State private var participants = ""
+    /// 與會者欄打開時預先填的（GitHub #50）：存起來比對，彈窗開著時說話者改了名字也不會被當成使用者改過
+    @State private var prefilled = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -388,14 +390,11 @@ struct EditInfoForm: View {
         .onAppear {
             title = meeting.displayTitle
             date = DateText.date(meeting.meetingDate) ?? Date()
+            // 原本填的加上會議頁上方的說話者
+            let names = (model.detail?.meeting.id == meeting.id ? model.detail?.speakers : nil)?.sorted { $0.key < $1.key }.map(\.value) ?? []
+            prefilled = meeting.participantsWithSpeakers(names, separator: String(localized: "、"))
             participants = prefilled
         }
-    }
-
-    /// 與會者欄預先填的：原本填的加上會議頁上方的說話者（GitHub #50）
-    private var prefilled: String {
-        let names = (model.detail?.meeting.id == meeting.id ? model.detail?.speakers : nil)?.sorted { $0.key < $1.key }.map(\.value) ?? []
-        return meeting.participantsWithSpeakers(names, separator: String(localized: "、"))
     }
 }
 

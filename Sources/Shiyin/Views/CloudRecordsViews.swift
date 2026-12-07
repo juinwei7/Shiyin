@@ -407,7 +407,9 @@ extension AppModel {
             })
         }
         if missing.count < open.count {
-            entries.append(.action(String(localized: "不再同步這場…"), icon: "icloud.slash") { self.confirmation = .cloudExclude(id) })
+            entries.append(.action(String(localized: "不再同步這場…"), icon: "icloud.slash") {
+                if !CloudRecords.excludeBlocked(id, model: self) { self.confirmation = .cloudExclude(id) }
+            })
         }
         return entries
     }

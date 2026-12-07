@@ -89,4 +89,29 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertEqual(N.copyText([N.Topic(title: "時程", start: "00:00", points: [N.Item(text: "目標 10/21", time: "")]),
                                    N.Topic(title: "部署", start: "00:04", points: [])]), "時程\n目標 10/21\n\n部署")
     }
+
+    /// 側欄一列放下時做什麼（design §77）：能不能放和放下都照同一個判斷。GitHub #51：可以放子資料夾的資料夾列，拖會議過去要是「會議」
+    func testSidebarDropAction() {
+        let folderRow = SidebarRowDrop(meetings: { _ in }, item: { _, _ in }, files: { _ in }, into: { _ in }, accepts: { key, _ in key != "folderid:9" })
+        func act(_ drop: SidebarRowDrop, folder: Bool = false, meetings: Bool = false, files: Bool = false, y: CGFloat = 14, dragging: String? = nil) -> SidebarDropAction? {
+            drop.action(folder: folder, meetings: meetings, files: files, y: y, height: 28, dragging: dragging)
+        }
+        // 會議、檔案拖到資料夾：放進去，不會被當成拖資料夾
+        XCTAssertEqual(act(folderRow, meetings: true), .meetings)
+        XCTAssertEqual(act(folderRow, meetings: true, y: 2), .meetings)
+        XCTAssertEqual(act(folderRow, files: true), .files)
+        // 資料夾拖到資料夾：上四分之一排在前面、中間放進去、下四分之一排在後面；不能放的資料夾不收
+        XCTAssertEqual(act(folderRow, folder: true, y: 3, dragging: "folderid:2"), .folder(.before))
+        XCTAssertEqual(act(folderRow, folder: true, y: 14, dragging: "folderid:2"), .folder(.into))
+        XCTAssertEqual(act(folderRow, folder: true, y: 25, dragging: "folderid:2"), .folder(.after))
+        XCTAssertNil(act(folderRow, folder: true, dragging: "folderid:9"))
+        // 第三層、共用資料夾（收不了子資料夾）：只能排序，上半前、下半後
+        let noInto = SidebarRowDrop(meetings: { _ in }, item: { _, _ in }, files: { _ in })
+        XCTAssertEqual(act(noInto, folder: true, y: 10), .folder(.before))
+        XCTAssertEqual(act(noInto, folder: true, y: 18), .folder(.after))
+        XCTAssertEqual(act(noInto, meetings: true), .meetings)
+        // 只收會議的列（不收檔案）、什麼都不收
+        XCTAssertNil(act(SidebarRowDrop(meetings: { _ in }), files: true))
+        XCTAssertNil(act(SidebarRowDrop(), meetings: true))
+    }
 }

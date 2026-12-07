@@ -694,7 +694,7 @@ public sealed partial class MainWindow
     /// <summary>看著共用資料夾（只看這個資料夾）時列表最上面一行：「還有 N 場是同事放的・在網頁上看」；值變了才重建</summary>
     void UpdateSharedOthersBar(bool listShown)
     {
-        var record = listShown && State.FolderFilter is long folder ? State.FolderList.FirstOrDefault(f => f.Id == folder) : null;
+        var record = listShown && State.FolderFilter is long folder ? State.FolderTree.Get(folder) : null;
         var web = record is { Shared: not 0, SharedOthers: > 0 } ? host.Controller.SharedFolderWebUrl(record.Id) : null;
         var key = record is { Shared: not 0, SharedOthers: > 0 } ? $"{record.Id}\u001E{record.SharedOthers}\u001E{web}" : null;
         if (key == sharedOthersShown) return;
@@ -829,7 +829,7 @@ public sealed partial class MainWindow
         var sharing = State.FolderSharing(folder);
         if (sharing == 0) return "";
         var info = host.Controller.SharedFolderInfo(folder);
-        return $"{sharing}\u001D{State.FolderList.FirstOrDefault(f => f.Id == folder)?.SharedOthers}\u001D{info?.Members.Count}\u001D{info?.Owner.Display}";
+        return $"{sharing}\u001D{State.FolderTree.Get(folder)?.SharedOthers}\u001D{info?.Members.Count}\u001D{info?.Owner.Display}";
     }
 
     /// <summary>
@@ -838,7 +838,7 @@ public sealed partial class MainWindow
     /// </summary>
     SidebarItem? SharedOthersItem(long folder, string key)
     {
-        if (State.FolderList.FirstOrDefault(f => f.Id == folder) is not { Shared: not 0, SharedOthers: > 0 } record) return null;
+        if (State.FolderTree.Get(folder) is not { Shared: not 0, SharedOthers: > 0 } record) return null;
         var web = host.Controller.SharedFolderWebUrl(folder);
         var text = Ui.Text(L.F("還有 %lld 場是同事放的", record.SharedOthers), 13, color: Ui.Secondary, wrap: false);
         var line = Ui.Row(4, text);

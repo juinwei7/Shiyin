@@ -242,16 +242,21 @@ final class CloudRecords {
     /// （一邊連不上就下一輪再刪，不會因為另一邊刪了一半，下一輪又用新的 id 推回去）
     static func exclude(_ id: Int64) async throws {
         guard let model = server.model ?? icloud.model else { return }
-        // 錄音只在雲端（R152.6）：雲端那份刪了錄音就沒了，先下載回來
-        if let problem = model.cloudAudioProblem([id]) {
-            model.noticeMessage = problem == CloudRecordsText.audioNeedsSignIn ? problem
-                : String(localized: "這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」")
-            return
-        }
+        // 錄音只在雲端（R152.6）：選單那裡跳確認前就擋了（excludeBlocked），這裡是確認期間又變了的時候
+        if excludeBlocked(id, model: model) { return }
         try model.db.excludeFromCloudQueuingDeletes(id)
         all.forEach { $0.refreshCounts() }
         model.reload()
         for channel in all where channel.enabled { Task { await channel.sync() } }
+    }
+
+    /// 「不再同步這場」做不了：錄音只在雲端（R152.6），雲端那份刪了錄音就沒了。開始下載、說明「先下載回來」，回傳 true。
+    /// 選單在跳確認之前先問：不然讀完「雲端上的這場會刪掉」按了「不再同步」才說要先下載（code review 2026-12-07）
+    static func excludeBlocked(_ id: Int64, model: AppModel) -> Bool {
+        guard let problem = model.cloudAudioProblem([id]) else { return false }
+        model.noticeMessage = problem == CloudRecordsText.audioNeedsSignIn ? problem
+            : String(localized: "這場的錄音只在雲端，先下載回來，好了再選「不再同步這場」")
+        return true
     }
 
     /// 這場在打開的任何一邊（畫面用：雲朵、刪除的說明）
