@@ -4819,6 +4819,15 @@ CREATE INDEX folders_parent ON folders (parent_id);
 - Mac DEBUG：`say` 做一段中文語音 → `record-sim` 錄音中（即時逐字稿開著），接 `fake-llm-server.py`（`responses.answer` 回帶時間點的回答）：送出 → 看假伺服器收到的提示詞有即時逐字稿、筆記、標記重點；回答顯示說明那一行、點時間點即時逐字稿捲過去；取消；即時逐字稿關著、還沒說話時的說明；停止錄音後「提問」分頁有「錄音中問的」、再追問一次；`metrics` 比較提問區打開前後錄音中的主執行緒間隔（`maxMainGapMs`）沒有變差。截圖淺色、深色、英文。
 - Windows 虛擬機：同上（`record-sim`、假伺服器經反向通道），加對比主題。
 
+
+## 130. 回歸測試腳本（2026-12-08）
+
+5.7.0 加子資料夾時會議拖不進資料夾（GitHub #51），發布前的 code review、驗收都只測了新加的拖資料夾。常用的操作要有一支自動走過一遍的腳本，發版前跑。
+
+- `scripts/dev/smoke.sh [DEBUG 版 app]`（預設 `build/Shiyin.app`）：用暫存的 `SHIYIN_HOME`（`models` 連到正式資料夾的模型）、自己的控制通道，app 複製一份、bundle id 改成 `com.weiwei.shiyin.smoke` 再 ad-hoc 簽（UserDefaults 在自己的網域，跑完等 app 結束再刪），主視窗放桌面層、不跳系統通知；整理工具接 `fake-llm-server.py`（隨便挑一個空的埠）。正在錄音（`audio/recording/` 有檔案）時不跑。
+- 走的操作（每一步查資料庫或 `state`）：種 `shared/golden/fixtures.json` 的 5 場；資料夾建立、子資料夾、改名、會議移進移出；說話者改名、合併；就地改一條紀錄、復原上一版、我的筆記；待確認回答「是」（直接移除、提示、不排修正）、略過、打字的回答（修正工作跑完、假伺服器收到）、重新整理；垃圾桶移入還原；匯出 Markdown、字幕檔；搜尋、加詞彙；匯入一段 `say` 做的錄音並轉錄完；看著共用資料夾、一般資料夾時匯入（R151.2）；最後沒有錯誤訊息、app 還在跑。約 35 秒。
+- 失敗時列出哪幾項、資料留在 `~/Library/Caches/ShiyinSmoke.*`。真的拖曳模擬不了（`beginDraggingSession` 讀真的游標），放下的判斷在單元測試（`testSidebarDropAction`），改到拖曳時另外請使用者用真的滑鼠試。
+- Windows 還沒有對應的腳本（虛擬機上用 `uia.sh`、`ctl.sh` 可以照同樣的步驟寫）。
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
