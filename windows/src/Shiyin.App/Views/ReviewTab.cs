@@ -115,8 +115,11 @@ public sealed class ReviewTab
         var speakers = L.T("說話者的題目不會送給整理工具，送出後直接換名字。");
         if (Items.Count == 0) return speakers;
         var provider = host.Settings.Provider == LLMProvider.None ? "LLM" : host.Settings.Provider.Label();
-        // 整理工具的名字放括號裡（同 Mac）：公司的伺服器叫「公司」，直接接在句子中間會變成「交給 公司 依答案…」
-        var notes = L.F("有回答的題目會交給整理工具（%@）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。", provider);
+        // 整理工具的名字放括號裡（同 Mac）：公司的伺服器叫「公司」，直接接在句子中間會變成「交給 公司 依答案…」。
+        // 回答「是」跟略過一樣直接移除、不送整理工具（R41.4）：有是非題時要講清楚，不然會以為沒有修正（GitHub #52，同 Mac）
+        var notes = Items.Any(i => i.YesNo)
+            ? L.F("打字的回答、「不是」加上正確答案會交給整理工具（%@）修正會議紀錄；回答「是」和略過的題目直接移除，不用等。改錯了可以按「編輯」旁的「復原上一版」。", provider)
+            : L.F("有回答的題目會交給整理工具（%@）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。", provider);
         return hasSpeakers ? notes + " " + speakers : notes;
     }
 }
@@ -198,7 +201,11 @@ public static class ReviewRows
         foreach (var index in shown.Order())
             column.Children.Add(Question(index, detail.ReviewNumber(index), items[index], detail.Meeting.MeetingLanguage, draft, host.Player.IsLoaded ? s => host.Player.Seek(s) : null, window.Refresh, UpdateSubmit));
         UpdateSubmit();
-        var footer = Ui.Bar(null, Ui.Text(L.T("只送這一條的題目；有回答的交給整理工具依答案修正，略過的直接移除。"), 12, color: Ui.Secondary),
+        // 回答「是」不送整理工具（R41.4、GitHub #52）
+        var note = shown.Any(i => items[i].YesNo)
+            ? L.T("只送這一條的題目；打字的回答、「不是」加答案交給整理工具修正，回答「是」和略過的直接移除。")
+            : L.T("只送這一條的題目；有回答的交給整理工具依答案修正，略過的直接移除。");
+        var footer = Ui.Bar(null, Ui.Text(note, 12, color: Ui.Secondary),
             Ui.Row(8, Sheet.Pill(L.T("收合"), compact: true, click: () => { draft.Expanded = null; window.Refresh(); }), submit), 12);
         column.Children.Add(footer);
         // 對比主題時沒有底色、一圈細框（Ui.Tinted）

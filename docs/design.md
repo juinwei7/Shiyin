@@ -1283,6 +1283,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 
 - `submitReview` 把回答分三類：**確認**（`YesNoAnswer` 認出 `isYes == true` 而且沒有 correction）、**略過**（dismissed，加上「不是」沒填答案的：有問題但不知道對的是什麼，模型拿到也只能刪掉或留著，2026-10-24 加）、**修改**（其他）。確認和略過一起從 `reviewItems` 移除：`dismissReviewItems` 擴充成 `resolveReviewItems(id, confirmed:, dismissed:)`，版本原因分別寫「確認待確認」「略過待確認」，兩種都有時一個版本、原因「確認、略過待確認」。只有修改的題目進 `revise` 工作，payload 格式不變。
 - 校稿的提示詞不變，送出去的 answers 不再包含「是」。以前「是」也會送去校稿，校稿收到「是」只會原樣保留，結果相同。
+- 說明要跟著講清楚（GitHub #52，2026-12-07）：待確認條底下（`ReviewTab.footnote`）、卡片（`InlineReviewCard`）的說明原本寫「有回答的題目會交給整理工具修正」，回答「是」、略過完按送出馬上出現「待確認都處理完了」，回報者以為 AI 沒有重新整理。列出來的題目有是非題時改寫「打字的回答、「不是」加上正確答案會交給整理工具（X）修正會議紀錄；回答「是」和略過的題目直接移除，不用等」（卡片是短的那一句）；沒有是非題時照舊。
 - 整理工具是 `.none` 或還沒設定時，只擋修改類（現在的 guard 改成看修改的題數）；確認和略過照樣能送。
 - 統計（R41.7）：`UsageStats.Counters` 加 `review = ["answered": 0, "confirmed": 0, "skipped": 0]`，`submitReview` 成功後依三類加。§30.1、§30.4 跟著補。後台（§30.10）`usage_daily` 加 `review_answered`、`review_confirmed`、`review_skipped` 三欄（`ALTER TABLE … ADD COLUMN … NOT NULL DEFAULT 0`），worker 的 `USAGE_DICTS` 加 `review`；舊的 worker 遇到不認得的字典會忽略（§30.4「多的鍵忽略」），`schema` 維持 1。
 
@@ -2651,7 +2652,8 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 10/15 星期四  3 分鐘  (陳)陳志明 (林)林佳怡 (王)說話者 3        [一般會議・中文 ▾] [📎 加入文件 ▾]
 ```
 
-- 第二列左邊：資料夾、日期、長度、「最後 N 分鐘沒有人說話」（同現在），與會者是頭像加名字（同現在的名字可以點、自動帶入的有選單），最多顯示 4 位，其他收成「+N」選單（列出其他人，點了同名字的選單）。沒有說話者時照舊寫與會者的名單。
+- 第二列左邊：資料夾、日期、長度、「最後 N 分鐘沒有人說話」（同現在），與會者是頭像加名字（同現在的名字可以點、自動帶入的有選單），最多顯示 4 位，其他收成「+N」選單（列出其他人，每一位一個子選單，內容同點他的名字：`MeetingHeader.nameMenu`，自動帶入的是「是別人／不是他」，其他的同右鍵的重新命名…、合併到；從「+N」選「重新命名…」時輸入框從「+N」彈出）。沒有說話者時照舊寫與會者的名單。
+- 放不下時少放幾位（GitHub #50）：與會者是 `ViewThatFits` 依序試 4、3、2、1 位，其他收進「+N」，`layoutPriority(-1)` 讓資料夾、日期、長度先排。原本整列 `lineLimit(1)` 放不下時，只有手動改的名字（純文字的按鈕）會被壓縮，自動帶入的名字、「自動」都是 `fixedSize`，第一位的名字被擠到看不見、只剩頭像。Windows 的資訊列本來就是放不下換行（`FlowPanel`），不受影響。
 - 右邊：`MeetingSettingsMenu`：標題「<範本>・<語言>」（`slider.horizontal.3` 圖示），沒有框（`.menuStyle(.borderlessButton)`，文件選單也是，2026-11-15 改：有底色的按鈕比標題還搶眼），內容三段：「範本」（同現在）、「會議語言」（同現在）、「大約幾個人」（只在錄這場時，同現在）；`.help` 說明換了要從「更多 → 重新處理」重新整理。文件選單照舊。
 - 放不下時（`ViewThatFits`）照舊把選單換到下一行。
 
@@ -2855,7 +2857,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 程式帶你去某場會議（`reveal(_:)`：錄音開始、會議連結、通知、搜尋結果）時（`expandToShow`）：在下面的列表就拿掉 `meetings` 和那場所在的 `group:` 鍵；在資料夾、定期會議裡（下面的列表沒有）就拿掉 `folders`、展開那個定期會議或資料夾（最新的會議一定在展開的最近 5 場裡）。
 - 「資料夾」一段（R101.3）：資料夾（照拖曳排的順序，§77）。
 - 資料夾的列（`FolderRow` 的 `folder: FolderState`）：點整列＝`toggleRow`（在原地展開、收起，不換下面的列表）。圖示（`FolderGlyph`）：收起是系統的 `folder`，展開是自己畫的打開的資料夾（`OpenFolderShape`，系統圖示沒有；畫在看不見的 `folder` 圖示的框裡，線寬是框高的 0.085，跟系統的粗細一樣）；右上角的標記：有自動加入條件 `gearshape.fill`，標記底下用 even-odd 挖一個圓（`BadgeHole`），線不穿過標記。遮罩一定要填明確的顏色（`Color.black`）：側欄的預設前景色是半透明的，拿來當遮罩整個圖示會不見（2026-11-16 在側欄上才看到）。輔助使用：列是按鈕，值「已展開」「已收起」。選到（`folderFilter`，從「顯示全部」來）時照舊青瓷綠、粗體。
-- 展開的列的狀態（R101.7，GitHub #38）：`SidebarPeekRow` 讀 `model.status(row)`；錄音中、排隊、轉錄、整理、失敗時標題下面多一行（`MeetingStatus.label`，顏色同 `MeetingRowView`：錄音中、失敗是紅的，進行中是琥珀），錄音中在縮排用的圖示位置放 7 點的紅點（同工具列的錄音時間）。完成、待確認、取消不寫，平常展開的幾列還是只有標題。展開鍵是 `folderid:<id>`（驗證時用啟動參數 `-sidebarExpanded '("folderid:1")'` 帶，不寫共用設定）。
+- 展開的列的狀態（R101.7，GitHub #38）：`SidebarPeekRow` 讀 `model.status(row)`；錄音中、排隊、轉錄、整理、失敗時標題下面多一行（`MeetingStatus.label`，顏色同 `MeetingRowView`：錄音中、失敗是紅的，進行中是琥珀），錄音中在縮排用的圖示位置放 7 點的紅點（同工具列的錄音時間）。完成、待確認、取消不寫。標題下面一行一直有日期（GitHub #51，2026-12-07）：`MeetingRowView.shortDate`（同下面的會議列表，今年的寫「12/07」，其他年寫年月日），`.caption`、灰字、等寬數字，狀態接在日期後面（間距 8）；Windows 同 `ShortDate`。展開鍵是 `folderid:<id>`（驗證時用啟動參數 `-sidebarExpanded '("folderid:1")'` 帶，不寫共用設定）。
 - 展開的內容（`SidebarPeek`）：ForEach 的 id 用字串（`peek:<id>`）並且 `selectionDisabled`：ForEach 會把 id 當成列的 tag，用會議 id 的話 List 會把這幾列當成選取，跟下面的列表一起亮成一整條、字被蓋掉（2026-11-16 自己驗收時發現）。那個資料夾或定期會議裡最近 5 場（不含垃圾桶，`MeetingSort.dateDesc` 的順序），每場一列：標題一行（太長截斷），縮排到跟資料夾名稱對齊（看不見的資料夾圖示佔位）；滑過去看「日期・標題」。點了打開那場（`openFromSidebar`：人物模式換回會議、選那場；下面的列表不換），選到時灰底（不用 List 的選取：同一場會議也在下面的列表，兩邊都用 List 的選取會像多選）。右鍵、「⋯」用 `MeetingMenuItems(ids: [id])`（R100）。選到時側欄的 Return、Delete 照「選到一場會議」（§74）。超過 5 場時最後一列「顯示全部 N 場」（次要顏色）：資料夾 `showFolder`（下面的列表只看這個資料夾），定期會議 `openSeries`。沒有會議時一列「沒有會議」（次要顏色）。
 - 選單：資料夾的選單沒有「只看這個資料夾」（使用者說不用），只看一個資料夾從展開後的「顯示全部」。
 - 滑過的底、選到的底（`sidebarHover(selected:)`，R101.4）：側欄每一列（資料夾、展開的會議、「顯示全部」、會議列表、人物）滑鼠移上去時背景一塊圓角 8 的 `primary` 6%，選到時 11%，往外擴 6×3 點，跟系統選取的那一塊一樣大。
@@ -2870,7 +2872,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 - 狀態：`AppModel.renameTarget: RenameTarget?`（`meeting(id)`、`folder(名稱)`、`newFolder([會議 id])`、`person(id)`、`bookmark(id)`）。原本各自的 `renameMeetingRequest`（打開會議頁的「編輯」）、`folderPrompt`、`renamingSeries`、`personRenameRequest`（人物頁的鉛筆 popover）、`renamingBookmark`（alert）都改成設這一個；主視窗一個 `.sheet(item:)` 顯示 `RenameSheet`。
 - `RenameSheet`（寬 440、內距 24）：右上角 ✕（等於取消）；標題（`.title2` 粗體）「重新命名會議」「重新命名資料夾」「新資料夾」「重新命名定期會議」「重新命名這個人」「重新命名標記」；說明一行灰字（R102.2；標記是「12:34 的標記」；新資料夾「例如專案名稱或客戶名稱。這場會議會移進新資料夾。」，好幾場時「這 N 場會議會移進新資料夾。」）；輸入框（`.plain` 加圓角 10 的細框：沒焦點 `primary` 25%、有焦點 75% 1.5 點，`focusEffectDisabled` 不畫青瓷綠的焦點框；字 15 點；出現時拿到焦點、全選）；右下兩顆 `SheetPillButtonStyle`（圓角 10、高 34）：「取消」（`.cancelAction`，`primary` 6% 的底加細框）「儲存」或「建立並移入」（`.defaultAction`，`primary` 當底、視窗底色的字：深色模式白底黑字；名字空白、沒改時停用、35% 透明）。輸入時說明即時換成合併的提醒（資料夾：跟別的資料夾同名；人物：跟別的人同名，大小寫不分）。儲存走原本的動作（`renameMeeting`、`renameFolder`、`moveToFolder`、`renameSeries`、`renamePerson`（同名時合併、選那個人）、`renameBookmark`）。
-- 會議頁標題旁的「編輯」照舊打開 `EditInfoForm`（標題、日期、與會者）。側欄的 Return、右鍵「重新命名…」改成彈窗（§74 的「會議的重新命名」改掉）。
+- 會議頁標題旁的「編輯」照舊打開 `EditInfoForm`（標題、日期、與會者）。與會者欄預先填 `Meeting.participantsWithSpeakers(說話者名字照編號, separator: 「、」)`（GitHub #50）：原本的與會者在前，加上沒出現過的說話者名字（大小寫不分，`AppDatabase.isDefaultSpeakerName` 的預設名稱不算）；沒有要加的就是原本的字串。儲存時這一欄跟預先填的一樣就存原本的 `participants`（同標題「沒動過照原樣存」：說話者之後改名，這裡不留舊名字；會議頁上方本來就顯示說話者）。Windows `Dialogs.EditInfo` 同（`Meeting.ParticipantsWithSpeakers`、`SpeakerNames.IsDefault`）。側欄的 Return、右鍵「重新命名…」改成彈窗（§74 的「會議的重新命名」改掉）。
 - DEBUG：`renameui <meeting|folder|person|bookmark|newfolder> <id、名稱或會議 id,…>`（打開彈窗），state 的 `renameTarget`；`menupick <項目>`（接下來打開的選單選這一項，子選單用「移到資料夾 ▸ 新資料夾…」，等於使用者在右鍵選單點了它）。
 - Windows：design-windows §11.35（`ContentDialog`）。
 
@@ -3818,6 +3820,8 @@ Windows 的做法在 design-windows §11.60。
 - 「人物」（`PeopleNotes`）：每個人一張卡片（頭像和名字在卡片裡的第一行），重點同 `ItemList`。
 - 編輯器（`NotesEditor`）、心智圖不變。
 - `snapshot`、文字大小（§38.5）：卡片在 `ReadingColumn` 裡，內距、圓角跟著 `textScale`。
+- 整段拷貝（R155、GitHub #53）：`NotesSection(title:copyText:)`，紀錄頁條列的六種段落都給（`MeetingNotes.copyText`：條目 `items.map(\.text)` 用換行接；待辦每條 `負責人\t事項\t期限`；議題是名稱接重點、議題之間空一行；人物頁、人物分頁不給）。標題旁一顆 `QuietIconButton`（`doc.on.doc`、13 pt，說明和輔助使用的名字「拷貝這一段」），滑過整個段落（`onHover` 掛在整段的 VStack）才不透明，看不到時 opacity 0、位置照留，標題列的高度不跳；標題那一行（撐滿寬度、`contentShape`）掛 `floatingContextMenu`「拷貝這一段」。寫進剪貼簿只放純文字。Windows：`NotesTabs.Section(…, copyText)`，`QuietIcon(\uE8C8)`，`PointerEntered`／`PointerExited` 或鍵盤焦點在它上面時 Opacity 1，標題那一行（透明底，整行收得到）的 `ContextFlyout`，`Copy.Text`。
+- DEBUG：滑過才出現的圖示模擬不到；右鍵用 `mouseat rightq <x> <y> <視窗> `，state 的 `floatingMenu` 看項目、`floatpick 拷貝這一段`（測完還原剪貼簿）。
 
 ### 101.2 正在播放的那一條（R127.3）
 

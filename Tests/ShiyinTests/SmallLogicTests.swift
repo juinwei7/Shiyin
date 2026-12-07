@@ -69,4 +69,24 @@ final class SmallLogicTests: ShiyinTestCase {
         let old = try JSONDecoder().decode(EnterpriseServer.Info.Transcription.self, from: Data(#"{"engine": "breeze", "languages": ["zh"]}"#.utf8))
         XCTAssertNil(old.external)
     }
+
+    /// 「編輯會議資訊」的與會者預先帶入說話者（GitHub #50）：原本的在前、去掉重複（大小寫不分）、預設名稱不算；沒有要加的照原字串
+    func testParticipantsWithSpeakers() {
+        var m = Meeting(meetingDate: "2026-12-07", sourceFilename: "a.m4a", templateId: "general", source: "import")
+        XCTAssertEqual(m.participantsWithSpeakers(["劉家豪", "說話者 2", "说话者 3", "Speaker 4", "趙文華"], separator: "、"), "劉家豪、趙文華")
+        m.participants = "Amy, 劉家豪"
+        XCTAssertEqual(m.participantsWithSpeakers(["amy", "劉家豪", "趙文華"], separator: "、"), "Amy、劉家豪、趙文華")
+        XCTAssertEqual(m.participantsWithSpeakers(["AMY", "說話者 1"], separator: "、"), "Amy, 劉家豪")
+        XCTAssertEqual(m.participantsWithSpeakers([], separator: ", "), "Amy, 劉家豪")
+    }
+
+    /// 段落的「拷貝這一段」（R155、GitHub #53）：同 Windows 的 UtilTests.SectionCopyText
+    func testSectionCopyText() {
+        typealias N = MeetingNotes
+        XCTAssertEqual(N.copyText([N.Item(text: "第一條", time: "00:05"), N.Item(text: "第二條", time: "")]), "第一條\n第二條")
+        XCTAssertEqual(N.copyText([N.ActionItem(owner: "張志明", task: "後端介面", due: "下週三", time: "00:12"),
+                                   N.ActionItem(owner: "", task: "補文件", due: "", time: "")]), "張志明\t後端介面\t下週三\n\t補文件\t")
+        XCTAssertEqual(N.copyText([N.Topic(title: "時程", start: "00:00", points: [N.Item(text: "目標 10/21", time: "")]),
+                                   N.Topic(title: "部署", start: "00:04", points: [])]), "時程\n目標 10/21\n\n部署")
+    }
 }

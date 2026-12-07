@@ -488,7 +488,7 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 展開的一場：標題一行；點了打開（人物模式換回會議、下面的列表不換）。選到時青瓷綠粗體（不用清單的選取：上面的選取是目前的範圍，
+    /// 展開的一場：標題、下面一行日期；點了打開（人物模式換回會議、下面的列表不換）。選到時青瓷綠粗體（不用清單的選取：上面的選取是目前的範圍，
     /// 同一場也在下面的列表）；對比主題時粗體加一圈反白顏色的框。右鍵、「⋯」同會議列表（只這一場）
     /// </summary>
     SidebarItem PeekRow(MeetingRow row, string key, int level = 0)
@@ -496,11 +496,11 @@ public sealed partial class MainWindow
         var id = row.Id;
         var title = Ui.Text(row.Meeting.DisplayTitle, 13, wrap: false);
         title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
-        // 錄音中、排隊、轉錄、整理、失敗時標題下面多一行狀態，錄音中前面加紅點（R101.7，同 Mac；UpdatePeekStatuses 每秒更新）。
-        // 平常只有標題，那一行收起來
+        // 標題下面一行日期，同下面的會議列表（R101.7、GitHub #51，同 Mac）。錄音中、排隊、轉錄、整理、失敗時日期後面接狀態，
+        // 錄音中前面加紅點（UpdatePeekStatuses 每秒更新）；完成、待確認不寫狀態
         var status = Ui.Text("", 12, wrap: false);
         status.Visibility = Visibility.Collapsed;
-        var text = Ui.Column(1, title, status);
+        var text = Ui.Column(1, title, Ui.Row(8, Ui.Text(ShortDate(row.Meeting.MeetingDate), 12, color: Ui.Secondary, wrap: false), status));
         text.VerticalAlignment = VerticalAlignment.Center;
         var dot = new Ellipse
         {

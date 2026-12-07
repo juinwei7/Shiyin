@@ -82,6 +82,17 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
         participants.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "、" })  // l10n-skip
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
+
+    /// 「編輯會議資訊」的與會者預先填的（GitHub #50）：原本填的，加上會議頁上方看得到名字的說話者（預設的「說話者 N」不算），
+    /// 大小寫不分去掉重複。沒有要加的就照原本的字串（分隔符號不變）
+    func participantsWithSpeakers(_ speakers: [String], separator: String) -> String {
+        var list = participantList
+        for name in speakers where !AppDatabase.isDefaultSpeakerName(name)
+            && !list.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            list.append(name)
+        }
+        return list.count == participantList.count ? participants : list.joined(separator: separator)
+    }
 }
 
 struct Segment: SnakeCaseRecord, Identifiable, Hashable {

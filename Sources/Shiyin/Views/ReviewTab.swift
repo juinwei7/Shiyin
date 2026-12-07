@@ -147,8 +147,11 @@ struct ReviewTab: View {
         let provider = AppSettings.provider == .none ? "LLM" : AppSettings.provider.label
         let speakers = String(localized: "說話者的題目不會送給整理工具，送出後直接換名字。")
         guard !items.isEmpty else { return speakers }
-        // 整理工具的名字放括號裡：公司的伺服器叫「公司」，直接接在句子中間會變成「交給 公司 依答案…」
-        let notes = String(localized: "有回答的題目會交給整理工具（\(provider)）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。")
+        // 整理工具的名字放括號裡：公司的伺服器叫「公司」，直接接在句子中間會變成「交給 公司 依答案…」。
+        // 回答「是」跟略過一樣直接移除、不送整理工具（R41.4）：有是非題時要講清楚，不然會以為沒有修正（GitHub #52）
+        let notes = items.contains(where: \.yesNo)
+            ? String(localized: "打字的回答、「不是」加上正確答案會交給整理工具（\(provider)）修正會議紀錄；回答「是」和略過的題目直接移除，不用等。改錯了可以按「編輯」旁的「復原上一版」。")
+            : String(localized: "有回答的題目會交給整理工具（\(provider)）依答案修正會議紀錄；略過的題目直接移除。改錯了可以按「編輯」旁的「復原上一版」。")
         return speakerItems.isEmpty ? notes : notes + " " + speakers
     }
 }

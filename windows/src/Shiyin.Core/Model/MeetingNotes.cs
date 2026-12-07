@@ -199,6 +199,17 @@ public sealed record MeetingNotes
         };
     }
 
+    // 段落的「拷貝這一段」（R155、GitHub #53，同 Mac 的 MeetingNotes.copyText）：只有內容、每條一行，不帶段落標題和時間點
+
+    public static string CopyText(IEnumerable<Item> items) => string.Join("\n", items.Select(i => i.Text));
+
+    /// <summary>待辦：負責人、事項、期限用 tab 分開，貼到試算表是三欄</summary>
+    public static string CopyText(IEnumerable<ActionItem> items) => string.Join("\n", items.Select(a => $"{a.Owner}\t{a.Task}\t{a.Due}"));
+
+    /// <summary>議題：名稱一行、下面是它的重點，議題之間空一行</summary>
+    public static string CopyText(IEnumerable<Topic> topics) =>
+        string.Join("\n\n", topics.Select(t => string.Join("\n", new[] { t.Title }.Concat(t.Points.Select(i => i.Text)))));
+
     /// <summary>給搜尋索引用的純文字</summary>
     public string PlainText
     {

@@ -455,7 +455,10 @@ public static partial class Dialogs
         var title = Sheet.TextField(meeting.DisplayTitle, L.T("標題"));
         var date = Sheet.Date(new CalendarDatePicker());
         if (DateText.Date(meeting.MeetingDate) is { } d) date.Date = new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue));
-        var participants = Sheet.TextField(meeting.Participants, L.T("用逗號分隔"));
+        // 與會者：原本填的加上會議頁上方的說話者（GitHub #50）；沒動過就照原樣存，說話者之後改名，這裡才不會留著舊名字
+        var speakers = AppHost.Current.Db.Speakers(meeting.Id!.Value).OrderBy(s => s.Idx).Select(s => s.Name).ToList();
+        var prefilled = meeting.ParticipantsWithSpeakers(speakers, L.T("、"));
+        var participants = Sheet.TextField(prefilled, L.T("用逗號分隔"));
         var heading = L.T("編輯會議資訊");
         var sheet = new SheetDialog(window, heading);
         var saved = false;
@@ -473,7 +476,8 @@ public static partial class Dialogs
         // 標題欄預先填的是顯示用的標題（還沒命名時是檔名）；沒動過就照原樣存，不然會被當成自訂標題鎖住，整理時不會再取名
         var edited = title.Text.Trim();
         var dateText = date.Date is { } picked ? DateText.String(DateOnly.FromDateTime(picked.Date)) : meeting.MeetingDate;
-        AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == meeting.DisplayTitle ? meeting.Title : edited, dateText, participants.Text);
+        AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == meeting.DisplayTitle ? meeting.Title : edited, dateText,
+            participants.Text == prefilled ? meeting.Participants : participants.Text);
     }
 
     // MARK: 定時停止（R110、M§84）

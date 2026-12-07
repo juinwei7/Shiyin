@@ -10311,6 +10311,23 @@
         }
       }
     },
+    "只送這一條的題目；打字的回答、「不是」加答案交給整理工具修正，回答「是」和略過的直接移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只送这一条的题目；打字的回答、“不是”加答案交给整理工具修正，回答“是”和略过的直接移除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the questions for this item are sent; typed answers and “No” with a correction go to the summarizer to revise the notes, while “Yes” and skipped ones are simply removed."
+          }
+        }
+      }
+    },
     "只送這一條的題目；有回答的交給整理工具依答案修正，略過的直接移除。": {
       "extractionState": "manual",
       "localizations": {
@@ -15727,6 +15744,23 @@
         }
       }
     },
+    "打字的回答、「不是」加上正確答案會交給整理工具（%@）修正會議紀錄；回答「是」和略過的題目直接移除，不用等。改錯了可以按「編輯」旁的「復原上一版」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打字的回答、“不是”加上正确答案会交给整理工具（%@）修正会议记录；回答“是”和略过的题目直接移除，不用等。改错了可以按“编辑”旁的“恢复上一版”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Typed answers and “No” with a correction are sent to the AI (%@) to revise the notes; items answered “Yes” and skipped items are simply removed right away. If something goes wrong, use Restore previous version next to Edit."
+          }
+        }
+      }
+    },
     "打開": {
       "extractionState": "manual",
       "localizations": {
@@ -16728,6 +16762,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拷贝"
+          }
+        }
+      }
+    },
+    "拷貝這一段": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拷贝这一段"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy This Section"
           }
         }
       }
