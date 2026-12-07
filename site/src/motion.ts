@@ -296,6 +296,26 @@ function scenes(): void {
   for (const root of players.keys()) observer.observe(root);
 }
 
+/** 頁首的選單、語言選單（docs/website.md §22.2）：一次只開一個；點外面、按 Esc、點了選單裡的連結就收起 */
+function headMenus(): void {
+  const menus = [...document.querySelectorAll<HTMLDetailsElement>('.site-head details')];
+  const closeAll = (except?: HTMLDetailsElement) => { for (const d of menus) if (d !== except) d.open = false; };
+  for (const d of menus) {
+    d.addEventListener('toggle', () => { if (d.open) closeAll(d); });
+    for (const a of d.querySelectorAll('a')) a.addEventListener('click', () => { d.open = false; });
+  }
+  document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element) || !e.target.closest('.site-head details')) closeAll();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const open = menus.find((d) => d.open);
+    if (!open) return;
+    open.open = false;
+    open.querySelector('summary')?.focus();
+  });
+}
+
 /** 頂部公告列（docs/website.md §4.12）：可以關掉，記住關掉的是哪一版，換了版本再出現 */
 function announcement(): void {
   const bar = document.querySelector<HTMLElement>('.announce');
@@ -324,6 +344,7 @@ function stickyHeader(): void {
 
 function start(): void {
   announcement();
+  headMenus();
   stickyHeader();
   // 進度條只放在首頁、Windows 頁、企業版這種一段一段的頁面
   if (document.querySelector('.hero, .split-hero')) progressRail();

@@ -552,7 +552,7 @@ export const DOCS = [
           ['錄音', 'm4a、wav'],
           ['整場會議', '.shiyin 封包'],
         ]) + '<p>「匯出」旁邊的箭頭可以直接複製會議紀錄或心智圖的圖片。匯出時也可以用 AirDrop、Mail、訊息分享。匯出錄音、整場會議時看得到完成的百分比，可以中途取消。</p>' },
-        { id: 'bundle', h2: '整場會議（.shiyin）', body: `<p>.shiyin 封包帶著錄音、逐字稿、說話者、會議紀錄、筆記、重點、參考文件和會議中的畫面，對方有拾音的話雙擊就能匯入成自己的一份。聲紋不會放進封包。Mac 和 Windows 版可以互相匯入。</p>` },
+        { id: 'bundle', h2: '整場會議（.shiyin）', body: `<p>.shiyin 封包帶著錄音、逐字稿、說話者、會議紀錄、筆記、重點、參考文件和會議中的畫面，對方有拾音的話雙擊就能匯入成自己的一份。聲紋不會放進封包。Mac、Windows 和 iPhone 版可以互相匯入。</p>` },
         { id: 'share', h2: '透過公司的伺服器分享', body: `<p>登入公司的伺服器、公司開了分享功能時，會議標題旁的「分享」可以：</p>` + ul([
           '<strong>傳給同事</strong>：輸入同事的信箱，對方的拾音側欄會出現「與我分享」，點「匯入」就是他自己的一份；有設定寄信時對方也會收到通知信。',
           '<strong>建立連結</strong>：選誰打得開（預設是公司裡登入的人），對方用瀏覽器看網頁版，或在拾音「匯入」旁的箭頭選「從連結匯入…」貼上網址。',
@@ -577,7 +577,7 @@ export const DOCS = [
           ['Recording', 'm4a, wav'],
           ['Whole meeting', '.shiyin bundle'],
         ]) + '<p>The arrow next to Export copies the notes or the mind map image directly. You can also share with AirDrop, Mail or Messages when exporting. Exporting a recording or a whole meeting shows its progress and can be canceled.</p>' },
-        { id: 'bundle', h2: 'Whole meeting (.shiyin)', body: `<p>A .shiyin bundle carries the recording, transcript, speakers, notes, your own notes, bookmarks, reference documents and meeting screenshots. Anyone with Shiyin can double-click it to import their own copy. Voiceprints aren’t included. Bundles work between the Mac and Windows versions.</p>` },
+        { id: 'bundle', h2: 'Whole meeting (.shiyin)', body: `<p>A .shiyin bundle carries the recording, transcript, speakers, notes, your own notes, bookmarks, reference documents and meeting screenshots. Anyone with Shiyin can double-click it to import their own copy. Voiceprints aren’t included. Bundles work between the Mac, Windows and iPhone versions.</p>` },
         { id: 'share', h2: 'Sharing through your company server', body: `<p>When you’re signed in to your company’s server and it has sharing turned on, Share next to the meeting title lets you:</p>` + ul([
           '<strong>Send to colleagues</strong>: enter their email addresses. The meeting appears under Shared with Me in their sidebar, and Import gives them their own copy. If the server sends email, they get a notification too.',
           '<strong>Create Link</strong>: choose who can open it (by default, people signed in at your company). They can view it in a browser, or paste the address into Import from Link… (under the arrow next to Import) in Shiyin.',
@@ -860,6 +860,154 @@ export const DOCS = [
   },
 
   {
+    // iPhone 版（docs/website.md §22.5）：介面名稱照 iPhone 版的 Localizable.xcstrings
+    slug: 'iphone',
+    updated: '2026-12-07',
+    zh: {
+      sections: [
+        { id: 'requirements', h2: '需求', body: table(['項目', '需求'], [
+          ['裝置', 'iPhone，iOS 26 以上（沒有 iPad 版）'],
+          ['網路', '錄音、即時逐字稿不用；正式轉錄、整理要連到伺服器'],
+          ['帳號', '拾音雲端（Google 或 Apple 帳號），或公司的拾音伺服器'],
+          ['費用', '免費下載；拾音雲端的免費方案每月 120 分鐘轉錄、10 次整理'],
+        ]) },
+        { id: 'install', h2: '下載和第一次打開', body: ol([
+          '在 App Store 搜尋「拾音」，或從<a href="/iphone/">官網的 iPhone 頁</a>下載。',
+          '第一次打開時允許麥克風（錄音）和語音辨識（錄音中的即時逐字稿，在 iPhone 上做）。',
+          '按會議清單下面的錄音鍵就能開始錄。還沒登入也能錄，登入後會自動接著轉錄。',
+        ]) },
+        { id: 'sign-in', h2: '登入', body: '<p>到「設定 → 帳號」：</p>' + ul([
+          '<strong>拾音雲端</strong>：按「登入」，用 Google 或 Apple 帳號登入。',
+          '<strong>公司的伺服器</strong>：公司架了拾音伺服器時，填公司給的網址登入，或打開公司給的加入連結（例如掃 QR code）。轉錄、整理照公司的設定。',
+        ]) + '<p>同時只能登入一個。</p>' },
+        { id: 'cloud-processing', h2: '雲端處理', body: '<p>登入後，拾音會先問「要用拾音雲端轉錄、整理嗎？」（公司的伺服器會寫公司的名字）：</p>' + ul([
+          '<strong>打開雲端處理</strong>：錄完的會議自動上傳轉錄、分出說話者、整理成會議紀錄，也可以提問、分享。',
+          '<strong>先不要</strong>：錄音、即時逐字稿照常，但什麼都不送，會議停在「雲端處理關著」。之後在會議頁按「打開雲端處理」，或到設定首頁打開「雲端處理」，就馬上接著做。',
+        ]) + '<p>「雲端處理」的開關在設定首頁，隨時可以關。關掉時錄音、逐字稿和問題都不會送到伺服器；iCloud 同步另外設定。</p>' },
+        { id: 'record', h2: '錄音', body: '<p>按錄音鍵開始。錄音中可以鎖定螢幕、切到別的 app，拾音照樣錄；鎖定畫面和動態島的即時動態看得到錄了多久。</p>' },
+        { id: 'during', h2: '錄音中', body: '<p>錄音畫面中間可以切換：</p>' + ul([
+          '<strong>即時逐字稿</strong>：邊講邊出字，用 iPhone 內建的辨識，在手機上做。',
+          '<strong>我的筆記</strong>：每一行自動記下錄音的時間，整理時一起參考。',
+          '<strong>提問</strong>：問到目前為止說了什麼，點回答的出處跳回那一句（要打開雲端處理）。',
+        ]) + '<p>錄音畫面也可以標記重點、拍下投影片或白板，照片會放進這場會議。</p>' },
+        { id: 'shortcuts', h2: '小工具和捷徑', body: ul([
+          '<strong>小工具</strong>：主畫面的「一鍵錄音」「待辦事項」，鎖定畫面的錄音鍵。',
+          '<strong>控制中心、動作按鈕</strong>：加入「開始錄音」，一按就錄，不用打開 app。',
+          '<strong>長按 app 圖示</strong>：「開始錄音」「傳送意見反應」。',
+          '<strong>Siri 和捷徑</strong>：說「用拾音錄音」，或在捷徑 app 裡用「開始錄音」「停止錄音」「標記重點」。',
+        ]) },
+        { id: 'share-in', h2: '從語音備忘錄和其他 app 分享進來', body: ol([
+          '在語音備忘錄點一則錄音，按「⋯」→「分享」。',
+          '選「拾音」（第一排沒有時，往右滑到「更多」）。',
+          '拾音打開匯入的畫面，確認日期、標題後匯入，接著就會轉錄。',
+        ]) + '<p>LINE、郵件裡的錄音和影片也一樣，用「分享」給拾音。會議日期用錄音原本的時間，語音備忘錄的錄音名稱會帶進標題。很長的錄音，語音備忘錄要先處理一會兒才會打開拾音。</p>' },
+        { id: 'files', h2: '從檔案、照片匯入', body: ul([
+          '<strong>檔案</strong>：會議清單的「＋」→ 從「檔案」選錄音、影片，或 srt、vtt、txt 逐字稿。',
+          '<strong>照片</strong>：從「照片」選影片。',
+          '<strong>.shiyin 封包</strong>：別台拾音（Mac、Windows、iPhone）匯出的整場會議，錄音、逐字稿、說話者和會議紀錄一起帶進來。',
+        ]) },
+        { id: 'plans', h2: '拾音雲端的額度', body: table(['', 'Free', 'Standard', 'Pro'], [
+          ['雲端轉錄', '每月 120 分鐘', '每月 15 小時', '每月 42 小時'],
+          ['一場最長', '30 分鐘', '2 小時', '4 小時'],
+          ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
+          ['同時登入的裝置', '2 台', '5 台', '10 台'],
+        ]) + '<p>價格見<a href="/pricing/#cloud">方案頁</a>；其他地區以 App Store 顯示的為準。</p>' },
+        { id: 'subscribe', h2: '訂閱、回復購買、取消', body: ul([
+          '<strong>升級</strong>：「設定 → 帳號 → 升級方案…」，選 Standard 或 Pro、月繳或年繳，用 Apple 帳號付款。第一次訂閱的月繳有首月優惠。',
+          '<strong>回復購買</strong>：換手機、重裝 app 後，在同一頁按「回復購買」。',
+          '<strong>取消</strong>：iPhone 的「設定 → Apple 帳號 → 訂閱」，或升級方案那一頁的「管理訂閱」。用到這一期結束，之後回到 Free。',
+          '<strong>額度用完</strong>：一場錄音超過方案的上限，或這一期的額度用完時，雲端轉錄和整理會暫停，錄音照樣留在 iPhone；下一期重算額度，或升級後接著做。',
+        ]) },
+        { id: 'icloud', h2: 'iCloud 同步', body: '<p>「設定 → iCloud」打開「用 iCloud 同步這支 iPhone 的會議」，會議（含錄音）存在你自己的 iCloud。換手機、重裝 app 後登入同一個 Apple 帳號，會議就會回來。</p>' + ul([
+          '錄音要聽的時候才下載，打開那場會議時自動下載。',
+          '兩支裝置都改了同一場時，以最後改的為準。',
+          '打開同步時，iCloud 備份就不另外備份拾音的會議（同步已經有一份）。',
+          'iCloud 同步在你的 Apple 帳號裡，不算雲端處理，我們拿不到。',
+        ]) },
+        { id: 'computers', h2: '跟 Mac、Windows 互通', body: '<p>iPhone 和電腦上的拾音之間，用 .shiyin 封包搬會議：在 iPhone 的會議頁匯出整場會議（.shiyin），用 AirDrop、郵件或「檔案」傳到電腦，在電腦的拾音匯入（Mac 也可以直接拖進視窗）。錄音、逐字稿、說話者的名字、會議紀錄和筆記都會帶過去；從電腦匯出、在 iPhone 匯入也可以。</p>' },
+        { id: 'privacy', h2: '什麼會送出去', body: '<p>iPhone 上的錄音、逐字稿、會議紀錄存在拾音自己的空間。打開「雲端處理」後，送到你登入的伺服器的有：</p>' + ul([
+          '錄音：上傳轉錄，轉完就從伺服器刪掉。',
+          '整理、提問、校正逐字稿時，送逐字稿的文字、你的筆記和詞彙表。',
+          '你分享出去的會議。',
+        ]) + '<p>關掉「雲端處理」時這些都不送。iPhone 版不送匿名使用統計。細節見<a href="/privacy/#iphone">隱私權政策</a>。</p>' },
+        { id: 'sign-out', h2: '登出', body: '<p>「設定 → 帳號」的「登出」。登出後 iPhone 上的會議都還在，還沒轉錄的會議等你再登入。</p>' },
+        { id: 'delete', h2: '刪除帳號', body: '<p>登入拾音雲端時，「設定 → 帳號 → 刪除帳號…」打開刪除帳號的網頁。在 iPhone 用 Apple 訂閱的，先到 iPhone 的「設定 → Apple 帳號 → 訂閱」取消，不然帳號刪了 Apple 還是會繼續扣款。刪除後 60 天內用同一個帳號登入，可以下載資料或復原。</p><p>刪掉拾音 app 會刪除 iPhone 上的會議；打開 iCloud 同步的話，iCloud 裡的那一份在 iPhone 的「設定 → Apple 帳號 → iCloud」管理。</p>' },
+      ],
+    },
+    en: {
+      sections: [
+        { id: 'requirements', h2: 'Requirements', body: table(['Item', 'Requirement'], [
+          ['Device', 'iPhone with iOS 26 or later (there’s no iPad version)'],
+          ['Network', 'Not needed to record or for the live transcript; final transcription and notes need to reach a server'],
+          ['Account', 'Shiyin Cloud (a Google or Apple account), or your company’s Shiyin server'],
+          ['Price', 'Free download. Shiyin Cloud’s free plan includes 120 minutes of transcription and 10 notes a month'],
+        ]) },
+        { id: 'install', h2: 'Download and first launch', body: ol([
+          'Search for “Shiyin” in the App Store, or download it from the <a href="/en/iphone/">iPhone page</a>.',
+          'The first time you open it, allow the microphone (to record) and speech recognition (for the live transcript, which runs on the iPhone).',
+          'Tap the record button at the bottom of the meeting list to start. You can record before signing in; transcription picks up once you do.',
+        ]) },
+        { id: 'sign-in', h2: 'Sign in', body: '<p>Go to Settings → Account:</p>' + ul([
+          '<strong>Shiyin Cloud</strong>: tap Sign In and use your Google or Apple account.',
+          '<strong>Company server</strong>: if your company runs a Shiyin server, enter the address it gave you, or open its join link (for example by scanning a QR code). Transcription and notes follow your company’s settings.',
+        ]) + '<p>You can be signed in to one at a time.</p>' },
+        { id: 'cloud-processing', h2: 'Cloud Processing', body: '<p>After you sign in, Shiyin asks whether to use Shiyin Cloud to transcribe and summarize (a company server shows its own name):</p>' + ul([
+          '<strong>Turn On Cloud Processing</strong>: finished recordings are uploaded and transcribed, speakers are identified and notes are written, and you can ask questions and share.',
+          '<strong>Not Now</strong>: recording and the live transcript work as usual, but nothing is sent, and meetings wait with “Cloud processing off”. Later, tap Turn On Cloud Processing on the meeting, or turn on Cloud Processing on the Settings home page, and it continues right away.',
+        ]) + '<p>The Cloud Processing switch is on the Settings home page, and you can turn it off at any time. While it’s off, recordings, transcripts and questions are never sent to the server. iCloud sync is set separately.</p>' },
+        { id: 'record', h2: 'Recording', body: '<p>Tap the record button to start. You can lock the screen or switch to another app while recording, and Shiyin keeps going; the Live Activity on the Lock Screen and in the Dynamic Island shows how long you’ve been recording.</p>' },
+        { id: 'during', h2: 'While recording', body: '<p>Switch between these in the middle of the recording screen:</p>' + ul([
+          '<strong>Live transcript</strong>: text appears as people speak, using the iPhone’s built-in recognition on the device.',
+          '<strong>My notes</strong>: every line gets the recording time automatically, and the notes are used when the meeting notes are written.',
+          '<strong>Ask</strong>: ask about what’s been said so far, and tap a source in the answer to jump back to that line (needs Cloud Processing).',
+        ]) + '<p>You can also bookmark moments and take photos of slides or a whiteboard from the recording screen; the photos are added to the meeting.</p>' },
+        { id: 'shortcuts', h2: 'Widgets and shortcuts', body: ul([
+          '<strong>Widgets</strong>: Quick Record and Action Items on the Home Screen, and a record button on the Lock Screen.',
+          '<strong>Control Center and the Action button</strong>: add Start Recording to record with one press, without opening the app.',
+          '<strong>Long-press the app icon</strong>: Start Recording and Send Feedback.',
+          '<strong>Siri and Shortcuts</strong>: say “Record with Shiyin”, or use Start Recording, Stop Recording and Bookmark in the Shortcuts app.',
+        ]) },
+        { id: 'share-in', h2: 'Share in from Voice Memos and other apps', body: ol([
+          'In Voice Memos, tap a recording, then … → Share.',
+          'Choose Shiyin (if it isn’t in the first row, swipe to More).',
+          'Shiyin opens the import screen; check the date and title, import, and transcription starts.',
+        ]) + '<p>Recordings and videos in messaging apps and mail work the same way: share them to Shiyin. The meeting date comes from when the recording was made, and a Voice Memos recording’s name becomes the title. For long recordings, Voice Memos takes a moment to prepare the file before Shiyin opens.</p>' },
+        { id: 'files', h2: 'Import from Files and Photos', body: ul([
+          '<strong>Files</strong>: tap + in the meeting list and choose a recording, a video, or an srt, vtt or txt transcript from Files.',
+          '<strong>Photos</strong>: choose a video from Photos.',
+          '<strong>.shiyin bundles</strong>: a whole meeting exported from Shiyin on a Mac, Windows PC or iPhone brings its recording, transcript, speakers and notes along.',
+        ]) },
+        { id: 'plans', h2: 'Shiyin Cloud allowances', body: table(['', 'Free', 'Standard', 'Pro'], [
+          ['Cloud transcription', '120 minutes a month', '15 hours a month', '42 hours a month'],
+          ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
+          ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
+          ['Signed-in devices', '2', '5', '10'],
+        ]) + '<p>See <a href="/en/pricing/#cloud">Pricing</a>; prices for your region are shown in the App Store.</p>' },
+        { id: 'subscribe', h2: 'Subscribe, restore and cancel', body: ul([
+          '<strong>Upgrade</strong>: Settings → Account → Upgrade Plan…, then choose Standard or Pro, monthly or yearly, and pay with your Apple Account. A first monthly subscription gets an introductory first month.',
+          '<strong>Restore Purchases</strong>: after switching phones or reinstalling, tap Restore Purchases on the same screen.',
+          '<strong>Cancel</strong>: in Settings → Apple Account → Subscriptions on your iPhone, or with Manage Subscription on the upgrade screen. You keep your plan until the end of the period, then return to Free.',
+          '<strong>Running out</strong>: when a recording is longer than your plan allows, or this period’s allowance is used up, cloud transcription and notes pause and the recording stays on your iPhone. They continue when the allowance resets or after you upgrade.',
+        ]) },
+        { id: 'icloud', h2: 'iCloud sync', body: '<p>In Settings → iCloud, turn on Sync This iPhone’s Meetings with iCloud, and your meetings (with recordings) are stored in your own iCloud. On a new phone or after reinstalling, sign in with the same Apple Account and they come back.</p>' + ul([
+          'Recordings download when you need them, as you open the meeting.',
+          'If the same meeting is changed on two devices, the latest change wins.',
+          'With sync on, iCloud Backup doesn’t back up Shiyin’s meetings separately (sync already keeps a copy).',
+          'iCloud sync stays in your Apple Account; it isn’t Cloud Processing, and we can’t access it.',
+        ]) },
+        { id: 'computers', h2: 'Working with Mac and Windows', body: '<p>Move meetings between the iPhone and Shiyin on a computer with .shiyin bundles: export the whole meeting (.shiyin) from the meeting screen on your iPhone, send it with AirDrop, mail or Files, and import it in Shiyin on the computer (on a Mac you can also drag it into the window). The recording, transcript, speaker names, notes and your own notes all come along. It works the other way round too.</p>' },
+        { id: 'privacy', h2: 'What is sent', body: '<p>Recordings, transcripts and notes on the iPhone are stored in Shiyin’s own space. With Cloud Processing on, the server you sign in to receives:</p>' + ul([
+          'Recordings, uploaded for transcription and deleted from the server afterwards.',
+          'For notes, questions and transcript correction: the transcript text, your own notes and the glossary.',
+          'Meetings you share.',
+        ]) + '<p>With Cloud Processing off, none of this is sent. The iPhone app doesn’t send anonymous usage statistics. See the <a href="/en/privacy/#iphone">Privacy Policy</a> for details.</p>' },
+        { id: 'sign-out', h2: 'Signing out', body: '<p>Use Sign Out in Settings → Account. Your meetings stay on the iPhone, and anything not yet transcribed waits until you sign in again.</p>' },
+        { id: 'delete', h2: 'Deleting your account', body: '<p>When signed in to Shiyin Cloud, Settings → Account → Delete Account… opens the account deletion page. If you subscribed on iPhone through Apple, cancel first in Settings → Apple Account → Subscriptions; otherwise Apple keeps charging you after the account is deleted. Within 60 days of deletion, signing in with the same account lets you download your data or restore the account.</p><p>Deleting the Shiyin app deletes its meetings on the iPhone; if iCloud sync is on, the copy in iCloud is managed in Settings → Apple Account → iCloud on your iPhone.</p>' },
+      ],
+    },
+  },
+
+  {
     slug: 'troubleshooting',
     updated: '2026-11-30',
     zh: {
@@ -1023,6 +1171,19 @@ export const TOPICS = [
     ],
   },
   {
+    id: 'iphone', icon: 'phone',
+    zh: { name: 'iPhone 版', lead: 'iPhone 版怎麼錄、怎麼登入和打開雲端處理、額度和訂閱、iCloud 和跟電腦互通。' },
+    en: { name: 'iPhone', lead: 'Recording on iPhone, signing in and turning on Cloud Processing, allowances and subscriptions, iCloud and working with your computer.' },
+    pages: [
+      P('start', ['iphone.requirements', 'iphone.install', 'iphone.sign-in', 'iphone.cloud-processing'], { h1: '開始用', desc: '下載、允許麥克風、登入，打開雲端處理之後錄完就會轉錄、整理。' }, { h1: 'Getting started', desc: 'Download, allow the microphone, sign in, and turn on Cloud Processing so recordings are transcribed and summarized.' }),
+      P('recording', ['iphone.record', 'iphone.during', 'iphone.shortcuts'], { h1: '錄音', desc: '鎖定螢幕也照錄、錄音中的即時逐字稿和提問，小工具、控制中心和 Siri。' }, { h1: 'Recording', desc: 'Keep recording with the screen locked, the live transcript and Ask, plus widgets, Control Center and Siri.' }),
+      P('import', ['iphone.share-in', 'iphone.files'], { h1: '分享進來、匯入', desc: '把語音備忘錄、LINE、郵件的錄音分享給拾音，或從檔案、照片匯入。' }, { h1: 'Share in and import', desc: 'Share recordings from Voice Memos and other apps, or import from Files and Photos.' }),
+      P('plans', ['iphone.plans', 'iphone.subscribe'], { h1: '額度和方案', desc: '拾音雲端每個方案的額度、在 app 裡訂閱、回復購買和取消。' }, { h1: 'Allowances and plans', desc: 'Shiyin Cloud allowances, subscribing in the app, restoring and canceling.' }),
+      P('sync', ['iphone.icloud', 'iphone.computers'], { h1: 'iCloud 和電腦', desc: '用 iCloud 同步會議、換手機也在；用 .shiyin 封包跟 Mac、Windows 互通。' }, { h1: 'iCloud and your computer', desc: 'Sync meetings with iCloud so they survive a new phone, and move them to Mac or Windows with .shiyin bundles.' }),
+      P('account', ['iphone.privacy', 'iphone.sign-out', 'iphone.delete'], { h1: '帳號和隱私', desc: '雲端處理打開時送出什麼、登出，和刪除帳號。' }, { h1: 'Account and privacy', desc: 'What is sent with Cloud Processing on, signing out, and deleting your account.' }),
+    ],
+  },
+  {
     id: 'reference', icon: 'book',
     zh: { name: '參考', lead: '快捷鍵、Windows 版不同的地方，和遇到狀況時的解法。' },
     en: { name: 'Reference', lead: 'Keyboard shortcuts, how the Windows version differs, and fixes for common problems.' },
@@ -1046,6 +1207,7 @@ const ICONS = {
   folder: '<path d="M2.8 5.2c0-.9.7-1.6 1.6-1.6h3.4l1.7 1.9h6.1c.9 0 1.6.7 1.6 1.6v7.5c0 .9-.7 1.6-1.6 1.6H4.4c-.9 0-1.6-.7-1.6-1.6z"/>',
   building: '<path d="M4 17V4.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7V17M12 8h3.3c.4 0 .7.3.7.7V17M2.8 17h14.4M6.5 6.5h2.5M6.5 9.5h2.5M6.5 12.5h2.5"/>',
   lock: '<rect x="4.5" y="8.8" width="11" height="8" rx="1.8"/><path d="M7 8.8V6.6a3 3 0 0 1 6 0v2.2"/>',
+  phone: '<rect x="5.5" y="2.2" width="9" height="15.6" rx="2"/><path d="M8.8 15.2h2.4"/>',
   book: '<path d="M10 5.2C8.5 4 6.4 3.5 3.5 3.6v11.6c2.9-.1 5 .4 6.5 1.6 1.5-1.2 3.6-1.7 6.5-1.6V3.6c-2.9-.1-5 .4-6.5 1.6zM10 5.2v11.6"/>',
   articles: '<path d="M3.5 4.5h9v11.3a.7.7 0 0 1-.7.7H5a1.5 1.5 0 0 1-1.5-1.5zM12.5 7.5h3v8a1.5 1.5 0 0 1-3 0M6 7.5h4M6 10.5h4M6 13.5h2.5"/>',
 };

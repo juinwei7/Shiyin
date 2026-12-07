@@ -18,8 +18,8 @@ export const content = {
     ogLocale: 'zh_TW',
     prefix: '',
     images: '/images',
-    og: 'og.png?v=6',
-    ogAlt: 'Mac 和 Windows 的會議紀錄 app',
+    og: 'og.png?v=7',
+    ogAlt: 'Mac、Windows 和 iPhone 的會議紀錄 app',
     notesLang: 'zh',
     appName: '拾音',
     meta: {
@@ -34,9 +34,10 @@ export const content = {
       category: '會議記錄、逐字稿',
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議', '錄音島：開會時在螢幕上方看得到、控制錄音', '人物：跟每個人開過的會、他負責的待辦', '資料夾：拖曳整理，設條件自動歸類', '錄音中把英文、日文、韓文的逐字稿翻成中文，浮動字幕視窗', '分享會議：透過公司的伺服器或用 email 寄出'],
     },
-    nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac' },
+    nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac', menu: '選單' },
     // 像成熟產品的官網（docs/website.md §4.12）：首屏大標題、公告列、頁首的下載、段落小標籤、數據列、功能總覽、頁尾
-    slogan: '專心開會，紀錄交給拾音。',
+    // <wbr>：Safari 在 word-break: keep-all 時不把「，」後面當成可以換行，窄的時候會把「。」單獨擠到下一行
+    slogan: '專心開會，<wbr>紀錄交給拾音。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '關閉公告' },
     head: { download: '下載' },
     eyebrow: { live: '錄音', transcribe: '轉錄', notes: '整理', organize: '資料夾', more: '更多功能', privacy: '隱私', download: '下載' },
@@ -187,7 +188,7 @@ export const content = {
         available: (href) => `有 Windows 版，Windows 11（x64 和 ARM）都能用，功能跟 Mac 版一樣，<a href="${href}">看 Windows 版</a>。沒有手機版。`,
       },
     },
-    footer: { tagline: '拾音 Shiyin，個人開源專案', windows: 'Windows 版', mac: 'Mac 版' },
+    footer: { tagline: '拾音 Shiyin，個人開發的會議紀錄 app。<br>Mac、Windows 版開源。', windows: 'Windows 版', mac: 'Mac 版' },
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows 會議記錄、逐字稿 app，免費開源、錄音不上傳',
@@ -310,8 +311,8 @@ export const content = {
     ogLocale: 'en_US',
     prefix: '/en',
     images: '/images/en',
-    og: 'og-en.png?v=6',
-    ogAlt: 'A meeting-notes app for Mac and Windows',
+    og: 'og-en.png?v=7',
+    ogAlt: 'A meeting-notes app for Mac, Windows and iPhone',
     notesLang: 'en',
     appName: 'Shiyin',
     meta: {
@@ -326,7 +327,7 @@ export const content = {
       category: 'Meeting notes, transcription',
       features: ['Live transcript while recording', 'Records the microphone and computer audio (Zoom, Google Meet, Teams) with no bot', 'Local transcription on your Mac; recordings are never uploaded', 'Transcription tuned for Mandarin mixed with English (Breeze ASR 25)', 'Speaker identification with voiceprints', 'Meeting notes from your own Claude or ChatGPT subscription or API key', 'Every note has a timestamp that plays the original audio', 'Ask your meetings questions', 'English, Chinese, Japanese, Cantonese and Korean meetings', 'The recording island: see and control the recording at the top of the screen', 'People: every meeting with someone and the action items they own', 'Folders: drag meetings in, or file them automatically with rules', 'Live translation of the transcript and a floating captions window', 'Share meetings through your company server or by email'],
     },
-    nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac' },
+    nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac', menu: 'Menu' },
     slogan: 'Focus on the meeting. Shiyin takes the notes.',
     announce: { label: (v, s) => `Shiyin ${v}: ${s}`, close: 'Dismiss' },
     head: { download: 'Download' },
@@ -463,7 +464,7 @@ export const content = {
         available: (href) => `There’s a Windows version for Windows 11 (x64 and ARM) with the same features: <a href="${href}">Shiyin for Windows</a>. There’s no phone version.`,
       },
     },
-    footer: { tagline: 'Shiyin, a personal open-source project', windows: 'Windows', mac: 'Mac' },
+    footer: { tagline: 'Shiyin, a meeting-notes app by an independent developer.<br>The Mac and Windows apps are open source.', windows: 'Windows', mac: 'Mac' },
     windowsPage: {
       title: 'Shiyin for Windows: Free Meeting Notes App, Transcribed Locally',
       description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Windows 11 PC, and get meeting notes where every item has a timestamp that plays what was said. Faster with an NVIDIA graphics card. Recordings are never uploaded. Free and open source.',
@@ -585,8 +586,8 @@ export const content = {
     ogLocale: 'ja_JP',
     prefix: '/ja',
     images: '/images/en',
-    og: 'og-ja.png?v=6',
-    ogAlt: 'Mac と Windows の議事録アプリ',
+    og: 'og-ja.png?v=7',
+    ogAlt: 'Mac・Windows・iPhone の議事録アプリ',
     notesLang: 'en',
     appName: '拾音',
     meta: {
@@ -601,8 +602,8 @@ export const content = {
       category: '會議記錄、逐字稿',
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議'],
     },
-    nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac' },
-    slogan: '会議に集中。議事録は拾音に。',
+    nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac', menu: 'メニュー' },
+    slogan: '会議に集中。<wbr>議事録は拾音に。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '閉じる' },
     head: { download: 'ダウンロード' },
     eyebrow: { live: '録音', transcribe: '文字起こし', notes: '議事録', organize: 'フォルダ', more: 'その他の機能', privacy: 'プライバシー', download: 'ダウンロード' },
@@ -738,7 +739,7 @@ export const content = {
         available: (href) => `Windows 版があります。Windows 11（x64 と ARM）で、Mac 版と同じ機能を使えます（<a href="${href}">Windows 版</a>）。スマートフォン版はありません。`,
       },
     },
-    footer: { tagline: '拾音 Shiyin、個人のオープンソースプロジェクト', windows: 'Windows 版', mac: 'Mac 版' },
+    footer: { tagline: '拾音 Shiyin、個人開発の議事録アプリ。<br>Mac 版・Windows 版はオープンソースです。', windows: 'Windows 版', mac: 'Mac 版' },
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows の議事録・文字起こしアプリ（無料、ローカル処理）',
       description: 'Windows 11 で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音はアップロードされません。NVIDIA のグラフィックスカードがあると文字起こしが速くなります。無料、オープンソース。',

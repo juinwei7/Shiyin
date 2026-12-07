@@ -7,7 +7,8 @@ import { useCasesSection } from './usecases.mjs';
 import { content, LANGS, GITHUB, CONTACT } from './content.mjs';
 import { demoSection } from './demo-markup.mjs';
 import { sceneHtml } from './scenes.mjs';
-import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, AUTHOR_SITE } from './seo.mjs';
+import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, iphoneSchema, AUTHOR_SITE } from './seo.mjs';
+import { iphone, APP_STORE_ID, APP_STORE_URL } from './iphone.mjs';
 import { GUIDES } from './guides.mjs';
 import { CLOUD_PAGES, cloudText, cloudBody } from './cloud.mjs';
 import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, topicIcon, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
@@ -18,6 +19,8 @@ export const ROUTES = {
   guides: (lang) => `${content[lang].prefix}/guides/`,
   // 有 Windows 版的 release 才產生（docs/website.md §16）
   windows: (lang) => `${content[lang].prefix}/windows/`,
+  // iPhone 版（docs/website.md §22）
+  iphone: (lang) => `${content[lang].prefix}/iphone/`,
   // 企業版（docs/website.md §18）
   enterprise: (lang) => `${content[lang].prefix}/enterprise/`,
   // 方案、隱私權政策、使用條款（§4.12）
@@ -29,15 +32,25 @@ export const ROUTES = {
   cookies: (lang) => `${content[lang].prefix}/cookies/`,
 };
 
-// 每一頁都一樣的東西（build.mjs 設一次）：動畫和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）
-const SITE = { motion: null, latest: null };
-export function setSite({ motion, latest }) {
+// 每一頁都一樣的東西（build.mjs 設一次）：動畫和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）、
+// 公告列要不要換成 iPhone 版上架（§22.2）
+// platform：照訪客的平台換按鈕、連結的 script（§22.2，每一頁都載入：頁首的「下載」也照訪客的平台）
+const SITE = { motion: null, latest: null, iphoneAnnounce: false, platform: null };
+export function setSite({ motion, latest, iphoneAnnounce = false, platform = null }) {
   SITE.motion = motion;
   SITE.latest = latest;
+  SITE.iphoneAnnounce = iphoneAnnounce;
+  SITE.platform = platform;
 }
 
-// 頂部公告列（§4.12）：最新 Mac 版的副標，連到版本說明的那一版；日文版的 Release 說明是英文
+// 頂部公告列（§4.12）：最新 Mac 版的副標，連到版本說明的那一版；日文版的 Release 說明是英文。
+// iPhone 版上架那陣子（§22.2）換成 iPhone 版的公告，連到 iPhone 頁
 function announceBar(lang) {
+  if (SITE.iphoneAnnounce) return `<div class="announce" data-version="iphone">
+  <a href="${ROUTES.iphone(lang)}">${escape(iphone[lang].announce)}<span aria-hidden="true"> →</span></a>
+  <button type="button" class="announce-close" aria-label="${content[lang].announce.close}" hidden>×</button>
+</div>
+`;
   const r = SITE.latest;
   const subtitle = r && (lang === 'zh' ? r.zh : r.en)?.subtitle;
   if (!subtitle) return '';
@@ -69,9 +82,32 @@ const ICON = {
   tick: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>',
   laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="9" rx="1.5"/><path d="M1.5 16h17" stroke-linecap="round"/></svg>',
   desktop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17" stroke-linecap="round"/></svg>',
+  phone: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2" width="9" height="16" rx="2"/><path d="M8.8 15.3h2.4" stroke-linecap="round"/></svg>',
   play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
   star: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
+  menu: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg>',
 };
+
+// 窄螢幕的選單（§22.2）：頁首的連結放不下時，☰ 打開一塊整寬的面板：上面三個平台、下面企業版、方案、指南、版本說明。
+// 用 <details>，沒有 JavaScript 也能開關；motion.ts 讓它點外面、按 Esc、點了連結時收起
+function mobileMenu(lang, { here, windows }) {
+  const c = content[lang];
+  const cur = (key) => (here === key ? ' aria-current="page"' : '');
+  const platform = (key, href, icon, name) => `<a href="${href}"${cur(key)}>${icon}<span>${name}</span></a>`;
+  const links = [
+    ['enterprise', ROUTES.enterprise(lang), enterprise[lang].navLabel],
+    ['pricing', ROUTES.pricing(lang), pricing[lang].navLabel],
+    guidesLangs().includes(lang) && ['guides', ROUTES.guides(lang), c.guides.nav],
+    ['changelog', ROUTES.changelog(lang), c.nav.changelog],
+  ].filter(Boolean);
+  return `<details class="menu">
+    <summary aria-label="${c.nav.menu}">${ICON.menu}</summary>
+    <nav class="menu-panel" aria-label="${c.nav.menu}">
+      <div class="menu-platforms">${platform('home', ROUTES.home(lang), ICON.laptop, 'Mac')}${windows ? platform('windows', ROUTES.windows(lang), ICON.desktop, 'Windows') : ''}${platform('iphone', ROUTES.iphone(lang), ICON.phone, 'iPhone')}</div>
+      <ul class="menu-links">${links.map(([key, url, text]) => `<li><a href="${url}"${cur(key)}>${text}</a></li>`).join('')}</ul>
+    </nav>
+  </details>`;
+}
 
 // 語言選單：跟 app 的語言選單一樣（地球、目前的語言、箭頭），目前的語言打勾。用 <details>，不需要 script
 function languageMenu(lang, href) {
@@ -98,6 +134,13 @@ function layout({ lang, site, css, route, paths, title, description, body, head 
   const href = (l) => (paths ? paths[l] ?? ROUTES.home(l) : ROUTES[target](l));
   const alternates = paths ? LANGS.filter((l) => paths[l]) : LANGS;
   const indexable = !noindex && Boolean(route || paths);
+  // 頁首（§4.12、§22.2）：三個平台並排、目前這一頁的那一項底下一條線；指南的各頁沒有 route，看網址
+  const here = route ?? (paths && Object.values(paths).some((p) => p.includes('/guides/')) ? 'guides' : null);
+  const navLink = (key, href, text) => `<a class="sub" href="${href}"${here === key ? ' aria-current="page"' : ''}>${text}</a>`;
+  // 頁首的「下載」：Windows、iPhone 頁到這一頁的下載區；其他頁到首頁的，用 Windows、iPhone 的訪客到那個平台的（platform.js）
+  const onPlatformPage = route === 'windows' || route === 'iphone';
+  const headDownload = `<a class="head-download" href="${onPlatformPage ? '' : ROUTES.home(lang)}#download"${onPlatformPage ? ''
+    : (windows ? altFor('windows', c.head.download, `${ROUTES.windows(lang)}#download`) : '') + altFor('iphone', c.head.download, `${ROUTES.iphone(lang)}#download`)}>${c.head.download}</a>`;
   const seo = indexable
     ? `<link rel="canonical" href="${site}${href(lang)}">
 ${alternates.map((l) => `<link rel="alternate" hreflang="${content[l].lang}" href="${site}${href(l)}">`).join('\n')}
@@ -136,25 +179,27 @@ ${announceBar(lang)}<header class="site-head">
 <div class="top">
   <a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="26" height="26">${c.appName}</a>
   <nav aria-label="${c.nav.label}">
-    <a class="sub" href="${ROUTES.home(lang)}#how">${c.nav.features}</a>
-${guidesLangs().includes(lang) ? `    <a class="sub" href="${ROUTES.guides(lang)}">${c.guides.nav}</a>\n` : ''}    <a class="sub" href="${ROUTES.enterprise(lang)}">${enterprise[lang].navLabel}</a>
-    <a class="sub" href="${ROUTES.pricing(lang)}">${pricing[lang].navLabel}</a>
-    <a class="sub" href="${ROUTES.changelog(lang)}">${c.nav.changelog}</a>
-  </nav>
+    ${navLink('home', ROUTES.home(lang), 'Mac')}
+${windows ? `    ${navLink('windows', ROUTES.windows(lang), 'Windows')}\n` : ''}    ${navLink('iphone', ROUTES.iphone(lang), 'iPhone')}
+    <span class="nav-sep" aria-hidden="true"></span>
+    ${navLink('enterprise', ROUTES.enterprise(lang), enterprise[lang].navLabel)}
+    ${navLink('pricing', ROUTES.pricing(lang), pricing[lang].navLabel)}
+${guidesLangs().includes(lang) ? `    ${navLink('guides', ROUTES.guides(lang), c.guides.nav)}\n` : ''}  </nav>
   ${languageMenu(lang, href)}
-  <a class="head-download" href="${route === 'windows' ? '' : ROUTES.home(lang)}#download">${c.head.download}</a>
+  ${headDownload}
+  ${mobileMenu(lang, { here, windows })}
 </div>
 </header>
 <main>
 ${body}
 </main>
 ${footer(lang, { windows, href, others })}
-${scripts}${(motion ?? SITE.motion) ? `<script src="${motion ?? SITE.motion}"></script>\n` : ''}</body>
+${scripts}${SITE.platform ? `<script src="${SITE.platform}"></script>\n` : ''}${(motion ?? SITE.motion) ? `<script src="${motion ?? SITE.motion}"></script>\n` : ''}</body>
 </html>
 `;
 }
 
-// 頁尾（§4.12）：產品、資源、關於、語言四欄，最下面版權和個人開源專案的說明
+// 頁尾（§4.12）：產品、資源、關於、語言四欄，最下面版權；品牌那一欄一句說明（「開源」只寫在 Mac、Windows 旁邊，§22）
 function footer(lang, { windows, href, others }) {
   const c = content[lang], f = c.footerCols;
   const col = (title, links) => `<div><h2>${title}</h2><ul>${links.filter(Boolean).map((l) => `<li>${l}</li>`).join('')}</ul></div>`;
@@ -162,7 +207,7 @@ function footer(lang, { windows, href, others }) {
   return `<footer>
 <div class="foot">
   <div class="foot-brand"><a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="22" height="22">${c.appName}</a><p>${c.footer.tagline}</p></div>
-  ${col(f.product, [a(`${ROUTES.home(lang)}#how`, c.nav.features), a(`${ROUTES.home(lang)}#download`, f.download), windows && a(ROUTES.windows(lang), f.windows), a(ROUTES.enterprise(lang), enterprise[lang].navLabel), a(ROUTES.pricing(lang), pricing[lang].navLabel), a(ROUTES.changelog(lang), c.nav.changelog)])}
+  ${col(f.product, [a(`${ROUTES.home(lang)}#how`, c.nav.features), a(`${ROUTES.home(lang)}#download`, f.download), windows && a(ROUTES.windows(lang), f.windows), a(ROUTES.iphone(lang), iphone[lang].navLabel), a(ROUTES.enterprise(lang), enterprise[lang].navLabel), a(ROUTES.pricing(lang), pricing[lang].navLabel), a(ROUTES.changelog(lang), c.nav.changelog)])}
   ${col(f.resources, [guidesLangs().includes(lang) && a(ROUTES.guides(lang), c.guides.nav), guidesLangs().includes(lang) && a(`${ROUTES.guides(lang)}#articles`, f.articles), a(GITHUB, 'GitHub'), a('/discord', 'Discord'), a(`${GITHUB}/issues`, f.issues)])}
   ${col(f.about, [a(ROUTES.privacy(lang), legal[lang].nav.privacy), a(ROUTES.terms(lang), legal[lang].nav.terms), a(ROUTES.refund(lang), legal[lang].nav.refund), a(ROUTES.cookies(lang), legal[lang].nav.cookies), a(`${GITHUB}/blob/main/LICENSE`, f.license), a(`mailto:${CONTACT}`, f.contact), a(AUTHOR_SITE, 'Wei Builds')])}
   ${col(f.language, [`<span aria-current="true">${c.label}</span>`, ...others.map((l) => a(href(l), content[l].label, ` lang="${content[l].lang}" hreflang="${content[l].lang}"`))])}
@@ -240,8 +285,12 @@ function starButton(lang, stats) {
   return `<a class="star" href="${GITHUB}">${ICON.star}${content[lang].intro.star}${count}</a>`;
 }
 
-// 下載區的兩張平台卡片（docs/website.md §4.11）：Mac、Windows 各一顆下載按鈕，這一頁的平台放前面
-function platformCards(lang, { mac, win, first }) {
+// App Store 的徽章（§22.1）：Apple 官方的黑色徽章，不改圖；一個版面只放一個
+const appStoreBadge = (lang) => `<a class="app-store" href="${content[lang].prefix}/download/iphone"><img src="/images/${iphone[lang].badge.file}" width="${iphone[lang].badge.width}" height="50" alt="${escape(iphone[lang].badgeAlt)}"></a>`;
+
+// 下載區的平台卡片（docs/website.md §4.11、§22.2）：Mac、Windows、iPhone 各一顆下載按鈕，這一頁的平台放前面。
+// iPhone 卡：iPhone 頁第一屏已經有徽章，這裡用文字按鈕；其他頁用徽章
+function platformCards(lang, { mac, win, ios, first }) {
   const c = content[lang];
   const d = c.windowsPage.download_;
   const macCard = `<div class="platform">
@@ -254,17 +303,48 @@ function platformCards(lang, { mac, win, first }) {
   <div class="platform-head">${ICON.desktop}<h3>${c.download.windows.h3}</h3><span>${win.version}</span></div>
   <p>${d.rows[0][1]}</p>
   <p class="get"><a class="download" href="${escape(win.x64.url)}" title="${escape(win.x64.name)}">${c.download.windows.button}</a></p>
-  <p class="platform-links"><a href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first === 'mac' ? `<a href="${ROUTES.windows(lang)}#download">${c.download.windows.more}</a>` : `<a href="${escape(win.url)}">${d.notes}</a>`}</p>
+  <p class="platform-links"><a href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first !== 'windows' ? `<a href="${ROUTES.windows(lang)}#download">${c.download.windows.more}</a>` : `<a href="${escape(win.url)}">${d.notes}</a>`}</p>
 </div>` : '';
+  const ip = iphone[lang].download;
+  const iosCard = ios ? `<div class="platform">
+  <div class="platform-head">${ICON.phone}<h3>${ip.h3}</h3><span>${escape(ios.version)}</span></div>
+  <p>${ip.card}</p>
+  <p class="get">${first === 'iphone' ? `<a class="download" href="${content[lang].prefix}/download/iphone">${ip.button}</a>` : appStoreBadge(lang)}</p>
+  <p class="platform-links">${first === 'iphone' ? `<a href="${APP_STORE_URL}">${ip.notes}</a>` : `<a href="${ROUTES.iphone(lang)}">${ip.more}</a>`}</p>
+</div>` : '';
+  const order = { mac: [macCard, winCard, iosCard], windows: [winCard, macCard, iosCard], iphone: [iosCard, macCard, winCard] }[first];
   return `<div class="platforms">
-${first === 'mac' ? macCard + '\n' + winCard : winCard + '\n' + macCard}
+${order.filter(Boolean).join('\n')}
 </div>`;
 }
 
+// 首屏「也有…」那一行（§16.2、§22.2）：每個平台的訪客一個 <span>，platform.js 照 data-on、data-off 顯示；
+// 判斷不出平台、沒有 JavaScript 時是這一頁（page）的那一個。iPhone 的訪客在電腦的頁面上看到 iPhone 版的介紹
+function alsoLine(lang, { page, win }) {
+  const ip = iphone[lang];
+  const link = (route, text) => `<a href="${ROUTES[route](lang)}">${text}</a>`;
+  const variants = {
+    mac: win ? ip.also(link('windows', 'Windows'), link('iphone', 'iPhone')) : ip.alsoOne(link('iphone', 'iPhone')),
+    ...(win ? { windows: ip.also(link('home', 'Mac'), link('iphone', 'iPhone')) } : {}),
+    iphone: link('iphone', ip.download.more),
+  };
+  const others = Object.keys(variants).filter((k) => k !== page);
+  return `<span class="also">・${Object.entries(variants).map(([k, html]) => k === page
+    ? `<span data-off="${others.join(' ')}">${html}</span>`
+    : `<span data-on="${k}" hidden>${html}</span>`).join('')}</span>`;
+}
+
+// 首屏的按鈕、小字照訪客的平台換的字（platform.js，§22.2）
+const altFor = (platform, text, href) => ` data-alt-${platform}="${escape(text)}"${href ? ` data-alt-${platform}-href="${href}"` : ''}`;
+
+// Safari 的智慧型 App 橫幅（§22.1）：用 iPhone 打開首頁、iPhone 頁時上面出現「打開／取得」
+const smartBanner = `<meta name="apple-itunes-app" content="app-id=${APP_STORE_ID}">\n`;
+
 // 常見問題：「有 Windows 版嗎」的答案看有沒有 Windows 版（§16.2）
+// 有 Windows 版時一起寫 iPhone 版（§22.2）
 export function faqItems(lang, win) {
   const f = content[lang].faq;
-  return [...f.items, [f.windows.q, win ? f.windows.available(ROUTES.windows(lang)) : f.windows.dev]];
+  return [...f.items, [f.windows.q, win ? iphone[lang].platformsFaq(ROUTES.windows(lang), ROUTES.iphone(lang)) : f.windows.dev]];
 }
 
 // SmartScreen 的示意圖（§16.3）：兩格，左邊標出「其他資訊」，右邊標出「仍要執行」。純 CSS，不用截圖（三種語言都能用）
@@ -373,7 +453,7 @@ function guidesSection(lang) {
 }
 
 // demo：示範的樣式和 script 網址（build.mjs 讀進來）；platform：用 Windows 的訪客提示（§16.2）的 script 網址
-export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, windows, demo, platform, stats, videos, motion }) {
+export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, windows, ios, demo, platform, stats, videos, motion }) {
   const c = content[lang];
   const latest = releases[0];
   const notesHref = `${ROUTES.changelog(lang)}#${latest.tag}`;
@@ -382,11 +462,9 @@ export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, wi
   ${releaseNotes(lang, r).items}
 </div>`);
 
-  // 有 Windows 版時（§16.2）：第一屏多一個連結；用 Windows 的訪客多一行提示（/platform.js 打開，預設藏起來）
-  // 用 Windows 的訪客（platform.js）：按鈕、小字、「也有…」換成 Windows 的（§4.12）
-  const w = c.windowsPage;
-  const alt = (text, href) => windows ? ` data-alt-when="windows" data-alt-text="${escape(text)}"${href ? ` data-alt-href="${href}"` : ''}` : '';
-  const alsoWindows = windows ? `<span class="also">・<a href="${ROUTES.windows(lang)}"${alt(w.alsoMac, '#download')}>${c.intro.alsoWindows}</a></span>` : '';
+  // 用 Windows、iPhone 的訪客（platform.js）：按鈕、小字、「也有…」換成那個平台的（§4.12、§22.2）
+  const w = c.windowsPage, ip = iphone[lang];
+  const altWin = (text, href) => windows ? altFor('windows', text, href) : '';
   const faq = faqItems(lang, windows);
   const body = `<div class="hero">
 <section class="intro">
@@ -395,10 +473,10 @@ export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, wi
   <p class="slogan">${c.slogan}</p>
   <p>${c.intro.lead}</p>
   <div class="actions">
-    <a class="download" href="#download"${windows ? alt(w.download(windows.version), `${ROUTES.windows(lang)}#download`) : ''}>${c.intro.download(latest.version)}</a>
+    <a class="download" href="#download"${altWin(w.download(windows?.version), `${ROUTES.windows(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${c.intro.download(latest.version)}</a>
     ${starButton(lang, stats)}
   </div>
-  <small><span${alt(w.small)}>${c.intro.small}</span>${alsoWindows}</small>
+  <small><span${altWin(w.small)}${altFor('iphone', ip.small)}>${c.intro.small}</span>${alsoLine(lang, { page: 'mac', win: windows })}</small>
   <a class="watch" href="#video">${ICON.play}${c.video.link}</a>
 </section>
 
@@ -426,7 +504,8 @@ ${split({ id: 'privacy', figure: false,
 <h2>${c.privacy.h2}</h2>
 <p class="lead">${c.privacy.lead}</p>
 ${moreLink(lang, c.privacy)}
-<p class="note">${c.privacy.enterpriseContact}</p>`,
+<p class="note">${c.privacy.enterpriseContact}</p>
+<p class="note">${ip.homeNote(`${ROUTES.iphone(lang)}#privacy`)}</p>`,
   media: `<div class="privacy-cards">
   <div class="privacy-card local">${ICON.lock}<h3>${c.privacy.local.h3}</h3>${list(c.privacy.local.items)}</div>
   <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
@@ -435,7 +514,7 @@ ${moreLink(lang, c.privacy)}
 <section class="dl band" id="download" data-reveal>
 <p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
-${platformCards(lang, { mac: latest, win: windows, first: 'mac' })}
+${platformCards(lang, { mac: latest, win: windows, ios, first: 'mac' })}
 </section>
 
 ${split({ figure: false, band: true,
@@ -472,8 +551,8 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
   return layout({
     lang, site, css: css + demo.css + scenesCss + usecasesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
     // 沒有 JavaScript 時藏起示範，改顯示 <noscript> 裡的截圖
-    head: '<noscript><style>.demo { display: none; }</style></noscript>\n' + homeSchema({ lang, site, latest, faq }),
-    scripts: `<script src="${demo.script}"></script>\n` + (windows ? `<script src="${platform}"></script>\n` : ''),
+    head: '<noscript><style>.demo { display: none; }</style></noscript>\n' + smartBanner + homeSchema({ lang, site, latest, faq }),
+    scripts: `<script src="${demo.script}"></script>\n`,
   });
 }
 
@@ -509,12 +588,12 @@ export function enterprisePage({ lang, site, css, windows, motion }) {
 }
 
 // Windows 版的頁面（docs/website.md §16.1）：有 Windows 版的 release 才產生
-export function windowsPage({ lang, site, css, scenesCss, releases, windows: win, stats, motion, platform }) {
+export function windowsPage({ lang, site, css, scenesCss, releases, windows: win, ios, stats, motion, platform }) {
   const c = content[lang];
   const w = c.windowsPage;
   const d = w.download_;
+  const ip = iphone[lang];
   const notes = releaseNotes(lang, win);
-  const alt = (text, href) => ` data-alt-when="mac" data-alt-text="${escape(text)}"${href ? ` data-alt-href="${href}"` : ''}`;
   const body = `<div class="hero">
 <section class="intro">
   <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
@@ -522,10 +601,10 @@ export function windowsPage({ lang, site, css, scenesCss, releases, windows: win
   <p class="slogan">${c.slogan}</p>
   <p>${w.lead}</p>
   <div class="actions">
-    <a class="download" href="#download"${alt(c.download.mac.button, `${ROUTES.home(lang)}#download`)}>${w.download(win.version)}</a>
+    <a class="download" href="#download"${altFor('mac', c.download.mac.button, `${ROUTES.home(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${w.download(win.version)}</a>
     ${starButton(lang, stats)}
   </div>
-  <small><span${alt(c.intro.small)}>${w.small}</span><span class="also">・<a href="${ROUTES.home(lang)}"${alt(c.intro.alsoWindows, '#download')}>${w.alsoMac}</a></span></small>
+  <small><span${altFor('mac', c.intro.small)}${altFor('iphone', ip.small)}>${w.small}</span>${alsoLine(lang, { page: 'windows', win })}</small>
 </section>
 
 <figure class="wide">
@@ -559,7 +638,7 @@ ${moreLink(lang, w.privacy)}
 <section class="dl band" id="download" data-reveal>
 <p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
-${platformCards(lang, { mac: releases[0], win, first: 'windows' })}
+${platformCards(lang, { mac: releases[0], win, ios, first: 'windows' })}
 </section>
 
 ${split({ figure: false, band: true,
@@ -602,8 +681,119 @@ ${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 </div>`;
   return layout({
     lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
-    scripts: platform ? `<script src="${platform}"></script>\n` : '',
     head: windowsSchema({ lang, site, win }),
+  });
+}
+
+// iPhone 版的截圖（§22.1）：App Store 那一份模擬器截圖，660×1434，只有 AVIF 一種大小；不畫 iPhone 的外框（Apple 的行銷規定）
+function phoneShot(lang, name, { first = false } = {}) {
+  const dir = `${content[lang].images}/iphone`;
+  return `<picture><source type="image/avif" srcset="${dir}/${name}.avif"><img class="phone-shot" src="${dir}/${name}.png" width="660" height="1434" alt="${escape(iphone[lang].shots[name])}" ${first ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}></picture>`;
+}
+
+// iPhone 頁「還有這些」的單色小圖示
+const IPHONE_ICON = Object.fromEntries(Object.entries({
+  import: '<path d="M10 3v9.5M6.5 9L10 12.5 13.5 9"/><path d="M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11"/>',
+  folders: '<path d="M2.8 5.2c0-.9.7-1.6 1.6-1.6h3.4l1.7 1.9h6.1c.9 0 1.6.7 1.6 1.6v7.5c0 .9-.7 1.6-1.6 1.6H4.4c-.9 0-1.6-.7-1.6-1.6z"/>',
+  icloud: '<path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.9-.6A3.6 3.6 0 0 0 6 15.5z"/>',
+  widgets: '<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="14" height="6" rx="1.5"/>',
+  company: '<path d="M4 17V4.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7V17M12 8h3.3c.4 0 .7.3.7.7V17M2.8 17h14.4M6.5 6.5h2.5M6.5 9.5h2.5M6.5 12.5h2.5"/>',
+  templates: '<path d="M5.5 2.8h6.2l3.3 3.3v10.6a.6.6 0 0 1-.6.6H5.5a.6.6 0 0 1-.6-.6V3.4a.6.6 0 0 1 .6-.6zM11.5 2.8v3.5H15M7.5 10h5M7.5 13h5"/>',
+}).map(([k, d]) => [k, `<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`]));
+
+// iPhone 版的功能段落：標題、一句話、三個重點（沒有各自的指南頁，只有錄音那段連到 iPhone 的使用說明）
+const phoneFeature = (sec, eyebrow, more = '') => `<p class="eyebrow">${eyebrow}</p>
+<h2>${sec.h2}</h2>
+<p class="lead">${sec.short}</p>
+<ul class="points">${sec.points.map((x) => `<li>${ICON.tick}${x}</li>`).join('')}</ul>${more}`;
+
+// iPhone 版的頁面（docs/website.md §22.1）：ios 是 App Store 讀來的版本資料（§22.6）。沒有「最近更新」：App Store 的更新說明會寫到打賞，官網不放（§13）
+export function iphonePage({ lang, site, css, releases, windows: win, ios, motion }) {
+  const c = content[lang];
+  const t = iphone[lang];
+  const d = t.download;
+  const link = (route, text) => `<a href="${ROUTES[route](lang)}">${text}</a>`;
+  const also = win ? t.also(link('home', 'Mac'), link('windows', 'Windows')) : t.alsoOne(link('home', 'Mac'));
+  const guide = `<p class="more-link"><a href="${docPath(lang, 'iphone')}"${lang === 'ja' ? ' hreflang="en"' : ''}>${t.guide} →</a></p>`;
+  const body = `<div class="hero">
+<section class="intro">
+  <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
+  <h1>${t.h1}</h1>
+  <p class="slogan">${c.slogan}</p>
+  <p>${t.lead}</p>
+  <div class="actions">
+    ${appStoreBadge(lang)}
+  </div>
+  <small><span>${t.small}</span><span class="also">・${also}</span></small>
+</section>
+
+<figure class="wide phone-hero">
+<div class="phones">${phoneShot(lang, 'notes', { first: true })}${phoneShot(lang, 'ask', { first: true })}</div>
+</figure>
+</div>
+
+${split({ id: 'how', text: phoneFeature(t.record, c.eyebrow.live, guide), media: phoneShot(lang, 'list') })}
+
+${split({ reverse: true, band: true, text: phoneFeature(t.transcribe, c.eyebrow.transcribe), media: phoneShot(lang, 'transcript') })}
+
+${split({ text: phoneFeature(t.notes, c.eyebrow.notes), media: phoneShot(lang, 'mindmap') })}
+
+<section class="more-grid" data-reveal>
+<p class="eyebrow">${c.eyebrow.more}</p>
+<h2>${t.more.h2}</h2>
+<div class="more-cards">
+${t.more.items.map(([id, name, text]) => `<div class="more-card more-static">${IPHONE_ICON[id]}<h3>${name}</h3><p>${text}</p></div>`).join('\n')}
+</div>
+</section>
+
+${split({ id: 'privacy', figure: false, band: true,
+  text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
+<h2>${t.privacy.h2}</h2>
+<p class="lead">${t.privacy.lead}</p>
+<p class="more-link"><a href="${ROUTES.privacy(lang)}#iphone">${t.privacy.more} →</a></p>
+<p class="note">${t.privacy.note}</p>`,
+  media: `<div class="privacy-cards">
+  <div class="privacy-card local">${ICON.lock}<h3>${t.privacy.local.h3}</h3>${list(t.privacy.local.items)}</div>
+  <div class="privacy-card sent">${ICON.send}<h3>${t.privacy.sent.h3}</h3>${list(t.privacy.sent.items)}</div>
+</div>` })}
+
+<section class="phone-plans" data-reveal>
+<p class="eyebrow">${t.plans.eyebrow}</p>
+<h2>${t.plans.h2}</h2>
+<p class="lead">${t.plans.lead}</p>
+<div class="phone-plan-cards">
+${t.plans.cards.map(([name, price, quota]) => `  <div class="phone-plan"><h3>${name}</h3><p class="phone-plan-price">${price}</p><p>${quota}</p></div>`).join('\n')}
+</div>
+${t.plans.note ? `<p class="note">${t.plans.note}</p>\n` : ''}<p class="more-link"><a href="${ROUTES.pricing(lang)}#cloud">${t.plans.more} →</a></p>
+</section>
+
+<section class="dl band" id="download" data-reveal>
+<p class="eyebrow">${c.eyebrow.download}</p>
+<h2>${c.download.h2}</h2>
+${platformCards(lang, { mac: releases[0], win, ios, first: 'iphone' })}
+</section>
+
+${split({ figure: false, band: true,
+  text: `<h3 class="dl-h3">${d.h3}</h3>
+<dl class="req">
+  <div><dt>${c.download.version}</dt><dd>${escape(ios.version)}<a href="${APP_STORE_URL}">${d.notes}</a></dd></div>
+${d.rows(Math.round(ios.bytes / 1e6)).map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
+</dl>`,
+  media: `<p class="first">${d.firstOpen}</p>
+<ol class="steps">
+${d.steps.map((step) => `  <li>${step}</li>`).join('\n')}
+</ol>
+${guide}
+<div class="qr"><img src="/images/iphone-qr.svg" width="164" height="164" alt="${escape(d.qrAlt)}" loading="lazy"><p>${d.qr}</p></div>
+<p class="note">${d.note}</p>` })}
+
+<section class="col part faq" data-reveal>
+<h2>${c.faq.h2}</h2>
+${t.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
+</section>`;
+  return layout({
+    lang, site, css, route: 'iphone', title: t.title, description: t.description, body, windows: win, motion,
+    head: smartBanner + iphoneSchema({ lang, site, ios }),
   });
 }
 

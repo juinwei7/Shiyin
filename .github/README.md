@@ -152,6 +152,10 @@ pwsh scripts/windows/pack.ps1 -Version 4.0.0 -Arch x64 -Whisper build\whisper-x6
 
 The code that doesn’t touch the UI (database, prompts, summarizers, transcription pipeline) can be tested on a Mac too: `cd windows && dotnet test --project tests/Shiyin.Tests`.
 
+## iPhone
+
+Shiyin for iPhone is on the [App Store](https://apps.apple.com/app/id6841512998) (iOS 26 or later, free download); see the [website](https://shiyin.weibuilds.com/en/iphone/). Recording and the live transcript run on the iPhone; final transcription, speaker identification and notes are handled by Shiyin Cloud or your company’s Shiyin server (nothing is sent until you turn on Cloud Processing, and recordings are deleted once transcribed). Meetings move between iPhone, Mac and Windows as .shiyin bundles.
+
 ## Enterprise server
 
 A company can run a Shiyin enterprise server on its own machines (a separate project, not in this repo; the API between the app and the server is described in [`docs/design.md`](../docs/design.md) §36). Once employees sign in:
@@ -315,7 +319,7 @@ Interface strings are written in Traditional Chinese in the code and looked up i
 - Summarizing with Claude usually takes 30–70 seconds, occasionally a few minutes.
 - English meetings: on a public English meeting excerpt (AMI, 4 speakers), the word error rate is about 36% with Breeze, 34% with Qwen3-ASR and 37% with the macOS transcriber (about 33%, 31% and 34% without filler words), mostly words missed while people talk over each other.
 - Japanese meetings: on a public expert hearing in the Japanese Diet (6 speakers), the character error rate with Whisper large-v3-turbo is about 8–9%. The reference is the official Diet record, which drops filler words, so the real error rate is lower.
-- Not yet: languages other than English, Chinese and Japanese, a Japanese interface, calendar integration, an iPhone version.
+- Not yet: languages other than English, Chinese and Japanese, a Japanese interface, calendar integration.
 
 ## Development notes
 

@@ -36,7 +36,8 @@ const I = {
   cursor: '<svg class="cursor" data-k="cursor" viewBox="0 0 20 26" width="20" height="26"><path d="M2 1.5v19.3l4.6-4.4 3 7 3.3-1.4-3-6.8h6.4z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>',
 };
 const pop = (icon, label, chevron = true) => `<span class="pop">${icon}${esc(label)}${chevron ? I.chevron.replace('<svg', '<svg class="pc"') : ''}</span>`;
-const ts = (time, key = '') => `<a class="ts"${key ? ` data-k="${key}"` : ''}>${time}</a>`;
+// 時間點用 <span>：示範整塊是 aria-hidden（鍵盤用下面的控制列），沒有 href 的 <a> 會被搜尋引擎當成壞連結
+const ts = (time, key = '') => `<span class="ts"${key ? ` data-k="${key}"` : ''}>${time}</span>`;
 
 // 播放列的波形：一段一段的說話（秒數，lo 是比較小聲的地方），段落之間有空白
 const BLOCKS = [[3, ''], [0.5, 'gap'], [4.5, ''], [1, 'lo'], [3.5, ''], [0.5, 'gap'], [5, ''], [2, 'lo'], [3.5, ''], [0.5, 'gap'], [4, ''], [1, 'lo'], [4.5, ''], [0.5, 'gap'],

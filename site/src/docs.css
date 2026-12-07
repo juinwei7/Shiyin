@@ -27,10 +27,11 @@
 /* 主題：<details> 收合，標題是總覽的連結，右邊小箭頭 */
 .docs-topics { margin-top: 14px; }
 .docs-topic + .docs-topic { margin-top: 2px; }
-.docs-topic summary { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.docs-topic summary { display: flex; align-items: center; gap: 9px; padding: 4px 8px; border-radius: 8px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
 .docs-topic summary::-webkit-details-marker { display: none; }
 .docs-topic summary:hover { background: var(--hover); }
-.docs-topic summary > a, .docs-topic summary > span { flex: 1; min-width: 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.45; }
+/* 連結上下各多 2px（summary 少 2px，外觀一樣高）：點擊範圍至少 24px */
+.docs-topic summary > a, .docs-topic summary > span { flex: 1; min-width: 0; padding: 2px 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.45; }
 .docs-topic summary > a:hover { text-decoration: none; }
 .docs-topic summary > a[aria-current="page"] { color: var(--accent); }
 .docs-chev { flex: none; width: 7px; height: 7px; margin-right: 4px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease; }
@@ -75,6 +76,12 @@
 .docs-pager a:hover { background: var(--hover); text-decoration: none; }
 .docs-pager a span { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
 .docs-pager .next { grid-column: 2; text-align: right; }
+/* 手機上上下排：標題長的也放得下；只有上一頁或下一頁時不留空的那一格 */
+@media (max-width: 640px) {
+  .docs-pager { grid-template-columns: 1fr; }
+  .docs-pager .next { grid-column: 1; }
+  .docs-pager > span:empty { display: none; }
+}
 
 /* 主題的總覽：標題前面主題的圖示，小頁的卡片 */
 .docs-title { display: flex; align-items: center; gap: 12px; }

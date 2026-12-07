@@ -4,13 +4,15 @@
 // 公司的伺服器 design §36、§99；網站 site/public/_headers（沒有 cookie、沒有第三方 script）。
 // 拾音雲端（付費服務，雲端的 design §10、§12、§13）：錄音、結果最多留 2 天，整理的內容不存，IP 留 90 天，log 14 天，刪帳號 60 天內可以下載資料或復原（2026-12-02 從 30 天改）；
 // 退款政策（2026-12-01 使用者選的：第一次付款 7 天內全額退款）。
+// iPhone 版（docs/website.md §22.4）：正式轉錄、整理在伺服器、雲端處理預設關、推播代碼、iCloud、App Store 的訂閱和其他 App 內購買（Apple 收款、退款），iPhone 版不送匿名統計。
+// 官網不寫打賞、贊助、捐款、感謝名單（docs/website.md §13：Paddle 會把有捐款的網站退件），iPhone 的打賞寫成一般的 App 內購買。
 // 段落的 body 是 HTML；{{contact}} 換成信箱的 mailto 連結，{{pricing}}、{{refund}}、{{privacy}}、{{terms}} 換成那個語言的網址。使用條款是草稿，法律用語由使用者確認。
 
 // 內容改了就改這個日期（頁面的「最後更新」、sitemap）
 // 雲端紀錄的那一段要伺服器開放才放（docs/website.md §21；2026-12-01 使用者看過中文）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
-export const legalUpdated = '2026-12-02';
+export const legalUpdated = '2026-12-07';
 
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');
@@ -21,23 +23,35 @@ export const legal = {
     ui: { updated: '最後更新：', toc: '這一頁的內容' },
     privacy: {
       title: '隱私權政策｜拾音 Shiyin',
-      description: '拾音怎麼處理你的資料：錄音、逐字稿、會議紀錄都留在你的電腦，整理時只有你選的整理工具會收到內容；匿名使用統計不含會議內容，可以關掉。',
+      description: '拾音怎麼處理你的資料：電腦版的錄音、逐字稿、會議紀錄都留在你的電腦，整理時只有你選的整理工具會收到內容；iPhone 版打開雲端處理後，錄音才送到你登入的伺服器轉錄，轉完就刪；匿名使用統計不含會議內容，可以關掉。',
       h1: '隱私權政策',
-      lead: '拾音是個人開發的開源 app。這一頁說明 app 和這個網站會處理哪些資料、送到哪裡，以及你可以怎麼控制。',
+      lead: '拾音是個人開發的會議紀錄 app，有 Mac、Windows 和 iPhone 版。這一頁說明 app 和這個網站會處理哪些資料、送到哪裡，以及你可以怎麼控制。',
       sections: [
         { id: 'summary', h2: '簡單說', body: ul([
-          '錄音、逐字稿、會議紀錄、聲紋都存在你的電腦上，我們拿不到。',
-          '轉錄、說話者辨識、即時逐字稿都在你的電腦上做，錄音不會上傳。',
+          '電腦版（Mac、Windows）的錄音、逐字稿、會議紀錄、聲紋都存在你的電腦上，我們拿不到。',
+          '電腦版的轉錄、說話者辨識、即時逐字稿都在你的電腦上做，錄音不會上傳。',
+          'iPhone 版的錄音、逐字稿、會議紀錄存在你的 iPhone；正式轉錄和整理在伺服器做，只有你登入、打開「雲端處理」後，錄音和逐字稿才會送到你登入的伺服器（拾音雲端或公司的伺服器），錄音轉完就刪。',
           '你選了整理工具（例如 Claude、ChatGPT）時，整理和提問需要的內容會直接從你的電腦送到那一家；選「不整理」就什麼都不送。',
-          'app 每天送一份匿名的使用統計，不含任何會議內容，可以關掉。',
+          '電腦版的 app 每天送一份匿名的使用統計，不含任何會議內容，可以關掉；iPhone 版不送。',
           '沒有廣告，不賣、不出租任何資料。',
-          '用拾音雲端時，雲端轉錄的錄音、雲端整理的內容會送到我們在臺灣的伺服器處理，處理完就刪；付款由 Paddle 處理，我們看不到卡號。',
+          '用拾音雲端時，雲端轉錄的錄音、雲端整理的內容會送到我們在臺灣的伺服器處理，處理完就刪；付款由 Paddle 或 Apple 處理，我們看不到卡號。',
         ]) },
         { id: 'local', h2: '存在你電腦上的資料', body: p(
           '錄音、即時逐字稿和正式逐字稿、會議紀錄、你的筆記、參考文件、會議中的截圖、聲紋、詞彙表和設定，都存在拾音的資料夾：Mac 是「~/Library/Application Support/Shiyin」，Windows 是「%LOCALAPPDATA%\\Shiyin」。API key 存在 Mac 的鑰匙圈或 Windows 的認證管理員，不會寫進檔案。',
           '這些資料不會送到我們這裡，我們也沒有辦法讀取。刪除的會議先移到垃圾桶，清空垃圾桶才從電腦刪掉；不再使用拾音時，刪掉上面的資料夾就會全部刪除。',
           '轉錄、說話者辨識、即時逐字稿和即時翻譯（Mac）都在你的電腦上執行。用到 macOS 內建的辨識或翻譯時，macOS 可能要先向 Apple 下載語言資料。',
         ) },
+        { id: 'iphone', h2: 'iPhone 版', body: p(
+          'iPhone 版的錄音、即時逐字稿和正式逐字稿、會議紀錄、你的筆記和拍的照片、詞彙表和設定，都存在 iPhone 上拾音自己的空間。錄音中的即時逐字稿用 iPhone 內建的語音辨識，在 iPhone 上做（iOS 可能要先向 Apple 下載語言資料）。',
+          'iPhone 版不在手機上做正式轉錄：正式轉錄、說話者辨識、整理和提問交給你登入的伺服器，也就是拾音雲端（見下面的「拾音雲端」）或你公司的拾音伺服器（見「公司的伺服器」）。「雲端處理」預設關著，登入後拾音會先問你；只有打開時，錄音、整理和提問用的內容、你分享的會議才會送到那台伺服器。關著時這些都留在 iPhone，只是不會轉錄、整理。',
+        ) + ul([
+          '<strong>推播通知</strong>：登入時，拾音把這支 iPhone 的推播代碼（Apple 推播通知服務給的）跟帳號一起送到你登入的伺服器，用來送動態和公告的通知。',
+          '<strong>iCloud</strong>：打開 iCloud 同步時，會議存在你自己的 iCloud（Apple 的 CloudKit 私人資料庫）；iCloud 備份照 iPhone 的設定。這些都在你的 Apple 帳號裡，我們拿不到。',
+          '<strong>App 內購買</strong>：在 app 裡訂閱拾音雲端或購買其他 App 內購買項目時，付款由 Apple 處理，照 Apple 的隱私權政策。我們只收到交易的資料（商品、狀態、到期日、交易編號），看不到你的付款資料。',
+          '<strong>公開的名字</strong>：只有你在 app 裡選擇公開名字時，那個名字才會在 app 裡顯示給其他人看；不公開就不會出現，之後也可以拿掉。',
+          '<strong>匿名使用統計</strong>：iPhone 版不送。',
+          '<strong>刪除</strong>：刪掉拾音 app，iPhone 上的資料就一起刪掉；同步到 iCloud 的會議在 iPhone 的「設定 → Apple 帳號 → iCloud」管理。拾音雲端的帳號在 app 的「設定 → 帳號 → 刪除帳號…」刪除。',
+        ]) },
         { id: 'summarizer', h2: '送給你選的整理工具', body: p(
           '整理會議紀錄、依你的回答修正、校正逐字稿、猜說話者的名字、問會議時，拾音會把需要的內容直接從你的電腦送到你選的整理工具：你自己安裝並登入的 Claude Code、Codex、Antigravity，或你自己的 Anthropic、OpenAI、Gemini、OpenAI 相容 API。內容不會經過我們。',
           '可能送出去的內容：',
@@ -51,7 +65,7 @@ export const legal = {
           '設定成「不整理」就不會送出任何內容。OpenAI 相容 API 指向這台電腦（localhost）上的模型時，內容不會離開你的電腦。',
         ) },
         { id: 'usage', h2: '匿名使用統計', body: p(
-          '為了知道有多少人在用、哪些功能常用、哪裡容易失敗，拾音每天把前幾天的匯總送到我們的統計伺服器（usage.weibuilds.com，架在 Cloudflare Workers 上），一天一份。內容只有：',
+          '為了知道有多少人在用、哪些功能常用、哪裡容易失敗，電腦版的拾音（Mac、Windows）每天把前幾天的匯總送到我們的統計伺服器（usage.weibuilds.com，架在 Cloudflare Workers 上），一天一份。內容只有：',
         ) + ul([
           '一組隨機產生的安裝 ID（跟你的身分、帳號、電腦序號都無關）和日期',
           '平台（Mac 或 Windows）、拾音的版本、系統版本、晶片或處理器的型號、介面語言',
@@ -73,17 +87,17 @@ export const legal = {
         { id: 'cloud', h2: '拾音雲端', body: p(
           '只有你登入拾音雲端、用它的功能時，下面的資料才會送到我們這裡。沒有登入時，拾音照上面說的都在你的電腦上做。',
         ) + ul([
-          '<strong>帳號</strong>：Google 帳號的信箱和名字（用來登入和聯絡你），以及登入的電腦（名稱、平台、最近使用的時間）。我們拿不到你的 Google 密碼。',
-          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字。說話者辨識：Mac 版在你的電腦上做，Windows 版在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
+          '<strong>帳號</strong>：Google 或 Apple 帳號的信箱和名字（用來登入和聯絡你；用 Apple 登入、選了隱藏信箱時，是 Apple 轉寄用的信箱），以及登入的裝置（名稱、平台、最近使用的時間）。我們拿不到你的 Google、Apple 密碼。',
+          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字。說話者辨識：Mac 版在你的電腦上做，Windows 版和 iPhone 版在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
           '<strong>雲端整理</strong>：你選用雲端整理時，整理需要的內容（同上面「送給你選的整理工具」列的）會經過我們的伺服器，送到我們選用的 AI 服務。我們不保存送出和收到的內容，只記用了多少（次數、token 數、費用）。',
           '<strong>分享</strong>：你用拾音雲端分享的會議以加密的方式存在我們的主機，直到你停止分享、分享到期或刪除帳號。分享時填的收件人信箱，用來讓對方登入後看得到。',
           ...(RECORDS ? ['<strong>雲端紀錄</strong>：只有你在拾音打開「把會議存到雲端」時，會議的逐字稿、會議紀錄和錄音才會以加密的方式存在我們的主機，讓你在其他裝置和網頁上看得到。你可以隨時在拾音刪除雲端上的紀錄；方案沒有雲端紀錄的空間後保留 60 天再刪除；刪除帳號後也保留 60 天（期間內復原帳號就回來），之後刪除。存在你電腦上的會議不受影響。'] : []),
-          '<strong>付款</strong>：付款由 Paddle（Paddle.com，我們的經銷商）處理，你的付款資料照 Paddle 的隱私權政策處理。我們只收到訂閱的狀態、方案、金額、國家和 Paddle 的客戶編號，看不到卡號。',
+          '<strong>付款</strong>：付款由 Paddle（Paddle.com，我們的經銷商）處理，你的付款資料照 Paddle 的隱私權政策處理。我們只收到訂閱的狀態、方案、金額、國家和 Paddle 的客戶編號，看不到卡號。在 iPhone 的 app 裡訂閱或購買時，付款由 Apple 處理，照 Apple 的隱私權政策；我們只收到交易的資料（商品、狀態、到期日、交易編號）。',
           '<strong>用量和紀錄</strong>：每個月用了多少分鐘、幾次整理，用來算額度和費用。為了安全和防止濫用，我們記登入和註冊時的 IP 位址，保留 90 天；伺服器的紀錄只記路由、狀態和時間，不記內容，保留 14 天。',
           '<strong>網頁</strong>：登入拾音雲端的網頁（我的訂閱、分享、結帳）時，會用登入和安全必要的 cookie（見 <a href="{{cookies}}">Cookie 政策</a>）；沒有廣告和追蹤。',
           '<strong>通知信</strong>：我們會寄信到你登入用的信箱：訂閱開通時的歡迎信，以及雲端轉錄、雲端整理、雲端紀錄的額度快用完和用完時的提醒。額度提醒可以在「我的訂閱」或信裡的連結關掉。信由 Resend 寄出，我們不追蹤你有沒有打開信、點了哪個連結，也不寄廣告信。',
-          '<strong>服務提供者</strong>：Google（登入）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）、Resend（寄送通知信）。它們只為了提供這些功能處理你的資料。',
-          '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 60 天內，用同一個 Google 或 Apple 帳號登入可以下載你的資料或復原帳號；60 天後刪除登入資料、電腦和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
+          '<strong>服務提供者</strong>：Google（登入）、Apple（登入、iPhone 的 App 內購買、推播通知）、Cloudflare（網路和防護）、GPUtw（雲端轉錄）、AI 服務（雲端整理）、Paddle（付款）、Resend（寄送通知信）。它們只為了提供這些功能處理你的資料。',
+          '<strong>下載和刪除</strong>：「我的訂閱」可以下載你在拾音雲端的資料，也可以刪除帳號。刪除後 60 天內，用同一個 Google 或 Apple 帳號登入可以下載你的資料或復原帳號；60 天後刪除登入資料、裝置和分享，信箱和名字也清掉，只留不含個人資料的用量數字（用來對帳）。',
         ]) },
         { id: 'company', h2: '公司的伺服器', body: p(
           '你登入公司架設的拾音伺服器後：登入在公司的登入頁進行；轉錄、整理可以交給公司的伺服器做，這時錄音和整理用的內容會送到公司的伺服器；公司的詞彙表會下載到你的電腦；透過伺服器分享的會議存在公司的伺服器，直到你停止分享或分享到期。',
@@ -119,13 +133,14 @@ export const legal = {
     },
     terms: {
       title: '使用條款｜拾音 Shiyin',
-      description: '使用拾音 app、拾音雲端和這個網站的條款：以 AGPL-3.0 授權、不提供保證、錄音前要遵守法律和取得同意、AI 整理的內容要自己確認；拾音雲端的付款、續訂、取消和退款。',
+      description: '使用拾音 app、拾音雲端和這個網站的條款：電腦版以 AGPL-3.0 授權、iPhone 版照 App Store 的授權條款、不提供保證、錄音前要遵守法律和取得同意、AI 整理的內容要自己確認；拾音雲端的付款、續訂、取消和退款。',
       h1: '使用條款',
-      lead: '拾音是 CHUN WEI CHANG 個人開發的開源 app，拾音雲端也由他提供。使用 app、拾音雲端或這個網站，就表示你同意下面的條款；有看不懂的地方，歡迎寫信問。',
+      lead: '拾音是 CHUN WEI CHANG 個人開發的會議紀錄 app（Mac、Windows、iPhone），拾音雲端也由他提供。使用 app、拾音雲端或這個網站，就表示你同意下面的條款；有看不懂的地方，歡迎寫信問。',
       sections: [
         { id: 'license', h2: '授權', body: p(
-          '拾音的程式以 GNU Affero 通用公共授權條款第 3 版（AGPL-3.0）發布，原始碼在 <a href="https://github.com/juinwei7/Shiyin">GitHub</a>。你可以免費使用、修改和散布；散布修改過的版本，或讓別人透過網路使用修改過的版本時，要用同樣的授權提供原始碼。完整的權利和義務以<a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">授權全文</a>為準。',
+          '拾音 Mac 版、Windows 版的程式以 GNU Affero 通用公共授權條款第 3 版（AGPL-3.0）發布，原始碼在 <a href="https://github.com/juinwei7/Shiyin">GitHub</a>。你可以免費使用、修改和散布；散布修改過的版本，或讓別人透過網路使用修改過的版本時，要用同樣的授權提供原始碼。完整的權利和義務以<a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">授權全文</a>為準。',
           '5.5.0（含）以前的版本以 MIT 授權發布，那些版本照舊適用 MIT。拾音用到的開源軟體和模型，各自依它們的授權（「關於拾音」裡有清單）。',
+          'iPhone 版從 App Store 下載，照 Apple 的標準授權條款（<a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Licensed Application End User License Agreement</a>）和這份條款使用。',
         ) },
         { id: 'warranty', h2: '不提供保證', body: p(
           '拾音照現狀提供，不提供任何明示或默示的保證，包括適合販賣、適合特定用途或不侵權的保證（詳見 AGPL-3.0 第 15、16 條）。',
@@ -140,22 +155,24 @@ export const legal = {
         ) },
         { id: 'thirdparty', h2: '第三方服務', body: p(
           '你選的整理工具（例如 Claude、ChatGPT、Gemini 和各家的 API）、提供模型下載的 Hugging Face、放程式和更新檔的 GitHub，以及作業系統提供的服務，都照它們自己的條款和隱私政策。使用 API 的費用由你自己的帳號支付。我們不對這些服務的內容、可用性或費用負責。',
-          '拾音雲端用到的服務（Google 登入、Cloudflare、GPUtw、AI 服務、Paddle）也照它們自己的條款。',
+          '拾音雲端用到的服務（Google 和 Apple 的登入、App Store、Cloudflare、GPUtw、AI 服務、Paddle）也照它們自己的條款。',
         ) },
         { id: 'cloud', h2: '拾音雲端', body: ul([
           '<strong>提供者</strong>：拾音雲端由 CHUN WEI CHANG（個人，臺灣）提供。',
-          '<strong>帳號</strong>：用 Google 帳號登入。帳號只能自己使用，不要借給別人或多人共用；請保管好登入的電腦，不用的電腦在「我的訂閱 → 已登入的電腦」登出。',
+          '<strong>帳號</strong>：用 Google 或 Apple 帳號登入。帳號只能自己使用，不要借給別人或多人共用；請保管好登入的裝置，不用的裝置在「我的訂閱 → 已登入的電腦」登出。',
           '<strong>方案和額度</strong>：各方案的價格和額度寫在<a href="{{pricing}}">方案頁</a>。額度每個計費期重新計算，沒用完的不累積到下一期。一場錄音超過方案的上限，或這一期的額度用完時，雲端轉錄和整理會暫停，到下一期或升級後再用；拾音在你電腦上的功能不受影響。',
-          '<strong>付款</strong>：付款由我們的經銷商 Paddle.com 處理。Paddle 是這筆交易的賣方（Merchant of Record），負責收款、開立收據、代收稅金。價格以新台幣計價、含稅。我們看不到你的卡號。',
+          '<strong>付款</strong>：在官網訂閱時，付款由我們的經銷商 Paddle.com 處理。Paddle 是這筆交易的賣方（Merchant of Record），負責收款、開立收據、代收稅金。價格以新台幣計價、含稅。我們看不到你的卡號。',
           '<strong>自動續訂</strong>：訂閱會在每一期（每月或每年）結束時自動續訂並扣款，直到你取消。第一次訂閱的首月優惠價只適用於第一期，第二期起照原價。',
-          '<strong>取消</strong>：隨時可以在「我的訂閱」取消。取消後照用到這一期結束，不會再扣款，之後回到 Free。',
+          '<strong>取消</strong>：官網的訂閱隨時可以在「我的訂閱」取消。取消後照用到這一期結束，不會再扣款，之後回到 Free。',
           '<strong>換方案</strong>：升級立即生效，這一期剩下的天數按比例補差額；降級在這一期結束時生效。',
+          '<strong>在 iPhone 訂閱</strong>：在 iPhone 的 app 裡訂閱時，是透過 App Store 向 Apple 付款，由 Apple 收款、開立收據和處理稅金，價格以 App Store 顯示的為準（依地區）。訂閱由 Apple 在到期前 24 小時內自動續訂；要停止續訂，請在到期至少 24 小時前到 iPhone 的「設定 → Apple 帳號 → 訂閱」取消，換方案也在那裡，照 Apple 的規則。',
+          '<strong>其他 App 內購買</strong>：iPhone 版其他的 App 內購買項目是單次付款，由 Apple 收款，不會自動續訂。',
           '<strong>退款</strong>：見<a href="{{refund}}">退款政策</a>。',
           '<strong>價格調整</strong>：調整價格前至少 30 天在網站上公告並寫信通知。已經付款的這一期不受影響，新價格從下一期開始；不同意可以在新價格生效前取消。',
           '<strong>合理使用</strong>：不要用拾音雲端處理你沒有權利處理的錄音或違法的內容，也不要用程式大量呼叫、轉售或繞過額度。發現濫用（例如大量註冊帳號拿免費額度）時，我們可以暫停或停用相關的帳號。',
-          '<strong>服務的可用性</strong>：拾音雲端由個人維運，主機在臺灣。我們會盡力維持服務，但可能因為維護、網路或第三方服務（Google、Cloudflare、GPUtw、AI 服務、Paddle）的問題暫時無法使用，不保證不中斷。雲端轉錄和整理的結果，請照「AI 整理的內容」那段自己確認。',
+          '<strong>服務的可用性</strong>：拾音雲端由個人維運，主機在臺灣。我們會盡力維持服務，但可能因為維護、網路或第三方服務（Google、Apple、Cloudflare、GPUtw、AI 服務、Paddle）的問題暫時無法使用，不保證不中斷。雲端轉錄和整理的結果，請照「AI 整理的內容」那段自己確認。',
           '<strong>停止服務</strong>：如果我們要結束拾音雲端，會至少 30 天前公告並寫信通知；已經預付、還沒用到的期間按比例退款。',
-          '<strong>刪除帳號</strong>：在「我的訂閱 → 刪除帳號」刪除，會先取消訂閱；60 天內用同一個 Google 或 Apple 帳號登入可以下載資料或復原，之後就刪除（細節見<a href="{{privacy}}#cloud">隱私權政策</a>）。',
+          '<strong>刪除帳號</strong>：在「我的訂閱 → 刪除帳號」刪除，會先取消訂閱；60 天內用同一個 Google 或 Apple 帳號登入可以下載資料或復原，之後就刪除（細節見<a href="{{privacy}}#cloud">隱私權政策</a>）。在 iPhone 用 Apple 訂閱的，要先在 iPhone 的設定取消 Apple 的訂閱，不然帳號刪了 Apple 還是會繼續扣款。',
         ]) },
         { id: 'enterprise', h2: '企業版', body: p(
           '公司自己架設的拾音伺服器，使用範圍、資料保存和支援方式由公司和我們另外約定。員工透過公司的伺服器使用拾音時，也要遵守公司的規定。',
@@ -176,18 +193,22 @@ export const legal = {
     },
     refund: {
       title: '退款政策｜拾音 Shiyin',
-      description: '拾音雲端的退款政策：第一次訂閱付款後 7 天內寫信就全額退款；續訂、升級補的差額不退，隨時可以取消、用到這一期結束。',
+      description: '拾音雲端的退款政策：官網訂閱第一次付款後 7 天內寫信就全額退款；續訂、升級補的差額不退，隨時可以取消、用到這一期結束。在 iPhone 用 Apple 付款的，向 Apple 申請退款。',
       h1: '退款政策',
-      lead: '拾音 app 本身免費。這份政策只適用於拾音雲端的付費方案（Standard、Pro），由 CHUN WEI CHANG 提供，付款由 Paddle.com 處理。',
+      lead: '拾音 app 本身免費。這份政策只適用於拾音雲端的付費方案（Standard、Pro），由 CHUN WEI CHANG 提供：在官網訂閱的付款由 Paddle.com 處理；在 iPhone 的 app 裡訂閱或購買的，付款由 Apple 處理（見「在 iPhone 用 Apple 付款的」）。',
       sections: [
         { id: 'first', h2: '第一次付款 7 天內全額退款', body: p(
-          '第一次訂閱拾音雲端（月繳或年繳都算）付款後 7 天內，寫信到 {{contact}}，附上你登入用的 Google 信箱或 Paddle 收據上的訂單編號，我們會全額退款。退款後訂閱立即取消，帳號回到 Free。',
+          '在官網第一次訂閱拾音雲端（月繳或年繳都算）付款後 7 天內，寫信到 {{contact}}，附上你登入用的 Google 信箱或 Paddle 收據上的訂單編號，我們會全額退款。退款後訂閱立即取消，帳號回到 Free。',
+        ) },
+        { id: 'apple', h2: '在 iPhone 用 Apple 付款的', body: p(
+          '在 iPhone 的 app 裡訂閱拾音雲端或購買其他項目，是透過 App Store 向 Apple 付款，退款也由 Apple 處理：到 <a href="https://reportaproblem.apple.com/">reportaproblem.apple.com</a> 申請。我們沒辦法替你退 App Store 的款項，上面的 7 天全額退款也不適用；有問題可以寫信給我們，我們會協助。',
+          '要停止續訂，到 iPhone 的「設定 → Apple 帳號 → 訂閱」取消，用到這一期結束。',
         ) },
         { id: 'other', h2: '其他款項', body: p(
           '續訂的款項、升級補的差額，以及不是第一次訂閱的付款都不退款。你可以隨時在「我的訂閱」取消，用到這一期結束，之後不會再扣款。',
         ) },
         { id: 'how', h2: '退款怎麼進行', body: p(
-          '款項由 Paddle 退回你付款時用的方式（例如信用卡），實際入帳時間依銀行或發卡機構，通常是 5～10 個工作天。你也可以透過 Paddle 收據上的連結直接聯絡 Paddle。',
+          '官網訂閱的款項由 Paddle 退回你付款時用的方式（例如信用卡），實際入帳時間依銀行或發卡機構，通常是 5～10 個工作天。你也可以透過 Paddle 收據上的連結直接聯絡 Paddle。',
         ) },
         { id: 'problems', h2: '服務出問題', body: p(
           '因為我們的問題（例如雲端轉錄長時間無法使用）讓你沒辦法使用付費的功能，請寫信給我們，我們會個別處理，包括退款。',
@@ -236,23 +257,35 @@ export const legal = {
     ui: { updated: 'Last updated: ', toc: 'On this page' },
     privacy: {
       title: 'Privacy Policy | Shiyin',
-      description: 'How Shiyin handles your data: recordings, transcripts and notes stay on your computer, only the summarizer you choose receives content, and the anonymous usage statistics contain no meeting content and can be turned off.',
+      description: 'How Shiyin handles your data: on Mac and Windows, recordings, transcripts and notes stay on your computer and only the summarizer you choose receives content; on iPhone, recordings go to the server you sign in to for transcription only once you turn on Cloud Processing, and are deleted afterwards. The anonymous usage statistics contain no meeting content and can be turned off.',
       h1: 'Privacy Policy',
-      lead: 'Shiyin is an open-source app made by an individual developer. This page explains what data the app and this website handle, where it goes, and how you stay in control.',
+      lead: 'Shiyin is a meeting-notes app for Mac, Windows and iPhone, made by an individual developer. This page explains what data the app and this website handle, where it goes, and how you stay in control.',
       sections: [
         { id: 'summary', h2: 'In short', body: ul([
-          'Recordings, transcripts, meeting notes and voiceprints are stored on your computer. We can’t access them.',
-          'Transcription, speaker identification and the live transcript run on your computer. Recordings are never uploaded.',
+          'On Mac and Windows, recordings, transcripts, meeting notes and voiceprints are stored on your computer. We can’t access them.',
+          'On Mac and Windows, transcription, speaker identification and the live transcript run on your computer. Recordings are never uploaded.',
+          'On iPhone, recordings, transcripts and notes are stored on the iPhone. Final transcription and notes run on a server: only after you sign in and turn on Cloud Processing are recordings and transcripts sent to the server you sign in to (Shiyin Cloud or your company’s server), and recordings are deleted once transcribed.',
           'When you pick a summarizer (such as Claude or ChatGPT), the content needed for notes and questions goes straight from your computer to that provider. Choose Don’t summarize and nothing is sent.',
-          'The app sends anonymous daily usage statistics with no meeting content. You can turn them off.',
+          'The Mac and Windows apps send anonymous daily usage statistics with no meeting content. You can turn them off. The iPhone app doesn’t send any.',
           'No ads. We never sell or rent any data.',
-          'If you use Shiyin Cloud, recordings you send for cloud transcription and content for cloud notes are processed on our servers in Taiwan and deleted afterwards. Payments are handled by Paddle, and we never see your card number.',
+          'If you use Shiyin Cloud, recordings you send for cloud transcription and content for cloud notes are processed on our servers in Taiwan and deleted afterwards. Payments are handled by Paddle or Apple, and we never see your card number.',
         ]) },
         { id: 'local', h2: 'Data stored on your computer', body: p(
           'Recordings, live and final transcripts, meeting notes, your notes, reference documents, screenshots from meetings, voiceprints, the glossary and your settings are stored in Shiyin’s data folder: “~/Library/Application Support/Shiyin” on a Mac and “%LOCALAPPDATA%\\Shiyin” on Windows. API keys are kept in the macOS Keychain or Windows Credential Manager, never in a file.',
           'None of this is sent to us, and we have no way to read it. Deleted meetings go to the Trash first and are removed from your computer when you empty it. If you stop using Shiyin, deleting the folder above removes everything.',
           'Transcription, speaker identification, the live transcript and live translation (Mac) run on your computer. When macOS’s built-in recognition or translation is used, macOS may first download language data from Apple.',
         ) },
+        { id: 'iphone', h2: 'Shiyin for iPhone', body: p(
+          'On iPhone, recordings, the live and final transcripts, meeting notes, your own notes and photos, the glossary and settings are stored in Shiyin’s own space on the iPhone. The live transcript while recording uses the iPhone’s built-in speech recognition on the device (iOS may first download language data from Apple).',
+          'The iPhone app doesn’t do the final transcription on the phone: final transcription, speaker identification, notes and questions are handled by the server you sign in to, either Shiyin Cloud (see “Shiyin Cloud” below) or your company’s Shiyin server (see “Your company’s server”). Cloud Processing is off until you choose, and Shiyin asks after you sign in. Only while it’s on are recordings, the content for notes and questions, and meetings you share sent to that server. While it’s off, all of this stays on your iPhone; it just isn’t transcribed or summarized.',
+        ) + ul([
+          '<strong>Push notifications</strong>: when you sign in, Shiyin sends this iPhone’s push token (issued by the Apple Push Notification service) with your account to the server you sign in to, which uses it to send activity and announcement notifications.',
+          '<strong>iCloud</strong>: with iCloud sync on, meetings are stored in your own iCloud (Apple’s CloudKit private database); iCloud Backup follows your iPhone’s settings. These stay in your Apple Account, and we can’t access them.',
+          '<strong>In-app purchases</strong>: when you subscribe to Shiyin Cloud or buy another in-app purchase, Apple handles the payment under its own privacy policy. We only receive transaction data (product, status, expiry date and transaction ID), never your payment details.',
+          '<strong>Public name</strong>: only if you choose to make a name public in the app is it shown to others in the app; otherwise nothing appears, and you can remove it later.',
+          '<strong>Anonymous usage statistics</strong>: the iPhone app doesn’t send any.',
+          '<strong>Deletion</strong>: deleting the Shiyin app deletes its data on the iPhone; meetings synced to iCloud are managed in Settings → Apple Account → iCloud on your iPhone. Delete your Shiyin Cloud account in the app under Settings → Account → Delete Account….',
+        ]) },
         { id: 'summarizer', h2: 'What goes to the summarizer you choose', body: p(
           'When it writes meeting notes, revises them from your answers, corrects the transcript, guesses speaker names or answers a question, Shiyin sends the content it needs directly from your computer to the summarizer you chose: Claude Code, Codex or Antigravity installed and signed in by you, or your own Anthropic, OpenAI, Gemini or OpenAI-compatible API. Nothing passes through us.',
           'What may be sent:',
@@ -266,7 +299,7 @@ export const legal = {
           'With Don’t summarize, nothing is sent. If an OpenAI-compatible API points to a model on this computer (localhost), the content never leaves your computer.',
         ) },
         { id: 'usage', h2: 'Anonymous usage statistics', body: p(
-          'To learn how many people use Shiyin, which features are popular and where things fail, the app sends a daily summary of recent days to our statistics server (usage.weibuilds.com, running on Cloudflare Workers), one summary per day. It contains only:',
+          'To learn how many people use Shiyin, which features are popular and where things fail, the Mac and Windows apps send a daily summary of recent days to our statistics server (usage.weibuilds.com, running on Cloudflare Workers), one summary per day. It contains only:',
         ) + ul([
           'A randomly generated install ID (unrelated to your identity, accounts or device serial number) and the date',
           'The platform (Mac or Windows), Shiyin version, OS version, chip or processor model and interface language',
@@ -288,17 +321,17 @@ export const legal = {
         { id: 'cloud', h2: 'Shiyin Cloud', body: p(
           'We receive the data below only when you sign in to Shiyin Cloud and use its features. Without signing in, Shiyin works entirely on your computer as described above.',
         ) + ul([
-          '<strong>Account</strong>: the email address and name of your Google account (to sign you in and contact you), and your signed-in computers (name, platform, last used). We never get your Google password.',
-          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text. Speaker identification runs on your computer in the Mac app and on our server in the Windows app. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
+          '<strong>Account</strong>: the email address and name of your Google or Apple account (to sign you in and contact you; if you sign in with Apple and hide your email, it’s the relay address from Apple), and your signed-in devices (name, platform, last used). We never get your Google or Apple password.',
+          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text. Speaker identification runs on your computer in the Mac app and on our server in the Windows and iPhone apps. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
           '<strong>Cloud notes</strong>: when you choose cloud notes, the content needed (the same as listed under “What goes to the summarizer you choose”) passes through our server to the AI service we use. We don’t store what is sent or returned, only how much was used (counts, tokens and cost).',
           '<strong>Sharing</strong>: meetings you share through Shiyin Cloud are stored encrypted on our server until you stop sharing, the share expires or you delete your account. Recipients’ email addresses are used so they can view the meeting after signing in.',
           ...(RECORDS ? ['<strong>Cloud records</strong>: only when you turn on “Store meetings in the cloud” in Shiyin are a meeting’s transcript, notes and recording stored encrypted on our server, so you can see them on your other devices and on the web. You can delete the records in the cloud from Shiyin at any time; once your plan no longer includes cloud records storage they are kept for 60 days and then deleted; after you delete your account they are also kept for 60 days (restoring the account brings them back) and then deleted. Meetings stored on your computer are not affected.'] : []),
-          '<strong>Payments</strong>: payments are handled by Paddle (Paddle.com, our reseller), which processes your payment details under its own privacy policy. We only receive the subscription status, plan, amount, country and Paddle customer ID, never your card number.',
+          '<strong>Payments</strong>: payments are handled by Paddle (Paddle.com, our reseller), which processes your payment details under its own privacy policy. We only receive the subscription status, plan, amount, country and Paddle customer ID, never your card number. When you subscribe or buy in the iPhone app, Apple handles the payment under its own privacy policy, and we only receive transaction data (product, status, expiry date and transaction ID).',
           '<strong>Usage and logs</strong>: minutes and notes used each month, to apply your quota and costs. For security and to prevent abuse, we record the IP address used to sign up and sign in and keep it for 90 days. Server logs record only routes, status and timing, never content, and are kept for 14 days.',
           '<strong>Web pages</strong>: the Shiyin Cloud pages (My subscription, sharing, checkout) use cookies needed for sign-in and security (see the <a href="{{cookies}}">Cookie Policy</a>). There are no ads or trackers.',
           '<strong>Notification emails</strong>: we email the address you sign in with: a welcome email when a subscription starts, and reminders when your cloud transcription, cloud notes or cloud records allowance is nearly or fully used. You can turn off usage reminders on My subscription or with the link in the email. Emails are sent through Resend; we don\'t track whether you open them or which links you click, and we don\'t send marketing emails.',
-          '<strong>Service providers</strong>: Google (sign-in), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes), Paddle (payments) and Resend (notification emails). They process your data only to provide these features.',
-          '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 60 days of deletion, signing in with the same Google or Apple account lets you download your data or restore the account; after 60 days, sign-in data, computers and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
+          '<strong>Service providers</strong>: Google (sign-in), Apple (sign-in, in-app purchases on iPhone, push notifications), Cloudflare (network and protection), GPUtw (cloud transcription), an AI service (cloud notes), Paddle (payments) and Resend (notification emails). They process your data only to provide these features.',
+          '<strong>Download and deletion</strong>: on My subscription you can download your Shiyin Cloud data or delete your account. Within 60 days of deletion, signing in with the same Google or Apple account lets you download your data or restore the account; after 60 days, sign-in data, devices and shares are deleted and your email and name are erased, leaving only usage numbers with no personal data (for accounting).',
         ]) },
         { id: 'company', h2: 'Your company’s server', body: p(
           'Once you sign in to a Shiyin server run by your company, you sign in on your company’s login page; transcription and summarizing can be handed to the company server, in which case the recording and the content needed for notes are sent there; the company glossary is downloaded to your computer; and meetings you share through the server are stored on it until you stop sharing or the share expires.',
@@ -334,13 +367,14 @@ export const legal = {
     },
     terms: {
       title: 'Terms of Use | Shiyin',
-      description: 'The terms for using the Shiyin app, Shiyin Cloud and this website: licensed under the AGPL-3.0, no warranty, follow the law and get consent before recording, check AI-written content yourself, and how Shiyin Cloud payments, renewals, cancellations and refunds work.',
+      description: 'The terms for using the Shiyin app, Shiyin Cloud and this website: the desktop apps are licensed under the AGPL-3.0 and the iPhone app under the App Store’s license terms, no warranty, follow the law and get consent before recording, check AI-written content yourself, and how Shiyin Cloud payments, renewals, cancellations and refunds work.',
       h1: 'Terms of Use',
-      lead: 'Shiyin is an open-source app made by CHUN WEI CHANG, an individual developer, who also provides Shiyin Cloud. By using the app, Shiyin Cloud or this website, you agree to the terms below. If anything is unclear, feel free to email.',
+      lead: 'Shiyin is a meeting-notes app for Mac, Windows and iPhone made by CHUN WEI CHANG, an individual developer, who also provides Shiyin Cloud. By using the app, Shiyin Cloud or this website, you agree to the terms below. If anything is unclear, feel free to email.',
       sections: [
         { id: 'license', h2: 'License', body: p(
-          'Shiyin is released under the GNU Affero General Public License version 3 (AGPL-3.0), and the source code is on <a href="https://github.com/juinwei7/Shiyin">GitHub</a>. You may use, modify and share it for free; if you distribute a modified version, or let people use one over a network, you must provide its source under the same license. The <a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">full license text</a> sets out your rights and obligations.',
+          'Shiyin for Mac and Windows is released under the GNU Affero General Public License version 3 (AGPL-3.0), and the source code is on <a href="https://github.com/juinwei7/Shiyin">GitHub</a>. You may use, modify and share it for free; if you distribute a modified version, or let people use one over a network, you must provide its source under the same license. The <a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">full license text</a> sets out your rights and obligations.',
           'Versions up to and including 5.5.0 were released under the MIT License and remain under it. The open-source software and models Shiyin uses are under their own licenses (listed in About Shiyin).',
+          'Shiyin for iPhone is downloaded from the App Store and used under Apple’s standard <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Licensed Application End User License Agreement</a> and these terms.',
         ) },
         { id: 'warranty', h2: 'No warranty', body: p(
           'Shiyin is provided as is, without warranty of any kind, express or implied, including warranties of merchantability, fitness for a particular purpose or non-infringement (see sections 15 and 16 of the AGPL-3.0).',
@@ -355,22 +389,24 @@ export const legal = {
         ) },
         { id: 'thirdparty', h2: 'Third-party services', body: p(
           'The summarizer you choose (such as Claude, ChatGPT, Gemini or a provider’s API), Hugging Face for model downloads, GitHub for the app and updates, and services provided by your operating system are governed by their own terms and privacy policies. API usage is billed to your own account. We’re not responsible for these services’ content, availability or fees.',
-          'The services Shiyin Cloud relies on (Google sign-in, Cloudflare, GPUtw, AI services and Paddle) are also governed by their own terms.',
+          'The services Shiyin Cloud relies on (Google and Apple sign-in, the App Store, Cloudflare, GPUtw, AI services and Paddle) are also governed by their own terms.',
         ) },
         { id: 'cloud', h2: 'Shiyin Cloud', body: ul([
           '<strong>Provider</strong>: Shiyin Cloud is provided by CHUN WEI CHANG, an individual based in Taiwan.',
-          '<strong>Account</strong>: you sign in with a Google account. Your account is for you only; don’t lend or share it. Keep your signed-in computers safe, and sign out of ones you no longer use under My subscription → Signed-in computers.',
+          '<strong>Account</strong>: you sign in with a Google or Apple account. Your account is for you only; don’t lend or share it. Keep your signed-in devices safe, and sign out of ones you no longer use under My subscription → Signed-in computers.',
           '<strong>Plans and quotas</strong>: prices and quotas for each plan are on the <a href="{{pricing}}">pricing page</a>. Quotas reset every billing period, and unused amounts don’t carry over. If a recording is longer than your plan allows or you’ve used up this period’s quota, cloud transcription and notes pause until the next period or until you upgrade; Shiyin’s features on your computer aren’t affected.',
-          '<strong>Payment</strong>: our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders, and handles payment, receipts and taxes. Prices are in New Taiwan dollars and include tax. We never see your card number.',
+          '<strong>Payment</strong>: for subscriptions on the website, our order process is conducted by our online reseller Paddle.com. Paddle.com is the Merchant of Record for all our orders, and handles payment, receipts and taxes. Prices are in New Taiwan dollars and include tax. We never see your card number.',
           '<strong>Automatic renewal</strong>: subscriptions renew and are charged automatically at the end of each period (monthly or yearly) until you cancel. The first-month price for a first subscription applies to the first period only; later periods are charged the regular price.',
-          '<strong>Cancellation</strong>: you can cancel at any time on My subscription. You keep your plan until the end of the current period and won’t be charged again; after that, you’re on Free.',
+          '<strong>Cancellation</strong>: you can cancel a website subscription at any time on My subscription. You keep your plan until the end of the current period and won’t be charged again; after that, you’re on Free.',
           '<strong>Changing plans</strong>: upgrades take effect immediately, with the rest of the current period charged pro rata; downgrades take effect at the end of the current period.',
+          '<strong>Subscribing on iPhone</strong>: when you subscribe in the iPhone app, you pay Apple through the App Store; Apple handles payment, receipts and taxes, and the price is the one shown in the App Store for your region. Apple renews the subscription automatically within the 24 hours before the current period ends; to stop it, cancel at least 24 hours before the end of the period in Settings → Apple Account → Subscriptions on your iPhone, where you can also change plans under Apple’s rules.',
+          '<strong>Other in-app purchases</strong>: other in-app purchases on iPhone are one-time payments to Apple and don’t renew.',
           '<strong>Refunds</strong>: see the <a href="{{refund}}">Refund Policy</a>.',
           '<strong>Price changes</strong>: we’ll announce any price change on this website and by email at least 30 days in advance. The period you’ve already paid for isn’t affected; the new price applies from the next period, and you can cancel before it takes effect.',
           '<strong>Fair use</strong>: don’t use Shiyin Cloud for recordings you have no right to process or for illegal content, and don’t call it in bulk with scripts, resell it or get around the quotas. If we find abuse (for example, many accounts created to collect free quota), we may suspend or disable the accounts involved.',
-          '<strong>Availability</strong>: Shiyin Cloud is run by an individual, on servers in Taiwan. We do our best to keep it running, but it may be unavailable at times because of maintenance, the network or third-party services (Google, Cloudflare, GPUtw, AI services, Paddle), and we don’t guarantee uninterrupted service. Check cloud transcripts and notes as described under “AI-written content”.',
+          '<strong>Availability</strong>: Shiyin Cloud is run by an individual, on servers in Taiwan. We do our best to keep it running, but it may be unavailable at times because of maintenance, the network or third-party services (Google, Apple, Cloudflare, GPUtw, AI services, Paddle), and we don’t guarantee uninterrupted service. Check cloud transcripts and notes as described under “AI-written content”.',
           '<strong>Ending the service</strong>: if we decide to end Shiyin Cloud, we’ll announce it and email you at least 30 days in advance, and refund any prepaid, unused time pro rata.',
-          '<strong>Deleting your account</strong>: delete it under My subscription → Delete account, which cancels your subscription first. Within 60 days, signing in with the same Google or Apple account lets you download your data or restore it; after that it’s deleted (see the <a href="{{privacy}}#cloud">Privacy Policy</a>).',
+          '<strong>Deleting your account</strong>: delete it under My subscription → Delete account, which cancels your subscription first. Within 60 days, signing in with the same Google or Apple account lets you download your data or restore it; after that it’s deleted (see the <a href="{{privacy}}#cloud">Privacy Policy</a>). If you subscribed on iPhone, cancel the Apple subscription in your iPhone’s Settings first; otherwise Apple keeps charging you after the account is deleted.',
         ]) },
         { id: 'enterprise', h2: 'Enterprise use', body: p(
           'For a Shiyin server run by a company, the scope of use, data retention and support are agreed separately between the company and us. Employees using Shiyin through their company’s server must also follow their company’s policies.',
@@ -391,18 +427,22 @@ export const legal = {
     },
     refund: {
       title: 'Refund Policy | Shiyin',
-      description: 'The refund policy for Shiyin Cloud: a full refund within 7 days of your first payment. Renewals and upgrade charges aren’t refunded, and you can cancel any time and keep your plan until the end of the period.',
+      description: 'The refund policy for Shiyin Cloud: a full refund within 7 days of your first payment on the website; payments made through Apple on iPhone are refunded by Apple. Renewals and upgrade charges aren’t refunded, and you can cancel any time and keep your plan until the end of the period.',
       h1: 'Refund Policy',
-      lead: 'The Shiyin app itself is free. This policy covers only the paid Shiyin Cloud plans (Standard and Pro), provided by CHUN WEI CHANG, with payments handled by Paddle.com.',
+      lead: 'The Shiyin app itself is free. This policy covers only the paid Shiyin Cloud plans (Standard and Pro), provided by CHUN WEI CHANG, with website payments handled by Paddle.com and payments in the iPhone app handled by Apple (see “Paid through Apple on iPhone”).',
       sections: [
         { id: 'first', h2: 'Full refund within 7 days of your first payment', body: p(
-          'Within 7 days of paying for your first Shiyin Cloud subscription (monthly or yearly), email {{contact}} with the Google email address you sign in with or the order number on your Paddle receipt, and we’ll refund you in full. Your subscription is canceled right away and your account returns to Free.',
+          'Within 7 days of paying for your first Shiyin Cloud subscription on the website (monthly or yearly), email {{contact}} with the Google email address you sign in with or the order number on your Paddle receipt, and we’ll refund you in full. Your subscription is canceled right away and your account returns to Free.',
+        ) },
+        { id: 'apple', h2: 'Paid through Apple on iPhone', body: p(
+          'Subscriptions and other purchases in the iPhone app are paid to Apple through the App Store, and Apple handles refunds: request one at <a href="https://reportaproblem.apple.com/">reportaproblem.apple.com</a>. We can’t refund App Store payments ourselves, and the 7-day full refund above doesn’t apply; if something’s wrong, email us and we’ll help.',
+          'To stop renewing, cancel in Settings → Apple Account → Subscriptions on your iPhone; you keep your plan until the end of the period.',
         ) },
         { id: 'other', h2: 'Other payments', body: p(
           'Renewal payments, upgrade charges and payments for any subscription other than your first aren’t refunded. You can cancel at any time on My subscription and keep your plan until the end of the current period, and you won’t be charged again.',
         ) },
         { id: 'how', h2: 'How refunds are made', body: p(
-          'Paddle returns the money to the payment method you used (such as your credit card). How long it takes to appear depends on your bank or card issuer, usually 5–10 business days. You can also contact Paddle directly through the link on your Paddle receipt.',
+          'For website subscriptions, Paddle returns the money to the payment method you used (such as your credit card). How long it takes to appear depends on your bank or card issuer, usually 5–10 business days. You can also contact Paddle directly through the link on your Paddle receipt.',
         ) },
         { id: 'problems', h2: 'If something goes wrong on our side', body: p(
           'If a problem on our side (for example, cloud transcription being unavailable for a long time) keeps you from using the paid features, email us and we’ll sort it out case by case, including a refund.',
@@ -451,23 +491,35 @@ export const legal = {
     ui: { updated: '最終更新：', toc: 'このページの内容' },
     privacy: {
       title: 'プライバシーポリシー｜拾音 Shiyin',
-      description: '拾音のデータの扱い：録音、文字起こし、議事録はあなたのコンピューターに残り、内容を受け取るのはあなたが選んだ要約ツールだけです。匿名の利用統計に会議の内容は含まれず、オフにできます。',
+      description: '拾音のデータの扱い：Mac 版・Windows 版の録音、文字起こし、議事録はあなたのコンピューターに残り、内容を受け取るのはあなたが選んだ要約ツールだけです。iPhone 版はクラウド処理をオンにしたときだけ、録音をサインインしたサーバーで文字起こしし、終わると削除します。匿名の利用統計に会議の内容は含まれず、オフにできます。',
       h1: 'プライバシーポリシー',
-      lead: '拾音は個人が開発しているオープンソースのアプリです。このページでは、アプリとこのウェブサイトが扱うデータ、その送り先、あなたが管理できることを説明します。',
+      lead: '拾音は個人が開発している議事録アプリで、Mac、Windows、iPhone 版があります。このページでは、アプリとこのウェブサイトが扱うデータ、その送り先、あなたが管理できることを説明します。',
       sections: [
         { id: 'summary', h2: 'まとめ', body: ul([
-          '録音、文字起こし、議事録、声の特徴はあなたのコンピューターに保存され、私たちはアクセスできません。',
-          '文字起こし、話者の識別、リアルタイムの文字起こしはあなたのコンピューターで行い、録音はアップロードしません。',
+          'Mac 版・Windows 版の録音、文字起こし、議事録、声の特徴はあなたのコンピューターに保存され、私たちはアクセスできません。',
+          'Mac 版・Windows 版の文字起こし、話者の識別、リアルタイムの文字起こしはあなたのコンピューターで行い、録音はアップロードしません。',
+          'iPhone 版の録音、文字起こし、議事録は iPhone に保存されます。正式な文字起こしと議事録はサーバーで行い、サインインして「クラウド処理」をオンにしたときだけ、録音と文字起こしをサインイン先のサーバー（拾音クラウドか会社のサーバー）に送ります。録音は文字起こしが終わると削除します。',
           '要約ツール（Claude、ChatGPT など）を選ぶと、議事録の作成や質問に必要な内容があなたのコンピューターからその提供元へ直接送られます。Don’t summarize を選べば何も送りません。',
-          'アプリは毎日、会議の内容を含まない匿名の利用統計を送ります。オフにできます。',
+          'Mac 版・Windows 版のアプリは毎日、会議の内容を含まない匿名の利用統計を送ります。オフにできます。iPhone 版は送りません。',
           '広告はなく、データを販売・貸与することもありません。',
-          '拾音クラウドを使うと、クラウド文字起こしの録音とクラウド要約の内容は台湾にある私たちのサーバーで処理し、処理後に削除します。お支払いは Paddle が処理し、私たちがカード番号を見ることはありません。',
+          '拾音クラウドを使うと、クラウド文字起こしの録音とクラウド要約の内容は台湾にある私たちのサーバーで処理し、処理後に削除します。お支払いは Paddle か Apple が処理し、私たちがカード番号を見ることはありません。',
         ]) },
         { id: 'local', h2: 'あなたのコンピューターに保存されるデータ', body: p(
           '録音、リアルタイムと最終の文字起こし、議事録、メモ、参考資料、会議中のスクリーンショット、声の特徴、用語集、設定は拾音のデータフォルダーに保存されます。Mac は「~/Library/Application Support/Shiyin」、Windows は「%LOCALAPPDATA%\\Shiyin」です。API キーは Mac のキーチェーンまたは Windows の資格情報マネージャーに保存し、ファイルには書き込みません。',
           'これらのデータが私たちに送られることはなく、私たちが読むこともできません。削除した会議はまず Trash に移り、空にするとコンピューターから削除されます。拾音を使わなくなったら、上のフォルダーを削除すればすべて消えます。',
           '文字起こし、話者の識別、リアルタイムの文字起こし、リアルタイム翻訳（Mac）はあなたのコンピューターで実行します。macOS の内蔵の認識や翻訳を使うとき、macOS が Apple から言語データをダウンロードすることがあります。',
         ) },
+        { id: 'iphone', h2: 'iPhone 版', body: p(
+          'iPhone 版の録音、リアルタイムと正式な文字起こし、議事録、自分のメモと写真、用語集、設定は、iPhone の中の拾音専用の領域に保存されます。録音中のリアルタイム文字起こしは iPhone 内蔵の音声認識を使い、iPhone の中で行います（iOS が Apple から言語データをダウンロードすることがあります）。',
+          'iPhone 版はスマートフォンの中で正式な文字起こしをしません。正式な文字起こし、話者の識別、議事録、質問は、サインインしたサーバー、つまり拾音クラウド（下の「拾音クラウド」）か会社の拾音サーバー（「会社のサーバー」）が行います。「クラウド処理」は最初はオフで、サインインした後に確認します。オンのときだけ、録音、議事録と質問に使う内容、共有した会議がそのサーバーに送られます。オフのあいだはすべて iPhone に残り、文字起こしと議事録が作られないだけです。',
+        ) + ul([
+          '<strong>プッシュ通知</strong>：サインインすると、この iPhone のプッシュ通知用のトークン（Apple のプッシュ通知サービスが発行）をアカウントと一緒にサインイン先のサーバーに送り、お知らせとアクティビティの通知に使います。',
+          '<strong>iCloud</strong>：iCloud 同期をオンにすると、会議はあなた自身の iCloud（Apple の CloudKit のプライベートデータベース）に保存されます。iCloud バックアップは iPhone の設定に従います。どちらもあなたの Apple アカウントの中にあり、私たちはアクセスできません。',
+          '<strong>App 内課金</strong>：アプリ内で拾音クラウドを購読したり、ほかの App 内課金を購入したりすると、支払いは Apple が Apple のプライバシーポリシーに従って処理します。私たちが受け取るのは取引の情報（商品、状態、有効期限、取引 ID）だけで、支払い情報は見られません。',
+          '<strong>公開する名前</strong>：アプリで名前を公開すると選んだときだけ、その名前がアプリ内でほかの人に表示されます。選ばなければ表示されず、後から外すこともできます。',
+          '<strong>匿名の利用統計</strong>：iPhone 版は送りません。',
+          '<strong>削除</strong>：拾音アプリを削除すると、iPhone の中のデータも削除されます。iCloud に同期した会議は iPhone の「設定 → Apple アカウント → iCloud」で管理します。拾音クラウドのアカウントは、アプリの Settings → Account → Delete Account… で削除します。',
+        ]) },
         { id: 'summarizer', h2: '選んだ要約ツールに送るもの', body: p(
           '議事録の作成、回答にもとづく修正、文字起こしの校正、話者名の推測、会議への質問のとき、拾音は必要な内容をあなたのコンピューターから選んだ要約ツールへ直接送ります。あなた自身がインストールしてログインした Claude Code、Codex、Antigravity、またはあなた自身の Anthropic、OpenAI、Gemini、OpenAI 互換 API です。私たちを経由することはありません。',
           '送られる可能性がある内容：',
@@ -481,7 +533,7 @@ export const legal = {
           'Don’t summarize にすると何も送りません。OpenAI 互換 API がこのコンピューター（localhost）のモデルを指している場合、内容はコンピューターの外に出ません。',
         ) },
         { id: 'usage', h2: '匿名の利用統計', body: p(
-          '何人が使っているか、どの機能がよく使われるか、どこで失敗しやすいかを知るため、拾音は毎日、直近数日分の集計を私たちの統計サーバー（usage.weibuilds.com、Cloudflare Workers 上）に送ります。1 日 1 件で、内容は次のとおりです。',
+          '何人が使っているか、どの機能がよく使われるか、どこで失敗しやすいかを知るため、Mac 版・Windows 版の拾音は毎日、直近数日分の集計を私たちの統計サーバー（usage.weibuilds.com、Cloudflare Workers 上）に送ります。1 日 1 件で、内容は次のとおりです。',
         ) + ul([
           'ランダムに作ったインストール ID（あなたの身元、アカウント、コンピューターのシリアル番号とは無関係）と日付',
           'プラットフォーム（Mac または Windows）、拾音のバージョン、OS のバージョン、チップまたはプロセッサーの型番、インターフェースの言語',
@@ -503,17 +555,17 @@ export const legal = {
         { id: 'cloud', h2: '拾音クラウド', body: p(
           '以下のデータが私たちに届くのは、拾音クラウドにログインしてその機能を使うときだけです。ログインしていなければ、拾音は上記のとおりすべてあなたのコンピューターで動きます。',
         ) + ul([
-          '<strong>アカウント</strong>：Google アカウントのメールアドレスと名前（ログインと連絡のため）、ログインしているコンピューター（名前、プラットフォーム、最近使った日時）。Google のパスワードを私たちが受け取ることはありません。',
-          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は、Mac 版はあなたのコンピューターで、Windows 版は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
+          '<strong>アカウント</strong>：Google または Apple のアカウントのメールアドレスと名前（ログインと連絡のため。Apple でログインしてメールを非公開にした場合は、Apple の転送用アドレス）、ログインしている端末（名前、プラットフォーム、最近使った日時）。Google や Apple のパスワードを私たちが受け取ることはありません。',
+          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は、Mac 版はあなたのコンピューターで、Windows 版と iPhone 版は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
           '<strong>クラウド要約</strong>：クラウド要約を選ぶと、必要な内容（上の「選んだ要約ツールに送るもの」と同じ）が私たちのサーバーを経由して、私たちが利用する AI サービスに送られます。送受信した内容は保存せず、使用量（回数、トークン数、費用）だけを記録します。',
           '<strong>共有</strong>：拾音クラウドで共有した会議は、共有を停止するか、期限が切れるか、アカウントを削除するまで、暗号化して私たちのサーバーに保存します。共有時に入力した受信者のメールアドレスは、相手がログイン後に閲覧できるようにするために使います。',
           ...(RECORDS ? ['<strong>クラウド記録</strong>：拾音で「会議をクラウドに保存」をオンにした場合にのみ、会議の文字起こし、議事録、録音を暗号化して私たちのサーバーに保存し、ほかの端末やウェブで見られるようにします。クラウド上の記録は拾音からいつでも削除できます。プランにクラウド記録の容量がなくなった場合は 60 日間保存したあと削除します。アカウントを削除した場合も 60 日間保存し（その間にアカウントを復元すれば元に戻ります）、その後削除します。パソコンに保存されている会議は影響を受けません。'] : []),
-          '<strong>お支払い</strong>：お支払いは Paddle（Paddle.com、私たちの販売代理店）が処理し、支払い情報は Paddle のプライバシーポリシーに従って扱われます。私たちが受け取るのはサブスクリプションの状態、プラン、金額、国、Paddle の顧客 ID だけで、カード番号は見られません。',
+          '<strong>お支払い</strong>：お支払いは Paddle（Paddle.com、私たちの販売代理店）が処理し、支払い情報は Paddle のプライバシーポリシーに従って扱われます。私たちが受け取るのはサブスクリプションの状態、プラン、金額、国、Paddle の顧客 ID だけで、カード番号は見られません。iPhone のアプリ内で購読や購入をした場合、支払いは Apple が Apple のプライバシーポリシーに従って処理し、私たちが受け取るのは取引の情報（商品、状態、有効期限、取引 ID）だけです。',
           '<strong>使用量と記録</strong>：毎月の文字起こしの分数と要約の回数を、利用枠と費用の計算に使います。安全と不正利用の防止のため、登録時とログイン時の IP アドレスを記録し、90 日間保存します。サーバーのログはルート、ステータス、時間だけを記録し、内容は記録せず、14 日間保存します。',
           '<strong>ウェブページ</strong>：拾音クラウドのページ（マイ・サブスクリプション、共有、お支払い）にログインすると、ログインとセキュリティに必要な Cookie を使います（<a href="{{cookies}}">Cookie ポリシー</a>を参照）。広告やトラッキングはありません。',
           '<strong>お知らせメール</strong>：ログインに使ったメールアドレスに、サブスクリプション開始時のご案内メールと、クラウド文字起こし・クラウド要約・クラウド記録の使用量が上限に近づいたとき、上限に達したときのお知らせをお送りします。使用量のお知らせは、マイ・サブスクリプションまたはメール内のリンクから停止できます。メールは Resend を通じて送信し、開封やリンクのクリックは追跡せず、広告メールも送りません。',
-          '<strong>サービス提供者</strong>：Google（ログイン）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）、Resend（お知らせメールの送信）。これらの機能を提供するためだけにデータを処理します。',
-          '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます。60 日を過ぎると、ログイン情報、コンピューター、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
+          '<strong>サービス提供者</strong>：Google（ログイン）、Apple（ログイン、iPhone の App 内課金、プッシュ通知）、Cloudflare（ネットワークと保護）、GPUtw（クラウド文字起こし）、AI サービス（クラウド要約）、Paddle（お支払い）、Resend（お知らせメールの送信）。これらの機能を提供するためだけにデータを処理します。',
+          '<strong>ダウンロードと削除</strong>：マイ・サブスクリプションで拾音クラウドのデータをダウンロードしたり、アカウントを削除したりできます。削除から 60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードやアカウントの復元ができます。60 日を過ぎると、ログイン情報、端末、共有を削除し、メールアドレスと名前も消去します。個人データを含まない使用量の数字だけを（会計のため）残します。',
         ]) },
         { id: 'company', h2: '会社のサーバー', body: p(
           '会社が設置した拾音サーバーにログインすると、ログインは会社のログインページで行います。文字起こしと要約を会社のサーバーに任せることができ、その場合は録音と要約に使う内容が会社のサーバーに送られます。会社の用語集はあなたのコンピューターにダウンロードされます。サーバー経由で共有した会議は、共有を停止するか期限が切れるまで会社のサーバーに保存されます。',
@@ -549,13 +601,14 @@ export const legal = {
     },
     terms: {
       title: '利用規約｜拾音 Shiyin',
-      description: '拾音アプリ、拾音クラウド、このウェブサイトの利用規約：AGPL-3.0 で公開、保証なし、録音の前に法律を守り同意を得ること、AI が作った内容は自分で確認すること、拾音クラウドの支払い・更新・解約・返金。',
+      description: '拾音アプリ、拾音クラウド、このウェブサイトの利用規約：パソコン版は AGPL-3.0、iPhone 版は App Store の使用許諾、保証なし、録音の前に法律を守り同意を得ること、AI が作った内容は自分で確認すること、拾音クラウドの支払い・更新・解約・返金。',
       h1: '利用規約',
-      lead: '拾音は CHUN WEI CHANG が個人で開発しているオープンソースのアプリで、拾音クラウドも同人が提供しています。アプリ、拾音クラウド、またはこのウェブサイトを使うと、以下の規約に同意したものとみなされます。わからない点があれば、お気軽にメールでお問い合わせください。',
+      lead: '拾音は CHUN WEI CHANG が個人で開発している議事録アプリ（Mac、Windows、iPhone）で、拾音クラウドも同人が提供しています。アプリ、拾音クラウド、またはこのウェブサイトを使うと、以下の規約に同意したものとみなされます。わからない点があれば、お気軽にメールでお問い合わせください。',
       sections: [
         { id: 'license', h2: 'ライセンス', body: p(
-          '拾音は GNU Affero 一般公衆利用許諾書 第 3 版（AGPL-3.0）で公開しており、ソースコードは <a href="https://github.com/juinwei7/Shiyin">GitHub</a> にあります。無料で使用、改変、再配布できます。改変したバージョンを配布する場合、またはネットワーク経由で他の人に使わせる場合は、同じライセンスでソースコードを提供する必要があります。権利と義務の詳細は<a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">ライセンスの全文</a>に従います。',
+          '拾音の Mac 版・Windows 版は GNU Affero 一般公衆利用許諾書 第 3 版（AGPL-3.0）で公開しており、ソースコードは <a href="https://github.com/juinwei7/Shiyin">GitHub</a> にあります。無料で使用、改変、再配布できます。改変したバージョンを配布する場合、またはネットワーク経由で他の人に使わせる場合は、同じライセンスでソースコードを提供する必要があります。権利と義務の詳細は<a href="https://github.com/juinwei7/Shiyin/blob/main/LICENSE">ライセンスの全文</a>に従います。',
           '5.5.0 以前のバージョンは MIT ライセンスで公開しており、それらのバージョンには引き続き MIT が適用されます。拾音が使っているオープンソースのソフトウェアとモデルは、それぞれのライセンスに従います（アプリの About にあります）。',
+          'iPhone 版は App Store からダウンロードし、Apple の標準使用許諾契約（<a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Licensed Application End User License Agreement</a>）とこの規約に従って使用します。',
         ) },
         { id: 'warranty', h2: '無保証', body: p(
           '拾音は現状のまま提供し、商品性、特定目的への適合性、権利の非侵害を含め、明示・黙示を問わずいかなる保証もしません（AGPL-3.0 第 15 条・第 16 条を参照）。',
@@ -570,22 +623,24 @@ export const legal = {
         ) },
         { id: 'thirdparty', h2: '第三者のサービス', body: p(
           '選んだ要約ツール（Claude、ChatGPT、Gemini、各社の API など）、モデルを配布する Hugging Face、アプリとアップデートを置いている GitHub、OS が提供するサービスには、それぞれの規約とプライバシーポリシーが適用されます。API の料金はあなた自身のアカウントに請求されます。これらのサービスの内容、可用性、料金について私たちは責任を負いません。',
-          '拾音クラウドが利用するサービス（Google のログイン、Cloudflare、GPUtw、AI サービス、Paddle）にも、それぞれの規約が適用されます。',
+          '拾音クラウドが利用するサービス（Google と Apple のログイン、App Store、Cloudflare、GPUtw、AI サービス、Paddle）にも、それぞれの規約が適用されます。',
         ) },
         { id: 'cloud', h2: '拾音クラウド', body: ul([
           '<strong>提供者</strong>：拾音クラウドは CHUN WEI CHANG（個人、台湾）が提供しています。',
-          '<strong>アカウント</strong>：Google アカウントでログインします。アカウントはご本人だけが使い、他人に貸したり複数人で共有したりしないでください。ログインしたコンピューターは大切に管理し、使わなくなったものはマイ・サブスクリプション → ログイン中のパソコンでログアウトしてください。',
+          '<strong>アカウント</strong>：Google または Apple のアカウントでログインします。アカウントはご本人だけが使い、他人に貸したり複数人で共有したりしないでください。ログインした端末は大切に管理し、使わなくなったものはマイ・サブスクリプション → ログイン中のパソコンでログアウトしてください。',
           '<strong>プランと利用枠</strong>：各プランの料金と利用枠は<a href="{{pricing}}">料金のページ</a>にあります。利用枠は請求期間ごとにリセットされ、使い残しは繰り越されません。録音がプランの上限より長い場合や、その期間の利用枠を使い切った場合は、次の期間またはアップグレードまでクラウド文字起こしと要約が止まります。あなたのコンピューター上の拾音の機能には影響しません。',
-          '<strong>お支払い</strong>：ご注文の手続きは、私たちのオンライン販売代理店 Paddle.com が行います。Paddle.com がすべてのご注文の販売者（Merchant of Record）として、決済、領収書、税金を扱います。価格は新台湾ドルで、税込みです。私たちがカード番号を見ることはありません。',
+          '<strong>お支払い</strong>：ウェブでのご契約の場合、ご注文の手続きは、私たちのオンライン販売代理店 Paddle.com が行います。Paddle.com がすべてのご注文の販売者（Merchant of Record）として、決済、領収書、税金を扱います。価格は新台湾ドルで、税込みです。私たちがカード番号を見ることはありません。',
           '<strong>自動更新</strong>：サブスクリプションは解約するまで、各期間（毎月または毎年）の終わりに自動で更新・請求されます。初回のご契約の初月価格は最初の期間だけに適用され、2 期目からは通常価格です。',
-          '<strong>解約</strong>：マイ・サブスクリプションからいつでも解約できます。解約後もその期間の終わりまで使え、それ以降は請求されず、Free に戻ります。',
+          '<strong>解約</strong>：ウェブでのご契約は、マイ・サブスクリプションからいつでも解約できます。解約後もその期間の終わりまで使え、それ以降は請求されず、Free に戻ります。',
           '<strong>プランの変更</strong>：アップグレードはすぐに反映され、その期間の残りの日数分を日割りで請求します。ダウングレードはその期間の終わりに反映されます。',
+          '<strong>iPhone でのご契約</strong>：iPhone のアプリ内で購読した場合は、App Store を通じて Apple に支払い、決済、領収書、税金は Apple が扱います。価格は App Store に表示される地域ごとの価格です。サブスクリプションは期間終了前の 24 時間以内に Apple が自動で更新します。止めるには、期間終了の 24 時間以上前に iPhone の「設定 → Apple アカウント → サブスクリプション」で解約してください。プランの変更もそこで、Apple の規則に従って行います。',
+          '<strong>そのほかの App 内課金</strong>：iPhone 版のそのほかの App 内課金は 1 回限りの支払いで、Apple が代金を受け取り、自動更新はありません。',
           '<strong>返金</strong>：<a href="{{refund}}">返金ポリシー</a>をご覧ください。',
           '<strong>価格の変更</strong>：価格を変更するときは、少なくとも 30 日前にこのウェブサイトとメールでお知らせします。支払い済みの期間には影響せず、新しい価格は次の期間から適用されます。同意しない場合は、新しい価格が適用される前に解約できます。',
           '<strong>適正な利用</strong>：処理する権利のない録音や違法な内容に拾音クラウドを使わないでください。また、プログラムでの大量の呼び出し、転売、利用枠の回避もしないでください。不正利用（たとえば無料枠を得るための大量のアカウント登録）を見つけた場合、関係するアカウントを一時停止または停止することがあります。',
-          '<strong>サービスの可用性</strong>：拾音クラウドは個人が運営し、サーバーは台湾にあります。サービスの維持に努めますが、メンテナンス、ネットワーク、第三者のサービス（Google、Cloudflare、GPUtw、AI サービス、Paddle）の問題で一時的に使えないことがあり、中断しないことは保証しません。クラウドの文字起こしと要約の結果は、「AI が作る内容」のとおりご自身で確認してください。',
+          '<strong>サービスの可用性</strong>：拾音クラウドは個人が運営し、サーバーは台湾にあります。サービスの維持に努めますが、メンテナンス、ネットワーク、第三者のサービス（Google、Apple、Cloudflare、GPUtw、AI サービス、Paddle）の問題で一時的に使えないことがあり、中断しないことは保証しません。クラウドの文字起こしと要約の結果は、「AI が作る内容」のとおりご自身で確認してください。',
           '<strong>サービスの終了</strong>：拾音クラウドを終了する場合は、少なくとも 30 日前にお知らせし、メールでもご連絡します。前払いでまだ使っていない期間の分は日割りで返金します。',
-          '<strong>アカウントの削除</strong>：マイ・サブスクリプション → アカウントの削除で削除でき、先にサブスクリプションを解約します。60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードや復元ができ、それを過ぎると削除します（<a href="{{privacy}}#cloud">プライバシーポリシー</a>を参照）。',
+          '<strong>アカウントの削除</strong>：マイ・サブスクリプション → アカウントの削除で削除でき、先にサブスクリプションを解約します。60 日以内に同じ Google または Apple のアカウントでログインすると、データのダウンロードや復元ができ、それを過ぎると削除します（<a href="{{privacy}}#cloud">プライバシーポリシー</a>を参照）。iPhone で Apple を通じて購読している場合は、先に iPhone の設定で Apple のサブスクリプションを解約してください。解約しないと、アカウントを削除しても Apple からの請求は続きます。',
         ]) },
         { id: 'enterprise', h2: '企業での利用', body: p(
           '会社が設置する拾音サーバーについては、利用範囲、データの保存、サポートを会社と私たちの間で別途取り決めます。会社のサーバー経由で拾音を使う社員は、会社の規定にも従ってください。',
@@ -606,18 +661,22 @@ export const legal = {
     },
     refund: {
       title: '返金ポリシー｜拾音 Shiyin',
-      description: '拾音クラウドの返金ポリシー：初回のお支払いから 7 日以内なら全額返金。更新やアップグレードの差額は返金しません。いつでも解約でき、その期間の終わりまで使えます。',
+      description: '拾音クラウドの返金ポリシー：ウェブでの初回のお支払いから 7 日以内なら全額返金。iPhone で Apple を通じて支払った分は Apple が返金を扱います。更新やアップグレードの差額は返金しません。いつでも解約でき、その期間の終わりまで使えます。',
       h1: '返金ポリシー',
-      lead: '拾音アプリ自体は無料です。このポリシーは、CHUN WEI CHANG が提供する拾音クラウドの有料プラン（Standard、Pro）だけに適用され、お支払いは Paddle.com が処理します。',
+      lead: '拾音アプリ自体は無料です。このポリシーは、CHUN WEI CHANG が提供する拾音クラウドの有料プラン（Standard、Pro）だけに適用され、ウェブでのお支払いは Paddle.com が、iPhone のアプリ内でのお支払いは Apple が処理します（「iPhone で Apple を通じて支払った場合」を参照）。',
       sections: [
         { id: 'first', h2: '初回のお支払いから 7 日以内は全額返金', body: p(
-          '拾音クラウドを初めてご契約（月払い・年払いとも）してお支払いから 7 日以内に、ログインに使っている Google のメールアドレスまたは Paddle の領収書の注文番号を添えて {{contact}} までメールでご連絡いただければ、全額を返金します。返金後はサブスクリプションをすぐに解約し、アカウントは Free に戻ります。',
+          '拾音クラウドをウェブで初めてご契約（月払い・年払いとも）してお支払いから 7 日以内に、ログインに使っている Google のメールアドレスまたは Paddle の領収書の注文番号を添えて {{contact}} までメールでご連絡いただければ、全額を返金します。返金後はサブスクリプションをすぐに解約し、アカウントは Free に戻ります。',
+        ) },
+        { id: 'apple', h2: 'iPhone で Apple を通じて支払った場合', body: p(
+          'iPhone のアプリ内での購読や購入は App Store を通じて Apple に支払われ、返金も Apple が扱います。<a href="https://reportaproblem.apple.com/">reportaproblem.apple.com</a> から申請してください。App Store での支払いを私たちが返金することはできず、上記の 7 日以内の全額返金も適用されません。お困りのときはメールでご連絡ください。お手伝いします。',
+          '更新を止めるには、iPhone の「設定 → Apple アカウント → サブスクリプション」で解約してください。その期間の終わりまで使えます。',
         ) },
         { id: 'other', h2: 'その他のお支払い', body: p(
           '更新のお支払い、アップグレードの差額、初回以外のご契約のお支払いは返金しません。マイ・サブスクリプションからいつでも解約でき、その期間の終わりまで使え、それ以降は請求されません。',
         ) },
         { id: 'how', h2: '返金の方法', body: p(
-          'Paddle がお支払いに使った方法（クレジットカードなど）に返金します。反映までの期間は銀行やカード会社によって異なり、通常 5～10 営業日です。Paddle の領収書にあるリンクから Paddle に直接問い合わせることもできます。',
+          'ウェブでのご契約は、Paddle がお支払いに使った方法（クレジットカードなど）に返金します。反映までの期間は銀行やカード会社によって異なり、通常 5～10 営業日です。Paddle の領収書にあるリンクから Paddle に直接問い合わせることもできます。',
         ) },
         { id: 'problems', h2: '私たちの側で問題が起きたとき', body: p(
           '私たちの側の問題（たとえばクラウド文字起こしが長時間使えない）で有料の機能を使えなかった場合は、メールでご連絡ください。返金を含め、個別に対応します。',

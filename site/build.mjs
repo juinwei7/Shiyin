@@ -16,8 +16,8 @@ import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { loadAllReleases, loadStars } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage } from './src/pages.mjs';
+import { loadAllReleases, loadStars, loadAppStore } from './src/releases.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, iphonePage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage } from './src/pages.mjs';
 import { CLOUD_PAGES, cloudHeaders } from './src/cloud.mjs';
 import { pricingUpdated } from './src/pricing.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
@@ -25,6 +25,7 @@ import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
 import { content, LANGS, DISCORD } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
+import { APP_STORE_ID, APP_STORE_URL, APP_STORE_FALLBACK, IPHONE_ANNOUNCE_UNTIL } from './src/iphone.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
@@ -33,11 +34,12 @@ const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
 const cloudApi = (process.env.SHIYIN_API_URL || 'https://shiyin-api.weibuilds.com').replace(/\/+$/, '');
 const cloudPages = process.env.SHIYIN_CLOUD_PAGES === '1';
-// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）
+// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）；iPhone 版在 iphone/ 底下（§22.1）
 const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
 const SHOTS = [
   ...['', 'en/'].flatMap((dir) => NAMES.flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
   ...['windows/', 'en/windows/'].flatMap((dir) => NAMES.map((name) => `docs/images/${dir}${name}.png`)),
+  ...['iphone/', 'en/iphone/'].flatMap((dir) => ['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `docs/images/${dir}${name}.png`)),
 ];
 
 try {
@@ -47,6 +49,8 @@ try {
     stars: await loadStars({ file: args.repo, offline: Boolean(args.releases) }),
     downloads: [...releases, ...windows].reduce((sum, r) => sum + r.downloads, 0),
   };
+  // iPhone 版在 App Store 的版本（docs/website.md §22.6）：讀不到、--releases 離線時用 iphone.mjs 的備用值
+  const ios = await loadAppStore({ id: APP_STORE_ID, fallback: APP_STORE_FALLBACK, offline: Boolean(args.releases) });
   await checkImages();
   const css = await readFile(path.join(here, 'src/style.css'), 'utf8');
   // 首頁的示範（docs/website.md §10）：樣式寫進首頁，script 另外放一個檔案（CSP 只允許自己網站的 script）
@@ -83,13 +87,15 @@ try {
   // 使用情境（首頁）、方案頁的樣式（docs/website.md §4.12）
   const usecasesCss = await readFile(path.join(here, 'src/usecases.css'), 'utf8');
   const pricingCss = await readFile(path.join(here, 'src/pricing.css'), 'utf8');
-  const page = { site, css, scenesCss, usecasesCss, pricingCss, releases, windows: windows[0] ?? null, stats, videos, motion };
-  // 每一頁都有的：動畫和公告列的 script、頂部公告列的最新版（docs/website.md §4.12）
-  setSite({ motion, latest: releases[0] });
+  const page = { site, css, scenesCss, usecasesCss, pricingCss, releases, windows: windows[0] ?? null, ios, stats, videos, motion };
+  // 每一頁都有的：動畫和公告列的 script、平台判斷的 script、頂部公告列的最新版（docs/website.md §4.12）；iPhone 版上架那陣子公告列換成 iPhone 版（§22.2）
+  setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform });
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page, platform }));
+    // iPhone 版的頁面（docs/website.md §22.1）
+    await write(ROUTES.iphone(lang) + 'index.html', iphonePage({ lang, ...page }));
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page }));
     // 企業版（docs/website.md §18）
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
@@ -136,22 +142,25 @@ try {
   // Windows 版（docs/website.md §7）：/download/windows 是 x64、/download/windows-arm64 是 ARM64；還沒有 Windows 版時不加
   const win = windows[0];
   // /discord 轉到 Discord 社群的邀請連結（頁尾、社群貼文用；換邀請碼只改 content.mjs 的 DISCORD）
+  // /download/iphone 轉到 App Store（徽章、QR code、社群貼文用，§22.2）
   await write('/_redirects', LANGS.map((lang) => `${content[lang].prefix}/download ${dmg} 302\n`
-    + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')).join('')
+    + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')
+    + `${content[lang].prefix}/download/iphone ${APP_STORE_URL} 302\n`).join('')
     + `/discord ${DISCORD} 302\n`);
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
-  await write('/sitemap.xml', sitemap(releases[0].date, win?.date));
+  await write('/sitemap.xml', sitemap(releases[0].date, win?.date, ios.date));
   // llms.txt 的說明文件：英文的主題總覽和小頁
   const docLinks = TOPICS.flatMap((t) => [
     { name: t.en.name, path: docPath('en', t.id), description: t.en.lead },
     ...t.pages.map((p) => { const c = pageContent('en', t, p); return { name: `${t.en.name}: ${c.h1}`, path: pagePath('en', t.id, p.slug), description: c.desc }; }),
   ]);
-  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, guides: GUIDES, docs: docLinks }));
+  await write('/llms.txt', llmsTxt({ site, latest: releases[0], windows: win ?? null, ios, guides: GUIDES, docs: docLinks }));
   await write(`/${INDEXNOW_KEY}.txt`, INDEXNOW_KEY);
 
   console.log(`網站已產生：${path.relative(process.cwd(), out) || '.'}`);
   console.log(`網址 ${site}，共 ${releases.length} 個版本，最新 ${releases[0].version}（${releases[0].dmg.name}）`);
   if (win) console.log(`Windows 版：最新 ${win.version}（${win.x64.name}、${win.arm64.name}）`);
+  console.log(`iPhone 版：App Store ${ios.version}（${ios.date.slice(0, 10)}）`);
   console.log(`GitHub：${stats.stars ?? '（讀不到）'} 顆星，已下載 ${stats.downloads} 次`);
 } catch (e) {
   console.error(e.message);
@@ -179,7 +188,7 @@ async function checkImages() {
 }
 
 // lastmod：首頁和版本說明跟著最新版變，指南用各篇的 updated（docs/website.md §14.1）
-function sitemap(updated, windowsUpdated) {
+function sitemap(updated, windowsUpdated, iphoneUpdated) {
   // paths：各語言的網址（只列有的語言）
   const entries = (paths, lastmod) => {
     const langs = LANGS.filter((l) => paths[l]);
@@ -196,6 +205,7 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     ...entries(all('home'), updated.slice(0, 10)),
     ...entries(all('changelog'), updated.slice(0, 10)),
     ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
+    ...entries(all('iphone'), iphoneUpdated.slice(0, 10)),
     ...entries(all('enterprise'), enterpriseUpdated),
     ...entries(all('pricing'), pricingUpdated),
     // 法律頁、指南的主題總覽和小頁先不放（noindex，§14.6）：Google 收錄官網之後再加回來
