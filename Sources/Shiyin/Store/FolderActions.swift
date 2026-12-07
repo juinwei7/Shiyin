@@ -29,8 +29,13 @@ extension AppModel {
     /// 看某個資料夾時包含的範圍：自己和所有子孫（R153.3）
     func folderScope(_ id: Int64) -> Set<Int64> { folderTree.subtree(id) }
 
-    /// 新會議要放進的資料夾：正在看某個資料夾時就放那裡
-    var currentFolder: Int64? { importFolderOverride ?? (showTrash ? nil : folderFilter) }
+    /// 新會議要放進的資料夾：正在看某個資料夾時就放那裡（檔案拖到資料夾上是 importFolderOverride，照拖的地方）。
+    /// 看著共用資料夾時不放：放進去同事就看得到，要自己移進去、經過移進共用資料夾的說明（R151.2，2026-12-07 code review 後使用者選的）
+    var currentFolder: Int64? {
+        if let importFolderOverride { return importFolderOverride }
+        guard !showTrash, let folderFilter, folderSharing(folderFilter) == 0 else { return nil }
+        return folderFilter
+    }
 
     func moveToFolder(_ id: Int64, folderId: Int64?) { moveToFolder([id], folderId: folderId) }
 

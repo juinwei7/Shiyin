@@ -356,7 +356,11 @@ public sealed class MainState
     }
 
     /// <summary>新會議要放進的資料夾：正在看某個資料夾時就放那裡（null 是不放）</summary>
-    public long? CurrentFolder => ShowTrash ? null : FolderFilter;
+    /// <summary>
+    /// 新錄的、匯入的會議放進的資料夾：正在看的那個。看著共用資料夾時不放：放進去同事就看得到，要自己移進去、經過說明
+    /// （R151.2，2026-12-07 code review 後使用者選的，同 Mac 的 currentFolder）
+    /// </summary>
+    public long? CurrentFolder => ShowTrash || FolderSharing(FolderFilter) != 0 ? null : FolderFilter;
 
     public MeetingStatus? DetailStatus => Detail is null ? null : host.Controller.Status(Detail);
 
