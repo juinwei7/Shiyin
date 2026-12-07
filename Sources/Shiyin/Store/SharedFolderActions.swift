@@ -33,10 +33,8 @@ extension AppModel {
         return server.kind == .company && server.account?.sharedFolders == true && server.account?.records == true
     }
 
-    func folderRecord(_ id: Int64?) -> Folder? {
-        guard let id else { return nil }
-        return folderList.first { $0.id == id }
-    }
+    /// 側欄每一列重畫都會問：用 folderTree 的字典，不逐一找（code review 2026-12-07）
+    func folderRecord(_ id: Int64?) -> Folder? { folderTree.folder(id) }
 
     /// 0 一般、1 我建立的、2 我加入的
     func folderSharing(_ id: Int64?) -> Int { folderRecord(id)?.shared ?? 0 }

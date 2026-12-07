@@ -575,6 +575,7 @@ final class AppModel {
             Task { await self.liveTranslator.start(language: language, enabled: AppSettings.liveTranslation, keepTranslations: true) }
         }
         notifier.onOpen = { [weak self] id in self?.reveal(id) }
+        notifier.isRecording = { [weak self] in self?.recorder.isRecording == true }
     }
 
     private var started = false

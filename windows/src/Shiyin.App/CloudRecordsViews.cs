@@ -272,6 +272,7 @@ public static class CloudRecordsUi
 
     static async Task ConfirmExclude(MainWindow window, AppHost host, long id)
     {
+        if (host.Cloud.ExcludeBlocked(id)) return;
         if (!await Dialogs.Confirm(window, L.T("不再同步這場？"), L.T("雲端上的這場會刪掉，其他裝置和網頁上看不到；這台電腦的會留著，之後也不會自動存上去。"), L.T("不再同步"))) return;
         try { await host.Cloud.Exclude(id); }
         catch (Exception e) when (e is EnterpriseException or HttpRequestException) { host.Post(() => _ = Dialogs.Alert(window, L.T("不再同步這場失敗"), e.Message)); }
