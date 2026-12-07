@@ -547,4 +547,14 @@ public sealed class StringsTests
         Assert.Equal("時程\n目標 10/21\n\n部署",
             MeetingNotes.CopyText([new MeetingNotes.Topic("時程", "00:00", [new MeetingNotes.Item("目標 10/21")]), new MeetingNotes.Topic("部署", "00:04", [])]));
     }
+
+    /// <summary>待確認只有確認、略過時送出後的提示（GitHub #52）：同 Mac 的 testReviewResolvedNotice</summary>
+    [Fact]
+    public void ReviewResolvedNotice()
+    {
+        Assert.Null(Shiyin.Services.AppController.ResolvedNotice(0, 0));
+        Assert.Equal("已確認 2 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(2, 0));
+        Assert.Equal("已略過 3 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(0, 3));
+        Assert.Equal("已確認 1 題、略過 4 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(1, 4));
+    }
 }

@@ -114,4 +114,12 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertNil(act(SidebarRowDrop(meetings: { _ in }), files: true))
         XCTAssertNil(act(SidebarRowDrop(), meetings: true))
     }
+
+    /// 待確認只有確認、略過時送出後的提示（GitHub #52）：同 Windows 的 ReviewResolvedNotice
+    @MainActor func testReviewResolvedNotice() {
+        XCTAssertNil(AppModel.resolvedNotice(confirmed: 0, skipped: 0))
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 2, skipped: 0), "已確認 2 題，會議紀錄不用修改")
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 0, skipped: 3), "已略過 3 題，會議紀錄不用修改")
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 1, skipped: 4), "已確認 1 題、略過 4 題，會議紀錄不用修改")
+    }
 }

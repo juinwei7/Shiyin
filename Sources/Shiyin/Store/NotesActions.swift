@@ -214,11 +214,23 @@ extension AppModel {
         }
         runner.wake()
         if revising && !answered.isEmpty { noticeMessage = String(localized: "前面的回答還在修正，這次的回答排在後面接著改") }
+        let skipped = dismissed.filter { notes.reviewItems.indices.contains($0) }.count
+        // 只有確認、略過（不用整理工具）：說清楚做了什麼，不然只看到「都處理完了」會以為 AI 沒處理（GitHub #52）
+        if answered.isEmpty, let notice = Self.resolvedNotice(confirmed: confirmed.count, skipped: skipped) { noticeMessage = notice }
         // 題目都處理完時紀錄頂部可以接著再找（R114.5）；還有題目、校稿還沒好時畫面不顯示
         reviewFinished.insert(id)
         // 匿名統計（R41.7）：只記題數
-        UsageStats.shared.reviewed(answered: answered.count, confirmed: confirmed.count,
-                                   skipped: dismissed.filter { notes.reviewItems.indices.contains($0) }.count)
+        UsageStats.shared.reviewed(answered: answered.count, confirmed: confirmed.count, skipped: skipped)
         return true
+    }
+
+    /// 送出的題目都是確認、略過時的提示（同 Windows 的 ResolvedNotice）
+    nonisolated static func resolvedNotice(confirmed: Int, skipped: Int) -> String? {
+        switch (confirmed, skipped) {
+        case (0, 0): return nil
+        case (let c, 0): return String(localized: "已確認 \(c) 題，會議紀錄不用修改")
+        case (0, let d): return String(localized: "已略過 \(d) 題，會議紀錄不用修改")
+        case (let c, let d): return String(localized: "已確認 \(c) 題、略過 \(d) 題，會議紀錄不用修改")
+        }
     }
 }

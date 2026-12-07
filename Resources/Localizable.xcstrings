@@ -13916,6 +13916,35 @@
         }
       }
     },
+    "已略過 %lld 題，會議紀錄不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已略过 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld question; the notes don't need changes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Skipped %lld questions; the notes don't need changes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已登入": {
       "extractionState": "manual",
       "localizations": {
@@ -13963,6 +13992,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "已登录 %@（%@）"
+          }
+        }
+      }
+    },
+    "已確認 %lld 題、略過 %lld 題，會議紀錄不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认 %lld 题、略过 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confirmed: %lld, skipped: %lld. The notes don't need changes"
+          }
+        }
+      }
+    },
+    "已確認 %lld 題，會議紀錄不用修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已确认 %lld 题，会议记录不用修改"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Confirmed %lld question; the notes don't need changes"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Confirmed %lld questions; the notes don't need changes"
+                }
+              }
+            }
           }
         }
       }

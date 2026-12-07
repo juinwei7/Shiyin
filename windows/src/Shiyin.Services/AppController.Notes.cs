@@ -184,11 +184,22 @@ public sealed partial class AppController
         });
         Runner.Wake();
         if (revising && answered.Count > 0) Notice?.Invoke(L.T("前面的回答還在修正，這次的回答排在後面接著改"));
+        // 只有確認、略過（不用整理工具）：說清楚做了什麼，不然只看到「都處理完了」會以為 AI 沒處理（GitHub #52，同 Mac）
+        if (answered.Count == 0 && ResolvedNotice(confirmed.Count, skipped) is { } notice) Notice?.Invoke(notice);
         // 題目都處理完時紀錄頂部可以接著再找（R114.5）；還有題目、校稿還沒好時畫面不顯示
         ReviewFinished.Add(id);
         Usage?.Reviewed(answered.Count, confirmed.Count, skipped);   // 匿名統計（R41.7）：只記題數
         return true;
     }
+
+    /// <summary>送出的題目都是確認、略過時的提示（同 Mac 的 resolvedNotice）</summary>
+    public static string? ResolvedNotice(int confirmed, int skipped) => (confirmed, skipped) switch
+    {
+        (0, 0) => null,
+        (_, 0) => L.F("已確認 %lld 題，會議紀錄不用修改", (long)confirmed),
+        (0, _) => L.F("已略過 %lld 題，會議紀錄不用修改", (long)skipped),
+        _ => L.F("已確認 %lld 題、略過 %lld 題，會議紀錄不用修改", (long)confirmed, (long)skipped),
+    };
 
     public void UpdateSegment(long meetingId, long segmentId, string text) => Perform(meetingId, () => Db.UpdateSegmentText(segmentId, text));
 
