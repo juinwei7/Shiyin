@@ -55,11 +55,7 @@ extension AppDatabase {
                     // 名字在第一層撞到的加數字；裡面的會議是自己的、不跟著共用
                     for child in try Row.fetchAll(db, sql: "SELECT id, name FROM folders WHERE parent_id = ? ORDER BY id", arguments: [id]) {
                         let name: String = child["name"]
-                        var free = name, n = 2
-                        while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ?)", arguments: [free]) == true {
-                            free = "\(name) \(n)"
-                            n += 1
-                        }
+                        let free = try Self.freeTopLevelName(db, trying: [name], base: name)
                         try db.execute(sql: "UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", arguments: [free, child["id"] as Int64])
                         changes.changed = true
                     }
@@ -84,15 +80,22 @@ extension AppDatabase {
     /// 我加入的資料夾在這台的名稱：伺服器的名稱，被第一層別的資料夾用掉時用 fallbackName，再不行加數字
     /// （共用資料夾一律在第一層，名字只要第一層裡不重複，design §128）
     nonisolated private static func sharedFolderName(_ db: Database, _ folder: SharedFolderState, excluding id: Int64?) throws -> String {
+        try freeTopLevelName(db, trying: [folder.name, folder.fallbackName], base: folder.fallbackName, excluding: id)
+    }
+
+    /// 第一層沒人用的名字（共用資料夾都在第一層，名字只要第一層裡不重複，design §128）：照順序試 trying，都用掉了就試「base 2」「base 3」…。
+    /// excluding：自己那一筆不算；onlyShared：只有共用資料夾算用掉（「名字 2」已經是自己的資料夾時直接用它）。
+    /// 原本這種迴圈寫了四份、條件各自寫（code review 2026-12-07），Windows 的 FreeTopLevelName 同一套
+    nonisolated static func freeTopLevelName(_ db: Database, trying candidates: [String] = [], base: String, excluding id: Int64? = nil,
+                                             onlyShared: Bool = false) throws -> String {
         func taken(_ name: String) throws -> Bool {
-            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ? AND id IS NOT ?)",
-                              arguments: [name, id]) ?? false
+            try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ? AND id IS NOT ?"
+                                  + (onlyShared ? " AND shared <> 0)" : ")"), arguments: [name, id]) ?? false
         }
-        if try !taken(folder.name) { return folder.name }
-        if try !taken(folder.fallbackName) { return folder.fallbackName }
+        for candidate in candidates where try !taken(candidate) { return candidate }
         var n = 2
-        while try taken("\(folder.fallbackName) \(n)") { n += 1 }
-        return "\(folder.fallbackName) \(n)"
+        while try taken("\(base) \(n)") { n += 1 }
+        return "\(base) \(n)"
     }
 
     /// 雲端紀錄拉到自己的資料夾、要建一個（design §117.3、§126.2、§128.4）：見 ownFolderId
@@ -110,19 +113,11 @@ extension AppDatabase {
         }
         let shared: Int = row["shared"]
         guard shared != 0 else { return row["id"] }
-        var n = 2
         if shared == 1 {
             // 「名字 2」已經是自己的（上一次匯入建的）就用那個，是共用資料夾才往下數
-            while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ? AND shared <> 0)",
-                                    arguments: ["\(name) \(n)"]) == true {
-                n += 1
-            }
-            return try folderId(db, creating: "\(name) \(n)", parent: parent)
+            return try folderId(db, creating: try freeTopLevelName(db, base: name, onlyShared: true), parent: parent)
         }
-        while try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM folders WHERE parent_id IS NULL AND name = ?)", arguments: ["\(name) \(n)"]) == true {
-            n += 1
-        }
-        try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: ["\(name) \(n)", row["id"] as Int64])
+        try db.execute(sql: "UPDATE folders SET name = ? WHERE id = ?", arguments: [try freeTopLevelName(db, base: name), row["id"] as Int64])
         return try folderId(db, creating: name, parent: parent)
     }
 

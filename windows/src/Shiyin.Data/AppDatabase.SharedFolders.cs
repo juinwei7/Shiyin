@@ -55,9 +55,8 @@ public sealed partial class AppDatabase
                 // 名字在第一層撞到的加數字；裡面的會議是自己的、不跟著共用（同 Mac）
                 foreach (var child in db.Query("SELECT id, name FROM folders WHERE parent_id = ? ORDER BY id", id))
                 {
-                    var (name, free, n) = (child.Str("name"), child.Str("name"), 2);
-                    while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL)", free) is long t && t != 0) free = $"{name} {n++}";
-                    db.Execute("UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", free, child.Long("id"));
+                    var name = child.Str("name");
+                    db.Execute("UPDATE folders SET name = ?, parent_id = NULL WHERE id = ?", FreeTopLevelName(db, [name], name), child.Long("id"));
                     changed = true;
                 }
             }
@@ -85,14 +84,22 @@ public sealed partial class AppDatabase
     /// 我加入的資料夾在這台的名稱：伺服器的名稱，被第一層別的資料夾用掉時用 FallbackName，再不行加數字
     /// （共用資料夾一定在第一層，名字只要同一層不重複，R153.7）
     /// </summary>
-    static string SharedFolderName(Db db, SharedFolderState folder, long? id)
+    static string SharedFolderName(Db db, SharedFolderState folder, long? id) =>
+        FreeTopLevelName(db, [folder.Name, folder.FallbackName], folder.FallbackName, id);
+
+    /// <summary>
+    /// 第一層沒人用的名字（共用資料夾都在第一層，名字只要第一層裡不重複，M§128）：照順序試 candidates，都用掉了就試「base 2」「base 3」…。
+    /// id：自己那一筆不算；onlyShared：只有共用資料夾算用掉（「名字 2」已經是自己的資料夾時直接用它）。
+    /// 原本這種迴圈寫了四份（code review 2026-12-07），同 Mac 的 freeTopLevelName
+    /// </summary>
+    internal static string FreeTopLevelName(Db db, IReadOnlyList<string> candidates, string baseName, long? id = null, bool onlyShared = false)
     {
-        bool Taken(string name) => db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL AND id IS NOT ?)", name, id) is long v && v != 0;
-        if (!Taken(folder.Name)) return folder.Name;
-        if (!Taken(folder.FallbackName)) return folder.FallbackName;
+        bool Taken(string name) => db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL AND id IS NOT ?"
+            + (onlyShared ? " AND shared <> 0)" : ")"), name, id) is long v && v != 0;
+        foreach (var candidate in candidates) if (!Taken(candidate)) return candidate;
         var n = 2;
-        while (Taken($"{folder.FallbackName} {n}")) n++;
-        return $"{folder.FallbackName} {n}";
+        while (Taken($"{baseName} {n}")) n++;
+        return $"{baseName} {n}";
     }
 
     /// <summary>雲端紀錄拉到自己的資料夾、封包匯入的資料夾要建一個（M§117.3、§126.2、§128.4）：見 OwnFolderId</summary>
@@ -109,14 +116,8 @@ public sealed partial class AppDatabase
         if (db.QueryOne("SELECT id, shared FROM folders WHERE name = ? AND parent_id IS ?", name, parent) is not { } row) return FolderId(db, name, parent);
         var shared = row.Int("shared");
         if (shared == 0) return row.Long("id");
-        var n = 2;
-        if (shared == 1)
-        {
-            while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL AND shared <> 0)", $"{name} {n}") is long t && t != 0) n++;
-            return FolderId(db, $"{name} {n}", parent);
-        }
-        while (db.Scalar("SELECT EXISTS (SELECT 1 FROM folders WHERE name = ? AND parent_id IS NULL)", $"{name} {n}") is long v && v != 0) n++;
-        db.Execute("UPDATE folders SET name = ? WHERE id = ?", $"{name} {n}", row.Long("id"));
+        if (shared == 1) return FolderId(db, FreeTopLevelName(db, [], name, onlyShared: true), parent);
+        db.Execute("UPDATE folders SET name = ? WHERE id = ?", FreeTopLevelName(db, [], name), row.Long("id"));
         return FolderId(db, name, parent);
     }
 
