@@ -66,14 +66,18 @@ struct SidebarRowDropDelegate: DropDelegate {
             }
             return true
         case .into?:
-            if let into = drop.into, let provider = info.itemProviders(for: [.shiyinSidebarItem]).first {
+            // 拖的是什麼要用 hasItemsConforming 看（同 kind）：itemProviders(for:) 拖別的東西時也會給，先走到資料夾那一支
+            // 讀不到鍵就結束，會議永遠放不進資料夾（GitHub #51，5.7.0 加子資料夾時壞的）；Finder 的檔案也不能先走到會議那一支
+            if let into = drop.into, info.hasItemsConforming(to: [.shiyinSidebarItem]),
+               let provider = info.itemProviders(for: [.shiyinSidebarItem]).first {
                 provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinSidebarItem.identifier) { data, _ in
                     guard let data, let key = String(data: data, encoding: .utf8) else { return }
                     DispatchQueue.main.async { into(key) }
                 }
                 return true
             }
-            if let meetings = drop.meetings, let provider = info.itemProviders(for: [.shiyinMeetingIDs]).first {
+            if let meetings = drop.meetings, info.hasItemsConforming(to: [.shiyinMeetingIDs]),
+               let provider = info.itemProviders(for: [.shiyinMeetingIDs]).first {
                 provider.loadDataRepresentation(forTypeIdentifier: UTType.shiyinMeetingIDs.identifier) { data, _ in
                     let ids = data.flatMap { String(data: $0, encoding: .utf8) }?.split(separator: ",").compactMap { Int64($0) } ?? []
                     DispatchQueue.main.async { if !ids.isEmpty { meetings(ids) } }
