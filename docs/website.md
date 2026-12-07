@@ -414,7 +414,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 
 ## 13. 贊助
 
-官網不放贊助（2026-12-01 起）：Paddle 正式帳號的網域審核把網站歸成「捐款（Other/Donations）」退件，捐款是 Paddle 不接的類別；使用者選了拿掉官網的贊助、讓拾音雲端（付費訂閱）成為網站上唯一的付費項目，再請 Paddle 重審。Ko-fi（`https://ko-fi.com/weiwei_chang`）只留在 GitHub 的 README。之後不要在官網加贊助、捐款的連結或文字。
+官網不放贊助（2026-12-01 起）：Paddle 正式帳號的網域審核把網站歸成「捐款（Other/Donations）」退件，捐款是 Paddle 不接的類別；使用者選了拿掉官網的贊助、讓拾音雲端（付費訂閱）成為網站上唯一的付費項目，再請 Paddle 重審。Ko-fi（`https://ko-fi.com/weiwei_chang`）只留在 GitHub 的 README。之後不要在官網加贊助、捐款的連結或文字。iPhone 打賞的感謝名單也不放官網（2026-12-07 使用者：「那先拿掉」；做好的 `/thanks/` 在 `thanks-page` 分支，不合 main；雲端專案 CD47）。
 
 ## 14. 搜尋和 AI 找得到
 
