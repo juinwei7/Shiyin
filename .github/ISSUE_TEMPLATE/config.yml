@@ -1,0 +1,9 @@
+# 保留空白 issue：拾音的「回報問題…」用 issues/new?body= 帶入版本和環境（舊版也是），不能被選範本的頁面擋掉
+blank_issues_enabled: true
+contact_links:
+  - name: 使用說明、常見問題 Guide & FAQ
+    url: https://shiyin.weibuilds.com
+    about: 先看看官網的說明 Check the website first
+  - name: Discord 社群 Community
+    url: https://discord.gg/bnZBUzWsEn
+    about: 想先問問看、聊聊用法 Questions and discussion

@@ -1,0 +1,25 @@
+name: 建議 Feature request
+description: 想要拾音多做什麼、哪裡可以更好 An idea to make Shiyin better
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 什麼情況下需要 When would you use it
+      description: 說說你在做什麼、遇到什麼不方便 What you were doing and what got in the way
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: 希望怎麼做 What you'd like
+      description: 想要的樣子；不確定也沒關係 How you imagine it working; rough ideas are fine
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台 Platform
+      multiple: true
+      options:
+        - Mac
+        - Windows

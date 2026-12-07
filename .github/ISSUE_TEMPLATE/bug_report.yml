@@ -1,0 +1,57 @@
+name: 回報問題 Bug report
+description: 拾音哪裡壞了、跟預期不一樣 Something is broken or doesn't work as expected
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **最快的方式**：在拾音的選單「說明 → 回報問題…」（Windows 在設定的「檢查與更新」）按「在 GitHub 回報」，版本和環境會自動帶入。
+        **Fastest way**: in Shiyin choose Help → Report a Problem… (on Windows: Settings → Status & Updates) and click "Report on GitHub" — version and environment are filled in for you.
+
+        請不要貼會議內容、逐字稿或 API key。Please don't paste meeting content, transcripts or API keys.
+  - type: textarea
+    id: what
+    attributes:
+      label: 發生了什麼 What happened
+      description: 看到什麼、跟你預期的哪裡不一樣 What you saw and what you expected instead
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎麼重現 Steps to reproduce
+      description: 一步一步寫，例如「把『其他會議』的一場拖到資料夾上放開」 Step by step, e.g. "drag a meeting onto a folder and drop it"
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 平台 Platform
+      options:
+        - Mac
+        - Windows
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 拾音版本 Shiyin version
+      description: 「拾音 → 關於拾音」看得到（Windows 在設定的「檢查與更新」） Shown in About Shiyin
+      placeholder: "5.7.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: 系統版本 OS version
+      placeholder: "macOS 26.1 / Windows 11 24H2"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截圖、錄影 Screenshots
+      description: |
+        有的話很有幫助。截圖拍不到拾音的話，看「設定 → 一般 → 分享畫面時藏起拾音的視窗」是不是打開了。
+        Very helpful if you have them. If screenshots don't capture Shiyin, check Settings → General → "Hide Shiyin's windows when sharing the screen".
