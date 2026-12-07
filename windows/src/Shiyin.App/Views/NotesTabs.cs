@@ -59,9 +59,30 @@ public sealed class NotesTabs
     /// <summary>閱讀的欄位最寬 680（同 Mac），靠左；文字放大時跟著變寬（R59.2）</summary>
     static ScrollViewer Reading(UIElement column) => Ui.Scroll(new ReadingColumn(column, Ui.C(680)), 32);
 
-    /// <summary>一段：標題（宋體、小一號，M§101.1）在上面，內容放進卡片（R127.1）</summary>
-    FrameworkElement Section(string title, MeetingLanguage language, UIElement content) =>
-        Ui.Column(8, Ui.Heading(title, language, Ui.C(16)), Ui.NotesCard(content));
+    /// <summary>
+    /// 一段：標題（宋體、小一號，M§101.1）在上面，內容放進卡片（R127.1）。copyText 給了的話標題旁有「拷貝這一段」（R155、GitHub #53，同 Mac）：
+    /// 滑過整段、鍵盤移到它時才看得到（看不到時也留著位置），標題那一行的右鍵也有
+    /// </summary>
+    FrameworkElement Section(string title, MeetingLanguage language, UIElement content, string? copyText = null)
+    {
+        var heading = Ui.Heading(title, language, Ui.C(16));
+        if (copyText is null) return Ui.Column(8, heading, Ui.NotesCard(content));
+        var copy = Ui.QuietIcon("\uE8C8", L.T("拷貝這一段"), L.T("拷貝這一段"), () => Copy.Text(copyText), 13);
+        copy.Opacity = 0;
+        var header = Ui.Row(6, heading, copy);
+        header.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);   // 整行都收得到右鍵
+        var menu = new MenuFlyout();
+        menu.Items.Add(Ui.Item(L.T("拷貝這一段"), () => Copy.Text(copyText), icon: Symbol.Copy));
+        header.ContextFlyout = menu;
+        var section = Ui.Column(8, header, Ui.NotesCard(content));
+        var pointerInside = false;
+        void Update() => copy.Opacity = pointerInside || copy.FocusState != FocusState.Unfocused ? 1 : 0;
+        section.PointerEntered += (_, _) => { pointerInside = true; Update(); };
+        section.PointerExited += (_, _) => { pointerInside = false; Update(); };
+        copy.GotFocus += (_, _) => Update();
+        copy.LostFocus += (_, _) => Update();
+        return section;
+    }
 
     // MARK: 時間點那一欄、正在播放的那一條（M§101.1、§101.2、R127.2、R127.3）
 
@@ -577,10 +598,10 @@ public sealed class NotesTabs
             column.Children.Add(PeopleNotes(detail, notes, language));
             return Reading(column);
         }
-        if (notes.Summary.Count > 0) column.Children.Add(Section(L.T("摘要"), language, Items(notes.Summary, language, detail, NoteItemRef.Summary)));
-        if (notes.Decisions.Count > 0) column.Children.Add(Section(L.T("決議"), language, Items(notes.Decisions, language, detail, NoteItemRef.Decisions)));
-        if (notes.ActionItems.Count > 0) column.Children.Add(Section(L.T("待辦"), language, ActionItems(notes.ActionItems, language, detail)));
-        if (notes.OpenQuestions.Count > 0) column.Children.Add(Section(L.T("未決問題"), language, Items(notes.OpenQuestions, language, detail, NoteItemRef.OpenQuestions)));
+        if (notes.Summary.Count > 0) column.Children.Add(Section(L.T("摘要"), language, Items(notes.Summary, language, detail, NoteItemRef.Summary), MeetingNotes.CopyText(notes.Summary)));
+        if (notes.Decisions.Count > 0) column.Children.Add(Section(L.T("決議"), language, Items(notes.Decisions, language, detail, NoteItemRef.Decisions), MeetingNotes.CopyText(notes.Decisions)));
+        if (notes.ActionItems.Count > 0) column.Children.Add(Section(L.T("待辦"), language, ActionItems(notes.ActionItems, language, detail), MeetingNotes.CopyText(notes.ActionItems)));
+        if (notes.OpenQuestions.Count > 0) column.Children.Add(Section(L.T("未決問題"), language, Items(notes.OpenQuestions, language, detail, NoteItemRef.OpenQuestions), MeetingNotes.CopyText(notes.OpenQuestions)));
         if (notes.Topics.Count > 0)
         {
             // 整個議題一張卡片，議題之間一條線；開始時間在議題名稱那一行的最右邊（M§101.1）
@@ -602,13 +623,13 @@ public sealed class NotesTabs
                 RegisterAnchor(anchor, header, button);
                 topics.Children.Add(Ui.Column(9, header, Items(topic.Points, language, detail, i => NoteItemRef.TopicPoint(index, i))));
             }
-            column.Children.Add(Section(L.T("議題"), language, topics));
+            column.Children.Add(Section(L.T("議題"), language, topics, MeetingNotes.CopyText(notes.Topics)));
         }
         for (var c = 0; c < notes.Custom.Count; c++)
         {
             var section = notes.Custom[c];
             var index = c;
-            if (section.Items.Count > 0) column.Children.Add(Section(section.Title, language, Items(section.Items, language, detail, i => NoteItemRef.Custom(index, i))));
+            if (section.Items.Count > 0) column.Children.Add(Section(section.Title, language, Items(section.Items, language, detail, i => NoteItemRef.Custom(index, i)), MeetingNotes.CopyText(section.Items)));
         }
         if (detail.Meeting.NotesBy is { } by)
         {

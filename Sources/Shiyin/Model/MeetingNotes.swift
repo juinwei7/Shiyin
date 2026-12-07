@@ -238,6 +238,20 @@ struct MeetingNotes: Codable, Hashable {
         return lines.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
+    // 段落的「拷貝這一段」（R155、GitHub #53）：只有內容、每條一行，不帶段落標題和時間點（同在畫面上選取那些字）
+
+    static func copyText(_ items: [Item]) -> String { items.map(\.text).joined(separator: "\n") }
+
+    /// 待辦：負責人、事項、期限用 tab 分開，貼到試算表是三欄
+    static func copyText(_ items: [ActionItem]) -> String {
+        items.map { "\($0.owner)\t\($0.task)\t\($0.due)" }.joined(separator: "\n")
+    }
+
+    /// 議題：名稱一行、下面是它的重點，議題之間空一行
+    static func copyText(_ topics: [Topic]) -> String {
+        topics.map { ([$0.title] + $0.points.map(\.text)).joined(separator: "\n") }.joined(separator: "\n\n")
+    }
+
     // 給 Claude --json-schema、Codex --output-schema、OpenAI strict json_schema、Anthropic tool input_schema。
     // 不用 $ref／$defs：不是每個服務都支援，條目的定義直接展開
     static let jsonSchema: String = {

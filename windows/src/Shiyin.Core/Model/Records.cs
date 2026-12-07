@@ -60,6 +60,19 @@ public sealed class Meeting
         .Split([',', '，', '、'], StringSplitOptions.RemoveEmptyEntries)
         .Select(SwiftText.TrimSpaces).Where(s => s.Length > 0).ToList();
 
+    /// <summary>
+    /// 「編輯會議資訊」的與會者預先填的（GitHub #50，同 Mac 的 participantsWithSpeakers）：原本填的，加上會議頁上方看得到名字的說話者
+    /// （預設的「說話者 N」不算），大小寫不分去掉重複。沒有要加的就照原本的字串（分隔符號不變）
+    /// </summary>
+    public string ParticipantsWithSpeakers(IEnumerable<string> speakers, string separator)
+    {
+        var original = ParticipantList;
+        var list = original.ToList();
+        foreach (var name in speakers)
+            if (!global::Shiyin.Notes.SpeakerNames.IsDefault(name) && !list.Any(p => string.Equals(p, name, StringComparison.OrdinalIgnoreCase))) list.Add(name);
+        return list.Count == original.Count ? Participants : string.Join(separator, list);
+    }
+
     public Meeting Clone() => (Meeting)MemberwiseClone();
 }
 

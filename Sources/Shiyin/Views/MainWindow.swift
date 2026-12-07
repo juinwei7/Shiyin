@@ -316,7 +316,7 @@ struct MeetingRowView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(row.meeting.displayTitle).lineLimit(1).contentGlyphs(row.meeting.meetingLanguage)
             HStack(spacing: 8) {
-                Text(shortDate).monospacedDigit().foregroundStyle(.secondary)
+                Text(Self.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary)
                 Text(status.label).foregroundStyle(color)
             }
             .font(.caption)
@@ -327,9 +327,10 @@ struct MeetingRowView: View {
         .padding(.vertical, 3)
     }
 
-    private var shortDate: String {
-        let parts = row.meeting.meetingDate.split(separator: "-")
-        guard parts.count == 3 else { return row.meeting.meetingDate }
+    /// 列上的日期：今年的只寫月日（12/07），其他年寫年月日；資料夾展開的會議也用（R101.7）
+    static func shortDate(_ meetingDate: String) -> String {
+        let parts = meetingDate.split(separator: "-")
+        guard parts.count == 3 else { return meetingDate }
         let thisYear = String(Calendar.current.component(.year, from: Date()))
         return parts[0] == thisYear ? "\(parts[1])/\(parts[2])" : "\(parts[0])/\(parts[1])/\(parts[2])"
     }

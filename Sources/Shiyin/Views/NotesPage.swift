@@ -32,13 +32,13 @@ struct NotesPage: View {
             ReadingColumn {
                 header(notes)
                 if !notes.summary.isEmpty {
-                    NotesSection(title: String(localized: "摘要")) { ItemList(items: notes.summary, detail: detail) { .summary($0) } }
+                    NotesSection(title: String(localized: "摘要"), copyText: MeetingNotes.copyText(notes.summary)) { ItemList(items: notes.summary, detail: detail) { .summary($0) } }
                 }
                 if !notes.decisions.isEmpty {
-                    NotesSection(title: String(localized: "決議")) { ItemList(items: notes.decisions, detail: detail) { .decisions($0) } }
+                    NotesSection(title: String(localized: "決議"), copyText: MeetingNotes.copyText(notes.decisions)) { ItemList(items: notes.decisions, detail: detail) { .decisions($0) } }
                 }
                 if !notes.actionItems.isEmpty {
-                    NotesSection(title: String(localized: "待辦")) {
+                    NotesSection(title: String(localized: "待辦"), copyText: MeetingNotes.copyText(notes.actionItems)) {
                         // 加到提醒事項（design §52.2、R76.1）：垃圾桶裡的會議不顯示
                         if detail.meeting.deletedAt == nil {
                             Button("加到提醒事項", systemImage: "checklist") { model.addActionItemsToReminders() }
@@ -53,11 +53,11 @@ struct NotesPage: View {
                     }
                 }
                 if !notes.openQuestions.isEmpty {
-                    NotesSection(title: String(localized: "未決問題")) { ItemList(items: notes.openQuestions, detail: detail) { .openQuestions($0) } }
+                    NotesSection(title: String(localized: "未決問題"), copyText: MeetingNotes.copyText(notes.openQuestions)) { ItemList(items: notes.openQuestions, detail: detail) { .openQuestions($0) } }
                 }
                 if !notes.topics.isEmpty {
                     // 整個議題一張卡片，議題之間一條線；開始時間在議題名稱那一行的最右邊（design §101.1）
-                    NotesSection(title: String(localized: "議題")) {
+                    NotesSection(title: String(localized: "議題"), copyText: MeetingNotes.copyText(notes.topics)) {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(Array(notes.topics.enumerated()), id: \.offset) { t, topic in
                                 if t > 0 { Divider() }
@@ -75,7 +75,7 @@ struct NotesPage: View {
                 }
                 ForEach(Array(notes.custom.enumerated()), id: \.offset) { c, section in
                     if !section.items.isEmpty {
-                        NotesSection(title: section.title) { ItemList(items: section.items, detail: detail) { .custom(c, $0) } }
+                        NotesSection(title: section.title, copyText: MeetingNotes.copyText(section.items)) { ItemList(items: section.items, detail: detail) { .custom(c, $0) } }
                     }
                 }
                 if let by = detail.meeting.notesBy {
