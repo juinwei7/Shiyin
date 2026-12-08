@@ -100,6 +100,10 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertEqual(act(folderRow, meetings: true), .meetings)
         XCTAssertEqual(act(folderRow, meetings: true, y: 2), .meetings)
         XCTAssertEqual(act(folderRow, files: true), .files)
+        // 共用資料夾不收 Finder 的檔案（files 是 nil，R151.2），會議照樣可以拖進去
+        let sharedRow = SidebarRowDrop(meetings: { _ in }, item: { _, _ in }, files: nil, into: { _ in }, accepts: nil)
+        XCTAssertNil(act(sharedRow, files: true))
+        XCTAssertEqual(act(sharedRow, meetings: true), .meetings)
         // 資料夾拖到資料夾：上四分之一排在前面、中間放進去、下四分之一排在後面；不能放的資料夾不收
         XCTAssertEqual(act(folderRow, folder: true, y: 3, dragging: "folderid:2"), .folder(.before))
         XCTAssertEqual(act(folderRow, folder: true, y: 14, dragging: "folderid:2"), .folder(.into))
@@ -121,5 +125,7 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertEqual(AppModel.resolvedNotice(confirmed: 2, skipped: 0), "已確認 2 題，會議紀錄不用修改")
         XCTAssertEqual(AppModel.resolvedNotice(confirmed: 0, skipped: 3), "已略過 3 題，會議紀錄不用修改")
         XCTAssertEqual(AppModel.resolvedNotice(confirmed: 1, skipped: 4), "已確認 1 題、略過 4 題，會議紀錄不用修改")
+        // 「不是」沒填正確答案算在略過裡，但不能說「不用修改」（code review 2026-12-08）
+        XCTAssertEqual(AppModel.resolvedNotice(confirmed: 1, skipped: 2, rejected: 1), "已處理 3 題；回答「不是」的 1 題沒有填正確答案，會議紀錄沒有修改")
     }
 }

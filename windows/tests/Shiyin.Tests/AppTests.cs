@@ -642,6 +642,27 @@ public sealed class AppTests : IDisposable
     }
 
     /// <summary>
+    /// 待確認只有確認、略過時的提示（GitHub #52、M§31.3）：「不是」沒填正確答案跟略過一樣移除、不排修正，
+    /// 但提示不說「不用修改」（code review 2026-12-08）
+    /// </summary>
+    [Fact]
+    public void ReviewNoWithoutCorrectionIsHonest()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var controller = Controller(settings, out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 2, Text = "一", Speaker = 1 }], 2, 1);
+        db.SaveNotes(id, new MeetingNotes { Title = "週會", Summary = [new("決定省錢")], ReviewItems = [new("00:01", "省一成？"), new("00:01", "負責人是小王？")] },
+            "anthropic", "整理", NotesSource.Generated);
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string> { [0] = "是", [1] = "不是" }, new HashSet<int>()));
+        Assert.Equal(["已處理 2 題；回答「不是」的 1 題沒有填正確答案，會議紀錄沒有修改"], notices);
+        Assert.Empty(db.Meeting(id)!.DecodedNotes!.ReviewItems);
+        Assert.Null(db.LatestJob(id));
+    }
+
+    /// <summary>
     /// 修正中的題目（R41.3、M§31.2；GitHub #32）：送去依回答修正的題目在工作排隊、進行中時不列、不標、不算題數，
     /// 畫面上的題號跳過它；工作失敗後再出現
     /// </summary>

@@ -181,6 +181,7 @@ extension AppModel {
         // 只有要改內容的回答（打字的、「不是」）才送整理工具依回答修正
         var confirmed: Set<Int> = []
         var dismissed = dismissed
+        var rejected = 0
         var modified: [(Int, ReviewAnswer)] = []
         for (index, text) in answers {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -190,6 +191,7 @@ extension AppModel {
                 confirmed.insert(index)
             } else if let choice = YesNoAnswer(trimmed, language: language), choice.isYes == false, choice.correction.isEmpty {
                 dismissed.insert(index)   // 「不是」沒填答案：有問題但不知道對的是什麼，跟略過一樣（R41.4）
+                rejected += 1
             } else {
                 modified.append((index, ReviewAnswer(time: item.time, question: item.question, answer: trimmed)))
             }
@@ -205,18 +207,19 @@ extension AppModel {
             errorMessage = problem.message
             return false
         }
-        perform {
+        // 寫不進資料庫時（perform 已經顯示錯誤）不提示「已確認」、不清掉畫面上的回答
+        guard perform(.all, {
             if !confirmed.isEmpty || !dismissed.isEmpty { try db.resolveReviewItems(id, confirmed: confirmed, dismissed: dismissed) }
             if !answered.isEmpty {
                 let payload = String(decoding: try JSONEncoder().encode(RevisePayload(answers: answered)), as: UTF8.self)
                 try db.enqueue(id, kind: .revise, payload: payload)
             }
-        }
+        }) else { return false }
         runner.wake()
         if revising && !answered.isEmpty { noticeMessage = String(localized: "前面的回答還在修正，這次的回答排在後面接著改") }
         let skipped = dismissed.filter { notes.reviewItems.indices.contains($0) }.count
         // 只有確認、略過（不用整理工具）：說清楚做了什麼，不然只看到「都處理完了」會以為 AI 沒處理（GitHub #52）
-        if answered.isEmpty, let notice = Self.resolvedNotice(confirmed: confirmed.count, skipped: skipped) { noticeMessage = notice }
+        if answered.isEmpty, let notice = Self.resolvedNotice(confirmed: confirmed.count, skipped: skipped, rejected: rejected) { noticeMessage = notice }
         // 題目都處理完時紀錄頂部可以接著再找（R114.5）；還有題目、校稿還沒好時畫面不顯示
         reviewFinished.insert(id)
         // 匿名統計（R41.7）：只記題數
@@ -224,8 +227,12 @@ extension AppModel {
         return true
     }
 
-    /// 送出的題目都是確認、略過時的提示（同 Windows 的 ResolvedNotice）
-    nonisolated static func resolvedNotice(confirmed: Int, skipped: Int) -> String? {
+    /// 送出的題目都是確認、略過時的提示（同 Windows 的 ResolvedNotice）。skipped 含 rejected（「不是」沒填正確答案）：
+    /// 有 rejected 時不能說「不用修改」（使用者剛說了不對），照實說沒有修改、為什麼
+    nonisolated static func resolvedNotice(confirmed: Int, skipped: Int, rejected: Int = 0) -> String? {
+        if rejected > 0 {
+            return String(localized: "已處理 \(confirmed + skipped) 題；回答「不是」的 \(rejected) 題沒有填正確答案，會議紀錄沒有修改")
+        }
         switch (confirmed, skipped) {
         case (0, 0): return nil
         case (let c, 0): return String(localized: "已確認 \(c) 題，會議紀錄不用修改")
