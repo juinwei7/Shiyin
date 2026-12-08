@@ -934,6 +934,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **錄音**：`RecordingWriter.SetMicMuted`、`Recorder.MicPaused`／`SetMicPaused` 同 Mac（麥克風那一聲道寫 0、不算進收音提醒和沒人說話的判斷；繼續時重設麥克風最近的音量）。
 - **畫面**：錄音畫面的麥克風圖示變成按鈕（`Button`，暫停時圖示換成斜線的麥克風 `\uE720`→`\uF781`、音量條換成「麥克風已暫停」）；麥克風選單第一項；錄音島展開時的麥克風；系統匣選單「暫停麥克風」；Ctrl+Shift+M。
 - **驗證**：`dotnet test`（寫檔：暫停的那段麥克風是 0、電腦聲音照常、秒數不變）；虛擬機 `record-sim` 錄音中按麥克風圖示、錄音島、系統匣，停止後看 WAV。
+- **一開始先暫停（R116.8、M§90.3）**：`AppSettings.MicPausedAtStart`（`micPausedAtStart`）；`Recorder.Begin` 在 `IsRecording = true` 之後、`sources.Count == 2` 時 `SetMicPaused(true)`；`AppHost` 的 `Recorder.Started` 裡 `MicPaused` 時 `Notifier.Notice`（提示文字同 Mac，快捷鍵寫 Ctrl+Alt+Shift+M）；設定「錄音」的錄音來源、麥克風下面一個開關。驗證：`RecorderTests.MicPausedAtStartSetting`；虛擬機 `--set micPausedAtStart=true` 開，`record-sim` 雙聲道看 `state`、提示和錄音畫面的「麥克風已暫停」截圖。
 
 ### 11.50 詞彙表匯出、匯入（R117，M§91、D199）
 

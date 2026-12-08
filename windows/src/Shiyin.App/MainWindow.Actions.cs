@@ -328,8 +328,12 @@ public sealed partial class MainWindow
         if (ok) await host.Controller.SplitMeeting(meetingId, segmentId);
     }
 
+    /// <summary>驗證用：最近一次底部的提示（3 秒就收起，控制通道的 state 讀這個）</summary>
+    public string? LastNotice { get; private set; }
+
     public void ShowNotice(string message)
     {
+        LastNotice = message;
         toast.Severity = InfoBarSeverity.Informational;
         toast.Message = message;
         toast.IsOpen = true;
