@@ -1294,7 +1294,7 @@ public sealed class SettingsWindow : Window
         // 從網址匯入的使用說明（R156.3、M§131.2）：同意的時間、撤回
         if (MediaImport.Consented(S) && MediaImport.ConsentDate(S) is { } agreed)
             column.Children.Add(Section(L.T("從網址匯入"), Ui.Bar(Ui.Text(L.F("已同意使用說明（%@）", DateText.String(DateOnly.FromDateTime(agreed.LocalDateTime))), 14), null,
-                Ui.Button(L.T("撤回同意"), () => { MediaImport.SetConsent(S, false); Show(); }))));
+                Ui.Button(L.T("撤回同意"), () => { host.Controller.WithdrawMediaImportConsent(); Show(); }, tooltip: L.T("排著的、下載中的也會取消")))));
         else
             column.Children.Add(Section(L.T("從網址匯入"), Note(L.T("第一次從網址匯入影片、音檔時會先說明，同意後才能用。"))));
         // 匿名使用統計（M§30.5、R40.4）：有統計網址的版本才有。放在最下面、只留一行，開關收在「詳細…」裡

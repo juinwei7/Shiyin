@@ -13,6 +13,8 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     private let onProgress: @Sendable (Int64, Int64) -> Void
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Response, Error>?
+    /// 結果比 continuation 早到（還沒開始就被取消時，取消的回呼可能先來）：先放著
+    private var pending: Result<Response, Error>?
     private var response = Response(status: 0)
     private var moveError: Error?
 
@@ -24,13 +26,20 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     func run(_ url: URL) async throws -> Response {
         let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
+        // 先建好下載的 task，取消只取消它：取消時把 session 作廢的話，還沒開始就被取消的 Task 會在作廢的 session 上
+        // 建 task，Foundation 丟 Objective-C 例外、整個 app 當掉
+        let task = session.downloadTask(with: url)
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                lock.withLock { self.continuation = continuation }
-                session.downloadTask(with: url).resume()
+                let early = lock.withLock { () -> Result<Response, Error>? in
+                    if let pending { return pending }
+                    self.continuation = continuation
+                    return nil
+                }
+                if let early { continuation.resume(with: early) } else if Task.isCancelled { task.cancel() } else { task.resume() }
             }
         } onCancel: {
-            session.invalidateAndCancel()
+            task.cancel()
         }
     }
 
@@ -53,10 +62,12 @@ final class FileDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sen
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let (continuation, response, moveError) = lock.withLock { () -> (CheckedContinuation<Response, Error>?, Response, Error?) in
+        let (continuation, result) = lock.withLock { () -> (CheckedContinuation<Response, Error>?, Result<Response, Error>) in
+            let result: Result<Response, Error> = (error ?? moveError).map { .failure($0) } ?? .success(response)
             defer { self.continuation = nil }
-            return (self.continuation, self.response, self.moveError)
+            if self.continuation == nil { pending = result }
+            return (self.continuation, result)
         }
-        if let error = error ?? moveError { continuation?.resume(throwing: error) } else { continuation?.resume(returning: response) }
+        continuation?.resume(with: result)
     }
 }

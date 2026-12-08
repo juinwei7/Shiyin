@@ -1,10 +1,13 @@
 import Foundation
+import os
 
 /// 從網址匯入的下載工作（R156.7、design §131.5）：下載聲音、確認讀得了，接上這場會議再排轉錄
 extension JobRunner {
     func download(_ job: Job, lane: JobLane) async throws {
         let payload = try JSONDecoder().decode(MediaImport.Payload.self, from: Data((job.payload ?? "{}").utf8))
         guard let url = URL(string: payload.url) else { throw MediaImport.Failure.message(String(localized: "網址不對，沒辦法下載")) }
+        // 撤回同意後（R156.3）：排著的、重開 app 再排的都不下載
+        guard AppSettings.mediaImportConsented else { throw MediaImport.Failure.message(MediaImport.withdrawnMessage) }
         let meetingId = job.meetingId
         log.info("download \(job.id ?? 0) from \(MediaLink.siteName(url), privacy: .public)")
         // 側欄、會議頁顯示「下載中 45%」（同轉錄的進度）；「下載」的英文是按鈕的 Download，這裡要 Downloading
@@ -13,20 +16,13 @@ extension JobRunner {
         let work = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: work) }
 
-        let file: URL
-        if payload.direct {
-            file = try await downloadDirect(url, into: work, lane: lane)
-        } else {
-            do {
-                try await MediaTool.ensureReady()
-                file = try await downloadWithTool(url, into: work, lane: lane)
-            } catch MediaImport.Failure.message(let message) where isStillRunning(job) {
-                // 網站改了、yt-dlp 舊了：強制檢查一次新版，有新版就換上再試一次（design §131.3）
-                guard try await MediaTool.ensureReady(force: true) else { throw MediaImport.Failure.message(message) }
-                log.info("download \(job.id ?? 0): retry with updated yt-dlp")
-                file = try await downloadWithTool(url, into: work, lane: lane)
-            }
+        // 整段（裝、檢查 yt-dlp，下載，更新後再試）放在一個 Task：按「取消」停在哪一步都有用（design §131.5）
+        let fetch = Task { @MainActor in
+            payload.direct ? try await self.downloadDirect(url, into: work, lane: lane)
+                           : try await self.downloadFromSite(url, job: job, into: work, lane: lane)
         }
+        running[lane]?.cancelAction = { fetch.cancel() }
+        let file = try await fetch.value
         guard isStillRunning(job) else { return }
         guard await MediaImport.isReadable(file) else {
             throw MediaImport.Failure.message(String(localized: "這個網址沒有拾音讀得了的聲音格式"))
@@ -45,21 +41,36 @@ extension JobRunner {
         wake()
     }
 
+    /// 網站：先確定 yt-dlp 在、夠新，再下載；可能是 yt-dlp 太舊的錯誤強制檢查一次新版，有新版就換上再試（design §131.3）
+    private func downloadFromSite(_ url: URL, job: Job, into work: URL, lane: JobLane) async throws -> URL {
+        do {
+            try await MediaTool.ensureReady()
+        } catch {
+            throw MediaImport.Failure.message(MediaTool.describe(error))
+        }
+        try Task.checkCancellation()
+        do {
+            return try await downloadWithTool(url, into: work, lane: lane)
+        } catch let failure as MediaTool.ToolFailure where failure.retryable && isStillRunning(job) {
+            guard (try? await MediaTool.ensureReady(force: true)) == true else { throw failure }
+            try Task.checkCancellation()
+            log.info("download \(job.id ?? 0): retry with updated yt-dlp")
+            return try await downloadWithTool(url, into: work, lane: lane)
+        }
+    }
+
     /// 直接的音檔、影片連結：URLSession 下載（不用 yt-dlp）
     private func downloadDirect(_ url: URL, into work: URL, lane: JobLane) async throws -> URL {
         let ext = url.pathExtension.lowercased()
         let file = work.appendingPathComponent("media.\(ext.isEmpty ? "m4a" : ext)")
-        let task = Task { @MainActor in
-            try await FileDownloader(destination: file) { [weak self] received, total in
-                guard total > 0 else { return }
-                Task { @MainActor in self?.setProgress(Double(received) / Double(total), lane: lane) }
-            }.run(url)
-        }
-        running[lane]?.cancelAction = { task.cancel() }
+        let progress = progressReporter(lane)
         let response: FileDownloader.Response
-        do { response = try await task.value } catch let error as URLError {
-            throw MediaImport.Failure.message(error.code == .cancelled ? String(localized: "已取消")
-                                              : String(localized: "網路連不上，請確認網路再試一次"))
+        do {
+            response = try await FileDownloader(destination: file) { received, total in
+                if total > 0 { progress(Double(received) / Double(total)) }
+            }.run(url)
+        } catch {
+            throw MediaImport.Failure.message(MediaTool.describe(error))
         }
         guard (200..<300).contains(response.status) else {
             throw MediaImport.Failure.message(response.status == 404 || response.status == 410
@@ -72,35 +83,37 @@ extension JobRunner {
         return file
     }
 
-    /// 網站：yt-dlp 只下載聲音，標準輸出一行一行讀進度和檔案（design §131.5）
+    /// yt-dlp 只下載聲音，標準輸出一行一行讀進度和檔案（design §131.5）。取消呼叫的 Task 就結束程序（Subprocess）
     private func downloadWithTool(_ url: URL, into work: URL, lane: JobLane) async throws -> URL {
-        let process = Subprocess(MediaTool.executable, MediaTool.downloadArguments(url, into: work))
-        let path = LockedValue<String?>(nil)
-        let task = Task {
-            try await process.run(timeout: 6 * 3600) { [weak self] line in
+        let path = OSAllocatedUnfairLock<String?>(initialState: nil)
+        let progress = progressReporter(lane)
+        let result = try await Subprocess(MediaTool.executable, MediaTool.downloadArguments(url, into: work))
+            .run(timeout: 6 * 3600) { line in
                 switch MediaTool.parseLine(line) {
-                case .progress(let value)?: Task { @MainActor in self?.setProgress(value, lane: lane) }
-                case .file(let file)?: path.set(file)
+                case .progress(let value)?: progress(value)
+                case .file(let file)?: path.withLock { $0 = file }
                 case nil: break
                 }
             }
-        }
-        running[lane]?.cancelAction = { task.cancel() }
-        let result = try await task.value
-        guard result.succeeded else { throw MediaImport.Failure.message(MediaTool.explain(result.stderr)) }
+        guard result.succeeded else { throw MediaTool.failure(result.stderr) }
         // 沒印出路徑時（舊版 yt-dlp），找暫存資料夾裡的 media.*
-        if let file = path.get(), FileManager.default.fileExists(atPath: file) { return URL(fileURLWithPath: file) }
+        if let file = path.withLock({ $0 }), FileManager.default.fileExists(atPath: file) { return URL(fileURLWithPath: file) }
         if let file = try FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)
             .first(where: { $0.lastPathComponent.hasPrefix("media.") && $0.pathExtension != "part" }) { return file }
         throw MediaImport.Failure.message(String(localized: "下載失敗：找不到下載的檔案"))
     }
-}
 
-/// 背景回呼寫、結束後讀的一個值
-final class LockedValue<T>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value: T
-    init(_ value: T) { self.value = value }
-    func set(_ newValue: T) { lock.withLock { value = newValue } }
-    func get() -> T { lock.withLock { value } }
+    /// 背景回呼的進度：整數百分比變了才回主執行緒（URLSession、yt-dlp 的回呼比 1% 密得多，design §131.5）
+    private func progressReporter(_ lane: JobLane) -> @Sendable (Double) -> Void {
+        let last = OSAllocatedUnfairLock(initialState: -1)
+        return { [weak self] value in
+            let percent = Int(value * 100)
+            guard last.withLock({ old in
+                guard old != percent else { return false }
+                old = percent
+                return true
+            }) else { return }
+            Task { @MainActor in self?.setProgress(value, lane: lane) }
+        }
+    }
 }

@@ -11,6 +11,9 @@ enum MediaImport {
         var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
     }
 
+    /// 撤回同意後，排著的下載、「重新下載」都不跑（R156.3）
+    static var withdrawnMessage: String { String(localized: "已撤回從網址匯入的同意：要下載的話，按「重新下載」再同意一次") }
+
     /// 下載工作的內容（design §131.5）
     struct Payload: Codable, Equatable {
         var url: String
@@ -39,7 +42,7 @@ enum MediaLink: Equatable {
 
     var isDirect: Bool { if case .direct = self { return true }; return false }
 
-    /// 拾音讀得了的副檔名（同 `AppModel.isMedia` 的清單）：網址結尾是這些就直接下載
+    /// 拾音讀得了的副檔名：網址結尾是這些就直接下載；匯入檔案讀不到類型時（`AppModel.isMedia`）也用這份
     nonisolated static let directExtensions: Set<String> = ["mp3", "m4a", "wav", "aac", "flac", "mp4", "mov", "m4v", "caf", "aif", "aiff"]
 
     /// 文字裡第一個 http、https 網址（取法同分享網址，R135.4）；拾音分享的網址先由 `EnterpriseShares.parsePastedLink` 認
@@ -140,13 +143,20 @@ enum MediaTool {
         return tag
     }
 
-    /// 裝的版本（`yt-dlp --version`）
+    private static var cachedVersion: (path: String, modified: Date, version: String)?
+
+    /// 裝的版本（`yt-dlp --version`）：記在記憶體，檔案換了才再跑（design §131.3；每次啟動要解開約 30 MB）
     static func installedVersion() async -> String? {
         guard isInstalled else { return nil }
+        let path = executable.path
+        let modified = ((try? FileManager.default.attributesOfItem(atPath: path))?[.modificationDate] as? Date) ?? .distantPast
+        if let cached = cachedVersion, cached.path == path, cached.modified == modified { return cached.version }
         let result = try? await Subprocess(executable, ["--version"]).run(timeout: 30)
         guard let result, result.succeeded else { return nil }
         let text = String(decoding: result.stdout, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        guard !text.isEmpty else { return nil }
+        cachedVersion = (path, modified, text)
+        return text
     }
 
     /// 下載這一版、比對官方的 SHA-256，對了才換上去（design §131.3）
@@ -219,9 +229,11 @@ enum MediaTool {
         return info
     }
 
-    /// 只下載聲音、雙聲道以內（design §131.5；2026-12-08 實測只寫 m4a 會挑到 5.1 聲道）
+    /// 只下載聲音、雙聲道以內（design §131.5；2026-12-08 實測只寫 m4a 會挑到 5.1 聲道）；Podcast 這類只有 mp3 的也收，
+    /// 都沒有才下載小的影片。webm、opus 拾音讀不了，不選
     nonisolated static let formatSelector =
-        "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]/best[ext=mp4][height<=480]/best[ext=mp4]"
+        "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]"
+        + "/bestaudio[ext=mp3]/bestaudio[ext=aac]/bestaudio[ext=flac]/bestaudio[ext=wav]/best[ext=mp4][height<=480]/best[ext=mp4]"
 
     nonisolated static func downloadArguments(_ url: URL, into directory: URL) -> [String] {
         ["--no-config", "--no-warnings", "--no-playlist", "-f", formatSelector,
@@ -246,31 +258,62 @@ enum MediaTool {
         return .progress(min(1, max(0, received / total)))
     }
 
+    /// yt-dlp 下載失敗：retryable 是可能 yt-dlp 太舊（網站改了），值得強制檢查一次新版再試；
+    /// 網址本身的問題（要登入、地區、直播、不存在）和網路斷線換新版也沒用（design §131.3）
+    struct ToolFailure: LocalizedError, Equatable {
+        var message: String
+        var retryable: Bool
+        var errorDescription: String? { message }
+    }
+
+    nonisolated static func failure(_ stderr: String) -> ToolFailure {
+        let (message, retryable) = classify(stderr)
+        return ToolFailure(message: message, retryable: retryable)
+    }
+
     /// yt-dlp 的錯誤說成人話（R156.9、design §131.4）：看最後一行 `ERROR:`
-    nonisolated static func explain(_ stderr: String) -> String {
+    nonisolated static func explain(_ stderr: String) -> String { classify(stderr).message }
+
+    private nonisolated static func classify(_ stderr: String) -> (message: String, retryable: Bool) {
         let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
         let error = lines.last { $0.hasPrefix("ERROR:") } ?? lines.last ?? ""
         let lower = error.lowercased()
         func has(_ words: String...) -> Bool { words.contains { lower.contains($0) } }
-        if has("unsupported url") { return String(localized: "拾音不支援這個網站的網址") }
+        // 新開的網站、改版的網站：新版的 yt-dlp 可能就支援了
+        if has("unsupported url") { return (String(localized: "拾音不支援這個網站的網址"), true) }
         if has("sign in", "login", "log in", "members", "cookies", "age-restricted", "confirm your age") {
-            return String(localized: "這部影片要登入才看得到，拾音沒辦法下載")
+            return (String(localized: "這部影片要登入才看得到，拾音沒辦法下載"), false)
         }
         // 地區限制的訊息常常也有 unavailable，要先看
-        if has("not available in your country", "geo-restricted", "geo restricted", "your region") { return String(localized: "這部影片在這個地區看不到") }
-        if has("live event", "is live", "premieres", "live stream") { return String(localized: "直播中、還沒開始的影片不能匯入") }
-        if has("private video", "unavailable", "does not exist", "removed", "not found", "http error 404") {
-            return String(localized: "影片不存在、被刪除或不公開")
+        if has("not available in your country", "geo-restricted", "geo restricted", "your region") {
+            return (String(localized: "這部影片在這個地區看不到"), false)
         }
-        if has("requested format is not available", "no video formats") { return String(localized: "這個網址沒有拾音讀得了的聲音格式") }
-        if has("unable to download", "timed out", "getaddrinfo", "connection", "network", "ssl") {
-            return String(localized: "網路連不上，請確認網路再試一次")
+        if has("live event", "is live", "premieres", "live stream") { return (String(localized: "直播中、還沒開始的影片不能匯入"), false) }
+        if has("private video", "unavailable", "does not exist", "removed", "not found", "http error 404") {
+            return (String(localized: "影片不存在、被刪除或不公開"), false)
+        }
+        if has("requested format is not available", "no video formats") { return (String(localized: "這個網址沒有拾音讀得了的聲音格式"), true) }
+        // 連不上網路（DNS、逾時）換新版沒用；其他「下載不到」（例如網站回 403）常常是 yt-dlp 太舊
+        if has("getaddrinfo", "nodename nor servname", "name or service not known", "timed out", "network is unreachable",
+               "connection refused", "connection reset", "no route to host") {
+            return (String(localized: "網路連不上，請確認網路再試一次"), false)
         }
         var detail = error.hasPrefix("ERROR:") ? String(error.dropFirst(6)).trimmingCharacters(in: .whitespaces) : error
         if detail.hasPrefix("["), let close = detail.firstIndex(of: "]") {
             detail = String(detail[detail.index(after: close)...]).trimmingCharacters(in: .whitespaces)
         }
-        if detail.isEmpty { return String(localized: "下載失敗") }
-        return String(localized: "下載失敗：\(String(detail.prefix(200)))")
+        if detail.isEmpty { return (String(localized: "下載失敗"), true) }
+        return (String(localized: "下載失敗：\(String(detail.prefix(200)))"), true)
+    }
+
+    /// 下載工具、直接連結的錯誤說成人話：網路的錯誤（沒有網路、連不上 GitHub）一律是「網路連不上」（R156.9）
+    nonisolated static func describe(_ error: Error) -> String {
+        if let failure = error as? MediaImport.Failure, case .message(let text) = failure { return text }
+        if let failure = error as? ToolFailure { return failure.message }
+        if error is CancellationError { return String(localized: "已取消") }
+        if let url = error as? URLError {
+            return url.code == .cancelled ? String(localized: "已取消") : String(localized: "網路連不上，請確認網路再試一次")
+        }
+        return error.localizedDescription
     }
 }

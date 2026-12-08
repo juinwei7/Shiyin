@@ -266,6 +266,20 @@ enum EnterpriseShares {
         return nil
     }
 
+    /// 第一個 http、https 網址看起來是拾音分享的網址（路徑結尾是 `/s/<代碼>`、`/shares/<id>`，或停在 `/s/`、`/shares/`），
+    /// 卻不是 `parsePastedLink` 認得的：多半是複製不完整、公司的伺服器不是 https。不當成影片的網址交給 yt-dlp（R135、design §131.1）
+    nonisolated static func looksLikeShareLink(_ text: String) -> Bool {
+        guard let candidate = urlCandidates(text).first(where: { !$0.lowercased().hasPrefix("shiyin://") }),
+              let url = URL(string: candidate), !MediaLink.directExtensions.contains(url.pathExtension.lowercased()) else { return false }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        if let last = parts.last, ["s", "shares"].contains(last) { return true }
+        return parts.count >= 2 && ["s", "shares"].contains(parts[parts.count - 2])
+    }
+
+    nonisolated static var incompleteShareLinkMessage: String {
+        String(localized: "這個分享網址不完整，或分享的伺服器不是 https：請回到分享的地方重新複製整個網址。")
+    }
+
     /// 文字裡 https://、http://、shiyin:// 開頭（不分大小寫）的每一段：遇到空白、不是 ASCII、引號、括號就斷，尾巴的 .,;:!? 去掉
     nonisolated static func urlCandidates(_ text: String) -> [String] {
         let scalars = Array(text.unicodeScalars)

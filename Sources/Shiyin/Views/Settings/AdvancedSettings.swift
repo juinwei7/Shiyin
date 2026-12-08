@@ -140,6 +140,7 @@ private struct UsageStatsSheet: View {
 
 /// 從網址匯入的使用說明（R156.3、design §131.2）：同意的時間、撤回
 private struct MediaImportConsentSection: View {
+    @Environment(AppModel.self) private var model
     @State private var consented = AppSettings.mediaImportConsented
 
     var body: some View {
@@ -147,9 +148,10 @@ private struct MediaImportConsentSection: View {
             if consented, let date = AppSettings.mediaImportConsentDate {
                 LabeledContent("已同意使用說明（\(DateText.string(date))）") {
                     Button("撤回同意") {
-                        AppSettings.setMediaImportConsent(false)
+                        model.withdrawMediaImportConsent()
                         consented = false
                     }
+                    .help("排著的、下載中的也會取消")
                 }
             } else {
                 Text("第一次從網址匯入影片、音檔時會先說明，同意後才能用。")

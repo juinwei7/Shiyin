@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// 「從網址匯入」的彈窗（R135、design §99.4）：字改了 0.4 秒後解析網址、問伺服器是哪一場（再改就取消上一次）。
 /// 不是拾音分享的網址當成影片、音檔的網址（R156、design §131）：先同意使用說明、需要時下載 yt-dlp，再讀資訊預覽
@@ -36,11 +37,14 @@ final class LinkImport: Identifiable {
     /// 影片、音檔的匯入選項（同匯入錄音）：網站預設「課堂／演講」，直接的連結照設定的預設範本
     var templateId = AppSettings.defaultTemplate
     var language = AppSettings.defaultMeetingLanguage
+    /// 撤回同意後按「重新下載」打開的（R156.3）：按「匯入」重新下載這一場，不另外建一場
+    let retrying: Int64?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// 帶著字打開（DEBUG 的 importlink）時馬上解析
-    init(text: String = "") {
+    /// 帶著字打開（DEBUG 的 importlink、拖網址進來、重新下載）時馬上解析
+    init(text: String = "", retrying: Int64? = nil) {
         self.text = text
+        self.retrying = retrying
         refresh(after: .zero)
     }
 
@@ -77,6 +81,8 @@ final class LinkImport: Identifiable {
             if delay > .zero { try? await Task.sleep(for: delay) }
             guard !Task.isCancelled, let self else { return }
             guard let pasted = EnterpriseShares.parsePastedLink(value) else {
+                // 看起來是分享的網址卻認不得（複製不完整、伺服器不是 https）：說明，不當成影片網址交給 yt-dlp
+                if EnterpriseShares.looksLikeShareLink(value) { status = .failed(EnterpriseShares.incompleteShareLinkMessage); return }
                 guard let media = MediaLink.parse(value) else { status = .invalid; return }
                 await resolveMedia(media)
                 return
@@ -114,7 +120,15 @@ final class LinkImport: Identifiable {
                 info = await Self.directInfo(url)
             case .site(let url):
                 status = MediaTool.isInstalled ? .loadingMedia(host: site) : .installingTool(received: 0, total: 0)
+                // 百分比變了才回主執行緒（URLSession 的回呼很密）
+                let last = OSAllocatedUnfairLock(initialState: -1)
                 try await MediaTool.ensureReady { received, total in
+                    let percent = total > 0 ? Int(received * 100 / total) : -2
+                    guard last.withLock({ old in
+                        guard old != percent else { return false }
+                        old = percent
+                        return true
+                    }) else { return }
                     Task { @MainActor [weak self] in self?.toolProgress(received, total) }
                 }
                 guard !Task.isCancelled else { return }
@@ -128,7 +142,7 @@ final class LinkImport: Identifiable {
             status = .media(media, info)
         } catch {
             guard !Task.isCancelled, (error as? URLError)?.code != .cancelled, !(error is CancellationError) else { return }
-            status = .failed(error.localizedDescription)
+            status = .failed(MediaTool.describe(error))
         }
     }
 

@@ -98,10 +98,16 @@ enum DebugControl {
                 state.acceptConsent()
             } else if let media = state.media {
                 model.linkImport = nil
-                model.importMedia(media.link, info: media.info, templateId: state.templateId, language: state.language)
+                if let id = state.retrying {
+                    model.retryDownload(id, link: media.link, templateId: state.templateId, language: state.language)
+                } else {
+                    model.importMedia(media.link, info: media.info, templateId: state.templateId, language: state.language)
+                }
             }
-        case "mediaconsent":   // mediaconsent on|off：同意、撤回從網址匯入的使用說明（R156.3）
-            AppSettings.setMediaImportConsent(args.count > 1 && args[1] == "on")
+        case "mediaconsent":   // mediaconsent on|off：同意、撤回從網址匯入的使用說明（R156.3；off 同設定的「撤回同意」，排著的、下載中的也取消）
+            if args.count > 1 && args[1] == "on" { AppSettings.setMediaImportConsent(true) } else { model.withdrawMediaImportConsent() }
+        case "importlinkcheck":   // importlinkcheck：只勾「我了解並同意」（驗網址欄按 Return 就是「同意並繼續」）
+            model.linkImport?.consentChecked = true
         case "mediatool":   // mediatool install|delete|check <輸出.json>：yt-dlp 裝、刪、看版本（design §131.3）
             let action = args.count > 1 ? args[1] : "check"
             let output = args.count > 2 ? args[2] : nil

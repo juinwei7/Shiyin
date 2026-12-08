@@ -22,7 +22,8 @@ public static class ImportLinkDialog
     /// <summary>DEBUG 的 importlinkgo：等於勾「我了解並同意」再按「同意並繼續」，或在預覽按「匯入」（M§131.7）</summary>
     internal static Action? DebugGo { get; private set; }
 
-    public static async Task Show(MainWindow window, AppHost host, string text = "")
+    /// <param name="retrying">撤回同意後按「重新下載」打開的（R156.3）：按「匯入」重新下載這一場，不另外建一場</param>
+    public static async Task Show(MainWindow window, AppHost host, string text = "", long? retrying = null)
     {
         if (window.XamlRoot is null) return;
         var title = L.T("從網址匯入");
@@ -128,6 +129,13 @@ public static class ImportLinkDialog
                 if (delay > 0) await Task.Delay(delay, cancel.Token);
                 if (EnterpriseShares.ParsePastedLink(value, host.Enterprise.AllowLocalHttp) is not { } pasted)
                 {
+                    // 看起來是分享的網址卻認不得（複製不完整、伺服器不是 https）：說明，不當成影片網址交給 yt-dlp
+                    if (EnterpriseShares.LooksLikeShareLink(value))
+                    {
+                        var incomplete = EnterpriseShares.IncompleteShareLinkMessage;
+                        Set("failed", Note("", incomplete), message: incomplete);
+                        return;
+                    }
                     if (MediaLink.Parse(value) is not { } link)
                     {
                         Set("invalid", Note("", L.T("找不到網址：請貼上拾音分享的網址，或影片、音檔的網址。")));
@@ -156,7 +164,9 @@ public static class ImportLinkDialog
             {
                 // 沒預期的例外也照「讀不到」寫在對話框裡（log 只寫型別）
                 if (e is not (EnterpriseException or HttpRequestException or MediaImportException)) Log.Error($"import link lookup failed: {e.GetType().Name}");
-                if (!cancel.IsCancellationRequested) Set("failed", Note("", e.Message), message: e.Message);
+                // 下載 yt-dlp 時的網路錯誤說成「網路連不上」（R156.9）；分享的錯誤照伺服器的訊息
+                var why = e is EnterpriseException ? e.Message : MediaTool.Describe(e);
+                if (!cancel.IsCancellationRequested) Set("failed", Note("", why), message: why);
             }
         }
 
@@ -288,7 +298,8 @@ public static class ImportLinkDialog
         }
         if (acceptedMedia is var (link, info, templateId, language))
         {
-            if (host.Controller.ImportMedia(link, info, templateId, language, window.State.CurrentFolder) is long created) window.State.Select(created);
+            if (retrying is long meetingId) host.Controller.RetryDownload(meetingId, link, templateId, language);
+            else if (host.Controller.ImportMedia(link, info, templateId, language, window.State.CurrentFolder) is long created) window.State.Select(created);
             return;
         }
         if (accepted is var (acceptedLink, acceptedSummary)) await window.ImportFromLink(acceptedLink, acceptedSummary);

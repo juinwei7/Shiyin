@@ -14,6 +14,8 @@ public sealed partial class JobRunner
         var payload = MediaImport.Payload.Decode(job.Payload);
         if (payload is null || !Uri.TryCreate(payload.Url, UriKind.Absolute, out var url)) throw new MediaImportException(L.T("網址不對，沒辦法下載"));
         var http = Http ?? throw new MediaImportException(L.T("網路連不上，請確認網路再試一次"));
+        // 撤回同意後（R156.3）：排著的、重開 app 再排的都不下載
+        if (!MediaImport.Consented(settings)) throw new MediaImportException(MediaImport.WithdrawnMessage);
         Log.Info($"download {job.Id} from {MediaLink.SiteName(url)}");
         // 側欄、會議頁顯示「下載中 45%」（同轉錄的進度）；「下載」的英文是按鈕的 Download，這裡要 Downloading
         state.Stage = MeetingLanguages.Ui("下載", "Downloading");
@@ -28,15 +30,19 @@ public sealed partial class JobRunner
             }
             else
             {
-                try
+                try { await MediaTool.EnsureReady(http, paths, settings, cancel: cancel); }
+                catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested)
                 {
-                    await MediaTool.EnsureReady(http, paths, settings, cancel: cancel);
-                    file = await DownloadWithTool(url, work, state, cancel);
+                    throw new MediaImportException(MediaTool.Describe(e));
                 }
-                catch (MediaImportException) when (!cancel.IsCancellationRequested && IsStillRunning(job))
+                try { file = await DownloadWithTool(url, work, state, cancel); }
+                catch (MediaImportException e) when (e.Retryable && !cancel.IsCancellationRequested && IsStillRunning(job))
                 {
-                    // 網站改了、yt-dlp 舊了：強制檢查一次新版，有新版就換上再試一次（M§131.3）
-                    if (!await MediaTool.EnsureReady(http, paths, settings, force: true, cancel: cancel)) throw;
+                    // 可能是網站改了、yt-dlp 舊了：強制檢查一次新版，有新版就換上再試一次；網址本身的問題、網路斷線不試（M§131.3）
+                    bool updated;
+                    try { updated = await MediaTool.EnsureReady(http, paths, settings, force: true, cancel: cancel); }
+                    catch (Exception other) when (other is not OperationCanceledException) { updated = false; }
+                    if (!updated) throw;
                     Log.Info($"download {job.Id}: retry with updated yt-dlp");
                     file = await DownloadWithTool(url, work, state, cancel);
                 }
@@ -70,7 +76,10 @@ public sealed partial class JobRunner
         {
             type = await FileDownload.Run(http, url, file, (received, total) => { if (total > 0) state.Progress = (double)received / total; }, cancel);
         }
-        catch (HttpRequestException) { throw new MediaImportException(L.T("網路連不上，請確認網路再試一次")); }
+        catch (Exception e) when (e is HttpRequestException or TimeoutException || e is TaskCanceledException { InnerException: TimeoutException })
+        {
+            throw new MediaImportException(MediaTool.Describe(e));
+        }
         if (type?.StartsWith("text/", StringComparison.Ordinal) == true) throw new MediaImportException(L.T("這個網址是網頁，不是音檔或影片"));
         return file;
     }
@@ -87,7 +96,7 @@ public sealed partial class JobRunner
                 case MediaTool.OutputLine.File f: path = f.Path; break;
             }
         }, TimeSpan.FromHours(6), cancel);
-        if (code != 0) throw new MediaImportException(MediaTool.Explain(stderr));
+        if (code != 0) throw MediaTool.Failure(stderr);
         if (path is not null && File.Exists(path)) return path;
         // 沒印出路徑時（舊版 yt-dlp），找暫存資料夾裡的 media.*
         return Directory.EnumerateFiles(work, "media.*").FirstOrDefault(f => !f.EndsWith(".part", StringComparison.Ordinal))

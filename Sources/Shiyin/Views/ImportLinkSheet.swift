@@ -13,7 +13,7 @@ struct ImportLinkSheet: View {
                         subtitle: String(localized: "貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。"))
             VStack(alignment: .leading, spacing: 6) {
                 SheetFieldLabel(String(localized: "網址"))
-                SheetTextField(placeholder: "https://…", text: $state.text, focusOnAppear: true) { importNow() }  // l10n-skip
+                SheetTextField(placeholder: "https://…", text: $state.text, focusOnAppear: true) { submit() }  // l10n-skip
             }
             statusView
                 .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
@@ -192,10 +192,19 @@ struct ImportLinkSheet: View {
         }
     }
 
+    /// 網址欄按 Return：同主要按鈕（使用說明勾了就是「同意並繼續」，R156.3）
+    private func submit() {
+        if case .needsConsent = state.status { state.acceptConsent() } else { importNow() }
+    }
+
     private func importNow() {
         if let media = state.media {
             dismiss()
-            model.importMedia(media.link, info: media.info, templateId: state.templateId, language: state.language)
+            if let meetingId = state.retrying {
+                model.retryDownload(meetingId, link: media.link, templateId: state.templateId, language: state.language)
+            } else {
+                model.importMedia(media.link, info: media.info, templateId: state.templateId, language: state.language)
+            }
             return
         }
         guard let ready = state.ready, !ready.summary.viewOnly else { return }

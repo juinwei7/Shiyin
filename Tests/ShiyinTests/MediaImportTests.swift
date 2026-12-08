@@ -72,6 +72,35 @@ final class MediaImportTests: ShiyinTestCase {
         XCTAssertEqual(MediaTool.explain(""), "下載失敗")
     }
 
+    /// 哪些錯誤值得更新 yt-dlp 再試（design §131.3）：網址本身的問題、網路斷線不試
+    func testRetryable() {
+        XCTAssertTrue(MediaTool.failure("ERROR: Unsupported URL: https://example.com/").retryable)
+        XCTAssertTrue(MediaTool.failure("ERROR: [youtube] abc: Requested format is not available").retryable)
+        XCTAssertTrue(MediaTool.failure("ERROR: unable to download video data: HTTP Error 403: Forbidden").retryable)
+        XCTAssertTrue(MediaTool.failure("").retryable)
+        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] abc: Sign in to confirm your age").retryable)
+        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] abc: Video unavailable. This video is not available in your country").retryable)
+        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] abc: This live event will begin in 3 hours").retryable)
+        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] xxxxxxxxxxx: This video is unavailable").retryable)
+        XCTAssertFalse(MediaTool.failure("ERROR: Unable to download webpage: <urlopen error [Errno 8] nodename nor servname provided>").retryable)
+        XCTAssertEqual(MediaTool.failure("ERROR: unable to download video data: HTTP Error 403: Forbidden").message,
+                       "下載失敗：unable to download video data: HTTP Error 403: Forbidden")
+        // 下載工具、直接連結的網路錯誤
+        XCTAssertEqual(MediaTool.describe(URLError(.notConnectedToInternet)), "網路連不上，請確認網路再試一次")
+        XCTAssertEqual(MediaTool.describe(MediaImport.Failure.message("找不到這個檔案（網址可能失效了）")), "找不到這個檔案（網址可能失效了）")
+    }
+
+    /// 看起來是分享的網址卻認不得（複製不完整、伺服器不是 https）：不當成影片網址（design §131.1）
+    func testLooksLikeShareLink() {
+        XCTAssertTrue(EnterpriseShares.looksLikeShareLink("https://shiyin.example.com/s/abc"))
+        XCTAssertTrue(EnterpriseShares.looksLikeShareLink("王小明分享了週會 http://10.0.0.5/s/abcdefghijklmnopqrstu"))
+        XCTAssertTrue(EnterpriseShares.looksLikeShareLink("https://shiyin.example.com/shares/123"))
+        XCTAssertTrue(EnterpriseShares.looksLikeShareLink("https://shiyin.example.com/s/"))
+        XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://www.youtube.com/watch?v=aqz-KE-bpKQ"))
+        XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://www.dropbox.com/s/abc123/talk.mp3?dl=1"))
+        XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://podcasts.example.com/ep/1"))
+    }
+
     /// 官方 SHA2-256SUMS 的格式（「雜湊  檔名」，可能有 *）
     func testExpectedHash() {
         let sums = """

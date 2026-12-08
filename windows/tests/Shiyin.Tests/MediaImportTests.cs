@@ -95,6 +95,40 @@ public class MediaImportTests
         Assert.Equal("下載失敗", MediaTool.Explain(""));
     }
 
+    /// <summary>哪些錯誤值得更新 yt-dlp 再試（M§131.3）：網址本身的問題、網路斷線不試（同 Mac）</summary>
+    [Fact]
+    public void Retryable()
+    {
+        Assert.True(MediaTool.Failure("ERROR: Unsupported URL: https://example.com/").Retryable);
+        Assert.True(MediaTool.Failure("ERROR: [youtube] abc: Requested format is not available").Retryable);
+        Assert.True(MediaTool.Failure("ERROR: unable to download video data: HTTP Error 403: Forbidden").Retryable);
+        Assert.True(MediaTool.Failure("").Retryable);
+        Assert.False(MediaTool.Failure("ERROR: [youtube] abc: Sign in to confirm your age").Retryable);
+        Assert.False(MediaTool.Failure("ERROR: [youtube] abc: Video unavailable. This video is not available in your country").Retryable);
+        Assert.False(MediaTool.Failure("ERROR: [youtube] abc: This live event will begin in 3 hours").Retryable);
+        Assert.False(MediaTool.Failure("ERROR: [youtube] xxxxxxxxxxx: This video is unavailable").Retryable);
+        Assert.False(MediaTool.Failure("ERROR: Unable to download webpage: <urlopen error [Errno 8] nodename nor servname provided>").Retryable);
+        Assert.Equal("下載失敗：unable to download video data: HTTP Error 403: Forbidden",
+                     MediaTool.Failure("ERROR: unable to download video data: HTTP Error 403: Forbidden").Message);
+        // 下載工具、直接連結的網路錯誤
+        Assert.Equal("網路連不上，請確認網路再試一次", MediaTool.Describe(new HttpRequestException("No such host is known (github.com:443)")));
+        Assert.Equal("網路連不上，請確認網路再試一次", MediaTool.Describe(new TaskCanceledException("timeout", new TimeoutException())));
+        Assert.Equal("找不到這個檔案（網址可能失效了）", MediaTool.Describe(new MediaImportException("找不到這個檔案（網址可能失效了）")));
+    }
+
+    /// <summary>看起來是分享的網址卻認不得（複製不完整、伺服器不是 https）：不當成影片網址（M§131.1，同 Mac）</summary>
+    [Fact]
+    public void LooksLikeShareLink()
+    {
+        Assert.True(EnterpriseShares.LooksLikeShareLink("https://shiyin.example.com/s/abc"));
+        Assert.True(EnterpriseShares.LooksLikeShareLink("王小明分享了週會 http://10.0.0.5/s/abcdefghijklmnopqrstu"));
+        Assert.True(EnterpriseShares.LooksLikeShareLink("https://shiyin.example.com/shares/123"));
+        Assert.True(EnterpriseShares.LooksLikeShareLink("https://shiyin.example.com/s/"));
+        Assert.False(EnterpriseShares.LooksLikeShareLink("https://www.youtube.com/watch?v=aqz-KE-bpKQ"));
+        Assert.False(EnterpriseShares.LooksLikeShareLink("https://www.dropbox.com/s/abc123/talk.mp3?dl=1"));
+        Assert.False(EnterpriseShares.LooksLikeShareLink("https://podcasts.example.com/ep/1"));
+    }
+
     /// <summary>官方 SHA2-256SUMS 的格式（「雜湊  檔名」，可能有 *）</summary>
     [Fact]
     public void ExpectedHash()

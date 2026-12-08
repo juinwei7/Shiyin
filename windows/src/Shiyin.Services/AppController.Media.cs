@@ -19,11 +19,42 @@ public sealed partial class AppController
                 SourceFilename = title, TemplateId = templateId, Source = "url", SourceUrl = link.Url.AbsoluteUri, FolderId = folder,
                 Language = language.Code(),
             }, null);
-            Db.Enqueue(meeting.Id!.Value, JobKind.Download, new MediaImport.Payload(link.Url.AbsoluteUri, link.Direct).Encode());
+            try { Db.Enqueue(meeting.Id!.Value, JobKind.Download, new MediaImport.Payload(link.Url.AbsoluteUri, link.Direct).Encode()); }
+            catch
+            {
+                // 排不進下載工作：收掉這場空的會議，不然側欄留一場沒有錄音、也不能重新下載的（同匯入錄音，M§20.6）
+                try { Db.DeleteMeeting(meeting.Id!.Value); } catch (Exception e) { Log.Error($"cleanup failed: {e.GetType().Name}"); }
+                throw;
+            }
             created = meeting.Id;
         })) return null;
         Log.Info($"media import from {info.Site}");
         Runner.Wake();
         return created;
+    }
+
+    /// <summary>撤回同意後按「重新下載」：要先在「從網址匯入」重新同意（App 打開對話框，帶著這場會議和網址，R156.3）</summary>
+    public event Action<long, string>? DownloadNeedsConsent;
+
+    /// <summary>重新同意、預覽後按「匯入」：重新下載原本那一場，範本、語言照對話框選的（同 Mac 的 retryDownload）</summary>
+    public void RetryDownload(long meetingId, MediaLink link, string templateId, MeetingLanguage language)
+    {
+        if (!MediaImport.Consented(Settings)) return;
+        if (!Perform(meetingId, () =>
+        {
+            Db.SetTemplate(meetingId, templateId);
+            Db.SetLanguage(meetingId, language);
+            Db.Enqueue(meetingId, JobKind.Download, new MediaImport.Payload(link.Url.AbsoluteUri, link.Direct).Encode());
+        })) return;
+        Runner.Wake();
+    }
+
+    /// <summary>撤回同意（R156.3）：排著的、下載中的下載都取消，之後要「重新下載」再同意一次</summary>
+    public void WithdrawMediaImportConsent()
+    {
+        MediaImport.SetConsent(Settings, false);
+        var meetings = Db.ActiveJobs().Where(j => j.Kind == JobKind.Download).Select(j => j.MeetingId).Distinct().ToList();
+        foreach (var id in meetings) Runner.Cancel(id);
+        Log.Info($"media import consent withdrawn, {meetings.Count} downloads cancelled");
     }
 }

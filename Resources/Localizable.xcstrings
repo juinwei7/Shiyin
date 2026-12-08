@@ -13888,6 +13888,23 @@
         }
       }
     },
+    "已撤回從網址匯入的同意：要下載的話，按「重新下載」再同意一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已撤回从网址导入的同意：要下载的话，按“重新下载”再同意一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You withdrew consent for importing from URLs. To download, click Download Again and agree again."
+          }
+        }
+      }
+    },
     "已收起": {
       "extractionState": "manual",
       "localizations": {
@@ -18441,6 +18458,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sort By"
+          }
+        }
+      }
+    },
+    "排著的、下載中的也會取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "排着的、下载中的也会取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queued and running downloads are cancelled too"
           }
         }
       }
@@ -31951,6 +31985,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "This share link isn’t valid"
+          }
+        }
+      }
+    },
+    "這個分享網址不完整，或分享的伺服器不是 https：請回到分享的地方重新複製整個網址。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个分享网址不完整，或分享的服务器不是 https：请回到分享的地方重新复制整个网址。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This share link is incomplete, or the server sharing it isn’t https. Go back to where it was shared and copy the whole link again."
           }
         }
       }

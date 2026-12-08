@@ -83,7 +83,7 @@ extension AppModel {
 
     static func isMedia(_ url: URL) -> Bool {
         guard let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType else {
-            return ["m4a", "mp3", "wav", "aac", "flac", "mp4", "mov", "caf", "aiff", "aif", "m4v"].contains(url.pathExtension.lowercased())
+            return MediaLink.directExtensions.contains(url.pathExtension.lowercased())
         }
         return Importer.contentTypes.contains { type.conforms(to: $0) }
     }
