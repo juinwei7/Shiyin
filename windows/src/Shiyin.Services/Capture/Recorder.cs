@@ -557,6 +557,8 @@ public sealed class Recorder
             MicPaused = false;
             micPauses.Clear();
             IsRecording = true;
+            // 一開始先暫停麥克風（R116.8、M§90.3）：兩個音源都啟動了才暫停，只剩麥克風時暫停就什麼都沒錄到
+            if (settings.MicPausedAtStart && sources.Count == 2) SetMicPaused(true);
             generation++;
             keepAwake = power.KeepAwake(L.T("拾音正在錄音"));
             var current = generation;

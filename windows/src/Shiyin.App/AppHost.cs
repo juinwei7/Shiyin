@@ -362,6 +362,9 @@ public sealed class AppHost
         {
             HotKeyError = HotKeys.SetBookmarkEnabled(Settings.BookmarkHotKey);
             HotKeys.SetMicEnabled(Settings.MicHotKey);
+            // 一開始先暫停麥克風（R116.8）：提示一次，怕忘了打開
+            if (Recorder.MicPaused)
+                Notifier.Notice(Settings.MicHotKey ? L.T("麥克風先暫停了：要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄") : L.T("麥克風先暫停了：要說話時按麥克風圖示繼續錄"));
         });
         Recorder.Finished += _ => Post(() =>
         {

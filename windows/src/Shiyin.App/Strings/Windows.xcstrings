@@ -1956,6 +1956,23 @@
         }
       }
     },
+    "大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄麥克風。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For meetings where others do most of the talking: recording starts with computer audio only. When you want to speak, click the microphone icon or press Ctrl+Alt+Shift+M to resume the microphone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 Ctrl+Alt+Shift+M 继续录麦克风。"
+          }
+        }
+      }
+    },
     "子資料夾、有子資料夾的資料夾不能共用": {
       "extractionState": "manual",
       "localizations": {
@@ -5579,6 +5596,23 @@
         }
       }
     },
+    "錄「麥克風＋電腦聲音」時，一開始先暫停麥克風": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with the microphone paused when recording microphone + computer audio"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录“麦克风＋电脑声音”时，一开始先暂停麦克风"
+          }
+        }
+      }
+    },
     "錄現場會議或你自己的聲音。Windows 的「隱私權與安全性 → 麥克風」要允許桌面 app 使用麥克風。": {
       "extractionState": "manual",
       "localizations": {
@@ -6000,6 +6034,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "显示"
+          }
+        }
+      }
+    },
+    "麥克風先暫停了：要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon or press Ctrl+Alt+Shift+M"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标或 Ctrl+Alt+Shift+M 继续录"
+          }
+        }
+      }
+    },
+    "麥克風先暫停了：要說話時按麥克風圖示繼續錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标继续录"
           }
         }
       }
