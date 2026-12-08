@@ -308,7 +308,8 @@ export const DOCS = [
         { id: 'edit-meeting', h2: '編輯會議：裁剪、分割、合併', body: `<p>「更多 → 編輯會議…」可以裁掉開頭、結尾的閒聊，刪掉中間離題的一段，把忘了停的錄音從某一句分成兩場（逐字稿上按右鍵選「從這裡分成兩場…」也可以），或把分開錄的兩場合併。錄音、逐字稿、標記重點一起改，30 天內可以從「更多」還原成編輯前的樣子。</p>` },
         { id: 'import', h2: '匯入錄音檔', body: ul([
           '音訊和影片（m4a、mp3、wav、aac、flac、caf、aiff、mp4、mov）匯入後就會轉錄；也可以匯入逐字稿（srt、vtt、txt）、Markdown 筆記和整場會議封包（.shiyin）。',
-          '拖進視窗、按「匯入」（⌘O）、拖到 Dock 上的拾音圖示，或在 Finder 用「打開方式」。錄音檔拖到側欄的資料夾上，就匯入到那個資料夾。',
+          '拖進視窗、按側欄下面的「匯入」選「匯入錄音或檔案…」（⌘O）、拖到 Dock 上的拾音圖示，或在 Finder 用「打開方式」。錄音檔拖到側欄的資料夾上，就匯入到那個資料夾。',
+          '<strong>從網址匯入</strong>（⇧⌘O）：影片、音檔在網路上的話（例如課程、講座、公司內部的影片），按「匯入」選「從網址匯入…」貼上網址，或把瀏覽器的網址拖進視窗。拾音先顯示標題、長度，按「匯入」後只下載聲音再轉錄。只用在你有權使用的內容（自己的、公司內部的、取得授權的）；第一次用會先說明、要你同意。',
           '匯入時可以先選「大約幾個人」。一次匯入好幾場時一場一場轉錄。',
         ]) },
       ],
@@ -364,7 +365,8 @@ export const DOCS = [
         { id: 'edit-meeting', h2: 'Edit Meeting: trim, split and merge', body: `<p>More → Edit Meeting… trims small talk at the start or end, cuts an off-topic section from the middle, splits a recording you forgot to stop into two meetings (or right-click a line in the transcript and choose Split Meeting Here…), and merges two meetings into one. The recording, transcript and bookmarks change together, and you can restore the original from More within 30 days.</p>` },
         { id: 'import', h2: 'Importing recordings', body: ul([
           'Audio and video files (m4a, mp3, wav, aac, flac, caf, aiff, mp4, mov) are transcribed when you import them. You can also import transcripts (srt, vtt, txt), Markdown notes and whole-meeting bundles (.shiyin).',
-          'Drag files into the window, click Import (⌘O), drop them on Shiyin in the Dock, or use Open With in Finder. Drop a recording on a folder in the sidebar to import it into that folder.',
+          'Drag files into the window, click Import at the bottom of the sidebar and choose Import Recordings or Files… (⌘O), drop them on Shiyin in the Dock, or use Open With in Finder. Drop a recording on a folder in the sidebar to import it into that folder.',
+          '<strong>Import from URL</strong> (⇧⌘O): for video or audio online (a course, a talk, an internal company video), click Import, choose Import from URL… and paste the link, or drag the link from your browser into the window. Shiyin shows the title and length first; after you click Import it downloads only the audio and transcribes it. Only use content you have the right to use (your own, internal to your company, or licensed). The first time, Shiyin explains this and asks you to agree.',
           'You can choose “Roughly how many people” when importing. Several files are transcribed one at a time.',
         ]) },
       ],
@@ -555,7 +557,7 @@ export const DOCS = [
         { id: 'bundle', h2: '整場會議（.shiyin）', body: `<p>.shiyin 封包帶著錄音、逐字稿、說話者、會議紀錄、筆記、重點、參考文件和會議中的畫面，對方有拾音的話雙擊就能匯入成自己的一份。聲紋不會放進封包。Mac、Windows 和 iPhone 版可以互相匯入。</p>` },
         { id: 'share', h2: '透過公司的伺服器分享', body: `<p>登入公司的伺服器、公司開了分享功能時，會議標題旁的「分享」可以：</p>` + ul([
           '<strong>傳給同事</strong>：輸入同事的信箱，對方的拾音側欄會出現「與我分享」，點「匯入」就是他自己的一份；有設定寄信時對方也會收到通知信。',
-          '<strong>建立連結</strong>：選誰打得開（預設是公司裡登入的人），對方用瀏覽器看網頁版，或在拾音「匯入」旁的箭頭選「從連結匯入…」貼上網址。',
+          '<strong>建立連結</strong>：選誰打得開（預設是公司裡登入的人），對方用瀏覽器看網頁版，或在拾音的「匯入」選「從網址匯入…」貼上網址。',
           '選要帶的內容（錄音、你的筆記、參考文件）和有效期限；之後可以加人、移除人、改期限、「更新內容」（改過會議後重新上傳，名單和連結不變），或「停止分享…」。',
           '分享的會議存在公司的伺服器，直到你停止分享或到期。',
         ]) },
@@ -580,7 +582,7 @@ export const DOCS = [
         { id: 'bundle', h2: 'Whole meeting (.shiyin)', body: `<p>A .shiyin bundle carries the recording, transcript, speakers, notes, your own notes, bookmarks, reference documents and meeting screenshots. Anyone with Shiyin can double-click it to import their own copy. Voiceprints aren’t included. Bundles work between the Mac, Windows and iPhone versions.</p>` },
         { id: 'share', h2: 'Sharing through your company server', body: `<p>When you’re signed in to your company’s server and it has sharing turned on, Share next to the meeting title lets you:</p>` + ul([
           '<strong>Send to colleagues</strong>: enter their email addresses. The meeting appears under Shared with Me in their sidebar, and Import gives them their own copy. If the server sends email, they get a notification too.',
-          '<strong>Create Link</strong>: choose who can open it (by default, people signed in at your company). They can view it in a browser, or paste the address into Import from Link… (under the arrow next to Import) in Shiyin.',
+          '<strong>Create Link</strong>: choose who can open it (by default, people signed in at your company). They can view it in a browser, or paste the address into Import from URL… (under Import) in Shiyin.',
           'Choose what to include (the recording, your notes, reference documents) and when it expires. Later you can add or remove people, change the expiry, Update (upload again after editing the meeting; the list and link stay the same) or Stop Sharing….',
           'Shared meetings are stored on your company’s server until you stop sharing or they expire.',
         ]) },
@@ -749,7 +751,7 @@ export const DOCS = [
         ]) },
         { id: 'general', h2: '會議和一般', body: table(['按鍵', '做什麼'], [
           ['⌘O', '匯入'],
-          ['⇧⌘O', '從連結匯入'],
+          ['⇧⌘O', '從網址匯入'],
           ['⌘E', '匯出'],
           ['空白鍵', '播放或暫停'],
           ['⌘1～⌘3', '切換紀錄、逐字稿、提問'],
@@ -776,7 +778,7 @@ export const DOCS = [
         ]) },
         { id: 'general', h2: 'Meetings and general', body: table(['Keys', 'Action'], [
           ['⌘O', 'Import'],
-          ['⇧⌘O', 'Import from a link'],
+          ['⇧⌘O', 'Import from URL'],
           ['⌘E', 'Export'],
           ['Space', 'Play or pause'],
           ['⌘1–⌘3', 'Switch between Notes, Transcript and Ask'],
