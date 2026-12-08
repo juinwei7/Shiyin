@@ -1492,9 +1492,9 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **放到介面上**（R156.12、M§131.8、D249）：
   - 側欄下面的「匯入」：字和箭頭合成一個 `HyperlinkButton`（`匯入 ⌄`），點了開 `MenuFlyout`：「匯入錄音或檔案…」（Ctrl+O）、「從網址匯入…」（Ctrl+Shift+O，`KeyboardAcceleratorTextOverride` 顯示快捷鍵）。`MenuFlyoutItem` 畫不了第二行，「影片、音檔、分享連結」放在滑過的說明（`ToolTip`）。
   - 空白頁同 Mac：還沒有會議時三顆按鈕＋「看使用說明」連結字；沒選時的說明。
-  - 拖網址：主視窗的 `DragOver` 也收 `StandardDataFormats.WebLink`、`Text`（Edge 拖連結、網址列給的是這兩種）；`Drop` 有檔案時照舊匯入，沒有檔案時取 `WebLink`，再不然 `Text` 裡的第一個 `http`、`https` 網址（`MediaLink.DroppedUrl`，純函式、有測試）→ `ShowLinkImport(網址)`。
+  - 拖網址：主視窗的 `DragOver` 也收 `StandardDataFormats.WebLink`、`Text`（Edge 拖連結、網址列給的是這兩種）；`Drop` 先看 `WebLink`（瀏覽器拖連結時常常多附一個 .url 捷徑檔，Chromium 的虛擬檔案；有網址連結就當網址），再來是檔案（照舊匯入），最後是 `Text` 裡的第一個 `http`、`https` 網址（`MediaLink.DroppedUrl`，純函式、有測試）→ `ShowLinkImport(網址)`。
   - 會議頁頂部的來源：日期、長度那一列後面一個 `HyperlinkButton`（連結圖示＋網站名稱，灰字），點了用瀏覽器打開，`ToolTip` 是完整網址。
   - 系統匣的選單本來就列所有線（`JobLane.Download` 的 stage 是「下載」），不用改。
   - 使用說明（`OtherWindows` 的使用說明）同 Mac 那一句，快捷鍵寫 Ctrl+Shift+O。
-  - 驗證：`dotnet test`（`DroppedUrl`）；虛擬機：點「匯入」出選單、各項點過，空白頁、會議頁的來源截圖，`shiyinctl dropurl <網址>`（同 Mac 的 DEBUG 指令，走同一個處理）打開對話框、預覽出來。
+  - 驗證：`dotnet test`（`DroppedUrl`）；虛擬機：點「匯入」出選單、各項點過，空白頁、會議頁的來源截圖，`shiyinctl dropurl <網址>`（同 Mac 的 DEBUG 指令，走同一個處理）打開對話框、預覽出來。真的拖放（虛擬機沒有瀏覽器）：`scripts/windows/vm/ps/dragsrc.ps1 <網址> [link|link+file]` 在桌面開一個小視窗當拖曳來源（`UniformResourceLocatorW`、文字；`link+file` 另外附 .url 捷徑檔），`uia.sh drag 拾音 '拖曳來源::影片連結' '從左邊選一場會議'`；再從檔案總管拖錄音檔（`'<資料夾>*::<檔名>*'`）確認檔案照舊匯入。
 - **驗證**：`dotnet test`（`MediaImportTests`）；虛擬機：同意 → 下載 yt-dlp（ARM64）→ 預覽 → 匯入 → 下載中 → 轉錄完成，取消、重開 app 重新下載；直接連結用 Mac 的 `python3 -m http.server` 經反向通道。

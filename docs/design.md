@@ -4907,7 +4907,7 @@ Windows 的做法在 design-windows §11.78。
 - **會議頁頂部的來源**：`source_url` 不是空的時，第二列（日期、長度那一列）後面多一個 `link` 圖示＋網站名稱（`MediaLink.siteName`），灰字、滑過有底線，點了 `NSWorkspace.open` 完整網址；滑過的說明是完整網址。會議資訊彈窗的「來源：」照舊。
 - **選單列的小視窗**（`MenuBarContent.jobs`）：`running[.download]` 有東西時多一列「下載中：<標題>」＋進度條（同轉錄那一列；進度 0 時照樣畫空的條）。Windows 的系統匣本來就列所有線，不用改。
 - **使用說明**（`GuideView`、Windows `OtherWindows`）「匯入」那一段加一句：「從網址匯入（⇧⌘O）：貼上影片、音檔的網址（例如課程、講座、公司內部的影片，只用在你有權使用的內容），拾音只下載聲音再轉錄；第一次用會先說明、要你同意。」官網指南同一句，快捷鍵表「⇧⌘O 從網址匯入」。
-- **驗證**：Mac DEBUG 測試版：側欄「匯入」點了出選單（`mouseat clickq`，截圖）、三項各點一次；空白頁兩種狀態截圖、按鈕按過；`shiyinctl dropurl <網址>`（DEBUG：同主視窗收到拖進來的網址）打開彈窗、預覽出來；會議頁頂部的來源截圖、點了打開瀏覽器（用本機的網址，不開到外面）；選單列小視窗在下載中截圖（`windowshot`）；淺色、深色、英文介面。最後請使用者從瀏覽器真的拖一次網址。Windows 虛擬機同樣走一遍（拖放用 `DataPackage` 的單元測試＋DEBUG 指令）。
+- **驗證**：Mac DEBUG 測試版：側欄「匯入」點了出選單（`mouseat clickq`，截圖）、三項各點一次；空白頁兩種狀態截圖、按鈕按過；`shiyinctl dropurl <網址>`（DEBUG：直接叫 `handleDrop`）打開彈窗、預覽出來；`dragurl <網址> <輸出.json>`、`dragfile <路徑> <輸出.json>`（`Debug/DebugDrag.swift`：假的 `NSDraggingInfo`，剪貼簿照瀏覽器拖連結的 public.url、public.url-name、文字，交給主視窗登記收拖放的 view，走 SwiftUI 的 `dropDestination`；真的拖曳要動使用者的游標，只差系統的拖曳過程）；會議頁頂部的來源截圖、點了打開瀏覽器（用本機的網址，不開到外面）；選單列小視窗在下載中截圖（`windowshot`）；淺色、深色、英文介面。Windows 虛擬機同樣走一遍，拖放用虛擬機裡真的滑鼠（design-windows §11.78）。
 
 ## 14. 決策紀錄
 
