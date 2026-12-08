@@ -19,6 +19,12 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **IW1 官網的 iPhone 版**（W17、website.md §22）：程式做完、本機驗過（§22.8：連網和離線建置、三種語言、桌機和手機、深淺色、iPhone 訪客的首屏切換；頁首改成平台並排和 ☰ 選單、全站 320～1440 寬沒有橫向捲動）。剩下：App Store Connect 的行銷網址、支援網址改成 `/iphone/`、`/guides/iphone/`（下次送審時）；QR code 用手機掃一次；要分來源統計時 `/download/iphone` 加 `pt`、`ct`。
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
+## 從網址匯入影片、音檔（R156，design §131、D248，design-windows §11.78）
+
+- [ ] **MI1 Mac**：網址分類、同意、yt-dlp 下載與更新、預覽、下載工作（自己的線）、migration v30（重跑 dump-golden）、會議資訊的來源、設定「一般」「模型與空間」。驗證照 design §131.7。
+- [ ] **MI2 Windows**：同 MI1（design-windows §11.78），標準答案、`dotnet test`、虛擬機走一遍。
+- [ ] **MI3 使用說明**：指南、app 內的使用說明加「從網址匯入」（只寫「你有權使用的內容」，不主打下載 YouTube，R156 的「不做」）。
+
 ## 官網：定位、比較、準確度（W18、W19，website.md §23、§24）
 
 - [ ] **W18a 定位文案**：首頁第一屏第二行、功能順序、Windows 頁開頭、企業版頁開頭、README 第一段，照 §23 的順序寫草稿給使用者看，同意後改 `content.mjs`（中英日）。驗證：本機預覽中英日、桌機和手機截圖。
