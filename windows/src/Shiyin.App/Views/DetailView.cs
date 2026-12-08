@@ -316,6 +316,18 @@ public sealed class DetailView
             info.Children.Add(Ui.Row(4, new FontIcon { Glyph = "\uE896", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(L.F("來自 %@ 的分享", from), 13, color: Ui.Secondary, wrap: false)));
         info.Children.Add(Ui.Text($"{meeting.MeetingDate} {DateText.Weekday(meeting.MeetingDate, MeetingLanguages.Interface)}", 13, color: Ui.Secondary, wrap: false));
         if (meeting.DurationSeconds is not null) info.Children.Add(Ui.Text(L.Ui(TimeFormat.Duration(meeting.DurationSeconds, MeetingLanguages.Interface)), 13, color: Ui.Secondary, wrap: false));
+        // 從網址匯入的來源（R156.8、M§131.8）：網站名稱，點了用瀏覽器打開
+        if (meeting.SourceUrl is { Length: > 0 } sourceUrl && Uri.TryCreate(sourceUrl, UriKind.Absolute, out var sourceUri))
+        {
+            var source = new HyperlinkButton
+            {
+                Content = Ui.FollowForeground(Ui.Row(4, new FontIcon { Glyph = "\uE71B", FontSize = 14 }, Ui.Text(MediaLink.SiteName(sourceUri), 13, wrap: false))),
+                Padding = new Thickness(0), MinHeight = 0, Foreground = Ui.Secondary, NavigateUri = sourceUri,
+            };
+            ToolTipService.SetToolTip(source, sourceUrl);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(source, MediaLink.SiteName(sourceUri));
+            info.Children.Add(source);
+        }
         // 雲端紀錄（R144、M§117.5）：已存到雲端、等著上傳
         if (meeting.Id is long cloudId && CloudRecordsUi.Badge(window, host, cloudId) is { } badge) info.Children.Add(badge);
         if (Detail.UntranscribedMinutes is int minutes)

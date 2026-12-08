@@ -412,7 +412,7 @@ final class AppModel {
     var sharedWithMe: [EnterpriseShares.SharedItem] = []
     var selectedShared: String?
     var shareTarget: ShareTarget?
-    /// 「從連結匯入」的彈窗（R135）：不是 nil 時打開
+    /// 「從網址匯入」的彈窗（R135）：不是 nil 時打開
     var linkImport: LinkImport?
     /// 舊用戶的「帳號」彈窗（R136.4）
     var showAccountSheet = false

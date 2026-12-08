@@ -144,6 +144,14 @@ struct MeetingHeader: View {
             }
             Text("\(meeting.meetingDate) \(DateText.weekday(meeting.meetingDate))")
             if meeting.durationSeconds != nil { Text(TimeFormat.duration(meeting.durationSeconds)) }
+            // 從網址匯入的來源（R156.8、design §131.8）：網站名稱，點了用瀏覽器打開
+            if !meeting.sourceUrl.isEmpty, let url = URL(string: meeting.sourceUrl) {
+                Button { NSWorkspace.shared.open(url) } label: {
+                    Label(MediaLink.siteName(url), systemImage: "link")
+                }
+                .buttonStyle(.plain)
+                .help(meeting.sourceUrl)
+            }
             // 雲端紀錄（design §117.5）：已同步、等著上傳
             if let id = meeting.id { CloudMeetingBadge(meetingId: id) }
             if let minutes = detail.untranscribedMinutes {

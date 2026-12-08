@@ -1148,7 +1148,7 @@ FluidAudio 的離線辨識把錄音切成 10 秒的片段（每 2 秒一個）�
 | `questionsAsked` | 提問（單場或所有會議）得到回答 | `Asking` |
 | `errors.recording`／`transcribe`／`diarize`／`summarize` | 錄音結束時有錯誤；轉錄、重新辨識、整理（含修正）的工作失敗 | `AppModel`、`JobRunner.execute` |
 | `review.answered`／`confirmed`／`skipped` | 待確認送出成功（R41.7，§31.3）：打字或「不是」的題數、「是」的題數、略過的題數 | `AppModel.submitReview` |
-| `shares.shared`／`imported`／`stopped`／`linkImported` | 透過企業伺服器分享、從「與我分享」匯入、停止分享、從連結匯入成功（R125.10，§99.4，2026-11-29 加） | `Store/Shares.swift` |
+| `shares.shared`／`imported`／`stopped`／`linkImported` | 透過企業伺服器分享、從「與我分享」匯入、停止分享、從網址匯入成功（R125.10，§99.4，2026-11-29 加） | `Store/Shares.swift` |
 
 校正、猜說話者、壓縮不算（是整理和轉錄的輔助工作）。
 
@@ -3739,12 +3739,12 @@ CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
 - **匯入**：下載到 `tmp/shared-<id>-v<版本>.shiyin`（顯示百分比；檔名帶版本，下載到一半的只接同一版，別的版本的先刪；每一段看 `X-Shiyin-Share-Version`，跟檔案的版本不同表示分享者剛更新過，清掉從頭下載，最多重來兩次）→ `Package.importPackage`（`shared_from`、`shared_id` 跟會議一起寫）→ `POST …/imported`。下載失敗時檔案留著（再按一次接著下載），封包讀不出來時刪掉。正在分享、更新或匯入另一場時（`shareBusy`）不開始、也不跳問的視窗，說「正在傳另一場會議，等它完成再試一次」。匯入進去的資料夾：側欄選著某個資料夾時放那裡，否則不放（同匯入封包）。
 - **再匯入**（R125.5）：`meetingsFromShare(id)`（`shared_id` 相同、不在垃圾桶）有東西時先問：標題「再匯入「<標題>」？」（從連結時是原本的「匯入<分享者>分享的「<標題>」？」，內文前面多「來自 <主機>。」），內文「之前匯入的那份還在。取代的話，舊的那份會移到垃圾桶，30 天內可以還原；你在那份改過的地方不會帶過來。」，按鈕「取代之前匯入的那份」「另存一份」「取消」。取代＝新的匯入成功後才把舊的移到垃圾桶（`moveToTrash`，失敗時舊的不動），提示「已匯入「<標題>」，之前匯入的那份移到垃圾桶了」。沒有之前那份（從沒匯入、刪了、在垃圾桶）就照第一次匯入。DEBUG：`shareimport <分享 id> replace|copy`。
 - **shiyin://share?server=<網址>&id=<分享 id>&t=<代碼>**（網頁的「用拾音打開」）：`server` 照 `EnterpriseServer.normalized` 檢查；先 `GET …/summary` 拿標題、分享者，問「匯入<分享者>分享的「<標題>」？」，內文寫「來自 <主機>」（主機用 punycode，同 R49.7 的 4.2.1）；確認後下載匯入。登入的是同一台時帶 token，其他情況只帶 `t`。
-- **從連結匯入**（R135）：
+- **從網址匯入**（R135）：
   - `EnterpriseShares.parsePastedLink(_ text:) -> PastedLink?`：在文字裡找第一個 `https://`、`http://`、`shiyin://` 開頭（不分大小寫）的網址：遇到空白或不是 ASCII 的字元就斷，尾巴的 `.,;:!?)]}'"` 去掉；認不得就找下一個。依序認：`shiyin://share` → `.share`（同 `parseShareLink`）；路徑最後是 `/s/<代碼>`（代碼 16～128 個 `A-Za-z0-9_-`）→ `.code(server, token)`；最後是 `/shares/<32 位十六進位>` → `.share(ShareLink(server, id 小寫, token nil))`。`server` 是那一段前面的部分（`publicUrl` 有路徑時連路徑），經過 `EnterpriseServer.normalized`（只接受 https；DEBUG 另外接受本機的 http）。結尾可以多一個 `/`，查詢字串、`#` 不看。
   - `EnterpriseShares.resolve(_:) async throws -> (ShareLink, Summary)`：`.share` 直接 `summary`；`.code` 送 `GET /api/v1/share-links/<代碼>`（同 `linkRequest`：登入的是同一台才帶 token；代碼已經在路徑裡，不加 `?t=`），回來的 `id`（32 位十六進位）和代碼組成 `ShareLink`。404 沒有 JSON 的錯誤 → `Failure.server(kind: "unsupported")`。
-  - `LinkImport`（`@Observable`，`AppModel.linkImport` 不是 nil 時打開彈窗 `ImportLinkSheet`，§80 的樣子）：標題「從連結匯入」、說明「貼上同事給你的分享網址（瀏覽器打開是網頁版的那一個），拾音先顯示是哪一場，再按「匯入」。」；欄位「網址」。字改了 0.4 秒後解析、問伺服器（再改就取消上一次）。狀態：`empty`（「匯入」停用）、`invalid`（說明行「這不是拾音分享的網址」）、`loading`（「正在讀取 <主機> 上的分享…」）、`ready(link, summary)`（預覽卡：標題、「<分享者> 分享・<日期>・<長度>」、帶了哪些內容、「<大小>・來自 <主機>」；之前匯入的那份還在時多一行「之前匯入過，匯入時會問要取代還是另存一份」）、`failed(訊息)`（`loginExpired` 是「要先在「設定 → 企業伺服器」登入 <主機>」，其他用伺服器的訊息）。Return＝匯入（`ready` 才有用）、Esc＝取消。
+  - `LinkImport`（`@Observable`，`AppModel.linkImport` 不是 nil 時打開彈窗 `ImportLinkSheet`，§80 的樣子）：標題「從網址匯入」、說明「貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。」（§131.8）；欄位「網址」。字改了 0.4 秒後解析、問伺服器（再改就取消上一次）。狀態：`empty`（「匯入」停用）、`invalid`（說明行「這不是拾音分享的網址」）、`loading`（「正在讀取 <主機> 上的分享…」）、`ready(link, summary)`（預覽卡：標題、「<分享者> 分享・<日期>・<長度>」、帶了哪些內容、「<大小>・來自 <主機>」；之前匯入的那份還在時多一行「之前匯入過，匯入時會問要取代還是另存一份」）、`failed(訊息)`（`loginExpired` 是「要先在「設定 → 企業伺服器」登入 <主機>」，其他用伺服器的訊息）。Return＝匯入（`ready` 才有用）、Esc＝取消。
   - 按「匯入」關掉彈窗，接 `shiyin://share` 確認之後的那段（`openShareLink` 抽出 `importFromLink(link, summary:)`：再匯入的問題、`importShare(…, viaLink: true)`）；正在傳另一場時（`shareIsBusy`）照舊說等它完成。
-  - 入口：選單「檔案 → 從連結匯入…」（⇧⌘O，主視窗關著時先打開）；側欄下面的「匯入」改成 `Menu(primaryAction:)`（點字＝匯入檔案，同 ⌘O；箭頭＝「匯入錄音或檔案…」「從連結匯入…」）。
+  - 入口：選單「檔案 → 從網址匯入…」（⇧⌘O，主視窗關著時先打開）；側欄下面的「匯入」選單（§131.8）。2026-12-08 從「從網址匯入」改名，影片、音檔的網址也貼在這裡（§131）。
 - 統計（R125.10、§30.4）：`usage.shares` 的 `shared`（上傳完成、記進 `meeting_shares`）、`imported`（從「與我分享」匯入成功）、`stopped`（停止分享成功）、`linkImported`（從 `shiyin://share` 匯入成功）；不記標題、信箱、人數。後台的欄 `shares_shared`、`shares_imported`、`shares_stopped`、`shares_link_imported`（`workers/usage/migrate-shares.sql`）。
 
 ### 99.5 隱私說明
@@ -3755,7 +3755,7 @@ CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
 ### 99.6 DEBUG、驗證
 
 - `shiyinctl share <會議 id> <JSON 選項> <輸出.json>`（不開視窗，同按「分享」；輸出有 `notAdded`：沒加進名單的信箱）、`sharecancel`（同進度旁的「取消」）、`shareinfo <會議 id> <輸出.json>`、`shareupdate <會議 id>`、`sharestop <會議 id>`、`sharedwithme <輸出.json>`、`shareselect <分享 id>`（側欄點那一列）、`shareimport <分享 id>`、`shareopen <shiyin://share?…>`（等於點網頁的按鈕，會跳確認）、`shareopensheet <會議 id>`（打開分享視窗）。
-- `importlink [文字]`（打開「從連結匯入」，有文字就先填好）、`importlinkstate <輸出.json>`（彈窗的狀態、預覽的標題和分享者、錯誤訊息）。
+- `importlink [文字]`（打開「從網址匯入」，有文字就先填好）、`importlinkstate <輸出.json>`（彈窗的狀態、預覽的標題和分享者、錯誤訊息）。
 - 標準答案：`server/shares.json`（建分享送的本體；`info.sharing`、詳情、與我分享、摘要的解析：`bytes`、`version` 不是正整數、`status` 不認得、連結不是 http(s) 或權限不認得、名單超過 500 人時截斷；`shiyin://share` 連結；貼上的網址 `pastedLinks`，R135）。「要帶的內容」只是把封包的錄音、我的筆記、參考文件和畫面拿掉（`AppModel.apply(_:to:)`），不另外產生封包的標準答案。
 - 驗證要私人伺服器專案的開發環境（§36.7）：Mac DEBUG 兩個帳號（兩個暫存的 `SHIYIN_HOME`、兩個 `SHIYIN_DEBUG_CHANNEL`）分享、收到、匯入、更新、停止分享；連結在瀏覽器打開（公司、公開各一次）；Windows 虛擬機收 Mac 分享的、反過來也一次。
 
@@ -4046,7 +4046,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 109.1 帳號的種類
 
-- 還是一個 `EnterpriseServer`（同時只能登入一台，R136.1）：`Account` 多 `cloud: Bool?`（登入時、`refreshInfo` 照 `info.cloud` 記）。`EnterpriseServer.kind`：沒有帳號 `.none`、`cloud == true` 是 `.cloud`、其他 `.company`。轉錄（`engine == "server"`）、整理（`LLMProvider.enterprise`）、分享、從連結匯入、詞彙表的程式不分兩種，照舊連 `savedURL`——登入哪一台就只連哪一台（R136.2）；`refreshInfo`、詞彙表、與我分享都只問 `savedURL`，app 不在其他時候連雲端。
+- 還是一個 `EnterpriseServer`（同時只能登入一台，R136.1）：`Account` 多 `cloud: Bool?`（登入時、`refreshInfo` 照 `info.cloud` 記）。`EnterpriseServer.kind`：沒有帳號 `.none`、`cloud == true` 是 `.cloud`、其他 `.company`。轉錄（`engine == "server"`）、整理（`LLMProvider.enterprise`）、分享、從網址匯入、詞彙表的程式不分兩種，照舊連 `savedURL`——登入哪一台就只連哪一台（R136.2）；`refreshInfo`、詞彙表、與我分享都只問 `savedURL`，app 不在其他時候連雲端。
 - `CloudService`（`Services/CloudService.swift`）：內建網址 `defaultURL`（`https://shiyin-api.weibuilds.com`：雲端服務給使用者和 app 的網址，管理後台在 `shiyin-cloud.weibuilds.com`；2026-11-29 使用者定的三個網址，2026-11-30 從 shiyin-cloud 改過來；Cloudflare 免費的憑證只涵蓋一層子網域，`cloud.shiyin.weibuilds.com` 這種兩層的連不上 HTTPS）、`isAvailable`（常數 `released`，上線時改成 true；DEBUG 用 `-cloudServerURL <網址>` 打開並指定網址，接本機的假伺服器）、`url`。
 - 名稱：`EnterpriseServer.serviceName`（`nonisolated static`，讀存著的帳號）：雲端「拾音雲端」、其他「企業伺服器」；`displayName`：雲端「拾音雲端」、公司「企業伺服器（<公司名>）」。介面上原本寫死「企業伺服器」的字（錯誤、等待的說明、設定、轉錄引擎和整理工具的選項、隱私說明、使用說明）改成插值（R136.9）；中文在公司版看起來一字不差。
 
@@ -4110,9 +4110,9 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
   - 「連結」的「誰打得開」選單照 `linkAccess`（標籤：公司裡登入的人／團隊裡的人／知道連結和密碼的人／知道連結的任何人）。選「知道連結和密碼的人」時下面一個密碼欄位（`SecureField`，眼睛圖示切換顯示、「產生」填一組 8 個字的隨機密碼並顯示出來），4 個字以上「分享」「建立連結」才能按；已經是密碼連結時寫「已設密碼」＋「改密碼…」（同一個欄位，按「儲存」送出）。密碼不存。
   - `viewOnly` 支援時，「要帶的內容」下面多一個開關「只能看，不能下載或匯入」（說明：網頁上可以看紀錄、逐字稿、聽錄音，但不能下載 .shiyin 或匯入拾音）；已分享時改了就 `PATCH`。
 - 收到的人：
-  - 「與我分享」的預覽、從連結匯入的預覽卡：`viewOnly` 時寫「分享的人設定只能看，不能匯入」，主要按鈕換成「在網頁上看」（與我分享：`<伺服器>/shares/<id>`；連結：貼上的那個網址，`shiyin://share` 的換成 `<伺服器>/s/<代碼>`）。
-  - 從連結匯入（§99.4）：`resolve` 收到 `password_required` → 狀態 `.needsPassword`：預覽區換成密碼欄位（「這個連結要密碼」），Return 或「確定」帶密碼再查；`wrong_password` 時寫「密碼不對」。查到之後的下載、回報匯入都帶同一個密碼。
-  - `shiyin://share`（網頁的「用拾音打開」）收到 `password_required`：改開「從連結匯入」、帶著這個連結，停在要密碼的狀態。
+  - 「與我分享」的預覽、從網址匯入的預覽卡：`viewOnly` 時寫「分享的人設定只能看，不能匯入」，主要按鈕換成「在網頁上看」（與我分享：`<伺服器>/shares/<id>`；連結：貼上的那個網址，`shiyin://share` 的換成 `<伺服器>/s/<代碼>`）。
+  - 從網址匯入（§99.4）：`resolve` 收到 `password_required` → 狀態 `.needsPassword`：預覽區換成密碼欄位（「這個連結要密碼」），Return 或「確定」帶密碼再查；`wrong_password` 時寫「密碼不對」。查到之後的下載、回報匯入都帶同一個密碼。
+  - `shiyin://share`（網頁的「用拾音打開」）收到 `password_required`：改開「從網址匯入」、帶著這個連結，停在要密碼的狀態。
 - 標準答案：`server/shares.json` 的 `sharing`、`detail`、`summary`、`sharedWithMe` 加 `linkAccess`、`viewOnly` 的題目；新的 `server/cloud.json`：`account` 的解析（工作區、不限、缺欄位、`links` 不是 http(s)）、`quota_exceeded` 的解析和組出來的字、錯誤種類會不會登出（`expiresLogin`）。
 
 ### 109.6 DEBUG、驗證
@@ -4120,7 +4120,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - `-cloudServerURL <網址>`（打開雲端並指定網址，同時當成已開放）；`shiyinctl account <輸出.json>`（種類、名稱、`cloudAccount`、跳過了沒）、`accountprompt [reset]`（打開舊用戶的彈窗；reset 清掉「跳過了」再照規則判斷）、`cloudaccount`（重拿帳號資料）、`workspace <id>`（換工作區）、`preview onboarding 1`（帳號那一步）、`preview account`（彈窗）、`preview settings enterprise`（帳號頁）。
 - 驗證時登入會寫共用的設定（`enterpriseServerURL`、`enterpriseServerAccount`），別的 session 也在測企業伺服器、雲端時會互相蓋掉：DEBUG 版複製一份、把 `CFBundleIdentifier` 改成 `com.weiwei.shiyin.<名稱>`、重新 ad-hoc 簽章再開，設定就存在自己的網域，不碰使用者的。登入用 `enterprise login <網址> <信箱> <輸出.json>`（同 §36.7，雲端也是開發用的登入）。
 - `scripts/dev/fake-cloud-server.py`（只用 Python 內建模組）：照 §109.2 的雲端 API（`info` 的 `cloud`、開發用的登入和 token、`account`、工作區、`quota_exceeded`（`--quota transcribe|summarize`）、分享的密碼和只能看、`share-links`、`summary`、`package`、`shared-with-me`），給 app 端驗證用，也是伺服器那邊的參考；真的雲端伺服器在私人伺服器專案。
-- 驗證：Mac DEBUG 接假的雲端：引導的帳號那一步（三列、登入、轉錄選單、登出）、舊用戶的彈窗（跳一次、不再跳、公司登入的人不跳）、設定的帳號頁（方案、用量、工作區）、額度用完（轉錄停著等＋兩個按鈕、整理失敗的字、沒有登出）、分享的密碼連結（建立、改密碼、從連結匯入要密碼、猜錯）、只能看（分享視窗的開關、與我分享和從連結匯入換成「在網頁上看」）；接本機的公司伺服器照舊（公司版的名稱、沒有雲端的東西）。Windows 同樣的流程（design-windows §11.67）。
+- 驗證：Mac DEBUG 接假的雲端：引導的帳號那一步（三列、登入、轉錄選單、登出）、舊用戶的彈窗（跳一次、不再跳、公司登入的人不跳）、設定的帳號頁（方案、用量、工作區）、額度用完（轉錄停著等＋兩個按鈕、整理失敗的字、沒有登出）、分享的密碼連結（建立、改密碼、從網址匯入要密碼、猜錯）、只能看（分享視窗的開關、與我分享和從網址匯入換成「在網頁上看」）；接本機的公司伺服器照舊（公司版的名稱、沒有雲端的東西）。Windows 同樣的流程（design-windows §11.67）。
 
 
 ### 109.7 整理的請求帶哪一場、哪一種工作（R136.11）
@@ -4892,6 +4892,23 @@ Windows 的做法在 design-windows §11.78。
 - DEBUG：`importlink <網址>`（已經有）；`importlinkstate` 多 `consent`、`media`、`tool`；`mediaconsent on|off`；`importlinkgo`（按「同意並繼續」或「匯入」）；`mediatool install|delete|check`；`state` 的會議多 `sourceURL`、下載的進度。
 - 實測：本機 `python3 -m http.server` 放一個 m4a 測直接連結；假的 `yt-dlp`（`-debugToolDirectory`）測每一種錯誤；真的 YouTube 用創用 CC 的影片（例如 Blender 的《Big Buck Bunny》）走一遍：同意 → 下載工具 → 預覽 → 匯入 → 下載中 → 轉錄完成；中途取消、結束 app 再打開重新下載。Windows 在虛擬機同樣走一遍。
 
+### 131.8 放到介面上（R156.12，D249）
+
+- **名稱**：「從連結匯入」改叫「從網址匯入」（英文 Import from URL…）：選單列「檔案」、側欄的匯入選單、彈窗標題、快捷鍵表、使用說明、官網（`site/src/docs.mjs`、`cloud.mjs`）。彈窗說明「貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。」；網址欄的提示字 `https://…`。統計的 `linkImported` 名稱不變。
+- **側欄的「匯入」**：整顆（圖示、字、箭頭）是一個 `FloatingMenuDropdown`，點了跳選單（D249）：
+  - 「匯入錄音或檔案…」（`square.and.arrow.down`、⌘O）
+  - 「從網址匯入…」（`link`、⇧⌘O），下面一行灰字「影片、音檔、分享連結」：`MenuEntry` 多 `detail`（第二行小灰字，11 點 secondary；這一項的高度跟著變高）
+  - 「iCloud 同步」（`ICloudSync.supported` 才有）
+  - 滑過的說明「匯入錄音、影片、逐字稿或 .shiyin 封包（⌘O），或從網址匯入影片、音檔（⇧⌘O）」。
+- **空白頁**（`EmptyDetailView`）：
+  - 還沒有會議：說明「按「錄音」開始，⏎或匯入錄音檔、影片的網址。」（`ContentUnavailableView` 的說明一行只放得下約 13 個字，自己在逗號後換行；Windows 沒有這個限制，寫完整的一句「按「錄音」開始、把錄音檔拖進來，或從網址匯入影片、音檔。」）；按鈕「開始錄音」（主要）「匯入檔案…」「從網址匯入…」；下面一行連結字「看使用說明」。
+  - 有會議、沒選：「也可以把錄音檔拖進來，或從網址匯入（⇧⌘O）。」
+- **拖網址進主視窗**：主視窗的 `dropDestination(for: URL.self)` 收到的 `http`、`https` 網址（瀏覽器的網址列、頁面上的連結；不是檔案）（還有 `shiyin://share`）→ `showLinkImport(第一個網址)`，彈窗帶好網址、馬上解析預覽（`AppModel.handleDrop`）；有檔案時照舊 `requestImport`，網址不管（兩個彈窗不同時開）。
+- **會議頁頂部的來源**：`source_url` 不是空的時，第二列（日期、長度那一列）後面多一個 `link` 圖示＋網站名稱（`MediaLink.siteName`），灰字、滑過有底線，點了 `NSWorkspace.open` 完整網址；滑過的說明是完整網址。會議資訊彈窗的「來源：」照舊。
+- **選單列的小視窗**（`MenuBarContent.jobs`）：`running[.download]` 有東西時多一列「下載中：<標題>」＋進度條（同轉錄那一列；進度 0 時照樣畫空的條）。Windows 的系統匣本來就列所有線，不用改。
+- **使用說明**（`GuideView`、Windows `OtherWindows`）「匯入」那一段加一句：「從網址匯入（⇧⌘O）：貼上影片、音檔的網址（例如課程、講座、公司內部的影片，只用在你有權使用的內容），拾音只下載聲音再轉錄；第一次用會先說明、要你同意。」官網指南同一句，快捷鍵表「⇧⌘O 從網址匯入」。
+- **驗證**：Mac DEBUG 測試版：側欄「匯入」點了出選單（`mouseat clickq`，截圖）、三項各點一次；空白頁兩種狀態截圖、按鈕按過；`shiyinctl dropurl <網址>`（DEBUG：同主視窗收到拖進來的網址）打開彈窗、預覽出來；會議頁頂部的來源截圖、點了打開瀏覽器（用本機的網址，不開到外面）；選單列小視窗在下載中截圖（`windowshot`）；淺色、深色、英文介面。最後請使用者從瀏覽器真的拖一次網址。Windows 虛擬機同樣走一遍（拖放用 `DataPackage` 的單元測試＋DEBUG 指令）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5057,7 +5074,7 @@ Windows 的做法在 design-windows §11.78。
 | D217 | 詞彙表搬到主視窗的側欄，設定頁只留說明和「打開詞彙表」（§103、R129） | 兩邊都放完整的一份：同一個畫面兩處維護。只留在設定：詞彙一多（GitHub #31 有 150 個）、又有群組，在設定視窗裡太擠；設定是偶爾調一次的地方，詞彙是常常加、常常查的 |
 | D218 | 「不要用這段聲音」記在說話者上（`speakers.learn_voice`），重新辨識說話者時重算（§104、R130） | 只刪聲紋、不記下來：再改一次名字、套用建議又學回去。另外一張「不要學」的表：說話者重新辨識之後編號對不上 |
 | D219 | 即時翻譯用 macOS 內建的 Translation，只顯示、不存；只有 Mac（§106、R132） | 帶開源的翻譯模型：要另外下載幾百 MB，只有 Windows 才需要。用整理工具翻：要送出去、要錢、一句一句叫太慢。存起來：錄完的正式逐字稿跟即時逐字稿的句子對不上，存了也沒地方用 |
-| D220 | 拾音雲端和公司的伺服器用同一個 `EnterpriseServer`、同一套 API，同時只能登入一個（§109.1、R136） | 雲端另寫一套：轉錄、整理、分享、從連結匯入都要兩份，修一次要修兩邊；同時登入兩個：每個功能都要選送哪邊，而且公司的會議可能誤送到雲端（使用者要求公司的東西完全不經過雲端） |
+| D220 | 拾音雲端和公司的伺服器用同一個 `EnterpriseServer`、同一套 API，同時只能登入一個（§109.1、R136） | 雲端另寫一套：轉錄、整理、分享、從網址匯入都要兩份，修一次要修兩邊；同時登入兩個：每個功能都要選送哪邊，而且公司的會議可能誤送到雲端（使用者要求公司的東西完全不經過雲端） |
 | D221 | 403 只有 `kind: forbidden` 才當成登入失效（§109.2） | 雲端的額度用完、密碼不對也用 403：照舊一律登出會把付費的使用者登出；改用別的狀態碼（402）跟伺服器專案已經寫好的規格不一樣 |
 | D222 | 會議頁的翻譯存在 `translations/` 的 JSON，不進資料庫（§106.6） | 存進資料庫：要 migration，Windows 跟著改 schema、標準答案、`.shiyin` 的格式都要動，可是只有 Mac 會用；翻譯隨時可以在本機重新產生，丟了也只是再等一次 |
 | D223 | 字幕另開一個視窗，不放在錄音島（§106.5） | 放進錄音島：島在螢幕上方正中間、高度跟著瀏海，放兩三行字會擋住選單列和視訊畫面上方的人臉；字幕習慣放在下方，還要能拖到別的地方、調大小 |
@@ -5085,3 +5102,4 @@ Windows 的做法在 design-windows §11.78。
 | D246 | 子資料夾最多三層，名字只在同一層裡不重複；看資料夾包含子資料夾；共用資料夾只能在第一層、不分層；同步用資料夾清單的 `parent` 欄位，沒有這個欄位（舊版推的）時本機的層次不動（R153、§128） | 不限層級：側欄、選單、同步都要處理任意深度，回報者說三層就夠；名字整個不重複：每個客戶底下的「2026-12」會撞；看資料夾只含這一層：「產品」那一層看不到客戶底下的會議；子資料夾也能共用：成員看到的結構跟建立的人不同、權限要一層一層算 |
 | D247 | 錄音中提問放在錄音畫面右欄「我的筆記｜提問」切換，用到目前為止的即時逐字稿，回答寫明根據即時逐字稿；問答存同一張表（scope 是 live），錄完留在提問分頁（R154、§129） | 另開視窗或浮動面板：錄音中多一個視窗要管、會擋住畫面；自動每幾分鐘整理重點：每次都用整理工具的額度，先看手動問的用量；用正式轉錄的引擎即時重轉來問：錄音中的運算已經很重（§25） |
 | D248 | 從網址匯入用 yt-dlp：同意後在 app 裡下載官方發布檔、只下載聲音、下載是一種工作（自己的線）（§131） | yt-dlp 放進安裝檔：35 MB 只有部分人用得到，而且網站一改就要跟著更新，安裝檔更新不夠快。自己寫各網站的解析：YouTube 常改、維護不了。用 ffmpeg 轉檔：違反「不需要 ffmpeg」，挑 m4a 音軌就夠。下載畫面：拾音只用聲音。在彈窗裡等下載完再匯入：關掉就斷、重開 app 不能續、看不到進度。版權風險：使用者第一次用時讀說明、勾選同意才能用（2026-12-08 使用者決定） |
+| D249 | 側欄的「匯入」點了跳選單（匯入檔案、從網址匯入、iCloud 同步），不再點字直接選檔（§131.8、R156.12；2026-12-08 使用者：「介面上看不到匯入啊」） | 保留點字選檔、箭頭裡才有其他方式：網址匯入藏在小箭頭裡，試用的人找不到；底部多一顆「網址」按鈕：側欄拉窄時擠不下，而且三種匯入分在兩個地方。取捨：匯入檔案多點一下，⌘O、拖檔案進視窗照舊一步 |

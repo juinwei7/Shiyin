@@ -1092,7 +1092,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **App**：`Share.File(window, path, title, description, text)`：`DataRequest.Data.Properties.Title` 是「<會議名稱>（<日期>）」、`Description` 一句、`SetText` 放 R134.1 的內文；字跟 Mac 一樣（介面語言）。匯出視窗按「分享」時照匯出的內容組。
 - **驗證**：`dotnet build`；虛擬機打開分享視窗看標題（郵件 app 要登入帳號，沒有的話只看分享視窗上的標題和說明）。
 
-### 11.66 從連結匯入（R135，M§99.4）
+### 11.66 從網址匯入（R135，M§99.4；2026-12-08 前叫「從連結匯入」）
 
 - **Services**：`EnterpriseShares.ParsePastedLink(text, allowLocalHttp)`、`Resolve(PastedLink)` 照 M§99.4（同樣的規則、同樣的錯誤）；解析的結果比對標準答案的 `pastedLinks`。
 - **App**：`ImportLinkDialog`（`ContentDialog`，同其他彈窗的樣子）：網址的 `TextBox`、說明行、預覽卡，主要按鈕「匯入」在 `ready` 之前停用；`TextChanged` 0.4 秒後解析（新的字取消上一次）。按「匯入」關掉對話框再接 `ImportShare`（再匯入的問題同「與我分享」）。入口：側欄下面「匯入」旁的選單、主視窗的 Ctrl+Shift+O。
@@ -1119,9 +1119,9 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 設定：側欄的「企業伺服器」改名「帳號」（圖示換成 Contact）；整理工具的選項、正式轉錄的選項用 `DisplayName`；整理工具的說明、通知、回報問題、使用說明的隱私段落雲端另一句（Windows 的說話者也在伺服器辨識，隱私說明照 Windows 的實際寫）。
   - 會議頁：轉錄停著等額度時多「升級方案…」，整理失敗是 `LLMError.quota` 時多「升級方案…」。
   - 分享對話框：「誰打得開」照 `AllowedAccess`（沒有允許的就不顯示連結）；選密碼時 `PasswordBox`（眼睛切換顯示、「產生」），4 個字以上「分享」「建立連結」才能按（打字時只換按鈕的狀態，不重畫整個對話框）；已經是密碼連結時「已設密碼」＋「改密碼…」（按「儲存」才送）；「只能看，不能下載或匯入」；說明、確認的字雲端另一句。
-  - 收到的人：與我分享的預覽、右鍵、「⋯」在只能看時換成「在網頁上看」；從連結匯入的預覽寫原因、主要按鈕換成「在網頁上看」；`password_required` 時換成密碼欄位（Enter 或「確定」），`wrong_password` 寫「密碼不對，再試一次。」；`shiyin:share` 碰到密碼連結、只能看的分享改開「從連結匯入」。
+  - 收到的人：與我分享的預覽、右鍵、「⋯」在只能看時換成「在網頁上看」；從網址匯入的預覽寫原因、主要按鈕換成「在網頁上看」；`password_required` 時換成密碼欄位（Enter 或「確定」），`wrong_password` 寫「密碼不對，再試一次。」；`shiyin:share` 碰到密碼連結、只能看的分享改開「從網址匯入」。
   - DEBUG 控制通道（`ControlPipe.Shares.cs`）：`account`、`accountprompt [reset]`、`cloudaccount`、`workspace <id>`、`accountsignin cloud|company [網址]`、`accountcancel`、`open account`；`share` 的 `password`、`viewOnly`，`sharelink <會議 id> <權限|none> [密碼]`、`shareviewonly <會議 id> on|off`、`importlinkpassword <密碼>`、`shareui link …|viewonly …|state`；`state` 加 `account`、`enterprise.kind`。
-- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從連結匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
+- **驗證**：`dotnet test`（標準答案 `server/cloud.json`、`server/shares.json`；假伺服器的帳號、工作區、額度、密碼連結、只能看，`EnterpriseTests.Cloud.cs`、`EnterpriseTests.Shares.cs`）；虛擬機接 Mac 上跑的 `fake-cloud-server.py`（`ssh -R` 讓虛擬機連 `127.0.0.1:<埠>`，`--set cloudServerURL=http://127.0.0.1:<埠>`；DEBUG 只接受本機的 http）走一次引導、舊用戶的對話框、設定、分享、從網址匯入（2026-11-29 走過）。虛擬機沒有瀏覽器：按「登入或註冊」後用 `enterprise pending` 拿網址、在 Mac 上走完登入頁，回呼用 `openlink` 交回。
 
 ## 12. 系統整合
 - 整理的請求帶哪一場、哪一種工作（R136.11、M§109.7）：`Shiyin.LLM/LLMClient.cs` 的 `LLMUse.Begin`（`AsyncLocal`），`JobRunner` 的整理、校正、猜說話者、精簡，`Asking`、連線測試在送出前 `using`；企業伺服器、拾音雲端的後端加 `X-Shiyin-Purpose`、`X-Shiyin-Meeting`。
@@ -1487,6 +1487,14 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - **Core**（跟 Mac 同樣的例子，單元測試對照）：`MediaLink.Parse`、`MediaTool.Explain`、進度行、`SHA2-256SUMS`、`-J` 的 JSON。migration `MigrationSql.V30` 跟 Mac 一字不差（`meetings.source_url`）。
 - **yt-dlp**：`%LOCALAPPDATA%\Shiyin\tools\yt-dlp.exe`（`SHIYIN_HOME\tools`），x64 下載 `yt-dlp.exe`、ARM64 下載 `yt-dlp_arm64.exe`（`RuntimeInformation.ProcessArchitecture`）；版本、更新、比對同 Mac。`ProcessStartInfo.ArgumentList`、`CreateNoWindow`、標準輸出用 UTF-8 讀（`StandardOutputEncoding`；yt-dlp 在 Windows 預設照主控台的字碼頁，加 `--encoding utf-8`）。
-- **同意**：`settings.json` 的 `mediaImportConsent`、`mediaImportConsentAt`；「從連結匯入」對話框（`Dialogs.ImportLink`）的狀態區換成說明＋`CheckBox`，主要按鈕「同意並繼續」（同一個 `ContentDialog`，不另開，WinUI 同時只能一個）。設定「一般」的「從網址匯入」、「模型與空間」的 yt-dlp 列同 Mac。
+- **同意**：`settings.json` 的 `mediaImportConsent`、`mediaImportConsentAt`；「從網址匯入」對話框（`Dialogs.ImportLink`）的狀態區換成說明＋`CheckBox`，主要按鈕「同意並繼續」（同一個 `ContentDialog`，不另開，WinUI 同時只能一個）。設定「一般」的「從網址匯入」、「模型與空間」的 yt-dlp 列同 Mac。
 - **工作**：`JobKind.Download`、`JobLane.Download`；`JobRunner.Download` 同 Mac（下載完用解碼器確認讀得了再收）。側欄、會議頁的「下載中」「重新下載」同 Mac。
+- **放到介面上**（R156.12、M§131.8、D249）：
+  - 側欄下面的「匯入」：字和箭頭合成一個 `HyperlinkButton`（`匯入 ⌄`），點了開 `MenuFlyout`：「匯入錄音或檔案…」（Ctrl+O）、「從網址匯入…」（Ctrl+Shift+O，`KeyboardAcceleratorTextOverride` 顯示快捷鍵）。`MenuFlyoutItem` 畫不了第二行，「影片、音檔、分享連結」放在滑過的說明（`ToolTip`）。
+  - 空白頁同 Mac：還沒有會議時三顆按鈕＋「看使用說明」連結字；沒選時的說明。
+  - 拖網址：主視窗的 `DragOver` 也收 `StandardDataFormats.WebLink`、`Text`（Edge 拖連結、網址列給的是這兩種）；`Drop` 有檔案時照舊匯入，沒有檔案時取 `WebLink`，再不然 `Text` 裡的第一個 `http`、`https` 網址（`MediaLink.DroppedUrl`，純函式、有測試）→ `ShowLinkImport(網址)`。
+  - 會議頁頂部的來源：日期、長度那一列後面一個 `HyperlinkButton`（連結圖示＋網站名稱，灰字），點了用瀏覽器打開，`ToolTip` 是完整網址。
+  - 系統匣的選單本來就列所有線（`JobLane.Download` 的 stage 是「下載」），不用改。
+  - 使用說明（`OtherWindows` 的使用說明）同 Mac 那一句，快捷鍵寫 Ctrl+Shift+O。
+  - 驗證：`dotnet test`（`DroppedUrl`）；虛擬機：點「匯入」出選單、各項點過，空白頁、會議頁的來源截圖，`shiyinctl dropurl <網址>`（同 Mac 的 DEBUG 指令，走同一個處理）打開對話框、預覽出來。
 - **驗證**：`dotnet test`（`MediaImportTests`）；虛擬機：同意 → 下載 yt-dlp（ARM64）→ 預覽 → 匯入 → 下載中 → 轉錄完成，取消、重開 app 重新下載；直接連結用 Mac 的 `python3 -m http.server` 經反向通道。

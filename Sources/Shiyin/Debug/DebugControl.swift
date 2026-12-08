@@ -47,9 +47,11 @@ enum DebugControl {
         switch name {
         case "select": model.showTrash = false; model.selection = id
         // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（design §42.5；寫進共用設定，測完 defaults delete com.weiwei.shiyin notesView）
-        case "importlink":   // importlink [文字]：打開「從連結匯入」，有文字就先填好（design §99.6）
+        case "importlink":   // importlink [文字]：打開「從網址匯入」，有文字就先填好（design §99.6）
             model.showLinkImport(args.dropFirst().joined(separator: " "))
-        case "importlinkpassword":   // importlinkpassword <密碼>：在「從連結匯入」輸入密碼、按確定（R137.1）
+        case "dropurl":   // dropurl <網址>…：同拖進主視窗（design §131.8）；網址是 http、https 時打開「從網址匯入」
+            model.handleDrop(args.dropFirst().compactMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : URL(string: $0) })
+        case "importlinkpassword":   // importlinkpassword <密碼>：在「從網址匯入」輸入密碼、按確定（R137.1）
             model.linkImport?.password = args.dropFirst().joined(separator: " ")
             model.linkImport?.submitPassword()
         case "importlinkstate":   // importlinkstate <輸出.json>：彈窗的狀態

@@ -61,7 +61,7 @@ public static partial class Dialogs
 
     /// <summary>
     /// 再匯入分享的會議、之前匯入的那份還在（M§99.4）：「取代之前匯入的那份」（true）、「另存一份」（false）、取消／Esc／✕（null）。
-    /// detail 放在固定的說明前面（從連結匯入時寫來自哪一台）
+    /// detail 放在固定的說明前面（從網址匯入時寫來自哪一台）
     /// </summary>
     public static async Task<bool?> ChooseReimport(MainWindow window, string title, string? detail)
     {

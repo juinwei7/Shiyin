@@ -27,7 +27,7 @@ final class UsageStats: @unchecked Sendable {
         var summarizeDraftErrors = 0
         /// 「其他」是哪一種（R86、§61.1）：FailureCause 的鍵 → 次數
         var summarizeOther: [String: Int] = [:]
-        /// 透過企業伺服器分享會議（R125.10、§99.4）：分享、從「與我分享」匯入、停止分享、從連結匯入的次數
+        /// 透過企業伺服器分享會議（R125.10、§99.4）：分享、從「與我分享」匯入、停止分享、從網址匯入的次數
         var shares = ["shared": 0, "imported": 0, "stopped": 0, "linkImported": 0]
         /// app 內更新（R149、§125.2）：跳出詢問、按「稍後」、開始下載、更新失敗、檢查更新失敗的次數
         var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0]

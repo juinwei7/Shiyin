@@ -1,6 +1,6 @@
 import Foundation
 
-/// 「從連結匯入」的彈窗（R135、design §99.4）：字改了 0.4 秒後解析網址、問伺服器是哪一場（再改就取消上一次）。
+/// 「從網址匯入」的彈窗（R135、design §99.4）：字改了 0.4 秒後解析網址、問伺服器是哪一場（再改就取消上一次）。
 /// 不是拾音分享的網址當成影片、音檔的網址（R156、design §131）：先同意使用說明、需要時下載 yt-dlp，再讀資訊預覽
 @MainActor @Observable
 final class LinkImport: Identifiable {

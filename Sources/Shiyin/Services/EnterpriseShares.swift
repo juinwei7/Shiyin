@@ -239,7 +239,7 @@ enum EnterpriseShares {
         return ShareLink(server: server, id: id.lowercased(), token: token)
     }
 
-    /// 貼進「從連結匯入」的網址（R135、design §99.4）
+    /// 貼進「從網址匯入」的網址（R135、design §99.4）
     enum PastedLink: Equatable {
         /// 已經知道是哪一場：shiyin://share、通知信的 /shares/<id>
         case share(ShareLink)

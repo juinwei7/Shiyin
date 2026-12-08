@@ -424,7 +424,7 @@ public sealed partial class AppController
     }
 
     /// <summary>
-    /// 從連結匯入（R135、M§99.4）：貼上的網址換成分享和摘要；要登入帳號時換成說明（同 Mac）。
+    /// 從網址匯入（R135、M§99.4）：貼上的網址換成分享和摘要；要登入帳號時換成說明（同 Mac）。
     /// password：密碼連結的密碼（R137.1）；要密碼、密碼不對時是 ServerKind password_required、wrong_password 的錯誤
     /// </summary>
     public async Task<(EnterpriseShares.ShareLink Link, EnterpriseShares.Summary Summary)> ResolvePastedLink(EnterpriseShares.PastedLink pasted, string? password = null,
