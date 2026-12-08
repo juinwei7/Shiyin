@@ -212,9 +212,9 @@ public sealed partial class MainWindow
     static string LinkImportQuestion(EnterpriseShares.Summary summary) => L.F("匯入%@分享的「%@」？", summary.From.Display, summary.Title);
 
     /// <summary>打開「從網址匯入」（R135）</summary>
-    public async void ShowLinkImport(string text = "")
+    public async void ShowLinkImport(string text = "", long? retrying = null)
     {
-        try { await ImportLinkDialog.Show(this, host, text); }
+        try { await ImportLinkDialog.Show(this, host, text, retrying); }
         catch (Exception e)
         {
             Log.Error($"import link failed: {e.GetType().Name}");

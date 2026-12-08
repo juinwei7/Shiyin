@@ -149,6 +149,12 @@ public sealed partial class AppController
         if (job.Kind.UsesSummarizer() && Settings.SummarizerProblem is { } problem) { Error?.Invoke(problem.Message); return; }
         // 要用到錄音的工作、錄音只在雲端（本機只留最近的錄音，R152、M§127）：先下載
         if ((job.Kind is JobKind.Transcribe or JobKind.Compress or JobKind.Rediarize) && CloudAudioProblem([id]) is { } inCloud) { Notice?.Invoke(inCloud); return; }
+        // 撤回了從網址匯入的同意（R156.3）：先在「從網址匯入」重新同意、預覽，按「匯入」才重新下載這一場
+        if (job.Kind == JobKind.Download && !MediaImport.Consented(Settings) && MediaImport.Payload.Decode(job.Payload) is { } payload)
+        {
+            DownloadNeedsConsent?.Invoke(id, payload.Url);
+            return;
+        }
         Perform(id, () => Db.Enqueue(id, job.Kind, job.Payload));
         Runner.Wake();
     }

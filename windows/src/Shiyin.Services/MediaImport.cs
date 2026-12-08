@@ -31,6 +31,9 @@ public static class MediaImport
         }
     }
 
+    /// <summary>撤回同意後，排著的下載、「重新下載」都不跑（R156.3）</summary>
+    public static string WithdrawnMessage => L.T("已撤回從網址匯入的同意：要下載的話，按「重新下載」再同意一次");
+
     public static bool Consented(AppSettings settings) => (settings.Double(AppSettings.MediaImportConsentKey) ?? 0) >= ConsentVersion;
 
     public static DateTimeOffset? ConsentDate(AppSettings settings) =>
@@ -52,7 +55,11 @@ public static class MediaImport
 }
 
 /// <summary>失敗的原因（已經是給使用者看的話）</summary>
-public sealed class MediaImportException(string message) : Exception(message);
+/// <summary>從網址匯入的失敗，訊息是給使用者看的。Retryable：yt-dlp 可能太舊（網站改了），值得強制檢查一次新版再試（M§131.3）</summary>
+public sealed class MediaImportException(string message, bool retryable = false) : Exception(message)
+{
+    public bool Retryable { get; } = retryable;
+}
 
 /// <summary>貼上的網址：直接的音檔、影片連結，或交給 yt-dlp 的網站（M§131.1）</summary>
 public sealed record MediaLink(Uri Url, bool Direct)
@@ -167,15 +174,25 @@ public static class MediaTool
         return string.IsNullOrEmpty(tag) ? throw new MediaImportException(L.T("讀不到 yt-dlp 的最新版本，請稍後再試")) : tag;
     }
 
-    /// <summary>裝的版本（yt-dlp --version）</summary>
+    static (string Path, DateTime Written, string Version)? cachedVersion;
+
+    /// <summary>
+    /// 裝的版本（yt-dlp --version）：記在記憶體，檔案換了才再跑（M§131.3；yt-dlp.exe 每次啟動要解開約 20 MB，
+    /// 設定頁在模型下載時每 0.25 秒重畫一次，不能每次都跑）
+    /// </summary>
     public static async Task<string?> InstalledVersion(ShiyinPaths paths, AppSettings settings)
     {
         if (!IsInstalled(paths, settings)) return null;
+        var exe = Executable(paths, settings);
+        var written = File.GetLastWriteTimeUtc(exe);
+        if (cachedVersion is var (path, time, version) && path == exe && time == written) return version;
         try
         {
-            var (code, stdout, _) = await Run(Executable(paths, settings), ["--version"], null, TimeSpan.FromSeconds(30), default);
+            var (code, stdout, _) = await Run(exe, ["--version"], null, TimeSpan.FromSeconds(30), default);
             var text = stdout.Trim();
-            return code == 0 && text.Length > 0 ? text : null;
+            if (code != 0 || text.Length == 0) return null;
+            cachedVersion = (exe, written, text);
+            return text;
         }
         catch (Exception e) when (e is not OperationCanceledException) { return null; }
     }
@@ -246,9 +263,13 @@ public static class MediaTool
         return code == 0 && MediaInfo.Decode(stdout, url) is { } info ? info : throw new MediaImportException(Explain(stderr));
     }
 
-    /// <summary>只下載聲音、雙聲道以內（M§131.5；2026-12-08 實測只寫 m4a 會挑到 5.1 聲道）</summary>
+    /// <summary>
+    /// 只下載聲音、雙聲道以內（M§131.5；2026-12-08 實測只寫 m4a 會挑到 5.1 聲道）；Podcast 這類只有 mp3 的也收，都沒有才下載小的影片。
+    /// webm、opus 拾音讀不了，不選（同 Mac）
+    /// </summary>
     public const string FormatSelector =
-        "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]/best[ext=mp4][height<=480]/best[ext=mp4]";
+        "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]"
+        + "/bestaudio[ext=mp3]/bestaudio[ext=aac]/bestaudio[ext=flac]/bestaudio[ext=wav]/best[ext=mp4][height<=480]/best[ext=mp4]";
 
     public static List<string> DownloadArguments(Uri url, string directory) =>
     [
@@ -278,25 +299,48 @@ public static class MediaTool
     }
 
     /// <summary>yt-dlp 的錯誤說成人話（R156.9、M§131.4）：看最後一行 ERROR:</summary>
-    public static string Explain(string stderr)
+    public static string Explain(string stderr) => Classify(stderr).Message;
+
+    /// <summary>yt-dlp 下載失敗的例外：網址本身的問題（要登入、地區、直播、不存在）和網路斷線不重試，其他可能是 yt-dlp 太舊（M§131.3）</summary>
+    public static MediaImportException Failure(string stderr)
+    {
+        var (message, retryable) = Classify(stderr);
+        return new MediaImportException(message, retryable);
+    }
+
+    static (string Message, bool Retryable) Classify(string stderr)
     {
         var lines = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         var error = lines.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal)) ?? lines.LastOrDefault() ?? "";
         var lower = error.ToLowerInvariant();
         bool Has(params string[] words) => words.Any(lower.Contains);
-        if (Has("unsupported url")) return L.T("拾音不支援這個網站的網址");
-        if (Has("sign in", "login", "log in", "members", "cookies", "age-restricted", "confirm your age")) return L.T("這部影片要登入才看得到，拾音沒辦法下載");
+        // 新開的網站、改版的網站：新版的 yt-dlp 可能就支援了
+        if (Has("unsupported url")) return (L.T("拾音不支援這個網站的網址"), true);
+        if (Has("sign in", "login", "log in", "members", "cookies", "age-restricted", "confirm your age")) return (L.T("這部影片要登入才看得到，拾音沒辦法下載"), false);
         // 地區限制的訊息常常也有 unavailable，要先看
-        if (Has("not available in your country", "geo-restricted", "geo restricted", "your region")) return L.T("這部影片在這個地區看不到");
-        if (Has("live event", "is live", "premieres", "live stream")) return L.T("直播中、還沒開始的影片不能匯入");
-        if (Has("private video", "unavailable", "does not exist", "removed", "not found", "http error 404")) return L.T("影片不存在、被刪除或不公開");
-        if (Has("requested format is not available", "no video formats")) return L.T("這個網址沒有拾音讀得了的聲音格式");
-        if (Has("unable to download", "timed out", "getaddrinfo", "connection", "network", "ssl")) return L.T("網路連不上，請確認網路再試一次");
+        if (Has("not available in your country", "geo-restricted", "geo restricted", "your region")) return (L.T("這部影片在這個地區看不到"), false);
+        if (Has("live event", "is live", "premieres", "live stream")) return (L.T("直播中、還沒開始的影片不能匯入"), false);
+        if (Has("private video", "unavailable", "does not exist", "removed", "not found", "http error 404")) return (L.T("影片不存在、被刪除或不公開"), false);
+        if (Has("requested format is not available", "no video formats")) return (L.T("這個網址沒有拾音讀得了的聲音格式"), true);
+        // 連不上網路（DNS、逾時）換新版沒用；其他「下載不到」（例如網站回 403）常常是 yt-dlp 太舊
+        if (Has("getaddrinfo", "nodename nor servname", "name or service not known", "timed out", "network is unreachable",
+                "connection refused", "connection reset", "no route to host"))
+            return (L.T("網路連不上，請確認網路再試一次"), false);
         var detail = error.StartsWith("ERROR:", StringComparison.Ordinal) ? error[6..].Trim() : error;
         if (detail.StartsWith('[') && detail.IndexOf(']') is var close and > 0) detail = detail[(close + 1)..].Trim();
-        if (detail.Length == 0) return L.T("下載失敗");
-        return L.F("下載失敗：%@", detail.Length > 200 ? detail[..200] : detail);
+        if (detail.Length == 0) return (L.T("下載失敗"), true);
+        return (L.F("下載失敗：%@", detail.Length > 200 ? detail[..200] : detail), true);
     }
+
+    /// <summary>下載工具、直接連結的錯誤說成人話：網路的錯誤（沒有網路、連不上 GitHub、逾時）一律是「網路連不上」（R156.9）</summary>
+    public static string Describe(Exception e) => e switch
+    {
+        MediaImportException m => m.Message,
+        TaskCanceledException { InnerException: TimeoutException } => L.T("網路連不上，請確認網路再試一次"),
+        OperationCanceledException => L.T("已取消"),
+        HttpRequestException or TimeoutException or System.Net.Sockets.SocketException => L.T("網路連不上，請確認網路再試一次"),
+        _ => e.Message,
+    };
 
     /// <summary>執行 yt-dlp（ArgumentList，不經過 cmd.exe）；標準輸出逐行回呼、標準錯誤收起來。取消時結束程序</summary>
     public static async Task<(int Code, string Stdout, string Stderr)> Run(string exe, IReadOnlyList<string> arguments, Action<string>? onLine,
@@ -352,9 +396,18 @@ public static class FileDownload
         {
             var buffer = new byte[81920];
             long received = 0, reported = -1;
-            int read;
-            while ((read = await input.ReadAsync(buffer, cancel)) > 0)
+            while (true)
             {
+                // 整個下載沒有逾時（影片可能很大），但 30 秒沒收到資料就算中斷（同 ModelStore；HttpClient.Timeout 管不到內容）
+                using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                idle.CancelAfter(TimeSpan.FromSeconds(30));
+                int read;
+                try { read = await input.ReadAsync(buffer, idle.Token); }
+                catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+                {
+                    throw new MediaImportException(L.T("網路連不上，請確認網路再試一次"));
+                }
+                if (read == 0) break;
                 await output.WriteAsync(buffer.AsMemory(0, read), cancel);
                 received += read;
                 // 百分比變了才回報

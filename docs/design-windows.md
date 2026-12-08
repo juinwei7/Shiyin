@@ -1488,11 +1488,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **Core**（跟 Mac 同樣的例子，單元測試對照）：`MediaLink.Parse`、`MediaTool.Explain`、進度行、`SHA2-256SUMS`、`-J` 的 JSON。migration `MigrationSql.V30` 跟 Mac 一字不差（`meetings.source_url`）。
 - **yt-dlp**：`%LOCALAPPDATA%\Shiyin\tools\yt-dlp.exe`（`SHIYIN_HOME\tools`），x64 下載 `yt-dlp.exe`、ARM64 下載 `yt-dlp_arm64.exe`（`RuntimeInformation.ProcessArchitecture`）；版本、更新、比對同 Mac。`ProcessStartInfo.ArgumentList`、`CreateNoWindow`、標準輸出用 UTF-8 讀（`StandardOutputEncoding`；yt-dlp 在 Windows 預設照主控台的字碼頁，加 `--encoding utf-8`）。
 - **同意**：`settings.json` 的 `mediaImportConsent`、`mediaImportConsentAt`；「從網址匯入」對話框（`Dialogs.ImportLink`）的狀態區換成說明＋`CheckBox`，主要按鈕「同意並繼續」（同一個 `ContentDialog`，不另開，WinUI 同時只能一個）。設定「一般」的「從網址匯入」、「模型與空間」的 yt-dlp 列同 Mac。
-- **工作**：`JobKind.Download`、`JobLane.Download`；`JobRunner.Download` 同 Mac（下載完用解碼器確認讀得了再收）。側欄、會議頁的「下載中」「重新下載」同 Mac。
+- **工作**：`JobKind.Download`、`JobLane.Download`；`JobRunner.Download` 同 Mac（下載完用解碼器確認讀得了再收）。側欄、會議頁的「下載中」「重新下載」同 Mac。`FileDownload` 30 秒沒收到資料就算中斷（同 `ModelStore`；`ResponseHeadersRead` 時 `HttpClient.Timeout` 管不到內容）。撤回同意後的「重新下載」：`AppController.DownloadNeedsConsent` 事件，主視窗打開「從網址匯入」帶著這場會議。設定頁的 yt-dlp 版本記在記憶體（`MediaTool.InstalledVersion`，模型下載時設定頁每 0.25 秒重畫）。
 - **放到介面上**（R156.12、M§131.8、D249）：
   - 側欄下面的「匯入」：字和箭頭合成一個 `HyperlinkButton`（`匯入 ⌄`），點了開 `MenuFlyout`：「匯入錄音或檔案…」（Ctrl+O）、「從網址匯入…」（Ctrl+Shift+O，`KeyboardAcceleratorTextOverride` 顯示快捷鍵）。`MenuFlyoutItem` 畫不了第二行，「影片、音檔、分享連結」放在滑過的說明（`ToolTip`）。
   - 空白頁同 Mac：還沒有會議時三顆按鈕＋「看使用說明」連結字；沒選時的說明。
-  - 拖網址：主視窗的 `DragOver` 也收 `StandardDataFormats.WebLink`、`Text`（Edge 拖連結、網址列給的是這兩種）；`Drop` 先看 `WebLink`（瀏覽器拖連結時常常多附一個 .url 捷徑檔，Chromium 的虛擬檔案；有網址連結就當網址），再來是檔案（照舊匯入），最後是 `Text` 裡的第一個 `http`、`https` 網址（`MediaLink.DroppedUrl`，純函式、有測試）→ `ShowLinkImport(網址)`。
+  - 拖網址：主視窗的 `DragOver` 也收 `StandardDataFormats.WebLink`、`Text`（Edge 拖連結、網址列給的是這兩種）；`Drop` 先看 `WebLink`（瀏覽器拖連結時常常多附一個 .url 捷徑檔，Chromium 的虛擬檔案；是 http、https 的網址連結就當網址，`file://` 這類的照舊看檔案），再來是檔案（照舊匯入），最後是 `Text` 裡的第一個 `http`、`https` 網址（`MediaLink.DroppedUrl`，純函式、有測試）→ `ShowLinkImport(網址)`。
   - 會議頁頂部的來源：日期、長度那一列後面一個 `HyperlinkButton`（連結圖示＋網站名稱，灰字），點了用瀏覽器打開，`ToolTip` 是完整網址。
   - 系統匣的選單本來就列所有線（`JobLane.Download` 的 stage 是「下載」），不用改。
   - 使用說明（`OtherWindows` 的使用說明）同 Mac 那一句，快捷鍵寫 Ctrl+Shift+O。

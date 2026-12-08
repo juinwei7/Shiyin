@@ -13,12 +13,38 @@ extension AppModel {
                 title: title, titleLocked: !title.isEmpty, meetingDate: info.uploadDate ?? DateText.string(Date()),
                 sourceFilename: title, templateId: templateId, source: "url", sourceUrl: link.url.absoluteString,
                 folderId: currentFolder, language: language.rawValue), audioExtension: nil)
-            try db.enqueue(meeting.id!, kind: .download, payload: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
+            do {
+                try db.enqueue(meeting.id!, kind: .download, payload: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
+            } catch {
+                // 排不進下載工作：收掉這場空的會議，不然側欄留一場沒有錄音、也不能重新下載的（同匯入錄音，design §20.6）
+                try? db.deleteMeeting(meeting.id!)
+                throw error
+            }
             created = meeting.id
         }) else { return }
         log.info("media import from \(info.site, privacy: .public)")
         runner.wake()
         showTrash = false
         selection = created
+    }
+
+    /// 撤回同意後按「重新下載」（R156.3）：彈窗重新同意、預覽，按「匯入」重新下載原本那一場，範本、語言照彈窗選的
+    func retryDownload(_ meetingId: Int64, link: MediaLink, templateId: String, language: MeetingLanguage) {
+        guard AppSettings.mediaImportConsented else { return }
+        let payload = MediaImport.Payload(url: link.url.absoluteString, direct: link.isDirect)
+        guard perform(.all, {
+            try db.setTemplate(meetingId, templateId: templateId)
+            try db.setLanguage(meetingId, language)
+            try db.enqueue(meetingId, kind: .download, payload: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
+        }) else { return }
+        runner.wake()
+    }
+
+    /// 撤回同意（R156.3）：排著的、下載中的下載都取消，之後要「重新下載」再同意一次
+    func withdrawMediaImportConsent() {
+        AppSettings.setMediaImportConsent(false)
+        let meetings = Set(((try? db.activeJobs()) ?? []).filter { $0.kind == .download }.map(\.meetingId))
+        meetings.forEach { runner.cancel(meetingId: $0) }
+        log.info("media import consent withdrawn, \(meetings.count) downloads cancelled")
     }
 }

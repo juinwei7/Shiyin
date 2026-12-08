@@ -221,6 +221,8 @@ public sealed partial class MainWindow : Window
         host.Notifier.Toast += ShowNotice;
         host.Controller.Notice += m => host.Post(() => ShowNotice(m));
         host.Controller.Error += m => host.Post(() => ShowError(m));
+        // 撤回同意後按「重新下載」（R156.3）：打開「從網址匯入」重新同意，按「匯入」重新下載那一場
+        host.Controller.DownloadNeedsConsent += (id, url) => host.Post(() => ShowLinkImport(url, id));
         host.Controller.Reveal += id => host.Post(() => Reveal(id));
         // 再找不確定的地方找到了（M§88）：選取中的那場展開待確認（紀錄存檔後畫面會跟著重畫）
         host.Controller.MoreReviewFound += (id, count) => host.Post(() => { if (count > 0 && State.Selection == id) State.ReviewExpanded = true; });
@@ -400,10 +402,12 @@ public sealed partial class MainWindow : Window
             // 事件裡的 async 同 async void：沒接到的例外會直接結束 app（拿不到拖進來的檔案時 GetStorageItemsAsync 會丟 COMException）
             try
             {
-                // 瀏覽器拖連結時常常多附一個 .url 捷徑檔（Chromium 的虛擬檔案）：有網址連結就當網址，不當檔案匯入
-                if (e.DataView.Contains(StandardDataFormats.WebLink))
+                // 瀏覽器拖連結時常常多附一個 .url 捷徑檔（Chromium 的虛擬檔案）：有 http、https 的網址連結就當網址，不當檔案匯入；
+                // 網址連結是 file:// 這類的照舊看檔案
+                if (e.DataView.Contains(StandardDataFormats.WebLink)
+                    && MediaLink.DroppedUrl(await e.DataView.GetWebLinkAsync(), null) is { } web)
                 {
-                    DropUrl(await e.DataView.GetWebLinkAsync(), null);
+                    ShowLinkImport(web);
                     return;
                 }
                 if (e.DataView.Contains(StandardDataFormats.StorageItems))

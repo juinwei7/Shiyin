@@ -146,8 +146,10 @@ public static partial class ControlPipe
             case "importlinkgo" when ImportLinkDialog.DebugGo is { } go:
                 host.Post(go);
                 return Ok;
+            // mediaconsent on|off：off 同設定的「撤回同意」，排著的、下載中的也取消（R156.3）
             case "mediaconsent":
-                MediaImport.SetConsent(host.Settings, args.Length > 1 && args[1] == "on");
+                if (args.Length > 1 && args[1] == "on") MediaImport.SetConsent(host.Settings, true);
+                else host.Controller.WithdrawMediaImportConsent();
                 return Ok;
             case "mediatool":
             {

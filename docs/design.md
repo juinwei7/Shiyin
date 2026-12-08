@@ -4842,7 +4842,7 @@ Windows 的做法在 design-windows §11.78。
 
 ### 131.1 網址分類（`MediaLink`，純函式，Mac、Windows 一致）
 
-- `LinkImport` 照舊先 `EnterpriseShares.parsePastedLink`（R135）；不是分享的網址才 `MediaLink.parse(text)`：取第一個 `http`、`https` 網址（前後的標點、括號不算，同 R135.4）。
+- `LinkImport` 照舊先 `EnterpriseShares.parsePastedLink`（R135）；認不得、但看起來是分享的網址（`looksLikeShareLink`：路徑結尾是 `/s/<代碼>`、`/shares/<id>` 或停在 `/s/`，不是讀得了的副檔名）時說「這個分享網址不完整，或分享的伺服器不是 https」，不交給 yt-dlp；其他才 `MediaLink.parse(text)`：取第一個 `http`、`https` 網址（前後的標點、括號不算，同 R135.4）。
 - 網址路徑的副檔名是 `Importer` 讀得了的（mp3、m4a、wav、aac、flac、mp4、mov、m4v、caf、aif、aiff）→ `.direct`，用 URLSession 下載，不用 yt-dlp；其他 → `.site`，用 yt-dlp。
 - 顯示的網站名稱：主機去掉 `www.`、`m.`（punycode 照 R49.7）。log 只寫這個。
 
@@ -4851,12 +4851,14 @@ Windows 的做法在 design-windows §11.78。
 - `AppSettings.mediaImportConsent`（Int，同意的說明版本，0 是沒同意）、`mediaImportConsentAt`（ISO 8601）；現在的版本 `MediaImport.consentVersion = 1`。Windows `settings.json` 同名。
 - `LinkImport.Status.needsConsent`：分類是 `.direct`／`.site` 而且版本不夠時。彈窗的狀態區換成說明（R156.3 的四句，分行）、勾選框「我了解並同意」，主要按鈕「同意並繼續」（沒勾停用）。按了寫入版本、時間，接著往下（下載工具或預覽）。
 - 設定「一般」加一段「從網址匯入」：已同意時「已同意使用說明（2026-12-08）」＋「撤回同意」；沒同意時「第一次從網址匯入影片、音檔時會先說明，同意後才能用」。
+- 撤回（`AppModel.withdrawMediaImportConsent`）：排隊中、下載中的 `download` 工作都取消。下載工作開始時再看一次同意，沒同意就失敗「已撤回從網址匯入的同意…」（重開 app 時排回去的也一樣）。這時按「重新下載」（`retry`）打開「從網址匯入」帶著網址和這場會議（`LinkImport.retrying`）：同意、預覽後按「匯入」用彈窗選的範本、語言重新下載這一場（`retryDownload`），不另外建一場。
 
 ### 131.3 yt-dlp（`MediaTool`，R156.4）
 
 - 位置 `SHIYIN_HOME/tools/yt-dlp`（Windows `tools\yt-dlp.exe`）。官方發布：Mac `yt-dlp_macos`（universal）、Windows x64 `yt-dlp.exe`、ARM64 `yt-dlp_arm64.exe`。
 - 最新版：`https://github.com/yt-dlp/yt-dlp/releases/latest` 轉址到 `…/tag/<版本>`，取最後一段（不用 API，沒有次數限制）。下載 `…/releases/download/<版本>/<檔名>` 和同一版的 `SHA2-256SUMS`，比對那一行的 SHA-256；先寫暫存檔，對了才換上去、`chmod 755`。
-- 版本：`yt-dlp --version`（記在記憶體）。更新：每天最多一次（`mediaToolCheckedAt`），用之前比最新版；新版下載失敗照用舊的。下載影片失敗（不是使用者取消、不是網址的問題）時強制檢查一次新版，有新版就換上再試一次。
+- 版本：`yt-dlp --version`，記在記憶體（檔案的修改時間變了才再跑；每次啟動要解開 20～30 MB）。更新：每天最多一次（`mediaToolCheckedAt`），用之前比最新版；新版下載失敗照用舊的。下載影片失敗、可能是 yt-dlp 太舊時（`MediaTool.failure(stderr).retryable`：不支援的網址、沒有讀得了的格式、其他沒認出來的錯誤例如網站回 403）強制檢查一次新版，有新版就換上再試一次；網址本身的問題（要登入、地區、直播、不存在或不公開）和網路斷線不試。
+- 網路的錯誤（沒有網路、連不上 GitHub、逾時：Mac `URLError`，Windows `HttpRequestException`、逾時）不管在下載工具、預覽還是下載工作，一律說「網路連不上，請確認網路再試一次」（`MediaTool.describe`）。
 - 彈窗裡沒有 yt-dlp 時狀態 `.installingTool(received, total)`，裝好接著預覽；失敗說原因、可以再試。
 - 設定「模型與空間」多一列「yt-dlp（從網址匯入用）」：版本、大小、「刪除」。
 - 一律帶 `--no-config`（不讀使用者自己的 yt-dlp 設定）、`--no-warnings`；外部程式用 `Process` 參數陣列（Windows `ArgumentList`）。DEBUG 的 `-debugToolDirectory` 裡有 `yt-dlp` 時用那一個（假的，測錯誤）。
@@ -4865,16 +4867,17 @@ Windows 的做法在 design-windows §11.78。
 
 - `.site`：`yt-dlp -J --no-playlist <網址>`（逾時 90 秒）讀 `title`、`duration`、`uploader`、`upload_date`、`extractor_key`、`webpage_url`、`live_status`、`_type`。`_type == "playlist"` → 「這是播放清單或頻道：請貼其中一支影片的網址」；`live_status` 是 `is_live`／`is_upcoming` → 直播中、還沒開始的不能匯入。
 - `.direct`：標題用檔名（網址解碼，例如 `%E8%AA%B2…` 是「課程…」），不先連線；下載時 `Content-Type` 是 `text/*`（網頁）就說「這個網址是網頁，不是音檔或影片」。
-- 狀態 `.media(MediaPreview)`：標題、網站・上傳者・長度（讀不到的不顯示）；下面是匯入選項（範本、會議語言、資料夾，同匯入錄音的彈窗）。範本預設：`.site` 是 `lecture`（課堂／演講），`.direct` 照設定的預設範本。按「匯入」。
+- 狀態 `.media(MediaPreview)`：標題、網站・上傳者・長度（讀不到的不顯示）；下面是匯入選項（範本、會議語言）。資料夾是目前看著的（`currentFolder`，同匯入錄音：匯入錄音的彈窗也沒有選資料夾）。範本預設：`.site` 是 `lecture`（課堂／演講），`.direct` 照設定的預設範本。按「匯入」。
 - 錯誤（R156.9）：`yt-dlp` 最後一行 `ERROR:` 對照成人話（`MediaTool.explain`，純函式、有測試）：`Unsupported URL` → 不支援這個網站；`unavailable`、`does not exist`、`removed`、`Private video` → 影片不存在或不公開；`Sign in`、`login`、`members`、`cookies` → 要登入才看得到；`live` → 直播中；`not available in your country`、`geo` → 這個地區看不到；`Requested format is not available` → 沒有拾音讀得了的聲音格式；`Unable to download`、`timed out`、`getaddrinfo`、`Connection` → 網路連不上；其他：「下載失敗：<那一行，去掉 ERROR: 和 [網站] 前綴，最多 200 字>」。
 
 ### 131.5 下載是一種工作（R156.7，D248）
 
-- 按「匯入」：建會議 `source = "url"`、`source_url`、`title`（`titleLocked`）、`meeting_date`（`upload_date`，沒有就今天）、`source_filename`（標題）、範本、語言、資料夾，`audio_file = ''`；排工作 `JobKind.download`（payload `{"url": …, "direct": true|false}`）。彈窗關掉、選到這一場。
+- 按「匯入」（排不進下載工作時刪掉剛建的會議，同匯入錄音 §20.6）：建會議 `source = "url"`、`source_url`、`title`（`titleLocked`）、`meeting_date`（`upload_date`，沒有就今天）、`source_filename`（標題）、範本、語言、資料夾，`audio_file = ''`；排工作 `JobKind.download`（payload `{"url": …, "direct": true|false}`）。彈窗關掉、選到這一場。
 - `JobLane.download`（新的線）：下載不排在轉錄後面，也不擋轉錄。`isAuxiliary` false（失敗照一般工作顯示）。
 - 執行（`JobRunner.download`）：暫存資料夾；`.site` 跑
-  `yt-dlp --no-config --no-warnings --no-playlist -f "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]/best[ext=mp4][height<=480]/best[ext=mp4]" -o "<暫存>/media.%(ext)s" --newline --progress --progress-template "download:SHIYIN %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s" --print "after_move:FILE %(filepath)s" --no-simulate --no-mtime <網址>`，
-  標準輸出一行一行讀：`SHIYIN 已下載 總數 估計`（NA 跳過）→ 進度；`FILE 路徑` → 檔案。`.direct` 用 URLSession 下載（進度同）。取消 = 結束程序／取消下載。
+  `yt-dlp --no-config --no-warnings --no-playlist -f "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio[ext=aac]/bestaudio[ext=flac]/bestaudio[ext=wav]/best[ext=mp4][height<=480]/best[ext=mp4]" -o "<暫存>/media.%(ext)s" --newline --progress --progress-template "download:SHIYIN %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s" --print "after_move:FILE %(filepath)s" --no-simulate --no-mtime <網址>`，
+  標準輸出一行一行讀：`SHIYIN 已下載 總數 估計`（NA 跳過）→ 進度（整數百分比變了才回主執行緒）；`FILE 路徑` → 檔案。`.direct` 用 URLSession 下載（進度同）。mp3、aac、flac、wav 只有 Podcast 這類沒有 m4a 的才會選到；webm、opus 讀不了，不選。
+  取消：整段（裝、檢查 yt-dlp，下載，更新後再試）在同一個 Task 裡，`cancelAction` 一開始就設好，取消在哪一步都停（結束程序、取消下載）。`FileDownloader` 先建好下載的 task、取消只取消它（取消時把 session 作廢的話，還沒開始就被取消會在作廢的 session 上建 task，丟 Objective-C 例外）。
   （2026-12-08 實測：YouTube 只寫 `bestaudio[ext=m4a]` 會挑到 5.1 聲道 384 kbps 的 258，30 MB；限雙聲道後是 140，雙聲道 128 kbps、10 分鐘 10 MB。）
 - 下載完：拾音讀得了（Mac `AVURLAsset` 有音軌、長度 > 0；Windows 解碼器）才收；搬到 `audio/<id>.<副檔名>`、`AppDatabase.attachAudio(id, ext:)`（寫 `audio_file`），排轉錄、`UsageStats.imported()`。讀不了 → 失敗「沒有拾音讀得了的聲音格式」。
 - 狀態：跑的時候同轉錄的 `MeetingStatus.transcribing(progress, stage)`，stage 是「下載」（英文 Downloading，`MeetingLanguage.ui`），一開始進度 0：側欄、會議頁頂部「下載中 45%」＋取消。排隊「排隊等待下載」；失敗「下載失敗：原因」＋「重新下載」（`retry` 再排一次同樣的 `download`）；取消「已取消下載」＋「重新下載」。下載成功不發通知（轉錄完才發），失敗發「下載失敗」、動態記 `downloadFailed`。結束 app 時跑到一半的照現有的規則回到排隊，下次重新下載。
