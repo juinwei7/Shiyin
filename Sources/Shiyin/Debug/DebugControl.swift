@@ -49,6 +49,12 @@ enum DebugControl {
         // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（design §42.5；寫進共用設定，測完 defaults delete com.weiwei.shiyin notesView）
         case "importlink":   // importlink [文字]：打開「從網址匯入」，有文字就先填好（design §99.6）
             model.showLinkImport(args.dropFirst().joined(separator: " "))
+        // dragurl <網址> <輸出.json>、dragfile <路徑> <輸出.json>：假的拖放交給主視窗收拖放的 view（剪貼簿同瀏覽器拖連結、Finder 拖檔案），
+        // 走 SwiftUI 的 dropDestination（design §131.8）；輸出每一步的結果
+        case "dragurl", "dragfile":
+            guard args.count > 2, let window = NSApp.windows.first(where: { $0.identifier?.rawValue.hasPrefix("main") == true }) else { break }
+            let item = name == "dragurl" ? DebugDrag.urlItem(args[1], title: "影片") : DebugDrag.fileItem(args[1])   // l10n-skip
+            write(DebugDrag.drop([item], into: window), to: args[2])
         case "dropurl":   // dropurl <網址>…：同拖進主視窗（design §131.8）；網址是 http、https 時打開「從網址匯入」
             model.handleDrop(args.dropFirst().compactMap { $0.hasPrefix("/") ? URL(fileURLWithPath: $0) : URL(string: $0) })
         case "importlinkpassword":   // importlinkpassword <密碼>：在「從網址匯入」輸入密碼、按確定（R137.1）

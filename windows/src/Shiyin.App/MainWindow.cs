@@ -400,15 +400,19 @@ public sealed partial class MainWindow : Window
             // 事件裡的 async 同 async void：沒接到的例外會直接結束 app（拿不到拖進來的檔案時 GetStorageItemsAsync 會丟 COMException）
             try
             {
+                // 瀏覽器拖連結時常常多附一個 .url 捷徑檔（Chromium 的虛擬檔案）：有網址連結就當網址，不當檔案匯入
+                if (e.DataView.Contains(StandardDataFormats.WebLink))
+                {
+                    DropUrl(await e.DataView.GetWebLinkAsync(), null);
+                    return;
+                }
                 if (e.DataView.Contains(StandardDataFormats.StorageItems))
                 {
                     var items = await e.DataView.GetStorageItemsAsync();
                     RequestImport(items.OfType<StorageFile>().Select(f => f.Path).ToList());
                     return;
                 }
-                var webLink = e.DataView.Contains(StandardDataFormats.WebLink) ? await e.DataView.GetWebLinkAsync() : null;
-                var text = e.DataView.Contains(StandardDataFormats.Text) ? await e.DataView.GetTextAsync() : null;
-                DropUrl(webLink, text);
+                if (e.DataView.Contains(StandardDataFormats.Text)) DropUrl(null, await e.DataView.GetTextAsync());
             }
             catch (Exception ex) { Log.Error($"drop failed: {ex.GetType().Name} 0x{ex.HResult:X8}"); }
         };

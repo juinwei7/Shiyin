@@ -19,10 +19,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **IW1 官網的 iPhone 版**（W17、website.md §22）：程式做完、本機驗過（§22.8：連網和離線建置、三種語言、桌機和手機、深淺色、iPhone 訪客的首屏切換；頁首改成平台並排和 ☰ 選單、全站 320～1440 寬沒有橫向捲動）。剩下：App Store Connect 的行銷網址、支援網址改成 `/iphone/`、`/guides/iphone/`（下次送審時）；QR code 用手機掃一次；要分來源統計時 `/download/iphone` 加 `pt`、`ct`。
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
-## 從網址匯入影片、音檔（R156，design §131、D248，design-windows §11.78）
-
-- [~] **MI4 從瀏覽器拖網址**（R156.12、§131.8）：程式、DEBUG 的 `dropurl` 在 Mac 和 Windows 都驗過；差使用者用真的滑鼠從瀏覽器（Safari／Chrome、Windows 的 Edge）把網址列或頁面上的連結拖進主視窗一次（模擬不了真的拖曳）。驗證：彈窗打開、網址帶好、出現預覽。
-
 ## 官網：定位、比較、準確度（W18、W19，website.md §23、§24）
 
 - [ ] **W18a 定位文案**：首頁第一屏第二行、功能順序、Windows 頁開頭、企業版頁開頭、README 第一段，照 §23 的順序寫草稿給使用者看，同意後改 `content.mjs`（中英日）。驗證：本機預覽中英日、桌機和手機截圖。
