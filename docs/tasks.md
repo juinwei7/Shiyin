@@ -19,10 +19,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **IW1 官網的 iPhone 版**（W17、website.md §22）：程式做完、本機驗過（§22.8：連網和離線建置、三種語言、桌機和手機、深淺色、iPhone 訪客的首屏切換；頁首改成平台並排和 ☰ 選單、全站 320～1440 寬沒有橫向捲動）。剩下：App Store Connect 的行銷網址、支援網址改成 `/iphone/`、`/guides/iphone/`（下次送審時）；QR code 用手機掃一次；要分來源統計時 `/download/iphone` 加 `pt`、`ct`。
 - [ ] **Windows 的官網截圖**：Mac 的已經照 website.md §16.5 重拍；Windows 版用同一份示範會議（`scripts/dev/site-shots/make-demo-*.py`）在虛擬機重拍（150%、`C:\ShiyinDemo`，website.md §16.4），分享預覽圖（`site/og.html`）跟著重產、`?v=` 加一。驗證：`node site/build.mjs` 建得起來、Windows 頁中英日看過。
 
-## 從網址匯入：官網（R156.12、design §131.8）
-
-- [ ] **MI5 官網的從網址匯入，跟下一版一起推**：指南「匯入錄音檔」加從網址匯入、「建立連結」那句和快捷鍵表改名（`site/src/docs.mjs`，中英），分享頁的「從連結匯入」改名（`site/src/cloud.mjs`，中英日）；伺服器專案網頁版的說明（R135.7）也要改名。app 發布前推的話官網會介紹還沒有的功能（推 main 改到 `site/` 就部署，每天也會重建）。驗證：`node site/build.mjs`、本機預覽那幾段。
-
 ## 官網：定位、比較、準確度（W18、W19，website.md §23、§24）
 
 - [ ] **W18a 定位文案**：首頁第一屏第二行、功能順序、Windows 頁開頭、企業版頁開頭、README 第一段，照 §23 的順序寫草稿給使用者看，同意後改 `content.mjs`（中英日）。驗證：本機預覽中英日、桌機和手機截圖。
