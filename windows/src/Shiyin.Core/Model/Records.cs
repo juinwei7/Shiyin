@@ -49,6 +49,8 @@ public sealed class Meeting
     public string? SharedFrom { get; set; }
     /// <summary>v21：匯入的是哪一個分享（再匯入時找之前那份，M§99.4）</summary>
     public string? SharedId { get; set; }
+    /// <summary>v30（R156.8、M§131.6）：從網址匯入的來源網址；其他來源是空的</summary>
+    public string SourceUrl { get; set; } = "";
 
     public MeetingLanguage MeetingLanguage => MeetingLanguages.Parse(Language) ?? MeetingLanguage.Zh;
 
@@ -179,8 +181,10 @@ public sealed record NotesHistoryEntry(long? VersionId, MeetingNotes Notes, stri
     public bool IsCurrent => VersionId is null;
 }
 
-public enum JobKind { Transcribe, Summarize, Revise, Compress, Correct, NameSpeakers, Rediarize, Clean }
-public enum JobLane { Transcribe, Llm, Assist }
+/// <summary>Download：從網址匯入的下載（M§131.5）</summary>
+public enum JobKind { Transcribe, Summarize, Revise, Compress, Correct, NameSpeakers, Rediarize, Clean, Download }
+/// <summary>Download：從網址匯入的下載，不排在轉錄後面、也不擋轉錄（M§131.5）</summary>
+public enum JobLane { Transcribe, Llm, Assist, Download }
 public enum JobStatus { Queued, Running, Done, Failed, Cancelled }
 
 public static class JobKinds
@@ -196,6 +200,7 @@ public static class JobKinds
         JobKind.Correct => "correct",
         JobKind.NameSpeakers => "nameSpeakers",
         JobKind.Clean => "clean",
+        JobKind.Download => "download",
         _ => "rediarize",
     };
 
@@ -206,6 +211,7 @@ public static class JobKinds
     {
         JobKind.Transcribe or JobKind.Compress or JobKind.Rediarize => JobLane.Transcribe,
         JobKind.Summarize or JobKind.Revise => JobLane.Llm,
+        JobKind.Download => JobLane.Download,
         _ => JobLane.Assist,
     };
 
@@ -215,8 +221,11 @@ public static class JobKinds
     /// <summary>精簡逐字稿（M§70）也是輔助工作：在輔助線、不發通知</summary>
     public static bool IsAuxiliary(this JobKind k) => k is JobKind.Compress or JobKind.Correct or JobKind.NameSpeakers or JobKind.Rediarize or JobKind.Clean;
 
-    public static string Code(this JobLane l) => l switch { JobLane.Llm => "llm", JobLane.Assist => "assist", _ => "transcribe" };
-    public static JobLane? ParseLane(string? code) => code switch { "transcribe" => JobLane.Transcribe, "llm" => JobLane.Llm, "assist" => JobLane.Assist, _ => null };
+    public static string Code(this JobLane l) => l switch { JobLane.Llm => "llm", JobLane.Assist => "assist", JobLane.Download => "download", _ => "transcribe" };
+    public static JobLane? ParseLane(string? code) => code switch
+    {
+        "transcribe" => JobLane.Transcribe, "llm" => JobLane.Llm, "assist" => JobLane.Assist, "download" => JobLane.Download, _ => null,
+    };
 
     public static string Code(this JobStatus s) => s.ToString().ToLowerInvariant();
     public static JobStatus ParseStatus(string code) => Enum.Parse<JobStatus>(code, ignoreCase: true);

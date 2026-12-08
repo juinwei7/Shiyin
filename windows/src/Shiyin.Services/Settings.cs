@@ -37,6 +37,9 @@ public sealed class AppSettings
     /// <summary>錄音中 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（R116.6）：同 Mac 的 micHotKey</summary>
     public const string MicHotKeyKey = "micHotKey";
     public const string MicPausedAtStartKey = "micPausedAtStart";   // 錄「麥克風＋電腦聲音」時一開始先暫停麥克風（R116.8）
+    public const string MediaImportConsentKey = "mediaImportConsent";   // 從網址匯入的使用說明同意的版本（R156.3、M§131.2）
+    public const string MediaImportConsentAtKey = "mediaImportConsentAt";
+    public const string MediaToolCheckedAtKey = "mediaToolCheckedAt";   // 上次檢查 yt-dlp 新版的時間（M§131.3）
     /// <summary>很久沒人說話時提醒，30 分鐘後自動停止（M§35、R48.5）</summary>
     public const string IdleStopKey = "idleStop";
     /// <summary>NVIDIA 顯示卡加速已經自動下載過（R27 R4.6）：只自動一次，使用者刪掉後不再下載</summary>

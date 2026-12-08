@@ -164,13 +164,15 @@ public sealed partial class AppController
     {
         if (Recorder.MeetingId == meetingId) return new MeetingStatus.Recording();
         if (Runner.RunningJob(meetingId) is { } running)
-            return running.Job.Kind == JobKind.Transcribe ? new MeetingStatus.Transcribing(running.Progress, running.Stage) : new MeetingStatus.Summarizing();
+            // 從網址匯入的下載同轉錄顯示進度（「下載中 45%」，M§131.5）
+            return running.Job.Kind is JobKind.Transcribe or JobKind.Download
+                ? new MeetingStatus.Transcribing(running.Progress, running.Stage) : new MeetingStatus.Summarizing();
         if (latestJob is not null)
             switch (latestJob.Status)
             {
                 case JobStatus.Queued or JobStatus.Running: return new MeetingStatus.Queued();
                 case JobStatus.Failed: return new MeetingStatus.Failed(latestJob.Kind, latestJob.Error ?? "");
-                case JobStatus.Cancelled when latestJob.Kind == JobKind.Transcribe: return new MeetingStatus.Cancelled();
+                case JobStatus.Cancelled when latestJob.Kind is JobKind.Transcribe or JobKind.Download: return new MeetingStatus.Cancelled();
             }
         return reviewCount > 0 ? new MeetingStatus.Review(reviewCount) : new MeetingStatus.Done();
     }

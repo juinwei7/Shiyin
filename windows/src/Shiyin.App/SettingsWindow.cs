@@ -234,7 +234,9 @@ public sealed class SettingsWindow : Window
         "recording" => Ui.Column(16, Section(L.T("錄音來源"), RecordingSource()), Section(L.T("提醒與快捷鍵"), Alerts())),
         "transcription" => Ui.Column(16, Section(L.T("轉錄"), Transcription()), Section(L.T("語言"), Languages())),
         // 模型清單原本在「錄音與轉錄 → 轉錄」、儲存空間原本在「進階」
-        "models" => Ui.Column(16, Section(L.T("模型"), ModelRows()), Section(L.T("儲存空間"), StorageRows())),
+        "models" => MediaToolSection() is { } tool
+            ? Ui.Column(16, Section(L.T("模型"), ModelRows()), tool, Section(L.T("儲存空間"), StorageRows()))
+            : Ui.Column(16, Section(L.T("模型"), ModelRows()), Section(L.T("儲存空間"), StorageRows())),
         "speakers" => Ui.Card(Speakers()),
         "glossary" => Ui.Card(Glossary()),
         "general" => General(),
@@ -1289,10 +1291,32 @@ public sealed class SettingsWindow : Window
         column.Children.Add(Section(L.T("其他"),
             Ui.Button(L.T("重新顯示首次使用引導"), () => { S.Set(AppSettings.OnboardingKey, false); App.Current.ShowOnboarding(); }),
             Ui.Button(L.T("重建搜尋索引"), () => { host.Db.RebuildSearchIndex(); App.Current.Notice(L.T("搜尋索引已重建")); })));
+        // 從網址匯入的使用說明（R156.3、M§131.2）：同意的時間、撤回
+        if (MediaImport.Consented(S) && MediaImport.ConsentDate(S) is { } agreed)
+            column.Children.Add(Section(L.T("從網址匯入"), Ui.Bar(Ui.Text(L.F("已同意使用說明（%@）", DateText.String(DateOnly.FromDateTime(agreed.LocalDateTime))), 14), null,
+                Ui.Button(L.T("撤回同意"), () => { MediaImport.SetConsent(S, false); Show(); }))));
+        else
+            column.Children.Add(Section(L.T("從網址匯入"), Note(L.T("第一次從網址匯入影片、音檔時會先說明，同意後才能用。"))));
         // 匿名使用統計（M§30.5、R40.4）：有統計網址的版本才有。放在最下面、只留一行，開關收在「詳細…」裡
         if (host.Usage.IsOffered)
             column.Children.Add(Ui.Card(Ui.Bar(Ui.Text(L.T("匿名使用統計"), 14), null, Ui.Button(L.T("詳細…"), ShowUsageStats))));
         return column;
+    }
+
+    /// <summary>yt-dlp（從網址匯入用，R156.4、M§131.3）：裝了才列，版本、大小、刪除（下次用到再下載）</summary>
+    FrameworkElement? MediaToolSection()
+    {
+        if (!MediaTool.IsInstalled(host.Paths, S)) return null;
+        var detail = Ui.Text(Shiyin.Services.Capture.Recorder.ByteCount(MediaTool.InstalledSize(host.Paths, S)), 12, color: Ui.Secondary);
+        _ = FillVersion();
+        async Task FillVersion()
+        {
+            if (await MediaTool.InstalledVersion(host.Paths, S) is { } version) detail.Text = version + " · " + detail.Text;
+        }
+        var delete = Ui.Button(L.T("刪除"), () => { MediaTool.Remove(host.Paths, S); Show(); });
+        delete.IsEnabled = host.Runner.Running(JobLane.Download) is null;
+        return Section(L.T("從網址匯入"), Ui.Bar(Ui.Column(2, Ui.Text("yt-dlp", 14), detail), null, delete),  // l10n-skip
+            Note(L.T("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。")));
     }
 
     // MARK: 檢查與更新（R10.6、R108）：目前版本、更新；回報問題、關於拾音（原本「進階」的更新、其他）

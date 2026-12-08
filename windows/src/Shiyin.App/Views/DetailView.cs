@@ -615,6 +615,8 @@ public sealed class DetailView
         var warm = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xB9, 0x7F, 0x06));
         switch (state)
         {
+            case MeetingStatus.Queued when Detail.LatestJob?.Kind == JobKind.Download:
+                return Banner(Ui.Text(L.T("排隊等待下載"), 13), Cancel(), warm);
             case MeetingStatus.Queued when Detail.LatestJob?.Kind == JobKind.Transcribe:
                 // 排第幾、先轉錄這場（R122.3、M§96.3）：不算正在轉的那場；已經是下一個時不放按鈕
                 return window.State.QueuePosition(id) switch
@@ -642,6 +644,11 @@ public sealed class DetailView
                 var provider = running?.Provider?.ShortLabel() ?? "";
                 var text = running?.Job.Kind == JobKind.Revise ? L.F("正在用 %@ 依你的回答修正會議紀錄…", provider) : L.F("正在用 %@ 整理會議紀錄…", provider);
                 return Banner(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(text, 13)), Cancel(), warm);
+            case MeetingStatus.Failed { Kind: JobKind.Download } downloadFailed:
+                // 從網址匯入的下載（R156.7）：同一個網址再排一次
+                return Banner(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top },
+                        Ui.Text(L.F("下載失敗：%@", L.Ui(downloadFailed.Error)), 13, maxLines: 3, select: true), 8),
+                    Ui.Button(L.T("重新下載"), () => host.Controller.Retry(id)), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xC0, 0x39, 0x2B)));
             case MeetingStatus.Failed f:
                 var actions = Ui.Row(8);
                 if (f.Kind != JobKind.Transcribe && LLMException.IsSetupProblemKind(Detail.LatestJob?.ErrorKind) && host.Settings.SummarizerProblem is { } problem)
@@ -677,7 +684,9 @@ public sealed class DetailView
                 return Banner(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top }, message, 8), actions,
                     new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xC0, 0x39, 0x2B)));
             case MeetingStatus.Cancelled:
-                return Banner(Ui.Text(L.T("已取消轉錄"), 13), Ui.Button(L.T("重新轉錄"), () => host.Controller.Retry(id)), warm);
+                var cancelledDownload = Detail.LatestJob?.Kind == JobKind.Download;
+                return Banner(Ui.Text(cancelledDownload ? L.T("已取消下載") : L.T("已取消轉錄"), 13),
+                    Ui.Button(cancelledDownload ? L.T("重新下載") : L.T("重新轉錄"), () => host.Controller.Retry(id)), warm);
         }
         foreach (var lane in Enum.GetValues<JobLane>())
         {

@@ -619,4 +619,9 @@ static class MigrationSql
         CREATE UNIQUE INDEX folders_sibling_name ON folders (COALESCE(parent_id, 0), name);
         CREATE INDEX folders_parent ON folders (parent_id);
         """;
+
+    /// <summary>從網址匯入的來源網址（R156.8、M§131.6）。同 Mac，一字不差</summary>
+    public const string V30 = """
+        ALTER TABLE meetings ADD COLUMN source_url TEXT NOT NULL DEFAULT '';
+        """;
 }

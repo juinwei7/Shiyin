@@ -467,6 +467,13 @@ public static partial class Dialogs
         sheet.Form.Children.Add(Sheet.Labeled(L.T("標題"), title));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("會議日期"), date));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("與會者"), participants));
+        // 從網址匯入的來源（R156.8）：點了用瀏覽器打開
+        if (meeting.SourceUrl.Length > 0 && Uri.TryCreate(meeting.SourceUrl, UriKind.Absolute, out var source))
+        {
+            var link = new HyperlinkButton { Content = MediaLink.SiteName(source), NavigateUri = source, Padding = new Thickness(0) };
+            ToolTipService.SetToolTip(link, meeting.SourceUrl);
+            sheet.Form.Children.Add(Ui.Row(4, Ui.Text(L.T("來源："), 13, color: Ui.Secondary), link));
+        }
         sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), primary));
         sheet.Submit = () => { saved = true; sheet.Close(); };
         sheet.Primary = primary;

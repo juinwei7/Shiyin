@@ -50,7 +50,7 @@ public sealed class RunningJob(Job job)
 /// <summary>
 /// 工作佇列（M§21.2）：轉錄線、整理線、輔助線各跑一個迴圈，互不等待。事件在背景執行緒觸發，畫面要自己切回 UI 執行緒
 /// </summary>
-public sealed class JobRunner
+public sealed partial class JobRunner
 {
     readonly AppDatabase db;
     readonly AppSettings settings;
@@ -229,6 +229,7 @@ public sealed class JobRunner
                     case JobKind.NameSpeakers: await NameSpeakers(job, state, cancel.Token); break;
                     case JobKind.Rediarize: await Task.Run(() => Rediarize(job, state, cancel.Token)); break;
                     case JobKind.Clean: await Clean(job, state, cancel.Token); break;
+                    case JobKind.Download: await Download(job, state, cancel.Token); break;
                 }
             }
             catch (Exception e)

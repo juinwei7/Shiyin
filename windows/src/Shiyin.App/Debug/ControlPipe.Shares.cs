@@ -137,6 +137,33 @@ public static partial class ControlPipe
                 host.Post(() => submit(secret));
                 return Ok;
             }
+            // 從網址匯入（M§131.7，名稱同 Mac）：importlinkgo 等於勾同意再按「同意並繼續」或在預覽按「匯入」；mediaconsent on|off；
+            // mediatool install|delete|check：yt-dlp 裝、刪、看版本
+            case "importlinkgo" when ImportLinkDialog.DebugGo is { } go:
+                host.Post(go);
+                return Ok;
+            case "mediaconsent":
+                MediaImport.SetConsent(host.Settings, args.Length > 1 && args[1] == "on");
+                return Ok;
+            case "mediatool":
+            {
+                var action = args.Length > 1 ? args[1] : "check";
+                async Task<JsonNode> Tool()
+                {
+                    var result = new JsonObject();
+                    try
+                    {
+                        if (action == "install") { await MediaTool.EnsureReady(host.Http, host.Paths, host.Settings, force: true); result["ok"] = true; }
+                        else if (action == "delete") MediaTool.Remove(host.Paths, host.Settings);
+                    }
+                    catch (Exception e) { result["error"] = e.Message; }
+                    result["installed"] = MediaTool.IsInstalled(host.Paths, host.Settings);
+                    result["version"] = await MediaTool.InstalledVersion(host.Paths, host.Settings) ?? "";
+                    result["size"] = MediaTool.InstalledSize(host.Paths, host.Settings);
+                    return result;
+                }
+                return Later(Tool);
+            }
             // sharelink <會議 id> <company|team|password|public|none> [密碼]：換連結的權限、改密碼、停止連結（R137.1）
             case "sharelink" when Id(1) is long linkId && args.Length > 2:
             {

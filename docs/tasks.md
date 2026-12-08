@@ -21,7 +21,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 從網址匯入影片、音檔（R156，design §131、D248，design-windows §11.78）
 
-- [ ] **MI2 Windows**：同 MI1（design-windows §11.78），標準答案、`dotnet test`、虛擬機走一遍。
 - [ ] **MI3 使用說明**：指南、app 內的使用說明加「從網址匯入」（只寫「你有權使用的內容」，不主打下載 YouTube，R156 的「不做」）。
 
 ## 官網：定位、比較、準確度（W18、W19，website.md §23、§24）
