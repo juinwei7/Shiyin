@@ -68,8 +68,48 @@ enum DebugControl {
                 out["title"] = summary.title
                 out["from"] = summary.from.display
                 out["viewOnly"] = summary.viewOnly
+            // 從網址匯入（design §131.7）
+            case .needsConsent(let link): out["status"] = "needsConsent"; out["direct"] = link.isDirect
+            case .installingTool(let received, let total): out["status"] = "installingTool"; out["received"] = received; out["total"] = total
+            case .loadingMedia(let host): out["status"] = "loadingMedia"; out["host"] = host
+            case .media(let link, let info):
+                out["status"] = "media"
+                out["direct"] = link.isDirect
+                out["media"] = ["title": info.title, "site": info.site, "uploader": info.uploader ?? "", "duration": info.duration ?? -1,
+                                "uploadDate": info.uploadDate ?? ""]
             }
+            out["consentChecked"] = state.consentChecked
+            out["consented"] = AppSettings.mediaImportConsented
+            out["templateId"] = state.templateId
+            out["language"] = state.language.rawValue
             write(out, to: args[1])
+        case "importlinkgo":   // importlinkgo：等於勾「我了解並同意」再按「同意並繼續」，或在預覽按「匯入」（design §131.7）
+            guard let state = model.linkImport else { break }
+            if case .needsConsent = state.status {
+                state.consentChecked = true
+                state.acceptConsent()
+            } else if let media = state.media {
+                model.linkImport = nil
+                model.importMedia(media.link, info: media.info, templateId: state.templateId, language: state.language)
+            }
+        case "mediaconsent":   // mediaconsent on|off：同意、撤回從網址匯入的使用說明（R156.3）
+            AppSettings.setMediaImportConsent(args.count > 1 && args[1] == "on")
+        case "mediatool":   // mediatool install|delete|check <輸出.json>：yt-dlp 裝、刪、看版本（design §131.3）
+            let action = args.count > 1 ? args[1] : "check"
+            let output = args.count > 2 ? args[2] : nil
+            Task {
+                var out: [String: Any] = [:]
+                switch action {
+                case "install":
+                    do { try await MediaTool.ensureReady(force: true); out["ok"] = true } catch { out["error"] = error.localizedDescription }
+                case "delete": MediaTool.remove()
+                default: break
+                }
+                out["installed"] = MediaTool.isInstalled
+                out["version"] = await MediaTool.installedVersion() ?? ""
+                out["size"] = MediaTool.installedSize
+                if let output { write(out, to: output) }
+            }
         case "account":   // account <輸出.json>：帳號的種類、名稱、雲端的方案和用量（design §109.6）
             let server = EnterpriseServer.shared
             var out: [String: Any] = ["kind": "\(server.kind)", "displayName": server.displayName, "email": server.account?.email ?? "",

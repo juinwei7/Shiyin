@@ -196,12 +196,16 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         // 動態（design §123.1）：同一件事，字在顯示時組
         let activity = ActivityLog.shared
         let id = meeting.id ?? 0
+        // 從網址匯入的下載（R156.7）：下載完接著轉錄，轉錄完才通知；失敗才發
+        if job.kind == .download && error == nil { return }
         if let error {
-            content.title = job.kind == .transcribe ? String(localized: "轉錄失敗") : String(localized: "整理失敗")
+            content.title = job.kind == .transcribe ? String(localized: "轉錄失敗")
+                : job.kind == .download ? String(localized: "下載失敗") : String(localized: "整理失敗")
             // 只取第一行（design §40.2）：額度用完的第二行是 CLI 的原文，放不下就不要擠進來
             let firstLine = error.localizedDescription.split(whereSeparator: \.isNewline).first.map(String.init) ?? error.localizedDescription
             content.body = String(localized: "\(title)：\(String(firstLine.prefix(60)))")
-            activity.jobFinished(job.kind == .transcribe ? .transcribeFailed : .summarizeFailed, meetingId: id, title: title, detail: String(firstLine.prefix(60)))
+            activity.jobFinished(job.kind == .transcribe ? .transcribeFailed : job.kind == .download ? .downloadFailed : .summarizeFailed,
+                                 meetingId: id, title: title, detail: String(firstLine.prefix(60)))
         } else if job.kind == .transcribe {
             content.title = String(localized: "轉錄完成")
             content.body = title

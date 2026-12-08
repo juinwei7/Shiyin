@@ -4864,7 +4864,7 @@ Windows 的做法在 design-windows §11.78。
 ### 131.4 預覽（R156.5）
 
 - `.site`：`yt-dlp -J --no-playlist <網址>`（逾時 90 秒）讀 `title`、`duration`、`uploader`、`upload_date`、`extractor_key`、`webpage_url`、`live_status`、`_type`。`_type == "playlist"` → 「這是播放清單或頻道：請貼其中一支影片的網址」；`live_status` 是 `is_live`／`is_upcoming` → 直播中、還沒開始的不能匯入。
-- `.direct`：HEAD 讀 `Content-Type`（`audio/*`、`video/*`、`application/octet-stream`）、`Content-Length`；標題用檔名。
+- `.direct`：標題用檔名（網址解碼，例如 `%E8%AA%B2…` 是「課程…」），不先連線；下載時 `Content-Type` 是 `text/*`（網頁）就說「這個網址是網頁，不是音檔或影片」。
 - 狀態 `.media(MediaPreview)`：標題、網站・上傳者・長度（讀不到的不顯示）；下面是匯入選項（範本、會議語言、資料夾，同匯入錄音的彈窗）。範本預設：`.site` 是 `lecture`（課堂／演講），`.direct` 照設定的預設範本。按「匯入」。
 - 錯誤（R156.9）：`yt-dlp` 最後一行 `ERROR:` 對照成人話（`MediaTool.explain`，純函式、有測試）：`Unsupported URL` → 不支援這個網站；`unavailable`、`does not exist`、`removed`、`Private video` → 影片不存在或不公開；`Sign in`、`login`、`members`、`cookies` → 要登入才看得到；`live` → 直播中；`not available in your country`、`geo` → 這個地區看不到；`Requested format is not available` → 沒有拾音讀得了的聲音格式；`Unable to download`、`timed out`、`getaddrinfo`、`Connection` → 網路連不上；其他：「下載失敗：<那一行，去掉 ERROR: 和 [網站] 前綴，最多 200 字>」。
 
@@ -4877,7 +4877,7 @@ Windows 的做法在 design-windows §11.78。
   標準輸出一行一行讀：`SHIYIN 已下載 總數 估計`（NA 跳過）→ 進度；`FILE 路徑` → 檔案。`.direct` 用 URLSession 下載（進度同）。取消 = 結束程序／取消下載。
   （2026-12-08 實測：YouTube 只寫 `bestaudio[ext=m4a]` 會挑到 5.1 聲道 384 kbps 的 258，30 MB；限雙聲道後是 140，雙聲道 128 kbps、10 分鐘 10 MB。）
 - 下載完：拾音讀得了（Mac `AVURLAsset` 有音軌、長度 > 0；Windows 解碼器）才收；搬到 `audio/<id>.<副檔名>`、`AppDatabase.attachAudio(id, ext:)`（寫 `audio_file`），排轉錄、`UsageStats.imported()`。讀不了 → 失敗「沒有拾音讀得了的聲音格式」。
-- 狀態：`MeetingStatus.downloading(progress)`：側欄「下載中 45%」、會議頁頂部的進度條同轉錄（「從 youtube.com 下載中 45%」＋取消）；失敗時頂部說原因＋「重新下載」（再排一次 `download`）。結束 app 時跑到一半的照現有的規則回到排隊，下次重新下載。
+- 狀態：跑的時候同轉錄的 `MeetingStatus.transcribing(progress, stage)`，stage 是「下載」（英文 Downloading，`MeetingLanguage.ui`），一開始進度 0：側欄、會議頁頂部「下載中 45%」＋取消。排隊「排隊等待下載」；失敗「下載失敗：原因」＋「重新下載」（`retry` 再排一次同樣的 `download`）；取消「已取消下載」＋「重新下載」。下載成功不發通知（轉錄完才發），失敗發「下載失敗」、動態記 `downloadFailed`。結束 app 時跑到一半的照現有的規則回到排隊，下次重新下載。
 - 沒有錄音的會議（下載前）：播放器、編輯會議、重新轉錄這類照「沒有錄音」的規則停用（同只有逐字稿的會議）。
 
 ### 131.6 資料

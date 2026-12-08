@@ -8,6 +8,7 @@ struct ModelsSettings: View {
     var body: some View {
         Form {
             Section("模型") { ModelRows() }
+            MediaToolSection()
             Section("儲存空間") { StorageSection() }
             if model.legacyBytes > 0 {
                 Section("第二版留下的檔案") {
@@ -132,6 +133,34 @@ struct ModelRow: View {
             case .paused, .failed: Button("繼續下載", action: start)
             case .missing: Button("下載", action: start).primaryActionStyle()
             }
+        }
+    }
+}
+
+/// yt-dlp（從網址匯入用，R156.4、design §131.3）：裝了才列，版本、大小、刪除（下次用到再下載）
+private struct MediaToolSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var installed = MediaTool.isInstalled
+    @State private var version: String?
+
+    var body: some View {
+        if installed {
+            Section("從網址匯入") {
+                LabeledContent {
+                    Button("刪除", role: .destructive) {
+                        MediaTool.remove()
+                        installed = MediaTool.isInstalled
+                    }
+                    .disabled(model.runner.running[.download] != nil)
+                } label: {
+                    Text("yt-dlp")  // l10n-skip
+                    Text([version, ByteCountFormatter.string(fromByteCount: MediaTool.installedSize, countStyle: .file)]
+                        .compactMap { $0 }.joined(separator: " · "))
+                }
+                Text("從網址匯入影片、音檔時用的開源下載工具，每天檢查一次新版。刪掉的話下次用到再下載。")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .task { version = await MediaTool.installedVersion() }
         }
     }
 }

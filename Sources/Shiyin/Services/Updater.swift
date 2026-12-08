@@ -186,9 +186,9 @@ final class Updater {
             let work = try Paths.makeTempDirectory()
             workDir = work
             let dmg = work.appendingPathComponent("update.dmg")
-            let code = try await UpdateDownloader(destination: dmg) { received, total in
+            let code = try await FileDownloader(destination: dmg) { received, total in
                 Task { @MainActor [weak self] in self?.report(received, total) }
-            }.run(dmgURL)
+            }.run(dmgURL).status
             progress = nil
             guard code == 200 else { throw UpdateError.http(code) }
             let hash = try await Task.detached { try ModelStore.sha256(dmg) }.value
@@ -316,54 +316,5 @@ final class Updater {
         process.standardError = FileHandle.nullDevice
         try process.run()
         return process
-    }
-}
-
-/// 下載更新的 DMG（design §12，4.7.1）：自己的 URLSession 加 delegate 才拿得到進度（同 ModelStore）。回傳 HTTP 狀態碼
-private final class UpdateDownloader: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    private let destination: URL
-    private let onProgress: @Sendable (Int64, Int64) -> Void
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Int, Error>?
-    private var status = 0
-    private var moveError: Error?
-
-    init(destination: URL, onProgress: @escaping @Sendable (Int64, Int64) -> Void) {
-        self.destination = destination
-        self.onProgress = onProgress
-    }
-
-    func run(_ url: URL) async throws -> Int {
-        let session = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)
-        defer { session.finishTasksAndInvalidate() }
-        return try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                lock.withLock { self.continuation = continuation }
-                session.downloadTask(with: url).resume()
-            }
-        } onCancel: {
-            session.invalidateAndCancel()
-        }
-    }
-
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-                    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        onProgress(totalBytesWritten, max(0, totalBytesExpectedToWrite))
-    }
-
-    /// 暫存檔在這個方法回傳後就會被刪掉，要在這裡搬走
-    func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        let code = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
-        let error: Error?
-        do { try FileManager.default.moveItem(at: location, to: destination); error = nil } catch let e { error = e }
-        lock.withLock { status = code; moveError = error }
-    }
-
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let (continuation, status, moveError) = lock.withLock { () -> (CheckedContinuation<Int, Error>?, Int, Error?) in
-            defer { self.continuation = nil }
-            return (self.continuation, self.status, self.moveError)
-        }
-        if let error = error ?? moveError { continuation?.resume(throwing: error) } else { continuation?.resume(returning: status) }
     }
 }
