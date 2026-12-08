@@ -101,9 +101,10 @@ public sealed partial class MainWindow
                             var rule = State.RuleFor(folder);
                             // 共用資料夾（R151.2、M§126.2）：名稱旁邊灰色的小 People，滑過去看誰建立的、幾位成員
                             var sharing = State.FolderSharing(folder);
-                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3）；別的資料夾拖到中間＝放進去（R153.4）
+                            // 會議拖到這裡＝移進去；從檔案總管拖來的錄音＝匯入到這個資料夾（R103.3），共用資料夾不收（同看著共用資料夾時匯入，R151.2）；
+                            // 別的資料夾拖到中間＝放進去（R153.4）
                             var drop = new RowDrop(key, ids => host.Controller.MoveToFolder(ids, folder), L.F("移到「%@」", path),
-                                files => ImportInto(files, folder), L.F("匯入到「%@」", path)) { Folder = folder };
+                                sharing != 0 ? null : files => ImportInto(files, folder), sharing != 0 ? null : L.F("匯入到「%@」", path)) { Folder = folder };
                             var row = FolderRow(name, info.Count, new Scope(false, folder), key, rows is not null, rule is null ? null : RuleBadge, drop,
                                 menu => FillFolderMenu(menu, folder), () => FolderRename(folder), () => FolderDelete(folder), sharing != 0, level);
                             var tip = string.Join("\n", new[] { sharing != 0 ? host.Controller.SharedFolderHelp(folder) : null, rule is null ? null : RuleTip(rule) }.OfType<string>());

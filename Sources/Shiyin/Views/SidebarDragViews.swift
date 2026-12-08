@@ -182,12 +182,13 @@ struct SidebarFolderRows: View {
         // 有自動加入條件的資料夾加齒輪標記，滑過去看條件（design §72）
         let rule = model.folderRule(folderId)
         let shared = model.folderSharing(folderId) != 0
+        // 從 Finder 拖來的檔案不直接匯入共用資料夾（同看著共用資料夾時匯入，R151.2）：放進去同事就看得到，要自己移進去、經過說明
         return FolderRow(name: item.name, count: item.count, symbol: "folder",
                          selected: !people && model.folderFilter == folderId,
                          folder: .init(expanded: model.isRowExpanded(key), badge: rule == nil ? nil : "gearshape.fill", shared: shared),
                          dragKey: key,
                          drop: SidebarRowDrop(meetings: { model.moveToFolder($0, folderId: folderId) }, item: reorder,
-                                              files: { model.importDropped($0, into: folderId) }, into: into,
+                                              files: shared ? nil : { model.importDropped($0, into: folderId) }, into: into,
                                               accepts: { dragged, state in model.canDropSidebarItem(dragged, on: key, state) }),
                          menu: { model.folderMenu(folderId) }, indent: item.depth, action: toggle)
             .help([shared ? model.sharedFolderHelp(folderId) : nil, rule.map { model.folderRuleSummary($0) }].compactMap { $0 }.joined(separator: "\n"))
