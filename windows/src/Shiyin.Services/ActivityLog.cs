@@ -14,7 +14,8 @@ namespace Shiyin.Services;
 /// </summary>
 public sealed partial class ActivityLog
 {
-    public enum Kind { Recorded, Transcribed, TranscribeFailed, Draft, Summarized, SummarizeFailed, ServerFallback, Shared, Announcement }
+    /// <summary>DownloadFailed：從網址匯入的下載失敗（R156.7）；新的加在最後（存的是 KindNames 的名字，順序對應）</summary>
+    public enum Kind { Recorded, Transcribed, TranscribeFailed, Draft, Summarized, SummarizeFailed, ServerFallback, Shared, Announcement, DownloadFailed }
 
     public enum Level { Info, Maintenance, Important }
 
@@ -192,7 +193,7 @@ public sealed partial class ActivityLog
 
     // MARK: 檔案（格式同 Mac：{"version": 1, "lastSeen", "dismissed": [], "items": []}，鍵照字母排）
 
-    static readonly string[] KindNames = ["recorded", "transcribed", "transcribeFailed", "draft", "summarized", "summarizeFailed", "serverFallback", "shared", "announcement"];
+    static readonly string[] KindNames = ["recorded", "transcribed", "transcribeFailed", "draft", "summarized", "summarizeFailed", "serverFallback", "shared", "announcement", "downloadFailed"];
     static readonly string[] LevelNames = ["info", "maintenance", "important"];
 
     public static string KindName(Kind kind) => KindNames[(int)kind];
@@ -391,6 +392,8 @@ public sealed partial class ActivityLog
                 return (L.T("會議紀錄整理好了"), count > 0 ? L.F("%@，有 %lld 題待確認", name, (long)count) : name);
             case Kind.SummarizeFailed:
                 return (L.T("整理失敗"), item.Detail is { } failure ? L.F("%@：%@", name, failure) : name);
+            case Kind.DownloadFailed:
+                return (L.T("下載失敗"), item.Detail is { } downloadError ? L.F("%@：%@", name, downloadError) : name);
             case Kind.ServerFallback:
                 return (cloud ? L.T("拾音雲端連不上，已改在這台電腦轉錄") : L.T("企業伺服器連不上，已改在這台電腦轉錄"), name);
             case Kind.Shared:

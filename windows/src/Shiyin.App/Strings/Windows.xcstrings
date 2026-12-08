@@ -4263,6 +4263,23 @@
         }
       }
     },
+    "第一次使用會下載開源的下載工具 yt-dlp（約 22 MB）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The first time, Shiyin downloads the open-source downloader yt-dlp (about 22 MB)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "第一次使用会下载开源的下载工具 yt-dlp（约 22 MB）。"
+          }
+        }
+      }
+    },
     "系統預設（%@）": {
       "extractionState": "manual",
       "localizations": {

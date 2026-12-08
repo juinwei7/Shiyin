@@ -163,7 +163,10 @@ public sealed class AppHost
         // 企業伺服器連不上多久自動改本機（R93）：DEBUG 用 --set serverAutoLocalSeconds=20 縮短
         var autoLocal = Debug && double.TryParse(Settings.String("serverAutoLocalSeconds"), NumberStyles.Float, CultureInfo.InvariantCulture, out var autoLocalSeconds) && autoLocalSeconds > 0
             ? TimeSpan.FromSeconds(autoLocalSeconds) : ServerTranscriber.DefaultAutoLocalAfter;
-        Runner = new JobRunner(Db, Settings, Paths, Models, Llm, Decoder, engines, Compressor, power) { Usage = Usage, Enterprise = Enterprise, ServerAutoLocalAfter = autoLocal };
+        Runner = new JobRunner(Db, Settings, Paths, Models, Llm, Decoder, engines, Compressor, power)
+        {
+            Usage = Usage, Enterprise = Enterprise, ServerAutoLocalAfter = autoLocal, Http = Http,
+        };
         Recorder = new Recorder(Settings, Paths, power, new Recorder.Hooks(MakeSources, MakeLive, DetectLanguage, Shell.AvailableBytes, MicrophoneList, DefaultMicrophone, PlayingApps));
         // 忘了停止錄音（M§35.2）：DEBUG 用 --set idleRemindSeconds=60 --set idleStopSeconds=180 縮短
         if (Debug)

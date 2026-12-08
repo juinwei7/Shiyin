@@ -108,13 +108,21 @@ public sealed class Notifier
         var launch = NotificationLinks.OpenMeeting(job.MeetingId);
         // 動態（R146.2、M§123.1）：同一件事，字在顯示時組；通知關掉也寫
         var activity = host.Activity;
+        // 從網址匯入的下載（R156.7）：下載完接著轉錄，轉錄完才通知；失敗才發
+        if (job.Kind == JobKind.Download && error is null) return;
         if (error is not null)
         {
             // 只取第一行（M§40.2）：額度用完的第二行是 CLI 的原文，放不下就不要擠進來
             var firstLine = error.Message.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? error.Message;
             var message = firstLine.Length > 60 ? firstLine[..60] : firstLine;
-            activity.JobFinished(job.Kind == JobKind.Transcribe ? ActivityLog.Kind.TranscribeFailed : ActivityLog.Kind.SummarizeFailed, job.MeetingId, title, message);
-            Show(launch, job.Kind == JobKind.Transcribe ? L.T("轉錄失敗") : L.T("整理失敗"), L.F("%@：%@", title, message));
+            activity.JobFinished(job.Kind switch
+            {
+                JobKind.Transcribe => ActivityLog.Kind.TranscribeFailed,
+                JobKind.Download => ActivityLog.Kind.DownloadFailed,
+                _ => ActivityLog.Kind.SummarizeFailed,
+            }, job.MeetingId, title, message);
+            Show(launch, job.Kind switch { JobKind.Transcribe => L.T("轉錄失敗"), JobKind.Download => L.T("下載失敗"), _ => L.T("整理失敗") },
+                L.F("%@：%@", title, message));
         }
         else if (job.Kind == JobKind.Transcribe)
         {

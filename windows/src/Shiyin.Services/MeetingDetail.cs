@@ -25,7 +25,7 @@ public abstract record MeetingStatus
         Transcribing t when IsWaitingForServer(t.Stage) => t.Stage,
         Transcribing t => Name(t) + (t.Progress is double p ? $" {(int)(p * 100)}%" : ""),
         Summarizing => L.T("整理中"),
-        Failed f => f.Kind == JobKind.Transcribe ? L.T("轉錄失敗") : L.T("整理失敗"),
+        Failed f => f.Kind switch { JobKind.Transcribe => L.T("轉錄失敗"), JobKind.Download => L.T("下載失敗"), _ => L.T("整理失敗") },
         Cancelled => L.T("已取消"),
         Review r => L.F("待確認 %lld 題", r.Count),
         _ => L.T("完成"),

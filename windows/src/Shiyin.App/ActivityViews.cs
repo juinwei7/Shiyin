@@ -272,7 +272,7 @@ public sealed class ActivityBell
         ActivityLog.Kind.Recorded => "",                                                 // waveform → Diagnostic
         ActivityLog.Kind.Transcribed => "",                                              // text.quote → AlignLeft
         ActivityLog.Kind.Draft or ActivityLog.Kind.Summarized => "",                     // doc.text → Document
-        ActivityLog.Kind.TranscribeFailed or ActivityLog.Kind.SummarizeFailed => "",     // exclamationmark.triangle → Warning
+        ActivityLog.Kind.TranscribeFailed or ActivityLog.Kind.SummarizeFailed or ActivityLog.Kind.DownloadFailed => "",     // exclamationmark.triangle → Warning
         ActivityLog.Kind.ServerFallback => "",                                           // icloud.slash → CloudNotSynced
         ActivityLog.Kind.Shared => "",                                                   // person.2 → People
         _ => item.Announcement?.Level switch
