@@ -25,7 +25,12 @@ enum MeetingStatus: Equatable {
             let name = stage.isEmpty || stage == String(localized: "轉錄") ? String(localized: "轉錄中") : String(localized: "\(stage)中")
             return p.map { "\(name) \(Int($0 * 100))%" } ?? name
         case .summarizing: return String(localized: "整理中")
-        case .failed(let kind, _): return kind == .transcribe ? String(localized: "轉錄失敗") : String(localized: "整理失敗")
+        case .failed(let kind, _):
+            switch kind {
+            case .transcribe: return String(localized: "轉錄失敗")
+            case .download: return String(localized: "下載失敗")
+            default: return String(localized: "整理失敗")
+            }
         case .cancelled: return String(localized: "已取消")
         case .review(let n): return String(localized: "待確認 \(n) 題")
         case .done: return String(localized: "完成")
@@ -843,13 +848,14 @@ final class AppModel {
     func status(meetingId: Int64, latestJob: Job?, reviewCount: Int) -> MeetingStatus {
         if recorder.meetingId == meetingId { return .recording }
         if let running = runner.runningJob(for: meetingId) {
-            return running.job.kind == .transcribe ? .transcribing(running.progress, running.stage) : .summarizing
+            // 從網址匯入的下載同轉錄顯示進度（「下載中 45%」，design §131.5）
+            return [.transcribe, .download].contains(running.job.kind) ? .transcribing(running.progress, running.stage) : .summarizing
         }
         if let job = latestJob {
             switch job.status {
             case .queued, .running: return .queued
             case .failed: return .failed(job.kind, job.error ?? "")
-            case .cancelled where job.kind == .transcribe: return .cancelled
+            case .cancelled where job.kind == .transcribe || job.kind == .download: return .cancelled
             default: break
             }
         }

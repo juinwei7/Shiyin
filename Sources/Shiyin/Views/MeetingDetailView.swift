@@ -369,6 +369,15 @@ struct EditInfoForm: View {
                 SheetFieldLabel(String(localized: "與會者"))
                 SheetTextField(placeholder: String(localized: "用逗號分隔"), text: $participants)
             }
+            // 從網址匯入的來源（R156.8）：點了用瀏覽器打開
+            if let url = URL(string: meeting.sourceUrl), !meeting.sourceUrl.isEmpty {
+                HStack(spacing: 4) {
+                    Text("來源：").foregroundStyle(.secondary)
+                    Link(MediaLink.siteName(url), destination: url)
+                        .help(meeting.sourceUrl)
+                }
+                .font(.callout)
+            }
             HStack(spacing: 10) {
                 Spacer()
                 Button("取消", action: onDone)
@@ -496,6 +505,7 @@ struct StatusBanner: View {
         let running = model.runner.runningJob(for: detail.meeting.id!)
         switch status {
         case .queued:
+            if detail.latestJob?.kind == .download { return AnyView(Label("排隊等待下載", systemImage: "clock")) }
             guard detail.latestJob?.kind == .transcribe else { return AnyView(Label("排隊等待整理", systemImage: "clock")) }
             // 排第幾（R122.3、design §96.3）：不算正在轉的那場
             switch model.queuePosition(detail.meeting.id!) {
@@ -529,12 +539,15 @@ struct StatusBanner: View {
         case .failed(let kind, let stored):
             let message = MeetingLanguage.uiStored(stored)
             return AnyView(Label {
-                Text(kind == .transcribe ? String(localized: "轉錄失敗：\(message)") : String(localized: "整理失敗：\(message)")).lineLimit(3).textSelection(.enabled)
+                Text(kind == .transcribe ? String(localized: "轉錄失敗：\(message)")
+                     : kind == .download ? String(localized: "下載失敗：\(message)") : String(localized: "整理失敗：\(message)"))
+                    .lineLimit(3).textSelection(.enabled)
             } icon: {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
             })
         case .cancelled:
-            return AnyView(Label("已取消轉錄", systemImage: "xmark.circle"))
+            return AnyView(Label(detail.latestJob?.kind == .download ? String(localized: "已取消下載") : String(localized: "已取消轉錄"),
+                                 systemImage: "xmark.circle"))
         default:
             return nil
         }
@@ -554,6 +567,9 @@ struct StatusBanner: View {
             Button("先轉錄這場") { model.prioritizeTranscription([detail.meeting.id!], announce: false) }
             Button("取消") { model.cancelJobs() }
         case .queued, .transcribing, .summarizing: Button("取消") { model.cancelJobs() }
+        case .failed(.download, _):
+            // 從網址匯入的下載（R156.7）：同一個網址再排一次
+            Button("重新下載") { model.retry() }
         case .failed(let kind, let message):
             // 設定問題（沒登入、key 錯誤…）而且還沒修好（R46.2、design §34.4）：給修的按鈕，不放「重試」（重試也一樣會失敗）
             if kind != .transcribe, LLMError.isSetupProblem(errorKind: detail.latestJob?.errorKind),
@@ -582,7 +598,7 @@ struct StatusBanner: View {
                 }
                 Button("重試") { model.retry() }
             }
-        case .cancelled: Button("重新轉錄") { model.retry() }
+        case .cancelled: Button(detail.latestJob?.kind == .download ? String(localized: "重新下載") : String(localized: "重新轉錄")) { model.retry() }
         default: EmptyView()
         }
     }

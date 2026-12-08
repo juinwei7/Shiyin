@@ -158,6 +158,7 @@ final class JobRunner {
             case .clean: try await clean(job, lane: lane)
             case .nameSpeakers: await nameSpeakers(job, lane: lane)
             case .rediarize: try await rediarize(job, lane: lane)
+            case .download: try await download(job, lane: lane)
             }
         } catch {
             failure = error

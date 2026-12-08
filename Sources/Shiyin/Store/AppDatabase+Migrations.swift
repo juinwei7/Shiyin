@@ -364,6 +364,10 @@ extension AppDatabase {
         migrator.registerMigration("v29") { db in
             try db.execute(sql: Self.subfoldersSQL)
         }
+        // 從網址匯入的來源網址（design §131.6、R156.8）
+        migrator.registerMigration("v30") { db in
+            try db.execute(sql: Self.sourceURLSQL)
+        }
         return migrator
     }
 
@@ -405,6 +409,11 @@ extension AppDatabase {
 
     /// migration v28 的 SQL（design §126.2、§127；Windows 的 MigrationSql.V28 逐字相同）：
     /// 共用資料夾（0 一般、1 我建立的、2 我加入的；同事放的場數只顯示用）、這台最後一次用到錄音的時間（本機只留最近的錄音）
+    /// migration v30 的 SQL（design §131.6；Windows 的 MigrationSql.V30 逐字相同）：從網址匯入的來源網址
+    nonisolated static let sourceURLSQL = """
+        ALTER TABLE meetings ADD COLUMN source_url TEXT NOT NULL DEFAULT '';
+        """
+
     nonisolated static let sharedFoldersSQL = """
         ALTER TABLE folders ADD COLUMN shared INTEGER NOT NULL DEFAULT 0;
         ALTER TABLE folders ADD COLUMN shared_others INTEGER NOT NULL DEFAULT 0;

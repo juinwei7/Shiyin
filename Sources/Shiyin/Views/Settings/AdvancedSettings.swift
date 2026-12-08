@@ -44,6 +44,7 @@ struct AdvancedSettings: View {
                     Button("重建搜尋索引") { model.rebuildSearchIndex() }
                         .disabled(model.rebuildingSearch)
                 }
+                MediaImportConsentSection()
                 // 匿名使用統計（design §30.5、R40.4）：有統計網址的版本才有。放在最下面、只留一行，開關收在「詳細…」裡
                 if UsageStats.isOffered {
                     Section {
@@ -134,5 +135,27 @@ private struct UsageStatsSheet: View {
         }
         .padding(20)
         .frame(width: 460)
+    }
+}
+
+/// 從網址匯入的使用說明（R156.3、design §131.2）：同意的時間、撤回
+private struct MediaImportConsentSection: View {
+    @State private var consented = AppSettings.mediaImportConsented
+
+    var body: some View {
+        Section("從網址匯入") {
+            if consented, let date = AppSettings.mediaImportConsentDate {
+                LabeledContent("已同意使用說明（\(DateText.string(date))）") {
+                    Button("撤回同意") {
+                        AppSettings.setMediaImportConsent(false)
+                        consented = false
+                    }
+                }
+            } else {
+                Text("第一次從網址匯入影片、音檔時會先說明，同意後才能用。")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .onAppear { consented = AppSettings.mediaImportConsented }
     }
 }

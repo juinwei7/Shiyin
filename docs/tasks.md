@@ -21,7 +21,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 從網址匯入影片、音檔（R156，design §131、D248，design-windows §11.78）
 
-- [ ] **MI1 Mac**：網址分類、同意、yt-dlp 下載與更新、預覽、下載工作（自己的線）、migration v30（重跑 dump-golden）、會議資訊的來源、設定「一般」「模型與空間」。驗證照 design §131.7。
 - [ ] **MI2 Windows**：同 MI1（design-windows §11.78），標準答案、`dotnet test`、虛擬機走一遍。
 - [ ] **MI3 使用說明**：指南、app 內的使用說明加「從網址匯入」（只寫「你有權使用的內容」，不主打下載 YouTube，R156 的「不做」）。
 

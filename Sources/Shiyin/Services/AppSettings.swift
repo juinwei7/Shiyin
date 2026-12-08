@@ -36,6 +36,9 @@ enum AppSettings {
     static let subtitleHotKeyKey = "subtitleHotKey"   // 錄音中 ⌃⌥⌘T 打開或收起字幕視窗（R132.7）
     static let micHotKeyKey = "micHotKey"   // 錄音中 ⌃⌥⌘M 暫停或繼續錄麥克風（R116.6）
     static let micPausedAtStartKey = "micPausedAtStart"   // 錄「麥克風＋電腦聲音」時一開始先暫停麥克風（R116.8）
+    static let mediaImportConsentKey = "mediaImportConsent"   // 從網址匯入的使用說明同意的版本（R156.3、design §131.2）
+    static let mediaImportConsentAtKey = "mediaImportConsentAt"
+    static let mediaToolCheckedAtKey = "mediaToolCheckedAt"   // 上次檢查 yt-dlp 新版的時間（design §131.3）
     static let compatibleSendsImagesKey = "compatibleSendsImages"
     static let idleStopKey = "idleStop"
     static let textSizeKey = "contentTextSize"   // 會議內容的文字大小，−1～5，0 是 100%（design §38.5）
@@ -158,6 +161,18 @@ enum AppSettings {
     static var subtitleHotKey: Bool { flag(subtitleHotKeyKey, default: true) }
     static var micHotKey: Bool { flag(micHotKeyKey, default: true) }
     static var micPausedAtStart: Bool { flag(micPausedAtStartKey, default: false) }
+    /// 從網址匯入：同意了現在這一版的使用說明才能用（R156.3）
+    static var mediaImportConsented: Bool { d.integer(forKey: mediaImportConsentKey) >= MediaImport.consentVersion }
+    static var mediaImportConsentDate: Date? { d.object(forKey: mediaImportConsentAtKey) as? Date }
+    static func setMediaImportConsent(_ agreed: Bool) {
+        if agreed {
+            d.set(MediaImport.consentVersion, forKey: mediaImportConsentKey)
+            d.set(Date(), forKey: mediaImportConsentAtKey)
+        } else {
+            d.removeObject(forKey: mediaImportConsentKey)
+            d.removeObject(forKey: mediaImportConsentAtKey)
+        }
+    }
     /// OpenAI 相容 API 整理時附上會議中的畫面（design §83.5），預設關
     static var compatibleSendsImages: Bool { flag(compatibleSendsImagesKey, default: false) }
     /// 很久沒人說話時提醒，30 分鐘後自動停止（design §35、R48.5）
