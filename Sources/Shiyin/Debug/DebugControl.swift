@@ -1949,6 +1949,7 @@ enum DebugControl {
             "hotkey": ["registered": GlobalHotKey.shared.isRegistered, "status": Int(GlobalHotKey.shared.status),
                        "bookmarkRegistered": GlobalHotKey.shared.isBookmarkRegistered],
             "notifications": model.notifier.recent,
+            "notificationSounds": model.notifier.sounds,
             "filteredIds": model.filteredMeetings.map(\.id),
             "highlightSegment": model.highlightSegment ?? -1,
             "errorMessage": model.errorMessage ?? "",
@@ -2191,6 +2192,7 @@ enum DebugControl {
             "phase": "\(cloud.phase)",
             "status": "\(EnterpriseServer.shared.status)",
             "notifications": model.notifier.recent,
+            "notificationSounds": model.notifier.sounds,
             "noticeMessage": model.noticeMessage ?? "",
             "errorMessage": model.errorMessage ?? "",
         ]

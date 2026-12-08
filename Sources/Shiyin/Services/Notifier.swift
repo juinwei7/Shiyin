@@ -16,6 +16,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     #if DEBUG
     /// 驗證用：最近要發的通知內容（沒有通知權限時也記錄）
     private(set) var recent: [[String: Any]] = []
+    /// 驗證用：最近發的通知有沒有聲音（D243：錄音中只有錄音的提示出聲），新的在前
+    private(set) var sounds: [String] = []
     #endif
 
     func activate() {
@@ -244,6 +246,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private func post(_ content: UNMutableNotificationContent, recordingPrompt: Bool = false) {
         if !recordingPrompt && isRecording() { content.sound = nil }
         #if DEBUG
+        sounds = Array(([content.sound == nil ? "silent" : "sound"] + sounds).prefix(10))
         // -debugNoNotifications YES：測試版不跳系統通知、不問權限（不打擾使用者；要發的內容看 recent、state 的 notifications）
         if UserDefaults.standard.bool(forKey: "debugNoNotifications") { return }
         #endif
