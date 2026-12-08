@@ -19,6 +19,7 @@ public sealed partial class AppController
     public async Task<List<long>> OffloadLocalAudio(DateTimeOffset? now = null)
     {
         var removed = new List<long>();
+        RestoreLeftovers();
         var days = Settings.LocalAudioDays;
         if (days <= 0) return removed;
         try
@@ -30,8 +31,6 @@ public sealed partial class AppController
                 if (meeting.Id is not long id || Db.HasActiveJobs(id) || IsRecordingMeeting(id) || ApplyingEdit == id || AudioInUse?.Invoke(id) == true) continue;
                 var path = Paths.AudioPath(meeting);
                 var aside = path + ".offloading";
-                // 上一次移開之後沒改成資料庫（中途結束了）：先移回來，這一輪照常判斷
-                if (!File.Exists(path) && File.Exists(aside)) RestoreAside(aside, path);
                 if (CloudRecords.Signature(path) != signature) continue;
                 // 播放器開著這個檔時 Windows 動不了：先放掉。錄音檔先改名移開，移不開（被別的程式開著）就不動這場；
                 // 資料庫改不成（這之間又改了）就移回來、會議頁重讀。原本先改資料庫再刪、刪不掉只記 log，
@@ -60,6 +59,20 @@ public sealed partial class AppController
         Cloud?.RefreshCounts();
         Changed?.Invoke(null);
         return removed;
+    }
+
+    /// <summary>
+    /// 上一次移開之後沒改成資料庫（中途結束了）留下的 .offloading：每一輪開始時先全部移回來。不管這場現在還符不符合移走的條件
+    /// （設定關了、有工作、正在用），不然那場在這台一直找不到錄音（code review 2026-12-08）
+    /// </summary>
+    void RestoreLeftovers()
+    {
+        if (!Directory.Exists(Paths.Audio)) return;
+        foreach (var aside in Directory.EnumerateFiles(Paths.Audio, "*.offloading"))
+        {
+            var path = aside[..^".offloading".Length];
+            if (!File.Exists(path)) RestoreAside(aside, path);
+        }
     }
 
     /// <summary>移開的錄音檔移回原本的位置；移不回來只記 log（下一輪開始時會再試）</summary>
