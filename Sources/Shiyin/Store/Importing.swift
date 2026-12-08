@@ -7,6 +7,15 @@ import os
 extension AppModel {
     // MARK: 匯入（R3）
 
+    /// 拖進主視窗（R3.1、R156.12）：有檔案照舊匯入；只有網址（瀏覽器的網址列、頁面上的連結、shiyin://share）時打開「從網址匯入」、帶好網址
+    func handleDrop(_ urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if !files.isEmpty { requestImport(files); return }
+        if let link = urls.first(where: { ["http", "https", "shiyin"].contains($0.scheme?.lowercased() ?? "") }) {
+            showLinkImport(link.absoluteString)
+        }
+    }
+
     func requestImport(_ urls: [URL]) {
         // 文件加到選取中的會議（R61.1、R61.3）；其他照舊匯入
         let documents = urls.filter(DocumentReader.isDroppedDocument)

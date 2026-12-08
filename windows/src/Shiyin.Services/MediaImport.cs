@@ -73,6 +73,18 @@ public sealed record MediaLink(Uri Url, bool Direct)
         return null;
     }
 
+    /// <summary>
+    /// 拖進主視窗的網址（R156.12、design-windows §11.78）：瀏覽器給的 WebLink 優先，沒有的話取文字裡第一個 http、https、shiyin:// 網址；
+    /// 都沒有（拖的是一般的字、檔案）是 null
+    /// </summary>
+    public static string? DroppedUrl(Uri? webLink, string? text)
+    {
+        if (webLink is not null && webLink.Scheme is "http" or "https" or "shiyin") return webLink.AbsoluteUri;
+        foreach (var candidate in EnterpriseShares.UrlCandidates(text ?? ""))
+            if (Uri.TryCreate(candidate, UriKind.Absolute, out var url) && url.Scheme is "http" or "https" or "shiyin") return candidate;
+        return null;
+    }
+
     /// <summary>顯示、log 用的網站名稱：主機去掉 www.、m.（log 只寫這個，不寫完整網址，R156.10）</summary>
     public static string SiteName(Uri url)
     {

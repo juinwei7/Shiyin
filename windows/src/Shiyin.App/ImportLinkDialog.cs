@@ -9,7 +9,7 @@ using Shiyin.Services;
 namespace Shiyin.App;
 
 /// <summary>
-/// 從連結匯入（R135、M§99.4、design-windows §11.66，同 Mac 的 ImportLinkSheet）：貼上分享的網址，字改了 0.4 秒後解析、問伺服器是哪一場
+/// 從網址匯入（R135、M§99.4、design-windows §11.66，同 Mac 的 ImportLinkSheet）：貼上分享的網址，字改了 0.4 秒後解析、問伺服器是哪一場
 /// （再改就取消上一次），先看預覽再按「匯入」。密碼連結（R137.1）換成密碼欄位；只能看的分享（R137.2）主要按鈕換成「在網頁上看」。
 /// 不是分享的網址當成影片、音檔的網址（R156、M§131、design-windows §11.78）：先同意使用說明、需要時下載 yt-dlp，再讀資訊預覽
 /// </summary>
@@ -25,13 +25,13 @@ public static class ImportLinkDialog
     public static async Task Show(MainWindow window, AppHost host, string text = "")
     {
         if (window.XamlRoot is null) return;
-        var title = L.T("從連結匯入");
+        var title = L.T("從網址匯入");
         var sheet = new SheetDialog(window, title);
-        var box = Sheet.TextField(text, "https://…/s/…");  // l10n-skip
+        var box = Sheet.TextField(text, "https://…");  // l10n-skip
         var status = new StackPanel { Spacing = 6, MinHeight = 112 };
         var primary = Sheet.Pill(L.T("匯入"), Sheet.Kind.Primary);
         sheet.Form.Children.Add(Sheet.Header(title, sheet.Cancel,
-            Sheet.Subtitle(L.T("貼上同事給你的分享網址，或影片、音檔的網址，拾音先顯示是什麼，再按「匯入」。"))));
+            Sheet.Subtitle(L.T("貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。"))));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("網址"), box));
         sheet.Form.Children.Add(status);
         sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), primary));
@@ -318,7 +318,7 @@ public static class ImportLinkDialog
         return card;
     }
 
-    /// <summary>「逐字稿、紀錄、錄音、我的筆記、參考文件」：分享帶了哪些內容（「與我分享」的預覽、「從連結匯入」）</summary>
+    /// <summary>「逐字稿、紀錄、錄音、我的筆記、參考文件」：分享帶了哪些內容（「與我分享」的預覽、「從網址匯入」）</summary>
     public static string ShareContentsText(EnterpriseShares.Contents contents)
     {
         var parts = new List<string> { L.T("逐字稿、紀錄") };

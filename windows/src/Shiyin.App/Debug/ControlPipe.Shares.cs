@@ -125,12 +125,16 @@ public static partial class ControlPipe
                 return Later(Run);
             }
             case "shareresult": return lastShare?.DeepClone() ?? new JsonObject { ["pending"] = true };
-            // importlink [文字]：打開「從連結匯入」，有文字就先填好；importlinkstate：對話框的狀態（M§99.6）
+            // importlink [文字]：打開「從網址匯入」，有文字就先填好；importlinkstate：對話框的狀態（M§99.6）
             case "importlink" when main is not null:
                 host.Post(() => main.ShowLinkImport(string.Join(' ', args.Skip(1))));
                 return Ok;
+            // dropurl <網址>：同從瀏覽器拖網址進主視窗（M§131.8）
+            case "dropurl" when main is not null:
+                host.Post(() => main.DropUrl(null, string.Join(' ', args.Skip(1))));
+                return Ok;
             case "importlinkstate": return ImportLinkDialog.DebugState?.DeepClone() ?? new JsonObject { ["open"] = false };
-            // importlinkpassword <密碼>：等於在「從連結匯入」的密碼欄位輸入、按「確定」（R137.1）
+            // importlinkpassword <密碼>：等於在「從網址匯入」的密碼欄位輸入、按「確定」（R137.1）
             case "importlinkpassword" when args.Length > 1 && ImportLinkDialog.DebugSubmitPassword is { } submit:
             {
                 var secret = args[1];

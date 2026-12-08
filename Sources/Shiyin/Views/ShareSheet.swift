@@ -547,7 +547,7 @@ struct SharedPreview: View {
 }
 
 extension EnterpriseShares.Contents {
-    /// 「逐字稿、紀錄、錄音、我的筆記、參考文件」：分享帶了哪些內容（「與我分享」的預覽、「從連結匯入」）
+    /// 「逐字稿、紀錄、錄音、我的筆記、參考文件」：分享帶了哪些內容（「與我分享」的預覽、「從網址匯入」）
     var displayText: String {
         var parts = [String(localized: "逐字稿、紀錄")]
         if audio { parts.append(String(localized: "錄音")) }

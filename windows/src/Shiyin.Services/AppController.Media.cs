@@ -5,7 +5,7 @@ namespace Shiyin.Services;
 /// <summary>從網址匯入影片、音檔（R156、M§131.5，同 Mac 的 MediaImportActions）</summary>
 public sealed partial class AppController
 {
-    /// <summary>「從連結匯入」的預覽按了「匯入」：建好這場會議（還沒有錄音）、排下載工作；回傳新會議的 id</summary>
+    /// <summary>「從網址匯入」的預覽按了「匯入」：建好這場會議（還沒有錄音）、排下載工作；回傳新會議的 id</summary>
     public long? ImportMedia(MediaLink link, MediaInfo info, string templateId, MeetingLanguage language, long? folder)
     {
         if (!MediaImport.Consented(Settings)) return null;

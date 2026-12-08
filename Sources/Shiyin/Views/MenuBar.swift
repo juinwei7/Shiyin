@@ -183,6 +183,13 @@ struct MenuBarContent: View {
                     }
                 }
             }
+            // 從網址匯入的下載（自己的線，design §131.8）：同轉錄那一列
+            if let d = model.runner.running[.download] {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(String(localized: "\(d.stage.isEmpty ? MeetingLanguage.ui(zh: "下載", en: "Downloading") : d.stage)中：\(title(d.job.meetingId))")).lineLimit(1)
+                    ProgressView(value: d.progress ?? 0).tint(.signal)
+                }
+            }
             // 整理線、輔助線（逐字稿校正）同時跑（design §21.2）
             ForEach([JobLane.llm, .assist], id: \.self) { lane in
                 if let l = model.runner.running[lane] {

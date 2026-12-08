@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 從連結匯入（R135、design §99.4）：貼上分享的網址，自動解析、先看是哪一場，再按「匯入」。
+/// 從網址匯入（R135、design §99.4）：貼上分享的網址，自動解析、先看是哪一場，再按「匯入」。
 /// 影片、音檔的網址（R156、design §131）：第一次先同意使用說明，讀到資訊後選範本、語言再匯入
 struct ImportLinkSheet: View {
     @Environment(AppModel.self) private var model
@@ -9,11 +9,11 @@ struct ImportLinkSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            SheetHeader(title: String(localized: "從連結匯入"),
-                        subtitle: String(localized: "貼上同事給你的分享網址，或影片、音檔的網址，拾音先顯示是什麼，再按「匯入」。"))
+            SheetHeader(title: String(localized: "從網址匯入"),
+                        subtitle: String(localized: "貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。"))
             VStack(alignment: .leading, spacing: 6) {
                 SheetFieldLabel(String(localized: "網址"))
-                SheetTextField(placeholder: "https://…/s/…", text: $state.text, focusOnAppear: true) { importNow() }  // l10n-skip
+                SheetTextField(placeholder: "https://…", text: $state.text, focusOnAppear: true) { importNow() }  // l10n-skip
             }
             statusView
                 .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)

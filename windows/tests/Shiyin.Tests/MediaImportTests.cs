@@ -21,6 +21,20 @@ public class MediaImportTests
         Assert.Null(MediaLink.Parse(""));
     }
 
+    /// <summary>拖進主視窗的網址（R156.12）：WebLink 優先，再來是文字裡第一個網址；一般的字、檔案不算</summary>
+    [Fact]
+    public void DroppedUrl()
+    {
+        Assert.Equal("https://www.youtube.com/watch?v=1", MediaLink.DroppedUrl(new Uri("https://www.youtube.com/watch?v=1"), "https://example.com/other"));
+        Assert.Equal("https://youtu.be/abc", MediaLink.DroppedUrl(null, "https://youtu.be/abc"));
+        Assert.Equal("https://youtu.be/abc", MediaLink.DroppedUrl(null, "講座錄影（https://youtu.be/abc）。"));
+        Assert.Equal("shiyin://share?server=https://s.example.com&id=1", MediaLink.DroppedUrl(null, "shiyin://share?server=https://s.example.com&id=1"));
+        Assert.Equal("https://youtu.be/abc", MediaLink.DroppedUrl(new Uri("file:///C:/a.mp3"), "https://youtu.be/abc"));
+        Assert.Null(MediaLink.DroppedUrl(null, "一般的字"));
+        Assert.Null(MediaLink.DroppedUrl(null, "ftp://example.com/a.mp3"));
+        Assert.Null(MediaLink.DroppedUrl(null, null));
+    }
+
     /// <summary>顯示、log 用的網站名稱：去掉 www.、m.，小寫</summary>
     [Fact]
     public void SiteName()

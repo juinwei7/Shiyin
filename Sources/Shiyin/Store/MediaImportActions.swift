@@ -2,7 +2,7 @@ import Foundation
 
 /// 從網址匯入影片、音檔（R156、design §131.5）
 extension AppModel {
-    /// 「從連結匯入」的預覽按了「匯入」：建好這場會議（還沒有錄音）、排下載工作，選到它
+    /// 「從網址匯入」的預覽按了「匯入」：建好這場會議（還沒有錄音）、排下載工作，選到它
     func importMedia(_ link: MediaLink, info: MediaInfo, templateId: String, language: MeetingLanguage) {
         guard AppSettings.mediaImportConsented else { return }
         let payload = MediaImport.Payload(url: link.url.absoluteString, direct: link.isDirect)

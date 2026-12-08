@@ -97,8 +97,8 @@ struct AppCommands: Commands {
             // 主視窗關著時先打開，不然對話框要等到下次打開主視窗才會跳出來
             Button("匯入…") { model.openMainWindow?(); model.showFileImporter = true }
                 .keyboardShortcut("o")
-            // 貼上分享的網址匯入（R135）
-            Button("從連結匯入…") { model.showLinkImport() }
+            // 貼上分享的網址、影片和音檔的網址匯入（R135、R156）
+            Button("從網址匯入…") { model.showLinkImport() }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
             // 建一個空的資料夾（R104、design §78）
             Button("新資料夾…") { model.openMainWindow?(); model.renameTarget = .newFolder([]) }

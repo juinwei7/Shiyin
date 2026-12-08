@@ -135,7 +135,7 @@
 - 「開會時，邊錄邊看逐字稿」：錄音中截圖（⇧⌘S、在其他 app ⌃⌥⌘S；Windows Ctrl+Shift+S、Ctrl+Alt+Shift+S）會夾進逐字稿；用喇叭開會或會議軟體靜音時只暫停拾音的麥克風（⌃⌥⌘M；Windows Ctrl+Alt+Shift+M），逐字稿標出暫停的時段。Mac 首頁再加：外語會議用逐字稿上方的「翻譯」選單翻成中文（三種顯示方式）、浮動的字幕視窗（⌃⌥⌘T，全螢幕開會也看得到、分享畫面時別人看不到）。Windows 沒有翻譯、字幕，Windows 頁不寫。
 - 「停止後，在 Mac 上正式轉錄」：用喇叭開會時轉錄前先扣掉回音；詞彙表在側欄的「詞彙」，一個框找詞也加詞、可以分群組，轉錄時先放跟這場有關的詞。
 - 「整理成會議紀錄」：提問的回答先給結論、再條列重點和出處，點出處跳到那一刻；問「上週」「這個月」照日期找。Mac 首頁多一句：外語會議的逐字稿可以翻成中文，匯出時附上翻譯。
-- 隱私的企業伺服器那一段：加分享（R125.8：你分享的會議存在公司的伺服器，直到你停止分享或到期；同事分享的網址可以「從連結匯入」）。另外寫「用 email 寄出」不經過任何伺服器。
+- 隱私的企業伺服器那一段：加分享（R125.8：你分享的會議存在公司的伺服器，直到你停止分享或到期；同事分享的網址可以「從網址匯入」）。另外寫「用 email 寄出」不經過任何伺服器。
 - 功能清單（結構化資料）：翻譯那一條改成包含浮動字幕；加「分享會議：透過公司的伺服器或用 email 寄出」。
 
 ### 4.13 5.5.3 補進首頁、Windows 頁、企業版、指南的內容（2026-12-01 使用者：「官網也可以先寫」，四項都選）
@@ -670,7 +670,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   | `/account/`、`/account/devices/`、`/account/shares/`、`/account/plans/`、`/account/delete/` | 我的訂閱（方案和用量、訂閱、付款和收據、換方案、取消、繼續、下載我的資料）、已登入的電腦、我的分享、方案（價格向 API 拿，這裡不寫死）、刪除帳號 | 在 iPhone 用 Apple 訂閱的（`subscription.managedBy` 是 `app_store`）：我的訂閱只寫續訂日和「請到 iPhone 的『設定 → Apple 帳號 → 訂閱』或 App Store 管理」、連到 `manageUrl`，不放換方案、取消、付款和收據；方案頁不放購買按鈕、上面一行說明；結帳等 API 回 409 `apple_subscription` 時說同一句；刪除帳號時 Apple 的訂閱還會自動續訂，上面多一張卡片說拾音取消不了、要先去 iPhone 取消，要另外勾「我知道…照樣刪除」才送 `acknowledgeAppleBilling`（雲端的 design §10.6.7、CD36；頁面打開之後才知道的，從 409 的內容補上那張卡片）。刪除、復原的說明不寫死 Google。刪除 60 天內再登入：登入頁的「要復原帳號嗎？」多「下載我的資料（不復原）」（`POST /web/v1/restore/data`，同一個 token，回來的檔案用 blob 存成 `shiyin-cloud-data.json`，帳號照樣是刪除的；雲端的 design §6.5；2026-12-02 從 30 天改成 60 天） |
   | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認。第一次訂閱的月繳有首月價（API 給 `intro`）：寫「首月 NT$199，第二個月起 NT$299／月」，付款前先 `POST /web/v1/checkout/transaction` 拿 `transactionId` 再開（折扣只有 API 建的交易帶得上，雲端的 design §10.1）；方案頁的月繳價下面也寫首月價 |
   | `/account/records/` | 雲端紀錄（R144.7、R144.10；`/web/v1/records`）：只看不改。列表照日期分組（標題、時間、長度、資料夾），上面一行用量；搜尋標題、逐字稿、會議紀錄（邊打邊找，符合的句子列在那一場下面、點了開那一場並捲到那一句）；資料夾和垃圾桶用下拉選。一場會議是同一頁的 `#<id>`（`#<id>/<第幾段>` 是從搜尋點進來的那一句）：錄音、會議紀錄、逐字稿（點時間跳播）、參考文件的檔名，畫法跟分享的網頁版共用（`meetingBody`）。方案沒有雲端紀錄：雲端上也沒有東西時只說這個方案沒有、給「看方案」；還留著紀錄時上面寫保留到哪一天。我的訂閱多「雲端紀錄的空間」一列和到期的提醒，方案頁每個方案多一項（`recordsGB`，0 寫「沒有雲端紀錄」） |
-  | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從連結匯入」解析那個網址），打開時轉到這裡 |
+  | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從網址匯入」解析那個網址），打開時轉到這裡 |
 - 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
 - 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
 - 建置：`SHIYIN_API_URL`（預設 `https://shiyin-api.weibuilds.com`；staging、本機換掉）。`_headers` 後面加上這幾頁的規則：先 `! Content-Security-Policy` 拿掉全站的，再換成多放行 API（`connect-src`、`media-src`）的；`/checkout/*` 另外放行 Paddle.js 和它的結帳視窗（`cdn.paddle.com`、`*.paddle.com`）。

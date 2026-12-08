@@ -714,7 +714,7 @@ public sealed partial class EnterpriseTests
     }
 
     /// <summary>
-    /// 密碼連結（R137.1、M§109.5）：建立時帶密碼；沒登入的人從連結匯入要密碼（password_required）、猜錯（wrong_password）都不是登入失效；
+    /// 密碼連結（R137.1、M§109.5）：建立時帶密碼；沒登入的人從網址匯入要密碼（password_required）、猜錯（wrong_password）都不是登入失效；
     /// 對的密碼查得到、下載和回報匯入也帶同一個密碼；改密碼後網址不變、舊的不能用
     /// </summary>
     [Fact]

@@ -7,7 +7,7 @@ using Shiyin.Services;
 
 namespace Shiyin.App;
 
-/// <summary>主視窗：「與我分享」（R125.5）的列、預覽、匯入，shiyin:share 和「從連結匯入」（R125.6、R135）</summary>
+/// <summary>主視窗：「與我分享」（R125.5）的列、預覽、匯入，shiyin:share 和「從網址匯入」（R125.6、R135）</summary>
 public sealed partial class MainWindow
 {
     bool SharedSelected(string id) => State.Selection is null && State.SelectedShared == id && !State.ShowTrash;
@@ -171,7 +171,7 @@ public sealed partial class MainWindow
         try { summary = await host.Controller.ShareSummary(link); }
         catch (EnterpriseException e) when (AppController.NeedsPassword(e))
         {
-            // 密碼連結（R137.1）：改開「從連結匯入」，在那裡輸入密碼
+            // 密碼連結（R137.1）：改開「從網址匯入」，在那裡輸入密碼
             ShowLinkImport(url);
             return;
         }
@@ -180,7 +180,7 @@ public sealed partial class MainWindow
             ShowError(e.Message);
             return;
         }
-        // 只能看（R137.2）：不能匯入，改開「從連結匯入」（寫原因、「在網頁上看」）
+        // 只能看（R137.2）：不能匯入，改開「從網址匯入」（寫原因、「在網頁上看」）
         if (summary.ViewOnly)
         {
             ShowLinkImport(url);
@@ -194,7 +194,7 @@ public sealed partial class MainWindow
         await ImportFromLink(link, summary);
     }
 
-    /// <summary>連結的分享確認要匯入之後（shiyin:share 問過、「從連結匯入」按了「匯入」）：之前匯入的那份還在時問取代或另存（R125.5，同 Mac）</summary>
+    /// <summary>連結的分享確認要匯入之後（shiyin:share 問過、「從網址匯入」按了「匯入」）：之前匯入的那份還在時問取代或另存（R125.5，同 Mac）</summary>
     public async Task ImportFromLink(EnterpriseShares.ShareLink link, EnterpriseShares.Summary summary)
     {
         if (host.Controller.IsShareBusy()) return;
@@ -211,7 +211,7 @@ public sealed partial class MainWindow
     /// <summary>「匯入王小明分享的「週會」？」</summary>
     static string LinkImportQuestion(EnterpriseShares.Summary summary) => L.F("匯入%@分享的「%@」？", summary.From.Display, summary.Title);
 
-    /// <summary>打開「從連結匯入」（R135）</summary>
+    /// <summary>打開「從網址匯入」（R135）</summary>
     public async void ShowLinkImport(string text = "")
     {
         try { await ImportLinkDialog.Show(this, host, text); }
