@@ -54,9 +54,16 @@ public sealed partial class EnterpriseTests
         Assert.NotEqual("", a.Db.Meeting(id)!.AudioFile);
         Assert.False(Link().AudioOffloaded);
 
-        // 上一次移開之後沒改成資料庫（中途結束、資料庫寫不進去）：錄音檔留在 .offloading，下一輪先移回來再照常處理（code review 2026-12-07）
+        // 上一次移開之後沒改成資料庫（中途結束、資料庫寫不進去）：錄音檔留在 .offloading，下一輪一開始就移回來，
+        // 這場現在不符合移走的條件（設定關了）也一樣（code review 2026-12-07、12-08）
         File.Move(path, path + ".offloading");
         Assert.False(a.Paths.HasAudio(a.Db.Meeting(id)!));
+        settings.Set(AppSettings.LocalAudioDaysKey, 0);
+        Assert.Empty(await a.Controller.OffloadLocalAudio(later));
+        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(path + ".offloading"));
+        settings.Set(AppSettings.LocalAudioDaysKey, 7);
+        File.Move(path, path + ".offloading");
 
         // 移走：錄音檔刪了、這台記成只在雲端；不算改過、內容版本不變（不會重傳）
         var version = a.Db.CloudVersion(id);
