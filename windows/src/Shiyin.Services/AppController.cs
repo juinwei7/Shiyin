@@ -146,11 +146,14 @@ public sealed partial class AppController
         if (Settings.AutoDetectLanguage) Models.AutoStart(ModelStore.Model.LanguageDetection);
     }
 
-    void Perform(long? meetingId, Action work)
+    /// <summary>做資料庫的動作；失敗時顯示錯誤、回傳 false</summary>
+    bool Perform(long? meetingId, Action work)
     {
+        var ok = true;
         try { work(); }
-        catch (Exception e) when (e is not OutOfMemoryException) { Error?.Invoke(e.Message); }
+        catch (Exception e) when (e is not OutOfMemoryException) { Error?.Invoke(e.Message); ok = false; }
         Changed?.Invoke(meetingId);
+        return ok;
     }
 
     // MARK: 狀態

@@ -14365,6 +14365,23 @@
         }
       }
     },
+    "已處理 %lld 題；回答「不是」的 %lld 題沒有填正確答案，會議紀錄沒有修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已处理 %lld 题；回答“不是”的 %lld 题没有填正确答案，会议记录没有修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Handled: %lld. Answered “No” without the correct answer: %lld. The notes weren't changed"
+          }
+        }
+      }
+    },
     "已複製": {
       "extractionState": "manual",
       "localizations": {

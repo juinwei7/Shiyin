@@ -1283,7 +1283,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 
 - `submitReview` 把回答分三類：**確認**（`YesNoAnswer` 認出 `isYes == true` 而且沒有 correction）、**略過**（dismissed，加上「不是」沒填答案的：有問題但不知道對的是什麼，模型拿到也只能刪掉或留著，2026-10-24 加）、**修改**（其他）。確認和略過一起從 `reviewItems` 移除：`dismissReviewItems` 擴充成 `resolveReviewItems(id, confirmed:, dismissed:)`，版本原因分別寫「確認待確認」「略過待確認」，兩種都有時一個版本、原因「確認、略過待確認」。只有修改的題目進 `revise` 工作，payload 格式不變。
 - 校稿的提示詞不變，送出去的 answers 不再包含「是」。以前「是」也會送去校稿，校稿收到「是」只會原樣保留，結果相同。
-- 送出的題目都是確認、略過（沒有要交給整理工具的）時，底部的提示寫「已確認 N 題、略過 M 題，會議紀錄不用修改」（只有一種時只寫那一種；`AppModel.resolvedNotice`，Windows `AppController.ResolvedNotice`），不然只看到「待確認都處理完了」會以為 AI 沒處理（GitHub #52）。
+- 送出的題目都是確認、略過（沒有要交給整理工具的）時，底部的提示寫「已確認 N 題、略過 M 題，會議紀錄不用修改」（只有一種時只寫那一種；`AppModel.resolvedNotice`，Windows `AppController.ResolvedNotice`），不然只看到「待確認都處理完了」會以為 AI 沒處理（GitHub #52）。有回答「不是」但沒填正確答案的（算略過）時不說「不用修改」，改寫「已處理 N 題；回答「不是」的 M 題沒有填正確答案，會議紀錄沒有修改」；寫不進資料庫時只顯示錯誤、不提示、畫面上的回答留著（2026-12-08 code review）。
 - 說明要跟著講清楚（GitHub #52，2026-12-07）：待確認條底下（`ReviewTab.footnote`）、卡片（`InlineReviewCard`）的說明原本寫「有回答的題目會交給整理工具修正」，回答「是」、略過完按送出馬上出現「待確認都處理完了」，回報者以為 AI 沒有重新整理。列出來的題目有是非題時改寫「打字的回答、「不是」加上正確答案會交給整理工具（X）修正會議紀錄；回答「是」和略過的題目直接移除，不用等」（卡片是短的那一句）；沒有是非題時照舊。
 - 整理工具是 `.none` 或還沒設定時，只擋修改類（現在的 guard 改成看修改的題數）；確認和略過照樣能送。
 - 統計（R41.7）：`UsageStats.Counters` 加 `review = ["answered": 0, "confirmed": 0, "skipped": 0]`，`submitReview` 成功後依三類加。§30.1、§30.4 跟著補。後台（§30.10）`usage_daily` 加 `review_answered`、`review_confirmed`、`review_skipped` 三欄（`ALTER TABLE … ADD COLUMN … NOT NULL DEFAULT 0`），worker 的 `USAGE_DICTS` 加 `review`；舊的 worker 遇到不認得的字典會忽略（§30.4「多的鍵忽略」），`schema` 維持 1。
@@ -4825,7 +4825,7 @@ CREATE INDEX folders_parent ON folders (parent_id);
 5.7.0 加子資料夾時會議拖不進資料夾（GitHub #51），發布前的 code review、驗收都只測了新加的拖資料夾。常用的操作要有一支自動走過一遍的腳本，發版前跑。
 
 - `scripts/dev/smoke.sh [DEBUG 版 app]`（預設 `build/Shiyin.app`）：用暫存的 `SHIYIN_HOME`（`models` 連到正式資料夾的模型）、自己的控制通道，app 複製一份、bundle id 改成 `com.weiwei.shiyin.smoke` 再 ad-hoc 簽（UserDefaults 在自己的網域，跑完等 app 結束再刪），主視窗放桌面層、不跳系統通知；整理工具接 `fake-llm-server.py`（隨便挑一個空的埠）。正在錄音（`audio/recording/` 有檔案）時不跑。
-- 走的操作（每一步查資料庫或 `state`）：種 `shared/golden/fixtures.json` 的 5 場；資料夾建立、子資料夾、改名、會議移進移出；說話者改名、合併；就地改一條紀錄、復原上一版、我的筆記；待確認回答「是」（直接移除、提示、不排修正）、略過、打字的回答（修正工作跑完、假伺服器收到）、重新整理；垃圾桶移入還原；匯出 Markdown、字幕檔；搜尋、加詞彙；匯入一段 `say` 做的錄音並轉錄完；看著共用資料夾、一般資料夾時匯入（R151.2）；最後沒有錯誤訊息、app 還在跑。約 35 秒。
+- 走的操作（每一步查資料庫或 `state`）：種 `shared/golden/fixtures.json` 的 5 場；資料夾建立、子資料夾、改名、會議移進移出；說話者改名、合併；就地改一條紀錄、復原上一版、我的筆記；待確認回答「是」（直接移除、提示、不排修正）、略過、「不是」沒填答案（移除、提示不說「不用修改」）、打字的回答（修正工作跑完、假伺服器收到）、重新整理；垃圾桶移入還原；匯出 Markdown、字幕檔；搜尋、加詞彙；匯入一段 `say` 做的錄音並轉錄完；看著共用資料夾、一般資料夾時匯入（R151.2）；最後沒有錯誤訊息、app 還在跑。約 35 秒。
 - 失敗時列出哪幾項、資料留在 `~/Library/Caches/ShiyinSmoke.*`。真的拖曳模擬不了（`beginDraggingSession` 讀真的游標），放下的判斷在單元測試（`testSidebarDropAction`），改到拖曳時另外請使用者用真的滑鼠試。
 - Windows 還沒有對應的腳本（虛擬機上用 `uia.sh`、`ctl.sh` 可以照同樣的步驟寫）。
 ## 14. 決策紀錄

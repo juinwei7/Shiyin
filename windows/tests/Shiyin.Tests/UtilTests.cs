@@ -556,5 +556,6 @@ public sealed class StringsTests
         Assert.Equal("已確認 2 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(2, 0));
         Assert.Equal("已略過 3 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(0, 3));
         Assert.Equal("已確認 1 題、略過 4 題，會議紀錄不用修改", Shiyin.Services.AppController.ResolvedNotice(1, 4));
+        Assert.Equal("已處理 3 題；回答「不是」的 1 題沒有填正確答案，會議紀錄沒有修改", Shiyin.Services.AppController.ResolvedNotice(1, 2, 1));
     }
 }

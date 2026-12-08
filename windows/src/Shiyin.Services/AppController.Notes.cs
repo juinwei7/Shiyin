@@ -152,6 +152,7 @@ public sealed partial class AppController
         // 只有要改內容的回答（打字的、「不是」）才送整理工具依回答修正
         var confirmed = new HashSet<int>();
         var dismissedAll = dismissed.ToHashSet();
+        var rejected = 0;
         var modified = new List<(int Index, string Text)>();
         foreach (var (index, raw) in answers)
         {
@@ -159,7 +160,11 @@ public sealed partial class AppController
             if (text.Length == 0 || dismissed.Contains(index) || index < 0 || index >= notes.ReviewItems.Count) continue;
             var choice = YesNoAnswer.Parse(text, meeting.MeetingLanguage);
             if (choice is { IsYes: true, Correction.Length: 0 }) confirmed.Add(index);
-            else if (choice is { IsYes: false, Correction.Length: 0 }) dismissedAll.Add(index);   // 「不是」沒填答案：跟略過一樣（R41.4）
+            else if (choice is { IsYes: false, Correction.Length: 0 })
+            {
+                dismissedAll.Add(index);   // 「不是」沒填答案：跟略過一樣（R41.4）
+                rejected++;
+            }
             else modified.Add((index, text));
         }
         dismissed = dismissedAll;
@@ -177,24 +182,29 @@ public sealed partial class AppController
             return false;
         }
         var skipped = dismissed.Count(i => i >= 0 && i < notes.ReviewItems.Count);
-        Perform(id, () =>
+        // 寫不進資料庫時（Perform 已經顯示錯誤）不提示「已確認」、不清掉畫面上的回答
+        if (!Perform(id, () =>
         {
             if (confirmed.Count > 0 || dismissed.Count > 0) Db.ResolveReviewItems(id, confirmed, dismissed);
             if (answered.Count > 0) Db.Enqueue(id, JobKind.Revise, JobRunner.Encode(new RevisePayload(answered)));
-        });
+        })) return false;
         Runner.Wake();
         if (revising && answered.Count > 0) Notice?.Invoke(L.T("前面的回答還在修正，這次的回答排在後面接著改"));
         // 只有確認、略過（不用整理工具）：說清楚做了什麼，不然只看到「都處理完了」會以為 AI 沒處理（GitHub #52，同 Mac）
-        if (answered.Count == 0 && ResolvedNotice(confirmed.Count, skipped) is { } notice) Notice?.Invoke(notice);
+        if (answered.Count == 0 && ResolvedNotice(confirmed.Count, skipped, rejected) is { } notice) Notice?.Invoke(notice);
         // 題目都處理完時紀錄頂部可以接著再找（R114.5）；還有題目、校稿還沒好時畫面不顯示
         ReviewFinished.Add(id);
         Usage?.Reviewed(answered.Count, confirmed.Count, skipped);   // 匿名統計（R41.7）：只記題數
         return true;
     }
 
-    /// <summary>送出的題目都是確認、略過時的提示（同 Mac 的 resolvedNotice）</summary>
-    public static string? ResolvedNotice(int confirmed, int skipped) => (confirmed, skipped) switch
+    /// <summary>
+    /// 送出的題目都是確認、略過時的提示（同 Mac 的 resolvedNotice）。skipped 含 rejected（「不是」沒填正確答案）：
+    /// 有 rejected 時不能說「不用修改」（使用者剛說了不對），照實說沒有修改、為什麼
+    /// </summary>
+    public static string? ResolvedNotice(int confirmed, int skipped, int rejected = 0) => (confirmed, skipped) switch
     {
+        _ when rejected > 0 => L.F("已處理 %lld 題；回答「不是」的 %lld 題沒有填正確答案，會議紀錄沒有修改", (long)(confirmed + skipped), (long)rejected),
         (0, 0) => null,
         (_, 0) => L.F("已確認 %lld 題，會議紀錄不用修改", (long)confirmed),
         (0, _) => L.F("已略過 %lld 題，會議紀錄不用修改", (long)skipped),
