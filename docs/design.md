@@ -3293,6 +3293,14 @@ Windows 的做法在 design-windows §11.49。
 - DEBUG：`micpause on|off`（已經有）；`hotkey mic`（等於在別的 app 按 ⌃⌥⌘M）；`state` 的 `recorder` 多 `micPauses`。
 - 驗證：DEBUG 版 `record-sim` 雙聲道錄音中 `hotkey mic` 兩次（中間隔 10 秒），state 的 `micPauses` 一筆、選單列圖示在暫停中是 `mic.slash.circle.fill`；錄音畫面截圖有那一列；停止後資料庫 `mic_pauses` 一筆、轉錄完會議頁的逐字稿那個位置有那一列；只錄麥克風時 `hotkey mic` 不暫停。
 
+### 90.3 一開始先暫停麥克風（R116.8，GitHub #55）
+
+- 設定 `micPausedAtStart`（`AppSettings.micPausedAtStart`，預設 false；Windows `settings.json` 同名）。設定頁「錄音來源」段落、麥克風選擇下面一個開關「錄「麥克風＋電腦聲音」時，一開始先暫停麥克風」，下面一行灰字「大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 ⌃⌥⌘M 繼續錄麥克風」。不管預設的錄音來源是什麼都可以打開（錄音按鈕旁的箭頭可以換這一場的來源）。
+- `Recorder.begin`（真的錄音、`startSimulated` 都走這裡）：`isRecording = true`、清掉 `micPaused`／`micPauses` 之後，設定打開、`source == "both"` 而且兩個音源都啟動了，才 `setMicPaused(true)`（`micPauses` 一筆 `start = 0`）。只啟動了一個音源時不暫停（只剩麥克風還暫停就什麼都沒錄到）。
+- 提示：`AppModel` 的 `recorder.onStarted` 裡，`recorder.micPaused` 時 `noticeMessage`「麥克風先暫停了：要說話時按麥克風圖示或 ⌃⌥⌘M 繼續錄」（`micHotKey` 關掉時只寫「按麥克風圖示」）。錄音畫面、錄音島、選單列照 §90 顯示暫停中。
+- Windows 同（design-windows §11.49）：`Recorder.Begin` 同樣的條件、`AppController` 開始錄音後的 `Notice`、設定頁同一個開關（快捷鍵 Ctrl+Alt+Shift+M）。
+- 驗證：DEBUG 帶 `-micPausedAtStart YES`，`record-sim <音檔> 1 1`：`state` 的 `micPaused` 是 true、`micPauses` 一筆 start 0、`noticeMessage` 是那句；約 10 秒後 `micpause off`，停止後 WAV 左聲道前 10 秒全是 0、之後照常；`record-sim <音檔> 1 0`（只錄麥克風）時 `micPaused` 是 false、沒有提示；不帶參數時照舊。設定頁截圖（`preview settings recording`）。Windows 在虛擬機用 `--set micPausedAtStart=true` 走同樣的步驟。
+
 ## 91. 詞彙表匯出、匯入（R117，D199；GitHub #25）
 
 Windows 的做法在 design-windows §11.50。

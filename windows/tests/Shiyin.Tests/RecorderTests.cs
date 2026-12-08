@@ -76,6 +76,36 @@ public sealed class RecorderTests : IDisposable
         public void Stop() { }
     }
 
+    /// <summary>一開始先暫停麥克風（R116.8、M§90.3）：兩個音源的錄音一開始就暫停、時段從 0 秒開始標；只錄麥克風時不暫停</summary>
+    [Fact]
+    public async Task MicPausedAtStartSetting()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string>
+            { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO", ["micPausedAtStart"] = "YES" });
+        var recorder = Make(settings);
+        Recorder.Result? result = null;
+        recorder.Finished += r => result = r;
+        recorder.StartSimulated(1, Wav(4), 2, both: true, MeetingLanguage.Zh, new WavDecoder());
+        Assert.True(recorder.MicPaused);
+        var open = Assert.Single(recorder.MicPauses);
+        Assert.Equal(0, open.Start);
+        await Eventually(() => recorder.Elapsed >= 2);
+        recorder.SetMicPaused(false);
+        await Eventually(() => recorder.Elapsed >= 3.9);
+        recorder.Stop();
+        var (_, _, data) = Read(result!.File!);
+        // 一開始（離繼續的時間點遠一點）麥克風全是 0、電腦聲音照常
+        Assert.All(data[0][..16000], s => Assert.Equal(0f, s));
+        Assert.Contains(data[1][..16000], s => s != 0);
+        Assert.Equal(0, result.MicPauses![0].Start);
+
+        var micOnly = Make(settings);
+        micOnly.StartSimulated(2, Wav(2), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
+        Assert.False(micOnly.MicPaused);
+        Assert.Empty(micOnly.MicPauses);
+        micOnly.Stop();
+    }
+
     Recorder Make(AppSettings settings, List<FakeLive>? lives = null, Func<float[], Dictionary<MeetingLanguage, double>>? detect = null,
                   long? available = 50_000_000_000, IAudioSource? source = null, int feedDelay = 0) =>
         new(settings, paths, NoPower.Instance, new Recorder.Hooks(

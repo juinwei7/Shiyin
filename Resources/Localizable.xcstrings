@@ -11695,6 +11695,23 @@
         }
       }
     },
+    "大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 %@ 繼續錄麥克風。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大部分时间是别人说话时用：开始录音后只录电脑声音，要说话时按麦克风图标或 %@ 继续录麦克风。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For meetings where others do most of the talking: recording starts with computer audio only. When you want to speak, click the microphone icon or press %@ to resume the microphone."
+          }
+        }
+      }
+    },
     "套用": {
       "extractionState": "manual",
       "localizations": {
@@ -34433,6 +34450,23 @@
         }
       }
     },
+    "錄「麥克風＋電腦聲音」時，一開始先暫停麥克風": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录“麦克风＋电脑声音”时，一开始先暂停麦克风"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start with the microphone paused when recording microphone + computer audio"
+          }
+        }
+      }
+    },
     "錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、⇧⌘M 或在其他 app 裡按 ⌃⌥⌘M，只暫停拾音的麥克風，電腦聲音照錄；暫停中選單列是斜線的麥克風，逐字稿會標出暫停的時段。": {
       "extractionState": "manual",
       "localizations": {
@@ -36787,6 +36821,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "The microphone keeps reconnecting, so the recording may have gaps. Bluetooth headset microphones often do this. Click the microphone name above to switch to the built-in microphone."
+          }
+        }
+      }
+    },
+    "麥克風先暫停了：要說話時按麥克風圖示或 %@ 繼續錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标或 %@ 继续录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon or press %@"
+          }
+        }
+      }
+    },
+    "麥克風先暫停了：要說話時按麥克風圖示繼續錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "麦克风先暂停了：要说话时按麦克风图标继续录"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The microphone starts paused. When you want to speak, click the microphone icon"
           }
         }
       }

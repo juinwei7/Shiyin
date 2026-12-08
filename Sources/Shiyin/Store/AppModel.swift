@@ -656,6 +656,12 @@ final class AppModel {
             GlobalHotKey.shared.setSubtitleEnabled(AppSettings.subtitleHotKey)
             GlobalHotKey.shared.setMicEnabled(AppSettings.micHotKey)
             self?.recordingStartedTranslation()
+            // 一開始先暫停麥克風（R116.8）：提示一次，怕忘了打開
+            if self?.recorder.micPaused == true {
+                self?.noticeMessage = AppSettings.micHotKey
+                    ? String(localized: "麥克風先暫停了：要說話時按麥克風圖示或 \(GlobalHotKey.micDisplay) 繼續錄")
+                    : String(localized: "麥克風先暫停了：要說話時按麥克風圖示繼續錄")
+            }
             // 錄音中提問（design §129.1）：右欄回到「我的筆記」，提問區列這場的問答
             self?.recordingSideTab = .notes
             self?.liveJump = nil

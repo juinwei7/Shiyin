@@ -587,6 +587,8 @@ final class Recorder {
             micPaused = false
             micPauses = []
             isRecording = true
+            // 一開始先暫停麥克風（R116.8、design §90.3）：兩個音源都啟動了才暫停，只剩麥克風時暫停就什麼都沒錄到
+            if AppSettings.micPausedAtStart, sources.count == 2 { setMicPaused(true) }
             activity = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled, .userInitiated],
                                                              reason: String(localized: "拾音正在錄音"))
             let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in

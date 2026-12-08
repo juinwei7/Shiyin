@@ -1010,6 +1010,9 @@ public sealed class SettingsWindow : Window
             id => S.Set(AppSettings.InputDeviceKey, id.Length == 0 ? null : id), L.T("麥克風"));
         mic.IsEnabled = S.RecordSource != "system";
         source.Children.Add(mic);
+        // 一開始先暫停麥克風（R116.8、M§90.3）：預設的來源不是「麥克風＋電腦聲音」也可以開（錄音按鈕旁可以換這一場的來源）
+        source.Children.Add(Ui.Toggle(L.T("錄「麥克風＋電腦聲音」時，一開始先暫停麥克風"), S.MicPausedAtStart, on => S.Set(AppSettings.MicPausedAtStartKey, on)));
+        source.Children.Add(Note(L.T("大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄麥克風。")));
         source.Children.Add(Note(L.T("錄線上會議時選「麥克風＋電腦聲音」：你的聲音和對方的聲音會分別錄在左右聲道。")));
         source.Children.Add(Note(L.T("錄音按鈕旁的箭頭、錄音畫面的麥克風名稱也可以換麥克風。藍牙耳機連著時，Windows 可能自動改用耳機的麥克風，人不在旁邊就錄不到現場的聲音。")));
         source.Children.Add(Ui.Button(L.T("麥克風權限設定"), Shell.OpenMicrophonePrivacy));

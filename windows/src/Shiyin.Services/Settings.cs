@@ -36,6 +36,7 @@ public sealed class AppSettings
     public const string BookmarkHotKeyKey = "bookmarkHotKey";
     /// <summary>錄音中 Ctrl+Alt+Shift+M 暫停或繼續錄麥克風（R116.6）：同 Mac 的 micHotKey</summary>
     public const string MicHotKeyKey = "micHotKey";
+    public const string MicPausedAtStartKey = "micPausedAtStart";   // 錄「麥克風＋電腦聲音」時一開始先暫停麥克風（R116.8）
     /// <summary>很久沒人說話時提醒，30 分鐘後自動停止（M§35、R48.5）</summary>
     public const string IdleStopKey = "idleStop";
     /// <summary>NVIDIA 顯示卡加速已經自動下載過（R27 R4.6）：只自動一次，使用者刪掉後不再下載</summary>
@@ -367,6 +368,7 @@ public sealed class AppSettings
     public MeetingGrouping MeetingGrouping => MeetingGroupings.Parse(String(MeetingGroupingKey)) ?? MeetingGrouping.None;
     public bool BookmarkHotKey => Flag(BookmarkHotKeyKey, true);
     public bool MicHotKey => Flag(MicHotKeyKey, true);
+    public bool MicPausedAtStart => Flag(MicPausedAtStartKey, false);
     public bool IdleStop => Flag(IdleStopKey, true);
     /// <summary>正式轉錄用快速辨識（Mac 的「macOS 內建」，D45）：設定值同 Mac 是 system</summary>
     public bool UseFastTranscriber => String(TranscriptionEngineKey) == "system";
