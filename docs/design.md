@@ -3761,7 +3761,7 @@ CREATE INDEX meeting_shares_meeting ON meeting_shares(meeting_id);
 
 ## 100. 詞彙表的群組和排序（R126，D213；GitHub #31）
 
-群組像標籤：一個詞可以在好幾組，只用來整理和當轉錄排序的線索（§98），不在每場會議選。Windows 的做法在 design-windows §11.59。
+群組像標籤：一個詞可以在好幾組，只用來整理和當轉錄排序的線索（§98），不在每場會議選。Windows 的做法在 design-windows §11.78。
 
 ### 100.1 資料（migration v20，兩平台同一段 SQL）
 
@@ -4836,6 +4836,62 @@ CREATE INDEX folders_parent ON folders (parent_id);
 - 走的操作（每一步查資料庫或 `state`）：種 `shared/golden/fixtures.json` 的 5 場；資料夾建立、子資料夾、改名、會議移進移出；說話者改名、合併；就地改一條紀錄、復原上一版、我的筆記；待確認回答「是」（直接移除、提示、不排修正）、略過、「不是」沒填答案（移除、提示不說「不用修改」）、打字的回答（修正工作跑完、假伺服器收到）、重新整理；垃圾桶移入還原；匯出 Markdown、字幕檔；搜尋、加詞彙；匯入一段 `say` 做的錄音並轉錄完；看著共用資料夾、一般資料夾時匯入（R151.2）；最後沒有錯誤訊息、app 還在跑。約 35 秒。
 - 失敗時列出哪幾項、資料留在 `~/Library/Caches/ShiyinSmoke.*`。真的拖曳模擬不了（`beginDraggingSession` 讀真的游標），放下的判斷在單元測試（`testSidebarDropAction`），改到拖曳時另外請使用者用真的滑鼠試。
 - Windows 還沒有對應的腳本（虛擬機上用 `uia.sh`、`ctl.sh` 可以照同樣的步驟寫）。
+## 131. 從網址匯入影片、音檔（R156，D248）
+
+Windows 的做法在 design-windows §11.78。
+
+### 131.1 網址分類（`MediaLink`，純函式，Mac、Windows 一致）
+
+- `LinkImport` 照舊先 `EnterpriseShares.parsePastedLink`（R135）；不是分享的網址才 `MediaLink.parse(text)`：取第一個 `http`、`https` 網址（前後的標點、括號不算，同 R135.4）。
+- 網址路徑的副檔名是 `Importer` 讀得了的（mp3、m4a、wav、aac、flac、mp4、mov、m4v、caf、aif、aiff）→ `.direct`，用 URLSession 下載，不用 yt-dlp；其他 → `.site`，用 yt-dlp。
+- 顯示的網站名稱：主機去掉 `www.`、`m.`（punycode 照 R49.7）。log 只寫這個。
+
+### 131.2 同意（R156.3）
+
+- `AppSettings.mediaImportConsent`（Int，同意的說明版本，0 是沒同意）、`mediaImportConsentAt`（ISO 8601）；現在的版本 `MediaImport.consentVersion = 1`。Windows `settings.json` 同名。
+- `LinkImport.Status.needsConsent`：分類是 `.direct`／`.site` 而且版本不夠時。彈窗的狀態區換成說明（R156.3 的四句，分行）、勾選框「我了解並同意」，主要按鈕「同意並繼續」（沒勾停用）。按了寫入版本、時間，接著往下（下載工具或預覽）。
+- 設定「一般」加一段「從網址匯入」：已同意時「已同意使用說明（2026-12-08）」＋「撤回同意」；沒同意時「第一次從網址匯入影片、音檔時會先說明，同意後才能用」。
+
+### 131.3 yt-dlp（`MediaTool`，R156.4）
+
+- 位置 `SHIYIN_HOME/tools/yt-dlp`（Windows `tools\yt-dlp.exe`）。官方發布：Mac `yt-dlp_macos`（universal）、Windows x64 `yt-dlp.exe`、ARM64 `yt-dlp_arm64.exe`。
+- 最新版：`https://github.com/yt-dlp/yt-dlp/releases/latest` 轉址到 `…/tag/<版本>`，取最後一段（不用 API，沒有次數限制）。下載 `…/releases/download/<版本>/<檔名>` 和同一版的 `SHA2-256SUMS`，比對那一行的 SHA-256；先寫暫存檔，對了才換上去、`chmod 755`。
+- 版本：`yt-dlp --version`（記在記憶體）。更新：每天最多一次（`mediaToolCheckedAt`），用之前比最新版；新版下載失敗照用舊的。下載影片失敗（不是使用者取消、不是網址的問題）時強制檢查一次新版，有新版就換上再試一次。
+- 彈窗裡沒有 yt-dlp 時狀態 `.installingTool(received, total)`，裝好接著預覽；失敗說原因、可以再試。
+- 設定「模型與空間」多一列「yt-dlp（從網址匯入用）」：版本、大小、「刪除」。
+- 一律帶 `--no-config`（不讀使用者自己的 yt-dlp 設定）、`--no-warnings`；外部程式用 `Process` 參數陣列（Windows `ArgumentList`）。DEBUG 的 `-debugToolDirectory` 裡有 `yt-dlp` 時用那一個（假的，測錯誤）。
+
+### 131.4 預覽（R156.5）
+
+- `.site`：`yt-dlp -J --no-playlist <網址>`（逾時 90 秒）讀 `title`、`duration`、`uploader`、`upload_date`、`extractor_key`、`webpage_url`、`live_status`、`_type`。`_type == "playlist"` → 「這是播放清單或頻道：請貼其中一支影片的網址」；`live_status` 是 `is_live`／`is_upcoming` → 直播中、還沒開始的不能匯入。
+- `.direct`：HEAD 讀 `Content-Type`（`audio/*`、`video/*`、`application/octet-stream`）、`Content-Length`；標題用檔名。
+- 狀態 `.media(MediaPreview)`：標題、網站・上傳者・長度（讀不到的不顯示）；下面是匯入選項（範本、會議語言、資料夾，同匯入錄音的彈窗）。範本預設：`.site` 是 `lecture`（課堂／演講），`.direct` 照設定的預設範本。按「匯入」。
+- 錯誤（R156.9）：`yt-dlp` 最後一行 `ERROR:` 對照成人話（`MediaTool.explain`，純函式、有測試）：`Unsupported URL` → 不支援這個網站；`unavailable`、`does not exist`、`removed`、`Private video` → 影片不存在或不公開；`Sign in`、`login`、`members`、`cookies` → 要登入才看得到；`live` → 直播中；`not available in your country`、`geo` → 這個地區看不到；`Requested format is not available` → 沒有拾音讀得了的聲音格式；`Unable to download`、`timed out`、`getaddrinfo`、`Connection` → 網路連不上；其他：「下載失敗：<那一行，去掉 ERROR: 和 [網站] 前綴，最多 200 字>」。
+
+### 131.5 下載是一種工作（R156.7，D248）
+
+- 按「匯入」：建會議 `source = "url"`、`source_url`、`title`（`titleLocked`）、`meeting_date`（`upload_date`，沒有就今天）、`source_filename`（標題）、範本、語言、資料夾，`audio_file = ''`；排工作 `JobKind.download`（payload `{"url": …, "direct": true|false}`）。彈窗關掉、選到這一場。
+- `JobLane.download`（新的線）：下載不排在轉錄後面，也不擋轉錄。`isAuxiliary` false（失敗照一般工作顯示）。
+- 執行（`JobRunner.download`）：暫存資料夾；`.site` 跑
+  `yt-dlp --no-config --no-warnings --no-playlist -f "bestaudio[ext=m4a][audio_channels<=2]/bestaudio[acodec^=mp4a][audio_channels<=2]/bestaudio[ext=m4a]/best[ext=mp4][height<=480]/best[ext=mp4]" -o "<暫存>/media.%(ext)s" --newline --progress --progress-template "download:SHIYIN %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s" --print "after_move:FILE %(filepath)s" --no-simulate --no-mtime <網址>`，
+  標準輸出一行一行讀：`SHIYIN 已下載 總數 估計`（NA 跳過）→ 進度；`FILE 路徑` → 檔案。`.direct` 用 URLSession 下載（進度同）。取消 = 結束程序／取消下載。
+  （2026-12-08 實測：YouTube 只寫 `bestaudio[ext=m4a]` 會挑到 5.1 聲道 384 kbps 的 258，30 MB；限雙聲道後是 140，雙聲道 128 kbps、10 分鐘 10 MB。）
+- 下載完：拾音讀得了（Mac `AVURLAsset` 有音軌、長度 > 0；Windows 解碼器）才收；搬到 `audio/<id>.<副檔名>`、`AppDatabase.attachAudio(id, ext:)`（寫 `audio_file`），排轉錄、`UsageStats.imported()`。讀不了 → 失敗「沒有拾音讀得了的聲音格式」。
+- 狀態：`MeetingStatus.downloading(progress)`：側欄「下載中 45%」、會議頁頂部的進度條同轉錄（「從 youtube.com 下載中 45%」＋取消）；失敗時頂部說原因＋「重新下載」（再排一次 `download`）。結束 app 時跑到一半的照現有的規則回到排隊，下次重新下載。
+- 沒有錄音的會議（下載前）：播放器、編輯會議、重新轉錄這類照「沒有錄音」的規則停用（同只有逐字稿的會議）。
+
+### 131.6 資料
+
+- migration v30：`ALTER TABLE meetings ADD COLUMN source_url TEXT NOT NULL DEFAULT ''`（Windows `MigrationSql.V30` 逐字相同）。改了 migration 要重跑 dump-golden。
+- 匯出、分享、.shiyin、雲端紀錄、iCloud 不帶 `source_url`（R156.8）。
+- 會議資訊（編輯會議資訊的彈窗）最下面一行灰字「來源：youtube.com」，點了用瀏覽器打開完整網址。
+
+### 131.7 驗證
+
+- 單元測試（Mac、Windows 同樣的例子）：`MediaLink.parse`（分享網址優先、整段文字取網址、直接連結和網站）、`MediaTool.explain`、進度行的解析、`SHA2-256SUMS` 的比對、同意的版本、`-J` 的 JSON（用實測的 YouTube 回應精簡成的 fixture）。
+- DEBUG：`importlink <網址>`（已經有）；`importlinkstate` 多 `consent`、`media`、`tool`；`mediaconsent on|off`；`importlinkgo`（按「同意並繼續」或「匯入」）；`mediatool install|delete|check`；`state` 的會議多 `sourceURL`、下載的進度。
+- 實測：本機 `python3 -m http.server` 放一個 m4a 測直接連結；假的 `yt-dlp`（`-debugToolDirectory`）測每一種錯誤；真的 YouTube 用創用 CC 的影片（例如 Blender 的《Big Buck Bunny》）走一遍：同意 → 下載工具 → 預覽 → 匯入 → 下載中 → 轉錄完成；中途取消、結束 app 再打開重新下載。Windows 在虛擬機同樣走一遍。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5028,3 +5084,4 @@ CREATE INDEX folders_parent ON folders (parent_id);
 | D245 | 本機只留最近的錄音是員工自己的設定，只放掉雲端已經有一份的錄音，要聽時再下載（R152、§127） | 公司的錄音天數拆成本機、雲端兩個：多一個公司的設定，而且沒打開雲端紀錄的人本機就是唯一的一份，照本機的天數刪等於真的刪掉。照會議日期就移走、不看最近有沒有聽：剛下載來聽的下一輪又被移走 |
 | D246 | 子資料夾最多三層，名字只在同一層裡不重複；看資料夾包含子資料夾；共用資料夾只能在第一層、不分層；同步用資料夾清單的 `parent` 欄位，沒有這個欄位（舊版推的）時本機的層次不動（R153、§128） | 不限層級：側欄、選單、同步都要處理任意深度，回報者說三層就夠；名字整個不重複：每個客戶底下的「2026-12」會撞；看資料夾只含這一層：「產品」那一層看不到客戶底下的會議；子資料夾也能共用：成員看到的結構跟建立的人不同、權限要一層一層算 |
 | D247 | 錄音中提問放在錄音畫面右欄「我的筆記｜提問」切換，用到目前為止的即時逐字稿，回答寫明根據即時逐字稿；問答存同一張表（scope 是 live），錄完留在提問分頁（R154、§129） | 另開視窗或浮動面板：錄音中多一個視窗要管、會擋住畫面；自動每幾分鐘整理重點：每次都用整理工具的額度，先看手動問的用量；用正式轉錄的引擎即時重轉來問：錄音中的運算已經很重（§25） |
+| D248 | 從網址匯入用 yt-dlp：同意後在 app 裡下載官方發布檔、只下載聲音、下載是一種工作（自己的線）（§131） | yt-dlp 放進安裝檔：35 MB 只有部分人用得到，而且網站一改就要跟著更新，安裝檔更新不夠快。自己寫各網站的解析：YouTube 常改、維護不了。用 ffmpeg 轉檔：違反「不需要 ffmpeg」，挑 m4a 音軌就夠。下載畫面：拾音只用聲音。在彈窗裡等下載完再匯入：關掉就斷、重開 app 不能續、看不到進度。版權風險：使用者第一次用時讀說明、勾選同意才能用（2026-12-08 使用者決定） |

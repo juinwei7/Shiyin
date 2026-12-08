@@ -1482,3 +1482,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **出處**：錄音中點了（時間點、①）`RecordingPanel.Jump`（同 Mac 的 `jumpLive`）：`LiveLineIndex` 找到那一句，捲到中間、停止跟著最新（「回到最新」出現；捲到最下面時跟原本一樣又跟著最新），那一句亮 3 秒（琥珀色 18% 的底，往外多 4、不改排版；對比主題是一圈文字顏色的細框）。滑過說明照一般的提問（「從 12:30 開始播放」，同 Mac 用同一個 `QuestionView`）。錄完之後（會議頁）照一般的提問跳播放，結論上方灰字「錄音中問的」。
 - **控制通道**（名稱同 Mac）：`liveask <問題>`（等於按送出；Windows 不能問時回 `error` 和原因）、`livejump <時間>`、`recordingtab notes|ask`、`cancelask`（Windows 只取消錄音中的提問：控制通道沒有其他的提問）。`state` 的 `recorder` 加 `sideTab`、`liveQuestions`（`count`、`status`：none／answering／answered、`last`：`question`、`found`、`answer`、`citations`）、`liveJump`（最後一次捲到的那一句的開始秒數，沒有是 -1）、`liveAskReason`（可以問是空字串），同 Mac；Windows 多 `followLatest`（即時逐字稿有沒有跟著最新）。另外 `questions <會議 id|all>`（同 Mac 的 `questions`，Windows 直接回 JSON：題目、`scope`、回答）。
 - **驗證**：`dotnet test`：`LiveAskTests`（同 Mac 的：即時逐字稿的格式和空白、不能問的三種原因和順序、出處對到哪一句、scope live 的存取、system 的規則編號）、`PromptTests.LiveAskPrompts`、`LiveAskLines`（標準答案，五種語言）、`AppTests.AskLiveUsesTheLiveTranscriptAndSavesLiveScope`（接假的 Anthropic：送出的 system 和內容、存成 live、出處照單場的規則丟掉、錄完追問的之前的問答包含錄音中問的）、`RecorderTests.LiveAskSendsOnlyFinishedLines`（模擬錄音：還在變的那一句不送、`HasLiveLines`）。虛擬機：`record-sim` 錄音中（即時逐字稿開著）接 `fake-llm-server.py`（經反向通道）送出 → 假伺服器收到的提示詞有即時逐字稿、筆記、標記重點；回答的說明那一行、`livejump` 捲過去、取消；即時逐字稿關著、還沒說話、整理工具沒設定的說明；停止後「提問」分頁有「錄音中問的」、再追問一次；淺色、深色、對比主題、英文截圖。
+
+### 11.78 從網址匯入影片、音檔（R156，M§131、D248）
+
+- **Core**（跟 Mac 同樣的例子，單元測試對照）：`MediaLink.Parse`、`MediaTool.Explain`、進度行、`SHA2-256SUMS`、`-J` 的 JSON。migration `MigrationSql.V30` 跟 Mac 一字不差（`meetings.source_url`）。
+- **yt-dlp**：`%LOCALAPPDATA%\Shiyin\tools\yt-dlp.exe`（`SHIYIN_HOME\tools`），x64 下載 `yt-dlp.exe`、ARM64 下載 `yt-dlp_arm64.exe`（`RuntimeInformation.ProcessArchitecture`）；版本、更新、比對同 Mac。`ProcessStartInfo.ArgumentList`、`CreateNoWindow`、標準輸出用 UTF-8 讀（`StandardOutputEncoding`；yt-dlp 在 Windows 預設照主控台的字碼頁，加 `--encoding utf-8`）。
+- **同意**：`settings.json` 的 `mediaImportConsent`、`mediaImportConsentAt`；「從連結匯入」對話框（`Dialogs.ImportLink`）的狀態區換成說明＋`CheckBox`，主要按鈕「同意並繼續」（同一個 `ContentDialog`，不另開，WinUI 同時只能一個）。設定「一般」的「從網址匯入」、「模型與空間」的 yt-dlp 列同 Mac。
+- **工作**：`JobKind.Download`、`JobLane.Download`；`JobRunner.Download` 同 Mac（下載完用解碼器確認讀得了再收）。側欄、會議頁的「下載中」「重新下載」同 Mac。
+- **驗證**：`dotnet test`（`MediaImportTests`）；虛擬機：同意 → 下載 yt-dlp（ARM64）→ 預覽 → 匯入 → 下載中 → 轉錄完成，取消、重開 app 重新下載；直接連結用 Mac 的 `python3 -m http.server` 經反向通道。
