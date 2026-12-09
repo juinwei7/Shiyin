@@ -209,7 +209,8 @@ public static class MediaTool
         {
             var file = Path.Combine(work, AssetName);
             await FileDownload.Run(http, new Uri(url + AssetName), file, progress, cancel);
-            if (CloudRecords.Sha256(file) != expected) throw new MediaImportException(L.T("下載的 yt-dlp 跟官方的檢查碼不符，沒有使用"));
+            // 非同步算、可以取消：從預覽的對話框呼叫時不卡住畫面（5.8.0 發版前的 code review）
+            if (await ModelStore.Sha256(file, cancel) != expected) throw new MediaImportException(L.T("下載的 yt-dlp 跟官方的檢查碼不符，沒有使用"));
             System.IO.Directory.CreateDirectory(Directory(paths));
             File.Move(file, Path.Combine(Directory(paths), "yt-dlp.exe"), overwrite: true);
             settings.Set(AppSettings.MediaToolCheckedAtKey, DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"));

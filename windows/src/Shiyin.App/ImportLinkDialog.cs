@@ -240,10 +240,12 @@ public static class ImportLinkDialog
                 Ui.Text(L.T("只下載聲音，下載和轉錄都在這台電腦。"), 13, color: Ui.Secondary)), 14);
             card.CornerRadius = new CornerRadius(10);
             AutomationProperties.SetName(card, info.Title);
-            var preferred = link.Direct ? host.Settings.DefaultTemplate : "lecture";
+            // 重新下載時從那一場原本的範本、語言開始，不換成網站預設的（同 Mac，5.8.0 發版前的 code review）
+            var original = retrying is long id ? host.Db.Meeting(id) : null;
+            var preferred = original?.TemplateId ?? (link.Direct ? host.Settings.DefaultTemplate : "lecture");
             if (templates.All(t => t.Id != preferred)) preferred = host.Settings.DefaultTemplate;
             templateBox = Sheet.Combo(Ui.Combo(templates.Select(t => (t.Id, t.DisplayName())), preferred, _ => { }));
-            languageBox = Sheet.Combo(Ui.Combo(MeetingLanguages.All.Select(l => (l, l.Name())), host.Settings.DefaultMeetingLanguage, _ => { }));
+            languageBox = Sheet.Combo(Ui.Combo(MeetingLanguages.All.Select(l => (l, l.Name())), original?.MeetingLanguage ?? host.Settings.DefaultMeetingLanguage, _ => { }));
             ToolTipService.SetToolTip(languageBox, L.T("決定轉錄和會議紀錄用的語言"));
             return Ui.Column(14, card, Sheet.Pair(Sheet.Labeled(L.T("範本"), templateBox), Sheet.Labeled(L.T("會議語言"), languageBox)));
         }

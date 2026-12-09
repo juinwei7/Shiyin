@@ -221,7 +221,7 @@ extension AppModel {
         // 撤回了從網址匯入的同意（R156.3）：先在「從網址匯入」重新同意、預覽，按「匯入」才重新下載這一場
         if job.kind == .download, !AppSettings.mediaImportConsented,
            let payload = try? JSONDecoder().decode(MediaImport.Payload.self, from: Data((job.payload ?? "{}").utf8)) {
-            linkImport = LinkImport(text: payload.url, retrying: id)
+            linkImport = LinkImport(text: payload.url, retrying: detail?.meeting)
             return
         }
         perform { try db.enqueue(id, kind: job.kind, payload: job.payload) }

@@ -99,6 +99,8 @@ final class MediaImportTests: ShiyinTestCase {
         XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://www.youtube.com/watch?v=aqz-KE-bpKQ"))
         XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://www.dropbox.com/s/abc123/talk.mp3?dl=1"))
         XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://podcasts.example.com/ep/1"))
+        XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://www.reddit.com/r/videos/s/AbCdEf1234"))
+        XCTAssertFalse(EnterpriseShares.looksLikeShareLink("https://www.dropbox.com/s/abc123/talk?dl=1"))
     }
 
     /// 官方 SHA2-256SUMS 的格式（「雜湊  檔名」，可能有 *）

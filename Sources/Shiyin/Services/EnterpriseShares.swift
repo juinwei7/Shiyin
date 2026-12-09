@@ -266,14 +266,15 @@ enum EnterpriseShares {
         return nil
     }
 
-    /// 第一個 http、https 網址看起來是拾音分享的網址（路徑結尾是 `/s/<代碼>`、`/shares/<id>`，或停在 `/s/`、`/shares/`），
-    /// 卻不是 `parsePastedLink` 認得的：多半是複製不完整、公司的伺服器不是 https。不當成影片的網址交給 yt-dlp（R135、design §131.1）
+    /// 第一個 http、https 網址看起來是拾音分享的網址（路徑是 `/s/<代碼>`、`/shares/<id>`，或停在 `/s/`、`/shares/`），
+    /// 卻不是 `parsePastedLink` 認得的：多半是複製不完整、公司的伺服器不是 https。不當成影片的網址交給 yt-dlp（R135、design §131.1）。
+    /// 只認路徑一開頭就是 s、shares 的：Reddit 的分享網址 `/r/<版>/s/<代碼>` 這類是影片（5.8.0 發版前的 code review）
     nonisolated static func looksLikeShareLink(_ text: String) -> Bool {
         guard let candidate = urlCandidates(text).first(where: { !$0.lowercased().hasPrefix("shiyin://") }),
               let url = URL(string: candidate), !MediaLink.directExtensions.contains(url.pathExtension.lowercased()) else { return false }
         let parts = url.pathComponents.filter { $0 != "/" }
-        if let last = parts.last, ["s", "shares"].contains(last) { return true }
-        return parts.count >= 2 && ["s", "shares"].contains(parts[parts.count - 2])
+        guard let kind = parts.first, ["s", "shares"].contains(kind) else { return false }
+        return parts.count <= 2
     }
 
     nonisolated static var incompleteShareLinkMessage: String {

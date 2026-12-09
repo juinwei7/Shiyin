@@ -252,6 +252,13 @@ extension AppDatabase {
         }
     }
 
+    /// 從網址匯入的來源（R156.8）：重新下載時網址改了
+    func setSourceUrl(_ id: Int64, _ url: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE meetings SET source_url = ?, updated_at = ? WHERE id = ? AND source_url != ?", arguments: [url, Clock.now(), id, url])
+        }
+    }
+
     func updateInfo(_ id: Int64, title: String, date: String, participants: String) throws {
         try pool.write { db in
             guard var m = try Meeting.fetchOne(db, key: id) else { return }

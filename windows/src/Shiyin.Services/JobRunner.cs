@@ -494,7 +494,7 @@ public sealed partial class JobRunner
         }
         // 匿名使用統計（M§30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
         Usage?.Transcribed(result.Duration, (DateTime.UtcNow - startedAt).TotalSeconds, onServer ? "server" : transcribedWith, meeting.MeetingLanguage,
-            meeting.Source == "import", options.Diarize && result.Duration > 5);
+            meeting.Source is "import" or "url", options.Diarize && result.Duration > 5);
         // 說話者辨識的碰撞率（M§24.3）：可能把人併在一起時，逐字稿分頁會提示
         db.SetSpeakerCheck(job.MeetingId, result.DiarizationQuality?.MergeRisk);
         // 聲紋比對（M§21.4）：在整理之前，會議紀錄裡就會是名字

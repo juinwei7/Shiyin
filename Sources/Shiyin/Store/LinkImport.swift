@@ -41,10 +41,15 @@ final class LinkImport: Identifiable {
     let retrying: Int64?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// 帶著字打開（DEBUG 的 importlink、拖網址進來、重新下載）時馬上解析
-    init(text: String = "", retrying: Int64? = nil) {
+    /// 帶著字打開（DEBUG 的 importlink、拖網址進來、重新下載）時馬上解析。
+    /// 重新下載時範本、語言從那一場原本的開始（不換成網站預設的「課堂／演講」，5.8.0 發版前的 code review）
+    init(text: String = "", retrying: Meeting? = nil) {
         self.text = text
-        self.retrying = retrying
+        self.retrying = retrying?.id
+        if let retrying {
+            templateId = retrying.templateId
+            language = retrying.meetingLanguage
+        }
         refresh(after: .zero)
     }
 
@@ -138,7 +143,7 @@ final class LinkImport: Identifiable {
             guard !Task.isCancelled else { return }
             if info.isPlaylist { status = .failed(String(localized: "這是播放清單或頻道：請貼其中一支影片的網址")); return }
             if info.isLive { status = .failed(String(localized: "直播中、還沒開始的影片不能匯入")); return }
-            templateId = media.isDirect ? AppSettings.defaultTemplate : "lecture"
+            if retrying == nil { templateId = media.isDirect ? AppSettings.defaultTemplate : "lecture" }
             status = .media(media, info)
         } catch {
             guard !Task.isCancelled, (error as? URLError)?.code != .cancelled, !(error is CancellationError) else { return }
@@ -157,7 +162,7 @@ final class LinkImport: Identifiable {
         status = .installingTool(received: received, total: total)
     }
 
-    /// 直接的連結：HEAD 看是不是網頁；標題用檔名
+    /// 直接的連結：不先連線（是網頁的話下載時才知道，說「這個網址是網頁」）；標題用檔名
     private static func directInfo(_ url: URL) async -> MediaInfo {
         let name = (url.deletingPathExtension().lastPathComponent.removingPercentEncoding ?? url.deletingPathExtension().lastPathComponent)
         return MediaInfo(title: name.isEmpty ? MediaLink.siteName(url) : name, site: MediaLink.siteName(url))

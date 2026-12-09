@@ -259,8 +259,9 @@ public sealed class EnterpriseShares(EnterpriseServer server)
     }
 
     /// <summary>
-    /// 第一個 http、https 網址看起來是拾音分享的網址（路徑結尾是 /s/代碼、/shares/id，或停在 /s/、/shares/），卻不是 ParsePastedLink 認得的：
-    /// 多半是複製不完整、公司的伺服器不是 https。不當成影片的網址交給 yt-dlp（R135、M§131.1，同 Mac）
+    /// 第一個 http、https 網址看起來是拾音分享的網址（路徑是 /s/代碼、/shares/id，或停在 /s/、/shares/），卻不是 ParsePastedLink 認得的：
+    /// 多半是複製不完整、公司的伺服器不是 https。不當成影片的網址交給 yt-dlp（R135、M§131.1，同 Mac）。
+    /// 只認路徑一開頭就是 s、shares 的：Reddit 的分享網址 /r/版/s/代碼 這類是影片（5.8.0 發版前的 code review）
     /// </summary>
     public static bool LooksLikeShareLink(string text)
     {
@@ -268,8 +269,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
         if (candidate is null || !Uri.TryCreate(candidate, UriKind.Absolute, out var url)
             || MediaLink.DirectExtensions.Contains(Path.GetExtension(url.AbsolutePath).TrimStart('.').ToLowerInvariant())) return false;
         var parts = url.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length > 0 && parts[^1] is "s" or "shares") return true;
-        return parts.Length >= 2 && parts[^2] is "s" or "shares";
+        return parts.Length is 1 or 2 && parts[0] is "s" or "shares";
     }
 
     public static string IncompleteShareLinkMessage => L.T("這個分享網址不完整，或分享的伺服器不是 https：請回到分享的地方重新複製整個網址。");
