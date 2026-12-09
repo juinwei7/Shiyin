@@ -127,6 +127,8 @@ public class MediaImportTests
         Assert.False(EnterpriseShares.LooksLikeShareLink("https://www.youtube.com/watch?v=aqz-KE-bpKQ"));
         Assert.False(EnterpriseShares.LooksLikeShareLink("https://www.dropbox.com/s/abc123/talk.mp3?dl=1"));
         Assert.False(EnterpriseShares.LooksLikeShareLink("https://podcasts.example.com/ep/1"));
+        Assert.False(EnterpriseShares.LooksLikeShareLink("https://www.reddit.com/r/videos/s/AbCdEf1234"));
+        Assert.False(EnterpriseShares.LooksLikeShareLink("https://www.dropbox.com/s/abc123/talk?dl=1"));
     }
 
     /// <summary>官方 SHA2-256SUMS 的格式（「雜湊  檔名」，可能有 *）</summary>

@@ -235,6 +235,10 @@ public sealed partial class AppDatabase
     public void SetTemplate(long id, string templateId) =>
         Write(db => db.Execute("UPDATE meetings SET template_id = ?, updated_at = ? WHERE id = ?", templateId, Clock.Now(), id));
 
+    /// <summary>從網址匯入的來源（R156.8）：重新下載時網址改了</summary>
+    public void SetSourceUrl(long id, string url) =>
+        Write(db => db.Execute("UPDATE meetings SET source_url = ?, updated_at = ? WHERE id = ? AND source_url != ?", url, Clock.Now(), id, url));
+
     public void SetLanguage(long id, MeetingLanguage language) =>
         Write(db => db.Execute("UPDATE meetings SET language = ?, updated_at = ? WHERE id = ?", language.Code(), Clock.Now(), id));
 

@@ -10,7 +10,8 @@ extension AppModel {
         guard perform(.all, {
             let title = info.title.trimmingCharacters(in: .whitespacesAndNewlines)
             let meeting = try db.insertMeeting(Meeting(
-                title: title, titleLocked: !title.isEmpty, meetingDate: info.uploadDate ?? DateText.string(Date()),
+                // 直接的連結標題是檔名：同匯入錄音不鎖，整理後換成整理工具給的標題（5.8.0 發版前的 code review）
+                title: title, titleLocked: !title.isEmpty && !link.isDirect, meetingDate: info.uploadDate ?? DateText.string(Date()),
                 sourceFilename: title, templateId: templateId, source: "url", sourceUrl: link.url.absoluteString,
                 folderId: currentFolder, language: language.rawValue), audioExtension: nil)
             do {
@@ -29,12 +30,14 @@ extension AppModel {
     }
 
     /// 撤回同意後按「重新下載」（R156.3）：彈窗重新同意、預覽，按「匯入」重新下載原本那一場，範本、語言照彈窗選的
+    /// （彈窗一開始是這場原本的）；網址改過的話來源也跟著改
     func retryDownload(_ meetingId: Int64, link: MediaLink, templateId: String, language: MeetingLanguage) {
         guard AppSettings.mediaImportConsented else { return }
         let payload = MediaImport.Payload(url: link.url.absoluteString, direct: link.isDirect)
         guard perform(.all, {
             try db.setTemplate(meetingId, templateId: templateId)
             try db.setLanguage(meetingId, language)
+            try db.setSourceUrl(meetingId, link.url.absoluteString)
             try db.enqueue(meetingId, kind: .download, payload: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
         }) else { return }
         runner.wake()

@@ -15,7 +15,8 @@ public sealed partial class AppController
             var title = info.Title.Trim();
             var meeting = Db.InsertMeeting(new Meeting
             {
-                Title = title, TitleLocked = title.Length > 0, MeetingDate = info.UploadDate ?? DateText.String(Importer.Today),
+                // 直接的連結標題是檔名：同匯入錄音不鎖，整理後換成整理工具給的標題（同 Mac，5.8.0 發版前的 code review）
+                Title = title, TitleLocked = title.Length > 0 && !link.Direct, MeetingDate = info.UploadDate ?? DateText.String(Importer.Today),
                 SourceFilename = title, TemplateId = templateId, Source = "url", SourceUrl = link.Url.AbsoluteUri, FolderId = folder,
                 Language = language.Code(),
             }, null);
@@ -36,7 +37,7 @@ public sealed partial class AppController
     /// <summary>撤回同意後按「重新下載」：要先在「從網址匯入」重新同意（App 打開對話框，帶著這場會議和網址，R156.3）</summary>
     public event Action<long, string>? DownloadNeedsConsent;
 
-    /// <summary>重新同意、預覽後按「匯入」：重新下載原本那一場，範本、語言照對話框選的（同 Mac 的 retryDownload）</summary>
+    /// <summary>重新同意、預覽後按「匯入」：重新下載原本那一場，範本、語言照對話框選的（對話框一開始是這場原本的）；網址改過的話來源也跟著改（同 Mac 的 retryDownload）</summary>
     public void RetryDownload(long meetingId, MediaLink link, string templateId, MeetingLanguage language)
     {
         if (!MediaImport.Consented(Settings)) return;
@@ -44,6 +45,7 @@ public sealed partial class AppController
         {
             Db.SetTemplate(meetingId, templateId);
             Db.SetLanguage(meetingId, language);
+            Db.SetSourceUrl(meetingId, link.Url.AbsoluteUri);
             Db.Enqueue(meetingId, JobKind.Download, new MediaImport.Payload(link.Url.AbsoluteUri, link.Direct).Encode());
         })) return;
         Runner.Wake();

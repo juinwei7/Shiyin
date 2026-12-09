@@ -84,7 +84,7 @@ extension JobRunner {
         // 匿名使用統計（design §30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
         UsageStats.shared.transcribed(seconds: duration, wallSeconds: Date().timeIntervalSince(startedAt),
                                       engine: pipeline.options.engine == .server ? "server" : transcribedWith, language: meeting.meetingLanguage,
-                                      imported: meeting.source == "import", diarized: pipeline.options.diarize && duration > 5)
+                                      imported: ["import", "url"].contains(meeting.source), diarized: pipeline.options.diarize && duration > 5)
         // 說話者辨識的碰撞率（design §24.3）：可能把人併在一起時，逐字稿分頁會提示
         try db.setSpeakerCheck(job.meetingId, result.diarizationQuality?.mergeRisk)
         // 聲紋比對（design §21.4）：在整理之前，會議紀錄裡就會是名字
