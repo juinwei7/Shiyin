@@ -74,8 +74,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 從使用統計看到的三項改進（R148～R150，design §125、design-windows §11.74）
 
-- [~] **ST2 更新的統計：發布後看數字**（§125.2）：正式的 D1 已經加了五欄、worker 已部署（2026-12-03，version 87658c45）；要等有 R149 的版本發布
-  - 驗證：發布後隔天 `SELECT platform, SUM(update_prompted), SUM(update_later), SUM(update_started), SUM(update_failed), SUM(update_check_failed) FROM usage_daily WHERE date >= <發布日> GROUP BY platform` 有值
+- [~] **ST3 更新失敗的原因**（R149.4、§125.2、design-windows §11.74）：程式做完（Mac、Windows、worker）；剩正式的 D1 跑 `migrate-update-failures.sql`、部署 worker（使用者用 `!` 跑），跟下一版一起發布
+  - 驗證：發布後隔天 `SELECT platform, SUM(update_failed), SUM(update_failed_busy), SUM(update_failed_permission), SUM(update_failed_download), SUM(update_failed_signature), SUM(update_failed_other) FROM usage_daily WHERE date >= <發布日> AND app_version >= '<新版>' GROUP BY platform`：原因有值、加起來等於 `update_failed`
 
 ## 等使用者決定
 

@@ -29,8 +29,10 @@ final class UsageStats: @unchecked Sendable {
         var summarizeOther: [String: Int] = [:]
         /// 透過企業伺服器分享會議（R125.10、§99.4）：分享、從「與我分享」匯入、停止分享、從網址匯入的次數
         var shares = ["shared": 0, "imported": 0, "stopped": 0, "linkImported": 0]
-        /// app 內更新（R149、§125.2）：跳出詢問、按「稍後」、開始下載、更新失敗、檢查更新失敗的次數
-        var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0]
+        /// app 內更新（R149、§125.2）：跳出詢問、按「稍後」、開始下載、更新失敗、檢查更新失敗的次數；
+        /// 更新失敗再分原因（R149.4），加起來等於 failed
+        var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0,
+                       "failedBusy": 0, "failedPermission": 0, "failedDownload": 0, "failedSignature": 0, "failedOther": 0]
 
         static let summarizeErrorKinds = ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected",
                                           "limited", "timeout", "unreachable", "badOutput", "other"]
@@ -71,6 +73,12 @@ final class UsageStats: @unchecked Sendable {
     }
 
     enum Failure: String { case recording, transcribe, diarize, summarize }
+
+    /// 更新失敗的原因（R149.4、§125.2）：錄音轉錄整理中被擋下、沒有權限替換、下載、簽章不符、其他
+    enum UpdateFailure: String {
+        case busy = "failedBusy", permission = "failedPermission", download = "failedDownload"
+        case signature = "failedSignature", other = "failedOther"
+    }
 
     private let lock = NSLock()
     private var cached: Store?
@@ -145,9 +153,17 @@ final class UsageStats: @unchecked Sendable {
         add { $0.shares[key, default: 0] += 1 }
     }
 
-    /// app 內更新的一件事（R149）：prompted、later、started、failed、checkFailed
+    /// app 內更新的一件事（R149）：prompted、later、started、checkFailed；失敗用 updateFailed
     func updateEvent(_ key: String) {
         add { $0.updates[key, default: 0] += 1 }
+    }
+
+    /// app 內更新失敗（R149.1、R149.4）：failed 和原因那一格各加一；不記錯誤訊息
+    func updateFailed(_ reason: UpdateFailure) {
+        add {
+            $0.updates["failed", default: 0] += 1
+            $0.updates[reason.rawValue, default: 0] += 1
+        }
     }
 
     /// 重新辨識說話者完成

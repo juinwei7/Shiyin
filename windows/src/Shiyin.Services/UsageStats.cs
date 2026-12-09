@@ -40,7 +40,8 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         ("summarizer", ["claudeCode", "codex", "antigravity", "api", "local", "enterprise"]),   // antigravity：R121.8
         ("review", ["answered", "confirmed", "skipped"]),   // 待確認送出的題數（R41.7、M§31.3）
         ("shares", ["shared", "imported", "stopped", "linkImported"]),   // 分享會議（R125.10、M§99.4）
-        ("updates", ["prompted", "later", "started", "failed", "checkFailed"]),   // app 內更新（R149、M§125.2）
+        // app 內更新（R149、M§125.2）；failed 再分原因（R149.4），加起來等於 failed，Windows 沒有 failedPermission（永遠 0，格式同 Mac）
+        ("updates", ["prompted", "later", "started", "failed", "checkFailed", "failedBusy", "failedPermission", "failedDownload", "failedSignature", "failedOther"]),
         ("errors", ["recording", "transcribe", "diarize", "summarize"]),
         // 整理失敗的種類、當時的整理工具（R47、M§34.5）；summarizeDraftErrors 在 Numbers
         ("summarizeErrors", SummarizeErrorKinds),
@@ -209,7 +210,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     /// <summary>分享會議（R125.10）：shared、imported、stopped、linkImported；不記標題、信箱、人數</summary>
     public void ShareEvent(string key) => Add(c => c.Add("shares", key, 1));
 
-    /// <summary>app 內更新（R149）：prompted（跳出詢問）、later（稍後）、started（開始下載）、failed、checkFailed；不記錯誤訊息和網址</summary>
+    /// <summary>app 內更新（R149）：prompted（跳出詢問）、later（稍後）、started（開始下載）、failed 和原因（failedBusy…，R149.4）、checkFailed；不記錯誤訊息和網址</summary>
     public void UpdateEvent(string key) => Add(c => c.Add("updates", key, 1));
 
     public void Failed(Failure kind) => Add(c => c.Add("errors", kind.ToString().ToLowerInvariant(), 1));

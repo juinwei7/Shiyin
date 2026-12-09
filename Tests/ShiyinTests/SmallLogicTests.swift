@@ -23,6 +23,18 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertFalse(Updater.isNewer("5.5.1", than: "5.5.2"))
     }
 
+    /// 更新失敗的原因（R149.4）：匿名統計只記這幾種，同 Windows 的 Updater.FailureKey
+    @MainActor func testUpdateFailureReason() {
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.busy), .busy)
+        XCTAssertEqual(Updater.failureReason(URLError(.networkConnectionLost)), .download)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.http(404)), .download)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.checksum), .download)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.signature("x")), .signature)
+        XCTAssertEqual(Updater.failureReason(Updater.UpdateError.noApp), .other)
+        XCTAssertEqual(Updater.failureReason(CocoaError(.fileWriteOutOfSpace)), .other)
+        XCTAssertEqual(UsageStats.UpdateFailure.busy.rawValue, "failedBusy")
+    }
+
     /// 依回答修正的期間題目被確認、略過了（GitHub #41）：整份換掉時也拿掉，其他題目、整理工具新問的留著
     func testRevisedNotesDropReviewItemsResolvedMeanwhile() {
         func notes(_ questions: [String]) -> MeetingNotes {

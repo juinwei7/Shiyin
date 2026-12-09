@@ -50,6 +50,17 @@ final class Updater {
         }
     }
 
+    /// 更新失敗記在匿名統計的哪一種（R149.4、§125.2）：連不到、HTTP 錯誤、下載中斷、SHA-256 不符都算下載
+    nonisolated static func failureReason(_ error: Error) -> UsageStats.UpdateFailure {
+        if error is URLError { return .download }
+        switch error as? UpdateError {
+        case .busy: return .busy
+        case .http, .checksum: return .download
+        case .signature: return .signature
+        default: return .other
+        }
+    }
+
     static let urlKey = "updateURL"
     private static let lastCheckedKey = "updateLastChecked"
 
@@ -204,7 +215,7 @@ final class Updater {
             guard FileManager.default.isWritableFile(atPath: target.deletingLastPathComponent().path) else {
                 // 一般使用者帳號不能改 /Applications：打開 DMG 讓使用者自己拖
                 NSWorkspace.shared.open(dmg)
-                UsageStats.shared.updateEvent("failed")
+                UsageStats.shared.updateFailed(.permission)
                 state = .failed(String(localized: "沒有權限替換「\(target.deletingLastPathComponent().path)」裡的拾音，已經打開下載好的 DMG，請把拾音拖進「應用程式」取代舊版"))
                 return
             }
@@ -220,7 +231,7 @@ final class Updater {
             progress = nil
             // 失敗時把下載和解出來的檔案都刪掉，舊版完全不受影響
             if let workDir { try? FileManager.default.removeItem(at: workDir) }
-            UsageStats.shared.updateEvent("failed")
+            UsageStats.shared.updateFailed(Self.failureReason(error))
             state = .failed(error.localizedDescription)
             model.errorMessage = String(localized: "更新失敗：\(error.localizedDescription)")
         }

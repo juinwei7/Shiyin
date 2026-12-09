@@ -1208,7 +1208,7 @@ User-Agent: Shiyin/<版本>
 - `review`（2026-10-23 加，R41.7）：待確認的回答、確認、略過的題數。只加字典不改 `schema`：後台對不認得的字典忽略、少的鍵當 0，所以舊 app 和舊後台互相都能收。
 - Qwen3-ASR（4.1 加，R43）：`engines.qwen` 是用 Qwen3-ASR 轉錄的秒數；後台的欄是 `engine_qwen`（`workers/usage/migrate-qwen.sql`）。
 - 分享會議（2026-11-29 加，R125.10、§99.4）：`usage.shares` 的 `shared`、`imported`、`stopped`、`linkImported`；後台的欄見 §99.4。
-- app 內更新（2026-12-03 加，R149、§125.2）：`usage.updates` 的 `prompted`、`later`、`started`、`failed`、`checkFailed`；後台的欄見 §125.2。
+- app 內更新（2026-12-03 加，R149、§125.2）：`usage.updates` 的 `prompted`、`later`、`started`、`failed`、`checkFailed`；`failed` 的原因 `failedBusy`、`failedPermission`、`failedDownload`、`failedSignature`、`failedOther`（2026-12-09，R149.4）。後台的欄見 §125.2。
 - 企業伺服器（4.2 加，R52.2、§36）：`engines.server` 是在企業伺服器轉錄的秒數（不分 Breeze、Qwen），`summarizer.enterprise`、`errorDetail.summarizeProvider.enterprise` 是整理工具是「公司」的次數；不記伺服器的網址、公司名稱、帳號。後台的欄是 `engine_server`、`summarizer_enterprise`、`summarize_err_enterprise`（`workers/usage/migrate-enterprise.sql`）。
 
 ### 30.5 設定頁、使用說明
@@ -4642,14 +4642,19 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 ### 125.2 匿名統計記 app 內更新（R149）
 
-- `UsageStats.Counters.updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0]`，`Usage.updates`（§30.4 多一個字典，`schema` 仍是 1）；`UsageStats.updateEvent(_ key:)`。
+- `UsageStats.Counters.updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0, "failedBusy": 0, "failedPermission": 0, "failedDownload": 0, "failedSignature": 0, "failedOther": 0]`，`Usage.updates`（§30.4 多一個字典，`schema` 仍是 1）；`UsageStats.updateEvent(_ key:)`，失敗用 `updateFailed(_ reason: UpdateFailure)`：`failed` 和原因那一格各加一，原因加起來等於 `failed`（R149.4）。
 - 什麼時候加（Mac）：
   - `prompted`：`Updater.check` 找到新版、設 `prompt`（主視窗跳出詢問）時
   - `later`：主視窗詢問的「稍後」
   - `started`：`Updater.install` 開始（詢問的「下載並更新」、設定頁的按鈕；已經在下載就不算）
-  - `failed`：`install` 的 `catch`、沒有權限替換改開 DMG 的那一支；結束被取消（「已取消更新」）不算
+  - `failed`：`install` 的 `catch`、沒有權限替換改開 DMG 的那一支；結束被取消（「已取消更新」）不算。原因（`Updater.failureReason(_:)`，2026-12-09 加，R149.4）：
+    - `failedBusy`：`UpdateError.busy`（下載前、下載後兩個檢查都是）
+    - `failedPermission`：沒有權限替換的那一支
+    - `failedDownload`：`URLError`（連不到、下載中斷）、`UpdateError.http`、`UpdateError.checksum`
+    - `failedSignature`：`UpdateError.signature`（換成 Developer ID 後要看這一格，§112.3）
+    - `failedOther`：其他（`noApp`：DMG 掛載不了或裡面沒有拾音、`notNewer`、寫檔失敗、啟動替換腳本失敗）
   - `checkFailed`：`check` 的 `catch`（沒有更新網址的 `noURL` 不算）
-- 後台：`usage_daily` 加 `update_prompted`、`update_later`、`update_started`、`update_failed`、`update_check_failed`（`workers/usage/migrate-updates.sql`、`schema.sql`），worker 的 `USAGE_DICTS` 加 `updates`。部署：先跑 migration 再 `wrangler deploy`（自動模式會擋，給使用者一整行用 `!` 跑）。
+- 後台：`usage_daily` 加 `update_prompted`、`update_later`、`update_started`、`update_failed`、`update_check_failed`（`workers/usage/migrate-updates.sql`、`schema.sql`），worker 的 `USAGE_DICTS` 加 `updates`；原因的 `update_failed_busy`、`update_failed_permission`、`update_failed_download`、`update_failed_signature`、`update_failed_other`（`migrate-update-failures.sql`，2026-12-09）。舊版 app 沒有原因的鍵，後台當 0。部署：先跑 migration 再 `wrangler deploy`（自動模式會擋，給使用者一整行用 `!` 跑）。
 - 查：`SELECT platform, SUM(update_prompted), SUM(update_later), SUM(update_started), SUM(update_failed), SUM(update_check_failed) FROM usage_daily WHERE date >= … GROUP BY platform`；成功的看隔天 `app_version` 有沒有變。
 
 ### 125.3 API 的伺服器忙時多等幾次（R150、D242）
