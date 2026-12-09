@@ -34,7 +34,12 @@ const USAGE_DICTS = {
   // 2026-11-29 加（R125.10、design §99.4）：透過企業伺服器分享、匯入分享、停止分享、從連結匯入的次數；舊版 app 沒有這組就全部當 0
   shares: { shared: 'shares_shared', imported: 'shares_imported', stopped: 'shares_stopped', linkImported: 'shares_link_imported' },
   // 2026-12-03 加（R149、design §125.2）：app 內更新的詢問、稍後、開始下載、失敗、檢查失敗的次數；舊版 app 沒有這組就全部當 0
-  updates: { prompted: 'update_prompted', later: 'update_later', started: 'update_started', failed: 'update_failed', checkFailed: 'update_check_failed' },
+  updates: {
+    prompted: 'update_prompted', later: 'update_later', started: 'update_started', failed: 'update_failed', checkFailed: 'update_check_failed',
+    // 2026-12-09 加（R149.4）：更新失敗的原因（錄音轉錄整理中、沒有權限替換、下載、簽章不符、其他），加起來等於 failed；舊版 app 沒有就當 0
+    failedBusy: 'update_failed_busy', failedPermission: 'update_failed_permission', failedDownload: 'update_failed_download',
+    failedSignature: 'update_failed_signature', failedOther: 'update_failed_other',
+  },
 };
 const ERRORS = { recording: 'errors_recording', transcribe: 'errors_transcribe', diarize: 'errors_diarize', summarize: 'errors_summarize' };
 // 2026-10-25 加（R47、design §34.5）：整理失敗的種類、當時的整理工具、其中幾次是草稿；舊版 app 沒有 errorDetail 就全部當 0

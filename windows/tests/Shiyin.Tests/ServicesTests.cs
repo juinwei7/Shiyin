@@ -1349,7 +1349,7 @@ public sealed class ServicesTests : IDisposable
         var counted = JsonNode.Parse(usage.PreviewJson())!["usage"]!.AsObject();
         // 實際花的秒數看機器快慢，只確認有這一欄
         Assert.True(counted.Remove("transcribeWallSeconds"));
-        Assert.Equal("""{"diarizationRuns":1,"engines":{"breeze":9,"builtin":0,"qwen":0,"server":0,"whisperJa":0},"importedSeconds":9,"meetingLanguages":{"en":0,"ja":0,"zh":1},"meetingsImported":1,"meetingsRecorded":0,"questionsAsked":0,"recordedSeconds":0,"review":{"answered":0,"confirmed":0,"skipped":0},"shares":{"imported":0,"linkImported":0,"shared":0,"stopped":0},"summarizer":{"antigravity":0,"api":1,"claudeCode":0,"codex":0,"enterprise":0,"local":0},"transcribedSeconds":9,"updates":{"checkFailed":0,"failed":0,"later":0,"prompted":0,"started":0}}""",
+        Assert.Equal("""{"diarizationRuns":1,"engines":{"breeze":9,"builtin":0,"qwen":0,"server":0,"whisperJa":0},"importedSeconds":9,"meetingLanguages":{"en":0,"ja":0,"zh":1},"meetingsImported":1,"meetingsRecorded":0,"questionsAsked":0,"recordedSeconds":0,"review":{"answered":0,"confirmed":0,"skipped":0},"shares":{"imported":0,"linkImported":0,"shared":0,"stopped":0},"summarizer":{"antigravity":0,"api":1,"claudeCode":0,"codex":0,"enterprise":0,"local":0},"transcribedSeconds":9,"updates":{"checkFailed":0,"failed":0,"failedBusy":0,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":0,"prompted":0,"started":0}}""",
             counted.ToJsonString());
     }
 

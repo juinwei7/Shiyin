@@ -68,6 +68,11 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   update_started INTEGER NOT NULL DEFAULT 0,
   update_failed INTEGER NOT NULL DEFAULT 0,
   update_check_failed INTEGER NOT NULL DEFAULT 0,
+  update_failed_busy INTEGER NOT NULL DEFAULT 0,         -- 2026-12-09（R149.4）：更新失敗的原因，加起來等於 update_failed；已經建好的資料庫跑 migrate-update-failures.sql
+  update_failed_permission INTEGER NOT NULL DEFAULT 0,
+  update_failed_download INTEGER NOT NULL DEFAULT 0,
+  update_failed_signature INTEGER NOT NULL DEFAULT 0,
+  update_failed_other INTEGER NOT NULL DEFAULT 0,
   received_at TEXT NOT NULL,
   PRIMARY KEY (install_id, date)
 );
