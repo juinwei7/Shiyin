@@ -4951,7 +4951,7 @@ Windows 的做法在 design-windows §11.79。
 ### 132.4 介面（R157.1、R157.4）
 
 - 「模型與空間」的「模型」那一段最下面一列「下載來源」（選單）：「Hugging Face（官方）」「hf-mirror.com（鏡像）」。下面一行說明：「hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。」
-- 選了就呼叫 `sourceChanged()`。
+- 選了就呼叫 `sourceChanged()`。設定頁搜尋的「模型與空間」加關鍵字「下載來源」、Hugging Face、hf-mirror。
 - 提示（`suggestsMirror` 成立時）：在「下載來源」那一列上面加一列，同模型列的排法：標題「連不到 Hugging Face」，下面小字「在中國大陸的話，可以改從 hf-mirror.com 下載。」，右邊按鈕「改用 hf-mirror.com」（＝選單選鏡像）。原本寫成一句，網址在「hf-」後面斷行。
 - Mac `ModelStore.connectivityFailed`（Windows `ConnectivityFailed`）：下載失敗時照錯誤種類設；有模型下載成功、換來源時清掉。
 
