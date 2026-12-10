@@ -57,6 +57,21 @@ public static class SidebarLook
     }
 
     /// <summary>
+    /// 清單的選取（R160.6、M§135.4）：選到的灰底（11%）、拿掉左邊強調色的線，設在清單上（清單自己建的列、虛擬化的列都照這個；要在列建出來之前設）。
+    /// 滑過的底照平台。對比主題時照平台
+    /// </summary>
+    public static T Quiet<T>(T list) where T : ListViewBase
+    {
+        if (Ui.HighContrast) return list;
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        list.Resources["ListViewItemBackgroundSelected"] = Selected;
+        list.Resources["ListViewItemBackgroundSelectedPointerOver"] = Selected;
+        list.Resources["ListViewItemBackgroundSelectedPressed"] = Selected;
+        foreach (var key in IndicatorKeys) list.Resources[key] = clear;
+        return list;
+    }
+
+    /// <summary>
     /// 段落標題右邊的小按鈕（同 Mac 的 SidebarHeaderIcon）：細線的圖示（15）、灰色、26×24 的點擊範圍，
     /// 滑過變亮加淡淡的圓角底；右邊留 6 跟列的「⋯」對齊。active：篩選中，圖示是強調色的字。rotate：轉 90 度（Equalizer 轉成橫的三條滑桿）
     /// </summary>

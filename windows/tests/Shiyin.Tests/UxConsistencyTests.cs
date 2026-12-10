@@ -1,0 +1,103 @@
+using Shiyin.Data;
+using Shiyin.Model;
+using Shiyin.Services;
+using Xunit;
+
+namespace Shiyin.Tests;
+
+/// <summary>
+/// 介面一致性第一批（R160、M§135、design-windows §11.82）的純邏輯：重新命名說話者的「儲存」和說明、提問頁的例子、
+/// 用詞修正按之前的處數（跟真的取代同一套規則）
+/// </summary>
+public sealed class UxConsistencyTests : IDisposable
+{
+    readonly TempHome home = new();
+    readonly AppDatabase db;
+
+    public UxConsistencyTests()
+    {
+        db = new AppDatabase(Path.Combine(home.Path, "shiyin.sqlite"));
+        db.SeedTemplates();
+    }
+
+    public void Dispose()
+    {
+        db.Dispose();
+        home.Dispose();
+    }
+
+    [Fact]
+    public void SpeakerRenameSavesOnlyRealChanges()
+    {
+        // R160.2：空白、沒改不能存；名字一樣但「用這段聲音認得他」改了可以（R130.2），勾選沒顯示時不算
+        Assert.False(Renaming.CanSaveSpeaker("王小明", "  ", learnShown: true, learn: true, previousLearn: true));
+        Assert.False(Renaming.CanSaveSpeaker("王小明", " 王小明 ", learnShown: true, learn: true, previousLearn: true));
+        Assert.True(Renaming.CanSaveSpeaker("王小明", "王大明", learnShown: true, learn: true, previousLearn: true));
+        Assert.True(Renaming.CanSaveSpeaker("王小明", "王小明", learnShown: true, learn: false, previousLearn: true));
+        Assert.False(Renaming.CanSaveSpeaker("王小明", "王小明", learnShown: false, learn: false, previousLearn: true));
+        Assert.True(Renaming.CanSaveSpeaker("說話者 1", "陳美玲", learnShown: false, learn: true, previousLearn: null));
+    }
+
+    [Fact]
+    public void SpeakerRenameHintMatchesMac()
+    {
+        // 字同 Mac 的 RenameSpeakerSheet.hint
+        Assert.Equal("名字不能是空的。", Renaming.SpeakerHint(automatic: true, learnShown: true, empty: true));
+        Assert.Equal("整場逐字稿和之後的會議紀錄都會用這個名字。", Renaming.SpeakerHint(automatic: false, learnShown: true, empty: false));
+        Assert.Equal("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。",
+            Renaming.SpeakerHint(automatic: false, learnShown: false, empty: false));
+        Assert.Equal("這個名字是拾音認出聲音後自動帶入的，不對的話直接改，或按「不是他」。整場逐字稿和之後的會議紀錄都會用這個名字。",
+            Renaming.SpeakerHint(automatic: true, learnShown: true, empty: false));
+    }
+
+    [Fact]
+    public void AskSuggestionsFollowTheNotes()
+    {
+        // R160.10：這場會議一定有「重點」，再依有沒有待辦、決議挑，還有空位才放未決問題，最多 3 個（同 Mac 的 AskSuggestions.forMeeting）
+        Assert.Equal(["這場會議的重點是什麼？"], AskSuggestions.ForMeeting(null));
+        Assert.Equal(["這場會議的重點是什麼？"], AskSuggestions.ForMeeting(new MeetingNotes { Title = "週會" }));
+        var all = new MeetingNotes
+        {
+            Title = "週會",
+            ActionItems = [new("小王", "寄信", "")],
+            Decisions = [new("下週上線")],
+            OpenQuestions = [new("預算多少？")],
+        };
+        Assert.Equal(["這場會議的重點是什麼？", "誰負責什麼？期限是哪一天？", "做了哪些決定？為什麼？"], AskSuggestions.ForMeeting(all));
+        Assert.Equal(["這場會議的重點是什麼？", "做了哪些決定？為什麼？", "還有哪些問題沒有結論？"],
+            AskSuggestions.ForMeeting(new MeetingNotes { Title = "週會", Decisions = [new("下週上線")], OpenQuestions = [new("預算多少？")] }));
+        Assert.Equal(["這場會議的重點是什麼？", "還有哪些問題沒有結論？"],
+            AskSuggestions.ForMeeting(new MeetingNotes { Title = "週會", OpenQuestions = [new("預算多少？")] }));
+        // 所有會議固定 3 個
+        Assert.Equal(["最近一週有哪些待辦？", "最近一個月做了哪些決定？", "哪些問題一直沒有結論？"], AskSuggestions.ForAll);
+        // 停用的原因：整理工具不能用優先，再來是正在回答
+        Assert.Null(AskSuggestions.BlockedReason(null, asking: false));
+        Assert.Equal("正在回答上一個問題", AskSuggestions.BlockedReason(null, asking: true));
+        Assert.Equal("不能用", AskSuggestions.BlockedReason("不能用", asking: true));
+    }
+
+    [Fact]
+    public void ReplacePreviewCountsLikeReplace()
+    {
+        // R160.11：按之前算的處數跟真的取代一樣（這場所有段落、區分大小寫；會議紀錄換掉後有沒有變），算的時候不寫入
+        var id = db.InsertMeeting(new Meeting { Title = "週會", MeetingDate = "2026-12-10", SourceFilename = "a.wav" }, null).Id!.Value;
+        string[] lines = ["Redis 要升級", "redis 的版本", "先看 Redis 和 Redis Cluster", "沒有關係的一句"];
+        db.SaveTranscript(id, lines.Select((t, i) => new Segment { MeetingId = id, Seq = i, Start = i * 10, End = i * 10 + 9, Text = t }).ToList(), 40, 0);
+        db.SaveNotes(id, new MeetingNotes { Title = "週會", Summary = [new("Redis 下週升級")] }, "claude", "整理", NotesSource.Generated);
+
+        var found = db.CountOccurrences(id, "Redis");
+        Assert.Equal(new ReplaceResult(2, true), found);
+        Assert.Equal("找到：逐字稿 2 段，會議紀錄也有。", AppController.ReplacePreviewText(found, "Redis"));
+        Assert.Equal(new ReplaceResult(1, false), db.CountOccurrences(id, "redis"));
+        Assert.Equal("找到：逐字稿 1 段。", AppController.ReplacePreviewText(db.CountOccurrences(id, "redis"), "redis"));
+        Assert.Equal(new ReplaceResult(0, true), db.CountOccurrences(id, "下週升級"));
+        Assert.Equal("找到：只有會議紀錄裡有。", AppController.ReplacePreviewText(db.CountOccurrences(id, "下週升級"), "下週升級"));
+        Assert.Equal(new ReplaceResult(0, false), db.CountOccurrences(id, "Kafka"));
+        Assert.Equal("這場會議裡沒有「Kafka」。", AppController.ReplacePreviewText(db.CountOccurrences(id, "Kafka"), "Kafka"));
+        Assert.Equal(new ReplaceResult(0, false), db.CountOccurrences(id, ""));
+        // 算過不會改到東西；真的取代的結果跟算的一樣
+        Assert.Equal(lines, db.Segments(id).Select(s => s.Text));
+        Assert.Equal(found, db.Replace(id, "Redis", "Valkey"));
+        Assert.Equal(new ReplaceResult(0, false), db.CountOccurrences(id, "Redis"));
+    }
+}

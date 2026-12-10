@@ -546,7 +546,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **分割會議**（M§64、D180）：
   - 確認：`Dialogs.Confirm`，標題「從 mm:ss 這句開始分成另一場會議？」、內文同 Mac（最後一句是「30 天內可以從「更多」還原。」）、主要按鈕「分成兩場」。
   - `AppController.SplitMeeting` 走編輯會議的套用（§11.40、M§81.6）：片段是整場（會議長度、錄音長度、最後一句的結尾取大的）、切點是那一句的開始（四捨五入到 0.01 秒），所以一樣能還原。錄音、資料庫、換檔、擋下來的條件、排重新整理、通知都同 §11.40；原本的 `IAudioSplitter`、`MediaFoundationSplitter`、`SplittingMeeting` 拿掉（`AppDatabase.SplitMeeting` 改成交易內也能呼叫，編輯的套用接著用）。
-- **DEBUG 控制通道**（同 Mac 的名稱；會議 id 都寫在參數裡，不看目前選的）：`selectmany <id,id,…>`（等於 Ctrl 點選）、`trashmany`、`restoremany`、`purgemany <id,id,…>`（不經過確認）、`showtrash 0|1`、`confirmemptytrash`（打開確認對話框）、`emptytrash`（不經過確認）、`deletesegment <會議 id> <段落 id>`、`splitmeeting <會議 id> <段落 id>`（不經過確認）、`splitconfirm <會議 id> <段落 id>`（打開確認對話框，等於右鍵「從這裡分成兩場…」）。`state` 加 `multiSelected`、`showTrash`、`trashCount`、`confirmDelete`、`deleteTargets`、`confirmPurge`、`confirmEmptyTrash`、`splitMeetingRequest`、`splittingMeeting`（對話框開著時是要處理的那幾場、那一句；`splittingMeeting` 現在是正在套用編輯的那場，同 Mac）。
+- **DEBUG 控制通道**（同 Mac 的名稱；會議 id 都寫在參數裡，不看目前選的）：`selectmany <id,id,…>`（等於 Ctrl 點選）、`trashmany`、`restoremany`、`purgemany <id,id,…>`（不經過確認）、`showtrash 0|1`、`confirmemptytrash`（打開確認對話框）、`emptytrash`（不經過確認）、`deletesegment <會議 id> <段落 id>`、`splitmeeting <會議 id> <段落 id>`（不經過確認）、`splitconfirm <會議 id> <段落 id>`（打開確認對話框，等於右鍵「從這裡分成兩場…」）。`state` 加 `multiSelected`、`showTrash`、`trashCount`、`confirmPurge`、`confirmEmptyTrash`、`splitMeetingRequest`、`splittingMeeting`（對話框開著時是要處理的那幾場、那一句；`splittingMeeting` 現在是正在套用編輯的那場，同 Mac）。
 - 虛擬機驗證：`uia.ps1` 加 `rclick`（真的滑鼠右鍵點那個元件，打開 `ContextFlyout`，可以接著點選單的選項）、`lclick`（真的左鍵點，`DropDownButton` 用 UIA 的 Invoke 打不開選單時）、`ctrlclick`（按住 Ctrl 點，多選）、`key`（按一個鍵，例如 Delete）；虛擬機裡的輸入不會送到 Mac。要點：送鍵盤之前用 `AttachThreadInput`＋`SetForegroundWindow` 把拾音拉到前面（排程工作開的 PowerShell 會搶到前景，Ctrl 送不到拾音）；打開選單和點選項要在同一個腳本裡（下一個 PowerShell 開起來會搶焦點，選單被關掉）；in-session 的腳本丟出錯誤時只看得到 TIMEOUT。
 
 ### 11.24 心智圖放大縮小（R91，M§65）
@@ -775,7 +775,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 標題列自己排兩欄（不用 `Ui.Bar`：左邊空的那一欄照樣多一段間距，標題會比欄位往右縮 12）。
 - 確認（R106.2）：`Dialogs.Confirm(標題, 說明, 確認的字, destructive)` 改成 SheetDialog：標題、說明、✕，右下「取消」（次要）、確認（刪除類紅底，其他主要按鈕），寬 392、間距 22。打開時焦點在確認的按鈕（`Programmatic`：Enter 直接按它；Tab 到「取消」再 Enter 是取消）。**改了**：原本刪除類的預設按鈕是「取消」（不小心按 Enter 不會刪），R106.2 改成 Enter 是確認、Esc 是取消（同 Mac 的 `.defaultAction`）。
   - 刪除類（紅底）：刪除資料夾、移除這個人、移到垃圾桶（原本不是刪除類，同 Mac 改成紅底）、永久刪除、清空垃圾桶。分成兩場不是刪除類（原本是，同 Mac 改成主要按鈕；「分開後沒辦法合併回來」寫在說明）。麥克風權限的「打開設定」也走這裡（主要按鈕）。
-  - Windows 的確認本來就是各自 `await`（`MainWindow.ConfirmTrash`、`ConfirmPurge`…），不用 Mac 的 `activeConfirmation`（Mac 是 SwiftUI 一個 `.sheet(item:)` 從狀態組出來）；DEBUG 的狀態（`deleteTargets`、`confirmPurge`、`confirmDeleteFolder`…）照舊。
+  - Windows 的確認本來就是各自 `await`（`MainWindow.ConfirmPurge`、`ConfirmDeleteFolder`…；移到垃圾桶 R160.3 起不確認），不用 Mac 的 `activeConfirmation`（Mac 是 SwiftUI 一個 `.sheet(item:)` 從狀態組出來）；DEBUG 的狀態（`confirmPurge`、`confirmDeleteFolder`…）照舊。
   - 錯誤、錄音的提醒（`Dialogs.Alert`）照舊是系統的對話框（同 Mac 的 `.alert`）；設定視窗、更新、結束拾音的對話框照舊（R106 沒列）。
 - 其他彈窗（R106.1、R106.3，同 Mac 的版面）：
   - 匯入（寬 432）：「匯入錄音」（好幾個「匯入 N 個錄音檔」）、檔名（灰字，前面 `E8D6` 的聲音圖示）、標題（一個檔時）、會議日期｜大約幾個人、與會者、範本｜會議語言，「取消」「匯入並開始轉錄」。
@@ -793,7 +793,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 紀錄的條目、待確認的回答（「是誰？」「正確的是…」「你的回答」）和「全部略過」「收合」「送出」、編輯會議紀錄（每個欄位、標題 18 號粗體、「取消」「完成」）：compact。
   - 提問的輸入列（這場會議、所有會議共用 `AskTab.InputBar`）：同一種框（一般大小）、「提問」主要按鈕。
 - 頁面的提示條、空白頁的按鈕照舊（R106.5）。
-- DEBUG：`dialogui <export|rediarize|editinfo|replace|split|trash|purge> <會議 id[,…]> [段落 id 或錯誤寫法]`（同 Mac 的 `exportui`、`preview editinfo|replace|rediarize`；確認的其他幾種照舊用 `folderdeleteui`、`personremove`、`confirmemptytrash`、`splitconfirm`，資料夾條件 `editfolderrule`、匯入 `importinto`、重新命名 `renameui`），state 的 `sheet`（開著的對話框的標題，沒開是空字串）。
+- DEBUG：`dialogui <export|rediarize|editinfo|replace|split|purge> <會議 id[,…]> [段落 id 或錯誤寫法]`（同 Mac 的 `exportui`、`preview editinfo|replace|rediarize`；確認的其他幾種照舊用 `folderdeleteui`、`personremove`、`confirmemptytrash`、`splitconfirm`，資料夾條件 `editfolderrule`、匯入 `importinto`、重新命名 `renameui`），state 的 `sheet`（開著的對話框的標題，沒開是空字串）。
 - 驗證：虛擬機 `uia.sh` 打開每一種、截圖（深色、淺色、高對比），按 Enter／Esc（`uia.sh key`）、✕（`uia.sh click … 關閉`），看 state 的 `sheet` 和對應的狀態；從右鍵選單的項目打開（`uia.sh rclick … <項目>`、`menukeys … 28,0D`）再按 Enter／Esc；開著拾音時換深淺色再打開。
 
 ### 11.40 編輯會議：裁切、刪掉一段、分成兩場、合併兩場（R107，M§81、D178～D183）
@@ -1536,4 +1536,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - R160.1（拾音樣式的彈窗）：Windows 的錯誤、確認本來就是 app 自己的 `ContentDialog`（`Dialogs.cs`），不用改；同時只能開一個 `ContentDialog`（§11 的 WinUI 坑），疊在別的對話框上的錯誤照原本的做法（先收起舊的）。
 - 照 Mac 做的：R160.2 說話者的「重新命名…」用詞和同一個對話框（頁首、「+N」、逐字稿點名字都開同一個，有「不是他」「合併到」「復原」）；R160.3 移到垃圾桶不確認；R160.4 刪除我的聲音、自訂範本要確認；R160.5 編輯會議資訊的儲存；R160.7 停用寫原因（`ToolTipService.ToolTip`）；R160.8 用詞；R160.10 空白頁；R160.11 用詞修正的處數（共用 `AppDatabase.CountOccurrences`，Mac、Windows 同一套規則）；R160.12 首次設定的整理工具；R160.14 `AutomationProperties.Name`。
 - 看 Windows 實際有沒有同樣問題再改的：R160.6（選取、焦點的顏色）、R160.9（搜尋結果的點擊、選取）、R160.13（播放中重畫）。沒有就在提交說明寫查過了。
-- 驗證：`dotnet test`；虛擬機截每個改到的對話框、空白頁（淺色、深色），按鈕用 `uia.sh` 按過；移到垃圾桶的各個入口不確認、有提示。
+- 做法：
+  - 重新命名說話者是 `Dialogs.RenameSpeaker`（`RenameDialog.cs`，取代 `DetailView` 的 `SpeakerRenameFlyout` 和 `TranscriptTab` 的 `RenameFlyout`）；「儲存」能不能按、說明行是 `Renaming.CanSaveSpeaker`、`SpeakerHint`（純函式、有測試）。按了的動作在對話框關掉後才做。設定「說話者」頁的「重新命名…」用側欄同一個重新命名的對話框（`Dialogs.Rename(owner, state, target)`，開在設定視窗）。
+  - 移到垃圾桶：`MainWindow.Trash` 直接 `MoveToTrash`；只選一場而且正在錄音時原因走 `Notice`（底部提示），多選時照舊是錯誤。
+  - 停用寫原因：WinUI 停用的元件收不到滑鼠、自己的工具提示不會出現，按鈕包一層透明底的 `Border`、工具提示掛在外層（`Ui.Reasoned`、`Ui.SetReason`），無障礙的 `HelpText` 也是原因；選單項目寫在右邊（`MenuLook.Reason`，同「移到」裡不能放的資料夾）。
+  - 用詞修正的處數：`AppDatabase.CountOccurrences`（規則同 `Replace`，不寫入），輸入後 0.2 秒算；說明文字 `AppController.ReplacePreviewText`。提問的例子 `AskSuggestions`（`Asking.cs`）。
+  - DEBUG：`renameui speaker <編號>`（目前選的會議）、state 的 `renamingSpeaker`；拿掉 state 的 `confirmDelete`、`deleteTargets` 和 `dialogui trash`（移到垃圾桶不確認了，用 `trashmany`、`sidebarkey delete`）。
+- 驗證：`dotnet test`；虛擬機截每個改到的對話框、空白頁（淺色、深色），按鈕用 `uia.sh` 按過；移到垃圾桶的各個入口不確認、有提示；停用的按鈕滑過看得到原因。

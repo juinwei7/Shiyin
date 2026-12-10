@@ -350,12 +350,12 @@ public sealed class DetailView
                     Content = Ui.Text($"+{ids.Count - VisibleSpeakers}", 13, color: Ui.Secondary, wrap: false), Padding = new Thickness(2, 0, 2, 0),
                     MinHeight = 0, VerticalAlignment = VerticalAlignment.Center,
                 };
-                // 其他人每一位一個子選單，內容同點他的名字（M§59、R84.1；GitHub #50）；改名的輸入框從「+N」彈出
+                // 其他人每一位一個子選單，內容同點他的名字（M§59、R84.1；GitHub #50）；「重新命名…」打開同一個對話框（R160.2）
                 var more = new MenuFlyout();
                 foreach (var idx in ids.Skip(VisibleSpeakers))
                 {
                     var person = new MenuFlyoutSubItem { Text = Detail.Speakers[idx] };
-                    AddNameMenu(person.Items, idx, plus);
+                    AddNameMenu(person.Items, idx);
                     more.Items.Add(person);
                 }
                 plus.Click += (_, _) => more.ShowAt(plus);
@@ -381,7 +381,8 @@ public sealed class DetailView
 
     /// <summary>
     /// 一位與會者：頭像加名字（M§58.2）。聲紋自動帶入的名字（M§21.4，同 Mac 的 AutoSpeakerName）：名字本身可以點（沒有框和箭頭），
-    /// 後面接一個小膠囊「自動」。點名字直接選是別人（最像的幾位認識的人，一次改名、記住聲音、改會議紀錄，R33.4），或說不是他
+    /// 後面接一個小膠囊「自動」。點名字直接選是別人（最像的幾位認識的人，一次改名、記住聲音、改會議紀錄，R33.4），或說不是他。
+    /// 其他的點名字打開重新命名說話者的對話框（R160.2，同逐字稿點名字）
     /// </summary>
     FrameworkElement SpeakerChip(int idx)
     {
@@ -391,12 +392,11 @@ public sealed class DetailView
         var name = Ui.Text(Detail.Speakers[idx], 13, wrap: false);
         if (Detail.SpeakerSources.GetValueOrDefault(idx) != "voiceprint")
         {
-            // 點名字重新命名、右鍵：重新命名…、合併到 ▸（R100，同逐字稿點說話者）
+            // 點名字重新命名、右鍵：重新命名…、合併到 ▸（R100）
             name.VerticalAlignment = VerticalAlignment.Center;
             var chip = Ui.PlainLink(new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(5, avatar, name)), Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }, Ui.Secondary);
-            var rename = SpeakerRenameFlyout(idx);
-            chip.Click += (_, _) => rename.ShowAt(chip);
-            chip.ContextFlyout = SpeakerMenu(idx, chip, rename);
+            chip.Click += (_, _) => RenameSpeaker(idx);
+            chip.ContextFlyout = SpeakerMenu(idx);
             ToolTipService.SetToolTip(chip, L.F("重新命名「%@」，整場的逐字稿和會議紀錄都會跟著改", Detail.Speakers[idx]));
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(chip, Detail.Speakers[idx]);
             return chip;
@@ -404,7 +404,7 @@ public sealed class DetailView
         // 頭像也放進按鈕裡：點頭像、點名字都打開同一個選單（R83.2）
         var button = Ui.PlainLink(new HyperlinkButton { Content = Ui.FollowForeground(Ui.Row(5, avatar, name)), Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center }, Ui.Secondary);
         var menu = new MenuFlyout();
-        AddNameMenu(menu.Items, idx, button);
+        AddNameMenu(menu.Items, idx);
         button.Click += (_, _) => menu.ShowAt(button);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.F("%@（自動）", Detail.Speakers[idx]));
         var badge = new Border
@@ -415,20 +415,26 @@ public sealed class DetailView
         var auto = Ui.Row(4, button, badge);
         ToolTipService.SetToolTip(auto, L.T("拾音認出這個人的聲音，自動帶入名字。不對的話點名字"));
         // 右鍵（R100）：重新命名…、合併到 ▸（點名字照舊是「是別人／不是他」的選單）
-        button.ContextFlyout = SpeakerMenu(idx, button, SpeakerRenameFlyout(idx));
+        button.ContextFlyout = SpeakerMenu(idx);
         return auto;
     }
 
+    /// <summary>重新命名說話者（R160.2）：頁首的名字、「+N」、右鍵都打開同一個對話框（同逐字稿點名字）</summary>
+    void RenameSpeaker(int idx)
+    {
+        if (detail is { } d) _ = Dialogs.RenameSpeaker(window, d, idx);
+    }
+
     /// <summary>
-    /// 點名字的選單：聲紋自動帶入的是「是別人／不是他」（R33.4）；其他的同右鍵（重新命名…、合併到 ▸，改名的輸入框從 anchor 彈出）。
-    /// 「+N」裡每一位的子選單也用這份（同 Mac 的 MeetingHeader.nameMenu）
+    /// 點名字的選單：聲紋自動帶入的是「是別人／不是他」（R33.4）；其他的同右鍵（重新命名…、合併到 ▸）。
+    /// 「+N」裡每一位的子選單也用這份（同 Mac 的 MeetingHeader.nameMenu）。「其他人…」打開重新命名的對話框（R160.2）
     /// </summary>
-    void AddNameMenu(IList<MenuFlyoutItemBase> items, int idx, FrameworkElement anchor)
+    void AddNameMenu(IList<MenuFlyoutItemBase> items, int idx)
     {
         var meetingId = Detail.Meeting.Id!.Value;
         if (Detail.SpeakerSources.GetValueOrDefault(idx) != "voiceprint")
         {
-            AddSpeakerMenu(items, idx, anchor, SpeakerRenameFlyout(idx));
+            AddSpeakerMenu(items, idx);
             return;
         }
         var others = Detail.SpeakerCandidates.GetValueOrDefault(idx) ?? [];
@@ -437,24 +443,25 @@ public sealed class DetailView
             items.Add(Ui.Item(L.T("是別人："), () => { }, enabled: false));
             foreach (var other in others)
                 items.Add(Ui.Item(other, () => host.Controller.RenameSpeaker(meetingId, idx, other)));
+            items.Add(new MenuFlyoutSeparator());
         }
-        items.Add(Ui.Item(L.T("其他人…（到逐字稿改名）"), () => window.State.SetTab(DetailTab.Transcript)));
+        items.Add(Ui.Item(L.T("其他人…"), () => RenameSpeaker(idx)));
         items.Add(new MenuFlyoutSeparator());
         items.Add(Ui.Item(L.F("不是%@（不知道是誰）", Detail.Speakers[idx]), () => host.Controller.RejectVoiceprintMatch(meetingId, idx)));
     }
 
     /// <summary>會議頁上方說話者的右鍵（R100、M§74）：重新命名…、合併到 ▸（其他說話者，同逐字稿的合併 R36）</summary>
-    MenuFlyout SpeakerMenu(int idx, FrameworkElement anchor, Flyout rename)
+    MenuFlyout SpeakerMenu(int idx)
     {
         var menu = new MenuFlyout();
-        AddSpeakerMenu(menu.Items, idx, anchor, rename);
+        AddSpeakerMenu(menu.Items, idx);
         return menu;
     }
 
-    void AddSpeakerMenu(IList<MenuFlyoutItemBase> items, int idx, FrameworkElement anchor, Flyout rename)
+    void AddSpeakerMenu(IList<MenuFlyoutItemBase> items, int idx)
     {
         var meetingId = Detail.Meeting.Id!.Value;
-        items.Add(Ui.Item(L.T("重新命名…"), () => rename.ShowAt(anchor), icon: Symbol.Rename));
+        items.Add(Ui.Item(L.T("重新命名…"), () => RenameSpeaker(idx), icon: Symbol.Rename));
         var others = Detail.Speakers.Keys.Order().Where(k => k != idx).ToList();
         if (others.Count > 0)
         {
@@ -462,42 +469,6 @@ public sealed class DetailView
             foreach (var other in others) merge.Items.Add(Ui.Item(Detail.Speakers[other], () => host.Controller.MergeSpeaker(meetingId, idx, other)));
             items.Add(merge);
         }
-    }
-
-    /// <summary>重新命名一位說話者（R100）：名字選好，Enter 儲存；整場的逐字稿和會議紀錄都會跟著改。
-    /// 輸入框下面「用這段聲音認得他」（R130.1，顯示的條件見 LearnVoiceToggle）</summary>
-    Flyout SpeakerRenameFlyout(int idx)
-    {
-        var meetingId = Detail.Meeting.Id!.Value;
-        var current = Detail.Speakers[idx];
-        var voice = Detail.SpeakerVoice.TryGetValue(idx, out var v) ? v : (SpeakerVoiceState?)null;
-        // 同彈窗的元件（R106.4）：標題粗體、同一種框、圓角按鈕
-        var box = Sheet.TextField(current, L.T("名字"));
-        box.Width = 280;
-        var learn = new LearnVoiceToggle(voice);
-        learn.View.Width = 280;
-        var flyout = new Flyout();
-        void Save()
-        {
-            var text = box.Text.Trim();
-            flyout.Hide();
-            var value = learn.Value;
-            // 名字沒改、只改了「用這段聲音認得他」也要存（R130.2）
-            if (text.Length > 0 && (text != current || (value is bool b && b != voice?.Learn))) host.Controller.RenameSpeaker(meetingId, idx, text, learnVoice: value);
-        }
-        var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, click: Save);
-        box.TextChanged += (_, _) =>
-        {
-            save.IsEnabled = box.Text.Trim().Length > 0;
-            learn.Update(box.Text);
-        };
-        box.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); } };
-        var actions = Ui.Row(8, Sheet.Pill(L.T("取消"), click: flyout.Hide), save);
-        actions.HorizontalAlignment = HorizontalAlignment.Right;
-        learn.Update(current);
-        flyout.Content = Ui.Column(12, Ui.Text(L.T("說話者名字"), 18, bold: true), box, learn.View, actions);
-        flyout.Opened += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectAll(); };
-        return flyout;
     }
 
     /// <summary>
@@ -606,7 +577,8 @@ public sealed class DetailView
     {
         var id = Detail.Meeting.Id!.Value;
         return Banner(Ui.Text(L.T("這場會議在垃圾桶裡，30 天後會永久刪除"), 13),
-            Ui.Row(8, Ui.Button(L.T("還原"), () => host.Controller.Restore(id)), Ui.Button(L.T("永久刪除"), () => _ = window.ConfirmPurge(id))), Ui.Subtle);
+            // 會開確認的加「…」（R160.8）
+            Ui.Row(8, Ui.Button(L.T("還原"), () => host.Controller.Restore(id)), Ui.Button(L.T("永久刪除…"), () => _ = window.ConfirmPurge(id))), Ui.Subtle);
     }
 
     /// <summary>工作進度、失敗原因；背景的輔助工作（校正、猜說話者、重新辨識說話者）也顯示一行</summary>

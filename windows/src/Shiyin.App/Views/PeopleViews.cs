@@ -41,12 +41,37 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         return shown = Page(person, meetings, items);
     }
 
+    /// <summary>
+    /// 沒選人時（同 Mac 的 PeopleEmptyView）：「選一個人」。還沒有人時說明怎麼讓拾音認得人，放「錄一段我的聲音…」（R160.10）：
+    /// 打開設定的「說話者」頁、直接開錄聲音的對話框；聲紋功能關著、錄音中時停用並寫原因（同設定頁）
+    /// </summary>
     FrameworkElement Empty()
     {
-        var content = Ui.Column(10, new FontIcon { Glyph = "\uE716", FontSize = 34, Foreground = Ui.Tertiary },
-            Ui.Text(window.State.People.Count == 0 ? L.T("還沒有認識的人") : L.T("選一個人，看一起開過的會議和負責的待辦"), color: Ui.Secondary));
+        var icon = new FontIcon { Glyph = "\uE716", FontSize = 34, Foreground = Ui.Tertiary };
+        TextBlock Centered(TextBlock text)
+        {
+            text.TextAlignment = TextAlignment.Center;
+            text.HorizontalAlignment = HorizontalAlignment.Center;
+            return text;
+        }
+        StackPanel content;
+        if (window.State.People.Count == 0)
+        {
+            var voiceprints = host.Settings.Voiceprints;
+            var recording = host.Recorder.IsRecording;
+            var record = Ui.Button(L.T("錄一段我的聲音…"), () => App.Current.RecordMyVoice());
+            record.IsEnabled = voiceprints && !recording;
+            var reason = Ui.Reasoned(record, !voiceprints ? L.T("先到「設定 → 說話者」打開「記住說話者的聲音」") : L.T("錄音中不能錄（麥克風在用）"));
+            reason.HorizontalAlignment = HorizontalAlignment.Center;
+            reason.Margin = new Thickness(0, 6, 0, 0);
+            var description = Centered(Ui.Text(L.T("在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音。先錄一段自己的聲音，第一場會議就認得你。"), color: Ui.Secondary));
+            description.MaxWidth = 340;
+            content = Ui.Column(10, icon, Centered(Ui.Text(L.T("還沒有認識的人"), 20, bold: true)), description, reason);
+        }
+        else content = Ui.Column(10, icon, Centered(Ui.Text(L.T("選一個人"), 20, bold: true)), Centered(Ui.Text(L.T("看一起開過的會議和負責的待辦。"), color: Ui.Secondary)));
         content.HorizontalAlignment = HorizontalAlignment.Center;
         content.VerticalAlignment = VerticalAlignment.Center;
+        content.Padding = new Thickness(24);
         return new Grid { Children = { content } };
     }
 
@@ -181,7 +206,8 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             AutomationProperties.SetName(merge, L.T("合併到"));
             row.Children.Add(merge);
         }
-        var remove = Ui.Borderless(new Button { Content = Ui.Row(6, new SymbolIcon(Symbol.Delete), Ui.Text(L.T("移除這個人…"), 13, wrap: false)) }, Ui.Danger);
+        // 圖示同右鍵、「⋯」選單的「移除這個人…」（R160.8）
+        var remove = Ui.Borderless(new Button { Content = Ui.Row(6, new FontIcon { Glyph = Ui.RemovePersonGlyph }, Ui.Text(L.T("移除這個人…"), 13, wrap: false)) }, Ui.Danger);
         AutomationProperties.SetName(remove, L.T("移除這個人…"));
         remove.Click += (_, _) => _ = window.ConfirmRemovePerson(person.Id);
         row.Children.Add(remove);

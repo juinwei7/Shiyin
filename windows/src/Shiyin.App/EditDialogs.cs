@@ -58,7 +58,8 @@ public static partial class Dialogs
             if (window.State.FolderPathText(m.FolderId) is { Length: > 0 } folder) meta.Add(folder);
             var warning = Ui.Text(L.T("兩場的會議語言不同，合併後照這場的語言整理"), 13, color: Ui.Signal);
             warning.Visibility = Visibility.Collapsed;
-            var check = new FontIcon { Glyph = "", FontSize = 14, Foreground = Ui.Celadon, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+            // 選到的打勾、灰底，不用強調色（R160.6，同側欄的選取）
+            var check = new FontIcon { Glyph = "", FontSize = 14, Foreground = Ui.Primary, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
             var title = Ui.Text(m.DisplayTitle, 15, wrap: false);
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             var body = Ui.Column(3, title, Ui.Text(string.Join("・", meta), 13, color: Ui.Secondary, wrap: false), warning);  // l10n-skip
@@ -70,7 +71,7 @@ public static partial class Dialogs
             Grid.SetColumn(check, 1);
             grid.Children.Add(body);
             grid.Children.Add(check);
-            var item = new ListViewItem { Tag = row, Content = grid, Padding = new Thickness(12, 8, 12, 8) };
+            var item = SidebarLook.Row(new ListViewItem { Tag = row, Content = Ui.FollowForeground(grid), Padding = new Thickness(12, 8, 12, 8) });
             item.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             AutomationProperties.SetName(item, m.DisplayTitle);
             return item;

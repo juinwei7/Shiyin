@@ -259,8 +259,8 @@ public static class Sheet
         return button;
     }
 
-    /// <summary>按鈕列：left（「分享…」「不是定期會議」「移除條件」）靠左，其他靠右，間距 10</summary>
-    public static Grid Buttons(FrameworkElement? left, params Button[] right)
+    /// <summary>按鈕列：left（「分享…」「不是定期會議」「移除條件」）靠左，其他靠右，間距 10。右邊可以是停用時寫原因的外層（Ui.Reasoned）</summary>
+    public static Grid Buttons(FrameworkElement? left, params FrameworkElement[] right)
     {
         var row = Ui.Row(10, right);
         row.HorizontalAlignment = HorizontalAlignment.Right;

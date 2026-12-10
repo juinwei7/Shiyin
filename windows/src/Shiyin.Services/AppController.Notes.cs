@@ -288,6 +288,15 @@ public sealed partial class AppController
         return true;
     }
 
+    /// <summary>用詞修正按之前的說明（R160.11，字同 Mac 的 ReplaceSheet.previewText）：found 是 AppDatabase.CountOccurrences 的結果</summary>
+    public static string ReplacePreviewText(ReplaceResult found, string find) => found switch
+    {
+        { SegmentsChanged: 0, NotesChanged: false } => L.F("這場會議裡沒有「%@」。", find),
+        { SegmentsChanged: > 0, NotesChanged: true } => L.F("找到：逐字稿 %lld 段，會議紀錄也有。", found.SegmentsChanged),
+        { SegmentsChanged: > 0 } => L.F("找到：逐字稿 %lld 段。", found.SegmentsChanged),
+        _ => L.T("找到：只有會議紀錄裡有。"),
+    };
+
     public ReplaceResult? Replace(long id, string find, string replacement, bool addToGlossary)
     {
         if (find.Length == 0 || find == replacement) return null;

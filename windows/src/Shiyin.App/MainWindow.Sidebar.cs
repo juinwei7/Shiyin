@@ -540,7 +540,7 @@ public sealed partial class MainWindow
         RestoreFocus();
     }
 
-    /// <summary>焦點在展開的會議時：Enter／F2 選到的那場重新命名、還沒選到的打開；Delete 選到的那場移到垃圾桶（先確認，R101、R100）</summary>
+    /// <summary>焦點在展開的會議時：Enter／F2 選到的那場重新命名、還沒選到的打開；Delete 選到的那場移到垃圾桶（不確認，R101、R100、R160.3）</summary>
     bool PeekKey(long id, VirtualKey key)
     {
         if (Down(VirtualKey.Control) || Down(VirtualKey.Menu)) return false;
@@ -553,7 +553,7 @@ public sealed partial class MainWindow
         }
         if (key == VirtualKey.Delete && selected)
         {
-            _ = ConfirmTrash([id]);
+            Trash([id]);
             return true;
         }
         return false;
@@ -738,14 +738,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>
-    /// 「移到… ›」（R153.4、M§128.3，同 Mac 的 FolderTree.moveTargets）：「第一層」、分隔線、資料夾照路徑順序縮排列出；
+    /// 「移到 ›」（R153.4、M§128.3，同 Mac 的 FolderTree.moveTargets）：「第一層」、分隔線、資料夾照路徑順序縮排列出；
     /// 自己、自己的子孫、共用資料夾、第三層（本來就不能有子資料夾）不列；現在的位置打勾停用；
     /// 放完超過三層、那一層有同名的停用，原因寫在右邊（停用的項目沒有工具提示）、無障礙的說明
     /// </summary>
     MenuFlyoutSubItem MoveFolderMenu(long folder)
     {
         var tree = State.FolderTree;
-        var sub = new MenuFlyoutSubItem { Text = L.T("移到…"), Icon = new FontIcon { Glyph = "\uE8DE" } };
+        // 打開子選單，不加「…」（R160.8）
+        var sub = new MenuFlyoutSubItem { Text = L.T("移到"), Icon = new FontIcon { Glyph = "\uE8DE" } };
         var current = tree.Parent(folder);
         sub.Items.Add(MoveFolderTarget(folder, null, L.T("第一層"), 0, current is null));
         var skip = tree.WithDescendants(folder);

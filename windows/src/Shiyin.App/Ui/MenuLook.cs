@@ -101,6 +101,18 @@ public static class MenuLook
         return item;
     }
 
+    /// <summary>
+    /// 停用的項目寫原因（R160.7）：停用的項目沒有工具提示，原因寫在右邊（快捷鍵的位置，同「移到」裡不能放的資料夾）、也放無障礙的說明。
+    /// reason 是 null、項目沒停用時不動
+    /// </summary>
+    public static T Reason<T>(T item, string? reason) where T : MenuFlyoutItem
+    {
+        if (item.IsEnabled || string.IsNullOrEmpty(reason)) return item;
+        item.KeyboardAcceleratorTextOverride = reason;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(item, reason);
+        return item;
+    }
+
     public const string Rename = "F2";
     public const string Delete = "Delete";
 }

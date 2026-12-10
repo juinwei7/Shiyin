@@ -40,10 +40,14 @@ public sealed class ReviewTab
         var column = new StackPanel { Spacing = 22, Margin = new Thickness(0, 6, 0, 6) };
         // 同彈窗的按鈕、小一號（R106.4）
         var submit = Sheet.Pill("", Sheet.Kind.Primary, compact: true, click: () => { draft.Submit(); window.Refresh(); });
+        var submitHost = Ui.Reasoned(submit, null);
         void UpdateSubmit()
         {
             submit.Content = draft.SubmitTitle();
-            submit.IsEnabled = draft.HasSomethingToSubmit && window.State.DetailStatus?.IsActive != true;
+            var busy = window.State.DetailStatus?.IsActive == true;
+            submit.IsEnabled = draft.HasSomethingToSubmit && !busy;
+            // 停用時寫原因（R160.7）
+            Ui.SetReason(submitHost, ReviewRows.SubmitBlockedReason(busy, draft.HasSomethingToSubmit));
         }
         var shown = ShownIndexes;
         var intro = Ui.Text(shown.Any(i => Items[i].YesNo) || speakerItems.Count > 0
@@ -59,7 +63,7 @@ public sealed class ReviewTab
         foreach (var i in shown)
             column.Children.Add(ReviewRows.Question(i, value.ReviewNumber(i), Items[i], Language, draft, host.Player.IsLoaded ? s => host.Player.Seek(s) : null, window.Refresh, UpdateSubmit));
         UpdateSubmit();
-        column.Children.Add(Ui.Bar(null, Ui.Text(Footnote(speakerItems.Count > 0), 13, color: Ui.Secondary), submit, 12));
+        column.Children.Add(Ui.Bar(null, Ui.Text(Footnote(speakerItems.Count > 0), 13, color: Ui.Secondary), submitHost, 12));
         return column;
     }
 
@@ -185,6 +189,10 @@ public static class ReviewRows
         return button;
     }
 
+    /// <summary>「送出」不能按的原因（R160.7，同 Mac）：正在處理這場會議、還沒回答任何一題；能按時 null</summary>
+    public static string? SubmitBlockedReason(bool busy, bool hasSomething) =>
+        busy ? L.T("正在處理這場會議，完成後才能送出") : hasSomething ? null : L.T("先回答至少一題");
+
     /// <summary>就地回答（R41.2）：展開在那一條紀錄下面，列出對應的題目；「收合」「送出」，送出走同一份草稿</summary>
     public static FrameworkElement Card(MeetingDetail detail, IReadOnlyList<int> indexes, ReviewDraft draft, AppHost host, MainWindow window)
     {
@@ -193,10 +201,14 @@ public static class ReviewRows
         var column = Ui.Column(12);
         // 只送這一條對到的題目（R41.2），題數也只算這幾題
         var submit = Sheet.Pill("", Sheet.Kind.Primary, compact: true, click: () => { draft.Submit(shown); window.Refresh(); });
+        var submitHost = Ui.Reasoned(submit, null);
         void UpdateSubmit()
         {
             submit.Content = draft.SubmitTitle(shown);
-            submit.IsEnabled = draft.CanSubmit(shown) && window.State.DetailStatus?.IsActive != true;
+            var busy = window.State.DetailStatus?.IsActive == true;
+            submit.IsEnabled = draft.CanSubmit(shown) && !busy;
+            // 停用時寫原因（R160.7）
+            Ui.SetReason(submitHost, SubmitBlockedReason(busy, draft.CanSubmit(shown)));
         }
         foreach (var index in shown.Order())
             column.Children.Add(Question(index, detail.ReviewNumber(index), items[index], detail.Meeting.MeetingLanguage, draft, host.Player.IsLoaded ? s => host.Player.Seek(s) : null, window.Refresh, UpdateSubmit));
@@ -206,7 +218,7 @@ public static class ReviewRows
             ? L.T("只送這一條的題目；打字的回答、「不是」加答案交給整理工具修正，回答「是」和略過的直接移除。")
             : L.T("只送這一條的題目；有回答的交給整理工具依答案修正，略過的直接移除。");
         var footer = Ui.Bar(null, Ui.Text(note, 12, color: Ui.Secondary),
-            Ui.Row(8, Sheet.Pill(L.T("收合"), compact: true, click: () => { draft.Expanded = null; window.Refresh(); }), submit), 12);
+            Ui.Row(8, Sheet.Pill(L.T("收合"), compact: true, click: () => { draft.Expanded = null; window.Refresh(); }), submitHost), 12);
         column.Children.Add(footer);
         // 對比主題時沒有底色、一圈細框（Ui.Tinted）
         return Ui.Tinted(new Border { Child = column, Padding = new Thickness(14), CornerRadius = new CornerRadius(8), Margin = new Thickness(14, 0, 0, 0) },

@@ -148,6 +148,8 @@ public sealed class MeetingEditView : IDisposable
         listHeader.Padding = new Thickness(0, 0, 0, 6);
         Add(listHeader, 4);
         list.ItemTemplate = RowTemplate.Value;
+        // 選到的句子是灰底，不用強調色的線（R160.6，同 Mac 的 Color.primary.opacity(0.11)）
+        SidebarLook.Quiet(list);
         AutomationProperties.SetName(list, L.T("逐字稿"));
         list.ContainerContentChanging += (_, e) => Ui.Guard(() =>
         {

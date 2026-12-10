@@ -242,7 +242,9 @@ public static partial class Dialogs
         var formatBox = Sheet.Combo(new ComboBox());
         var times = new CheckBox { Content = L.T("包含時間點"), IsChecked = true };
         var speakers = new CheckBox { Content = L.T("包含說話者"), IsChecked = true };
-        var checks = Ui.Row(18, times, speakers);
+        // 字幕格式停用「包含時間點」時寫原因（R160.7）
+        var timesHost = Ui.Reasoned(times, L.T("字幕格式一定有時間點"));
+        var checks = Ui.Row(18, timesHost, speakers);
         var hint = Ui.Text("", 13, color: Ui.Secondary);
         void Sync()
         {
@@ -255,6 +257,7 @@ public static partial class Dialogs
             formatBox.IsEnabled = formats.Length > 1;
             checks.Visibility = item == ExportItem.Transcript ? Visibility.Visible : Visibility.Collapsed;
             times.IsEnabled = format is not ("srt" or "vtt");
+            Ui.SetReason(timesHost, L.T("字幕格式一定有時間點"));
             // 公司打開匯出浮水印時（R142.4），PDF、Word 的說明換成這一句
             var marked = (item == ExportItem.Notes && hasNotes || item == ExportItem.Transcript) && format is "pdf" or "docx"
                 && CompanyPolicy.Watermark(window.Host.Enterprise.Account, DateTime.Now) is not null;
@@ -274,6 +277,7 @@ public static partial class Dialogs
         {
             if (formatBox.SelectedIndex >= 0) format = item.Formats()[formatBox.SelectedIndex];
             times.IsEnabled = format is not ("srt" or "vtt");
+            Ui.SetReason(timesHost, L.T("字幕格式一定有時間點"));
         };
         Sync();
         var heading = L.F("匯出「%@」", bundle.Meeting.DisplayTitle);
@@ -448,7 +452,10 @@ public static partial class Dialogs
 
     // MARK: 會議資訊
 
-    /// <summary>會議頁標題旁的「編輯」（同 Mac 的 EditInfoForm，R106.3）：標題（打開時全選）、會議日期、與會者</summary>
+    /// <summary>
+    /// 會議頁標題旁的「編輯」（同 Mac 的 EditInfoForm，R106.3）：標題（打開時全選）、會議日期、與會者。
+    /// 都沒改時「儲存」停用（滑過寫「還沒有修改」，R160.5）；標題清空可以存（交給整理時取名），說明行換成這件事
+    /// </summary>
     public static async Task EditInfo(MainWindow window, Meeting meeting)
     {
         if (window.XamlRoot is null) return;
@@ -463,7 +470,21 @@ public static partial class Dialogs
         var sheet = new SheetDialog(window, heading);
         var saved = false;
         var primary = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, click: () => { saved = true; sheet.Close(); });
-        sheet.Form.Children.Add(Sheet.Header(heading, sheet.Cancel, Sheet.Subtitle(L.T("標題、日期、與會者。"))));
+        var saveHost = Ui.Reasoned(primary, L.T("還沒有修改"));
+        var subtitle = Sheet.Subtitle("");
+        string DateValue() => date.Date is { } picked ? DateText.String(DateOnly.FromDateTime(picked.Date)) : meeting.MeetingDate;
+        void Update()
+        {
+            var edited = title.Text.Trim();
+            primary.IsEnabled = edited != meeting.DisplayTitle || DateValue() != meeting.MeetingDate || participants.Text != prefilled;
+            subtitle.Text = edited.Length == 0 ? L.T("標題空白時，整理會議紀錄時會自動取名。") : L.T("標題、日期、與會者。");
+            Ui.SetReason(saveHost, L.T("還沒有修改"));
+        }
+        title.TextChanged += (_, _) => Update();
+        participants.TextChanged += (_, _) => Update();
+        date.DateChanged += (_, _) => Update();
+        Update();
+        sheet.Form.Children.Add(Sheet.Header(heading, sheet.Cancel, subtitle));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("標題"), title));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("會議日期"), date));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("與會者"), participants));
@@ -474,7 +495,7 @@ public static partial class Dialogs
             ToolTipService.SetToolTip(link, meeting.SourceUrl);
             sheet.Form.Children.Add(Ui.Row(4, Ui.Text(L.T("來源："), 13, color: Ui.Secondary), link));
         }
-        sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), primary));
+        sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), saveHost));
         sheet.Submit = () => { saved = true; sheet.Close(); };
         sheet.Primary = primary;
         sheet.Focus = title;
@@ -482,7 +503,7 @@ public static partial class Dialogs
         if (!saved) return;
         // 標題欄預先填的是顯示用的標題（還沒命名時是檔名）；沒動過就照原樣存，不然會被當成自訂標題鎖住，整理時不會再取名
         var edited = title.Text.Trim();
-        var dateText = date.Date is { } picked ? DateText.String(DateOnly.FromDateTime(picked.Date)) : meeting.MeetingDate;
+        var dateText = DateValue();
         AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == meeting.DisplayTitle ? meeting.Title : edited, dateText,
             participants.Text == prefilled ? meeting.Participants : participants.Text);
     }
@@ -543,7 +564,10 @@ public static partial class Dialogs
 
     // MARK: 用詞修正（R4.5）
 
-    /// <summary>同 Mac 的 ReplaceSheet：錯誤寫法、正確寫法兩欄；「全部取代」（Enter）留在對話框裡顯示結果，之後「取消」換成「完成」</summary>
+    /// <summary>
+    /// 同 Mac 的 ReplaceSheet：錯誤寫法、正確寫法兩欄；「全部取代」（Enter）留在對話框裡顯示結果，之後「取消」換成「完成」。
+    /// 輸入錯誤寫法時（0.2 秒後）就算會改到幾處（R160.11，同 Replace 的規則：AppDatabase.CountOccurrences），找不到時「全部取代」停用並寫原因
+    /// </summary>
     public static async Task Replace(MainWindow window, long meetingId, string initial)
     {
         if (window.XamlRoot is null) return;
@@ -551,13 +575,39 @@ public static partial class Dialogs
         var find = Sheet.TextField(initial, L.T("錯誤寫法"));
         var replacement = Sheet.TextField("", L.T("正確寫法"));
         var glossary = new CheckBox { Content = L.T("把正確寫法加進詞彙表，之後轉錄比較容易一次轉對"), IsChecked = true };
+        var preview = Ui.Text("", 13, color: Ui.Secondary);
+        preview.Visibility = Visibility.Collapsed;
         var result = Ui.Text("", 13, color: Ui.Celadon);
         result.Visibility = Visibility.Collapsed;
         var heading = L.T("用詞修正");
         var sheet = new SheetDialog(window, heading, Sheet.WideWidth, 16);
         var close = Sheet.Pill(L.T("取消"), click: sheet.Cancel);
         var primary = Sheet.Pill(L.T("全部取代"), Sheet.Kind.Primary);
-        void Update() => primary.IsEnabled = find.Text.Length > 0 && find.Text != replacement.Text;
+        var primaryHost = Ui.Reasoned(primary, null);
+        // 算好的是哪個錯誤寫法（還沒算好時不擋「全部取代」，同 Mac：算好之前照原本的規則）
+        string? counted = null;
+        ReplaceResult? found = null;
+        void Update()
+        {
+            var text = find.Text;
+            var missing = counted == text && found is { SegmentsChanged: 0, NotesChanged: false };
+            primary.IsEnabled = text.Length > 0 && text != replacement.Text && !missing;
+            Ui.SetReason(primaryHost, text.Length == 0 ? L.T("先填錯誤寫法") : text == replacement.Text ? L.T("錯誤寫法和正確寫法一樣")
+                : missing ? L.F("這場會議裡沒有「%@」", text) : null);
+            // 按之前就知道會改幾處；按了之後換成結果
+            preview.Text = counted != text || found is not { } p || result.Visibility == Visibility.Visible ? "" : AppController.ReplacePreviewText(p, text);
+            preview.Visibility = preview.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        var countTimer = window.DispatcherQueue.CreateTimer();
+        countTimer.Interval = TimeSpan.FromMilliseconds(200);
+        countTimer.IsRepeating = false;
+        void Count()
+        {
+            counted = find.Text;
+            found = counted.Length == 0 ? null : host.Db.CountOccurrences(meetingId, counted);
+            Update();
+        }
+        countTimer.Tick += (_, _) => Ui.Guard(Count);
         void Run()
         {
             if (!primary.IsEnabled) return;
@@ -565,22 +615,37 @@ public static partial class Dialogs
             if (r is null) return;
             close.Content = L.T("完成");
             result.Visibility = Visibility.Visible;
-            if (r.SegmentsChanged == 0 && !r.NotesChanged) { result.Text = L.F("沒有找到「%@」。", find.Text); return; }
-            var parts = new List<string>();
-            if (r.SegmentsChanged > 0) parts.Add(L.F("逐字稿改了 %lld 段", r.SegmentsChanged));
-            if (r.NotesChanged) parts.Add(L.T("會議紀錄也一起改了（按「編輯」旁的「復原上一版」可以還原）"));
-            result.Text = string.Join(L.T("，"), parts) + L.T("。");
+            preview.Visibility = Visibility.Collapsed;
+            if (r.SegmentsChanged == 0 && !r.NotesChanged) result.Text = L.F("沒有找到「%@」。", find.Text);
+            else
+            {
+                var parts = new List<string>();
+                if (r.SegmentsChanged > 0) parts.Add(L.F("逐字稿改了 %lld 段", r.SegmentsChanged));
+                if (r.NotesChanged) parts.Add(L.T("會議紀錄也一起改了（按「編輯」旁的「復原上一版」可以還原）"));
+                result.Text = string.Join(L.T("，"), parts) + L.T("。");
+            }
+            // 換完重算：這個錯誤寫法已經沒有了，「全部取代」停用、寫原因（不會再按一次得到「沒有找到」）
+            Count();
         }
         primary.Click += (_, _) => Run();
-        find.TextChanged += (_, _) => Update();
+        find.TextChanged += (_, _) =>
+        {
+            // 換了錯誤寫法：上一次的結果不算了，重新算這一個
+            result.Visibility = Visibility.Collapsed;
+            Update();
+            countTimer.Stop();
+            countTimer.Start();
+        };
         replacement.TextChanged += (_, _) => Update();
-        Update();
+        sheet.Dialog.Closed += (_, _) => countTimer.Stop();
+        Count();
         sheet.Form.Children.Add(Sheet.Header(heading, sheet.Cancel,
             Sheet.Subtitle(L.T("把逐字稿裡的錯字換成正確寫法，會議紀錄裡同樣的字也會一起改。區分大小寫。"))));
         sheet.Form.Children.Add(Sheet.Pair(Sheet.Labeled(L.T("錯誤寫法"), find), Sheet.Labeled(L.T("正確寫法"), replacement)));
         sheet.Form.Children.Add(glossary);
+        sheet.Form.Children.Add(preview);
         sheet.Form.Children.Add(result);
-        sheet.Form.Children.Add(Sheet.Buttons(null, close, primary));
+        sheet.Form.Children.Add(Sheet.Buttons(null, close, primaryHost));
         sheet.Submit = Run;
         sheet.Primary = primary;
         sheet.Focus = find;

@@ -34,12 +34,18 @@ public sealed partial class AppController
 
     public void MoveToTrash(long id) => MoveToTrash([id]);
 
-    /// <summary>移到垃圾桶（R9.3）；多選時一起移（R88.2），正在錄音的那場跳過、說明原因</summary>
+    /// <summary>
+    /// 移到垃圾桶（R9.3）；多選時一起移（R88.2），正在錄音的那場跳過、說明原因。所有入口都不確認，做完提示可以還原（R160.3、D252）
+    /// </summary>
     public void MoveToTrash(IReadOnlyList<long> ids)
     {
         long? recording = Recorder.IsRecording ? Recorder.MeetingId : null;
         if (recording is long r && ids.Contains(r))
-            Error?.Invoke(ids.Count == 1 ? L.T("這場會議還在錄音，請先停止錄音再移到垃圾桶") : L.T("還在錄音的那場會議沒有移到垃圾桶，請先停止錄音"));
+        {
+            // 只有這一場：是「不能做的原因」，底部的提示就好（R160.3，同 Mac 的 noticeMessage）；多選時其他場照樣移，這句要留著讓人注意到
+            if (ids.Count == 1) Notice?.Invoke(L.T("這場會議還在錄音，請先停止錄音再移到垃圾桶"));
+            else Error?.Invoke(L.T("還在錄音的那場會議沒有移到垃圾桶，請先停止錄音"));
+        }
         // 已經在垃圾桶裡就不再處理，不然 30 天的期限會重新計算
         var targets = ids.Where(id => id != recording && Db.Meeting(id) is { DeletedAt: null }).ToList();
         if (targets.Count == 0) return;

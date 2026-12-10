@@ -26,6 +26,8 @@ public sealed class PlayerBar
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     MeetingDetail? detail;
     double topicsDuration = -1;
+    /// <summary>播放鍵現在畫的是暫停（true）還是播放；null 是還沒畫。值變了才換圖示（R160.13：每 0.2 秒換一個新的圖示會讓播放列一直重新排版）</summary>
+    bool? shownPlaying;
 
     public event Action<double>? Tick;
 
@@ -99,11 +101,19 @@ public sealed class PlayerBar
         if (detail is null) return;
         var player = host.Player;
         var duration = Math.Max(player.Duration, detail.Meeting.DurationSeconds ?? 0);
-        play.Content = new SymbolIcon(player.IsPlaying ? Symbol.Pause : Symbol.Play);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(play, player.IsPlaying ? L.T("暫停") : L.T("播放"));
-        ToolTipService.SetToolTip(play, player.IsPlaying ? L.T("暫停（空白鍵）") : L.T("播放（空白鍵）"));
-        current.Text = TimeFormat.String(player.CurrentTime);
-        total.Text = TimeFormat.String(duration);
+        // 值沒變就不設（R160.13，同 Mac 的 Player：isPlaying 變了才設）
+        var playing = player.IsPlaying;
+        if (shownPlaying != playing)
+        {
+            shownPlaying = playing;
+            play.Content = new SymbolIcon(playing ? Symbol.Pause : Symbol.Play);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(play, playing ? L.T("暫停") : L.T("播放"));
+            ToolTipService.SetToolTip(play, playing ? L.T("暫停（空白鍵）") : L.T("播放（空白鍵）"));
+        }
+        var now = TimeFormat.String(player.CurrentTime);
+        if (current.Text != now) current.Text = now;
+        var length = TimeFormat.String(duration);
+        if (total.Text != length) total.Text = length;
         timeline.Update(player.CurrentTime, duration);
         if (duration != topicsDuration)
         {
@@ -156,13 +166,15 @@ public sealed class Timeline
     public void Update(double time, double total)
     {
         if (Math.Abs(total - duration) > 0.5) { duration = total; Draw(); }
-        cursor.Fill = Ui.Celadon;
-        Canvas.SetLeft(cursor, duration > 0 ? time / duration * Root.ActualWidth - 1 : 0);
+        // 位置變了才搬（R160.13）；顏色在 Draw 設（換深淺色時播放列會重畫）
+        var left = duration > 0 ? time / duration * Root.ActualWidth - 1 : 0;
+        if (Canvas.GetLeft(cursor) != left) Canvas.SetLeft(cursor, left);
     }
 
     void Draw()
     {
         canvas.Children.Clear();
+        cursor.Fill = Ui.Celadon;
         var (width, height) = (Root.ActualWidth, Root.ActualHeight);
         canvas.Children.Add(new Rectangle { Width = Math.Max(width, 0), Height = 1, Fill = Ui.Track, Margin = new Thickness(0, height / 2, 0, 0) });
         if (duration <= 0 || width <= 0) return;

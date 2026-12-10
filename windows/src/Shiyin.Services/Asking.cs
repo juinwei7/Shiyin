@@ -29,6 +29,27 @@ public abstract record AskPhase
     public sealed record Answering(IReadOnlyList<string> Words, int Count) : AskPhase;
 }
 
+/// <summary>提問頁空白時可以點的例子（R160.10、M§135.4，同 Mac 的 AskSuggestions）：點了直接問</summary>
+public static class AskSuggestions
+{
+    /// <summary>這場會議：一定有「重點」，再依紀錄裡有的段落挑（待辦、決議，還有空位時未決問題），最多 3 個</summary>
+    public static List<string> ForMeeting(MeetingNotes? notes)
+    {
+        var list = new List<string> { L.T("這場會議的重點是什麼？") };
+        if (notes?.ActionItems.Count > 0) list.Add(L.T("誰負責什麼？期限是哪一天？"));
+        if (notes?.Decisions.Count > 0) list.Add(L.T("做了哪些決定？為什麼？"));
+        if (list.Count < 3 && notes?.OpenQuestions.Count > 0) list.Add(L.T("還有哪些問題沒有結論？"));
+        return [.. list.Take(3)];
+    }
+
+    /// <summary>所有會議：固定 3 個</summary>
+    public static List<string> ForAll => [L.T("最近一週有哪些待辦？"), L.T("最近一個月做了哪些決定？"), L.T("哪些問題一直沒有結論？")];
+
+    /// <summary>例子、「提問」不能按的原因（同 Mac：整理工具不能用、正在回答上一題）；能問時 null</summary>
+    public static string? BlockedReason(string? unavailable, bool asking) =>
+        unavailable ?? (asking ? L.T("正在回答上一個問題") : null);
+}
+
 /// <summary>
 /// 對會議提問（M§21.8、R19.6、D32，同 Mac 的 Asking）：不排進工作佇列，使用者在等；同時只問一題（畫面管），取消用 CancellationToken
 /// </summary>

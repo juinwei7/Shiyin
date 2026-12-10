@@ -602,7 +602,10 @@ public static class OtherWindows
             list.Children.Clear();
             var records = host.Db.Questions(null);
             if (records.Count == 0 && asking is null)
-                list.Children.Add(Ui.Text(L.T("例如：「上個月跟客戶談過哪些價格？」「寄信的機制最後怎麼決定的？」拾音會先找出相關的會議片段，再請整理工具回答，回答附上是哪一場會議、哪個時間點。"), color: Ui.Secondary));
+                list.Children.Add(Ui.Column(10,
+                    Ui.Text(L.T("拾音會先找出相關的會議片段，再請整理工具回答，回答附上是哪一場會議、哪個時間點。"), color: Ui.Secondary),
+                    // 例子做成可以點的問題（R160.10）
+                    AskTab.Suggestions(AskSuggestions.ForAll, AskSuggestions.BlockedReason(host.Ask.UnavailableReason, host.Ask.LiveBusy), q => Submit(q))));
             foreach (var record in records)
                 list.Children.Add(AskTab.QuestionCard(record, id => main.State.Meetings.FirstOrDefault(m => m.Id == id)?.Meeting.DisplayTitle, _ => { },
                     (id, time) =>
@@ -631,15 +634,16 @@ public static class OtherWindows
             }
             scroll.ChangeView(null, double.MaxValue, null, true);
         }
-        async void Submit()
+        // suggested：點了的例子（R160.10）；null 是輸入框裡的字
+        async void Submit(string? suggested = null)
         {
             // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
             try
             {
-                var question = input.Text.Trim();
+                var question = (suggested ?? input.Text).Trim();
                 // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
                 if (question.Length == 0 || asking is not null || host.Ask.LiveBusy || host.Ask.UnavailableReason is not null) return;
-                input.Text = "";
+                if (suggested is null) input.Text = "";
                 var source = asking = new CancellationTokenSource();
                 phase = new AskPhase.Keywords();
                 Render();
@@ -664,7 +668,7 @@ public static class OtherWindows
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);
         head.Padding = new Thickness(24, 14, 24, 14);
-        var bar = AskTab.InputBar(input, Submit, () => { host.Db.DeleteQuestions(null); Render(); }, host);
+        var bar = AskTab.InputBar(input, () => Submit(), () => { host.Db.DeleteQuestions(null); Render(); }, host);
         var grid = new Grid();
         foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             grid.RowDefinitions.Add(new RowDefinition { Height = h });
@@ -680,11 +684,13 @@ public static class OtherWindows
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
             barReason = host.Ask.UnavailableReason;
-            var fresh = AskTab.InputBar(input, Submit, () => { host.Db.DeleteQuestions(null); Render(); }, host);
+            var fresh = AskTab.InputBar(input, () => Submit(), () => { host.Db.DeleteQuestions(null); Render(); }, host);
             grid.Children.Remove(bar);
             bar = fresh;
             Grid.SetRow(bar, 2);
             grid.Children.Add(bar);
+            // 空白時的例子也跟著換能不能按（R160.10）
+            Render();
         });
         window.Content = Ui.WindowBackground(grid);
         Render();

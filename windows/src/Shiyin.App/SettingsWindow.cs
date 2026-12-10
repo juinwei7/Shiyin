@@ -653,7 +653,7 @@ public sealed class SettingsWindow : Window
             if (!record.Builtin)
             {
                 menu.Items.Add(new MenuFlyoutSeparator());
-                menu.Items.Add(Ui.DangerItem(L.T("刪除"), () => DeleteTemplate(record)));
+                menu.Items.Add(Ui.DangerItem(L.T("刪除…"), () => _ = DeleteTemplate(record)));
             }
             item.ContextFlyout = menu;
             list.Items.Add(item);
@@ -667,15 +667,32 @@ public sealed class SettingsWindow : Window
         return Ui.Split(left, right, 16);
     }
 
-    /// <summary>刪掉一個自訂範本：是預設範本的話預設改回一般會議，不然新會議會指到不存在的範本</summary>
-    void DeleteTemplate(TemplateRecord template)
+    /// <summary>
+    /// 刪掉一個自訂範本：會丟資料，先確認（R160.4，紅底的確認鍵，同 Mac）。是預設範本的話預設改回一般會議，不然新會議會指到不存在的範本
+    /// </summary>
+    async Task DeleteTemplate(TemplateRecord template)
     {
-        if (template.Builtin) return;
+        if (template.Builtin || confirmingTemplate) return;
+        confirmingTemplate = true;
+        try
+        {
+            if (!await Dialogs.Confirm(this, L.F("刪除範本「%@」？", template.DisplayName()), L.T("已經整理好的會議紀錄不會變。刪掉的範本不能復原。"),
+                    L.T("刪除"), destructive: true)) return;
+        }
+        catch (Exception e)
+        {
+            Log.Error($"delete template dialog failed: {e.GetType().Name} 0x{e.HResult:X8}");
+            return;
+        }
+        finally { confirmingTemplate = false; }
         if (S.DefaultTemplate == template.Id) S.Set(AppSettings.DefaultTemplateKey, "general");
         host.Controller.DeleteTemplate(template.Id);
         if (templateId == template.Id) templateId = null;
         Show();
     }
+
+    /// <summary>刪除範本的確認開著（同時只能開一個 ContentDialog）</summary>
+    bool confirmingTemplate;
 
     void CreateTemplate(TemplateRecord? source, TemplateDefinition? edited)
     {
@@ -765,7 +782,7 @@ public sealed class SettingsWindow : Window
         actions.Children.Add(setDefault);
         if (!template.Builtin)
         {
-            actions.Children.Add(Ui.Button(L.T("刪除"), () => DeleteTemplate(template)));
+            actions.Children.Add(Ui.Button(L.T("刪除…"), () => _ = DeleteTemplate(template)));
             actions.Children.Add(Ui.Button(L.T("儲存"), () => { Save(); Show(); }, accent: true));
         }
         column.Children.Add(Ui.Bar(null, null, actions, 12));
@@ -792,8 +809,18 @@ public sealed class SettingsWindow : Window
 
     // MARK: 詞彙表
 
-    /// <summary>認識的人的重新命名、移除對話框開著（同時只能開一個 ContentDialog）</summary>
+    /// <summary>認識的人的重新命名、移除、刪除我的聲音的對話框開著（同時只能開一個 ContentDialog）</summary>
     bool confirmingPerson;
+
+    /// <summary>一次只開一個說話者頁的對話框；事件裡的 async 同 async void，沒接到的例外會直接結束 app，這裡都接住</summary>
+    async Task ConfirmPerson(Func<Task> work)
+    {
+        if (confirmingPerson) return;
+        confirmingPerson = true;
+        try { await work(); }
+        catch (Exception e) { Log.Error($"speaker settings dialog failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+        finally { confirmingPerson = false; }
+    }
 
     /// <summary>
     /// 設定的「詞彙表」頁（R129.2、M§103，同 Mac 的 GlossarySettings）：只留說明、「共 N 個詞」和「打開詞彙表」（主視窗拿到前景、側欄選到「詞彙」）；
@@ -818,66 +845,45 @@ public sealed class SettingsWindow : Window
         column.Children.Add(Ui.Text(L.T("替說話者取名時，拾音會記下這個人的聲音特徵。之後的會議認出同一個人，就自動帶入名字並標「自動」，不對可以改。聲音特徵只存在這台電腦的資料庫，不會上傳，也不會放進匯出的 .shiyin 封包。"), 13, color: Ui.Secondary));
         var people = host.Db.PeopleSummaries();
         column.Children.Add(MyVoice(people));
-        var deleteAll = Ui.Button(L.T("全部刪除…"), () => { });
-        deleteAll.IsEnabled = people.Count > 0;
-        deleteAll.Click += async (_, _) =>
+        // 確認同一種彈窗（R106.2、R160.1）：紅底的確認鍵
+        var deleteAll = Ui.Button(L.T("全部刪除…"), () => _ = ConfirmPerson(async () =>
         {
-            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app
-            try
+            if (await Dialogs.Confirm(this, L.T("刪除所有認識的人的聲音特徵？"), L.T("已經帶入的名字會留著，之後的會議不會再自動帶入。"), L.T("全部刪除"), destructive: true))
             {
-                var dialog = new ContentDialog
-                {
-                    XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("刪除所有認識的人的聲音特徵？")), Content = L.T("已經帶入的名字會留著，之後的會議不會再自動帶入。"),
-                    PrimaryButtonText = L.T("全部刪除"), CloseButtonText = L.T("取消"),
-                };
-                if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) { host.Controller.DeleteAllPeople(); Show(); }
+                host.Controller.DeleteAllPeople();
+                Show();
             }
-            catch (Exception e) { Log.Error($"delete people dialog failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
-        };
-        column.Children.Add(Ui.Bar(Ui.Text(L.T("認識的人"), 15, bold: true), null, deleteAll));
+        }));
+        deleteAll.IsEnabled = people.Count > 0;
+        column.Children.Add(Ui.Bar(Ui.Text(L.T("認識的人"), 15, bold: true), null, Ui.Reasoned(deleteAll, L.T("還沒有認識的人"))));
         if (people.Count == 0) column.Children.Add(Ui.Text(L.T("還沒有認識的人。在逐字稿點「說話者 1」改成名字，拾音就會記住這個人。"), 13, color: Ui.Secondary));
         foreach (var person in people)
         {
             var prints = L.F("%lld 份聲音特徵", person.VoiceprintCount);
             var detail = person.LastMeetingTitle is { } title && person.LastMeetingDate is { } date ? L.F("%@・最近：%@ %@", prints, date, title) : prints;
-            // 用詞同人物頁（R100）：重新命名；移除前確認
-            async Task Rename()
+            // 用詞同人物頁（R100、R160.8）：重新命名…（同側欄人物的重新命名對話框）；移除前確認
+            Task Rename() => ConfirmPerson(async () =>
             {
-                if (confirmingPerson) return;
-                confirmingPerson = true;
-                try
-                {
-                    var box = new TextBox { Text = person.Name };
-                    var dialog = new ContentDialog
-                    {
-                        XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("重新命名")), Content = box, PrimaryButtonText = L.T("儲存"), CloseButtonText = L.T("取消"),
-                        DefaultButton = ContentDialogButton.Primary,
-                    };
-                    if (await Dialogs.Show(dialog) == ContentDialogResult.Primary && box.Text.Trim().Length > 0) { host.Controller.RenamePerson(person.Id, box.Text.Trim()); Show(); }
-                }
-                finally { confirmingPerson = false; }
-            }
-            async Task Remove()
+                if (App.Current.Main is not { } main) return;
+                await Dialogs.Rename(this, main.State, new RenameTarget.Person(person.Id));
+                Show();
+            });
+            Task Remove() => ConfirmPerson(async () =>
             {
-                if (confirmingPerson) return;
-                confirmingPerson = true;
-                try
+                if (await Dialogs.Confirm(this, L.F("移除「%@」？", person.Name),
+                        L.T("會從「人物」拿掉，也會刪掉他的聲音特徵。會議裡已經帶入的名字會留著，之後的會議不會再自動認出他。"), L.T("移除"), destructive: true))
                 {
-                    var dialog = new ContentDialog
-                    {
-                        XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.F("移除「%@」？", person.Name)),
-                        Content = Ui.Text(L.T("會從「人物」拿掉，也會刪掉他的聲音特徵。會議裡已經帶入的名字會留著，之後的會議不會再自動認出他。")),
-                        PrimaryButtonText = L.T("移除"), CloseButtonText = L.T("取消"), DefaultButton = ContentDialogButton.Close,
-                    };
-                    if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) { host.Controller.DeletePerson(person.Id); Show(); }
+                    host.Controller.DeletePerson(person.Id);
+                    Show();
                 }
-                finally { confirmingPerson = false; }
-            }
-            var rename = Ui.Link(L.T("重新命名"), () => _ = Rename());
+            });
+            var rename = Ui.Link(L.T("重新命名…"), () => _ = Rename());
             // 錄過「我的聲音」的人標「（我）」（R80.4）
             var label = person.EnrolledAt is null ? person.Name : L.F("%@（我）", person.Name);
-            var row = Ui.Bar(null, Ui.Column(2, Ui.Text(label, 14), Ui.Caption(detail)),
-                Ui.Row(8, rename, Ui.IconButton(Symbol.Delete, L.F("移除「%@」（會議裡的名字留著）", person.Name), () => _ = Remove())));
+            var remove = Ui.IconButton(Symbol.Delete, L.F("移除「%@」（會議裡的名字留著）", person.Name), () => _ = Remove());
+            // 螢幕閱讀器唸短的（R160.14，同 Mac 的 accessibilityLabel）；滑過照舊是完整的說明
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(remove, L.F("移除「%@」", person.Name));
+            var row = Ui.Bar(null, Ui.Column(2, Ui.Text(label, 14), Ui.Caption(detail)), Ui.Row(8, rename, remove));
             var menu = new MenuFlyout();
             menu.Items.Add(Ui.Item(L.T("重新命名…"), () => _ = Rename(), icon: Symbol.Edit));
             menu.Items.Add(new MenuFlyoutSeparator());
@@ -905,11 +911,45 @@ public sealed class SettingsWindow : Window
         var actions = Ui.Row(8, record);
         if (me is not null)
         {
-            var delete = Ui.Link(L.T("刪除"), () => { host.Controller.DeleteEnrollment(); Show(); });
+            // 會丟資料：紅字、先確認（R160.4，同 Mac）
+            var delete = Ui.PlainLink(Ui.Link(L.T("刪除…"), () => _ = ConfirmPerson(async () =>
+            {
+                if (await Dialogs.Confirm(this, L.T("刪除我的聲音？"), L.T("只刪這份聲音特徵，會議裡的名字照舊；之後要重錄，拾音才能在第一場會議就認得你。"),
+                        L.T("刪除"), destructive: true))
+                {
+                    host.Controller.DeleteEnrollment();
+                    Show();
+                }
+            })), Ui.Danger);
             ToolTipService.SetToolTip(delete, L.T("只刪這份聲音特徵，會議裡的名字照舊"));
             actions.Children.Add(delete);
         }
         return Ui.Bar(null, Ui.Column(2, Ui.Text(L.T("我的聲音"), 14), Ui.Caption(caption)), actions);
+    }
+
+    /// <summary>
+    /// 人物頁的「錄一段我的聲音…」（R160.10、M§135.4）：直接開錄聲音的對話框。設定視窗剛建好時內容還沒進視窗（XamlRoot 是 null，對話框開不起來），
+    /// 等載入完再開；聲紋功能關著、錄音中時不開（這一頁照樣寫原因）
+    /// </summary>
+    public void RecordMyVoiceWhenReady()
+    {
+        void Open()
+        {
+            if (!S.Voiceprints || host.Recorder.IsRecording) return;
+            _ = RecordMyVoice(host.Db.PeopleSummaries().FirstOrDefault(p => p.EnrolledAt is not null)?.Name);
+        }
+        if (Content is not FrameworkElement content) return;
+        if (content.IsLoaded && content.XamlRoot is not null)
+        {
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(Open));
+            return;
+        }
+        void Loaded(object sender, RoutedEventArgs e)
+        {
+            content.Loaded -= Loaded;
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(Open));
+        }
+        content.Loaded += Loaded;
     }
 
     /// <summary>錄音的對話框（M§56.3）：名字、要唸的文字、秒數；「開始」→「完成」（有聲音的部分 10 秒以上才能按）→ 算聲紋</summary>
@@ -1279,26 +1319,25 @@ public sealed class SettingsWindow : Window
         return Ui.Bar(null, left, right, 12);
     }
 
-    Button DeleteButton(ModelStore.Model model, string name, bool disabled, string? reason = null)
+    /// <summary>模型的「刪除…」（R160.8：會開確認的加「…」）：確認同一種彈窗（R106.2）；正在轉錄時停用，滑過寫原因（R160.7）</summary>
+    FrameworkElement DeleteButton(ModelStore.Model model, string name, bool disabled, string? reason = null)
     {
-        var button = Ui.Button(L.T("刪除"), () => { });
+        var button = Ui.Button(L.T("刪除…"), () => { });
         button.IsEnabled = !disabled;
-        if (disabled) ToolTipService.SetToolTip(button, reason ?? L.T("正在轉錄，完成後才能刪除模型"));
         button.Click += async (_, _) =>
         {
             // 事件裡的 async 同 async void：沒接到的例外會直接結束 app
             try
             {
-                var dialog = new ContentDialog
+                if (await Dialogs.Confirm(this, L.F("刪除「%@」？", name), L.T("之後要用的時候需要重新下載。"), L.T("刪除"), destructive: true))
                 {
-                    XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.F("刪除「%@」？", name)), Content = L.T("之後要用的時候需要重新下載。"),
-                    PrimaryButtonText = L.T("刪除"), CloseButtonText = L.T("取消"),
-                };
-                if (await Dialogs.Show(dialog) == ContentDialogResult.Primary) { host.Models.Delete(model); Show(); }
+                    host.Models.Delete(model);
+                    Show();
+                }
             }
             catch (Exception e) { Log.Error($"delete model dialog failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
         };
-        return button;
+        return Ui.Reasoned(button, reason ?? L.T("正在轉錄，完成後才能刪除模型"));
     }
 
     // MARK: 一般（R108）：介面語言、顯示、引導和搜尋索引、匿名使用統計（原本「進階」的一部分）

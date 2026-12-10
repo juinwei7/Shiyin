@@ -1,3 +1,4 @@
+using Shiyin.Localization;
 using Shiyin.Model;
 
 namespace Shiyin.Services;
@@ -39,6 +40,28 @@ public static class Renaming
     {
         var trimmed = name.Trim();
         return trimmed.Length > 0 && (target is RenameTarget.NewFolder || trimmed != original) && !(IsEmptyNewFolder(target) && conflict is not null);
+    }
+
+    /// <summary>
+    /// 重新命名說話者的「儲存」（R160.2、M§135.2，同 Mac 的 RenameSpeakerSheet 的 canSave）：名字空白不能存；沒改也不能存，
+    /// 但「用這段聲音認得他」有顯示（learnShown）而且勾選改了時可以（只改勾選也要存，R130.2）。previousLearn 是這位說話者上次的選擇
+    /// </summary>
+    public static bool CanSaveSpeaker(string current, string name, bool learnShown, bool learn, bool? previousLearn)
+    {
+        var trimmed = name.Trim();
+        return trimmed.Length > 0 && (trimmed != current || (learnShown && learn != previousLearn));
+    }
+
+    /// <summary>
+    /// 重新命名說話者的說明（R160.2，同 Mac 的 RenameSpeakerSheet.hint）：名字空白時說不能空；「用這段聲音認得他」有顯示時不再寫「記住聲音」；
+    /// 聲紋自動帶入的名字前面加一句
+    /// </summary>
+    public static string SpeakerHint(bool automatic, bool learnShown, bool empty)
+    {
+        if (empty) return L.T("名字不能是空的。");
+        var usage = learnShown ? L.T("整場逐字稿和之後的會議紀錄都會用這個名字。")
+            : L.T("整場逐字稿和之後的會議紀錄都會用這個名字；拾音也會記住這個人的聲音，之後的會議自動帶入。");
+        return automatic ? L.T("這個名字是拾音認出聲音後自動帶入的，不對的話直接改，或按「不是他」。") + usage : usage;
     }
 
     /// <summary>「資料夾」標題的「+」建的空資料夾（R104）、「新增子資料夾…」（R153.1）；從會議的選單建的新資料夾會把會議移進去</summary>

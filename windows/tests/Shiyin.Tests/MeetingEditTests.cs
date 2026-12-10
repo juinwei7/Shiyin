@@ -781,6 +781,11 @@ public sealed class MeetingEditTests : IDisposable
         var source = Path.Combine(home.Path, "src.wav");
         WriteStereo(source, 30);
         var recording = controller.StartSimulatedRecording(source, 1, false, null)!.Value;
+        // 只選錄音中的那一場：原因是底部的提示，不是錯誤（R160.3）
+        var errorCount = errors.Count;
+        controller.MoveToTrash([recording]);
+        Assert.Equal("這場會議還在錄音，請先停止錄音再移到垃圾桶", notices[^1]);
+        Assert.Equal(errorCount, errors.Count);
         controller.MoveToTrash([all[0], all[1], all[2], recording]);
         Assert.Equal("還在錄音的那場會議沒有移到垃圾桶，請先停止錄音", errors[^1]);
         Assert.Equal("已把 3 場會議移到垃圾桶，30 天內都可以還原", notices[^1]);
