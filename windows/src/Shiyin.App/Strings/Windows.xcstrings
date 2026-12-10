@@ -5103,6 +5103,23 @@
         }
       }
     },
+    "轉錄模型下載中 %lld%%（%@），下載好之前先用快速辨識轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription model %lld%% downloaded (%@); fast recognition is used until it finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写模型下载中 %lld%%（%@），下载好之前先用快速识别转写。"
+          }
+        }
+      }
+    },
     "轉錄模型下載中 %lld%%，下載好之前先用快速辨識轉錄。": {
       "extractionState": "manual",
       "localizations": {
