@@ -128,6 +128,8 @@ final class ModelStore: NSObject {
     private var nemotronTask: Task<Void, Never>?
     @ObservationIgnored private var session: URLSession!
     @ObservationIgnored private var tasks: [Model: URLSessionDownloadTask] = [:]
+    /// 下載速度的紀錄（design §134.2）：每次回報都變，不讓畫面觀察，畫面自己每秒讀
+    @ObservationIgnored private var rates: [Model: DownloadRate] = [:]
 
     override init() {
         super.init()
@@ -167,6 +169,16 @@ final class ModelStore: NSObject {
         if downloading { return .downloading(received: received, total: total) }
         if paused { return .paused(received: received, total: total) }
         return .missing
+    }
+
+    /// 下載中的速度（每秒位元組，R159）：多個檔的模型加總下載中的那幾個；還算不出來時 nil
+    func speed(_ model: Model) -> Double? {
+        let now = ProcessInfo.processInfo.systemUptime
+        let speeds = Self.files(of: model).compactMap { file -> Double? in
+            guard case .downloading = state(file) else { return nil }
+            return rates[file]?.bytesPerSecond(at: now)
+        }
+        return speeds.isEmpty ? nil : speeds.reduce(0, +)
     }
 
     func startAll(_ model: Model) { for file in Self.files(of: model) { start(file) } }
@@ -215,6 +227,7 @@ final class ModelStore: NSObject {
         }
         task.taskDescription = model.rawValue
         tasks[model] = task
+        rates[model] = DownloadRate()
         states[model] = .downloading(received: 0, total: Self.info(model).size)
         task.resume()
         log.info("model download started: \(model.rawValue, privacy: .public) source=\(AppSettings.modelSource.rawValue, privacy: .public)")
@@ -392,6 +405,7 @@ extension ModelStore: URLSessionDownloadDelegate {
         let model = Self.model(of: downloadTask)
         MainActor.assumeIsolated {
             guard case .downloading = state(model) else { return }
+            rates[model, default: DownloadRate()].record(totalBytesWritten, at: ProcessInfo.processInfo.systemUptime)
             states[model] = .downloading(received: totalBytesWritten,
                                          total: totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : Self.info(model).size)
         }
