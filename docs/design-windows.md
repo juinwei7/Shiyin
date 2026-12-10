@@ -1523,3 +1523,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 版本紀錄的原因（「AI 工具修改」「取代…」「說話者改名」）：`shiyin-mcp.exe` 啟動時照 app 同樣的規則（`settings.json` 的 `interfaceLanguage`，沒有就看系統語言）載入翻譯表（`InterfaceLanguages`，AppHost 也改用它；兩份 xcstrings 嵌進 `shiyin-mcp.dll`），英文介面存英文。簡體介面存繁體（顯示時才轉），Mac 存簡體，畫面上一樣。
 - 跟 Mac 不同的地方：代號在 `GetFullPath` 之後去掉結尾的分隔字元（同 Mac 的 `standardizedFileURL`）；`RenameSpeakerEverywhere`、`McpTools.Call` 多一個 `voiceprints` 參數（Data 層讀不到設定）；`ExternalChange` 先發 `ExternalChanged` 讓 MainState 取消選取，再 `Changed(null)` 重新載入（Windows 的 `LoadLists` 遇到正在看的那場進垃圾桶時會改選下一場）；讀資料的連線逾時本來就有 `DefaultTimeout = 30`。
 - 驗證：`dotnet test`（標準答案、權限、共用資料夾、有工作時、通知代號、套件身分、版本原因的語言）；虛擬機：`shiyin-mcp.exe` 送 JSON-RPC 改紀錄、刪除，開著的拾音畫面更新（截圖）；沒有套件身分時照常寫入。
+
+### 11.81 模型下載時顯示速度（R159，M§134）
+
+- `DownloadRate`（`Shiyin.Services`）同 M§134.1，時間用 `Stopwatch.GetTimestamp`；`ModelStore.Start` 清掉、`Progress` 記一筆，`Speed(model)`。
+- 設定頁的模型列、首次設定的轉錄模型：文字同 Mac（「%@／%@・%@/s」「轉錄模型下載中 %lld%%（%@/s），下載好之前先用快速辨識轉錄。」），位元組用 `Recorder.ByteCount`。
+- 跟 Mac 不同的地方：Windows 的設定頁是整頁重畫（進度事件來時），卡住沒有事件時速度不會降，所以有模型在下載、又停在「模型與空間」頁時開一個 1 秒的 `DispatcherQueueTimer` 重畫，沒有下載就停；首次設定同樣用計時器更新那一行。
+- 驗證：`dotnet test`（同 Mac 的算法測試）；虛擬機下載一個模型看設定頁的速度（截圖）。
