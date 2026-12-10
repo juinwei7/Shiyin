@@ -204,9 +204,14 @@ extension MCPTools {
         let named = all.filter { tree.folder($0)?.name == text }
         if named.count == 1 { return named[0] }
         if named.isEmpty {
-            throw ArgumentError("Folder \"\(text)\" not found. Folders: \(all.isEmpty ? "(none)" : all.map { tree.pathText($0) }.joined(separator: ", ")).")
+            throw ArgumentError("Folder \"\(text)\" not found. Folders: \(all.isEmpty ? "(none)" : folderList(all, tree)).")
         }
-        throw ArgumentError("There are \(named.count) folders named \"\(text)\". Use the full path: \(named.map { tree.pathText($0) }.joined(separator: ", ")).")
+        throw ArgumentError("There are \(named.count) folders named \"\(text)\". Use the full path: \(folderList(named, tree)).")
+    }
+
+    /// 訊息裡列資料夾的順序：照 Unicode 碼位，不跟系統語言（sortedByPath 照語言排，CI 的英文環境韓文會排在漢字前面），Mac、Windows 才一樣
+    private static func folderList(_ ids: [Int64], _ tree: FolderTree) -> String {
+        ids.map { tree.pathText($0) }.sorted { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }.joined(separator: ", ")
     }
 
     // MARK: rename_speaker

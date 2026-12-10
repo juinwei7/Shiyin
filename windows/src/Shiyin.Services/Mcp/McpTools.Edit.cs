@@ -260,9 +260,17 @@ public static partial class McpTools
         var named = all.Where(f => tree.Get(f)?.Name == text).ToList();
         if (named.Count == 1) return named[0];
         if (named.Count == 0)
-            throw new ArgumentError($"Folder \"{text}\" not found. Folders: {(all.Count == 0 ? "(none)" : string.Join(", ", all.Select(f => tree.PathText(f))))}.");
-        throw new ArgumentError($"There are {named.Count} folders named \"{text}\". Use the full path: {string.Join(", ", named.Select(f => tree.PathText(f)))}.");
+            throw new ArgumentError($"Folder \"{text}\" not found. Folders: {(all.Count == 0 ? "(none)" : FolderList(all, tree))}.");
+        throw new ArgumentError($"There are {named.Count} folders named \"{text}\". Use the full path: {FolderList(named, tree)}.");
     }
+
+    /// <summary>
+    /// 訊息裡列資料夾的順序：照 Unicode 碼位（同 Mac 比 unicodeScalars），不跟系統語言（PathComparer 照語言排，
+    /// CI 的英文環境韓文會排在漢字前面），Mac、Windows 才一樣
+    /// </summary>
+    static string FolderList(IEnumerable<long> ids, FolderTree tree) =>
+        string.Join(", ", ids.Select(f => tree.PathText(f)).Order(Comparer<string>.Create((a, b) =>
+            a.EnumerateRunes().Select(r => r.Value).ToArray().AsSpan().SequenceCompareTo(b.EnumerateRunes().Select(r => r.Value).ToArray()))));
 
     // MARK: rename_speaker
 
