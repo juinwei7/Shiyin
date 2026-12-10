@@ -5020,7 +5020,8 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 
 - Windows 另外擋套件身分（MSIX 的 Claude Desktop 叫起來的 MCP）的寫入：AppData 的新檔案會被導到別的地方，資料庫可能壞掉（design-windows §11.80）。Mac 沒有這種導向。
 - MCP 寫入用 `AppDatabase(writablePath:)`：同 `readOnlyPath` 的檢查（`needsUpgrade`、`newerDatabase`），不唯讀、不跑 migration、不備份；讀的工具照舊唯讀。每次 `tools/call` 打開、回完就關。
-- 兩個程序同時寫：MCP 和 app 的連線都設 `busyMode = .timeout(5)`（原本是 GRDB 預設的馬上報錯，MCP 寫的那一下 app 剛好要寫就會失敗）。Windows 的連線本來就有 `DefaultTimeout = 30`。
+- 兩個程序同時寫：MCP 和 app 的連線都設 `busyMode = .timeout(5)`（原本是 GRDB 預設的馬上報錯，MCP 寫的那一下 app 剛好要寫就會失敗）。Windows 的連線本來就有 `DefaultTimeout = 30`。app 在主執行緒寫的那一下最多等 5 秒：MCP 每次寫入都是一個短的交易，寧可等一下也不要讓使用者的修改失敗。
+- 「沒有工作」的檢查和寫入不在同一個交易：檢查完的瞬間 app 剛好排了整理，整理完會換掉 AI 剛改的紀錄，等於使用者改完馬上按「重新整理」，AI 改的那一版留在版本紀錄。不另外鎖。
 - 雲端紀錄、iCloud 同步：資料庫的 trigger 照樣標成要上傳（§117），app 下一次同步帶走；有通知時（§133.4）app 馬上排一次同步（`reload` 會叫 `CloudRecords.changed()`）。
 
 ### 133.4 通知開著的拾音
@@ -5036,7 +5037,7 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
   - 只能讀取：「AI 工具只能搜尋、讀會議，不能改。」
   - 可以修改：「AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。」
   - 可以修改和刪除：「AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字，或把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。」
-- 使用說明（`GuideView`、Windows 同）的「讓 AI 工具讀取會議」那一段加一句：「在設定裡選「可以修改」「可以修改和刪除」，AI 工具也能幫你改會議紀錄、標題、說話者名字、取代聽錯的字，或把會議移到垃圾桶。」
+- 使用說明（`GuideView`、Windows 同）的「讓 AI 工具讀取會議」那一段：原本那一條拿掉開頭的「只能讀、不能改；」，前面加一條「預設只能讀。在「AI 工具可以做的事」選「可以修改」，AI 工具也能幫你改會議紀錄（例如回答待確認）、標題、日期、參與者、資料夾、說話者的名字，或取代聽錯的字；選「可以修改和刪除」還能把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原；正在錄音、轉錄或整理的會議不能改。」
 
 ### 133.6 驗證
 

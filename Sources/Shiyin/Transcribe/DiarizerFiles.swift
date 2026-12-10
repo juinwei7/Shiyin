@@ -56,6 +56,8 @@ enum DiarizerFiles {
 
         func run(source: ModelSource) async throws {
             if let running { return try await running.value }
+            // 在外面檢查時還不齊、等到這裡時前一個下載已經放好了：不要再下載一次、換掉別人正在載入的資料夾（code review）
+            if DiarizerFiles.isComplete() { return }
             let task = Task { try await DiarizerFiles.download(source: source) }
             running = task
             defer { running = nil }
