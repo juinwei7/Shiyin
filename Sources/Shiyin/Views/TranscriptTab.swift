@@ -613,8 +613,8 @@ struct TranscriptTab: View {
             }
         }
         // 自己畫的選單（R105.4、design §79）：可以選取的文字上按右鍵原本跳出系統的文字選單，空白處沒有選單（GitHub #19）；
-        // app 層級的事件監看比文字先收到右鍵，這一句的任何地方都是同一份
-        .floatingContextMenu { segmentMenu(segment) }
+        // app 層級的事件監看比文字先收到右鍵，這一句的任何地方都是同一份。滑過時右邊多一顆「⋯」，同紀錄的條目（R160.16）
+        .floatingRowMenu { segmentMenu(segment) }
         .help(segment.lowConfidence ? "辨識信心低，建議對照錄音確認" : "")
     }
 

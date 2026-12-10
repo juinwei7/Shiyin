@@ -947,10 +947,10 @@ enum DebugControl {
                         }
                     }
                 }
-            case "clickq", "clickqcmd", "clickqshift":
+            case "clickq", "clickqcmd", "clickqshift", "clickqctrl":   // clickqctrl：⌃點一下排進佇列，經過 app 的事件監看（驗自己畫的右鍵選單，R160.16）
                 // 按下、放開都排進事件佇列，同真的點一下：經過手勢辨識、NSApp.currentEvent 是這一下，
                 // 表格按下後自己從佇列拿放開（直接 sendEvent 的話這些都不一樣，2026-11-17 驗側欄點擊卡住時發現）
-                let flags: NSEvent.ModifierFlags = args[1] == "clickqcmd" ? .command : args[1] == "clickqshift" ? .shift : []
+                let flags: NSEvent.ModifierFlags = args[1] == "clickqcmd" ? .command : args[1] == "clickqshift" ? .shift : args[1] == "clickqctrl" ? .control : []
                 for (type, pressure) in [(NSEvent.EventType.leftMouseDown, Float(1)), (.leftMouseUp, 0)] {
                     if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: pressure) {
