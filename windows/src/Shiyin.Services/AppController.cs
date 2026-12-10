@@ -79,6 +79,8 @@ public sealed partial class AppController
     public event Action<long, string>? TimerStopped;
     /// <summary>資料改了：會議 id（null 是列表也要重讀）</summary>
     public event Action<long?>? Changed;
+    /// <summary>AI 工具（本地 MCP）在另一個程序改了資料庫（M§133.4）：畫面看正在看的那場是不是被移到垃圾桶了。在 UI 執行緒，接著來 Changed</summary>
+    public event Action? ExternalChanged;
     /// <summary>要顯示這場會議（匯入完、錄音開始、點了通知）</summary>
     public event Action<long>? Reveal;
     /// <summary>一次還原了好幾場（R88、M§62）：回到會議列表、選取那幾場</summary>
@@ -144,6 +146,16 @@ public sealed partial class AppController
         Runner.Start();
         // 語言偵測模型很小（60 MB），開著自動偵測就先下載好
         if (Settings.AutoDetectLanguage) Models.AutoStart(ModelStore.Model.LanguageDetection);
+    }
+
+    /// <summary>
+    /// AI 工具（本地 MCP）在另一個程序改了資料庫（M§133.4、design-windows §11.80；AppHost 收到具名事件後在 UI 執行緒叫）：
+    /// 畫面先處理正在看的那場（ExternalChanged），再整個重新載入、雲端紀錄排同步（Changed，同 Mac 的 reload）
+    /// </summary>
+    public void ExternalChange()
+    {
+        ExternalChanged?.Invoke();
+        Changed?.Invoke(null);
     }
 
     /// <summary>做資料庫的動作；失敗時顯示錯誤、回傳 false</summary>

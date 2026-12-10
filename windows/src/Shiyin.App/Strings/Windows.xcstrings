@@ -2075,6 +2075,23 @@
         }
       }
     },
+    "垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦；關掉開關就讀不到了。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings in the Trash or still being recorded aren't available. What AI tools read is handled by that tool and leaves this PC, just like summarizing; turn the switch off and they can't read anything."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回收站里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑；关掉开关就读不到了。"
+          }
+        }
+      }
+    },
     "大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 Ctrl+Alt+Shift+M 繼續錄麥克風。": {
       "extractionState": "manual",
       "localizations": {

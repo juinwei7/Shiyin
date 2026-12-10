@@ -111,7 +111,7 @@ public sealed class McpTests : IDisposable
         Assert.Equal(McpServer.FallbackProtocolVersion, old["result"]!["protocolVersion"]!.GetValue<string>());
         Assert.Equal("a", old["id"]!.GetValue<string>());
         Assert.Null(McpServer.Handle("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", paths, "4.7.0"));
-        Assert.Equal(5, McpServer.Handle(Request(2, "tools/list").ToJsonString(), paths, "4.7.0")!["result"]!["tools"]!.AsArray().Count);
+        Assert.Equal(McpTools.Names.Length, McpServer.Handle(Request(2, "tools/list").ToJsonString(), paths, "4.7.0")!["result"]!["tools"]!.AsArray().Count);
         Assert.Equal(-32602, McpServer.Handle(Request(3, "tools/call", new JsonObject { ["name"] = "nope" }).ToJsonString(), paths, "4.7.0")!["error"]!["code"]!.GetValue<int>());
         Assert.Equal(-32601, McpServer.Handle(Request(4, "resources/list").ToJsonString(), paths, "4.7.0")!["error"]!["code"]!.GetValue<int>());
         var parse = McpServer.Handle("not json", paths, "4.7.0")!;

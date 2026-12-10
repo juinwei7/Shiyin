@@ -128,16 +128,9 @@ public sealed partial class AppController
         var newName = trimmed.Length == 0 ? fallback : trimmed;
         var speaker = Db.Speakers(id).FirstOrDefault(s => s.Idx == idx);
         var old = speaker?.Name;
+        // 記住這個人的聲音（M§21.4；改回預設名稱就忘掉這場會議的這一份）、紀錄裡的舊名字換成新名字（M§21.6）
         var learn = learnVoice ?? speaker?.LearnVoice ?? true;
-        Perform(id, () =>
-        {
-            Db.RenameSpeaker(id, idx, newName);
-            // 記住這個人的聲音（M§21.4）；改回預設名稱就忘掉這場會議的這一份
-            if (Settings.Voiceprints) Db.LearnVoiceprint(id, idx, newName, source, learn);
-            Db.ClearSpeakerSuggestion(id, idx);
-            // 會議紀錄裡的舊名字換成新名字（M§21.6）
-            if (old is not null) Db.ReplaceSpeakerNameInNotes(id, old, newName);
-        });
+        Perform(id, () => Db.RenameSpeakerEverywhere(id, idx, newName, old, Settings.Voiceprints, source, learn));
     }
 
     /// <summary>「不是他」：聲紋自動帶入的名字不對，回到預設名稱（M§21.4）；會議紀錄裡的名字也換回去</summary>
