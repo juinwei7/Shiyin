@@ -237,6 +237,16 @@ public sealed class ModelStore
     /// <summary>DEBUG 的 modelurl：改從別的網址下載，測下載出錯（同 Mac）。只用在只有一個檔案的模型</summary>
     public Dictionary<Model, string> DebugUrls { get; } = [];
 
+    /// <summary>下載來源（R157、M§132）：ModelSource.HuggingFace 或 Mirror。App 接上設定；每個檔案送出要求前讀一次</summary>
+    public Func<string> Source { get; set; } = () => ModelSource.HuggingFace;
+
+    volatile bool connectivityFailed;
+    /// <summary>
+    /// 最近一次下載失敗是連不上主機（ModelSource.IsConnectivityError，M§132.4）：失敗時照錯誤種類設，有模型下載成功、換來源時清掉。
+    /// 設定頁用它決定要不要提示改用鏡像（ModelSource.SuggestsMirror）
+    /// </summary>
+    public bool ConnectivityFailed => connectivityFailed;
+
     readonly IReadOnlyDictionary<Model, ModelInfo>? catalog;
 
     /// <summary>catalog：測試換成小檔案；平常用上面固定的網址和 SHA-256</summary>
@@ -312,7 +322,7 @@ public sealed class ModelStore
         }
         var info = InfoOf(model);
         Set(model, new State.Downloading(Received(info), info.Size));
-        Log.Info($"model download started: {model}");
+        Log.Info($"model download started: {model} source={ModelSource.Parse(Source())}");
         lock (gate)
         {
             var previous = downloads.GetValueOrDefault(model) ?? Task.CompletedTask;
@@ -343,6 +353,38 @@ public sealed class ModelStore
         cts.Cancel();
         var info = InfoOf(model);
         Set(model, new State.Paused(Received(info), info.Size));
+    }
+
+    /// <summary>
+    /// 換了下載來源（R157.3、M§132.2）：下載中的取消、用新的來源接著下載；失敗的重新開始；暫停的維持暫停（之後按「繼續下載」用新的來源）。
+    /// .part 留著，用 Range 從新的來源接著下載（同一個 commit 的同一個檔，最後照樣驗證）。已經下載好的、沒下載過的不動；
+    /// 剩下的檔案都不在 Hugging Face 上的（GitHub 的元件）換來源也一樣，不動。最近一次連不上的紀錄清掉
+    /// </summary>
+    public void SourceChanged()
+    {
+        connectivityFailed = false;
+        foreach (var model in Enum.GetValues<Model>())
+        {
+            var info = InfoOf(model);
+            if (!info.Files.Any(f => !IsDone(f) && ModelSource.Mirrored(f.Url))) continue;
+            switch (StateOf(model))
+            {
+                case State.Downloading:
+                    CancellationTokenSource? cts;
+                    lock (gate)
+                    {
+                        if (StateOf(model) is not State.Downloading || !tasks.Remove(model, out cts)) continue;
+                        // 先換成暫停（不發事件），Start 才會再開始；舊的下載停下來之前新的會等它（downloads）
+                        states[model] = new State.Paused(Received(info), info.Size);
+                    }
+                    cts.Cancel();
+                    Start(model);
+                    break;
+                case State.Failed:
+                    Start(model);
+                    break;
+            }
+        }
     }
 
     public void Delete(Model model)
@@ -384,7 +426,8 @@ public sealed class ModelStore
                     continue;
                 }
                 System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-                var url = DebugUrls.TryGetValue(model, out var custom) && info.Files.Count == 1 ? custom : file.Url;
+                // 目錄（file.Url）是官方的網址，送出要求前才換成選的來源（R157、M§132.2）
+                var url = DebugUrls.TryGetValue(model, out var custom) && info.Files.Count == 1 ? custom : ModelSource.Url(file.Url, Source());
                 await DownloadFile(model, info, file, url, before, cancel);
                 // 暫停、刪除之後不能再改狀態（暫停時剛好下載完的檔案留著 .part，下次直接驗證）
                 cancel.ThrowIfCancellationRequested();
@@ -407,20 +450,23 @@ public sealed class ModelStore
                 Set(model, new State.Downloading(before, info.Size));
             }
             cancel.ThrowIfCancellationRequested();
+            connectivityFailed = false;
             Finish(model, new State.Installed());
             Log.Info($"model installed: {model}");
             Installed?.Invoke(model);
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        catch (Exception) when (cancel.IsCancellationRequested)
         {
-            // 暫停或刪除，狀態已經設好
+            // 暫停、刪除或換來源，狀態已經設好（取消之後才冒出來的錯也一樣，不能蓋掉狀態、拿掉下一次下載的 token）
         }
         catch (ModelDownloadException e)
         {
+            connectivityFailed = false;
             Finish(model, new State.Failed(e.Message));
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
         {
+            connectivityFailed = ModelSource.IsConnectivityError(e);
             // 系統的錯誤說明本身可能已經有句號
             var reason = e.Message.TrimEnd('。', '.', ' ');
             var resumable = InfoOf(model).Files.Any(f => File.Exists(PartPath(f)));
@@ -498,7 +544,8 @@ public sealed class ModelStore
             try { n = await input.ReadAsync(buffer, idle.Token); }
             catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
             {
-                throw new IOException(L.T("連線逾時"));
+                // 同 HttpClient 的逾時（帶 TimeoutException）：算連不上（ModelSource.IsConnectivityError）
+                throw new TaskCanceledException(L.T("連線逾時"), new TimeoutException());
             }
             if (n == 0) break;
             await output.WriteAsync(buffer.AsMemory(0, n), cancel);

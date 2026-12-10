@@ -99,7 +99,8 @@ public sealed class AppHost
         // 資料夾改用 id（R118、M§92.1）：migration v18 之後側欄展開、排序、收合的鍵從名字換成 id（同 Mac 的 replaceFolderKeys）；
         // 同一次升級跑了 v14 時，上一行換出來的 folder:名稱 也在這裡換掉
         if (Db.MigratedFolders.Count > 0) SidebarCollapse.ReplaceFolderKeys(Settings, Db.MigratedFolders);
-        Models = new ModelStore(Paths.Models, Http);
+        // 模型的下載來源（R157）：每個檔案送出要求前讀設定（--set modelDownloadSource=hf-mirror 只在這次有效）
+        Models = new ModelStore(Paths.Models, Http) { Source = () => Settings.ModelDownloadSource };
         // 顯示卡加速：NVIDIA 用官方的 CUDA 版（R27 R4.6）、AMD 用拾音的 Vulkan 版（R4.7）、只有 Intel 時也用 Vulkan 版但先檢查（R4.8），都只有 x64。
         // DEBUG 的 --set debugNvidia=YES、--set debugAmd=YES、--set debugIntel=YES 當作有那張顯示卡（虛擬機測自動下載）
         var nvidia = SystemInfo.HasNvidiaGpu() || (Debug && Settings.Flag("debugNvidia", false));

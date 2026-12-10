@@ -1189,7 +1189,25 @@ public sealed class SettingsWindow : Window
                     _ => L.T("還沒檢查：下一次正式轉錄時檢查。"),
                 }));
         }
+        // 下載來源（R157、M§132.4）：連不到 Hugging Face、而且是簡體介面或地區是中國大陸時，上面加一列提示（同模型列的兩行：標題、小字）和「改用 hf-mirror.com」
+        var source = S.ModelDownloadSource;
+        if (ModelSource.SuggestsMirror(source, host.Models.ConnectivityFailed, L.Simplified, System.Globalization.RegionInfo.CurrentRegion.TwoLetterISORegionName))
+            models.Children.Add(Ui.Bar(null,
+                Ui.Column(4, Ui.Text(L.T("連不到 Hugging Face"), 14), Ui.Caption(L.T("在中國大陸的話，可以改從 hf-mirror.com 下載。"))),
+                Ui.Button(L.T("改用 hf-mirror.com"), () => ChooseModelSource(ModelSource.Mirror)), 12));
+        models.Children.Add(Ui.Combo(new[] { (ModelSource.HuggingFace, L.T("Hugging Face（官方）")), (ModelSource.Mirror, L.T("hf-mirror.com（鏡像）")) },
+            source, ChooseModelSource, L.T("下載來源")));
+        models.Children.Add(Note(L.T("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")));
         return models;
+    }
+
+    /// <summary>選了下載來源（R157.3）：存起來，下載中、失敗的模型改從新的來源下載</summary>
+    void ChooseModelSource(string source)
+    {
+        if (source == S.ModelDownloadSource) return;
+        S.Set(AppSettings.ModelDownloadSourceKey, source);
+        host.Models.SourceChanged();
+        Show();
     }
 
     /// <summary>元件已經載入時刪不掉（DLL 在用），重新開啟拾音之後才能刪</summary>

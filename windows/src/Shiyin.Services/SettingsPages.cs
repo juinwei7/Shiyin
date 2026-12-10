@@ -60,7 +60,7 @@ public static class SettingsPages
         "models" =>
         [
             L.T("模型"), L.T("儲存空間"), L.T("資料位置"), L.T("轉錄完成後把錄音壓縮成 m4a（約每小時 43 MB）"), L.T("NVIDIA 顯示卡加速（CUDA）"), L.T("AMD、Intel 顯示卡加速（Vulkan）"),
-            "Breeze", "Qwen", "Whisper",
+            L.T("下載來源"), "Breeze", "Qwen", "Whisper", "Hugging Face", "hf-mirror",
         ],
         "speakers" => [L.T("記住說話者的聲音，之後的會議自動帶入名字"), L.T("我的聲音"), L.T("認識的人")],
         // 詞彙表的內容搬到主視窗側欄（R129.2）：搜尋「新增詞彙」照舊找到這一頁（同 Mac），這一頁有「打開詞彙表」
