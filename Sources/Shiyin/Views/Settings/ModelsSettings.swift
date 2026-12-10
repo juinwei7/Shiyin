@@ -32,21 +32,25 @@ struct ModelRows: View {
     var body: some View {
         ModelRow(title: ModelStore.breeze.name, state: model.models.state,
                  start: { model.models.start() }, pause: { model.models.pause() },
-                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteDisabled: transcribing)
+                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 speed: { model.models.speed(.breeze) })
         Text("中文、英文會議用，1.66 GB。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: String(localized: "Qwen3-ASR 1.7B（q8_0，含音訊編碼器）"), state: model.models.combinedState(.qwen),
                  start: { model.models.startAll(.qwen) }, pause: { model.models.pauseAll(.qwen) },
-                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteDisabled: transcribing)
+                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 speed: { model.models.speed(.qwen) })
         Text(MeetingLanguage.uiNames(model: "qwen").isEmpty ? String(localized: "正式轉錄選「Qwen3-ASR」時用，2.5 GB。")
              : String(localized: "正式轉錄選「Qwen3-ASR」時用；\(MeetingLanguage.uiNames(model: "qwen"))會議一律用。2.5 GB。"))
             .font(.caption).foregroundStyle(.secondary)
         ModelRow(title: ModelStore.japanese.name, state: model.models.state(.japanese),
                  start: { model.models.start(.japanese) }, pause: { model.models.pause(.japanese) },
-                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteDisabled: transcribing)
+                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 speed: { model.models.speed(.japanese) })
         Text("\(MeetingLanguage.uiNames(model: "turbo"))會議用，574 MB。第一次轉錄這些語言的會議時會自動下載。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: ModelStore.languageDetection.name, state: model.models.state(.languageDetection),
                  start: { model.models.start(.languageDetection) }, pause: { model.models.pause(.languageDetection) },
-                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteDisabled: model.recorder.isRecording)
+                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteDisabled: model.recorder.isRecording,
+                 speed: { model.models.speed(.languageDetection) })
         Text("自動偵測會議語言用，60 MB。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: String(localized: "說話者辨識模型（FluidAudio）"), state: model.models.diarizerState,
                  start: model.models.prepareDiarizer, pause: nil, delete: nil)
@@ -131,6 +135,8 @@ struct ModelRow: View {
     let delete: (() -> Void)?
     /// 正在轉錄時不能刪：用到一半的模型被刪掉，那場轉錄會失敗
     var deleteDisabled = false
+    /// 下載速度（R159）：下載中每秒讀一次；nil 是這個模型沒有位元組的進度（說話者辨識）
+    var speed: (() -> Double?)? = nil
     @State private var confirmDelete = false
 
     var body: some View {
@@ -141,8 +147,14 @@ struct ModelRow: View {
                 case .downloading(let received, let total):
                     if total > 0 {
                         ProgressView(value: Double(received), total: Double(total))
-                        Text("\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file))／\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))")
+                        // 速度每秒更新（卡住時要降下來，不能等下一次進度回報，design §134.3）
+                        TimelineView(.periodic(from: .now, by: 1)) { _ in
+                            let size = "\(ByteCountFormatter.string(fromByteCount: received, countStyle: .file))／\(ByteCountFormatter.string(fromByteCount: total, countStyle: .file))"  // l10n-skip
+                            Group {
+                                if let rate = speed?() { Text("\(size)・\(DownloadRate.text(rate))") } else { Text(verbatim: size) }
+                            }
                             .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        }
                     } else {
                         ProgressView().controlSize(.small)
                     }

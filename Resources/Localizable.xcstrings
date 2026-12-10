@@ -31596,6 +31596,23 @@
         }
       }
     },
+    "轉錄模型下載中 %lld%%（%@），下載好之前先用 macOS 內建辨識轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写模型下载中 %lld%%（%@），下载好之前先用 macOS 内建识别转写。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription model downloading, %lld%% (%@). Until it is ready, the macOS built-in recognizer is used."
+          }
+        }
+      }
+    },
     "轉錄模型下載中 %lld%%，下載好之前先用 macOS 內建辨識轉錄。": {
       "extractionState": "manual",
       "localizations": {

@@ -1527,6 +1527,6 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 ### 11.81 模型下載時顯示速度（R159，M§134）
 
 - `DownloadRate`（`Shiyin.Services`）同 M§134.1，時間用 `Stopwatch.GetTimestamp`；`ModelStore.Start` 清掉、`Progress` 記一筆，`Speed(model)`。
-- 設定頁的模型列、首次設定的轉錄模型：文字同 Mac（「%@／%@・%@/s」「轉錄模型下載中 %lld%%（%@/s），下載好之前先用快速辨識轉錄。」），位元組用 `Recorder.ByteCount`。
+- 設定頁的模型列、首次設定的轉錄模型：文字同 Mac（「%@・%@」「轉錄模型下載中 %lld%%（%@），下載好之前先用快速辨識轉錄。」），速度是 `DownloadRate.Text`：`Recorder.ByteCount` 加「/s」（0 是「0 bytes/s」）。
 - 跟 Mac 不同的地方：Windows 的設定頁是整頁重畫（進度事件來時），卡住沒有事件時速度不會降，所以有模型在下載、又停在「模型與空間」頁時開一個 1 秒的 `DispatcherQueueTimer` 重畫，沒有下載就停；首次設定同樣用計時器更新那一行。
 - 驗證：`dotnet test`（同 Mac 的算法測試）；虛擬機下載一個模型看設定頁的速度（截圖）。

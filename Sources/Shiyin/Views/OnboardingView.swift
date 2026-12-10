@@ -409,8 +409,13 @@ struct OnboardingView: View {
                 case .installed:
                     Label("轉錄模型已經就緒。", systemImage: "checkmark.circle.fill").foregroundStyle(Color.celadon)
                 case .downloading(let received, let total):
-                    Label(String(localized: "轉錄模型下載中 \(total > 0 ? Int(Double(received) / Double(total) * 100) : 0)%，下載好之前先用 macOS 內建辨識轉錄。"), systemImage: "arrow.down.circle")
-                        .foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)
+                    // 速度每秒更新（R159、design §134.3）
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        let percent = total > 0 ? Int(Double(received) / Double(total) * 100) : 0
+                        Label(model.models.speed(primaryModel).map { String(localized: "轉錄模型下載中 \(percent)%（\(DownloadRate.text($0))），下載好之前先用 macOS 內建辨識轉錄。") }
+                              ?? String(localized: "轉錄模型下載中 \(percent)%，下載好之前先用 macOS 內建辨識轉錄。"), systemImage: "arrow.down.circle")
+                            .foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)
+                    }
                 default:
                     Label("轉錄模型還沒下載好，會先用 macOS 內建辨識轉錄；可以到「設定 → 模型與空間」下載，用模型轉錄比較準。", systemImage: "arrow.down.circle")
                         .foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)

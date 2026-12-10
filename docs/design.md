@@ -5061,7 +5061,7 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 
 ### 134.3 畫面
 
-- 設定「模型與空間」的模型列（`ModelRow`）：下載中那一行包 `TimelineView(.periodic(from: .now, by: 1))`，有速度時「%@／%@・%@/s」，沒有時照舊「%@／%@」。速度用 `ByteCountFormatter`（`.file`，`allowsNonnumericFormatting = false`，0 是「0 bytes」）。
+- 設定「模型與空間」的模型列（`ModelRow`）：下載中那一行包 `TimelineView(.periodic(from: .now, by: 1))`，有速度時「420 MB／1.6 GB・3.4 MB/s」（`%@・%@`），沒有時照舊。速度是 `DownloadRate.text`：`ByteCountFormatter`（`.file`，`allowsNonnumericFormatting = false`，0 是「0 bytes」不是「Zero KB」；單位的字跟系統語言）加「/s」。
 - 首次設定（`OnboardingView`）的轉錄模型：「轉錄模型下載中 42%（3.4 MB/s），下載好之前先用 macOS 內建辨識轉錄。」沒有速度時照舊。
 - 只有下載中才每秒更新：暫停、失敗、裝好時不跑計時。
 
