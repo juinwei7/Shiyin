@@ -7,6 +7,13 @@
 > - 新任務照 SDD：先寫進 `requirements.md`、改 `design.md`，再加到這裡
 > - 需求見 `requirements.md`，設計見 `design.md`（以下簡稱 §），Windows 見 `design-windows.md`
 
+## 介面一致性（R160，design §135、design-windows §11.82）
+
+- [ ] **UX1 Mac 第一批**（R160.1～R160.14）。驗證：§135.6（每個改到的彈窗、空白頁截淺深色、按鈕真的按過；錯誤疊在匯出彈窗上；移到垃圾桶各入口；smoke、swift test）。
+- [ ] **UX2 Windows 第一批**（design-windows §11.82）。驗證：dotnet test；虛擬機截圖、按過。
+- [ ] **UX3 Mac 第二批**（R160.15～R160.20）。驗證同 UX1。
+- [ ] **UX4 Windows 第二批**。驗證同 UX2。
+
 ## 拾音雲端（R136、R137，design §109、design-windows §11.67）
 
 Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦）、方案和用量、額度用完、分享的密碼連結和只能看都做完了，接假的雲端（`scripts/dev/fake-cloud-server.py`）驗過；剩下等伺服器和上線。
