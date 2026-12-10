@@ -1500,3 +1500,13 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 使用說明（`OtherWindows` 的使用說明）同 Mac 那一句，快捷鍵寫 Ctrl+Shift+O。
   - 驗證：`dotnet test`（`DroppedUrl`）；虛擬機：點「匯入」出選單、各項點過，空白頁、會議頁的來源截圖，`shiyinctl dropurl <網址>`（同 Mac 的 DEBUG 指令，走同一個處理）打開對話框、預覽出來。真的拖放（虛擬機沒有瀏覽器）：`scripts/windows/vm/ps/dragsrc.ps1 <網址> [link|link+file]` 在桌面開一個小視窗當拖曳來源（`UniformResourceLocatorW`、文字；`link+file` 另外附 .url 捷徑檔），`uia.sh drag 拾音 '拖曳來源::影片連結' '從左邊選一場會議'`；再從檔案總管拖錄音檔（`'<資料夾>*::<檔名>*'`）確認檔案照舊匯入。
 - **驗證**：`dotnet test`（`MediaImportTests`）；虛擬機：同意 → 下載 yt-dlp（ARM64）→ 預覽 → 匯入 → 下載中 → 轉錄完成，取消、重開 app 重新下載；直接連結用 Mac 的 `python3 -m http.server` 經反向通道。
+
+### 11.79 模型的下載來源（R157，M§132、D250）
+
+- 設定 `modelDownloadSource`（`settings.json`，同 Mac）；`ModelSource`（`Shiyin.Services`）：`Url(official)`、`IsConnectivityError(Exception)`、`SuggestsMirror(…)`，規則同 M§132.1，Mac 的單元測試和這邊的測試用同樣的例子。
+- `ModelStore` 送出要求前把 `ModelFile.Url` 換成 `ModelSource.Url(...)`（`DebugUrls` 優先）；目錄（`ModelFile.Url`）不改，`ModelCatalogTests` 照舊跟 Mac 的官方網址比。從 GitHub 下載的（Silero VAD、顯示卡加速的壓縮檔、llama-server）不是 Hugging Face 的網址，不換。
+- 每個檔案本來就有內建的 SHA-256（說話者辨識的 sherpa-onnx 模型也是），驗證照舊；Windows 沒有 Mac 的 FluidAudio 那一段。
+- 換來源（`SourceChanged()`）：下載中的取消再用新的來源開始；失敗的重新開始；暫停的維持暫停；`.part` 留著，用 Range 接著下載（同一個 commit 的同一個檔）。
+- `ConnectivityFailed`：`HttpRequestException.HttpRequestError` 是 `NameResolutionError`、`ConnectionError`、`SecureConnectionError`，或不是使用者取消的 `TaskCanceledException`（逾時）。
+- 介面：設定「模型與空間」的模型清單最下面「下載來源」ComboBox 和說明、提示和「改用 hf-mirror.com」按鈕，文字同 Mac（M§132.4）；系統地區用 `RegionInfo.CurrentRegion.TwoLetterISORegionName == "CN"`。
+- 驗證：`dotnet test`；虛擬機（使用者沒在錄音時）用 `--set modelDownloadSource=hf-mirror` 下載語言偵測模型，截圖設定頁的選單和提示。
