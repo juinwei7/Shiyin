@@ -1503,10 +1503,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.79 模型的下載來源（R157，M§132、D250）
 
-- 設定 `modelDownloadSource`（`settings.json`，同 Mac）；`ModelSource`（`Shiyin.Services`）：`Url(official)`、`IsConnectivityError(Exception)`、`SuggestsMirror(…)`，規則同 M§132.1，Mac 的單元測試和這邊的測試用同樣的例子。
+- 設定 `modelDownloadSource`（`settings.json`，同 Mac）；`ModelSource`（`Shiyin.Services`）：`Parse(value)`、`Url(official, source)`（來源當參數傳：測試平行跑，不讀全域的設定）、`Mirrored(url)`、`IsConnectivityError(Exception)`、`SuggestsMirror(…)`，規則同 M§132.1，Mac 的單元測試和這邊的測試用同樣的例子。`ModelStore.Source` 由 App 接到設定，每個檔案送出要求前讀一次。
 - `ModelStore` 送出要求前把 `ModelFile.Url` 換成 `ModelSource.Url(...)`（`DebugUrls` 優先）；目錄（`ModelFile.Url`）不改，`ModelCatalogTests` 照舊跟 Mac 的官方網址比。從 GitHub 下載的（Silero VAD、顯示卡加速的壓縮檔、llama-server）不是 Hugging Face 的網址，不換。
 - 每個檔案本來就有內建的 SHA-256（說話者辨識的 sherpa-onnx 模型也是），驗證照舊；Windows 沒有 Mac 的 FluidAudio 那一段。
-- 換來源（`SourceChanged()`）：下載中的取消再用新的來源開始；失敗的重新開始；暫停的維持暫停；`.part` 留著，用 Range 接著下載（同一個 commit 的同一個檔）。
-- `ConnectivityFailed`：`HttpRequestException.HttpRequestError` 是 `NameResolutionError`、`ConnectionError`、`SecureConnectionError`，或不是使用者取消的 `TaskCanceledException`（逾時）。
-- 介面：設定「模型與空間」的模型清單最下面「下載來源」ComboBox 和說明、提示和「改用 hf-mirror.com」按鈕，文字同 Mac（M§132.4）；系統地區用 `RegionInfo.CurrentRegion.TwoLetterISORegionName == "CN"`。
+- 換來源（`SourceChanged()`）：下載中的取消再用新的來源開始；失敗的重新開始；暫停的維持暫停；`.part` 留著，用 Range 接著下載（同一個 commit 的同一個檔）。還沒下載好的檔案都在 GitHub 上的模型（顯示卡加速這類）沒有「新的來源」，失敗的也不自動重新下載（幾百 MB，不是使用者要的）。多檔案的模型換來源時剛好在驗證的那個檔照舊驗證，後面的檔案送出要求時讀到新的來源。
+- 取消（暫停、刪除、換來源）之後才冒出來的錯誤一律不改狀態：原本只忽略取消類的例外，取消後才出的網路錯誤會把狀態蓋成失敗、拿掉下一次下載的 token；換來源是先取消再馬上開始，比較容易碰到。
+- `ConnectivityFailed`：`HttpRequestException.HttpRequestError` 是 `NameResolutionError`、`ConnectionError`、`SecureConnectionError`，或不是使用者取消的 `TaskCanceledException`（逾時）。讀資料 30 秒沒動靜的逾時原本丟 `IOException`，改成跟 HttpClient 的逾時一樣（`TaskCanceledException` 帶 `TimeoutException`），也算連不上；畫面上的訊息照舊「下載中斷：連線逾時…」。
+- 介面：設定「模型與空間」的模型清單最下面「下載來源」ComboBox 和說明、提示（兩行：標題、小字）和「改用 hf-mirror.com」按鈕，文字同 Mac（M§132.4）；系統地區用 `RegionInfo.CurrentRegion.TwoLetterISORegionName == "CN"`（Windows「國家或地區」的設定，app 啟動時讀一次）。設定頁搜尋的「模型與空間」加「下載來源」、Hugging Face、hf-mirror（Mac 同）。DEBUG 的 `state` 有 `modelDownloadSource`、`modelConnectivityFailed`。
 - 驗證：`dotnet test`；虛擬機（使用者沒在錄音時）用 `--set modelDownloadSource=hf-mirror` 下載語言偵測模型，截圖設定頁的選單和提示。
