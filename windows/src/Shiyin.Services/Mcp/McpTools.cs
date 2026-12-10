@@ -87,7 +87,7 @@ public static partial class McpTools
         if (EnterpriseServer.McpBlocked(settings))
             return new Result("Your company's Shiyin server has turned off reading meetings from AI tools.", true);
         if (!settings.McpEnabled)
-            return new Result("Reading meetings is turned off in Shiyin. Ask the user to turn on \"讓 AI 工具讀取會議 / Let AI tools read meetings (MCP)\" in Shiyin › Settings › Advanced (進階).", true);  // l10n-skip
+            return new Result("Reading meetings is turned off in Shiyin. Ask the user to turn on \"讓 AI 工具讀取會議 / Let AI tools read meetings (MCP)\" in Shiyin › Settings › AI Tools (AI 工具).", true);  // l10n-skip
         if (!File.Exists(paths.Database)) return new Result("Shiyin has no meetings yet.", false);
         try
         {

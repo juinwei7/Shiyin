@@ -2136,7 +2136,7 @@ Windows 的做法在 design-windows §11.12。
   - `initialize`：客戶端要的版本在 `2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05` 裡就回同一個，不然回 `2025-06-18`。`serverInfo` 是 `{"name": "shiyin", "title": "Shiyin", "version": <app 版本>}`，`capabilities` 只有 `tools`，`instructions` 見 §44.2。
   - `tools/call` 的結果：`{"content": [{"type": "text", "text": …}], "isError": false|true}`。不認得的工具名稱回 JSON-RPC 錯誤 `-32602`；參數錯、會議找不到、功能關掉都是 `isError: true` 的結果（讓 AI 看得到原因）。
   - 每個工具加 `annotations: {"readOnlyHint": true, "openWorldHint": false}`。
-- 開關（R69.3）：`mcpEnabled`（UserDefaults，預設 NO）。每次 `tools/call` 都重讀（使用者可能剛在設定裡關掉）；關著時 `initialize`、`tools/list` 照常（AI 才知道有這些工具、能轉告使用者），`tools/call` 回 `isError`：「Reading meetings is turned off in Shiyin. Ask the user to turn on "讓 AI 工具讀取會議 / Let AI tools read meetings (MCP)" in Shiyin › Settings › Advanced (進階).」
+- 開關（R69.3）：`mcpEnabled`（UserDefaults，預設 NO）。每次 `tools/call` 都重讀（使用者可能剛在設定裡關掉）；關著時 `initialize`、`tools/list` 照常（AI 才知道有這些工具、能轉告使用者），`tools/call` 回 `isError`：「Reading meetings is turned off in Shiyin. Ask the user to turn on "讓 AI 工具讀取會議 / Let AI tools read meetings (MCP)" in Shiyin › Settings › AI Tools (AI 工具).」
 - 企業伺服器（R69.6）：`/api/v1/info` 加選填的 `mcp`（布林，沒有 = 允許）；登入、重新取得 info 時存進帳號（`Account.mcp`）。登入中且 `mcp == false` 時跟關掉一樣（回「Your company's Shiyin server has turned off reading meetings from AI tools.」），設定頁的開關不能打開。
 
 ### 44.2 工具（`MCPTools`，Mac、Windows 同一份輸出，標準答案 `mcp/calls.json`、`mcp/tools.json`）
