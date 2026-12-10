@@ -100,4 +100,32 @@ public sealed class UxConsistencyTests : IDisposable
         Assert.Equal(found, db.Replace(id, "Redis", "Valkey"));
         Assert.Equal(new ReplaceResult(0, false), db.CountOccurrences(id, "Redis"));
     }
+
+    [Fact]
+    public void GlossarySuggestionsShowFiveUntilExpanded()
+    {
+        // R160.18：預設列前 5 條、其他收起來；展開了全部列（同 Mac）
+        var twelve = Enumerable.Range(1, 12).Select(i => $"詞{i}").ToList();
+        var (first, hidden) = AppController.GlossarySuggestionPage(twelve, expanded: false);
+        Assert.Equal(twelve.Take(5), first);
+        Assert.Equal(7, hidden);
+        var (all, none) = AppController.GlossarySuggestionPage(twelve, expanded: true);
+        Assert.Equal(twelve, all);
+        Assert.Equal(0, none);
+        var (five, zero) = AppController.GlossarySuggestionPage(twelve.Take(5).ToList(), expanded: false);
+        Assert.Equal(5, five.Count);
+        Assert.Equal(0, zero);
+    }
+
+    [Fact]
+    public void DismissingAllGlossarySuggestions()
+    {
+        // R160.18 的「全部忽略」：建議的詞一次都不再建議；已經忽略過的再忽略一次不出錯
+        db.InsertMeeting(new Meeting { Title = "週會", MeetingDate = "2026-12-10", SourceFilename = "a.wav", Participants = "王小明, 陳美玲, 林大華" }, null);
+        var terms = db.GlossarySuggestions().Select(s => s.Term).ToList();
+        Assert.Equal(["林大華", "王小明", "陳美玲"], terms.Order(StringComparer.Ordinal));
+        db.DismissGlossarySuggestion(terms[0]);
+        db.DismissGlossarySuggestions(terms);
+        Assert.Empty(db.GlossarySuggestions());
+    }
 }
