@@ -185,8 +185,9 @@ struct SidebarView: View {
                             .tag(person.id)
                     }
                     if model.peopleOverview.isEmpty {
-                        Text("在逐字稿點「說話者 1」改成名字，或到設定錄一段你自己的聲音，拾音就會記住這個人。")
-                            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        // 一行說怎麼做（R160.10）：長的說明在右邊的空白頁，側欄放不下會被截斷
+                        Text("點逐字稿裡的說話者來認人")
+                            .font(.callout).foregroundStyle(.secondary).lineLimit(2)
                             .selectionDisabled()
                     }
                 }

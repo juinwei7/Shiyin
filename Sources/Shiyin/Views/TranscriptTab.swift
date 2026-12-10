@@ -23,11 +23,6 @@ struct TranscriptTab: View {
     /// 播放中的段落。由 PlaybackFollower 在換段時才更新，播放時間每次變動不會讓整份列表重算（design §21.12）
     @State private var currentSegmentId: Int64?
     @State private var speakerFilter: Int?
-    /// 正在改名的說話者和點的那一段：改名視窗掛在點的那一段（逐字稿是延遲建立的，第一段可能還不存在）
-    @State private var renaming: (speaker: Int, segment: Int64)?
-    @State private var renameText = ""
-    /// 改名時要不要用這段聲音認他（R130.1）
-    @State private var renameLearn = true
     /// 拆成兩句（design §46.2）：正在拆的那一句、游標的位置（UTF-16）、後半句的說話者（nil 是新的說話者）
     @State private var splittingId: Int64?
     @State private var splitOffset: Int?
@@ -278,6 +273,8 @@ struct TranscriptTab: View {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain)
                         .foregroundStyle(.secondary)
+                        .help("清除搜尋")
+                        .accessibilityLabel("清除搜尋")   // R160.14
                 }
             }
             .padding(.horizontal, 8)
@@ -345,7 +342,10 @@ struct TranscriptTab: View {
             Button("用詞修正…") { showReplace = true }
                 // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄
                 .disabled(detail.segments.isEmpty || model.detailStatus?.isActive == true)
-                .help("把逐字稿和會議紀錄裡的同一個詞一起改掉")
+                // 停用時寫原因（R160.7）
+                .help(detail.segments.isEmpty ? String(localized: "還沒有逐字稿")
+                      : model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能修正用詞")
+                      : String(localized: "把逐字稿和會議紀錄裡的同一個詞一起改掉"))
                 .fixedSize()
         }
     }
@@ -384,7 +384,8 @@ struct TranscriptTab: View {
                 }
                 Button(detail.cleanFailure == nil ? "產生精簡版" : "再試一次", systemImage: "text.badge.minus") { model.generateCleanTranscript() }
                     .disabled(model.detailStatus?.isActive == true)
-                    .help("會用整理工具的額度；長的會議要幾分鐘")
+                    .help(model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能產生精簡版")
+                          : String(localized: "會用整理工具的額度；長的會議要幾分鐘"))
             }
         }
         .contentFont()
@@ -540,9 +541,8 @@ struct TranscriptTab: View {
                 .frame(width: 58 * scale, alignment: .trailing)
             if let idx = segment.speaker {
                 Button {
-                    renameText = detail.speakerName(idx) ?? ""
-                    renameLearn = detail.speakerVoice[idx]?.learn ?? true
-                    if let id = segment.id { renaming = (idx, id) }
+                    // 重新命名說話者（R160.2）：主視窗打開同一個彈窗
+                    model.renamingSpeaker = idx
                 } label: {
                     // 頭像加名字（design §58.2、R83.2）
                     HStack(spacing: 6) {
@@ -556,23 +556,7 @@ struct TranscriptTab: View {
                 .foregroundStyle(Color.speaker(idx))
                 .frame(width: 96 * scale, alignment: .leading)
                 .lineLimit(1)
-                .help("點一下幫這位說話者改名")
-                .popover(isPresented: Binding(get: { renaming?.segment == segment.id && segment.id != nil },
-                                              set: { if !$0 { renaming = nil } })) {
-                    RenameSpeakerForm(name: $renameText, automatic: detail.speakerSources[idx] == "voiceprint",
-                                      learnVoice: detail.speakerVoice[idx]?.learnable == true ? $renameLearn : nil,
-                                      onReject: { model.rejectVoiceprintMatch(idx); renaming = nil },
-                                      mergeTargets: otherSpeakers(than: idx),
-                                      onMerge: { into in
-                                          renaming = nil
-                                          model.mergeSpeaker(idx, into: into)
-                                      },
-                                      undoLabel: detail.speakerUndoLabel,
-                                      onUndo: { renaming = nil; model.undoSpeakerEdit() }) {
-                        model.renameSpeaker(idx, to: renameText, learnVoice: detail.speakerVoice[idx]?.learnable == true ? renameLearn : nil)
-                        renaming = nil
-                    }
-                }
+                .help("點一下重新命名這位說話者")
             }
             if splittingId == segment.id {
                 splitEditor(segment)
@@ -726,7 +710,7 @@ struct TranscriptTab: View {
     private func segmentMenu(_ segment: Segment) -> [MenuEntry] {
         var entries: [MenuEntry] = [
             .action(String(localized: "從這裡播放"), icon: "play") { model.player.seek(to: segment.start) },
-            .action(String(localized: "編輯這一段"), icon: "pencil") { startEdit(segment) },
+            .action(String(localized: "編輯這一句"), icon: "pencil") { startEdit(segment) },   // 同「拆成兩句」「刪除這句」用「句」（R160.8）
             .action(String(localized: "拷貝"), icon: "doc.on.doc") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(segment.text, forType: .string)
@@ -748,11 +732,12 @@ struct TranscriptTab: View {
         if detail.segments.first(where: { $0.kind == "final" })?.id != id {
             entries.append(.action(String(localized: "從這裡分成兩場…"), icon: "rectangle.split.2x1") { model.splitMeetingRequest = id })
         }
-        entries.append(.action(String(localized: "刪除這句"), icon: "trash", destructive: true) { model.deleteSegment(id) })   // R89
         // 復原最近一次說話者的調整、刪除（R44.4、R89）：有東西可復原才出現
         if let label = detail.speakerUndoLabel {
             entries.append(.action(String(localized: "復原：\(label)"), icon: "arrow.uturn.backward") { model.undoSpeakerEdit() })
         }
+        // 刪除放最後、前面分隔線（R160.8）
+        entries += [.divider, .action(String(localized: "刪除這句"), icon: "trash", destructive: true) { model.deleteSegment(id) }]   // R89
         return entries
     }
 

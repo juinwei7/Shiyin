@@ -74,7 +74,7 @@ struct NotesEditor: View {
                                     TextField("時間", text: topic.start).frame(width: 70 * scale).monospacedDigit()
                                     TextField("議題", text: topic.title).contentTitleFont(16)
                                     Button { if notes.topics.indices.contains(i) { notes.topics.remove(at: i) } } label: { Image(systemName: "trash") }
-                                        .buttonStyle(.borderless).help("刪除這個議題")
+                                        .buttonStyle(.borderless).help("刪除這個議題").accessibilityLabel("刪除這個議題")
                                 }
                                 ItemsEditor(items: topic.points)
                             }
@@ -98,7 +98,7 @@ struct NotesEditor: View {
                                     HStack {
                                         TextField("名字", text: person.name).contentTitleFont(16)
                                         Button { if notes.people.indices.contains(i) { notes.people.remove(at: i) } } label: { Image(systemName: "trash") }
-                                            .buttonStyle(.borderless).help("刪除這個人的重點")
+                                            .buttonStyle(.borderless).help("刪除這個人的重點").accessibilityLabel("刪除這個人的重點")
                                     }
                                     ItemsEditor(items: person.points)
                                 }
@@ -118,7 +118,7 @@ struct NotesEditor: View {
                                     Text(item.question).meetingText()
                                     Spacer()
                                     Button { if notes.reviewItems.indices.contains(index) { notes.reviewItems.remove(at: index) } } label: { Image(systemName: "trash") }
-                                        .buttonStyle(.borderless).help("刪除這一題")
+                                        .buttonStyle(.borderless).help("刪除這一題").accessibilityLabel("刪除這一題")
                                 }
                             }
                         }
@@ -199,9 +199,10 @@ private struct RowButtons: View {
 
     var body: some View {
         HStack(spacing: 2) {
-            Button { move(index - 1) } label: { Image(systemName: "chevron.up") }.disabled(index == 0).help("往上移")
-            Button { move(index + 1) } label: { Image(systemName: "chevron.down") }.disabled(index >= count - 1).help("往下移")
-            Button(action: delete) { Image(systemName: "trash") }.help("刪除")
+            // VoiceOver 唸得出名字（R160.14）
+            Button { move(index - 1) } label: { Image(systemName: "chevron.up") }.disabled(index == 0).help("往上移").accessibilityLabel("往上移")
+            Button { move(index + 1) } label: { Image(systemName: "chevron.down") }.disabled(index >= count - 1).help("往下移").accessibilityLabel("往下移")
+            Button(action: delete) { Image(systemName: "trash") }.help("刪除").accessibilityLabel("刪除")
         }
         .buttonStyle(.borderless)
     }

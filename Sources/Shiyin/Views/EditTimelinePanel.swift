@@ -167,7 +167,7 @@ private struct EditHandle: View {
         RoundedRectangle(cornerRadius: 4)
             .fill(Color.celadon)
             .overlay(RoundedRectangle(cornerRadius: 1).fill(Color.black.opacity(0.35)).frame(width: 2, height: 22))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(focused ? Color.accentColor : Color.black.opacity(0.3), lineWidth: focused ? 2 : 1))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(focused ? Color.primary.opacity(0.75) : Color.black.opacity(0.3), lineWidth: focused ? 1.5 : 1))   // 焦點框不用強調色（R160.6）
             .frame(width: 9, height: EditTimelinePanel.trackHeight - 4)
             .contentShape(Rectangle().inset(by: -4))
             .onHover { inside in if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() } }

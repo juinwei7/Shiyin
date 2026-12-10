@@ -441,6 +441,10 @@ final class AppModel {
     var splitRequest: Int64?
     /// 編輯會議的畫面（R107、design §81.5）打開的那場
     var editingMeeting: Int64?
+    /// 正在重新命名的說話者（目前這場會議的編號，R160.2、design §135.2）：頁首、「+N」、逐字稿、右鍵都設這個，主視窗打開同一個彈窗
+    var renamingSpeaker: Int?
+    /// 人物頁的「錄一段我的聲音…」（R160.10）：設定的「說話者」頁看到就打開錄聲音的彈窗
+    var requestEnrollVoice = false
     /// 正在套用編輯、分成兩場、還原的那場（錄音接檔要幾秒）
     var applyingEdit: Int64?
     /// 正在等使用者確認的事（R106、design §80、§120.1）：同時只有一件。各種確認的名字（confirmDeleteFolder、confirmPurge…）
@@ -460,8 +464,6 @@ final class AppModel {
     var rediarizeMeetingId: Int64?
     /// 匯出對話框要匯出的會議：打開時記下，對話框開著時選取的會議換了也不變（design §20.9、R18.9）
     var exportMeetingId: Int64?
-    /// 確認對話框要刪的會議：按下 ⌘⌫ 時就決定，不然確認前選取的會議變了（例如錄音停止後跳到那場）會刪到別場
-    var deleteTargets: [Int64] = []
     var queuedCount = 0
     /// 排隊等轉錄的會議 id，照轉錄的順序（design §96.2）
     var transcribeQueue: [Int64] = []

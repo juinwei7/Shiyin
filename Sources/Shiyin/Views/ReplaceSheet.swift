@@ -29,6 +29,12 @@ struct ReplaceSheet: View {
             }
             Toggle("把正確寫法加進詞彙表，之後轉錄比較容易一次轉對", isOn: $addToGlossary)
                 .toggleStyle(.checkbox)
+            // 按之前就知道會改幾處（R160.11）：同 replace 的比對（區分大小寫）
+            if result == nil, let preview {
+                Text(previewText(preview))
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             if let result {
                 Text(resultText(result))
                     .font(.callout)
@@ -44,11 +50,29 @@ struct ReplaceSheet: View {
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
-                .disabled(find.isEmpty || find == replacement)
+                .disabled(find.isEmpty || find == replacement || preview?.isEmpty == true)
+                // 停用時寫原因（R160.7）
+                .help(find.isEmpty ? String(localized: "先填錯誤寫法") : find == replacement ? String(localized: "錯誤寫法和正確寫法一樣")
+                      : preview?.isEmpty == true ? String(localized: "這場會議裡沒有「\(find)」") : "")
             }
         }
         .sheetChrome(width: 480)
         .onAppear { find = initialFind }
+    }
+
+    /// 會改到的：逐字稿幾段、會議紀錄有沒有（已經載入的這場，不查資料庫）
+    private var preview: (segments: Int, notes: Bool, isEmpty: Bool)? {
+        guard !find.isEmpty, let detail = model.detail else { return nil }
+        let segments = detail.segments.count { $0.text.contains(find) }
+        let notes = detail.notes.map { $0.replacing(find, with: find + "\u{1}") != $0 } ?? false
+        return (segments, notes, segments == 0 && !notes)
+    }
+
+    private func previewText(_ p: (segments: Int, notes: Bool, isEmpty: Bool)) -> String {
+        if p.isEmpty { return String(localized: "這場會議裡沒有「\(find)」。") }
+        if p.segments > 0 && p.notes { return String(localized: "找到：逐字稿 \(p.segments) 段，會議紀錄也有。") }
+        if p.segments > 0 { return String(localized: "找到：逐字稿 \(p.segments) 段。") }
+        return String(localized: "找到：只有會議紀錄裡有。")
     }
 
     private func resultText(_ r: ReplaceResult) -> String {

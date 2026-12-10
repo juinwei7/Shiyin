@@ -280,7 +280,7 @@ struct ColleagueEmailsField: View {
                         HStack(spacing: 4) {
                             Text(names[email] ?? email).font(.callout)
                             Button { emails.removeAll { $0 == email } } label: { Image(systemName: "xmark").font(.caption2) }
-                                .buttonStyle(.plain).help("移除 \(email)")
+                                .buttonStyle(.plain).help("移除 \(email)").accessibilityLabel(Text("移除 \(email)"))
                         }
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Color.primary.opacity(0.08), in: Capsule())

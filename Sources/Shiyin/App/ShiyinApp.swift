@@ -179,7 +179,7 @@ struct AppCommands: Commands {
             Button("複製會議紀錄（Markdown）") { model.copyNotes(.markdown) }
                 .disabled(model.detail == nil)
             Divider()
-            Button("移到垃圾桶…") {
+            Button("移到垃圾桶") {
                 // ⌘⌫ 在輸入框裡是「刪到行首」，但選單的快捷鍵會比輸入框先收到，要交回給輸入框
                 if NSApp.currentEvent?.type == .keyDown, let text = NSApp.keyWindow?.firstResponder as? NSTextView {
                     text.deleteToBeginningOfLine(nil)

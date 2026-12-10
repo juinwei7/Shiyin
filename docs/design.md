@@ -5092,14 +5092,14 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 ### 135.4 其他第一批
 
 - 刪除「我的聲音」：`SpeakerSettings` 的「刪除」改成紅字「刪除…」，確認「刪除我的聲音？」「只刪這份聲音特徵，會議裡的名字照舊；之後要重錄才認得你。」。自訂範本的刪除（`TemplateSettings`）：確認「刪除範本「X」？」「用這個範本的會議照舊，之後新的會議改用預設範本。」（實際的行為照程式）。
-- 編輯會議資訊（`MeetingDetailView` 的 `MeetingInfoSheet`）：`canSave`＝標題不是空白且（標題、日期、與會者有改）；說明行：空白時「標題不能是空的」，沒改時照舊。
-- 強調色：`MergePickerSheet`、`MeetingEditSheet` 選到的列改 `Color.primary.opacity(0.11)`、圓角 8，勾用 `.primary`；`EditTimelinePanel` 把手的焦點框 `Color.primary.opacity(0.75)`、1.5 點；`MindMapView` 的時間點改用 `TimeButton` 同樣的顏色規則。
+- 編輯會議資訊（`MeetingDetailView` 的 `EditInfoForm`）：標題、日期、與會者都沒改時「儲存」停用（滑鼠提示「還沒有修改」）。標題清空可以存（交給整理時取名，同匯入的「選填」），說明行改成「標題空白時，整理會議紀錄時會自動取名。」。
+- 強調色：`MergePickerSheet`、`MeetingEditSheet` 選到的列改 `Color.primary.opacity(0.11)`、圓角 8，勾用 `.primary`；`EditTimelinePanel` 把手的焦點框 `Color.primary.opacity(0.75)`、1.5 點；`MindMapView` 的時間點改灰色（同 `TimeButton` 平常的顏色；心智圖沒有「正在播放到這裡」的狀態）。
 - 停用的原因：`.help(停用 ? 原因 : 原本的說明)`，同 `NotesTabs` 的「編輯」。
-- 用詞：「永久刪除…」（會議頁）、模型「刪除…」；「合併到」「移到」子選單不加「…」；設定的人物「重新命名…」；逐字稿段落選單：「編輯這一段…」「從這一段拆成兩段…」「刪除這一段」放最後（前面分隔線），「復原：…」移到刪除前面。人物選單「移除這個人…」加 `shortcut: "⌫"`。
+- 用詞：「永久刪除…」（會議頁）、模型「刪除…」；「合併到」「移到」子選單不加「…」；設定的人物「重新命名…」；逐字稿段落選單：用「句」（「編輯這一句」「拆成兩句…」「刪除這句」，就地編輯不開彈窗、不加「…」），「刪除這句」放最後（前面分隔線），「復原：…」移到刪除前面。人物選單「移除這個人…」加 `shortcut: "⌫"`。
 - 側欄搜尋結果（`SearchResultsList`）：列改用 `sidebarClick`（同會議列，不用 `.plain` 按鈕）、`sidebarSelectableRow` 的灰底，右鍵、「⋯」用 `meetingMenu`，↑↓ 換選取、Return 打開。
 - 空白頁：人物頁（`PeopleOverview` 沒有人時）圖示＋「還沒有認識的人」＋說明「在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音；先錄一段自己的聲音，第一場會議就認得你。」＋「錄一段我的聲音…」（打開設定的錄聲音彈窗）；側欄的提示改兩行。提問：例子變成可以點的小按鈕（`AskSuggestions`），依這場有沒有待辦、決議、未決問題選 2～3 個；所有會議用固定的 3 個。
 - 用詞修正：`AppDatabase.countOccurrences(meetingId, find)`（逐字稿段落、會議紀錄 JSON 的文字，區分大小寫，同 `replace`），輸入時（0.2 秒後）算，說明行下面一行「找到 N 處（逐字稿 N、會議紀錄 N）」；0 處時「全部取代」停用，提示「這場會議裡沒有「X」」。
-- 首次設定的整理工具：`Picker(.segmented)` 換成 `QuietSegmentedPicker`；選「先不用」時說明「之後在「設定 → 整理工具」隨時可以選。不整理時一樣有逐字稿、可以搜尋和匯出。」。
+- 首次設定的整理工具：查過，已經是 `QuietSegmentedPicker`，「先不用」也有「隨時可以到設定選」，不用改（盤點時把截圖看錯了）。
 - `Player`：計時器裡 `isPlaying` 值變了才設；`ShareSheet` 的會議在 `onAppear`、會議改了時讀一次存起來。
 - 無障礙：只有圖示的按鈕補 `.accessibilityLabel`（同 `.help` 的字）。
 

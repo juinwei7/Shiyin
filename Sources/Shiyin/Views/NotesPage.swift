@@ -187,7 +187,9 @@ struct NotesVersionBanner: View {
             Button("改用這一版") { model.useViewedNotesVersion() }
                 .primaryActionStyle()
                 .disabled(model.detailStatus?.isActive == true)
-                .help("這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來")
+                // 停用時寫原因（R160.7）
+                .help(model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能改用這一版")
+                      : String(localized: "這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來"))
         }
         .font(.callout)
         .padding(.horizontal, 14)

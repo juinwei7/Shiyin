@@ -20,8 +20,6 @@ enum Confirmation: Equatable {
     case restoreEdit(Int64)
     /// 刪除會議中的畫面
     case deleteScreen(Int64)
-    /// 移到垃圾桶：哪幾場在 AppModel.deleteTargets（按下的時候就決定）
-    case trash
     /// 「不再同步這場…」（雲端紀錄，R144、design §117.5）
     case cloudExclude(Int64)
     /// 共用資料夾（R151.2、design §126.2）：建立的人「停止共用…」、成員「離開…」
@@ -114,12 +112,6 @@ extension AppModel {
             return ConfirmRequest(id: "screen:\(id)", title: String(localized: "刪除 \(TimeFormat.string(at)) 的畫面？"),
                                   message: String(localized: "圖片和辨識出的文字都會刪掉。已經整理好的會議紀錄要重新整理才會拿掉這張的內容。"),
                                   confirmTitle: String(localized: "刪除")) { self.deleteScreen(id) }
-        case .trash:
-            let ids = deleteTargets
-            return ConfirmRequest(id: "trash:\(ids)", title: ids.count > 1 ? String(localized: "把 \(ids.count) 場會議移到垃圾桶？")
-                                                                         : String(localized: "把這場會議移到垃圾桶？"),
-                                  message: String(localized: "30 天內都可以從垃圾桶還原。"),
-                                  confirmTitle: String(localized: "移到垃圾桶")) { self.moveToTrash(ids) }
         }
     }
 
@@ -170,10 +162,6 @@ extension AppModel {
     var confirmDeleteScreen: Int64? {
         get { if case .deleteScreen(let id) = confirmation { id } else { nil } }
         set { setConfirmation(newValue.map { .deleteScreen($0) }, isCurrent: confirmDeleteScreen != nil) }
-    }
-    var confirmDelete: Bool {
-        get { confirmation == .trash }
-        set { setConfirmation(newValue ? .trash : nil, isCurrent: confirmDelete) }
     }
 }
 

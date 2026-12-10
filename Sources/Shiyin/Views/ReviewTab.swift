@@ -48,6 +48,9 @@ struct ReviewTab: View {
                 Button(draft.submitTitle) { model.submitReviewDraft() }
                     .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
                     .disabled(!draft.hasSomethingToSubmit || model.detailStatus?.isActive == true)
+                    // 停用時寫原因（R160.7）
+                    .help(model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能送出")
+                          : draft.hasSomethingToSubmit ? "" : String(localized: "先回答至少一題"))
             }
             .padding(.horizontal, embedded ? 0 : 32)
             .padding(.vertical, embedded ? 0 : 12)

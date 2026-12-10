@@ -25,8 +25,6 @@ struct ShareSheet: View {
     @State private var viewOnly = false
     @State private var days: Int? = 30
     @State private var contents = EnterpriseShares.Contents()
-    @State private var confirmNotice = false
-    @State private var confirmStop = false
     @State private var loaded = false
     @State private var emailPage: Bool
     @State private var emailItems = EmailAttachment.saved
@@ -36,7 +34,9 @@ struct ShareSheet: View {
     @State private var hasNotes = true
     @State private var packageLabel = String(localized: "整場會議（.shiyin，對方有拾音才能匯入）")
 
-    private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : (try? model.db.meeting(meetingId)) }
+    /// 不是目前這場時，打開時讀一次存起來（R160.13：不要每次重畫都查資料庫）
+    @State private var loadedMeeting: Meeting?
+    private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : loadedMeeting }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
 
     var body: some View {
@@ -64,6 +64,7 @@ struct ShareSheet: View {
         .frame(width: 520)
         .onDisappear { if emailing { model.shareTask?.cancel() } }
         .task {
+            if model.detail?.meeting.id != meetingId { loadedMeeting = try? model.db.meeting(meetingId) }
             hasNotes = meeting?.notes?.isEmpty == false
             packageLabel = Self.packageLabel(meeting)
             if let max = model.sharing?.maxDays { days = min(30, max) }
@@ -71,21 +72,26 @@ struct ShareSheet: View {
             await model.loadShareDetail(meetingId)
             loaded = true
         }
-        .confirmationDialog(EnterpriseServer.named(String(localized: "透過公司的伺服器分享？"), cloud: String(localized: "透過拾音雲端分享？")), isPresented: $confirmNotice) {
-            Button("分享") {
-                UserDefaults.standard.set(true, forKey: AppSettings.shareNoticeShown)
-                share()
-            }
-        } message: {
-            Text(EnterpriseServer.named(String(localized: "這場會議會存在 \(EnterpriseServer.shared.host)（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。"),
-                                        cloud: String(localized: "這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")))
-        }
-        .confirmationDialog(String(localized: "停止分享這場會議？"), isPresented: $confirmStop) {
-            Button("停止分享", role: .destructive) { Task { await model.stopSharing(meetingId) } }
-        } message: {
-            Text(EnterpriseServer.named(String(localized: "公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
-                                        cloud: String(localized: "拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")))
-        }
+    }
+
+    /// 第一次透過伺服器分享的說明（R160.1：拾音樣式的確認，疊在分享彈窗上）
+    private func confirmShareNotice() {
+        AppDialog.present(ConfirmRequest(
+            id: "shareNotice", title: EnterpriseServer.named(String(localized: "透過公司的伺服器分享？"), cloud: String(localized: "透過拾音雲端分享？")),
+            message: EnterpriseServer.named(String(localized: "這場會議會存在 \(EnterpriseServer.shared.host)（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。"),
+                                            cloud: String(localized: "這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")),
+            confirmTitle: String(localized: "分享"), destructive: false) {
+            UserDefaults.standard.set(true, forKey: AppSettings.shareNoticeShown)
+            share()
+        })
+    }
+
+    private func confirmStopSharing() {
+        AppDialog.present(ConfirmRequest(
+            id: "stopSharing", title: String(localized: "停止分享這場會議？"),
+            message: EnterpriseServer.named(String(localized: "公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
+                                            cloud: String(localized: "拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")),
+            confirmTitle: String(localized: "停止分享")) { [model, meetingId] in Task { await model.stopSharing(meetingId) } })
     }
 
     private var subtitle: String {
@@ -415,7 +421,7 @@ struct ShareSheet: View {
             Button("用 email 寄出…") { emailPage = true }
                 .buttonStyle(.link)
             if detail != nil, model.sharing != nil {
-                Button("停止分享…", role: .destructive) { confirmStop = true }
+                Button("停止分享…", role: .destructive) { confirmStopSharing() }
                     .buttonStyle(.plain).foregroundStyle(.red).disabled(model.shareBusy)
             }
             Spacer()
@@ -430,7 +436,7 @@ struct ShareSheet: View {
             if detail == nil, model.sharing != nil {
                 Button("分享") {
                     addDraft()
-                    if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmNotice = true }
+                    if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmShareNotice() }
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
