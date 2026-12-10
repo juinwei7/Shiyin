@@ -45,6 +45,7 @@ enum AppSettings {
     static let textSizeKey = "contentTextSize"   // 會議內容的文字大小，−1～5，0 是 100%（design §38.5）
     static let notesViewKey = "notesView"   // 紀錄分頁：list（條列）／mindMap（心智圖，design §42.4）
     static let mcpEnabledKey = "mcpEnabled"   // 讓 AI 工具讀取會議（本地 MCP，design §44.1），預設關
+    static let mcpAccessKey = "mcpAccess"     // AI 工具可以做的事：read / edit / delete（沒有值 = read，design §133.1）
     static let chineseScriptKey = "chineseScript"   // 中文的字：traditional／simplified（沒有值 = traditional，design §47.2）
     static let hideFromScreenSharingKey = "hideFromScreenSharing"   // 分享畫面時藏起拾音的視窗，預設關（design §53）
     static let showDockIconKey = "showDockIcon"   // 在 Dock 顯示拾音，預設開；關掉時沒有開著的視窗就只留選單列（design §113）
@@ -110,6 +111,7 @@ enum AppSettings {
     }
     static var autoSummarize: Bool { flag(autoSummarizeKey, default: true) }
     static var mcpEnabled: Bool { flag(mcpEnabledKey, default: false) }
+    static var mcpAccess: MCPAccess { MCPAccess(setting: d.string(forKey: mcpAccessKey)) }
     static var compressAudio: Bool { flag(compressAudioKey, default: true) }
     /// 本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）
     static var localAudioDays: Int { max(0, d.integer(forKey: localAudioDaysKey)) }

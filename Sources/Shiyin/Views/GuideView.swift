@@ -111,7 +111,9 @@ struct GuideView: View {
             GuideSection(title: String(localized: "讓 AI 工具讀取會議")) {
                 GuideBullet(String(localized: "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以直接讀拾音的會議：到「設定 → AI 工具」打開「讓 AI 工具讀取會議」，再按「加到 Claude Code」「加到 Codex」或「加到 Claude Desktop」。其他工具用「複製」自己貼上設定。拾音不用開著。"))
                 GuideBullet(String(localized: "加好之後在 AI 工具裡直接問，例如「列出我這週的會議」「上週所有會議的待辦有哪些」「找出提到預算的會議，整理成一段給主管」，也可以跟其他工具一起用（把待辦開成工單、寫週報）。回答裡的會議連結點了會打開拾音、跳到那個時間點。"))
-                GuideBullet(String(localized: "只能讀、不能改；垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台 Mac；關掉開關就讀不到了。"))
+                // 修改、刪除（design §133.5、R158）
+                GuideBullet(String(localized: "預設只能讀。在「AI 工具可以做的事」選「可以修改」，AI 工具也能幫你改會議紀錄（例如回答待確認）、標題、日期、參與者、資料夾、說話者的名字，或取代聽錯的字；選「可以修改和刪除」還能把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原；正在錄音、轉錄或整理的會議不能改。"))
+                GuideBullet(String(localized: "垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台 Mac；關掉開關就讀不到了。"))
             }
 
             GuideSection(title: String(localized: "設定（⌘,）")) {

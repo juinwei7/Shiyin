@@ -1889,6 +1889,91 @@
         }
       }
     },
+    "AI 工具修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edited by an AI tool"
+          }
+        }
+      }
+    },
+    "AI 工具只能搜尋、讀會議，不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具只能搜索、读会议，不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can only search and read meetings, not change them."
+          }
+        }
+      }
+    },
+    "AI 工具可以做的事": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以做的事"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What AI tools can do"
+          }
+        }
+      }
+    },
+    "AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话人的名字，也可以取代文字稿里的字。改过的会议记录可以从版本记录撤销。正在录音、转写或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can edit notes, titles, dates, participants, folders and speaker names, and replace text in transcripts. Edited notes can be restored from the version history. Meetings being recorded, transcribed or summarized can't be changed."
+          }
+        }
+      }
+    },
+    "AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字，或把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 工具可以改会议记录、标题、日期、参与者、文件夹、说话人的名字，也可以取代文字稿里的字，或把会议移到回收站（30 天内可以还原）。改过的会议记录可以从版本记录撤销。正在录音、转写或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools can edit notes, titles, dates, participants, folders and speaker names, replace text in transcripts, or move meetings to the Trash (restorable for 30 days). Edited notes can be restored from the version history. Meetings being recorded, transcribed or summarized can't be changed."
+          }
+        }
+      }
+    },
     "API key": {
       "extractionState": "manual"
     },
@@ -2150,19 +2235,19 @@
         }
       }
     },
-    "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿（只能讀、不能改），拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。": {
+    "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿，拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can search and read your meeting notes and transcripts (read-only), even when Shiyin isn't open. What they read is handled by that AI tool and leaves this Mac, just like when meeting notes are written."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和文字稿（只能读、不能改），拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。"
+            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以搜索、读你的会议记录和文字稿，拾音不用开着。读到的内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can search and read your notes and transcripts, even when Shiyin isn't open. What they read is handled by that AI tool and leaves this computer, just like summarizing."
           }
         }
       }
@@ -10555,19 +10640,19 @@
         }
       }
     },
-    "只能讀、不能改；垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台 Mac；關掉開關就讀不到了。": {
+    "只能讀取": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Read-only: AI tools can't change anything, and meetings in the Trash or still being recorded aren't available. The meeting content they read is handled by that AI tool and leaves this Mac, just like when meeting notes are written. Turn the switch off to stop access."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只能读、不能改；回收站里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。"
+            "value": "只能读取"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read only"
           }
         }
       }
@@ -10721,6 +10806,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "可以使用（%lld 秒）"
+          }
+        }
+      }
+    },
+    "可以修改": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以修改"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can edit"
+          }
+        }
+      }
+    },
+    "可以修改和刪除": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以修改和删除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can edit and delete"
           }
         }
       }
@@ -11792,6 +11911,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "回收站里的会议 30 天后会永久删除"
+          }
+        }
+      }
+    },
+    "垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台 Mac；關掉開關就讀不到了。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回收站里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台 Mac；关掉开关就读不到了。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings in the Trash or still being recorded aren't available. What AI tools read is handled by that tool and leaves this Mac, just like summarizing; turn the switch off and they can't read anything."
           }
         }
       }
@@ -37478,6 +37614,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "默认"
+          }
+        }
+      }
+    },
+    "預設只能讀。在「AI 工具可以做的事」選「可以修改」，AI 工具也能幫你改會議紀錄（例如回答待確認）、標題、日期、參與者、資料夾、說話者的名字，或取代聽錯的字；選「可以修改和刪除」還能把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原；正在錄音、轉錄或整理的會議不能改。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "默认只能读。在“AI 工具可以做的事”选“可以修改”，AI 工具也能帮你改会议记录（例如回答待确认）、标题、日期、参与者、文件夹、说话人的名字，或取代听错的字；选“可以修改和删除”还能把会议移到回收站（30 天内可以还原）。改过的会议记录可以从版本记录撤销；正在录音、转写或整理的会议不能改。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read-only by default. Choose “Can edit” under “What AI tools can do” and AI tools can also edit notes (for example, answer review questions), titles, dates, participants, folders and speaker names, or replace misheard words; “Can edit and delete” also lets them move meetings to the Trash (restorable for 30 days). Edited notes can be restored from the version history; meetings being recorded, transcribed or summarized can't be changed."
           }
         }
       }
