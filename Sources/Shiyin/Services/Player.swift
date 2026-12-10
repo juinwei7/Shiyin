@@ -45,7 +45,9 @@ final class Player {
             MainActor.assumeIsolated {
                 guard let self, let player = self.player else { return }
                 self.currentTime = time.seconds.isFinite ? time.seconds : 0
-                self.isPlaying = player.rate > 0
+                // 值變了才設（R160.13）：@Observable 設一樣的值也會讓讀它的畫面（播放列）重算
+                let playing = player.rate > 0
+                if self.isPlaying != playing { self.isPlaying = playing }
             }
         }
         Task {

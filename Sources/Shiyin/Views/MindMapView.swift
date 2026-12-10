@@ -156,7 +156,7 @@ private struct MindMapNode: View {
             let label = Text(box.time).font(.system(size: MindMap.timeSize).monospacedDigit()).lineLimit(1).fixedSize()
             Group {
                 if let onSeek, let seconds {
-                    Button { onSeek(seconds) } label: { label.foregroundStyle(Color.celadon) }
+                    Button { onSeek(seconds) } label: { label.foregroundStyle(Color.secondary) }   // 時間點平常灰色（R160.6，同 TimeButton；心智圖沒有正在播放的狀態）
                         .buttonStyle(.plain)
                         .help("從這裡播放")
                 } else {

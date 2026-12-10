@@ -35,10 +35,8 @@ extension AppModel {
         if ids.count == 1 {
             entries.append(.action(String(localized: "移到垃圾桶"), icon: "trash", shortcut: "⌘⌫", destructive: true) { self.moveToTrash(ids) })
         } else {
-            entries.append(.action(String(localized: "把 \(ids.count) 場會議移到垃圾桶…"), icon: "trash", destructive: true) {
-                self.deleteTargets = ids
-                self.confirmDelete = true
-            })
+            // 可以還原的不確認（R160.3、D252）：不加「…」
+            entries.append(.action(String(localized: "把 \(ids.count) 場會議移到垃圾桶"), icon: "trash", shortcut: "⌘⌫", destructive: true) { self.moveToTrash(ids) })
         }
         return entries
     }
@@ -74,7 +72,7 @@ extension AppModel {
             if canAddSubfolder(folder) {
                 entries.append(.action(String(localized: "新增子資料夾…"), icon: "folder.badge.plus") { self.renameTarget = .newSubfolder(folder) })
             }
-            entries.append(.submenu(String(localized: "移到…"), icon: "arrow.right.to.line", folderMoveTargets(folder).map { target in
+            entries.append(.submenu(String(localized: "移到"), icon: "arrow.right.to.line", folderMoveTargets(folder).map { target in
                 .action(target.parent.map { self.folderName($0) } ?? String(localized: "第一層"),
                         icon: target.current ? "checkmark" : target.parent == nil ? "arrow.up.to.line" : "folder",
                         enabled: !target.current && target.problem == nil, indent: target.indent,
@@ -126,7 +124,8 @@ extension AppModel {
             }))
         }
         entries += [.divider,
-                    .action(String(localized: "移除這個人…"), icon: "person.crop.circle.badge.minus", destructive: true) { self.confirmRemovePerson = person.id }]
+                    // 同人物頁的圖示，標 ⌫（R160.8，同資料夾、會議的選單）
+                    .action(String(localized: "移除這個人…"), icon: "person.badge.minus", shortcut: "⌫", destructive: true) { self.confirmRemovePerson = person.id }]
         return entries
     }
 
@@ -146,8 +145,9 @@ extension AppModel {
             entries.append(.action(String(localized: "從這裡播放"), icon: "play") { self.player.seek(to: seconds) })
         }
         entries += [.divider,
-                    .action(String(localized: "編輯這一條"), icon: "pencil", enabled: canEditNotes) { self.editingNoteItem = ref },
-                    .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes) { self.deleteNoteItem(ref) }]
+                    // 停用時寫原因（R160.7）
+                    .action(String(localized: "編輯這一條"), icon: "pencil", enabled: canEditNotes, help: noteEditBlockedReason) { self.editingNoteItem = ref },
+                    .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes, help: noteEditBlockedReason) { self.deleteNoteItem(ref) }]
         return entries
     }
 }

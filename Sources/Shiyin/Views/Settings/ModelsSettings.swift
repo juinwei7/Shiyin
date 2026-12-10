@@ -137,7 +137,6 @@ struct ModelRow: View {
     var deleteDisabled = false
     /// 下載速度（R159）：下載中每秒讀一次；nil 是這個模型沒有位元組的進度（說話者辨識）
     var speed: (() -> Double?)? = nil
-    @State private var confirmDelete = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -173,14 +172,14 @@ struct ModelRow: View {
             case .verifying: EmptyView()
             case .installed:
                 if let delete {
-                    Button("刪除", role: .destructive) { confirmDelete = true }
-                        .disabled(deleteDisabled)
-                        .help(deleteDisabled ? "正在轉錄，完成後才能刪除模型" : "")
-                        .confirmationDialog("刪除「\(title)」？", isPresented: $confirmDelete) {
-                            Button("刪除", role: .destructive, action: delete)
-                        } message: {
-                            Text("之後要用的時候需要重新下載。")
-                        }
+                    // 拾音樣式的確認（R160.1、R160.8：會開確認的加「…」）
+                    Button("刪除…", role: .destructive) {
+                        AppDialog.present(ConfirmRequest(id: "deleteModel", title: String(localized: "刪除「\(title)」？"),
+                                                         message: String(localized: "之後要用的時候需要重新下載。"),
+                                                         confirmTitle: String(localized: "刪除"), action: delete))
+                    }
+                    .disabled(deleteDisabled)
+                    .help(deleteDisabled ? "正在轉錄，完成後才能刪除模型" : "")
                 }
             case .paused, .failed: Button("繼續下載", action: start)
             case .missing: Button("下載", action: start).primaryActionStyle()

@@ -13,6 +13,15 @@ extension AppModel {
         return detailStatus?.isActive != true && recorder.meetingId != detail.meeting.id
     }
 
+    /// 不能編輯會議紀錄的原因（R160.7：停用時寫原因）；能編輯時 nil
+    var noteEditBlockedReason: String? {
+        guard !canEditNotes, let detail else { return nil }
+        if detail.meeting.deletedAt != nil { return String(localized: "垃圾桶裡的會議不能編輯，先還原") }
+        if recorder.meetingId == detail.meeting.id { return String(localized: "錄音中不能編輯") }
+        if detailStatus?.isActive == true { return String(localized: "正在處理這場會議，完成後才能編輯") }
+        return nil
+    }
+
     /// 就地改一條紀錄（雙擊、右鍵「編輯這一條」）：存成一個版本，同手動編輯
     func editNoteItem(_ ref: NoteItemRef, text: String) {
         editingNoteItem = nil
@@ -73,8 +82,8 @@ extension AppModel {
             if showTrash {
                 confirmPurge = ids
             } else {
-                deleteTargets = ids
-                confirmDelete = true
+                // 可以還原的不確認（R160.3、D252）
+                moveToTrash(ids)
             }
         } else if !showTrash, let folder = folderFilter {
             // 我加入的共用資料夾：Delete 是「離開…」（design §126.2）

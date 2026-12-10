@@ -66,8 +66,8 @@ extension AppModel {
     func requestDelete() {
         let ids = multiSelected.isEmpty ? [selection].compactMap { $0 } : multiSelected
         guard !ids.isEmpty else { return }
-        deleteTargets = ids
-        confirmDelete = true
+        // 可以還原的不確認（R160.3、D252）：直接移、提示可以從垃圾桶還原
+        moveToTrash(ids)
     }
 
     /// 照公司規定清掉舊的錄音、會議（R142.2）：錄音中、還有工作的會議不動；正在看的那場錄音被刪時停止播放
@@ -90,8 +90,9 @@ extension AppModel {
     func moveToTrash(_ ids: [Int64]) {
         let recording = recorder.isRecording ? recorder.meetingId : nil
         if let recording, ids.contains(recording) {
-            errorMessage = ids.count == 1 ? String(localized: "這場會議還在錄音，請先停止錄音再移到垃圾桶")
-                                          : String(localized: "還在錄音的那場會議沒有移到垃圾桶，請先停止錄音")
+            // 只有這一場：是「不能做的原因」，底部提示就好（R160.1，不跳彈窗）；多選時其他場照樣移，這句要留著讓人注意到
+            if ids.count == 1 { noticeMessage = String(localized: "這場會議還在錄音，請先停止錄音再移到垃圾桶") }
+            else { errorMessage = String(localized: "還在錄音的那場會議沒有移到垃圾桶，請先停止錄音") }
         }
         // 已經在垃圾桶裡就不再處理，不然 30 天的期限會重新計算
         let targets = ids.filter { $0 != recording && (try? db.meeting($0))?.deletedAt == nil }

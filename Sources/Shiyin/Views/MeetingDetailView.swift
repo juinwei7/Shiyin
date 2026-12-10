@@ -74,11 +74,6 @@ struct MeetingHeader: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
     @State private var editing = false
-    /// 會議頁上方的說話者：點名字重新命名（R100，同逐字稿點說話者）
-    @State private var renamingSpeaker: Int?
-    @State private var speakerName = ""
-    /// 要不要用這段聲音認他（R130.1）
-    @State private var speakerLearn = true
 
     var body: some View {
         let meeting = detail.meeting
@@ -191,11 +186,6 @@ struct MeetingHeader: View {
                 }) {
                     Text("+\(more.count)")
                 }
-                // 收在「+N」裡的人改名：輸入框從「+N」彈出
-                .popover(isPresented: Binding(get: { renamingSpeaker.map(more.contains) ?? false },
-                                              set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
-                    if let idx = renamingSpeaker { renameForm(idx) }
-                }
             }
         }
     }
@@ -217,9 +207,6 @@ struct MeetingHeader: View {
         }
         // 自己畫的右鍵選單（R105.5）：app 層級看右鍵，按鈕吃不掉
         .floatingContextMenu { speakerMenu(idx) }
-        .popover(isPresented: Binding(get: { renamingSpeaker == idx }, set: { if !$0 { renamingSpeaker = nil } }), arrowEdge: .bottom) {
-            renameForm(idx)
-        }
     }
 
     /// 點名字的選單：自動帶入的是「是別人／不是他」（R33.4）；其他的同右鍵（重新命名、合併到）。「+N」裡的子選單也用這份
@@ -233,32 +220,9 @@ struct MeetingHeader: View {
             items += others.map { other in .action(other) { model.renameSpeaker(idx, to: other) } }
             items.append(.divider)
         }
-        items.append(.action(String(localized: "其他人…（到逐字稿改名）")) { model.tab = .transcript })
+        items.append(.action(String(localized: "其他人…")) { startRenaming(idx) })
         items += [.divider, .action(String(localized: "不是\(name)（不知道是誰）")) { model.rejectVoiceprintMatch(idx) }]
         return items
-    }
-
-    /// 說話者名字的輸入框：同彈窗的元件（R106、design §80）
-    private func renameForm(_ idx: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("說話者名字").font(.title3).fontWeight(.bold)
-            SheetTextField(placeholder: String(localized: "名字"), text: $speakerName, focusOnAppear: true) { saveSpeakerName(idx) }
-                .frame(width: 260)
-            if detail.speakerVoice[idx]?.learnable == true, LearnVoiceToggle.shows(for: speakerName) {
-                LearnVoiceToggle(isOn: $speakerLearn).frame(width: 260, alignment: .leading)
-            }
-            HStack(spacing: 8) {
-                Spacer()
-                Button("取消") { renamingSpeaker = nil }
-                    .buttonStyle(SheetPillButtonStyle(.secondary))
-                    .keyboardShortcut(.cancelAction)
-                Button("儲存") { saveSpeakerName(idx) }
-                    .buttonStyle(SheetPillButtonStyle(.primary))
-                    .keyboardShortcut(.defaultAction)
-                    .disabled(speakerName.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-        }
-        .padding(16)
     }
 
     /// 說話者的右鍵（R100）：重新命名、合併到別的說話者（同逐字稿）
@@ -273,21 +237,8 @@ struct MeetingHeader: View {
         return items
     }
 
-    private func startRenaming(_ idx: Int) {
-        speakerName = detail.speakers[idx] ?? ""
-        speakerLearn = detail.speakerVoice[idx]?.learn ?? true
-        renamingSpeaker = idx
-    }
-
-    private func saveSpeakerName(_ idx: Int) {
-        let name = speakerName.trimmingCharacters(in: .whitespaces)
-        renamingSpeaker = nil
-        let voice = detail.speakerVoice[idx]
-        let learn = voice?.learnable == true ? speakerLearn : nil
-        // 名字沒改、只改了「用這段聲音認得他」也要存（R130.2）
-        guard !name.isEmpty, name != detail.speakers[idx] || (learn != nil && learn != voice?.learn) else { return }
-        model.renameSpeaker(idx, to: name, learnVoice: learn)
-    }
+    /// 重新命名說話者（R160.2）：同逐字稿，主視窗打開同一個彈窗
+    private func startRenaming(_ idx: Int) { model.renamingSpeaker = idx }
 
     /// 「會議設定」：範本、會議語言、大約幾個人放在一起（design §59、R84.2）；文件選單照舊
     @ViewBuilder
@@ -363,8 +314,13 @@ struct EditInfoForm: View {
     @State private var prefilled = ""
 
     var body: some View {
+        let edited = title.trimmingCharacters(in: .whitespaces)
+        // 沒改就不能按（R160.5）；標題清空是交給整理時取名（同匯入的「選填」），可以存
+        let changed = edited != meeting.displayTitle || DateText.string(date) != meeting.meetingDate || participants != prefilled
         VStack(alignment: .leading, spacing: 18) {
-            SheetHeader(title: String(localized: "編輯會議資訊"), subtitle: String(localized: "標題、日期、與會者。"), onClose: onDone)
+            SheetHeader(title: String(localized: "編輯會議資訊"),
+                        subtitle: edited.isEmpty ? String(localized: "標題空白時，整理會議紀錄時會自動取名。") : String(localized: "標題、日期、與會者。"),
+                        onClose: onDone)
             VStack(alignment: .leading, spacing: 6) {
                 SheetFieldLabel(String(localized: "標題"))
                 SheetTextField(placeholder: String(localized: "標題"), text: $title, focusOnAppear: true)
@@ -394,13 +350,14 @@ struct EditInfoForm: View {
                 Button("儲存") {
                     // 標題欄預先填的是顯示用的標題（還沒命名時是檔名）；沒動過就照原樣存，不然會被當成自訂標題鎖住，整理時不會再取名。
                     // 與會者一樣：預先帶入的說話者沒動過就不寫進去（說話者之後改名，這裡才不會留著舊名字）
-                    let edited = title.trimmingCharacters(in: .whitespaces)
                     model.updateInfo(title: edited == meeting.displayTitle ? meeting.title : edited,
                                      date: DateText.string(date), participants: participants == prefilled ? meeting.participants : participants)
                     onDone()
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
+                .disabled(!changed)
+                .help(changed ? "" : String(localized: "還沒有修改"))
             }
         }
         .sheetChrome()
@@ -424,7 +381,7 @@ struct TrashBanner: View {
             Label("這場會議在垃圾桶裡，30 天後會永久刪除", systemImage: "trash")
             Spacer()
             Button("還原") { model.restore(meetingId) }
-            Button("永久刪除", role: .destructive) { model.confirmPurge = [meetingId] }
+            Button("永久刪除…", role: .destructive) { model.confirmPurge = [meetingId] }   // 會開確認（R160.8）
         }
         .font(.callout)
         .padding(.horizontal, 14)

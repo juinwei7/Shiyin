@@ -35,24 +35,31 @@ struct RootView: View {
             .sheet(isPresented: $model.showAccountSheet) { AccountSheet() }
             .sheet(isPresented: $model.showRediarizeSheet) { RediarizeSheet() }
             .sheet(isPresented: $model.showStopTimerSheet) { StopTimerSheet() }
-            .alert("出了一點問題", isPresented: Binding(get: { model.errorMessage != nil },
-                                                   set: { if !$0 { model.errorMessage = nil } })) {
-                Button("好") {}
-            } message: {
-                Text(model.errorMessage ?? "")
+            // 錯誤、麥克風權限、錄音的提醒（R160.1、design §135.1）：拾音樣式的彈窗，疊在最上層的彈窗上（匯出、分享開著時也看得到）。
+            // initial：主視窗關著時發生的，打開時才出現（同原本的警告框）
+            .onChange(of: model.errorMessage, initial: true) { _, message in
+                guard let message else { return AppDialog.dismiss("error") }
+                AppDialog.present(ConfirmRequest(id: "error", title: String(localized: "出了一點問題"), message: message,
+                                                 confirmTitle: String(localized: "好"), destructive: false, cancelTitle: nil) {
+                    if model.errorMessage == message { model.errorMessage = nil }
+                }, in: AppDialog.mainWindow)
             }
-            .alert("拾音沒有麥克風權限", isPresented: Binding(get: { model.recorder.permissionDenied },
-                                                       set: { model.recorder.permissionDenied = $0 })) {
-                Button("打開系統設定") { Recorder.openPrivacySettings() }
-                Button("取消", role: .cancel) {}
-            } message: {
-                Text("請到「系統設定 → 隱私權與安全性 → 麥克風」打開「拾音」，再重新開始錄音。")
+            .onChange(of: model.recorder.permissionDenied, initial: true) { _, denied in
+                guard denied else { return AppDialog.dismiss("microphone") }
+                AppDialog.present(ConfirmRequest(id: "microphone", title: String(localized: "拾音沒有麥克風權限"),
+                                                 message: String(localized: "請到「系統設定 → 隱私權與安全性 → 麥克風」打開「拾音」，再重新開始錄音。"),
+                                                 confirmTitle: String(localized: "打開系統設定"), destructive: false,
+                                                 onCancel: { model.recorder.permissionDenied = false }) {
+                    model.recorder.permissionDenied = false
+                    Recorder.openPrivacySettings()
+                }, in: AppDialog.mainWindow)
             }
-            .alert("錄音的提醒", isPresented: Binding(get: { model.recorder.failureMessage != nil },
-                                                 set: { if !$0 { model.recorder.failureMessage = nil } })) {
-                Button("好") {}
-            } message: {
-                Text(model.recorder.failureMessage ?? "")
+            .onChange(of: model.recorder.failureMessage, initial: true) { _, message in
+                guard let message else { return AppDialog.dismiss("recording") }
+                AppDialog.present(ConfirmRequest(id: "recording", title: String(localized: "錄音的提醒"), message: message,
+                                                 confirmTitle: String(localized: "好"), destructive: false, cancelTitle: nil) {
+                    if model.recorder.failureMessage == message { model.recorder.failureMessage = nil }
+                }, in: AppDialog.mainWindow)
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
@@ -218,25 +225,25 @@ struct MainView: View {
         }
         // 共用資料夾（R151、design §126.2）：拆成自己的修飾器，這一串太長時 CI 的編譯器型別檢查會逾時
         .modifier(SharedFolderSheets())
-        // 有新版時詢問（R10.6）
-        .alert(String(localized: "拾音 \(model.updater.prompt?.version ?? "") 可以更新了"), isPresented: Binding(
-            get: { model.updater.prompt != nil }, set: { if !$0 { model.updater.prompt = nil } })) {
-            Button("稍後", role: .cancel) {
-                model.updater.prompt = nil
-                UsageStats.shared.updateEvent("later")
-            }
-            Button("下載並更新") {
-                if let manifest = model.updater.prompt {
-                    model.updater.prompt = nil
-                    model.noticeMessage = String(localized: "正在下載更新，完成後拾音會自動重新打開")
-                    Task { await model.updater.install(manifest, model: model) }
-                }
-            }
-        } message: {
+        // 重新命名說話者（R160.2）
+        .modifier(SpeakerRenameSheets())
+        // 有新版時詢問（R10.6）：拾音樣式的彈窗（R160.1、design §135.1）
+        .onChange(of: model.updater.prompt?.version, initial: true) { _, version in
+            guard let version, let manifest = model.updater.prompt else { return AppDialog.dismiss("update") }
             // 更新內容只列前幾項（R10.6、design §12）：tag 的說明中英各一段、每段好幾條，整段放進對話框太長
-            Text([ReleaseNotes.text(model.updater.prompt?.notes, english: MeetingLanguage.interface == .en),
-                  String(localized: "目前是 \(Updater.currentVersion)。更新時拾音會結束並重新打開，會議資料都會保留。")]
-                .filter { !$0.isEmpty }.joined(separator: "\n\n"))
+            let message = [ReleaseNotes.text(manifest.notes, english: MeetingLanguage.interface == .en),
+                           String(localized: "目前是 \(Updater.currentVersion)。更新時拾音會結束並重新打開，會議資料都會保留。")]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
+            AppDialog.present(ConfirmRequest(id: "update", title: String(localized: "拾音 \(version) 可以更新了"), message: message,
+                                             confirmTitle: String(localized: "下載並更新"), destructive: false, cancelTitle: String(localized: "稍後"),
+                                             onCancel: {
+                                                 model.updater.prompt = nil
+                                                 UsageStats.shared.updateEvent("later")
+                                             }) {
+                model.updater.prompt = nil
+                model.noticeMessage = String(localized: "正在下載更新，完成後拾音會自動重新打開")
+                Task { await model.updater.install(manifest, model: model) }
+            }, in: AppDialog.mainWindow)
         }
         // 刪除、移除、分成兩場的確認（R106、design §80）：同一種彈窗，取代系統的確認對話框
         .sheet(item: Binding(get: { model.activeConfirmation }, set: { if $0 == nil { model.clearConfirmations() } })) { ConfirmSheet(request: $0) }
@@ -299,10 +306,8 @@ struct MultiSelectionView: View {
                     // 同右鍵的「移到資料夾 ›」（自己畫的選單，R105.5）
                     FloatingMenuDropdown(String(localized: "移到資料夾"), systemImage: "folder", bordered: true) { folderEntries }
                         .foregroundStyle(Color.primary)   // 這個畫面的按鈕預設是強調色，不用（R128.6）
-                    Button("移到垃圾桶…", role: .destructive) {
-                        model.deleteTargets = ids
-                        model.confirmDelete = true
-                    }
+                    // 可以還原的不確認（R160.3、D252），做完提示
+                    Button("移到垃圾桶", role: .destructive) { model.moveToTrash(ids) }
                 }
             }
         }

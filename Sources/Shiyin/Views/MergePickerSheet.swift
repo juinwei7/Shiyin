@@ -74,12 +74,12 @@ struct MergePickerSheet: View {
                     }
                 }
                 Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(Color.celadon).fontWeight(.semibold) }
+                if selected { Image(systemName: "checkmark").foregroundStyle(.primary).fontWeight(.semibold) }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Color.celadon.opacity(0.16) : .clear))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(selected ? Color.celadon.opacity(0.7) : .clear))
+            // 選到的是灰底，不用強調色（R160.6）
+            .background(RoundedRectangle(cornerRadius: 8).fill(selected ? Color.primary.opacity(0.11) : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

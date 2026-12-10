@@ -301,7 +301,7 @@ enum DebugControl {
             if state == .into { model.moveFolder(id, parent: target) } else { model.moveSidebarItem(key, to: on, before: state == .before) }
         case "folderstate": if args.count > 1 { write(folderState(model), to: args[1]) }
         case "importinto": if args.count > 2, let folder = creating(args[1]) { model.reload(); model.importDropped([URL(fileURLWithPath: args[2])], into: folder) }   // 等於從 Finder 把檔案拖到資料夾（R103.3）
-        // 重新命名的彈窗（R102、design §76）：renameui <meeting|folder|person|bookmark|newfolder> <id、名稱或會議 id,…>
+        // 重新命名的彈窗（R102、design §76）：renameui <meeting|folder|person|bookmark|speaker|newfolder> <id、名稱或會議 id,…>
         case "renameui":
             guard args.count > 2 else { break }
             switch args[1] {
@@ -309,6 +309,7 @@ enum DebugControl {
             case "folder": if let folder = named(args[2]) { model.renameTarget = .folder(folder) }
             case "person": if let i = Int64(args[2]) { model.renameTarget = .person(i) }
             case "bookmark": if let i = Int64(args[2]) { model.renameTarget = .bookmark(i) }
+            case "speaker": if let i = Int(args[2]) { model.renamingSpeaker = i }   // renameui speaker <編號>：目前會議的說話者（R160.2）
             case "newfolder": model.renameTarget = .newFolder(args[2].split(separator: ",").compactMap { Int64($0) })
             case "subfolder": if let i = Int64(args[2]) { model.renameTarget = .newSubfolder(i) }   // renameui subfolder <上層 id>（R153.1）
             default: break
@@ -1060,6 +1061,11 @@ enum DebugControl {
                 }
             }
         // pressbutton <按鈕的字> [視窗編號]：按 AppKit 的按鈕（確認對話框的 NSAlert 在桌面層時 AX 看不到、clickat 點不到）
+        // 側欄按 Delete、⌘⌫／選單列的「移到垃圾桶」背後的函式（背景的測試版收不到選單的快捷鍵，R160.3 的驗證）
+        case "sidebardelete": model.sidebarDelete()
+        case "requestdelete": model.requestDelete()
+        case "errormessage":   // errormessage <文字>：等於出錯，驗證拾音樣式的錯誤彈窗、疊在別的彈窗上（R160.1、design §135.6）
+            model.errorMessage = args.dropFirst().joined(separator: " ")
         case "pressbutton":
             func find(_ view: NSView) -> NSButton? {
                 if let button = view as? NSButton, button.title == args[1], button.isEnabled { return button }
@@ -1748,7 +1754,7 @@ enum DebugControl {
                             return []
                         }
                         let entries: [MenuEntry] = switch kind {
-                        case "move": folder.map { submenu(model.folderMenu($0), String(localized: "移到…")) } ?? []
+                        case "move": folder.map { submenu(model.folderMenu($0), String(localized: "移到")) } ?? []
                         case "meeting": model.selection.map { submenu(model.meetingMenu([$0]), String(localized: "移到資料夾")) } ?? []
                         default: folder.map { model.folderMenu($0) } ?? []
                         }
@@ -1767,9 +1773,8 @@ enum DebugControl {
                 case "account": AnyView(AccountSheet().environment(model).tint(.celadon))   // 舊用戶的帳號彈窗（design §109.3）
                 case "rediarize":   // 重新辨識說話者（示範會議沒有錄音，requestRediarize 打不開）
                     { model.rediarizeMeetingId = model.selection; return AnyView(RediarizeSheet().environment(model)) }()
-                default: AnyView(RenameSpeakerForm(name: .constant(args.contains("learn") ? "陳美玲" : "說話者 2"), automatic: !args.contains("learn"),   // l10n-skip
-                                                   learnVoice: args.contains("learn") ? .constant(true) : nil, onReject: {},   // rename learn：有「用這段聲音認得他」（design §104.3）
-                                                   mergeTargets: [(1, "小明"), (3, "說話者 3")], onMerge: { _ in }, onSave: {}))   // l10n-skip
+                // rename [說話者編號]：重新命名說話者的彈窗（R160.2），用目前選取的會議
+                default: AnyView(RenameSpeakerSheet(idx: args.count > 2 ? Int(args[2]) ?? 2 : 2).environment(model))
                 }
                 window.contentView = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))
                 window.setContentSize(window.contentView!.fittingSize)
@@ -1796,7 +1801,7 @@ enum DebugControl {
             "selection": model.selection ?? -1,
             // 多選、清空垃圾桶、分割會議（design §62、§64）
             "multiSelected": model.multiSelected, "showTrash": model.showTrash, "trashCount": model.trash.count,
-            "confirmDelete": model.confirmDelete, "deleteTargets": model.deleteTargets, "confirmPurge": model.confirmPurge ?? [],
+            "confirmPurge": model.confirmPurge ?? [],
             "confirmEmptyTrash": model.confirmEmptyTrash, "splitMeetingRequest": model.splitMeetingRequest ?? -1,
             "splittingMeeting": model.applyingEdit ?? -1,
             "tab": model.tab.rawValue, "reviewExpanded": model.reviewExpanded, "userNotesExpanded": model.userNotesExpanded,
@@ -1993,6 +1998,7 @@ enum DebugControl {
             "exportMeeting": model.exportMeetingId as Any,
             "search": ["query": model.searchQuery, "searched": model.searchedQuery, "rebuilding": model.rebuildingSearch, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
             "trash": model.trash.map { $0.id },
+            "dialogs": AppDialog.openIds,   // 開著的拾音樣式彈窗（R160.1）
             "templates": model.templates.map { $0.id },
             "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id, "shared": model.folderSharing($0.id),
                                              "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0,

@@ -104,12 +104,12 @@ struct MeetingEditSheet: View {
         @Bindable var editor = editor
         return HStack(spacing: 4) {
             Button { editor.zoom = max(1, editor.zoom / 1.5) } label: { Image(systemName: "minus.magnifyingglass") }
-                .buttonStyle(.borderless).help("縮小時間軸").disabled(editor.zoom <= 1)
+                .buttonStyle(.borderless).help("縮小時間軸").accessibilityLabel("縮小時間軸").disabled(editor.zoom <= 1)
             Slider(value: Binding(get: { Foundation.log(editor.zoom) }, set: { editor.zoom = exp($0) }), in: 0...Foundation.log(40.0))
                 .controlSize(.small).frame(width: 80)
                 .accessibilityLabel("時間軸的縮放")
             Button { editor.zoom = min(40, editor.zoom * 1.5) } label: { Image(systemName: "plus.magnifyingglass") }
-                .buttonStyle(.borderless).help("放大時間軸（也可以在時間軸上用觸控板捏合）").disabled(editor.zoom >= 40)
+                .buttonStyle(.borderless).help("放大時間軸（也可以在時間軸上用觸控板捏合）").accessibilityLabel("放大時間軸").disabled(editor.zoom >= 40)
         }
         .foregroundStyle(.secondary)
     }
@@ -332,7 +332,7 @@ private struct EditTranscriptList: View {
         }
         .padding(.vertical, 4)
         .padding(.horizontal, 8)
-        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.accentColor.opacity(0.18) : isCurrent ? Color.primary.opacity(0.07) : .clear))
+        .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.primary.opacity(0.11) : isCurrent ? Color.primary.opacity(0.07) : .clear))   // 選到的是灰底（R160.6）
         .contentShape(Rectangle())
         .onHover { inside in hovered = inside ? line.id : (hovered == line.id ? nil : hovered) }
         .onTapGesture { click(line) }

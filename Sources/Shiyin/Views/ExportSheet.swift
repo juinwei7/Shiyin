@@ -57,6 +57,7 @@ struct ExportSheet: View {
             if item == .transcript {
                 HStack(spacing: 18) {
                     Toggle("包含時間點", isOn: $times).disabled(format == "srt" || format == "vtt")
+                        .help(format == "srt" || format == "vtt" ? String(localized: "字幕格式一定有時間點") : "")
                     Toggle("包含說話者", isOn: $speakers)
                     if canTranslate {
                         Toggle("附上翻譯", isOn: $withTranslation)

@@ -20,6 +20,7 @@ struct PlayerBar: View {
             .buttonStyle(.plain)
             .disabled(!player.isLoaded)
             .help(player.isPlaying ? "暫停（空白鍵）" : "播放（空白鍵）")
+            .accessibilityLabel(player.isPlaying ? String(localized: "暫停") : String(localized: "播放"))   // R160.14
 
             Text(TimeFormat.string(player.currentTime))
                 .font(.callout.monospacedDigit())

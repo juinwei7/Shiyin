@@ -8,11 +8,8 @@ import UniformTypeIdentifiers
 struct SpeakerSettings: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.voiceprintsKey) private var voiceprints = true
-    @State private var renaming: Int64?
-    @State private var renameText = ""
-    @State private var confirmDeleteAll = false
-    /// 移除一個人的確認（R100：會丟聲音特徵，要確認；同人物頁）
-    @State private var removing: PersonSummary?
+    /// 重新命名用同側欄人物的彈窗（R160.8）
+    @State private var renameTarget: RenameTarget?
 
     var body: some View {
         Toggle("記住說話者的聲音，之後的會議自動帶入名字", isOn: $voiceprints)
@@ -22,8 +19,14 @@ struct SpeakerSettings: View {
         HStack {
             Text("認識的人").font(.headline)
             Spacer()
-            Button("全部刪除…") { confirmDeleteAll = true }
-                .disabled(model.people.isEmpty)
+            Button("全部刪除…") {
+                // 拾音樣式的確認（R160.1）
+                AppDialog.present(ConfirmRequest(id: "deleteAllPeople", title: String(localized: "刪除所有認識的人的聲音特徵？"),
+                                                 message: String(localized: "已經帶入的名字會留著，之後的會議不會再自動帶入。"),
+                                                 confirmTitle: String(localized: "全部刪除")) { model.deleteAllPeople() })
+            }
+            .disabled(model.people.isEmpty)
+            .help(model.people.isEmpty ? String(localized: "還沒有認識的人") : "")
         }
         // 掛在一定會出現的這一列：原本掛在下面的 ForEach 上，名單是空的時候 ForEach 沒有任何一列、onAppear 不會跑，
         // 名單就永遠讀不進來，一直顯示「還沒有認識的人」（GitHub #40）
@@ -34,44 +37,36 @@ struct SpeakerSettings: View {
         }
         ForEach(model.people) { person in
             HStack(spacing: 10) {
-                if renaming == person.id {
-                    TextField("名字", text: $renameText)
-                        .textFieldStyle(.roundedBorder)
-                        .onSubmit { model.renamePerson(person.id, to: renameText); renaming = nil }
-                    Button("取消") { renaming = nil }.buttonStyle(.link)
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        // 錄過「我的聲音」的人（design §56.3、R80.4）
-                        Text(person.enrolledAt != nil ? String(localized: "\(person.name)（我）") : person.name)
-                        Text(detailLine(person)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer()
-                    Button("重新命名") { renameText = person.name; renaming = person.id }.buttonStyle(.link)
-                    Button { removing = person } label: { Image(systemName: "trash") }
-                        .buttonStyle(.borderless).help("移除「\(person.name)」（會議裡的名字留著）")
+                VStack(alignment: .leading, spacing: 2) {
+                    // 錄過「我的聲音」的人（design §56.3、R80.4）
+                    Text(person.enrolledAt != nil ? String(localized: "\(person.name)（我）") : person.name)
+                    Text(detailLine(person)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
+                Spacer()
+                Button("重新命名…") { renameTarget = .person(person.id) }.buttonStyle(.link)
+                Button { confirmRemove(person) } label: { Image(systemName: "trash") }
+                    .buttonStyle(.borderless)
+                    .help("移除「\(person.name)」（會議裡的名字留著）")
+                    .accessibilityLabel(Text("移除「\(person.name)」"))
             }
             .contextMenu {
-                Button("重新命名…") { renameText = person.name; renaming = person.id }
+                Button("重新命名…") { renameTarget = .person(person.id) }
                 Divider()
-                Button("移除這個人…", role: .destructive) { removing = person }
+                Button("移除這個人…", role: .destructive) { confirmRemove(person) }
             }
         }
-        .confirmationDialog(String(localized: "移除「\(removing?.name ?? "")」？"),
-                            isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
-            Button("移除", role: .destructive) { if let id = removing?.id { model.deletePerson(id) } }
-        } message: {
-            Text("會從「人物」拿掉，也會刪掉他的聲音特徵。會議裡已經帶入的名字會留著，之後的會議不會再自動認出他。")
-        }
-        .confirmationDialog("刪除所有認識的人的聲音特徵？", isPresented: $confirmDeleteAll) {
-            Button("全部刪除", role: .destructive) { model.deleteAllPeople() }
-        } message: {
-            Text("已經帶入的名字會留著，之後的會議不會再自動帶入。")
-        }
+        .sheet(item: $renameTarget) { RenameSheet(target: $0).onDisappear { model.reloadPeople() } }
         // 人物頁（R85.5）
         if !model.people.isEmpty {
             Text("也可以在側欄的「人物」管理").font(.caption).foregroundStyle(.secondary)
         }
+    }
+
+    /// 移除一個人（R100：會丟聲音特徵，要確認；同人物頁、R160.1 拾音樣式）
+    private func confirmRemove(_ person: PersonSummary) {
+        AppDialog.present(ConfirmRequest(id: "removePerson:\(person.id)", title: String(localized: "移除「\(person.name)」？"),
+                                         message: String(localized: "會從「人物」拿掉，也會刪掉他的聲音特徵。會議裡已經帶入的名字會留著，之後的會議不會再自動認出他。"),
+                                         confirmTitle: String(localized: "移除")) { model.deletePerson(person.id) })
     }
 
     private func detailLine(_ person: PersonSummary) -> String {
@@ -109,14 +104,26 @@ struct MyVoiceRow: View {
             Spacer()
             if me != nil {
                 Button("重錄…") { showingSheet = true }.disabled(!voiceprints || recording)
-                Button("刪除") { model.deleteEnrollment() }
-                    .buttonStyle(.link)
-                    .help("只刪這份聲音特徵，會議裡的名字照舊")
+                // 會丟資料：紅字、先確認（R160.4）
+                Button("刪除…") {
+                    AppDialog.present(ConfirmRequest(id: "deleteEnrollment", title: String(localized: "刪除我的聲音？"),
+                                                     message: String(localized: "只刪這份聲音特徵，會議裡的名字照舊；之後要重錄，拾音才能在第一場會議就認得你。"),
+                                                     confirmTitle: String(localized: "刪除")) { model.deleteEnrollment() })
+                }
+                .buttonStyle(.link)
+                .foregroundStyle(.red)
+                .help("只刪這份聲音特徵，會議裡的名字照舊")
             } else {
                 Button("錄一段我的聲音…") { showingSheet = true }.disabled(!voiceprints || recording)
             }
         }
         .sheet(isPresented: $showingSheet) { VoiceEnrollmentSheet() }
+        // 人物頁的「錄一段我的聲音…」（R160.10）
+        .onChange(of: model.requestEnrollVoice, initial: true) { _, requested in
+            guard requested else { return }
+            model.requestEnrollVoice = false
+            if voiceprints && !model.recorder.isRecording { showingSheet = true }
+        }
         #if DEBUG
         .onChange(of: model.debugSettingsAction) { _, action in
             if action?.first == "enrollsheet" { model.debugSettingsAction = nil; showingSheet = true }

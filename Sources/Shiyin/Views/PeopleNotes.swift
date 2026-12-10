@@ -29,7 +29,8 @@ struct PeopleNotes: View {
                     Text("這場的會議紀錄還沒有每個人的重點。").foregroundStyle(.secondary)
                     Button("產生每個人的重點", systemImage: "person.2") { model.generatePeopleNotes() }
                         .disabled(model.detailStatus?.isActive == true)
-                        .help("用整理工具依說話者整理每個人的重點；摘要、決議、待辦這些段落不會變")
+                        .help(model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能產生")
+                              : String(localized: "用整理工具依說話者整理每個人的重點；摘要、決議、待辦這些段落不會變"))
                 }
             }
             .contentFont()

@@ -27,11 +27,7 @@ struct TemplateSettings: View {
                             Button("設為預設範本") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
                             if !template.builtin {
                                 Divider()
-                                Button("刪除", role: .destructive) {
-                                    if defaultTemplate == template.id { defaultTemplate = "general" }
-                                    model.deleteTemplate(template.id)
-                                    if selection == template.id { selection = model.templates.first?.id }
-                                }
+                                Button("刪除…", role: .destructive) { confirmDelete(template) }
                             }
                         }
                     }
@@ -153,12 +149,7 @@ struct TemplateSettings: View {
                     Spacer()
                     Button("設為預設範本") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
                     if !template.builtin {
-                        Button("刪除", role: .destructive) {
-                            // 刪掉的是預設範本的話，預設改回一般會議，不然新會議會指到不存在的範本
-                            if defaultTemplate == template.id { defaultTemplate = "general" }
-                            model.deleteTemplate(template.id)
-                            selection = model.templates.first?.id
-                        }
+                        Button("刪除…", role: .destructive) { confirmDelete(template) }
                         Button("儲存") {
                             model.saveTemplate(TemplateRecord(id: template.id, name: draftName.isEmpty ? String(localized: "未命名範本") : draftName,
                                                               builtin: false, definition: binding.wrappedValue.jsonString()))
@@ -187,6 +178,18 @@ struct TemplateSettings: View {
         let name = draftName.isEmpty ? String(localized: "未命名範本") : draftName
         guard draft != template.definition(for: .interface) || name != template.displayName else { return }
         model.saveTemplate(TemplateRecord(id: template.id, name: name, builtin: false, definition: draft.jsonString()))
+    }
+
+    /// 刪除自訂範本：會丟資料，先確認（R160.4、拾音樣式 R160.1）
+    private func confirmDelete(_ template: TemplateRecord) {
+        AppDialog.present(ConfirmRequest(id: "deleteTemplate:\(template.id)", title: String(localized: "刪除範本「\(template.displayName)」？"),
+                                         message: String(localized: "已經整理好的會議紀錄不會變。刪掉的範本不能復原。"),
+                                         confirmTitle: String(localized: "刪除")) {
+            // 刪掉的是預設範本的話，預設改回一般會議，不然新會議會指到不存在的範本
+            if defaultTemplate == template.id { defaultTemplate = "general" }
+            model.deleteTemplate(template.id)
+            if selection == template.id || selection == nil { selection = model.templates.first?.id }
+        })
     }
 
     private func create(from source: TemplateRecord?, definition edited: TemplateDefinition? = nil) {
