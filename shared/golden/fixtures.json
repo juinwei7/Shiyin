@@ -3033,7 +3033,7 @@
   }
  ],
  "mcp": {
-  "comment": "本地 MCP 的工具（design §44.6）：meetings 是放進資料庫的會議；trashed、recording 各再放一份在垃圾桶、正在錄的（都不該讀到）。meeting 換成那場的 id；maxChars 是逐字稿一次最多幾個字",
+  "comment": "本地 MCP 的工具（design §44.6）：meetings 是放進資料庫的會議；trashed、recording 各再放一份在垃圾桶、正在錄的（都不該讀到）。meeting 換成那場的 id；maxChars 是逐字稿一次最多幾個字。最後一段是修改的工具（design §133.6）：同一個資料庫依序跑，後面的呼叫看得到前面寫的",
   "meetings": [
    "zh",
    "en",
@@ -3267,6 +3267,325 @@
    },
    {
     "name": "no_such_tool"
+   },
+   {
+    "name": "get_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "format": "json"
+    }
+   },
+   {
+    "name": "get_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "format": "html"
+    }
+   },
+   {
+    "name": "get_meeting_notes",
+    "meeting": "ja",
+    "args": {
+     "format": "json"
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh"
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "summary": [],
+      "foo": [],
+      "bar": 1
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "title": 3
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "summary": {
+       "text": "x"
+      }
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "summary": [
+       {
+        "text": "ok"
+       },
+       {
+        "time": "00:01"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "topics": [
+       {
+        "title": "上線",
+        "points": [
+         {
+          "text": "a"
+         },
+         "b"
+        ]
+       }
+      ]
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "reviewItems": [
+       {
+        "question": "q",
+        "yesNo": 1
+       }
+      ]
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "actionItems": [
+       {
+        "owner": "王小明",
+        "task": "確認 <admin> 權限 | 部署",
+        "due": "2026-10-24",
+        "time": "1:02:05"
+       }
+      ],
+      "reviewItems": []
+     }
+    }
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "notes": {
+      "actionItems": [
+       {
+        "owner": "王小明",
+        "task": "確認 <admin> 權限 | 部署",
+        "due": "2026-10-24",
+        "time": "1:02:05"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "name": "get_meeting_notes",
+    "meeting": "zh"
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en"
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "title": "  "
+    }
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "date": "2026-02-30"
+    }
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "folder": "不存在"
+    }
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "participants": 3
+    }
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "title": "Weekly Sync",
+     "participants": [
+      "Alice",
+      "Bob"
+     ]
+    }
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "title": "Launch review",
+     "date": "2026-10-20",
+     "participants": "Alice, Bob, Carol",
+     "folder": "專案 A"
+    }
+   },
+   {
+    "name": "list_meetings",
+    "args": {
+     "folder": "專案 A"
+    }
+   },
+   {
+    "name": "update_meeting_info",
+    "meeting": "en",
+    "args": {
+     "folder": null
+    }
+   },
+   {
+    "name": "rename_speaker",
+    "meeting": "zh",
+    "args": {
+     "speaker": "陳小姐",
+     "name": "x"
+    }
+   },
+   {
+    "name": "rename_speaker",
+    "meeting": "zh",
+    "args": {
+     "speaker": 2,
+     "name": " "
+    }
+   },
+   {
+    "name": "rename_speaker",
+    "meeting": "zh",
+    "args": {
+     "speaker": "王小明",
+     "name": "王小明"
+    }
+   },
+   {
+    "name": "rename_speaker",
+    "meeting": "zh",
+    "args": {
+     "speaker": 2,
+     "name": "李大華"
+    }
+   },
+   {
+    "name": "rename_speaker",
+    "meeting": "zh",
+    "args": {
+     "speaker": "3",
+     "name": "陳美玲"
+    }
+   },
+   {
+    "name": "get_transcript",
+    "meeting": "zh",
+    "args": {
+     "end": "0:25"
+    }
+   },
+   {
+    "name": "get_meeting_notes",
+    "meeting": "zh",
+    "args": {
+     "format": "json"
+    }
+   },
+   {
+    "name": "replace_text",
+    "meeting": "zh",
+    "args": {
+     "find": "",
+     "replace": "x"
+    }
+   },
+   {
+    "name": "replace_text",
+    "meeting": "zh",
+    "args": {
+     "find": "Redis"
+    }
+   },
+   {
+    "name": "replace_text",
+    "meeting": "zh",
+    "args": {
+     "find": "redis",
+     "replace": "Valkey"
+    }
+   },
+   {
+    "name": "replace_text",
+    "meeting": "zh",
+    "args": {
+     "find": "Redis",
+     "replace": "Valkey"
+    }
+   },
+   {
+    "name": "search_meetings",
+    "args": {
+     "query": "Valkey"
+    }
+   },
+   {
+    "name": "delete_meeting",
+    "meeting": "ja"
+   },
+   {
+    "name": "list_meetings"
+   },
+   {
+    "name": "delete_meeting",
+    "meeting": "trashed"
+   },
+   {
+    "name": "update_meeting_notes",
+    "meeting": "recording",
+    "args": {
+     "notes": {
+      "summary": []
+     }
+    }
    }
   ]
  },

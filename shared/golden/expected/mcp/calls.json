@@ -333,5 +333,421 @@
     },
     "name" : "no_such_tool",
     "unknown" : true
+  },
+  {
+    "args" : {
+      "format" : "json",
+      "meeting_id" : 1
+    },
+    "isError" : false,
+    "name" : "get_meeting_notes",
+    "text" : "{\"actionItems\":[{\"due\":\"2026-10-21\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"},{\"due\":\"\",\"owner\":\"\",\"task\":\"Redis 快取測試\\n第二行\",\"time\":\"\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:15\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:09\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Redis 快取下週三完成\",\"time\":\"00:04\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}]},{\"name\":\"說話者 2\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"說話者 3\",\"points\":[]}],\"reviewItems\":[{\"question\":\"「Kubernetes」的寫法對嗎？\",\"time\":\"00:09\"},{\"question\":\"負責人是誰？\",\"time\":\"\"}],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Redis 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:02:05\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:04\",\"title\":\"快取 & 部署\"}]}\n"
+  },
+  {
+    "args" : {
+      "format" : "html",
+      "meeting_id" : 1
+    },
+    "isError" : true,
+    "name" : "get_meeting_notes",
+    "text" : "format must be markdown or json."
+  },
+  {
+    "args" : {
+      "format" : "json",
+      "meeting_id" : 3
+    },
+    "isError" : false,
+    "name" : "get_meeting_notes",
+    "text" : "Meeting 3 has no notes yet.\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 1
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "notes is required: an object with only the sections to change, like {\"actionItems\": [...]}. Read the current notes with get_meeting_notes(meeting_id: 1, format: \"json\")."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "bar" : 1,
+        "foo" : [
+
+        ],
+        "summary" : [
+
+        ]
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "Unknown notes section \"bar\". Sections: title, summary, decisions, actionItems, openQuestions, topics, custom, reviewItems, people."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "title" : 3
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "title must be a string."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "summary" : {
+          "text" : "x"
+        }
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "summary must be a list."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "summary" : [
+          {
+            "text" : "ok"
+          },
+          {
+            "time" : "00:01"
+          }
+        ]
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "summary[1] must be an object like {\"text\": \"…\", \"time\": \"05:20\"}."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "topics" : [
+          {
+            "points" : [
+              {
+                "text" : "a"
+              },
+              "b"
+            ],
+            "title" : "上線"
+          }
+        ]
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "topics[0].points[1] must be an object like {\"text\": \"…\", \"time\": \"05:20\"}."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "reviewItems" : [
+          {
+            "question" : "q",
+            "yesNo" : 1
+          }
+        ]
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "reviewItems[0] must be an object like {\"question\": \"…\", \"time\": \"05:20\", \"yesNo\": false}."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "actionItems" : [
+          {
+            "due" : "2026-10-24",
+            "owner" : "王小明",
+            "task" : "確認 <admin> 權限 | 部署",
+            "time" : "1:02:05"
+          }
+        ],
+        "reviewItems" : [
+
+        ]
+      }
+    },
+    "isError" : false,
+    "name" : "update_meeting_notes",
+    "text" : "Saved the notes of meeting 1: actionItems, reviewItems. The previous version is kept in Shiyin's version history.\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "notes" : {
+        "actionItems" : [
+          {
+            "due" : "2026-10-24",
+            "owner" : "王小明",
+            "task" : "確認 <admin> 權限 | 部署",
+            "time" : "1:02:05"
+          }
+        ]
+      }
+    },
+    "isError" : false,
+    "name" : "update_meeting_notes",
+    "text" : "No changes: the notes of meeting 1 already look like that.\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 1
+    },
+    "isError" : false,
+    "name" : "get_meeting_notes",
+    "text" : "# v3.6 上線週會\n\n- 日期：2026-10-15（星期四）\n- 與會者：王小明、李大華、Amy、陳美玲\n- 說話者：王小明、說話者 2、說話者 3\n- 長度：1 小時 5 分鐘\n\n## 摘要\n- 確認 v3.6 上線時程（00:00）\n- Redis 快取下週三完成\n\n## 決議\n- 部署腳本路徑維持 /deploy/k8s（00:15）\n\n## 待辦\n| 負責人 | 事項 | 期限 | 時間點 |\n|---|---|---|---|\n| 王小明 | 確認 <admin> 權限 \\| 部署 | 2026-10-24 | 1:02:05 |\n\n## 未決問題\n- Kubernetes 版本？（00:09）\n\n## 近況與進展\n- 部署 \"腳本\" OK（00:15）\n\n## 詳細\n\n### [00:00] 上線時程\n- 目標 10/21（1:02:05）\n\n### [00:04] 快取 & 部署\n\n## 我的筆記\n\n[00:30] 確認上線日期\n[02:10] Redis 快取要再測\n\n---\nid 1 · shiyin://open?meeting=1 · transcript: get_transcript(meeting_id: 1)\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 2
+    },
+    "isError" : true,
+    "name" : "update_meeting_info",
+    "text" : "Give at least one of title, date, participants or folder."
+  },
+  {
+    "args" : {
+      "meeting_id" : 2,
+      "title" : "  "
+    },
+    "isError" : true,
+    "name" : "update_meeting_info",
+    "text" : "title can't be empty."
+  },
+  {
+    "args" : {
+      "date" : "2026-02-30",
+      "meeting_id" : 2
+    },
+    "isError" : true,
+    "name" : "update_meeting_info",
+    "text" : "date must be a date like 2026-11-05."
+  },
+  {
+    "args" : {
+      "folder" : "不存在",
+      "meeting_id" : 2
+    },
+    "isError" : true,
+    "name" : "update_meeting_info",
+    "text" : "Folder \"不存在\" not found. Folders: 專案 A, 제품."
+  },
+  {
+    "args" : {
+      "meeting_id" : 2,
+      "participants" : 3
+    },
+    "isError" : true,
+    "name" : "update_meeting_info",
+    "text" : "participants must be a list of names."
+  },
+  {
+    "args" : {
+      "meeting_id" : 2,
+      "participants" : [
+        "Alice",
+        "Bob"
+      ],
+      "title" : "Weekly Sync"
+    },
+    "isError" : false,
+    "name" : "update_meeting_info",
+    "text" : "No changes: meeting 2 already has these details.\n"
+  },
+  {
+    "args" : {
+      "date" : "2026-10-20",
+      "folder" : "專案 A",
+      "meeting_id" : 2,
+      "participants" : "Alice, Bob, Carol",
+      "title" : "Launch review"
+    },
+    "isError" : false,
+    "name" : "update_meeting_info",
+    "text" : "Updated meeting 2: title, date, participants, folder.\n"
+  },
+  {
+    "args" : {
+      "folder" : "專案 A"
+    },
+    "isError" : false,
+    "name" : "list_meetings",
+    "text" : "2 meetings (newest first). Read one with get_meeting_notes or get_transcript.\n\n- id 2 · 2026-10-20 · Launch review\n  duration 02:05 · language en · folder 專案 A · participants Alice, Bob, Carol · speakers Speaker 1, Bob, Speaker 3 · notes ready · 1 action item · shiyin://open?meeting=2\n\n- id 1 · 2026-10-15 · v3.6 上線週會\n  duration 1:05:12 · language zh · folder 專案 A · participants 王小明, 李大華, Amy, 陳美玲 · speakers 王小明, 說話者 2, 說話者 3 · notes ready · 1 action item · shiyin://open?meeting=1\n"
+  },
+  {
+    "args" : {
+      "folder" : null,
+      "meeting_id" : 2
+    },
+    "isError" : false,
+    "name" : "update_meeting_info",
+    "text" : "Updated meeting 2: folder.\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "name" : "x",
+      "speaker" : "陳小姐"
+    },
+    "isError" : true,
+    "name" : "rename_speaker",
+    "text" : "Meeting 1 has no speaker \"陳小姐\". Speakers: 王小明 (1), 說話者 2 (2), 說話者 3 (3)."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "name" : " ",
+      "speaker" : 2
+    },
+    "isError" : true,
+    "name" : "rename_speaker",
+    "text" : "name is required: the speaker's new name."
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "name" : "王小明",
+      "speaker" : "王小明"
+    },
+    "isError" : false,
+    "name" : "rename_speaker",
+    "text" : "No changes: speaker 1 is already 王小明.\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "name" : "李大華",
+      "speaker" : 2
+    },
+    "isError" : false,
+    "name" : "rename_speaker",
+    "text" : "Renamed 說話者 2 to 李大華 in meeting 1, in the transcript and the notes.\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 1,
+      "name" : "陳美玲",
+      "speaker" : "3"
+    },
+    "isError" : false,
+    "name" : "rename_speaker",
+    "text" : "Renamed 說話者 3 to 陳美玲 in meeting 1, in the transcript and the notes.\n"
+  },
+  {
+    "args" : {
+      "end" : "0:25",
+      "meeting_id" : 1
+    },
+    "isError" : false,
+    "name" : "get_transcript",
+    "text" : "id 1 · 2026-10-15 · v3.6 上線週會 · duration 1:05:12\n\n[00:00] 王小明：大家好，今天討論 v3.6 的上線時程。\n[00:04] 李大華：我這邊 Redis 快取還在測，預計下週三完成。\n[00:09] 王小明：好，那 \"Kubernetes\" 的部署呢？\n[00:15] 陳美玲：部署腳本放在 /deploy/k8s，路徑沒變 & 權限 <admin> 要再確認。\n[00:20] （背景噪音）\n"
+  },
+  {
+    "args" : {
+      "format" : "json",
+      "meeting_id" : 1
+    },
+    "isError" : false,
+    "name" : "get_meeting_notes",
+    "text" : "{\"actionItems\":[{\"due\":\"2026-10-24\",\"owner\":\"王小明\",\"task\":\"確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}],\"custom\":[{\"items\":[{\"text\":\"部署 \\\"腳本\\\" OK\",\"time\":\"00:15\"}],\"title\":\"近況與進展\"}],\"decisions\":[{\"text\":\"部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"}],\"openQuestions\":[{\"text\":\"Kubernetes 版本？\",\"time\":\"00:09\"}],\"people\":[{\"name\":\"王小明\",\"points\":[{\"text\":\"回報 Redis 快取下週三完成\",\"time\":\"00:04\"},{\"text\":\"負責確認 <admin> 權限 | 部署\",\"time\":\"1:02:05\"}]},{\"name\":\"李大華\",\"points\":[{\"text\":\"建議部署腳本路徑維持 /deploy/k8s\",\"time\":\"00:15\"},{\"text\":\"想先確認 Kubernetes 版本\",\"time\":\"\"}]},{\"name\":\"陳美玲\",\"points\":[]}],\"reviewItems\":[],\"summary\":[{\"text\":\"確認 v3.6 上線時程\",\"time\":\"00:00\"},{\"text\":\"Redis 快取下週三完成\",\"time\":\"\"}],\"title\":\"v3.6 上線週會\",\"topics\":[{\"points\":[{\"text\":\"目標 10/21\",\"time\":\"1:02:05\"}],\"start\":\"00:00\",\"title\":\"上線時程\"},{\"points\":[],\"start\":\"00:04\",\"title\":\"快取 & 部署\"}]}\n"
+  },
+  {
+    "args" : {
+      "find" : "",
+      "meeting_id" : 1,
+      "replace" : "x"
+    },
+    "isError" : true,
+    "name" : "replace_text",
+    "text" : "find is required: the exact text to replace (case-sensitive)."
+  },
+  {
+    "args" : {
+      "find" : "Redis",
+      "meeting_id" : 1
+    },
+    "isError" : true,
+    "name" : "replace_text",
+    "text" : "replace is required: the new text (can be empty)."
+  },
+  {
+    "args" : {
+      "find" : "redis",
+      "meeting_id" : 1,
+      "replace" : "Valkey"
+    },
+    "isError" : false,
+    "name" : "replace_text",
+    "text" : "\"redis\" isn't in meeting 1's transcript or notes (matching is case-sensitive).\n"
+  },
+  {
+    "args" : {
+      "find" : "Redis",
+      "meeting_id" : 1,
+      "replace" : "Valkey"
+    },
+    "isError" : false,
+    "name" : "replace_text",
+    "text" : "Replaced \"Redis\" with \"Valkey\" in meeting 1: 2 transcript lines and the notes.\n"
+  },
+  {
+    "args" : {
+      "query" : "Valkey"
+    },
+    "isError" : false,
+    "name" : "search_meetings",
+    "text" : "\"Valkey\" found in 1 meeting (newest first).\n\n## id 1 · 2026-10-15 · v3.6 上線週會\n- notes: v3.6 上線週會 確認 v3.6 上線時程 Valkey 快取下週三完成 部署腳本路徑維持 /deploy/k8s Kubernetes 版本？ 王小明 回…\n- transcript 00:04 李大華: 我這邊 Valkey 快取還在測，預計下週三完成。 · shiyin://open?meeting=1&t=4\n- transcript 01:05 李大華: 說話者 1 剛剛說的我同意 😀，Valkey 的 TTL 設 100% 沒問題 · shiyin://open?meeting=1&t=65\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 3
+    },
+    "isError" : false,
+    "name" : "delete_meeting",
+    "text" : "Moved meeting 3 (定例会議) to Shiyin's trash. The user can restore it there within 30 days.\n"
+  },
+  {
+    "args" : {
+
+    },
+    "isError" : false,
+    "name" : "list_meetings",
+    "text" : "4 meetings (newest first). Read one with get_meeting_notes or get_transcript.\n\n- id 5 · 2026-11-03 · Lumio 주간 회의\n  duration 1:02:05 · language ko · folder 제품 · participants 김민준, 이서연 · speakers 화자 1, 이서연, 화자 3 · notes ready · 1 action item · shiyin://open?meeting=5\n\n- id 4 · 2026-11-03 · Lumio 進度週會\n  duration 05:10 · language yue · participants 陳家豪, 李嘉欣 · speakers 陳家豪, 說話者 2 · notes ready · 1 action item · shiyin://open?meeting=4\n\n- id 2 · 2026-10-20 · Launch review\n  duration 02:05 · language en · participants Alice, Bob, Carol · speakers Speaker 1, Bob, Speaker 3 · notes ready · 1 action item · shiyin://open?meeting=2\n\n- id 1 · 2026-10-15 · v3.6 上線週會\n  duration 1:05:12 · language zh · folder 專案 A · participants 王小明, 李大華, Amy, 陳美玲 · speakers 王小明, 李大華, 陳美玲 · notes ready · 1 action item · shiyin://open?meeting=1\n"
+  },
+  {
+    "args" : {
+      "meeting_id" : 6
+    },
+    "isError" : true,
+    "name" : "delete_meeting",
+    "text" : "Meeting 6 not found. Find meeting ids with list_meetings or search_meetings."
+  },
+  {
+    "args" : {
+      "meeting_id" : 7,
+      "notes" : {
+        "summary" : [
+
+        ]
+      }
+    },
+    "isError" : true,
+    "name" : "update_meeting_notes",
+    "text" : "Meeting 7 not found. Find meeting ids with list_meetings or search_meetings."
   }
 ]

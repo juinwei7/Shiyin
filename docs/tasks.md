@@ -27,8 +27,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 讓 AI 工具修改、刪除會議（R158，design §133、design-windows §11.80）
 
-- [ ] **MW1 Mac**：權限設定、寫入的工具、可以寫的連線和 busyMode、通知 app、設定頁、使用說明、`renameSpeakerEverywhere`。驗證：`swift test` 過；`Shiyin --mcp` 三種權限各試；開著的 DEBUG 版改紀錄、刪除後畫面更新（截圖）；改名後聲紋和紀錄的名字跟著換。
-- [ ] **MW2 標準答案**：`fixtures.json` 加寫入再讀的呼叫，重跑 dump-golden（跑兩次相同）。驗證：`swift test` 的標準答案自我比對過。
 - [ ] **MW3 Windows**：同 design-windows §11.80。驗證：`dotnet test` 全過；虛擬機改紀錄、刪除，畫面更新。
 
 ## 穩定期（2026-12-08 使用者選：接下來 1～2 版只修 bug、補回歸測試）

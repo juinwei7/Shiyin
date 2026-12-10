@@ -4994,17 +4994,17 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 - 合併：目前的紀錄（沒有就是空的）換掉給的段落；跟原本一樣：`No changes: the notes of meeting 42 already look like that.`；不一樣就 `saveNotes(reason: "AI 工具修改")`（`.edit`：留版本、更新搜尋索引；標題沒鎖時跟著紀錄的 `title`）。回 `Saved the notes of meeting 42: summary, actionItems. The previous version is kept in Shiyin's version history.`（改到的段落，照上面段落的順序）。
 - 回答待確認：改好紀錄、`reviewItems` 拿掉那幾題（說明寫在工具的 description）。
 
-**`update_meeting_info`**：`meeting_id`、`title`、`date`（`YYYY-MM-DD`，要是真的日期）、`participants`（字串的陣列，或一個字串，用「、」接起來存；空的清掉）、`folder`（名稱或完整路徑「A / B」，同 `list_meetings`；`null` 是移出資料夾）。
+**`update_meeting_info`**：`meeting_id`、`title`、`date`（`YYYY-MM-DD`，要是真的日期）、`participants`（字串的陣列；或一個字串，照 `participantList` 用「,」「，」「、」切開；存的時候用「、」接起來，空的清掉；名單跟原本一樣算沒變）、`folder`（名稱或完整路徑「A / B」，同 `list_meetings`；`null` 或空字串是移出資料夾）。其他型別的 `participants`：`participants must be a list of names.`
 
 - 都沒給：`isError`，`Give at least one of title, date, participants or folder.`
-- `title` 是空的：`title can't be empty.`；日期不對：`date must be a date like 2026-11-05.`
+- `title` 是空的：`title can't be empty.`；標題跟現在顯示的一樣算沒給。日期不對（解析再轉回字串要一樣，2026-02-30 不行）：`date must be a date like 2026-11-05.`
 - 資料夾：完整路徑相同的優先，再找名稱相同的；找不到：`Folder "X" not found. Folders: A, A / B, 專案 A.`（全部的完整路徑，照路徑排序）；同名不只一個：`There are 2 folders named "X". Use the full path: A / X, B / X.`
 - 共用資料夾（`folders.shared <> 0`）：要移進或移出（現在在共用資料夾裡）都 `isError`：`Moving meetings into or out of a shared folder shares or unshares them with other people, so the user needs to do it in Shiyin.`
 - 寫入：標題、日期、參與者有變才 `updateInfo`（沒給的照原本的值；標題沒給時傳原本的 `title`，不鎖標題）；資料夾有變才 `setFolder`。都沒變：`No changes: meeting 42 already has these details.`；有變：`Updated meeting 42: title, date, participants, folder.`（改到的，照這個順序）。
 
 **`rename_speaker`**：`meeting_id`、`speaker`（編號，或現在顯示的名字，同 `list_meetings`、逐字稿）、`name`（必填，去掉前後空白）。
 
-- 找不到：`Meeting 42 has no speaker "X". Speakers: 阿傑 (1), 小美 (2), 說話者 3 (3).`；`name` 是空的：`name is required: the speaker's new name.`
+- 說話者是說話者表和逐字稿裡出現過的編號（照編號排）。找不到：`Meeting 42 has no speaker "X". Speakers: 阿傑 (1), 小美 (2), 說話者 3 (3).`（一位都沒有：`Meeting 42 has no speakers yet.`）；`name` 是空的：`name is required: the speaker's new name.`
 - 寫入同 app 的改名（抽成 `AppDatabase.renameSpeakerEverywhere`，app 的 `SpeakerActions.renameSpeaker` 也改用它）：`renameSpeaker`、開著聲紋時 `learnVoiceprint`（`learn` 照這位說話者的 `learn_voice`，沒有就 true）、`clearSpeakerSuggestion`、`replaceSpeakerNameInNotes`（舊名字是現在顯示的名字）。
 - 一樣：`No changes: speaker 2 is already 小美.`；有變：`Renamed 說話者 2 to 小美 in meeting 42, in the transcript and the notes.`
 
@@ -5034,7 +5034,7 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 - 開著、公司沒關時，「加到…」按鈕上面加「AI 工具可以做的事」（單選，`.radioGroup`）：「只能讀取」「可以修改」「可以修改和刪除」。下面一行說明照選的：
   - 只能讀取：「AI 工具只能搜尋、讀會議，不能改。」
   - 可以修改：「AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。」
-  - 可以修改和刪除：上一句再加「也可以把會議移到垃圾桶，30 天內可以還原。」
+  - 可以修改和刪除：「AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字，或把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。」
 - 使用說明（`GuideView`、Windows 同）的「讓 AI 工具讀取會議」那一段加一句：「在設定裡選「可以修改」「可以修改和刪除」，AI 工具也能幫你改會議紀錄、標題、說話者名字、取代聽錯的字，或把會議移到垃圾桶。」
 
 ### 133.6 驗證

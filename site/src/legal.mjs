@@ -106,7 +106,7 @@ export const legal = {
         { id: 'sharing', h2: '寄出、匯出和讓 AI 工具讀取', body: ul([
           '用 email 寄出：拾音在你的電腦上做好附件、打開你自己的郵件 app，由你寄出；我們看不到，也不經手。',
           '匯出的檔案存在你選的地方。',
-          '把拾音加到 Claude Code、Codex 或 Claude Desktop 之後，這些工具可以在你的電腦上讀取你的會議（只能讀，不能改）；它們讀到的內容怎麼處理，照那一家的條款。',
+          '把拾音加到 Claude Code、Codex 或 Claude Desktop 之後，這些工具可以在你的電腦上讀取你的會議（預設只能讀；你在設定裡允許的話也可以修改、把會議移到垃圾桶）；它們讀到的內容怎麼處理，照那一家的條款。',
         ]) },
         { id: 'website', h2: '這個網站', body: p(
           'shiyin.weibuilds.com 是放在 Cloudflare Pages 上的靜態網站：不用 cookie，也沒有廣告、追蹤或第三方的統計程式。Cloudflare 為了傳送網頁和防止攻擊，會處理連線的資料（例如 IP 位址）；我們只看得到 Cloudflare 提供的整體流量數字。',

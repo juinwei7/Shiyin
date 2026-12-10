@@ -648,6 +648,8 @@ final class AppModel {
         purgeExpiredEdits()
         recoverRecordings()
         runner.start()
+        // AI 工具（本地 MCP）在另一個程序改了資料庫（design §133.4）
+        MCPChangeNotice.observe { AppModel.shared.externalChange() }
         // 語言偵測模型很小（60 MB），開著自動偵測就先下載好
         if AppSettings.autoDetectLanguage { models.autoStart(.languageDetection) }
         GlobalHotKey.shared.onPress = { [weak self] in self?.toggleRecording() }
@@ -701,6 +703,16 @@ final class AppModel {
 
     private func assign<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<AppModel, Value>, _ value: Value) {
         if self[keyPath: keyPath] != value { self[keyPath: keyPath] = value }
+    }
+
+    /// AI 工具（本地 MCP）在另一個程序改了資料庫（design §133.4）：重新載入（雲端紀錄跟著排同步）；
+    /// 正在看的那場被移到垃圾桶了（沒在看垃圾桶）就停止播放、取消選取
+    func externalChange() {
+        reload()
+        if let id = selection, !showTrash, (try? db.meeting(id))?.deletedAt != nil {
+            player.unload()
+            selection = nil
+        }
     }
 
     func reload() {
