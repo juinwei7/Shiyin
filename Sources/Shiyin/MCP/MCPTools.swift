@@ -73,7 +73,7 @@ enum MCPTools {
             return Result(text: "Your company's Shiyin server has turned off reading meetings from AI tools.", isError: true)
         }
         guard AppSettings.mcpEnabled else {
-            return Result(text: "Reading meetings is turned off in Shiyin. Ask the user to turn on \"讓 AI 工具讀取會議 / Let AI tools read meetings (MCP)\" in Shiyin › Settings › Advanced (進階).", isError: true)  // l10n-skip
+            return Result(text: "Reading meetings is turned off in Shiyin. Ask the user to turn on \"讓 AI 工具讀取會議 / Let AI tools read meetings (MCP)\" in Shiyin › Settings › AI Tools (AI 工具).", isError: true)  // l10n-skip
         }
         let path = Paths.database.path
         guard FileManager.default.fileExists(atPath: path) else { return Result(text: "Shiyin has no meetings yet.", isError: false) }
