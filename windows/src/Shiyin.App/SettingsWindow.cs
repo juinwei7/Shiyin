@@ -104,6 +104,14 @@ public sealed class SettingsWindow : Window
         // 雲端紀錄的狀態（開關、同步的結果）：帳號頁跟著重畫
         Action cloudChanged = () => host.Post(() => { if (current == "enterprise") Show(); });
         host.Models.Changed += modelsChanged;
+        // 下載速度（R159、design-windows §11.81）：卡住時沒有進度事件、速度不會降，有模型在下載時每秒重畫「模型與空間」
+        var speedTimer = DispatcherQueue.CreateTimer();
+        speedTimer.Interval = TimeSpan.FromSeconds(1);
+        speedTimer.Tick += (_, _) =>
+        {
+            if (current is "models" && Enum.GetValues<ModelStore.Model>().Any(m => host.Models.StateOf(m) is ModelStore.State.Downloading)) Show();
+        };
+        speedTimer.Start();
         host.Enterprise.Changed += enterpriseChanged;
         host.Cloud.StateChanged += cloudChanged;
         // 帳號頁的登入中、登入失敗（R136.3）
@@ -111,6 +119,7 @@ public sealed class SettingsWindow : Window
         if (updaterChanged is not null) host.Updater!.Changed += updaterChanged;
         Closed += (_, _) =>
         {
+            speedTimer.Stop();
             host.Models.Changed -= modelsChanged;
             host.Enterprise.Changed -= enterpriseChanged;
             host.Cloud.StateChanged -= cloudChanged;
@@ -1246,7 +1255,9 @@ public sealed class SettingsWindow : Window
         {
             case ModelStore.State.Downloading { Total: > 0 } d:
                 left.Children.Add(new ProgressBar { Maximum = d.Total, Value = d.Received });
-                left.Children.Add(Ui.Caption(L.F("%@／%@", Recorder.ByteCount(d.Received), Recorder.ByteCount(d.Total))));
+                var size = L.F("%@／%@", Recorder.ByteCount(d.Received), Recorder.ByteCount(d.Total));
+                // 下載速度（R159、design-windows §11.81）
+                left.Children.Add(Ui.Caption(host.Models.Speed(model) is double rate ? L.F("%@・%@", size, DownloadRate.Text(rate)) : size));
                 break;
             case ModelStore.State.Downloading: left.Children.Add(new ProgressBar { IsIndeterminate = true }); break;
             case ModelStore.State.Paused p:

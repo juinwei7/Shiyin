@@ -226,6 +226,8 @@ public sealed class ModelStore
     readonly object gate = new();
     readonly Dictionary<Model, State> states = [];
     readonly Dictionary<Model, CancellationTokenSource> tasks = [];
+    /// <summary>下載速度的紀錄（R159、M§134.2）：Start 清掉、Progress 記一筆</summary>
+    readonly Dictionary<Model, DownloadRate> rates = [];
     /// <summary>每個模型最近一次的下載：暫停後馬上再開始時，等上一次真的停了（還在寫 .part）再接著下載</summary>
     readonly Dictionary<Model, Task> downloads = [];
 
@@ -319,6 +321,7 @@ public sealed class ModelStore
             if (state.IsBusy || state is State.Installed) return;
             cts = new CancellationTokenSource();
             tasks[model] = cts;
+            rates[model] = new DownloadRate();
         }
         var info = InfoOf(model);
         Set(model, new State.Downloading(Received(info), info.Size));
@@ -507,8 +510,16 @@ public sealed class ModelStore
         {
             if (!tasks.TryGetValue(model, out var current) || current.Token != cancel) return;
             states[model] = state;
+            if (state is State.Downloading d) rates.GetValueOrDefault(model)?.Record(d.Received, DownloadRate.Now());
         }
         Changed?.Invoke(model);
+    }
+
+    /// <summary>下載中的速度（每秒位元組，R159）：還算不出來、不在下載時 null</summary>
+    public double? Speed(Model model)
+    {
+        lock (gate)
+            return StateOf(model) is State.Downloading && rates.TryGetValue(model, out var rate) ? rate.BytesPerSecond(DownloadRate.Now()) : null;
     }
 
     void Finish(Model model, State state)

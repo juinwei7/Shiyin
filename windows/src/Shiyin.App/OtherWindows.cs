@@ -98,12 +98,21 @@ public static class OtherWindows
         // 最後一步顯示模型下載的狀態
         Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (step == titles.Length - 1) Render(); });
         host.Models.Changed += modelsChanged;
+        // 下載速度（R159）：卡住時沒有進度事件，最後一步有模型在下載時每秒重畫
+        var speedTimer = window.DispatcherQueue.CreateTimer();
+        speedTimer.Interval = TimeSpan.FromSeconds(1);
+        speedTimer.Tick += (_, _) =>
+        {
+            if (step == titles.Length - 1 && Enum.GetValues<ModelStore.Model>().Any(m => host.Models.StateOf(m) is ModelStore.State.Downloading)) Render();
+        };
+        speedTimer.Start();
         // 帳號那一步：登入中、登入成功、失敗、登出時重畫（整理工具那一步的「拾音雲端」也跟著登入）
         void AccountChanged() => host.Post(() => { if (pages[step] is OnboardingPage.Account or OnboardingPage.Providers) Render(); });
         AccountSignIn.Changed += AccountChanged;
         host.Enterprise.Changed += AccountChanged;
         window.Closed += (_, _) =>
         {
+            speedTimer.Stop();
             host.Models.Changed -= modelsChanged;
             AccountSignIn.Changed -= AccountChanged;
             host.Enterprise.Changed -= AccountChanged;
@@ -375,10 +384,15 @@ public static class OtherWindows
         var column = Ui.Column(14, Ui.Text(L.T("按「開始使用」後會打開使用說明，介紹錄音、即時逐字稿、會議紀錄和匯出的用法。")));
         if (!host.Settings.UseFastTranscriber)
         {
-            var state = host.Models.StateOf(ModelStore.Transcription(host.Settings.DefaultMeetingLanguage, host.Settings.TranscriptionEngine));
+            var model = ModelStore.Transcription(host.Settings.DefaultMeetingLanguage, host.Settings.TranscriptionEngine);
+            var state = host.Models.StateOf(model);
+            // 下載速度（R159、design-windows §11.81）
+            var speed = host.Models.Speed(model);
             var (glyph, text, color) = state switch
             {
                 ModelStore.State.Installed => ("\uE73E", L.T("轉錄模型已經就緒。"), Ui.Celadon),
+                ModelStore.State.Downloading d when speed is double rate =>
+                    ("\uE896", L.F("轉錄模型下載中 %lld%%（%@），下載好之前先用快速辨識轉錄。", d.Total > 0 ? (long)(d.Received * 100.0 / d.Total) : 0, DownloadRate.Text(rate)), Ui.Signal),
                 ModelStore.State.Downloading d => ("\uE896", L.F("轉錄模型下載中 %lld%%，下載好之前先用快速辨識轉錄。", d.Total > 0 ? (long)(d.Received * 100.0 / d.Total) : 0), Ui.Signal),
                 _ => ("\uE896", L.T("轉錄模型還沒下載好，會先用快速辨識轉錄；可以到「設定 → 模型與空間」下載，用模型轉錄比較準。"), Ui.Signal),
             };
