@@ -384,7 +384,7 @@ enum MCPTools {
         return m
     }
 
-    private static func speakerTable(_ db: AppDatabase, _ id: Int64) throws -> [Int: String] {
+    static func speakerTable(_ db: AppDatabase, _ id: Int64) throws -> [Int: String] {
         Dictionary(try db.speakers(id).map { ($0.idx, $0.name) }, uniquingKeysWith: { first, _ in first })
     }
 

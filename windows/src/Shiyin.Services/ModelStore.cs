@@ -431,7 +431,7 @@ public sealed class ModelStore
                 await DownloadFile(model, info, file, url, before, cancel);
                 // 暫停、刪除之後不能再改狀態（暫停時剛好下載完的檔案留著 .part，下次直接驗證）
                 cancel.ThrowIfCancellationRequested();
-                Set(model, new State.Verifying());
+                Progress(model, new State.Verifying(), cancel);
                 var part = PartPath(file);
                 if (await Sha256(part, cancel) != file.Sha256)
                 {
@@ -447,7 +447,7 @@ public sealed class ModelStore
                 }
                 else File.Move(part, path, overwrite: true);
                 before += file.Size;
-                Set(model, new State.Downloading(before, info.Size));
+                Progress(model, new State.Downloading(before, info.Size), cancel);
             }
             cancel.ThrowIfCancellationRequested();
             connectivityFailed = false;
@@ -495,6 +495,20 @@ public sealed class ModelStore
             }
             File.Move(temp, target, overwrite: true);
         }
+    }
+
+    /// <summary>
+    /// 下載中改狀態：這個下載還是目前那一個才改。暫停、換來源先拿掉 token 再取消，舊的下載在取消前可能還會回報一次，
+    /// 不能蓋掉暫停的狀態，也不能讓 Start 以為還在下載、不開始新的（code review，R157.3）
+    /// </summary>
+    void Progress(Model model, State state, CancellationToken cancel)
+    {
+        lock (gate)
+        {
+            if (!tasks.TryGetValue(model, out var current) || current.Token != cancel) return;
+            states[model] = state;
+        }
+        Changed?.Invoke(model);
     }
 
     void Finish(Model model, State state)
@@ -553,7 +567,7 @@ public sealed class ModelStore
             if (DateTime.UtcNow - lastReport > TimeSpan.FromMilliseconds(250))
             {
                 lastReport = DateTime.UtcNow;
-                Set(model, new State.Downloading(before + received, info.Size));
+                Progress(model, new State.Downloading(before + received, info.Size), cancel);
             }
         }
         if (received != file.Size) throw new IOException(L.T("下載的檔案不完整"));

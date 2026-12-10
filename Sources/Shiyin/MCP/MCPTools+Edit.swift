@@ -214,7 +214,7 @@ extension MCPTools {
     static func renameSpeaker(_ args: [String: Any], _ db: AppDatabase) throws -> Result {
         let m = try editable(args, db)
         let id = m.id ?? 0
-        let stored = Dictionary(try db.speakers(id).map { ($0.idx, $0.name) }, uniquingKeysWith: { first, _ in first })
+        let stored = try speakerTable(db, id)
         let numbers = Set(stored.keys).union(try db.segments(id).compactMap(\.speaker)).sorted()
         let shown = numbers.map { ($0, speakerName(stored[$0] ?? "", idx: $0, m)) }
         let raw = args["speaker"]

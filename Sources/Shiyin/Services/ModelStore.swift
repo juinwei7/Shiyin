@@ -229,8 +229,10 @@ final class ModelStore: NSObject {
         guard case .downloading(let received, let total) = state(model), let task = tasks[model] else { return }
         task.cancel { [weak self] data in
             Task { @MainActor in
+                // 等回呼的時候換了來源（已經當成暫停、丟掉續傳資料）或刪掉了：舊網址的續傳資料不要了（code review，R157.3）
+                guard let self, self.tasks[model] == nil, case .downloading = self.state(model) else { return }
                 if let data { try? data.write(to: Self.resumeDataPath(model)) }
-                self?.states[model] = .paused(received: received, total: total)
+                self.states[model] = .paused(received: received, total: total)
             }
         }
         tasks[model] = nil
@@ -253,6 +255,9 @@ final class ModelStore: NSObject {
         for model in Model.allCases {
             let restart: Bool
             switch state(model) {
+            case .downloading(_, let total) where tasks[model] == nil:   // 剛按了暫停、還在等取消的回呼：照暫停的處理
+                states[model] = .paused(received: 0, total: total)
+                restart = false
             case .downloading:
                 tasks[model]?.cancel()   // 取消的回呼不改狀態（NSURLErrorCancelled）
                 tasks[model] = nil

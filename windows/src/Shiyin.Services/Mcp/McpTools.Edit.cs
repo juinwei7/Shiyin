@@ -270,8 +270,7 @@ public static partial class McpTools
     {
         var m = Editable(args, db);
         var id = m.Id ?? 0;
-        var stored = new Dictionary<int, string>();
-        foreach (var s in db.Speakers(id)) stored.TryAdd(s.Idx, s.Name);
+        var stored = SpeakerTable(db, id);
         var numbers = stored.Keys.Union(db.Segments(id).Where(s => s.Speaker is not null).Select(s => s.Speaker!.Value)).Order().ToList();
         var shown = numbers.Select(idx => (Idx: idx, Name: SpeakerName(stored.GetValueOrDefault(idx, ""), idx, m))).ToList();
         var wanted = SpeakerArgument(args["speaker"]);
