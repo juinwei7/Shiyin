@@ -5018,6 +5018,7 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 
 ### 133.3 資料庫
 
+- Windows 另外擋套件身分（MSIX 的 Claude Desktop 叫起來的 MCP）的寫入：AppData 的新檔案會被導到別的地方，資料庫可能壞掉（design-windows §11.80）。Mac 沒有這種導向。
 - MCP 寫入用 `AppDatabase(writablePath:)`：同 `readOnlyPath` 的檢查（`needsUpgrade`、`newerDatabase`），不唯讀、不跑 migration、不備份；讀的工具照舊唯讀。每次 `tools/call` 打開、回完就關。
 - 兩個程序同時寫：MCP 和 app 的連線都設 `busyMode = .timeout(5)`（原本是 GRDB 預設的馬上報錯，MCP 寫的那一下 app 剛好要寫就會失敗）。Windows 的連線本來就有 `DefaultTimeout = 30`。
 - 雲端紀錄、iCloud 同步：資料庫的 trigger 照樣標成要上傳（§117），app 下一次同步帶走；有通知時（§133.4）app 馬上排一次同步（`reload` 會叫 `CloudRecords.changed()`）。
