@@ -493,6 +493,10 @@ public sealed class Recorder
             var path = System.IO.Path.Combine(paths.Recording, $"{meetingId}-{Guid.NewGuid()}.wav");
             var channels = Source == "both" ? 2 : 1;
             var newWriter = new RecordingWriter(path, channels);
+            // 一開始先暫停麥克風（R116.8）：音源開始送資料前就把麥克風那一聲道設成 0。等下面 SetMicPaused 才設的話，
+            // 開電腦聲音那段時間麥克風已經在送，開頭會錄進一小段（CI 的模擬錄音是一整塊 0.1 秒）。只有一個音源啟動成功時再打開
+            var micPausedAtStart = settings.MicPausedAtStart && channels == 2;
+            if (micPausedAtStart) newWriter.SetMicMuted(true);
             var started = new Dictionary<int, IAudioSource>();
             var warnings = new List<string>();
             var denied = false;
@@ -530,6 +534,7 @@ public sealed class Recorder
                 throw new CaptureException(warnings.FirstOrDefault() ?? L.T("開始錄音"));
             }
             if (warnings.Count > 0) FailureMessage = L.F("有一個音源沒辦法啟動，只錄到另一個：%@", string.Join(L.T("；"), warnings));
+            if (micPausedAtStart && started.Count != 2) newWriter.SetMicMuted(false);
             newWriter.OnMix = tap.Handle;
             newWriter.Start();
             writer = newWriter;
@@ -558,7 +563,7 @@ public sealed class Recorder
             micPauses.Clear();
             IsRecording = true;
             // 一開始先暫停麥克風（R116.8、M§90.3）：兩個音源都啟動了才暫停，只剩麥克風時暫停就什麼都沒錄到
-            if (settings.MicPausedAtStart && sources.Count == 2) SetMicPaused(true);
+            if (micPausedAtStart && sources.Count == 2) SetMicPaused(true);
             generation++;
             keepAwake = power.KeepAwake(L.T("拾音正在錄音"));
             var current = generation;

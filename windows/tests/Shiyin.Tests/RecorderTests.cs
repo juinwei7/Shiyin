@@ -106,6 +106,45 @@ public sealed class RecorderTests : IDisposable
         micOnly.Stop();
     }
 
+    /// <summary>音源一啟動就送聲音（開始錄音還沒做完）：麥克風那一聲道照樣是 0；電腦聲音沒能啟動時不暫停，麥克風照常錄（R116.8）</summary>
+    [Fact]
+    public async Task MicPausedAtStartCoversFirstSamples()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string>
+            { ["liveTranscription"] = "NO", ["autoDetectLanguage"] = "NO", ["micPausedAtStart"] = "YES" });
+        var both = MakeBoth(settings, new EagerSource(), new EagerSource());
+        Recorder.Result? result = null;
+        both.Finished += r => result = r;
+        both.Start(11, MeetingLanguage.Zh, "both");
+        Assert.True(both.MicPaused);
+        both.Stop();
+        var (_, frames, data) = Read(result!.File!);
+        Assert.Equal(1600, frames);
+        Assert.All(data[0], s => Assert.Equal(0f, s));
+        Assert.All(data[1], s => Assert.Equal(0.2f, s, 0.001f));
+
+        var mic = new ToneSource { Loud = true };
+        var noSystem = MakeBoth(settings, mic, new FailingSource(denied: false));
+        noSystem.Finished += r => result = r;
+        noSystem.Start(12, MeetingLanguage.Zh, "both");
+        Assert.False(noSystem.MicPaused);
+        await Eventually(() => noSystem.Elapsed >= 0.5);
+        noSystem.Stop();
+        Assert.Contains(Read(result!.File!).Data[0], s => s != 0);
+    }
+
+    /// <summary>Start 裡就同步送一塊聲音（0.2）：音源開始後、錄音器還沒做完開始的那段</summary>
+    sealed class EagerSource : IAudioSource
+    {
+        public Action<float[]>? OnSamples { get; set; }
+        public Action? OnInterruption { get; set; }
+        public void Start() => OnSamples?.Invoke(Enumerable.Repeat(0.2f, 1600).ToArray());
+        public void Stop() { }
+    }
+
+    Recorder MakeBoth(AppSettings settings, IAudioSource mic, IAudioSource system) =>
+        new(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [(0, mic), (1, system)], _ => new FakeLive(), null, _ => 50_000_000_000));
+
     Recorder Make(AppSettings settings, List<FakeLive>? lives = null, Func<float[], Dictionary<MeetingLanguage, double>>? detect = null,
                   long? available = 50_000_000_000, IAudioSource? source = null, int feedDelay = 0) =>
         new(settings, paths, NoPower.Instance, new Recorder.Hooks(
