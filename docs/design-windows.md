@@ -1542,4 +1542,11 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 停用寫原因：WinUI 停用的元件收不到滑鼠、自己的工具提示不會出現，按鈕包一層透明底的 `Border`、工具提示掛在外層（`Ui.Reasoned`、`Ui.SetReason`），無障礙的 `HelpText` 也是原因；選單項目寫在右邊（`MenuLook.Reason`，同「移到」裡不能放的資料夾）。
   - 用詞修正的處數：`AppDatabase.CountOccurrences`（規則同 `Replace`，不寫入），輸入後 0.2 秒算；說明文字 `AppController.ReplacePreviewText`。提問的例子 `AskSuggestions`（`Asking.cs`）。
   - DEBUG：`renameui speaker <編號>`（目前選的會議）、state 的 `renamingSpeaker`；拿掉 state 的 `confirmDelete`、`deleteTargets` 和 `dialogui trash`（移到垃圾桶不確認了，用 `trashmany`、`sidebarkey delete`）。
+- 第二批（M§135.5）：
+  - R160.15 查過不用改：Windows 的選單欄位本來就是 `ComboBox`（`Sheet.Combo`，選到的那一項有灰底和字色的指示條），匯出沒有的項目（沒有錄音、沒有紀錄的心智圖）不列、只有一種格式時格式欄位停用；分享的「誰打得開」「有效期限」本來就是「標籤＋下拉」，「改期限」是 `MenuLook` 的選單。
+  - R160.16：逐字稿一句的右鍵和滑過時右邊的「⋯」同一份（`TranscriptTab.FillMenu`，`RowMore.Context`／`RowMore.Button`、`Attach`，同紀錄的條目）；正在改的那一句不放「⋯」。
+  - R160.17：選到的詞彙群組，籤條旁邊一顆一直看得到的「⋯」（`RowMore.Attach(chip, more, () => true)`），內容同右鍵。
+  - R160.18：「建議加入」預設列 5 條（`AppController.GlossarySuggestionPage`），「再看 N 條」／「收起」記在 settings.json 的 `glossarySuggestionsExpanded`（鍵同 Mac）；兩條以上時標題列「全部忽略」（`DismissGlossarySuggestions`，一次寫完）、「全部加入」。
+  - R160.19 查過不用改：Windows 的「琥珀色是辨識信心低的段落」本來就自己一行（不擠搜尋列，放不下時省略號），琥珀色的段落有滑鼠提示。
+  - R160.20：選到「與我分享」的一場（沒有選會議、沒有多選）時，側欄的 Enter／F2、Delete 不處理（`MainWindow.SharedOnly`），不會落到後面正在看的資料夾。
 - 驗證：`dotnet test`；虛擬機截每個改到的對話框、空白頁（淺色、深色），按鈕用 `uia.sh` 按過；移到垃圾桶的各個入口不確認、有提示；停用的按鈕滑過看得到原因。

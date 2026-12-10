@@ -477,6 +477,11 @@ public sealed partial class AppDatabase
             .Take(limit).Select(v => new GlossarySuggestion(v.Term, v.Source)).ToList();
     });
 
-    public void DismissGlossarySuggestion(string term) =>
-        Write(db => db.Execute("INSERT OR IGNORE INTO glossary_dismissed (term) VALUES (?)", term));
+    public void DismissGlossarySuggestion(string term) => DismissGlossarySuggestions([term]);
+
+    /// <summary>「全部忽略」（R160.18）：這幾個建議都不加，之後也不再建議；一次寫完</summary>
+    public void DismissGlossarySuggestions(IEnumerable<string> terms) => Write(db =>
+    {
+        foreach (var term in terms) db.Execute("INSERT OR IGNORE INTO glossary_dismissed (term) VALUES (?)", term);
+    });
 }

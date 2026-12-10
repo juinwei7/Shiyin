@@ -451,6 +451,8 @@ public sealed class TranscriptTab
         // 說話者欄放頭像加名字（M§58.2），比原本寬一點（同 Mac 的 72 → 96）
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(d.Speakers.Count > 0 || segment.Speaker is not null ? Ui.C(104) : 0) });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // 滑過時右邊的「⋯」（R160.16）：沒顯示時透明、照樣佔位，列寬不跳
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (segment.Id == currentId) grid.Background = Ui.Tint(Ui.CeladonColor, 34 / 255.0);
         else if (segment.Id == highlightId) grid.Background = Ui.Tint(Ui.SignalColor, 46 / 255.0);
         if (segment.LowConfidence)
@@ -489,11 +491,21 @@ public sealed class TranscriptTab
             Grid.SetColumn(speaker, 1);
             grid.Children.Add(speaker);
         }
-        var menu = Menu(segment);
+        var menu = RowMore.Context(m => FillMenu(m, segment));
         FrameworkElement body = segment.Id == editingId ? Editor(segment) : Text(segment, menu);
         Grid.SetColumn(body, 2);
         grid.Children.Add(body);
         grid.ContextFlyout = menu;
+        // 滑過這一句時右邊出現「⋯」，內容同右鍵（R160.16，同紀錄的條目）；正在改的那一句不放。整列都要收得到滑鼠，沒底色的列給透明的底
+        if (segment.Id != editingId)
+        {
+            grid.Background ??= new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            var more = RowMore.Button(m => FillMenu(m, segment));
+            more.VerticalAlignment = VerticalAlignment.Top;
+            Grid.SetColumn(more, 3);
+            grid.Children.Add(more);
+            RowMore.Attach(grid, more);
+        }
         return grid;
     }
 
@@ -549,9 +561,10 @@ public sealed class TranscriptTab
                 Ui.Link(L.T("接受"), () => { if (c.Id is long id) host.Controller.AcceptCorrection(meeting, id); })));
     }
 
-    MenuFlyout Menu(Segment segment)
+    /// <summary>一句的選單：右鍵和滑過時的「⋯」同一份（R160.16），打開時才建</summary>
+    void FillMenu(MenuFlyout menu, Segment segment)
     {
-        var menu = new MenuFlyout();
+        menu.Items.Clear();
         menu.Items.Add(Ui.Item(L.T("從這裡播放"), () => host.Player.Seek(segment.Start), enabled: host.Player.IsLoaded));
         // 同「拆成兩句…」「刪除這句」用「句」（R160.8）
         menu.Items.Add(Ui.Item(L.T("編輯這一句"), () => StartEdit(segment)));
@@ -580,7 +593,6 @@ public sealed class TranscriptTab
             if (menu.Items[^1] is not MenuFlyoutSeparator) menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(Ui.DangerItem(L.T("刪除這句"), () => host.Controller.DeleteSegment(meeting, id)));
         }
-        return menu;
     }
 
     MenuFlyoutSubItem SpeakerChoices(string title, List<long> ids, int? current)

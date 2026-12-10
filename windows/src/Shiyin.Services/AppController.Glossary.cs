@@ -116,5 +116,17 @@ public sealed partial class AppController
         if (ids.Count > 0) Perform(null, () => Db.DeleteTerms(ids));
     }
     public void DismissGlossarySuggestion(string term) => Perform(null, () => Db.DismissGlossarySuggestion(term));
+    /// <summary>「全部忽略」（R160.18）：建議的詞都不加，之後也不再建議</summary>
+    public void DismissGlossarySuggestions(IReadOnlyList<string> terms)
+    {
+        if (terms.Count > 0) Perform(null, () => Db.DismissGlossarySuggestions(terms));
+    }
+
+    /// <summary>「建議加入」預設列幾條（R160.18，同 Mac）：自己的詞彙不會被擠到下面</summary>
+    public const int GlossarySuggestionsShown = 5;
+
+    /// <summary>「建議加入」這次列哪幾條、收起來的有幾條（R160.18）：沒展開時只列前 GlossarySuggestionsShown 條</summary>
+    public static (List<T> Shown, int Hidden) GlossarySuggestionPage<T>(IReadOnlyList<T> all, bool expanded) =>
+        expanded || all.Count <= GlossarySuggestionsShown ? ([.. all], 0) : ([.. all.Take(GlossarySuggestionsShown)], all.Count - GlossarySuggestionsShown);
     public void DeleteTerm(long id) => Perform(null, () => Db.DeleteTerm(id));
 }

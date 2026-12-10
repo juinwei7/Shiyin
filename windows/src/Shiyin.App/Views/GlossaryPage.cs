@@ -213,15 +213,7 @@ public sealed class GlossaryEditor
             column.Children.Add(Ui.Text(notice, 12, color: Ui.Secondary));
         }
         var suggestions = host.Db.GlossarySuggestions();
-        if (suggestions.Count > 0)
-        {
-            // 建議加入（M§17.5）：跟字同色的卡片（不用琥珀色，R138.5）
-            var list = Ui.Column(6, Ui.Text(L.T("建議加入"), 14), Ui.Caption(L.T("從參加者、說話者名字、校正過的字、會議標題找到的")));
-            foreach (var s in suggestions)
-                list.Children.Add(Ui.Bar(Ui.Row(8, Ui.Text(s.Term, 14), Ui.Caption(s.SourceLabel)), null,
-                    Ui.Row(8, Ui.Link(L.T("忽略"), () => { host.Controller.DismissGlossarySuggestion(s.Term); Rebuild(); }), Ui.Link(L.T("加入"), () => { host.Controller.AddTerms(s.Term, GlossaryGroupId); Rebuild(); }))));
-            column.Children.Add(Ui.Card(new ScrollViewer { Content = list, MaxHeight = 180 }, 12));
-        }
+        if (suggestions.Count > 0) column.Children.Add(SuggestionsCard(suggestions));
         column.Children.Add(listHost);
         FillList();
         // 公司詞彙表（R53.3）：唯讀，接在自己的詞後面；打開這頁時更新
@@ -376,7 +368,44 @@ public sealed class GlossaryEditor
         return row;
     }
 
-    /// <summary>「全部」「未分類」、每個群組（右鍵改名、刪除）、最後一顆「＋」新增群組</summary>
+    /// <summary>
+    /// 建議加入（M§17.5）：跟字同色的卡片（不用琥珀色，R138.5）。預設只列前 5 條，「再看 N 條」／「收起」記住在設定（R160.18，鍵同 Mac）；
+    /// 兩條以上時標題列右邊「全部忽略」（灰字）、「全部加入」
+    /// </summary>
+    FrameworkElement SuggestionsCard(List<GlossarySuggestion> all)
+    {
+        var (shown, hidden) = AppController.GlossarySuggestionPage(all, S.GlossarySuggestionsExpanded);
+        var title = Ui.Column(2, Ui.Text(L.T("建議加入"), 14), Ui.Caption(L.T("從參加者、說話者名字、校正過的字、會議標題找到的")));
+        FrameworkElement? actions = null;
+        if (all.Count > 1)
+        {
+            var terms = all.Select(s => s.Term).ToList();
+            var dismissAll = Ui.PlainLink(Ui.Link(L.T("全部忽略"), () => { host.Controller.DismissGlossarySuggestions(terms); Rebuild(); }), Ui.Secondary);
+            ToolTipService.SetToolTip(dismissAll, L.F("這 %lld 個建議都不加，之後也不再建議", all.Count));
+            var addAll = Ui.Link(L.T("全部加入"), () => { host.Controller.AddTerms(string.Join("\n", terms), GlossaryGroupId); Rebuild(); });
+            ToolTipService.SetToolTip(addAll, L.F("把這 %lld 個詞都加進詞彙表", all.Count));
+            actions = Ui.Row(12, dismissAll, addAll);
+            actions.VerticalAlignment = VerticalAlignment.Top;
+        }
+        var list = Ui.Column(6, Ui.Bar(null, title, actions, 12));
+        foreach (var s in shown)
+            list.Children.Add(Ui.Bar(Ui.Row(8, Ui.Text(s.Term, 14), Ui.Caption(s.SourceLabel)), null,
+                Ui.Row(8, Ui.Link(L.T("忽略"), () => { host.Controller.DismissGlossarySuggestion(s.Term); Rebuild(); }), Ui.Link(L.T("加入"), () => { host.Controller.AddTerms(s.Term, GlossaryGroupId); Rebuild(); }))));
+        var expanded = S.GlossarySuggestionsExpanded;
+        if (hidden > 0 || expanded && all.Count > AppController.GlossarySuggestionsShown)
+        {
+            var toggle = Ui.PlainLink(Ui.Link(expanded ? L.T("收起") : L.F("再看 %lld 條", hidden), () =>
+            {
+                S.Set(AppSettings.GlossarySuggestionsExpandedKey, !expanded);
+                Rebuild();
+            }), Ui.Secondary);
+            toggle.FontSize = 13;
+            list.Children.Add(toggle);
+        }
+        return Ui.Card(new ScrollViewer { Content = list, MaxHeight = expanded ? 280 : double.PositiveInfinity }, 12);
+    }
+
+    /// <summary>「全部」「未分類」、每個群組（右鍵改名、刪除；選到的群組旁邊一顆「⋯」，同右鍵，R160.17）、最後一顆「＋」新增群組</summary>
     FrameworkElement GroupChips()
     {
         var bar = new FlowPanel { Spacing = 6, LineSpacing = 6 };
@@ -400,12 +429,27 @@ public sealed class GlossaryEditor
         foreach (var group in glossaryGroups)
         {
             var chip = Chip(group.Name, group.Id);
-            var menu = new MenuFlyout();
-            menu.Items.Add(Ui.Item(L.T("重新命名…"), () => _ = GroupNameDialog(group.Id, []), icon: Symbol.Edit));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            menu.Items.Add(Ui.DangerItem(L.T("刪除群組…"), () => _ = ConfirmDeleteGroup(group.Id)));
-            chip.ContextFlyout = menu;
-            bar.Children.Add(chip);
+            var id = group.Id;
+            void Fill(MenuFlyout menu)
+            {
+                menu.Items.Clear();
+                menu.Items.Add(Ui.Item(L.T("重新命名…"), () => _ = GroupNameDialog(id, []), icon: Symbol.Edit));
+                menu.Items.Add(new MenuFlyoutSeparator());
+                menu.Items.Add(Ui.DangerItem(L.T("刪除群組…"), () => _ = ConfirmDeleteGroup(id)));
+            }
+            chip.ContextFlyout = RowMore.Context(Fill);
+            if (filter != id)
+            {
+                bar.Children.Add(chip);
+                continue;
+            }
+            // 選到的群組：旁邊一顆「⋯」一直看得到（同側欄選到的列）
+            var more = RowMore.Button(Fill);
+            RowMore.Attach(chip, more, () => true);
+            more.Margin = new Thickness(2, 0, 0, 0);
+            var pair = Ui.Row(0, chip, more);
+            chip.VerticalAlignment = VerticalAlignment.Center;
+            bar.Children.Add(pair);
         }
         bar.Children.Add(Ui.QuietIcon("\uE710", L.T("新增群組…"), L.T("新增群組…"), () => _ = GroupNameDialog(null, []), 14));
         return bar;

@@ -172,6 +172,9 @@ public sealed partial class MainWindow
         State.ShowGlossary();
     }
 
+    /// <summary>選到的是「與我分享」的一場（沒有選會議、也沒有多選）：側欄的 Enter、Delete 不處理（R160.20）</summary>
+    bool SharedOnly => State.Selection is null && State.MultiSelected.Count == 0 && State.SelectedShared is not null;
+
     public bool SidebarRename()
     {
         // 看著詞彙表時右邊不是會議：側欄的 Enter、F2 不動看不到的那場（R129，同 Mac）
@@ -183,6 +186,8 @@ public sealed partial class MainWindow
             return true;
         }
         if (State.MultiSelected.Count > 1) return false;
+        // 選到「與我分享」的一場：不能改名，也不能動到後面正在看的資料夾（R160.20，同 Mac）
+        if (SharedOnly) return false;
         if (SelectedMeetings() is [var id]) RenameMeetingUi(id);
         // 我加入的共用資料夾不能改名：打開共用設定（M§126.2）
         else if (State.FolderFilter is long folder) FolderRename(folder);
@@ -205,6 +210,8 @@ public sealed partial class MainWindow
             _ = ConfirmRemovePerson(person);
             return true;
         }
+        // 選到「與我分享」的一場：不能刪到後面正在看的資料夾（R160.20，同 Mac）；要拿掉用右鍵的「從清單移除」
+        if (SharedOnly) return false;
         var ids = SelectedMeetings();
         if (ids.Count > 0)
         {
