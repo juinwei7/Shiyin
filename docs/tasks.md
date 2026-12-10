@@ -25,6 +25,12 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **W18b 比較文章更新**（中、英）：照 §23 加產品、用 2026-12-08 重新查證的資料，每一格附來源和日期。驗證：連結都打得開、`node site/build.mjs` 通過。
 - [ ] **W19 準確度頁**：先跟使用者定測試資料（來源、授權），跑 `asr-eval.py`，寫中英兩篇。驗證：數字跑兩次一樣、頁面附重現方法。
 
+## 讓 AI 工具修改、刪除會議（R158，design §133、design-windows §11.80）
+
+- [ ] **MW1 Mac**：權限設定、寫入的工具、可以寫的連線和 busyMode、通知 app、設定頁、使用說明、`renameSpeakerEverywhere`。驗證：`swift test` 過；`Shiyin --mcp` 三種權限各試；開著的 DEBUG 版改紀錄、刪除後畫面更新（截圖）；改名後聲紋和紀錄的名字跟著換。
+- [ ] **MW2 標準答案**：`fixtures.json` 加寫入再讀的呼叫，重跑 dump-golden（跑兩次相同）。驗證：`swift test` 的標準答案自我比對過。
+- [ ] **MW3 Windows**：同 design-windows §11.80。驗證：`dotnet test` 全過；虛擬機改紀錄、刪除，畫面更新。
+
 ## 穩定期（2026-12-08 使用者選：接下來 1～2 版只修 bug、補回歸測試）
 
 - [ ] **RG1 Windows 回歸測試腳本**：同 design §130 的步驟，在虛擬機用 `ctl.sh`、`uia.sh` 走一遍，查資料庫和 state。驗證：連跑兩次全過、跑完虛擬機的測試資料清乾淨。

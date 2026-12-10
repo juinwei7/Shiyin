@@ -1511,3 +1511,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - `ConnectivityFailed`：`HttpRequestException.HttpRequestError` 是 `NameResolutionError`、`ConnectionError`、`SecureConnectionError`，或不是使用者取消的 `TaskCanceledException`（逾時）。讀資料 30 秒沒動靜的逾時原本丟 `IOException`，改成跟 HttpClient 的逾時一樣（`TaskCanceledException` 帶 `TimeoutException`），也算連不上；畫面上的訊息照舊「下載中斷：連線逾時…」。
 - 介面：設定「模型與空間」的模型清單最下面「下載來源」ComboBox 和說明、提示（兩行：標題、小字）和「改用 hf-mirror.com」按鈕，文字同 Mac（M§132.4）；系統地區用 `RegionInfo.CurrentRegion.TwoLetterISORegionName == "CN"`（Windows「國家或地區」的設定，app 啟動時讀一次）。設定頁搜尋的「模型與空間」加「下載來源」、Hugging Face、hf-mirror（Mac 同）。DEBUG 的 `state` 有 `modelDownloadSource`、`modelConnectivityFailed`。
 - 驗證：`dotnet test`；虛擬機（使用者沒在錄音時）用 `--set modelDownloadSource=hf-mirror` 下載語言偵測模型，截圖設定頁的選單和提示。
+
+### 11.80 讓 AI 工具修改、刪除會議（R158，M§133、D251）
+
+- 設定 `mcpAccess`（`settings.json`）、`McpAccess` 規則同 M§133.1；`McpTools.Run` 的檢查順序、錯誤文字同 Mac。
+- 工具、參數檢查、輸出同 M§133.2，標準答案 `mcp/calls.json` 比對（`McpTests.ToolsMatchMac`）。寫入用 `Shiyin.Data` 的 `SetTrashed`、`SaveNotes`、`UpdateInfo`、`SetFolder`、`Replace`、`HasActiveJobs`；說話者改名同 Mac 抽成 `AppDatabase.RenameSpeakerEverywhere`（`RenameSpeaker`、`LearnVoiceprint`、`ClearSpeakerSuggestion`、`ReplaceSpeakerNameInNotes`），`AppController.RenameSpeaker` 也改用它。
+- 資料庫：`AppDatabase.OpenWritable(path)`：同 `OpenReadOnly` 的 migration 檢查，用 `SqliteOpenMode.ReadWrite`。
+- 通知：寫入後 `EventWaitHandle.TryOpenExisting(@"Local\Shiyin.Changed.<代號>")` → `Set()`；app 啟動時建立同名的 `EventWaitHandle`（AutoReset），背景執行緒等，收到就回 UI 執行緒 `ExternalChange()`（重新載入、正在看的會議進垃圾桶時取消選取、停止播放；`Changed` 事件讓雲端紀錄排同步）。代號：`SHIYIN_HOME` 完整路徑（`Path.GetFullPath`）的 SHA-256 前 12 個十六進位小寫，同 Mac。
+- 設定頁「AI 工具」：開關下面「AI 工具可以做的事」三個 RadioButtons 和說明，文字同 M§133.5；使用說明同。
+- 驗證：`dotnet test`（標準答案、權限、共用資料夾、有工作時、通知代號）；虛擬機：`Shiyin.Mcp.exe` 送 JSON-RPC 改紀錄、刪除，開著的拾音畫面更新（截圖）。
