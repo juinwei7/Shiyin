@@ -224,8 +224,8 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
   | Breeze ASR 25 q8_0 | HF `shdennlin/breeze-asr-25-ggml`，固定 commit | 1.66 GB | SHA-256 |
 
   日文、語言偵測、Qwen3-ASR 的模型見 §18.2、§18.8、§32.3。
-- 用 URLSession 下載：暫停時保存 resumeData，斷線後接續；完成後驗證 SHA-256，通過才搬到 `models/`。
-- 說話者辨識模型不在清單裡：由 FluidAudio 自己下載到 `models/fluidaudio/`（`ModelStore.prepareDiarizer` → `Diarizer.prepare`），app 不另外驗證；短句再確認的模型一起準備（§6.3.2）。
+- 用 URLSession 下載：暫停時保存 resumeData，斷線後接續；完成後驗證 SHA-256，通過才搬到 `models/`。下載來源可以選 Hugging Face 或 hf-mirror.com（§132）。
+- 說話者辨識模型不在清單裡：由 FluidAudio 自己下載到 `models/fluidaudio/`（`ModelStore.prepareDiarizer` → `Diarizer.prepare`），app 不另外驗證（下載來源選了鏡像時由拾音自己下載、比對內建的 SHA-256，§132.3）；短句再確認的模型一起準備（§6.3.2）。
 - 設定 →「錄音與轉錄」的「轉錄」裡列出每個模型的狀態（`ModelRows`），可以下載、暫停、刪除；說話者辨識模型只能下載。
 
 ## 8. 會議紀錄（R6）
@@ -4917,6 +4917,50 @@ Windows 的做法在 design-windows §11.78。
 - **使用說明**（`GuideView`、Windows `OtherWindows`）「匯入」那一段加一句：「從網址匯入（⇧⌘O）：貼上影片、音檔的網址（例如課程、講座、公司內部的影片，只用在你有權使用的內容），拾音只下載聲音再轉錄；第一次用會先說明、要你同意。」官網指南同一句，快捷鍵表「⇧⌘O 從網址匯入」。
 - **驗證**：Mac DEBUG 測試版：側欄「匯入」點了出選單（`mouseat clickq`，截圖）、三項各點一次；空白頁兩種狀態截圖、按鈕按過；`shiyinctl dropurl <網址>`（DEBUG：直接叫 `handleDrop`）打開彈窗、預覽出來；`dragurl <網址> <輸出.json>`、`dragfile <路徑> <輸出.json>`（`Debug/DebugDrag.swift`：假的 `NSDraggingInfo`，剪貼簿照瀏覽器拖連結的 public.url、public.url-name、文字，交給主視窗登記收拖放的 view，走 SwiftUI 的 `dropDestination`；真的拖曳要動使用者的游標，只差系統的拖曳過程）；會議頁頂部的來源截圖、點了打開瀏覽器（用本機的網址，不開到外面）；選單列小視窗在下載中截圖（`windowshot`）；淺色、深色、英文介面。Windows 虛擬機同樣走一遍，拖放用虛擬機裡真的滑鼠（design-windows §11.78）。
 
+## 132. 模型的下載來源（R157，D250；GitHub #56）
+
+Windows 的做法在 design-windows §11.79。
+
+### 132.1 來源（`ModelSource`，純函式，Mac、Windows 一致）
+
+- 設定 `modelDownloadSource`（Mac UserDefaults、Windows `settings.json` 同名）：`huggingface`（沒有值、不認得的值都算）、`hf-mirror`。
+- `ModelSource.url(official)`：網址開頭是 `https://huggingface.co/` 才換成 `https://hf-mirror.com/`，後面的路徑（repo、`resolve/<固定 commit>`、檔名）不變；其他網址（Windows 從 GitHub 下載的 Silero VAD、顯示卡加速）照舊。鏡像給的不管是哪一版，都一樣要過內建的 SHA-256。
+- 連線類的錯誤（`ModelSource.isConnectivityError`）：Mac `NSURLErrorTimedOut`、`CannotFindHost`、`CannotConnectToHost`、`NetworkConnectionLost`、`DNSLookupFailed`、`SecureConnectionFailed`；Windows `HttpRequestException` 的 `NameResolutionError`、`ConnectionError`、`SecureConnectionError`，和逾時（不是使用者取消的 `TaskCanceledException`）。沒有網路（`NotConnectedToInternet`）不算：換鏡像也沒用。
+- 要不要提示改用鏡像（R157.4，`ModelSource.suggestsMirror`）：來源是 Hugging Face、最近一次下載失敗是連線類的錯誤、而且是簡體介面（Mac `MeetingLanguage.simplifiedInterface`、Windows `L.Simplified`）或系統地區是中國大陸（Mac `Locale.current.region == CN`、Windows `RegionInfo.CurrentRegion` 是 `CN`）。
+
+### 132.2 下載、驗證（R157.2）
+
+- Mac `ModelStore.start`：網址用 `ModelSource.current.url(info.url)`（DEBUG 的 `debugURLs` 優先）；Windows 一樣在送出要求前換。log：`model download started: <模型> source=<huggingface|hf-mirror>`。
+- 驗證照舊（§7）：下載完比對內建的 SHA-256，對不上刪掉、失敗，通過才搬進 `models/`。
+- 只用 HTTPS：Mac 的 ATS 只開放本機網路（`NSAllowsLocalNetworking`），轉到 http 的會被系統擋；Windows 的 HttpClient 不跟 https 轉 http 的轉址。鏡像轉到別的主機（CDN）的 https 照跟，內容一樣過 SHA-256。
+- 要求只有公開模型檔的路徑，不帶 token、金鑰、使用者的資料。
+- 換來源（R157.3，`ModelStore.sourceChanged()`）：下載中的取消、用新的來源重新開始；失敗的用新的來源重新開始；暫停的維持暫停。Mac 的續傳資料記著原本的網址，換來源時丟掉（下載中、失敗、暫停的都丟），重新下載；Windows 的 `.part` 留著，用 Range 從新的來源接著下載（同一個 commit 的同一個檔，最後照樣驗證）。已經下載好的、沒下載過的不動。最近一次連線失敗的紀錄清掉。
+
+### 132.3 Mac 的說話者辨識模型
+
+- 來源是 Hugging Face 時照舊由 FluidAudio 下載（§7，行為不變）。
+- FluidAudio 下載時從 Hugging Face 的 API 拿檔案清單和雜湊，走鏡像時清單和雜湊也是鏡像給的，不能當驗證；它的主機設定（`ModelRegistry.baseURL`）又是全域的，同時有別的下載會一起被改。所以來源是鏡像時拾音自己下載：
+  - `DiarizerFiles.manifest`：`FluidInference/speaker-diarization-coreml` 固定 commit（FluidAudio 0.17.7 的 `Repo.diarizer.revision`，`df2625ac79a7ac6b65ad868fee6d80f320da4232`）裡拾音用到的 34 個檔，每個檔的路徑、大小、SHA-256：離線辨識的 `Segmentation`、`FBank`、`Embedding`、`PldaRho`，短句再確認（R34）的 `pyannote_segmentation`、`wespeaker_v2`（`.mlmodelc` 資料夾裡的檔），加上根目錄的 `config.json`、`plda-parameters.json`、`provenance.json`、`xvector-transform.json`（同 FluidAudio 從官方下載的那一份）。`scripts/dev/make-diarizer-manifest.py` 從官方下載、算 SHA-256（LFS 的檔同時比對官方 API 的 SHA-256），產生 `Sources/Shiyin/Transcribe/DiarizerFiles+Manifest.swift`。升級 FluidAudio 時版本換了要重跑：單元測試比對 manifest 的 revision 跟 `Repo.diarizer.revision`。
+  - 下載（`DiarizerFiles.downloadFromMirror`，actor，同時只跑一個）：逐檔從 `ModelSource.url` 下載到 `tmp/diarizer-<uuid>/`，每個檔比對大小、SHA-256；全部對了才寫 FluidAudio 的版本標記 `.fluidaudio-revision`（內容是 revision），把 `models/fluidaudio/speaker-diarization` 整個換掉。FluidAudio 載入時看到版本標記和檔案都在，就不連網（`ModelCache.matchesRevision`、`allModelsExist`）。
+  - 有一個檔對不上（或下載失敗）：整個暫存資料夾刪掉、拋錯（SHA-256 不符時訊息同其他模型「下載的模型檔驗證失敗（SHA-256 不符），請重新下載」），原本的資料夾不動。
+  - 檔案齊了沒（`DiarizerFiles.isComplete`）：版本標記等於 revision、manifest 的每個檔都在、大小對（不重算 SHA-256：放進去前驗過了）。
+  - 進入點：`Diarizer.prepare()` 和評估用的兩個 `prepareModels` 前（設定頁的下載、轉錄時的說話者辨識都經過這裡），來源是鏡像而且檔案不齊時先跑這個。
+  - manifest 的路徑不能有 `..`、不能是絕對路徑、不能重複（單元測試）。
+- Nemotron-3（R87）的版本沒有固定（`main`），拾音沒有內建它的雜湊：照舊只從 Hugging Face 下載（R157.2）。來源是鏡像時，那一列的說明加「這個模型只從 Hugging Face 下載」。
+
+### 132.4 介面（R157.1、R157.4）
+
+- 「模型與空間」的「模型」那一段最下面一列「下載來源」（選單）：「Hugging Face（官方）」「hf-mirror.com（鏡像）」。下面一行說明：「hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。」
+- 選了就呼叫 `sourceChanged()`。
+- 提示（`suggestsMirror` 成立時）：在「下載來源」那一列上面一行「連不到 Hugging Face。在中國大陸的話，可以改從 hf-mirror.com 下載。」和按鈕「改用 hf-mirror.com」（＝選單選鏡像）。
+- Mac `ModelStore.connectivityFailed`（Windows `ConnectivityFailed`）：下載失敗時照錯誤種類設；有模型下載成功、換來源時清掉。
+
+### 132.5 驗證
+
+- 單元測試（Mac `swift test`、Windows `dotnet test`）：網址對應（官方 → 鏡像、GitHub 不換、不認得的設定值當官方）、連線錯誤的分類、`suggestsMirror` 的條件、manifest（路徑安全、不重複、revision 等於 FluidAudio 的）、說話者模型的驗證（對的通過；改一個位元組、少一個檔都失敗，原本的資料夾不動）。
+- DEBUG 實際下載：暫存 `SHIYIN_HOME`，來源用啟動參數 `-modelDownloadSource hf-mirror`（不寫進共用的設定）：語言偵測模型（60 MB）、說話者辨識模型從鏡像下載、驗證、裝好，再跑一次說話者辨識。提示：`shiyinctl modelurl` 指到連不上的本機埠，簡體介面看得到提示和按鈕。
+- 在中國大陸實際連 hf-mirror.com 這裡驗不到（從台灣連會轉到 Hugging Face 自己的 CDN）：請回報者試。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5111,3 +5155,4 @@ Windows 的做法在 design-windows §11.78。
 | D247 | 錄音中提問放在錄音畫面右欄「我的筆記｜提問」切換，用到目前為止的即時逐字稿，回答寫明根據即時逐字稿；問答存同一張表（scope 是 live），錄完留在提問分頁（R154、§129） | 另開視窗或浮動面板：錄音中多一個視窗要管、會擋住畫面；自動每幾分鐘整理重點：每次都用整理工具的額度，先看手動問的用量；用正式轉錄的引擎即時重轉來問：錄音中的運算已經很重（§25） |
 | D248 | 從網址匯入用 yt-dlp：同意後在 app 裡下載官方發布檔、只下載聲音、下載是一種工作（自己的線）（§131） | yt-dlp 放進安裝檔：35 MB 只有部分人用得到，而且網站一改就要跟著更新，安裝檔更新不夠快。自己寫各網站的解析：YouTube 常改、維護不了。用 ffmpeg 轉檔：違反「不需要 ffmpeg」，挑 m4a 音軌就夠。下載畫面：拾音只用聲音。在彈窗裡等下載完再匯入：關掉就斷、重開 app 不能續、看不到進度。版權風險：使用者第一次用時讀說明、勾選同意才能用（2026-12-08 使用者決定） |
 | D249 | 側欄的「匯入」點了跳選單（匯入檔案、從網址匯入、iCloud 同步），不再點字直接選檔（§131.8、R156.12；2026-12-08 使用者：「介面上看不到匯入啊」） | 保留點字選檔、箭頭裡才有其他方式：網址匯入藏在小箭頭裡，試用的人找不到；底部多一顆「網址」按鈕：側欄拉窄時擠不下，而且三種匯入分在兩個地方。取捨：匯入檔案多點一下，⌘O、拖檔案進視窗照舊一步 |
+| D250 | 模型可以改從 hf-mirror.com 下載：使用者自己選，每個檔案都比對拾音內建的 SHA-256；Mac 的說話者辨識模型走鏡像時由拾音自己下載、驗證（§132；GitHub #56，2026-12-10 使用者：「要在符合資安的情境下」） | 連不上時自動換鏡像、依系統地區自動選：沒經過使用者同意就連到第三方的伺服器，台灣的公司在意。大陸的模型站（ModelScope 這類）：路徑、轉檔都不一樣，每個模型要另外找、另外對雜湊。自己架下載站：在大陸要另外的主機、頻寬。把 FluidAudio 的 `ModelRegistry.baseURL` 指到鏡像：它的檔案清單和雜湊也來自鏡像，等於沒驗證，而且是全域設定，同時有別的下載會一起被改 |
