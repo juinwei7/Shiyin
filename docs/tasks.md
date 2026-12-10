@@ -27,7 +27,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 模型的下載來源（R157，design §132、design-windows §11.79；GitHub #56）
 
-- [ ] **MS1 Mac**：設定、`ModelSource`、`ModelStore` 換網址和換來源、說話者辨識模型的 manifest 和鏡像下載、設定頁的選單和提示。驗證：`swift test` 過；DEBUG 暫存 `SHIYIN_HOME` 加 `-modelDownloadSource hf-mirror`，語言偵測模型、說話者辨識模型從鏡像下載裝好、跑一次說話者辨識；`modelurl` 指到連不上的埠，簡體介面看到提示和按鈕（截圖）；共用設定前後 diff 沒變。
 - [ ] **MS2 Windows**：同 design-windows §11.79。驗證：`dotnet test` 全過；虛擬機下載語言偵測模型、截圖設定頁。
 
 ## 穩定期（2026-12-08 使用者選：接下來 1～2 版只修 bug、補回歸測試）

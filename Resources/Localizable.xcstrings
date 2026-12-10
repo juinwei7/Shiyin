@@ -2425,6 +2425,23 @@
         }
       }
     },
+    "Hugging Face（官方）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face（官方）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face (official)"
+          }
+        }
+      }
+    },
     "NVIDIA 的模型，最多分 8 人。英文會議的測試（AMI）中，沒被插話的句子標對 77% → 90%；中文會議會分出比較多人，還在觀察。超過 8 人的會議、模型還沒下載好時用標準的。": {
       "extractionState": "manual",
       "localizations": {
@@ -2764,6 +2781,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "codex 没有返回结果（退出代码 %d）"
+          }
+        }
+      }
+    },
+    "hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com 是第三方架设的镜像，给连不到 Hugging Face 的地区（例如中国大陆）用。不管从哪里下载，每个文件都会比对拾音内建的 SHA-256，跟官方的不一样就不使用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com is a third-party mirror for places that can't reach Hugging Face (such as mainland China). Wherever a file comes from, Shiyin checks it against its built-in SHA-256 and won't use it if it differs from the official one."
+          }
+        }
+      }
+    },
+    "hf-mirror.com（鏡像）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com（镜像）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com (mirror)"
           }
         }
       }
@@ -4124,6 +4175,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载中断：%@。按“继续下载”会重新下载"
+          }
+        }
+      }
+    },
+    "下載來源": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载来源"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download source"
           }
         }
       }
@@ -11435,6 +11503,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在 GitHub 反馈"
+          }
+        }
+      }
+    },
+    "在中國大陸的話，可以改從 hf-mirror.com 下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在中国大陆的话，可以改从 hf-mirror.com 下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In mainland China, you can download from hf-mirror.com instead."
           }
         }
       }
@@ -19208,6 +19293,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "改用 %@"
+          }
+        }
+      }
+    },
+    "改用 hf-mirror.com": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用 hf-mirror.com"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use hf-mirror.com"
           }
         }
       }
@@ -30406,6 +30508,23 @@
         }
       }
     },
+    "說話者辨識選「Nemotron-3」時用，約 190 MB。這個模型只從 Hugging Face 下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "说话人识别选“Nemotron-3”时用，约 190 MB。这个模型只从 Hugging Face 下载。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used when speaker recognition is set to Nemotron-3. About 190 MB. This model is only downloaded from Hugging Face."
+          }
+        }
+      }
+    },
     "說話者：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -33459,6 +33578,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "连不到 %@：%@"
+          }
+        }
+      }
+    },
+    "連不到 Hugging Face": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不到 Hugging Face"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach Hugging Face"
           }
         }
       }
