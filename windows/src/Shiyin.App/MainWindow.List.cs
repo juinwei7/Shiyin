@@ -153,7 +153,14 @@ public sealed partial class MainWindow
                 {
                     var snippet = Ui.Text(hit.Snippet, 13, maxLines: 3);
                     if (meeting is not null) snippet.Language = Ui.ContentLanguage(meeting.MeetingLanguage);
-                    var hitItem = SidebarLook.Row(new ListViewItem { Tag = hit, Content = Ui.FollowForeground(Ui.Column(2, Ui.Caption(KindLabel(hit.Kind)), snippet)) });
+                    // 右邊的「⋯」和右鍵跟會議列一樣（R160.9，同 Mac 的 meetingMenu）：只對這一場，不管多選
+                    var meetingId = hit.MeetingId;
+                    var more = RowMore.Button(menu => FillRowMenu(menu, meetingId, single: true));
+                    var content = Ui.Split(Ui.Column(2, Ui.Caption(KindLabel(hit.Kind)), snippet), more, 4, new GridLength(1, GridUnitType.Star));
+                    content.ColumnDefinitions[1].Width = GridLength.Auto;
+                    var hitItem = SidebarLook.Row(new ListViewItem { Tag = hit, Content = Ui.FollowForeground(content), HorizontalContentAlignment = HorizontalAlignment.Stretch });
+                    hitItem.ContextFlyout = RowMore.Context(menu => FillRowMenu(menu, meetingId, single: true));
+                    RowMore.Attach(hitItem, more, () => hitItem.IsSelected);
                     AutomationProperties.SetName(hitItem, KindLabel(hit.Kind) + MeetingLanguages.Ui("：", ": ") + hit.Snippet);
                     list.Items.Add(hitItem);
                 }
@@ -221,7 +228,8 @@ public sealed partial class MainWindow
     {
         if (State.People.Count == 0)
         {
-            var empty = Ui.Text(L.T("在逐字稿點「說話者 1」改成名字，或到設定錄一段你自己的聲音，拾音就會記住這個人。"), 13, color: Ui.Secondary);
+            // 一行說怎麼做（R160.10）：長的說明、「錄一段我的聲音…」在右邊的空白頁
+            var empty = Ui.Text(L.T("點逐字稿裡的說話者來認人"), 13, color: Ui.Secondary);
             empty.TextAlignment = TextAlignment.Center;
             list.Items.Add(new ListViewItem { Content = empty, IsEnabled = false, Padding = new Thickness(16, 24, 16, 0) });
             return;
@@ -419,9 +427,9 @@ public sealed partial class MainWindow
         }
         menu.Items.Add(FolderSubMenu(ids, CommonFolder(ids)));
         menu.Items.Add(new MenuFlyoutSeparator());
-        // 一場直接移（可以還原）；好幾場先確認（M§62）
-        menu.Items.Add(MenuLook.Hint(ids.Count == 1 ? Ui.DangerItem(L.T("移到垃圾桶"), () => host.Controller.MoveToTrash(ids))
-            : Ui.DangerItem(L.F("把 %lld 場會議移到垃圾桶…", ids.Count), () => _ = ConfirmTrash(ids)), MenuLook.Delete));
+        // 一場、好幾場都直接移（可以還原的不確認、不加「…」，R160.3、D252）
+        menu.Items.Add(MenuLook.Hint(ids.Count == 1 ? Ui.DangerItem(L.T("移到垃圾桶"), () => Trash(ids))
+            : Ui.DangerItem(L.F("把 %lld 場會議移到垃圾桶", ids.Count), () => Trash(ids)), MenuLook.Delete));
     }
 
     /// <summary>「先轉錄這場」的字（選單、多選畫面的按鈕，同 Mac 的 prioritizeTitle）；不能做（沒有排隊的、已經在最前面）是 null</summary>

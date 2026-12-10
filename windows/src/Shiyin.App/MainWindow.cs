@@ -448,10 +448,10 @@ public sealed partial class MainWindow : Window
             var i = (int)tab;
             Accelerator(VirtualKey.Number1 + i, VirtualKeyModifiers.Control, () => { if (State.Detail is not null) State.SetTab(tab); });
         }
-        // Ctrl+Delete：選取的會議（多選時是全部，R88.1）移到垃圾桶
+        // Ctrl+Delete：選取的會議（多選時是全部，R88.1）移到垃圾桶，不確認（R160.3）
         Accelerator(VirtualKey.Delete, VirtualKeyModifiers.Control, () =>
         {
-            if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) _ = ConfirmTrash(ids);
+            if (!State.ShowTrash && !State.ShowsPeople && !State.ShowsGlossary && SelectedMeetings() is { Count: > 0 } ids) Trash(ids);
         });
         // 會議內容的文字大小（R59.1）：Ctrl+=（加號那顆，按不按 Shift 都算）、數字鍵盤的 +；Ctrl+-；Ctrl+0。
         // 不用 KeyboardAccelerator：游標在輸入框（搜尋框、筆記）時，TextBox 會把 Ctrl+- 當成「插入選擇性連字號」吃掉，
@@ -600,7 +600,7 @@ public sealed partial class MainWindow : Window
 
     /// <summary>
     /// 選了兩場以上的會議（R88、M§62、design-windows §11.23）：置中的圖示、「已選取 N 場會議」、說明、能一起做的事
-    /// （移到資料夾、移到垃圾桶…；垃圾桶裡是還原、永久刪除…）。排法同沒選會議時的畫面
+    /// （移到資料夾、移到垃圾桶；垃圾桶裡是還原、永久刪除…）。排法同沒選會議時的畫面
     /// </summary>
     FrameworkElement MultiSelectionPane(List<long> ids)
     {
@@ -626,7 +626,8 @@ public sealed partial class MainWindow : Window
             // 打開時才重建：資料夾可能改了
             menu.Opening += (_, _) => Ui.Guard(Fill);
             folder.Flyout = menu;
-            buttons = Ui.Row(8, folder, Ui.Button(L.T("移到垃圾桶…"), () => _ = ConfirmTrash(ids)));
+            // 可以還原的不確認、不加「…」（R160.3、D252），做完提示
+            buttons = Ui.Row(8, folder, Ui.Button(L.T("移到垃圾桶"), () => Trash(ids)));
             // 先轉錄這幾場（R122.3、M§96.3）：同選單的第一項
             if (PrioritizeTitle(ids) is { } prioritize)
                 buttons.Children.Insert(0, Ui.Button(prioritize, () => host.Controller.PrioritizeTranscription(ids, announce: true)));
@@ -652,6 +653,8 @@ public sealed partial class MainWindow : Window
             var clock = Ui.Text(TimeFormat.String(recorder.ElapsedSeconds), 14, wrap: false);
             var open = new Button { Content = Ui.Row(6, dot, clock) };
             ToolTipService.SetToolTip(open, recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議"));
+            // 按鈕上只有紅點和時間：螢幕閱讀器唸提示的字（R160.14）
+            AutomationProperties.SetName(open, recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議"));
             open.Click += (_, _) => { if (recorder.MeetingId is long id) Reveal(id); };
             toolbar.Children.Add(open);
             toolbar.Children.Add(Ui.Button(L.T("停止"), recorder.Stop, tooltip: L.T("停止錄音並開始轉錄（Ctrl+R）")));

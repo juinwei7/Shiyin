@@ -6,7 +6,7 @@ namespace Shiyin.App;
 
 /// <summary>
 /// DEBUG 的 folderstate（R153、M§128.5，格式同 Mac 的 MenuEntry.debugTitles、sidebarFolderLines）：選單的項目、側欄「資料夾」那一段看得到的行。
-/// 縮排用全形空白（一層一格），打勾加「（✓）」、停用加「（停用）」、紅字加「（紅）」、右邊的提示加「（…）」，子選單寫成「移到… ▸ 項目」
+/// 縮排用全形空白（一層一格），打勾加「（✓）」、停用加「（停用）」、紅字加「（紅）」、右邊的提示加「（…）」，子選單寫成「移到 ▸ 項目」
 /// </summary>
 public sealed partial class MainWindow
 {

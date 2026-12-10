@@ -83,27 +83,18 @@ public sealed partial class MainWindow
         if (media.Count > 0) _ = Dialogs.Import(this, media, folder);
     }
 
-    // 確認對話框開著時要處理的會議、那一句（DEBUG 的 state，同 Mac 的 deleteTargets、confirmPurge、confirmEmptyTrash、splitMeetingRequest）
-    public List<long> DeleteTargets { get; private set; } = [];
+    // 確認對話框開著時要處理的會議、那一句（DEBUG 的 state，同 Mac 的 confirmPurge、confirmEmptyTrash、splitMeetingRequest）
     public List<long> PurgeTargets { get; private set; } = [];
     public bool ConfirmingEmptyTrash { get; private set; }
     public long? SplitMeetingRequest { get; private set; }
 
-    public Task ConfirmTrash(long id) => ConfirmTrash([id]);
-
-    /// <summary>移到垃圾桶前確認，寫出場數（R88.2）；確認的按鈕紅底（R106.2，同 Mac），Enter 是確認</summary>
-    public async Task ConfirmTrash(IReadOnlyList<long> ids)
+    /// <summary>
+    /// 移到垃圾桶（R88.2）：Ctrl+Delete、Delete、右鍵、「⋯」、多選的按鈕都直接移，不確認（可以還原的不確認，R160.3、D252）；
+    /// 做完底部提示「已移到垃圾桶，30 天內都可以還原」，錄音中的那場寫原因（AppController.MoveToTrash）
+    /// </summary>
+    public void Trash(IReadOnlyList<long> ids)
     {
-        if (ids.Count == 0) return;
-        DeleteTargets = [.. ids];
-        bool ok;
-        try
-        {
-            ok = await Dialogs.Confirm(this, ids.Count > 1 ? L.F("把 %lld 場會議移到垃圾桶？", ids.Count) : L.T("把這場會議移到垃圾桶？"),
-                L.T("30 天內都可以從垃圾桶還原。"), L.T("移到垃圾桶"), destructive: true);
-        }
-        finally { DeleteTargets = []; }
-        if (ok) host.Controller.MoveToTrash(ids);
+        if (ids.Count > 0) host.Controller.MoveToTrash(ids);
     }
 
     public Task ConfirmPurge(long id) => ConfirmPurge([id]);
@@ -201,7 +192,7 @@ public sealed partial class MainWindow
 
     /// <summary>
     /// 側欄的 Delete（R88.2、R85.7、R100，同 Mac 的 sidebarDelete）：人物 → 移除；選到的會議（多選時全部）→ 移到垃圾桶（垃圾桶裡是永久刪除）；
-    /// 沒選會議而在看資料夾 → 刪除資料夾。都先確認
+    /// 沒選會議而在看資料夾 → 刪除資料夾。移到垃圾桶不確認（R160.3），其他先確認
     /// </summary>
     public bool SidebarDelete()
     {
@@ -215,7 +206,11 @@ public sealed partial class MainWindow
             return true;
         }
         var ids = SelectedMeetings();
-        if (ids.Count > 0) _ = State.ShowTrash ? ConfirmPurge(ids) : ConfirmTrash(ids);
+        if (ids.Count > 0)
+        {
+            if (State.ShowTrash) _ = ConfirmPurge(ids);
+            else Trash(ids);
+        }
         // 我加入的共用資料夾：Delete 是「離開…」（M§126.2）
         else if (!State.ShowTrash && State.FolderFilter is long folder) _ = FolderDelete(folder);
         else return false;

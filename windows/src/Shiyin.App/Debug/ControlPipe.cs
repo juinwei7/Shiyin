@@ -731,8 +731,6 @@ public static partial class ControlPipe
             ["shareProgress"] = host.Controller.ShareProgress,
             ["showTrash"] = main?.State.ShowTrash,
             ["trashCount"] = main?.State.Trash.Count,
-            ["confirmDelete"] = main?.DeleteTargets.Count > 0,
-            ["deleteTargets"] = new JsonArray([.. (main?.DeleteTargets ?? []).Select(x => (JsonNode)x)]),
             ["confirmPurge"] = new JsonArray([.. (main?.PurgeTargets ?? []).Select(x => (JsonNode)x)]),
             ["confirmEmptyTrash"] = main?.ConfirmingEmptyTrash,
             ["splitMeetingRequest"] = main?.SplitMeetingRequest ?? -1,
@@ -792,6 +790,8 @@ public static partial class ControlPipe
             ["confirmDeleteFolder"] = main?.DeletingFolder is long deleting ? main.State.FolderName(deleting) : "",
             // 重新命名的對話框開著時要改的東西（R102，同 Mac：meeting(42)、folder(3)、newFolder([1, 2])…；沒開是空字串）
             ["renameTarget"] = Dialogs.RenamingTarget?.Key ?? "",
+            // 重新命名說話者的對話框開著時是哪一位（R160.2）；沒開是 -1
+            ["renamingSpeaker"] = Dialogs.RenamingSpeaker ?? -1,
             // 照 Sheet 樣子的對話框（R106、design-windows §11.39）開著時是它的標題，沒開是空字串
             ["sheet"] = Dialogs.OpenSheet ?? "",
             // 設定視窗（R108、design-windows §11.41）：開著時目前的頁面、搜尋的字、側欄看得到的頁面；沒開是空字串。settingsPageStored 是 settings.json 記住的頁面

@@ -101,7 +101,7 @@ public sealed partial class MainWindow
                 e.Handled = true;
                 return;
             }
-            // 資料夾放不進去、移不到那一層（R153.4）：不顯示放進去的樣子、放開不做事，說明原因同「移到…」
+            // 資料夾放不進去、移不到那一層（R153.4）：不顯示放進去的樣子、放開不做事，說明原因同「移到」
             if (kind is not null && FolderDrop(e, drop, kind.Value) is { Problem: { } problem } blocked)
             {
                 ShowDropRow(item, drop, null);

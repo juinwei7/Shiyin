@@ -55,6 +55,15 @@ public sealed class ShareDialog
     bool emailing;
     /// <summary>打開時算一次：有沒有會議紀錄、.shiyin 那一項的字（錄音的大小）</summary>
     readonly bool hasNotes;
+    /// <summary>這場會議、錄音是不是只在雲端：打開時讀一次，錄音下載回來時再讀（R160.13：上傳進度每變一次就重畫，不要每次都查資料庫）</summary>
+    Meeting? meeting;
+    bool audioInCloud;
+
+    void LoadMeeting()
+    {
+        meeting = host.Db.Meeting(meetingId);
+        audioInCloud = host.Db.AudioInCloud(meetingId);
+    }
     readonly string packageLabel;
     /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享、附件太大</summary>
     (string Title, string Message, string Action, bool Destructive, Action Run)? confirm;
@@ -73,10 +82,10 @@ public sealed class ShareDialog
         host = window.Host;
         this.meetingId = meetingId;
         emailItems = host.Controller.SavedEmailItems;
-        var meeting = host.Db.Meeting(meetingId);
+        LoadMeeting();
         hasNotes = !string.IsNullOrEmpty(meeting?.Notes);
         packageLabel = PackageLabel(meeting);
-        var title = L.F("分享「%@」", host.Db.Meeting(meetingId)?.DisplayTitle ?? "");
+        var title = L.F("分享「%@」", meeting?.DisplayTitle ?? "");
         sheet = new SheetDialog(window, title, 472, 16);
         draftBox = Sheet.TextField("", L.T("同事的信箱"));
         draftBox.TextChanged += (_, _) => Ui.Guard(DraftChanged);
@@ -117,7 +126,12 @@ public sealed class ShareDialog
         if (dialog.host.Controller.Sharing?.AllowedAccess.FirstOrDefault() is { } first) dialog.access = first;
         void Changed() => dialog.host.Post(() => { if (Current == dialog && dialog.rendered != dialog.Snapshot) dialog.Rebuild(); });
         // 錄音從雲端下載回來了（本機只留最近的錄音，R152.3）：「錄音」那一項可以選了
-        void AudioArrived(long id) => dialog.host.Post(() => { if (Current == dialog && id == dialog.meetingId) dialog.Rebuild(); });
+        void AudioArrived(long id) => dialog.host.Post(() =>
+        {
+            if (Current != dialog || id != dialog.meetingId) return;
+            dialog.LoadMeeting();
+            dialog.Rebuild();
+        });
         dialog.host.Controller.SharesChanged += Changed;
         dialog.host.Controller.AudioReplaced += AudioArrived;
         dialog.Rebuild();
@@ -301,7 +315,6 @@ public sealed class ShareDialog
                 withLink && access == "password" ? PasswordField() : null));
         }
         body.Children.Add(ExpiryPicker());
-        var meeting = host.Db.Meeting(meetingId);
         var hasAudio = meeting is not null && host.Paths.HasAudio(meeting);
         var audio = Check(AudioLabel(meeting, hasAudio), contents.Audio && hasAudio, on => contents = contents with { Audio = on });
         audio.IsEnabled = hasAudio;
@@ -309,7 +322,7 @@ public sealed class ShareDialog
             Sheet.Label(L.T("要帶的內容")),
             Ui.Text(L.T("會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。"), 12, color: Ui.Tertiary),
             audio,
-            !hasAudio && host.Db.AudioInCloud(meetingId) ? CloudAudioRow() : null,
+            !hasAudio && audioInCloud ? CloudAudioRow() : null,
             Check(L.T("我的筆記"), contents.UserNotes, on => contents = contents with { UserNotes = on }),
             Check(L.T("參考文件和會議中的畫面"), contents.Documents, on => contents = contents with { Documents = on })));
         if (host.Controller.Sharing?.SupportsViewOnly == true) body.Children.Add(ViewOnlyToggle(viewOnly, on => viewOnly = on));

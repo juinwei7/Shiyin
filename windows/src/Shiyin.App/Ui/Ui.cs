@@ -389,6 +389,32 @@ public static class Ui
         return b;
     }
 
+    /// <summary>
+    /// 停用時寫原因（R160.7、M§135.4，同 Mac 的 .help(停用 ? 原因 : 說明)）：WinUI 停用的元件收不到滑鼠，掛在它身上的工具提示不會出現。
+    /// 包一層透明底的 Border，工具提示掛在外層（能按時是 normal，停用時是 reason）；螢幕閱讀器讀元件的 HelpText（停用時的原因）。
+    /// 元件的 IsEnabled 先設好；放進畫面的是回傳的外層（Grid 的欄、列這類附加屬性設在外層）。之後能不能按變了用 SetReason 換
+    /// </summary>
+    public static Border Reasoned(Control control, string? reason, string? normal = null)
+    {
+        var host = new Border
+        {
+            Child = control, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
+            HorizontalAlignment = control.HorizontalAlignment, VerticalAlignment = control.VerticalAlignment,
+        };
+        SetReason(host, reason, normal);
+        return host;
+    }
+
+    /// <summary>Reasoned 的外層：照裡面的元件現在能不能按，換工具提示和無障礙的說明</summary>
+    public static void SetReason(Border host, string? reason, string? normal = null)
+    {
+        if (host.Child is not Control control) return;
+        control.ClearValue(ToolTipService.ToolTipProperty);
+        var text = control.IsEnabled ? normal : reason ?? normal;
+        ToolTipService.SetToolTip(host, string.IsNullOrEmpty(text) ? null : text);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetHelpText(control, control.IsEnabled ? "" : reason ?? "");
+    }
+
     public static Button IconButton(Symbol symbol, string tooltip, Action click)
     {
         var b = new Button { Content = new SymbolIcon(symbol), Padding = new Thickness(8, 6, 8, 6) };

@@ -156,6 +156,16 @@ public sealed class NotesTabs
     bool CanEdit(MeetingDetail detail) => detail.Notes is not null && detail.Meeting.DeletedAt is null && host.Recorder.MeetingId != detail.Meeting.Id
         && window.State.DetailStatus?.IsActive != true && editor is null;
 
+    /// <summary>不能就地改的原因（R160.7，同 Mac 的 noteEditBlockedReason）；能改、或不用說（沒有紀錄、編輯器開著）時 null</summary>
+    string? EditBlockedReason(MeetingDetail detail)
+    {
+        if (CanEdit(detail)) return null;
+        if (detail.Meeting.DeletedAt is not null) return L.T("垃圾桶裡的會議不能編輯，先還原");
+        if (host.Recorder.MeetingId == detail.Meeting.Id) return L.T("錄音中不能編輯");
+        if (window.State.DetailStatus?.IsActive == true) return L.T("正在處理這場會議，完成後才能編輯");
+        return null;
+    }
+
     /// <summary>開始就地改一條（雙擊、右鍵「編輯這一條」、DEBUG 的 noteitem editui）</summary>
     public void BeginEdit(MeetingDetail detail, NoteItemRef? item)
     {
@@ -203,8 +213,9 @@ public sealed class NotesTabs
             menu.Items.Add(Ui.Item(L.T("從這裡播放"), () => host.Player.Seek(seconds, true), icon: Symbol.Play));
         menu.Items.Add(new MenuFlyoutSeparator());
         var editable = CanEdit(detail);
-        menu.Items.Add(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r), editable, Symbol.Edit));
-        menu.Items.Add(Ui.DangerItem(L.T("刪除這一條"), () => host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r), editable));
+        var reason = EditBlockedReason(detail);
+        menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r), editable, Symbol.Edit), reason));
+        menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () => host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r), editable), reason));
     }
 
     /// <summary>
@@ -355,11 +366,12 @@ public sealed class NotesTabs
                 var title = L.T("產生每個人的重點");
                 var button = new Button { Content = Ui.Row(8, new SymbolIcon(Symbol.People), Ui.Text(title, wrap: false)), HorizontalAlignment = HorizontalAlignment.Left };
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title);
-                ToolTipService.SetToolTip(button, L.T("用整理工具依說話者整理每個人的重點；摘要、決議、待辦這些段落不會變"));
                 button.IsEnabled = window.State.DetailStatus?.IsActive != true;
                 var id = detail.Meeting.Id!.Value;
                 button.Click += (_, _) => host.Controller.GeneratePeopleNotes(id);
-                panel.Children.Add(button);
+                // 停用時寫原因（R160.7）
+                panel.Children.Add(Ui.Reasoned(button, L.T("正在處理這場會議，完成後才能產生"),
+                    L.T("用整理工具依說話者整理每個人的重點；摘要、決議、待辦這些段落不會變")));
             }
             return panel;
         }
@@ -514,7 +526,8 @@ public sealed class NotesTabs
         {
             var undo = Ui.QuietIcon("\uE7A7", L.T("復原上一版"), L.T("換回上一版會議紀錄（再按一次換回更早的）"), () => host.Controller.UndoNotes(detail.Meeting.Id!.Value));
             undo.IsEnabled = !busy;
-            row.Children.Add(undo);
+            // 停用時寫原因（R160.7）
+            row.Children.Add(Ui.Reasoned(undo, L.T("正在處理這場會議，完成後才能復原"), L.T("換回上一版會議紀錄（再按一次換回更早的）")));
         }
         var edit = Ui.QuietIcon("\uE70F", L.T("編輯"), busy ? L.T("正在處理這場會議，完成後才能編輯") : L.T("直接修改會議紀錄，存檔時會留一個版本"), () =>
         {
@@ -529,7 +542,8 @@ public sealed class NotesTabs
             window.Refresh();
         });
         edit.IsEnabled = !busy;
-        row.Children.Add(edit);
+        // 停用的按鈕自己的工具提示不會出現：掛在外層（R160.7）
+        row.Children.Add(Ui.Reasoned(edit, L.T("正在處理這場會議，完成後才能編輯"), L.T("直接修改會議紀錄，存檔時會留一個版本")));
         var bar = new Grid();
         bar.Children.Add(mode);
         bar.Children.Add(row);
@@ -735,9 +749,11 @@ public sealed class NotesTabs
             window.State.ViewingNotes = null;
             host.Controller.UseNotesVersion(id, versionId);
             window.Refresh();
-        }, accent: true, tooltip: L.T("這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來"));
+        }, accent: true);
         use.IsEnabled = window.State.DetailStatus?.IsActive != true;
-        var right = Ui.Row(8, back, use);
+        // 停用時寫原因（R160.7）
+        var right = Ui.Row(8, back, Ui.Reasoned(use, L.T("正在處理這場會議，完成後才能改用這一版"),
+            L.T("這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來")));
         left.VerticalAlignment = VerticalAlignment.Center;
         right.VerticalAlignment = VerticalAlignment.Center;
         return Ui.Tinted(new Border { Child = Ui.Bar(null, left, right, 12), Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(8) },
@@ -1002,6 +1018,22 @@ public sealed class AskTab
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
     }
 
+    /// <summary>
+    /// 提問頁空白時可以點的例子（R160.10、M§135.4，同 Mac 的 AskSuggestions）：小的次要按鈕，點了直接問。
+    /// 整理工具不能用、正在回答時停用，滑過寫原因（同「提問」按鈕，R160.7）
+    /// </summary>
+    public static FrameworkElement Suggestions(IReadOnlyList<string> questions, string? blocked, Action<string> ask)
+    {
+        var panel = new FlowPanel { Spacing = 8, LineSpacing = 8 };
+        foreach (var question in questions)
+        {
+            var button = Sheet.Pill(question, compact: true, click: () => ask(question));
+            button.IsEnabled = blocked is null;
+            panel.Children.Add(Ui.Reasoned(button, blocked, L.T("問這一題")));
+        }
+        return panel;
+    }
+
     public FrameworkElement Show(MeetingDetail value, bool changed)
     {
         detail = value;
@@ -1010,8 +1042,11 @@ public sealed class AskTab
         var records = host.Db.Questions(id);
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(32, 20, 32, 20) };
         if (records.Count == 0 && askingMeeting != id && liveAsk.MeetingId != id)
-            list.Children.Add(Ui.Column(6, Ui.Heading(L.T("問這場會議"), MeetingLanguage.Zh, Ui.C(18)),
-                Ui.Text(L.T("例如：「誰負責寄信的部分？」「最後決定的上線日期是哪一天？」回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。"), Ui.C(14), color: Ui.Secondary)));
+            list.Children.Add(Ui.Column(10, Ui.Heading(L.T("問這場會議"), MeetingLanguage.Zh, Ui.C(18)),
+                Ui.Text(L.T("回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。"), Ui.C(14), color: Ui.Secondary),
+                // 例子做成可以點的問題（R160.10）
+                Suggestions(AskSuggestions.ForMeeting(value.Notes),
+                    AskSuggestions.BlockedReason(host.Ask.UnavailableReason, asking is not null || liveAsk.MeetingId is not null), q => Submit(q))));
         // 錄音中問的（M§129.1）：結論上方灰字「錄音中問的」；出處照一般的提問跳播放
         foreach (var record in records)
             list.Children.Add(QuestionCard(record, null, time => { if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s); }, null,
@@ -1032,17 +1067,18 @@ public sealed class AskTab
         return grid;
     }
 
-    async void Submit()
+    /// <param name="suggested">點了的例子（R160.10）；null 是輸入框裡的字</param>
+    async void Submit(string? suggested = null)
     {
         // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
         try
         {
-            var question = input.Text.Trim();
+            var question = (suggested ?? input.Text).Trim();
             if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
             var id = detail.Meeting.Id!.Value;
             // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
             if (liveAsk.MeetingId is not null) return;
-            input.Text = "";
+            if (suggested is null) input.Text = "";
             var source = asking = new CancellationTokenSource();
             askingMeeting = id;
             window.Refresh();

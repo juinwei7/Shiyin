@@ -2075,6 +2075,23 @@
         }
       }
     },
+    "在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音。先錄一段自己的聲音，第一場會議就認得你。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click \"Speaker 1\" in a transcript and give them a name, and Shiyin remembers their voice. Record your own voice first, and Shiyin knows you from the first meeting."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在文字稿点“说话人 1”改成名字，拾音就会记住他的声音。先录一段自己的声音，第一场会议就认得你。"
+          }
+        }
+      }
+    },
     "垃圾桶裡的會議、正在錄的會議讀不到。讀到的會議內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦；關掉開關就讀不到了。": {
       "extractionState": "manual",
       "localizations": {

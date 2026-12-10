@@ -81,7 +81,8 @@ public static class MindMapView
                 ? new HyperlinkButton
                 {
                     Content = b.Time, Padding = new Thickness(0), MinWidth = 0, MinHeight = 0, BorderThickness = new Thickness(0),
-                    FontSize = MindMap.TimeSize, Foreground = Ui.Celadon,
+                    // 時間點平常是灰的（R160.6，同紀錄、逐字稿的時間點；心智圖沒有「正在播放到這裡」的狀態）
+                    FontSize = MindMap.TimeSize, Foreground = Ui.Secondary,
                 }
                 : new TextBlock { Text = b.Time, FontSize = MindMap.TimeSize, Foreground = exporting ? Brush(MindMap.SecondaryColor) : Ui.Secondary };
             if (time is HyperlinkButton link && TimeFormat.Seconds(b.Time) is double at) link.Click += (_, _) => seek!(at);

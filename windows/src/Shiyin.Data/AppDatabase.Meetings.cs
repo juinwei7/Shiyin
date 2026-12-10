@@ -600,6 +600,18 @@ public sealed partial class AppDatabase
         return new ReplaceResult(changed, notesChanged);
     });
 
+    /// <summary>
+    /// 用詞修正按之前就知道會改到哪裡（R160.11、M§135.4）：規則同 Replace（這場所有段落、區分大小寫；會議紀錄換掉後有沒有變），不寫入。
+    /// 回傳會改到幾段逐字稿、會議紀錄會不會變
+    /// </summary>
+    public ReplaceResult CountOccurrences(long meetingId, string find) => find.Length == 0 ? new ReplaceResult(0, false) : Read(db =>
+    {
+        var segments = db.Query("SELECT text FROM segments WHERE meeting_id = ?", meetingId).Count(r => r.Str("text").Contains(find, StringComparison.Ordinal));
+        // 換成一定不一樣的字：Replacing 有比對到就會變
+        var notes = FetchMeeting(db, meetingId)?.DecodedNotes is { } decoded && !decoded.Replacing(find, find + "\u0001").SameAs(decoded);
+        return new ReplaceResult(segments, notes);
+    });
+
     /// <summary>只略過、不需要 LLM 的待確認題目：直接從會議紀錄移除</summary>
     public void DismissReviewItems(long meetingId, IReadOnlySet<int> indexes) => ResolveReviewItems(meetingId, new HashSet<int>(), indexes);
 

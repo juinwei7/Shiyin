@@ -32,7 +32,7 @@ public static partial class ControlPipe
                 main.RenamePersonUi(renameId);
                 return Ok;
             // 照 Sheet 樣子的對話框（R106、design-windows §11.39；同 Mac 的 exportui、preview editinfo|replace|rediarize）：
-            // dialogui <export|rediarize|editinfo|replace|split|trash|purge> <會議 id[,…]> [段落 id（split）或錯誤寫法（replace）]，
+            // dialogui <export|rediarize|editinfo|replace|split|purge> <會議 id[,…]> [段落 id（split）或錯誤寫法（replace）]（移到垃圾桶不確認了，R160.3：用 trashmany），
             // 開著的是哪一個看 state 的 sheet（標題）
             case "dialogui" when args.Length > 2 && main is not null:
             {
@@ -50,10 +50,16 @@ public static partial class ControlPipe
                         if (main.State.Detail?.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment) return new JsonObject { ["error"] = "no such segment" };
                         _ = Dialogs.SplitSegment(main, main.State.Detail, segment);
                         break;
-                    case "trash": _ = main.ConfirmTrash(ids); break;
                     case "purge": _ = main.ConfirmPurge(ids); break;
                     default: return new JsonObject { ["error"] = "unknown dialog" };
                 }
+                return Ok;
+            }
+            // 重新命名說話者的對話框（R160.2，同 Mac 的 renameui speaker）：renameui speaker <說話者編號>（目前選的會議）
+            case "renameui" when args.Length > 2 && args[1] == "speaker" && main is not null:
+            {
+                if (main.State.Detail is not { } speakerDetail || !int.TryParse(args[2], out var speakerIdx)) return new JsonObject { ["error"] = "speaker" };
+                _ = Dialogs.RenameSpeaker(main, speakerDetail, speakerIdx);
                 return Ok;
             }
             // 重新命名的對話框（R102、design-windows §11.35，同 Mac）：renameui <meeting|folder|person|bookmark|newfolder> <id、名稱或會議 id,…>
@@ -78,7 +84,7 @@ public static partial class ControlPipe
             // 回傳新的 id（建不了是 null，原因看提示）
             case "foldernew" when args.Length > 1:
                 return new JsonObject { ["folderId"] = host.Controller.CreateFolder(args[1], Id(2)) };
-            // foldermove <id> <上層 id|top>：等於「移到…」選那一層（R153.4，同 Mac）；不行時 error 是原因（FolderProblem）
+            // foldermove <id> <上層 id|top>：等於「移到」選那一層（R153.4，同 Mac）；不行時 error 是原因（FolderProblem）
             case "foldermove" when args.Length > 2 && Id(1) is long moveFolder:
             {
                 long? parent = args[2] == "top" ? null : Id(2);
