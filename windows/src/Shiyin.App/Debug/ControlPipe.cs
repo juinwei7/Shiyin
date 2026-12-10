@@ -833,6 +833,9 @@ public static partial class ControlPipe
             ["meetings"] = main?.State.Meetings.Count,
             ["running"] = running,
             ["models"] = models,
+            // 模型的下載來源、最近一次是不是連不上（R157、design-windows §11.79）
+            ["modelDownloadSource"] = host.Settings.ModelDownloadSource,
+            ["modelConnectivityFailed"] = host.Models.ConnectivityFailed,
             ["transcriptionEngine"] = host.Settings.TranscriptionEngine,
             ["provider"] = host.Settings.Provider.Code(),
             // 找到的 claude、codex、agy：使用者自己裝的，或桌面版附的（M§37.4、design-windows §10）

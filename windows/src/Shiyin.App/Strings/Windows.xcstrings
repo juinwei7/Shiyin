@@ -409,6 +409,23 @@
         }
       }
     },
+    "Hugging Face（官方）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face (official)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hugging Face（官方）"
+          }
+        }
+      }
+    },
     "Intel 顯示卡加速下載好了，重新開啟拾音後，下一次轉錄會先檢查顯示卡是不是比較快，是的話就改用顯示卡": {
       "extractionState": "manual",
       "localizations": {
@@ -609,6 +626,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "codex 没有返回结果（退出代码 %lld）"
+          }
+        }
+      }
+    },
+    "hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com is a third-party mirror for places that can't reach Hugging Face (such as mainland China). Wherever a file comes from, Shiyin checks it against its built-in SHA-256 and won't use it if it differs from the official one."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com 是第三方架设的镜像，给连不到 Hugging Face 的地区（例如中国大陆）用。不管从哪里下载，每个文件都会比对拾音内建的 SHA-256，跟官方的不一样就不使用。"
+          }
+        }
+      }
+    },
+    "hf-mirror.com（鏡像）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com (mirror)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hf-mirror.com（镜像）"
           }
         }
       }
@@ -830,6 +881,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "下一个（Enter）"
+          }
+        }
+      }
+    },
+    "下載來源": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download source"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载来源"
           }
         }
       }
@@ -1969,6 +2037,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "同一个人被记成两个名字时，合并成一个"
+          }
+        }
+      }
+    },
+    "在中國大陸的話，可以改從 hf-mirror.com 下載。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In mainland China, you can download from hf-mirror.com instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在中国大陆的话，可以改从 hf-mirror.com 下载。"
           }
         }
       }
@@ -3222,6 +3307,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "改用 %@"
+          }
+        }
+      }
+    },
+    "改用 hf-mirror.com": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use hf-mirror.com"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用 hf-mirror.com"
           }
         }
       }
@@ -5507,6 +5609,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "速度快很多，下载也小；但不参考词汇表，英文专有名词、人名比较容易错。"
+          }
+        }
+      }
+    },
+    "連不到 Hugging Face": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't reach Hugging Face"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连不到 Hugging Face"
           }
         }
       }

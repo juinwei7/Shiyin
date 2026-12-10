@@ -84,6 +84,8 @@ public sealed class AppSettings
     public const string InterfaceLanguageKey = "interfaceLanguage";
     /// <summary>設定視窗上次停在哪一頁（R108.5、M§82）：SettingsPages 的代號，鍵同 Mac</summary>
     public const string SettingsPageKey = "settingsPage";
+    /// <summary>模型的下載來源（R157、M§132.1）：huggingface（沒有值、不認得的值都算）／hf-mirror，鍵同 Mac</summary>
+    public const string ModelDownloadSourceKey = "modelDownloadSource";
 
     readonly string? path;
     readonly object gate = new();
@@ -379,6 +381,8 @@ public sealed class AppSettings
     public string TranscriptionEngine => String(TranscriptionEngineKey) ?? "breeze";
     public bool UseQwen => TranscriptionEngine == "qwen";
     public string CompatibleBaseUrl => String(CompatibleBaseUrlKey) ?? "";
+    /// <summary>模型從哪裡下載（R157）：ModelSource.HuggingFace（預設）或 ModelSource.Mirror</summary>
+    public string ModelDownloadSource => ModelSource.Parse(String(ModelDownloadSourceKey));
 
     /// <summary>中文會議用簡體（R71、M§47.2）：設定是簡體、會議語言是中文時。轉錄、整理、匯出各自在做的時候看</summary>
     public bool SimplifiedChinese(MeetingLanguage language) => language == MeetingLanguage.Zh && ChineseScript == "simplified";
