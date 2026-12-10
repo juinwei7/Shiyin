@@ -85,6 +85,8 @@ public sealed class MainState
         coalesce.IsRepeating = false;
         coalesce.Tick += (_, _) => Ui.Guard(Flush);
         host.Controller.Changed += id => host.Post(() => MarkDirty(id));
+        // AI 工具（本地 MCP）改了資料庫（M§133.4）：AppHost 已經切到 UI 執行緒
+        host.Controller.ExternalChanged += ExternalChange;
         // 雲端紀錄（R144）：正在看的那場的錄音先下載；同步的狀態變了重畫（側欄底部、會議頁的雲朵）
         host.Cloud.Selected = () => Selection;
         host.Cloud.StateChanged += () => host.Post(() => Changed?.Invoke());
@@ -146,6 +148,21 @@ public sealed class MainState
             ReloadDetail(forceAudio: true);
             Changed?.Invoke();
         });
+    }
+
+    /// <summary>
+    /// AI 工具（本地 MCP）在另一個程序改了資料庫（M§133.4、design-windows §11.80）：正在看的那場被移到垃圾桶了（沒在看垃圾桶）
+    /// 就停止播放、取消選取（同 Mac 的 externalChange，不改選下一場）；重新載入由接著來的 Changed 做
+    /// </summary>
+    void ExternalChange()
+    {
+        if (Selection is not long id || ShowTrash) return;
+        Meeting? meeting;
+        try { meeting = host.Db.Meeting(id); }
+        catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"external change read failed: {e.SqliteErrorCode}"); return; }
+        if (meeting?.DeletedAt is null) return;
+        host.Player.Unload();
+        Select(null);
     }
 
     void MarkDirty(long? meetingId)

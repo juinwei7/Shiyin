@@ -271,6 +271,19 @@ public sealed partial class AppDatabase
                 """, s.Name, s.Reason, s.Time, meetingId, s.Speaker);
     });
 
+    /// <summary>
+    /// 說話者改名的整套（M§21.4、§21.6）：改名、記住聲音（開著聲紋時）、清掉 AI 猜的建議、紀錄裡的舊名字換成新的。
+    /// app 的改名（AppController.RenameSpeaker）和 AI 工具的 rename_speaker（M§133.2）共用（同 Mac 的 renameSpeakerEverywhere）。
+    /// voiceprints：設定的「聲紋」開著（資料庫讀不到設定，呼叫的人給）；learn：要不要用這段聲音認他（R130.1），null 照這位說話者上次的選擇
+    /// </summary>
+    public void RenameSpeakerEverywhere(long meetingId, int idx, string name, string? old, bool voiceprints, string source = "manual", bool? learn = null)
+    {
+        RenameSpeaker(meetingId, idx, name);
+        if (voiceprints) LearnVoiceprint(meetingId, idx, name, source, learn ?? Speakers(meetingId).FirstOrDefault(s => s.Idx == idx)?.LearnVoice ?? true);
+        ClearSpeakerSuggestion(meetingId, idx);
+        if (old is not null) ReplaceSpeakerNameInNotes(meetingId, old, name);
+    }
+
     public void ClearSpeakerSuggestion(long meetingId, int idx) => Write(db =>
         db.Execute("UPDATE speakers SET suggested_name = NULL, suggestion_reason = NULL, suggestion_time = NULL WHERE meeting_id = ? AND idx = ?", meetingId, idx));
 

@@ -330,6 +330,8 @@ public sealed class AppHost
     });
 
     volatile bool shuttingDown;
+    /// <summary>AI 工具改了資料庫的具名事件（留著，app 結束時才放掉）</summary>
+    EventWaitHandle? mcpChanged;
 
     /// <summary>照公司伺服器的規定清掉舊的錄音、會議（拾音雲端、沒登入時不做）</summary>
     public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DateTimeOffset? now = null) =>
@@ -348,6 +350,8 @@ public sealed class AppHost
         Gpu.ProbeFirstLoad(() => WhisperEngine.GpuDevice);
         Controller.Start();
         Cloud.Start();
+        // AI 工具（本地 MCP）改了資料庫（M§133.4、design-windows §11.80）：shiyin-mcp.exe 寫完叫醒這個事件，回 UI 執行緒重新載入
+        mcpChanged = Shiyin.Services.Mcp.McpChangeNotice.Observe(Paths.Home, () => Post(Controller.ExternalChange));
         Detector.Prompted += p => Post(() => ShowMeetingPrompt?.Invoke(p));
         Detector.Start();
         HotKeys.RecordPressed += () => Post(() => Controller.ToggleRecording(null));
@@ -556,6 +560,7 @@ public sealed class AppHost
     {
         Detector.Stop();
         HotKeys.Dispose();
+        mcpChanged?.Dispose();
         Player.Dispose();
         Db.Dispose();
     }

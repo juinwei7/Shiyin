@@ -60,6 +60,8 @@ public sealed class AppSettings
     public const string NotesViewKey = "notesView";
     /// <summary>讓 AI 工具讀取會議（本地 MCP，M§44.1），預設關</summary>
     public const string McpEnabledKey = "mcpEnabled";
+    /// <summary>AI 工具可以做的事：read / edit / delete（沒有值 = read，M§133.1、R158）</summary>
+    public const string McpAccessKey = "mcpAccess";
     /// <summary>分享畫面時藏起拾音的視窗（R77、design-windows §11.19），預設關</summary>
     public const string HideFromScreenSharingKey = "hideFromScreenSharing";
     /// <summary>在螢幕上方顯示錄音島，預設開（M§57.2、R81.8、design-windows §11.21）</summary>
@@ -334,6 +336,7 @@ public sealed class AppSettings
     public bool SummarizerReady => SummarizerProblem is null;
     public bool AutoSummarize => Flag(AutoSummarizeKey, true);
     public bool McpEnabled => Flag(McpEnabledKey, false);
+    public Mcp.McpAccess McpAccess => Mcp.McpPermissions.Parse(String(McpAccessKey));
     public bool HideFromScreenSharing => Flag(HideFromScreenSharingKey, false);
     public bool CompressAudio => Flag(CompressAudioKey, true);
     /// <summary>本機只留最近幾天的錄音（R152）：7、30、90；0 是關（預設）</summary>

@@ -3,7 +3,7 @@ using Shiyin.Model;
 
 namespace Shiyin.Data;
 
-/// <summary>資料庫的版本跟這版程式不同（本地 MCP 的唯讀連線，M§44.1）</summary>
+/// <summary>資料庫的版本跟這版程式不同（本地 MCP 的連線，M§44.1、§133.3）</summary>
 public sealed class ReadOnlyDatabaseException(bool needsUpgrade) : Exception(needsUpgrade ? "needs upgrade" : "newer database")
 {
     /// <summary>true：還有沒跑的 migration（更新後還沒開過拾音）；false：資料庫比這版程式新</summary>
@@ -22,14 +22,20 @@ public sealed partial class AppDatabase
         catch (SqliteException e) when (e.SqliteErrorCode == 14) { return new AppDatabase(path, SqliteOpenMode.ReadWrite); }
     }
 
-    AppDatabase(string path, SqliteOpenMode mode)
+    /// <summary>
+    /// 可以寫、但不跑 migration、不備份（本地 MCP 的修改工具，M§133.3、design-windows §11.80）：版本檢查同 <see cref="OpenReadOnly"/>。
+    /// app 可能同時開著：寫入時等一下再寫（DefaultTimeout，同 app 的連線）
+    /// </summary>
+    public static AppDatabase OpenWritable(string path) => new(path, SqliteOpenMode.ReadWrite, openWriter: true);
+
+    AppDatabase(string path, SqliteOpenMode mode, bool openWriter = false)
     {
         Path = path;
         connectionString = new SqliteConnectionStringBuilder
         {
             DataSource = path, Mode = mode, ForeignKeys = true, Pooling = true, DefaultTimeout = 30,
         }.ToString();
-        // 不打開：唯讀時不寫（Write 會失敗）
+        // 唯讀時不打開（Write 會失敗）；可以寫的連線先檢查版本再打開
         writer = new SqliteConnection(connectionString);
         var applied = Read(db =>
             db.Scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'grdb_migrations'") is long n && n > 0
@@ -37,6 +43,7 @@ public sealed partial class AppDatabase
                 : []);
         if (applied.Any(id => !MigrationIds.Contains(id))) throw new ReadOnlyDatabaseException(needsUpgrade: false);
         if (MigrationIds.Any(id => !applied.Contains(id))) throw new ReadOnlyDatabaseException(needsUpgrade: true);
+        if (openWriter) writer.Open();
     }
 
     /// <summary>

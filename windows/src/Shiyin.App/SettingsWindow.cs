@@ -11,6 +11,7 @@ using Shiyin.Notes;
 using Shiyin.Platform;
 using Shiyin.Services;
 using Shiyin.Services.Capture;
+using Shiyin.Services.Mcp;
 using Shiyin.Transcribe;
 using Shiyin.Whisper;
 
@@ -1357,7 +1358,7 @@ public sealed class SettingsWindow : Window
         return column;
     }
 
-    // MARK: 讓 AI 工具讀取會議（本地 MCP，R69、M§44.4、design-windows §11.12）
+    // MARK: 讓 AI 工具讀取會議（本地 MCP，R69、M§44.4、design-windows §11.12）、AI 工具可以做的事（R158、M§133.5、design-windows §11.80）
 
     FrameworkElement Mcp()
     {
@@ -1366,8 +1367,9 @@ public sealed class SettingsWindow : Window
         var toggle = Ui.Toggle(L.T("讓 AI 工具讀取會議"), enabled, on => { if (on) S.Set(AppSettings.McpEnabledKey, true); else S.Remove(AppSettings.McpEnabledKey); Show(); });
         toggle.IsEnabled = !blocked;
         var column = Ui.Column(10, toggle, Note(blocked ? L.T("公司的企業伺服器關掉了這個功能。")
-            : L.T("Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿（只能讀、不能改），拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。")));
+            : L.T("Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿，拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。")));
         if (!enabled) return column;
+        column.Children.Add(McpAccessChoice());
         var server = McpServerPath();
         var home = Shiyin.Services.Mcp.McpSetup.CustomHome();
         var claude = host.Tools.Find("claude");
@@ -1420,6 +1422,38 @@ public sealed class SettingsWindow : Window
         column.Children.Add(result);
         return column;
     }
+
+    /// <summary>
+    /// AI 工具可以做的事（R158.1、M§133.5、design-windows §11.80）：三個選項，下面一行說明照選的。
+    /// 修改、刪除要使用者自己選；只能讀取時不留值（同 Mac）。shiyin-mcp.exe 每次叫工具都重讀設定，改了馬上生效
+    /// </summary>
+    FrameworkElement McpAccessChoice()
+    {
+        McpAccess[] options = [McpAccess.Read, McpAccess.Edit, McpAccess.Delete];
+        var current = S.McpAccess;
+        var choice = new RadioButtons { Header = L.T("AI 工具可以做的事") };
+        foreach (var label in new[] { L.T("只能讀取"), L.T("可以修改"), L.T("可以修改和刪除") }) choice.Items.Add(label);
+        choice.SelectedIndex = Array.IndexOf(options, current);
+        var note = Note(McpAccessNote(current));
+        choice.SelectionChanged += (_, _) =>
+        {
+            if (choice.SelectedIndex < 0) return;
+            var chosen = options[choice.SelectedIndex];
+            // 載入時、選回原本的不寫設定
+            if (chosen == S.McpAccess) return;
+            if (chosen == McpAccess.Read) S.Remove(AppSettings.McpAccessKey); else S.Set(AppSettings.McpAccessKey, chosen.Code());
+            note.Text = McpAccessNote(chosen);
+        };
+        return Ui.Column(6, choice, note);
+    }
+
+    /// <summary>選的權限能做什麼（同 Mac 的 MCPSettings.accessNote）</summary>
+    static string McpAccessNote(McpAccess access) => access switch
+    {
+        McpAccess.Edit => L.T("AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。"),
+        McpAccess.Delete => L.T("AI 工具可以改會議紀錄、標題、日期、參與者、資料夾、說話者的名字，也可以取代逐字稿裡的字，或把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原。正在錄音、轉錄或整理的會議不能改。"),
+        _ => L.T("AI 工具只能搜尋、讀會議，不能改。"),
+    };
 
     /// <summary>shiyin-mcp.exe：安裝版跟 Shiyin.exe 同一個資料夾；DEBUG 可以用 SHIYIN_MCP_SERVER 指到 dotnet build 的輸出</summary>
     static string McpServerPath()
