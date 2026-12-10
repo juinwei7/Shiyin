@@ -267,14 +267,8 @@ public sealed class AppHost
     static string? BuiltUsageUrl => typeof(AppHost).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
         .FirstOrDefault(a => a.Key == "ShiyinUsageURL")?.Value;
 
-    /// <summary>介面語言（design-windows §11.4、§11.15、D57）：設定的 zh、zh-Hans、en，沒設定時跟著 Windows 的顯示語言：
-    /// 中國大陸、新加坡的中文（zh-CN、zh-SG、zh-Hans*）是簡體，其他中文是繁體，中文以外都用英文</summary>
-    public static string InterfaceLanguage(string? setting) => setting switch
-    {
-        "zh" or "zh-Hans" or "en" => setting,
-        _ => CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "zh" ? "en"
-            : CultureInfo.CurrentUICulture.Name is "zh-CN" or "zh-SG" || CultureInfo.CurrentUICulture.Name.StartsWith("zh-Hans", StringComparison.Ordinal) ? "zh-Hans" : "zh",
-    };
+    /// <summary>介面語言（design-windows §11.4、§11.15、D57）：設定的 zh、zh-Hans、en，沒設定時跟著 Windows 的顯示語言（InterfaceLanguages，shiyin-mcp.exe 共用）</summary>
+    public static string InterfaceLanguage(string? setting) => InterfaceLanguages.Resolve(setting);
 
     /// <summary>Velopack 的安裝、更新 hook 用（這時還沒有 AppHost）：照設定的介面語言，捷徑、檔案類型的名稱才會對</summary>
     public static void UseSavedInterfaceLanguage()
@@ -283,38 +277,8 @@ public sealed class AppHost
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
     }
 
-    static void UseInterfaceLanguage(string? setting)
-    {
-        var language = InterfaceLanguage(setting);
-        if (language == "zh") { L.Use(null); return; }
-        if (language == "zh-Hans")
-        {
-            // 簡體（M§48.3）：兩份翻譯表的 zh-Hans，同一個鍵以 Windows 的為準；查不到的鍵 L.T 執行時轉
-            var hans = new Dictionary<string, string>();
-            foreach (var name in new[] { "Localizable.xcstrings", "Windows.xcstrings" })
-            {
-                using var stream = typeof(AppHost).Assembly.GetManifestResourceStream(name);
-                if (stream is null) continue;
-                using var reader = new StreamReader(stream);
-                foreach (var (k, v) in L.ReadXcstringsHans(reader.ReadToEnd())) hans[k] = v;
-            }
-            L.UseSimplified(hans);
-            return;
-        }
-        var table = new Dictionary<string, string>();
-        var plurals = new Dictionary<string, (string, string)>();
-        // 先讀 Mac 的，再讀 Windows 才有的（同一個鍵以 Windows 的為準）
-        foreach (var name in new[] { "Localizable.xcstrings", "Windows.xcstrings" })
-        {
-            using var stream = typeof(AppHost).Assembly.GetManifestResourceStream(name);
-            if (stream is null) continue;
-            using var reader = new StreamReader(stream);
-            var (t, p) = L.ReadXcstrings(reader.ReadToEnd());
-            foreach (var (k, v) in t) table[k] = v;
-            foreach (var (k, v) in p) plurals[k] = v;
-        }
-        L.Use(table, plurals);
-    }
+    /// <summary>翻譯表嵌在 Shiyin.App（Localizable.xcstrings、Windows.xcstrings）</summary>
+    static void UseInterfaceLanguage(string? setting) => InterfaceLanguages.Use(setting, typeof(AppHost).Assembly);
 
     /// <summary>切回 UI 執行緒（服務的事件都在背景執行緒）</summary>
     /// <summary>

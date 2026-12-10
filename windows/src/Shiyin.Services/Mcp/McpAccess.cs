@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -101,4 +102,36 @@ public static class McpChangeNotice
         thread.Start();
         return handle;
     }
+}
+
+/// <summary>
+/// shiyin-mcp.exe 有沒有套件身分（design-windows §11.80）：MSIX 打包的 AI 工具（例如 Claude Desktop）叫起來的子程序會繼承套件身分，
+/// Windows 把它在 AppData 新建的檔案（SQLite 的 -wal、-shm）放進那個套件自己的資料夾，拾音看到的是另一份：這時修改、刪除的工具不寫
+/// </summary>
+public static class PackageIdentity
+{
+    const int ErrorInsufficientBuffer = 122;
+
+    static readonly Lazy<bool> current = new(Detect);
+
+    /// <summary>這個程序有套件身分（不會變，算一次）；不是 Windows 是 false</summary>
+    public static bool Current() => current.Value;
+
+    /// <summary>GetCurrentPackageFullName（長度給 0）：15700（APPMODEL_ERROR_NO_PACKAGE）是沒有；122（緩衝區不夠）或 0 是有；其他的當成沒有</summary>
+    static bool Detect()
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            uint length = 0;
+            return GetCurrentPackageFullName(ref length, IntPtr.Zero) is 0 or ErrorInsufficientBuffer;
+        }
+        catch (Exception e) when (e is EntryPointNotFoundException or DllNotFoundException)
+        {
+            return false;
+        }
+    }
+
+    [DllImport("kernel32.dll")]
+    static extern int GetCurrentPackageFullName(ref uint packageFullNameLength, IntPtr packageFullName);
 }
