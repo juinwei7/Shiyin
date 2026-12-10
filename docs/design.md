@@ -2697,7 +2697,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 - `AppModel.selectedMeetings: Set<Int64>`（多選）和原本的 `selection`（目前這場：會議頁、播放、工具列都看它）並存。列表綁 `listSelection`：讀的時候選了兩場以上是 `selectedMeetings`，不然是 `selection`；寫的時候存進 `selectedMeetings`，只剩一場（或沒有）時同時設 `selection`。程式設 `selection`（還原、錄音停止後跳到那場）時，不在多選裡就把多選換成那一場。換資料夾、進出垃圾桶、搜尋時多選清掉。
 - 選了兩場以上：右邊顯示 `MultiSelectionView`（「已選取 N 場會議」，按鈕：移到資料夾的選單、移到垃圾桶…；垃圾桶裡是還原、永久刪除…）。
-- 右鍵選單改用 `contextMenu(forSelectionType:)`：在選取的列上按是全部，不在選取裡只有那一列（SwiftUI 的行為）。⌘⌫（`requestDelete`）對全部。確認對話框寫場數（「把 3 場會議移到垃圾桶？」）。
+- 右鍵選單改用 `contextMenu(forSelectionType:)`：在選取的列上按是全部，不在選取裡只有那一列（SwiftUI 的行為）。⌘⌫（`requestDelete`）對全部，直接移到垃圾桶、提示寫場數（§135.3）。
 - `moveToTrash`、`restore`、`deletePermanently` 改成收多場；正在錄音的那場跳過，通知寫出原因（R88.2）。
 - 清空垃圾桶：側欄底下那一列的右邊（一般時是「匯入」）在垃圾桶裡換成「清空垃圾桶…」（垃圾桶是空的時停用），確認「永久刪除垃圾桶裡的 N 場會議？」，`emptyTrash()` 對垃圾桶的全部做 `deletePermanently`。
 - Windows：design-windows §11.23。
@@ -2830,7 +2830,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 共用的選單內容，「⋯」、右鍵、「更多」用同一份：`MeetingMenuItems(ids:)`（側欄的會議）、`FolderMenuItems(folder:)`、`PersonMenuItems(person:)`（§60.2）、`MeetingLinkMenuItems`（人物頁裡的會議）。
 - 側欄的資料夾列（`FolderRow`）不用 `Button`：右鍵選單掛在整列上，按鈕可能吃掉右鍵；也不用點擊手勢（§77 的 `sidebarClick`）。
 - 「⋯」（`RowMenuButton`）：列的右邊一顆 `ellipsis`（R101.4 起沒有圈，原本 `ellipsis.circle`）的無邊框選單按鈕，滑鼠在列上（`onHover`）或那一列選到時才顯示（沒顯示時用 opacity 0 佔位，列的寬度不跳），輔助使用的名字是「更多動作」。`FolderRow` 加一個可以不給的 `menu`，有選單時數量和「⋯」在同一個位置（滑過時「⋯」取代數量）。
-- 鍵盤（側欄的 List，`onKeyPress(.return)`、`onDeleteCommand`），照「現在選到、亮起來的是什麼」：選到一場會議（不是多選）→ Return 重新命名、Delete 移到垃圾桶（確認，同 ⌘⌫）；多選 → Delete 一起移到垃圾桶；人物模式選到人 → Return 重新命名、Delete 移除；沒選會議而正在看資料夾 → Return 重新命名、Delete 刪除資料夾（確認，會議留著）。垃圾桶裡 Delete 是永久刪除（確認）。
+- 鍵盤（側欄的 List，`onKeyPress(.return)`、`onDeleteCommand`），照「現在選到、亮起來的是什麼」：選到一場會議（不是多選）→ Return 重新命名、Delete 移到垃圾桶（不確認，同 ⌘⌫，§135.3）；多選 → Delete 一起移到垃圾桶；人物模式選到人 → Return 重新命名、Delete 移除；沒選會議而正在看資料夾 → Return 重新命名、Delete 刪除資料夾（確認，會議留著）。垃圾桶裡 Delete 是永久刪除（確認）。
 - 會議的重新命名：`renameMeetingRequest`：選那場、打開會議頁「編輯」的輸入框（標題、日期、與會者，`EditInfoForm`）。
 - 刪除資料夾的確認放主視窗（`confirmDeleteFolder`）：「刪除資料夾「X」？」說明「裡面的 N 場會議會留著，移到「不在資料夾」。自動加入的條件也會刪掉。」。
 - 人物頁標題下面一排（borderless、`.callout`）：「合併到 ▸」（選單）「移除這個人…」（紅字）。重新命名是名字旁的鉛筆（不重複放）；右上角的「更多」照舊。
@@ -5065,6 +5065,60 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 - 首次設定（`OnboardingView`）的轉錄模型：「轉錄模型下載中 42%（3.4 MB/s），下載好之前先用 macOS 內建辨識轉錄。」沒有速度時照舊。
 - 只有下載中才每秒更新：暫停、失敗、裝好時不跑計時。
 
+## 135. 介面一致性（R160，D252）
+
+### 135.1 拾音樣式的提示和確認（`AppDialog`）
+
+- `ConfirmRequest` 加 `cancelTitle`（nil：只有一個按鈕，例如「好」）、`onCancel`；`ConfirmSheet` 加 `close`（不是 SwiftUI 打開的時候由呼叫的人關），✕ 等於取消。
+- `AppDialog.present(_ request, in: window)`（`Views/AppDialog.swift`）：用 `NSHostingController` 包 `ConfirmSheet`，`beginSheet` 接在那個視窗目前最上層的彈窗上（沿著 `attachedSheet` 往上找）。SwiftUI 的 `.sheet` 同一層同時只能有一個：匯出、分享、編輯會議開著時出錯，原本的系統警告框也接不上；AppKit 的彈窗可以一層疊一層。同一個 `id` 已經開著時先關掉舊的再開。
+- 主視窗（`MainWindow`）：拿掉 4 個 `.alert`，改成 `onChange(of:, initial: true)` 看 `errorMessage`、`recorder.permissionDenied`、`recorder.failureMessage`、`updater.prompt`，有值就 `AppDialog.present(…, in: 主視窗)`，按鈕做完清掉那個值。主視窗沒開時跟原本一樣，等開了才出現。文字、按鈕照舊：
+  - 「出了一點問題」：訊息，「好」。
+  - 「拾音沒有麥克風權限」：「取消」「打開系統設定」。
+  - 「錄音的提醒」：訊息，「好」。
+  - 「拾音 X 可以更新了」：更新內容，「稍後」「下載並更新」（稍後一樣記 `updateEvent("later")`）。
+- 分享（`ShareSheet`）的兩個 `confirmationDialog`、設定頁的 `confirmationDialog`（`ModelRow` 刪除、`SpeakerSettings`、`TemplateSettings`）改成 `AppDialog.present(…, in: NSApp.keyWindow)`（按鈕所在的視窗）。
+
+### 135.2 重新命名說話者（`RenameSpeakerSheet`）
+
+- 新的彈窗取代 `RenameSpeakerForm` 和 `MeetingDetailView.renameForm` 兩個 popover：`AppModel.renamingSpeaker: Int?`（目前會議的說話者），主視窗 `.sheet(item:)` 打開。頁首的名字、「+N」的選單、逐字稿點名字、右鍵的「重新命名…」都設這個值。
+- 內容：`SheetHeader`（標題「重新命名說話者」，說明「整場逐字稿和之後的會議紀錄都會用這個名字。」，自動帶入時前面加「這個名字是拾音認出聲音後自動帶入的。」）、名字、`LearnVoiceToggle`（可以學聲音、名字不是預設時）；左下「不是他」（自動帶入時）、「合併到」（`MenuPillButton`，子選單不加「…」）；右下「取消」「儲存」（空白、沒改時停用）；有可以復原的調整時，說明下面一行「復原：…」連結。
+- 逐字稿點名字時記住點的是哪一段（「用這段聲音認得他」用那一段，R130.1）：`renamingSpeaker` 帶 `segment`。
+
+### 135.3 移到垃圾桶不確認
+
+- `requestDelete`（⌘⌫、Delete、選單列）直接 `moveToTrash(ids)`；多選選單「把 N 場會議移到垃圾桶」不加「…」、不確認；選單列「移到垃圾桶」拿掉「…」。`Confirmation.trash`、`deleteTargets`、`confirmDelete` 拿掉。`moveToTrash` 的提示照舊（「已移到垃圾桶，30 天內都可以還原」）。§74 原本寫「Delete 移到垃圾桶（確認，同 ⌘⌫）」，改成不確認。
+- 垃圾桶裡的 Delete 仍是「永久刪除…」（確認）。
+
+### 135.4 其他第一批
+
+- 刪除「我的聲音」：`SpeakerSettings` 的「刪除」改成紅字「刪除…」，確認「刪除我的聲音？」「只刪這份聲音特徵，會議裡的名字照舊；之後要重錄才認得你。」。自訂範本的刪除（`TemplateSettings`）：確認「刪除範本「X」？」「用這個範本的會議照舊，之後新的會議改用預設範本。」（實際的行為照程式）。
+- 編輯會議資訊（`MeetingDetailView` 的 `MeetingInfoSheet`）：`canSave`＝標題不是空白且（標題、日期、與會者有改）；說明行：空白時「標題不能是空的」，沒改時照舊。
+- 強調色：`MergePickerSheet`、`MeetingEditSheet` 選到的列改 `Color.primary.opacity(0.11)`、圓角 8，勾用 `.primary`；`EditTimelinePanel` 把手的焦點框 `Color.primary.opacity(0.75)`、1.5 點；`MindMapView` 的時間點改用 `TimeButton` 同樣的顏色規則。
+- 停用的原因：`.help(停用 ? 原因 : 原本的說明)`，同 `NotesTabs` 的「編輯」。
+- 用詞：「永久刪除…」（會議頁）、模型「刪除…」；「合併到」「移到」子選單不加「…」；設定的人物「重新命名…」；逐字稿段落選單：「編輯這一段…」「從這一段拆成兩段…」「刪除這一段」放最後（前面分隔線），「復原：…」移到刪除前面。人物選單「移除這個人…」加 `shortcut: "⌫"`。
+- 側欄搜尋結果（`SearchResultsList`）：列改用 `sidebarClick`（同會議列，不用 `.plain` 按鈕）、`sidebarSelectableRow` 的灰底，右鍵、「⋯」用 `meetingMenu`，↑↓ 換選取、Return 打開。
+- 空白頁：人物頁（`PeopleOverview` 沒有人時）圖示＋「還沒有認識的人」＋說明「在逐字稿點「說話者 1」改成名字，拾音就會記住他的聲音；先錄一段自己的聲音，第一場會議就認得你。」＋「錄一段我的聲音…」（打開設定的錄聲音彈窗）；側欄的提示改兩行。提問：例子變成可以點的小按鈕（`AskSuggestions`），依這場有沒有待辦、決議、未決問題選 2～3 個；所有會議用固定的 3 個。
+- 用詞修正：`AppDatabase.countOccurrences(meetingId, find)`（逐字稿段落、會議紀錄 JSON 的文字，區分大小寫，同 `replace`），輸入時（0.2 秒後）算，說明行下面一行「找到 N 處（逐字稿 N、會議紀錄 N）」；0 處時「全部取代」停用，提示「這場會議裡沒有「X」」。
+- 首次設定的整理工具：`Picker(.segmented)` 換成 `QuietSegmentedPicker`；選「先不用」時說明「之後在「設定 → 整理工具」隨時可以選。不整理時一樣有逐字稿、可以搜尋和匯出。」。
+- `Player`：計時器裡 `isPlaying` 值變了才設；`ShareSheet` 的會議在 `onAppear`、會議改了時讀一次存起來。
+- 無障礙：只有圖示的按鈕補 `.accessibilityLabel`（同 `.help` 的字）。
+
+### 135.5 第二批
+
+- 彈窗的選單欄位（`SheetMenuField`）改成按下時 `FloatingMenuController.show(MenuEntry.choices…)`，選到的打勾；`ShareSheet` 的 `Picker(.menu)`、`Menu` 改用 `SheetMenuField`。
+- 逐字稿段落：滑過時右邊「⋯」（`RowMoreButton`，同紀錄的條目），內容同右鍵的 `segmentMenu`。
+- 三條路：重點標記、參考文件的列加 `floatingContextMenu` 和「⋯」；說話者、段落、條目選到時 Return、Delete；詞彙群組加「⋯」。
+- 詞彙的建議：預設 5 條，「再看 N 條」展開（記住），「全部加入」「全部忽略」。
+- 逐字稿的低信心說明：琥珀色那條的 `.help`；工具列的說明拿掉。
+- 「與我分享」：選到分享項目時清掉 `folderFilter`，Return、Delete 不動資料夾。
+
+### 135.6 驗證
+
+- 測試版（暫存資料、改 bundle id 的複本、桌面層）：每個改到的彈窗、空白頁截淺色、深色；彈窗的按鈕真的按過（`mouseat clickq`、`keyat return|escape`），確認做了對的事（資料庫、state）。
+- 錯誤疊在彈窗上：開匯出彈窗時讓匯出失敗，錯誤彈窗出現在匯出彈窗上面，按「好」只關錯誤。
+- 移到垃圾桶：右鍵、⌘⌫、Delete、選單列、多選都直接移、出現提示；垃圾桶裡 Delete 仍要確認。
+- `scripts/dev/smoke.sh` 全過；`swift test` 全過。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5261,3 +5315,4 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 | D249 | 側欄的「匯入」點了跳選單（匯入檔案、從網址匯入、iCloud 同步），不再點字直接選檔（§131.8、R156.12；2026-12-08 使用者：「介面上看不到匯入啊」） | 保留點字選檔、箭頭裡才有其他方式：網址匯入藏在小箭頭裡，試用的人找不到；底部多一顆「網址」按鈕：側欄拉窄時擠不下，而且三種匯入分在兩個地方。取捨：匯入檔案多點一下，⌘O、拖檔案進視窗照舊一步 |
 | D250 | 模型可以改從 hf-mirror.com 下載：使用者自己選，每個檔案都比對拾音內建的 SHA-256；Mac 的說話者辨識模型走鏡像時由拾音自己下載、驗證（§132；GitHub #56，2026-12-10 使用者：「要在符合資安的情境下」） | 連不上時自動換鏡像、依系統地區自動選：沒經過使用者同意就連到第三方的伺服器，台灣的公司在意。大陸的模型站（ModelScope 這類）：路徑、轉檔都不一樣，每個模型要另外找、另外對雜湊。自己架下載站：在大陸要另外的主機、頻寬。把 FluidAudio 的 `ModelRegistry.baseURL` 指到鏡像：它的檔案清單和雜湊也來自鏡像，等於沒驗證，而且是全域設定，同時有別的下載會一起被改 |
 | D251 | AI 工具的修改在 MCP 程序裡直接寫資料庫，寫完用系統通知叫開著的拾音重新載入；工具清單一直列出寫入的工具，權限不夠時回原因；會議紀錄用 JSON 只換給的段落；逐字稿只開放取代（§133；2026-12-10 使用者：「我想增加可以刪改，在設定可以自己選擇開關或設定」，選了三段權限、四種修改都開） | 經過開著的拾音寫（IPC）：拾音沒開就不能改，違反「拾音不用開著」（R69.1）。依權限只列出允許的工具：AI 不知道可以請使用者打開，客戶端也會快取工具清單。會議紀錄用 Markdown 回寫：要把匯出的 Markdown 解析回來，格式一變就壞。整份紀錄一定要全給：AI 只想改待辦也要送全部，容易漏掉別的段落。逐字稿開放改單一句：要用時間點指定句子，同一秒好幾句時不明確；聽錯的字用取代就夠 |
+| D252 | 會丟資料才確認、可以還原的不確認（移到垃圾桶的所有入口）；錯誤、權限、更新的提示用拾音樣式的彈窗，AppKit 疊在最上層的彈窗上（§135；2026-12-10 介面盤點，使用者：「可以優化的 開始吧」） | 鍵盤的 ⌘⌫、Delete 保留確認（原本 §74）：同一份選單標著 ⌘⌫ 的項目卻不確認，同一個動作兩種反應；而且移到垃圾桶可以還原、有提示。錯誤改成底部提示條：87 處裡有真正的錯誤，不夠顯眼；SwiftUI 的 `.sheet`：匯出、分享開著時接不上 |
