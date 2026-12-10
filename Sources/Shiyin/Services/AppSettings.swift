@@ -28,6 +28,7 @@ enum AppSettings {
     static let defaultTemplateKey = "defaultTemplate"
     static let globalHotKeyKey = "globalHotKey"
     static let transcriptionEngineKey = "transcriptionEngine"   // breeze / qwen / system（沒有值 = breeze，design §32.6）
+    static let modelSourceKey = "modelDownloadSource"   // huggingface / hf-mirror（沒有值 = huggingface，design §132.1）
     static let defaultMeetingLanguageKey = "defaultMeetingLanguage"   // zh / en / ja
     static let voiceprintsKey = "voiceprints"
     static let meetingDetectionKey = "meetingDetection"
@@ -184,6 +185,8 @@ enum AppSettings {
         let value = d.string(forKey: transcriptionEngineKey) ?? ""
         return ["breeze", "qwen", "system", "server"].contains(value) ? value : "breeze"
     }
+    /// 模型的下載來源（design §132.1、R157）：沒有值、不認得的值都是官方的 Hugging Face
+    static var modelSource: ModelSource { ModelSource(setting: d.string(forKey: modelSourceKey)) }
     /// 正式轉錄用企業伺服器（design §36.3、R50.1）：選了而且登入過（登入失效也算，工作停著等重新登入）；公司關掉伺服器轉錄時照本機（R50.9）
     @MainActor static var usesEnterpriseTranscription: Bool {
         transcriptionEngine == "server" && EnterpriseServer.shared.transcribes

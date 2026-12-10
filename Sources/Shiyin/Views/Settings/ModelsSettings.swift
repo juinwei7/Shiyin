@@ -25,6 +25,7 @@ struct ModelsSettings: View {
 /// 模型清單（R10.3；R108 在「模型與空間」一頁）
 struct ModelRows: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.modelSourceKey) private var source = ""
 
     private var transcribing: Bool { model.runner.running[.transcribe] != nil }
 
@@ -54,8 +55,47 @@ struct ModelRows: View {
             ModelRow(title: String(localized: "說話者辨識模型 Nemotron-3（NVIDIA）"), state: model.models.nemotronState,
                      start: model.models.prepareNemotron, pause: nil,
                      delete: { model.models.deleteNemotron() }, deleteDisabled: transcribing)
-            Text("說話者辨識選「Nemotron-3」時用，約 190 MB。").font(.caption).foregroundStyle(.secondary)
+            // 版本沒有固定、沒有內建雜湊：只從官方下載（design §132.3）
+            Text(ModelSource(setting: source) == .hfMirror ? String(localized: "說話者辨識選「Nemotron-3」時用，約 190 MB。這個模型只從 Hugging Face 下載。")
+                 : String(localized: "說話者辨識選「Nemotron-3」時用，約 190 MB。"))
+                .font(.caption).foregroundStyle(.secondary)
         }
+        ModelSourceRows()
+    }
+}
+
+/// 下載來源（design §132.4、R157）：官方或鏡像；連不到官方時提示改用鏡像。換了就讓下載中、失敗的模型從新的來源重新下載
+private struct ModelSourceRows: View {
+    @Environment(AppModel.self) private var model
+    @AppStorage(AppSettings.modelSourceKey) private var stored = ""
+
+    private var source: ModelSource { ModelSource(setting: stored) }
+
+    var body: some View {
+        if ModelSource.suggestsMirror(source: source, connectivityFailed: model.models.connectivityFailed,
+                                      simplifiedInterface: MeetingLanguage.simplifiedInterface, region: Locale.current.region?.identifier) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("連不到 Hugging Face")
+                    Text("在中國大陸的話，可以改從 hf-mirror.com 下載。").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("改用 hf-mirror.com") { choose(.hfMirror) }.primaryActionStyle()
+            }
+        }
+        Picker("下載來源", selection: Binding(get: { source }, set: choose)) {
+            Text("Hugging Face（官方）").tag(ModelSource.huggingFace)
+            Text("hf-mirror.com（鏡像）").tag(ModelSource.hfMirror)
+        }
+        Text("hf-mirror.com 是第三方架設的鏡像，給連不到 Hugging Face 的地區（例如中國大陸）用。不管從哪裡下載，每個檔案都會比對拾音內建的 SHA-256，跟官方的不一樣就不使用。")
+            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func choose(_ new: ModelSource) {
+        guard new != source else { return }
+        // 官方是預設：不留值
+        if new == .huggingFace { UserDefaults.standard.removeObject(forKey: AppSettings.modelSourceKey) } else { stored = new.rawValue }
+        model.models.sourceChanged()
     }
 }
 

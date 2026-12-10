@@ -121,6 +121,8 @@ final class ModelStore: NSObject {
 
     private(set) var states: [Model: State] = [:]
     private(set) var diarizerState: State = .missing
+    /// 最近一次下載失敗是連線類的錯誤（design §132.4）：提示改用鏡像。有模型下載成功、換來源時清掉
+    private(set) var connectivityFailed = false
     /// Nemotron-3 說話者辨識（design §61.2、R87）：FluidAudio 下載，只有進度的比例
     private(set) var nemotronState: State = .missing
     private var nemotronTask: Task<Void, Never>?
@@ -205,7 +207,7 @@ final class ModelStore: NSObject {
         if let resume = try? Data(contentsOf: Self.resumeDataPath(model)) {
             task = session.downloadTask(withResumeData: resume)
         } else {
-            var url = Self.info(model).url
+            var url = AppSettings.modelSource.url(Self.info(model).url)
             #if DEBUG
             url = debugURLs[model] ?? url
             #endif
@@ -215,7 +217,7 @@ final class ModelStore: NSObject {
         tasks[model] = task
         states[model] = .downloading(received: 0, total: Self.info(model).size)
         task.resume()
-        log.info("model download started: \(model.rawValue, privacy: .public)")
+        log.info("model download started: \(model.rawValue, privacy: .public) source=\(AppSettings.modelSource.rawValue, privacy: .public)")
     }
 
     /// 需要時自動下載（日文會議第一次轉錄）：只在還沒下載過時開始，使用者暫停或下載失敗就不自動重來
@@ -242,6 +244,38 @@ final class ModelStore: NSObject {
         states[model] = .missing
     }
 
+    // MARK: 下載來源（design §132.2、R157.3）
+
+    /// 換了下載來源：下載中、失敗的用新的來源重新下載，暫停的維持暫停；續傳資料記著原本的網址，都丟掉。
+    /// 已經下載好的、沒下載過的不動。說話者辨識模型失敗的也重新準備（Nemotron-3 只從官方下載，不動）
+    func sourceChanged() {
+        connectivityFailed = false
+        for model in Model.allCases {
+            let restart: Bool
+            switch state(model) {
+            case .downloading:
+                tasks[model]?.cancel()   // 取消的回呼不改狀態（NSURLErrorCancelled）
+                tasks[model] = nil
+                restart = true
+            case .failed: restart = true
+            case .paused(_, let total):
+                states[model] = .paused(received: 0, total: total)
+                restart = false
+            default: continue
+            }
+            try? FileManager.default.removeItem(at: Self.resumeDataPath(model))
+            if restart {
+                states[model] = .missing
+                start(model)
+            }
+        }
+        if case .failed = diarizerState {
+            diarizerState = .missing
+            prepareDiarizer()
+        }
+        log.info("model source changed: \(AppSettings.modelSource.rawValue, privacy: .public)")
+    }
+
     // MARK: 說話者辨識模型（由 FluidAudio 下載，見 design §6.3）
 
     func prepareDiarizer() {
@@ -251,8 +285,10 @@ final class ModelStore: NSObject {
             do {
                 _ = try await Diarizer.prepare()
                 diarizerState = .installed
+                connectivityFailed = false
             } catch {
                 diarizerState = .failed(error.localizedDescription)
+                if ModelSource.isConnectivityError(error) { connectivityFailed = true }
             }
         }
     }
@@ -307,6 +343,7 @@ final class ModelStore: NSObject {
                         try FileManager.default.moveItem(at: downloadedFile, to: destination)
                         try? FileManager.default.removeItem(at: Self.resumeDataPath(model))
                         self.states[model] = .installed
+                        self.connectivityFailed = false
                         log.info("model installed: \(model.rawValue, privacy: .public)")
                         self.onInstalled?(model)
                     } catch {
@@ -386,6 +423,7 @@ extension ModelStore: URLSessionDownloadDelegate {
             // 沒有新的續傳資料就丟掉舊的：舊的可能已經不能用，留著的話每次「繼續下載」都會一樣失敗
             if let resume { try? resume.write(to: Self.resumeDataPath(model)) } else { try? FileManager.default.removeItem(at: Self.resumeDataPath(model)) }
             tasks[model] = nil
+            connectivityFailed = ModelSource.isConnectivityError(error)
             // 系統的錯誤說明本身可能已經有句號
             let reason = error.localizedDescription.trimmingCharacters(in: CharacterSet(charactersIn: "。. "))  // l10n-skip
             states[model] = .failed(resume != nil
