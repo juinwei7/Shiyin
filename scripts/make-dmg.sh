@@ -99,8 +99,15 @@ fi
 
 # 更新資訊（design §12、R10.6）：跟 DMG 放在同一個位置；更新內容可以用 SHIYIN_RELEASE_NOTES 帶入
 SHA="$(shasum -a 256 "$DMG" | cut -d' ' -f1)"
-VERSION="$VERSION" DMG_NAME="$(basename "$DMG")" SHA="$SHA" NOTES="${SHIYIN_RELEASE_NOTES:-}" \
-  /usr/bin/python3 -c 'import json, os; print(json.dumps({"version": os.environ["VERSION"], "url": os.environ["DMG_NAME"], "sha256": os.environ["SHA"], "notes": os.environ["NOTES"]}, ensure_ascii=False, indent=2))' \
+# 更新網址是 GitHub 的 releases/latest/download/ 時，DMG 寫這一版 tag 底下的完整網址（D253）：
+# 相對路徑會解析到 latest，下一版一發布，還開著的舊詢問按「下載並更新」就 404
+DMG_URL="$(basename "$DMG")"
+case "${SHIYIN_UPDATE_URL:-}" in
+  https://github.com/*/releases/latest/download/*)
+    DMG_URL="${SHIYIN_UPDATE_URL%%/releases/latest/download/*}/releases/download/v${VERSION}/${DMG_URL}" ;;
+esac
+VERSION="$VERSION" DMG_URL="$DMG_URL" SHA="$SHA" NOTES="${SHIYIN_RELEASE_NOTES:-}" \
+  /usr/bin/python3 -c 'import json, os; print(json.dumps({"version": os.environ["VERSION"], "url": os.environ["DMG_URL"], "sha256": os.environ["SHA"], "notes": os.environ["NOTES"]}, ensure_ascii=False, indent=2))' \
   > "$OUT_DIR/shiyin-update.json"
 
 echo "已產生：${DMG}（專案裡的 dist/ 指向這裡）"
