@@ -8,8 +8,18 @@ using Shiyin.Services.Mcp;
 // 不碰錄音、工作佇列；--set 鍵=值 只對這次執行有效（同 DEBUG 版的啟動參數）
 var paths = ShiyinPaths.FromEnvironment();
 Log.Configure(paths.Logs);
+var overrides = AppSettings.ParseOverrides(args);
+// 介面語言同 Shiyin.exe：修改的工具存進資料庫的文字（版本紀錄的原因）照這個語言；簡體照繁體存，顯示時才轉
+try { InterfaceLanguages.Use(AppSettings.Load(paths.Settings, overrides).String(AppSettings.InterfaceLanguageKey), typeof(McpStrings).Assembly, simplifiedTable: false); }
+catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
 var utf8 = new UTF8Encoding(false);
 using var input = new StreamReader(Console.OpenStandardInput(), utf8);
 using var output = new StreamWriter(Console.OpenStandardOutput(), utf8);
 var version = Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0";
-McpServer.Run(input, output, paths, version, AppSettings.ParseOverrides(args));
+McpServer.Run(input, output, paths, version, overrides);
+
+/// <summary>shiyin-mcp 的組件（嵌著翻譯表；測試用它確認有嵌進來）</summary>
+public static class McpStrings
+{
+    public static System.Reflection.Assembly Assembly => typeof(McpStrings).Assembly;
+}

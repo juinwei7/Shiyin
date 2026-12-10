@@ -97,7 +97,9 @@ public static partial class McpTools
     /// 公司的設定、開關、權限、打開資料庫，再叫工具（shiyin-mcp 用）。每次都重新打開：app 這時升級資料庫也不會被舊的連線擋住。
     /// 修改、刪除的工具用可以寫的連線，有改到東西就通知開著的拾音（M§133.3、§133.4）
     /// </summary>
-    public static Result Run(string name, JsonObject args, ShiyinPaths paths, IReadOnlyDictionary<string, string>? overrides = null)
+    /// <remarks>packaged：這個程序有沒有套件身分（預設問 Windows，測試注入）</remarks>
+    public static Result Run(string name, JsonObject args, ShiyinPaths paths, IReadOnlyDictionary<string, string>? overrides = null,
+                             Func<bool>? packaged = null)
     {
         var settings = AppSettings.Load(paths.Settings, overrides);
         if (EnterpriseServer.McpBlocked(settings))
@@ -107,6 +109,8 @@ public static partial class McpTools
         // 修改、刪除要使用者在設定允許（M§133.1）
         if (!settings.McpAccess.Allows(name)) return new Result(McpPermissions.Denied(name), true);
         var writes = McpPermissions.Required(name) != McpAccess.Read;
+        // 套件身分（MSIX 的 AI 工具叫起來的）：寫進去的會留在另一份檔案，不寫（design-windows §11.80）
+        if (writes && (packaged ?? PackageIdentity.Current)()) return new Result(PackagedAppMessage, true);
         if (!File.Exists(paths.Database)) return new Result("Shiyin has no meetings yet.", false);
         try
         {
@@ -129,6 +133,9 @@ public static partial class McpTools
             return new Result($"Couldn't read Shiyin's meetings: {e.Message}", true);
         }
     }
+
+    public const string PackagedAppMessage =
+        "Shiyin can't change meetings from this AI tool on Windows: it runs as a packaged app, and Windows would keep the changes in a separate copy of Shiyin's files. Ask the user to use Claude Code or another AI tool that isn't a packaged app, or to make the change in Shiyin.";
 
     /// <summary>
     /// 工具本身（標準答案也用這個）；不認得的工具是 null。voiceprints：設定的「聲紋」開著（rename_speaker 記住聲音，同 Mac 的 AppSettings.voiceprints）

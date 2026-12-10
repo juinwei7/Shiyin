@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Shiyin.Data;
+using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Services;
 using Shiyin.Services.Mcp;
@@ -190,6 +192,123 @@ public sealed class McpEditTests : IDisposable
         Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
         Assert.StartsWith("Shiyin was updated and its meeting database needs a one-time upgrade.", Run("delete_meeting", Args(id), "delete").Text);
         Assert.Null(db.Meeting(id)!.DeletedAt);
+    }
+
+    // MARK: 套件身分（design-windows §11.80）：MSIX 的 AI 工具叫起來的不寫
+
+    [Fact]
+    public void PackagedAppCantWrite()
+    {
+        var id = MeetingWithNotes();
+        var overrides = new Dictionary<string, string> { [AppSettings.McpEnabledKey] = "YES", [AppSettings.McpAccessKey] = "delete" };
+        McpTools.Result RunAs(bool packaged, string tool, JsonObject args)
+        {
+            var result = McpTools.Run(tool, args, paths, overrides, packaged: () => packaged);
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            return result;
+        }
+        var writes = new (string Tool, JsonObject Args)[]
+        {
+            ("update_meeting_notes", new() { ["notes"] = new JsonObject { ["summary"] = new JsonArray() } }),
+            ("update_meeting_info", new() { ["title"] = "新的週會" }),
+            ("rename_speaker", new() { ["speaker"] = 1, ["name"] = "阿傑" }),
+            ("replace_text", new() { ["find"] = "五萬", ["replace"] = "六萬" }),
+            ("delete_meeting", []),
+        };
+        string[] writeTools = [.. McpPermissions.EditTools, .. McpPermissions.DeleteTools];
+        Assert.Equal(writeTools, writes.Select(w => w.Tool));
+        // 有套件身分：五個寫入的工具都回同一句、不寫
+        foreach (var (tool, args) in writes)
+        {
+            var result = RunAs(true, tool, Args(id, args.DeepClone().AsObject()));
+            Assert.True(result.IsError, tool);
+            Assert.False(result.Changed, tool);
+            Assert.Equal(McpTools.PackagedAppMessage, result.Text);
+        }
+        var meeting = db.Meeting(id)!;
+        Assert.Null(meeting.DeletedAt);
+        Assert.Equal("週會", meeting.Title);
+        Assert.Equal("預算五萬", meeting.DecodedNotes!.Summary[0].Text);
+        Assert.Equal("預算先抓五萬", db.Segments(id)[0].Text);
+        Assert.DoesNotContain(db.Speakers(id), s => s.Name == "阿傑");
+        // 讀的工具不受影響
+        Assert.StartsWith("1 meeting (newest first).", RunAs(true, "list_meetings", []).Text);
+        Assert.Contains("預算五萬", RunAs(true, "get_meeting_notes", Args(id)).Text);
+        Assert.Contains("預算先抓五萬", RunAs(true, "get_transcript", Args(id)).Text);
+        // 權限不夠時先回權限
+        Assert.Equal(McpPermissions.Denied("delete_meeting"),
+            McpTools.Run("delete_meeting", Args(id), paths, new Dictionary<string, string> { [AppSettings.McpEnabledKey] = "YES" }, packaged: () => true).Text);
+        // 沒有套件身分：照舊寫
+        foreach (var (tool, args) in writes)
+        {
+            var result = RunAs(false, tool, Args(id, args.DeepClone().AsObject()));
+            Assert.False(result.IsError, $"{tool}: {result.Text}");
+            Assert.True(result.Changed, tool);
+        }
+        Assert.NotNull(db.Meeting(id)!.DeletedAt);
+        // 測試的程序沒有套件身分（Mac 上一律沒有）
+        Assert.False(PackageIdentity.Current());
+    }
+
+    // MARK: 版本紀錄的原因照介面語言（design-windows §11.80）
+
+    [Fact]
+    public void VersionReasonFollowsInterfaceLanguage()
+    {
+        var id = MeetingWithNotes();
+        var resources = McpStrings.Assembly.GetManifestResourceNames();
+        Assert.Contains("Localizable.xcstrings", resources);
+        Assert.Contains("Windows.xcstrings", resources);
+        var round = 0;
+        string Edit()
+        {
+            round++;
+            var result = Call("update_meeting_notes", Args(id, new() { ["notes"] = new JsonObject { ["decisions"] = new JsonArray(new JsonObject { ["text"] = $"第 {round} 次" }) } }));
+            Assert.True(result.Changed, result.Text);
+            return db.NotesHistory(id)[0].Origin!;
+        }
+        try
+        {
+            // 英文介面：英文（同 Mac 的 String(localized:)）；取代、說話者改名也是
+            InterfaceLanguages.Use("en", McpStrings.Assembly, simplifiedTable: false);
+            Assert.Equal("Edited by an AI tool", Edit());
+            Assert.True(Call("replace_text", Args(id, new() { ["find"] = "預算", ["replace"] = "經費" })).Changed);
+            Assert.Equal("Replace “預算” → “經費”", db.NotesHistory(id)[0].Origin);
+            db.SaveNotes(id, new MeetingNotes { Summary = [new("說話者 1 說經費五萬", "00:00")] }, null, "整理");  // l10n-skip
+            Assert.True(Call("rename_speaker", Args(id, new() { ["speaker"] = 1, ["name"] = "阿傑" })).Changed);
+            Assert.Equal("Speaker renamed", db.NotesHistory(id)[0].Origin);
+            // 簡體介面：存繁體，顯示時才轉
+            InterfaceLanguages.Use("zh-Hans", McpStrings.Assembly, simplifiedTable: false);
+            Assert.False(L.Simplified);
+            Assert.Equal("AI 工具修改", Edit());  // l10n-skip
+            // 繁體介面
+            InterfaceLanguages.Use("zh", McpStrings.Assembly, simplifiedTable: false);
+            Assert.Equal("AI 工具修改", Edit());  // l10n-skip
+            // app 的簡體介面照舊載入簡體的表
+            InterfaceLanguages.Use("zh-Hans", McpStrings.Assembly);
+            Assert.True(L.Simplified);
+            Assert.Equal("说话人改名", L.T("說話者改名"));
+        }
+        finally { L.Use(null); }
+    }
+
+    [Fact]
+    public void InterfaceLanguageFollowsSettingThenWindows()
+    {
+        Assert.Equal("en", InterfaceLanguages.Resolve("en"));
+        Assert.Equal("zh-Hans", InterfaceLanguages.Resolve("zh-Hans"));
+        Assert.Equal("zh", InterfaceLanguages.Resolve("zh"));
+        var saved = CultureInfo.CurrentUICulture;
+        try
+        {
+            foreach (var (culture, expected) in new[] { ("zh-TW", "zh"), ("zh-HK", "zh"), ("zh-CN", "zh-Hans"), ("zh-SG", "zh-Hans"), ("ja-JP", "en"), ("en-US", "en") })
+            {
+                CultureInfo.CurrentUICulture = new CultureInfo(culture);
+                Assert.Equal(expected, InterfaceLanguages.Resolve(null));
+                Assert.Equal(expected, InterfaceLanguages.Resolve("xyz"));
+            }
+        }
+        finally { CultureInfo.CurrentUICulture = saved; }
     }
 
     // MARK: 共用資料夾、有工作時（M§133.2）

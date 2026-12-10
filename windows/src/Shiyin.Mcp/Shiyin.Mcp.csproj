@@ -9,4 +9,9 @@
   <ItemGroup>
     <ProjectReference Include="../Shiyin.Services/Shiyin.Services.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- 翻譯表（同 Shiyin.App）：修改的工具存進資料庫的文字（版本紀錄的原因）照介面語言（design-windows §11.80） -->
+    <EmbeddedResource Include="../../../Resources/Localizable.xcstrings" LogicalName="Localizable.xcstrings" />
+    <EmbeddedResource Include="../Shiyin.App/Strings/Windows.xcstrings" LogicalName="Windows.xcstrings" />
+  </ItemGroup>
 </Project>
