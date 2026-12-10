@@ -7,6 +7,10 @@
 > - 新任務照 SDD：先寫進 `requirements.md`、改 `design.md`，再加到這裡
 > - 需求見 `requirements.md`，設計見 `design.md`（以下簡稱 §），Windows 見 `design-windows.md`
 
+## 模型下載時顯示速度（R159，design §134、design-windows §11.81）
+
+- [ ] **DS1 下載速度（Mac、Windows）**：`DownloadRate`、`ModelStore` 記錄、設定頁的模型列和首次設定加上速度。驗證：單元測試（兩邊同一組數字）；Mac DEBUG 接本機的慢速伺服器，設定頁、首次設定看得到速度，伺服器停住後 3 秒內降到 0（截圖）；虛擬機下載一個模型看設定頁的速度（截圖）。
+
 ## 拾音雲端（R136、R137，design §109、design-windows §11.67）
 
 Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦）、方案和用量、額度用完、分享的密碼連結和只能看都做完了，接假的雲端（`scripts/dev/fake-cloud-server.py`）驗過；剩下等伺服器和上線。

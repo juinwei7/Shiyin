@@ -5045,6 +5045,26 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 - 單元測試（Mac、Windows）：權限的三級、共用資料夾不能移、有工作時不能改、通知的代號。
 - 實際：DEBUG 暫存 `SHIYIN_HOME`，用 `Shiyin --mcp` 送 JSON-RPC：三種權限各試一次；拾音開著時改紀錄、刪除，畫面馬上更新（截圖）；改名後聲紋、紀錄裡的名字跟著換。
 
+## 134. 模型下載時顯示速度（R159）
+
+### 134.1 算法（`DownloadRate`）
+
+- 每次進度回報記一筆（時間、這個模型已經收到的位元組）。時間用單調的時鐘（Mac `ProcessInfo.systemUptime`、Windows `Stopwatch`），改系統時間不影響。
+- `bytesPerSecond(now)`：起點是「現在往前 3 秒」那一刻以前的最後一筆（沒有就用第一筆），速度＝（最後一筆的位元組 − 起點的位元組）÷（現在 − 起點的時間）。沒有新資料時分母一直變大，卡住超過 3 秒就是 0；第一筆到現在不到 1 秒回 nil（不顯示）。
+- 位元組比上一筆少（重新下載）就清掉重來；只留起點那一筆和之後的。
+- 單元測試用固定的時間（Mac、Windows 同一組數字）：穩定的速度、卡住降到 0、不到 1 秒不顯示、續傳的第一筆很大不算進去、重新下載清掉。
+
+### 134.2 `ModelStore`
+
+- `start` 時清掉那個模型的紀錄（續傳時第一次回報的位元組含之前下載的，只當起點，R159.3）；Mac 在 `didWriteData`、Windows 在 `Progress`（§132 的 code review 加的，只有目前那個下載的回報才算）記一筆。Windows 的 `Downloading` 是整個模型的位元組（多個檔接著算），Mac 每個檔各自記。
+- `speed(model)`：Mac 多個檔的模型（Qwen3-ASR）加總各檔的速度（都沒有時 nil），`combinedSpeed`。紀錄不放進 `@Observable`（每次回報都變）：畫面自己每秒讀一次。
+
+### 134.3 畫面
+
+- 設定「模型與空間」的模型列（`ModelRow`）：下載中那一行包 `TimelineView(.periodic(from: .now, by: 1))`，有速度時「%@／%@・%@/s」，沒有時照舊「%@／%@」。速度用 `ByteCountFormatter`（`.file`，`allowsNonnumericFormatting = false`，0 是「0 bytes」）。
+- 首次設定（`OnboardingView`）的轉錄模型：「轉錄模型下載中 42%（3.4 MB/s），下載好之前先用 macOS 內建辨識轉錄。」沒有速度時照舊。
+- 只有下載中才每秒更新：暫停、失敗、裝好時不跑計時。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
