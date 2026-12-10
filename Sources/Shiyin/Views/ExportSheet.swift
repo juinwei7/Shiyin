@@ -36,13 +36,13 @@ struct ExportSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 VStack(alignment: .leading, spacing: 6) {
                     SheetFieldLabel(String(localized: "項目"))
-                    SheetMenuField(options: ExportItem.allCases.map { ($0, $0.label) }, selection: $item) { item in
+                    SheetMenuField(options: ExportItem.allCases.map { ($0, $0.label) }, selection: $item, name: String(localized: "項目")) { item in
                         item == .audio && bundle?.meeting.hasAudio != true || item == .mindMap && !hasMindMap
                     }
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     SheetFieldLabel(String(localized: "格式"))
-                    SheetMenuField(options: item.formats.map { ($0, formatLabel($0)) }, selection: $format)
+                    SheetMenuField(options: item.formats.map { ($0, formatLabel($0)) }, selection: $format, name: String(localized: "格式"))
                         .disabled(item.formats.count == 1)
                 }
             }

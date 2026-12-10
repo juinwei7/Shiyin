@@ -267,25 +267,31 @@ struct ShareSheet: View {
         }
     }
 
-    /// 誰打得開（R137.3）：照伺服器允許的
+    /// 誰打得開（R137.3）：照伺服器允許的。自己畫的選單、選到的打勾（R160.15）
     private func accessPicker(_ value: Binding<String>) -> some View {
         let allowed = model.sharing?.allowedAccess ?? ["company"]
-        return Picker("誰打得開", selection: value) {
-            ForEach(allowed.contains(value.wrappedValue) ? allowed : allowed + [value.wrappedValue], id: \.self) { access in
-                Text(EnterpriseShares.accessLabel(access)).tag(access)
-            }
+        let options = (allowed.contains(value.wrappedValue) ? allowed : allowed + [value.wrappedValue]).map { ($0, EnterpriseShares.accessLabel($0)) }
+        return labeledMenu(String(localized: "誰打得開"), current: EnterpriseShares.accessLabel(value.wrappedValue)) {
+            MenuEntry.choices(options, selected: value.wrappedValue) { value.wrappedValue = $0 }
         }
-        .pickerStyle(.menu).fixedSize()
     }
 
     private func expiryPicker(_ value: Binding<Int?>) -> some View {
         let max = model.sharing?.maxDays
-        return Picker("有效期限", selection: value) {
-            ForEach([7, 30].filter { max == nil || $0 <= max! }, id: \.self) { Text("\($0) 天").tag(Optional($0)) }
-            if let max, max != 7, max != 30 { Text("\(max) 天").tag(Optional(max)) }
-            if max == nil { Text("不限").tag(Int?.none) }
+        var options: [(value: Int?, title: String)] = [7, 30].filter { max == nil || $0 <= max! }.map { (Optional($0), String(localized: "\($0) 天")) }
+        if let max, max != 7, max != 30 { options.append((Optional(max), String(localized: "\(max) 天"))) }
+        if max == nil { options.append((nil, String(localized: "不限"))) }
+        return labeledMenu(String(localized: "有效期限"), current: options.first { $0.value == value.wrappedValue }?.title ?? "") {
+            MenuEntry.choices(options, selected: value.wrappedValue) { value.wrappedValue = $0 }
         }
-        .pickerStyle(.menu).fixedSize()
+    }
+
+    /// 「標籤：目前的值 ⌄」（取代 Picker(.menu)，R160.15）
+    private func labeledMenu(_ label: String, current: String, entries: @escaping () -> [MenuEntry]) -> some View {
+        HStack(spacing: 8) {
+            Text(label)
+            FloatingMenuDropdown(current, name: label, bordered: true, entries: entries)
+        }
     }
 
     // MARK: 分享了之後
@@ -379,15 +385,18 @@ struct ShareSheet: View {
         HStack {
             Text(detail.expiresAt.map { String(localized: "到期：\(ShareDate.day($0))") } ?? String(localized: "不限期")).font(.callout).foregroundStyle(.secondary)
             Spacer()
-            Menu("改期限") {
+            // 自己畫的選單（R160.15）
+            FloatingMenuDropdown(String(localized: "改期限")) { [model, meetingId] in
                 let max = model.sharing?.maxDays
-                ForEach([7, 30].filter { max == nil || $0 <= max! }, id: \.self) { n in
-                    Button("從今天起 \(n) 天") { Task { await model.setShareExpiry(meetingId, days: n) } }
+                var days: [Int?] = [7, 30].filter { max == nil || $0 <= max! }.map { Optional($0) }
+                if let max, max != 7, max != 30 { days.append(max) }
+                if max == nil { days.append(nil) }
+                return days.map { n in
+                    .action(n.map { String(localized: "從今天起 \($0) 天") } ?? String(localized: "不限期")) {
+                        Task { await model.setShareExpiry(meetingId, days: n) }
+                    }
                 }
-                if let max, max != 7, max != 30 { Button("從今天起 \(max) 天") { Task { await model.setShareExpiry(meetingId, days: max) } } }
-                if max == nil { Button("不限期") { Task { await model.setShareExpiry(meetingId, days: nil) } } }
             }
-            .menuStyle(.borderlessButton).fixedSize()
         }
     }
 

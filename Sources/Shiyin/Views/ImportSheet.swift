@@ -47,7 +47,7 @@ struct ImportSheet: View {
                     SheetFieldLabel(String(localized: "大約幾個人"))
                     // 先填人數（design §26.2）
                     SheetMenuField(options: [(0, String(localized: "自動判斷"))] + (2...12).map { ($0, String(localized: "\($0) 人")) },
-                                   selection: $speakerCount)
+                                   selection: $speakerCount, name: String(localized: "大約幾個人"))
                         .help("人多、吵雜或手機放在桌上錄音時，先告訴拾音大約幾個人，說話者會分得比較準")
                 }
             }

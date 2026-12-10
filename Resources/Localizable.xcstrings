@@ -7032,6 +7032,23 @@
         }
       }
     },
+    "全部加入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部加入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add All"
+          }
+        }
+      }
+    },
     "全部取代": {
       "extractionState": "manual",
       "localizations": {
@@ -7890,6 +7907,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Find More to Confirm"
+          }
+        }
+      }
+    },
+    "再看 %lld 條": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再看 %lld 条"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show %lld More"
           }
         }
       }
@@ -17533,6 +17567,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "把文字稿里的错字换成正确写法，会议记录里同样的字也会一起改。区分大小写。"
+          }
+        }
+      }
+    },
+    "把這 %lld 個詞都加進詞彙表": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把这 %lld 个词都加进词汇表"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add these %lld terms to the glossary"
           }
         }
       }
@@ -32493,6 +32544,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字稿里琥珀色的段落识别置信度比较低，值得回头听；时间轴上的三角形是待确认题目、圆点是你标的重点；时间轴上面的色块是议题，点了从那个议题开始听。"
+          }
+        }
+      }
+    },
+    "這 %lld 個建議都不加，之後也不再建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这 %lld 个建议都不加，之后也不再建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skip these %lld suggestions and don't suggest them again"
           }
         }
       }

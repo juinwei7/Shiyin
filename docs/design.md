@@ -5107,10 +5107,10 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 
 - 彈窗的選單欄位（`SheetMenuField`）改成按下時 `FloatingMenuController.show(MenuEntry.choices…)`，選到的打勾；`ShareSheet` 的 `Picker(.menu)`、`Menu` 改用 `SheetMenuField`。
 - 逐字稿段落：滑過時右邊「⋯」（`RowMoreButton`，同紀錄的條目），內容同右鍵的 `segmentMenu`。
-- 三條路：重點標記、參考文件的列加 `floatingContextMenu` 和「⋯」；說話者、段落、條目選到時 Return、Delete；詞彙群組加「⋯」。
+- 三條路：詞彙群組選到時，標籤旁邊一顆 `FloatingMenuButton`（同右鍵）。重點標記、參考文件的動作都在下拉選單的子選單裡（沒有列），不改；說話者、段落、條目的鍵盤要先有選取，不做（R160 的「不做」）。
 - 詞彙的建議：預設 5 條，「再看 N 條」展開（記住），「全部加入」「全部忽略」。
-- 逐字稿的低信心說明：琥珀色那條的 `.help`；工具列的說明拿掉。
-- 「與我分享」：選到分享項目時清掉 `folderFilter`，Return、Delete 不動資料夾。
+- 逐字稿的低信心說明：查過，工具列的說明在 `ViewThatFits` 裡放不下時第一個拿掉，琥珀色的段落本來就有 `.help`，不用改。
+- 「與我分享」：選到分享項目時（`selection` 是空的、`selectedShared` 有值）`sidebarReturn`、`sidebarDelete` 不處理，不會落到後面正在看的資料夾（原本會跳「刪除資料夾？」）；不清掉 `folderFilter`，正在看的清單不變。
 
 ### 135.6 驗證
 

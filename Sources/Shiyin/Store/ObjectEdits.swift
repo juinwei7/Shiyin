@@ -59,6 +59,8 @@ extension AppModel {
             return true
         }
         if selectedMeetings.count > 1 { return false }
+        // 選到「與我分享」的一場：不能改名，也不能動到後面正在看的資料夾（R160.20）
+        if selection == nil, selectedShared != nil { return false }
         if let id = selection {
             requestRenameMeeting(id)
         } else if let folder = folderFilter {
@@ -77,6 +79,8 @@ extension AppModel {
             if let id = selectedPerson { confirmRemovePerson = id }
             return
         }
+        // 選到「與我分享」的一場：不能刪到後面正在看的資料夾（R160.20）；要拿掉用右鍵的「從清單移除」
+        if selection == nil, multiSelected.isEmpty, selectedShared != nil { return }
         let ids = multiSelected.isEmpty ? [selection].compactMap { $0 } : multiSelected
         if !ids.isEmpty {
             if showTrash {

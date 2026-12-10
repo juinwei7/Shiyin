@@ -161,32 +161,49 @@ extension View {
     }
 }
 
-/// 選單式的欄位（範本這類選一個）：外框同輸入框，右邊上下箭頭
+/// 選單式的欄位（範本這類選一個）：外框同輸入框，右邊上下箭頭。按了在下面打開自己畫的選單，選到的打勾（R160.15、design §135.5；
+/// 系統的 Menu 是「太原版」的樣子、沒有打勾）
 struct SheetMenuField<Value: Hashable>: View {
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
+    /// 輔助使用唸的名字（欄位上面的標籤）；DEBUG 的 `dropdown <名字>` 也用它找
+    var name: String? = nil
     /// 不能選的（例如沒有錄音時的「錄音檔」）
     var isDisabled: (Value) -> Bool = { _ in false }
+    @State private var box = MenuAnchorBox()
 
     var body: some View {
-        Menu {
-            ForEach(options, id: \.value) { option in
-                Button(option.title) { selection = option.value }
-                    .disabled(isDisabled(option.value))
-            }
-        } label: {
+        let current = options.first { $0.value == selection }?.title ?? ""
+        Button { open() } label: {
             HStack {
-                Text(options.first { $0.value == selection }?.title ?? "").font(.system(size: 15)).lineLimit(1)
+                Text(current).font(.system(size: 15)).lineLimit(1)
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.up.chevron.down").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
             }
             .foregroundStyle(.primary)
             .contentShape(Rectangle())
             .sheetFieldBox()
+            .background(MenuAnchor(box: box))
         }
-        .menuStyle(.button)
         .buttonStyle(.plain)
-        .menuIndicator(.hidden)
+        .accessibilityLabel(Text(name ?? current))
+        .accessibilityValue(Text(current))
+        #if DEBUG
+        // 選項會變（匯出換了項目，格式就換一批）：變了重新登記，DEBUG 的 dropdown 才不會打開舊的
+        .onAppear { if let name { FloatingMenuDropdownRegistry.shared.add(name, box: box, entries: entries) } }
+        .onChange(of: options.map(\.title)) { if let name { FloatingMenuDropdownRegistry.shared.add(name, box: box, entries: entries) } }
+        #endif
+    }
+
+    private func entries() -> [MenuEntry] {
+        let binding = $selection
+        return options.map { option in
+            .action(option.title, icon: option.value == selection ? "checkmark" : nil, enabled: !isDisabled(option.value)) { binding.wrappedValue = option.value }
+        }
+    }
+
+    private func open() {
+        if let view = box.view { FloatingMenuController.shared.show(entries(), below: view) }
     }
 }
 
