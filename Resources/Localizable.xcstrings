@@ -12296,6 +12296,23 @@
         }
       }
     },
+    "大約幾個人…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "大约几个人…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roughly how many people…"
+          }
+        }
+      }
+    },
     "大部分時間是別人說話時用：開始錄音後只錄電腦聲音，要說話時按麥克風圖示或 %@ 繼續錄麥克風。": {
       "extractionState": "manual",
       "localizations": {
