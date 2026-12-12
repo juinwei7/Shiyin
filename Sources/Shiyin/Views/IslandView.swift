@@ -12,11 +12,8 @@ struct IslandRoot: View {
     /// 滑過去展開的時間：觸控螢幕點一下時游標先移過來（展開），同一下點擊不能又把它收起來
     @State private var hoverSince = Date.distantPast
 
-    /// 瀏海兩側各放多寬（紅點、時間）
-    private static let wing: CGFloat = 64
-    /// 系統的動態島兩側（D254）：全長 232 pt，見 IslandNotch.systemIslandMiddle
-    private static let systemWing: CGFloat = 74
-    private var wing: CGFloat { state.notch.systemIsland ? Self.systemWing : Self.wing }
+    /// 瀏海、系統的動態島兩側各放多寬（紅點、時間）：IslandNotch.wing（瀏海 64 pt；系統的動態島預設縮放時 74 pt）
+    private var wing: CGFloat { state.notch.wing }
 
     var body: some View {
         island
@@ -122,9 +119,9 @@ struct IslandRoot: View {
             .frame(height: notch.height)
         } else if notch.hasNotch {
             HStack(spacing: 0) {
-                statusDot.frame(width: Self.wing)
+                statusDot.frame(width: wing)
                 Color.clear.frame(width: notch.width)
-                elapsed.frame(width: Self.wing)
+                elapsed.frame(width: wing)
             }
             .frame(height: notch.height)
         } else {
