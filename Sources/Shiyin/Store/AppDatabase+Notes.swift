@@ -137,6 +137,17 @@ extension AppDatabase {
         return true
     }
 
+    /// 取代前先算會改到幾處（R160.11、design §135.4）：比對同 replace，逐字稿看這場所有的段落（即時逐字稿的也會被改）
+    func countOccurrences(_ meetingId: Int64, find: String) throws -> ReplaceResult {
+        guard !find.isEmpty else { return ReplaceResult(segmentsChanged: 0, notesChanged: false) }
+        return try pool.read { db in
+            let segments = try Segment.filter(Column("meeting_id") == meetingId).fetchAll(db).count { $0.text.contains(find) }
+            // 換成一定不一樣的字：replacing 有比對到就會變
+            let notes = try Meeting.fetchOne(db, key: meetingId)?.decodedNotes.map { $0.replacing(find, with: find + "\u{1}") != $0 } ?? false
+            return ReplaceResult(segmentsChanged: segments, notesChanged: notes)
+        }
+    }
+
     /// 全文取代：逐字稿＋會議紀錄（沿用第二版）
     func replace(_ meetingId: Int64, find: String, with replacement: String) throws -> ReplaceResult {
         try pool.write { db in

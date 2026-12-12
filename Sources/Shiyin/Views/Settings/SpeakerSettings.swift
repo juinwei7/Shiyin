@@ -31,6 +31,8 @@ struct SpeakerSettings: View {
         // 掛在一定會出現的這一列：原本掛在下面的 ForEach 上，名單是空的時候 ForEach 沒有任何一列、onAppear 不會跑，
         // 名單就永遠讀不進來，一直顯示「還沒有認識的人」（GitHub #40）
         .onAppear { model.reloadPeople() }
+        // 同一列：掛在下面的 ForEach 上等於每一個人各掛一個彈窗
+        .sheet(item: $renameTarget) { RenameSheet(target: $0).onDisappear { model.reloadPeople() } }
         if model.people.isEmpty {
             Text("還沒有認識的人。在逐字稿點「說話者 1」改成名字，拾音就會記住這個人。")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -55,7 +57,6 @@ struct SpeakerSettings: View {
                 Button("移除這個人…", role: .destructive) { confirmRemove(person) }
             }
         }
-        .sheet(item: $renameTarget) { RenameSheet(target: $0).onDisappear { model.reloadPeople() } }
         // 人物頁（R85.5）
         if !model.people.isEmpty {
             Text("也可以在側欄的「人物」管理").font(.caption).foregroundStyle(.secondary)

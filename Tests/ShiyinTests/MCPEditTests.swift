@@ -45,6 +45,24 @@ final class MCPEditTests: ShiyinTestCase {
         return id
     }
 
+    /// 用詞修正的處數（R160.11、design §135.4）：同 replace 的規則，即時逐字稿的段落也算（replace 也會改），預覽和結果一致
+    func testCountOccurrencesMatchesReplace() throws {
+        let db = try makeDatabase()
+        let id = try meetingWithNotes(db)
+        try db.pool.write { db in
+            var live = Segment(meetingId: id, seq: 0, start: 0, end: 2, text: "五萬塊", lowConfidence: false, speaker: nil, kind: "live")
+            try live.insert(db)
+        }
+        let found = try db.countOccurrences(id, find: "五萬")
+        XCTAssertEqual(found.segmentsChanged, 3)
+        XCTAssertTrue(found.notesChanged)
+        XCTAssertEqual(try db.countOccurrences(id, find: "六萬").segmentsChanged, 0)
+        XCTAssertFalse(try db.countOccurrences(id, find: "").notesChanged)
+        let replaced = try db.replace(id, find: "五萬", with: "六萬")
+        XCTAssertEqual(replaced.segmentsChanged, found.segmentsChanged)
+        XCTAssertEqual(replaced.notesChanged, found.notesChanged)
+    }
+
     func testSharedFolderCantBeEnteredOrLeft() throws {
         let db = try makeDatabase()
         let id = try meetingWithNotes(db)

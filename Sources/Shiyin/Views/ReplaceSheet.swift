@@ -11,6 +11,8 @@ struct ReplaceSheet: View {
     @State private var replacement = ""
     @State private var addToGlossary = true
     @State private var result: ReplaceResult?
+    /// 會改到的：逐字稿幾段、會議紀錄有沒有（輸入後 0.2 秒查資料庫，同 replace 的規則，design §135.4）
+    @State private var preview: (segments: Int, notes: Bool, isEmpty: Bool)?
 
     var body: some View {
         // 同其他彈窗的樣子（R106、design §80）
@@ -58,14 +60,12 @@ struct ReplaceSheet: View {
         }
         .sheetChrome(width: 480)
         .onAppear { find = initialFind }
-    }
-
-    /// 會改到的：逐字稿幾段、會議紀錄有沒有（已經載入的這場，不查資料庫）
-    private var preview: (segments: Int, notes: Bool, isEmpty: Bool)? {
-        guard !find.isEmpty, let detail = model.detail else { return nil }
-        let segments = detail.segments.count { $0.text.contains(find) }
-        let notes = detail.notes.map { $0.replacing(find, with: find + "\u{1}") != $0 } ?? false
-        return (segments, notes, segments == 0 && !notes)
+        .task(id: find) {
+            guard !find.isEmpty, let id = model.detail?.meeting.id else { preview = nil; return }
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled, let found = try? model.db.countOccurrences(id, find: find) else { return }
+            preview = (found.segmentsChanged, found.notesChanged, found.segmentsChanged == 0 && !found.notesChanged)
+        }
     }
 
     private func previewText(_ p: (segments: Int, notes: Bool, isEmpty: Bool)) -> String {
