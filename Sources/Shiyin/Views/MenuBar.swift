@@ -6,7 +6,7 @@ struct MenuBarLabel: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Image(systemName: model.menuBarSymbol)
+        label
             .onAppear {
                 // 選單列圖示一直存在，用它提供「重新打開主視窗」的方法
                 let open = openWindow
@@ -17,6 +17,21 @@ struct MenuBarLabel: View {
                     }
                 }
             }
+    }
+}
+
+extension MenuBarLabel {
+    /// 錄音中而且錄音島沒在顯示（關掉了、系統的動態島，R81.11）時，圖示旁邊加經過的時間：在別的 app 裡也看得到錄了多久
+    @ViewBuilder
+    private var label: some View {
+        if model.recorder.isRecording, !RecordingIsland.isEnabled {
+            HStack(spacing: 4) {
+                Image(systemName: model.menuBarSymbol)
+                Text(TimeFormat.string(Double(model.recorder.elapsedSeconds))).monospacedDigit()
+            }
+        } else {
+            Image(systemName: model.menuBarSymbol)
+        }
     }
 }
 
