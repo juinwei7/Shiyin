@@ -33,7 +33,7 @@ Shiyin.app（SwiftUI，單一程序，不依賴 Python、Homebrew、ffmpeg）
 | 資料庫 | GRDB 7，沿用 v2 的 schema 並遷移 | 加上 FTS5 trigram 做中文全文搜尋 |
 | 匯出 PDF、docx | 先產生 HTML，再用 WKWebView 轉 PDF；docx 用 `NSAttributedString`（officeOpenXML） | 都是系統內建 |
 | 封包 | 資料夾加 `manifest.json`，用 `/usr/bin/ditto` 壓成 zip，副檔名 `.shiyin` | 系統內建工具 |
-| 簽章 | 固定的自簽憑證（`scripts/make-signing-cert.sh` 只要建一次） | 沒有開發者帳號；用固定身分簽章，更新後 TCC 權限才會保留（R10.7） |
+| 簽章 | Apple 的 Developer ID（Team `YBKD3L94QR`）＋公證，6.0.0 起（§112）；5.9.0 以前是固定的自簽憑證 | 第一次打開不被 Gatekeeper 擋；designated requirement 看 Team ID，換憑證後 TCC 權限照樣保留（R10.7） |
 | 更新（R10.6） | 自己做的更新器：JSON＋SHA-256＋簽章檢查（D10，§12） | 更新檔放在 GitHub Releases（R13.2） |
 
 不採用的方案寫在 §14 決策紀錄。
@@ -346,30 +346,26 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 
 ## 12. 發布（R10）
 
-> R140 起改用 Developer ID 簽章、公證（§112，D227）。下面是自簽的做法，Developer ID 版發布後改寫。
+> 6.0.0（2026-12-12）起正式版用 Developer ID 簽章、公證，細節在 §112（R140，D227）。下面的自簽憑證是 5.9.0 以前正式版的簽法，現在給自己建置、沒有開發者帳號的人用。
 
-- `scripts/make-signing-cert.sh`：建立一張自簽的程式簽章憑證「Shiyin Self-Signed」，只要做一次。放在獨立的鑰匙圈 `~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`（密碼在同一個資料夾），有效到 2036-10-12。codesign 只肯用受信任的憑證，本機要用的話加 `--trust`（要輸入登入密碼）；沒有信任時 `build-app.sh` 用 ad-hoc。用這張憑證簽章時 designated requirement 是 `identifier "com.weiwei.shiyin" and certificate leaf = H"75f7e2a8…"`，固定不變，TCC 權限在更新後才會保留（R10.7）。
+- 自簽憑證（`scripts/make-signing-cert.sh`，只要做一次）：建立「Shiyin Self-Signed」，放在獨立的鑰匙圈 `~/Library/Application Support/ShiyinSigning/shiyin-signing.keychain-db`（密碼在同一個資料夾），有效到 2036-10-12。codesign 只肯用受信任的憑證，本機要用的話加 `--trust`（要輸入登入密碼）；沒有信任時 `build-app.sh` 用 ad-hoc。designated requirement 是 `identifier "com.weiwei.shiyin" and certificate leaf = H"75f7e2a8…"`，同一張憑證簽的版本更新後 TCC 權限才會保留（R10.7）。
   - 使用者的 Mac 不信任這張憑證：Gatekeeper 照樣擋（第一次要按「強制打開」），但簽章檢查（`codesign --verify`、app 內更新的 `SecStaticCodeCheckValidity`）不看信任，會通過。
-  - 從 ad-hoc 換成這張憑證（2026-10-19 起 CI 用它簽）：ad-hoc 版的 designated requirement 只看 identifier，所以舊版可以用 app 內更新升到憑證版；升級之後就鎖定這張憑證，之後每一版都要用它簽，ad-hoc 或別的憑證簽的會被擋下。
-  - 憑證到期：已經裝好的 app 照常打開、權限不受影響（使用者的 Mac 本來就不信任它），但到期後不能再用它簽新版，換新憑證會被舊版的 app 內更新擋下。到期前（2034 年左右）先出一版過渡版本，designated requirement 寫成 `identifier "com.weiwei.shiyin" and (certificate leaf = H"舊" or certificate leaf = H"新")`，大部分人升級後再改用新憑證。
+  - 自簽的 5.5.3～5.9.0 也接受 Developer ID 簽的新版（過渡版，§112.3），能在 app 內更新到 6.0.0；更舊的會說「新版的簽章不符」，要到官網下載一次。
 - `scripts/make-dmg.sh`：用 hdiutil 建立 DMG，裡面有 Shiyin.app、Applications 資料夾的捷徑、`安裝說明.pdf` 和 `Install Guide.pdf`（3.1 起，§16.7）。
-- 安裝說明的內容：
-  - 拖進「應用程式」
-  - 第一次打開時被擋的話，先按「完成」（預設的藍色按鈕是「丟到垃圾桶」），再到「系統設定 → 隱私權與安全性」的「安全性」按「強制打開」（macOS 26 的字；macOS 15 之後已經不能按右鍵開啟）
-  - 進階做法：`xattr -dr com.apple.quarantine /Applications/Shiyin.app`
+- 安裝說明的內容：拖進「應用程式」；第一次打開時 macOS 問要不要打開，按「打開」。自簽版的寫法（先按「完成」、再到「系統設定 → 隱私權與安全性」按「強制打開」，進階做法 `xattr -dr com.apple.quarantine`）留在同一份 HTML，`make-dmg.sh` 依 `SHIYIN_DEVELOPER_ID` 挑（§112.6）。
 - 更新（R10.6，D10）：
   - 更新資訊是一個 JSON 檔（`shiyin-update.json`）：`{"version": "3.0.1", "url": "Shiyin-3.0.1.dmg", "sha256": "…", "notes": "…"}`，`url` 可以是相對於這個 JSON 的路徑。`make-dmg.sh` 會跟 DMG 一起產生，發布時兩個檔案放在同一個位置。更新網址是 GitHub 的 `…/releases/latest/download/shiyin-update.json` 時，`url` 寫這一版 tag 底下的完整網址 `…/releases/download/v<版本>/Shiyin-<版本>.dmg`（D253）；其他網址（測試用的 localhost）照舊寫檔名
   - 更新網址：建置時用環境變數 `SHIYIN_UPDATE_URL` 寫進 Info.plist 的 `ShiyinUpdateURL`；設定 →「進階」可以改。只接受 https（`localhost`、`127.0.0.1` 例外，給測試用）
   - 檢查：有設定網址時，啟動 30 秒後檢查一次，之後每 24 小時一次；設定裡和「拾音」選單的「檢查更新…」可以手動檢查。版本號依數字逐段比較
   - 有新版時跳出對話框（版本、更新內容），使用者按「下載並更新」才開始。更新內容只列前幾項（`ReleaseNotes.brief`，4.1 起）：tag 的說明是「中文一段、空一行、英文一段」，取介面語言那一段（英文找「Shiyin」開頭的段，中文找「拾音」開頭的）裡「- 」開頭的條目，最多 4 項，其餘寫「……還有 N 項，完整說明在官網。」；沒有條目的說明就列標題以外的行。Windows 同一套（標準答案 `util/release-notes.json`）
-  - 安裝流程：錄音中或有工作在跑時拒絕 → 下載 DMG 到 `tmp/` → 驗證 SHA-256 → `hdiutil attach` 唯讀掛載 → 把 Shiyin.app 複製出來 → 卸載 → 用 Security framework 檢查新 app 的簽章有效，而且符合目前這個 app 的 designated requirement（自簽憑證時等於鎖定同一張憑證）→ 寫一個固定內容的小腳本，用參數傳入 PID 和路徑：等 app 結束後把舊 app 改名備份、放進新 app、成功就刪掉備份、失敗就還原，最後重新開啟 → app 結束
+  - 安裝流程：錄音中或有工作在跑時拒絕 → 下載 DMG 到 `tmp/` → 驗證 SHA-256 → `hdiutil attach` 唯讀掛載 → 把 Shiyin.app 複製出來 → 卸載 → 用 Security framework 檢查新 app 的簽章有效，而且符合目前這個 app 的 designated requirement（Developer ID 版是同一個 Team ID；自簽版鎖定同一張憑證，5.5.3 起也接受 Developer ID，§112.3）→ 寫一個固定內容的小腳本，用參數傳入 PID 和路徑：等 app 結束後把舊 app 改名備份、放進新 app、成功就刪掉備份、失敗就還原，最後重新開啟 → app 結束
   - app 所在的資料夾不能寫入時（一般使用者帳號裝在 /Applications），改成打開下載好的 DMG，請使用者手動拖進去
   - 下載的進度（4.7.1，R10.6）：用自己的 URLSession 加 `URLSessionDownloadDelegate`（同 ModelStore）拿已下載、總共幾個位元組，存在 `Updater.progress`；百分比變了、或離上次更新超過 1 秒才更新（避免整個視窗一直重排）。主視窗下方（短暫提示的同一個位置，在它上面）一條常駐的提示「正在下載 4.7.1　45%（13 / 30 MB）・下載好會自動重新開啟」加進度條，下載完換成「正在準備安裝…」；設定「進階」的更新那一行同樣的字加進度條。不知道總共多大時只寫已下載幾 MB、進度條不定。下載中結束拾音（`applicationShouldTerminate`）先問「更新還在下載，要結束拾音嗎？」（結束的話下載中斷，之後再按一次就好）；更新器自己在下載完、替換前結束 app 時狀態是「準備安裝」，不會問。開始安裝時（主視窗的詢問或設定頁的「下載並更新到」）把主視窗的詢問收起來（`prompt = nil`：開著的 alert 會擋住結束，下載中就問不了要不要結束），已經在下載、準備安裝時再按不會重下載一次。
   - 從網路下載的檔案不會被加上 quarantine（app 沒有開 `LSFileQuarantineEnabled`），所以替換後打開不會再被 Gatekeeper 擋
 - CI 打包（GitHub Actions，`.github/workflows/release.yml`）：
   - 推 `v*` 的 tag：在 `macos-26`（Apple Silicon、Xcode 26）上跑 `make-dmg.sh`，產出 DMG 和 `shiyin-update.json`，建立 GitHub Release 並上傳；tag 跟 `Info.plist` 的版本號不一致時直接失敗。tag 的說明文字當成更新內容
   - 手動執行（workflow_dispatch）：只建置，DMG 放在 Actions 的 artifact
-  - 簽章：repo secrets 有 `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` 時，`scripts/ci/import-signing-cert.sh` 把憑證放成 `build-app.sh` 認得的位置（`~/Library/Application Support/ShiyinSigning`），並用 sudo 設成系統信任（runner 的 sudo 不用密碼），簽出來跟作者電腦上的一致；沒有就用 ad-hoc。codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 `--keychain` 也一樣），`build-app.sh` 簽章期間暫時把這個鑰匙圈加進清單，簽完或失敗都還原。secrets 的值網頁和 API 都讀不出來，只有推 tag 和手動執行會用到（不接受 PR 觸發），私鑰只在 runner 上，不會進 artifact 和快取。憑證用 `scripts/export-signing-cert.sh --to-github <repo>` 從作者的電腦匯出
+  - 簽章：repo 變數 `SHIYIN_DEVELOPER_ID` 是 `1`（6.0.0 起）時用 Developer ID 簽，app 和 DMG 都送公證、釘上（§112.1、§112.2）。沒設時用自簽憑證：repo secrets 有 `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` 時，`scripts/ci/import-signing-cert.sh` 把憑證放成 `build-app.sh` 認得的位置（`~/Library/Application Support/ShiyinSigning`），並用 sudo 設成系統信任（runner 的 sudo 不用密碼），簽出來跟作者電腦上的一致；沒有就用 ad-hoc。codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 `--keychain` 也一樣），`build-app.sh` 簽章期間暫時把這個鑰匙圈加進清單，簽完或失敗都還原。secrets 的值網頁和 API 都讀不出來，只有推 tag 和手動執行會用到（不接受 PR 觸發），私鑰只在 runner 上，不會進 artifact 和快取。憑證用 `scripts/export-signing-cert.sh --to-github <repo>` 從作者的電腦匯出
   - 更新網址從 repo 變數 `SHIYIN_UPDATE_URL` 帶入；有設定 `SHIYIN_RELEASES_REPO`（加上 `SHIYIN_RELEASES_TOKEN`）時，也發布到另一個公開的 repo（程式碼維持私人時用）
 - 全域快捷鍵（R11.3）：用 Carbon 的 `RegisterEventHotKey` 以獨佔模式（`kEventHotKeyExclusive`）註冊 ⌃⌥⌘R（不需要輔助使用權限）。不加獨佔的話，Carbon 允許不同的 app 註冊同一組按鍵，偵測不到衝突，按下時跟 ⌘R 一樣：沒在錄就開始，在錄就停止。設定 →「錄音與轉錄」可以關掉；註冊失敗（例如被別的 app 佔用）時在設定裡顯示原因
 
@@ -4192,7 +4188,7 @@ Windows 的做法在 design-windows §11.69。§21.8、§107 照舊，只改輸�
 - 現在 `Updater.checkSignature` 要求新版符合目前 app 的 designated requirement（自簽憑證的 leaf hash，§12），Developer ID 簽的新版會被擋。
 - 過渡版（照舊用自簽憑證簽）：符合目前的 designated requirement，或符合寫死的 Developer ID 條件，都算通過。條件抄真的 Developer ID 版 `codesign -d -r-` 印出來的那條（`identifier "com.weiwei.shiyin" and anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] and certificate leaf[field.1.2.840.113635.100.6.1.13] and certificate leaf[subject.OU] = YBKD3L94QR`，2026-12-01 用真的憑證簽出來對過），用 `SecRequirementCreateWithString` 建（`Updater.developerIDRequirement`）。兩個都不符合時，錯誤訊息說的是跟目前的簽章比的結果。
 - Developer ID 版之後：自己的 designated requirement 就是上面那條，照舊檢查「符合目前的」，不用再寫死。§12 說的「憑證到期前先出過渡版」不再需要（換憑證 Team ID 不變）。
-- 時程：過渡版跟下一次發布一起出；匿名統計（usage_daily 的版本）大部分人升上去後（約兩週）再發 Developer ID 版。沒升到過渡版的人按「下載並更新」會看到「新版的簽章不符」（舊版的字，改不了），所以 Developer ID 版的發布說明第一條寫「從某某版以前更新請到官網下載一次」。
+- 時程：過渡版跟下一次發布一起出；匿名統計（usage_daily 的版本）大部分人升上去後（約兩週）再發 Developer ID 版。沒升到過渡版的人按「下載並更新」會看到「新版的簽章不符」（舊版的字，改不了），所以 Developer ID 版的發布說明第一條寫「從某某版以前更新請到官網下載一次」。6.0.0（2026-12-12）是第一個 Developer ID 版，當時最近幾天打開過拾音的 Mac 有 81～84% 在 5.5.3 以上（剩下的大多天天在用卻一直跳過更新）。
 - 驗證（2026-12-01 做過）：DEBUG 版複製一份、用自簽憑證簽（designated requirement 跟正式版一樣是那張憑證的 leaf hash），`make-update-fixtures.sh` 做 Developer ID 簽的假新版（`devid.json`）。`shiyinctl checksignature <app> <輸出> [Team ID]`：Developer ID 簽的通過；同一份但 Team ID 換成別的、ad-hoc 簽的（identifier 一樣或不同）被擋；自簽的照舊通過。`checkupdate`／`installupdate`：裝好、重新打開，替換後的 app 是 Developer ID 簽的新版。
 - **更新的測試不能碰到正式資料**：替換完是 `/usr/bin/open` 重新打開的，不帶環境變數，測試裝好的那一份會用預設的資料夾（正式的資料，而且新的 migration 會跑下去）。DEBUG 版多看 Info.plist 的 `ShiyinDebugHome`、`ShiyinDebugChannel`（沒有環境變數時才用）；測試的複本和假新版都要寫進去（`make-update-fixtures.sh` 的 `SHIYIN_FIXTURE_HOME`、`SHIYIN_FIXTURE_CHANNEL`）。先用 `<複本>/Contents/MacOS/Shiyin --mcp`（只讀）不帶環境變數問 `list_meetings`，回「沒有會議」才開始測；更新檢查會寫共用設定的 `updateLastChecked`，測完還原。
 
