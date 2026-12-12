@@ -555,3 +555,46 @@ footer a:hover { color: var(--text); text-decoration: none; }
 /* cookie 的名稱這種很長、沒有空白的字，手機上要能斷行，不然整頁可以左右捲 */
 .legal code { overflow-wrap: anywhere; }
 
+
+/* 企業版頁：個人版和企業版的對照、部署與授權（website.md §18） */
+.ent-wide { max-width: 1000px; margin: 0 auto; padding-left: 20px; padding-right: 20px; }
+.ent-compare h2 { text-align: center; }
+.ent-compare .lead { max-width: 40em; margin: 12px auto 0; color: var(--muted); font-size: 17px; text-align: center; text-wrap: balance; }
+.ent-cards { display: grid; gap: 16px; margin-top: 32px; }
+.ent-card { padding: 24px 24px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
+.ent-card-company { background: var(--soft); }
+.ent-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.ent-card h3 { font-size: 21px; font-weight: 700; }
+.ent-price { color: var(--muted); font-size: 15px; font-weight: 600; white-space: nowrap; }
+.ent-who { margin-top: 4px; color: var(--muted); font-size: 15px; }
+.ent-card dl { margin: 16px 0 0; }
+.ent-card dl div { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.ent-card dt { color: var(--muted); }
+.ent-card dd { margin: 0; }
+.ent-table { position: relative; margin-top: 32px; overflow-x: auto; }
+.ent-table table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 15px; }
+.ent-table th, .ent-table td { padding: 12px 10px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.ent-table thead th { color: var(--muted); font-size: 14px; font-weight: 600; }
+.ent-table th[scope="row"], .ent-table thead th:first-child { padding-left: 0; text-align: left; font-weight: 400; }
+.ent-table td { width: 24%; color: var(--muted); font-size: 14px; }
+.ent-table td.yes svg { color: var(--accent); vertical-align: middle; }
+.ent-table .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ent-deploy-grid { display: grid; gap: 22px; margin-top: 24px; }
+.ent-deploy-grid h3 { font-size: 17px; font-weight: 600; }
+.ent-deploy-grid p { margin-top: 6px; color: var(--muted); font-size: 16px; }
+@media (min-width: 760px) {
+  .ent-cards { grid-template-columns: 1fr 1fr; }
+  .ent-deploy-grid { grid-template-columns: 1fr 1fr; gap: 30px 44px; }
+}
+:lang(en) .ent-card dl div { grid-template-columns: 9em minmax(0, 1fr); }
+/* 手機上三欄直接放得下，不用左右滑才看到企業版那一欄 */
+@media (max-width: 560px) {
+  .ent-table table { min-width: 0; font-size: 14px; }
+  .ent-table th, .ent-table td { padding: 11px 6px; }
+  .ent-table td { width: 27%; font-size: 13px; }
+}
+/* 桌機：部署與授權跟「怎麼導入」同寬，四格一列 */
+@media (min-width: 960px) {
+  .ent-deploy { max-width: 1280px; }
+  .ent-deploy-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+}

@@ -1,9 +1,10 @@
 // 企業版的分頁（website.md §18）：公司自己架的拾音伺服器。只寫私人伺服器專案已經做好的功能（公司版的 SR*），
-// 不寫拾音雲端、價格、方案；還沒做的（密碼連結、只能看、Microsoft 365 登入）不寫。
+// 不寫拾音雲端、價格、方案；還沒做的（公司聲紋庫、公告、兩步驟驗證、AD／LDAP、SAML、部門…）和還沒在真的環境測過的（Microsoft 365 登入、內建整理模型）不寫。
+// compare（個人版和企業版的對照）方案頁也用同一份（pricing.mjs）。
 // 這裡的 HTML 是自己寫的，會原樣輸出（同 content.mjs）；信箱、圖裡的字經過 escape。
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const enterpriseUpdated = '2026-12-01';
+export const enterpriseUpdated = '2026-12-12';
 
 // 雲端紀錄（R144）要伺服器開放才看得到：SHIYIN_CLOUD_RECORDS=1 才把那一段、那一題放進頁面（docs/website.md §21）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
@@ -20,6 +21,46 @@ export const enterprise = {
       // 首屏的一兩句（docs/website.md §4.10），細節在指南的 account 那一頁
       lead: '在公司的主機架一台拾音伺服器：轉錄、整理都在公司裡做，同事之間還能分享會議。',
       mail: (a) => `或直接寫信到 ${a}`,
+    },
+    // 個人版和企業版差在哪（首屏下面；方案頁的功能對照表也用 rows）
+    compare: {
+      h2: '個人版和企業版差在哪',
+      lead: '拾音本身免費、開源，一個人就能用全部的功能；企業版是在公司的主機多架一台拾音伺服器，讓整間公司一起用。',
+      cards: [
+        { name: '個人版', price: '免費', who: '一個人在自己的電腦上用', rows: [
+          ['資料放哪', '全部在自己的電腦'],
+          ['轉錄', '在自己的電腦上做'],
+          ['整理', '自己的 Claude、ChatGPT、Gemini 訂閱或 API'],
+          ['分享', '匯出檔案，或用 email 寄出'],
+          ['管理', '不用帳號，自己管'],
+        ] },
+        { name: '企業版', price: '寫信洽詢', who: '整間公司一起用，資料不出公司', rows: [
+          ['資料放哪', '員工的電腦，加上公司自己的伺服器'],
+          ['轉錄', '公司的 NVIDIA 顯示卡，或公司指定的服務'],
+          ['整理', '公司選的模型，員工不用自己的 API key'],
+          ['分享', '透過公司的伺服器分享給同事，有期限和存取紀錄'],
+          ['管理', '管理後台、用量報表、稽核紀錄、公司規定'],
+        ] },
+      ],
+      head: '功能',
+      plans: ['個人版', '企業版'],
+      rows: [
+        ['錄音、即時逐字稿、我的筆記', true, true],
+        ['在電腦上轉錄、分出說話者', true, true],
+        ['待確認、問會議、心智圖', true, true],
+        ['資料夾、人物、搜尋、匯出', true, true],
+        ['轉錄交給公司的伺服器（顯示卡）', false, true],
+        ['整理工具', '自己的訂閱或 API', '公司選的模型，或自己的'],
+        ['透過公司的伺服器分享給同事', false, true],
+        ['公司詞彙表', false, true],
+        ['公司帳號登入（Google Workspace、帳號密碼）', false, true],
+        ['管理後台、用量報表、稽核紀錄', false, true],
+        ['公司規定：資料保留、匯出浮水印、公司標誌', false, true],
+        ['敏感資訊遮蔽、伺服器資料庫加密', false, true],
+        ['Mac、Windows', true, true],
+        ['iPhone', '用拾音雲端', '登入公司的伺服器'],
+        ['費用', '免費', '寫信洽詢'],
+      ],
     },
     features: [
       {
@@ -55,6 +96,14 @@ export const enterprise = {
         more: '了解企業伺服器的細節',
       },
       {
+        id: 'security',
+        h2: '敏感資料多一層保護',
+        short: '整理前先把個資換成代號，伺服器的資料庫也能整個加密。',
+        points: ['身分證、信用卡、電話、Email 換成代號才送去整理，回來再換回原文', '公司自訂的客戶名、專案代號也能遮', '資料庫和備份用 AES-256 加密，金鑰另外保存'],
+        docs: 'account',
+        more: '了解企業伺服器的細節',
+      },
+      {
         id: 'admin',
         h2: '一個後台管好全部',
         short: '帳號、用量、設定、稽核紀錄，都在一個網頁後台。',
@@ -75,19 +124,29 @@ export const enterprise = {
         unreleased: true,
         h2: '換一台電腦，會議都還在',
         short: '員工的會議加密存在公司的伺服器，其他電腦登入就同步，手機用瀏覽器看。',
-        points: ['每台電腦都能改，幾分鐘內同步', '手機、平板用網頁版看紀錄、聽錄音', '管理者只看得到幾場、多大，看不到內容'],
+        points: ['每台電腦都能改，幾分鐘內同步', '手機、平板用網頁版看紀錄、聽錄音', '共用資料夾：放進去的會議，資料夾的成員都看得到', '管理者只看得到幾場、多大，看不到內容'],
         docs: 'account',
         more: '了解企業伺服器的細節',
       },
       {
         id: 'apps',
         h2: '員工照常用拾音',
-        short: 'Mac、Windows 的拾音登入就能用，操作跟平常一樣。',
+        short: 'Mac、Windows、iPhone 的拾音登入就能用，操作跟平常一樣。',
         points: ['員工不用自己的 API key', '點邀請連結就能登入', '沒登入時照舊在本機做完'],
         docs: 'account',
         more: '了解企業伺服器的細節',
       },
     ],
+    // 部署與授權（怎麼導入的前面）
+    deploy: {
+      h2: '部署與授權',
+      items: [
+        ['裝在公司自己的主機', 'Linux 主機加 NVIDIA 顯示卡，Docker Compose 一個指令裝好、附安裝說明。機房不能連外網也能裝，模型事先放進去就好。'],
+        ['授權碼', '寫公司名稱、人數和到期日，伺服器自己驗證，不用連到外面。人數算啟用中的員工帳號，停用的不算。'],
+        ['需要的功能再打開', '分享會議、敏感資訊遮蔽、資料庫加密、匯出浮水印這些功能，授權有包含的由管理者在後台開關；關掉不會刪資料。'],
+        ['到期也不鎖資料', '到期後還有 14 天寬限。之後不能送新的轉錄、整理，但已經轉好的會議、分享出去的都還看得到，資料不刪。'],
+      ],
+    },
     steps: {
       h2: '怎麼導入',
       items: [
@@ -107,7 +166,13 @@ export const enterprise = {
         ['員工電腦上的會議會留多久？', '由公司決定。管理者可以規定錄音留幾天、會議留幾天：到期時員工的拾音自己刪掉錄音檔（逐字稿和會議紀錄留著），會議超過期限就移到垃圾桶；錄音快到期的會議會先提示，可以先匯出。沒設定就一直留著。'],
         ['雲端紀錄存了什麼？管理者看得到嗎？', '員工自己打開才會存：逐字稿、會議紀錄、筆記、參考文件和壓縮過的錄音，加密存在公司的伺服器。管理者在後台只看得到每個人存了幾場、佔多少空間、最後同步的時間，看不到標題和內容；可以設每人的空間上限，也可以刪掉某個人的雲端紀錄（例如離職時）。', 'records'],
         ['整理用哪個模型？', '管理者在後台選一個，全公司共用：機房自架的 OpenAI 相容伺服器（例如 vLLM、Ollama、LM Studio），或 OpenAI、Anthropic（Claude）、Gemini 的 API。員工在拾音的整理工具選「公司」就好。'],
-        ['跟免費下載的拾音有什麼不同？', '拾音本身免費、開源，一個人在自己的電腦上就能錄音、轉錄、整理。企業版多了一台全公司共用的伺服器：用公司的顯示卡轉錄、公司統一的整理模型、公司詞彙表、同事之間分享會議、管理後台和稽核紀錄。員工沒登入時，拾音跟平常一樣。'],
+        ['授權怎麼算？', '照人數和期間：授權寫公司名稱、人數上限和到期日。人數算啟用中的員工帳號，停用的不算；滿了就不能新增或邀請，已經有帳號的人照常用。到期後寬限 14 天，續約時貼上新的授權碼馬上生效，不用重新安裝。'],
+        ['可以只用部分功能嗎？', '可以。分享會議、敏感資訊遮蔽、資料庫加密、匯出浮水印、員工端的資料保留、自訂品牌都能個別打開，依授權包含的項目，由管理者在後台開關。'],
+        ['整理時，身分證字號、電話會送到模型嗎？', '打開敏感資訊遮蔽就不會：伺服器先把身分證字號、信用卡號、銀行帳號、電話、Email 和公司自訂的詞換成代號再送去整理，模型的回覆回來後再換回原文。中文唸出來的數字（例如「零九一二…」）抓不到，人名要加進自訂的詞。'],
+        ['伺服器上的資料有加密嗎？', '分享的會議一律加密存放。打開資料庫加密後，整個資料庫和自動備份都用 AES-256 加密，金鑰另外保存，備份檔外流也解不開。'],
+        ['iPhone 可以用嗎？', '可以。iPhone 版的拾音登入公司的伺服器，錄音交給公司的伺服器轉錄、整理，會議紀錄存在 iPhone。'],
+        ['可以用 Microsoft 365、AD 登入嗎？', '目前支援 Google Workspace 和帳號密碼。需要其他登入方式，寫信告訴我們你們用什麼。'],
+        ['跟免費下載的拾音有什麼不同？', '拾音本身免費、開源，一個人在自己的電腦上就能錄音、轉錄、整理。企業版多了一台全公司共用的伺服器：用公司的顯示卡轉錄、公司統一的整理模型、公司詞彙表、同事之間分享會議、管理後台和稽核紀錄。員工沒登入時，拾音跟平常一樣。逐項的差別見上面的「<a href="#compare">個人版和企業版差在哪</a>」。'],
         ['可以先試用嗎？', '寫信告訴我們大概多少人用、有沒有 NVIDIA 顯示卡的主機，我們會回覆怎麼在你們的主機上先裝起來試。'],
       ],
     },
@@ -139,6 +204,11 @@ export const enterprise = {
       watermark: '公司內部文件',
       encrypted: '加密存放',
       web: '網頁版',
+      secOriginal: '原文',
+      secSent: '送去整理的',
+      secRows: ['A 公司的報價', '0912-345-678', 'A123456789'],
+      secTokens: ['[TERM-1] 的報價', '[PHONE-1]', '[ID-1]'],
+      dbEncrypted: '資料庫用 AES-256 加密',
     },
     alt: {
       hero: '示意圖：公司裡的 Mac、Windows 電腦連到公司自己的拾音伺服器',
@@ -147,9 +217,10 @@ export const enterprise = {
       glossary: '示意圖：公司詞彙表自動帶到每個人的拾音',
       signin: '示意圖：用 Google Workspace 或帳號密碼登入',
       admin: '示意圖：管理後台的用量頁',
-      apps: '示意圖：Mac 和 Windows 的拾音都登入了公司的伺服器',
+      apps: '示意圖：Mac、Windows 和 iPhone 的拾音都登入了公司的伺服器',
       policy: '示意圖：後台設定的公司規定（錄音、會議保留多久、匯出加浮水印）套用到員工匯出的文件',
       records: '示意圖：會議加密存在公司的伺服器，Mac、Windows 和手機的網頁版都看得到',
+      security: '示意圖：整理前把客戶名、電話、身分證字號換成代號再送去整理，伺服器的資料庫用 AES-256 加密',
     },
   },
 
@@ -164,6 +235,45 @@ export const enterprise = {
       // 首屏的一兩句（docs/website.md §4.10），細節在指南的 account 那一頁
       lead: 'Run a Shiyin server on your company’s own machine: transcription and notes stay in-house, and colleagues can share meetings.',
       mail: (a) => `Or write to ${a}`,
+    },
+    compare: {
+      h2: 'Personal vs. Enterprise',
+      lead: 'Shiyin itself is free and open source, and one person can use every feature. Enterprise adds a Shiyin server on your company’s own machine so the whole company can use it together.',
+      cards: [
+        { name: 'Personal', price: 'Free', who: 'For one person on their own computer', rows: [
+          ['Where data lives', 'All on your own computer'],
+          ['Transcription', 'On your own computer'],
+          ['Summarizer', 'Your own Claude, ChatGPT or Gemini subscription, or an API key'],
+          ['Sharing', 'Export files or send them by email'],
+          ['Management', 'No account; you manage it yourself'],
+        ] },
+        { name: 'Enterprise', price: 'Get in touch', who: 'For the whole company, with data staying inside', rows: [
+          ['Where data lives', 'Employees’ computers plus your company’s own server'],
+          ['Transcription', 'Your company’s NVIDIA GPUs, or a service your company chooses'],
+          ['Summarizer', 'A model your company chooses; employees don’t need their own API keys'],
+          ['Sharing', 'Share with coworkers through the company server, with expiry and access logs'],
+          ['Management', 'Admin console, usage reports, audit log and company policies'],
+        ] },
+      ],
+      head: 'Feature',
+      plans: ['Personal', 'Enterprise'],
+      rows: [
+        ['Recording, live transcript, my notes', true, true],
+        ['Transcription and speakers on your computer', true, true],
+        ['Questions to confirm, Ask, mind map', true, true],
+        ['Folders, People, search, export', true, true],
+        ['Transcription on the company server (GPU)', false, true],
+        ['Summarizer', 'Your own subscription or API key', 'The company’s model, or your own'],
+        ['Share with coworkers through the company server', false, true],
+        ['Company glossary', false, true],
+        ['Company sign-in (Google Workspace, username and password)', false, true],
+        ['Admin console, usage reports, audit log', false, true],
+        ['Company policies: data retention, export watermarks, company logo', false, true],
+        ['Sensitive data redaction, server database encryption', false, true],
+        ['Mac and Windows', true, true],
+        ['iPhone', 'With Shiyin Cloud', 'Signs in to the company server'],
+        ['Price', 'Free', 'Get in touch'],
+      ],
     },
     features: [
       {
@@ -199,6 +309,14 @@ export const enterprise = {
         more: 'More about the enterprise server',
       },
       {
+        id: 'security',
+        h2: 'Extra protection for sensitive data',
+        short: 'Personal data is swapped for placeholders before summarizing, and the server database can be fully encrypted.',
+        points: ['ID numbers, card numbers, phone numbers and email addresses become placeholders before summarizing, then are put back', 'Your own words too, like client names and project code names', 'The database and backups are encrypted with AES-256, with the key kept separately'],
+        docs: 'account',
+        more: 'More about the enterprise server',
+      },
+      {
         id: 'admin',
         h2: 'One console for everything',
         short: 'People, usage, settings and the audit log in one web console.',
@@ -219,19 +337,28 @@ export const enterprise = {
         unreleased: true,
         h2: 'Switch computers and your meetings are still there',
         short: 'Meetings are stored encrypted on the company server, sync to every computer you sign in on, and open in a browser on your phone.',
-        points: ['Edit on any computer; changes sync within minutes', 'Read notes and play recordings on a phone or tablet in the web version', 'Admins see only how many meetings and how much space, never the content'],
+        points: ['Edit on any computer; changes sync within minutes', 'Read notes and play recordings on a phone or tablet in the web version', 'Shared folders: everyone in the folder sees the meetings put in it', 'Admins see only how many meetings and how much space, never the content'],
         docs: 'account',
         more: 'More about the enterprise server',
       },
       {
         id: 'apps',
         h2: 'Employees keep using Shiyin',
-        short: 'Shiyin on Mac and Windows just signs in and works the same as always.',
+        short: 'Shiyin on Mac, Windows and iPhone just signs in and works the same as always.',
         points: ['No personal API keys needed', 'Sign in from an invite link', 'Works locally as before when signed out'],
         docs: 'account',
         more: 'More about the enterprise server',
       },
     ],
+    deploy: {
+      h2: 'Deployment and licensing',
+      items: [
+        ['On your company’s own machine', 'A Linux machine with an NVIDIA GPU, set up with one Docker Compose command and an installation guide. It works in data centers without internet access too; just put the models in place beforehand.'],
+        ['License key', 'It lists your company name, number of users and expiry date, and the server verifies it on its own without connecting anywhere. Only active employee accounts count; deactivated ones don’t.'],
+        ['Turn on what you need', 'Sharing, sensitive data redaction, database encryption, export watermarks and more: if your license includes them, admins switch them on in the console. Turning one off doesn’t delete any data.'],
+        ['Expiry never locks your data', 'There’s a 14-day grace period after expiry. After that, new transcription and summaries stop, but meetings already transcribed and anything shared stay available, and nothing is deleted.'],
+      ],
+    },
     steps: {
       h2: 'How to get started',
       items: [
@@ -251,7 +378,13 @@ export const enterprise = {
         ['How long do meetings stay on employees’ computers?', 'That’s up to the company. An admin can set how many days recordings and meetings are kept: when the time is up, each employee’s Shiyin deletes the audio file (the transcript and notes stay) and moves meetings past their limit to the trash. Meetings whose recording is about to be deleted show a notice first, so it can be exported. With nothing set, everything is kept.'],
         ['What do cloud records store, and can admins see them?', 'Nothing is stored until an employee turns it on. Then transcripts, notes, reference documents and compressed recordings are stored encrypted on the company server. In the console admins see only how many meetings each person has stored, how much space they use and when they last synced, never titles or content. Admins can set a space limit per person and delete one person’s cloud records, for example when they leave.', 'records'],
         ['Which model writes the meeting notes?', 'An admin picks one for the whole company in the console: a self-hosted OpenAI-compatible server (such as vLLM, Ollama or LM Studio) or the OpenAI, Anthropic (Claude) or Gemini API. Employees just choose “Company” as their summarizer in Shiyin.'],
-        ['How is this different from the free Shiyin?', 'Shiyin itself is free and open source: one person can record, transcribe and summarize on their own computer. The enterprise edition adds a server shared by the whole company: transcription on your GPUs, one company summarizer, a company glossary, meeting sharing between colleagues, and an admin console with audit log. Employees who don’t sign in use Shiyin as usual.'],
+        ['How does licensing work?', 'By number of users and term: the license lists your company name, the maximum number of users and an expiry date. Only active employee accounts count, not deactivated ones; when it’s full you can’t add or invite more, while existing accounts keep working. There’s a 14-day grace period after expiry, and a renewed license key takes effect as soon as you paste it, with no reinstall.'],
+        ['Can we use only some features?', 'Yes. Sharing, sensitive data redaction, database encryption, export watermarks, retention on employees’ computers and custom branding can each be turned on separately; admins switch on whatever your license includes.'],
+        ['Are ID numbers or phone numbers sent to the model when summarizing?', 'Not with sensitive data redaction on: the server replaces ID numbers, card numbers, bank account numbers, phone numbers, email addresses and your own listed words with placeholders before summarizing, then puts the originals back in the model’s reply. Numbers spoken as words in the transcript can’t be detected, and names need to be added to your own word list.'],
+        ['Is data on the server encrypted?', 'Shared meetings are always stored encrypted. With database encryption on, the whole database and its automatic backups are encrypted with AES-256 and the key is kept separately, so a leaked backup can’t be opened.'],
+        ['Does it work on iPhone?', 'Yes. Shiyin for iPhone signs in to the company server, the company server transcribes and summarizes the recordings, and meeting notes stay on the iPhone.'],
+        ['Can employees sign in with Microsoft 365 or AD?', 'Today it supports Google Workspace and username and password. If you need another sign-in method, email us what you use.'],
+        ['How is this different from the free Shiyin?', 'Shiyin itself is free and open source: one person can record, transcribe and summarize on their own computer. The enterprise edition adds a server shared by the whole company: transcription on your GPUs, one company summarizer, a company glossary, meeting sharing between colleagues, and an admin console with audit log. Employees who don’t sign in use Shiyin as usual. See “<a href="#compare">Personal vs. Enterprise</a>” above for a side-by-side comparison.'],
         ['Can we try it first?', 'Email us roughly how many people would use it and whether you have a machine with an NVIDIA GPU, and we’ll reply with how to set up a trial on your own machine.'],
       ],
     },
@@ -282,6 +415,11 @@ export const enterprise = {
       watermark: 'Internal use only',
       encrypted: 'Stored encrypted',
       web: 'Web',
+      secOriginal: 'Original',
+      secSent: 'Sent to the model',
+      secRows: ['Quote for Acme Corp', '0912-345-678', 'A123456789'],
+      secTokens: ['Quote for [TERM-1]', '[PHONE-1]', '[ID-1]'],
+      dbEncrypted: 'Database encrypted with AES-256',
     },
     alt: {
       hero: 'Illustration: Macs and Windows PCs in a company connected to the company’s own Shiyin server',
@@ -290,9 +428,10 @@ export const enterprise = {
       glossary: 'Illustration: the company glossary reaching every employee’s Shiyin',
       signin: 'Illustration: signing in with Google Workspace or email and password',
       admin: 'Illustration: the usage page of the admin console',
-      apps: 'Illustration: Shiyin on a Mac and on a Windows PC, both signed in to the company server',
+      apps: 'Illustration: Shiyin on a Mac, a Windows PC and an iPhone, all signed in to the company server',
       policy: 'Illustration: company rules set in the console (how long recordings and meetings are kept, watermarked exports) applied to an exported document',
       records: 'Illustration: meetings stored encrypted on the company server and available on Mac, Windows and the web version on a phone',
+      security: 'Illustration: a client name, phone number and ID number become placeholders before summarizing, and the server database is encrypted with AES-256',
     },
   },
 
@@ -307,6 +446,45 @@ export const enterprise = {
       // 首屏的一兩句（docs/website.md §4.10），細節在指南的 account 那一頁
       lead: '自社のマシンに拾音サーバーを設置。文字起こしも議事録も社内で完結し、同僚同士で会議を共有できます。',
       mail: (a) => `または ${a} まで直接メールでどうぞ`,
+    },
+    compare: {
+      h2: '個人版と企業向けの違い',
+      lead: '拾音は無料のオープンソースで、ひとりですべての機能を使えます。企業向けは、自社のマシンに拾音サーバーを 1 台置いて、会社全体で使えるようにするものです。',
+      cards: [
+        { name: '個人版', price: '無料', who: '自分のパソコンでひとりで使う', rows: [
+          ['データの保存先', 'すべて自分のパソコン'],
+          ['文字起こし', '自分のパソコンで'],
+          ['まとめ', '自分の Claude、ChatGPT、Gemini のサブスクリプションか API'],
+          ['共有', 'ファイルに書き出すか、メールで送る'],
+          ['管理', 'アカウント不要、自分で管理'],
+        ] },
+        { name: '企業向け', price: 'お問い合わせ', who: '会社全体で使い、データは社外に出さない', rows: [
+          ['データの保存先', '社員のパソコンと自社のサーバー'],
+          ['文字起こし', '自社の NVIDIA GPU、または会社が指定したサービス'],
+          ['まとめ', '会社が選んだモデル（社員は自分の API キー不要）'],
+          ['共有', '自社サーバー経由で同僚に共有（期限とアクセス記録つき）'],
+          ['管理', '管理画面、利用レポート、監査ログ、会社のルール'],
+        ] },
+      ],
+      head: '機能',
+      plans: ['個人版', '企業向け'],
+      rows: [
+        ['録音、リアルタイム文字起こし、メモ', true, true],
+        ['パソコン上での文字起こしと話者分け', true, true],
+        ['確認事項、質問、マインドマップ', true, true],
+        ['フォルダ、人物、検索、書き出し', true, true],
+        ['会社のサーバー（GPU）で文字起こし', false, true],
+        ['議事録ツール', '自分のサブスクリプションか API', '会社のモデル、または自分のもの'],
+        ['会社のサーバー経由で同僚と共有', false, true],
+        ['会社の用語集', false, true],
+        ['会社アカウントでのサインイン（Google Workspace、ユーザー名とパスワード）', false, true],
+        ['管理画面、利用レポート、監査ログ', false, true],
+        ['会社のルール：データの保存期間、書き出しの透かし、会社のロゴ', false, true],
+        ['機密情報のマスキング、サーバーのデータベース暗号化', false, true],
+        ['Mac、Windows', true, true],
+        ['iPhone', '拾音クラウドで', '会社のサーバーにサインイン'],
+        ['料金', '無料', 'お問い合わせ'],
+      ],
     },
     features: [
       {
@@ -342,6 +520,14 @@ export const enterprise = {
         more: 'エンタープライズサーバーについて詳しく',
       },
       {
+        id: 'security',
+        h2: '機密データをもう一段守る',
+        short: 'まとめる前に個人情報を記号に置き換え、サーバーのデータベースもまるごと暗号化できます。',
+        points: ['身分証番号、カード番号、電話番号、メールアドレスを記号に置き換えてからまとめ、戻ってきたら元に戻す', '顧客名やプロジェクトのコード名など、会社で決めた言葉も隠せる', 'データベースとバックアップを AES-256 で暗号化、鍵は別に保管'],
+        docs: 'account',
+        more: 'エンタープライズサーバーについて詳しく',
+      },
+      {
         id: 'admin',
         h2: 'ひとつの管理画面ですべて',
         short: 'アカウント、利用量、設定、監査ログをひとつの管理画面で。',
@@ -362,19 +548,28 @@ export const enterprise = {
         unreleased: true,
         h2: 'PC を替えても、会議はそのまま',
         short: '会議は暗号化して会社のサーバーに保存。サインインした PC に同期し、スマートフォンではブラウザで確認できます。',
-        points: ['どの PC でも編集でき、数分で同期', 'スマートフォンやタブレットは Web 版で議事録と録音を確認', '管理者に見えるのは件数と容量だけ、内容は見えません'],
+        points: ['どの PC でも編集でき、数分で同期', 'スマートフォンやタブレットは Web 版で議事録と録音を確認', '共有フォルダ：入れた会議はフォルダのメンバー全員が見られる', '管理者に見えるのは件数と容量だけ、内容は見えません'],
         docs: 'account',
         more: 'エンタープライズサーバーについて詳しく',
       },
       {
         id: 'apps',
         h2: '社員はいつもどおり拾音を使うだけ',
-        short: 'Mac・Windows の拾音はログインするだけ。使い方はいつもどおり。',
+        short: 'Mac・Windows・iPhone の拾音はログインするだけ。使い方はいつもどおり。',
         points: ['社員個人の API キーは不要', '招待リンクからすぐログイン', 'ログインしていなければ従来どおり手元で処理'],
         docs: 'account',
         more: 'エンタープライズサーバーについて詳しく',
       },
     ],
+    deploy: {
+      h2: '導入とライセンス',
+      items: [
+        ['自社のマシンに設置', 'NVIDIA の GPU を積んだ Linux マシンに、Docker Compose のコマンドひとつで設置できます（インストールガイド付き）。インターネットにつながらない環境でも、モデルを事前に置けば設置できます。'],
+        ['ライセンスキー', '会社名、人数、有効期限が書かれたキーを、サーバーが外部に接続せずに自分で検証します。人数は有効な社員アカウントだけを数え、無効にしたアカウントは数えません。'],
+        ['必要な機能だけオンに', '会議の共有、機密情報のマスキング、データベース暗号化、書き出しの透かしなどは、ライセンスに含まれていれば管理者が管理画面でオンにします。オフにしてもデータは消えません。'],
+        ['期限が切れてもデータはロックしない', '期限後も 14 日間の猶予があります。その後は新しい文字起こしとまとめが止まりますが、文字起こし済みの会議や共有したものはそのまま見られ、データは削除しません。'],
+      ],
+    },
     steps: {
       h2: '導入の流れ',
       items: [
@@ -394,7 +589,13 @@ export const enterprise = {
         ['社員の PC にある会議はいつまで残りますか？', '会社が決められます。管理者は録音と会議をそれぞれ何日残すかを設定できます。期限が来ると、社員の拾音が録音ファイルを削除し（文字起こしと議事録は残ります）、期限を過ぎた会議はゴミ箱に移します。録音がまもなく削除される会議には事前にお知らせが出て、先に書き出せます。設定しなければずっと残ります。'],
         ['クラウド記録には何が保存されますか？管理者は見られますか？', '社員が自分でオンにしたときだけ保存されます。文字起こし、議事録、メモ、参考資料、圧縮した録音を、暗号化して会社のサーバーに保存します。管理者に見えるのは、各自が保存した件数、使用容量、最後に同期した日時だけで、タイトルや内容は見えません。ひとりあたりの容量の上限を決めたり、退職時などに特定の人のクラウド記録を削除したりできます。', 'records'],
         ['まとめにはどのモデルを使いますか？', '管理者が管理画面で、会社全体で使うモデルをひとつ選びます。社内で動かす OpenAI 互換のサーバー（vLLM、Ollama、LM Studio など）か、OpenAI、Anthropic（Claude）、Gemini の API です。社員は拾音のまとめツールで「Company」を選ぶだけです。'],
-        ['無料の拾音とは何が違いますか？', '拾音そのものは無料のオープンソースで、ひとりでも自分の PC で録音、文字起こし、まとめができます。企業向けでは会社全体で使うサーバーが加わります：社内の GPU での文字起こし、会社共通のまとめモデル、社内の用語集、同僚同士の会議共有、管理画面と監査ログ。サインインしない社員はこれまでどおり使えます。'],
+        ['ライセンスはどう数えますか？', '人数と期間で決まります。ライセンスには会社名、人数の上限、有効期限が書かれています。数えるのは有効な社員アカウントだけで、無効にしたアカウントは数えません。上限に達すると追加や招待はできませんが、すでにアカウントがある人はそのまま使えます。期限後は 14 日間の猶予があり、更新したライセンスキーは貼り付けた時点で有効になり、再インストールは不要です。'],
+        ['一部の機能だけ使えますか？', 'はい。会議の共有、機密情報のマスキング、データベース暗号化、書き出しの透かし、社員 PC のデータ保存期間、カスタムブランドは個別にオンにできます。ライセンスに含まれるものを管理者が管理画面でオンにします。'],
+        ['まとめるとき、身分証番号や電話番号はモデルに送られますか？', '機密情報のマスキングをオンにすれば送られません。サーバーが身分証番号、カード番号、銀行口座番号、電話番号、メールアドレスと会社で決めた言葉を記号に置き換えてからまとめに送り、返ってきた内容を元に戻します。文字起こしで言葉として話された数字は検出できず、人名は独自の言葉に追加する必要があります。'],
+        ['サーバー上のデータは暗号化されていますか？', '共有した会議は常に暗号化して保存します。データベース暗号化をオンにすると、データベース全体と自動バックアップを AES-256 で暗号化し、鍵は別に保管します。バックアップが流出しても開けません。'],
+        ['iPhone でも使えますか？', 'はい。iPhone 版の拾音が会社のサーバーにサインインし、録音の文字起こしとまとめは会社のサーバーで行い、議事録は iPhone に残ります。'],
+        ['Microsoft 365 や AD でサインインできますか？', '現在は Google Workspace とユーザー名・パスワードに対応しています。ほかのサインイン方法が必要な場合は、お使いのものをメールでお知らせください。'],
+        ['無料の拾音とは何が違いますか？', '拾音そのものは無料のオープンソースで、ひとりでも自分の PC で録音、文字起こし、まとめができます。企業向けでは会社全体で使うサーバーが加わります：社内の GPU での文字起こし、会社共通のまとめモデル、社内の用語集、同僚同士の会議共有、管理画面と監査ログ。サインインしない社員はこれまでどおり使えます。項目ごとの違いは上の「<a href="#compare">個人版と企業向けの違い</a>」をご覧ください。'],
         ['試してみることはできますか？', 'おおよその利用人数と、NVIDIA の GPU があるマシンをお持ちかどうかをメールでお知らせください。自社のマシンで試す方法をご案内します。'],
       ],
     },
@@ -425,6 +626,11 @@ export const enterprise = {
       watermark: '社内限り',
       encrypted: '暗号化して保存',
       web: 'Web 版',
+      secOriginal: '元の文',
+      secSent: 'まとめに送る文',
+      secRows: ['A 社への見積もり', '0912-345-678', 'A123456789'],
+      secTokens: ['[TERM-1] への見積もり', '[PHONE-1]', '[ID-1]'],
+      dbEncrypted: 'データベースを AES-256 で暗号化',
     },
     alt: {
       hero: 'イラスト：社内の Mac と Windows の PC が、自社の拾音サーバーにつながっている',
@@ -433,9 +639,10 @@ export const enterprise = {
       glossary: 'イラスト：社内の用語集が社員それぞれの拾音に届く',
       signin: 'イラスト：Google Workspace かメールとパスワードでサインインする',
       admin: 'イラスト：管理画面の利用量のページ',
-      apps: 'イラスト：Mac と Windows の拾音がどちらも会社のサーバーにサインインしている',
+      apps: 'イラスト：Mac、Windows、iPhone の拾音がどれも会社のサーバーにサインインしている',
       policy: 'イメージ：管理画面で決めた会社のルール（録音・会議の保存期間、書き出しの透かし）が、社員の書き出した文書に適用される',
       records: 'イメージ：会議を暗号化して会社のサーバーに保存し、Mac、Windows、スマートフォンの Web 版で確認できる',
+      security: 'イラスト：まとめる前に顧客名、電話番号、身分証番号を記号に置き換え、サーバーのデータベースは AES-256 で暗号化',
     },
   },
 };
@@ -461,6 +668,30 @@ export function enterpriseBody(lang, { contact, escape }) {
   <div class="split-media">${art(f.id)}</div>
 </section>`).join('\n\n');
 
+  const c = t.compare;
+  const cell = (v) => v === true ? `<td class="yes">${TICK}<span class="sr">${YES[lang]}</span></td>`
+    : v === false ? `<td><span aria-hidden="true">—</span><span class="sr">${NO[lang]}</span></td>`
+    : `<td>${v}</td>`;
+  const compare = `<section class="ent-wide part ent-compare" id="compare" data-reveal>
+  <h2>${c.h2}</h2>
+  <p class="lead">${c.lead}</p>
+  <div class="ent-cards">
+${c.cards.map((card, i) => `    <div class="ent-card${i === 1 ? ' ent-card-company' : ''}">
+      <div class="ent-card-head"><h3>${card.name}</h3><span class="ent-price">${card.price}</span></div>
+      <p class="ent-who">${card.who}</p>
+      <dl>${card.rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    </div>`).join('\n')}
+  </div>
+  <div class="ent-table">
+    <table>
+      <thead><tr><th scope="col">${c.head}</th>${c.plans.map((p) => `<th scope="col">${p}</th>`).join('')}</tr></thead>
+      <tbody>
+${c.rows.map(([label, ...values]) => `        <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n')}
+      </tbody>
+    </table>
+  </div>
+</section>`;
+
   return `<section class="split split-hero" data-reveal>
   <div class="split-text">
     <h1>${t.hero.h1}</h1>
@@ -471,7 +702,16 @@ export function enterpriseBody(lang, { contact, escape }) {
   <div class="split-media">${art('hero')}</div>
 </section>
 
+${compare}
+
 ${features}
+
+<section class="col part ent-deploy" data-reveal>
+  <h2>${t.deploy.h2}</h2>
+  <div class="ent-deploy-grid">
+${t.deploy.items.map(([h, p]) => `    <div><h3>${h}</h3><p>${p}</p></div>`).join('\n')}
+  </div>
+</section>
 
 <section class="col part ent-steps" data-reveal>
   <h2>${t.steps.h2}</h2>
@@ -492,6 +732,10 @@ ${t.faq.items.filter(([, , flag]) => RECORDS || !flag).map(([q, a]) => `  <detai
   <p class="ent-mail">${address}</p>
 </section>`;
 }
+
+// 對照表打勾、沒有的格子給報讀軟體的字（同方案頁）
+const YES = { zh: '有', en: 'Included', ja: 'あり' };
+const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
 
 const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>';
 
@@ -678,6 +922,19 @@ const ART = {
   },
 
   // Mac、Windows：筆電和桌機的螢幕上是同一個拾音，角落打勾，下面寫已登入公司的伺服器
+  // 敏感資訊遮蔽、資料庫加密：左邊原文、右邊送去整理的（代號），下面一顆鎖
+  security(a, escape, alt) {
+    const rows = (x, list, style) => list.map((r, i) => label(x + 20, 150 + i * 44, escape(r), { size: 16, style })).join('');
+    const pill = Math.round(textWidth(a.dbEncrypted, 15) + 58);
+    const px = Math.round(280 - pill / 2);
+    return svg(alt, escape,
+      rect(28, 70, 230, 200, 16, C.card) + label(48, 108, escape(a.secOriginal), { size: 15, weight: 700 })
+      + rows(28, a.secRows, C.dim)
+      + arrowRight(266, 296, 170)
+      + rect(302, 70, 230, 200, 16, C.card) + label(322, 108, escape(a.secSent), { size: 15, weight: 700, style: C.accent })
+      + rows(302, a.secTokens, C.accent)
+      + rect(px, 306, pill, 40, 20, C.tint) + lock(px + 20, 314) + label(px + 44, 331, escape(a.dbEncrypted), { size: 15, weight: 700, style: C.accent }));
+  },
   apps(a, escape, alt) {
     const screen = (x, y, w, h) =>
       rect(x + 10, y + 12, 50, h - 24, 6, C.bg) + rect(x + 18, y + 26, 30, 6, 3, C.half) + rect(x + 18, y + 40, 26, 6, 3, C.line) + rect(x + 18, y + 54, 32, 6, 3, C.line)
@@ -693,7 +950,12 @@ const ART = {
       + label(156, 282, 'Mac', { size: 16, anchor: 'middle' })
       + rect(300, 78, 224, 144, 8, C.card) + screen(300, 78, 224, 144)
       + rect(400, 222, 24, 26, 0, C.line) + rect(372, 246, 80, 9, 4.5, C.line)
-      + label(412, 282, 'Windows', { size: 16, anchor: 'middle' })
+      + label(396, 282, 'Windows', { size: 16, anchor: 'middle' })
+      // iPhone：疊在 Windows 螢幕的右下角
+      + rect(470, 150, 58, 112, 12, C.card) + rect(487, 157, 24, 6, 3, C.line)
+      + rect(478, 174, 30, 6, 3, C.half) + rect(478, 188, 42, 5, 2.5, C.line) + rect(478, 200, 36, 5, 2.5, C.line) + rect(478, 212, 40, 5, 2.5, C.line)
+      + check(499, 240, 7, true)
+      + label(499, 282, 'iPhone', { size: 16, anchor: 'middle' })
       + rect(px, 312, pill, 38, 19, C.tint) + check(px + 26, 331, 9, true)
       + label(px + 42, 336, escape(a.signedIn), { size: 15, weight: 700, style: C.accent }));
   },
