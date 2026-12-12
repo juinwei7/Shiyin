@@ -10,11 +10,22 @@ final class RecordingIsland {
     /// 設定「在螢幕上方顯示錄音島」（R81.8），預設開
     static var isEnabled: Bool { AppSettings.recordingIsland }
 
+    /// 展開、收起的動畫（IslandRoot）：同一個形狀長大縮小。視窗變大時馬上放大、形狀在裡面長；變小時等動畫跑完才縮（shrinkDelay）
+    static let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
+    static let shrinkDelay: TimeInterval = 0.5
+    /// 展開前先放大到這麼大（展開後的大小還不知道），動畫跑完再縮成展開後真正的大小
+    static let canvas = CGSize(width: 420, height: 300)
+    static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     let state = IslandState()
     private var panel: IslandPanel?
     private var timer: Timer?
     private var observers: [NSObjectProtocol] = []
     private var contentSize = CGSize(width: 200, height: 32)
+    /// 視窗現在該多大：平常等於 contentSize；收起的動畫還在跑時是新舊的聯集（每 0.5 秒的 update 也照這個放）
+    private var windowSize = CGSize(width: 200, height: 32)
+    /// 收起時晚一點才縮視窗（形狀還在縮）
+    private var shrinkTask: Task<Void, Never>?
     private weak var model: AppModel?
 
     func install(_ model: AppModel) {
@@ -42,13 +53,16 @@ final class RecordingIsland {
     /// prompt 是 nil：定時停止的倒數（R110.3）
     func showPrompt(_ prompt: MeetingDetector.Prompt?, actions: [(id: String, title: String, action: () -> Void)], message: String,
                     deadline: Date? = nil, countdown: ((Int) -> String)? = nil) {
-        state.prompt = IslandState.Prompt(prompt: prompt, message: message, actions: actions.map { item in
+        let value = IslandState.Prompt(prompt: prompt, message: message, actions: actions.map { item in
             IslandState.Action(id: item.id, title: item.title, run: { [weak self] in
                 self?.closePrompt()
                 item.action()
             })
         }, expires: deadline?.addingTimeInterval(2) ?? Date().addingTimeInterval(30), deadline: deadline, countdown: countdown)
-        update()
+        expand { [weak self] in
+            self?.state.prompt = value
+            self?.update()
+        }
     }
 
     func perform(_ id: String) { state.prompt?.actions.first { $0.id == id }?.run() }
@@ -57,8 +71,36 @@ final class RecordingIsland {
 
     /// 截好了：展開 1.5 秒顯示縮圖和「已截圖 12:34」
     func flashScreen(_ image: NSImage, at: Double) {
-        state.flash = IslandState.Flash(image: image, at: at, until: Date().addingTimeInterval(1.5))
-        update()
+        let flash = IslandState.Flash(image: image, at: at, until: Date().addingTimeInterval(1.5))
+        expand { [weak self] in
+            self?.state.flash = flash
+            self?.update()
+        }
+    }
+
+    /// 要展開時（滑過、提醒、偵測會議、截圖）：視窗先放大，收起的島在大視窗裡置中、在螢幕上的位置不變，下一輪才換成展開，
+    /// 形狀從原本的位置往外長（視窗跟著內容放大的話，SwiftUI 的動畫起點是舊視窗的左上角，看起來先跳到左邊再長；2026-12-12 使用者：「應該從原本位置擴散」）
+    func expand(_ change: @escaping @MainActor () -> Void) {
+        guard prepareCanvas() else { return change() }
+        DispatchQueue.main.async { MainActor.assumeIsolated { change() } }
+    }
+
+    /// 視窗放大到 canvas（看得到、沒有減少動態效果、還沒那麼大時）；有放大回傳 true
+    private func prepareCanvas() -> Bool {
+        guard let panel, panel.isVisible, !Self.reduceMotion,
+              windowSize.width < Self.canvas.width || windowSize.height < Self.canvas.height else { return false }
+        shrinkTask?.cancel()
+        windowSize = CGSize(width: max(windowSize.width, Self.canvas.width), height: max(windowSize.height, Self.canvas.height))
+        place(animated: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
+        // 展開後量到真正的大小（contentSizeChanged）時會排好縮回去；萬一沒有展開（滑過又馬上出去），也要縮回來
+        shrinkTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !Task.isCancelled else { return }
+            windowSize = contentSize
+            place(animated: false)
+        }
+        return true
     }
 
     /// 截不到（沒有權限、要重新打開拾音）：當成提醒展開 10 秒
@@ -73,6 +115,12 @@ final class RecordingIsland {
 
     func update() {
         guard let model else { return }
+        // 新的提醒要展開：先放大視窗，下一輪才換（同 expand）
+        let key = IslandState.hintKey(model.recorder, screenshotProblem: model.screenshotProblem)
+        if key != nil, key != state.hintKey, !state.hintExpanded, prepareCanvas() {
+            DispatchQueue.main.async { MainActor.assumeIsolated { RecordingIsland.shared.update() } }
+            return
+        }
         state.tick(model.recorder, screenshotProblem: model.screenshotProblem)
         let show = Self.isEnabled && (model.recorder.isRecording || state.prompt != nil)
         if show {
@@ -89,7 +137,21 @@ final class RecordingIsland {
     func contentSizeChanged(_ size: CGSize) {
         guard size.width > 0, size.height > 0, size != contentSize else { return }
         contentSize = size
-        place(animated: true)
+        shrinkTask?.cancel()
+        // 形狀由 SwiftUI 動畫：視窗先取新舊的聯集（變大馬上放大），等動畫跑完再縮成新的大小，形狀才不會被切到
+        let union = CGSize(width: max(windowSize.width, size.width), height: max(windowSize.height, size.height))
+        guard union != size, !Self.reduceMotion, panel?.isVisible == true else {
+            windowSize = size
+            return place(animated: false)
+        }
+        windowSize = union
+        place(animated: false)
+        shrinkTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.shrinkDelay))
+            guard let self, !Task.isCancelled else { return }
+            windowSize = contentSize
+            place(animated: false)
+        }
     }
 
     private func ensurePanel(_ model: AppModel) -> IslandPanel {
@@ -122,10 +184,11 @@ final class RecordingIsland {
         guard let panel, let screen = NSScreen.main ?? NSScreen.screens.first else { return }
         let notch = IslandNotch(screen: screen)
         if state.notch != notch { state.notch = notch }
-        let width = max(contentSize.width, 1), height = max(contentSize.height, 1)
+        let width = max(windowSize.width, 1), height = max(windowSize.height, 1)
         let midX = notch.midX ?? screen.frame.midX
-        // 有瀏海：上緣貼著螢幕的上緣；沒有：選單列下方 6 pt
-        let top = notch.hasNotch ? screen.frame.maxY : screen.frame.maxY - notch.menuBarHeight - 6
+        // 有瀏海：上緣貼著螢幕的上緣；系統的動態島：跟它播放中的大小同一個上緣（D254）；沒有：選單列下方 6 pt
+        let top = notch.systemIsland ? screen.frame.maxY - IslandNotch.systemIslandTop
+            : notch.hasNotch ? screen.frame.maxY : screen.frame.maxY - notch.menuBarHeight - 6
         let frame = NSRect(x: (midX - width / 2).rounded(), y: top - height, width: width, height: height)
         guard panel.frame != frame else { return }
         if animated && panel.isVisible {
@@ -144,7 +207,7 @@ final class RecordingIsland {
     var debugInfo: [String: Any] {
         ["visible": panel?.isVisible ?? false, "mode": state.debugMode(model?.recorder),
          "frame": panel.map { [$0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height] } ?? [],
-         "notch": state.notch.hasNotch, "windowNumber": panel?.windowNumber ?? 0,
+         "notch": state.notch.hasNotch, "systemIsland": state.notch.systemIsland, "windowNumber": panel?.windowNumber ?? 0,
          "prompt": state.prompt?.message ?? "", "hintKey": state.hintKey ?? ""]
     }
     #endif
@@ -232,6 +295,17 @@ struct IslandNotch: Equatable {
     var menuBarHeight: CGFloat
 
     var hasNotch: Bool { midX != nil }
+    /// 鏡頭是小小的挖孔、系統在它周圍畫動態島（2026 年的觸控 MacBook Pro，D254）：width 是中間（系統閒著的膠囊在裡面），height 是島的高度
+    var systemIsland = false
+
+    /// 「瀏海」比這個窄的是挖孔加系統的動態島（觸控 MacBook Pro 59 pt；瀏海的 MacBook 約 180～200 pt）。系統的動態島沒有 API 可以問（macOS 27.2），用寬度分
+    static let systemIslandMaxCutout: CGFloat = 100
+    /// 系統的島播放中（正在播放、即時動態）是 138×36、上緣離螢幕 4.5 pt，閒著時 58×31（2026-12-12 在 Mac17,13、macOS 27.2 上量的）：
+    /// 拾音的島跟它播放中同高、同上緣，看起來是同一顆島。全長 232 pt：系統的島播放中（138 pt）蓋在中間時，
+    /// 兩端還露得出紅點和時間（196 pt 時時間被蓋掉一半；266 pt 使用者說「有點長」）。中間 84 pt，兩翼各 74 pt
+    static let systemIslandMiddle: CGFloat = 84
+    static let systemIslandHeight: CGFloat = 36
+    static let systemIslandTop: CGFloat = 4.5
 
     static let none = IslandNotch(width: 0, height: 26, midX: nil, menuBarHeight: 24)
 
@@ -245,13 +319,23 @@ struct IslandNotch: Equatable {
     init(screen: NSScreen) {
         let menuBar = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
         var noNotch = false
+        var cutout: (width: CGFloat, midX: CGFloat)?
         #if DEBUG
         noNotch = UserDefaults.standard.bool(forKey: "debugIslandNoNotch")
+        // -debugSystemIsland YES：當成有系統動態島的螢幕（在沒有那種螢幕的 Mac 上驗 R81.11）
+        if UserDefaults.standard.bool(forKey: "debugSystemIsland") { cutout = (59, screen.frame.midX) }
         #endif
         // 瀏海＝螢幕的寬度扣掉左右兩塊選單列
-        if !noNotch, screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+        if cutout == nil, !noNotch, screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
             let width = screen.frame.width - left.width - right.width
-            self.init(width: width, height: screen.safeAreaInsets.top, midX: screen.frame.minX + left.width + width / 2, menuBarHeight: menuBar)
+            cutout = (width, screen.frame.minX + left.width + width / 2)
+        }
+        if let cutout, cutout.width < Self.systemIslandMaxCutout {
+            // 系統的動態島（R81.11、D254）：把系統閒著的膠囊包在中間，跟它播放中同高
+            self.init(width: max(cutout.width, Self.systemIslandMiddle), height: Self.systemIslandHeight, midX: cutout.midX, menuBarHeight: menuBar)
+            systemIsland = true
+        } else if let cutout {
+            self.init(width: cutout.width, height: screen.safeAreaInsets.top, midX: cutout.midX, menuBarHeight: menuBar)
         } else {
             self.init(width: 0, height: 26, midX: nil, menuBarHeight: menuBar)
         }

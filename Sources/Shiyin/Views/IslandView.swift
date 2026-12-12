@@ -9,53 +9,102 @@ struct IslandRoot: View {
     @State private var bookmarked = false
     @State private var captured = false
     @State private var leaveTask: Task<Void, Never>?
+    /// 滑過去展開的時間：觸控螢幕點一下時游標先移過來（展開），同一下點擊不能又把它收起來
+    @State private var hoverSince = Date.distantPast
 
     /// 瀏海兩側各放多寬（紅點、時間）
     private static let wing: CGFloat = 64
+    /// 系統的動態島兩側（D254）：全長 232 pt，見 IslandNotch.systemIslandMiddle
+    private static let systemWing: CGFloat = 74
+    private var wing: CGFloat { state.notch.systemIsland ? Self.systemWing : Self.wing }
 
     var body: some View {
-        content
+        island
             .background(HoverTracker { inside in hoverChanged(inside) })
             .fixedSize()
             .onGeometryChange(for: CGSize.self) { $0.size } action: { RecordingIsland.shared.contentSizeChanged($0) }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .environment(\.colorScheme, .dark)
             .font(.system(size: 13))
+            // 展開、收起是同一個形狀長大縮小（彈簧），下面的內容淡入淡出；減少動態效果時不動
+            // （2026-12-12 使用者：「放大縮小的動畫可以絲滑一些」）
+            .animation(RecordingIsland.reduceMotion ? nil : RecordingIsland.spring, value: mode)
     }
 
-    @ViewBuilder
-    private var content: some View {
+    private enum Mode: Equatable { case collapsed, prompt, hover, flash, hint }
+
+    private var mode: Mode {
         let recorder = model.recorder
-        if let prompt = state.prompt {
-            expanded(header: promptHeader) { promptBody(prompt) }
-        } else if state.hover && recorder.isRecording {
-            expanded(header: recordingHeader) { controls }
-        } else if let flash = state.flash, recorder.isRecording {
-            expanded(header: recordingHeader) { flashBody(flash) }
-        } else if state.hintExpanded, let hint = currentHint {
-            expanded(header: recordingHeader) { hintBody(hint) }
-        } else {
-            collapsed
+        if state.prompt != nil { return .prompt }
+        if state.hover && recorder.isRecording { return .hover }
+        if state.flash != nil && recorder.isRecording { return .flash }
+        if state.hintExpanded && currentHint != nil { return .hint }
+        return .collapsed
+    }
+
+    /// 一個形狀、一個第一列；展開時下面多一塊內容。形狀的大小、圓角跟著動畫變，第一列（紅點、時間）不動
+    private var island: some View {
+        let notch = state.notch
+        let mode = mode
+        let expanded = mode != .collapsed
+        return VStack(alignment: .leading, spacing: 0) {
+            header(mode)
+                // 有瀏海時第一列置中：兩翼要對著正中間的瀏海（靠左的話右翼的時間會跑到瀏海底下）
+                .padding(.horizontal, !notch.hasNotch && expanded ? 16 : 0)
+                .frame(maxWidth: expanded ? .infinity : nil, alignment: notch.hasNotch ? .center : .leading)
+            if expanded {
+                expandedBody(mode)
+                    .padding(.horizontal, 18)
+                    .padding(.top, notch.hasNotch ? 10 : 2)
+                    .padding(.bottom, 16)
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: expanded ? max(420, notch.width + 2 * wing) : nil, alignment: .leading)
+        .foregroundStyle(.white)
+        // 系統的動態島：上緣不貼螢幕，四個角都圓（D254）
+        .background(IslandShape(radius: cornerRadius(expanded), flushTop: notch.hasNotch && !notch.systemIsland)
+            .fill(.black.opacity(notch.hasNotch || expanded ? 1 : 0.9)))
+        .overlay {
+            // 沒有瀏海：選單列下方的膠囊，細框
+            if !notch.hasNotch { IslandShape(radius: cornerRadius(expanded), flushTop: false).stroke(.white.opacity(0.1)) }
         }
     }
 
-    // MARK: 收起
+    /// 收起時：瀏海是下緣 10 pt 的圓角，系統的動態島、沒有瀏海時是膠囊；展開時 20 pt
+    private func cornerRadius(_ expanded: Bool) -> CGFloat {
+        let notch = state.notch
+        if expanded { return 20 }
+        return notch.systemIsland || !notch.hasNotch ? notch.height / 2 : 10
+    }
 
     @ViewBuilder
-    private var collapsed: some View {
-        let notch = state.notch
-        if notch.hasNotch {
-            recordingHeader
-                .background(IslandShape(radius: 10, flushTop: true).fill(.black))
-        } else {
+    private func header(_ mode: Mode) -> some View {
+        if mode == .prompt {
+            promptHeader
+        } else if mode == .collapsed && !state.notch.hasNotch {
+            // 沒有瀏海、收起：紅點和時間放在一起的小膠囊
             HStack(spacing: 8) {
                 statusDot
                 elapsed
             }
             .padding(.horizontal, 12)
-            .frame(height: notch.height)
-            .background(Capsule().fill(.black.opacity(0.9)))
-            .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
+            .frame(height: state.notch.height)
+        } else {
+            // 點第一列收起來：觸控螢幕沒有「滑出去」，手指點完游標還停在島上（R81.11、D254）。
+            // 收起、展開都是同一個第一列（不換 view，動畫時紅點、時間不會閃）
+            recordingHeader.contentShape(Rectangle()).onTapGesture { collapseByTap() }
+        }
+    }
+
+    @ViewBuilder
+    private func expandedBody(_ mode: Mode) -> some View {
+        switch mode {
+        case .prompt: if let prompt = state.prompt { promptBody(prompt) }
+        case .hover: controls
+        case .flash: if let flash = state.flash { flashBody(flash) }
+        case .hint: if let hint = currentHint { hintBody(hint) }
+        case .collapsed: EmptyView()
         }
     }
 
@@ -63,7 +112,15 @@ struct IslandRoot: View {
     @ViewBuilder
     private var recordingHeader: some View {
         let notch = state.notch
-        if notch.hasNotch {
+        if notch.systemIsland {
+            // 紅點靠左端、時間靠右端：系統的島播放中變寬時蓋的是中間；時間比翼長（1:02:05）時往內長
+            HStack(spacing: 0) {
+                statusDot.padding(.leading, 18).frame(width: wing, alignment: .leading)
+                Color.clear.frame(width: notch.width)
+                elapsed.fixedSize().padding(.trailing, 16).frame(width: wing, alignment: .trailing)
+            }
+            .frame(height: notch.height)
+        } else if notch.hasNotch {
             HStack(spacing: 0) {
                 statusDot.frame(width: Self.wing)
                 Color.clear.frame(width: notch.width)
@@ -87,9 +144,9 @@ struct IslandRoot: View {
         let symbol = state.prompt.map { $0.prompt == nil } == true ? "timer" : "waveform"
         if notch.hasNotch {
             HStack(spacing: 0) {
-                Image(systemName: symbol).foregroundStyle(Color.celadon).frame(width: Self.wing)
+                Image(systemName: symbol).foregroundStyle(Color.celadon).frame(width: wing)
                 Color.clear.frame(width: notch.width)
-                Color.clear.frame(width: Self.wing)
+                Color.clear.frame(width: wing)
             }
             .frame(height: notch.height)
         } else {
@@ -121,24 +178,6 @@ struct IslandRoot: View {
     }
 
     // MARK: 展開
-
-    private func expanded<Header: View, Body: View>(header: Header, @ViewBuilder body: () -> Body) -> some View {
-        let notch = state.notch
-        let width = max(420, notch.width + 2 * Self.wing)
-        return VStack(alignment: .leading, spacing: 0) {
-            header.padding(.horizontal, notch.hasNotch ? 0 : 16)
-            body()
-                .padding(.horizontal, 18)
-                .padding(.top, notch.hasNotch ? 10 : 2)
-                .padding(.bottom, 16)
-        }
-        .frame(width: width, alignment: .leading)
-        .foregroundStyle(.white)
-        .background(IslandShape(radius: 20, flushTop: notch.hasNotch).fill(.black))
-        .overlay {
-            if !notch.hasNotch { IslandShape(radius: 20, flushTop: false).stroke(.white.opacity(0.1)) }
-        }
-    }
 
     /// 滑過去（R81.5）：音量、最新一句即時逐字稿、有提醒時那一句，按鈕
     private var controls: some View {
@@ -345,7 +384,13 @@ struct IslandRoot: View {
     private func hoverChanged(_ inside: Bool) {
         leaveTask?.cancel()
         if inside {
-            if !state.hover { state.hover = true }
+            if !state.hover {
+                // 視窗先放大再展開，形狀從原本的位置往外長（RecordingIsland.expand）
+                RecordingIsland.shared.expand { [state] in
+                    state.hover = true
+                }
+                hoverSince = Date()
+            }
         } else {
             leaveTask = Task {
                 try? await Task.sleep(for: .seconds(0.3))
@@ -353,6 +398,13 @@ struct IslandRoot: View {
                 state.hover = false
             }
         }
+    }
+
+    /// 點展開後的第一列：收起來（游標還在島上，要等它出去再進來才會再展開）。剛展開 0.6 秒內的點擊是展開它的那一下，不算
+    private func collapseByTap() {
+        guard state.hover, Date().timeIntervalSince(hoverSince) > 0.6 else { return }
+        leaveTask?.cancel()
+        state.hover = false
     }
 }
 
@@ -410,8 +462,15 @@ struct IslandShape: Shape {
     var radius: CGFloat
     var flushTop: Bool
 
+    /// 展開、收起時圓角跟著大小一起動畫
+    var animatableData: CGFloat {
+        get { radius }
+        set { radius = newValue }
+    }
+
     func path(in rect: CGRect) -> Path {
-        flushTop
+        let radius = min(radius, rect.height / 2)
+        return flushTop
             ? UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: radius, bottomTrailingRadius: radius,
                                      topTrailingRadius: 0, style: .continuous).path(in: rect)
             : RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
