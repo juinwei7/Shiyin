@@ -264,6 +264,9 @@ struct MeetingHeader: View {
                     + (2...12).map { (n: Int) -> (value: Int?, title: String) in (n, String(localized: "\(n) 人")) }
                 items += [.divider, .submenu(String(localized: "大約幾個人"), icon: "person.3",
                                              MenuEntry.choices(counts, selected: meeting.minSpeakers) { model.setMinSpeakers($0) })]
+            } else if meeting.deletedAt == nil {
+                // 錄完才發現人數不對（R22.5、GitHub #57）：同一個地方打開重新辨識說話者，在那裡選大約幾個人
+                items += [.divider, .action(String(localized: "大約幾個人…"), icon: "person.3") { model.requestRediarize() }]
             }
             return items
         }

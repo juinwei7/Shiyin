@@ -501,6 +501,12 @@ public sealed class DetailView
                 menu.Items.Add(Ui.Check(L.F("%lld 人", value), meeting.MinSpeakers == value, () => host.Controller.SetMinSpeakers(id, value)));
             }
         }
+        else if (meeting.DeletedAt is null)
+        {
+            // 錄完才發現人數不對（R22.5、GitHub #57）：同一個地方打開重新辨識說話者，在那裡選大約幾個人
+            menu.Items.Add(new MenuFlyoutSeparator());
+            menu.Items.Add(Ui.Item(L.T("大約幾個人…"), () => { if (host.Controller.RequestRediarize(id)) _ = Dialogs.Rediarize(window, id); }, icon: Symbol.People));
+        }
         var label = recordingThis && meeting.MinSpeakers is int n
             ? L.F("%@・%@・大約 %lld 人", template, meeting.MeetingLanguage.Name(), n)
             : L.F("%@・%@", template, meeting.MeetingLanguage.Name());
