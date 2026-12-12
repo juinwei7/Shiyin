@@ -187,7 +187,7 @@ final class RecordingIsland {
         let width = max(windowSize.width, 1), height = max(windowSize.height, 1)
         let midX = notch.midX ?? screen.frame.midX
         // 有瀏海：上緣貼著螢幕的上緣；系統的動態島：跟它播放中的大小同一個上緣（D254）；沒有：選單列下方 6 pt
-        let top = notch.systemIsland ? screen.frame.maxY - IslandNotch.systemIslandTop
+        let top = notch.systemIsland ? screen.frame.maxY - notch.top
             : notch.hasNotch ? screen.frame.maxY : screen.frame.maxY - notch.menuBarHeight - 6
         let frame = NSRect(x: (midX - width / 2).rounded(), y: top - height, width: width, height: height)
         guard panel.frame != frame else { return }
@@ -297,15 +297,23 @@ struct IslandNotch: Equatable {
     var hasNotch: Bool { midX != nil }
     /// 鏡頭是小小的挖孔、系統在它周圍畫動態島（2026 年的觸控 MacBook Pro，D254）：width 是中間（系統閒著的膠囊在裡面），height 是島的高度
     var systemIsland = false
+    /// 兩翼各多寬（紅點、時間）；systemIsland 時島的上緣離螢幕多遠
+    var wing: CGFloat = 64
+    var top: CGFloat = 0
 
-    /// 「瀏海」比這個窄的是挖孔加系統的動態島（觸控 MacBook Pro 59 pt；瀏海的 MacBook 約 180～200 pt）。系統的動態島沒有 API 可以問（macOS 27.2），用寬度分
+    /// 「瀏海」比這個窄的是挖孔加系統的動態島。預設縮放時觸控 MacBook Pro 59 pt（14、16 吋像素密度一樣）、瀏海的 MacBook 約 180～200 pt；
+    /// 換「顯示器縮放」時兩種都等比例變（挖孔最寬約 80 pt、瀏海最窄約 150 pt），100 分得開。系統的動態島沒有 API 可以問（macOS 27.2），用寬度分
     static let systemIslandMaxCutout: CGFloat = 100
-    /// 系統的島播放中（正在播放、即時動態）是 138×36、上緣離螢幕 4.5 pt，閒著時 58×31（2026-12-12 在 Mac17,13、macOS 27.2 上量的）：
-    /// 拾音的島跟它播放中同高、同上緣，看起來是同一顆島。全長 232 pt：系統的島播放中（138 pt）蓋在中間時，
-    /// 兩端還露得出紅點和時間（196 pt 時時間被蓋掉一半；266 pt 使用者說「有點長」）。中間 84 pt，兩翼各 74 pt
+    /// 2026-12-12 在 Mac17,13（macOS 27.2、預設縮放）上量的：挖孔 59 pt；系統的島閒著 58×31、離上緣 8.5 pt，播放中（正在播放、即時動態）138×36、離上緣 4.5 pt。
+    /// 拾音的島跟它播放中同高、同上緣，看起來是同一顆島：中間 84 pt（閒著的膠囊包在裡面）。換縮放時這些都照挖孔的寬度等比例變（實體大小不變）
+    static let referenceCutout: CGFloat = 59
+    static let systemPlayingWidth: CGFloat = 138
     static let systemIslandMiddle: CGFloat = 84
     static let systemIslandHeight: CGFloat = 36
     static let systemIslandTop: CGFloat = 4.5
+    /// 系統的島播放中蓋在中間時，兩端要露出來的寬度：時間（約 35 pt）加邊距。不跟縮放變（字的大小不變）。
+    /// 預設縮放時全長 138＋2×47＝232 pt（196 pt 時時間被蓋掉一半；266 pt 使用者說「有點長」）
+    static let systemIslandClearance: CGFloat = 47
 
     static let none = IslandNotch(width: 0, height: 26, midX: nil, menuBarHeight: 24)
 
@@ -320,10 +328,18 @@ struct IslandNotch: Equatable {
         let menuBar = max(0, screen.frame.maxY - screen.visibleFrame.maxY)
         var noNotch = false
         var cutout: (width: CGFloat, midX: CGFloat)?
+        var notchHeight = screen.safeAreaInsets.top
         #if DEBUG
         noNotch = UserDefaults.standard.bool(forKey: "debugIslandNoNotch")
         // -debugSystemIsland YES：當成有系統動態島的螢幕（在沒有那種螢幕的 Mac 上驗 R81.11）
-        if UserDefaults.standard.bool(forKey: "debugSystemIsland") { cutout = (59, screen.frame.midX) }
+        if UserDefaults.standard.bool(forKey: "debugSystemIsland") { cutout = (Self.referenceCutout, screen.frame.midX) }
+        // -debugCutoutWidth <pt> [-debugCutoutHeight <pt>]：當成這麼寬（、高）的瀏海或挖孔，在這台驗別種螢幕、別的縮放（D254）
+        let debugWidth = UserDefaults.standard.double(forKey: "debugCutoutWidth")
+        if debugWidth > 0 {
+            cutout = (debugWidth, screen.frame.midX)
+            let debugHeight = UserDefaults.standard.double(forKey: "debugCutoutHeight")
+            if debugHeight > 0 { notchHeight = debugHeight }
+        }
         #endif
         // 瀏海＝螢幕的寬度扣掉左右兩塊選單列
         if cutout == nil, !noNotch, screen.safeAreaInsets.top > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
@@ -331,11 +347,15 @@ struct IslandNotch: Equatable {
             cutout = (width, screen.frame.minX + left.width + width / 2)
         }
         if let cutout, cutout.width < Self.systemIslandMaxCutout {
-            // 系統的動態島（R81.11、D254）：把系統閒著的膠囊包在中間，跟它播放中同高
-            self.init(width: max(cutout.width, Self.systemIslandMiddle), height: Self.systemIslandHeight, midX: cutout.midX, menuBarHeight: menuBar)
+            // 系統的動態島（R81.11、D254）：把系統閒著的膠囊包在中間，跟它播放中同高；尺寸照挖孔的寬度等比例（顯示器縮放）
+            let scale = cutout.width / Self.referenceCutout
+            let middle = Self.systemIslandMiddle * scale
+            self.init(width: middle, height: (Self.systemIslandHeight * scale).rounded(), midX: cutout.midX, menuBarHeight: menuBar)
             systemIsland = true
+            top = Self.systemIslandTop * scale
+            wing = ((Self.systemPlayingWidth * scale + 2 * Self.systemIslandClearance - middle) / 2).rounded()
         } else if let cutout {
-            self.init(width: cutout.width, height: screen.safeAreaInsets.top, midX: cutout.midX, menuBarHeight: menuBar)
+            self.init(width: cutout.width, height: notchHeight, midX: cutout.midX, menuBarHeight: menuBar)
         } else {
             self.init(width: 0, height: 26, midX: nil, menuBarHeight: menuBar)
         }
