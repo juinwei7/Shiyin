@@ -341,9 +341,9 @@ struct IslandNotch: Equatable {
         // -debugCutoutWidth <pt> [-debugCutoutHeight <pt>]：當成這麼寬（、高）的瀏海或挖孔，在這台驗別種螢幕、別的縮放（D254）
         let debugWidth = UserDefaults.standard.double(forKey: "debugCutoutWidth")
         if debugWidth > 0 {
-            cutout = (debugWidth, screen.frame.midX)
+            cutout = (CGFloat(debugWidth), screen.frame.midX)
             let debugHeight = UserDefaults.standard.double(forKey: "debugCutoutHeight")
-            if debugHeight > 0 { notchHeight = debugHeight }
+            if debugHeight > 0 { notchHeight = CGFloat(debugHeight) }
         }
         #endif
         // 瀏海＝螢幕的寬度扣掉左右兩塊選單列
