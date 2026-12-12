@@ -3,6 +3,8 @@ import SwiftUI
 /// 選單列圖示：閒置、錄音中、工作中三種狀態（R13.1）
 struct MenuBarLabel: View {
     @Environment(AppModel.self) private var model
+    /// 錄音島的設定（R81.8）：錄音中關掉時要馬上顯示時間，所以觀察這個值（RecordingIsland.isEnabled 是直接讀 UserDefaults，畫面不會跟著變）
+    @AppStorage(AppSettings.recordingIslandKey) private var recordingIsland = true
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -24,7 +26,7 @@ extension MenuBarLabel {
     /// 錄音中而且錄音島沒在顯示（關掉了、系統的動態島，R81.11）時，圖示旁邊加經過的時間：在別的 app 裡也看得到錄了多久
     @ViewBuilder
     private var label: some View {
-        if model.recorder.isRecording, !RecordingIsland.isEnabled {
+        if model.recorder.isRecording, !recordingIsland {
             HStack(spacing: 4) {
                 Image(systemName: model.menuBarSymbol)
                 Text(TimeFormat.string(Double(model.recorder.elapsedSeconds))).monospacedDigit()

@@ -563,6 +563,11 @@ enum DebugControl {
         case "translationoffer":   // translationoffer yes|no：按第一次問的提示列的「翻譯」「不用」
             model.setTranslation(args.count > 1 && args[1] == "yes")
         case "island":   // island hover on|off：等於滑鼠移到錄音島上、移開（design §57.3）
+            // island setting on|off：等於設定頁的「在螢幕上方顯示錄音島」（寫 UserDefaults；共用設定，只在改過 bundle id 的複本用）
+            if args.count > 2, args[1] == "setting" {
+                UserDefaults.standard.set(args[2] == "on", forKey: AppSettings.recordingIslandKey)
+                RecordingIsland.shared.update()
+            }
             // island hover on|off：等於滑鼠移上去、移開（on 同真的滑過：視窗先放大再展開，RecordingIsland.expand）
             if args.count > 2, args[1] == "hover" {
                 if args[2] == "on" {
