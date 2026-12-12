@@ -1999,6 +1999,8 @@ enum DebugControl {
             "search": ["query": model.searchQuery, "searched": model.searchedQuery, "rebuilding": model.rebuildingSearch, "results": model.searchResults.map { ["meeting": $0.meetingId, "kind": $0.kind.rawValue, "ref": $0.ref, "snippet": $0.snippet] }],
             "trash": model.trash.map { $0.id },
             "dialogs": AppDialog.openIds,   // 開著的拾音樣式彈窗（R160.1）
+            "pendingDialogs": AppDialog.pendingIds,   // 等主視窗出現才打開的
+            "renamingSpeaker": model.renamingSpeaker ?? -1,
             "templates": model.templates.map { $0.id },
             "folders": model.folders.map { ["name": $0.name, "count": $0.count, "id": $0.id, "shared": model.folderSharing($0.id),
                                              "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0,

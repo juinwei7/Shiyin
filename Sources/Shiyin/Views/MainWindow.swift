@@ -39,27 +39,27 @@ struct RootView: View {
             // initial：主視窗關著時發生的，打開時才出現（同原本的警告框）
             .onChange(of: model.errorMessage, initial: true) { _, message in
                 guard let message else { return AppDialog.dismiss("error") }
-                AppDialog.present(ConfirmRequest(id: "error", title: String(localized: "出了一點問題"), message: message,
+                AppDialog.presentOnMain(ConfirmRequest(id: "error", title: String(localized: "出了一點問題"), message: message,
                                                  confirmTitle: String(localized: "好"), destructive: false, cancelTitle: nil) {
                     if model.errorMessage == message { model.errorMessage = nil }
-                }, in: AppDialog.mainWindow)
+                })
             }
             .onChange(of: model.recorder.permissionDenied, initial: true) { _, denied in
                 guard denied else { return AppDialog.dismiss("microphone") }
-                AppDialog.present(ConfirmRequest(id: "microphone", title: String(localized: "拾音沒有麥克風權限"),
+                AppDialog.presentOnMain(ConfirmRequest(id: "microphone", title: String(localized: "拾音沒有麥克風權限"),
                                                  message: String(localized: "請到「系統設定 → 隱私權與安全性 → 麥克風」打開「拾音」，再重新開始錄音。"),
                                                  confirmTitle: String(localized: "打開系統設定"), destructive: false,
                                                  onCancel: { model.recorder.permissionDenied = false }) {
                     model.recorder.permissionDenied = false
                     Recorder.openPrivacySettings()
-                }, in: AppDialog.mainWindow)
+                })
             }
             .onChange(of: model.recorder.failureMessage, initial: true) { _, message in
                 guard let message else { return AppDialog.dismiss("recording") }
-                AppDialog.present(ConfirmRequest(id: "recording", title: String(localized: "錄音的提醒"), message: message,
+                AppDialog.presentOnMain(ConfirmRequest(id: "recording", title: String(localized: "錄音的提醒"), message: message,
                                                  confirmTitle: String(localized: "好"), destructive: false, cancelTitle: nil) {
                     if model.recorder.failureMessage == message { model.recorder.failureMessage = nil }
-                }, in: AppDialog.mainWindow)
+                })
             }
             .overlay(alignment: .bottom) {
                 VStack(spacing: 8) {
@@ -234,7 +234,7 @@ struct MainView: View {
             let message = [ReleaseNotes.text(manifest.notes, english: MeetingLanguage.interface == .en),
                            String(localized: "目前是 \(Updater.currentVersion)。更新時拾音會結束並重新打開，會議資料都會保留。")]
                 .filter { !$0.isEmpty }.joined(separator: "\n\n")
-            AppDialog.present(ConfirmRequest(id: "update", title: String(localized: "拾音 \(version) 可以更新了"), message: message,
+            AppDialog.presentOnMain(ConfirmRequest(id: "update", title: String(localized: "拾音 \(version) 可以更新了"), message: message,
                                              confirmTitle: String(localized: "下載並更新"), destructive: false, cancelTitle: String(localized: "稍後"),
                                              onCancel: {
                                                  model.updater.prompt = nil
@@ -243,7 +243,7 @@ struct MainView: View {
                 model.updater.prompt = nil
                 model.noticeMessage = String(localized: "正在下載更新，完成後拾音會自動重新打開")
                 Task { await model.updater.install(manifest, model: model) }
-            }, in: AppDialog.mainWindow)
+            })
         }
         // 刪除、移除、分成兩場的確認（R106、design §80）：同一種彈窗，取代系統的確認對話框
         .sheet(item: Binding(get: { model.activeConfirmation }, set: { if $0 == nil { model.clearConfirmations() } })) { ConfirmSheet(request: $0) }

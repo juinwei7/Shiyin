@@ -266,6 +266,8 @@ final class AppModel {
             if oldValue != selection {
                 // 選了會議就不是看「與我分享」的預覽（design §99.4）
                 if selection != nil { selectedShared = nil }
+                // 重新命名說話者的彈窗是這一場的（R160.2）：換了會議（例如錄音停止後跳到新的那場）就收起來，不會改到別場
+                renamingSpeaker = nil
                 reviewExpanded = false
                 userNotesExpanded = false
                 reviewFinished = []

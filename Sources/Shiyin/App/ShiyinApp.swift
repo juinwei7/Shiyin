@@ -185,11 +185,14 @@ struct AppCommands: Commands {
                     text.deleteToBeginningOfLine(nil)
                     return
                 }
+                // 移到垃圾桶不確認了（R160.3）：按鍵來自彈窗（編輯會議、匯出…）、設定這類別的視窗時不動背後那場
+                if NSApp.currentEvent?.type == .keyDown, NSApp.keyWindow !== AppDialog.mainWindow { return }
                 model.openMainWindow?()
                 model.requestDelete()
             }
                 .keyboardShortcut(.delete)
-                .disabled(model.detail == nil || model.showTrash)
+                // 人物頁、詞彙頁看不到會議（selection 還留著）：停用，⌘⌫ 交給那一頁（詞彙清單的刪除，design §103）
+                .disabled(model.detail == nil || model.showTrash || model.sidebarMode != .meetings)
         }
         // 選到資料夾時的鍵盤選單（R100、design §126.2）：同資料夾的「⋯」、右鍵那一組（重新命名、共用、條件、刪除…）
         CommandMenu("資料夾") {
