@@ -90,16 +90,17 @@ final class RecordingIsland {
         guard let panel, panel.isVisible, !Self.reduceMotion,
               windowSize.width < Self.canvas.width || windowSize.height < Self.canvas.height else { return false }
         shrinkTask?.cancel()
-        windowSize = CGSize(width: max(windowSize.width, Self.canvas.width), height: max(windowSize.height, Self.canvas.height))
-        place(animated: false)
-        panel.contentView?.layoutSubtreeIfNeeded()
-        // 展開後量到真正的大小（contentSizeChanged）時會排好縮回去；萬一沒有展開（滑過又馬上出去），也要縮回來
+        // 萬一沒有展開（滑過又馬上出去）也要縮回來；先排好再放大：放大時 SwiftUI 可能馬上回報大小（contentSizeChanged），
+        // 它會取消這個、排自己的，不能被這裡後寫的蓋掉
         shrinkTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
             guard let self, !Task.isCancelled else { return }
             windowSize = contentSize
             place(animated: false)
         }
+        windowSize = CGSize(width: max(windowSize.width, Self.canvas.width), height: max(windowSize.height, Self.canvas.height))
+        place(animated: false)
+        panel.contentView?.layoutSubtreeIfNeeded()
         return true
     }
 
@@ -240,7 +241,11 @@ final class IslandState {
         var until: Date
     }
 
-    var hover = false
+    var hover = false { didSet { if hover && !oldValue { hoverSince = Date() } } }
+
+    /// 什麼時候展開的（滑過、DEBUG 的 island hover on 都算）：觸控螢幕點一下時游標先移過來（展開），同一下點擊不能又把它收起來
+
+    @ObservationIgnored var hoverSince = Date.distantPast
     var prompt: Prompt?
     /// 剛截好的畫面（design §83.2）
     var flash: Flash?

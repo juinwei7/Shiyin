@@ -9,8 +9,6 @@ struct IslandRoot: View {
     @State private var bookmarked = false
     @State private var captured = false
     @State private var leaveTask: Task<Void, Never>?
-    /// 滑過去展開的時間：觸控螢幕點一下時游標先移過來（展開），同一下點擊不能又把它收起來
-    @State private var hoverSince = Date.distantPast
 
     /// 瀏海、系統的動態島兩側各放多寬（紅點、時間）：IslandNotch.wing（瀏海 64 pt；系統的動態島預設縮放時 74 pt）
     private var wing: CGFloat { state.notch.wing }
@@ -88,9 +86,9 @@ struct IslandRoot: View {
             .padding(.horizontal, 12)
             .frame(height: state.notch.height)
         } else {
-            // 點第一列收起來：觸控螢幕沒有「滑出去」，手指點完游標還停在島上（R81.11、D254）。
+            // 觸控螢幕（系統的動態島，R81.11、D254）：點第一列展開、收起；手指點完游標還停在島上，沒有滑進、滑出。
             // 收起、展開都是同一個第一列（不換 view，動畫時紅點、時間不會閃）
-            recordingHeader.contentShape(Rectangle()).onTapGesture { collapseByTap() }
+            recordingHeader.contentShape(Rectangle()).onTapGesture { toggleByTap() }
         }
     }
 
@@ -386,7 +384,6 @@ struct IslandRoot: View {
                 RecordingIsland.shared.expand { [state] in
                     state.hover = true
                 }
-                hoverSince = Date()
             }
         } else {
             leaveTask = Task {
@@ -397,11 +394,17 @@ struct IslandRoot: View {
         }
     }
 
-    /// 點展開後的第一列：收起來（游標還在島上，要等它出去再進來才會再展開）。剛展開 0.6 秒內的點擊是展開它的那一下，不算
-    private func collapseByTap() {
-        guard state.hover, Date().timeIntervalSince(hoverSince) > 0.6 else { return }
-        leaveTask?.cancel()
-        state.hover = false
+    /// 點第一列（只有系統的動態島的 Mac，也就是觸控螢幕；其他 Mac 點了照舊沒反應）：收起時展開、展開時收起。
+    /// 剛展開 0.6 秒內的點擊是手指碰到時游標移過來、展開它的那一下，不算
+    private func toggleByTap() {
+        guard state.notch.systemIsland, model.recorder.isRecording else { return }
+        if !state.hover {
+            leaveTask?.cancel()
+            RecordingIsland.shared.expand { [state] in state.hover = true }
+        } else if Date().timeIntervalSince(state.hoverSince) > 0.6 {
+            leaveTask?.cancel()
+            state.hover = false
+        }
     }
 }
 
