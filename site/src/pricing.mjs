@@ -5,13 +5,15 @@
 // 2026-12-07 起列 iPhone 在 App Store 的價格（docs/website.md §22.3；跟 App Store Connect 一樣，改了兩邊一起改），官網訂閱（Paddle）的價格寫在下面那一行。
 // 價格、額度要跟拾音雲端的方案表（雲端的 0001、0004、0005 migration，後台的方案頁）一樣，改了兩邊一起改。
 
+import { enterprise } from './enterprise.mjs';
+
 // 雲端紀錄的那一列要伺服器開放才放（docs/website.md §21）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const pricingUpdated = '2026-12-07';
+export const pricingUpdated = '2026-12-12';
 
-// compare 的每一格：true 打勾、false 沒有、字串直接寫
+// 功能對照表的列用企業版頁的那一份（enterprise.mjs 的 compare.rows：true 打勾、false 沒有、字串直接寫），兩頁一致
 export const pricing = {
   zh: {
     title: '方案：個人版免費、拾音雲端訂閱、企業版寫信洽詢｜拾音 Shiyin',
@@ -46,26 +48,13 @@ export const pricing = {
           '公司詞彙表，全公司的拾音自動帶入',
           '用公司帳號登入（Google Workspace 或帳號密碼）',
           '管理後台：員工、用量報表、稽核紀錄',
+          '公司規定、敏感資訊遮蔽、資料庫加密',
         ],
       },
     ],
     compare: {
       h2: '功能對照',
       head: '功能',
-      rows: [
-        ['錄音、即時逐字稿、我的筆記', true, true],
-        ['在電腦上轉錄、分出說話者', true, true],
-        ['轉錄交給公司的伺服器（顯示卡）', false, true],
-        ['整理工具', '自己的訂閱或 API', '公司選的模型，或自己的'],
-        ['待確認、問會議、心智圖', true, true],
-        ['資料夾、人物、搜尋', true, true],
-        ['匯出、用 email 寄出', true, true],
-        ['透過公司的伺服器分享給同事', false, true],
-        ['公司詞彙表', false, true],
-        ['公司帳號登入、管理後台、稽核紀錄', false, true],
-        ['Mac、Windows', true, true],
-        ['費用', '免費', '寫信洽詢'],
-      ],
     },
     cloud: {
       h2: '拾音雲端',
@@ -131,26 +120,13 @@ export const pricing = {
           'A company glossary every Shiyin picks up automatically',
           'Sign in with company accounts (Google Workspace or a password)',
           'Admin console: people, usage reports, audit log',
+          'Company policies, sensitive data redaction, database encryption',
         ],
       },
     ],
     compare: {
       h2: 'Compare',
       head: 'Feature',
-      rows: [
-        ['Recording, live transcript, my notes', true, true],
-        ['Transcription and speakers on your computer', true, true],
-        ['Transcription on the company server (GPU)', false, true],
-        ['Summarizer', 'Your own subscription or API key', 'The company’s model, or your own'],
-        ['Questions to confirm, Ask, mind map', true, true],
-        ['Folders, People, search', true, true],
-        ['Export and send by email', true, true],
-        ['Share with coworkers through the company server', false, true],
-        ['Company glossary', false, true],
-        ['Company sign-in, admin console, audit log', false, true],
-        ['Mac and Windows', true, true],
-        ['Price', 'Free', 'Get in touch'],
-      ],
     },
     cloud: {
       h2: 'Shiyin Cloud',
@@ -216,26 +192,13 @@ export const pricing = {
           '会社の用語集を全員の拾音に自動で反映',
           '会社のアカウントでサインイン（Google Workspace またはパスワード）',
           '管理画面：社員、利用状況レポート、監査ログ',
+          '会社のルール、機密情報のマスキング、データベース暗号化',
         ],
       },
     ],
     compare: {
       h2: '機能の比較',
       head: '機能',
-      rows: [
-        ['録音、リアルタイム文字起こし、メモ', true, true],
-        ['パソコン上での文字起こしと話者分け', true, true],
-        ['会社のサーバー（GPU）で文字起こし', false, true],
-        ['議事録ツール', '自分のサブスクリプションか API', '会社のモデル、または自分のもの'],
-        ['確認事項、質問、マインドマップ', true, true],
-        ['フォルダ、人物、検索', true, true],
-        ['書き出し、メールで送る', true, true],
-        ['会社のサーバー経由で同僚と共有', false, true],
-        ['会社の用語集', false, true],
-        ['会社アカウントでのサインイン、管理画面、監査ログ', false, true],
-        ['Mac、Windows', true, true],
-        ['料金', '無料', 'お問い合わせ'],
-      ],
     },
     cloud: {
       h2: '拾音クラウド',
@@ -297,7 +260,7 @@ export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHre
   const cell = (v) => v === true ? `<td class="pr-yes">${TICK}<span class="pr-sr">${YES[lang]}</span></td>`
     : v === false ? `<td class="pr-no"><span aria-hidden="true">—</span><span class="pr-sr">${NO[lang]}</span></td>`
     : `<td>${v}</td>`;
-  const rows = t.compare.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n');
+  const rows = enterprise[lang].compare.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n');
   return `<section class="pr-hero col" data-reveal>
   <h1>${t.h1}</h1>
   <p class="lead">${t.lead}</p>

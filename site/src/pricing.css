@@ -67,3 +67,9 @@
   .pr-cloud .pr-table { display: none; }
   .pr-cloud-cards { display: block; margin-top: 24px; }
 }
+/* 手機上功能對照表三欄直接放得下（同企業版頁），不用左右滑才看到企業版那一欄 */
+@media (max-width: 560px) {
+  .pr-compare:not(.pr-cloud) table { min-width: 0; font-size: 14px; }
+  .pr-compare:not(.pr-cloud) th, .pr-compare:not(.pr-cloud) td { padding: 11px 6px; }
+  .pr-compare:not(.pr-cloud) td { width: 27%; font-size: 13px; }
+}
