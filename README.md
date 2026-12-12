@@ -111,7 +111,9 @@ macOS 的會議紀錄 app。錄下會議（現場或線上），錄音中就能�
 ### 用 DMG 安裝
 
 1. 取得 `Shiyin-<版本>.dmg`（[官網](https://shiyin.weibuilds.com)、這個 repo 的 Releases，或向維護的人拿），打開後把「拾音」拖到旁邊的 Applications（應用程式）。
-2. 拾音沒有經過 Apple 公證，第一次打開會被擋下：先按「完成」（不要按「丟到垃圾桶」），再到「系統設定 → 隱私權與安全性」的「安全性」按「強制打開」（只要做一次）。DMG 裡的「安裝說明.pdf」有完整步驟（英文版是「Install Guide.pdf」）。
+2. 6.0.0 起拾音用 Apple 的 Developer ID 簽章、經過公證：第一次打開時 macOS 會問「這是從網路下載的 app，確定要打開嗎？」，按「打開」就好。DMG 裡的「安裝說明.pdf」有完整步驟（英文版是「Install Guide.pdf」）。
+   - 從 5.x 更新到 6.0.0 時，macOS 會再問一次麥克風、錄製系統音訊等權限，按「允許」就好。
+   - 比 5.5.3 舊的版本在 app 裡更新會說「新版的簽章不符」：到官網下載一次 DMG，拖進「應用程式」取代，會議資料都會保留，之後照常在 app 裡更新。
 3. 第一次打開會出現引導：允許麥克風、下載轉錄模型（約 1.7 GB）、選整理工具。每一步都可以略過，之後在設定裡補做。
 4. 3.1.1 起，拾音會自動檢查這個 repo 的 Releases 有沒有新版，詢問你之後自動更新。
 
@@ -209,7 +211,9 @@ Windows 版推 `win-vX.Y.Z` 的 tag（標題寫「拾音 Windows X.Y.Z」「Shiy
 
 | 名稱 | 種類 | 用途 |
 |---|---|---|
-| `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` | Secret | 自簽憑證。用 `scripts/export-signing-cert.sh --to-github <owner/repo>` 從自己的電腦設定，CI 簽出來的 app 才會跟你電腦上建的一致；沒有設定就用 ad-hoc 簽章 |
+| `SHIYIN_DEVELOPER_ID` | Variable | 設成 `1` 時推的 tag 用 Developer ID 簽、送公證（要有下一列的 secrets；官網的安裝步驟跟著換，[design §112](docs/design.md)） |
+| `SHIYIN_DEVID_P12`、`SHIYIN_DEVID_P12_PASSWORD`、`SHIYIN_DEVID_PROFILE`、`SHIYIN_NOTARY_KEY`、`SHIYIN_NOTARY_KEY_ID`、`SHIYIN_NOTARY_ISSUER` | Secret | Developer ID 的憑證、iCloud 的描述檔、公證用的 App Store Connect API 金鑰，`scripts/export-signing-cert.sh --devid --to-github <owner/repo>` 一次設好 |
+| `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` | Secret | 自簽憑證（沒有開發者帳號時）。用 `scripts/export-signing-cert.sh --to-github <owner/repo>` 從自己的電腦設定，CI 簽出來的 app 才會跟你電腦上建的一致；沒有設定就用 ad-hoc 簽章 |
 | `SHIYIN_UPDATE_URL` | Variable | 寫進 app 的更新網址 |
 | `SHIYIN_USAGE_URL` | Variable | 寫進 app 的匿名使用統計網址（選填；沒設就不送統計） |
 | `SHIYIN_RELEASES_REPO`、`SHIYIN_RELEASES_TOKEN` | Variable、Secret | 另外發布到一個公開的 repo（程式碼維持私人、又想讓 app 自動更新時用） |
@@ -329,7 +333,6 @@ sqlite3 ~/Library/Application\ Support/Shiyin/shiyin.sqlite             # 看資
 
 ## 已知限制
 
-- 沒有 Apple 開發者帳號，app 沒有公證，第一次打開要手動放行。
 - 錄音中的即時逐字稿用的是系統內建的辨識，不吃詞彙表，英文專有名詞常常不準（例如 Redis 變成 readis）。錄完後的正式轉錄會用詞彙表修正。
 - 轉錄的準確度：在公開的真人中文會議（遠距收音、6 人）上，字錯誤率 Breeze 約 29%、macOS 內建約 25%、可選的 Qwen3-ASR 約 18%，以漏掉搶話和語助詞為主；整理出來的會議紀錄仍然正確。台灣國語的朗讀句子（中英夾雜）兩個模型都約 2%。筆電或耳機收音的會議應該會好很多。
 - 說話者辨識：很短、而且大部分時間只有一個人在講的錄音，話少的人可能被併進別人。逐字稿的一段裡如果換人說話，整段只會標一個說話者；Qwen3-ASR 的段落（最長 15 秒）比 Breeze 的粗，搶話多的會議標錯的比例高一些。
