@@ -1,6 +1,6 @@
 // 給搜尋引擎和 AI 讀的資料（docs/website.md §14）：JSON-LD 結構化資料、/llms.txt。
 
-import { content, LANGS, GITHUB } from './content.mjs';
+import { content, LANGS, GITHUB, NOTARIZED } from './content.mjs';
 import { ROUTES } from './pages.mjs';
 import { iphone, APP_STORE_URL } from './iphone.mjs';
 
@@ -294,7 +294,9 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 - Needs macOS 26 on Apple Silicon, or Windows 11; the iPhone app needs iOS 26 and transcribes on a server. There is no Linux, iPad or Android version.
 - Meeting languages: Chinese (Mandarin), English, Japanese, Cantonese and Korean (experimental). Taiwanese Hokkien is not supported.
 - The interface is in English, Traditional Chinese and Simplified Chinese.
-- macOS and Windows block the app the first time it is opened (it is not notarized by Apple, and Windows SmartScreen does not recognize it yet). The home page and the Windows page show the one extra step to open it.
+${NOTARIZED
+    ? '- The Mac app is signed with an Apple Developer ID and notarized by Apple (6.0.0 and later), so it opens like any downloaded app. The Windows installer is not code-signed yet, so Windows SmartScreen asks for one extra step the first time; the Windows page shows it.'
+    : '- macOS and Windows block the app the first time it is opened (it is not notarized by Apple, and Windows SmartScreen does not recognize it yet). The home page and the Windows page show the one extra step to open it.'}
 
 ## Pages
 

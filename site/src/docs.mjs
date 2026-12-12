@@ -1083,7 +1083,7 @@ export const TOPICS = [
     en: { name: 'Getting started', lead: 'Download, install and set up Shiyin. It takes about five minutes.' },
     pages: [
       P('requirements', ['getting-started.requirements'], { desc: '拾音需要的晶片、系統、記憶體和磁碟空間。' }, { desc: 'The chip, macOS version, memory and disk space Shiyin needs.' }),
-      P('install', ['getting-started.install', 'getting-started.welcome'], { h1: '安裝和第一次打開', desc: '用 DMG 安裝、第一次打開被擋下來時怎麼辦，和四步的引導。' }, { h1: 'Install and first launch', desc: 'Install from the DMG, get past the first-launch block, and go through the four-step setup.' }),
+      P('install', ['getting-started.install', 'getting-started.welcome'], { h1: '安裝和第一次打開', desc: NOTARIZED ? '用 DMG 安裝，和第一次打開的四步引導。' : '用 DMG 安裝、第一次打開被擋下來時怎麼辦，和四步的引導。' }, { h1: 'Install and first launch', desc: NOTARIZED ? 'Install from the DMG and go through the four-step setup.' : 'Install from the DMG, get past the first-launch block, and go through the four-step setup.' }),
       P('summarizer', ['getting-started.summarizer'], { desc: '整理會議紀錄要用哪個 AI：自己的訂閱、API key，或不整理。' }, { desc: 'Which AI writes your meeting notes: your own subscription, an API key, or none.' }),
       P('first-meeting', ['getting-started.first-meeting'], { desc: '從按下錄音到拿到會議紀錄，第一場會議怎麼錄。' }, { desc: 'From pressing Record to getting your notes: your first meeting.' }),
     ],
