@@ -1956,6 +1956,23 @@
         }
       }
     },
+    "取消重點": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Bookmark"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消重点"
+          }
+        }
+      }
+    },
     "另存一份": {
       "extractionState": "manual",
       "localizations": {

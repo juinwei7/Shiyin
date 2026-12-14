@@ -474,6 +474,18 @@ public sealed class TranscriptTab
         // 時間、說話者對齊第一行（同 Mac 的 firstTextBaseline）：預設是上下置中，長的段落、有校正建議時會對不齊
         time.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(time);
+        // 標成重點的句子（R8.5、M§74）：星號放在時間欄左邊的內距，跟第一行對齊
+        if (segment.Id is long markedId && d.Bookmarks.Any(b => d.SegmentId(b.Time) == markedId))
+        {
+            var star = new FontIcon
+            {
+                Glyph = "\uE735", FontSize = Ui.C(10), Foreground = Ui.Celadon, HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(-9, Ui.C(4), 0, 0),
+            };
+            ToolTipService.SetToolTip(star, L.T("已標記"));
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(star, L.T("已標記"));
+            grid.Children.Add(star);
+        }
         if (segment.Speaker is int idx)
         {
             // 頭像加名字（M§58.2、R83.2）：名字太長時切掉，頭像一直看得到
@@ -569,6 +581,14 @@ public sealed class TranscriptTab
         // 同「拆成兩句…」「刪除這句」用「句」（R160.8）
         menu.Items.Add(Ui.Item(L.T("編輯這一句"), () => StartEdit(segment)));
         menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(segment.Text)));
+        // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
+        if (segment.Id is long markId && detail is { Meeting.Id: long markMeeting } md)
+        {
+            var marks = md.Bookmarks.Where(b => b.Id is not null && md.SegmentId(b.Time) == markId).Select(b => b.Id!.Value).ToList();
+            menu.Items.Add(marks.Count == 0
+                ? Ui.Item(L.T("標記重點"), () => host.Controller.AddBookmark(markMeeting, segment.Start, Bookmark.SentenceLabel(segment.Text)), glyph: "\uE734")
+                : Ui.Item(L.T("取消重點"), () => { foreach (var mark in marks) host.Controller.DeleteBookmark(markMeeting, mark); }, glyph: "\uE735"));
+        }
         if (segment.Id is long id && segment.Kind == "final")
         {
             var d = detail!;

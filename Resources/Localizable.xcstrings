@@ -10504,6 +10504,23 @@
         }
       }
     },
+    "取消重點": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消重点"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Bookmark"
+          }
+        }
+      }
+    },
     "另存一份": {
       "extractionState": "manual",
       "localizations": {

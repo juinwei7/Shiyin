@@ -12,6 +12,17 @@ namespace Shiyin.Tests;
 public class UtilTests
 {
     /// <summary>會議內容的文字大小（R59.3、M§38.5）：七段、存 −1～5、超出範圍拉回來</summary>
+    /// <summary>逐字稿的一句標成重點時的名稱（R8.5）：前後空白去掉，超過 30 個字（字素）取前 30 個加「…」（同 Mac 的 testBookmarkSentenceLabel）</summary>
+    [Fact]
+    public void BookmarkSentenceLabel()
+    {
+        Assert.Equal("預算下週三前要定案。", Bookmark.SentenceLabel("  預算下週三前要定案。\n"));
+        Assert.Equal(new string('字', 30), Bookmark.SentenceLabel(new string('字', 30)));
+        Assert.Equal(new string('字', 30) + "…", Bookmark.SentenceLabel(new string('字', 31)));
+        Assert.Equal(string.Concat(Enumerable.Repeat("👨‍👩‍👧", 30)) + "…", Bookmark.SentenceLabel(string.Concat(Enumerable.Repeat("👨‍👩‍👧", 31))));
+        Assert.Equal("", Bookmark.SentenceLabel("　 "));
+    }
+
     [Fact]
     public void TextSizesClampAndLabel()
     {

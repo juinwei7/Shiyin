@@ -83,6 +83,9 @@ struct TranscriptTab: View {
 
     private var pendingCorrections: Int { detail.corrections.filter { $0.status == "pending" }.count }
 
+    /// 有重點標記落在裡面的句子（R8.5）
+    private var bookmarkedSegments: Set<Int64> { Set(detail.bookmarks.compactMap { detail.segmentId(at: $0.time) }) }
+
     var body: some View {
         #if DEBUG
         let _ = DebugMetrics.bump("transcriptBody")
@@ -142,8 +145,9 @@ struct TranscriptTab: View {
                 cleanPlaceholder
                 Spacer()
             } else if snapshotMode {
+                let bookmarked = bookmarkedSegments
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(visibleSegments.prefix(18)) { segment in row(segment) }
+                    ForEach(visibleSegments.prefix(18)) { segment in row(segment, bookmarked: bookmarked) }
                 }
                 .contentFont()   // 文字大小（design §38.5）
                 .frame(maxWidth: 760 * scale, alignment: .leading)
@@ -152,6 +156,7 @@ struct TranscriptTab: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let segments = visibleSegments
+                let bookmarked = bookmarkedSegments
                 // 會議中的畫面夾在逐字稿裡（design §83.4）
                 let placement = ScreenPlacement.place(detail.screens, starts: segments.map(\.start))
                 // 麥克風暫停的時段（R116.7、design §90.2）也照時間夾進去
@@ -166,7 +171,7 @@ struct TranscriptTab: View {
                                 if let paused = pauses.before[index] {
                                     ForEach(paused, id: \.start) { MicPauseRow(pause: $0) }
                                 }
-                                row(segment)
+                                row(segment, bookmarked: bookmarked)
                                     .id(segment.id)
                             }
                             ForEach(placement.trailing) { screenRow($0) }
@@ -563,7 +568,7 @@ struct TranscriptTab: View {
     }
 
     @ViewBuilder
-    private func row(_ segment: Segment) -> some View {
+    private func row(_ segment: Segment, bookmarked: Set<Int64>) -> some View {
         let isHighlighted = segment.id == model.highlightSegment
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             // 正在播放的那一段，時間點用強調色（design §101.2）
@@ -639,6 +644,17 @@ struct TranscriptTab: View {
         .overlay(alignment: .leading) {
             if segment.lowConfidence {
                 RoundedRectangle(cornerRadius: 1).fill(Color.signal).frame(width: 3).padding(.vertical, 6)
+            }
+        }
+        // 標成重點的句子（R8.5）：星號畫在列左邊的空白，跟第一行對齊
+        .overlay(alignment: .topLeading) {
+            if let id = segment.id, bookmarked.contains(id) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 9 * scale))
+                    .foregroundStyle(Color.celadon)
+                    .offset(x: -14, y: 6 + 5 * scale)
+                    .help("已標記")
+                    .accessibilityLabel("已標記")
             }
         }
         // 自己畫的選單（R105.4、design §79）：可以選取的文字上按右鍵原本跳出系統的文字選單，空白處沒有選單（GitHub #19）；
@@ -779,6 +795,13 @@ struct TranscriptTab: View {
                 NSPasteboard.general.setString(segment.text, forType: .string)
             },
         ]
+        // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
+        if let id = segment.id {
+            let marks = detail.bookmarks.filter { detail.segmentId(at: $0.time) == id }.compactMap(\.id)
+            entries.append(marks.isEmpty
+                ? .action(String(localized: "標記重點"), icon: "star") { model.addBookmark(at: segment.start, label: Bookmark.sentenceLabel(segment.text)) }
+                : .action(String(localized: "取消重點"), icon: "star.slash") { marks.forEach(model.deleteBookmark) })
+        }
         guard let id = segment.id, segment.kind == "final" else { return entries }
         entries.append(.divider)
         // 改這句的說話者（design §24.3、R23.2）

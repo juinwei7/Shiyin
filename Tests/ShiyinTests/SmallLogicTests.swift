@@ -31,6 +31,15 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertTrue(LLMError.notConfigured("").isSetupProblem)
     }
 
+    /// 逐字稿的一句標成重點時的名稱（R8.5）：前後空白去掉，超過 30 個字（字素）取前 30 個加「…」（同 Windows 的 BookmarkSentenceLabel）
+    func testBookmarkSentenceLabel() {
+        XCTAssertEqual(Bookmark.sentenceLabel("  預算下週三前要定案。\n"), "預算下週三前要定案。")
+        XCTAssertEqual(Bookmark.sentenceLabel(String(repeating: "字", count: 30)), String(repeating: "字", count: 30))
+        XCTAssertEqual(Bookmark.sentenceLabel(String(repeating: "字", count: 31)), String(repeating: "字", count: 30) + "…")
+        XCTAssertEqual(Bookmark.sentenceLabel(String(repeating: "👨‍👩‍👧", count: 31)), String(repeating: "👨‍👩‍👧", count: 30) + "…")
+        XCTAssertEqual(Bookmark.sentenceLabel("　 "), "")
+    }
+
     @MainActor func testVersionCompare() {
         XCTAssertTrue(Updater.isNewer("3.0.10", than: "3.0.9"))
         XCTAssertTrue(Updater.isNewer("5.6", than: "5.5.2"))

@@ -136,6 +136,14 @@ public sealed class Bookmark
     public long MeetingId { get; set; }
     public double Time { get; set; }
     public string Label { get; set; } = "";
+
+    /// <summary>逐字稿的一句標成重點時的名稱（R8.5）：前後空白去掉，超過 30 個字（字素）取前 30 個加「…」（同 Mac 的 Bookmark.sentenceLabel）</summary>
+    public static string SentenceLabel(string text)
+    {
+        var trimmed = text.Trim();
+        var info = new System.Globalization.StringInfo(trimmed);
+        return info.LengthInTextElements > 30 ? info.SubstringByTextElements(0, 30) + "…" : trimmed;
+    }
 }
 
 /// <summary>麥克風暫停的一段（R116.7、M§90.2）：錄音中還沒繼續時 End 是 null，存進資料庫的都有 End</summary>

@@ -179,6 +179,12 @@ struct Bookmark: SnakeCaseRecord, Identifiable, Hashable {
     var label: String = ""
 
     mutating func didInsert(_ inserted: InsertionSuccess) { id = inserted.rowID }
+
+    /// 逐字稿的一句標成重點時的名稱（R8.5）：前後空白去掉，超過 30 個字取前 30 個加「…」（同 Windows 的 Bookmark.SentenceLabel）
+    nonisolated static func sentenceLabel(_ text: String) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.count > 30 ? String(trimmed.prefix(30)) + "…" : trimmed
+    }
 }
 
 /// 逐字稿校正建議（design §17.4、R14.4）：pending 待確認、accepted 已接受（段落文字已改）、rejected 已拒絕
