@@ -18,6 +18,27 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertFalse(FloatingMenuState.heading(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 60, y: 100), toward: left))
     }
 
+    /// 方向看幾次移動之前的位置：斜著往子選單移、跨進下一列那一下剛好只往下動，子選單也不能被換掉；直直往下才馬上換
+    @MainActor
+    func testFloatingMenuDiagonalMoveKeepsSubmenu() {
+        func menu() -> FloatingMenuState {
+            let items = [MenuEntry.action("改名") {}]
+            let state = FloatingMenuState(entries: [.submenu("甲", items), .submenu("乙", items), .submenu("丙", items)], dismiss: {})
+            for i in 0..<3 { state.rowFrames[i] = CGRect(x: 0, y: CGFloat(i) * 24, width: 200, height: 24) }
+            state.submenuFrame = CGRect(x: 200, y: 0, width: 180, height: 120)
+            state.trackMouse(CGPoint(x: 100, y: 12))
+            return state
+        }
+        let diagonal = menu()
+        XCTAssertEqual(diagonal.openSubmenu, 0)
+        for p in [CGPoint(x: 110, y: 16), CGPoint(x: 120, y: 20), CGPoint(x: 130, y: 23), CGPoint(x: 130, y: 25)] { diagonal.trackMouse(p) }
+        XCTAssertEqual(diagonal.highlighted, 1)
+        XCTAssertEqual(diagonal.openSubmenu, 0)
+        let down = menu()
+        for p in [CGPoint(x: 100, y: 16), CGPoint(x: 100, y: 20), CGPoint(x: 100, y: 25)] { down.trackMouse(p) }
+        XCTAssertEqual(down.openSubmenu, 1)
+    }
+
     /// 標記重點對到的句子（R8.5、design §74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒
     func testBookmarkMapsToItsOwnSentence() throws {
         let db = try makeDatabase()

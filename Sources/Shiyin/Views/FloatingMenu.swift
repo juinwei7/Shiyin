@@ -340,6 +340,9 @@ final class FloatingMenuState {
     /// 子選單在面板裡的框、最後一次滑鼠移動的位置（都是左上原點）：換子選單之前看游標是不是已經在子選單裡
     @ObservationIgnored var submenuFrame: CGRect = .zero
     @ObservationIgnored var lastPoint: CGPoint?
+    /// 最近幾次滑鼠移動的位置（舊的在前）：看方向用幾次之前的位置當起點，一次移動的位移太小、方向不準
+    /// （斜著移的時候也常有一下只往下動），只看一下的話斜著移向子選單會被當成換人、子選單被換掉
+    @ObservationIgnored private var recentPoints: [CGPoint] = []
 
     func hover(_ index: Int, from previous: CGPoint? = nil) {
         highlighted = index
@@ -373,7 +376,9 @@ final class FloatingMenuState {
     /// 游標移動：照現在的位置亮那一列（第一層換列會開、換子選單；離開選單時只留子選單那一列亮著）
 
     func trackMouse(_ point: CGPoint) {
-        let previous = lastPoint
+        let previous = recentPoints.first
+        recentPoints.append(point)
+        if recentPoints.count > 4 { recentPoints.removeFirst() }
         lastPoint = point
         if openSubmenu != nil, let j = subRowFrames.first(where: { $0.value.contains(point) })?.key {
             if subHighlighted != j { hoverSubmenu(j) }
@@ -387,7 +392,7 @@ final class FloatingMenuState {
 
     private func isSubmenu(_ i: Int) -> Bool { if case .submenu = entries[i].kind { true } else { false } }
 
-    /// 游標是不是正往子選單移：往子選單那一邊移動，而且落在「上一個位置、子選單靠近這邊的上下兩角」圍成的三角形裡（上下多留 4 點）
+    /// 游標是不是正往子選單移：往子選單那一邊移動，而且落在「起點（幾次移動之前的位置）、子選單靠近這邊的上下兩角」圍成的三角形裡（上下多留 4 點）
     nonisolated static func heading(from previous: CGPoint?, to point: CGPoint, toward submenu: CGRect) -> Bool {
         guard let previous, submenu.width > 0, submenu.height > 0 else { return false }
         let right = submenu.midX > previous.x

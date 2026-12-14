@@ -10,7 +10,9 @@ struct MeetingDetailView: View {
     var body: some View {
         @Bindable var model = model
         VStack(spacing: 0) {
+            // 換會議時重新建立：編輯會議資訊的彈窗、猜到的名字的視窗、與會者的選單是這場的（D256）；頁首不大，重建不會慢
             MeetingTop(detail: detail, isRecording: isRecordingThis)
+                .id(detail.meeting.id)
                 .environment(\.textScale, 1)   // 標題列不跟著文字大小（R59.2）
 
             Divider()
@@ -29,7 +31,8 @@ struct MeetingDetailView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                if detail.meeting.hasAudio { PlayerBar(detail: shown) }
+                // 換會議時重新建立：議題帶滑過時開著的卡片是這場的
+                if detail.meeting.hasAudio { PlayerBar(detail: shown).id(detail.meeting.id) }
                 else if let cloud = CloudRecords.downloadingAudio(detail.meeting.id) {
                     // 錄音還在從雲端下載：打開時馬上同步一輪（這場排最前面），下載好就換成播放條（design §117.3）
                     CloudAudioDownloading(cloud: cloud)
@@ -73,13 +76,18 @@ struct MeetingDetailView: View {
 /// 頁首的資訊列（design §16.3、§59）：資訊和選單放得下就排一行（中間撐開），放不下選單換到下一行，資訊用整行的寬度。
 /// 原本用 ViewThatFits：每次排版都把兩種擺法（裡面的與會者又有四種）整個量一遍，畫面上任何地方一動
 /// （打字、捲動、展開筆記）頁首就跟著重量，2,000 句的會議打一個字要卡 0.2 秒（GitHub #66）。
-/// 兩個子 view 的理想大小記在 cache，內容變了 SwiftUI 會叫 updateCache 才重量
+/// 兩個子 view 的理想大小、換行時資訊的大小記在 cache，內容變了 SwiftUI 會叫 updateCache 才重量
 struct InfoRowLayout: Layout {
     /// 同一行時資訊和選單中間至少留的寬（原本 HStack 的兩段間距）、換行時兩行之間
     var gap: CGFloat = 24
     var lineSpacing: CGFloat = 8
 
-    struct Cache { var info: CGSize; var menus: CGSize }
+    struct Cache {
+        var info: CGSize
+        var menus: CGSize
+        /// 換行時資訊在這個寬度下的大小：與會者多、英文介面常走這條，一樣不每次重量
+        var wrapped: (width: CGFloat, info: CGSize)?
+    }
 
     func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
     func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
@@ -88,17 +96,23 @@ struct InfoRowLayout: Layout {
         Cache(info: subviews[0].sizeThatFits(.unspecified), menus: subviews[1].sizeThatFits(.unspecified))
     }
 
-    private func oneLine(_ width: CGFloat?, _ cache: Cache) -> Bool {
-        guard let width else { return true }
-        return cache.info.width + gap + cache.menus.width <= width
+    private func oneLine(_ width: CGFloat, _ cache: Cache) -> Bool {
+        cache.info.width + gap + cache.menus.width <= width
+    }
+
+    private func wrappedInfo(_ width: CGFloat, _ subviews: Subviews, _ cache: inout Cache) -> CGSize {
+        if let wrapped = cache.wrapped, wrapped.width == width { return wrapped.info }
+        let info = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        cache.wrapped = (width, info)
+        return info
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
-        if oneLine(proposal.width, cache) {
+        // 沒給寬度（問理想大小）時排一行
+        guard let width = proposal.width, !oneLine(width, cache) else {
             return CGSize(width: proposal.width ?? cache.info.width + gap + cache.menus.width, height: max(cache.info.height, cache.menus.height))
         }
-        let width = proposal.width ?? max(cache.info.width, cache.menus.width)
-        let info = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        let info = wrappedInfo(width, subviews, &cache)
         return CGSize(width: width, height: info.height + lineSpacing + cache.menus.height)
     }
 
@@ -109,7 +123,7 @@ struct InfoRowLayout: Layout {
             subviews[1].place(at: CGPoint(x: bounds.maxX - cache.menus.width, y: bounds.minY + (height - cache.menus.height) / 2),
                               proposal: ProposedViewSize(cache.menus))
         } else {
-            let info = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            let info = wrappedInfo(bounds.width, subviews, &cache)
             subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: info.height))
             subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + info.height + lineSpacing), proposal: ProposedViewSize(cache.menus))
         }
