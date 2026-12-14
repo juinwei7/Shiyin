@@ -333,14 +333,15 @@ final class FloatingMenuState {
         action()
     }
 
-    /// 子選單開著時滑到別的列，等一下才換（同系統選單）：斜著往子選單移的時候會經過別的列，
-    /// 一經過就換掉的話子選單點不到（2026-11-17 自己驗收時發現）；這段時間滑進子選單就不換
+    /// 子選單開著時滑到別的列：游標正往子選單移（斜著經過別的列）才等一下再換，這段時間滑進子選單就不換；
+    /// 一經過就換掉的話子選單點不到（2026-11-17 自己驗收時發現）。其他時候馬上換（同系統選單）：原本一律等 0.45 秒，
+    /// 「+N」裡一個人換到下一個人都要等（GitHub #66）
     @ObservationIgnored private var pendingSwitch: Task<Void, Never>?
     /// 子選單在面板裡的框、最後一次滑鼠移動的位置（都是左上原點）：換子選單之前看游標是不是已經在子選單裡
     @ObservationIgnored var submenuFrame: CGRect = .zero
     @ObservationIgnored var lastPoint: CGPoint?
 
-    func hover(_ index: Int) {
+    func hover(_ index: Int, from previous: CGPoint? = nil) {
         highlighted = index
         pendingSwitch?.cancel()
         let apply = { [weak self] in
@@ -352,9 +353,10 @@ final class FloatingMenuState {
                 self.setOpenSubmenu(nil)
             }
         }
-        guard openSubmenu != nil, openSubmenu != index else { apply(); return }
+        guard openSubmenu != nil, openSubmenu != index, let point = lastPoint,
+              Self.heading(from: previous, to: point, toward: submenuFrame) else { apply(); return }
         pendingSwitch = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .milliseconds(300))
             guard let self, !Task.isCancelled else { return }
             if let point = self.lastPoint, self.submenuFrame.insetBy(dx: -4, dy: -4).contains(point) {
                 self.highlighted = self.openSubmenu
@@ -371,11 +373,12 @@ final class FloatingMenuState {
     /// 游標移動：照現在的位置亮那一列（第一層換列會開、換子選單；離開選單時只留子選單那一列亮著）
 
     func trackMouse(_ point: CGPoint) {
+        let previous = lastPoint
         lastPoint = point
         if openSubmenu != nil, let j = subRowFrames.first(where: { $0.value.contains(point) })?.key {
             if subHighlighted != j { hoverSubmenu(j) }
         } else if let i = rowFrames.first(where: { $0.value.contains(point) })?.key {
-            if highlighted != i || (openSubmenu == nil && isSubmenu(i)) { hover(i) }
+            if highlighted != i || (openSubmenu == nil && isSubmenu(i)) { hover(i, from: previous) }
         } else if openSubmenu == nil || !submenuFrame.contains(point) {
             if highlighted != openSubmenu { highlighted = openSubmenu }
             if subHighlighted != nil { subHighlighted = nil }
@@ -383,6 +386,18 @@ final class FloatingMenuState {
     }
 
     private func isSubmenu(_ i: Int) -> Bool { if case .submenu = entries[i].kind { true } else { false } }
+
+    /// 游標是不是正往子選單移：往子選單那一邊移動，而且落在「上一個位置、子選單靠近這邊的上下兩角」圍成的三角形裡（上下多留 4 點）
+    nonisolated static func heading(from previous: CGPoint?, to point: CGPoint, toward submenu: CGRect) -> Bool {
+        guard let previous, submenu.width > 0, submenu.height > 0 else { return false }
+        let right = submenu.midX > previous.x
+        guard right ? point.x > previous.x : point.x < previous.x else { return false }
+        let edge = right ? submenu.minX : submenu.maxX
+        let a = CGPoint(x: edge, y: submenu.minY - 4), b = CGPoint(x: edge, y: submenu.maxY + 4)
+        func cross(_ p: CGPoint, _ q: CGPoint) -> CGFloat { (q.x - p.x) * (point.y - p.y) - (q.y - p.y) * (point.x - p.x) }
+        let sides = [cross(previous, a), cross(a, b), cross(b, previous)]
+        return !(sides.contains { $0 < 0 } && sides.contains { $0 > 0 })
+    }
 
     /// 滑進子選單：取消還沒換的，亮回子選單那一列
     func hoverSubmenu(_ index: Int) {

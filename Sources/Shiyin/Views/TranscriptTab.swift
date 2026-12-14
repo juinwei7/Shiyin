@@ -16,8 +16,8 @@ struct TranscriptTab: View {
     /// 目前跳到的那一段（R111.3）：游標換了才設，每一列不用重算 matches
     @State private var currentMatch: Int64?
     @State private var editingId: Int64?
-    @State private var editText = ""
-    @State private var draftTask: Task<Void, Never>?
+    /// 編輯中那一句的文字：只有輸入框（SegmentEditField）讀，打字時不重算整份逐字稿（GitHub #66）
+    @State private var edit = SegmentEditBuffer()
     @State private var showReplace = false
     @State private var showCorrectionGroups = false
     /// 播放中的段落。由 PlaybackFollower 在換段時才更新，只有每一列的時間點、底色讀它，換段時整份列表不重算（design §21.12、GitHub #62）
@@ -226,13 +226,12 @@ struct TranscriptTab: View {
                     }
                     // 單段編輯的草稿（design §21.15、R20.6）：換分頁、換會議、結束拾音都還在
                     .onAppear(perform: restoreEditDraft)
-                    .onChange(of: editText) { _, _ in scheduleEditDraft() }
                     .onDisappear {
-                        draftTask?.cancel()
+                        edit.draftTask?.cancel()
                         saveEditDraft()
                     }
                     .onReceive(NotificationCenter.default.publisher(for: .flushDrafts)) { _ in
-                        draftTask?.cancel()
+                        edit.draftTask?.cancel()
                         saveEditDraft()
                     }
                     #if DEBUG
@@ -597,9 +596,7 @@ struct TranscriptTab: View {
                 splitEditor(segment)
             } else if editingId == segment.id {
                 VStack(alignment: .trailing, spacing: 6) {
-                    TextField("段落內容", text: $editText, axis: .vertical).meetingText()
-                        .textFieldStyle(.sheet)
-                        .onSubmit { saveEdit(segment) }
+                    SegmentEditField(buffer: edit, onChange: scheduleEditDraft) { saveEdit(segment) }
                     HStack(spacing: 8) {
                         Button("取消") { cancelEdit() }
                             .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
@@ -869,12 +866,12 @@ struct TranscriptTab: View {
         }
         // 正在改別段的話，那一段的草稿不留（跟按取消一樣）
         if editingId != nil && editingId != segment.id { cancelEdit() }
-        editText = segment.text
+        edit.text = segment.text
         editingId = segment.id
     }
 
     private func saveEdit(_ segment: Segment) {
-        let text = editText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = edit.text.trimmingCharacters(in: .whitespacesAndNewlines)
         if let id = segment.id, !text.isEmpty, text != segment.text { model.updateSegment(id, text: text) }
         clearEditDraft()
         editingId = nil
@@ -886,15 +883,15 @@ struct TranscriptTab: View {
     }
 
     private func clearEditDraft() {
-        draftTask?.cancel()
+        edit.draftTask?.cancel()
         model.deleteDrafts(detail.meeting.id!, prefix: "segment:")
     }
 
     /// 打字停 0.8 秒存一次
     private func scheduleEditDraft() {
         guard editingId != nil else { return }
-        draftTask?.cancel()
-        draftTask = Task {
+        edit.draftTask?.cancel()
+        edit.draftTask = Task {
             try? await Task.sleep(for: .milliseconds(800))
             guard !Task.isCancelled else { return }
             saveEditDraft()
@@ -905,7 +902,7 @@ struct TranscriptTab: View {
     private func saveEditDraft() {
         guard let editingId else { return }
         let original = detail.segments.first { $0.id == editingId }?.text
-        model.saveDraft(detail.meeting.id!, key: "segment:\(editingId)", text: editText == original ? "" : editText)
+        model.saveDraft(detail.meeting.id!, key: "segment:\(editingId)", text: edit.text == original ? "" : edit.text)
     }
 
     /// 上次沒存的編輯：回到編輯狀態，內容是草稿
@@ -913,7 +910,7 @@ struct TranscriptTab: View {
         guard editingId == nil, let draft = model.latestDraft(detail.meeting.id!, prefix: "segment:"),
               let id = Int64(draft.key.dropFirst("segment:".count)),
               detail.segments.contains(where: { $0.id == id }) else { return }
-        editText = draft.text
+        edit.text = draft.text
         editingId = id
         model.flashSegment(id)
     }
@@ -1117,3 +1114,25 @@ private final class DoubleClickRegistry {
     }
 }
 
+/// 編輯中那一句的文字（GitHub #66）：放在這個物件、只有輸入框的 view 讀。放在 TranscriptTab 的 @State 的話，
+/// 每打一個字整份逐字稿（2,000 句的會議）都要重算，打字跟不上
+@Observable
+final class SegmentEditBuffer {
+    var text = ""
+    /// 存草稿的計時（打字停 0.8 秒）：不讓畫面觀察，重排計時不會重畫逐字稿
+    @ObservationIgnored var draftTask: Task<Void, Never>?
+}
+
+/// 單句編輯的輸入框：打字只重畫自己；改了就通知存草稿（design §21.15）
+private struct SegmentEditField: View {
+    @Bindable var buffer: SegmentEditBuffer
+    let onChange: () -> Void
+    let onSubmit: () -> Void
+
+    var body: some View {
+        TextField("段落內容", text: $buffer.text, axis: .vertical).meetingText()
+            .textFieldStyle(.sheet)
+            .onSubmit(onSubmit)
+            .onChange(of: buffer.text) { _, _ in onChange() }
+    }
+}

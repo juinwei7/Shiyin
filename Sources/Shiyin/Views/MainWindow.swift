@@ -182,8 +182,9 @@ struct MainView: View {
             // 與我分享的預覽（R125.5、design §99.4）
             SharedPreview(item: item).id(item.id).toolbar { SettingsToolbarItem() }
         } else if let detail = model.detail {
+            // 換會議時不整頁重建（GitHub #66）：頁首、播放列、工具列照舊更新內容就好，整頁拆掉重建每次要多卡 0.1 秒以上；
+            // 每場會議自己的狀態（紀錄的編輯、逐字稿和提問的草稿、錄音畫面）在各自的 view 用 .id 換
             MeetingDetailView(detail: detail)
-                .id(detail.meeting.id)
         } else {
             EmptyDetailView().toolbar { SettingsToolbarItem() }
         }

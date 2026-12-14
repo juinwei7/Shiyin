@@ -2,6 +2,22 @@ import XCTest
 @testable import Shiyin
 
 final class SmallLogicTests: ShiyinTestCase {
+    /// 自己畫的選單：子選單開著時，游標正往子選單移才等一下再換，其他時候馬上換（GitHub #66、design §79）
+    func testFloatingMenuHeadingTowardSubmenu() {
+        let right = CGRect(x: 200, y: 0, width: 200, height: 300)
+        let from = CGPoint(x: 150, y: 100)
+        XCTAssertTrue(FloatingMenuState.heading(from: from, to: CGPoint(x: 160, y: 105), toward: right))    // 往右下、在三角形裡
+        XCTAssertTrue(FloatingMenuState.heading(from: from, to: CGPoint(x: 160, y: 140), toward: right))
+        XCTAssertFalse(FloatingMenuState.heading(from: from, to: CGPoint(x: 160, y: 150), toward: right))   // 太往下，到不了子選單
+        XCTAssertFalse(FloatingMenuState.heading(from: from, to: CGPoint(x: 150, y: 130), toward: right))   // 直直往下換人
+        XCTAssertFalse(FloatingMenuState.heading(from: from, to: CGPoint(x: 140, y: 100), toward: right))   // 往反方向
+        XCTAssertFalse(FloatingMenuState.heading(from: nil, to: CGPoint(x: 160, y: 105), toward: right))
+        // 子選單開在左邊（右邊放不下）
+        let left = CGRect(x: -200, y: 0, width: 200, height: 300)
+        XCTAssertTrue(FloatingMenuState.heading(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 40, y: 100), toward: left))
+        XCTAssertFalse(FloatingMenuState.heading(from: CGPoint(x: 50, y: 100), to: CGPoint(x: 60, y: 100), toward: left))
+    }
+
     /// 標記重點對到的句子（R8.5、design §74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒
     func testBookmarkMapsToItsOwnSentence() throws {
         let db = try makeDatabase()

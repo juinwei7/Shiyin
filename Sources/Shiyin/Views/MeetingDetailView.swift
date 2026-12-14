@@ -16,14 +16,14 @@ struct MeetingDetailView: View {
             Divider()
 
             if isRecordingThis {
-                RecordingPanel(detail: detail)
+                RecordingPanel(detail: detail).id(detail.meeting.id)
             } else {
                 // 看以前的某一版會議紀錄時（R115.2），紀錄分頁和播放條的議題帶用那一版
                 let shown = model.viewingNotes.map { detail.showingNotesVersion($0.notes) } ?? detail
                 Group {
                     switch model.tab {
-                    case .summary: NotesPage(detail: shown)
-                    // 換會議時重新建立：編輯中的狀態、草稿是每場會議自己的（design §21.15）
+                    // 換會議時重新建立：編輯中的狀態、草稿是每場會議自己的（design §21.15）；紀錄換會議時要先存好正在編輯的（onDisappear）
+                    case .summary: NotesPage(detail: shown).id(detail.meeting.id)
                     case .transcript: TranscriptTab(detail: detail).id(detail.meeting.id)
                     case .ask: AskTab(detail: detail).id(detail.meeting.id)
                     }
@@ -70,6 +70,52 @@ struct MeetingDetailView: View {
     }
 }
 
+/// 頁首的資訊列（design §16.3、§59）：資訊和選單放得下就排一行（中間撐開），放不下選單換到下一行，資訊用整行的寬度。
+/// 原本用 ViewThatFits：每次排版都把兩種擺法（裡面的與會者又有四種）整個量一遍，畫面上任何地方一動
+/// （打字、捲動、展開筆記）頁首就跟著重量，2,000 句的會議打一個字要卡 0.2 秒（GitHub #66）。
+/// 兩個子 view 的理想大小記在 cache，內容變了 SwiftUI 會叫 updateCache 才重量
+struct InfoRowLayout: Layout {
+    /// 同一行時資訊和選單中間至少留的寬（原本 HStack 的兩段間距）、換行時兩行之間
+    var gap: CGFloat = 24
+    var lineSpacing: CGFloat = 8
+
+    struct Cache { var info: CGSize; var menus: CGSize }
+
+    func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
+
+    private func measure(_ subviews: Subviews) -> Cache {
+        Cache(info: subviews[0].sizeThatFits(.unspecified), menus: subviews[1].sizeThatFits(.unspecified))
+    }
+
+    private func oneLine(_ width: CGFloat?, _ cache: Cache) -> Bool {
+        guard let width else { return true }
+        return cache.info.width + gap + cache.menus.width <= width
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        if oneLine(proposal.width, cache) {
+            return CGSize(width: proposal.width ?? cache.info.width + gap + cache.menus.width, height: max(cache.info.height, cache.menus.height))
+        }
+        let width = proposal.width ?? max(cache.info.width, cache.menus.width)
+        let info = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: width, height: info.height + lineSpacing + cache.menus.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        if oneLine(bounds.width, cache) {
+            let height = max(cache.info.height, cache.menus.height)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + (height - cache.info.height) / 2), proposal: ProposedViewSize(cache.info))
+            subviews[1].place(at: CGPoint(x: bounds.maxX - cache.menus.width, y: bounds.minY + (height - cache.menus.height) / 2),
+                              proposal: ProposedViewSize(cache.menus))
+        } else {
+            let info = subviews[0].sizeThatFits(ProposedViewSize(width: bounds.width, height: nil))
+            subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: bounds.width, height: info.height))
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + info.height + lineSpacing), proposal: ProposedViewSize(cache.menus))
+        }
+    }
+}
+
 struct MeetingHeader: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
@@ -103,17 +149,10 @@ struct MeetingHeader: View {
             // 分享的狀態（D212）：打開會議頁時問一次伺服器；沒分享過不會連網
             Color.clear.frame(height: 0).task(id: meeting.id) { if let id = meeting.id { await model.loadShareDetail(id) } }
             // 範本和語言選單放在資訊列右邊，標題才能用整行的寬度（英文標題比較長，design §16.3）；
-            // 資訊列放不下時（說話者多、英文字比較長），選單改到下一行，說話者名字才不會被截斷
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) {
-                    infoRow(meeting)
-                    Spacer(minLength: 0)
-                    menus(meeting)
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    infoRow(meeting)
-                    HStack(spacing: 12) { menus(meeting) }
-                }
+            // 資訊列放不下時（說話者多、英文字比較長），選單改到下一行，說話者名字才不會被截斷（InfoRowLayout）
+            InfoRowLayout {
+                infoRow(meeting)
+                HStack(spacing: 12) { menus(meeting) }
             }
         }
     }

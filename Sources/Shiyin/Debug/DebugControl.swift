@@ -709,6 +709,7 @@ enum DebugControl {
             model.selection = id
             if let notes = try? JSONDecoder().decode(MeetingNotes.self, from: Data(args[2].utf8)) { model.saveEditedNotes(notes, meetingId: id ?? 0) }
         case "usernotes": model.selection = id; model.updateUserNotes(args[2])
+        case "notesexpand": withAnimation(.easeInOut(duration: 0.15)) { model.userNotesExpanded.toggle() }   // 等於按逐字稿上面的「寫筆記」（同一段動畫，GitHub #66）
         // notestype <文字>：在畫面上的筆記輸入框（TextEditor 背後的 NSTextView）結尾打字，跟鍵盤打字走同一條路，
         // 螢幕上鎖、視窗在別的桌面時也能用；notesvalue <輸出.json>：輸入框目前顯示的內容（design §20.4）
         case "notestype":
@@ -737,7 +738,8 @@ enum DebugControl {
         // typefield <提示文字> <文字> [第幾個]：在結尾打字；fieldvalue <提示文字> <輸出.json> [第幾個]；submitfield <提示文字> [第幾個]：按 Return
         case "typefield":
             guard let field = textField(placeholder: args[1], index: args.count > 3 ? Int(args[3]) ?? 0 : 0) else { break }
-            field.window?.makeFirstResponder(field)
+            // 已經在打字的話不重新交焦點：每個字都 makeFirstResponder 會讓整個視窗的焦點跟著更新，量打字速度時不準（GitHub #66）
+            if field.currentEditor() == nil { field.window?.makeFirstResponder(field) }
             if let editor = field.currentEditor() as? NSTextView {
                 editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
                 editor.insertText(args[2], replacementRange: editor.selectedRange())
