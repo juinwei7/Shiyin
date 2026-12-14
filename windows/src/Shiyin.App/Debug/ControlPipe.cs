@@ -356,10 +356,11 @@ public static partial class ControlPipe
                 _ = host.Controller.ImportFiles(media, options, folder);
                 return Ok;
             }
-            // 拆成兩句（M§46.3，對目前選取的會議）：splitsegment <段落 id> <UTF-16 位置> <說話者|new>；
+            // 拆成兩句（M§46.3，對目前選取的會議）：splitsegment <段落 id> <UTF-16 位置> <說話者|new> [前半句的說話者|new]；
             // splitmode <段落 id> 打開對話框（等於右鍵「拆成兩句…」）；splitcaret <位置> 把對話框的游標放到那裡；undospeaker 復原
             case "splitsegment" when args.Length > 3 && main?.State.Selection is long splitMeeting && long.TryParse(args[1], out var splitId) && int.TryParse(args[2], out var at):
-                host.Controller.SplitSegment(splitMeeting, splitId, at, args[3] == "new" ? null : int.Parse(args[3]));
+                host.Controller.SplitSegment(splitMeeting, splitId, at, args[3] == "new" ? null : int.Parse(args[3]),
+                    args.Length > 4 ? new Shiyin.Data.AppDatabase.HeadSpeaker(args[4] == "new" ? null : int.Parse(args[4])) : null);
                 return Ok;
             case "splitmode" when args.Length > 1 && main?.State.Detail is { } splitDetail && long.TryParse(args[1], out var modeId)
                                   && splitDetail.Segments.FirstOrDefault(s => s.Id == modeId) is { } splitSegment:

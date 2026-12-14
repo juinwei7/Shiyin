@@ -15,6 +15,22 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertEqual(failure.localizedDescription, "這場會議比方案的單場上限（30 分鐘）長。可以升級方案，或改在這台電腦轉錄。")
     }
 
+    /// codex 失敗（GitHub #60）：stderr 前面照抄的提示詞不顯示，只給「ERROR:」那幾行（一樣的只留一行）；
+    /// 模型不能用 ChatGPT 帳號時說要去填模型（同 Windows 的 CodexErrorsShowOnlyTheErrorLines）
+    func testCodexErrorLines() {
+        let model = "ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."
+        let stderr = "user\n這是連線測試。逐字稿：\n[00:00] 說話者 1：大家好\nwarning: Model metadata for `gpt-6.3-astra` not found.\n\(model)\n\(model)\n"
+        XCTAssertEqual(CodexCLI.errorLines(stderr), model)
+        XCTAssertNil(CodexCLI.errorLines("user\n逐字稿\n"))
+        XCTAssertEqual(CodexCLI.unsupportedModel(stderr), "gpt-6.3-astra")
+        XCTAssertNil(CodexCLI.unsupportedModel("ERROR: stream disconnected before completion"))
+        XCTAssertEqual(CodexCLI.unsupportedModelAdvice("gpt-6.3-astra", chosen: false),
+                       "Codex 預設的模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。")
+        XCTAssertEqual(CodexCLI.unsupportedModelAdvice("gpt-6.3-astra", chosen: true),
+                       "模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。")
+        XCTAssertTrue(LLMError.notConfigured("").isSetupProblem)
+    }
+
     @MainActor func testVersionCompare() {
         XCTAssertTrue(Updater.isNewer("3.0.10", than: "3.0.9"))
         XCTAssertTrue(Updater.isNewer("5.6", than: "5.5.2"))

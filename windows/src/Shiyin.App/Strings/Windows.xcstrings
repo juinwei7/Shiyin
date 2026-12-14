@@ -375,6 +375,23 @@
         }
       }
     },
+    "Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex's default model %@ isn't available when signed in with a ChatGPT account. Go to Settings → Summarizer and enter a model your account can use in “Model” (run codex in Terminal and type “/model” to see them)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codex 默认的模型 %@ 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的“模型”填一个账号能用的模型（在终端运行 codex、输入“/model”可以看到）。"
+          }
+        }
+      }
+    },
     "Codex（這台電腦已經裝了 codex CLI）": {
       "extractionState": "manual",
       "localizations": {
@@ -1718,6 +1735,23 @@
         }
       }
     },
+    "前半句是": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "First part by"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前半句是"
+          }
+        }
+      }
+    },
     "加好之後在 AI 工具裡直接問，例如「列出我這週的會議」「上週所有會議的待辦有哪些」「找出提到預算的會議，整理成一段給主管」，也可以跟其他工具一起用（把待辦開成工單、寫週報）。回答裡的會議連結點了會打開拾音、跳到那個時間點。": {
       "extractionState": "manual",
       "localizations": {
@@ -2648,6 +2682,35 @@
         }
       }
     },
+    "找到 %lld 個可能聽錯的地方，標在逐字稿上": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard word, marked in the transcript"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found %lld possible misheard words, marked in the transcript"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找到 %lld 个可能听错的地方，标在文字稿上"
+          }
+        }
+      }
+    },
     "找詞，或打新的詞按 Enter 加入": {
       "extractionState": "manual",
       "localizations": {
@@ -2661,6 +2724,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找词，或打新的词按 Enter 加入"
+          }
+        }
+      }
+    },
+    "把一句拆成兩句（前半句是「%@」、後半句是「%@」說的）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Split a line (first part by “%@”, second part by “%@”)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把一句拆成两句（前半句是“%@”、后半句是“%@”说的）"
           }
         }
       }
@@ -3872,6 +3952,23 @@
         }
       }
     },
+    "模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The model %@ isn't available in Codex when signed in with a ChatGPT account. Go to Settings → Summarizer and choose another model (run codex in Terminal and type “/model” to see the ones you can use), or leave it blank to use the default."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模型 %@ 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端运行 codex、输入“/model”可以看到能用的），或留空用默认。"
+          }
+        }
+      }
+    },
     "模型只需要下載一次，之後轉錄都不需要網路。可以先按「下一步」，在背景繼續下載；快速辨識的模型下載好就能錄音，正式轉錄的模型下載好之前先用快速辨識。": {
       "extractionState": "manual",
       "localizations": {
@@ -3885,6 +3982,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型只需要下载一次，之后转写都不需要网络。可以先按“下一步”，在背景继续下载；快速识别的模型下载好就能录音，正式转写的模型下载好之前先用快速识别。"
+          }
+        }
+      }
+    },
+    "檢查可能聽錯的字失敗：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't check for misheard words: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查可能听错的字失败：%@"
           }
         }
       }
@@ -4123,6 +4237,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "每一种东西都可以直接改：侧边栏的会议、文件夹、人物按右键，或鼠标移上去时右边的“⋯”；选到时按 Enter 或 F2 重新命名、按 Delete 删除。会议记录的每一条按两下就能改，按右键可以删掉那一条（改错了按记录标签页铅笔旁的“恢复上一版”图标）。会议页上方的说话人点名字就能重新命名。"
+          }
+        }
+      }
+    },
+    "沒有找到可能聽錯的字": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No possible misheard words found"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有找到可能听错的字"
           }
         }
       }

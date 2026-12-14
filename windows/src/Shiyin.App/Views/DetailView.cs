@@ -354,7 +354,9 @@ public sealed class DetailView
                 var more = new MenuFlyout();
                 foreach (var idx in ids.Skip(VisibleSpeakers))
                 {
-                    var person = new MenuFlyoutSubItem { Text = Detail.Speakers[idx] };
+                    // 聲紋自動帶入的名字照樣標「自動」（同外面的名字，GitHub #61）；子選單只能放文字
+                    var name = Detail.Speakers[idx];
+                    var person = new MenuFlyoutSubItem { Text = Detail.SpeakerSources.GetValueOrDefault(idx) == "voiceprint" ? L.F("%@（自動）", name) : name };
                     AddNameMenu(person.Items, idx);
                     more.Items.Add(person);
                 }

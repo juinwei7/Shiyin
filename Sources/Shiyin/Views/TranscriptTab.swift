@@ -20,12 +20,16 @@ struct TranscriptTab: View {
     @State private var draftTask: Task<Void, Never>?
     @State private var showReplace = false
     @State private var showCorrectionGroups = false
-    /// 播放中的段落。由 PlaybackFollower 在換段時才更新，播放時間每次變動不會讓整份列表重算（design §21.12）
-    @State private var currentSegmentId: Int64?
+    /// 播放中的段落。由 PlaybackFollower 在換段時才更新，只有每一列的時間點、底色讀它，換段時整份列表不重算（design §21.12、GitHub #62）
+    @State private var playing = PlayingSegment()
+    /// 看得到的段落（不讓 SwiftUI 觀察，捲動時一直變）；正在播的那一段被捲出畫面就先不跟（GitHub #62），按「回到播放位置」或捲回來再跟
+    @State private var visibleRows = VisibleRows()
+    @State private var followPaused = false
     @State private var speakerFilter: Int?
-    /// 拆成兩句（design §46.2）：正在拆的那一句、游標的位置（UTF-16）、後半句的說話者（nil 是新的說話者）
+    /// 拆成兩句（design §46.2）：正在拆的那一句、游標的位置（UTF-16）、前半句、後半句的說話者（nil 是新的說話者）
     @State private var splittingId: Int64?
     @State private var splitOffset: Int?
+    @State private var splitHead: Int?
     @State private var splitTarget: Int?
     @FocusState private var searchFocused: Bool
     /// 原文／精簡（R96、design §70）
@@ -84,7 +88,6 @@ struct TranscriptTab: View {
         let _ = DebugMetrics.bump("transcriptBody")
         #endif
         VStack(spacing: 0) {
-            PlaybackFollower(detail: detail, current: $currentSegmentId)
             searchBar
                 // 翻譯（design §106.6）：會議、開關、顯示的內容換了就重排；語言還沒下載時跳出系統的下載確認
                 .task(id: translationRequest) {
@@ -169,16 +172,44 @@ struct TranscriptTab: View {
                             ForEach(placement.trailing) { screenRow($0) }
                             ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0) }
                         }
+                        .scrollTargetLayout()
                         .contentFont()   // 文字大小（design §38.5）
                         .frame(maxWidth: 760 * scale, alignment: .leading)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .onChange(of: currentSegmentId) { _, id in
-                        guard let id, model.player.isPlaying, editingId == nil else { return }
-                        if reduceMotion { proxy.scrollTo(id, anchor: .center) }
-                        else { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
+                    .onScrollTargetVisibilityChange(idType: Int64?.self, threshold: 0.3) { ids in
+                        visibleRows.ids = Set(ids.compactMap { $0 })
+                        #if DEBUG
+                        DebugMetrics.bump("transcriptVisibleRows")
+                        #endif
+                    }
+                    // 換段時捲到播放中的那一段（在這裡算，不讓整份列表看播放的段落）。使用者把正在播的那一段捲出畫面（往前、往後看）就先不跟，
+                    // 不然每換一段就被拉回來（GitHub #62）；在時間軸、時間點換了位置照樣捲過去
+                    .background {
+                        PlaybackFollower(detail: detail, playing: playing) { id, previous, jumped in
+                            guard model.player.isPlaying, editingId == nil else { return }
+                            if !jumped, let previous, !visibleRows.ids.contains(previous), !visibleRows.ids.contains(id) {
+                                if !followPaused { followPaused = true }
+                                return
+                            }
+                            if followPaused { followPaused = false }
+                            #if DEBUG
+                            DebugMetrics.bump("playbackFollowScroll")
+                            #endif
+                            if reduceMotion { proxy.scrollTo(id, anchor: .center) }
+                            else { withAnimation(.easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) } }
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if followPaused && model.player.isPlaying {
+                            Button("回到播放位置", systemImage: "scope") {
+                                followPaused = false
+                                if let id = playing.id { proxy.scrollTo(id, anchor: .center) }
+                            }
+                            .padding(12)
+                        }
                     }
                     .onChange(of: matchJump) { _, _ in
                         if let currentMatch { proxy.scrollTo(currentMatch, anchor: .center) }
@@ -533,11 +564,10 @@ struct TranscriptTab: View {
 
     @ViewBuilder
     private func row(_ segment: Segment) -> some View {
-        let isCurrent = segment.id == currentSegmentId
         let isHighlighted = segment.id == model.highlightSegment
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             // 正在播放的那一段，時間點用強調色（design §101.2）
-            TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: isCurrent)
+            PlayingTimeButton(playing: playing, segment: segment)
                 .frame(width: 58 * scale, alignment: .trailing)
             if let idx = segment.speaker {
                 Button {
@@ -605,8 +635,7 @@ struct TranscriptTab: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
-        .background(isCurrent ? Color.celadon.opacity(0.13) : isHighlighted ? Color.signal.opacity(0.18) : .clear,
-                    in: RoundedRectangle(cornerRadius: 6))
+        .background { PlayingBackground(playing: playing, segmentId: segment.id, highlighted: isHighlighted) }
         .overlay(alignment: .leading) {
             if segment.lowConfidence {
                 RoundedRectangle(cornerRadius: 1).fill(Color.signal).frame(width: 3).padding(.vertical, 6)
@@ -643,6 +672,8 @@ struct TranscriptTab: View {
         let next = detail.segments.dropFirst(index + 1).first?.speaker
         let previous = index > 0 ? detail.segments[index - 1].speaker : nil
         splitTarget = [next, previous].compactMap { $0 }.first { $0 != current }
+        // 前半句預設照舊（R70.9）
+        splitHead = current
         splitOffset = nil
         splittingId = id
     }
@@ -670,34 +701,66 @@ struct TranscriptTab: View {
                 Text("前半句：…\(String(parts.head.suffix(8)))｜後半句：\(String(parts.tail.prefix(8)))…")
                     .font(.caption).foregroundStyle(.secondary).meetingText()
             }
-            HStack {
-                // 自己畫的選單（R105.5）
-                let label = { (idx: Int?) -> String in
-                    guard let idx else { return String(localized: "新的說話者") }
-                    let name = detail.speakerName(idx) ?? ""
-                    return idx == segment.speaker ? String(localized: "\(name)（同一位）") : name
+            // 放不下一行時，按鈕換到下一行
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    splitSpeakers(segment)
+                    Spacer()
+                    splitButtons(segment, enabled: parts != nil)
                 }
-                HStack(spacing: 6) {
-                    Text("後半句是").foregroundStyle(.secondary)
-                    FloatingMenuDropdown(label(splitTarget), name: String(localized: "後半句是"), bordered: true) { [speakers = detail.speakers.keys.sorted()] in
-                        MenuEntry.choices(speakers.map { (Int?.some($0), label($0)) }, selected: self.splitTarget) { self.splitTarget = $0 }
-                            + [.divider]
-                            + MenuEntry.choices([(Int?.none, label(nil))], selected: self.splitTarget) { self.splitTarget = $0 }
+                VStack(alignment: .leading, spacing: 6) {
+                    splitSpeakers(segment)
+                    HStack {
+                        Spacer()
+                        splitButtons(segment, enabled: parts != nil)
                     }
                 }
-                .font(.callout)
-                Spacer()
-                Button("取消") { splittingId = nil }
-                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
-                    .keyboardShortcut(.cancelAction)
-                Button("拆開") {
-                    guard let id = segment.id, let offset = splitOffset else { return }
-                    splittingId = nil
-                    model.splitSegment(id, at: offset, to: splitTarget)
-                }
-                .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
-                .disabled(parts == nil)
             }
+        }
+    }
+
+    /// 前半句、後半句各是誰說的（R70.1、R70.9）：其他說話者、同一位、新的說話者；自己畫的選單（R105.5）
+    private func splitSpeakers(_ segment: Segment) -> some View {
+        let label = { (idx: Int?) -> String in
+            guard let idx else { return String(localized: "新的說話者") }
+            let name = detail.speakerName(idx) ?? ""
+            return idx == segment.speaker ? String(localized: "\(name)（同一位）") : name
+        }
+        let speakers = detail.speakers.keys.sorted()
+        let choices = { (selected: Int?, pick: @escaping (Int?) -> Void) -> [MenuEntry] in
+            MenuEntry.choices(speakers.map { (Int?.some($0), label($0)) }, selected: selected, pick)
+                + [.divider] + MenuEntry.choices([(Int?.none, label(nil))], selected: selected, pick)
+        }
+        return HStack(spacing: 14) {
+            HStack(spacing: 6) {
+                Text("前半句是").foregroundStyle(.secondary)
+                FloatingMenuDropdown(label(splitHead), name: String(localized: "前半句是"), bordered: true) {
+                    choices(self.splitHead) { self.splitHead = $0 }
+                }
+            }
+            HStack(spacing: 6) {
+                Text("後半句是").foregroundStyle(.secondary)
+                FloatingMenuDropdown(label(splitTarget), name: String(localized: "後半句是"), bordered: true) {
+                    choices(self.splitTarget) { self.splitTarget = $0 }
+                }
+            }
+        }
+        .font(.callout)
+    }
+
+    private func splitButtons(_ segment: Segment, enabled: Bool) -> some View {
+        HStack {
+            Button("取消") { splittingId = nil }
+                .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                .keyboardShortcut(.cancelAction)
+            Button("拆開") {
+                guard let id = segment.id, let offset = splitOffset else { return }
+                splittingId = nil
+                // 前半句沒換人就照舊（不算使用者指定）
+                model.splitSegment(id, at: offset, to: splitTarget, headTo: splitHead == segment.speaker ? nil : .some(splitHead))
+            }
+            .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
+            .disabled(!enabled)
         }
     }
 
@@ -863,19 +926,69 @@ struct SmallDotLabelStyle: LabelStyle {
     }
 }
 
-/// 播放跟隨（design §21.12）：只有這個 view 讀播放時間（每 0.1 秒變一次），算出目前的段落，換段時才更新外面的狀態
+/// 播放中的段落（design §21.12、GitHub #62）：只有每一列的時間點、底色讀它，換段時只重畫看得到的那幾列
+@MainActor @Observable
+private final class PlayingSegment {
+    var id: Int64?
+}
+
+/// 看得到的段落：一般的 class，捲動時改它不會讓畫面重算
+private final class VisibleRows {
+    var ids: Set<Int64> = []
+}
+
+/// 播放跟隨（design §21.12）：訂閱播放時間（每 0.1 秒變一次，不讓 SwiftUI 觀察，GitHub #62），算出目前的段落，換段時才更新
 private struct PlaybackFollower: View {
     @Environment(AppModel.self) private var model
     let detail: MeetingDetail
-    @Binding var current: Int64?
+    let playing: PlayingSegment
+    /// 換到另一段時（捲到那一段）：新的段落、上一段、是不是跳過去的（時間軸、時間點換了位置，不是播到下一段）
+    let onChange: (Int64, Int64?, Bool) -> Void
+    @State private var last = LastTime()
+
+    /// 上次收到的播放時間：一般的 class，改它不會讓畫面重算
+    final class LastTime {
+        var value: Double?
+    }
 
     var body: some View {
-        let time = model.player.currentTime
-        let id = model.player.isPlaying || time > 0 ? detail.segmentId(at: time) : nil
         Color.clear.frame(width: 0, height: 0)
-            .onChange(of: id, initial: true) { _, new in
-                if current != new { current = new }
-            }
+            .onReceive(model.player.time) { follow($0) }
+            .onChange(of: model.player.isPlaying) { follow(model.player.currentTime) }
+            .onChange(of: detail.segments.count) { follow(model.player.currentTime) }
+    }
+
+    private func follow(_ time: Double) {
+        // 播放時每次前進 0.1 秒左右（倍速 2 倍是 0.2 秒）；差得多就是換了位置
+        let jumped = last.value.map { abs(time - $0) > 1.5 } ?? true
+        last.value = time
+        let id = model.player.isPlaying || time > 0 ? detail.segmentId(at: time) : nil
+        guard playing.id != id else { return }
+        let previous = playing.id
+        playing.id = id
+        if let id { onChange(id, previous, jumped) }
+    }
+}
+
+private struct PlayingTimeButton: View {
+    let playing: PlayingSegment
+    let segment: Segment
+
+    var body: some View {
+        TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: segment.id != nil && playing.id == segment.id)
+    }
+}
+
+/// 一列的底：播放中的青瓷綠，從別的地方跳過來的（搜尋、紀錄的出處）琥珀色
+private struct PlayingBackground: View {
+    let playing: PlayingSegment
+    let segmentId: Int64?
+    let highlighted: Bool
+
+    var body: some View {
+        let isPlaying = segmentId != nil && playing.id == segmentId
+        RoundedRectangle(cornerRadius: 6)
+            .fill(isPlaying ? Color.celadon.opacity(0.13) : highlighted ? Color.signal.opacity(0.18) : .clear)
     }
 }
 

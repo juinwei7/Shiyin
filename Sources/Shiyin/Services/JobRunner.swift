@@ -43,6 +43,8 @@ final class JobRunner {
     @ObservationIgnored var onEditedDraftReplaced: ((Int64) -> Void)?
     /// 重新辨識說話者做完（分出幾位）或失敗（design §23.3）
     @ObservationIgnored var onRediarized: ((Int64, Result<Int, Error>) -> Void)?
+    /// 檢查可能聽錯的字做完（找到幾處）或失敗（GitHub #60）
+    @ObservationIgnored var onCorrected: ((Int64, Result<Int, Error>) -> Void)?
     /// 再找不確定的地方做完：會議 id、多找到幾題（design §88）
     @ObservationIgnored var onMoreReview: ((Int64, Int) -> Void)?
     /// 有這個語言的會議要轉錄、模型還沒下載：開始下載（這一場先用 macOS 內建，design §21.17）。AppModel 接到 ModelStore

@@ -226,6 +226,13 @@ public sealed partial class MainWindow : Window
         host.Controller.Reveal += id => host.Post(() => Reveal(id));
         // 再找不確定的地方找到了（M§88）：選取中的那場展開待確認（紀錄存檔後畫面會跟著重畫）
         host.Controller.MoreReviewFound += (id, count) => host.Post(() => { if (count > 0 && State.Selection == id) State.ReviewExpanded = true; });
+        // 檢查可能聽錯的字做完、失敗（GitHub #60，同 Mac）：輔助工作不發通知，正在看這場時才說
+        host.Controller.Corrected += (id, count, error) => host.Post(() =>
+        {
+            if (State.Selection != id) return;
+            if (count is int n) ShowNotice(n > 0 ? L.F("找到 %lld 個可能聽錯的地方，標在逐字稿上", n) : L.T("沒有找到可能聽錯的字"));
+            else if (error is not null) ShowError(L.F("檢查可能聽錯的字失敗：%@", error.Message));
+        });
         // 一次還原好幾場（R88）：回到會議列表、選取那幾場
         host.Controller.RevealMany += ids => host.Post(() => State.RevealMany(ids));
         host.Recorder.Changed += () => host.Post(ShowRecorderAlerts);

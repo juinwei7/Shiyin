@@ -91,6 +91,8 @@ public sealed partial class AppController
     public event Action<long>? AudioReplaced;
     /// <summary>再找不確定的地方做完（M§88）：會議 id、多找到幾題</summary>
     public event Action<long, int>? MoreReviewFound;
+    /// <summary>檢查可能聽錯的字做完（找到幾處）或失敗（GitHub #60）：App 在選取中的那場說一聲</summary>
+    public event Action<long, int?, Exception?>? Corrected;
     /// <summary>這次選取期間送出過待確認的會議（R114.5、M§88）：題目都處理完時紀錄頂部顯示「再找不確定的地方」；App 換會議時清掉</summary>
     public HashSet<long> ReviewFinished { get; } = [];
 
@@ -128,6 +130,7 @@ public sealed partial class AppController
         // 自動放進資料夾了（M§72）
         runner.Organized += Organized;
         // 再找不確定的地方做完（M§88）：找到時 App 展開待確認
+        runner.Corrected += (id, count, error) => Corrected?.Invoke(id, count, error);
         runner.MoreReviewFound += (id, count) =>
         {
             Notice?.Invoke(count > 0 ? L.F("多找到 %lld 個不確定的地方", count) : L.T("沒有找到其他不確定的地方"));

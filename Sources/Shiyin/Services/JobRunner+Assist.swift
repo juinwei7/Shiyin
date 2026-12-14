@@ -74,13 +74,17 @@ extension JobRunner {
             guard isStillRunning(job) else { return }
             // 中文會議用簡體時，建議和原因轉成簡體（原文照逐字稿，已經對過，design §47.2）
             let script = { (text: String) in AppSettings.script(text, for: language) }
-            try db.saveCorrections(job.meetingId, suggestions.compactMap { s in
+            let corrections = suggestions.compactMap { s in
                 segments[s.segment].id.map {
                     Correction(meetingId: job.meetingId, segmentId: $0, original: s.original, suggestion: script(s.suggestion), reason: script(s.reason))
                 }
-            })
+            }
+            try db.saveCorrections(job.meetingId, corrections)
+            onCorrected?(job.meetingId, .success(corrections.count))
         } catch {
             log.error("transcript correction failed: \(error.logSummary, privacy: .public)")
+            // 輔助工作不發通知，但正在看這場時要說（GitHub #60：失敗了畫面上什麼都沒有，「沒有反應」）
+            if !(error is CancellationError) { onCorrected?(job.meetingId, .failure(error)) }
         }
     }
 

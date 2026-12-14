@@ -1,8 +1,10 @@
+import Combine
 import SwiftUI
 
 /// 底部播放列：播放鍵、時間、錄音時間軸（R5.3），有議題時上面加議題帶（R68）
 struct PlayerBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.snapshotMode) private var snapshotMode
     let detail: MeetingDetail
 
     var body: some View {
@@ -22,13 +24,16 @@ struct PlayerBar: View {
             .help(player.isPlaying ? "暫停（空白鍵）" : "播放（空白鍵）")
             .accessibilityLabel(player.isPlaying ? String(localized: "暫停") : String(localized: "播放"))   // R160.14
 
-            Text(TimeFormat.string(player.currentTime))
-                .font(.callout.monospacedDigit())
-                .frame(width: 52, alignment: .trailing)
+            // 播放時間每 0.1 秒變一次，不讓 SwiftUI 觀察（GitHub #62）：AppKit 的 view 自己跟著；DEBUG 截圖畫不出 AppKit 的 view，用 Text
+            Group {
+                if snapshotMode { Text(TimeFormat.string(player.currentTime)).font(.callout.monospacedDigit()) }
+                else { PlaybackClock(time: player.time) }
+            }
+            .frame(width: 52, alignment: .trailing)
 
             VStack(spacing: 4) {
                 if !topics.isEmpty {
-                    TopicBand(ranges: topics, duration: duration, currentTime: player.currentTime,
+                    TopicBand(ranges: topics, duration: duration, time: player.time,
                               card: topicCardInfo, onSeek: { seconds in player.seek(to: seconds, play: true) })
                 }
                 TimelineBar(segments: detail.segments,
@@ -36,7 +41,7 @@ struct PlayerBar: View {
                             bookmarkTimes: detail.bookmarks.map(\.time),
                             screenTimes: detail.screens.compactMap(\.at),
                             duration: duration,
-                            currentTime: player.currentTime,
+                            time: player.time,
                             onSeek: { seconds, play in player.seek(to: seconds, play: play) })
                     .frame(height: 30)
                     .alignmentGuide(.timelineCenter) { $0[VerticalAlignment.center] }
@@ -95,26 +100,32 @@ private extension VerticalAlignment {
 struct TopicBand: View {
     let ranges: [MindMap.TopicRange]
     let duration: Double
-    let currentTime: Double
+    /// 播放的位置：訂閱它、換了議題才改 `current`（不讓 SwiftUI 每 0.1 秒重排，GitHub #62）
+    let time: CurrentValueSubject<Double, Never>
     /// 卡片的內容（重點、說話者），卡片出現時才算
     let card: (MindMap.TopicRange) -> TopicCard.Info
     let onSeek: (Double) -> Void
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.snapshotMode) private var snapshotMode
     #if DEBUG
     @Environment(AppModel.self) private var model
     #endif
+    /// 正在播的議題
+    @State private var current: Int?
     /// 游標在哪一段、卡片開著的是哪一段
     @State private var hovered: Int?
     @State private var shown: Int?
     @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
+        // DEBUG 截圖（ImageRenderer）收不到訂閱，直接用當下的位置
+        let playing = snapshotMode ? topic(at: time.value) : current
         GeometryReader { geo in
             let scale = duration > 0 ? geo.size.width / CGFloat(duration) : 0
             ZStack(alignment: .topLeading) {
                 ForEach(Array(ranges.enumerated()), id: \.offset) { index, range in
-                    segment(range, index: index, width: max(2, CGFloat(range.end - range.start) * scale - 2))
+                    segment(range, index: index, width: max(2, CGFloat(range.end - range.start) * scale - 2), isCurrent: index == playing)
                         .offset(x: CGFloat(range.start) * scale)
                 }
             }
@@ -131,9 +142,20 @@ struct TopicBand: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: shown)
         }
         .frame(height: 18)
+        .onReceive(time) { follow($0) }
+        .onChange(of: ranges.map(\.start)) { follow(time.value) }
         #if DEBUG
         .onChange(of: model.debugTopicHover) { _, index in hovered = index; shown = index }
         #endif
+    }
+
+    private func topic(at seconds: Double) -> Int? {
+        ranges.firstIndex { seconds >= $0.start && seconds < $0.end }
+    }
+
+    private func follow(_ seconds: Double) {
+        let index = topic(at: seconds)
+        if current != index { current = index }
     }
 
     /// 滑過 0.3 秒後出現；卡片開著時移到另一段馬上換；移開稍等一下才收（段與段之間有 2 點的空隙）
@@ -155,9 +177,8 @@ struct TopicBand: View {
         }
     }
 
-    private func segment(_ range: MindMap.TopicRange, index: Int, width: CGFloat) -> some View {
+    private func segment(_ range: MindMap.TopicRange, index: Int, width: CGFloat, isCurrent: Bool) -> some View {
         let color = Color(hex: MindMap.color(range.branch, dark: colorScheme == .dark))
-        let isCurrent = currentTime >= range.start && currentTime < range.end
         let label = "\(range.title)　\(TimeFormat.string(range.start))–\(TimeFormat.string(range.end))"  // l10n-skip：名稱和時間，不用翻譯
         return Button { onSeek(range.start) } label: {
             ZStack(alignment: .leading) {
@@ -242,57 +263,89 @@ struct TimelineBar: View {
     /// 會議中的畫面（design §83.4）
     var screenTimes: [Double] = []
     let duration: Double
-    let currentTime: Double
+    /// 播放的位置（GitHub #62）：播放頭、正在播的那一格由 AppKit 的 `TimelinePlayhead` 跟著畫，整條帶子只在資料變了才重畫
+    let time: CurrentValueSubject<Double, Never>
     let onSeek: (Double, Bool) -> Void
+    @Environment(\.snapshotMode) private var snapshotMode
+
+    /// 一格：時間、高度比例（說話密度）、是不是低信心
+    struct Bar {
+        let start: Double
+        let end: Double
+        let ratio: CGFloat
+        let lowConfidence: Bool
+    }
+
+    /// 上方留給待確認的三角形、下方留給重點的圓點，格子畫在中間
+    static let markerSpace: CGFloat = 6
+
+    /// 說話密度（每秒字數）決定格子高度，看起來像波形
+    static func bars(_ segments: [Segment]) -> [Bar] {
+        let densities = segments.map { Double($0.text.count) / max(0.5, $0.end - $0.start) }
+        let maxDensity = max(densities.max() ?? 1, 1)
+        return zip(segments, densities).map { segment, density in
+            Bar(start: segment.start, end: segment.end, ratio: 0.35 + 0.65 * CGFloat(density / maxDensity), lowConfidence: segment.lowConfidence)
+        }
+    }
+
+    static func rect(_ bar: Bar, size: CGSize, scale: CGFloat) -> CGRect {
+        let barHeight = size.height - markerSpace * 2
+        let h = barHeight * bar.ratio
+        return CGRect(x: CGFloat(bar.start) * scale, y: markerSpace + (barHeight - h) / 2,
+                      width: max(1.5, CGFloat(bar.end - bar.start) * scale - 1), height: h)
+    }
+
+    static func playhead(_ seconds: Double, size: CGSize, scale: CGFloat) -> CGRect {
+        CGRect(x: min(size.width - 2, CGFloat(seconds) * scale), y: 0, width: 2, height: size.height)
+    }
+
+    /// 播到 seconds 時正在播的格子（低信心的照樣是琥珀色，不算）：開始時間不晚於 seconds 的最後一格往前找幾格
+    static func playing(_ bars: [Bar], at seconds: Double) -> [Int] {
+        var low = 0, high = bars.count
+        while low < high {
+            let mid = (low + high) / 2
+            if bars[mid].start <= seconds { low = mid + 1 } else { high = mid }
+        }
+        return (max(0, low - 8)..<low).filter { bars[$0].end > seconds && !bars[$0].lowConfidence }
+    }
 
     var body: some View {
+        let bars = Self.bars(segments)
         GeometryReader { geo in
             Canvas { context, size in
-                draw(context, size)
+                draw(context, size, bars: bars)
+            }
+            .overlay {
+                if !snapshotMode {
+                    TimelinePlayhead(bars: bars, duration: duration, time: time, onSeek: onSeek)
+                        .allowsHitTesting(false)
+                }
             }
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
-                    .onChanged { value in onSeek(time(at: value.location.x, width: geo.size.width), false) }
-                    .onEnded { value in onSeek(time(at: value.location.x, width: geo.size.width), true) }
+                    .onChanged { value in onSeek(seconds(at: value.location.x, width: geo.size.width), false) }
+                    .onEnded { value in onSeek(seconds(at: value.location.x, width: geo.size.width), true) }
             )
-        }
-        .accessibilityElement()
-        .accessibilityLabel("錄音時間軸")
-        .accessibilityValue("\(TimeFormat.string(currentTime))／\(TimeFormat.string(duration))")
-        .accessibilityAdjustableAction { direction in
-            let step: Double = 10
-            onSeek(direction == .increment ? currentTime + step : max(0, currentTime - step), false)
         }
     }
 
-    private func time(at x: CGFloat, width: CGFloat) -> Double {
+    private func seconds(at x: CGFloat, width: CGFloat) -> Double {
         guard width > 0, duration > 0 else { return 0 }
         return Double(max(0, min(x, width)) / width) * duration
     }
 
-    private func draw(_ context: GraphicsContext, _ size: CGSize) {
+    private func draw(_ context: GraphicsContext, _ size: CGSize, bars: [Bar]) {
         let width = size.width, height = size.height
         let track = CGRect(x: 0, y: height / 2 - 0.5, width: width, height: 1)
         context.fill(Path(track), with: .color(.secondary.opacity(0.25)))
         guard duration > 0 else { return }
         let scale = width / CGFloat(duration)
-
-        // 說話密度（每秒字數）決定格子高度，看起來像波形
-        let densities = segments.map { Double($0.text.count) / max(0.5, $0.end - $0.start) }
-        let maxDensity = max(densities.max() ?? 1, 1)
-        // 上方留給待確認的三角形、下方留給重點的圓點，格子畫在中間
-        let markerSpace: CGFloat = 6
-        let barHeight = height - markerSpace * 2
-        for (i, segment) in segments.enumerated() {
-            let x = CGFloat(segment.start) * scale
-            let w = max(1.5, CGFloat(segment.end - segment.start) * scale - 1)
-            let ratio = 0.35 + 0.65 * CGFloat(densities[i] / maxDensity)
-            let h = barHeight * ratio
-            let rect = CGRect(x: x, y: markerSpace + (barHeight - h) / 2, width: w, height: h)
-            let isCurrent = currentTime >= segment.start && currentTime < segment.end
-            let color: Color = segment.lowConfidence ? .signal : (isCurrent ? .celadon : .secondary.opacity(0.45))
-            context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(color))
+        // DEBUG 截圖畫不出 AppKit 的 view：正在播的那一格、播放頭畫在這裡
+        let playing = snapshotMode ? Set(Self.playing(bars, at: time.value)) : []
+        for (i, bar) in bars.enumerated() {
+            let color: Color = bar.lowConfidence ? .signal : (playing.contains(i) ? .celadon : .secondary.opacity(0.45))
+            context.fill(Path(roundedRect: Self.rect(bar, size: size, scale: scale), cornerRadius: 1), with: .color(color))
         }
 
         // 待確認題目的位置：上方的小三角形
@@ -319,8 +372,176 @@ struct TimelineBar: View {
             context.stroke(Path(roundedRect: frame, cornerRadius: 1), with: .color(.primary.opacity(0.55)), lineWidth: 1)
         }
 
-        // 目前播放位置
-        let playhead = CGRect(x: min(width - 2, CGFloat(currentTime) * scale), y: 0, width: 2, height: height)
-        context.fill(Path(roundedRect: playhead, cornerRadius: 1), with: .color(.celadon))
+        if snapshotMode {
+            context.fill(Path(roundedRect: Self.playhead(time.value, size: size, scale: scale), cornerRadius: 1), with: .color(.celadon))
+        }
     }
+}
+
+/// 時間軸上正在播的那一格（青瓷綠）和播放頭（GitHub #62）：AppKit 的 view 自己訂閱播放時間，播放頭移到別的位置、換了格子才重畫，
+/// SwiftUI 不用每 0.1 秒重排整個視窗（同錄音的音量條，D40）。輔助使用的「錄音時間軸」也在這裡，值是當下的時間
+struct TimelinePlayhead: NSViewRepresentable {
+    let bars: [TimelineBar.Bar]
+    let duration: Double
+    let time: CurrentValueSubject<Double, Never>
+    let onSeek: (Double, Bool) -> Void
+
+    func makeNSView(context: Context) -> TimelinePlayheadView { TimelinePlayheadView(time: time) }
+
+    func updateNSView(_ view: TimelinePlayheadView, context: Context) {
+        view.update(bars: bars, duration: duration, time: time, onSeek: onSeek)
+    }
+}
+
+final class TimelinePlayheadView: NSView {
+    private var bars: [TimelineBar.Bar] = []
+    private var duration: Double = 0
+    private var onSeek: ((Double, Bool) -> Void)?
+    private var source: CurrentValueSubject<Double, Never>?
+    private var subscription: AnyCancellable?
+    private var seconds: Double = 0
+    /// 上次畫的：播放頭的位置（半點為單位）、正在播的格子
+    private var drawn: (x: Int, playing: [Int])?
+
+    init(time: CurrentValueSubject<Double, Never>) {
+        super.init(frame: .zero)
+        subscribe(time)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isFlipped: Bool { true }
+
+    func update(bars: [TimelineBar.Bar], duration: Double, time: CurrentValueSubject<Double, Never>, onSeek: @escaping (Double, Bool) -> Void) {
+        self.bars = bars
+        self.duration = duration
+        self.onSeek = onSeek
+        subscribe(time)
+        drawn = nil
+        needsDisplay = true
+    }
+
+    private func subscribe(_ time: CurrentValueSubject<Double, Never>) {
+        guard time !== source else { return }
+        source = time
+        subscription = time.sink { [weak self] in self?.follow($0) }
+    }
+
+    private var scale: CGFloat { duration > 0 ? bounds.width / CGFloat(duration) : 0 }
+
+    private func follow(_ value: Double) {
+        seconds = value
+        guard duration > 0 else { return }
+        let state = (x: Int((TimelineBar.playhead(value, size: bounds.size, scale: scale).minX * 2).rounded()),
+                     playing: TimelineBar.playing(bars, at: value))
+        if let drawn, drawn.x == state.x, drawn.playing == state.playing { return }
+        needsDisplay = true
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        drawn = nil
+        needsDisplay = true
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard duration > 0 else { return }
+        let scale = scale
+        let playing = TimelineBar.playing(bars, at: seconds)
+        let color = NSColor(Color.celadon)
+        color.setFill()
+        for i in playing {
+            NSBezierPath(roundedRect: TimelineBar.rect(bars[i], size: bounds.size, scale: scale), xRadius: 1, yRadius: 1).fill()
+        }
+        let playhead = TimelineBar.playhead(seconds, size: bounds.size, scale: scale)
+        NSBezierPath(roundedRect: playhead, xRadius: 1, yRadius: 1).fill()
+        drawn = (x: Int((playhead.minX * 2).rounded()), playing: playing)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    // 輔助使用：可調整的「錄音時間軸」，一次前後 10 秒（同原本 SwiftUI 的寫法）
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .slider }
+    override func accessibilityLabel() -> String? { String(localized: "錄音時間軸") }
+    override func accessibilityValue() -> Any? { "\(TimeFormat.string(seconds))／\(TimeFormat.string(duration))" }   // l10n-skip：時間，不用翻譯
+
+    override func accessibilityPerformIncrement() -> Bool {
+        onSeek?(seconds + 10, false)
+        return true
+    }
+
+    override func accessibilityPerformDecrement() -> Bool {
+        onSeek?(max(0, seconds - 10), false)
+        return true
+    }
+}
+
+/// 播放列的時間（GitHub #62）：AppKit 的 view 自己訂閱播放時間、字變了才重畫，SwiftUI 不用每 0.1 秒重排整個視窗。
+/// 大小固定（字靠右），字變長變短都不會要求重新排版
+struct PlaybackClock: NSViewRepresentable {
+    let time: CurrentValueSubject<Double, Never>
+
+    func makeNSView(context: Context) -> PlaybackClockView { PlaybackClockView(time: time) }
+
+    func updateNSView(_ view: PlaybackClockView, context: Context) { view.subscribe(time) }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PlaybackClockView, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+}
+
+final class PlaybackClockView: NSView {
+    /// 同 SwiftUI 的 `.callout.monospacedDigit()`
+    private let font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .regular)
+    private var text = ""
+    private var source: CurrentValueSubject<Double, Never>?
+    private var subscription: AnyCancellable?
+
+    init(time: CurrentValueSubject<Double, Never>) {
+        super.init(frame: .zero)
+        setFrameSize(intrinsicContentSize)
+        subscribe(time)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var intrinsicContentSize: NSSize { NSSize(width: 52, height: ceil(font.ascender - font.descender + font.leading)) }
+
+    func subscribe(_ time: CurrentValueSubject<Double, Never>) {
+        guard time !== source else { return }
+        source = time
+        subscription = time.sink { [weak self] in self?.show($0) }
+    }
+
+    private func show(_ seconds: Double) {
+        let new = TimeFormat.string(seconds)
+        guard new != text else { return }
+        text = new
+        needsDisplay = true
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
+        let size = (text as NSString).size(withAttributes: attributes)
+        (text as NSString).draw(at: NSPoint(x: bounds.width - size.width, y: (bounds.height - size.height) / 2), withAttributes: attributes)
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .staticText }
+    override func accessibilityValue() -> Any? { text }
 }

@@ -393,7 +393,11 @@ sealed class CodexCli(LLMClient client, string model) : ILLMBackend
                 var detail = result.StderrTail(500);
                 if (LLMException.IsLoginProblem(detail)) throw LLMException.NotLoggedIn("codex");
                 if (LLMException.IsLimitProblem(detail)) throw LLMException.CliLimited(LLMProvider.Codex, detail);
-                var message = detail.Length == 0 ? L.F("codex 沒有回傳結果（結束代碼 %lld）", (long)result.ExitCode) : detail;
+                // codex 把提示詞（含逐字稿）照抄在 stderr 前面：有「ERROR:」開頭的行就只給這些（GitHub #60）
+                var errors = ErrorLines(result.StderrTail(8000));
+                if (UnsupportedModel(errors ?? detail) is { } unsupported)
+                    throw LLMException.NotConfigured(UnsupportedModelAdvice(unsupported, model.Length > 0));
+                var message = errors ?? (detail.Length == 0 ? L.F("codex 沒有回傳結果（結束代碼 %lld）", (long)result.ExitCode) : detail);
                 // 桌面版附的 codex 出錯：建議另外裝 CLI（R55.4）
                 if (tool.DesktopApp is { } app)
                     message += "\n" + L.F("這是 %@ 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。", app);
@@ -403,6 +407,27 @@ sealed class CodexCli(LLMClient client, string model) : ILLMBackend
         }
         finally { TempDirectory.Delete(dir); }
     }
+
+    /// <summary>stderr 裡「ERROR:」開頭的行（一樣的只留一行，同 Mac 的 CodexCLI.errorLines）；沒有就是 null</summary>
+    internal static string? ErrorLines(string stderr)
+    {
+        var lines = stderr.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("ERROR:", StringComparison.Ordinal)).Distinct().ToList();
+        if (lines.Count == 0) return null;
+        var text = string.Join("\n", lines);
+        return text.Length > 500 ? text[..500] : text;
+    }
+
+    /// <summary>ChatGPT 帳號登入的 Codex 不能用的模型（GitHub #60）</summary>
+    internal static string? UnsupportedModel(string text)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(text, "The '([^'\n]{1,80})' model is not supported when using Codex with a ChatGPT account");
+        return match.Success ? match.Groups[1].Value : null;
+    }
+
+    /// <summary>說怎麼辦：沒填模型時用的是 Codex 自己的預設（設定檔裡的 model），要填一個帳號能用的</summary>
+    internal static string UnsupportedModelAdvice(string model, bool chosen) => chosen
+        ? L.F("模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。", model)
+        : L.F("Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。", model);
 
     public Task<List<string>> ListModels(CancellationToken cancel) => Task.FromResult(new List<string>());
 }

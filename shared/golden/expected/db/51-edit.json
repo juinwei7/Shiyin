@@ -488,6 +488,20 @@
       "suggestion_time" : null
     },
     {
+      "audio_source" : "mic",
+      "embedding" : null,
+      "idx" : 4,
+      "learn_voice" : 1,
+      "meeting_id" : 2,
+      "name" : "Speaker 4",
+      "name_source" : "default",
+      "person_id" : null,
+      "speech_seconds" : 0,
+      "suggested_name" : null,
+      "suggestion_reason" : null,
+      "suggestion_time" : null
+    },
+    {
       "audio_source" : "mix",
       "embedding" : "AAAAAM3MTD8AAAA/AAAAAM3MzD0AAAAAzcxMPgAAAAA=",
       "idx" : 2,
@@ -522,20 +536,6 @@
       "learn_voice" : 1,
       "meeting_id" : 1,
       "name" : "說話者 4",
-      "name_source" : "default",
-      "person_id" : null,
-      "speech_seconds" : 0,
-      "suggested_name" : null,
-      "suggestion_reason" : null,
-      "suggestion_time" : null
-    },
-    {
-      "audio_source" : "mic",
-      "embedding" : null,
-      "idx" : 4,
-      "learn_voice" : 1,
-      "meeting_id" : 2,
-      "name" : "Speaker 4",
       "name_source" : "default",
       "person_id" : null,
       "speech_seconds" : 0,

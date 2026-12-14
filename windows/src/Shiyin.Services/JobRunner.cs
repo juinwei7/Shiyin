@@ -76,6 +76,8 @@ public sealed partial class JobRunner
     public event Action<long>? EditedDraftReplaced;
     /// <summary>重新辨識說話者做完（分出幾位）或失敗（M§23.3）</summary>
     public event Action<long, int?, Exception?>? Rediarized;
+    /// <summary>檢查可能聽錯的字做完（找到幾處）或失敗（GitHub #60，同 Mac 的 onCorrected）</summary>
+    public event Action<long, int?, Exception?>? Corrected;
     /// <summary>企業伺服器連不上太久，自動改在這台電腦轉錄了（R93、M§67）：App 發通知</summary>
     public event Action<long>? ServerFallback;
     /// <summary>自動放進資料夾了（M§72）：會議 id、資料夾 id（R118）；App 提示「「X」已放進「Y」」</summary>
@@ -686,7 +688,7 @@ public sealed partial class JobRunner
 
     // MARK: 逐字稿校正（M§17.4）
 
-    /// <summary>找出可能聽錯的字，存成待確認的建議。輔助功能：失敗只記 log，不影響整理會議紀錄</summary>
+    /// <summary>找出可能聽錯的字，存成待確認的建議。輔助功能：失敗不發通知、不影響整理會議紀錄，正在看這場時畫面說一聲（Corrected）</summary>
     async Task Correct(Job job, RunningJob state, CancellationToken cancel)
     {
         try
@@ -715,16 +717,19 @@ public sealed partial class JobRunner
                 state.Progress = (double)end / segments.Count;
             }
             if (!IsStillRunning(job)) return;
-            db.SaveCorrections(job.MeetingId, result.Where(s => segments[s.Segment].Id is not null).Select(s => new Correction
+            var corrections = result.Where(s => segments[s.Segment].Id is not null).Select(s => new Correction
             {
                 // 中文會議用簡體時，建議和原因轉成簡體（原文照逐字稿，已經對過，M§47.2）
                 MeetingId = job.MeetingId, SegmentId = segments[s.Segment].Id!.Value, Original = s.Original,
                 Suggestion = settings.Script(s.Suggestion, language), Reason = settings.Script(s.Reason, language),
-            }).ToList());
+            }).ToList();
+            db.SaveCorrections(job.MeetingId, corrections);
+            Corrected?.Invoke(job.MeetingId, corrections.Count, null);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Log.Error($"transcript correction failed: {e.LogSummary()}");
+            Corrected?.Invoke(job.MeetingId, null, e);
         }
     }
 

@@ -405,8 +405,8 @@ public static partial class Dialogs
         return head.Length == 0 || tail.Length == 0 ? null : (head, tail);
     }
 
-    /// <summary>右鍵「拆成兩句…」：唯讀的文字框放游標（SelectionStart 是 UTF-16 的位置，同 Mac），選後半句的說話者。
-    /// 預設是下一句的說話者；下一句是同一位時用上一句的；都是同一位時新的說話者。
+    /// <summary>右鍵「拆成兩句…」：唯讀的文字框放游標（SelectionStart 是 UTF-16 的位置，同 Mac），選前半句、後半句的說話者（R70.9）。
+    /// 前半句預設照舊；後半句預設是下一句的說話者，下一句是同一位時用上一句的，都是同一位時新的說話者。
     /// Windows 才有的對話框（Mac 是就地拆），樣子照 Sheet（R106.4）：文字放進同一種框（有焦點時框變亮）</summary>
     public static async Task SplitSegment(MainWindow window, MeetingDetail detail, Segment segment)
     {
@@ -419,6 +419,8 @@ public static partial class Dialogs
             .Select(idx => ((int?)idx, idx == segment.Speaker ? L.F("%@（同一位）", detail.SpeakerName(idx) ?? "") : detail.SpeakerName(idx) ?? ""))
             .Append(((int?)null, L.T("新的說話者"))).ToList();
         var speaker = Sheet.Combo(Ui.Combo(options, target, v => target = v));
+        var head = segment.Speaker;
+        var headSpeaker = Sheet.Combo(Ui.Combo(options, head, v => head = v));
         var box = Sheet.Field(new TextBox { Text = segment.Text, IsReadOnly = true, TextWrapping = TextWrapping.Wrap });
         AutomationProperties.SetName(box, L.T("要拆開的句子"));
         var preview = Ui.Text("", 12, color: Ui.Secondary);
@@ -438,6 +440,7 @@ public static partial class Dialogs
         sheet.Form.Children.Add(Sheet.Header(heading, sheet.Cancel, Sheet.Subtitle(L.T("在文字裡點一下要拆開的地方"))));
         sheet.Form.Children.Add(box);
         sheet.Form.Children.Add(preview);
+        sheet.Form.Children.Add(Sheet.Labeled(L.T("前半句是"), headSpeaker));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("後半句是"), speaker));
         sheet.Form.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: sheet.Cancel), primary));
         sheet.Submit = () => { split = true; sheet.Close(); };
@@ -447,7 +450,9 @@ public static partial class Dialogs
         SplitBox = box;
         try { await sheet.Show(); }
         finally { SplitBox = null; }
-        if (split) AppHost.Current.Controller.SplitSegment(meetingId, segmentId, box.SelectionStart, target);
+        // 前半句沒換人就照舊（不算使用者指定，同 Mac）
+        if (split) AppHost.Current.Controller.SplitSegment(meetingId, segmentId, box.SelectionStart, target,
+            head == segment.Speaker ? null : new AppDatabase.HeadSpeaker(head));
     }
 
     // MARK: 會議資訊

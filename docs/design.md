@@ -475,7 +475,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 ### 17.4 逐字稿校正（R14.4）
 
-- 新的工作類型 `correct`，排在轉錄之後、整理之前（設定開啟時才排）；「更多」選單的「檢查可能聽錯的字」也可以手動排。這是輔助功能：失敗只記 log，不影響整理會議紀錄，也不發通知。
+- 新的工作類型 `correct`，排在轉錄之後、整理之前（設定開啟時才排）；「更多」選單的「檢查可能聽錯的字」也可以手動排。這是輔助功能：失敗不影響整理會議紀錄，也不發通知。做完、失敗時 `JobRunner.onCorrected`（Windows `Corrected` 事件）：正在看那場時，找到的說「找到 N 個可能聽錯的地方，標在逐字稿上」、沒找到說「沒有找到可能聽錯的字」（底部提示），失敗用錯誤彈窗「檢查可能聽錯的字失敗：<原因>」；取消的不說（R14.4.1、GitHub #60）。
 - 呼叫方式跟整理會議紀錄一樣（`LLMClient.generateJSON`，四種整理工具都能用），只是輸出格式換成校正建議。
 - 把逐字稿分段送給整理工具（每次約 150 段），附上詞彙表、參加者、說話者名字、會議標題；輸出用 JSON schema 限制成 `[{segmentId, original, suggestion, reason}]`，`original` 必須跟原文的某一段文字完全一致，不一致的建議直接丟掉。
 - 新資料表 `corrections`（migration v4）：段落、原文、建議、理由、狀態（待確認／已接受／已拒絕）。
@@ -893,6 +893,15 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - 錄音畫面：即時逐字稿同理，只有新增的段落會更新。
 - `AppModel.perform` 依操作只重讀需要的部分：`reload(.detail(parts))` 只讀這場會議的說話者、重點、段落、校正其中幾樣，`reload(.list)` 只讀會議列表。改名、標記重點、改一段文字、接受校正不再重讀所有會議、詞彙表、範本。
 - 驗證用 DEBUG 計數：逐字稿列表每秒重算幾次、每個操作讀了哪些表。
+- 播放時間（R20.3.1、D255；2026-12-14 GitHub #62）：`Player.currentTime` 不讓 SwiftUI 觀察（原本是 `@Observable` 屬性，播放中每 0.1 秒變一次，§25 的同一個問題：任何一個 view 變了整個視窗都重新排版，2 小時的會議播放中主執行緒一成多都在排版，捲動、動畫跟著卡）。位置放在 `Player.time`（`CurrentValueSubject`），要跟著動的地方訂閱它：
+  - 播放列的時間：`PlaybackClock`，AppKit 的 view 自己畫字（大小固定 52 點寬、字靠右，字變了只重畫自己）。
+  - 時間軸：SwiftUI 的 `Canvas` 只畫帶子（格子、待確認、重點、畫面），資料變了才重畫；正在播的那一格（青瓷綠）和播放頭由疊在上面的 `TimelinePlayheadView`（AppKit）畫，播放頭移到別的半點、換了格子才重畫。輔助使用的「錄音時間軸」（可調整，一次前後 10 秒）也搬到這個 view，值是當下的時間。
+  - 議題帶：訂閱位置，換了議題才改狀態。
+  - 逐字稿：`PlaybackFollower` 訂閱位置、算出目前的段落；播放中的段落放在只有每一列的時間點、底色讀的 `PlayingSegment`（`@Observable`），換段時只重畫看得到的那幾列，整份列表不重算；捲到那一段也在訂閱的地方做。
+  - `Player.seek` 先開始播放、最後才送出新的位置：訂閱的地方收到時已經是播放中（不然跳播時不會捲到那一段）。
+  - DEBUG 截圖（ImageRenderer 畫不出 AppKit 的 view、收不到訂閱）：時間、播放頭、正在播的格子和議題照當下的位置用 SwiftUI 畫。
+- 捲走就不跟（R20.3.2）：`onScrollTargetVisibilityChange` 記下看得到的段落（一般的 class，捲動時改它不讓畫面重算）。換段時上一段和這一段都不在畫面上，就是使用者捲走了：不捲、顯示「回到播放位置」（右下角，同錄音的「回到最新」）。跳過去的（跟上次收到的位置差超過 1.5 秒：時間軸、時間點、搜尋結果換了位置）照樣捲過去。只在換段時判斷，捲動當下不改狀態（§25.4 的教訓）。
+- 驗證（2026-12-14，2 小時、1,801 段的假會議，主視窗在桌面層，播放 30 秒）：逐字稿分頁 CPU 4.32 → 1.42 秒、主執行緒最長 70 → 30 ms、整份列表重算 9 → 0 次；紀錄分頁 CPU 3.25 → 0.39 秒、最長 47 → 22 ms。`livescroll` 捲走後不再跟（`metrics` 的 `playbackFollowScroll` 不增加）、按「回到播放位置」（`press`）、捲走後 `seek` 都恢復跟。
 
 ### 21.13 匯入匯出在背景（R20.4）
 
@@ -1917,6 +1926,8 @@ CREATE INDEX documents_meeting ON documents(meeting_id, id);
 - 通知（`Notifier.jobFinished`，Windows `Notifier.JobFinished`）：失敗的通知內容改成只取錯誤訊息的**第一行**，再取前 60 個字（原本是整段的前 60 個字，第二行的開頭會被擠進來）。額度用完的通知就是第一行整句，點通知打開會議，橫幅有第二行。其他錯誤大多只有一行，不受影響。
 - 不自己換算恢復時間（D137）。訊息裡沒有「auth login」這類字，`isLoginMessage` 不會把它當成登入問題（橫幅不會出現「重新登入」）。
 - API 的 429（`APIRequest`）不變（R62.4）。
+- Codex 的其他失敗（R62.6、GitHub #60）：codex 把收到的提示詞照抄在 stderr 前面，原本取 stderr 最後 500 字當訊息，看到的是提示詞（逐字稿）。改成 stderr 最後 8,000 字裡「ERROR:」開頭的行（去掉重複的、最多 500 字）；沒有這種行才照舊。`CodexCLI.errorLines`（Windows `CodexCli.ErrorLines`）。登入、額度的判斷照舊看最後 500 字。
+- 「The '<模型>' model is not supported when using Codex with a ChatGPT account」：拋 `.notConfigured`（設定問題，R46.1），訊息依有沒有填模型分兩種（`CodexCLI.unsupportedModelAdvice`）：沒填是 Codex 自己設定檔裡的預設模型，請在「模型」填一個帳號能用的（終端機執行 codex、輸入「/model」看得到）；填了的請換一個或留空。
 
 ### 40.3 DEBUG、驗證
 
@@ -2301,9 +2312,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 ## 46. 把一句拆成兩句（R70，D152；GitHub #6）
 
-### 46.1 資料庫（`AppDatabase.splitSegment`，Mac、Windows 同一套，標準答案 `db/35～38`）
+### 46.1 資料庫（`AppDatabase.splitSegment`，Mac、Windows 同一套，標準答案 `db/35～38`、`db/42a～42g`）
 
-- `splitSegment(meetingId, id, at, to, label) -> 後半句的 id?`：`at` 是拆開的位置，用 UTF-16 的位置（Mac 的 `NSString`、Windows 的 `string` 都是這個單位，兩邊一樣）；`to` 是後半句的說話者，nil 是新的說話者（同 `reassignSegments`）。
+- `splitSegment(meetingId, id, at, to, headTo, label) -> 後半句的 id?`：`headTo` 是前半句的說話者（R70.9，GitHub #65）：不給照舊；給了就把原本那句改成這位、`speaker_manual = 1`，nil 是新的說話者（Mac `Int??` 的 `.some(nil)`、Windows `HeadSpeaker(null)`），在後半句的新說話者之前加（編號照出現的先後）。復原快照本來就存每一句的說話者，不用多存。標準答案的 `splitSegment` 操作有 `head` 欄位時才給（`null` 是新的說話者）。`at` 是拆開的位置，用 UTF-16 的位置（Mac 的 `NSString`、Windows 的 `string` 都是這個單位，兩邊一樣）；`to` 是後半句的說話者，nil 是新的說話者（同 `reassignSegments`）。
 - 拆開：前半句是 `text[..<at]`、後半句是 `text[at...]`，各自去掉頭尾的空白（空白、tab、換行、全形空白 U+3000）；任一邊是空的就不拆、回傳 nil。只拆 `kind = final`。
 - 時間：兩邊各算「不是空白的 UTF-16 字數」a、b，拆開的時間 = start + (end − start) × a ÷ (a + b)，四捨五入到 0.01 秒（Windows 用 `MidpointRounding.AwayFromZero`）。
 - 寫入（同一個交易）：先存復原（`saveSpeakerUndo`，快照多一個 `split`）；後面的段落 `seq + 1`；原本的段落改成前半句（文字、`end`）；新增後半句（`seq` 是原本的 + 1，`start` 是拆開的時間，`end`、`low_confidence`、`channel` 同原本，說話者是 `to`，`speaker_manual = 1`）；搜尋索引改前半句、加後半句；校正建議（`corrections`）：待確認的看 `original`、已接受的看 `suggestion`，只在後半句找得到的移到後半句。沒有段落的說話者拿掉（同 `reassignSegments`）。
@@ -2312,13 +2323,13 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 46.2 畫面（Mac）
 
 - 逐字稿的右鍵選單在「這句是誰說的」上面加「拆成兩句…」（只有正式逐字稿、有說話者的會議）。
-- 按了那一句變成拆開的模式（像「編輯這一段」）：文字放在可以放游標的 `TextEditor`（`selection` 綁定，打字不會改內容），下面一行「後半句是」選單（其他說話者、同一位（名字後面加「（同一位）」）、新的說話者）、「取消」「拆開」。上面一行小字說明「把游標放在要拆開的地方」，並顯示前半句、後半句各多少字的預覽：「前半句：…最後幾個字｜後半句：開頭幾個字…」。
+- 按了那一句變成拆開的模式（像「編輯這一段」）：文字放在可以放游標的 `TextEditor`（`selection` 綁定，打字不會改內容），下面一行「前半句是」「後半句是」兩個選單（其他說話者、同一位（名字後面加「（同一位）」）、新的說話者；前半句預設同一位，R70.9）、「取消」「拆開」，一行放不下時按鈕換到下一行（`ViewThatFits`）。前半句選的還是原本那位時不給 `headTo`（照舊、不算使用者指定）。復原的說明改成「把一句拆成兩句（前半句是「A」、後半句是「B」說的）」。上面一行小字說明「把游標放在要拆開的地方」，並顯示前半句、後半句各多少字的預覽：「前半句：…最後幾個字｜後半句：開頭幾個字…」。
 - 「拆開」在 R70.2 不成立時不能按。按了用 `AppModel.splitSegment`，提示「已拆成兩句。要復原的話，在逐字稿按右鍵選「復原」。」。
-- DEBUG：`splitsegment <會議 id> <段落 id> <位置> <說話者|new>`（Windows 的指令沒有會議 id，對目前選取的會議）。`splitmode <會議 id> <段落 id>` 進入拆開的模式（等於右鍵選單），`splitcaret <位置>` 把文字框的游標放到那裡（背景的視窗點不到文字框）。
+- DEBUG：`splitsegment <會議 id> <段落 id> <位置> <說話者|new> [前半句的說話者|new]`（Windows 的指令沒有會議 id，對目前選取的會議）。`splitmode <會議 id> <段落 id>` 進入拆開的模式（等於右鍵選單），`splitcaret <位置>` 把文字框的游標放到那裡（背景的視窗點不到文字框）。
 
 ### 46.3 Windows
 
-右鍵選單同一個位置；按了打開 `ContentDialog`（同時只能一個，先收起其他的）：唯讀的 `TextBox`（游標的位置是 `SelectionStart`）、說話者的 `ComboBox`、「拆開」「取消」。DEBUG 指令 `splitsegment <段落 id> <位置> <說話者|new>`。
+右鍵選單同一個位置；按了打開 `ContentDialog`（同時只能一個，先收起其他的）：唯讀的 `TextBox`（游標的位置是 `SelectionStart`）、「前半句是」「後半句是」兩個 `ComboBox`（R70.9）、「拆開」「取消」。DEBUG 指令 `splitsegment <段落 id> <位置> <說話者|new>`。
 
 ## 47. 中文逐字稿、會議紀錄用簡體（R71，D153、D154；GitHub #3）
 
@@ -2644,7 +2655,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 10/15 星期四  3 分鐘  (陳)陳志明 (林)林佳怡 (王)說話者 3        [一般會議・中文 ▾] [📎 加入文件 ▾]
 ```
 
-- 第二列左邊：資料夾、日期、長度、「最後 N 分鐘沒有人說話」（同現在），與會者是頭像加名字（同現在的名字可以點、自動帶入的有選單），最多顯示 4 位，其他收成「+N」選單（列出其他人，每一位一個子選單，內容同點他的名字：`MeetingHeader.nameMenu`，自動帶入的是「是別人／不是他」，其他的同右鍵的重新命名…、合併到；從「+N」選「重新命名…」時輸入框從「+N」彈出）。沒有說話者時照舊寫與會者的名單。
+- 第二列左邊：資料夾、日期、長度、「最後 N 分鐘沒有人說話」（同現在），與會者是頭像加名字（同現在的名字可以點、自動帶入的有選單），最多顯示 4 位，其他收成「+N」選單（列出其他人，每一位一個子選單，內容同點他的名字：`MeetingHeader.nameMenu`，自動帶入的是「是別人／不是他」，其他的同右鍵的重新命名…、合併到；從「+N」選「重新命名…」時輸入框從「+N」彈出）。自動帶入的那一位名字後面標「自動」（`MenuEntry.badge`，樣子同頁首名字後面的小標籤，GitHub #61）。沒有說話者時照舊寫與會者的名單。
 - 放不下時少放幾位（GitHub #50）：與會者是 `ViewThatFits` 依序試 4、3、2、1 位，其他收進「+N」，`layoutPriority(-1)` 讓資料夾、日期、長度先排。原本整列 `lineLimit(1)` 放不下時，只有手動改的名字（純文字的按鈕）會被壓縮，自動帶入的名字、「自動」都是 `fixedSize`，第一位的名字被擠到看不見、只剩頭像。Windows 的資訊列本來就是放不下換行（`FlowPanel`），不受影響。
 - 右邊：`MeetingSettingsMenu`：標題「<範本>・<語言>」（`slider.horizontal.3` 圖示），沒有框（`.menuStyle(.borderlessButton)`，文件選單也是，2026-11-15 改：有底色的按鈕比標題還搶眼），內容三段：「範本」（同現在）、「會議語言」（同現在）、「大約幾個人」（只在錄這場時，同現在）；`.help` 說明換了要從「更多 → 重新處理」重新整理。錄完（不在錄這場、不在垃圾桶）時第三段換成一個「大約幾個人…」（`person.3`），等於「更多 → 重新處理 → 重新辨識說話者…」（`requestRediarize`，不能做時照 R22.4 提示原因；R22.5，GitHub #57）。文件選單照舊。
 - 放不下時（`ViewThatFits`）照舊把選單換到下一行。
@@ -5318,3 +5329,4 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 | D252 | 會丟資料才確認、可以還原的不確認（移到垃圾桶的所有入口）；錯誤、權限、更新的提示用拾音樣式的彈窗，AppKit 疊在最上層的彈窗上（§135；2026-12-10 介面盤點，使用者：「可以優化的 開始吧」） | 鍵盤的 ⌘⌫、Delete 保留確認（原本 §74）：同一份選單標著 ⌘⌫ 的項目卻不確認，同一個動作兩種反應；而且移到垃圾桶可以還原、有提示。錯誤改成底部提示條：87 處裡有真正的錯誤，不夠顯眼；SwiftUI 的 `.sheet`：匯出、分享開著時接不上 |
 | D253 | `shiyin-update.json` 的 DMG 寫這一版 tag 底下的完整網址（§12；2026-12-10 統計：12/9 從 5.7.0 按「下載並更新」失敗 18／36，5.7.1 只有 2／31。5.8.0 發布前跳出的 5.7.1 詢問，發布後才按，相對路徑解析成 `releases/latest/download/Shiyin-5.7.1.dmg` 已經 404） | app 按下時重新查一次更新資訊、拿最新的那版：要等新版 app 普及才有效，已經裝著的舊版照樣 404；完整網址只改發布腳本，現有的每一版都馬上適用（`URL(string:relativeTo:)` 遇到完整網址直接用它）。保留檔名、把舊版的 DMG 也上傳到新的 Release：每次發布要帶上所有舊版的 DMG |
 | D254 | 有系統動態島的 Mac：錄音島做成包住它的黑色膠囊，跟它播放中同高，紅點、時間在兩端（R81.11、§57.1；2026-12-12 GitHub #58，在使用者的 Mac17,13、macOS 27.2 上一起試）。試過、不用的：①原本當成瀏海貼上緣 187×40：整顆蓋住系統的膠囊；②擺在選單列正下方：系統的島下面是滑鼠動畫、往下拉 Siri／Spotlight 的地方；③跟閒著的膠囊同高（31 pt）、中間挖空讓點擊穿過去：系統的島播放中變成 138×36、畫在上面，拾音的兩翼比它矮、時間被蓋掉一半，挖空的操作使用者覺得奇怪；④內建螢幕不顯示、時間放選單列：使用者「這樣就不是動態島了」。長度 266 pt 太長、196 pt 播放中時間被蓋，定 232 pt。系統的島沒有 API 可以問大小（CGWindowList 看不到，macOS 27.2 SDK 的 ActivityKit 在 Mac 標成不能用），比 138 pt 更寬的系統動畫（AirPods、Siri）會暫時蓋住，開放即時動態後改成進到系統的島 |
+| D255 | 播放時間不讓 SwiftUI 觀察，跟著動的播放列時間、時間軸播放頭用 AppKit 自己畫（§21.12、R20.3.1；2026-12-14 GitHub #62） | 照 R160.13 只在值變了才設：播放時間本來就一直在變。整秒才更新：時間軸的播放頭、正在播的格子還是每秒讓整個視窗重排一次，捲動時每秒頓一下。`TimelineView`：一樣經過 SwiftUI 的更新（同 D40）。取捨：這兩小塊不是 SwiftUI，截圖工具畫不出來（DEBUG 截圖時換回 SwiftUI 版） |

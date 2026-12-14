@@ -603,9 +603,10 @@ enum DebugControl {
             if let content = NSApp.windows.first(where: { $0.identifier?.rawValue == "main" })?.contentView, let text = find(content) {
                 text.setSelectedRange(NSRange(location: Int(args[1]) ?? 0, length: 0))
             }
-        case "splitsegment":   // splitsegment <會議 id> <段落 id> <UTF-16 位置> <說話者|new>：拆成兩句（design §46.2）
+        case "splitsegment":   // splitsegment <會議 id> <段落 id> <UTF-16 位置> <說話者|new> [前半句的說話者|new]：拆成兩句（design §46.2）
             model.selection = id
-            model.splitSegment(Int64(args[2]) ?? 0, at: Int(args[3]) ?? 0, to: args[4] == "new" ? nil : Int(args[4]))
+            let head: Int?? = args.count > 5 ? .some(args[5] == "new" ? nil : Int(args[5])) : nil
+            model.splitSegment(Int64(args[2]) ?? 0, at: Int(args[3]) ?? 0, to: args[4] == "new" ? nil : Int(args[4]), headTo: head)
         case "speakerhint": model.selection = id; if args.count > 2, args[2] == "dismiss" { model.dismissSpeakerHint() }
         case "minspeakers": model.selection = id; model.setMinSpeakers(args[2] == "auto" ? nil : Int(args[2]))   // 錄音中的「人數」選單（design §26.2）
         case "levelhint": if args.count > 1, args[1] == "dismiss" { model.recorder.dismissLevelHint() }   // 收音提醒按「知道了」

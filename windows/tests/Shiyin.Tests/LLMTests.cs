@@ -542,6 +542,41 @@ public sealed class LLMTests : IDisposable
         finally { TempDirectory.Delete(dir); }
     }
 
+    /// <summary>codex 失敗（GitHub #60）：stderr 前面照抄的提示詞不顯示，只給「ERROR:」那幾行（一樣的只留一行）；
+    /// 預設的模型不能用 ChatGPT 帳號時是設定問題，說要去填模型（同 Mac 的 CodexCLI.unsupportedModelAdvice）</summary>
+    [Fact]
+    public async Task CodexErrorsShowOnlyTheErrorLines()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
+        var dir = TempDirectory.Create();
+        try
+        {
+            var codex = Path.Combine(dir, "codex");
+            async Task Fake(string error)
+            {
+                await File.WriteAllTextAsync(codex, "#!/bin/sh\ncat > /dev/null\n"
+                    + "echo 'user' >&2\necho '這是連線測試。逐字稿：' >&2\necho '[00:00] 說話者 1：大家好' >&2\n"
+                    + $"echo \"{error}\" >&2\necho \"{error}\" >&2\nexit 1\n");
+                File.SetUnixFileMode(codex, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            Task<LLMException> Run(string model) => Assert.ThrowsAsync<LLMException>(() =>
+                new LLMClient(new MemoryKeys([]), new FixedTool(codex), new ProcessRunner(), http).Generate(LLMProvider.Codex, model, "S", "P", Deadline));
+
+            await Fake("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.");
+            var e = await Run("");
+            Assert.Equal(LLMErrorKind.NotConfigured, e.Kind);
+            Assert.Equal("Codex 預設的模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。", e.Message);
+            e = await Run("gpt-6.3-astra");
+            Assert.Equal("模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。", e.Message);
+
+            await Fake("ERROR: stream disconnected before completion");
+            e = await Run("");
+            Assert.Equal(LLMErrorKind.Failed, e.Kind);
+            Assert.Equal("ERROR: stream disconnected before completion", e.Message);
+        }
+        finally { TempDirectory.Delete(dir); }
+    }
+
     /// <summary>agy 這次的設定（M§95.2、D204）跟 Mac 的 AntigravityCLI.sessionSettings 一字不差；參數、stdin 的那一行（M§95.1）</summary>
     [Fact]
     public void AgySettingsArgumentsAndMessage()

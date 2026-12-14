@@ -182,7 +182,10 @@ struct MeetingHeader: View {
             if !more.isEmpty {
                 // 自己畫的選單（R105.5、design §79）
                 FloatingMenuDropdown(name: String(localized: "其他與會者"), chevron: false, help: String(localized: "其他與會者"), entries: {
-                    more.map { idx in .submenu(detail.speakers[idx] ?? "", nameMenu(idx)) }
+                    // 聲紋自動帶入的名字照樣標「自動」（同外面的名字，GitHub #61）
+                    more.map { idx in
+                        .submenu(detail.speakers[idx] ?? "", badge: detail.speakerSources[idx] == "voiceprint" ? String(localized: "自動") : nil, nameMenu(idx))
+                    }
                 }) {
                     Text("+\(more.count)")
                 }

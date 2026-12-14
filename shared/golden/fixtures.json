@@ -2021,6 +2021,13 @@
   {"op": "splitSegment", "key": "zh", "seq": 5, "at": 17, "to": 2, "label": "拆成兩句：同一位", "file": "db/40-split-emoji.json"},
   {"op": "splitSegment", "key": "en", "seq": 1, "at": 33, "to": null, "label": "Split", "file": "db/41-split-en.json"},
   {"op": "dumpTables", "file": "db/42-split.json", "tables": ["segments", "speakers", "speaker_undo"]},
+  {"op": "splitSegment", "key": "zh", "seq": 1, "at": 17, "to": 1, "head": 3, "label": "拆成兩句：前半句也換人", "file": "db/42a-split-head-result.json"},
+  {"op": "dumpTables", "file": "db/42b-split-head.json", "tables": ["segments", "speakers", "speaker_undo"]},
+  {"op": "undoSpeakerEdit", "key": "zh", "file": "db/42c-unsplit-head-result.json"},
+  {"op": "splitSegment", "key": "zh", "seq": 1, "at": 17, "to": null, "head": null, "label": "拆成兩句：兩邊都是新的說話者", "file": "db/42d-split-new-result.json"},
+  {"op": "dumpTables", "file": "db/42e-split-new.json", "tables": ["segments", "speakers", "speaker_undo"]},
+  {"op": "undoSpeakerEdit", "key": "zh", "file": "db/42f-unsplit-new-result.json"},
+  {"op": "dumpTables", "file": "db/42g-unsplit-new.json", "tables": ["segments", "speakers", "speaker_undo"]},
   {
    "op": "addTerm",
    "term": "  Valkey  "

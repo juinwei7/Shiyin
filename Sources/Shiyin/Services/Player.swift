@@ -1,11 +1,15 @@
 import AVFoundation
+import Combine
 import Observation
 
 /// 播放錄音、時間點跳播（R4.2、R5.3）
 @MainActor
 @Observable
 final class Player {
-    private(set) var currentTime: Double = 0
+    /// 播放的位置（秒）：播放時每 0.1 秒變一次，不讓 SwiftUI 觀察（GitHub #62、design §21.12）：SwiftUI 裡任何一個 view 變了，
+    /// 整個視窗都要重新排版，長逐字稿、紀錄捲起來會卡。要跟著動的畫面訂閱 `time`、算出來的值變了才改狀態，或用 AppKit 自己畫（`PlaybackClock`、時間軸的播放頭）
+    @ObservationIgnored let time = CurrentValueSubject<Double, Never>(0)
+    var currentTime: Double { time.value }
     private(set) var duration: Double = 0
     private(set) var isPlaying = false
     private(set) var isLoaded = false
@@ -44,7 +48,7 @@ final class Player {
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
                 guard let self, let player = self.player else { return }
-                self.currentTime = time.seconds.isFinite ? time.seconds : 0
+                self.setTime(time.seconds.isFinite ? time.seconds : 0)
                 // 值變了才設（R160.13）：@Observable 設一樣的值也會讓讀它的畫面（播放列）重算
                 let playing = player.rate > 0
                 if self.isPlaying != playing { self.isPlaying = playing }
@@ -64,7 +68,7 @@ final class Player {
         observer = nil
         loadedURL = nil
         isMixing = false
-        currentTime = 0
+        setTime(0)
         duration = 0
         isPlaying = false
         isLoaded = false
@@ -100,12 +104,17 @@ final class Player {
         guard let player else { return }
         if self.anchor != anchor { self.anchor = anchor }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
-        currentTime = target
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         if play {
             player.play()
             onPlay?()
         }
         isPlaying = player.rate > 0 || play
+        // 最後才送出新的位置：訂閱的地方（逐字稿跟隨）收到時已經是播放中
+        setTime(target)
+    }
+
+    private func setTime(_ value: Double) {
+        if time.value != value { time.send(value) }
     }
 }

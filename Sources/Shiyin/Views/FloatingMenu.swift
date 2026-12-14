@@ -20,6 +20,8 @@ struct MenuEntry: Identifiable {
     var shortcut: String?
     /// 標題下面一行小灰字（「從網址匯入…」的「影片、音檔、分享連結」，design §131.8）；有的話這一項比較高
     var detail: String?
+    /// 標題後面的小標籤（聲紋自動帶入的與會者「自動」，GitHub #61），同會議頁名字後面的那個
+    var badge: String?
     var destructive = false
     var enabled = true
     var kind: Kind
@@ -42,8 +44,8 @@ struct MenuEntry: Identifiable {
 
     static func indented(_ title: String, _ indent: Int) -> String { String(repeating: "\u{3000}", count: max(0, indent)) + title }
 
-    static func submenu(_ title: String, icon: String? = nil, _ items: [MenuEntry]) -> MenuEntry {
-        MenuEntry(title: title, icon: icon, enabled: !items.isEmpty, kind: .submenu(items))
+    static func submenu(_ title: String, icon: String? = nil, badge: String? = nil, _ items: [MenuEntry]) -> MenuEntry {
+        MenuEntry(title: title, icon: icon, badge: badge, enabled: !items.isEmpty, kind: .submenu(items))
     }
 
     static var divider: MenuEntry { MenuEntry(kind: .divider) }
@@ -67,7 +69,8 @@ struct MenuEntry: Identifiable {
         entries.flatMap { e -> [String] in
             if e.isDivider { return [prefix + "——"] }
             if e.isHeader { return [prefix + "【\(e.title)】"] }   // l10n-skip
-            let line = prefix + e.indentedTitle + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "")   // l10n-skip
+            let line = prefix + e.indentedTitle + (e.badge.map { "［\($0)］" } ?? "")   // l10n-skip
+                + (e.shortcut.map { "（\($0)）" } ?? "") + (e.destructive ? "（紅）" : "")   // l10n-skip
                 + (e.icon == "checkmark" ? "（✓）" : "") + (e.enabled ? "" : "（停用）")   // l10n-skip
             if case .submenu(let items) = e.kind { return [line] + debugTitles(items, prefix + e.title + " ▸ ") }
             return [line]
@@ -523,7 +526,18 @@ struct FloatingMenuView: View {
             .font(.system(size: 14, weight: .light))
             .frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(entry.title).font(.system(size: 14)).lineLimit(1)
+                HStack(spacing: 5) {
+                    Text(entry.title).font(.system(size: 14)).lineLimit(1)
+                    if let badge = entry.badge {
+                        Text(badge)
+                            .font(.system(size: 10))
+                            .fixedSize()
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(Color.secondary.opacity(0.15), in: Capsule())
+                            .foregroundStyle(Color(nsColor: .secondaryLabelColor))
+                    }
+                }
                 if let detail = entry.detail {
                     Text(detail).font(.system(size: 11)).foregroundStyle(Color(nsColor: .secondaryLabelColor)).lineLimit(1)
                 }

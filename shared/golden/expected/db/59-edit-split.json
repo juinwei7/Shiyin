@@ -23,7 +23,7 @@
       "meeting_id" : 1,
       "original" : "下週三",
       "reason" : "r1",
-      "segment_id" : 36,
+      "segment_id" : 38,
       "status" : "rejected",
       "suggestion" : "下週四"
     },
@@ -33,7 +33,7 @@
       "meeting_id" : 1,
       "original" : "腳本",
       "reason" : "r2",
-      "segment_id" : 38,
+      "segment_id" : 40,
       "status" : "accepted",
       "suggestion" : "指令稿"
     },
@@ -43,7 +43,7 @@
       "meeting_id" : 1,
       "original" : "小明",
       "reason" : "r3",
-      "segment_id" : 42,
+      "segment_id" : 44,
       "status" : "accepted",
       "suggestion" : "王小明"
     }
@@ -281,64 +281,64 @@
     {
       "kind" : "segment",
       "meeting_id" : 1,
-      "ref" : 35,
-      "rowid" : 35,
-      "text" : "大家好，今天討論 v3.6 的上線時程。"
-    },
-    {
-      "kind" : "segment",
-      "meeting_id" : 1,
-      "ref" : 36,
-      "rowid" : 36,
-      "text" : "我這邊 Valkey 快取還在測，預計下週三完成。"
-    },
-    {
-      "kind" : "segment",
-      "meeting_id" : 1,
       "ref" : 37,
       "rowid" : 37,
-      "text" : "好，那 \"Kubernetes\" 的部署呢？"
+      "text" : "大家好，今天討論 v3.6 的上線時程。"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 38,
       "rowid" : 38,
-      "text" : "部署指令稿放在 /deploy/k8s，路徑沒變 & 權限 <admin> 要再確認。"
+      "text" : "我這邊 Valkey 快取還在測，預計下週三完成。"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 39,
       "rowid" : 39,
-      "text" : "（背景噪音）"
+      "text" : "好，那 \"Kubernetes\" 的部署呢？"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 40,
       "rowid" : 40,
-      "text" : "說話者 1 剛剛說的我同意 😀，"
+      "text" : "部署指令稿放在 /deploy/k8s，路徑沒變 & 權限 <admin> 要再確認。"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 41,
       "rowid" : 41,
-      "text" : "Valkey 的 TTL 設 100% 沒問題"
+      "text" : "（背景噪音）"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 42,
       "rowid" : 42,
-      "text" : "最後確認：期限 10/21，負責人王小明。"
+      "text" : "說話者 1 剛剛說的我同意 😀，"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 43,
       "rowid" : 43,
+      "text" : "Valkey 的 TTL 設 100% 沒問題"
+    },
+    {
+      "kind" : "segment",
+      "meeting_id" : 1,
+      "ref" : 44,
+      "rowid" : 44,
+      "text" : "最後確認：期限 10/21，負責人王小明。"
+    },
+    {
+      "kind" : "segment",
+      "meeting_id" : 1,
+      "ref" : 45,
+      "rowid" : 45,
       "text" : "嗯"
     },
     {
@@ -466,7 +466,7 @@
     {
       "channel" : null,
       "end" : 4.2000000000000002,
-      "id" : 35,
+      "id" : 37,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -479,7 +479,7 @@
     {
       "channel" : null,
       "end" : 9.8000000000000007,
-      "id" : 36,
+      "id" : 38,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -492,7 +492,7 @@
     {
       "channel" : null,
       "end" : 15.1,
-      "id" : 37,
+      "id" : 39,
       "kind" : "final",
       "low_confidence" : 1,
       "meeting_id" : 1,
@@ -505,7 +505,7 @@
     {
       "channel" : null,
       "end" : 20,
-      "id" : 38,
+      "id" : 40,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -518,7 +518,7 @@
     {
       "channel" : null,
       "end" : 24.5,
-      "id" : 39,
+      "id" : 41,
       "kind" : "final",
       "low_confidence" : 1,
       "meeting_id" : 1,
@@ -531,7 +531,7 @@
     {
       "channel" : null,
       "end" : 67.319999999999993,
-      "id" : 40,
+      "id" : 42,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -544,7 +544,7 @@
     {
       "channel" : null,
       "end" : 70.299999999999997,
-      "id" : 41,
+      "id" : 43,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -557,7 +557,7 @@
     {
       "channel" : null,
       "end" : 3731,
-      "id" : 42,
+      "id" : 44,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -570,7 +570,7 @@
     {
       "channel" : null,
       "end" : 3731.1999999999998,
-      "id" : 43,
+      "id" : 45,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,

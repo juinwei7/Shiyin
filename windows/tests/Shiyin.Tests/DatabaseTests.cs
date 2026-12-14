@@ -169,7 +169,9 @@ public sealed class DatabaseTests : IDisposable
                 case "splitSegment":   // 拆成兩句（M§46.1）
                 {
                     var mid = Id(op);
-                    var newId = db.SplitSegment(mid, SegmentId(mid, (int)op.Long("seq")!), (int)op.Long("at")!, (int?)op.Long("to"), op.Str("label")!);
+                    // 有 head 時前半句也換人（null 是新的說話者，R70.9）
+                    AppDatabase.HeadSpeaker? head = op.TryGetProperty("head", out var h) ? new(h.ValueKind == JsonValueKind.Null ? null : h.GetInt32()) : null;
+                    var newId = db.SplitSegment(mid, SegmentId(mid, (int)op.Long("seq")!), (int)op.Long("at")!, (int?)op.Long("to"), op.Str("label")!, head);
                     Result(op, new JNode.Obj().Add("segmentId", newId is long n ? new JNode.Int(n) : JNode.NullValue));
                     break;
                 }

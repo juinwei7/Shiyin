@@ -141,10 +141,10 @@ extension AppDatabase {
     /// 拆句時去掉的空白（design §46.1）：空白、tab、換行、全形空白
     private static func isGap(_ unit: UInt16) -> Bool { unit == 0x20 || unit == 0x09 || unit == 0x0A || unit == 0x0D || unit == 0x3000 }
 
-    /// 把一句拆成兩句（R70、design §46.1）：at 是 UTF-16 的位置，to 是後半句的說話者（nil 是新的說話者）。
-    /// 任一邊沒有字就不拆，回傳 nil；拆了回傳後半句的 id
+    /// 把一句拆成兩句（R70、design §46.1）：at 是 UTF-16 的位置，to 是後半句的說話者（nil 是新的說話者）；
+    /// headTo 是前半句的說話者（R70.9）：不給（外層 nil）照舊，`.some(nil)` 是新的說話者。任一邊沒有字就不拆，回傳 nil；拆了回傳後半句的 id
     @discardableResult
-    func splitSegment(_ meetingId: Int64, id: Int64, at: Int, to idx: Int?, label: String) throws -> Int64? {
+    func splitSegment(_ meetingId: Int64, id: Int64, at: Int, to idx: Int?, headTo headSpeaker: Int?? = nil, label: String) throws -> Int64? {
         try pool.write { db in
             guard let segment = try Segment.fetchOne(db, key: id), segment.meetingId == meetingId, segment.kind == "final" else { return nil }
             let units = Array(segment.text.utf16)
@@ -167,6 +167,11 @@ extension AppDatabase {
             // 先佔好 id 才存得了復原：新的一句的 id 是現在最大的 + 1（AUTOINCREMENT）
             let newId = (try Int64.fetchOne(db, sql: "SELECT seq FROM sqlite_sequence WHERE name = 'segments'") ?? 0) + 1
             try Self.saveSpeakerUndo(db, meetingId: meetingId, label: label, split: .init(id: id, newId: newId, gap: gap))
+            // 前半句換人：新的說話者先加（編號比後半句的新說話者小，照出現的先後）
+            if let headIdx = headSpeaker {
+                let speaker = try headIdx ?? Self.addSpeaker(db, meetingId: meetingId)
+                try db.execute(sql: "UPDATE segments SET speaker = ?, speaker_manual = 1 WHERE id = ?", arguments: [speaker, id])
+            }
             var target = idx ?? 0
             if idx == nil { target = try Self.addSpeaker(db, meetingId: meetingId) }
             try db.execute(sql: "UPDATE segments SET seq = seq + 1 WHERE meeting_id = ? AND seq > ?", arguments: [meetingId, segment.seq])

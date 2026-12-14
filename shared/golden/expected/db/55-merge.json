@@ -12,7 +12,7 @@
       "meeting_id" : 1,
       "original" : "下週三",
       "reason" : "r1",
-      "segment_id" : 21,
+      "segment_id" : 23,
       "status" : "rejected",
       "suggestion" : "下週四"
     },
@@ -22,7 +22,7 @@
       "meeting_id" : 1,
       "original" : "腳本",
       "reason" : "r2",
-      "segment_id" : 23,
+      "segment_id" : 25,
       "status" : "accepted",
       "suggestion" : "指令稿"
     }
@@ -216,78 +216,78 @@
     {
       "kind" : "segment",
       "meeting_id" : 1,
-      "ref" : 20,
-      "rowid" : 20,
-      "text" : "大家好，今天討論 v3.6 的上線時程。"
-    },
-    {
-      "kind" : "segment",
-      "meeting_id" : 1,
-      "ref" : 21,
-      "rowid" : 21,
-      "text" : "我這邊 Valkey 快取還在測，預計下週三完成。"
-    },
-    {
-      "kind" : "segment",
-      "meeting_id" : 1,
       "ref" : 22,
       "rowid" : 22,
-      "text" : "好，那 \"Kubernetes\" 的部署呢？"
+      "text" : "大家好，今天討論 v3.6 的上線時程。"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 23,
       "rowid" : 23,
-      "text" : "部署指令稿放在 /deploy/k8s，路徑沒變 & 權限 <admin> 要再確認。"
+      "text" : "我這邊 Valkey 快取還在測，預計下週三完成。"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 24,
       "rowid" : 24,
+      "text" : "好，那 \"Kubernetes\" 的部署呢？"
+    },
+    {
+      "kind" : "segment",
+      "meeting_id" : 1,
+      "ref" : 25,
+      "rowid" : 25,
+      "text" : "部署指令稿放在 /deploy/k8s，路徑沒變 & 權限 <admin> 要再確認。"
+    },
+    {
+      "kind" : "segment",
+      "meeting_id" : 1,
+      "ref" : 26,
+      "rowid" : 26,
       "text" : "（背景噪音）"
-    },
-    {
-      "kind" : "segment",
-      "meeting_id" : 1,
-      "ref" : 29,
-      "rowid" : 29,
-      "text" : "Hi everyone, let's review the Q4 roadmap."
-    },
-    {
-      "kind" : "segment",
-      "meeting_id" : 1,
-      "ref" : 30,
-      "rowid" : 30,
-      "text" : "I'll send the email via SendGrid"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 31,
       "rowid" : 31,
-      "text" : "by Friday."
+      "text" : "Hi everyone, let's review the Q4 roadmap."
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 32,
       "rowid" : 32,
-      "text" : "Speaker 1 here again: what about the \"beta\" users?"
+      "text" : "I'll send the email via SendGrid"
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 33,
       "rowid" : 33,
-      "text" : "Okay."
+      "text" : "by Friday."
     },
     {
       "kind" : "segment",
       "meeting_id" : 1,
       "ref" : 34,
       "rowid" : 34,
+      "text" : "Speaker 1 here again: what about the \"beta\" users?"
+    },
+    {
+      "kind" : "segment",
+      "meeting_id" : 1,
+      "ref" : 35,
+      "rowid" : 35,
+      "text" : "Okay."
+    },
+    {
+      "kind" : "segment",
+      "meeting_id" : 1,
+      "ref" : 36,
+      "rowid" : 36,
       "text" : "The beta list is ready."
     },
     {
@@ -408,7 +408,7 @@
     {
       "channel" : null,
       "end" : 4.2000000000000002,
-      "id" : 20,
+      "id" : 22,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -421,7 +421,7 @@
     {
       "channel" : null,
       "end" : 9.8000000000000007,
-      "id" : 21,
+      "id" : 23,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -434,7 +434,7 @@
     {
       "channel" : null,
       "end" : 15.1,
-      "id" : 22,
+      "id" : 24,
       "kind" : "final",
       "low_confidence" : 1,
       "meeting_id" : 1,
@@ -447,7 +447,7 @@
     {
       "channel" : null,
       "end" : 20,
-      "id" : 23,
+      "id" : 25,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -460,7 +460,7 @@
     {
       "channel" : null,
       "end" : 24.5,
-      "id" : 24,
+      "id" : 26,
       "kind" : "final",
       "low_confidence" : 1,
       "meeting_id" : 1,
@@ -473,7 +473,7 @@
     {
       "channel" : null,
       "end" : 33.5,
-      "id" : 29,
+      "id" : 31,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -486,7 +486,7 @@
     {
       "channel" : null,
       "end" : 36.880000000000003,
-      "id" : 30,
+      "id" : 32,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -499,7 +499,7 @@
     {
       "channel" : null,
       "end" : 38,
-      "id" : 31,
+      "id" : 33,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -512,7 +512,7 @@
     {
       "channel" : null,
       "end" : 42.25,
-      "id" : 32,
+      "id" : 34,
       "kind" : "final",
       "low_confidence" : 1,
       "meeting_id" : 1,
@@ -525,7 +525,7 @@
     {
       "channel" : null,
       "end" : 43,
-      "id" : 33,
+      "id" : 35,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,
@@ -538,7 +538,7 @@
     {
       "channel" : null,
       "end" : 46.5,
-      "id" : 34,
+      "id" : 36,
       "kind" : "final",
       "low_confidence" : 0,
       "meeting_id" : 1,

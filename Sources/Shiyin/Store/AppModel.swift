@@ -550,6 +550,16 @@ final class AppModel {
                 if !(error is CancellationError) { self.errorMessage = String(localized: "重新辨識說話者失敗：\(error.localizedDescription)") }
             }
         }
+        runner.onCorrected = { [weak self] id, result in
+            guard let self, self.selection == id else { return }
+            switch result {
+            case .success(let count):
+                self.noticeMessage = count > 0 ? String(localized: "找到 \(count) 個可能聽錯的地方，標在逐字稿上")
+                    : String(localized: "沒有找到可能聽錯的字")
+            case .failure(let error):
+                self.errorMessage = String(localized: "檢查可能聽錯的字失敗：\(error.localizedDescription)")
+            }
+        }
         runner.onMoreReview = { [weak self] id, count in
             guard let self, self.selection == id else { return }
             if count > 0 {

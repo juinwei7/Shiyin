@@ -86,7 +86,12 @@ struct CodexCLI: LLMBackend {
             let detail = result.stderrTail(500)
             if LLMError.isLoginProblem(detail) { throw LLMError.notLoggedIn("codex") }
             if LLMError.isLimitProblem(detail) { throw LLMError.cliLimited(.codex, output: detail) }
-            let message = detail.isEmpty ? String(localized: "codex 沒有回傳結果（結束代碼 \(result.status)）") : detail
+            // codex 把提示詞（含逐字稿）照抄在 stderr 前面：有「ERROR:」開頭的行就只給這些（GitHub #60）
+            let errors = Self.errorLines(result.stderrTail(8000))
+            if let unsupported = Self.unsupportedModel(errors ?? detail) {
+                throw LLMError.notConfigured(Self.unsupportedModelAdvice(unsupported, chosen: !model.isEmpty))
+            }
+            let message = errors ?? (detail.isEmpty ? String(localized: "codex 沒有回傳結果（結束代碼 \(result.status)）") : detail)
             // 桌面版附的 codex 出錯：建議另外裝 CLI（R55.4）
             if let app = tool.desktopApp {
                 throw LLMError.failed(message + "\n" + String(localized: "這是 \(app) 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。"),
@@ -95,6 +100,26 @@ struct CodexCLI: LLMBackend {
             throw LLMError.failed(message, cause: .cli(result))
         }
         return data
+    }
+
+    /// stderr 裡「ERROR:」開頭的行（一樣的只留一行，同 Windows）；沒有就是 nil
+    nonisolated static func errorLines(_ stderr: String) -> String? {
+        var seen = Set<String>()
+        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("ERROR:") && seen.insert($0).inserted }
+        return lines.isEmpty ? nil : String(lines.joined(separator: "\n").prefix(500))
+    }
+
+    /// ChatGPT 帳號登入的 Codex 不能用的模型：「The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.」（GitHub #60）
+    nonisolated static func unsupportedModel(_ text: String) -> String? {
+        text.firstMatch(of: #/The '([^'\n]{1,80})' model is not supported when using Codex with a ChatGPT account/#).map { String($0.1) }
+    }
+
+    /// 說怎麼辦：沒填模型時用的是 Codex 自己的預設（設定檔裡的 model），要填一個帳號能用的
+    nonisolated static func unsupportedModelAdvice(_ model: String, chosen: Bool) -> String {
+        chosen
+            ? String(localized: "模型 \(model) 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。")
+            : String(localized: "Codex 預設的模型 \(model) 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。")
     }
 
     func listModels() async -> [String] { [] }
