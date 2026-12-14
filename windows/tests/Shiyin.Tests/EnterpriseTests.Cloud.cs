@@ -197,7 +197,7 @@ public sealed partial class EnterpriseTests
         fake.AccountRequests = 0;
         await company.RefreshCloudAccount(force: true);
         Assert.Equal(0, fake.AccountRequests);   // 公司版不問 account
-        Assert.False(company.CloudAvailable);   // 沒有 --set cloudServerURL：雲端還沒開放（R136.8）
+        Assert.True(company.CloudAvailable);   // 沒有 --set cloudServerURL 也開放（R136.12）
     }
 
     /// <summary>雲端的帳號、方案、用量（M§109.3）：30 秒內不重拿；換工作區之後請求帶 X-Shiyin-Workspace；不是成員了改用預設再送一次；登出清掉</summary>

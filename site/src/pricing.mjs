@@ -58,8 +58,8 @@ export const pricing = {
     },
     cloud: {
       h2: '拾音雲端',
-      badge: 'iPhone 版可以用',
-      lead: '轉錄和整理在我們臺灣的伺服器做，用 Google 或 Apple 帳號登入。目前用在 iPhone 版，iPhone 的轉錄、整理都靠它；電腦版之後開放，在電腦上不用拾音雲端，也能用拾音的全部功能。',
+      badge: 'iPhone、Mac、Windows 都能用',
+      lead: '轉錄和整理在我們臺灣的伺服器做，用 Google 或 Apple 帳號登入。iPhone 的轉錄、整理都靠它；Mac、Windows 在「設定 → 帳號」登入就能用，轉錄照舊預設在電腦上，要用雲端時自己選。在電腦上不用拾音雲端，也能用拾音的全部功能。',
       head: '項目',
       plans: [
         { name: 'Free', price: '免費', sub: '' },
@@ -74,7 +74,7 @@ export const pricing = {
         ...(RECORDS ? [['雲端紀錄（各台裝置同步、網頁上看）', '沒有', '10 GB', '50 GB']] : []),
         ['同時登入的裝置', '2 台', '5 台', '10 台'],
       ],
-      note: '<strong>在 iPhone 訂閱</strong>：以上是 App Store 在臺灣的價格（含稅）。在 app 裡訂閱，用 Apple 帳號付款，在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定。',
+      note: '<strong>在 iPhone 訂閱</strong>：以上是 App Store 在臺灣的價格（含稅）。在 app 裡訂閱，用 Apple 帳號付款，在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定。用同一個帳號登入，Mac、Windows 上也套用這個方案。',
       noteWeb: '<strong>官網訂閱（即將推出）</strong>：Standard NT$299／月（首月 NT$199、年繳 NT$2,990）、Pro NT$699／月（首月 NT$599、年繳 NT$6,990），付款由 Paddle 處理，第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
     },
     faq: {
@@ -83,7 +83,7 @@ export const pricing = {
         ['真的免費嗎？', '是。個人版（Mac、Windows）的全部功能都免費、不用帳號，原始碼在 GitHub。iPhone 版免費下載，轉錄、整理用拾音雲端，免費方案每月有固定的額度。要收費的只有拾音雲端的付費方案（Standard、Pro），在電腦上不用也能用拾音的全部功能。'],
         ['整理工具的費用誰付？', '整理用你自己選的工具。用 Claude、ChatGPT 的訂閱（透過 Claude Code、Codex）不會另外收費；用 API 的話照各家的用量計費，一小時的會議通常不到台幣 10 元。也可以選「不整理」，只要逐字稿。'],
         ['企業版怎麼買？', '寫信說明大概多少人、打算裝在哪台主機，我們回覆怎麼導入。伺服器裝在你們公司自己的主機，員工照常用拾音，登入公司的伺服器就好。'],
-        ['資料存在哪裡？', '個人版：錄音、逐字稿、會議紀錄都在你的電腦，送到整理工具的是文字（有截圖時連截圖），錄音檔不送。企業版：轉錄、整理在公司的伺服器做，錄音轉完就刪；分享的會議存在公司的伺服器，到停止分享或到期。iPhone 版：錄音、逐字稿、會議紀錄存在 iPhone；打開雲端處理後，錄音送到你登入的伺服器轉錄（轉完就刪），整理、提問送逐字稿的文字。'],
+        ['資料存在哪裡？', '個人版：錄音、逐字稿、會議紀錄都在你的電腦，送到整理工具的是文字（有截圖時連截圖），錄音檔不送；登入拾音雲端、選了用它轉錄或整理時，錄音（轉完就刪）、逐字稿的文字才送到拾音雲端。企業版：轉錄、整理在公司的伺服器做，錄音轉完就刪；分享的會議存在公司的伺服器，到停止分享或到期。iPhone 版：錄音、逐字稿、會議紀錄存在 iPhone；打開雲端處理後，錄音送到你登入的伺服器轉錄（轉完就刪），整理、提問送逐字稿的文字。'],
       ],
     },
   },
@@ -130,8 +130,8 @@ export const pricing = {
     },
     cloud: {
       h2: 'Shiyin Cloud',
-      badge: 'Available on iPhone',
-      lead: 'Transcription and notes run on our servers in Taiwan, and you sign in with Google or Apple. It’s in the iPhone app now (the iPhone relies on it to transcribe and write notes) and is coming to the desktop apps later. On a computer, every Shiyin feature works without it.',
+      badge: 'On iPhone, Mac and Windows',
+      lead: 'Transcription and notes run on our servers in Taiwan, and you sign in with Google or Apple. The iPhone relies on it to transcribe and write notes; on Mac and Windows, sign in under Settings → Account to use it. Transcription still happens on your computer by default, and you choose when to use the cloud. On a computer, every Shiyin feature works without it.',
       head: 'Included',
       plans: [
         { name: 'Free', price: 'Free', sub: '' },
@@ -146,7 +146,7 @@ export const pricing = {
         ...(RECORDS ? [['Cloud records (sync across devices, view on the web)', 'Not included', '10 GB', '50 GB']] : []),
         ['Signed-in devices', '2', '5', '10'],
       ],
-      note: '<strong>Subscribing on iPhone</strong>: these are the App Store prices in Taiwan, including tax; other regions see local prices in the App Store. Subscribe in the app with your Apple Account, and manage or cancel in Settings → Apple Account → Subscriptions on your iPhone; renewals and refunds follow Apple’s terms.',
+      note: '<strong>Subscribing on iPhone</strong>: these are the App Store prices in Taiwan, including tax; other regions see local prices in the App Store. Subscribe in the app with your Apple Account, and manage or cancel in Settings → Apple Account → Subscriptions on your iPhone; renewals and refunds follow Apple’s terms. Sign in with the same account and the plan applies on Mac and Windows too.',
       noteWeb: '<strong>Subscribing on the website (coming soon)</strong>: Standard NT$299/month (NT$199 for the first month, or NT$2,990/year) and Pro NT$699/month (NT$599 for the first month, or NT$6,990/year), with payments handled by Paddle and your first payment fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
     },
     faq: {
@@ -155,7 +155,7 @@ export const pricing = {
         ['Is it really free?', 'Yes. Every personal feature on Mac and Windows is free, with no account, and the source code is on GitHub. The iPhone app is a free download and uses Shiyin Cloud to transcribe and write notes, with a free monthly allowance. The only paid products are Shiyin Cloud’s Standard and Pro plans; on a computer, every Shiyin feature works without them.'],
         ['Who pays for the summarizer?', 'You use the tool you pick. A Claude or ChatGPT subscription (through Claude Code or Codex) costs nothing extra; an API key is billed by usage, usually well under US$0.50 for an hour-long meeting. You can also skip notes and keep just the transcript.'],
         ['How do I get the enterprise edition?', 'Email us roughly how many people and which machine you’d install it on, and we’ll reply with how to set it up. The server runs on your company’s own machine; people keep using Shiyin and sign in to it.'],
-        ['Where is my data?', 'Personal: recordings, transcripts and notes stay on your computer, and the summarizer gets text (plus any screenshots), never the recording. Enterprise: transcription and notes happen on the company server, recordings are deleted once transcribed, and shared meetings stay on the company server until sharing stops or expires. iPhone: recordings, transcripts and notes are stored on the iPhone; with Cloud Processing on, the recording goes to the server you sign in to for transcription (and is deleted afterwards), and notes and questions send the transcript text.'],
+        ['Where is my data?', 'Personal: recordings, transcripts and notes stay on your computer, and the summarizer gets text (plus any screenshots), never the recording; only when you sign in to Shiyin Cloud and choose it for transcription or notes do the recording (deleted once transcribed) and the transcript text go to Shiyin Cloud. Enterprise: transcription and notes happen on the company server, recordings are deleted once transcribed, and shared meetings stay on the company server until sharing stops or expires. iPhone: recordings, transcripts and notes are stored on the iPhone; with Cloud Processing on, the recording goes to the server you sign in to for transcription (and is deleted afterwards), and notes and questions send the transcript text.'],
       ],
     },
   },
@@ -202,8 +202,8 @@ export const pricing = {
     },
     cloud: {
       h2: '拾音クラウド',
-      badge: 'iPhone 版で利用可能',
-      lead: '文字起こしと要約を台湾にある私たちのサーバーで行い、Google か Apple のアカウントでログインします。いまは iPhone 版で使え、iPhone の文字起こしと議事録は拾音クラウドで行います。パソコン版は今後対応する予定で、パソコンでは使わなくても拾音のすべての機能を使えます。',
+      badge: 'iPhone・Mac・Windows で利用可能',
+      lead: '文字起こしと要約を台湾にある私たちのサーバーで行い、Google か Apple のアカウントでログインします。iPhone の文字起こしと議事録は拾音クラウドで行います。Mac と Windows では「設定 → アカウント」でサインインすると使えます。文字起こしはこれまでどおりパソコンで行うのが既定で、クラウドを使うかは自分で選べます。パソコンでは使わなくても拾音のすべての機能を使えます。',
       head: '内容',
       plans: [
         { name: 'Free', price: '無料', sub: '' },
@@ -218,7 +218,7 @@ export const pricing = {
         ...(RECORDS ? [['クラウド記録（端末間で同期、ウェブで閲覧）', 'なし', '10 GB', '50 GB']] : []),
         ['同時にログインできる端末', '2 台', '5 台', '10 台'],
       ],
-      note: '<strong>iPhone で購読</strong>：表示は App Store の台湾での価格（税込み）で、ほかの地域の価格は App Store に表示されます。アプリ内で Apple アカウントを使って購読し、iPhone の「設定 → Apple アカウント → サブスクリプション」で管理・解約できます。更新と返金は Apple の規定に従います。',
+      note: '<strong>iPhone で購読</strong>：表示は App Store の台湾での価格（税込み）で、ほかの地域の価格は App Store に表示されます。アプリ内で Apple アカウントを使って購読し、iPhone の「設定 → Apple アカウント → サブスクリプション」で管理・解約できます。更新と返金は Apple の規定に従います。同じアカウントでサインインすれば、Mac と Windows でもこのプランが適用されます。',
       noteWeb: '<strong>ウェブで購読（近日公開）</strong>：Standard 月 NT$299（初月 NT$199、年払い NT$2,990）、Pro 月 NT$699（初月 NT$599、年払い NT$6,990）。お支払いは Paddle が処理し、初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',
     },
     faq: {
@@ -227,7 +227,7 @@ export const pricing = {
         ['本当に無料ですか？', 'はい。Mac 版・Windows 版の個人向けの機能はすべて無料で、アカウントも不要です。ソースコードは GitHub にあります。iPhone 版は無料でダウンロードでき、文字起こしと議事録には拾音クラウド（毎月の無料枠あり）を使います。有料なのは拾音クラウドの Standard と Pro だけで、パソコンでは使わなくても拾音のすべての機能を使えます。'],
         ['議事録ツールの費用は誰が払いますか？', '自分で選んだツールを使います。Claude や ChatGPT のサブスクリプション（Claude Code、Codex 経由）なら追加の費用はかかりません。API キーの場合は各社の従量課金で、1 時間の会議ならたいてい数十円程度です。議事録を作らず文字起こしだけにすることもできます。'],
         ['企業向けはどうやって導入しますか？', 'おおよその人数と設置予定のマシンをメールでお知らせください。導入方法をご返信します。サーバーは自社のマシンで動き、社員はいつもどおり拾音を使ってサインインするだけです。'],
-        ['データはどこに保存されますか？', '個人：録音、文字起こし、議事録はすべてパソコンの中にあり、議事録ツールに送るのはテキスト（スクリーンショットがあればそれも）で、録音ファイルは送りません。企業向け：文字起こしと議事録は会社のサーバーで行い、録音は文字起こしが終わると削除します。共有した会議は共有を止めるか期限が来るまで会社のサーバーに保存されます。iPhone 版：録音、文字起こし、議事録は iPhone に保存されます。クラウド処理をオンにすると、録音はサインインしたサーバーで文字起こしし（終わると削除）、議事録と質問には文字起こしのテキストを送ります。'],
+        ['データはどこに保存されますか？', '個人：録音、文字起こし、議事録はすべてパソコンの中にあり、議事録ツールに送るのはテキスト（スクリーンショットがあればそれも）で、録音ファイルは送りません。拾音クラウドにサインインして文字起こしや議事録に使うと選んだときだけ、録音（文字起こし後に削除）と文字起こしのテキストを拾音クラウドに送ります。企業向け：文字起こしと議事録は会社のサーバーで行い、録音は文字起こしが終わると削除します。共有した会議は共有を止めるか期限が来るまで会社のサーバーに保存されます。iPhone 版：録音、文字起こし、議事録は iPhone に保存されます。クラウド処理をオンにすると、録音はサインインしたサーバーで文字起こしし（終わると削除）、議事録と質問には文字起こしのテキストを送ります。'],
       ],
     },
   },

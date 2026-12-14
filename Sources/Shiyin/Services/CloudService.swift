@@ -3,8 +3,8 @@ import Foundation
 /// 拾音雲端（R136、design §109.1）：app 內建的網址。登入、轉錄、整理、分享都照企業伺服器的做法（同一個 EnterpriseServer，D220）；
 /// 還沒開放時介面上不出現雲端（R136.8）
 enum CloudService {
-    /// 雲端上線時改成 true
-    static let released = false
+    /// 雲端開放了沒：2026-12-14 起開放（6.1.0，R136.12）
+    static let released = true
     /// 伺服器專案的網址還沒定（Q8），先放這個
     static let defaultURL = URL(string: "https://shiyin-api.weibuilds.com")!  // l10n-skip
 

@@ -13,8 +13,8 @@ namespace Shiyin.Services;
 /// </summary>
 public static class CloudService
 {
-    /// <summary>雲端上線時改成 true</summary>
-    public static bool Released => false;
+    /// <summary>雲端開放了沒：2026-12-14 起開放（6.1.0，R136.12）</summary>
+    public static bool Released => true;
     /// <summary>伺服器專案的網址還沒定（Q8），先放這個</summary>
     public static readonly Uri DefaultUrl = new("https://shiyin-api.weibuilds.com/");
     /// <summary>DEBUG 的 --set cloudServerURL=&lt;網址&gt;（同 Mac 的 -cloudServerURL）</summary>

@@ -146,7 +146,9 @@ function fail(error: unknown, texts: Json = {}) {
   if (e.kind === 'signed_out') return signIn();
   const message = texts[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error);
   render(h('div', { class: 'cloud-card' }, h('p', { class: 'cloud-notice bad', role: 'alert' }, message),
-    h('p', {}, h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T.common.retry))));
+    // 網頁付款還沒開（R136.12）：重試沒用，改給 iPhone 版的頁面
+    h('p', {}, e.kind === 'payments_unavailable' ? h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)
+      : h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T.common.retry))));
 }
 
 // 按鈕送出時先關掉，失敗時開回來、說明

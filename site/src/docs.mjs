@@ -599,9 +599,19 @@ export const DOCS = [
 
   {
     slug: 'account',
-    updated: '2026-12-01',
+    updated: '2026-12-14',
     zh: {
       sections: [
+        { id: 'cloud', h2: '拾音雲端', body: ul([
+          '到「設定 → 帳號」，在「拾音雲端」按「登入」，用 Google 或 Apple 帳號登入，瀏覽器登入完回到拾音。第一次打開拾音的引導也有這一步。',
+          '登入後先選轉錄放哪裡：預設照舊在這台電腦，也可以改用拾音雲端（電腦不用自己跑模型）；之後在「設定 → 帳號」隨時可以改。',
+          '整理工具多一個「拾音雲端」，選了就不用自己準備 Claude、Codex 或 API key。',
+          '「設定 → 帳號」看得到方案、這個月用了多少（雲端轉錄的分鐘、整理的次數）和哪天重算。',
+          '額度用完或錄音比方案的單場上限長時，會議頁會說明，可以改在這台電腦轉錄、改用其他整理工具，或升級方案；本機的功能都不受影響。',
+          '升級：目前在 iPhone 的拾音裡訂閱，用同一個帳號登入，Mac、Windows 上也套用；官網訂閱即將推出。各方案的額度見<a href="/pricing/#cloud">方案頁</a>。',
+          '送出什麼：只有選了用拾音雲端轉錄、整理時，錄音（轉完就刪）和逐字稿的文字才送到我們在臺灣的伺服器，詳見<a href="/privacy/#cloud">隱私權政策</a>。',
+          '登出後拾音跟原本完全一樣。要刪除帳號，按「設定 → 帳號」的「管理帳號…」，在打開的網頁刪除。',
+        ]) },
         { id: 'sign-in', h2: '登入', body: ul([
           '到「設定 → 帳號」，選「公司的伺服器」，輸入公司給你的網址，按「登入」。瀏覽器會打開公司的登入頁（公司的 Google 帳號或帳號密碼），登入後回到拾音。',
           '也可以直接點公司給的邀請連結；第一次打開拾音的引導也有這一步。',
@@ -646,6 +656,16 @@ export const DOCS = [
     },
     en: {
       sections: [
+        { id: 'cloud', h2: 'Shiyin Cloud', body: ul([
+          'Open Settings → Account and click Sign In next to Shiyin Cloud, then sign in with your Google or Apple account in the browser and you’re back in Shiyin. The welcome guide has this step too.',
+          'After signing in, choose where transcription happens: on this computer as before (the default), or on Shiyin Cloud so your computer doesn’t run the model. You can change it any time in Settings → Account.',
+          'Shiyin Cloud also appears as a summarizer, so you don’t need Claude, Codex or an API key of your own.',
+          'Settings → Account shows your plan, how much you’ve used this month (cloud transcription minutes and notes) and when it resets.',
+          'When the allowance runs out or a recording is longer than your plan allows, the meeting page explains it: transcribe on this computer instead, pick another summarizer, or upgrade. Everything local keeps working.',
+          'Upgrading: for now, subscribe in Shiyin on iPhone; sign in with the same account and the plan applies on Mac and Windows too. Subscribing on the website is coming soon. See <a href="/en/pricing/#cloud">Pricing</a> for each plan’s allowance.',
+          'What is sent: only when you choose Shiyin Cloud for transcription or notes do the recording (deleted once transcribed) and the transcript text go to our servers in Taiwan. See the <a href="/en/privacy/#cloud">Privacy Policy</a>.',
+          'Sign out and Shiyin works exactly as before. To delete your account, click Manage Account… in Settings → Account and delete it on the page that opens.',
+        ]) },
         { id: 'sign-in', h2: 'Signing in', body: ul([
           'Open Settings → Account, choose Company server, enter the address your company gave you and click Sign In. Your browser opens your company’s sign-in page (your company Google account or a username and password), then brings you back to Shiyin.',
           'You can also click the invitation link from your company; the welcome guide has this step too.',
@@ -1150,9 +1170,10 @@ export const TOPICS = [
   },
   {
     id: 'account', icon: 'building',
-    zh: { name: '公司和帳號', lead: '公司可以架自己的拾音伺服器：員工登入後，轉錄、整理交給公司的伺服器，資料不出公司。不登入也能用所有本機的功能。' },
-    en: { name: 'Company and account', lead: 'Companies can run their own Shiyin server: once you sign in, transcription and notes go to the company’s server and stay inside the company. Without signing in, every local feature still works.' },
+    zh: { name: '公司和帳號', lead: '登入拾音雲端，轉錄、整理可以交給雲端；公司也可以架自己的拾音伺服器，員工登入後資料不出公司。不登入也能用所有本機的功能。' },
+    en: { name: 'Company and account', lead: 'Sign in to Shiyin Cloud to hand transcription and notes to the cloud, or to your company’s own Shiyin server so everything stays inside the company. Without signing in, every local feature still works.' },
     pages: [
+      P('cloud', ['account.cloud'], { h1: '拾音雲端', desc: '在電腦上登入拾音雲端：雲端轉錄、整理，方案和升級。' }, { h1: 'Shiyin Cloud', desc: 'Sign in to Shiyin Cloud on your computer: cloud transcription and notes, plans and upgrading.' }),
       P('sign-in', ['account.sign-in'], { desc: '第一次打開時，或之後在設定裡登入公司的伺服器。' }, { desc: 'Sign in to your company server at first launch or later in Settings.' }),
       P('server', ['account.transcribe', 'account.company'], { desc: '轉錄、整理交給公司的伺服器，公司的詞彙表這些東西自動帶入。' }, { desc: 'Hand transcription and notes to the company server, and get what your company provides, like its glossary.' }),
       P('company-rules', ['account.policy'], { h1: '公司的規定', desc: '公司規定錄音和會議留多久、匯出加浮水印時，拾音怎麼做。' }, { h1: 'Company policies', desc: 'What Shiyin does when your company sets how long recordings and meetings are kept, or watermarks exports.' }),

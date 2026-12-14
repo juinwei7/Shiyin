@@ -674,6 +674,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   | `/checkout/?plan=&interval=` | 還沒訂閱：載入 Paddle.js 開結帳視窗；已經訂閱：換方案的確認。第一次訂閱的月繳有首月價（API 給 `intro`）：寫「首月 NT$199，第二個月起 NT$299／月」，付款前先 `POST /web/v1/checkout/transaction` 拿 `transactionId` 再開（折扣只有 API 建的交易帶得上，雲端的 design §10.1）；方案頁的月繳價下面也寫首月價 |
   | `/account/records/` | 雲端紀錄（R144.7、R144.10；`/web/v1/records`）：只看不改。列表照日期分組（標題、時間、長度、資料夾），上面一行用量；搜尋標題、逐字稿、會議紀錄（邊打邊找，符合的句子列在那一場下面、點了開那一場並捲到那一句）；資料夾和垃圾桶用下拉選。一場會議是同一頁的 `#<id>`（`#<id>/<第幾段>` 是從搜尋點進來的那一句）：錄音、會議紀錄、逐字稿（點時間跳播）、參考文件的檔名，畫法跟分享的網頁版共用（`meetingBody`）。方案沒有雲端紀錄：雲端上也沒有東西時只說這個方案沒有、給「看方案」；還留著紀錄時上面寫保留到哪一天。我的訂閱多「雲端紀錄的空間」一列和到期的提醒，方案頁每個方案多一項（`recordsGB`，0 寫「沒有雲端紀錄」） |
   | `/s/#<代碼>`、`/shares/#<id>` | 分享的網頁版（連結、名單上的人）。給人的連結是 API 的 `/s/<代碼>`（app 的「從網址匯入」解析那個網址），打開時轉到這裡 |
+- 網頁付款（Paddle）還沒開時（R136.12）：結帳 API 回 503 `payments_unavailable`，`/checkout/` 說「網頁付款還在準備中。現在可以在 iPhone 的拾音訂閱：用同一個帳號登入，電腦上也會套用。」，按鈕從「再試一次」換成「看 iPhone 版」（`/iphone/`）。網頁付款開了就不會再出現，不用改頁面。
 - 文字：三種語言都寫在 `cloud.mjs`，放成頁面裡的 JSON（`<script type="application/json" id="cloud-text">`，不會被執行）；API 的錯誤是代碼（`{ error: { kind } }`），這裡依語言顯示。
 - 安全：登入狀態是 API 網域的 cookie（官網和 API 同一個 site，`fetch` 帶 `credentials: 'include'`；API 只允許官網的 Origin）。使用者、會議的資料一律用 `textContent` 放；只有分享的會議紀錄是 API 轉好、escape 過的 HTML。
 - 建置：`SHIYIN_API_URL`（預設 `https://shiyin-api.weibuilds.com`；staging、本機換掉）。`_headers` 後面加上這幾頁的規則：先 `! Content-Security-Policy` 拿掉全站的，再換成多放行 API（`connect-src`、`media-src`）的；`/checkout/*` 另外放行 Paddle.js 和它的結帳視窗（`cdn.paddle.com`、`*.paddle.com`）。
@@ -754,6 +755,7 @@ iPhone 版 2026-12-04 上架 App Store（Apple ID `6841512998`，只有 iPhone�
 ### 22.3 方案頁的拾音雲端
 
 - 標籤「即將推出」改成「iPhone 版可以用」；說明改成：轉錄和整理在臺灣的伺服器做、用 Google 或 Apple 帳號登入；目前用在 iPhone 版（iPhone 的轉錄、整理靠它），電腦版之後開放，電腦上不用它也能用全部功能。
+- 2026-12-14 電腦版開放（R136.12）：標籤改「iPhone、Mac、Windows 都能用」；說明改成 iPhone 的轉錄、整理靠它，Mac、Windows 在「設定 → 帳號」登入就能用（轉錄預設照舊在電腦上，要用雲端時自己選），電腦上不用它也能用全部功能。下面那一行的「在 iPhone 訂閱」加一句：用同一個帳號登入，Mac、Windows 上也套用這個方案（app 的「升級方案…」打開的就是這頁）。常見問題「資料存在哪裡？」的個人版加：登入拾音雲端、選了用它轉錄或整理時，錄音（轉完就刪）、逐字稿的文字送到拾音雲端。
 - 價格：iPhone 的 App Store 價格（Standard NT$349／月，第一次訂閱首月 NT$249，年繳 NT$3,490；Pro NT$799／月，首月 NT$699，年繳 NT$7,990）。英文、日文一樣寫新台幣，下面註明其他地區以 App Store 顯示的價格為準。數字跟 App Store Connect 一樣，改了兩邊一起改（iPhone 的 design-ios §19.3）。
 - 下面那一行：在 iPhone 的 app 裡訂閱、用 Apple 帳號付款，在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定；官網訂閱（Paddle）即將推出，價格照舊列（Standard NT$299／月、首月 199、年繳 2,990；Pro NT$699、首月 599、年繳 6,990），第一次付款 7 天內可以全額退款。
 - 「同時登入的電腦」改成「同時登入的裝置」（iPhone 也算，雲端照這個數）。常見問題「真的免費嗎？」「資料存在哪裡？」加 iPhone 版的一句。
@@ -766,6 +768,10 @@ App Store 的隱私權政策網址、app 裡的條款連結都指到這三頁，
 - 隱私權政策：簡單說加 iPhone 一條；新的一段「iPhone 版」（`#iphone`）：存在 iPhone 的資料、即時逐字稿在手機上（iOS 的辨識）、雲端處理預設關、打開後送到你登入的伺服器、推播的裝置代碼（登入時送到伺服器，送動態和公告）、iCloud 同步和備份存在你自己的 iCloud（我們拿不到）、App 內購買（Apple 處理付款，我們只收到交易的狀態）、自己選擇公開的名字（不寫打賞、感謝名單，§13）、不送匿名使用統計；「匿名使用統計」那段寫明是電腦版。拾音雲端的帳號寫 Google 或 Apple（Apple 的隱藏信箱）、「登入的電腦」改「登入的裝置」、說話者辨識 iPhone 在主機上做、付款分 Paddle 和 Apple、服務提供者加 Apple。
 - 使用條款：開頭不寫「開源 app」，授權那段寫 Mac、Windows 版是 AGPL-3.0，iPhone 版從 App Store 下載、照 Apple 的標準授權條款（Licensed Application End User License Agreement）和這份條款；拾音雲端的帳號（Google 或 Apple）、付款（在 iPhone 訂閱時 Apple 是賣方，價格以 App Store 為準）、自動續訂（Apple 的：到期前 24 小時內續訂，要在到期至少 24 小時前關掉自動續訂）、取消（iPhone 的設定）、刪除帳號時 Apple 的訂閱要自己先取消；第三方服務加 Apple。
 - 退款政策：開頭分成官網訂閱（Paddle）和 iPhone 的訂閱、其他 App 內購買（Apple）；新的一段：在 iPhone 買的由 Apple 退款（reportaproblem.apple.com），我們沒辦法替你退；7 天全額退款只適用官網訂閱。
+
+### 22.4.1 指南：電腦版的拾音雲端（2026-12-14，R136.12）
+
+「公司和帳號」主題（`/guides/account/…`，中文、英文）第一頁放「拾音雲端」（`/guides/account/cloud/`）：登入（設定 → 帳號 → 拾音雲端，Google 或 Apple）、登入後轉錄放哪裡（預設在這台電腦，可以改用拾音雲端）、整理工具多「拾音雲端」、帳號頁看方案和用量、額度用完或比單場上限長時怎麼辦、升級（目前在 iPhone 訂閱，同一個帳號電腦上也套用；網頁訂閱即將推出）、送出什麼（同隱私權政策的「拾音雲端」）、登出和刪除帳號。主題的說明改成公司的伺服器和拾音雲端都提。
 
 ### 22.5 指南：「iPhone 版」主題（`/guides/iphone/…`，中文、英文）
 
