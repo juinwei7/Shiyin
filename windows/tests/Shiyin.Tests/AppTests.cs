@@ -328,6 +328,20 @@ public sealed class AppTests : IDisposable
         Assert.Null(db.Meeting(id));
     }
 
+    /// <summary>標記重點對到的句子（R8.5、M§74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒</summary>
+    [Fact]
+    public void BookmarkMapsToItsOwnSentence()
+    {
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [
+            new Segment { MeetingId = id, Seq = 0, Start = 4.20, End = 4.24, Text = "大家" },
+            new Segment { MeetingId = id, Seq = 1, Start = 4.24, End = 5.0, Text = "好，今天的週會" }], 5, 0);
+        var detail = MeetingDetail.Load(db, id)!;
+        var (first, second) = (detail.Segments[0].Id, detail.Segments[1].Id);
+        Assert.Equal((first, second, (long?)null), (detail.BookmarkSegmentId(4.20), detail.BookmarkSegmentId(4.24), detail.BookmarkSegmentId(4.0)));
+        Assert.Equal(second, detail.SegmentId(4.20));
+    }
+
     /// <summary>
     /// 「產生精簡版」（R96.2、M§70）：沒設整理工具、整理工具還沒準備好時不排、說原因；排的是輔助線的 clean（不改會議的狀態），
     /// 已經在排時不重複排；失敗的原因帶到 MeetingDetail.CleanFailure

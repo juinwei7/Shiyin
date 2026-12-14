@@ -205,11 +205,17 @@ struct MeetingDetail: Equatable {
     }
 
     /// 播放到 time 時的段落：開始時間不晚於 time + 0.05 的最後一段（二分搜尋）
-    func segmentId(at time: Double) -> Int64? {
+    func segmentId(at time: Double) -> Int64? { segmentId(startingBy: time + 0.05) }
+
+    /// 重點標記落在哪一句（R8.5、design §74）：開始時間不晚於標記時間的最後一段，不加播放用的 0.05 秒。
+    /// 「標記重點」存的是那一句的開始時間；在很短的句子前面拆開時，後半句的開頭可能離前半句不到 0.05 秒，加了會算到後半句
+    func bookmarkSegmentId(at time: Double) -> Int64? { segmentId(startingBy: time) }
+
+    private func segmentId(startingBy limit: Double) -> Int64? {
         var low = 0, high = timelineStarts.count
         while low < high {
             let mid = (low + high) / 2
-            if timelineStarts[mid] <= time + 0.05 { low = mid + 1 } else { high = mid }
+            if timelineStarts[mid] <= limit { low = mid + 1 } else { high = mid }
         }
         return low > 0 ? timelineIds[low - 1] : nil
     }

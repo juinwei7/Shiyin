@@ -2,6 +2,25 @@ import XCTest
 @testable import Shiyin
 
 final class SmallLogicTests: ShiyinTestCase {
+    /// 標記重點對到的句子（R8.5、design §74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒
+    func testBookmarkMapsToItsOwnSentence() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        try db.saveTranscript(id, segments: [
+            Segment(meetingId: id, seq: 0, start: 4.20, end: 4.24, text: "大家", lowConfidence: false, kind: "final"),
+            Segment(meetingId: id, seq: 1, start: 4.24, end: 5.0, text: "好，今天的週會", lowConfidence: false, kind: "final"),
+        ], duration: 5, speakerCount: 1)
+        let segments = try db.segments(id)
+        var detail = MeetingDetail(meeting: try XCTUnwrap(try db.meeting(id)), segments: segments, notes: nil, versionCount: 0, latestJob: nil,
+                                   speakers: [:], bookmarks: [], corrections: [])
+        detail.buildIndexes()
+        let (first, second) = (segments[0].id, segments[1].id)
+        XCTAssertEqual(detail.bookmarkSegmentId(at: 4.20), first)
+        XCTAssertEqual(detail.bookmarkSegmentId(at: 4.24), second)
+        XCTAssertNil(detail.bookmarkSegmentId(at: 4.0))
+        XCTAssertEqual(detail.segmentId(at: 4.20), second)
+    }
+
     /// 60 秒內重新連接 n 次後等多久（design §50.1）
     func testRestartDelay() {
         XCTAssertEqual([0, 1, 2, 3, 4, 5, 6, 7, 20].map(Recorder.restartDelay), [0.3, 0.3, 0.3, 2, 4, 8, 16, 30, 30])

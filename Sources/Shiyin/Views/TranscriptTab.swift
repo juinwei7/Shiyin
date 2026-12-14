@@ -84,7 +84,7 @@ struct TranscriptTab: View {
     private var pendingCorrections: Int { detail.corrections.filter { $0.status == "pending" }.count }
 
     /// 有重點標記落在裡面的句子（R8.5）
-    private var bookmarkedSegments: Set<Int64> { Set(detail.bookmarks.compactMap { detail.segmentId(at: $0.time) }) }
+    private var bookmarkedSegments: Set<Int64> { Set(detail.bookmarks.compactMap { detail.bookmarkSegmentId(at: $0.time) }) }
 
     var body: some View {
         #if DEBUG
@@ -797,7 +797,7 @@ struct TranscriptTab: View {
         ]
         // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
         if let id = segment.id {
-            let marks = detail.bookmarks.filter { detail.segmentId(at: $0.time) == id }.compactMap(\.id)
+            let marks = detail.bookmarks.filter { detail.bookmarkSegmentId(at: $0.time) == id }.compactMap(\.id)
             entries.append(marks.isEmpty
                 ? .action(String(localized: "標記重點"), icon: "star") { model.addBookmark(at: segment.start, label: Bookmark.sentenceLabel(segment.text)) }
                 : .action(String(localized: "取消重點"), icon: "star.slash") { marks.forEach(model.deleteBookmark) })

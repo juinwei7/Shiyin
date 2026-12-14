@@ -290,13 +290,19 @@ public sealed class MeetingDetail
         && Segments.Any(s => s.Kind == "final" && s.Channel is null);
 
     /// <summary>播放到 time 時的段落：開始時間不晚於 time + 0.05 的最後一段（二分搜尋）</summary>
-    public long? SegmentId(double time)
+    public long? SegmentId(double time) => SegmentStartingBy(time + 0.05);
+
+    /// <summary>重點標記落在哪一句（R8.5、M§74）：開始時間不晚於標記時間的最後一段，不加播放用的 0.05 秒。
+    /// 「標記重點」存的是那一句的開始時間；在很短的句子前面拆開時，後半句的開頭可能離前半句不到 0.05 秒，加了會算到後半句</summary>
+    public long? BookmarkSegmentId(double time) => SegmentStartingBy(time);
+
+    long? SegmentStartingBy(double limit)
     {
         var (low, high) = (0, TimelineStarts.Length);
         while (low < high)
         {
             var mid = (low + high) / 2;
-            if (TimelineStarts[mid] <= time + 0.05) low = mid + 1; else high = mid;
+            if (TimelineStarts[mid] <= limit) low = mid + 1; else high = mid;
         }
         return low > 0 ? TimelineIds[low - 1] : null;
     }

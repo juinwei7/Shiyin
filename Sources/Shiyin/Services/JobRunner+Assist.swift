@@ -84,7 +84,8 @@ extension JobRunner {
         } catch {
             log.error("transcript correction failed: \(error.logSummary, privacy: .public)")
             // 輔助工作不發通知，但正在看這場時要說（GitHub #60：失敗了畫面上什麼都沒有，「沒有反應」）
-            if !(error is CancellationError) { onCorrected?(job.meetingId, .failure(error)) }
+            // 按了取消、結束 app 時（工作已經不是執行中）不說：CLI 被結束時丟的是一般的失敗，不是 CancellationError（design §17.4「取消的不說」）
+            if !(error is CancellationError), isStillRunning(job) { onCorrected?(job.meetingId, .failure(error)) }
         }
     }
 

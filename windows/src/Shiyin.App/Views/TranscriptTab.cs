@@ -475,7 +475,7 @@ public sealed class TranscriptTab
         time.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(time);
         // 標成重點的句子（R8.5、M§74）：星號放在時間欄左邊的內距，跟第一行對齊
-        if (segment.Id is long markedId && d.Bookmarks.Any(b => d.SegmentId(b.Time) == markedId))
+        if (segment.Id is long markedId && d.Bookmarks.Any(b => d.BookmarkSegmentId(b.Time) == markedId))
         {
             var star = new FontIcon
             {
@@ -584,7 +584,7 @@ public sealed class TranscriptTab
         // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
         if (segment.Id is long markId && detail is { Meeting.Id: long markMeeting } md)
         {
-            var marks = md.Bookmarks.Where(b => b.Id is not null && md.SegmentId(b.Time) == markId).Select(b => b.Id!.Value).ToList();
+            var marks = md.Bookmarks.Where(b => b.Id is not null && md.BookmarkSegmentId(b.Time) == markId).Select(b => b.Id!.Value).ToList();
             menu.Items.Add(marks.Count == 0
                 ? Ui.Item(L.T("標記重點"), () => host.Controller.AddBookmark(markMeeting, segment.Start, Bookmark.SentenceLabel(segment.Text)), glyph: "\uE734")
                 : Ui.Item(L.T("取消重點"), () => { foreach (var mark in marks) host.Controller.DeleteBookmark(markMeeting, mark); }, glyph: "\uE735"));
