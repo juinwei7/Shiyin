@@ -12,13 +12,26 @@ struct ClaudeCLI: LLMBackend {
         try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
     }
 
+    /// 提問（使用者在等，design §136.2）：加 --effort low。使用者自己的 Claude Code 設定可能是最高的思考強度（2026-12-15 使用者的是 Opus xhigh，
+    /// 一題問了 4 分鐘還沒出字），模型照設定、只把這次的思考壓低；舊版 claude 不認得 --effort 時拿掉再試一次
     func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                     onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
-        try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        do {
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial, effort: "low")
+        } catch let error as LLMError where Self.rejectsEffort(error) {
+            log.info("claude does not know --effort, retrying without it")
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        }
+    }
+
+    /// 舊版 claude 的「error: unknown option '--effort'」
+    nonisolated static func rejectsEffort(_ error: LLMError) -> Bool {
+        let text = error.localizedDescription.lowercased()
+        return text.contains("--effort") && (text.contains("unknown option") || text.contains("unknown argument"))
     }
 
     private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
-                     onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
+                     onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?, effort: String? = nil) async throws -> Data {
         guard let exe = Paths.findTool("claude") else { throw LLMError.notInstalled("claude") }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -32,6 +45,7 @@ struct ClaudeCLI: LLMBackend {
             + (onPartial != nil ? ["--include-partial-messages"] : [])
             + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", format.schema]
         if !model.isEmpty { args += ["--model", model] }
+        if let effort { args += ["--effort", effort] }
         let process = Subprocess(exe, args, directory: dir)
         onStart(process)
         let input = streamInput ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)

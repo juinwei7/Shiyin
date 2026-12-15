@@ -93,6 +93,15 @@ public sealed class AskStreamTests
         Assert.Null(ClaudeCli.PartialDelta("not json"));
     }
 
+    /// <summary>舊版 claude 不認得 --effort（M§136.2）：拿掉再試一次的判斷</summary>
+    [Fact]
+    public void ClaudeRejectsEffort()
+    {
+        Assert.True(ClaudeCli.RejectsEffort("error: unknown option '--effort'"));
+        Assert.False(ClaudeCli.RejectsEffort("error: unknown option '--json-schema'"));
+        Assert.False(ClaudeCli.RejectsEffort("Not logged in"));
+    }
+
     /// <summary>節流（M§136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；Close 之後不再交出去</summary>
     [Fact]
     public async Task ThrottleDeliversLatest()

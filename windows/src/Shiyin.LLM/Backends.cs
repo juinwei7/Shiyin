@@ -458,9 +458,21 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
     public Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
         Run(system, prompt, format, null, cancel);
 
-    /// <summary>邊產生邊顯示（M§136.2）：stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡</summary>
-    public Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
-        Run(system, prompt, format, onPartial, cancel);
+    /// <summary>邊產生邊顯示（M§136.2）：stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡。
+    /// 提問（使用者在等）加 --effort low：使用者自己的 Claude Code 可能設成最高的思考強度（2026-12-15 Opus xhigh 一題 4 分鐘還沒出字）；
+    /// 舊版 claude 不認得 --effort 時拿掉再試一次（同 Mac）</summary>
+    public async Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel)
+    {
+        try { return await Run(system, prompt, format, onPartial, cancel, effort: "low"); }
+        catch (LLMException e) when (RejectsEffort(e.Message)) { return await Run(system, prompt, format, onPartial, cancel); }
+    }
+
+    /// <summary>舊版 claude 的「error: unknown option '--effort'」</summary>
+    public static bool RejectsEffort(string message)
+    {
+        var text = message.ToLowerInvariant();
+        return text.Contains("--effort") && (text.Contains("unknown option") || text.Contains("unknown argument"));
+    }
 
     /// <summary>stream-json 的一行（--include-partial-messages，同 Mac 的 ClaudeCLI.partialDelta）：工具輸入的一小段 JSON（Reset 是
     /// 結構化輸出重新開始：模型呼叫 StructuredOutput 工具，重試時會再開一個）；其他的行是 null</summary>
@@ -481,7 +493,7 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
         }
     }
 
-    async Task<string> Run(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel)
+    async Task<string> Run(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel, string? effort = null)
     {
         var tool = client.Tools.Find("claude") ?? throw LLMException.NotInstalled("claude");
         var dir = TempDirectory.Create();
@@ -492,6 +504,7 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
             args.AddRange(onPartial is null ? ["--output-format", "json"] : ["--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
             args.AddRange(["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", format.Schema]);
             if (model.Length > 0) args.AddRange(["--model", model]);
+            if (effort is not null) args.AddRange(["--effort", effort]);
             var partial = new System.Text.StringBuilder();
             var result = await client.Runner.Run(tool, args, prompt, dir, LLMClient.Timeout, cancel, onPartial is null ? null : line =>
             {

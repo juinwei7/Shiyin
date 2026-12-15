@@ -83,6 +83,13 @@ final class AskStreamTests: ShiyinTestCase {
         XCTAssertNil(ClaudeCLI.partialDelta("not json"))
     }
 
+    /// 舊版 claude 不認得 --effort（design §136.2）：拿掉再試一次的判斷
+    func testClaudeRejectsEffort() {
+        XCTAssertTrue(ClaudeCLI.rejectsEffort(.failed("error: unknown option '--effort'", cause: .cliExit1)))
+        XCTAssertFalse(ClaudeCLI.rejectsEffort(.failed("error: unknown option '--json-schema'", cause: .cliExit1)))
+        XCTAssertFalse(ClaudeCLI.rejectsEffort(.notLoggedIn("claude")))
+    }
+
     /// 節流（design §136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；close 之後不再交出去
     @MainActor func testThrottleDeliversLatest() async throws {
         var received: [String] = []
