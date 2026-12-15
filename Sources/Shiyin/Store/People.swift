@@ -124,8 +124,11 @@ enum SidebarMode: String {
 /// 人物頁（design §60、R85）
 extension AppModel {
     func reloadPeopleOverview() {
-        peopleOverview = (try? db.peopleOverview()) ?? []
-        meetingPeople = (try? db.meetingPeople()) ?? [:]
+        // 值真的變了才設（同 reload 的 assign）：設了就通知、資料夾建議也要重算
+        let overview = (try? db.peopleOverview()) ?? []
+        if overview != peopleOverview { peopleOverview = overview }
+        let people = (try? db.meetingPeople()) ?? [:]
+        if people != meetingPeople { meetingPeople = people }
         if let filtered = meetingFilter.personId, !peopleOverview.contains(where: { $0.id == filtered }) { meetingFilter.personId = nil }
         if let selected = selectedPerson, !peopleOverview.contains(where: { $0.id == selected }) { selectedPerson = nil }
     }

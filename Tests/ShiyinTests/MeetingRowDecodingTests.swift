@@ -16,6 +16,13 @@ final class MeetingRowDecodingTests: ShiyinTestCase {
             language: "ja", notesDraft: 2, transcribedWith: "japanese", minSpeakers: 3, speakerCheck: 0.42, speakerHintDismissed: true,
             folderDecided: true, sharedFrom: "amy@example.com", sharedId: "share-1")
         try db.pool.write { try meeting.insert($0) }
+        // 每個存的欄位都要跟預設值不一樣（用反射列出全部，不是只看上面寫到的）：之後 Meeting 加了欄位、這裡沒填，
+        // 兩邊都是預設值時比對照樣會過，所以先要求這裡把新欄位填上（2026-12-15 code review）
+        let blank = Meeting(meetingDate: "", sourceFilename: "")
+        let defaults = Dictionary(uniqueKeysWithValues: Mirror(reflecting: blank).children.compactMap { c in c.label.map { ($0, String(describing: c.value)) } })
+        let filled = Mirror(reflecting: meeting).children.compactMap { c in c.label.map { ($0, String(describing: c.value)) } }
+        XCTAssertEqual(filled.count, defaults.count)
+        for (name, value) in filled { XCTAssertNotEqual(value, defaults[name], "測試資料的 \(name) 還是預設值：新的欄位要在這裡填上非預設的值") }
         let saved = try XCTUnwrap(try db.meeting(meeting.id!))
         XCTAssertEqual(saved, meeting)
         // 會議清單也是同一個讀法

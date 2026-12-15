@@ -117,6 +117,8 @@ struct FolderSuggestion: Hashable {
 }
 
 enum FolderSuggester {
+    /// 輸入來自會議清單（id、資料夾、標題）、誰參加（AppModel.meetingPeople）、資料夾的路徑（folderList）：
+    /// AppModel.folderSuggestion 記住結果，這幾樣變了才重算（folderSuggestionInputs）。這裡多用了別的資料時，要在那個屬性的 didSet 也加一次
     struct Input: Hashable {
         var id: Int64
         var folderId: Int64?
@@ -124,6 +126,13 @@ enum FolderSuggester {
         var folder: String
         var title: String
         var people: Set<Int64>
+    }
+
+    /// 會議清單裡建議用得到的欄位（id、資料夾、標題）有沒有變：工作換階段、待確認的題數變了不算
+    static func sameInputs(_ a: [MeetingRow], _ b: [MeetingRow]) -> Bool {
+        a.count == b.count && zip(a, b).allSatisfy { x, y in
+            x.id == y.id && x.meeting.folderId == y.meeting.folderId && x.meeting.displayTitle == y.meeting.displayTitle
+        }
     }
 
     /// 通用的詞不算共同的詞

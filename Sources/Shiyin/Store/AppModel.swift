@@ -262,7 +262,10 @@ final class AppModel {
     @ObservationIgnored private var lastAudioTouch: (id: Int64, at: Date)?
     /// 員工端的資料保留（R142.2）：啟動後 10 秒、之後每 6 小時
     @ObservationIgnored private var retentionTask: Task<Void, Never>?
-    var meetings: [MeetingRow] = [] { didSet { folderSuggestionInputs &+= 1 } }
+    var meetings: [MeetingRow] = [] {
+        // 資料夾建議只用 id、資料夾、標題：工作換階段（latestJob）、待確認的題數變了不算
+        didSet { if !FolderSuggester.sameInputs(oldValue, meetings) { folderSuggestionInputs &+= 1 } }
+    }
     var trash: [MeetingRow] = []
     var showTrash = false { didSet { if oldValue != showTrash { selectedMeetings = [] } } }
     var selection: Int64? {
@@ -388,9 +391,11 @@ final class AppModel {
     var pendingImportFolder: Int64?
     /// 每場會議連到哪些人物（「有誰參加」篩選），跟人物總覽一起讀
     var meetingPeople: [Int64: Set<Int64>] = [:] { didSet { folderSuggestionInputs &+= 1 } }
-    /// 資料夾建議（folderSuggestion）用到的資料（會議清單、誰參加、資料夾）變了幾次，和記住的那一次結果。
-    /// 會議頁每次重畫都會問，2,000 場時重算一次要 50 毫秒（2026-12-15 量到，design §21.12）；不讓畫面觀察（重畫時會寫入）
-    @ObservationIgnored var folderSuggestionInputs = 0
+    /// 資料夾建議（folderSuggestion）用到的資料（會議清單的 id／資料夾／標題、誰參加、資料夾）變了幾次，和記住的那一次結果。
+    /// 會議頁每次重畫都會問，2,000 場時重算一次要 50 毫秒（2026-12-15 量到，design §21.12）。
+    /// 版本號要讓畫面觀察：用記住的結果時畫面讀的就只有它，不觀察的話之後會議放進資料夾、資料夾刪掉時提示條不會更新
+    /// （2026-12-15 code review）；它只在這幾個屬性的 didSet 改，不在畫面重畫時改。記住的結果在重畫時寫入，不讓畫面觀察
+    var folderSuggestionInputs = 0
     @ObservationIgnored var folderSuggestionMemo: (key: FolderSuggestionKey, value: FolderSuggestion?)?
     /// 側欄目前只看的資料夾（id，R118）；nil 是所有會議（R9.2）
     var folderFilter: Int64? {
