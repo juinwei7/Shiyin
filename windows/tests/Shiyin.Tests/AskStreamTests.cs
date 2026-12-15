@@ -93,13 +93,29 @@ public sealed class AskStreamTests
         Assert.Null(ClaudeCli.PartialDelta("not json"));
     }
 
-    /// <summary>舊版 claude 不認得 --effort（M§136.2）：拿掉再試一次的判斷</summary>
+    /// <summary>使用者在等的請求（M§136.2，同 Mac）：提問、測試整理工具是；背景的整理不是</summary>
     [Fact]
-    public void ClaudeRejectsEffort()
+    public void UserWaiting()
     {
-        Assert.True(ClaudeCli.RejectsEffort("error: unknown option '--effort'"));
-        Assert.False(ClaudeCli.RejectsEffort("error: unknown option '--json-schema'"));
-        Assert.False(ClaudeCli.RejectsEffort("Not logged in"));
+        Assert.True(new LLMUse(1, "ask").UserWaiting);
+        Assert.True(new LLMUse(null, "test").UserWaiting);
+        foreach (var purpose in new[] { "summarize", "draft", "revise", "review", "people", "correct", "names", "cleanup" })
+            Assert.False(new LLMUse(1, purpose).UserWaiting, purpose);
+    }
+
+    /// <summary>Claude Code 怎麼加快（同 Mac 的 testClaudeEffort）：使用者在等時加 --effort low，模型照設定；錯誤提到 effort 時拿掉再試一次</summary>
+    [Fact]
+    public void ClaudeEffort()
+    {
+        var waiting = ClaudeCli.Arguments("s", "{}", "", true, ClaudeCli.WaitingEffort);
+        Assert.Equal(["--effort", "low"], waiting[^2..]);
+        Assert.Contains("--include-partial-messages", waiting);
+        var background = ClaudeCli.Arguments("s", "{}", "opus", false, null);
+        Assert.DoesNotContain("--effort", background);
+        Assert.Equal(["--model", "opus"], background[^2..]);
+        Assert.True(ClaudeCli.MentionsEffort("error: unknown option '--effort'"));
+        Assert.False(ClaudeCli.MentionsEffort("error: unknown option '--json-schema'"));
+        Assert.False(ClaudeCli.MentionsEffort("Not logged in"));
     }
 
     /// <summary>節流（M§136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；Close 之後不再交出去</summary>

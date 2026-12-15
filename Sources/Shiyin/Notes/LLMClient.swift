@@ -314,6 +314,10 @@ struct LLMUse: Sendable, Equatable {
 
     @TaskLocal static var current: LLMUse?
 
+    /// 使用者在等這次的結果（提問、測試整理工具，design §136.2）：整理工具能加快的就加快（每種整理工具自己決定怎麼做，
+    /// 不在呼叫的地方寫任何模型、整理工具專屬的參數）；背景的整理會議紀錄不是
+    var userWaiting: Bool { purpose == "ask" || purpose == "test" }
+
     static var headers: [String: String] {
         guard let use = current else { return [:] }
         var headers = ["X-Shiyin-Purpose": use.purpose]

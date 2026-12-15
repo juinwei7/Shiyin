@@ -345,6 +345,10 @@ public sealed record LLMUse(long? Meeting, string Purpose)
 
     public static LLMUse? Current => current.Value;
 
+    /// <summary>使用者在等這次的結果（提問、測試整理工具，M§136.2，同 Mac 的 userWaiting）：整理工具能加快的就加快，
+    /// 每種整理工具自己決定怎麼做，不在呼叫的地方寫任何模型、整理工具專屬的參數</summary>
+    public bool UserWaiting => Purpose is "ask" or "test";
+
     /// <summary>從這裡到 Dispose 之間（包含 await 下去的呼叫）送出的請求都帶這個</summary>
     public static IDisposable Begin(long? meeting, string purpose)
     {

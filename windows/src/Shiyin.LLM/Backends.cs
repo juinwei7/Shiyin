@@ -456,22 +456,37 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
 public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
 {
     public Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
-        Run(system, prompt, format, null, cancel);
+        RunWaitingAware(system, prompt, format, null, cancel);
 
-    /// <summary>邊產生邊顯示（M§136.2）：stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡。
-    /// 提問（使用者在等）加 --effort low：使用者自己的 Claude Code 可能設成最高的思考強度（2026-12-15 Opus xhigh 一題 4 分鐘還沒出字）；
-    /// 舊版 claude 不認得 --effort 時拿掉再試一次（同 Mac）</summary>
-    public async Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel)
+    /// <summary>邊產生邊顯示（M§136.2）：stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡</summary>
+    public Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
+        RunWaitingAware(system, prompt, format, onPartial, cancel);
+
+    /// <summary>
+    /// 這種整理工具怎麼加快（M§136.2，同 Mac）：使用者在等（LLMUse.UserWaiting）時用 Claude Code 自己那層的 --effort low，跟模型無關
+    ///（模型照設定；不支援的值 claude 只會警告、照預設）。錯誤提到 effort（舊版不認得這個參數）時拿掉再試一次
+    /// </summary>
+    public const string WaitingEffort = "low";
+
+    async Task<string> RunWaitingAware(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel)
     {
-        try { return await Run(system, prompt, format, onPartial, cancel, effort: "low"); }
-        catch (LLMException e) when (RejectsEffort(e.Message)) { return await Run(system, prompt, format, onPartial, cancel); }
+        if (LLMUse.Current?.UserWaiting != true) return await Run(system, prompt, format, onPartial, cancel);
+        try { return await Run(system, prompt, format, onPartial, cancel, WaitingEffort); }
+        catch (LLMException e) when (MentionsEffort(e.Message)) { return await Run(system, prompt, format, onPartial, cancel); }
     }
 
-    /// <summary>舊版 claude 的「error: unknown option '--effort'」</summary>
-    public static bool RejectsEffort(string message)
+    /// <summary>錯誤提到 effort（舊版的「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關</summary>
+    public static bool MentionsEffort(string message) => message.Contains("effort", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>claude -p 的參數（同 Mac 的 ClaudeCLI.arguments）：邊產生邊顯示時輸出用 stream-json；effort 是使用者在等時加的</summary>
+    public static List<string> Arguments(string system, string schema, string model, bool partial, string? effort)
     {
-        var text = message.ToLowerInvariant();
-        return text.Contains("--effort") && (text.Contains("unknown option") || text.Contains("unknown argument"));
+        var args = new List<string> { "-p" };
+        args.AddRange(partial ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]);
+        args.AddRange(["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]);
+        if (model.Length > 0) args.AddRange(["--model", model]);
+        if (effort is not null) args.AddRange(["--effort", effort]);
+        return args;
     }
 
     /// <summary>stream-json 的一行（--include-partial-messages，同 Mac 的 ClaudeCLI.partialDelta）：工具輸入的一小段 JSON（Reset 是
@@ -500,11 +515,7 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
         try
         {
             // 不能加 --bare：--bare 不讀 OAuth 登入資訊
-            var args = new List<string> { "-p" };
-            args.AddRange(onPartial is null ? ["--output-format", "json"] : ["--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
-            args.AddRange(["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", format.Schema]);
-            if (model.Length > 0) args.AddRange(["--model", model]);
-            if (effort is not null) args.AddRange(["--effort", effort]);
+            var args = Arguments(system, format.Schema, model, onPartial is not null, effort);
             var partial = new System.Text.StringBuilder();
             var result = await client.Runner.Run(tool, args, prompt, dir, LLMClient.Timeout, cancel, onPartial is null ? null : line =>
             {

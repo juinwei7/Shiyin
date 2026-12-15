@@ -9,25 +9,36 @@ struct ClaudeCLI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
-        try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
+        try await runWaitingAware(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
     }
 
-    /// 提問（使用者在等，design §136.2）：加 --effort low。使用者自己的 Claude Code 設定可能是最高的思考強度（2026-12-15 使用者的是 Opus xhigh，
-    /// 一題問了 4 分鐘還沒出字），模型照設定、只把這次的思考壓低；舊版 claude 不認得 --effort 時拿掉再試一次
     func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                     onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await runWaitingAware(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+    }
+
+    /// 這種整理工具怎麼加快（design §136.2）：使用者在等（LLMUse.userWaiting）時用 Claude Code 自己那層的 --effort low，
+    /// 跟模型無關（模型照設定，值怎麼對應到模型由 Claude Code 決定；不支援的值它只會警告、照預設）。使用者自己的設定可能是最高的思考強度
+    ///（2026-12-15 使用者的 Opus xhigh 一題 4 分鐘還沒出字）。錯誤提到 effort（舊版不認得這個參數）時拿掉再試一次
+    static let waitingEffort = "low"
+
+    private func runWaitingAware(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                                 onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
+        guard LLMUse.current?.userWaiting == true else {
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        }
         do {
-            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial, effort: "low")
-        } catch let error as LLMError where Self.rejectsEffort(error) {
-            log.info("claude does not know --effort, retrying without it")
+            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial,
+                                 effort: Self.waitingEffort)
+        } catch let error as LLMError where Self.mentionsEffort(error) {
+            log.info("claude rejected --effort, retrying without it")
             return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
         }
     }
 
-    /// 舊版 claude 的「error: unknown option '--effort'」
-    nonisolated static func rejectsEffort(_ error: LLMError) -> Bool {
-        let text = error.localizedDescription.lowercased()
-        return text.contains("--effort") && (text.contains("unknown option") || text.contains("unknown argument"))
+    /// 錯誤提到 effort（舊版的「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關
+    nonisolated static func mentionsEffort(_ error: LLMError) -> Bool {
+        error.localizedDescription.lowercased().contains("effort")
     }
 
     private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
@@ -39,13 +50,8 @@ struct ClaudeCLI: LLMBackend {
         // stdin 一行使用者訊息（提示詞、每張的說明和圖片），最後一行一樣是 result（structured_output）。
         // 邊產生邊顯示（design §136.2）：輸出用 stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡
         let streamInput = !images.isEmpty
-        let streamOutput = streamInput || onPartial != nil
-        var args = ["-p"] + (streamInput ? ["--input-format", "stream-json"] : [])
-            + (streamOutput ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
-            + (onPartial != nil ? ["--include-partial-messages"] : [])
-            + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", format.schema]
-        if !model.isEmpty { args += ["--model", model] }
-        if let effort { args += ["--effort", effort] }
+        let args = Self.arguments(system: system, schema: format.schema, model: model, streamInput: streamInput,
+                                  partial: onPartial != nil, effort: effort)
         let process = Subprocess(exe, args, directory: dir)
         onStart(process)
         let input = streamInput ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)
@@ -76,6 +82,17 @@ struct ClaudeCLI: LLMBackend {
             throw LLMError.failed(String(message.prefix(500)), cause: .cliError)
         }
         return try JSONSerialization.data(withJSONObject: object["structured_output"]!)
+    }
+
+    /// claude -p 的參數：有圖片時輸入用 stream-json；邊產生邊顯示（partial）或有圖片時輸出用 stream-json；effort 是使用者在等時加的
+    nonisolated static func arguments(system: String, schema: String, model: String, streamInput: Bool, partial: Bool, effort: String?) -> [String] {
+        var args = ["-p"] + (streamInput ? ["--input-format", "stream-json"] : [])
+            + (streamInput || partial ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
+            + (partial ? ["--include-partial-messages"] : [])
+            + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]
+        if !model.isEmpty { args += ["--model", model] }
+        if let effort { args += ["--effort", effort] }
+        return args
     }
 
     enum PartialDelta: Equatable {

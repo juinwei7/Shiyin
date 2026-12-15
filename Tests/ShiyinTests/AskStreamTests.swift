@@ -83,11 +83,26 @@ final class AskStreamTests: ShiyinTestCase {
         XCTAssertNil(ClaudeCLI.partialDelta("not json"))
     }
 
-    /// 舊版 claude 不認得 --effort（design §136.2）：拿掉再試一次的判斷
-    func testClaudeRejectsEffort() {
-        XCTAssertTrue(ClaudeCLI.rejectsEffort(.failed("error: unknown option '--effort'", cause: .cliExit1)))
-        XCTAssertFalse(ClaudeCLI.rejectsEffort(.failed("error: unknown option '--json-schema'", cause: .cliExit1)))
-        XCTAssertFalse(ClaudeCLI.rejectsEffort(.notLoggedIn("claude")))
+    /// 使用者在等的請求（design §136.2）：提問、測試整理工具是；背景的整理不是。只有這裡決定，呼叫的地方不寫整理工具的參數
+    func testUserWaiting() {
+        XCTAssertTrue(LLMUse(meeting: 1, purpose: "ask").userWaiting)
+        XCTAssertTrue(LLMUse(meeting: nil, purpose: "test").userWaiting)
+        for purpose in ["summarize", "draft", "revise", "review", "people", "correct", "names", "cleanup"] {
+            XCTAssertFalse(LLMUse(meeting: 1, purpose: purpose).userWaiting, purpose)
+        }
+    }
+
+    /// Claude Code 怎麼加快：使用者在等時加 --effort low（跟模型無關，模型照設定）；錯誤提到 effort 時拿掉再試一次
+    func testClaudeEffort() {
+        let waiting = ClaudeCLI.arguments(system: "s", schema: "{}", model: "", streamInput: false, partial: true, effort: ClaudeCLI.waitingEffort)
+        XCTAssertEqual(Array(waiting.suffix(2)), ["--effort", "low"])
+        XCTAssertTrue(waiting.contains("--include-partial-messages"))
+        let background = ClaudeCLI.arguments(system: "s", schema: "{}", model: "opus", streamInput: false, partial: false, effort: nil)
+        XCTAssertFalse(background.contains("--effort"))
+        XCTAssertEqual(Array(background.suffix(2)), ["--model", "opus"])
+        XCTAssertTrue(ClaudeCLI.mentionsEffort(.failed("error: unknown option '--effort'", cause: .cliExit1)))
+        XCTAssertFalse(ClaudeCLI.mentionsEffort(.failed("error: unknown option '--json-schema'", cause: .cliExit1)))
+        XCTAssertFalse(ClaudeCLI.mentionsEffort(.notLoggedIn("claude")))
     }
 
     /// 節流（design §136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；close 之後不再交出去
