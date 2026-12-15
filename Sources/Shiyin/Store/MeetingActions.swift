@@ -35,7 +35,10 @@ extension AppModel {
 
     func updateInfo(title: String, date: String, participants: String) {
         guard let id = selection else { return }
-        perform { try db.updateInfo(id, title: title, date: date, participants: participants) }
+        let oldTitle = (try? db.meeting(id))?.displayTitle
+        let saved = perform(.all) { try db.updateInfo(id, title: title, date: date, participants: participants) }
+        let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if saved, let oldTitle, !newTitle.isEmpty { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
     }
 
     /// 改會議語言（design §16.3）：之後的轉錄、整理、匯出都用新的語言，已經有的逐字稿和紀錄不會自動重做

@@ -5221,6 +5221,22 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 - shiyinctl（Mac、Windows 同名）：`askstop`（＝按「停止」）、`askretry`（＝失敗卡片的「重試」）、`reanswer <問答 id>`、`askdelete <問答 id>`、`askcopy <問答 id> <輸出.json>`（＝拷貝回答，寫出拷貝的文字；測試版用 `-debugCaptureClipboard YES` 開，拷貝存在 `debugClipboard`、不碰使用者的剪貼簿）、`livequick <1～4>`（＝按常用的問題）；`questions` 多 `stream`（`question`、`answer`（結論到目前的字）、`points`、`suggestions`、`citations` 的數量、`replacing`）、`failure`（問題、原因）、每一題的 `stopped`、`suggestions`。
 - 驗證：假伺服器（Anthropic、OpenAI、OpenAI 相容三種，`stream_delay` 調大）和假的 claude：送出後 `questions` 的 `stream.answer` 越來越長、重點和來源陸續出現；停止（有字：存下來、`stopped`；沒字：問題回到輸入框）；失敗卡片和重試（`fail_once` 400）；重新回答（位置不變）、刪除一題、拷貝的文字；錄音中（`record-sim`）點常用的問題、出字中 `metrics` 的 `maxMainGapMs` 不比沒在問時差；伺服器不支援串流（回一般 JSON）照樣拿到回答。截圖淺色、深色、英文：出字中、停止、失敗、AI 的建議、錄音中的常用問題。真的 Claude Code 問一題「幫我想一句回覆」看建議分開（問過使用者再用，或用很短的會議）。
 
+## 137. 在紀錄、標題改字時一起改逐字稿（R163，D260）
+
+Windows 的做法在 design-windows §11.84。
+
+- 判斷（`TermFix.offer(old:new:count:)`，`Store/TermFix.swift`，純函式，Mac、Windows 一致，共用例子 `shared/fixtures/term-fix.json`）：
+  - 比對改前、改後的字（`Character`）：去掉共同的開頭、結尾，剩下的是換掉的部分（from → to）。兩邊都不能是空的（只加字、只刪字不算）；兩邊都不能有換行；from、to 最多 20 個字；from 超過改前整段的 60% 時是改寫、不算。
+  - 擴成一個詞：換掉的部分前後緊接著的是英文字母或數字時，往兩邊擴到整個單字（`Jhon` → `John`，不是 `ho` → `oh`）。
+  - 中文（換掉的部分前後不是英文字母、數字）：換掉兩個字以上時它本身就是詞，直接用（帶字的候選都含有它，它找不到時帶字的也找不到；先帶字的話「測試」→「驗收」會變成「測試環」→「驗收環」，漏掉別的「測試」）。只差一個字時往前後帶字：候選照順序是「前後各帶一個字」「只帶前一個字」「只帶後一個字」，帶的字要是字母或數字（標點、空白不帶）。每個候選用 `count(from)` 問逐字稿有幾段，取第一個大於 0 的。
+  - `count` 用 `AppDatabase.countOccurrences` 的逐字稿段數（規則同取代：區分大小寫、子字串）。都是 0 就不提示。
+- 觸發：`editNoteItem`（就地改一條紀錄，改前是 `notes.text(at:)`）、`commitRename` 的會議、`updateInfo`（編輯會議資訊；改前用 `displayTitle`，標題空著時是紀錄給的標題）。存好之後算，`AppModel.termFix = TermFixOffer(meetingId, from, to, segments)`；沒有就清掉。
+- 畫面：`MeetingTop` 裡、猜到說話者那一條下面的 `TermFixBanner`（同 `SpeakerSuggestionsBanner` 的樣子：圖示 `character.cursor.ibeam`、「逐字稿還有 3 段寫成『李佳欣』，要一起改成『李嘉欣』嗎？」（一行，太長時中間省略）、「一起改…」（`SheetPillButtonStyle(.secondary, compact: true)`）、✕（`QuietIconButton`，「不用」））。只在 `termFix.meetingId` 是這場時出現。
+- 「一起改…」：`AppModel.replacePrefill = (from, to)`，會議頁用 `.sheet(item:)` 打開 `ReplaceSheet(initialFind:initialReplacement:)`（逐字稿分頁原本的入口照舊，`initialReplacement` 預設空的）。打開時清掉 `termFix`。
+- 清掉的時機：選了別場（`selection` 變了）、按 ✕、取代完。
+- DEBUG：`termfix <輸出.json>`（目前的 `termFix` 和帶好字的 `replacePrefill`）、`termfixopen`（＝按「一起改…」）；就地改一條紀錄用原本的 `noteitem edit <段落> <位置> <文字>`。
+- 驗證：單元測試照共用例子（人名差一個字、英文單字、標點不帶、只加字、改寫、多處、找不到）；測試版改一條紀錄的人名 → 提示和段數 → 「一起改…」的彈窗帶好字 → 全部取代後逐字稿換了、提示消失；改標題同樣一次；淺色、深色、英文截圖。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5425,3 +5441,4 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 | D257 | 提問的回答邊產生邊顯示：各整理工具交出「到目前為止的 JSON 原文」，app 自己用容錯的解析器讀一半的 JSON，節流 0.15 秒更新正在回答的那一塊（§136.1～136.3；2026-12-15 使用者：「我想優化我的ai」） | 改成先串流純文字的結論、再另外要結構化的重點和來源：要兩次請求、兩份提示詞，四種 API 和三種 CLI 都要改輸出格式。只顯示秒數不串流：等 Claude Code 的 20～60 秒還是看不到東西。Codex、Gemini、伺服器也一起做：`codex exec --json` 沒有一半的訊息；Gemini Interactions API 的串流格式沒在真的 API 確認過；伺服器在別的專案，先照舊整個回答 |
 | D258 | AI 自己的想法放在回答的另一個欄位 `suggestions`，畫面另一段「AI 的建議」；結論、重點照舊只寫會議裡的內容、附來源（§136.6；R162） | 放寬「只用提供的內容」讓模型自由回答：分不出哪些是會議說的、哪些是模型想的，跟「每一點都附時間點」的承諾衝突。在重點加 `kind`（會議／建議）：建議沒有來源，混在重點裡要每點看標記；分開一段一眼看得出來，也能單獨拷貝 |
 | D259 | 使用者在等時加快：呼叫的地方只表達「使用者在等」（`LLMUse.userWaiting`），每種整理工具自己決定怎麼加快；目前只有 Claude Code 用它自己那層、跟模型無關的 `--effort low`，錯誤提到 effort 時拿掉再試（§136.2；2026-12-15 使用者：「不應該為單一模型完全綁死」） | 在提問的程式寫死 Claude Code 的參數（第一版）：換整理工具、換模型時每個地方都要改。替各家 API 設思考參數：跟模型綁在一起，換模型就 400。讓使用者選思考強度或提問用的模型：使用者要懂哪個快，模型名稱一樣會變；多一個設定要維護、要解釋 |
+| D260 | 在紀錄、標題改字後，用提示條建議「一起改逐字稿」，按了打開帶好字的「用詞修正」，使用者看過處數才改（§137、R163） | 改紀錄時自動一起改逐字稿：取代是整場的改動，中文只差一個字時容易改到不相干的字；跳彈窗問：每次改紀錄都被打斷。只換差的那一個字：「佳」→「嘉」會改到所有的「佳」，所以往前後帶一個字、挑逐字稿真的有的寫法 |

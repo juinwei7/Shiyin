@@ -274,6 +274,8 @@ final class AppModel {
                 if selection != nil { selectedShared = nil }
                 // 重新命名說話者的彈窗是這一場的（R160.2）：換了會議（例如錄音停止後跳到新的那場）就收起來，不會改到別場
                 renamingSpeaker = nil
+                // 「一起改逐字稿」的建議是那一場的（R163.4）
+                if termFix?.meetingId != selection { termFix = nil }
                 reviewExpanded = false
                 userNotesExpanded = false
                 reviewFinished = []
@@ -477,6 +479,10 @@ final class AppModel {
     var transcribeQueue: [Int64] = []
     var errorMessage: String?
     var noticeMessage: String?
+    /// 在紀錄、標題改字之後，建議一起改逐字稿（R163、design §137）；這場會議的提示條讀它（Store/TermFix.swift）
+    var termFix: TermFixOffer?
+    /// 「一起改…」打開的用詞修正，錯誤寫法、正確寫法帶好
+    var replacePrefill: ReplacePrefill?
     /// 目前這場會議的待辦哪些在提醒事項裡：item 鍵 → 完成了沒（design §52.2）
     var reminderStatus: [String: Bool] = [:]
     var addingReminders = false

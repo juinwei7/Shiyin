@@ -258,6 +258,12 @@ enum DebugControl {
         case "sidebarexpand": if args.count > 2 { model.setRow(args[1], expanded: args[2] == "on") }     // sidebarexpand <folder:名稱> on|off
         case "sidebarkey":   // sidebarkey return|delete：等於在側欄按 Return、Delete（照現在選到的）
             if args[1] == "return" { _ = model.sidebarReturn() } else { model.sidebarDelete() }
+        // 在紀錄、標題改字後建議一起改逐字稿（design §137）：termfix <輸出.json>（目前的建議、帶好字的用詞修正）；termfixopen（＝按「一起改…」）
+        case "termfix":
+            let fix = model.termFix
+            write(["meetingId": fix?.meetingId ?? -1, "from": fix?.offer.from ?? "", "to": fix?.offer.to ?? "", "segments": fix?.offer.segments ?? 0,
+                   "prefill": model.replacePrefill.map { ["find": $0.find, "replacement": $0.replacement] } ?? [:]], to: args[1])
+        case "termfixopen": model.openTermFix()
         case "noteitem":   // noteitem <editui|edit|delete> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]
             let a = Int(args.count > 3 ? args[3] : "") ?? 0
             let twoLevel = ["topic", "custom", "person"].contains(args[2])

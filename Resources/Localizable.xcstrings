@@ -3980,6 +3980,23 @@
         }
       }
     },
+    "一起改…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一起改…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fix There Too…"
+          }
+        }
+      }
+    },
     "一起開過 %lld 場會議，最近 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -17011,6 +17028,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "打开拾音"
+          }
+        }
+      }
+    },
+    "打開用詞修正，把「%@」換成「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开用词修正，把“%@”换成“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Fix Wording to change “%1$@” to “%2$@”"
           }
         }
       }
@@ -33049,6 +33083,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "文字稿里琥珀色的段落识别置信度比较低，值得回头听；时间轴上的三角形是待确认题目、圆点是你标的重点；时间轴上面的色块是议题，点了从那个议题开始听。"
+          }
+        }
+      }
+    },
+    "逐字稿還有 %lld 段寫成「%@」，要一起改成「%@」嗎？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字稿还有 %lld 段写成“%@”，要一起改成“%@”吗？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%2$@” still appears in %1$lld transcript line(s). Change it to “%3$@” too?"
           }
         }
       }

@@ -45,6 +45,10 @@ struct MeetingDetailView: View {
         }
         .environment(\.meetingLanguage, detail.meeting.meetingLanguage)   // 內容的字形、標題字型（design §18.6）
         .contentTextScale()   // 會議內容的文字大小（design §38.5）
+        // 提示條的「一起改…」（R163.2）：用詞修正帶好錯誤寫法、正確寫法
+        .sheet(item: $model.replacePrefill) { prefill in
+            ReplaceSheet(initialFind: prefill.find, initialReplacement: prefill.replacement)
+        }
         // 文字按鈕、連結用一般的字色；青瓷綠只給正在播放這類狀態，各自明寫（design §102.5、R128.6）
         .tint(Color.primary)
         .navigationTitle(detail.meeting.displayTitle)
@@ -728,6 +732,7 @@ struct MeetingTop: View {
             if !detail.speakerSuggestions.isEmpty && !isRecording && !trashed {
                 SpeakerSuggestionsBanner(detail: detail)
             }
+            if !isRecording && !trashed { TermFixBanner(meetingId: detail.meeting.id!) }
         }
         .padding(.horizontal, 32)
         .padding(.top, 22)
@@ -771,6 +776,33 @@ private struct AutoSpeakerName: View {
                 .background(Color.secondary.opacity(0.15), in: Capsule())
         }
         .help("拾音認出這個人的聲音，自動帶入名字。不對的話點名字")
+    }
+}
+
+/// 在紀錄、標題改字之後，建議一起改逐字稿（R163、design §137）：「一起改…」打開帶好字的用詞修正，✕ 收起來。
+/// 同猜到說話者那一條的樣子
+struct TermFixBanner: View {
+    @Environment(AppModel.self) private var model
+    let meetingId: Int64
+
+    var body: some View {
+        if let fix = model.termFix, fix.meetingId == meetingId {
+            HStack(spacing: 10) {
+                Label(String(localized: "逐字稿還有 \(fix.offer.segments) 段寫成「\(fix.offer.from)」，要一起改成「\(fix.offer.to)」嗎？"),
+                      systemImage: "character.cursor.ibeam")
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer(minLength: 8)
+                Button("一起改…") { model.openTermFix() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                    .help(String(localized: "打開用詞修正，把「\(fix.offer.from)」換成「\(fix.offer.to)」"))
+                QuietIconButton(systemImage: "xmark", label: String(localized: "不用"), size: 11) { model.termFix = nil }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
     }
 }
 

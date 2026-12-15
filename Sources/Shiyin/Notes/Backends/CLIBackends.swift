@@ -20,7 +20,7 @@ struct ClaudeCLI: LLMBackend {
     /// 這種整理工具怎麼加快（design §136.2）：使用者在等（LLMUse.userWaiting）時用 Claude Code 自己那層的 --effort low，
     /// 跟模型無關（模型照設定，值怎麼對應到模型由 Claude Code 決定；不支援的值它只會警告、照預設）。使用者自己的設定可能是最高的思考強度
     ///（2026-12-15 使用者的 Opus xhigh 一題 4 分鐘還沒出字）。錯誤提到 effort（舊版不認得這個參數）時拿掉再試一次
-    static let waitingEffort = "low"
+    nonisolated static let waitingEffort = "low"
 
     private func runWaitingAware(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                                  onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {

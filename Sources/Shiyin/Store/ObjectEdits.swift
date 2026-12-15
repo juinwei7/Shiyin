@@ -27,9 +27,11 @@ extension AppModel {
         editingNoteItem = nil
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes, !trimmed.isEmpty,
-              notes.text(at: ref) != trimmed else { return }
+              let old = notes.text(at: ref), old != trimmed else { return }
         notes.setText(trimmed, at: ref)
         saveEditedNotes(notes, meetingId: id)
+        // 換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163）
+        offerTermFix(meetingId: id, old: old, new: trimmed)
     }
 
     /// 刪除一條紀錄：不確認，可以用「復原上一版會議紀錄」還原

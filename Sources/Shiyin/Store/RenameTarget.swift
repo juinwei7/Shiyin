@@ -80,7 +80,8 @@ extension AppModel {
         switch target {
         case .meeting(let id):
             guard let meeting = try? db.meeting(id), name != currentName(for: target) else { return }
-            perform { try db.updateInfo(id, title: name, date: meeting.meetingDate, participants: meeting.participants) }
+            let saved = perform(.all) { try db.updateInfo(id, title: name, date: meeting.meetingDate, participants: meeting.participants) }
+            if saved { offerTermFix(meetingId: id, old: meeting.displayTitle, new: name) }   // R163
         case .folder(let id): renameFolder(id, to: name)
         case .newFolder(let ids):
             // 「+」建的是空的資料夾（R104），從會議的選單建的會把會議移進去

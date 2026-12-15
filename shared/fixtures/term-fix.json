@@ -1,0 +1,151 @@
+{
+ "_說明": "在紀錄、標題改字之後，建議一起改逐字稿（R163、design §137）：TermFix.offer 的例子。count 是逐字稿裡含有那個字的句數（區分大小寫）。Mac、Windows 的測試都照這份比。",
+ "cases": [
+  {
+   "name": "人名差一個字：前後各帶一個字",
+   "old": "陳家豪請李佳欣週三前寫好還原步驟",
+   "new": "陳家豪請李嘉欣週三前寫好還原步驟",
+   "transcript": [
+    "李佳欣你可以嗎",
+    "好，李佳欣負責",
+    "沒問題"
+   ],
+   "expected": {
+    "from": "李佳欣",
+    "to": "李嘉欣",
+    "segments": 2
+   }
+  },
+  {
+   "name": "兩個字的名字：前後各帶找不到，只帶前一個",
+   "old": "小王負責寄信",
+   "new": "小汪負責寄信",
+   "transcript": [
+    "小王說他來寫",
+    "小王你好"
+   ],
+   "expected": {
+    "from": "小王",
+    "to": "小汪",
+    "segments": 2
+   }
+  },
+  {
+   "name": "換掉兩個字以上：它本身就是詞，不往前後帶",
+   "old": "已部署到測試環境，暫無重大問題",
+   "new": "已部署到驗收環境，暫無重大問題",
+   "transcript": [
+    "部署咗去測試環境",
+    "測試報告還沒出來"
+   ],
+   "expected": {
+    "from": "測試",
+    "to": "驗收",
+    "segments": 2
+   }
+  },
+  {
+   "name": "英文擴到整個單字、區分大小寫",
+   "old": "Lumio 已經部署",
+   "new": "Lumeo 已經部署",
+   "transcript": [
+    "我們看一下 Lumio 的進度",
+    "lumio 很好"
+   ],
+   "expected": {
+    "from": "Lumio",
+    "to": "Lumeo",
+    "segments": 1
+   }
+  },
+  {
+   "name": "英文名字",
+   "old": "Jhon Smith 負責",
+   "new": "John Smith 負責",
+   "transcript": [
+    "Jhon said yes"
+   ],
+   "expected": {
+    "from": "Jhon",
+    "to": "John",
+    "segments": 1
+   }
+  },
+  {
+   "name": "標點不帶",
+   "old": "負責人：佳欣。",
+   "new": "負責人：嘉欣。",
+   "transcript": [
+    "佳欣可以嗎"
+   ],
+   "expected": {
+    "from": "佳欣",
+    "to": "嘉欣",
+    "segments": 1
+   }
+  },
+  {
+   "name": "只加字不算",
+   "old": "嘉欣負責",
+   "new": "李嘉欣負責",
+   "transcript": [
+    "嘉欣負責"
+   ],
+   "expected": null
+  },
+  {
+   "name": "只刪字不算",
+   "old": "李嘉欣負責",
+   "new": "嘉欣負責",
+   "transcript": [
+    "李嘉欣負責"
+   ],
+   "expected": null
+  },
+  {
+   "name": "整句改寫不算",
+   "old": "週三前完成",
+   "new": "下個月再說",
+   "transcript": [
+    "週三前完成"
+   ],
+   "expected": null
+  },
+  {
+   "name": "改了好幾個地方不算",
+   "old": "李佳欣週三",
+   "new": "李嘉欣週四",
+   "transcript": [
+    "李佳欣週三"
+   ],
+   "expected": null
+  },
+  {
+   "name": "逐字稿找不到不提示",
+   "old": "李佳欣",
+   "new": "李嘉欣",
+   "transcript": [
+    "沒有提到"
+   ],
+   "expected": null
+  },
+  {
+   "name": "一樣的字不提示",
+   "old": "李嘉欣",
+   "new": "李嘉欣",
+   "transcript": [
+    "李嘉欣"
+   ],
+   "expected": null
+  },
+  {
+   "name": "換行不算",
+   "old": "第一行\n第二行",
+   "new": "第一行\n第三行\n第四行",
+   "transcript": [
+    "第二行"
+   ],
+   "expected": null
+  }
+ ]
+}
