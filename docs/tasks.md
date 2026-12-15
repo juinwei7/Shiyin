@@ -7,10 +7,6 @@
 > - 新任務照 SDD：先寫進 `requirements.md`、改 `design.md`，再加到這裡
 > - 需求見 `requirements.md`，設計見 `design.md`（以下簡稱 §），Windows 見 `design-windows.md`
 
-## 在紀錄、標題改字時一起改逐字稿（R163，design §137、design-windows §11.84）；整理品質的評估
-
-- [~] **TF2 Windows**：程式、`dotnet test` 完成（design-windows §11.84）。差虛擬機：改一條紀錄和標題、看提示條、「一起改…」帶好字、全部取代，截圖（12/15 使用者在錄音，沒開虛擬機）。
-
 ## 介面一致性（R160，design §135、design-windows §11.82）
 
 - [~] **UX 剩下測試環境做不出來的**（Mac、Windows 其他的都在真的 app 上按過，見 2026-12-10 的提交說明）：分享彈窗的「誰打得開」「有效期限」「改期限」（要登入有分享的伺服器）；「與我分享」選到時按 Delete、Return 不會動到資料夾（要有別人分享的會議）。
