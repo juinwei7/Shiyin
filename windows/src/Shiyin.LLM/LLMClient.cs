@@ -306,6 +306,8 @@ public interface IEnterpriseAccess
     bool IsCloud { get; }
     /// <summary>伺服器說不是那個工作區的成員（workspace_forbidden）：清掉選的工作區，改用帳號的預設</summary>
     void ForgetWorkspace();
+    /// <summary>伺服器的 info 說支援提問邊產生邊顯示（R161.9、M§36.2）；舊的伺服器、測試用的假帳號是 false</summary>
+    bool StreamsLlm => false;
 }
 
 /// <summary>找外部程式（claude、codex、agy），找不到回傳 null（design-windows §10）</summary>
@@ -326,7 +328,7 @@ public interface ILLMBackend
     Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel);
 
     /// <summary>同 GenerateJson，回答邊產生邊顯示（M§136.1）：onPartial 收到「到目前為止的 JSON 原文」（整段），哪個執行緒都可能。
-    /// 預設直接呼叫 GenerateJson、不會有 onPartial（Codex、Antigravity、Gemini、企業伺服器）</summary>
+    /// 預設直接呼叫 GenerateJson、不會有 onPartial（Codex、Antigravity、Gemini；企業伺服器在伺服器支援時才串流，R161.9）</summary>
     Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
         GenerateJson(system, prompt, format, cancel);
 

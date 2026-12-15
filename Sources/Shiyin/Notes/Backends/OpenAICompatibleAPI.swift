@@ -54,7 +54,7 @@ struct OpenAICompatibleAPI: LLMBackend {
     }
 
     /// 邊產生邊顯示（design §136.2）：帶 stream，回應是 event-stream 時 choices[0].delta.content 接起來；
-    /// 伺服器不支援串流、直接回 JSON 時照一般的回應讀。企業伺服器（EnterpriseAPI）不用這個
+    /// 伺服器不支援串流、直接回 JSON 時照一般的回應讀。企業伺服器（EnterpriseAPI）在伺服器的 info 說支援時才用（R161.9）
     func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                     onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
         try await run(system: system, prompt: prompt, format: format, images: images, onPartial: onPartial)
@@ -166,6 +166,10 @@ struct OpenAICompatibleAPI: LLMBackend {
         let result = try await APIRequest.stream(request, provider: provider, session: session, allowErrors: true) { line in
             guard line != "[DONE]", let chunk = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return }
             if let error = chunk["error"] as? [String: Any] {
+                // 公司的伺服器、拾音雲端自己的錯誤（有 kind，design §36.2）：只顯示伺服器的訊息（R51.6）
+                if plainServerErrors, error["kind"] is String, let message = error["message"] as? String, !message.isEmpty {
+                    throw LLMError.failed(message, cause: .httpOther)
+                }
                 throw LLMError.failed(String(localized: "\(provider) 回傳錯誤：\(error["message"] as? String ?? line)"), cause: .httpOther)
             }
             guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return }

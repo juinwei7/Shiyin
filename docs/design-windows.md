@@ -1574,3 +1574,9 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **控制通道**（名稱同 Mac）：`termfix`（回傳目前的建議）、`termfixopen`（＝按「一起改…」）；就地改一條紀錄用原本的 `noteitem edit`。
 - **驗證**：`dotnet test`（`TermFixTests`、`AppTests.EditingNotesOrTitleOffersTranscriptFix`：改紀錄、改標題都出建議，逐字稿沒有的寫法、整句改寫不出，✕ 收起來）；虛擬機改一條紀錄和標題、看提示條、「一起改…」的對話框帶好字、全部取代，截圖。
 
+### 11.85 公司的伺服器、拾音雲端的提問也邊產生邊顯示（R161.9，M§36.2、M§36.3、D261）
+
+- `EnterpriseInfo.LlmStream`（`bool?`）登入、重讀 info 時存進帳號（`EnterpriseAccount.LlmStream`，true 或 null），`EnterpriseService.StreamsLlm` = 有帳號而且是 true。
+- `EnterpriseApi.StreamJson`：`StreamsLlm` 時呼叫裡面那份 OpenAI 相容的 `StreamJson`（換 token 重送、登入失效的處理同 `Run`），不是時照舊不帶 `stream`。串流中收到有 `kind` 的錯誤只顯示 `message`。
+- 驗證：`dotnet test`（帳號存 `LlmStream`、`EnterpriseApi` 有沒有帶 `stream`）；虛擬機接假的雲端（`--llm-stream`）問一題，出字中截圖。
+

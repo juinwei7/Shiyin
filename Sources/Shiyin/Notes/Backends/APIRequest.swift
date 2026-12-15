@@ -89,7 +89,10 @@ enum APIRequest {
                 do {
                     for try await line in bytes.lines {
                         guard line.hasPrefix("data:") else { continue }
-                        try onData(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+                        let payload = String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces)
+                        try onData(payload)
+                        // OpenAI 相容的結束記號：交出去之後就結束，不等連線關掉（伺服器、proxy 沒關好連線時不會一直等到逾時）
+                        if payload == "[DONE]" { break }
                     }
                 } catch let error as LLMError {
                     throw error

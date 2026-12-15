@@ -33,6 +33,13 @@ public sealed partial class EnterpriseTests : IDisposable
         public bool Llm = true;
         /// <summary>公司讓不讓 AI 工具讀取會議（R69.6）；null 是舊的伺服器（info 沒有這個欄位）</summary>
         public bool? Mcp;
+        /// <summary>info 的 llmStream（R161.9）；LlmStreamBodies：收到的整理請求有沒有帶 stream</summary>
+        public bool LlmStream;
+        public readonly List<bool> LlmStreamRequested = [];
+        /// <summary>串流到一半送伺服器自己的錯誤事件（M§36.2）</summary>
+        public bool LlmStreamError;
+        /// <summary>送完 [DONE] 不關連線（proxy 沒關好的情況）</summary>
+        public bool LlmStreamKeepOpen;
         /// <summary>伺服器轉錄的模組（R50.9）：null 是舊的伺服器（沒有 enabled）</summary>
         public bool? TranscriptionEnabled;
         /// <summary>公司伺服器的模組（R142）：info 的 branding、deviceRetention、watermark；Logo 是 /branding/logo 回的圖</summary>
@@ -118,6 +125,7 @@ public sealed partial class EnterpriseTests : IDisposable
                     if (Retention is not null) info["deviceRetention"] = Retention.DeepClone();
                     if (Watermark is not null) info["watermark"] = Watermark.DeepClone();
                     if (Records) info["records"] = new JsonObject { ["enabled"] = true };
+                    if (LlmStream) info["llmStream"] = true;
                     await Json(c, 200, info);
                     return;
                 case ("GET", "/branding/logo") when Logo is not null:
@@ -199,6 +207,33 @@ public sealed partial class EnterpriseTests : IDisposable
                 LastLlmAuth = auth;
                 if (LlmRejectsLeft-- > 0) { await Error(c, 401, "unauthorized"); return; }
                 if (LlmReply is { } reply) { await Json(c, reply.Status, reply.Body); return; }
+                var streamed = JsonNode.Parse(body)?["stream"]?.GetValue<bool>() == true;
+                lock (Requests) LlmStreamRequested.Add(streamed);
+                if (streamed)
+                {
+                    // M§36.2：註解行、chat.completion.chunk 一段一段、最後 [DONE]；LlmStreamError 時中途改送錯誤事件
+                    c.Response.StatusCode = 200;
+                    c.Response.ContentType = "text/event-stream";
+                    c.Response.SendChunked = true;
+                    var lines = new List<string> { ": ping" };
+                    foreach (var piece in new[] { "{\"answer\"", ":\"好", "的\"}" })
+                        lines.Add("data: " + new JsonObject { ["object"] = "chat.completion.chunk", ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject { ["content"] = piece } }) }.ToJsonString());
+                    if (LlmStreamError)
+                        lines[^1] = "data: " + new JsonObject { ["error"] = new JsonObject { ["kind"] = "server_error", ["message"] = "整理的模型中途出錯了" } }.ToJsonString();
+                    else
+                    {
+                        lines.Add("data: " + new JsonObject { ["object"] = "chat.completion.chunk", ["choices"] = new JsonArray(new JsonObject { ["index"] = 0, ["delta"] = new JsonObject(), ["finish_reason"] = "stop" }) }.ToJsonString());
+                        lines.Add("data: [DONE]");
+                    }
+                    foreach (var line in lines)
+                    {
+                        await c.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(line + "\n\n"));
+                        await c.Response.OutputStream.FlushAsync();
+                    }
+                    if (LlmStreamKeepOpen) await Task.Delay(TimeSpan.FromSeconds(20));
+                    c.Response.Close();
+                    return;
+                }
                 await Json(c, 200, JsonNode.Parse("""{"choices":[{"message":{"content":"{\"answer\":\"好\"}"},"finish_reason":"stop"}]}""")!.AsObject());
                 return;
             }
@@ -988,6 +1023,51 @@ public sealed partial class EnterpriseTests : IDisposable
         var signedOut = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = Server() };
         await server.SignOut();
         Assert.True((await Assert.ThrowsAsync<LLMException>(() => signedOut.GenerateJson(LLMProvider.Enterprise, "", "s", "p", format, Deadline))).IsSetupProblem);
+    }
+
+    /// <summary>
+    /// 公司的伺服器、拾音雲端的提問也邊產生邊顯示（R161.9、M§36.2、M§36.3）：info 有 llmStream 時帳號記下來，StreamJson 帶 stream、
+    /// 一段一段交出去；沒有時不帶 stream（舊的伺服器）；串流中伺服器自己的錯誤只顯示訊息；背景的 GenerateJson 一律不帶
+    /// </summary>
+    [Fact]
+    public async Task AskStreamsOnlyWhenTheServerSaysSo()
+    {
+        var format = new OutputFormat("""{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"]}""", "answer", "answer");
+        var partials = new List<string>();
+        // 舊的伺服器：不帶 stream，照一般的回應
+        var server = await SignedIn();
+        Assert.False(server.StreamsLlm);
+        var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http) { Enterprise = server };
+        Assert.Equal("""{"answer":"好"}""", await llm.StreamJson(LLMProvider.Enterprise, "", "system", "prompt", format, p => { lock (partials) partials.Add(p); }, Deadline));
+        Assert.Equal([false], fake.LlmStreamRequested);
+        Assert.Empty(partials);
+        // 伺服器更新了：重讀 info 之後記下來、帶 stream、一段一段交出去
+        fake.LlmStream = true;
+        await server.RefreshInfo();
+        Assert.True(server.StreamsLlm);
+        Assert.True(Server().StreamsLlm);   // 存進 settings.json，重開也在
+        var json = await llm.StreamJson(LLMProvider.Enterprise, "", "system", "prompt", format, p => { lock (partials) partials.Add(p); }, Deadline);
+        Assert.Equal("""{"answer":"好的"}""", json);
+        Assert.Equal([false, true], fake.LlmStreamRequested);
+        Assert.Contains("""{"answer":"好""", partials);
+        // 背景的整理會議紀錄不串流
+        await llm.GenerateJson(LLMProvider.Enterprise, "", "system", "prompt", format, Deadline);
+        Assert.Equal([false, true, false], fake.LlmStreamRequested);
+        // 送完 [DONE] 不關連線：讀到 [DONE] 就結束，不等到逾時
+        fake.LlmStreamKeepOpen = true;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal("""{"answer":"好的"}""", await llm.StreamJson(LLMProvider.Enterprise, "", "system", "prompt", format, _ => { }, Deadline));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10), $"{watch.Elapsed}");
+        fake.LlmStreamKeepOpen = false;
+        // 串流到一半伺服器出錯：只顯示伺服器的訊息
+        fake.LlmStreamError = true;
+        var failure = await Assert.ThrowsAsync<LLMException>(() => llm.StreamJson(LLMProvider.Enterprise, "", "system", "prompt", format, _ => { }, Deadline));
+        Assert.Equal("整理的模型中途出錯了", failure.Message);
+        // 伺服器拿掉了：重讀 info 之後不帶
+        fake.LlmStreamError = false;
+        fake.LlmStream = false;
+        await server.RefreshInfo();
+        Assert.False(server.StreamsLlm);
     }
 
     /// <summary>標準答案（M§119.1）：這一場走不走伺服器、是不是只去拿，每一種組合跟 Mac 的 TranscriptionOptions.resolve 一樣</summary>

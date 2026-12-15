@@ -22,16 +22,32 @@ struct EnterpriseAPI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
+        try await send { try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart) }
+    }
+
+    /// 提問邊產生邊顯示（R161.9、design §36.3）：伺服器的 info 說支援才帶 stream（舊的伺服器可能把 stream 轉給上游、回看不懂的東西，D261）
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        guard EnterpriseServer.shared.streamsLLM else {
+            return try await generateJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart)
+        }
+        return try await send {
+            try await inner.streamJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart, onPartial: onPartial)
+        }
+    }
+
+    /// 送出、換 token 重送、登入失效的處理（一般和串流共用）
+    private func send(_ request: () async throws -> Data) async throws -> Data {
         guard EnterpriseServer.shared.hasAccount else { throw LLMError.notConfigured(SummarizerProblem.enterpriseSignedOut.message) }
         do {
             do {
-                return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+                return try await request()
             } catch LLMError.rejected {
                 // access token 被撤銷或過期（401、403）：換一次 token 再送；換不到就是登入失效、帳號被停用（R49.4）。
                 // 雲端的 workspace_forbidden 也走這裡：serverError 已經清掉選的工作區，再送一次就算在預設的工作區
                 EnterpriseServer.shared.invalidateAccess()
                 _ = try await EnterpriseServer.shared.validAccessToken()
-                return try await inner.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+                return try await request()
             }
         } catch let failure as EnterpriseServer.Failure {
             // 登入失效、帳號被停用：設定問題，暫停自動整理到重新登入（R51.3）

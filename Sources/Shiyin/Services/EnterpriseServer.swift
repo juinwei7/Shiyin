@@ -86,6 +86,8 @@ final class EnterpriseServer {
         var maxAudioSeconds: Int?
         var transcription: Transcription
         var llm: Bool
+        /// 提問可以邊產生邊顯示（R161.9、design §36.2）：舊的伺服器沒有
+        var llmStream: Bool?
         /// 公司讓不讓 AI 工具讀取會議（本地 MCP，R69.6）；沒有 = 允許
         var mcp: Bool?
         /// 分享會議（R125、design §99.2）：關著、舊的伺服器沒有這段
@@ -109,6 +111,8 @@ final class EnterpriseServer {
         var serverName: String
         var engine: String
         var llm: Bool
+        /// 伺服器支援提問邊產生邊顯示（R161.9）：不支援是 nil
+        var llmStream: Bool?
         /// 伺服器的版本（回報問題用，R52.3）；4.2 以前存的帳號沒有
         var serverVersion: String?
         /// 公司關掉本地 MCP 時是 false（R69.6）；沒有 = 允許
@@ -271,6 +275,8 @@ final class EnterpriseServer {
     }
     /// 有登入過（失效了也算）：設定頁顯示帳號、正式轉錄的選項照樣出現
     var hasAccount: Bool { account != nil }
+    /// 伺服器支援提問邊產生邊顯示（R161.9、design §36.3）：有帳號而且 info 說支援
+    var streamsLLM: Bool { account?.llmStream == true }
     /// 登出了（不是登入失效）：等伺服器的轉錄改回這台電腦（R49.5）
     var isSignedOut: Bool {
         #if DEBUG
@@ -453,6 +459,7 @@ final class EnterpriseServer {
         updated.serverName = info.name
         updated.engine = info.transcription.engine
         updated.llm = info.llm
+        updated.llmStream = info.llmStream == true ? true : nil
         updated.serverVersion = info.version
         updated.mcp = info.mcp
         updated.sharing = info.sharing?.enabled == true ? info.sharing : nil
@@ -555,7 +562,8 @@ final class EnterpriseServer {
         unsavedRefresh = nil
         Self.loginDefaults.set(attempt.base.absoluteString, forKey: Self.urlKey)
         let account = Account(email: tokens.email, name: tokens.name, serverName: attempt.info.name,
-                              engine: attempt.info.transcription.engine, llm: attempt.info.llm, serverVersion: attempt.info.version,
+                              engine: attempt.info.transcription.engine, llm: attempt.info.llm,
+                              llmStream: attempt.info.llmStream == true ? true : nil, serverVersion: attempt.info.version,
                               mcp: attempt.info.mcp, sharing: attempt.info.sharing?.enabled == true ? attempt.info.sharing : nil,
                               cloud: attempt.info.cloud == true ? true : nil,
                               transcription: attempt.info.transcription.enabled == false ? false : nil,
@@ -956,6 +964,7 @@ final class EnterpriseServer {
         }
         if let account { state["email"] = account.email; state["serverName"] = account.serverName; state["engine"] = account.engine; state["transcriptionExternal"] = account.transcriptionExternal?.label }
         state["transcribes"] = transcribes
+        state["streamsLLM"] = streamsLLM
         state["transcriptionEngine"] = AppSettings.transcriptionEngine
         state["glossary"] = CompanyGlossary.terms
         // 公司伺服器的模組（R142）

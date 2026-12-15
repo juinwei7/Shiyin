@@ -415,7 +415,12 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
         {
             if (line == "[DONE]" || AnthropicApi.Json(line) is not { } chunk) return;
             if (chunk["error"] is JsonObject error)
+            {
+                // 公司的伺服器、拾音雲端自己的錯誤（有 kind，M§36.2）：只顯示伺服器的訊息（R51.6）
+                if (PlainServerErrors && error["kind"] is JsonValue && error["message"]?.GetValue<string>() is { Length: > 0 } message)
+                    throw LLMException.Failed(message, FailureCause.HttpOther);
                 throw LLMException.Failed(L.F("%@ 回傳錯誤：%@", provider, error["message"]?.GetValue<string>() ?? line), FailureCause.HttpOther);
+            }
             if ((chunk["choices"] as JsonArray)?.FirstOrDefault() is not JsonObject choice) return;
             if ((choice["delta"] as JsonObject)?["content"] is JsonValue content && content.TryGetValue<string>(out var more) && more.Length > 0)
             {
@@ -799,7 +804,17 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
         };
     }
 
-    public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
+    public Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
+        Send(api => api.GenerateJson(system, prompt, format, cancel));
+
+    /// <summary>提問邊產生邊顯示（R161.9、M§36.3）：伺服器的 info 說支援才帶 stream（舊的伺服器可能把 stream 轉給上游、回看不懂的東西，D261）</summary>
+    public Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
+        client.Enterprise?.StreamsLlm == true
+            ? Send(api => api.StreamJson(system, prompt, format, onPartial, cancel))
+            : GenerateJson(system, prompt, format, cancel);
+
+    /// <summary>送出、換工作區、換 token 重送、登入失效的處理（一般和串流共用）</summary>
+    async Task<string> Send(Func<OpenAICompatibleApi, Task<string>> request)
     {
         if (client.Enterprise is not { BaseUrl: not null } access)
             // 同 Mac 的 SummarizerProblem.enterpriseSignedOut（設定頁 R136.5 改名叫「帳號」）
@@ -808,18 +823,18 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
                 : L.T("公司的伺服器還沒登入或登入已失效，請到設定 → 帳號登入"));
         try
         {
-            return await Inner(access).GenerateJson(system, prompt, format, cancel);
+            return await request(Inner(access));
         }
         catch (LLMException e) when (e.Kind == LLMErrorKind.Rejected && e.ServerKind == "workspace_forbidden" && access.Workspace is not null)
         {
             // 不再是選的那個工作區的成員（M§109.2）：改用帳號的預設工作區再送一次（清掉之後 Workspace 是 null，不會再進來）
             access.ForgetWorkspace();
-            return await GenerateJson(system, prompt, format, cancel);
+            return await Send(request);
         }
         catch (LLMException e) when (e.Kind == LLMErrorKind.Rejected)
         {
             access.InvalidateAccess();
-            try { return await Inner(access).GenerateJson(system, prompt, format, cancel); }
+            try { return await request(Inner(access)); }
             catch (LLMException again) when (again.Kind == LLMErrorKind.Rejected)
             {
                 throw LLMException.NotConfigured(L.T("企業伺服器的登入已失效，請重新登入"));

@@ -9,7 +9,7 @@
     沒給是舊的伺服器（404）。POST、DELETE /api/v1/push/devices 印出收到的（token 只印前 8 個字）
   --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
-import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.parse, urllib.request
+import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 parser = argparse.ArgumentParser()
@@ -26,6 +26,10 @@ parser.add_argument("--audio-delay", type=float, default=0)
 # 沒給是「假的雲端不整理」（503）。--llm-busy N：前 N 個整理請求先回 503（看 app 的重試，R150）
 parser.add_argument("--llm-proxy", default="")
 parser.add_argument("--llm-busy", type=int, default=0)
+# 提問邊產生邊顯示（R161.9、design §36.2）：info 加 llmStream，帶 "stream": true 的整理請求把上游的 event-stream 逐行轉回
+# （開頭先送一行 ": ping" 註解）；--llm-stream-error：轉幾行之後改送伺服器自己的錯誤事件再結束（看 app 只顯示訊息）
+parser.add_argument("--llm-stream", action="store_true")
+parser.add_argument("--llm-stream-error", action="store_true")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -51,6 +55,45 @@ class Handler(BaseHTTPRequestHandler):
         print("fake-cloud:", self.command, self.path.split("?")[0], args[1] if len(args) > 1 else "")
 
     # MARK: 回應
+
+    def stream_llm(self):
+        """把上游（fake-llm-server.py）的 event-stream 逐行轉回 app（design §36.2）"""
+        with lock:
+            if self.user() is None:
+                return self.error(401, "unauthorized", "要先登入")
+            llm_state["requests"] += 1
+            count = llm_state["requests"]
+        print("fake-cloud: llm request", count, "stream", self.headers.get("X-Shiyin-Purpose"), flush=True)
+        forward = urllib.request.Request(options.llm_proxy.rstrip("/") + "/chat/completions", data=self.request_body, method="POST",
+                                         headers={"Content-Type": "application/json", "Authorization": "Bearer fake"})
+        try:
+            response = urllib.request.urlopen(forward, timeout=120)
+        except urllib.error.HTTPError as e:
+            return self.send(e.code, e.read())
+        with response:
+            if "text/event-stream" not in (response.headers.get("Content-Type") or ""):
+                return self.send(response.status, response.read())   # 上游不理 stream：照一般的 JSON 回
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("Connection", "close")   # 沒有 Content-Length：轉完關掉連線才算結束
+            self.close_connection = True
+            self.end_headers()
+            self.wfile.write(b": ping\n\n")
+            self.wfile.flush()
+            data_lines = 0
+            for raw in response:
+                if raw.startswith(b"data:"):
+                    data_lines += 1
+                    if options.llm_stream_error and data_lines > 4:
+                        error = {"error": {"kind": "server_error", "message": "假的雲端：整理的模型中途出錯了"}}
+                        self.wfile.write(b"data: " + json.dumps(error, ensure_ascii=False).encode() + b"\n\n")
+                        self.wfile.flush()
+                        return print("fake-cloud: 串流中送了錯誤事件", flush=True)
+                self.wfile.write(raw)
+                self.wfile.flush()
+            print("fake-cloud: 串流轉完", data_lines, "段", flush=True)
 
     def send(self, status, body=b"", content_type="application/json", headers=None):
         if isinstance(body, (dict, list)):
@@ -99,6 +142,13 @@ class Handler(BaseHTTPRequestHandler):
         self.request_body = self.rfile.read(length) if length else b""
         url = urllib.parse.urlsplit(self.path)
         path, query = url.path, urllib.parse.parse_qs(url.query)
+        # 串流的整理請求不拿著 lock（要好幾秒，其他請求不能被卡住）
+        if options.llm_stream and options.llm_proxy and path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and self.command == "POST" \
+                and (self.json() or {}).get("stream") is True and "summarize" not in QUOTA:
+            try:
+                return self.stream_llm()
+            except BrokenPipeError:
+                return print("fake-cloud: app 關掉了串流的連線", flush=True)
         with lock:
             try:
                 self.dispatch(path, query)
@@ -111,6 +161,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(200, {
                 "server": "shiyin", "apiVersion": 1, "minAppApi": 1, "name": "拾音雲端（測試）", "version": "0.1.0-fake", "login": "/login",
                 "maxAudioSeconds": 28800, "transcription": {"engine": "breeze", "languages": ["zh", "en", "ja"]}, "llm": True, "cloud": True,
+                **({"llmStream": True} if options.llm_stream else {}),
                 "sharing": {"enabled": True, "publicLinks": True, "maxDays": 30, "maxBytes": 2 * 1024 ** 3,
                             "linkAccess": ["team", "password", "public"] if options.team else ["password", "public"], "viewOnly": True},
                 **({"records": {"enabled": True}} if options.records else {})})

@@ -1644,6 +1644,12 @@ app                                              企業伺服器
 
 - `GET /api/v1/llm/models` → `{"data": [{"id": "…", "name": "…", "default": true}]}`。
 - `POST /api/v1/llm/chat/completions`：請求、回應、退回 json_object 的規則同 §19.3，伺服器轉給公司設定的模型。逾時同 §19.3（20 分鐘）。
+- 邊產生邊顯示（R161.9、D261）：`GET /api/v1/info` 有 `"llmStream": true`（選填，沒有 = 不支援）的伺服器，`chat/completions` 收到 `"stream": true` 時回 `200`、`content-type: text/event-stream`：
+  - 每個事件一行 `data: <JSON>` 加一個空行；JSON 是 OpenAI 的 `chat.completion.chunk`：`choices[0].delta.content` 是新產生的字（接起來就是非串流時 `message.content` 的內容），最後一個 chunk 有 `finish_reason`（`stop`、`length`），最後一行 `data: [DONE]`。`:` 開頭的註解行 app 不理（伺服器可以在等模型時每 15 秒送一次 `: ping`，中間的 proxy 才不會因為閒置斷線）。
+  - 開始送之前的錯誤（沒登入、額度、限流、請求的格式、上游失敗）照非串流的規則回狀態碼和 `{"error": {"kind", "message"}}`，app 照舊換 token 重送、退回 json_object、顯示訊息。開始送之後才失敗：送一個 `data: {"error": {"kind": "server_error", "message": "…"}}` 再結束，app 只顯示 `message`。
+  - 伺服器不方便逐字送的請求（要整段處理完才能回的）可以照非串流回一般的 JSON（`content-type: application/json`），app 照一般的回應讀。
+  - 回應不能被中間的 proxy 收完整段才轉出去（加 `Cache-Control: no-cache`、`X-Accel-Buffering: no`）。
+  - app 中途取消（使用者按停止）會關掉連線。舊的 app 不帶 `stream`，伺服器照舊回 JSON；app 只在 `llmStream` 是 true 時帶 `stream`，而且只有提問（`X-Shiyin-Purpose: ask`）帶。
 
 **分享會議**（R125）：端點和規則在 §99.2。
 
@@ -1666,6 +1672,7 @@ app                                              企業伺服器
 - 轉錄線照舊一次一場（R4.3），等伺服器時也佔著。取捨：一次匯入很多場時比較慢；下一版看要不要同時送。
 - **等企業伺服器**（R50.5）：連不上、伺服器忙、伺服器出錯時工作照舊是執行中，階段「等企業伺服器」（列表不接百分比），說明寫原因和幾秒後再試（30 秒、1 分鐘、2 分鐘…最長 5 分鐘）；登入失效時每 5 秒看一次，重新登入就馬上接著做。伺服器負責的那段時間（上傳、排隊、轉錄、等）會議頁都有「改在這台電腦轉錄」：只改這一場（`JobRunner.transcribeLocally`，只在記憶體），用本機的引擎重來，模型沒下載就先下載、先用 macOS 內建（同 D35）。
 - 轉錄用企業伺服器時，`JobRunner` 不自動下載轉錄模型、引導不下載（R50.7）；環境檢查把模型當成不需要，多一項「企業伺服器：已登入 <信箱>」。
+- **邊產生邊顯示**（R161.9）：`Info.llmStream`（`Bool?`）登入、`refreshInfo` 時存進帳號（`Account.llmStream`，true 或 nil），`EnterpriseServer.streamsLLM` = 有帳號而且是 true。`EnterpriseAPI.streamJSON`：`streamsLLM` 時呼叫裡面那份 `OpenAICompatibleAPI` 的 `streamJSON`（換 token 重送、登入失效的處理同 `generateJSON`），不是時照舊 `generateJSON`。串流中收到有 `kind` 的錯誤（伺服器自己的）時只顯示 `message`（`plainServerErrors`）。
 - **整理工具**（R51）：`LLMProvider.enterprise`，`Notes/Backends/EnterpriseAPI.swift` 包一個 `OpenAICompatibleAPI`（網址 `<伺服器>/api/v1/llm`、key 換成 access token、模型可以留空用公司的預設）；被拒絕（401、403）時換一次 token 再送，換不到就是設定問題「企業伺服器的登入已失效」（暫停自動整理，R46）。伺服器自己的錯誤（回應是 §36.2 的 `{"error": {"kind", "message"}}`，有 `kind`）只顯示 `message`（R51.6，`OpenAICompatibleAPI.plainServerErrors`）：401、403 照舊是被拒絕，429 是用量上限，其他是失敗；轉送的模型回的錯誤（沒有 `kind`）照舊加「公司的伺服器 回傳 HTTP …」。`notes_by` 存 `enterprise`。準備好了沒（§34.1）：已登入（`SummarizerProblem.enterpriseSignedOut`）、伺服器有提供整理（`.enterpriseNoModels`）。
 - **整理工具頁的「公司」**（R51.1、R51.5、D124）：選單在 `account.llm` 是 true 時（或目前選的就是它）多 `enterprise`，標籤「公司（<`account.serverName`>）」（`LLMProvider.label` 是「公司」，選單另外接名稱）。整理工具頁不放網址和登入（都在進階）。選了之後：
   - 沒有模型欄、key 欄，改成「模型」：伺服器 `llm/models` 只有一個時只顯示它的名稱；不只一個時是選單「公司的預設（<預設的名稱>）」（存空字串）＋每一個（顯示 `name`、存 `id`），之前選的 id 不在清單裡了就當成預設（不清掉設定）。下面一行「模型和 API key 由公司在伺服器的後台設定」。
@@ -5142,7 +5149,7 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 
 ### 136.1 串流的介面（`LLMBackend.streamJSON`）
 
-- `LLMBackend` 多一個 `streamJSON(system:prompt:format:images:onStart:onPartial:)`，回傳跟 `generateJSON` 一樣的完整 JSON；`onPartial: @Sendable (String) -> Void` 收到「到目前為止的 JSON 原文」（整段，不是增加的那一小段），哪個執行緒都可能。protocol extension 的預設是直接呼叫 `generateJSON`（不會有 `onPartial`）：Codex、Antigravity、Gemini、企業伺服器（含拾音雲端）用預設。
+- `LLMBackend` 多一個 `streamJSON(system:prompt:format:images:onStart:onPartial:)`，回傳跟 `generateJSON` 一樣的完整 JSON；`onPartial: @Sendable (String) -> Void` 收到「到目前為止的 JSON 原文」（整段，不是增加的那一小段），哪個執行緒都可能。protocol extension 的預設是直接呼叫 `generateJSON`（不會有 `onPartial`）：Codex、Antigravity、Gemini 用預設；企業伺服器（含拾音雲端）在伺服器的 info 說支援時才串流（§36.2、§36.3、R161.9），不然照預設。
 - `LLMClient.streamJSON(provider:…, onPartial:)`：同 `generateJSON`（模型不收圖片時退回只送文字），呼叫 backend 的 `streamJSON`。`AskPrompt.generate` 多 `onPartial` 參數（nil 時照舊用 `generateJSON`）。
 - 節流（`LLMStreamThrottle`，`Notes/LLMStream.swift`）：背景執行緒呼叫 `update(text)`，鎖住記下最新的一份；距離上一次交給主執行緒不到 0.15 秒就排在 0.15 秒時，否則馬上排（`DispatchQueue.main`，照順序）；主執行緒拿到的一定是最新的整段。結束（成功、失敗、停止）後 `close()`，之後的 `update` 不再交出去。
 
@@ -5151,8 +5158,8 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 - **Claude Code**：`--output-format stream-json --verbose --include-partial-messages`（輸入照舊：沒有圖片時是純文字的 stdin，有圖片時是 stream-json）。每一行（`Subprocess.run` 的 `onLine`）：`type == "stream_event"`、`event.type == "content_block_start"` 而且 `content_block.type == "tool_use"` 時清空累積的字（結構化輸出是模型呼叫 `StructuredOutput` 工具，重試時會再開一個）；`content_block_delta` 的 `delta.type == "input_json_delta"` 把 `partial_json` 接上去、`update`。最後的結果照舊讀最後一行的 `result`（`structured_output`），錯誤的處理不變。2026-12-15 用 claude 2.1.311 實測過事件的樣子。使用者在等時加 `--effort low`，見下面「使用者在等時加快」。
 - **Anthropic API**：body 加 `"stream": true`，用 `APIRequest.stream`（下面）。事件（`data:` 那一行的 JSON，看 `type`）：`content_block_start`（`tool_use`）清空、`content_block_delta` 的 `input_json_delta` 接上去、`message_delta` 記 `stop_reason`、`error` 丟 `LLMError.failed`（`overloaded_error` 的 cause 是 `http529`，其他 `httpOther`）。結束後累積的字要是 JSON 物件；`stop_reason == "max_tokens"` 時是 `.incomplete`；空的照舊「回應裡沒有…」。
 - **OpenAI API**（Responses）：body 加 `"stream": true`。`response.output_text.delta` 接 `delta`；`response.completed` 結束；`response.incomplete` 丟 `.incomplete`；`response.failed`、`error` 丟 `LLMError.failed`（訊息取 `response.error.message` 或 `message`）。
-- **OpenAI 相容 API**：body 加 `"stream": true`。回應是 `text/event-stream` 時：`choices[0].delta.content` 接上去，`finish_reason == "length"` 是 `.incomplete`，`data: [DONE]` 結束，最後照舊 `extractJSON`（圍欄、前後的字）、檢查是 JSON 物件。回應不是 event-stream（伺服器不支援串流、直接回 JSON）時照原本的流程讀；400 拒絕 `json_schema` 時照舊退回 JSON 模式（也帶 `stream`）。企業伺服器（`EnterpriseAPI` 用的那一份）`streams = false`，照舊不帶 `stream`。
-- `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。
+- **OpenAI 相容 API**：body 加 `"stream": true`。回應是 `text/event-stream` 時：`choices[0].delta.content` 接上去，`finish_reason == "length"` 是 `.incomplete`，`data: [DONE]` 結束，最後照舊 `extractJSON`（圍欄、前後的字）、檢查是 JSON 物件。回應不是 event-stream（伺服器不支援串流、直接回 JSON）時照原本的流程讀；400 拒絕 `json_schema` 時照舊退回 JSON 模式（也帶 `stream`）。企業伺服器（`EnterpriseAPI` 用的那一份）只在伺服器的 info 有 `llmStream` 時才走 `streamJSON`、帶 `stream`（§36.3、D261）；舊的伺服器可能把 `stream` 照原樣轉給上游、回 app 看不懂的東西，所以不靠「送了再看回應」判斷。
+- `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交，交了就結束、不等連線關掉：伺服器或中間的 proxy 沒關好連線時不會一直等到逾時，2026-12-15 接假雲端時發現），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。
 - 整理會議紀錄、校正、猜名字、精簡都不用串流（`mac-requests.jsonl` 的請求不變）。
 - **使用者在等時加快**（R161.8、D259）：呼叫的地方只表達「使用者在等」：`LLMUse.userWaiting`（purpose 是 `ask`、`test`；提問的兩步、錄音中、測試整理工具都在這個範圍裡，沿用原本帶給雲端的 `LLMUse`），不寫任何參數。每種整理工具自己決定：
   - Claude Code：`--effort low`（`ClaudeCLI.waitingEffort`、`arguments`）。這是 Claude Code 自己那層的設定，跟模型無關：模型照使用者的設定，值怎麼對應到模型由 Claude Code 決定。2026-12-15 實測（claude 2.1.311）：不支援的值只警告「Unknown --effort value … using the default effort」、照預設跑，不會失敗；haiku 加 low 正常。錯誤訊息提到 effort（舊版不認得這個參數）時拿掉再試一次（`mentionsEffort`，只看有沒有提到，跟值、模型無關）。使用者的 Claude Code 設定是 Opus、`effortLevel: xhigh` 時，一題問 4 分鐘還沒出字；加了之後第 2～3 秒出字、5～7 秒答完。
@@ -5441,4 +5448,5 @@ Windows 的做法在 design-windows §11.84。
 | D257 | 提問的回答邊產生邊顯示：各整理工具交出「到目前為止的 JSON 原文」，app 自己用容錯的解析器讀一半的 JSON，節流 0.15 秒更新正在回答的那一塊（§136.1～136.3；2026-12-15 使用者：「我想優化我的ai」） | 改成先串流純文字的結論、再另外要結構化的重點和來源：要兩次請求、兩份提示詞，四種 API 和三種 CLI 都要改輸出格式。只顯示秒數不串流：等 Claude Code 的 20～60 秒還是看不到東西。Codex、Gemini、伺服器也一起做：`codex exec --json` 沒有一半的訊息；Gemini Interactions API 的串流格式沒在真的 API 確認過；伺服器在別的專案，先照舊整個回答 |
 | D258 | AI 自己的想法放在回答的另一個欄位 `suggestions`，畫面另一段「AI 的建議」；結論、重點照舊只寫會議裡的內容、附來源（§136.6；R162） | 放寬「只用提供的內容」讓模型自由回答：分不出哪些是會議說的、哪些是模型想的，跟「每一點都附時間點」的承諾衝突。在重點加 `kind`（會議／建議）：建議沒有來源，混在重點裡要每點看標記；分開一段一眼看得出來，也能單獨拷貝 |
 | D259 | 使用者在等時加快：呼叫的地方只表達「使用者在等」（`LLMUse.userWaiting`），每種整理工具自己決定怎麼加快；目前只有 Claude Code 用它自己那層、跟模型無關的 `--effort low`，錯誤提到 effort 時拿掉再試（§136.2；2026-12-15 使用者：「不應該為單一模型完全綁死」） | 在提問的程式寫死 Claude Code 的參數（第一版）：換整理工具、換模型時每個地方都要改。替各家 API 設思考參數：跟模型綁在一起，換模型就 400。讓使用者選思考強度或提問用的模型：使用者要懂哪個快，模型名稱一樣會變；多一個設定要維護、要解釋 |
+| D261 | 公司的伺服器、拾音雲端的提問也串流：伺服器在 info 宣告 `llmStream`，app 看到才帶 `stream`，只有提問用（§36.2、R161.9） | 一律帶 `stream`、伺服器不支援時照一般 JSON 讀：舊的伺服器可能把 `stream` 原樣轉給上游，回來的串流它自己解析不了而失敗。背景的整理會議紀錄也串流：沒人在等，只多了出錯的機會 |
 | D260 | 在紀錄、標題改字後，用提示條建議「一起改逐字稿」，按了打開帶好字的「用詞修正」，使用者看過處數才改（§137、R163） | 改紀錄時自動一起改逐字稿：取代是整場的改動，中文只差一個字時容易改到不相干的字；跳彈窗問：每次改紀錄都被打斷。只換差的那一個字：「佳」→「嘉」會改到所有的「佳」，所以往前後帶一個字、挑逐字稿真的有的寫法 |

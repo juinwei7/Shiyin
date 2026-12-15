@@ -129,7 +129,13 @@ public static class ApiRequest
                     {
                         using var reader = new StreamReader(await message.Content.ReadAsStreamAsync(linked.Token), Encoding.UTF8);
                         while (await reader.ReadLineAsync(linked.Token) is { } line)
-                            if (line.StartsWith("data:", StringComparison.Ordinal)) onData(line[5..].Trim());
+                        {
+                            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                            var payload = line[5..].Trim();
+                            onData(payload);
+                            // OpenAI 相容的結束記號：交出去之後就結束，不等連線關掉（同 Mac）
+                            if (payload == "[DONE]") break;
+                        }
                     }
                     catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
                     catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
