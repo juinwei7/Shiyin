@@ -89,12 +89,19 @@ struct InfoRowLayout: Layout {
     struct Cache {
         var info: CGSize
         var menus: CGSize
-        /// 換行時資訊在這個寬度下的大小：與會者多、英文介面常走這條，一樣不每次重量
-        var wrapped: (width: CGFloat, info: CGSize)?
+        /// 換行時資訊在各個寬度下的大小：與會者多、英文介面常走這條，一樣不每次重量。
+        /// 排版時也會用很窄的寬度問最小大小，這時與會者的 ViewThatFits 四種排法都要量過，很花時間
+        var wrapped: [CGFloat: CGSize] = [:]
     }
 
     func makeCache(subviews: Subviews) -> Cache { measure(subviews) }
-    func updateCache(_ cache: inout Cache, subviews: Subviews) { cache = measure(subviews) }
+
+    /// 會議頁每次重畫（切分頁、資料重讀）都會叫到：資訊、選單的理想大小沒變時，換行的大小也不會變（資訊列只有一行，
+    /// lineLimit(1)），留著不重量（切到逐字稿一次省約 20 毫秒，2026-12-15 量到）
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {
+        let new = measure(subviews)
+        if new.info != cache.info || new.menus != cache.menus { cache = new }
+    }
 
     private func measure(_ subviews: Subviews) -> Cache {
         Cache(info: subviews[0].sizeThatFits(.unspecified), menus: subviews[1].sizeThatFits(.unspecified))
@@ -105,9 +112,10 @@ struct InfoRowLayout: Layout {
     }
 
     private func wrappedInfo(_ width: CGFloat, _ subviews: Subviews, _ cache: inout Cache) -> CGSize {
-        if let wrapped = cache.wrapped, wrapped.width == width { return wrapped.info }
+        if let info = cache.wrapped[width] { return info }
         let info = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
-        cache.wrapped = (width, info)
+        if cache.wrapped.count >= 8 { cache.wrapped.removeAll() }   // 拉視窗大小時不一直變多
+        cache.wrapped[width] = info
         return info
     }
 

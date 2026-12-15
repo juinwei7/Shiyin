@@ -14,6 +14,9 @@ struct NotesPage: View {
     @State private var base: MeetingNotes?
     /// 心智圖的縮放（design §65）：換會議時這個 view 跟著換，回到預設；切回條列時清掉
     @State private var mindMapZoom: Double?
+    /// 條列分批畫到第幾塊（design §21.12）：換會議、換分頁時這個 view 跟著換，從頭再畫。
+    /// 畫完一次是 .max：之後紀錄變長（看別的版本、編輯、重新整理）直接整頁畫，後面的段落不會漏掉
+    @State private var shownBlocks = 0
 
     var body: some View {
         if let current = editing {
@@ -29,15 +32,19 @@ struct NotesPage: View {
                 PeopleNotes(detail: detail, notes: notes)
             }
         } else if let notes = detail.notes, !notes.isEmpty {
+            // 分批畫（design §21.12）：長會議的紀錄一次排版要 0.2 秒以上，先畫頁首和填滿畫面的前幾段，其他的一塊一塊補上，
+            // 中間讓出主執行緒（畫面、滑鼠、鍵盤照常）。全部畫完就跟一次畫的一樣（捲動、高度都不用估）
+            let blocks = NotesBlocks(notes)
+            let visible = snapshotMode ? .max : max(shownBlocks, blocks.initial)
             ReadingColumn {
                 header(notes)
-                if !notes.summary.isEmpty {
+                if !notes.summary.isEmpty, visible > NotesBlocks.summary {
                     NotesSection(title: String(localized: "摘要"), copyText: MeetingNotes.copyText(notes.summary)) { ItemList(items: notes.summary, detail: detail) { .summary($0) } }
                 }
-                if !notes.decisions.isEmpty {
+                if !notes.decisions.isEmpty, visible > NotesBlocks.decisions {
                     NotesSection(title: String(localized: "決議"), copyText: MeetingNotes.copyText(notes.decisions)) { ItemList(items: notes.decisions, detail: detail) { .decisions($0) } }
                 }
-                if !notes.actionItems.isEmpty {
+                if !notes.actionItems.isEmpty, visible > NotesBlocks.actionItems {
                     NotesSection(title: String(localized: "待辦"), copyText: MeetingNotes.copyText(notes.actionItems)) {
                         // 加到提醒事項（design §52.2、R76.1）：垃圾桶裡的會議不顯示
                         if detail.meeting.deletedAt == nil {
@@ -52,37 +59,48 @@ struct NotesPage: View {
                         ActionItemsTable(items: notes.actionItems, detail: detail) { .actionItems($0) }
                     }
                 }
-                if !notes.openQuestions.isEmpty {
+                if !notes.openQuestions.isEmpty, visible > NotesBlocks.openQuestions {
                     NotesSection(title: String(localized: "未決問題"), copyText: MeetingNotes.copyText(notes.openQuestions)) { ItemList(items: notes.openQuestions, detail: detail) { .openQuestions($0) } }
                 }
-                if !notes.topics.isEmpty {
+                if !notes.topics.isEmpty, visible > blocks.topic(0) {
                     // 整個議題一張卡片，議題之間一條線；開始時間在議題名稱那一行的最右邊（design §101.1）
                     NotesSection(title: String(localized: "議題"), copyText: MeetingNotes.copyText(notes.topics)) {
                         VStack(alignment: .leading, spacing: 12) {
                             ForEach(Array(notes.topics.enumerated()), id: \.offset) { t, topic in
-                                if t > 0 { Divider() }
-                                VStack(alignment: .leading, spacing: 9) {
-                                    HStack(alignment: .firstTextBaseline, spacing: 10) {
-                                        Text(topic.title).contentTitleFont(15)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                        TimeColumn(time: topic.start, anchor: "topic:\(t)", menuInset: true)
+                                if visible > blocks.topic(t) {
+                                    if t > 0 { Divider() }
+                                    VStack(alignment: .leading, spacing: 9) {
+                                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                            Text(topic.title).contentTitleFont(15)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                            TimeColumn(time: topic.start, anchor: "topic:\(t)", menuInset: true)
+                                        }
+                                        ItemList(items: topic.points, detail: detail) { .topicPoint(t, $0) }
                                     }
-                                    ItemList(items: topic.points, detail: detail) { .topicPoint(t, $0) }
                                 }
                             }
                         }
                     }
                 }
                 ForEach(Array(notes.custom.enumerated()), id: \.offset) { c, section in
-                    if !section.items.isEmpty {
+                    if !section.items.isEmpty, visible > blocks.custom(c) {
                         NotesSection(title: section.title, copyText: MeetingNotes.copyText(section.items)) { ItemList(items: section.items, detail: detail) { .custom(c, $0) } }
                     }
                 }
-                if let by = detail.meeting.notesBy {
+                if let by = detail.meeting.notesBy, visible >= blocks.count {
                     Text("由 \(LLMProvider(rawValue: by)?.shortLabel ?? by) 整理．\(templateName)")
                         .contentFont(.caption)
                         .foregroundStyle(.tertiary)
                 }
+            }
+            .task {
+                // 每塊之間睡一下：讓主執行緒畫出這一塊、處理滑鼠鍵盤，再補下一塊；換會議、換分頁時 view 不見了就停
+                while max(shownBlocks, blocks.initial) < blocks.count {
+                    try? await Task.sleep(for: .milliseconds(1))
+                    if Task.isCancelled { return }
+                    shownBlocks = max(shownBlocks, blocks.initial) + 1
+                }
+                shownBlocks = .max
             }
         } else {
             NotesPlaceholder(detail: detail)
@@ -219,4 +237,40 @@ struct ReviewDoneBanner: View {
         .padding(.vertical, 8)
         .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
+}
+
+/// 條列分批畫的塊（design §21.12）：摘要、決議、待辦、未決問題各一塊，議題每 4 個一塊，自訂段落各一塊；頁首、提示條一開始就畫
+struct NotesBlocks {
+    static let summary = 0, decisions = 1, actionItems = 2, openQuestions = 3
+    static let topicsPerBlock = 4
+    /// 第一次畫的條數：大約填滿一個畫面多一點（一條一到三行）
+    static let initialItems = 24
+
+    let topicBlocks: Int
+    let customCount: Int
+    /// 第一次畫幾塊：累積到 initialItems 條為止，至少一塊
+    let initial: Int
+
+    init(_ notes: MeetingNotes) {
+        topicBlocks = (notes.topics.count + Self.topicsPerBlock - 1) / Self.topicsPerBlock
+        customCount = notes.custom.count
+        var sizes = [notes.summary.count, notes.decisions.count, notes.actionItems.count, notes.openQuestions.count]
+        for start in stride(from: 0, to: notes.topics.count, by: Self.topicsPerBlock) {
+            sizes.append(notes.topics[start..<min(start + Self.topicsPerBlock, notes.topics.count)].reduce(0) { $0 + 1 + $1.points.count })
+        }
+        sizes += notes.custom.map(\.items.count)
+        var total = 0, blocks = 0
+        while blocks < sizes.count, total < Self.initialItems {
+            total += sizes[blocks]
+            blocks += 1
+        }
+        initial = max(blocks, 1)
+    }
+
+    /// 全部幾塊（頁尾「由…整理」跟最後一塊一起出現）
+    var count: Int { 4 + topicBlocks + customCount }
+    /// 第 t 個議題在第幾塊
+    func topic(_ t: Int) -> Int { 4 + t / Self.topicsPerBlock }
+    /// 第 c 個自訂段落在第幾塊
+    func custom(_ c: Int) -> Int { 4 + topicBlocks + c }
 }

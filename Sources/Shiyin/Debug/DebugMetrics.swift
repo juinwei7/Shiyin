@@ -13,6 +13,9 @@ enum DebugMetrics {
     static var maxPerformMs = 0.0
     /// 主執行緒最長卡住多久：每 10 毫秒一次的計時器，兩次之間隔了多久
     static var maxMainGapMs = 0.0
+    /// 超過 20 毫秒的每一次卡頓：[歸零後第幾毫秒開始, 卡了幾毫秒]，最多留 100 筆（分批畫的每一塊各卡多久，design §21.12）
+    static var mainGaps: [[Double]] = []
+    private static var resetAt = Date()
     private static var lastTick = Date()
     private static var timer: Timer?
 
@@ -35,6 +38,8 @@ enum DebugMetrics {
         lastPerformMs = 0
         maxPerformMs = 0
         maxMainGapMs = 0
+        mainGaps = []
+        resetAt = Date()
         lastTick = Date()
     }
 
@@ -44,7 +49,9 @@ enum DebugMetrics {
         let timer = Timer(timeInterval: 0.01, repeats: true) { _ in
             MainActor.assumeIsolated {
                 let now = Date()
-                maxMainGapMs = max(maxMainGapMs, now.timeIntervalSince(lastTick) * 1000)
+                let gap = now.timeIntervalSince(lastTick) * 1000
+                maxMainGapMs = max(maxMainGapMs, gap)
+                if gap > 20, mainGaps.count < 100 { mainGaps.append([(lastTick.timeIntervalSince(resetAt) * 1000).rounded(), gap.rounded()]) }
                 lastTick = now
             }
         }
@@ -53,7 +60,7 @@ enum DebugMetrics {
     }
 
     static var snapshot: [String: Any] {
-        ["counts": counts, "timings": timings, "lastPerformMs": lastPerformMs, "maxPerformMs": maxPerformMs, "maxMainGapMs": maxMainGapMs]
+        ["counts": counts, "timings": timings, "lastPerformMs": lastPerformMs, "maxPerformMs": maxPerformMs, "maxMainGapMs": maxMainGapMs, "mainGaps": mainGaps]
     }
 }
 
