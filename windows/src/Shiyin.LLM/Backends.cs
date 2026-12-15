@@ -13,6 +13,48 @@ sealed class AnthropicApi(LLMClient client, string model) : ILLMBackend
 
     public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
     {
+        var obj = await ApiRequest.Send(client.Http, Request(system, prompt, format, stream: false), "Anthropic", cancel);
+        return ToolInput(obj);
+    }
+
+    /// <summary>邊產生邊顯示（M§136.2）：stream 的事件裡，工具輸入的 JSON 一小段一小段在 input_json_delta</summary>
+    public async Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel)
+    {
+        var text = new System.Text.StringBuilder();
+        string? stopReason = null;
+        var response = await ApiRequest.Stream(client.Http, Request(system, prompt, format, stream: true), "Anthropic", line =>
+        {
+            if (Json(line) is not { } e) return;
+            switch (e["type"]?.GetValue<string>())
+            {
+                case "content_block_start":
+                    if ((e["content_block"] as JsonObject)?["type"]?.GetValue<string>() == "tool_use") text.Clear();
+                    break;
+                case "content_block_delta":
+                    if (e["delta"] is JsonObject d && d["type"]?.GetValue<string>() == "input_json_delta" && d["partial_json"]?.GetValue<string>() is { Length: > 0 } more)
+                    {
+                        text.Append(more);
+                        onPartial(text.ToString());
+                    }
+                    break;
+                case "message_delta":
+                    stopReason = (e["delta"] as JsonObject)?["stop_reason"]?.GetValue<string>() ?? stopReason;
+                    break;
+                case "error":
+                    var error = e["error"] as JsonObject;
+                    throw LLMException.Failed(L.F("Anthropic 回傳錯誤：%@", error?["message"]?.GetValue<string>() ?? line),
+                        error?["type"]?.GetValue<string>() == "overloaded_error" ? FailureCause.Http529 : FailureCause.HttpOther);
+            }
+        }, cancel);
+        if (response is not null) return ToolInput(response.Object);   // 不是串流（保險起見照一般的回應讀）
+        if (stopReason == "max_tokens") throw LLMException.Failed(L.T("回應不完整（可能超過長度上限）"), FailureCause.Incomplete);
+        if (text.Length == 0 || Json(text.ToString()) is null)
+            throw LLMException.BadOutput(L.F("回應裡沒有會議紀錄（stop_reason：%@）", stopReason ?? L.T("未知")));
+        return text.ToString();
+    }
+
+    Func<HttpRequestMessage> Request(string system, string prompt, OutputFormat format, bool stream)
+    {
         var key = client.Keys.Read("anthropic");
         if (string.IsNullOrEmpty(key)) throw LLMException.MissingKey("Anthropic");
         var body = new JsonObject
@@ -24,17 +66,28 @@ sealed class AnthropicApi(LLMClient client, string model) : ILLMBackend
             ["tools"] = new JsonArray(new JsonObject { ["name"] = format.ToolName, ["description"] = format.ToolDescription, ["input_schema"] = JsonNode.Parse(format.Schema) }),
             ["tool_choice"] = new JsonObject { ["type"] = "tool", ["name"] = format.ToolName },
         };
-        var obj = await ApiRequest.Send(client.Http, () =>
+        if (stream) body["stream"] = true;
+        return () =>
         {
             var r = new HttpRequestMessage(HttpMethod.Post, Base + "/v1/messages") { Content = ApiRequest.Json(body) };
             r.Headers.Add("x-api-key", key);
             r.Headers.Add("anthropic-version", "2023-06-01");
             return r;
-        }, "Anthropic", cancel);
+        };
+    }
+
+    static string ToolInput(JsonObject obj)
+    {
         var input = (obj["content"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(c => c["type"]?.GetValue<string>() == "tool_use")?["input"];
         if (input is null)
             throw LLMException.BadOutput(L.F("回應裡沒有會議紀錄（stop_reason：%@）", obj["stop_reason"]?.GetValue<string>() ?? L.T("未知")));
         return input.ToJsonString();
+    }
+
+    /// <summary>JSON 物件；不是的話 null</summary>
+    internal static JsonObject? Json(string text)
+    {
+        try { return JsonNode.Parse(text) as JsonObject; } catch (JsonException) { return null; }
     }
 
     public async Task<List<string>> ListModels(CancellationToken cancel)
@@ -60,7 +113,43 @@ sealed class OpenAIApi(LLMClient client, string model) : ILLMBackend
 {
     string Base => client.Base(LLMProvider.OpenAI, "https://api.openai.com");
 
-    public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
+    public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
+        OutputText(await ApiRequest.Send(client.Http, Request(system, prompt, format, stream: false), "OpenAI", cancel));
+
+    /// <summary>邊產生邊顯示（M§136.2）：response.output_text.delta 一小段一小段接起來</summary>
+    public async Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel)
+    {
+        var text = new System.Text.StringBuilder();
+        string? status = null;
+        var response = await ApiRequest.Stream(client.Http, Request(system, prompt, format, stream: true), "OpenAI", line =>
+        {
+            if (AnthropicApi.Json(line) is not { } e) return;
+            switch (e["type"]?.GetValue<string>())
+            {
+                case "response.output_text.delta":
+                    if (e["delta"]?.GetValue<string>() is { Length: > 0 } more)
+                    {
+                        text.Append(more);
+                        onPartial(text.ToString());
+                    }
+                    break;
+                case "response.completed":
+                    status = "completed";
+                    break;
+                case "response.incomplete":
+                    throw LLMException.Failed(L.T("回應不完整（可能超過長度上限）"), FailureCause.Incomplete);
+                case "response.failed" or "error":
+                    var error = (e["response"] as JsonObject)?["error"] as JsonObject ?? e["error"] as JsonObject;
+                    throw LLMException.Failed(L.F("OpenAI 回傳錯誤：%@", error?["message"]?.GetValue<string>() ?? e["message"]?.GetValue<string>() ?? line),
+                        FailureCause.HttpOther);
+            }
+        }, cancel);
+        if (response is not null) return OutputText(response.Object);
+        if (text.Length == 0) throw LLMException.BadOutput(L.F("回應裡沒有文字（status：%@）", status ?? L.T("未知")));
+        return text.ToString();
+    }
+
+    Func<HttpRequestMessage> Request(string system, string prompt, OutputFormat format, bool stream)
     {
         var key = client.Keys.Read("openai");
         if (string.IsNullOrEmpty(key)) throw LLMException.MissingKey("OpenAI");
@@ -71,12 +160,17 @@ sealed class OpenAIApi(LLMClient client, string model) : ILLMBackend
             ["input"] = prompt,
             ["text"] = new JsonObject { ["format"] = new JsonObject { ["type"] = "json_schema", ["name"] = format.ToolName, ["schema"] = JsonNode.Parse(format.Schema), ["strict"] = true } },
         };
-        var obj = await ApiRequest.Send(client.Http, () =>
+        if (stream) body["stream"] = true;
+        return () =>
         {
             var r = new HttpRequestMessage(HttpMethod.Post, Base + "/v1/responses") { Content = ApiRequest.Json(body) };
             r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             return r;
-        }, "OpenAI", cancel);
+        };
+    }
+
+    static string OutputText(JsonObject obj)
+    {
         var text = (obj["output"] as JsonArray)?.OfType<JsonObject>().SelectMany(o => (o["content"] as JsonArray)?.OfType<JsonObject>() ?? [])
             .FirstOrDefault(c => c["type"]?.GetValue<string>() == "output_text")?["text"]?.GetValue<string>();
         return text ?? throw LLMException.BadOutput(L.F("回應裡沒有文字（status：%@）", obj["status"]?.GetValue<string>() ?? L.T("未知")));
@@ -220,7 +314,15 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
     /// <summary>主機是這台電腦：內容不會離開電腦（隱私說明用）</summary>
     public static bool IsLocal(Uri url) => url.Host.Trim('[', ']').ToLowerInvariant() is "localhost" or "127.0.0.1" or "::1";
 
-    public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
+    public Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
+        Run(system, prompt, format, null, cancel);
+
+    /// <summary>邊產生邊顯示（M§136.2）：帶 stream，回應是 event-stream 時 choices[0].delta.content 接起來；
+    /// 伺服器不支援串流、直接回 JSON 時照一般的回應讀。企業伺服器（EnterpriseApi）不用這個</summary>
+    public Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
+        Run(system, prompt, format, onPartial, cancel);
+
+    async Task<string> Run(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel)
     {
         if (baseUrl.Trim().Length == 0) throw LLMException.NotConfigured(L.T("還沒有填 OpenAI 相容 API 的網址，請到設定 → 整理工具填寫"));
         if (NormalizedText(baseUrl) is not { } baseText || Normalized(baseUrl) is not { } url)
@@ -232,12 +334,21 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             ["type"] = "json_schema",
             ["json_schema"] = new JsonObject { ["name"] = format.ToolName, ["schema"] = JsonNode.Parse(format.Schema), ["strict"] = true },
         };
-        var response = await Complete(baseText, provider, system, prompt, strict, cancel);
-        if (RejectsSchema(response.Status, response.Message))
+        var (response, streamed, finished) = await Complete(baseText, provider, system, prompt, strict, onPartial, cancel);
+        if (response is not null && RejectsSchema(response.Status, response.Message))
         {
             // 模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
             var fallback = system + "\n\n" + SchemaInstruction + format.Schema;
-            response = await Complete(baseText, provider, fallback, prompt, new JsonObject { ["type"] = "json_object" }, cancel);
+            (response, streamed, finished) = await Complete(baseText, provider, fallback, prompt, new JsonObject { ["type"] = "json_object" }, onPartial, cancel);
+        }
+        if (response is null)
+        {
+            // event-stream 接起來的內容
+            if (finished == "length") throw LLMException.Failed(L.T("回應不完整（可能超過長度上限）"), FailureCause.Incomplete);
+            if (string.IsNullOrEmpty(streamed)) throw LLMException.BadOutput(L.F("回應裡沒有文字（status：%@）", finished ?? L.T("未知")));
+            var streamedJson = ExtractJson(streamed);
+            if (AnthropicApi.Json(streamedJson) is not null) return streamedJson;
+            throw LLMException.BadOutput(L.T("回應不是 JSON。") + LLMProvider.OpenAICompatible.BadOutputHint());
         }
         if (response.Status != 200) throw (PlainServerErrors ? ApiRequest.ServerError(response) : null) ?? ApiRequest.Error(response, provider);
         var choice = (response.Object["choices"] as JsonArray)?.FirstOrDefault() as JsonObject;
@@ -277,7 +388,9 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
 
     async Task<string?> CurrentKey(CancellationToken cancel) => Key is not null ? await Key(cancel) : client.Keys.Read("openaiCompatible");
 
-    async Task<ApiRequest.Response> Complete(string baseText, string provider, string system, string prompt, JsonObject responseFormat, CancellationToken cancel)
+    /// <summary>Response：一般的回應（或不是串流的回應）；是 null 時 Streamed、Finish 是 event-stream 接起來的內容和最後的 finish_reason</summary>
+    async Task<(ApiRequest.Response? Response, string? Streamed, string? Finish)> Complete(string baseText, string provider, string system, string prompt,
+        JsonObject responseFormat, Action<string>? onPartial, CancellationToken cancel)
     {
         var body = new JsonObject
         {
@@ -285,15 +398,33 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             ["messages"] = new JsonArray(new JsonObject { ["role"] = "system", ["content"] = system }, new JsonObject { ["role"] = "user", ["content"] = prompt }),
             ["response_format"] = responseFormat,
         };
+        if (onPartial is not null) body["stream"] = true;
         var key = await CurrentKey(cancel);
-        return await ApiRequest.Fetch(Http ?? client.Http, () =>
+        HttpRequestMessage Make()
         {
             var r = new HttpRequestMessage(HttpMethod.Post, baseText + "/chat/completions") { Content = ApiRequest.Json(body) };
             if (!string.IsNullOrEmpty(key)) r.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
             if (Language is not null) r.Headers.AcceptLanguage.ParseAdd(Language);
             AddHeaders(r);
             return r;
-        }, provider, cancel, PlainServerErrors ? 1 : null);
+        }
+        if (onPartial is null) return (await ApiRequest.Fetch(Http ?? client.Http, Make, provider, cancel, PlainServerErrors ? 1 : null), null, null);
+        var text = new System.Text.StringBuilder();
+        string? finish = null;
+        var response = await ApiRequest.Stream(Http ?? client.Http, Make, provider, line =>
+        {
+            if (line == "[DONE]" || AnthropicApi.Json(line) is not { } chunk) return;
+            if (chunk["error"] is JsonObject error)
+                throw LLMException.Failed(L.F("%@ 回傳錯誤：%@", provider, error["message"]?.GetValue<string>() ?? line), FailureCause.HttpOther);
+            if ((chunk["choices"] as JsonArray)?.FirstOrDefault() is not JsonObject choice) return;
+            if ((choice["delta"] as JsonObject)?["content"] is JsonValue content && content.TryGetValue<string>(out var more) && more.Length > 0)
+            {
+                text.Append(more);
+                onPartial(text.ToString());
+            }
+            if (choice["finish_reason"] is JsonValue reason && reason.TryGetValue<string>(out var f)) finish = f;
+        }, cancel, allowErrors: true);
+        return (response, text.ToString(), finish);
     }
 
     void AddHeaders(HttpRequestMessage request)
@@ -322,19 +453,57 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
 }
 
 /// <summary>claude CLI（M§8.4）。工作目錄是一個空的暫存資料夾：不會讀到任何專案的 CLAUDE.md，用完就刪</summary>
-sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
+public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
 {
-    public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
+    public Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
+        Run(system, prompt, format, null, cancel);
+
+    /// <summary>邊產生邊顯示（M§136.2）：stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡</summary>
+    public Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
+        Run(system, prompt, format, onPartial, cancel);
+
+    /// <summary>stream-json 的一行（--include-partial-messages，同 Mac 的 ClaudeCLI.partialDelta）：工具輸入的一小段 JSON（Reset 是
+    /// 結構化輸出重新開始：模型呼叫 StructuredOutput 工具，重試時會再開一個）；其他的行是 null</summary>
+    public static (bool Reset, string Text)? PartialDelta(string line)
+    {
+        if (!line.Contains("\"stream_event\"", StringComparison.Ordinal) || AnthropicApi.Json(line) is not { } obj
+            || obj["type"]?.GetValue<string>() != "stream_event" || obj["event"] is not JsonObject e) return null;
+        switch (e["type"]?.GetValue<string>())
+        {
+            case "content_block_start":
+                return (e["content_block"] as JsonObject)?["type"]?.GetValue<string>() == "tool_use" ? (true, "") : null;
+            case "content_block_delta":
+                if (e["delta"] is JsonObject d && d["type"]?.GetValue<string>() == "input_json_delta" && d["partial_json"] is JsonValue v
+                    && v.TryGetValue<string>(out var text) && text.Length > 0) return (false, text);
+                return null;
+            default:
+                return null;
+        }
+    }
+
+    async Task<string> Run(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel)
     {
         var tool = client.Tools.Find("claude") ?? throw LLMException.NotInstalled("claude");
         var dir = TempDirectory.Create();
         try
         {
             // 不能加 --bare：--bare 不讀 OAuth 登入資訊
-            var args = new List<string> { "-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config",
-                "--system-prompt", system, "--json-schema", format.Schema };
+            var args = new List<string> { "-p" };
+            args.AddRange(onPartial is null ? ["--output-format", "json"] : ["--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
+            args.AddRange(["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", format.Schema]);
             if (model.Length > 0) args.AddRange(["--model", model]);
-            var result = await client.Runner.Run(tool, args, prompt, dir, LLMClient.Timeout, cancel);
+            var partial = new System.Text.StringBuilder();
+            var result = await client.Runner.Run(tool, args, prompt, dir, LLMClient.Timeout, cancel, onPartial is null ? null : line =>
+            {
+                if (PartialDelta(line) is not { } delta) return;
+                string text;
+                lock (partial)
+                {
+                    if (delta.Reset) partial.Clear(); else partial.Append(delta.Text);
+                    text = partial.ToString();
+                }
+                if (text.Length > 0) onPartial(text);
+            });
             var line = result.Stdout.Split('\n').LastOrDefault(l => l.StartsWith('{'));
             JsonObject? obj = null;
             if (line is not null) try { obj = JsonNode.Parse(line) as JsonObject; } catch (JsonException) { }

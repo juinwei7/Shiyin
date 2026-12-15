@@ -90,6 +90,7 @@ public sealed partial class MainWindow : Window
     /// <summary>錄音中的畫面、錄音中提問（M§129；DEBUG 的控制通道）</summary>
     public RecordingPanel Recording => detailView.Recording;
     public Views.LiveAsk LiveAsk => detailView.LiveAsk;
+    public Views.AskTab AskTab => detailView.AskTab;
     /// <summary>主視窗目前是前景（Activated 事件）</summary>
     public bool IsForeground { get; private set; }
     bool updatingSelection;

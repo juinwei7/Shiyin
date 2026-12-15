@@ -13,9 +13,11 @@ public static class AskPrompt
     public sealed record Point(string Text, List<int> Sources);
 
     /// <summary>Text 是結論（一兩句；舊的存檔是整段回答，可能有「- 」列點）；Points 是重點，舊的存檔沒有（null）。
-    /// DateFrom、DateTo：跨會議時照問題裡的時間範圍找的那段期間（R139.3），YYYY-MM-DD</summary>
+    /// DateFrom、DateTo：跨會議時照問題裡的時間範圍找的那段期間（R139.3），YYYY-MM-DD。
+    /// Suggestions：AI 自己的建議（R162.1），舊的存檔沒有（null）；Stopped：回答到一半按了停止（R161.3），只有 true 才寫進 JSON</summary>
     public sealed record Answer(string Text, bool Found, List<Citation> Citations, List<string>? Keywords = null, List<long>? MeetingIds = null,
-                                List<Point>? Points = null, string? DateFrom = null, string? DateTo = null)
+                                List<Point>? Points = null, string? DateFrom = null, string? DateTo = null, List<string>? Suggestions = null,
+                                bool Stopped = false)
     {
         /// <summary>存進資料庫的 JSON：跟 Mac 一樣排序鍵、斜線不跳脫；沒有值的欄位不寫</summary>
         public string JsonString()
@@ -34,6 +36,8 @@ public static class AskPrompt
             if (MeetingIds is not null) o.Add("meetingIds", new JNode.Arr(MeetingIds.Select(i => (JNode)new JNode.Int(i))));
             if (DateFrom is not null) o.Add("dateFrom", DateFrom);
             if (DateTo is not null) o.Add("dateTo", DateTo);
+            if (Suggestions is not null) o.Add("suggestions", JNode.Of(Suggestions));
+            if (Stopped) o.Add("stopped", JNode.Of(true));
             return SwiftJsonWriter.Write(o, sortKeys: true, escapeSlashes: false);
         }
 
@@ -59,7 +63,12 @@ public static class AskPrompt
                 points = pointList.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(x => new Point(x.Str("text") ?? "",
                     x.Get("sources") is { ValueKind: JsonValueKind.Array } s
                         ? s.EnumerateArray().Where(n => n.ValueKind == JsonValueKind.Number && n.TryGetInt32(out _)).Select(n => n.GetInt32()).ToList() : [])).ToList();
-            return new Answer(text, found, citations, root.Strings("keywords"), ids, points, root.Str("dateFrom"), root.Str("dateTo"));
+            // 建議：不是字串的略過（同 Mac 的 Lossy）
+            List<string>? suggestions = null;
+            if (root.Get("suggestions") is { ValueKind: JsonValueKind.Array } suggestionList)
+                suggestions = suggestionList.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList();
+            return new Answer(text, found, citations, root.Strings("keywords"), ids, points, root.Str("dateFrom"), root.Str("dateTo"),
+                suggestions, root.Bool("stopped") == true);
         }
     }
 
@@ -70,8 +79,9 @@ public static class AskPrompt
     const string CitationItems = """{"type":"object","additionalProperties":false,"required":["time","quote"],"properties":{"time":{"type":"string"},"quote":{"type":"string"}}}""";
     const string CrossCitationItems = """{"type":"object","additionalProperties":false,"required":["meetingId","time","quote"],"properties":{"meetingId":{"type":"integer"},"time":{"type":"string"},"quote":{"type":"string"}}}""";
 
-    public const string MeetingSchema = """{"type":"object","additionalProperties":false,"required":["answer","points","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":""" + PointItems + """},"found":{"type":"boolean"},"citations":{"type":"array","items":""" + CitationItems + "}}}";
-    public const string AllSchema = """{"type":"object","additionalProperties":false,"required":["answer","points","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":""" + PointItems + """},"found":{"type":"boolean"},"citations":{"type":"array","items":""" + CrossCitationItems + "}}}";
+    /// <summary>suggestions：AI 自己的建議（R162.1、M§136.6），放在 points 後面</summary>
+    public const string MeetingSchema = """{"type":"object","additionalProperties":false,"required":["answer","points","suggestions","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":""" + PointItems + """},"suggestions":{"type":"array","items":{"type":"string"}},"found":{"type":"boolean"},"citations":{"type":"array","items":""" + CitationItems + "}}}";
+    public const string AllSchema = """{"type":"object","additionalProperties":false,"required":["answer","points","suggestions","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":""" + PointItems + """},"suggestions":{"type":"array","items":{"type":"string"}},"found":{"type":"boolean"},"citations":{"type":"array","items":""" + CrossCitationItems + "}}}";
     public const string KeywordsSchema = """{"type":"object","additionalProperties":false,"required":["keywords","dateFrom","dateTo"],"properties":{"keywords":{"type":"array","items":{"type":"string"}},"dateFrom":{"type":"string"},"dateTo":{"type":"string"}}}""";
 
     /// <summary>工具說明是給模型看的，不是介面文字</summary>
@@ -100,7 +110,9 @@ public static class AskPrompt
         return last + 1;
     }
 
-    static string MeetingSystemBase(MeetingLanguage l) => l.Prompt("""
+    static string MeetingSystemBase(MeetingLanguage l) => MeetingSystemRules(l) + "\n" + AdviceRules(l, 7);
+
+    static string MeetingSystemRules(MeetingLanguage l) => l.Prompt("""
         你是會議助理，只根據提供的這場會議的內容（會議紀錄和逐字稿）回答使用者的問題。
 
         規則：
@@ -132,7 +144,9 @@ public static class AskPrompt
         6. 質問と同じ言語で答える。
         """);
 
-    public static string AllSystem(MeetingLanguage l) => l.Prompt("""
+    public static string AllSystem(MeetingLanguage l) => AllSystemRules(l) + "\n" + AdviceRules(l, 8);
+
+    static string AllSystemRules(MeetingLanguage l) => l.Prompt("""
         你是會議助理，只根據提供的幾場會議的片段回答使用者的問題。每場會議有編號、標題、日期、會議紀錄的摘要，以及跟問題有關的逐字稿片段。
 
         規則：
@@ -165,6 +179,22 @@ public static class AskPrompt
         5. 会議の番号は citations にだけ入れる。answer と points で会議に触れるときはタイトルか日付で書き、番号は書かない。
         6. 質問に期間（先週、昨日、今月…）が出てきたら、与えられた今日の日付をもとに考え、回答に実際の日付の範囲を書く。その期間に会議がなければ、そう答える。
         7. 質問と同じ言語で答える。
+        """);
+
+    /// <summary>單場、錄音中、問所有會議的規則最後接的三條（R162、M§136.6，同 Mac 的 adviceRules）：AI 自己的建議放在 suggestions、
+    /// 分清楚決定和暫定、換個角度；編號接著原本的最後一條</summary>
+    public static string AdviceRules(MeetingLanguage l, int n) => l.Prompt($"""
+        {n}. 使用者請你出主意（想一句可以說的話、建議怎麼做、比較做法）時，你自己的想法放在 suggestions（最多 3 條，每條一兩句，可以直接拿來用）。這是唯一可以加上自己想法的地方：answer 和 points 仍然只寫會議裡的內容，不要把建議寫成會議裡說過或已經決定的事。其他問題 suggestions 是空的。
+        {n + 1}. 說到決定、進度時，分清楚已經決定（或完成）的和還在討論、暫定的，不要把還沒定的寫成已經決定。
+        {n + 2}. 追問要求換個角度、換個說法時，沿用上一題的格式，提出跟之前的回答不同的內容。
+        """, $"""
+        {n}. When the user asks for your ideas (something they could say, what to do, a comparison of options), put your own ideas in "suggestions" (at most 3, one or two sentences each, ready to use). This is the only place for your own ideas: "answer" and "points" still contain only what is in the meeting, and never present a suggestion as something said or decided in the meeting. For other questions, "suggestions" is empty.
+        {n + 1}. When talking about decisions or progress, keep what has been decided (or done) apart from what is still under discussion or tentative. Never present something undecided as decided.
+        {n + 2}. If a follow-up asks for a different angle or different wording, keep the format of the previous answer and give something different from the earlier answers.
+        """, $"""
+        {n}. ユーザーがあなたの考えを求めたとき（言えそうな一言、どうすべきかの提案、やり方の比較）は、自分の考えを suggestions に入れる（最大 3 つ、各一、二文、そのまま使える形で）。自分の考えを書けるのはここだけ：answer と points には引き続き会議の内容だけを書き、提案を会議で言われたことや決まったこととして書かない。それ以外の質問では suggestions は空にする。
+        {n + 1}. 決定や進捗について答えるときは、決まった（完了した）ことと、まだ議論中・暫定のことを区別し、決まっていないことを決まったこととして書かない。
+        {n + 2}. 追加の質問で別の角度や別の言い方を求められたら、前の回答の形式のまま、これまでの回答と違う内容を出す。
         """);
 
     public static string KeywordsSystem(MeetingLanguage l) => l.Prompt("""
@@ -262,7 +292,9 @@ public static class AskPrompt
         return documents ? text + "\n" + DocumentPrompt.AskRule(l, NextRuleNumber(text)) : text;
     }
 
-    static string LiveSystemBase(MeetingLanguage l) => l.Prompt("""
+    static string LiveSystemBase(MeetingLanguage l) => LiveSystemRules(l) + "\n" + AdviceRules(l, 8);
+
+    static string LiveSystemRules(MeetingLanguage l) => l.Prompt("""
         你是會議助理，這場會議還在進行中。只根據提供的這場會議到目前為止的內容（即時逐字稿和使用者的筆記）回答使用者的問題。
 
         規則：
@@ -444,7 +476,28 @@ public static class AskPrompt
             foreach (var n in p.Sources) if (renumber.TryGetValue(n, out var m) && !sources.Contains(m)) sources.Add(m);
             return new Point(p.Text, sources);
         }).ToList();
-        return answer with { Text = answer.Text.Trim(), Citations = kept, Points = points };
+        var suggestions = answer.Suggestions?.Select(s => s.Trim()).Where(s => s.Length > 0).ToList();
+        return answer with { Text = answer.Text.Trim(), Citations = kept, Points = points, Suggestions = suggestions };
+    }
+
+    /// <summary>讀到一半的回答（M§136.3，同 Mac 的 partialAnswer）：結論、重點、建議用到目前的字；出處只用結束了的（時間可能只寫了一半）；
+    /// found 還沒出現時當成 true；再過 Validate（重點指到還沒來的出處時先不列）。什麼都還沒有時是 null</summary>
+    public static Answer? PartialAnswer(string json, IReadOnlySet<long>? meetingIds, bool documentCitations = false)
+    {
+        if (PartialJson.Parse(json) is not Dictionary<string, object?> obj) return null;
+        var text = obj.GetValueOrDefault("answer") as string ?? "";
+        var points = (obj.GetValueOrDefault("points") as List<object?> ?? []).OfType<Dictionary<string, object?>>()
+            .Where(p => p.GetValueOrDefault("text") is string)
+            .Select(p => new Point((string)p["text"]!, p.ContainsKey(PartialJson.PartialKey) ? []
+                : (p.GetValueOrDefault("sources") as List<object?> ?? []).OfType<long>().Select(n => (int)n).ToList())).ToList();
+        var suggestions = (obj.GetValueOrDefault("suggestions") as List<object?> ?? []).OfType<string>().ToList();
+        var citations = (obj.GetValueOrDefault("citations") as List<object?> ?? []).OfType<Dictionary<string, object?>>()
+            .Where(c => !c.ContainsKey(PartialJson.PartialKey))
+            .Select(c => new Citation(c.GetValueOrDefault("meetingId") as long?, c.GetValueOrDefault("time") as string ?? "", c.GetValueOrDefault("quote") as string ?? ""))
+            .ToList();
+        if (text.Length == 0 && points.Count == 0 && suggestions.Count == 0) return null;
+        var found = obj.GetValueOrDefault("found") as bool? ?? true;
+        return Validate(new Answer(text, found, citations, Points: points, Suggestions: suggestions), meetingIds, documentCitations);
     }
 
     /// <summary>跨會議的會議資料裡的一條待辦（R139.3：「上週要做什麼」要看得到待辦，同 Mac）</summary>
@@ -468,6 +521,10 @@ public static class AskPrompt
     }
 
     /// <summary>追問時帶進提示詞的上一個回答：結論接重點（「- 」開頭）</summary>
-    public static string HistoryText(Answer answer) =>
-        string.Join("\n", new[] { answer.Text }.Concat((answer.Points ?? []).Select(p => "- " + p.Text)));
+    public static string HistoryText(Answer answer, MeetingLanguage l)
+    {
+        // AI 的建議也帶（R162.3：換個角度時看得到上一次的建議）
+        var label = l.Prompt("建議：", "Suggestion: ", "提案：");
+        return string.Join("\n", new[] { answer.Text }.Concat((answer.Points ?? []).Select(p => "- " + p.Text)).Concat((answer.Suggestions ?? []).Select(s => label + s)));
+    }
 }

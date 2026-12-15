@@ -12,45 +12,62 @@ namespace Shiyin.App.Views;
 /// 錄音中提問的狀態（M§129、R154，同 Mac 的 AskTarget.live）：同時只問一題、可以取消。錄音畫面右欄的「提問」和會議頁的「提問」分頁
 ///（停止錄音後才回來的那一題）共用這一份。只在送出、回答回來、取消時發 Changed：提問不讓錄音畫面多重排（M§25）
 /// </summary>
-public sealed class LiveAsk(AppHost host, MainWindow window)
+public sealed class LiveAsk
 {
-    CancellationTokenSource? source;
+    readonly AppHost host;
+    long? flowMeeting;
+
+    public LiveAsk(AppHost host, MainWindow window)
+    {
+        this.host = host;
+        Flow = new AskFlow(host);
+        Flow.Changed += () =>
+        {
+            Changed?.Invoke();
+            // 已經停止錄音、在看這場時，會議頁的「提問」分頁換成回答
+            if (!Flow.Busy) window.Refresh();
+        };
+    }
+
+    /// <summary>錄音中的提問（M§136.4）：正在回答的卡片、失敗的那一題、停止時放回輸入框的問題</summary>
+    public AskFlow Flow { get; }
     /// <summary>正在問的那場；沒在問是 null</summary>
-    public long? MeetingId { get; private set; }
+    public long? MeetingId => Flow.Busy ? flowMeeting : null;
+    /// <summary>最後一次問的那場（失敗、停止的那一題是哪一場）</summary>
+    public long? FlowMeeting => flowMeeting;
     /// <summary>UI 執行緒發</summary>
     public event Action? Changed;
+    /// <summary>建正在回答的卡片（LiveAskPanel 給：灰字說明、出處捲即時逐字稿、出字時跟著捲）</summary>
+    public Func<AskRun, Action, StreamingCard>? CardFactory { get; set; }
 
-    /// <summary>取消（同 Mac 的 cancelAsk）</summary>
-    public void Cancel() => source?.Cancel();
+    /// <summary>停止（R161.3，同 Mac 的 stopAsk）</summary>
+    public void Stop() => Flow.Stop();
 
-    /// <summary>送出（UI 執行緒）；能不能問由呼叫的地方先看過（LiveAskPanel.Send）</summary>
-    public async void Submit(long id, string question, IReadOnlyList<Recorder.LiveLine> lines)
+    /// <summary>送出（UI 執行緒）；能不能問由呼叫的地方先看過（LiveAskPanel.Send）。replacing：重新回答時換掉哪一題</summary>
+    public void Submit(long id, string question, IReadOnlyList<Recorder.LiveLine> lines, long? replacing = null)
     {
-        // async void：沒接到的例外會直接結束 app，最外層都接住
-        try
-        {
-            if (source is not null) return;
-            var current = source = new CancellationTokenSource();
-            MeetingId = id;
-            Changed?.Invoke();
-            try { await Task.Run(() => host.Ask.AskLive(id, question, lines, current.Token)); }
-            catch (OperationCanceledException) { }
-            catch (Exception e)
-            {
-                if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"live ask failed: {e.GetType().Name}");
-                if (!current.IsCancellationRequested) window.ShowError(e.Message);
-            }
-            finally
-            {
-                source = null;
-                MeetingId = null;
-                current.Dispose();
-                Changed?.Invoke();
-                // 已經停止錄音、在看這場時，會議頁的「提問」分頁換成回答
-                window.Refresh();
-            }
-        }
-        catch (Exception e) { Log.Error($"live ask failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+        if (Flow.Busy) return;
+        flowMeeting = id;
+        Flow.Start(new AskRun { Question = question, Replacing = replacing }, (run, token) => host.Ask.AskLive(id, question, lines, token, run),
+            (run, stop) => CardFactory?.Invoke(run, stop) ?? new StreamingCard(run.Question, null, run.StartedAt,
+                () => L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), stop, (panel, answer) => AskTab.AnswerBody(panel, answer, false, null, _ => { }, null)));
+    }
+
+    /// <summary>還在錄這場時重新回答錄音中問的那一題（用現在的即時逐字稿）</summary>
+    public void Reanswer(Data.QuestionRecord record)
+    {
+        var r = host.Recorder;
+        if (Flow.Busy || host.Ask.Busy || record.MeetingId is not long id || !r.IsRecording || r.MeetingId != id) return;
+        Submit(id, record.Question, r.LiveLines, record.Id);
+    }
+
+    /// <summary>失敗的那一題按「重試」：還在錄那場才能重試</summary>
+    public void Retry()
+    {
+        var r = host.Recorder;
+        if (Flow.Failure is not { } failure || Flow.Busy || host.Ask.Busy || flowMeeting is not long id || !r.IsRecording || r.MeetingId != id) return;
+        Flow.ClearFailure();
+        Submit(id, failure.Run.Question, r.LiveLines, failure.Run.Replacing);
     }
 }
 
@@ -82,6 +99,10 @@ public sealed class LiveAskPanel
     readonly FontIcon reasonIcon = new() { Glyph = "", FontSize = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
     readonly TextBlock reasonText = Ui.Text("", 12);
     readonly Grid reasonRow;
+    /// <summary>常用的問題（R162.4）：輸入框上面一排，點了直接問</summary>
+    readonly FlowPanel quick = new() { Spacing = 6, LineSpacing = 6 };
+    readonly List<(Button Button, Border Host, string Question)> quickButtons = [];
+    readonly AskFollow follow = new();
     bool hasLines;
     int shownCount;
     /// <summary>上一次給顏色時的深淺色、對比主題（Ui.ThemeKey）：一直留著的輸入框、按鈕、問答換了主題要重新給（同會議頁每次重建）</summary>
@@ -111,15 +132,48 @@ public sealed class LiveAskPanel
         Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.Children.Add(scroll);
-        var bar = Ui.Column(6, reasonRow, Ui.Bar(null, input, send, 8));
+        var bar = Ui.Column(6, quick, reasonRow, Ui.Bar(null, input, send, 8));
         Grid.SetRow(bar, 1);
         Root.Children.Add(bar);
+        follow.Attach(scroll);
+        // 正在回答的卡片（M§136.5）：灰字說明、出處捲即時逐字稿、出字時跟著捲
+        ask.CardFactory = (run, stop) =>
+        {
+            var card = new StreamingCard(run.Question, Caption, run.StartedAt, () => L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), stop,
+                (panel, answer) => AskTab.AnswerBody(panel, answer, false, null, jump, null));
+            card.Grew = () => follow.Follow(scroll, card.Root, list);
+            return card;
+        };
         ask.Changed += () => Ui.Guard(() =>
         {
             Rebuild();
             UpdateReason();
         });
     }
+
+    static string Caption => L.T("根據即時逐字稿：錯字還沒校正、還沒分說話者");
+
+    /// <summary>常用的問題的按鈕（主題換了重建，Pill 的顏色是建的時候給的）</summary>
+    void BuildQuick()
+    {
+        quick.Children.Clear();
+        quickButtons.Clear();
+        foreach (var (label, question) in AskService.QuickQuestions)
+        {
+            var button = Sheet.Pill(label, compact: true, click: () => Send(question));
+            var host = Ui.Reasoned(button, null, question);
+            quickButtons.Add((button, host, question));
+            quick.Children.Add(host);
+        }
+    }
+
+    /// <summary>卡片的動作（R161.5）：重新回答用現在的即時逐字稿；刪除這一題</summary>
+    AskCardActions Actions => new(record => ask.Reanswer(record), record =>
+    {
+        if (record.Id is not long id || ask.Flow.Run?.Replacing == id) return;
+        host.Db.DeleteQuestion(id);
+        Rebuild();
+    }, () => Reason ?? (ask.Flow.Busy || host.Ask.Busy ? L.T("正在回答上一個問題") : null));
 
     /// <summary>深淺色、對比主題換了（或第一次）：輸入框、按鈕重新給顏色，問答重建（卡片的底色是建的時候給的）</summary>
     void Restyle()
@@ -136,6 +190,7 @@ public sealed class LiveAskPanel
         send.ClearValue(Control.ForegroundProperty);
         send.ClearValue(Control.BorderBrushProperty);
         Sheet.Pill(send, Sheet.Kind.Primary);
+        BuildQuick();
         Ui.Borderless(more, Ui.Secondary);
         more.Padding = new Thickness(5, 4, 5, 4);
         more.MinWidth = 0;
@@ -206,6 +261,13 @@ public sealed class LiveAskPanel
         reasonRow.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
         input.IsEnabled = reason is null;
         send.IsEnabled = reason is null && ask.MeetingId is null && !host.Ask.Busy;
+        // 常用的問題：不能問、正在回答時停用，滑鼠提示寫原因（R162.4、R160.7）
+        var blocked = reason ?? (ask.MeetingId is not null || host.Ask.Busy ? L.T("正在回答上一個問題") : null);
+        foreach (var (button, holder, question) in quickButtons)
+        {
+            button.IsEnabled = blocked is null;
+            Ui.SetReason(holder, blocked, question);
+        }
     }
 
     /// <summary>
@@ -224,6 +286,7 @@ public sealed class LiveAskPanel
         if (Reason is { } reason) return reason;
         if (question is null) input.Text = "";
         saveNotes();
+        follow.Following = true;
         ask.Submit(id, text, r.LiveLines);
         return null;
     }
@@ -240,21 +303,34 @@ public sealed class LiveAskPanel
         list.Children.Clear();
         if (MeetingId is not long id) return;
         var records = host.Db.Questions(id).Where(q => q.IsLive).ToList();
-        var answering = ask.MeetingId == id;
-        if (records.Count == 0 && !answering)
-            list.Children.Add(Ui.Text(L.T("問這場會議到目前為止說過的內容，例如「剛剛決定了什麼？」「上線日期講到哪一天？」回答根據即時逐字稿，點時間點就捲到那一句。"),
-                Ui.C(13), color: Ui.Secondary));
-        foreach (var record in records)
-            list.Children.Add(AskTab.QuestionCard(record, null, jump, null, caption: L.T("根據即時逐字稿：錯字還沒校正、還沒分說話者")));
-        if (answering)
+        var here = ask.FlowMeeting == id;
+        var answering = here && ask.Flow.Busy;
+        var failure = here ? ask.Flow.Failure : null;
+        // 還沒出字就停止：問題放回輸入框（R161.3）
+        if (here && ask.Flow.Restore is { } restore)
         {
-            var cancel = Ui.Link(L.T("取消"), ask.Cancel);
-            cancel.VerticalAlignment = VerticalAlignment.Center;
-            var ring = new ProgressRing { IsActive = true, Width = 16, Height = 16 };
-            list.Children.Add(Ui.Bar(ring, Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), Ui.C(13), color: Ui.Secondary), cancel));
+            input.Text = restore;
+            ask.Flow.Restore = null;
         }
-        // 回答中捲到最下面（「正在回答…」）；多了一題時那一題的開頭捲到上面（同 Mac）
-        if (answering || records.Count != shownCount) ScrollToLatest();
+        if (records.Count == 0 && !answering && failure is null)
+            list.Children.Add(Ui.Text(L.T("問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。"), Ui.C(13), color: Ui.Secondary));
+        var last = records.LastOrDefault()?.Id;
+        var blocked = Actions.Blocked();
+        foreach (var record in records)
+        {
+            if (answering && ask.Flow.Run?.Replacing == record.Id && ask.Flow.Card is { } replacing) list.Children.Add(replacing.Detached());
+            else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, ask.Retry, blocked));
+            else list.Children.Add(AskTab.QuestionCard(record, null, jump, null, caption: Caption, actions: Actions, isLast: record.Id == last));
+        }
+        if (answering && ask.Flow.Run?.Replacing is null && ask.Flow.Card is { } card) list.Children.Add(card.Detached());
+        else if (failure is { } f && f.Run.Replacing is null) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, ask.Retry, blocked));
+        // 開始回答時捲到正在回答的卡片（之後出字時跟著捲）；多了一題時那一題的開頭捲到上面（同 Mac）
+        if (answering && ask.Flow.Card is { } streaming && ask.Flow.Run?.Replacing is null)
+        {
+            scroll.UpdateLayout();
+            follow.Follow(scroll, streaming.Root, list);
+        }
+        else if (records.Count != shownCount) ScrollToLatest();
         shownCount = records.Count;
         UpdateMore();
     }

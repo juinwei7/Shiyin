@@ -18,6 +18,8 @@ public sealed class AskAnswerContent
     public List<Point> Points { get; }
     /// <summary>舊的存檔裡列點後面的字（例如「要更精確的日期請再問一次」），放在重點下面</summary>
     public string Note { get; } = "";
+    /// <summary>AI 的建議（R162.1）</summary>
+    public List<string> Suggestions { get; } = [];
     public List<Group> Groups { get; } = [];
     readonly Dictionary<int, Source> byNumber = [];
 
@@ -45,6 +47,7 @@ public sealed class AskAnswerContent
             Points = bullets;
             Note = ReplacingMeetingNumbers(string.Join("\n", after), Title);
         }
+        Suggestions = (answer.Suggestions ?? []).Select(s => ReplacingMeetingNumbers(s, Title)).ToList();
         // 同一段原文只列一次（新的存檔 Validate 已經去重；舊的在這裡去）
         var seen = new List<AskPrompt.Citation>();
         foreach (var citation in answer.Citations)
@@ -65,6 +68,36 @@ public sealed class AskAnswerContent
     }
 
     public Source? SourceOf(int n) => byNumber.GetValueOrDefault(n);
+
+    /// <summary>拷貝回答的純文字（R161.5、M§136.4，同 Mac 的 plainText）：結論；重點（接序號）；AI 的建議；來源（跨會議每組前面一行標題和日期）。
+    /// 沒有的段落不寫；粗體的記號拿掉</summary>
+    public string PlainText
+    {
+        get
+        {
+            static string Plain(string text) => text.Replace("**", "");
+            var parts = new List<string>();
+            if (Conclusion.Length > 0) parts.Add(Plain(Conclusion));
+            if (Points.Count > 0)
+                parts.Add(string.Join("\n", new[] { L.T("重點") }.Concat(Points.Select(p =>
+                    "• " + Plain(p.Text) + (p.Sources.Count == 0 ? "" : " " + string.Concat(p.Sources.Select(Circled)))))));   // l10n-skip
+            if (Note.Length > 0) parts.Add(Plain(Note));
+            if (Suggestions.Count > 0) parts.Add(string.Join("\n", new[] { L.T("AI 的建議") }.Concat(Suggestions.Select(s => "• " + Plain(s)))));   // l10n-skip
+            if (Groups.Count > 0)
+            {
+                var lines = new List<string> { L.T("來源") };
+                foreach (var group in Groups)
+                {
+                    if (group.MeetingId is not null)
+                        lines.Add(group.Date.Length == 0 ? group.Title : group.Title + MeetingLanguages.Ui($"（{group.Date}）", $" ({group.Date})"));   // l10n-skip
+                    foreach (var source in group.Sources)
+                        lines.Add($"{Circled(source.Number)} {(source.Citation.Time.Length == 0 ? "" : source.Citation.Time + " ")}{source.Citation.Quote}");
+                }
+                parts.Add(string.Join("\n", lines));
+            }
+            return string.Join("\n\n", parts);
+        }
+    }
 
     /// <summary>①～⑳，21 以上寫 (21)</summary>
     public static string Circled(int n) => n is >= 1 and <= 20 ? char.ConvertFromUtf32(0x2460 + n - 1) : $"({n})";

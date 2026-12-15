@@ -40,6 +40,8 @@ public sealed class DetailView
     readonly AskTab ask;
     /// <summary>錄音中提問（M§129）：錄音畫面的「提問」和會議頁的「提問」分頁共用</summary>
     public LiveAsk LiveAsk { get; }
+    /// <summary>會議頁的提問（DEBUG 的控制通道：ask、askstop、askretry、reanswer，M§136.7）</summary>
+    public AskTab AskTab => ask;
     /// <summary>錄音中的畫面（DEBUG 的控制通道：右欄的分頁、錄音中提問）</summary>
     public RecordingPanel Recording => recording;
     /// <summary>待確認的回答（M§31.2）：待確認分頁和紀錄旁的就地回答共用；跟著目前的會議（Show 時同步）</summary>

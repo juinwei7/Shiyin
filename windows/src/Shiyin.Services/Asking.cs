@@ -51,6 +51,44 @@ public static class AskSuggestions
 }
 
 /// <summary>
+/// 一次提問進行中的東西（M§136.4，同 Mac 的 AskRun）：問題、要換掉的那一題、一半的回答；送出的會議、存成一題的方法由 AskService 填，
+/// 停止時（SaveStopped）用。Partial 在背景的執行緒呼叫（最多每 0.15 秒一次）
+/// </summary>
+public sealed class AskRun
+{
+    public required string Question { get; init; }
+    /// <summary>重新回答：換掉哪一題（問答的 id）</summary>
+    public long? Replacing { get; init; }
+    /// <summary>失敗後重試要用的：問所有會議的範圍、資料夾</summary>
+    public AskScope Scope { get; init; }
+    public long? Folder { get; init; }
+    public DateTime StartedAt { get; } = DateTime.Now;
+    /// <summary>一半的回答變了</summary>
+    public Action<AskPrompt.Answer>? Partial { get; init; }
+
+    volatile AskPrompt.Answer? draft;
+    /// <summary>目前的一半的回答；還沒出字是 null</summary>
+    public AskPrompt.Answer? Draft => draft;
+
+    internal IReadOnlySet<long>? MeetingIds;
+    internal bool DocumentCitations;
+    /// <summary>存成一題之前補上的（問所有會議的關鍵詞、找到的會議、日期）</summary>
+    internal Func<AskPrompt.Answer, AskPrompt.Answer> Complete = a => a;
+    internal Func<AskPrompt.Answer, QuestionRecord>? Record;
+    internal StreamThrottle? Throttle;
+    /// <summary>存過了（回答完存的或停止時存的）：停止剛好碰上回答完時只存一次</summary>
+    internal readonly Lock Gate = new();
+    internal bool Saved;
+
+    internal void Update(string json)
+    {
+        if (AskPrompt.PartialAnswer(json, MeetingIds, DocumentCitations) is not { } answer) return;
+        draft = answer;
+        Partial?.Invoke(answer);
+    }
+}
+
+/// <summary>
 /// 對會議提問（M§21.8、R19.6、D32，同 Mac 的 Asking）：不排進工作佇列，使用者在等；同時只問一題（畫面管），取消用 CancellationToken
 /// </summary>
 public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient llm)
@@ -75,8 +113,73 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         return $"[{TimeFormat.String(s.Start)}] {speaker}{s.Text}";
     }
 
-    /// <summary>問一場會議，存進資料庫並回傳</summary>
-    public async Task<QuestionRecord> AskMeeting(long id, string question, CancellationToken cancel)
+    /// <summary>錄音中的常用問題（R162.4，同 Mac 的 LiveAsk.quickQuestions）：按鈕上的短名字、送出的問題</summary>
+    public static List<(string Label, string Question)> QuickQuestions =>
+    [
+        (L.T("剛剛在講什麼"), L.T("最近幾分鐘在討論什麼？重點是什麼？")),
+        (L.T("決定了什麼"), L.T("到目前為止決定了什麼？還有什麼還沒定案？")),
+        (L.T("幫我想一句回覆"), L.T("針對剛剛的討論，幫我想一句現在可以說的回覆。")),
+        (L.T("我可以問什麼"), L.T("有哪些地方還沒講清楚、我可以提出來問？")),
+    ];
+
+    /// <summary>追問用的之前的問答（最近 3 組）：重新回答時只取那一題前面的</summary>
+    static List<(string Question, string Answer)> History(IEnumerable<QuestionRecord> records, long? replacing, MeetingLanguage language) =>
+        records.Where(q => replacing is not long r || (q.Id ?? 0) < r).TakeLast(3)
+            .Select(q => AskPrompt.Answer.Decode(q.Answer) is { } a ? (q.Question, AskPrompt.HistoryText(a, language)) : default)
+            .Where(h => h.Question is not null).ToList();
+
+    /// <summary>送出、解析（M§136.1）：有 run.Partial 時邊產生邊顯示（節流 0.15 秒），沒有時照舊一次拿完整的</summary>
+    async Task<AskPrompt.Answer> Generate(LLMProvider provider, string model, string system, string prompt, OutputFormat format, AskRun? run,
+                                          CancellationToken cancel)
+    {
+        string json;
+        if (run?.Partial is null) json = await llm.GenerateJson(provider, model, system, prompt, format, cancel);
+        else
+        {
+            var throttle = run.Throttle = new StreamThrottle(run.Update);
+            try { json = await llm.StreamJson(provider, model, system, prompt, format, throttle.Update, cancel); }
+            finally { throttle.Close(); }
+        }
+        return AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
+    }
+
+    /// <summary>存一題：重新回答時換掉那一題（同一個 id），不然新加一題。已經按了停止（停止時存過了）時不再存，丟 OperationCanceledException</summary>
+    QuestionRecord Save(QuestionRecord record, AskRun? run)
+    {
+        if (run is null) { db.SaveQuestion(record); return record; }
+        lock (run.Gate)
+        {
+            if (run.Saved) throw new OperationCanceledException();
+            run.Saved = true;
+            if (run.Replacing is long id) db.ReplaceQuestion(id, record); else db.SaveQuestion(record);
+        }
+        return record;
+    }
+
+    /// <summary>「停止」（R161.3）：已經出現的內容（結論、重點或建議）加 Stopped 存成一題；什麼都還沒有、或剛好已經回答完存好時回 null</summary>
+    public QuestionRecord? SaveStopped(AskRun run)
+    {
+        run.Throttle?.Close();
+        lock (run.Gate)
+        {
+            if (run.Saved || run.Draft is not { } draft || run.Record is null
+                || (draft.Text.Length == 0 && (draft.Points?.Count ?? 0) == 0 && (draft.Suggestions?.Count ?? 0) == 0)) return null;
+            run.Saved = true;
+            var record = run.Record(run.Complete(draft with { Stopped = true }));
+            if (run.Replacing is long id) db.ReplaceQuestion(id, record); else db.SaveQuestion(record);
+            return record;
+        }
+    }
+
+    /// <summary>還沒出字就停止（問題放回輸入框）：之後回答回來也不存</summary>
+    public static void Discard(AskRun run)
+    {
+        run.Throttle?.Close();
+        lock (run.Gate) run.Saved = true;
+    }
+
+    /// <summary>問一場會議，存進資料庫並回傳；run：邊產生邊顯示、重新回答、停止時要的（沒給照舊）</summary>
+    public async Task<QuestionRecord> AskMeeting(long id, string question, CancellationToken cancel, AskRun? run = null)
     {
         using var inFlight = new InFlight(this, live: false);
         question = question.Trim();
@@ -85,20 +188,16 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         var language = meeting.MeetingLanguage;
         var names = db.Speakers(id).ToDictionary(s => s.Idx, s => s.Name);
         var lines = db.Segments(id).Select(s => Line(s, names, language)).ToList();
-        var history = db.Questions(id).TakeLast(3)
-            .Select(q => AskPrompt.Answer.Decode(q.Answer) is { } a ? (q.Question, AskPrompt.HistoryText(a)) : default)
-            .Where(h => h.Question is not null).ToList();
+        var history = History(db.Questions(id), run?.Replacing, language);
         var documents = db.Documents(id).Select(DocumentText.From).ToList();
         var prompt = AskPrompt.MeetingPrompt(meeting, meeting.DecodedNotes, lines, history, question, AskPrompt.Today(), documents);
+        QuestionRecord Record(AskPrompt.Answer answer) => new() { MeetingId = id, Question = question, Answer = answer.JsonString(), Provider = provider.Code() };
+        if (run is not null) (run.DocumentCitations, run.Record) = (documents.Count > 0, Record);
         using var use = LLMUse.Begin(id, "ask");   // 送到雲端時帶這是哪一場的提問（M§109.7）
-        var json = await llm.GenerateJson(provider, model, AskPrompt.MeetingSystem(language, documents.Count > 0), prompt, AskPrompt.MeetingFormat, cancel);
-        var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
-        var record = new QuestionRecord
-        {
-            MeetingId = id, Question = question, Answer = AskPrompt.Validate(raw, null, documents.Count > 0).JsonString(), Provider = provider.Code(),
-        };
+        var raw = await Generate(provider, model, AskPrompt.MeetingSystem(language, documents.Count > 0), prompt, AskPrompt.MeetingFormat, run, cancel);
+        var record = Record(AskPrompt.Validate(raw, null, documents.Count > 0));
         cancel.ThrowIfCancellationRequested();
-        db.SaveQuestion(record);
+        Save(record, run);
         Usage?.Asked();
         return record;
     }
@@ -149,33 +248,30 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
     /// 錄音中問這場會議（M§129.2，同 Mac 的 askLive）：用送出時的即時逐字稿、存好的我的筆記、標記重點、參考文件、這場錄音中最近 3 組問答；
     /// 回答的格式、解析、Validate 同單場。存進 questions，scope 是 live
     /// </summary>
-    public async Task<QuestionRecord> AskLive(long id, string question, IReadOnlyList<Recorder.LiveLine> live, CancellationToken cancel)
+    public async Task<QuestionRecord> AskLive(long id, string question, IReadOnlyList<Recorder.LiveLine> live, CancellationToken cancel, AskRun? run = null)
     {
         using var inFlight = new InFlight(this, live: true);
         question = question.Trim();
         var meeting = db.Meeting(id) ?? throw LLMException.Failed(L.T("這場會議已經被刪除，沒辦法匯出"));
         var (provider, model) = (settings.Provider, settings.Model);
-        var history = db.Questions(id).Where(q => q.IsLive).TakeLast(3)
-            .Select(q => AskPrompt.Answer.Decode(q.Answer) is { } a ? (q.Question, AskPrompt.HistoryText(a)) : default)
-            .Where(h => h.Question is not null).ToList();
+        var history = History(db.Questions(id).Where(q => q.IsLive), run?.Replacing, meeting.MeetingLanguage);
         var documents = db.Documents(id).Select(DocumentText.From).ToList();
         var prompt = AskPrompt.LivePrompt(meeting, LiveTranscript(live), db.Bookmarks(id), history, question, AskPrompt.Today(), documents);
+        QuestionRecord Record(AskPrompt.Answer answer) =>
+            new() { MeetingId = id, Scope = AskPrompt.LiveScope, Question = question, Answer = answer.JsonString(), Provider = provider.Code() };
+        if (run is not null) (run.DocumentCitations, run.Record) = (documents.Count > 0, Record);
         using var use = LLMUse.Begin(id, "ask");   // 送到雲端時帶這是哪一場的提問（M§109.7）
-        var json = await llm.GenerateJson(provider, model, AskPrompt.LiveSystem(meeting.MeetingLanguage, documents.Count > 0), prompt, AskPrompt.MeetingFormat, cancel);
-        var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
-        var record = new QuestionRecord
-        {
-            MeetingId = id, Scope = AskPrompt.LiveScope, Question = question, Answer = AskPrompt.Validate(raw, null, documents.Count > 0).JsonString(),
-            Provider = provider.Code(),
-        };
+        var raw = await Generate(provider, model, AskPrompt.LiveSystem(meeting.MeetingLanguage, documents.Count > 0), prompt, AskPrompt.MeetingFormat, run, cancel);
+        var record = Record(AskPrompt.Validate(raw, null, documents.Count > 0));
         cancel.ThrowIfCancellationRequested();
-        db.SaveQuestion(record);
+        Save(record, run);
         Usage?.Asked();
         return record;
     }
 
     /// <summary>問所有會議：抽關鍵詞 → 全文搜尋挑會議和片段 → 回答（M§21.8）。phase：問到哪一步（R133.2，在背景的執行緒呼叫）</summary>
-    public async Task<QuestionRecord> AskAll(string question, AskScope scope, long? folder, CancellationToken cancel, Action<AskPhase>? phase = null)
+    public async Task<QuestionRecord> AskAll(string question, AskScope scope, long? folder, CancellationToken cancel, Action<AskPhase>? phase = null,
+                                             AskRun? run = null)
     {
         using var inFlight = new InFlight(this, live: false);
         question = question.Trim();
@@ -194,25 +290,25 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         // 2. 那段期間的會議和全文搜尋，挑會議和片段
         var blocks = Blocks(keywords, scope, folder, range);
         phase?.Invoke(new AskPhase.Answering(keywords, blocks.Count));
+        // 存成一題之前補上用了哪些詞、送了哪些會議、哪段期間（停止時也補）
+        var ids = blocks.Select(b => b.Id).ToList();
+        AskPrompt.Answer Complete(AskPrompt.Answer a) => a with { Keywords = keywords, MeetingIds = ids, DateFrom = range?.From, DateTo = range?.To };
+        QuestionRecord Record(AskPrompt.Answer a) => new() { MeetingId = null, Scope = scope.Code(), Question = question, Answer = a.JsonString(), Provider = provider.Code() };
+        if (run is not null) (run.MeetingIds, run.Complete, run.Record) = (ids.ToHashSet(), Complete, Record);
         AskPrompt.Answer answer;
         if (blocks.Count == 0)
-            answer = new AskPrompt.Answer(range is { } r ? L.F("%@～%@ 沒有會議，也找不到跟這個問題有關的會議。", r.From, r.To)
-                                                        : L.T("找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。"),
-                false, [], keywords, [], DateFrom: range?.From, DateTo: range?.To);
+            answer = Complete(new AskPrompt.Answer(range is { } r ? L.F("%@～%@ 沒有會議，也找不到跟這個問題有關的會議。", r.From, r.To)
+                                                                 : L.T("找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。"), false, []));
         else
         {
-            // 3. 回答
-            var json = await llm.GenerateJson(provider, model, AskPrompt.AllSystem(language), AskPrompt.AllPrompt(language, blocks, question, today),
-                AskPrompt.AllFormat, cancel);
-            var raw = AskPrompt.Answer.Decode(json) ?? throw LLMException.BadAnswer("JSON" + provider.BadOutputHint());
-            answer = AskPrompt.Validate(raw, blocks.Select(b => b.Id).ToHashSet()) with
-            {
-                Keywords = keywords, MeetingIds = blocks.Select(b => b.Id).ToList(), DateFrom = range?.From, DateTo = range?.To,
-            };
+            // 3. 回答（邊產生邊顯示，M§136.4）
+            var raw = await Generate(provider, model, AskPrompt.AllSystem(language), AskPrompt.AllPrompt(language, blocks, question, today), AskPrompt.AllFormat,
+                run, cancel);
+            answer = Complete(AskPrompt.Validate(raw, ids.ToHashSet()));
         }
-        var record = new QuestionRecord { MeetingId = null, Scope = scope.Code(), Question = question, Answer = answer.JsonString(), Provider = provider.Code() };
+        var record = Record(answer);
         cancel.ThrowIfCancellationRequested();
-        db.SaveQuestion(record);
+        Save(record, run);
         Usage?.Asked();
         return record;
     }

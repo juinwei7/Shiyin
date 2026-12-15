@@ -91,6 +91,72 @@ public static class ApiRequest
         }
     }
 
+    /// <summary>
+    /// 送出要串流的請求（M§136.2，同 Mac 的 APIRequest.stream）：HTTP 200 而且是 text/event-stream 時，一行一行把 data: 後面的字交給 onData（[DONE] 也交），回 null。
+    /// 不是 200 時照 Fetch 的規則重試，最後丟同樣的錯誤（allowErrors 時回 Response 給呼叫的人看）；200 但不是 event-stream 時讀完、回 Response。
+    /// 還沒收到任何資料前的網路錯誤照 Fetch 重試一次，收到之後斷線丟 Unreachable；取消丟 OperationCanceledException
+    /// </summary>
+    public static async Task<Response?> Stream(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, Action<string> onData,
+                                               CancellationToken cancel, bool allowErrors = false)
+    {
+        var networkRetried = false;
+        var busyRetries = 0;
+        using var timeout = new CancellationTokenSource(LLMClient.Timeout);
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
+        while (true)
+        {
+            HttpResponseMessage message;
+            try { message = await http.SendAsync(makeRequest(), HttpCompletionOption.ResponseHeadersRead, linked.Token); }
+            catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+            {
+                if (!networkRetried && IsRetryable(e))
+                {
+                    networkRetried = true;
+                    LogInfo?.Invoke($"API stream retry after network error {e.GetType().Name}");
+                    await Task.Delay(NetworkRetryDelay, cancel);
+                    continue;
+                }
+                throw LLMException.Unreachable(L.F("連不到 %@：%@", provider, e.Message));
+            }
+            using (message)
+            {
+                var status = (int)message.StatusCode;
+                var eventStream = message.Content.Headers.ContentType?.MediaType?.Equals("text/event-stream", StringComparison.OrdinalIgnoreCase) == true;
+                if (status == 200 && eventStream)
+                {
+                    try
+                    {
+                        using var reader = new StreamReader(await message.Content.ReadAsStreamAsync(linked.Token), Encoding.UTF8);
+                        while (await reader.ReadLineAsync(linked.Token) is { } line)
+                            if (line.StartsWith("data:", StringComparison.Ordinal)) onData(line[5..].Trim());
+                    }
+                    catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+                    catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException)
+                    {
+                        throw LLMException.Unreachable(L.F("連不到 %@：%@", provider, e.Message));
+                    }
+                    return null;
+                }
+                // 不是串流：讀完整個回應，照 Fetch 的規則處理
+                var result = Parse(await message.Content.ReadAsByteArrayAsync(linked.Token), status);
+                if (busyRetries < RetryDelays.Length && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result) && !HasServerKind(result))
+                {
+                    var header = message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
+                    var asked = double.TryParse(header, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                        && seconds > 0 ? Math.Min(MaxRetryAfterSeconds, seconds) : 0;
+                    var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, asked);
+                    busyRetries++;
+                    LogInfo?.Invoke($"API stream retry {busyRetries} after HTTP {result.Status}, wait {wait:0}s");
+                    await Task.Delay(TimeSpan.FromSeconds(wait), cancel);
+                    continue;
+                }
+                if (result.Status != 200 && !allowErrors) throw Error(result, provider);
+                return result;
+            }
+        }
+    }
+
     /// <summary>公司的伺服器、拾音雲端自己的錯誤（M§36.2 的 {"error": {"kind", …}}）：只看有沒有</summary>
     static bool HasServerKind(Response response) => (response.Object["error"] as JsonObject)?["kind"] is JsonValue kind && kind.TryGetValue<string>(out _);
 

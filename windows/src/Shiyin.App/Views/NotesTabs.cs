@@ -1006,8 +1006,13 @@ public sealed class AskTab
     readonly MainWindow window;
     readonly LiveAsk liveAsk;
     readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap };
-    CancellationTokenSource? asking;
-    long? askingMeeting;
+    /// <summary>這一頁的提問（M§136.4）：正在回答的卡片、失敗的那一題、停止時放回輸入框的問題</summary>
+    readonly AskFlow flow;
+    readonly AskFollow follow = new();
+    /// <summary>正在問（或失敗、停止的那一題）是哪一場</summary>
+    long? flowMeeting;
+    ScrollViewer? scroll;
+    StackPanel? list;
     MeetingDetail? detail;
 
     public AskTab(AppHost host, MainWindow window, LiveAsk liveAsk)
@@ -1015,7 +1020,53 @@ public sealed class AskTab
         this.host = host;
         this.window = window;
         this.liveAsk = liveAsk;
+        flow = new AskFlow(host);
+        flow.Changed += () => window.Refresh();
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
+    }
+
+    /// <summary>DEBUG 的控制通道：停止、重試、重新回答、刪除（M§136.7）</summary>
+    public AskFlow Flow => flow;
+
+    /// <summary>重新回答、「提問」、例子不能按的原因（正在回答、整理工具不能用）</summary>
+    string? Blocked() => AskSuggestions.BlockedReason(host.Ask.UnavailableReason, flow.Busy || host.Ask.Busy || liveAsk.MeetingId is not null);
+
+    AskCardActions Actions => new(Reanswer, Delete, Blocked);
+
+    /// <summary>同一題再問一次（R161.5）：還在錄這場而且是錄音中問的用即時逐字稿，其他用正式逐字稿（存成一般的提問）</summary>
+    public void Reanswer(Data.QuestionRecord record)
+    {
+        if (Blocked() is not null || record.Id is not long id) return;
+        if (record.IsLive && host.Recorder.IsRecording && host.Recorder.MeetingId == record.MeetingId) liveAsk.Reanswer(record);
+        else Submit(record.Question, id, record.MeetingId);
+    }
+
+    public void Delete(Data.QuestionRecord record)
+    {
+        if (record.Id is not long id || flow.Run?.Replacing == id) return;
+        host.Db.DeleteQuestion(id);
+        window.Refresh();
+    }
+
+    /// <summary>失敗的那一題按「重試」</summary>
+    public void Retry()
+    {
+        if (flow.Failure is not { } failure || Blocked() is not null) return;
+        flow.ClearFailure();
+        Submit(failure.Run.Question, failure.Run.Replacing, flowMeeting);
+    }
+
+    StreamingCard NewCard(AskRun run, Action stop)
+    {
+        var card = new StreamingCard(run.Question, null, run.StartedAt, () => L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), stop,
+            (panel, answer) => AnswerBody(panel, answer, false, null, Seek, null));
+        card.Grew = () => { if (scroll is not null && list is not null) follow.Follow(scroll, card.Root, list); };
+        return card;
+    }
+
+    void Seek(string time)
+    {
+        if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s);
     }
 
     /// <summary>
@@ -1039,23 +1090,40 @@ public sealed class AskTab
         detail = value;
         var id = value.Meeting.Id!.Value;
         input.PlaceholderText = L.T("問這場會議，例如：誰負責寄信的部分？");
+        // 換了一場：上一場失敗的那一題不留（R161.4）
+        if (flowMeeting != id && !flow.Busy) flow.ClearFailure();
+        // 還沒出字就停止：問題放回輸入框（R161.3）
+        if (flow.Restore is { } restore && flowMeeting == id)
+        {
+            input.Text = restore;
+            flow.Restore = null;
+        }
         var records = host.Db.Questions(id);
-        var list = new StackPanel { Spacing = 18, Padding = new Thickness(32, 20, 32, 20) };
-        if (records.Count == 0 && askingMeeting != id && liveAsk.MeetingId != id)
+        var here = flowMeeting == id;
+        var answering = here && flow.Busy;
+        var failure = here ? flow.Failure : null;
+        var list = this.list = new StackPanel { Spacing = 18, Padding = new Thickness(32, 20, 32, 20) };
+        if (records.Count == 0 && !answering && failure is null && liveAsk.MeetingId != id)
             list.Children.Add(Ui.Column(10, Ui.Heading(L.T("問這場會議"), MeetingLanguage.Zh, Ui.C(18)),
                 Ui.Text(L.T("回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。"), Ui.C(14), color: Ui.Secondary),
                 // 例子做成可以點的問題（R160.10）
-                Suggestions(AskSuggestions.ForMeeting(value.Notes),
-                    AskSuggestions.BlockedReason(host.Ask.UnavailableReason, asking is not null || liveAsk.MeetingId is not null), q => Submit(q))));
-        // 錄音中問的（M§129.1）：結論上方灰字「錄音中問的」；出處照一般的提問跳播放
+                Suggestions(AskSuggestions.ForMeeting(value.Notes), Blocked(), q => Submit(q))));
+        // 錄音中問的（M§129.1）：結論上方灰字「錄音中問的」；出處照一般的提問跳播放。重新回答的那一題畫正在回答的卡片、失敗時畫失敗的卡片
+        var last = records.LastOrDefault()?.Id;
         foreach (var record in records)
-            list.Children.Add(QuestionCard(record, null, time => { if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s); }, null,
-                caption: record.IsLive ? L.T("錄音中問的") : null));
-        if (askingMeeting == id || liveAsk.MeetingId == id)
+        {
+            if (answering && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) list.Children.Add(replacing.Detached());
+            else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
+            else list.Children.Add(QuestionCard(record, null, Seek, null, caption: record.IsLive ? L.T("錄音中問的") : null, actions: Actions, isLast: record.Id == last));
+        }
+        if (answering && flow.Run?.Replacing is null && flow.Card is { } card) list.Children.Add(card.Detached());
+        else if (failure is { } f && f.Run.Replacing is null) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
+        if (liveAsk.MeetingId == id)
             list.Children.Add(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 },
                 Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary),
-                Ui.Link(L.T("取消"), () => { if (askingMeeting == id) asking?.Cancel(); else liveAsk.Cancel(); })));
-        var scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
+                Ui.Link(L.T("停止"), () => liveAsk.Stop())));
+        var scroll = this.scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
+        follow.Attach(scroll);
         var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => { host.Db.DeleteQuestions(id); window.Refresh(); }, host);
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -1063,40 +1131,26 @@ public sealed class AskTab
         grid.Children.Add(scroll);
         Grid.SetRow(bar, 1);
         grid.Children.Add(bar);
-        scroll.Loaded += (_, _) => scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
+        // 正在回答（新的一題）時捲到那張卡片、出字時跟著捲（AskFollow）；其他時候捲到最下面
+        scroll.Loaded += (_, _) =>
+        {
+            if (answering && flow.Run?.Replacing is null && flow.Card is { } c) follow.Follow(scroll, c.Root, list);
+            else if (!answering) scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
+        };
         return grid;
     }
 
-    /// <param name="suggested">點了的例子（R160.10）；null 是輸入框裡的字</param>
-    async void Submit(string? suggested = null)
+    /// <param name="suggested">點了的例子（R160.10）、重新回答、重試的問題；null 是輸入框裡的字</param>
+    /// <param name="replacing">重新回答：換掉哪一題</param>
+    /// <param name="meeting">問哪一場；沒給是這一頁的那場（DEBUG 的 ask 選了會議馬上送，這一頁可能還沒換過去）</param>
+    public void Submit(string? suggested = null, long? replacing = null, long? meeting = null)
     {
-        // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
-        try
-        {
-            var question = (suggested ?? input.Text).Trim();
-            if (question.Length == 0 || asking is not null || detail is null || host.Ask.UnavailableReason is not null) return;
-            var id = detail.Meeting.Id!.Value;
-            // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
-            if (liveAsk.MeetingId is not null) return;
-            if (suggested is null) input.Text = "";
-            var source = asking = new CancellationTokenSource();
-            askingMeeting = id;
-            window.Refresh();
-            try { await Task.Run(() => host.Ask.AskMeeting(id, question, source.Token)); }
-            catch (OperationCanceledException) { }
-            catch (Exception e)
-            {
-                if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"ask failed: {e.GetType().Name}");
-                if (!source.IsCancellationRequested) window.ShowError(e.Message);
-            }
-            finally
-            {
-                asking = null;
-                askingMeeting = null;
-                window.Refresh();
-            }
-        }
-        catch (Exception e) { Log.Error($"ask failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+        var question = (suggested ?? input.Text).Trim();
+        if (question.Length == 0 || (meeting ?? detail?.Meeting.Id) is not long id || Blocked() is not null) return;
+        if (suggested is null) input.Text = "";
+        flowMeeting = id;
+        follow.Following = true;
+        flow.Start(new AskRun { Question = question, Replacing = replacing }, (run, token) => host.Ask.AskMeeting(id, question, token, run), NewCard);
     }
 
     /// <summary>提問的輸入列（單場和所有會議共用）</summary>
@@ -1129,34 +1183,92 @@ public sealed class AskTab
     /// <summary>
     /// 一組問答（R139、M§111）：問題、結論、重點（右邊的 ①②）、來源（跨會議照會議分組，同一段原文只列一次）；
     /// 問所有會議（meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）：meetingOf 找不在垃圾桶的會議（已刪的不列），openMeeting 打開那場。
-    /// caption：結論上方一行灰字（同 Mac 的 QuestionView.caption，M§129.1：錄音畫面寫根據即時逐字稿、錄完寫「錄音中問的」）
+    /// caption：結論上方一行灰字（同 Mac 的 QuestionView.caption，M§129.1：錄音畫面寫根據即時逐字稿、錄完寫「錄音中問的」）。
+    /// actions：底列和右鍵的動作（R161.5，M§136.5）；isLast：最後一題底列一直顯示
     /// </summary>
     public static FrameworkElement QuestionCard(Data.QuestionRecord record, Func<long, string?>? meetingTitle, Action<string> onCitation, Action<long, string>? onMeetingCitation,
-        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null, string? caption = null)
+        Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null, string? caption = null, AskCardActions? actions = null, bool isLast = false)
     {
         // 問答是會議內容，跟著文字大小（R59.2）
         var panel = Ui.Column(10, Ui.Text(record.Question, Ui.C(14), bold: true, select: true));
         if (caption is not null) panel.Children.Add(Ui.Text(caption, Ui.C(12), color: Ui.Secondary));
-        if (AskPrompt.Answer.Decode(record.Answer) is { } answer)
+        var answer = AskPrompt.Answer.Decode(record.Answer);
+        if (answer is not null) AnswerBody(panel, answer, record.MeetingId is null, meetingTitle, onCitation, onMeetingCitation, meetingOf, openMeeting);
+        var card = Ui.Tinted(new Border { Child = panel, Padding = new Thickness(14), CornerRadius = new CornerRadius(10) }, Ui.Subtle);
+        if (actions is null) return card;
+        // 底列和右鍵（R161.5）：最後一題一直顯示，其他的滑過才顯示
+        string Plain() => AskCards.PlainText(record, meetingTitle, id => meetingOf?.Invoke(id)?.MeetingDate);
+        var (footer, setVisible) = AskCards.Footer(record, answer?.Stopped == true, actions, Plain);
+        panel.Children.Add(footer);
+        setVisible(isLast);
+        card.PointerEntered += (_, _) => setVisible(true);
+        card.PointerExited += (_, _) => setVisible(isLast);
+        card.ContextFlyout = AskCards.Menu(record, actions, Plain);
+        return card;
+    }
+
+    /// <summary>
+    /// 回答的內容（R139、R162、M§111、§136.5）：結論、重點（右邊的 ①②）、AI 的建議、來源（跨會議照會議分組，同一段原文只列一次）；
+    /// 問所有會議（crossMeeting、meetingOf 有給）時最下面一行「用哪些詞、哪段期間找到幾場會議」（R133.1、R139.4）。正在回答的一半的回答也用這個
+    /// </summary>
+    public static void AnswerBody(Panel panel, AskPrompt.Answer answer, bool crossMeeting, Func<long, string?>? meetingTitle, Action<string> onCitation,
+        Action<long, string>? onMeetingCitation, Func<long, Meeting?>? meetingOf = null, Action<long>? openMeeting = null)
+    {
+        var content = new AskAnswerContent(answer, meetingTitle, id => meetingOf?.Invoke(id)?.MeetingDate);
+        void Open(AskAnswerContent.Source source)
         {
-            var content = new AskAnswerContent(answer, meetingTitle, id => meetingOf?.Invoke(id)?.MeetingDate);
-            void Open(AskAnswerContent.Source source)
-            {
-                var c = source.Citation;
-                if (c.Time.Length == 0) return;
-                if (c.MeetingId is long m && onMeetingCitation is not null) onMeetingCitation(m, c.Time); else onCitation(c.Time);
-            }
-            // 結論（回答常用 **粗體**，畫面上拿掉記號）
-            if (content.Conclusion.Length > 0)
-                panel.Children.Add(Ui.Text(content.Conclusion.Replace("**", ""), Ui.C(14), color: answer.Found ? null : Ui.Secondary, select: true));
-            if (content.Points.Count > 0) panel.Children.Add(PointsView(content, Open));
-            if (content.Note.Length > 0) panel.Children.Add(Ui.Text(content.Note.Replace("**", ""), Ui.C(14), select: true));
-            if (content.Groups.Count > 0) panel.Children.Add(SourcesView(content, Open, openMeeting));
-            // 問所有會議：用哪些詞、哪段期間找到哪幾場（R133.1、R139.4）；沒存關鍵詞的舊問答、單場的提問不顯示
-            if (record.MeetingId is null && meetingOf is not null && answer.Keywords is { } keywords && (keywords.Count > 0 || answer.DateFrom is not null))
-                panel.Children.Add(SearchTrail(keywords, answer.MeetingIds ?? [], meetingOf, openMeeting, answer.DateFrom, answer.DateTo));
+            var c = source.Citation;
+            if (c.Time.Length == 0) return;
+            if (c.MeetingId is long m && onMeetingCitation is not null) onMeetingCitation(m, c.Time); else onCitation(c.Time);
         }
-        return Ui.Tinted(new Border { Child = panel, Padding = new Thickness(14), CornerRadius = new CornerRadius(10) }, Ui.Subtle);
+        // 結論（回答常用 **粗體**，畫面上拿掉記號；寫到一半只有開頭的記號時也拿掉）
+        if (content.Conclusion.Length > 0)
+            panel.Children.Add(Ui.Text(content.Conclusion.Replace("**", ""), Ui.C(14), color: answer.Found ? null : Ui.Secondary, select: true));
+        if (content.Points.Count > 0) panel.Children.Add(PointsView(content, Open));
+        if (content.Note.Length > 0) panel.Children.Add(Ui.Text(content.Note.Replace("**", ""), Ui.C(14), select: true));
+        if (content.Suggestions.Count > 0) panel.Children.Add(SuggestionsView(content));
+        if (content.Groups.Count > 0) panel.Children.Add(SourcesView(content, Open, openMeeting));
+        // 問所有會議：用哪些詞、哪段期間找到哪幾場（R133.1、R139.4）；沒存關鍵詞的舊問答、單場的提問不顯示
+        if (crossMeeting && meetingOf is not null && answer.Keywords is { } keywords && (keywords.Count > 0 || answer.DateFrom is not null))
+            panel.Children.Add(SearchTrail(keywords, answer.MeetingIds ?? [], meetingOf, openMeeting, answer.DateFrom, answer.DateTo));
+    }
+
+    /// <summary>AI 的建議（R162.1、R162.5）：會議裡沒說過的想法；每條前面灰色燈泡，右邊拷貝這一條（按了換打勾 1.5 秒）</summary>
+    static FrameworkElement SuggestionsView(AskAnswerContent content)
+    {
+        var title = SectionTitle(L.T("AI 的建議"));
+        ToolTipService.SetToolTip(title, L.T("這些是 AI 依會議內容提出的想法，不是會議裡說過或決定的事"));
+        var column = Ui.Column(5, title);
+        foreach (var suggestion in content.Suggestions)
+        {
+            var grid = new Grid { ColumnSpacing = 6 };
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var bulb = new FontIcon { Glyph = "\uEA80", FontSize = Ui.C(12), Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetAccessibilityView(bulb, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+            var text = Ui.Text(suggestion.Replace("**", ""), Ui.C(14), select: true);
+            var name = L.T("拷貝這一條建議");
+            var copy = Ui.Borderless(new Button { Content = AskCards.Glyph(AskCards.CopyGlyph, 13), Padding = new Thickness(5, 3, 5, 3),
+                VerticalAlignment = VerticalAlignment.Top });
+            ToolTipService.SetToolTip(copy, name);
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(copy, name);
+            var plain = suggestion.Replace("**", "");
+            copy.Click += async (_, _) =>
+            {
+                AskCards.Copy(plain);
+                copy.Content = AskCards.Glyph(AskCards.CheckGlyph, 13);
+                await Task.Delay(1500);
+                copy.Content = AskCards.Glyph(AskCards.CopyGlyph, 13);
+            };
+            Grid.SetColumn(text, 1);
+            Grid.SetColumn(copy, 2);
+            grid.Children.Add(bulb);
+            grid.Children.Add(text);
+            grid.Children.Add(copy);
+            column.Children.Add(grid);
+        }
+        return column;
     }
 
     static TextBlock SectionTitle(string title)

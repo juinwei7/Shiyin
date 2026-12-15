@@ -1160,6 +1160,79 @@ public sealed class AppTests : IDisposable
     }
 
     /// <summary>
+    /// 提問邊產生邊顯示（R161、M§136.4、design-windows §11.83）：Anthropic 的 event-stream 一小段一小段交給 AskRun.Partial、最後存成一題（含 AI 的建議）；
+    /// 停止時存到目前為止的、標 stopped；重新回答換掉同一題（同一個 id，位置不變），追問只帶那一題前面的
+    /// </summary>
+    [Fact]
+    public async Task AskStreamsStopsAndReplaces()
+    {
+        const string full = """{"answer":"小王負責寄信，下週三前寄出。","points":[{"text":"小王寫範本","sources":[1]}],"suggestions":["可以先問小王語氣"],"found":true,"citations":[{"time":"00:03","quote":"我來寫"}]}""";
+        var delay = 20;
+        var bodies = new List<JsonNode>();
+        server.Handle = async c =>
+        {
+            using (var reader = new StreamReader(c.Request.InputStream)) lock (bodies) bodies.Add(JsonNode.Parse(reader.ReadToEnd())!);
+            c.Response.ContentType = "text/event-stream";
+            c.Response.SendChunked = true;
+            async Task Send(string data)
+            {
+                var bytes = Encoding.UTF8.GetBytes("data: " + data + "\n\n");
+                await c.Response.OutputStream.WriteAsync(bytes);
+                await c.Response.OutputStream.FlushAsync();
+                await Task.Delay(delay);
+            }
+            try
+            {
+                await Send("""{"type":"content_block_start","index":0,"content_block":{"type":"tool_use","name":"save_answer","input":{}}}""");
+                for (var i = 0; i < full.Length; i += 6)
+                    await Send(new JsonObject { ["type"] = "content_block_delta", ["index"] = 0,
+                        ["delta"] = new JsonObject { ["type"] = "input_json_delta", ["partial_json"] = full[i..Math.Min(full.Length, i + 6)] } }.ToJsonString());
+                await Send("""{"type":"message_delta","delta":{"stop_reason":"tool_use"}}""");
+            }
+            catch (Exception e) when (e is IOException or System.Net.HttpListenerException or ObjectDisposedException) { }   // 停止時 app 先斷線
+            try { c.Response.Close(); } catch (Exception e) when (e is System.Net.HttpListenerException or ObjectDisposedException) { }
+        };
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "週會", MeetingDate = "2026-12-15", Source = "import" }, null).Id!.Value;
+        var ask = new AskService(db, settings, Llm());
+
+        // 1. 出字、存成一題
+        var drafts = new List<AskPrompt.Answer>();
+        var first = await ask.AskMeeting(id, "誰寄信？", default, new AskRun { Question = "誰寄信？", Partial = a => { lock (drafts) drafts.Add(a); } });
+        Assert.True((bool)bodies[^1]["stream"]!);
+        lock (drafts) Assert.NotEmpty(drafts);
+        var saved = AskPrompt.Answer.Decode(first.Answer)!;
+        Assert.Equal(["可以先問小王語氣"], saved.Suggestions!);
+        Assert.Equal(["00:03"], saved.Citations.Select(c => c.Time));
+        Assert.False(saved.Stopped);
+
+        // 2. 停止：存到目前為止的、標 stopped
+        delay = 120;
+        var source = new CancellationTokenSource();
+        var run = new AskRun { Question = "第二題", Partial = _ => { } };
+        var task = ask.AskMeeting(id, "第二題", source.Token, run);
+        for (var i = 0; i < 60 && run.Draft is not { Text.Length: > 0 }; i++) await Task.Delay(100);
+        Assert.NotNull(run.Draft);
+        source.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task);
+        var stopped = ask.SaveStopped(run)!;
+        Assert.True(AskPrompt.Answer.Decode(stopped.Answer)!.Stopped);
+        Assert.Equal(["誰寄信？", "第二題"], db.Questions(id).Select(q => q.Question));
+
+        // 3. 重新回答第一題：換掉同一題，追問只帶那一題前面的（第一題前面沒有）
+        delay = 1;
+        var again = await ask.AskMeeting(id, "誰寄信？", default, new AskRun { Question = "誰寄信？", Replacing = first.Id, Partial = _ => { } });
+        Assert.Equal(first.Id, again.Id);
+        Assert.Equal([first.Id, stopped.Id], db.Questions(id).Select(q => q.Id));
+        Assert.DoesNotContain("第二題", bodies[^1]["messages"]![0]!["content"]!.GetValue<string>());
+        Assert.False(AskPrompt.Answer.Decode(db.Question(first.Id!.Value)!.Answer)!.Stopped);
+
+        // 4. 刪除一題
+        db.DeleteQuestion(stopped.Id!.Value);
+        Assert.Equal([first.Id], db.Questions(id).Select(q => q.Id));
+    }
+
+    /// <summary>
     /// 錄音中提問（R154、M§129.2）：送出時的即時逐字稿、存好的我的筆記、標記重點送到整理工具，system 是錄音中的版本；存成 scope live；
     /// 錄完之後在提問分頁追問，之前的問答包含錄音中問的
     /// </summary>

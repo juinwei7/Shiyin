@@ -325,6 +325,11 @@ public interface ILLMBackend
     /// <summary>回傳符合 format.Schema 的 JSON</summary>
     Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel);
 
+    /// <summary>同 GenerateJson，回答邊產生邊顯示（M§136.1）：onPartial 收到「到目前為止的 JSON 原文」（整段），哪個執行緒都可能。
+    /// 預設直接呼叫 GenerateJson、不會有 onPartial（Codex、Antigravity、Gemini、企業伺服器）</summary>
+    Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
+        GenerateJson(system, prompt, format, cancel);
+
     /// <summary>可用的模型，給設定頁選；不支援或失敗回空陣列</summary>
     Task<List<string>> ListModels(CancellationToken cancel);
 }
@@ -408,6 +413,14 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
         return backend.GenerateJson(system, prompt, format, cancel);
     }
 
+    /// <summary>同 GenerateJson，回答邊產生邊顯示（M§136.1）；不支援的整理工具不會呼叫 onPartial</summary>
+    public Task<string> StreamJson(LLMProvider provider, string model, string system, string prompt, OutputFormat format, Action<string> onPartial,
+                                   CancellationToken cancel)
+    {
+        var backend = Backend(provider, model) ?? throw LLMException.Failed(L.T("整理工具設定為「不整理」"));
+        return backend.StreamJson(system, prompt, format, onPartial, cancel);
+    }
+
     public async Task<MeetingNotes> Generate(LLMProvider provider, string model, string system, string prompt, CancellationToken cancel)
     {
         var json = await GenerateJson(provider, model, system, prompt, OutputFormat.MeetingNotes, cancel);
@@ -419,4 +432,48 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
 
     /// <summary>公司在後台設定的模型（R51.1）；取不到是 null</summary>
     public Task<List<EnterpriseModel>?> EnterpriseModels(CancellationToken cancel) => new EnterpriseApi(this, "").Models(cancel);
+}
+
+/// <summary>
+/// 回答邊產生邊顯示的節流（M§136.1，同 Mac 的 LLMStreamThrottle）：整理工具在背景交來「到目前為止的 JSON 原文」，
+/// 這裡只記最新的一份，最多每 0.15 秒交給 handler 一次（拿到的一定是最新的整段；handler 在執行緒池上跑，一次只有一個）；Close 之後不再交出去
+/// </summary>
+public sealed class StreamThrottle(Action<string> handler)
+{
+    public static TimeSpan Interval { get; set; } = TimeSpan.FromMilliseconds(150);
+    readonly Lock gate = new();
+    string? latest;
+    bool scheduled, closed;
+    long lastFlush;
+
+    /// <summary>哪個執行緒都可以呼叫</summary>
+    public void Update(string text)
+    {
+        TimeSpan delay;
+        lock (gate)
+        {
+            if (closed) return;
+            latest = text;
+            if (scheduled) return;
+            scheduled = true;
+            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(lastFlush);
+            delay = lastFlush == 0 || elapsed >= Interval ? TimeSpan.Zero : Interval - elapsed;
+        }
+        _ = Task.Delay(delay).ContinueWith(_ =>
+        {
+            string? text;
+            lock (gate)
+            {
+                scheduled = false;
+                lastFlush = System.Diagnostics.Stopwatch.GetTimestamp();
+                text = closed ? null : latest;
+            }
+            if (text is not null) handler(text);
+        }, TaskScheduler.Default);
+    }
+
+    public void Close()
+    {
+        lock (gate) closed = true;
+    }
 }

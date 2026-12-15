@@ -111,6 +111,10 @@ public sealed class AppHost
             checkFirst: GpuAcceleration.NeedsCheck(x64, nvidia, amd, intel));
         // DEBUG 預設不讀真的認證管理員（同 Mac 3.4.1）：key 只放記憶體，要測時加 --set debugRealKeychain=YES
         Keys = Debug && !Settings.Flag("debugRealKeychain", false) ? new MemoryKeyStore() : new CredentialStore();
+#if DEBUG
+        // 拷貝不寫剪貼簿，存在記憶體給控制通道的 askcopy（M§136.7）
+        Views.AskCards.CaptureClipboard = Settings.Flag("debugCaptureClipboard", false);
+#endif
         var children = new ChildProcesses();
         var runner = new ProcessRunner { OnStarted = children.Add };
         Processes = runner;

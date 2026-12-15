@@ -587,7 +587,10 @@ public static class OtherWindows
         var scope = AskScope.All;
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(24) };
         var scroll = new ScrollViewer { Content = list };
-        CancellationTokenSource? asking = null;
+        // 這個視窗的提問（M§136.4）：正在回答的卡片、失敗的那一題、停止時放回輸入框的問題；出字時跟著捲
+        var flow = new AskFlow(host);
+        var follow = new AskFollow();
+        follow.Attach(scroll);
         // 問到哪一步（R133.2、M§107）：想要找什麼、找到幾場正在整理回答
         AskPhase? phase = null;
         var scopes = new SelectorBar();
@@ -597,73 +600,104 @@ public static class OtherWindows
         // 範圍的分頁同會議頁的文字按鈕樣子（R128.6）
         Ui.QuietTabs(scopes);
         scopes.SelectionChanged += (_, _) => { if (scopes.SelectedItem?.Tag is AskScope s) scope = s; Ui.QuietTabs(scopes); };
+        string? Title(long id) => main.State.Meetings.FirstOrDefault(m => m.Id == id)?.Meeting.DisplayTitle;
+        Meeting? MeetingOf(long id) => main.State.Meetings.FirstOrDefault(m => m.Id == id)?.Meeting;
+        void OpenCitation(long id, string time)
+        {
+            main.Reveal(id);
+            main.State.SetTab(DetailTab.Transcript);
+            if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s, play: false);
+        }
+        // 回答上方的「N 場會議」（R133.1）：不在垃圾桶的才列，點了打開那場、停在紀錄
+        void OpenMeeting(long id)
+        {
+            App.Current.ShowMain();
+            main.Reveal(id);
+            main.State.SetTab(DetailTab.Summary);
+        }
+        // 重新回答、例子、「提問」不能按的原因（正在回答、整理工具不能用）
+        string? Blocked() => AskSuggestions.BlockedReason(host.Ask.UnavailableReason, flow.Busy || host.Ask.Busy);
+        void Reanswer(Data.QuestionRecord record)
+        {
+            if (Blocked() is not null || record.Id is not long id) return;
+            // 原本的範圍（「目前的資料夾」沒選資料夾時用所有會議，同 Mac）
+            var s = record.Scope switch { "folder" when main.State.FolderFilter is not null => AskScope.Folder, "recent" => AskScope.Recent, _ => AskScope.All };
+            Submit(record.Question, id, s);
+        }
+        void Delete(Data.QuestionRecord record)
+        {
+            if (record.Id is not long id || flow.Run?.Replacing == id) return;
+            host.Db.DeleteQuestion(id);
+            Render();
+        }
+        void Retry()
+        {
+            if (flow.Failure is not { } failure || Blocked() is not null) return;
+            flow.ClearFailure();
+            Submit(failure.Run.Question, failure.Run.Replacing, failure.Run.Scope);
+        }
+        string PhaseText() => phase is AskPhase.Answering a
+            ? a.Count == 0 ? L.F("用%@找過，沒有相關的會議", AskTab.WordList(a.Words))
+                : L.F("用%@找到 %lld 場會議，正在用 %@ 整理回答…", AskTab.WordList(a.Words), (long)a.Count, host.Settings.Provider.ShortLabel())
+            : L.T("正在想要找什麼…");
         void Render()
         {
             list.Children.Clear();
+            if (flow.Restore is { } restore)
+            {
+                input.Text = restore;
+                flow.Restore = null;
+            }
             var records = host.Db.Questions(null);
-            if (records.Count == 0 && asking is null)
+            var failure = flow.Failure;
+            if (records.Count == 0 && !flow.Busy && failure is null)
                 list.Children.Add(Ui.Column(10,
                     Ui.Text(L.T("拾音會先找出相關的會議片段，再請整理工具回答，回答附上是哪一場會議、哪個時間點。"), color: Ui.Secondary),
                     // 例子做成可以點的問題（R160.10）
-                    AskTab.Suggestions(AskSuggestions.ForAll, AskSuggestions.BlockedReason(host.Ask.UnavailableReason, host.Ask.LiveBusy), q => Submit(q))));
+                    AskTab.Suggestions(AskSuggestions.ForAll, Blocked(), q => Submit(q))));
+            var last = records.LastOrDefault()?.Id;
             foreach (var record in records)
-                list.Children.Add(AskTab.QuestionCard(record, id => main.State.Meetings.FirstOrDefault(m => m.Id == id)?.Meeting.DisplayTitle, _ => { },
-                    (id, time) =>
-                    {
-                        main.Reveal(id);
-                        main.State.SetTab(DetailTab.Transcript);
-                        if (TimeFormat.Seconds(time) is double s) host.Player.Seek(s, play: false);
-                    },
-                    // 回答上方的「N 場會議」（R133.1）：不在垃圾桶的才列，點了打開那場、停在紀錄
-                    id => main.State.Meetings.FirstOrDefault(m => m.Id == id)?.Meeting,
-                    id =>
-                    {
-                        App.Current.ShowMain();
-                        main.Reveal(id);
-                        main.State.SetTab(DetailTab.Summary);
-                    }));
-            if (asking is not null)
             {
-                var text = phase is AskPhase.Answering a
-                    ? a.Count == 0 ? L.F("用%@找過，沒有相關的會議", AskTab.WordList(a.Words))
-                        : L.F("用%@找到 %lld 場會議，正在用 %@ 整理回答…", AskTab.WordList(a.Words), (long)a.Count, host.Settings.Provider.ShortLabel())
-                    : L.T("正在想要找什麼…");
-                var progress = Ui.Text(text, color: Ui.Secondary);
-                progress.VerticalAlignment = VerticalAlignment.Center;
-                list.Children.Add(Ui.Bar(new ProgressRing { IsActive = true, Width = 16, Height = 16 }, progress, Ui.Link(L.T("取消"), () => asking?.Cancel()), 10));
+                if (flow.Busy && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) list.Children.Add(replacing.Detached());
+                else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
+                else list.Children.Add(AskTab.QuestionCard(record, Title, _ => { }, OpenCitation, MeetingOf, OpenMeeting,
+                    actions: new AskCardActions(Reanswer, Delete, Blocked), isLast: record.Id == last));
             }
-            scroll.ChangeView(null, double.MaxValue, null, true);
+            if (flow.Busy && flow.Run?.Replacing is null && flow.Card is { } card)
+            {
+                list.Children.Add(card.Detached());
+                card.UpdateStatus();
+                follow.Follow(scroll, card.Root, list);
+            }
+            else
+            {
+                if (failure is { } f && f.Run.Replacing is null) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
+                if (!flow.Busy) scroll.ChangeView(null, double.MaxValue, null, true);
+            }
         }
-        // suggested：點了的例子（R160.10）；null 是輸入框裡的字
-        async void Submit(string? suggested = null)
+        flow.Changed += () => Ui.Guard(Render);
+        // suggested：點了的例子（R160.10）、重新回答、重試的問題；null 是輸入框裡的字。replacing：重新回答時換掉哪一題
+        void Submit(string? suggested = null, long? replacing = null, AskScope? scopeOverride = null)
         {
-            // async void：沒接到的例外會直接結束 app，最外層都接住（沒預期的也顯示，不然提問看起來像沒反應）
-            try
+            var question = (suggested ?? input.Text).Trim();
+            // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
+            if (question.Length == 0 || Blocked() is not null) return;
+            if (suggested is null) input.Text = "";
+            var s = scopeOverride ?? scope;
+            var folder = main.State.FolderFilter;
+            phase = new AskPhase.Keywords();
+            follow.Following = true;
+            flow.Start(new AskRun { Question = question, Replacing = replacing, Scope = s, Folder = folder }, (run, token) =>
             {
-                var question = (suggested ?? input.Text).Trim();
-                // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
-                if (question.Length == 0 || asking is not null || host.Ask.LiveBusy || host.Ask.UnavailableReason is not null) return;
-                if (suggested is null) input.Text = "";
-                var source = asking = new CancellationTokenSource();
-                phase = new AskPhase.Keywords();
-                Render();
-                var token = source.Token;
-                void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (asking is not null && !token.IsCancellationRequested) { phase = p; Ui.Guard(Render); } });
-                try { await Task.Run(() => host.Ask.AskAll(question, scope, main.State.FolderFilter, token, Report)); }
-                catch (OperationCanceledException) { }
-                catch (Exception e)
-                {
-                    if (e is not (LLMException or HttpRequestException or IOException or TimeoutException)) Log.Error($"ask all failed: {e.GetType().Name}");
-                    if (!source.IsCancellationRequested) main.ShowError(e.Message);
-                }
-                finally
-                {
-                    asking = null;
-                    phase = null;
-                    Render();
-                }
-            }
-            catch (Exception e) { Log.Error($"ask all failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+                void Report(AskPhase p) => window.DispatcherQueue.TryEnqueue(() => { if (flow.Run == run && !token.IsCancellationRequested) { phase = p; Ui.Guard(() => flow.Card?.UpdateStatus()); } });
+                return host.Ask.AskAll(question, s, folder, token, Report, run);
+            }, (run, stop) =>
+            {
+                var card = new StreamingCard(run.Question, null, run.StartedAt, PhaseText, stop,
+                    (panel, answer) => AskTab.AnswerBody(panel, answer, true, Title, _ => { }, OpenCitation, MeetingOf, OpenMeeting));
+                card.Grew = () => follow.Follow(scroll, card.Root, list);
+                return card;
+            });
         }
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);

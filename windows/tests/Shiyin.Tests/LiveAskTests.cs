@@ -108,8 +108,11 @@ public sealed class LiveAskTests : IDisposable
     {
         var system = AskPrompt.LiveSystem(MeetingLanguage.Zh, documents: true);
         Assert.Contains("\n7. 逐字稿是會議進行中的即時辨識", system);
-        Assert.Contains("\n8. 「會議參考資料」", system);
-        Assert.DoesNotContain("\n9. ", system);
+        // AI 的建議那三條（8～10，R162），參考文件接在後面；Windows 沒有畫面那一條
+        Assert.Contains("\n8. 使用者請你出主意", system);
+        Assert.Contains("\n10. 追問要求換個角度", system);
+        Assert.Contains("\n11. 「會議參考資料」", system);
+        Assert.DoesNotContain("\n12. ", system);
         var single = AskPrompt.MeetingSystem(MeetingLanguage.Zh);
         foreach (var rule in new[] { "2.", "3.", "4.", "5.", "6." })
         {

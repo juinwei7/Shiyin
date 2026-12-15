@@ -645,6 +645,22 @@ public sealed partial class AppDatabase
         q.Id = db.LastInsertRowId;
     });
 
+    public QuestionRecord? Question(long id) => Read(db =>
+        db.Query("SELECT * FROM questions WHERE id = ?", id).Select(r => new QuestionRecord
+        {
+            Id = r.Long("id"), MeetingId = r.LongOrNull("meeting_id"), Scope = r.Str("scope"), Question = r.Str("question"),
+            Answer = r.Str("answer"), Provider = r.Str("provider"), CreatedAt = r.Str("created_at"),
+        }).FirstOrDefault());
+
+    /// <summary>重新回答（R161.5、M§136.4）：同一個 id 換掉回答，清單裡的位置不變</summary>
+    public void ReplaceQuestion(long id, QuestionRecord q) => Write(db =>
+    {
+        db.Execute("UPDATE questions SET scope = ?, answer = ?, provider = ?, created_at = ? WHERE id = ?", q.Scope, q.Answer, q.Provider, q.CreatedAt, id);
+        q.Id = id;
+    });
+
+    public void DeleteQuestion(long id) => Write(db => db.Execute("DELETE FROM questions WHERE id = ?", id));
+
     public void DeleteQuestions(long? meetingId) => Write(db =>
     {
         if (meetingId is long id) db.Execute("DELETE FROM questions WHERE meeting_id = ?", id);
