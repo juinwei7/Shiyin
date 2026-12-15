@@ -16,6 +16,9 @@ struct NotesPage: View {
     @State private var mindMapZoom: Double?
     /// 條列分批畫到第幾塊（design §21.12）：換會議、換分頁時這個 view 跟著換；從編輯、心智圖、人物切回條列時歸零，一樣分批畫
     @State private var shownBlocks = 0
+    /// 畫完一次了：之後紀錄變了（多一段、看別的版本、雲端更新）一律整頁畫。不然前面多出一段時後面的塊號往後移，
+    /// 已經畫出來的最後一段、頁尾會暫時不見，正在就地改的字也跟著不見（2026-12-15 code review）
+    @State private var drawnAll = false
 
     var body: some View {
         if let current = editing {
@@ -34,7 +37,7 @@ struct NotesPage: View {
             // 分批畫（design §21.12）：長會議的紀錄一次排版要 0.2 秒以上，先畫頁首和填滿畫面的前幾段，其他的一塊一塊補上，
             // 中間讓出主執行緒（畫面、滑鼠、鍵盤照常）。全部畫完就跟一次畫的一樣（捲動、高度都不用估）
             let blocks = NotesBlocks(notes)
-            let visible = snapshotMode ? .max : max(shownBlocks, blocks.initial)
+            let visible = snapshotMode || drawnAll ? .max : max(shownBlocks, blocks.initial)
             ReadingColumn {
                 header(notes)
                 if blocks.shows(.summary, within: visible) {
@@ -93,15 +96,22 @@ struct NotesPage: View {
                 }
             }
             // 每塊之間睡一下：讓主執行緒畫出這一塊、處理滑鼠鍵盤，再補下一塊；換會議、換分頁時 view 不見了就停。
-            // 塊數變了（看別的版本、編輯、重新整理）重新開始，照新的紀錄補到底
-            .task(id: blocks.count) {
-                while max(shownBlocks, blocks.initial) < blocks.count {
+            // 還沒畫完時紀錄換了（看別的版本）照新的段落重新補到底
+            .task(id: blocks) {
+                while !drawnAll {
+                    if max(shownBlocks, blocks.initial) >= blocks.count {
+                        drawnAll = true
+                        break
+                    }
                     try? await Task.sleep(for: .milliseconds(1))
                     if Task.isCancelled { return }
                     shownBlocks = max(shownBlocks, blocks.initial) + 1
                 }
             }
-            .onDisappear { shownBlocks = 0 }   // 切到編輯、心智圖、人物：回來時再分批畫
+            .onDisappear {   // 切到編輯、心智圖、人物：回來時再分批畫
+                shownBlocks = 0
+                drawnAll = false
+            }
         } else {
             NotesPlaceholder(detail: detail)
         }
@@ -242,7 +252,7 @@ struct ReviewDoneBanner: View {
 /// 條列分批畫的塊（design §21.12）：依畫面上的順序，摘要、決議、待辦、未決問題各一塊，議題每 4 個一塊，自訂段落各一塊；
 /// 空的段落不算（不畫，也不多等一輪）。頁首、提示條一開始就畫，頁尾「由…整理」跟最後一塊一起出現。
 /// 條列加了段落要在這裡加一種，畫面用 `shows` 問
-struct NotesBlocks {
+struct NotesBlocks: Equatable {
     enum Kind: Hashable {
         case summary, decisions, actionItems, openQuestions
         /// 第幾組議題（每組 topicsPerBlock 個）
@@ -258,6 +268,8 @@ struct NotesBlocks {
     let kinds: [Kind]
     /// 第一次畫幾塊：累積到 initialItems 條為止，至少一塊
     let initial: Int
+    /// 每一段在第幾塊（`shows` 每個議題都問一次）
+    private let position: [Kind: Int]
 
     init(_ notes: MeetingNotes) {
         var blocks: [(kind: Kind, items: Int)] = []
@@ -273,6 +285,7 @@ struct NotesBlocks {
             blocks.append((.custom(c), section.items.count))
         }
         kinds = blocks.map(\.kind)
+        position = Dictionary(uniqueKeysWithValues: kinds.enumerated().map { ($1, $0) })
         var total = 0, shown = 0
         while shown < blocks.count, total < Self.initialItems {
             total += blocks[shown].items
@@ -288,6 +301,6 @@ struct NotesBlocks {
 
     /// 畫到 visible 塊時這一段畫不畫；空的段落不畫
     func shows(_ kind: Kind, within visible: Int) -> Bool {
-        kinds.firstIndex(of: kind).map { $0 < visible } ?? false
+        position[kind].map { $0 < visible } ?? false
     }
 }

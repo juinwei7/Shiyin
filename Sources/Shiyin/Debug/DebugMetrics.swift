@@ -13,7 +13,7 @@ enum DebugMetrics {
     static var maxPerformMs = 0.0
     /// 主執行緒最長卡住多久：每 10 毫秒一次的計時器，兩次之間隔了多久
     static var maxMainGapMs = 0.0
-    /// 超過 20 毫秒的每一次卡頓：[歸零後第幾毫秒開始, 卡了幾毫秒]，留最新的 100 筆（分批畫的每一塊各卡多久，design §21.12）
+    /// 超過 20 毫秒的每一次卡頓：[歸零後第幾毫秒開始, 卡了幾毫秒]，留歸零後最早的 100 筆和最新的 100 筆（分批畫的每一塊各卡多久，design §21.12）
     static var mainGaps: [[Double]] = []
     private static var resetAt = Date()
     private static var lastTick = Date()
@@ -53,7 +53,7 @@ enum DebugMetrics {
                 maxMainGapMs = max(maxMainGapMs, gap)
                 if gap > 20 {
                     mainGaps.append([(lastTick.timeIntervalSince(resetAt) * 1000).rounded(), gap.rounded()])
-                    if mainGaps.count > 100 { mainGaps.removeFirst() }
+                    if mainGaps.count > 200 { mainGaps.remove(at: 100) }
                 }
                 lastTick = now
             }

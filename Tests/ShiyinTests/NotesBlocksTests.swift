@@ -48,6 +48,8 @@ final class NotesBlocksTests: XCTestCase {
     func testEmptyNotes() {
         let blocks = NotesBlocks(MeetingNotes())
         XCTAssertEqual(blocks.count, 0)
+        // 第一次畫的塊數不小於總數：迴圈不會跑、頁尾照常出現
+        XCTAssertGreaterThanOrEqual(blocks.initial, blocks.count)
         XCTAssertFalse(blocks.shows(.summary, within: .max))
     }
 }
