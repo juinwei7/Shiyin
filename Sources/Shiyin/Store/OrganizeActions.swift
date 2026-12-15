@@ -38,10 +38,15 @@ extension AppModel {
     func folderSuggestion(for meeting: Meeting) -> FolderSuggestion? {
         guard let id = meeting.id, meeting.folderId == nil, !meeting.folderDecided, meeting.deletedAt == nil,
               meeting.notes != nil, recorder.meetingId != id else { return nil }
+        // 同一場、同一個標題、會議清單和資料夾都沒變：用記住的結果（會議頁每次重畫都會問）
+        let key = FolderSuggestionKey(meetingId: id, title: meeting.displayTitle, inputs: folderSuggestionInputs)
+        if let memo = folderSuggestionMemo, memo.key == key { return memo.value }
         let input = FolderSuggester.Input(id: id, folderId: nil, folder: "", title: meeting.displayTitle, people: meetingPeople[id] ?? [])
         let others = meetings.map { FolderSuggester.Input(id: $0.id, folderId: $0.meeting.folderId, folder: folderPathText($0.meeting.folderId), title: $0.meeting.displayTitle,
                                                           people: meetingPeople[$0.id] ?? []) }
-        return FolderSuggester.best(for: input, among: others)
+        let value = FolderSuggester.best(for: input, among: others)
+        folderSuggestionMemo = (key, value)
+        return value
     }
 
     func folderSuggestionText(_ suggestion: FolderSuggestion) -> String {
@@ -72,4 +77,11 @@ extension AppModel {
         // 共用資料夾、同事還看不到時提示一下（自動放的不跳彈窗，design §126.2）
         if let folderId { noticeMessage = String(localized: "「\(title)」已放進「\(folderPathText(folderId))」") + (sharedFolderHint([meetingId], folderId: folderId) ?? "") }
     }
+}
+
+/// 記住的資料夾建議是哪一場、哪個標題、哪一版的資料算的
+struct FolderSuggestionKey: Equatable {
+    var meetingId: Int64
+    var title: String
+    var inputs: Int
 }

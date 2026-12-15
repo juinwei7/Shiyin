@@ -262,7 +262,7 @@ final class AppModel {
     @ObservationIgnored private var lastAudioTouch: (id: Int64, at: Date)?
     /// 員工端的資料保留（R142.2）：啟動後 10 秒、之後每 6 小時
     @ObservationIgnored private var retentionTask: Task<Void, Never>?
-    var meetings: [MeetingRow] = []
+    var meetings: [MeetingRow] = [] { didSet { folderSuggestionInputs &+= 1 } }
     var trash: [MeetingRow] = []
     var showTrash = false { didSet { if oldValue != showTrash { selectedMeetings = [] } } }
     var selection: Int64? {
@@ -387,7 +387,11 @@ final class AppModel {
     var importFolderOverride: Int64?
     var pendingImportFolder: Int64?
     /// 每場會議連到哪些人物（「有誰參加」篩選），跟人物總覽一起讀
-    var meetingPeople: [Int64: Set<Int64>] = [:]
+    var meetingPeople: [Int64: Set<Int64>] = [:] { didSet { folderSuggestionInputs &+= 1 } }
+    /// 資料夾建議（folderSuggestion）用到的資料（會議清單、誰參加、資料夾）變了幾次，和記住的那一次結果。
+    /// 會議頁每次重畫都會問，2,000 場時重算一次要 50 毫秒（2026-12-15 量到，design §21.12）；不讓畫面觀察（重畫時會寫入）
+    @ObservationIgnored var folderSuggestionInputs = 0
+    @ObservationIgnored var folderSuggestionMemo: (key: FolderSuggestionKey, value: FolderSuggestion?)?
     /// 側欄目前只看的資料夾（id，R118）；nil 是所有會議（R9.2）
     var folderFilter: Int64? {
         didSet { if oldValue != folderFilter { selectedMeetings = [] } }
@@ -396,7 +400,7 @@ final class AppModel {
     var folderRules: [FolderRule] = []
     /// 所有資料夾（R104：空的也在；R118：其他地方都記 id，名字問 folderName）
     var folderList: [Folder] = [] {
-        didSet { if oldValue != folderList { folderTree = FolderTree(folderList) } }
+        didSet { if oldValue != folderList { folderTree = FolderTree(folderList); folderSuggestionInputs &+= 1 } }
     }
     /// 資料夾的層次（R153、design §128），跟著 folderList 換；操作在 FolderActions.swift
     private(set) var folderTree = FolderTree()

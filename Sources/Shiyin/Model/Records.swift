@@ -97,6 +97,43 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     }
 }
 
+extension Meeting {
+    /// 手寫的讀取（同 Segment）：GRDB 用 Codable 逐筆解碼時每一筆都要把 30 個欄位名稱從 snake_case 轉一次、重建對照，
+    /// 會議清單每次重讀都讀全部的會議，2,000 場時光解碼就要 130 毫秒（2026-12-15 量到，design §21.12）。
+    /// 加欄位時這裡也要加；MeetingRowDecodingTests 會把每個欄位都填上非預設的值存進去再讀出來比對
+    init(row: Row) throws {
+        id = row["id"]
+        title = row["title"]
+        titleLocked = row["title_locked"]
+        meetingDate = row["meeting_date"]
+        participants = row["participants"]
+        sourceFilename = row["source_filename"]
+        audioFile = row["audio_file"]
+        durationSeconds = row["duration_seconds"]
+        notes = row["notes"]
+        notesBy = row["notes_by"]
+        notesTemplate = row["notes_template"]
+        createdAt = row["created_at"]
+        updatedAt = row["updated_at"]
+        templateId = row["template_id"]
+        userNotes = row["user_notes"]
+        source = row["source"]
+        sourceUrl = row["source_url"]
+        channels = row["channels"]
+        deletedAt = row["deleted_at"]
+        folderId = row["folder_id"]
+        language = row["language"]
+        notesDraft = row["notes_draft"]
+        transcribedWith = row["transcribed_with"]
+        minSpeakers = row["min_speakers"]
+        speakerCheck = row["speaker_check"]
+        speakerHintDismissed = row["speaker_hint_dismissed"]
+        folderDecided = row["folder_decided"]
+        sharedFrom = row["shared_from"]
+        sharedId = row["shared_id"]
+    }
+}
+
 struct Segment: SnakeCaseRecord, Identifiable, Hashable {
     static let databaseTableName = "segments"
     var id: Int64?
