@@ -143,6 +143,15 @@ public static partial class ControlPipe
             case "folder" when args.Length > 2 && Id(1) is long folderMeeting:
                 host.Controller.MoveToFolder(folderMeeting, args[2] == "-" ? null : Ensure(args[2]));
                 return Ok;
+            // 在紀錄、標題改字後建議一起改逐字稿（M§137，名稱同 Mac）：termfix（目前的建議）；termfixopen（＝按「一起改…」）
+            case "termfix":
+                return host.Controller.TermFix is { } fix
+                    ? new JsonObject { ["meetingId"] = fix.MeetingId, ["from"] = fix.Offer.From, ["to"] = fix.Offer.To, ["segments"] = fix.Offer.Segments }
+                    : new JsonObject { ["meetingId"] = -1, ["from"] = "", ["to"] = "", ["segments"] = 0 };
+            case "termfixopen" when main is not null && host.Controller.TermFix is { } openFix:
+                host.Controller.ClearTermFix();
+                _ = Dialogs.Replace(main, openFix.MeetingId, openFix.Offer.From, openFix.Offer.To);
+                return Ok;
             // noteitem <editui|edit|delete|cancel> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]：
             // 選取中的會議的一條紀錄（editui 打開就地改的輸入框、edit 直接存、delete 刪掉）
             case "noteitem" when args.Length > 3 && main?.State.Detail is { } noteDetail:

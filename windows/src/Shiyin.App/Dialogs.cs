@@ -573,12 +573,13 @@ public static partial class Dialogs
     /// 同 Mac 的 ReplaceSheet：錯誤寫法、正確寫法兩欄；「全部取代」（Enter）留在對話框裡顯示結果，之後「取消」換成「完成」。
     /// 輸入錯誤寫法時（0.2 秒後）就算會改到幾處（R160.11，同 Replace 的規則：AppDatabase.CountOccurrences），找不到時「全部取代」停用並寫原因
     /// </summary>
-    public static async Task Replace(MainWindow window, long meetingId, string initial)
+    /// <param name="initialReplacement">「一起改…」帶好的正確寫法（R163.2）；逐字稿分頁打開時是空的</param>
+    public static async Task Replace(MainWindow window, long meetingId, string initial, string initialReplacement = "")
     {
         if (window.XamlRoot is null) return;
         var host = AppHost.Current;
         var find = Sheet.TextField(initial, L.T("錯誤寫法"));
-        var replacement = Sheet.TextField("", L.T("正確寫法"));
+        var replacement = Sheet.TextField(initialReplacement, L.T("正確寫法"));
         var glossary = new CheckBox { Content = L.T("把正確寫法加進詞彙表，之後轉錄比較容易一次轉對"), IsChecked = true };
         var preview = Ui.Text("", 13, color: Ui.Secondary);
         preview.Visibility = Visibility.Collapsed;

@@ -107,6 +107,8 @@ public sealed class DetailView
     {
         var changed = detail?.Meeting.Id != value.Meeting.Id;
         if (changed) FlushDrafts();
+        // 「一起改逐字稿」的建議是那一場的（R163.4）：換了會議就收起來（重畫中，不再發通知）
+        if (changed && host.Controller.TermFix?.MeetingId != value.Meeting.Id) host.Controller.ClearTermFix(notify: false);
         // 心智圖的縮放：換一場會議、切到逐字稿或提問時回到預設（R91.3）
         if (changed || window.State.Tab != DetailTab.Summary) notes.ResetMindMapZoom();
         detail = value;
@@ -288,6 +290,30 @@ public sealed class DetailView
         if (meeting.NotesDraft != 0 && Detail.Notes is not null && !IsRecordingThis && !IsTrashed)
             top.Children.Add(Banner(Ui.Text(L.T("草稿：用錄音中的即時逐字稿整理的，正式轉錄完成後會自動更新"), 13, color: Ui.Secondary), null, Ui.Subtle));
         if (Detail.SpeakerSuggestions.Count > 0 && !IsRecordingThis && !IsTrashed) top.Children.Add(SuggestionsBanner());
+        if (host.Controller.TermFix is { } fix && fix.MeetingId == meeting.Id && !IsRecordingThis && !IsTrashed) top.Children.Add(TermFixBanner(fix));
+    }
+
+    /// <summary>
+    /// 在紀錄、標題改字之後，建議一起改逐字稿（R163、M§137，同 Mac 的 TermFixBanner）：「一起改…」打開帶好字的用詞修正，✕ 收起來。
+    /// 同猜到說話者那一條的底色
+    /// </summary>
+    UIElement TermFixBanner(TermFixOffer fix)
+    {
+        var id = fix.MeetingId;
+        var text = Ui.Text(L.F("逐字稿還有 %lld 段寫成「%@」，要一起改成「%@」嗎？", fix.Offer.Segments, fix.Offer.From, fix.Offer.To), 13, wrap: false);
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        var open = Sheet.Pill(L.T("一起改…"), compact: true, click: () =>
+        {
+            host.Controller.ClearTermFix();
+            _ = Dialogs.Replace(window, id, fix.Offer.From, fix.Offer.To);
+        });
+        ToolTipService.SetToolTip(open, L.F("打開用詞修正，把「%@」換成「%@」", fix.Offer.From, fix.Offer.To));
+        var close = Ui.Borderless(new Button { Content = new FontIcon { Glyph = "\uE711", FontSize = 11 }, Padding = new Thickness(6, 4, 6, 4) }, Ui.Secondary);
+        ToolTipService.SetToolTip(close, L.T("不用"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用"));
+        close.Click += (_, _) => host.Controller.ClearTermFix();
+        var icon = new FontIcon { Glyph = "\uE8AC", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
+        return Banner(Ui.Split(icon, text, 8), Ui.Row(6, open, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }
 
     FrameworkElement InfoRow()

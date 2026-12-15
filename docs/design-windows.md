@@ -1565,3 +1565,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 拷貝：`Clipboard.SetContent`（DEBUG 加 `--set debugCaptureClipboard=YES` 時不寫剪貼簿，存在記憶體給 `askcopy`）。
 - **控制通道**（名稱同 Mac）：`ask <會議 id> <問題>`（Windows 原本沒有：選那場、切到提問、送出；`AskTab.Submit` 直接帶會議 id，這一頁可能還沒換過去）、`askstop`、`askretry`、`reanswer <問答 id>`、`askdelete <問答 id>`、`askcopy <問答 id>`（回傳拷貝的文字）、`livequick <1～4>`；`cancelask` 改成停止；`questions` 多 `stream`（`question`、`replacing`、`answer`、`points`、`suggestions`、`citations`）、`failure`、`restore`。
 - **驗證**：`dotnet test`（`AskStreamTests`：共用的 `ask-stream.json`、`PartialJson`、claude 的一行、節流、純文字、換掉和刪除一題；`AppTests` 接假的 Anthropic 串流：出字、停止存成 stopped、重新回答換掉同一題）；虛擬機接 `fake-llm-server.py`（經反向通道，`stream_delay` 調大）走一遍會議頁出字、停止、失敗重試、重新回答、刪除，錄音中按常用的問題，截淺色、深色、英文。
+
+### 11.84 在紀錄、標題改字時一起改逐字稿（R163，M§137、D260）
+
+- **Core**：`Model/TermFix.cs`（同 Mac 的 `TermFix`，`For(old, new, count)`；字照字素切（`StringInfo`），同 Swift 的 `Character`），測試照共用的 `shared/fixtures/term-fix.json`（`TermFixTests`）。
+- **Services**：`AppController.TermFix`（`TermFixOffer(MeetingId, Offer)`）；`EditNoteItem` 存好之後、`UpdateInfo` 存好而且標題變了時（重新命名也走 `UpdateInfo`；改前用 `DisplayTitle`）`OfferTermFix`，用 `Db.CountOccurrences` 的逐字稿段數；設好後發 `Changed`。`ClearTermFix(notify)`：按 ✕、「一起改…」時發 `Changed`；`DetailView.Show` 換了會議時不發（重畫中，不然重畫裡又叫重畫）。
+- **畫面**：`DetailView.BuildTop` 猜到說話者那一條下面的 `TermFixBanner`（同那一條的底色；左邊 `\uE8AC` 圖示和「逐字稿還有 N 段寫成『A』，要一起改成『B』嗎？」（一行，太長時省略號），右邊「一起改…」（`Sheet.Pill` compact）和 ✕（`\uE711`，「不用」））。「一起改…」打開 `Dialogs.Replace(window, id, from, to)`（多一個 `initialReplacement`，逐字稿分頁原本的入口照舊）。
+- **控制通道**（名稱同 Mac）：`termfix`（回傳目前的建議）、`termfixopen`（＝按「一起改…」）；就地改一條紀錄用原本的 `noteitem edit`。
+- **驗證**：`dotnet test`（`TermFixTests`、`AppTests.EditingNotesOrTitleOffersTranscriptFix`：改紀錄、改標題都出建議，逐字稿沒有的寫法、整句改寫不出，✕ 收起來）；虛擬機改一條紀錄和標題、看提示條、「一起改…」的對話框帶好字、全部取代，截圖。
+

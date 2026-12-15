@@ -9,8 +9,13 @@ public sealed partial class AppController
 {
     // MARK: 會議操作
 
-    public void UpdateInfo(long id, string title, string date, string participants) =>
-        Perform(id, () => Db.UpdateInfo(id, title, date, participants));
+    public void UpdateInfo(long id, string title, string date, string participants)
+    {
+        var oldTitle = Db.Meeting(id)?.DisplayTitle;
+        var saved = Perform(id, () => Db.UpdateInfo(id, title, date, participants));
+        // 改了標題：換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163；重新命名也走這裡）
+        if (saved && oldTitle is not null && title.Trim() is { Length: > 0 } newTitle && newTitle != oldTitle) OfferTermFix(id, oldTitle, newTitle);
+    }
 
     /// <summary>改會議語言（M§16.3）：之後的轉錄、整理、匯出都用新的語言，已經有的逐字稿和紀錄不會自動重做</summary>
     public void SetMeetingLanguage(long id, MeetingLanguage language)

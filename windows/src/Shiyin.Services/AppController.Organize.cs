@@ -38,6 +38,27 @@ public sealed partial class AppController
         var trimmed = text.Replace('\r', '\n').Trim();
         if (trimmed.Length == 0 || Db.Meeting(meetingId)?.DecodedNotes is not { } notes || notes.TextAt(item) is not { } current || current == trimmed) return;
         SaveEditedNotes(notes.WithText(item, trimmed), meetingId);
+        // 換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163）
+        OfferTermFix(meetingId, current, trimmed);
+    }
+
+    /// <summary>在紀錄、標題改字之後的「一起改逐字稿」建議（R163、M§137）；會議頁的提示條讀它</summary>
+    public TermFixOffer? TermFix { get; private set; }
+
+    /// <summary>存好改過的紀錄、標題之後：改的是換掉一個詞、逐字稿還有舊的寫法時出現提示條；不是就清掉</summary>
+    void OfferTermFix(long meetingId, string oldText, string newText)
+    {
+        var offer = Model.TermFix.For(oldText, newText, word => Db.CountOccurrences(meetingId, word).SegmentsChanged);
+        TermFix = offer is null ? null : new TermFixOffer(meetingId, offer);
+        Changed?.Invoke(meetingId);
+    }
+
+    /// <summary>收起提示條（按 ✕、「一起改…」、換了會議）。notify：重畫時清掉不能再發 Changed（不然重畫裡又叫重畫）</summary>
+    public void ClearTermFix(bool notify = true)
+    {
+        if (TermFix is null) return;
+        TermFix = null;
+        if (notify) Changed?.Invoke(null);
     }
 
     /// <summary>刪除一條紀錄：不確認，存成一個版本，提示怎麼復原（Windows 是紀錄分頁「編輯」旁的「復原上一版」）</summary>
@@ -64,3 +85,6 @@ public sealed partial class AppController
         if (folderId is not null) Notice?.Invoke(L.F("「%@」已放進「%@」", title, Db.FolderPathText(folderId)) + SharedFolderHint([meetingId], folderId));
     }
 }
+
+/// <summary>這場會議的「一起改逐字稿」建議（R163）</summary>
+public sealed record TermFixOffer(long MeetingId, TermFix.Offer Offer);

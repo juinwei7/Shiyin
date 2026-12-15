@@ -1159,6 +1159,36 @@ public sealed class AppTests : IDisposable
         Assert.NotNull(new AskService(db, AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), Llm()).UnavailableReason);
     }
 
+    /// <summary>在紀錄、標題改字之後建議一起改逐字稿（R163、M§137）：就地改一條紀錄、改標題（重新命名也走 UpdateInfo）都會出建議；
+    /// 逐字稿找不到、整句改寫時不出；ClearTermFix 收起來</summary>
+    [Fact]
+    public void EditingNotesOrTitleOffersTranscriptFix()
+    {
+        var controller = Controller(AppSettings.InMemory(), out _);
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "週會", Title = "Lumio 進度週會", MeetingDate = "2026-12-15", Source = "import" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, End = 2, Text = "李佳欣你可以嗎", Speaker = 1 },
+                               new Segment { MeetingId = id, Start = 2, End = 4, Text = "我們看一下 Lumio 的進度", Speaker = 1 }], 4, 1);
+        // 存紀錄時會議標題換成紀錄給的標題（使用者沒鎖住時），所以兩邊一樣
+        db.SaveNotes(id, new MeetingNotes { Title = "Lumio 進度週會", Summary = [new("請李佳欣寫還原步驟")] }, "claude", "整理", NotesSource.Generated);
+
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
+        Assert.Equal(new TermFixOffer(id, new TermFix.Offer("李佳欣", "李嘉欣", 1)), controller.TermFix);
+
+        controller.UpdateInfo(id, "Lumeo 進度週會", "2026-12-15", "");
+        Assert.Equal(new TermFixOffer(id, new TermFix.Offer("Lumio", "Lumeo", 1)), controller.TermFix);
+        controller.ClearTermFix();
+        Assert.Null(controller.TermFix);
+
+        // 改回逐字稿沒有的寫法（「李嘉欣」不在逐字稿）：不出建議
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李佳欣寫還原步驟");
+        Assert.Null(controller.TermFix);
+        // 再出一次建議，然後整句改寫：不出建議，上一個也清掉
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
+        Assert.NotNull(controller.TermFix);
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "下週再說");
+        Assert.Null(controller.TermFix);
+    }
+
     /// <summary>
     /// 提問邊產生邊顯示（R161、M§136.4、design-windows §11.83）：Anthropic 的 event-stream 一小段一小段交給 AskRun.Partial、最後存成一題（含 AI 的建議）；
     /// 停止時存到目前為止的、標 stopped；重新回答換掉同一題（同一個 id，位置不變），追問只帶那一題前面的
