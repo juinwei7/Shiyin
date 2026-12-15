@@ -106,15 +106,22 @@ final class AskStreamTests: ShiyinTestCase {
     }
 
     /// 節流（design §136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；close 之後不再交出去
+    /// 等送完才檢查、次數上限照實際花的時間算（CI 的機器慢，固定等 0.6 秒時還沒送完，2026-12-15）
     @MainActor func testThrottleDeliversLatest() async throws {
         var received: [String] = []
         let throttle = LLMStreamThrottle { received.append($0) }
+        let sent = expectation(description: "送完")
+        let start = Date()
         DispatchQueue.global().async {
             for i in 1...50 { throttle.update("v\(i)"); usleep(2_000) }
+            sent.fulfill()
         }
-        try await Task.sleep(for: .seconds(0.6))
+        await fulfillment(of: [sent], timeout: 30)
+        let elapsed = Date().timeIntervalSince(start)
+        try await Task.sleep(for: .seconds(LLMStreamThrottle.interval * 3))
         XCTAssertEqual(received.last, "v50")
-        XCTAssertLessThanOrEqual(received.count, 6)
+        XCTAssertLessThanOrEqual(received.count, Int(elapsed / LLMStreamThrottle.interval) + 2)
+        XCTAssertLessThan(received.count, 50)
         throttle.close()
         throttle.update("after")
         try await Task.sleep(for: .seconds(0.3))

@@ -124,16 +124,19 @@ public sealed class AskStreamTests
     {
         var received = new List<string>();
         var throttle = new StreamThrottle(text => { lock (received) received.Add(text); });
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         for (var i = 1; i <= 50; i++)
         {
             throttle.Update($"v{i}");
             await Task.Delay(2);
         }
-        await Task.Delay(600);
+        // 次數上限照實際花的時間算（同 Mac：CI 的機器慢時固定的上限不準）
+        var limit = (int)(watch.Elapsed / StreamThrottle.Interval) + 2;
+        await Task.Delay(StreamThrottle.Interval * 4);
         lock (received)
         {
             Assert.Equal("v50", received[^1]);
-            Assert.True(received.Count <= 8, $"{received.Count} 次");
+            Assert.True(received.Count <= limit && received.Count < 50, $"{received.Count} 次（上限 {limit}）");
         }
         throttle.Close();
         throttle.Update("after");
