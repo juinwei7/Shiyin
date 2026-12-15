@@ -72,11 +72,15 @@ extension AppDatabase {
         try pool.read { db in try QuestionRecord.fetchOne(db, key: id) }
     }
 
-    /// 重新回答（R161.5）：同一個 id 換掉回答，清單裡的位置不變
+    /// 重新回答（R161.5）：同一個 id 換掉回答，清單裡的位置不變；回答中那一題被刪掉（清除問答紀錄）時新加一題，回答不會不見
     func replaceQuestion(id: Int64, with record: QuestionRecord) throws {
         try pool.write { db in
             try db.execute(sql: "UPDATE questions SET scope = ?, answer = ?, provider = ?, created_at = ? WHERE id = ?",
                            arguments: [record.scope, record.answer, record.provider, record.createdAt, id])
+            if db.changesCount == 0 {
+                var fresh = record
+                try fresh.insert(db)
+            }
         }
     }
 

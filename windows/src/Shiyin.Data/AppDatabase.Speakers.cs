@@ -652,11 +652,17 @@ public sealed partial class AppDatabase
             Answer = r.Str("answer"), Provider = r.Str("provider"), CreatedAt = r.Str("created_at"),
         }).FirstOrDefault());
 
-    /// <summary>重新回答（R161.5、M§136.4）：同一個 id 換掉回答，清單裡的位置不變</summary>
+    /// <summary>重新回答（R161.5、M§136.4）：同一個 id 換掉回答，清單裡的位置不變；回答中那一題被刪掉（清除問答紀錄）時新加一題，回答不會不見</summary>
     public void ReplaceQuestion(long id, QuestionRecord q) => Write(db =>
     {
-        db.Execute("UPDATE questions SET scope = ?, answer = ?, provider = ?, created_at = ? WHERE id = ?", q.Scope, q.Answer, q.Provider, q.CreatedAt, id);
-        q.Id = id;
+        if (db.Execute("UPDATE questions SET scope = ?, answer = ?, provider = ?, created_at = ? WHERE id = ?", q.Scope, q.Answer, q.Provider, q.CreatedAt, id) > 0)
+        {
+            q.Id = id;
+            return;
+        }
+        db.Execute("INSERT INTO questions (meeting_id, scope, question, answer, provider, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            q.MeetingId, q.Scope, q.Question, q.Answer, q.Provider, q.CreatedAt);
+        q.Id = db.LastInsertRowId;
     });
 
     public void DeleteQuestion(long id) => Write(db => db.Execute("DELETE FROM questions WHERE id = ?", id));

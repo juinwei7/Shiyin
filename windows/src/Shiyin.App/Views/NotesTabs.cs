@@ -1091,7 +1091,7 @@ public sealed class AskTab
         var id = value.Meeting.Id!.Value;
         input.PlaceholderText = L.T("問這場會議，例如：誰負責寄信的部分？");
         // 換了一場：上一場失敗的那一題不留（R161.4）
-        if (flowMeeting != id && !flow.Busy) flow.ClearFailure();
+        if (flowMeeting != id && !flow.Busy) flow.ClearFailure(notify: false);
         // 還沒出字就停止：問題放回輸入框（R161.3）
         if (flow.Restore is { } restore && flowMeeting == id)
         {

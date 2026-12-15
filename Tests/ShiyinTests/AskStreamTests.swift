@@ -155,6 +155,9 @@ final class AskStreamTests: ShiyinTestCase {
         XCTAssertEqual(try db.question(id: second)?.id, second)
         try db.deleteQuestion(id: second)
         XCTAssertEqual(try db.questions(meetingId: meeting).map(\.question), ["第一題", "第三題"])
+        // 回答中那一題被刪掉了：新加一題，回答不會不見
+        try db.replaceQuestion(id: second, with: QuestionRecord(meetingId: meeting, question: "第二題", answer: #"{"answer":"新","found":true,"citations":[]}"#, provider: "claude"))
+        XCTAssertEqual(try db.questions(meetingId: meeting).map(\.question), ["第一題", "第三題", "第二題"])
     }
 
     /// 錄音中的常用問題（R162.4）：四個，名字和送出的問題都不是空的

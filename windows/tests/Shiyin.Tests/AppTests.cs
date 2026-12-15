@@ -1230,6 +1230,12 @@ public sealed class AppTests : IDisposable
         // 4. 刪除一題
         db.DeleteQuestion(stopped.Id!.Value);
         Assert.Equal([first.Id], db.Questions(id).Select(q => q.Id));
+
+        // 5. 重新回答中那一題被刪掉（清除問答紀錄）：新加一題，回答不會不見
+        db.DeleteQuestion(first.Id!.Value);
+        var revived = await ask.AskMeeting(id, "誰寄信？", default, new AskRun { Question = "誰寄信？", Replacing = first.Id, Partial = _ => { } });
+        Assert.Equal([revived.Id], db.Questions(id).Select(q => q.Id));
+        Assert.NotEqual(first.Id, revived.Id);
     }
 
     /// <summary>

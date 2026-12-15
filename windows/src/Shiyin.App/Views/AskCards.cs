@@ -27,11 +27,12 @@ public sealed class AskFlow(AppHost host)
     public bool Busy => source is not null;
     public event Action? Changed;
 
-    public void ClearFailure()
+    /// <summary>notify：重畫時（AskTab.Show 裡）清掉不能再發 Changed，不然重畫裡又叫重畫</summary>
+    public void ClearFailure(bool notify = true)
     {
         if (Failure is null) return;
         Failure = null;
-        Changed?.Invoke();
+        if (notify) Changed?.Invoke();
     }
 
     /// <summary>送出（UI 執行緒）。ask 在背景執行緒問；card 建正在回答的卡片（問題、開始的時間、停止）</summary>
