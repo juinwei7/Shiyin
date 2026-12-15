@@ -103,6 +103,8 @@ final class AskStreamTests: ShiyinTestCase {
         XCTAssertTrue(ClaudeCLI.mentionsEffort(.failed("error: unknown option '--effort'", cause: .cliExit1)))
         XCTAssertFalse(ClaudeCLI.mentionsEffort(.failed("error: unknown option '--json-schema'", cause: .cliExit1)))
         XCTAssertFalse(ClaudeCLI.mentionsEffort(.notLoggedIn("claude")))
+        // 值不支援的警告在錯誤的尾巴、其實是別的原因失敗：不重跑
+        XCTAssertFalse(ClaudeCLI.mentionsEffort(.failed("Unknown --effort value \"low\" for this model, using the default effort\nAPI Error: Connection error", cause: .cliExit1)))
     }
 
     /// 節流（design §136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；close 之後不再交出去
@@ -126,6 +128,18 @@ final class AskStreamTests: ShiyinTestCase {
         throttle.update("after")
         try await Task.sleep(for: .seconds(0.3))
         XCTAssertEqual(received.last, "v50")
+    }
+
+    /// 跨會議、範圍是「目前的資料夾」的回答記下資料夾（重新回答用原本的）：寫進 JSON、讀得回來，舊的存檔沒有是 nil
+    func testAnswerKeepsFolder() throws {
+        var answer = AskPrompt.Answer(answer: "好", found: true, citations: [])
+        answer.folder = 7
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        let json = String(decoding: try encoder.encode(answer), as: UTF8.self)
+        XCTAssertTrue(json.contains("\"folder\":7"))
+        XCTAssertEqual(try JSONDecoder().decode(AskPrompt.Answer.self, from: Data(json.utf8)).folder, 7)
+        XCTAssertNil(try JSONDecoder().decode(AskPrompt.Answer.self, from: Data(#"{"answer":"好","found":true,"citations":[]}"#.utf8)).folder)
     }
 
     /// 拷貝回答的純文字（R161.5）：結論、重點（接序號）、AI 的建議、來源（跨會議每組一行標題和日期），Markdown 的粗體拿掉

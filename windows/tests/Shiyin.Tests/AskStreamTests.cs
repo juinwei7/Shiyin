@@ -116,6 +116,7 @@ public sealed class AskStreamTests
         Assert.True(ClaudeCli.MentionsEffort("error: unknown option '--effort'"));
         Assert.False(ClaudeCli.MentionsEffort("error: unknown option '--json-schema'"));
         Assert.False(ClaudeCli.MentionsEffort("Not logged in"));
+        Assert.False(ClaudeCli.MentionsEffort("Unknown --effort value \"low\" for this model, using the default effort\nAPI Error: Connection error"));
     }
 
     /// <summary>節流（M§136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；Close 之後不再交出去</summary>
@@ -142,6 +143,46 @@ public sealed class AskStreamTests
         throttle.Update("after");
         await Task.Delay(300);
         lock (received) Assert.Equal("v50", received[^1]);
+    }
+
+    /// <summary>handler 很慢（虛擬機上解析長回答、排進畫面）時：同一時間只有一個 handler，照順序，最後交出去的是最新的（2026-12-15 code review）</summary>
+    [Fact]
+    public async Task ThrottleRunsOneHandlerAtATime()
+    {
+        var received = new List<string>();
+        int running = 0, most = 0;
+        var throttle = new StreamThrottle(text =>
+        {
+            var now = Interlocked.Increment(ref running);
+            lock (received) { most = Math.Max(most, now); received.Add(text); }
+            Thread.Sleep(250);
+            Interlocked.Decrement(ref running);
+        });
+        for (var i = 1; i <= 40; i++)
+        {
+            throttle.Update($"v{i}");
+            await Task.Delay(20);
+        }
+        await Task.Delay(StreamThrottle.Interval * 2 + TimeSpan.FromMilliseconds(800));
+        lock (received)
+        {
+            Assert.Equal(1, most);
+            Assert.Equal("v40", received[^1]);
+            // 照順序：數字只會變大
+            var numbers = received.Select(r => int.Parse(r[1..])).ToList();
+            Assert.Equal(numbers.OrderBy(n => n), numbers);
+        }
+        throttle.Close();
+    }
+
+    /// <summary>跨會議、範圍是「目前的資料夾」的回答記下資料夾（同 Mac 的 testAnswerKeepsFolder）</summary>
+    [Fact]
+    public void AnswerKeepsFolder()
+    {
+        var json = new AskPrompt.Answer("好", true, [], Folder: 7).JsonString();
+        Assert.Contains("\"folder\":7", json);
+        Assert.Equal(7, AskPrompt.Answer.Decode(json)!.Folder);
+        Assert.Null(AskPrompt.Answer.Decode("""{"answer":"好","found":true,"citations":[]}""")!.Folder);
     }
 
     /// <summary>拷貝回答的純文字（R161.5，同 Mac 的 testPlainText）</summary>

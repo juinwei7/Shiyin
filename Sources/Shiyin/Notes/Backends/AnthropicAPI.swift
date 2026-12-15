@@ -9,7 +9,11 @@ struct AnthropicAPI: LLMBackend {
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         let request = try makeRequest(system: system, prompt: prompt, format: format, images: images, stream: false)
-        let object = try await APIRequest.send(request, provider: "Anthropic")
+        return try Self.toolInput(try await APIRequest.send(request, provider: "Anthropic"))
+    }
+
+    /// 一般回應裡工具輸入的 JSON（一般和串流退回一般回應時共用）
+    static func toolInput(_ object: [String: Any]) throws -> Data {
         guard let content = object["content"] as? [[String: Any]],
               let input = content.first(where: { $0["type"] as? String == "tool_use" })?["input"] else {
             throw LLMError.badOutput(String(localized: "回應裡沒有會議紀錄（stop_reason：\(object["stop_reason"] as? String ?? String(localized: "未知"))）"))
@@ -44,14 +48,8 @@ struct AnthropicAPI: LLMBackend {
                 break
             }
         }
-        if case .response(let response) = result {
-            // 不是串流（不會發生在 Anthropic；保險起見照一般的回應讀）
-            guard let content = response.object["content"] as? [[String: Any]],
-                  let input = content.first(where: { $0["type"] as? String == "tool_use" })?["input"] else {
-                throw LLMError.badOutput(String(localized: "回應裡沒有會議紀錄（stop_reason：\(response.object["stop_reason"] as? String ?? String(localized: "未知"))）"))
-            }
-            return try JSONSerialization.data(withJSONObject: input)
-        }
+        // 不是串流（不會發生在 Anthropic；保險起見照一般的回應讀）
+        if case .response(let response) = result { return try Self.toolInput(response.object) }
         if stopReason == "max_tokens" { throw LLMError.failed(String(localized: "回應不完整（可能超過長度上限）"), cause: .incomplete) }
         guard !text.isEmpty, (try? JSONSerialization.jsonObject(with: Data(text.utf8))) is [String: Any] else {
             throw LLMError.badOutput(String(localized: "回應裡沒有會議紀錄（stop_reason：\(stopReason ?? String(localized: "未知"))）"))

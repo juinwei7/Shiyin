@@ -36,9 +36,12 @@ struct ClaudeCLI: LLMBackend {
         }
     }
 
-    /// 錯誤提到 effort（舊版的「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關
+    /// 舊版不認得這個參數（「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關。
+    /// 只看到 effort 不算：值不支援時的警告（「Unknown --effort value … using the default effort」）也會出現在錯誤的尾巴，
+    /// 別的原因失敗時不能因為它把整題再跑一次
     nonisolated static func mentionsEffort(_ error: LLMError) -> Bool {
-        error.localizedDescription.lowercased().contains("effort")
+        let message = error.localizedDescription.lowercased()
+        return message.contains("effort") && (message.contains("unknown option") || message.contains("unrecognized"))
     }
 
     private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],

@@ -50,7 +50,9 @@ struct AskTab: View {
 
     /// 還沒出字就停止的那一題：問題放回輸入框（R161.3）
     private func restoreQuestion() {
-        guard let restore = model.askRestore, restore.target == .meeting(detail.meeting.id!) else { return }
+        // 這場的；錄音中問的那題在停止錄音後、還沒出字就按了停止（會議頁的卡片），也放回這裡
+        let id = detail.meeting.id!
+        guard let restore = model.askRestore, restore.target == .meeting(id) || restore.target == .live(id) else { return }
         question = restore.question
         model.askRestore = nil
     }

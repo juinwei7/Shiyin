@@ -225,19 +225,23 @@ extension AppModel {
 
     // MARK: 所有會議
 
-    func askAll(_ question: String, scope: AskScope, replacing: Int64? = nil) {
+    /// fixedFolder：重新回答、重試時用原本的資料夾（nil 用現在選的）
+    func askAll(_ question: String, scope: AskScope, folder fixedFolder: Int64? = nil, replacing: Int64? = nil) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, asking == nil else { return }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
         if let reason = askUnavailableReason { errorMessage = reason; return }
         let provider = AppSettings.provider, model = AppSettings.model
         let language = MeetingLanguage.interface
-        let folder = folderFilter
+        let folder = fixedFolder ?? folderFilter
         let today = AskPrompt.today
         askPhase = .keywords
-        let request = AskRequest(target: .all, question: question, provider: provider, scope: scope, replacing: replacing)
+        let request = AskRequest(target: .all, question: question, provider: provider, scope: scope, folder: scope == .folder ? folder : nil,
+                                 replacing: replacing)
         run(request, record: { answer in
-            QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
+            var answer = answer
+            answer.folder = scope == .folder ? folder : nil
+            return QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
         }) { context in
             // 1. 抽關鍵詞；問題有時間範圍時也抽日期（R139.3）
             struct Keywords: Decodable {
@@ -356,16 +360,8 @@ extension AppModel {
         askStream.start(request)
         askTask = Task {
             defer {
-                context.throttle?.close()
                 // 停止後馬上又問了別的：那一題的狀態不能清掉
-                if askRun === context {
-                    askRun = nil
-                    asking = nil
-                    askPhase = nil
-                    askTask = nil
-                    askProcess = nil
-                    askStream.finish()
-                }
+                if askRun === context { endAsk(context) } else { context.throttle?.close() }
             }
             do {
                 // 送到雲端時帶這是哪一場的提問（LLMUse）；問所有會議沒有會議編號
@@ -417,13 +413,7 @@ extension AppModel {
         guard let context = askRun else { return }
         let draft = askStream.draft
         cancelAsk()
-        askRun = nil
-        asking = nil
-        askPhase = nil
-        askTask = nil
-        askProcess = nil
-        askStream.finish()
-        context.throttle?.close()
+        endAsk(context)
         if var answer = draft, !answer.answer.isEmpty || !(answer.points ?? []).isEmpty || !(answer.suggestions ?? []).isEmpty {
             answer.stopped = true
             context.complete(&answer)
@@ -433,6 +423,17 @@ extension AppModel {
         }
     }
 
+    /// 一題結束（答完、失敗、停止）時清掉進行中的狀態；正常結束和停止共用，加新的狀態時只改這裡
+    private func endAsk(_ context: AskRun) {
+        context.throttle?.close()
+        askRun = nil
+        asking = nil
+        askPhase = nil
+        askTask = nil
+        askProcess = nil
+        askStream.finish()
+    }
+
     /// 失敗的那一題按「重試」
     func retryAsk() {
         guard let failure = askFailure, asking == nil else { return }
@@ -440,13 +441,16 @@ extension AppModel {
         let request = failure.request
         switch request.target {
         case .meeting(let id): askMeeting(request.question, meetingId: id, replacing: request.replacing)
-        case .live: askLive(request.question, replacing: request.replacing)
-        case .all: askAll(request.question, scope: request.scope, replacing: request.replacing)
+        // 錄音中問的：還在錄這場時照舊用即時逐字稿；已經停止錄音（在會議頁的提問分頁按重試）時改用這場的逐字稿問（同 reanswer）
+        case .live(let id):
+            if recorder.isRecording, recorder.meetingId == id { askLive(request.question, replacing: request.replacing) }
+            else { askMeeting(request.question, meetingId: id, replacing: request.replacing) }
+        case .all: askAll(request.question, scope: request.scope, folder: request.folder, replacing: request.replacing)
         }
     }
 
     /// 同一題再問一次，成功後換掉原本的回答。還在錄這場而且是錄音中問的用即時逐字稿，其他用正式逐字稿（存成一般的提問）；
-    /// 問所有會議用原本的範圍（「目前的資料夾」沒選資料夾時用所有會議）
+    /// 問所有會議用原本的範圍和資料夾（記在回答裡；舊的紀錄沒記時用現在選的），那個資料夾刪掉了、或沒選資料夾時用所有會議
     func reanswer(_ record: QuestionRecord) {
         guard asking == nil, let id = record.id else { return }
         if let meetingId = record.meetingId {
@@ -454,8 +458,12 @@ extension AppModel {
             else { askMeeting(record.question, meetingId: meetingId, replacing: id) }
         } else {
             var scope = AskScope(rawValue: record.scope) ?? .all
-            if scope == .folder && folderFilter == nil { scope = .all }
-            askAll(record.question, scope: scope, replacing: id)
+            var folder: Int64?
+            if scope == .folder {
+                folder = record.decoded?.folder ?? folderFilter
+                if folderTree.folder(folder) == nil { scope = .all; folder = nil }
+            }
+            askAll(record.question, scope: scope, folder: folder, replacing: id)
         }
     }
 
@@ -573,8 +581,9 @@ struct AskRequest: Equatable {
     var target: AskTarget
     var question: String
     var provider: LLMProvider
-    /// 問所有會議的範圍
+    /// 問所有會議的範圍；範圍是「目前的資料夾」時是哪個資料夾（重試用同一個）
     var scope: AskScope = .all
+    var folder: Int64?
     /// 重新回答：換掉哪一題（問答的 id）
     var replacing: Int64?
     var startedAt = Date()

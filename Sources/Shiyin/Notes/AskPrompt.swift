@@ -63,6 +63,8 @@ enum AskPrompt {
         var dateTo: String?
         /// 回答到一半按了「停止」（R161.3）：只有停止的才是 true
         var stopped: Bool?
+        /// 跨會議、範圍是「目前的資料夾」時問的是哪個資料夾（重新回答用原本的，不用現在選的；2026-12-15 code review）
+        var folder: Int64?
 
         init(answer: String, points: [Point]? = nil, suggestions: [String]? = nil, found: Bool, citations: [Citation], keywords: [String]? = nil,
              meetingIds: [Int64]? = nil, dateFrom: String? = nil, dateTo: String? = nil) {
@@ -90,9 +92,10 @@ enum AskPrompt {
             dateFrom = try? c.decodeIfPresent(String.self, forKey: .dateFrom)
             dateTo = try? c.decodeIfPresent(String.self, forKey: .dateTo)
             stopped = (try? c.decodeIfPresent(Bool.self, forKey: .stopped)) == true ? true : nil
+            folder = try? c.decodeIfPresent(Int64.self, forKey: .folder)
         }
 
-        private enum CodingKeys: String, CodingKey { case answer, points, suggestions, found, citations, keywords, meetingIds, dateFrom, dateTo, stopped }
+        private enum CodingKeys: String, CodingKey { case answer, points, suggestions, found, citations, keywords, meetingIds, dateFrom, dateTo, stopped, folder }
     }
 
     /// 陣列裡解不了的項目變成 nil，不讓整個陣列失敗

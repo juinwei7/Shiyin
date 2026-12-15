@@ -449,6 +449,8 @@ public sealed class StreamThrottle(Action<string> handler)
     public static TimeSpan Interval { get; set; } = TimeSpan.FromMilliseconds(150);
     readonly Lock gate = new();
     string? latest;
+    // version：Update 的次數；交出去的是哪一次。scheduled 在 handler 跑完才放掉：同一時間只有一個 handler、照順序
+    long version, delivered;
     bool scheduled, closed;
     long lastFlush;
 
@@ -460,22 +462,43 @@ public sealed class StreamThrottle(Action<string> handler)
         {
             if (closed) return;
             latest = text;
+            version++;
             if (scheduled) return;
             scheduled = true;
-            var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(lastFlush);
-            delay = lastFlush == 0 || elapsed >= Interval ? TimeSpan.Zero : Interval - elapsed;
+            delay = Wait();
         }
-        _ = Task.Delay(delay).ContinueWith(_ =>
+        Schedule(delay);
+    }
+
+    /// <summary>距離上一次交出去不到 Interval 時等到 Interval（在 gate 裡呼叫）</summary>
+    TimeSpan Wait()
+    {
+        var elapsed = System.Diagnostics.Stopwatch.GetElapsedTime(lastFlush);
+        return lastFlush == 0 || elapsed >= Interval ? TimeSpan.Zero : Interval - elapsed;
+    }
+
+    void Schedule(TimeSpan delay) => _ = Task.Delay(delay).ContinueWith(_ => Flush(), TaskScheduler.Default);
+
+    void Flush()
+    {
+        string? text;
+        long sending;
+        lock (gate)
         {
-            string? text;
-            lock (gate)
-            {
-                scheduled = false;
-                lastFlush = System.Diagnostics.Stopwatch.GetTimestamp();
-                text = closed ? null : latest;
-            }
-            if (text is not null) handler(text);
-        }, TaskScheduler.Default);
+            lastFlush = System.Diagnostics.Stopwatch.GetTimestamp();
+            text = closed ? null : latest;
+            sending = version;
+        }
+        if (text is not null) handler(text);
+        TimeSpan? next = null;
+        lock (gate)
+        {
+            delivered = sending;
+            // 交出去的時候又來了新的：handler 跑完才排下一次（不會兩個 handler 同時跑、舊的蓋掉新的）
+            if (!closed && version != delivered) next = Wait();
+            else scheduled = false;
+        }
+        if (next is { } wait) Schedule(wait);
     }
 
     public void Close()

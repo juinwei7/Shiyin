@@ -428,7 +428,7 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
                 onPartial(text.ToString());
             }
             if (choice["finish_reason"] is JsonValue reason && reason.TryGetValue<string>(out var f)) finish = f;
-        }, cancel, allowErrors: true);
+        }, cancel, allowErrors: true, maxBusyRetries: PlainServerErrors ? 1 : null);
         return (response, text.ToString(), finish);
     }
 
@@ -480,8 +480,10 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
         catch (LLMException e) when (MentionsEffort(e.Message)) { return await Run(system, prompt, format, onPartial, cancel); }
     }
 
-    /// <summary>錯誤提到 effort（舊版的「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關</summary>
-    public static bool MentionsEffort(string message) => message.Contains("effort", StringComparison.OrdinalIgnoreCase);
+    /// <summary>舊版不認得這個參數（「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關。
+    /// 只看到 effort 不算（同 Mac：值不支援時的警告也會出現在錯誤的尾巴）</summary>
+    public static bool MentionsEffort(string message) => message.Contains("effort", StringComparison.OrdinalIgnoreCase)
+        && (message.Contains("unknown option", StringComparison.OrdinalIgnoreCase) || message.Contains("unrecognized", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>claude -p 的參數（同 Mac 的 ClaudeCLI.arguments）：邊產生邊顯示時輸出用 stream-json；effort 是使用者在等時加的</summary>
     public static List<string> Arguments(string system, string schema, string model, bool partial, string? effort)

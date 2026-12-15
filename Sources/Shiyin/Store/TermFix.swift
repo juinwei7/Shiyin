@@ -79,8 +79,11 @@ struct ReplacePrefill: Identifiable, Equatable {
 extension AppModel {
     /// 存好改過的紀錄、標題之後：改的是換掉一個詞、逐字稿還有舊的寫法時出現提示條；不是就清掉（R163.1）
     func offerTermFix(meetingId: Int64, old: String, new: String) {
+        // 逐字稿讀一次、候選在記憶體裡數（最多三個候選，長會議不要每個都讀一次資料庫）；規則同 countOccurrences 的段數
+        var texts: [String]?
         let offer = TermFix.offer(old: old, new: new) { word in
-            (try? db.countOccurrences(meetingId, find: word).segmentsChanged) ?? 0
+            if texts == nil { texts = (try? db.segmentTexts(meetingId)) ?? [] }
+            return texts!.count { $0.contains(word) }
         }
         termFix = offer.map { TermFixOffer(meetingId: meetingId, offer: $0) }
     }

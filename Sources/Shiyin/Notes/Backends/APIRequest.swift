@@ -64,9 +64,11 @@ enum APIRequest {
 
     /// 送出要串流的請求（design §136.2）：HTTP 200 而且是 text/event-stream 時，一行一行把 `data:` 後面的字交給 onData（`[DONE]` 也交）。
     /// 不是 200 時照 fetch 的規則重試，最後丟同樣的錯誤（allowErrors 時回 .response 給呼叫的人看）；200 但不是 event-stream 時讀完、回 .response。
-    /// 還沒收到任何資料前的網路錯誤照 fetch 重試一次，收到之後斷線丟 unreachable；取消丟 CancellationError
+    /// 還沒收到任何資料前的網路錯誤照 fetch 重試一次，收到之後斷線丟 unreachable；取消丟 CancellationError。
+    /// busyRetries 同 fetch：公司的伺服器、拾音雲端只重試一次（R150，伺服器那邊重跑會多扣用量）
     static func stream(_ request: URLRequest, provider: String, session: URLSession = .shared, allowErrors: Bool = false,
-                       onData: (String) throws -> Void) async throws -> StreamResult {
+                       busyRetries maxBusyRetries: Int? = nil, onData: (String) throws -> Void) async throws -> StreamResult {
+        let busyLimit = min(maxBusyRetries ?? retryDelays.count, retryDelays.count)
         var networkRetried = false
         var busyRetries = 0
         while true {
@@ -110,7 +112,7 @@ enum APIRequest {
                 throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
             }
             let result = parse(data, status: status)
-            if busyRetries < retryDelays.count, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
+            if busyRetries < busyLimit, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
                 let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
                 let wait = max(retryDelays[busyRetries], asked)
                 busyRetries += 1

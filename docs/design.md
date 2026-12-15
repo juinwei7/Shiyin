@@ -5159,10 +5159,10 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 - **Anthropic API**：body 加 `"stream": true`，用 `APIRequest.stream`（下面）。事件（`data:` 那一行的 JSON，看 `type`）：`content_block_start`（`tool_use`）清空、`content_block_delta` 的 `input_json_delta` 接上去、`message_delta` 記 `stop_reason`、`error` 丟 `LLMError.failed`（`overloaded_error` 的 cause 是 `http529`，其他 `httpOther`）。結束後累積的字要是 JSON 物件；`stop_reason == "max_tokens"` 時是 `.incomplete`；空的照舊「回應裡沒有…」。
 - **OpenAI API**（Responses）：body 加 `"stream": true`。`response.output_text.delta` 接 `delta`；`response.completed` 結束；`response.incomplete` 丟 `.incomplete`；`response.failed`、`error` 丟 `LLMError.failed`（訊息取 `response.error.message` 或 `message`）。
 - **OpenAI 相容 API**：body 加 `"stream": true`。回應是 `text/event-stream` 時：`choices[0].delta.content` 接上去，`finish_reason == "length"` 是 `.incomplete`，`data: [DONE]` 結束，最後照舊 `extractJSON`（圍欄、前後的字）、檢查是 JSON 物件。回應不是 event-stream（伺服器不支援串流、直接回 JSON）時照原本的流程讀；400 拒絕 `json_schema` 時照舊退回 JSON 模式（也帶 `stream`）。企業伺服器（`EnterpriseAPI` 用的那一份）只在伺服器的 info 有 `llmStream` 時才走 `streamJSON`、帶 `stream`（§36.3、D261）；舊的伺服器可能把 `stream` 照原樣轉給上游、回 app 看不懂的東西，所以不靠「送了再看回應」判斷。
-- `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交，交了就結束、不等連線關掉：伺服器或中間的 proxy 沒關好連線時不會一直等到逾時，2026-12-15 接假雲端時發現），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。
+- `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交，交了就結束、不等連線關掉：伺服器或中間的 proxy 沒關好連線時不會一直等到逾時，2026-12-15 接假雲端時發現），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。伺服器忙的重試次數同 `fetch`（`busyRetries`）：公司的伺服器、拾音雲端只重試一次（R150，原本串流沒帶上限、會重試三次，2026-12-15 code review）。
 - 整理會議紀錄、校正、猜名字、精簡都不用串流（`mac-requests.jsonl` 的請求不變）。
 - **使用者在等時加快**（R161.8、D259）：呼叫的地方只表達「使用者在等」：`LLMUse.userWaiting`（purpose 是 `ask`、`test`；提問的兩步、錄音中、測試整理工具都在這個範圍裡，沿用原本帶給雲端的 `LLMUse`），不寫任何參數。每種整理工具自己決定：
-  - Claude Code：`--effort low`（`ClaudeCLI.waitingEffort`、`arguments`）。這是 Claude Code 自己那層的設定，跟模型無關：模型照使用者的設定，值怎麼對應到模型由 Claude Code 決定。2026-12-15 實測（claude 2.1.311）：不支援的值只警告「Unknown --effort value … using the default effort」、照預設跑，不會失敗；haiku 加 low 正常。錯誤訊息提到 effort（舊版不認得這個參數）時拿掉再試一次（`mentionsEffort`，只看有沒有提到，跟值、模型無關）。使用者的 Claude Code 設定是 Opus、`effortLevel: xhigh` 時，一題問 4 分鐘還沒出字；加了之後第 2～3 秒出字、5～7 秒答完。
+  - Claude Code：`--effort low`（`ClaudeCLI.waitingEffort`、`arguments`）。這是 Claude Code 自己那層的設定，跟模型無關：模型照使用者的設定，值怎麼對應到模型由 Claude Code 決定。2026-12-15 實測（claude 2.1.311）：不支援的值只警告「Unknown --effort value … using the default effort」、照預設跑，不會失敗；haiku 加 low 正常。錯誤訊息是不認得這個參數（提到 effort、而且是「unknown option」或「unrecognized」，舊版）時拿掉再試一次（`mentionsEffort`，跟值、模型無關）；只提到 effort 不算（值不支援的警告會留在錯誤的尾巴，別的原因失敗時不能把整題再跑一次，2026-12-15 code review）。使用者的 Claude Code 設定是 Opus、`effortLevel: xhigh` 時，一題問 4 分鐘還沒出字；加了之後第 2～3 秒出字、5～7 秒答完。
   - 各家 API（Anthropic、OpenAI、Gemini、OpenAI 相容、企業伺服器）：不送任何思考參數（照舊）。各家的思考設定跟模型綁在一起（OpenAI 的 `reasoning.effort` 一般模型送了會回 400），送了反而會因為換模型而壞；它們的預設本來就不會想很久。
   - Codex、Antigravity：先不加。Codex 的 `model_reasoning_effort` 跟 ChatGPT 帳號能用的模型綁得比較緊，送錯會失敗；有人回報慢、能在真的帳號上確認時再加，加的地方只在那個整理工具的實作裡。
   - 背景的整理會議紀錄、校正、猜名字、精簡不加，照使用者的設定。
@@ -5178,11 +5178,12 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 - `askFailure: AskFailure?`（`request`、`message`）：失敗時設（取代原本的 `errorMessage`），新的提問、重試、`clearAskFailure()`（離開那一頁：會議頁換會議、關掉問所有會議、錄音停止）時清掉。不能問的原因（還沒設定、正在問別的）照舊在輸入列寫原因，不算失敗。
 - 送出（`askMeeting`、`askLive`、`askAll`）：組 `AskRequest`、設 `askStream.request`，呼叫 `AskPrompt.generate(…, onPartial:)`：節流後在主執行緒 `partialAnswer` → `askStream.draft`。問所有會議只有第二步（回答）帶 `onPartial`，第一步（關鍵詞）照舊。
 - `stopAsk()`（「停止」）：`draft` 有結論或重點時，先記下 `draft`，再結束子程序、取消 Task，把 `draft`（`validate` 過）加 `stopped: true` 存成一題（問所有會議照舊加 `keywords`、`meetingIds`、日期）；換掉某一題時換掉那一題。什麼都還沒有時只取消，設 `askRestore`（`target`、`question`），輸入框看到是自己的 `target` 就把問題放回去、清掉 `askRestore`。原本的 `cancelAsk()` 留給 DEBUG、程式內部（不存）。
-- `retryAsk()`：用 `askFailure.request` 再問一次（同一個 `replacing`）。
-- `reanswer(_ record:)`：同一題再問一次。單場：還在錄這場而且是錄音中問的 → 用即時逐字稿（`askLive` 的內容）；其他用正式逐字稿，`scope` 改成空字串（新的回答不是根據即時逐字稿了）。問所有會議用原本的範圍（`AskScope(rawValue: scope)`，「目前的資料夾」沒有選資料夾時用「所有會議」）。追問用的「之前的問答」只取這一題前面的 3 題。成功後 `db.replaceQuestion(id, answer:, scope:, provider:, createdAt:)`：同一個 id，清單裡的位置不變。
+- `retryAsk()`：用 `askFailure.request` 再問一次（同一個 `replacing`；問所有會議用同一個資料夾，`AskRequest.folder`）。錄音中問的那題（`.live(id)`）已經停止錄音、在會議頁按重試時改用這場的逐字稿問（`askMeeting`，同 `reanswer`），不是去問現在在錄的別場、也不會沒有訊息就不見（2026-12-15 code review）。
+- `askRestore` 只放回同一場：錄音畫面只拿 `.live(現在錄的那場)`，會議頁拿 `.meeting(這場)` 和 `.live(這場)`（錄音中問、停止錄音後才在會議頁的卡片按停止），別場的問題不會跑進這場的輸入框。
+- `reanswer(_ record:)`：同一題再問一次。單場：還在錄這場而且是錄音中問的 → 用即時逐字稿（`askLive` 的內容）；其他用正式逐字稿，`scope` 改成空字串（新的回答不是根據即時逐字稿了）。問所有會議用原本的範圍（`AskScope(rawValue: scope)`）；「目前的資料夾」用原本的資料夾：問的時候記在回答的 `folder`（不用新的欄位、不用 migration），舊的紀錄沒有時用現在選的，那個資料夾刪掉了、或沒有選資料夾時用「所有會議」（2026-12-15 code review：原本用現在選的資料夾，換了資料夾再按重新回答會在別的資料夾裡找、原地換掉原本的回答）。追問用的「之前的問答」只取這一題前面的 3 題。成功後 `db.replaceQuestion(id, answer:, scope:, provider:, createdAt:)`：同一個 id，清單裡的位置不變。
 - `deleteQuestion(_ record:)`：刪這一題、重讀清單；正在換掉這一題時不能刪（停用、寫原因）。
 - 拷貝：`AnswerContent.plainText`（介面語言）：結論；空一行「重點」、每點「• 」；「AI 的建議」、每條「• 」；「來源」、每個「① 12:30 原文」（跨會議每組前面一行「標題（日期）」）。每一段沒有就不寫。拷貝之後按鈕的圖示換成打勾 1.5 秒。
-- 存：`Answer` 多 `suggestions: [String]?`（舊的沒有）、`stopped: Bool?`（只有停止的才寫 true）；`validate` 去掉前後空白、空的建議。`historyText(_:language:)` 多建議（每條一行，中文「建議：」、英文「Suggestion: 」、日文「提案：」開頭），追問「換個角度」時模型看得到上一次的建議。
+- 存：`Answer` 多 `suggestions: [String]?`（舊的沒有）、`stopped: Bool?`（只有停止的才寫 true）、`folder: Int64?`（問所有會議、範圍是目前的資料夾時）；`validate` 去掉前後空白、空的建議。`historyText(_:language:)` 多建議（每條一行，中文「建議：」、英文「Suggestion: 」、日文「提案：」開頭），追問「換個角度」時模型看得到上一次的建議。
 
 ### 136.5 畫面（`QuestionView`、`AskTab`、`AskAllView`、`LiveAskPanel`）
 
@@ -5236,8 +5237,8 @@ Windows 的做法在 design-windows §11.84。
   - 比對改前、改後的字（`Character`）：去掉共同的開頭、結尾，剩下的是換掉的部分（from → to）。兩邊都不能是空的（只加字、只刪字不算）；兩邊都不能有換行；from、to 最多 20 個字；from 超過改前整段的 60% 時是改寫、不算。
   - 擴成一個詞：換掉的部分前後緊接著的是英文字母或數字時，往兩邊擴到整個單字（`Jhon` → `John`，不是 `ho` → `oh`）。
   - 中文（換掉的部分前後不是英文字母、數字）：換掉兩個字以上時它本身就是詞，直接用（帶字的候選都含有它，它找不到時帶字的也找不到；先帶字的話「測試」→「驗收」會變成「測試環」→「驗收環」，漏掉別的「測試」）。只差一個字時往前後帶字：候選照順序是「前後各帶一個字」「只帶前一個字」「只帶後一個字」，帶的字要是字母或數字（標點、空白不帶）。每個候選用 `count(from)` 問逐字稿有幾段，取第一個大於 0 的。
-  - `count` 用 `AppDatabase.countOccurrences` 的逐字稿段數（規則同取代：區分大小寫、子字串）。都是 0 就不提示。
-- 觸發：`editNoteItem`（就地改一條紀錄，改前是 `notes.text(at:)`）、`commitRename` 的會議、`updateInfo`（編輯會議資訊；改前用 `displayTitle`，標題空著時是紀錄給的標題）。存好之後算，`AppModel.termFix = TermFixOffer(meetingId, from, to, segments)`；沒有就清掉。
+  - `count` 是逐字稿含有那個字的段數，規則同 `AppDatabase.countOccurrences` 的段數（區分大小寫、子字串）；逐字稿用 `segmentTexts` 讀一次、候選在記憶體裡數（長會議改一條紀錄不要讀三次資料庫，2026-12-15 code review）。都是 0 就不提示。
+- 觸發：`editNoteItem`（就地改一條紀錄，改前是 `notes.text(at:)`）、`commitRename` 的會議、`updateInfo`（編輯會議資訊）。標題的改前用存的 `title`，空的（畫面上顯示檔名）時不提示：第一次取名不是換掉一個詞，用檔名比會建議把逐字稿裡的「0115」換成「週會」（2026-12-15 code review）。存好之後算，`AppModel.termFix = TermFixOffer(meetingId, from, to, segments)`；沒有就清掉。
 - 畫面：`MeetingTop` 裡、猜到說話者那一條下面的 `TermFixBanner`（同 `SpeakerSuggestionsBanner` 的樣子：圖示 `character.cursor.ibeam`、「逐字稿還有 3 段寫成『李佳欣』，要一起改成『李嘉欣』嗎？」（一行，太長時中間省略）、「一起改…」（`SheetPillButtonStyle(.secondary, compact: true)`）、✕（`QuietIconButton`，「不用」））。只在 `termFix.meetingId` 是這場時出現。
 - 「一起改…」：`AppModel.replacePrefill = (from, to)`，會議頁用 `.sheet(item:)` 打開 `ReplaceSheet(initialFind:initialReplacement:)`（逐字稿分頁原本的入口照舊，`initialReplacement` 預設空的）。打開時清掉 `termFix`。
 - 清掉的時機：選了別場（`selection` 變了）、按 ✕、取代完。

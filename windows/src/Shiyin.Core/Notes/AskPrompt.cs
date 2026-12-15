@@ -14,10 +14,11 @@ public static class AskPrompt
 
     /// <summary>Text 是結論（一兩句；舊的存檔是整段回答，可能有「- 」列點）；Points 是重點，舊的存檔沒有（null）。
     /// DateFrom、DateTo：跨會議時照問題裡的時間範圍找的那段期間（R139.3），YYYY-MM-DD。
-    /// Suggestions：AI 自己的建議（R162.1），舊的存檔沒有（null）；Stopped：回答到一半按了停止（R161.3），只有 true 才寫進 JSON</summary>
+    /// Suggestions：AI 自己的建議（R162.1），舊的存檔沒有（null）；Stopped：回答到一半按了停止（R161.3），只有 true 才寫進 JSON。
+    /// Folder：跨會議、範圍是「目前的資料夾」時問的是哪個資料夾（重新回答用原本的，同 Mac）</summary>
     public sealed record Answer(string Text, bool Found, List<Citation> Citations, List<string>? Keywords = null, List<long>? MeetingIds = null,
                                 List<Point>? Points = null, string? DateFrom = null, string? DateTo = null, List<string>? Suggestions = null,
-                                bool Stopped = false)
+                                bool Stopped = false, long? Folder = null)
     {
         /// <summary>存進資料庫的 JSON：跟 Mac 一樣排序鍵、斜線不跳脫；沒有值的欄位不寫</summary>
         public string JsonString()
@@ -38,6 +39,7 @@ public static class AskPrompt
             if (DateTo is not null) o.Add("dateTo", DateTo);
             if (Suggestions is not null) o.Add("suggestions", JNode.Of(Suggestions));
             if (Stopped) o.Add("stopped", JNode.Of(true));
+            if (Folder is long folder) o.Add("folder", new JNode.Int(folder));
             return SwiftJsonWriter.Write(o, sortKeys: true, escapeSlashes: false);
         }
 
@@ -68,7 +70,7 @@ public static class AskPrompt
             if (root.Get("suggestions") is { ValueKind: JsonValueKind.Array } suggestionList)
                 suggestions = suggestionList.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList();
             return new Answer(text, found, citations, root.Strings("keywords"), ids, points, root.Str("dateFrom"), root.Str("dateTo"),
-                suggestions, root.Bool("stopped") == true);
+                suggestions, root.Bool("stopped") == true, root.Long("folder"));
         }
     }
 

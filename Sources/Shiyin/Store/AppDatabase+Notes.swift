@@ -148,6 +148,11 @@ extension AppDatabase {
         }
     }
 
+    /// 這場逐字稿每一段的字（「一起改逐字稿」的候選在記憶體裡數，規則同 countOccurrences 的段數，R163）
+    func segmentTexts(_ meetingId: Int64) throws -> [String] {
+        try pool.read { db in try String.fetchAll(db, sql: "SELECT text FROM segments WHERE meeting_id = ?", arguments: [meetingId]) }
+    }
+
     /// 全文取代：逐字稿＋會議紀錄（沿用第二版）
     func replace(_ meetingId: Int64, find: String, with replacement: String) throws -> ReplaceResult {
         try pool.write { db in

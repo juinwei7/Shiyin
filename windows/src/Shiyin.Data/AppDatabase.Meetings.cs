@@ -612,6 +612,9 @@ public sealed partial class AppDatabase
         return new ReplaceResult(segments, notes);
     });
 
+    /// <summary>這場逐字稿每一段的字（「一起改逐字稿」的候選在記憶體裡數，規則同 CountOccurrences 的段數，R163）</summary>
+    public List<string> SegmentTexts(long meetingId) => Read(db => db.Query("SELECT text FROM segments WHERE meeting_id = ?", meetingId).Select(r => r.Str("text")).ToList());
+
     /// <summary>只略過、不需要 LLM 的待確認題目：直接從會議紀錄移除</summary>
     public void DismissReviewItems(long meetingId, IReadOnlySet<int> indexes) => ResolveReviewItems(meetingId, new HashSet<int>(), indexes);
 

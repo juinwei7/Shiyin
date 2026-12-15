@@ -68,6 +68,20 @@ final class APIRequestTests: ShiyinTestCase {
         XCTAssertEqual(StubProtocol.requests, 4)
     }
 
+    /// 串流的請求伺服器忙時同 fetch：預設重試 3 次；公司的伺服器、拾音雲端（busyRetries: 1）只重試一次（2026-12-15 code review）
+    func testStreamBusyRetriesFollowTheLimit() async throws {
+        let request = URLRequest(url: URL(string: "https://api.example.com/v1/chat/completions")!)
+        StubProtocol.statuses = [503]
+        guard case .response(let first) = try await APIRequest.stream(request, provider: "Test", session: session, allowErrors: true, onData: { _ in }) else {
+            return XCTFail("不是 event-stream 應該回 .response")
+        }
+        XCTAssertEqual(first.status, 503)
+        XCTAssertEqual(StubProtocol.requests, 4)
+        StubProtocol.requests = 0
+        _ = try await APIRequest.stream(request, provider: "Test", session: session, allowErrors: true, busyRetries: 1, onData: { _ in })
+        XCTAssertEqual(StubProtocol.requests, 2)
+    }
+
     /// Anthropic 的 529（伺服器過載）也重試（R150.2）
     func testRetriesOverloaded529() async throws {
         StubProtocol.statuses = [529, 200]

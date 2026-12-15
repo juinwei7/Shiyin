@@ -511,7 +511,8 @@ struct LiveAskPanel: View {
 
     /// 還沒出字就停止的那一題：問題放回輸入框（R161.3）
     private func restoreQuestion() {
-        guard let restore = model.askRestore, case .live = restore.target else { return }
+        // 只拿這場的（停止時是別場、或已經離開錄音畫面的，不放進這場的輸入框）
+        guard let restore = model.askRestore, case .live(let id) = restore.target, id == model.recorder.meetingId else { return }
         question = restore.question
         model.askRestore = nil
     }

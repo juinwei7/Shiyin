@@ -1187,6 +1187,12 @@ public sealed class AppTests : IDisposable
         Assert.NotNull(controller.TermFix);
         controller.EditNoteItem(id, NoteItemRef.Summary(0), "下週再說");
         Assert.Null(controller.TermFix);
+
+        // 還沒有標題（畫面上是檔名）：第一次取名不是換掉一個詞，不提示
+        var untitled = db.InsertMeeting(new Meeting { SourceFilename = "Zoom 0115.m4a", MeetingDate = "2026-12-15", Source = "import" }, null).Id!.Value;
+        db.SaveTranscript(untitled, [new Segment { MeetingId = untitled, End = 2, Text = "0115 那天的會", Speaker = 1 }], 2, 1);
+        controller.UpdateInfo(untitled, "Zoom 週會", "2026-12-15", "");
+        Assert.Null(controller.TermFix);
     }
 
     /// <summary>

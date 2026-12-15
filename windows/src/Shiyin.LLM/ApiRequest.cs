@@ -97,10 +97,12 @@ public static class ApiRequest
     /// 還沒收到任何資料前的網路錯誤照 Fetch 重試一次，收到之後斷線丟 Unreachable；取消丟 OperationCanceledException
     /// </summary>
     public static async Task<Response?> Stream(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, Action<string> onData,
-                                               CancellationToken cancel, bool allowErrors = false)
+                                               CancellationToken cancel, bool allowErrors = false, int? maxBusyRetries = null)
     {
         var networkRetried = false;
         var busyRetries = 0;
+        // 同 Fetch：公司的伺服器、拾音雲端只重試一次
+        var busyLimit = Math.Min(maxBusyRetries ?? RetryDelays.Length, RetryDelays.Length);
         using var timeout = new CancellationTokenSource(LLMClient.Timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
         while (true)
@@ -146,7 +148,7 @@ public static class ApiRequest
                 }
                 // 不是串流：讀完整個回應，照 Fetch 的規則處理
                 var result = Parse(await message.Content.ReadAsByteArrayAsync(linked.Token), status);
-                if (busyRetries < RetryDelays.Length && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result) && !HasServerKind(result))
+                if (busyRetries < busyLimit && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result) && !HasServerKind(result))
                 {
                     var header = message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
                     var asked = double.TryParse(header, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)

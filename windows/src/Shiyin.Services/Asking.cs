@@ -293,7 +293,12 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         // 存成一題之前補上用了哪些詞、送了哪些會議、哪段期間（停止時也補）
         var ids = blocks.Select(b => b.Id).ToList();
         AskPrompt.Answer Complete(AskPrompt.Answer a) => a with { Keywords = keywords, MeetingIds = ids, DateFrom = range?.From, DateTo = range?.To };
-        QuestionRecord Record(AskPrompt.Answer a) => new() { MeetingId = null, Scope = scope.Code(), Question = question, Answer = a.JsonString(), Provider = provider.Code() };
+        // 範圍是「目前的資料夾」：記下是哪個（重新回答用原本的）
+        QuestionRecord Record(AskPrompt.Answer a) => new()
+        {
+            MeetingId = null, Scope = scope.Code(), Question = question, Provider = provider.Code(),
+            Answer = (scope == AskScope.Folder ? a with { Folder = folder } : a).JsonString(),
+        };
         if (run is not null) (run.MeetingIds, run.Complete, run.Record) = (ids.ToHashSet(), Complete, Record);
         AskPrompt.Answer answer;
         if (blocks.Count == 0)

@@ -35,10 +35,11 @@ extension AppModel {
 
     func updateInfo(title: String, date: String, participants: String) {
         guard let id = selection else { return }
-        let oldTitle = (try? db.meeting(id))?.displayTitle
+        // 舊的標題用存的 title：還沒有標題時畫面上是檔名，第一次取名不是「換掉一個詞」（R163.3）
+        let oldTitle = (try? db.meeting(id))?.title
         let saved = perform(.all) { try db.updateInfo(id, title: title, date: date, participants: participants) }
         let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if saved, let oldTitle, !newTitle.isEmpty { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
+        if saved, let oldTitle, !oldTitle.isEmpty, !newTitle.isEmpty { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
     }
 
     /// 改會議語言（design §16.3）：之後的轉錄、整理、匯出都用新的語言，已經有的逐字稿和紀錄不會自動重做

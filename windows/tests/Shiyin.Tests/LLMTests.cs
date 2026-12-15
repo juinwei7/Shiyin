@@ -317,6 +317,26 @@ public sealed class LLMTests : IDisposable
 
     static (int, string) Busy(int status, int n) => (status, new JsonObject { ["error"] = new JsonObject { ["message"] = $"busy {n}" } }.ToJsonString());
 
+    /// <summary>串流的請求伺服器忙時同 Fetch：預設重試 3 次；公司的伺服器、拾音雲端（maxBusyRetries: 1）只重試一次（2026-12-15 code review）</summary>
+    [Fact]
+    public async Task StreamBusyRetriesFollowTheLimit()
+    {
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        try
+        {
+            foreach (var (limit, expected) in new[] { ((int?)null, 4), (1, 2) })
+            {
+                var handler = new ScriptedHandler(Busy(503, 1));
+                using var client = new HttpClient(handler);
+                var response = await ApiRequest.Stream(client, () => new HttpRequestMessage(HttpMethod.Post, "http://api.test/v1/chat/completions"), "Test", _ => { },
+                    CancellationToken.None, allowErrors: true, maxBusyRetries: limit);
+                Assert.Equal(503, response!.Status);
+                Assert.Equal(expected, handler.Requests);
+            }
+        }
+        finally { ApiRequest.RetryDelays = DefaultRetryDelays; }
+    }
+
     [Fact]
     public async Task BusyServerRetriesThreeTimes()
     {

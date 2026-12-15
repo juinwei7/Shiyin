@@ -163,7 +163,8 @@ struct OpenAICompatibleAPI: LLMBackend {
             return .response(try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil))
         }
         var text = "", finish: String?
-        let result = try await APIRequest.stream(request, provider: provider, session: session, allowErrors: true) { line in
+        let result = try await APIRequest.stream(request, provider: provider, session: session, allowErrors: true,
+                                                 busyRetries: plainServerErrors ? 1 : nil) { line in
             guard line != "[DONE]", let chunk = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return }
             if let error = chunk["error"] as? [String: Any] {
                 // 公司的伺服器、拾音雲端自己的錯誤（有 kind，design §36.2）：只顯示伺服器的訊息（R51.6）

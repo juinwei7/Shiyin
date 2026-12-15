@@ -48,7 +48,9 @@ public sealed partial class AppController
     /// <summary>存好改過的紀錄、標題之後：改的是換掉一個詞、逐字稿還有舊的寫法時出現提示條；不是就清掉</summary>
     void OfferTermFix(long meetingId, string oldText, string newText)
     {
-        var offer = Model.TermFix.For(oldText, newText, word => Db.CountOccurrences(meetingId, word).SegmentsChanged);
+        // 逐字稿讀一次、候選在記憶體裡數（同 Mac；規則同 CountOccurrences 的段數）
+        List<string>? texts = null;
+        var offer = Model.TermFix.For(oldText, newText, word => (texts ??= Db.SegmentTexts(meetingId)).Count(t => t.Contains(word, StringComparison.Ordinal)));
         TermFix = offer is null ? null : new TermFixOffer(meetingId, offer);
         Changed?.Invoke(meetingId);
     }

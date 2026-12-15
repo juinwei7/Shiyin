@@ -620,9 +620,15 @@ public static class OtherWindows
         void Reanswer(Data.QuestionRecord record)
         {
             if (Blocked() is not null || record.Id is not long id) return;
-            // 原本的範圍（「目前的資料夾」沒選資料夾時用所有會議，同 Mac）
-            var s = record.Scope switch { "folder" when main.State.FolderFilter is not null => AskScope.Folder, "recent" => AskScope.Recent, _ => AskScope.All };
-            Submit(record.Question, id, s);
+            // 原本的範圍和資料夾（記在回答裡；舊的紀錄沒記時用現在選的），那個資料夾刪掉了、沒選資料夾時用所有會議（同 Mac）
+            var s = record.Scope switch { "folder" => AskScope.Folder, "recent" => AskScope.Recent, _ => AskScope.All };
+            long? folder = null;
+            if (s == AskScope.Folder)
+            {
+                folder = Shiyin.Notes.AskPrompt.Answer.Decode(record.Answer)?.Folder ?? main.State.FolderFilter;
+                if (host.Db.FolderById(folder) is null) { s = AskScope.All; folder = null; }
+            }
+            Submit(record.Question, id, s, folder);
         }
         void Delete(Data.QuestionRecord record)
         {
@@ -634,7 +640,7 @@ public static class OtherWindows
         {
             if (flow.Failure is not { } failure || Blocked() is not null) return;
             flow.ClearFailure();
-            Submit(failure.Run.Question, failure.Run.Replacing, failure.Run.Scope);
+            Submit(failure.Run.Question, failure.Run.Replacing, failure.Run.Scope, failure.Run.Folder);
         }
         string PhaseText() => phase is AskPhase.Answering a
             ? a.Count == 0 ? L.F("用%@找過，沒有相關的會議", AskTab.WordList(a.Words))
@@ -677,14 +683,15 @@ public static class OtherWindows
         }
         flow.Changed += () => Ui.Guard(Render);
         // suggested：點了的例子（R160.10）、重新回答、重試的問題；null 是輸入框裡的字。replacing：重新回答時換掉哪一題
-        void Submit(string? suggested = null, long? replacing = null, AskScope? scopeOverride = null)
+        // folderOverride：重新回答、重試時用原本的資料夾（null 用現在選的）
+        void Submit(string? suggested = null, long? replacing = null, AskScope? scopeOverride = null, long? folderOverride = null)
         {
             var question = (suggested ?? input.Text).Trim();
             // 同時只問一題：錄音中問的那一題還在回答時不送（M§129.1）
             if (question.Length == 0 || Blocked() is not null) return;
             if (suggested is null) input.Text = "";
             var s = scopeOverride ?? scope;
-            var folder = main.State.FolderFilter;
+            var folder = folderOverride ?? main.State.FolderFilter;
             phase = new AskPhase.Keywords();
             follow.Following = true;
             flow.Start(new AskRun { Question = question, Replacing = replacing, Scope = s, Folder = folder }, (run, token) =>
