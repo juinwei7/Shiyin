@@ -156,17 +156,20 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
         return record;
     }
 
-    /// <summary>「停止」（R161.3）：已經出現的內容（結論、重點或建議）加 Stopped 存成一題；什麼都還沒有、或剛好已經回答完存好時回 null</summary>
+    /// <summary>
+    /// 「停止」（R161.3）：已經出現的內容（結論、重點或建議）加 Stopped 存成一題；什麼都還沒有、或剛好已經回答完存好時回 null。
+    /// 重新回答中停止也回 null：原本的回答留著、寫到一半的不存（成功才換掉，R161.5；2026-12-15 發版前的 code review）
+    /// </summary>
     public QuestionRecord? SaveStopped(AskRun run)
     {
         run.Throttle?.Close();
         lock (run.Gate)
         {
-            if (run.Saved || run.Draft is not { } draft || run.Record is null
+            if (run.Saved || run.Replacing is not null || run.Draft is not { } draft || run.Record is null
                 || (draft.Text.Length == 0 && (draft.Points?.Count ?? 0) == 0 && (draft.Suggestions?.Count ?? 0) == 0)) return null;
             run.Saved = true;
             var record = run.Record(run.Complete(draft with { Stopped = true }));
-            if (run.Replacing is long id) db.ReplaceQuestion(id, record); else db.SaveQuestion(record);
+            db.SaveQuestion(record);
             return record;
         }
     }

@@ -39,7 +39,8 @@ extension AppModel {
         let oldTitle = (try? db.meeting(id))?.title
         let saved = perform(.all) { try db.updateInfo(id, title: title, date: date, participants: participants) }
         let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        if saved, let oldTitle, !oldTitle.isEmpty, !newTitle.isEmpty { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
+        // 標題沒改（只改日期、與會者）時不動已經出現的提示（同 Windows；2026-12-15 發版前的 code review）
+        if saved, let oldTitle, !oldTitle.isEmpty, !newTitle.isEmpty, newTitle != oldTitle { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
     }
 
     /// 改會議語言（design §16.3）：之後的轉錄、整理、匯出都用新的語言，已經有的逐字稿和紀錄不會自動重做

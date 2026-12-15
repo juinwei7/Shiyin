@@ -1271,6 +1271,21 @@ public sealed class AppTests : IDisposable
         Assert.DoesNotContain("第二題", bodies[^1]["messages"]![0]!["content"]!.GetValue<string>());
         Assert.False(AskPrompt.Answer.Decode(db.Question(first.Id!.Value)!.Answer)!.Stopped);
 
+        // 3b. 重新回答到一半停止：原本的回答留著，寫到一半的不存（R161.5）
+        var original = db.Question(first.Id!.Value)!.Answer;
+        delay = 120;
+        var reSource = new CancellationTokenSource();
+        var reRun = new AskRun { Question = "誰寄信？", Replacing = first.Id, Partial = _ => { } };
+        var reTask = ask.AskMeeting(id, "誰寄信？", reSource.Token, reRun);
+        for (var i = 0; i < 60 && reRun.Draft is not { Text.Length: > 0 }; i++) await Task.Delay(100);
+        Assert.NotNull(reRun.Draft);
+        reSource.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reTask);
+        Assert.Null(ask.SaveStopped(reRun));
+        Assert.Equal(original, db.Question(first.Id!.Value)!.Answer);
+        Assert.Equal([first.Id, stopped.Id], db.Questions(id).Select(q => q.Id));
+        delay = 1;
+
         // 4. 刪除一題
         db.DeleteQuestion(stopped.Id!.Value);
         Assert.Equal([first.Id], db.Questions(id).Select(q => q.Id));

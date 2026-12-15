@@ -517,9 +517,16 @@ struct LiveAskPanel: View {
         model.askRestore = nil
     }
 
+    /// 這場錄音失敗的那一題（R161.4）：上一場錄音失敗、沒清掉的不顯示在這裡（按重試會問到上一場；2026-12-15 發版前的 code review）
+    private var failure: AskFailure? {
+        guard let failure = model.askFailure, failure.request.replacing == nil, case .live(let id) = failure.request.target,
+              id == model.recorder.meetingId else { return nil }
+        return failure
+    }
+
     private func list(_ proxy: ScrollViewProxy?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if model.liveQuestions.isEmpty && !asking && model.askFailure == nil {
+            if model.liveQuestions.isEmpty && !asking && failure == nil {
                 Text("問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。")
                     .contentFont(.callout)
                     .foregroundStyle(.secondary)
@@ -535,7 +542,7 @@ struct LiveAskPanel: View {
             if asking, model.askStream.request?.replacing == nil {
                 StreamingQuestionView(caption: Self.caption, onCitation: { model.jumpLive(to: $0) },
                                       onGrow: { if follow.following { proxy?.scrollTo("asking", anchor: .top) } }).id("asking")
-            } else if let failure = model.askFailure, failure.request.replacing == nil, case .live = failure.request.target {
+            } else if let failure {
                 FailedQuestionView(failure: failure).id("failure")
             }
         }

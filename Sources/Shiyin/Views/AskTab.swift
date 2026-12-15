@@ -57,9 +57,16 @@ struct AskTab: View {
         model.askRestore = nil
     }
 
+    /// 這場失敗的那一題（R161.4）：有的話不顯示空白時的介紹（2026-12-15 發版前的 code review）
+    private var failure: AskFailure? {
+        guard let failure = model.askFailure, failure.request.replacing == nil, let id = detail.meeting.id,
+              failure.request.target == .meeting(id) || failure.request.target == .live(id) else { return nil }
+        return failure
+    }
+
     private func list(_ proxy: ScrollViewProxy?) -> some View {
         VStack(alignment: .leading, spacing: 18) {
-            if model.meetingQuestions.isEmpty && !asking {
+            if model.meetingQuestions.isEmpty && !asking && failure == nil {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("問這場會議").font(.songti(18))
                     Text("回答只根據這場會議的會議紀錄和逐字稿，每一點都附上時間，點了就能聽原話。")
@@ -79,8 +86,7 @@ struct AskTab: View {
             // 新問的那一題（重新回答的畫在原本的位置）、失敗的那一題（R161.1、R161.4）
             if asking, model.askStream.request?.replacing == nil {
                 StreamingQuestionView(onCitation: seek, onGrow: { if follow.following { proxy?.scrollTo("asking", anchor: .top) } }).id("asking")
-            } else if let failure = model.askFailure, failure.request.replacing == nil,
-                      failure.request.target == .meeting(detail.meeting.id!) || failure.request.target == .live(detail.meeting.id!) {
+            } else if let failure {
                 FailedQuestionView(failure: failure).id("failure")
             }
         }
@@ -738,7 +744,7 @@ struct AskAllView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if model.allQuestions.isEmpty && model.asking != .all {
+                        if model.allQuestions.isEmpty && model.asking != .all && !(model.askFailure.map { $0.request.replacing == nil && $0.request.target == .all } ?? false) {
                             Text("拾音會先找出相關的會議片段，再請整理工具回答，回答附上是哪一場會議、哪個時間點。")
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)

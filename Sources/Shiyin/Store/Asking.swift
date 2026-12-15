@@ -408,17 +408,19 @@ extension AppModel {
 
     // MARK: 停止、重試、重新回答、刪除、拷貝（R161.3～R161.5）
 
-    /// 「停止」：已經出現的內容存成一題、標「已停止」；還沒出字時不留，問題放回輸入框
+    /// 「停止」：已經出現的內容存成一題、標「已停止」；還沒出字時不留，問題放回輸入框。
+    /// 重新回答中停止：原本的回答留著、寫到一半的不存（成功才換掉，R161.5；2026-12-15 發版前的 code review）
     func stopAsk() {
         guard let context = askRun else { return }
         let draft = askStream.draft
         cancelAsk()
         endAsk(context)
+        guard context.request.replacing == nil else { return }
         if var answer = draft, !answer.answer.isEmpty || !(answer.points ?? []).isEmpty || !(answer.suggestions ?? []).isEmpty {
             answer.stopped = true
             context.complete(&answer)
             saveAnswer(context.record(answer), for: context.request)
-        } else if context.request.replacing == nil {
+        } else {
             askRestore = AskRestore(target: context.request.target, question: context.request.question)
         }
     }
