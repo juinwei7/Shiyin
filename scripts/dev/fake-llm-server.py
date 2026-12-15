@@ -21,7 +21,12 @@ json_schema 時把 schema 交給 codex 的 --output-schema；退回 JSON 模式�
   {"fail_once": 503, "retry_after": 2}   設定之後的第一個請求回這個狀態碼，之後正常（測自動重試）；
                                    可以加 "fail_message"（例如帳戶沒有額度的 429）
   {"responses": {"corrections": {…}}}    換掉某種回應的內容：notes、corrections、speakerNames、keywords、answer、clean
+  {"stream_delay": 0.3}            請求有 "stream": true 時（提問邊產生邊顯示，design §136.7）每一小段等幾秒，預設 0.05
+  {"ignore_stream": true}          不管 "stream"，照一般的 JSON 回（測伺服器不支援串流）
   {}                               改回預設
+
+請求有 "stream": true 時照各家的格式回 text/event-stream（Anthropic 的 input_json_delta、OpenAI Responses 的
+response.output_text.delta、OpenAI 相容的 chat.completion.chunk），回應的 JSON 切成約 6 個字一段。
 """
 import threading
 import time
@@ -89,6 +94,10 @@ def answer_for(text):
     return custom.get("notes", NOTES)
 
 
+def chunks(text, size=6):
+    return [text[i:i + size] for i in range(0, len(text), size)]
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -100,6 +109,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("content-length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def stream(self, events):
+        """events：要送的 data（dict 或字串），每段之間等 stream_delay 秒"""
+        self.send_response(200)
+        self.send_header("content-type", "text/event-stream")
+        self.send_header("cache-control", "no-cache")
+        self.end_headers()
+        delay = float(MODE.get("stream_delay", 0.05))
+        try:
+            for event in events:
+                data = event if isinstance(event, str) else json.dumps(event, ensure_ascii=False)
+                name = event.get("type") if isinstance(event, dict) else None
+                self.wfile.write(((f"event: {name}\n" if name else "") + f"data: {data}\n\n").encode())
+                self.wfile.flush()
+                time.sleep(delay)
+        except (BrokenPipeError, ConnectionResetError):
+            pass   # app 按了停止
+        self.close_connection = True
 
     def record(self, body):
         headers = {}
@@ -160,15 +187,31 @@ class Handler(BaseHTTPRequestHandler):
         if MODE.get("delay"):
             time.sleep(float(MODE["delay"]))
 
+        streaming = isinstance(body, dict) and body.get("stream") and not MODE.get("ignore_stream")
         if self.path == "/v1/messages":   # Anthropic
             tool = body["tool_choice"]["name"]
+            if streaming:
+                out = json.dumps(answer_for(tool), ensure_ascii=False)
+                return self.stream([{"type": "message_start", "message": {"id": "msg_fake", "role": "assistant", "content": []}},
+                                    {"type": "content_block_start", "index": 0,
+                                     "content_block": {"type": "tool_use", "id": "toolu_fake", "name": tool, "input": {}}}]
+                                   + [{"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": c}}
+                                      for c in chunks(out)]
+                                   + [{"type": "content_block_stop", "index": 0},
+                                      {"type": "message_delta", "delta": {"stop_reason": "tool_use"}, "usage": {"output_tokens": 1}},
+                                      {"type": "message_stop"}])
             return self.reply(200, {"content": [{"type": "tool_use", "name": tool, "input": answer_for(tool)}],
                                     "stop_reason": "tool_use"})
         if self.path == "/v1/responses":   # OpenAI
             name = body["text"]["format"]["name"]
             out = json.dumps(answer_for(name), ensure_ascii=False)
-            return self.reply(200, {"status": "completed", "output": [
-                {"type": "message", "content": [{"type": "output_text", "text": out}]}]})
+            final = {"status": "completed", "output": [{"type": "message", "content": [{"type": "output_text", "text": out}]}]}
+            if streaming:
+                return self.stream([{"type": "response.created", "response": {"status": "in_progress"}}]
+                                   + [{"type": "response.output_text.delta", "delta": c} for c in chunks(out)]
+                                   + [{"type": "response.output_text.done", "text": out},
+                                      {"type": "response.completed", "response": final}])
+            return self.reply(200, final)
         if self.path == "/v1beta/interactions":   # Gemini
             if MODE.get("gemini_error_array"):
                 return self.reply(400, [{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.",
@@ -191,6 +234,11 @@ class Handler(BaseHTTPRequestHandler):
                 out = json.dumps(answer_for(source), ensure_ascii=False)
             if MODE.get("fence"):
                 out = "好的，以下是結果：\n```json\n" + out + "\n```"
+            if streaming:
+                return self.stream([{"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {"content": c}, "finish_reason": None}]}
+                                    for c in chunks(out)]
+                                   + [{"object": "chat.completion.chunk", "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]},
+                                      "[DONE]"])
             return self.reply(200, {"choices": [{"index": 0, "finish_reason": "stop",
                                                  "message": {"role": "assistant", "content": out}}]})
         self.reply(404, {"error": {"message": "not found"}})

@@ -952,6 +952,18 @@ final class AppModel {
     var allQuestions: [QuestionRecord] = []
     @ObservationIgnored var askTask: Task<Void, Never>?
     @ObservationIgnored var askProcess: Subprocess?
+    /// 正在回答的那一題和一半的回答（design §136.4）：只有正在回答的那一塊讀它，出字時清單、錄音畫面不重排
+    let askStream = AskStream()
+    /// 正在進行的這一次提問（停止時怎麼存）
+    @ObservationIgnored var askRun: AskRun?
+    /// 回答失敗的那一題（R161.4）：留在畫面上、可以重試；不存進問答紀錄
+    var askFailure: AskFailure?
+    /// 還沒出字就停止的那一題（R161.3）：輸入框看到是自己的就把問題放回去
+    var askRestore: AskRestore?
+    #if DEBUG
+    /// -debugCaptureClipboard YES 時拷貝不寫進剪貼簿，存在這裡（design §136.7；DEBUG 的拷貝會蓋掉使用者的剪貼簿）
+    @ObservationIgnored var debugClipboard: String?
+    #endif
     /// 錄音中提問（design §129、R154）：這場錄音中問過的問答（錄音開始、回答回來時才變，錄音畫面的提問區只看這個）
     var liveQuestions: [QuestionRecord] = []
     /// 錄音畫面右欄目前的分頁（我的筆記｜提問）：跟著這場錄音，錄音開始時回到筆記

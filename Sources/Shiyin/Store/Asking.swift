@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import GRDB
 
 /// 一組問答（design §21.8）：meeting_id 是 NULL 時是問所有會議
@@ -68,6 +68,22 @@ extension AppDatabase {
         }
     }
 
+    func question(id: Int64) throws -> QuestionRecord? {
+        try pool.read { db in try QuestionRecord.fetchOne(db, key: id) }
+    }
+
+    /// 重新回答（R161.5）：同一個 id 換掉回答，清單裡的位置不變
+    func replaceQuestion(id: Int64, with record: QuestionRecord) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE questions SET scope = ?, answer = ?, provider = ?, created_at = ? WHERE id = ?",
+                           arguments: [record.scope, record.answer, record.provider, record.createdAt, id])
+        }
+    }
+
+    func deleteQuestion(id: Int64) throws {
+        try pool.write { db in try db.execute(sql: "DELETE FROM questions WHERE id = ?", arguments: [id]) }
+    }
+
     func deleteQuestions(meetingId: Int64?) throws {
         try pool.write { db in
             if let meetingId {
@@ -116,9 +132,10 @@ extension AppModel {
 
     // MARK: 一場會議
 
-    func askMeeting(_ question: String) {
+    /// meetingId：沒給是目前選的那一場；replacing：重新回答時換掉哪一題（R161.5）
+    func askMeeting(_ question: String, meetingId: Int64? = nil, replacing: Int64? = nil) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, asking == nil, let id = selection, let meeting = try? db.meeting(id) else { return }
+        guard !question.isEmpty, asking == nil, let id = meetingId ?? selection, let meeting = try? db.meeting(id) else { return }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
         if let reason = askUnavailableReason { errorMessage = reason; return }
         let provider = AppSettings.provider, model = AppSettings.model
@@ -128,18 +145,23 @@ extension AppModel {
             let speaker = s.speaker.map { (names[$0] ?? language.defaultSpeaker($0)) + language.text(zh: "：", en: ": ", ja: "：") } ?? ""
             return "[\(TimeFormat.string(s.start))] \(speaker)\(s.text)"
         }
-        let history = meetingQuestions.suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0)) } }
+        // 追問用的之前的問答：重新回答時只取這一題前面的
+        let earlier = ((try? db.questions(meetingId: id)) ?? []).filter { q in replacing.map { (q.id ?? 0) < $0 } ?? true }
+        let history = earlier.suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0, language: language)) } }
         let documents = ((try? db.documents(id)) ?? []).map(DocumentText.init)
         let screens = ((try? db.screens(id)) ?? []).map(ScreenText.init)
         let prompt = AskPrompt.meetingPrompt(meeting: meeting, notes: meeting.decodedNotes, lines: lines, history: history, question: question,
                                              today: AskPrompt.today, documents: documents, screens: screens)
         let system = AskPrompt.meetingSystem(language, documents: !documents.isEmpty, screens: !screens.isEmpty)
-        run(.meeting(id)) {
+        let request = AskRequest(target: .meeting(id), question: question, provider: provider, replacing: replacing)
+        run(request, record: { answer in
+            QuestionRecord(meetingId: id, question: question, answer: Self.json(answer), provider: provider.rawValue)
+        }) { context in
+            context.documentCitations = !documents.isEmpty
             let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, system: system,
-                                                   prompt: prompt, format: AskPrompt.meetingFormat, onStart: { self.askProcess = $0 })
-            return QuestionRecord(meetingId: id, question: question,
-                                  answer: Self.json(AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)),
-                                  provider: provider.rawValue)
+                                                   prompt: prompt, format: AskPrompt.meetingFormat, onStart: { self.askProcess = $0 },
+                                                   onPartial: self.askPartial(context))
+            return AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)
         }
     }
 
@@ -159,25 +181,29 @@ extension AppModel {
     /// 錄音中提問（R154.1）：用到目前為止定稿的即時逐字稿（還在變的那一句不送）、我的筆記、標記重點、參考文件、畫面的文字
     /// 回傳送出了沒；沒送出（不能問、正在問別的）時輸入框的字要留著
     @discardableResult
-    func askLive(_ question: String) -> Bool {
+    func askLive(_ question: String, replacing: Int64? = nil) -> Bool {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, asking == nil, recorder.isRecording, let id = recorder.meetingId, let meeting = try? db.meeting(id) else { return false }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
         if let reason = liveAskUnavailableReason { errorMessage = reason; return false }
         let provider = AppSettings.provider, model = AppSettings.model
         let lines = LiveAsk.transcript(recorder.liveLines)
-        let history = liveQuestions.suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0)) } }
+        let earlier = liveQuestions.filter { q in replacing.map { (q.id ?? 0) < $0 } ?? true }
+        let history = earlier.suffix(3).compactMap { q in q.decoded.map { (q.question, AskPrompt.historyText($0, language: meeting.meetingLanguage)) } }
         let documents = ((try? db.documents(id)) ?? []).map(DocumentText.init)
         let screens = ((try? db.screens(id)) ?? []).map(ScreenText.init)
         let prompt = AskPrompt.livePrompt(meeting: meeting, lines: lines, bookmarks: (try? db.bookmarks(id)) ?? [], history: history,
                                           question: question, today: AskPrompt.today, documents: documents, screens: screens)
         let system = AskPrompt.liveSystem(meeting.meetingLanguage, documents: !documents.isEmpty, screens: !screens.isEmpty)
-        run(.live(id)) {
+        let request = AskRequest(target: .live(id), question: question, provider: provider, replacing: replacing)
+        run(request, record: { answer in
+            QuestionRecord(meetingId: id, scope: QuestionRecord.liveScope, question: question, answer: Self.json(answer), provider: provider.rawValue)
+        }) { context in
+            context.documentCitations = !documents.isEmpty
             let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, system: system,
-                                                   prompt: prompt, format: AskPrompt.meetingFormat, onStart: { self.askProcess = $0 })
-            return QuestionRecord(meetingId: id, scope: QuestionRecord.liveScope, question: question,
-                                  answer: Self.json(AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)),
-                                  provider: provider.rawValue)
+                                                   prompt: prompt, format: AskPrompt.meetingFormat, onStart: { self.askProcess = $0 },
+                                                   onPartial: self.askPartial(context))
+            return AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)
         }
         return true
     }
@@ -195,7 +221,7 @@ extension AppModel {
 
     // MARK: 所有會議
 
-    func askAll(_ question: String, scope: AskScope) {
+    func askAll(_ question: String, scope: AskScope, replacing: Int64? = nil) {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, asking == nil else { return }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
@@ -205,7 +231,10 @@ extension AppModel {
         let folder = folderFilter
         let today = AskPrompt.today
         askPhase = .keywords
-        run(.all) {
+        let request = AskRequest(target: .all, question: question, provider: provider, scope: scope, replacing: replacing)
+        run(request, record: { answer in
+            QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
+        }) { context in
             // 1. 抽關鍵詞；問題有時間範圍時也抽日期（R139.3）
             struct Keywords: Decodable {
                 var keywords: [String]
@@ -221,23 +250,26 @@ extension AppModel {
             // 2. 那段期間的會議和全文搜尋，挑會議和片段
             let blocks = self.askBlocks(keywords: keywords, scope: scope, folder: folder, range: range)
             self.askPhase = .answering(keywords: keywords, count: blocks.count)
-            guard !blocks.isEmpty else {
-                let answer = AskPrompt.Answer(answer: range == nil ? String(localized: "找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。")
-                                                                   : String(localized: "\(range!.lowerBound)～\(range!.upperBound) 沒有會議，也找不到跟這個問題有關的會議。"),
-                                              found: false, citations: [], keywords: keywords, meetingIds: [],
-                                              dateFrom: range?.lowerBound, dateTo: range?.upperBound)
-                return QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
+            // 存成一題之前補上用了哪些詞、送了哪些會議、哪段期間（停止時也補）
+            let ids = blocks.map(\.id)
+            context.meetingIds = Set(ids)
+            context.complete = { answer in
+                answer.keywords = keywords
+                answer.meetingIds = ids
+                answer.dateFrom = range?.lowerBound
+                answer.dateTo = range?.upperBound
             }
-            // 3. 回答
+            guard !blocks.isEmpty else {
+                return AskPrompt.Answer(answer: range == nil ? String(localized: "找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。")
+                                                             : String(localized: "\(range!.lowerBound)～\(range!.upperBound) 沒有會議，也找不到跟這個問題有關的會議。"),
+                                        found: false, citations: [])
+            }
+            // 3. 回答（邊產生邊顯示，design §136.4）
             let raw = try await AskPrompt.generate(AskPrompt.Answer.self, provider: provider, model: model, system: AskPrompt.allSystem(language),
                                                    prompt: AskPrompt.allPrompt(language, blocks: blocks, question: question, today: today),
-                                                   format: AskPrompt.allFormat, onStart: { self.askProcess = $0 })
-            var answer = AskPrompt.validate(raw, meetingIds: Set(blocks.map(\.id)))
-            answer.keywords = keywords
-            answer.meetingIds = blocks.map(\.id)
-            answer.dateFrom = range?.lowerBound
-            answer.dateTo = range?.upperBound
-            return QuestionRecord(meetingId: nil, scope: scope.rawValue, question: question, answer: Self.json(answer), provider: provider.rawValue)
+                                                   format: AskPrompt.allFormat, onStart: { self.askProcess = $0 },
+                                                   onPartial: self.askPartial(context))
+            return AskPrompt.validate(raw, meetingIds: Set(ids))
         }
     }
 
@@ -308,38 +340,152 @@ extension AppModel {
         return blocks
     }
 
-    /// 共用的流程：標記正在問、可以取消、存問答、更新畫面
-    private func run(_ target: AskTarget, _ work: @escaping @MainActor () async throws -> QuestionRecord) {
-        asking = target
+    /// 共用的流程：標記正在問、可以停止、存問答（重新回答時換掉那一題）、更新畫面；失敗時留下這一題可以重試（R161.4）。
+    /// record：把回答存成一題；work：問、回傳 validate 過的回答
+    private func run(_ request: AskRequest, record: @escaping @MainActor (AskPrompt.Answer) -> QuestionRecord,
+                     work: @escaping @MainActor (AskRun) async throws -> AskPrompt.Answer) {
+        let context = AskRun(request: request, record: record)
+        askRun = context
+        asking = request.target
+        askFailure = nil
+        askRestore = nil
+        askStream.start(request)
         askTask = Task {
             defer {
-                asking = nil
-                askTask = nil
-                askProcess = nil
+                context.throttle?.close()
+                // 停止後馬上又問了別的：那一題的狀態不能清掉
+                if askRun === context {
+                    askRun = nil
+                    asking = nil
+                    askPhase = nil
+                    askTask = nil
+                    askProcess = nil
+                    askStream.finish()
+                }
             }
             do {
                 // 送到雲端時帶這是哪一場的提問（LLMUse）；問所有會議沒有會議編號
-                let record = try await LLMUse.$current.withValue(LLMUse(meeting: target.meetingId, purpose: "ask")) { try await work() }
-                guard !Task.isCancelled else { return }
-                try db.saveQuestion(record)
+                var answer = try await LLMUse.$current.withValue(LLMUse(meeting: request.target.meetingId, purpose: "ask")) { try await work(context) }
+                guard !Task.isCancelled, askRun === context else { return }
+                context.complete(&answer)
+                saveAnswer(context.record(answer), for: request)
                 UsageStats.shared.asked()
-                // 等回答的時候可能已經換到別場：只在還看著這一場時重讀（meetingQuestions 整個 app 只有一份；回到這一場時分頁出現會再讀）
-                switch target {
-                case .meeting(let id):
-                    if selection == id { loadMeetingQuestions(id) }
-                case .live(let id):
-                    // 錄音中問的：錄音畫面的清單；已經停止錄音、在看這場時是會議頁的「提問」分頁
-                    if recorder.meetingId == id { loadLiveQuestions() }
-                    if selection == id { loadMeetingQuestions(id) }
-                case .all:
-                    loadAllQuestions()
-                }
             } catch is CancellationError {
             } catch {
-                // CLI 被結束（按了取消）時也會丟錯誤
-                if !Task.isCancelled { errorMessage = error.localizedDescription }
+                // CLI 被結束（按了停止）時也會丟錯誤
+                if !Task.isCancelled && askRun === context { askFailure = AskFailure(request: request, message: error.localizedDescription) }
             }
         }
+    }
+
+    /// 給 AskPrompt.generate 的 onPartial（design §136.4）：節流後在主執行緒讀一半的回答，只有還在問這一題時才更新
+    func askPartial(_ context: AskRun) -> @Sendable (String) -> Void {
+        let throttle = LLMStreamThrottle { [weak self, weak context] text in
+            guard let self, let context, self.askRun === context else { return }
+            self.askStream.draft = AskPrompt.partialAnswer(text, meetingIds: context.meetingIds, documentCitations: context.documentCitations)
+        }
+        context.throttle = throttle
+        return throttle.onPartial
+    }
+
+    /// 存一題，重讀看得到的清單：等回答的時候可能已經換到別場，只在還看著這一場時重讀（meetingQuestions 整個 app 只有一份；回到這一場時分頁出現會再讀）
+    private func saveAnswer(_ record: QuestionRecord, for request: AskRequest) {
+        do {
+            if let id = request.replacing { try db.replaceQuestion(id: id, with: record) } else { try db.saveQuestion(record) }
+        } catch {
+            errorMessage = error.localizedDescription
+            return
+        }
+        reloadQuestions(meetingId: record.meetingId)
+    }
+
+    private func reloadQuestions(meetingId: Int64?) {
+        guard let meetingId else { loadAllQuestions(); return }
+        // 錄音中問的：錄音畫面的清單；已經停止錄音、在看這場時是會議頁的「提問」分頁
+        if recorder.meetingId == meetingId { loadLiveQuestions() }
+        if selection == meetingId { loadMeetingQuestions(meetingId) }
+    }
+
+    // MARK: 停止、重試、重新回答、刪除、拷貝（R161.3～R161.5）
+
+    /// 「停止」：已經出現的內容存成一題、標「已停止」；還沒出字時不留，問題放回輸入框
+    func stopAsk() {
+        guard let context = askRun else { return }
+        let draft = askStream.draft
+        cancelAsk()
+        askRun = nil
+        asking = nil
+        askPhase = nil
+        askTask = nil
+        askProcess = nil
+        askStream.finish()
+        context.throttle?.close()
+        if var answer = draft, !answer.answer.isEmpty || !(answer.points ?? []).isEmpty || !(answer.suggestions ?? []).isEmpty {
+            answer.stopped = true
+            context.complete(&answer)
+            saveAnswer(context.record(answer), for: context.request)
+        } else if context.request.replacing == nil {
+            askRestore = AskRestore(target: context.request.target, question: context.request.question)
+        }
+    }
+
+    /// 失敗的那一題按「重試」
+    func retryAsk() {
+        guard let failure = askFailure, asking == nil else { return }
+        askFailure = nil
+        let request = failure.request
+        switch request.target {
+        case .meeting(let id): askMeeting(request.question, meetingId: id, replacing: request.replacing)
+        case .live: askLive(request.question, replacing: request.replacing)
+        case .all: askAll(request.question, scope: request.scope, replacing: request.replacing)
+        }
+    }
+
+    /// 同一題再問一次，成功後換掉原本的回答。還在錄這場而且是錄音中問的用即時逐字稿，其他用正式逐字稿（存成一般的提問）；
+    /// 問所有會議用原本的範圍（「目前的資料夾」沒選資料夾時用所有會議）
+    func reanswer(_ record: QuestionRecord) {
+        guard asking == nil, let id = record.id else { return }
+        if let meetingId = record.meetingId {
+            if record.isLive, recorder.isRecording, recorder.meetingId == meetingId { askLive(record.question, replacing: id) }
+            else { askMeeting(record.question, meetingId: meetingId, replacing: id) }
+        } else {
+            var scope = AskScope(rawValue: record.scope) ?? .all
+            if scope == .folder && folderFilter == nil { scope = .all }
+            askAll(record.question, scope: scope, replacing: id)
+        }
+    }
+
+    /// 這一題不能重新回答、刪除的原因（正在回答、整理工具不能用）；可以是 nil
+    var questionActionBlocked: String? {
+        if asking != nil { return String(localized: "正在回答上一個問題") }
+        return askUnavailableReason
+    }
+
+    func deleteQuestion(_ record: QuestionRecord) {
+        guard let id = record.id, askStream.request?.replacing != id else { return }
+        try? db.deleteQuestion(id: id)
+        reloadQuestions(meetingId: record.meetingId)
+    }
+
+    /// 離開那一頁時清掉失敗的那一題（R161.4）
+    func clearAskFailure(_ target: AskTarget) {
+        if askFailure?.request.target == target { askFailure = nil }
+    }
+
+    /// 拷貝回答（純文字，介面語言）
+    func copyAnswer(_ record: QuestionRecord) {
+        guard let answer = record.decoded else { return }
+        let content = AnswerContent(answer, meetingTitle: { id in self.meetings.first { $0.id == id }?.meeting.displayTitle },
+                                    meetingDate: { id in self.meetings.first { $0.id == id }?.meeting.meetingDate })
+        copyText(content.plainText)
+    }
+
+    func copyText(_ text: String) {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "debugCaptureClipboard") { debugClipboard = text; return }
+        #endif
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     private static func json(_ answer: AskPrompt.Answer) -> String {
@@ -389,6 +535,14 @@ enum LiveAsk {
         AskPrompt.liveLines(lines.map { ($0.start, $0.text) })
     }
 
+    /// 常用的問題（R162.4）：按鈕上的短名字、送出的問題
+    static var quickQuestions: [(label: String, question: String)] {
+        [(String(localized: "剛剛在講什麼"), String(localized: "最近幾分鐘在討論什麼？重點是什麼？")),
+         (String(localized: "決定了什麼"), String(localized: "到目前為止決定了什麼？還有什麼還沒定案？")),
+         (String(localized: "幫我想一句回覆"), String(localized: "針對剛剛的討論，幫我想一句現在可以說的回覆。")),
+         (String(localized: "我可以問什麼"), String(localized: "有哪些地方還沒講清楚、我可以提出來問？"))]
+    }
+
     /// 不能問的原因：即時逐字稿關著（而且沒有句子）→ 整理工具還沒設定好 → 還沒有定稿的句子；可以問是 nil
     static func unavailableReason(liveTranscription: Bool, hasLines: Bool, provider: String?) -> String? {
         if !liveTranscription && !hasLines { return String(localized: "即時逐字稿關著，錄完才能提問") }
@@ -407,5 +561,65 @@ enum LiveAsk {
             seconds < line.start ? line.start - seconds : seconds > line.end ? seconds - line.end : 0
         }
         return lines.min { distance($0) < distance($1) }?.id
+    }
+}
+
+/// 正在問的那一題（design §136.4）
+struct AskRequest: Equatable {
+    var target: AskTarget
+    var question: String
+    var provider: LLMProvider
+    /// 問所有會議的範圍
+    var scope: AskScope = .all
+    /// 重新回答：換掉哪一題（問答的 id）
+    var replacing: Int64?
+    var startedAt = Date()
+}
+
+/// 回答失敗的那一題（R161.4）
+struct AskFailure: Equatable {
+    var request: AskRequest
+    var message: String
+}
+
+/// 還沒出字就停止的那一題（R161.3）：問題放回輸入框
+struct AskRestore: Equatable {
+    var target: AskTarget
+    var question: String
+}
+
+/// 正在回答的那一塊讀的（design §136.4）：出字時只有它重畫
+@Observable @MainActor
+final class AskStream {
+    private(set) var request: AskRequest?
+    /// 一半的回答（節流後才設）；還沒出字是 nil
+    var draft: AskPrompt.Answer?
+
+    func start(_ request: AskRequest) {
+        self.request = request
+        draft = nil
+    }
+
+    func finish() {
+        request = nil
+        draft = nil
+    }
+}
+
+/// 一次提問進行中的東西（design §136.4）：節流、驗證出處要的、停止時怎麼存
+@MainActor
+final class AskRun {
+    let request: AskRequest
+    let record: (AskPrompt.Answer) -> QuestionRecord
+    /// 驗證出處用：問所有會議是送出的會議；單場 nil
+    var meetingIds: Set<Int64>?
+    var documentCitations = false
+    /// 存成一題之前補上的（問所有會議的關鍵詞、找到的會議、日期）
+    var complete: (inout AskPrompt.Answer) -> Void = { _ in }
+    var throttle: LLMStreamThrottle?
+
+    init(request: AskRequest, record: @escaping (AskPrompt.Answer) -> QuestionRecord) {
+        self.request = request
+        self.record = record
     }
 }

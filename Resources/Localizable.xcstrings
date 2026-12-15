@@ -118,6 +118,23 @@
         }
       }
     },
+    "%@ 回傳錯誤：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 返回错误：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ returned an error: %2$@"
+          }
+        }
+      }
+    },
     "%@ 建立的": {
       "extractionState": "manual",
       "localizations": {
@@ -1957,6 +1974,23 @@
         }
       }
     },
+    "AI 的建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI 的建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI suggestions"
+          }
+        }
+      }
+    },
     "API key": {
       "extractionState": "manual"
     },
@@ -1979,6 +2013,23 @@
     },
     "Anthropic API": {
       "extractionState": "manual"
+    },
+    "Anthropic 回傳錯誤：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic 返回错误：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anthropic returned an error: %@"
+          }
+        }
+      }
     },
     "Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。": {
       "extractionState": "manual",
@@ -2563,6 +2614,23 @@
     },
     "OpenAI API": {
       "extractionState": "manual"
+    },
+    "OpenAI 回傳錯誤：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI 返回错误：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenAI returned an error: %@"
+          }
+        }
+      }
     },
     "OpenAI 相容 API": {
       "extractionState": "manual",
@@ -6396,6 +6464,40 @@
         }
       }
     },
+    "停止回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop answering"
+          }
+        }
+      }
+    },
+    "停止回答，已經出現的內容會留下來": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止回答，已经出现的内容会留下来"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop answering; what has appeared so far is kept"
+          }
+        }
+      }
+    },
     "停止的時間": {
       "extractionState": "manual",
       "localizations": {
@@ -7894,6 +7996,23 @@
         }
       }
     },
+    "再問一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再问一次"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask again"
+          }
+        }
+      }
+    },
     "再多唸一點：有聲音的部分要 10 秒以上。": {
       "extractionState": "manual",
       "localizations": {
@@ -9171,6 +9290,23 @@
         }
       }
     },
+    "到目前為止決定了什麼？還有什麼還沒定案？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "到目前为止决定了什么？还有什么还没定案？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What has been decided so far? What is still open?"
+          }
+        }
+      }
+    },
     "到設定的「模型與空間」下載": {
       "extractionState": "manual",
       "localizations": {
@@ -9366,6 +9502,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "just now"
+          }
+        }
+      }
+    },
+    "剛剛在講什麼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刚刚在讲什么"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was just said"
           }
         }
       }
@@ -11473,19 +11626,19 @@
         }
       }
     },
-    "問這場會議到目前為止說過的內容，例如「剛剛決定了什麼？」「上線日期講到哪一天？」回答根據即時逐字稿，點時間點就捲到那一句。": {
+    "問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "问这场会议到目前为止说过的内容，例如“刚刚决定了什么？”“上线日期讲到哪一天？”回答根据实时文字稿，点时间点就卷到那一句。"
+            "value": "问这场会议到目前为止说过的内容。回答根据实时文字稿，点时间点就卷到那一句。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ask about what has been said in this meeting so far, for example “What did we just decide?” or “Which launch date was mentioned?” Answers are based on the live transcript; click a time to scroll to that line."
+            "value": "Ask about what has been said in this meeting so far. Answers are based on the live transcript; click a time to jump to that line."
           }
         }
       }
@@ -13125,6 +13278,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已下载（60 MB）"
+          }
+        }
+      }
+    },
+    "已停止": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stopped"
           }
         }
       }
@@ -15466,6 +15636,23 @@
         }
       }
     },
+    "幫我想一句回覆": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "帮我想一句回复"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggest a reply"
+          }
+        }
+      }
+    },
     "幫說話者取名時，「用這段聲音認得他」預設是勾的，之後的會議會自動認出他；這位說話者其實混了別人、或收音很差時取消勾選，名字照改、但不記這段聲音。人物頁的「會議」裡，拿來認他的那幾場後面有聲音圖示，按右鍵（或「⋯」）可以「不要用這場的聲音認他」或改回來。": {
       "extractionState": "manual",
       "localizations": {
@@ -16540,6 +16727,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "I understand and agree"
+          }
+        }
+      }
+    },
+    "我可以問什麼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "我可以问什么"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What could I ask"
           }
         }
       }
@@ -17817,6 +18021,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "复制"
+          }
+        }
+      }
+    },
+    "拷貝問題": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制问题"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Question"
+          }
+        }
+      }
+    },
+    "拷貝回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy Answer"
+          }
+        }
+      }
+    },
+    "拷貝這一條建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制这一条建议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy this suggestion"
           }
         }
       }
@@ -21971,6 +22226,23 @@
         }
       }
     },
+    "最近幾分鐘在討論什麼？重點是什麼？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最近几分钟在讨论什么？重点是什么？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What has been discussed in the last few minutes? What are the key points?"
+          }
+        }
+      }
+    },
     "會加上公司的浮水印（每一頁寫著你的名字和匯出時間）。": {
       "extractionState": "manual",
       "localizations": {
@@ -22960,6 +23232,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "You can’t merge while there’s a split point"
+          }
+        }
+      }
+    },
+    "有哪些地方還沒講清楚、我可以提出來問？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有哪些地方还没讲清楚、我可以提出来问？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What hasn't been made clear yet that I could ask about?"
           }
         }
       }
@@ -24009,6 +24298,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cancelling…"
+          }
+        }
+      }
+    },
+    "正在回答…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在回答…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answering…"
           }
         }
       }
@@ -25155,6 +25461,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "永久删除这场会议？"
+          }
+        }
+      }
+    },
+    "決定了什麼": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "决定了什么"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What was decided"
           }
         }
       }
@@ -32912,6 +33235,23 @@
         }
       }
     },
+    "這些是 AI 依會議內容提出的想法，不是會議裡說過或決定的事": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这些是 AI 依会议内容提出的想法，不是会议里说过或决定的事"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These are ideas from the AI based on the meeting, not things said or decided in the meeting"
+          }
+        }
+      }
+    },
     "這些會議都已經在「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -35940,6 +36280,23 @@
         }
       }
     },
+    "重新回答": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新回答"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Answer Again"
+          }
+        }
+      }
+    },
     "重新整理": {
       "extractionState": "manual",
       "localizations": {
@@ -36259,6 +36616,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "重点标记 %lld"
+          }
+        }
+      }
+    },
+    "針對剛剛的討論，幫我想一句現在可以說的回覆。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "针对刚刚的讨论，帮我想一句现在可以说的回复。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Based on what was just discussed, suggest one thing I could say now."
           }
         }
       }
@@ -39093,6 +39467,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "（%@ 方案）"
+          }
+        }
+      }
+    },
+    "（%lld 秒）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（%lld 秒）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (%lld s)"
           }
         }
       }

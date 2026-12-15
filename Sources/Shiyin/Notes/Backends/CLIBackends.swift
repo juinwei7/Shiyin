@@ -9,19 +9,43 @@ struct ClaudeCLI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
+        try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
+    }
+
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+    }
+
+    private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                     onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
         guard let exe = Paths.findTool("claude") else { throw LLMError.notInstalled("claude") }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         // 不能加 --bare：--bare 不讀 OAuth 登入資訊。有畫面的圖片時（design §83.5）改用 stream-json：
-        // stdin 一行使用者訊息（提示詞、每張的說明和圖片），最後一行一樣是 result（structured_output）
-        let streaming = !images.isEmpty
-        var args = ["-p"] + (streaming ? ["--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
+        // stdin 一行使用者訊息（提示詞、每張的說明和圖片），最後一行一樣是 result（structured_output）。
+        // 邊產生邊顯示（design §136.2）：輸出用 stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡
+        let streamInput = !images.isEmpty
+        let streamOutput = streamInput || onPartial != nil
+        var args = ["-p"] + (streamInput ? ["--input-format", "stream-json"] : [])
+            + (streamOutput ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
+            + (onPartial != nil ? ["--include-partial-messages"] : [])
             + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", format.schema]
         if !model.isEmpty { args += ["--model", model] }
         let process = Subprocess(exe, args, directory: dir)
         onStart(process)
-        let input = streaming ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)
-        let result = try await process.run(input: input, timeout: LLMClient.timeout)
+        let input = streamInput ? try Self.streamMessage(prompt, images: images) : Data(prompt.utf8)
+        let partial = OSAllocatedUnfairLock(initialState: "")
+        let result = try await process.run(input: input, timeout: LLMClient.timeout, onLine: onPartial.map { onPartial in
+            { line in
+                guard let delta = Self.partialDelta(line) else { return }
+                let text = partial.withLock { text -> String in
+                    if case .text(let more) = delta { text += more } else { text = "" }
+                    return text
+                }
+                if !text.isEmpty { onPartial(text) }
+            }
+        })
         let text = String(decoding: result.stdout, as: UTF8.self)
         guard let line = text.split(separator: "\n").last(where: { $0.hasPrefix("{") }),
               let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
@@ -38,6 +62,29 @@ struct ClaudeCLI: LLMBackend {
             throw LLMError.failed(String(message.prefix(500)), cause: .cliError)
         }
         return try JSONSerialization.data(withJSONObject: object["structured_output"]!)
+    }
+
+    enum PartialDelta: Equatable {
+        /// 結構化輸出（模型呼叫 StructuredOutput 工具）重新開始：重試時會再開一個
+        case reset
+        case text(String)
+    }
+
+    /// stream-json 的一行（--include-partial-messages，design §136.2）：工具輸入的一小段 JSON；其他的行是 nil
+    nonisolated static func partialDelta(_ line: String) -> PartialDelta? {
+        guard line.contains("\"stream_event\""),
+              let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+              object["type"] as? String == "stream_event", let event = object["event"] as? [String: Any] else { return nil }
+        switch event["type"] as? String {
+        case "content_block_start":
+            return (event["content_block"] as? [String: Any])?["type"] as? String == "tool_use" ? .reset : nil
+        case "content_block_delta":
+            guard let delta = event["delta"] as? [String: Any], delta["type"] as? String == "input_json_delta",
+                  let text = delta["partial_json"] as? String, !text.isEmpty else { return nil }
+            return .text(text)
+        default:
+            return nil
+        }
     }
 
     /// stream-json 的一行使用者訊息：提示詞，再來每張畫面的說明和圖片

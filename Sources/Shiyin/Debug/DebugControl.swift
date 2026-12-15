@@ -519,10 +519,35 @@ enum DebugControl {
             case .answering(_, let count): "answering:\(count)"
             case nil: ""
             }
-            write(["asking": model.asking != nil, "askPhase": phase, "questions": list.map { ["question": $0.question, "scope": $0.scope, "provider": $0.provider,
-                                                                            "answer": (try? JSONSerialization.jsonObject(with: Data($0.answer.utf8))) ?? [:]] }],
+            // 正在回答的一半的回答、失敗的那一題、放回輸入框的問題（design §136.7）
+            let draft = model.askStream.draft
+            let stream: [String: Any] = model.askStream.request.map { request in
+                ["question": request.question, "replacing": request.replacing ?? -1, "answer": draft?.answer ?? "",
+                 "points": draft?.points?.count ?? 0, "suggestions": draft?.suggestions?.count ?? 0, "citations": draft?.citations.count ?? 0]
+            } ?? [:]
+            let failure: [String: Any] = model.askFailure.map { ["question": $0.request.question, "message": $0.message, "replacing": $0.request.replacing ?? -1] } ?? [:]
+            write(["asking": model.asking != nil, "askPhase": phase, "stream": stream, "failure": failure,
+                   "restore": model.askRestore?.question ?? "",
+                   "questions": list.map { ["id": $0.id ?? -1, "question": $0.question, "scope": $0.scope, "provider": $0.provider,
+                                            "answer": (try? JSONSerialization.jsonObject(with: Data($0.answer.utf8))) ?? [:]] }],
                   to: args[2])
         case "cancelask": model.cancelAsk()
+        // 停止、重試、重新回答、刪除一題、拷貝回答（design §136.7）：askstop；askretry；reanswer <問答 id>；askdelete <問答 id>；
+        // askcopy <問答 id> <輸出.json>（要用 -debugCaptureClipboard YES 開，不碰使用者的剪貼簿）；livequick <1～4>（錄音中的常用問題）
+        case "askstop": model.stopAsk()
+        case "askretry": model.retryAsk()
+        case "reanswer", "askdelete", "askcopy":
+            guard args.count > 1, let qid = Int64(args[1]), let record = try? model.db.question(id: qid) else { break }
+            switch args[0] {
+            case "reanswer": model.reanswer(record)
+            case "askdelete": model.deleteQuestion(record)
+            default:
+                model.debugClipboard = nil
+                model.copyAnswer(record)
+                if args.count > 2 { write(["text": model.debugClipboard ?? ""], to: args[2]) }
+            }
+        case "livequick":
+            if args.count > 1, let n = Int(args[1]), LiveAsk.quickQuestions.indices.contains(n - 1) { model.askLive(LiveAsk.quickQuestions[n - 1].question) }
         // 錄音中提問（design §129.3）：liveask <問題>（等於在錄音畫面的提問按送出）；livejump <時間>（等於點回答裡出處的時間點）；
         // recordingtab notes|ask（等於按右欄的分頁）
         case "liveask": model.askLive(args.dropFirst().joined(separator: " "))

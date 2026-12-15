@@ -8,5 +8,7 @@
   "{\"answer\":\"found 是字串\",\"citations\":[],\"found\":false}",
   null,
   null,
+  "{\"answer\":\"有 AI 的建議\",\"citations\":[],\"found\":true,\"points\":[],\"suggestions\":[\"先問小王\",\"可以說：好\"]}",
+  "{\"answer\":\"停止過的\",\"citations\":[],\"found\":true,\"stopped\":true}",
   null
 ]

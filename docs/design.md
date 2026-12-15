@@ -5136,6 +5136,86 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 - 移到垃圾桶：右鍵、⌘⌫、Delete、選單列、多選都直接移、出現提示；垃圾桶裡 Delete 仍要確認。
 - `scripts/dev/smoke.sh` 全過；`swift test` 全過。
 
+## 136. 提問：回答邊產生邊顯示、AI 的建議分開標（R161、R162，D257、D258）
+
+Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照舊，這裡只寫改的。
+
+### 136.1 串流的介面（`LLMBackend.streamJSON`）
+
+- `LLMBackend` 多一個 `streamJSON(system:prompt:format:images:onStart:onPartial:)`，回傳跟 `generateJSON` 一樣的完整 JSON；`onPartial: @Sendable (String) -> Void` 收到「到目前為止的 JSON 原文」（整段，不是增加的那一小段），哪個執行緒都可能。protocol extension 的預設是直接呼叫 `generateJSON`（不會有 `onPartial`）：Codex、Antigravity、Gemini、企業伺服器（含拾音雲端）用預設。
+- `LLMClient.streamJSON(provider:…, onPartial:)`：同 `generateJSON`（模型不收圖片時退回只送文字），呼叫 backend 的 `streamJSON`。`AskPrompt.generate` 多 `onPartial` 參數（nil 時照舊用 `generateJSON`）。
+- 節流（`LLMStreamThrottle`，`Notes/LLMStream.swift`）：背景執行緒呼叫 `update(text)`，鎖住記下最新的一份；距離上一次交給主執行緒不到 0.15 秒就排在 0.15 秒時，否則馬上排（`DispatchQueue.main`，照順序）；主執行緒拿到的一定是最新的整段。結束（成功、失敗、停止）後 `close()`，之後的 `update` 不再交出去。
+
+### 136.2 各整理工具
+
+- **Claude Code**：`--output-format stream-json --verbose --include-partial-messages`（輸入照舊：沒有圖片時是純文字的 stdin，有圖片時是 stream-json）。每一行（`Subprocess.run` 的 `onLine`）：`type == "stream_event"`、`event.type == "content_block_start"` 而且 `content_block.type == "tool_use"` 時清空累積的字（結構化輸出是模型呼叫 `StructuredOutput` 工具，重試時會再開一個）；`content_block_delta` 的 `delta.type == "input_json_delta"` 把 `partial_json` 接上去、`update`。最後的結果照舊讀最後一行的 `result`（`structured_output`），錯誤的處理不變。2026-12-15 用 claude 2.1.311 實測過事件的樣子。
+- **Anthropic API**：body 加 `"stream": true`，用 `APIRequest.stream`（下面）。事件（`data:` 那一行的 JSON，看 `type`）：`content_block_start`（`tool_use`）清空、`content_block_delta` 的 `input_json_delta` 接上去、`message_delta` 記 `stop_reason`、`error` 丟 `LLMError.failed`（`overloaded_error` 的 cause 是 `http529`，其他 `httpOther`）。結束後累積的字要是 JSON 物件；`stop_reason == "max_tokens"` 時是 `.incomplete`；空的照舊「回應裡沒有…」。
+- **OpenAI API**（Responses）：body 加 `"stream": true`。`response.output_text.delta` 接 `delta`；`response.completed` 結束；`response.incomplete` 丟 `.incomplete`；`response.failed`、`error` 丟 `LLMError.failed`（訊息取 `response.error.message` 或 `message`）。
+- **OpenAI 相容 API**：body 加 `"stream": true`。回應是 `text/event-stream` 時：`choices[0].delta.content` 接上去，`finish_reason == "length"` 是 `.incomplete`，`data: [DONE]` 結束，最後照舊 `extractJSON`（圍欄、前後的字）、檢查是 JSON 物件。回應不是 event-stream（伺服器不支援串流、直接回 JSON）時照原本的流程讀；400 拒絕 `json_schema` 時照舊退回 JSON 模式（也帶 `stream`）。企業伺服器（`EnterpriseAPI` 用的那一份）`streams = false`，照舊不帶 `stream`。
+- `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。
+- 整理會議紀錄、校正、猜名字、精簡都不用串流（`mac-requests.jsonl` 的請求不變）。
+
+### 136.3 一半的 JSON（`PartialJSON`，`Notes/PartialJSON.swift`）
+
+- `PartialJSON.parse(_ text: String) -> Any?`：容錯的遞迴下降，任何地方斷掉都回到目前為止的值：字串沒結束就用到目前的字（結尾不完整的 `\` 跳脫、`\u` 不到 4 碼的丟掉）；物件、陣列沒結束就用已經有的成員；鍵沒有值的丟掉；結尾還在寫的數字、`true`／`false`／`null` 丟掉（可能還沒寫完）。還沒結束的物件加一個鍵 `"__partial": true`。前後的空白、開頭不是 `{` 的字（OpenAI 相容 API 的圍欄）跳過到第一個 `{`。
+- `AskPrompt.partialAnswer(_ json: String, meetingIds:, documentCitations:) -> Answer?`：`answer` 有就用（還沒有是空字串）；`points`、`suggestions` 用到目前的（`__partial` 的重點只用字、`sources` 先不算）；`citations` 只用結束了的（`__partial` 的丟掉：時間可能只寫了一半）；`found` 還沒出現時當成 true；再過 `validate`（重點的 `sources` 指到還沒來的出處時先拿掉，出處來了再出現）。什麼都還沒有時回 nil。
+
+### 136.4 狀態和操作（`AppModel`，`Store/Asking.swift`）
+
+- `AskStream`（`@Observable final class`，`AppModel.askStream` 一份）：`request: AskRequest?`（正在問的：`target`、`question`、`provider`、問所有會議的 `scope`、要換掉的 `replacing`（問答的 id）、`startedAt`）、`draft: AskPrompt.Answer?`（一半的回答，節流後才設）。只有「正在回答」的那一塊讀它：問答清單、錄音畫面其他地方不讀，出字時不重排。
+- `askFailure: AskFailure?`（`request`、`message`）：失敗時設（取代原本的 `errorMessage`），新的提問、重試、`clearAskFailure()`（離開那一頁：會議頁換會議、關掉問所有會議、錄音停止）時清掉。不能問的原因（還沒設定、正在問別的）照舊在輸入列寫原因，不算失敗。
+- 送出（`askMeeting`、`askLive`、`askAll`）：組 `AskRequest`、設 `askStream.request`，呼叫 `AskPrompt.generate(…, onPartial:)`：節流後在主執行緒 `partialAnswer` → `askStream.draft`。問所有會議只有第二步（回答）帶 `onPartial`，第一步（關鍵詞）照舊。
+- `stopAsk()`（「停止」）：`draft` 有結論或重點時，先記下 `draft`，再結束子程序、取消 Task，把 `draft`（`validate` 過）加 `stopped: true` 存成一題（問所有會議照舊加 `keywords`、`meetingIds`、日期）；換掉某一題時換掉那一題。什麼都還沒有時只取消，設 `askRestore`（`target`、`question`），輸入框看到是自己的 `target` 就把問題放回去、清掉 `askRestore`。原本的 `cancelAsk()` 留給 DEBUG、程式內部（不存）。
+- `retryAsk()`：用 `askFailure.request` 再問一次（同一個 `replacing`）。
+- `reanswer(_ record:)`：同一題再問一次。單場：還在錄這場而且是錄音中問的 → 用即時逐字稿（`askLive` 的內容）；其他用正式逐字稿，`scope` 改成空字串（新的回答不是根據即時逐字稿了）。問所有會議用原本的範圍（`AskScope(rawValue: scope)`，「目前的資料夾」沒有選資料夾時用「所有會議」）。追問用的「之前的問答」只取這一題前面的 3 題。成功後 `db.replaceQuestion(id, answer:, scope:, provider:, createdAt:)`：同一個 id，清單裡的位置不變。
+- `deleteQuestion(_ record:)`：刪這一題、重讀清單；正在換掉這一題時不能刪（停用、寫原因）。
+- 拷貝：`AnswerContent.plainText`（介面語言）：結論；空一行「重點」、每點「• 」；「AI 的建議」、每條「• 」；「來源」、每個「① 12:30 原文」（跨會議每組前面一行「標題（日期）」）。每一段沒有就不寫。拷貝之後按鈕的圖示換成打勾 1.5 秒。
+- 存：`Answer` 多 `suggestions: [String]?`（舊的沒有）、`stopped: Bool?`（只有停止的才寫 true）；`validate` 去掉前後空白、空的建議。`historyText(_:language:)` 多建議（每條一行，中文「建議：」、英文「Suggestion: 」、日文「提案：」開頭），追問「換個角度」時模型看得到上一次的建議。
+
+### 136.5 畫面（`QuestionView`、`AskTab`、`AskAllView`、`LiveAskPanel`）
+
+```
+┌──────────────────────────────────────────┐
+│ 誰負責寄信的部分？                          │ 問題（粗體）
+│ 錄音中問的                                  │ 灰字說明（有的話）
+│ 小王負責，下週三前寄出。                     │ 結論
+│ 重點                                        │
+│ • 小王說他來寫信的範本                  ①   │
+│ AI 的建議                                   │ 有的話
+│ 💡 可以先跟小王確認範本的語氣。          ⧉   │
+│ 來源                                        │
+│ ① 12:30 我來寫信的範本…                     │
+│ 已停止   ⧉  ↻  ⋯                            │ 底列
+└──────────────────────────────────────────┘
+```
+
+- 回答的內容（`AnswerBody`）：同 §111，重點後面加「AI 的建議」：小標題（同「重點」的樣子，滑鼠提示「這些是 AI 依會議內容提出的想法，不是會議裡說過或決定的事」），每條前面 `lightbulb`（11 點、灰色）、字是一般的顏色、可以選取，右邊一個拷貝的小圖示（`doc.on.doc`，11 點、灰色，一直在；按了換打勾 1.5 秒）。
+- 底列（`QuestionActions`）：停止過的在最前面灰字「已停止」；再來三個只有圖示的按鈕（灰色、細線、滑過有淡底，`help`、無障礙名字）：拷貝回答（`doc.on.doc`）、重新回答（`arrow.clockwise`）、「⋯」（自己畫的選單：拷貝回答、拷貝問題、重新回答、分隔線、刪除這一題（紅））。最後一題一直顯示；其他的滑過整張卡片才顯示（看不到時透明度 0、位置留著，卡片不會跳）。正在回答時（任何一題）重新回答停用、寫「正在回答上一個問題」；不能問時寫原因（`askUnavailableReason`）。右鍵卡片是同一份選單（`floatingContextMenu`）。
+- 正在回答的卡片（`StreamingQuestionView`）：問題、說明、`AnswerBody(draft)`（還沒有就不畫）；底列換成小的轉圈、「正在用 Claude 回答…（8 秒）」（問所有會議照 R133.2 的兩段字，後面接秒數；有字之後只寫「正在回答…」）、「停止」（`SheetPillButtonStyle(.secondary, compact: true)`）。秒數用 `TimelineView(.periodic(by: 1))` 只包那一個 `Text`。換掉某一題時，那一題的位置畫這張卡片（舊的回答先不顯示）；新問的畫在清單最後。開始問時捲到這張卡片；出字時跟著捲，讓卡片頂端停在畫面最上面（卡片還不夠高時捲到最下面），使用者自己捲動過（`onScrollPhaseChange` 是 `.interacting`）這一題就不再跟（`AskFollow`，不是 `@Observable`；跟著捲由正在回答的卡片的 `onChange(of: draft)` 呼叫，清單本身不讀 `draft`）。
+- 失敗的卡片（`FailedQuestionView`）：問題、`exclamationmark.triangle` 加原因（`Color.signal`，同輸入列的警告）、「重試」（`SheetPillButtonStyle(.secondary, compact: true)`）。
+- 錄音中的提問（`LiveAskPanel`）：輸入框上面一排常用的問題（`LiveAsk.quickQuestions`：短的名字和送出的問題，`FlowLayout`、`SheetPillButtonStyle(.secondary, compact: true)`，滑鼠提示是送出的問題；不能問時停用、提示寫原因）：
+  - 剛剛在講什麼 →「最近幾分鐘在討論什麼？重點是什麼？」
+  - 決定了什麼 →「到目前為止決定了什麼？還有什麼還沒定案？」
+  - 幫我想一句回覆 →「針對剛剛的討論，幫我想一句現在可以說的回覆。」
+  - 我可以問什麼 →「有哪些地方還沒講清楚、我可以提出來問？」
+  空白時的說明改短：「問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。」
+- 會議頁、問所有會議的空白頁照舊（R160.10 的例子）。
+
+### 136.6 提示詞和格式（R162）
+
+- `meetingSchema`、`allSchema` 多 `suggestions`（必填，`{"type":"array","items":{"type":"string"}}`，放在 `points` 後面；`required` 照順序 `answer, points, suggestions, found, citations`）。
+- 單場、錄音中、問所有會議的規則最後各接三條（`AskPrompt.adviceRules(l, from:)`，編號接著原本的最後一條；參考文件、畫面的規則照舊接在最後，`nextRuleNumber` 自己算）：
+  - 中文：「使用者請你出主意（想一句可以說的話、建議怎麼做、比較做法）時，你自己的想法放在 suggestions（最多 3 條，每條一兩句，可以直接拿來用）。這是唯一可以加上自己想法的地方：answer 和 points 仍然只寫會議裡的內容，不要把建議寫成會議裡說過或已經決定的事。其他問題 suggestions 是空的。」「說到決定、進度時，分清楚已經決定（或完成）的和還在討論、暫定的，不要把還沒定的寫成已經決定。」「追問要求換個角度、換個說法時，沿用上一題的格式，提出跟之前的回答不同的內容。」
+  - 英文、日文同義（見程式）。原本的規則一字不改。
+- 標準答案：`prompts/<語言>/ask-*` 和 `schemas/formats.json` 重跑 `dump-golden`；`util/answer-decode.json` 加有 `suggestions`、`stopped` 的例子。讀到一半的回答、追問帶建議用共用的例子 `shared/fixtures/ask-stream.json`（`partialAnswers`：輸入、送出的會議、期望的結果；`historyText`：語言、回答、期望的字），Mac、Windows 的測試都照這份比。`expected/llm/mac-requests.jsonl` 錄的是整理會議紀錄的請求，不受影響。
+
+### 136.7 DEBUG、驗證
+
+- `fake-llm-server.py`：請求有 `"stream": true` 時照三種 API 的格式回 event-stream，回應的 JSON 切成約 6 個字一段、每段等 `stream_delay` 秒（預設 0.05，`/__mode` 可以改）。
+- 假的 claude（`-debugToolDirectory` 的資料夾裡的 `claude`，design §40.3）：照 stream-json 一行一行輸出 `input_json_delta`，最後一行 `result`。
+- shiyinctl（Mac、Windows 同名）：`askstop`（＝按「停止」）、`askretry`（＝失敗卡片的「重試」）、`reanswer <問答 id>`、`askdelete <問答 id>`、`askcopy <問答 id> <輸出.json>`（＝拷貝回答，寫出拷貝的文字；測試版用 `-debugCaptureClipboard YES` 開，拷貝存在 `debugClipboard`、不碰使用者的剪貼簿）、`livequick <1～4>`（＝按常用的問題）；`questions` 多 `stream`（`question`、`answer`（結論到目前的字）、`points`、`suggestions`、`citations` 的數量、`replacing`）、`failure`（問題、原因）、每一題的 `stopped`、`suggestions`。
+- 驗證：假伺服器（Anthropic、OpenAI、OpenAI 相容三種，`stream_delay` 調大）和假的 claude：送出後 `questions` 的 `stream.answer` 越來越長、重點和來源陸續出現；停止（有字：存下來、`stopped`；沒字：問題回到輸入框）；失敗卡片和重試（`fail_once` 400）；重新回答（位置不變）、刪除一題、拷貝的文字；錄音中（`record-sim`）點常用的問題、出字中 `metrics` 的 `maxMainGapMs` 不比沒在問時差；伺服器不支援串流（回一般 JSON）照樣拿到回答。截圖淺色、深色、英文：出字中、停止、失敗、AI 的建議、錄音中的常用問題。真的 Claude Code 問一題「幫我想一句回覆」看建議分開（問過使用者再用，或用很短的會議）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5337,3 +5417,5 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 | D254 | 有系統動態島的 Mac：錄音島做成包住它的黑色膠囊，跟它播放中同高，紅點、時間在兩端（R81.11、§57.1；2026-12-12 GitHub #58，在使用者的 Mac17,13、macOS 27.2 上一起試）。試過、不用的：①原本當成瀏海貼上緣 187×40：整顆蓋住系統的膠囊；②擺在選單列正下方：系統的島下面是滑鼠動畫、往下拉 Siri／Spotlight 的地方；③跟閒著的膠囊同高（31 pt）、中間挖空讓點擊穿過去：系統的島播放中變成 138×36、畫在上面，拾音的兩翼比它矮、時間被蓋掉一半，挖空的操作使用者覺得奇怪；④內建螢幕不顯示、時間放選單列：使用者「這樣就不是動態島了」。長度 266 pt 太長、196 pt 播放中時間被蓋，定 232 pt。系統的島沒有 API 可以問大小（CGWindowList 看不到，macOS 27.2 SDK 的 ActivityKit 在 Mac 標成不能用），比 138 pt 更寬的系統動畫（AirPods、Siri）會暫時蓋住，開放即時動態後改成進到系統的島 |
 | D255 | 播放時間不讓 SwiftUI 觀察，跟著動的播放列時間、時間軸播放頭用 AppKit 自己畫（§21.12、R20.3.1；2026-12-14 GitHub #62） | 照 R160.13 只在值變了才設：播放時間本來就一直在變。整秒才更新：時間軸的播放頭、正在播的格子還是每秒讓整個視窗重排一次，捲動時每秒頓一下。`TimelineView`：一樣經過 SwiftUI 的更新（同 D40）。取捨：這兩小塊不是 SwiftUI，截圖工具畫不出來（DEBUG 截圖時換回 SwiftUI 版） |
 | D256 | 換會議時會議頁不整頁重建（不再 `.id(會議)`），每場會議自己的狀態放在各自有 `.id` 的分頁、錄音畫面裡（§21.12、R20.3.3；2026-12-14 GitHub #66） | 整頁重建：最簡單、不會漏掉要重設的狀態，但每換一場整頁連工具列都要拆掉重建，小會議也要多卡 0.1 秒以上（頁首、播放列不大，各自加 `.id` 量過不會變慢）。拿掉之後要注意：會議頁底下新加的 view 有每場會議自己的 `@State`、`onAppear` 時，要自己加 `.id` 或在換會議時重設 |
+| D257 | 提問的回答邊產生邊顯示：各整理工具交出「到目前為止的 JSON 原文」，app 自己用容錯的解析器讀一半的 JSON，節流 0.15 秒更新正在回答的那一塊（§136.1～136.3；2026-12-15 使用者：「我想優化我的ai」） | 改成先串流純文字的結論、再另外要結構化的重點和來源：要兩次請求、兩份提示詞，四種 API 和三種 CLI 都要改輸出格式。只顯示秒數不串流：等 Claude Code 的 20～60 秒還是看不到東西。Codex、Gemini、伺服器也一起做：`codex exec --json` 沒有一半的訊息；Gemini Interactions API 的串流格式沒在真的 API 確認過；伺服器在別的專案，先照舊整個回答 |
+| D258 | AI 自己的想法放在回答的另一個欄位 `suggestions`，畫面另一段「AI 的建議」；結論、重點照舊只寫會議裡的內容、附來源（§136.6；R162） | 放寬「只用提供的內容」讓模型自由回答：分不出哪些是會議說的、哪些是模型想的，跟「每一點都附時間點」的承諾衝突。在重點加 `kind`（會議／建議）：建議沒有來源，混在重點裡要每點看標記；分開一段一眼看得出來，也能單獨拷貝 |

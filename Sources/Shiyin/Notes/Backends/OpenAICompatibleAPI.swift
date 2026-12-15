@@ -50,6 +50,18 @@ struct OpenAICompatibleAPI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
+        try await run(system: system, prompt: prompt, format: format, images: images, onPartial: nil)
+    }
+
+    /// 邊產生邊顯示（design §136.2）：帶 stream，回應是 event-stream 時 choices[0].delta.content 接起來；
+    /// 伺服器不支援串流、直接回 JSON 時照一般的回應讀。企業伺服器（EnterpriseAPI）不用這個
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await run(system: system, prompt: prompt, format: format, images: images, onPartial: onPartial)
+    }
+
+    private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                     onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
         guard !baseURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw LLMError.notConfigured(String(localized: "還沒有填 OpenAI 相容 API 的網址，請到設定 → 整理工具填寫"))
         }
@@ -63,13 +75,28 @@ struct OpenAICompatibleAPI: LLMBackend {
         let schema = try JSONSerialization.jsonObject(with: Data(format.schema.utf8))
         let strict: [String: Any] = ["type": "json_schema",
                                      "json_schema": ["name": format.toolName, "schema": schema, "strict": true]]
-        var response = try await complete(base, provider: provider, system: system, prompt: prompt, images: images, responseFormat: strict)
-        if Self.rejectsSchema(response) {
+        var completion = try await complete(base, provider: provider, system: system, prompt: prompt, images: images, responseFormat: strict,
+                                            onPartial: onPartial)
+        if case .response(let rejected) = completion, Self.rejectsSchema(rejected) {
             // 模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
             let fallback = system + "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n"  // l10n-skip
                 + format.schema
-            response = try await complete(base, provider: provider, system: fallback, prompt: prompt, images: images,
-                                          responseFormat: ["type": "json_object"])
+            completion = try await complete(base, provider: provider, system: fallback, prompt: prompt, images: images,
+                                            responseFormat: ["type": "json_object"], onPartial: onPartial)
+        }
+        let response: APIRequest.Response
+        switch completion {
+        case .response(let r): response = r
+        case .streamed(let text, let finish):
+            if finish == "length" { throw LLMError.failed(String(localized: "回應不完整（可能超過長度上限）"), cause: .incomplete) }
+            guard !text.isEmpty else {
+                throw LLMError.badOutput(String(localized: "回應裡沒有文字（status：\(finish ?? String(localized: "未知"))）"))
+            }
+            let json = Self.extractJSON(text)
+            guard (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] else {
+                throw LLMError.badOutput(String(localized: "回應不是 JSON。") + LLMProvider.openaiCompatible.badOutputHint)
+            }
+            return Data(json.utf8)
         }
         guard response.status == 200 else {
             if plainServerErrors, let error = APIRequest.serverError(response) { throw error }
@@ -103,19 +130,26 @@ struct OpenAICompatibleAPI: LLMBackend {
         return list.compactMap { $0["id"] as? String }.sorted()
     }
 
+    private enum Completion {
+        case response(APIRequest.Response)
+        /// event-stream 接起來的內容和最後的 finish_reason
+        case streamed(String, finish: String?)
+    }
+
     private func complete(_ base: URL, provider: String, system: String, prompt: String, images: [LLMImage],
-                          responseFormat: [String: Any]) async throws -> APIRequest.Response {
+                          responseFormat: [String: Any], onPartial: (@Sendable (String) -> Void)?) async throws -> Completion {
         // 會議中的畫面（design §83.5）：提示詞，再來每張的說明和圖片（data URL）
         var content: [[String: Any]] = [["type": "text", "text": prompt]]
         for image in images {
             content.append(["type": "text", "text": image.label])
             content.append(["type": "image_url", "image_url": ["url": "data:image/jpeg;base64," + image.jpeg.base64EncodedString()]])
         }
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "messages": [["role": "system", "content": system], ["role": "user", "content": images.isEmpty ? prompt as Any : content]],
             "response_format": responseFormat,
         ]
+        if onPartial != nil { body["stream"] = true }
         var request = URLRequest(url: base.appendingPathComponent("chat/completions"), timeoutInterval: LLMClient.timeout)
         request.httpMethod = "POST"
         if let key = try await currentKey(), !key.isEmpty {
@@ -125,7 +159,26 @@ struct OpenAICompatibleAPI: LLMBackend {
         if let extraHeaders { for (name, value) in await extraHeaders() { request.setValue(value, forHTTPHeaderField: name) } }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        return try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil)
+        guard let onPartial else {
+            return .response(try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil))
+        }
+        var text = "", finish: String?
+        let result = try await APIRequest.stream(request, provider: provider, session: session, allowErrors: true) { line in
+            guard line != "[DONE]", let chunk = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return }
+            if let error = chunk["error"] as? [String: Any] {
+                throw LLMError.failed(String(localized: "\(provider) 回傳錯誤：\(error["message"] as? String ?? line)"), cause: .httpOther)
+            }
+            guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return }
+            if let more = (choice["delta"] as? [String: Any])?["content"] as? String, !more.isEmpty {
+                text += more
+                onPartial(text)
+            }
+            if let reason = choice["finish_reason"] as? String { finish = reason }
+        }
+        switch result {
+        case .streamed: return .streamed(text, finish: finish)
+        case .response(let response): return .response(response)
+        }
     }
 
     private func currentKey() async throws -> String? {

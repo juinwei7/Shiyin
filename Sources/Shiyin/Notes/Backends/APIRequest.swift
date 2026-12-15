@@ -55,6 +55,71 @@ enum APIRequest {
         }
     }
 
+    enum StreamResult {
+        /// 回應是 event-stream，每一行 data 都交給 onData 了
+        case streamed
+        /// 不是 event-stream（伺服器不支援串流，直接回 JSON），或呼叫的人要自己看的錯誤（allowErrors）
+        case response(Response)
+    }
+
+    /// 送出要串流的請求（design §136.2）：HTTP 200 而且是 text/event-stream 時，一行一行把 `data:` 後面的字交給 onData（`[DONE]` 也交）。
+    /// 不是 200 時照 fetch 的規則重試，最後丟同樣的錯誤（allowErrors 時回 .response 給呼叫的人看）；200 但不是 event-stream 時讀完、回 .response。
+    /// 還沒收到任何資料前的網路錯誤照 fetch 重試一次，收到之後斷線丟 unreachable；取消丟 CancellationError
+    static func stream(_ request: URLRequest, provider: String, session: URLSession = .shared, allowErrors: Bool = false,
+                       onData: (String) throws -> Void) async throws -> StreamResult {
+        var networkRetried = false
+        var busyRetries = 0
+        while true {
+            let bytes: URLSession.AsyncBytes, response: URLResponse
+            do { (bytes, response) = try await session.bytes(for: request) }
+            catch {
+                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                if !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
+                    networkRetried = true
+                    log.info("API stream retry after network error \((error as NSError).code)")
+                    try await Task.sleep(for: .seconds(networkRetryDelay))
+                    continue
+                }
+                throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
+            }
+            let http = response as? HTTPURLResponse
+            let status = http?.statusCode ?? 0
+            let eventStream = (http?.value(forHTTPHeaderField: "content-type") ?? "").lowercased().contains("text/event-stream")
+            if status == 200 && eventStream {
+                do {
+                    for try await line in bytes.lines {
+                        guard line.hasPrefix("data:") else { continue }
+                        try onData(String(line.dropFirst(5)).trimmingCharacters(in: .whitespaces))
+                    }
+                } catch let error as LLMError {
+                    throw error
+                } catch {
+                    if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                    throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
+                }
+                return .streamed
+            }
+            // 不是串流：讀完整個回應，照 fetch 的規則處理
+            var data = Data()
+            do { for try await byte in bytes { data.append(byte) } }
+            catch {
+                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
+            }
+            let result = parse(data, status: status)
+            if busyRetries < retryDelays.count, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
+                let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
+                let wait = max(retryDelays[busyRetries], asked)
+                busyRetries += 1
+                log.info("API stream retry \(busyRetries) after HTTP \(result.status), wait \(Int(wait))s")
+                try await Task.sleep(for: .seconds(wait))
+                continue
+            }
+            if result.status != 200 && !allowErrors { throw error(result, provider: provider) }
+            return .response(result)
+        }
+    }
+
     /// 伺服器忙時第幾次重試前等幾秒（R150.1）；測試改成 0
     static var retryDelays: [Double] = [5, 15, 30]
     static var networkRetryDelay: Double = 5

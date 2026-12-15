@@ -7,6 +7,10 @@
 > - 新任務照 SDD：先寫進 `requirements.md`、改 `design.md`，再加到這裡
 > - 需求見 `requirements.md`，設計見 `design.md`（以下簡稱 §），Windows 見 `design-windows.md`
 
+## 提問：回答邊產生邊顯示、AI 的建議分開標（R161、R162，design §136、design-windows §11.83）
+
+- [ ] **AS2 Windows**：Mac 已經做完、標準答案已經更新（提問的提示詞、`formats.json`、`answer-decode.json`，共用的 `shared/fixtures/ask-stream.json`）；Windows 照 design-windows §11.83 做到 `dotnet test` 全過；虛擬機用假伺服器走一遍出字、停止、失敗重試、重新回答、錄音中的常用問題，截圖。
+
 ## 介面一致性（R160，design §135、design-windows §11.82）
 
 - [~] **UX 剩下測試環境做不出來的**（Mac、Windows 其他的都在真的 app 上按過，見 2026-12-10 的提交說明）：分享彈窗的「誰打得開」「有效期限」「改期限」（要登入有分享的伺服器）；「與我分享」選到時按 Delete、Return 不會動到資料夾（要有別人分享的會議）。

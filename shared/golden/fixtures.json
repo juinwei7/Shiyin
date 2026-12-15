@@ -3665,6 +3665,8 @@
    "found": true,
    "citations": []
   },
+  {"answer": "有 AI 的建議", "points": [], "suggestions": ["先問小王", 3, "可以說：好"], "found": true, "citations": []},
+  {"answer": "停止過的", "found": true, "citations": [], "stopped": true},
   [
    1,
    2

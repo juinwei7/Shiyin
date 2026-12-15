@@ -480,8 +480,10 @@ struct LiveAskPanel: View {
     @Environment(AppModel.self) private var model
     @Environment(\.snapshotMode) private var snapshotMode
     @State private var question = ""
+    @State private var follow = AskFollow()
 
     private var asking: Bool { if case .live = model.asking { true } else { false } }
+    private static var caption: String { String(localized: "根據即時逐字稿：錯字還沒校正、還沒分說話者") }
 
     var body: some View {
         #if DEBUG
@@ -489,46 +491,51 @@ struct LiveAskPanel: View {
         #endif
         VStack(alignment: .leading, spacing: 8) {
             if snapshotMode {
-                list
+                list(nil)
                 Spacer(minLength: 0)
             } else {
                 ScrollViewReader { proxy in
-                    ScrollView { list }
-                        .onChange(of: model.liveQuestions.count) { _, _ in
-                            if let last = model.liveQuestions.last?.id { withAnimation { proxy.scrollTo(last, anchor: .top) } }
+                    ScrollView { list(proxy) }
+                        .onChange(of: model.liveQuestions.count) { old, new in
+                            if new > old, let last = model.liveQuestions.last?.id { withAnimation { proxy.scrollTo(last, anchor: .top) } }
                         }
-                        .onChange(of: asking) { _, now in
-                            if now { withAnimation { proxy.scrollTo("asking", anchor: .bottom) } }
-                        }
+                        .followingAsk(follow, asking: asking && model.askStream.request?.replacing == nil, proxy: proxy)
                 }
             }
             input
         }
+        .onAppear(perform: restoreQuestion)
+        .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
+        .onDisappear { if let id = model.recorder.meetingId { model.clearAskFailure(.live(id)) } }
     }
 
-    private var list: some View {
+    /// 還沒出字就停止的那一題：問題放回輸入框（R161.3）
+    private func restoreQuestion() {
+        guard let restore = model.askRestore, case .live = restore.target else { return }
+        question = restore.question
+        model.askRestore = nil
+    }
+
+    private func list(_ proxy: ScrollViewProxy?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            if model.liveQuestions.isEmpty && !asking {
-                Text("問這場會議到目前為止說過的內容，例如「剛剛決定了什麼？」「上線日期講到哪一天？」回答根據即時逐字稿，點時間點就捲到那一句。")
+            if model.liveQuestions.isEmpty && !asking && model.askFailure == nil {
+                Text("問這場會議到目前為止說過的內容。回答根據即時逐字稿，點時間點就捲到那一句。")
                     .contentFont(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             ForEach(model.liveQuestions) { record in
-                QuestionView(record: record, caption: String(localized: "根據即時逐字稿：錯字還沒校正、還沒分說話者")) { time in
+                QuestionView(record: record, isLast: record.id == model.liveQuestions.last?.id, caption: Self.caption) { time in
                     model.jumpLive(to: time)
                 }
                 .id(record.id)
             }
-            if asking {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("正在用 \(AppSettings.provider.shortLabel) 回答…").foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Button("取消") { model.cancelAsk() }.buttonStyle(.link)
-                }
-                .contentFont(.callout)
-                .id("asking")
+            // 新問的那一題（重新回答的畫在原本的位置）、失敗的那一題（R161.1、R161.4）
+            if asking, model.askStream.request?.replacing == nil {
+                StreamingQuestionView(caption: Self.caption, onCitation: { model.jumpLive(to: $0) },
+                                      onGrow: { if follow.following { proxy?.scrollTo("asking", anchor: .top) } }).id("asking")
+            } else if let failure = model.askFailure, failure.request.replacing == nil, case .live = failure.request.target {
+                FailedQuestionView(failure: failure).id("failure")
             }
         }
         .contentFont()   // 文字大小（design §38.5）
@@ -540,6 +547,7 @@ struct LiveAskPanel: View {
         let reason = model.liveAskUnavailableReason
         let providerProblem = reason != nil && reason == model.askUnavailableReason
         return VStack(alignment: .leading, spacing: 6) {
+            quickQuestions(reason)
             if let reason {
                 if providerProblem {
                     Label(reason, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Color.signal)
@@ -568,6 +576,19 @@ struct LiveAskPanel: View {
                     }
                     .foregroundStyle(.secondary)
                 }
+            }
+        }
+    }
+
+    /// 常用的問題（R162.4）：點了直接問；不能問、正在回答時停用，提示寫原因
+    private func quickQuestions(_ reason: String?) -> some View {
+        let blocked = reason ?? (model.asking != nil ? String(localized: "正在回答上一個問題") : nil)
+        return FlowLayout(spacing: 6) {
+            ForEach(LiveAsk.quickQuestions, id: \.label) { item in
+                Button(item.label) { model.askLive(item.question) }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                    .disabled(blocked != nil)
+                    .help(blocked ?? item.question)
             }
         }
     }

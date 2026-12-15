@@ -270,8 +270,19 @@ protocol LLMBackend {
     /// 回傳符合 format.schema 的 JSON；images 是會議中的畫面（design §83.5），不支援看圖的整理工具不會收到
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data
+    /// 同 generateJSON，回答邊產生邊顯示（design §136.1）：onPartial 收到「到目前為止的 JSON 原文」（整段），哪個執行緒都可能。
+    /// 預設直接呼叫 generateJSON、不會有 onPartial（Codex、Antigravity、Gemini、企業伺服器）
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data
     /// 可用的模型，給設定頁選；不支援或失敗回空陣列
     func listModels() async -> [String]
+}
+
+extension LLMBackend {
+    func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                    onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        try await generateJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart)
+    }
 }
 
 extension LLMProvider {
@@ -361,6 +372,21 @@ enum LLMClient {
             // 模型不能看圖（design §83.5）：同一次整理改成只送文字，畫面辨識出的文字照樣在提示詞裡
             log.info("model rejected images, retrying with text only")
             return try await backend.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
+        }
+    }
+
+    /// 同 generateJSON，回答邊產生邊顯示（design §136.1）；不支援的整理工具不會呼叫 onPartial
+    static func streamJSON(provider: LLMProvider, model: String, system: String, prompt: String, format: OutputFormat,
+                           images: [LLMImage] = [], onStart: (Subprocess) -> Void,
+                           onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
+        guard let backend = provider.backend(model: model) else {
+            throw LLMError.failed(String(localized: "整理工具設定為「不整理」"))
+        }
+        do {
+            return try await backend.streamJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        } catch let error as LLMError where !images.isEmpty && error.rejectsImages {
+            log.info("model rejected images, retrying with text only")
+            return try await backend.streamJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart, onPartial: onPartial)
         }
     }
 

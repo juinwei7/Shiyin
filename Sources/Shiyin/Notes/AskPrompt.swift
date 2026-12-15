@@ -50,6 +50,8 @@ enum AskPrompt {
         var answer: String
         /// 重點（R139.1）；舊的存檔沒有，是 nil
         var points: [Point]?
+        /// AI 自己的建議（R162.1）：會議裡沒說過的想法；舊的存檔沒有，是 nil
+        var suggestions: [String]?
         /// 提供的內容裡有沒有提到
         var found: Bool
         var citations: [Citation]
@@ -59,11 +61,14 @@ enum AskPrompt {
         /// 跨會議：照問題裡的時間範圍找的那段期間（R139.3），YYYY-MM-DD
         var dateFrom: String?
         var dateTo: String?
+        /// 回答到一半按了「停止」（R161.3）：只有停止的才是 true
+        var stopped: Bool?
 
-        init(answer: String, points: [Point]? = nil, found: Bool, citations: [Citation], keywords: [String]? = nil, meetingIds: [Int64]? = nil,
-             dateFrom: String? = nil, dateTo: String? = nil) {
+        init(answer: String, points: [Point]? = nil, suggestions: [String]? = nil, found: Bool, citations: [Citation], keywords: [String]? = nil,
+             meetingIds: [Int64]? = nil, dateFrom: String? = nil, dateTo: String? = nil) {
             self.answer = answer
             self.points = points
+            self.suggestions = suggestions
             self.found = found
             self.citations = citations
             self.keywords = keywords
@@ -77,15 +82,17 @@ enum AskPrompt {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             answer = try c.decode(String.self, forKey: .answer)
             points = ((try? c.decodeIfPresent([Lossy<Point>].self, forKey: .points)) ?? nil)?.compactMap(\.value)
+            suggestions = ((try? c.decodeIfPresent([Lossy<String>].self, forKey: .suggestions)) ?? nil)?.compactMap(\.value)
             citations = ((try? c.decodeIfPresent([Lossy<Citation>].self, forKey: .citations)) ?? nil)?.compactMap(\.value) ?? []
             found = (try? c.decodeIfPresent(Bool.self, forKey: .found)) ?? !citations.isEmpty
             keywords = try? c.decodeIfPresent([String].self, forKey: .keywords)
             meetingIds = try? c.decodeIfPresent([Int64].self, forKey: .meetingIds)
             dateFrom = try? c.decodeIfPresent(String.self, forKey: .dateFrom)
             dateTo = try? c.decodeIfPresent(String.self, forKey: .dateTo)
+            stopped = (try? c.decodeIfPresent(Bool.self, forKey: .stopped)) == true ? true : nil
         }
 
-        private enum CodingKeys: String, CodingKey { case answer, points, found, citations, keywords, meetingIds, dateFrom, dateTo }
+        private enum CodingKeys: String, CodingKey { case answer, points, suggestions, found, citations, keywords, meetingIds, dateFrom, dateTo, stopped }
     }
 
     /// 陣列裡解不了的項目變成 nil，不讓整個陣列失敗
@@ -109,8 +116,9 @@ enum AskPrompt {
     private static let citationItems = #"{"type":"object","additionalProperties":false,"required":["time","quote"],"properties":{"time":{"type":"string"},"quote":{"type":"string"}}}"#
     private static let crossCitationItems = #"{"type":"object","additionalProperties":false,"required":["meetingId","time","quote"],"properties":{"meetingId":{"type":"integer"},"time":{"type":"string"},"quote":{"type":"string"}}}"#
 
-    static let meetingSchema = #"{"type":"object","additionalProperties":false,"required":["answer","points","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":"# + pointItems + #"},"found":{"type":"boolean"},"citations":{"type":"array","items":"# + citationItems + "}}}"
-    static let allSchema = #"{"type":"object","additionalProperties":false,"required":["answer","points","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":"# + pointItems + #"},"found":{"type":"boolean"},"citations":{"type":"array","items":"# + crossCitationItems + "}}}"
+    /// suggestions：AI 自己的建議（R162.1、design §136.6），放在 points 後面
+    static let meetingSchema = #"{"type":"object","additionalProperties":false,"required":["answer","points","suggestions","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":"# + pointItems + #"},"suggestions":{"type":"array","items":{"type":"string"}},"found":{"type":"boolean"},"citations":{"type":"array","items":"# + citationItems + "}}}"
+    static let allSchema = #"{"type":"object","additionalProperties":false,"required":["answer","points","suggestions","found","citations"],"properties":{"answer":{"type":"string"},"points":{"type":"array","items":"# + pointItems + #"},"suggestions":{"type":"array","items":{"type":"string"}},"found":{"type":"boolean"},"citations":{"type":"array","items":"# + crossCitationItems + "}}}"
     static let keywordsSchema = #"{"type":"object","additionalProperties":false,"required":["keywords","dateFrom","dateTo"],"properties":{"keywords":{"type":"array","items":{"type":"string"}},"dateFrom":{"type":"string"},"dateTo":{"type":"string"}}}"#
 
     /// 工具說明是給模型看的，不是介面文字
@@ -131,6 +139,10 @@ enum AskPrompt {
     }
 
     private static func meetingSystemBase(_ l: MeetingLanguage) -> String {
+        meetingSystemRules(l) + "\n" + adviceRules(l, from: 7)
+    }
+
+    private static func meetingSystemRules(_ l: MeetingLanguage) -> String {
         l.prompt(zh: """
         你是會議助理，只根據提供的這場會議的內容（會議紀錄和逐字稿）回答使用者的問題。
 
@@ -165,6 +177,10 @@ enum AskPrompt {
     }
 
     static func allSystem(_ l: MeetingLanguage) -> String {
+        allSystemRules(l) + "\n" + adviceRules(l, from: 8)
+    }
+
+    private static func allSystemRules(_ l: MeetingLanguage) -> String {
         l.prompt(zh: """
         你是會議助理，只根據提供的幾場會議的片段回答使用者的問題。每場會議有編號、標題、日期、會議紀錄的摘要，以及跟問題有關的逐字稿片段。
 
@@ -198,6 +214,24 @@ enum AskPrompt {
         5. 会議の番号は citations にだけ入れる。answer と points で会議に触れるときはタイトルか日付で書き、番号は書かない。
         6. 質問に期間（先週、昨日、今月…）が出てきたら、与えられた今日の日付をもとに考え、回答に実際の日付の範囲を書く。その期間に会議がなければ、そう答える。
         7. 質問と同じ言語で答える。
+        """)
+    }
+
+    /// 單場、錄音中、問所有會議的規則最後接的三條（R162、design §136.6）：AI 自己的建議放在 suggestions、分清楚決定和暫定、換個角度；
+    /// 編號接著原本的最後一條
+    static func adviceRules(_ l: MeetingLanguage, from n: Int) -> String {
+        l.prompt(zh: """
+        \(n). 使用者請你出主意（想一句可以說的話、建議怎麼做、比較做法）時，你自己的想法放在 suggestions（最多 3 條，每條一兩句，可以直接拿來用）。這是唯一可以加上自己想法的地方：answer 和 points 仍然只寫會議裡的內容，不要把建議寫成會議裡說過或已經決定的事。其他問題 suggestions 是空的。
+        \(n + 1). 說到決定、進度時，分清楚已經決定（或完成）的和還在討論、暫定的，不要把還沒定的寫成已經決定。
+        \(n + 2). 追問要求換個角度、換個說法時，沿用上一題的格式，提出跟之前的回答不同的內容。
+        """, en: """
+        \(n). When the user asks for your ideas (something they could say, what to do, a comparison of options), put your own ideas in "suggestions" (at most 3, one or two sentences each, ready to use). This is the only place for your own ideas: "answer" and "points" still contain only what is in the meeting, and never present a suggestion as something said or decided in the meeting. For other questions, "suggestions" is empty.
+        \(n + 1). When talking about decisions or progress, keep what has been decided (or done) apart from what is still under discussion or tentative. Never present something undecided as decided.
+        \(n + 2). If a follow-up asks for a different angle or different wording, keep the format of the previous answer and give something different from the earlier answers.
+        """, ja: """
+        \(n). ユーザーがあなたの考えを求めたとき（言えそうな一言、どうすべきかの提案、やり方の比較）は、自分の考えを suggestions に入れる（最大 3 つ、各一、二文、そのまま使える形で）。自分の考えを書けるのはここだけ：answer と points には引き続き会議の内容だけを書き、提案を会議で言われたことや決まったこととして書かない。それ以外の質問では suggestions は空にする。
+        \(n + 1). 決定や進捗について答えるときは、決まった（完了した）ことと、まだ議論中・暫定のことを区別し、決まっていないことを決まったこととして書かない。
+        \(n + 2). 追加の質問で別の角度や別の言い方を求められたら、前の回答の形式のまま、これまでの回答と違う内容を出す。
         """)
     }
 
@@ -316,6 +350,10 @@ enum AskPrompt {
     }
 
     private static func liveSystemBase(_ l: MeetingLanguage) -> String {
+        liveSystemRules(l) + "\n" + adviceRules(l, from: 8)
+    }
+
+    private static func liveSystemRules(_ l: MeetingLanguage) -> String {
         l.prompt(zh: """
         你是會議助理，這場會議還在進行中。只根據提供的這場會議到目前為止的內容（即時逐字稿和使用者的筆記）回答使用者的問題。
 
@@ -415,10 +453,17 @@ enum AskPrompt {
 
     // MARK: 送出
 
+    /// onPartial：回答邊產生邊顯示（design §136.1），收到到目前為止的 JSON 原文；nil 時照舊一次拿完整的
     @MainActor
     static func generate<T: Decodable>(_ type: T.Type, provider: LLMProvider, model: String, system: String, prompt: String,
-                                       format: LLMClient.OutputFormat, onStart: (Subprocess) -> Void) async throws -> T {
-        let data = try await LLMClient.generateJSON(provider: provider, model: model, system: system, prompt: prompt, format: format, onStart: onStart)
+                                       format: LLMClient.OutputFormat, onStart: (Subprocess) -> Void,
+                                       onPartial: (@Sendable (String) -> Void)? = nil) async throws -> T {
+        let data = if let onPartial {
+            try await LLMClient.streamJSON(provider: provider, model: model, system: system, prompt: prompt, format: format,
+                                           onStart: onStart, onPartial: onPartial)
+        } else {
+            try await LLMClient.generateJSON(provider: provider, model: model, system: system, prompt: prompt, format: format, onStart: onStart)
+        }
         do { return try JSONDecoder().decode(T.self, from: data) }
         catch { throw LLMError.badAnswer(error.localizedDescription + provider.badOutputHint) }
     }
@@ -457,7 +502,29 @@ enum AskPrompt {
             for n in point.sources { if let m = renumber[n], !sources.contains(m) { sources.append(m) } }
             return Point(text: text, sources: sources)
         }
+        result.suggestions = answer.suggestions?.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         return result
+    }
+
+    /// 讀到一半的回答（design §136.3）：結論、重點、建議用到目前的字；出處只用結束了的（時間可能只寫了一半）；
+    /// found 還沒出現時當成 true；再過 validate（重點指到還沒來的出處時先不列）。什麼都還沒有時是 nil
+    static func partialAnswer(_ json: String, meetingIds: Set<Int64>?, documentCitations: Bool = false) -> Answer? {
+        guard let object = PartialJSON.parse(json) as? [String: Any] else { return nil }
+        let answer = object["answer"] as? String ?? ""
+        let points: [Point] = (object["points"] as? [Any] ?? []).compactMap { item in
+            guard let point = item as? [String: Any], let text = point["text"] as? String else { return nil }
+            let partial = point[PartialJSON.partialKey] as? Bool == true
+            return Point(text: text, sources: partial ? [] : (point["sources"] as? [Any] ?? []).compactMap { $0 as? Int })
+        }
+        let suggestions = (object["suggestions"] as? [Any] ?? []).compactMap { $0 as? String }
+        let citations: [Citation] = (object["citations"] as? [Any] ?? []).compactMap { item in
+            guard let c = item as? [String: Any], c[PartialJSON.partialKey] as? Bool != true else { return nil }
+            return Citation(meetingId: (c["meetingId"] as? Int).map(Int64.init), time: c["time"] as? String ?? "", quote: c["quote"] as? String ?? "")
+        }
+        guard !answer.isEmpty || !points.isEmpty || !suggestions.isEmpty else { return nil }
+        let found = object["found"] as? Bool ?? true
+        return validate(Answer(answer: answer, points: points, suggestions: suggestions, found: found, citations: citations),
+                        meetingIds: meetingIds, documentCitations: documentCitations)
     }
 
     /// 跨會議的會議資料裡的一條待辦（R139.3：「上週要做什麼」要看得到待辦）
@@ -478,8 +545,10 @@ enum AskPrompt {
         return min(a, b)...max(a, b)
     }
 
-    /// 追問時帶進提示詞的上一個回答：結論接重點（「- 」開頭）
-    static func historyText(_ answer: Answer) -> String {
-        ([answer.answer] + (answer.points ?? []).map { "- " + $0.text }).joined(separator: "\n")
+    /// 追問時帶進提示詞的上一個回答：結論接重點（「- 」開頭），再來 AI 的建議（「建議：」開頭，R162.3：換個角度時看得到上一次的建議）
+    static func historyText(_ answer: Answer, language l: MeetingLanguage) -> String {
+        let label = l.prompt(zh: "建議：", en: "Suggestion: ", ja: "提案：")
+        return ([answer.answer] + (answer.points ?? []).map { "- " + $0.text } + (answer.suggestions ?? []).map { label + $0 })
+            .joined(separator: "\n")
     }
 }

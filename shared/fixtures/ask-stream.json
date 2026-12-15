@@ -1,0 +1,327 @@
+{
+ "_說明": "提問邊產生邊顯示（design §136.3、§136.4）：讀到一半的回答（partialAnswer）、追問帶進提示詞的上一個回答（historyText）。Mac、Windows 的測試都照這份比。",
+ "partialAnswers": [
+  {
+   "name": "還沒有東西",
+   "input": "",
+   "expected": null
+  },
+  {
+   "name": "只有開頭",
+   "input": "{\"ans",
+   "expected": null
+  },
+  {
+   "name": "結論寫到一半",
+   "input": "{\"answer\": \"小王負",
+   "expected": {
+    "answer": "小王負",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "結論前後的空白去掉",
+   "input": "{\"answer\": \"  小王負責。\\n",
+   "expected": {
+    "answer": "小王負責。",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "重點寫到一半：字先用、來源先不算",
+   "input": "{\"answer\": \"小王負責。\", \"points\": [{\"text\": \"範本\", \"sources\": [1",
+   "expected": {
+    "answer": "小王負責。",
+    "found": true,
+    "points": [
+     {
+      "text": "範本",
+      "sources": []
+     }
+    ],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "重點寫完、出處還沒來：來源先拿掉",
+   "input": "{\"answer\": \"小王負責。\", \"points\": [{\"text\": \"範本\", \"sources\": [1]}, {\"text\": \"週三\", \"sources\": [2]}], \"suggestions\": [\"先確認語",
+   "expected": {
+    "answer": "小王負責。",
+    "found": true,
+    "points": [
+     {
+      "text": "範本",
+      "sources": []
+     },
+     {
+      "text": "週三",
+      "sources": []
+     }
+    ],
+    "suggestions": [
+     "先確認語"
+    ],
+    "citations": []
+   }
+  },
+  {
+   "name": "出處只用結束了的",
+   "input": "{\"answer\": \"小王負責。\", \"points\": [{\"text\": \"範本\", \"sources\": [1]}, {\"text\": \"週三\", \"sources\": [2]}], \"suggestions\": [], \"found\": true, \"citations\": [{\"time\": \"00:05\", \"quote\": \"我來寫\"}, {\"time\": \"00:1",
+   "expected": {
+    "answer": "小王負責。",
+    "found": true,
+    "points": [
+     {
+      "text": "範本",
+      "sources": [
+       1
+      ]
+     },
+     {
+      "text": "週三",
+      "sources": []
+     }
+    ],
+    "suggestions": [],
+    "citations": [
+     {
+      "time": "00:05",
+      "quote": "我來寫"
+     }
+    ]
+   }
+  },
+  {
+   "name": "完整的回答",
+   "input": "{\"answer\": \"小王負責。\", \"points\": [{\"text\": \"範本\", \"sources\": [1]}], \"suggestions\": [\"  可以先問小王  \", \"\"], \"found\": true, \"citations\": [{\"time\": \"00:05\", \"quote\": \"我來寫\"}]}",
+   "expected": {
+    "answer": "小王負責。",
+    "found": true,
+    "points": [
+     {
+      "text": "範本",
+      "sources": [
+       1
+      ]
+     }
+    ],
+    "suggestions": [
+     "可以先問小王"
+    ],
+    "citations": [
+     {
+      "time": "00:05",
+      "quote": "我來寫"
+     }
+    ]
+   }
+  },
+  {
+   "name": "結尾不完整的跳脫丟掉",
+   "input": "{\"answer\": \"他說\\",
+   "expected": {
+    "answer": "他說",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "跳脫的換行、引號",
+   "input": "{\"answer\": \"第一行\\n「好」\\\"",
+   "expected": {
+    "answer": "第一行\n「好」\"",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "\\u 不到 4 碼的丟掉",
+   "input": "{\"answer\": \"A\\u59",
+   "expected": {
+    "answer": "A",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "\\u 寫完的照用",
+   "input": "{\"answer\": \"A\\u5c0f",
+   "expected": {
+    "answer": "A小",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "圍欄和前面的說明跳過",
+   "input": "好的：\n```json\n{\"answer\": \"好",
+   "expected": {
+    "answer": "好",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "found 是 false",
+   "input": "{\"answer\": \"沒提到\", \"points\": [], \"suggestions\": [], \"found\": false",
+   "expected": {
+    "answer": "沒提到",
+    "found": false,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "found 寫到一半當成 true",
+   "input": "{\"answer\": \"有\", \"points\": [], \"suggestions\": [], \"found\": fal",
+   "expected": {
+    "answer": "有",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": []
+   }
+  },
+  {
+   "name": "只有建議也算有東西",
+   "input": "{\"answer\": \"\", \"points\": [], \"suggestions\": [\"可以說：好\"",
+   "expected": {
+    "answer": "",
+    "found": true,
+    "points": [],
+    "suggestions": [
+     "可以說：好"
+    ],
+    "citations": []
+   }
+  },
+  {
+   "name": "跨會議：不是送出的會議的出處丟掉",
+   "input": "{\"answer\": \"兩場都提到。\", \"points\": [{\"text\": \"甲\", \"sources\": [1, 2]}], \"suggestions\": [], \"found\": true, \"citations\": [{\"meetingId\": 12, \"time\": \"01:05\", \"quote\": \"甲\"}, {\"meetingId\": 99, \"time\": \"02:00\", \"quote\": \"乙\"}]}",
+   "expected": {
+    "answer": "兩場都提到。",
+    "found": true,
+    "points": [
+     {
+      "text": "甲",
+      "sources": [
+       1
+      ]
+     }
+    ],
+    "suggestions": [],
+    "citations": [
+     {
+      "meetingId": 12,
+      "time": "01:05",
+      "quote": "甲"
+     }
+    ]
+   },
+   "meetingIds": [
+    12
+   ]
+  },
+  {
+   "name": "時間格式不對的出處丟掉",
+   "input": "{\"answer\": \"有\", \"points\": [], \"suggestions\": [], \"found\": true, \"citations\": [{\"time\": \"那時候\", \"quote\": \"x\"}, {\"time\": \"1:02:03\", \"quote\": \"y\"}]",
+   "expected": {
+    "answer": "有",
+    "found": true,
+    "points": [],
+    "suggestions": [],
+    "citations": [
+     {
+      "time": "1:02:03",
+      "quote": "y"
+     }
+    ]
+   }
+  }
+ ],
+ "historyText": [
+  {
+   "name": "中文：結論、重點、建議",
+   "language": "zh",
+   "answer": {
+    "answer": "小王負責。",
+    "points": [
+     {
+      "text": "範本",
+      "sources": [
+       1
+      ]
+     }
+    ],
+    "suggestions": [
+     "可以先問小王"
+    ],
+    "found": true,
+    "citations": []
+   },
+   "expected": "小王負責。\n- 範本\n建議：可以先問小王"
+  },
+  {
+   "name": "英文",
+   "language": "en",
+   "answer": {
+    "answer": "Amy owns it.",
+    "points": [],
+    "suggestions": [
+     "Ask Amy first",
+     "Set a date"
+    ],
+    "found": true,
+    "citations": []
+   },
+   "expected": "Amy owns it.\nSuggestion: Ask Amy first\nSuggestion: Set a date"
+  },
+  {
+   "name": "日文",
+   "language": "ja",
+   "answer": {
+    "answer": "田中さん。",
+    "points": [
+     {
+      "text": "テンプレート",
+      "sources": []
+     }
+    ],
+    "suggestions": [
+     "先に確認"
+    ],
+    "found": true,
+    "citations": []
+   },
+   "expected": "田中さん。\n- テンプレート\n提案：先に確認"
+  },
+  {
+   "name": "舊的存檔沒有重點和建議",
+   "language": "zh",
+   "answer": {
+    "answer": "整段回答",
+    "found": true,
+    "citations": []
+   },
+   "expected": "整段回答"
+  }
+ ]
+}
