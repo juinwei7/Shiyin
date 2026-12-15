@@ -1155,6 +1155,14 @@ public sealed class AppTests : IDisposable
         // 不在這幾場會議裡的出處拿掉
         Assert.DoesNotContain(answer.Citations, c => c.MeetingId == 99);
         Assert.Equal("recent", all.Scope);
+        Assert.Null(answer.Folder);
+        // 範圍是「目前的資料夾」：回答記下是哪個資料夾（重新回答用原本的，2026-12-15 code review）
+        var folder = db.CreateFolder("專案 A");
+        db.SetFolder([id], folder);
+        var inFolder = await ask.AskAll("預算怎麼決定", AskScope.Folder, folder, default);
+        Assert.Equal("folder", inFolder.Scope);
+        Assert.Equal(folder, AskPrompt.Answer.Decode(inFolder.Answer)!.Folder);
+        Assert.Equal([id], AskPrompt.Answer.Decode(inFolder.Answer)!.MeetingIds!);
         Assert.Null(ask.UnavailableReason);
         Assert.NotNull(new AskService(db, AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), Llm()).UnavailableReason);
     }
