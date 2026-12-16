@@ -624,7 +624,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
                     JobKind.Summarize or JobKind.Clean => L.T("整理"),
                     _ => running.Stage.Length == 0 ? L.T("轉錄") : running.Stage,
                 };
-                var progress = running.Progress is double p ? $" {(int)(p * 100)}%" : "";
+                var progress = running.ShownProgress is double p ? $" {(int)(p * 100)}%" : "";
                 menu.Items.Add(new MenuFlyoutItem { Text = L.F("%@中：%@", stage, title) + progress, IsEnabled = false });
             }
         if (!host.Runner.IsBusy) menu.Items.Add(new MenuFlyoutItem { Text = L.T("目前沒有進行中的工作"), IsEnabled = false });

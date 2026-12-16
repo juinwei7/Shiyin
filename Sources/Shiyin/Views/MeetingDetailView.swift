@@ -552,6 +552,10 @@ struct StatusBanner: View {
         case .transcribing(_, _) where running?.server?.waiting == true:
             // 在等企業伺服器（連不上、登入失效，R50.5）：不顯示百分比
             return AnyView(Label(running?.server?.text ?? "", systemImage: "clock").lineLimit(2))
+        case .transcribing(_, let stage) where running?.server?.queued == true:
+            // 在伺服器上排隊：進度不會動，不顯示百分比、剩餘時間（同上面的排隊等待轉錄）
+            let note = running?.server?.text ?? ""
+            return AnyView(Label(String(localized: "\(stage)中") + (note.isEmpty ? "" : String(localized: "，\(note)")), systemImage: "clock").lineLimit(2))
         case .transcribing(let progress, let stage):
             let note = running?.server?.text ?? ""
             return AnyView(HStack(spacing: 10) {

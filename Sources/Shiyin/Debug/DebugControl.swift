@@ -1942,7 +1942,7 @@ enum DebugControl {
             },
             "running": model.runner.running.map { lane, r in
                 ["lane": lane.rawValue, "job": r.job.id ?? 0, "kind": r.job.kind.rawValue, "stage": r.stage, "progress": r.progress ?? -1,
-                 "remaining": r.remaining ?? -1, "server": r.server.map { ["text": $0.text, "waiting": $0.waiting] } as Any] },
+                 "remaining": r.remaining ?? -1, "server": r.server.map { ["text": $0.text, "waiting": $0.waiting, "queued": $0.queued] } as Any] },
             "enterprise": EnterpriseServer.shared.debugState,
             // 找到的 claude、codex、agy：使用者自己裝的，或桌面版附的（design §37.4）
             "tools": ["claude": Paths.locateTool("claude").map { ["path": $0.url.path, "desktopApp": $0.desktopApp ?? ""] } as Any,

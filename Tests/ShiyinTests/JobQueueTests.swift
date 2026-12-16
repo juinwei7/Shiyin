@@ -74,4 +74,29 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertEqual(try db.meetingRow(id), fromList)
         XCTAssertNil(try db.meetingRow(9999))
     }
+
+    /// 剩餘時間（design §36.3）：在伺服器上排隊、等伺服器時沒有，也不顯示百分比；排完隊從開始轉的時候算
+    @MainActor
+    func testRemainingSkipsServerQueue() throws {
+        let db = try makeDatabase()
+        let job = try db.enqueue(try insertMeeting(db), kind: .transcribe)
+        let now = Date()
+        var running = JobRunner.Running(job: job, startedAt: now.addingTimeInterval(-180))
+        // 沒有經過伺服器：同以前，經過的時間 ÷ 進度
+        running.progress = 0.25
+        XCTAssertEqual(try XCTUnwrap(running.remaining), 540, accuracy: 1)
+        // 伺服器上排隊：進度停在 0.1，不顯示百分比、沒有剩餘時間
+        running.progress = 0.1
+        running.server = ServerNote(text: "", queued: true)
+        XCTAssertNil(running.shownProgress)
+        XCTAssertNil(running.remaining)
+        running.server = ServerNote(text: "等拾音雲端：連不上，30 秒後再試", waiting: true)
+        XCTAssertNil(running.remaining)
+        // 開始轉了一分鐘、走到 0.5：剩下 0.5 ÷（0.4 ÷ 60 秒）＝ 75 秒，排隊的三分鐘不算
+        running.server = ServerNote(text: "")
+        running.estimateFrom = (now.addingTimeInterval(-60), 0.1)
+        running.progress = 0.5
+        XCTAssertEqual(running.shownProgress, 0.5)
+        XCTAssertEqual(try XCTUnwrap(running.remaining), 75, accuracy: 1)
+    }
 }

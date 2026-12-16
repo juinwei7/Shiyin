@@ -6,6 +6,8 @@ struct ServerNote: Equatable {
     var text: String
     /// 在等伺服器（連不上、登入失效）：不顯示百分比
     var waiting = false
+    /// 在伺服器上排隊：進度不會動，不顯示百分比、剩餘時間（2026-12-16：排隊時顯示「排隊中 10%，約剩 25 分鐘」，越排越久）
+    var queued = false
     /// 雲端的額度用完（R136.7）：旁邊多「升級方案…」
     var quota = false
 }
@@ -249,13 +251,13 @@ struct ServerTranscriber {
         }
     }
 
-    /// 階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明
+    /// 階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明；排隊時只接「中」（ServerNote.queued）
     private func report(_ state: JobState) {
         if state.status == "queued" {
             stage(EnterpriseServer.named(String(localized: "企業伺服器排隊"), cloud: String(localized: "拾音雲端排隊")))
-            if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "伺服器正在準備模型"))) }
-            else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面還有 \(ahead) 場"))) }
-            else { onServer(ServerNote(text: "")) }
+            if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "伺服器正在準備模型"), queued: true)) }
+            else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面還有 \(ahead) 場"), queued: true)) }
+            else { onServer(ServerNote(text: "", queued: true)) }
             progress(0.1)
         } else {
             stage(EnterpriseServer.named(String(localized: "企業伺服器轉錄"), cloud: String(localized: "拾音雲端轉錄")))

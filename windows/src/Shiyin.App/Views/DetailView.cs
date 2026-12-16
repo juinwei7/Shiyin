@@ -236,7 +236,7 @@ public sealed class DetailView
         if (host.Controller.ApplyingEdit == id) return "applyingEdit";
         return state switch
         {
-            MeetingStatus.Transcribing t => $"transcribing|{t.Stage}|{t.Progress is null}|{running?.Server is not null}|{running?.Server?.Waiting}",
+            MeetingStatus.Transcribing t => $"transcribing|{t.Stage}|{t.Progress is null}|{running?.Server is not null}|{running?.Server?.Waiting}|{running?.Server?.Queued}",
             MeetingStatus.Failed f => $"failed|{f.Kind}|{f.Error}",
             _ => $"{state.GetType().Name}|{running?.Job.Kind}|{running?.Provider}|{Detail.LatestJob?.Kind}|{window.State.QueuePosition(id)}",
         } + "|" + helpers;
@@ -655,6 +655,11 @@ public sealed class DetailView
                 // 兩欄（不是橫的 StackPanel）：說明才拿得到寬度、長的換到第二行（額度用完的說明比較長）
                 return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
                     Ui.Row(8, Local(), waiting.Quota ? Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
+            case MeetingStatus.Transcribing when running?.Server is { Queued: true }:
+                // 在伺服器上排隊：進度不會動，不顯示百分比、剩餘時間（同上面的排隊等待轉錄，M§36.3）
+                statusLiveText = Ui.Text(ServerText(running)!, 13, maxLines: 2);
+                return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
+                    Ui.Row(8, Local(), Cancel()), warm);
             case MeetingStatus.Transcribing t:
                 statusLiveProgress = t.Progress is double p ? new ProgressBar { Value = p * 100, Width = 160, Foreground = Ui.Signal } : null;
                 statusLiveText = Ui.Text(TranscribingText(t.Progress, t.Stage, running?.Remaining) + NoteSuffix(running), 13);
@@ -724,8 +729,13 @@ public sealed class DetailView
         return null;
     }
 
-    /// <summary>在等企業伺服器時的說明（不顯示百分比）；沒在等是 null</summary>
-    static string? ServerText(RunningJob? running) => running?.Server is { Waiting: true } s ? s.Text : null;
+    /// <summary>在等企業伺服器、在伺服器上排隊時的說明（不顯示百分比、剩餘時間，M§36.3）；都不是是 null</summary>
+    static string? ServerText(RunningJob? running) => running?.Server switch
+    {
+        { Waiting: true } s => s.Text,
+        { Queued: true } => L.F("%@中", running!.Stage) + NoteSuffix(running),
+        _ => null,
+    };
 
     /// <summary>企業伺服器的說明（排隊第幾）接在百分比後面</summary>
     static string NoteSuffix(RunningJob? running) => running?.Server is { Text.Length: > 0, Waiting: false } s ? L.F("，%@", s.Text) : "";

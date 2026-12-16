@@ -34,15 +34,21 @@ public sealed class RunningJob(Job job)
     /// <summary>轉錄交給企業伺服器時的狀態：有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）</summary>
     public ServerNote? Server { get; internal set; }
     internal CancellationTokenSource Cancel { get; } = new();
+    /// <summary>算剩餘時間的起點（時間、當時的進度）：伺服器排完隊、等完開始轉的時候，排隊、等的時間不算進去；null 是工作開始時、0</summary>
+    internal (DateTime At, double Progress)? EstimateFrom { get; set; }
 
-    /// <summary>預估剩餘秒數：已經過時間 ÷ 目前進度</summary>
+    /// <summary>畫面上的進度：在伺服器上排隊時進度不會動，不顯示百分比（M§36.3）</summary>
+    public double? ShownProgress => Server is { Queued: true } ? null : Progress;
+
+    /// <summary>預估剩餘秒數：從起點到現在的時間 ÷ 這段走了多少進度 × 還沒走的；在伺服器上排隊、等伺服器時沒有</summary>
     public TimeSpan? Remaining
     {
         get
         {
-            if (Progress is not double p || p <= 0.03) return null;
-            var elapsed = DateTime.UtcNow - StartedAt;
-            return elapsed / p - elapsed;
+            if (Progress is not double p || Server is { Queued: true } or { Waiting: true }) return null;
+            var (at, from) = EstimateFrom ?? (StartedAt, 0);
+            if (p - from <= 0.03) return null;
+            return (DateTime.UtcNow - at) / (p - from) * (1 - p);
         }
     }
 }
@@ -552,7 +558,14 @@ public sealed partial class JobRunner
                 SwitchToLocal = () => IsLocal(job),
                 AutoLocalAfter = ServerAutoLocalAfter,
                 CollectOnly = Decide(job, payload).CollectOnly,
-                OnServer = note => { state.Server = note; Changed?.Invoke(); },
+                OnServer = note =>
+                {
+                    // 排完隊、等完伺服器開始轉：剩餘時間從這時候算
+                    if (state.Server is { Queued: true } or { Waiting: true } && note is not ({ Queued: true } or { Waiting: true }))
+                        state.EstimateFrom = (DateTime.UtcNow, state.Progress ?? 0);
+                    state.Server = note;
+                    Changed?.Invoke();
+                },
                 OnRemoteId = remoteId => { if (job.Id is long id) db.SetJobPayload(id, Encode(payload with { RemoteId = remoteId })); },
             };
             // 說話者在伺服器辨識：不看這台電腦有沒有說話者辨識的模型

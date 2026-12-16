@@ -896,7 +896,7 @@ final class AppModel {
         if recorder.meetingId == meetingId { return .recording }
         if let running = runner.runningJob(for: meetingId) {
             // 從網址匯入的下載同轉錄顯示進度（「下載中 45%」，design §131.5）
-            return [.transcribe, .download].contains(running.job.kind) ? .transcribing(running.progress, running.stage) : .summarizing
+            return [.transcribe, .download].contains(running.job.kind) ? .transcribing(running.shownProgress, running.stage) : .summarizing
         }
         if let job = latestJob {
             switch job.status {

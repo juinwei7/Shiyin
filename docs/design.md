@@ -1662,7 +1662,9 @@ app                                              企業伺服器
 - **轉錄**（`transcriptionEngine = "server"`，登入過才用，`AppSettings.usesEnterpriseTranscription`）：`TranscriptionPipeline.runServer`：
   1. 解碼同 §6.1（匯入的檔案也一樣），混成單聲道、寫成 `tmp/` 的 16-bit WAV（`ServerTranscriber.writeWAV`，邊換算邊寫、同時算 SHA-256）。R48.3 的 `until` 照 §35.3 先複製前段。
   2. 說話者辨識不用等逐字稿：上傳的同時在本機跑 `Diarizer.diarize`（FluidAudio，同本機轉錄），伺服器只轉錄（`diarize: false`）。
-  3. `ServerTranscriber`：建工作、上傳、等結果。進度：上傳 0～0.1、伺服器 0.1～0.9、本機對說話者 0.9～1。階段的文字接「中 N%」：「上傳錄音」「企業伺服器排隊」「企業伺服器轉錄」；排隊第幾、為什麼在等放在後面的說明（`ServerNote`，`JobRunner.Running.server`）。
+  3. `ServerTranscriber`：建工作、上傳、等結果。進度：上傳 0～0.1、伺服器 0.1～0.9、本機對說話者 0.9～1。階段的文字接「中 N%」：「上傳錄音」「企業伺服器轉錄」；排隊第幾、為什麼在等放在後面的說明（`ServerNote`，`JobRunner.Running.server`）。
+     - 伺服器上在排隊（`ServerNote.queued`）時進度不會動：只寫「企業伺服器排隊中」（後面接排第幾）、時鐘圖示，不顯示百分比、剩餘時間（`Running.shownProgress` 是 nil，側欄、選單列一樣）。2026-12-16 以前排隊時顯示「排隊中 10%，約剩 25 分鐘」，剩餘時間是「經過的時間 ÷ 進度」，進度停在 10% 就越排越長。
+     - 剩餘時間從排完隊、等完伺服器開始轉的那一刻算起（`Running.estimateFrom`：當時的時間、進度）：（現在 − 起點）÷（進度 − 起點的進度）×（1 − 進度），排隊、等的時間不算進去。沒有起點時同以前（工作開始、0）。
   4. 拿到段落後照 Qwen 的做法（`assignSpeakers`：依重疊量標說話者、短句再確認、聲紋），結果跟本機轉錄一樣進資料庫、比對聲紋（R50.6）。`transcribedWith` 用伺服器的引擎。
   5. 之後照舊：壓縮、校正、整理。
 - 工作記下伺服器的工作 id：`TranscribePayload` 加 `remoteId`（存在 `jobs` 原本的 payload，`AppDatabase.setJobPayload`，不改資料庫結構）。app 重開時有 `remoteId` 就先 `GET`：還在上傳就 `HEAD` 接著傳、`done` 就拿結果、`not_found` 就重建。

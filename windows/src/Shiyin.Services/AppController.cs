@@ -181,7 +181,7 @@ public sealed partial class AppController
         if (Runner.RunningJob(meetingId) is { } running)
             // 從網址匯入的下載同轉錄顯示進度（「下載中 45%」，M§131.5）
             return running.Job.Kind is JobKind.Transcribe or JobKind.Download
-                ? new MeetingStatus.Transcribing(running.Progress, running.Stage) : new MeetingStatus.Summarizing();
+                ? new MeetingStatus.Transcribing(running.ShownProgress, running.Stage) : new MeetingStatus.Summarizing();
         if (latestJob is not null)
             switch (latestJob.Status)
             {

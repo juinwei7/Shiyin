@@ -30,6 +30,9 @@ parser.add_argument("--llm-busy", type=int, default=0)
 # （開頭先送一行 ": ping" 註解）；--llm-stream-error：轉幾行之後改送伺服器自己的錯誤事件再結束（看 app 只顯示訊息）
 parser.add_argument("--llm-stream", action="store_true")
 parser.add_argument("--llm-stream-error", action="store_true")
+# 轉錄（design §36.3）：--transcribe 排隊秒數,轉錄秒數。收完錄音後先排隊（前一半前面還有 1 場），再慢慢轉、回一段假的逐字稿；
+# 沒給是「假的雲端不轉錄」（503）。看會議頁排隊、轉錄中的進度和剩餘時間
+parser.add_argument("--transcribe", default="")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -37,6 +40,7 @@ lock = threading.Lock()
 codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
 records, uploads, record_state = {}, {}, {"seq": 0, "folders_revision": 0, "folders": []}
 llm_state = {"requests": 0}
+transcriptions = {}
 
 
 def b64url(data):
@@ -128,6 +132,39 @@ class Handler(BaseHTTPRequestHandler):
         auth = self.headers.get("Authorization", "")
         return tokens.get(auth[7:]) if auth.startswith("Bearer ") else None
 
+    def transcription(self, m, job_id, part):
+        """假的轉錄（--transcribe 排隊秒數,轉錄秒數）：分塊上傳 → 排隊 → 轉錄 → 結果（design §36.2、§36.3）"""
+        job = transcriptions.get(job_id)
+        if job is None:
+            return self.error(404, "not_found", "找不到這個轉錄工作")
+        queue_seconds, run_seconds = (float(v) for v in options.transcribe.split(","))
+        offset = {"Upload-Offset": str(job["received"])}
+        if part == "/audio" and m == "HEAD":
+            return self.send(200, headers=offset)
+        if part == "/audio" and m == "PATCH":
+            if int(self.headers.get("Upload-Offset", "-1")) != job["received"]:
+                return self.send(409, headers=offset)
+            job["received"] += len(self.body())
+            if job["received"] >= job["bytes"] and job["uploaded"] is None:
+                job["uploaded"] = time.time()
+                print("fake-cloud: transcription uploaded", job_id[:8], flush=True)
+            return self.send(204, headers={"Upload-Offset": str(job["received"])})
+        if part == "/result" and m == "GET":
+            return self.send(200, {"segments": [{"start": 0.0, "end": 3.0, "text": "假的雲端轉錄的第一句。"}], "engine": "breeze"})
+        if part == "" and m == "DELETE":
+            transcriptions.pop(job_id, None)
+            return self.send(204)
+        if part == "" and m == "GET":
+            if job["uploaded"] is None:
+                return self.send(200, {"id": job_id, "status": "uploading"})
+            elapsed = time.time() - job["uploaded"]
+            if elapsed < queue_seconds:
+                return self.send(200, {"id": job_id, "status": "queued", "queueAhead": 1 if elapsed < queue_seconds / 2 else 0})
+            if elapsed < queue_seconds + run_seconds:
+                return self.send(200, {"id": job_id, "status": "running", "stage": "transcribe", "progress": (elapsed - queue_seconds) / run_seconds})
+            return self.send(200, {"id": job_id, "status": "done"})
+        return self.error(405, "method_not_allowed", "不支援")
+
     # MARK: 路由
 
     def do_HEAD(self): self.route()
@@ -209,7 +246,14 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(403, "quota_exceeded", "這場比方案的單場上限長", limit="maxMeetingMinutes", used=round(seconds / 60), max=30)
             if "transcribe" in QUOTA:
                 return self.error(403, "quota_exceeded", "這個月的雲端轉錄用完了", limit="transcribeMinutes", used=60, max=60, resetsAt="2026-12-01T00:00:00+08:00")
-            return self.error(503, "busy", "假的雲端不轉錄")
+            if not options.transcribe:
+                return self.error(503, "busy", "假的雲端不轉錄")
+            job_id = secrets.token_hex(16)
+            transcriptions[job_id] = {"bytes": int((self.json().get("audio") or {}).get("bytes") or 0), "received": 0, "uploaded": None}
+            print("fake-cloud: transcription created", job_id[:8], flush=True)
+            return self.send(201, {"id": job_id, "status": "uploading"})
+        if options.transcribe and (match := re.fullmatch(r"/api/v1/transcriptions/([0-9a-f]{32})(/audio|/result)?", path)):
+            return self.transcription(m, match.group(1), match.group(2) or "")
         if path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and m == "POST":
             body = self.body()
             if "summarize" in QUOTA:

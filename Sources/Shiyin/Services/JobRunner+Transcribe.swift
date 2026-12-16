@@ -30,8 +30,16 @@ extension JobRunner {
                 }
             }
             pipeline.onServer = { [weak self] note in
-                if self?.running[lane]?.server != note { self?.running[lane]?.server = note }
-                self?.keepAwake(lane, note?.waiting != true)
+                guard let self else { return }
+                let old = running[lane]?.server
+                if old != note { running[lane]?.server = note }
+                // 排完隊、等完伺服器開始轉：剩餘時間從這時候算
+                // 先讀出來再寫：寫 running[lane]?. 的同時又讀 running 會被當成同時存取，app 直接結束
+                if let old, old.queued || old.waiting, note.map({ !$0.queued && !$0.waiting }) ?? true {
+                    let from = (date: Date(), progress: running[lane]?.progress ?? 0)
+                    running[lane]?.estimateFrom = from
+                }
+                keepAwake(lane, note?.waiting != true)
             }
             pipeline.switchToLocal = { [weak self] in job.id.map { self?.localJobs.contains($0) ?? false } ?? false }
             return pipeline

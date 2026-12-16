@@ -16,12 +16,18 @@ final class JobRunner {
         var server: ServerNote?
         var provider: LLMProvider?
         @ObservationIgnored var cancelAction: (() -> Void)?
+        /// 算剩餘時間的起點（時間、當時的進度）：伺服器排完隊、等完開始轉的時候，排隊、等的時間不算進去；nil 是工作開始時、0
+        var estimateFrom: (date: Date, progress: Double)?
 
-        /// 預估剩餘秒數：已經過時間 ÷ 目前進度
+        /// 畫面上的進度：在伺服器上排隊時進度不會動，不顯示百分比
+        var shownProgress: Double? { server?.queued == true ? nil : progress }
+
+        /// 預估剩餘秒數：從起點到現在的時間 ÷ 這段走了多少進度 × 還沒走的；在伺服器上排隊、等伺服器時沒有
         var remaining: TimeInterval? {
-            guard let progress, progress > 0.03 else { return nil }
-            let elapsed = Date().timeIntervalSince(startedAt)
-            return elapsed / progress - elapsed
+            guard let progress, server?.queued != true, server?.waiting != true else { return nil }
+            let from = estimateFrom ?? (startedAt, 0)
+            guard progress - from.progress > 0.03 else { return nil }
+            return Date().timeIntervalSince(from.date) / (progress - from.progress) * (1 - progress)
         }
     }
 

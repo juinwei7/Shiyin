@@ -1906,4 +1906,23 @@ public sealed class ServicesTests : IDisposable
         Assert.Contains(finished, f => f.Kind == JobKind.Transcribe);
         Assert.Null(db.Meeting(id)!.Notes);
     }
+
+    /// <summary>剩餘時間（M§36.3）：在伺服器上排隊、等伺服器時沒有，也不顯示百分比；排完隊從開始轉的時候算</summary>
+    [Fact]
+    public void RemainingSkipsServerQueue()
+    {
+        var running = new RunningJob(new Job { Id = 1, MeetingId = 1, Kind = JobKind.Transcribe }) { Progress = 0.1 };
+        // 伺服器上排隊：進度停在 0.1，不顯示百分比、沒有剩餘時間
+        running.Server = new ServerNote("", Queued: true);
+        Assert.Null(running.ShownProgress);
+        Assert.Null(running.Remaining);
+        running.Server = new ServerNote("等拾音雲端：連不上，30 秒後再試", Waiting: true);
+        Assert.Null(running.Remaining);
+        // 開始轉了一分鐘、走到 0.5：剩下 0.5 ÷（0.4 ÷ 60 秒）＝ 75 秒，排隊的時間不算
+        running.Server = new ServerNote("");
+        running.EstimateFrom = (DateTime.UtcNow.AddSeconds(-60), 0.1);
+        running.Progress = 0.5;
+        Assert.Equal(0.5, running.ShownProgress);
+        Assert.InRange(running.Remaining!.Value.TotalSeconds, 74, 76);
+    }
 }

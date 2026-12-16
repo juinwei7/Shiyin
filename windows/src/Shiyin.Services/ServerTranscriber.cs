@@ -250,14 +250,14 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     static bool IsUnreachable(EnterpriseException e) =>
         e.Kind == EnterpriseFailure.Unreachable || (e.Kind == EnterpriseFailure.Server && e.ServerKind == "server_error");
 
-    /// <summary>階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明</summary>
+    /// <summary>階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明；排隊時只接「中」（ServerNote.Queued）</summary>
     void Report(JobState state)
     {
         if (state.Status == "queued")
         {
             Stage(server.Named(L.T("企業伺服器排隊"), L.T("拾音雲端排隊")));
-            OnServer(state.Stage == "waiting_models" ? new ServerNote(L.T("伺服器正在準備模型"))
-                : state.QueueAhead is > 0 ? new ServerNote(L.F("前面還有 %lld 場", (long)state.QueueAhead.Value)) : new ServerNote(""));
+            OnServer(state.Stage == "waiting_models" ? new ServerNote(L.T("伺服器正在準備模型"), Queued: true)
+                : state.QueueAhead is > 0 ? new ServerNote(L.F("前面還有 %lld 場", (long)state.QueueAhead.Value), Queued: true) : new ServerNote("", Queued: true));
             Progress(0.1);
         }
         else
