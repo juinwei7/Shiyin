@@ -375,7 +375,7 @@ enum EnterpriseShares {
                 try Task.checkCancellation()
                 sent += 1
                 if stalled >= 3 || sent > chunks * 2 + 3 {
-                    throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: EnterpriseServer.named(String(localized: "會議一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "會議一直沒辦法完整傳到拾音雲端")))
+                    throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: EnterpriseServer.named(String(localized: "會議一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "會議上傳沒有完成，請稍後再試")))
                 }
                 try handle.seek(toOffset: UInt64(offset))
                 let chunk = try handle.read(upToCount: chunkSize) ?? Data()

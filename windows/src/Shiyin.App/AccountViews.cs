@@ -57,7 +57,7 @@ public static class AccountSignIn
         if (id is not long meeting) return;
         if (host.Controller.UseCloudSummarizer(meeting)) return;
         from = Origin.CloudOffer;
-        errors[Target.Cloud] = L.T("拾音雲端目前不能整理會議紀錄");
+        errors[Target.Cloud] = ServerNames.CloudBusy;
         Changed?.Invoke();
     }
 

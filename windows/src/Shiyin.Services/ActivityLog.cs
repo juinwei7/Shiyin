@@ -395,7 +395,8 @@ public sealed partial class ActivityLog
             case Kind.DownloadFailed:
                 return (L.T("下載失敗"), item.Detail is { } downloadError ? L.F("%@：%@", name, downloadError) : name);
             case Kind.ServerFallback:
-                return (cloud ? L.T("拾音雲端連不上，已改在這台電腦轉錄") : L.T("企業伺服器連不上，已改在這台電腦轉錄"), name);
+                // 拾音雲端用中性的說法（R164；顯示時才組字，不知道當時有沒有網路）
+                return (cloud ? L.T("拾音雲端忙碌中，已改在這台電腦轉錄") : L.T("企業伺服器連不上，已改在這台電腦轉錄"), name);
             case Kind.Shared:
                 return (L.F("%@分享了「%@」給你", item.Detail ?? "", item.Title ?? ""),
                     item.Updated == true ? L.T("分享的內容更新了，可以再匯入一次") : L.T("在側欄的「與我分享」匯入"));

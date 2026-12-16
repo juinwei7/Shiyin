@@ -75,10 +75,10 @@ public sealed class EnterpriseException(EnterpriseFailure kind, string message, 
         {
             EnterpriseFailure.InvalidUrl => L.T("網址不對：要以 https:// 開頭，例如 https://shiyin.example.com"),
             EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
-            EnterpriseFailure.ServerTooOld => isCloud ? L.T("拾音雲端暫時不能用，請稍後再試") : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
+            EnterpriseFailure.ServerTooOld => isCloud ? ServerNames.CloudBusy : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
             EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
-            // 系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
-            EnterpriseFailure.Unreachable => isCloud ? L.F("連不到拾音雲端（%@）。請確認網路連線。", (detail ?? "").TrimEnd('。', '.', ' '))
+            // 拾音雲端用中性的說法，系統的錯誤只進 log（R164）；系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
+            EnterpriseFailure.Unreachable => isCloud ? ServerNames.CloudBusy
                 : L.F("連不到企業伺服器（%@）。請確認網址，在公司外面要先連 VPN。", (detail ?? "").TrimEnd('。', '.', ' ')),
             EnterpriseFailure.Untrusted => isCloud ? L.T("拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試")
                 : L.T("企業伺服器的憑證不受這台電腦信任，請公司的管理者協助安裝憑證"),
@@ -861,7 +861,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
 
     /// <summary>伺服器要轉到別的網址：不跟著轉（D126），不是暫時的問題（轉錄的工作算失敗）</summary>
     public static EnterpriseException Redirected(int status, bool? cloud = null) => new(EnterpriseFailure.Server, cloud ?? ServerNames.Cloud
-        ? L.F("拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。", (long)status)
+        ? L.T("拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。")
         : L.F("企業伺服器要求轉到別的網址（HTTP %lld），拾音不會跟著轉。請確認網址，或請公司的管理者檢查伺服器的設定。", (long)status), "redirect");
 
     /// <summary>
@@ -880,8 +880,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             message = error?["message"] is JsonValue mv && mv.TryGetValue<string>(out var m) ? m : null;
         }
         catch (Exception e) when (IsMalformed(e)) { }
+        var hasKind = kind is not null;
         kind ??= status >= 500 ? "server_error" : "bad_request";
-        message ??= cloud ?? ServerNames.Cloud ? L.F("拾音雲端回傳錯誤（HTTP %lld）", status) : L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
+        // 拾音雲端：伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法）；沒有 kind 的（經過的代理、Cloudflare 回的）用中性的說法（R164）
+        var isCloud = cloud ?? ServerNames.Cloud;
+        if (isCloud && !hasKind) message = null;
+        message ??= isCloud ? ServerNames.CloudFallback(status) : L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
         if (status == 401 || kind == "unauthorized") return EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: cloud);
         if (kind == "quota_exceeded")
         {

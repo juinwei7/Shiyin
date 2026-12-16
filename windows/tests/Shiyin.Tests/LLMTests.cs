@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.LLM;
+using Shiyin.Localization;
 using Shiyin.Notes;
 using Shiyin.Text;
 using Xunit;
@@ -409,6 +410,55 @@ public sealed class LLMTests : IDisposable
             Assert.StartsWith("連不到 OpenAI：", e.Message);
         }
         finally { ApiRequest.NetworkRetryDelay = TimeSpan.FromSeconds(5); }
+    }
+
+    /// <summary>
+    /// 拾音雲端的整理（R164、M§109.8）：沒有 kind 的錯誤、連不上一律「拾音雲端忙碌中」，種類照舊（統計的分類不變）；
+    /// 伺服器帶 kind 的訊息照用；公司的伺服器照原本的寫法
+    /// </summary>
+    [Fact]
+    public async Task CloudSummarizeErrorsAreNeutral()
+    {
+        ApiRequest.RetryDelays = [TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero];
+        ApiRequest.NetworkRetryDelay = TimeSpan.FromMilliseconds(10);
+        var probe = NetworkStatus.Probe;
+        NetworkStatus.Probe = () => false;
+        try
+        {
+            async Task<LLMException> Fail(bool cloud, string baseUrl, params (int, string)[] replies)
+            {
+                using var http = new HttpClient(new ScriptedHandler(replies));
+                var api = new OpenAICompatibleApi(Client(), "", baseUrl)
+                {
+                    RequiresModel = false, Name = cloud ? "拾音雲端" : "公司的伺服器", PlainServerErrors = true, CloudNeutral = cloud,
+                    Http = baseUrl.StartsWith("http://127.0.0.1:1") ? null : http, Key = _ => Task.FromResult<string?>("token"),
+                };
+                return await Assert.ThrowsAsync<LLMException>(() => api.GenerateJson("S", "P", OutputFormat.MeetingNotes, CancellationToken.None));
+            }
+            var busy = await Fail(true, "http://cloud.test/v1", (502, "<html>Bad gateway</html>"));
+            Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (busy.Kind, busy.Message));
+            var refused = await Fail(true, "http://cloud.test/v1", (502, """{"error":{"kind":"upstream_error","message":"這場會議沒辦法用拾音雲端整理，可以改用其他整理工具"}}"""));
+            Assert.Equal("這場會議沒辦法用拾音雲端整理，可以改用其他整理工具", refused.Message);
+            // 沒有 kind 的 403（代理擋下的）不是帳號的問題、不露出 HTTP 代碼；401 是登入失效
+            var blocked = await Fail(true, "http://cloud.test/v1", (403, "<html>Blocked</html>"));
+            Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (blocked.Kind, blocked.Message));
+            var expired = await Fail(true, "http://cloud.test/v1", (401, "<html>Unauthorized</html>"));
+            Assert.Equal((LLMErrorKind.Rejected, "拾音雲端的登入已失效，請重新登入"), (expired.Kind, expired.Message));
+            var limited = await Fail(true, "http://cloud.test/v1", (429, "<html>Too many</html>"));
+            Assert.Equal((LLMErrorKind.Limited, "拾音雲端忙碌中，請稍後再試"), (limited.Kind, limited.Message));
+            var tooLarge = await Fail(true, "http://cloud.test/v1", (413, """{"error":{"kind":"too_large","message":"這場會議太長了"}}"""));
+            Assert.Equal("這場會議太長了", tooLarge.Message);
+            var unreachable = await Fail(true, "http://127.0.0.1:1/v1");
+            Assert.Equal((LLMErrorKind.Unreachable, "拾音雲端忙碌中，請稍後再試"), (unreachable.Kind, unreachable.Message));
+            var company = await Fail(false, "http://company.test/v1", (502, "<html>Bad gateway</html>"));
+            Assert.StartsWith("公司的伺服器 回傳 HTTP 502", company.Message);
+        }
+        finally
+        {
+            NetworkStatus.Probe = probe;
+            ApiRequest.RetryDelays = DefaultRetryDelays;
+            ApiRequest.NetworkRetryDelay = TimeSpan.FromSeconds(5);
+        }
     }
 
     /// <summary>取消在 1 秒內停下（R20.5）</summary>

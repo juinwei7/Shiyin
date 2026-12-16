@@ -287,7 +287,10 @@ final class CloudRecords {
             phase = .idle
         } catch {
             log.error("cloud sync failed: \(error.logSummary, privacy: .public)")
-            phase = .failed(error.localizedDescription)
+            // 伺服器的錯誤（Failure）已經照雲端、公司寫好；伺服器的回應解不開，拾音雲端用中性的說法（R164）；
+            // 這台電腦上的錯誤（磁碟、資料庫、金鑰）照實說，不是雲端的問題、再試也不會好
+            phase = .failed(error is DecodingError ? EnterpriseServer.named(error.localizedDescription, cloud: EnterpriseServer.cloudBusy)
+                            : error.localizedDescription)
         }
     }
 

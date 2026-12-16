@@ -642,6 +642,8 @@ final class AppModel {
             if action == "stop" { self.recorder.stop() } else if action == "continue" { self.continueAfterStopTimer() }
         }
         meetingDetector.start()
+        // 拾音雲端的說法要知道這台裝置有沒有網路（R164.2）
+        NetworkStatus.start()
         BuiltinTemplates.seed(db)
         // 本地 MCP 的啟動檔指到目前這份拾音（design §44.3）：搬家、更新後 AI 工具的設定不用動
         if AppSettings.mcpEnabled { _ = try? MCPSetup.installLauncher() }

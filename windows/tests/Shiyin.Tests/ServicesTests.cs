@@ -1916,7 +1916,7 @@ public sealed class ServicesTests : IDisposable
         running.Server = new ServerNote("", Queued: true);
         Assert.Null(running.ShownProgress);
         Assert.Null(running.Remaining);
-        running.Server = new ServerNote("等拾音雲端：連不上，30 秒後再試", Waiting: true);
+        running.Server = new ServerNote("拾音雲端忙碌中，30 秒後自動再試", Waiting: true);
         Assert.Null(running.Remaining);
         // 開始轉了一分鐘、走到 0.5：剩下 0.5 ÷（0.4 ÷ 60 秒）＝ 75 秒，排隊的時間不算
         running.Server = new ServerNote("");

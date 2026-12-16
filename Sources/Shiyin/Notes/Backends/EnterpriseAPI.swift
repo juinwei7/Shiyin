@@ -49,6 +49,9 @@ struct EnterpriseAPI: LLMBackend {
                 _ = try await EnterpriseServer.shared.validAccessToken()
                 return try await request()
             }
+        } catch let failure as EnterpriseServer.Failure where !failure.isSetupProblem {
+            // 換 token 時連不上、伺服器忙：不是設定問題，不暫停自動整理（同 Windows 的 IEnterpriseAccess.AccessToken；2026-12-16 code review）
+            throw LLMError.unreachable(failure.errorDescription ?? EnterpriseServer.cloudBusy)
         } catch let failure as EnterpriseServer.Failure {
             // 登入失效、帳號被停用：設定問題，暫停自動整理到重新登入（R51.3）
             throw LLMError.notConfigured(failure.errorDescription ?? SummarizerProblem.enterpriseSignedOut.message)

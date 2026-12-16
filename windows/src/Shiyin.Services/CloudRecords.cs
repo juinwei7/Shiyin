@@ -295,7 +295,9 @@ public sealed class CloudRecords
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             Log.Error($"cloud sync failed: {Describe(e)}");
-            Current = new Phase.Failed(e.Message);
+            // 伺服器的錯誤（EnterpriseException）已經照雲端、公司寫好；伺服器的回應解不開，拾音雲端用中性的說法（R164）；
+            // 這台電腦上的錯誤（磁碟、資料庫、金鑰）照實說，不是雲端的問題、再試也不會好（同 Mac）
+            Current = new Phase.Failed(e is JsonException ? server.Named(e.Message, ServerNames.CloudBusy) : e.Message);
         }
         finally
         {
@@ -855,7 +857,7 @@ public sealed class CloudRecords
             }
             stalled = offset > before ? 0 : stalled + 1;
             if (stalled >= 3)
-                throw new EnterpriseException(EnterpriseFailure.Server, server.Named(L.T("會議一直沒辦法完整傳到企業伺服器"), L.T("會議一直沒辦法完整傳到拾音雲端")), "upload_stalled");
+                throw new EnterpriseException(EnterpriseFailure.Server, server.Named(L.T("會議一直沒辦法完整傳到企業伺服器"), L.T("會議上傳沒有完成，請稍後再試")), "upload_stalled");
         }
     }
 

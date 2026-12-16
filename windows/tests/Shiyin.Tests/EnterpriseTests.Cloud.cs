@@ -184,7 +184,24 @@ public sealed partial class EnterpriseTests
         Assert.Equal(("qwen", LLMProvider.Claude), (settings.TranscriptionEngine, settings.ChosenProvider));
         // 雲端的字（R136.9）
         Assert.Equal("拾音雲端的登入已失效，請重新登入", EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: server.IsCloud).Message);
-        Assert.StartsWith("連不到拾音雲端", EnterpriseException.Of(EnterpriseFailure.Unreachable, "x", server.IsCloud).Message);
+        // 拾音雲端的問題用中性的說法（R164）：連不上、5xx、沒有訊息的錯誤是「忙碌中」，沒有網路時照實說；公司的照舊
+        var probe = NetworkStatus.Probe;
+        try
+        {
+            NetworkStatus.Probe = () => false;
+            Assert.Equal("拾音雲端忙碌中，請稍後再試", EnterpriseException.Of(EnterpriseFailure.Unreachable, "要求逾時。", server.IsCloud).Message);
+            Assert.Equal("拾音雲端忙碌中，請稍後再試", EnterpriseServer.Failure(502, "<html>Bad gateway</html>", cloud: true).Message);
+            // 伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法，有的不是忙碌）；沒有附訊息的 413 照實說太大
+            Assert.Equal("這場會議沒辦法用拾音雲端整理，可以改用其他整理工具",
+                EnterpriseServer.Failure(502, """{"error":{"kind":"upstream_error","message":"這場會議沒辦法用拾音雲端整理，可以改用其他整理工具"}}""", cloud: true).Message);
+            Assert.Equal("內容太大，拾音雲端沒辦法處理", EnterpriseServer.Failure(413, "<html>Too large</html>", cloud: true).Message);
+            Assert.Equal("密碼不對", EnterpriseServer.Failure(403, """{"error":{"kind":"wrong_password","message":"密碼不對"}}""", cloud: true).Message);
+            Assert.Equal("企業伺服器回傳錯誤（HTTP 502）", EnterpriseServer.Failure(502, "<html>Bad gateway</html>", cloud: false).Message);
+            Assert.StartsWith("連不到企業伺服器（要求逾時）", EnterpriseException.Of(EnterpriseFailure.Unreachable, "要求逾時。", cloud: false).Message);
+            NetworkStatus.Probe = () => true;
+            Assert.Equal("目前沒有網路，請連上網路後再試", EnterpriseException.Of(EnterpriseFailure.Unreachable, "要求逾時。", server.IsCloud).Message);
+        }
+        finally { NetworkStatus.Probe = probe; }
         // 公司（info 沒有 cloud）：名稱照舊，登入後預設用公司的（R49.3）
         await server.SignOut();
         fake.Cloud = false;

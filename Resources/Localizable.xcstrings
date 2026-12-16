@@ -7066,6 +7066,23 @@
         }
       }
     },
+    "內容太大，拾音雲端沒辦法處理": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容太大，拾音云端没办法处理"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is too large for Shiyin Cloud to handle."
+          }
+        }
+      }
+    },
     "內容：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -18705,36 +18722,53 @@
         }
       }
     },
-    "拾音雲端一直沒有留住這場的轉錄工作": {
+    "拾音雲端忙碌中，%lld 秒後自動再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端一直没有留住这场的转写工作"
+            "value": "拾音云端忙碌中，%lld 秒后自动再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin Cloud keeps losing this meeting's transcription job"
+            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
           }
         }
       }
     },
-    "拾音雲端回傳錯誤（HTTP %lld）": {
+    "拾音雲端忙碌中，已改在這台電腦轉錄": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "拾音云端返回错误（HTTP %lld）"
+            "value": "拾音云端忙碌中，已改在这台电脑转写"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin Cloud returned an error (HTTP %lld)"
+            "value": "Shiyin Cloud is busy. Transcribing on this computer instead"
+          }
+        }
+      }
+    },
+    "拾音雲端忙碌中，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy right now. Please try again later."
           }
         }
       }
@@ -18773,23 +18807,6 @@
         }
       }
     },
-    "拾音雲端暫時不能用，請稍後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端暂时不能用，请稍后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud is temporarily unavailable. Try again later."
-          }
-        }
-      }
-    },
     "拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。": {
       "extractionState": "manual",
       "localizations": {
@@ -18803,23 +18820,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shiyin Cloud will delete this meeting, and neither the people on the list nor the link can open it. Copies others already imported aren't affected."
-          }
-        }
-      }
-    },
-    "拾音雲端的回應不對": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端的回应不对"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud sent an unexpected response"
           }
         }
       }
@@ -18858,6 +18858,23 @@
         }
       }
     },
+    "拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to Shiyin Cloud was redirected. Your network may be intercepting it; try a different network."
+          }
+        }
+      }
+    },
     "拾音雲端的額度用完了。可以升級方案。": {
       "extractionState": "manual",
       "localizations": {
@@ -18875,40 +18892,6 @@
         }
       }
     },
-    "拾音雲端目前不能整理會議紀錄": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端目前不能整理会议记录"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud can't write meeting notes right now"
-          }
-        }
-      }
-    },
-    "拾音雲端要求轉到別的網址（HTTP %lld），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端要求转到别的网址（HTTP %lld），拾音不会跟着转。所在的网络可能拦截了连接，换一个网络再试。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud asked to redirect to another address (HTTP %lld), and Shiyin won't follow it. Your network may be intercepting the connection; try another network."
-          }
-        }
-      }
-    },
     "拾音雲端轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -18922,40 +18905,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Transcribing on Shiyin Cloud"
-          }
-        }
-      }
-    },
-    "拾音雲端轉錄失敗": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端转写失败"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud transcription failed"
-          }
-        }
-      }
-    },
-    "拾音雲端連不上，已改在這台電腦轉錄": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "拾音云端连不上，已改在这台电脑转写"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't reach Shiyin Cloud, so this meeting was transcribed on this computer"
           }
         }
       }
@@ -22515,19 +22464,19 @@
         }
       }
     },
-    "會議一直沒辦法完整傳到拾音雲端": {
+    "會議上傳沒有完成，請稍後再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会议一直没办法完整传到拾音云端"
+            "value": "会议上传没有完成，请稍后再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The meeting couldn't be uploaded to Shiyin Cloud completely"
+            "value": "The meeting didn't finish uploading. Please try again later."
           }
         }
       }
@@ -27779,6 +27728,57 @@
         }
       }
     },
+    "目前沒有網路，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，已改在这台电脑转写"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Transcribing on this computer instead"
+          }
+        }
+      }
+    },
+    "目前沒有網路，請連上網路後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，请连上网络后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Please connect and try again."
+          }
+        }
+      }
+    },
+    "目前沒有網路，連上後會自動再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，连上后会自动再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Retrying automatically once you're connected"
+          }
+        }
+      }
+    },
     "目前沒有進行中的工作": {
       "extractionState": "manual",
       "localizations": {
@@ -28756,57 +28756,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Waiting for Shiyin Cloud"
-          }
-        }
-      }
-    },
-    "等拾音雲端：伺服器出錯，%lld 秒後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：服务器出错，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: server error, retrying in %lld s"
-          }
-        }
-      }
-    },
-    "等拾音雲端：伺服器忙，%lld 秒後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：服务器忙，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: server busy, retrying in %lld s"
-          }
-        }
-      }
-    },
-    "等拾音雲端：連不上，%lld 秒後再試": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "等拾音云端：连不上，%lld 秒后再试"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Waiting for Shiyin Cloud: can't connect, retrying in %lld s"
           }
         }
       }
@@ -34930,23 +34879,6 @@
         }
       }
     },
-    "連不到拾音雲端（%@）。請確認網路連線。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "连不到拾音云端（%@）。请确认网络连接。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Can't reach Shiyin Cloud (%@). Check your internet connection."
-          }
-        }
-      }
-    },
     "連結": {
       "extractionState": "manual",
       "localizations": {
@@ -37028,19 +36960,19 @@
         }
       }
     },
-    "錄音一直沒辦法完整傳到拾音雲端": {
+    "錄音上傳沒有完成，請稍後再試": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音一直没办法完整传到拾音云端"
+            "value": "录音上传没有完成，请稍后再试"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recording couldn't be uploaded to Shiyin Cloud completely"
+            "value": "The recording didn't finish uploading. Please try again later."
           }
         }
       }
@@ -37793,19 +37725,19 @@
         }
       }
     },
-    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識和聲紋在這台 Mac 上做，聲紋不會送出。會參考詞彙表。連不上時會等，也可以改在這台 Mac 轉錄。": {
+    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識和聲紋在這台 Mac 上做，聲紋不會送出。會參考詞彙表。忙碌時會等，也可以改在這台 Mac 轉錄。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟；说话人识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。连不上时会等，也可以改在这台 Mac 转写。"
+            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟；说话人识别和声纹在这台 Mac 上做，声纹不会送出。会参考词汇表。忙碌时会等，也可以改在这台 Mac 转写。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speaker recognition and voiceprints stay on this Mac, and voiceprints are never sent. Uses the glossary. If it can't connect it waits, or you can transcribe on this Mac instead."
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speaker recognition and voiceprints stay on this Mac, and voiceprints are never sent. Uses the glossary. If it's busy it waits, or you can transcribe on this Mac instead."
           }
         }
       }

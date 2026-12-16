@@ -90,7 +90,7 @@ final class JobQueueTests: ShiyinTestCase {
         running.server = ServerNote(text: "", queued: true)
         XCTAssertNil(running.shownProgress)
         XCTAssertNil(running.remaining)
-        running.server = ServerNote(text: "等拾音雲端：連不上，30 秒後再試", waiting: true)
+        running.server = ServerNote(text: "拾音雲端忙碌中，30 秒後自動再試", waiting: true)
         XCTAssertNil(running.remaining)
         // 開始轉了一分鐘、走到 0.5：剩下 0.5 ÷（0.4 ÷ 60 秒）＝ 75 秒，排隊的三分鐘不算
         running.server = ServerNote(text: "")

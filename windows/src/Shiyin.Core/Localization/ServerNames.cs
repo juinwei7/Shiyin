@@ -12,4 +12,10 @@ public static class ServerNames
     public static bool Cloud => IsCloud?.Invoke() == true;
 
     public static string Named(string company, string cloud) => Cloud ? cloud : company;
+
+    /// <summary>拾音雲端的問題給使用者看的中性說法（R164、M§109.8）：沒有網路時照實說，其他一律忙碌中；企業伺服器不用這句</summary>
+    public static string CloudBusy => NetworkStatus.IsOffline ? L.T("目前沒有網路，請連上網路後再試") : L.T("拾音雲端忙碌中，請稍後再試");
+
+    /// <summary>拾音雲端沒有附訊息的錯誤（R164、M§109.8）：太大的照實說（再試也一樣），其他忙碌中</summary>
+    public static string CloudFallback(int status) => status == 413 ? L.T("內容太大，拾音雲端沒辦法處理") : CloudBusy;
 }

@@ -39,7 +39,7 @@ final class AccountSignIn {
                 #endif
                 Self.afterSignIn(model: model, llm: llm)
                 if let onSignedIn {
-                    if llm { onSignedIn() } else { errors[target] = String(localized: "拾音雲端目前不能整理會議紀錄") }
+                    if llm { onSignedIn() } else { errors[target] = EnterpriseServer.cloudBusy }
                 }
             } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
                 // 使用者關掉登入的網頁

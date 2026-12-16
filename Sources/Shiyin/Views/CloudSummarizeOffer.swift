@@ -47,7 +47,7 @@ struct CloudSummarizeOffer: View {
                               confirmTitle: signedIn ? String(localized: "用拾音雲端整理") : String(localized: "登入並整理"), destructive: false) {
             // 確認之後才改設定、送出（R148.4）；取消、關掉登入網頁、失敗都不碰整理工具
             if signedIn {
-                if !model.useCloudSummarizer(for: id) { model.cloudOfferSignIn.report(.cloud, String(localized: "拾音雲端目前不能整理會議紀錄")) }
+                if !model.useCloudSummarizer(for: id) { model.cloudOfferSignIn.report(.cloud, EnterpriseServer.cloudBusy) }
             } else {
                 model.cloudOfferSignIn.signIn(.cloud, session: webAuthenticationSession, model: model) {
                     model.useCloudSummarizer(for: id)

@@ -82,7 +82,7 @@ public sealed class SharedFolders(EnterpriseServer server)
         catch (JsonException) { return null; }
     }
 
-    EnterpriseException BadResponse() => new(EnterpriseFailure.Server, server.Named(L.T("企業伺服器的回應不對"), L.T("拾音雲端的回應不對")), "bad_response");
+    EnterpriseException BadResponse() => new(EnterpriseFailure.Server, server.Named(L.T("企業伺服器的回應不對"), ServerNames.CloudBusy), "bad_response");
 
     /// <summary>我建立的和我加入的；公司關掉了這個模組（404 module_off）回 null</summary>
     public async Task<List<Remote>?> List(CancellationToken cancel = default)

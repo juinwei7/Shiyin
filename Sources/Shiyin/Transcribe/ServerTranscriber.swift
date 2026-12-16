@@ -122,7 +122,7 @@ struct ServerTranscriber {
             guard recreations > Self.maxRecreations else { return }
             log.error("enterprise job lost \(recreations) times, giving up")
             if options.collectOnly { throw SwitchToLocal() }
-            throw Failed(message: EnterpriseServer.named(String(localized: "企業伺服器一直沒有留住這場的轉錄工作"), cloud: String(localized: "拾音雲端一直沒有留住這場的轉錄工作")))
+            throw Failed(message: EnterpriseServer.named(String(localized: "企業伺服器一直沒有留住這場的轉錄工作"), cloud: EnterpriseServer.cloudBusy))
         }
         /// 從什麼時候開始連續連不上（R93）：跟伺服器說上話就清掉
         var unreachableSince: Date?
@@ -148,7 +148,7 @@ struct ServerTranscriber {
                     if try await upload(id!, wav: wav, bytes: bytes) == false {
                         // 伺服器說收到的檔案不對，從頭再傳；連續兩次就放棄
                         rejectedUploads += 1
-                        if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音一直沒辦法完整傳到拾音雲端"))) }
+                        if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音上傳沒有完成，請稍後再試"))) }
                     }
                 case "queued", "running":
                     recreations = 0
@@ -164,7 +164,7 @@ struct ServerTranscriber {
                     onRemoteId(nil)
                     if state.errorKind == "empty" { throw WhisperError.empty }
                     if options.collectOnly { throw SwitchToLocal() }
-                    throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企業伺服器轉錄失敗"), cloud: String(localized: "拾音雲端轉錄失敗")))
+                    throw Failed(message: state.errorMessage ?? EnterpriseServer.named(String(localized: "企業伺服器轉錄失敗"), cloud: EnterpriseServer.cloudBusy))
                 default:
                     // 取消、過期（伺服器清掉了）、不認得的狀態
                     try lost()
@@ -226,10 +226,12 @@ struct ServerTranscriber {
         if let limit { seconds = max(1, min(seconds, Int(limit.rounded(.up)))) }
         let text: String
         if setup || failure.isQuota { text = failure.errorDescription ?? "" }
-        else if case .server(let kind, _) = failure {
-            text = kind == "busy" ? EnterpriseServer.named(String(localized: "等企業伺服器：伺服器忙，\(seconds) 秒後再試"), cloud: String(localized: "等拾音雲端：伺服器忙，\(seconds) 秒後再試"))
-                                  : EnterpriseServer.named(String(localized: "等企業伺服器：伺服器出錯，\(seconds) 秒後再試"), cloud: String(localized: "等拾音雲端：伺服器出錯，\(seconds) 秒後再試"))
-        } else { text = EnterpriseServer.named(String(localized: "等企業伺服器：連不上，\(seconds) 秒後再試"), cloud: String(localized: "等拾音雲端：連不上，\(seconds) 秒後再試")) }
+        // 拾音雲端：忙、出錯、連不上都是中性的說法；沒有網路時照實說（R164、design §109.8）
+        else if EnterpriseServer.isCloud {
+            text = NetworkStatus.isOffline ? String(localized: "目前沒有網路，連上後會自動再試") : String(localized: "拾音雲端忙碌中，\(seconds) 秒後自動再試")
+        } else if case .server(let kind, _) = failure {
+            text = kind == "busy" ? String(localized: "等企業伺服器：伺服器忙，\(seconds) 秒後再試") : String(localized: "等企業伺服器：伺服器出錯，\(seconds) 秒後再試")
+        } else { text = String(localized: "等企業伺服器：連不上，\(seconds) 秒後再試") }
         onServer(ServerNote(text: text, waiting: true, quota: failure.isQuota))
         stage(Self.waitingStage)
         log.info("waiting for enterprise server: \(failure.isSetupProblem ? "login" : "unreachable", privacy: .public)")
@@ -328,7 +330,7 @@ struct ServerTranscriber {
             sent += 1
             if stalled >= 3 || sent > chunks * 2 + 3 {
                 log.error("enterprise upload offset not advancing")
-                throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音一直沒辦法完整傳到拾音雲端")))
+                throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音上傳沒有完成，請稍後再試")))
             }
             try file.seek(toOffset: UInt64(offset))
             let chunk = try file.read(upToCount: Self.chunkSize) ?? Data()

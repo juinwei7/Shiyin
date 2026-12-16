@@ -20,6 +20,8 @@ struct OpenAICompatibleAPI: LLMBackend {
     var name: String? = nil
     /// 企業伺服器自己擋下的（額度、暫停、格式）只顯示伺服器的訊息（R51.6）
     var plainServerErrors = false
+    /// 拾音雲端：連線、伺服器的問題用中性的說法（R164、design §109.8）；公司的伺服器照舊
+    private var cloudNeutral: Bool { plainServerErrors && EnterpriseServer.isCloud }
     /// 企業伺服器用不跟著轉址的連線（design §36.2、D126）
     var session: URLSession = .shared
     /// 每次送出時另外帶的標頭（拾音雲端的工作區，design §109.2）
@@ -94,12 +96,23 @@ struct OpenAICompatibleAPI: LLMBackend {
             }
             let json = Self.extractJSON(text)
             guard (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] else {
-                throw LLMError.badOutput(String(localized: "回應不是 JSON。") + LLMProvider.openaiCompatible.badOutputHint)
+                throw LLMError.badOutput(String(localized: "回應不是 JSON。") + (cloudNeutral ? "" : LLMProvider.openaiCompatible.badOutputHint))
             }
             return Data(json.utf8)
         }
         guard response.status == 200 else {
+            // 伺服器帶 kind 的訊息照用（拾音雲端那邊也是中性的說法）
             if plainServerErrors, let error = APIRequest.serverError(response) { throw error }
+            // 拾音雲端沒有 kind 的錯誤（經過的代理、Cloudflare 回的）：中性的說法，不帶 HTTP 代碼和原文（R164）。
+            // 401 是登入失效（EnterpriseAPI 換 token 再送）；403 沒有 kind 是代理擋下的，不是帳號的問題
+            if cloudNeutral {
+                log.info("cloud llm request failed: HTTP \(response.status, privacy: .public)")
+                switch response.status {
+                case 401: throw LLMError.rejected(EnterpriseServer.Failure.loginExpired.text(cloud: true))
+                case 429: throw LLMError.limited(EnterpriseServer.cloudBusy)
+                default: throw LLMError.failed(EnterpriseServer.cloudFallback(response.status), cause: .http(response.status))
+                }
+            }
             throw APIRequest.error(response, provider: provider)
         }
         let choice = (response.object["choices"] as? [[String: Any]])?.first
@@ -110,7 +123,7 @@ struct OpenAICompatibleAPI: LLMBackend {
         }
         let json = Self.extractJSON(text)
         guard (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] else {
-            throw LLMError.badOutput(String(localized: "回應不是 JSON。") + LLMProvider.openaiCompatible.badOutputHint)
+            throw LLMError.badOutput(String(localized: "回應不是 JSON。") + (cloudNeutral ? "" : LLMProvider.openaiCompatible.badOutputHint))
         }
         return Data(json.utf8)
     }
@@ -159,9 +172,19 @@ struct OpenAICompatibleAPI: LLMBackend {
         if let extraHeaders { for (name, value) in await extraHeaders() { request.setValue(value, forHTTPHeaderField: name) } }
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        guard let onPartial else {
-            return .response(try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil))
+        do {
+            guard let onPartial else {
+                return .response(try await APIRequest.fetch(request, provider: provider, session: session, busyRetries: plainServerErrors ? 1 : nil))
+            }
+            return try await stream(request, provider: provider, onPartial: onPartial)
+        } catch LLMError.unreachable(let detail) where cloudNeutral {
+            // 拾音雲端連不上：中性的說法，系統的錯誤只進 log（R164）
+            log.info("cloud llm request unreachable: \(detail, privacy: .public)")
+            throw LLMError.unreachable(EnterpriseServer.cloudBusy)
         }
+    }
+
+    private func stream(_ request: URLRequest, provider: String, onPartial: @escaping @Sendable (String) -> Void) async throws -> Completion {
         var text = "", finish: String?
         let result = try await APIRequest.stream(request, provider: provider, session: session, allowErrors: true,
                                                  busyRetries: plainServerErrors ? 1 : nil) { line in
@@ -171,6 +194,8 @@ struct OpenAICompatibleAPI: LLMBackend {
                 if plainServerErrors, error["kind"] is String, let message = error["message"] as? String, !message.isEmpty {
                     throw LLMError.failed(message, cause: .httpOther)
                 }
+                // 拾音雲端沒有 kind 的錯誤事件：中性的說法（R164）
+                if cloudNeutral { throw LLMError.failed(EnterpriseServer.cloudBusy, cause: .httpOther) }
                 throw LLMError.failed(String(localized: "\(provider) 回傳錯誤：\(error["message"] as? String ?? line)"), cause: .httpOther)
             }
             guard let choice = (chunk["choices"] as? [[String: Any]])?.first else { return }

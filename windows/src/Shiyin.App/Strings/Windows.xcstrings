@@ -1497,6 +1497,23 @@
         }
       }
     },
+    "內容太大，拾音雲端沒辦法處理": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This is too large for Shiyin Cloud to handle."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容太大，拾音云端没办法处理"
+          }
+        }
+      }
+    },
     "全域快捷鍵 Ctrl+Alt+Shift+R：在其他 app 裡也能開始或停止錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -3000,6 +3017,57 @@
         }
       }
     },
+    "拾音雲端忙碌中，%lld 秒後自動再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，%lld 秒后自动再试"
+          }
+        }
+      }
+    },
+    "拾音雲端忙碌中，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy. Transcribing on this computer instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，已改在这台电脑转写"
+          }
+        }
+      }
+    },
+    "拾音雲端忙碌中，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud is busy right now. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端忙碌中，请稍后再试"
+          }
+        }
+      }
+    },
     "拾音雲端的憑證不受這台電腦信任：所在的網路可能攔截了連線，換一個網路再試": {
       "extractionState": "manual",
       "localizations": {
@@ -3013,6 +3081,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音云端的证书不受这台电脑信任：所在的网络可能拦截了连接，换一个网络再试"
+          }
+        }
+      }
+    },
+    "拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The connection to Shiyin Cloud was redirected. Your network may be intercepting it; try a different network."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端的连接被转到别的网址：所在的网络可能拦截了连接，换一个网络再试。"
           }
         }
       }
@@ -3799,6 +3884,23 @@
         }
       }
     },
+    "會議上傳沒有完成，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The meeting didn't finish uploading. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议上传没有完成，请稍后再试"
+          }
+        }
+      }
+    },
     "會議內容的文字回到實際大小": {
       "extractionState": "manual",
       "localizations": {
@@ -4526,6 +4628,57 @@
           "stringUnit": {
             "state": "translated",
             "value": "目前不整理：录音、转写、文字稿全部留在这台电脑。"
+          }
+        }
+      }
+    },
+    "目前沒有網路，已改在這台電腦轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Transcribing on this computer instead"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，已改在这台电脑转写"
+          }
+        }
+      }
+    },
+    "目前沒有網路，請連上網路後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Please connect and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，请连上网络后再试"
+          }
+        }
+      }
+    },
+    "目前沒有網路，連上後會自動再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No internet connection. Retrying automatically once you're connected"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前没有网络，连上后会自动再试"
           }
         }
       }
@@ -6118,6 +6271,23 @@
         }
       }
     },
+    "錄音上傳沒有完成，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording didn't finish uploading. Please try again later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音上传没有完成，请稍后再试"
+          }
+        }
+      }
+    },
     "錄音中在螢幕上方正中間顯示錄音的時間和提醒，全螢幕開會、分享畫面時也看得到，分享畫面拍不到它。偵測到線上會議時的「要開始錄音嗎？」也在這裡。": {
       "extractionState": "manual",
       "localizations": {
@@ -6301,6 +6471,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音会送到 %@（公司的服务器）转写，转完就删；说话人识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。连不上时会等，也可以改在这台电脑转写。"
+          }
+        }
+      }
+    },
+    "錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。忙碌時會等，也可以改在這台電腦轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recordings are sent to Shiyin Cloud for transcription and deleted afterward, using your plan's cloud transcription minutes. Speakers are also recognized on the server, and voiceprints stay on this computer. Uses the glossary. If it's busy it waits, or you can transcribe on this computer instead."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音会送到拾音云端转写，转完就删，扣方案的云端转写分钟；说话人识别也在服务器上做，声纹只存在这台电脑。会参考词汇表。忙碌时会等，也可以改在这台电脑转写。"
           }
         }
       }

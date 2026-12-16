@@ -156,6 +156,11 @@ final class EnterpriseServer {
     }
     private nonisolated static let isCloudCache = OSAllocatedUnfairLock<(data: Data, cloud: Bool)?>(initialState: nil)
 
+    /// 拾音雲端的問題給使用者看的中性說法（R164、design §109.8）：沒有網路時照實說，其他一律忙碌中；企業伺服器不用這句
+    nonisolated static var cloudBusy: String {
+        NetworkStatus.isOffline ? String(localized: "目前沒有網路，請連上網路後再試") : String(localized: "拾音雲端忙碌中，請稍後再試")
+    }
+
     /// 介面上的字照登入的是哪一種寫（R136.9）：公司的字一字不改，雲端另一句
     nonisolated static func named(_ company: @autoclosure () -> String, cloud: @autoclosure () -> String) -> String {
         isCloud ? cloud() : company()
@@ -329,7 +334,7 @@ final class EnterpriseServer {
     enum Failure: LocalizedError, Equatable {
         /// 伺服器回的東西解不開（分享的 API 共用）
         static var badResponse: Failure {
-            .server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: String(localized: "拾音雲端的回應不對")))
+            .server(kind: "bad_response", message: EnterpriseServer.named(String(localized: "企業伺服器的回應不對"), cloud: EnterpriseServer.cloudBusy))
         }
 
         case invalidURL
@@ -354,13 +359,13 @@ final class EnterpriseServer {
             switch self {
             case .invalidURL: return String(localized: "網址不對：要以 https:// 開頭，例如 https://shiyin.example.com")
             case .notShiyin: return String(localized: "這個網址不是拾音的企業伺服器")
-            case .serverTooOld: return named(String(localized: "企業伺服器的版本太舊，請通知公司的管理者更新"), cloud: String(localized: "拾音雲端暫時不能用，請稍後再試"))
+            case .serverTooOld: return named(String(localized: "企業伺服器的版本太舊，請通知公司的管理者更新"), cloud: EnterpriseServer.cloudBusy)
             case .appTooOld: return String(localized: "拾音的版本太舊，請先更新拾音")
             case .unreachable(let raw):
                 // 系統的錯誤說明自己有句號（「無法連接伺服器。」），放進括號會變成「（無法連接伺服器。）。」
                 let detail = raw.trimmingCharacters(in: CharacterSet(charactersIn: "。.").union(.whitespaces))  // l10n-skip
-                return named(String(localized: "連不到企業伺服器（\(detail)）。請確認網址，在公司外面要先連 VPN。"),
-                             cloud: String(localized: "連不到拾音雲端（\(detail)）。請確認網路連線。"))
+                // 拾音雲端用中性的說法，系統的錯誤只進 log（R164）
+                return named(String(localized: "連不到企業伺服器（\(detail)）。請確認網址，在公司外面要先連 VPN。"), cloud: EnterpriseServer.cloudBusy)
             case .untrusted: return named(String(localized: "企業伺服器的憑證不受這台 Mac 信任，請公司的管理者協助安裝憑證"),
                                           cloud: String(localized: "拾音雲端的憑證不受這台 Mac 信任：所在的網路可能攔截了連線，換一個網路再試"))
             case .loginExpired: return named(String(localized: "企業伺服器的登入已失效，請重新登入"), cloud: String(localized: "拾音雲端的登入已失效，請重新登入"))
@@ -844,7 +849,10 @@ final class EnterpriseServer {
                  .secureConnectionFailed, .clientCertificateRejected:
                 throw Failure.untrusted
             case .appTransportSecurityRequiresSecureConnection: throw Failure.invalidURL
-            default: throw Failure.unreachable(error.localizedDescription)
+            default:
+                // 拾音雲端給使用者的字是中性的（R164），系統的錯誤代碼記在這裡
+                log.info("enterprise request unreachable: URLError \(error.code.rawValue, privacy: .public)")
+                throw Failure.unreachable(error.localizedDescription)
             }
         }
     }
@@ -852,15 +860,16 @@ final class EnterpriseServer {
     /// 伺服器要轉到別的網址：不跟著轉（D126），不是暫時的問題（轉錄的工作算失敗）
     nonisolated static func redirected(_ status: Int) -> Failure {
         .server(kind: "redirect", message: named(String(localized: "企業伺服器要求轉到別的網址（HTTP \(status)），拾音不會跟著轉。請確認網址，或請公司的管理者檢查伺服器的設定。"),
-                                                 cloud: String(localized: "拾音雲端要求轉到別的網址（HTTP \(status)），拾音不會跟著轉。所在的網路可能攔截了連線，換一個網路再試。")))
+                                                 cloud: String(localized: "拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。")))
     }
 
     /// 伺服器的錯誤 {"error": {"kind", "message"}}（M§36.2）
     nonisolated static func failure(_ data: Data, _ response: HTTPURLResponse) -> Failure {
         let error = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? [String: Any]
         let kind = error?["kind"] as? String ?? (response.statusCode >= 500 ? "server_error" : "bad_request")
-        let message = error?["message"] as? String ?? named(String(localized: "企業伺服器回傳錯誤（HTTP \(response.statusCode)）"),
-                                                            cloud: String(localized: "拾音雲端回傳錯誤（HTTP \(response.statusCode)）"))
+        // 拾音雲端：伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法）；沒有 kind 的（經過的代理、Cloudflare 回的）用中性的說法（R164）
+        let message = isCloud ? (error?["kind"] is String ? error?["message"] as? String : nil) ?? cloudFallback(response.statusCode)
+            : error?["message"] as? String ?? String(localized: "企業伺服器回傳錯誤（HTTP \(response.statusCode)）")
         switch (response.statusCode, kind) {
         case (401, _), (_, "unauthorized"): return .loginExpired
         case (_, "quota_exceeded"): return .quotaExceeded(Quota.parse(error ?? [:]))
@@ -871,6 +880,11 @@ final class EnterpriseServer {
         case (403, _), (_, "forbidden"): return .forbidden(message)
         default: return .server(kind: kind, message: message)
         }
+    }
+
+    /// 拾音雲端沒有附訊息的錯誤（R164、design §109.8）：太大的照實說（再試也一樣），其他忙碌中
+    nonisolated static func cloudFallback(_ status: Int) -> String {
+        status == 413 ? String(localized: "內容太大，拾音雲端沒辦法處理") : cloudBusy
     }
 
     /// 伺服器給的訊息用 app 的介面語言（M§36.2）

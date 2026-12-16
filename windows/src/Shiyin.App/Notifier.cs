@@ -177,7 +177,9 @@ public sealed class Notifier
     {
         if (host.Db.Meeting(meetingId) is not { } meeting) return;
         host.Activity.ServerFallback(meetingId, meeting.DisplayTitle);
-        Show(NotificationLinks.OpenMeeting(meetingId), host.Enterprise.Named(L.T("企業伺服器連不上，已改在這台電腦轉錄"), L.T("拾音雲端連不上，已改在這台電腦轉錄")), meeting.DisplayTitle);
+        // 拾音雲端用中性的說法；沒有網路時照實說（R164）
+        Show(NotificationLinks.OpenMeeting(meetingId), host.Enterprise.Named(L.T("企業伺服器連不上，已改在這台電腦轉錄"),
+            NetworkStatus.IsOffline ? L.T("目前沒有網路，已改在這台電腦轉錄") : L.T("拾音雲端忙碌中，已改在這台電腦轉錄")), meeting.DisplayTitle);
     }
 
     /// <summary>偵測到會議（M§21.7）：開始錄音、不要再提醒這個 app；停止並轉錄、繼續錄。

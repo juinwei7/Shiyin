@@ -269,6 +269,8 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
     public string? Language { get; init; }
     /// <summary>企業伺服器自己擋下的（額度、暫停、格式）只顯示伺服器的訊息（R51.6）</summary>
     public bool PlainServerErrors { get; init; }
+    /// <summary>拾音雲端：連線、伺服器的問題用中性的說法（R164、M§109.8）；公司的伺服器照舊</summary>
+    public bool CloudNeutral { get; init; }
     /// <summary>企業伺服器用不跟著轉址的 HttpClient（M§36.2、D126）；null 用整理工具共用的</summary>
     public HttpClient? Http { get; init; }
     /// <summary>每次送出時多帶的標頭（拾音雲端的 X-Shiyin-Workspace，M§109.2）</summary>
@@ -348,9 +350,26 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             if (string.IsNullOrEmpty(streamed)) throw LLMException.BadOutput(L.F("回應裡沒有文字（status：%@）", finished ?? L.T("未知")));
             var streamedJson = ExtractJson(streamed);
             if (AnthropicApi.Json(streamedJson) is not null) return streamedJson;
-            throw LLMException.BadOutput(L.T("回應不是 JSON。") + LLMProvider.OpenAICompatible.BadOutputHint());
+            throw LLMException.BadOutput(L.T("回應不是 JSON。") + (CloudNeutral ? "" : LLMProvider.OpenAICompatible.BadOutputHint()));
         }
-        if (response.Status != 200) throw (PlainServerErrors ? ApiRequest.ServerError(response) : null) ?? ApiRequest.Error(response, provider);
+        if (response.Status != 200)
+        {
+            // 伺服器帶 kind 的訊息照用（拾音雲端那邊也是中性的說法）
+            if ((PlainServerErrors ? ApiRequest.ServerError(response) : null) is { } serverError) throw serverError;
+            // 拾音雲端沒有 kind 的錯誤（經過的代理、Cloudflare 回的）：中性的說法，不帶 HTTP 代碼和原文（R164）。
+            // 401 是登入失效（EnterpriseApi 換 token 再送）；403 沒有 kind 是代理擋下的，不是帳號的問題（同 Mac）
+            if (CloudNeutral)
+            {
+                ApiRequest.LogInfo?.Invoke($"cloud llm request failed: HTTP {response.Status}");
+                throw response.Status switch
+                {
+                    401 => LLMException.Rejected(L.T("拾音雲端的登入已失效，請重新登入")),
+                    429 => LLMException.Limited(ServerNames.CloudBusy),
+                    _ => LLMException.Failed(ServerNames.CloudFallback(response.Status), FailureCauses.Http(response.Status)),
+                };
+            }
+            throw ApiRequest.Error(response, provider);
+        }
         var choice = (response.Object["choices"] as JsonArray)?.FirstOrDefault() as JsonObject;
         var finish = choice?["finish_reason"]?.GetValue<string>();
         if (finish == "length") throw LLMException.Failed(L.T("回應不完整（可能超過長度上限）"), FailureCause.Incomplete);
@@ -392,6 +411,18 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
     async Task<(ApiRequest.Response? Response, string? Streamed, string? Finish)> Complete(string baseText, string provider, string system, string prompt,
         JsonObject responseFormat, Action<string>? onPartial, CancellationToken cancel)
     {
+        try { return await CompleteOnce(baseText, provider, system, prompt, responseFormat, onPartial, cancel); }
+        catch (LLMException e) when (CloudNeutral && e.Kind == LLMErrorKind.Unreachable)
+        {
+            // 拾音雲端連不上：中性的說法，系統的錯誤只進 log（R164）
+            ApiRequest.LogInfo?.Invoke($"cloud llm request unreachable: {e.Message}");
+            throw LLMException.Unreachable(ServerNames.CloudBusy);
+        }
+    }
+
+    async Task<(ApiRequest.Response? Response, string? Streamed, string? Finish)> CompleteOnce(string baseText, string provider, string system, string prompt,
+        JsonObject responseFormat, Action<string>? onPartial, CancellationToken cancel)
+    {
         var body = new JsonObject
         {
             ["model"] = model,
@@ -419,6 +450,8 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
                 // 公司的伺服器、拾音雲端自己的錯誤（有 kind，M§36.2）：只顯示伺服器的訊息（R51.6）
                 if (PlainServerErrors && error["kind"] is JsonValue && error["message"]?.GetValue<string>() is { Length: > 0 } message)
                     throw LLMException.Failed(message, FailureCause.HttpOther);
+                // 拾音雲端沒有 kind 的錯誤事件：中性的說法（R164）
+                if (CloudNeutral) throw LLMException.Failed(ServerNames.CloudBusy, FailureCause.HttpOther);
                 throw LLMException.Failed(L.F("%@ 回傳錯誤：%@", provider, error["message"]?.GetValue<string>() ?? line), FailureCause.HttpOther);
             }
             if ((chunk["choices"] as JsonArray)?.FirstOrDefault() is not JsonObject choice) return;
@@ -802,6 +835,7 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
                 return token;
             },
             RequiresModel = false, Name = access.IsCloud ? L.T("拾音雲端") : L.T("公司的伺服器"), Language = access.Language, PlainServerErrors = true, Http = access.Http,
+            CloudNeutral = access.IsCloud,
             Headers = () => LLMUse.Headers(OpenAICompatibleApi.WorkspaceHeaders(access)),
         };
     }
@@ -839,7 +873,7 @@ public sealed class EnterpriseApi(LLMClient client, string model) : ILLMBackend
             try { return await request(Inner(access)); }
             catch (LLMException again) when (again.Kind == LLMErrorKind.Rejected)
             {
-                throw LLMException.NotConfigured(L.T("企業伺服器的登入已失效，請重新登入"));
+                throw LLMException.NotConfigured(access.IsCloud ? L.T("拾音雲端的登入已失效，請重新登入") : L.T("企業伺服器的登入已失效，請重新登入"));
             }
         }
     }

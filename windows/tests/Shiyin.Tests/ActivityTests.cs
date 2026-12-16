@@ -269,7 +269,7 @@ public sealed class ActivityTests : IDisposable
         var summarized = new ActivityLog.Item("3", ActivityLog.Kind.Summarized, DateTimeOffset.UtcNow) { MeetingId = 9, Title = "訪談", Detail = "2" };
         Assert.Equal(("會議紀錄整理好了", "訪談，有 2 題待確認"), ActivityLog.Display(summarized, null));
         var fallback = new ActivityLog.Item("4", ActivityLog.Kind.ServerFallback, DateTimeOffset.UtcNow) { MeetingId = 9, Title = "訪談" };
-        Assert.Equal("拾音雲端連不上，已改在這台電腦轉錄", ActivityLog.Display(fallback, null, cloud: true).Title);
+        Assert.Equal("拾音雲端忙碌中，已改在這台電腦轉錄", ActivityLog.Display(fallback, null, cloud: true).Title);
         var shared = new ActivityLog.Item("5", ActivityLog.Kind.Shared, DateTimeOffset.UtcNow) { Title = "週會", Detail = "王小明", ShareId = "x", Updated = true };
         Assert.Equal(("王小明分享了「週會」給你", "分享的內容更新了，可以再匯入一次"), ActivityLog.Display(shared, null));
 

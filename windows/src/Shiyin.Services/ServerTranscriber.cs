@@ -120,7 +120,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             if (++recreations <= MaxRecreations) return;
             Log.Error($"enterprise job lost {recreations} times, giving up");
             if (CollectOnly) throw new SwitchToLocalException();
-            throw new FailedException(server.Named(L.T("企業伺服器一直沒有留住這場的轉錄工作"), L.T("拾音雲端一直沒有留住這場的轉錄工作")));
+            throw new FailedException(server.Named(L.T("企業伺服器一直沒有留住這場的轉錄工作"), ServerNames.CloudBusy));
         }
         // 從什麼時候開始連續連不上（R93）：跟伺服器說上話就清掉
         DateTime? unreachableSince = null;
@@ -150,7 +150,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                     {
                         case "uploading":
                             if (!await Upload(id, wav, bytes, cancel) && ++rejected > 2)
-                                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音一直沒辦法完整傳到拾音雲端")));
+                                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音上傳沒有完成，請稍後再試")));
                             break;
                         case "queued" or "running":
                             recreations = 0;
@@ -165,7 +165,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                             OnRemoteId(null);
                             if (state.ErrorKind == "empty") throw new WhisperException(WhisperErrorKind.Empty);
                             if (CollectOnly) throw new SwitchToLocalException();
-                            throw new FailedException(state.ErrorMessage ?? server.Named(L.T("企業伺服器轉錄失敗"), L.T("拾音雲端轉錄失敗")));
+                            throw new FailedException(state.ErrorMessage ?? server.Named(L.T("企業伺服器轉錄失敗"), ServerNames.CloudBusy));
                         default:
                             // 取消、過期（伺服器清掉了）、不認得的狀態
                             Lost();
@@ -230,9 +230,11 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         var seconds = (long)delay.TotalSeconds;
         var cloud = server.IsCloud;
         var text = setup || failure.IsQuota ? failure.Message
-            : failure.ServerKind == "busy" ? cloud ? L.F("等拾音雲端：伺服器忙，%lld 秒後再試", seconds) : L.F("等企業伺服器：伺服器忙，%lld 秒後再試", seconds)
-            : failure.Kind == EnterpriseFailure.Server ? cloud ? L.F("等拾音雲端：伺服器出錯，%lld 秒後再試", seconds) : L.F("等企業伺服器：伺服器出錯，%lld 秒後再試", seconds)
-            : cloud ? L.F("等拾音雲端：連不上，%lld 秒後再試", seconds) : L.F("等企業伺服器：連不上，%lld 秒後再試", seconds);
+            // 拾音雲端：忙、出錯、連不上都是中性的說法；沒有網路時照實說（R164、M§109.8）
+            : cloud ? NetworkStatus.IsOffline ? L.T("目前沒有網路，連上後會自動再試") : L.F("拾音雲端忙碌中，%lld 秒後自動再試", seconds)
+            : failure.ServerKind == "busy" ? L.F("等企業伺服器：伺服器忙，%lld 秒後再試", seconds)
+            : failure.Kind == EnterpriseFailure.Server ? L.F("等企業伺服器：伺服器出錯，%lld 秒後再試", seconds)
+            : L.F("等企業伺服器：連不上，%lld 秒後再試", seconds);
         OnServer(new ServerNote(text, Waiting: true, Quota: failure.IsQuota));
         Stage(server.Named(L.T("等企業伺服器"), L.T("等拾音雲端")));
         Log.Info($"waiting for enterprise server: {(failure.IsQuota ? "quota" : setup ? "login" : "unreachable")}");
@@ -333,7 +335,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             if (stalled >= 3 || ++sent > chunks * 2 + 3)
             {
                 Log.Error("enterprise upload offset not advancing");
-                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音一直沒辦法完整傳到拾音雲端")));
+                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音上傳沒有完成，請稍後再試")));
             }
             file.Seek(offset, SeekOrigin.Begin);
             var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, bytes - offset)), cancel);
