@@ -10,6 +10,8 @@ const GEMINI_NOTES_HELP = 'https://support.google.com/meet/answer/14925782';
 const BREEZE = 'https://huggingface.co/MediaTek-Research/Breeze-ASR-25';
 const BREEZE_NEWS = 'https://inside.com.tw/article/38853-mediatek-research-mr-breeze-asr25';
 const GITHUB = 'https://github.com/juinwei7/Shiyin';
+const APPLE_CK_ENCRYPTED = 'https://developer.apple.com/documentation/cloudkit/ckrecord/encryptedvalues';
+const APPLE_ICLOUD_SECURITY = 'https://support.apple.com/zh-tw/102651';
 // 比較頁的來源（2026-10-21 查證）
 const SRC = {
   notta: 'https://www.notta.ai/zh-tw/pricing',
@@ -31,6 +33,76 @@ ${rows.map(([first, ...rest]) => `<tr><th scope="row">${first}</th>${rest.map((c
 </table></div>`;
 
 export const GUIDES = [
+  {
+    slug: 'icloud-sync-mac-iphone',
+    published: '2026-12-16',
+    updated: '2026-12-16',
+    zh: {
+      title: 'Mac 和 iPhone 怎麼同步會議記錄？用自己的 iCloud，加密後才上傳｜拾音 Shiyin',
+      description: '拾音的 Mac 版和 iPhone 版可以用 iCloud 同步會議：iPhone 錄、Mac 轉錄整理，兩台都能改。這篇說明怎麼打開、會同步什麼，以及資料怎麼加密、誰讀得到。',
+      h1: 'Mac 和 iPhone 用 iCloud 同步會議記錄',
+      lead: '在 iPhone 錄面對面的會議，回到座位 Mac 上已經有了；在 Mac 錄的線上會議，出門用 iPhone 看紀錄。拾音 Shiyin 用你自己的 iCloud 同步，會議在裝置上加密後才上傳，拾音的伺服器碰不到。',
+      body: `
+<h2>可以怎麼用</h2>
+<ul>
+<li><strong>iPhone 錄、Mac 轉</strong>：iPhone 沒打開「雲端處理」時，錄好的會議同步到 Mac，由 Mac 在本機轉錄、整理，逐字稿和會議紀錄再同步回 iPhone。錄音不經過拾音的伺服器。</li>
+<li><strong>Mac 錄、iPhone 看</strong>：在 Mac 錄的 Zoom、Teams、Google Meet 會議，在 iPhone 上看會議紀錄和逐字稿；要聽錄音時，打開那場就會下載。</li>
+<li><strong>哪一台都能改</strong>：改標題、說話者的名字、會議紀錄、筆記，換資料夾、丟進垃圾桶，另一台幾秒內跟著變。</li>
+<li><strong>換手機、重裝 app</strong>：登入同一個 Apple 帳號、打開同步，會議就會回來。</li>
+</ul>
+
+<h2>怎麼打開</h2>
+<p>兩台要登入同一個 Apple 帳號；Mac 用官網下載的拾音 6.0.0 以後的版本。</p>
+<ol>
+<li>Mac：拾音的設定 → 帳號，最下面的「iCloud 同步」，打開「用 iCloud 同步這台的會議」。第一次會問這台現有的會議要「全部存上去」還是「只存之後的」。</li>
+<li>iPhone：拾音的設定 → iCloud，打開「用 iCloud 同步這支 iPhone 的會議」。</li>
+<li>想馬上同步一次：Mac 側欄的「匯入」、iPhone 會議清單的「＋」都有「iCloud 同步」。</li>
+</ol>
+<p class="note">開關打不開時，下面會寫原因。最常見的是這台 Mac 沒有登入 iCloud：到「系統設定」登入 Apple 帳號、打開 iCloud 就好。</p>
+
+<h2>會同步什麼</h2>
+${table(['項目', '同步嗎'], [
+  ['會議的資訊、逐字稿、說話者的名字', '同步'],
+  ['會議紀錄、我的筆記、重點標記', '同步'],
+  ['參考文件、錄音中的截圖', '同步'],
+  ['錄音', '同步，壓縮成 AAC（麥克風＋電腦聲音的雙聲道一小時約 29 MB）。Mac 全部下載；iPhone 打開那場才下載'],
+  ['資料夾、垃圾桶', '同步'],
+  ['聲紋、認識的人、範本、詞彙表、設定、API key', '不同步，留在各自的裝置'],
+])}
+<p>錄音中、轉錄中、整理中的會議，等做完才傳。斷線或關掉拾音時，下次打開接著傳。</p>
+
+<h2>資料存在哪裡、誰讀得到</h2>
+<ul>
+<li>會議存在你自己的 iCloud（Apple CloudKit 的私人資料庫），只有登入同一個 Apple 帳號的 Mac、iPhone 讀得到。</li>
+<li>會議內容和錄音在你的裝置上先加密（AES-GCM）才上傳。會議的資訊和加密用的金鑰放在 CloudKit 的加密欄位，一樣在裝置上加密後才存進 iCloud（<a href="${APPLE_CK_ENCRYPTED}">Apple 的說明</a>）。</li>
+<li>想連 Apple 都讀不到：在 Apple 帳號打開「進階資料保護」，CloudKit 的加密欄位和檔案就是端對端加密，只有你登入的裝置解得開（<a href="${APPLE_ICLOUD_SECURITY}">Apple 的說明</a>，2026-12-16 查證）。</li>
+<li>拾音的伺服器不經手，也讀不到。iCloud 同步不算「雲端處理」：iPhone 關掉雲端處理時照樣同步，要停就關掉 iCloud 同步。</li>
+<li>佔的是你自己的 iCloud 空間。空間滿了同步會停下來，設定和側欄寫「iCloud 的空間不夠」，空出空間後接著傳。</li>
+<li>Mac 版是開源的，同步和加密的程式在 <a href="${GITHUB}">GitHub</a> 上看得到。</li>
+</ul>
+<p class="note">iPhone 錄的會議由 Mac 整理時，用的是 Mac 設定的整理工具：選 ChatGPT、Claude 或 API 的話，逐字稿的文字會送給它。想全部留在自己的電腦上，可以改用本機模型，做法見〈<a href="/guides/offline-transcription-mac/">會議錄音不想上傳？在 Mac 上離線轉逐字稿</a>〉。</p>
+
+<h2>兩台都改了同一場</h2>
+<p>以最後改的那一台為準，整場用那一份，不跳提示。比的是什麼時候改的，不是什麼時候傳上去的：iPhone 沒網路時改的，連上網後照改的時間比。</p>
+
+<h2>關掉、刪除</h2>
+<ul>
+<li>關掉「用 iCloud 同步這台的會議」：這台不再同步，各台裝置上的會議都留著。</li>
+<li>不想讓某一場放在 iCloud：Mac 上那場的「⋯」或右鍵 →「不再同步這場…」。iCloud 裡的這場會刪掉，這台的留著，之後也不會自動放上去。</li>
+<li>設定裡的「刪除 iCloud 裡的會議…」：刪掉 iCloud 裡的全部會議，各台裝置上的不會刪。</li>
+<li>Mac 的空間不夠：打開「這台電腦只留最近的錄音」。已經在 iCloud 的錄音，超過天數、也這麼久沒聽的，Mac 就不留；逐字稿和會議紀錄照樣在，要聽時再下載。</li>
+</ul>
+`,
+      faq: [
+        ['要另外付費嗎？', '拾音不另外收費。用的是你自己的 iCloud 空間，不夠時跟 Apple 升級 iCloud+。'],
+        ['iPhone 錄的會議，Mac 要開著才會轉錄嗎？', '要。Mac 開著拾音時會下載錄音、轉錄、整理，再傳回 iPhone；Mac 關著時等下次打開再做。iPhone 打開雲端處理的話，iPhone 自己就會轉錄。'],
+        ['錄音會佔滿 iPhone 嗎？', '不會。iPhone 平常只放文字，打開那場會議、要聽的時候才下載錄音。'],
+        ['Windows 可以用嗎？', 'iCloud 同步只在 Mac、iPhone。Windows 的拾音可以把會議匯出成 .shiyin 封包，在另一台匯入。'],
+        ['自己從原始碼建置的 Mac 版可以用嗎？', '不行。iCloud 要 Apple 發的權限，只有官網下載的正式版有；自己建置的版本，設定裡不會出現這一段。'],
+      ],
+    },
+  },
+
   {
     slug: 'google-meet-transcript',
     published: '2026-10-21',
