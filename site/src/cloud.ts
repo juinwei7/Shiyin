@@ -630,6 +630,8 @@ function planCard(p: Json, ctx: { current: string | null; apple: boolean; paid: 
   const featured = !current && p.id === 'standard' && (!ctx.current || ctx.current === 'free');
   const checkout = (interval: string) => page('/checkout/') + `?plan=${encodeURIComponent(p.id)}&interval=${interval}`;
   const nbsp = ' ';
+  // 沒有按鈕的卡（已經付費時的 Free、在 iPhone 訂閱的）放一個看不見的，下面的重點才跟其他卡對齊
+  const space = () => h('span', { class: 'plan-cta plan-cta-space', 'aria-hidden': 'true' }, nbsp);
   const hours = p.limits.transcribeMinutes ? p.limits.transcribeMinutes / 60 : null;
   const unit = (amount: number, months: number) => hours ? fmt(t.unit, { n: money(Math.round(amount / months / hours)) }) : '';
   const parts: Child[] = [
@@ -640,7 +642,7 @@ function planCard(p: Json, ctx: { current: string | null; apple: boolean; paid: 
   ];
   if (!month) {
     parts.push(h('div', { class: 'plan-price' }, h('p', { class: 'plan-tag' }, nbsp), h('p', { class: 'plan-amount' }, h('b', {}, t.free)), h('p', { class: 'plan-after' }, t.freeAfter)));
-    if (current) parts.push(h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, icon('tick', 16), t.current));
+    parts.push(current ? h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, icon('tick', 16), t.current) : space());
     parts.push(h('p', { class: 'plan-unit' }));
   } else {
     const intro = month.introAmount != null;
@@ -659,7 +661,7 @@ function planCard(p: Json, ctx: { current: string | null; apple: boolean; paid: 
       const change = fmt(t.ctaChange, { plan: p.name });
       parts.push(h('a', { class: 'plan-cta', 'data-for': 'month', href: checkout('month') }, ctx.paid ? change : intro ? fmt(t.ctaIntro, { intro: money(month.introAmount) }) : t.ctaMonth));
       if (year) parts.push(h('a', { class: 'plan-cta', 'data-for': 'year', href: checkout('year') }, ctx.paid ? change : t.ctaYear));
-    }
+    } else parts.push(space());
     parts.push(h('p', { class: 'plan-unit', 'data-for': 'month' }, unit(month.amount, 1)));
     if (year) parts.push(h('p', { class: 'plan-unit', 'data-for': 'year' }, unit(year.amount, 12)));
   }
