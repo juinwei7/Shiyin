@@ -12,7 +12,11 @@
 .plan-card { position: relative; display: flex; flex-direction: column; padding: 28px 24px 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
 .plan-card.featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 18px 40px -24px color-mix(in srgb, var(--accent) 70%, transparent); }
 .plan-flag { position: absolute; top: -12px; left: 22px; padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12.5px; font-weight: 700; line-height: 1.6; }
-.plan-card.current .plan-flag { background: var(--text); color: var(--bg); }
+/* 目前的方案（§25.4）：像單選被選起來，淡青瓷底色、青瓷框、右上角實心的勾；推薦的那張只有框線和陰影，分得開 */
+.plan-card.current { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--bg)); box-shadow: 0 0 0 1px var(--accent); }
+.plan-flag { display: inline-flex; align-items: center; gap: 4px; }
+.plan-check { position: absolute; top: 18px; right: 18px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.plan-card.current .plan-cta[aria-disabled="true"] { gap: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); }
 .plan-name { font-size: 19px; line-height: 1.4; font-weight: 700; }
 .plan-fit { margin-top: 2px; color: var(--muted); font-size: 15px; line-height: 1.5; }
 .plan-price { margin-top: 18px; min-height: 102px; }
