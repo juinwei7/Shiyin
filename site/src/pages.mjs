@@ -114,7 +114,7 @@ ${SITE.cloudApi ? `      <a class="menu-account" href="${content[lang].prefix}/a
 
 // 頁首的登入狀態（§25.3）：登入過拾音雲端的瀏覽器才查（motion.js），確認了才拿掉 hidden；點了到「我的訂閱」
 function headAccount(lang) {
-  return `<a class="head-account" href="${content[lang].prefix}/account/" data-api="${escape(SITE.cloudApi)}" data-label="${escape(cloudText[lang].nav.account)}" hidden><span class="avatar" aria-hidden="true"></span><span class="who"></span></a>`;
+  return `<a class="head-account" href="${content[lang].prefix}/account/" data-api="${escape(SITE.cloudApi)}" data-label="${escape(`${cloudText[lang].nav.account}${lang === 'en' ? ': ' : '：'}{name}`)}" hidden><span class="avatar" aria-hidden="true"></span><span class="who"></span></a>`;
 }
 
 // 語言選單：跟 app 的語言選單一樣（地球、目前的語言、箭頭），目前的語言打勾。用 <details>，不需要 script

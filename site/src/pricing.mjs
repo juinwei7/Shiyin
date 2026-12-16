@@ -260,7 +260,9 @@ export function pricingBody(lang, { escape, hrefs, stats }) {
   const t = pricing[lang];
   const number = (n) => new Intl.NumberFormat(LOCALE[lang]).format(n);
   const money = (n) => `NT$${number(n)}`;
-  const checkout = (id, interval) => hrefs.checkout ? `${hrefs.checkout}?plan=${id}&interval=${interval}` : hrefs.iphone;
+  const checkout = (id, interval) => `${hrefs.checkout}?plan=${id}&interval=${interval}`;
+  // 沒有產生雲端網頁（本機的建置）：付費方案不放按鈕（官網的價格連到 App Store 會對不上），留看不見的佔位對齊
+  const space = '<span class="plan-cta plan-cta-space" aria-hidden="true">&nbsp;</span>';
   const card = (id) => {
     const p = t.plans[id];
     const price = PRICES[id];
@@ -279,8 +281,8 @@ export function pricingBody(lang, { escape, hrefs, stats }) {
     ${top}
     <div class="plan-price" data-for="month"><p class="plan-tag">${t.intro}</p><p class="plan-amount"><b>${money(price.intro)}</b><s>${money(price.month)}</s></p><p class="plan-after">${fmt(t.afterIntro, { amount: number(price.month) })}</p></div>
     <div class="plan-price" data-for="year"><p class="plan-tag">${t.billing.save}</p><p class="plan-amount"><b>${money(price.year)}</b><small>${t.perYear}</small></p><p class="plan-after">${fmt(t.yearAfter, { monthly: number(Math.round(price.year / 12)) })}</p></div>
-    <a class="plan-cta" data-for="month" href="${escape(checkout(id, 'month'))}">${fmt(t.ctaIntro, { intro: number(price.intro) })}</a>
-    <a class="plan-cta" data-for="year" href="${escape(checkout(id, 'year'))}">${t.ctaYear}</a>
+    ${hrefs.checkout ? `<a class="plan-cta" data-for="month" href="${escape(checkout(id, 'month'))}">${fmt(t.ctaIntro, { intro: number(price.intro) })}</a>
+    <a class="plan-cta" data-for="year" href="${escape(checkout(id, 'year'))}">${t.ctaYear}</a>` : space}
     <p class="plan-unit" data-for="month">${fmt(t.unit, { n: perHour(id, 'month') })}</p>
     <p class="plan-unit" data-for="year">${fmt(t.unit, { n: perHour(id, 'year') })}</p>
     ${points}

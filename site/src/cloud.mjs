@@ -2,6 +2,8 @@
 // 這裡產生每一頁的外框和文字；畫面由 cloud.ts 向拾音雲端的 API（/web/v1）拿資料畫。上線前不進選單、不給搜尋引擎收（noindex、不在 sitemap）。
 // 文字裡的 {名字} 由 cloud.ts 換成值
 
+import { pricing } from './pricing.mjs';
+
 // 每一頁的網址（各語言加上 content 的 prefix）
 export const CLOUD_PAGES = {
   signin: '/signin/',
@@ -85,7 +87,6 @@ const zh = {
   },
   account: {
     h1: '我的訂閱',
-    lead: '拾音雲端的方案、這個月的用量和帳號。',
     usage: '方案和用量',
     transcribe: '雲端轉錄',
     summaries: '雲端整理',
@@ -99,7 +100,6 @@ const zh = {
     unlimitedOf: '{used} {unit}（不限）',
     resets: '{plan} 方案 · {date} 重算',
     subscription: '訂閱',
-    free: '目前是免費方案。升級可以用更多的雲端轉錄和整理。',
     manual: '這個方案由拾音提供，到 {date}。',
     renews: '下次續訂：{date}',
     canceled: '已經取消，{date} 以前照常使用，之後回到免費方案。',
@@ -222,28 +222,14 @@ const zh = {
     h1: '方案',
     lead: '價格含稅；付款由 Paddle 處理。升級立即生效，降級下一期生效，隨時可以取消。',
     free: '免費',
-    perMonth: 'NT${amount}／月',
-    introMonth: '首月 NT${intro}，之後 NT${amount}／月',
     perYear: '年繳 NT${amount}',
     monthly: '月繳',
     yearly: '年繳',
     current: '目前的方案',
-    flag: '推薦',
-    fit: { free: '偶爾開會，先試試', standard: '每週固定開會', pro: '天天開會、長訪談和工作坊' },
-    billing: '付款週期',
-    save: '付 10 個月用 12 個月',
-    intro: '第一次訂閱・首月',
-    afterIntro: '第二個月起 NT${amount}／月',
-    perMonthShort: '／月',
-    perYearShort: '／年',
-    yearAfter: '等於每月 NT${monthly}',
-    freeAfter: '不用信用卡',
-    ctaIntro: '首月 NT${intro} 開始',
     ctaMonth: '訂閱月繳',
-    ctaYear: '訂閱年繳',
     ctaChange: '換成 {plan}',
-    unit: '每小時會議約 NT${n}',
-    assure: '7 天內全額退款・隨時取消・拾音看不到你的卡號',
+    ctaSwitchMonth: '改成月繳',
+    ctaSwitchYear: '改成年繳',
     compareAll: '比較所有方案',
     points: {
       transcribe: '每月 {hours}，一場最長 {max}', transcribeUnlimited: '雲端轉錄不限，一場最長 {max}',
@@ -251,14 +237,6 @@ const zh = {
       summaries: '每月 {n} 次整理，用{model}', summariesUnlimited: '整理不限次數，用{model}', large: '大模型', small: '小模型',
       sharePublic: '分享 {n} GB，可以公開連結', sharePassword: '分享 {n} GB，連結要設密碼', shareForever: '分享 {n} GB，不限期限', shareUnlimited: '分享空間不限',
       devices: '同時登入 {n} 台裝置', devicesUnlimited: '登入的裝置不限',
-    },
-    limits: {
-      transcribe: '雲端轉錄 {n} 分鐘／月', maxMeeting: '一場最長 {n} 分鐘', summaries: '雲端整理 {n} 次／月',
-      share: '分享空間 {n} GB', devices: '同時登入的電腦 {n} 台',
-      transcribeUnlimited: '雲端轉錄不限', maxMeetingUnlimited: '一場不限長度', summariesUnlimited: '雲端整理不限',
-      shareUnlimited: '分享空間不限', devicesUnlimited: '同時登入的電腦不限',
-      records: '雲端紀錄 {n} GB（各台裝置同步、網頁上看）', recordsUnlimited: '雲端紀錄 不限', recordsNone: '沒有雲端紀錄',
-      large: '整理用大模型', small: '整理用小模型',
     },
   },
   remove: {
@@ -276,11 +254,8 @@ const zh = {
   },
   checkout: {
     h1: '結帳',
-    price: 'NT${amount}／{interval}（含稅）。付款由 Paddle 處理，拾音不經手卡號。',
-    introPrice: '第一次訂閱：首月 NT${intro}，第二個月起 NT${amount}／月（含稅）。付款由 Paddle 處理，拾音不經手卡號。',
     month: '月',
     year: '年',
-    pay: '前往付款',
     back: '回到方案',
     changeH1: '換方案',
     upgrade: '升級立即生效，這一期剩下的天數按比例補差額（NT${amount}／{interval}）。',
@@ -409,7 +384,6 @@ const en = {
   },
   account: {
     h1: 'My subscription',
-    lead: "Your Shiyin Cloud plan, this month's usage and account.",
     usage: 'Plan and usage',
     transcribe: 'Cloud transcription',
     summaries: 'Cloud summaries',
@@ -423,7 +397,6 @@ const en = {
     unlimitedOf: '{used} {unit} (unlimited)',
     resets: '{plan} plan · resets {date}',
     subscription: 'Subscription',
-    free: "You're on the free plan. Upgrade for more cloud transcription and summaries.",
     manual: 'This plan was provided by Shiyin until {date}.',
     renews: 'Renews on {date}',
     canceled: "Canceled. You can keep using it until {date}, then you'll return to the free plan.",
@@ -546,28 +519,14 @@ const en = {
     h1: 'Plans',
     lead: 'Prices include tax; payments are handled by Paddle. Upgrades apply immediately, downgrades next period, cancel anytime.',
     free: 'Free',
-    perMonth: 'NT${amount}/mo',
-    introMonth: 'NT${intro} for the first month, then NT${amount}/mo',
     perYear: 'NT${amount} billed yearly',
     monthly: 'Monthly',
     yearly: 'Yearly',
     current: 'Current plan',
-    flag: 'Recommended',
-    fit: { free: 'For the occasional meeting', standard: 'For weekly meetings', pro: 'For daily meetings, long interviews and workshops' },
-    billing: 'Billing period',
-    save: 'Pay for 10 months, get 12',
-    intro: 'First subscription · first month',
-    afterIntro: 'Then NT${amount} a month',
-    perMonthShort: '/mo',
-    perYearShort: '/year',
-    yearAfter: 'Works out to NT${monthly} a month',
-    freeAfter: 'No credit card',
-    ctaIntro: 'Start for NT${intro}',
     ctaMonth: 'Subscribe monthly',
-    ctaYear: 'Subscribe yearly',
     ctaChange: 'Switch to {plan}',
-    unit: 'About NT${n} per hour of meetings',
-    assure: 'Full refund within 7 days · Cancel anytime · We never see your card number',
+    ctaSwitchMonth: 'Switch to monthly',
+    ctaSwitchYear: 'Switch to yearly',
     compareAll: 'Compare all plans',
     points: {
       transcribe: '{hours} a month, meetings up to {max}', transcribeUnlimited: 'Unlimited cloud transcription, meetings up to {max}',
@@ -575,14 +534,6 @@ const en = {
       summaries: '{n} notes a month with the {model}', summariesUnlimited: 'Unlimited notes with the {model}', large: 'large model', small: 'small model',
       sharePublic: '{n} GB of sharing, public links', sharePassword: '{n} GB of sharing, password-protected links', shareForever: '{n} GB of sharing, no time limit', shareUnlimited: 'Unlimited sharing',
       devices: '{n} signed-in devices', devicesUnlimited: 'Unlimited signed-in devices',
-    },
-    limits: {
-      transcribe: 'Cloud transcription {n} min / month', maxMeeting: 'Meetings up to {n} min', summaries: 'Cloud summaries {n} / month',
-      share: 'Sharing storage {n} GB', devices: 'Up to {n} signed-in computers',
-      transcribeUnlimited: 'Unlimited cloud transcription', maxMeetingUnlimited: 'Meetings of any length', summariesUnlimited: 'Unlimited cloud summaries',
-      shareUnlimited: 'Unlimited sharing storage', devicesUnlimited: 'Unlimited signed-in computers',
-      records: '{n} GB cloud records (sync across devices, view on the web)', recordsUnlimited: 'Unlimited cloud records', recordsNone: 'No cloud records',
-      large: 'Large summary model', small: 'Small summary model',
     },
   },
   remove: {
@@ -600,11 +551,8 @@ const en = {
   },
   checkout: {
     h1: 'Checkout',
-    price: 'NT${amount}/{interval} (tax included). Paddle handles the payment; Shiyin never sees your card.',
-    introPrice: 'First subscription: NT${intro} for the first month, then NT${amount}/month (tax included). Paddle handles the payment; Shiyin never sees your card.',
     month: 'month',
     year: 'year',
-    pay: 'Pay',
     back: 'Back to plans',
     changeH1: 'Change plan',
     upgrade: 'Upgrades apply immediately; you pay the prorated difference for the rest of this period (NT${amount}/{interval}).',
@@ -733,7 +681,6 @@ const ja = {
   },
   account: {
     h1: 'マイ・サブスクリプション',
-    lead: '拾音クラウドのプラン、今月の使用量、アカウント。',
     usage: 'プランと使用量',
     transcribe: 'クラウド文字起こし',
     summaries: 'クラウド要約',
@@ -747,7 +694,6 @@ const ja = {
     unlimitedOf: '{used} {unit}（無制限）',
     resets: '{plan} プラン · {date} にリセット',
     subscription: 'サブスクリプション',
-    free: '現在は無料プランです。アップグレードするとクラウド文字起こしと要約をもっと使えます。',
     manual: 'このプランは拾音から {date} まで提供されています。',
     renews: '次回の更新：{date}',
     canceled: 'キャンセル済みです。{date} まではそのまま使え、その後は無料プランに戻ります。',
@@ -870,28 +816,14 @@ const ja = {
     h1: 'プラン',
     lead: '価格は税込みです。お支払いは Paddle が処理します。アップグレードはすぐに、ダウングレードは次の期間から反映され、いつでもキャンセルできます。',
     free: '無料',
-    perMonth: 'NT${amount}／月',
-    introMonth: '初月 NT${intro}、以降 NT${amount}／月',
     perYear: '年払い NT${amount}',
     monthly: '月払い',
     yearly: '年払い',
     current: '現在のプラン',
-    flag: 'おすすめ',
-    fit: { free: 'たまの会議に、まずはお試し', standard: '毎週の定例会議に', pro: '毎日の会議、長いインタビューやワークショップに' },
-    billing: '支払い周期',
-    save: '10 か月分で 12 か月',
-    intro: '初回のご契約・初月',
-    afterIntro: '2 か月目から月 NT${amount}',
-    perMonthShort: '／月',
-    perYearShort: '／年',
-    yearAfter: '月あたり NT${monthly}',
-    freeAfter: 'クレジットカード不要',
-    ctaIntro: '初月 NT${intro} で始める',
     ctaMonth: '月払いで契約',
-    ctaYear: '年払いで契約',
     ctaChange: '{plan} に変更',
-    unit: '会議 1 時間あたり約 NT${n}',
-    assure: '7 日以内なら全額返金・いつでも解約・カード番号は拾音に届きません',
+    ctaSwitchMonth: '月払いに変更',
+    ctaSwitchYear: '年払いに変更',
     compareAll: 'すべてのプランを比較',
     points: {
       transcribe: '月 {hours}、1 回 {max}まで', transcribeUnlimited: 'クラウド文字起こし無制限、1 回 {max}まで',
@@ -899,14 +831,6 @@ const ja = {
       summaries: '要約 月 {n} 回、{model}', summariesUnlimited: '要約は回数無制限、{model}', large: '大きいモデル', small: '小さいモデル',
       sharePublic: '共有 {n} GB、公開リンク可', sharePassword: '共有 {n} GB、リンクはパスワード付き', shareForever: '共有 {n} GB、期限なし', shareUnlimited: '共有の容量 無制限',
       devices: 'ログインできる端末 {n} 台', devicesUnlimited: 'ログインできる端末 無制限',
-    },
-    limits: {
-      transcribe: 'クラウド文字起こし 月 {n} 分', maxMeeting: '1 回の会議 最長 {n} 分', summaries: 'クラウド要約 月 {n} 回',
-      share: '共有の容量 {n} GB', devices: '同時にログインできるパソコン {n} 台',
-      transcribeUnlimited: 'クラウド文字起こし 無制限', maxMeetingUnlimited: '会議の長さ 無制限', summariesUnlimited: 'クラウド要約 無制限',
-      shareUnlimited: '共有の容量 無制限', devicesUnlimited: '同時にログインできるパソコン 無制限',
-      records: 'クラウド記録 {n} GB（端末間で同期、ウェブで閲覧）', recordsUnlimited: 'クラウド記録 無制限', recordsNone: 'クラウド記録なし',
-      large: '要約は大きいモデル', small: '要約は小さいモデル',
     },
   },
   remove: {
@@ -924,11 +848,8 @@ const ja = {
   },
   checkout: {
     h1: 'お支払い',
-    price: 'NT${amount}／{interval}（税込み）。お支払いは Paddle が処理し、拾音がカード番号を扱うことはありません。',
-    introPrice: '初回のご契約：初月 NT${intro}、2 か月目から NT${amount}／月（税込み）。お支払いは Paddle が処理し、拾音がカード番号を扱うことはありません。',
     month: '月',
     year: '年',
-    pay: '支払いに進む',
     back: 'プランに戻る',
     changeH1: 'プランの変更',
     upgrade: 'アップグレードはすぐに反映され、今期の残り日数分の差額を日割りでお支払いいただきます（NT${amount}／{interval}）。',
@@ -989,6 +910,17 @@ const ja = {
     switchAccount: 'ログアウトして切り替え',
   },
 };
+
+// 方案卡、結帳摘要的字跟方案頁同一份（pricing.mjs，docs/website.md §25），不各寫一份
+for (const [lang, t] of Object.entries({ zh, en, ja })) {
+  const p = pricing[lang];
+  Object.assign(t.plans, {
+    flag: p.flag, billing: p.billing.label, save: p.billing.save, intro: p.intro, afterIntro: p.afterIntro,
+    perMonthShort: p.perMonth, perYearShort: p.perYear, yearAfter: p.yearAfter, ctaIntro: p.ctaIntro, ctaYear: p.ctaYear,
+    unit: p.unit, assure: p.assure, freeAfter: p.plans.free.after,
+    fit: Object.fromEntries(Object.entries(p.plans).map(([id, plan]) => [id, plan.fit])),
+  });
+}
 
 export const cloudText = { zh, en, ja };
 

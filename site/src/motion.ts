@@ -316,7 +316,8 @@ function headMenus(): void {
   });
 }
 
-/** 頁首的登入狀態（docs/website.md §25.3）：cloud.js 在登入過的瀏覽器記名字（shiyinCloud），有記號才問 API 確認，沒登入過的訪客不連 API */
+/** 頁首的登入狀態（docs/website.md §25.3）：cloud.js 在登入過的瀏覽器記名字（shiyinCloud），有記號才問 API 確認，沒登入過的訪客不連 API。
+ *  同一個分頁 10 分鐘內確認過就不再問；雲端的頁面不問（cloud.js 自己會確認、被登出時刪記號） */
 function headAccount(): void {
   const chip = document.querySelector<HTMLAnchorElement>('.head-account');
   const items = [...document.querySelectorAll<HTMLElement>('.head-account, .menu-account')];
@@ -331,17 +332,21 @@ function headAccount(): void {
       el.querySelector('.who')!.textContent = name;
       el.hidden = false;
     }
-    chip.setAttribute('aria-label', `${chip.dataset.label ?? ''}：${name}`);
+    chip.setAttribute('aria-label', (chip.dataset.label ?? '{name}').replace('{name}', name));
   };
   const hide = (): void => { for (const el of items) el.hidden = true; };
   show(saved.name ?? '');
+  // 雲端的頁面（外框有 data-page；方案頁的 #cloud 是錨點，不算）
+  if (document.querySelector('#cloud[data-page]')) return;
+  const checkedKey = 'shiyinCloudChecked';
+  try { if (Date.now() - Number(sessionStorage.getItem(checkedKey) ?? 0) < 10 * 60 * 1000) return; } catch { /* 記不住就每頁問 */ }
   fetch(`${chip.dataset.api}/web/v1/session`, { credentials: 'include' })
     .then((r) => r.ok ? r.json() : null)
     .then((s) => {
       if (s?.signedIn && s.user) {
         const name = s.user.name || s.user.email || '';
         show(name);
-        try { localStorage.setItem('shiyinCloud', JSON.stringify({ name })); } catch { /* 記不住就下次再問 */ }
+        try { localStorage.setItem('shiyinCloud', JSON.stringify({ name })); sessionStorage.setItem(checkedKey, String(Date.now())); } catch { /* 記不住就下次再問 */ }
       } else if (s) {
         hide();
         try { localStorage.removeItem('shiyinCloud'); } catch { /* 同上 */ }
