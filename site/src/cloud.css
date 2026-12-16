@@ -217,4 +217,6 @@
 @media (max-width: 860px) {
   .co-grid { grid-template-columns: 1fr; gap: 24px; }
   .co-summary { position: static; order: -1; padding: 20px; }
+  /* 窄的時候摘要在上面：重點收起來，付款表單不用滑很遠 */
+  .co-summary .plan-points { display: none; }
 }

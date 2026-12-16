@@ -55,7 +55,7 @@
   .cmp-scroll { overflow-x: auto; margin-left: -20px; margin-right: -20px; padding: 0 20px; }
   .cmp { min-width: 600px; }
   .cmp thead th { position: static; }
-  .cmp th[scope="row"], .cmp thead th:first-child, .cmp-group th { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+  .cmp th[scope="row"], .cmp thead th:first-child, .cmp-group th { position: sticky; left: 0; top: auto; z-index: 1; background: var(--bg); }
   .cmp th[scope="row"] { width: 34%; padding-right: 10px; }
   .cmp-group th { position: static; }
 }
