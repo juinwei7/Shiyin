@@ -239,7 +239,7 @@ public sealed class DetailView
             MeetingStatus.Transcribing t => $"transcribing|{t.Stage}|{t.Progress is null}|{running?.Server is not null}|{running?.Server?.Waiting}|{running?.Server?.Queued}",
             MeetingStatus.Failed f => $"failed|{f.Kind}|{f.Error}",
             _ => $"{state.GetType().Name}|{running?.Job.Kind}|{running?.Provider}|{Detail.LatestJob?.Kind}|{window.State.QueuePosition(id)}",
-        } + "|" + helpers;
+        } + "|" + helpers + "|" + (window.State.HelperResult is { } result && result.MeetingId == id ? result.Text : "");
     }
 
     public void FocusSearch() => transcript.FocusSearch();
@@ -726,6 +726,10 @@ public sealed class DetailView
             };
             return Banner(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(text, 13, color: Ui.Secondary)), Cancel(), Ui.Subtle);
         }
+        // 做完的結果留在同一個位置（GitHub #67，同 Mac），按「知道了」收起
+        if (window.State.HelperResult is { } result && result.MeetingId == id)
+            return Banner(Ui.Split(new SymbolIcon(Symbol.Accept) { Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top }, Ui.Text(result.Text, 13, color: Ui.Secondary, maxLines: 3), 10),
+                Ui.Button(L.T("知道了"), () => { window.State.HelperResult = null; UpdateStatus(); }), Ui.Subtle);
         return null;
     }
 

@@ -48,6 +48,8 @@ public sealed class TranscriptTab
     public bool Editing => editingId is not null;
     string editText = "";
     long? currentId;
+    /// <summary>上次跟隨時的播放時間（看是不是跳過去的）</summary>
+    double? lastFollowTime;
     long? highlightId;
     bool showGroups;
     bool updating;
@@ -156,6 +158,7 @@ public sealed class TranscriptTab
             filter = null;
             search.Text = "";
             currentId = null;
+            lastFollowTime = null;
         }
         detail = value;
         top.Child = notes;
@@ -420,8 +423,16 @@ public sealed class TranscriptTab
     public void Follow(double time)
     {
         if (detail is null) return;
+        // 每 0.2 秒一次、播放時前進一點；差得多就是換了位置（時間軸、重點標記，同 Mac 的 PlaybackFollower）
+        var jumped = lastFollowTime is not double last || Math.Abs(time - last) > 1.5;
+        lastFollowTime = time;
         var id = host.Player.IsPlaying || time > 0 ? detail.SegmentId(time) : null;
-        if (id == currentId) return;
+        if (id == currentId)
+        {
+            // 跳到正在播的同一句（再按一次同一個重點標記，GitHub #68）：那一句可能已經被捲出畫面
+            if (jumped && id is long same && host.Player.IsPlaying && editingId is null) ScrollTo(same);
+            return;
+        }
         currentId = id;
         RefreshRows();
         if (id is long s && host.Player.IsPlaying && editingId is null) ScrollTo(s);

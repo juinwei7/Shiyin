@@ -231,8 +231,20 @@ public sealed partial class MainWindow : Window
         host.Controller.Corrected += (id, count, error) => host.Post(() =>
         {
             if (State.Selection != id) return;
-            if (count is int n) ShowNotice(n > 0 ? L.F("找到 %lld 個可能聽錯的地方，標在逐字稿上", n) : L.T("沒有找到可能聽錯的字"));
+            if (State.HelperResult?.MeetingId == id) State.HelperResult = null;
+            // 找到的話逐字稿上方有一直在的那一條，提示一下就好；沒找到要留著（GitHub #67）
+            if (count is 0) State.HelperResult = new(id, L.T("沒有找到可能聽錯的字"));
+            else if (count is int n) ShowNotice(L.F("找到 %lld 個可能聽錯的地方，標在逐字稿上", n));
             else if (error is not null) ShowError(L.F("檢查可能聽錯的字失敗：%@", error.Message));
+            detailView.UpdateStatus();
+        });
+        // 重新辨識說話者做完（M§23.3）：正在看這場時留在狀態列（GitHub #67），看別場時用提示
+        host.Controller.Rediarized += (id, count) => host.Post(() =>
+        {
+            var text = L.F("已重新辨識說話者：分出 %lld 位。名字請再確認一下；會議紀錄要更新的話，請重新整理會議紀錄。", count);
+            if (State.Selection != id) { ShowNotice(text); return; }
+            State.HelperResult = new(id, text);
+            detailView.UpdateStatus();
         });
         // 一次還原好幾場（R88）：回到會議列表、選取那幾場
         host.Controller.RevealMany += ids => host.Post(() => State.RevealMany(ids));

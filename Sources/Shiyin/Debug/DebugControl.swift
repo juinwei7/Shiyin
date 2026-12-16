@@ -2065,6 +2065,7 @@ enum DebugControl {
             "highlightSegment": model.highlightSegment ?? -1,
             "errorMessage": model.errorMessage ?? "",
             "noticeMessage": model.noticeMessage ?? "",
+            "helperResult": model.helperResult.map { ["meetingId": $0.meetingId, "text": $0.text] } as Any,
             "reviewFinished": model.reviewFinished.sorted(),
             // 版本紀錄（design §89）：選取中的會議，目前的在最前面；viewingNotesVersion 是正在看的那一版（-1 是目前的）
             "notesHistory": model.selection.flatMap { try? model.db.notesHistory($0) }.map { $0.map { e -> [String: Any] in

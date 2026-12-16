@@ -46,6 +46,9 @@ public sealed class MainState
     public NotesHistoryEntry? ViewingNotes { get; set; }
     /// <summary>逐字稿頂部「我的筆記」有沒有展開（R44.3）；換會議就收起</summary>
     public bool UserNotesExpanded { get; set; }
+    /// <summary>背景的輔助工作做完的結果（沒有找到可能聽錯的字、重新辨識說話者分出幾位）：留在會議頁的狀態列，按「知道了」才收起
+    /// （GitHub #67，同 Mac 的 helperResult）；換會議就收起</summary>
+    public HelperResult? HelperResult { get; set; }
     public bool ShowTrash { get; private set; }
     /// <summary>側欄目前只看的資料夾（id，R118）；null 是所有會議（R9.2）</summary>
     public long? FolderFilter { get; private set; }
@@ -404,6 +407,7 @@ public sealed class MainState
         Selection = id;
         ReviewExpanded = false;
         UserNotesExpanded = false;
+        HelperResult = null;
         ViewingNotes = null;
         host.Controller.ReviewFinished.Clear();
         ReloadDetail();
@@ -541,3 +545,6 @@ public sealed class MainState
 
 /// <summary>側欄選到的：會議、人物（M§60.2）、詞彙（R129、M§103：下面的列表照舊是會議）</summary>
 public enum SidebarMode { Meetings, People, Glossary }
+
+/// <summary>輔助工作做完的結果（GitHub #67）：哪一場、要說的話</summary>
+public sealed record HelperResult(long MeetingId, string Text);

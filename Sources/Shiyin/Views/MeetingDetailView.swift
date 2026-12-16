@@ -534,6 +534,19 @@ struct StatusBanner: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
             .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+        } else if let result = model.helperResult, result.meetingId == detail.meeting.id {
+            // 做完的結果留在同一個位置（GitHub #67），按「知道了」收起
+            HStack(spacing: 10) {
+                Image(systemName: "checkmark.circle")
+                Text(result.text)
+                Spacer(minLength: 12)
+                Button("知道了") { model.helperResult = nil }
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
         }
     }
 

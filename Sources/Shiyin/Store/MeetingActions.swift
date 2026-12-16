@@ -296,6 +296,7 @@ extension AppModel {
 
     /// 選人數的視窗按「開始」（DEBUG 的 rediarize 也用這個）：記住人數（R22.3），排重新辨識的工作
     func rediarize(meetingId: Int64, minSpeakers: Int?) {
+        if helperResult?.meetingId == meetingId { helperResult = nil }
         perform { try db.setMinSpeakers(meetingId, minSpeakers); try db.enqueue(meetingId, kind: .rediarize) }
         runner.wake()
     }

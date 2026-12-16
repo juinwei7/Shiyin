@@ -69,6 +69,12 @@ struct TermFixOffer: Equatable {
     var offer: TermFix.Offer
 }
 
+/// 輔助工作做完的結果（GitHub #67）：哪一場、要說的話
+struct HelperResult: Equatable {
+    var meetingId: Int64
+    var text: String
+}
+
 /// 帶好字的用詞修正（R163.2）
 struct ReplacePrefill: Identifiable, Equatable {
     let id = UUID()
