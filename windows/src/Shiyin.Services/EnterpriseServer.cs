@@ -253,8 +253,13 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     }
 
     /// <summary>錯誤訊息用雲端的說法：登入的是雲端，或是正在連雲端的網址（登入雲端時還沒有帳號）</summary>
-    bool CloudTarget(Uri? target) => IsCloud || (target is not null && CloudAvailable
-        && string.Equals(target.GetLeftPart(UriPartial.Authority), CloudUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
+    /// <summary>
+    /// 這個網址是拾音雲端（錯誤用雲端的說法）：存著的雲端帳號那台、或內建的雲端網址；沒給網址時看存著的帳號。
+    /// 已經登入拾音雲端時加入公司的伺服器，公司那台連不到要說「先連 VPN」，不是「拾音雲端忙碌中」（原本只要存著雲端帳號就一律算雲端）
+    /// </summary>
+    bool CloudTarget(Uri? target) => target is null ? IsCloud
+        : (IsCloud && SavedUrl is { } saved && SameServer(saved, target))
+          || (CloudAvailable && string.Equals(target.GetLeftPart(UriPartial.Authority), CloudUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
     public bool IsSignedIn { get { lock (gate) return DebugUnreachable || (HasAccount && expiredMessage is null); } }
     /// <summary>登入失效的說明；沒有失效是 null</summary>
     public string? ExpiredMessage { get { lock (gate) return HasAccount ? expiredMessage : null; } }

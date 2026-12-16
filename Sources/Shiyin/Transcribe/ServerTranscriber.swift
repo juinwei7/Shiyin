@@ -235,12 +235,15 @@ struct ServerTranscriber {
         onServer(ServerNote(text: text, waiting: true, quota: failure.isQuota))
         stage(Self.waitingStage)
         log.info("waiting for enterprise server: \(failure.isSetupProblem ? "login" : "unreachable", privacy: .public)")
+        let startedOffline = NetworkStatus.isOffline
         for _ in 0..<seconds {
             try await Task.sleep(for: .seconds(1))
             guard shouldContinue() else { return }
             if switchToLocal() || server.isSignedOut { return }
             // 重新登入了就馬上再試
             if setup && server.isSignedIn { return }
+            // 開始等時沒有網路、現在連上了：馬上再試（間隔一路加到 5 分鐘，不然網路回來後「目前沒有網路」還掛好幾分鐘）
+            if startedOffline && !NetworkStatus.isOffline { return }
         }
     }
 

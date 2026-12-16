@@ -239,12 +239,15 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         Stage(server.Named(L.T("等企業伺服器"), L.T("等拾音雲端")));
         Log.Info($"waiting for enterprise server: {(failure.IsQuota ? "quota" : setup ? "login" : "unreachable")}");
         var until = DateTime.UtcNow + delay;
+        var startedOffline = NetworkStatus.IsOffline;
         while (DateTime.UtcNow < until)
         {
             await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(1000, Math.Max(10, (until - DateTime.UtcNow).TotalMilliseconds))), cancel);
             if (!ShouldContinue() || SwitchToLocal() || server.IsSignedOut) return;
             // 重新登入了就馬上再試
             if (setup && server.IsSignedIn) return;
+            // 開始等時沒有網路、現在連上了：馬上再試（同 Mac）
+            if (startedOffline && !NetworkStatus.IsOffline) return;
         }
     }
 

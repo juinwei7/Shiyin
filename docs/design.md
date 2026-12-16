@@ -4180,6 +4180,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 - 雲端整理換 token 時連不上、伺服器忙（`EnterpriseAPI.send`）：原本所有 `Failure` 都變成 `notConfigured`（設定問題，暫停自動整理到重新登入），改成只有設定問題（`isSetupProblem`）才是，其他是 `unreachable`（同 Windows 的 `IEnterpriseAccess.AccessToken`；2026-12-16 code review）。
 - 細節（HTTP 代碼、系統的錯誤代碼）照舊寫進 `os_log`（不含內容）。
 - 伺服器帶 kind 回的訊息由伺服器改成中性的（拾音雲端伺服器的 CR4.5.3），app 照用。
+- 「雲端那一句」看的是出問題的那台，不是存著的帳號（2026-12-16 iPhone 的 code review）：已經登入拾音雲端時點公司的加入連結，公司那台連不到、版本太舊要說「連不到企業伺服器…先連 VPN」，原本因為存著的是雲端帳號，說成「拾音雲端忙碌中」。Mac 的加入連結用 `EnterpriseJoin.errorText`（`Failure.text(cloud:)`，目標是雲端網址才用雲端的說法，同帳號頁的登入）；Windows 改在源頭 `EnterpriseServer.CloudTarget`（給了網址時看那個網址是不是存著的雲端帳號那台或雲端網址，原本只要存著雲端帳號就一律算雲端）。
+- 轉錄等待時沒有網路：間隔照樣一路加到 5 分鐘，網路回來後「目前沒有網路，連上後會自動再試」還會掛好幾分鐘。`waitForServer` 開始等時沒有網路、等的途中連上了就馬上再試（Mac、Windows；DEBUG 的 `shiyinctl offline on|off|system` 在執行中切換 `NetworkStatus.testOverride`，不寫共用設定）。
 
 ## 110. 詞彙頁：清單為主（R138）
 

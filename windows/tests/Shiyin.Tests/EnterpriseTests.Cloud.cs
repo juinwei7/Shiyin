@@ -198,6 +198,9 @@ public sealed partial class EnterpriseTests
             Assert.Equal("密碼不對", EnterpriseServer.Failure(403, """{"error":{"kind":"wrong_password","message":"密碼不對"}}""", cloud: true).Message);
             Assert.Equal("企業伺服器回傳錯誤（HTTP 502）", EnterpriseServer.Failure(502, "<html>Bad gateway</html>", cloud: false).Message);
             Assert.StartsWith("連不到企業伺服器（要求逾時）", EnterpriseException.Of(EnterpriseFailure.Unreachable, "要求逾時。", cloud: false).Message);
+            // 已經登入雲端時加入公司的伺服器：公司那台連不到用公司的說法（先連 VPN），不是「拾音雲端忙碌中」
+            var join = await Assert.ThrowsAsync<EnterpriseException>(() => server.FetchInfo(new Uri("http://127.0.0.1:1/")));
+            Assert.StartsWith("連不到企業伺服器", join.Message);
             NetworkStatus.Probe = () => true;
             Assert.Equal("目前沒有網路，請連上網路後再試", EnterpriseException.Of(EnterpriseFailure.Unreachable, "要求逾時。", server.IsCloud).Message);
         }

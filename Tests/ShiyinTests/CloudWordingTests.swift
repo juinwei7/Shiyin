@@ -123,4 +123,14 @@ final class CloudWordingTests: ShiyinTestCase {
         let company = try await fail(cloud: false, [(502, "<html>Bad gateway</html>")])
         XCTAssertTrue(company.errorDescription?.hasPrefix("公司的伺服器 回傳 HTTP 502") == true, company.errorDescription ?? "")
     }
+
+    /// 已經登入拾音雲端時點公司的加入連結：公司那台連不到用公司的說法（先連 VPN），不是「拾音雲端忙碌中」；加入的是雲端時照雲端的說法
+    func testJoiningCompanyWhileSignedInToCloud() throws {
+        try signIn(cloud: true)
+        let failure = EnterpriseServer.Failure.unreachable("要求逾時")
+        XCTAssertEqual(failure.errorDescription, EnterpriseServer.cloudBusy)
+        let company = EnterpriseJoin.errorText(failure, joining: URL(string: "https://shiyin.example.com")!)
+        XCTAssertTrue(company.hasPrefix("連不到企業伺服器"), company)
+        XCTAssertEqual(EnterpriseJoin.errorText(failure, joining: CloudService.url), EnterpriseServer.cloudBusy)
+    }
 }

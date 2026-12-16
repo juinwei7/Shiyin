@@ -29,9 +29,10 @@ enum EnterpriseJoin {
             return notice(String(localized: "已經加入「\(account.serverName)」了"),
                           String(localized: "這台 Mac 已經用 \(account.email) 登入 \(EnterpriseServer.displayHost(target))。"))
         }
+        let message = { (error: Error) in errorText(error, joining: target) }
         let attempt: EnterpriseServer.Attempt
         do { attempt = try await server.beginSignIn(text) } catch {
-            return notice(String(localized: "沒辦法加入"), error.localizedDescription, style: .warning)
+            return notice(String(localized: "沒辦法加入"), message(error), style: .warning)
         }
         let host = EnterpriseServer.displayHost(attempt.base)
         let confirm = NSAlert()
@@ -54,8 +55,14 @@ enum EnterpriseJoin {
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
         } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
         } catch {
-            notice(String(localized: "沒辦法登入"), error.localizedDescription, style: .warning)
+            notice(String(localized: "沒辦法登入"), message(error), style: .warning)
         }
+    }
+
+    /// 加入失敗的說明照要加入的那台選說法：已經登入拾音雲端時，公司那台連不到要說「先連 VPN」，不是「拾音雲端忙碌中」
+    ///（Failure 的 errorDescription 看的是存著的帳號）
+    static func errorText(_ error: Error, joining target: URL) -> String {
+        (error as? EnterpriseServer.Failure)?.text(cloud: EnterpriseServer.sameServer(target, CloudService.url)) ?? error.localizedDescription
     }
 
     /// 加入前的說明：照伺服器提供的寫（公司可以關掉伺服器轉錄、整理，R50.9、R51）
