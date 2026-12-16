@@ -556,14 +556,15 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
   });
 }
 
-// 方案頁（§4.12）：個人版免費、企業版寫信洽詢，不寫價格
-export function pricingPage({ lang, site, css, pricingCss, windows }) {
+// 方案頁（§4.12、§22.3）：個人版免費、企業版寫信洽詢、拾音雲端的價格；cloudPages：有產生雲端網頁時放訂閱按鈕
+export function pricingPage({ lang, site, css, pricingCss, windows, cloudPages }) {
   const t = pricing[lang];
   return layout({
     lang, site, css: css + pricingCss, route: 'pricing', title: t.title, description: t.description, windows,
     head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
     body: pricingBody(lang, { contact: CONTACT, escape, enterpriseHref: ROUTES.enterprise(lang), downloadHref: `${ROUTES.home(lang)}#download`, guidesHref: ROUTES.guides(lang),
-      refundHref: ROUTES.refund(lang), termsHref: ROUTES.terms(lang), privacyHref: ROUTES.privacy(lang) }),
+      refundHref: ROUTES.refund(lang), termsHref: ROUTES.terms(lang), privacyHref: ROUTES.privacy(lang),
+      plansHref: cloudPages ? `${content[lang].prefix}/account/plans/` : null }),
   });
 }
 

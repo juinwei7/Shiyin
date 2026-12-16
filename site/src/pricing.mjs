@@ -1,8 +1,8 @@
 // 方案頁（docs/website.md §4.12）：個人版免費、企業版寫信洽詢，下面拾音雲端（付費訂閱）的價格表、功能對照表和常見問題。
 // 不寫價格；之後要收費時在 plans 加一個方案、compare 的每一列加一格就好（欄數照 plans 的數量排）。
 // 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫）。
-// 拾音雲端（cloud）：Paddle 的審核要網站上有價格（2026-12-01 使用者同意先放、標即將推出；登入、結帳頁照舊關著）。
-// 2026-12-07 起列 iPhone 在 App Store 的價格（docs/website.md §22.3；跟 App Store Connect 一樣，改了兩邊一起改），官網訂閱（Paddle）的價格寫在下面那一行。
+// 拾音雲端（cloud）：表格、卡片是官網訂閱（Paddle）的價格，下面一行寫 iPhone 在 App Store 的價格（docs/website.md §22.3，2026-12-16 為了 Paddle 的網域審核改成官網價為主；
+// App Store 的數字跟 App Store Connect 一樣，改了兩邊一起改）。
 // 價格、額度要跟拾音雲端的方案表（雲端的 0001、0004、0005 migration，後台的方案頁）一樣，改了兩邊一起改。
 
 import { enterprise } from './enterprise.mjs';
@@ -11,7 +11,7 @@ import { enterprise } from './enterprise.mjs';
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const pricingUpdated = '2026-12-12';
+export const pricingUpdated = '2026-12-16';
 
 // 功能對照表的列用企業版頁的那一份（enterprise.mjs 的 compare.rows：true 打勾、false 沒有、字串直接寫），兩頁一致
 export const pricing = {
@@ -63,9 +63,10 @@ export const pricing = {
       head: '項目',
       plans: [
         { name: 'Free', price: '免費', sub: '' },
-        { name: 'Standard', price: 'NT$349／月', sub: '第一次訂閱首月 NT$249<br>年繳 NT$3,490' },
-        { name: 'Pro', price: 'NT$799／月', sub: '第一次訂閱首月 NT$699<br>年繳 NT$7,990' },
+        { name: 'Standard', price: 'NT$299／月', sub: '第一次訂閱首月 NT$199<br>年繳 NT$2,990' },
+        { name: 'Pro', price: 'NT$699／月', sub: '第一次訂閱首月 NT$599<br>年繳 NT$6,990' },
       ],
+      cta: '訂閱拾音雲端',
       rows: [
         ['雲端轉錄', '每月 120 分鐘', '每月 15 小時', '每月 42 小時'],
         ['一場最長', '30 分鐘', '2 小時', '4 小時'],
@@ -74,8 +75,8 @@ export const pricing = {
         ...(RECORDS ? [['雲端紀錄（各台裝置同步、網頁上看）', '沒有', '10 GB', '50 GB']] : []),
         ['同時登入的裝置', '2 台', '5 台', '10 台'],
       ],
-      note: '<strong>在 iPhone 訂閱</strong>：以上是 App Store 在臺灣的價格（含稅）。在 app 裡訂閱，用 Apple 帳號付款，在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定。用同一個帳號登入，Mac、Windows 上也套用這個方案。',
-      noteWeb: '<strong>官網訂閱（即將推出）</strong>：Standard NT$299／月（首月 NT$199、年繳 NT$2,990）、Pro NT$699／月（首月 NT$599、年繳 NT$6,990），付款由 Paddle 處理，第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
+      noteWeb: '<strong>官網訂閱</strong>：以上是在官網訂閱的價格（新台幣、含稅）。登入後選方案，付款由我們的經銷商 Paddle 處理，付款後帳號馬上套用新方案；隨時可以在「我的訂閱」取消，第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
+      note: '<strong>在 iPhone 訂閱</strong>：也可以在 iPhone 的拾音裡用 Apple 帳號訂閱，價格是 App Store 的（臺灣 Standard NT$349／月、年繳 NT$3,490，Pro NT$799／月、年繳 NT$7,990，含稅），在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定。在哪裡訂閱都一樣，用同一個帳號登入，iPhone、Mac、Windows 都套用這個方案。',
     },
     faq: {
       h2: '常見問題',
@@ -135,9 +136,10 @@ export const pricing = {
       head: 'Included',
       plans: [
         { name: 'Free', price: 'Free', sub: '' },
-        { name: 'Standard', price: 'NT$349/mo', sub: 'NT$249 for your first month<br>or NT$3,490/year' },
-        { name: 'Pro', price: 'NT$799/mo', sub: 'NT$699 for your first month<br>or NT$7,990/year' },
+        { name: 'Standard', price: 'NT$299/mo', sub: 'NT$199 for your first month<br>or NT$2,990/year' },
+        { name: 'Pro', price: 'NT$699/mo', sub: 'NT$599 for your first month<br>or NT$6,990/year' },
       ],
+      cta: 'Subscribe to Shiyin Cloud',
       rows: [
         ['Cloud transcription', '120 minutes a month', '15 hours a month', '42 hours a month'],
         ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
@@ -146,8 +148,8 @@ export const pricing = {
         ...(RECORDS ? [['Cloud records (sync across devices, view on the web)', 'Not included', '10 GB', '50 GB']] : []),
         ['Signed-in devices', '2', '5', '10'],
       ],
-      note: '<strong>Subscribing on iPhone</strong>: these are the App Store prices in Taiwan, including tax; other regions see local prices in the App Store. Subscribe in the app with your Apple Account, and manage or cancel in Settings → Apple Account → Subscriptions on your iPhone; renewals and refunds follow Apple’s terms. Sign in with the same account and the plan applies on Mac and Windows too.',
-      noteWeb: '<strong>Subscribing on the website (coming soon)</strong>: Standard NT$299/month (NT$199 for the first month, or NT$2,990/year) and Pro NT$699/month (NT$599 for the first month, or NT$6,990/year), with payments handled by Paddle and your first payment fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
+      noteWeb: '<strong>Subscribing on the website</strong>: these are the website prices, in New Taiwan dollars including tax. Sign in and pick a plan; payment is handled by our reseller Paddle, and your account switches to the new plan as soon as you pay. Cancel anytime under My subscription, and your first payment is fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
+      note: '<strong>Subscribing on iPhone</strong>: you can also subscribe in Shiyin on iPhone with your Apple Account at App Store prices (in Taiwan, Standard NT$349/month or NT$3,490/year and Pro NT$799/month or NT$7,990/year, including tax; other regions see local prices in the App Store). Manage or cancel in Settings → Apple Account → Subscriptions on your iPhone; renewals and refunds follow Apple’s terms. Wherever you subscribe, sign in with the same account and the plan applies on iPhone, Mac and Windows.',
     },
     faq: {
       h2: 'Questions',
@@ -207,9 +209,10 @@ export const pricing = {
       head: '内容',
       plans: [
         { name: 'Free', price: '無料', sub: '' },
-        { name: 'Standard', price: 'NT$349／月', sub: '初回のご契約は初月 NT$249<br>年払い NT$3,490' },
-        { name: 'Pro', price: 'NT$799／月', sub: '初回のご契約は初月 NT$699<br>年払い NT$7,990' },
+        { name: 'Standard', price: 'NT$299／月', sub: '初回のご契約は初月 NT$199<br>年払い NT$2,990' },
+        { name: 'Pro', price: 'NT$699／月', sub: '初回のご契約は初月 NT$599<br>年払い NT$6,990' },
       ],
+      cta: '拾音クラウドを購読する',
       rows: [
         ['クラウド文字起こし', '毎月 120 分', '毎月 15 時間', '毎月 42 時間'],
         ['1 回の会議の上限', '30 分', '2 時間', '4 時間'],
@@ -218,8 +221,8 @@ export const pricing = {
         ...(RECORDS ? [['クラウド記録（端末間で同期、ウェブで閲覧）', 'なし', '10 GB', '50 GB']] : []),
         ['同時にログインできる端末', '2 台', '5 台', '10 台'],
       ],
-      note: '<strong>iPhone で購読</strong>：表示は App Store の台湾での価格（税込み）で、ほかの地域の価格は App Store に表示されます。アプリ内で Apple アカウントを使って購読し、iPhone の「設定 → Apple アカウント → サブスクリプション」で管理・解約できます。更新と返金は Apple の規定に従います。同じアカウントでサインインすれば、Mac と Windows でもこのプランが適用されます。',
-      noteWeb: '<strong>ウェブで購読（近日公開）</strong>：Standard 月 NT$299（初月 NT$199、年払い NT$2,990）、Pro 月 NT$699（初月 NT$599、年払い NT$6,990）。お支払いは Paddle が処理し、初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',
+      noteWeb: '<strong>ウェブで購読</strong>：表示はウェブでご契約いただく場合の価格（新台湾ドル、税込み）です。サインインしてプランを選ぶと、お支払いは私たちの販売代理店 Paddle が処理し、お支払い後すぐに新しいプランが適用されます。「マイ・サブスクリプション」からいつでも解約でき、初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',
+      note: '<strong>iPhone で購読</strong>：iPhone の拾音から Apple アカウントで購読することもでき、価格は App Store のものです（台湾では Standard 月 NT$349・年払い NT$3,490、Pro 月 NT$799・年払い NT$7,990、税込み。ほかの地域の価格は App Store に表示されます）。iPhone の「設定 → Apple アカウント → サブスクリプション」で管理・解約でき、更新と返金は Apple の規定に従います。どこで購読しても、同じアカウントでサインインすれば iPhone・Mac・Windows でこのプランが適用されます。',
     },
     faq: {
       h2: 'よくある質問',
@@ -241,8 +244,9 @@ const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
 /**
  * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
  * contact：洽詢信箱；escape：pages.mjs 的跳脫；enterpriseHref、downloadHref、guidesHref：這個語言的網址
+ * plansHref：拾音雲端的方案選擇頁，沒有產生雲端網頁時是 null，就不放訂閱按鈕
  */
-export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref, refundHref, termsHref, privacyHref }) {
+export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref, refundHref, termsHref, privacyHref, plansHref }) {
   const t = pricing[lang];
   const c = t.cloud;
   const links = { refund: refundHref, terms: termsHref, privacy: privacyHref };
@@ -288,8 +292,8 @@ ${c.plans.map((p, i) => `    <div class="pr-cloud-card">
       <dl>${c.rows.map(([label, ...values]) => `<div><dt>${label}</dt><dd>${values[i]}</dd></div>`).join('')}</dl>
     </div>`).join('\n')}
   </div>
+  ${plansHref ? `<p class="pr-cloud-cta"><a class="download" href="${escape(plansHref)}">${c.cta}</a></p>\n  ` : ''}<p class="pr-cloud-note">${fill(c.noteWeb)}</p>
   <p class="pr-cloud-note">${fill(c.note)}</p>
-  <p class="pr-cloud-note">${fill(c.noteWeb)}</p>
 </section>
 
 <section class="pr-compare" data-reveal>

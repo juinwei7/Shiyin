@@ -99,7 +99,7 @@ try {
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page }));
     // 企業版（docs/website.md §18）
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
-    await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page }));
+    await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page, cloudPages }));
     // 隱私權政策、使用條款（docs/website.md §4.12）
     for (const kind of ['privacy', 'terms', 'refund', 'cookies']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
     await write(ROUTES.home(lang) + '404.html', notFoundPage({ lang, ...page }));
