@@ -1310,6 +1310,23 @@
         }
       }
     },
+    "伺服器忙碌中，請稍候": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the server is busy, please wait"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器忙碌中，请稍候"
+          }
+        }
+      }
+    },
     "你放的會議留在這台電腦的同名資料夾": {
       "extractionState": "manual",
       "localizations": {

@@ -256,7 +256,9 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         if (state.Status == "queued")
         {
             Stage(server.Named(L.T("企業伺服器排隊"), L.T("拾音雲端排隊")));
+            // busy：現在沒有轉錄主機能接（主機斷線、外接的辨識服務暫時不能用，M§36.2）：中性的說法，比排第幾優先
             OnServer(state.Stage == "waiting_models" ? new ServerNote(L.T("伺服器正在準備模型"), Queued: true)
+                : state.Stage == "busy" ? new ServerNote(L.T("伺服器忙碌中，請稍候"), Queued: true)
                 : state.QueueAhead is > 0 ? new ServerNote(L.F("前面還有 %lld 場", (long)state.QueueAhead.Value), Queued: true) : new ServerNote("", Queued: true));
             Progress(0.1);
         }

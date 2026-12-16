@@ -5658,6 +5658,23 @@
         }
       }
     },
+    "伺服器忙碌中，請稍候": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器忙碌中，请稍候"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the server is busy, please wait"
+          }
+        }
+      }
+    },
     "伺服器正在準備模型": {
       "extractionState": "manual",
       "localizations": {

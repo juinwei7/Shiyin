@@ -1620,7 +1620,8 @@ app                                              企業伺服器
   → `{"id": "…", "status": "uploading", "engine": "breeze"}`。`settings` 就是 `TranscriptionOptions`（`windows/src/Shiyin.Services/Transcription.cs`）裡跟引擎無關的欄位，app 照本機會用的值填；引擎由伺服器決定。app 一律送混好的單聲道（`splitChannels` 是 false）。`diarize`：Mac 送 false（說話者在本機辨識，D122），Windows 照設定。
 - 上傳：`HEAD …/<id>/audio` 回 `Upload-Offset`（已經收到幾個位元組）；`PATCH …/<id>/audio`，標頭 `Upload-Offset: <從哪裡開始>`、`Content-Type: application/offset+octet-stream`，一次 8 MB。offset 對不上回 409，app 先 `HEAD` 再接著傳。收滿 `bytes`、SHA-256 對了就排隊；SHA-256 不對回 `bad_request`，app 從頭傳一次。
   - 伺服器回的 `Upload-Offset`（`HEAD`、`PATCH` 的回應）不是數字、小於 0、大於 `bytes` 時當成 0，從頭傳（4.2.1）。一次上傳裡 `PATCH` 之後的位置連續 3 次沒有往前，或 `PATCH` 超過「塊數 × 2 + 3」次，就算失敗「錄音一直沒辦法完整傳到企業伺服器」，不會一直重送。
-- `GET …/<id>` → `{"status": "uploading|queued|running|done|failed|cancelled|expired", "queueAhead": 2, "stage": "waiting_models|decode|diarize|transcribe", "progress": 0.42, "engine": "breeze", "duration": 91.0, "error": {"kind", "message"}}`。失敗的 `kind` 是 `empty`（沒有辨識出文字，app 當成 WhisperError.empty）或 `transcription_failed`。`progress` 限在 0～1（畫面拿來算百分比）。
+- `GET …/<id>` → `{"status": "uploading|queued|running|done|failed|cancelled|expired", "queueAhead": 2, "stage": "waiting_models|decode|diarize|transcribe|busy", "progress": 0.42, "engine": "breeze", "duration": 91.0, "error": {"kind", "message"}}`。失敗的 `kind` 是 `empty`（沒有辨識出文字，app 當成 WhisperError.empty）或 `transcription_failed`。`progress` 限在 0～1（畫面拿來算百分比）。
+  - `busy`：`queued` 的工作現在沒有轉錄主機能接（拾音雲端的轉錄主機斷線、外接的辨識服務暫時不能用）。app 在排隊的說明寫「伺服器忙碌中，請稍候」（比排第幾優先），不另外提示；字是中性的，不提外接服務、不寫錯誤代碼（2026-12-16 使用者：「錯誤訊息建議改成中性，比如拾音伺服器忙碌中 請稍候」）。企業伺服器不會送。
 - `GET …/<id>/result`：
 
 ```json

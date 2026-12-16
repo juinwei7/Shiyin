@@ -256,6 +256,8 @@ struct ServerTranscriber {
         if state.status == "queued" {
             stage(EnterpriseServer.named(String(localized: "企業伺服器排隊"), cloud: String(localized: "拾音雲端排隊")))
             if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "伺服器正在準備模型"), queued: true)) }
+            // 現在沒有轉錄主機能接（主機斷線、外接的辨識服務暫時不能用，design §36.2）：中性的說法，比排第幾優先
+            else if state.stage == "busy" { onServer(ServerNote(text: String(localized: "伺服器忙碌中，請稍候"), queued: true)) }
             else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面還有 \(ahead) 場"), queued: true)) }
             else { onServer(ServerNote(text: "", queued: true)) }
             progress(0.1)
