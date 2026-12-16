@@ -209,6 +209,7 @@
 .co-discount dd { color: var(--accent); font-weight: 600; }
 .co-lines .co-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 17px; font-weight: 700; }
 .co-lines .co-total dt { color: var(--text); }
+.co-lines .co-tax { margin-top: -2px; font-size: 13px; }
 .co-next { margin-top: 8px; color: var(--muted); font-size: 13.5px; }
 .co-summary .plan-assure { margin-top: 14px; font-size: 13px; text-align: left; }
 .co-legal { margin-top: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
