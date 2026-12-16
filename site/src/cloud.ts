@@ -771,7 +771,8 @@ async function checkoutPage() {
     return renderAccount('plans', head(t.changeH1), card(`${data.from.name} → ${data.to.name}`, h('p', {}, text), planPoints(data.to.limits), h('div', { class: 'row' }, go, back)));
   }
 
-  // 新訂閱（docs/website.md §25.5）：左邊嵌 Paddle 的表單，右邊摘要；金額先用 API 的，Paddle 載入後換成它算的（含稅的明細）
+  // 新訂閱（docs/website.md §25.5）：左邊嵌 Paddle 的表單，右邊摘要。金額照官網的寫法用含稅的（小計是定價、優惠是差額），
+  // Paddle 載入後今天付用它算的總額，稅金另外一行「其中稅金」（Paddle 的小計、折扣是未稅的，直接放會兜不起來）
   root.classList.add('co-page');
   const amount = data.price.amount;
   const frame = h('div', { class: 'co-frame' }, h('p', { class: 'cloud-loading' }, t.loadingPay));
@@ -779,15 +780,15 @@ async function checkoutPage() {
   const lines = { subtotal: cell(), discount: cell(), tax: cell(), total: cell() };
   const discountRow = h('div', { class: 'co-discount' }, h('dt', {}, t.introDiscount), lines.discount);
   const taxRow = h('div', { class: 'co-tax' }, h('dt', {}, t.tax), lines.tax);
-  const show = (subtotal: number, discount: number, tax: number | null, total: number) => {
-    lines.subtotal.textContent = `NT$${money(subtotal)}`;
-    lines.discount.textContent = `−NT$${money(discount)}`;
-    discountRow.hidden = !(discount > 0);
+  const show = (total: number, tax: number | null) => {
+    lines.subtotal.textContent = `NT$${money(amount)}`;
+    lines.discount.textContent = `−NT$${money(amount - total)}`;
+    discountRow.hidden = !(amount - total > 0);
     lines.tax.textContent = tax == null ? '' : `NT$${number(tax, 2)}`;
     taxRow.hidden = !(tax != null && tax > 0);
     lines.total.textContent = `NT$${money(total)}`;
   };
-  show(amount, data.intro ? amount - data.intro.amount : 0, null, data.intro ? data.intro.amount : amount);
+  show(data.intro ? data.intro.amount : amount, null);
   const renewal = new Date();
   if (interval === 'year') renewal.setFullYear(renewal.getFullYear() + 1); else renewal.setMonth(renewal.getMonth() + 1);
   const switchTo = (value: string) => h('a', { href: page('/checkout/') + `?plan=${encodeURIComponent(plan)}&interval=${value}`, 'aria-current': value === interval ? 'page' : null },
@@ -801,7 +802,7 @@ async function checkoutPage() {
     h('p', { class: 'muted' }, T.plans.fit[data.plan.id] ?? ''),
     h('nav', { class: 'co-switch', 'aria-label': T.plans.billing }, switchTo('month'), switchTo('year')),
     planPoints(data.plan.limits),
-    h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, t.subtotal), lines.subtotal), discountRow, taxRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total)),
+    h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, t.subtotal), lines.subtotal), discountRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total), taxRow),
     h('p', { class: 'co-next' }, fmt(interval === 'year' ? t.nextYear : t.nextMonth, { amount: money(amount), date: day(renewal.toISOString()) })),
     h('p', { class: 'plan-assure' }, T.plans.assure),
     legal);
@@ -819,15 +820,16 @@ async function checkoutPage() {
       if ((event?.name === 'checkout.loaded' || event?.name === 'checkout.updated') && event.data?.totals) {
         frame.querySelector('.cloud-loading')?.remove();
         const totals = event.data.totals;
-        const subtotal = value(totals.subtotal), total = value(totals.total);
-        if (subtotal != null && total != null) show(subtotal, value(totals.discount) ?? 0, value(totals.tax), total);
+        const total = value(totals.total);
+        if (total != null) show(total, value(totals.tax));
       }
       if (event?.name === 'checkout.completed') location.href = success;
     },
   });
   const settings = {
     displayMode: 'inline', frameTarget: 'co-frame', frameInitialHeight: 450,
-    frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none;',
+    // color-scheme 跟 Paddle 的頁面一樣（light）：不一樣時瀏覽器會在框裡鋪一層不透明的白底，深色模式看起來像白色的方塊
+    frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none; color-scheme: light;',
     variant: 'one-page', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
   };
