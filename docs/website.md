@@ -446,6 +446,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 | `offline-transcription-mac` | ✓ | ✓ | ✓ | 錄音不上傳、離線轉錄，哪些步驟會連網 |
 | `chatgpt-claude-meeting-notes` | ✓ | ✓ | | 用自己的 ChatGPT、Claude 訂閱整理會議記錄 |
 | `meeting-notes-apps-compared` | ✓ | ✓ | | 中文比 Notta、Otter、Granola、雅婷、Meetily；英文比開源的 Meetily、Anarlog、Minutes 和 Granola、Otter |
+| `icloud-sync-mac-iphone` | ✓ | | | Mac 和 iPhone 怎麼用自己的 iCloud 同步會議記錄、會同步什麼、誰讀得到（Apple 的進階資料保護才是端對端） |
 
 - 版型：麵包屑、標題、說明、最後更新日期、內文、常見問題、下載區塊、其他指南。表格可以比內文寬（桌機最多 960px），手機上在框裡左右滑，整頁不會左右晃。
 - 結構化資料：`Article`（作者、發布和更新日期）、`BreadcrumbList`，有常見問題時加 `FAQPage`。
