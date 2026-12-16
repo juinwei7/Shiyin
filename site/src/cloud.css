@@ -6,11 +6,6 @@
 .cloud-head { margin: 8px 0 24px; }
 .cloud-head h1 { font-size: 30px; letter-spacing: -0.01em; }
 .cloud-head .lead { margin-top: 8px; color: var(--muted); font-size: 16px; line-height: 1.6; }
-.cloud-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
-.cloud-nav a, .cloud-nav .link { padding: 6px 12px; border-radius: 8px; color: var(--muted); font-size: 14px; }
-.cloud-nav a:hover, .cloud-nav .link:hover { background: var(--hover); color: var(--text); text-decoration: none; }
-.cloud-nav a[aria-current="page"] { background: var(--soft); color: var(--text); font-weight: 600; }
-.cloud-nav .spacer { flex: 1; }
 .cloud-card { margin: 0 0 16px; padding: 20px 22px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 .cloud-card > h2 { font-size: 17px; margin-bottom: 12px; }
 .cloud-card > p + p, .cloud-card > p + .row, .cloud-card > .row + p { margin-top: 12px; }
@@ -61,14 +56,6 @@
 .items .main span { color: var(--muted); font-size: 13px; line-height: 1.5; }
 .empty { display: grid; gap: 6px; padding: 24px 0; text-align: center; }
 .empty span { color: var(--muted); font-size: 14px; }
-/* 方案 */
-.plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; }
-.plans .cloud-card { margin: 0; display: grid; align-content: start; gap: 8px; }
-.plans .current { border-color: var(--accent); }
-.plans .cloud-card > .badge { justify-self: start; }
-.plans .price { font-size: 22px; font-weight: 700; }
-.plans .intro-price { color: var(--accent); font-weight: 600; }   /* 首次訂閱的首月價（docs/website.md §20） */
-.limits { margin: 8px 0; padding-left: 18px; line-height: 1.8; font-size: 14px; }
 /* 分享的網頁版 */
 .share-head { margin: 8px 0 18px; }
 .share-head h1 { font-size: 28px; line-height: 1.3; word-break: break-word; }
@@ -120,3 +107,116 @@
 .review-signin form { margin-top: 12px; }
 .cloud .providers + .hint { margin-top: 14px; }
 .cloud-auth .stack + .center { margin-top: 14px; }
+
+/* 個人頁（docs/website.md §25.4）：寬的時候左邊側欄、右邊內容；860 以下側欄變成上面一列帳號＋左右滑的分頁 */
+.cloud.acct-page { max-width: 1120px; }
+.acct { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: 44px; align-items: start; }
+.acct-side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 4px; }
+.acct-user { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; padding: 4px 8px 16px; border-bottom: 1px solid var(--line); }
+.acct-user .avatar { width: 40px; height: 40px; font-size: 16px; }
+.acct-who { display: grid; min-width: 0; line-height: 1.4; }
+.acct-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.acct-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; }
+.acct-nav { display: grid; gap: 2px; }
+.acct-nav a, .acct-signout { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1.3; text-align: left; cursor: pointer; }
+.acct-nav a:hover, .acct-signout:hover { background: var(--hover); color: var(--text); text-decoration: none; }
+.acct-nav a[aria-current="page"] { background: var(--soft); color: var(--text); font-weight: 600; }
+.acct-nav a[aria-current="page"] .icon { color: var(--accent); }
+.acct-signout { margin-top: 12px; }
+.icon { display: inline-grid; flex: none; place-items: center; }
+.acct-main { min-width: 0; container-type: inline-size; }
+.acct-main > .cloud-head { margin-top: 0; }
+/* 方案總覽 */
+.acct-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin: 0 0 32px; padding: 24px 26px; border: 1px solid var(--line); border-radius: 18px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--bg)), var(--bg) 70%); }
+.acct-label { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .02em; }
+.acct-plan { margin-top: 2px; font-size: 30px; line-height: 1.25; font-weight: 700; }
+.acct-hero .muted { margin-top: 4px; font-size: 15px; }
+.acct-hero .hint { max-width: 36em; margin-top: 6px; }
+/* 用量 */
+.acct-usage { margin: 0 0 32px; }
+.acct-usage > h2, .acct-upsell h2 { margin-bottom: 12px; font-size: 17px; }
+.usage-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.usage-grid .usage { margin: 0; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; }
+.usage-top { flex-wrap: wrap; gap: 2px 12px; }
+.usage-top span { color: var(--muted); font-size: 14.5px; }
+.usage-top b { font-variant-numeric: tabular-nums; }
+.acct-usage > .hint { margin-top: 10px; }
+.meter.near span { background: #C98A1B; }
+.usage-warn { margin-top: 8px; color: #9A6200; font-size: 13px; font-weight: 600; }
+.usage-warn.full { color: #C4302B; }
+@media (prefers-color-scheme: dark) { .meter.near span { background: #E0A43A; } .usage-warn { color: #F0B85A; } .usage-warn.full { color: #FF8A80; } }
+/* 免費方案：下一個方案 */
+.acct-upsell { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 20px 32px; align-items: center; margin: 0 0 32px; padding: 24px 26px; border: 1px solid var(--accent); border-radius: 18px;
+  box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--accent) 70%, transparent); }
+.acct-upsell h2 { margin-bottom: 2px; font-size: 20px; }
+.acct-upsell .plan-points { margin-top: 14px; padding-top: 0; border-top: 0; }
+.acct-upsell-buy { display: grid; }
+.acct-upsell-buy .btn { margin-top: 14px; }
+.acct-upsell-buy .plan-amount b { font-size: 34px; }
+.acct-more { justify-self: center; margin-top: 10px; font-size: 14px; font-weight: 600; }
+.acct-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.acct-two > .cloud-card { margin: 0; }
+.acct-compare { margin-top: 12px; font-size: 14.5px; font-weight: 600; }
+/* 個人頁裡的方案卡：內容區比方案頁窄（有側欄），內距、價格字級小一點，首月價和原價放得進一行 */
+.acct-main .plan-card { padding: 26px 20px 22px; }
+.acct-main .plan-amount b { font-size: 32px; }
+.acct-main .plan-points li { font-size: 14.5px; }
+.acct-main .plan-price { min-height: 92px; }
+/* 內容區比較窄（有側欄、平板）時：方案卡一直排、用量一欄 */
+@container (max-width: 760px) {
+  .acct-main .plan-grid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; gap: 24px; }
+  .acct-main .plan-price { min-height: 0; }
+}
+@container (max-width: 620px) {
+  .usage-grid, .acct-two { grid-template-columns: 1fr; }
+  .acct-upsell { grid-template-columns: 1fr; }
+}
+@media (max-width: 860px) {
+  .acct { grid-template-columns: 1fr; gap: 18px; }
+  .acct-side { position: static; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+  .acct-user { flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; }
+  .acct-user .avatar { width: 34px; height: 34px; font-size: 14px; }
+  .acct-signout { width: auto; margin: 0; padding: 7px 10px; font-size: 14px; }
+  .acct-nav { display: flex; flex-basis: calc(100% + 40px); order: 3; gap: 4px; margin: 0 -20px; padding: 2px 20px 12px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .acct-nav::-webkit-scrollbar { display: none; }
+  .acct-nav a { flex: none; width: auto; padding: 8px 12px; font-size: 14.5px; }
+  .acct-nav a .icon { display: none; }
+  .acct-hero, .acct-upsell { padding: 20px; }
+}
+
+/* 結帳（docs/website.md §25.5）：左邊嵌 Paddle 的表單、右邊摘要；860 以下上下排，摘要在上 */
+.cloud.co-page { max-width: 1040px; }
+.co-back { display: inline-block; margin-bottom: 18px; color: var(--muted); font-size: 14.5px; }
+.co-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 36px; align-items: start; }
+.co-pay h1 { margin-bottom: 14px; font-size: 26px; }
+.co-frame { min-height: 450px; }
+.co-pay > .hint { margin-top: 12px; }
+.co-summary { position: sticky; top: 84px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
+.co-plan { margin-top: 2px; font-size: 24px; }
+.co-summary > .muted { font-size: 14.5px; }
+.co-switch { display: inline-flex; margin-top: 14px; padding: 3px; border-radius: 999px; background: var(--soft); }
+.co-switch a { padding: 5px 14px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.co-switch a:hover { color: var(--text); text-decoration: none; }
+.co-switch a[aria-current="page"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.co-summary .plan-points { margin-top: 16px; padding-top: 16px; }
+.co-summary .plan-points li { font-size: 14px; }
+.co-lines { display: grid; gap: 8px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
+.co-lines div { display: flex; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.co-lines div[hidden] { display: none; }
+.co-lines dt { color: var(--muted); }
+.co-lines dd { margin: 0; font-variant-numeric: tabular-nums; }
+.co-discount dd { color: var(--accent); font-weight: 600; }
+.co-lines .co-total { margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 17px; font-weight: 700; }
+.co-lines .co-total dt { color: var(--text); }
+.co-lines .co-tax { margin-top: -2px; font-size: 13px; }
+.co-next { margin-top: 8px; color: var(--muted); font-size: 13.5px; }
+.co-summary .plan-assure { margin-top: 14px; font-size: 13px; text-align: left; }
+.co-legal { margin-top: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.co-legal a { color: inherit; text-decoration: underline; }
+@media (max-width: 860px) {
+  .co-grid { grid-template-columns: 1fr; gap: 24px; }
+  .co-summary { position: static; order: -1; padding: 20px; }
+  /* 窄的時候摘要在上面：重點收起來，付款表單不用滑很遠 */
+  .co-summary .plan-points { display: none; }
+}

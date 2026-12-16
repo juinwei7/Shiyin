@@ -136,7 +136,29 @@ async function api(path: string, options: { method?: string; body?: Json } = {})
 
 const post = (path: string, body: Json = undefined) => api(path, { method: 'POST', body });
 
+// 頁首的登入狀態（docs/website.md §25.3）：登入過的瀏覽器記名字，motion.js 看到才去問 API；登出、被登出時刪掉
+function remember(user: Json) {
+  const name = user?.name || user?.email || '';
+  try { localStorage.setItem('shiyinCloud', JSON.stringify({ name })); } catch { /* 私密瀏覽、關掉儲存：頁首不顯示就好 */ }
+  // 這一頁的頁首也馬上換上（motion.js 只在載入時看記號）
+  for (const el of document.querySelectorAll<HTMLElement>('.head-account, .menu-account')) {
+    const avatar = el.querySelector('.avatar');
+    const who = el.querySelector('.who');
+    if (avatar) avatar.textContent = initial(name);
+    if (who) who.textContent = name;
+    if (el.dataset.label) el.setAttribute('aria-label', el.dataset.label.replace('{name}', name));
+    el.hidden = false;
+  }
+}
+function forget() {
+  try { localStorage.removeItem('shiyinCloud'); } catch { /* 同上 */ }
+  for (const el of document.querySelectorAll<HTMLElement>('.head-account, .menu-account')) el.hidden = true;
+}
+// 頭像的字：名字的第一個字（英文大寫）
+const initial = (name: string) => (Array.from((name || '?').trim())[0] ?? '?').toUpperCase();
+
 function signIn() {
+  forget();
   location.href = page('/signin/') + '?return=' + encodeURIComponent(here());
 }
 
@@ -183,17 +205,59 @@ const size = (bytes: number) => bytes < 1e6 ? `${number(Math.max(1, bytes / 1e3)
 // 分享用了多少：上限用 GB，用的量不到 1 GB 時寫 MB、KB（用了 1.7 MB 寫成「0 GB」看起來像沒算到）；沒用是 0
 const usedSize = (gb: number) => gb <= 0 ? '0' : gb < 1 ? size(gb * 1e9) : `${number(gb, 2)} GB`;
 
-// 我的訂閱的幾頁上面的選單
-function accountNav(current: string) {
-  if (EMBED) return null;
-  const link = (key: string, path: string) => h('a', { href: page(path), 'aria-current': key === current ? 'page' : null }, T.nav[key]);
-  const signout = h('button', { type: 'button', class: 'link' }, T.nav.signout) as HTMLButtonElement;
+// 個人頁的外框（docs/website.md §25.4）：寬的時候左邊側欄（帳號、選單、登出），窄的時候上面一列帳號＋可以左右滑的分頁
+const ICONS: Record<string, string> = {
+  account: '<circle cx="10" cy="7" r="3.2"/><path d="M3.8 16.5c.9-3 3.3-4.5 6.2-4.5s5.3 1.5 6.2 4.5"/>',
+  plans: '<path d="M10 3l7 3.5-7 3.5-7-3.5z"/><path d="M3 10l7 3.5 7-3.5"/><path d="M3 13.5l7 3.5 7-3.5"/>',
+  devices: '<rect x="3.5" y="4.5" width="13" height="8.5" rx="1.5"/><path d="M2 15.5h16"/>',
+  shares: '<path d="M8.5 11.5a3 3 0 0 0 4.2 0l2.6-2.6a3 3 0 0 0-4.2-4.2l-.9.9"/><path d="M11.5 8.5a3 3 0 0 0-4.2 0l-2.6 2.6a3 3 0 0 0 4.2 4.2l.9-.9"/>',
+  records: '<path d="M6 16.5h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 5.2 8.6 4 4 0 0 0 6 16.5z"/>',
+  signout: '<path d="M8 4.5H5.5A1.5 1.5 0 0 0 4 6v8a1.5 1.5 0 0 0 1.5 1.5H8"/><path d="M12 13.5L15.5 10 12 6.5"/><path d="M15.5 10H8"/>',
+  tick: '<path d="M3.5 8.4l3 3 6-6.6"/>',
+};
+// 圖示是寫死的字串，用 innerHTML 放（不經過使用者的資料）
+function icon(name: string, size = 18): HTMLElement {
+  const box = h('span', { class: `icon icon-${name}`, 'aria-hidden': 'true' });
+  const view = name === 'tick' ? '0 0 16 16' : '0 0 20 20';
+  box.innerHTML = `<svg width="${size}" height="${size}" viewBox="${view}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+  return box;
+}
+
+// 這一頁已經知道的登入者（我的訂閱拿 /account 時帶到）；不知道的頁面側欄另外問 /session
+let me: Json = null;
+
+function accountSide(current: string) {
+  const link = (key: string, path: string) => h('a', { href: page(path), 'aria-current': key === current ? 'page' : null }, icon(key), h('span', {}, T.nav[key]));
+  const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' }, '·');
+  const name = h('b', {});
+  const email = h('span', {});
+  const fill = (user: Json) => {
+    const shown = user.name || user.email || '';
+    avatar.textContent = initial(shown);
+    name.textContent = shown;
+    email.textContent = user.email && user.email !== shown ? user.email : '';
+    remember(user);
+  };
+  if (me) fill(me);
+  else api('/session').then((s) => { if (s.signedIn && s.user) { me = s.user; fill(s.user); } }).catch(() => {});
+  const signout = h('button', { type: 'button', class: 'acct-signout' }, icon('signout'), h('span', {}, T.nav.signout)) as HTMLButtonElement;
   signout.addEventListener('click', () => act(signout, async () => {
     await post('/signout');
+    forget();
     location.href = page('/signin/');
   }));
-  return h('nav', { class: 'cloud-nav' }, link('account', '/account/'), link('devices', '/account/devices/'), link('shares', '/account/shares/'),
-    link('records', '/account/records/'), link('plans', '/account/plans/'), h('span', { class: 'spacer' }), signout);
+  return h('aside', { class: 'acct-side' },
+    h('div', { class: 'acct-user' }, avatar, h('div', { class: 'acct-who' }, name, email)),
+    h('nav', { class: 'acct-nav', 'aria-label': T.nav.label },
+      link('account', '/account/'), link('plans', '/account/plans/'), link('devices', '/account/devices/'), link('shares', '/account/shares/'), link('records', '/account/records/')),
+    signout);
+}
+
+// 個人頁的內容放進外框；精簡模式（?embed=1）只放內容
+function renderAccount(current: string, ...children: Child[]) {
+  root.classList.add('acct-page');
+  if (EMBED) return render(...children);
+  render(h('div', { class: 'acct' }, accountSide(current), h('div', { class: 'acct-main' }, ...children)));
 }
 
 const card = (title: string | null, ...children: Child[]) =>
@@ -228,6 +292,7 @@ async function signinPage() {
   const app = query.get('app') === '1' ? { state: query.get('state') ?? '', challenge: query.get('challenge') ?? '' } : null;
   let session: Json;
   try { session = await api('/session'); } catch (error) { return fail(error); }
+  if (session.signedIn && session.user) remember(session.user);
   const restore = hash.get('restore');
   if (session.signedIn && !app && !restore && !hash.get('error')) return location.replace(target);
 
@@ -340,8 +405,8 @@ function signinAppPage() {
 
 // MARK: 我的訂閱
 
-// usedText：用的量自己帶單位時（分享的空間）
-function usageRow(label: string, used: number, limit: number | null, unit: string, usedText?: string) {
+// usedText：用的量自己帶單位時（分享的空間）；upgrade：不是最高的方案，快用完時給「升級」
+function usageRow(label: string, used: number, limit: number | null, unit: string, usedText?: string, upgrade = false) {
   const t = T.account;
   // 自己帶 KB、MB 的就不再接單位（上限照樣是 GB）
   const own = usedText != null && /[KM]B$/.test(usedText);
@@ -354,46 +419,85 @@ function usageRow(label: string, used: number, limit: number | null, unit: strin
     const percent = limit > 0 ? Math.min(100, (used / limit) * 100) : used > 0 ? 100 : 0;
     const bar = h('span', {});
     bar.style.width = `${percent.toFixed(0)}%`;
-    row.append(h('div', { class: `meter${percent >= 100 ? ' full' : ''}` }, bar));
+    row.append(h('div', { class: `meter${percent >= 100 ? ' full' : percent >= 80 ? ' near' : ''}` }, bar));
+    // 到 80% 先提醒（§25.1），不是最高的方案給「升級」
+    if (percent >= 80) row.append(h('p', { class: `usage-warn${percent >= 100 ? ' full' : ''}` }, percent >= 100 ? t.usedUp : t.nearLimit,
+      upgrade ? [' · ', h('a', { href: page('/account/plans/') }, t.upgradeShort)] : null));
   }
   return row;
 }
 
 async function accountPage() {
   const t = T.account;
-  let data: Json;
-  try { data = await api('/account'); } catch (error) { return fail(error); }
+  // 方案表跟著一起問（免費方案的升級卡、是不是最高的方案）；方案表拿不到就不放升級
+  const [account, plansResult] = await Promise.allSettled([api('/account'), api('/plans')]);
+  if (account.status === 'rejected') return fail(account.reason);
+  const data = account.value;
+  me = data.user;
+  remember(data.user);
   const query = new URLSearchParams(location.search);
   const flash = query.get('paid') ? t.notices.paid : t.notices[query.get('notice') ?? ''];
   const limits = data.plan.limits;
+  const sub = data.subscription;
+  const apple = sub?.managedBy === 'app_store';
+  const paddle = !apple && sub?.source === 'paddle';
+  const manual = !apple && sub?.source === 'manual';
+  const free = !sub || (!apple && !paddle && !manual);
+  const plans: Json = plansResult.status === 'fulfilled' ? plansResult.value : null;
+  const paidPlans = (plans?.plans ?? []).filter((p: Json) => p.prices?.length);
+  const top = paidPlans.length ? paidPlans[paidPlans.length - 1].id === data.plan.id : data.plan.id === 'pro';
+  const canUpgrade = !top && !apple;
+
+  // 方案總覽：目前的方案、狀態、主要的按鈕
+  const next = sub?.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
+  const status = apple || paddle
+    ? (sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : paddle && sub.status === 'past_due' ? t.pastDue : fmt(t.renews, { date: day(sub.periodEnd) })) + next
+    : manual ? fmt(t.manual, { date: day(sub.periodEnd) }) : fmt(t.resetsOn, { date: day(data.periodEnd) });
+  const heroAction = apple
+    ? (sub.manageUrl ? h('a', { class: 'btn', href: sub.manageUrl, target: '_blank', rel: 'noopener' }, t.manageApple) : null)
+    : h('a', { class: `btn${free ? ' primary' : ''}`, href: page('/account/plans/') }, free ? t.upgradePlan : t.change);
+  const hero = h('section', { class: 'acct-hero' },
+    h('div', { class: 'acct-hero-main' }, h('p', { class: 'acct-label' }, t.currentPlan), h('p', { class: 'acct-plan' }, data.plan.name),
+      h('p', { class: 'muted' }, status), apple ? h('p', { class: 'hint' }, t.appStore) : null),
+    heroAction);
+
+  // 用量：寬的時候兩欄的小卡
   // shareGB 四捨五入到 10 MB：用精確的位元組數（舊的 api 沒有就退回 shareGB）
   const shareGB = data.usage.shareBytes != null ? data.usage.shareBytes / 1e9 : data.usage.shareGB;
-  const usage = card(t.usage,
-    h('p', { class: 'plan-name' }, h('span', { class: 'badge' }, data.plan.name)),
-    usageRow(t.transcribe, data.usage.transcribeMinutes, limits.transcribeMinutes, t.min),
-    usageRow(t.summaries, data.usage.summaries, limits.summaries, t.times),
-    usageRow(t.share, shareGB, limits.shareGB, t.gb, usedSize(shareGB)),
-    // 雲端紀錄：方案沒有（上限 0）而且雲端上沒有東西時不列；等著到期時寫哪一天清掉
-    limits.recordsGB === 0 && !data.usage.recordsBytes ? null
-      : usageRow(t.records, (data.usage.recordsBytes ?? 0) / 1e9, limits.recordsGB ?? null, t.gb, usedSize((data.usage.recordsBytes ?? 0) / 1e9)),
+  const usage = h('section', { class: 'acct-usage' }, h('h2', {}, t.usageH),
+    h('div', { class: 'usage-grid' },
+      usageRow(t.transcribe, data.usage.transcribeMinutes, limits.transcribeMinutes, t.min, undefined, canUpgrade),
+      usageRow(t.summaries, data.usage.summaries, limits.summaries, t.times, undefined, canUpgrade),
+      usageRow(t.share, shareGB, limits.shareGB, t.gb, usedSize(shareGB), canUpgrade),
+      // 雲端紀錄：方案沒有（上限 0）而且雲端上沒有東西時不列
+      limits.recordsGB === 0 && !data.usage.recordsBytes ? null
+        : usageRow(t.records, (data.usage.recordsBytes ?? 0) / 1e9, limits.recordsGB ?? null, t.gb, usedSize((data.usage.recordsBytes ?? 0) / 1e9), canUpgrade)),
     data.usage.recordsExpiresAt
       ? h('p', { class: 'cloud-notice bad' }, fmt(t.recordsExpire, { count: data.usage.recordsCount ?? 0, date: day(data.usage.recordsExpiresAt) })) : null,
-    h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
+    // 免費方案的重算日期寫在上面的總覽卡
+    free ? null : h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
 
-  const sub = data.subscription;
-  let subscription: HTMLElement;
-  if (sub?.managedBy === 'app_store') {
-    // 在 iPhone 用 Apple 訂閱的：官網不能換、取消、看收據，只說要去哪裡管理（雲端 design §10.6.7）
-    const state = sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : fmt(t.renews, { date: day(sub.periodEnd) });
-    const next = sub.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
-    subscription = card(t.subscription, h('p', {}, state + next), h('p', { class: 'hint' }, t.appStore),
-      sub.manageUrl ? h('p', {}, h('a', { class: 'btn', href: sub.manageUrl, target: '_blank', rel: 'noopener' }, t.manageApple)) : null);
-  } else if (!sub || sub.source !== 'paddle') {
-    const text = sub?.source === 'manual' ? fmt(t.manual, { date: day(sub.periodEnd) }) : t.free;
-    subscription = card(t.subscription, h('p', { class: 'muted' }, text), h('p', {}, h('a', { class: 'btn primary', href: page('/account/plans/') }, t.seePlans)));
-  } else {
-    const state = sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : sub.status === 'past_due' ? t.pastDue : fmt(t.renews, { date: day(sub.periodEnd) });
-    const next = sub.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
+  // 免費方案：下一個方案的好處和首月價，按鈕直接到結帳（§25.4）
+  let upsell: HTMLElement | null = null;
+  const target = free ? (paidPlans.find((p: Json) => p.id === 'standard') ?? paidPlans[0]) : null;
+  if (target) {
+    const month = target.prices.find((x: Json) => x.interval === 'month') ?? target.prices.find((x: Json) => x.interval === 'year');
+    const yearly = month.interval === 'year';
+    const intro = month.introAmount != null;
+    upsell = h('section', { class: 'acct-upsell' },
+      h('div', {}, h('h2', {}, fmt(t.upsellH, { plan: target.name })), h('p', { class: 'muted' }, T.plans.fit[target.id] ?? ''), planPoints(target.limits)),
+      h('div', { class: 'acct-upsell-buy' },
+        intro ? h('p', { class: 'plan-tag' }, T.plans.intro) : null,
+        h('p', { class: 'plan-amount' }, h('b', {}, `NT$${money(intro ? month.introAmount : month.amount)}`), intro ? h('s', {}, `NT$${money(month.amount)}`) : h('small', {}, yearly ? T.plans.perYearShort : T.plans.perMonthShort)),
+        intro ? h('p', { class: 'plan-after' }, fmt(T.plans.afterIntro, { amount: money(month.amount) })) : null,
+        h('a', { class: 'btn primary wide', href: page('/checkout/') + `?plan=${encodeURIComponent(target.id)}&interval=${month.interval}` },
+          intro ? fmt(T.plans.ctaIntro, { intro: money(month.introAmount) }) : yearly ? T.plans.ctaYear : T.plans.ctaMonth),
+        h('a', { class: 'acct-more', href: page('/account/plans/') }, t.seeAll + ' →')));
+  }
+
+  // 訂閱和付款：官網訂閱的才有
+  let subscription: HTMLElement | null = null;
+  if (paddle) {
     const billing = sub.billing ? button(t.billing, 'btn', (b) => act(b, async () => {
       const result = await post('/billing');
       go(result.url);
@@ -404,8 +508,7 @@ async function accountPage() {
         if (!confirm(t.cancelConfirm)) return;
         act(b, async () => { await post('/subscription/cancel'); location.href = page('/account/?notice=canceled'); }, T.checkout.errors);
       });
-    subscription = card(t.subscription, h('p', {}, state + next),
-      h('div', { class: 'row' }, billing, h('a', { class: 'btn', href: page('/account/plans/') }, t.change), toggle));
+    subscription = card(t.subscription, h('p', {}, status), h('div', { class: 'row' }, billing, h('a', { class: 'btn', href: page('/account/plans/') }, t.change), toggle));
   }
 
   const who = card(t.who, h('dl', { class: 'fields' },
@@ -434,7 +537,7 @@ async function accountPage() {
     });
     mail = card(t.mail, h('label', { class: 'check' }, quota, ' ', t.mailQuota), h('p', { class: 'hint' }, t.mailHint));
   }
-  render(accountNav('account'), head(t.h1, t.lead), usage, subscription, mail, who);
+  renderAccount('account', head(t.h1), hero, usage, upsell, subscription, h('div', { class: 'acct-two' }, mail, who));
   if (flash) notice(flash);
 }
 
@@ -478,8 +581,8 @@ async function devicesPage() {
         if (!confirm(fmt(t.revokeConfirm, { name: d.name }))) return;
         act(b, async () => { await post(`/devices/${encodeURIComponent(d.id)}/revoke`); await devicesPage(); notice(t.revoked); });
       }))));
-  const everywhere = button(t.webButton, 'btn', (b) => act(b, async () => { await post('/signout-all'); location.href = page('/signin/'); }));
-  render(accountNav('devices'), head(t.h1, t.lead), card(null, list), card(t.web, h('p', { class: 'muted' }, t.webText), h('p', {}, everywhere)));
+  const everywhere = button(t.webButton, 'btn', (b) => act(b, async () => { await post('/signout-all'); forget(); location.href = page('/signin/'); }));
+  renderAccount('devices', head(t.h1, t.lead), card(null, list), card(t.web, h('p', { class: 'muted' }, t.webText), h('p', {}, everywhere)));
 }
 
 async function sharesPage() {
@@ -508,50 +611,115 @@ async function sharesPage() {
             act(b, async () => { await post(`/shares/${encodeURIComponent(s.id)}/stop`); await sharesPage(); notice(t.stopped); });
           })));
     }));
-  render(accountNav('shares'), head(t.h1, t.lead), card(null, h('p', { class: 'hint' }, space), list));
+  renderAccount('shares', head(t.h1, t.lead), card(null, h('p', { class: 'hint' }, space), list));
 }
 
-function limitItems(limits: Json) {
-  const t = T.plans.limits;
-  const item = (key: string, value: number | null) => h('li', {}, value == null ? t[key + 'Unlimited'] : fmt(t[key], { n: number(value, 1) }));
-  return h('ul', { class: 'limits' },
-    item('transcribe', limits.transcribeMinutes), item('maxMeeting', limits.maxMeetingMinutes), item('summaries', limits.summaries),
-    h('li', {}, limits.summaryModel === 'large' ? t.large : t.small), item('share', limits.shareGB),
-    // 雲端紀錄：0 是這個方案沒有；舊的 api 沒有這個鍵就不列
-    limits.recordsGB === undefined ? null : limits.recordsGB === 0 ? h('li', {}, t.recordsNone) : item('records', limits.recordsGB),
-    item('devices', limits.devices));
+// 方案卡的四項重點（方案頁 pricing.mjs 的寫法一樣）：轉錄和一場最長、整理、分享、裝置
+function planPoints(limits: Json) {
+  const t = T.plans.points;
+  const length = (min: number | null) => min == null ? t.anyLength : min >= 60 && min % 60 === 0 ? fmt(t.hours, { n: number(min / 60) }) : fmt(t.minutes, { n: number(min) });
+  const model = limits.summaryModel === 'large' ? t.large : t.small;
+  const share = limits.shareGB == null ? t.shareUnlimited
+    : fmt(!limits.publicLinks ? t.sharePassword : limits.shareMaxDays == null ? t.shareForever : t.sharePublic, { n: number(limits.shareGB, 1) });
+  const items = [
+    limits.transcribeMinutes == null ? fmt(t.transcribeUnlimited, { max: length(limits.maxMeetingMinutes) })
+      : fmt(t.transcribe, { hours: length(limits.transcribeMinutes), max: length(limits.maxMeetingMinutes) }),
+    limits.summaries == null ? fmt(t.summariesUnlimited, { model }) : fmt(t.summaries, { n: number(limits.summaries), model }),
+    share,
+    limits.devices == null ? t.devicesUnlimited : fmt(t.devices, { n: number(limits.devices) }),
+  ];
+  // 中日文的數字和單位中間換成不換行的空格（plans.css 只讓它在標點斷行）
+  const keep = (text: string) => LANG === 'en' ? text : text.replace(/ /g, '\u00a0');
+  return h('ul', { class: 'plan-points' }, ...items.map((text) => h('li', {}, icon('tick', 16), keep(text))));
+}
+
+// 一張方案卡（docs/website.md §25.2，樣子在 plans.css）：current 是目前的方案、interval 是它的週期（知道的話另一個週期可以換）；
+// apple 在 iPhone 訂閱的不放按鈕；paid 已經有官網訂閱的按鈕是「換成…」
+function planCard(p: Json, ctx: { current: string | null; interval: string | null; apple: boolean; paid: boolean }) {
+  const t = T.plans;
+  const month = p.prices.find((x: Json) => x.interval === 'month');
+  const year = p.prices.find((x: Json) => x.interval === 'year');
+  const current = ctx.current === p.id;
+  const featured = !current && p.id === 'standard' && (!ctx.current || ctx.current === 'free');
+  const checkout = (interval: string) => page('/checkout/') + `?plan=${encodeURIComponent(p.id)}&interval=${interval}`;
+  const nbsp = ' ';
+  // 沒有按鈕的卡（已經付費時的 Free、在 iPhone 訂閱的）放一個看不見的，下面的重點才跟其他卡對齊
+  const space = () => h('span', { class: 'plan-cta plan-cta-space', 'aria-hidden': 'true' }, nbsp);
+  const hours = p.limits.transcribeMinutes ? p.limits.transcribeMinutes / 60 : null;
+  const unit = (amount: number, months: number) => hours ? fmt(t.unit, { n: money(Math.round(amount / months / hours)) }) : '';
+  const parts: Child[] = [
+    current ? h('span', { class: 'plan-flag' }, icon('tick', 13), t.current) : featured ? h('span', { class: 'plan-flag' }, t.flag) : null,
+    current ? h('span', { class: 'plan-check', 'aria-hidden': 'true' }, icon('tick', 15)) : null,
+    h('h3', { class: 'plan-name' }, p.name),
+    h('p', { class: 'plan-fit' }, t.fit[p.id] ?? ''),
+  ];
+  if (!month) {
+    parts.push(h('div', { class: 'plan-price' }, h('p', { class: 'plan-tag' }, nbsp), h('p', { class: 'plan-amount' }, h('b', {}, t.free)), h('p', { class: 'plan-after' }, t.freeAfter)));
+    parts.push(current ? h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, icon('tick', 16), t.current) : space());
+    parts.push(h('p', { class: 'plan-unit' }));
+  } else {
+    const intro = month.introAmount != null;
+    parts.push(intro
+      ? h('div', { class: 'plan-price', 'data-for': 'month' }, h('p', { class: 'plan-tag' }, t.intro),
+        h('p', { class: 'plan-amount' }, h('b', {}, `NT$${money(month.introAmount)}`), h('s', {}, `NT$${money(month.amount)}`)),
+        h('p', { class: 'plan-after' }, fmt(t.afterIntro, { amount: money(month.amount) })))
+      : h('div', { class: 'plan-price', 'data-for': 'month' }, h('p', { class: 'plan-tag' }, nbsp),
+        h('p', { class: 'plan-amount' }, h('b', {}, `NT$${money(month.amount)}`), h('small', {}, t.perMonthShort)),
+        h('p', { class: 'plan-after' }, year ? fmt(t.perYear, { amount: money(year.amount) }) : '')));
+    if (year) parts.push(h('div', { class: 'plan-price', 'data-for': 'year' }, h('p', { class: 'plan-tag' }, year.amount <= month.amount * 10 ? t.save : nbsp),
+      h('p', { class: 'plan-amount' }, h('b', {}, `NT$${money(year.amount)}`), h('small', {}, t.perYearShort)),
+      h('p', { class: 'plan-after' }, fmt(t.yearAfter, { monthly: money(Math.round(year.amount / 12)) }))));
+    const here = (value: string) => h('span', { class: 'plan-cta', 'data-for': value, 'aria-disabled': 'true' }, icon('tick', 16), t.current);
+    if (current && !ctx.apple && ctx.interval) {
+      // 目前的週期按不下去，另一個週期可以換（同一個方案，結帳頁是換方案的確認）
+      parts.push(ctx.interval === 'month' ? here('month') : h('a', { class: 'plan-cta', 'data-for': 'month', href: checkout('month') }, t.ctaSwitchMonth));
+      if (year) parts.push(ctx.interval === 'year' ? here('year') : h('a', { class: 'plan-cta', 'data-for': 'year', href: checkout('year') }, t.ctaSwitchYear));
+    } else if (current) parts.push(h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, icon('tick', 16), t.current));
+    else if (!ctx.apple) {
+      const change = fmt(t.ctaChange, { plan: p.name });
+      parts.push(h('a', { class: 'plan-cta', 'data-for': 'month', href: checkout('month') }, ctx.paid ? change : intro ? fmt(t.ctaIntro, { intro: money(month.introAmount) }) : t.ctaMonth));
+      if (year) parts.push(h('a', { class: 'plan-cta', 'data-for': 'year', href: checkout('year') }, ctx.paid ? change : t.ctaYear));
+    } else parts.push(space());
+    parts.push(h('p', { class: 'plan-unit', 'data-for': 'month' }, unit(month.amount, 1)));
+    if (year) parts.push(h('p', { class: 'plan-unit', 'data-for': 'year' }, unit(year.amount, 12)));
+  }
+  parts.push(planPoints(p.limits));
+  return h('article', { class: `plan-card${featured ? ' featured' : ''}${current ? ' current' : ''}` }, ...parts);
+}
+
+// 月繳／年繳的切換（同方案頁，radio＋CSS 的 :has）
+function billingSwitch(start = 'month') {
+  const t = T.plans;
+  const radio = (value: string, text: Child) => [
+    h('input', { type: 'radio', name: 'billing', id: `bill-${value}`, value, checked: value === start ? true : null }),
+    h('label', { for: `bill-${value}` }, text),
+  ];
+  return h('div', { class: 'billing', role: 'radiogroup', 'aria-label': t.billing },
+    h('div', { class: 'billing-switch' }, radio('month', t.monthly), radio('year', [t.yearly, h('span', { class: 'billing-save' }, t.save)])));
 }
 
 async function plansPage() {
   const t = T.plans;
-  let data: Json;
-  try { data = await api('/plans'); } catch (error) { return fail(error); }
-  // 在 iPhone 用 Apple 訂閱的：換方案要在 iPhone 上（官網的結帳會被擋）
-  let apple: Json = null;
-  if (data.current) {
-    try { apple = (await api('/account')).subscription; } catch { apple = null; }
-    if (apple?.managedBy !== 'app_store') apple = null;
-  }
-  const cards = data.plans.map((p: Json) => {
-    const month = p.prices.find((x: Json) => x.interval === 'month');
-    const year = p.prices.find((x: Json) => x.interval === 'year');
-    const checkout = (interval: string) => page('/checkout/') + `?plan=${encodeURIComponent(p.id)}&interval=${interval}`;
-    const actions = data.current === p.id ? h('span', { class: 'badge' }, t.current)
-      : apple ? null
-      : month ? h('div', { class: 'row' }, h('a', { class: 'btn primary small', href: checkout('month') }, t.monthly),
-        year ? h('a', { class: 'btn small', href: checkout('year') }, t.yearly) : null) : null;
-    return h('section', { class: `cloud-card plan${data.current === p.id ? ' current' : ''}` },
-      h('h2', {}, p.name),
-      h('p', { class: 'price' }, month ? fmt(t.perMonth, { amount: money(month.amount) }) : t.free),
-      // 首次訂閱的優惠（沒登入、還沒訂過的才有）
-      month?.introAmount != null ? h('p', { class: 'hint intro-price' }, fmt(t.introMonth, { intro: money(month.introAmount), amount: money(month.amount) })) : null,
-      year ? h('p', { class: 'hint' }, fmt(t.perYear, { amount: money(year.amount) })) : null,
-      limitItems(p.limits), actions);
-  });
-  render(data.current ? accountNav('plans') : null, head(t.h1, t.lead),
+  // 方案表和自己的訂閱一起問：在 iPhone 用 Apple 訂閱的換方案要在 iPhone 上（官網的結帳會被擋）；已經有官網訂閱的按鈕是「換成…」
+  const [plans, account] = await Promise.allSettled([api('/plans'), api('/account')]);
+  if (plans.status === 'rejected') return fail(plans.reason);
+  const data = plans.value;
+  const sub: Json = data.current && account.status === 'fulfilled' ? account.value.subscription : null;
+  if (account.status === 'fulfilled') { me = account.value.user; remember(account.value.user); }
+  const apple = sub?.managedBy === 'app_store' ? sub : null;
+  const paid = !apple && sub?.source === 'paddle';
+  // 訂閱的週期（舊的 api 沒有就是 null）：年繳的人一打開就看年繳
+  const interval = sub?.interval === 'year' || sub?.interval === 'month' ? sub.interval : null;
+  const body: Child[] = [head(t.h1, t.lead),
     apple ? h('p', { class: 'cloud-notice' }, T.checkout.errors.apple_subscription, ' ',
       apple.manageUrl ? h('a', { href: apple.manageUrl, target: '_blank', rel: 'noopener' }, T.account.manageApple) : null) : null,
-    h('div', { class: 'plans' }, ...cards));
+    h('div', { class: 'plans-wrap' }, billingSwitch(interval ?? 'month'),
+      h('div', { class: 'plan-grid' }, ...data.plans.map((p: Json) => planCard(p, { current: data.current, interval, apple: !!apple, paid }))),
+      h('p', { class: 'plan-assure' }, t.assure),
+      h('p', { class: 'center acct-compare' }, h('a', { href: page('/pricing/') + '#compare' }, t.compareAll + ' →')))];
+  if (data.current) return renderAccount('plans', ...body);
+  root.classList.add('acct-page');
+  render(...body);
 }
 
 async function deletePage() {
@@ -582,10 +750,11 @@ async function deletePage() {
         }
         throw error;
       }
+      forget();
       render(h('div', { class: 'cloud-auth' }, head(t.doneH1), h('p', { class: 'lead' }, t.done)));
     });
   });
-  render(accountNav('account'), head(t.h1), apple, card(t.before, h('p', {}, t.text),
+  renderAccount('account', head(t.h1), apple, card(t.before, h('p', {}, t.text),
     h('label', { class: 'check' }, check, ' ', fmt(t.confirm, { email: data.user.email })), h('p', {}, remove)));
 }
 
@@ -619,29 +788,88 @@ async function checkoutPage() {
       const result = await post('/checkout/change', { price: data.price.id });
       location.href = page(`/account/?notice=${result.result === 'changed' ? 'changed' : 'scheduled'}`);
     }, t.errors));
-    return render(accountNav('plans'), head(t.changeH1), card(`${data.from.name} → ${data.to.name}`, h('p', {}, text), h('div', { class: 'row' }, go, back)));
+    return renderAccount('plans', head(t.changeH1), card(`${data.from.name} → ${data.to.name}`, h('p', {}, text), planPoints(data.to.limits), h('div', { class: 'row' }, go, back)));
   }
+
+  // 新訂閱（docs/website.md §25.5）：左邊嵌 Paddle 的表單，右邊摘要。金額照官網的寫法用含稅的（小計是定價、優惠是差額），
+  // Paddle 載入後今天付用它算的總額，稅金另外一行「其中稅金」（Paddle 的小計、折扣是未稅的，直接放會兜不起來）
+  root.classList.add('co-page');
+  const amount = data.price.amount;
+  const frame = h('div', { class: 'co-frame' }, h('p', { class: 'cloud-loading' }, t.loadingPay));
+  const cell = () => h('dd', {});
+  const lines = { subtotal: cell(), discount: cell(), tax: cell(), total: cell() };
+  const discountRow = h('div', { class: 'co-discount' }, h('dt', {}, t.introDiscount), lines.discount);
+  const taxRow = h('div', { class: 'co-tax' }, h('dt', {}, t.tax), lines.tax);
+  const show = (total: number, tax: number | null) => {
+    lines.subtotal.textContent = `NT$${money(amount)}`;
+    lines.discount.textContent = `−NT$${money(amount - total)}`;
+    discountRow.hidden = !(amount - total > 0);
+    lines.tax.textContent = tax == null ? '' : `NT$${number(tax, 2)}`;
+    taxRow.hidden = !(tax != null && tax > 0);
+    lines.total.textContent = `NT$${money(total)}`;
+  };
+  show(data.intro ? data.intro.amount : amount, null);
+  const today = new Date();
+  const months = interval === 'year' ? 12 : 1;
+  const lastDay = new Date(today.getFullYear(), today.getMonth() + months + 1, 0).getDate();
+  const renewal = new Date(today.getFullYear(), today.getMonth() + months, Math.min(today.getDate(), lastDay));
+  const switchTo = (value: string) => h('a', { href: page('/checkout/') + `?plan=${encodeURIComponent(plan)}&interval=${value}`, 'aria-current': value === interval ? 'page' : null },
+    value === 'month' ? T.plans.monthly : T.plans.yearly);
+  const legal = h('p', { class: 'co-legal' }, ...rich(t.legal, {
+    terms: h('a', { href: page('/terms/') }, t.terms), privacy: h('a', { href: page('/privacy/') }, t.privacy), refund: h('a', { href: page('/refund/') }, t.refund),
+  }));
+  const summary = h('aside', { class: 'co-summary' },
+    h('p', { class: 'acct-label' }, t.summary),
+    h('h2', { class: 'co-plan' }, data.plan.name),
+    h('p', { class: 'muted' }, T.plans.fit[data.plan.id] ?? ''),
+    h('nav', { class: 'co-switch', 'aria-label': T.plans.billing }, switchTo('month'), switchTo('year')),
+    planPoints(data.plan.limits),
+    h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, t.subtotal), lines.subtotal), discountRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total), taxRow),
+    h('p', { class: 'co-next' }, fmt(interval === 'year' ? t.nextYear : t.nextMonth, { amount: money(amount), date: day(renewal.toISOString()) })),
+    h('p', { class: 'plan-assure' }, T.plans.assure),
+    legal);
+  render(h('div', { class: 'co' }, h('a', { class: 'co-back', href: page('/account/plans/') }, '← ' + t.back),
+    h('div', { class: 'co-grid' }, h('section', { class: 'co-pay' }, h('h1', {}, t.payH), frame, h('p', { class: 'hint' }, t.note)), summary)));
+
   let paddle: Json;
   try { paddle = await loadPaddle(); } catch (error) { return fail(error, t.errors); }
   if (data.paddle.sandbox) paddle.Environment.set('sandbox');
-  paddle.Initialize({ token: data.paddle.token });
-  const settings = { displayMode: 'overlay', locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', successUrl: location.origin + page('/account/?paid=1') };
-  // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（design §10.1），同一頁只建一次
-  let transactionId: string | null = null;
-  const open = async () => {
-    if (!data.intro) return paddle.Checkout.open({ items: data.paddle.items, customer: data.paddle.customer, customData: data.paddle.customData, settings });
-    transactionId ??= (await post('/checkout/transaction', { price: data.price.id })).transactionId;
-    paddle.Checkout.open({ transactionId, customer: data.paddle.customer.email ? { email: data.paddle.customer.email } : undefined, settings });
+  const success = location.origin + page('/account/?paid=1');
+  const value = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n : typeof n === 'string' && n !== '' && Number.isFinite(Number(n)) ? Number(n) : null;
+  paddle.Initialize({
+    token: data.paddle.token,
+    eventCallback: (event: Json) => {
+      if ((event?.name === 'checkout.loaded' || event?.name === 'checkout.updated') && event.data?.totals) {
+        frame.querySelector('.cloud-loading')?.remove();
+        // 摘要寫的是新台幣：Paddle 換成別的幣別時照舊用 API 的金額
+        if (event.data.currency_code && event.data.currency_code !== 'TWD') return;
+        const totals = event.data.totals;
+        const total = value(totals.total);
+        if (total != null) show(total, value(totals.tax));
+      }
+      if (event?.name === 'checkout.completed') location.href = success;
+    },
+  });
+  const settings = {
+    displayMode: 'inline', frameTarget: 'co-frame', frameInitialHeight: 450,
+    // color-scheme 跟 Paddle 的頁面一樣（light）：不一樣時瀏覽器會在框裡鋪一層不透明的白底，深色模式看起來像白色的方塊
+    frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none; color-scheme: light;',
+    variant: 'one-page', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
   };
-  const price = data.intro
-    ? fmt(t.introPrice, { intro: money(data.intro.amount), amount: money(data.price.amount) })
-    : fmt(t.price, { amount: money(data.price.amount), interval: per });
-  const pay = (b: HTMLButtonElement) => act(b, async () => { await open(); b.disabled = false; }, t.errors);
-  const payButton = button(t.pay, 'btn primary', pay);
-  render(accountNav('plans'), head(t.h1), card(data.plan.name,
-    h('p', {}, price), limitItems(data.plan.limits),
-    h('div', { class: 'row' }, payButton, back)));
-  pay(payButton);
+  try {
+    // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（雲端 design §10.1）
+    if (!data.intro) paddle.Checkout.open({ items: data.paddle.items, customer: data.paddle.customer, customData: data.paddle.customData, settings });
+    else {
+      const { transactionId } = await post('/checkout/transaction', { price: data.price.id });
+      paddle.Checkout.open({ transactionId, customer: data.paddle.customer?.email ? { email: data.paddle.customer.email } : undefined, settings });
+    }
+  } catch (error) {
+    const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
+    if (e.kind === 'signed_out') return signIn();
+    frame.replaceChildren(h('p', { class: 'cloud-notice bad', role: 'alert' }, t.errors[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error)),
+      e.kind === 'payments_unavailable' ? h('p', {}, h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)) : null);
+  }
 }
 
 // MARK: 分享的網頁版
@@ -735,7 +963,7 @@ async function sharedWithMePage() {
     shareView(await api(`/shares/${encodeURIComponent(id)}/view`), null);
   } catch (error) {
     if (error instanceof ApiError && error.kind === 'not_shared') {
-      const out = button(t.switchAccount, 'btn', (b) => act(b, async () => { await post('/signout'); signIn(); }));
+      const out = button(t.switchAccount, 'btn', (b) => act(b, async () => { await post('/signout'); forget(); signIn(); }));
       return render(card(null, h('p', { class: 'cloud-notice bad' }, fmt(t.errors.not_shared, { email: error.detail?.email ?? '' })), h('p', {}, out)));
     }
     fail(error, t.errors);
@@ -778,7 +1006,7 @@ async function recordsPage() {
 
   // 方案沒有、雲端上也沒有東西：只說這個方案沒有
   if (usage.limitBytes === 0 && usage.count === 0) {
-    return render(accountNav('records'), head(t.h1, t.lead),
+    return renderAccount('records', head(t.h1, t.lead),
       card(null, h('div', { class: 'empty' }, h('strong', {}, t.emptyNoPlan), h('span', {}, t.emptyNoPlanHint), h('p', {}, plans))));
   }
 
@@ -824,7 +1052,7 @@ async function recordsPage() {
     : groups.map(([date, items]) => h('section', { class: 'record-day' }, h('h2', {}, date), h('ul', { class: 'items records' }, ...items.map(row))));
   const more = data.total > data.records.length ? h('p', { class: 'hint' }, fmt(t.shown, { shown: data.records.length, total: data.total })) : null;
 
-  render(accountNav('records'), head(t.h1, t.lead),
+  renderAccount('records', head(t.h1, t.lead),
     usage.expiresAt ? h('p', { class: 'cloud-notice bad' }, fmt(t.expires, { date: day(usage.expiresAt) }), ' ', plans) : null,
     card(null, h('p', { class: 'hint' }, usageText), h('div', { class: 'records-filter' }, search, folders), list, more));
   // 重畫之後游標留在搜尋框（邊打邊找）
@@ -838,9 +1066,7 @@ async function recordView(id: string, segment: number | null) {
   try { data = await api(`/records/${encodeURIComponent(id)}`); } catch (error) {
     if (request !== recordsRequest) return;
     fail(error, t.errors);
-    // 精簡模式下 accountNav 可能沒有東西（prepend(null) 會放進「null」這個字）
-    const nav = accountNav('records');
-    if (nav) root.prepend(nav);
+    renderAccount('records', ...Array.from(root.childNodes));
     return;
   }
   if (request !== recordsRequest) return;
@@ -849,13 +1075,12 @@ async function recordView(id: string, segment: number | null) {
   const updated = data.updatedBy ? fmt(t.updated, { date: dayTime(data.updatedAt), device: data.updatedBy }) : fmt(t.updatedNoDevice, { date: dayTime(data.updatedAt) });
   const meta = [data.meetingDate, data.durationSeconds > 0 ? clock(data.durationSeconds) : null, data.folder, data.view?.participants, updated].filter(Boolean).join(' · ');
   const parts: Child[] = [
-    accountNav('records'),
     h('p', {}, h('a', { href: '#' }, '← ' + t.back)),
     h('header', { class: 'share-head' }, h('h1', {}, title, data.trashed ? [' ', h('span', { class: 'badge plain' }, t.trashed)] : null), h('p', { class: 'muted' }, meta)),
   ];
   if (!data.view) parts.push(card(null, h('p', {}, t.cannotShow)));
   else parts.push(...meetingBody(data.view, data.audio, t));
-  render(...parts);
+  renderAccount('records', ...parts);
   // 從搜尋結果點進來：捲到那一句
   const target = segment != null ? document.getElementById(`seg-${segment}`) : null;
   if (target) { target.classList.add('hit'); target.scrollIntoView({ block: 'center' }); } else window.scrollTo(0, 0);

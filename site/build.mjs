@@ -87,9 +87,11 @@ try {
   // 使用情境（首頁）、方案頁的樣式（docs/website.md §4.12）
   const usecasesCss = await readFile(path.join(here, 'src/usecases.css'), 'utf8');
   const pricingCss = await readFile(path.join(here, 'src/pricing.css'), 'utf8');
-  const page = { site, css, scenesCss, usecasesCss, pricingCss, releases, windows: windows[0] ?? null, ios, stats, videos, motion };
+  // 方案卡（§25）：方案頁、個人頁的「方案」共用
+  const plansCss = await readFile(path.join(here, 'src/plans.css'), 'utf8');
+  const page = { site, css, scenesCss, usecasesCss, plansCss, pricingCss, releases, windows: windows[0] ?? null, ios, stats, videos, motion };
   // 每一頁都有的：動畫和公告列的 script、平台判斷的 script、頂部公告列的最新版（docs/website.md §4.12）；iPhone 版上架那陣子公告列換成 iPhone 版（§22.2）
-  setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform });
+  setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform, cloudApi: cloudPages ? cloudApi : null });
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
@@ -111,13 +113,19 @@ try {
     await writeFile(path.join(out, 'cloud.js'), cloudJs);
     const cloud = {
       api: cloudApi,
-      css: await readFile(path.join(here, 'src/cloud.css'), 'utf8'),
+      css: plansCss + await readFile(path.join(here, 'src/cloud.css'), 'utf8'),
       script: `/cloud.js?v=${createHash('sha256').update(cloudJs).digest('hex').slice(0, 10)}`,
     };
     for (const lang of LANGS) for (const kind of Object.keys(CLOUD_PAGES)) {
       await write(content[lang].prefix + CLOUD_PAGES[kind] + 'index.html', cloudPage({ lang, ...page, kind, cloud }));
     }
-    await appendFile(path.join(out, '_headers'), cloudHeaders(cloudApi, LANGS.map((l) => content[l].prefix)));
+    // 全站的 CSP 多放行 API：頁首的登入狀態（§25.3）每一頁都可能問 /web/v1/session
+    const headersFile = path.join(out, '_headers');
+    const headers = await readFile(headersFile, 'utf8');
+    const globalCsp = "media-src 'self'; base-uri 'none'";
+    if (!headers.includes(globalCsp)) throw new Error('_headers 的全站 CSP 跟預期的不一樣，頁首的登入狀態放行不了 API');
+    await writeFile(headersFile, headers.replace(globalCsp, `media-src 'self'; connect-src ${cloudApi}; base-uri 'none'`));
+    await appendFile(headersFile, cloudHeaders(cloudApi, LANGS.map((l) => content[l].prefix)));
   }
   // 指南（docs/website.md §14.2、§19）：教學文章、主題的總覽、小頁、指南的首頁都用說明文件的版面；樣式另外一份，搜尋是另一個小 script
   const searchJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/docs-search.ts'), 'utf8'));

@@ -48,6 +48,18 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .site-head.scrolled { border-bottom-color: var(--line); background: color-mix(in srgb, var(--bg) 90%, transparent); }
 .head-download { flex: none; padding: 6px 16px; border-radius: 980px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
 .head-download:hover { text-decoration: none; filter: brightness(1.08); }
+/* 頁首的登入狀態（§25.3）：頭像（名字的第一個字）和名字，點了到「我的訂閱」；窄的時候只剩頭像 */
+.head-account { display: flex; flex: none; align-items: center; gap: 8px; max-width: 190px; padding: 3px 12px 3px 3px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: 14px; line-height: 1.3; }
+.head-account:hover { background: var(--hover); text-decoration: none; }
+.head-account[hidden], .menu-account[hidden] { display: none; }
+.head-account .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; line-height: 1; }
+.menu-account { display: flex; align-items: center; gap: 12px; max-width: 640px; margin: 0 auto 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+.menu-account:hover { background: var(--hover); text-decoration: none; }
+.menu-account .avatar { width: 36px; height: 36px; font-size: 15px; }
+.menu-account-text { display: grid; min-width: 0; line-height: 1.4; }
+.menu-account-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-account-text span { color: var(--muted); font-size: 14px; }
 /* 頂部公告列（§4.12） */
 .announce { position: relative; padding: 8px 48px; background: var(--soft); font-size: 14px; text-align: center; }
 .announce a { color: var(--text); }
@@ -83,6 +95,8 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .menu-links a:hover { text-decoration: none; color: var(--accent); }
 .menu-links a[aria-current="page"] { color: var(--accent); font-weight: 600; }
 @media (max-width: 860px) {
+  .head-account { padding: 0; border: 0; }
+  .head-account .who { display: none; }
   .top > nav a.sub, .top > nav .nav-sep { display: none; }
   .top { gap: 14px; }
   .top .lang { margin-left: auto; }
@@ -90,6 +104,8 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 }
 /* 很窄的手機（360 寬）上英文的「English」「Download」放得下 */
 @media (max-width: 400px) {
+  /* 放不下：頭像收進 ☰ 的面板（最上面一列帳號） */
+  .head-account { display: none; }
   .top { gap: 10px; padding-left: 16px; padding-right: 16px; }
   .head-download { padding: 6px 12px; }
 }

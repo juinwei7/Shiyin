@@ -35,8 +35,10 @@ export const ROUTES = {
 // 每一頁都一樣的東西（build.mjs 設一次）：動畫和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）、
 // 公告列要不要換成 iPhone 版上架（§22.2）
 // platform：照訪客的平台換按鈕、連結的 script（§22.2，每一頁都載入：頁首的「下載」也照訪客的平台）
-const SITE = { motion: null, latest: null, iphoneAnnounce: false, platform: null };
-export function setSite({ motion, latest, iphoneAnnounce = false, platform = null }) {
+const SITE = { motion: null, latest: null, iphoneAnnounce: false, platform: null, cloudApi: null };
+// cloudApi：有產生拾音雲端的網頁時是 API 的網址，頁首放登入狀態（§25.3）
+export function setSite({ motion, latest, iphoneAnnounce = false, platform = null, cloudApi = null }) {
+  SITE.cloudApi = cloudApi;
   SITE.motion = motion;
   SITE.latest = latest;
   SITE.iphoneAnnounce = iphoneAnnounce;
@@ -103,10 +105,16 @@ function mobileMenu(lang, { here, windows }) {
   return `<details class="menu">
     <summary aria-label="${c.nav.menu}">${ICON.menu}</summary>
     <nav class="menu-panel" aria-label="${c.nav.menu}">
-      <div class="menu-platforms">${platform('home', ROUTES.home(lang), ICON.laptop, 'Mac')}${windows ? platform('windows', ROUTES.windows(lang), ICON.desktop, 'Windows') : ''}${platform('iphone', ROUTES.iphone(lang), ICON.phone, 'iPhone')}</div>
+${SITE.cloudApi ? `      <a class="menu-account" href="${content[lang].prefix}/account/" hidden><span class="avatar" aria-hidden="true"></span><span class="menu-account-text"><b class="who"></b><span>${cloudText[lang].nav.account}</span></span></a>
+` : ''}      <div class="menu-platforms">${platform('home', ROUTES.home(lang), ICON.laptop, 'Mac')}${windows ? platform('windows', ROUTES.windows(lang), ICON.desktop, 'Windows') : ''}${platform('iphone', ROUTES.iphone(lang), ICON.phone, 'iPhone')}</div>
       <ul class="menu-links">${links.map(([key, url, text]) => `<li><a href="${url}"${cur(key)}>${text}</a></li>`).join('')}</ul>
     </nav>
   </details>`;
+}
+
+// 頁首的登入狀態（§25.3）：登入過拾音雲端的瀏覽器才查（motion.js），確認了才拿掉 hidden；點了到「我的訂閱」
+function headAccount(lang) {
+  return `<a class="head-account" href="${content[lang].prefix}/account/" data-api="${escape(SITE.cloudApi)}" data-label="${escape(`${cloudText[lang].nav.account}${lang === 'en' ? ': ' : '：'}{name}`)}" hidden><span class="avatar" aria-hidden="true"></span><span class="who"></span></a>`;
 }
 
 // 語言選單：跟 app 的語言選單一樣（地球、目前的語言、箭頭），目前的語言打勾。用 <details>，不需要 script
@@ -186,7 +194,8 @@ ${windows ? `    ${navLink('windows', ROUTES.windows(lang), 'Windows')}\n` : ''}
     ${navLink('pricing', ROUTES.pricing(lang), pricing[lang].navLabel)}
 ${guidesLangs().includes(lang) ? `    ${navLink('guides', ROUTES.guides(lang), c.guides.nav)}\n` : ''}  </nav>
   ${languageMenu(lang, href)}
-  ${headDownload}
+${SITE.cloudApi ? `  ${headAccount(lang)}
+` : ''}  ${headDownload}
   ${mobileMenu(lang, { here, windows })}
 </div>
 </header>
@@ -556,15 +565,18 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
   });
 }
 
-// 方案頁（§4.12、§22.3）：個人版免費、企業版寫信洽詢、拾音雲端的價格；cloudPages：有產生雲端網頁時放訂閱按鈕
-export function pricingPage({ lang, site, css, pricingCss, windows, cloudPages }) {
+// 方案頁（§25.2）：拾音雲端的方案卡、比較、保證、常見問題，企業版在最下面一條；cloudPages：有產生雲端網頁時按鈕到登入、結帳，沒有時到 iPhone 頁
+export function pricingPage({ lang, site, css, plansCss, pricingCss, windows, stats, cloudPages }) {
   const t = pricing[lang];
+  const prefix = content[lang].prefix;
   return layout({
-    lang, site, css: css + pricingCss, route: 'pricing', title: t.title, description: t.description, windows,
+    lang, site, css: css + plansCss + pricingCss, route: 'pricing', title: t.title, description: t.description, windows,
     head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
-    body: pricingBody(lang, { contact: CONTACT, escape, enterpriseHref: ROUTES.enterprise(lang), downloadHref: `${ROUTES.home(lang)}#download`, guidesHref: ROUTES.guides(lang),
-      refundHref: ROUTES.refund(lang), termsHref: ROUTES.terms(lang), privacyHref: ROUTES.privacy(lang),
-      plansHref: cloudPages ? `${content[lang].prefix}/account/plans/` : null }),
+    body: pricingBody(lang, { escape, stats, hrefs: {
+      download: `${ROUTES.home(lang)}#download`, iphone: ROUTES.iphone(lang), enterprise: ROUTES.enterprise(lang), refund: ROUTES.refund(lang),
+      signin: cloudPages ? `${prefix}/signin/?return=${encodeURIComponent(`${prefix}/account/`)}` : null,
+      checkout: cloudPages ? `${prefix}/checkout/` : null,
+    } }),
   });
 }
 
