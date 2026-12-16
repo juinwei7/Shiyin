@@ -316,6 +316,40 @@ function headMenus(): void {
   });
 }
 
+/** 頁首的登入狀態（docs/website.md §25.3）：cloud.js 在登入過的瀏覽器記名字（shiyinCloud），有記號才問 API 確認，沒登入過的訪客不連 API */
+function headAccount(): void {
+  const chip = document.querySelector<HTMLAnchorElement>('.head-account');
+  const items = [...document.querySelectorAll<HTMLElement>('.head-account, .menu-account')];
+  if (!chip || !items.length) return;
+  let saved: { name?: string } | null = null;
+  try { saved = JSON.parse(localStorage.getItem('shiyinCloud') ?? 'null'); } catch { saved = null; }
+  if (!saved) return;
+  const show = (name: string): void => {
+    const letter = (Array.from(name.trim())[0] ?? '·').toUpperCase();
+    for (const el of items) {
+      el.querySelector('.avatar')!.textContent = letter;
+      el.querySelector('.who')!.textContent = name;
+      el.hidden = false;
+    }
+    chip.setAttribute('aria-label', `${chip.dataset.label ?? ''}：${name}`);
+  };
+  const hide = (): void => { for (const el of items) el.hidden = true; };
+  show(saved.name ?? '');
+  fetch(`${chip.dataset.api}/web/v1/session`, { credentials: 'include' })
+    .then((r) => r.ok ? r.json() : null)
+    .then((s) => {
+      if (s?.signedIn && s.user) {
+        const name = s.user.name || s.user.email || '';
+        show(name);
+        try { localStorage.setItem('shiyinCloud', JSON.stringify({ name })); } catch { /* 記不住就下次再問 */ }
+      } else if (s) {
+        hide();
+        try { localStorage.removeItem('shiyinCloud'); } catch { /* 同上 */ }
+      }
+    })
+    .catch(() => { /* 連不上 API：照記著的顯示，點進去再說 */ });
+}
+
 /** 頂部公告列（docs/website.md §4.12）：可以關掉，記住關掉的是哪一版，換了版本再出現 */
 function announcement(): void {
   const bar = document.querySelector<HTMLElement>('.announce');
@@ -345,6 +379,7 @@ function stickyHeader(): void {
 function start(): void {
   announcement();
   headMenus();
+  headAccount();
   stickyHeader();
   // 進度條只放在首頁、Windows 頁、企業版這種一段一段的頁面
   if (document.querySelector('.hero, .split-hero')) progressRail();

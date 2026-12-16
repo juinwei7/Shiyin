@@ -1,0 +1,47 @@
+/* 方案卡（docs/website.md §25）：方案頁、個人頁的「方案」共用。月繳、年繳用 radio 切換（:has），沒選的那一個藏起來 */
+.billing { display: flex; justify-content: center; margin-top: 28px; }
+.billing-switch { position: relative; display: inline-flex; padding: 4px; border-radius: 999px; background: var(--soft); }
+.billing-switch input { position: absolute; opacity: 0; pointer-events: none; }
+.billing-switch label { display: inline-flex; align-items: center; gap: 8px; padding: 7px 18px; border-radius: 999px; color: var(--muted); font-size: 15px; font-weight: 600; line-height: 1.4; cursor: pointer; white-space: nowrap; }
+.billing-switch input:checked + label { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.billing-switch input:focus-visible + label { outline: 2px solid var(--accent); outline-offset: 2px; }
+.billing-save { padding: 1px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 12px; font-weight: 700; }
+.plans-wrap:has(input[value="year"]:checked) [data-for="month"], .plans-wrap:not(:has(input[value="year"]:checked)) [data-for="year"] { display: none; }
+
+.plan-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 30px; }
+.plan-card { position: relative; display: flex; flex-direction: column; padding: 28px 24px 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
+.plan-card.featured { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 18px 40px -24px color-mix(in srgb, var(--accent) 70%, transparent); }
+.plan-flag { position: absolute; top: -12px; left: 22px; padding: 2px 12px; border-radius: 999px; background: var(--accent); color: var(--on-accent); font-size: 12.5px; font-weight: 700; line-height: 1.6; }
+.plan-card.current .plan-flag { background: var(--text); color: var(--bg); }
+.plan-name { font-size: 19px; line-height: 1.4; font-weight: 700; }
+.plan-fit { margin-top: 2px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.plan-price { margin-top: 18px; min-height: 102px; }
+.plan-tag { color: var(--accent); font-size: 13px; font-weight: 700; line-height: 1.5; }
+.plan-amount { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; margin-top: 2px; }
+.plan-amount b { font-size: 38px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.plan-amount small { margin-left: -4px; color: var(--muted); font-size: 15px; }
+.plan-amount s { color: var(--muted); font-size: 17px; }
+.plan-after { margin-top: 6px; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.plan-cta { display: flex; align-items: center; justify-content: center; min-height: 46px; margin-top: 18px; padding: 10px 18px; border: 1px solid var(--line); border-radius: 999px; background: var(--bg); color: var(--text); font: inherit; font-size: 15.5px; font-weight: 700; line-height: 1.3; text-align: center; cursor: pointer; }
+.plan-cta:hover { background: var(--hover); text-decoration: none; }
+.plan-card.featured .plan-cta { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.plan-card.featured .plan-cta:hover { filter: brightness(1.06); }
+.plan-cta[aria-disabled="true"], .plan-card.featured .plan-cta[aria-disabled="true"] { border-color: transparent; background: var(--soft); color: var(--muted); filter: none; cursor: default; pointer-events: none; }
+.plan-unit { min-height: 20px; margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; }
+.plan-points { margin: 18px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); list-style: none; }
+.plan-points li { position: relative; padding-left: 26px; font-size: 15px; line-height: 1.55; }
+.plan-points li + li { margin-top: 10px; }
+/* 中日文只在「，」「、」斷行（數字和單位中間是不換行的空格），不會斷在「30 分｜鐘」 */
+.plan-points li:lang(zh), .plan-points li:lang(ja) { word-break: keep-all; overflow-wrap: anywhere; }
+.plan-points svg { position: absolute; left: 0; top: .2em; color: var(--accent); }
+.plan-assure { margin-top: 20px; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; }
+.plan-assure a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
+
+@media (max-width: 860px) {
+  .plan-grid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; gap: 24px; }
+  .plan-price { min-height: 0; }
+}
+@media (max-width: 400px) {
+  .billing-switch label { padding: 7px 12px; }
+  .plan-card { padding: 26px 18px 20px; }
+}

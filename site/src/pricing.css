@@ -1,76 +1,70 @@
-/* 方案頁（docs/website.md §4.12）：兩張方案卡、功能對照表；只寫進方案頁 */
-.pr-hero { padding-top: 56px; text-align: center; }
-.pr-hero h1 { font-size: 40px; line-height: 1.3; font-weight: 700; }
-.pr-hero .lead { max-width: 32em; margin: 14px auto 0; color: var(--muted); font-size: 19px; text-wrap: balance; }
-
-.pr-plans { display: grid; gap: 16px; max-width: 1000px; margin: 0 auto; padding: 40px 20px 0; }
-.pr-plan { display: flex; flex-direction: column; padding: 28px 28px 30px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); }
-.pr-enterprise { background: var(--soft); }
-.pr-name { font-size: 18px; font-weight: 600; }
-.pr-price { margin-top: 6px; font-size: 34px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; }
-.pr-note { margin-top: 6px; color: var(--muted); font-size: 15px; }
-.pr-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 22px; }
+/* 方案頁（docs/website.md §25.2）：標題、方案卡（plans.css）、比較、保證、還沒有拾音、常見問題、企業版一條；只寫進方案頁 */
+.pr-hero { max-width: 760px; margin: 0 auto; padding: 56px 20px 0; text-align: center; }
+.pr-hero h1 { font-size: 40px; line-height: 1.3; font-weight: 700; text-wrap: balance; }
+.pr-hero .lead { max-width: 34em; margin: 14px auto 0; color: var(--muted); font-size: 18px; text-wrap: pretty; }
+.pr-proof { margin-top: 14px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.pr-plans { max-width: 1080px; margin: 0 auto; padding: 4px 20px 0; }
 .pr-more { font-size: 15px; font-weight: 600; }
-.pr-intro { margin-top: 24px; font-size: 15px; font-weight: 600; }
-.pr-list { margin: 14px 0 0; padding: 22px 0 0; border-top: 1px solid var(--line); list-style: none; }
-.pr-intro + .pr-list { margin-top: 10px; padding-top: 0; border-top: 0; }
-.pr-list li { position: relative; padding-left: 28px; font-size: 15.5px; }
-.pr-list li + li { margin-top: 9px; }
-.pr-list svg { position: absolute; left: 0; top: .3em; color: var(--accent); }
-
-.pr-compare { max-width: 1000px; margin: 0 auto; padding: 88px 20px 0; }
-.pr-compare h2 { text-align: center; }
-.pr-table { margin-top: 24px; overflow-x: auto; }
-.pr-compare table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 15.5px; }
-.pr-compare th, .pr-compare td { padding: 13px 12px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
-.pr-compare thead th { color: var(--muted); font-size: 14px; font-weight: 600; }
-.pr-compare th[scope="row"], .pr-compare thead th:first-child { text-align: left; font-weight: 400; }
-.pr-compare th[scope="row"] { padding-left: 0; }
-.pr-compare thead th:first-child { padding-left: 0; }
-.pr-compare td { width: 26%; color: var(--muted); font-size: 14.5px; }
-.pr-compare td.pr-yes svg { color: var(--accent); vertical-align: middle; }
-/* 拾音雲端：表頭是方案名、價格、首月和年繳 */
-.pr-cloud h2 { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
-.pr-badge { padding: 2px 10px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600; }
-.pr-cloud-lead { max-width: 40em; margin: 12px auto 0; color: var(--muted); text-align: center; }
-.pr-cloud thead th { vertical-align: top; }
-.pr-cloud-name { display: block; color: var(--text); font-size: 15px; }
-.pr-cloud-price { display: block; margin-top: 4px; color: var(--text); font-size: 20px; font-weight: 700; }
-.pr-cloud-sub { display: block; margin-top: 4px; font-size: 12.5px; font-weight: 400; line-height: 1.5; }
-.pr-cloud-cta { margin-top: 26px; text-align: center; }
-.pr-cloud-note { max-width: 46em; margin: 18px auto 0; color: var(--muted); font-size: 14px; text-align: center; }
-/* 手機上四欄的價格表太擠（價格、首月價擠成好幾行）：改成每個方案一張卡片，表格留給寬的畫面 */
-.pr-cloud-cards { display: none; }
-.pr-cloud-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; }
-.pr-cloud-card + .pr-cloud-card { margin-top: 12px; }
-.pr-cloud-card .pr-cloud-name { font-weight: 600; }
-.pr-cloud-card .pr-cloud-sub { color: var(--muted); }
-.pr-cloud-card dl { margin: 12px 0 0; border-top: 1px solid var(--line); }
-.pr-cloud-card dl div { display: grid; grid-template-columns: 7em 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
-.pr-cloud-card dl div:last-child { border-bottom: 0; padding-bottom: 0; }
-.pr-cloud-card dt { color: var(--muted); }
-.pr-cloud-card dd { margin: 0; }
+.pr-sub { max-width: 40em; margin: 10px auto 0; color: var(--muted); font-size: 15px; text-align: center; }
 .pr-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-@media (min-width: 760px) {
-  .pr-plans { grid-template-columns: 1fr 1fr; }
+/* 比較：分組的表格；寬的時候表頭黏在頁首下面（不能放在會捲動的容器裡），窄的時候第一欄黏住、其他左右滑 */
+.pr-compare { max-width: 1080px; margin: 0 auto; padding: 96px 20px 0; }
+.pr-compare h2 { text-align: center; }
+.cmp-scroll { margin-top: 28px; }
+.cmp { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 15px; }
+.cmp th, .cmp td { padding: 12px 14px; border-bottom: 1px solid var(--line); text-align: center; vertical-align: middle; }
+.cmp thead th { position: sticky; top: 61px; z-index: 2; padding-top: 14px; padding-bottom: 14px; background: var(--bg); vertical-align: bottom; }
+.cmp thead th:first-child { padding-left: 0; color: var(--muted); font-size: 14px; font-weight: 600; text-align: left; }
+.cmp-plan { display: block; font-size: 16px; font-weight: 700; }
+.cmp-price { display: block; margin-top: 2px; color: var(--muted); font-size: 13.5px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.cmp-price small { font-size: inherit; }
+.cmp th[scope="row"] { padding-left: 0; font-weight: 400; text-align: left; }
+.cmp td { width: 22%; color: var(--text); font-size: 14.5px; }
+.cmp td.cmp-yes svg { color: var(--accent); vertical-align: middle; }
+.cmp td.cmp-no { color: var(--muted); }
+.cmp-group th { padding: 26px 0 8px; color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: .02em; text-align: left; }
+/* Standard 那一欄淡淡的底色，跟方案卡的推薦一致 */
+.cmp tr > :nth-child(3):not([colspan]) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.cmp thead th:nth-child(3) { background: color-mix(in srgb, var(--accent) 6%, var(--bg)); }
+
+/* 保證：三張小卡 */
+.pr-guarantees { max-width: 1080px; margin: 0 auto; padding: 96px 20px 0; }
+.pr-guarantees h2 { text-align: center; }
+.pr-guarantee-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+.pr-guarantee { padding: 22px 22px 24px; border-radius: 16px; background: var(--soft); }
+.pr-guarantee h3 { font-size: 17px; line-height: 1.4; }
+.pr-guarantee p { margin-top: 8px; color: var(--muted); font-size: 15px; line-height: 1.65; }
+.pr-guarantee a { display: inline-block; margin-top: 10px; font-size: 14px; font-weight: 600; }
+
+/* 還沒有拾音、企業版：左邊一段字、右邊按鈕的一條 */
+.pr-app, .pr-enterprise { display: flex; align-items: center; justify-content: space-between; gap: 24px 40px; max-width: 1040px; margin: 96px auto 0; padding: 30px 32px; border: 1px solid var(--line); border-radius: 18px; }
+.pr-app > div, .pr-enterprise > div { max-width: 40em; }
+.pr-app h2, .pr-enterprise h2 { font-size: 22px; line-height: 1.4; }
+.pr-app p, .pr-enterprise p { margin-top: 6px; color: var(--muted); font-size: 15.5px; line-height: 1.7; }
+.pr-app-cta { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin: 0; }
+.pr-enterprise { margin-top: 72px; margin-bottom: 8px; border: 0; background: var(--soft); }
+.pr-enterprise h2 { font-size: 18px; }
+.pr-enterprise p { font-size: 15px; }
+.pr-enterprise .pr-more { flex: none; }
+
+@media (max-width: 860px) {
+  .pr-guarantee-grid { grid-template-columns: 1fr; max-width: 520px; margin-left: auto; margin-right: auto; }
+  .pr-app, .pr-enterprise { flex-direction: column; align-items: flex-start; margin-left: 20px; margin-right: 20px; }
+  /* 窄的時候表格左右滑：表頭不黏（在捲動的容器裡黏不到頁面），第一欄黏住 */
+  .cmp-scroll { overflow-x: auto; margin-left: -20px; margin-right: -20px; padding: 0 20px; }
+  .cmp { min-width: 600px; }
+  .cmp thead th { position: static; }
+  .cmp th[scope="row"], .cmp thead th:first-child, .cmp-group th { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+  .cmp th[scope="row"] { width: 34%; padding-right: 10px; }
+  .cmp-group th { position: static; }
 }
 @media (max-width: 640px) {
   .pr-hero { padding-top: 36px; }
   .pr-hero h1 { font-size: 30px; }
-  .pr-hero .lead { font-size: 17px; }
-  .pr-plan { padding: 22px 20px 24px; }
-  .pr-compare { padding-top: 64px; }
-  /* 手機上三欄擠得下，不用左右滑 */
-  .pr-compare table { min-width: 0; font-size: 14px; }
-  .pr-compare th, .pr-compare td { padding: 11px 6px; }
-  .pr-compare td { width: 24%; font-size: 13px; }
-  .pr-cloud .pr-table { display: none; }
-  .pr-cloud-cards { display: block; margin-top: 24px; }
-}
-/* 手機上功能對照表三欄直接放得下（同企業版頁），不用左右滑才看到企業版那一欄 */
-@media (max-width: 560px) {
-  .pr-compare:not(.pr-cloud) table { min-width: 0; font-size: 14px; }
-  .pr-compare:not(.pr-cloud) th, .pr-compare:not(.pr-cloud) td { padding: 11px 6px; }
-  .pr-compare:not(.pr-cloud) td { width: 27%; font-size: 13px; }
+  .pr-hero .lead { font-size: 16.5px; }
+  .pr-compare, .pr-guarantees { padding-top: 72px; }
+  .pr-app, .pr-enterprise { margin-top: 72px; padding: 24px 22px; }
+  .cmp { font-size: 14px; }
+  .cmp td { font-size: 13.5px; }
 }

@@ -1,237 +1,246 @@
-// 方案頁（docs/website.md §4.12）：個人版免費、企業版寫信洽詢，下面拾音雲端（付費訂閱）的價格表、功能對照表和常見問題。
-// 不寫價格；之後要收費時在 plans 加一個方案、compare 的每一列加一格就好（欄數照 plans 的數量排）。
-// 功能只寫 5.5.0 已經有的；企業版照私人伺服器專案已經做好的寫（還沒做的密碼連結、只能看、Microsoft 365 不寫）。
-// 拾音雲端（cloud）：表格、卡片是官網訂閱（Paddle）的價格，下面一行寫 iPhone 在 App Store 的價格（docs/website.md §22.3，2026-12-16 為了 Paddle 的網域審核改成官網價為主；
-// App Store 的數字跟 App Store Connect 一樣，改了兩邊一起改）。
-// 價格、額度要跟拾音雲端的方案表（雲端的 0001、0004、0005 migration，後台的方案頁）一樣，改了兩邊一起改。
-
-import { enterprise } from './enterprise.mjs';
+// 方案頁（docs/website.md §25）：主角是一般使用者：拾音 app 免費、要雲端就選一個拾音雲端方案（月繳／年繳切換、三張方案卡、完整比較、
+// 保證、還沒有拾音的下載、常見問題），企業版只在最下面一條。
+// 價格、額度要跟拾音雲端的方案表（雲端的 migration、後台的方案頁）一樣，改了兩邊一起改；App Store 的價格跟 App Store Connect 一樣。
+// 個人頁的「方案」（cloud.ts）向 API 拿價格、額度，卡片的樣子共用 plans.css。
 
 // 雲端紀錄的那一列要伺服器開放才放（docs/website.md §21）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const pricingUpdated = '2026-12-16';
+export const pricingUpdated = '2026-12-17';
 
-// 功能對照表的列用企業版頁的那一份（enterprise.mjs 的 compare.rows：true 打勾、false 沒有、字串直接寫），兩頁一致
+// 官網訂閱（Paddle）的價格：月繳、第一次訂閱的首月、年繳（新台幣、含稅）
+const PRICES = { standard: { month: 299, intro: 199, year: 2990 }, pro: { month: 699, intro: 599, year: 6990 } };
+// 每月雲端轉錄的小時數：算「每小時會議約多少錢」（§25.1）
+const HOURS = { standard: 15, pro: 42 };
+const PLANS = ['free', 'standard', 'pro'];
+const FEATURED = 'standard';
+
+const perHour = (id, interval) => Math.round(PRICES[id][interval] / (interval === 'year' ? 12 : 1) / HOURS[id]);
+const fmt = (text, values) => text.replace(/\{(\w+)\}/g, (_, key) => values[key]);
+const title = (id) => id[0].toUpperCase() + id.slice(1);
+
 export const pricing = {
   zh: {
-    title: '方案：個人版免費、拾音雲端訂閱、企業版寫信洽詢｜拾音 Shiyin',
-    description: '拾音個人版（Mac、Windows）免費、開源，全部功能都能用，不用帳號。拾音雲端是付費訂閱：雲端轉錄、雲端整理和分享，iPhone 版靠它轉錄、整理，免費方案每月 120 分鐘。企業版在公司自己的主機架伺服器：轉錄、整理在公司裡做，同事之間可以分享會議。',
+    title: '方案與價格：拾音免費，拾音雲端每月 NT$299 起｜拾音 Shiyin',
+    description: '拾音 app（Mac、Windows、iPhone）免費下載。拾音雲端把轉錄和整理交給雲端：Free 每月 2 小時；Standard 每月 15 小時 NT$299（第一次訂閱首月 NT$199）；Pro 每月 42 小時 NT$699。7 天內全額退款、隨時取消。',
     navLabel: '方案',
-    h1: '方案',
-    lead: '個人用免費、全部功能都能用；要雲端轉錄、整理和分享，訂閱拾音雲端；公司要讓大家一起用、資料不出公司，選企業版。',
-    plans: [
-      {
-        id: 'personal', name: '個人版', price: '免費', note: '下載就能用，不用帳號。',
-        cta: { label: '下載拾音', href: 'download' },
-        intro: '',
-        features: [
-          '錄音中即時逐字稿，錄麥克風和電腦聲音',
-          '在你的電腦上轉錄，錄音不上傳',
-          '分出說話者，記住聲音自動帶入名字',
-          '用你自己的 Claude、ChatGPT、Gemini 訂閱或 API 整理',
-          '待確認、問會議，回答附時間點',
-          '資料夾、人物、搜尋所有會議',
-          '匯出 Markdown、PDF、Word、字幕檔',
-          'Mac 和 Windows 都有',
-        ],
-      },
-      {
-        id: 'enterprise', name: '企業版', price: '寫信洽詢', note: '在公司自己的主機架一台拾音伺服器。',
-        cta: { label: '寫信洽詢', href: 'mail' }, more: { label: '看企業版的說明', href: 'enterprise' },
-        intro: '個人版的全部，再加上：',
-        features: [
-          '用公司的 NVIDIA 顯示卡轉錄',
-          '整理用公司選的模型，員工不用自己的 API key',
-          '同事之間分享會議：網頁版、期限、存取紀錄',
-          '公司詞彙表，全公司的拾音自動帶入',
-          '用公司帳號登入（Google Workspace 或帳號密碼）',
-          '管理後台：員工、用量報表、稽核紀錄',
-          '公司規定、敏感資訊遮蔽、資料庫加密',
-        ],
-      },
-    ],
-    compare: {
-      h2: '功能對照',
-      head: '功能',
+    h1: '選一個跟你開會頻率合的方案',
+    lead: '拾音 app 免費。登入拾音雲端，轉錄和整理交給雲端：不用自己設定 AI、電腦不用跑模型，iPhone、Mac、Windows 同一個帳號。',
+    proof: '{downloads} 次下載',
+    proofStars: 'GitHub {stars} 顆星',
+    billing: { label: '付款週期', month: '月繳', year: '年繳', save: '付 10 個月用 12 個月' },
+    flag: '推薦',
+    plans: {
+      free: { fit: '偶爾開會，先試試', price: '免費', after: '不用信用卡，登入就能用', cta: '免費開始',
+        points: ['每月 2 小時，一場最長 30 分鐘', '每月 10 次整理，用小模型', '分享 1 GB，連結要設密碼', '同時登入 2 台裝置'] },
+      standard: { fit: '每週固定開會',
+        points: ['每月 15 小時，一場最長 2 小時', '每月 200 次整理，用大模型', '分享 10 GB，可以公開連結', '同時登入 5 台裝置'] },
+      pro: { fit: '天天開會、長訪談和工作坊',
+        points: ['每月 42 小時，一場最長 4 小時', '整理不限次數，用大模型', '分享 50 GB，不限期限', '同時登入 10 台裝置'] },
     },
-    cloud: {
-      h2: '拾音雲端',
-      badge: 'iPhone、Mac、Windows 都能用',
-      lead: '轉錄和整理在我們臺灣的伺服器做，用 Google 或 Apple 帳號登入。iPhone 的轉錄、整理都靠它；Mac、Windows 在「設定 → 帳號」登入就能用，轉錄照舊預設在電腦上，要用雲端時自己選。在電腦上不用拾音雲端，也能用拾音的全部功能。',
-      head: '項目',
-      plans: [
-        { name: 'Free', price: '免費', sub: '' },
-        { name: 'Standard', price: 'NT$299／月', sub: '第一次訂閱首月 NT$199<br>年繳 NT$2,990' },
-        { name: 'Pro', price: 'NT$699／月', sub: '第一次訂閱首月 NT$599<br>年繳 NT$6,990' },
+    intro: '第一次訂閱・首月',
+    afterIntro: '第二個月起 NT${amount}／月',
+    perMonth: '／月',
+    perYear: '／年',
+    yearAfter: '等於每月 NT${monthly}',
+    ctaIntro: '首月 NT${intro} 開始',
+    ctaYear: '訂閱年繳',
+    unit: '每小時會議約 NT${n}',
+    assure: '7 天內全額退款・隨時取消・拾音看不到你的卡號',
+    compare: {
+      h2: '方案比較',
+      lead: '額度每個月重算；在 iPhone、Mac、Windows 登入同一個帳號都能用。',
+      feature: '項目',
+      groups: [
+        ['雲端轉錄', [['每月', '2 小時', '15 小時', '42 小時'], ['一場最長', '30 分鐘', '2 小時', '4 小時'], ['同時轉錄', '1 場', '2 場', '3 場']]],
+        ['雲端整理', [['每月', '10 次', '200 次', '不限'], ['模型', '小模型', '大模型', '大模型']]],
+        ['分享', [['空間', '1 GB', '10 GB', '50 GB'], ['期限最長', '7 天', '30 天', '不限'], ['公開連結（不用登入就能看）', false, true, true]]],
+        ...(RECORDS ? [['雲端紀錄', [['空間（各台裝置同步、網頁上看）', false, '10 GB', '50 GB']]]] : []),
+        ['裝置', [['同時登入', '2 台', '5 台', '10 台']]],
+        ['每個方案都有', [['iPhone、Mac、Windows 同一個帳號', true, true, true], ['分出說話者，記住聲音帶入名字', true, true, true],
+          ['問會議，回答附時間點', true, true, true], ['匯出 Markdown、PDF、Word、字幕檔', true, true, true]]],
       ],
-      cta: '訂閱拾音雲端',
-      rows: [
-        ['雲端轉錄', '每月 120 分鐘', '每月 15 小時', '每月 42 小時'],
-        ['一場最長', '30 分鐘', '2 小時', '4 小時'],
-        ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
-        ['分享', '1 GB、最長 7 天、連結要設密碼', '10 GB、最長 30 天、可以公開連結', '50 GB、不限期限、可以公開連結'],
-        ...(RECORDS ? [['雲端紀錄（各台裝置同步、網頁上看）', '沒有', '10 GB', '50 GB']] : []),
-        ['同時登入的裝置', '2 台', '5 台', '10 台'],
+    },
+    guarantees: {
+      h2: '放心試',
+      items: [
+        ['7 天內全額退款', '第一次在官網訂閱，付款後 7 天內寫信給我們，全額退款。', 'refund'],
+        ['隨時取消', '在「我的訂閱」就能取消，這一期結束前照常使用，之後不再扣款。', null],
+        ['安全付款', 'Paddle 是這筆交易的賣方，處理付款、收據和稅金；拾音看不到你的卡號。', null],
       ],
-      noteWeb: '<strong>官網訂閱</strong>：以上是在官網訂閱的價格（新台幣、含稅）。登入後選方案，付款由我們的經銷商 Paddle 處理，付款後帳號馬上套用新方案；隨時可以在「我的訂閱」取消，第一次付款 7 天內可以全額退款，見<a href="{{refund}}">退款政策</a>。訂閱即表示同意<a href="{{terms}}">使用條款</a>和<a href="{{privacy}}">隱私權政策</a>。',
-      note: '<strong>在 iPhone 訂閱</strong>：也可以在 iPhone 的拾音裡用 Apple 帳號訂閱，價格是 App Store 的（臺灣 Standard NT$349／月、年繳 NT$3,490，Pro NT$799／月、年繳 NT$7,990，含稅），在 iPhone 的「設定 → Apple 帳號 → 訂閱」管理和取消，續訂、退款照 Apple 的規定。在哪裡訂閱都一樣，用同一個帳號登入，iPhone、Mac、Windows 都套用這個方案。',
+      refund: '看退款政策',
+    },
+    app: {
+      h2: '還沒有拾音？',
+      text: '電腦版免費、開源，不登入也能用：在你的電腦上轉錄，用你自己的 Claude、ChatGPT 或 Gemini 整理。iPhone 版的轉錄和整理用拾音雲端。',
+      cta: '下載拾音',
+      iphone: '看 iPhone 版',
     },
     faq: {
       h2: '常見問題',
       items: [
-        ['真的免費嗎？', '是。個人版（Mac、Windows）的全部功能都免費、不用帳號，原始碼在 GitHub。iPhone 版免費下載，轉錄、整理用拾音雲端，免費方案每月有固定的額度。要收費的只有拾音雲端的付費方案（Standard、Pro），在電腦上不用也能用拾音的全部功能。'],
-        ['整理工具的費用誰付？', '整理用你自己選的工具。用 Claude、ChatGPT 的訂閱（透過 Claude Code、Codex）不會另外收費；用 API 的話照各家的用量計費，一小時的會議通常不到台幣 10 元。也可以選「不整理」，只要逐字稿。'],
-        ['企業版怎麼買？', '寫信說明大概多少人、打算裝在哪台主機，我們回覆怎麼導入。伺服器裝在你們公司自己的主機，員工照常用拾音，登入公司的伺服器就好。'],
-        ['資料存在哪裡？', '個人版：錄音、逐字稿、會議紀錄都在你的電腦，送到整理工具的是文字（有截圖時連截圖），錄音檔不送；登入拾音雲端、選了用它轉錄或整理時，錄音（轉完就刪）、逐字稿的文字才送到拾音雲端。企業版：轉錄、整理在公司的伺服器做，錄音轉完就刪；分享的會議存在公司的伺服器，到停止分享或到期。iPhone 版：錄音、逐字稿、會議紀錄存在 iPhone；打開雲端處理後，錄音送到你登入的伺服器轉錄（轉完就刪），整理、提問送逐字稿的文字。'],
+        ['額度用完會怎樣？', '這個月的雲端轉錄或整理先停下來，下個月重算，或升級馬上就有更多額度。電腦上的拾音照樣可以在本機轉錄、用你自己的工具整理。'],
+        ['可以隨時取消嗎？', '可以。在「我的訂閱」按取消，這一期結束前照常使用，之後回到免費方案，不會再扣款。'],
+        ['可以退款嗎？', '第一次在官網訂閱（月繳或年繳），付款後 7 天內寫信給我們就全額退款。詳細見退款政策。'],
+        ['錄音會留在雲端嗎？', '不會。錄音送到我們在臺灣的伺服器轉錄，轉完就刪；整理、提問送的是逐字稿的文字。'],
+        ['在 iPhone 訂閱和在官網訂閱有什麼不同？', '在 iPhone 的拾音裡用 Apple 帳號訂閱，價格是 App Store 的（臺灣 Standard NT$349／月、年繳 NT$3,490，Pro NT$799／月、年繳 NT$7,990），由 Apple 處理付款。不管在哪裡訂閱，同一個帳號在 iPhone、Mac、Windows 都套用。'],
+        ['會有收據嗎？', '有。每次付款 Paddle 都會寄收據到你的信箱，也可以在「我的訂閱」的「付款和收據」查。'],
+        ['不訂閱也能整理會議嗎？', '可以。電腦版可以用你自己的 Claude、ChatGPT 訂閱（透過 Claude Code、Codex）或 API key 整理，也可以只要逐字稿。'],
       ],
+    },
+    enterprise: {
+      h2: '公司要一起用，資料不能出公司？',
+      text: '企業版把拾音伺服器裝在公司自己的主機：轉錄、整理在公司裡做，同事之間可以分享會議。',
+      cta: '了解企業版',
     },
   },
   en: {
-    title: 'Pricing: Free for Personal Use, Shiyin Cloud Subscriptions, Enterprise on Request | Shiyin',
-    description: 'Shiyin for Mac and Windows is free and open source for personal use, with every feature and no account. Shiyin Cloud is a paid subscription for cloud transcription, cloud notes and sharing; the iPhone app uses it to transcribe and write notes, with 120 free minutes a month. The enterprise edition runs on your company’s own server: transcription and notes stay inside, and coworkers can share meetings.',
+    title: 'Pricing: Shiyin Is Free, Shiyin Cloud from NT$299 a Month | Shiyin',
+    description: 'The Shiyin app for Mac, Windows and iPhone is free. Shiyin Cloud handles transcription and notes in the cloud: Free with 2 hours a month, Standard with 15 hours for NT$299 a month (NT$199 for your first month), Pro with 42 hours for NT$699 a month. Full refund within 7 days, cancel anytime.',
     navLabel: 'Pricing',
-    h1: 'Pricing',
-    lead: 'Free for personal use, with every feature. Subscribe to Shiyin Cloud for cloud transcription, notes and sharing. For a whole company that wants its data to stay in-house, there’s the enterprise edition.',
-    plans: [
-      {
-        id: 'personal', name: 'Personal', price: 'Free', note: 'Download and go. No account needed.',
-        cta: { label: 'Download Shiyin', href: 'download' },
-        intro: '',
-        features: [
-          'Live transcript while you record the mic and computer audio',
-          'Transcribed on your computer; recordings are never uploaded',
-          'Speakers identified, with names filled in from voices it knows',
-          'Notes from your own Claude, ChatGPT or Gemini subscription or API key',
-          'Questions to confirm and Ask, with timestamps in every answer',
-          'Folders, People and search across all meetings',
-          'Export to Markdown, PDF, Word and subtitles',
-          'For Mac and Windows',
-        ],
-      },
-      {
-        id: 'enterprise', name: 'Enterprise', price: 'Get in touch', note: 'A Shiyin server on your company’s own machine.',
-        cta: { label: 'Email us', href: 'mail' }, more: { label: 'About the enterprise edition', href: 'enterprise' },
-        intro: 'Everything in Personal, plus:',
-        features: [
-          'Transcription on your company’s NVIDIA GPUs',
-          'Notes from the model your company picks; no personal API keys',
-          'Share meetings with coworkers: web view, expiry, access log',
-          'A company glossary every Shiyin picks up automatically',
-          'Sign in with company accounts (Google Workspace or a password)',
-          'Admin console: people, usage reports, audit log',
-          'Company policies, sensitive data redaction, database encryption',
-        ],
-      },
-    ],
-    compare: {
-      h2: 'Compare',
-      head: 'Feature',
+    h1: 'Pick the plan that fits how often you meet',
+    lead: 'The Shiyin app is free. Sign in to Shiyin Cloud to hand transcription and notes to the cloud: no AI to set up, no models running on your computer, and one account across iPhone, Mac and Windows.',
+    proof: '{downloads} downloads',
+    proofStars: '{stars} stars on GitHub',
+    billing: { label: 'Billing period', month: 'Monthly', year: 'Yearly', save: 'Pay for 10 months, get 12' },
+    flag: 'Recommended',
+    plans: {
+      free: { fit: 'For the occasional meeting', price: 'Free', after: 'No credit card, just sign in', cta: 'Start free',
+        points: ['2 hours a month, meetings up to 30 minutes', '10 notes a month with the small model', '1 GB of sharing, password-protected links', '2 signed-in devices'] },
+      standard: { fit: 'For weekly meetings',
+        points: ['15 hours a month, meetings up to 2 hours', '200 notes a month with the large model', '10 GB of sharing, public links', '5 signed-in devices'] },
+      pro: { fit: 'For daily meetings, long interviews and workshops',
+        points: ['42 hours a month, meetings up to 4 hours', 'Unlimited notes with the large model', '50 GB of sharing, no time limit', '10 signed-in devices'] },
     },
-    cloud: {
-      h2: 'Shiyin Cloud',
-      badge: 'On iPhone, Mac and Windows',
-      lead: 'Transcription and notes run on our servers in Taiwan, and you sign in with Google or Apple. The iPhone relies on it to transcribe and write notes; on Mac and Windows, sign in under Settings → Account to use it. Transcription still happens on your computer by default, and you choose when to use the cloud. On a computer, every Shiyin feature works without it.',
-      head: 'Included',
-      plans: [
-        { name: 'Free', price: 'Free', sub: '' },
-        { name: 'Standard', price: 'NT$299/mo', sub: 'NT$199 for your first month<br>or NT$2,990/year' },
-        { name: 'Pro', price: 'NT$699/mo', sub: 'NT$599 for your first month<br>or NT$6,990/year' },
+    intro: 'First subscription · first month',
+    afterIntro: 'Then NT${amount} a month',
+    perMonth: '/mo',
+    perYear: '/year',
+    yearAfter: 'Works out to NT${monthly} a month',
+    ctaIntro: 'Start for NT${intro}',
+    ctaYear: 'Subscribe yearly',
+    unit: 'About NT${n} per hour of meetings',
+    assure: 'Full refund within 7 days · Cancel anytime · We never see your card number',
+    compare: {
+      h2: 'Compare plans',
+      lead: 'Allowances reset every month. Sign in with the same account on iPhone, Mac and Windows.',
+      feature: 'Feature',
+      groups: [
+        ['Cloud transcription', [['Per month', '2 hours', '15 hours', '42 hours'], ['Longest meeting', '30 minutes', '2 hours', '4 hours'], ['At the same time', '1', '2', '3']]],
+        ['Cloud notes', [['Per month', '10', '200', 'Unlimited'], ['Model', 'Small', 'Large', 'Large']]],
+        ['Sharing', [['Space', '1 GB', '10 GB', '50 GB'], ['Longest link', '7 days', '30 days', 'No limit'], ['Public links (no sign-in needed)', false, true, true]]],
+        ...(RECORDS ? [['Cloud records', [['Space (sync across devices, view on the web)', false, '10 GB', '50 GB']]]] : []),
+        ['Devices', [['Signed in at once', '2', '5', '10']]],
+        ['Every plan includes', [['One account on iPhone, Mac and Windows', true, true, true], ['Speakers identified, names filled in from known voices', true, true, true],
+          ['Ask about a meeting, with timestamps in every answer', true, true, true], ['Export to Markdown, PDF, Word and subtitles', true, true, true]]],
       ],
-      cta: 'Subscribe to Shiyin Cloud',
-      rows: [
-        ['Cloud transcription', '120 minutes a month', '15 hours a month', '42 hours a month'],
-        ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
-        ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
-        ['Sharing', '1 GB, up to 7 days, password links', '10 GB, up to 30 days, public links', '50 GB, no time limit, public links'],
-        ...(RECORDS ? [['Cloud records (sync across devices, view on the web)', 'Not included', '10 GB', '50 GB']] : []),
-        ['Signed-in devices', '2', '5', '10'],
+    },
+    guarantees: {
+      h2: 'Try it without the risk',
+      items: [
+        ['Full refund within 7 days', 'Email us within 7 days of your first website payment and we’ll refund it in full.', 'refund'],
+        ['Cancel anytime', 'Cancel under My subscription. You keep your plan until the end of the period and aren’t charged again.', null],
+        ['Secure payment', 'Paddle is the seller of record and handles payment, receipts and tax. We never see your card number.', null],
       ],
-      noteWeb: '<strong>Subscribing on the website</strong>: these are the website prices, in New Taiwan dollars including tax. Sign in and pick a plan; payment is handled by our reseller Paddle, and your account switches to the new plan as soon as you pay. Cancel anytime under My subscription, and your first payment is fully refundable within 7 days (see the <a href="{{refund}}">Refund Policy</a>). By subscribing, you agree to the <a href="{{terms}}">Terms of Use</a> and <a href="{{privacy}}">Privacy Policy</a>.',
-      note: '<strong>Subscribing on iPhone</strong>: you can also subscribe in Shiyin on iPhone with your Apple Account at App Store prices (in Taiwan, Standard NT$349/month or NT$3,490/year and Pro NT$799/month or NT$7,990/year, including tax; other regions see local prices in the App Store). Manage or cancel in Settings → Apple Account → Subscriptions on your iPhone; renewals and refunds follow Apple’s terms. Wherever you subscribe, sign in with the same account and the plan applies on iPhone, Mac and Windows.',
+      refund: 'Refund Policy',
+    },
+    app: {
+      h2: 'Don’t have Shiyin yet?',
+      text: 'The desktop app is free and open source and works without signing in: it transcribes on your computer and writes notes with your own Claude, ChatGPT or Gemini. The iPhone app uses Shiyin Cloud to transcribe and write notes.',
+      cta: 'Download Shiyin',
+      iphone: 'Shiyin for iPhone',
     },
     faq: {
       h2: 'Questions',
       items: [
-        ['Is it really free?', 'Yes. Every personal feature on Mac and Windows is free, with no account, and the source code is on GitHub. The iPhone app is a free download and uses Shiyin Cloud to transcribe and write notes, with a free monthly allowance. The only paid products are Shiyin Cloud’s Standard and Pro plans; on a computer, every Shiyin feature works without them.'],
-        ['Who pays for the summarizer?', 'You use the tool you pick. A Claude or ChatGPT subscription (through Claude Code or Codex) costs nothing extra; an API key is billed by usage, usually well under US$0.50 for an hour-long meeting. You can also skip notes and keep just the transcript.'],
-        ['How do I get the enterprise edition?', 'Email us roughly how many people and which machine you’d install it on, and we’ll reply with how to set it up. The server runs on your company’s own machine; people keep using Shiyin and sign in to it.'],
-        ['Where is my data?', 'Personal: recordings, transcripts and notes stay on your computer, and the summarizer gets text (plus any screenshots), never the recording; only when you sign in to Shiyin Cloud and choose it for transcription or notes do the recording (deleted once transcribed) and the transcript text go to Shiyin Cloud. Enterprise: transcription and notes happen on the company server, recordings are deleted once transcribed, and shared meetings stay on the company server until sharing stops or expires. iPhone: recordings, transcripts and notes are stored on the iPhone; with Cloud Processing on, the recording goes to the server you sign in to for transcription (and is deleted afterwards), and notes and questions send the transcript text.'],
+        ['What happens when I run out?', 'Cloud transcription or notes pause until your allowance resets next month, or upgrade for more right away. Shiyin on your computer can still transcribe locally and write notes with your own tool.'],
+        ['Can I cancel anytime?', 'Yes. Cancel under My subscription: you keep your plan until the end of the period, then go back to Free and aren’t charged again.'],
+        ['Can I get a refund?', 'If it’s your first subscription on the website (monthly or yearly), email us within 7 days of paying for a full refund. See the Refund Policy for details.'],
+        ['Do my recordings stay in the cloud?', 'No. Recordings go to our servers in Taiwan to be transcribed and are deleted afterwards; notes and questions send the transcript text.'],
+        ['What’s the difference between subscribing on iPhone and on the website?', 'In the iPhone app you subscribe with your Apple Account at App Store prices (in Taiwan, Standard NT$349 a month or NT$3,490 a year, Pro NT$799 a month or NT$7,990 a year), and Apple handles the payment. Wherever you subscribe, the plan applies to the same account on iPhone, Mac and Windows.'],
+        ['Will I get a receipt?', 'Yes. Paddle emails a receipt for every payment, and you can find them under Payments and receipts in My subscription.'],
+        ['Can I get notes without subscribing?', 'Yes. The desktop app can write notes with your own Claude or ChatGPT subscription (through Claude Code or Codex) or an API key, or you can keep just the transcript.'],
       ],
+    },
+    enterprise: {
+      h2: 'Need it for your whole company, with data staying inside?',
+      text: 'The enterprise edition runs a Shiyin server on your company’s own machine: transcription and notes happen inside the company, and coworkers can share meetings.',
+      cta: 'About the enterprise edition',
     },
   },
   ja: {
-    title: '料金：個人は無料、拾音クラウドのサブスクリプション、企業向けはお問い合わせ｜拾音 Shiyin',
-    description: '拾音の Mac 版・Windows 版は個人なら無料・オープンソースで、すべての機能をアカウントなしで使えます。拾音クラウドはクラウド文字起こし、クラウド要約、共有の有料サブスクリプションで、iPhone 版は文字起こしと議事録に使います（無料プランで毎月 120 分）。企業向けは自社のマシンにサーバーを設置し、文字起こしと議事録を社内で行い、同僚と会議を共有できます。',
+    title: '料金：拾音は無料、拾音クラウドは月 NT$299 から｜拾音 Shiyin',
+    description: '拾音アプリ（Mac・Windows・iPhone）は無料です。拾音クラウドなら文字起こしと要約をクラウドで：Free は月 2 時間、Standard は月 15 時間で NT$299（初回のご契約は初月 NT$199）、Pro は月 42 時間で NT$699。7 日以内なら全額返金、いつでも解約できます。',
     navLabel: '料金',
-    h1: '料金',
-    lead: '個人での利用は無料で、すべての機能を使えます。クラウド文字起こし、要約、共有には拾音クラウドのサブスクリプションを。会社全体で使い、データを社外に出したくない場合は企業向けをどうぞ。',
-    plans: [
-      {
-        id: 'personal', name: '個人', price: '無料', note: 'ダウンロードしてすぐ使えます。アカウントは不要です。',
-        cta: { label: '拾音をダウンロード', href: 'download' },
-        intro: '',
-        features: [
-          '録音中のリアルタイム文字起こし（マイクとパソコンの音）',
-          'パソコン上で文字起こし、録音はアップロードしない',
-          '話者を分け、覚えた声には名前を自動で入れる',
-          '自分の Claude、ChatGPT、Gemini のサブスクリプションか API で議事録',
-          '確認事項と質問（Ask）、回答には時刻付き',
-          'フォルダ、人物、すべての会議を検索',
-          'Markdown、PDF、Word、字幕ファイルに書き出し',
-          'Mac と Windows に対応',
-        ],
-      },
-      {
-        id: 'enterprise', name: '企業向け', price: 'お問い合わせ', note: '自社のマシンに拾音サーバーを設置します。',
-        cta: { label: 'メールで問い合わせる', href: 'mail' }, more: { label: '企業向けの説明を見る', href: 'enterprise' },
-        intro: '個人のすべてに加えて：',
-        features: [
-          '自社の NVIDIA GPU で文字起こし',
-          '会社が選んだモデルで議事録、社員は自分の API キー不要',
-          '同僚と会議を共有：Web 表示、期限、アクセス記録',
-          '会社の用語集を全員の拾音に自動で反映',
-          '会社のアカウントでサインイン（Google Workspace またはパスワード）',
-          '管理画面：社員、利用状況レポート、監査ログ',
-          '会社のルール、機密情報のマスキング、データベース暗号化',
-        ],
-      },
-    ],
-    compare: {
-      h2: '機能の比較',
-      head: '機能',
+    h1: '会議の頻度に合うプランを選ぶ',
+    lead: '拾音アプリは無料です。拾音クラウドにログインすると、文字起こしと要約をクラウドに任せられます。AI の設定も、パソコンでモデルを動かす必要もなく、iPhone・Mac・Windows を同じアカウントで使えます。',
+    proof: 'ダウンロード {downloads} 回',
+    proofStars: 'GitHub スター {stars}',
+    billing: { label: '支払い周期', month: '月払い', year: '年払い', save: '10 か月分で 12 か月' },
+    flag: 'おすすめ',
+    plans: {
+      free: { fit: 'たまの会議に、まずはお試し', price: '無料', after: 'クレジットカード不要、ログインするだけ', cta: '無料で始める',
+        points: ['月 2 時間、1 回 30 分まで', '要約 月 10 回、小さいモデル', '共有 1 GB、リンクはパスワード付き', 'ログインできる端末 2 台'] },
+      standard: { fit: '毎週の定例会議に',
+        points: ['月 15 時間、1 回 2 時間まで', '要約 月 200 回、大きいモデル', '共有 10 GB、公開リンク可', 'ログインできる端末 5 台'] },
+      pro: { fit: '毎日の会議、長いインタビューやワークショップに',
+        points: ['月 42 時間、1 回 4 時間まで', '要約は回数無制限、大きいモデル', '共有 50 GB、期限なし', 'ログインできる端末 10 台'] },
     },
-    cloud: {
-      h2: '拾音クラウド',
-      badge: 'iPhone・Mac・Windows で利用可能',
-      lead: '文字起こしと要約を台湾にある私たちのサーバーで行い、Google か Apple のアカウントでログインします。iPhone の文字起こしと議事録は拾音クラウドで行います。Mac と Windows では「設定 → アカウント」でサインインすると使えます。文字起こしはこれまでどおりパソコンで行うのが既定で、クラウドを使うかは自分で選べます。パソコンでは使わなくても拾音のすべての機能を使えます。',
-      head: '内容',
-      plans: [
-        { name: 'Free', price: '無料', sub: '' },
-        { name: 'Standard', price: 'NT$299／月', sub: '初回のご契約は初月 NT$199<br>年払い NT$2,990' },
-        { name: 'Pro', price: 'NT$699／月', sub: '初回のご契約は初月 NT$599<br>年払い NT$6,990' },
+    intro: '初回のご契約・初月',
+    afterIntro: '2 か月目から月 NT${amount}',
+    perMonth: '／月',
+    perYear: '／年',
+    yearAfter: '月あたり NT${monthly}',
+    ctaIntro: '初月 NT${intro} で始める',
+    ctaYear: '年払いで契約',
+    unit: '会議 1 時間あたり約 NT${n}',
+    assure: '7 日以内なら全額返金・いつでも解約・カード番号は拾音に届きません',
+    compare: {
+      h2: 'プランの比較',
+      lead: '利用枠は毎月リセットされます。iPhone・Mac・Windows で同じアカウントにログインして使えます。',
+      feature: '項目',
+      groups: [
+        ['クラウド文字起こし', [['毎月', '2 時間', '15 時間', '42 時間'], ['1 回の会議の上限', '30 分', '2 時間', '4 時間'], ['同時に処理', '1 件', '2 件', '3 件']]],
+        ['クラウド要約', [['毎月', '10 回', '200 回', '無制限'], ['モデル', '小さいモデル', '大きいモデル', '大きいモデル']]],
+        ['共有', [['容量', '1 GB', '10 GB', '50 GB'], ['期限の上限', '7 日', '30 日', 'なし'], ['公開リンク（ログイン不要で閲覧）', false, true, true]]],
+        ...(RECORDS ? [['クラウド記録', [['容量（端末間で同期、ウェブで閲覧）', false, '10 GB', '50 GB']]]] : []),
+        ['端末', [['同時にログイン', '2 台', '5 台', '10 台']]],
+        ['すべてのプランに含まれるもの', [['iPhone・Mac・Windows で同じアカウント', true, true, true], ['話者を分け、覚えた声には名前を自動で入れる', true, true, true],
+          ['会議に質問、回答には時刻付き', true, true, true], ['Markdown、PDF、Word、字幕ファイルに書き出し', true, true, true]]],
       ],
-      cta: '拾音クラウドを購読する',
-      rows: [
-        ['クラウド文字起こし', '毎月 120 分', '毎月 15 時間', '毎月 42 時間'],
-        ['1 回の会議の上限', '30 分', '2 時間', '4 時間'],
-        ['クラウド要約', '毎月 10 回（小さいモデル）', '毎月 200 回（大きいモデル）', '回数無制限（大きいモデル）'],
-        ['共有', '1 GB、最長 7 日、リンクはパスワード付き', '10 GB、最長 30 日、公開リンク可', '50 GB、期限なし、公開リンク可'],
-        ...(RECORDS ? [['クラウド記録（端末間で同期、ウェブで閲覧）', 'なし', '10 GB', '50 GB']] : []),
-        ['同時にログインできる端末', '2 台', '5 台', '10 台'],
+    },
+    guarantees: {
+      h2: '安心してお試しください',
+      items: [
+        ['7 日以内なら全額返金', 'ウェブで初めてご契約いただいた場合、お支払いから 7 日以内にメールをいただければ全額返金します。', 'refund'],
+        ['いつでも解約', '「マイ・サブスクリプション」から解約でき、期間の終わりまでは今のプランのまま、その後の請求はありません。', null],
+        ['安全なお支払い', 'Paddle が販売者として決済、領収書、税金を扱います。カード番号は拾音に届きません。', null],
       ],
-      noteWeb: '<strong>ウェブで購読</strong>：表示はウェブでご契約いただく場合の価格（新台湾ドル、税込み）です。サインインしてプランを選ぶと、お支払いは私たちの販売代理店 Paddle が処理し、お支払い後すぐに新しいプランが適用されます。「マイ・サブスクリプション」からいつでも解約でき、初回のお支払いは 7 日以内なら全額返金します（<a href="{{refund}}">返金ポリシー</a>）。ご契約により<a href="{{terms}}">利用規約</a>と<a href="{{privacy}}">プライバシーポリシー</a>に同意したものとみなされます。',
-      note: '<strong>iPhone で購読</strong>：iPhone の拾音から Apple アカウントで購読することもでき、価格は App Store のものです（台湾では Standard 月 NT$349・年払い NT$3,490、Pro 月 NT$799・年払い NT$7,990、税込み。ほかの地域の価格は App Store に表示されます）。iPhone の「設定 → Apple アカウント → サブスクリプション」で管理・解約でき、更新と返金は Apple の規定に従います。どこで購読しても、同じアカウントでサインインすれば iPhone・Mac・Windows でこのプランが適用されます。',
+      refund: '返金ポリシー',
+    },
+    app: {
+      h2: 'まだ拾音をお持ちでない方へ',
+      text: 'パソコン版は無料・オープンソースで、ログインしなくても使えます。文字起こしはパソコン上で行い、議事録はご自身の Claude、ChatGPT、Gemini で作れます。iPhone 版の文字起こしと議事録には拾音クラウドを使います。',
+      cta: '拾音をダウンロード',
+      iphone: 'iPhone 版を見る',
     },
     faq: {
       h2: 'よくある質問',
       items: [
-        ['本当に無料ですか？', 'はい。Mac 版・Windows 版の個人向けの機能はすべて無料で、アカウントも不要です。ソースコードは GitHub にあります。iPhone 版は無料でダウンロードでき、文字起こしと議事録には拾音クラウド（毎月の無料枠あり）を使います。有料なのは拾音クラウドの Standard と Pro だけで、パソコンでは使わなくても拾音のすべての機能を使えます。'],
-        ['議事録ツールの費用は誰が払いますか？', '自分で選んだツールを使います。Claude や ChatGPT のサブスクリプション（Claude Code、Codex 経由）なら追加の費用はかかりません。API キーの場合は各社の従量課金で、1 時間の会議ならたいてい数十円程度です。議事録を作らず文字起こしだけにすることもできます。'],
-        ['企業向けはどうやって導入しますか？', 'おおよその人数と設置予定のマシンをメールでお知らせください。導入方法をご返信します。サーバーは自社のマシンで動き、社員はいつもどおり拾音を使ってサインインするだけです。'],
-        ['データはどこに保存されますか？', '個人：録音、文字起こし、議事録はすべてパソコンの中にあり、議事録ツールに送るのはテキスト（スクリーンショットがあればそれも）で、録音ファイルは送りません。拾音クラウドにサインインして文字起こしや議事録に使うと選んだときだけ、録音（文字起こし後に削除）と文字起こしのテキストを拾音クラウドに送ります。企業向け：文字起こしと議事録は会社のサーバーで行い、録音は文字起こしが終わると削除します。共有した会議は共有を止めるか期限が来るまで会社のサーバーに保存されます。iPhone 版：録音、文字起こし、議事録は iPhone に保存されます。クラウド処理をオンにすると、録音はサインインしたサーバーで文字起こしし（終わると削除）、議事録と質問には文字起こしのテキストを送ります。'],
+        ['利用枠を使い切るとどうなりますか？', 'その月のクラウド文字起こしや要約は止まり、翌月にリセットされます。アップグレードすればすぐに枠が増えます。パソコンの拾音なら、ローカルでの文字起こしやご自身のツールでの要約はそのまま使えます。'],
+        ['いつでも解約できますか？', 'はい。「マイ・サブスクリプション」で解約すると、期間の終わりまでは今のプランのまま使え、その後は Free に戻り、請求はありません。'],
+        ['返金できますか？', 'ウェブで初めてのご契約（月払い・年払いとも）なら、お支払いから 7 日以内にメールをいただければ全額返金します。詳しくは返金ポリシーをご覧ください。'],
+        ['録音はクラウドに残りますか？', '残りません。録音は台湾にある私たちのサーバーで文字起こしし、終わると削除します。要約と質問には文字起こしのテキストを送ります。'],
+        ['iPhone で購読するのとウェブで購読するのは何が違いますか？', 'iPhone の拾音では Apple アカウントで、App Store の価格（台湾では Standard 月 NT$349・年払い NT$3,490、Pro 月 NT$799・年払い NT$7,990）で購読し、お支払いは Apple が処理します。どこで購読しても、同じアカウントなら iPhone・Mac・Windows で適用されます。'],
+        ['領収書はもらえますか？', 'はい。お支払いのたびに Paddle から領収書がメールで届き、「マイ・サブスクリプション」の「お支払いと領収書」でも確認できます。'],
+        ['購読しなくても議事録は作れますか？', 'はい。パソコン版なら、ご自身の Claude や ChatGPT のサブスクリプション（Claude Code、Codex 経由）か API キーで議事録を作れます。文字起こしだけにすることもできます。'],
       ],
+    },
+    enterprise: {
+      h2: '会社全体で使い、データを社外に出したくない場合は',
+      text: '企業向けは自社のマシンに拾音サーバーを設置します。文字起こしと議事録を社内で行い、同僚と会議を共有できます。',
+      cta: '企業向けの説明を見る',
     },
   },
 };
@@ -240,76 +249,107 @@ const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke
 // 讀螢幕用的「有／沒有」
 const YES = { zh: '有', en: 'Included', ja: 'あり' };
 const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
+const LOCALE = { zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' };
 
 /**
  * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
- * contact：洽詢信箱；escape：pages.mjs 的跳脫；enterpriseHref、downloadHref、guidesHref：這個語言的網址
- * plansHref：拾音雲端的方案選擇頁，沒有產生雲端網頁時是 null，就不放訂閱按鈕
+ * escape：pages.mjs 的跳脫；hrefs：這個語言的網址（download、iphone、enterprise、refund、signin、checkout；
+ * 沒有產生雲端網頁時 signin、checkout 是 null，按鈕改到 iPhone 頁）；stats：GitHub 星星、下載次數
  */
-export function pricingBody(lang, { contact, escape, enterpriseHref, downloadHref, guidesHref, refundHref, termsHref, privacyHref, plansHref }) {
+export function pricingBody(lang, { escape, hrefs, stats }) {
   const t = pricing[lang];
-  const c = t.cloud;
-  const links = { refund: refundHref, terms: termsHref, privacy: privacyHref };
-  const fill = (html) => Object.entries(links).reduce((out, [key, href]) => out.replaceAll(`{{${key}}}`, escape(href)), html);
-  const mailto = `mailto:${contact}?subject=${encodeURIComponent(`${t.plans.find((p) => p.id === 'enterprise').name}｜Shiyin`)}`;
-  const href = { download: downloadHref, mail: mailto, enterprise: enterpriseHref, guides: guidesHref };
-  const plans = t.plans.map((plan) => `<div class="pr-plan pr-${plan.id}">
-    <h2 class="pr-name">${plan.name}</h2>
-    <p class="pr-price">${plan.price}</p>
-    <p class="pr-note">${plan.note}</p>
-    <p class="pr-cta"><a class="download" href="${escape(href[plan.cta.href])}">${plan.cta.label}</a>${plan.more ? `<a class="pr-more" href="${escape(href[plan.more.href])}">${plan.more.label} →</a>` : ''}</p>
-    ${plan.intro ? `<p class="pr-intro">${plan.intro}</p>` : ''}
-    <ul class="pr-list">${plan.features.map((f) => `<li>${TICK}${f}</li>`).join('')}</ul>
-  </div>`).join('\n  ');
-  const cell = (v) => v === true ? `<td class="pr-yes">${TICK}<span class="pr-sr">${YES[lang]}</span></td>`
-    : v === false ? `<td class="pr-no"><span aria-hidden="true">—</span><span class="pr-sr">${NO[lang]}</span></td>`
+  const number = (n) => new Intl.NumberFormat(LOCALE[lang]).format(n);
+  const money = (n) => `NT$${number(n)}`;
+  const checkout = (id, interval) => hrefs.checkout ? `${hrefs.checkout}?plan=${id}&interval=${interval}` : hrefs.iphone;
+  const card = (id) => {
+    const p = t.plans[id];
+    const price = PRICES[id];
+    const flag = id === FEATURED ? `<span class="plan-flag">${t.flag}</span>` : '';
+    const top = `${flag}<h3 class="plan-name">${title(id)}</h3>\n    <p class="plan-fit">${p.fit}</p>`;
+    // 中日文的數字和單位中間換成不換行的空格（plans.css 只讓它在標點斷行）
+    const points = `<ul class="plan-points">${p.points.map((x) => `<li>${TICK}${lang === 'en' ? x : x.replace(/ /g, '&nbsp;')}</li>`).join('')}</ul>`;
+    if (!price) return `<article class="plan-card">
+    ${top}
+    <div class="plan-price"><p class="plan-tag">&nbsp;</p><p class="plan-amount"><b>${p.price}</b></p><p class="plan-after">${p.after}</p></div>
+    <a class="plan-cta" href="${escape(hrefs.signin ?? hrefs.iphone)}">${p.cta}</a>
+    <p class="plan-unit"></p>
+    ${points}
+  </article>`;
+    return `<article class="plan-card${id === FEATURED ? ' featured' : ''}">
+    ${top}
+    <div class="plan-price" data-for="month"><p class="plan-tag">${t.intro}</p><p class="plan-amount"><b>${money(price.intro)}</b><s>${money(price.month)}</s></p><p class="plan-after">${fmt(t.afterIntro, { amount: number(price.month) })}</p></div>
+    <div class="plan-price" data-for="year"><p class="plan-tag">${t.billing.save}</p><p class="plan-amount"><b>${money(price.year)}</b><small>${t.perYear}</small></p><p class="plan-after">${fmt(t.yearAfter, { monthly: number(Math.round(price.year / 12)) })}</p></div>
+    <a class="plan-cta" data-for="month" href="${escape(checkout(id, 'month'))}">${fmt(t.ctaIntro, { intro: number(price.intro) })}</a>
+    <a class="plan-cta" data-for="year" href="${escape(checkout(id, 'year'))}">${t.ctaYear}</a>
+    <p class="plan-unit" data-for="month">${fmt(t.unit, { n: perHour(id, 'month') })}</p>
+    <p class="plan-unit" data-for="year">${fmt(t.unit, { n: perHour(id, 'year') })}</p>
+    ${points}
+  </article>`;
+  };
+  const cell = (v) => v === true ? `<td class="cmp-yes">${TICK}<span class="pr-sr">${YES[lang]}</span></td>`
+    : v === false ? `<td class="cmp-no"><span aria-hidden="true">—</span><span class="pr-sr">${NO[lang]}</span></td>`
     : `<td>${v}</td>`;
-  const rows = enterprise[lang].compare.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n');
-  return `<section class="pr-hero col" data-reveal>
+  const head = PLANS.map((id) => `<th scope="col"><span class="cmp-plan">${title(id)}</span><span class="cmp-price">${PRICES[id] ? `${money(PRICES[id].month)}<small>${t.perMonth}</small>` : t.plans.free.price}</span></th>`).join('');
+  const groups = t.compare.groups.map(([name, rows]) => `      <tr class="cmp-group"><th colspan="4" scope="colgroup">${name}</th></tr>
+${rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n')}`).join('\n');
+  const proof = [fmt(t.proof, { downloads: number(stats?.downloads ?? 0) }), stats?.stars ? fmt(t.proofStars, { stars: number(stats.stars) }) : null].filter(Boolean).join('・');
+  return `<section class="pr-hero" data-reveal>
   <h1>${t.h1}</h1>
   <p class="lead">${t.lead}</p>
+  ${stats?.downloads ? `<p class="pr-proof">${proof}</p>` : ''}
 </section>
 
-<section class="pr-plans" data-reveal>
-  ${plans}
-</section>
-
-<section class="pr-compare pr-cloud" id="cloud" data-reveal>
-  <h2>${c.h2} <span class="pr-badge">${c.badge}</span></h2>
-  <p class="pr-cloud-lead">${c.lead}</p>
-  <div class="pr-table">
-  <table>
-    <thead><tr><th scope="col">${c.head}</th>${c.plans.map((p) => `<th scope="col"><span class="pr-cloud-name">${p.name}</span><span class="pr-cloud-price">${p.price}</span>${p.sub ? `<span class="pr-cloud-sub">${p.sub}</span>` : ''}</th>`).join('')}</tr></thead>
-    <tbody>
-${c.rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('\n')}
-    </tbody>
-  </table>
+<section class="pr-plans plans-wrap" id="cloud" data-reveal>
+  <div class="billing" role="radiogroup" aria-label="${t.billing.label}">
+    <div class="billing-switch">
+      <input type="radio" name="billing" id="bill-month" value="month" checked><label for="bill-month">${t.billing.month}</label>
+      <input type="radio" name="billing" id="bill-year" value="year"><label for="bill-year">${t.billing.year}<span class="billing-save">${t.billing.save}</span></label>
+    </div>
   </div>
-  <div class="pr-cloud-cards">
-${c.plans.map((p, i) => `    <div class="pr-cloud-card">
-      <h3 class="pr-cloud-name">${p.name}</h3>
-      <p class="pr-cloud-price">${p.price}</p>${p.sub ? `\n      <p class="pr-cloud-sub">${p.sub}</p>` : ''}
-      <dl>${c.rows.map(([label, ...values]) => `<div><dt>${label}</dt><dd>${values[i]}</dd></div>`).join('')}</dl>
-    </div>`).join('\n')}
+  <div class="plan-grid">
+  ${PLANS.map(card).join('\n  ')}
   </div>
-  ${plansHref ? `<p class="pr-cloud-cta"><a class="download" href="${escape(plansHref)}">${c.cta}</a></p>\n  ` : ''}<p class="pr-cloud-note">${fill(c.noteWeb)}</p>
-  <p class="pr-cloud-note">${fill(c.note)}</p>
+  <p class="plan-assure">${t.assure}</p>
 </section>
 
-<section class="pr-compare" data-reveal>
+<section class="pr-compare" id="compare" data-reveal>
   <h2>${t.compare.h2}</h2>
-  <div class="pr-table">
-  <table>
-    <thead><tr><th scope="col">${t.compare.head}</th>${t.plans.map((p) => `<th scope="col">${p.name}</th>`).join('')}</tr></thead>
+  <p class="pr-sub">${t.compare.lead}</p>
+  <div class="cmp-scroll">
+  <table class="cmp">
+    <thead><tr><th scope="col">${t.compare.feature}</th>${head}</tr></thead>
     <tbody>
-${rows}
+${groups}
     </tbody>
   </table>
   </div>
+</section>
+
+<section class="pr-guarantees" data-reveal>
+  <h2>${t.guarantees.h2}</h2>
+  <div class="pr-guarantee-grid">
+${t.guarantees.items.map(([name, text, link]) => `    <div class="pr-guarantee"><h3>${name}</h3><p>${text}</p>${link ? `<a href="${escape(hrefs[link])}">${t.guarantees.refund} →</a>` : ''}</div>`).join('\n')}
+  </div>
+</section>
+
+<section class="pr-app" data-reveal>
+  <div>
+    <h2>${t.app.h2}</h2>
+    <p>${t.app.text}</p>
+  </div>
+  <p class="pr-app-cta"><a class="download" href="${escape(hrefs.download)}">${t.app.cta}</a><a class="pr-more" href="${escape(hrefs.iphone)}">${t.app.iphone} →</a></p>
 </section>
 
 <section class="col part faq" data-reveal>
   <h2>${t.faq.h2}</h2>
 ${t.faq.items.map(([q, a]) => `  <details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
+</section>
+
+<section class="pr-enterprise" data-reveal>
+  <div>
+    <h2>${t.enterprise.h2}</h2>
+    <p>${t.enterprise.text}</p>
+  </div>
+  <a class="pr-more" href="${escape(hrefs.enterprise)}">${t.enterprise.cta} →</a>
 </section>`;
 }
