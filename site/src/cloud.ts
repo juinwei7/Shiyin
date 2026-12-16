@@ -633,13 +633,14 @@ function planCard(p: Json, ctx: { current: string | null; apple: boolean; paid: 
   const hours = p.limits.transcribeMinutes ? p.limits.transcribeMinutes / 60 : null;
   const unit = (amount: number, months: number) => hours ? fmt(t.unit, { n: money(Math.round(amount / months / hours)) }) : '';
   const parts: Child[] = [
-    current ? h('span', { class: 'plan-flag' }, t.current) : featured ? h('span', { class: 'plan-flag' }, t.flag) : null,
+    current ? h('span', { class: 'plan-flag' }, icon('tick', 13), t.current) : featured ? h('span', { class: 'plan-flag' }, t.flag) : null,
+    current ? h('span', { class: 'plan-check', 'aria-hidden': 'true' }, icon('tick', 15)) : null,
     h('h3', { class: 'plan-name' }, p.name),
     h('p', { class: 'plan-fit' }, t.fit[p.id] ?? ''),
   ];
   if (!month) {
     parts.push(h('div', { class: 'plan-price' }, h('p', { class: 'plan-tag' }, nbsp), h('p', { class: 'plan-amount' }, h('b', {}, t.free)), h('p', { class: 'plan-after' }, t.freeAfter)));
-    if (current) parts.push(h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, t.current));
+    if (current) parts.push(h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, icon('tick', 16), t.current));
     parts.push(h('p', { class: 'plan-unit' }));
   } else {
     const intro = month.introAmount != null;
@@ -653,7 +654,7 @@ function planCard(p: Json, ctx: { current: string | null; apple: boolean; paid: 
     if (year) parts.push(h('div', { class: 'plan-price', 'data-for': 'year' }, h('p', { class: 'plan-tag' }, year.amount <= month.amount * 10 ? t.save : nbsp),
       h('p', { class: 'plan-amount' }, h('b', {}, `NT$${money(year.amount)}`), h('small', {}, t.perYearShort)),
       h('p', { class: 'plan-after' }, fmt(t.yearAfter, { monthly: money(Math.round(year.amount / 12)) }))));
-    if (current) parts.push(h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, t.current));
+    if (current) parts.push(h('span', { class: 'plan-cta', 'aria-disabled': 'true' }, icon('tick', 16), t.current));
     else if (!ctx.apple) {
       const change = fmt(t.ctaChange, { plan: p.name });
       parts.push(h('a', { class: 'plan-cta', 'data-for': 'month', href: checkout('month') }, ctx.paid ? change : intro ? fmt(t.ctaIntro, { intro: money(month.introAmount) }) : t.ctaMonth));
