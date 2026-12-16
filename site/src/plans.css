@@ -31,6 +31,7 @@
 .plan-card.featured .plan-cta { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 .plan-card.featured .plan-cta:hover { filter: brightness(1.06); }
 .plan-cta[aria-disabled="true"], .plan-card.featured .plan-cta[aria-disabled="true"] { border-color: transparent; background: var(--soft); color: var(--muted); filter: none; cursor: default; pointer-events: none; }
+.plan-cta-space { visibility: hidden; }
 .plan-unit { min-height: 20px; margin-top: 10px; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; }
 .plan-points { margin: 18px 0 0; padding: 18px 0 0; border-top: 1px solid var(--line); list-style: none; }
 .plan-points li { position: relative; padding-left: 26px; font-size: 15px; line-height: 1.55; }
