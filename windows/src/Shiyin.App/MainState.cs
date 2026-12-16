@@ -49,6 +49,8 @@ public sealed class MainState
     /// <summary>背景的輔助工作做完的結果（沒有找到可能聽錯的字、重新辨識說話者分出幾位）：留在會議頁的狀態列，按「知道了」才收起
     /// （GitHub #67，同 Mac 的 helperResult）；換會議就收起</summary>
     public HelperResult? HelperResult { get; set; }
+    /// <summary>手動按「檢查可能聽錯的字」的會議：轉錄完自動跑的檢查沒找到時不留結果，照舊用提示（同 Mac 的 manualChecks）</summary>
+    public HashSet<long> ManualChecks { get; } = [];
     public bool ShowTrash { get; private set; }
     /// <summary>側欄目前只看的資料夾（id，R118）；null 是所有會議（R9.2）</summary>
     public long? FolderFilter { get; private set; }

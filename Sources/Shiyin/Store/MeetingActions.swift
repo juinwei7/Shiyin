@@ -175,6 +175,7 @@ extension AppModel {
 
     func cancelJobs() {
         guard let id = selection else { return }
+        manualChecks.remove(id)
         runner.cancel(meetingId: id)
     }
 

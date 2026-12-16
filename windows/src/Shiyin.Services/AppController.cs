@@ -93,8 +93,8 @@ public sealed partial class AppController
     public event Action<long, int>? MoreReviewFound;
     /// <summary>檢查可能聽錯的字做完（找到幾處）或失敗（GitHub #60）：App 在選取中的那場說一聲</summary>
     public event Action<long, int?, Exception?>? Corrected;
-    /// <summary>重新辨識說話者做完：會議 id、分出幾位（失敗走 Error）</summary>
-    public event Action<long, int>? Rediarized;
+    /// <summary>重新辨識說話者做完：會議 id、分出幾位；失敗、取消是 null（失敗的原因另外走 Error）</summary>
+    public event Action<long, int?>? Rediarized;
     /// <summary>這次選取期間送出過待確認的會議（R114.5、M§88）：題目都處理完時紀錄頂部顯示「再找不確定的地方」；App 換會議時清掉</summary>
     public HashSet<long> ReviewFinished { get; } = [];
 
@@ -123,8 +123,8 @@ public sealed partial class AppController
         recorder.LanguageChanged += (id, language) => Perform(id, () => db.SetLanguage(id, language));
         runner.Rediarized += (id, count, error) =>
         {
-            if (count is int n) Rediarized?.Invoke(id, n);
-            else if (error is not null and not OperationCanceledException) Error?.Invoke(L.F("重新辨識說話者失敗：%@", error.Message));
+            Rediarized?.Invoke(id, count);
+            if (count is null && error is not null and not OperationCanceledException) Error?.Invoke(L.F("重新辨識說話者失敗：%@", error.Message));
         };
         runner.EditedDraftReplaced += _ =>
             Notice?.Invoke(L.T("正式版的會議紀錄好了；你改過的草稿留在版本紀錄裡，按紀錄分頁「編輯」旁的「復原上一版」可以找回"));

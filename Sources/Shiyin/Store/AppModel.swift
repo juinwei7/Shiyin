@@ -492,6 +492,8 @@ final class AppModel {
     /// 背景的輔助工作做完的結果（沒有找到可能聽錯的字、重新辨識說話者分出幾位）：留在會議頁原本顯示「正在…」的那一行，
     /// 按「知道了」才收起（GitHub #67：3 秒的提示一下就不見，以為 AI 沒反應）；換會議、再做一次時收起
     var helperResult: HelperResult?
+    /// 手動按「檢查可能聽錯的字」的會議：轉錄完自動跑的檢查沒找到時不留結果（每場都要按「知道了」太吵），照舊用提示
+    @ObservationIgnored var manualChecks: Set<Int64> = []
     /// 在紀錄、標題改字之後，建議一起改逐字稿（R163、design §137）；這場會議的提示條讀它（Store/TermFix.swift）
     var termFix: TermFixOffer?
     /// 「一起改…」打開的用詞修正，錯誤寫法、正確寫法帶好
@@ -577,15 +579,19 @@ final class AppModel {
             }
         }
         runner.onCorrected = { [weak self] id, result in
-            guard let self, self.selection == id else { return }
+            guard let self else { return }
+            let manual = self.manualChecks.remove(id) != nil
+            guard self.selection == id else { return }
             if self.helperResult?.meetingId == id { self.helperResult = nil }
             switch result {
             case .success(let count):
                 // 找到的話逐字稿上方有一直在的那一條（design §17.4），提示一下就好；沒找到要留著（GitHub #67）
                 if count > 0 {
                     self.noticeMessage = String(localized: "找到 \(count) 個可能聽錯的地方，標在逐字稿上")
-                } else {
+                } else if manual {
                     self.helperResult = HelperResult(meetingId: id, text: String(localized: "沒有找到可能聽錯的字"))
+                } else {
+                    self.noticeMessage = String(localized: "沒有找到可能聽錯的字")
                 }
             case .failure(let error):
                 self.errorMessage = String(localized: "檢查可能聽錯的字失敗：\(error.localizedDescription)")
@@ -1353,6 +1359,8 @@ final class AppModel {
     }
 
     private func jobFinished(_ job: Job, error: Error?) {
+        // 重新轉錄完：上次檢查、重新辨識的結果已經不是這份逐字稿的了
+        if job.kind == .transcribe, helperResult?.meetingId == job.meetingId { helperResult = nil }
         // 用了雲端的方案（轉錄的分鐘、整理的次數）：設定頁的用量跟著更新（design §109.3）
         if EnterpriseServer.shared.kind == .cloud { Task { await EnterpriseServer.shared.refreshCloudAccount(force: true) } }
         guard let meeting = try? db.meeting(job.meetingId) else { return }

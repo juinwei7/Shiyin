@@ -230,10 +230,12 @@ public sealed partial class MainWindow : Window
         // 檢查可能聽錯的字做完、失敗（GitHub #60，同 Mac）：輔助工作不發通知，正在看這場時才說
         host.Controller.Corrected += (id, count, error) => host.Post(() =>
         {
+            var manual = State.ManualChecks.Remove(id);
             if (State.Selection != id) return;
             if (State.HelperResult?.MeetingId == id) State.HelperResult = null;
-            // 找到的話逐字稿上方有一直在的那一條，提示一下就好；沒找到要留著（GitHub #67）
-            if (count is 0) State.HelperResult = new(id, L.T("沒有找到可能聽錯的字"));
+            // 找到的話逐字稿上方有一直在的那一條，提示一下就好；手動檢查沒找到要留著（GitHub #67），自動的照舊用提示
+            if (count is 0 && manual) State.HelperResult = new(id, L.T("沒有找到可能聽錯的字"));
+            else if (count is 0) ShowNotice(L.T("沒有找到可能聽錯的字"));
             else if (count is int n) ShowNotice(L.F("找到 %lld 個可能聽錯的地方，標在逐字稿上", n));
             else if (error is not null) ShowError(L.F("檢查可能聽錯的字失敗：%@", error.Message));
             detailView.UpdateStatus();
@@ -241,10 +243,21 @@ public sealed partial class MainWindow : Window
         // 重新辨識說話者做完（M§23.3）：正在看這場時留在狀態列（GitHub #67），看別場時用提示
         host.Controller.Rediarized += (id, count) => host.Post(() =>
         {
-            var text = L.F("已重新辨識說話者：分出 %lld 位。名字請再確認一下；會議紀錄要更新的話，請重新整理會議紀錄。", count);
+            // 失敗、取消（錯誤另外說）：收起上次的結果，不跟錯誤訊息矛盾
+            if (count is not int n)
+            {
+                if (State.HelperResult?.MeetingId == id) { State.HelperResult = null; detailView.UpdateStatus(); }
+                return;
+            }
+            var text = L.F("已重新辨識說話者：分出 %lld 位。名字請再確認一下；會議紀錄要更新的話，請重新整理會議紀錄。", n);
             if (State.Selection != id) { ShowNotice(text); return; }
             State.HelperResult = new(id, text);
             detailView.UpdateStatus();
+        });
+        // 重新轉錄完：上次檢查、重新辨識的結果已經不是這份逐字稿的了
+        host.Runner.Finished += (job, _) => host.Post(() =>
+        {
+            if (job.Kind == JobKind.Transcribe && State.HelperResult?.MeetingId == job.MeetingId) { State.HelperResult = null; detailView.UpdateStatus(); }
         });
         // 一次還原好幾場（R88）：回到會議列表、選取那幾場
         host.Controller.RevealMany += ids => host.Post(() => State.RevealMany(ids));

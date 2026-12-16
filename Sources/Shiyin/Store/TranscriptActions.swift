@@ -26,6 +26,7 @@ extension AppModel {
         }
         if let problem = AppSettings.summarizerProblem { errorMessage = problem.message; return }
         if helperResult?.meetingId == id { helperResult = nil }
+        manualChecks.insert(id)
         perform { try db.enqueue(id, kind: .correct) }
         runner.wake()
     }

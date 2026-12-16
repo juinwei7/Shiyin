@@ -626,7 +626,7 @@ public sealed class DetailView
         var id = Detail.Meeting.Id!.Value;
         var state = host.Controller.Status(Detail);
         var running = host.Runner.RunningJob(id);
-        Button Cancel() => Ui.Button(L.T("取消"), () => host.Controller.CancelJobs(id));
+        Button Cancel() => Ui.Button(L.T("取消"), () => { window.State.ManualChecks.Remove(id); host.Controller.CancelJobs(id); });
         // 編輯會議、分成兩場、還原：接錄音要幾秒（M§81.5）
         if (host.Controller.ApplyingEdit == id)
             return Banner(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(L.T("正在套用編輯…"), 13, color: Ui.Secondary)), null, Ui.Subtle);
@@ -807,7 +807,13 @@ public sealed class DetailView
             menu.Items.Clear();
             var redo = Ui.Sub(L.T("重新處理"),
                 Ui.Item(L.T("重新整理會議紀錄"), () => c.Resummarize(id), icon: Symbol.Refresh),
-                Ui.Item(L.T("檢查可能聽錯的字"), () => c.CheckTranscript(id), icon: Symbol.Find),
+                Ui.Item(L.T("檢查可能聽錯的字"), () =>
+                {
+                    // 再檢查一次時先收起上次的結果；記下是手動按的（GitHub #67）
+                    if (window.State.HelperResult?.MeetingId == id) window.State.HelperResult = null;
+                    window.State.ManualChecks.Add(id);
+                    c.CheckTranscript(id);
+                }, icon: Symbol.Find),
                 Ui.Item(L.T("再找不確定的地方"), () => c.FindMoreReview(id), glyph: "\uE9CE"),
                 Ui.Item(L.T("重新轉錄（含說話者辨識）"), () => c.Retranscribe(id), icon: Symbol.Microphone),
                 Ui.Item(L.T("重新辨識說話者…"), () => { if (c.RequestRediarize(id)) _ = Dialogs.Rediarize(window, id); }, icon: Symbol.People));
