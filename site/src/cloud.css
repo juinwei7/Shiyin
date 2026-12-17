@@ -223,6 +223,40 @@
 .co-next { margin-top: 8px; color: var(--muted); font-size: 13.5px; }
 .co-legal { margin-top: 6px; padding-left: 26px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 .co-legal a { color: inherit; text-decoration: underline; }
+/* 付款完成（§25.5）：圈圈彈出、勾畫出來、周圍散開一圈小點，下面的字慢一點浮上來；只跑一次，減少動態效果時直接顯示 */
+.co-done { max-width: 560px; margin: 0 auto; text-align: center; }
+.co-done-mark { position: relative; width: 96px; height: 96px; margin: 12px auto 22px; }
+.co-done-mark svg { display: block; overflow: visible; }
+.co-done-ring { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: var(--accent); stroke-width: 3; transform-origin: 48px 48px; animation: co-pop .55s cubic-bezier(.2, 1.5, .4, 1) both; }
+.co-done-check { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 64; animation: co-draw .4s .35s ease-out both; }
+.co-done-mark i { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: var(--accent); opacity: 0; animation: co-burst .8s .3s ease-out forwards; }
+.co-done-mark i:nth-child(odd) { width: 5px; height: 5px; margin: -2.5px; background: #E8B64C; }
+@keyframes co-pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: scale(1); } }
+/* 勾本來就是畫好的（動畫沒跑也看得到），動畫只從「還沒畫」開始 */
+@keyframes co-draw { from { stroke-dashoffset: 64; } to { stroke-dashoffset: 0; } }
+@keyframes co-burst { 0% { opacity: 1; transform: rotate(var(--a)) translateY(-44px) scale(1); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-76px) scale(.3); } }
+.co-done > :not(.co-done-mark) { animation: co-rise .45s .55s ease-out both; }
+@keyframes co-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.co-done h1 { font-size: 30px; line-height: 1.3; }
+.co-done h1:focus { outline: none; }
+.co-done .lead { margin-top: 8px; color: var(--muted); }
+.co-done-status { display: inline-flex; align-items: center; gap: 8px; margin-top: 18px; padding: 7px 14px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 14.5px; }
+.co-done-status.ok { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+.co-done-status .icon { display: flex; color: var(--accent); }
+.co-spin { width: 14px; height: 14px; border: 2px solid color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: co-spin .8s linear infinite; }
+@keyframes co-spin { to { transform: rotate(360deg); } }
+.co-done-card { margin-top: 24px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 18px; text-align: left; }
+.co-done-card + .co-done-card { margin-top: 14px; }
+.co-done-card h2 { font-size: 16px; }
+.co-done-card ol { display: grid; gap: 8px; margin: 12px 0 0; padding-left: 20px; color: var(--text); font-size: 15px; line-height: 1.6; }
+.co-done-card .plan-points { margin-top: 12px; padding-top: 0; border-top: 0; }
+.co-done-have:not([hidden]) { animation: co-rise .4s ease-out both; }
+.co-done-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 26px; }
+.co-done-assure { margin-top: 16px; color: var(--muted); font-size: 13.5px; }
+@media (prefers-reduced-motion: reduce) {
+  .co-done, .co-done * { animation: none !important; }
+  .co-done-mark i { display: none; }
+}
 @media (max-width: 860px) {
   .co { max-width: 520px; }
   .co-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }

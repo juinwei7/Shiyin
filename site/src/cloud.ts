@@ -895,7 +895,6 @@ async function checkoutPage() {
       h('section', { class: 'co-pay' }, h('h1', {}, t.payH), frame, h('p', { class: 'co-assure' }, icon('lock'), h('span', {}, T.plans.assure)), legal))));
 
   let paddle: Json = null;
-  const success = location.origin + page('/account/?paid=1');
   const toNumber = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n : typeof n === 'string' && n !== '' && Number.isFinite(Number(n)) ? Number(n) : null;
   const settings = {
     displayMode: 'inline', frameTarget: 'co-frame', frameInitialHeight: 450,
@@ -903,7 +902,8 @@ async function checkoutPage() {
     frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none; color-scheme: light;',
     variant: 'one-page', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
     // Paddle 的繁體中文是 zh-TW（不認得 zh-Hant，會整個變英文）
-    locale: { zh: 'zh-TW', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
+    // 不給 successUrl：付款完成不跳走，在這一頁換成完成的畫面（celebrate）
+    locale: { zh: 'zh-TW', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false,
   };
   // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（雲端 design §10.1）；切走再切回來用同一筆
   const transactions: Record<string, Promise<string>> = {};
@@ -946,6 +946,43 @@ async function checkoutPage() {
     if (paddle) open(d);   // Paddle 還沒載入好：載入好之後開 current
   }
 
+  // 付款完成（docs/website.md §25.5）：同一頁換成完成的畫面：勾勾的動畫、收據寄到哪；等 API 收到 Paddle 的通知、
+  // 方案真的開通了才說「已經開通」、列出現在有的額度（通知通常幾秒內到，最多等 30 秒），再給開始用的兩步
+  let celebrated = false;
+  const celebrate = async (d: Json) => {
+    if (celebrated) return;
+    celebrated = true;
+    const td = t.done;
+    paddle?.Checkout.close();
+    const email = d.paddle?.customer?.email;
+    const status = h('p', { class: 'co-done-status', role: 'status' }, h('span', { class: 'co-spin', 'aria-hidden': 'true' }), h('span', {}, td.activating));
+    const have = h('section', { class: 'co-done-card co-done-have', hidden: true }, h('h2', {}, td.youHave), planPoints(d.plan.limits));
+    const title = h('h1', { tabindex: '-1' }, fmt(td.h1, { plan: d.plan.name }));
+    render(h('div', { class: 'co-done' },
+      doneMark(), title,
+      h('p', { class: 'lead' }, email ? fmt(td.receipt, { email }) : td.receiptNoEmail),
+      status, have,
+      h('section', { class: 'co-done-card' }, h('h2', {}, td.nextH), h('ol', {}, h('li', {}, td.step1), h('li', {}, td.step2))),
+      h('div', { class: 'co-done-actions' }, h('a', { class: 'btn primary', href: page('/account/') }, td.toAccount), h('a', { class: 'btn', href: page('/') + '#download' }, td.getApp)),
+      h('p', { class: 'co-done-assure' }, td.assure)));
+    window.scrollTo(0, 0);
+    title.focus({ preventScroll: true });
+    for (let i = 0; i < 20; i++) {
+      try {
+        const account = await api('/account');
+        if (account.plan?.id === d.plan.id) {
+          remember(account.user);
+          status.classList.add('ok');
+          status.replaceChildren(icon('tick', 16), h('span', {}, td.activated));
+          have.hidden = false;
+          return;
+        }
+      } catch { /* 下一輪再問 */ }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    status.replaceChildren(h('span', {}, td.slow));
+  };
+
   try { paddle = await loadPaddle(); } catch (error) { return fail(error, t.errors); }
   if (data.paddle.sandbox) paddle.Environment.set('sandbox');
   paddle.Initialize({
@@ -959,11 +996,20 @@ async function checkoutPage() {
         const total = toNumber(totals.total);
         if (total != null) show(total, toNumber(totals.tax));
       }
-      if (event?.name === 'checkout.completed') location.href = success;
+      if (event?.name === 'checkout.completed') celebrate(current);
     },
   });
   await open(current);
   load(interval === 'year' ? 'month' : 'year').catch(() => { delete options[interval === 'year' ? 'month' : 'year']; });   // 先抓好另一個週期，切的時候不用等
+}
+
+// 付款完成的勾勾：圈圈彈出、勾畫出來、周圍散開一圈小點（cloud.css 的 .co-done-mark；減少動態效果時直接顯示）
+function doneMark(): HTMLElement {
+  const box = h('div', { class: 'co-done-mark', 'aria-hidden': 'true' });
+  // 寫死的 SVG，不經過使用者的資料
+  box.innerHTML = '<svg viewBox="0 0 96 96" width="96" height="96"><circle class="co-done-ring" cx="48" cy="48" r="44"/><path class="co-done-check" d="M29 49.5l12.5 12.5L67 36"/></svg>'
+    + Array.from({ length: 10 }, (_, i) => `<i style="--a:${i * 36}deg"></i>`).join('');
+  return box;
 }
 
 // MARK: 分享的網頁版
