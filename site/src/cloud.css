@@ -126,6 +126,10 @@
 .icon { display: inline-grid; flex: none; place-items: center; }
 .acct-main { min-width: 0; container-type: inline-size; }
 .acct-main > .cloud-head { margin-top: 0; }
+/* 換頁時右邊等資料：慢一點才變淡（快的時候不閃），不能點舊的內容 */
+.acct-main { transition: opacity .15s ease; }
+.acct-main[aria-busy="true"] { opacity: .45; pointer-events: none; transition-delay: .12s; }
+.acct-main h1[tabindex="-1"]:focus { outline: none; }
 /* 方案總覽 */
 .acct-hero { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 24px; margin: 0 0 32px; padding: 24px 26px; border: 1px solid var(--line); border-radius: 18px;
   background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 10%, var(--bg)), var(--bg) 70%); }
