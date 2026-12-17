@@ -391,16 +391,19 @@ async function signinPage() {
   // 取消登入不是錯誤，不用紅字
   const parts: Child[] = [head(t.h1, t.lead), message ? h('p', { class: `cloud-notice${error === 'cancelled' ? '' : ' bad'}`, role: 'alert' }, message) : null];
   const signin = session.signin ?? {};
+  // 審核人員登入（雲端 design §6.9）只在 app 的登入出現：審核人員從 iPhone app 進來；直接開官網登入的人看不到
+  // （2026-12-17 使用者看到官網登入頁有「審核人員登入」問「這是啥」）
+  const review = signin.review && !signin.dev && app != null;
   if (signin.dev) parts.push(emailForm('/signin/dev', false, t.devButton, t.dev));
   else {
     const buttons: Child[] = [];
     if (signin.google) buttons.push(h('a', { class: 'btn primary wide google', href: providerUrl('google') }, t.google));
     if (signin.apple) buttons.push(h('a', { class: 'btn wide apple', href: providerUrl('apple') }, appleLogo(), t.apple));
-    parts.push(buttons.length > 0 ? h('div', { class: 'stack providers' }, ...buttons) : signin.review ? null : h('p', { class: 'cloud-notice bad' }, t.errors.unavailable));
+    parts.push(buttons.length > 0 ? h('div', { class: 'stack providers' }, ...buttons) : review ? null : h('p', { class: 'cloud-notice bad' }, t.errors.unavailable));
   }
   parts.push(terms);
   // 審核人員（App Store 的審核）：設了才有，收在不顯眼的地方（雲端 design §6.9）
-  if (signin.review && !signin.dev) parts.push(h('details', { class: 'review-signin' }, h('summary', {}, t.review.toggle), emailForm('/signin/review', true, t.review.button, null)));
+  if (review) parts.push(h('details', { class: 'review-signin' }, h('summary', {}, t.review.toggle), emailForm('/signin/review', true, t.review.button, null)));
   render(h('div', { class: 'cloud-auth' }, ...parts));
 }
 
