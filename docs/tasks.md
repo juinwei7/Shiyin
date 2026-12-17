@@ -83,6 +83,11 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] AC4 伺服器（伺服器專案）：拾音雲端做完、部署到 staging（公告 API、後台發公告、push/devices、APNs 排程送，2026-12-02）；公司的伺服器做完在伺服器專案的 announcements 分支（SR46），合進它的 main 之後用 Mac、Windows 接本機的公司伺服器走一次（伺服器專案的 C47）。
 - [~] AC5 Apple 推播的設定：App ID 的推播（Xcode 自動加上）、APNs 金鑰（Key ID 7QUYXG8GZ9，Sandbox & Production、Team Scoped）2026-12-02 建好、放進雲端 staging 的 `.env`（`APNS_KEY_ID`、`APNS_PRIVATE_KEY`），真機收到 staging 發的推播。剩正式的雲端主機建好時，`.env` 也放同一把（.p8 使用者備份在 NAS）。
 
+## 拾音雲端排隊時的方案優先（R167、design §36.3）
+
+- [~] **Q1 Mac、Windows 的排隊說明**：付費「訂閱優先，前面還有 N 場」、免費多「訂閱優先轉錄…」。Mac、Windows 的程式和單元測試做完了，Mac DEBUG 接假的雲端驗過（見提交說明）。剩：Windows 在虛擬機用 DEBUG 版接假的雲端（`fake-cloud-server.py --transcribe 200,5 --plan free`／`--plan pro`）匯入一段錄音，會議頁的兩種說明、免費的「訂閱優先轉錄…」
+- [ ] **Q2 iPhone**（`ios` 分支合 main 之後）：iPhone 共用 `ServerTranscriber`、`MeetingDetailView`、`openCloudPricing`（iOS 打開 App 裡的訂閱），合了就有，不用另外寫。驗證：模擬器接假的雲端（`--plan free`／`pro`），會議頁的說明、「訂閱優先轉錄…」打開訂閱的畫面
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

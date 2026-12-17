@@ -87,8 +87,8 @@ sealed class UploadContent(byte[] payload) : HttpContent
 }
 
 /// <summary>轉錄交給企業伺服器時，畫面上進度後面的說明（排隊第幾、為什麼在等）；有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）。
-/// Quota：拾音雲端的額度用完（R136.7），旁邊多「升級方案…」</summary>
-public sealed record ServerNote(string Text, bool Waiting = false, bool Quota = false, bool Queued = false);
+/// Quota：拾音雲端的額度用完（R136.7），旁邊多「升級方案…」；Upgrade：免費方案在拾音雲端排隊、前面有人（R167.2），旁邊多「訂閱優先轉錄…」</summary>
+public sealed record ServerNote(string Text, bool Waiting = false, bool Quota = false, bool Queued = false, bool Upgrade = false);
 
 /// <summary>refresh token 存在哪裡：Windows 是認證管理員（design-windows §12.11），測試、DEBUG 放記憶體</summary>
 public interface ISecretStore

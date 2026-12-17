@@ -10,6 +10,8 @@ struct ServerNote: Equatable {
     var queued = false
     /// 雲端的額度用完（R136.7）：旁邊多「升級方案…」
     var quota = false
+    /// 免費方案在拾音雲端排隊、前面有人（R167.2）：旁邊多「訂閱優先轉錄…」
+    var upgrade = false
 }
 
 /// 用企業伺服器轉錄（design §36.3、R50）：寫成 16-bit WAV → 建工作 → 分塊上傳（可以接著傳）→ 等結果 → 刪掉伺服器上的工作。
@@ -256,6 +258,23 @@ struct ServerTranscriber {
         }
     }
 
+    /// 前面還有人在排（R167）：拾音雲端照方案排隊（付費的在免費的前面），付費的寫「訂閱優先」，免費的旁邊給「訂閱優先轉錄…」。
+    /// 帳號還沒拿到時照舊、順便去拿（30 秒內不重拿）；公司的伺服器沒有方案，照舊
+    func queueNote(ahead: Int) -> ServerNote {
+        let cloud = server.kind == .cloud
+        let plan = server.cloudAccount?.planId
+        if cloud, plan?.isEmpty ?? true { Task { await server.refreshCloudAccount() } }
+        return Self.queueNote(ahead: ahead, cloud: cloud, plan: plan)
+    }
+
+    /// plan：雲端帳號的方案 id（free、standard、pro…；還沒拿到是 nil）
+    nonisolated static func queueNote(ahead: Int, cloud: Bool, plan: String?) -> ServerNote {
+        let plain = ServerNote(text: String(localized: "前面還有 \(ahead) 場"), queued: true)
+        guard cloud, let plan, !plan.isEmpty else { return plain }
+        if plan == "free" { return ServerNote(text: plain.text, queued: true, upgrade: true) }
+        return ServerNote(text: String(localized: "訂閱優先，前面還有 \(ahead) 場"), queued: true)
+    }
+
     /// 階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明；排隊時只接「中」（ServerNote.queued）
     private func report(_ state: JobState) {
         if state.status == "queued" {
@@ -263,7 +282,7 @@ struct ServerTranscriber {
             if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "伺服器正在準備模型"), queued: true)) }
             // 現在沒有轉錄主機能接（主機斷線、外接的辨識服務暫時不能用，design §36.2）：中性的說法，比排第幾優先
             else if state.stage == "busy" { onServer(ServerNote(text: String(localized: "伺服器忙碌中，請稍候"), queued: true)) }
-            else if let ahead = state.queueAhead, ahead > 0 { onServer(ServerNote(text: String(localized: "前面還有 \(ahead) 場"), queued: true)) }
+            else if let ahead = state.queueAhead, ahead > 0 { onServer(queueNote(ahead: ahead)) }
             else { onServer(ServerNote(text: "", queued: true)) }
             progress(0.1)
         } else {

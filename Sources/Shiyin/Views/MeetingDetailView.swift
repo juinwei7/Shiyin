@@ -614,6 +614,8 @@ struct StatusBanner: View {
             Button("改在這台電腦轉錄") { model.runner.transcribeLocally(meetingId: detail.meeting.id!) }
             // 雲端的額度用完（R136.7）
             if model.runner.runningJob(for: detail.meeting.id!)?.server?.quota == true { Button("升級方案…") { model.openCloudPricing() } }
+            // 免費方案在拾音雲端排隊、前面有人（R167.2）
+            if model.runner.runningJob(for: detail.meeting.id!)?.server?.upgrade == true { Button("訂閱優先轉錄…") { model.openCloudPricing() } }
             Button("取消") { model.cancelJobs() }
         case .queued where (model.queuePosition(detail.meeting.id!) ?? 0) > 0:
             // 先轉錄這場（R122.3、design §96.3）：已經是下一個時不放

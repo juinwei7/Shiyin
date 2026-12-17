@@ -105,6 +105,19 @@ public sealed partial class EnterpriseTests
     // MARK: 標準答案
 
     /// <summary>舊用戶的「帳號」對話框（R136.4、R136.8）：沒跳過就跳；跳的時候雲端還沒開放、現在開放了再跳一次；沒完成引導不跳</summary>
+    /// <summary>拾音雲端排隊時看得到方案的優先（R167，同 Mac 的 CloudQueueNoteTests）：付費寫「訂閱優先」，免費多「訂閱優先轉錄…」；公司的伺服器、帳號還沒拿到照舊</summary>
+    [Fact]
+    public void Cloud_queue_note_follows_the_plan()
+    {
+        foreach (var plan in new[] { "standard", "pro", "team" })
+            Assert.Equal(new ServerNote("訂閱優先，前面還有 2 場", Queued: true), ServerTranscriber.QueueNote(2, cloud: true, plan));
+        Assert.Equal(new ServerNote("前面還有 3 場", Queued: true, Upgrade: true), ServerTranscriber.QueueNote(3, cloud: true, "free"));
+        var plain = new ServerNote("前面還有 1 場", Queued: true);
+        Assert.Equal(plain, ServerTranscriber.QueueNote(1, cloud: false, "pro"));
+        Assert.Equal(plain, ServerTranscriber.QueueNote(1, cloud: true, null));
+        Assert.Equal(plain, ServerTranscriber.QueueNote(1, cloud: true, ""));
+    }
+
     [Fact]
     public void AccountPromptShowsOnceAndAgainWhenCloudOpens()
     {

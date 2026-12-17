@@ -30977,6 +30977,52 @@
         }
       }
     },
+    "訂閱優先轉錄…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅优先转写…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Get Priority Transcription…"
+          }
+        }
+      }
+    },
+    "訂閱優先，前面還有 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "订阅优先，前面还有 %lld 场"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "subscriber priority, %lld recording ahead"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "subscriber priority, %lld recordings ahead"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "記住說話者的聲音，之後的會議自動帶入名字": {
       "extractionState": "manual",
       "localizations": {

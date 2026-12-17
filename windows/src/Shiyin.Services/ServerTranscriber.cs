@@ -255,6 +255,25 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     static bool IsUnreachable(EnterpriseException e) =>
         e.Kind == EnterpriseFailure.Unreachable || (e.Kind == EnterpriseFailure.Server && e.ServerKind == "server_error");
 
+    /// <summary>
+    /// 前面還有人在排（R167，同 Mac §36.3）：拾音雲端照方案排隊（付費的在免費的前面），付費的寫「訂閱優先」，免費的旁邊給「訂閱優先轉錄…」。
+    /// 帳號還沒拿到時照舊、順便去拿（30 秒內不重拿）；公司的伺服器沒有方案，照舊
+    /// </summary>
+    ServerNote QueueNote(int ahead)
+    {
+        var plan = server.CloudAccount?.PlanId;
+        if (server.IsCloud && string.IsNullOrEmpty(plan)) _ = server.RefreshCloudAccount();
+        return QueueNote(ahead, server.IsCloud, plan);
+    }
+
+    /// <summary>plan：雲端帳號的方案 id（free、standard、pro…；還沒拿到是 null）</summary>
+    public static ServerNote QueueNote(int ahead, bool cloud, string? plan)
+    {
+        var plain = new ServerNote(L.F("前面還有 %lld 場", (long)ahead), Queued: true);
+        if (!cloud || string.IsNullOrEmpty(plan)) return plain;
+        return plan == "free" ? plain with { Upgrade = true } : new ServerNote(L.F("訂閱優先，前面還有 %lld 場", (long)ahead), Queued: true);
+    }
+
     /// <summary>階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明；排隊時只接「中」（ServerNote.Queued）</summary>
     void Report(JobState state)
     {
@@ -264,7 +283,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             // busy：現在沒有轉錄主機能接（主機斷線、外接的辨識服務暫時不能用，M§36.2）：中性的說法，比排第幾優先
             OnServer(state.Stage == "waiting_models" ? new ServerNote(L.T("伺服器正在準備模型"), Queued: true)
                 : state.Stage == "busy" ? new ServerNote(L.T("伺服器忙碌中，請稍候"), Queued: true)
-                : state.QueueAhead is > 0 ? new ServerNote(L.F("前面還有 %lld 場", (long)state.QueueAhead.Value), Queued: true) : new ServerNote("", Queued: true));
+                : state.QueueAhead is > 0 ? QueueNote(state.QueueAhead.Value) : new ServerNote("", Queued: true));
             Progress(0.1);
         }
         else

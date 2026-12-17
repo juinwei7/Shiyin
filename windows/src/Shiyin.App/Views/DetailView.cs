@@ -236,7 +236,7 @@ public sealed class DetailView
         if (host.Controller.ApplyingEdit == id) return "applyingEdit";
         return state switch
         {
-            MeetingStatus.Transcribing t => $"transcribing|{t.Stage}|{t.Progress is null}|{running?.Server is not null}|{running?.Server?.Waiting}|{running?.Server?.Queued}",
+            MeetingStatus.Transcribing t => $"transcribing|{t.Stage}|{t.Progress is null}|{running?.Server is not null}|{running?.Server?.Waiting}|{running?.Server?.Queued}|{running?.Server?.Upgrade}",
             MeetingStatus.Failed f => $"failed|{f.Kind}|{f.Error}",
             _ => $"{state.GetType().Name}|{running?.Job.Kind}|{running?.Provider}|{Detail.LatestJob?.Kind}|{window.State.QueuePosition(id)}",
         } + "|" + helpers + "|" + (window.State.HelperResult is { } result && result.MeetingId == id ? result.Text : "");
@@ -655,11 +655,12 @@ public sealed class DetailView
                 // 兩欄（不是橫的 StackPanel）：說明才拿得到寬度、長的換到第二行（額度用完的說明比較長）
                 return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
                     Ui.Row(8, Local(), waiting.Quota ? Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
-            case MeetingStatus.Transcribing when running?.Server is { Queued: true }:
+            case MeetingStatus.Transcribing when running?.Server is { Queued: true } queued:
                 // 在伺服器上排隊：進度不會動，不顯示百分比、剩餘時間（同上面的排隊等待轉錄，M§36.3）
                 statusLiveText = Ui.Text(ServerText(running)!, 13, maxLines: 2);
+                // 免費方案在拾音雲端排隊、前面有人（R167.2）：多「訂閱優先轉錄…」
                 return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
-                    Ui.Row(8, Local(), Cancel()), warm);
+                    Ui.Row(8, Local(), queued.Upgrade ? Ui.Button(L.T("訂閱優先轉錄…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
             case MeetingStatus.Transcribing t:
                 statusLiveProgress = t.Progress is double p ? new ProgressBar { Value = p * 100, Width = 160, Foreground = Ui.Signal } : null;
                 statusLiveText = Ui.Text(TranscribingText(t.Progress, t.Stage, running?.Remaining) + NoteSuffix(running), 13);

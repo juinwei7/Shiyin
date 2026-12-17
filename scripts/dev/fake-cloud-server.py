@@ -36,6 +36,8 @@ parser.add_argument("--transcribe", default="")
 # 上傳卡住（R165、design §36.2）：前 N 個 PATCH（錄音、分享的封包、雲端紀錄）只讀 64 KB 就不讀、不回，2 分鐘後才關掉連線。
 # 看 app 30 秒後斷掉這一塊、等一下再從收到的地方接著傳
 parser.add_argument("--upload-stall", type=int, default=0)
+# 帳號的方案（R167：排隊時付費寫「訂閱優先」、free 多「訂閱優先轉錄…」）；沒給照舊（第二個工作區 team、其他 free）
+parser.add_argument("--plan", default="")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -355,7 +357,8 @@ class Handler(BaseHTTPRequestHandler):
         current = workspace or spaces[-1]["id"]
         self.send(200, {
             "email": user, "name": user.split("@")[0], "workspaces": spaces, "workspace": current,
-            "plan": {"id": "team", "name": "Team"} if current == "2" else {"id": "free", "name": "Free"},
+            "plan": {"id": options.plan, "name": options.plan.capitalize()} if options.plan
+                    else {"id": "team", "name": "Team"} if current == "2" else {"id": "free", "name": "Free"},
             "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
                       "transcribeMinutes": {"used": 60 if "transcribe" in QUOTA else 12, "limit": 60},
                       "summaries": {"used": 10 if "summarize" in QUOTA else 3, "limit": None if current == "2" else 10},
