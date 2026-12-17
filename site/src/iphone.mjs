@@ -82,8 +82,8 @@ export const iphone = {
       lead: '用拾音雲端時，免費方案每月就有 120 分鐘的轉錄、10 次整理。要更多再在 app 裡訂閱 Standard 或 Pro，用 Apple 帳號付款，隨時可以在 iPhone 的設定取消。公司有拾音伺服器的話，登入公司的伺服器就好。',
       cards: [
         ['Free', '免費', '每月 120 分鐘轉錄、10 次整理'],
-        ['Standard', 'NT$349／月', '每月 15 小時轉錄、200 次整理'],
-        ['Pro', 'NT$799／月', '每月 42 小時轉錄、不限次數整理'],
+        ['Standard', 'NT$349／月', '每月 15 小時轉錄、200 次整理，尖峰時段優先轉錄'],
+        ['Pro', 'NT$799／月', '每月 42 小時轉錄、不限次數整理，尖峰時段最優先'],
       ],
       note: '',
       more: '看方案和價格',
@@ -184,8 +184,8 @@ export const iphone = {
       lead: 'With Shiyin Cloud, the free plan includes 120 minutes of transcription and 10 notes a month. For more, subscribe to Standard or Pro in the app with your Apple Account, and cancel anytime in your iPhone’s Settings. If your company runs a Shiyin server, just sign in to it.',
       cards: [
         ['Free', 'Free', '120 minutes of transcription and 10 notes a month'],
-        ['Standard', 'NT$349/mo', '15 hours of transcription and 200 notes a month'],
-        ['Pro', 'NT$799/mo', '42 hours of transcription and unlimited notes a month'],
+        ['Standard', 'NT$349/mo', '15 hours of transcription and 200 notes a month, priority at busy times'],
+        ['Pro', 'NT$799/mo', '42 hours of transcription and unlimited notes a month, top priority at busy times'],
       ],
       note: 'Prices are for Taiwan; other regions see local prices in the App Store.',
       more: 'See plans and pricing',
@@ -286,8 +286,8 @@ export const iphone = {
       lead: '拾音クラウドの無料プランでも、毎月 120 分の文字起こしと 10 回の議事録が使えます。もっと使うときはアプリの中で Standard か Pro を購読し、Apple アカウントで支払います。解約は iPhone の設定からいつでもできます。会社に拾音サーバーがあれば、そちらにサインインするだけです。',
       cards: [
         ['Free', '無料', '毎月 120 分の文字起こし、10 回の議事録'],
-        ['Standard', 'NT$349／月', '毎月 15 時間の文字起こし、200 回の議事録'],
-        ['Pro', 'NT$799／月', '毎月 42 時間の文字起こし、議事録は無制限'],
+        ['Standard', 'NT$349／月', '毎月 15 時間の文字起こし、200 回の議事録、混雑時は優先'],
+        ['Pro', 'NT$799／月', '毎月 42 時間の文字起こし、議事録は無制限、混雑時は最優先'],
       ],
       note: '台湾での価格です。ほかの地域の価格は App Store に表示されます。',
       more: 'プランと価格を見る',
