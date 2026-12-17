@@ -708,7 +708,7 @@ enum DebugControl {
             }
         case "segment-embed": segmentEmbed(audio: args[1], spans: args[2], output: args[3], batched: args.count > 4 ? Int(args[4]) : nil)   // design §6.3.2
         case "correct-eval": correctEval(input: args[1], options: args[2], output: args[3])          // design §17.4
-        case "detect-eval": detectEval(audio: args[1], start: Double(args[2]) ?? 0, output: args[3])  // design §18.8
+        case "detect-eval": detectEval(audio: args[1], start: Double(args[2]) ?? 0, output: args[3], extra: Array(args.dropFirst(4)))  // design §18.8、§138
         case "checktranscript": model.selection = id; model.checkTranscript()
         case "correction":   // correction accept|reject|revert <校正 id>
             if let cid = Int64(args[2]) {
@@ -2481,32 +2481,75 @@ enum DebugControl {
         }
     }
 
-    /// detect-eval <音檔> <開始秒數> <輸出.json>：從開始秒數起，跟錄音時一樣收集 10 秒有聲音的片段做語言偵測（design §18.8）
-    private static func detectEval(audio: String, start: Double, output: String) {
+    /// detect-eval <音檔> <開始秒數> <輸出.json> [model=<模型路徑>] [codes=zh,yue,…] [whole=1]：從開始秒數起，跟錄音時一樣收集
+    /// 10 秒有聲音的片段做語言偵測（design §18.8）。評估用（design §138）：model 換偵測的模型；codes 改看這些 whisper 語言代碼
+    /// （加總成 1，例如粵語 yue）；whole=1 不看開始秒數，把整段平均分成 5 段、每段取第一個湊滿的片段，平均各段的機率
+    private static func detectEval(audio: String, start: Double, output: String, extra: [String]) {
+        let options = Dictionary(extra.compactMap { arg -> (String, String)? in
+            guard let equals = arg.firstIndex(of: "=") else { return nil }
+            return (String(arg[..<equals]), String(arg[arg.index(after: equals)...]))
+        }, uniquingKeysWith: { $1 })
         Task { @MainActor in
             var result: [String: Any] = ["audio": audio, "start": start]
             do {
                 let samples = try await AudioDecoder.decode(URL(fileURLWithPath: audio))
-                let from = min(samples.count, Int(start * AudioDecoder.sampleRate))
-                let box = DetectBox()
-                let collector = LanguageDetector.Collector { box.samples = $0 }
-                var position = from
-                while box.samples == nil && position < samples.count {
-                    let end = min(samples.count, position + 1600)
-                    collector.feed(Array(samples[position..<end]))
-                    position = end
+                let path = options["model"] ?? ModelStore.path(.languageDetection).path
+                let codes = options["codes"].map { $0.split(separator: ",").map(String.init) }
+                result["model"] = (path as NSString).lastPathComponent
+                let detect: ([Float]) async throws -> [String: Double] = { voiced in
+                    try await Task.detached {
+                        if let codes { return try LanguageDetector.probabilities(voiced, modelPath: path, codes: codes) }
+                        let probabilities = try LanguageDetector.detect(voiced, modelPath: path)
+                        return Dictionary(uniqueKeysWithValues: probabilities.map { ($0.key.rawValue, $0.value) })
+                    }.value
                 }
-                guard let voiced = box.samples else { throw WhisperError.empty }
-                result["used"] = Double(position - from) / AudioDecoder.sampleRate
-                let path = ModelStore.path(.languageDetection).path
-                let probabilities = try await Task.detached { try LanguageDetector.detect(voiced, modelPath: path) }.value
-                result["probabilities"] = Dictionary(uniqueKeysWithValues: probabilities.map { ($0.key.rawValue, $0.value) })
-                result["detected"] = probabilities.max { $0.value < $1.value }?.key.rawValue ?? ""
+                let rate = AudioDecoder.sampleRate
+                if options["whole"] == "1" {
+                    let part = samples.count / 5
+                    var windows: [[String: Any]] = []
+                    var sums: [String: Double] = [:]
+                    for index in 0..<5 {
+                        let from = index * part
+                        guard let found = collectVoiced(samples, from: from, to: from + part) else { continue }
+                        let began = Date()
+                        let probabilities = try await detect(found.voiced)
+                        windows.append(["start": Double(from) / rate, "used": found.used, "probabilities": probabilities,
+                                        "seconds": Date().timeIntervalSince(began)])
+                        for (code, value) in probabilities { sums[code, default: 0] += value }
+                    }
+                    result["windows"] = windows
+                    guard windows.count >= 3 else { throw WhisperError.empty }
+                    let average = sums.mapValues { $0 / Double(windows.count) }
+                    result["probabilities"] = average
+                    result["detected"] = average.max { $0.value < $1.value }?.key ?? ""
+                } else {
+                    let from = min(samples.count, Int(start * rate))
+                    guard let found = collectVoiced(samples, from: from, to: samples.count) else { throw WhisperError.empty }
+                    result["used"] = found.used
+                    let probabilities = try await detect(found.voiced)
+                    result["probabilities"] = probabilities
+                    result["detected"] = probabilities.max { $0.value < $1.value }?.key ?? ""
+                }
             } catch {
                 result["error"] = error.localizedDescription
             }
             write(result, to: output)
         }
+    }
+
+    /// 跟錄音時一樣（`LanguageDetector.Collector`）從 from 開始收集有聲音的片段，到 to 還湊不滿就是 nil；回傳片段和用掉幾秒
+    private static func collectVoiced(_ samples: [Float], from: Int, to: Int) -> (voiced: [Float], used: Double)? {
+        let box = DetectBox()
+        let collector = LanguageDetector.Collector { box.samples = $0 }
+        var position = from
+        let end = min(samples.count, to)
+        while box.samples == nil && position < end {
+            let next = min(end, position + 1600)
+            collector.feed(Array(samples[position..<next]))
+            position = next
+        }
+        guard let voiced = box.samples else { return nil }
+        return (voiced, Double(position - from) / AudioDecoder.sampleRate)
     }
 
     private final class DetectBox: @unchecked Sendable { var samples: [Float]? }

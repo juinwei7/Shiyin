@@ -11,6 +11,31 @@ enum LanguageDetector {
 
     /// 回傳可以偵測的語言各自的機率（加總為 1）。blocking，在背景執行
     nonisolated static func detect(_ samples: [Float], modelPath: String) throws -> [MeetingLanguage: Double] {
+        let probs = try rawProbabilities(samples, modelPath: modelPath)
+        var result: [MeetingLanguage: Double] = [:]
+        for language in MeetingLanguage.allCases {
+            guard let code = language.profile.detect else { continue }
+            let id = Int(whisper_lang_id(code))
+            result[language] = probs.indices.contains(id) ? Double(probs[id]) : 0
+        }
+        let total = result.values.reduce(0, +)
+        return total > 0 ? result.mapValues { $0 / total } : result
+    }
+
+    /// 指定的 whisper 語言代碼各自的機率（加總為 1）：評估換模型、看粵語用（design §138.4，DEBUG 的 detect-eval）
+    nonisolated static func probabilities(_ samples: [Float], modelPath: String, codes: [String]) throws -> [String: Double] {
+        let probs = try rawProbabilities(samples, modelPath: modelPath)
+        var result: [String: Double] = [:]
+        for code in codes {
+            let id = Int(whisper_lang_id(code))
+            result[code] = id >= 0 && probs.indices.contains(id) ? Double(probs[id]) : 0
+        }
+        let total = result.values.reduce(0, +)
+        return total > 0 ? result.mapValues { $0 / total } : result
+    }
+
+    /// whisper.cpp 給每個語言的機率（索引是 whisper 的語言 id）
+    nonisolated private static func rawProbabilities(_ samples: [Float], modelPath: String) throws -> [Float] {
         guard FileManager.default.fileExists(atPath: modelPath) else { throw WhisperError.modelMissing }
         var params = whisper_context_default_params()
         params.use_gpu = true
@@ -23,14 +48,7 @@ enum LanguageDetector {
         var probs = [Float](repeating: 0, count: Int(whisper_lang_max_id()) + 1)
         let top = whisper_lang_auto_detect(ctx, 0, threads, &probs)
         guard top >= 0 else { throw WhisperError.failed(Int32(top)) }
-        var result: [MeetingLanguage: Double] = [:]
-        for language in MeetingLanguage.allCases {
-            guard let code = language.profile.detect else { continue }
-            let id = Int(whisper_lang_id(code))
-            result[language] = probs.indices.contains(id) ? Double(probs[id]) : 0
-        }
-        let total = result.values.reduce(0, +)
-        return total > 0 ? result.mapValues { $0 / total } : result
+        return probs
     }
 
     /// 錄音時收集有聲音的片段：每 0.1 秒一段，比背景噪音大 2.5 倍（至少 -54 dBFS）才算，湊滿 `seconds` 秒就交出去；

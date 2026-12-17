@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""產生粵語、韓文、中文的轉錄評估資料（design §41.7、§17.1），加進 ~/Library/Caches/ShiyinSpike/eval32/datasets.json。資料不放進 repo。
+"""產生粵語、韓文、中文、英文的轉錄評估資料（design §41.7、§138.2、§17.1），加進 ~/Library/Caches/ShiyinSpike/eval32/datasets.json。資料不放進 repo。
 
-  scripts/dev/make-eval-data-langs.py [yue ko zh]   # 沒給就全部
+  scripts/dev/make-eval-data-langs.py [yue ko zh en]   # 沒給就全部
 
-- yue-fleurs、ko-fleurs、zh-fleurs：FLEURS 粵語（yue_hant_hk）、韓文（ko_kr）、普通話（cmn_hans_cn）測試集的前 60 句
+- yue-fleurs、ko-fleurs、zh-fleurs、en-fleurs：FLEURS 粵語（yue_hant_hk）、韓文（ko_kr）、普通話（cmn_hans_cn）、英文（en_us）測試集的前 60 句
   （朗讀維基百科，CC BY 4.0），接成一個檔案，句子之間空 0.8 秒。只串流下載到第 60 句就停，不存整個壓縮檔
-- yue-synth、ko-synth、zh-synth：用 macOS 的語音合成的開發團隊週會（夾英文產品名、人名），附詞彙表和關鍵詞。
-  粵語只有一個聲音（善怡），韓文、中文（台灣）用三個聲音
+- yue-synth、ko-synth、zh-synth、en-synth：用 macOS 的語音合成的開發團隊週會（夾英文產品名、人名），附詞彙表和關鍵詞。
+  粵語只有一個聲音（善怡），韓文、中文（台灣）、英文（美國）用三個聲音
 """
 import sys
 import json
@@ -86,8 +86,28 @@ LANGS = {
             ("A", "Meijia", "那上線日期一樣訂在十一月五號。今天就先到這裡，謝謝大家。"),
         ],
     },
+    "en": {
+        "fleurs": "en_us", "say": "en_US",
+        "glossary": ["Lumio", "Redis", "Kubernetes", "GitHub Actions", "Kevin Chen", "Yating Lin"],
+        "keywords": ["Lumio", "Redis", "Kubernetes", "GitHub Actions", "Kevin", "Yating", "Slack"],
+        "script": [
+            ("A", "Samantha", "Hi everyone, this is Kevin Chen. Today let's go over the progress on the next Lumio release."),
+            ("B", "Eddy", "I'm Yating Lin. We deployed to the staging environment last Friday, and we haven't seen any major issues so far."),
+            ("A", "Samantha", "Thanks. Last time we said the API was responding slowly. How is it now?"),
+            ("B", "Eddy", "We added Redis as a cache, so the average response time dropped to about two hundred milliseconds, and it stays under five hundred during peak hours."),
+            ("C", "Flo", "On the testing side, all the automated tests run on GitHub Actions, but one test on the payment page is still flaky."),
+            ("A", "Samantha", "Can we fix that test before the launch?"),
+            ("C", "Flo", "It looks like a timeout setting problem. I think we can sort it out within this week."),
+            ("B", "Eddy", "Also, I'd like to add one more node to Kubernetes, because next month's campaign will probably triple the traffic."),
+            ("A", "Samantha", "How much more will that cost?"),
+            ("B", "Eddy", "About eight thousand dollars a month, and we can scale it back down after the campaign."),
+            ("A", "Samantha", "OK, I'll talk to the manager. Yating, could you write up the rollback steps and post them on Slack by Wednesday?"),
+            ("B", "Eddy", "Sure, I'll have it done by Wednesday."),
+            ("A", "Samantha", "Then the launch date stays on November fifth. That's all for today, thanks everyone."),
+        ],
+    },
 }
-NAMES = {"yue": "粵語", "ko": "韓文", "zh": "中文"}
+NAMES = {"yue": "粵語", "ko": "韓文", "zh": "中文", "en": "英文"}
 
 
 def read_wav(path):

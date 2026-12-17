@@ -10,6 +10,7 @@
 """
 import argparse
 import json
+import os
 import subprocess
 import sys
 import time
@@ -17,7 +18,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 EVAL = Path.home() / "Library/Caches/ShiyinSpike/eval32"
-BUILD = Path.home() / "Library/Caches/ShiyinBuild"
+# 分開建的測試版（SHIYIN_SCRATCH，同 build-app.sh）用它自己的 shiyinctl；通道照 SHIYIN_DEBUG_CHANNEL
+BUILD = Path(os.environ.get("SHIYIN_SCRATCH") or Path.home() / "Library/Caches/ShiyinBuild")
 CTL = BUILD / "shiyinctl"
 SCORER = BUILD / "tools/asr-score"
 SCORER_SRC = ROOT / "scripts/dev/asr-score.swift"
