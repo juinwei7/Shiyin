@@ -149,10 +149,12 @@ function remember(user: Json) {
     if (el.dataset.label) el.setAttribute('aria-label', el.dataset.label.replace('{name}', name));
     el.hidden = false;
   }
+  for (const el of document.querySelectorAll<HTMLElement>('.head-signin, .menu-signin')) el.hidden = true;
 }
 function forget() {
   try { localStorage.removeItem('shiyinCloud'); } catch { /* 同上 */ }
   for (const el of document.querySelectorAll<HTMLElement>('.head-account, .menu-account')) el.hidden = true;
+  for (const el of document.querySelectorAll<HTMLElement>('.head-signin, .menu-signin')) el.hidden = false;
 }
 // 頭像的字：名字的第一個字（英文大寫）
 const initial = (name: string) => (Array.from((name || '?').trim())[0] ?? '?').toUpperCase();
@@ -214,6 +216,7 @@ const ICONS: Record<string, string> = {
   records: '<path d="M6 16.5h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 5.2 8.6 4 4 0 0 0 6 16.5z"/>',
   signout: '<path d="M8 4.5H5.5A1.5 1.5 0 0 0 4 6v8a1.5 1.5 0 0 0 1.5 1.5H8"/><path d="M12 13.5L15.5 10 12 6.5"/><path d="M15.5 10H8"/>',
   tick: '<path d="M3.5 8.4l3 3 6-6.6"/>',
+  lock: '<rect x="4.5" y="9" width="11" height="8" rx="1.8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
 };
 // 圖示是寫死的字串，用 innerHTML 放（不經過使用者的資料）
 function icon(name: string, size = 18): HTMLElement {
@@ -777,8 +780,10 @@ async function checkoutPage() {
   const query = new URLSearchParams(location.search);
   const plan = query.get('plan') ?? '';
   const interval = query.get('interval') === 'year' ? 'year' : 'month';
-  let data: Json;
-  try { data = await api(`/checkout?plan=${encodeURIComponent(plan)}&interval=${interval}`); } catch (error) { return fail(error, t.errors); }
+  // 方案表只拿來寫年繳的原價（月繳 × 12），拿不到就不寫
+  const [got, plansGot] = await Promise.allSettled([api(`/checkout?plan=${encodeURIComponent(plan)}&interval=${interval}`), api('/plans')]);
+  if (got.status === 'rejected') return fail(got.reason, t.errors);
+  const data: Json = got.value;
   const per = data.price ? (data.price.interval === 'year' ? t.year : t.month) : '';
   const back = h('a', { class: 'btn ghost', href: page('/account/plans/') }, t.back);
   if (data.mode === 'current') return location.replace(page('/account/'));
@@ -791,19 +796,23 @@ async function checkoutPage() {
     return renderAccount('plans', head(t.changeH1), card(`${data.from.name} → ${data.to.name}`, h('p', {}, text), planPoints(data.to.limits), h('div', { class: 'row' }, go, back)));
   }
 
-  // 新訂閱（docs/website.md §25.5）：左邊嵌 Paddle 的表單，右邊摘要。金額照官網的寫法用含稅的（小計是定價、優惠是差額），
-  // Paddle 載入後今天付用它算的總額，稅金另外一行「其中稅金」（Paddle 的小計、折扣是未稅的，直接放會兜不起來）
+  // 新訂閱（docs/website.md §25.5）：左邊摘要、右邊嵌 Paddle 的表單。金額照官網的寫法用含稅的：先寫原價（月繳是定價，
+  // 年繳是月繳 × 12），再寫優惠（首月優惠、年繳優惠是差額）；Paddle 載入後今天付用它算的總額，稅金另外一行「其中稅金」
+  // （Paddle 的小計、折扣是未稅的，直接放會兜不起來）
   root.classList.add('co-page');
   const amount = data.price.amount;
+  const monthly = plansGot.status === 'fulfilled'
+    ? plansGot.value.plans?.find((p: Json) => p.id === data.plan.id)?.prices?.find((x: Json) => x.interval === 'month')?.amount : null;
+  const list = interval === 'year' && typeof monthly === 'number' && monthly * 12 > amount ? monthly * 12 : amount;
   const frame = h('div', { class: 'co-frame' }, h('p', { class: 'cloud-loading' }, t.loadingPay));
   const cell = () => h('dd', {});
   const lines = { subtotal: cell(), discount: cell(), tax: cell(), total: cell() };
-  const discountRow = h('div', { class: 'co-discount' }, h('dt', {}, t.introDiscount), lines.discount);
+  const discountRow = h('div', { class: 'co-discount' }, h('dt', {}, interval === 'year' ? t.yearDiscount : t.introDiscount), lines.discount);
   const taxRow = h('div', { class: 'co-tax' }, h('dt', {}, t.tax), lines.tax);
   const show = (total: number, tax: number | null) => {
-    lines.subtotal.textContent = `NT$${money(amount)}`;
-    lines.discount.textContent = `−NT$${money(amount - total)}`;
-    discountRow.hidden = !(amount - total > 0);
+    lines.subtotal.textContent = `NT$${money(list)}`;
+    lines.discount.textContent = `−NT$${money(list - total)}`;
+    discountRow.hidden = !(list - total > 0);
     lines.tax.textContent = tax == null ? '' : `NT$${number(tax, 2)}`;
     taxRow.hidden = !(tax != null && tax > 0);
     lines.total.textContent = `NT$${money(total)}`;
@@ -814,7 +823,7 @@ async function checkoutPage() {
   const lastDay = new Date(today.getFullYear(), today.getMonth() + months + 1, 0).getDate();
   const renewal = new Date(today.getFullYear(), today.getMonth() + months, Math.min(today.getDate(), lastDay));
   const switchTo = (value: string) => h('a', { href: page('/checkout/') + `?plan=${encodeURIComponent(plan)}&interval=${value}`, 'aria-current': value === interval ? 'page' : null },
-    value === 'month' ? T.plans.monthly : T.plans.yearly);
+    value === 'month' ? T.plans.monthly : T.plans.yearly, value === 'year' ? h('span', { class: 'billing-save' }, t.saveShort) : null);
   const legal = h('p', { class: 'co-legal' }, ...rich(t.legal, {
     terms: h('a', { href: page('/terms/') }, t.terms), privacy: h('a', { href: page('/privacy/') }, t.privacy), refund: h('a', { href: page('/refund/') }, t.refund),
   }));
@@ -824,12 +833,12 @@ async function checkoutPage() {
     h('p', { class: 'muted' }, T.plans.fit[data.plan.id] ?? ''),
     h('nav', { class: 'co-switch', 'aria-label': T.plans.billing }, switchTo('month'), switchTo('year')),
     planPoints(data.plan.limits),
-    h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, t.subtotal), lines.subtotal), discountRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total), taxRow),
-    h('p', { class: 'co-next' }, fmt(interval === 'year' ? t.nextYear : t.nextMonth, { amount: money(amount), date: day(renewal.toISOString()) })),
-    h('p', { class: 'plan-assure' }, T.plans.assure),
-    legal);
+    h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, list > amount ? t.yearList : t.subtotal), lines.subtotal), discountRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total), taxRow),
+    h('p', { class: 'co-next' }, fmt(interval === 'year' ? t.nextYear : t.nextMonth, { amount: money(amount), date: day(renewal.toISOString()) })));
+  // 付款那一欄：表單下面是保證（退款、取消、卡號）和條款，靠近付款按鈕
   render(h('div', { class: 'co' }, h('a', { class: 'co-back', href: page('/account/plans/') }, '← ' + t.back),
-    h('div', { class: 'co-grid' }, h('section', { class: 'co-pay' }, h('h1', {}, t.payH), frame, h('p', { class: 'hint' }, t.note)), summary)));
+    h('div', { class: 'co-grid' }, summary,
+      h('section', { class: 'co-pay' }, h('h1', {}, t.payH), frame, h('p', { class: 'co-assure' }, icon('lock'), h('span', {}, T.plans.assure)), legal))));
 
   let paddle: Json;
   try { paddle = await loadPaddle(); } catch (error) { return fail(error, t.errors); }
@@ -855,7 +864,8 @@ async function checkoutPage() {
     // color-scheme 跟 Paddle 的頁面一樣（light）：不一樣時瀏覽器會在框裡鋪一層不透明的白底，深色模式看起來像白色的方塊
     frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none; color-scheme: light;',
     variant: 'one-page', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
-    locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
+    // Paddle 的繁體中文是 zh-TW（不認得 zh-Hant，會整個變英文）
+    locale: { zh: 'zh-TW', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
   };
   try {
     // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（雲端 design §10.1）

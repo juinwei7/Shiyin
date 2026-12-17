@@ -185,20 +185,24 @@
   .acct-hero, .acct-upsell { padding: 20px; }
 }
 
-/* 結帳（docs/website.md §25.5）：左邊嵌 Paddle 的表單、右邊摘要；860 以下上下排，摘要在上 */
-.cloud.co-page { max-width: 1040px; }
+/* 結帳（docs/website.md §25.5）：左邊摘要（買到什麼、多少錢）、右邊嵌 Paddle 的表單；兩欄都不拉寬，欄位一眼看完。
+   860 以下上下排，摘要在上 */
+.cloud.co-page { max-width: 960px; }
+.co { max-width: 876px; margin: 0 auto; }
 .co-back { display: inline-block; margin-bottom: 18px; color: var(--muted); font-size: 14.5px; }
-.co-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 36px; align-items: start; }
+.co-grid { display: grid; grid-template-columns: 360px minmax(0, 460px); justify-content: center; gap: 56px; align-items: start; }
 .co-pay h1 { margin-bottom: 14px; font-size: 26px; }
 .co-frame { min-height: 450px; }
-.co-pay > .hint { margin-top: 12px; }
+.co-assure { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+.co-assure .icon { flex: none; margin-top: 2px; color: var(--accent); }
 .co-summary { position: sticky; top: 84px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); }
 .co-plan { margin-top: 2px; font-size: 24px; }
 .co-summary > .muted { font-size: 14.5px; }
 .co-switch { display: inline-flex; margin-top: 14px; padding: 3px; border-radius: 999px; background: var(--soft); }
-.co-switch a { padding: 5px 14px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.co-switch a { display: inline-flex; align-items: center; gap: 6px; padding: 5px 14px; border-radius: 999px; color: var(--muted); font-size: 14px; font-weight: 600; }
 .co-switch a:hover { color: var(--text); text-decoration: none; }
 .co-switch a[aria-current="page"] { background: var(--bg); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.co-switch .billing-save { font-size: 11.5px; white-space: nowrap; }
 .co-summary .plan-points { margin-top: 16px; padding-top: 16px; }
 .co-summary .plan-points li { font-size: 14px; }
 .co-lines { display: grid; gap: 8px; margin: 18px 0 0; padding-top: 14px; border-top: 1px solid var(--line); }
@@ -211,12 +215,12 @@
 .co-lines .co-total dt { color: var(--text); }
 .co-lines .co-tax { margin-top: -2px; font-size: 13px; }
 .co-next { margin-top: 8px; color: var(--muted); font-size: 13.5px; }
-.co-summary .plan-assure { margin-top: 14px; font-size: 13px; text-align: left; }
-.co-legal { margin-top: 6px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
+.co-legal { margin-top: 6px; padding-left: 26px; color: var(--muted); font-size: 12.5px; line-height: 1.6; }
 .co-legal a { color: inherit; text-decoration: underline; }
 @media (max-width: 860px) {
-  .co-grid { grid-template-columns: 1fr; gap: 24px; }
-  .co-summary { position: static; order: -1; padding: 20px; }
+  .co { max-width: 520px; }
+  .co-grid { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .co-summary { position: static; padding: 20px; }
   /* 窄的時候摘要在上面：重點收起來，付款表單不用滑很遠 */
   .co-summary .plan-points { display: none; }
 }
