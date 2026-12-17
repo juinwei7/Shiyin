@@ -221,6 +221,10 @@ public sealed record TranscriptionOptions
     public bool? QwenGuard { get; init; }
     public bool? QwenCutsAny { get; init; }
     public bool? QwenSplitMixed { get; init; }
+    /// <summary>whisper 照 Qwen3-ASR 的分段（先辨識說話者、在換人處和安靜處切）；null 照模型（<see cref="WhisperByTurns"/>）</summary>
+    public bool? WhisperTurns { get; init; }
+    /// <summary>whisper 照說話者和安靜處切成短段再轉（M§138.5、D269）：large-v3-turbo 一次轉長的一段會跳過整句；Breeze 照舊從檔案依序讀</summary>
+    public bool WhisperByTurns => WhisperTurns ?? (Model is null && Language.UsesTurbo());
     /// <summary>用第幾張 NVIDIA 顯示卡（企業伺服器分配，M§36.6、D125）；null 用第一張（app 一律 null）</summary>
     public int? GpuDevice { get; init; }
 
@@ -317,6 +321,7 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
             if (channels.Length == 2) return RunSplit(channels[0], channels[1], cancel);
         }
         if (!ShouldContinue()) return null;
+        if (options.Engine == TranscriptionOptions.EngineKind.Breeze && options.WhisperByTurns) return RunWhisperTurns(audio, cancel);
         var fast = options.Engine == TranscriptionOptions.EngineKind.Fast;
         Stage(fast ? L.T("轉錄（快速辨識）") : L.T("轉錄"));
         // 還不知道長度（太短不辨識說話者），先照要辨識說話者算進度
@@ -384,6 +389,38 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
         var chunks = QwenRules.Chunks(samples, output?.Turns ?? [], options.QwenChunkSeconds ?? QwenRules.MaxChunkSeconds,
             options.QwenCutsAny ?? false, options.QwenSplitMixed ?? true);
         var segments = engines.Qwen(samples, chunks, options.Language, options.Glossary, options.QwenRetry ?? true, options.QwenGuard ?? true, control);
+        cancel.ThrowIfCancellationRequested();
+        if (!ShouldContinue()) return null;
+        List<int?> speakers = segments.Select(_ => (int?)null).ToList();
+        var voices = new Dictionary<int, SpeakerVoice>();
+        if (output is not null) (speakers, voices) = Assign(output, segments, samples, options.AudioSource, cancel);
+        var seams = chunks.Skip(1).Select(c => c.Start / WhisperRules.SampleRate).ToList();
+        return new TranscriptionResult(segments, speakers, segments.Select(_ => (int?)null).ToList(), duration, voices, seams, output?.Quality);
+    }
+
+    /// <summary>large-v3-turbo（日文、韓文，M§138.5、D269）：同 Qwen3-ASR，先解碼整段、先辨識說話者，在換人處和安靜處切成最長 15 秒的段再轉；
+    /// 一次轉長的一段（從檔案依序讀，每段 10 分鐘）turbo 會跳過整句（同 Mac 的 runWhisperTurns）</summary>
+    TranscriptionResult? RunWhisperTurns(string audio, CancellationToken cancel)
+    {
+        var samples = decoder.Decode(audio, cancel);
+        if (!ShouldContinue()) return null;
+        var duration = samples.Length / WhisperRules.SampleRate;
+        Progress(0);
+        Diarizer.Output? output = null;
+        var share = options.Diarize && duration > 5 ? 0.15 : 0.0;
+        if (share > 0)
+        {
+            Stage(L.T("辨識說話者"));
+            try { output = engines.Diarize(samples, options.MinSpeakers, p => Progress(p * share), cancel); }
+            catch (Exception e) when (e is not OperationCanceledException) { Log.Error($"diarization failed: {e.GetType().Name}"); }
+        }
+        if (!ShouldContinue()) return null;
+        Stage(L.T("轉錄"));
+        var control = new WhisperControl(p => Progress(share + p * (1 - share)), cancel) { GpuDevice = options.GpuDevice, Glossary = options.Glossary };
+        var chunks = QwenRules.Chunks(samples, output?.Turns ?? [], options.QwenChunkSeconds ?? QwenRules.MaxChunkSeconds,
+            options.QwenCutsAny ?? false, options.QwenSplitMixed ?? true);
+        var segments = engines.WhisperSamples(samples, chunks, modelPath, WhisperRules.Prompt(options.Glossary, options.Language),
+            options.Language.WhisperCode(), control);
         cancel.ThrowIfCancellationRequested();
         if (!ShouldContinue()) return null;
         List<int?> speakers = segments.Select(_ => (int?)null).ToList();

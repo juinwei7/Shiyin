@@ -1162,6 +1162,26 @@ public sealed class ServicesTests : IDisposable
         }
     }
 
+    /// <summary>large-v3-turbo（日文、韓文）先辨識說話者、切短段再轉（M§138.5、D269）；中文照舊從檔案依序讀</summary>
+    [Fact]
+    public void PipelineTurboTranscribesByTurns()
+    {
+        var audio = Path.Combine(home.Path, "a.wav");
+        WriteWav(audio, 1, 9);
+        var model = Path.Combine(home.Path, "model.bin");
+        File.WriteAllText(model, "x");
+        var engines = new FakeEngines();
+        var options = new TranscriptionOptions { Language = MeetingLanguage.Ja };
+        Assert.True(options.WhisperByTurns);
+        Assert.False((options with { Language = MeetingLanguage.Zh }).WhisperByTurns);
+        Assert.False((options with { Model = "other.bin" }).WhisperByTurns);
+        Assert.True((options with { Model = "other.bin", WhisperTurns = true }).WhisperByTurns);
+        var result = new TranscriptionPipeline(options, new WavDecoder(), engines, model).Run(audio, default)!;
+        Assert.Equal(["diarize 144000", "whisper-samples"], engines.Calls.Take(2));
+        Assert.Equal(9, result.Duration, 3);
+        Assert.Equal("japanese", options.TranscribedWith);
+    }
+
     [Fact]
     public void PipelineTranscribesAndAssignsSpeakers()
     {

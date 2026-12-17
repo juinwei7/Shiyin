@@ -72,4 +72,25 @@ final class EngineResolveTests: ShiyinTestCase {
         // 公司還提供時，已經送出去的照一般的伺服器轉錄（不是只去拿）
         check(inputs { $0.setting = "server"; $0.hasAccount = true; $0.serverTranscribes = true; $0.uploaded = true }, .server)
     }
+
+    /// whisper 先辨識說話者、切短段再轉（design §138.5、D269）：只有 large-v3-turbo 的語言；評估指定了模型、開關照指定的
+    func testWhisperByTurns() {
+        var options = TranscriptionOptions()
+        options.language = .ja
+        XCTAssertTrue(options.whisperByTurns)
+        options.language = MeetingLanguage(rawValue: "ko")!
+        XCTAssertTrue(options.whisperByTurns)
+        options.language = .zh
+        XCTAssertFalse(options.whisperByTurns)
+        options.language = .en
+        XCTAssertFalse(options.whisperByTurns)
+        options.language = .ja
+        options.model = "/tmp/other.bin"
+        XCTAssertFalse(options.whisperByTurns)
+        options.tuning = TranscriptionOptions.DecoderTuning(whisperTurns: true)
+        XCTAssertTrue(options.whisperByTurns)
+        options.model = nil
+        options.tuning = TranscriptionOptions.DecoderTuning(whisperTurns: false)
+        XCTAssertFalse(options.whisperByTurns)
+    }
 }
