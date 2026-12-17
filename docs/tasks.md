@@ -91,7 +91,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 2026-12-17 使用者：「可以針對用戶語系 用不同語言轉錄，讓轉錄更精確 準」；選了簡體預設 Qwen、英文換模型、整場確認語言、粵語和國語自動分辨。英文、粵語的評估 2026-12-17 做完了：英文維持 Breeze（D267）、粵語和國語分不開（D268），兩項都不用改 app。日文、韓文的整句漏掉（R166.6、D269）2026-12-17 修了。使用者定的順序：LA7 → LA1 → LA4 → LA6。評估、GPU 工作一次一個，跑之前看 `audio/recording/` 有沒有在錄音。
 
-- [ ] **LA6 拾音雲端配合**（雲端 repo，R166.5；2026-12-17 交給雲端的 session 規劃）：M§36.2 現在「引擎由伺服器決定」，app 送的 settings 沒有引擎：要雲端照 LA1 用 Qwen3-ASR，API 得加一個引擎偏好（app 的 Mac、Windows、iPhone、公司伺服器、雲端一起改，`server/settings.json` 的標準答案跟著變）；iPhone 的工作由工人整場確認語言（Windows 引擎的 `LanguageCheck.WholeFile`）、結果帶偵測到的語言（API 加欄位，app 端是 `ios` 分支）。寫進雲端 repo 的 requirements／design／tasks 再做
+- [ ] **LA6 拾音雲端配合**（R166.5）：雲端那邊的 LA6.1 2026-12-17 已經上線（雲端 repo：API 收 `settings.engine`、`detectLanguage`，狀態回 `language`、`detectedFrom`，gpu 工人照偏好用 Qwen3-ASR）；LA6.2（工人整場確認語言，用 Windows 引擎的 `LanguageCheck.WholeFile`）等這個分支推上 GitHub、雲端換 submodule 後做。app 這邊還沒做：Mac、Windows、iPhone 送雲端時帶 `settings.engine`（照 §138.1 的引擎）和 `detectLanguage`，拿到 `detectedFrom` 時同 §138.3 記下、顯示提示條；`server/settings.json` 的標準答案跟著變
 
 ## 等使用者決定
 
