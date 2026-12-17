@@ -1101,5 +1101,12 @@ const pages: Record<string, () => unknown> = {
   delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage, unsubscribed: unsubscribedPage,
 };
 pages[PAGE]?.();
+// 頁首的帳號：沒有記號（剛登入完直接轉回結帳頁、從信件點進分享）時問一次，登入了就換上頭像；
+// 我的訂閱這類頁面自己會 remember()，登入頁不用
+let marked = true;
+try { marked = localStorage.getItem('shiyinCloud') != null; } catch { /* 記不住：照樣問，只換這一頁 */ marked = false; }
+if (!marked && PAGE !== 'signin' && PAGE !== 'signinApp') {
+  api('/session').then((s: Json) => { if (s?.signedIn && s.user) remember(s.user); }).catch(() => { /* 頁首維持「登入」 */ });
+}
 // 雲端紀錄：列表和一場會議是同一頁，用 # 切換
 if (PAGE === 'records') window.addEventListener('hashchange', () => { recordsPage(); });
