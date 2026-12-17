@@ -185,7 +185,6 @@ enum AppSettings {
     static var useSystemTranscriber: Bool { d.string(forKey: transcriptionEngineKey) == "system" }
     /// 正式轉錄引擎（design §32.6）：breeze（聯發科）、qwen（阿里巴巴）、system、server
     static var transcriptionEngine: String { transcriptionEngine(stored: d.string(forKey: transcriptionEngineKey), chineseScript: chineseScript) }
-    /// 沒選過、不認得的值照「中文的字」（design §138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze
     /// 送伺服器轉錄時的引擎偏好（design §36.2、§138.1，雲端照它用 Qwen3-ASR）：用伺服器轉錄時存的是 server，看改用伺服器之前記的本機引擎
     static var serverEnginePreference: String? {
         serverEngine(stored: d.string(forKey: transcriptionEngineKey), localEngine: d.string(forKey: "accountLocalEngine"), chineseScript: chineseScript)  // l10n-skip
@@ -194,7 +193,7 @@ enum AppSettings {
     static func serverEngine(stored: String?, localEngine: String?, chineseScript: String) -> String? {
         transcriptionEngine(stored: stored == "server" ? localEngine : stored, chineseScript: chineseScript) == "qwen" ? "qwen" : nil  // l10n-skip
     }
-
+    /// 沒選過、不認得的值照「中文的字」（design §138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze
     static func transcriptionEngine(stored: String?, chineseScript: String) -> String {
         if let stored, ["breeze", "qwen", "system", "server"].contains(stored) { return stored }
         return chineseScript == "simplified" ? "qwen" : "breeze"  // l10n-skip

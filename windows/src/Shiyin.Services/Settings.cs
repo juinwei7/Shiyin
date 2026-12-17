@@ -385,12 +385,12 @@ public sealed class AppSettings
     public bool UseFastTranscriber => String(TranscriptionEngineKey) == "system";
     /// <summary>正式轉錄的引擎：breeze、qwen、system、server（同 Mac 的 transcriptionEngine，M§32.3）</summary>
     public string TranscriptionEngine => TranscriptionEngineFor(String(TranscriptionEngineKey), ChineseScript);
-    /// <summary>沒選過時照「中文的字」（M§138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze</summary>
     /// <summary>送伺服器轉錄時的引擎偏好（M§36.2、M§138.1，雲端照它用 Qwen3-ASR）：用伺服器轉錄時存的是 server，看改用伺服器之前記的本機引擎</summary>
     public string? ServerEnginePreference => ServerEngineFor(String(TranscriptionEngineKey), String(ServerUse.LocalEngineKey), ChineseScript);
     /// <summary>沒記的照「中文的字」的預設；是 Qwen3-ASR 才帶（其他照伺服器的預設，同 Mac 的 serverEngine）</summary>
     public static string? ServerEngineFor(string? stored, string? localEngine, string chineseScript) =>
         TranscriptionEngineFor(stored == "server" ? localEngine : stored, chineseScript) == "qwen" ? "qwen" : null;  // l10n-skip
+    /// <summary>沒選過、不認得的值照「中文的字」（M§138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze</summary>
     public static string TranscriptionEngineFor(string? stored, string chineseScript) =>
         stored is "breeze" or "qwen" or "system" or "server" ? stored : chineseScript == "simplified" ? "qwen" : "breeze";  // l10n-skip
     public bool UseQwen => TranscriptionEngine == "qwen";
