@@ -87,6 +87,17 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **Q2 iPhone**（`ios` 分支合 main 之後）：iPhone 共用 `ServerTranscriber`、`MeetingDetailView`、`openCloudPricing`（iOS 打開 App 裡的訂閱），合了就有；`ServerNote` 在 `ios` 分支多了 `needsSignIn`、`cloudOff`，跟這次的 `upgrade` 同一個位置，合的時候兩邊都留。驗證：模擬器接假的雲端（`--plan free`／`pro`），會議頁的說明、「訂閱優先轉錄…」打開訂閱的畫面
 
+## 依語系、語言選更準的轉錄（R166，design §138，D265、D266）
+
+2026-12-17 使用者：「可以針對用戶語系 用不同語言轉錄，讓轉錄更精確 準」；選了簡體預設 Qwen、英文換模型、整場確認語言、粵語和國語自動分辨。評估、GPU 工作一次一個，跑之前看 `audio/recording/` 有沒有在錄音。
+
+- [ ] **LA1 簡體預設 Qwen3-ASR**（Mac、Windows，§138.1）：`transcriptionEngine` 沒有值時看 `chineseScript`；引導、設定頁、模型下載照這個預設；雲端送 `settings.engine`。驗證：單元測試三個例子（Mac `swift test`、Windows 測試）；DEBUG 用暫存的 `SHIYIN_HOME`、`-AppleLanguages "(zh-Hans)"`、沒存過引擎 → 設定頁顯示 Qwen、開始下載 Qwen、下載完轉一場中文會議 `transcribedWith` 是 qwen；同樣條件設定裡選 Breeze → 之後照 Breeze；繁體介面照舊 Breeze。測完照規矩還原共用設定（`defaults` 存前、diff 後）
+- [ ] **LA2 英文會議的評估**（§138.2）：`make-eval-data-langs.py` 加 `en-synth`；`ami`、`en-synth` 跑 Breeze、turbo、Qwen。驗證：結果表、決定寫進 §138.2（換的話補 D#，接著做 LA3）
+- [ ] **LA3 英文換模型**（LA2 決定換才做）：語言檔英文的 `transcription`、設定頁和重新轉錄的說明（「日文和韓文轉錄模型」的字跟著改）、模型下載、dump-golden。驗證：英文會議下載 turbo、轉一場 `ami` 的錯字率跟評估一樣；中文會議不受影響；標準答案重跑兩次相同
+- [ ] **LA4 整場確認語言**（Mac、Windows，§138.3）：`language_source` 的 migration 和每個改語言的地方；`JobRunner` 轉錄前的偵測；會議頁的提示和「改回」；`detect-eval whole`。驗證：§138.3 的「驗證」那幾項；migration 跑過使用者資料庫的複本（照規矩，不碰正式資料）；Windows 在虛擬機匯入同一個檔走一次
+- [ ] **LA5 粵語和國語的評估**（§138.4）：turbo 的偵測跑粵語、國語各組。驗證：結果寫進 §138.4；分得開就另外加實作的任務（下載條件、R63.5 改寫、自動偵測的評估重跑）
+- [ ] **LA6 拾音雲端配合**（雲端 repo，R166.5）：工人照 `settings.engine` 用 Qwen3-ASR；英文換模型時工人跟著；iPhone 的工作由工人偵測語言、結果帶偵測到的語言（API 加欄位，app 端是公開 Shiyin `ios` 分支）。寫進雲端 repo 的 requirements／design／tasks 再做
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。
