@@ -7,7 +7,8 @@ type Child = Node | string | number | null | undefined | false | Child[];
 
 const root = document.getElementById('cloud') as HTMLElement;
 const API = (root.dataset.api ?? '').replace(/\/+$/, '');
-const PAGE = root.dataset.page ?? '';
+// 側欄的幾頁之間換頁不重新載入（下面的 navigate），PAGE 跟著換
+let PAGE = root.dataset.page ?? '';
 const PREFIX = root.dataset.prefix ?? '';
 const LANG = root.dataset.lang ?? 'zh';
 const T: Json = JSON.parse(document.getElementById('cloud-text')?.textContent ?? '{}');
@@ -117,7 +118,13 @@ class ApiError extends Error {
   }
 }
 
-async function api(path: string, options: { method?: string; body?: Json } = {}): Promise<Json> {
+// 換頁（navigate）時加一：上一頁還在等的 API 回來之後停住，不要畫到新的一頁上。keep：側欄、頁首這類換頁也留著的
+let generation = 0;
+const hang = () => new Promise<Json>(() => {});
+
+async function api(path: string, options: { method?: string; body?: Json; keep?: boolean } = {}): Promise<Json> {
+  const gen = generation;
+  const stale = () => !options.keep && gen !== generation;
   let response: Response;
   try {
     response = await fetch(API + '/web/v1' + path, {
@@ -127,9 +134,11 @@ async function api(path: string, options: { method?: string; body?: Json } = {})
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
   } catch {
+    if (stale()) return hang();
     throw new ApiError('offline', 0, null);
   }
   const data = await response.json().catch(() => null);
+  if (stale()) return hang();
   if (!response.ok) throw new ApiError(data?.error?.kind ?? 'error', response.status, data?.error ?? null);
   return data;
 }
@@ -149,10 +158,12 @@ function remember(user: Json) {
     if (el.dataset.label) el.setAttribute('aria-label', el.dataset.label.replace('{name}', name));
     el.hidden = false;
   }
+  for (const el of document.querySelectorAll<HTMLElement>('.head-signin, .menu-signin')) el.hidden = true;
 }
 function forget() {
   try { localStorage.removeItem('shiyinCloud'); } catch { /* 同上 */ }
   for (const el of document.querySelectorAll<HTMLElement>('.head-account, .menu-account')) el.hidden = true;
+  for (const el of document.querySelectorAll<HTMLElement>('.head-signin, .menu-signin')) el.hidden = false;
 }
 // 頭像的字：名字的第一個字（英文大寫）
 const initial = (name: string) => (Array.from((name || '?').trim())[0] ?? '?').toUpperCase();
@@ -167,11 +178,15 @@ function fail(error: unknown, texts: Json = {}) {
   const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
   if (e.kind === 'signed_out') return signIn();
   const message = texts[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error);
-  render(h('div', { class: 'cloud-card' }, h('p', { class: 'cloud-notice bad', role: 'alert' }, message),
+  const box = h('div', { class: 'cloud-card' }, h('p', { class: 'cloud-notice bad', role: 'alert' }, message),
     // 網頁付款還沒開（R136.12）：重試沒用，改給 iPhone 版的頁面
     h('p', {}, e.kind === 'payments_unavailable' ? h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)
-      : h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T.common.retry))));
+      : h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T.common.retry)));
+  // 側欄的頁面：錯誤只放右邊，側欄留著（還能換到別頁）
+  if (SIDE_PAGES.includes(PAGE) && root.querySelector(':scope > .acct')) return renderAccount(PAGE, box);
+  render(box);
 }
+const SIDE_PAGES = ['account', 'plans', 'devices', 'shares', 'records'];
 
 // 按鈕送出時先關掉，失敗時開回來、說明
 async function act(button: HTMLButtonElement, action: () => Promise<void>, texts: Json = {}) {
@@ -214,6 +229,7 @@ const ICONS: Record<string, string> = {
   records: '<path d="M6 16.5h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 5.2 8.6 4 4 0 0 0 6 16.5z"/>',
   signout: '<path d="M8 4.5H5.5A1.5 1.5 0 0 0 4 6v8a1.5 1.5 0 0 0 1.5 1.5H8"/><path d="M12 13.5L15.5 10 12 6.5"/><path d="M15.5 10H8"/>',
   tick: '<path d="M3.5 8.4l3 3 6-6.6"/>',
+  lock: '<rect x="4.5" y="9" width="11" height="8" rx="1.8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
 };
 // 圖示是寫死的字串，用 innerHTML 放（不經過使用者的資料）
 function icon(name: string, size = 18): HTMLElement {
@@ -225,9 +241,11 @@ function icon(name: string, size = 18): HTMLElement {
 
 // 這一頁已經知道的登入者（我的訂閱拿 /account 時帶到）；不知道的頁面側欄另外問 /session
 let me: Json = null;
+// 點側欄換頁之後，畫好的標題要拿到焦點（navigate 設、renderAccount 用掉）
+let focusTitle = false;
 
 function accountSide(current: string) {
-  const link = (key: string, path: string) => h('a', { href: page(path), 'aria-current': key === current ? 'page' : null }, icon(key), h('span', {}, T.nav[key]));
+  const link = (key: string, path: string) => h('a', { href: page(path), 'data-key': key, 'aria-current': key === current ? 'page' : null }, icon(key), h('span', {}, T.nav[key]));
   const avatar = h('span', { class: 'avatar', 'aria-hidden': 'true' }, '·');
   const name = h('b', {});
   const email = h('span', {});
@@ -239,7 +257,7 @@ function accountSide(current: string) {
     remember(user);
   };
   if (me) fill(me);
-  else api('/session').then((s) => { if (s.signedIn && s.user) { me = s.user; fill(s.user); } }).catch(() => {});
+  else api('/session', { keep: true }).then((s) => { if (s.signedIn && s.user) { me = s.user; fill(s.user); } }).catch(() => {});
   const signout = h('button', { type: 'button', class: 'acct-signout' }, icon('signout'), h('span', {}, T.nav.signout)) as HTMLButtonElement;
   signout.addEventListener('click', () => act(signout, async () => {
     await post('/signout');
@@ -253,11 +271,28 @@ function accountSide(current: string) {
     signout);
 }
 
-// 個人頁的內容放進外框；精簡模式（?embed=1）只放內容
+// 個人頁的內容放進外框；精簡模式（?embed=1）只放內容。外框已經在了（換頁、重畫這一頁）就只換右邊，側欄留著
 function renderAccount(current: string, ...children: Child[]) {
   root.classList.add('acct-page');
   if (EMBED) return render(...children);
-  render(h('div', { class: 'acct' }, accountSide(current), h('div', { class: 'acct-main' }, ...children)));
+  const shell = root.querySelector(':scope > .acct');
+  const main = shell?.querySelector<HTMLElement>('.acct-main');
+  if (!shell || !main) return render(h('div', { class: 'acct' }, accountSide(current), h('div', { class: 'acct-main' }, ...children)));
+  markSide(current);
+  main.replaceChildren();
+  append(main, children);
+  main.removeAttribute('aria-busy');
+  // 點側欄換頁：焦點移到新的標題（念螢幕的人知道換頁了）
+  if (focusTitle) {
+    focusTitle = false;
+    const title = main.querySelector<HTMLElement>('h1');
+    if (title) { title.tabIndex = -1; title.focus({ preventScroll: true }); }
+  }
+}
+function markSide(current: string) {
+  for (const a of root.querySelectorAll<HTMLElement>('.acct-nav a')) {
+    if (a.dataset.key === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  }
 }
 
 const card = (title: string | null, ...children: Child[]) =>
@@ -437,6 +472,8 @@ async function accountPage() {
   remember(data.user);
   const query = new URLSearchParams(location.search);
   const flash = query.get('paid') ? t.notices.paid : t.notices[query.get('notice') ?? ''];
+  // 訊息只出現一次：網址拿掉參數，換頁再回來、上一頁不會又出現
+  if (query.has('paid') || query.has('notice')) history.replaceState(null, '', location.pathname + location.hash);
   const limits = data.plan.limits;
   const sub = data.subscription;
   const apple = sub?.managedBy === 'app_store';
@@ -777,8 +814,10 @@ async function checkoutPage() {
   const query = new URLSearchParams(location.search);
   const plan = query.get('plan') ?? '';
   const interval = query.get('interval') === 'year' ? 'year' : 'month';
-  let data: Json;
-  try { data = await api(`/checkout?plan=${encodeURIComponent(plan)}&interval=${interval}`); } catch (error) { return fail(error, t.errors); }
+  // 方案表只拿來寫年繳的原價（月繳 × 12），拿不到就不寫
+  const [got, plansGot] = await Promise.allSettled([api(`/checkout?plan=${encodeURIComponent(plan)}&interval=${interval}`), api('/plans')]);
+  if (got.status === 'rejected') return fail(got.reason, t.errors);
+  const data: Json = got.value;
   const per = data.price ? (data.price.interval === 'year' ? t.year : t.month) : '';
   const back = h('a', { class: 'btn ghost', href: page('/account/plans/') }, t.back);
   if (data.mode === 'current') return location.replace(page('/account/'));
@@ -791,51 +830,118 @@ async function checkoutPage() {
     return renderAccount('plans', head(t.changeH1), card(`${data.from.name} → ${data.to.name}`, h('p', {}, text), planPoints(data.to.limits), h('div', { class: 'row' }, go, back)));
   }
 
-  // 新訂閱（docs/website.md §25.5）：左邊嵌 Paddle 的表單，右邊摘要。金額照官網的寫法用含稅的（小計是定價、優惠是差額），
-  // Paddle 載入後今天付用它算的總額，稅金另外一行「其中稅金」（Paddle 的小計、折扣是未稅的，直接放會兜不起來）
+  // 新訂閱（docs/website.md §25.5）：左邊摘要、右邊嵌 Paddle 的表單。金額照官網的寫法用含稅的：先寫原價（月繳是定價，
+  // 年繳是月繳 × 12），再寫優惠（首月優惠、年繳優惠是差額）；Paddle 載入後今天付用它算的總額，稅金另外一行「其中稅金」
+  // （Paddle 的小計、折扣是未稅的，直接放會兜不起來）。
+  // 月繳／年繳切換不重新載入：另一個週期的資料先抓好，切的時候換網址（replaceState，上一頁還是回方案）、換摘要，Paddle 的表單關掉重開
   root.classList.add('co-page');
-  const amount = data.price.amount;
+  const monthly = plansGot.status === 'fulfilled'
+    ? plansGot.value.plans?.find((p: Json) => p.id === data.plan.id)?.prices?.find((x: Json) => x.interval === 'month')?.amount : null;
+  const checkoutUrl = (value: string) => page('/checkout/') + `?plan=${encodeURIComponent(plan)}&interval=${value}`;
+  const options: Record<string, Promise<Json>> = { [interval]: Promise.resolve(data) };
+  const load = (value: string) => (options[value] ??= api(`/checkout?plan=${encodeURIComponent(plan)}&interval=${value}`));
+  let current: Json = data;   // 摘要、表單現在是哪個週期的
+  let shown = interval;
+  let show = (_total: number, _tax: number | null) => {};
   const frame = h('div', { class: 'co-frame' }, h('p', { class: 'cloud-loading' }, t.loadingPay));
-  const cell = () => h('dd', {});
-  const lines = { subtotal: cell(), discount: cell(), tax: cell(), total: cell() };
-  const discountRow = h('div', { class: 'co-discount' }, h('dt', {}, t.introDiscount), lines.discount);
-  const taxRow = h('div', { class: 'co-tax' }, h('dt', {}, t.tax), lines.tax);
-  const show = (total: number, tax: number | null) => {
-    lines.subtotal.textContent = `NT$${money(amount)}`;
-    lines.discount.textContent = `−NT$${money(amount - total)}`;
-    discountRow.hidden = !(amount - total > 0);
-    lines.tax.textContent = tax == null ? '' : `NT$${number(tax, 2)}`;
-    taxRow.hidden = !(tax != null && tax > 0);
-    lines.total.textContent = `NT$${money(total)}`;
+
+  const summaryFor = (d: Json, value: string) => {
+    const amount = d.price.amount;
+    const list = value === 'year' && typeof monthly === 'number' && monthly * 12 > amount ? monthly * 12 : amount;
+    const cell = () => h('dd', {});
+    const lines = { subtotal: cell(), discount: cell(), tax: cell(), total: cell() };
+    const discountRow = h('div', { class: 'co-discount' }, h('dt', {}, value === 'year' ? t.yearDiscount : t.introDiscount), lines.discount);
+    const taxRow = h('div', { class: 'co-tax' }, h('dt', {}, t.tax), lines.tax);
+    show = (total: number, tax: number | null) => {
+      lines.subtotal.textContent = `NT$${money(list)}`;
+      lines.discount.textContent = `−NT$${money(list - total)}`;
+      discountRow.hidden = !(list - total > 0);
+      lines.tax.textContent = tax == null ? '' : `NT$${number(tax, 2)}`;
+      taxRow.hidden = !(tax != null && tax > 0);
+      lines.total.textContent = `NT$${money(total)}`;
+    };
+    show(d.intro ? d.intro.amount : amount, null);
+    const today = new Date();
+    const months = value === 'year' ? 12 : 1;
+    const lastDay = new Date(today.getFullYear(), today.getMonth() + months + 1, 0).getDate();
+    const renewal = new Date(today.getFullYear(), today.getMonth() + months, Math.min(today.getDate(), lastDay));
+    const switchTo = (v: string) => h('a', {
+      href: checkoutUrl(v), 'aria-current': v === value ? 'page' : null,
+      onclick: (event: MouseEvent) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        toggle(v);
+      },
+    }, v === 'month' ? T.plans.monthly : T.plans.yearly, v === 'year' ? h('span', { class: 'billing-save' }, t.saveShort) : null);
+    return h('aside', { class: 'co-summary' },
+      h('p', { class: 'acct-label' }, t.summary),
+      h('h2', { class: 'co-plan' }, d.plan.name),
+      h('p', { class: 'muted' }, T.plans.fit[d.plan.id] ?? ''),
+      h('nav', { class: 'co-switch', 'aria-label': T.plans.billing }, switchTo('month'), switchTo('year')),
+      planPoints(d.plan.limits),
+      h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, list > amount ? t.yearList : t.subtotal), lines.subtotal), discountRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total), taxRow),
+      h('p', { class: 'co-next' }, fmt(value === 'year' ? t.nextYear : t.nextMonth, { amount: money(amount), date: day(renewal.toISOString()) })));
   };
-  show(data.intro ? data.intro.amount : amount, null);
-  const today = new Date();
-  const months = interval === 'year' ? 12 : 1;
-  const lastDay = new Date(today.getFullYear(), today.getMonth() + months + 1, 0).getDate();
-  const renewal = new Date(today.getFullYear(), today.getMonth() + months, Math.min(today.getDate(), lastDay));
-  const switchTo = (value: string) => h('a', { href: page('/checkout/') + `?plan=${encodeURIComponent(plan)}&interval=${value}`, 'aria-current': value === interval ? 'page' : null },
-    value === 'month' ? T.plans.monthly : T.plans.yearly);
+  let summary = summaryFor(data, interval);
   const legal = h('p', { class: 'co-legal' }, ...rich(t.legal, {
     terms: h('a', { href: page('/terms/') }, t.terms), privacy: h('a', { href: page('/privacy/') }, t.privacy), refund: h('a', { href: page('/refund/') }, t.refund),
   }));
-  const summary = h('aside', { class: 'co-summary' },
-    h('p', { class: 'acct-label' }, t.summary),
-    h('h2', { class: 'co-plan' }, data.plan.name),
-    h('p', { class: 'muted' }, T.plans.fit[data.plan.id] ?? ''),
-    h('nav', { class: 'co-switch', 'aria-label': T.plans.billing }, switchTo('month'), switchTo('year')),
-    planPoints(data.plan.limits),
-    h('dl', { class: 'co-lines' }, h('div', {}, h('dt', {}, t.subtotal), lines.subtotal), discountRow, h('div', { class: 'co-total' }, h('dt', {}, t.total), lines.total), taxRow),
-    h('p', { class: 'co-next' }, fmt(interval === 'year' ? t.nextYear : t.nextMonth, { amount: money(amount), date: day(renewal.toISOString()) })),
-    h('p', { class: 'plan-assure' }, T.plans.assure),
-    legal);
+  // 付款那一欄：表單下面是保證（退款、取消、卡號）和條款，靠近付款按鈕
   render(h('div', { class: 'co' }, h('a', { class: 'co-back', href: page('/account/plans/') }, '← ' + t.back),
-    h('div', { class: 'co-grid' }, h('section', { class: 'co-pay' }, h('h1', {}, t.payH), frame, h('p', { class: 'hint' }, t.note)), summary)));
+    h('div', { class: 'co-grid' }, summary,
+      h('section', { class: 'co-pay' }, h('h1', {}, t.payH), frame, h('p', { class: 'co-assure' }, icon('lock'), h('span', {}, T.plans.assure)), legal))));
 
-  let paddle: Json;
+  let paddle: Json = null;
+  const success = location.origin + page('/account/?paid=1');
+  const toNumber = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n : typeof n === 'string' && n !== '' && Number.isFinite(Number(n)) ? Number(n) : null;
+  const settings = {
+    displayMode: 'inline', frameTarget: 'co-frame', frameInitialHeight: 450,
+    // color-scheme 跟 Paddle 的頁面一樣（light）：不一樣時瀏覽器會在框裡鋪一層不透明的白底，深色模式看起來像白色的方塊
+    frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none; color-scheme: light;',
+    variant: 'one-page', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    // Paddle 的繁體中文是 zh-TW（不認得 zh-Hant，會整個變英文）
+    locale: { zh: 'zh-TW', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
+  };
+  // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（雲端 design §10.1）；切走再切回來用同一筆
+  const transactions: Record<string, string> = {};
+  let opening = 0;
+  const open = async (d: Json) => {
+    const mine = ++opening;
+    if (mine > 1) paddle.Checkout.close();
+    frame.replaceChildren(h('p', { class: 'cloud-loading' }, t.loadingPay));
+    try {
+      if (!d.intro) paddle.Checkout.open({ items: d.paddle.items, customer: d.paddle.customer, customData: d.paddle.customData, settings });
+      else {
+        transactions[d.price.id] ??= (await post('/checkout/transaction', { price: d.price.id })).transactionId;
+        if (mine !== opening) return;   // 等交易的時候又切了週期
+        paddle.Checkout.open({ transactionId: transactions[d.price.id], customer: d.paddle.customer?.email ? { email: d.paddle.customer.email } : undefined, settings });
+      }
+    } catch (error) {
+      if (mine !== opening) return;
+      const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
+      if (e.kind === 'signed_out') return signIn();
+      frame.replaceChildren(h('p', { class: 'cloud-notice bad', role: 'alert' }, t.errors[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error)),
+        e.kind === 'payments_unavailable' ? h('p', {}, h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)) : null);
+    }
+  };
+
+  async function toggle(value: string) {
+    if (value === shown) return;
+    shown = value;
+    history.replaceState(null, '', checkoutUrl(value));
+    let d: Json;
+    try { d = await load(value); } catch { delete options[value]; location.href = checkoutUrl(value); return; }   // 拿不到：整頁載入，照一般的錯誤處理
+    if (value !== shown) return;   // 等的時候又切回去了
+    if (d.mode !== 'pay') { location.href = checkoutUrl(value); return; }
+    current = d;
+    const next = summaryFor(d, value);
+    summary.replaceWith(next);
+    summary = next;
+    if (paddle) open(d);   // Paddle 還沒載入好：載入好之後開 current
+  }
+
   try { paddle = await loadPaddle(); } catch (error) { return fail(error, t.errors); }
   if (data.paddle.sandbox) paddle.Environment.set('sandbox');
-  const success = location.origin + page('/account/?paid=1');
-  const value = (n: unknown) => typeof n === 'number' && Number.isFinite(n) ? n : typeof n === 'string' && n !== '' && Number.isFinite(Number(n)) ? Number(n) : null;
   paddle.Initialize({
     token: data.paddle.token,
     eventCallback: (event: Json) => {
@@ -844,32 +950,14 @@ async function checkoutPage() {
         // 摘要寫的是新台幣：Paddle 換成別的幣別時照舊用 API 的金額
         if (event.data.currency_code && event.data.currency_code !== 'TWD') return;
         const totals = event.data.totals;
-        const total = value(totals.total);
-        if (total != null) show(total, value(totals.tax));
+        const total = toNumber(totals.total);
+        if (total != null) show(total, toNumber(totals.tax));
       }
       if (event?.name === 'checkout.completed') location.href = success;
     },
   });
-  const settings = {
-    displayMode: 'inline', frameTarget: 'co-frame', frameInitialHeight: 450,
-    // color-scheme 跟 Paddle 的頁面一樣（light）：不一樣時瀏覽器會在框裡鋪一層不透明的白底，深色模式看起來像白色的方塊
-    frameStyle: 'width: 100%; min-width: 286px; background-color: transparent; border: none; color-scheme: light;',
-    variant: 'one-page', theme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
-    locale: { zh: 'zh-Hant', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
-  };
-  try {
-    // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（雲端 design §10.1）
-    if (!data.intro) paddle.Checkout.open({ items: data.paddle.items, customer: data.paddle.customer, customData: data.paddle.customData, settings });
-    else {
-      const { transactionId } = await post('/checkout/transaction', { price: data.price.id });
-      paddle.Checkout.open({ transactionId, customer: data.paddle.customer?.email ? { email: data.paddle.customer.email } : undefined, settings });
-    }
-  } catch (error) {
-    const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
-    if (e.kind === 'signed_out') return signIn();
-    frame.replaceChildren(h('p', { class: 'cloud-notice bad', role: 'alert' }, t.errors[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error)),
-      e.kind === 'payments_unavailable' ? h('p', {}, h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)) : null);
-  }
+  await open(current);
+  load(interval === 'year' ? 'month' : 'year').catch(() => { delete options[interval === 'year' ? 'month' : 'year']; });   // 先抓好另一個週期，切的時候不用等
 }
 
 // MARK: 分享的網頁版
@@ -1091,5 +1179,58 @@ const pages: Record<string, () => unknown> = {
   delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage, unsubscribed: unsubscribedPage,
 };
 pages[PAGE]?.();
+
+// MARK: 個人頁之間換頁（docs/website.md §25.4）
+// 側欄的五頁（還有內容裡連到這幾頁的連結）不重新載入整頁：換網址（pushState）、側欄先換選取、右邊變淡，資料到了只換右邊。
+// 頁首、側欄、登入者都留著；上一頁、下一頁照樣用。別的頁（結帳、刪除帳號…）照舊整頁載入
+const spaKind = (url: URL) => {
+  if (url.origin !== location.origin || !url.pathname.startsWith(PREFIX + '/')) return undefined;
+  return SIDE_PAGES.find((kind) => CLOUD_PATHS[kind] === url.pathname.slice(PREFIX.length));
+};
+const CLOUD_PATHS: Record<string, string> = { account: '/account/', plans: '/account/plans/', devices: '/account/devices/', shares: '/account/shares/', records: '/account/records/' };
+let shownPath = location.pathname;
+
+function navigate(url: URL, push: boolean): boolean {
+  const kind = spaKind(url);
+  const shell = root.querySelector(':scope > .acct');
+  if (!kind || !shell || EMBED) return false;
+  generation++;
+  if (push) history.pushState(null, '', url.pathname + url.search + url.hash);
+  PAGE = kind;
+  shownPath = url.pathname;
+  document.title = `${T.titles[kind]} · ${T.common.appName}`;
+  // 語言選單、頁尾的語言連到同一頁的別的語言
+  for (const a of document.querySelectorAll<HTMLAnchorElement>('a[hreflang]')) {
+    const other = /^\/(en|ja)(?=\/)/.exec(new URL(a.href).pathname)?.[0] ?? '';
+    if (a.closest('.lang, .foot')) a.setAttribute('href', other + url.pathname.slice(PREFIX.length));
+  }
+  markSide(kind);
+  shell.querySelector('.acct-main')?.setAttribute('aria-busy', 'true');
+  if (push) { window.scrollTo(0, 0); focusTitle = true; }
+  pages[kind]();
+  return true;
+}
+
+root.addEventListener('click', (event) => {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const a = (event.target as Element).closest?.('a[href]') as HTMLAnchorElement | null;
+  if (!a || a.target || a.hasAttribute('download')) return;
+  const url = new URL(a.href);
+  if (url.pathname === location.pathname && url.hash) return;   // 同一頁的 #（雲端紀錄點進一場）
+  if (navigate(url, true)) event.preventDefault();
+});
+window.addEventListener('popstate', () => {
+  const url = new URL(location.href);
+  if (url.pathname === shownPath) return;   // 只換了 #：雲端紀錄自己處理（hashchange）
+  if (!navigate(url, false)) location.reload();
+});
+
+// 頁首的帳號：沒有記號（剛登入完直接轉回結帳頁、從信件點進分享）時問一次，登入了就換上頭像；
+// 我的訂閱這類頁面自己會 remember()，登入頁不用
+let marked = true;
+try { marked = localStorage.getItem('shiyinCloud') != null; } catch { /* 記不住：照樣問，只換這一頁 */ marked = false; }
+if (!marked && PAGE !== 'signin' && PAGE !== 'signinApp') {
+  api('/session', { keep: true }).then((s: Json) => { if (s?.signedIn && s.user) remember(s.user); }).catch(() => { /* 頁首維持「登入」 */ });
+}
 // 雲端紀錄：列表和一場會議是同一頁，用 # 切換
-if (PAGE === 'records') window.addEventListener('hashchange', () => { recordsPage(); });
+window.addEventListener('hashchange', () => { if (PAGE === 'records') recordsPage(); });

@@ -87,12 +87,13 @@ const ICON = {
   phone: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2" width="9" height="16" rx="2"/><path d="M8.8 15.3h2.4" stroke-linecap="round"/></svg>',
   play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
   star: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
+  person: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="6.5" r="3"/><path d="M3.5 15.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2"/></svg>',
   menu: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg>',
 };
 
 // 窄螢幕的選單（§22.2）：頁首的連結放不下時，☰ 打開一塊整寬的面板：上面三個平台、下面企業版、方案、指南、版本說明。
 // 用 <details>，沒有 JavaScript 也能開關；motion.ts 讓它點外面、按 Esc、點了連結時收起
-function mobileMenu(lang, { here, windows }) {
+function mobileMenu(lang, { here, windows, guest }) {
   const c = content[lang];
   const cur = (key) => (here === key ? ' aria-current="page"' : '');
   const platform = (key, href, icon, name) => `<a href="${href}"${cur(key)}>${icon}<span>${name}</span></a>`;
@@ -106,15 +107,19 @@ function mobileMenu(lang, { here, windows }) {
     <summary aria-label="${c.nav.menu}">${ICON.menu}</summary>
     <nav class="menu-panel" aria-label="${c.nav.menu}">
 ${SITE.cloudApi ? `      <a class="menu-account" href="${content[lang].prefix}/account/" hidden><span class="avatar" aria-hidden="true"></span><span class="menu-account-text"><b class="who"></b><span>${cloudText[lang].nav.account}</span></span></a>
+` : ''}${guest ? `      <a class="menu-signin" href="${cloudSignin(lang)}"><span class="avatar guest" aria-hidden="true">${ICON.person}</span><span class="menu-account-text"><b>${cloudText[lang].nav.signin}</b><span>${cloudText[lang].nav.signinHint}</span></span></a>
 ` : ''}      <div class="menu-platforms">${platform('home', ROUTES.home(lang), ICON.laptop, 'Mac')}${windows ? platform('windows', ROUTES.windows(lang), ICON.desktop, 'Windows') : ''}${platform('iphone', ROUTES.iphone(lang), ICON.phone, 'iPhone')}</div>
       <ul class="menu-links">${links.map(([key, url, text]) => `<li><a href="${url}"${cur(key)}>${text}</a></li>`).join('')}</ul>
     </nav>
   </details>`;
 }
 
-// 頁首的登入狀態（§25.3）：登入過拾音雲端的瀏覽器才查（motion.js），確認了才拿掉 hidden；點了到「我的訂閱」
-function headAccount(lang) {
-  return `<a class="head-account" href="${content[lang].prefix}/account/" data-api="${escape(SITE.cloudApi)}" data-label="${escape(`${cloudText[lang].nav.account}${lang === 'en' ? ': ' : '：'}{name}`)}" hidden><span class="avatar" aria-hidden="true"></span><span class="who"></span></a>`;
+// 拾音雲端的登入頁，登入完到「我的訂閱」
+const cloudSignin = (lang) => `${content[lang].prefix}/signin/?return=${encodeURIComponent(`${content[lang].prefix}/account/`)}`;
+
+// 頁首的登入狀態（§25.3）：先是「登入」（guest：登入頁自己不放）；登入過拾音雲端的瀏覽器 motion.js 去查，確認了換成頭像和名字，點了到「我的訂閱」
+function headAccount(lang, { guest }) {
+  return `${guest ? `<a class="head-signin" href="${cloudSignin(lang)}" aria-label="${cloudText[lang].nav.signin}">${ICON.person}<span>${cloudText[lang].nav.signin}</span></a>\n  ` : ''}<a class="head-account" href="${content[lang].prefix}/account/" data-api="${escape(SITE.cloudApi)}" data-label="${escape(`${cloudText[lang].nav.account}${lang === 'en' ? ': ' : '：'}{name}`)}" hidden><span class="avatar" aria-hidden="true"></span><span class="who"></span></a>`;
 }
 
 // 語言選單：跟 app 的語言選單一樣（地球、目前的語言、箭頭），目前的語言打勾。用 <details>，不需要 script
@@ -144,6 +149,8 @@ function layout({ lang, site, css, route, paths, title, description, body, head 
   const indexable = !noindex && Boolean(route || paths);
   // 頁首（§4.12、§22.2）：三個平台並排、目前這一頁的那一項底下一條線；指南的各頁沒有 route，看網址
   const here = route ?? (paths && Object.values(paths).some((p) => p.includes('/guides/')) ? 'guides' : null);
+  // 登入頁（含 app 的登入）不放頁首的「登入」
+  const guest = SITE.cloudApi && !(paths?.[lang] ?? '').startsWith(`${c.prefix}/signin/`);
   const navLink = (key, href, text) => `<a class="sub" href="${href}"${here === key ? ' aria-current="page"' : ''}>${text}</a>`;
   // 頁首的「下載」：Windows、iPhone 頁到這一頁的下載區；其他頁到首頁的，用 Windows、iPhone 的訪客到那個平台的（platform.js）
   const onPlatformPage = route === 'windows' || route === 'iphone';
@@ -194,9 +201,9 @@ ${windows ? `    ${navLink('windows', ROUTES.windows(lang), 'Windows')}\n` : ''}
     ${navLink('pricing', ROUTES.pricing(lang), pricing[lang].navLabel)}
 ${guidesLangs().includes(lang) ? `    ${navLink('guides', ROUTES.guides(lang), c.guides.nav)}\n` : ''}  </nav>
   ${languageMenu(lang, href)}
-${SITE.cloudApi ? `  ${headAccount(lang)}
+${SITE.cloudApi ? `  ${headAccount(lang, { guest })}
 ` : ''}  ${headDownload}
-  ${mobileMenu(lang, { here, windows })}
+  ${mobileMenu(lang, { here, windows, guest })}
 </div>
 </header>
 <main>
@@ -574,7 +581,7 @@ export function pricingPage({ lang, site, css, plansCss, pricingCss, windows, st
     head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
     body: pricingBody(lang, { escape, stats, hrefs: {
       download: `${ROUTES.home(lang)}#download`, iphone: ROUTES.iphone(lang), enterprise: ROUTES.enterprise(lang), refund: ROUTES.refund(lang),
-      signin: cloudPages ? `${prefix}/signin/?return=${encodeURIComponent(`${prefix}/account/`)}` : null,
+      signin: cloudPages ? cloudSignin(lang) : null,
       checkout: cloudPages ? `${prefix}/checkout/` : null,
     } }),
   });

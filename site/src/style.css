@@ -48,15 +48,20 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .site-head.scrolled { border-bottom-color: var(--line); background: color-mix(in srgb, var(--bg) 90%, transparent); }
 .head-download { flex: none; padding: 6px 16px; border-radius: 980px; background: var(--accent); color: var(--on-accent); font-size: 14px; font-weight: 600; }
 .head-download:hover { text-decoration: none; filter: brightness(1.08); }
-/* 頁首的登入狀態（§25.3）：頭像（名字的第一個字）和名字，點了到「我的訂閱」；窄的時候只剩頭像 */
-.head-account { display: flex; flex: none; align-items: center; gap: 8px; max-width: 190px; padding: 3px 12px 3px 3px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: 14px; line-height: 1.3; }
+/* 頁首的登入狀態（§25.3）：沒登入是框線的「登入」（跟旁邊實心的「下載」一主一副）；登入了換成頭像（名字的第一個字）和名字，點了到「我的訂閱」；窄的時候只剩頭像 */
+.head-signin { flex: none; padding: 5px 14px; border: 1px solid var(--line); border-radius: 980px; color: var(--text); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.head-signin:hover { background: var(--hover); text-decoration: none; }
+.head-signin svg { display: none; }
+/* 放不下時先縮名字（「…」），不要擠到連結換行：flex-shrink 比別人大很多；min-width: 0 才縮得到比名字短 */
+.head-account { display: flex; flex: 0 100 auto; min-width: 0; align-items: center; gap: 8px; max-width: 190px; padding: 3px 12px 3px 3px; border: 1px solid var(--line); border-radius: 999px; color: var(--text); font-size: 14px; line-height: 1.3; }
 .head-account:hover { background: var(--hover); text-decoration: none; }
-.head-account[hidden], .menu-account[hidden] { display: none; }
+.head-account[hidden], .menu-account[hidden], .head-signin[hidden], .menu-signin[hidden] { display: none; }
 .head-account .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .avatar { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; line-height: 1; }
-.menu-account { display: flex; align-items: center; gap: 12px; max-width: 640px; margin: 0 auto 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
-.menu-account:hover { background: var(--hover); text-decoration: none; }
-.menu-account .avatar { width: 36px; height: 36px; font-size: 15px; }
+.menu-account, .menu-signin { display: flex; align-items: center; gap: 12px; max-width: 640px; margin: 0 auto 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+.menu-account:hover, .menu-signin:hover { background: var(--hover); text-decoration: none; }
+.menu-account .avatar, .menu-signin .avatar { width: 36px; height: 36px; font-size: 15px; }
+.avatar.guest { background: var(--soft); color: var(--muted); }
 .menu-account-text { display: grid; min-width: 0; line-height: 1.4; }
 .menu-account-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-account-text span { color: var(--muted); font-size: 14px; }
@@ -68,6 +73,8 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .announce-close:hover { background: var(--hover); color: var(--text); }
 .top .home { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
 .top .home:hover { text-decoration: none; }
+/* 頁首的字不換行（日文可以逐字斷，被壓一點就變兩行）：放不下時由帳號的名字縮 */
+.top .home, .top > nav a, .top .lang summary { white-space: nowrap; }
 .top .home img { width: 26px; height: 26px; }
 .top > nav { margin-left: auto; display: flex; align-items: center; gap: 22px; }
 .top > nav a { color: var(--muted); }
@@ -95,17 +102,28 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 .menu-links a:hover { text-decoration: none; color: var(--accent); }
 .menu-links a[aria-current="page"] { color: var(--accent); font-weight: 600; }
 @media (max-width: 860px) {
-  .head-account { padding: 0; border: 0; }
-  .head-account .who { display: none; }
   .top > nav a.sub, .top > nav .nav-sep { display: none; }
   .top { gap: 14px; }
   .top .lang { margin-left: auto; }
   .menu { display: block; }
 }
+/* 英文、日文的「Sign in」「ログイン」放不下：「登入」只剩人像圖示。520 以下跟「Download」並排；861～920 連結都還在頁首 */
+@media (max-width: 520px), (min-width: 861px) and (max-width: 920px) {
+  .head-signin { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; }
+  .head-signin svg { display: block; }
+  .head-signin span { display: none; }
+}
+/* 920 以下名字也放不下：只剩頭像 */
+@media (max-width: 920px) {
+  .head-account { padding: 0; border: 0; }
+  .head-account .who { display: none; }
+}
+/* 放不下（日文的「日本語」「ダウンロード」最寬）：頭像、「登入」收進 ☰ 的面板（最上面一列） */
+@media (max-width: 420px) {
+  .head-account, .head-signin { display: none; }
+}
 /* 很窄的手機（360 寬）上英文的「English」「Download」放得下 */
 @media (max-width: 400px) {
-  /* 放不下：頭像收進 ☰ 的面板（最上面一列帳號） */
-  .head-account { display: none; }
   .top { gap: 10px; padding-left: 16px; padding-right: 16px; }
   .head-download { padding: 6px 12px; }
 }
