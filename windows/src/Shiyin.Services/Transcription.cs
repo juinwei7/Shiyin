@@ -120,12 +120,17 @@ public sealed class SpeechEngines(ModelStore models, Func<GpuAcceleration.QwenGp
         }
     }
 
+    /// <summary>說話者辨識在哪裡算、用幾個執行緒（null 用 Diarizer.Options 的預設）；app 照預設，伺服器的工人自己設</summary>
+    public string DiarizerProvider { get; init; } = "cpu";
+    public int? DiarizerThreads { get; init; }
+
     public Diarizer.Options DiarizerOptions
     {
         get
         {
             var files = models.InfoOf(ModelStore.Model.Diarization).Files;
-            return new Diarizer.Options(models.PathOf(files[0]), models.PathOf(files[1]));
+            var options = new Diarizer.Options(models.PathOf(files[0]), models.PathOf(files[1])) { Provider = DiarizerProvider };
+            return DiarizerThreads is { } threads ? options with { Threads = threads } : options;
         }
     }
 
@@ -174,7 +179,7 @@ public sealed class SpeechEngines(ModelStore models, Func<GpuAcceleration.QwenGp
     public List<float[]?> Embed(float[] samples, IReadOnlyList<(double Start, double End)> spans, CancellationToken cancel)
     {
         var options = DiarizerOptions;
-        using var embedder = new SpeakerEmbedder(options.EmbeddingModel, options.Threads);
+        using var embedder = new SpeakerEmbedder(options.EmbeddingModel, options.Threads, options.Provider);
         var result = new List<float[]?>(spans.Count);
         foreach (var (start, end) in spans)
         {

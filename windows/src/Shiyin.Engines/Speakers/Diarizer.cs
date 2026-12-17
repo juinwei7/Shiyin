@@ -17,6 +17,8 @@ public sealed class Diarizer : IDisposable
         /// <summary>sherpa-onnx 固定分成幾群：分得很細，切出的段落才不會跨兩個人（T-W4）</summary>
         public int SegmentClusters { get; init; } = 30;
         public int Threads { get; init; } = Math.Max(1, Math.Min(4, Environment.ProcessorCount - 2));
+        /// <summary>onnxruntime 在哪裡算（sherpa-onnx 的 provider）：cpu（app 一律）；伺服器有 NVIDIA 顯示卡時給 cuda（要 sherpa-onnx 的 GPU 版）</summary>
+        public string Provider { get; init; } = "cpu";
         public float MinDurationOn { get; init; } = 0.3f;
         public float MinDurationOff { get; init; } = 0.5f;
         /// <summary>pyannote 每次往後移多少（10 秒窗的比例）：sherpa-onnx 預設 0.1；0.5 快五倍，結果差不多（T-W4）</summary>
@@ -44,15 +46,15 @@ public sealed class Diarizer : IDisposable
         config.Segmentation.Pyannote.Model = options.SegmentationModel;
         config.Segmentation.Pyannote.WindowShiftRatio = options.WindowShiftRatio;
         config.Segmentation.NumThreads = options.Threads;
-        config.Segmentation.Provider = "cpu";
+        config.Segmentation.Provider = options.Provider;
         config.Embedding.Model = options.SegmentationEmbeddingModel ?? options.EmbeddingModel;
         config.Embedding.NumThreads = options.Threads;
-        config.Embedding.Provider = "cpu";
+        config.Embedding.Provider = options.Provider;
         config.Clustering.NumClusters = options.SegmentClusters;
         config.MinDurationOn = options.MinDurationOn;
         config.MinDurationOff = options.MinDurationOff;
         diarization = new OfflineSpeakerDiarization(config);
-        embedder = new SpeakerEmbedder(options.EmbeddingModel, options.Threads);
+        embedder = new SpeakerEmbedder(options.EmbeddingModel, options.Threads, options.Provider);
     }
 
     public void Dispose()

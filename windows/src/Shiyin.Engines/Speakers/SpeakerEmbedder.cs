@@ -8,9 +8,10 @@ public sealed class SpeakerEmbedder : IDisposable
 {
     readonly SpeakerEmbeddingExtractor extractor;
 
-    public SpeakerEmbedder(string model, int threads)
+    /// <summary>provider：onnxruntime 在哪裡算（同 Diarizer.Options.Provider）</summary>
+    public SpeakerEmbedder(string model, int threads, string provider = "cpu")
     {
-        var config = new SpeakerEmbeddingExtractorConfig { Model = model, NumThreads = threads, Provider = "cpu" };
+        var config = new SpeakerEmbeddingExtractorConfig { Model = model, NumThreads = threads, Provider = provider };
         extractor = new SpeakerEmbeddingExtractor(config);
     }
 
