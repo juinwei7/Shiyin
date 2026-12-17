@@ -404,6 +404,26 @@ public sealed partial class EnterpriseTests
         ServerUse.SetSummarizer(fresh, true);
         ServerUse.SetSummarizer(fresh, false);
         Assert.Equal(("breeze", (LLMProvider?)null), (fresh.TranscriptionEngine, fresh.ChosenProvider));
+        // 沒選過引擎的不記成 breeze、也不留之前記的舊值，改回時照「中文的字」的預設（簡體是 Qwen3-ASR，M§138.1）
+        var simplified = AppSettings.InMemory();
+        simplified.Set(AppSettings.ChineseScriptKey, "simplified");
+        simplified.Set(ServerUse.LocalEngineKey, "breeze");
+        Assert.Equal("qwen", simplified.TranscriptionEngine);
+        ServerUse.SetTranscription(simplified, true);
+        ServerUse.SetTranscription(simplified, false);
+        Assert.Null(simplified.String(AppSettings.TranscriptionEngineKey));
+        Assert.Equal("qwen", simplified.TranscriptionEngine);
+    }
+
+    /// <summary>正式轉錄引擎沒選過時照「中文的字」（M§138.1、D265）：簡體 Qwen3-ASR、繁體 Breeze；選過的照選的</summary>
+    [Fact]
+    public void TranscriptionEngineDefaultFollowsChineseScript()
+    {
+        Assert.Equal("qwen", AppSettings.TranscriptionEngineFor(null, "simplified"));
+        Assert.Equal("breeze", AppSettings.TranscriptionEngineFor("breeze", "simplified"));
+        Assert.Equal("breeze", AppSettings.TranscriptionEngineFor(null, "traditional"));
+        Assert.Equal("qwen", AppSettings.TranscriptionEngineFor("qwen", "traditional"));
+        Assert.Equal("server", AppSettings.TranscriptionEngineFor("server", "simplified"));
     }
 
     /// <summary>

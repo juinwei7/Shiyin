@@ -383,8 +383,11 @@ public sealed class AppSettings
     public bool IdleStop => Flag(IdleStopKey, true);
     /// <summary>正式轉錄用快速辨識（Mac 的「macOS 內建」，D45）：設定值同 Mac 是 system</summary>
     public bool UseFastTranscriber => String(TranscriptionEngineKey) == "system";
-    /// <summary>正式轉錄的引擎：breeze（預設）、qwen、system（同 Mac 的 transcriptionEngine，M§32.3）</summary>
-    public string TranscriptionEngine => String(TranscriptionEngineKey) ?? "breeze";
+    /// <summary>正式轉錄的引擎：breeze、qwen、system、server（同 Mac 的 transcriptionEngine，M§32.3）</summary>
+    public string TranscriptionEngine => TranscriptionEngineFor(String(TranscriptionEngineKey), ChineseScript);
+    /// <summary>沒選過時照「中文的字」（M§138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze</summary>
+    public static string TranscriptionEngineFor(string? stored, string chineseScript) =>
+        stored is { Length: > 0 } ? stored : chineseScript == "simplified" ? "qwen" : "breeze";  // l10n-skip
     public bool UseQwen => TranscriptionEngine == "qwen";
     public string CompatibleBaseUrl => String(CompatibleBaseUrlKey) ?? "";
     /// <summary>模型從哪裡下載（R157）：ModelSource.HuggingFace（預設）或 ModelSource.Mirror</summary>

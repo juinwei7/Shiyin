@@ -183,10 +183,12 @@ enum AppSettings {
     static var idleStop: Bool { flag(idleStopKey, default: true) }
     /// 正式轉錄用 macOS 內建辨識（design §6.2.1）
     static var useSystemTranscriber: Bool { d.string(forKey: transcriptionEngineKey) == "system" }
-    /// 正式轉錄引擎（design §32.6）：breeze（預設，聯發科）、qwen（阿里巴巴，可選）、system；不認得的值當 breeze
-    static var transcriptionEngine: String {
-        let value = d.string(forKey: transcriptionEngineKey) ?? ""
-        return ["breeze", "qwen", "system", "server"].contains(value) ? value : "breeze"
+    /// 正式轉錄引擎（design §32.6）：breeze（聯發科）、qwen（阿里巴巴）、system、server
+    static var transcriptionEngine: String { transcriptionEngine(stored: d.string(forKey: transcriptionEngineKey), chineseScript: chineseScript) }
+    /// 沒選過、不認得的值照「中文的字」（design §138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze
+    static func transcriptionEngine(stored: String?, chineseScript: String) -> String {
+        if let stored, ["breeze", "qwen", "system", "server"].contains(stored) { return stored }
+        return chineseScript == "simplified" ? "qwen" : "breeze"  // l10n-skip
     }
     /// 模型的下載來源（design §132.1、R157）：沒有值、不認得的值都是官方的 Hugging Face
     static var modelSource: ModelSource { ModelSource(setting: d.string(forKey: modelSourceKey)) }

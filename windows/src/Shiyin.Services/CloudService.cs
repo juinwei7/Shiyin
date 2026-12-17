@@ -143,6 +143,8 @@ public static class ServerUse
         if (useServer)
         {
             if (engine is { Length: > 0 } local && local != "server") settings.Set(LocalEngineKey, local);
+            // 沒選過引擎（照預設）不記，改回時回到預設（簡體的人是 Qwen3-ASR，M§138.1）；也不留之前記的舊值
+            else if (engine is not "server") settings.Remove(LocalEngineKey);
             settings.Set(AppSettings.TranscriptionEngineKey, "server");
         }
         else if (settings.String(LocalEngineKey) is { Length: > 0 } local && local != "server") settings.Set(AppSettings.TranscriptionEngineKey, local);

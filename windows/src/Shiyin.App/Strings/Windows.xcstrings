@@ -528,6 +528,23 @@
         }
       }
     },
+    "Qwen3-ASR 1.7B（阿里巴巴，建議）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3-ASR 1.7B (Alibaba, recommended)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3-ASR 1.7B（阿里巴巴，建议）"
+          }
+        }
+      }
+    },
     "Qwen3-ASR 的 AMD 顯示卡加速（Vulkan）": {
       "extractionState": "manual",
       "localizations": {
@@ -3795,6 +3812,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "会参考词汇表，多人会议的漏字和同音字比 Breeze 少；阿里巴巴开源的模型，全程在这台电脑上跑、不连网，输出会转成台湾繁体；需要下载约 2.5 GB 的模型和 llama.cpp 的可执行文件。日文会议改用 Whisper large-v3-turbo（574 MB）。"
+          }
+        }
+      }
+    },
+    "會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses your glossary; fewer dropped words and homophone errors than Breeze with mainland Mandarin accents and in multi-speaker meetings. An open-source model from Alibaba that runs entirely on this PC without network access. Downloads about 2.5 GB of model files plus the llama.cpp program."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会参考词汇表，大陆口音、多人会议的漏字和同音字比 Breeze 少；阿里巴巴开源的模型，全程在这台电脑上跑、不连网；需要下载约 2.5 GB 的模型和 llama.cpp 的可执行文件。"
           }
         }
       }

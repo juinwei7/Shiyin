@@ -1103,9 +1103,12 @@ public sealed class SettingsWindow : Window
         var transcription = Ui.Column(12);
         // 正式轉錄引擎（R4.1、M§32.3；Qwen3-ASR 見 design-windows §8.4）
         var engine = S.TranscriptionEngine;
+        // 「建議」跟著預設（「中文的字」是簡體的建議 Qwen3-ASR，M§138.1）
+        var simplified = S.ChineseScript == "simplified";  // l10n-skip
         var engines = new List<(string, string)>
         {
-            ("breeze", L.T("Breeze ASR 25（聯發科，建議）")), ("qwen", L.T("Qwen3-ASR 1.7B（阿里巴巴）")), ("system", L.T("快速辨識")),
+            ("breeze", simplified ? L.T("Breeze ASR 25（聯發科）") : L.T("Breeze ASR 25（聯發科，建議）")),
+            ("qwen", simplified ? L.T("Qwen3-ASR 1.7B（阿里巴巴，建議）") : L.T("Qwen3-ASR 1.7B（阿里巴巴）")), ("system", L.T("快速辨識")),
         };
         // 企業伺服器（R50.1）：登入過、公司沒有關掉伺服器轉錄（R50.9）才有。存著 server、公司卻不提供時顯示實際會用的 Breeze
         if (host.Enterprise.Transcribes) engines.Insert(0, ("server", host.Enterprise.DisplayName));
@@ -1124,7 +1127,10 @@ public sealed class SettingsWindow : Window
                 L.F("錄音會送到 %@（公司的伺服器）轉錄，轉完就刪；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。連不上時會等，也可以改在這台電腦轉錄。", host.Enterprise.Host),
                 L.T("錄音會送到拾音雲端轉錄，轉完就刪，扣方案的雲端轉錄分鐘；說話者辨識也在伺服器上做，聲紋只存在這台電腦。會參考詞彙表。忙碌時會等，也可以改在這台電腦轉錄。")),
             "system" => L.T("速度快很多，下載也小；但不參考詞彙表，英文專有名詞、人名比較容易錯。"),
-            "qwen" => L.T("會參考詞彙表，多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。") + OtherEngines(),
+            // 簡體的逐字稿本來就不轉繁體（M§32.5）
+            "qwen" => (simplified
+                ? L.T("會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。")
+                : L.T("會參考詞彙表，多人會議的漏字和同音字比 Breeze 少；阿里巴巴開源的模型，全程在這台電腦上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型和 llama.cpp 的執行檔。")) + OtherEngines(),
             _ => L.T("會參考詞彙表，中英夾雜、專有名詞比較準；聯發科開源的台灣模型，需要下載約 1.7 GB。") + OtherEngines(),
         }));
         transcription.Children.Add(Ui.Toggle(L.T("轉錄時辨識說話者"), S.Diarize, on => S.Set(AppSettings.DiarizeKey, on)));

@@ -1374,22 +1374,30 @@ extension AppModel {
     /// 引導、彈窗的「轉錄」選單和設定頁的開關共用
     func setServerTranscription(_ on: Bool) {
         let defaults = UserDefaults.standard
-        let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey) ?? "breeze"
         if on {
-            if engine != "server" { defaults.set(engine, forKey: "accountLocalEngine") }  // l10n-skip
+            Self.rememberLocalEngine(defaults)
             defaults.set("server", forKey: AppSettings.transcriptionEngineKey)
+        } else if let local = defaults.string(forKey: "accountLocalEngine"), local != "server" {  // l10n-skip
+            defaults.set(local, forKey: AppSettings.transcriptionEngineKey)
         } else {
-            let local = defaults.string(forKey: "accountLocalEngine") ?? "breeze"  // l10n-skip
-            defaults.set(local == "server" ? "breeze" : local, forKey: AppSettings.transcriptionEngineKey)
+            // 改用伺服器之前沒選過引擎：回到預設（簡體的人是 Qwen3-ASR，design §138.1），不寫死成 Breeze
+            defaults.removeObject(forKey: AppSettings.transcriptionEngineKey)
         }
         runner.wake()
         refreshEnvironment()
     }
 
+    /// 改用伺服器前記住本機的引擎；沒選過的（照預設）不記，改回時回到預設
+    private static func rememberLocalEngine(_ defaults: UserDefaults) {
+        let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey)
+        guard engine != "server" else { return }
+        if let engine { defaults.set(engine, forKey: "accountLocalEngine") } else { defaults.removeObject(forKey: "accountLocalEngine") }  // l10n-skip
+    }
+
     func applyEnterpriseDefaults(llm: Bool) {
         // 記住登入前的設定：取消「用企業伺服器轉錄／整理」時改回去（ServerUseToggles）
         let defaults = UserDefaults.standard
-        if let engine = defaults.string(forKey: AppSettings.transcriptionEngineKey), engine != "server" { defaults.set(engine, forKey: "accountLocalEngine") }
+        Self.rememberLocalEngine(defaults)
         if llm, let provider = defaults.string(forKey: AppSettings.providerKey), provider != LLMProvider.enterprise.rawValue {
             defaults.set(provider, forKey: "accountPreviousProvider")
         }

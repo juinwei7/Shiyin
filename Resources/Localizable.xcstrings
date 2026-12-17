@@ -2768,6 +2768,23 @@
         }
       }
     },
+    "Qwen3-ASR 1.7B（阿里巴巴，建議）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3-ASR 1.7B（阿里巴巴，建议）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qwen3-ASR 1.7B (Alibaba, recommended)"
+          }
+        }
+      }
+    },
     "Qwen3-ASR 音訊編碼器（q8_0）": {
       "extractionState": "manual",
       "localizations": {
@@ -22290,6 +22307,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "会参考词汇表，多人会议的漏字和同音字比 Breeze 少、速度快三成；阿里巴巴开源的模型，全程在这台 Mac 上跑、不连网，输出会转成台湾繁体；需要下载约 2.5 GB 的模型。"
+          }
+        }
+      }
+    },
+    "會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少，速度快三成；阿里巴巴開源的模型，全程在這台 Mac 上跑、不連網；需要下載約 2.5 GB 的模型。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会参考词汇表，大陆口音、多人会议的漏字和同音字比 Breeze 少，速度快三成；阿里巴巴开源的模型，全程在这台 Mac 上跑、不连网；需要下载约 2.5 GB 的模型。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses your glossary; drops fewer words and confuses fewer homophones than Breeze with mainland Mandarin accents and in multi-speaker meetings, about 30% faster. An open-source model from Alibaba that runs entirely on this Mac with no network access. Requires a 2.5 GB model download."
           }
         }
       }

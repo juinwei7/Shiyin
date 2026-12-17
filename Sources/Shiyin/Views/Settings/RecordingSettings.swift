@@ -8,7 +8,10 @@ struct RecordingSettings: View {
     enum Part { case recording, transcription }
     let part: Part
     @Environment(AppModel.self) private var model
-    @AppStorage(AppSettings.transcriptionEngineKey) private var engine = "breeze"
+    /// 存的值；沒選過是 nil，照「中文的字」（簡體預設 Qwen3-ASR，design §138.1、D265）
+    @AppStorage(AppSettings.transcriptionEngineKey) private var storedEngine: String?
+    private var engine: String { storedEngine ?? AppSettings.transcriptionEngine(stored: nil, chineseScript: chineseScript) }
+    private var simplified: Bool { chineseScript == "simplified" }  // l10n-skip
 
     /// 正式轉錄引擎的說明；Breeze、Qwen3-ASR 後面接不跟著這個設定的語言
     private var engineDescription: String {
@@ -19,7 +22,10 @@ struct RecordingSettings: View {
         case "system":
             return String(localized: "不用下載模型，速度快很多；但不參考詞彙表，英文專有名詞、人名比較容易錯。")
         case "qwen":
-            return String(localized: "會參考詞彙表，多人會議的漏字和同音字比 Breeze 少、速度快三成；阿里巴巴開源的模型，全程在這台 Mac 上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型。")
+            // 簡體的逐字稿本來就不轉繁體（design §32.5）
+            return (simplified
+                ? String(localized: "會參考詞彙表，大陸口音、多人會議的漏字和同音字比 Breeze 少，速度快三成；阿里巴巴開源的模型，全程在這台 Mac 上跑、不連網；需要下載約 2.5 GB 的模型。")
+                : String(localized: "會參考詞彙表，多人會議的漏字和同音字比 Breeze 少、速度快三成；阿里巴巴開源的模型，全程在這台 Mac 上跑、不連網，輸出會轉成台灣繁體；需要下載約 2.5 GB 的模型。"))
                 + Self.otherEngines
         default:
             return String(localized: "會參考詞彙表，中英夾雜、專有名詞比較準；聯發科開源的台灣模型，需要下載約 1.7 GB。") + Self.otherEngines
@@ -163,13 +169,14 @@ struct RecordingSettings: View {
             // 正式轉錄引擎（R4.1、design §6.2.1、D11；Qwen3-ASR 見 §32.6）
             // 存著 server、公司卻不提供轉錄時（R50.9，只有啟動參數這種情況）：顯示實際會用的 Breeze
             Picker("正式轉錄", selection: Binding(get: { engine == "server" && !EnterpriseServer.shared.transcribes ? "breeze" : engine },
-                                               set: { engine = $0 })) {
+                                               set: { storedEngine = $0 })) {
                 // 企業伺服器（R50.1）：登入過、公司沒有關掉伺服器轉錄（R50.9）才有
                 if EnterpriseServer.shared.transcribes {
                     Text(EnterpriseServer.shared.displayName).tag("server")
                 }
-                Text("Breeze ASR 25（聯發科，建議）").tag("breeze")
-                Text("Qwen3-ASR 1.7B（阿里巴巴）").tag("qwen")
+                // 「建議」跟著預設（「中文的字」是簡體的建議 Qwen3-ASR，design §138.1）
+                Text(simplified ? String(localized: "Breeze ASR 25（聯發科）") : String(localized: "Breeze ASR 25（聯發科，建議）")).tag("breeze")
+                Text(simplified ? String(localized: "Qwen3-ASR 1.7B（阿里巴巴，建議）") : String(localized: "Qwen3-ASR 1.7B（阿里巴巴）")).tag("qwen")
                 Text("macOS 內建").tag("system")
             }
             .onChange(of: engine) { _, _ in

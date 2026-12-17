@@ -5288,8 +5288,9 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 
 ### 138.1 簡體的人中文會議預設 Qwen3-ASR（R166.1、D265）
 
-- `AppSettings.transcriptionEngine`：存的值照舊優先（breeze、qwen、system、server）；沒有值（從來沒選過）時，`chineseScript` 是 `simplified` → `qwen`，其他 → `breeze`（現在一律 breeze）。只影響 `engineSetting` 是 true 的語言（中文；英文看 §138.2 的結果）。Windows 的 `AppSettings` 同一條。
-- 「中文的字」改了、`transcriptionEngine` 沒有值：預設跟著變（同上）。設定頁的「正式轉錄」顯示現在的值；使用者在那裡選一次就存下來，之後不再跟著「中文的字」。
+- `AppSettings.transcriptionEngine`：存的值照舊優先（breeze、qwen、system、server）；沒有值（從來沒選過）、不認得的值時看 `AppSettings.transcriptionEngine(stored:chineseScript:)`：`chineseScript` 是 `simplified` → `qwen`，其他 → `breeze`（原本一律 breeze）。只影響 `engineSetting` 是 true 的語言（中文、英文；英文用 Qwen 跟 Breeze 差不多準，§138.2）。Windows 是 `AppSettings.TranscriptionEngineFor`。
+- 「中文的字」改了、`transcriptionEngine` 沒有值：預設跟著變（同上）。設定頁的「正式轉錄」顯示現在的值（Mac 讀 `@AppStorage` 的原始值 `storedEngine`，nil 時照「中文的字」，所以改「中文的字」時選單跟著變）；使用者在那裡選一次就存下來，之後不再跟著「中文的字」。選單上的「建議」跟著預設：簡體是「Qwen3-ASR 1.7B（阿里巴巴，建議）」、Breeze 不寫建議；Qwen 的說明在簡體時寫「大陸口音、多人會議…比 Breeze 少」，拿掉「輸出會轉成台灣繁體」（簡體的逐字稿本來就不轉）。
+- 改用伺服器轉錄（公司、拾音雲端）再改回本機（`setServerTranscription`、`applyEnterpriseDefaults`，Windows `ServerUse.SetTranscription`）：原本沒選過引擎的不記成 `breeze`、也清掉之前記的 `accountLocalEngine`，改回時刪掉 `transcriptionEngine` 回到預設（原本會寫死成 breeze，簡體的人就再也跟不到預設）。
 - 模型：預設變成 qwen 而 Qwen 還沒下載的，照「選了 Qwen3-ASR」的流程開始下載（§32.6，模型約 2.2 GB＋音訊編碼器約 0.36 GB）；下載好之前照 R43.7：有 Breeze 先用 Breeze，沒有的照 D35 先用系統的辨識。首次使用引導的模型步驟照這個預設下載。
 - 介面照舊標明 Qwen3-ASR 是阿里巴巴開源的模型、全程在這台電腦上（§32.1）。
 - 繁體轉換：Qwen 的輸出本來是簡體，`chineseScript` 是 `simplified` 時本來就不轉繁體（§32.5），不用改。
