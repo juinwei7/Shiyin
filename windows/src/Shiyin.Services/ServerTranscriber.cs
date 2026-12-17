@@ -257,21 +257,30 @@ public sealed class ServerTranscriber(EnterpriseServer server)
 
     /// <summary>
     /// 前面還有人在排（R167，同 Mac §36.3）：拾音雲端照方案排隊（付費的在免費的前面），付費的寫「訂閱優先」，免費的旁邊給「訂閱優先轉錄…」。
-    /// 帳號還沒拿到時照舊、順便去拿（30 秒內不重拿）；公司的伺服器沒有方案，照舊
+    /// 照這場工作的 prioritized（伺服器看工作本身的優先序：方案剛換、換了工作區都對得上）；舊的雲端沒有這個欄位時看帳號的方案，
+    /// 排隊時順便重拿帳號（30 秒內不重拿）。公司的伺服器沒有方案，照舊
     /// </summary>
-    ServerNote QueueNote(int ahead)
+    ServerNote QueueNote(int ahead, bool? prioritized)
     {
-        var plan = server.CloudAccount?.PlanId;
-        if (server.IsCloud && string.IsNullOrEmpty(plan)) _ = server.RefreshCloudAccount();
-        return QueueNote(ahead, server.IsCloud, plan);
+        if (server.IsCloud && prioritized is null) _ = server.RefreshCloudAccount();
+        return QueueNote(ahead, server.IsCloud, server.CloudAccount?.PlanId, prioritized);
     }
 
-    /// <summary>plan：雲端帳號的方案 id（free、standard、pro…；還沒拿到是 null）</summary>
-    public static ServerNote QueueNote(int ahead, bool cloud, string? plan)
+    /// <summary>plan：雲端帳號的方案 id（free、standard、pro…；還沒拿到是 null）；prioritized：伺服器說這場照付費的優先序排（舊的雲端沒有是 null）</summary>
+    public static ServerNote QueueNote(int ahead, bool cloud, string? plan, bool? prioritized)
     {
         var plain = new ServerNote(L.F("前面還有 %lld 場", (long)ahead), Queued: true);
-        if (!cloud || string.IsNullOrEmpty(plan)) return plain;
-        return plan == "free" ? plain with { Upgrade = true } : new ServerNote(L.F("訂閱優先，前面還有 %lld 場", (long)ahead), Queued: true);
+        var priority = new ServerNote(L.F("訂閱優先，前面還有 %lld 場", (long)ahead), Queued: true);
+        var upgrade = plain with { Upgrade = true };
+        if (!cloud) return plain;
+        var known = string.IsNullOrEmpty(plan) ? null : plan;
+        return prioritized switch
+        {
+            true => priority,
+            // 沒有優先：付費的方案（後台把那個方案的優先序設成 0）不叫他升級
+            false => known is null or "free" ? upgrade : plain,
+            null => known is null ? plain : known == "free" ? upgrade : priority,
+        };
     }
 
     /// <summary>階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明；排隊時只接「中」（ServerNote.Queued）</summary>
@@ -283,7 +292,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             // busy：現在沒有轉錄主機能接（主機斷線、外接的辨識服務暫時不能用，M§36.2）：中性的說法，比排第幾優先
             OnServer(state.Stage == "waiting_models" ? new ServerNote(L.T("伺服器正在準備模型"), Queued: true)
                 : state.Stage == "busy" ? new ServerNote(L.T("伺服器忙碌中，請稍候"), Queued: true)
-                : state.QueueAhead is > 0 ? QueueNote(state.QueueAhead.Value) : new ServerNote("", Queued: true));
+                : state.QueueAhead is > 0 ? QueueNote(state.QueueAhead.Value, state.Prioritized) : new ServerNote("", Queued: true));
             Progress(0.1);
         }
         else
@@ -297,7 +306,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
 
     // MARK: API（M§36.2）
 
-    sealed record JobState(string Status, int? QueueAhead, string? Stage, double? Progress, string? ErrorKind, string? ErrorMessage);
+    /// <summary>Prioritized：拾音雲端說這場照付費的優先序排（R167；公司的伺服器、舊的雲端沒有）</summary>
+    sealed record JobState(string Status, int? QueueAhead, string? Stage, double? Progress, string? ErrorKind, string? ErrorMessage, bool? Prioritized = null);
 
     /// <summary>建工作時送的 settings（M§36.2；標準答案 server/settings.json）：Windows 的說話者也交給伺服器（D122），分聲道不送</summary>
     public static JsonObject Settings(TranscriptionOptions options)
@@ -333,7 +343,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         // 進度限在 0～1（同 Mac：畫面拿來算百分比）
         var progress = o["progress"]?.GetValue<double>() is double p ? double.IsFinite(p) ? Math.Clamp(p, 0, 1) : 0 : (double?)null;
         return new JobState(o["status"]?.GetValue<string>() ?? "", o["queueAhead"]?.GetValue<int>(), o["stage"]?.GetValue<string>(),
-            progress, error?["kind"]?.GetValue<string>(), error?["message"]?.GetValue<string>());
+            progress, error?["kind"]?.GetValue<string>(), error?["message"]?.GetValue<string>(),
+            o["prioritized"] is JsonValue prioritized && prioritized.TryGetValue<bool>(out var flag) ? flag : null);
     }
 
     /// <summary>

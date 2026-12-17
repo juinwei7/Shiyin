@@ -36,7 +36,7 @@ parser.add_argument("--transcribe", default="")
 # 上傳卡住（R165、design §36.2）：前 N 個 PATCH（錄音、分享的封包、雲端紀錄）只讀 64 KB 就不讀、不回，2 分鐘後才關掉連線。
 # 看 app 30 秒後斷掉這一塊、等一下再從收到的地方接著傳
 parser.add_argument("--upload-stall", type=int, default=0)
-# 帳號的方案（R167：排隊時付費寫「訂閱優先」、free 多「訂閱優先轉錄…」）；沒給照舊（第二個工作區 team、其他 free）
+# 帳號的方案（R167：排隊時付費寫「訂閱優先」、free 多「訂閱優先轉錄…」）；給了狀態也回 prioritized。沒給照舊（第二個工作區 team、其他 free）
 parser.add_argument("--plan", default="")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
@@ -177,7 +177,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, {"id": job_id, "status": "uploading"})
             elapsed = time.time() - job["uploaded"]
             if elapsed < queue_seconds:
-                return self.send(200, {"id": job_id, "status": "queued", "queueAhead": 1 if elapsed < queue_seconds / 2 else 0})
+                return self.send(200, {"id": job_id, "status": "queued", "queueAhead": 1 if elapsed < queue_seconds / 2 else 0,
+                                       # 給了 --plan 才回（照方案：不是 free 就是優先）；沒給等於舊的雲端
+                                       **({"prioritized": options.plan != "free"} if options.plan else {})})
             if elapsed < queue_seconds + run_seconds:
                 return self.send(200, {"id": job_id, "status": "running", "stage": "transcribe", "progress": (elapsed - queue_seconds) / run_seconds})
             return self.send(200, {"id": job_id, "status": "done"})

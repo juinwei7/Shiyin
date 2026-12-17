@@ -86,7 +86,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 ## 拾音雲端排隊時的方案優先（R167、design §36.3）
 
 - [~] **Q1 Mac、Windows 的排隊說明**：付費「訂閱優先，前面還有 N 場」、免費多「訂閱優先轉錄…」。Mac、Windows 的程式和單元測試做完了，Mac DEBUG 接假的雲端驗過（見提交說明）。剩：Windows 在虛擬機用 DEBUG 版接假的雲端（`fake-cloud-server.py --transcribe 200,5 --plan free`／`--plan pro`）匯入一段錄音，會議頁的兩種說明、免費的「訂閱優先轉錄…」
-- [ ] **Q2 iPhone**（`ios` 分支合 main 之後）：iPhone 共用 `ServerTranscriber`、`MeetingDetailView`、`openCloudPricing`（iOS 打開 App 裡的訂閱），合了就有，不用另外寫。驗證：模擬器接假的雲端（`--plan free`／`pro`），會議頁的說明、「訂閱優先轉錄…」打開訂閱的畫面
+- [ ] **Q2 iPhone**（`ios` 分支合 main 之後）：iPhone 共用 `ServerTranscriber`、`MeetingDetailView`、`openCloudPricing`（iOS 打開 App 裡的訂閱），合了就有；`ServerNote` 在 `ios` 分支多了 `needsSignIn`、`cloudOff`，跟這次的 `upgrade` 同一個位置，合的時候兩邊都留。驗證：模擬器接假的雲端（`--plan free`／`pro`），會議頁的說明、「訂閱優先轉錄…」打開訂閱的畫面
 
 ## 等使用者決定
 

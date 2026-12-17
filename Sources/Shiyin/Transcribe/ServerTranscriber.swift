@@ -259,20 +259,29 @@ struct ServerTranscriber {
     }
 
     /// 前面還有人在排（R167）：拾音雲端照方案排隊（付費的在免費的前面），付費的寫「訂閱優先」，免費的旁邊給「訂閱優先轉錄…」。
-    /// 帳號還沒拿到時照舊、順便去拿（30 秒內不重拿）；公司的伺服器沒有方案，照舊
-    func queueNote(ahead: Int) -> ServerNote {
+    /// 照這場工作的 prioritized（伺服器看工作本身的優先序：方案剛換、換了工作區都對得上）；舊的雲端沒有這個欄位時看帳號的方案，
+    /// 排隊時順便重拿帳號（30 秒內不重拿），方案換了說明跟著換。公司的伺服器沒有方案，照舊
+    func queueNote(ahead: Int, prioritized: Bool?) -> ServerNote {
         let cloud = server.kind == .cloud
-        let plan = server.cloudAccount?.planId
-        if cloud, plan?.isEmpty ?? true { Task { await server.refreshCloudAccount() } }
-        return Self.queueNote(ahead: ahead, cloud: cloud, plan: plan)
+        if cloud, prioritized == nil { Task { await server.refreshCloudAccount() } }
+        return Self.queueNote(ahead: ahead, cloud: cloud, plan: server.cloudAccount?.planId, prioritized: prioritized)
     }
 
-    /// plan：雲端帳號的方案 id（free、standard、pro…；還沒拿到是 nil）
-    nonisolated static func queueNote(ahead: Int, cloud: Bool, plan: String?) -> ServerNote {
+    /// plan：雲端帳號的方案 id（free、standard、pro…；還沒拿到是 nil）；prioritized：伺服器說這場照付費的優先序排（舊的雲端沒有是 nil）
+    nonisolated static func queueNote(ahead: Int, cloud: Bool, plan: String?, prioritized: Bool?) -> ServerNote {
         let plain = ServerNote(text: String(localized: "前面還有 \(ahead) 場"), queued: true)
-        guard cloud, let plan, !plan.isEmpty else { return plain }
-        if plan == "free" { return ServerNote(text: plain.text, queued: true, upgrade: true) }
-        return ServerNote(text: String(localized: "訂閱優先，前面還有 \(ahead) 場"), queued: true)
+        let priority = ServerNote(text: String(localized: "訂閱優先，前面還有 \(ahead) 場"), queued: true)
+        let upgrade = ServerNote(text: plain.text, queued: true, upgrade: true)
+        guard cloud else { return plain }
+        let known = plan.flatMap { $0.isEmpty ? nil : $0 }
+        switch prioritized {
+        case true?: return priority
+        // 沒有優先：付費的方案（後台把那個方案的優先序設成 0）不叫他升級
+        case false?: return known.map { $0 == "free" } ?? true ? upgrade : plain
+        case nil:
+            guard let known else { return plain }
+            return known == "free" ? upgrade : priority
+        }
     }
 
     /// 階段的文字會接「中 N%」（「企業伺服器轉錄中 42%」），排隊第幾放在後面的說明；排隊時只接「中」（ServerNote.queued）
@@ -282,7 +291,7 @@ struct ServerTranscriber {
             if state.stage == "waiting_models" { onServer(ServerNote(text: String(localized: "伺服器正在準備模型"), queued: true)) }
             // 現在沒有轉錄主機能接（主機斷線、外接的辨識服務暫時不能用，design §36.2）：中性的說法，比排第幾優先
             else if state.stage == "busy" { onServer(ServerNote(text: String(localized: "伺服器忙碌中，請稍候"), queued: true)) }
-            else if let ahead = state.queueAhead, ahead > 0 { onServer(queueNote(ahead: ahead)) }
+            else if let ahead = state.queueAhead, ahead > 0 { onServer(queueNote(ahead: ahead, prioritized: state.prioritized)) }
             else { onServer(ServerNote(text: "", queued: true)) }
             progress(0.1)
         } else {
@@ -301,6 +310,8 @@ struct ServerTranscriber {
         var progress: Double?
         var errorKind: String?
         var errorMessage: String?
+        /// 拾音雲端：這場照付費的優先序排（R167；公司的伺服器、舊的雲端沒有）
+        var prioritized: Bool? = nil
     }
 
     /// 建工作時送的 settings（M§36.2；標準答案 server/settings.json）：說話者在本機辨識（D122），分聲道不送（伺服器收的是混好的單聲道）
@@ -332,7 +343,8 @@ struct ServerTranscriber {
         // 進度限在 0～1：畫面拿來算百分比（Int 換不了的值會當掉）
         let progress = (json["progress"] as? Double).map { $0.isFinite ? min(1, max(0, $0)) : 0 }
         return JobState(status: status, queueAhead: json["queueAhead"] as? Int, stage: json["stage"] as? String,
-                      progress: progress, errorKind: error?["kind"] as? String, errorMessage: error?["message"] as? String)
+                      progress: progress, errorKind: error?["kind"] as? String, errorMessage: error?["message"] as? String,
+                      prioritized: json["prioritized"] as? Bool)
     }
 
     /// 從伺服器收到的地方接著傳（HEAD 問位置），一次 8 MB。回傳 false 表示伺服器說檔案不對、要從頭傳。

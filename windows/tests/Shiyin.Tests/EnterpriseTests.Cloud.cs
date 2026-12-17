@@ -105,19 +105,6 @@ public sealed partial class EnterpriseTests
     // MARK: 標準答案
 
     /// <summary>舊用戶的「帳號」對話框（R136.4、R136.8）：沒跳過就跳；跳的時候雲端還沒開放、現在開放了再跳一次；沒完成引導不跳</summary>
-    /// <summary>拾音雲端排隊時看得到方案的優先（R167，同 Mac 的 CloudQueueNoteTests）：付費寫「訂閱優先」，免費多「訂閱優先轉錄…」；公司的伺服器、帳號還沒拿到照舊</summary>
-    [Fact]
-    public void Cloud_queue_note_follows_the_plan()
-    {
-        foreach (var plan in new[] { "standard", "pro", "team" })
-            Assert.Equal(new ServerNote("訂閱優先，前面還有 2 場", Queued: true), ServerTranscriber.QueueNote(2, cloud: true, plan));
-        Assert.Equal(new ServerNote("前面還有 3 場", Queued: true, Upgrade: true), ServerTranscriber.QueueNote(3, cloud: true, "free"));
-        var plain = new ServerNote("前面還有 1 場", Queued: true);
-        Assert.Equal(plain, ServerTranscriber.QueueNote(1, cloud: false, "pro"));
-        Assert.Equal(plain, ServerTranscriber.QueueNote(1, cloud: true, null));
-        Assert.Equal(plain, ServerTranscriber.QueueNote(1, cloud: true, ""));
-    }
-
     [Fact]
     public void AccountPromptShowsOnceAndAgainWhenCloudOpens()
     {
@@ -490,5 +477,31 @@ public sealed partial class EnterpriseTests
         Assert.Equal("公司", LLMProvider.Enterprise.Label());
         Assert.Equal("公司的伺服器還沒登入或登入已失效，請到設定 → 帳號登入",
             new SummarizerProblem(SummarizerProblemKind.EnterpriseSignedOut, LLMProvider.Enterprise).Message);
+    }
+
+    /// <summary>
+    /// 拾音雲端排隊時看得到方案的優先（R167，同 Mac 的 CloudQueueNoteTests）：照工作的 prioritized（伺服器看工作本身的優先序），
+    /// 舊的雲端沒有時看帳號的方案；公司的伺服器、什麼都不知道時照舊
+    /// </summary>
+    [Fact]
+    public void Cloud_queue_note_follows_the_jobs_priority()
+    {
+        var plain = new ServerNote("前面還有 2 場", Queued: true);
+        var priority = new ServerNote("訂閱優先，前面還有 2 場", Queued: true);
+        var upgrade = plain with { Upgrade = true };
+        ServerNote Note(string? plan, bool? prioritized, bool cloud = true) => ServerTranscriber.QueueNote(2, cloud, plan, prioritized);
+        // 照伺服器說的：剛升級、剛到期、換了工作區都對得上
+        Assert.Equal(priority, Note("free", true));
+        Assert.Equal(priority, Note(null, true));
+        Assert.Equal(upgrade, Note(null, false));
+        Assert.Equal(upgrade, Note("free", false));
+        Assert.Equal(plain, Note("pro", false));   // 付費的方案但這場沒有優先：不叫他升級
+        // 舊的雲端：看方案
+        Assert.Equal(priority, Note("standard", null));
+        Assert.Equal(upgrade, Note("free", null));
+        Assert.Equal(plain, Note(null, null));
+        Assert.Equal(plain, Note("", null));
+        // 公司的伺服器
+        Assert.Equal(plain, Note("pro", true, cloud: false));
     }
 }
