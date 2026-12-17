@@ -183,7 +183,7 @@ function fail(error: unknown, texts: Json = {}) {
     h('p', {}, e.kind === 'payments_unavailable' ? h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)
       : h('button', { type: 'button', class: 'btn', onclick: () => location.reload() }, T.common.retry)));
   // 側欄的頁面：錯誤只放右邊，側欄留著（還能換到別頁）
-  if (SIDE_PAGES.includes(PAGE) && root.querySelector(':scope > .acct')) return renderAccount(PAGE, box);
+  if (SIDE_PAGES.includes(PAGE)) return renderAccount(PAGE, box);
   render(box);
 }
 const SIDE_PAGES = ['account', 'plans', 'devices', 'shares', 'records'];
@@ -260,7 +260,7 @@ function accountSide(current: string) {
   else api('/session', { keep: true }).then((s) => { if (s.signedIn && s.user) { me = s.user; fill(s.user); } }).catch(() => {});
   const signout = h('button', { type: 'button', class: 'acct-signout' }, icon('signout'), h('span', {}, T.nav.signout)) as HTMLButtonElement;
   signout.addEventListener('click', () => act(signout, async () => {
-    await post('/signout');
+    await api('/signout', { method: 'POST', keep: true });   // 換頁也要做完（側欄的按鈕一直都在）
     forget();
     location.href = page('/signin/');
   }));
@@ -618,7 +618,7 @@ async function devicesPage() {
         if (!confirm(fmt(t.revokeConfirm, { name: d.name }))) return;
         act(b, async () => { await post(`/devices/${encodeURIComponent(d.id)}/revoke`); await devicesPage(); notice(t.revoked); });
       }))));
-  const everywhere = button(t.webButton, 'btn', (b) => act(b, async () => { await post('/signout-all'); forget(); location.href = page('/signin/'); }));
+  const everywhere = button(t.webButton, 'btn', (b) => act(b, async () => { await api('/signout-all', { method: 'POST', keep: true }); forget(); location.href = page('/signin/'); }));
   renderAccount('devices', head(t.h1, t.lead), card(null, list), card(t.web, h('p', { class: 'muted' }, t.webText), h('p', {}, everywhere)));
 }
 
@@ -903,7 +903,7 @@ async function checkoutPage() {
     locale: { zh: 'zh-TW', en: 'en', ja: 'ja' }[LANG] ?? 'en', allowLogout: false, showAddDiscounts: false, successUrl: success,
   };
   // 首次訂閱的優惠：折扣只有 api 建的交易帶得上（雲端 design §10.1）；切走再切回來用同一筆
-  const transactions: Record<string, string> = {};
+  const transactions: Record<string, Promise<string>> = {};
   let opening = 0;
   const open = async (d: Json) => {
     const mine = ++opening;
@@ -912,9 +912,12 @@ async function checkoutPage() {
     try {
       if (!d.intro) paddle.Checkout.open({ items: d.paddle.items, customer: d.paddle.customer, customData: d.paddle.customData, settings });
       else {
-        transactions[d.price.id] ??= (await post('/checkout/transaction', { price: d.price.id })).transactionId;
+        // 存的是請求本身：還沒回來就切走再切回來也不會建第二筆；失敗就刪掉，下次重建
+        const id = d.price.id;
+        transactions[id] ??= post('/checkout/transaction', { price: id }).then((r: Json) => r.transactionId).catch((error: unknown) => { delete transactions[id]; throw error; });
+        const transactionId = await transactions[id];
         if (mine !== opening) return;   // 等交易的時候又切了週期
-        paddle.Checkout.open({ transactionId: transactions[d.price.id], customer: d.paddle.customer?.email ? { email: d.paddle.customer.email } : undefined, settings });
+        paddle.Checkout.open({ transactionId, customer: d.paddle.customer?.email ? { email: d.paddle.customer.email } : undefined, settings });
       }
     } catch (error) {
       if (mine !== opening) return;
@@ -1051,7 +1054,7 @@ async function sharedWithMePage() {
     shareView(await api(`/shares/${encodeURIComponent(id)}/view`), null);
   } catch (error) {
     if (error instanceof ApiError && error.kind === 'not_shared') {
-      const out = button(t.switchAccount, 'btn', (b) => act(b, async () => { await post('/signout'); forget(); signIn(); }));
+      const out = button(t.switchAccount, 'btn', (b) => act(b, async () => { await api('/signout', { method: 'POST', keep: true }); forget(); signIn(); }));
       return render(card(null, h('p', { class: 'cloud-notice bad' }, fmt(t.errors.not_shared, { email: error.detail?.email ?? '' })), h('p', {}, out)));
     }
     fail(error, t.errors);
@@ -1102,7 +1105,11 @@ async function recordsPage() {
   let timer = 0;
   search.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = window.setTimeout(() => { recordsFilter.q = search.value.trim(); recordsPage(); }, 350);
+    timer = window.setTimeout(() => {
+      if (PAGE !== 'records' || !search.isConnected) return;   // 這期間換到別頁了
+      recordsFilter.q = search.value.trim();
+      recordsPage();
+    }, 350);
   });
   const folders = h('select', { 'aria-label': t.allFolders },
     h('option', { value: '' }, t.allFolders),
@@ -1153,9 +1160,7 @@ async function recordView(id: string, segment: number | null) {
   let data: Json;
   try { data = await api(`/records/${encodeURIComponent(id)}`); } catch (error) {
     if (request !== recordsRequest) return;
-    fail(error, t.errors);
-    renderAccount('records', ...Array.from(root.childNodes));
-    return;
+    return fail(error, t.errors);
   }
   if (request !== recordsRequest) return;
   const title = data.title || T.common.untitled;
@@ -1189,6 +1194,8 @@ const spaKind = (url: URL) => {
 };
 const CLOUD_PATHS: Record<string, string> = { account: '/account/', plans: '/account/plans/', devices: '/account/devices/', shares: '/account/shares/', records: '/account/records/' };
 let shownPath = location.pathname;
+// 現在畫的是哪個 #：popstate、hashchange 誰先來誰畫，另一個看到一樣就不畫（瀏覽器不一定兩個都送）
+let shownHash = location.hash;
 
 function navigate(url: URL, push: boolean): boolean {
   const kind = spaKind(url);
@@ -1196,8 +1203,11 @@ function navigate(url: URL, push: boolean): boolean {
   if (!kind || !shell || EMBED) return false;
   generation++;
   if (push) history.pushState(null, '', url.pathname + url.search + url.hash);
+  // 從別頁回到雲端紀錄：跟整頁載入一樣，搜尋、資料夾重新開始
+  if (kind === 'records' && PAGE !== 'records') Object.assign(recordsFilter, { q: '', folder: '', trash: false });
   PAGE = kind;
   shownPath = url.pathname;
+  shownHash = url.hash;
   document.title = `${T.titles[kind]} · ${T.common.appName}`;
   // 語言選單、頁尾的語言連到同一頁的別的語言
   for (const a of document.querySelectorAll<HTMLAnchorElement>('a[hreflang]')) {
@@ -1217,11 +1227,13 @@ root.addEventListener('click', (event) => {
   if (!a || a.target || a.hasAttribute('download')) return;
   const url = new URL(a.href);
   if (url.pathname === location.pathname && url.hash) return;   // 同一頁的 #（雲端紀錄點進一場）
-  if (navigate(url, true)) event.preventDefault();
+  // 點目前這一頁：重新整理右邊，不多一筆歷史
+  const same = url.pathname + url.search === location.pathname + location.search && !location.hash;
+  if (navigate(url, !same)) event.preventDefault();
 });
 window.addEventListener('popstate', () => {
   const url = new URL(location.href);
-  if (url.pathname === shownPath) return;   // 只換了 #：雲端紀錄自己處理（hashchange）
+  if (url.pathname === shownPath) return showHash();   // 只換了 #（雲端紀錄的一場）
   if (!navigate(url, false)) location.reload();
 });
 
@@ -1233,4 +1245,9 @@ if (!marked && PAGE !== 'signin' && PAGE !== 'signinApp') {
   api('/session', { keep: true }).then((s: Json) => { if (s?.signedIn && s.user) remember(s.user); }).catch(() => { /* 頁首維持「登入」 */ });
 }
 // 雲端紀錄：列表和一場會議是同一頁，用 # 切換
-window.addEventListener('hashchange', () => { if (PAGE === 'records') recordsPage(); });
+function showHash() {
+  if (location.hash === shownHash) return;
+  shownHash = location.hash;
+  if (PAGE === 'records') recordsPage();
+}
+window.addEventListener('hashchange', showHash);
