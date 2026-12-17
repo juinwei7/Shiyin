@@ -93,7 +93,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [~] **LA1 簡體預設 Qwen3-ASR**（Mac、Windows，§138.1）：Mac、Windows 都做完了，Mac 在測試版驗過（見提交說明），兩邊的單元測試都過。剩：Windows 在虛擬機用簡體介面、沒選過引擎看設定頁的「正式轉錄」是「Qwen3-ASR 1.7B（阿里巴巴，建议）」、說明對（跟 LA7 一起）。雲端送 `settings.engine` 是 LA6
 - [~] **LA4 整場確認語言**（Mac、Windows，§138.3）：Mac、Windows 都做完了，Mac 在測試版走過（見提交說明），兩邊的單元測試、標準答案都過。剩：Windows 在虛擬機用 DEBUG 版、預設語言設英文匯入 `zh-synth`（不指定語言）→ 轉成中文、會議頁出現「這場聽起來是中文…」→ 按「改回英文」重新用英文轉、提示收掉（跟 LA1、LA7 一起）
-- [ ] **LA6 拾音雲端配合**（雲端 repo，R166.5）：工人照 `settings.engine` 用 Qwen3-ASR；iPhone 的工作由工人偵測語言、結果帶偵測到的語言（API 加欄位，app 端是公開 Shiyin `ios` 分支）。寫進雲端 repo 的 requirements／design／tasks 再做
+- [ ] **LA6 拾音雲端配合**（雲端 repo，R166.5；2026-12-17 交給雲端的 session 規劃）：M§36.2 現在「引擎由伺服器決定」，app 送的 settings 沒有引擎：要雲端照 LA1 用 Qwen3-ASR，API 得加一個引擎偏好（app 的 Mac、Windows、iPhone、公司伺服器、雲端一起改，`server/settings.json` 的標準答案跟著變）；iPhone 的工作由工人整場確認語言（Windows 引擎的 `LanguageCheck.WholeFile`）、結果帶偵測到的語言（API 加欄位，app 端是 `ios` 分支）。寫進雲端 repo 的 requirements／design／tasks 再做
 - [~] **LA7 日文、韓文整句漏掉**（R166.6，§138.5）：Mac、Windows 都改好了，Mac 用測試版跑過評估（`runs/la7-final`），兩邊的單元測試都過。剩：Windows 在虛擬機用 DEBUG 版匯入一段日文錄音轉一次（`ja-synth` 就夠），看得到先「辨識說話者」再「轉錄」、逐字稿完整、說話者有分（跟 LA1 的設定頁一起看）
 
 ## 等使用者決定
