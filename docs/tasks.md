@@ -91,7 +91,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 2026-12-17 使用者：「可以針對用戶語系 用不同語言轉錄，讓轉錄更精確 準」；選了簡體預設 Qwen、英文換模型、整場確認語言、粵語和國語自動分辨。英文、粵語的評估 2026-12-17 做完了：英文維持 Breeze（D267）、粵語和國語分不開（D268），兩項都不用改 app。日文、韓文的整句漏掉（R166.6、D269）2026-12-17 修了。使用者定的順序：LA7 → LA1 → LA4 → LA6。評估、GPU 工作一次一個，跑之前看 `audio/recording/` 有沒有在錄音。
 
-- [ ] **LA6 拾音雲端配合**（R166.5）：雲端那邊的 LA6.1 2026-12-17 已經上線（雲端 repo：API 收 `settings.engine`、`detectLanguage`，狀態回 `language`、`detectedFrom`，gpu 工人照偏好用 Qwen3-ASR）；LA6.2（工人整場確認語言，用 Windows 引擎的 `LanguageCheck.WholeFile`）等這個分支推上 GitHub、雲端換 submodule 後做。app 這邊還沒做：Mac、Windows、iPhone 送雲端時帶 `settings.engine`（照 §138.1 的引擎）和 `detectLanguage`，拿到 `detectedFrom` 時同 §138.3 記下、顯示提示條；`server/settings.json` 的標準答案跟著變
+- [ ] **LA6 iPhone 配合雲端的整場確認語言**（R166.5，`ios` 分支；Mac、Windows 送引擎偏好 2026-12-17 做完了）：iPhone 送雲端時，會議的 `language_source` 不是 `manual`、設定的自動偵測開著 → 帶 `detectLanguage: true`；狀態回 `detectedFrom` 時會議語言改成 `language`、`language_source = detected`、`detected_from`，會議頁頂部同 Mac 的提示條（「這場聽起來是…」「改回…」✕），「改回」照原本的語言、`manual`、不帶 `detectLanguage` 重新送。雲端那邊等雲端的 session 做 LA6.2（工人整場確認，換 submodule 後）。驗證：iPhone 模擬器接假雲端，回 `detectedFrom` 時出現提示、按「改回」重送且不帶 `detectLanguage`
 
 ## 等使用者決定
 

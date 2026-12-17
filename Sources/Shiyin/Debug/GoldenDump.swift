@@ -921,7 +921,7 @@ enum GoldenDump {
             let language = MeetingLanguage(rawValue: item["language"] as? String ?? "zh") ?? .zh
             return ["input": item, "settings": ServerTranscriber.settings(language: language, glossary: item["glossary"] as? [String] ?? [],
                                                                           audioSource: item["audioSource"] as? String ?? "mix",
-                                                                          minSpeakers: item["minSpeakers"] as? Int)]
+                                                                          minSpeakers: item["minSpeakers"] as? Int, engine: item["engine"] as? String)]
         })
         w.json("server/result.json", (f["serverResults"] as? [Object] ?? []).map { item -> Object in
             do {

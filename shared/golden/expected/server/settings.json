@@ -58,5 +58,25 @@
       "minSpeakers" : 1,
       "splitChannels" : false
     }
+  },
+  {
+    "input" : {
+      "audioSource" : "mix",
+      "engine" : "qwen",
+      "glossary" : [
+
+      ],
+      "language" : "zh"
+    },
+    "settings" : {
+      "audioSource" : "mix",
+      "diarize" : false,
+      "engine" : "qwen",
+      "glossary" : [
+
+      ],
+      "language" : "zh",
+      "splitChannels" : false
+    }
   }
 ]

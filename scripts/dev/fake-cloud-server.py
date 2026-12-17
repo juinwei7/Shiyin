@@ -273,7 +273,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(503, "busy", "假的雲端不轉錄")
             job_id = secrets.token_hex(16)
             transcriptions[job_id] = {"bytes": int((self.json().get("audio") or {}).get("bytes") or 0), "received": 0, "uploaded": None}
-            print("fake-cloud: transcription created", job_id[:8], flush=True)
+            # 建工作的 settings 印出來（看 app 帶的 engine、detectLanguage，公開 Shiyin design §138.1、§36.2）
+            print("fake-cloud: transcription created", job_id[:8], "settings", json.dumps(self.json().get("settings"), ensure_ascii=False), flush=True)
             return self.send(201, {"id": job_id, "status": "uploading"})
         if options.transcribe and (match := re.fullmatch(r"/api/v1/transcriptions/([0-9a-f]{32})(/audio|/result)?", path)):
             return self.transcription(m, match.group(1), match.group(2) or "")

@@ -1125,7 +1125,7 @@ public sealed partial class EnterpriseTests : IDisposable
     public void ServerSettingsAndResultsMatchMac()
     {
         var settings = Golden.ExpectedJson("server/settings.json").EnumerateArray().ToList();
-        Assert.Equal(3, settings.Count);
+        Assert.Equal(4, settings.Count);
         foreach (var item in settings)
         {
             var input = item.GetProperty("input");
@@ -1135,6 +1135,7 @@ public sealed partial class EnterpriseTests : IDisposable
                 Glossary = [.. input.GetProperty("glossary").EnumerateArray().Select(x => x.GetString()!)],
                 AudioSource = input.GetProperty("audioSource").GetString()!,
                 MinSpeakers = input.TryGetProperty("minSpeakers", out var min) ? min.GetInt32() : null,
+                ServerEngine = input.TryGetProperty("engine", out var engine) ? engine.GetString() : null,
                 Diarize = false,
             };
             Golden.SameJson(item.GetProperty("settings"), System.Text.Json.JsonDocument.Parse(ServerTranscriber.Settings(options).ToJsonString()).RootElement, "server/settings.json");

@@ -225,6 +225,8 @@ public sealed record TranscriptionOptions
     public bool? WhisperTurns { get; init; }
     /// <summary>whisper 照說話者和安靜處切成短段再轉（M§138.5、D269）：large-v3-turbo 一次轉長的一段會跳過整句；Breeze 照舊從檔案依序讀</summary>
     public bool WhisperByTurns => WhisperTurns ?? (Model is null && Language.UsesTurbo());
+    /// <summary>送伺服器轉錄時的引擎偏好（M§36.2、M§138.1）：只有 qwen 才帶，其他照伺服器的預設</summary>
+    public string? ServerEngine { get; init; }
     /// <summary>用第幾張 NVIDIA 顯示卡（企業伺服器分配，M§36.6、D125）；null 用第一張（app 一律 null）</summary>
     public int? GpuDevice { get; init; }
 
@@ -244,6 +246,7 @@ public sealed record TranscriptionOptions
         SplitChannels = settings.SplitChannels && channels == "both",
         EchoCancel = settings.EchoCancellation && channels == "both",
         AudioSource = channels == "both" ? "mix" : channels,
+        ServerEngine = settings.ServerEnginePreference,
     };
 
     static EngineKind Pick(AppSettings settings, ModelStore models, MeetingLanguage language)

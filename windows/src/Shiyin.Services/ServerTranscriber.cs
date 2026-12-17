@@ -318,6 +318,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             ["diarize"] = options.Diarize, ["splitChannels"] = false, ["audioSource"] = options.AudioSource,
         };
         if (options.MinSpeakers is int min) settings["minSpeakers"] = min;
+        if (options.ServerEngine == "qwen") settings["engine"] = "qwen";
         return settings;
     }
 

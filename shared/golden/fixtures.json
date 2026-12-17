@@ -2305,7 +2305,8 @@
   "serverSettings": [
     {"language": "zh", "glossary": ["拾音", "Breeze ASR"], "audioSource": "mix"},
     {"language": "en", "glossary": [], "audioSource": "mic", "minSpeakers": 3},
-    {"language": "ja", "glossary": ["東京"], "audioSource": "system", "minSpeakers": 1}
+    {"language": "ja", "glossary": ["東京"], "audioSource": "system", "minSpeakers": 1},
+    {"language": "zh", "glossary": [], "audioSource": "mix", "engine": "qwen"}
   ],
   "serverResults": [
     {"segments": [{"start": 0, "end": 2.5, "text": "大家好", "speaker": 1, "lowConfidence": false}, {"start": 2.5, "end": 5, "text": "今天討論預算", "speaker": 2, "lowConfidence": true}],

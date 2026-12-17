@@ -58,4 +58,14 @@ final class SettingsDefaultsTests: ShiyinTestCase {
         // 不認得的值當沒選過
         XCTAssertEqual(AppSettings.transcriptionEngine(stored: "whisper", chineseScript: "simplified"), "qwen")
     }
+
+    /// 送伺服器轉錄時的引擎偏好（design §36.2、§138.1）：用伺服器轉錄時看改用之前記的本機引擎，是 Qwen3-ASR 才帶
+    func testServerEnginePreference() {
+        XCTAssertEqual(AppSettings.serverEngine(stored: "server", localEngine: nil, chineseScript: "simplified"), "qwen")
+        XCTAssertNil(AppSettings.serverEngine(stored: "server", localEngine: nil, chineseScript: "traditional"))
+        XCTAssertNil(AppSettings.serverEngine(stored: "server", localEngine: "breeze", chineseScript: "simplified"))
+        XCTAssertEqual(AppSettings.serverEngine(stored: "server", localEngine: "qwen", chineseScript: "traditional"), "qwen")
+        XCTAssertEqual(AppSettings.serverEngine(stored: "qwen", localEngine: nil, chineseScript: "traditional"), "qwen")
+        XCTAssertNil(AppSettings.serverEngine(stored: "system", localEngine: "qwen", chineseScript: "simplified"))
+    }
 }

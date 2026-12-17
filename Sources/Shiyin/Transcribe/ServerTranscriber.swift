@@ -314,17 +314,20 @@ struct ServerTranscriber {
         var prioritized: Bool? = nil
     }
 
-    /// 建工作時送的 settings（M§36.2；標準答案 server/settings.json）：說話者在本機辨識（D122），分聲道不送（伺服器收的是混好的單聲道）
-    nonisolated static func settings(language: MeetingLanguage, glossary: [String], audioSource: String, minSpeakers: Int?) -> [String: Any] {
+    /// 建工作時送的 settings（M§36.2；標準答案 server/settings.json）：說話者在本機辨識（D122），分聲道不送（伺服器收的是混好的單聲道）；
+    /// engine 是引擎偏好（`AppSettings.serverEnginePreference`，只有 qwen 才帶，design §138.1）
+    nonisolated static func settings(language: MeetingLanguage, glossary: [String], audioSource: String, minSpeakers: Int?,
+                                     engine: String? = nil) -> [String: Any] {
         var settings: [String: Any] = ["language": language.rawValue, "glossary": glossary, "diarize": false,
                                        "splitChannels": false, "audioSource": audioSource]
         if let minSpeakers { settings["minSpeakers"] = minSpeakers }
+        if engine == "qwen" { settings["engine"] = "qwen" }
         return settings
     }
 
     private func create(bytes: Int64, sha256: String) async throws -> String {
         let settings = Self.settings(language: options.language, glossary: options.glossary, audioSource: options.audioSource,
-                                     minSpeakers: options.minSpeakers)
+                                     minSpeakers: options.minSpeakers, engine: AppSettings.serverEnginePreference)
         let (data, response) = try await server.call("POST", "api/v1/transcriptions", json: [
             "settings": settings,
             "audio": ["format": "wav", "sampleRate": 16000, "channels": 1, "bytes": bytes, "sha256": sha256],

@@ -426,6 +426,22 @@ public sealed partial class EnterpriseTests
         Assert.Equal("server", AppSettings.TranscriptionEngineFor("server", "simplified"));
         // 不認得的值當沒選過（同 Mac）
         Assert.Equal("qwen", AppSettings.TranscriptionEngineFor("whisper", "simplified"));
+        // 送伺服器轉錄時的引擎偏好（M§36.2）：用伺服器轉錄時看改用之前記的本機引擎，是 Qwen3-ASR 才帶（同 Mac 的 testServerEnginePreference）
+        Assert.Equal("qwen", AppSettings.ServerEngineFor("server", null, "simplified"));
+        Assert.Null(AppSettings.ServerEngineFor("server", null, "traditional"));
+        Assert.Null(AppSettings.ServerEngineFor("server", "breeze", "simplified"));
+        Assert.Equal("qwen", AppSettings.ServerEngineFor("server", "qwen", "traditional"));
+        Assert.Equal("qwen", AppSettings.ServerEngineFor("qwen", null, "traditional"));
+        Assert.Null(AppSettings.ServerEngineFor("system", "qwen", "simplified"));
+        // 從設定組出來的轉錄選項帶上偏好，送伺服器的 settings 才有 engine
+        var settings = AppSettings.InMemory();
+        settings.Set(AppSettings.ChineseScriptKey, "simplified");
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        var models = new ModelStore(new ShiyinPaths(home.Path).Models, http, OfflineModels());
+        JsonObject Sent() => ServerTranscriber.Settings(TranscriptionOptions.Current(settings, models, MeetingLanguage.Zh, [], "mic", null));
+        Assert.Equal("qwen", Sent()["engine"]?.GetValue<string>());
+        settings.Set(ServerUse.LocalEngineKey, "breeze");
+        Assert.False(Sent().ContainsKey("engine"));
     }
 
     /// <summary>
