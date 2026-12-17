@@ -364,10 +364,24 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
         return new TranscriptionResult(segments, speakers, segments.Select(_ => (int?)null).ToList(), duration, voices, seams, quality);
     }
 
-    // MARK: Qwen3-ASR（M§32.4、design-windows §8.4）
+    // MARK: 先辨識說話者再分段轉錄：Qwen3-ASR（M§32.4、design-windows §8.4）、large-v3-turbo（M§138.5）
 
-    /// <summary>先解碼整段、先辨識說話者，再依說話者片段和安靜處分段轉錄；段落的時間就是分段的時間，說話者是那一段重疊最多的人（同 Mac 的 runQwen）</summary>
-    TranscriptionResult? RunQwen(string audio, CancellationToken cancel)
+    /// <summary>Qwen3-ASR：照說話者和安靜處切的段一段一段轉（同 Mac 的 runQwen）</summary>
+    TranscriptionResult? RunQwen(string audio, CancellationToken cancel) =>
+        RunByTurns(audio, cancel, (samples, chunks, control) =>
+            engines.Qwen(samples, chunks, options.Language, options.Glossary, options.QwenRetry ?? true, options.QwenGuard ?? true, control));
+
+    /// <summary>large-v3-turbo（日文、韓文，M§138.5、D269）：一次轉長的一段（從檔案依序讀，每段 10 分鐘）turbo 會跳過整句，改照 Qwen3-ASR 的分段（同 Mac 的 runWhisperTurns）</summary>
+    TranscriptionResult? RunWhisperTurns(string audio, CancellationToken cancel) =>
+        RunByTurns(audio, cancel, (samples, chunks, control) =>
+            engines.WhisperSamples(samples, chunks, modelPath, WhisperRules.Prompt(options.Glossary, options.Language), options.Language.WhisperCode(), control));
+
+    /// <summary>
+    /// 先解碼整段、先辨識說話者，再依說話者片段和安靜處分段（<see cref="QwenRules.Chunks"/>），transcribe 一段一段轉；
+    /// 段落的時間就是分段的時間，說話者是那一段重疊最多的人（同 Mac 的 runByTurns）
+    /// </summary>
+    TranscriptionResult? RunByTurns(string audio, CancellationToken cancel,
+                                    Func<float[], List<(int Start, int End)>, WhisperControl, List<TranscribedSegment>> transcribe)
     {
         Stage(L.T("讀取錄音"));
         var samples = decoder.Decode(audio, cancel);
@@ -385,42 +399,10 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
         }
         if (!ShouldContinue()) return null;
         Stage(L.T("轉錄"));
-        var control = new WhisperControl(p => Progress(share + p * (1 - share)), cancel) { GpuDevice = options.GpuDevice };
-        var chunks = QwenRules.Chunks(samples, output?.Turns ?? [], options.QwenChunkSeconds ?? QwenRules.MaxChunkSeconds,
-            options.QwenCutsAny ?? false, options.QwenSplitMixed ?? true);
-        var segments = engines.Qwen(samples, chunks, options.Language, options.Glossary, options.QwenRetry ?? true, options.QwenGuard ?? true, control);
-        cancel.ThrowIfCancellationRequested();
-        if (!ShouldContinue()) return null;
-        List<int?> speakers = segments.Select(_ => (int?)null).ToList();
-        var voices = new Dictionary<int, SpeakerVoice>();
-        if (output is not null) (speakers, voices) = Assign(output, segments, samples, options.AudioSource, cancel);
-        var seams = chunks.Skip(1).Select(c => c.Start / WhisperRules.SampleRate).ToList();
-        return new TranscriptionResult(segments, speakers, segments.Select(_ => (int?)null).ToList(), duration, voices, seams, output?.Quality);
-    }
-
-    /// <summary>large-v3-turbo（日文、韓文，M§138.5、D269）：同 Qwen3-ASR，先解碼整段、先辨識說話者，在換人處和安靜處切成最長 15 秒的段再轉；
-    /// 一次轉長的一段（從檔案依序讀，每段 10 分鐘）turbo 會跳過整句（同 Mac 的 runWhisperTurns）</summary>
-    TranscriptionResult? RunWhisperTurns(string audio, CancellationToken cancel)
-    {
-        var samples = decoder.Decode(audio, cancel);
-        if (!ShouldContinue()) return null;
-        var duration = samples.Length / WhisperRules.SampleRate;
-        Progress(0);
-        Diarizer.Output? output = null;
-        var share = options.Diarize && duration > 5 ? 0.15 : 0.0;
-        if (share > 0)
-        {
-            Stage(L.T("辨識說話者"));
-            try { output = engines.Diarize(samples, options.MinSpeakers, p => Progress(p * share), cancel); }
-            catch (Exception e) when (e is not OperationCanceledException) { Log.Error($"diarization failed: {e.GetType().Name}"); }
-        }
-        if (!ShouldContinue()) return null;
-        Stage(L.T("轉錄"));
         var control = new WhisperControl(p => Progress(share + p * (1 - share)), cancel) { GpuDevice = options.GpuDevice, Glossary = options.Glossary };
         var chunks = QwenRules.Chunks(samples, output?.Turns ?? [], options.QwenChunkSeconds ?? QwenRules.MaxChunkSeconds,
             options.QwenCutsAny ?? false, options.QwenSplitMixed ?? true);
-        var segments = engines.WhisperSamples(samples, chunks, modelPath, WhisperRules.Prompt(options.Glossary, options.Language),
-            options.Language.WhisperCode(), control);
+        var segments = transcribe(samples, chunks, control);
         cancel.ThrowIfCancellationRequested();
         if (!ShouldContinue()) return null;
         List<int?> speakers = segments.Select(_ => (int?)null).ToList();
@@ -701,7 +683,8 @@ sealed class SampleStream(float[] samples) : IAudioStream
 /// </summary>
 public static class LanguageCheck
 {
-    public static Dictionary<MeetingLanguage, double>? WholeFile(IAudioStream stream, Func<float[], Dictionary<MeetingLanguage, double>> detect)
+    public static Dictionary<MeetingLanguage, double>? WholeFile(IAudioStream stream, Func<float[], Dictionary<MeetingLanguage, double>> detect,
+                                                               CancellationToken cancel = default)
     {
         var rate = (long)WhisperRules.SampleRate;
         long part = stream.EstimatedCount / 5;
@@ -714,6 +697,7 @@ public static class LanguageCheck
         float[]? found = null;
         while (true)
         {
+            cancel.ThrowIfCancellationRequested();
             buffer.Clear();
             stream.Fill(buffer, (int)rate);
             if (buffer.Count == 0) break;

@@ -387,7 +387,7 @@ public sealed class AppSettings
     public string TranscriptionEngine => TranscriptionEngineFor(String(TranscriptionEngineKey), ChineseScript);
     /// <summary>沒選過時照「中文的字」（M§138.1、D265）：簡體的用 Qwen3-ASR（大陸口音比 Breeze 準），其他用 Breeze</summary>
     public static string TranscriptionEngineFor(string? stored, string chineseScript) =>
-        stored is { Length: > 0 } ? stored : chineseScript == "simplified" ? "qwen" : "breeze";  // l10n-skip
+        stored is "breeze" or "qwen" or "system" or "server" ? stored : chineseScript == "simplified" ? "qwen" : "breeze";  // l10n-skip
     public bool UseQwen => TranscriptionEngine == "qwen";
     public string CompatibleBaseUrl => String(CompatibleBaseUrlKey) ?? "";
     /// <summary>模型從哪裡下載（R157）：ModelSource.HuggingFace（預設）或 ModelSource.Mirror</summary>

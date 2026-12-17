@@ -631,7 +631,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             expiredMessage = null;
             cloudAccount = null;
         }
-        if (settings.TranscriptionEngine == "server") settings.Remove(AppSettings.TranscriptionEngineKey);
+        // 用伺服器轉錄的改回用伺服器之前的本機引擎，沒記的回到預設（M§138.1：一律刪掉的話，選過 Breeze 的簡體使用者會變成 Qwen3-ASR）
+        if (settings.TranscriptionEngine == "server") ServerUse.SetTranscription(settings, false);
         if (settings.ChosenProvider == LLMProvider.Enterprise) settings.Remove(AppSettings.ProviderKey);
         Log.Info("enterprise server signed out");
         Changed?.Invoke();

@@ -5290,7 +5290,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 
 - `AppSettings.transcriptionEngine`：存的值照舊優先（breeze、qwen、system、server）；沒有值（從來沒選過）、不認得的值時看 `AppSettings.transcriptionEngine(stored:chineseScript:)`：`chineseScript` 是 `simplified` → `qwen`，其他 → `breeze`（原本一律 breeze）。只影響 `engineSetting` 是 true 的語言（中文、英文；英文用 Qwen 跟 Breeze 差不多準，§138.2）。Windows 是 `AppSettings.TranscriptionEngineFor`。
 - 「中文的字」改了、`transcriptionEngine` 沒有值：預設跟著變（同上）。設定頁的「正式轉錄」顯示現在的值（Mac 讀 `@AppStorage` 的原始值 `storedEngine`，nil 時照「中文的字」，所以改「中文的字」時選單跟著變）；使用者在那裡選一次就存下來，之後不再跟著「中文的字」。選單上的「建議」跟著預設：簡體是「Qwen3-ASR 1.7B（阿里巴巴，建議）」、Breeze 不寫建議；Qwen 的說明在簡體時寫「大陸口音、多人會議…比 Breeze 少」，拿掉「輸出會轉成台灣繁體」（簡體的逐字稿本來就不轉）。
-- 改用伺服器轉錄（公司、拾音雲端）再改回本機（`setServerTranscription`、`applyEnterpriseDefaults`，Windows `ServerUse.SetTranscription`）：原本沒選過引擎的不記成 `breeze`、也清掉之前記的 `accountLocalEngine`，改回時刪掉 `transcriptionEngine` 回到預設（原本會寫死成 breeze，簡體的人就再也跟不到預設）。
+- 改用伺服器轉錄（公司、拾音雲端）再改回本機（`setServerTranscription`、`applyEnterpriseDefaults`，Windows `ServerUse.SetTranscription`）：原本沒選過引擎的不記成 `breeze`、也清掉之前記的 `accountLocalEngine`，改回時刪掉 `transcriptionEngine` 回到預設（原本會寫死成 breeze，簡體的人就再也跟不到預設）。登出公司伺服器時也一樣改回 `accountLocalEngine`（Mac `EnterpriseServer.restoreLocalEngine`，Windows 用 `ServerUse.SetTranscription(false)`），不是一律刪掉：刪掉就變成預設，選過 Breeze 的簡體使用者登出後會變成 Qwen3-ASR（2026-12-17 code review）。
 - 模型：預設變成 qwen 而 Qwen 還沒下載的，照「選了 Qwen3-ASR」的流程開始下載（§32.6，模型約 2.2 GB＋音訊編碼器約 0.36 GB）；下載好之前照 R43.7：有 Breeze 先用 Breeze，沒有的照 D35 先用系統的辨識。首次使用引導的模型步驟照這個預設下載。
 - 介面照舊標明 Qwen3-ASR 是阿里巴巴開源的模型、全程在這台電腦上（§32.1）。
 - 繁體轉換：Qwen 的輸出本來是簡體，`chineseScript` 是 `simplified` 時本來就不轉繁體（§32.5），不用改。
@@ -5319,14 +5319,14 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   - 改語言一律經過 `setLanguage(id, language, source:, detectedFrom:)`（Windows `SetLanguage`），寫語言、來源，`detected_from` 只有這一節換的時候有值、其他情況清掉。會議頁的語言選單、錄音中的「改回…」、錄音中改語言是 `manual`；錄音開頭的自動偵測是 `detected`（`Recorder.switchLanguage(to:source:)`、`onLanguageChange` 多帶來源）。
   - 建會議時（匯入錄音、從網址匯入）：選的跟預設的會議語言一樣是 `default`，不一樣是 `manual`（`LanguageSource.choice`；使用者沒動對話框的語言就是預設，照樣整場確認）。錄音一律是 `default`。從網址重新下載時對話框的語言沒改就不動。
   - Meeting 手寫的 `init(row:)` 要讀這兩欄（`MeetingRowDecodingTests` 會抓漏讀的欄位，2026-12-17 做的時候就是它抓到的：漏讀的話 app 永遠看到 `default`、提示條也不會出現）。
-- 時機：正式轉錄的工作開始、解碼完音訊之後、載入轉錄模型之前（`JobRunner` 的轉錄步驟）。條件：設定的自動偵測開著、`language_source` 不是 `manual`、偵測的模型（Whisper base，§18.8）已經有了（沒有就照原本的語言，不為這個等下載）。重新轉錄也做（除非 `manual`）。
+- 時機：正式轉錄的工作開始、載入轉錄模型之前（`JobRunner` 的轉錄步驟）。條件：設定的自動偵測開著、`language_source` 不是 `manual`、偵測的模型（Whisper base，§18.8）已經有了（沒有就照原本的語言，不為這個等下載）、還沒送上伺服器（app 重開接著拿結果的不再偵測）。重新轉錄也做（除非 `manual`）。閒置自動停止的錄音只看要轉的那段（`AudioTrim` 剪好的檔），不取樣後面沒在開會的部分。
 - 取樣：用 `LanguageDetector.Collector` 同一套「有聲音」的判斷，把錄音平均分成 5 段，每段取第一個湊滿 10 秒說話的地方（每段最多看開頭 60 秒）；湊到 3 段以上才判斷。每段算一次中文、英文、日文、韓文的機率（只取語言檔 `detect` 不是 null 的，加總成 1），5 段平均。Mac 是 `LanguageDetector.wholeFile`：`AudioDecoder.Stream` 加了 `start`、`duration`（`AVAssetReader.timeRange`），只讀那 5 段附近；Windows 是 `LanguageCheck.WholeFile`：解碼器不能跳著讀，從頭依序讀過去（長錄音多花幾秒解碼），偵測用 `JobRunner.DetectLanguage`（同錄音時的，模型沒下載回空的）。
-- 判斷：平均最高的語言超過門檻（同錄音中的偵測，§18.8）、跟現在的會議語言**語系不同**（R63.5：粵語的會議偵測到中文不換）才換。換了：這場的會議語言改成偵測到的、`language_source = detected`，用新的語言轉錄。雙聲道、分聲道的錄音用混音偵測。
+- 判斷：平均最高的語言超過門檻（同錄音中的偵測，§18.8）、跟現在的會議語言**語系不同**（R63.5：粵語的會議偵測到中文不換）才換。換了：用新的語言轉錄；那個語言的模型還沒有就開始下載（`onModelNeeded`，Windows `models.AutoStart`），這一場照 D35 先用系統的辨識。資料庫等逐字稿存好了才寫（會議語言、`language_source = detected`、`detected_from`），或送上伺服器、記下伺服器上的工作時就寫（`onRemoteId`）；轉到一半取消、失敗都不留，不會出現「已經用英文轉錄」而逐字稿還是舊的。Windows 的取樣可以取消（`CancellationToken`）。雙聲道、分聲道的錄音用混音偵測。
 - 提示：轉完在會議頁頂部顯示一條（同錄音中自動切換的那條的樣子）：「這場聽起來是英文，已經用英文轉錄」、「改回中文」（照原本的語言重新轉錄，`language_source = manual`，不再偵測）、✕。自動整理照新的語言做；按了「改回」，重新轉錄完照原本的流程再整理。
 - 錄音開頭已經偵測過、換過語言的（`detected`）：這一節照樣跑（整場比開頭 10 秒準）；結果跟現在一樣就不提示。
 - 雲端：Mac、Windows 送雲端之前在本機偵測（同上），送的是確認過的語言；iPhone 的在雲端偵測（R166.5，雲端 repo）。
 - DEBUG：`detect-eval <音檔> 0 <輸出> whole=1`（照這一節取樣、印每段和平均的機率；`model=<路徑>`、`codes=zh,yue,…` 換模型、指定語言代碼，評估用，2026-12-17 已經加了）；`import lang=<代碼>` 跟預設語言不同時是 `manual`，要測自動的用 `import` 不帶 lang；`detectedlang revert|dismiss` 等於按提示條的「改回…」、✕（點背景的測試版會搶前景）。
-- 取樣的可行性（2026-12-17，`runs/la5-detect`，Whisper base、`whole=1`）：`zh-synth`、`zh-fleurs`、`aishell`、`ami-mix`、`en-synth`、`en-fleurs`、`yue-synth`、`yue-fleurs` 每個檔 5 段都湊得到、每一段都判對（中文 0.97～1.00、英文 0.98～1.00，粵語判成中文、同一個語系不換），一段 0.06 秒，整場 5 段不到半秒。日文、韓文的資料這次沒有（暫存清掉了），做 LA4 時用 `make-eval-data-ja.py`、`make-eval-data-langs.py ko` 補跑。
+- 取樣的可行性（2026-12-17，`runs/la4-detect60`，Whisper base、`whole=1`、每段最多看 60 秒，跟正式的一樣）：`zh-synth`、`zh-fleurs`、`aishell`、`ami-mix`、`en-synth`、`en-fleurs`、`yue-synth`、`yue-fleurs`、`ja-synth`、`ja-diet-1`、`ja-diet-2`、`ja-fleurs`、`ko-synth`、`ko-fleurs` 每個檔 5 段都湊得到、每一段都判對（0.98～1.00；粵語判成中文、同一個語系不換），一段 0.06 秒，整場 5 段不到半秒。
 - 驗證：`detect-eval whole` 跑現有的偵測資料（中文、英文、日文、韓文、粵語各幾段）全部判對、粵語不換成中文；中文的錄音用英文匯入（不帶 lang、預設語言設英文）→ 轉成中文、提示出現 →「改回英文」重新用英文轉；手動選英文的同一個檔不換；偵測的模型沒下載時照原本的語言。
 
 ### 138.4 粵語和國語（R166.4，評估）
@@ -5345,6 +5345,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   - 每段 20 秒（最後一段也不超過 30 秒）：漏句少了、朗讀的錯字率大降，但 turbo 在短段裡只給很粗的時間點：國會聽證從 148 段併成 59 段（平均 5.7 → 15.4 秒），合成會議的說話者標對率 95% → 82%。再加 `max_len` 切細：日文沒有空格切不開，說話者也沒回來。
 - 做法：同 Qwen3-ASR（§32.4）。先解碼整段、先辨識說話者，用 `QwenEngine.chunks`（Windows `QwenRules.Chunks`）在換人處和安靜處切成最長 15 秒的段，`WhisperEngine.transcribe(samples:chunks:)` 一段一段轉（每段不到一個 30 秒的窗，沒有地方可以跳；前一段的文字照舊接進提示詞）；說話者照重疊最多的人（`assignSpeakers`）。`TranscriptionOptions.whisperByTurns`：沒有指定模型、語言用 turbo 時是 true；評估可以用 `tuning.whisperTurns` 強制開關。Breeze（中文、英文）照舊從檔案依序讀，結果一字不差（`zh-synth`、`en-synth` 比過）。分聲道的錄音照舊（§17.3）。
 - 代價：跟 Qwen 一樣要先解碼整段（4 小時約 921 MB，§21.16 的取捨，只有日文、韓文）；先辨識說話者再轉，總時間差不多（28× vs 30×）。段落比原本長一點（國會聽證平均 12.3 秒）。
+- 程式：Qwen3-ASR 和 turbo 共用 `runByTurns`（Windows `RunByTurns`），只差每段用哪個引擎轉。`QwenEngine.chunks`（Windows `QwenRules.Chunks`）原本為整段建能量的前綴和（n+1 個 Double，4 小時約 1.8 GB），2026-12-17 code review 後改成只在要找最安靜處的那一段建、整段的中位數逐格加總；Qwen 和 turbo 的輸出跟改之前一字不差（`ami-mix`、`en-synth`、`en-fleurs`、日文、韓文六組比過）。
 - 結果（2026-12-17，M5 Pro，`runs/la7-final`＝正式的預設；字錯率，括號是關鍵詞、說話者標對率、整段漏掉幾處）：
 
   | | 原本（10 分鐘一段） | 改了之後 |

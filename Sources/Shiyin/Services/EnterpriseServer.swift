@@ -609,7 +609,7 @@ final class EnterpriseServer {
         companyLogo = nil
         Self.removeLogos(keeping: nil)
         status = .signedOut
-        Self.removeSaved(AppSettings.transcriptionEngineKey, ifEqual: "server")
+        Self.restoreLocalEngine()
         Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue)
         log.info("enterprise server signed out")
     }
@@ -651,6 +651,18 @@ final class EnterpriseServer {
 
     /// 只清掉存下來的值是企業伺服器的設定（啟動參數帶的值不算：曾經因此刪掉使用者自己選的整理工具）。
     /// 整理工具、轉錄引擎存在一般的設定，不是登入的那一份（DEBUG 的 SHIYIN_DEBUG_LOGIN_SUITE 只換登入的網址、帳號）
+    /// 登出時用伺服器轉錄的改回用伺服器之前的本機引擎（同 AppModel.setServerTranscription(false)）；沒記的刪掉回到預設。
+    /// 不能一律刪掉：沒有值是照「中文的字」的預設（design §138.1），選過 Breeze 的簡體使用者登出後會變成 Qwen3-ASR
+    private static func restoreLocalEngine() {
+        let saved = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
+        guard saved[AppSettings.transcriptionEngineKey] as? String == "server" else { return }
+        if let local = saved["accountLocalEngine"] as? String, local != "server" {  // l10n-skip
+            UserDefaults.standard.set(local, forKey: AppSettings.transcriptionEngineKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AppSettings.transcriptionEngineKey)
+        }
+    }
+
     private static func removeSaved(_ key: String, ifEqual value: String) {
         let saved = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
         if saved[key] as? String == value { UserDefaults.standard.removeObject(forKey: key) }

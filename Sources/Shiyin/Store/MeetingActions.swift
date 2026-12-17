@@ -279,6 +279,11 @@ extension AppModel {
     func revertDetectedLanguage() {
         guard let meeting = detail?.meeting, let id = meeting.id, let from = meeting.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)),
               readyForAction(id) else { return }
+        // 沒有錄音就重新轉錄不了：語言、提示都不動（不然語言改了、逐字稿還是偵測到的語言）
+        guard meeting.hasAudio else {
+            noticeMessage = cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新轉錄")
+            return
+        }
         guard perform(.all, { try db.setLanguage(id, from, source: .manual) }) else { return }
         retranscribe()
     }

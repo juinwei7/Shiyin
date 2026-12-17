@@ -424,6 +424,8 @@ public sealed partial class EnterpriseTests
         Assert.Equal("breeze", AppSettings.TranscriptionEngineFor(null, "traditional"));
         Assert.Equal("qwen", AppSettings.TranscriptionEngineFor("qwen", "traditional"));
         Assert.Equal("server", AppSettings.TranscriptionEngineFor("server", "simplified"));
+        // 不認得的值當沒選過（同 Mac）
+        Assert.Equal("qwen", AppSettings.TranscriptionEngineFor("whisper", "simplified"));
     }
 
     /// <summary>

@@ -209,7 +209,13 @@ public sealed partial class AppController
     /// <summary>整場確認語言換了語言的提示（M§138.3、R166.3）按「改回」：用原本的語言重新轉錄，之後不再偵測（算使用者選的，同 Mac 的 revertDetectedLanguage）</summary>
     public void RevertDetectedLanguage(long id)
     {
-        if (Db.Meeting(id) is not { DetectedFrom: { } code } || MeetingLanguages.Parse(code) is not { } from || !ReadyForAction(id)) return;
+        if (Db.Meeting(id) is not { DetectedFrom: { } code } meeting || MeetingLanguages.Parse(code) is not { } from || !ReadyForAction(id)) return;
+        // 沒有錄音就重新轉錄不了：語言、提示都不動（不然語言改了、逐字稿還是偵測到的語言）
+        if (!Paths.HasAudio(meeting))
+        {
+            Notice?.Invoke(CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新轉錄"));
+            return;
+        }
         if (!Perform(id, () => Db.SetLanguage(id, from, LanguageSource.Manual))) return;
         Retranscribe(id);
     }

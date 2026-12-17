@@ -7,19 +7,18 @@ extension JobRunner {
     // MARK: 轉錄（design §6）
 
     /// 正式轉錄前用整場確認語言（design §138.3、R166.3）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
-    /// 還沒送上伺服器才做；平均最有把握的語言跟現在的語系不同才換（同錄音時，粵語的會議偵測到中文不換），記下換掉之前的語言給會議頁「改回」
-    func checkLanguage(_ meeting: Meeting, uploaded: Bool) async -> MeetingLanguage? {
+    /// 還沒送上伺服器才做；平均最有把握的語言跟現在的語系不同才換（同錄音時，粵語的會議偵測到中文不換）。只回傳，存不存由轉錄決定
+    func checkLanguage(_ meeting: Meeting, audio: URL, uploaded: Bool) async -> MeetingLanguage? {
         guard AppSettings.autoDetectLanguage, !uploaded, meeting.languageSource != LanguageSource.manual.rawValue,
-              ModelStore.isDownloaded(.languageDetection), let id = meeting.id else { return nil }
+              ModelStore.isDownloaded(.languageDetection) else { return nil }
         let current = meeting.meetingLanguage
         do {
-            guard let probabilities = try await LanguageDetector.wholeFile(meeting.audioURL, modelPath: ModelStore.path(.languageDetection).path),
+            guard let probabilities = try await LanguageDetector.wholeFile(audio, modelPath: ModelStore.path(.languageDetection).path),
                   let (best, p) = probabilities.max(by: { $0.value < $1.value }).map({ ($0.key, $0.value) }) else { return nil }
             let summary = probabilities.sorted { $0.key.rawValue < $1.key.rawValue }
                 .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
             log.info("whole-file language check: \(summary, privacy: .public)")
             guard best.profile.family != current.profile.family, p >= LanguageDetector.threshold else { return nil }
-            try db.setLanguage(id, best, source: .detected, detectedFrom: current)
             return best
         } catch {
             log.error("whole-file language check failed: \(error.localizedDescription, privacy: .public)")
@@ -31,8 +30,22 @@ extension JobRunner {
         guard var meeting = try db.meeting(job.meetingId) else { return }
         let startedAt = Date()
         let payload = (try? JSONDecoder().decode(TranscribePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? TranscribePayload()
-        // 正式轉錄前用整場確認語言（design §138.3）：換了就用新的語言轉
-        if let detected = await checkLanguage(meeting, uploaded: payload.remoteId != nil) { meeting.language = detected.rawValue }
+        // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（design §35.3、R48.3）
+        let until = payload.until
+        let trimmed = try until.flatMap { try AudioTrim.prefix(of: meeting.audioURL, seconds: $0) }
+        defer { if let trimmed { try? FileManager.default.removeItem(at: trimmed.deletingLastPathComponent()) } }
+        if let until, trimmed != nil { log.info("transcribing only the first \(Int(until))s (idle auto-stop)") }
+        // 正式轉錄前用整場確認語言（design §138.3）：只看要轉的那段，換了就用新的語言轉（那個語言的模型還沒有就開始下載，這一場同 D35）；
+        // 轉完、或送上伺服器之後才存（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留
+        let original = meeting.meetingLanguage
+        let detected = await checkLanguage(meeting, audio: trimmed ?? meeting.audioURL, uploaded: payload.remoteId != nil)
+        if let detected {
+            meeting.language = detected.rawValue
+            if !AppSettings.useSystemTranscriber { onModelNeeded?(detected) }
+        }
+        let saveDetected = { [db] in
+            if let detected { try? db.setLanguage(job.meetingId, detected, source: .detected, detectedFrom: original) }
+        }
         let glossary = try await transcriptionGlossary(job.meetingId)
         func makePipeline(local: Bool) throws -> TranscriptionPipeline {
             var pipeline = TranscriptionPipeline(options: .current(language: meeting.meetingLanguage,
@@ -51,6 +64,8 @@ extension JobRunner {
                 if let id = job.id, let data = try? JSONEncoder().encode(updated) {
                     try? self?.db.setJobPayload(id, String(decoding: data, as: UTF8.self))
                 }
+                // 已經用這個語言送上去了：app 重開接著拿結果時不再偵測，語言要先存好
+                saveDetected()
             }
             pipeline.onServer = { [weak self] note in
                 guard let self else { return }
@@ -71,11 +86,6 @@ extension JobRunner {
         if pipeline.options.engine == .system && !AppSettings.useSystemTranscriber {
             log.info("transcription model not ready, using the system recognizer")
         }
-        // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（design §35.3、R48.3）
-        let until = payload.until
-        let trimmed = try until.flatMap { try AudioTrim.prefix(of: meeting.audioURL, seconds: $0) }
-        defer { if let trimmed { try? FileManager.default.removeItem(at: trimmed.deletingLastPathComponent()) } }
-        if let until, trimmed != nil { log.info("transcribing only the first \(Int(until))s (idle auto-stop)") }
         let result: TranscriptionResult
         do {
             guard let value = try await pipeline.run(trimmed ?? meeting.audioURL) else { return }
@@ -110,6 +120,8 @@ extension JobRunner {
                                   speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
                                   transcribedWith: transcribedWith)
         }.value
+        // 整場確認語言換的語言：逐字稿存好了才存（design §138.3），之後的整理照新的語言
+        saveDetected()
         // 伺服器上那份（錄音、結果）存好了才刪（design §36.3）：之前結束 app 的話，下次直接再拿結果、不用重傳重轉
         if let serverJob = result.serverJob { Task { await ServerTranscriber.remove(serverJob) } }
         // 匿名使用統計（design §30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣

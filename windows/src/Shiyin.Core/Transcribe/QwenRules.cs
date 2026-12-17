@@ -29,20 +29,26 @@ public static class QwenRules
         var rate = (int)WhisperRules.SampleRate;
         var n = samples.Length;
         if (n == 0) return [];
-        // 能量的前綴和，任何一段的能量都能 O(1) 算出來（乘法照 Mac 用 float，再加進 double）
-        var prefix = new double[n + 1];
-        for (var i = 0; i < n; i++) prefix[i + 1] = prefix[i] + (double)(samples[i] * samples[i]);
-        double Energy(int a, int b) => prefix[Math.Min(b, n)] - prefix[Math.Max(a, 0)];
+        // 能量：前綴和只建在要找最安靜處的那一段（整段建要 n+1 個 double，4 小時約 1.8 GB，M§138.5）；乘法照 Mac 用 float，再加進 double
+        // （Span 不能被區域函式抓住，當參數傳）
+        static double Energy(ReadOnlySpan<float> s, int a, int b)
+        {
+            var sum = 0.0;
+            for (var i = Math.Max(a, 0); i < Math.Min(b, s.Length); i++) sum += (double)(s[i] * s[i]);
+            return sum;
+        }
         // [lo, hi) 裡最安靜的 window 個取樣的中點和能量
-        (int Center, double Energy)? Quietest(int lo, int hi, int window)
+        static (int Center, double Energy)? Quietest(ReadOnlySpan<float> s, int lo, int hi, int window, int rate)
         {
             if (hi - window <= lo) return null;
+            var prefix = new double[hi - lo + 1];
+            for (var i = lo; i < hi; i++) prefix[i - lo + 1] = prefix[i - lo] + (double)(s[i] * s[i]);
             var best = lo;
             var bestEnergy = double.MaxValue;
             var p = lo;
             while (p + window <= hi)
             {
-                var e = Energy(p, p + window);
+                var e = prefix[p + window - lo] - prefix[p - lo];
                 if (e < bestEnergy) { bestEnergy = e; best = p; }
                 p += rate / 100;
             }
@@ -56,7 +62,7 @@ public static class QwenRules
             var frame = rate / 10;
             var frames = new List<double>();
             var p = 0;
-            while (p < n) { frames.Add(Energy(p, p + frame)); p += frame; }
+            while (p < n) { frames.Add(Energy(samples, p, p + frame)); p += frame; }
             var nonzero = frames.Where(f => f > 0).Order().ToList();
             var median = nonzero.Count == 0 ? 0 : nonzero[nonzero.Count / 2];
             var window = rate * 3 / 10;
@@ -67,7 +73,7 @@ public static class QwenRules
                 var (previous, turn) = (sorted[i - 1], sorted[i]);
                 if (previous.Speaker == turn.Speaker) continue;
                 var c = (int)(turn.Start * rate);
-                if (Quietest(Math.Max(window, c - rate), Math.Min(n - window, c + rate), window) is { } q && (anyChange || q.Energy <= threshold))
+                if (Quietest(samples, Math.Max(window, c - rate), Math.Min(n - window, c + rate), window, rate) is { } q && (anyChange || q.Energy <= threshold))
                     cuts.Add(q.Center);
             }
         }
@@ -85,7 +91,7 @@ public static class QwenRules
             while (b - start > maxLength + maxLength / 2)
             {
                 var target = start + maxLength;
-                var cut = Quietest(Math.Max(start + rate / 2, target - 5 * rate), Math.Min(b - rate / 2, target + 5 * rate), rate / 2)?.Center ?? target;
+                var cut = Quietest(samples, Math.Max(start + rate / 2, target - 5 * rate), Math.Min(b - rate / 2, target + 5 * rate), rate / 2, rate)?.Center ?? target;
                 pieces.Add((start, cut));
                 start = cut;
             }

@@ -28,17 +28,21 @@ enum QwenEngine {
         let rate = Int(AudioDecoder.sampleRate)
         let n = samples.count
         guard n > 0 else { return [] }
-        // 能量的前綴和，任何一段的能量都能 O(1) 算出來
-        var prefix = [Double](repeating: 0, count: n + 1)
-        for i in 0..<n { prefix[i + 1] = prefix[i] + Double(samples[i] * samples[i]) }
-        func energy(_ a: Int, _ b: Int) -> Double { prefix[min(b, n)] - prefix[max(a, 0)] }
+        // 能量：前綴和只建在要找最安靜處的那一段（整段建要 n+1 個 Double，4 小時約 1.8 GB，design §138.5）
+        func energy(_ a: Int, _ b: Int) -> Double {
+            var sum = 0.0
+            for i in max(a, 0)..<min(b, n) { sum += Double(samples[i] * samples[i]) }
+            return sum
+        }
         /// [lo, hi) 裡最安靜的 window 個取樣的中點和能量
         func quietest(lo: Int, hi: Int, window: Int) -> (center: Int, energy: Double)? {
             guard hi - window > lo else { return nil }
+            var prefix = [Double](repeating: 0, count: hi - lo + 1)
+            for i in lo..<hi { prefix[i - lo + 1] = prefix[i - lo] + Double(samples[i] * samples[i]) }
             var best = lo, bestEnergy = Double.greatestFiniteMagnitude
             var p = lo
             while p + window <= hi {
-                let e = energy(p, p + window)
+                let e = prefix[p + window - lo] - prefix[p - lo]
                 if e < bestEnergy { bestEnergy = e; best = p }
                 p += rate / 100
             }

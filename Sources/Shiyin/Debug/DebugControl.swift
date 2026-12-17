@@ -2513,7 +2513,8 @@ enum DebugControl {
                     var sums: [String: Double] = [:]
                     for index in 0..<5 {
                         let from = index * part
-                        guard let found = collectVoiced(samples, from: from, to: from + part) else { continue }
+                        // 同 LanguageDetector.wholeFile：每段最多看開頭 60 秒
+                        guard let found = collectVoiced(samples, from: from, to: from + min(part, 60 * Int(rate))) else { continue }
                         let began = Date()
                         let probabilities = try await detect(found.voiced)
                         windows.append(["start": Double(from) / rate, "used": found.used, "probabilities": probabilities,
