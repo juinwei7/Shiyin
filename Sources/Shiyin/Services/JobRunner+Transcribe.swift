@@ -113,6 +113,8 @@ extension JobRunner {
             Segment(meetingId: job.meetingId, seq: i, start: s.start, end: s.end, text: simplified ? ChineseScript.toSimplified(s.text) : s.text,
                     lowConfidence: s.lowConfidence, speaker: speakers[i], kind: "final", channel: result.channels[i])
         }
+        // 整場確認語言換的語言：轉錄成功了才存（design §138.3），要在存逐字稿之前（說話者的預設名字照會議語言），之後的整理照新的語言
+        saveDetected()
         // 幾千段的逐字稿連搜尋索引一起寫要幾十到上百毫秒，在背景寫（design §118.3）
         let db = self.db
         try await Task.detached(priority: .userInitiated) {
@@ -120,8 +122,6 @@ extension JobRunner {
                                   speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
                                   transcribedWith: transcribedWith)
         }.value
-        // 整場確認語言換的語言：逐字稿存好了才存（design §138.3），之後的整理照新的語言
-        saveDetected()
         // 伺服器上那份（錄音、結果）存好了才刪（design §36.3）：之前結束 app 的話，下次直接再拿結果、不用重傳重轉
         if let serverJob = result.serverJob { Task { await ServerTranscriber.remove(serverJob) } }
         // 匿名使用統計（design §30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣

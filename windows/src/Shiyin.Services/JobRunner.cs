@@ -531,10 +531,10 @@ public sealed partial class JobRunner
             MeetingId = job.MeetingId, Seq = i, Start = s.Start, End = s.End, Text = settings.Script(s.Text, language), LowConfidence = s.LowConfidence,
             Speaker = result.Speakers[i], Kind = "final", Channel = result.Channels[i],
         }).ToList();
+        // 整場確認語言換的語言：轉錄成功了才存（M§138.3），要在存逐字稿之前（說話者的預設名字照會議語言），之後的整理照新的語言
+        SaveDetected();
         db.SaveTranscript(job.MeetingId, segments, (int)Math.Round(savedDuration, MidpointRounding.AwayFromZero),
             result.Speakers.Max() ?? 0, result.Voices, transcribedWith);
-        // 整場確認語言換的語言：逐字稿存好了才存（M§138.3），之後的整理照新的語言
-        SaveDetected();
         if (serverJob is not null)
         {
             if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload with { RemoteId = null }));
