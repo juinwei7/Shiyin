@@ -344,7 +344,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
             var read = await file.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, bytes - offset)), cancel);
             if (read == 0) break;
             var content = new ByteArrayContent(buffer, 0, read);
-            content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
+            content.Headers.ContentType = new MediaTypeHeaderValue(UploadContent.MediaType);
             var (status, text, headers) = await server.Call(HttpMethod.Patch, $"api/v1/transcriptions/{id}/audio", content,
                 new Dictionary<string, string> { ["Upload-Offset"] = offset.ToString() }, TimeSpan.FromMinutes(5), cancel);
             var before = offset;

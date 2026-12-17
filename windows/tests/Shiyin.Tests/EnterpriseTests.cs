@@ -84,6 +84,9 @@ public sealed partial class EnterpriseTests : IDisposable
         public string? HeadOffset;
         public string? PatchOffset;
         public string? LastLogoutAuth;
+        /// <summary>前幾個 PATCH 只收 64 KB 就不讀、不回（連線還在、送不出去，R165）；停多久</summary>
+        public int StallPatches;
+        public TimeSpan StallFor = TimeSpan.FromSeconds(15);
 
         public FakeEnterprise() => Server.Handle = Handle;
 
@@ -93,6 +96,14 @@ public sealed partial class EnterpriseTests : IDisposable
             var method = c.Request.HttpMethod;
             lock (Requests) Requests.Add($"{method} {path}");
             if (Down) { c.Response.Abort(); return; }
+            if (method == "PATCH" && Interlocked.Decrement(ref StallPatches) >= 0)
+            {
+                var some = new byte[64 * 1024];
+                await c.Request.InputStream.ReadAtLeastAsync(some, some.Length, throwOnEndOfStream: false);
+                await Task.Delay(StallFor);
+                c.Response.Abort();
+                return;
+            }
             using var reader = new MemoryStream();
             await c.Request.InputStream.CopyToAsync(reader);
             var body = reader.ToArray();
@@ -770,6 +781,28 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.NotNull(result);
         Assert.Equal(1, fake.CreateCount);
         Assert.Equal(File.ReadAllBytes(wav), fake.Received);
+    }
+
+    [Fact]
+    public async Task ResumesAfterAStalledChunk()
+    {
+        // 第一塊送到一半伺服器不讀了（連線還在）：1 秒沒進度就斷掉、照連不上等一下，再從伺服器收到的地方接著傳（R165）
+        var server = new EnterpriseServer(settings, http, secrets, "4.2.0", "測試的筆電")
+        {
+            AllowLocalHttp = true, UploadStall = (TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)),
+        };
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        var (wav, bytes, sha) = Wav(300);   // 9.6 MB：分兩塊
+        fake.StallPatches = 1;
+        var notes = new List<ServerNote?>();
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        var result = await Transcriber(server, [], notes).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline);
+        Assert.NotNull(result);
+        Assert.True(started.Elapsed < fake.StallFor, $"卡住的那塊等了 {started.Elapsed.TotalSeconds:0.0} 秒才放棄");
+        Assert.Contains(notes, n => n?.Waiting == true);
+        Assert.Equal(1, fake.CreateCount);
+        Assert.Equal(File.ReadAllBytes(wav), fake.Received);
+        lock (fake.Requests) Assert.Equal(3, fake.Requests.Count(r => r == "PATCH /api/v1/transcriptions/job1/audio"));
     }
 
     [Fact]

@@ -381,7 +381,7 @@ enum EnterpriseShares {
                 let chunk = try handle.read(upToCount: chunkSize) ?? Data()
                 if chunk.isEmpty { break }
                 let (data, response) = try await server.call("PATCH", "api/v1/shares/\(id)/package", body: chunk, headers: [
-                    "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream",
+                    "Upload-Offset": String(offset), "Content-Type": EnterpriseServer.chunkType,
                 ], timeout: 300, expireOnForbidden: false)
                 let before = offset
                 switch response.statusCode {

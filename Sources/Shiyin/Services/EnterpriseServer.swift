@@ -787,10 +787,14 @@ final class EnterpriseServer {
             if let json {
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.httpBody = try JSONSerialization.data(withJSONObject: json)
-            } else if let body {
-                request.httpBody = body
             }
-            let (data, response) = try await Self.send(request)
+            // 分塊上傳（錄音、分享的封包、雲端紀錄；Content-Type 是 application/offset+octet-stream）：送的時候看有沒有進度（R165）
+            let (data, response): (Data, HTTPURLResponse)
+            if json == nil, let body, headers["Content-Type"] == Self.chunkType { (data, response) = try await Self.sendUpload(request, body: body) }
+            else {
+                if json == nil, let body { request.httpBody = body }
+                (data, response) = try await Self.send(request)
+            }
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             // 送出去之後重新登入了：被拒的是上一次登入的 token，不能把新的登入當成失效，用新的再送一次
             if (response.statusCode == 401 || response.statusCode == 403), loginGeneration != generation, !reloggedIn {
@@ -835,10 +839,38 @@ final class EnterpriseServer {
     /// Authorization 會拿掉，但 body（refresh token、錄音、逐字稿）照樣送過去
     nonisolated static let session = URLSession(configuration: .default, delegate: NoRedirect(), delegateQueue: nil)
 
-    /// 送出請求；連不上、逾時、憑證不受信任換成 Failure；伺服器要轉址（3xx）是錯誤
+    /// 送出請求（錯誤照 exchange 換成 Failure）
     nonisolated static func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        try await exchange { try await session.data(for: request) }
+    }
+
+    /// 分塊上傳的 Content-Type（design §36.2）：call 看到它就走 sendUpload（Windows 同一個規則）
+    nonisolated static let chunkType = "application/offset+octet-stream"
+
+    /// 分塊上傳的一塊（R165、design §36.2）：送到一半 30 秒送不出資料、或還沒開始送／整塊送完 120 秒沒有回應就取消，丟「連不上」
+    /// （轉錄照連不上等一下再試，下一輪從伺服器收到的地方接著傳）。用牆上的時間算：電腦睡著醒來時上一塊的連線多半已經斷了，醒來就重送
+    nonisolated static func sendUpload(_ request: URLRequest, body: Data, limits: UploadWatch.Limits = .standard) async throws -> (Data, HTTPURLResponse) {
+        let watch = UploadWatch(limits)
+        let work = Task { try await exchange { try await session.upload(for: request, from: body, delegate: watch) } }
+        let watchdog = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(250))
+                if watch.giveUpIfStalled() { work.cancel(); return }
+            }
+        }
+        defer { watchdog.cancel() }
         do {
-            let (data, response) = try await session.data(for: request)
+            return try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
+        } catch is CancellationError where watch.gaveUp {
+            log.info("enterprise upload stalled while \(watch.sentAll ? "waiting for the response" : "sending", privacy: .public), giving up this chunk")
+            throw Failure.unreachable(URLError(.timedOut).localizedDescription)
+        }
+    }
+
+    /// 送出、收回應；連不上、逾時、憑證不受信任換成 Failure；伺服器要轉址（3xx）是錯誤
+    private nonisolated static func exchange(_ work: () async throws -> (Data, URLResponse)) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, response) = try await work()
             guard let http = response as? HTTPURLResponse else { throw Failure.notShiyin }
             if (300..<400).contains(http.statusCode) { throw redirected(http.statusCode) }
             return (data, http)
@@ -905,10 +937,6 @@ final class EnterpriseServer {
 
     /// 拾音雲端的登入頁在官網（伺服器專案的 CD27）：登入網址 302 轉到官網。回傳官網的 origin；不轉的（公司的伺服器）是 nil
     private func debugSiteOrigin(_ attempt: Attempt) async throws -> String? {
-        final class NoRedirect: NSObject, URLSessionTaskDelegate {
-            func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                            newRequest request: URLRequest) async -> URLRequest? { nil }
-        }
         let (_, response) = try await URLSession.shared.data(for: URLRequest(url: attempt.loginURL), delegate: NoRedirect())
         guard let http = response as? HTTPURLResponse, (300..<400).contains(http.statusCode),
               let location = http.value(forHTTPHeaderField: "Location"), let site = URL(string: location, relativeTo: attempt.loginURL),
@@ -992,9 +1020,50 @@ final class EnterpriseServer {
 }
 
 /// 擋掉轉址：回傳 nil，URLSession 就把 3xx 的回應原樣交回來（EnterpriseServer.send 當成錯誤）
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+class NoRedirect: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
+    }
+}
+
+/// 分塊上傳的一塊送得怎樣（R165、design §36.2）：最後一次送出資料的時間、開始送了沒、整塊送完了沒；看門狗問卡住了沒。
+/// 這個請求自己的 delegate，轉址照樣擋（繼承 NoRedirect，D126）
+final class UploadWatch: NoRedirect, @unchecked Sendable {
+    struct Limits: Sendable {
+        /// 送到一半多久沒有送出新的資料；還沒開始送（排隊等連線、連線中）、整塊送完多久沒有回應（秒）。
+        /// 送完要等久一點：最後一塊伺服器要算整個檔的 SHA-256、組檔，上行慢時「送完」的資料可能還在系統的緩衝裡
+        var sending: TimeInterval
+        var waiting: TimeInterval
+        static let standard = Limits(sending: 30, waiting: 120)
+    }
+
+    private let limits: Limits
+    private let lock = NSLock()
+    private var last = Date()
+    private var started = false
+    private var done = false
+    private var stalled = false
+
+    init(_ limits: Limits) { self.limits = limits }
+
+    var sentAll: Bool { lock.withLock { done } }
+    var gaveUp: Bool { lock.withLock { stalled } }
+
+    /// 卡住了沒；卡住就記下來（之後的取消算卡住，不是使用者取消）
+    func giveUpIfStalled(now: Date = Date()) -> Bool {
+        lock.withLock {
+            if !stalled { stalled = now.timeIntervalSince(last) > (started && !done ? limits.sending : limits.waiting) }
+            return stalled
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64, totalBytesSent: Int64,
+                    totalBytesExpectedToSend: Int64) {
+        lock.withLock {
+            last = Date()
+            started = true
+            done = totalBytesExpectedToSend > 0 && totalBytesSent >= totalBytesExpectedToSend
+        }
     }
 }

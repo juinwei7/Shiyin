@@ -33,6 +33,9 @@ parser.add_argument("--llm-stream-error", action="store_true")
 # 轉錄（design §36.3）：--transcribe 排隊秒數,轉錄秒數。收完錄音後先排隊（前一半前面還有 1 場），再慢慢轉、回一段假的逐字稿；
 # 沒給是「假的雲端不轉錄」（503）。看會議頁排隊、轉錄中的進度和剩餘時間
 parser.add_argument("--transcribe", default="")
+# 上傳卡住（R165、design §36.2）：前 N 個 PATCH（錄音、分享的封包、雲端紀錄）只讀 64 KB 就不讀、不回，2 分鐘後才關掉連線。
+# 看 app 30 秒後斷掉這一塊、等一下再從收到的地方接著傳
+parser.add_argument("--upload-stall", type=int, default=0)
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -40,6 +43,7 @@ lock = threading.Lock()
 codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
 records, uploads, record_state = {}, {}, {"seq": 0, "folders_revision": 0, "folders": []}
 llm_state = {"requests": 0}
+upload_state = {"stalls": 0}
 transcriptions = {}
 
 
@@ -118,6 +122,18 @@ class Handler(BaseHTTPRequestHandler):
     def error(self, status, kind, message, **extra):
         return self.send(status, {"error": {"kind": kind, "message": message, **extra}})
 
+    def stall_upload(self):
+        """--upload-stall：這個 PATCH 要不要卡住；要的話讀 64 KB 就停著，2 分鐘後關掉連線"""
+        with lock:
+            if upload_state["stalls"] >= options.upload_stall:
+                return False
+            upload_state["stalls"] += 1
+        self.rfile.read(min(64 * 1024, int(self.headers.get("Content-Length") or 0)))
+        print("fake-cloud: upload stalled", self.path, flush=True)
+        time.sleep(120)
+        self.close_connection = True
+        return True
+
     def body(self):
         """請求的內容：route 一開始就讀完（提早回錯誤時沒讀的內容會留在連線裡，下一個請求就解析錯了）"""
         return self.request_body
@@ -175,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self): self.route()
 
     def route(self):
+        # 卡住的上傳不拿著 lock（其他請求照常回）
+        if self.command == "PATCH" and self.stall_upload():
+            return
         length = int(self.headers.get("Content-Length") or 0)
         self.request_body = self.rfile.read(length) if length else b""
         url = urllib.parse.urlsplit(self.path)

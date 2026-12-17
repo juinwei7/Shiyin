@@ -339,7 +339,7 @@ struct ServerTranscriber {
             let chunk = try file.read(upToCount: Self.chunkSize) ?? Data()
             if chunk.isEmpty { break }
             let (data, response) = try await server.call("PATCH", "api/v1/transcriptions/\(id)/audio", body: chunk, headers: [
-                "Upload-Offset": String(offset), "Content-Type": "application/offset+octet-stream",
+                "Upload-Offset": String(offset), "Content-Type": EnterpriseServer.chunkType,
             ], timeout: 300)
             let before = offset
             switch response.statusCode {

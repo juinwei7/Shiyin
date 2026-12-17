@@ -388,7 +388,7 @@ public sealed class EnterpriseShares(EnterpriseServer server)
                 var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(ChunkSize, Math.Max(0, stream.Length - offset))), cancel);
                 if (read == 0) break;
                 var content = new ByteArrayContent(buffer, 0, read);
-                content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
+                content.Headers.ContentType = new MediaTypeHeaderValue(UploadContent.MediaType);
                 var response = await server.CallRaw(HttpMethod.Patch, $"api/v1/shares/{id}/package", content,
                     new Dictionary<string, string> { ["Upload-Offset"] = offset.ToString() }, TimeSpan.FromMinutes(5), cancel, expireOnForbidden: false);
                 var before = offset;

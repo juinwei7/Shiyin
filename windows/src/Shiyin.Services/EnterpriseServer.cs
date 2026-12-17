@@ -45,6 +45,47 @@ public sealed record EnterpriseResponse(int Status, byte[] Body, IReadOnlyDictio
     public string? Header(string name) => Headers.TryGetValue(name, out var value) ? value : null;
 }
 
+/// <summary>
+/// 分塊上傳的一塊（R165、M§36.2）：一次寫 64 KB，記下最後一次寫出去的時間、開始送了沒、整塊送完了沒；看門狗問卡住了沒。
+/// SocketsHttpHandler 在舊的連線上重送時會再寫一次：每次開始寫都從頭算
+/// </summary>
+sealed class UploadContent(byte[] payload) : HttpContent
+{
+    public const string MediaType = "application/offset+octet-stream";
+    const int Piece = 64 * 1024;
+    readonly object gate = new();
+    DateTime last = DateTime.UtcNow;
+    bool started, done;
+
+    public bool SentAll { get { lock (gate) return done; } }
+
+    /// <summary>送到一半 Sending 沒有寫出新的資料；還沒開始送（排隊等連線、連線中）、整塊送完 Waiting 沒有回應</summary>
+    public bool Stalled((TimeSpan Sending, TimeSpan Waiting) limits)
+    {
+        lock (gate) return DateTime.UtcNow - last > (started && !done ? limits.Sending : limits.Waiting);
+    }
+
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken cancel)
+    {
+        lock (gate) { last = DateTime.UtcNow; started = true; done = false; }
+        for (var at = 0; at < payload.Length; at += Piece)
+        {
+            await stream.WriteAsync(payload.AsMemory(at, Math.Min(Piece, payload.Length - at)), cancel);
+            lock (gate) last = DateTime.UtcNow;
+        }
+        await stream.FlushAsync(cancel);
+        lock (gate) { last = DateTime.UtcNow; done = true; }
+    }
+
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) => SerializeToStreamAsync(stream, context, default);
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = payload.Length;
+        return true;
+    }
+}
+
 /// <summary>轉錄交給企業伺服器時，畫面上進度後面的說明（排隊第幾、為什麼在等）；有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）。
 /// Quota：拾音雲端的額度用完（R136.7），旁邊多「升級方案…」</summary>
 public sealed record ServerNote(string Text, bool Waiting = false, bool Quota = false, bool Queued = false);
@@ -136,6 +177,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
 
     /// <summary>DEBUG 可以用本機的 http（R49.2）</summary>
     public bool AllowLocalHttp { get; init; }
+
+    /// <summary>
+    /// 分塊上傳的一塊送到一半多久送不出資料、還沒開始送／整塊送完多久沒有回應就斷掉（R165、M§36.2）；測試改小。
+    /// 送完要等久一點：最後一塊伺服器要算整個檔的 SHA-256、組檔，上行慢時「送完」的資料可能還在系統的緩衝裡
+    /// </summary>
+    public (TimeSpan Sending, TimeSpan Waiting) UploadStall { get; init; } = (TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(120));
 
     /// <summary>DEBUG 的 --set cloudServerURL=&lt;網址&gt;（M§109.6，AppHost 給）：打開拾音雲端、接本機的假伺服器；測試也用它</summary>
     public Uri? CloudDebugUrl { get; init; }
@@ -786,13 +833,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             var workspace = Workspace;
             if (workspace is not null) request.Headers.TryAddWithoutValidation("X-Shiyin-Workspace", workspace);
             foreach (var (name, value) in headers ?? new Dictionary<string, string>()) request.Headers.TryAddWithoutValidation(name, value);
+            // 分塊上傳（錄音、分享的封包、雲端紀錄；Content-Type 是 application/offset+octet-stream）：送的時候看有沒有進度（R165，同 Mac）
+            UploadContent? upload = null;
             if (payload is not null)
             {
-                var body = new ByteArrayContent(payload);
+                HttpContent body = content!.Headers.ContentType?.MediaType == UploadContent.MediaType
+                    ? upload = new UploadContent(payload) : new ByteArrayContent(payload);
                 foreach (var (name, values) in contentHeaders) body.Headers.TryAddWithoutValidation(name, values);
                 request.Content = body;
             }
-            var (status, reply, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read);
+            var (status, reply, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read, upload);
             if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
             if (status == 401 && !refreshed) { refreshed = true; InvalidateAccess(); continue; }
             if (status == 401) { MarkExpired(null, forget: true); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
@@ -841,21 +891,38 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     /// <summary>送出請求；連不上、逾時、憑證不受信任換成 EnterpriseException；伺服器要轉址（3xx）是錯誤（D126）</summary>
     Task<(int, string, HttpResponseHeaders)> Send(HttpRequestMessage request, TimeSpan timeout, CancellationToken cancel) => Send(request, timeout, cancel, ReadText);
 
+    /// <summary>
+    /// upload：分塊上傳的一塊（R165、M§36.2）。照 UploadStall 看進度，卡住就取消、丟「連不上」（轉錄照連不上等一下再試，
+    /// 下一輪從伺服器收到的地方接著傳）；不用 timeout 的總時間（網路慢、一直有在送的不能被切斷）。
+    /// 用牆上的時間算：電腦睡著醒來時上一塊的連線多半已經斷了，醒來就重送
+    /// </summary>
     async Task<(int, T, HttpResponseHeaders)> Send<T>(HttpRequestMessage request, TimeSpan timeout, CancellationToken cancel,
-        Func<HttpRequestMessage, HttpResponseMessage, CancellationToken, Task<T>> read)
+        Func<HttpRequestMessage, HttpResponseMessage, CancellationToken, Task<T>> read, UploadContent? upload = null)
     {
-        using var limit = new CancellationTokenSource(timeout);
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token);
+        using var limit = new CancellationTokenSource(upload is null ? timeout : Timeout.InfiniteTimeSpan);
+        using var stalled = new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, limit.Token, stalled.Token);
+        using var watchdog = upload is null ? null : new Timer(_ =>
+        {
+            if (!upload.Stalled(UploadStall)) return;
+            try { stalled.Cancel(); } catch (ObjectDisposedException) { }
+        }, null, 250, 250);
         var target = request.RequestUri;
         try
         {
             using var response = await http.SendAsync(request, linked.Token);
+            watchdog?.Change(Timeout.Infinite, Timeout.Infinite);   // 回應來了：之後讀內容不算卡住
             // 轉址：NoRedirectClient 會原樣交回 3xx；給錯 HttpClient、已經跟著轉了的（RequestUri 換了）也當成錯誤
             if ((int)response.StatusCode is >= 300 and < 400 || request.RequestUri != target) throw Redirected((int)response.StatusCode, CloudTarget(target));
             var body = await read(request, response, linked.Token);
             return ((int)response.StatusCode, body, response.Headers);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) when (stalled.IsCancellationRequested)
+        {
+            Log.Info($"enterprise upload stalled while {(upload!.SentAll ? "waiting for the response" : "sending")}, giving up this chunk");
+            throw EnterpriseException.Of(EnterpriseFailure.Unreachable, L.T("逾時"), CloudTarget(target));
+        }
         catch (OperationCanceledException) { throw EnterpriseException.Of(EnterpriseFailure.Unreachable, L.T("逾時"), CloudTarget(target)); }
         catch (HttpRequestException e) when (e.InnerException is System.Security.Authentication.AuthenticationException)
         {
