@@ -1,6 +1,6 @@
 # 拾音 Shiyin：需求規格
 
-> 第二版（只有自己用、依賴 Python）的規格用 `git show b621ed6:docs/archive/v2/requirements.md` 看。任務編號（T-…）的紀錄用 `git show b621ed6:docs/tasks.md` 看（Windows 版的 W#、T-W# 用 `git show 0419550^:docs/tasks.md`），選型實驗用 `git show b621ed6:docs/spikes/<檔名>` 看。
+> 第二版（只有自己用、依賴 Python）的規格用 `git show 274516d:docs/archive/v2/requirements.md` 看。任務編號（T-…）的紀錄用 `git show 274516d:docs/tasks.md` 看（Windows 版的 W#、T-W# 用 `git show df40135^:docs/tasks.md`），選型實驗用 `git show 274516d:docs/spikes/<檔名>` 看。
 > 本文件定義「要做什麼」。怎麼做寫在 `design.md`，實作順序寫在 `tasks.md`。
 
 ## 2. 使用者與發布方式（2026-10-15 已確認）

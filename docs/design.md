@@ -1,7 +1,7 @@
 # 拾音 Shiyin：設計
 
 > 對應 `requirements.md` 的需求編號（R#、N#）。實作中如果偏離本文件，要先改本文件再改程式。
-> 沿用第二版的部分會標「沿用 v2 §n」，第二版的設計用 `git show b621ed6:docs/archive/v2/design.md` 看。文中的任務編號（T-…）的驗證紀錄用 `git show b621ed6:docs/tasks.md` 看。
+> 沿用第二版的部分會標「沿用 v2 §n」，第二版的設計用 `git show 274516d:docs/archive/v2/design.md` 看。文中的任務編號（T-…）的驗證紀錄用 `git show 274516d:docs/tasks.md` 看。
 
 ## 1. 架構
 
