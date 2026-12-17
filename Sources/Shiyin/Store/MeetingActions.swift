@@ -48,11 +48,11 @@ extension AppModel {
         guard let meeting = detail?.meeting, let id = meeting.id, meeting.meetingLanguage != language else { return }
         if recorder.isRecording && recorder.meetingId == id {
             // 錄音中：即時逐字稿也要換語言（跟自動偵測換語言同一條路，會一起更新資料庫）
-            recorder.switchLanguage(to: language)
+            recorder.switchLanguage(to: language, source: .manual)
             noticeMessage = String(localized: "會議語言改成 \(language.name)，即時逐字稿也跟著換了")
             return
         }
-        guard perform(.all, { try db.setLanguage(id, language) }) else { return }
+        guard perform(.all, { try db.setLanguage(id, language, source: .manual) }) else { return }
         noticeMessage = String(localized: "會議語言改成 \(language.name)，要重新轉錄或整理的話，從「更多 → 重新處理」選")
     }
 
@@ -273,6 +273,20 @@ extension AppModel {
         }
         perform { try db.enqueue(id, kind: .transcribe) }
         runner.wake()
+    }
+
+    /// 整場確認語言換了語言的提示（design §138.3、R166.3）按「改回」：用原本的語言重新轉錄，之後不再偵測（算使用者選的）
+    func revertDetectedLanguage() {
+        guard let meeting = detail?.meeting, let id = meeting.id, let from = meeting.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)),
+              readyForAction(id) else { return }
+        guard perform(.all, { try db.setLanguage(id, from, source: .manual) }) else { return }
+        retranscribe()
+    }
+
+    /// 收掉那條提示：語言照偵測到的
+    func dismissDetectedLanguage() {
+        guard let id = detail?.meeting.id else { return }
+        perform(.detail([.meeting])) { try db.clearDetectedFrom(id) }
     }
 
     /// 「更多 → 重新辨識說話者…」（design §23.4）：按下時檢查能不能做（R22.4），可以才打開選人數的視窗

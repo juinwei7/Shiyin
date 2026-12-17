@@ -34,6 +34,37 @@ enum LanguageDetector {
         return total > 0 ? result.mapValues { $0 / total } : result
     }
 
+    /// 正式轉錄前用整場確認語言（design §138.3、R166.3）：錄音平均分成 5 段，每段從開頭起跟錄音時一樣收集第一個湊滿的片段
+    /// （`Collector`，最多讀 60 秒），湊到 3 段以上才判斷，回傳各段機率的平均；湊不到回 nil。只讀那 5 段附近，不整段解碼
+    static func wholeFile(_ url: URL, modelPath: String) async throws -> [MeetingLanguage: Double]? {
+        let total = try await AudioDecoder.Stream(url).estimatedCount
+        let parts = 5
+        let part = Double(total) / AudioDecoder.sampleRate / Double(parts)
+        guard part > 0 else { return nil }
+        var windows: [[Float]] = []
+        for index in 0..<parts {
+            let stream = try await AudioDecoder.Stream(url, start: Double(index) * part, duration: min(part, 60))
+            let box = WindowBox()
+            let collector = Collector { box.samples = $0 }
+            var buffer: [Float] = []
+            while box.samples == nil && !stream.finished {
+                buffer.removeAll(keepingCapacity: true)
+                try stream.fill(&buffer, upTo: 1600)
+                if !buffer.isEmpty { collector.feed(buffer) }
+            }
+            if let samples = box.samples { windows.append(samples) }
+        }
+        guard windows.count >= 3 else { return nil }
+        var sums: [MeetingLanguage: Double] = [:]
+        for window in windows {
+            let probabilities = try await Task.detached { try detect(window, modelPath: modelPath) }.value
+            for (language, value) in probabilities { sums[language, default: 0] += value }
+        }
+        return sums.mapValues { $0 / Double(windows.count) }
+    }
+
+    private final class WindowBox: @unchecked Sendable { var samples: [Float]? }
+
     /// whisper.cpp 給每個語言的機率（索引是 whisper 的語言 id）
     nonisolated private static func rawProbabilities(_ samples: [Float], modelPath: String) throws -> [Float] {
         guard FileManager.default.fileExists(atPath: modelPath) else { throw WhisperError.modelMissing }

@@ -6,10 +6,33 @@ import os
 extension JobRunner {
     // MARK: 轉錄（design §6）
 
+    /// 正式轉錄前用整場確認語言（design §138.3、R166.3）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
+    /// 還沒送上伺服器才做；平均最有把握的語言跟現在的語系不同才換（同錄音時，粵語的會議偵測到中文不換），記下換掉之前的語言給會議頁「改回」
+    func checkLanguage(_ meeting: Meeting, uploaded: Bool) async -> MeetingLanguage? {
+        guard AppSettings.autoDetectLanguage, !uploaded, meeting.languageSource != LanguageSource.manual.rawValue,
+              ModelStore.isDownloaded(.languageDetection), let id = meeting.id else { return nil }
+        let current = meeting.meetingLanguage
+        do {
+            guard let probabilities = try await LanguageDetector.wholeFile(meeting.audioURL, modelPath: ModelStore.path(.languageDetection).path),
+                  let (best, p) = probabilities.max(by: { $0.value < $1.value }).map({ ($0.key, $0.value) }) else { return nil }
+            let summary = probabilities.sorted { $0.key.rawValue < $1.key.rawValue }
+                .map { "\($0.key.rawValue) \(String(format: "%.2f", $0.value))" }.joined(separator: ", ")
+            log.info("whole-file language check: \(summary, privacy: .public)")
+            guard best.profile.family != current.profile.family, p >= LanguageDetector.threshold else { return nil }
+            try db.setLanguage(id, best, source: .detected, detectedFrom: current)
+            return best
+        } catch {
+            log.error("whole-file language check failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     func transcribe(_ job: Job, lane: JobLane) async throws {
-        guard let meeting = try db.meeting(job.meetingId) else { return }
+        guard var meeting = try db.meeting(job.meetingId) else { return }
         let startedAt = Date()
         let payload = (try? JSONDecoder().decode(TranscribePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? TranscribePayload()
+        // 正式轉錄前用整場確認語言（design §138.3）：換了就用新的語言轉
+        if let detected = await checkLanguage(meeting, uploaded: payload.remoteId != nil) { meeting.language = detected.rawValue }
         let glossary = try await transcriptionGlossary(job.meetingId)
         func makePipeline(local: Bool) throws -> TranscriptionPipeline {
             var pipeline = TranscriptionPipeline(options: .current(language: meeting.meetingLanguage,

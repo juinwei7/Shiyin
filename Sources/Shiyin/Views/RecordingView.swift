@@ -31,7 +31,7 @@ struct RecordingPanel: View {
                     if translationAsked && !translating && LiveTranslator.pair(for: change.to) != nil {
                         Button("翻譯成\(LiveTranslator.targetName)") { model.setTranslation(true) }
                     }
-                    Button("改回\(change.from.uiName)") { recorder.switchLanguage(to: change.from) }
+                    Button("改回\(change.from.uiName)") { recorder.switchLanguage(to: change.from, source: .manual) }
                 }
                 .font(.callout)
                 .padding(.horizontal, 16)

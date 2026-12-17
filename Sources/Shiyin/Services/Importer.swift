@@ -95,7 +95,7 @@ enum Importer {
             participants: options.participants.trimmingCharacters(in: .whitespacesAndNewlines),
             sourceFilename: options.sourceName ?? url.lastPathComponent,
             templateId: options.templateId ?? AppSettings.defaultTemplate, source: "import", folderId: options.folderId,
-            language: options.language.rawValue)
+            language: options.language.rawValue, languageSource: LanguageSource.choice(options.language).rawValue)
         draft.minSpeakers = options.minSpeakers
         let meeting = try db.insertMeeting(draft, audioExtension: safeExtension(url))
         var moved = false

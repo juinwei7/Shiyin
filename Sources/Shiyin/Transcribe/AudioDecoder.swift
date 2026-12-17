@@ -62,7 +62,8 @@ enum AudioDecoder {
         let estimatedCount: Int
         private(set) var finished = false
 
-        init(_ url: URL, channels: Int = 1) async throws {
+        /// start、duration（秒）：只讀這一段（整場確認語言取樣用，design §138.3）；沒給讀整個檔案
+        init(_ url: URL, channels: Int = 1, start: Double = 0, duration: Double? = nil) async throws {
             let asset = AVURLAsset(url: url)
             guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw AudioDecoderError.noAudioTrack }
             do { reader = try AVAssetReader(asset: asset) } catch { throw AudioDecoderError.unreadable(error.localizedDescription) }
@@ -77,6 +78,10 @@ enum AudioDecoder {
             ])
             output.alwaysCopiesSampleData = false
             reader.add(output)
+            if start > 0 || duration != nil {
+                reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: 48_000),
+                                               duration: duration.map { CMTime(seconds: $0, preferredTimescale: 48_000) } ?? .positiveInfinity)
+            }
             guard reader.startReading() else {
                 throw AudioDecoderError.unreadable(reader.error?.localizedDescription ?? String(localized: "無法開始讀取"))
             }

@@ -1162,6 +1162,50 @@ public sealed class ServicesTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// 正式轉錄前整場確認語言（M§138.3）：平均分 5 段、每段從開頭取第一個湊滿的片段（最多看 60 秒）交給偵測，3 段以上才判斷、回傳平均；
+    /// 安靜的段湊不到
+    /// </summary>
+    [Fact]
+    public void LanguageCheckAveragesFiveParts()
+    {
+        const int rate = 16000;
+        // 每 0.1 秒一格，4 格裡 3 格大聲、1 格很小聲（背景噪音的估計降得下來，大聲的才算說話）
+        float[] Speech(int seconds)
+        {
+            var random = new Random(7);
+            var samples = new float[seconds * rate];
+            for (var i = 0; i < samples.Length; i++) samples[i] = (float)(random.NextDouble() - 0.5) * (i / (rate / 10) % 4 == 3 ? 0.002f : 0.6f);
+            return samples;
+        }
+        var calls = 0;
+        Dictionary<MeetingLanguage, double> Detect(float[] window)
+        {
+            calls++;
+            Assert.True(window.Length >= 10 * rate);
+            return calls % 2 == 1 ? new() { [MeetingLanguage.En] = 0.9, [MeetingLanguage.Zh] = 0.1 } : new() { [MeetingLanguage.En] = 0.7, [MeetingLanguage.Zh] = 0.3 };
+        }
+        // 100 秒：每段 20 秒，最後 20 秒沒有聲音 → 4 段
+        var audio = Speech(100);
+        Array.Clear(audio, 80 * rate, 20 * rate);
+        var result = LanguageCheck.WholeFile(new SampleStream(audio), Detect)!;
+        Assert.Equal(4, calls);
+        Assert.Equal(0.8, result[MeetingLanguage.En], 6);
+        Assert.Equal(0.2, result[MeetingLanguage.Zh], 6);
+        // 只有前 2 段有聲音：不判斷
+        calls = 0;
+        var quiet = Speech(100);
+        Array.Clear(quiet, 40 * rate, 60 * rate);
+        Assert.Null(LanguageCheck.WholeFile(new SampleStream(quiet), Detect));
+        Assert.Equal(0, calls);
+        // 一段 2 分鐘：前 3 段的說話在那一段 70 秒之後（超過 60 秒不看），只湊到後 2 段 → 不判斷
+        calls = 0;
+        var late = new float[600 * rate];
+        for (var part = 0; part < 5; part++) Array.Copy(Speech(30), 0, late, (part * 120 + (part < 3 ? 70 : 0)) * rate, 30 * rate);
+        Assert.Null(LanguageCheck.WholeFile(new SampleStream(late), Detect));
+        Assert.Equal(0, calls);
+    }
+
     /// <summary>large-v3-turbo（日文、韓文）先辨識說話者、切短段再轉（M§138.5、D269）；中文照舊從檔案依序讀</summary>
     [Fact]
     public void PipelineTurboTranscribesByTurns()

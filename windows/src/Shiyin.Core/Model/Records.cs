@@ -10,6 +10,21 @@ public static class Clock
 }
 
 /// <summary>會議（資料表 meetings，M§4、§21.1、§23.2、§24.1）</summary>
+/// <summary>會議語言是誰定的（M§138.3）：Default 照預設、Detected 偵測換的、Manual 使用者選的（正式轉錄前的整場確認不動 Manual）</summary>
+public enum LanguageSource { Default, Detected, Manual }
+
+public static class LanguageSources
+{
+    public static string Code(this LanguageSource source) => source switch
+    {
+        LanguageSource.Detected => "detected", LanguageSource.Manual => "manual", _ => "default",  // l10n-skip
+    };
+
+    /// <summary>建會議時（匯入、從網址匯入）：選的跟預設的會議語言一樣是 Default，改過的是 Manual（同 Mac 的 LanguageSource.choice）</summary>
+    public static LanguageSource Choice(MeetingLanguage language, MeetingLanguage defaultLanguage) =>
+        language == defaultLanguage ? LanguageSource.Default : LanguageSource.Manual;
+}
+
 public sealed class Meeting
 {
     public long? Id { get; set; }
@@ -51,6 +66,10 @@ public sealed class Meeting
     public string? SharedId { get; set; }
     /// <summary>v30（R156.8、M§131.6）：從網址匯入的來源網址；其他來源是空的</summary>
     public string SourceUrl { get; set; } = "";
+    /// <summary>v31（R166.3、M§138.3）：會議語言是誰定的：default（照預設）、detected（偵測換的）、manual（使用者選的）</summary>
+    public string LanguageSource { get; set; } = "default";
+    /// <summary>v31：正式轉錄前整場確認語言換掉之前的語言（會議頁「改回」用，提示收掉就清掉）；沒換過是 null</summary>
+    public string? DetectedFrom { get; set; }
 
     public MeetingLanguage MeetingLanguage => MeetingLanguages.Parse(Language) ?? MeetingLanguage.Zh;
 

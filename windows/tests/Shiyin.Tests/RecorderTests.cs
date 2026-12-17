@@ -410,7 +410,7 @@ public sealed class RecorderTests : IDisposable
             return new() { [MeetingLanguage.Zh] = 0.1, [MeetingLanguage.En] = 0.85, [MeetingLanguage.Ja] = 0.05 };
         });
         var changes = new List<MeetingLanguage>();
-        recorder.LanguageChanged += (_, l) => { lock (changes) changes.Add(l); };
+        recorder.LanguageChanged += (_, l, _) => { lock (changes) changes.Add(l); };
         recorder.StartSimulated(3, Wav(30, blockSeconds: 1, loud: 0.2f, quiet: 0.002f), 20, both: false, MeetingLanguage.Zh, new WavDecoder());
         await Eventually(() => recorder.LanguageSwitch is not null);
         Assert.Equal((MeetingLanguage.Zh, MeetingLanguage.En), recorder.LanguageSwitch);

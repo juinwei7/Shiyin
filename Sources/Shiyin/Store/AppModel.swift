@@ -624,9 +624,9 @@ final class AppModel {
             try? self.db.appendLiveSegment(id, start: start, end: end, text: text)
             self.liveTranslator.enqueue(self.recorder.liveLines)
         }
-        recorder.onLanguageChange = { [weak self] id, language in
+        recorder.onLanguageChange = { [weak self] id, language, source in
             guard let self else { return }
-            self.perform { try self.db.setLanguage(id, language) }
+            self.perform { try self.db.setLanguage(id, language, source: source) }
             // 換了會議語言（R16）：已經翻好的句子留著
             Task { await self.liveTranslator.start(language: language, enabled: AppSettings.liveTranslation, keepTranslations: true) }
         }

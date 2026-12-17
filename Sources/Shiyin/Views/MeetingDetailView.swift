@@ -760,6 +760,7 @@ struct MeetingTop: View {
                 SpeakerSuggestionsBanner(detail: detail)
             }
             if !isRecording && !trashed { TermFixBanner(meetingId: detail.meeting.id!) }
+            if !isRecording && !trashed { DetectedLanguageBanner(detail: detail) }
         }
         .padding(.horizontal, 32)
         .padding(.top, 22)
@@ -824,6 +825,33 @@ struct TermFixBanner: View {
                     .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
                     .help(String(localized: "打開用詞修正，把「\(fix.offer.from)」換成「\(fix.offer.to)」"))
                 QuietIconButton(systemImage: "xmark", label: String(localized: "不用"), size: 11) { model.termFix = nil }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
+/// 正式轉錄前整場確認語言換了語言（design §138.3、R166.3）：轉完才顯示；「改回」用原本的語言重新轉錄，✕ 收掉
+private struct DetectedLanguageBanner: View {
+    @Environment(AppModel.self) private var model
+    let detail: MeetingDetail
+
+    var body: some View {
+        if let from = detail.meeting.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)),
+           model.detailStatus?.isActive != true, detail.segments.contains(where: { $0.kind == "final" }) {
+            let now = detail.meeting.meetingLanguage
+            HStack(spacing: 10) {
+                Label(String(localized: "這場聽起來是\(now.uiName)，已經用\(now.uiName)轉錄"), systemImage: "globe")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Spacer(minLength: 8)
+                Button("改回\(from.uiName)") { model.revertDetectedLanguage() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                    .help(String(localized: "用\(from.uiName)重新轉錄這場會議"))
+                QuietIconButton(systemImage: "xmark", label: String(localized: "不用"), size: 11) { model.dismissDetectedLanguage() }
             }
             .font(.callout)
             .padding(.horizontal, 14)

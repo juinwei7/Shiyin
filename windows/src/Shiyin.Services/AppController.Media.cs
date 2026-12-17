@@ -18,7 +18,7 @@ public sealed partial class AppController
                 // 直接的連結標題是檔名：同匯入錄音不鎖，整理後換成整理工具給的標題（同 Mac，5.8.0 發版前的 code review）
                 Title = title, TitleLocked = title.Length > 0 && !link.Direct, MeetingDate = info.UploadDate ?? DateText.String(Importer.Today),
                 SourceFilename = title, TemplateId = templateId, Source = "url", SourceUrl = link.Url.AbsoluteUri, FolderId = folder,
-                Language = language.Code(),
+                Language = language.Code(), LanguageSource = LanguageSources.Choice(language, Settings.DefaultMeetingLanguage).Code(),
             }, null);
             try { Db.Enqueue(meeting.Id!.Value, JobKind.Download, new MediaImport.Payload(link.Url.AbsoluteUri, link.Direct).Encode()); }
             catch
@@ -44,7 +44,8 @@ public sealed partial class AppController
         if (!Perform(meetingId, () =>
         {
             Db.SetTemplate(meetingId, templateId);
-            Db.SetLanguage(meetingId, language);
+            // 對話框一開始是這場原本的語言：沒改就不動（照舊可以整場確認語言），改了是使用者選的
+            if (Db.Meeting(meetingId)?.MeetingLanguage != language) Db.SetLanguage(meetingId, language, LanguageSource.Manual);
             Db.SetSourceUrl(meetingId, link.Url.AbsoluteUri);
             Db.Enqueue(meetingId, JobKind.Download, new MediaImport.Payload(link.Url.AbsoluteUri, link.Direct).Encode());
         })) return;

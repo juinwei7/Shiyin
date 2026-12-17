@@ -26900,6 +26900,23 @@
         }
       }
     },
+    "用%@重新轉錄這場會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用%@重新转写这场会议"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe this meeting again in %@"
+          }
+        }
+      }
+    },
     "用企業伺服器": {
       "extractionState": "manual",
       "localizations": {
@@ -34705,6 +34722,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "This meeting's recording is in the cloud. Download it to export the audio."
+          }
+        }
+      }
+    },
+    "這場聽起來是%@，已經用%@轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场听起来是%@，已经用%@转写"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting sounds like %@, so it was transcribed in %@"
           }
         }
       }

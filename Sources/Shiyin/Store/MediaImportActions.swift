@@ -13,7 +13,7 @@ extension AppModel {
                 // 直接的連結標題是檔名：同匯入錄音不鎖，整理後換成整理工具給的標題（5.8.0 發版前的 code review）
                 title: title, titleLocked: !title.isEmpty && !link.isDirect, meetingDate: info.uploadDate ?? DateText.string(Date()),
                 sourceFilename: title, templateId: templateId, source: "url", sourceUrl: link.url.absoluteString,
-                folderId: currentFolder, language: language.rawValue), audioExtension: nil)
+                folderId: currentFolder, language: language.rawValue, languageSource: LanguageSource.choice(language).rawValue), audioExtension: nil)
             do {
                 try db.enqueue(meeting.id!, kind: .download, payload: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
             } catch {
@@ -36,7 +36,8 @@ extension AppModel {
         let payload = MediaImport.Payload(url: link.url.absoluteString, direct: link.isDirect)
         guard perform(.all, {
             try db.setTemplate(meetingId, templateId: templateId)
-            try db.setLanguage(meetingId, language)
+            // 對話框一開始是這場原本的語言：沒改就不動（照舊可以整場確認語言），改了是使用者選的
+            if try db.meeting(meetingId)?.meetingLanguage != language { try db.setLanguage(meetingId, language, source: .manual) }
             try db.setSourceUrl(meetingId, link.url.absoluteString)
             try db.enqueue(meetingId, kind: .download, payload: String(decoding: try JSONEncoder().encode(payload), as: UTF8.self))
         }) else { return }

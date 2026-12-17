@@ -13,7 +13,7 @@ final class MeetingRowDecodingTests: ShiyinTestCase {
             audioFile: "abc.m4a", durationSeconds: 3_600, notes: #"{"title":"週會"}"#, notesBy: "claude", notesTemplate: "standup",
             createdAt: "2026-12-01T01:02:03Z", updatedAt: "2026-12-02T04:05:06Z", templateId: "standup", userNotes: "自己的筆記",
             source: "url", sourceUrl: "https://example.com/v", channels: "both", deletedAt: "2026-12-03T00:00:00Z", folderId: folder,
-            language: "ja", notesDraft: 2, transcribedWith: "japanese", minSpeakers: 3, speakerCheck: 0.42, speakerHintDismissed: true,
+            language: "ja", languageSource: "detected", detectedFrom: "zh", notesDraft: 2, transcribedWith: "japanese", minSpeakers: 3, speakerCheck: 0.42, speakerHintDismissed: true,
             folderDecided: true, sharedFrom: "amy@example.com", sharedId: "share-1")
         try db.pool.write { try meeting.insert($0) }
         // 每個存的欄位都要跟預設值不一樣（用反射列出全部，不是只看上面寫到的）：之後 Meeting 加了欄位、這裡沒填，

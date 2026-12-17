@@ -693,3 +693,55 @@ sealed class SampleStream(float[] samples) : IAudioStream
 
     public void Dispose() { }
 }
+
+/// <summary>
+/// 正式轉錄前用整場確認語言（M§138.3、R166.3；同 Mac 的 LanguageDetector.wholeFile）：錄音平均分成 5 段，每段從開頭起跟錄音時一樣收集
+/// 第一個湊滿的片段（<see cref="LanguageCollector"/>，最多看 60 秒），湊到 3 段以上才判斷，回傳各段機率的平均；湊不到回 null。
+/// Windows 的解碼器不能跳著讀，從頭依序讀過去（只有那 5 段附近交給偵測）
+/// </summary>
+public static class LanguageCheck
+{
+    public static Dictionary<MeetingLanguage, double>? WholeFile(IAudioStream stream, Func<float[], Dictionary<MeetingLanguage, double>> detect)
+    {
+        var rate = (long)WhisperRules.SampleRate;
+        long part = stream.EstimatedCount / 5;
+        if (part <= 0) return null;
+        var windows = new List<float[]>();
+        var buffer = new List<float>();
+        long position = 0;
+        var index = -1;
+        LanguageCollector? collector = null;
+        float[]? found = null;
+        while (true)
+        {
+            buffer.Clear();
+            stream.Fill(buffer, (int)rate);
+            if (buffer.Count == 0) break;
+            var offset = 0;
+            while (offset < buffer.Count)
+            {
+                var at = position + offset;
+                var current = (int)Math.Min(4, at / part);
+                if (current != index)
+                {
+                    if (found is not null) windows.Add(found);
+                    (found, index) = (null, current);
+                    collector = new LanguageCollector(samples => found = samples);
+                }
+                var end = current == 4 ? long.MaxValue : (current + 1) * part;
+                var take = (int)Math.Min(Math.Min(1600, buffer.Count - offset), end - at);
+                if (found is null && at - current * part < 60 * rate)
+                    collector!.Feed(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(buffer).Slice(offset, take));
+                offset += take;
+            }
+            position += buffer.Count;
+            if (stream.Finished) break;
+        }
+        if (found is not null) windows.Add(found);
+        if (windows.Count < 3) return null;
+        var sums = new Dictionary<MeetingLanguage, double>();
+        foreach (var window in windows)
+            foreach (var (language, value) in detect(window)) sums[language] = sums.GetValueOrDefault(language) + value;
+        return sums.Count == 0 ? null : sums.ToDictionary(p => p.Key, p => p.Value / windows.Count);
+    }
+}

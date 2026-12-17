@@ -246,9 +246,18 @@ extension AppDatabase {
         }
     }
 
-    func setLanguage(_ id: Int64, _ language: MeetingLanguage) throws {
+    /// 改會議語言，記下是誰定的（design §138.3）；detectedFrom 是整場確認語言換掉之前的語言（會議頁的「改回」），其他情況清掉
+    func setLanguage(_ id: Int64, _ language: MeetingLanguage, source: LanguageSource, detectedFrom: MeetingLanguage? = nil) throws {
         try pool.write { db in
-            try db.execute(sql: "UPDATE meetings SET language = ?, updated_at = ? WHERE id = ?", arguments: [language.rawValue, Clock.now(), id])
+            try db.execute(sql: "UPDATE meetings SET language = ?, language_source = ?, detected_from = ?, updated_at = ? WHERE id = ?",
+                           arguments: [language.rawValue, source.rawValue, detectedFrom?.rawValue, Clock.now(), id])
+        }
+    }
+
+    /// 收掉「這場聽起來是…」的提示（design §138.3）
+    func clearDetectedFrom(_ id: Int64) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE meetings SET detected_from = NULL WHERE id = ?", arguments: [id])
         }
     }
 

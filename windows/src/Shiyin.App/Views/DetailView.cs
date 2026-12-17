@@ -291,6 +291,27 @@ public sealed class DetailView
             top.Children.Add(Banner(Ui.Text(L.T("草稿：用錄音中的即時逐字稿整理的，正式轉錄完成後會自動更新"), 13, color: Ui.Secondary), null, Ui.Subtle));
         if (Detail.SpeakerSuggestions.Count > 0 && !IsRecordingThis && !IsTrashed) top.Children.Add(SuggestionsBanner());
         if (host.Controller.TermFix is { } fix && fix.MeetingId == meeting.Id && !IsRecordingThis && !IsTrashed) top.Children.Add(TermFixBanner(fix));
+        // 正式轉錄前整場確認語言換了語言（M§138.3、R166.3）：轉完才顯示
+        if (!IsRecordingThis && !IsTrashed && meeting.DetectedFrom is { } detectedFrom && MeetingLanguages.Parse(detectedFrom) is { } from
+            && !host.Controller.Status(Detail).IsActive && Detail.Segments.Any(s => s.Kind == "final"))
+            top.Children.Add(DetectedLanguageBanner(meeting.Id!.Value, from, meeting.MeetingLanguage));
+    }
+
+    /// <summary>
+    /// 整場確認語言換了語言（M§138.3，同 Mac 的 DetectedLanguageBanner）：「改回」用原本的語言重新轉錄，✕ 收起來。同一起改逐字稿那一條的樣子
+    /// </summary>
+    UIElement DetectedLanguageBanner(long id, MeetingLanguage from, MeetingLanguage now)
+    {
+        var text = Ui.Text(L.F("這場聽起來是%@，已經用%@轉錄", now.UiName(), now.UiName()), 13, wrap: false);
+        text.TextTrimming = TextTrimming.CharacterEllipsis;
+        var revert = Sheet.Pill(L.F("改回%@", from.UiName()), compact: true, click: () => host.Controller.RevertDetectedLanguage(id));
+        ToolTipService.SetToolTip(revert, L.F("用%@重新轉錄這場會議", from.UiName()));
+        var close = Ui.Borderless(new Button { Content = new FontIcon { Glyph = "\uE711", FontSize = 11 }, Padding = new Thickness(6, 4, 6, 4) }, Ui.Secondary);
+        ToolTipService.SetToolTip(close, L.T("不用"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用"));
+        close.Click += (_, _) => host.Controller.DismissDetectedLanguage(id);
+        var icon = new FontIcon { Glyph = "\uE774", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
+        return Banner(Ui.Split(icon, text, 8), Ui.Row(6, revert, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }
 
     /// <summary>
@@ -1214,7 +1235,7 @@ public sealed class RecordingPanel
             {
                 Background = warm, Padding = new Thickness(16, 8, 16, 8),
                 Child = Ui.Bar(null, Ui.Text(L.F("聽起來是%@，即時逐字稿和會議語言已經改成%@", to.UiName(), to.UiName()), 13),
-                    Ui.Button(L.F("改回%@", from.UiName()), () => r.SwitchLanguage(from))),
+                    Ui.Button(L.F("改回%@", from.UiName()), () => r.SwitchLanguage(from, LanguageSource.Manual))),
             });
         if (r.IdlePrompt)
             // 忘了停止錄音（M§35.2、R48.1）

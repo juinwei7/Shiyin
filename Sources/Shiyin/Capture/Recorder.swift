@@ -204,7 +204,7 @@ final class Recorder {
     @ObservationIgnored var onLiveFinished: ((Int64, Double) -> Void)?
     @ObservationIgnored var onLiveFinal: ((Int64, Double, Double, String) -> Void)?
     /// 錄音中換了會議語言（自動偵測或改回），要更新資料庫
-    @ObservationIgnored var onLanguageChange: ((Int64, MeetingLanguage) -> Void)?
+    @ObservationIgnored var onLanguageChange: ((Int64, MeetingLanguage, LanguageSource) -> Void)?
     /// 辨識中的字變了（即時翻譯先翻這一行，design §106.3）
     @ObservationIgnored var onVolatileText: ((String) -> Void)?
     @ObservationIgnored private let tap = MixTap()
@@ -693,7 +693,7 @@ final class Recorder {
             guard let (best, p) = probabilities.max(by: { $0.value < $1.value }).map({ ($0.key, $0.value) }),
                   best.profile.family != language.profile.family, p >= LanguageDetector.threshold else { return }   // 同一個語系不切（design §41.4）
             let from = language
-            switchLanguage(to: best)
+            switchLanguage(to: best, source: .detected)
             languageSwitch = (from, best)
         case .failure(let error):
             log.error("language detection failed: \(error.localizedDescription, privacy: .public)")
@@ -701,12 +701,12 @@ final class Recorder {
     }
 
     /// 錄音中換會議語言：即時逐字稿用新的語言重新開始（之前的逐字稿保留，錄完會正式轉錄）
-    func switchLanguage(to newLanguage: MeetingLanguage) {
+    func switchLanguage(to newLanguage: MeetingLanguage, source: LanguageSource) {
         guard isRecording, let meetingId, let writer, newLanguage != language else { return }
         language = newLanguage
         languageSwitch = nil
         tap.setDetector(nil)
-        onLanguageChange?(meetingId, newLanguage)
+        onLanguageChange?(meetingId, newLanguage, source)
         guard AppSettings.liveTranscription else { return }
         tap.setLive(nil)
         // 舊的辨識收尾送來的是用錯的語言聽的，不加進逐字稿

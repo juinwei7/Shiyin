@@ -385,6 +385,26 @@ public sealed class DatabaseTests : IDisposable
         Assert.Equal([new MicPause(1, 2)], MicPausePlacement.Place([new MicPause(1, 2)], []).Trailing);
     }
 
+    /// <summary>會議語言是誰定的（M§138.3）：新會議照建的時候給的，改語言記來源和換掉之前的語言，收掉提示只清換掉之前的語言</summary>
+    [Fact]
+    public void LanguageSourceAndDetectedFrom()
+    {
+        using var db = new AppDatabase(Path.Combine(dir, "language.sqlite"), Path.Combine(dir, "backups"));
+        var id = db.InsertMeeting(new Meeting { MeetingDate = "2026-12-17", SourceFilename = "a.m4a" }, "m4a").Id!.Value;
+        Assert.Equal(("default", (string?)null), (db.Meeting(id)!.LanguageSource, db.Meeting(id)!.DetectedFrom));
+        db.SetLanguage(id, MeetingLanguage.En, LanguageSource.Detected, MeetingLanguage.Zh);
+        Assert.Equal(("en", "detected", (string?)"zh"), (db.Meeting(id)!.Language, db.Meeting(id)!.LanguageSource, db.Meeting(id)!.DetectedFrom));
+        db.ClearDetectedFrom(id);
+        Assert.Equal(("en", "detected", (string?)null), (db.Meeting(id)!.Language, db.Meeting(id)!.LanguageSource, db.Meeting(id)!.DetectedFrom));
+        db.SetLanguage(id, MeetingLanguage.Zh, LanguageSource.Manual, MeetingLanguage.En);
+        db.SetLanguage(id, MeetingLanguage.Zh, LanguageSource.Manual);
+        Assert.Equal(("zh", "manual", (string?)null), (db.Meeting(id)!.Language, db.Meeting(id)!.LanguageSource, db.Meeting(id)!.DetectedFrom));
+        var manual = db.InsertMeeting(new Meeting { MeetingDate = "2026-12-17", SourceFilename = "b.m4a", LanguageSource = "manual" }, "m4a").Id!.Value;
+        Assert.Equal("manual", db.Meeting(manual)!.LanguageSource);
+        Assert.Equal(LanguageSource.Manual, LanguageSources.Choice(MeetingLanguage.Ja, MeetingLanguage.Zh));
+        Assert.Equal(LanguageSource.Default, LanguageSources.Choice(MeetingLanguage.Zh, MeetingLanguage.Zh));
+    }
+
     [Fact]
     public void NotesHistoryAndUseVersionCarryTemplates()
     {

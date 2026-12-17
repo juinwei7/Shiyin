@@ -120,7 +120,7 @@ public sealed partial class AppController
         {
             try { db.AppendLiveSegment(id, start, end, text); } catch (Exception e) { Log.Error($"append live failed: {e.GetType().Name}"); }
         };
-        recorder.LanguageChanged += (id, language) => Perform(id, () => db.SetLanguage(id, language));
+        recorder.LanguageChanged += (id, language, source) => Perform(id, () => db.SetLanguage(id, language, source));
         runner.Rediarized += (id, count, error) =>
         {
             Rediarized?.Invoke(id, count);

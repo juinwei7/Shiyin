@@ -92,7 +92,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 2026-12-17 使用者：「可以針對用戶語系 用不同語言轉錄，讓轉錄更精確 準」；選了簡體預設 Qwen、英文換模型、整場確認語言、粵語和國語自動分辨。英文、粵語的評估 2026-12-17 做完了：英文維持 Breeze（D267）、粵語和國語分不開（D268），兩項都不用改 app。日文、韓文的整句漏掉（R166.6、D269）2026-12-17 修了。使用者定的順序：LA7 → LA1 → LA4 → LA6。評估、GPU 工作一次一個，跑之前看 `audio/recording/` 有沒有在錄音。
 
 - [~] **LA1 簡體預設 Qwen3-ASR**（Mac、Windows，§138.1）：Mac、Windows 都做完了，Mac 在測試版驗過（見提交說明），兩邊的單元測試都過。剩：Windows 在虛擬機用簡體介面、沒選過引擎看設定頁的「正式轉錄」是「Qwen3-ASR 1.7B（阿里巴巴，建议）」、說明對（跟 LA7 一起）。雲端送 `settings.engine` 是 LA6
-- [ ] **LA4 整場確認語言**（Mac、Windows，§138.3）：`language_source` 的 migration 和每個改語言的地方；`JobRunner` 轉錄前的偵測（取樣同 `detect-eval whole=1`，DEBUG 已經有）；會議頁的提示和「改回」。驗證：§138.3 的「驗證」那幾項（日文、韓文的偵測資料先補產生）；migration 跑過使用者資料庫的複本（照規矩，不碰正式資料）；Windows 在虛擬機匯入同一個檔走一次
+- [~] **LA4 整場確認語言**（Mac、Windows，§138.3）：Mac、Windows 都做完了，Mac 在測試版走過（見提交說明），兩邊的單元測試、標準答案都過。剩：Windows 在虛擬機用 DEBUG 版、預設語言設英文匯入 `zh-synth`（不指定語言）→ 轉成中文、會議頁出現「這場聽起來是中文…」→ 按「改回英文」重新用英文轉、提示收掉（跟 LA1、LA7 一起）
 - [ ] **LA6 拾音雲端配合**（雲端 repo，R166.5）：工人照 `settings.engine` 用 Qwen3-ASR；iPhone 的工作由工人偵測語言、結果帶偵測到的語言（API 加欄位，app 端是公開 Shiyin `ios` 分支）。寫進雲端 repo 的 requirements／design／tasks 再做
 - [~] **LA7 日文、韓文整句漏掉**（R166.6，§138.5）：Mac、Windows 都改好了，Mac 用測試版跑過評估（`runs/la7-final`），兩邊的單元測試都過。剩：Windows 在虛擬機用 DEBUG 版匯入一段日文錄音轉一次（`ja-synth` 就夠），看得到先「辨識說話者」再「轉錄」、逐字稿完整、說話者有分（跟 LA1 的設定頁一起看）
 

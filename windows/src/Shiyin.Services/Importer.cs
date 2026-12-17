@@ -55,6 +55,7 @@ public static class Importer
             SourceFilename = options.SourceName ?? filename,
             TemplateId = options.TemplateId ?? settings.DefaultTemplate, Source = "import", FolderId = options.FolderId,
             Language = (options.Language ?? settings.DefaultMeetingLanguage).Code(),
+            LanguageSource = LanguageSources.Choice(options.Language ?? settings.DefaultMeetingLanguage, settings.DefaultMeetingLanguage).Code(),
             MinSpeakers = options.MinSpeakers,
         };
         var meeting = db.InsertMeeting(draft, ImportRules.SafeExtension(filename));

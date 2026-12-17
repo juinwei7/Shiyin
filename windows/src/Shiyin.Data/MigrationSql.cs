@@ -624,4 +624,10 @@ static class MigrationSql
     public const string V30 = """
         ALTER TABLE meetings ADD COLUMN source_url TEXT NOT NULL DEFAULT '';
         """;
+
+    /// <summary>會議語言是誰定的（default 照預設、detected 偵測換的、manual 使用者選的）、正式轉錄前整場確認語言換掉之前的語言（R166.3、M§138.3）。同 Mac，一字不差</summary>
+    public const string V31 = """
+        ALTER TABLE meetings ADD COLUMN language_source TEXT NOT NULL DEFAULT 'default';
+        ALTER TABLE meetings ADD COLUMN detected_from TEXT;
+        """;
 }

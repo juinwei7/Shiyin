@@ -93,6 +93,8 @@ public sealed partial class JobRunner
 
     /// <summary>匿名使用統計（design-windows §12.10）；沒給（測試）就不累計</summary>
     public UsageStats? Usage { get; init; }
+    /// <summary>語言偵測（同錄音時的，M§18.8）：正式轉錄前整場確認語言用（M§138.3）；模型還沒下載回空的</summary>
+    public Func<float[], Dictionary<MeetingLanguage, double>>? DetectLanguage { get; init; }
 
     /// <summary>每一線找不到工作時等多久再找一次</summary>
     public TimeSpan IdleDelay { get; init; } = TimeSpan.FromSeconds(2);
@@ -423,11 +425,40 @@ public sealed partial class JobRunner
         return (server, server && collect);
     }
 
+    /// <summary>
+    /// 正式轉錄前用整場確認語言（M§138.3、R166.3；同 Mac 的 checkLanguage）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
+    /// 還沒送上伺服器才做；平均最有把握的語言跟現在的語系不同才換（粵語的會議偵測到中文不換），記下換掉之前的語言給會議頁「改回」
+    /// </summary>
+    MeetingLanguage? CheckLanguage(Meeting meeting, bool uploaded)
+    {
+        if (!settings.AutoDetectLanguage || uploaded || meeting.LanguageSource == LanguageSource.Manual.Code() || DetectLanguage is not { } detect
+            || !models.IsInstalled(ModelStore.Model.LanguageDetection) || meeting.Id is not long id) return null;
+        var current = meeting.MeetingLanguage;
+        try
+        {
+            using var stream = decoder.Open(paths.AudioPath(meeting));
+            if (LanguageCheck.WholeFile(stream, detect) is not { Count: > 0 } probabilities) return null;
+            Log.Info("whole-file language check: " + string.Join(", ", probabilities.OrderBy(p => p.Key.Code(), StringComparer.Ordinal)
+                .Select(p => $"{p.Key.Code()} {p.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}")));
+            var best = probabilities.OrderByDescending(p => p.Value).First();
+            if (best.Key.Profile.Family == current.Profile.Family || best.Value < LanguageCollector.Threshold) return null;
+            db.SetLanguage(id, best.Key, LanguageSource.Detected, current);
+            return best.Key;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Log.Error($"whole-file language check failed: {e.GetType().Name}");
+            return null;
+        }
+    }
+
     void Transcribe(Job job, RunningJob state, CancellationToken cancel)
     {
         if (db.Meeting(job.MeetingId) is not { } meeting) return;
         var startedAt = DateTime.UtcNow;
         var payload = Decode<TranscribePayload>(job.Payload) ?? new TranscribePayload(null);
+        // 正式轉錄前用整場確認語言（M§138.3）：換了就用新的語言轉
+        if (CheckLanguage(meeting, payload.RemoteId is not null) is { } detected) meeting.Language = detected.Code();
         var options = TranscriptionOptions.Current(settings, models, meeting.MeetingLanguage, TranscriptionGlossary(job.MeetingId),
             meeting.Channels, meeting.MinSpeakers);
         // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（M§35.3、R48.3）

@@ -264,6 +264,9 @@ enum DebugControl {
             write(["meetingId": fix?.meetingId ?? -1, "from": fix?.offer.from ?? "", "to": fix?.offer.to ?? "", "segments": fix?.offer.segments ?? 0,
                    "prefill": model.replacePrefill.map { ["find": $0.find, "replacement": $0.replacement] } ?? [:]], to: args[1])
         case "termfixopen": model.openTermFix()
+        // detectedlang revert|dismiss：整場確認語言換了語言的提示，等於按「改回…」、✕（design §138.3）
+        case "detectedlang" where args.count > 1:
+            if args[1] == "revert" { model.revertDetectedLanguage() } else { model.dismissDetectedLanguage() }
         case "noteitem":   // noteitem <editui|edit|delete> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]
             let a = Int(args.count > 3 ? args[3] : "") ?? 0
             let twoLevel = ["topic", "custom", "person"].contains(args[2])
@@ -1168,7 +1171,7 @@ enum DebugControl {
         case "recordflap":   // recordflap <次數> [秒數]：麥克風接下來幾次開始收音後都說裝置變了，每次重新開始花幾秒（design §50.4）
             model.recorder.simulateFlapping(times: Int(args[1]) ?? 0, seconds: args.count > 2 ? Double(args[2]) ?? 0 : 0)
         case "recordlang":   // recordlang <語言代碼>：錄音中換會議語言（等於按「改回」；zh、en、ja、yue、ko…）
-            if let language = MeetingLanguage(rawValue: args[1]) { model.recorder.switchLanguage(to: language) }
+            if let language = MeetingLanguage(rawValue: args[1]) { model.recorder.switchLanguage(to: language, source: .manual) }
         case "stoptimer":   // stoptimer <秒數|off>：從現在起幾秒後定時停止（design §84）
             model.setStopTimer(args.count > 1 && args[1] != "off" ? Date().addingTimeInterval(Double(args[1]) ?? 0) : nil)
         case "record-sim":

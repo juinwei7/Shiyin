@@ -156,7 +156,7 @@ public sealed class Recorder
     public event Action<long, double>? LiveFinished;
     public event Action<long, double, double, string>? LiveFinal;
     /// <summary>錄音中換了會議語言（自動偵測或改回），要更新資料庫</summary>
-    public event Action<long, MeetingLanguage>? LanguageChanged;
+    public event Action<long, MeetingLanguage, LanguageSource>? LanguageChanged;
 
     readonly List<LiveLine> liveLines = [];
     readonly List<MicPause> micPauses = [];
@@ -677,26 +677,26 @@ public sealed class Recorder
             // 同一個語系不切（M§41.4）：例如粵語會議偵測成中文
             if (best.Key.Profile.Family == Language.Profile.Family || best.Value < LanguageCollector.Threshold) return;
             var from = Language;
-            SwitchLanguageLocked(best.Key);
+            SwitchLanguageLocked(best.Key, LanguageSource.Detected);
             LanguageSwitch = (from, best.Key);
         }
         Notify();
     }
 
     /// <summary>錄音中換會議語言：即時逐字稿用新的語言重新開始（之前的逐字稿保留，錄完會正式轉錄）</summary>
-    public void SwitchLanguage(MeetingLanguage language)
+    public void SwitchLanguage(MeetingLanguage language, LanguageSource source)
     {
-        lock (gate) SwitchLanguageLocked(language);
+        lock (gate) SwitchLanguageLocked(language, source);
         Notify();
     }
 
-    void SwitchLanguageLocked(MeetingLanguage language)
+    void SwitchLanguageLocked(MeetingLanguage language, LanguageSource source)
     {
         if (!IsRecording || MeetingId is not long id || writer is null || stopping || language == Language) return;
         Language = language;
         LanguageSwitch = null;
         tap.SetDetector(null);
-        LanguageChanged?.Invoke(id, language);
+        LanguageChanged?.Invoke(id, language, source);
         if (!settings.LiveTranscription) return;
         tap.SetLive(null);
         // 舊的辨識收尾送來的是用錯的語言聽的，不加進逐字稿（live 換掉後它的事件會被略過）

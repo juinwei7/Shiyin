@@ -368,6 +368,10 @@ extension AppDatabase {
         migrator.registerMigration("v30") { db in
             try db.execute(sql: Self.sourceURLSQL)
         }
+        // 會議語言是誰定的、整場確認語言換掉之前的語言（design §138.3、R166.3）
+        migrator.registerMigration("v31") { db in
+            try db.execute(sql: Self.languageSourceSQL)
+        }
         return migrator
     }
 
@@ -412,6 +416,13 @@ extension AppDatabase {
     /// migration v30 的 SQL（design §131.6；Windows 的 MigrationSql.V30 逐字相同）：從網址匯入的來源網址
     nonisolated static let sourceURLSQL = """
         ALTER TABLE meetings ADD COLUMN source_url TEXT NOT NULL DEFAULT '';
+        """
+
+    /// migration v31 的 SQL（design §138.3；Windows 的 MigrationSql.V31 逐字相同）：會議語言是誰定的（default 照預設、detected 偵測換的、
+    /// manual 使用者選的）、正式轉錄前整場確認語言換掉之前的語言（會議頁「改回」用，提示收掉就清掉）
+    nonisolated static let languageSourceSQL = """
+        ALTER TABLE meetings ADD COLUMN language_source TEXT NOT NULL DEFAULT 'default';
+        ALTER TABLE meetings ADD COLUMN detected_from TEXT;
         """
 
     nonisolated static let sharedFoldersSQL = """

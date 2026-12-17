@@ -16,6 +16,14 @@ enum Clock {
     static func now() -> String { Date().ISO8601Format() }
 }
 
+/// 會議語言是誰定的（design §138.3）：default 照預設、detected 偵測換的、manual 使用者選的（正式轉錄前的整場確認不動 manual）
+enum LanguageSource: String {
+    case `default`, detected, manual
+
+    /// 建會議時（匯入、從網址匯入）：選的跟預設的會議語言一樣是 default，改過的是 manual
+    static func choice(_ language: MeetingLanguage) -> LanguageSource { language == AppSettings.defaultMeetingLanguage ? .default : .manual }
+}
+
 struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     static let databaseTableName = "meetings"
     var id: Int64?
@@ -44,6 +52,9 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     var folderId: Int64?
     // v3（design §16.3）
     var language: String = "zh"
+    // v31（design §138.3）：會議語言是誰定的（default、detected、manual）、整場確認語言換掉之前的語言
+    var languageSource: String = "default"
+    var detectedFrom: String?
     // v7（design §21.1）：1 是用即時逐字稿整理的草稿，2 是使用者改過的草稿；轉錄引擎（breeze / japanese / system）
     var notesDraft: Int = 0
     var transcribedWith: String = ""
@@ -124,6 +135,8 @@ extension Meeting {
         deletedAt = try row.decode(forColumn: "deleted_at")
         folderId = try row.decode(forColumn: "folder_id")
         language = try row.decode(forColumn: "language")
+        languageSource = try row.decode(forColumn: "language_source")
+        detectedFrom = try row.decode(forColumn: "detected_from")
         notesDraft = try row.decode(forColumn: "notes_draft")
         transcribedWith = try row.decode(forColumn: "transcribed_with")
         minSpeakers = try row.decode(forColumn: "min_speakers")

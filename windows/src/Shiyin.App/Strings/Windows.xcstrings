@@ -4581,6 +4581,23 @@
         }
       }
     },
+    "用%@重新轉錄這場會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe this meeting again in %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用%@重新转写这场会议"
+          }
+        }
+      }
+    },
     "登入公司的企業伺服器時：公司的伺服器沒有提供轉錄，錄音在這台電腦上轉錄、辨識說話者，不會上傳；選「公司」整理時，逐字稿送到公司的伺服器，由公司選的模型整理（公司機房裡的模型，或公司接的 AI 服務）。公司的後台只看得到用量的數字（幾分鐘、幾次），看不到會議內容。你分享的會議存在公司的伺服器，直到你停止分享或到期。": {
       "extractionState": "manual",
       "localizations": {
@@ -5978,6 +5995,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这场会议是在模型下载好之前，用快速识别转写的。可以用日文转写模型重新转写，通常比较准。"
+          }
+        }
+      }
+    },
+    "這場聽起來是%@，已經用%@轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting sounds like %@, so it was transcribed in %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场听起来是%@，已经用%@转写"
           }
         }
       }

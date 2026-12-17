@@ -239,8 +239,13 @@ public sealed partial class AppDatabase
     public void SetSourceUrl(long id, string url) =>
         Write(db => db.Execute("UPDATE meetings SET source_url = ?, updated_at = ? WHERE id = ? AND source_url != ?", url, Clock.Now(), id, url));
 
-    public void SetLanguage(long id, MeetingLanguage language) =>
-        Write(db => db.Execute("UPDATE meetings SET language = ?, updated_at = ? WHERE id = ?", language.Code(), Clock.Now(), id));
+    /// <summary>改會議語言，記下是誰定的（M§138.3）；detectedFrom 是整場確認語言換掉之前的語言（會議頁的「改回」），其他情況清掉</summary>
+    public void SetLanguage(long id, MeetingLanguage language, LanguageSource source, MeetingLanguage? detectedFrom = null) =>
+        Write(db => db.Execute("UPDATE meetings SET language = ?, language_source = ?, detected_from = ?, updated_at = ? WHERE id = ?",
+            language.Code(), source.Code(), detectedFrom?.Code(), Clock.Now(), id));
+
+    /// <summary>收掉「這場聽起來是…」的提示（M§138.3）</summary>
+    public void ClearDetectedFrom(long id) => Write(db => db.Execute("UPDATE meetings SET detected_from = NULL WHERE id = ?", id));
 
     public void UpdateInfo(long id, string title, string date, string participants) => Write(db =>
     {
