@@ -44,7 +44,9 @@ extension JobRunner {
             if !AppSettings.useSystemTranscriber { onModelNeeded?(detected) }
         }
         let saveDetected = { [db] in
-            if let detected { try? db.setLanguage(job.meetingId, detected, source: .detected, detectedFrom: original) }
+            // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動）
+            guard let detected, (try? db.meeting(job.meetingId))?.languageSource != LanguageSource.manual.rawValue else { return }
+            try? db.setLanguage(job.meetingId, detected, source: .detected, detectedFrom: original)
         }
         let glossary = try await transcriptionGlossary(job.meetingId)
         func makePipeline(local: Bool) throws -> TranscriptionPipeline {

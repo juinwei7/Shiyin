@@ -211,7 +211,14 @@ public static class MeetingPackage
                 meeting.TemplateId = info.TemplateId;
                 meeting.UserNotes = info.UserNotes;
                 meeting.Channels = info.Channels;
-                meeting.Language = info.Language ?? "zh";
+                var language = info.Language ?? "zh";
+                // 別台改了語言（自己選的或偵測換的）：照它、當成選過的，「這場聽起來是…」的提示不留（M§138.3，同 Mac）
+                if (meeting.Language != language)
+                {
+                    meeting.LanguageSource = LanguageSource.Manual.Code();
+                    meeting.DetectedFrom = null;
+                }
+                meeting.Language = language;
                 db.UpdateMeeting(meeting);
                 // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
                 var speakerCount = Math.Max(info.Speakers.Select(s => s.Idx).DefaultIfEmpty(0).Max(), segments.Select(s => s.Speaker ?? 0).DefaultIfEmpty(0).Max());

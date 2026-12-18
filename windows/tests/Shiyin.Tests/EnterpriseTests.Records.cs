@@ -648,6 +648,40 @@ public sealed partial class EnterpriseTests
         Assert.True(File.Exists(b.Paths.DocumentPath(b.Db.Screens(copy).Single())));
     }
 
+    /// <summary>
+    /// 別台改了會議語言（M§138.3，同 Mac）：套用時當成選過的（manual）、清掉偵測前的語言，會議頁不會出現「這場聽起來是…／改回…」；
+    /// 語言一樣就不動（這台整場確認換的語言、提示照舊）
+    /// </summary>
+    [Fact]
+    public async Task LanguageChangedOnAnotherDeviceCountsAsChosen()
+    {
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        var id = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        var file = Path.Combine(home.Path, "content.shiyin");
+        a.Controller.ExportCloudContent(id, file);
+        var copy = b.Controller.ImportCloudContent(file, null).Id!.Value;
+        (string, string, string?) State() => (b.Db.Meeting(copy)!.Language, b.Db.Meeting(copy)!.LanguageSource, b.Db.Meeting(copy)!.DetectedFrom);
+        void Apply(MeetingLanguage language)
+        {
+            a.Db.SetLanguage(id, language, LanguageSource.Manual);   // 來源不在封包裡
+            a.Controller.ExportCloudContent(id, file);
+            b.Controller.ApplyCloudContent(file, copy);
+        }
+        // B 的整場確認把中文換成英文
+        b.Db.SetLanguage(copy, MeetingLanguage.En, LanguageSource.Detected, MeetingLanguage.Zh);
+        // A 也是英文（只改了別的地方）：語言、提示都照舊
+        Apply(MeetingLanguage.En);
+        Assert.Equal(("en", "detected", (string?)"zh"), State());
+        // A 按了「改回中文」：中文、選過的，不會變成「這場聽起來是中文，已經用中文轉錄／改回中文」
+        Apply(MeetingLanguage.Zh);
+        Assert.Equal(("zh", "manual", (string?)null), State());
+        // A 的整場確認換成日文：一樣當成選過的
+        Apply(MeetingLanguage.Ja);
+        Assert.Equal(("ja", "manual", (string?)null), State());
+    }
+
     [Fact]
     public async Task CloudApplyIsOneTransactionAndWaitsForTheEditor()
     {

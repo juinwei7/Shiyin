@@ -469,7 +469,12 @@ public sealed partial class JobRunner
             meeting.Language = detectedLanguage.Code();
             if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Transcription(detectedLanguage, settings.TranscriptionEngine));
         }
-        void SaveDetected() { if (detected is { } language) db.SetLanguage(job.MeetingId, language, LanguageSource.Detected, original); }
+        // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動，同 Mac）
+        void SaveDetected()
+        {
+            if (detected is { } language && db.Meeting(job.MeetingId)?.LanguageSource != LanguageSource.Manual.Code())
+                db.SetLanguage(job.MeetingId, language, LanguageSource.Detected, original);
+        }
         var options = TranscriptionOptions.Current(settings, models, meeting.MeetingLanguage, TranscriptionGlossary(job.MeetingId),
             meeting.Channels, meeting.MinSpeakers);
         TranscriptionResult? ran = null;

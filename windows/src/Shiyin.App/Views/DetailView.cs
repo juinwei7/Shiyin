@@ -291,9 +291,9 @@ public sealed class DetailView
             top.Children.Add(Banner(Ui.Text(L.T("草稿：用錄音中的即時逐字稿整理的，正式轉錄完成後會自動更新"), 13, color: Ui.Secondary), null, Ui.Subtle));
         if (Detail.SpeakerSuggestions.Count > 0 && !IsRecordingThis && !IsTrashed) top.Children.Add(SuggestionsBanner());
         if (host.Controller.TermFix is { } fix && fix.MeetingId == meeting.Id && !IsRecordingThis && !IsTrashed) top.Children.Add(TermFixBanner(fix));
-        // 正式轉錄前整場確認語言換了語言（M§138.3、R166.3）：轉完才顯示
+        // 正式轉錄前整場確認語言換了語言（M§138.3、R166.3）：轉完才顯示；偵測前的語言跟現在一樣（同步回原本的語言）不顯示
         if (!IsRecordingThis && !IsTrashed && meeting.DetectedFrom is { } detectedFrom && MeetingLanguages.Parse(detectedFrom) is { } from
-            && !host.Controller.Status(Detail).IsActive && Detail.Segments.Any(s => s.Kind == "final"))
+            && from != meeting.MeetingLanguage && !host.Controller.Status(Detail).IsActive && Detail.Segments.Any(s => s.Kind == "final"))
             top.Children.Add(DetectedLanguageBanner(meeting.Id!.Value, from, meeting.MeetingLanguage));
     }
 

@@ -116,6 +116,8 @@ struct ServerTranscriber {
         var waited = 0
         var rejectedUploads = 0
         var recreations = 0
+        /// 伺服器說收齊了、狀態還是上傳中的次數
+        var settledPolls = 0
         /// 伺服器上的工作不見了：重新建一個、從頭上傳；一直不見就算失敗（只去拿的改在這台電腦轉）
         func lost() throws {
             id = nil
@@ -147,10 +149,24 @@ struct ServerTranscriber {
                 if waited > 0 { onServer(ServerNote(text: "")); waited = 0 }
                 switch state.status {
                 case "uploading":
-                    if try await upload(id!, wav: wav, bytes: bytes) == false {
+                    switch try await upload(id!, wav: wav, bytes: bytes) {
+                    case false?:
                         // 伺服器說收到的檔案不對，從頭再傳；連續兩次就放棄
                         rejectedUploads += 1
                         if rejectedUploads > 2 { throw Failed(message: EnterpriseServer.named(String(localized: "錄音一直沒辦法完整傳到企業伺服器"), cloud: String(localized: "錄音上傳沒有完成，請稍後再試"))) }
+                    case nil:
+                        // 伺服器收齊了、狀態還是上傳中（驗證整個檔時連線斷了，伺服器可能一直停在這裡）：隔 3 秒再問，
+                        // 約 2 分鐘還是這樣就當成工作不見了、重新建一個，不會一直快速重問
+                        settledPolls += 1
+                        if settledPolls > 40 {
+                            settledPolls = 0
+                            await delete(id)
+                            try lost()
+                            continue
+                        }
+                        try await Task.sleep(for: .seconds(3))
+                    case true?:
+                        settledPolls = 0
                     }
                 case "queued", "running":
                     recreations = 0
@@ -350,12 +366,13 @@ struct ServerTranscriber {
                       prioritized: json["prioritized"] as? Bool)
     }
 
-    /// 從伺服器收到的地方接著傳（HEAD 問位置），一次 8 MB。回傳 false 表示伺服器說檔案不對、要從頭傳。
+    /// 從伺服器收到的地方接著傳（HEAD 問位置），一次 8 MB。回傳 false 表示伺服器說檔案不對、要從頭傳；nil 表示伺服器早就收齊了、這次沒有送。
     /// 伺服器給的位置不合理（負的、比檔案大）就從頭傳；位置一直不往前就算失敗，不會一直重送（design §36.2）
-    private func upload(_ id: String, wav: URL, bytes: Int64) async throws -> Bool {
+    private func upload(_ id: String, wav: URL, bytes: Int64) async throws -> Bool? {
         let (_, head) = try await server.call("HEAD", "api/v1/transcriptions/\(id)/audio", timeout: 30)
         guard head.statusCode == 200 else { throw EnterpriseServer.Failure.server(kind: "not_found", message: "") }
         var offset = Self.offset(head, bytes: bytes) ?? 0
+        if offset >= bytes { return nil }
         let file = try FileHandle(forReadingFrom: wav)
         defer { try? file.close() }
         stage(String(localized: "上傳錄音"))

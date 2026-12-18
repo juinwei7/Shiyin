@@ -64,6 +64,10 @@ public sealed partial class EnterpriseTests : IDisposable
         public bool JobGone;
         /// <summary>回結果之前先做這件事（測試在這時候取消工作）</summary>
         public Action? OnResult;
+        /// <summary>建好工作、回應之前先做這件事（測試在這時候改會議）</summary>
+        public Action? OnCreate;
+        /// <summary>前幾個工作收齊之後狀態一直停在上傳中（驗證整個檔時連線斷了，M§36.2）</summary>
+        public int StuckUploads;
         /// <summary>收到第一塊之後伺服器忙（代理、伺服器出狀況）：之後的請求都回 503，直到測試清掉 Busy</summary>
         public bool DropAfterFirstChunk;
         public bool Busy;
@@ -258,6 +262,7 @@ public sealed partial class EnterpriseTests : IDisposable
                 Received = [];
                 JobStatus = "uploading";
                 CreateCount++;
+                OnCreate?.Invoke();
                 await Json(c, 201, new JsonObject { ["id"] = "job1", ["status"] = "uploading" });
                 return;
             }
@@ -290,7 +295,8 @@ public sealed partial class EnterpriseTests : IDisposable
                     if (Received.Length == Expected)
                     {
                         if (Convert.ToHexStringLower(SHA256.HashData(Received)) != Sha) { Received = []; await Error(c, 400, "bad_request"); return; }
-                        JobStatus = "queued";
+                        if (StuckUploads > 0) StuckUploads--;
+                        else JobStatus = "queued";
                     }
                     c.Response.Headers["Upload-Offset"] = Received.Length.ToString();
                     c.Response.StatusCode = 204;
@@ -729,7 +735,33 @@ public sealed partial class EnterpriseTests : IDisposable
             RetryDelay = _ => TimeSpan.FromMilliseconds(50),
             PollQueued = TimeSpan.FromMilliseconds(10),
             PollRunning = TimeSpan.FromMilliseconds(10),
+            PollSettled = TimeSpan.FromMilliseconds(10),
         };
+
+    /// <summary>
+    /// 伺服器收齊了、狀態還是上傳中（驗證整個檔時連線斷了，M§36.2）：不再傳、隔一下再問，連續 MaxSettledPolls 次就刪掉、重新建工作；
+    /// 原本會不停地 GET＋HEAD
+    /// </summary>
+    [Fact]
+    public async Task SettledUploadThatStaysUploadingIsRecreated()
+    {
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        fake.StuckUploads = 1;
+        var remoteIds = new List<string?>();
+        var result = await Transcriber(server, remoteIds, []).Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline);
+        Assert.NotNull(result);
+        Assert.Equal(2, fake.CreateCount);
+        Assert.Equal(["job1", null, "job1"], remoteIds);
+        Assert.Equal(File.ReadAllBytes(wav), fake.Received);
+        lock (fake.Requests)
+        {
+            // 每個工作各傳一次；卡住的那個：第一次 HEAD 之後傳完，之後每輪 HEAD 都說收齊了，第 MaxSettledPolls + 1 次就刪掉重建
+            Assert.Equal(2, fake.Requests.Count(r => r == "PATCH /api/v1/transcriptions/job1/audio"));
+            Assert.Equal(1 + (ServerTranscriber.MaxSettledPolls + 1) + 1, fake.Requests.Count(r => r == "HEAD /api/v1/transcriptions/job1/audio"));
+            Assert.Single(fake.Requests, r => r == "DELETE /api/v1/transcriptions/job1");
+        }
+    }
 
     [Fact]
     public async Task UploadsWaitsAndParsesTheResult()
@@ -970,6 +1002,72 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.DoesNotContain("remoteId", db.LastTranscribePayload(id) ?? "");
         // 自己的詞在前、公司的接在後面，重複的去掉（R53.2）
         Assert.Equal(["自己的詞", "拾音"], JsonNode.Parse(fake.LastSettings!)!["glossary"]!.AsArray().Select(t => t!.GetValue<string>()));
+    }
+
+    /// <summary>
+    /// 正式轉錄前整場確認語言（M§138.3、R166.3）：換了語言就用新的語言送上伺服器、記下換掉之前的語言給會議頁「改回」；
+    /// 偵測完、存之前使用者自己選了語言（manual）就照他選的，不蓋掉、不出提示（同 Mac）
+    /// </summary>
+    [Fact]
+    public async Task WholeFileLanguageCheckKeepsTheUsersOwnChoice()
+    {
+        var server = await SignedIn();
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        settings.Set(AppSettings.TranscriptionEngineKey, "server");
+        settings.Set(AppSettings.ProviderKey, "none");
+        // 語言偵測的模型算裝好了（偵測本身用下面的 DetectLanguage）
+        var detection = new ModelStore.ModelFile("ggml-base-q5_1.bin", NowhereUrl + "ggml-base-q5_1.bin", 1, "");
+        File.WriteAllBytes(Path.Combine(paths.Models, detection.Path), [0]);
+        var models = new ModelStore(paths.Models, http, OfflineModels(new Dictionary<ModelStore.Model, ModelStore.ModelInfo>
+        {
+            [ModelStore.Model.LanguageDetection] = new("語言偵測", [detection]),
+        }));
+        Assert.True(models.IsInstalled(ModelStore.Model.LanguageDetection));
+        var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
+        var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+        {
+            IdleDelay = TimeSpan.FromMilliseconds(100), Enterprise = server,
+            DetectLanguage = _ => new() { [MeetingLanguage.En] = 0.9, [MeetingLanguage.Zh] = 0.1 },
+        };
+        // 100 秒：每 0.1 秒一格，4 格裡 3 格大聲（算說話），五段都聽得到
+        var samples = new float[100 * 16000];
+        var random = new Random(7);
+        for (var i = 0; i < samples.Length; i++) samples[i] = (float)(random.NextDouble() - 0.5) * (i / 1600 % 4 == 3 ? 0.002f : 0.6f);
+        long Import(string name)
+        {
+            var source = Path.Combine(home.Path, name);
+            ServerTranscriber.WriteWav(samples, source);
+            return Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
+        }
+        async Task Finished(long id)
+        {
+            await Eventually(() => db.Segments(id).Count > 0, 15);
+            await Eventually(() => fake.JobStatus == "none", 10);
+        }
+        (string, string, string?) State(long id) => (db.Meeting(id)!.Language, db.Meeting(id)!.LanguageSource, db.Meeting(id)!.DetectedFrom);
+        runner.Start();
+        try
+        {
+            // 中文的會議聽起來是英文：用英文轉，記下原本是中文
+            var detected = Import("會議.wav");
+            await Finished(detected);
+            Assert.Equal("en", JsonNode.Parse(fake.LastSettings!)!["language"]!.GetValue<string>());
+            Assert.Equal(("en", "detected", (string?)"zh"), State(detected));
+            // 偵測完、還沒存語言時使用者改成日文：照他選的，沒有「改回」
+            long chosen = 0;
+            fake.OnCreate = () => db.SetLanguage(chosen, MeetingLanguage.Ja, LanguageSource.Manual);
+            chosen = Import("另一場.wav");
+            await Finished(chosen);
+            Assert.Equal("en", JsonNode.Parse(fake.LastSettings!)!["language"]!.GetValue<string>());
+            Assert.Equal(("ja", "manual", (string?)null), State(chosen));
+        }
+        finally
+        {
+            fake.OnCreate = null;
+            runner.TerminateAll(TimeSpan.FromSeconds(5));
+        }
     }
 
     /// <summary>公司詞彙表（R53）：登入就拿、存在檔案（連不上時用）、建議的新詞排除、登出刪掉；舊的伺服器沒有就是空的</summary>

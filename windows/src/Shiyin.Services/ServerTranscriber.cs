@@ -62,6 +62,10 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     public Func<int, TimeSpan> RetryDelay { get; init; } = attempt => TimeSpan.FromSeconds(Math.Min(300, 30 * (1 << Math.Min(attempt - 1, 4))));
     public TimeSpan PollRunning { get; init; } = TimeSpan.FromSeconds(2);
     public TimeSpan PollQueued { get; init; } = TimeSpan.FromSeconds(5);
+    /// <summary>伺服器收齊了、狀態還是上傳中時多久再問一次（M§36.2，同 Mac）；測試縮短</summary>
+    public TimeSpan PollSettled { get; init; } = TimeSpan.FromSeconds(3);
+    /// <summary>伺服器收齊了、狀態還是上傳中連續幾次（每 3 秒一次，約 2 分鐘）就當成工作不見了、重新建一個（同 Mac）</summary>
+    public const int MaxSettledPolls = 40;
     /// <summary>拾音雲端的額度用完時多久再問一次（R136.7：升級了就接著轉）；測試縮短</summary>
     public TimeSpan QuotaRetry { get; init; } = TimeSpan.FromSeconds(60);
     /// <summary>連不上連續多久自動改本機（JobRunner 給；DEBUG 的 --set serverAutoLocalSeconds 改短，測試也改短）</summary>
@@ -112,6 +116,8 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         var waited = 0;
         var rejected = 0;
         var recreations = 0;
+        // 伺服器說收齊了、狀態還是上傳中的次數
+        var settledPolls = 0;
         // 伺服器上的工作不見了：重新建一個、從頭上傳；一直不見就算失敗（只去拿的改在這台電腦轉）
         void Lost()
         {
@@ -149,8 +155,29 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                     switch (state.Status)
                     {
                         case "uploading":
-                            if (!await Upload(id, wav, bytes, cancel) && ++rejected > 2)
-                                throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音上傳沒有完成，請稍後再試")));
+                            switch (await Upload(id, wav, bytes, cancel))
+                            {
+                                case false:
+                                    // 伺服器說收到的檔案不對，從頭再傳；連續兩次就放棄
+                                    if (++rejected > 2)
+                                        throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音上傳沒有完成，請稍後再試")));
+                                    break;
+                                case null:
+                                    // 伺服器收齊了、狀態還是上傳中（驗證整個檔時連線斷了，伺服器可能一直停在這裡）：隔 3 秒再問，
+                                    // 約 2 分鐘還是這樣就當成工作不見了、重新建一個，不會一直快速重問（同 Mac）
+                                    if (++settledPolls > MaxSettledPolls)
+                                    {
+                                        settledPolls = 0;
+                                        await Delete(id);
+                                        Lost();
+                                        continue;
+                                    }
+                                    await Task.Delay(PollSettled, cancel);
+                                    break;
+                                case true:
+                                    settledPolls = 0;
+                                    break;
+                            }
                             break;
                         case "queued" or "running":
                             recreations = 0;
@@ -349,14 +376,15 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     }
 
     /// <summary>
-    /// 從伺服器收到的地方接著傳（HEAD 問位置），一次 8 MB。回傳 false 表示伺服器說檔案不對、要從頭傳。
+    /// 從伺服器收到的地方接著傳（HEAD 問位置），一次 8 MB。回傳 false 表示伺服器說檔案不對、要從頭傳；null 表示伺服器早就收齊了、這次沒有送。
     /// 伺服器給的位置不合理（負的、比檔案大）就從頭傳；位置一直不往前就算失敗，不會一直重送（M§36.2，同 Mac）
     /// </summary>
-    async Task<bool> Upload(string id, string wav, long bytes, CancellationToken cancel)
+    async Task<bool?> Upload(string id, string wav, long bytes, CancellationToken cancel)
     {
         var (headStatus, headBody, head) = await server.Call(HttpMethod.Head, $"api/v1/transcriptions/{id}/audio", timeout: TimeSpan.FromSeconds(30), cancel: cancel);
         if (headStatus != 200) throw EnterpriseServer.Failure(headStatus == 404 ? 404 : headStatus, headBody.Length > 0 ? headBody : """{"error":{"kind":"not_found"}}""");
         var offset = Offset(head, bytes) ?? 0;
+        if (offset >= bytes) return null;
         Stage(L.T("上傳錄音"));
         await using var file = File.OpenRead(wav);
         var buffer = new byte[ChunkSize];

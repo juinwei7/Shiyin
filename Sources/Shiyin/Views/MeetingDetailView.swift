@@ -840,7 +840,7 @@ private struct DetectedLanguageBanner: View {
     let detail: MeetingDetail
 
     var body: some View {
-        if let from = detail.meeting.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)),
+        if let from = detail.meeting.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)), from != detail.meeting.meetingLanguage,
            model.detailStatus?.isActive != true, detail.segments.contains(where: { $0.kind == "final" }) {
             let now = detail.meeting.meetingLanguage
             HStack(spacing: 10) {

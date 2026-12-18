@@ -187,6 +187,36 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(target, account: account)?.dirty, 1)
     }
 
+    /// 別台改了會議語言（design §138.3）：套用時當成選過的（manual）、清掉偵測前的語言，會議頁不會出現「這場聽起來是…／改回…」；
+    /// 語言一樣就不動（這台整場確認換的語言、提示照舊）
+    @MainActor func testApplyingAnotherLanguageCountsAsChosen() throws {
+        let db = try makeDatabase()
+        func package(_ language: MeetingLanguage) throws -> URL {
+            let source = try insertMeeting(db, title: "別台的")
+            try db.setLanguage(source, language, source: .detected, detectedFrom: .zh)
+            let bundle = ExportBundle(meeting: try XCTUnwrap(db.meeting(source)), segments: [], speakers: [:], bookmarks: [], notes: nil)
+            let file = Self.home.appendingPathComponent("content-\(UUID().uuidString).shiyin")
+            try MeetingPackage.export(bundle, to: file, includeAudio: false)
+            return file
+        }
+        func state(_ id: Int64) throws -> [String?] {
+            let meeting = try XCTUnwrap(db.meeting(id))
+            return [meeting.language, meeting.languageSource, meeting.detectedFrom]
+        }
+        // 這台的整場確認把中文換成英文
+        let target = try insertMeeting(db, title: "這台的")
+        try db.setLanguage(target, .en, source: .detected, detectedFrom: .zh)
+        // 別台也是英文（只改了別的地方）：語言、提示都照舊
+        try MeetingPackage.apply(try package(.en), into: target, db: db)
+        XCTAssertEqual(try state(target), ["en", "detected", "zh"])
+        // 別台按了「改回中文」：中文、選過的，不會變成「這場聽起來是中文，已經用中文轉錄／改回中文」
+        try MeetingPackage.apply(try package(.zh), into: target, db: db)
+        XCTAssertEqual(try state(target), ["zh", "manual", nil])
+        // 別台的整場確認換成日文：一樣當成選過的（這台之後重新轉錄不再偵測、不出提示）
+        try MeetingPackage.apply(try package(.ja), into: target, db: db)
+        XCTAssertEqual(try state(target), ["ja", "manual", nil])
+    }
+
     /// 兩個帳號（雲端紀錄、iCloud，design §124.7）：改了兩邊都標、內容版本換新的；套用一邊的版本後那一邊乾淨、另一邊要上傳（轉過去）
     func testTwoAccountsBridgeAndVersion() throws {
         let db = try makeDatabase()

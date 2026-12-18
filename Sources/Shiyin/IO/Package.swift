@@ -283,7 +283,13 @@ enum MeetingPackage {
                 meeting.templateId = info.templateId
                 meeting.userNotes = info.userNotes
                 meeting.channels = info.channels
-                meeting.language = info.language ?? "zh"
+                let language = info.language ?? "zh"
+                // 別台改了語言（自己選的或偵測換的）：照它、當成選過的，「這場聽起來是…」的提示不留（design §138.3）
+                if meeting.language != language {
+                    meeting.languageSource = LanguageSource.manual.rawValue
+                    meeting.detectedFrom = nil
+                }
+                meeting.language = language
                 try db.updateMeeting(meeting)
                 // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
                 let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
