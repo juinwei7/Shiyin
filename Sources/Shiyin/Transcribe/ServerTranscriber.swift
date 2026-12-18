@@ -260,10 +260,10 @@ struct ServerTranscriber {
 
     /// 前面還有人在排（R167）：拾音雲端照方案排隊（付費的在免費的前面），付費的寫「訂閱優先」，免費的旁邊給「訂閱優先轉錄…」。
     /// 照這場工作的 prioritized（伺服器看工作本身的優先序：方案剛換、換了工作區都對得上）；舊的雲端沒有這個欄位時看帳號的方案，
-    /// 排隊時順便重拿帳號（30 秒內不重拿），方案換了說明跟著換。公司的伺服器沒有方案，照舊
+    /// 不是優先的時候順便重拿帳號（30 秒內不重拿）：剛到期的人帳號還記著付費方案、不給按鈕，拿到 free 就給。公司的伺服器沒有方案，照舊
     func queueNote(ahead: Int, prioritized: Bool?) -> ServerNote {
         let cloud = server.kind == .cloud
-        if cloud, prioritized == nil { Task { await server.refreshCloudAccount() } }
+        if cloud, prioritized != true { Task { await server.refreshCloudAccount() } }
         return Self.queueNote(ahead: ahead, cloud: cloud, plan: server.cloudAccount?.planId, prioritized: prioritized)
     }
 

@@ -258,11 +258,11 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     /// <summary>
     /// 前面還有人在排（R167，同 Mac §36.3）：拾音雲端照方案排隊（付費的在免費的前面），付費的寫「訂閱優先」，免費的旁邊給「訂閱優先轉錄…」。
     /// 照這場工作的 prioritized（伺服器看工作本身的優先序：方案剛換、換了工作區都對得上）；舊的雲端沒有這個欄位時看帳號的方案，
-    /// 排隊時順便重拿帳號（30 秒內不重拿）。公司的伺服器沒有方案，照舊
+    /// 不是優先的時候順便重拿帳號（30 秒內不重拿）：剛到期的人帳號還記著付費方案、不給按鈕，拿到 free 就給。公司的伺服器沒有方案，照舊
     /// </summary>
     ServerNote QueueNote(int ahead, bool? prioritized)
     {
-        if (server.IsCloud && prioritized is null) _ = server.RefreshCloudAccount();
+        if (server.IsCloud && prioritized != true) _ = server.RefreshCloudAccount();
         return QueueNote(ahead, server.IsCloud, server.CloudAccount?.PlanId, prioritized);
     }
 

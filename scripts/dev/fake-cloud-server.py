@@ -38,6 +38,8 @@ parser.add_argument("--transcribe", default="")
 parser.add_argument("--upload-stall", type=int, default=0)
 # 帳號的方案（R167：排隊時付費寫「訂閱優先」、free 多「訂閱優先轉錄…」）；給了狀態也回 prioritized。沒給照舊（第二個工作區 team、其他 free）
 parser.add_argument("--plan", default="")
+# --plan-expires：收到第一個轉錄就把方案換成 free（訂閱剛到期，app 還記著付費方案；看排隊時重拿帳號、給「訂閱優先轉錄…」）
+parser.add_argument("--plan-expires", action="store_true")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -46,6 +48,7 @@ codes, tokens, refresh_tokens, shares, guesses = {}, {}, {}, {}, {}
 records, uploads, record_state = {}, {}, {"seq": 0, "folders_revision": 0, "folders": []}
 llm_state = {"requests": 0}
 upload_state = {"stalls": 0}
+plan_state = {"plan": options.plan}
 transcriptions = {}
 
 
@@ -179,7 +182,7 @@ class Handler(BaseHTTPRequestHandler):
             if elapsed < queue_seconds:
                 return self.send(200, {"id": job_id, "status": "queued", "queueAhead": 1 if elapsed < queue_seconds / 2 else 0,
                                        # 給了 --plan 才回（照方案：不是 free 就是優先）；沒給等於舊的雲端
-                                       **({"prioritized": options.plan != "free"} if options.plan else {})})
+                                       **({"prioritized": plan_state["plan"] != "free"} if plan_state["plan"] else {})})
             if elapsed < queue_seconds + run_seconds:
                 return self.send(200, {"id": job_id, "status": "running", "stage": "transcribe", "progress": (elapsed - queue_seconds) / run_seconds})
             return self.send(200, {"id": job_id, "status": "done"})
@@ -262,6 +265,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/account":
             return self.account(user, workspace)
         if path == "/api/v1/transcriptions" and m == "POST":
+            if options.plan_expires:
+                plan_state["plan"] = "free"
             if "meeting" in QUOTA:
                 # 長度照 16 kHz、16 位元算（同雲端的 estimated_seconds）
                 seconds = (int((self.json().get("audio") or {}).get("bytes") or 0) - 44) / 32000 / max(1, int((self.json().get("audio") or {}).get("channels") or 1))
@@ -360,7 +365,7 @@ class Handler(BaseHTTPRequestHandler):
         current = workspace or spaces[-1]["id"]
         self.send(200, {
             "email": user, "name": user.split("@")[0], "workspaces": spaces, "workspace": current,
-            "plan": {"id": options.plan, "name": options.plan.capitalize()} if options.plan
+            "plan": {"id": plan_state["plan"], "name": plan_state["plan"].capitalize()} if plan_state["plan"]
                     else {"id": "team", "name": "Team"} if current == "2" else {"id": "free", "name": "Free"},
             "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
                       "transcribeMinutes": {"used": 60 if "transcribe" in QUOTA else 12, "limit": 60},

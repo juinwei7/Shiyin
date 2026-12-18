@@ -1668,7 +1668,7 @@ app                                              企業伺服器
   2. 說話者辨識不用等逐字稿：上傳的同時在本機跑 `Diarizer.diarize`（FluidAudio，同本機轉錄），伺服器只轉錄（`diarize: false`）。
   3. `ServerTranscriber`：建工作、上傳、等結果。進度：上傳 0～0.1、伺服器 0.1～0.9、本機對說話者 0.9～1。階段的文字接「中 N%」：「上傳錄音」「企業伺服器轉錄」；排隊第幾、為什麼在等放在後面的說明（`ServerNote`，`JobRunner.Running.server`）。
      - 伺服器上在排隊（`ServerNote.queued`）時進度不會動：只寫「企業伺服器排隊中」（後面接排第幾）、時鐘圖示，不顯示百分比、剩餘時間（`Running.shownProgress` 是 nil，側欄、選單列一樣）。2026-12-16 以前排隊時顯示「排隊中 10%，約剩 25 分鐘」，剩餘時間是「經過的時間 ÷ 進度」，進度停在 10% 就越排越長。
-     - 拾音雲端排隊、前面有人（`queueAhead ≥ 1`，R167）：照狀態的 `prioritized`（雲端看這場工作本身的優先序：方案剛換、換了工作區、後台把方案的優先序設成 0 都對得上；2026-12-17 審查後加的）。`true` → 說明「訂閱優先，前面還有 N 場」；`false` → 照舊「前面還有 N 場」、`ServerNote.upgrade`，會議頁的動作多「訂閱優先轉錄…」（`openCloudPricing`，放在「改在這台電腦轉錄」後面），但帳號的方案是付費的就不給按鈕。舊的雲端沒有 `prioritized`：看 `EnterpriseServer.shared.cloudAccount?.planId`（不是 `free` 是付費），排隊時順便 `refreshCloudAccount()`（30 秒內不重拿，方案換了跟著換）；帳號還沒拿到照舊。伺服器忙碌中、準備模型、前面沒人、公司的伺服器都照舊。
+     - 拾音雲端排隊、前面有人（`queueAhead ≥ 1`，R167）：照狀態的 `prioritized`（雲端看這場工作本身的優先序：方案剛換、換了工作區、後台把方案的優先序設成 0 都對得上；2026-12-17 審查後加的）。`true` → 說明「訂閱優先，前面還有 N 場」；`false` → 照舊「前面還有 N 場」、`ServerNote.upgrade`，會議頁的動作多「訂閱優先轉錄…」（`openCloudPricing`，放在「改在這台電腦轉錄」後面），但帳號的方案是付費的就不給按鈕。舊的雲端沒有 `prioritized`：看 `EnterpriseServer.shared.cloudAccount?.planId`（不是 `free` 是付費）；帳號還沒拿到照舊。`prioritized` 不是 `true` 時順便 `refreshCloudAccount()`（30 秒內不重拿，方案換了跟著換）：剛到期的人 app 還記著付費方案、不給按鈕，重拿到 `free` 下一次輪詢就給（6.3.0 發版審查抓到的）。伺服器忙碌中、準備模型、前面沒人、公司的伺服器都照舊。
      - 剩餘時間從排完隊、等完伺服器開始轉的那一刻算起（`Running.estimateFrom`：當時的時間、進度）：（現在 − 起點）÷（進度 − 起點的進度）×（1 − 進度），排隊、等的時間不算進去。沒有起點時同以前（工作開始、0）。
   4. 拿到段落後照 Qwen 的做法（`assignSpeakers`：依重疊量標說話者、短句再確認、聲紋），結果跟本機轉錄一樣進資料庫、比對聲紋（R50.6）。`transcribedWith` 用伺服器的引擎。
   5. 之後照舊：壓縮、校正、整理。
