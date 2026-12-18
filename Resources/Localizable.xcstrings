@@ -11133,6 +11133,40 @@
         }
       }
     },
+    "只顯示最近 %lld 場": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示最近 %lld 场"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show only the latest %lld"
+          }
+        }
+      }
+    },
+    "只顯示最近 %lld 條": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只显示最近 %lld 条"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show only the latest %lld"
+          }
+        }
+      }
+    },
     "可以不填（本機的 Ollama、LM Studio 不需要）": {
       "extractionState": "manual",
       "localizations": {
@@ -13567,6 +13601,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the screen at %@"
+          }
+        }
+      }
+    },
+    "已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除一条待办，打开那场会议、按“编辑”旁的“恢复上一版”可以还原"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deleted the action item. To bring it back, open that meeting and click Restore previous version next to Edit."
           }
         }
       }
@@ -33230,6 +33281,23 @@
         }
       }
     },
+    "這一條的內容": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一条的内容"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Item text"
+          }
+        }
+      }
+    },
     "這一段已經改過，找不到建議要改的文字": {
       "extractionState": "manual",
       "localizations": {
@@ -36152,6 +36220,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "边录边看、边记"
+          }
+        }
+      }
+    },
+    "那場會議的紀錄已經變了，這條待辦沒有改動": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "那场会议的记录已经变了，这条待办没有改动"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "That meeting’s notes have changed, so this action item was left as it is."
           }
         }
       }
@@ -39088,6 +39173,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "顯示全部 %lld 條": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示全部 %lld 条"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show all %lld action items"
           }
         }
       }

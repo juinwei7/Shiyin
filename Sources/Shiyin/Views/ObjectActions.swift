@@ -92,29 +92,42 @@ extension View {
 struct NoteItemEditor: View {
     @Environment(AppModel.self) private var model
     let ref: NoteItemRef
+
+    var body: some View {
+        InlineItemEditor(initial: model.detail?.notes?.text(at: ref) ?? "",
+                         save: { model.editNoteItem(ref, text: $0) },
+                         cancel: { model.editingNoteItem = nil })
+    }
+}
+
+/// 就地改一條字的框和按鈕（會議頁的紀錄、人物頁的待辦共用，R100、R85.9）：Return 儲存、Esc 取消，空的時不能存
+struct InlineItemEditor: View {
+    let initial: String
+    let save: (String) -> Void
+    let cancel: () -> Void
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            TextField("", text: $text, axis: .vertical)
+            TextField("這一條的內容", text: $text, axis: .vertical)
                 .textFieldStyle(.sheet)
                 .focused($focused)
-                .onSubmit { model.editNoteItem(ref, text: text) }
-                .onExitCommand { model.editingNoteItem = nil }
+                .onSubmit { save(text) }
+                .onExitCommand { cancel() }
             HStack(spacing: 8) {
                 Text("Return 儲存、Esc 取消").font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button("取消") { model.editingNoteItem = nil }
+                Button("取消") { cancel() }
                     .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
-                Button("儲存") { model.editNoteItem(ref, text: text) }
+                Button("儲存") { save(text) }
                     .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
-            text = model.detail?.notes?.text(at: ref) ?? ""
+            text = initial
             focused = true
         }
     }

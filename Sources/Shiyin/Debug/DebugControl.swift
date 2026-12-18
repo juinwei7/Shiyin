@@ -1009,6 +1009,14 @@ enum DebugControl {
                         NSApp.postEvent(event, atStart: false)
                     }
                 }
+            case "doubleq":
+                // 雙擊排進事件佇列（clickCount 1、2）：SwiftUI 的 onTapGesture(count: 2) 要經過手勢辨識，cgdouble 直接交給視窗收不到
+                for (type, clicks, pressure) in [(NSEvent.EventType.leftMouseDown, 1, Float(1)), (.leftMouseUp, 1, 0), (.leftMouseDown, 2, 1), (.leftMouseUp, 2, 0)] {
+                    if let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                      windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: pressure) {
+                        NSApp.postEvent(event, atStart: false)
+                    }
+                }
             case "dragq":
                 // mouseat dragq <x> <y> <視窗> <x2> <y2>：按下、分 12 步拖到 (x2, y2)、放開，都排進事件佇列（SwiftUI 的拖曳手勢；
                 // 不是拖放：beginDraggingSession 讀真的游標，拖放只能用真的滑鼠）

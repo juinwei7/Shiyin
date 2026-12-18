@@ -1,3 +1,4 @@
+using Shiyin.Data;
 using Shiyin.Localization;
 using Shiyin.Model;
 
@@ -69,6 +70,52 @@ public sealed partial class AppController
         if (Db.Meeting(meetingId)?.DecodedNotes is not { } notes || notes.TextAt(item) is null) return;
         SaveEditedNotes(notes.Removing(item), meetingId);
         Notice?.Invoke(L.T("已刪除一條紀錄，可以按紀錄分頁「編輯」旁的「復原上一版」還原"));
+    }
+
+    // MARK: 人物頁的待辦（R85.9、M§60.2）
+
+    /// <summary>人物頁的待辦不能改的原因（說法同會議頁的紀錄）：在垃圾桶（這頁讀了之後才丟的）、錄音中、正在處理那場；能改是 null</summary>
+    public string? PersonItemBlockedReason(long meetingId)
+    {
+        if (Db.Meeting(meetingId)?.DeletedAt is not null) return L.T("垃圾桶裡的會議不能編輯，先還原");
+        if (Recorder.MeetingId == meetingId) return L.T("錄音中不能編輯");
+        if (ApplyingEdit == meetingId || Db.HasActiveJobs(meetingId) || Runner.RunningJob(meetingId) is not null) return L.T("正在處理這場會議，完成後才能編輯");
+        return null;
+    }
+
+    /// <summary>
+    /// 改人物頁的一條待辦：改的是那場會議的紀錄，存成一個版本（同會議頁）。
+    /// 不出「一起改逐字稿」的提示條（在會議頁，這時看不到）。回傳有沒有改
+    /// </summary>
+    public bool EditPersonActionItem(PersonActionItem entry, string text)
+    {
+        var trimmed = text.Replace('\r', '\n').Trim();
+        if (entry.Meeting.Id is not long id || trimmed.Length == 0 || trimmed == entry.Item.Task || PersonItemNotes(entry) is not { } notes) return false;
+        SaveEditedNotes(notes.WithText(NoteItemRef.ActionItems(entry.Index), trimmed), id);
+        return true;
+    }
+
+    /// <summary>刪除人物頁的一條待辦：不確認，可以到那場會議「復原上一版」。回傳有沒有刪</summary>
+    public bool DeletePersonActionItem(PersonActionItem entry)
+    {
+        if (entry.Meeting.Id is not long id || PersonItemNotes(entry) is not { } notes) return false;
+        SaveEditedNotes(notes.Removing(NoteItemRef.ActionItems(entry.Index)), id);
+        Notice?.Invoke(L.T("已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原"));
+        return true;
+    }
+
+    /// <summary>那場現在的紀錄。不能改、那一條已經不是原本的事項（這頁讀了之後重新整理過）時不動，提示原因（打的字不會默默不見）</summary>
+    MeetingNotes? PersonItemNotes(PersonActionItem entry)
+    {
+        if (entry.Meeting.Id is not long id) return null;
+        if (PersonItemBlockedReason(id) is { } reason)
+        {
+            Notice?.Invoke(reason);
+            return null;
+        }
+        if (Db.Meeting(id)?.DecodedNotes is { } notes && notes.TextAt(NoteItemRef.ActionItems(entry.Index)) == entry.Item.Task) return notes;
+        Notice?.Invoke(L.T("那場會議的紀錄已經變了，這條待辦沒有改動"));
+        return null;
     }
 
     public void RenameBookmark(long meetingId, long id, string label) => Perform(meetingId, () => Db.RenameBookmark(id, label.Trim()));

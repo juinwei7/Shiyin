@@ -19,6 +19,12 @@ public sealed class PersonPage(AppHost host, MainWindow window)
 {
     string? shownKey;
     FrameworkElement? shown;
+    /// <summary>兩段先列最近幾條（R85.8、M§60.2、D271）：換一個人時收回、不存設定</summary>
+    public const int PreviewCount = 5;
+    long? shownPerson;
+    bool showAllItems, showAllMeetings;
+    /// <summary>正在就地改的待辦（R85.9）：會議 id、第幾條</summary>
+    (long Meeting, int Index)? editing;
 
     /// <summary>
     /// 右邊的人物頁；沒選人時是說明（同 Mac 的 PeopleEmptyView）。主視窗每次資料改了都會重畫：內容一樣時留著原本的
@@ -28,17 +34,34 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     {
         if (person is null)
         {
-            shownKey = null;
+            Leave();
             return Empty();
+        }
+        if (person.Id != shownPerson)
+        {
+            shownPerson = person.Id;
+            showAllItems = showAllMeetings = false;
+            editing = null;
         }
         var meetings = host.Db.PersonMeetings(person.Id);
         var items = host.Db.PersonActionItems(person.Name);
-        var key = string.Join('\u001F', person, Ui.ThemeKey, Ui.ContentScale, string.Join(',', window.State.People.Select(p => p.Id + p.Name)),
+        var key = string.Join('\u001F', person, Ui.ThemeKey, showAllItems, showAllMeetings, editing?.ToString() ?? "", Ui.ContentScale, string.Join(',', window.State.People.Select(p => p.Id + p.Name)),
             string.Join(',', meetings.Select(m => $"{m.Id}|{m.Meeting.DisplayTitle}|{m.Meeting.MeetingDate}|{m.Seconds}|{m.UsesVoice}|{m.CanUseVoice}")), host.Settings.Voiceprints,
             string.Join(',', items.Select(i => $"{i.Meeting.Id}|{i.Meeting.DisplayTitle}|{i.Index}|{i.Item}")));
         if (key == shownKey && shown is not null) return shown;
         shownKey = key;
         return shown = Page(person, meetings, items);
+    }
+
+    /// <summary>
+    /// 沒選人、離開人物頁（主視窗換到會議、詞彙）時：下次打開回到各 5 條（同 Mac：主視窗照人重建這一頁，R85.8）
+    /// </summary>
+    public void Leave()
+    {
+        shownKey = null;
+        shownPerson = null;
+        showAllItems = showAllMeetings = false;
+        editing = null;
     }
 
     /// <summary>
@@ -84,9 +107,16 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         var column = new StackPanel { Spacing = 26 };
         column.Children.Add(Section(L.T("負責的待辦"), items.Count == 0
             ? Ui.Text(L.T("會議紀錄裡還沒有這個人負責的待辦。"), Ui.C(14), color: Ui.Secondary)
-            : ItemsGrid(items)));
+            : WithShowAll(ItemsGrid(showAllItems ? items : items.Take(PreviewCount).ToList()), items.Count,
+                showAllItems ? L.F("只顯示最近 %lld 條", PreviewCount) : L.F("顯示全部 %lld 條", items.Count), () =>
+                {
+                    showAllItems = !showAllItems;
+                    editing = null;   // 改到一半的那條可能被收起來
+                })));
         // 英文是複數（「會議」這個鍵在別處是單數的 Meeting）
-        column.Children.Add(Section(MeetingLanguages.Ui("會議", "Meetings"), MeetingList(person, meetings)));
+        column.Children.Add(Section(MeetingLanguages.Ui("會議", "Meetings"),
+            WithShowAll(MeetingList(person, showAllMeetings ? meetings : meetings.Take(PreviewCount).ToList()), meetings.Count,
+                showAllMeetings ? L.F("只顯示最近 %lld 場", PreviewCount) : L.F("顯示全部 %lld 場", meetings.Count), () => showAllMeetings = !showAllMeetings)));
         var scroll = new ScrollViewer
         {
             Content = new Border { Padding = new Thickness(32, 14, 32, 32), Child = column },
@@ -99,6 +129,16 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         Grid.SetRow(scroll, 1);
         page.Children.Add(scroll);
         return page;
+    }
+
+    /// <summary>超過 PreviewCount 條時清單下面一顆灰色文字按鈕：「顯示全部 N 條」／「只顯示最近 5 條」（R85.8）</summary>
+    FrameworkElement WithShowAll(FrameworkElement list, int count, string text, Action toggle)
+    {
+        if (count <= PreviewCount) return list;
+        var button = Ui.Borderless(new Button { Content = Ui.Text(text, Ui.C(13), color: Ui.Secondary, wrap: false), Padding = new Thickness(0, 2, 0, 2) }, Ui.Secondary);
+        AutomationProperties.SetName(button, text);
+        button.Click += (_, _) => { toggle(); window.Refresh(); };
+        return Ui.Column(8, list, button);
     }
 
     static FrameworkElement Section(string title, UIElement content) =>
@@ -214,7 +254,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         return row;
     }
 
-    /// <summary>負責的待辦：事項、期限、哪一場會議和時間點（點了打開那場、從那裡播放）</summary>
+    /// <summary>負責的待辦：事項、期限、哪一場會議和時間點（點了打開那場、從那裡播放）。事項雙擊就地改、右鍵和「⋯」改刪（R85.9）</summary>
     FrameworkElement ItemsGrid(List<PersonActionItem> items)
     {
         var grid = new Grid { ColumnSpacing = 18, RowSpacing = 9 };
@@ -235,16 +275,74 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         row++;
         foreach (var entry in items)
         {
-            var language = entry.Meeting.MeetingLanguage;
-            var task = Ui.Text(entry.Item.Task, Ui.C(14), select: true);
-            task.Language = Ui.ContentLanguage(language);
             var due = Ui.Text(entry.Item.Due.Length == 0 ? "—" : entry.Item.Due, Ui.C(14), color: entry.Item.Due.Length == 0 ? Ui.Secondary : null, wrap: false);
-            Add(task, 0);
+            Add(ItemCell(entry), 0);
             Add(due, 1);
             Add(MeetingLink(entry), 2);
             row++;
         }
         return grid;
+    }
+
+    /// <summary>
+    /// 事項那一格：右鍵和滑過時右邊的「⋯」同一份選單、雙擊就地改（同會議頁的紀錄條目）。能直接改的不開文字選取（要拷貝用右鍵）；
+    /// 整格（含行尾空白）都要收得到，背景設成透明
+    /// </summary>
+    FrameworkElement ItemCell(PersonActionItem entry)
+    {
+        var language = entry.Meeting.MeetingLanguage;
+        if (entry.Meeting.Id is long id && editing == (id, entry.Index))
+            return InlineEditor.Build(entry.Item.Task, language, text =>
+            {
+                editing = null;
+                host.Controller.EditPersonActionItem(entry, text);
+                window.Refresh();
+            }, () => { editing = null; window.Refresh(); });
+        var task = Ui.Text(entry.Item.Task, Ui.C(14));
+        task.Language = Ui.ContentLanguage(language);
+        var more = RowMore.Button(menu => FillItemMenu(menu, entry));
+        more.VerticalAlignment = VerticalAlignment.Top;
+        var cell = new Grid { ColumnSpacing = 4, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+        cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        cell.Children.Add(task);
+        Grid.SetColumn(more, 1);
+        cell.Children.Add(more);
+        cell.ContextFlyout = RowMore.Context(menu => FillItemMenu(menu, entry));
+        cell.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler((_, e) => { if (!RowMore.IsFrom(e.OriginalSource, more)) BeginEdit(entry); }), true);
+        RowMore.Attach(cell, more);
+        return cell;
+    }
+
+    /// <summary>開始就地改一條待辦（雙擊、右鍵「編輯這一條」）：在垃圾桶、錄音中、正在處理那場時說原因（R160.7）</summary>
+    void BeginEdit(PersonActionItem entry)
+    {
+        if (entry.Meeting.Id is not long id) return;
+        if (host.Controller.PersonItemBlockedReason(id) is { } reason)
+        {
+            window.ShowNotice(reason);
+            return;
+        }
+        editing = (id, entry.Index);
+        window.Refresh();
+    }
+
+    /// <summary>一條待辦的選單（同 Mac 的 itemMenu）：拷貝、打開這場會議、分隔線、編輯這一條、刪除這一條（不確認；停用時寫原因）</summary>
+    void FillItemMenu(MenuFlyout menu, PersonActionItem entry)
+    {
+        var id = entry.Meeting.Id ?? 0;
+        menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(entry.Item.Task), icon: Symbol.Copy));
+        menu.Items.Add(Ui.Item(L.T("打開這場會議"), () => Open(id, TimeFormat.Seconds(entry.Item.Time)), glyph: Ui.OpenGlyph));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        var reason = host.Controller.PersonItemBlockedReason(id);
+        menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(entry), reason is null, Symbol.Edit), reason));
+        // 刪掉一條，後面的位置會往前移：改到一半的編輯框不能跑到別條上
+        menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () =>
+        {
+            editing = null;
+            host.Controller.DeletePersonActionItem(entry);
+            window.Refresh();
+        }, reason is null), reason));
     }
 
     /// <summary>會議的標題和時間點：點了切回「會議」、選那場、從那裡播放（M§60.2）</summary>

@@ -176,34 +176,13 @@ public sealed class NotesTabs
     }
 
     /// <summary>就地改的輸入框：Enter 儲存、Esc 取消；待辦只改事項</summary>
-    FrameworkElement ItemEditor(MeetingDetail detail, NoteItemRef r, MeetingLanguage language)
-    {
-        // 同彈窗的框、小一號（R106.4）
-        var box = Sheet.Field(new TextBox
-        {
-            TextWrapping = TextWrapping.Wrap, Text = detail.Notes?.TextAt(r) ?? "", FontSize = Ui.C(14), Language = Ui.ContentLanguage(language),
-        }, compact: true);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, L.T("編輯這一條"));
-        void Save()
+    FrameworkElement ItemEditor(MeetingDetail detail, NoteItemRef r, MeetingLanguage language) =>
+        InlineEditor.Build(detail.Notes?.TextAt(r) ?? "", language, text =>
         {
             editingItem = null;
-            host.Controller.EditNoteItem(detail.Meeting.Id!.Value, r, box.Text);
+            host.Controller.EditNoteItem(detail.Meeting.Id!.Value, r, text);
             window.Refresh();
-        }
-        void Cancel() => BeginEdit(detail, null);
-        box.KeyDown += (_, e) =>
-        {
-            if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); }
-            else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Cancel(); }
-        };
-        box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectionStart = box.Text.Length; };
-        var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: Save);
-        box.TextChanged += (_, _) => save.IsEnabled = box.Text.Trim().Length > 0;
-        var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: Cancel), save);
-        var hint = Ui.Text(L.T("Enter 儲存、Esc 取消"), 12, color: Ui.Secondary);
-        hint.VerticalAlignment = VerticalAlignment.Center;
-        return Ui.Column(6, box, Ui.Bar(null, hint, buttons));
-    }
+        }, () => BeginEdit(detail, null));
 
     /// <summary>一條紀錄的選單（同 Mac 的 NoteItemMenuItems）：拷貝、從這裡播放（有時間點、有錄音時）、編輯這一條、刪除這一條（不確認，可以復原上一版）</summary>
     void FillItemMenu(MenuFlyout menu, MeetingDetail detail, NoteItemRef r, string text, string time)
@@ -226,7 +205,7 @@ public sealed class NotesTabs
     {
         row.Background ??= new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         row.ContextFlyout = RowMore.Context(menu => FillItemMenu(menu, detail, r, itemText, time));
-        row.AddHandler(UIElement.DoubleTappedEvent, new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, _) => BeginEdit(detail, r)), true);
+        row.AddHandler(UIElement.DoubleTappedEvent, new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, e) => { if (!RowMore.IsFrom(e.OriginalSource, more)) BeginEdit(detail, r); }), true);
         RowMore.Attach(row, more);
     }
 

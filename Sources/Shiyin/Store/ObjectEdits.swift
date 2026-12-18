@@ -43,6 +43,46 @@ extension AppModel {
         noticeMessage = String(localized: "已刪除一條紀錄，按「編輯」旁的「復原上一版」可以還原")
     }
 
+    /// 人物頁的待辦不能改的原因（R85.9，說法同 noteEditBlockedReason）：在垃圾桶（這頁讀了之後才丟的）、錄音中、正在處理那場；能改是 nil
+    func personItemBlockedReason(_ meeting: Meeting) -> String? {
+        guard let id = meeting.id else { return nil }
+        if (try? db.meeting(id))?.deletedAt != nil { return String(localized: "垃圾桶裡的會議不能編輯，先還原") }
+        if recorder.meetingId == id { return String(localized: "錄音中不能編輯") }
+        if applyingEdit == id || (try? db.hasActiveJobs(id)) == true { return String(localized: "正在處理這場會議，完成後才能編輯") }
+        return nil
+    }
+
+    /// 改人物頁的一條待辦（R85.9）：改的是那場會議的紀錄，存成一個版本（同會議頁）。
+    /// 不出「一起改逐字稿」的提示條（在會議頁，這時看不到）
+    func editPersonActionItem(_ entry: PersonActionItem, text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let id = entry.meeting.id, !trimmed.isEmpty, trimmed != entry.item.task, var notes = personItemNotes(entry) else { return }
+        notes.setText(trimmed, at: .actionItems(entry.index))
+        saveEditedNotes(notes, meetingId: id)
+    }
+
+    /// 刪除人物頁的一條待辦（R85.9）：不確認，可以到那場會議「復原上一版」
+    func deletePersonActionItem(_ entry: PersonActionItem) {
+        guard let id = entry.meeting.id, var notes = personItemNotes(entry) else { return }
+        notes.remove(at: .actionItems(entry.index))
+        saveEditedNotes(notes, meetingId: id)
+        noticeMessage = String(localized: "已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原")
+    }
+
+    /// 那場現在的紀錄。不能改、那一條已經不是原本的事項（這頁讀了之後重新整理過）時不動，提示原因（打的字不會默默不見）
+    private func personItemNotes(_ entry: PersonActionItem) -> MeetingNotes? {
+        if let reason = personItemBlockedReason(entry.meeting) {
+            noticeMessage = reason
+            return nil
+        }
+        guard let id = entry.meeting.id, let notes = try? db.meeting(id)?.decodedNotes,
+              notes.text(at: .actionItems(entry.index)) == entry.item.task else {
+            noticeMessage = String(localized: "那場會議的紀錄已經變了，這條待辦沒有改動")
+            return nil
+        }
+        return notes
+    }
+
     func renameBookmark(_ id: Int64, label: String) {
         perform(.detail([.bookmarks])) { try db.renameBookmark(id, label: label.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }

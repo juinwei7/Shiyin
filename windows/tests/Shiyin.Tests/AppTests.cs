@@ -592,6 +592,63 @@ public sealed class AppTests : IDisposable
         Assert.Equal(["Redis", "K8s"], db.Glossary().Select(t => t.Term));
     }
 
+    /// <summary>
+    /// 人物頁的待辦可以改、刪（R85.9、M§60.2）：改的是那場的紀錄、留一個版本；讀了之後那一條變了（重新整理過）就不動；
+    /// 刪除提示怎麼復原；那場有工作在排時不能改、說原因
+    /// </summary>
+    [Fact]
+    public void EditAndDeletePersonActionItems()
+    {
+        var controller = Controller(AppSettings.InMemory(), out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a", Title = "週會", MeetingDate = "2026-12-17" }, null).Id!.Value;
+        db.SaveNotes(id, new MeetingNotes
+        {
+            ActionItems = [new("小明", "寄信", "2026-12-20", "00:10"), new("小華", "訂會議室", "", "00:20"), new("小明", "改報價", "", "00:30")],
+        }, "claude", "整理", NotesSource.Generated);
+        var items = db.PersonActionItems("小明");
+        Assert.Equal(["寄信", "改報價"], items.Select(i => i.Item.Task));
+        Assert.Null(controller.PersonItemBlockedReason(id));
+
+        Assert.True(controller.EditPersonActionItem(items[1], " 改報價單\r "));
+        Assert.False(controller.EditPersonActionItem(items[0], "寄信"));   // 沒改
+        Assert.False(controller.EditPersonActionItem(items[0], "  "));     // 空的
+        var edited = db.Meeting(id)!.DecodedNotes!;
+        Assert.Equal(new MeetingNotes.ActionItem("小明", "改報價單", "", "00:30"), edited.ActionItems[2]);
+        Assert.Equal(["寄信", "訂會議室", "改報價單"], edited.ActionItems.Select(i => i.Task));
+        Assert.Equal(1, db.VersionCount(id));   // 改之前的那份留成一個版本
+
+        // 這頁讀了之後紀錄變了（舊的那一條不在原本的位置）：不動，說原因
+        Assert.False(controller.EditPersonActionItem(items[1], "別的"));
+        Assert.False(controller.DeletePersonActionItem(items[1]));
+        Assert.Equal("改報價單", db.Meeting(id)!.DecodedNotes!.ActionItems[2].Task);
+        Assert.Equal(["那場會議的紀錄已經變了，這條待辦沒有改動", "那場會議的紀錄已經變了，這條待辦沒有改動"], notices);
+        notices.Clear();
+
+        Assert.True(controller.DeletePersonActionItem(db.PersonActionItems("小明")[0]));
+        Assert.Equal(["訂會議室", "改報價單"], db.Meeting(id)!.DecodedNotes!.ActionItems.Select(i => i.Task));
+        Assert.Equal(["已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原"], notices);
+        controller.UndoNotes(id);
+        Assert.Equal(["寄信", "訂會議室", "改報價單"], db.Meeting(id)!.DecodedNotes!.ActionItems.Select(i => i.Task));
+
+        // 那場有工作在排：不能改、說原因
+        notices.Clear();
+        db.Enqueue(id, JobKind.Summarize);
+        Assert.Equal("正在處理這場會議，完成後才能編輯", controller.PersonItemBlockedReason(id));
+        Assert.False(controller.EditPersonActionItem(db.PersonActionItems("小明")[0], "寄兩封信"));
+        Assert.Equal("寄信", db.Meeting(id)!.DecodedNotes!.ActionItems[0].Task);
+        Assert.Equal(["正在處理這場會議，完成後才能編輯"], notices);
+
+        // 這頁讀了之後才丟進垃圾桶：不能改
+        var before = db.PersonActionItems("小明")[0];
+        db.CancelJobs(id);
+        db.SetTrashed(id, true);
+        Assert.Equal("垃圾桶裡的會議不能編輯，先還原", controller.PersonItemBlockedReason(id));
+        Assert.False(controller.DeletePersonActionItem(before));
+        Assert.Equal(3, db.Meeting(id)!.DecodedNotes!.ActionItems.Count);
+    }
+
     /// <summary>「人物」的「產生每個人的重點」（R92.4、M§66）：排 summarize，payload 只多 people；沒設整理工具時不排、說原因。草稿的 payload 跟以前一字不差</summary>
     [Fact]
     public void GeneratePeopleNotesQueuesPeopleOnlySummarize()

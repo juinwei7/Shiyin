@@ -58,6 +58,14 @@ public static class RowMore
         return Update;
     }
 
+    /// <summary>雙擊的來源是不是「⋯」（或它裡面的圖示）：雙擊「⋯」不能也當成雙擊整列（打開就地編輯）</summary>
+    public static bool IsFrom(object? source, Button more)
+    {
+        for (var node = source as DependencyObject; node is not null; node = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, more)) return true;
+        return false;
+    }
+
     static void Show(Button more, bool show)
     {
         more.Opacity = show ? 1 : 0;

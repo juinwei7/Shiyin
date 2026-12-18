@@ -137,10 +137,7 @@ extension AppModel {
 
     /// 會議紀錄的一條：拷貝、從這裡播放、編輯、刪除
     func noteItemMenu(_ ref: NoteItemRef, text: String, time: String) -> [MenuEntry] {
-        var entries: [MenuEntry] = [.action(String(localized: "拷貝"), icon: "doc.on.doc") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }]
+        var entries: [MenuEntry] = [copyEntry(text)]
         if let seconds = TimeFormat.seconds(time), player.isLoaded {
             entries.append(.action(String(localized: "從這裡播放"), icon: "play") { self.player.seek(to: seconds) })
         }
@@ -149,5 +146,31 @@ extension AppModel {
                     .action(String(localized: "編輯這一條"), icon: "pencil", enabled: canEditNotes, help: noteEditBlockedReason) { self.editingNoteItem = ref },
                     .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes, help: noteEditBlockedReason) { self.deleteNoteItem(ref) }]
         return entries
+    }
+
+    /// 人物頁的一條待辦（R85.9，同會議頁的紀錄條目）：拷貝、打開這場會議、編輯這一條、刪除這一條（停用時寫原因）。
+    /// 正在改哪一條記在人物頁自己身上：edit 打開就地編輯，deleted 刪了之後重讀那一頁
+    func personItemMenu(_ entry: PersonActionItem, edit: @escaping () -> Void, deleted: @escaping () -> Void) -> [MenuEntry] {
+        let reason = personItemBlockedReason(entry.meeting)
+        return [
+            copyEntry(entry.item.task),
+            .action(String(localized: "打開這場會議"), icon: "arrow.up.forward.app") {
+                self.openFromPersonPage(entry.meeting.id ?? 0, seconds: TimeFormat.seconds(entry.item.time))
+            },
+            .divider,
+            .action(String(localized: "編輯這一條"), icon: "pencil", enabled: reason == nil, help: reason, edit),
+            .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: reason == nil, help: reason) {
+                self.deletePersonActionItem(entry)
+                deleted()
+            },
+        ]
+    }
+
+    /// 「拷貝」：一般文字放到剪貼簿
+    private func copyEntry(_ text: String) -> MenuEntry {
+        .action(String(localized: "拷貝"), icon: "doc.on.doc") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
     }
 }

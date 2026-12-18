@@ -22,6 +22,13 @@ struct PersonPage: View {
     let person: PersonOverview
     @State private var meetings: [PersonMeeting] = []
     @State private var items: [PersonActionItem] = []
+    /// 兩段先列最近幾條（R85.8、D271）：主視窗照人重建這一頁（.id(person.id)），換人就收回；不存設定（記住展開的話，待辦多的人又把會議擠下去）
+    @State private var showAllItems = false
+    @State private var showAllMeetings = false
+    /// 正在就地改的待辦（R85.9）
+    @State private var editing: PersonActionItem.ID?
+
+    static let previewCount = 5
 
     var body: some View {
         ReadingColumn {
@@ -39,12 +46,21 @@ struct PersonPage: View {
                 if items.isEmpty {
                     Text("會議紀錄裡還沒有這個人負責的待辦。").foregroundStyle(.secondary)
                 } else {
-                    itemsGrid
+                    // 表格和「顯示全部」放在同一張卡片裡（NotesSection 的每個子元件各是一張）
+                    VStack(alignment: .leading, spacing: 8) {
+                        itemsGrid
+                        if items.count > Self.previewCount {
+                            showAllButton(showAllItems ? String(localized: "只顯示最近 \(Self.previewCount) 條") : String(localized: "顯示全部 \(items.count) 條")) {
+                                showAllItems.toggle()
+                                editing = nil   // 改到一半的那條可能被收起來
+                            }
+                        }
+                    }
                 }
             }
             NotesSection(title: MeetingLanguage.ui(zh: "會議", en: "Meetings")) {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(meetings) { entry in
+                    ForEach(showAllMeetings ? meetings : Array(meetings.prefix(Self.previewCount))) { entry in
                         Button { model.openFromPersonPage(entry.id) } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 14) {
                                 Text(entry.meeting.meetingDate).monospacedDigit().foregroundStyle(.secondary)
@@ -66,6 +82,11 @@ struct PersonPage: View {
                         .help("打開這場會議")
                         .floatingRowMenu { meetingMenu(entry) }
                     }
+                    if meetings.count > Self.previewCount {
+                        showAllButton(showAllMeetings ? String(localized: "只顯示最近 \(Self.previewCount) 場") : String(localized: "顯示全部 \(meetings.count) 場")) {
+                            showAllMeetings.toggle()
+                        }
+                    }
                 }
             }
         }
@@ -79,6 +100,15 @@ struct PersonPage: View {
             SettingsToolbarItem()
         }
         .task(id: person) { load() }
+    }
+
+    /// 「顯示全部 N 條」「只顯示最近 5 條」：同「加到提醒事項」的文字按鈕
+    private func showAllButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .font(.callout)
+            .padding(.top, 2)
     }
 
     /// 頭像、名字、摘要；改名、合併、刪除收在右邊的「更多」（同會議頁的「更多」，破壞性的動作不跟其他並排）
@@ -135,7 +165,7 @@ struct PersonPage: View {
         .help("重新命名、跟另一個名字合併（同一個人被記成兩個名字時）、移除這個人")
     }
 
-    /// 他負責的待辦：事項、期限、哪一場會議和時間點（點了打開那場、從那裡播放）
+    /// 他負責的待辦：事項、期限、哪一場會議和時間點（點了打開那場、從那裡播放）。事項雙擊就地改、右鍵和「⋯」改刪（R85.9）
     private var itemsGrid: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 18, verticalSpacing: 9) {
             GridRow {
@@ -146,10 +176,9 @@ struct PersonPage: View {
             .contentFont(.caption)
             .foregroundStyle(.secondary)
             Divider().gridCellUnsizedAxes(.horizontal)
-            ForEach(items) { entry in
+            ForEach(showAllItems ? items : Array(items.prefix(Self.previewCount))) { entry in
                 GridRow {
-                    Text(entry.item.task).meetingText().textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    itemCell(entry)
                     Text(entry.item.due.isEmpty ? "—" : entry.item.due).monospacedDigit()
                         .foregroundStyle(entry.item.due.isEmpty ? .secondary : .primary)
                     Button {
@@ -165,6 +194,32 @@ struct PersonPage: View {
                     .help("打開這場會議，從這裡開始播放")
                 }
             }
+        }
+    }
+
+    /// 事項那一格：能直接改的不開文字選取（同會議頁，要拷貝用右鍵）；改的時候換成就地編輯的框
+    @ViewBuilder
+    private func itemCell(_ entry: PersonActionItem) -> some View {
+        if editing == entry.id {
+            InlineItemEditor(initial: entry.item.task,
+                             save: { text in
+                                 model.editPersonActionItem(entry, text: text)
+                                 editing = nil
+                                 load()
+                             },
+                             cancel: { editing = nil })
+        } else {
+            Text(entry.item.task).meetingText().fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(count: 2) {
+                    // 不能改時說原因（R160.7）
+                    if let reason = model.personItemBlockedReason(entry.meeting) { model.noticeMessage = reason } else { editing = entry.id }
+                }
+                .floatingRowMenu {
+                    // 刪掉一條，後面的位置會往前移：改到一半的編輯框不能跑到別條上
+                    model.personItemMenu(entry, edit: { editing = entry.id }, deleted: { editing = nil; load() })
+                }
         }
     }
 

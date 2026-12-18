@@ -577,6 +577,8 @@ public sealed partial class MainWindow : Window
             detailStale = true;
             return;
         }
+        // 離開人物頁：下次打開那個人回到各 5 條（R85.8，同 Mac 重建人物頁）
+        if (!State.ShowsPeople) personPage.Leave();
         if (State.ShowsGlossary)
         {
             // 詞彙表（R129、M§103）：會議的內容先收起來（編輯中的存草稿），播放照常；捲動位置留著

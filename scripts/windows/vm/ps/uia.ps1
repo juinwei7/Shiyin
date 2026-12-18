@@ -12,6 +12,7 @@
 #                                         再點選單裡的選項（沒給就列出選單）。同一次做完：下一個 PowerShell 會搶到焦點，選單會被關掉
 #   uia.ps1 lclick <視窗> <名稱> [第幾個] [選項] [子選項]  真的滑鼠左鍵點（DropDownButton 用 Invoke 打不開選單時）
 #   uia.ps1 ctrlclick <視窗> <名稱> [第幾個] 按住 Ctrl 點（清單多選）
+#   uia.ps1 dclick <視窗> <名稱> [第幾個]   真的滑鼠雙擊（就地編輯紀錄、待辦）
 #   uia.ps1 key <視窗> <虛擬鍵碼（十六進位）> [ctrl|alt|shift|ctrl+shift]  按一個鍵（2E 是 Delete、26 是 ↑）
 #   uia.ps1 menukeys <視窗> <名稱> <鍵,鍵,…|-> [right|left|more]  真的滑鼠點那個元件打開選單（right 右鍵、left 左鍵、more 點列最右邊的「⋯」），
 #                                         接著按那幾個鍵（十六進位，逗號分隔，例如 28,27,0D；- 不按），印出有焦點的選項。選單照樣開著（截圖用）
@@ -306,6 +307,19 @@ switch ($Action) {
         [RealInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 700
         [RealInput]::MoveTo(3000, 2000)
         "$(Get-Date -Format HH:mm:ss.fff) dragged $(Describe $src) -> $(Describe $dst) ($Item1)$(if (-not $front) { '（拉到前面失敗）' })"
+    }
+    'dclick' {
+        $w = Find-Window $Window
+        $e = Find-Element $w $Target $(if ($Extra) { [int]$Extra } else { 0 })
+        $r = $e.Current.BoundingRectangle
+        if ($r.IsEmpty -or [double]::IsInfinity($r.X)) { throw "「$Target」不在畫面上" }
+        $x = [int]($r.X + $r.Width / 2); $y = [int]($r.Y + $r.Height / 2)
+        $front = [RealInput]::Front([IntPtr]$w.Current.NativeWindowHandle)
+        Start-Sleep -Milliseconds 400
+        [RealInput]::SetCursorPos($x, $y) | Out-Null; [RealInput]::MoveTo($x, $y); Start-Sleep -Milliseconds 200
+        foreach ($i in 1..2) { [RealInput]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 40; [RealInput]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
+        Start-Sleep -Milliseconds 500
+        "dclick $(Describe $e) ($x,$y)$(if (-not $front) { '（拉到前面失敗）' })"
     }
     'dragat' {
         $w = Find-Window $Window
