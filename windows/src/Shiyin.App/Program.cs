@@ -249,6 +249,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             case AccountSignIn.Origin.CloudOffer:
                 ShowMain();
                 if (error is null && host is not null) AccountSignIn.UseCloud(host);
+                else host?.Usage.CloudOffer(UsageStats.CloudOfferStep.Failed);   // 匿名統計（R168.2）
                 return;
         }
         ShowSettings("enterprise");

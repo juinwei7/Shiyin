@@ -725,7 +725,7 @@ export const DOCS = [
           ['公司的伺服器（登入了才有）', '見<a href="../account/#privacy">帳號和公司的伺服器</a>'],
           ['API key', '存在 macOS 鑰匙圈，不寫進檔案或 log'],
         ]) },
-        { id: 'usage', h2: '匿名使用統計', body: `<p>每天送一份給拾音的開發者：版本、系統、錄音和轉錄的分鐘數、用了哪些功能、失敗的次數和種類，加上一個隨機的匿名 ID。不含會議標題、逐字稿、會議紀錄、人名、聲紋、伺服器網址、公司名稱或任何檔案。「設定 → 一般」可以關掉。</p>` },
+        { id: 'usage', h2: '匿名使用統計', body: `<p>每天送一份給拾音的開發者：版本、系統、錄音和轉錄的分鐘數、用了哪些功能、整理工具和帳號的設定（只有種類）、失敗的次數和種類，加上一個隨機的匿名 ID。不含會議標題、逐字稿、會議紀錄、人名、聲紋、伺服器網址、公司名稱或任何檔案。「設定 → 一般」可以關掉。</p>` },
         { id: 'report', h2: '回報問題', body: `<p>「輔助說明 → 回報問題…」只在你按「在 GitHub 回報」時用瀏覽器打開 GitHub，內容你看過、自己送出：版本、環境、錯誤的種類，不含會議內容、檔名、API key、伺服器網址或帳號。</p>` },
         { id: 'offline', h2: '完全離線', body: ul([
           '整理工具選「不整理」，並關掉匿名使用統計：完全不連網（第一次下載模型之後）。',
@@ -745,7 +745,7 @@ export const DOCS = [
           ['Company server (only when signed in)', 'See <a href="../account/#privacy">Accounts and company servers</a>'],
           ['API keys', 'Stored in the macOS keychain, never in files or logs'],
         ]) },
-        { id: 'usage', h2: 'Anonymous usage statistics', body: `<p>Once a day Shiyin sends its developer the version, system, minutes recorded and transcribed, which features were used, and how many things failed and how, with a random anonymous ID. No meeting titles, transcripts, notes, names, voiceprints, server addresses, company names or files. Turn it off in Settings → General.</p>` },
+        { id: 'usage', h2: 'Anonymous usage statistics', body: `<p>Once a day Shiyin sends its developer the version, system, minutes recorded and transcribed, which features were used, the summarizer and account settings (kinds only), and how many things failed and how, with a random anonymous ID. No meeting titles, transcripts, notes, names, voiceprints, server addresses, company names or files. Turn it off in Settings → General.</p>` },
         { id: 'report', h2: 'Reporting a problem', body: `<p>Help → Report a Problem… opens GitHub in your browser only when you click Report on GitHub, and you see and send the content yourself: the version, environment and the kind of error, with no meeting content, file names, API keys, server addresses or accounts.</p>` },
         { id: 'offline', h2: 'Fully offline', body: ul([
           'Set the summarizer to Don’t summarize and turn off usage statistics: nothing goes online (after the first model download).',

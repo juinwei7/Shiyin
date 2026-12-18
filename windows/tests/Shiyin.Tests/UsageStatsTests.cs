@@ -83,7 +83,7 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", (string)payload["installId"]!);
         Assert.Equal("""{"chip":"Intel(R) Core(TM) i7-12700H","os":"Windows 11 24H2 (26100.4652)","platform":"windows","uiLanguage":"zh-Hant","version":"4.0.0"}""",
             payload["app"]!.ToJsonString());
-        Assert.Equal("""{"diarizationRuns":3,"engines":{"breeze":50,"builtin":600,"qwen":0,"server":70,"whisperJa":100},"importedSeconds":600,"meetingLanguages":{"en":1,"ja":1,"zh":2},"meetingsImported":1,"meetingsRecorded":2,"questionsAsked":1,"recordedSeconds":56,"review":{"answered":1,"confirmed":3,"skipped":1},"shares":{"imported":1,"linkImported":1,"shared":2,"stopped":1},"summarizer":{"antigravity":1,"api":1,"claudeCode":1,"codex":1,"enterprise":1,"local":1},"transcribeWallSeconds":45,"transcribedSeconds":820,"updates":{"checkFailed":1,"failed":1,"failedBusy":1,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":2,"prompted":1,"started":1}}""",
+        Assert.Equal("""{"cloudOffer":{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0},"diarizationRuns":3,"engines":{"breeze":50,"builtin":600,"qwen":0,"server":70,"whisperJa":100},"importedSeconds":600,"meetingLanguages":{"en":1,"ja":1,"zh":2},"meetingsImported":1,"meetingsRecorded":2,"questionsAsked":1,"recordedSeconds":56,"review":{"answered":1,"confirmed":3,"skipped":1},"shares":{"imported":1,"linkImported":1,"shared":2,"stopped":1},"summarizer":{"antigravity":1,"api":1,"claudeCode":1,"codex":1,"enterprise":1,"local":1},"transcribeWallSeconds":45,"transcribedSeconds":820,"updates":{"checkFailed":1,"failed":1,"failedBusy":1,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":2,"prompted":1,"started":1}}""",
             payload["usage"]!.ToJsonString());
         Assert.Equal("""{"diarize":0,"recording":1,"summarize":6,"transcribe":0}""", payload["errors"]!.ToJsonString());
         Assert.Equal("""{"summarize":{"badOutput":0,"keyRejected":1,"limited":1,"missingKey":0,"notConfigured":0,"notInstalled":0,"notLoggedIn":2,"other":0,"timeout":1,"unreachable":0},"summarizeDraft":1,"summarizeOther":{},"summarizeProvider":{"antigravity":1,"api":1,"claudeCode":1,"codex":1,"enterprise":1,"local":0}}""",
@@ -95,6 +95,87 @@ public sealed class UsageStatsTests : IDisposable
         var stored = JsonNode.Parse(System.IO.File.ReadAllText(File))!.AsObject();
         Assert.Equal(["days", "installId", "sent"], stored.Select(p => p.Key));
         Assert.Equal(56, (int)stored["days"]!["2026-10-22"]!["recordedSeconds"]!);
+    }
+
+    /// <summary>整理工具和帳號的設定（R168.1、M§139.1）：對照表同 Mac 的 UsageStatsTests.testStateTable</summary>
+    [Fact]
+    public void StateTable()
+    {
+        static SummarizerProblem P(SummarizerProblemKind kind, LLMProvider provider = LLMProvider.None) => new(kind, provider);
+        var cases = new (SummarizerProblem? Problem, string? Key, EnterpriseKind Account, UsageStats.UsageState Expected)[]
+        {
+            (P(SummarizerProblemKind.NotChosen), null, EnterpriseKind.None, new("notChosen", null, "none")),
+            (P(SummarizerProblemKind.Off), null, EnterpriseKind.Company, new("off", null, "company")),
+            (null, "claudeCode", EnterpriseKind.None, new("claudeCode", null, "none")),
+            (P(SummarizerProblemKind.NotInstalled, LLMProvider.Codex), "codex", EnterpriseKind.None, new("codex", "notInstalled", "none")),
+            (P(SummarizerProblemKind.NotLoggedIn, LLMProvider.Antigravity), "antigravity", EnterpriseKind.None, new("antigravity", "notLoggedIn", "none")),
+            (P(SummarizerProblemKind.MissingKey, LLMProvider.Gemini), "api", EnterpriseKind.Cloud, new("api", "missingKey", "cloud")),
+            (P(SummarizerProblemKind.Incomplete, LLMProvider.OpenAICompatible), "local", EnterpriseKind.None, new("local", "incomplete", "none")),
+            (null, "enterprise", EnterpriseKind.Cloud, new("cloud", null, "cloud")),
+            (null, "enterprise", EnterpriseKind.Company, new("enterprise", null, "company")),
+            (P(SummarizerProblemKind.EnterpriseNoModels, LLMProvider.Enterprise), "enterprise", EnterpriseKind.Cloud, new("cloud", "noModels", "cloud")),
+            (P(SummarizerProblemKind.EnterpriseSignedOut, LLMProvider.Enterprise), "enterprise", EnterpriseKind.None, new("enterprise", "signedOut", "none")),
+            (new(SummarizerProblemKind.Paused, LLMProvider.Claude, "x"), "claudeCode", EnterpriseKind.None, new("claudeCode", "paused", "none")),
+        };
+        foreach (var (problem, key, account, expected) in cases)
+            Assert.Equal(expected, UsageStats.StateOf(problem, key, account));
+        // ProviderKind 同整理次數的分法（本機的 OpenAI 相容服務是 local）
+        var usage = Make(AppSettings.InMemory(new Dictionary<string, string> { ["openaiCompatibleBaseURL"] = "http://127.0.0.1:1234/v1" }));
+        Assert.Equal("local", usage.ProviderKind(LLMProvider.OpenAICompatible));
+        Assert.Equal("enterprise", usage.ProviderKind(LLMProvider.Enterprise));
+        Assert.Null(usage.ProviderKind(LLMProvider.None));
+    }
+
+    /// <summary>那一天最後的設定、過午夜沿用、沒有值不送；「用拾音雲端整理」的出現一天最多 1（R168、M§139）</summary>
+    [Fact]
+    public void StateAndCloudOfferPerDay()
+    {
+        var settings = AppSettings.InMemory();
+        var usage = Make(settings);
+        usage.Touch();
+        var first = Preview(usage);
+        Assert.Null(first["state"]);
+        Assert.Equal("""{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0}""", first["usage"]!["cloudOffer"]!.ToJsonString());
+
+        var notChosen = new UsageStats.UsageState("notChosen", null, "none");
+        var cloud = new UsageStats.UsageState("cloud", null, "cloud");
+        usage.SetState(notChosen);
+        usage.CloudOfferShown();
+        usage.CloudOfferShown();
+        foreach (var step in new[] { UsageStats.CloudOfferStep.Tapped, UsageStats.CloudOfferStep.Confirmed, UsageStats.CloudOfferStep.Cancelled,
+                     UsageStats.CloudOfferStep.Tapped, UsageStats.CloudOfferStep.Confirmed, UsageStats.CloudOfferStep.Switched }) usage.CloudOffer(step);
+        usage.SetState(cloud);   // 同一天後來改了：記最後的
+        var today = Preview(usage);
+        Assert.Equal(["app", "date", "errorDetail", "errors", "installId", "schema", "state", "usage"], today.Select(p => p.Key));
+        Assert.Equal("""{"account":"cloud","summarizer":"cloud"}""", today["state"]!.ToJsonString());
+        Assert.Equal("""{"cancelled":1,"confirmed":2,"failed":0,"shown":1,"switched":1,"tapped":2}""", today["usage"]!["cloudOffer"]!.ToJsonString());
+        Assert.Equal("""{"account":"none","summarizer":"api","summarizerProblem":"missingKey"}""", new UsageStats.UsageState("api", "missingKey", "none").Json().ToJsonString());
+
+        // 過午夜、設定沒變：新的一天沿用上一次的值；出現又可以記一次
+        now = now.AddDays(1);
+        usage.Touch();
+        usage.CloudOfferShown();
+        JsonNode Day(string date) => JsonNode.Parse(System.IO.File.ReadAllText(File))!["days"]![date]!;
+        Assert.Equal("""{"account":"cloud","summarizer":"cloud"}""", Day("2026-10-23")["state"]!.ToJsonString());
+        Assert.Equal(1, (int)Day("2026-10-23")["cloudOffer"]!["shown"]!);
+        usage.SetState(notChosen);
+        Assert.Equal("cloud", (string)Day("2026-10-22")["state"]!["summarizer"]!);
+        Assert.Equal("notChosen", (string)Day("2026-10-23")["state"]!["summarizer"]!);
+        // 送出的是已經過完的那天
+        var pending = Preview(usage);
+        Assert.Equal("2026-10-22", (string)pending["date"]!);
+        Assert.Equal("""{"account":"cloud","summarizer":"cloud"}""", pending["state"]!.ToJsonString());
+
+        // 存檔再讀回來（像重新打開 app）：值都在；沒算過設定前新的一天不會有 state
+        now = now.AddDays(1);
+        var reopened = Make(settings);
+        reopened.Touch();
+        Assert.Equal("notChosen", (string)Day("2026-10-23")["state"]!["summarizer"]!);
+        Assert.Null(Day("2026-10-24")["state"]);
+        // 關掉統計時不寫
+        settings.Set(UsageStats.EnabledKey, false);
+        reopened.SetState(cloud);
+        Assert.Null(Day("2026-10-24")["state"]);
     }
 
     /// <summary>「其他」的種類（R86、M§61.1）：只記 Failed 有種類的，只送大於 0 的，存檔再讀回來還在</summary>

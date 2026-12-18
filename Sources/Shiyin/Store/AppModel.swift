@@ -471,7 +471,10 @@ final class AppModel {
     /// 是它的別名，在 Confirmations.swift
     var confirmation: Confirmation?
     /// 會議頁「用拾音雲端整理」正在確認的那場（R148.2、design §125.1）：確認彈窗由預留位置自己開（要用畫面的登入工作階段）
-    var cloudOfferRequest: Int64?
+    var cloudOfferRequest: Int64? {
+        // 按了「用拾音雲端整理」（R168.2）：按鈕、shiyinctl cloudoffer 都走這裡
+        didSet { if cloudOfferRequest != nil, oldValue == nil { UsageStats.shared.cloudOffer(.tapped) } }
+    }
     /// 「用拾音雲端整理」的登入（R148.3）：放在這裡，登入中換了會議、預留位置重建，狀態和登入完要做的事都還在
     @ObservationIgnored let cloudOfferSignIn = AccountSignIn()
 
@@ -1449,6 +1452,9 @@ extension AppModel {
         summarizerRefreshedAt = Date()
         let problem = AppSettings.summarizerProblem
         if problem != summarizerProblem { summarizerProblem = problem }
+        // 匿名統計記那一天最後的整理工具和帳號（R168.1、design §139.1）；一樣就不寫檔
+        UsageStats.shared.setState(UsageStats.state(problem: problem, providerKey: UsageStats.providerKind(AppSettings.provider),
+                                                    account: EnterpriseServer.shared.kind))
     }
 
     /// UserDefaults 有任何一個鍵寫入（design §118.3）：整理工具「準備好了沒」可能要重算，但這個通知連視窗位置、側欄展開、

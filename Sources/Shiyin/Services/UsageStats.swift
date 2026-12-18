@@ -33,6 +33,10 @@ final class UsageStats: @unchecked Sendable {
         /// 更新失敗再分原因（R149.4），加起來等於 failed
         var updates = ["prompted": 0, "later": 0, "started": 0, "failed": 0, "checkFailed": 0,
                        "failedBusy": 0, "failedPermission": 0, "failedDownload": 0, "failedSignature": 0, "failedOther": 0]
+        /// 會議頁的「用拾音雲端整理」（R168.2、§139.2）：出現過（一天最多 1）、按了、確認、改用雲端、取消、失敗的次數
+        var cloudOffer = ["shown": 0, "tapped": 0, "confirmed": 0, "switched": 0, "cancelled": 0, "failed": 0]
+        /// 那一天最後的整理工具和帳號的設定（R168.1、§139.1）；這次啟動還沒算過、舊版存的是 nil
+        var state: State?
 
         static let summarizeErrorKinds = ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected",
                                           "limited", "timeout", "unreachable", "badOutput", "other"]
@@ -63,8 +67,23 @@ final class UsageStats: @unchecked Sendable {
             summarizeOther = try c.decodeIfPresent([String: Int].self, forKey: .summarizeOther) ?? [:]
             shares = try c.decodeIfPresent([String: Int].self, forKey: .shares) ?? base.shares
             updates = try c.decodeIfPresent([String: Int].self, forKey: .updates) ?? base.updates
+            cloudOffer = try c.decodeIfPresent([String: Int].self, forKey: .cloudOffer) ?? base.cloudOffer
+            state = try c.decodeIfPresent(State.self, forKey: .state)
         }
     }
+
+    /// 整理工具和帳號的設定（R168.1、§139.1）：只有種類，不記網址、模型、帳號、公司名稱
+    struct State: Codable, Equatable {
+        /// notChosen、off、claudeCode、codex、antigravity、api、local、cloud、enterprise
+        var summarizer: String
+        /// 沒準備好的原因（notInstalled、notLoggedIn、missingKey、incomplete、signedOut、noModels、paused）；準備好、notChosen、off 是 nil
+        var summarizerProblem: String?
+        /// none、company、cloud
+        var account: String
+    }
+
+    /// 「用拾音雲端整理」走到哪一步（R168.2、§139.2）；出現過用 cloudOfferShown
+    enum CloudOfferStep: String { case tapped, confirmed, switched, cancelled, failed }
 
     struct Store: Codable {
         var installId = UUID().uuidString.lowercased()
@@ -83,6 +102,12 @@ final class UsageStats: @unchecked Sendable {
     private let lock = NSLock()
     private var cached: Store?
     private var sending = false
+    /// 最近一次的設定（R168.1）：建新的一天時先放這個，開著過午夜、設定沒變的那天也有值
+    private var lastState: State?
+    /// 「用拾音雲端整理」今天記過出現了（重畫、切換會議不再寫檔）
+    private var offerShownDay: String?
+    /// 現在的時間（測試換掉）
+    var now: @Sendable () -> Date = { Date() }
 
     #if DEBUG
     /// shiyinctl usageurl：只在記憶體設統計網址；DEBUG 版不讀 Info.plist 的網址（design §30.7）
@@ -164,6 +189,61 @@ final class UsageStats: @unchecked Sendable {
             $0.updates["failed", default: 0] += 1
             $0.updates[reason.rawValue, default: 0] += 1
         }
+    }
+
+    /// 整理工具和帳號的設定（R168.1）：AppModel 重算整理工具準備好了沒時給。跟今天存著的一樣就不寫檔
+    func setState(_ state: State) {
+        lock.lock()
+        defer { lock.unlock() }
+        lastState = state
+        guard Self.isActive else { return }
+        var store = loadLocked()
+        let today = Self.dateString(now())
+        var counters = store.days[today] ?? Counters()
+        guard counters.state != state else { return }
+        counters.state = state
+        store.days[today] = counters
+        saveLocked(store)
+    }
+
+    /// 會議頁出現「用拾音雲端整理」（R168.2）：一天最多記 1
+    func cloudOfferShown() {
+        let today = Self.dateString(now())
+        guard lock.withLock({ offerShownDay != today }) else { return }
+        add { $0.cloudOffer["shown"] = 1 }
+        lock.withLock { offerShownDay = today }
+    }
+
+    func cloudOffer(_ step: CloudOfferStep) {
+        add { $0.cloudOffer[step.rawValue, default: 0] += 1 }
+    }
+
+    /// 那一天最後的設定（R168.1、§139.1）。providerKey 是 providerKind 的結果（不整理是 nil）
+    static func state(problem: SummarizerProblem?, providerKey: String?, account: EnterpriseServer.Kind) -> State {
+        let summarizer: String
+        if problem == .notChosen {
+            summarizer = "notChosen"
+        } else if providerKey == "enterprise", account == .cloud {
+            summarizer = "cloud"
+        } else {
+            summarizer = providerKey ?? "off"
+        }
+        let reason: String? = switch problem {
+        case .notInstalled?: "notInstalled"
+        case .notLoggedIn?: "notLoggedIn"
+        case .missingKey?: "missingKey"
+        case .incomplete?: "incomplete"
+        case .enterpriseSignedOut?: "signedOut"
+        case .enterpriseNoModels?: "noModels"
+        case .paused?: "paused"
+        case .notChosen?, .off?, nil: nil
+        }
+        let accountKey = switch account {
+        case .none: "none"
+        case .company: "company"
+        case .cloud: "cloud"
+        }
+        return State(summarizer: summarizer, summarizerProblem: reason, account: accountKey)
     }
 
     /// 重新辨識說話者完成
@@ -267,8 +347,9 @@ final class UsageStats: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         var store = loadLocked()
-        let today = Self.dateString(Date())
+        let today = Self.dateString(now())
         var counters = store.days[today] ?? Counters()
+        if store.days[today] == nil { counters.state = lastState }
         update(&counters)
         store.days[today] = counters
         saveLocked(store)
@@ -281,7 +362,7 @@ final class UsageStats: @unchecked Sendable {
         lock.lock()
         let store = loadLocked()
         lock.unlock()
-        let today = Self.dateString(Date())
+        let today = Self.dateString(now())
         let date = pendingDates(in: store, today: today).first ?? today
         let payload = Self.payload(installId: store.installId, date: date, counters: store.days[date] ?? Counters())
         return String(decoding: Self.encode(payload, pretty: true), as: UTF8.self)
@@ -326,7 +407,7 @@ final class UsageStats: @unchecked Sendable {
             if sending { return nil }
             sending = true
             let store = loadLocked()
-            return (store.installId, pendingDates(in: store, today: Self.dateString(Date())), store.days)
+            return (store.installId, pendingDates(in: store, today: Self.dateString(now())), store.days)
         }
         guard let start else { return }
         defer { lock.withLock { sending = false } }
@@ -364,7 +445,7 @@ final class UsageStats: @unchecked Sendable {
 
     /// 今天以前、最近 3 天內、還沒送過的日子（從舊到新）
     private func pendingDates(in store: Store, today: String) -> [String] {
-        let oldest = Self.dateString(Date().addingTimeInterval(-3 * 86_400))
+        let oldest = Self.dateString(now().addingTimeInterval(-3 * 86_400))
         return store.days.keys.filter { $0 < today && $0 >= oldest && !store.sent.contains($0) }.sorted()
     }
 
@@ -379,6 +460,8 @@ final class UsageStats: @unchecked Sendable {
         var usage: Usage
         var errors: [String: Int]
         var errorDetail: ErrorDetail
+        /// 2026-12-18 加（R168.1）：那一天沒有值就不送這個鍵；舊後台忽略
+        var state: State?
     }
 
     /// 2026-10-25 加（R47、§34.5）：舊後台忽略這個鍵，schema 仍是 1
@@ -406,6 +489,8 @@ final class UsageStats: @unchecked Sendable {
         var shares: [String: Int]
         /// 2026-12-03 加（R149）：舊後台不認得這組就忽略
         var updates: [String: Int]
+        /// 2026-12-18 加（R168.2）：舊後台不認得這組就忽略
+        var cloudOffer: [String: Int]
     }
 
     static func payload(installId: String, date: String, counters c: Counters) -> Payload {
@@ -419,10 +504,11 @@ final class UsageStats: @unchecked Sendable {
                          engines: c.engines, meetingLanguages: c.meetingLanguages, diarizationRuns: c.diarizationRuns,
                          diarizationNemotron: c.diarizationNemotron,
                          summarizer: c.summarizer, questionsAsked: c.questionsAsked, review: c.review, shares: c.shares,
-                         updates: c.updates),
+                         updates: c.updates, cloudOffer: c.cloudOffer),
             errors: c.errors,
             errorDetail: ErrorDetail(summarize: c.summarizeErrors, summarizeProvider: c.summarizeErrorProviders,
-                                     summarizeDraft: c.summarizeDraftErrors, summarizeOther: c.summarizeOther.filter { $0.value > 0 }))
+                                     summarizeDraft: c.summarizeDraftErrors, summarizeOther: c.summarizeOther.filter { $0.value > 0 }),
+            state: c.state)
     }
 
     static func encode(_ payload: Payload, pretty: Bool) -> Data {
@@ -464,8 +550,8 @@ final class UsageStats: @unchecked Sendable {
     /// 只留最近 4 天的匯總、最近 7 天送過的日期
     private func saveLocked(_ store: Store) {
         var store = store
-        let keepDays = Self.dateString(Date().addingTimeInterval(-4 * 86_400))
-        let keepSent = Self.dateString(Date().addingTimeInterval(-7 * 86_400))
+        let keepDays = Self.dateString(now().addingTimeInterval(-4 * 86_400))
+        let keepSent = Self.dateString(now().addingTimeInterval(-7 * 86_400))
         store.days = store.days.filter { $0.key >= keepDays }
         store.sent = Array(Set(store.sent.filter { $0 >= keepSent })).sorted()
         cached = store
@@ -507,9 +593,9 @@ final class UsageStats: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         var store = loadLocked()
-        let today = Self.dateString(Date())
+        let today = Self.dateString(now())
         guard let counters = store.days.removeValue(forKey: today) else { return }
-        store.days[Self.dateString(Date().addingTimeInterval(Double(-days) * 86_400))] = counters
+        store.days[Self.dateString(now().addingTimeInterval(Double(-days) * 86_400))] = counters
         saveLocked(store)
     }
     #endif

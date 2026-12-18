@@ -69,7 +69,8 @@ export const legal = {
         ) + ul([
           '一組隨機產生的安裝 ID（跟你的身分、帳號、電腦序號都無關）和日期',
           '平台（Mac 或 Windows）、拾音的版本、系統版本、晶片或處理器的型號、介面語言',
-          '當天的次數和時間：錄音和匯入了幾場、幾秒，轉錄了幾秒、用了哪一種轉錄引擎和會議語言，整理用了哪一類工具，問了幾題、回答了幾題待確認，分享了幾次，各種工作失敗的次數和種類',
+          '當天的次數和時間：錄音和匯入了幾場、幾秒，轉錄了幾秒、用了哪一種轉錄引擎和會議語言，整理用了哪一類工具，問了幾題、回答了幾題待確認，分享了幾次，會議頁的「用拾音雲端整理」出現、按下、改用、取消或失敗的次數，各種工作失敗的次數和種類',
+          '當天最後的設定，只有種類：整理工具（例如還沒設定、Claude Code、拾音雲端）和它準備好了沒，有沒有登入拾音雲端或公司的伺服器（不含帳號、信箱、網址）',
         ]) + p(
           '不會送：會議標題、逐字稿、會議紀錄、筆記、人名、聲紋、任何檔案、API key，以及公司伺服器的網址、公司名稱或帳號。',
           '我們的資料庫不存 IP 位址；Cloudflare 為了傳送請求和防止濫用，會處理連線的資料。統計目前沒有設定保留期限；因為裡面沒有認得出你的資料，我們也沒辦法替某一個人查詢或刪除。',
@@ -303,7 +304,8 @@ export const legal = {
         ) + ul([
           'A randomly generated install ID (unrelated to your identity, accounts or device serial number) and the date',
           'The platform (Mac or Windows), Shiyin version, OS version, chip or processor model and interface language',
-          'That day’s counts and durations: meetings recorded and imported and their seconds, seconds transcribed, which kind of transcription engine and meeting language, which kind of summarizer, questions asked, items answered in To confirm, shares, and how many jobs failed and how',
+          'That day’s counts and durations: meetings recorded and imported and their seconds, seconds transcribed, which kind of transcription engine and meeting language, which kind of summarizer, questions asked, items answered in To confirm, shares, how often “Write Notes with Shiyin Cloud” on a meeting was shown, pressed, switched to, cancelled or failed, and how many jobs failed and how',
+          'That day’s last settings, as kinds only: the summarizer (for example not set up, Claude Code or Shiyin Cloud) and whether it is ready, and whether you are signed in to Shiyin Cloud or a company server (no account, email or address)',
         ]) + p(
           'It never includes meeting titles, transcripts, notes, names, voiceprints, files or API keys, nor your company server’s address, company name or account.',
           'Our database doesn’t store IP addresses; Cloudflare processes connection data to deliver requests and prevent abuse. There’s currently no fixed retention period, and since the data can’t identify you, we can’t look up or delete any one person’s data.',
@@ -537,7 +539,8 @@ export const legal = {
         ) + ul([
           'ランダムに作ったインストール ID（あなたの身元、アカウント、コンピューターのシリアル番号とは無関係）と日付',
           'プラットフォーム（Mac または Windows）、拾音のバージョン、OS のバージョン、チップまたはプロセッサーの型番、インターフェースの言語',
-          'その日の回数と時間：録音・インポートした会議の数と秒数、文字起こしした秒数、使った文字起こしエンジンの種類と会議の言語、要約ツールの種類、質問の数、To confirm に答えた数、共有の回数、各種の処理が失敗した回数と種類',
+          'その日の回数と時間：録音・インポートした会議の数と秒数、文字起こしした秒数、使った文字起こしエンジンの種類と会議の言語、要約ツールの種類、質問の数、To confirm に答えた数、共有の回数、会議ページの「拾音クラウドで議事録を作成」が表示・押された回数と、切り替え・キャンセル・失敗の回数、各種の処理が失敗した回数と種類',
+          'その日の最後の設定（種類だけ）：要約ツール（未設定、Claude Code、拾音クラウドなど）と使える状態かどうか、拾音クラウドや会社のサーバーにログインしているか（アカウント、メールアドレス、アドレスは含みません）',
         ]) + p(
           '会議のタイトル、文字起こし、議事録、メモ、人名、声の特徴、ファイル、API キー、会社のサーバーのアドレス・会社名・アカウントは送りません。',
           '私たちのデータベースは IP アドレスを保存しません。Cloudflare はリクエストの配信と不正利用の防止のために接続データを処理します。統計の保存期間は今のところ決めていません。あなたを特定できるデータを含まないため、特定の人のデータを検索・削除することもできません。',

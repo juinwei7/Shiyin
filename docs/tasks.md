@@ -93,6 +93,13 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **LA6 iPhone 配合雲端的整場確認語言**（R166.5，`ios` 分支；Mac、Windows 送引擎偏好 2026-12-17 做完了）：iPhone 送雲端時，會議的 `language_source` 不是 `manual`、設定的自動偵測開著 → 帶 `detectLanguage: true`；狀態回 `detectedFrom` 時會議語言改成 `language`、`language_source = detected`、`detected_from`，會議頁頂部同 Mac 的提示條（「這場聽起來是…」「改回…」✕），「改回」照原本的語言、`manual`、不帶 `detectLanguage` 重新送。雲端那邊等雲端的 session 做 LA6.2（工人整場確認，換 submodule 後）。驗證：iPhone 模擬器接假雲端，回 `detectedFrom` 時出現提示、按「改回」重送且不帶 `detectLanguage`
 
+## 匿名統計記整理工具的設定、「用拾音雲端整理」（R168，design §139、design-windows §11.86、D270）
+
+2026-12-18 統計：有錄音、從沒試過整理的電腦（Windows 31／99、Mac 37／259）分不出是沒設定還是選了不整理；「用拾音雲端整理」的轉換看不到。
+
+- [~] **ST4 正式後台、發布後看數字**：程式做完（Mac、Windows、worker，2026-12-18 驗過）；剩正式的 D1 跑 `migrate-summarizer-state.sql`、部署 worker（使用者用 `!` 跑），跟下一版一起發布
+  - 驗證：發布後隔天 `SELECT platform, state_summarizer, COUNT(*) FROM usage_daily WHERE date >= <發布日> AND state_summarizer IS NOT NULL GROUP BY 1, 2` 有值；有錄音、沒拿過紀錄的那些電腦分得出還沒設定、不整理
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

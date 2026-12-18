@@ -450,6 +450,8 @@ public sealed class NotesTabs
     /// </summary>
     FrameworkElement CloudOffer(long meetingId)
     {
+        // 匿名統計（R168.2）：出現過，一天只記一次
+        host.Usage.CloudOfferShown();
         var offering = AccountSignIn.FromCloudOffer;
         FrameworkElement row;
         if (offering && AccountSignIn.Busy == AccountSignIn.Target.Cloud)
@@ -479,6 +481,8 @@ public sealed class NotesTabs
     public async Task ConfirmCloudOffer(long meetingId)
     {
         if (!host.Enterprise.CloudAvailable || host.Enterprise.Kind == EnterpriseKind.Company) return;
+        // 匿名統計記走到哪一步（R168.2、M§139.2）
+        host.Usage.CloudOffer(UsageStats.CloudOfferStep.Tapped);
         bool SignedIn() => host.Enterprise.IsCloud && host.Enterprise.IsSignedIn;
         var signedIn = SignedIn();
         var lines = new List<string>
@@ -488,6 +492,7 @@ public sealed class NotesTabs
         };
         if (!signedIn) lines.Add(L.T("・接下來會在瀏覽器登入，沒有帳號可以免費註冊。"));
         if (!await Dialogs.Confirm(window, L.T("用拾音雲端整理會議紀錄？"), string.Join("\n", lines), signedIn ? L.T("用拾音雲端整理") : L.T("登入並整理"))) return;
+        host.Usage.CloudOffer(UsageStats.CloudOfferStep.Confirmed);
         // 確認的時候登入狀態可能變了（登出、失效）：照現在的
         if (SignedIn()) AccountSignIn.UseCloud(host, meetingId);
         else AccountSignIn.StartCloudOffer(host, meetingId);

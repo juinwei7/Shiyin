@@ -24,6 +24,31 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
 
     public enum Failure { Recording, Transcribe, Diarize, Summarize }
 
+    /// <summary>
+    /// 整理工具和帳號的設定（R168.1、M§139.1）：只有種類，不記網址、模型、帳號、公司名稱。
+    /// Summarizer：notChosen、off、claudeCode、codex、antigravity、api、local、cloud、enterprise；
+    /// SummarizerProblem：notInstalled、notLoggedIn、missingKey、incomplete、signedOut、noModels、paused（準備好、notChosen、off 是 null）；
+    /// Account：none、company、cloud
+    /// </summary>
+    public sealed record UsageState(string Summarizer, string? SummarizerProblem, string Account)
+    {
+        public JsonObject Json()
+        {
+            var o = new Dictionary<string, JsonNode?> { ["summarizer"] = Summarizer, ["account"] = Account };
+            if (SummarizerProblem is not null) o["summarizerProblem"] = SummarizerProblem;
+            return Sorted(o);
+        }
+
+        public static UsageState? From(JsonNode? node) =>
+            node is JsonObject o && Str(o["summarizer"]) is { } summarizer && Str(o["account"]) is { } account
+                ? new(summarizer, Str(o["summarizerProblem"]), account) : null;
+
+        static string? Str(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+    }
+
+    /// <summary>「用拾音雲端整理」走到哪一步（R168.2、M§139.2）；出現過用 CloudOfferShown</summary>
+    public enum CloudOfferStep { Tapped, Confirmed, Switched, Cancelled, Failed }
+
     // 整理失敗的種類（R47、M§34.5）：要在 Groups 前面（靜態欄位照順序初始化）
     public static readonly string[] SummarizeErrorKinds =
         ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected", "limited", "timeout", "unreachable", "badOutput", "other"];
@@ -42,6 +67,8 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         ("shares", ["shared", "imported", "stopped", "linkImported"]),   // 分享會議（R125.10、M§99.4）
         // app 內更新（R149、M§125.2）；failed 再分原因（R149.4），加起來等於 failed，Windows 沒有 failedPermission（永遠 0，格式同 Mac）
         ("updates", ["prompted", "later", "started", "failed", "checkFailed", "failedBusy", "failedPermission", "failedDownload", "failedSignature", "failedOther"]),
+        // 會議頁的「用拾音雲端整理」（R168.2、M§139.2）：出現過（一天最多 1）、按了、確認、改用雲端、取消、失敗
+        ("cloudOffer", ["shown", "tapped", "confirmed", "switched", "cancelled", "failed"]),
         ("errors", ["recording", "transcribe", "diarize", "summarize"]),
         // 整理失敗的種類、當時的整理工具（R47、M§34.5）；summarizeDraftErrors 在 Numbers
         ("summarizeErrors", SummarizeErrorKinds),
@@ -51,11 +78,12 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     ];
 
 
-    /// <summary>一天的匯總：數字和四組字典，鍵一定都在</summary>
+    /// <summary>一天的匯總：數字和幾組字典（鍵一定都在），加上那一天最後的設定（R168.1，還沒算過是 null）</summary>
     sealed class Counters
     {
         public readonly Dictionary<string, int> Values = Numbers.ToDictionary(n => n, _ => 0);
         public readonly Dictionary<string, Dictionary<string, int>> Dicts = Groups.ToDictionary(g => g.Name, g => g.Keys.ToDictionary(k => k, _ => 0));
+        public UsageState? State;
 
         public void Add(string name, int value) => Values[name] += value;
         public void Add(string group, string key, int value) => Dicts[group][key] = Dicts[group].GetValueOrDefault(key) + value;
@@ -65,6 +93,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
             var o = new SortedDictionary<string, JsonNode?>(StringComparer.Ordinal);
             foreach (var (k, v) in Values) if (!skip.Contains(k)) o[k] = v;
             foreach (var (g, d) in Dicts) if (!skip.Contains(g)) o[g] = Sorted(d.ToDictionary(p => p.Key, p => (JsonNode?)p.Value));
+            if (State is not null && !skip.Contains("state")) o["state"] = State.Json();
             return new JsonObject(o);
         }
 
@@ -76,6 +105,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
             foreach (var (g, keys) in Groups)
                 if (o[g] is JsonObject d)
                     foreach (var (k, v) in d) c.Dicts[g][k] = Int(v);
+            c.State = UsageState.From(o["state"]);
             return c;
         }
 
@@ -92,6 +122,10 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     readonly object gate = new();
     Store? cached;
     bool sending;
+    /// <summary>最近一次的設定（R168.1）：建新的一天時先放這個，開著過午夜、設定沒變的那天也有值</summary>
+    UsageState? lastState;
+    /// <summary>「用拾音雲端整理」今天記過出現了（重畫不再寫檔）</summary>
+    string? offerShownDay;
 
     /// <summary>統計網址：正式版是打包時寫進 app 的（AppHost 設）；DEBUG 只用控制通道的 usageurl（M§30.7）</summary>
     public string? Url { get; set; }
@@ -167,7 +201,8 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         });
     }
 
-    string? ProviderKind(LLMProvider provider) => provider switch
+    /// <summary>整理工具的種類（不記網址、模型）：claudeCode、codex、antigravity、api、local、enterprise；不整理是 null</summary>
+    public string? ProviderKind(LLMProvider provider) => provider switch
     {
         LLMProvider.Claude => "claudeCode",
         LLMProvider.Codex => "codex",
@@ -215,6 +250,57 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
 
     public void Failed(Failure kind) => Add(c => c.Add("errors", kind.ToString().ToLowerInvariant(), 1));
 
+    /// <summary>整理工具和帳號的設定（R168.1）：AppHost 在設定、登入狀態變了時給。跟今天存著的一樣就不寫檔</summary>
+    public void SetState(UsageState state)
+    {
+        lock (gate)
+        {
+            lastState = state;
+            if (!IsActive) return;
+            var store = Load();
+            var today = Day(Now());
+            if (!store.Days.TryGetValue(today, out var counters)) store.Days[today] = counters = new Counters();
+            if (counters.State == state) return;
+            counters.State = state;
+            Save(store);
+        }
+    }
+
+    /// <summary>會議頁出現「用拾音雲端整理」（R168.2）：一天最多記 1</summary>
+    public void CloudOfferShown()
+    {
+        var today = Day(Now());
+        lock (gate)
+        {
+            if (offerShownDay == today) return;
+            offerShownDay = today;
+        }
+        Add(c => c.Dicts["cloudOffer"]["shown"] = 1);
+    }
+
+    public void CloudOffer(CloudOfferStep step) => Add(c => c.Add("cloudOffer", step.ToString().ToLowerInvariant(), 1));
+
+    /// <summary>那一天最後的設定（R168.1、M§139.1，對照表同 Mac 的 UsageStats.state）。providerKey 是 ProviderKind 的結果</summary>
+    public static UsageState StateOf(SummarizerProblem? problem, string? providerKey, EnterpriseKind account)
+    {
+        var summarizer = problem?.Kind == SummarizerProblemKind.NotChosen ? "notChosen"
+            : providerKey == "enterprise" && account == EnterpriseKind.Cloud ? "cloud"
+            : providerKey ?? "off";
+        var reason = problem?.Kind switch
+        {
+            SummarizerProblemKind.NotInstalled => "notInstalled",
+            SummarizerProblemKind.NotLoggedIn => "notLoggedIn",
+            SummarizerProblemKind.MissingKey => "missingKey",
+            SummarizerProblemKind.Incomplete => "incomplete",
+            SummarizerProblemKind.EnterpriseSignedOut => "signedOut",
+            SummarizerProblemKind.EnterpriseNoModels => "noModels",
+            SummarizerProblemKind.Paused => "paused",
+            _ => null,
+        };
+        var accountKey = account switch { EnterpriseKind.Company => "company", EnterpriseKind.Cloud => "cloud", _ => "none" };
+        return new(summarizer, reason, accountKey);
+    }
+
     /// <summary>打開 app、每小時檢查時建立今天的空白匯總：沒有用量的日子也算活躍（M§30.3）</summary>
     public void Touch() => Add(_ => { });
 
@@ -225,7 +311,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         {
             var store = Load();
             var today = Day(Now());
-            if (!store.Days.TryGetValue(today, out var counters)) store.Days[today] = counters = new Counters();
+            if (!store.Days.TryGetValue(today, out var counters)) store.Days[today] = counters = new Counters { State = lastState };
             update(counters);
             Save(store);
         }
@@ -372,7 +458,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     JsonObject Payload(string installId, string date, Counters counters)
     {
         var info = app();
-        return Sorted(new Dictionary<string, JsonNode?>
+        var payload = new Dictionary<string, JsonNode?>
         {
             ["schema"] = 1,
             ["installId"] = installId,
@@ -382,7 +468,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
                 ["platform"] = "windows", ["version"] = Text(info.Version), ["os"] = Text(info.Os), ["chip"] = Text(info.Chip),
                 ["uiLanguage"] = Text(info.UiLanguage),
             }),
-            ["usage"] = counters.Json(["errors", .. DetailFields]),
+            ["usage"] = counters.Json(["errors", "state", .. DetailFields]),
             ["errors"] = Sorted(counters.Dicts["errors"].ToDictionary(p => p.Key, p => (JsonNode?)p.Value)),
             // 2026-10-25 加（R47、M§34.5）：舊後台忽略這個鍵，schema 仍是 1
             ["errorDetail"] = Sorted(new Dictionary<string, JsonNode?>
@@ -393,7 +479,10 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
                 // 2026-11-15 加（R86）：只送大於 0 的
                 ["summarizeOther"] = Sorted(counters.Dicts["summarizeOther"].Where(p => p.Value > 0).ToDictionary(p => p.Key, p => (JsonNode?)p.Value)),
             }),
-        });
+        };
+        // 2026-12-18 加（R168.1）：那一天最後的設定；沒有值就不送這個鍵，舊後台忽略
+        if (counters.State is { } state) payload["state"] = state.Json();
+        return Sorted(payload);
     }
 
     static JsonObject Sorted(IDictionary<string, JsonNode?> values) => new(new SortedDictionary<string, JsonNode?>(values, StringComparer.Ordinal));

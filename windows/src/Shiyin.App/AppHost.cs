@@ -386,10 +386,18 @@ public sealed class AppHost
             }
         });
         if (Updater is not null) _ = Updater.RunAutomaticChecks(CancellationToken.None);
+        // 匿名統計記那一天最後的整理工具和帳號（R168.1、M§139.1）：設定、key、登入狀態、暫停變了就重算，跟今天存著的一樣不寫檔
+        Settings.Changed += _ => ReportUsageState();
+        Settings.SummarizerChanged += ReportUsageState;
+        Enterprise.Changed += ReportUsageState;
+        ReportUsageState();
         // 打開 app 就建立今天的空白匯總（沒有用量的日子也算活躍，M§30.3），60 秒後開始送
         Usage.Touch();
         _ = Usage.RunAutomaticSends(CancellationToken.None);
     }
+
+    void ReportUsageState() =>
+        Usage.SetState(UsageStats.StateOf(Settings.SummarizerProblem, Usage.ProviderKind(Settings.Provider), Enterprise.Kind));
 
     /// <summary>找工具的本體：桌面版的快取、有沒有 Claude 桌面版（R55、R56）</summary>
     public WindowsToolLocator Locator { get; }

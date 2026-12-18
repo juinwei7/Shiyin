@@ -55,7 +55,9 @@ public static class AccountSignIn
         var id = meetingId ?? offerMeeting;
         offerMeeting = null;
         if (id is not long meeting) return;
-        if (host.Controller.UseCloudSummarizer(meeting)) return;
+        var switched = host.Controller.UseCloudSummarizer(meeting);
+        host.Usage.CloudOffer(switched ? UsageStats.CloudOfferStep.Switched : UsageStats.CloudOfferStep.Failed);   // R168.2
+        if (switched) return;
         from = Origin.CloudOffer;
         errors[Target.Cloud] = ServerNames.CloudBusy;
         Changed?.Invoke();
@@ -92,17 +94,18 @@ public static class AccountSignIn
             if (Busy != target) return;   // 等的時候按了「取消」
             await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
         }
-        catch (EnterpriseException e) { Ui.Guard(() => Fail(target, e.Message)); }
+        catch (EnterpriseException e) { Ui.Guard(() => Fail(host, target, e.Message)); }
         catch (Exception e)
         {
             Log.Error($"account sign-in failed: {e.GetType().Name}");
-            Ui.Guard(() => Fail(target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message));
+            Ui.Guard(() => Fail(host, target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message));
         }
     }
 
-    static void Fail(Target target, string message)
+    static void Fail(AppHost host, Target target, string message)
     {
         if (Busy != target) return;
+        if (from == Origin.CloudOffer) host.Usage.CloudOffer(UsageStats.CloudOfferStep.Failed);   // R168.2
         Busy = null;
         offerMeeting = null;
         errors[target] = message;
@@ -113,6 +116,7 @@ public static class AccountSignIn
     public static void Cancel(AppHost host)
     {
         if (Busy is null) return;
+        if (from == Origin.CloudOffer) host.Usage.CloudOffer(UsageStats.CloudOfferStep.Cancelled);   // R168.2
         host.Enterprise.CancelSignIn();
         Busy = null;
         // 取消了就不整理（R148.4）

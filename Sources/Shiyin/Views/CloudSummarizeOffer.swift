@@ -34,6 +34,8 @@ struct CloudSummarizeOffer: View {
         .sheet(item: Binding(get: { model.cloudOfferRequest.map(request) }, set: { if $0 == nil { model.cloudOfferRequest = nil } })) {
             ConfirmSheet(request: $0)
         }
+        // 匿名統計（R168.2）：出現過，一天只記一次
+        .onAppear { UsageStats.shared.cloudOfferShown() }
     }
 
     /// 確認（R148.2）：送出什麼、之後的會議也會用雲端、還沒登入時接下來要登入
@@ -45,9 +47,12 @@ struct CloudSummarizeOffer: View {
         if !signedIn { lines.append(String(localized: "・接下來會在瀏覽器登入，沒有帳號可以免費註冊。")) }
         return ConfirmRequest(id: "cloudOffer:\(id)", title: String(localized: "用拾音雲端整理會議紀錄？"), message: lines.joined(separator: "\n"),
                               confirmTitle: signedIn ? String(localized: "用拾音雲端整理") : String(localized: "登入並整理"), destructive: false) {
-            // 確認之後才改設定、送出（R148.4）；取消、關掉登入網頁、失敗都不碰整理工具
+            // 確認之後才改設定、送出（R148.4）；取消、關掉登入網頁、失敗都不碰整理工具。統計記走到哪一步（R168.2）
+            UsageStats.shared.cloudOffer(.confirmed)
             if signedIn {
-                if !model.useCloudSummarizer(for: id) { model.cloudOfferSignIn.report(.cloud, EnterpriseServer.cloudBusy) }
+                let switched = model.useCloudSummarizer(for: id)
+                UsageStats.shared.cloudOffer(switched ? .switched : .failed)
+                if !switched { model.cloudOfferSignIn.report(.cloud, EnterpriseServer.cloudBusy) }
             } else {
                 model.cloudOfferSignIn.signIn(.cloud, session: webAuthenticationSession, model: model) {
                     model.useCloudSummarizer(for: id)

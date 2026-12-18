@@ -73,6 +73,15 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   update_failed_download INTEGER NOT NULL DEFAULT 0,
   update_failed_signature INTEGER NOT NULL DEFAULT 0,
   update_failed_other INTEGER NOT NULL DEFAULT 0,
+  cloud_offer_shown INTEGER NOT NULL DEFAULT 0,          -- 2026-12-18（R168.2）：會議頁的「用拾音雲端整理」出現過（一天最多 1）、按了、確認、改用雲端、取消、失敗的次數；已經建好的資料庫跑 migrate-summarizer-state.sql
+  cloud_offer_tapped INTEGER NOT NULL DEFAULT 0,
+  cloud_offer_confirmed INTEGER NOT NULL DEFAULT 0,
+  cloud_offer_switched INTEGER NOT NULL DEFAULT 0,
+  cloud_offer_cancelled INTEGER NOT NULL DEFAULT 0,
+  cloud_offer_failed INTEGER NOT NULL DEFAULT 0,
+  state_summarizer TEXT,                                 -- 2026-12-18（R168.1）：那一天最後的整理工具（notChosen、off、claudeCode…、cloud、enterprise）、沒準備好的原因、帳號（none、company、cloud）；舊版 app 是 null
+  state_summarizer_problem TEXT,
+  state_account TEXT,
   received_at TEXT NOT NULL,
   PRIMARY KEY (install_id, date)
 );

@@ -15,12 +15,14 @@ final class AccountSignIn {
     var companyURL = ""
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// onSignedIn：登入成功、伺服器提供整理時再做的事（會議頁的「用拾音雲端整理」，design §125.1）
-    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel, onSignedIn: (() -> Void)? = nil) {
+    /// onSignedIn：登入成功、伺服器提供整理時再做的事，回傳做成了沒（會議頁的「用拾音雲端整理」，design §125.1）。
+    /// 有給的時候匿名統計記這次的結果（R168.2、§139.2）：改用雲端、取消、失敗
+    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel, onSignedIn: (() -> Bool)? = nil) {
         task?.cancel()
         busy = target
         errors[target] = nil
         task = Task {
+            var outcome: UsageStats.CloudOfferStep = .failed
             do {
                 let server = EnterpriseServer.shared
                 let address = target == .cloud ? CloudService.url.absoluteString : companyURL
@@ -39,18 +41,22 @@ final class AccountSignIn {
                 #endif
                 Self.afterSignIn(model: model, llm: llm)
                 if let onSignedIn {
-                    if llm { onSignedIn() } else { errors[target] = EnterpriseServer.cloudBusy }
+                    if llm, onSignedIn() { outcome = .switched } else { errors[target] = EnterpriseServer.cloudBusy }
                 }
             } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
                 // 使用者關掉登入的網頁
+                outcome = .cancelled
             } catch is CancellationError {
+                outcome = .cancelled
             } catch let failure as EnterpriseServer.Failure where failure == .cancelled {
+                outcome = .cancelled
             } catch let failure as EnterpriseServer.Failure {
                 // 登入雲端的過程中還沒有存著的帳號：錯誤用雲端的說法（不是「在公司外面要先連 VPN」）
-                if !Task.isCancelled { errors[target] = failure.text(cloud: target == .cloud) }
+                if Task.isCancelled { outcome = .cancelled } else { errors[target] = failure.text(cloud: target == .cloud) }
             } catch {
-                if !Task.isCancelled { errors[target] = error.localizedDescription }
+                if Task.isCancelled { outcome = .cancelled } else { errors[target] = error.localizedDescription }
             }
+            if onSignedIn != nil { UsageStats.shared.cloudOffer(outcome) }
             if !Task.isCancelled { busy = nil }
         }
     }

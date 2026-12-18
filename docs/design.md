@@ -1223,6 +1223,7 @@ User-Agent: Shiyin/<版本>
 - Qwen3-ASR（4.1 加，R43）：`engines.qwen` 是用 Qwen3-ASR 轉錄的秒數；後台的欄是 `engine_qwen`（`workers/usage/migrate-qwen.sql`）。
 - 分享會議（2026-11-29 加，R125.10、§99.4）：`usage.shares` 的 `shared`、`imported`、`stopped`、`linkImported`；後台的欄見 §99.4。
 - app 內更新（2026-12-03 加，R149、§125.2）：`usage.updates` 的 `prompted`、`later`、`started`、`failed`、`checkFailed`；`failed` 的原因 `failedBusy`、`failedPermission`、`failedDownload`、`failedSignature`、`failedOther`（2026-12-09，R149.4）。後台的欄見 §125.2。
+- 整理工具和帳號的設定、「用拾音雲端整理」（2026-12-18 加，R168、§139）：上層的 `state`（`account`、`summarizer`、`summarizerProblem`，那一天最後的值）、`usage.cloudOffer`（`shown`、`tapped`、`confirmed`、`switched`、`cancelled`、`failed`）；後台的欄見 §139.3。
 - 企業伺服器（4.2 加，R52.2、§36）：`engines.server` 是在企業伺服器轉錄的秒數（不分 Breeze、Qwen），`summarizer.enterprise`、`errorDetail.summarizeProvider.enterprise` 是整理工具是「公司」的次數；不記伺服器的網址、公司名稱、帳號。後台的欄是 `engine_server`、`summarizer_enterprise`、`summarize_err_enterprise`（`workers/usage/migrate-enterprise.sql`）。
 
 ### 30.5 設定頁、使用說明
@@ -5359,6 +5360,44 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   | `ko-fleurs` | 6.9%（5 處） | **3.7%**（剩的 4 處是參考答案的外文、數字寫法：Asunción、SANParks、756cm×622cm） |
   | `ko-synth` | 15.8%（4/7，96.4%） | 15.3%（3/7，**97.8%**） |
 
+## 139. 匿名統計記整理工具的設定和「用拾音雲端整理」（R168，D270）
+
+### 139.1 設定（R168.1）
+
+- `UsageStats.State`：`summarizer`、`summarizerProblem`（可以沒有）、`account` 三個字串；`Counters.state: State?`（存在 usage.json，舊檔沒有就是 nil）。
+- 值（純函式 `UsageStats.state(problem:provider:account:)`，Windows `UsageStats.StateOf`，兩邊的單元測試比同一張表）：
+  - `summarizer`：`SummarizerProblem.notChosen` → `notChosen`；整理工具是 `.none` → `off`；`.enterprise` → 帳號是拾音雲端時 `cloud`，其他 `enterprise`；其他照 `providerKind`（`claudeCode`、`codex`、`antigravity`、`api`、`local`）
+  - `summarizerProblem`：`notInstalled`、`notLoggedIn`、`missingKey`、`incomplete`、`signedOut`（`enterpriseSignedOut`）、`noModels`（`enterpriseNoModels`）、`paused`；準備好、`notChosen`、`off` 沒有這個鍵
+  - `account`：`EnterpriseServer.kind`（有存著的帳號就算，登入失效也是）：`none`、`company`、`cloud`
+- 什麼時候記：Mac 在 `AppModel.refreshSummarizerProblem()` 最後呼叫 `UsageStats.shared.setState(_:)`（啟動、設定改了、key、登入狀態、暫停變了、回到 app 時本來就會重算，§34.1、§118.3）；Windows 的 `AppHost` 接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`，啟動時也記一次。
+- `setState`：記在記憶體（`lastState`）；跟今天存著的不一樣才寫進今天的匯總、存檔（`Settings.Changed` 很常來，不每次寫檔）。`add` 建今天的新匯總時先放 `lastState`：開著過午夜、設定沒變的那一天也有值。所以每一天的值是那一天最後的設定。
+- 送出（§30.4）：上層多一個 `state` 物件（鍵依字母排序）；那一天沒有值（舊版存的、這次啟動還沒算過）就不送這個鍵。`schema` 仍是 1。
+
+### 139.2 「用拾音雲端整理」走到哪一步（R168.2）
+
+- `Counters.cloudOffer = ["shown": 0, "tapped": 0, "confirmed": 0, "switched": 0, "cancelled": 0, "failed": 0]`，送在 `usage.cloudOffer`。`shown` 一天最多 1（`cloudOfferShown()`；記憶體記著今天記過了，重畫時不再寫檔）；其他每次加一（`cloudOffer(_:)`，`UsageStats.CloudOfferStep`）。
+- Mac：
+  - `shown`：`CloudSummarizeOffer` 的 `onAppear`
+  - `tapped`：`AppModel.cloudOfferRequest` 從沒有變成一場會議（按鈕、`shiyinctl cloudoffer` 都走這裡）
+  - `confirmed`：確認的動作一開始
+  - 本來就登入拾音雲端：`useCloudSummarizer` 回 true 是 `switched`，false 是 `failed`
+  - 要登入：`AccountSignIn.signIn` 有 `onSignedIn`（只有這個入口會給）時，結束時記一次：登入成功、伺服器提供整理、`onSignedIn()` 回 true 是 `switched`；`llm` 是 false 或 `onSignedIn()` 回 false 是 `failed`；關掉登入的網頁、按「取消」（`canceledLogin`、`CancellationError`、`Failure.cancelled`、取消之後才丟出的錯誤）是 `cancelled`；其他錯誤是 `failed`。`onSignedIn` 改成回傳 Bool（`useCloudSummarizer` 的結果）。
+- Windows：
+  - `shown`：`NotesTabs.CloudOffer` 畫出來時
+  - `tapped`：`ConfirmCloudOffer` 開確認之前（按鈕、控制通道的 `cloudoffer`）
+  - `confirmed`：確認回 true
+  - `switched`／`failed`：`AccountSignIn.UseCloud` 有要整理的那場時，看 `UseCloudSummarizer` 的結果
+  - `failed`：從會議頁開始的登入，`Start` 失敗（`Fail`）、瀏覽器回來帶著錯誤（`Program.EnterpriseSignedIn` 的 `CloudOffer`）
+  - `cancelled`：`AccountSignIn.Cancel`（從會議頁開始、正在登入）
+- 確認之後一直沒回來的（關掉瀏覽器分頁）：`confirmed − switched − cancelled − failed`。
+
+### 139.3 後台、查法
+
+- `usage_daily` 加 `state_summarizer`、`state_summarizer_problem`、`state_account`（TEXT，沒有值是 null）、`cloud_offer_shown`、`cloud_offer_tapped`、`cloud_offer_confirmed`、`cloud_offer_switched`、`cloud_offer_cancelled`、`cloud_offer_failed`（INTEGER，預設 0）：`workers/usage/migrate-summarizer-state.sql`、`schema.sql`。
+- worker：`USAGE_DICTS` 加 `cloudOffer`；`STATE` 列出每個鍵的欄和認得的值，不是字串、不認得的值存 null，不回 4xx（R168.3）。
+- 部署：先跑 migration 再 `wrangler deploy`（自動模式會擋，給使用者一整行用 `!` 跑）。
+- 查：有錄音、從沒拿過紀錄的電腦最後的設定：`SELECT platform, state_summarizer, state_summarizer_problem, COUNT(*) FROM usage_daily u WHERE date = (SELECT MAX(date) FROM usage_daily WHERE install_id = u.install_id) AND install_id IN (<有錄音、summarizer_* 加起來是 0 的>) GROUP BY 1, 2, 3`；「用拾音雲端整理」：`SELECT platform, COUNT(DISTINCT CASE WHEN cloud_offer_shown > 0 THEN install_id END), SUM(cloud_offer_tapped), SUM(cloud_offer_confirmed), SUM(cloud_offer_switched), SUM(cloud_offer_cancelled), SUM(cloud_offer_failed) FROM usage_daily WHERE date >= … GROUP BY platform`。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5573,3 +5612,4 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 | D267 | 英文會議維持 Breeze，不換 turbo 也不換 Qwen3-ASR（§138.2、R166.2） | 2026-12-17 評估：turbo 三組都最差（真人會議 37.5%、合成週會 5.3%、朗讀 16.0%，Breeze 是 32.6%、2.9%、8.2%），在我們的流程裡會整句漏掉；Qwen3-ASR 跟 Breeze 差不多（31.6%、3.4%、6.9%），說話者標對率低約 3 點。換模型要多下載、多一種情況要顧，換來的準確度不到 1 點 |
 | D268 | 粵語和國語不靠 Whisper 的語言偵測分辨，維持粵語要自己選（§138.4、R166.4） | 2026-12-17 評估：turbo（認得 `yue`）把兩組粵語的每一段都判成中文、`yue` 的機率都是 0；分不出來就不能自動切換，切錯會把國語會議用粵語模型轉 |
 | D269 | 日文、韓文（large-v3-turbo）跟 Qwen3-ASR 一樣先辨識說話者、在換人處和安靜處切成最長 15 秒的段再轉，不再從檔案依序讀、每段 10 分鐘（§138.5、R166.6） | 2026-12-17 評估英文時發現 turbo 會整句漏掉，日文、韓文的朗讀也有（FLEURS 各 5 處，漏掉的使用者看不出來、也救不回來）。只把段切短（20 秒）漏句少了，但 turbo 在短段裡的時間點很粗，段落變長、說話者標錯（合成會議 95% → 82%）；照說話者切的段本身就在換人處，兩個問題一起解決：朗讀的錯字率日文 11.3% → 5.2%、韓文 6.9% → 3.7%，說話者標對率反而變好，國會聽證差不多。**代價**：要先解碼整段（同 Qwen，4 小時約 921 MB）；Breeze 不受影響，照舊從檔案依序讀（它沒有這個問題，換了反而多佔記憶體） |
+| D270 | 匿名統計記整理工具和帳號的設定用「那一天最後的值」（三個字串），「用拾音雲端整理」只記次數、`shown` 一天最多 1（§139，2026-12-18） | 設定變了就記一次（次數）：看不出那天最後是什麼；送出時讀當下的設定：前一天的資料送出時設定可能已經改了；整理工具做成一欄一個 0／1（同其他欄都是數字）：九種加七種原因多 16 欄、查詢要寫一堆 CASE；`shown` 每次出現都加：切換會議、重畫都會加，數字沒有意義還一直寫檔 |

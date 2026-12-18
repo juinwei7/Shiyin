@@ -40,6 +40,11 @@ const USAGE_DICTS = {
     failedBusy: 'update_failed_busy', failedPermission: 'update_failed_permission', failedDownload: 'update_failed_download',
     failedSignature: 'update_failed_signature', failedOther: 'update_failed_other',
   },
+  // 2026-12-18 加（R168.2、design §139.2）：「用拾音雲端整理」出現過（一天最多 1）、按了、確認、改用雲端、取消、失敗；舊版 app 沒有這組就全部當 0
+  cloudOffer: {
+    shown: 'cloud_offer_shown', tapped: 'cloud_offer_tapped', confirmed: 'cloud_offer_confirmed',
+    switched: 'cloud_offer_switched', cancelled: 'cloud_offer_cancelled', failed: 'cloud_offer_failed',
+  },
 };
 const ERRORS = { recording: 'errors_recording', transcribe: 'errors_transcribe', diarize: 'errors_diarize', summarize: 'errors_summarize' };
 // 2026-10-25 加（R47、design §34.5）：整理失敗的種類、當時的整理工具、其中幾次是草稿；舊版 app 沒有 errorDetail 就全部當 0
@@ -61,6 +66,19 @@ const SUMMARIZE_OTHER_KEYS = [
   'http400', 'http404', 'http413', 'http500', 'http502', 'http503', 'http504', 'http529', 'httpOther',
   'incomplete', 'cliExit1', 'cliExit2', 'cliExit127', 'cliSignal', 'cliExitOther', 'cliNoOutput', 'cliError', 'unknown',
 ];
+
+// 2026-12-18 加（R168.1、design §139.1）：那一天最後的整理工具和帳號（只有種類）。只收這些值；舊版 app 沒有、看不懂的值都存 null，不拒絕整份
+const STATE = {
+  summarizer: {
+    column: 'state_summarizer',
+    values: ['notChosen', 'off', 'claudeCode', 'codex', 'antigravity', 'api', 'local', 'cloud', 'enterprise'],
+  },
+  summarizerProblem: {
+    column: 'state_summarizer_problem',
+    values: ['notInstalled', 'notLoggedIn', 'missingKey', 'incomplete', 'signedOut', 'noModels', 'paused'],
+  },
+  account: { column: 'state_account', values: ['none', 'company', 'cloud'] },
+};
 
 const text = (status, body) => new Response(body, { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
@@ -170,6 +188,10 @@ export function toRow(body, now) {
     if (value > 0) otherCounts[key] = value;
   }
   row.summarize_err_other_detail = Object.keys(otherCounts).length ? JSON.stringify(otherCounts) : null;
+  const state = body.state && typeof body.state === 'object' && !Array.isArray(body.state) ? body.state : {};
+  for (const [key, { column, values }] of Object.entries(STATE)) {
+    row[column] = values.includes(state[key]) ? state[key] : null;
+  }
   return row;
 }
 
