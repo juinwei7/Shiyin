@@ -386,18 +386,27 @@ public sealed class AppHost
             }
         });
         if (Updater is not null) _ = Updater.RunAutomaticChecks(CancellationToken.None);
-        // 匿名統計記那一天最後的整理工具和帳號（R168.1、M§139.1）：設定、key、登入狀態、暫停變了就重算，跟今天存著的一樣不寫檔
-        Settings.Changed += _ => ReportUsageState();
-        Settings.SummarizerChanged += ReportUsageState;
-        Enterprise.Changed += ReportUsageState;
+        // 匿名統計記那一天最後的整理工具和帳號（R168.1、M§139.1）：設定、key、登入狀態、暫停變了就重算，跟今天存著的一樣不寫檔。
+        // 設定的 Changed 什麼鍵都會來（視窗位置也是），0.3 秒內接著來的合成一次（同 Mac 的 settingsChanged）
+        var stateTimer = usageStateTimer = new System.Threading.Timer(_ => ReportUsageState());
+        Settings.Changed += _ => stateTimer.Change(300, Timeout.Infinite);
+        Settings.SummarizerChanged += () => stateTimer.Change(300, Timeout.Infinite);
+        Enterprise.Changed += () => stateTimer.Change(300, Timeout.Infinite);
         ReportUsageState();
         // 打開 app 就建立今天的空白匯總（沒有用量的日子也算活躍，M§30.3），60 秒後開始送
         Usage.Touch();
         _ = Usage.RunAutomaticSends(CancellationToken.None);
     }
 
-    void ReportUsageState() =>
-        Usage.SetState(UsageStats.StateOf(Settings.SummarizerProblem, Usage.ProviderKind(Settings.Provider), Enterprise.Kind));
+    /// <summary>合成設定變了的重算（留著參照，不讓計時器被回收）</summary>
+    System.Threading.Timer? usageStateTimer;
+
+    /// <summary>在計時器的執行緒上跑：例外不能跑出去（會結束 app），統計失敗不影響其他功能（R40.5）</summary>
+    void ReportUsageState()
+    {
+        try { Usage.SetState(UsageStats.StateOf(Settings.SummarizerProblem, Usage.ProviderKind(Settings.Provider), Enterprise.Kind)); }
+        catch (Exception e) { Log.Error($"usage state failed: {e.GetType().Name}"); }
+    }
 
     /// <summary>找工具的本體：桌面版的快取、有沒有 Claude 桌面版（R55、R56）</summary>
     public WindowsToolLocator Locator { get; }

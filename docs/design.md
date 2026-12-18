@@ -5369,13 +5369,13 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   - `summarizer`：`SummarizerProblem.notChosen` → `notChosen`；整理工具是 `.none` → `off`；`.enterprise` → 帳號是拾音雲端時 `cloud`，其他 `enterprise`；其他照 `providerKind`（`claudeCode`、`codex`、`antigravity`、`api`、`local`）
   - `summarizerProblem`：`notInstalled`、`notLoggedIn`、`missingKey`、`incomplete`、`signedOut`（`enterpriseSignedOut`）、`noModels`（`enterpriseNoModels`）、`paused`；準備好、`notChosen`、`off` 沒有這個鍵
   - `account`：`EnterpriseServer.kind`（有存著的帳號就算，登入失效也是）：`none`、`company`、`cloud`
-- 什麼時候記：Mac 在 `AppModel.refreshSummarizerProblem()` 最後呼叫 `UsageStats.shared.setState(_:)`（啟動、設定改了、key、登入狀態、暫停變了、回到 app 時本來就會重算，§34.1、§118.3）；Windows 的 `AppHost` 接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`，啟動時也記一次。
+- 什麼時候記：Mac 在 `AppModel.refreshSummarizerProblem()` 最後呼叫 `UsageStats.shared.setState(_:)`（啟動、設定改了、key、登入狀態、暫停變了、回到 app 時本來就會重算，§34.1、§118.3）；Windows 的 `AppHost` 接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`（0.3 秒內接著來的合成一次，同 Mac 的 `settingsChanged`），啟動時也記一次。
 - `setState`：記在記憶體（`lastState`）；跟今天存著的不一樣才寫進今天的匯總、存檔（`Settings.Changed` 很常來，不每次寫檔）。`add` 建今天的新匯總時先放 `lastState`：開著過午夜、設定沒變的那一天也有值。所以每一天的值是那一天最後的設定。
 - 送出（§30.4）：上層多一個 `state` 物件（鍵依字母排序）；那一天沒有值（舊版存的、這次啟動還沒算過）就不送這個鍵。`schema` 仍是 1。
 
 ### 139.2 「用拾音雲端整理」走到哪一步（R168.2）
 
-- `Counters.cloudOffer = ["shown": 0, "tapped": 0, "confirmed": 0, "switched": 0, "cancelled": 0, "failed": 0]`，送在 `usage.cloudOffer`。`shown` 一天最多 1（`cloudOfferShown()`；記憶體記著今天記過了，重畫時不再寫檔）；其他每次加一（`cloudOffer(_:)`，`UsageStats.CloudOfferStep`）。
+- `Counters.cloudOffer = ["shown": 0, "tapped": 0, "confirmed": 0, "switched": 0, "cancelled": 0, "failed": 0]`，送在 `usage.cloudOffer`。`shown` 一天最多 1（`cloudOfferShown()`；記憶體記著今天記過了，重畫時不再寫檔；統計關著時不標記）；其他每次加一（`cloudOffer(_:)`，`UsageStats.CloudOfferStep`）。
 - Mac：
   - `shown`：`CloudSummarizeOffer` 的 `onAppear`
   - `tapped`：`AppModel.cloudOfferRequest` 從沒有變成一場會議（按鈕、`shiyinctl cloudoffer` 都走這裡）

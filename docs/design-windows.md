@@ -1588,6 +1588,6 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - `UsageStats`：`Counters` 多 `State`（`UsageState(Summarizer, SummarizerProblem?, Account)`，存在 usage.json 的 `state`，鍵同 Mac）和 `cloudOffer` 這組（`shown`、`tapped`、`confirmed`、`switched`、`cancelled`、`failed`）。`SetState(UsageState)`：記在記憶體，跟今天存著的不一樣才寫檔；`Add` 建今天的新匯總時先放上一次的值。`CloudOfferShown()`：今天設成 1（記憶體記著今天記過了，重畫不寫檔）；`CloudOffer(step)` 加一。送出時上層多 `state`（那一天沒有值就不送）。
 - `UsageStats.StateOf(SummarizerProblem?, LLMProvider, EnterpriseKind)`：純函式，值同 Mac 的 `UsageStats.state`（M§139.1）；`providerKey` 是 `ProviderKind(provider)`（改成 public）。
-- `AppHost`：`ReportUsageState()` = `Usage.SetState(StateOf(Settings.SummarizerProblem, Settings.Provider, Enterprise.Kind))`；接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`，`Usage.Touch()` 之前也呼叫一次。
+- `AppHost`：`ReportUsageState()` = `Usage.SetState(StateOf(Settings.SummarizerProblem, Usage.ProviderKind(Settings.Provider), Enterprise.Kind))`（例外只記 log）；接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`，用 `System.Threading.Timer` 把 0.3 秒內接著來的合成一次（`Changed` 什麼鍵都會來），`Usage.Touch()` 之前也呼叫一次。`CloudOfferShown` 在統計關著時不標記。
 - 「用拾音雲端整理」：`NotesTabs.CloudOffer` → `shown`；`ConfirmCloudOffer` 開確認前 `tapped`、確認後 `confirmed`；`AccountSignIn.UseCloud` 有那一場時 `switched`／`failed`；`Fail`（從 `CloudOffer` 開始的）、`Program.EnterpriseSignedIn` 的 `CloudOffer` 帶錯誤 → `failed`；`Cancel`（從 `CloudOffer` 開始、正在登入）→ `cancelled`。
 - 測試：`UsageStatsTests`（`state` 的格式同 Mac、存檔讀回、過午夜沿用、沒有值不送、`StateOf` 的表同 Mac 的單元測試、`cloudOffer` 的 `shown` 一天最多 1）。

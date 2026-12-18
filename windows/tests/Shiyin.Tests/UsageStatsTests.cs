@@ -176,6 +176,11 @@ public sealed class UsageStatsTests : IDisposable
         settings.Set(UsageStats.EnabledKey, false);
         reopened.SetState(cloud);
         Assert.Null(Day("2026-10-24")["state"]);
+        // 關著時出現不標記：同一天打開統計之後再出現，照樣記得到
+        reopened.CloudOfferShown();
+        settings.Set(UsageStats.EnabledKey, true);
+        reopened.CloudOfferShown();
+        Assert.Equal(1, (int)Day("2026-10-24")["cloudOffer"]!["shown"]!);
     }
 
     /// <summary>「其他」的種類（R86、M§61.1）：只記 Failed 有種類的，只送大於 0 的，存檔再讀回來還在</summary>

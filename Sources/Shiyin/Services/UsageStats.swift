@@ -106,8 +106,12 @@ final class UsageStats: @unchecked Sendable {
     private var lastState: State?
     /// 「用拾音雲端整理」今天記過出現了（重畫、切換會議不再寫檔）
     private var offerShownDay: String?
-    /// 現在的時間（測試換掉）
-    var now: @Sendable () -> Date = { Date() }
+    /// 現在的時間（測試給自己的時鐘）
+    let now: @Sendable () -> Date
+
+    init(now: @escaping @Sendable () -> Date = { Date() }) {
+        self.now = now
+    }
 
     #if DEBUG
     /// shiyinctl usageurl：只在記憶體設統計網址；DEBUG 版不讀 Info.plist 的網址（design §30.7）
@@ -208,6 +212,7 @@ final class UsageStats: @unchecked Sendable {
 
     /// 會議頁出現「用拾音雲端整理」（R168.2）：一天最多記 1
     func cloudOfferShown() {
+        guard Self.isActive else { return }   // 統計關著時不標記，打開之後同一天再出現還記得到
         let today = Self.dateString(now())
         guard lock.withLock({ offerShownDay != today }) else { return }
         add { $0.cloudOffer["shown"] = 1 }

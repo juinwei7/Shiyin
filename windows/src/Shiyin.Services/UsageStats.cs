@@ -269,6 +269,7 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     /// <summary>會議頁出現「用拾音雲端整理」（R168.2）：一天最多記 1</summary>
     public void CloudOfferShown()
     {
+        if (!IsActive) return;   // 統計關著時不標記，打開之後同一天再出現還記得到
         var today = Day(Now());
         lock (gate)
         {

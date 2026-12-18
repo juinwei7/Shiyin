@@ -34,8 +34,7 @@ final class UsageStatsTests: ShiyinTestCase {
             try? FileManager.default.removeItem(at: UsageStats.fileURL)
         }
         let clock = Clock(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 18, hour: 10))!)
-        let stats = UsageStats()
-        stats.now = { clock.date }
+        let stats = UsageStats(now: { clock.date })
         func stored() throws -> UsageStats.Store {
             try JSONDecoder().decode(UsageStats.Store.self, from: Data(contentsOf: UsageStats.fileURL))
         }
@@ -84,13 +83,18 @@ final class UsageStatsTests: ShiyinTestCase {
         XCTAssertEqual(try payload()["state"] as? [String: String], ["summarizer": "cloud", "account": "cloud"])
 
         // 存檔再讀回來（新的一份，像重新打開 app）：值都在；沒算過設定前新的一天不會有 state
-        let reopened = UsageStats()
-        reopened.now = { clock.date.addingTimeInterval(86_400) }
+        let reopened = UsageStats(now: { clock.date.addingTimeInterval(86_400) })
         reopened.touch()
         days = try stored().days
         XCTAssertEqual(days["2026-12-19"]?.state, notChosen)
         XCTAssertNil(days["2026-12-20"]?.state)
         XCTAssertNotNil(days["2026-12-20"])
+        // 統計關著時出現不標記：同一天打開之後再出現，照樣記得到
+        UsageStats.debugURL = nil
+        reopened.cloudOfferShown()
+        UsageStats.debugURL = "http://127.0.0.1:9/v1/usage"
+        reopened.cloudOfferShown()
+        XCTAssertEqual(try stored().days["2026-12-20"]?.cloudOffer["shown"], 1)
     }
 
     /// 舊版存的 usage.json 沒有這兩項：讀得進來、當成沒有值
