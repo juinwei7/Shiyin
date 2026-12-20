@@ -330,50 +330,7 @@ struct IslandRoot: View {
     }
 
     /// 目前的提醒和它的按鈕，跟錄音畫面的提示列同一句、同樣的按鈕（R81.2）
-    private var currentHint: IslandHint? {
-        let recorder = model.recorder
-        guard recorder.isRecording else { return nil }
-        if recorder.idlePrompt {
-            return IslandHint(text: String(localized: "好像沒人在說話了，要停止錄音嗎？再 15 分鐘沒人說話會自動停止。"), symbol: "moon.zzz", buttons: [
-                .init(title: String(localized: "繼續錄"), primary: false) { recorder.continueAfterIdle() },
-                .init(title: String(localized: "停止錄音"), primary: true) { recorder.stop() },
-            ])
-        }
-        if let problem = model.screenshotProblem {
-            // 截不到圖（design §83.2）
-            switch problem {
-            case .denied:
-                // 按鈕的順序同收音提醒（打開系統設定、知道了）
-                return IslandHint(text: String(localized: "要允許拾音「錄製螢幕」才能截圖。"), symbol: "camera.viewfinder", buttons: [
-                    .init(title: String(localized: "打開系統設定"), primary: true) { Recorder.openPrivacySettings("Privacy_ScreenCapture") },
-                    .init(title: String(localized: "知道了"), primary: false) { model.screenshotProblem = nil },
-                ])
-            case .needsRelaunch:
-                return IslandHint(text: String(localized: "剛允許的權限要重新打開拾音才會生效，錄完這場再重新打開。"), symbol: "camera.viewfinder",
-                                  buttons: [.init(title: String(localized: "知道了"), primary: false) { model.screenshotProblem = nil }])
-            }
-        }
-        if let hint = recorder.micHint {
-            var buttons: [IslandHint.Button] = []
-            if let builtIn = hint.builtIn {
-                buttons.append(.init(title: String(localized: "改用 \(builtIn.name)"), primary: true) { model.switchMicrophone(builtIn.uid) })
-            }
-            buttons.append(.init(title: String(localized: "知道了"), primary: false) { recorder.dismissMicHint() })
-            return IslandHint(text: hint.text, symbol: "headphones", buttons: buttons)
-        }
-        if let hint = recorder.levelHint {
-            var buttons: [IslandHint.Button] = []
-            if hint == .systemDenied {
-                buttons.append(.init(title: String(localized: "打開系統設定"), primary: true) { Recorder.openPrivacySettings("Privacy_AudioCapture") })
-            }
-            buttons.append(.init(title: String(localized: "知道了"), primary: false) { recorder.dismissLevelHint() })
-            return IslandHint(text: recorder.text(for: hint), symbol: hint.symbol, buttons: buttons)
-        }
-        if let warning = recorder.deviceWarning {
-            return IslandHint(text: warning, symbol: "arrow.triangle.2.circlepath", buttons: [])
-        }
-        return nil
-    }
+    private var currentHint: IslandHint? { IslandHint.current(model) }
 
     /// 滑出去 0.3 秒後才收回（滑過邊界不會閃）
     private func hoverChanged(_ inside: Bool) {
@@ -418,6 +375,54 @@ struct IslandHint {
     var text: String
     var symbol: String
     var buttons: [Button]
+}
+
+extension IslandHint {
+    /// 目前的提醒（順序同錄音畫面的提示列）：錄音島、系統的即時動態（design §57.5）用同一句
+    @MainActor static func current(_ model: AppModel) -> IslandHint? {
+        let recorder = model.recorder
+        guard recorder.isRecording else { return nil }
+        if recorder.idlePrompt {
+            return IslandHint(text: String(localized: "好像沒人在說話了，要停止錄音嗎？再 15 分鐘沒人說話會自動停止。"), symbol: "moon.zzz", buttons: [
+                .init(title: String(localized: "繼續錄"), primary: false) { recorder.continueAfterIdle() },
+                .init(title: String(localized: "停止錄音"), primary: true) { recorder.stop() },
+            ])
+        }
+        if let problem = model.screenshotProblem {
+            // 截不到圖（design §83.2）
+            switch problem {
+            case .denied:
+                // 按鈕的順序同收音提醒（打開系統設定、知道了）
+                return IslandHint(text: String(localized: "要允許拾音「錄製螢幕」才能截圖。"), symbol: "camera.viewfinder", buttons: [
+                    .init(title: String(localized: "打開系統設定"), primary: true) { Recorder.openPrivacySettings("Privacy_ScreenCapture") },
+                    .init(title: String(localized: "知道了"), primary: false) { model.screenshotProblem = nil },
+                ])
+            case .needsRelaunch:
+                return IslandHint(text: String(localized: "剛允許的權限要重新打開拾音才會生效，錄完這場再重新打開。"), symbol: "camera.viewfinder",
+                                  buttons: [.init(title: String(localized: "知道了"), primary: false) { model.screenshotProblem = nil }])
+            }
+        }
+        if let hint = recorder.micHint {
+            var buttons: [IslandHint.Button] = []
+            if let builtIn = hint.builtIn {
+                buttons.append(.init(title: String(localized: "改用 \(builtIn.name)"), primary: true) { model.switchMicrophone(builtIn.uid) })
+            }
+            buttons.append(.init(title: String(localized: "知道了"), primary: false) { recorder.dismissMicHint() })
+            return IslandHint(text: hint.text, symbol: "headphones", buttons: buttons)
+        }
+        if let hint = recorder.levelHint {
+            var buttons: [IslandHint.Button] = []
+            if hint == .systemDenied {
+                buttons.append(.init(title: String(localized: "打開系統設定"), primary: true) { Recorder.openPrivacySettings("Privacy_AudioCapture") })
+            }
+            buttons.append(.init(title: String(localized: "知道了"), primary: false) { recorder.dismissLevelHint() })
+            return IslandHint(text: recorder.text(for: hint), symbol: hint.symbol, buttons: buttons)
+        }
+        if let warning = recorder.deviceWarning {
+            return IslandHint(text: warning, symbol: "arrow.triangle.2.circlepath", buttons: [])
+        }
+        return nil
+    }
 }
 
 /// 島上的按鈕：白色半透明的膠囊；主要的是青瓷綠，停止是紅色

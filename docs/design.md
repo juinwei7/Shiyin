@@ -2662,9 +2662,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 **建置**：要 macOS 27.3 的 SDK（Xcode 27.3）；27.2 以前的 SDK 裡 macOS 的 ActivityKit、`ActivityConfiguration` 全部是 `unavailable`（2026-12-21 查過 MacOSX27.2.sdk），連 `if #available` 包起來都編不過。
 
-- `build-app.sh` 看 `xcrun --sdk macosx --show-sdk-version`：27.3 以上才加 `-Xswiftc -DSHIYIN_LIVE_ACTIVITY`、建小工具 extension；更舊的 SDK 整段不編（程式用 `#if SHIYIN_LIVE_ACTIVITY` 包起來），其他照常。`swift test`、只檢查能不能編譯的 `swift build` 不帶這個旗標也要過。
-- 小工具 extension：`Contents/PlugIns/ShiyinLiveActivity.appex`（SwiftPM 的 executable target，WidgetKit 的 `@main WidgetBundle` 裡一個 `ActivityConfiguration<RecordingActivityAttributes>`）；Info.plist 的 `NSExtension` 是 `com.apple.widgetkit-extension`，extension 要開 App Sandbox（`com.apple.security.app-sandbox`）。主程式的 Info.plist 加 `NSSupportsLiveActivities = YES`。簽章先簽 appex 再簽 app（不用 `--deep`，Developer ID、公證照 §112）。
-- 共用的型別（`RecordingActivityAttributes`、`ContentState`、按鈕的 `LiveActivityIntent`）放在主程式和 extension 都連結的小 target；按鈕的 intent 在主程式裡執行（`perform` 叫 `AppModel` 的暫停、標記、停止）。
+- `build-app.sh` 看 `xcrun --sdk macosx --show-sdk-version`：27.3 以上才加 `-Xswiftc -DSHIYIN_LIVE_ACTIVITY`、建小工具 extension；更舊的 SDK 整段不編（程式用 `#if SHIYIN_LIVE_ACTIVITY` 包起來），其他照常。`swift test`、只檢查能不能編譯的 `swift build` 不帶這個旗標也要過。主程式的 ActivityKit 是弱連結（`LC_LOAD_WEAK_DYLIB`），macOS 26 上不會因為它開不起來。
+- 小工具 extension：`Contents/PlugIns/ShiyinLiveActivity.appex`，原始檔在 `LiveActivity/`（不在 `Sources/`，SwiftPM 不碰它）：`build-app.sh` 用 `swiftc -target arm64-apple-macos27.3 -parse-as-library -application-extension` 把 `LiveActivity/ShiyinLiveActivity.swift`（WidgetKit 的 `@main WidgetBundle`，一個 `ActivityConfiguration<RecordingActivityAttributes>`）和主程式的 `Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift` 編在一起；`LiveActivity/Info.plist`（`NSExtension` 是 `com.apple.widgetkit-extension`、`LSMinimumSystemVersion` 27.3、版本號建置時換成 app 的），`LiveActivity/ShiyinLiveActivity.entitlements`（App Sandbox）。主程式的 Info.plist 建置時加 `NSSupportsLiveActivities = YES`。簽章先簽 appex 再簽 app（不用 `--deep`，Developer ID、公證照 §112）。
+- 按鈕（原型）：`Link` 到 `shiyin://recording?action=pause|resume|bookmark|stop&meeting=<id>`，主程式的 `LiveActivityController.handle` 只處理錄音中的那一場（別的網頁猜不到 id）。正式版想改成 `LiveActivityIntent`（不用經過連結、不會把拾音叫到前面），但 App Intents 的中繼資料要 Xcode 產生（`appintentsmetadataprocessor`），SwiftPM 建置沒有，等原型看過連結的行為再決定。
 
 **內容**（R81.13.1、R81.13.2）：
 
@@ -2673,9 +2673,9 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 只在狀態真的變了才 `update`：開始、暫停、繼續、提醒出現或消失、停止（`end`，`dismissalPolicy: .immediate`）。不送音量、即時逐字稿（更新次數有上限、內容最多 4 KB）。
 - 精簡（動態島兩端、選單列）：左邊紅點（暫停是暫停圖示、有提醒是琥珀色的點）、右邊時間；展開：時間、提醒那一句、三個按鈕。
 
-**還不知道、原型要量的**（D273）：選單列畫的是哪一種樣子；`Activity.request` 在拾音沒在前景時（偵測會議、快捷鍵開始錄音）能不能開始；按鈕的 intent 是不是在主程式裡跑；更新的上限；全螢幕時看不看得到；分享整個螢幕、`screencapture` 拍不拍得到；Developer ID（不經過 App Store）的版本能不能用；跟自己的錄音島同時出現時在系統動態島上會不會疊在一起。結果寫回這一節，再由使用者決定 R81.13.3。
+**還不知道、原型要量的**（D273）：主程式用 SwiftPM 連結，執行檔記的 SDK 是 26.0（`vtool -show-build`，CI 的也是），系統會不會因此不給即時動態；選單列畫的是哪一種樣子；`Activity.request` 在拾音沒在前景時（偵測會議、快捷鍵開始錄音）能不能開始；按鈕的 intent 是不是在主程式裡跑；更新的上限；全螢幕時看不看得到；分享整個螢幕、`screencapture` 拍不拍得到；Developer ID（不經過 App Store）的版本能不能用；跟自己的錄音島同時出現時在系統動態島上會不會疊在一起。結果寫回這一節，再由使用者決定 R81.13.3。
 
-**驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`active`、`paused`、`hint`）；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
+**驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`supported`：這版有沒有編進去、系統夠不夠新；`enabled`：系統設定允不允許；`active`、`paused`、`hint`、`error`：開始失敗的原因）；啟動參數 `-liveActivity NO` 關掉；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
 
 ## 58. 人有臉：頭像和釉色（R83，D167）
 

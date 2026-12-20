@@ -2009,6 +2009,7 @@ enum DebugControl {
             },
             "reminderStatus": model.reminderStatus,
             "island": RecordingIsland.shared.debugInfo,   // 錄音島（design §57.3）
+            "liveActivity": Self.liveActivityInfo,   // 系統的即時動態（design §57.5）
             // 人物頁（design §60.2）
             "sidebarMode": model.sidebarMode.rawValue, "selectedPerson": model.selectedPerson ?? -1,
             "peopleOverview": model.peopleOverview.map { ["id": $0.id, "name": $0.name, "meetings": $0.meetingCount,
@@ -2133,6 +2134,14 @@ enum DebugControl {
     }
 
     /// 所有看得到的視窗裡，標籤或標題等於 label 的按鈕（依元件樹的順序）
+    /// state 的 liveActivity（design §57.5）：舊的 SDK 建的、27.3 以前的系統是 supported false
+    private static var liveActivityInfo: [String: Any] {
+        #if SHIYIN_LIVE_ACTIVITY
+        if #available(macOS 27.3, *) { return LiveActivityController.shared.debugInfo.merging(["supported": true]) { a, _ in a } }
+        #endif
+        return ["supported": false]
+    }
+
     private static func accessibilityButtons(label: String) -> [NSAccessibilityProtocol] {
         var found: [NSAccessibilityProtocol] = []
         func walk(_ element: NSAccessibilityProtocol, depth: Int) {

@@ -19,8 +19,15 @@ APP="$SCRATCH/app/Shiyin.app"
 CONFIG="release"
 [ "${1:-}" = "--debug" ] && CONFIG="debug"
 
+# macOS 的即時動態（R81.13、design §57.5）：SDK 27.3 以上才編（更舊的 SDK 裡 macOS 的 ActivityKit 是 unavailable，
+# 那時不帶旗標、不建小工具 extension，其他照常）
+SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
+LIVE_ACTIVITY=""
+if awk -v v="$SDK_VERSION" 'BEGIN { split(v, a, "."); exit !((a[1] > 27) || (a[1] == 27 && a[2] >= 3)) }'; then LIVE_ACTIVITY=1; fi
+SWIFT_FLAGS=()
+[ -n "$LIVE_ACTIVITY" ] && SWIFT_FLAGS=(-Xswiftc -DSHIYIN_LIVE_ACTIVITY)
 # --disable-keychain：下載 whisper.cpp 的 XCFramework 時不要去鑰匙圈找 GitHub 帳密
-swift build -c "$CONFIG" --arch arm64 --disable-keychain --scratch-path "$SCRATCH"
+swift build -c "$CONFIG" --arch arm64 --disable-keychain --scratch-path "$SCRATCH" ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"}
 BIN_DIR="$(swift build -c "$CONFIG" --arch arm64 --disable-keychain --scratch-path "$SCRATCH" --show-bin-path)"
 
 # 重建前先結束從這個路徑啟動的拾音：不然 LaunchServices 會把重建後的 bundle 當成另一個 app，
@@ -90,6 +97,23 @@ for lang, line in license.items():
                 f"<p style=\"font: 11px -apple-system; text-align: center\">{line}</p>"
                 f"<pre style=\"font: 10px Menlo; white-space: pre-wrap\">{text}</pre>")' \
   Resources/ThirdPartyLicenses.txt "$APP/Contents/Resources"
+
+# 即時動態的小工具 extension（design §57.5）：WidgetKit 的 @main WidgetBundle，跟主程式共用 RecordingActivityAttributes 的原始檔。
+# bundle id 要以 app 的開頭（com.weiwei.shiyin.LiveActivity），版本號同 app；extension 一定要開 App Sandbox（簽章時給）
+if [ -n "$LIVE_ACTIVITY" ]; then
+  APPEX="$APP/Contents/PlugIns/ShiyinLiveActivity.appex"
+  mkdir -p "$APPEX/Contents/MacOS"
+  OPTIMIZE=$([ "$CONFIG" = "release" ] && echo "-O" || echo "-Onone")
+  xcrun --sdk macosx swiftc "$OPTIMIZE" -target arm64-apple-macos27.3 -parse-as-library -application-extension \
+    -DSHIYIN_LIVE_ACTIVITY -module-name ShiyinLiveActivity \
+    LiveActivity/ShiyinLiveActivity.swift Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift \
+    -o "$APPEX/Contents/MacOS/ShiyinLiveActivity"
+  cp LiveActivity/Info.plist "$APPEX/Contents/Info.plist"
+  for key in CFBundleShortVersionString CFBundleVersion; do
+    /usr/libexec/PlistBuddy -c "Set :$key $(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist")" "$APPEX/Contents/Info.plist"
+  done
+  /usr/libexec/PlistBuddy -c "Add :NSSupportsLiveActivities bool true" "$APP/Contents/Info.plist"
+fi
 
 xattr -cr "$APP"
 # 簽章（design §12、R10.7）：有已信任的自簽憑證就用它；沒有就用 ad-hoc，
@@ -185,6 +209,10 @@ sign() {
 }
 sign "$APP/Contents/Frameworks/whisper.framework"
 sign "$APP/Contents/Frameworks/llama.framework"
+# extension 在 app 之前簽（app 的簽章包住裡面的程式，不用 --deep）
+if [ -n "$LIVE_ACTIVITY" ]; then
+  sign --entitlements LiveActivity/ShiyinLiveActivity.entitlements "$APP/Contents/PlugIns/ShiyinLiveActivity.appex"
+fi
 if [ -n "$DEV_IDENTITY" ]; then
   sign --identifier "$BUNDLE_ID" --entitlements "$ENTITLEMENTS" "$APP"
   echo "簽章：Apple Development（iCloud 同步用 Development 環境）"
@@ -204,7 +232,7 @@ else
   echo "簽章：ad-hoc（還沒有信任的自簽憑證；執行 scripts/make-signing-cert.sh --trust 後重建，權限才確定能在更新後保留）"
 fi
 codesign --verify --strict --deep "$APP"
-echo "已建置（${CONFIG}）：${APP}（專案裡的 build/Shiyin.app 指向這裡）"
+echo "已建置（${CONFIG}${LIVE_ACTIVITY:+，含即時動態}）：${APP}（專案裡的 build/Shiyin.app 指向這裡）"
 
 if [ "${1:-}" = "--install" ]; then
   if pgrep -xq Shiyin; then
