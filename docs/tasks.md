@@ -102,6 +102,13 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **ST4 發布後看數字**：程式做完（Mac、Windows、worker，2026-12-18 驗過、推上 main）；正式的 D1 已跑 `migrate-summarizer-state.sql`、worker 已部署（2026-12-18，version 957ecf3c，部署後舊版 app 送的照常收進來）；剩跟下一版一起發布
   - 驗證：發布後隔天 `SELECT platform, state_summarizer, COUNT(*) FROM usage_daily WHERE date >= <發布日> AND state_summarizer IS NOT NULL GROUP BY 1, 2` 有值；有錄音、沒拿過紀錄的那些電腦分得出還沒設定、不整理
 
+## macOS 的即時動態（GitHub #71、R81.13、design §57.5、D273）
+
+- [~] **LA0 這台換成 Xcode 27.3、macOS 27.3**（要使用者：Xcode 是 App Store 裝的，`mas upgrade 497799835` 要管理者密碼；macOS 27.3 要重新開機，挑沒在錄會議的時候）。驗證：`xcodebuild -version` 是 27.3、`sw_vers` 是 27.3、`xcrun --sdk macosx --show-sdk-version` 是 27.3。
+- [ ] **LA1 CI 換到 xcode-27**（release.yml、mac-tests.yml 改 `runs-on: xcode-27`、`DEVELOPER_DIR` 固定 Xcode 27.3）。驗證：分支上手動跑 release.yml 建出 DMG（artifact）、打得開；mac-tests 綠。
+- [ ] **LA2 原型**：建置旗標和小工具 extension、`RecordingActivityAttributes`、開始／更新／結束、三個按鈕、點活動打開那一場。驗證：27.3 的 DEBUG 用 `record-sim` 錄音，系統動態島和外接螢幕的選單列看得到時間、暫停後停住、提醒那一句、按鈕有作用；全螢幕的 app 上、分享整個螢幕時拍不拍得到各試一次；Developer ID 簽的版本一次；舊的 SDK（27.2）照樣建得過；§57.5「還不知道的」都有答案、寫回規格。
+- [ ] **LA3 使用者決定 R81.13.3**（看 LA2 的截圖和結果）：27.3 以上錄音島要不要留、預設用哪一個，定了再改設定和使用說明（R81.10）。
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

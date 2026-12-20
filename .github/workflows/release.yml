@@ -27,10 +27,12 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Xcode 27.3 起才有 macOS 的即時動態（ActivityKit，R81.12、design §57.5）：GitHub 的 xcode-27 映像，固定用 27.3（映像的預設不是）
+    runs-on: xcode-27
     # Developer ID 版要等公證（app、DMG 各一次，通常幾分鐘，Apple 忙時更久）
     timeout-minutes: 90
     env:
+      DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
       SHIYIN_DEVELOPER_ID: ${{ ((github.event_name == 'workflow_dispatch' && inputs.developer_id) || (github.event_name == 'push' && vars.SHIYIN_DEVELOPER_ID == '1')) && '1' || '' }}
     steps:
       - uses: actions/checkout@v7
@@ -57,7 +59,7 @@ jobs:
             ~/Library/Caches/ShiyinBuild/repositories
             ~/Library/Caches/ShiyinBuild/artifacts
             ~/Library/Caches/ShiyinBuild/checkouts
-          key: spm-macos26-${{ hashFiles('Package.resolved') }}
+          key: spm-xcode27-${{ hashFiles('Package.resolved') }}
 
       - name: 匯入簽章憑證
         env:

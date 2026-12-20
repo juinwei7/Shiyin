@@ -363,7 +363,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
   - 下載的進度（4.7.1，R10.6）：用自己的 URLSession 加 `URLSessionDownloadDelegate`（同 ModelStore）拿已下載、總共幾個位元組，存在 `Updater.progress`；百分比變了、或離上次更新超過 1 秒才更新（避免整個視窗一直重排）。主視窗下方（短暫提示的同一個位置，在它上面）一條常駐的提示「正在下載 4.7.1　45%（13 / 30 MB）・下載好會自動重新開啟」加進度條，下載完換成「正在準備安裝…」；設定「進階」的更新那一行同樣的字加進度條。不知道總共多大時只寫已下載幾 MB、進度條不定。下載中結束拾音（`applicationShouldTerminate`）先問「更新還在下載，要結束拾音嗎？」（結束的話下載中斷，之後再按一次就好）；更新器自己在下載完、替換前結束 app 時狀態是「準備安裝」，不會問。開始安裝時（主視窗的詢問或設定頁的「下載並更新到」）把主視窗的詢問收起來（`prompt = nil`：開著的 alert 會擋住結束，下載中就問不了要不要結束），已經在下載、準備安裝時再按不會重下載一次。
   - 從網路下載的檔案不會被加上 quarantine（app 沒有開 `LSFileQuarantineEnabled`），所以替換後打開不會再被 Gatekeeper 擋
 - CI 打包（GitHub Actions，`.github/workflows/release.yml`）：
-  - 推 `v*` 的 tag：在 `macos-26`（Apple Silicon、Xcode 26）上跑 `make-dmg.sh`，產出 DMG 和 `shiyin-update.json`，建立 GitHub Release 並上傳；tag 跟 `Info.plist` 的版本號不一致時直接失敗。tag 的說明文字當成更新內容
+  - 推 `v*` 的 tag：在 `xcode-27`（Apple Silicon、`DEVELOPER_DIR` 固定 Xcode 27.3：macOS 的即時動態要 27.3 的 SDK，§57.5；2026-12-21 從 `macos-26`／Xcode 26 換過來）上跑 `make-dmg.sh`，產出 DMG 和 `shiyin-update.json`，建立 GitHub Release 並上傳；tag 跟 `Info.plist` 的版本號不一致時直接失敗。tag 的說明文字當成更新內容
   - 手動執行（workflow_dispatch）：只建置，DMG 放在 Actions 的 artifact
   - 簽章：repo 變數 `SHIYIN_DEVELOPER_ID` 是 `1`（6.0.0 起）時用 Developer ID 簽，app 和 DMG 都送公證、釘上（§112.1、§112.2）。沒設時用自簽憑證：repo secrets 有 `SHIYIN_SIGNING_P12`、`SHIYIN_SIGNING_P12_PASSWORD` 時，`scripts/ci/import-signing-cert.sh` 把憑證放成 `build-app.sh` 認得的位置（`~/Library/Application Support/ShiyinSigning`），並用 sudo 設成系統信任（runner 的 sudo 不用密碼），簽出來跟作者電腦上的一致；沒有就用 ad-hoc。codesign 只在鑰匙圈搜尋清單裡找簽章身分（加了 `--keychain` 也一樣），`build-app.sh` 簽章期間暫時把這個鑰匙圈加進清單，簽完或失敗都還原。secrets 的值網頁和 API 都讀不出來，只有推 tag 和手動執行會用到（不接受 PR 觸發），私鑰只在 runner 上，不會進 artifact 和快取。憑證用 `scripts/export-signing-cert.sh --to-github <repo>` 從作者的電腦匯出
   - 更新網址從 repo 變數 `SHIYIN_UPDATE_URL` 帶入；有設定 `SHIYIN_RELEASES_REPO`（加上 `SHIYIN_RELEASES_TOKEN`）時，也發布到另一個公開的 repo（程式碼維持私人時用）
@@ -2657,6 +2657,25 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 57.4 iPhone（R82，`ios` 分支的 design-ios §11.1）
 
 - `RecordingActivity.ContentState` 多 `hint: String?`（收音提醒的那一句，同錄音畫面的提示列）和 `hintSymbol: String?`（提示列的圖示），`LiveActivityController.sync()` 在 `levelHint` 變了時更新。鎖定畫面、展開的動態島多一列琥珀色的提示；精簡的動態島左邊從紅點換成琥珀色的提示圖示。
+
+### 57.5 macOS 的即時動態（R81.13、D273）
+
+**建置**：要 macOS 27.3 的 SDK（Xcode 27.3）；27.2 以前的 SDK 裡 macOS 的 ActivityKit、`ActivityConfiguration` 全部是 `unavailable`（2026-12-21 查過 MacOSX27.2.sdk），連 `if #available` 包起來都編不過。
+
+- `build-app.sh` 看 `xcrun --sdk macosx --show-sdk-version`：27.3 以上才加 `-Xswiftc -DSHIYIN_LIVE_ACTIVITY`、建小工具 extension；更舊的 SDK 整段不編（程式用 `#if SHIYIN_LIVE_ACTIVITY` 包起來），其他照常。`swift test`、只檢查能不能編譯的 `swift build` 不帶這個旗標也要過。
+- 小工具 extension：`Contents/PlugIns/ShiyinLiveActivity.appex`（SwiftPM 的 executable target，WidgetKit 的 `@main WidgetBundle` 裡一個 `ActivityConfiguration<RecordingActivityAttributes>`）；Info.plist 的 `NSExtension` 是 `com.apple.widgetkit-extension`，extension 要開 App Sandbox（`com.apple.security.app-sandbox`）。主程式的 Info.plist 加 `NSSupportsLiveActivities = YES`。簽章先簽 appex 再簽 app（不用 `--deep`，Developer ID、公證照 §112）。
+- 共用的型別（`RecordingActivityAttributes`、`ContentState`、按鈕的 `LiveActivityIntent`）放在主程式和 extension 都連結的小 target；按鈕的 intent 在主程式裡執行（`perform` 叫 `AppModel` 的暫停、標記、停止）。
+
+**內容**（R81.13.1、R81.13.2）：
+
+- `RecordingActivityAttributes`：不放會議的東西（沒有標題、id 以外的資料）；`meetingId` 給點活動時打開那一場（`widgetURL` → `shiyin://open?meeting=<id>`，同 §44.5 的會議連結 `MeetingLink`）。
+- `ContentState`：`paused`、`timerStart`（照暫停扣掉的起點，系統用 `Text(timerInterval:)` 自己跳秒，不用每秒更新）、`elapsedWhenPaused`（暫停時顯示的固定時間）、`hint`／`hintSymbol`（同錄音畫面提示列的那一句和圖示，同 iPhone 版 §57.4 的做法）。
+- 只在狀態真的變了才 `update`：開始、暫停、繼續、提醒出現或消失、停止（`end`，`dismissalPolicy: .immediate`）。不送音量、即時逐字稿（更新次數有上限、內容最多 4 KB）。
+- 精簡（動態島兩端、選單列）：左邊紅點（暫停是暫停圖示、有提醒是琥珀色的點）、右邊時間；展開：時間、提醒那一句、三個按鈕。
+
+**還不知道、原型要量的**（D273）：選單列畫的是哪一種樣子；`Activity.request` 在拾音沒在前景時（偵測會議、快捷鍵開始錄音）能不能開始；按鈕的 intent 是不是在主程式裡跑；更新的上限；全螢幕時看不看得到；分享整個螢幕、`screencapture` 拍不拍得到；Developer ID（不經過 App Store）的版本能不能用；跟自己的錄音島同時出現時在系統動態島上會不會疊在一起。結果寫回這一節，再由使用者決定 R81.13.3。
+
+**驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`active`、`paused`、`hint`）；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
 
 ## 58. 人有臉：頭像和釉色（R83，D167）
 
@@ -5621,3 +5640,4 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 | D269 | 日文、韓文（large-v3-turbo）跟 Qwen3-ASR 一樣先辨識說話者、在換人處和安靜處切成最長 15 秒的段再轉，不再從檔案依序讀、每段 10 分鐘（§138.5、R166.6） | 2026-12-17 評估英文時發現 turbo 會整句漏掉，日文、韓文的朗讀也有（FLEURS 各 5 處，漏掉的使用者看不出來、也救不回來）。只把段切短（20 秒）漏句少了，但 turbo 在短段裡的時間點很粗，段落變長、說話者標錯（合成會議 95% → 82%）；照說話者切的段本身就在換人處，兩個問題一起解決：朗讀的錯字率日文 11.3% → 5.2%、韓文 6.9% → 3.7%，說話者標對率反而變好，國會聽證差不多。**代價**：要先解碼整段（同 Qwen，4 小時約 921 MB）；Breeze 不受影響，照舊從檔案依序讀（它沒有這個問題，換了反而多佔記憶體） |
 | D270 | 匿名統計記整理工具和帳號的設定用「那一天最後的值」（三個字串），「用拾音雲端整理」只記次數、`shown` 一天最多 1（§139，2026-12-18） | 設定變了就記一次（次數）：看不出那天最後是什麼；送出時讀當下的設定：前一天的資料送出時設定可能已經改了；整理工具做成一欄一個 0／1（同其他欄都是數字）：九種加七種原因多 16 欄、查詢要寫一堆 CASE；`shown` 每次出現都加：切換會議、重畫都會加，數字沒有意義還一直寫檔 |
 | D271 | 人物頁的「負責的待辦」「會議」各先列最近 5 條、「顯示全部」展開，換人就收回（§60.2、R85.8，GitHub #70） | 對調兩段：會議多的人換成待辦被擠下去；自訂段落順序：多一套設定，畫面不再簡單；記住展開：待辦多的人又把會議擠下去；段落可以收起：收起的那段完全看不到，還是要點 |
+| D273 | macOS 27.3 以上用系統的即時動態顯示錄音（R81.13、§57.5）；建置時看 SDK 版本決定要不要編進去；自己畫的錄音島怎麼處理等原型實測再定 | 2026-12-18 GitHub #71 要求、2026-12-21 使用者「做 #71」。**為什麼看 SDK 版本、不是只用 `if #available`**：27.2 以前的 SDK 把 macOS 的 ActivityKit 標成 `unavailable`，舊的 Xcode 連編譯都過不了，別的分支、別的 session 還在用舊的 Xcode。**為什麼不放即時逐字稿、會議標題**：系統的島、選單列可能出現在分享的畫面上，錄音島「分享畫面拍不到」（R81.7）的保證給不了；音量、逐字稿一直變，也超過更新的上限。**為什麼錄音島的去留先不定**（使用者：「評估一下」）：系統的即時動態做不到音量條、即時逐字稿、沒在錄音時的偵測會議提醒，分享畫面、全螢幕、選單列的樣子、從背景開始錄音能不能開都查不到文件（Apple 的文件很少，2026-12-21 查過），要在 27.3 上實測才比得出來 |
