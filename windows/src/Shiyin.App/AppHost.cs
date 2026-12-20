@@ -137,6 +137,8 @@ public sealed class AppHost
             DebugUnreachable = Debug && Settings.Flag("debugEnterpriseUnreachable", false),
             // 公司詞彙表（R53）存在 SHIYIN_HOME
             Glossary = new CompanyGlossary(Path.Combine(Paths.Home, "enterprise-glossary.json")),
+            // 換 token 時帶的這台電腦的代號（M§36.2、D272）：電腦改名稱也還是同一台
+            DeviceSeed = MachineSeed(),
             // 公司的 logo（R142.1）快取在 SHIYIN_HOME/cache
             LogoDirectory = Path.Combine(Paths.Home, "cache"),
             // DEBUG 的 --set cloudServerURL=<網址>：打開拾音雲端、接本機的假伺服器（M§109.6、design-windows §11.67）
@@ -220,6 +222,25 @@ public sealed class AppHost
     }
 
     /// <summary>
+    /// 這台電腦不會變的值（換 token 時帶的代號由它算，M§36.2、D272）：Windows 的 MachineGuid（重灌才會變）；
+    /// 讀不到（不該發生）時用存在設定裡的隨機值
+    /// </summary>
+    string MachineSeed()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64)
+                .OpenSubKey(@"SOFTWARE\Microsoft\Cryptography");
+            if (key?.GetValue("MachineGuid") is string guid && guid.Length > 0) return guid;
+        }
+        catch (Exception e) { Log.Error($"machine guid not readable: {e.GetType().Name}"); }
+        if (Settings.String("deviceKeySeed") is { Length: > 0 } saved) return saved;   // l10n-skip
+        var seed = Guid.NewGuid().ToString();
+        Settings.Set("deviceKeySeed", seed);   // l10n-skip
+        return seed;
+    }
+
+    /// <summary>
     /// 瀏覽器登入完回到拾音（shiyin://auth?code=…&amp;state=…，design-windows §12.11）：換 token；登入公司後預設轉錄、整理都用企業伺服器（R49.3），
     /// 設定頁可以再取消；登入雲端時轉錄留在這台電腦、整理不動（R136.6）。state 對不上（網頁裡的連結、舊的登入、按了取消）就忽略
     /// </summary>
@@ -234,7 +255,8 @@ public sealed class AppHost
         catch (EnterpriseException e) when (e.Kind == EnterpriseFailure.Cancelled) { Log.Info("enterprise callback ignored"); }
         catch (Exception e) when (e is EnterpriseException or UriFormatException)
         {
-            Post(() => App.Current.EnterpriseSignedIn(e.Message));
+            // 電腦數超過方案：那一列多「管理已登入的電腦…」
+            Post(() => App.Current.EnterpriseSignedIn(e.Message, (e as EnterpriseException)?.Quota?.DevicesPage));
         }
         catch (Exception e)
         {

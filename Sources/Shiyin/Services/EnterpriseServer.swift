@@ -1,6 +1,7 @@
 import AppKit
 import CryptoKit
 import Foundation
+import IOKit
 import os
 
 /// 企業伺服器（design §36、R49～R52）：網址、登入（伺服器的登入頁＋OAuth 授權碼＋PKCE，D121）、換 token、呼叫 API。
@@ -29,6 +30,27 @@ final class EnterpriseServer {
     static let apiVersion = 1
     nonisolated static let callbackScheme = "shiyin"
     nonisolated static let redirectURI = "shiyin://auth"
+
+    /// 換 token 時帶的這台電腦的代號（伺服器算同時登入的電腦用，design §36.2、D272）：硬體 UUID 加伺服器的主機名稱取 SHA-256。
+    /// 電腦名稱會變（macOS 遇到同名的電腦自動改成「MacBook Pro (2)」），代號不會；每台伺服器拿到的不一樣，也看不出硬體 UUID
+    nonisolated static func deviceKey(for base: URL) -> String {
+        let digest = SHA256.hash(data: Data("shiyin-device|\(displayHost(base).lowercased())|\(deviceSeed)".utf8))  // l10n-skip
+        return digest.prefix(16).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// 硬體 UUID；讀不到（不該發生）時用存在設定裡的隨機值
+    private nonisolated static let deviceSeed: String = {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        if service != 0 {
+            defer { IOObjectRelease(service) }
+            if let uuid = IORegistryEntryCreateCFProperty(service, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? String,
+               !uuid.isEmpty { return uuid }
+        }
+        if let saved = UserDefaults.standard.string(forKey: "deviceKeySeed") { return saved }  // l10n-skip
+        let seed = UUID().uuidString
+        UserDefaults.standard.set(seed, forKey: "deviceKeySeed")  // l10n-skip
+        return seed
+    }()
 
     /// 公司伺服器的模組（R142、design §114）：模組沒開、舊的伺服器沒有這幾段
     struct Branding: Codable, Equatable {
@@ -412,15 +434,21 @@ final class EnterpriseServer {
         var max: Int?
         var resetsAt: String?
         var message: String
+        /// 處理的網頁（電腦數超過時是官網的「已登入的電腦」）：不是 http(s) 的不用
+        var url: URL? = nil
 
         nonisolated static func parse(_ error: [String: Any]) -> Quota {
             func count(_ value: Any?) -> Int? {
                 guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(), number.doubleValue >= 0, number.doubleValue < 1e12 else { return nil }
                 return number.intValue
             }
+            let url = (error["url"] as? String).flatMap(URL.init(string:)).flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") && $0.host() != nil ? $0 : nil }
             return Quota(limit: error["limit"] as? String ?? "", used: count(error["used"]), max: count(error["max"]),
-                         resetsAt: error["resetsAt"] as? String, message: error["message"] as? String ?? "")
+                         resetsAt: error["resetsAt"] as? String, message: error["message"] as? String ?? "", url: url)
         }
+
+        /// 登入時電腦數超過方案（design §109.2）：登入那一列放「管理已登入的電腦…」打開 url
+        var devicesPage: URL? { limit == "devices" ? url : nil }
 
         /// R136.7 的字：認得的項目自己組（用了多少、哪天重算），其他用伺服器的訊息
         var text: String {
@@ -435,6 +463,10 @@ final class EnterpriseServer {
             case "maxMeetingMinutes":
                 if let max { return String(localized: "這場會議比方案的單場上限（\(max) 分鐘）長。可以升級方案，或改在這台電腦轉錄。") }
                 return String(localized: "這場會議比方案的單場上限長。可以升級方案，或改在這台電腦轉錄。")
+            // 有網頁才用自己的字（按鈕在旁邊）；舊的伺服器只有訊息，網址寫在訊息裡
+            case "devices" where url != nil:
+                if let max { return String(localized: "你的方案最多 \(max) 台電腦同時登入，已經滿了。先在「已登入的電腦」登出一台，再回來登入。") }
+                return String(localized: "同時登入的電腦已經滿了。先在「已登入的電腦」登出一台，再回來登入。")
             default:
                 return message.isEmpty ? String(localized: "拾音雲端的額度用完了。可以升級方案。") : message
             }
@@ -554,6 +586,7 @@ final class EnterpriseServer {
         let tokens = try await tokenRequest(attempt.base, [
             "grant_type": "authorization_code", "code": code, "code_verifier": attempt.verifier,
             "device": Host.current().localizedName ?? "Mac", "platform": "mac", "appVersion": Updater.currentVersion,
+            "deviceKey": Self.deviceKey(for: attempt.base),
         ])
         // 加入連結換到另一台（R49.7、design §36.2）：新的登入成功了才登出舊的。先拿舊伺服器的 access token
         //（同時在換的 token 也等它換完，不然換完會把舊伺服器的 refresh token 寫回鑰匙圈），存好新的登入之後再撤銷
@@ -731,8 +764,9 @@ final class EnterpriseServer {
                 throw Failure.loginExpired
             }
             do {
+                // 代號也帶：更新前登入的那一筆伺服器還沒有，換 token 時補上
                 let tokens = try await self.tokenRequest(base, ["grant_type": "refresh_token", "refresh_token": refresh,
-                                                                "appVersion": Updater.currentVersion])
+                                                                "appVersion": Updater.currentVersion, "deviceKey": Self.deviceKey(for: base)])
                 // 換的這段時間重新登入、登出了：這是上一次登入的 token，不能蓋掉新的
                 guard self.loginGeneration == generation else { return try await self.validAccessToken() }
                 // 先放記憶體再寫鑰匙圈：舊的 refresh token 換過就作廢，寫不進去也不能丟掉新的

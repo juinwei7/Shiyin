@@ -193,6 +193,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     /// <summary>公司詞彙表（R53）；App 給 SHIYIN_HOME 裡的檔案</summary>
     public CompanyGlossary Glossary { get; init; } = new(null);
 
+    /// <summary>這台電腦不會變的值（App 給 Windows 的 MachineGuid）：換 token 時帶的代號由它算（<see cref="DeviceKey"/>）；沒給就不帶</summary>
+    public string? DeviceSeed { get; init; }
+
+    /// <summary>
+    /// 這台電腦在這台伺服器的代號（伺服器算同時登入的電腦用，M§36.2、D272）：seed 加伺服器的主機名稱取 SHA-256 的前 16 bytes。
+    /// 電腦名稱會變、代號不會；每台伺服器拿到的不一樣，也看不出 seed
+    /// </summary>
+    public static string DeviceKey(Uri server, string seed) =>
+        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"shiyin-device|{server.IdnHost.ToLowerInvariant()}|{seed}")).AsSpan(0, 16));
+
     /// <summary>http 要用 <see cref="NoRedirectClient"/>：企業伺服器的請求不跟著轉址（M§36.2、D126）</summary>
     public EnterpriseServer(AppSettings settings, HttpClient http, ISecretStore secrets, string appVersion, string device)
     {
@@ -461,6 +471,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         {
             ["grant_type"] = "authorization_code", ["code"] = code, ["code_verifier"] = attempt.Verifier,
             ["device"] = device, ["platform"] = "windows", ["appVersion"] = appVersion,
+            ["deviceKey"] = DeviceSeed is { } seed ? DeviceKey(attempt.Base, seed) : null,
         }, cancel);
         // 加入連結換到另一台（R49.7、M§36.2）：新的登入成功了才登出舊的。先拿舊伺服器的 access token
         //（同時在換的 token 也等它換完，不然換完會把舊伺服器的 refresh token 寫回去），存好新的登入之後再撤銷
@@ -762,7 +773,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             }
             try
             {
-                var tokens = await TokenRequest(url, new JsonObject { ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["appVersion"] = appVersion }, cancel);
+                // 代號也帶：更新前登入的那一筆伺服器還沒有，換 token 時補上
+                var tokens = await TokenRequest(url, new JsonObject
+                {
+                    ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["appVersion"] = appVersion,
+                    ["deviceKey"] = DeviceSeed is { } seed ? DeviceKey(url, seed) : null,
+                }, cancel);
                 secrets.Save(CredentialAccount, tokens.Refresh);
                 bool wasExpired;
                 lock (gate)

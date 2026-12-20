@@ -25,11 +25,19 @@ public static class AccountSignIn
     public static Target? Busy { get; private set; }
     static Origin from = Origin.Settings;
     static readonly Dictionary<Target, string> errors = [];
+    /// <summary>電腦數超過方案時官網「已登入的電腦」：錯誤下面放「管理已登入的電腦…」</summary>
+    static readonly Dictionary<Target, Uri> devicesPages = [];
     /// <summary>公司那一列的網址欄位（重畫時留著）</summary>
     public static string CompanyUrl { get; set; } = "";
     public static event Action? Changed;
 
     public static string? Error(Target target) => errors.GetValueOrDefault(target);
+    public static Uri? DevicesPage(Target target) => devicesPages.GetValueOrDefault(target);
+
+    /// <summary>「管理已登入的電腦…」：有官網的網頁才有按鈕</summary>
+    public static Button? DevicesButton(Target target) => DevicesPage(target) is { } page
+        ? Sheet.Pill(L.T("管理已登入的電腦…"), compact: true, click: () => _ = Windows.System.Launcher.LaunchUriAsync(page))
+        : null;
 
     // MARK: 會議頁的「用拾音雲端整理」（R148、M§125.1）
 
@@ -78,6 +86,7 @@ public static class AccountSignIn
             Busy = target;
             from = origin;
             errors.Remove(target);
+            devicesPages.Remove(target);
             Changed?.Invoke();
 #if DEBUG
             if (target == Target.Cloud && DebugDevEmail is { } email)
@@ -94,7 +103,7 @@ public static class AccountSignIn
             if (Busy != target) return;   // 等的時候按了「取消」
             await Windows.System.Launcher.LaunchUriAsync(attempt.LoginUrl);
         }
-        catch (EnterpriseException e) { Ui.Guard(() => Fail(host, target, e.Message)); }
+        catch (EnterpriseException e) { Ui.Guard(() => Fail(host, target, e.Message, e.Quota?.DevicesPage)); }
         catch (Exception e)
         {
             Log.Error($"account sign-in failed: {e.GetType().Name}");
@@ -102,13 +111,14 @@ public static class AccountSignIn
         }
     }
 
-    static void Fail(AppHost host, Target target, string message)
+    static void Fail(AppHost host, Target target, string message, Uri? devicesPage = null)
     {
         if (Busy != target) return;
         if (from == Origin.CloudOffer) host.Usage.CloudOffer(UsageStats.CloudOfferStep.Failed);   // R168.2
         Busy = null;
         offerMeeting = null;
         errors[target] = message;
+        if (devicesPage is not null) devicesPages[target] = devicesPage;
         Changed?.Invoke();
     }
 
@@ -125,13 +135,21 @@ public static class AccountSignIn
     }
 
     /// <summary>瀏覽器登入完回到拾音（App 呼叫）：error 是 null 時成功。回傳這次是從哪裡開始的；加入連結（沒按這裡的按鈕）算設定頁</summary>
-    public static Origin Finished(string? error)
+    public static Origin Finished(string? error, Uri? devicesPage = null)
     {
         var origin = Busy is null ? Origin.Settings : from;
         var target = Busy ?? Target.Company;
         Busy = null;
-        if (error is not null) errors[target] = error;
-        else errors.Clear();
+        if (error is not null)
+        {
+            errors[target] = error;
+            if (devicesPage is not null) devicesPages[target] = devicesPage;
+        }
+        else
+        {
+            errors.Clear();
+            devicesPages.Clear();
+        }
         Changed?.Invoke();
         return origin;
     }
@@ -193,7 +211,8 @@ public static class AccountChooser
 
     /// <summary>一列：圖示（跟字同色）、標題（15 粗體）、一行灰字說明、右邊的按鈕；below 是說明下面多的東西（網址欄位、轉錄選單）；錯誤在最下面（⚠ 一行灰字）</summary>
     /// <param name="enabled">false：停用（雲端還沒開放，R136.8），圖示和字變淡</param>
-    static FrameworkElement Row(string glyph, string title, string detail, string? error, FrameworkElement? trailing, FrameworkElement? below = null, bool enabled = true)
+    static FrameworkElement Row(string glyph, string title, string detail, string? error, FrameworkElement? trailing, FrameworkElement? below = null, bool enabled = true,
+        FrameworkElement? errorAction = null)
     {
         var icon = new FontIcon { Glyph = glyph, FontSize = 20, Foreground = Ui.Primary, Width = 28, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) };
         var text = Ui.Column(3, Ui.Text(title, 15, bold: true), Ui.Text(detail, 13, color: Ui.Secondary));
@@ -203,6 +222,12 @@ public static class AccountChooser
         if (error is not null)
             column.Children.Add(Ui.Row(6, new FontIcon { Glyph = "", FontSize = 12, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) },
                 Ui.Text(error, 12, color: Ui.Secondary, select: true)));
+        // 電腦數超過方案：「管理已登入的電腦…」
+        if (errorAction is not null)
+        {
+            errorAction.HorizontalAlignment = HorizontalAlignment.Left;
+            column.Children.Add(errorAction);
+        }
         var row = new Border { Child = Ui.Split(icon, column, 12), Padding = new Thickness(14, 12, 14, 12) };
         AutomationProperties.SetName(row, title);
         return row;
@@ -244,7 +269,7 @@ public static class AccountChooser
     {
         if (host.Enterprise.CloudAvailable)
             return Row("", L.T("拾音雲端"), L.T("分享會議給同事、雲端轉錄和整理。免費註冊。"), AccountSignIn.Error(AccountSignIn.Target.Cloud),
-                SignInButton(host, AccountSignIn.Target.Cloud, L.T("登入或註冊"), origin));
+                SignInButton(host, AccountSignIn.Target.Cloud, L.T("登入或註冊"), origin), errorAction: AccountSignIn.DevicesButton(AccountSignIn.Target.Cloud));
         var soon = Sheet.Pill(L.T("即將推出"), compact: true);
         soon.IsEnabled = false;
         AutomationProperties.SetHelpText(soon, L.T("拾音雲端還沒開放"));
@@ -273,7 +298,7 @@ public static class AccountChooser
             AccountSignIn.Start(host, AccountSignIn.Target.Company, origin);
         };
         return Row("", L.T("公司的伺服器"), L.T("公司架好的拾音伺服器，輸入公司給你的網址。"), AccountSignIn.Error(AccountSignIn.Target.Company), null,
-            TwoColumns(url, slot, 8));
+            TwoColumns(url, slot, 8), errorAction: AccountSignIn.DevicesButton(AccountSignIn.Target.Company));
     }
 
     static FrameworkElement LocalRow(Action? onLocal)
@@ -398,6 +423,7 @@ public static class AccountSettings
         });
         again.IsEnabled = !busy;
         column.Children.Add(Ui.Row(10, again, AccountSignIn.Error(target) is { } error ? Ui.Text(error, 12, color: Ui.Danger) : null));
+        if (AccountSignIn.DevicesButton(target) is { } devices) column.Children.Add(devices);
     }
 
     /// <summary>「用 &lt;伺服器&gt; 轉錄」「用 &lt;伺服器&gt; 整理會議紀錄」（R49.3、R136.5）：取消時改回登入前的設定</summary>

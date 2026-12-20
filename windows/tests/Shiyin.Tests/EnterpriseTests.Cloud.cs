@@ -149,7 +149,11 @@ public sealed partial class EnterpriseTests
                     case EnterpriseFailure.QuotaExceeded:
                         var q = failure.Quota!;
                         o["kind"] = "quota_exceeded";
-                        o["quota"] = new JsonObject { ["limit"] = q.Limit, ["used"] = q.Used is long u ? u : null, ["max"] = q.Max is long m ? m : null, ["resetsAt"] = q.ResetsAt };
+                        o["quota"] = new JsonObject
+                        {
+                            ["limit"] = q.Limit, ["used"] = q.Used is long u ? u : null, ["max"] = q.Max is long m ? m : null, ["resetsAt"] = q.ResetsAt,
+                            ["devicesPage"] = q.DevicesPage?.AbsoluteUri,
+                        };
                         if (q.ResetsAt is null) o["text"] = q.Text;
                         break;
                     case EnterpriseFailure.Forbidden: o["kind"] = "forbidden"; break;

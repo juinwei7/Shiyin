@@ -976,7 +976,8 @@ enum GoldenDump {
                 switch failure {
                 case .quotaExceeded(let q):
                     out["kind"] = "quota_exceeded"
-                    out["quota"] = ["limit": q.limit, "used": optional(q.used), "max": optional(q.max), "resetsAt": optional(q.resetsAt)] as Object
+                    out["quota"] = ["limit": q.limit, "used": optional(q.used), "max": optional(q.max), "resetsAt": optional(q.resetsAt),
+                                    "devicesPage": optional(q.devicesPage?.absoluteString)] as Object
                     if q.resetsAt == nil { out["text"] = q.text }
                 case .forbidden: out["kind"] = "forbidden"
                 case .loginExpired: out["kind"] = "login_expired"

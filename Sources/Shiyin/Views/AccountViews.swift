@@ -12,6 +12,8 @@ final class AccountSignIn {
     private(set) var busy: Target?
     /// 每一列自己的錯誤
     private(set) var errors: [Target: String] = [:]
+    /// 電腦數超過方案時官網「已登入的電腦」：錯誤下面放「管理已登入的電腦…」
+    private(set) var devicesPages: [Target: URL] = [:]
     var companyURL = ""
     @ObservationIgnored private var task: Task<Void, Never>?
 
@@ -21,6 +23,7 @@ final class AccountSignIn {
         task?.cancel()
         busy = target
         errors[target] = nil
+        devicesPages[target] = nil
         task = Task {
             var outcome: UsageStats.CloudOfferStep = .failed
             do {
@@ -40,6 +43,9 @@ final class AccountSignIn {
                 llm = try await browserSignIn(address, session: session)
                 #endif
                 Self.afterSignIn(model: model, llm: llm)
+                // 登入成功：之前別的一列、別的流程留下的原因都不算了（同 Windows 的 Finished）
+                errors = [:]
+                devicesPages = [:]
                 if let onSignedIn {
                     if llm, onSignedIn() { outcome = .switched } else { errors[target] = EnterpriseServer.cloudBusy }
                 }
@@ -52,7 +58,10 @@ final class AccountSignIn {
                 outcome = .cancelled
             } catch let failure as EnterpriseServer.Failure {
                 // 登入雲端的過程中還沒有存著的帳號：錯誤用雲端的說法（不是「在公司外面要先連 VPN」）
-                if Task.isCancelled { outcome = .cancelled } else { errors[target] = failure.text(cloud: target == .cloud) }
+                if Task.isCancelled { outcome = .cancelled } else {
+                    errors[target] = failure.text(cloud: target == .cloud)
+                    if case .quotaExceeded(let quota) = failure { devicesPages[target] = quota.devicesPage }
+                }
             } catch {
                 if Task.isCancelled { outcome = .cancelled } else { errors[target] = error.localizedDescription }
             }
@@ -152,7 +161,7 @@ struct AccountChooser: View {
         case .cloud:
             AccountRow(symbol: "cloud", title: String(localized: "拾音雲端"),
                        detail: String(localized: "分享會議給同事、雲端轉錄和整理。免費註冊。"), error: signIn.errors[.cloud],
-                       enabled: CloudService.isAvailable) {
+                       devicesPage: signIn.devicesPages[.cloud], enabled: CloudService.isAvailable) {
                 if CloudService.isAvailable {
                     signInButton(.cloud, title: String(localized: "登入或註冊"))
                 } else {
@@ -164,7 +173,8 @@ struct AccountChooser: View {
             }
         case .company:
             AccountRow(symbol: "building.2", title: String(localized: "公司的伺服器"),
-                       detail: String(localized: "公司架好的拾音伺服器，輸入公司給你的網址。"), error: signIn.errors[.company]) {
+                       detail: String(localized: "公司架好的拾音伺服器，輸入公司給你的網址。"), error: signIn.errors[.company],
+                       devicesPage: signIn.devicesPages[.company]) {
                 EmptyView()
             } below: {
                 HStack(spacing: 8) {
@@ -227,6 +237,8 @@ private struct AccountRow<Trailing: View, Below: View>: View {
     let title: String
     let detail: String
     let error: String?
+    /// 電腦數超過方案：錯誤下面放「管理已登入的電腦…」
+    let devicesPage: URL?
     /// 停用（雲端還沒開放，R136.8）：圖示和字變淡
     let enabled: Bool
     /// 公司的 logo（R142.1）：有就取代圖示
@@ -234,12 +246,13 @@ private struct AccountRow<Trailing: View, Below: View>: View {
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var below: Below
 
-    init(symbol: String, title: String, detail: String, error: String?, enabled: Bool = true, logo: NSImage? = nil,
+    init(symbol: String, title: String, detail: String, error: String?, devicesPage: URL? = nil, enabled: Bool = true, logo: NSImage? = nil,
          @ViewBuilder trailing: () -> Trailing, @ViewBuilder below: () -> Below = { EmptyView() }) {
         self.symbol = symbol
         self.title = title
         self.detail = detail
         self.error = error
+        self.devicesPage = devicesPage
         self.enabled = enabled
         self.logo = logo
         self.trailing = trailing()
@@ -278,6 +291,10 @@ private struct AccountRow<Trailing: View, Below: View>: View {
                     Label { Text(error).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                }
+                if let devicesPage {
+                    Button("管理已登入的電腦…") { NSWorkspace.shared.open(devicesPage) }
+                        .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
                 }
             }
         }
@@ -422,6 +439,13 @@ struct CloudAccountSettings: View {
                     Text(message).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                     Button(signIn.busy == .cloud ? "登入中…" : "重新登入") { signIn.signIn(.cloud, session: webAuthenticationSession, model: model) }
                         .disabled(signIn.busy != nil)
+                    // 重新登入失敗的原因（電腦數超過方案這類）：不寫出來的話按了像沒反應
+                    if let error = signIn.errors[.cloud] {
+                        Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let page = signIn.devicesPages[.cloud] {
+                        Button("管理已登入的電腦…") { NSWorkspace.shared.open(page) }
+                    }
                 }
                 if let cloud, cloud.workspaces.count > 1 {
                     Picker("算在", selection: Binding(get: { cloud.workspace ?? "" }, set: { id in Task { await server.selectWorkspace(id) } })) {

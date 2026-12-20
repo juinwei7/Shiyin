@@ -22,6 +22,8 @@ public sealed partial class EnterpriseTests : IDisposable
     {
         public readonly TestServer Server = new();
         public readonly List<string> Requests = [];
+        /// <summary>換 token 的請求帶的電腦代號（M§36.2、D272）</summary>
+        public readonly List<(string Grant, string? Key)> DeviceKeys = [];
         public string? Code;
         public string? Challenge;
         public string Refresh = "refresh-1";
@@ -164,6 +166,7 @@ public sealed partial class EnterpriseTests : IDisposable
                 case ("POST", "/api/v1/auth/token"):
                 {
                     var o = JsonNode.Parse(body)!.AsObject();
+                    lock (Requests) DeviceKeys.Add((o["grant_type"]!.GetValue<string>(), o["deviceKey"]?.GetValue<string>()));
                     if (o["grant_type"]!.GetValue<string>() == "authorization_code")
                     {
                         var verifier = o["code_verifier"]!.GetValue<string>();
@@ -638,6 +641,23 @@ public sealed partial class EnterpriseTests : IDisposable
         var token = await reopened.AccessToken();
         Assert.NotEqual(before, token);
         Assert.Equal(fake.Access, token);
+    }
+
+    [Fact]
+    public async Task TokenRequestsCarryTheDeviceKey()
+    {
+        // 電腦改了名稱伺服器也認得是同一台（M§36.2、D272）：登入、換 token 都帶同一個代號；每台伺服器拿到的不一樣；沒給 seed 不帶
+        var server = new EnterpriseServer(settings, http, secrets, "4.2.0", "測試的筆電") { AllowLocalHttp = true, DeviceSeed = "machine-guid-1" };
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        server.InvalidateAccess();
+        await server.AccessToken();
+        var key = EnterpriseServer.DeviceKey(new Uri(fake.Server.Url), "machine-guid-1");
+        Assert.Matches("^[0-9a-f]{32}$", key);
+        Assert.Equal([("authorization_code", key), ("refresh_token", key)], fake.DeviceKeys);
+        Assert.NotEqual(key, EnterpriseServer.DeviceKey(new Uri("https://shiyin-api.weibuilds.com"), "machine-guid-1"));
+        fake.DeviceKeys.Clear();
+        await SignedIn();
+        Assert.Equal([("authorization_code", (string?)null)], fake.DeviceKeys);
     }
 
     [Fact]

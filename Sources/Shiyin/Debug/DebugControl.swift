@@ -1578,6 +1578,7 @@ enum DebugControl {
                     model.refreshEnvironment()
                 }
             case "logout": Task { await EnterpriseServer.shared.signOut(); model.refreshEnvironment() }
+            case "devemail": AccountSignIn.debugDevEmail = args.count > 2 ? args[2] : nil   // devemail <信箱>：下一次按畫面上的「登入或註冊」「重新登入」改用開發用的登入（不開瀏覽器）
             case "expire": EnterpriseServer.shared.debugExpireAccess()
             case "glossary": Task { await EnterpriseServer.shared.refreshGlossary() }   // 重新拿公司詞彙表（R53）
             case "refresh": Task { await EnterpriseServer.shared.refreshInfo(); model.refreshEnvironment() }   // 重新讀伺服器的資訊（R51.5、R50.9）

@@ -3889,6 +3889,32 @@
     "status": 403,
     "body": {
      "error": {
+      "kind": "quota_exceeded",
+      "message": "你的方案最多 2 台電腦同時登入。請先到「我的訂閱」（https://shiyin.example.com/account/devices/）登出一台，再從拾音登入。",
+      "limit": "devices",
+      "used": 2,
+      "max": 2,
+      "url": "https://shiyin.example.com/account/devices/"
+     }
+    }
+   },
+   {
+    "status": 403,
+    "body": {
+     "error": {
+      "kind": "quota_exceeded",
+      "message": "你的方案最多 2 台電腦同時登入。",
+      "limit": "devices",
+      "used": 2,
+      "max": 2,
+      "url": "javascript:alert(1)"
+     }
+    }
+   },
+   {
+    "status": 403,
+    "body": {
+     "error": {
       "kind": "forbidden",
       "message": "帳號被停用"
      }

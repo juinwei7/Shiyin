@@ -5879,6 +5879,23 @@
         }
       }
     },
+    "你的方案最多 %lld 台電腦同時登入，已經滿了。先在「已登入的電腦」登出一台，再回來登入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的方案最多 %lld 台电脑同时登录，已经满了。先在“已登录的电脑”退出登录一台，再回来登录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your plan allows %lld signed-in computers, and they're all in use. Sign out one under \"Signed-in computers\", then sign in here again."
+          }
+        }
+      }
+    },
     "你看不到同事放的會議了；你放的會議留在這台電腦的同名資料夾，同事看不到。": {
       "extractionState": "manual",
       "localizations": {
@@ -11554,6 +11571,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Also create a link"
+          }
+        }
+      }
+    },
+    "同時登入的電腦已經滿了。先在「已登入的電腦」登出一台，再回來登入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同时登录的电脑已经满了。先在“已登录的电脑”退出登录一台，再回来登录。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All your signed-in computer slots are in use. Sign out one under \"Signed-in computers\", then sign in here again."
           }
         }
       }
@@ -28977,6 +29011,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manage…"
+          }
+        }
+      }
+    },
+    "管理已登入的電腦…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "管理已登录的电脑…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Manage Signed-in Computers…"
           }
         }
       }

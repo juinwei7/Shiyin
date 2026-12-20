@@ -46,6 +46,9 @@ struct EnterpriseServerSettings: View {
                 if let error = signIn.errors[.company] {
                     Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
                 }
+                if let page = signIn.devicesPages[.company] {
+                    Button("管理已登入的電腦…") { NSWorkspace.shared.open(page) }
+                }
             }
             // 公司規定（R142.3）：資料保留、匯出浮水印
             if !CompanyPolicy.lines(account).isEmpty {

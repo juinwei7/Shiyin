@@ -450,6 +450,12 @@ public sealed class NotesTabs
         if (offering && AccountSignIn.Error(AccountSignIn.Target.Cloud) is { } error)
             column.Children.Add(Ui.Split(new FontIcon { Glyph = "\uE7BA", FontSize = 13, Foreground = Ui.Secondary, Margin = new Thickness(0, 2, 0, 0) },
                 Ui.Text(error, 13, color: Ui.Secondary), 6, GridLength.Auto));
+        // 電腦數超過方案（R136.3）：同設定的帳號頁
+        if (offering && AccountSignIn.DevicesButton(AccountSignIn.Target.Cloud) is { } devices)
+        {
+            devices.HorizontalAlignment = HorizontalAlignment.Left;
+            column.Children.Add(devices);
+        }
         return column;
     }
 

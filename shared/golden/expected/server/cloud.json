@@ -287,6 +287,7 @@
       },
       "kind" : "quota_exceeded",
       "quota" : {
+        "devicesPage" : null,
         "limit" : "transcribeMinutes",
         "max" : 60,
         "resetsAt" : "2026-12-01T00:00:00+08:00",
@@ -307,6 +308,7 @@
       },
       "kind" : "quota_exceeded",
       "quota" : {
+        "devicesPage" : null,
         "limit" : "transcribeMinutes",
         "max" : null,
         "resetsAt" : null,
@@ -328,6 +330,7 @@
       },
       "kind" : "quota_exceeded",
       "quota" : {
+        "devicesPage" : null,
         "limit" : "summaries",
         "max" : null,
         "resetsAt" : null,
@@ -350,6 +353,7 @@
       },
       "kind" : "quota_exceeded",
       "quota" : {
+        "devicesPage" : null,
         "limit" : "maxMeetingMinutes",
         "max" : 120,
         "resetsAt" : null,
@@ -373,12 +377,63 @@
       },
       "kind" : "quota_exceeded",
       "quota" : {
+        "devicesPage" : null,
         "limit" : "shareGB",
         "max" : 5,
         "resetsAt" : null,
         "used" : 5
       },
       "text" : "分享的空間用完了"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "devices",
+            "max" : 2,
+            "message" : "你的方案最多 2 台電腦同時登入。請先到「我的訂閱」（https://shiyin.example.com/account/devices/）登出一台，再從拾音登入。",
+            "url" : "https://shiyin.example.com/account/devices/",
+            "used" : 2
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "devicesPage" : "https://shiyin.example.com/account/devices/",
+        "limit" : "devices",
+        "max" : 2,
+        "resetsAt" : null,
+        "used" : 2
+      },
+      "text" : "你的方案最多 2 台電腦同時登入，已經滿了。先在「已登入的電腦」登出一台，再回來登入。"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+          "error" : {
+            "kind" : "quota_exceeded",
+            "limit" : "devices",
+            "max" : 2,
+            "message" : "你的方案最多 2 台電腦同時登入。",
+            "url" : "javascript:alert(1)",
+            "used" : 2
+          }
+        },
+        "status" : 403
+      },
+      "kind" : "quota_exceeded",
+      "quota" : {
+        "devicesPage" : null,
+        "limit" : "devices",
+        "max" : 2,
+        "resetsAt" : null,
+        "used" : 2
+      },
+      "text" : "你的方案最多 2 台電腦同時登入。"
     },
     {
       "expiresLogin" : true,

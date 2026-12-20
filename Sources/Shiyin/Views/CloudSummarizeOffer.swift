@@ -30,6 +30,10 @@ struct CloudSummarizeOffer: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            // 電腦數超過方案（R136.3）：同設定的帳號頁
+            if let page = signIn.devicesPages[.cloud] {
+                Button("管理已登入的電腦…") { NSWorkspace.shared.open(page) }
+            }
         }
         .sheet(item: Binding(get: { model.cloudOfferRequest.map(request) }, set: { if $0 == nil { model.cloudOfferRequest = nil } })) {
             ConfirmSheet(request: $0)

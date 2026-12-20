@@ -236,9 +236,9 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     /// 從引導、「帳號」對話框開始的回到那裡（那一列換成已登入，失敗的原因寫在那一列，R136.3）；
     /// 從會議頁的「用拾音雲端整理」開始的回到主視窗，成功就改用雲端、整理那場，失敗的原因寫在那一排，不打開設定（R148.3）
     /// </summary>
-    public void EnterpriseSignedIn(string? error)
+    public void EnterpriseSignedIn(string? error, Uri? devicesPage = null)
     {
-        switch (AccountSignIn.Finished(error))
+        switch (AccountSignIn.Finished(error, devicesPage))
         {
             case AccountSignIn.Origin.Onboarding:
                 onboarding?.Activate();

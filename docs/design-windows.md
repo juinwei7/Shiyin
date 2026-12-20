@@ -1105,7 +1105,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.67 帳號、分享的權限（R136、R137，M§109）
 
-- **Core**：`ServerNames`（`Localization/ServerNames.cs`）：拿不到 `EnterpriseServer` 的地方（整理工具的名稱 `LLMProvider.Enterprise.Label()`／`ShortLabel()`、`SummarizerProblem.Message`、`EnterpriseException.Of` 沒給 `cloud` 時）照存著的帳號換字，App 啟動時接上 `IsCloud`，沒接（測試、shiyin-mcp）當成公司。`CloudQuota`（`Model/CloudQuota.cs`）：403 `quota_exceeded` 的解析和 R136.7 的字（轉錄、整理都用，所以放 Core）；`DateText.ServerDay` 是伺服器時間換成這台電腦的日期（同 Mac 的 `ShareDate.day`）。
+- **Core**：`ServerNames`（`Localization/ServerNames.cs`）：拿不到 `EnterpriseServer` 的地方（整理工具的名稱 `LLMProvider.Enterprise.Label()`／`ShortLabel()`、`SummarizerProblem.Message`、`EnterpriseException.Of` 沒給 `cloud` 時）照存著的帳號換字，App 啟動時接上 `IsCloud`，沒接（測試、shiyin-mcp）當成公司。`CloudQuota`（`Model/CloudQuota.cs`）：403 `quota_exceeded` 的解析和 R136.7 的字（轉錄、整理都用，所以放 Core）；電腦數超過方案（`limit: "devices"`）的 `url` 是 `DevicesPage`，`AccountSignIn` 記在那一列、`Row`／`AccountRows` 放「管理已登入的電腦…」（R136.3、M§109.2）；換 token 帶的 `deviceKey`（M§36.2、D272）由 `EnterpriseServer.DeviceSeed` 算，App 給登錄檔的 `MachineGuid`（64 位元的檢視，讀不到時用設定 `deviceKeySeed` 的隨機值）；`DateText.ServerDay` 是伺服器時間換成這台電腦的日期（同 Mac 的 `ShareDate.day`）。
 - **Services**：
   - `EnterpriseInfo.Cloud`、`EnterpriseAccount.Cloud`（照 info 的 `cloud` 記進 settings.json 的帳號）、`EnterpriseServer.Kind`（`EnterpriseKind.None／Company／Cloud`）、`IsCloud`、`Named(company, cloud)`、`DisplayName`（「拾音雲端」或「企業伺服器（公司名）」）。錯誤訊息照登入的是哪一種（或正在連的是不是雲端的網址：登入雲端時還沒有帳號）換字。
   - `CloudService`（`CloudService.cs`）：`Released`（還沒開放，`false`）、`DefaultUrl`（`https://shiyin-api.weibuilds.com`）、設定的鍵 `cloudWorkspace`、`accountPromptShown`；`EnterpriseServer.CloudDebugUrl`（DEBUG 的 `--set cloudServerURL=<網址>`，AppHost 給，同 Mac 的 `-cloudServerURL`）打開雲端並指定網址，`CloudAvailable`、`CloudUrl`。
