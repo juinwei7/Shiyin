@@ -91,6 +91,48 @@ public sealed class Diarizer : IDisposable
         return new Output([.. numbered], Voiceprints(numbered, pieces), seconds, SpeakerRules.Measure(chunks), chunks);
     }
 
+    /// <summary>
+    /// 外面已經分好的說話者段落（雲端的顯示卡工人用 Nemotron-3，design-windows §9；app 不用）：照第一次出現的順序編號（從 1 開始），
+    /// 每位說話者的說話秒數、聲紋同 Diarize（最長的幾段加起來到 60 秒，每段切成約 pieceSeconds 秒的小段，依長度加權平均）。
+    /// 只有算聲紋的那幾段要 embed（一次給全部的時段，回傳同樣順序的聲紋，太短的是 null）；分不準的提醒是 sherpa 細分的做法，這裡沒有（null）。
+    /// 段落可以重疊（同時兩個人說話）
+    /// </summary>
+    public static Output FromTurns(IReadOnlyList<(double Start, double End, int Speaker)> turns,
+                                   Func<IReadOnlyList<(double Start, double End)>, IReadOnlyList<float[]?>> embed, double pieceSeconds = 3)
+    {
+        var sorted = turns.Where(t => t.End > t.Start).OrderBy(t => t.Start).ThenBy(t => t.End).ToList();
+        var numbering = new Dictionary<int, int>();
+        var numbered = new SpeakerRules.Turn[sorted.Count];
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            if (!numbering.TryGetValue(sorted[i].Speaker, out var n)) numbering[sorted[i].Speaker] = n = numbering.Count + 1;
+            numbered[i] = new SpeakerRules.Turn(n, sorted[i].Start, sorted[i].End);
+        }
+        var seconds = new Dictionary<int, double>();
+        foreach (var t in numbered) seconds[t.Speaker] = seconds.GetValueOrDefault(t.Speaker) + (t.End - t.Start);
+        // 算聲紋要用的段落：同 Voiceprints 的挑法（1 秒以上、由長到短、加到 60 秒），只切這幾段
+        var spans = new List<(int Turn, double Start, double End)>();
+        foreach (var speaker in numbering.Values)
+        {
+            var total = 0.0;
+            foreach (var i in Enumerable.Range(0, numbered.Length).Where(i => numbered[i].Speaker == speaker && numbered[i].End - numbered[i].Start >= 1)
+                         .OrderByDescending(i => numbered[i].End - numbered[i].Start))
+            {
+                if (total >= 60) break;
+                var (start, end) = (numbered[i].Start, numbered[i].End);
+                var count = Math.Max(1, (int)Math.Round((end - start) / pieceSeconds));
+                var length = (end - start) / count;
+                for (var k = 0; k < count; k++) spans.Add((i, start + k * length, start + (k + 1) * length));
+                total += end - start;
+            }
+        }
+        var embeddings = spans.Count == 0 ? [] : embed([.. spans.Select(s => (s.Start, s.End))]);
+        var pieces = new List<SpeakerClustering.Piece>();
+        for (var i = 0; i < spans.Count && i < embeddings.Count; i++)
+            if (embeddings[i] is { } e) pieces.Add(new SpeakerClustering.Piece(spans[i].Turn, spans[i].Start, spans[i].End, e));
+        return new Output([.. numbered], Voiceprints(numbered, pieces), seconds, null, []);
+    }
+
     /// <summary>sherpa-onnx 切的段落（sherpa 的編號，依開始時間排好），每段切成小段的聲紋</summary>
     public ((double Start, double End, int Speaker)[] Turns, List<SpeakerClustering.Piece> Pieces) Segment(
         float[] samples, Action<double>? progress = null, CancellationToken cancel = default)

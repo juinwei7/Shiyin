@@ -835,6 +835,42 @@ public sealed class ServicesTests : IDisposable
         finally { Whisper.WhisperEngine.NativeDirectory = null; }
     }
 
+    /// <summary>
+    /// 外面分好的說話者段落（雲端的 Nemotron-3，design-windows §9）：照第一次出現的順序編號、說話秒數照段落加（重疊的各算各的），
+    /// 只有算聲紋的那幾段（每人最長的、1 秒以上、加到 60 秒）切成約 3 秒的小段、一次 embed；分不準的提醒沒有
+    /// </summary>
+    [Fact]
+    public void DiarizerTakesTurnsFromOutside()
+    {
+        var calls = new List<IReadOnlyList<(double Start, double End)>>();
+        IReadOnlyList<float[]?> Embed(IReadOnlyList<(double Start, double End)> spans)
+        {
+            calls.Add(spans);
+            // 0.5 秒以下的不算（同 SpeakerEmbedder）；聲紋照時間給，看得出平均了哪幾段
+            return [.. spans.Select(s => s.End - s.Start < 0.5 ? null : new float[] { (float)s.Start, 1 })];
+        }
+        var output = Diarizer.FromTurns([(10, 12, 7), (0, 5, 3), (4, 9, 7), (20, 80, 3), (30, 31, 9), (40, 40.3, 7), (50, 50, 5)], Embed);
+        Assert.Equal([(1, 0.0, 5.0), (2, 4.0, 9.0), (2, 10.0, 12.0), (1, 20.0, 80.0), (3, 30.0, 31.0), (2, 40.0, 40.3)],
+                     output.Turns.Select(t => (t.Speaker, t.Start, t.End)));
+        Assert.Equal(65.0, output.SpeechSeconds[1], 6);
+        Assert.Equal(7.3, output.SpeechSeconds[2], 6);
+        Assert.Equal(1.0, output.SpeechSeconds[3], 6);
+        // 一次 embed：說話者 1 只用最長的 60 秒那段（20 小段），2 用 5 秒（2 小段）和 2 秒（1 小段），3 用 1 秒那段；不到 1 秒的不用
+        var spans = Assert.Single(calls);
+        Assert.Equal(24, spans.Count);
+        Assert.Equal((20.0, 23.0), spans[0]);
+        Assert.Contains((4.0, 6.5), spans);
+        Assert.DoesNotContain(spans, s => s.Start >= 40 && s.Start < 41);
+        Assert.Equal([1, 2, 3], output.Voiceprints.Keys.Order());
+        Assert.Null(output.Quality);
+        Assert.Empty(output.Chunks);
+        // 沒有段落：不 embed
+        calls.Clear();
+        var empty = Diarizer.FromTurns([], Embed);
+        Assert.Empty(empty.Turns);
+        Assert.Empty(calls);
+    }
+
     [Fact]
     public void VulkanPacksUnpackTheRightFiles()
     {

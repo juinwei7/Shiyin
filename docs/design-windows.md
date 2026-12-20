@@ -266,6 +266,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 在哪裡算：`Diarizer.Options.Provider`（`SpeakerEmbedder` 一起帶），app 一律 `cpu`；伺服器的轉錄工人有 NVIDIA 顯示卡時給 `cuda`（要換成 sherpa-onnx 的 GPU 版原生檔），執行緒數也由工人設（`SpeechEngines.DiarizerProvider`、`DiarizerThreads`）。
 
+外面分好的段落（`Diarizer.FromTurns`，只有雲端的轉錄工人用，app 不用）：雲端用 Nemotron-3-Diarization 分人（最多 8 人；雲端 design §7.7），這裡只補編號（照第一次出現的順序）、每人的說話秒數、聲紋（同第 4 點：每人最長的、1 秒以上的幾段加到 60 秒，切成約 3 秒的小段一次算），分不準的提醒（第 5 點）是 sherpa 細分的做法、不算（null）。段落可以重疊（同時兩個人說話）：標逐字稿、Qwen／turbo 的分段本來就照重疊最多、照開始時間排的換人處算。
+
 結果（Mac M3 Pro、5 個執行緒；Mac 的 FluidAudio 在括號裡）：AMI ES2004a（英文，17.5 分鐘）4 人、單人說話的時間裡標對 94.9%（94.6%）、50 秒；AISHELL-4（中文，38 分鐘）6 人、96.6%（96.7%）、104 秒；AMI 9 場有 7 場剛好 4 人（ES2004b 多 1 人、ES2002a 少 1 人；Mac 9 場都對）。
 
 - 門檻 0.2～0.35、最小群 20～45 秒在這三組資料上都差不多，取中間。sherpa 內部改用 CAM++ 只快 30%，AISHELL-4 會多分 1 人；兩段都用 CAM++ 時 AISHELL-4 掉到 87.6%。
