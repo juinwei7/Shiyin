@@ -62,6 +62,9 @@ cleanup() {
   [ -n "${LLM_PID:-}" ] && kill "$LLM_PID" 2>/dev/null
   defaults delete "$BUNDLE" >/dev/null 2>&1
   rm -f "$HOME/Library/Preferences/$BUNDLE.plist"
+  # 系統照 bundle id 另外存的快取、網路暫存、視窗狀態（不刪的話每跑一次留一份，2026-12-21 清出幾十份）
+  rm -rf "$HOME/Library/Caches/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE.binarycookies" \
+    "$HOME/Library/Saved Application State/$BUNDLE.savedState"
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -u "$WORK/Shiyin.app" >/dev/null 2>&1
   if [ $FAIL -eq 0 ]; then rm -rf "$WORK"; else echo "失敗時的資料留在 $WORK"; fi
 }

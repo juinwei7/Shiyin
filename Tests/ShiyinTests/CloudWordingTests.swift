@@ -25,7 +25,9 @@ final class CloudWordingTests: ShiyinTestCase {
         override func stopLoading() {}
     }
 
-    private let suite = "com.weiwei.shiyin.tests.cloud-wording-\(UUID().uuidString)"
+    /// 固定的名字：以前每個測試方法用不同的名字（UUID），removePersistentDomain 之後系統還是留下空的 plist，跑一次多好幾個（2026-12-21 清出 111 個）。
+    /// 整套一起跑時登入的設定在程序結束才寫回，最後可能還是留一個空的 com.weiwei.shiyin.tests.cloud-wording.plist，但只會有這一個
+    private let suite = "com.weiwei.shiyin.tests.cloud-wording"
     private var savedDelays: [Double] = []
     private var savedNetworkDelay: Double = 0
 
@@ -46,6 +48,7 @@ final class CloudWordingTests: ShiyinTestCase {
         APIRequest.networkRetryDelay = savedNetworkDelay
         NetworkStatus.testOverride = nil
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(atPath: NSHomeDirectory() + "/Library/Preferences/\(suite).plist")
         unsetenv("SHIYIN_DEBUG_LOGIN_SUITE")
         try await super.tearDown()
     }
