@@ -2691,7 +2691,8 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 剛打開的 app 有一小段時間算前景：測試版一打開就開始錄音時活動開得起來，過一陣子才開始的就要等前景（第一次實測會成功是這個原因）。
 - `screencapture` 拍得到系統的島（自己的錄音島 `sharingType = .none` 拍不到）：分享整個螢幕時會出現，跟 R81.7 不同（內容只有紅點和時間）。
 - 自己的錄音島跟系統的島在同一個位置（瀏海兩邊），同時開會疊在一起。
-- 還沒試：外接螢幕的選單列、全螢幕的 app、Developer ID 簽的版本、更新次數的上限。
+- Developer ID：CI（xcode-27）手動跑的 Developer ID 版（只建置）appex 有 `Metadata.appintents`、Developer ID＋Hardened Runtime、公證和 staple 都過；本機的 DEBUG 換 bundle id 後用 Developer ID＋Hardened Runtime 重簽（不帶 iCloud 的描述檔），活動開得起來、系統的島畫得出來、按鈕的通知主程式收得到。
+- 還沒試：外接螢幕的選單列、全螢幕的 app、更新次數的上限。
 
 **驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`supported`：這版有沒有編進去、系統夠不夠新；`enabled`：系統設定允不允許；`active`、`showing`（狀態是 active／stale）、`paused`、`hint`、`bookmarked`、`observing`（在聽按鈕的通知）、`error`：開始失敗的原因，`visibility` 是在等前景）；錄音島的 `mode` 是 `system` 表示讓位；`shiyinctl liveactivity press <pause|resume|bookmark|open|stop>` 送跟按鈕一樣的通知（驗主程式這一半，extension 那一半要用手按）；測試用換 bundle id 的複本（上面「實測」）；啟動參數 `-liveActivity NO` 關掉；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
 
