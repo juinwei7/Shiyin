@@ -49,8 +49,8 @@ final class LiveActivityController {
             elapsedWhenPaused: recorder.elapsedSeconds, hint: hint?.text, hintSymbol: hint?.symbol,
             bookmarked: Date() < bookmarkedUntil)
         if let activity, activity.attributes.meetingId == meetingId {
-            // 使用者在系統那邊關掉、系統自己結束：這一場不再開，錄音島接手（R81.13.3）
-            guard activity.activityState == .active || activity.activityState == .stale else {
+            // 使用者在系統那邊關掉、系統自己結束：這一場不再開，錄音島接手（R81.13.3）；.pending（還沒顯示）等它
+            if activity.activityState == .ended || activity.activityState == .dismissed {
                 end()
                 failedMeeting = meetingId
                 log.info("live activity ended by the system")

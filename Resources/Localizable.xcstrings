@@ -37567,19 +37567,19 @@
         }
       }
     },
-    "錄音中的時間和暫停、標記重點、停止的按鈕改在系統的動態島（沒有動態島的 Mac 在選單列），錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的島（只有時間）。": {
+    "錄音中的時間和暫停、標記重點、停止的按鈕改在系統的動態島（沒有動態島的 Mac 在選單列），錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的島（時間、點開時的提醒和按鈕，沒有會議內容）。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "录音中的时间和暂停、标记重点、停止的按钮改在系统的灵动岛（没有灵动岛的 Mac 在菜单栏），录音岛只在提醒、检测会议时出现。共享整个屏幕时对方看得到系统的岛（只有时间）。"
+            "value": "录音中的时间和暂停、标记重点、停止的按钮改在系统的灵动岛（没有灵动岛的 Mac 在菜单栏），录音岛只在提醒、检测会议时出现。共享整个屏幕时对方看得到系统的岛（时间、点开时的提醒和按钮，没有会议内容）。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The recording time and the Pause, Bookmark and Stop buttons move to the system Dynamic Island (the menu bar on Macs without one), and the recording island only appears for alerts and meeting detection. When you share your entire screen, others can see the system island (time only)."
+            "value": "The recording time and the Pause, Bookmark and Stop buttons move to the system Dynamic Island (the menu bar on Macs without one), and the recording island only appears for alerts and meeting detection. When you share your entire screen, others can see the system island (the time, plus alerts and buttons when it's open — never meeting content)."
           }
         }
       }

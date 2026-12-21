@@ -30,6 +30,11 @@ if awk -v v="$SDK_VERSION" 'BEGIN { split(v, a, "."); exit !((a[1] > 27) || (a[1
     echo "沒有 Xcode（只有 Command Line Tools）：不建即時動態" >&2
   fi
 fi
+# 正式版（Developer ID）一定要有即時動態：CI 換了映像、少了工具時建置失敗，不悄悄發出沒有即時動態的版本
+if [ "${SHIYIN_DEVELOPER_ID:-}" = "1" ] && [ -z "$LIVE_ACTIVITY" ]; then
+  echo "SHIYIN_DEVELOPER_ID=1 要 Xcode 27.3 以上建（即時動態，design §57.5），現在的 SDK 是 ${SDK_VERSION}" >&2
+  exit 1
+fi
 SWIFT_FLAGS=()
 [ -n "$LIVE_ACTIVITY" ] && SWIFT_FLAGS=(-Xswiftc -DSHIYIN_LIVE_ACTIVITY)
 # --disable-keychain：下載 whisper.cpp 的 XCFramework 時不要去鑰匙圈找 GitHub 帳密

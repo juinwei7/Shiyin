@@ -72,7 +72,8 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .recording:
             [String(localized: "錄音來源"), String(localized: "麥克風"), String(localized: "麥克風權限設定"), String(localized: "系統錄音權限設定"),
              String(localized: "偵測到線上會議時提醒錄音"), String(localized: "會議結束時自動停止錄音"), String(localized: "在螢幕上方顯示錄音島"),
-             String(localized: "用系統的即時動態顯示錄音"), String(localized: "提醒與快捷鍵"), String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
+             String(localized: "提醒與快捷鍵"), String(localized: "字幕"), "Zoom", "Teams", "Google Meet"]
+                + (LiveActivitySupport.isAvailable ? [String(localized: "用系統的即時動態顯示錄音")] : [])   // 這一版有、系統是 27.3 以上才有這個開關（R81.13.6）
         case .transcription:
             [String(localized: "正式轉錄"), String(localized: "轉錄時辨識說話者"), String(localized: "說話者辨識的模型"),
              String(localized: "轉錄前消除喇叭的回音"),
