@@ -48,6 +48,7 @@ export const pricing = {
     ctaYear: '訂閱年繳',
     unit: '每小時會議約 NT${n}',
     assure: '7 天內全額退款・隨時取消・拾音看不到你的卡號',
+    redeem: '有兌換碼嗎？在這裡兌換',
     compare: {
       h2: '方案比較',
       lead: '額度每個月重算；在 iPhone、Mac、Windows 登入同一個帳號都能用。',
@@ -123,6 +124,7 @@ export const pricing = {
     ctaYear: 'Subscribe yearly',
     unit: 'About NT${n} per hour of meetings',
     assure: 'Full refund within 7 days · Cancel anytime · We never see your card number',
+    redeem: 'Have a code? Redeem it here',
     compare: {
       h2: 'Compare plans',
       lead: 'Allowances reset every month. Sign in with the same account on iPhone, Mac and Windows.',
@@ -198,6 +200,7 @@ export const pricing = {
     ctaYear: '年払いで契約',
     unit: '会議 1 時間あたり約 NT${n}',
     assure: '7 日以内なら全額返金・いつでも解約・カード番号は拾音に届きません',
+    redeem: 'コードをお持ちですか？ こちらで引き換え',
     compare: {
       h2: 'プランの比較',
       lead: '利用枠は毎月リセットされます。iPhone・Mac・Windows で同じアカウントにログインして使えます。',
@@ -256,8 +259,8 @@ const LOCALE = { zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' };
 
 /**
  * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
- * escape：pages.mjs 的跳脫；hrefs：這個語言的網址（download、iphone、enterprise、refund、signin、checkout；
- * 沒有產生雲端網頁時 signin、checkout 是 null，按鈕改到 iPhone 頁）；stats：GitHub 星星、下載次數
+ * escape：pages.mjs 的跳脫；hrefs：這個語言的網址（download、iphone、enterprise、refund、signin、checkout、redeem；
+ * 沒有產生雲端網頁時 signin、checkout、redeem 是 null，按鈕改到 iPhone 頁、不放兌換碼）；stats：GitHub 星星、下載次數
  */
 export function pricingBody(lang, { escape, hrefs, stats }) {
   const t = pricing[lang];
@@ -315,6 +318,7 @@ ${rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${val
   ${PLANS.map(card).join('\n  ')}
   </div>
   <p class="plan-assure">${t.assure}</p>
+  ${hrefs.redeem ? `<p class="plan-redeem"><a href="${escape(hrefs.redeem)}">${t.redeem} →</a></p>` : ''}
 </section>
 
 <section class="pr-compare" id="compare" data-reveal>

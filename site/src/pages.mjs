@@ -583,6 +583,8 @@ export function pricingPage({ lang, site, css, plansCss, pricingCss, windows, st
       download: `${ROUTES.home(lang)}#download`, iphone: ROUTES.iphone(lang), enterprise: ROUTES.enterprise(lang), refund: ROUTES.refund(lang),
       signin: cloudPages ? cloudSignin(lang) : null,
       checkout: cloudPages ? `${prefix}/checkout/` : null,
+      // 兌換碼（雲端 design §21.4）：app 的「升級方案…」打開這一頁，在這裡就能兌，app 不用改
+      redeem: cloudPages ? `${prefix}/redeem/` : null,
     } }),
   });
 }

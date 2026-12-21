@@ -40,6 +40,8 @@
 .plan-points li:lang(zh), .plan-points li:lang(ja) { word-break: keep-all; overflow-wrap: anywhere; }
 .plan-points svg { position: absolute; left: 0; top: .2em; color: var(--accent); }
 .plan-assure { margin-top: 20px; color: var(--muted); font-size: 14px; line-height: 1.6; text-align: center; }
+/* 兌換碼的入口（雲端 design §21.4）：方案卡下面一行 */
+.plan-redeem { margin-top: 6px; font-size: 14px; text-align: center; }
 .plan-assure a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); }
 
 @media (max-width: 860px) {

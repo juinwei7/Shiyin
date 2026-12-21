@@ -170,6 +170,11 @@ const initial = (name: string) => (Array.from((name || '?').trim())[0] ?? '?').t
 
 function signIn() {
   forget();
+  if (PAGE === 'redeem' && location.hash.length > 1) {
+    let code = '';
+    try { code = decodeURIComponent(location.hash.slice(1)); } catch { /* 壞掉的就不帶 */ }
+    if (code) { location.href = redeemSignIn(code); return; }
+  }
   location.href = page('/signin/') + '?return=' + encodeURIComponent(here());
 }
 
@@ -482,7 +487,9 @@ async function accountPage() {
   const apple = sub?.managedBy === 'app_store';
   const paddle = !apple && sub?.source === 'paddle';
   const manual = !apple && sub?.source === 'manual';
-  const free = !sub || (!apple && !paddle && !manual);
+  // 兌換碼兌來的會員（雲端 design §21.4）：到期回免費方案，按鈕給「訂閱方案」
+  const redeemed = !apple && sub?.source === 'redeem';
+  const free = !sub || (!apple && !paddle && !manual && !redeemed);
   const plans: Json = plansResult.status === 'fulfilled' ? plansResult.value : null;
   const paidPlans = (plans?.plans ?? []).filter((p: Json) => p.prices?.length);
   const top = paidPlans.length ? paidPlans[paidPlans.length - 1].id === data.plan.id : data.plan.id === 'pro';
@@ -492,10 +499,12 @@ async function accountPage() {
   const next = sub?.scheduledPlan ? fmt(t.next, { plan: sub.scheduledPlan.name }) : '';
   const status = apple || paddle
     ? (sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : paddle && sub.status === 'past_due' ? t.pastDue : fmt(t.renews, { date: day(sub.periodEnd) })) + next
-    : manual ? fmt(t.manual, { date: day(sub.periodEnd) }) : fmt(t.resetsOn, { date: day(data.periodEnd) });
+    : manual ? fmt(t.manual, { date: day(sub.periodEnd) })
+    : redeemed ? fmt(t.redeemed, { title: sub.redeem?.title?.[LANG] ?? sub.redeem?.title?.zh ?? '', date: day(sub.periodEnd) }).replace('（）', '').replace(' ()', '')
+    : fmt(t.resetsOn, { date: day(data.periodEnd) });
   const heroAction = apple
     ? (sub.manageUrl ? h('a', { class: 'btn', href: sub.manageUrl, target: '_blank', rel: 'noopener' }, t.manageApple) : null)
-    : h('a', { class: `btn${free ? ' primary' : ''}`, href: page('/account/plans/') }, free ? t.upgradePlan : t.change);
+    : h('a', { class: `btn${free || redeemed ? ' primary' : ''}`, href: page('/account/plans/') }, free ? t.upgradePlan : redeemed ? t.subscribe : t.change);
   const hero = h('section', { class: 'acct-hero' },
     h('div', { class: 'acct-hero-main' }, h('p', { class: 'acct-label' }, t.currentPlan), h('p', { class: 'acct-plan' }, data.plan.name),
       h('p', { class: 'muted' }, status), apple ? h('p', { class: 'hint' }, t.appStore) : null),
@@ -577,7 +586,16 @@ async function accountPage() {
     });
     mail = card(t.mail, h('label', { class: 'check' }, quota, ' ', t.mailQuota), h('p', { class: 'hint' }, t.mailHint));
   }
-  renderAccount('account', head(t.h1), hero, usage, upsell, subscription, h('div', { class: 'acct-two' }, mail, who));
+  // 兌換碼：送出就到兌換頁（碼放在 # 後面）
+  const code = h('input', { type: 'text', name: 'code', required: true, maxlength: '40', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+    placeholder: T.redeem.placeholder, 'aria-label': t.redeemH }) as HTMLInputElement;
+  const redeemForm = h('form', { class: 'row' }, code, h('button', { type: 'submit', class: 'btn' }, t.redeemButton));
+  redeemForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (code.value.trim()) location.href = page('/redeem/') + '#' + encodeURIComponent(code.value.trim());
+  });
+  const redeem = card(t.redeemH, h('p', { class: 'hint' }, t.redeemHint), redeemForm);
+  renderAccount('account', head(t.h1), hero, usage, upsell, subscription, h('div', { class: 'acct-two' }, mail, who), redeem);
   if (flash) notice(flash);
 }
 
@@ -603,6 +621,125 @@ function unsubscribedPage() {
     render(head(t.h1, t.lead), card(null, h('p', {}, t.again), back));
   }));
   render(head(t.confirmH1, t.confirmLead), card(null, h('div', { class: 'row' }, confirm)));
+}
+
+// MARK: 兌換碼（雲端 design §21.4）：碼放在 # 後面（不進伺服器、Cloudflare 的紀錄）。沒登入先看得到能拿到什麼，
+// 「登入後領取」走登入頁、登入完回到這一頁再按領取；領到之後給下載拾音和在 app 登入的說明
+
+function redeemPage() {
+  let code = '';
+  try { code = decodeURIComponent(location.hash.slice(1)).trim(); } catch { /* 壞掉的 %：當成沒帶碼 */ }
+  // 登入前放進這個分頁的碼（登入的網址不帶碼，不進伺服器的紀錄）：拿出來放回 #，只在瀏覽器裡
+  if (!code) {
+    try { code = sessionStorage.getItem(REDEEM_KEY) ?? ''; sessionStorage.removeItem(REDEEM_KEY); } catch { /* 記不住就重打 */ }
+    if (code) history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(code));
+  }
+  if (!code) return redeemForm();
+  return redeemOffer(code);
+}
+const REDEEM_KEY = 'shiyinRedeem';
+
+/** 去登入、回到兌換頁：碼先放進這個分頁的 sessionStorage，登入的網址只帶 /redeem/（記不住時才把碼放在 # 後面） */
+function redeemSignIn(code: string): string {
+  try { sessionStorage.setItem(REDEEM_KEY, code); return page('/signin/') + '?return=' + encodeURIComponent(page('/redeem/')); }
+  catch { return page('/signin/') + '?return=' + encodeURIComponent(page('/redeem/') + '#' + encodeURIComponent(code)); }
+}
+
+// 錯誤的說明：not_started、has_redeemed 帶日期
+function redeemProblem(kind: string, at?: string | null): string {
+  const t = T.redeem.errors;
+  return fmt(t[kind] ?? T.common.error, { date: day(at) });
+}
+
+function redeemForm(value = '', problem: string | null = null) {
+  const t = T.redeem;
+  const input = h('input', { type: 'text', name: 'code', required: true, maxlength: '40', value, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
+    placeholder: t.placeholder, 'aria-label': t.code }) as HTMLInputElement;
+  const form = h('form', { class: 'stack' }, input, h('button', { type: 'submit', class: 'btn primary wide' }, t.check));
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const next = input.value.trim();
+    if (!next) return;
+    history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(next));
+    redeemOffer(next);
+  });
+  render(h('div', { class: 'cloud-auth redeem' }, head(t.h1, t.lead), problem ? h('p', { class: 'cloud-notice bad', role: 'alert' }, problem) : null, form));
+  input.focus();
+}
+
+// 能拿到什麼：會員（天數或到哪天）、加額度（數量、有效天數）
+function redeemRewards(rewards: Json[]): HTMLElement {
+  const t = T.redeem;
+  const keep = (text: string) => LANG === 'en' ? text : text.replace(/ /g, '\u00a0');
+  const items = rewards.map((r: Json) => {
+    if (r.kind === 'plan') return fmt(t.plan, { plan: r.plan?.name ?? r.plan?.id ?? '', length: r.until ? fmt(t.until, { date: r.until }) : fmt(t.days, { n: number(r.days ?? 0) }) });
+    const text = fmt(t.grants[r.key] ?? r.key, { n: number(r.amount ?? 0, 1) });
+    return text + (r.until ? fmt(t.grantUntil, { date: r.until }) : r.days ? fmt(t.grantDays, { n: number(r.days) }) : '');
+  });
+  return h('ul', { class: 'plan-points' }, ...items.map((text: string) => h('li', {}, icon('tick', 16), keep(text))));
+}
+
+async function redeemOffer(code: string) {
+  const t = T.redeem;
+  render(h('p', { class: 'cloud-loading' }, T.common.loading));
+  let offer: Json;
+  try {
+    offer = await post('/redeem/check', { code });
+  } catch (error) {
+    if (error instanceof ApiError && (error.kind === 'not_found' || error.kind === 'busy')) return redeemForm(code, redeemProblem(error.kind));
+    return fail(error);
+  }
+  const title = offer.title?.[LANG] ?? offer.title?.zh ?? t.h1;
+  const meta = [offer.remaining != null ? fmt(t.remaining, { n: number(offer.remaining) }) : null, offer.endsAt ? fmt(t.endsAt, { date: dayTime(offer.endsAt) }) : null]
+    .filter(Boolean).join(' · ');
+  const another = h('p', { class: 'center' }, h('a', { href: page('/redeem/'), onclick: (event: Event) => {
+    event.preventDefault();
+    history.replaceState(null, '', location.pathname + location.search);
+    redeemForm();
+  } }, t.another));
+  const parts: Child[] = [head(title), h('section', { class: 'cloud-card' }, h('h2', {}, t.youGet), redeemRewards(offer.rewards ?? []), meta ? h('p', { class: 'hint' }, meta) : null)];
+  if (!offer.ok) {
+    parts.push(h('p', { class: 'cloud-notice bad', role: 'alert' }, redeemProblem(offer.problem?.kind, offer.problem?.at)));
+    if (offer.problem?.kind === 'already' || offer.problem?.kind === 'has_redeemed' || offer.problem?.kind === 'has_plan')
+      parts.push(h('div', { class: 'stack' }, h('a', { class: 'btn wide', href: page('/account/') }, t.account)));
+    parts.push(another);
+    return render(h('div', { class: 'cloud-auth redeem' }, ...parts));
+  }
+  if (!offer.signedIn) {
+    parts.push(h('div', { class: 'stack' }, h('a', { class: 'btn primary wide', href: redeemSignIn(code) }, t.signin)),
+      h('p', { class: 'hint center' }, t.signinHint));
+    return render(h('div', { class: 'cloud-auth redeem' }, ...parts));
+  }
+  const claim = button(t.claim, 'btn primary wide', (b) => act(b, async () => {
+    let done: Json;
+    try {
+      done = await post('/redeem', { code });
+    } catch (error) {
+      // 兌換時才發現的（名額剛好滿了、另一個分頁兌過了）：照查的時候一樣顯示
+      if (error instanceof ApiError && error.status !== 401 && t.errors[error.kind]) {
+        notice(redeemProblem(error.kind, error.detail?.at), true);
+        return;
+      }
+      throw error;
+    }
+    redeemDone(done);
+  }));
+  parts.push(h('div', { class: 'stack' }, claim));
+  render(h('div', { class: 'cloud-auth redeem' }, ...parts));
+}
+
+function redeemDone(done: Json) {
+  const t = T.redeem;
+  history.replaceState(null, '', location.pathname + location.search);   // 網址列不留碼
+  const plan = (done.rewards ?? []).find((r: Json) => r.kind === 'plan');
+  const lead = plan && done.planEnd ? fmt(t.donePlan, { plan: plan.plan?.name ?? '', date: day(done.planEnd) }) : t.doneGrant;
+  const downloads = h('div', { class: 'row redeem-download' },
+    h('a', { class: 'btn', href: page('/') + '#download' }, 'Mac'),
+    h('a', { class: 'btn', href: page('/windows/') + '#download' }, 'Windows'),
+    h('a', { class: 'btn', href: page('/download/iphone') }, 'iPhone'));
+  render(h('div', { class: 'cloud-auth redeem' }, head(t.done, lead),
+    h('section', { class: 'cloud-card' }, redeemRewards(done.rewards ?? []), h('p', {}, t.howToUse), downloads),
+    h('div', { class: 'stack' }, h('a', { class: 'btn wide', href: page('/account/') }, t.account))));
 }
 
 async function devicesPage() {
@@ -751,13 +888,16 @@ async function plansPage() {
   // 訂閱的週期（舊的 api 沒有就是 null）：年繳的人一打開就看年繳
   const interval = sub?.interval === 'year' || sub?.interval === 'month' ? sub.interval : null;
   const body: Child[] = [head(t.h1, t.lead),
+    // 兌換來的會員（雲端 design §21.4）：每個方案都買得到，訂了之後換成訂的那個
+    data.redeemed ? h('p', { class: 'cloud-notice' }, fmt(t.redeemedNote, { plan: data.redeemed.plan ?? '', date: day(data.redeemed.until) })) : null,
     apple ? h('p', { class: 'cloud-notice' }, T.checkout.errors.apple_subscription, ' ',
       apple.manageUrl ? h('a', { href: apple.manageUrl, target: '_blank', rel: 'noopener' }, T.account.manageApple) : null) : null,
     h('div', { class: 'plans-wrap' }, billingSwitch(interval ?? 'month'),
       h('div', { class: 'plan-grid' }, ...data.plans.map((p: Json) => planCard(p, { current: data.current, interval, apple: !!apple, paid }))),
       h('p', { class: 'plan-assure' }, t.assure),
+      h('p', { class: 'plan-redeem' }, h('a', { href: page('/redeem/') }, t.redeem + ' →')),
       h('p', { class: 'center acct-compare' }, h('a', { href: page('/pricing/') + '#compare' }, t.compareAll + ' →')))];
-  if (data.current) return renderAccount('plans', ...body);
+  if (data.current || data.redeemed) return renderAccount('plans', ...body);
   root.classList.add('acct-page');
   render(...body);
 }
@@ -1230,7 +1370,7 @@ async function recordView(id: string, segment: number | null) {
 
 const pages: Record<string, () => unknown> = {
   signin: signinPage, signinApp: signinAppPage, account: accountPage, devices: devicesPage, shares: sharesPage, records: recordsPage, plans: plansPage,
-  delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage, unsubscribed: unsubscribedPage,
+  delete: deletePage, checkout: checkoutPage, share: sharePage, sharedWithMe: sharedWithMePage, unsubscribed: unsubscribedPage, redeem: redeemPage,
 };
 pages[PAGE]?.();
 
@@ -1300,3 +1440,5 @@ function showHash() {
   if (PAGE === 'records') recordsPage();
 }
 window.addEventListener('hashchange', showHash);
+// 兌換碼：只換了 # 後面的碼（從帳號頁、別的連結跳過來）也要重新查
+window.addEventListener('hashchange', () => { if (PAGE === 'redeem') redeemPage(); });

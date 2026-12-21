@@ -264,3 +264,10 @@
   /* 窄的時候摘要在上面：重點收起來，付款表單不用滑很遠 */
   .co-summary .plan-points { display: none; }
 }
+
+/* 兌換碼（雲端 design §21.4）：能拿到什麼的下面一行名額、截止；領到之後的下載按鈕 */
+.redeem .plan-points + .hint { margin-top: 12px; }
+.redeem .cloud-card > .plan-points:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+.redeem .plan-points + p:not(.hint) { margin-top: 16px; }
+.redeem .cloud-card + .stack, .redeem .cloud-card + .cloud-notice { margin-top: 16px; }
+.redeem-download { margin-top: 12px; }
