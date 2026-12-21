@@ -30,8 +30,24 @@
 .cloud .btn.small { padding: 6px 12px; font-size: 13px; }
 .cloud .btn.wide { display: flex; width: 100%; }
 .cloud .link { border: 0; background: none; font: inherit; cursor: pointer; }
-.cloud input[type=email], .cloud input[type=password], .cloud input[type=search], .cloud select { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; }
-.cloud input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 輸入框（雲端的每一頁同一種）：淡底、細框，滑過框深一點；焦點時框接近字的顏色、外面一圈淡淡的光暈（不用強調色）；打錯是紅框 */
+.cloud :is(input[type=text], input[type=email], input[type=password], input[type=search]), .cloud select { width: 100%; height: 44px; padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: 12px; background: color-mix(in srgb, var(--text) 3%, var(--bg));
+  color: var(--text); font: inherit; font-size: 16px; transition: border-color .15s, box-shadow .15s, background-color .15s; }
+.cloud input::placeholder { color: var(--muted); opacity: .8; }
+.cloud :is(input[type=text], input[type=email], input[type=password], input[type=search], select):hover { border-color: color-mix(in srgb, var(--text) 30%, transparent); }
+.cloud :is(input[type=text], input[type=email], input[type=password], input[type=search], select):focus { outline: none; border-color: color-mix(in srgb, var(--text) 62%, transparent);
+  background: var(--bg); box-shadow: 0 0 0 4px color-mix(in srgb, var(--text) 8%, transparent); }
+.cloud input[aria-invalid=true] { border-color: #C4302B; box-shadow: 0 0 0 4px rgba(196, 48, 43, .12); }
+.cloud input[readonly] { color: var(--muted); }
+.cloud input:is([type=checkbox], [type=radio]):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (prefers-color-scheme: dark) { .cloud input[aria-invalid=true] { border-color: #FF8A80; box-shadow: 0 0 0 4px rgba(255, 99, 99, .14); } }
+/* 兌換碼：等寬、大寫顯示（提示字照一般的字） */
+.cloud input.code-field { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.cloud input.code-field::placeholder { font-family: var(--font); font-weight: 400; letter-spacing: 0; text-transform: none; }
+/* 按鈕在等伺服器：原地轉圈，不變淡 */
+.cloud .btn[aria-busy=true] { opacity: 1; cursor: progress; }
+.btn-spin { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; opacity: .85; animation: co-spin .7s linear infinite; }
 .cloud .check { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; line-height: 1.5; }
 .cloud .badge { display: inline-block; padding: 2px 10px; border-radius: 980px; background: var(--soft); color: var(--accent); font-size: 12px; font-weight: 600; vertical-align: middle; }
 .cloud .badge.plain { color: var(--muted); }
@@ -265,9 +281,74 @@
   .co-summary .plan-points { display: none; }
 }
 
-/* 兌換碼（雲端 design §21.4）：能拿到什麼的下面一行名額、截止；領到之後的下載按鈕 */
-.redeem .plan-points + .hint { margin-top: 12px; }
-.redeem .cloud-card > .plan-points:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
-.redeem .plan-points + p:not(.hint) { margin-top: 16px; }
+/* 兌換碼（雲端 design §21.4）：置中的一欄，上面一個禮物；換畫面時淡入、往上浮一點 */
+.redeem { max-width: 440px; margin: 16px auto 0; animation: redeem-in .3s ease-out both; }
+@keyframes redeem-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.redeem .cloud-head { margin: 0 0 24px; text-align: center; }
+.redeem .cloud-head h1 { font-size: 28px; line-height: 1.3; text-wrap: balance; }
+.redeem .cloud-head .lead, .redeem .hint.center { text-wrap: balance; }
+.redeem-badge { display: grid; place-items: center; width: 64px; height: 64px; margin: 0 auto 18px; border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+.redeem-badge .icon { display: flex; }
+/* 輸入：大字置中，錯誤寫在框的下面 */
+.redeem-form { display: grid; gap: 12px; }
+.cloud .redeem-form input.code-field { height: 58px; border-radius: 14px; font-size: 21px; text-align: center; }
+.cloud .redeem-form input.code-field::placeholder { font-size: 16px; }
+.redeem-error { margin: 0; color: #B42318; font-size: 14px; line-height: 1.55; text-align: center; }
+.redeem-error[hidden] { display: none; }
+@media (prefers-color-scheme: dark) { .redeem-error { color: #FF8A80; } }
+.shake { animation: redeem-shake .36s cubic-bezier(.36, .07, .19, .97); }
+@keyframes redeem-shake { 15%, 85% { transform: translateX(-2px); } 30%, 70% { transform: translateX(5px); } 50% { transform: translateX(-6px); } }
+/* 碼像一張小票（虛線框），旁邊「換一個」 */
+.redeem-ticket { display: inline-flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 10px; max-width: 100%; margin-top: 12px; padding: 4px 5px 4px 14px;
+  border: 1px dashed color-mix(in srgb, var(--text) 28%, transparent); border-radius: 999px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.redeem-ticket code { color: var(--text); font: 600 14px/1.5 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .06em; overflow-wrap: anywhere; }
+.redeem-change { padding: 3px 10px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.redeem-change:hover { background: var(--hover); color: var(--text); }
+/* 能拿到什麼：圖示方塊＋一行粗字＋一行灰字；下面隔一條線寫名額、截止。不能領的時候淡一點 */
+.redeem-card > h2 { margin-bottom: 14px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.rewards { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; text-align: left; }
+.rewards li { display: flex; gap: 12px; align-items: center; }
+.reward-icon { display: grid; flex: none; place-items: center; width: 38px; height: 38px; border-radius: 11px; background: var(--soft); color: var(--text); }
+.reward-icon .icon { display: flex; }
+.reward-text { display: grid; min-width: 0; }
+.reward-text b { font-size: 15.5px; font-weight: 600; line-height: 1.45; }
+.reward-text span { color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.redeem-meta { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.redeem-card.unavailable .rewards { opacity: .5; }
 .redeem .cloud-card + .stack, .redeem .cloud-card + .cloud-notice { margin-top: 16px; }
-.redeem-download { margin-top: 12px; }
+.redeem .stack + .hint { margin-top: 14px; }
+.redeem .stack .redeem-error { margin-top: -2px; }
+.redeem-who { margin-top: 14px; color: var(--muted); font-size: 13.5px; text-align: center; overflow-wrap: anywhere; }
+.cloud .redeem-who .link { padding: 0; color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+/* 從連結打開、還在查：骨架晚一點才淡入（很快就回來的話不會閃一下） */
+.redeem-skeleton { animation: redeem-in .3s .25s ease-out both; }
+.redeem-skeleton .redeem-badge, .sk { background: linear-gradient(90deg, var(--soft) 0, var(--hover) 40%, var(--soft) 80%) 0 0 / 300% 100%; animation: sk-shine 1.4s ease-in-out infinite; }
+.sk { border-radius: 8px; }
+.sk-title { width: 62%; height: 30px; margin: 0 auto; }
+.sk-ticket { width: 46%; height: 30px; margin: 14px auto 24px; border-radius: 999px; }
+.sk-line { width: 26%; height: 12px; margin-bottom: 18px; }
+.sk-row { height: 38px; }
+.sk-row + .sk-row { margin-top: 14px; }
+.sk-button { height: 44px; margin-top: 16px; border-radius: 999px; }
+@keyframes sk-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+/* 領到了：付款完成的動畫（.co-done），字和每一項依序浮上來 */
+.redeem-done { max-width: 480px; }
+.redeem-done > :nth-child(2) { animation-delay: .5s; }
+.redeem-done > :nth-child(3) { animation-delay: .58s; }
+.redeem-done > :nth-child(4) { animation-delay: .68s; }
+.redeem-done > :nth-child(5) { animation-delay: .82s; }
+.redeem-done > :nth-child(6) { animation-delay: .92s; }
+.redeem-done .rewards { margin-top: 14px; }
+.redeem-done .rewards li { animation: co-rise .4s ease-out both; }
+.redeem-done .rewards li:nth-child(1) { animation-delay: .76s; }
+.redeem-done .rewards li:nth-child(2) { animation-delay: .84s; }
+.redeem-done .rewards li:nth-child(3) { animation-delay: .92s; }
+.redeem-done .rewards li:nth-child(n+4) { animation-delay: 1s; }
+/* 我的訂閱的兌換卡：輸入框和按鈕同高並排 */
+.redeem-entry { display: flex; gap: 8px; margin-top: 14px; }
+.redeem-entry .code-field { flex: 1; min-width: 0; }
+.cloud .redeem-entry .btn { flex: none; height: 44px; padding: 0 20px; }
+@media (prefers-reduced-motion: reduce) {
+  .redeem, .redeem *:not(.btn-spin), .shake { animation: none !important; }
+}

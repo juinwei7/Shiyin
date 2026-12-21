@@ -235,6 +235,11 @@ const ICONS: Record<string, string> = {
   signout: '<path d="M8 4.5H5.5A1.5 1.5 0 0 0 4 6v8a1.5 1.5 0 0 0 1.5 1.5H8"/><path d="M12 13.5L15.5 10 12 6.5"/><path d="M15.5 10H8"/>',
   tick: '<path d="M3.5 8.4l3 3 6-6.6"/>',
   lock: '<rect x="4.5" y="9" width="11" height="8" rx="1.8"/><path d="M7 9V6.5a3 3 0 0 1 6 0V9"/>',
+  // 兌換碼：禮物、能拿到的會員、分鐘、整理
+  gift: '<rect x="3" y="7" width="14" height="3.8" rx="1"/><path d="M4.6 10.8v5.7h10.8v-5.7"/><path d="M10 7v9.5"/><path d="M10 7C9 4.6 6.2 3.8 6.2 5.7 6.2 7 8.6 7 10 7zM10 7c1-2.4 3.8-3.2 3.8-1.3C13.8 7 11.4 7 10 7z"/>',
+  star: '<path d="M10 3.2l2.05 4.3 4.7.6-3.45 3.25.88 4.65L10 13.75 5.82 16l.88-4.65L3.25 8.1l4.7-.6z"/>',
+  clock: '<circle cx="10" cy="10" r="6.8"/><path d="M10 6.4V10l2.5 1.6"/>',
+  notes: '<rect x="4.5" y="3" width="11" height="14" rx="2"/><path d="M7.5 7h5M7.5 10h5M7.5 13h3"/>',
 };
 // 圖示是寫死的字串，用 innerHTML 放（不經過使用者的資料）
 function icon(name: string, size = 18): HTMLElement {
@@ -586,15 +591,15 @@ async function accountPage() {
     });
     mail = card(t.mail, h('label', { class: 'check' }, quota, ' ', t.mailQuota), h('p', { class: 'hint' }, t.mailHint));
   }
-  // 兌換碼：送出就到兌換頁（碼放在 # 後面）
-  const code = h('input', { type: 'text', name: 'code', required: true, maxlength: '40', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
-    placeholder: T.redeem.placeholder, 'aria-label': t.redeemH }) as HTMLInputElement;
-  const redeemForm = h('form', { class: 'row' }, code, h('button', { type: 'submit', class: 'btn' }, t.redeemButton));
-  redeemForm.addEventListener('submit', (event) => {
+  // 兌換碼：送出就到兌換頁（碼放在 # 後面），在那裡看能拿到什麼、領取
+  const redeemGo = h('button', { type: 'submit', class: 'btn' }, t.redeemButton) as HTMLButtonElement;
+  const code = codeInput(redeemGo, t.redeemH);
+  const entry = h('form', { class: 'redeem-entry', novalidate: true }, code, redeemGo);
+  entry.addEventListener('submit', (event) => {
     event.preventDefault();
     if (code.value.trim()) location.href = page('/redeem/') + '#' + encodeURIComponent(code.value.trim());
   });
-  const redeem = card(t.redeemH, h('p', { class: 'hint' }, t.redeemHint), redeemForm);
+  const redeem = card(t.redeemH, h('p', { class: 'hint' }, t.redeemHint), entry);
   renderAccount('account', head(t.h1), hero, usage, upsell, subscription, h('div', { class: 'acct-two' }, mail, who), redeem);
   if (flash) notice(flash);
 }
@@ -624,7 +629,8 @@ function unsubscribedPage() {
 }
 
 // MARK: 兌換碼（雲端 design §21.4）：碼放在 # 後面（不進伺服器、Cloudflare 的紀錄）。沒登入先看得到能拿到什麼，
-// 「登入後領取」走登入頁、登入完回到這一頁再按領取；領到之後給下載拾音和在 app 登入的說明
+// 「登入後領取」走登入頁、登入完回到這一頁再按領取；領到之後跟付款完成同一個動畫，再給開始用的兩步。
+// 查詢、領取都在原地轉圈（不整頁換成「載入中」），錯誤寫在輸入框、按鈕下面
 
 function redeemPage() {
   let code = '';
@@ -645,101 +651,201 @@ function redeemSignIn(code: string): string {
   catch { return page('/signin/') + '?return=' + encodeURIComponent(page('/redeem/') + '#' + encodeURIComponent(code)); }
 }
 
-// 錯誤的說明：not_started、has_redeemed 帶日期
+// 錯誤的說明：not_started、has_redeemed 帶日期；不是兌換碼的錯誤（斷線、伺服器）用共用的
 function redeemProblem(kind: string, at?: string | null): string {
   const t = T.redeem.errors;
-  return fmt(t[kind] ?? T.common.error, { date: day(at) });
+  return t[kind] ? fmt(t[kind], { date: day(at) }) : kind === 'offline' ? T.common.offline : T.common.error;
+}
+
+// 按鈕在等伺服器：原地轉圈、換字（不變淡），text 是 null 時換回原本的字
+function busy(b: HTMLButtonElement, text: string | null) {
+  if (text != null) {
+    if (b.dataset.label == null) b.dataset.label = b.textContent ?? '';
+    b.disabled = true;
+    b.setAttribute('aria-busy', 'true');
+    b.replaceChildren(h('span', { class: 'btn-spin', 'aria-hidden': 'true' }), text);
+  } else {
+    b.disabled = false;
+    b.removeAttribute('aria-busy');
+    b.textContent = b.dataset.label ?? '';
+    delete b.dataset.label;
+  }
+}
+
+// 打錯的時候輸入框左右晃一下（減少動態效果時不晃，cloud.css）
+function shake(el: HTMLElement) {
+  el.classList.remove('shake');
+  void el.offsetWidth;
+  el.classList.add('shake');
+  el.addEventListener('animationend', () => el.classList.remove('shake'), { once: true });
+}
+
+/** 兌換碼的輸入框：等寬、大寫顯示（伺服器會正規化，送出的照打的），空的時候 submit 不能按 */
+function codeInput(submit: HTMLButtonElement, label: string, value = ''): HTMLInputElement {
+  const input = h('input', { type: 'text', class: 'code-field', name: 'code', maxlength: '40', value, autocomplete: 'off', autocapitalize: 'characters',
+    autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go', placeholder: T.redeem.placeholder, 'aria-label': label }) as HTMLInputElement;
+  const sync = () => { if (!submit.hasAttribute('aria-busy')) submit.disabled = !input.value.trim(); };
+  input.addEventListener('input', sync);
+  sync();
+  return input;
+}
+
+function redeemBadge() {
+  return h('div', { class: 'redeem-badge', 'aria-hidden': 'true' }, icon('gift', 28));
 }
 
 function redeemForm(value = '', problem: string | null = null) {
   const t = T.redeem;
-  const input = h('input', { type: 'text', name: 'code', required: true, maxlength: '40', value, autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false',
-    placeholder: t.placeholder, 'aria-label': t.code }) as HTMLInputElement;
-  const form = h('form', { class: 'stack' }, input, h('button', { type: 'submit', class: 'btn primary wide' }, t.check));
-  form.addEventListener('submit', (event) => {
+  const submit = h('button', { type: 'submit', class: 'btn primary wide' }, t.check) as HTMLButtonElement;
+  const input = codeInput(submit, t.code, value);
+  const error = h('p', { class: 'redeem-error', id: 'redeem-error', role: 'alert', hidden: true });
+  input.setAttribute('aria-describedby', 'redeem-error');
+  const showError = (text: string | null) => {
+    error.textContent = text ?? '';
+    error.hidden = !text;
+    if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+  };
+  input.addEventListener('input', () => showError(null));
+  const form = h('form', { class: 'redeem-form', novalidate: true }, input, error, submit);
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const next = input.value.trim();
-    if (!next) return;
+    if (!next || submit.hasAttribute('aria-busy')) return;
+    busy(submit, t.checking);
+    input.readOnly = true;
+    const result = await loadOffer(next);
+    input.readOnly = false;
+    busy(submit, null);
+    if ('problem' in result) {
+      showError(result.problem);
+      shake(input);
+      input.focus();
+      input.select();
+      return;
+    }
     history.replaceState(null, '', location.pathname + location.search + '#' + encodeURIComponent(next));
-    redeemOffer(next);
+    showOffer(next, result.offer, result.email);
   });
-  render(h('div', { class: 'cloud-auth redeem' }, head(t.h1, t.lead), problem ? h('p', { class: 'cloud-notice bad', role: 'alert' }, problem) : null, form));
+  render(h('div', { class: 'redeem' }, redeemBadge(), head(t.h1, t.lead), form));
+  if (problem) showError(problem);
   input.focus();
+  if (problem) input.select();
 }
 
-// 能拿到什麼：會員（天數或到哪天）、加額度（數量、有效天數）
+// 查碼；登入了一起問是哪個帳號（領取的按鈕下面寫「用 … 領取」，領到之後的步驟也用）
+type RedeemLoaded = { offer: Json; email: string | null } | { problem: string };
+async function loadOffer(code: string): Promise<RedeemLoaded> {
+  try {
+    const [offer, session] = await Promise.all([post('/redeem/check', { code }), api('/session').catch(() => null)]);
+    return { offer, email: offer.signedIn ? session?.user?.email ?? null : null };
+  } catch (error) {
+    return { problem: redeemProblem(error instanceof ApiError ? error.kind : 'error') };
+  }
+}
+
+// 從連結打開：先畫骨架（很快就回來的話骨架不會出現，cloud.css 晚一點才淡入），查不到就回到輸入框、說為什麼
+async function redeemOffer(code: string) {
+  render(h('div', { class: 'redeem redeem-skeleton', role: 'status', 'aria-label': T.common.loading },
+    h('div', { class: 'redeem-badge' }), h('div', { class: 'sk sk-title' }), h('div', { class: 'sk sk-ticket' }),
+    h('section', { class: 'cloud-card' }, h('div', { class: 'sk sk-line' }), h('div', { class: 'sk sk-row' }), h('div', { class: 'sk sk-row' })),
+    h('div', { class: 'sk sk-button' })));
+  const result = await loadOffer(code);
+  if ('problem' in result) return redeemForm(code, result.problem);
+  showOffer(code, result.offer, result.email);
+}
+
+// 能拿到什麼：每一項一個圖示，下面一行灰字寫多久（會員的天數、到哪天；加額度的有效期間）
+const REWARD_ICONS: Record<string, string> = { plan: 'star', transcribeMinutes: 'clock', summaries: 'notes', recordsGB: 'records', shareGB: 'shares', devices: 'devices' };
 function redeemRewards(rewards: Json[]): HTMLElement {
   const t = T.redeem;
   const keep = (text: string) => LANG === 'en' ? text : text.replace(/ /g, '\u00a0');
-  const items = rewards.map((r: Json) => {
-    if (r.kind === 'plan') return fmt(t.plan, { plan: r.plan?.name ?? r.plan?.id ?? '', length: r.until ? fmt(t.until, { date: r.until }) : fmt(t.days, { n: number(r.days ?? 0) }) });
-    const text = fmt(t.grants[r.key] ?? r.key, { n: number(r.amount ?? 0, 1) });
-    return text + (r.until ? fmt(t.grantUntil, { date: r.until }) : r.days ? fmt(t.grantDays, { n: number(r.days) }) : '');
-  });
-  return h('ul', { class: 'plan-points' }, ...items.map((text: string) => h('li', {}, icon('tick', 16), keep(text))));
+  return h('ul', { class: 'rewards' }, ...rewards.map((r: Json) => {
+    const plan = r.kind === 'plan';
+    const main = plan ? fmt(t.plan, { plan: r.plan?.name ?? r.plan?.id ?? '' }) : fmt(t.grants[r.key] ?? r.key, { n: number(r.amount ?? 0, 1) });
+    const sub = plan ? (r.until ? fmt(t.until, { date: r.until }) : fmt(t.days, { n: number(r.days ?? 0) }))
+      : r.until ? fmt(t.grantUntil, { date: r.until }) : r.days ? fmt(t.grantDays, { n: number(r.days) }) : '';
+    return h('li', {}, h('span', { class: 'reward-icon' }, icon(REWARD_ICONS[plan ? 'plan' : r.key] ?? 'tick', 18)),
+      h('span', { class: 'reward-text' }, h('b', {}, keep(main)), sub ? h('span', {}, sub) : null));
+  }));
 }
 
-async function redeemOffer(code: string) {
+function showOffer(code: string, offer: Json, email: string | null) {
   const t = T.redeem;
-  render(h('p', { class: 'cloud-loading' }, T.common.loading));
-  let offer: Json;
-  try {
-    offer = await post('/redeem/check', { code });
-  } catch (error) {
-    if (error instanceof ApiError && (error.kind === 'not_found' || error.kind === 'busy')) return redeemForm(code, redeemProblem(error.kind));
-    return fail(error);
-  }
   const title = offer.title?.[LANG] ?? offer.title?.zh ?? t.h1;
   const meta = [offer.remaining != null ? fmt(t.remaining, { n: number(offer.remaining) }) : null, offer.endsAt ? fmt(t.endsAt, { date: dayTime(offer.endsAt) }) : null]
     .filter(Boolean).join(' · ');
-  const another = h('p', { class: 'center' }, h('a', { href: page('/redeem/'), onclick: (event: Event) => {
-    event.preventDefault();
-    history.replaceState(null, '', location.pathname + location.search);
-    redeemForm();
-  } }, t.another));
-  const parts: Child[] = [head(title), h('section', { class: 'cloud-card' }, h('h2', {}, t.youGet), redeemRewards(offer.rewards ?? []), meta ? h('p', { class: 'hint' }, meta) : null)];
-  if (!offer.ok) {
-    parts.push(h('p', { class: 'cloud-notice bad', role: 'alert' }, redeemProblem(offer.problem?.kind, offer.problem?.at)));
-    if (offer.problem?.kind === 'already' || offer.problem?.kind === 'has_redeemed' || offer.problem?.kind === 'has_plan')
-      parts.push(h('div', { class: 'stack' }, h('a', { class: 'btn wide', href: page('/account/') }, t.account)));
-    parts.push(another);
-    return render(h('div', { class: 'cloud-auth redeem' }, ...parts));
-  }
-  if (!offer.signedIn) {
-    parts.push(h('div', { class: 'stack' }, h('a', { class: 'btn primary wide', href: redeemSignIn(code) }, t.signin)),
+  // 換一個碼：回到空的輸入框
+  const another = () => { history.replaceState(null, '', location.pathname + location.search); redeemForm(); };
+  const ticket = h('p', { class: 'redeem-ticket' }, h('span', {}, t.code), h('code', {}, code.toUpperCase()),
+    h('button', { type: 'button', class: 'redeem-change', onclick: another }, t.change));
+  const kind = offer.ok ? null : offer.problem?.kind;
+  // 領不到的時候獎勵淡一點；已經領過的照常（那些已經是你的了）
+  const view = h('div', { class: 'redeem' }, redeemBadge(), h('header', { class: 'cloud-head' }, h('h1', {}, title), ticket),
+    h('section', { class: `cloud-card redeem-card${kind && kind !== 'already' ? ' unavailable' : ''}` },
+      h('h2', {}, t.youGet), redeemRewards(offer.rewards ?? []), meta ? h('p', { class: 'redeem-meta' }, meta) : null));
+  if (kind) {
+    // 自己的狀態（領過了、已經有方案、兌換的還沒到期）和還沒開始是說明，灰底；其他（結束、滿了、用過了、資格不符）紅字
+    const mine = kind === 'already' || kind === 'has_redeemed' || kind === 'has_plan';
+    const info = mine || kind === 'not_started';
+    view.append(h('p', { class: `cloud-notice${info ? '' : ' bad'}`, role: info ? 'status' : 'alert' }, redeemProblem(kind, offer.problem?.at)),
+      h('div', { class: 'stack' }, mine ? h('a', { class: 'btn wide', href: page('/account/') }, t.account)
+        : h('button', { type: 'button', class: 'btn wide', onclick: another }, t.another)));
+  } else if (!offer.signedIn) {
+    // 按下去才把碼放進 sessionStorage（只是看過、沒去登入的話，之後打開兌換頁不會又帶出這個碼）
+    const signin = h('a', { class: 'btn primary wide', href: page('/signin/') + '?return=' + encodeURIComponent(page('/redeem/')) }, t.signin);
+    signin.addEventListener('click', (event) => { event.preventDefault(); location.href = redeemSignIn(code); });
+    view.append(h('div', { class: 'stack' }, signin),
       h('p', { class: 'hint center' }, t.signinHint));
-    return render(h('div', { class: 'cloud-auth redeem' }, ...parts));
-  }
-  const claim = button(t.claim, 'btn primary wide', (b) => act(b, async () => {
-    let done: Json;
-    try {
-      done = await post('/redeem', { code });
-    } catch (error) {
-      // 兌換時才發現的（名額剛好滿了、另一個分頁兌過了）：照查的時候一樣顯示
-      if (error instanceof ApiError && error.status !== 401 && t.errors[error.kind]) {
-        notice(redeemProblem(error.kind, error.detail?.at), true);
+  } else {
+    const claim = h('button', { type: 'button', class: 'btn primary wide' }, t.claim) as HTMLButtonElement;
+    const error = h('p', { class: 'redeem-error', role: 'alert', hidden: true });
+    claim.addEventListener('click', async () => {
+      error.hidden = true;
+      busy(claim, t.claiming);
+      let done: Json;
+      try {
+        done = await post('/redeem', { code });
+      } catch (e) {
+        const kind = e instanceof ApiError ? e.kind : 'error';
+        if (kind === 'signed_out') { location.href = redeemSignIn(code); return; }
+        busy(claim, null);
+        // 兌換時才發現的（名額剛好滿了、另一個分頁兌過了）：再按也一樣，按鈕關著；斷線、試太多次可以再按
+        if (T.redeem.errors[kind] && kind !== 'busy') claim.disabled = true;
+        error.textContent = redeemProblem(kind, e instanceof ApiError ? e.detail?.at : null);
+        error.hidden = false;
         return;
       }
-      throw error;
-    }
-    redeemDone(done);
-  }));
-  parts.push(h('div', { class: 'stack' }, claim));
-  render(h('div', { class: 'cloud-auth redeem' }, ...parts));
+      redeemDone(done, email);
+    });
+    // 領到哪個帳號：用錯帳號的話先換
+    const swap = h('button', { type: 'button', class: 'link' }, t.switchAccount) as HTMLButtonElement;
+    swap.addEventListener('click', () => act(swap, async () => {
+      await api('/signout', { method: 'POST', keep: true });
+      forget();
+      location.href = redeemSignIn(code);
+    }));
+    view.append(h('div', { class: 'stack' }, claim, error), email ? h('p', { class: 'redeem-who' }, fmt(t.signedInAs, { email }), ' · ', swap) : null);
+  }
+  render(view);
 }
 
-function redeemDone(done: Json) {
+// 領到了：跟付款完成同一個樣子（圈圈、勾、散開的小點，字依序浮上來），再給開始用的兩步
+function redeemDone(done: Json, email: string | null) {
   const t = T.redeem;
+  const td = T.checkout.done;
   history.replaceState(null, '', location.pathname + location.search);   // 網址列不留碼
   const plan = (done.rewards ?? []).find((r: Json) => r.kind === 'plan');
   const lead = plan && done.planEnd ? fmt(t.donePlan, { plan: plan.plan?.name ?? '', date: day(done.planEnd) }) : t.doneGrant;
-  const downloads = h('div', { class: 'row redeem-download' },
-    h('a', { class: 'btn', href: page('/') + '#download' }, 'Mac'),
-    h('a', { class: 'btn', href: page('/windows/') + '#download' }, 'Windows'),
-    h('a', { class: 'btn', href: page('/download/iphone') }, 'iPhone'));
-  render(h('div', { class: 'cloud-auth redeem' }, head(t.done, lead),
-    h('section', { class: 'cloud-card' }, redeemRewards(done.rewards ?? []), h('p', {}, t.howToUse), downloads),
-    h('div', { class: 'stack' }, h('a', { class: 'btn wide', href: page('/account/') }, t.account))));
+  const title = h('h1', { tabindex: '-1' }, t.done);
+  render(h('div', { class: 'co-done redeem-done' },
+    doneMark(), title, h('p', { class: 'lead', role: 'status' }, lead),
+    h('section', { class: 'co-done-card' }, h('h2', {}, t.youHave), redeemRewards(done.rewards ?? [])),
+    h('section', { class: 'co-done-card' }, h('h2', {}, td.nextH),
+      h('ol', {}, h('li', {}, email ? fmt(t.step1, { email }) : t.step1NoEmail), h('li', {}, td.step2))),
+    h('div', { class: 'co-done-actions' }, h('a', { class: 'btn primary', href: page('/account/') }, td.toAccount),
+      h('a', { class: 'btn', href: page('/') + '#download' }, td.getApp))));
+  window.scrollTo(0, 0);
+  title.focus({ preventScroll: true });
 }
 
 async function devicesPage() {
