@@ -123,7 +123,7 @@ final class RecordingIsland {
             return
         }
         state.tick(model.recorder, screenshotProblem: model.screenshotProblem)
-        let show = Self.isEnabled && (model.recorder.isRecording || state.prompt != nil)
+        let show = Self.isEnabled && (model.recorder.isRecording || state.prompt != nil) && !yieldsToLiveActivity
         if show {
             let panel = ensurePanel(model)
             place(animated: false)
@@ -132,6 +132,18 @@ final class RecordingIsland {
             panel.orderOut(nil)
             state.hover = false
         }
+    }
+
+    /// 系統的即時動態開著（R81.13.3）：收起來、滑過的錄音島不畫（兩個疊在瀏海兩邊），提示、剛出現的提醒、截圖的縮圖照樣出現。
+    /// 提醒有按鈕（「繼續錄」「知道了」）時也留著：系統的島只放得下那一句，按鈕只有錄音島有；滑鼠還在島上時不收（按鈕按到一半）
+    private var yieldsToLiveActivity: Bool {
+        #if SHIYIN_LIVE_ACTIVITY
+        if #available(macOS 27.3, *), let model {
+            return LiveActivityController.shared.isShowing && state.prompt == nil && state.flash == nil && !state.hintExpanded
+                && !(state.hover && panel?.isVisible == true) && IslandHint.current(model)?.buttons.isEmpty != false
+        }
+        #endif
+        return false
     }
 
     /// SwiftUI 的內容量好大小時呼叫：視窗跟著內容（收起時只有一小塊，不擋下面的視窗，R81.6）
@@ -206,7 +218,7 @@ final class RecordingIsland {
     #if DEBUG
     /// shiyinctl state 的 island（design §57.3）
     var debugInfo: [String: Any] {
-        ["visible": panel?.isVisible ?? false, "mode": state.debugMode(model?.recorder),
+        ["visible": panel?.isVisible ?? false, "mode": yieldsToLiveActivity ? "system" : state.debugMode(model?.recorder),
          "frame": panel.map { [$0.frame.minX, $0.frame.minY, $0.frame.width, $0.frame.height] } ?? [],
          "notch": state.notch.hasNotch, "systemIsland": state.notch.systemIsland, "windowNumber": panel?.windowNumber ?? 0,
          "prompt": state.prompt?.message ?? "", "hintKey": state.hintKey ?? ""]

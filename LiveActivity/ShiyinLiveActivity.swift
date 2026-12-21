@@ -3,8 +3,8 @@ import SwiftUI
 import WidgetKit
 
 /// 錄音中的系統即時動態（R81.13、design §57.5）：小工具 extension，只有一個 ActivityConfiguration。
-/// build-app.sh 在 macOS 27.3 以上的 SDK 才編（跟 Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift 一起），包成 PlugIns/ShiyinLiveActivity.appex。
-/// 畫面上沒有固定的字（介面語言跟著主程式送來的提醒），按鈕只有圖示
+/// build-app.sh 在 macOS 27.3 以上的 SDK 才編（跟 RecordingControlIntent.swift、Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift 一起），包成 PlugIns/ShiyinLiveActivity.appex。
+/// 樣子照錄音島（design §57.2）；字是主程式翻好放在 attributes.labels 的
 @main
 struct ShiyinLiveActivityBundle: WidgetBundle {
     var body: some Widget {
@@ -15,28 +15,45 @@ struct ShiyinLiveActivityBundle: WidgetBundle {
 struct RecordingLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RecordingActivityAttributes.self) { context in
-            // 動態島以外的地方（選單列展開、通知中心）
-            RecordingPanel(state: context.state, meetingId: context.attributes.meetingId)
-                .padding(14)
-                .widgetURL(RecordingActivityAttributes.openLink(context.attributes.meetingId))
+            // 動態島以外的地方（選單列的面板）：同展開的版面，底色固定黑色，白字和白 14% 的膠囊才看得到
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 7) {
+                    StatusLabel(state: context.state, labels: context.attributes.labels)
+                    Spacer(minLength: 8)
+                    ElapsedText(state: context.state).font(.system(size: 13, weight: .semibold).monospacedDigit())
+                }
+                RecordingControls(state: context.state, attributes: context.attributes)
+            }
+            .padding(16)
+            .foregroundStyle(.white)
+            .activityBackgroundTint(.black)
+            .activitySystemActionForegroundColor(.white)
         } dynamicIsland: { context in
             let state = context.state
-            let meetingId = context.attributes.meetingId
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { StatusDot(state: state).padding(.leading, 6) }
-                DynamicIslandExpandedRegion(.trailing) { ElapsedText(state: state).font(.title3.monospacedDigit()).padding(.trailing, 6) }
-                DynamicIslandExpandedRegion(.bottom) { RecordingControls(state: state, meetingId: meetingId) }
+                DynamicIslandExpandedRegion(.leading) {
+                    StatusLabel(state: state, labels: context.attributes.labels).padding(.leading, 8)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    ElapsedText(state: state).font(.system(size: 13, weight: .semibold).monospacedDigit())
+                        .frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 8)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    RecordingControls(state: state, attributes: context.attributes).padding(.horizontal, 8).padding(.top, 6)
+                }
             } compactLeading: {
                 StatusDot(state: state)
             } compactTrailing: {
-                ElapsedText(state: state).monospacedDigit()
+                ElapsedText(state: state).font(.system(size: 12, weight: .semibold).monospacedDigit())
             } minimal: {
                 StatusDot(state: state)
             }
-            .widgetURL(RecordingActivityAttributes.openLink(meetingId))
         }
     }
 }
+
+/// 同錄音島的琥珀色（深色的 Color.signal）
+private let signal = Color(red: 0xE2 / 255, green: 0xAD / 255, blue: 0x3B / 255)
 
 /// 錄音中紅點、暫停是暫停圖示、有提醒是琥珀色的點（同錄音島，design §57.2）
 private struct StatusDot: View {
@@ -44,9 +61,25 @@ private struct StatusDot: View {
 
     var body: some View {
         if state.paused {
-            Image(systemName: "pause.fill").foregroundStyle(.secondary)
+            Image(systemName: "pause.fill").font(.system(size: 10)).foregroundStyle(.white.opacity(0.8))
         } else {
-            Circle().fill(state.hint == nil ? Color.red : Color.orange).frame(width: 9, height: 9)
+            Circle().fill(state.hint == nil ? Color.red : signal).frame(width: 8, height: 8)
+        }
+    }
+}
+
+/// 展開的左上：紅點＋「錄音中」或「已暫停」
+private struct StatusLabel: View {
+    let state: RecordingActivityAttributes.ContentState
+    let labels: RecordingActivityAttributes.Labels
+
+    var body: some View {
+        HStack(spacing: 7) {
+            StatusDot(state: state)
+            Text(state.paused ? labels.paused : labels.recording)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
         }
     }
 }
@@ -56,11 +89,14 @@ private struct ElapsedText: View {
     let state: RecordingActivityAttributes.ContentState
 
     var body: some View {
-        if state.paused {
-            Text(Self.format(state.elapsedWhenPaused))
-        } else {
-            Text(timerInterval: state.timerStart...Date.distantFuture, countsDown: false)
+        Group {
+            if state.paused {
+                Text(Self.format(state.elapsedWhenPaused))
+            } else {
+                Text(timerInterval: state.timerStart...Date.distantFuture, countsDown: false)
+            }
         }
+        .foregroundStyle(.white)
     }
 
     static func format(_ seconds: Int) -> String {
@@ -69,52 +105,57 @@ private struct ElapsedText: View {
     }
 }
 
-/// 展開：提醒那一句和三個按鈕（暫停／繼續、標記重點、停止並轉錄）
+/// 展開的下半：提醒那一句和按鈕（同錄音島滑過去的那一排）。
+/// 排法固定成錄音島放不下時的那一種（「暫停」「打開拾音」只留圖示）：外面包 ViewThatFits 時，系統的島點下去會對到別的按鈕（2026-12-21 實測按「打開拾音」跑成「停止」）
 private struct RecordingControls: View {
     let state: RecordingActivityAttributes.ContentState
-    let meetingId: Int64
+    let attributes: RecordingActivityAttributes
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let labels = attributes.labels, token = attributes.token
+        VStack(alignment: .leading, spacing: 10) {
             if let hint = state.hint {
                 Label(hint, systemImage: state.hintSymbol ?? "exclamationmark.triangle")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
+                    .font(.system(size: 12))
+                    .foregroundStyle(signal)
                     .lineLimit(2)
             }
-            HStack(spacing: 10) {
-                control(state.paused ? "play.fill" : "pause.fill", state.paused ? "resume" : "pause", label: state.paused ? "繼續" : "暫停")
-                control("star", "bookmark", label: "標記重點")
+            HStack(spacing: 8) {
+                ActivityButton(title: state.paused ? labels.resume : labels.pause, symbol: state.paused ? "play.fill" : "pause.fill",
+                               iconOnly: true, action: state.paused ? .resume : .pause, token: token)
+                ActivityButton(title: state.bookmarked ? labels.bookmarked : labels.bookmark,
+                               symbol: state.bookmarked ? "star.fill" : "star", action: .bookmark, token: token)
+                ActivityButton(title: labels.open, symbol: "macwindow", iconOnly: true, action: .open, token: token)
                 Spacer(minLength: 0)
-                control("stop.fill", "stop", label: "停止並轉錄", tint: .red)
+                ActivityButton(title: labels.stop, symbol: "stop.fill", destructive: true, action: .stop, token: token)
             }
         }
-    }
-
-    private func control(_ symbol: String, _ action: String, label: String, tint: Color = .primary) -> some View {
-        Link(destination: RecordingActivityAttributes.actionLink(action, meetingId: meetingId)) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(tint)
-                .frame(width: 34, height: 28)
-                .background(Capsule().fill(.white.opacity(0.14)))
-        }
-        .accessibilityLabel(label)
     }
 }
 
-private struct RecordingPanel: View {
-    let state: RecordingActivityAttributes.ContentState
-    let meetingId: Int64
+/// 錄音島的膠囊按鈕（IslandButton）：11 點圖示＋12 點 medium 白字、白 14% 底，停止是紅底
+private struct ActivityButton: View {
+    let title: String
+    let symbol: String
+    var destructive = false
+    var iconOnly = false
+    let action: RecordingActivityAttributes.Action
+    let token: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                StatusDot(state: state)
-                ElapsedText(state: state).font(.title3.monospacedDigit())
-                Spacer(minLength: 0)
+        Button(intent: RecordingControlIntent(action, token: token)) {
+            HStack(spacing: 5) {
+                Image(systemName: symbol).font(.system(size: 11))
+                if !iconOnly { Text(title).lineLimit(1) }
             }
-            RecordingControls(state: state, meetingId: meetingId)
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, iconOnly ? 9 : 11)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(destructive ? Color(red: 0.75, green: 0.2, blue: 0.2) : .white.opacity(0.14)))
+            .contentShape(Capsule())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
     }
 }

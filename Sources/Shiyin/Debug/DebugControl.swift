@@ -596,6 +596,11 @@ enum DebugControl {
             else if args.count > 1 { _ = FloatingMenuDropdownRegistry.shared.open(args.dropFirst().joined(separator: " ")) }
         case "translationoffer":   // translationoffer yes|no：按第一次問的提示列的「翻譯」「不用」
             model.setTranslation(args.count > 1 && args[1] == "yes")
+        case "liveactivity":   // liveactivity press <pause|resume|bookmark|open|stop>：等於按了系統即時動態的按鈕；systemend：活動從系統那邊結束（design §57.5）
+            #if SHIYIN_LIVE_ACTIVITY
+            if #available(macOS 27.3, *), args.count > 2, args[1] == "press" { LiveActivityController.shared.debugPress(args[2]) }
+            if #available(macOS 27.3, *), args.count > 1, args[1] == "systemend" { LiveActivityController.shared.debugSystemEnd() }
+            #endif
         case "island":   // island hover on|off：等於滑鼠移到錄音島上、移開（design §57.3）
             // island setting on|off：等於設定頁的「在螢幕上方顯示錄音島」（寫 UserDefaults；共用設定，只在改過 bundle id 的複本用）
             if args.count > 2, args[1] == "setting" {

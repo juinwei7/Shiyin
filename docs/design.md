@@ -2663,29 +2663,35 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 **建置**：要 macOS 27.3 的 SDK（Xcode 27.3）；27.2 以前的 SDK 裡 macOS 的 ActivityKit、`ActivityConfiguration` 全部是 `unavailable`（2026-12-21 查過 MacOSX27.2.sdk），連 `if #available` 包起來都編不過。
 
 - `build-app.sh` 看 `xcrun --sdk macosx --show-sdk-version`：27.3 以上才加 `-Xswiftc -DSHIYIN_LIVE_ACTIVITY`、建小工具 extension；更舊的 SDK 整段不編（程式用 `#if SHIYIN_LIVE_ACTIVITY` 包起來），其他照常。`swift test`、只檢查能不能編譯的 `swift build` 不帶這個旗標也要過。主程式的 ActivityKit 是弱連結（`LC_LOAD_WEAK_DYLIB`），macOS 26 上不會因為它開不起來。
-- 小工具 extension：`Contents/PlugIns/ShiyinLiveActivity.appex`，原始檔在 `LiveActivity/`（不在 `Sources/`，SwiftPM 不碰它）：`build-app.sh` 用 `swiftc -target arm64-apple-macos27.3 -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain` 把 `LiveActivity/ShiyinLiveActivity.swift`（WidgetKit 的 `@main WidgetBundle`，一個 `ActivityConfiguration<RecordingActivityAttributes>`）和主程式的 `Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift` 編在一起；`LiveActivity/Info.plist`（`NSExtension` 是 `com.apple.widgetkit-extension`、`LSMinimumSystemVersion` 27.3、版本號建置時換成 app 的），`LiveActivity/ShiyinLiveActivity.entitlements`（App Sandbox）。主程式的 Info.plist 建置時加 `NSSupportsLiveActivities = YES`。簽章先簽 appex 再簽 app（不用 `--deep`，Developer ID、公證照 §112）。進入點一定要是 Foundation 的 `_NSExtensionMain`（同 Xcode 建的 extension）：進入點是自己的 `main` 時，系統啟動 extension 會在 ExtensionFoundation 裡當掉（`_EXRunningExtension._shared` 拿不到 extension 的類型），島上什麼都不畫。
-- 按鈕（原型）：`Link` 到 `shiyin://recording?action=pause|resume|bookmark|stop&meeting=<id>`，主程式的 `LiveActivityController.handle` 只處理錄音中的那一場（別的網頁猜不到 id）。**實測沒有作用**（下面「實測」）：Mac 上要改成 `Button(intent:)`＋`LiveActivityIntent`，App Intents 的中繼資料要 Xcode 產生（`appintentsmetadataprocessor`），SwiftPM 建置沒有。
-- 開始失敗是 `ActivityAuthorizationError.visibility`（拾音不在前景）時不算失敗：等拾音到前景（`NSApp.isActive`）再試；其他錯誤同一場不再試。
+- 小工具 extension：`Contents/PlugIns/ShiyinLiveActivity.appex`，原始檔在 `LiveActivity/`（不在 `Sources/`，SwiftPM 不碰它）：`build-app.sh` 用 `swiftc -target arm64-apple-macos27.3 -parse-as-library -application-extension -Xlinker -e -Xlinker _NSExtensionMain` 把 `LiveActivity/ShiyinLiveActivity.swift`（WidgetKit 的 `@main WidgetBundle`，一個 `ActivityConfiguration<RecordingActivityAttributes>`）、`LiveActivity/RecordingControlIntent.swift`（按鈕的 intent）和主程式的 `Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift` 編在一起（`-wmo`）；`LiveActivity/Info.plist`（`NSExtension` 是 `com.apple.widgetkit-extension`、`LSMinimumSystemVersion` 27.3、版本號建置時換成 app 的），`LiveActivity/ShiyinLiveActivity.entitlements`（App Sandbox）。主程式的 Info.plist 建置時加 `NSSupportsLiveActivities = YES`。簽章先簽 appex 再簽 app（不用 `--deep`，Developer ID、公證照 §112）。進入點一定要是 Foundation 的 `_NSExtensionMain`（同 Xcode 建的 extension）：進入點是自己的 `main` 時，系統啟動 extension 會在 ExtensionFoundation 裡當掉（`_EXRunningExtension._shared` 拿不到 extension 的類型），島上什麼都不畫。
+- 按鈕（D274）：`Button(intent: RecordingControlIntent(action:meetingId:))`。intent 只編在 extension 裡、在 extension 的程序跑，`perform` 送一個 Darwin 通知 `com.weiwei.shiyin.recording.<token>.<動作>`（`RecordingActivityAttributes.controlNotification`；token 是每次開始活動時隨機產生、放在 attributes 裡的 UUID；動作是 `pause`、`resume`、`bookmark`、`open`、`stop`），主程式的 `LiveActivityController` 只聽自己這個活動的這幾個名字（活動開始時註冊、結束時拿掉），收到時再確認那一場還在錄；收到就照錄音島的按鈕做；`open` 選到那一場，再經過 LaunchServices 打開自己（`NSWorkspace.openApplication`，`activates`；背景的 app 自己 `NSApp.activate()` 會被擋）。五個動作都用同一個 intent 型別：「打開拾音」另做帶 `openAppWhenRun` 的 intent 時，按它跑成了「停止」（2026-12-21 實測）。第一版的 `Link`、`widgetURL` 在 Mac 的即時動態沒作用（下面「實測」）。
+- App Intents 的中繼資料（`Contents/Resources/Metadata.appintents`，系統靠它認得按鈕的 intent）：`swiftc` 加 `-emit-const-values-path`、`-Xfrontend -const-gather-protocols-file <清單>`（清單是 AppIntent、AppEntity 這些協定的名字），編完跑 `xcrun appintentsmetadataprocessor`（給原始檔清單、const values 清單、`--xcode-version`（`xcodebuild -version` 的 Build version）、`--platform-family macOS`、`--deployment-target 27.3`、`--target-triple`、`--sdk-root`、`--toolchain-dir`、`--force`）。只有 extension 要，主程式（SwiftPM）不用。
+- 開始失敗是 `ActivityAuthorizationError.visibility`（拾音不在前景）時不算失敗：等拾音到前景（`NSApp.isActive`）再試；其他錯誤同一場不再試。錄到一半 `activityState` 不是 `.active`／`.stale`（使用者在系統那邊關掉、系統自己結束）：收掉、同一場不再開，錄音島接手。
 
 **內容**（R81.13.1、R81.13.2）：
 
-- `RecordingActivityAttributes`：不放會議的東西（沒有標題、id 以外的資料）；`meetingId` 給點活動時打開那一場（`widgetURL` → `shiyin://open?meeting=<id>`，同 §44.5 的會議連結 `MeetingLink`）。
-- `ContentState`：`paused`、`timerStart`（照暫停扣掉的起點，系統用 `Text(timerInterval:)` 自己跳秒，不用每秒更新）、`elapsedWhenPaused`（暫停時顯示的固定時間）、`hint`／`hintSymbol`（同錄音畫面提示列的那一句和圖示，同 iPhone 版 §57.4 的做法）。
-- 只在狀態真的變了才 `update`：開始、暫停、繼續、提醒出現或消失、停止（`end`，`dismissalPolicy: .immediate`）。不送音量、即時逐字稿（更新次數有上限、內容最多 4 KB）。
-- 精簡（動態島兩端、選單列）：左邊紅點（暫停是暫停圖示、有提醒是琥珀色的點）、右邊時間；展開：時間、提醒那一句、三個按鈕。
+- `RecordingActivityAttributes`：不放會議的東西（沒有標題、id 以外的資料）；`meetingId`（換場時認得出是不是同一場）、`token`（按鈕的通知名字）；`labels` 是主程式照介面語言翻好的字（錄音中、已暫停、按鈕的名字，`String(localized:)`、簡體照 §48），extension 不帶自己的翻譯。
+- `ContentState`：`paused`、`timerStart`（照暫停扣掉的起點，系統用 `Text(timerInterval:)` 自己跳秒，不用每秒更新）、`elapsedWhenPaused`（暫停時顯示的固定時間）、`hint`／`hintSymbol`（同錄音畫面提示列的那一句和圖示，同 iPhone 版 §57.4 的做法）、`bookmarked`（按了標記重點之後約 1.5 秒顯示「已標記」，同錄音島）。
+- 只在狀態真的變了才 `update`：開始、暫停、繼續、提醒出現或消失、「已標記」出現或消失、停止（`end`，`dismissalPolicy: .immediate`）。不送音量、即時逐字稿（更新次數有上限、內容最多 4 KB）。
+- 精簡（動態島兩端、選單列）：左邊紅點（8 點；暫停是暫停圖示、有提醒是琥珀色的點）、右邊時間（12 點 semibold 等寬數字），同錄音島收起來的樣子。
+- 展開（R81.13.1，照錄音島滑過去的樣子，§57.2）：左上紅點＋「錄音中／已暫停」、右上時間；有提醒時中間一行琥珀色的那一句；下面一排膠囊按鈕（11 點圖示＋12 點 medium 白字、白 14% 底，「停止並轉錄」紅底靠右），排法固定成錄音島放不下時的那一種（「暫停」「打開拾音」只留圖示）：包 `ViewThatFits` 時系統可能拿別的排法判斷點到哪一顆（實測按「打開拾音」跑成「停止」），展開的寬度系統給 260～408 點，這個排法中英文都放得下。其他地方（選單列的面板）同一個版面，底色固定黑色（`activityBackgroundTint`），白字白 14% 的膠囊才看得到。
+
+**跟錄音島分工**（R81.13.3、R81.13.5）：`LiveActivityController.isShowing`（活動開著、狀態是 `.active`／`.stale`）時 `RecordingIsland.update` 不顯示收起來、滑過的錄音島，只在提示（偵測會議、定時停止）、提醒剛出現展開的 10 秒、提醒有按鈕時（`IslandHint.buttons`，系統的島只有那一句）、滑鼠還在島上時、截圖的縮圖時出現；活動沒開成或被結束（設定關掉、系統不允許、等前景）照舊。每種螢幕都讓位（外接螢幕當主螢幕時系統的活動在哪裡還沒實測，tasks LA2；不好的話改成只有目前的螢幕有系統動態島時才讓位，`state.notch.systemIsland`）。DEBUG 的 state 裡錄音島的 `mode` 是 `system`。
 
 **實測**（2026-12-21，這台 macOS 27.3、內建螢幕有動態島，DEBUG＋`record-sim`）：
 
 - 主程式記的 SDK 是 26.0 不影響：活動開得起來。
 - 系統用 bundle id 找 app：電腦上還有別份 `com.weiwei.shiyin`（舊版、垃圾桶裡的）時，可能找到沒有 `NSSupportsLiveActivities` 的那份，`Activity.request` 丟「Target does not include NSSupportsLiveActivities plist key」。測試用換 bundle id 的複本（`com.weiwei.shiyin.<名稱>`，appex 是 `com.weiwei.shiyin.<名稱>.LiveActivity`，Info.plist 寫 `ShiyinDebugHome`、`ShiyinDebugChannel`，ad-hoc 重簽）；一般使用者只有一份，沒有這個問題。
 - **只有前景的 app 能開始**（`.visibility`，liveactivitiesd 的 log「Requester is not foreground」）：拾音的錄音島看得到也不算；背景的 app 自己 `NSApp.activate()` 也會被擋（macOS 的合作式啟用）。所以快捷鍵、選單列、自動開始的錄音，要等使用者切到拾音才出現（上面的「等前景再試」）。
-- 樣子：精簡是系統動態島兩邊，左邊紅點、右邊時間（系統自己跳秒）；暫停變暫停圖示、時間停住，繼續後恢復；點島展開：紅點、時間、三個按鈕。外框（黑色膠囊、大小）是系統的，app 只決定裡面放什麼；使用者看了覺得「有點醜」。
-- 按鈕、點島打開那一場都沒作用：按了書籤表是空的、錄音沒暫停，WidgetRenderer 的 log 是「WidgetURLPreferenceKey has no url」（Mac 的即時動態不接 `Link`、`widgetURL`）。
+- 樣子：精簡是系統動態島兩邊，左邊紅點、右邊時間（系統自己跳秒）；暫停變暫停圖示、時間停住，繼續後恢復；點島展開。外框（黑色膠囊、大小，展開的寬度 260～408 點）是系統的，app 只決定裡面放什麼；第一版（紅點、時間、三顆灰色圓鈕）使用者看了覺得「有點醜」，第二版照錄音島（上面「展開」）。
+- 第一版的按鈕（`Link`）、`widgetURL` 都沒作用：按了書籤表是空的、錄音沒暫停，WidgetRenderer 的 log 是「WidgetURLPreferenceKey has no url」（Mac 的即時動態不接 `Link`、`widgetURL`）。
+- 第二版（D274）的按鈕都有作用（使用者用手按過）：暫停、繼續、標記重點（書籤表有一筆、按鈕變「已標記」）、打開拾音（intent 執行後 0.04 秒拾音到前面）、停止並轉錄（活動跟著結束）。點島的空白處系統自己會打開拾音。系統的活動開始後錄音島收起來（`mode` 是 `system`），停止後兩個都不見。
+- 剛打開的 app 有一小段時間算前景：測試版一打開就開始錄音時活動開得起來，過一陣子才開始的就要等前景（第一次實測會成功是這個原因）。
 - `screencapture` 拍得到系統的島（自己的錄音島 `sharingType = .none` 拍不到）：分享整個螢幕時會出現，跟 R81.7 不同（內容只有紅點和時間）。
 - 自己的錄音島跟系統的島在同一個位置（瀏海兩邊），同時開會疊在一起。
 - 還沒試：外接螢幕的選單列、全螢幕的 app、Developer ID 簽的版本、更新次數的上限。
 
-**驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`supported`：這版有沒有編進去、系統夠不夠新；`enabled`：系統設定允不允許；`active`、`paused`、`hint`、`error`：開始失敗的原因）；啟動參數 `-liveActivity NO` 關掉；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
+**驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`supported`：這版有沒有編進去、系統夠不夠新；`enabled`：系統設定允不允許；`active`、`showing`（狀態是 active／stale）、`paused`、`hint`、`bookmarked`、`observing`（在聽按鈕的通知）、`error`：開始失敗的原因，`visibility` 是在等前景）；錄音島的 `mode` 是 `system` 表示讓位；`shiyinctl liveactivity press <pause|resume|bookmark|open|stop>` 送跟按鈕一樣的通知（驗主程式這一半，extension 那一半要用手按）；測試用換 bundle id 的複本（上面「實測」）；啟動參數 `-liveActivity NO` 關掉；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
 
 ## 58. 人有臉：頭像和釉色（R83，D167）
 
@@ -5651,3 +5657,4 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 | D270 | 匿名統計記整理工具和帳號的設定用「那一天最後的值」（三個字串），「用拾音雲端整理」只記次數、`shown` 一天最多 1（§139，2026-12-18） | 設定變了就記一次（次數）：看不出那天最後是什麼；送出時讀當下的設定：前一天的資料送出時設定可能已經改了；整理工具做成一欄一個 0／1（同其他欄都是數字）：九種加七種原因多 16 欄、查詢要寫一堆 CASE；`shown` 每次出現都加：切換會議、重畫都會加，數字沒有意義還一直寫檔 |
 | D271 | 人物頁的「負責的待辦」「會議」各先列最近 5 條、「顯示全部」展開，換人就收回（§60.2、R85.8，GitHub #70） | 對調兩段：會議多的人換成待辦被擠下去；自訂段落順序：多一套設定，畫面不再簡單；記住展開：待辦多的人又把會議擠下去；段落可以收起：收起的那段完全看不到，還是要點 |
 | D273 | macOS 27.3 以上用系統的即時動態顯示錄音（R81.13、§57.5）；建置時看 SDK 版本決定要不要編進去；自己畫的錄音島怎麼處理等原型實測再定 | 2026-12-18 GitHub #71 要求、2026-12-21 使用者「做 #71」。**為什麼看 SDK 版本、不是只用 `if #available`**：27.2 以前的 SDK 把 macOS 的 ActivityKit 標成 `unavailable`，舊的 Xcode 連編譯都過不了，別的分支、別的 session 還在用舊的 Xcode。**為什麼不放即時逐字稿、會議標題**：系統的島、選單列可能出現在分享的畫面上，錄音島「分享畫面拍不到」（R81.7）的保證給不了；音量、逐字稿一直變，也超過更新的上限。**為什麼錄音島的去留先不定**（使用者：「評估一下」）：系統的即時動態做不到音量條、即時逐字稿、沒在錄音時的偵測會議提醒，分享畫面、全螢幕、選單列的樣子、從背景開始錄音能不能開都查不到文件（Apple 的文件很少，2026-12-21 查過），要在 27.3 上實測才比得出來 |
+| D274 | 即時動態的按鈕用只在 extension 裡的 App Intent＋Darwin 通知叫主程式做；系統的活動在時錄音島收起來（R81.13.1、R81.13.3、§57.5） | 2026-12-21 在 27.3 實測：第一版的 `Link`、`widgetURL` 按了沒作用，使用者看了說「有點醜」、選了「跟錄音島一樣」，實測後「繼續做」。**為什麼不用 `LiveActivityIntent`**：它在主程式的程序跑，intent 要編進主程式、主程式也要 App Intents 的中繼資料，SwiftPM 建的主程式整個模組要多產生 const values；只在 extension 的 intent 用 swiftc 編、自己跑 `appintentsmetadataprocessor` 就好，主程式的建置不動。Darwin 通知沒有內容、整台電腦共用，名字裡放每次隨機產生的 token 和動作：主程式只聽自己這個活動的，同一台電腦上別的拾音（使用者的正式版和測試版、別的帳號）、猜得到會議 id 的程式都對不上。**為什麼錄音島收起來**：兩個在瀏海兩邊同一個位置，疊在一起；系統的活動只在前景開得起來，背景開始的錄音還是要錄音島，所以不能整個拿掉，提示、展開的提醒也只有錄音島有按鈕 |

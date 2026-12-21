@@ -49,10 +49,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// AI 工具給的會議連結 shiyin://open（design §44.5）
     func application(_ application: NSApplication, open urls: [URL]) {
         AppModel.shared.start()
-        // 系統即時動態的按鈕（R81.13，原型）：只處理錄音中的那一場，不另外打開會議
-        #if SHIYIN_LIVE_ACTIVITY
-        if #available(macOS 27.3, *), urls.contains(where: { LiveActivityController.handle($0, model: AppModel.shared) }) { return }
-        #endif
         for link in urls where EnterpriseJoin.isJoin(link) { Task { await EnterpriseJoin.handle(link) } }
         // 分享的網頁上的「用拾音打開」（R125.6）
         for link in urls where EnterpriseShares.isShareLink(link) { Task { await AppModel.shared.openShareLink(link) } }

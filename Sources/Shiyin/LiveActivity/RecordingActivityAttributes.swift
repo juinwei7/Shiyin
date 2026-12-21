@@ -15,19 +15,35 @@ struct RecordingActivityAttributes: ActivityAttributes {
         /// 收音提醒那一句和圖示（同錄音畫面的提示列）；沒有是 nil
         var hint: String?
         var hintSymbol: String?
+        /// 剛按了標記重點：按鈕顯示「已標記」約 1.5 秒（同錄音島）
+        var bookmarked = false
     }
 
-    /// 點活動時打開這一場（不帶標題）
+    /// 主程式照介面語言翻好的字：extension 不帶自己的翻譯（design §57.5）
+    struct Labels: Codable, Hashable {
+        var recording: String
+        var paused: String
+        var pause: String
+        var resume: String
+        var bookmark: String
+        var bookmarked: String
+        var open: String
+        var stop: String
+    }
+
     var meetingId: Int64
+    /// 每次開始活動時隨機產生：按鈕送的通知帶它，主程式只聽自己這一個活動的（同一台電腦上別的拾音、別的帳號、猜得到會議 id 的程式都對不上）
+    var token: String
+    var labels: Labels
 
-    /// 點活動：打開這一場（同 AI 工具的會議連結，design §44.5）
-    static func openLink(_ meetingId: Int64) -> URL {
-        URL(string: "shiyin://open?meeting=\(meetingId)")!  // l10n-skip
+    /// 按鈕的動作（design §57.5、D274）
+    enum Action: String, CaseIterable {
+        case pause, resume, bookmark, open, stop
     }
 
-    /// 按鈕（原型，design §57.5）：pause、resume、bookmark、stop；帶這一場的 id，別的網頁猜不到、按了也不會動到錄音
-    static func actionLink(_ action: String, meetingId: Int64) -> URL {
-        URL(string: "shiyin://recording?action=\(action)&meeting=\(meetingId)")!  // l10n-skip
+    /// 按鈕的 intent 在 extension 裡送、主程式聽的 Darwin 通知名字：沒有內容，token 和動作都放在名字裡
+    static func controlNotification(_ action: Action, token: String) -> String {
+        "com.weiwei.shiyin.recording.\(token).\(action.rawValue)"  // l10n-skip
     }
 }
 #endif

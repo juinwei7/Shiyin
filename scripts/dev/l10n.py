@@ -24,6 +24,19 @@ ROOT = Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "Resources" / "Localizable.xcstrings"
 SOURCES = ROOT / "Sources" / "Shiyin"
 SCRATCH = Path.home() / "Library" / "Caches" / "ShiyinBuild-l10n"
+
+
+def live_activity_sdk():
+    """SDK 是 macOS 27.3 以上：同 build-app.sh，即時動態的程式（#if SHIYIN_LIVE_ACTIVITY，design §57.5）才編得進去、抽得到字串"""
+    try:
+        version = subprocess.run(["xcrun", "--sdk", "macosx", "--show-sdk-version"], capture_output=True, text=True).stdout.strip()
+    except FileNotFoundError:
+        return False
+    parts = [int(p) for p in version.split(".")[:2] if p.isdigit()] + [0, 0]
+    return (parts[0], parts[1]) >= (27, 3)
+
+
+LIVE_ACTIVITY = live_activity_sdk()
 CJK = re.compile("[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]")  # 中文字和全形標點
 
 # 不顯示在介面上的中文：DEBUG 控制通道、送給 LLM 的提示詞（會議紀錄、逐字稿校正）、各語言分開寫好的內容
@@ -207,7 +220,7 @@ def run_extraction():
     subprocess.run(
         ["swift", "build", "-c", "debug", "--arch", "arm64", "--disable-keychain", "--scratch-path", str(SCRATCH),
          "--target", "Shiyin", "-Xswiftc", "-emit-localized-strings", "-Xswiftc", "-emit-localized-strings-path",
-         "-Xswiftc", str(out)],
+         "-Xswiftc", str(out)] + (["-Xswiftc", "-DSHIYIN_LIVE_ACTIVITY"] if LIVE_ACTIVITY else []),
         cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
     found = {}
     for swift in own_swift_files():
@@ -229,6 +242,11 @@ def extract():
     cat = load_catalog()
     added = [k for k in keys if k not in cat["strings"]]
     stale = [k for k in cat["strings"] if k not in keys]
+    if not LIVE_ACTIVITY:
+        # 舊的 SDK 抽不到即時動態的字串（#if SHIYIN_LIVE_ACTIVITY）：那些檔案裡出現的中文不當成不再使用
+        kept = {t for swift in (SOURCES / "LiveActivity").glob("*.swift") for line in swift.read_text().split("\n")
+                for t in string_literals(line)}
+        stale = [k for k in stale if k not in kept]
     for k in added:
         cat["strings"][k] = {}
     for k in keys:
@@ -304,6 +322,9 @@ def check():
     loose = []
     for swift in own_swift_files():
         rel = str(swift.relative_to(SOURCES))
+        # 舊的 SDK 編不進即時動態的程式、抽不到它的字串，不檢查
+        if not LIVE_ACTIVITY and rel.startswith("LiveActivity/"):
+            continue
         per_line = {}
         for line_no, key in found.get(rel, []):
             if CJK.search(key):

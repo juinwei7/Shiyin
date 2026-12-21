@@ -20,10 +20,16 @@ CONFIG="release"
 [ "${1:-}" = "--debug" ] && CONFIG="debug"
 
 # macOS 的即時動態（R81.13、design §57.5）：SDK 27.3 以上才編（更舊的 SDK 裡 macOS 的 ActivityKit 是 unavailable，
-# 那時不帶旗標、不建小工具 extension，其他照常）
+# 那時不帶旗標、不建小工具 extension，其他照常）。按鈕的中繼資料要 Xcode 的工具，只裝 Command Line Tools 時也不建
 SDK_VERSION="$(xcrun --sdk macosx --show-sdk-version)"
 LIVE_ACTIVITY=""
-if awk -v v="$SDK_VERSION" 'BEGIN { split(v, a, "."); exit !((a[1] > 27) || (a[1] == 27 && a[2] >= 3)) }'; then LIVE_ACTIVITY=1; fi
+if awk -v v="$SDK_VERSION" 'BEGIN { split(v, a, "."); exit !((a[1] > 27) || (a[1] == 27 && a[2] >= 3)) }'; then
+  if xcrun --find appintentsmetadataprocessor >/dev/null 2>&1 && xcodebuild -version >/dev/null 2>&1; then
+    LIVE_ACTIVITY=1
+  else
+    echo "沒有 Xcode（只有 Command Line Tools）：不建即時動態" >&2
+  fi
+fi
 SWIFT_FLAGS=()
 [ -n "$LIVE_ACTIVITY" ] && SWIFT_FLAGS=(-Xswiftc -DSHIYIN_LIVE_ACTIVITY)
 # --disable-keychain：下載 whisper.cpp 的 XCFramework 時不要去鑰匙圈找 GitHub 帳密
@@ -100,16 +106,33 @@ for lang, line in license.items():
 
 # 即時動態的小工具 extension（design §57.5）：WidgetKit 的 @main WidgetBundle，跟主程式共用 RecordingActivityAttributes 的原始檔。
 # bundle id 要以 app 的開頭（com.weiwei.shiyin.LiveActivity），版本號同 app；extension 一定要開 App Sandbox（簽章時給）。
-# 進入點要是 Foundation 的 _NSExtensionMain（同 Xcode 建的 extension）：直接進 Swift 的 main，系統啟動它時 ExtensionFoundation 會當掉
+# 進入點要是 Foundation 的 _NSExtensionMain（同 Xcode 建的 extension）：直接進 Swift 的 main，系統啟動它時 ExtensionFoundation 會當掉。
+# 按鈕的 intent（D274）要 App Intents 的中繼資料：編譯時輸出 const values，再用 appintentsmetadataprocessor 產生 Resources/Metadata.appintents
 if [ -n "$LIVE_ACTIVITY" ]; then
   APPEX="$APP/Contents/PlugIns/ShiyinLiveActivity.appex"
-  mkdir -p "$APPEX/Contents/MacOS"
+  APPEX_WORK="$SCRATCH/liveactivity"
+  rm -rf "$APPEX_WORK"
+  mkdir -p "$APPEX/Contents/MacOS" "$APPEX/Contents/Resources" "$APPEX_WORK"
   OPTIMIZE=$([ "$CONFIG" = "release" ] && echo "-O" || echo "-Onone")
-  xcrun --sdk macosx swiftc "$OPTIMIZE" -target arm64-apple-macos27.3 -parse-as-library -application-extension \
+  APPEX_SOURCES=(LiveActivity/ShiyinLiveActivity.swift LiveActivity/RecordingControlIntent.swift Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift)
+  echo '["AppIntent","EntityQuery","AppEntity","TransientEntity","AppEnum","AppShortcutProviding","AppShortcutsProvider","AnyResolverProviding","AppIntentsPackage","DynamicOptionsProvider"]' \
+    > "$APPEX_WORK/protocols.json"
+  xcrun --sdk macosx swiftc "$OPTIMIZE" -target arm64-apple-macos27.3 -parse-as-library -application-extension -wmo \
     -Xlinker -e -Xlinker _NSExtensionMain \
-    -DSHIYIN_LIVE_ACTIVITY -module-name ShiyinLiveActivity \
-    LiveActivity/ShiyinLiveActivity.swift Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift \
+    -emit-const-values-path "$APPEX_WORK/ShiyinLiveActivity.swiftconstvalues" \
+    -Xfrontend -const-gather-protocols-file -Xfrontend "$APPEX_WORK/protocols.json" \
+    -DSHIYIN_LIVE_ACTIVITY -module-name ShiyinLiveActivity "${APPEX_SOURCES[@]}" \
     -o "$APPEX/Contents/MacOS/ShiyinLiveActivity"
+  for source in "${APPEX_SOURCES[@]}"; do echo "$PWD/$source"; done > "$APPEX_WORK/sources.txt"
+  echo "$APPEX_WORK/ShiyinLiveActivity.swiftconstvalues" > "$APPEX_WORK/constvalues.txt"
+  xcrun appintentsmetadataprocessor --output "$APPEX/Contents/Resources" \
+    --toolchain-dir "$(dirname "$(dirname "$(dirname "$(xcrun --find swiftc)")")")" \
+    --module-name ShiyinLiveActivity --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+    --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" \
+    --platform-family macOS --deployment-target 27.3 --target-triple arm64-apple-macos27.3 \
+    --source-file-list "$APPEX_WORK/sources.txt" --swift-const-vals-list "$APPEX_WORK/constvalues.txt" --force --quiet-warnings 2>&1 \
+    | grep -v "Starting App Intents\|Writing Metadata\|Metadata root" || true
+  [ -f "$APPEX/Contents/Resources/Metadata.appintents/extract.actionsdata" ] || { echo "沒有產生 App Intents 的中繼資料" >&2; exit 1; }
   cp LiveActivity/Info.plist "$APPEX/Contents/Info.plist"
   for key in CFBundleShortVersionString CFBundleVersion; do
     /usr/libexec/PlistBuddy -c "Set :$key $(/usr/libexec/PlistBuddy -c "Print :$key" "$APP/Contents/Info.plist")" "$APPEX/Contents/Info.plist"
