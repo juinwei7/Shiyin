@@ -99,12 +99,14 @@ for lang, line in license.items():
   Resources/ThirdPartyLicenses.txt "$APP/Contents/Resources"
 
 # 即時動態的小工具 extension（design §57.5）：WidgetKit 的 @main WidgetBundle，跟主程式共用 RecordingActivityAttributes 的原始檔。
-# bundle id 要以 app 的開頭（com.weiwei.shiyin.LiveActivity），版本號同 app；extension 一定要開 App Sandbox（簽章時給）
+# bundle id 要以 app 的開頭（com.weiwei.shiyin.LiveActivity），版本號同 app；extension 一定要開 App Sandbox（簽章時給）。
+# 進入點要是 Foundation 的 _NSExtensionMain（同 Xcode 建的 extension）：直接進 Swift 的 main，系統啟動它時 ExtensionFoundation 會當掉
 if [ -n "$LIVE_ACTIVITY" ]; then
   APPEX="$APP/Contents/PlugIns/ShiyinLiveActivity.appex"
   mkdir -p "$APPEX/Contents/MacOS"
   OPTIMIZE=$([ "$CONFIG" = "release" ] && echo "-O" || echo "-Onone")
   xcrun --sdk macosx swiftc "$OPTIMIZE" -target arm64-apple-macos27.3 -parse-as-library -application-extension \
+    -Xlinker -e -Xlinker _NSExtensionMain \
     -DSHIYIN_LIVE_ACTIVITY -module-name ShiyinLiveActivity \
     LiveActivity/ShiyinLiveActivity.swift Sources/Shiyin/LiveActivity/RecordingActivityAttributes.swift \
     -o "$APPEX/Contents/MacOS/ShiyinLiveActivity"

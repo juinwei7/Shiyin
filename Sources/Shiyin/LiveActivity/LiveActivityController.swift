@@ -15,6 +15,8 @@ final class LiveActivityController {
     private var timer: Timer?
     /// 開始失敗的原因（沒開、系統不給）：同一場只記一次 log、不每秒重試
     private var failedMeeting: Int64?
+    /// 系統只讓前景的 app 開始（.visibility）：在背景開始錄的（快捷鍵、選單列、自動開始）等拾音到前景再試
+    private var waitingForeground: Int64?
     private(set) var lastError: String?
 
     static var isEnabled: Bool { UserDefaults.standard.object(forKey: "liveActivity") as? Bool ?? true }  // l10n-skip
@@ -44,13 +46,19 @@ final class LiveActivityController {
             return
         }
         end()
-        guard failedMeeting != meetingId else { return }
+        guard failedMeeting != meetingId, waitingForeground != meetingId || NSApp.isActive else { return }
         do {
             activity = try Activity.request(attributes: RecordingActivityAttributes(meetingId: meetingId),
                                             content: ActivityContent(state: state, staleDate: nil))
             current = state
             lastError = nil
+            waitingForeground = nil
             log.info("live activity started")
+        } catch ActivityAuthorizationError.visibility {
+            lastError = "visibility"  // l10n-skip
+            guard waitingForeground != meetingId else { return }
+            waitingForeground = meetingId
+            log.info("live activity waits for foreground")
         } catch {
             failedMeeting = meetingId
             lastError = error.localizedDescription

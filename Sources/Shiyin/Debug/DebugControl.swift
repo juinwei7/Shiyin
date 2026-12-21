@@ -2133,7 +2133,6 @@ enum DebugControl {
         return found.indices.contains(index) ? found[index] : nil
     }
 
-    /// 所有看得到的視窗裡，標籤或標題等於 label 的按鈕（依元件樹的順序）
     /// state 的 liveActivity（design §57.5）：舊的 SDK 建的、27.3 以前的系統是 supported false
     private static var liveActivityInfo: [String: Any] {
         #if SHIYIN_LIVE_ACTIVITY
@@ -2142,6 +2141,7 @@ enum DebugControl {
         return ["supported": false]
     }
 
+    /// 所有看得到的視窗裡，標籤或標題等於 label 的按鈕（依元件樹的順序）
     private static func accessibilityButtons(label: String) -> [NSAccessibilityProtocol] {
         var found: [NSAccessibilityProtocol] = []
         func walk(_ element: NSAccessibilityProtocol, depth: Int) {
