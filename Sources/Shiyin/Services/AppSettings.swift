@@ -51,6 +51,7 @@ enum AppSettings {
     static let showDockIconKey = "showDockIcon"   // 在 Dock 顯示拾音，預設開；關掉時沒有開著的視窗就只留選單列（design §113）
     static let remindersListKey = "remindersListId"   // 提醒事項裡「拾音」列表的 id（design §52.1）
     static let recordingIslandKey = "recordingIsland"   // 在螢幕上方顯示錄音島，預設開（design §57.2）
+    static let liveActivityKey = "liveActivity"   // 用系統的即時動態顯示錄音，預設開（macOS 27.3 以上，design §57.5）
     static let autoStopOnMeetingEndKey = "autoStopOnMeetingEnd"   // 會議結束時倒數後自動停止錄音，預設開（design §69）
     static let transcriptViewKey = "transcriptView"   // 逐字稿：original（原文）／clean（精簡，design §70）
     static let seenSharesKey = "seenShares"            // 看過的「與我分享」：id → 版本（新的、更新過的才通知，design §99.4）
@@ -145,6 +146,8 @@ enum AppSettings {
     static var voiceprints: Bool { flag(voiceprintsKey, default: true) }
     /// 在螢幕上方顯示錄音島（design §57、R81.8）
     static var recordingIsland: Bool { flag(recordingIslandKey, default: true) }
+    /// 用系統的即時動態顯示錄音（macOS 27.3 以上，design §57.5、R81.13.6）
+    static var liveActivity: Bool { flag(liveActivityKey, default: true) }
     static var autoStopOnMeetingEnd: Bool { flag(autoStopOnMeetingEndKey, default: true) }
     /// 會議結束後倒數幾秒自動停止（R95）；DEBUG 可以用 -meetingEndCountdownSeconds 改短
     static var meetingEndCountdown: Int {

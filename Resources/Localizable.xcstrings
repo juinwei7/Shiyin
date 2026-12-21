@@ -3193,6 +3193,23 @@
         }
       }
     },
+    "macOS 27.3 以上，錄音中的時間和按鈕改在系統的即時動態（有動態島的 Mac 在動態島，其他 Mac 在選單列）：點開就能暫停、標記重點、打開拾音、停止並轉錄，錄音島只在提醒、偵測會議時出現。想照舊用錄音島，到「設定 → 錄音」關掉「用系統的即時動態顯示錄音」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS 27.3 及以上，录音中的时间和按钮改在系统的实时活动（有灵动岛的 Mac 在灵动岛，其他 Mac 在菜单栏）：点开就能暂停、标记重点、打开拾音、停止并转写，录音岛只在提醒、检测会议时出现。想照旧用录音岛，到“设置 → 录音”关掉“用系统的实时活动显示录音”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "On macOS 27.3 or later, the recording time and buttons move to a system Live Activity (in the Dynamic Island on Macs that have one, otherwise in the menu bar). Click it to Pause, Bookmark, Open Shiyin or Stop & Transcribe; the recording island only appears for alerts and meeting detection. To keep using the recording island, go to Settings → Recording and turn off “Show recording in a system Live Activity”."
+          }
+        }
+      }
+    },
     "macOS 內建": {
       "extractionState": "manual",
       "localizations": {
@@ -27172,6 +27189,23 @@
         }
       }
     },
+    "用系統的即時動態顯示錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用系统的实时活动显示录音"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show recording in a system Live Activity"
+          }
+        }
+      }
+    },
     "用詞修正": {
       "extractionState": "manual",
       "localizations": {
@@ -37478,6 +37512,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "While recording, the live transcript appears on the left within seconds of speech; My notes on the right stamps the recording time on every new line (you can still edit them later under My notes at the top of the Transcript tab). Press Bookmark (⌘B) at important moments, or ⌃⌥⌘B from any app. Press Pause (⇧⌘P) to take a break; paused time is not recorded. For screenshots, translation, captions and pausing only the microphone, see While Recording below."
+          }
+        }
+      }
+    },
+    "錄音中的時間和暫停、標記重點、停止的按鈕改在系統的動態島（沒有動態島的 Mac 在選單列），錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的島（只有時間）。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音中的时间和暂停、标记重点、停止的按钮改在系统的灵动岛（没有灵动岛的 Mac 在菜单栏），录音岛只在提醒、检测会议时出现。共享整个屏幕时对方看得到系统的岛（只有时间）。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording time and the Pause, Bookmark and Stop buttons move to the system Dynamic Island (the menu bar on Macs without one), and the recording island only appears for alerts and meeting detection. When you share your entire screen, others can see the system island (time only)."
           }
         }
       }

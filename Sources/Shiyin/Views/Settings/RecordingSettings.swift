@@ -55,6 +55,7 @@ struct RecordingSettings: View {
     @AppStorage(AppSettings.meetingDetectionKey) private var meetingDetection = true
     @AppStorage(AppSettings.autoStopOnMeetingEndKey) private var autoStopOnMeetingEnd = true
     @AppStorage(AppSettings.recordingIslandKey) private var recordingIsland = true
+    @AppStorage(AppSettings.liveActivityKey) private var liveActivity = true
     @AppStorage(AppSettings.idleStopKey) private var idleStop = true
     @AppStorage(AppSettings.bookmarkHotKeyKey) private var bookmarkHotKey = true
     @AppStorage(AppSettings.screenshotHotKeyKey) private var screenshotHotKey = true
@@ -111,6 +112,12 @@ struct RecordingSettings: View {
             Toggle("在螢幕上方顯示錄音島", isOn: $recordingIsland)
             Text("錄音中在螢幕上方正中間（有瀏海的 Mac 接在瀏海兩側）顯示錄音的時間和提醒，全螢幕開會、分享畫面時也看得到，分享畫面拍不到它。偵測到線上會議時的「要開始錄音嗎？」也在這裡。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // 系統的即時動態（design §57.5、R81.13.6）：這一版有、系統是 27.3 以上才出現
+            if LiveActivitySupport.isAvailable {
+                Toggle("用系統的即時動態顯示錄音", isOn: $liveActivity)
+                Text("錄音中的時間和暫停、標記重點、停止的按鈕改在系統的動態島（沒有動態島的 Mac 在選單列），錄音島只在提醒、偵測會議時出現。分享整個螢幕時對方看得到系統的島（只有時間）。")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             Text("Zoom、Teams、Webex、Google Meet（瀏覽器）等開始用麥克風、拾音沒在錄音時提醒你，不會自動開始錄音。會議 app 停止用麥克風時倒數 60 秒，沒按「繼續錄」就停止並轉錄；關掉「自動停止」時只問要不要停止。")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             ForEach(mutedApps, id: \.self) { bundle in

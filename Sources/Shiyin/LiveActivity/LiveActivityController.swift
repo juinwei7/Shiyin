@@ -3,7 +3,7 @@ import ActivityKit
 import AppKit
 
 /// 錄音中的系統即時動態（R81.13、design §57.5）：每秒看一次錄音的狀態，真的變了才 update（開始、暫停、繼續、提醒換了、已標記、停止）。
-/// 時間由系統自己跳（timerStart），不送音量、即時逐字稿。設定 `liveActivity`（預設開）；開著的時候錄音島收起來（R81.13.3）
+/// 時間由系統自己跳（timerStart），不送音量、即時逐字稿。設定 `liveActivity`（R81.13.6，預設開）；開著的時候錄音島收起來（R81.13.3）
 @available(macOS 27.3, *)
 @MainActor
 final class LiveActivityController {
@@ -22,8 +22,6 @@ final class LiveActivityController {
     /// 按了標記重點：到這個時間前按鈕顯示「已標記」
     private var bookmarkedUntil = Date.distantPast
     private(set) var lastError: String?
-
-    static var isEnabled: Bool { UserDefaults.standard.object(forKey: "liveActivity") as? Bool ?? true }  // l10n-skip
 
     /// 系統的活動開著：錄音島只在提示、展開的提醒、截圖的縮圖時出現（R81.13.3）。
     /// 使用者在系統那邊關掉、系統自己結束的不算（下一秒 sync 會收掉）
@@ -44,7 +42,7 @@ final class LiveActivityController {
     func sync() {
         guard let model else { return }
         let recorder = model.recorder
-        guard Self.isEnabled, recorder.isRecording, let meetingId = recorder.meetingId else { end(); return }
+        guard AppSettings.liveActivity, recorder.isRecording, let meetingId = recorder.meetingId else { end(); return }
         let hint = IslandHint.current(model)
         let state = RecordingActivityAttributes.ContentState(
             paused: recorder.isPaused, timerStart: Date().addingTimeInterval(-recorder.elapsed),

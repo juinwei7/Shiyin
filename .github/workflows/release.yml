@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   build:
-    # Xcode 27.3 起才有 macOS 的即時動態（ActivityKit，R81.12、design §57.5）：GitHub 的 xcode-27 映像，固定用 27.3（映像的預設不是）
+    # Xcode 27.3 起才有 macOS 的即時動態（ActivityKit，R81.13、design §57.5）：GitHub 的 xcode-27 映像，固定用 27.3（映像的預設不是）
     runs-on: xcode-27
     # Developer ID 版要等公證（app、DMG 各一次，通常幾分鐘，Apple 忙時更久）
     timeout-minutes: 90
