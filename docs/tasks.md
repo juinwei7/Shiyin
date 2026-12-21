@@ -102,10 +102,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **ST4 發布後看數字**：程式做完（Mac、Windows、worker，2026-12-18 驗過、推上 main）；正式的 D1 已跑 `migrate-summarizer-state.sql`、worker 已部署（2026-12-18，version 957ecf3c，部署後舊版 app 送的照常收進來）；剩跟下一版一起發布
   - 驗證：發布後隔天 `SELECT platform, state_summarizer, COUNT(*) FROM usage_daily WHERE date >= <發布日> AND state_summarizer IS NOT NULL GROUP BY 1, 2` 有值；有錄音、沒拿過紀錄的那些電腦分得出還沒設定、不整理
 
-## macOS 的即時動態（GitHub #71、R81.13、design §57.5、D273）
-
-- [~] **LA2 即時動態**（12/21 在 macOS 27.3 實測，結果寫在 design §57.5「實測」：按鈕都有作用、樣子照錄音島、系統的活動在時錄音島讓位、Developer ID 版和 CI 都過）。剩下要使用者的：外接螢幕（當主螢幕時系統的活動在哪裡、錄音島要不要照舊讓位）、全螢幕的 app 上各看一次。驗證同 §57.5「驗證」。
-
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

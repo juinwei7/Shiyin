@@ -2678,7 +2678,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 
 **設定、使用說明**（R81.13.6、R81.10）：`AppSettings.liveActivityKey`（`liveActivity`，預設開）。`LiveActivitySupport.isAvailable`（用 27.3 以上的 SDK 建、系統也是 27.3 以上）時，設定頁在錄音島的開關下面多「用系統的即時動態顯示錄音」和一行說明，使用說明的錄音島後面多一段；設定頁的搜尋多這個開關的名字。關掉時下一秒 `sync` 收掉活動，錄音島照舊。
 
-**跟錄音島分工**（R81.13.3、R81.13.5）：`LiveActivityController.isShowing`（活動開著、狀態是 `.active`／`.stale`）時 `RecordingIsland.update` 不顯示收起來、滑過的錄音島，只在提示（偵測會議、定時停止）、提醒剛出現展開的 10 秒、提醒有按鈕時（`IslandHint.buttons`，系統的島只有那一句）、滑鼠還在島上時、截圖的縮圖時出現；活動沒開成或被結束（設定關掉、系統不允許、等前景）照舊。每種螢幕都讓位（外接螢幕當主螢幕時系統的活動在哪裡還沒實測，tasks LA2；不好的話改成只有目前的螢幕有系統動態島時才讓位，`state.notch.systemIsland`）。DEBUG 的 state 裡錄音島的 `mode` 是 `system`。
+**跟錄音島分工**（R81.13.3、R81.13.5）：`LiveActivityController.isShowing`（活動開著、狀態是 `.active`／`.stale`）時 `RecordingIsland.update` 不顯示收起來、滑過的錄音島，只在提示（偵測會議、定時停止）、提醒剛出現展開的 10 秒、提醒有按鈕時（`IslandHint.buttons`，系統的島只有那一句）、滑鼠還在島上時、截圖的縮圖時出現；活動沒開成或被結束（設定關掉、系統不允許、等前景）照舊。每種螢幕都讓位（外接螢幕使用者看過覺得可以；之後要改的話，只有目前的螢幕有系統動態島時才讓位是 `state.notch.systemIsland`）。DEBUG 的 state 裡錄音島的 `mode` 是 `system`。
 
 **實測**（2026-12-21，這台 macOS 27.3、內建螢幕有動態島，DEBUG＋`record-sim`）：
 
@@ -2692,7 +2692,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - `screencapture` 拍得到系統的島（自己的錄音島 `sharingType = .none` 拍不到）：分享整個螢幕時會出現，跟 R81.7 不同（內容只有紅點和時間）。
 - 自己的錄音島跟系統的島在同一個位置（瀏海兩邊），同時開會疊在一起。
 - Developer ID：CI（xcode-27）手動跑的 Developer ID 版（只建置）appex 有 `Metadata.appintents`、Developer ID＋Hardened Runtime、公證和 staple 都過；本機的 DEBUG 換 bundle id 後用 Developer ID＋Hardened Runtime 重簽（不帶 iCloud 的描述檔），活動開得起來、系統的島畫得出來、按鈕的通知主程式收得到。
-- 還沒試：外接螢幕的選單列、全螢幕的 app、更新次數的上限。
+- 外接螢幕、全螢幕的 app：使用者看過，照現在的做法（每種螢幕都讓位），不另外改（2026-12-21 使用者：「原本外螢幕 感覺可以 應該不用特別改」「應該沒關係」）。更新次數的上限沒碰到（只在狀態變了才更新）。
 
 **驗證**：本機要 macOS 27.3＋Xcode 27.3。DEBUG 用 `record-sim` 開始錄音（不用真的麥克風），state 多 `liveActivity`（`supported`：這版有沒有編進去、系統夠不夠新；`enabled`：系統設定允不允許；`active`、`showing`（狀態是 active／stale）、`paused`、`hint`、`bookmarked`、`observing`（在聽按鈕的通知）、`error`：開始失敗的原因，`visibility` 是在等前景）；錄音島的 `mode` 是 `system` 表示讓位；`shiyinctl liveactivity press <pause|resume|bookmark|open|stop>` 送跟按鈕一樣的通知（驗主程式這一半，extension 那一半要用手按）；測試用換 bundle id 的複本（上面「實測」）；啟動參數 `-liveActivity NO` 關掉；截圖用 `screencapture`（看系統動態島、選單列），全螢幕的 app、外接螢幕、分享畫面（ScreenCaptureKit 拍整個螢幕）各一次。
 
