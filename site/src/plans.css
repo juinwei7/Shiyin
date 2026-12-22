@@ -52,3 +52,6 @@
   .billing-switch label { padding: 7px 12px; }
   .plan-card { padding: 26px 18px 20px; }
 }
+@media (max-width: 340px) {   /* 最窄的手機：英文的「Pay for 10 months」那顆放得下 */
+  .billing-switch label { padding: 7px 8px; gap: 6px; }
+}
