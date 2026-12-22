@@ -122,13 +122,14 @@ public sealed partial class MainWindow
     void BuildList()
     {
         var signature = ListSignature();
-        if (signature is not null && signature == listSignature)
+        if (signature == listSignature)
         {
             UpdateRows();
             return;
         }
         listSignature = signature;
         rowViews.Clear();
+        var selectedHit = (list.SelectedItem as ListViewItem)?.Tag as SearchHit;
         updatingSelection = true;
         list.Items.Clear();
         // 會議列表可以多選（Ctrl、Shift 點選，R88.1）；搜尋結果、人物只能選一個
@@ -144,15 +145,19 @@ public sealed partial class MainWindow
         }
         else if (State.SearchActive)
         {
-            if (State.SearchResults.Count == 0) list.Items.Add(new ListViewItem { Content = Ui.Text(L.F("找不到「%@」", State.SearchQuery), color: Ui.Secondary), IsEnabled = false });
+            // 還在查的時候不說「找不到」（M§118.2）
+            if (State.SearchResults.Count == 0 && !State.SearchPending)
+                list.Items.Add(new ListViewItem { Content = Ui.Text(L.F("找不到「%@」", State.SearchQuery), color: Ui.Secondary), IsEnabled = false });
+            var meetings = State.Meetings.ToDictionary(m => m.Id, m => m.Meeting);
             foreach (var group in State.SearchResults.GroupBy(h => h.MeetingId))
             {
-                var meeting = State.Meetings.FirstOrDefault(m => m.Id == group.Key)?.Meeting;
-                list.Items.Add(new ListViewItem { Content = Ui.Text(meeting?.DisplayTitle ?? L.T("會議"), 13, bold: true), IsEnabled = false });
+                // 剛移到垃圾桶、背景還沒重查的先不列
+                if (meetings.GetValueOrDefault(group.Key) is not { } meeting) continue;
+                list.Items.Add(new ListViewItem { Content = Ui.Text(meeting.DisplayTitle, 13, bold: true), IsEnabled = false });
                 foreach (var hit in group)
                 {
                     var snippet = Ui.Text(hit.Snippet, 13, maxLines: 3);
-                    if (meeting is not null) snippet.Language = Ui.ContentLanguage(meeting.MeetingLanguage);
+                    snippet.Language = Ui.ContentLanguage(meeting.MeetingLanguage);
                     // 右邊的「⋯」和右鍵跟會議列一樣（R160.9，同 Mac 的 meetingMenu）：只對這一場，不管多選
                     var meetingId = hit.MeetingId;
                     var more = RowMore.Button(menu => FillRowMenu(menu, meetingId, single: true));
@@ -162,7 +167,14 @@ public sealed partial class MainWindow
                     hitItem.ContextFlyout = RowMore.Context(menu => FillRowMenu(menu, meetingId, single: true));
                     RowMore.Attach(hitItem, more, () => hitItem.IsSelected);
                     AutomationProperties.SetName(hitItem, KindLabel(hit.Kind) + MeetingLanguages.Ui("：", ": ") + hit.Snippet);
+                    // 已經選到的那一筆再點一次：選取沒變、不會有 SelectionChanged，照樣再跳過去
+                    var opened = hit;
+                    hitItem.AddHandler(UIElement.TappedEvent, new Microsoft.UI.Xaml.Input.TappedEventHandler((_, e) =>
+                    {
+                        if (!RowMore.IsFrom(e.OriginalSource, more) && Environment.TickCount64 - hitOpenedAt > 500) OpenSearchHit(opened);
+                    }), true);
                     list.Items.Add(hitItem);
+                    if (hit == selectedHit) list.SelectedItem = hitItem;
                 }
             }
         }
@@ -268,10 +280,20 @@ public sealed partial class MainWindow
         }
     }
 
-    /// <summary>列表的樣子；搜尋結果（不顯示狀態）每次重建，回傳 null</summary>
-    string? ListSignature()
+    /// <summary>列表的樣子：一樣就不重建</summary>
+    string ListSignature()
     {
-        if (State.SearchActive) return null;
+        if (State.SearchActive)
+        {
+            // 搜尋結果：每一筆、那場的標題（轉錄中每秒、點一筆結果時都會來，重建會捲回最上面、選到的那筆不見）
+            var hits = new System.Text.StringBuilder("search");
+            if (State.SearchResults.Count == 0) return hits.Append(State.SearchPending ? "" : '\u001D' + State.SearchQuery).ToString();
+            var titles = State.Meetings.ToDictionary(m => m.Id, m => m.Meeting);
+            foreach (var hit in State.SearchResults)
+                if (titles.GetValueOrDefault(hit.MeetingId) is { } meeting)
+                    hits.Append('\u001E').Append(hit.Id).Append('\u001F').Append(hit.Snippet).Append('\u001F').Append(meeting.DisplayTitle).Append('\u001F').Append(meeting.Language);
+            return hits.ToString();
+        }
         if (State.ShowsPeople)
         {
             // 人物：名字、場數、日期（選了誰只換選取，UpdateRows；每秒的進度更新不會重建）
@@ -298,6 +320,8 @@ public sealed partial class MainWindow
     {
         // 資料夾裡展開的會議的狀態（R101.7）：人物模式上面也有資料夾，所以放最前面
         UpdatePeekStatuses();
+        // 搜尋結果沒有狀態，選到的那筆照舊
+        if (State.SearchActive) return;
         if (State.ShowsPeople)
         {
             // 選的人換了只換選取，不重建列表（重建時焦點離開列表，按 Delete 移除收不到，R85.7）

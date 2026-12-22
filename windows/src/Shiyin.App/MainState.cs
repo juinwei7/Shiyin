@@ -60,9 +60,12 @@ public sealed class MainState
     public Dictionary<long, HashSet<long>> MeetingPeople { get; private set; } = [];
     /// <summary>資料夾的自動加入條件（R98、M§72）</summary>
     public List<FolderRule> FolderRules { get; private set; } = [];
-    public string SearchQuery { get; private set; } = "";
-    public List<SearchHit> SearchResults { get; private set; } = [];
-    public bool SearchActive => SearchQuery.Trim().Length > 0;
+    readonly SearchStore search;
+    public string SearchQuery => search.Query;
+    public List<SearchHit> SearchResults => search.Results;
+    public bool SearchActive => search.IsActive;
+    /// <summary>還沒查完：結果是上一次的，不說「找不到」</summary>
+    public bool SearchPending => search.IsPending;
     /// <summary>側欄是會議還是人物（M§60.2、R85.1）：不記在設定，每次打開都從會議開始</summary>
     public SidebarMode Sidebar { get; private set; } = SidebarMode.Meetings;
     /// <summary>人物列表、選了哪個人（M§60.2）</summary>
@@ -89,6 +92,8 @@ public sealed class MainState
         coalesce.Interval = TimeSpan.FromMilliseconds(150);
         coalesce.IsRepeating = false;
         coalesce.Tick += (_, _) => Ui.Guard(Flush);
+        search = new SearchStore(host.Controller.Search, host.Post);
+        search.Changed += () => Changed?.Invoke();
         host.Controller.Changed += id => host.Post(() => MarkDirty(id));
         // AI 工具（本地 MCP）改了資料庫（M§133.4）：AppHost 已經切到 UI 執行緒
         host.Controller.ExternalChanged += ExternalChange;
@@ -239,7 +244,7 @@ public sealed class MainState
             multiSelection.IntersectWith(listed);
             if (multiSelection.Count < 2) multiSelection.Clear();
         }
-        if (SearchActive) SearchResults = host.Controller.Search(SearchQuery);
+        search.Refresh();
         LoadPeople();
         if (shown is not null && Selection is long current && Trash.Any(m => m.Id == current))
         {
@@ -545,12 +550,14 @@ public sealed class MainState
         Changed?.Invoke();
     }
 
+    /// <summary>搜尋框的字變了：停 0.2 秒才在背景查（SearchStore）。每個按鍵不重畫，只有開始搜尋、清掉、收起「找不到」、拿掉多選時才畫；
+    /// 查完結果換了再畫一次</summary>
     public void SetSearch(string query)
     {
+        var (active, notFound, selected) = (SearchActive, SearchActive && !SearchPending && SearchResults.Count == 0, multiSelection.Count > 0);
         multiSelection.Clear();
-        SearchQuery = query;
-        SearchResults = host.Controller.Search(query);
-        Changed?.Invoke();
+        search.Set(query);
+        if (active != SearchActive || notFound || selected) Changed?.Invoke();
     }
 }
 
