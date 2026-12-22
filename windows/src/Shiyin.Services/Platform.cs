@@ -4,6 +4,8 @@ namespace Shiyin.Services;
 public interface IAudioCompressor
 {
     Task Compress(string wavPath, string m4aPath, CancellationToken cancel);
+    /// <summary>錄音檔的長度（秒）；讀不到是 null。刪掉原始錄音之前核對用</summary>
+    double? Seconds(string path);
 }
 
 /// <summary>錄音、轉錄、整理時不讓系統睡眠（R1.9；Windows 是 PowerCreateRequest，design-windows §6）</summary>

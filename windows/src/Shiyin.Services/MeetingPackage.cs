@@ -181,7 +181,7 @@ public static class MeetingPackage
         catch
         {
             try { db.DeleteMeeting(id); } catch (Microsoft.Data.Sqlite.SqliteException) { }
-            if (meeting.AudioFile.Length > 0) try { File.Delete(paths.AudioPath(meeting)); } catch (IOException) { }
+            if (meeting.AudioFile.Length > 0) LocalFiles.TryDelete(paths.AudioPath(meeting));
             throw;
         }
     }

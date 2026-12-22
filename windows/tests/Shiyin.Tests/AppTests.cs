@@ -93,6 +93,29 @@ public sealed class AppTests : IDisposable
     sealed class NoCompressor : IAudioCompressor
     {
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel) => Task.CompletedTask;
+        public double? Seconds(string path) => null;
+    }
+
+    /// <summary>垃圾桶滿 30 天的錄音刪不掉（唯讀、被別的程式開著）：其他場照樣清掉，啟動後面的事（復原錄音、工作佇列）照做</summary>
+    [Fact]
+    public void AnUndeletableRecordingDoesNotStopTheLaunch()
+    {
+        // Windows 用唯讀檔測不出來（會先拿掉屬性），這裡用不能寫的資料夾
+        if (OperatingSystem.IsWindows()) return;
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none", ["autoDetectLanguage"] = "NO" });
+        var controller = Controller(settings, out _);
+        var ids = Enumerable.Range(0, 2).Select(i => db.InsertMeeting(new Meeting { Title = $"舊的 {i}", MeetingDate = "2026-01-01" }, "wav").Id!.Value).ToList();
+        foreach (var id in ids) File.WriteAllText(paths.AudioPath(db.Meeting(id)!), "x");
+        db.Write(d => d.Execute("UPDATE meetings SET deleted_at = '2026-01-01T00:00:00Z'"));
+        var mode = File.GetUnixFileMode(paths.Audio);
+        File.SetUnixFileMode(paths.Audio, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try { controller.Start(); }
+        finally
+        {
+            File.SetUnixFileMode(paths.Audio, mode);
+            controller.Runner.TerminateAll(TimeSpan.FromSeconds(5));
+        }
+        Assert.All(ids, id => Assert.Null(db.Meeting(id)));
     }
 
     // MARK: 錄音存檔、復原

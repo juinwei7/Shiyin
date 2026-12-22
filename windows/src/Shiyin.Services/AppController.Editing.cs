@@ -1,4 +1,5 @@
 using Shiyin.Data;
+using Shiyin.IO;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Text;
@@ -267,7 +268,7 @@ public sealed partial class AppController
     {
         foreach (var record in Db.ExpiredEdits(MeetingEditRecord.KeepDays))
         {
-            if (record.AudioFile.Length > 0) try { File.Delete(Paths.AudioRelative(record.AudioFile)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (record.AudioFile.Length > 0) LocalFiles.TryDelete(Paths.AudioRelative(record.AudioFile));
             Db.DeleteEditRecord(record.MeetingId);
         }
         if (!Directory.Exists(Paths.EditsAudio)) return;
@@ -275,7 +276,7 @@ public sealed partial class AppController
         foreach (var file in Directory.EnumerateFiles(Paths.EditsAudio))
         {
             if (keep.Contains("edits/" + Path.GetFileName(file))) continue;
-            try { File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            LocalFiles.TryDelete(file);
         }
     }
 }

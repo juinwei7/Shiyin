@@ -1,3 +1,4 @@
+using Shiyin.IO;
 using Shiyin.Model;
 
 namespace Shiyin.Data;
@@ -59,7 +60,13 @@ public sealed partial class AppDatabase
         if (DocumentsRoot is null) return;
         var folder = file.Split('/')[0];
         if (!long.TryParse(folder, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _)) return;
-        try { Directory.Delete(System.IO.Path.Combine(DocumentsRoot, folder), recursive: true); }
+        var path = System.IO.Path.Combine(DocumentsRoot, folder);
+        try
+        {
+            // 以前從唯讀的來源加進來的檔還是唯讀，不拿掉屬性刪不掉
+            foreach (var one in Directory.EnumerateFiles(path)) LocalFiles.ClearReadOnly(one);
+            Directory.Delete(path, recursive: true);
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 

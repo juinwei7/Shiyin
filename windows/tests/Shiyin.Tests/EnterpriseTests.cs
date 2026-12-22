@@ -399,6 +399,7 @@ public sealed partial class EnterpriseTests : IDisposable
     sealed class NoCompressor : IAudioCompressor
     {
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel) => Task.CompletedTask;
+        public double? Seconds(string path) => null;
     }
 
     readonly FakeEnterprise fake = new();

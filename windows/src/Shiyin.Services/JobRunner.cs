@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Shiyin.Data;
+using Shiyin.IO;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -866,15 +867,29 @@ public sealed partial class JobRunner
         if (db.Meeting(job.MeetingId) is not { } meeting || !paths.HasAudio(meeting) || Importer.Extension(meeting.AudioFile) != "wav") return;
         var source = paths.AudioPath(meeting);
         var output = Path.Combine(paths.Audio, $"{job.MeetingId}.m4a");
-        File.Delete(output);
+        LocalFiles.TryDelete(output);
         try { await compressor.Compress(source, output, cancel); }
         catch
         {
-            File.Delete(output);
+            LocalFiles.TryDelete(output);
             throw;
         }
+        // 壓縮的時候工作被取消、會議被永久刪除了：不能留下沒有會議的 m4a（使用者以為錄音已經刪掉，同 Mac）
+        if (!IsStillRunning(job))
+        {
+            LocalFiles.TryDelete(output);
+            return;
+        }
+        // 刪掉唯一的原始錄音之前，確認壓好的檔案長度對得上（同 Mac）
+        var (original, compressed) = (compressor.Seconds(source), compressor.Seconds(output));
+        if (original is not double before || compressed is not double after || Math.Abs(after - before) > Math.Max(1, before * 0.01))
+        {
+            LocalFiles.TryDelete(output);
+            Log.Error($"compress: length mismatch ({original:0}s → {compressed:0}s), keeping the original");
+            throw new IOException(L.T("無法建立壓縮工作"));
+        }
         db.SetAudioFile(job.MeetingId, Path.GetFileName(output));
-        try { File.Delete(source); } catch (IOException) { }
+        if (!LocalFiles.TryDelete(source)) Log.Error("compress: could not remove the original recording");
         AudioReplaced?.Invoke(job.MeetingId);
     }
 

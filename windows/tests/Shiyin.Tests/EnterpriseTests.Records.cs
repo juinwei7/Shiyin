@@ -224,6 +224,7 @@ public sealed partial class EnterpriseTests
     /// <summary>錄完的 WAV「壓縮」成 m4a：照原樣複製（測試不需要真的編碼）</summary>
     sealed class CopyCompressor : IAudioCompressor
     {
+        public double? Seconds(string path) => File.Exists(path) ? 60 : null;
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel)
         {
             File.Copy(wavPath, m4aPath, overwrite: true);

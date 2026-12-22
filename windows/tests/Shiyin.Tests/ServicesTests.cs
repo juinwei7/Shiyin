@@ -1335,9 +1335,15 @@ public sealed class ServicesTests : IDisposable
 
     sealed class CopyCompressor : IAudioCompressor
     {
+        /// <summary>壓好的檔案讀出來的長度（秒）；原檔一律 60 秒</summary>
+        public double? Compressed { get; init; } = 60;
+        /// <summary>壓好之後、回去之前做的事（這時工作被取消、會議被刪掉）</summary>
+        public Action? Done { get; init; }
+        public double? Seconds(string path) => !File.Exists(path) ? null : path.EndsWith(".m4a", StringComparison.Ordinal) ? Compressed : 60;
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel)
         {
             File.Copy(wavPath, m4aPath);
+            Done?.Invoke();
             return Task.CompletedTask;
         }
     }
@@ -1378,7 +1384,7 @@ public sealed class ServicesTests : IDisposable
         };
     }
 
-    (JobRunner Runner, FakeEngines Engines, ModelStore Models) Runner(AppSettings settings, UsageStats? usage = null)
+    (JobRunner Runner, FakeEngines Engines, ModelStore Models) Runner(AppSettings settings, UsageStats? usage = null, IAudioCompressor? compressor = null)
     {
         // 模型都「裝好了」：放跟目錄裡大小一樣的空檔案
         var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
@@ -1387,7 +1393,7 @@ public sealed class ServicesTests : IDisposable
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
         llm.BaseUrlOverrides[LLMProvider.Anthropic] = server.Url;
         var engines = new FakeEngines();
-        var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), engines, new CopyCompressor(), NoPower.Instance)
+        var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), engines, compressor ?? new CopyCompressor(), NoPower.Instance)
         {
             IdleDelay = TimeSpan.FromMilliseconds(100), Usage = usage,
         };
@@ -1451,6 +1457,68 @@ public sealed class ServicesTests : IDisposable
         Assert.True(counted.Remove("transcribeWallSeconds"));
         Assert.Equal("""{"cloudOffer":{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0},"diarizationRuns":1,"engines":{"breeze":9,"builtin":0,"qwen":0,"server":0,"whisperJa":0},"importedSeconds":9,"meetingLanguages":{"en":0,"ja":0,"zh":1},"meetingsImported":1,"meetingsRecorded":0,"questionsAsked":0,"recordedSeconds":0,"review":{"answered":0,"confirmed":0,"skipped":0},"shares":{"imported":0,"linkImported":0,"shared":0,"stopped":0},"summarizer":{"antigravity":0,"api":1,"claudeCode":0,"codex":0,"enterprise":0,"local":0},"transcribedSeconds":9,"updates":{"checkFailed":0,"failed":0,"failedBusy":0,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":0,"prompted":0,"started":0}}""",
             counted.ToJsonString());
+    }
+
+    /// <summary>匯入一份 WAV、排壓縮，回傳會議和原始錄音</summary>
+    (long Id, string Wav) ReadyToCompress(AppSettings settings)
+    {
+        var source = Path.Combine(home.Path, "會議.wav");
+        WriteWav(source, 1, 1);
+        var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
+        db.CancelJobs(id);
+        db.Enqueue(id, JobKind.Compress);
+        return (id, Path.Combine(paths.Audio, $"{id}.wav"));
+    }
+
+    /// <summary>壓好的檔案長度對不上（編碼器只寫了一半、沒有丟例外）、讀不到長度：唯一的原始錄音留著（M§6.4，同 Mac）</summary>
+    [Theory]
+    [InlineData(30.0)]
+    [InlineData(null)]
+    public async Task CompressionKeepsTheOriginalWhenTheLengthDiffers(double? compressed)
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var (id, wav) = ReadyToCompress(settings);
+        var (runner, _, _) = Runner(settings, compressor: new CopyCompressor { Compressed = compressed });
+        runner.Start();
+        try { await Eventually(() => db.ActiveJobs().Count == 0); }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
+        Assert.Equal($"{id}.wav", db.Meeting(id)!.AudioFile);
+        Assert.True(File.Exists(wav));
+        Assert.False(File.Exists(Path.Combine(paths.Audio, $"{id}.m4a")));
+    }
+
+    /// <summary>剛壓完時會議被永久刪除：不能留下沒有會議的 m4a（使用者以為錄音已經刪掉）</summary>
+    [Fact]
+    public async Task CompressionLeavesNothingBehindWhenTheMeetingIsDeleted()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var (id, wav) = ReadyToCompress(settings);
+        var (runner, _, _) = Runner(settings, compressor: new CopyCompressor { Done = () => { db.DeleteMeeting(id); File.Delete(wav); } });
+        runner.Start();
+        try { await Eventually(() => db.Meeting(id) is null && !runner.IsBusy); }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
+        Assert.Empty(Directory.GetFiles(paths.Audio, $"{id}.*"));
+    }
+
+    /// <summary>從唯讀的來源匯入：複製進來的不能還是唯讀，之後才刪得掉</summary>
+    [Fact]
+    public void ImportedRecordingsAreNotReadOnly()
+    {
+        var settings = AppSettings.InMemory();
+        var source = Path.Combine(home.Path, "光碟上的.wav");
+        WriteWav(source, 1, 1);
+        File.SetAttributes(source, File.GetAttributes(source) | FileAttributes.ReadOnly);
+        try
+        {
+            var meeting = Importer.ImportFile(source, new ImportOptions(), db, paths, settings);
+            Assert.False(File.GetAttributes(paths.AudioPath(meeting)).HasFlag(FileAttributes.ReadOnly));
+        }
+        finally { Shiyin.IO.LocalFiles.ClearReadOnly(source); }
+        // 以前匯入、還是唯讀的也刪得掉；沒有的檔案不算失敗
+        File.SetAttributes(source, File.GetAttributes(source) | FileAttributes.ReadOnly);
+        Assert.True(Shiyin.IO.LocalFiles.TryDelete(source));
+        Assert.False(File.Exists(source));
+        Assert.True(Shiyin.IO.LocalFiles.TryDelete(source));
     }
 
     [Fact]

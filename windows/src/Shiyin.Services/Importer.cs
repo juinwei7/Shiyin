@@ -69,7 +69,11 @@ public static class Importer
                 File.Move(path, destination, overwrite: true);
                 moved = true;
             }
-            else File.Copy(path, destination, overwrite: true);
+            else
+            {
+                File.Copy(path, destination, overwrite: true);
+                LocalFiles.ClearReadOnly(destination);
+            }
             db.Enqueue(meeting.Id!.Value, JobKind.Transcribe);
             if (!move) usage?.Imported();
         }
@@ -80,9 +84,9 @@ public static class Importer
             {
                 // 復原的錄音是唯一的一份：搬回原處，下次開啟再試（M§20.6、R18.6）
                 if (moved) File.Move(destination, path);
-                else File.Delete(destination);
+                else LocalFiles.TryDelete(destination);
             }
-            catch (IOException) { }
+            catch (Exception restore) when (restore is IOException or UnauthorizedAccessException) { }
             throw new ImportException(L.F("無法匯入「%@」：%@", filename, e.Message), e);
         }
         return meeting;
