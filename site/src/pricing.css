@@ -52,7 +52,8 @@
   .pr-guarantee-grid { grid-template-columns: 1fr; max-width: 520px; margin-left: auto; margin-right: auto; }
   .pr-app, .pr-enterprise { flex-direction: column; align-items: flex-start; margin-left: 20px; margin-right: 20px; }
   /* 窄的時候表格左右滑：表頭不黏（在捲動的容器裡黏不到頁面），第一欄黏住 */
-  .cmp-scroll { overflow-x: auto; margin-left: -20px; margin-right: -20px; padding: 0 20px; }
+  /* position: relative：表格裡給念螢幕用的字是 absolute 的，沒有定位的捲動框包不住它們，整頁會被撐寬 */
+  .cmp-scroll { position: relative; overflow-x: auto; margin-left: -20px; margin-right: -20px; padding: 0 20px; }
   .cmp { min-width: 600px; }
   .cmp thead th { position: static; }
   .cmp th[scope="row"], .cmp thead th:first-child, .cmp-group th { position: sticky; left: 0; top: auto; z-index: 1; background: var(--bg); }

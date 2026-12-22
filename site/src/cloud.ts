@@ -287,7 +287,10 @@ function renderAccount(current: string, ...children: Child[]) {
   if (EMBED) return render(...children);
   const shell = root.querySelector(':scope > .acct');
   const main = shell?.querySelector<HTMLElement>('.acct-main');
-  if (!shell || !main) return render(h('div', { class: 'acct' }, accountSide(current), h('div', { class: 'acct-main' }, ...children)));
+  if (!shell || !main) {
+    render(h('div', { class: 'acct' }, accountSide(current), h('div', { class: 'acct-main' }, ...children)));
+    return showCurrent();
+  }
   markSide(current);
   main.replaceChildren();
   append(main, children);
@@ -303,6 +306,16 @@ function markSide(current: string) {
   for (const a of root.querySelectorAll<HTMLElement>('.acct-nav a')) {
     if (a.dataset.key === current) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   }
+  showCurrent();
+}
+
+// 手機的側欄是橫向捲動的一排分頁：目前這一頁捲到看得到的地方（不然最後幾個分頁停在畫面右邊外面）
+function showCurrent() {
+  const nav = root.querySelector<HTMLElement>('.acct-nav');
+  const current = nav?.querySelector<HTMLElement>('a[aria-current="page"]');
+  if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
+  const offset = current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+  nav.scrollLeft += offset - (nav.clientWidth - current.offsetWidth) / 2;
 }
 
 const card = (title: string | null, ...children: Child[]) =>
