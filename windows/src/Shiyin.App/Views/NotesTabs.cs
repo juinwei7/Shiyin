@@ -27,6 +27,7 @@ public sealed class NotesTabs
     /// <summary>心智圖的縮放（R91、design-windows §11.24）：整頁重畫時留著；mindMapMeeting 是哪一場的</summary>
     public MindMapZoom MindMapZoom { get; } = new();
     long? mindMapMeeting;
+    ScrollViewer? mindMapPage;
 
     public NotesTabs(AppHost host, MainWindow window, ReviewDraft draft)
     {
@@ -82,8 +83,27 @@ public sealed class NotesTabs
 
     static StackPanel Column() => new() { Spacing = 26 };
 
-    /// <summary>閱讀的欄位最寬 680（同 Mac），靠左；文字放大時跟著變寬（R59.2）</summary>
-    static ScrollViewer Reading(UIElement column) => Ui.Scroll(new ReadingColumn(column, Ui.C(680)), 32);
+    /// <summary>上一次畫的那一頁：哪一場、條列還是人物、哪一版、欄位多寬</summary>
+    (long Meeting, string View, long? Version, double Width)? readingKey;
+    ReadingColumn? readingColumn;
+    ScrollViewer? readingScroll;
+
+    /// <summary>
+    /// 閱讀的欄位最寬 680（同 Mac），靠左；文字放大時跟著變寬（R59.2）。同一頁重畫（背景的工作做完、改了一條）時用同一個捲動區、
+    /// 只換裡面的內容：每次都建新的會跳回最上面（design-windows §11.89）
+    /// </summary>
+    ScrollViewer Reading(MeetingDetail detail, string view, UIElement column)
+    {
+        var key = (detail.Meeting.Id!.Value, view, window.State.ViewingNotes?.VersionId, Ui.C(680));
+        if (readingScroll is not null && readingColumn is not null && readingKey == key)
+        {
+            readingColumn.Replace(column);
+            return readingScroll;
+        }
+        readingKey = key;
+        readingColumn = new ReadingColumn(column, Ui.C(680));
+        return readingScroll = Ui.Scroll(readingColumn, 32);
+    }
 
     /// <summary>
     /// 一段：標題（宋體、小一號，M§101.1）在上面，內容放進卡片（R127.1）。copyText 給了的話標題旁有「拷貝這一段」（R155、GitHub #53，同 Mac）：
@@ -599,7 +619,11 @@ public sealed class NotesTabs
             ResetMindMapZoom();
             return e.Root;
         }
-        if (detail.Notes is not { IsEmpty: false } notes) return Placeholder(detail);
+        if (detail.Notes is not { IsEmpty: false } notes)
+        {
+            readingKey = null;   // 重新整理之後是新的紀錄，從最上面開始
+            return Placeholder(detail);
+        }
         anchorRows.Clear();
         shownAnchor = host.Player.Anchor;
         var language = detail.Meeting.MeetingLanguage;
@@ -621,7 +645,7 @@ public sealed class NotesTabs
         if (host.Settings.NotesView == "people")
         {
             column.Children.Add(PeopleNotes(detail, notes, language));
-            return Reading(column);
+            return Reading(detail, "people", column);
         }
         if (notes.Summary.Count > 0) column.Children.Add(Section(L.T("摘要"), language, Items(notes.Summary, language, detail, NoteItemRef.Summary), MeetingNotes.CopyText(notes.Summary)));
         if (notes.Decisions.Count > 0) column.Children.Add(Section(L.T("決議"), language, Items(notes.Decisions, language, detail, NoteItemRef.Decisions), MeetingNotes.CopyText(notes.Decisions)));
@@ -661,7 +685,7 @@ public sealed class NotesTabs
             var template = window.State.Templates.FirstOrDefault(t => t.Id == detail.Meeting.TemplateId)?.DisplayName() ?? L.T("一般會議");
             column.Children.Add(Ui.Text(L.F("由 %@ 整理．%@", LLMProviders.Parse(by)?.ShortLabel() ?? by, L.T("範本：") + template), Ui.C(12), color: Ui.Tertiary));
         }
-        return Reading(column);
+        return Reading(detail, "list", column);
     }
 
     /// <summary>
@@ -671,6 +695,7 @@ public sealed class NotesTabs
     FrameworkElement MindMapPage(MeetingDetail detail, MeetingNotes notes, StackPanel header)
     {
         var layout = MindMap.LayoutOf(MindMap.Tree(notes, detail.Meeting.DisplayTitle, MindMap.Labels.For(MeetingLanguages.Interface, L.Ui)));
+        var offset = mindMapMeeting == detail.Meeting.Id ? mindMapPage?.VerticalOffset ?? 0 : 0;
         if (mindMapMeeting != detail.Meeting.Id)
         {
             mindMapMeeting = detail.Meeting.Id;
@@ -678,6 +703,8 @@ public sealed class NotesTabs
         }
         var page = new StackPanel();
         var scroller = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        mindMapPage = scroller;
+        if (offset > 0) scroller.Loaded += (_, _) => scroller.ChangeView(null, offset, null, true);   // 同一場重畫：停在原來的位置
         page.Children.Add(new Border { Child = new ReadingColumn(header, Ui.C(680)), Padding = new Thickness(32, 24, 32, 16) });
         // Ctrl＋滾輪在整頁都能縮放、滑鼠在圖上時一般的滾輪捲整頁（design-windows §11.24）
         page.Children.Add(MindMapView.Scrolling(layout, detail.Meeting.MeetingLanguage, SeekIfLoaded, MindMapZoom, page: scroller));
@@ -816,11 +843,10 @@ public sealed class NotesTabs
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, label);
         FrameworkElement Body()
         {
-            if (userNotes.Parent is Panel old) old.Children.Remove(userNotes);
-            userNotes.Height = Ui.C(180);
-            return Ui.Column(8,
+            Reuse.TakenOut(userNotes).Height = Ui.C(180);
+            return Reuse.PlacedIn(Ui.Column(8,
                 Ui.Caption(L.T("播放錄音時換行，會自動加上當下的播放時間。整理時 AI 會參考這些筆記；改完之後可以從「更多 → 重新處理」選「重新整理會議紀錄」。")),
-                userNotes);
+                userNotes), userNotes);
         }
         if (state.UserNotesExpanded) expander.Content = Body();
         expander.Expanding += (_, _) => { state.UserNotesExpanded = true; expander.Content ??= Body(); };
@@ -1034,6 +1060,8 @@ public sealed class AskTab
     ScrollViewer? scroll;
     StackPanel? list;
     MeetingDetail? detail;
+    /// <summary>上一次畫的是哪一場、幾題、是不是正在回答</summary>
+    (long Meeting, int Count, bool Answering)? shownRecords;
 
     public AskTab(AppHost host, MainWindow window, LiveAsk liveAsk)
     {
@@ -1136,16 +1164,19 @@ public sealed class AskTab
         var last = records.LastOrDefault()?.Id;
         foreach (var record in records)
         {
-            if (answering && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) list.Children.Add(replacing.Detached());
+            if (answering && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) replacing.MoveTo(list);
             else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
             else list.Children.Add(QuestionCard(record, null, Seek, null, caption: record.IsLive ? L.T("錄音中問的") : null, actions: Actions, isLast: record.Id == last));
         }
-        if (answering && flow.Run?.Replacing is null && flow.Card is { } card) list.Children.Add(card.Detached());
+        if (answering && flow.Run?.Replacing is null && flow.Card is { } card) card.MoveTo(list);
         else if (failure is { } f && f.Run.Replacing is null) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
         if (liveAsk.MeetingId == id)
             list.Children.Add(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 },
                 Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary),
                 Ui.Link(L.T("停止"), () => liveAsk.Stop())));
+        // 同一場重畫、題數沒有變多（背景的工作做完、刪了一題）：停在原來看的位置，不捲到最下面
+        var offset = shownRecords is { } shown && shown.Meeting == id && records.Count <= shown.Count && !shown.Answering && !answering ? this.scroll?.VerticalOffset : null;
+        shownRecords = (id, records.Count, answering);
         var scroll = this.scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
         follow.Attach(scroll);
         var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => _ = Dialogs.ClearQuestions(window, host, id, window.Refresh), host);
@@ -1159,7 +1190,7 @@ public sealed class AskTab
         scroll.Loaded += (_, _) =>
         {
             if (answering && flow.Run?.Replacing is null && flow.Card is { } c) follow.Follow(scroll, c.Root, list);
-            else if (!answering) scroll.ChangeView(null, scroll.ScrollableHeight, null, true);
+            else if (!answering) scroll.ChangeView(null, Math.Min(offset ?? double.MaxValue, scroll.ScrollableHeight), null, true);
         };
         return grid;
     }
@@ -1197,10 +1228,8 @@ public sealed class AskTab
             more.Flyout = menu;
             right = Ui.Row(8, ask, more);
         }
-        // 輸入框一直用同一個（重畫時打到一半的字還在）：先從上一次的輸入列拿下來，同一個元件放進第二個地方 WinUI 會丟 0x800F1000
-        //（2026-10-21 在虛擬機按「提問」時，送出後重畫就當掉、問題沒送出去）
-        if (input.Parent is Panel old) old.Children.Remove(input);
-        column.Children.Add(Ui.Bar(null, input, right, 10));
+        // 輸入框一直用同一個（重畫時打到一半的字還在）
+        column.Children.Add(Reuse.PlacedIn(Ui.Bar(null, Reuse.TakenOut(input), right, 10), input));
         return column;
     }
 

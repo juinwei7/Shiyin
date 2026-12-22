@@ -18,6 +18,8 @@ final class JobRunner {
         @ObservationIgnored var cancelAction: (() -> Void)?
         /// 算剩餘時間的起點（時間、當時的進度）：伺服器排完隊、等完開始轉的時候，排隊、等的時間不算進去；nil 是工作開始時、0
         var estimateFrom: (date: Date, progress: Double)?
+        /// 按了取消、還沒停下來（載入模型時停不了，磁碟慢時要好幾秒）：畫面不再寫「轉錄中」
+        var cancelled = false
 
         /// 畫面上的進度：在伺服器上排隊時進度不會動，不顯示百分比
         var shownProgress: Double? { server?.queued == true ? nil : progress }
@@ -88,13 +90,14 @@ final class JobRunner {
     /// 畫面上顯示的執行中工作：轉錄優先，其次是整理（使用者在等的）；背景的輔助工作（壓縮、校正、猜說話者）不算
     func runningJob(for meetingId: Int64) -> Running? {
         JobLane.allCases.lazy.compactMap { self.running[$0] }
-            .first { $0.job.meetingId == meetingId && !$0.job.kind.isAuxiliary }
+            .first { $0.job.meetingId == meetingId && !$0.job.kind.isAuxiliary && !$0.cancelled }
     }
 
     func cancel(meetingId: Int64) {
         do {
             let ids = try db.cancelJobs(meetingId)
-            for state in running.values where ids.contains(state.job.id ?? -1) {
+            for (lane, state) in running where ids.contains(state.job.id ?? -1) {
+                running[lane]?.cancelled = true
                 state.cancelAction?()
             }
         } catch {

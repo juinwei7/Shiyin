@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -36,6 +37,9 @@ public sealed class TranscriptTab
     readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     MeetingDetail? detail;
     List<Segment> visible = [];
+    /// <summary>清單裡的一列：重讀會議時是同一個物件、換裡面的段落，捲動位置才不會跳</summary>
+    sealed class Line(Segment segment) { public Segment Segment = segment; }
+    ObservableCollection<Line> lines = [];
     /// <summary>麥克風暫停的時段（R116.7、M§90.2）：放在哪一段的前面、最後一段的後面；只放在原文（精簡不放，同 Mac）</summary>
     Dictionary<Segment, List<MicPause>> pausesBefore = new(ReferenceEqualityComparer.Instance);
     List<MicPause> pausesAfter = [];
@@ -100,7 +104,7 @@ public sealed class TranscriptTab
         {
             if (e.ItemContainer.ContentTemplateRoot is not ContentControl slot) return;
             if (e.InRecycleQueue) slot.Content = null;
-            else Bind(e.ItemContainer, slot, (Segment)e.Item);
+            else Bind(e.ItemContainer, slot, ((Line)e.Item).Segment);
             e.ItemContainer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             e.Handled = true;
         };
@@ -294,6 +298,9 @@ public sealed class TranscriptTab
     void Rebind()
     {
         var d = detail!;
+        var sameMeeting = bound is { } last && last.Detail.Meeting.Id == d.Meeting.Id;
+        // 正在改的那一段還在、能不能改和顏色都沒變：不重建它的輸入框（游標、選取、輸入法打到一半的字都留著）
+        var still = bound is { } was && was.Busy == Busy && was.Theme == Ui.ThemeKey;
         // 精簡：整句都是贅字的那句不顯示（R96.1）
         var segments = CleanShown ? d.Segments.Where(s => s.Id is not long id || !d.CleanLines.TryGetValue(id, out var t) || t.Length > 0).ToList() : d.Segments;
         visible = filter is int f ? segments.Where(s => s.Speaker == f).ToList() : segments;
@@ -317,7 +324,28 @@ public sealed class TranscriptTab
             return;
         }
         list.Header = null;
-        list.ItemsSource = visible;
+        ShowLines(sameMeeting, still);
+    }
+
+    /// <summary>
+    /// 列出 visible：同一場只換有變的那幾列（背景的工作做完、改一段、改名都會重讀會議，不能跳回最上面）；
+    /// 換了一大半（換說話者、原文／精簡）整份換掉，捲回原本看的那一段附近
+    /// </summary>
+    void ShowLines(bool sameMeeting, bool still)
+    {
+        if (sameMeeting && ReferenceEquals(list.ItemsSource, lines))
+        {
+            var top = list.ItemsPanelRoot is ItemsStackPanel { FirstVisibleIndex: > 0 and var first } && first < lines.Count ? lines[first].Segment : null;
+            if (ListSync.Apply(lines, visible, (line, s) => s.Id is not null && line.Segment.Id == s.Id, s => new Line(s), (line, s) => line.Segment = s))
+            {
+                RefreshRows(keepEditing: still);
+                return;
+            }
+            list.ItemsSource = lines = new(visible.Select(s => new Line(s)));
+            if (top is not null && lines.FirstOrDefault(l => l.Segment.Start >= top.Start) is { } near) list.ScrollIntoView(near, ScrollIntoViewAlignment.Leading);
+            return;
+        }
+        list.ItemsSource = lines = new(visible.Select(s => new Line(s)));
     }
 
     bool Clean => host.Settings.TranscriptView == "clean";
@@ -400,14 +428,19 @@ public sealed class TranscriptTab
 
     void ScrollTo(long id)
     {
-        if (visible.FirstOrDefault(s => s.Id == id) is { } segment) list.ScrollIntoView(segment, ScrollIntoViewAlignment.Default);
+        if (lines.FirstOrDefault(l => l.Segment.Id == id) is { } line) list.ScrollIntoView(line, ScrollIntoViewAlignment.Default);
     }
 
     /// <summary>重畫看得到的那幾段（搜尋、高亮換了）</summary>
-    void RefreshRows()
+    /// <param name="keepEditing">正在改的那一段不重建</param>
+    void RefreshRows(bool keepEditing = false)
     {
-        for (var i = 0; i < list.Items.Count; i++)
-            if (list.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: ContentControl { Content: not null } slot } container) Bind(container, slot, visible[i]);
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var segment = lines[i].Segment;
+            if (keepEditing && segment.Id is not null && segment.Id == editingId) continue;
+            if (list.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: ContentControl { Content: not null } slot } container) Bind(container, slot, segment);
+        }
     }
 
     /// <summary>一列的內容，加上螢幕閱讀器、UI Automation 讀的名稱（沒設時是資料的型別名稱「Shiyin.Model.Segment」）</summary>
@@ -433,7 +466,7 @@ public sealed class TranscriptTab
         RefreshRows();
         ScrollTo(id);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
-        timer.Tick += (_, _) => { timer.Stop(); if (highlightId == id) { highlightId = null; Ui.Guard(RefreshRows); } };
+        timer.Tick += (_, _) => { timer.Stop(); if (highlightId == id) { highlightId = null; Ui.Guard(() => RefreshRows()); } };
         timer.Start();
     }
 

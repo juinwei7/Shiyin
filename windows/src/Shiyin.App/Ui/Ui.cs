@@ -828,6 +828,13 @@ public sealed partial class ReadingColumn : Panel
         Children.Add(child);
     }
 
+    /// <summary>換成新的內容：外面的捲動區是同一個，捲動位置留著</summary>
+    public void Replace(UIElement child)
+    {
+        Children.Clear();
+        Children.Add(child);
+    }
+
     double ColumnWidth(double available) => double.IsInfinity(available) ? maxWidth : Math.Min(available, maxWidth);
 
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)

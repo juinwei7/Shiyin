@@ -1648,3 +1648,16 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **本來就沒有的問題**：換整理工具時設定頁整欄重建，沒存的 key 不會留著；會議中的畫面 Windows 沒有做，沒有「已截圖」。
 - **測試**：`UxConsistencyTests`（收件人、分享停用的原因、提問的草稿）、`AppTests.RetranscribeAsksOnlyWhenItReplacesTheTranscript`。DEBUG 指令 `requestui retranscribe|clearquestions <會議 id>`、`requestui mergeperson <人的 id> <另一位的 id>` 打開確認（同 Mac）。
 
+### 11.89 重畫不動使用者正在看的地方（2026-12-22 虛擬機）
+
+在真的視窗上看 §11.87、§11.88 那一批時找到的，都是原本就有的：
+
+- **捲動位置**：讀到一半，背景的工作做完、加一個詞、改語言就會重讀會議、重畫，逐字稿和紀錄跳回最上面。
+  - 換框裡的內容用 `Reuse.Show`：已經是同一個元件就不動。`Border.Child` 再設一次同一個，WinUI 會拿下來再放回去，裡面的清單捲回最上面。
+  - 逐字稿的清單放的是 `Line`（一列一個物件，裡面換段落），`ListSync.Apply` 只動有變的那幾列；要動的超過 200 列（換說話者、重新轉錄）整份換掉，捲回原本看的那一段附近。正在改的那一段不重建（游標、選取、打到一半的字）。
+  - 紀錄（條列、人物）同一頁用同一個捲動區、只換裡面（`NotesTabs.Reading`，認哪一場、哪種檢視、哪一版、欄位寬度）；重新整理之後從最上面開始。心智圖重建後捲回原來的位置。
+  - 提問：題數沒有變多就停在原處，問了新的一題才捲到最下面。
+- **切走再切回來畫不出來**：在「提問」切到人物、詞彙再切回會議，丟 0x800F1000，畫面停在人物頁。輸入框一直用同一個，重畫時先從上一個地方拿下來，但那一頁已經離開畫面時 `Parent` 是 null。`Reuse.TakenOut`／`PlacedIn`／`Move` 記著放在哪，提問的輸入框、我的筆記、正在出字的回答卡片都用它。
+- **按取消要等**：載入模型時停不下來（虛擬機 16 秒），這段時間還寫「轉錄中」像按了沒反應。`JobRunner.ShownJob` 不算按過取消的，畫面馬上是「已取消轉錄」；編輯會議這類會動到錄音檔的照舊用 `RunningJob` 等它真的停。Mac 同樣（`Running.cancelled`）。
+- **啟動失敗的兩個視窗**（讀不到設定檔、打不開資料庫）用 `WindowPlacement.Center`：圖示、標題列的深淺色、大小同其他視窗。
+- 測試：`ListSyncTests`、`AppTests.CancellingWhileTheModelLoadsShowsCancelledRightAway`；捲動位置在虛擬機用 UI Automation 的 `ScrollPattern` 讀（重畫、重讀會議、換分頁、切到人物再回來都停在同一句，換一場才回最上面）。

@@ -923,6 +923,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 ### 21.14 API 可以取消、自動重試（R20.5）
 
 - API 的整理工具：`JobRunner` 把呼叫包在一個 Task 裡，`cancelAction` 取消這個 Task；`URLSession` 跟著取消。取消的工作照原本「已取消」處理，不算失敗、不發通知。
+- 按了取消、還沒停下來時（載入模型時停不了，磁碟慢的電腦要十幾秒）：`Running.cancelled`，`runningJob(for:)` 不算它，畫面馬上是「已取消」；`running` 裡還在，同一條線的下一個工作照樣等它停。
 - `APIRequest.send` 重試一次：`URLError` 的逾時、連線中斷、沒有網路、連不上主機、找不到主機，或 HTTP 429（帳戶沒有額度的 429 不重試，§19.1）、500、502、503、504。等待時間：有 `Retry-After` 就照它（最多 30 秒），沒有就 5 秒。其他錯誤不重試。
 - DEBUG：假伺服器 `fake-llm-server.py` 加「第一次回 503、第二次正常」和「延遲 30 秒」兩種模式。
 

@@ -122,7 +122,7 @@ public sealed class DetailView
             tabs.Visibility = Visibility.Collapsed;
             player.Child = null;
             recording.Show(value);
-            content.Child = recording.Root;
+            Reuse.Show(content, recording.Root);
             return;
         }
         tabs.Visibility = Visibility.Visible;
@@ -135,13 +135,13 @@ public sealed class DetailView
         // 三個分頁（R44.1）：待確認的題數顯示在紀錄頂部的那一條，不放分頁名稱；我的筆記在逐字稿頂部
         // 看以前的某一版會議紀錄時（R115.2），紀錄分頁和播放條的議題帶用那一版
         var shown = window.State.ViewingNotes is { } viewing ? value.ShowingNotesVersion(viewing.Notes) : value;
-        content.Child = window.State.Tab switch
+        Reuse.Show(content, window.State.Tab switch
         {
             DetailTab.Summary => notes.Page(shown, review),
             DetailTab.Transcript => transcript.Show(value, changed, notes.UserNotesDisclosure(value)),
             _ => ask.Show(value, changed),
-        };
-        player.Child = host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed) ?? AudioOffloaded(value);
+        });
+        Reuse.Show(player, host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed) ?? AudioOffloaded(value));
     }
 
     /// <summary>
@@ -213,7 +213,7 @@ public sealed class DetailView
         {
             if (statusLiveText is not null && host.Controller.Status(Detail) is MeetingStatus.Transcribing t)
             {
-                var running = host.Runner.RunningJob(Detail.Meeting.Id!.Value);
+                var running = host.Runner.ShownJob(Detail.Meeting.Id!.Value);
                 var text = ServerText(running) ?? TranscribingText(t.Progress, t.Stage, running?.Remaining) + NoteSuffix(running);
                 if (statusLiveText.Text != text) statusLiveText.Text = text;
                 if (statusLiveProgress is not null && t.Progress is double p) statusLiveProgress.Value = p * 100;
@@ -232,7 +232,7 @@ public sealed class DetailView
     {
         var id = Detail.Meeting.Id!.Value;
         var state = host.Controller.Status(Detail);
-        var running = host.Runner.RunningJob(id);
+        var running = host.Runner.ShownJob(id);
         var helpers = string.Join(",", Enum.GetValues<JobLane>().Select(l => host.Runner.Running(l)).Where(h => h is not null && h.Job.MeetingId == id).Select(h => h!.Job.Kind));
         if (host.Controller.ApplyingEdit == id) return "applyingEdit";
         return state switch
@@ -647,7 +647,7 @@ public sealed class DetailView
         statusLiveProgress = null;
         var id = Detail.Meeting.Id!.Value;
         var state = host.Controller.Status(Detail);
-        var running = host.Runner.RunningJob(id);
+        var running = host.Runner.ShownJob(id);
         Button Cancel() => Ui.Button(L.T("取消"), () => { window.State.ManualChecks.Remove(id); host.Controller.CancelJobs(id); });
         // 編輯會議、分成兩場、還原：接錄音要幾秒（M§81.5）
         if (host.Controller.ApplyingEdit == id)

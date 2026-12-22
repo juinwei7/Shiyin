@@ -180,7 +180,7 @@ public sealed partial class AppController
     public MeetingStatus Status(long meetingId, Job? latestJob, int reviewCount)
     {
         if (Recorder.MeetingId == meetingId) return new MeetingStatus.Recording();
-        if (Runner.RunningJob(meetingId) is { } running)
+        if (Runner.ShownJob(meetingId) is { } running)
             // 從網址匯入的下載同轉錄顯示進度（「下載中 45%」，M§131.5）
             return running.Job.Kind is JobKind.Transcribe or JobKind.Download
                 ? new MeetingStatus.Transcribing(running.ShownProgress, running.Stage) : new MeetingStatus.Summarizing();

@@ -668,14 +668,14 @@ public static class OtherWindows
             var last = records.LastOrDefault()?.Id;
             foreach (var record in records)
             {
-                if (flow.Busy && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) list.Children.Add(replacing.Detached());
+                if (flow.Busy && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) replacing.MoveTo(list);
                 else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
                 else list.Children.Add(AskTab.QuestionCard(record, Title, _ => { }, OpenCitation, MeetingOf, OpenMeeting,
                     actions: new AskCardActions(Reanswer, Delete, Blocked), isLast: record.Id == last));
             }
             if (flow.Busy && flow.Run?.Replacing is null && flow.Card is { } card)
             {
-                list.Children.Add(card.Detached());
+                card.MoveTo(list);
                 card.UpdateStatus();
                 follow.Follow(scroll, card.Root, list);
             }

@@ -259,12 +259,8 @@ public sealed class StreamingCard
     /// <summary>結束了：停掉計時</summary>
     public void Close() => timer.Stop();
 
-    /// <summary>從上一個畫面拿下來（重畫時同一張卡片放進新的清單；放進第二個地方 WinUI 會丟 0x800F1000）</summary>
-    public Border Detached()
-    {
-        if (Root.Parent is Panel old) old.Children.Remove(Root);
-        return Root;
-    }
+    /// <summary>重畫時同一張卡片放進新的清單</summary>
+    public void MoveTo(Panel list) => Reuse.Move(Root, list);
 }
 
 /// <summary>

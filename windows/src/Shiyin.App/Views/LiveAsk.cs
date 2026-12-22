@@ -324,11 +324,11 @@ public sealed class LiveAskPanel
         var blocked = Actions.Blocked();
         foreach (var record in records)
         {
-            if (answering && ask.Flow.Run?.Replacing == record.Id && ask.Flow.Card is { } replacing) list.Children.Add(replacing.Detached());
+            if (answering && ask.Flow.Run?.Replacing == record.Id && ask.Flow.Card is { } replacing) replacing.MoveTo(list);
             else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, ask.Retry, blocked));
             else list.Children.Add(AskTab.QuestionCard(record, null, jump, null, caption: Caption, actions: Actions, isLast: record.Id == last));
         }
-        if (answering && ask.Flow.Run?.Replacing is null && ask.Flow.Card is { } card) list.Children.Add(card.Detached());
+        if (answering && ask.Flow.Run?.Replacing is null && ask.Flow.Card is { } card) card.MoveTo(list);
         else if (failure is { } f && f.Run.Replacing is null) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, ask.Retry, blocked));
         // 開始回答時捲到正在回答的卡片（之後出字時跟著捲）；多了一題時那一題的開頭捲到上面（同 Mac）
         if (answering && ask.Flow.Card is { } streaming && ask.Flow.Run?.Replacing is null)

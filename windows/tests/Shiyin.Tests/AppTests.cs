@@ -64,14 +64,61 @@ public sealed class AppTests : IDisposable
         writer.Write([Enumerable.Range(0, count).Select(i => 0.1f * MathF.Sin(i * 0.05f)).ToArray()], count);
     }
 
-    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null)
+    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null, ISpeechEngines? engines = null)
     {
         var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
-        var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
+        var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), engines ?? new NoEngines(), new NoCompressor(), NoPower.Instance);
         recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
         return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0") { Activity = activity };
+    }
+
+    /// <summary>按了取消還停不下來的引擎（正在載入模型）：放開 Release 才結束</summary>
+    sealed class LoadingEngines : ISpeechEngines
+    {
+        public readonly ManualResetEventSlim Loading = new(), Release = new();
+        public (List<Transcribe.TranscribedSegment> Segments, List<int> Seams, int SampleCount) WhisperFile(Whisper.IAudioStream audio, double chunkSeconds,
+            string model, string prompt, string language, Whisper.WhisperControl control)
+        {
+            Loading.Set();
+            Release.Wait(TimeSpan.FromSeconds(20));
+            throw new Whisper.WhisperException(Whisper.WhisperErrorKind.Cancelled);
+        }
+        public List<TranscribedSegment> Qwen(float[] samples, IReadOnlyList<(int Start, int End)> chunks, MeetingLanguage language,
+            IReadOnlyList<string> glossary, bool retry, bool guard, WhisperControl control) => throw new NotSupportedException();
+        public List<Transcribe.TranscribedSegment> WhisperSamples(float[] samples, IReadOnlyList<(int Start, int End)> chunks, string model, string prompt,
+            string language, Whisper.WhisperControl control) => throw new NotSupportedException();
+        public List<Transcribe.TranscribedSegment> Fast(Whisper.IAudioStream audio, MeetingLanguage language, Action<double> progress, CancellationToken cancel) =>
+            throw new NotSupportedException();
+        public Speakers.Diarizer.Output Diarize(float[] samples, int? minSpeakers, Action<double> progress, CancellationToken cancel) =>
+            throw new NotSupportedException();
+        public List<float[]?> Embed(float[] samples, IReadOnlyList<(double Start, double End)> spans, CancellationToken cancel) =>
+            throw new NotSupportedException();
+    }
+
+    /// <summary>載入模型時按取消：畫面馬上是「已取消」，不會一直寫「轉錄中」；背後還在收尾，編輯會議要等它停</summary>
+    [Fact]
+    public void CancellingWhileTheModelLoadsShowsCancelledRightAway()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { [AppSettings.AutoDetectLanguageKey] = "NO" });
+        var engines = new LoadingEngines();
+        var controller = Controller(settings, out _, engines: engines);
+        var wav = Path.Combine(home.Path, "取消.wav");
+        WriteWav(wav, 3);
+        controller.Runner.Start();
+        controller.ImportFiles([wav], new ImportOptions(), null).GetAwaiter().GetResult();
+        var id = Assert.Single(db.MeetingRows()).Id;
+        Assert.True(engines.Loading.Wait(TimeSpan.FromSeconds(20)));
+        MeetingStatus Now() => controller.Status(MeetingDetail.Load(db, id)!);
+        Assert.IsType<MeetingStatus.Transcribing>(Now());
+        controller.CancelJobs(id);
+        Assert.IsType<MeetingStatus.Cancelled>(Now());
+        Assert.Null(controller.Runner.ShownJob(id));
+        Assert.NotNull(controller.Runner.RunningJob(id));
+        engines.Release.Set();
+        Assert.True(SpinWait.SpinUntil(() => controller.Runner.RunningJob(id) is null, TimeSpan.FromSeconds(20)));
+        Assert.IsType<MeetingStatus.Cancelled>(Now());
     }
 
     sealed class NoEngines : ISpeechEngines

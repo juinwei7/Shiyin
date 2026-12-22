@@ -183,6 +183,12 @@ public sealed partial class JobRunner
                 .FirstOrDefault(r => r is not null && r.Job.MeetingId == meetingId && !r.Job.Kind.IsAuxiliary());
     }
 
+    /// <summary>
+    /// 畫面上寫的那個工作：按了取消的不算。載入模型時停不下來（磁碟慢的電腦要十幾秒），這段時間還寫「轉錄中」像按了沒反應
+    /// （2026-12-22 虛擬機量到 16 秒）。要等它真的停下來的（編輯會議會動到錄音檔）用 <see cref="RunningJob"/>
+    /// </summary>
+    public RunningJob? ShownJob(long meetingId) => RunningJob(meetingId) is { Cancel.IsCancellationRequested: false } shown ? shown : null;
+
     public void Cancel(long meetingId)
     {
         try

@@ -626,7 +626,7 @@ public sealed partial class MainWindow : Window
         }
         if (State.Detail is { } detail) detailView.Show(detail);
         else detailView.Clear();
-        detailHost.Child = State.Detail is null ? EmptyDetail() : detailView.Root;
+        Reuse.Show(detailHost, State.Detail is null ? EmptyDetail() : detailView.Root);
     }
 
     string? multiSignature;

@@ -53,7 +53,7 @@ public static partial class ControlPipe
                 host.Post(() =>
                 {
                     try { done.SetResult(Run(host, app, args)); }
-                    catch (Exception e) { done.SetResult(new JsonObject { ["error"] = e.Message }); }
+                    catch (Exception e) { done.SetResult(new JsonObject { ["error"] = e.Message, ["stack"] = e.StackTrace ?? "" }); }
                 });
                 var result = done.Task.Wait(TimeSpan.FromSeconds(30)) ? done.Task.Result : new JsonObject { ["error"] = "timeout" };
                 // 要等網路的指令（分享，M§99.6）：在 UI 執行緒開始，這裡等它做完（UI 執行緒不卡住）
