@@ -415,12 +415,8 @@ public sealed partial class MainWindow
     /// </summary>
     MenuFlyout RowMenu(long id)
     {
-        var menu = new MenuFlyout();
-        FillRowMenu(menu, id);
-        MenuLook.Apply(menu);
-        // 選單的樣子（R105、design-windows §11.38）
-        menu.Opening += (_, _) => Ui.Guard(() => { FillRowMenu(menu, id); MenuLook.Apply(menu); });
-        return menu;
+        // 打開時才建（FillRowMenu 每場查一次資料庫、列出所有資料夾），同「⋯」；樣子見 R105、design-windows §11.38
+        return RowMore.Context(menu => FillRowMenu(menu, id));
     }
 
     /// <param name="single">只這一場、不管多選（資料夾展開的會議，R101，同 Mac 的 MeetingMenuItems(ids: [id])）</param>

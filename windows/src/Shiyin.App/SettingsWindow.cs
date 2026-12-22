@@ -1363,9 +1363,11 @@ public sealed class SettingsWindow : Window
         var hide = Ui.Toggle(L.T("分享畫面時藏起拾音的視窗"), S.HideFromScreenSharing, on => { S.Set(AppSettings.HideFromScreenSharingKey, on); WindowCapture.Set(on); });
         column.Children.Add(Section(L.T("顯示"), textSize, Note(L.T("紀錄、逐字稿、提問、即時逐字稿和我的筆記的文字。也可以用 Ctrl+加號、Ctrl+減號調整，Ctrl+0 回到標準大小。")),
             hide, Note(L.T("打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時，別人看不到拾音（例如其他會議的紀錄）。截圖、螢幕錄影也拍不到拾音。"))));
+        rebuildSearch = Ui.Button(L.T("重建搜尋索引"), () => _ = RebuildSearchIndex());
+        rebuildSearch.IsEnabled = !rebuildingSearch;
         column.Children.Add(Section(L.T("其他"),
             Ui.Button(L.T("重新顯示首次使用引導"), () => { S.Set(AppSettings.OnboardingKey, false); App.Current.ShowOnboarding(); }),
-            Ui.Button(L.T("重建搜尋索引"), () => { host.Db.RebuildSearchIndex(); App.Current.Notice(L.T("搜尋索引已重建")); })));
+            rebuildSearch));
         // 從網址匯入的使用說明（R156.3、M§131.2）：同意的時間、撤回
         if (MediaImport.Consented(S) && MediaImport.ConsentDate(S) is { } agreed)
             column.Children.Add(Section(L.T("從網址匯入"), Ui.Bar(Ui.Text(L.F("已同意使用說明（%@）", DateText.String(DateOnly.FromDateTime(agreed.LocalDateTime))), 14), null,
@@ -1376,6 +1378,33 @@ public sealed class SettingsWindow : Window
         if (host.Usage.IsOffered)
             column.Children.Add(Ui.Card(Ui.Bar(Ui.Text(L.T("匿名使用統計"), 14), null, Ui.Button(L.T("詳細…"), ShowUsageStats))));
         return column;
+    }
+
+    bool rebuildingSearch;
+    /// <summary>設定頁會重建：做完時打開的是現在畫面上的那一顆</summary>
+    Button? rebuildSearch;
+
+    /// <summary>重建搜尋索引（M§118.3）：整張表重寫，逐字稿多了要好幾秒，在背景做，做的時候按鈕關掉</summary>
+    async Task RebuildSearchIndex()
+    {
+        if (rebuildingSearch) return;
+        rebuildingSearch = true;
+        if (rebuildSearch is { } button) button.IsEnabled = false;
+        try
+        {
+            await Task.Run(host.Db.RebuildSearchIndex);
+            App.Current.Notice(L.T("搜尋索引已重建"));
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException e)
+        {
+            Log.Error($"rebuild search index failed: {e.SqliteErrorCode}");
+            App.Current.Notice(e.Message);
+        }
+        finally
+        {
+            rebuildingSearch = false;
+            if (rebuildSearch is { } now) now.IsEnabled = true;
+        }
     }
 
     /// <summary>yt-dlp（從網址匯入用，R156.4、M§131.3）：裝了才列，版本、大小、刪除（下次用到再下載）</summary>

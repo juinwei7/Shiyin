@@ -27,11 +27,14 @@ public static class RowMore
         return button;
     }
 
-    /// <summary>右鍵的選單：同一份內容（打開時才建）</summary>
+    /// <summary>
+    /// 右鍵的選單：同一份內容，打開時才建。清單重建時每一列都先建好的話，每場會議查一次資料庫、列出所有資料夾，
+    /// 人物列表是每個人列出其他所有人。先放一項占位：完全空的選單不確定會不會打開（打開時就換掉，看不到）
+    /// </summary>
     public static MenuFlyout Context(Action<MenuFlyout> fill)
     {
         var menu = new MenuFlyout();
-        fill(menu);
+        menu.Items.Add(new MenuFlyoutItem());
         MenuLook.Apply(menu);
         menu.Opening += (_, _) => Ui.Guard(() => { menu.Items.Clear(); fill(menu); MenuLook.Apply(menu); });
         return menu;

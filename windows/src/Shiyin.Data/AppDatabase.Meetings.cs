@@ -44,8 +44,24 @@ public sealed partial class AppDatabase
         var speakerQuestions = db.Query("SELECT meeting_id, COUNT(*) AS n FROM speakers WHERE name_source = 'default' AND suggested_name IS NOT NULL GROUP BY meeting_id")
             .ToDictionary(r => r.Long("meeting_id"), r => r.Int("n"));
         return meetings.Select(m => new MeetingRow(m, latest.GetValueOrDefault(m.Id ?? 0),
-            (m.DecodedNotes?.ReviewItems.Count ?? 0) + speakerQuestions.GetValueOrDefault(m.Id ?? 0))).ToList();
+            ReviewCount(m) + speakerQuestions.GetValueOrDefault(m.Id ?? 0))).ToList();
     });
+
+    /// <summary>每場會議紀錄的 JSON 和待確認的題數（同 Mac 的 NotesCache，M§118.1）：每次重讀清單都把每一場的 JSON 解一次很慢，
+    /// 一個字都沒變才用留著的。只留題數：MeetingNotes 裡是可以改的清單，不共用</summary>
+    readonly System.Collections.Concurrent.ConcurrentDictionary<long, (string Json, int Count)> reviewCounts = new();
+    /// <summary>留幾場：超過就整個清掉重來</summary>
+    const int ReviewCountsKept = 3000;
+
+    int ReviewCount(Meeting m)
+    {
+        if (m.Notes is not { Length: > 0 } json || m.Id is not long id) return 0;
+        if (reviewCounts.TryGetValue(id, out var cached) && cached.Json == json) return cached.Count;
+        var count = m.DecodedNotes?.ReviewItems.Count ?? 0;
+        if (reviewCounts.Count >= ReviewCountsKept) reviewCounts.Clear();
+        reviewCounts[id] = (json, count);
+        return count;
+    }
 
     public Meeting? Meeting(long id) => Read(db => FetchMeeting(db, id));
 

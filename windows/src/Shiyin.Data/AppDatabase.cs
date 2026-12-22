@@ -210,6 +210,21 @@ public sealed partial class AppDatabase : IDisposable
     /// <summary>migration 跑完要交給 Services 的對照（v14 的定期會議、v18 的資料夾），其他是 null</summary>
     sealed record MigrationResult(Dictionary<long, string>? Series = null, Dictionary<string, long>? Folders = null);
 
+    /// <summary>升級前的備份只留最近幾份（同 Mac，M§118.4）：每一份都是整個資料庫，每次有新 migration 的更新就多一份</summary>
+    public const int BackupsKept = 3;
+
+    /// <summary>檔名開頭是時間（shiyin-時間-before-…），照檔名排就是照時間排；不是這個樣子的檔案不動</summary>
+    public static void PruneBackups(string folder)
+    {
+        try
+        {
+            foreach (var old in Directory.GetFiles(folder, "shiyin-*-before-*.sqlite").OrderBy(System.IO.Path.GetFileName, StringComparer.Ordinal).SkipLast(BackupsKept))
+                File.Delete(old);
+        }
+        // 刪不掉（被別的程式開著）下次更新再刪，不能擋住開資料庫
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
     void Migrate(string? backupsDir, string? migrateUntil)
     {
         lock (writeLock)
@@ -225,6 +240,7 @@ public sealed partial class AppDatabase : IDisposable
                 Directory.CreateDirectory(backupsDir);
                 var stamp = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
                 File.Copy(Path, System.IO.Path.Combine(backupsDir, $"shiyin-{stamp}-before-{pending[0]}.sqlite"));
+                PruneBackups(backupsDir);
             }
             foreach (var id in pending)
             {

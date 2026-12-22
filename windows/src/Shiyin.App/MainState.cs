@@ -99,7 +99,8 @@ public sealed class MainState
         host.Controller.ExternalChanged += ExternalChange;
         // 雲端紀錄（R144）：正在看的那場的錄音先下載；同步的狀態變了重畫（側欄底部、會議頁的雲朵）
         host.Cloud.Selected = () => Selection;
-        host.Cloud.StateChanged += () => host.Post(() => Changed?.Invoke());
+        // 合併著畫：第一次把幾百場存上雲端、新電腦第一次拉下來時，每一場的階段都變一次
+        host.Cloud.StateChanged += () => host.Post(Schedule);
         // 本機只留最近的錄音（R152、M§127）：開始播放時記這台用到這場的錄音（一天最多寫一次）。
         // 一直點時間點時每一下都會來：同一場一小時內記過就不再寫資料庫（同 Mac）
         host.Player.Played += () =>
