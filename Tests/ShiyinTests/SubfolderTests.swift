@@ -349,6 +349,11 @@ final class SubfolderTests: ShiyinTestCase {
         try a.db.applyCloudFolders(other, previous: Set(listA.map(\.id)))
         XCTAssertEqual(try a.db.folderCloudId(a.folder), "other-id")
         XCTAssertEqual(try a.db.meeting(a.meeting)?.folderId, a.folder)
+
+        // 我分享出去的資料夾：雲端 id 由 GET shared 決定，不換
+        try a.db.pool.write { try $0.execute(sql: "UPDATE folders SET shared = 1 WHERE id = ?", arguments: [a.folder]) }
+        try a.db.applyCloudFolders([RecordFolder(id: "third-id", name: "工作", order: 0, parent: "")], previous: [])
+        XCTAssertEqual(try a.db.folderCloudId(a.folder), "other-id")
     }
 
     /// 別台刪掉的資料夾：這台也刪；子資料夾還在清單裡的（舊版只刪了上層）移到上一層，不跟著刪

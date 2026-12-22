@@ -475,7 +475,7 @@ extension AppDatabase {
     /// - 新的：照 parent 建在對的上層（上層先建；parent 指到清單裡沒有的 id、沒有這個欄位的是第一層）
     /// - 已經有的：名稱照清單（同一層撞名、有子資料夾不能合併的先不改）；有 parent 欄位、跟本機不同時移過去
     ///   （規則不允許的不動，下一輪推的時候照本機的覆蓋）；沒有 parent 欄位＝舊版的拾音推的，本機的層次不動
-    /// - 同一層已經有同名的：就是那個。它的雲端 id 不在清單裡時改用清單的（replaceFolderCloudId）
+    /// - 同一層已經有同名的：就是那個。它的雲端 id 不在清單裡時改用清單的（replaceFolderCloudId）；共用的不換
     /// - 共用資料夾的名稱、位置照 GET shared，不動
     /// - 別台刪掉的：這台也刪（會議留著、移出資料夾）；子資料夾還在清單裡的（舊版的拾音只刪了上層）先移到上一層，不跟著刪
     func applyCloudFolders(_ list: [RecordFolder], previous: Set<String>) throws {
@@ -513,7 +513,8 @@ extension AppDatabase {
                 let local: Int64
                 do { local = try createOwnFolder(folder.name, parent: wanted ?? nil) } catch is FolderError { local = try createOwnFolder(folder.name) }
                 if let current = try folderCloudId(local) {
-                    if current != folder.id, !remoteIds.contains(current) { try replaceFolderCloudId(local, with: folder.id) }
+                    // 我分享出去的那個：id 是 GET shared 給的，換掉就跟共用的對不上了
+                    if current != folder.id, !remoteIds.contains(current), try !folderIsShared(local) { try replaceFolderCloudId(local, with: folder.id) }
                 } else {
                     try setFolderCloudId(local, folder.id)
                 }
