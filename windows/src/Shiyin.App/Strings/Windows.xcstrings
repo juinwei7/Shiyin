@@ -3340,23 +3340,6 @@
         }
       }
     },
-    "按「截圖」（Ctrl+Shift+S，在其他 app 裡按 Ctrl+Alt+Shift+S）截下螢幕，例如正在分享的簡報；畫面會夾在逐字稿裡，整理時一起參考。錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、Ctrl+Shift+M 或在其他 app 裡按 Ctrl+Alt+Shift+M，只暫停拾音的麥克風，電腦聲音照錄；暫停中系統匣是斜線的麥克風，逐字稿會標出暫停的時段。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Click Screenshot (Ctrl+Shift+S, or Ctrl+Alt+Shift+S from any app) to capture the screen, such as slides being shared. The image goes into the transcript and is used when the notes are written. When recording “Microphone + computer audio”, if you're on speakers or have muted yourself in the meeting app, click the microphone icon, press Ctrl+Shift+M, or press Ctrl+Alt+Shift+M from any app to pause only Shiyin's microphone; computer audio keeps recording. While paused, the system tray shows a crossed-out microphone, and the transcript marks the paused stretch."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "按“截图”（Ctrl+Shift+S，在其他 app 里按 Ctrl+Alt+Shift+S）截下屏幕，例如正在分享的演示文稿；画面会夹在文字稿里，整理时一起参考。录“麦克风＋电脑声音”时，用扬声器开会或在会议软件按了静音，按麦克风图标、Ctrl+Shift+M 或在其他 app 里按 Ctrl+Alt+Shift+M，只暂停拾音的麦克风，电脑声音照录；暂停中系统托盘是斜线的麦克风，文字稿会标出暂停的时段。"
-          }
-        }
-      }
-    },
     "按「錄音」開始、把錄音檔拖進來，或從網址匯入影片、音檔。": {
       "extractionState": "manual",
       "localizations": {
@@ -6339,6 +6322,23 @@
         }
       }
     },
+    "錄「麥克風＋電腦聲音」時，用喇叭開會或在會議軟體按了靜音，按麥克風圖示、Ctrl+Shift+M 或在其他 app 裡按 Ctrl+Alt+Shift+M，只暫停拾音的麥克風，電腦聲音照錄；暫停中系統匣是斜線的麥克風，逐字稿會標出暫停的時段。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When recording “Microphone + computer audio”, if you're on speakers or have muted yourself in the meeting app, click the microphone icon, press Ctrl+Shift+M, or press Ctrl+Alt+Shift+M from any app to pause only Shiyin's microphone; computer audio keeps recording. While paused, the system tray shows a crossed-out microphone, and the transcript marks the paused stretch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录“麦克风＋电脑声音”时，用扬声器开会或在会议软件按了静音，按麦克风图标、Ctrl+Shift+M 或在其他 app 里按 Ctrl+Alt+Shift+M，只暂停拾音的麦克风，电脑声音照录；暂停中系统托盘是斜线的麦克风，文字稿会标出暂停的时段。"
+          }
+        }
+      }
+    },
     "錄現場會議或你自己的聲音。Windows 的「隱私權與安全性 → 麥克風」要允許桌面 app 使用麥克風。": {
       "extractionState": "manual",
       "localizations": {
@@ -6437,23 +6437,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音中在屏幕上方正中间显示录音的时间和提醒，全屏开会、分享画面时也看得到，分享画面拍不到它。检测到线上会议时的“要开始录音吗？”也在这里。"
-          }
-        }
-      }
-    },
-    "錄音中截圖（Ctrl+Alt+Shift+S 在其他 app 裡也能按）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Take a screenshot while recording (Ctrl+Alt+Shift+S works from any app)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "录音中截图（Ctrl+Alt+Shift+S 在其他 app 里也能按）"
           }
         }
       }

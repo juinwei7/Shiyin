@@ -15369,6 +15369,23 @@
         }
       }
     },
+    "已經分享了，但現在讀不到名單和連結，請確認網路後再試。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经分享了，但现在读不到名单和链接，请确认网络后再试。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Already shared, but its people and link can't be loaded right now. Check your connection and try again."
+          }
+        }
+      }
+    },
     "已經加入「%@」了": {
       "extractionState": "manual",
       "localizations": {

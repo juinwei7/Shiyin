@@ -488,22 +488,23 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             previous = (old, token);
         }
         // 從這裡開始是新的登入：進行中的同步停下來，還在換的舊 token 回來時不能蓋掉新的（AccessToken 在同一把鎖裡比）。
-        // 網址和兩個 token 在同一把鎖裡一起換：分開換的話，中間來要 token 的會把新的 refresh token 送到舊的伺服器，
-        // 被退回來還會把剛登入的當成失效（2026-12-22 code review）
+        // 網址、帳號和兩個 token 在同一把鎖裡一起換：分開換的話，中間來要 token 的會把新的 refresh token 送到舊的伺服器，
+        // 被退回來還會把剛登入的當成失效；或拿新帳號的 token 送舊帳號的會議。代別最後才加：看到新的代別時，
+        // 其他的一定都換好了；拿著舊代別的，要到 token 之後會再比一次（2026-12-22 code review）
         lock (gate)
         {
-            Interlocked.Increment(ref loginGeneration);
             secrets.Save(CredentialAccount, tokens.Refresh);
             settings.Set(UrlKey, attempt.Base.ToString().TrimEnd('/'));
             // 換了一台：上一台的工作區、帳號資料不能帶過去（M§109.2）
             settings.Remove(CloudService.WorkspaceKey);
             cloudAccount = null;
             cloudAccountFetched = DateTime.MinValue;
+            SaveAccount(tokens.Email, tokens.Name, attempt.Info);
             accessToken = tokens.Access;
             accessExpires = DateTime.UtcNow + TimeSpan.FromSeconds(tokens.ExpiresIn - 60);
             expiredMessage = null;
+            Interlocked.Increment(ref loginGeneration);
         }
-        SaveAccount(tokens.Email, tokens.Name, attempt.Info);
         Log.Info("enterprise server signed in");
         if (previous is { } p)
         {
@@ -706,17 +707,14 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         catch (EnterpriseException) { }
     }
 
-    /// <summary>only：只忘掉那一次的登入，已經換成新的就不動、回 false</summary>
-    bool ForgetLogin(int? only = null)
+    void ForgetLogin()
     {
         lock (gate)
         {
-            if (only is { } generation && generation != LoginGeneration) return false;
             Interlocked.Increment(ref loginGeneration);
             secrets.Delete(CredentialAccount);
             accessToken = null;
             accessExpires = DateTime.MinValue;
-            return true;
         }
     }
 
@@ -729,12 +727,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         }
     }
 
-    /// <summary>only：被拒的是哪一次的登入（LoginGeneration）；已經換成新的登入時什麼都不做、回 false</summary>
-    bool MarkExpired(string? message, bool forget, int? only = null)
+    /// <summary>generation：被拒的是哪一次的登入（LoginGeneration）；已經換成新的登入時什麼都不做、回 false。比對和標記在同一把鎖裡</summary>
+    bool MarkExpired(string? message, bool forget, int generation)
     {
-        if (forget && !ForgetLogin(only)) return false;
         var fallback = Named(L.T("企業伺服器的登入已失效，請重新登入"), L.T("拾音雲端的登入已失效，請重新登入"));
-        lock (gate) expiredMessage = message ?? fallback;
+        lock (gate)
+        {
+            if (generation != LoginGeneration) return false;
+            if (forget) ForgetLogin();
+            expiredMessage = message ?? fallback;
+        }
         Log.Info("enterprise server login expired");
         Changed?.Invoke();
         settings.NotifySummarizerChanged();
@@ -787,10 +789,9 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             if (string.IsNullOrEmpty(refresh))
             {
                 // 讀不到（沒有、系統拒絕）：要重新登入，但不刪認證管理員的項目
-                MarkExpired(null, forget: false);
-                throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
+                if (MarkExpired(null, forget: false, generation)) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
             }
-            try
+            else try
             {
                 // 代號也帶：更新前登入的那一筆伺服器還沒有，換 token 時補上
                 var tokens = await TokenRequest(url, new JsonObject

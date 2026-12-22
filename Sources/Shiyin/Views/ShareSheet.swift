@@ -41,6 +41,9 @@ struct ShareSheet: View {
     @State private var loadedMeeting: Meeting?
     private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : loadedMeeting }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
+    /// 分享過、讀不到狀態（R160.25）
+    private var unread: Bool { detail == nil && model.unreadShares.contains(meetingId) }
+    @State private var retrying = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -49,6 +52,8 @@ struct ShareSheet: View {
                 emailView
             } else if let detail {
                 sharedView(detail)
+            } else if unread {
+                unreadView
             } else if loaded {
                 newShareView
             } else {
@@ -160,6 +165,21 @@ struct ShareSheet: View {
             let opened = await model.emailShare(meetingId, items: items)
             emailing = false
             if opened { dismiss() }
+        }
+    }
+
+    /// 分享過、讀不到狀態（R160.25）：說清楚，不給「分享」（再分享一份，原本那份就看不到、停不掉了）
+    private var unreadView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("已經分享了，但現在讀不到名單和連結，請確認網路後再試。").fixedSize(horizontal: false, vertical: true)
+            Button("再試一次") {
+                retrying = true
+                Task {
+                    await model.loadShareDetail(meetingId)
+                    retrying = false
+                }
+            }
+            .buttonStyle(SheetPillButtonStyle(.secondary)).disabled(retrying)
         }
     }
 
@@ -415,7 +435,7 @@ struct ShareSheet: View {
         HStack(spacing: 10) {
             Button("用 email 寄出…") { emailPage = true }
                 .buttonStyle(.link)
-            if detail != nil, model.sharing != nil {
+            if detail != nil || unread, model.sharing != nil {
                 Button("停止分享…", role: .destructive) { confirmStopSharing() }
                     .buttonStyle(.plain).foregroundStyle(.red).disabled(model.shareBusy)
             }
@@ -425,10 +445,10 @@ struct ShareSheet: View {
                     .buttonStyle(SheetPillButtonStyle(.secondary)).disabled(model.shareBusy || detail.uploading)
                     .help("改過會議之後重新上傳（名單、連結不變），收到的人會看到「已更新」")
             }
-            Button(detail == nil && model.sharing != nil ? String(localized: "取消") : String(localized: "完成")) { dismiss() }
+            Button(detail == nil && !unread && model.sharing != nil ? String(localized: "取消") : String(localized: "完成")) { dismiss() }
                 .buttonStyle(SheetPillButtonStyle(.secondary))
                 .keyboardShortcut(.cancelAction)
-            if detail == nil, model.sharing != nil {
+            if detail == nil, !unread, model.sharing != nil {
                 Button("分享") { startSharing() }
                     .buttonStyle(SheetPillButtonStyle(.primary))
                     .keyboardShortcut(draft.isEmpty ? .defaultAction : nil)   // 輸入框有字時 Return 是變成一顆

@@ -587,7 +587,30 @@ public sealed partial class EnterpriseTests
         Assert.Null(controller.ShareProgress);
     }
 
-    /// <summary>檔案傳完、正在加名單時關掉（R160.22）：一樣是不分享了，伺服器上的刪掉、不跳錯誤、不記進 meeting_shares</summary>
+    /// <summary>分享過、伺服器連不上（R160.25）：記成「讀不到」，不是還沒分享；讀到了、停止了就拿掉</summary>
+    [Fact]
+    public async Task UnreadableShareIsNotTreatedAsNew()
+    {
+        fake.Sharing = (JsonObject)SharingOn.DeepClone();
+        var server = await SignedIn();
+        var (controller, db, paths) = ShareController(server);
+        var id = ShareableMeeting(db, paths);
+        Assert.False(controller.ShareUnread(id));
+        fake.DetailBody = "壞掉的回應";
+        Assert.Empty(await controller.ShareMeeting(id, ["bob@example.com"], null, 7, new EnterpriseShares.Contents()));
+        Assert.Null(controller.ShareDetail(id));
+        Assert.True(controller.ShareUnread(id));
+        Assert.NotNull(controller.ShareId(id));
+        fake.DetailBody = null;
+        await controller.LoadShareDetail(id);
+        Assert.False(controller.ShareUnread(id));
+        Assert.Equal("bob@example.com", Assert.Single(controller.ShareDetail(id)!.Recipients).Email);
+        await controller.StopSharing(id);
+        Assert.False(controller.ShareUnread(id));
+        Assert.Null(controller.ShareId(id));
+    }
+
+    /// <summary>檔案傳完、正在加名單時關掉（R160.24）：一樣是不分享了，伺服器上的刪掉、不跳錯誤、不記進 meeting_shares</summary>
     [Fact]
     public async Task CancellingWhileAddingRecipientsStopsTheShare()
     {

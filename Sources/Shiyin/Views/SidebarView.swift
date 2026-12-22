@@ -226,8 +226,9 @@ struct SidebarView: View {
                             SharedOthersLine(folderId: folder).selectionDisabled()
                         }
                         if model.meetingFilter.isActive { MeetingFilterBar() }
-                        if model.meetingFilter.isActive && model.filteredMeetings.isEmpty { MeetingFilterEmpty() }
-                        if model.listShowsOthersOnly && model.filteredMeetings.isEmpty {
+                        let empty = groups.allSatisfy(\.rows.isEmpty)   // 篩選、排序只算一次
+                        if model.meetingFilter.isActive && empty { MeetingFilterEmpty() }
+                        if model.listShowsOthersOnly && empty {
                             Text("不在資料夾裡的會議會列在這裡").font(.callout).foregroundStyle(.secondary).selectionDisabled()
                         }
                         if !grouped, let rows = groups.first?.rows {
@@ -255,7 +256,7 @@ struct SidebarView: View {
         .onKeyPress(.return) { model.sidebarReturn() ? .handled : .ignored }
         .onDeleteCommand { model.sidebarDelete() }
         .overlay {
-            if model.filteredMeetings.isEmpty && model.showTrash {
+            if model.showTrash && model.filteredMeetings.isEmpty {
                 Text("垃圾桶是空的").foregroundStyle(.secondary)
             }
         }

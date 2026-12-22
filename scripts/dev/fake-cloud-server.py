@@ -10,6 +10,7 @@
   --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
 import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 parser = argparse.ArgumentParser()
@@ -40,8 +41,10 @@ parser.add_argument("--upload-stall", type=int, default=0)
 parser.add_argument("--plan", default="")
 # --plan-expires：收到第一個轉錄就把方案換成 free（訂閱剛到期，app 還記著付費方案；看排隊時重拿帳號、給「訂閱優先轉錄…」）
 parser.add_argument("--plan-expires", action="store_true")
-# 加分享名單先等幾秒再做（R160.22：檔案傳完、正在加名單時關掉彈窗，一樣是不分享了）
+# 加分享名單先等幾秒再做（R160.24：檔案傳完、正在加名單時關掉彈窗，一樣是不分享了）
 parser.add_argument("--recipients-delay", type=float, default=0)
+# 這個檔案在的時候分享的請求都回 503（R160.25：分享過、讀不到狀態；刪掉檔案再按「再試一次」）
+parser.add_argument("--shares-down-file", default="")
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -207,6 +210,8 @@ class Handler(BaseHTTPRequestHandler):
         self.request_body = self.rfile.read(length) if length else b""
         url = urllib.parse.urlsplit(self.path)
         path, query = url.path, urllib.parse.parse_qs(url.query)
+        if options.shares_down_file and path.startswith("/api/v1/shares") and Path(options.shares_down_file).exists():
+            return self.error(503, "unavailable", "假的雲端：分享暫時不能用")
         # 串流的整理請求不拿著 lock（要好幾秒，其他請求不能被卡住）
         if options.llm_stream and options.llm_proxy and path in ("/api/v1/llm", "/api/v1/llm/chat/completions") and self.command == "POST" \
                 and (self.json() or {}).get("stream") is True and "summarize" not in QUOTA:

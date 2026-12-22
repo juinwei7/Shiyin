@@ -5457,7 +5457,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 - 部署：先跑 migration 再 `wrangler deploy`（自動模式會擋，給使用者一整行用 `!` 跑）。
 - 查：有錄音、從沒拿過紀錄的電腦最後的設定：`SELECT platform, state_summarizer, state_summarizer_problem, COUNT(*) FROM usage_daily u WHERE date = (SELECT MAX(date) FROM usage_daily WHERE install_id = u.install_id) AND install_id IN (<有錄音、summarizer_* 加起來是 0 的>) GROUP BY 1, 2, 3`；「用拾音雲端整理」：`SELECT platform, COUNT(DISTINCT CASE WHEN cloud_offer_shown > 0 THEN install_id END), SUM(cloud_offer_tapped), SUM(cloud_offer_confirmed), SUM(cloud_offer_switched), SUM(cloud_offer_cancelled), SUM(cloud_offer_failed) FROM usage_daily WHERE date >= … GROUP BY platform`。
 
-## 140. 介面盤點的修正（R160.21～R160.24，D275，2026-12-22）
+## 140. 介面盤點的修正（R160.21～R160.25，D275，2026-12-22）
 
 - **先確認**：一律 `AppDialog.present(ConfirmRequest…)`（§135.1），選單、按鈕的字加「…」（「合併到」子選單照 §135 不加）。
   - 重新轉錄：`requestRetranscribe()`（選單、升級的提示列）。沒有正式逐字稿（只有即時的、轉錄失敗）時直接轉；`revertDetectedLanguage` 剛轉完就按，不再問。確認開著時換了會議就不做。
@@ -5466,6 +5466,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 - **打到一半的字**：`AppModel.askDrafts`（會議 id；問所有會議是 0；`@ObservationIgnored`、只在記憶體），錄音中的提問和會議頁的提問同一格。分享的收件人改用共用資料夾的 `ColleagueEmailsField`，`ColleagueEmailsField.take` 收信箱、不像信箱的留著；`ShareSheet.shareBlocked` 是「分享」停用的原因。
 - **切回會議**：`sidebarMode = .meetings` 寫在 `startRecording`、`recordingFinished`、`reveal`、`openSearchHit`、`openSearchedMeeting`、`openCitation`。不放 `selection.didSet`：重新載入清單、刪掉會議換選取時也會走到，停在人物頁會被拉走。
 - **分享的取消**：`ShareSheet.creating`（這個視窗正在建立分享）＋還沒有分享的內容，關掉就 `shareTask.cancel()`；「更新內容」關掉視窗照樣傳完。檔案傳完、正在加名單或建連結時關掉也算取消：那一步可能已經到伺服器了，所以請伺服器整個刪掉、不跳錯誤（`stopSharing(quiet:)`，另開一個 Task 送，原本的已經取消）；刪不掉時留著 `meeting_shares`，看得到、可以再停止。「分享了」的匿名統計等全部做完才算。假雲端 `--recipients-delay <秒>` 可以重現。
+- **分享的狀態讀不到**（R160.25）：`loadShareDetail` 連不上（不是 `not_found`）時記進 `AppModel.unreadShares`（Windows `AppController.ShareUnread`），彈窗是「讀不到」的樣子；讀到了、停止了、伺服器說沒有了就拿掉。原本 `shareDetails` 是空的就當成還沒分享，沒網路時再按一次「分享」會多一份，`shareId` 只給最新的，舊的那份在 app 裡看不到、停不掉。
 - **右鍵、雙擊**（`RightClickRegistry`、`DoubleClickRegistry`）用 `NSView.showsPoint`（在 `bounds` 裡、也在 `visibleRect` 裡）比對：捲出去的列還在畫面樹裡，只比 `bounds` 會打到被標題列、工具列蓋住的那一列；只比 `visibleRect` 會到處打到（不裁切的元件 `visibleRect` 比自己大，2026-12-22 實測）。
 - **選單開著時的按鍵**：沒按 ⌘ 的都由選單吃掉（原本 Delete 會漏到側欄、把會議丟進垃圾桶）。
 - **逐字稿**：按編輯後焦點在輸入框（從草稿回來的不搶焦點）；搜尋結果 `matches` 改成狀態，字、篩選、原文／精簡、內容變了才重算，換篩選時停在同一段。

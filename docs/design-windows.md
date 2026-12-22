@@ -874,6 +874,8 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 11.42 會議中的畫面：截圖、照片對到時間點（R109.12，M§83、D186～D190、D173）
 
+**Core 之外都還沒做**：Windows 不能截圖、貼上、回看，也不把圖片送去整理；下面是要做時的設計。使用說明不寫這個功能（2026-12-22 拿掉寫了卻沒有的「截圖」和 Ctrl+Shift+S）。
+
 - **Core**（跟 Mac 逐字相同，標準答案比對）：migration `v16` 的 SQL 照抄（`MigrationSql.V16`）；`MeetingDocument.At`、`MeetingDetail.Screens`；提示詞的畫面區塊、長度、系統提示詞的規則、提問的規則（M§83.5）；匯出的 md、HTML（M§83.6）；`EditPlan` 的 `at`（M§83.7）；MCP 的 `get_transcript`、`get_meeting_notes`；封包的 `documents.json` 的 `at`。標準答案用 Mac 產生的 `*-screens`、`util/edit-plan.json`、`mcp/calls.json`、`export/`。
 - **截圖**（Platform 的 `ScreenShot.cs`，D173）：`Windows.Graphics.Capture`。游標所在的螢幕（`GetCursorPos` → `MonitorFromPoint`）→ `IGraphicsCaptureItemInterop.CreateForMonitor` → `Direct3D11CaptureFramePool.CreateFreeThreaded` 取第一個畫面 → `SoftwareBitmap` → JPEG（`BitmapEncoder`，長邊最多 2560、品質 0.85）。`IsCursorCaptureEnabled = false`、`IsBorderRequired = false`（Windows 11 不閃黃框）。拾音自己的視窗：錄音島本來就是 `WDA_EXCLUDEFROMCAPTURE`；截圖前把其他開著的視窗也設成排除，截完照 R77 的設定改回來。沒有權限詢問（Windows 不需要）。`GraphicsCaptureSession.IsSupported()` 是 false 時改用 GDI 的 `BitBlt`（排除的視窗一樣不會進去）。
 - **入口**：`RegisterHotKey` 第 3 組 Ctrl+Alt+Shift+S（只在錄音中註冊，`MOD_NOREPEAT`；被佔走時設定頁寫原因，同 §12）、設定 `screenshotHotKey`；錄音島展開的「截圖」；錄音畫面的「截圖」和 Ctrl+Shift+S。回饋：提示音、錄音島展開 1.5 秒顯示縮圖和「已截圖 12:34」。
@@ -1614,7 +1616,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 即時逐字稿：辨識丟例外原本會讓整個 app 當掉（在自己的執行緒上），改成通知 `Recorder` 重新開始，最多 3 次；中斷期間自動停止改看聲音（M§35.1）。停止時最後一句照樣存。
   - 用企業伺服器、拾音雲端轉的，換了語言不下載這台的模型；改在這台轉時才下載那個語言用的（原本固定下載 Breeze）。伺服器回「沒有內容」時刪掉伺服器上那份、清掉 `RemoteId`。確認語言到一半取消，複製出來的前段一起刪。
 - **雲端紀錄**（M§117.3、M§128.4）
-  - 一輪開始時記下登入的代別（`EnterpriseServer.LoginGeneration`，登入、登出、登入失效各加一），這一輪的請求都帶著；不一樣了就丟 `OperationCanceledException`、整輪停下來。換 token、送出請求的途中重新登入：上一次登入的結果不用，也不會把新的登入當成失效。換到另一台時，網址、refresh token、access token、代別在同一把鎖裡一起換，`AccessToken` 也在同一把鎖裡一起讀：分開換的話，中間來要 token 的會把新的 refresh token 送到舊的伺服器。Mac 都在主執行緒，中間沒有 `await`，沒有這個空隙。「與我分享」的清單同樣比對。「刪除雲端上的紀錄」等正在跑的那一輪結束。
+  - 一輪開始時記下登入的代別（`EnterpriseServer.LoginGeneration`，登入、登出、登入失效各加一），這一輪的請求都帶著；不一樣了就丟 `OperationCanceledException`、整輪停下來。換 token、送出請求的途中重新登入：上一次登入的結果不用，也不會把新的登入當成失效。換到另一台時，網址、帳號、refresh token、access token 在同一把鎖裡一起換、代別最後才加，標成失效也在同一把鎖裡比代別（`MarkExpired`），`AccessToken` 也在同一把鎖裡一起讀：分開換的話，中間來要 token 的會把新的 refresh token 送到舊的伺服器。Mac 都在主執行緒，中間沒有 `await`，沒有這個空隙。「與我分享」的清單同樣比對。「刪除雲端上的紀錄」等正在跑的那一輪結束。
   - 內容：下載前記 `cloud_version`，套用的交易最前面再比一次（`MeetingPackage.Apply` 的 `check`），變了就這次不套用、下一輪照改的時間比。錄音：`SetCloudAudioFile` 一個交易寫完，原本的 `dirty` 照舊；下載前後都看有沒有在播、在剪這份錄音，下載完這場換過錄音就不放。
   - 同名資料夾、不同的雲端 id：清單裡沒有它原本的 id 時改用清單的（`ReplaceFolderCloudId`），裡面的會議標成要重傳。共用資料夾不換（由 `GET shared` 決定）。
 - **還沒改、要實機確認**：`WasapiSource.Concerns` 在麥克風用系統預設時，任何裝置的狀態變了（接上螢幕的喇叭、藍牙耳機斷線）都會讓錄音重開一次。只看正在錄的那個裝置應該就夠，但要在真的電腦上確認：拔掉正在用的預設麥克風時，`DefaultDeviceChanged` 一定會來（虛擬機沒有音效裝置，測不出來）。

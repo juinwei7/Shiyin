@@ -41,7 +41,7 @@ public sealed class ShareDialog
     /// <summary>密碼欄位在顯示字（眼睛、「產生」）：重畫對話框時照舊</summary>
     bool passwordVisible;
     /// <summary>上次畫的時候這場的分享資料、上傳進度：別的分享變了（與我分享重新整理）不用重畫，不然密碼欄位、焦點會被重設</summary>
-    (EnterpriseShares.Detail? Detail, bool Busy, double? Progress) rendered;
+    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, double? Progress) rendered;
     /// <summary>已分享的連結要換成密碼連結、改密碼時打開密碼欄位</summary>
     bool editingPassword;
     bool viewOnly;
@@ -71,11 +71,14 @@ public sealed class ShareDialog
     (string Title, string Message, string Action, bool Destructive, Action Run)? confirm;
 
     public long MeetingId => meetingId;
-    public string Mode => confirm is { } c ? "confirm:" + c.Title : ShowsEmail ? "email" : Detail is not null ? "shared" : loaded ? "new" : "loading";
+    public string Mode => confirm is { } c ? "confirm:" + c.Title : ShowsEmail ? "email" : Detail is not null ? "shared" : Unread ? "unread" : loaded ? "new" : "loading";
     bool ShowsEmail => host.Controller.Sharing is null || emailPage;
     public IReadOnlyList<string> Emails => recipients.Emails;
 
     EnterpriseShares.Detail? Detail => host.Controller.ShareDetail(meetingId);
+    /// <summary>分享過、讀不到狀態（R160.25）</summary>
+    bool Unread => host.Controller.ShareUnread(meetingId);
+    bool retrying;
 
     ShareDialog(MainWindow window, long meetingId)
     {
@@ -173,7 +176,7 @@ public sealed class ShareDialog
 
     public void Close() => sheet.Close();
 
-    (EnterpriseShares.Detail? Detail, bool Busy, double? Progress) Snapshot => (Detail, host.Controller.ShareBusy, host.Controller.ShareProgress);
+    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, double? Progress) Snapshot => (Detail, Unread, host.Controller.ShareBusy, host.Controller.ShareProgress);
 
     void Rebuild()
     {
@@ -206,6 +209,7 @@ public sealed class ShareDialog
         var controller = host.Controller;
         if (ShowsEmail) EmailView();
         else if (Detail is { } detail) SharedView(detail);
+        else if (Unread) UnreadView();
         else if (loaded) NewShareView();
         else body.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
         if (controller.ShareBusy && controller.ShareProgress is double progress)
@@ -216,6 +220,22 @@ public sealed class ShareDialog
         }
         body.Children.Add(Footer());
         UpdateButtons();
+    }
+
+    /// <summary>分享過、讀不到狀態（R160.25）：說清楚，不給「分享」（再分享一份，原本那份就看不到、停不掉了）</summary>
+    void UnreadView()
+    {
+        var again = Sheet.Pill(L.T("再試一次"), click: async () =>
+        {
+            retrying = true;
+            Rebuild();
+            await host.Controller.LoadShareDetail(meetingId);
+            retrying = false;
+            Rebuild();
+        });
+        again.IsEnabled = !retrying;
+        again.HorizontalAlignment = HorizontalAlignment.Left;
+        body.Children.Add(Ui.Column(12, Ui.Text(L.T("已經分享了，但現在讀不到名單和連結，請確認網路後再試。"), 13), again));
     }
 
     // MARK: 用 email 寄出（R125.11、M§99.4）
@@ -632,7 +652,7 @@ public sealed class ShareDialog
         file.VerticalAlignment = VerticalAlignment.Center;
         FrameworkElement left = file;
         var buttons = new List<FrameworkElement>();
-        if (controller.Sharing is not null && Detail is { } detail)
+        if (controller.Sharing is not null && (Detail is not null || Unread))
         {
             var stop = Ui.Link(L.T("停止分享…"), () =>
             {
@@ -649,12 +669,15 @@ public sealed class ShareDialog
             stop.IsEnabled = !busy;
             stop.VerticalAlignment = VerticalAlignment.Center;
             left = Ui.Row(16, file, stop);
+        }
+        if (controller.Sharing is not null && Detail is { } detail)
+        {
             var update = Sheet.Pill(L.T("更新內容"), click: () => _ = controller.UpdateShareContents(meetingId));
             update.IsEnabled = !busy && !detail.Uploading;
             ToolTipService.SetToolTip(update, L.T("改過會議之後重新上傳（名單、連結不變），收到的人會看到「已更新」"));
             buttons.Add(update);
         }
-        var newShare = Detail is null && controller.Sharing is not null;
+        var newShare = Detail is null && !Unread && controller.Sharing is not null;
         buttons.Add(Sheet.Pill(newShare ? L.T("取消") : L.T("完成"), click: sheet.Close));
         if (newShare)
         {

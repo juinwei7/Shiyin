@@ -34,15 +34,19 @@ extension AppModel {
     func loadShareDetail(_ meetingId: Int64) async {
         guard sharing != nil, let server = shareServer, let id = shareId(meetingId) else {
             shareDetails[meetingId] = nil
+            unreadShares.remove(meetingId)
             return
         }
         do {
             shareDetails[meetingId] = try await EnterpriseShares.detail(id)
+            unreadShares.remove(meetingId)
         } catch EnterpriseServer.Failure.server(kind: "not_found", _) {
             try? db.forgetShare(server: server, shareId: id)
             shareDetails[meetingId] = nil
+            unreadShares.remove(meetingId)
         } catch {
             log.error("share detail failed: \(error.localizedDescription)")
+            unreadShares.insert(meetingId)
         }
     }
 
@@ -129,7 +133,7 @@ extension AppModel {
         }
         if !Task.isCancelled { await loadShareDetail(meetingId) }
         if Task.isCancelled {
-            // 在加名單、建連結時關掉：也是不分享了（R160.22）。伺服器可能已經加了，請它整個刪掉；刪不掉時留著紀錄，看得到、可以再停止。
+            // 在加名單、建連結時關掉：也是不分享了（R160.24）。伺服器可能已經加了，請它整個刪掉；刪不掉時留著紀錄，看得到、可以再停止。
             // 另開一個 Task：這一個已經取消，直接送會馬上失敗
             await Task { await stopSharing(meetingId, quiet: true) }.value
             return emails
@@ -207,10 +211,13 @@ extension AppModel {
         } catch EnterpriseServer.Failure.server(kind: "not_found", _) {
         } catch {
             errorMessage = error.localizedDescription
+            // 分享到一半取消、卻刪不掉：彈窗可能還開著，要看得到這份、可以再停止
+            if quiet { await loadShareDetail(meetingId) }
             return
         }
         try? db.forgetShare(server: server, shareId: id)
         shareDetails[meetingId] = nil
+        unreadShares.remove(meetingId)
         if quiet { return }
         UsageStats.shared.shareEvent("stopped")
         noticeMessage = String(localized: "已停止分享")

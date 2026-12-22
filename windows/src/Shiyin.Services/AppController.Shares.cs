@@ -21,6 +21,7 @@ public sealed partial class AppController
 
     readonly object shareGate = new();
     readonly Dictionary<long, EnterpriseShares.Detail> shareDetails = [];
+    readonly HashSet<long> unreadShares = [];
     CancellationTokenSource? shareCancel;
 
     /// <summary>與我分享（R125.5）：查新的分享時換掉</summary>
@@ -49,10 +50,17 @@ public sealed partial class AppController
         lock (shareGate) return shareDetails.GetValueOrDefault(meetingId);
     }
 
+    /// <summary>分享過、但讀不到伺服器上的狀態（連不上）：不能當成還沒分享，再分享一份會把原本那份藏起來（R160.25）</summary>
+    public bool ShareUnread(long meetingId)
+    {
+        lock (shareGate) return unreadShares.Contains(meetingId) && !shareDetails.ContainsKey(meetingId);
+    }
+
     void SetShareDetail(long meetingId, EnterpriseShares.Detail? detail)
     {
         lock (shareGate)
         {
+            unreadShares.Remove(meetingId);
             if (detail is null) shareDetails.Remove(meetingId);
             else shareDetails[meetingId] = detail;
         }
@@ -72,7 +80,7 @@ public sealed partial class AppController
     {
         if (Sharing is null || Shares is not { } api || ShareServer is not { } server || ShareId(meetingId) is not { } id)
         {
-            if (ShareDetail(meetingId) is not null) SetShareDetail(meetingId, null);
+            if (ShareDetail(meetingId) is not null || ShareUnread(meetingId)) SetShareDetail(meetingId, null);
             return;
         }
         try { SetShareDetail(meetingId, await api.GetDetail(id)); }
@@ -81,7 +89,12 @@ public sealed partial class AppController
             Db.ForgetShare(server, id);
             SetShareDetail(meetingId, null);
         }
-        catch (Exception e) when (e is EnterpriseException or HttpRequestException) { Log.Error($"share detail failed: {e.GetType().Name}"); }
+        catch (Exception e) when (e is EnterpriseException or HttpRequestException)
+        {
+            Log.Error($"share detail failed: {e.GetType().Name}");
+            lock (shareGate) unreadShares.Add(meetingId);
+            SharesChanged?.Invoke();
+        }
     }
 
     /// <summary>要帶的內容（R125.2）：不帶錄音時沒有錄音、不帶我的筆記時筆記是空的、不帶文件時沒有參考文件和會議中的畫面</summary>
@@ -205,7 +218,7 @@ public sealed partial class AppController
             }
             catch (Exception e) when (cancel.IsCancellationRequested && e is OperationCanceledException or EnterpriseException)
             {
-                // 在加名單、建連結時關掉：也是不分享了（R160.22）。伺服器可能已經加了，請它整個刪掉；刪不掉時留著紀錄，看得到、可以再停止
+                // 在加名單、建連結時關掉：也是不分享了（R160.24）。伺服器可能已經加了，請它整個刪掉；刪不掉時留著紀錄，看得到、可以再停止
                 await StopSharing(meetingId, quiet: true);
                 return [.. emails];
             }
@@ -305,6 +318,8 @@ public sealed partial class AppController
         catch (EnterpriseException e)
         {
             Error?.Invoke(e.Message);
+            // 分享到一半取消、卻刪不掉：對話框可能還開著，要看得到這份、可以再停止
+            if (quiet) await LoadShareDetail(meetingId);
             return;
         }
         Db.ForgetShare(server, id);

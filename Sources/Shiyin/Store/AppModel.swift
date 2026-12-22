@@ -437,6 +437,8 @@ final class AppModel {
     /// 舊用戶的「帳號」彈窗（R136.4）
     var showAccountSheet = false
     var shareDetails: [Int64: EnterpriseShares.Detail] = [:]
+    /// 分享過、但讀不到伺服器上的狀態（連不上）：不能當成還沒分享，再分享一份會把原本那份藏起來（R160.25）
+    var unreadShares: Set<Int64> = []
     var shareProgress: Double?
     var shareBusy = false
     /// 分享、更新內容的上傳（分享視窗的「取消」停掉它）

@@ -601,6 +601,13 @@ public sealed partial class EnterpriseTests : IDisposable
         var server = await SignedIn();
         using var other = new FakeEnterprise { Name = "新公司" };
         Task<string>? background = null;
+        // 看到新的代別時，帳號、網址一定都換好了（不然同步會拿新帳號的 token 送舊帳號的會議）
+        var before = server.LoginGeneration;
+        var seen = Task.Run(() =>
+        {
+            SpinWait.SpinUntil(() => server.LoginGeneration != before, 5000);
+            return (server.Account?.ServerName, server.SavedUrl);
+        });
         secrets.OnSaved = () =>
         {
             secrets.OnSaved = null;
@@ -610,6 +617,9 @@ public sealed partial class EnterpriseTests : IDisposable
         };
         await server.DebugDevSignIn(other.Server.Url, "amy@example.com");
         Assert.NotNull(background);
+        var (name, url) = await seen;
+        Assert.Equal("新公司", name);
+        Assert.True(EnterpriseServer.SameServer(new Uri(other.Server.Url), url!));
         Assert.Equal(other.Access, await background);
         Assert.True(server.IsSignedIn);
         Assert.Equal(other.Refresh, secrets.Values[EnterpriseServer.CredentialAccount]);
