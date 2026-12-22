@@ -211,11 +211,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             // 同一個人被記成兩個名字時，合併成一個（聲音特徵、會議裡的名字一起改成那個名字）
             var merge = new MenuFlyoutSubItem { Text = L.T("合併到"), Icon = new SymbolIcon(Symbol.People) };
             foreach (var other in others)
-                merge.Items.Add(Ui.Item(other.Name, () =>
-                {
-                    host.Controller.RenamePerson(person.Id, other.Name);
-                    window.State.SelectPerson(other.Id);
-                }));
+                merge.Items.Add(Ui.Item(other.Name, () => _ = window.ConfirmMergePerson(person.Id, other)));
             items.Add(merge);
         }
         items.Add(new MenuFlyoutSeparator());
@@ -236,11 +232,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         {
             var menu = new MenuFlyout();
             foreach (var other in others)
-                menu.Items.Add(Ui.Item(other.Name, () =>
-                {
-                    host.Controller.RenamePerson(person.Id, other.Name);
-                    window.State.SelectPerson(other.Id);
-                }));
+                menu.Items.Add(Ui.Item(other.Name, () => _ = window.ConfirmMergePerson(person.Id, other)));
             var merge = Ui.Borderless(new DropDownButton { Content = Ui.Row(6, new SymbolIcon(Symbol.People), Ui.Text(L.T("合併到"), 13, wrap: false)), Flyout = menu });
             ToolTipService.SetToolTip(merge, L.T("同一個人被記成兩個名字時，合併成一個"));
             AutomationProperties.SetName(merge, L.T("合併到"));
@@ -365,7 +357,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         // 對比主題：字跟著超連結的顏色（自己給的文字顏色、反白的顏色會讓它看起來不像連結，滑過去也不會反白）
         var button = new HyperlinkButton { Content = Ui.FollowForeground(content), Padding = new Thickness(0), VerticalAlignment = VerticalAlignment.Top };
         if (!Ui.HighContrast) button.Foreground = Ui.Primary;
-        ToolTipService.SetToolTip(button, L.T("打開這場會議，從這裡開始播放"));
+        ToolTipService.SetToolTip(button, L.T("打開這場會議，跳到這裡"));
         AutomationProperties.SetName(button, entry.Item.Time.Length > 0 ? $"{entry.Meeting.DisplayTitle} {entry.Item.Time}" : entry.Meeting.DisplayTitle);
         button.Click += (_, _) => Open(id, TimeFormat.Seconds(entry.Item.Time));
         return button;

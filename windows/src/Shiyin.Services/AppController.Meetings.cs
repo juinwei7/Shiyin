@@ -207,6 +207,16 @@ public sealed partial class AppController
         return true;
     }
 
+    /// <summary>
+    /// 「重新轉錄…」（選單、升級的提示列）要不要先確認（R160.21、M§140）：會換掉正式逐字稿、不能復原時 true；
+    /// 還沒有正式逐字稿（只有即時的、轉錄失敗）、沒有錄音時 false，直接 Retranscribe。現在不能轉是 null（原因已經提示了）
+    /// </summary>
+    public bool? RetranscribeReplaces(long id)
+    {
+        if (!ReadyForAction(id)) return null;
+        return Db.Meeting(id) is { } meeting && Paths.HasAudio(meeting) && Db.Segments(id).Count > 0;
+    }
+
     public void Retranscribe(long id)
     {
         if (!ReadyForAction(id)) return;

@@ -49,6 +49,29 @@ public sealed class NotesTabs
         host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId, automatically: true);
     }
 
+    /// <summary>放棄改動的確認開著：再按一次取消、Esc 不理（同時只能開一個 ContentDialog）</summary>
+    bool discarding;
+
+    /// <summary>按「完成」「取消」、Esc。改過之後取消要先確認，不然整份改的字一下就不見（R160.21、M§140）；沒改過直接關</summary>
+    async Task FinishEditor(NotesEditor e, bool save)
+    {
+        if (discarding) return;
+        if (!save && !MeetingNotes.Same(e.Notes, e.Base))
+        {
+            discarding = true;
+            try
+            {
+                if (!await Dialogs.Confirm(window, L.T("放棄這些改動？"), L.T("會議紀錄會回到編輯前的樣子。"), L.T("放棄"), destructive: true)) return;
+            }
+            finally { discarding = false; }
+        }
+        // 確認開著時換了會議：已經照「換會議自動存」收好了
+        if (editor != e) return;
+        editor = null;
+        if (save) host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId);
+        window.Refresh();
+    }
+
     public void SaveUserNotes() => notesBox.Save();
 
     /// <summary>「我的筆記」有還沒存的字</summary>
@@ -525,13 +548,8 @@ public sealed class NotesTabs
         var edit = Ui.QuietIcon("\uE70F", L.T("編輯"), busy ? L.T("正在處理這場會議，完成後才能編輯") : L.T("直接修改會議紀錄，存檔時會留一個版本"), () =>
         {
             editor = new NotesEditor(detail.Notes!, detail.Meeting.Id!.Value, detail.Meeting.MeetingLanguage);
-            editor.Finished += save =>
-            {
-                var e = editor;
-                editor = null;
-                if (save && e is not null) host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId);
-                window.Refresh();
-            };
+            var opened = editor;
+            opened.Finished += save => _ = FinishEditor(opened, save);
             window.Refresh();
         });
         edit.IsEnabled = !busy;
@@ -865,6 +883,13 @@ public sealed class NotesEditor
         var scroll = Ui.Scroll(new ReadingColumn(body, Ui.C(720)), 32);
         Grid.SetRow(scroll, 1);
         Root.Children.Add(scroll);
+        // Esc 同「取消」（同 Mac）
+        Root.KeyDown += (_, e) =>
+        {
+            if (e.Key != Windows.System.VirtualKey.Escape || e.Handled) return;
+            e.Handled = true;
+            Finished?.Invoke(false);
+        };
         Rebuild();
     }
 
@@ -999,6 +1024,8 @@ public sealed class AskTab
     readonly MainWindow window;
     readonly LiveAsk liveAsk;
     readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap };
+    /// <summary>打到一半的字跟著會議走（R160.22、M§140）：換會議再回來還在，錄音中打的接著打</summary>
+    readonly AskDrafts.Field draft;
     /// <summary>這一頁的提問（M§136.4）：正在回答的卡片、失敗的那一題、停止時放回輸入框的問題</summary>
     readonly AskFlow flow;
     readonly AskFollow follow = new();
@@ -1015,6 +1042,8 @@ public sealed class AskTab
         this.liveAsk = liveAsk;
         flow = new AskFlow(host);
         flow.Changed += () => window.Refresh();
+        draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
+        input.TextChanged += (_, _) => draft.Save();
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
     }
 
@@ -1085,10 +1114,12 @@ public sealed class AskTab
         input.PlaceholderText = L.T("問這場會議，例如：誰負責寄信的部分？");
         // 換了一場：上一場失敗的那一題不留（R161.4）
         if (flowMeeting != id && !flow.Busy) flow.ClearFailure(notify: false);
+        draft.Show(id);
         // 還沒出字就停止：問題放回輸入框（R161.3）
         if (flow.Restore is { } restore && flowMeeting == id)
         {
             input.Text = restore;
+            draft.Save();
             flow.Restore = null;
         }
         var records = host.Db.Questions(id);
@@ -1117,7 +1148,7 @@ public sealed class AskTab
                 Ui.Link(L.T("停止"), () => liveAsk.Stop())));
         var scroll = this.scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
         follow.Attach(scroll);
-        var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => { host.Db.DeleteQuestions(id); window.Refresh(); }, host);
+        var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => _ = Dialogs.ClearQuestions(window, host, id, window.Refresh), host);
         var grid = new Grid();
         grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -1162,7 +1193,7 @@ public sealed class AskTab
             var more = new DropDownButton { Content = new SymbolIcon(Symbol.More) };
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
             var menu = new MenuFlyout();
-            menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄"), clear, icon: null));
+            menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄…"), clear, icon: null));
             more.Flyout = menu;
             right = Ui.Row(8, ask, more);
         }

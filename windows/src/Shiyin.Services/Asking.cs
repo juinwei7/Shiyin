@@ -97,6 +97,9 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
     /// <summary>匿名使用統計（design-windows §12.10）；沒給（測試）就不累計</summary>
     public UsageStats? Usage { get; init; }
 
+    /// <summary>打到一半、還沒送出的問題（R160.22）</summary>
+    public AskDrafts Drafts { get; } = new();
+
     public const int MeetingLimit = 8;
     public const int CharacterLimit = 40_000;
 

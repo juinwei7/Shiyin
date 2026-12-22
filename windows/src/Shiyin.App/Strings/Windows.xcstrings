@@ -3884,6 +3884,23 @@
         }
       }
     },
+    "會從認證管理員刪掉，之後要用得再貼一次。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It will be removed from Credential Manager. You’ll need to paste it again to use it later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会从凭据管理器删掉，之后要用得再贴一次。"
+          }
+        }
+      }
+    },
     "會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台電腦上轉錄。": {
       "extractionState": "manual",
       "localizations": {

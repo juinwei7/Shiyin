@@ -379,6 +379,31 @@ public sealed class AppTests : IDisposable
         Assert.Null(db.Meeting(id));
     }
 
+    /// <summary>「重新轉錄…」要不要先確認（R160.21）：會換掉正式逐字稿時才問；只有即時的、沒有錄音時不問，現在不能轉時什麼都不開</summary>
+    [Fact]
+    public void RetranscribeAsksOnlyWhenItReplacesTheTranscript()
+    {
+        var controller = Controller(AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var meeting = db.InsertMeeting(new Meeting { SourceFilename = "a.wav" }, "wav");
+        var id = meeting.Id!.Value;
+        Assert.False(controller.RetranscribeReplaces(id));
+        File.WriteAllText(paths.AudioPath(meeting), "x");
+        db.AppendLiveSegment(id, 0, 1, "即時的");
+        Assert.False(controller.RetranscribeReplaces(id));
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Text = "正式的", End = 1 }], 1, 0);
+        Assert.True(controller.RetranscribeReplaces(id));
+        // 錄音不在這台（只在雲端、刪掉了）：不會換掉逐字稿，照 Retranscribe 說明原因
+        File.Delete(paths.AudioPath(meeting));
+        Assert.False(controller.RetranscribeReplaces(id));
+        Assert.Empty(notices);
+        // 正在處理、在垃圾桶：不開確認，直接說原因
+        db.Enqueue(id, JobKind.Transcribe);
+        Assert.Null(controller.RetranscribeReplaces(id));
+        Assert.Equal(["這場會議還在處理中，完成後再試一次"], notices);
+    }
+
     /// <summary>標記重點對到的句子（R8.5、M§74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒</summary>
     [Fact]
     public void BookmarkMapsToItsOwnSentence()

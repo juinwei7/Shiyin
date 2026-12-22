@@ -241,7 +241,7 @@ public sealed class TranscriptTab
         // 模型下載好之前用快速辨識轉錄的會議（M§21.17）
         if (host.Controller.CanUpgradeTranscript(d.Meeting) && !Busy)
             bars.Children.Add(Bar(Ui.Bar(null, Ui.Text(UpgradeText(d.Meeting.MeetingLanguage), 13),
-                Ui.Button(L.T("重新轉錄"), () => host.Controller.Retranscribe(id), accent: true, tooltip: L.T("逐字稿裡改過的文字會換成新的逐字稿，說話者的名字會留著")))));
+                Ui.Button(L.T("重新轉錄"), () => _ = window.RequestRetranscribe(id), accent: true, tooltip: L.T("逐字稿裡改過的文字會換成新的逐字稿，說話者的名字會留著")))));
         // 說話者可能分得不夠（M§24.5）
         if (d.ShowsSpeakerHint && !Busy)
             bars.Children.Add(Bar(Ui.Bar(null, Ui.Text(L.T("說話者可能分得不夠：有些不同的人可能被當成同一位。人多、吵雜或手機放在桌上錄音時常發生，告訴拾音大約幾個人會分得比較準。"), 13),

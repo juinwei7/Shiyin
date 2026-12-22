@@ -437,15 +437,7 @@ public sealed class SettingsWindow : Window
                 catch (InvalidOperationException e) { error.Text = e.Message; }
             }));
             if (saved)
-                buttons.Children.Add(Ui.Button(L.T("刪除 key"), () =>
-                {
-                    try
-                    {
-                        SummarizerSetup.DeleteKey(host, provider.KeyAccount());
-                    }
-                    catch (InvalidOperationException e) { error.Text = e.Message; }
-                    Show();
-                }));
+                buttons.Children.Add(Ui.Button(L.T("刪除 key…"), () => _ = ConfirmDeleteKey(provider)));
             column.Children.Add(Ui.Column(6, key, buttons, error));
             if (provider.ApiKeyUrl() is { } url)
                 column.Children.Add(Ui.Link(L.T("取得 API key"), () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url))));
@@ -537,6 +529,19 @@ public sealed class SettingsWindow : Window
         column.Children.Add(Note(L.T("依詞彙表和上下文找出可能聽錯的字，標在逐字稿裡，你決定要不要改。不會自動改掉原文。")));
         column.Children.Add(Ui.Card(Ui.Text(Privacy(provider), 13, color: Ui.Secondary)));
         return column;
+    }
+
+    /// <summary>「刪除 key…」（R160.21、M§140）：認證管理員裡的刪掉就沒了，先確認；刪完整欄重建，剛才的測試結果一起清掉</summary>
+    async Task ConfirmDeleteKey(LLMProvider provider)
+    {
+        if (!await Dialogs.Confirm(this, L.F("刪除 %@ 的 API key？", provider.Label()), L.T("會從認證管理員刪掉，之後要用得再貼一次。"), L.T("刪除"), destructive: true)) return;
+        try { SummarizerSetup.DeleteKey(host, provider.KeyAccount()); }
+        catch (InvalidOperationException e)
+        {
+            await Dialogs.Alert(this, L.T("出了一點問題"), e.Message);
+            return;
+        }
+        Show();
     }
 
     /// <summary>存好 key、按「重新檢查」查到已登入之後，重畫時自動測一次（R45.3）</summary>
@@ -1201,7 +1206,9 @@ public sealed class SettingsWindow : Window
                      (ModelStore.Model.LanguageDetection, L.T("自動偵測會議語言用，60 MB。")),
                  })
         {
-            models.Children.Add(ModelRow(model, model == ModelStore.Model.LanguageDetection ? host.Recorder.IsRecording : transcribing));
+            // 語言偵測是錄音中在用的，其他的是轉錄在用：停用的原因分開寫（R160.7、M§140）
+            models.Children.Add(model == ModelStore.Model.LanguageDetection
+                ? ModelRow(model, host.Recorder.IsRecording, L.T("正在錄音，錄完才能刪除模型")) : ModelRow(model, transcribing));
             if (note.Length > 0) models.Children.Add(Note(note));
         }
         // Qwen 的 CUDA 版（design-windows §8.4）：有 NVIDIA 顯示卡或已經下載過才顯示

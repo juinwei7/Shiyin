@@ -31,7 +31,7 @@ public sealed partial class MainWindow
     void OpenSearchHit(SearchHit hit)
     {
         hitOpenedAt = Environment.TickCount64;
-        State.Select(hit.MeetingId, keepSearch: true);
+        State.Select(hit.MeetingId);
         // 搜尋結果點進去：清掉搜尋後看得到它在會議列表的哪裡（R101.1）
         State.ExpandToShow(hit.MeetingId);
         switch (hit.Kind)
@@ -157,6 +157,31 @@ public sealed partial class MainWindow
         var selected = State.SelectedPerson == id;
         host.Controller.DeletePerson(id);
         if (selected) State.SelectPerson(null);
+    }
+
+    /// <summary>「合併到」（人物頁、側欄的選單，R160.21、M§140）：兩個人的聲音、會議併成一個，分不回來，先確認；合併後選那個人</summary>
+    public async Task ConfirmMergePerson(long id, PersonOverview other)
+    {
+        if (State.People.FirstOrDefault(p => p.Id == id) is not { } person) return;
+        if (!await Dialogs.Confirm(this, L.F("把「%@」合併到「%@」？", person.Name, other.Name),
+                L.F("「%@」的會議、認得的聲音都改成「%@」，合併之後分不回來。", person.Name, other.Name), L.T("合併"), destructive: true)) return;
+        host.Controller.RenamePerson(id, other.Name);
+        State.SelectPerson(other.Id);
+    }
+
+    /// <summary>「重新轉錄…」（選單、升級的提示列，R160.21、M§140）：會整份換掉逐字稿、沒有復原，先確認；還沒有正式逐字稿時直接轉</summary>
+    public async Task RequestRetranscribe(long id)
+    {
+        if (host.Controller.RetranscribeReplaces(id) is not { } replaces) return;
+        if (replaces)
+        {
+            if (!await Dialogs.Confirm(this, L.T("重新轉錄這場會議？"),
+                    L.T("逐字稿會整份換成新的，改過的文字、接受過的校正、拆開或合併過的句子都不會留下，也不能復原。說話者的名字會留著。"),
+                    L.T("重新轉錄"), destructive: true)) return;
+            // 確認開著時可能換了會議（點了通知）
+            if (State.Selection != id) return;
+        }
+        host.Controller.Retranscribe(id);
     }
 
     static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);

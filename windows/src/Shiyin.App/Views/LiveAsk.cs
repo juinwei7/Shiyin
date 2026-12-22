@@ -80,6 +80,7 @@ public sealed class LiveAsk
 public sealed class LiveAskPanel
 {
     readonly AppHost host;
+    readonly MainWindow window;
     readonly LiveAsk ask;
     readonly Action saveNotes;
     readonly Action<string> jump;
@@ -88,6 +89,8 @@ public sealed class LiveAskPanel
     readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     // 輸入框、按鈕一直用同一個、不換位置（重畫時打到一半的字還在；同一個元件放進第二個地方 WinUI 會丟 0x800F1000）
     readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 110 };
+    /// <summary>打到一半的字（R160.22）：跟會議頁的提問同一格，停止錄音後在會議頁接著打</summary>
+    readonly AskDrafts.Field draft;
     readonly Button send;
     /// <summary>
     /// 「⋯」（清除問答紀錄）：放在右欄分頁那一列的右邊（RecordingPanel 放），不跟輸入框同一列。右欄只有 300 寬，
@@ -110,13 +113,16 @@ public sealed class LiveAskPanel
     /// <summary>這場錄音（最後一次錄的那場）；DEBUG 的 state 用</summary>
     public long? MeetingId { get; private set; }
 
-    public LiveAskPanel(AppHost host, LiveAsk ask, Action saveNotes, Action<string> jump)
+    public LiveAskPanel(AppHost host, MainWindow window, LiveAsk ask, Action saveNotes, Action<string> jump)
     {
         this.host = host;
+        this.window = window;
         this.ask = ask;
         this.saveNotes = saveNotes;
         this.jump = jump;
         input.PlaceholderText = L.T("問到目前為止的內容");
+        draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
+        input.TextChanged += (_, _) => draft.Save();
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Send(); e.Handled = true; } };
         send = new Button { Content = L.T("提問") };
         send.Click += (_, _) => Send();
@@ -124,7 +130,7 @@ public sealed class LiveAskPanel
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
         ToolTipService.SetToolTip(more, L.T("更多"));
         var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
-        menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄"), Clear, icon: null));
+        menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄…"), Clear, icon: null));
         more.Flyout = MenuLook.Apply(menu);
         reasonRow = Ui.Split(reasonIcon, reasonText, 4);
         reasonRow.Visibility = Visibility.Collapsed;
@@ -198,13 +204,13 @@ public sealed class LiveAskPanel
         if (MeetingId is not null) Rebuild();
     }
 
-    /// <summary>換一場錄音：清掉打到一半的字，重建問答</summary>
+    /// <summary>換一場錄音：輸入框換成這一場的，重建問答</summary>
     public void Load(long id)
     {
         Restyle();
         if (MeetingId == id) return;
         MeetingId = id;
-        input.Text = "";
+        draft.Show(id);
         shownCount = 0;
         hasLines = host.Recorder.HasLiveLines;
         Rebuild();
@@ -293,9 +299,8 @@ public sealed class LiveAskPanel
 
     void Clear()
     {
-        if (MeetingId is not long id) return;
-        host.Db.DeleteQuestions(id);
-        Rebuild();
+        // 確認開著時可能換了一場錄音：Rebuild 照現在這場重建
+        if (MeetingId is long id) _ = Dialogs.ClearQuestions(window, host, id, Rebuild);
     }
 
     void Rebuild()
@@ -310,6 +315,7 @@ public sealed class LiveAskPanel
         if (here && ask.Flow.Restore is { } restore)
         {
             input.Text = restore;
+            draft.Save();
             ask.Flow.Restore = null;
         }
         if (records.Count == 0 && !answering && failure is null)

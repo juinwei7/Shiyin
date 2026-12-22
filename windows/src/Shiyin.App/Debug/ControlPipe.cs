@@ -473,6 +473,17 @@ public static partial class ControlPipe
             case "showtrash" when main is not null: main.State.ShowTrashList(args.Length > 1 && args[1] == "1"); return Ok;
             case "confirmemptytrash" when main is not null: _ = main.ConfirmEmptyTrash(); return Ok;
             case "emptytrash": host.Controller.EmptyTrash(); return Ok;
+            // requestui retranscribe <會議 id>｜clearquestions <會議 id>｜mergeperson <人的 id> <另一位的 id>：打開不能復原的動作的確認（R160.21、M§140，同 Mac；用 dialogui 按）
+            case "requestui" when args.Length > 2 && main is not null && long.TryParse(args[2], out var requestId):
+                switch (args[1])
+                {
+                    case "retranscribe": main.State.Reveal(requestId); _ = main.RequestRetranscribe(requestId); return Ok;
+                    case "clearquestions": main.State.Reveal(requestId); _ = Dialogs.ClearQuestions(main, host, requestId, main.Refresh); return Ok;
+                    case "mergeperson" when args.Length > 3 && long.TryParse(args[3], out var intoId) && main.State.People.FirstOrDefault(p => p.Id == intoId) is { } into:
+                        _ = main.ConfirmMergePerson(requestId, into);
+                        return Ok;
+                    default: return new JsonObject { ["error"] = "unknown request" };
+                }
             // 刪除一句（R89、M§63）：deletesegment <會議 id> <段落 id>；分割會議（R90、M§64）：splitmeeting <會議 id> <段落 id>（不經過確認），
             // splitconfirm <會議 id> <段落 id>（打開確認對話框，等於右鍵「從這裡分成兩場…」）
             case "deletesegment" when args.Length > 2 && long.TryParse(args[1], out var deleteMeeting) && long.TryParse(args[2], out var deleteId):

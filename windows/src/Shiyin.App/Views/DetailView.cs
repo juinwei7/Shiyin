@@ -838,7 +838,7 @@ public sealed class DetailView
                     c.CheckTranscript(id);
                 }, icon: Symbol.Find),
                 Ui.Item(L.T("再找不確定的地方"), () => c.FindMoreReview(id), glyph: "\uE9CE"),
-                Ui.Item(L.T("重新轉錄（含說話者辨識）"), () => c.Retranscribe(id), icon: Symbol.Microphone),
+                Ui.Item(L.T("重新轉錄（含說話者辨識）…"), () => _ = window.RequestRetranscribe(id), icon: Symbol.Microphone),
                 Ui.Item(L.T("重新辨識說話者…"), () => { if (c.RequestRediarize(id)) _ = Dialogs.Rediarize(window, id); }, icon: Symbol.People));
             redo.Icon = new SymbolIcon(Symbol.Sync);
             menu.Items.Add(redo);
@@ -988,7 +988,7 @@ public sealed class RecordingPanel
         this.host = host;
         this.window = window;
         notesBox = new UserNotesBox(window.State, userNotes, () => host.Recorder.Elapsed);
-        Ask = new LiveAskPanel(host, liveAsk, notesBox.Save, Jump);
+        Ask = new LiveAskPanel(host, window, liveAsk, notesBox.Save, Jump);
         highlightTimer.Tick += (_, _) => Ui.Guard(() => { highlightTimer.Stop(); Highlight(null); });
         volatileMark.TextAlignment = TextAlignment.Right;
         volatileRow = Ui.Split(volatileMark, volatileText, 12);

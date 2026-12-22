@@ -59,6 +59,24 @@ public static partial class Dialogs
         return confirmed;
     }
 
+    /// <summary>「清除問答紀錄…」（會議頁、錄音中、問所有會議，R160.21、M§140）：整串刪掉、沒有復原，先確認；meetingId 是 null 是問所有會議</summary>
+    public static async Task ClearQuestions(Window window, AppHost host, long? meetingId, Action done)
+    {
+        var count = host.Db.Questions(meetingId).Count;
+        if (count == 0) return;
+        if (!await Confirm(window, L.T("清除問答紀錄？"),
+                meetingId is null ? L.F("問所有會議的 %lld 題問答都會刪掉，不能復原。", (long)count) : L.F("這場會議的 %lld 題問答都會刪掉，不能復原。", (long)count),
+                L.T("清除"), destructive: true)) return;
+        // 沒有人等這個 Task：沒接到的例外會被吞掉、看起來像已經清了
+        try { host.Db.DeleteQuestions(meetingId); }
+        catch (Microsoft.Data.Sqlite.SqliteException e)
+        {
+            Log.Error($"clear questions failed: {e.SqliteErrorCode}");
+            await Alert(window, L.T("出了一點問題"), e.Message);
+        }
+        done();
+    }
+
     /// <summary>
     /// 再匯入分享的會議、之前匯入的那份還在（M§99.4）：「取代之前匯入的那份」（true）、「另存一份」（false）、取消／Esc／✕（null）。
     /// detail 放在固定的說明前面（從網址匯入時寫來自哪一台）
@@ -642,7 +660,12 @@ public static partial class Dialogs
             countTimer.Stop();
             countTimer.Start();
         };
-        replacement.TextChanged += (_, _) => Update();
+        replacement.TextChanged += (_, _) =>
+        {
+            // 改了正確寫法也一樣：留著「改了 N 段」看起來像已經照新的改好了（M§140）
+            result.Visibility = Visibility.Collapsed;
+            Update();
+        };
         sheet.Dialog.Closed += (_, _) => countTimer.Stop();
         Count();
         sheet.Form.Children.Add(Sheet.Header(heading, sheet.Cancel,

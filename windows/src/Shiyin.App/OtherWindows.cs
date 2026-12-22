@@ -584,6 +584,10 @@ public static class OtherWindows
     {
         var window = new Window { Title = L.T("問所有會議") };
         var input = new TextBox { PlaceholderText = L.T("問所有會議，例如：寄信的機制最後怎麼決定的？"), TextWrapping = TextWrapping.Wrap };
+        // 打到一半的字：關掉視窗再打開還在（R160.22、M§140）
+        var draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
+        draft.Show(AskDrafts.All);
+        input.TextChanged += (_, _) => draft.Save();
         var scope = AskScope.All;
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(24) };
         var scroll = new ScrollViewer { Content = list };
@@ -652,6 +656,7 @@ public static class OtherWindows
             if (flow.Restore is { } restore)
             {
                 input.Text = restore;
+                draft.Save();
                 flow.Restore = null;
             }
             var records = host.Db.Questions(null);
@@ -707,9 +712,10 @@ public static class OtherWindows
             });
         }
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
+        void Clear() => _ = Dialogs.ClearQuestions(window, host, null, Render);
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);
         head.Padding = new Thickness(24, 14, 24, 14);
-        var bar = AskTab.InputBar(input, () => Submit(), () => { host.Db.DeleteQuestions(null); Render(); }, host);
+        var bar = AskTab.InputBar(input, () => Submit(), Clear, host);
         var grid = new Grid();
         foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             grid.RowDefinitions.Add(new RowDefinition { Height = h });
@@ -725,7 +731,7 @@ public static class OtherWindows
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
             barReason = host.Ask.UnavailableReason;
-            var fresh = AskTab.InputBar(input, () => Submit(), () => { host.Db.DeleteQuestions(null); Render(); }, host);
+            var fresh = AskTab.InputBar(input, () => Submit(), Clear, host);
             grid.Children.Remove(bar);
             bar = fresh;
             Grid.SetRow(bar, 2);
