@@ -181,4 +181,53 @@ public sealed partial class EnterpriseTests
         await a.Cloud.Sync();
         Assert.Equal(settled, fake.FoldersRevision);
     }
+
+    /// <summary>
+    /// 同名的資料夾兩台各給了不同的雲端 id：改用清單的 id，不能變成互相刪掉對方的（2026-12-22 審查：原本另一台會把整個資料夾刪掉、
+    /// 會議移出來；同 Mac 的 testSameNameFolderWithAnotherCloudIdIsAdopted）
+    /// </summary>
+    [Fact]
+    public async Task SameNameFolderWithAnotherCloudIdIsAdopted()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        var onA = a.Db.CreateFolder("工作");
+        var meetingA = a.Db.InsertMeeting(new Meeting { Title = "A 的", MeetingDate = "2026-12-01" }, null).Id!.Value;
+        a.Db.SetFolder([meetingA], onA);
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        var cloudId = a.Db.FolderCloudId(onA)!;
+
+        // B 也有「工作」，在另一個帳號已經給了自己的 id；裡面的會議在那邊同步過
+        var onB = b.Db.CreateFolder("工作");
+        b.Db.SetFolderCloudId(onB, "b-own-id");
+        var meetingB = b.Db.InsertMeeting(new Meeting { Title = "B 的", MeetingDate = "2026-12-01" }, null).Id!.Value;
+        b.Db.SetFolder([meetingB], onB);
+        b.Db.MarkCloudSynced(meetingB, "https://other.example.com x@example.com", "m", 1, null, null);
+        b.Db.UpdateUserNotes(meetingB, "筆記");   // 有連結之後改過才有內容版本
+        b.Db.MarkCloudSynced(meetingB, "https://other.example.com x@example.com", "m", 1, null, null);
+        var version = b.Db.CloudVersion(meetingB);
+        b.Cloud.Enable(all: true);
+        await b.Cloud.Sync();
+        await b.Cloud.Sync();
+        Assert.Equal(cloudId, b.Db.FolderCloudId(onB));
+        Assert.Equal(onB, b.Db.Meeting(meetingB)!.FolderId);
+        // 另一邊帶舊的 id 傳過的要重傳；內容版本不變，不算新的修改
+        Assert.Equal(1, b.Db.CloudMeetingOf(meetingB, "https://other.example.com x@example.com")!.Dirty);
+        Assert.Equal(version, b.Db.CloudVersion(meetingB));
+
+        // A：資料夾還在、兩場都在裡面
+        await a.Cloud.Sync();
+        Assert.Equal(cloudId, a.Db.FolderCloudId(onA));
+        Assert.Equal(["A 的", "B 的"], a.Db.MeetingRows(trash: false).Where(m => m.Meeting.FolderId == onA).Select(m => m.Meeting.Title).Order(StringComparer.Ordinal));
+
+        // 還沒更新的電腦把自己的 id 推上來：A 照樣留著資料夾和裡面的會議
+        foreach (var f in fake.RecordFolders.OfType<JsonObject>()) f["id"] = "other-id";
+        fake.FoldersRevision++;
+        await a.Cloud.Sync();
+        Assert.Equal("other-id", a.Db.FolderCloudId(onA));
+        Assert.Equal(onA, a.Db.Meeting(meetingA)!.FolderId);
+    }
 }

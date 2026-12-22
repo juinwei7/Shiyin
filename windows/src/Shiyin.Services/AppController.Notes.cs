@@ -271,10 +271,19 @@ public sealed partial class AppController
 
     // MARK: 筆記、重點、取代、範本
 
-    /// <summary>筆記編輯器存檔（M§20.4）：只更新筆記，不整份重新讀取</summary>
-    public void SaveUserNotes(long id, string text)
+    /// <summary>筆記編輯器存檔（M§20.4）：只更新筆記，不整份重新讀取。回傳有沒有存進去</summary>
+    public bool SaveUserNotes(long id, string text)
     {
-        try { Db.UpdateUserNotes(id, text); } catch (Microsoft.Data.Sqlite.SqliteException e) { Log.Error($"save user notes failed: {e.SqliteErrorCode}"); }
+        try
+        {
+            Db.UpdateUserNotes(id, text);
+            return true;
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException e)
+        {
+            Log.Error($"save user notes failed: {e.SqliteErrorCode}");
+            return false;
+        }
     }
 
     public void AddBookmark(long meetingId, double time, string label = "") => Perform(meetingId, () => Db.AddBookmark(meetingId, time, label));

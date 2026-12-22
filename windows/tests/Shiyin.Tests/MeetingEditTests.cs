@@ -66,6 +66,7 @@ public sealed class MeetingEditTests : IDisposable
     sealed class NoCompressor : IAudioCompressor
     {
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel) => Task.CompletedTask;
+        public double? Seconds(string path) => null;
     }
 
     /// <summary>provider：llmProvider 的設定（none 是整理工具沒設定好）。工作佇列不啟動，排了的工作留在資料庫</summary>

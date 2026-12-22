@@ -25,8 +25,12 @@ public sealed partial class MainWindow
         Activate();
     }
 
+    /// <summary>上次打開搜尋結果的時間：點一下時選取變了、Tapped 都會來，只開一次</summary>
+    long hitOpenedAt;
+
     void OpenSearchHit(SearchHit hit)
     {
+        hitOpenedAt = Environment.TickCount64;
         State.Select(hit.MeetingId, keepSearch: true);
         // 搜尋結果點進去：清掉搜尋後看得到它在會議列表的哪裡（R101.1）
         State.ExpandToShow(hit.MeetingId);

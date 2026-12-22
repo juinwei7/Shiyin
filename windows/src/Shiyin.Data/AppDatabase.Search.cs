@@ -217,7 +217,8 @@ public sealed partial class AppDatabase
     public Job? ClaimNextUploadedTranscribe() =>
         Claim("SELECT * FROM jobs WHERE status = 'queued' AND kind = 'transcribe' AND payload LIKE '%\"remoteId\"%' ORDER BY priority DESC, id LIMIT 1");
 
-    Job? Claim(string sql) => Write(db =>
+    /// <summary>先用讀的看有沒有，有才開寫入交易（M§118.3）：閒著的時候每條線每 2 秒問一次，不用每次都搶寫入</summary>
+    Job? Claim(string sql) => Read(db => db.QueryOne(sql)) is null ? null : Write(db =>
     {
         if (db.QueryOne(sql) is not { } r) return null;
         var job = ToJob(r);
@@ -455,7 +456,9 @@ public sealed partial class AppDatabase
             var key = SwiftText.Lower(term);
             found[key] = found.TryGetValue(key, out var e) ? (e.Term, e.Source, e.Count + 1) : (term, source, 1);
         }
-        var meetings = db.Query("SELECT * FROM meetings WHERE deleted_at IS NULL").Select(ToMeeting).ToList();
+        // 只讀用得到的三欄：整筆會帶著會議紀錄的 JSON（M§118.1）
+        var meetings = db.Query("SELECT title, participants, language FROM meetings WHERE deleted_at IS NULL")
+            .Select(r => new Meeting { Title = r.Str("title"), Participants = r.Str("participants"), Language = r.Str("language") }).ToList();
         foreach (var m in meetings) foreach (var p in m.ParticipantList) Add(p, GlossarySuggestion.From.Participant);
         foreach (var r in db.Query("SELECT s.name FROM speakers s JOIN meetings m ON m.id = s.meeting_id WHERE m.deleted_at IS NULL"))
         {

@@ -1,3 +1,4 @@
+using Shiyin.IO;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Services.Capture;
@@ -88,7 +89,7 @@ public sealed partial class AppController
             foreach (var meeting in meetings)
             {
                 Db.DeleteMeeting(meeting.Id!.Value);
-                if (Paths.HasAudio(meeting)) try { File.Delete(Paths.AudioPath(meeting)); } catch (IOException) { }
+                DeleteAudio(meeting);
             }
             // 編輯前的錄音（M§81.3）跟著快照刪掉
             PurgeExpiredEdits();
@@ -98,12 +99,25 @@ public sealed partial class AppController
     /// <summary>清空垃圾桶（R88.3）</summary>
     public void EmptyTrash() => DeletePermanently(Db.MeetingRows(trash: true).Select(r => r.Id).ToList());
 
+    void DeleteAudio(Meeting meeting)
+    {
+        if (Paths.HasAudio(meeting) && !LocalFiles.TryDelete(Paths.AudioPath(meeting))) Log.Error($"delete recording of meeting {meeting.Id} failed");
+    }
+
+    /// <summary>垃圾桶滿 30 天的（啟動時）：一場刪不掉不能影響其他場，也不能讓啟動後面的事（復原錄音、工作佇列）沒做</summary>
     void PurgeExpiredTrash()
     {
         foreach (var meeting in Db.ExpiredTrash(30))
         {
-            try { Db.DeleteMeeting(meeting.Id!.Value); } catch (Microsoft.Data.Sqlite.SqliteException) { continue; }
-            if (Paths.HasAudio(meeting)) try { File.Delete(Paths.AudioPath(meeting)); } catch (IOException) { }
+            try
+            {
+                Db.DeleteMeeting(meeting.Id!.Value);
+                DeleteAudio(meeting);
+            }
+            catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+            {
+                Log.Error($"purge trash failed: {e.GetType().Name}");
+            }
         }
     }
 

@@ -52,6 +52,10 @@ public sealed partial class EnterpriseTests
         long recordSeq;
         public int FoldersRevision;
         public JsonArray RecordFolders = [];
+        /// <summary>送出內容或錄音（content、audio）之前：下載途中使用者改了東西、換了帳號</summary>
+        public Func<string, Task>? OnRecordDownload;
+        /// <summary>每個上傳的要求（PUT、PATCH）收到時</summary>
+        public Func<Task>? OnRecordUpload;
         /// <summary>收到的錄音上傳幾次（改了只傳文字時不會再傳）</summary>
         public int AudioUploads;
 
@@ -127,6 +131,7 @@ public sealed partial class EnterpriseTests
                 }
                 case ("PUT", var id):
                 {
+                    if (OnRecordUpload is { } uploading) await uploading();
                     var o = JsonNode.Parse(body)!.AsObject();
                     var baseRevision = o["baseRevision"]!.GetValue<int>();
                     StoredRecord record;
@@ -209,6 +214,7 @@ public sealed partial class EnterpriseTests
                     lock (StoredRecords) StoredRecords.TryGetValue(id, out r);
                     var bytes = parts[1] == "audio" ? r?.Audio : r?.Content;
                     if (r is null || bytes is null) { await Error(c, 404, "not_found"); return true; }
+                    if (OnRecordDownload is { } wait) await wait(parts[1]);
                     if (int.TryParse(query["revision"], out var revision) && revision != r.Revision) { await Error(c, 409, "revision"); return true; }
                     c.Response.StatusCode = 200;
                     await c.Response.OutputStream.WriteAsync(bytes);
@@ -224,6 +230,7 @@ public sealed partial class EnterpriseTests
     /// <summary>錄完的 WAV「壓縮」成 m4a：照原樣複製（測試不需要真的編碼）</summary>
     sealed class CopyCompressor : IAudioCompressor
     {
+        public double? Seconds(string path) => File.Exists(path) ? 60 : null;
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel)
         {
             File.Copy(wavPath, m4aPath, overwrite: true);
@@ -741,5 +748,146 @@ public sealed partial class EnterpriseTests
         var reopened = new CloudRecords(b.Controller, server, new CopyCompressor());
         await reopened.Sync();
         Assert.Equal("週會（第三版）", b.Db.Meeting(copy)!.Title);
+    }
+
+    /// <summary>
+    /// 下載途中這台又改了（M§117.3、M§117.4，2026-12-22 審查）：內容下載好時這台換過內容、打開了編輯器都不套用，下一輪照改的時間比；
+    /// 錄音下載好時改過的那次修改照舊要上傳
+    /// </summary>
+    [Fact]
+    public async Task EditsMadeWhileDownloadingAreKept()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var b = Device(server, "b");
+        var source = Wav(2).Wav;
+        var created = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01", Source = "import" }, "wav");
+        File.Copy(source, a.Paths.AudioPath(created));
+        var id = created.Id!.Value;
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+
+        // B 第一次拉：錄音下載到一半時寫了筆記 → 錄音放好，筆記照樣要上傳
+        long copy = 0;
+        fake.OnRecordDownload = part =>
+        {
+            if (part == "audio") b.Db.UpdateUserNotes(copy = b.Db.MeetingRows(trash: false).Single().Id, "下載的時候打的");
+            return Task.CompletedTask;
+        };
+        b.Cloud.Enable(all: true);
+        await b.Cloud.Sync();
+        fake.OnRecordDownload = null;
+        // Enable 自己的那一輪也做完；那次的修改會在某一輪傳上去，A 看得到
+        await b.Cloud.Sync();
+        Assert.True(File.Exists(b.Paths.AudioPath(b.Db.Meeting(copy)!)));
+        Assert.Equal("下載的時候打的", b.Db.Meeting(copy)!.UserNotes);
+        await a.Cloud.Sync();
+        Assert.Equal("下載的時候打的", a.Db.Meeting(id)!.UserNotes);
+        Assert.Equal(1, fake.AudioUploads);
+
+        // A 改了標題；B 下載內容的時候寫了筆記 → 不被 A 的蓋掉，照改的時間比（B 比較晚）
+        a.Controller.UpdateInfo(id, "A 改的", "2026-12-01", "");
+        a.Db.Write(d => d.Execute("UPDATE meetings SET cloud_edited_at = '2026-01-01T00:00:00Z' WHERE id = ?", id));
+        await a.Cloud.Sync();
+        fake.OnRecordDownload = _ => { fake.OnRecordDownload = null; b.Db.UpdateUserNotes(copy, "又打了一些"); return Task.CompletedTask; };
+        await b.Cloud.Sync();
+        Assert.Equal("又打了一些", b.Db.Meeting(copy)!.UserNotes);
+        await b.Cloud.Sync();
+        await a.Cloud.Sync();
+        Assert.Equal("又打了一些", a.Db.Meeting(id)!.UserNotes);
+
+        // 下載的時候打開了編輯器：先不套用，關掉之後下一輪套上
+        a.Controller.UpdateInfo(id, "A 又改了", "2026-12-01", "");
+        await a.Cloud.Sync();
+        var editing = false;
+        b.Cloud.Editing = _ => editing;
+        fake.OnRecordDownload = _ => { editing = true; return Task.CompletedTask; };
+        await b.Cloud.Sync();
+        Assert.NotEqual("A 又改了", b.Db.Meeting(copy)!.Title);
+        fake.OnRecordDownload = null;
+        editing = false;
+        await b.Cloud.Sync();
+        Assert.Equal("A 又改了", b.Db.Meeting(copy)!.Title);
+    }
+
+    /// <summary>同步途中換了帳號（登出、重新登入）：剩下的請求不送，上一個帳號的會議不會傳到新的帳號（2026-12-22 審查）</summary>
+    [Fact]
+    public async Task SwitchingAccountsStopsTheRound()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        foreach (var title in new[] { "一", "二", "三" }) a.Db.InsertMeeting(new Meeting { Title = title, TitleLocked = true, MeetingDate = "2026-12-01" }, null);
+        var account = a.Cloud.Account!;
+        a.Db.EnableCloud(account, null);
+        a.Cloud.RefreshCounts();
+        var generation = server.LoginGeneration;
+        fake.OnRecordUpload = async () =>
+        {
+            fake.OnRecordUpload = null;
+            await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        };
+        await a.Cloud.Sync();
+        Assert.True(server.LoginGeneration > generation);
+        // 第一場送出去時換了登入：回應不用、後面的都不送；三場都還是要上傳
+        Assert.Single(fake.StoredRecords);
+        Assert.Equal(3, a.Db.CloudMeetingsToPush(account).Count);
+        Assert.IsType<CloudRecords.Phase.Idle>(a.Cloud.Current);
+        // 新的登入另外跑一輪：照常傳完
+        await a.Cloud.Sync();
+        Assert.Empty(a.Db.CloudMeetingsToPush(a.Cloud.Account!));
+        Assert.Equal(["一", "三", "二"], fake.StoredRecords.Values.Where(r => r.Revision > 0).Select(r => r.Meta["title"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>換 token 的途中重新登入了：被拒的是上一次登入的，不能把新的登入當成失效，也不能蓋掉新的（2026-12-22 審查）</summary>
+    [Fact]
+    public async Task SigningInWhileRefreshingKeepsTheNewLogin()
+    {
+        var server = await SignedIn();
+        fake.OnRefresh = async () =>
+        {
+            fake.OnRefresh = null;
+            await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        };
+        server.InvalidateAccess();
+        var token = await server.AccessToken();
+        Assert.Equal(fake.Access, token);
+        Assert.True(server.IsSignedIn);
+        // 存著的是新的 refresh token：再換一次照樣可以
+        server.InvalidateAccess();
+        token = await server.AccessToken();
+        Assert.Equal(fake.Access, token);
+    }
+
+    /// <summary>刪除雲端上的全部：等正在跑的那一輪結束才刪，這台的會議不會變成「不再同步」（2026-12-22 審查，同 Mac）</summary>
+    [Fact]
+    public async Task DeletingRemoteWaitsForTheRunningRound()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var id = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        var account = a.Cloud.Account!;
+        a.Db.EnableCloud(account, null);
+        a.Cloud.RefreshCounts();
+        Task? delete = null;
+        var early = true;
+        fake.OnRecordUpload = async () =>
+        {
+            fake.OnRecordUpload = null;
+            delete = Task.Run(a.Cloud.DeleteRemote);
+            await Task.Delay(200);
+            early = delete.IsCompleted;
+        };
+        await a.Cloud.Sync();
+        await delete!;
+        Assert.False(early);
+        Assert.DoesNotContain(fake.StoredRecords.Values, r => r.Revision > 0 && !r.Deleted);
+        a.Db.EnableCloud(account, null);
+        a.Cloud.RefreshCounts();
+        await a.Cloud.Sync();
+        Assert.NotNull(a.Db.CloudMeetingOf(id, account)?.CloudId);   // 不再同步的是 null
+        Assert.Contains(fake.StoredRecords.Values, r => !r.Deleted);
     }
 }

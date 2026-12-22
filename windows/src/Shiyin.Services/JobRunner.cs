@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Shiyin.Data;
+using Shiyin.IO;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -50,6 +51,40 @@ public sealed class RunningJob(Job job)
             if (p - from <= 0.03) return null;
             return (DateTime.UtcNow - at) / (p - from) * (1 - p);
         }
+    }
+
+    // MARK: 不讓電腦睡眠（R1.9、M§20.14）
+
+    readonly Lock awakeGate = new();
+    IDisposable? awake;
+    bool ended;
+
+    /// <summary>
+    /// 工作在跑時擋著睡眠；只是在等企業伺服器（連不上、登入失效、額度用完）時放掉，不然筆電為了一個在等的工作整晚不睡，
+    /// 接上了再拿。工作結束（End）之後才到的通知不再拿
+    /// </summary>
+    internal void KeepAwake(bool on, Func<IDisposable> request)
+    {
+        lock (awakeGate)
+        {
+            if (on && !ended) awake ??= request();
+            else Release();
+        }
+    }
+
+    internal void End()
+    {
+        lock (awakeGate)
+        {
+            ended = true;
+            Release();
+        }
+    }
+
+    void Release()
+    {
+        awake?.Dispose();
+        awake = null;
     }
 }
 
@@ -210,6 +245,8 @@ public sealed partial class JobRunner
         return !waiting;
     }
 
+    void KeepAwake(RunningJob state, bool on) => state.KeepAwake(on, () => power.KeepAwake(L.T("拾音正在轉錄或整理會議紀錄")));
+
     async Task Execute(Job job, JobLane lane)
     {
         var state = new RunningJob(job);
@@ -217,36 +254,35 @@ public sealed partial class JobRunner
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(state.Cancel.Token, stopping.Token);
         Exception? failure = null;
         var notify = true;
-        using (power.KeepAwake(L.T("拾音正在轉錄或整理會議紀錄")))
+        KeepAwake(state, true);
+        Changed?.Invoke();
+        Log.Info($"job {job.Id} {job.Kind.Code()} started");
+        try
         {
-            Changed?.Invoke();
-            Log.Info($"job {job.Id} {job.Kind.Code()} started");
-            try
+            switch (job.Kind)
             {
-                switch (job.Kind)
-                {
-                    case JobKind.Transcribe: await Task.Run(() => Transcribe(job, state, cancel.Token)); break;
-                    case JobKind.Summarize:
-                        var payload = Decode<SummarizePayload>(job.Payload) ?? new SummarizePayload();
-                        notify = await Summarize(job, state, null, payload.Draft, cancel.Token, peopleOnly: payload.People, review: payload.Review);
-                        break;
-                    case JobKind.Revise:
-                        var answers = Decode<RevisePayload>(job.Payload)?.Answers ?? throw LLMException.Failed("payload");
-                        notify = await Summarize(job, state, answers.Select(a => new ReviewAnswer(a.Time, a.Question, a.Answer)).ToList(), false, cancel.Token);
-                        break;
-                    case JobKind.Compress: await Compress(job, cancel.Token); break;
-                    case JobKind.Correct: await Correct(job, state, cancel.Token); break;
-                    case JobKind.NameSpeakers: await NameSpeakers(job, state, cancel.Token); break;
-                    case JobKind.Rediarize: await Task.Run(() => Rediarize(job, state, cancel.Token)); break;
-                    case JobKind.Clean: await Clean(job, state, cancel.Token); break;
-                    case JobKind.Download: await Download(job, state, cancel.Token); break;
-                }
-            }
-            catch (Exception e)
-            {
-                failure = e;
+                case JobKind.Transcribe: await Task.Run(() => Transcribe(job, state, cancel.Token)); break;
+                case JobKind.Summarize:
+                    var payload = Decode<SummarizePayload>(job.Payload) ?? new SummarizePayload();
+                    notify = await Summarize(job, state, null, payload.Draft, cancel.Token, peopleOnly: payload.People, review: payload.Review);
+                    break;
+                case JobKind.Revise:
+                    var answers = Decode<RevisePayload>(job.Payload)?.Answers ?? throw LLMException.Failed("payload");
+                    notify = await Summarize(job, state, answers.Select(a => new ReviewAnswer(a.Time, a.Question, a.Answer)).ToList(), false, cancel.Token);
+                    break;
+                case JobKind.Compress: await Compress(job, cancel.Token); break;
+                case JobKind.Correct: await Correct(job, state, cancel.Token); break;
+                case JobKind.NameSpeakers: await NameSpeakers(job, state, cancel.Token); break;
+                case JobKind.Rediarize: await Task.Run(() => Rediarize(job, state, cancel.Token)); break;
+                case JobKind.Clean: await Clean(job, state, cancel.Token); break;
+                case JobKind.Download: await Download(job, state, cancel.Token); break;
             }
         }
+        catch (Exception e)
+        {
+            failure = e;
+        }
+        finally { state.End(); }
         lock (gate) running.Remove(lane);
 
         var jobId = job.Id!.Value;
@@ -463,11 +499,19 @@ public sealed partial class JobRunner
         // 正式轉錄前用整場確認語言（M§138.3，同 Mac）：只看要轉的那段，換了就用新的語言轉（那個語言的模型還沒有就開始下載，這一場同 D35）；
         // 轉完、或送上伺服器之後才存（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留
         var original = meeting.MeetingLanguage;
-        var detected = CheckLanguage(meeting, trimmed ?? paths.AudioPath(meeting), payload.RemoteId is not null, cancel);
+        MeetingLanguage? detected;
+        try { detected = CheckLanguage(meeting, trimmed ?? paths.AudioPath(meeting), payload.RemoteId is not null, cancel); }
+        catch when (trimmed is not null)
+        {
+            // 確認到一半按了取消：複製出來的前段（可能幾百 MB）不留
+            try { Directory.Delete(Path.GetDirectoryName(trimmed)!, true); } catch (IOException) { }
+            throw;
+        }
         if (detected is { } detectedLanguage)
         {
             meeting.Language = detectedLanguage.Code();
-            if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Transcription(detectedLanguage, settings.TranscriptionEngine));
+            // 用企業伺服器、拾音雲端轉的不用這台的模型（改在這台轉時才下載，見下面的 SwitchToLocalException）
+            if (!settings.UseFastTranscriber && !TranscribesOnServer(job, payload)) models.AutoStart(ModelStore.Transcription(detectedLanguage, settings.TranscriptionEngine));
         }
         // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動，同 Mac）
         void SaveDetected()
@@ -497,7 +541,7 @@ public sealed partial class JobRunner
                     // 連不上太久自動改的（R93）發通知
                     state.Server = null;
                     if (switched.Automatic) ServerFallback?.Invoke(job.MeetingId);
-                    if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Model.Breeze);
+                    if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Transcription(meeting.MeetingLanguage, settings.TranscriptionEngine));
                     models.AutoStart(ModelStore.Model.Diarization);
                 }
             }
@@ -610,6 +654,7 @@ public sealed partial class JobRunner
                     if (state.Server is { Queued: true } or { Waiting: true } && note is not ({ Queued: true } or { Waiting: true }))
                         state.EstimateFrom = (DateTime.UtcNow, state.Progress ?? 0);
                     state.Server = note;
+                    KeepAwake(state, note is not { Waiting: true });
                     Changed?.Invoke();
                 },
                 OnRemoteId = remoteId =>
@@ -866,15 +911,29 @@ public sealed partial class JobRunner
         if (db.Meeting(job.MeetingId) is not { } meeting || !paths.HasAudio(meeting) || Importer.Extension(meeting.AudioFile) != "wav") return;
         var source = paths.AudioPath(meeting);
         var output = Path.Combine(paths.Audio, $"{job.MeetingId}.m4a");
-        File.Delete(output);
+        LocalFiles.TryDelete(output);
         try { await compressor.Compress(source, output, cancel); }
         catch
         {
-            File.Delete(output);
+            LocalFiles.TryDelete(output);
             throw;
         }
+        // 壓縮的時候工作被取消、會議被永久刪除了：不能留下沒有會議的 m4a（使用者以為錄音已經刪掉，同 Mac）
+        if (!IsStillRunning(job))
+        {
+            LocalFiles.TryDelete(output);
+            return;
+        }
+        // 刪掉唯一的原始錄音之前，確認壓好的檔案長度對得上（同 Mac）
+        var (original, compressed) = (compressor.Seconds(source), compressor.Seconds(output));
+        if (original is not double before || compressed is not double after || Math.Abs(after - before) > Math.Max(1, before * 0.01))
+        {
+            LocalFiles.TryDelete(output);
+            Log.Error($"compress: length mismatch ({original:0}s → {compressed:0}s), keeping the original");
+            throw new IOException(L.T("無法建立壓縮工作"));
+        }
         db.SetAudioFile(job.MeetingId, Path.GetFileName(output));
-        try { File.Delete(source); } catch (IOException) { }
+        if (!LocalFiles.TryDelete(source)) Log.Error("compress: could not remove the original recording");
         AudioReplaced?.Invoke(job.MeetingId);
     }
 

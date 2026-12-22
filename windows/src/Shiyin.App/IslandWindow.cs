@@ -403,8 +403,6 @@ public sealed partial class IslandWindow : Window
     {
         var meter = new LevelMeter(12, colors) { Read = read, Running = true };
         AutomationProperties.SetName(meter.Root, name);
-        // 島收起來、重建時舊的音量條不再讀（DispatcherTimer 不會自己停）
-        meter.Root.Unloaded += (_, _) => meter.Running = false;
         return Ui.Row(6, Icon(glyph, null), meter.Root);
     }
 

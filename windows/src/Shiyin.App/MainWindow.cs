@@ -564,6 +564,12 @@ public sealed partial class MainWindow : Window
 
     // MARK: 畫面
 
+    /// <summary>
+    /// 結束拾音、更新重開之前（不經過 AppWindow.Closing）：編輯中的內容、我的筆記、還沒按確定的回答存起來。
+    /// 存不了不能擋著結束
+    /// </summary>
+    public void FlushDrafts() => Ui.Guard(detailView.FlushDrafts);
+
     public void Refresh()
     {
         BuildToolbar();
@@ -677,24 +683,52 @@ public sealed partial class MainWindow : Window
         return new Grid { Children = { content } };
     }
 
-    void BuildToolbar()
+    /// <summary>
+    /// 錄音中的工具列：● 經過時間、停止。只建一次、之後只換字和顏色：錄音的狀態有人說話時一秒來好幾次，每次都換成新的按鈕的話，
+    /// 按下到放開之間按鈕已經不是同一個，「停止」按不到，鍵盤焦點也會掉（同錄音畫面的 countdownRow）
+    /// </summary>
+    sealed record RecordingBar(Button Open, Microsoft.UI.Xaml.Shapes.Ellipse Dot, TextBlock Clock, string Theme)
     {
-        toolbar.Children.Clear();
-        var recorder = host.Recorder;
-        if (recorder.IsRecording)
+        public bool? Paused { get; set; }
+    }
+
+    RecordingBar? recordingBar;
+
+    void BuildRecordingBar(Services.Capture.Recorder recorder)
+    {
+        if (recordingBar is null || recordingBar.Theme != Ui.ThemeKey)
         {
-            // 錄音中：● 經過時間、停止（側邊欄很窄）
-            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, Fill = recorder.IsPaused ? Ui.Secondary : Ui.Danger };
-            var clock = Ui.Text(TimeFormat.String(recorder.ElapsedSeconds), 14, wrap: false);
+            toolbar.Children.Clear();
+            var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8 };
+            var clock = Ui.Text("", 14, wrap: false);
             var open = new Button { Content = Ui.Row(6, dot, clock) };
-            ToolTipService.SetToolTip(open, recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議"));
-            // 按鈕上只有紅點和時間：螢幕閱讀器唸提示的字（R160.14）
-            AutomationProperties.SetName(open, recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議"));
             open.Click += (_, _) => { if (recorder.MeetingId is long id) Reveal(id); };
             toolbar.Children.Add(open);
             toolbar.Children.Add(Ui.Button(L.T("停止"), recorder.Stop, tooltip: L.T("停止錄音並開始轉錄（Ctrl+R）")));
+            recordingBar = new RecordingBar(open, dot, clock, Ui.ThemeKey);
+        }
+        var bar = recordingBar;
+        var elapsed = TimeFormat.String(recorder.ElapsedSeconds);
+        if (bar.Clock.Text != elapsed) bar.Clock.Text = elapsed;
+        if (bar.Paused == recorder.IsPaused) return;
+        bar.Paused = recorder.IsPaused;
+        bar.Dot.Fill = recorder.IsPaused ? Ui.Secondary : Ui.Danger;
+        var tip = recorder.IsPaused ? L.T("已暫停，點一下打開錄音中的會議") : L.T("錄音中，點一下打開這場會議");
+        ToolTipService.SetToolTip(bar.Open, tip);
+        // 按鈕上只有紅點和時間：螢幕閱讀器唸提示的字（R160.14）
+        AutomationProperties.SetName(bar.Open, tip);
+    }
+
+    void BuildToolbar()
+    {
+        // 錄音中（側邊欄很窄）
+        if (host.Recorder.IsRecording)
+        {
+            BuildRecordingBar(host.Recorder);
             return;
         }
+        recordingBar = null;
+        toolbar.Children.Clear();
         var settings = host.Settings;
         var record = Ui.IgnoreStrayKeyUp(new SplitButton { Content = Ui.Row(6, new SymbolIcon(Symbol.Microphone), Ui.Text(MeetingLanguages.Ui("錄音", "Record"), wrap: false)) });
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(record, MeetingLanguages.Ui("錄音", "Record"));

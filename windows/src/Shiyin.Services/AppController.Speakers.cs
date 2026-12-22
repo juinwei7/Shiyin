@@ -71,11 +71,13 @@ public sealed partial class AppController
         var fromName = detail.SpeakerName(from)!;
         var intoName = detail.SpeakerName(into)!;
         var source = detail.SpeakerSources.GetValueOrDefault(into);
+        // 「不要用這段聲音認他」照舊（R130.1）
+        var learn = Db.Speakers(id).FirstOrDefault(s => s.Idx == into)?.LearnVoice ?? true;
         Perform(id, () =>
         {
             if (Db.MergeSpeakers(id, from, into, L.F("把「%@」合併到「%@」", fromName, intoName)) is null) return;
             // 使用者取的名字：用合併後的聲紋重新學（自動帶入的名字不學，M§21.4）
-            if (Settings.Voiceprints && source is "manual" or "suggestion") Db.LearnVoiceprint(id, into, intoName, source);
+            if (Settings.Voiceprints && source is "manual" or "suggestion") Db.LearnVoiceprint(id, into, intoName, source, learn);
             Notice?.Invoke(L.F("已把「%@」合併到「%@」。要復原的話，點說話者的名字選「復原」。", fromName, intoName));
         });
     }

@@ -25,7 +25,10 @@ public sealed class Player : IDisposable
         set => Do(() => player.PlaybackSession.PlaybackRate = value);
     }
 
+    /// <summary>開始、暫停、換檔案、知道長度了（可能不在 UI 執行緒）</summary>
     public event Action? StateChanged;
+    /// <summary>換了位置（在 UI 執行緒）：播放列沒在播放時不會自己更新，要叫它</summary>
+    public event Action? Moved;
     /// <summary>開始播放時（本機只留最近的錄音從最後一次用到算，M§127）</summary>
     public event Action? Played;
 
@@ -44,6 +47,7 @@ public sealed class Player : IDisposable
     public Player()
     {
         player.PlaybackSession.PlaybackStateChanged += (_, _) => StateChanged?.Invoke();
+        player.PlaybackSession.NaturalDurationChanged += (_, _) => StateChanged?.Invoke();
         // 混音播不出來：改回直接播原檔（兩耳分開，至少聽得到）
         player.MediaFailed += (_, e) =>
         {
@@ -99,6 +103,7 @@ public sealed class Player : IDisposable
         if (!IsLoaded) return;
         SetAnchor(anchor);
         Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Max(0, seconds)));
+        Moved?.Invoke();
         if (!play) return;
         Do(player.Play);
         Played?.Invoke();

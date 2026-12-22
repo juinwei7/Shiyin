@@ -357,7 +357,13 @@ public sealed partial class AppDatabase
             var o = new JNode.Obj().Add("idx", new JNode.Int(s.Idx)).Add("name", s.Name).Add("nameSource", s.NameSource);
             if (s.PersonId is long p) o.Add("personId", new JNode.Int(p));
             if (s.Embedding is { } e) o.Add("embedding", Convert.ToBase64String(e));
-            return (JNode)o.Add("speechSeconds", JNode.Of(s.SpeechSeconds)).Add("audioSource", s.AudioSource);
+            o.Add("speechSeconds", JNode.Of(s.SpeechSeconds)).Add("audioSource", s.AudioSource);
+            // 2026-12-22 起也存（以前復原會把「不要用這段聲音認他」、名字的建議弄掉）；舊的快照沒有，照預設（同 Mac）
+            o.Add("learnVoice", JNode.Of(s.LearnVoice));
+            if (s.SuggestedName is { } name) o.Add("suggestedName", name);
+            if (s.SuggestionReason is { } reason) o.Add("suggestionReason", reason);
+            if (s.SuggestionTime is { } time) o.Add("suggestionTime", time);
+            return (JNode)o;
         }));
         var snapshot = new JNode.Obj().Add("segments", segments).Add("speakers", speakers);
         if (notesBefore is not null) snapshot.Add("notesBefore", notesBefore);
@@ -416,6 +422,8 @@ public sealed partial class AppDatabase
                 PersonId = personId is long p && people.Contains(p) ? p : null,
                 Embedding = s.Str("embedding") is { } b ? Convert.FromBase64String(b) : null,
                 SpeechSeconds = s.Double("speechSeconds") ?? 0, AudioSource = s.Str("audioSource") ?? "mix",
+                LearnVoice = s.Bool("learnVoice") ?? true, SuggestedName = s.Str("suggestedName"), SuggestionReason = s.Str("suggestionReason"),
+                SuggestionTime = s.Str("suggestionTime"),
             });
         }
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", meetingId);

@@ -151,13 +151,15 @@ public sealed partial class AppDatabase
     });
 
     /// <summary>錄音下載好了（M§117.3、M§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡；trigger 換掉的內容版本、改的時間改回來（下載不是新的修改）；
-    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳</summary>
+    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳。這一邊也照原本要不要上傳：下載的這幾分鐘使用者改過這場的話，
+    /// 那次的修改還沒傳上去，不能清掉</summary>
     public void SetCloudAudioFile(long id, string file, string account, string cloudId, int revision, string sha, string? local) => Write(db =>
     {
         var version = db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string;
         var editedAt = db.Scalar("SELECT cloud_edited_at FROM meetings WHERE id = ?", id) as string;
         var before = db.Query("SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?", id, account, sha)
             .Select(r => (r.Str("account"), r.Int("dirty"))).ToList();
+        var own = db.Scalar("SELECT dirty FROM cloud_links WHERE meeting_id = ? AND account = ?", id, account) as long? ?? 0;
         // 下載回來也算用到這場的錄音（本機只留最近的錄音從這時候算，M§127）
         db.Execute("UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", file, Clock.Now(), id);
         db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
@@ -165,9 +167,9 @@ public sealed partial class AppDatabase
         foreach (var (other, dirty) in before)
             db.Execute("UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?", local, dirty, id, other);
         db.Execute("""
-            UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = 0, conflict = NULL, audio_sha = ?, audio_local = ?
+            UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = ?, conflict = NULL, audio_sha = ?, audio_local = ?
             WHERE meeting_id = ? AND account = ?
-            """, cloudId, revision, sha, local, id, account);
+            """, cloudId, revision, own, sha, local, id, account);
     });
 
     /// <summary>存到雲端（還沒同步的這場，「⋯」的「存到雲端」）</summary>
@@ -296,6 +298,17 @@ public sealed partial class AppDatabase
     public bool FolderIsShared(long id) => Read(db => db.Scalar("SELECT shared <> 0 FROM folders WHERE id = ?", id) is long v && v != 0);
 
     public void SetFolderCloudId(long id, string cloudId) => Write(db => db.Execute("UPDATE folders SET cloud_id = ? WHERE id = ?", cloudId, id));
+
+    /// <summary>
+    /// 兩台各自替同一個資料夾給了不同的雲端 id：照清單的改。不改的話這台把自己的 id 推上去，另一台會當成「原本那個被刪了」，
+    /// 整個資料夾刪掉、裡面的會議都移出來（2026-12-22 審查）。裡面的會議傳上去時帶的是舊的 id，標成要重傳
+    ///（內容版本、改的時間不變，不算新的修改；同 Mac 的 replaceFolderCloudId）
+    /// </summary>
+    public void ReplaceFolderCloudId(long id, string cloudId) => Write(db =>
+    {
+        db.Execute("UPDATE folders SET cloud_id = ? WHERE id = ?", cloudId, id);
+        db.Execute("UPDATE cloud_links SET dirty = 1 WHERE excluded = 0 AND meeting_id IN (SELECT id FROM meetings WHERE folder_id = ?)", id);
+    });
 
     public long? FolderIdByCloudId(string cloudId) => Read(db => db.Scalar("SELECT id FROM folders WHERE cloud_id = ?", cloudId) as long?);
 

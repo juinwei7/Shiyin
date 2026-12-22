@@ -64,7 +64,18 @@ public sealed class RecorderTests : IDisposable
             if (fed / 16000 > before) Final?.Invoke(Offset + before, Offset + before + 1, $"第 {before + 1} 句");
         }
 
-        public void Finish() => Finished = true;
+        /// <summary>Finish 時才定稿的最後一句（真的辨識停止時會把手上那段講完）</summary>
+        public string? Tail { get; init; }
+
+        public event Action<Exception>? Ended;
+        /// <summary>當成辨識自己出錯</summary>
+        public void Fail() => Ended?.Invoke(new InvalidOperationException());
+
+        public void Finish()
+        {
+            Finished = true;
+            if (Tail is not null) Final?.Invoke(Offset + fed / 16000.0, Offset + fed / 16000.0, Tail);
+        }
         public void Dispose() { }
     }
 
@@ -195,6 +206,56 @@ public sealed class RecorderTests : IDisposable
         Assert.Equal(12, await liveDone.Task.WaitAsync(TimeSpan.FromSeconds(5)), 1);
         Assert.True(lives.Single().Finished);
         Assert.Contains("第 1 句", finals);
+    }
+
+    /// <summary>停止錄音時才定稿的最後一句：照樣存進那一場（原本丟掉），在通知「即時逐字稿好了」之前；不混進錄音中的句子</summary>
+    [Fact]
+    public async Task LastSentenceFinishedAfterStopIsKept()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" });
+        var recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => new FakeLive { Tail = "最後一句" }, null, _ => 50_000_000_000));
+        var finals = new List<(long Id, string Text)>();
+        var done = new TaskCompletionSource<int>();
+        recorder.LiveFinal += (id, _, _, text) => { lock (finals) finals.Add((id, text)); };
+        recorder.LiveFinished += (_, _) => { lock (finals) done.TrySetResult(finals.Count); };
+        recorder.StartSimulated(9, Wav(12), 8, both: false, MeetingLanguage.Zh, new WavDecoder());
+        await Eventually(() => recorder.LiveLines.Count >= 1);
+        recorder.Stop();
+        var count = await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal((9, "最後一句"), finals[^1]);
+        Assert.Equal(finals.Count, count);
+        Assert.DoesNotContain(recorder.LiveLines, l => l.Text == "最後一句");
+    }
+
+    /// <summary>即時逐字稿中途自己中斷（M§35.1）：接著重新開始、時間接得上，一場最多 3 次；之後說明中斷了，改看聲音判斷有沒有人說話，錄音照常</summary>
+    [Fact]
+    public async Task LiveTranscriptRestartsWhenTheRecognizerFails()
+    {
+        var lives = new List<FakeLive>();
+        FakeLive Last() { lock (lives) return lives[^1]; }
+        int Count() { lock (lives) return lives.Count; }
+        var recorder = Make(AppSettings.InMemory(new Dictionary<string, string> { ["autoDetectLanguage"] = "NO" }), lives);
+        recorder.StartSimulated(10, Wav(60), 4, both: false, MeetingLanguage.Zh, new WavDecoder());
+        await Eventually(() => recorder.LiveActive && recorder.LiveLines.Count >= 1);
+        var before = recorder.LiveLines.Count;
+        for (var i = 1; i <= Recorder.LiveRestartLimit; i++)
+        {
+            Last().Fail();
+            await Eventually(() => Count() == i + 1 && recorder.LiveActive);
+            Assert.True(Last().Offset > 0);
+        }
+        // 重新開始之後照樣有新的字，之前的還在
+        await Eventually(() => recorder.LiveLines.Count > before);
+        // 舊的再來事件：不理它
+        lock (lives) lives[0].Fail();
+        Assert.True(recorder.LiveActive);
+        Last().Fail();
+        Assert.False(recorder.LiveActive);
+        Assert.StartsWith("即時逐字稿中斷了", recorder.LiveStatus);
+        Assert.Equal(Recorder.LiveRestartLimit + 1, Count());
+        Assert.True(recorder.IsRecording);
+        recorder.Stop();
+        Assert.Equal("", recorder.LiveStatus);
     }
 
     /// <summary>

@@ -319,6 +319,21 @@ public sealed class AppHost
         catch (Exception e) { Log.Error($"ui callback failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
     });
 
+    /// <summary>在 UI 執行緒做完才回來（已經在 UI 執行緒就直接做）；排不進去、失敗都不丟例外</summary>
+    public Task OnUI(Action action)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Run()
+        {
+            try { action(); }
+            catch (Exception e) { Log.Error($"ui callback failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+            done.TrySetResult();
+        }
+        if (dispatcher.HasThreadAccess) Run();
+        else if (!dispatcher.TryEnqueue(Run)) done.TrySetResult();
+        return done.Task;
+    }
+
     volatile bool shuttingDown;
     /// <summary>AI 工具改了資料庫的具名事件（留著，app 結束時才放掉）</summary>
     EventWaitHandle? mcpChanged;

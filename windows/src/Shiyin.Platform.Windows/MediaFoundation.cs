@@ -281,6 +281,21 @@ public sealed class MediaFoundationCompressor : IAudioCompressor
 {
     public Task Compress(string wavPath, string m4aPath, CancellationToken cancel) => Compress(wavPath, m4aPath, cancel, null);
 
+    public double? Seconds(string path)
+    {
+        try
+        {
+            using WaveStream reader = Importer.Extension(path) == "wav" ? new WaveFileReader(path) : MediaFoundationDecoder.OpenReader(path);
+            return reader.TotalTime.TotalSeconds;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or InvalidOperationException or ArgumentException
+                                      or System.Runtime.InteropServices.COMException)
+        {
+            Log.Error($"read audio length failed: {e.GetType().Name}");
+            return null;
+        }
+    }
+
     /// <summary>progress：讀了多少 ÷ 原檔長度（匯出的進度，R120）</summary>
     public Task Compress(string wavPath, string m4aPath, CancellationToken cancel, IProgress<double>? progress) => Task.Run(() =>
     {

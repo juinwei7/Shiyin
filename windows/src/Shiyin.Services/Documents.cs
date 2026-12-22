@@ -110,6 +110,7 @@ public static class DocumentStore
             // 這個 id 是剛拿到的，那個位置不該有東西；有的話是之前寫到一半退回的交易留下的（id 會被重新發出來），先清掉
             File.Delete(destination);
             File.Copy(source, destination);
+            LocalFiles.ClearReadOnly(destination);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

@@ -93,6 +93,57 @@ public sealed class AppTests : IDisposable
     sealed class NoCompressor : IAudioCompressor
     {
         public Task Compress(string wavPath, string m4aPath, CancellationToken cancel) => Task.CompletedTask;
+        public double? Seconds(string path) => null;
+    }
+
+    /// <summary>
+    /// 合併說話者照原本的「不要用這段聲音認他」（原本變回要用）；復原說話者的調整連這個設定、名字的建議一起回來，
+    /// 以前的快照沒有這幾欄時照預設（2026-12-22 審查，同 Mac）
+    /// </summary>
+    [Fact]
+    public void MergingAndUndoingKeepTheVoiceChoice()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["voiceprints"] = "YES" });
+        var controller = Controller(settings, out _);
+        var id = db.InsertMeeting(new Meeting { Title = "週會", MeetingDate = "2026-12-01" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "一", Speaker = 1, Kind = "final" },
+            new Segment { MeetingId = id, Seq = 1, Start = 2, End = 4, Text = "二", Speaker = 2, Kind = "final" }], 4, 2,
+            new Dictionary<int, SpeakerVoice> { [1] = new([1, 0, 0], 60, "mix"), [2] = new([0, 1, 0], 60, "mix") });
+        db.RenameSpeakerEverywhere(id, 1, "小魏", null, voiceprints: true, learn: false);
+        db.Write(d => d.Execute("UPDATE speakers SET learn_voice = 0, suggested_name = 'Amy', suggestion_reason = '自我介紹', suggestion_time = '00:01' WHERE meeting_id = ? AND idx = 2", id));
+        SpeakerName Speaker(int idx) => db.Speakers(id).Single(s => s.Idx == idx);
+        controller.MergeSpeaker(id, 2, 1);
+        Assert.False(Speaker(1).LearnVoice);
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal((false, "Amy", "自我介紹", "00:01"), (Speaker(2).LearnVoice, Speaker(2).SuggestedName, Speaker(2).SuggestionReason, Speaker(2).SuggestionTime));
+        Assert.False(Speaker(1).LearnVoice);
+        // 以前的快照
+        controller.MergeSpeaker(id, 2, 1);
+        db.Write(d => d.Execute("UPDATE speaker_undo SET snapshot = replace(replace(snapshot, '\"learnVoice\":false', '\"x\":0'), 'suggest', 'old')"));
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal((true, (string?)null), (Speaker(2).LearnVoice, Speaker(2).SuggestedName));
+    }
+
+    /// <summary>垃圾桶滿 30 天的錄音刪不掉（唯讀、被別的程式開著）：其他場照樣清掉，啟動後面的事（復原錄音、工作佇列）照做</summary>
+    [Fact]
+    public void AnUndeletableRecordingDoesNotStopTheLaunch()
+    {
+        // Windows 用唯讀檔測不出來（會先拿掉屬性），這裡用不能寫的資料夾
+        if (OperatingSystem.IsWindows()) return;
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none", ["autoDetectLanguage"] = "NO" });
+        var controller = Controller(settings, out _);
+        var ids = Enumerable.Range(0, 2).Select(i => db.InsertMeeting(new Meeting { Title = $"舊的 {i}", MeetingDate = "2026-01-01" }, "wav").Id!.Value).ToList();
+        foreach (var id in ids) File.WriteAllText(paths.AudioPath(db.Meeting(id)!), "x");
+        db.Write(d => d.Execute("UPDATE meetings SET deleted_at = '2026-01-01T00:00:00Z'"));
+        var mode = File.GetUnixFileMode(paths.Audio);
+        File.SetUnixFileMode(paths.Audio, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try { controller.Start(); }
+        finally
+        {
+            File.SetUnixFileMode(paths.Audio, mode);
+            controller.Runner.TerminateAll(TimeSpan.FromSeconds(5));
+        }
+        Assert.All(ids, id => Assert.Null(db.Meeting(id)));
     }
 
     // MARK: 錄音存檔、復原
@@ -1061,11 +1112,16 @@ public sealed class AppTests : IDisposable
         UpdateManifest Manifest(string version = "3.6.1", string arch = "x64", string? sha = null) =>
             new(version, arch, [new("ShiyinApp-3.6.1-full.nupkg", 7, sha ?? await_sha(package))]);
         static string await_sha(string p) => ModelStore.Sha256(p).GetAwaiter().GetResult();
+        // 套用前先存畫面上還沒存的字；沒有要套用就不用
+        var saved = 0;
         async Task<(bool Applied, string? Reason)> Run(UpdateManifest m, string key, string version = "3.6.1", bool busy = false)
         {
             var bytes = Encoding.UTF8.GetBytes(m.Json());
             var platform = new FakeUpdates(version, files, bytes, UpdateSignature.Sign(bytes, key));
-            var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy);
+            var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy)
+            {
+                BeforeRestart = () => { Assert.False(platform.Applied); saved++; return Task.CompletedTask; },
+            };
             await updater.Check(userInitiated: true);
             var reason = await updater.Install(version);
             Assert.Equal(reason is not null, platform.Deleted);
@@ -1078,6 +1134,7 @@ public sealed class AppTests : IDisposable
         Assert.Contains("格式", (await Run(Manifest(arch: "arm64"), privateKey)).Reason);
         Assert.Contains("版本", (await Run(Manifest(version: "3.6.0"), privateKey, version: "3.6.0")).Reason);
         Assert.Contains("進行中", (await Run(Manifest(), privateKey, busy: true)).Reason);
+        Assert.Equal(1, saved);
         Assert.True(Updater.IsNewer("3.6.10", "3.6.9"));
         Assert.False(Updater.IsNewer("3.6", "3.6.0"));
         Assert.Null(UpdateManifest.Parse(Encoding.UTF8.GetBytes("""{"version":"1","arch":"x64","files":[{"name":"../x","size":1,"sha256":"a"}]}""")));

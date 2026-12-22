@@ -181,7 +181,7 @@ public static class MeetingPackage
         catch
         {
             try { db.DeleteMeeting(id); } catch (Microsoft.Data.Sqlite.SqliteException) { }
-            if (meeting.AudioFile.Length > 0) try { File.Delete(paths.AudioPath(meeting)); } catch (IOException) { }
+            if (meeting.AudioFile.Length > 0) LocalFiles.TryDelete(paths.AudioPath(meeting));
             throw;
         }
     }
@@ -189,9 +189,10 @@ public static class MeetingPackage
     /// <summary>
     /// 雲端紀錄（M§117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
     /// 參考文件、畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音由呼叫的人處理（同 Mac 的 MeetingPackage.apply）。
+    /// check 在交易的最前面叫：丟例外就整個不套用（下載、解壓縮的這段時間這台又改了）。
     /// 整個是一個交易，also 在同一個交易的最後叫（記資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來
     /// </summary>
-    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths, Action? also = null)
+    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths, Action? also = null, Action? check = null)
     {
         using var zip = OpenZip(path);
         var (info, segments, _, documents) = Unpack(zip);   // 讀、檢查在交易外面
@@ -202,6 +203,7 @@ public static class MeetingPackage
             db.Transaction(() =>
             {
                 if (db.Meeting(id) is not { } meeting) return;
+                check?.Invoke();
                 meeting.Title = info.Title;
                 meeting.TitleLocked = info.TitleLocked;
                 meeting.MeetingDate = info.MeetingDate;

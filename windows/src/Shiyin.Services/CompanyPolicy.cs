@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Shiyin.Data;
+using Shiyin.IO;
 using Shiyin.Localization;
 using Shiyin.Model;
 
@@ -122,8 +123,7 @@ public static class CompanyPolicy
 
     static void TryDelete(string path)
     {
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"retention delete failed: {e.GetType().Name}"); }
+        if (!LocalFiles.TryDelete(path)) Log.Error("retention delete failed");
     }
 
     // MARK: 匯出浮水印（R142.4、M§114.4）

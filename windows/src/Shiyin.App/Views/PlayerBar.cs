@@ -24,6 +24,9 @@ public sealed class PlayerBar
     readonly Timeline timeline;
     readonly TopicBand topics;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
+    /// <summary>沒在播放時還要再更新幾次才停（換位置、剛載入時長度晚一點才讀得到）</summary>
+    const int QuietTicks = 10;
+    int quiet;
     MeetingDetail? detail;
     double topicsDuration = -1;
     /// <summary>播放鍵現在畫的是暫停（true）還是播放；null 是還沒畫。值變了才換圖示（R160.13：每 0.2 秒換一個新的圖示會讓播放列一直重新排版）</summary>
@@ -59,8 +62,21 @@ public sealed class PlayerBar
             root.Children.Add(items[i]);
         }
         root.BorderThickness = new Thickness(0, 1, 0, 0);
-        timer.Tick += (_, _) => Ui.Guard(Update);
-        host.Player.StateChanged += () => host.Post(Update);
+        // 只在播放中、剛換了位置時跑：原本看過一場有錄音的會議之後就一直每 0.2 秒更新到關掉 app
+        timer.Tick += (_, _) => Ui.Guard(() =>
+        {
+            Update();
+            if (host.Player.IsPlaying) quiet = 0;
+            else if (++quiet >= QuietTicks) timer.Stop();
+        });
+        host.Player.StateChanged += () => host.Post(() => { Wake(); Update(); });
+        host.Player.Moved += Wake;
+    }
+
+    void Wake()
+    {
+        quiet = 0;
+        if (detail is not null && !timer.IsEnabled) timer.Start();
     }
 
     static string Label(double rate) => rate == 1 ? "1×" : $"{rate:0.##}×";
@@ -91,7 +107,7 @@ public sealed class PlayerBar
             value.Bookmarks.Select(b => b.Time).ToList());
         topicsDuration = -1;   // 紀錄可能改了（編輯、回答待確認、重新整理）：下一次 Update 重算議題帶
         speed.Content = Label(host.Player.Rate <= 0 ? 1 : host.Player.Rate);
-        timer.Start();
+        Wake();
         Update();
         return root;
     }

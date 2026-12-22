@@ -208,6 +208,8 @@ public interface ILiveTranscriber : IDisposable
     event Action<string>? Volatile;
     /// <summary>定稿：開始、結束（秒，從錄音開始算，加上 Offset）、文字</summary>
     event Action<double, double, string>? Final;
+    /// <summary>辨識自己中斷了（出錯），不是呼叫的人 Finish 的：之後不會再有字。在辨識的執行緒呼叫，裡面不能 Dispose</summary>
+    event Action<Exception>? Ended;
     /// <summary>時間偏移：錄音中換語言重新開始時，從錄到的秒數接著算</summary>
     double Offset { get; set; }
     /// <summary>寫檔的執行緒呼叫，不能卡住</summary>
@@ -236,6 +238,7 @@ public sealed class LiveTranscriber : ILiveTranscriber
     public event Action<string>? Volatile;
     /// <summary>定稿：開始、結束（秒，從錄音開始算）、文字</summary>
     public event Action<double, double, string>? Final;
+    public event Action<Exception>? Ended;
 
     /// <summary>時間偏移：錄音中換語言重新開始時，從錄到的秒數接著算</summary>
     public double Offset { get; set; }
@@ -248,7 +251,7 @@ public sealed class LiveTranscriber : ILiveTranscriber
         recognizer = new SenseVoiceRecognizer(models, language, 2);
         vad = Vad.Create(models.Vad, threshold: options.Threshold);
         gain = options.MakeGain();
-        worker = new Thread(Loop) { IsBackground = true, Name = "live-transcriber", Priority = ThreadPriority.BelowNormal };
+        worker = new Thread(Run) { IsBackground = true, Name = "live-transcriber", Priority = ThreadPriority.BelowNormal };
         worker.Start();
     }
 
@@ -271,6 +274,13 @@ public sealed class LiveTranscriber : ILiveTranscriber
         if (worker.IsAlive) Finish();
         recognizer.Dispose();
         vad.Dispose();
+    }
+
+    /// <summary>辨識出錯不能讓例外跑出執行緒（整個 app 會當掉、錄音中斷），通知錄音重新開始</summary>
+    void Run()
+    {
+        try { Loop(); }
+        catch (Exception e) { if (!stopping) Ended?.Invoke(e); }
     }
 
     void Loop()

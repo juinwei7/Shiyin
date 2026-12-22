@@ -317,6 +317,10 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     bool CloudTarget(Uri? target) => target is null ? IsCloud
         : (IsCloud && SavedUrl is { } saved && SameServer(saved, target))
           || (CloudAvailable && string.Equals(target.GetLeftPart(UriPartial.Authority), CloudUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase));
+    int loginGeneration;
+    /// <summary>登入、登出、登入失效各加一：一串動作（同步一輪）開始時記下來，途中不一樣了就是換了帳號（同 Mac 的 loginGeneration，M§36.2）</summary>
+    public int LoginGeneration => Volatile.Read(ref loginGeneration);
+
     public bool IsSignedIn { get { lock (gate) return DebugUnreachable || (HasAccount && expiredMessage is null); } }
     /// <summary>登入失效的說明；沒有失效是 null</summary>
     public string? ExpiredMessage { get { lock (gate) return HasAccount ? expiredMessage : null; } }
@@ -483,7 +487,13 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             catch (EnterpriseException) { }
             previous = (old, token);
         }
-        secrets.Save(CredentialAccount, tokens.Refresh);
+        // 從這裡開始是新的登入：進行中的同步停下來，還在換的舊 token 回來時不能蓋掉新的（AccessToken 在同一把鎖裡比）
+        lock (gate)
+        {
+            Interlocked.Increment(ref loginGeneration);
+            InvalidateAccess();
+            secrets.Save(CredentialAccount, tokens.Refresh);
+        }
         settings.Set(UrlKey, attempt.Base.ToString().TrimEnd('/'));
         // 換了一台：上一台的工作區、帳號資料不能帶過去（M§109.2）
         settings.Remove(CloudService.WorkspaceKey);
@@ -703,6 +713,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
 
     void ForgetLogin()
     {
+        Interlocked.Increment(ref loginGeneration);
         secrets.Delete(CredentialAccount);
         lock (gate)
         {
@@ -761,10 +772,15 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         await refreshing.WaitAsync(cancel);
         try
         {
-            lock (gate) if (accessToken is not null && accessExpires > DateTime.UtcNow) return accessToken;
             string? refresh;
-            try { refresh = secrets.Read(CredentialAccount); }
-            catch (Exception e) when (e is not OperationCanceledException) { refresh = null; }
+            int generation;
+            lock (gate)
+            {
+                if (accessToken is not null && accessExpires > DateTime.UtcNow) return accessToken;
+                generation = LoginGeneration;
+                try { refresh = secrets.Read(CredentialAccount); }
+                catch (Exception e) when (e is not OperationCanceledException) { refresh = null; }
+            }
             if (string.IsNullOrEmpty(refresh))
             {
                 // 讀不到（沒有、系統拒絕）：要重新登入，但不刪認證管理員的項目
@@ -779,18 +795,21 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                     ["grant_type"] = "refresh_token", ["refresh_token"] = refresh, ["appVersion"] = appVersion,
                     ["deviceKey"] = DeviceSeed is { } seed ? DeviceKey(url, seed) : null,
                 }, cancel);
-                secrets.Save(CredentialAccount, tokens.Refresh);
-                bool wasExpired;
+                // 換的這段時間重新登入、登出了：這是上一次登入的 token，不能蓋掉新的，下面重來
+                var (current, wasExpired) = (false, false);
                 lock (gate)
-                {
-                    accessToken = tokens.Access;
-                    accessExpires = DateTime.UtcNow + TimeSpan.FromSeconds(tokens.ExpiresIn - 60);
-                    wasExpired = expiredMessage is not null;
-                    expiredMessage = null;
-                }
+                    if (generation == LoginGeneration)
+                    {
+                        secrets.Save(CredentialAccount, tokens.Refresh);
+                        accessToken = tokens.Access;
+                        accessExpires = DateTime.UtcNow + TimeSpan.FromSeconds(tokens.ExpiresIn - 60);
+                        (current, wasExpired) = (true, expiredMessage is not null);
+                        expiredMessage = null;
+                    }
                 if (wasExpired) Changed?.Invoke();
-                return tokens.Access;
+                if (current) return tokens.Access;
             }
+            catch (EnterpriseException) when (generation != LoginGeneration) { }   // 被拒的是上一次登入的，不能把新的登入當成失效
             catch (EnterpriseException e) when (e.Kind is EnterpriseFailure.LoginExpired or EnterpriseFailure.Forbidden)
             {
                 // 伺服器說登入失效、帳號被停用：清掉這台的登入，等使用者重新登入（R49.4）
@@ -799,31 +818,34 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             }
         }
         finally { refreshing.Release(); }
+        return await AccessToken(cancel);
     }
 
     // MARK: API
 
     /// <summary>
     /// 呼叫 API：帶 access token，401 時換一次 token 再送（R49.4）。回傳狀態碼、內容、回應的標頭。
-    /// expireOnForbidden 是 false 時 403 不當成登入失效（分享的 403 是「公司關掉了分享」這類，M§99.2）
+    /// expireOnForbidden 是 false 時 403 不當成登入失效（分享的 403 是「公司關掉了分享」這類，M§99.2）。
+    /// login（CallRaw）：這串動作開始時的 LoginGeneration；中途登出、換了帳號就丟 OperationCanceledException，
+    /// 不會拿新帳號的 token 送舊帳號的東西
     /// </summary>
     public async Task<(int Status, string Body, HttpResponseHeaders Headers)> Call(HttpMethod method, string path, HttpContent? content = null,
         IReadOnlyDictionary<string, string>? headers = null, TimeSpan? timeout = null, CancellationToken cancel = default, bool expireOnForbidden = true)
     {
-        var (status, body, responseHeaders) = await CallCore(method, path, content, headers, timeout, cancel, expireOnForbidden, ReadText, text => text);
+        var (status, body, responseHeaders) = await CallCore(method, path, content, headers, timeout, cancel, expireOnForbidden, null, ReadText, text => text);
         return (status, body, responseHeaders);
     }
 
     /// <summary>同 Call，內容是位元組、標頭攤平（分享的上傳、下載，M§99.2）</summary>
     public async Task<EnterpriseResponse> CallRaw(HttpMethod method, string path, HttpContent? content = null,
-        IReadOnlyDictionary<string, string>? headers = null, TimeSpan? timeout = null, CancellationToken cancel = default, bool expireOnForbidden = true)
+        IReadOnlyDictionary<string, string>? headers = null, TimeSpan? timeout = null, CancellationToken cancel = default, bool expireOnForbidden = true, int? login = null)
     {
-        var (status, raw, _) = await CallCore(method, path, content, headers, timeout, cancel, expireOnForbidden, ReadRaw, r => Encoding.UTF8.GetString(r.Body));
+        var (status, raw, _) = await CallCore(method, path, content, headers, timeout, cancel, expireOnForbidden, login, ReadRaw, r => Encoding.UTF8.GetString(r.Body));
         return new EnterpriseResponse(status, raw.Body, raw.Headers);
     }
 
     async Task<(int Status, T Body, HttpResponseHeaders Headers)> CallCore<T>(HttpMethod method, string path, HttpContent? content,
-        IReadOnlyDictionary<string, string>? headers, TimeSpan? timeout, CancellationToken cancel, bool expireOnForbidden,
+        IReadOnlyDictionary<string, string>? headers, TimeSpan? timeout, CancellationToken cancel, bool expireOnForbidden, int? login,
         Func<HttpRequestMessage, HttpResponseMessage, CancellationToken, Task<T>> read, Func<T, string> text)
     {
         if (SavedUrl is not { } url) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired);
@@ -838,10 +860,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             payload = await content.ReadAsByteArrayAsync(cancel);
             contentHeaders = [.. content.Headers];
         }
-        var (refreshed, workspaceDropped) = (false, false);
+        var (refreshed, workspaceDropped, reloggedIn) = (false, false, false);
         while (true)
         {
+            var generation = LoginGeneration;
             var token = await AccessToken(cancel);
+            if (login is int started && started != LoginGeneration) throw new OperationCanceledException();
             if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
             using var request = new HttpRequestMessage(method, new Uri(url, path));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
@@ -860,7 +884,10 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                 request.Content = body;
             }
             var (status, reply, responseHeaders) = await Send(request, timeout ?? TimeSpan.FromSeconds(60), cancel, read, upload);
+            if (login is int before && before != LoginGeneration) throw new OperationCanceledException();
             if (Switched()) throw new EnterpriseException(EnterpriseFailure.Server, "", "not_found");
+            // 送出去之後重新登入了：被拒的是上一次登入的 token，不能把新的登入當成失效，用新的再送一次（同 Mac）
+            if (status is 401 or 403 && generation != LoginGeneration && !reloggedIn) { reloggedIn = true; continue; }
             if (status == 401 && !refreshed) { refreshed = true; InvalidateAccess(); continue; }
             if (status == 401) { MarkExpired(null, forget: true); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
             if (status == 403)

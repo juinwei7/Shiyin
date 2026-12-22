@@ -167,6 +167,7 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         Debug.ControlPipe.Start(host, this);
         Debug.DebugMetrics.Start(DispatcherQueue.GetForCurrentThread());
 #endif
+        if (host.Updater is { } forRestart) forRestart.BeforeRestart = () => host.OnUI(() => main?.FlushDrafts());
         if (host.Updater is { } updater) updater.Changed += () => host.Post(() =>
         {
             if (updater.Current is Updater.State.Available a) _ = AskToUpdate(a.Version, a.Notes);
@@ -663,8 +664,11 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             try { if (await Dialogs.Show(dialog) != ContentDialogResult.Primary) return; }
             catch (Exception e) { Log.Error($"quit dialog failed: {e.GetType().Name}"); return; }
         }
+        main?.FlushDrafts();
         main?.Refresh();
         await Task.Run(host.StopWork);
+        // 等工作停下來的時候（最多十幾秒）又打的字
+        main?.FlushDrafts();
         host.Close();
         tray?.Dispose();
         island?.Close();
