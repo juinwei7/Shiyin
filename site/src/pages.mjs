@@ -49,7 +49,7 @@ export function setSite({ motion, latest, iphoneAnnounce = false, platform = nul
 // iPhone 版上架那陣子（§22.2）換成 iPhone 版的公告，連到 iPhone 頁
 function announceBar(lang) {
   if (SITE.iphoneAnnounce) return `<div class="announce" data-version="iphone">
-  <a href="${ROUTES.iphone(lang)}">${escape(iphone[lang].announce)}<span aria-hidden="true"> →</span></a>
+  <a href="${ROUTES.iphone(lang)}"><span class="a-text">${escape(iphone[lang].announce)}</span><span class="a-go" aria-hidden="true"> →</span></a>
   <button type="button" class="announce-close" aria-label="${content[lang].announce.close}" hidden>×</button>
 </div>
 `;
@@ -58,7 +58,7 @@ function announceBar(lang) {
   if (!subtitle) return '';
   const c = content[lang];
   return `<div class="announce" data-version="${escape(r.version)}">
-  <a href="${ROUTES.changelog(lang)}#${r.tag}"${lang === 'ja' ? ' lang="en"' : ''}>${escape(c.announce.label(r.version, subtitle))}<span aria-hidden="true"> →</span></a>
+  <a href="${ROUTES.changelog(lang)}#${r.tag}"${lang === 'ja' ? ' lang="en"' : ''}><span class="a-text">${escape(c.announce.label(r.version, subtitle))}</span><span class="a-go" aria-hidden="true"> →</span></a>
   <button type="button" class="announce-close" aria-label="${c.announce.close}" hidden>×</button>
 </div>
 `;
@@ -384,6 +384,11 @@ function privacyFlow(lang, { local, sent }) {
 </div>`;
 }
 
+// 首屏的三個理由（§27.1）；alts：照訪客平台換的那一份，off：那個平台不顯示（platform.js）
+const whyList = (items, alts = {}, off = '') => `<ul class="why"${off ? ` data-off="${off}"` : ''}>${items.map((x, i) => `<li>${ICON.tick}<span${Object.entries(alts).map(([p, list]) => altFor(p, list[i])).join('')}>${x}</span></li>`).join('')}</ul>`;
+// 首頁上不是每個人都要看的內容收起來（§27.2）
+const fold = (cls, summary, body) => `<details class="fold ${cls}">\n<summary>${summary}</summary>\n${body}\n</details>`;
+
 // SmartScreen 的示意圖（§16.3）：兩格，左邊標出「其他資訊」，右邊標出「仍要執行」。純 CSS，不用截圖（三種語言都能用）
 function smartScreen(lang, win) {
   const t = content[lang].windowsPage.download_.smartscreen;
@@ -404,7 +409,7 @@ function smartScreen(lang, win) {
 
 // 電腦上左右交錯的一段（docs/website.md §4.6）：字在左、截圖在右，reverse 時對調；窄的時候字在上、截圖在下
 // figure：截圖用 <figure>，其他內容（卡片、步驟）用 <div>；foot：兩欄下面跨整排的一段
-function split({ text, media, reverse = false, id = '', figure = true, foot = '', band = false }) {
+function split({ text, media, reverse = false, id = '', figure = true, band = false }) {
   const tag = figure ? 'figure' : 'div';
   return `<section class="split${reverse ? ' split-reverse' : ''}${band ? ' band' : ''}"${id ? ` id="${id}"` : ''} data-reveal>
 <div class="split-text">
@@ -412,7 +417,7 @@ ${text}
 </div>
 <${tag} class="split-media">
 ${media}
-</${tag}>${foot ? `\n<div class="split-foot">\n${foot}\n</div>` : ''}
+</${tag}>
 </section>`;
 }
 
@@ -446,6 +451,7 @@ ${items.join('\n')}
 }
 
 const MORE_ICON = Object.fromEntries(Object.entries({
+  folders: '<path d="M2.5 5.5c0-.8.7-1.5 1.5-1.5h3.6l1.8 2H16c.8 0 1.5.7 1.5 1.5v7c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5z"/>',
   speakers: '<circle cx="7.5" cy="7" r="2.6"/><path d="M2.5 16c.4-2.8 2.4-4.4 5-4.4s4.6 1.6 5 4.4"/><circle cx="14" cy="7.8" r="2"/><path d="M13.6 11.7c2 .1 3.5 1.4 3.9 3.6"/>',
   glossary: '<path d="M4 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11.5H5.5A1.5 1.5 0 0 1 4 15z"/><path d="M4 15a1.5 1.5 0 0 1 1.5-1.5H15M7.5 7h4.5M7.5 10h3"/>',
   translate: '<path d="M3 4.5h7M6.5 3v1.5c0 3-1.5 5.5-3.5 6.8M5 8c.9 1.6 2.3 2.8 4 3.4"/><path d="M10.5 16.5l3-7.5 3 7.5M11.6 14h3.8"/>',
@@ -479,16 +485,6 @@ function releaseNotes(lang, release) {
   };
 }
 
-// 首頁、Windows 頁的最近更新（§26.1）：每一版只列前幾條，太長的話手機上要捲好久；全部在版本說明
-const RECENT_ITEMS = 3;
-function recentNotes(lang, release, href) {
-  const c = content[lang];
-  const notes = release[c.notesLang];
-  const attr = c.notesLang === lang ? '' : ` lang="${content[c.notesLang].lang}"`;
-  const items = `<ul${attr}>${notes.items.slice(0, RECENT_ITEMS).map((i) => `<li>${escape(i)}</li>`).join('')}</ul>`;
-  return notes.items.length > RECENT_ITEMS ? `${items}\n  <p class="release-more"><a href="${href}">${c.updates.more(notes.items.length)} →</a></p>` : items;
-}
-
 // 首頁最後連到各篇指南（§14.2），從首頁連過去，新頁面比較快被搜尋引擎找到
 function guidesSection(lang) {
   const guides = GUIDES.filter((g) => g[lang]);
@@ -511,21 +507,18 @@ export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, wi
   const c = content[lang];
   const latest = releases[0];
   const notesHref = `${ROUTES.changelog(lang)}#${latest.tag}`;
-  const recent = releases.slice(0, 2).map((r) => `<div class="release">
-  <h3><a href="${ROUTES.changelog(lang)}#${r.tag}">${r.version}</a><span>${escape(c.date(r.date))}</span></h3>
-  ${recentNotes(lang, r, `${ROUTES.changelog(lang)}#${r.tag}`)}
-</div>`);
 
   // 用 Windows、iPhone 的訪客（platform.js）：按鈕、小字、「也有…」換成那個平台的（§4.12、§22.2）
   const w = c.windowsPage, ip = iphone[lang];
   const altWin = (text, href) => windows ? altFor('windows', text, href) : '';
   const faq = faqItems(lang, windows);
-  const body = `<div class="hero">
+  const body = `<div class="hero lean">
 <section class="intro">
   <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
-  <h1>${c.intro.h1}</h1>
+  <h1${altWin(w.h1)}${altFor('iphone', ip.hero.h1)}>${c.intro.h1}</h1>
   <p class="slogan">${c.slogan}</p>
   <p>${c.intro.lead}</p>
+  ${whyList(c.intro.why, { ...(windows ? { windows: w.why } : {}), iphone: ip.hero.why })}
   <div class="actions">
     <a class="download" href="#download"${altWin(w.download(windows?.version), `${ROUTES.windows(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${c.intro.download(latest.version)}</a>
     ${starButton(lang, stats)}
@@ -540,21 +533,15 @@ ${demoSection(lang, { fallback: shot(lang, 'summary', c.shots.summary, { first: 
 
 ${statsRow(lang, stats)}
 
-${videoSection(lang, videos)}
-
 ${split({ id: 'how', figure: false, text: feature(lang, c.live, c.eyebrow.live), media: sceneHtml(lang, 'live', c.scene.live) })}
 
 ${split({ reverse: true, figure: false, band: true, text: feature(lang, c.transcribe, c.eyebrow.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe) })}
 
 ${split({ figure: false, text: feature(lang, c.notes, c.eyebrow.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
 
-${split({ reverse: true, figure: false, band: true, text: feature(lang, c.organize, c.eyebrow.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
+${fold('templates', c.fold.templates, useCasesSection(lang))}
 
-${moreGrid(lang)}
-
-${useCasesSection(lang)}
-
-${split({ id: 'privacy', figure: false,
+${split({ id: 'privacy', figure: false, band: true,
   text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
 <h2>${c.privacy.h2}</h2>
 <p class="lead">${c.privacy.lead}</p>
@@ -563,43 +550,38 @@ ${moreLink(lang, c.privacy)}
 <p class="note">${ip.homeNote(`${ROUTES.iphone(lang)}#privacy`)}</p>${compareLink(lang)}`,
   media: privacyFlow(lang, { local: c.privacy.local.h3, sent: c.privacy.sent.h3 }) })}
 
+${videoSection(lang, videos)}
+
+${moreGrid(lang, { skip: ['windows'] })}
+
 <section class="dl band" id="download" data-reveal>
 <p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
 ${platformCards(lang, { mac: latest, win: windows, ios, first: 'mac' })}
 ${sendToComputer(lang, `${site}${ROUTES.home(lang)}#download`)}
-</section>
-
-${split({ figure: false, band: true,
-  text: `<h3 class="dl-h3">${c.download.mac.h3}</h3>
-<dl class="req">
-  <div><dt>${c.download.version}</dt><dd>${latest.version}<a href="${notesHref}">${c.download.whatsNew}</a></dd></div>
-${c.download.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
-</dl>`,
-  media: `<p class="first">${c.download.firstOpen}</p>
+<div class="dl-first">
+<p class="first">${c.download.firstOpen}</p>
 <ol class="steps">
 ${c.download.steps.map((s) => `  <li>${s}</li>`).join('\n')}
 </ol>
-${gatekeeperDemo(lang)}<p class="note">${c.download.note}</p>`,
-  foot: `<div class="star-ask">
+${gatekeeperDemo(lang)}<p class="note">${c.download.note}</p>
+${fold('requirements', c.fold.requirements, `<dl class="req">
+  <div><dt>${c.download.version}</dt><dd>${latest.version}<a href="${notesHref}">${c.download.whatsNew}</a></dd></div>
+${c.download.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
+</dl>`)}
+</div>
+<div class="star-ask">
   <p>${c.download.starAsk}</p>
   <div class="asks">
     ${starButton(lang, stats)}
   </div>
-</div>` })}
-
-<div class="duo">
-<section class="col part" data-reveal>
-<h2>${c.updates.h2}</h2>
-${recent.join('\n')}
-<p><a href="${ROUTES.changelog(lang)}">${c.updates.all}</a></p>
+</div>
 </section>
 
 <section class="col part faq" data-reveal>
 <h2>${c.faq.h2}</h2>
 ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>
-</div>${guidesSection(lang)}`;
+</section>${guidesSection(lang)}`;
 
   return layout({
     lang, site, css: css + demo.css + scenesCss + usecasesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
@@ -652,12 +634,13 @@ export function windowsPage({ lang, site, css, scenesCss, releases, windows: win
   const w = c.windowsPage;
   const d = w.download_;
   const ip = iphone[lang];
-  const body = `<div class="hero">
+  const body = `<div class="hero lean">
 <section class="intro">
   <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
   <h1>${w.h1}</h1>
   <p class="slogan">${c.slogan}</p>
   <p>${w.lead}</p>
+  ${whyList(w.why, {}, 'iphone')}
   <div class="actions">
     <a class="download" href="#download"${altFor('mac', c.download.mac.button, `${ROUTES.home(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${w.download(win.version)}</a>
     ${starButton(lang, stats)}
@@ -679,11 +662,7 @@ ${split({ reverse: true, figure: false, band: true, text: feature(lang, w.transc
 
 ${split({ figure: false, text: feature(lang, c.notes, c.eyebrow.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
 
-${split({ reverse: true, figure: false, band: true, text: feature(lang, c.organize, c.eyebrow.organize), media: sceneHtml(lang, 'organize', c.scene.organize) })}
-
-${moreGrid(lang, { skip: ['translate', 'island', 'windows'] })}
-
-${split({ id: 'privacy', figure: false,
+${split({ id: 'privacy', figure: false, band: true,
   text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
 <h2>${w.privacy.h2}</h2>
 <p class="lead">${w.privacy.lead}</p>
@@ -691,51 +670,42 @@ ${moreLink(lang, w.privacy)}
 <p class="note">${c.privacy.enterpriseContact}</p>`,
   media: privacyFlow(lang, { local: w.privacy.local, sent: c.privacy.sent.h3 }) })}
 
+${moreGrid(lang, { skip: ['translate', 'island', 'windows'] })}
+
 <section class="dl band" id="download" data-reveal>
 <p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
 ${platformCards(lang, { mac: releases[0], win, ios, first: 'windows' })}
 ${sendToComputer(lang, `${site}${ROUTES.windows(lang)}#download`)}
-</section>
-
-${split({ figure: false, band: true,
-  text: `<h3 class="dl-h3">${c.download.windows.h3}</h3>
-<dl class="req">
+<div class="dl-first">
+<p class="first">${d.firstOpen}</p>
+<ol class="steps">
+${d.steps.map((step) => `  <li>${step}</li>`).join('\n')}
+</ol>
+${smartScreen(lang, win)}
+<p class="note">${d.sac}</p>
+<p class="note">${d.note}</p>
+${fold('requirements', c.fold.requirements, `<dl class="req">
   <div><dt>${c.download.version}</dt><dd>${win.version}<a href="${escape(win.url)}">${d.notes}</a></dd></div>
 ${d.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
 </dl>
 <div class="perf">
 <h3>${d.perf.h3}</h3>
 ${list(d.perf.items)}
-</div>`,
-  media: `<p class="first">${d.firstOpen}</p>
-<ol class="steps">
-${d.steps.map((step) => `  <li>${step}</li>`).join('\n')}
-</ol>
-${smartScreen(lang, win)}
-<p class="note">${d.sac}</p>
-<p class="note">${d.note}</p>`,
-  foot: `<div class="star-ask">
+</div>`)}
+</div>
+<div class="star-ask">
   <p>${c.download.starAsk}</p>
   <div class="asks">
     ${starButton(lang, stats)}
   </div>
-</div>` })}
-
-<div class="duo">
-<section class="col part" data-reveal>
-<h2>${w.updates.h2}</h2>
-<div class="release">
-  <h3><a href="${escape(win.url)}">${win.version}</a><span>${escape(c.date(win.date))}</span></h3>
-  ${recentNotes(lang, win, escape(win.url))}
 </div>
 </section>
 
 <section class="col part faq" data-reveal>
 <h2>${c.faq.h2}</h2>
 ${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>
-</div>`;
+</section>`;
   return layout({
     lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
     head: '<noscript><style>.scene-stage { width: auto; height: auto; } .sc-bar { flex-wrap: wrap; }</style></noscript>\n' + windowsSchema({ lang, site, win }),

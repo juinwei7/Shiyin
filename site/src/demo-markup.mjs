@@ -207,6 +207,7 @@ export function demoSection(lang, { fallback }) {
       guess: { speaker: d.meeting.guess.speaker, name: d.meeting.guess.name }, question: d.meeting.ask.question },
     captions: d.captions,
     endCaption: d.endCaption,
+    previewCaption: d.previewCaption,
     controls: d.controls,
   };
   return `<div class="demo" id="demo">
@@ -214,7 +215,7 @@ export function demoSection(lang, { fallback }) {
 ${windowMarkup(d)}
 </div></div></div>
 <div class="demo-bar" role="group" aria-label="${esc(d.controls.label)}">
-  <button class="d-play" type="button" aria-label="${esc(d.controls.pause)}"><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.7" height="10" rx=".8"/><rect x="9.3" y="3" width="2.7" height="10" rx=".8"/></svg><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.6v10.8L13.2 8z"/></svg><svg class="i-replay" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6a4.9 4.9 0 1 0 1.5-3.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2.6 2.4v3.4H6z"/></svg></button>
+  <button class="d-play" type="button" aria-label="${esc(d.controls.pause)}"><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.7" height="10" rx=".8"/><rect x="9.3" y="3" width="2.7" height="10" rx=".8"/></svg><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.6v10.8L13.2 8z"/></svg><svg class="i-replay" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6a4.9 4.9 0 1 0 1.5-3.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2.6 2.4v3.4H6z"/></svg><i class="d-fill"></i><span class="d-label">${esc(d.controls.watch)}</span></button>
   <ol class="chapters" aria-label="${esc(d.controls.chapters)}">
 ${d.chapters.map((label, i) => `    <li><button type="button" data-ch="${i}"><i></i>${esc(label)}</button></li>`).join('\n')}
   </ol>

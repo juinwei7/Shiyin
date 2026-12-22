@@ -24,6 +24,8 @@ export const iphone = {
     guide: '看 iPhone 版的使用說明',
     h1: 'iPhone 上的會議紀錄 app',
     lead: '按一下就錄，錄完自動轉成逐字稿、整理成會議紀錄。<br>每一條紀錄都附時間點，點一下就聽得到原話。',
+    // 首頁首屏給 iPhone 訪客換的標題和理由（platform.js，§27.1）：iPhone 版在伺服器轉錄、不開源，電腦版的說法不能照用
+    hero: { h1: 'iPhone、Mac 的會議紀錄 app', why: ['按一下就錄，鎖定螢幕也繼續錄', '打開「雲端處理」才上傳，在伺服器轉錄', '免費下載，每月有免費額度'] },
     badgeAlt: '在 App Store 下載',
     // Apple 官方的黑色徽章（App Store Marketing Tools 的繁中版），高 50 時的寬度
     badge: { file: 'app-store-badge-zh.svg', width: 136 },
@@ -128,6 +130,7 @@ export const iphone = {
     guide: 'Read the iPhone guide',
     h1: 'A meeting-notes app for iPhone',
     lead: 'Tap once to record. Shiyin transcribes the recording and writes the meeting notes for you. <br>Every point has a timestamp that plays the original audio.',
+    hero: { h1: 'A meeting-notes app for iPhone and Mac', why: ['One tap to record; keeps going with the screen locked', 'Transcribed on a server, only with Cloud Processing on', 'Free download, with a monthly free allowance'] },
     badgeAlt: 'Download on the App Store',
     badge: { file: 'app-store-badge.svg', width: 150 },
     small: 'Free download. Requires iOS 26.',
@@ -230,6 +233,7 @@ export const iphone = {
     guide: 'iPhone 版の使い方（英語）',
     h1: 'iPhone の議事録アプリ',
     lead: 'タップひとつで録音。終わると文字起こしと議事録ができあがります。<br>どの項目にもタイムスタンプがあり、タップすると元の発言が聞けます。',
+    hero: { h1: 'iPhone と Mac の議事録アプリ', why: ['ワンタップで録音。画面をロックしても続きます', '「クラウド処理」をオンにした時だけ送り、サーバーで文字起こし', '無料ダウンロード。毎月の無料枠があります'] },
     badgeAlt: 'App Store からダウンロード',
     badge: { file: 'app-store-badge-ja.svg', width: 136 },
     small: '無料ダウンロード。iOS 26 が必要です',

@@ -72,7 +72,7 @@ h2 { font-size: 26px; line-height: 1.4; font-weight: 600; }
 /* 頂部公告列（§4.12） */
 .announce { position: relative; padding: 8px 48px; background: var(--soft); font-size: 14px; text-align: center; }
 .announce a { color: var(--text); }
-.announce a span { color: var(--accent); }
+.announce .a-go { color: var(--accent); white-space: pre; }
 .announce-close { position: absolute; right: 12px; top: 50%; width: 28px; height: 28px; margin-top: -14px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 18px; line-height: 1; cursor: pointer; }
 .announce-close:hover { background: var(--hover); color: var(--text); }
 .top .home { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
@@ -295,12 +295,8 @@ figcaption a { color: inherit; text-decoration: underline; }
   /* 中文標題只在標點、空白斷行（不會斷成「不／確定」），太長才在字中間斷 */
   .split-text h2 { font-size: 30px; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
   .split-media { margin-top: 0; }
-  .split-foot { grid-column: 1 / -1; }
   /* 隱私、下載的右欄靠上（字比較長，置中時右欄會飄在中間） */
   #privacy, #download { align-items: start; }
-  /* 最近更新、常見問題並排 */
-  .duo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 64px; max-width: 1280px; margin: 0 auto; padding: 0 20px; }
-  .duo > .col { max-width: none; margin: 0; padding: 120px 0 0; }
   .guides-home { max-width: 1280px; }
   .guides-home ul { columns: 2; column-gap: 64px; }
 }
@@ -433,14 +429,6 @@ figcaption a { color: inherit; text-decoration: underline; }
 .smartscreen figcaption { margin-top: 10px; }
 
 /* 最近更新 */
-.release { margin-top: 20px; padding: 18px 20px; border-radius: 12px; background: var(--soft); }
-.release + .release { margin-top: 12px; }
-.release h3 { font-size: 17px; font-weight: 600; }
-.release-more { margin-top: 6px; font-size: 14px; font-weight: 600; }
-.part .release-more { margin-top: 6px; }
-.release h3 a { color: inherit; }
-.release h3 span { margin-left: 8px; color: var(--muted); font-weight: 400; font-size: 14px; }
-.part .release ul { margin-top: 8px; font-size: 16px; }
 
 /* 常見問題 */
 .faq details { border-bottom: 1px solid var(--line); padding: 14px 0; }
@@ -564,6 +552,9 @@ footer a:hover { color: var(--text); text-decoration: none; }
   .star-ask { flex-direction: column; align-items: flex-start; }
   .top { gap: 12px; }
   .announce { padding: 8px 40px 8px 16px; text-align: left; }
+  /* 公告只佔一行（首屏要留給內容） */
+  .announce a { display: flex; }
+  .announce .a-text { overflow: hidden; min-width: 0; text-overflow: ellipsis; white-space: nowrap; }
   .intro .slogan { font-size: 32px; }
   .intro { padding-top: 36px; }
   .intro p { font-size: 17px; }
@@ -624,7 +615,7 @@ footer a:hover { color: var(--text); text-decoration: none; }
 .band { position: relative; isolation: isolate; margin-top: 56px; padding-bottom: 56px; }
 .band::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: var(--soft); }
 .band .scene, .band .platform, .band .gk { background: var(--bg); }
-.dl.band { padding-bottom: 0; }
+.dl.band:has(+ .split.band) { padding-bottom: 0; }
 .dl.band + .split.band { margin-top: 0; }
 @media (min-width: 960px) {
   .band { margin-top: 120px; padding-bottom: 120px; }
@@ -710,4 +701,64 @@ footer a:hover { color: var(--text); text-decoration: none; }
 @media (min-width: 960px) {
   .ent-deploy { max-width: 1280px; }
   .ent-deploy-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; }
+}
+
+/* 首屏的三個理由（§27.1） */
+.why[hidden] { display: none; }
+.why { display: grid; gap: 6px; justify-content: center; margin: 16px 0 0; padding: 0; list-style: none; text-align: left; font-size: 16px; }
+.why li { position: relative; padding-left: 26px; }
+.why svg { position: absolute; left: 0; top: .34em; color: var(--accent); }
+/* 以下的 .hero.lean 只有首頁、Windows 頁（§27），iPhone 頁、企業版照舊。
+   大圖示（頁首有）不放，第一屏留給成品 */
+.hero.lean .intro img { display: none; }
+.hero.lean .intro h1 { margin-top: 0; }
+@media (min-width: 1220px) { .hero .why { justify-content: start; } }
+/* 平板、小筆電（單欄）：理由排成一列、間距收緊，1024×768 第一屏看得到示範 */
+@media (min-width: 701px) and (max-width: 1219px) {
+  .hero.lean .intro { padding: 24px 20px 20px; }
+  .hero.lean .intro .slogan { font-size: 40px; }
+  .hero.lean .why { display: flex; flex-wrap: wrap; gap: 4px 22px; margin-top: 12px; }
+  .hero.lean .intro .actions { margin-top: 18px; }
+  .hero.lean .intro .watch { display: none; }
+  .hero.lean .demo { margin-top: 0; }
+}
+/* 手機第一屏要看得到示範：大圖示（頁首有）、點星和影片連結（下面都有）收掉，「傳到電腦」改成文字連結 */
+@media (max-width: 700px) {
+  .hero.lean .intro { padding: 18px 20px 14px; }
+  .hero.lean .intro .watch, .hero.lean .intro .actions .star { display: none; }
+  .hero.lean .intro h1 { font-size: 14px; }
+  .hero.lean .intro .slogan { margin-top: 4px; font-size: 30px; }
+  .hero.lean .intro p { margin-top: 8px; font-size: 16px; }
+  .hero.lean .why { gap: 3px; margin-top: 10px; font-size: 14.5px; }
+  .hero.lean .intro .actions { margin-top: 14px; }
+  .hero.lean .intro .send-link { margin-top: 6px; }
+  .hero.lean .intro .send { padding: 4px 0; border: 0; background: none; color: var(--accent); font-size: 14px; }
+  .hero.lean .intro small { margin-top: 4px; font-size: 12.5px; }
+  .hero.lean .demo { margin-top: 0; }
+  /* 首頁手機短一點（§27.2）：功能段的清單收起來，「還有這些」只放圖示和名稱 */
+  .hero.lean ~ .split .points { display: none; }
+  .hero.lean ~ .more-grid .more-card { display: flex; align-items: center; gap: 10px; }
+  .hero.lean ~ .more-grid .more-card p { display: none; }
+  .hero.lean ~ .more-grid .more-card h3 { margin-top: 0; }
+  .hero.lean ~ .more-grid .more-card svg { flex: none; }
+}
+/* 收起來的區塊（§27.2）：範本、系統需求 */
+.fold > summary { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; max-width: calc(100% - 40px); margin: 0 auto; padding: 9px 18px; border: 1px solid var(--line); border-radius: 980px; font-size: 15px; font-weight: 600; list-style: none; cursor: pointer; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; width: 7px; height: 7px; margin-top: -3px; border: solid currentColor; border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.fold[open] > summary::after { margin-top: 4px; transform: rotate(225deg); }
+.fold > summary:hover { background: var(--hover); }
+.fold.templates { margin-top: 40px; }
+.fold.templates .uc { margin-top: 24px; }
+.dl-first { max-width: 640px; margin: 40px auto 0; }
+.dl-first p { margin-top: 12px; }
+.dl-first ul { margin: 12px 0 0; padding-left: 1.2em; }
+.dl-first .note { margin-top: 18px; }
+.dl-first .fold { margin-top: 24px; }
+.dl .star-ask { max-width: 640px; margin: 32px auto 0; }
+/* 「還有這些」排三欄；剩一張時佔滿一整列，不要孤零零 */
+@media (min-width: 900px) {
+  .hero.lean ~ .more-grid .more-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hero.lean ~ .more-grid .more-cards > :nth-child(3n + 1):last-child { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
+  .hero.lean ~ .more-grid .more-cards > :nth-child(3n + 1):last-child :is(h3, p) { margin-top: 0; }
 }

@@ -40,11 +40,13 @@ export const content = {
     slogan: '專心開會，<wbr>紀錄交給拾音。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '關閉公告' },
     head: { download: '下載' },
-    eyebrow: { live: '錄音', transcribe: '轉錄', notes: '整理', organize: '資料夾', more: '更多功能', privacy: '隱私', download: '下載' },
+    eyebrow: { live: '錄音', transcribe: '轉錄', notes: '整理', more: '更多功能', privacy: '隱私', download: '下載' },
     stats: { label: '拾音的數字', downloads: '次下載', stars: '顆 GitHub 星星', languages: '種會議語言', local: '在你的電腦上轉錄' },
+    fold: { templates: '不只一般會議：看其他範本', requirements: '系統需求' },
     more: {
       h2: '還有這些', lead: '大大小小的功能，都在同一個 app 裡。',
       items: [
+        ['folders', '資料夾整理', '拖進資料夾，或設條件讓新會議自動放進去。', 'organize'],
         ['speakers', '說話者辨識', '分出誰說了什麼，記住聲音，下次自動帶入名字。', 'transcription/speakers'],
         ['glossary', '詞彙表', '產品名、人名加進去，轉錄和整理都不再聽錯。', 'transcription/glossary'],
         ['translate', '即時翻譯和字幕', '英文、日文、韓文會議即時翻成中文，浮動字幕一直看得到。', 'recording/translation'],
@@ -60,9 +62,10 @@ export const content = {
     intro: {
       iconAlt: '拾音圖示',
       h1: 'Mac 上的會議紀錄 app',
-      lead: '錄音、轉錄、整理成會議紀錄，都在你的 Mac 上完成。<br>每一條紀錄都附時間點，點一下就聽得到原話。',
+      lead: '開完會，摘要、決議和待辦就整理好了。',
+      why: ['轉錄在你的 Mac 上，錄音不用上傳', '不派機器人進會議，Zoom、Meet 也能錄', '免費、開源，整理用你自己的 ChatGPT、Claude'],
       download: (v) => `下載拾音 ${v}`,
-      small: '免費、開源，需要 macOS 26 和 Apple Silicon',
+      small: '需要 macOS 26 和 Apple Silicon',
       // 有 Windows 版時（docs/website.md §16.2）
       alsoWindows: '也有 Windows 版',
       star: '在 GitHub 點星',
@@ -90,7 +93,6 @@ export const content = {
       live: '動畫：錄音中，逐字稿一個字一個字出現，翻譯接在原文下面，按下「標記重點」時閃一下。',
       transcribe: '動畫：轉錄進度跑完，逐字稿換成正式版，每一句前面出現說話者的名字，詞彙表裡的產品名亮一下。',
       notes: '動畫：摘要、決議、待辦一條條出現；跳出一題待確認，選了答案後待辦的期限跟著改；最後問一句，回答附上時間點。',
-      organize: '動畫：游標把一場會議拖進資料夾，資料夾的數字加一；標題有「週會」的會議自己跑進去。',
     },
     live: {
       h2: '開會時，邊錄邊看逐字稿',
@@ -112,13 +114,6 @@ export const content = {
       points: ['用你自己的 Claude、ChatGPT 訂閱', '沒把握的人名、日期會先問你', '直接問會議，回答附上出處'],
       docs: 'notes',
       more: '了解會議紀錄的細節',
-    },
-    organize: {
-      h2: '會議多了，用資料夾整理',
-      short: '會議多了也找得到：拖進資料夾，或讓它自動歸類。',
-      points: ['設好條件，新會議自動放進資料夾', '展開資料夾，就看得到哪一場在錄音、轉錄到哪裡', '依日期、月份、資料夾分組排序', '只看待確認、有你待辦的會議'],
-      docs: 'organize',
-      more: '了解資料夾的細節',
     },
     privacy: {
       h2: '錄音不會離開你的 Mac',
@@ -172,7 +167,6 @@ export const content = {
       // 下載區兩張平台卡片的 Mac 那張（docs/website.md §4.11）
       mac: { h3: 'Mac 版', button: '下載 Mac 版', more: '系統需求和安裝步驟' },
     },
-    updates: { h2: '最近更新', all: '所有版本', more: (n) => `看全部 ${n} 項` },
     share: { button: '把下載連結傳到電腦', title: '下載拾音 Shiyin', body: '在電腦上打開這個連結下載拾音：', copied: '已複製連結' },
     platformYou: '你正在用',
     compare: '在比較別的工具？看拾音和其他常見工具差在哪',
@@ -202,9 +196,10 @@ export const content = {
       title: '拾音 Shiyin for Windows｜Windows 會議記錄、逐字稿 app，免費開源、錄音不上傳',
       description: '在 Windows 11 上錄音、轉逐字稿、整理成會議紀錄。Zoom、Meet、Teams 不用機器人也錄得到，中文夾英文也轉得準，錄音不會上傳；有 NVIDIA 顯示卡時轉錄更快。免費、開源。',
       h1: 'Windows 上的會議紀錄 app',
-      lead: '錄音、轉錄、整理成會議紀錄，都在你的電腦上完成。<br>每一條紀錄都附時間點，點一下就聽得到原話。',
+      lead: '開完會，摘要、決議和待辦就整理好了。',
+      why: ['轉錄在你的電腦上，錄音不用上傳', '不派機器人進會議，Zoom、Meet 也能錄', '免費、開源，整理用你自己的 ChatGPT、Claude'],
       download: (v) => `下載 Windows 版 ${v}`,
-      small: '免費、開源，需要 Windows 11（x64 或 ARM）',
+      small: '需要 Windows 11（x64 或 ARM）',
       alsoMac: '也有 Mac 版',
       shots: {
         summary: '拾音 Windows 版的會議紀錄畫面：摘要、決議、待辦，每一條後面都有時間點',
@@ -275,7 +270,6 @@ export const content = {
         sac: '開著「智慧型應用程式控制」時，沒有簽章的 app 會被直接擋下、沒有「仍要執行」可以按：到「Windows 安全性 → 應用程式與瀏覽器控制 → 智慧型應用程式控制設定」關掉它，或等有正式簽章的版本。',
         note: '之後有新版時，拾音會在 app 裡問你要不要更新。',
       },
-      updates: { h2: '最近更新', release: 'GitHub Release' },
       faq: [
         ['要付費嗎？', '拾音免費。整理會議紀錄用的是你自己的 Claude、ChatGPT 訂閱或 API 額度；選「不整理」就只有逐字稿，不會有任何費用。'],
         ['沒有 Claude、ChatGPT 訂閱，還能整理會議紀錄嗎？', '可以。本機裝 Ollama 或 LM Studio，整理工具選「OpenAI 相容 API」，免費、整理也在這台電腦上；也可以填 Anthropic、OpenAI、Gemini 的 API key，或登入拾音雲端用免費方案的額度（每月 10 次整理）。'],
@@ -343,11 +337,13 @@ export const content = {
     slogan: 'Focus on the meeting. Shiyin takes the notes.',
     announce: { label: (v, s) => `Shiyin ${v}: ${s}`, close: 'Dismiss' },
     head: { download: 'Download' },
-    eyebrow: { live: 'Recording', transcribe: 'Transcription', notes: 'Notes', organize: 'Folders', more: 'More', privacy: 'Privacy', download: 'Download' },
+    eyebrow: { live: 'Recording', transcribe: 'Transcription', notes: 'Notes', more: 'More', privacy: 'Privacy', download: 'Download' },
     stats: { label: 'Shiyin in numbers', downloads: 'downloads', stars: 'GitHub stars', languages: 'meeting languages', local: 'transcribed on your computer' },
+    fold: { templates: 'Beyond general meetings: other templates', requirements: 'Requirements' },
     more: {
       h2: 'And much more', lead: 'Big features and small ones, all in one app.',
       items: [
+        ['folders', 'Folders', 'Drag meetings in, or let rules file new ones.', 'organize'],
         ['speakers', 'Speaker identification', 'Who said what, with voices remembered and names filled in next time.', 'transcription/speakers'],
         ['glossary', 'Glossary', 'Add product and people names so transcripts and notes get them right.', 'transcription/glossary'],
         ['translate', 'Live translation and captions', 'Chinese, Japanese and Korean meetings translated into English as you go, with floating captions.', 'recording/translation'],
@@ -363,9 +359,10 @@ export const content = {
     intro: {
       iconAlt: 'Shiyin icon',
       h1: 'A meeting-notes app for your Mac',
-      lead: 'Record, transcribe and write up meetings, all on your Mac. <br>Every note has a timestamp: click it to hear what was actually said.',
+      lead: 'Your meeting ends; the summary, decisions and action items are ready.',
+      why: ['Transcribed on your Mac: no need to upload recordings', 'No bot joins your call: Zoom, Meet and Teams work', 'Free and open source; bring your own ChatGPT or Claude'],
       download: (v) => `Download Shiyin ${v}`,
-      small: 'Free and open source. Requires macOS 26 and Apple Silicon.',
+      small: 'Requires macOS 26 and Apple Silicon',
       alsoWindows: 'Also on Windows',
       star: 'Star on GitHub',
     },
@@ -391,7 +388,6 @@ export const content = {
       live: 'Animation: while recording, the transcript appears word by word, a translation fades in under each line, and Bookmark flashes when it’s clicked.',
       transcribe: 'Animation: transcription finishes, the transcript is replaced by the final version with a speaker name before each line, and a glossary term lights up.',
       notes: 'Animation: the summary, decisions and action items appear one by one; a question to confirm pops up and choosing an answer updates the due date; finally a question is asked and the answer cites a timestamp.',
-      organize: 'Animation: the pointer drags a meeting into a folder and the folder’s count goes up; a meeting titled “Weekly” files itself.',
     },
     live: {
       h2: 'Read the transcript while you meet',
@@ -413,13 +409,6 @@ export const content = {
       points: ['Uses your own Claude or ChatGPT plan', 'Asks about names and dates it’s unsure of', 'Ask a meeting; answers cite their sources'],
       docs: 'notes',
       more: 'More about meeting notes',
-    },
-    organize: {
-      h2: 'Lots of meetings? Keep them in folders',
-      short: 'Find any meeting: drag it into a folder, or let folders file it for you.',
-      points: ['Rules file new meetings automatically', 'Open a folder to see what’s recording or transcribing', 'Group by month or folder, sort any way', 'Show only meetings that need you'],
-      docs: 'organize',
-      more: 'More about folders',
     },
     privacy: {
       h2: 'Your recordings stay on your Mac',
@@ -459,7 +448,6 @@ export const content = {
       },
       mac: { h3: 'Mac', button: 'Download for Mac', more: 'Requirements and install steps' },
     },
-    updates: { h2: 'What’s new', all: 'All versions', more: (n) => `All ${n} changes` },
     share: { button: 'Send the link to your computer', title: 'Download Shiyin', body: 'Open this link on your computer to download Shiyin: ', copied: 'Link copied' },
     platformYou: 'This device',
     compare: 'Comparing tools? See how Shiyin differs',
@@ -488,9 +476,10 @@ export const content = {
       title: 'Shiyin for Windows: Free Meeting Notes App, Transcribed Locally',
       description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Windows 11 PC, and get meeting notes where every item has a timestamp that plays what was said. Faster with an NVIDIA graphics card. Recordings are never uploaded. Free and open source.',
       h1: 'A meeting-notes app for Windows',
-      lead: 'Record, transcribe and write up meetings, all on your PC. <br>Every note has a timestamp: click it to hear what was actually said.',
+      lead: 'Your meeting ends; the summary, decisions and action items are ready.',
+      why: ['Transcribed on your PC: no need to upload recordings', 'No bot joins your call: Zoom, Meet and Teams work', 'Free and open source; bring your own ChatGPT or Claude'],
       download: (v) => `Download for Windows ${v}`,
-      small: 'Free and open source. Requires Windows 11 (x64 or ARM).',
+      small: 'Requires Windows 11 (x64 or ARM)',
       alsoMac: 'Also on Mac',
       shots: {
         summary: 'Meeting notes in Shiyin for Windows: summary, decisions and action items, each with a timestamp',
@@ -560,7 +549,6 @@ export const content = {
         sac: 'With Smart App Control on, unsigned apps are blocked outright, with no “Run anyway”. Turn it off in Windows Security → App & browser control → Smart App Control settings, or wait for a signed release.',
         note: 'When a new version is out, Shiyin asks you in the app whether to update.',
       },
-      updates: { h2: 'What’s new', release: 'GitHub Release' },
       faq: [
         ['Does it cost anything?', 'Shiyin is free. Meeting notes are written with your own Claude or ChatGPT subscription or API credit. Choose “Don’t summarize” and you get just the transcript, at no cost.'],
         ['I don’t have a Claude or ChatGPT subscription. Can it still write notes?', 'Yes. Install Ollama or LM Studio and choose the OpenAI-compatible API as the summarizer: it’s free and the notes are written on your computer. You can also enter an Anthropic, OpenAI or Gemini API key, or sign in to Shiyin Cloud and use the free plan (10 notes a month).'],
@@ -629,11 +617,13 @@ export const content = {
     slogan: '会議に集中。<wbr>議事録は拾音に。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '閉じる' },
     head: { download: 'ダウンロード' },
-    eyebrow: { live: '録音', transcribe: '文字起こし', notes: '議事録', organize: 'フォルダ', more: 'その他の機能', privacy: 'プライバシー', download: 'ダウンロード' },
+    eyebrow: { live: '録音', transcribe: '文字起こし', notes: '議事録', more: 'その他の機能', privacy: 'プライバシー', download: 'ダウンロード' },
     stats: { label: '数字で見る拾音', downloads: '回ダウンロード', stars: 'GitHub スター', languages: '種類の会議言語', local: 'パソコン上で文字起こし' },
+    fold: { templates: '一般的な会議以外のテンプレート', requirements: '動作環境' },
     more: {
       h2: 'ほかにも', lead: '大小さまざまな機能が、ひとつのアプリに。',
       items: [
+        ['folders', 'フォルダ整理', 'ドラッグするか、条件で自動的に振り分けます。', 'organize'],
         ['speakers', '話者の識別', '誰が話したかを分け、声を覚えて次回から名前を自動で入れます。', 'transcription/speakers'],
         ['glossary', '用語集', '製品名や人名を登録すると、文字起こしも議事録も聞き間違えません。', 'transcription/glossary'],
         ['translate', 'リアルタイム翻訳と字幕', '中国語や韓国語などの会議をその場で英語に翻訳し、字幕ウィンドウに表示します。', 'recording/translation'],
@@ -649,9 +639,10 @@ export const content = {
     intro: {
       iconAlt: '拾音のアイコン',
       h1: 'Mac の議事録アプリ',
-      lead: '録音、文字起こし、議事録の作成まで、すべて Mac の中で。<br>各項目のタイムスタンプをクリックすれば、実際の発言を聞けます。',
+      lead: '会議が終われば、要約・決定事項・ToDo がまとまっています。',
+      why: ['文字起こしは Mac の中で。録音をアップロードする必要はありません', 'ボットは参加しません。Zoom、Meet も録音できます', '無料・オープンソース。要約は手持ちの ChatGPT や Claude で'],
       download: (v) => `拾音 ${v} をダウンロード`,
-      small: '無料、オープンソース。macOS 26 と Apple シリコンが必要です',
+      small: 'macOS 26 と Apple シリコンが必要です',
       alsoWindows: 'Windows 版もあります',
       star: 'GitHub でスター',
     },
@@ -676,7 +667,6 @@ export const content = {
       live: 'アニメーション：録音中、文字起こしが一文字ずつ現れ、各行の下に訳文がフェードインし、「Bookmark」を押すと光ります。',
       transcribe: 'アニメーション：文字起こしが終わると正式版に置き換わり、各行の前に話者の名前が付き、用語集の製品名が光ります。',
       notes: 'アニメーション：要約、決定事項、ToDo が一つずつ現れ、確認の質問に答えると ToDo の期限が変わります。最後に質問すると、タイムスタンプ付きで答えが返ります。',
-      organize: 'アニメーション：ポインタが会議をフォルダにドラッグすると件数が増え、タイトルに「定例」を含む会議が自動でフォルダに入ります。',
     },
     live: {
       h2: '会議中は、文字起こしを見ながら録音',
@@ -698,13 +688,6 @@ export const content = {
       points: ['自分の Claude や ChatGPT のプランで', '不確かな人名や日付は先に質問', '会議に質問でき、答えに出典付き'],
       docs: 'notes',
       more: '議事録について詳しく',
-    },
-    organize: {
-      h2: '会議が増えたら、フォルダで整理',
-      short: '会議が増えても迷わない。フォルダにドラッグ、または自動で振り分け。',
-      points: ['条件を付ければ新しい会議を自動で整理', 'フォルダを開けば、録音中・文字起こし中の会議がわかる', '月やフォルダでまとめ、自由に並べ替え', '要確認や自分の ToDo がある会議だけ表示'],
-      docs: 'organize',
-      more: 'フォルダについて詳しく',
     },
     privacy: {
       h2: '録音は Mac の外に出ません',
@@ -745,7 +728,6 @@ export const content = {
       },
       mac: { h3: 'Mac 版', button: 'Mac 版をダウンロード', more: '動作環境とインストール手順' },
     },
-    updates: { h2: '最近のアップデート', all: 'すべてのバージョン', more: (n) => `全 ${n} 件を見る` },
     share: { button: 'ダウンロードのリンクを PC に送る', title: '拾音 Shiyin をダウンロード', body: 'PC でこのリンクを開くと拾音をダウンロードできます：', copied: 'リンクをコピーしました' },
     platformYou: 'お使いの端末',
     compare: null,
@@ -774,9 +756,10 @@ export const content = {
       title: '拾音 Shiyin for Windows｜Windows の議事録・文字起こしアプリ（無料、ローカル処理）',
       description: 'Windows 11 で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音はアップロードされません。NVIDIA のグラフィックスカードがあると文字起こしが速くなります。無料、オープンソース。',
       h1: 'Windows の議事録アプリ',
-      lead: '録音、文字起こし、議事録の作成まで、すべて PC の中で。<br>各項目のタイムスタンプをクリックすれば、実際の発言を聞けます。',
+      lead: '会議が終われば、要約・決定事項・ToDo がまとまっています。',
+      why: ['文字起こしは PC の中で。録音をアップロードする必要はありません', 'ボットは参加しません。Zoom、Meet も録音できます', '無料・オープンソース。要約は手持ちの ChatGPT や Claude で'],
       download: (v) => `Windows 版 ${v} をダウンロード`,
-      small: '無料、オープンソース。Windows 11（x64 または ARM）が必要です',
+      small: 'Windows 11（x64 または ARM）が必要です',
       alsoMac: 'Mac 版もあります',
       shots: {
         summary: '拾音 Windows 版の議事録の画面：要約、決定事項、ToDo。各項目にタイムスタンプが付きます',
@@ -847,7 +830,6 @@ export const content = {
         sac: '「スマート アプリ コントロール」がオンのときは、署名のないアプリはそのままブロックされ、「実行」ボタンも出ません。「Windows セキュリティ」→「アプリとブラウザーの制御」→「スマート アプリ コントロールの設定」でオフにするか、署名付きのバージョンをお待ちください。',
         note: '新しいバージョンが出ると、アプリの中で更新するかどうか確認されます。',
       },
-      updates: { h2: '最近のアップデート', release: 'GitHub Release' },
       faq: [
         ['料金はかかりますか？', '拾音は無料です。議事録のまとめには、ご自身の Claude、ChatGPT のサブスクリプションか API の利用枠を使います。「Don’t summarize」を選べば文字起こしだけになり、費用はかかりません。'],
         ['Claude や ChatGPT のサブスクリプションがなくても、議事録をまとめられますか？', 'できます。Ollama か LM Studio を入れて、まとめ役に「OpenAI 互換 API」を選べば無料で、処理もお使いの端末で行われます。Anthropic、OpenAI、Gemini の API キーを使うか、拾音クラウドの無料プラン（毎月 10 回）も使えます。'],

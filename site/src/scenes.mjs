@@ -1,13 +1,12 @@
 // 功能段落右邊的小動畫（docs/website.md §4.10）：重刻的拾音畫面片段，HTML 本身就是最後一格（沒有 JavaScript、
 // 減少動態效果時直接看到結果），播放由 motion.ts 照下面的 data 屬性演：
 //   data-at="毫秒"           這時候出現（之前藏著）
-//   data-off="毫秒"          這時候消失（最後一格是消失的；sc-collapse 會收起高度）
+//   data-off="毫秒"          這時候消失（最後一格是消失的）
 //   sc-expand 配 data-cls="+open@… -open@…"：中間一段展開高度、之後收起（最後一格是收起的）
 //   data-type                從 data-at 開始一個字一個字打出來（先灰色暫定、打完變定稿），data-dur 是打字的毫秒數
 //   data-from="舊字" data-swap-at="毫秒"   先顯示舊字，這時候換成 HTML 裡的字並閃一下（打字的元素打的是舊字）
 //   data-cls="+名稱@毫秒 -名稱@毫秒"     這時候加上、拿掉 class（HTML 寫的是最後一格的 class）
 //   data-tick="起,迄,開始,結束,格式"     數字從起跑到迄（格式 time 是 mm:ss、pct 是整數）
-//   data-path="錨點@毫秒 …"  移到 data-anchor 那個元素的中心（「錨點+dx,dy」加位移），第一點直接放上去
 // 會議內容沿用首屏示範的那一場（demo-content.mjs）。介面用詞照 app；日文版的介面是英文（app 沒有日文介面）。
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -37,11 +36,6 @@ const S = {
       actions: [['小美', '完成桂花拿鐵包裝設計', '下週三', '2026-10-28'], ['阿傑', 'Instagram 投放計畫貼到 Slack', null, '2026-10-23']],
       confirm: '待確認', question: '包裝設計的期限是「下週三」，是指 10/21 還是 10/28？', choices: ['10/21', '10/28'],
     },
-    organize: {
-      folders: '資料夾', other: '其他會議', toast: '標題有「週會」，自動放進「週會」',
-      launch: ['產品上市', 2], weekly: ['週會', 4],
-      rows: [['Lumio 秋季新品上市時程會議', '10/19'], ['行銷週會', '10/20'], ['外帶顧客需求訪談', '10/09']],
-    },
   },
   en: {
     replay: 'Replay',
@@ -66,11 +60,6 @@ const S = {
       summary: ['The osmanthus latte recipe is final; Mia owns the packaging.', 'Launch moves to October 15 so stores can train staff.'],
       actions: [['Mia', 'Finish the latte packaging', 'Next Wednesday', '2026-10-28'], ['Jay', 'Post the Instagram ad plan', null, '2026-10-23']],
       confirm: 'To confirm', question: 'The packaging is due “next Wednesday”: is that 10/21 or 10/28?', choices: ['10/21', '10/28'],
-    },
-    organize: {
-      folders: 'Folders', other: 'Other meetings', toast: 'Title contains “weekly sync”, so it went into Weekly sync',
-      launch: ['Product launch', 2], weekly: ['Weekly sync', 4],
-      rows: [['Lumio Fall Launch Timeline', '10/19'], ['Marketing weekly sync', '10/20'], ['Takeaway customer interview', '10/09']],
     },
   },
   ja: {
@@ -97,11 +86,6 @@ const S = {
       summary: ['金木犀ラテのレシピを確定。パッケージは小川さんが担当。', '発売日を10月15日に延期し、店舗の研修時間を確保。'],
       actions: [['小川', '金木犀ラテのパッケージを仕上げる', '来週水曜', '2026-10-28'], ['中村', 'Instagram のプランを Slack で共有', null, '2026-10-23']],
       confirm: 'To confirm', question: 'パッケージの期限「来週水曜」は 10/21 と 10/28 のどちらですか？', choices: ['10/21', '10/28'],
-    },
-    organize: {
-      folders: 'Folders', other: 'Other meetings', toast: 'タイトルに「定例」があるので「定例会議」に自動で入りました',
-      launch: ['新商品の発売', 2], weekly: ['定例会議', 4],
-      rows: [['Lumio 秋の新商品 発売スケジュール会議', '10/19'], ['マーケティング定例', '10/20'], ['テイクアウト顧客インタビュー', '10/09']],
     },
   },
 };
@@ -194,34 +178,15 @@ ${items}
   <h4 data-at="100">${ICON.doc}${esc(N.title)}</h4>
 ${summary}
 ${actions}
-  <div class="sc-expand" data-cls="+open@4000 -open@6400"><div><div class="sc-ask">
+  <div class="sc-expand open" data-cls="+open@4000"><div><div class="sc-ask">
     <span class="sc-tag">${esc(N.confirm)}</span>
     <p>${esc(N.question)}</p>
-    <div class="sc-chips"><span>${esc(N.choices[0])}</span><span data-cls="+picked@5500">${esc(N.choices[1])}</span></div>
+    <div class="sc-chips"><span>${esc(N.choices[0])}</span><span class="picked" data-cls="+picked@5500">${esc(N.choices[1])}</span></div>
   </div></div></div>
 </div>`;
 }
 
-// 資料夾：游標把一場會議拖進資料夾（資料夾打開、數字加一）；另一場依條件自動跑進「週會」
-function organize(s) {
-  const O = s.organize;
-  const folder = (anchor, [name, count], cls) => `    <div class="sc-folder" data-anchor="${anchor}" data-cls="${cls}">${ICON.folder}<span>${esc(name)}</span><b data-from="${count}" data-swap-at="${anchor === 'launch' ? 2900 : 4700}">${count + 1}</b></div>`;
-  const [drag, auto, stay] = O.rows;
-  return `<div class="sc-card sc-org">
-  <h5>${esc(O.folders)}</h5>
-${folder('launch', O.launch, '+target@2300 -target@3000 +flash@2900 -flash@3700')}
-${folder('weekly', O.weekly, '+target@4300 -target@4800 +flash@4700 -flash@5500')}
-  <h5 class="sc-other">${esc(O.other)}</h5>
-  <div class="sc-collapse" data-off="2900"><div><div class="sc-meeting" data-anchor="drag" data-cls="+dragging@1500"><span>${esc(drag[0])}</span><small>${drag[1]}</small></div></div></div>
-  <div class="sc-collapse" data-off="4700"><div><div class="sc-meeting" data-cls="+fly@4100"><span>${esc(auto[0])}</span><small>${auto[1]}</small></div></div></div>
-  <div class="sc-meeting"><span>${esc(stay[0])}</span><small>${stay[1]}</small></div>
-  <div class="sc-ghost" data-at="1500" data-off="2900" data-path="drag+-70,-18@1500 launch+-70,-18@2600"><span>${esc(drag[0])}</span></div>
-  <span class="sc-cursor" data-at="200" data-off="3900" data-path="stay+120,30@200 drag+-40,0@1300 launch+-40,0@2600 launch+40,60@3500" data-cls="+press@1400 -press@2800">${ICON.cursor}</span>
-  <div class="sc-toast" data-at="4800">${esc(O.toast)}</div>
-</div>`;
-}
-
-const BUILD = { live, transcribe, notes, organize };
+const BUILD = { live, transcribe, notes };
 
 /** 一個動畫：外框是淡灰的面板，舞台固定 480 寬、照欄寬縮放（motion.ts）；label 給讀螢幕的人；windows：Windows 頁用（「這台電腦」） */
 export function sceneHtml(lang, id, label, { windows = false } = {}) {

@@ -351,6 +351,17 @@
 .demo.paused .d-play .i-pause, .demo.ended .d-play .i-pause { display: none; }
 .demo.paused .d-play .i-play { display: block; }
 .demo.ended .d-play .i-replay { display: block; }
+.d-label, .d-fill { display: none; }
+.demo .demo-bar .d-play[hidden] { display: none; }
+/* 一進來的成品（§27.1）：播放鈕寫出按了會看到什麼，底色是倒數 */
+.demo.preview .d-play { position: relative; overflow: hidden; display: inline-flex; flex: none; align-items: center; gap: 7px; width: auto; padding: 0 16px 0 13px; border-radius: 17px; color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, var(--soft)); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.demo.preview .d-play .i-pause { display: none; }
+.demo.preview .d-play .i-play { display: block; }
+.demo.preview .d-play .i-replay { display: none; }
+.demo.preview .d-label { display: block; position: relative; }
+.demo.preview .d-play svg { position: relative; }
+.demo.preview .d-fill { display: block; position: absolute; left: 0; top: 0; bottom: 0; width: var(--fill, 0%); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+@media (max-width: 700px) { .demo.preview .demo-bar { flex-wrap: wrap; } }
 .chapters { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .chapters button { position: relative; overflow: hidden; height: 34px; padding: 0 16px; white-space: nowrap; border: 0; border-radius: 17px; background: var(--soft); color: var(--muted); font: inherit; font-size: 14px; cursor: pointer; }
 .chapters button i { position: absolute; left: 0; bottom: 0; height: 100%; width: var(--fill, 0%); background: color-mix(in srgb, var(--accent) 14%, transparent); pointer-events: none; }

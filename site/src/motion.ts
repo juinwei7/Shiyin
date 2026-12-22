@@ -51,7 +51,8 @@ function countUp(el: HTMLElement): void {
 
 /** 右邊的進度條（docs/website.md §4.9）：每一段一個點，捲到哪裡填到哪裡；滑過列出每一段的標題，點了捲過去 */
 function progressRail(): void {
-  const headings = [...document.querySelectorAll<HTMLElement>('main .intro h1, main .split-hero h1, main section h2')];
+  // 收起來的區塊（.fold）不算一站
+  const headings = [...document.querySelectorAll<HTMLElement>('main .intro h1, main .split-hero h1, main section h2')].filter((h) => !h.closest('.fold'));
   const targets = headings.map((h) => ({ label: (h.textContent ?? '').trim(), el: (h.closest('.hero, section') ?? h) as HTMLElement }));
   if (targets.length < 3) return;
   const lang = document.documentElement.lang;
@@ -128,7 +129,6 @@ function progressRail(): void {
 class Scene {
   private timers: number[] = [];
   private generation = 0;
-  private k = 1;
   private readonly root: HTMLElement;
   private readonly replay: HTMLButtonElement | null;
   private readonly stage: HTMLElement;
@@ -149,8 +149,7 @@ class Scene {
       const compact = width < 480 * 0.8;
       root.classList.toggle('compact', compact);
       const stage = compact ? Math.max(290, Math.min(340, width)) : 480;
-      this.k = Math.min(1.3, width / stage);
-      root.style.setProperty('--k', String(this.k));
+      root.style.setProperty('--k', String(Math.min(1.3, width / stage)));
       root.style.setProperty('--stage', `${stage}px`);
     };
     new ResizeObserver(fit).observe(root);
@@ -171,16 +170,6 @@ class Scene {
       const [name, ms] = step.slice(1).split('@');
       return [step[0] === '+', name, Number(ms)];
     });
-  }
-
-  /** 錨點的位置（舞台座標）：「名稱」是那個元素的中心，「名稱+dx,dy」再加位移 */
-  private point(spec: string): [number, number] {
-    const [name, offset] = spec.split('+');
-    const [dx, dy] = (offset ?? '0,0').split(',').map(Number);
-    const anchor = this.stage.querySelector<HTMLElement>(`[data-anchor="${name}"]`);
-    if (!anchor) return [dx, dy];
-    const box = anchor.getBoundingClientRect(), stage = this.stage.getBoundingClientRect();
-    return [(box.left - stage.left + box.width / 2) / this.k + dx, (box.top - stage.top + box.height / 2) / this.k + dy];
   }
 
   private static format(n: number, format: string): string {
@@ -215,12 +204,6 @@ class Scene {
     this.reset();
     if (this.replay) this.replay.hidden = true;
     this.root.classList.add('playing');
-    // 路徑的第一點要在版面倒回開頭之後才量得準
-    for (const el of this.all('[data-path]')) {
-      const [x, y] = this.point(el.dataset.path!.split(/\s+/)[0].split('@')[0]);
-      el.style.transition = 'none';
-      el.style.transform = `translate(${x}px, ${y}px)`;
-    }
     void this.root.offsetWidth;
     const generation = this.generation;
     let end = 0;
@@ -261,19 +244,6 @@ class Scene {
           if (t < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);
-      });
-    }
-    // 移動：從上一點到這一點，用兩點之間的時間滑過去
-    for (const el of this.all('[data-path]')) {
-      const points = el.dataset.path!.split(/\s+/).map((p) => { const [spec, ms] = p.split('@'); return { spec, ms: Number(ms) }; });
-      points.forEach((p, i) => {
-        if (i === 0) return;
-        const prev = points[i - 1];
-        later(prev.ms, () => {
-          const [x, y] = this.point(p.spec);
-          el.style.transition = `transform ${p.ms - prev.ms}ms cubic-bezier(.45, .05, .25, 1)`;
-          el.style.transform = `translate(${x}px, ${y}px)`;
-        });
       });
     }
     this.at(end + 600, () => {

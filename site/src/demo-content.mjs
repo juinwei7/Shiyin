@@ -214,8 +214,9 @@ const zh = {
     '沒把握的人名、日期會先問你。回答完，再依你的答案修正會議紀錄。',
     '對這場會議直接提問，回答附上時間點。點一下就從那裡播，逐字稿會標出正在播的那一段。',
   ],
+  previewCaption: '開完會拿到的就是這樣：摘要、決議、誰要做什麼。點一下視窗可以自己看。',
   endCaption: '換你試試：點時間點、切換分頁都可以。',
-  controls: { label: '拾音的示範', chapters: '示範的段落', pause: '暫停示範', resume: '繼續播放示範', replay: '重播示範' },
+  controls: { label: '拾音的示範', chapters: '示範的段落', pause: '暫停示範', resume: '繼續播放示範', watch: '看它怎麼做出來的', replay: '重播示範' },
 };
 
 const en = {
@@ -271,8 +272,9 @@ const en = {
     'Names and dates it isn’t sure about become questions. Answer them, and the notes are revised to match.',
     'Ask the meeting a question, and the answer comes with timestamps. Click one to play from there, and the transcript highlights the part that’s playing.',
   ],
+  previewCaption: 'This is what you get after a meeting: summary, decisions, who does what. Click the window to explore.',
   endCaption: 'Your turn: click a timestamp or switch tabs.',
-  controls: { label: 'Shiyin demo', chapters: 'Demo chapters', pause: 'Pause the demo', resume: 'Resume the demo', replay: 'Replay the demo' },
+  controls: { label: 'Shiyin demo', chapters: 'Demo chapters', pause: 'Pause the demo', resume: 'Resume the demo', watch: 'See how it’s made', replay: 'Replay the demo' },
 };
 
 // 日文會議：介面是英文，內容、說話者名稱、會議語言是日文（design §18）。日文不在數字前後加空格
@@ -329,8 +331,9 @@ const ja = {
     '自信のない名前や日付は質問になります。答えると、その内容で議事録が直されます。',
     '会議に質問すると、答えにタイムスタンプが付きます。クリックするとそこから再生され、文字起こしでは再生中の段落がハイライトされます。',
   ],
+  previewCaption: '会議のあとはこうなります：要約、決定事項、担当と期限。ウィンドウをクリックして確認できます。',
   endCaption: '試してみてください：タイムスタンプやタブをクリックできます。',
-  controls: { label: '拾音のデモ', chapters: 'デモの段落', pause: 'デモを一時停止', resume: 'デモを再開', replay: 'デモをもう一度再生' },
+  controls: { label: '拾音のデモ', chapters: 'デモの段落', pause: 'デモを一時停止', resume: 'デモを再開', watch: 'できるまでを見る', replay: 'デモをもう一度再生' },
 };
 
 export const demoContent = { zh, en, ja };

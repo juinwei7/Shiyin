@@ -576,6 +576,9 @@
   let run = null;
   let chapter = -1;
   let chStart = 0;
+  // 一進來先看成品（§27.1）：倒數完才從錄音演起
+  const PREVIEW_MS = 8000;
+  let preview = null;
 
   function reset() {
     stopFree();
@@ -587,6 +590,7 @@
   }
 
   function setChapter(i) {
+    endPreview();
     chapter = i;
     chStart = clock.t;
     chBtns.forEach((b, j) => {
@@ -603,6 +607,47 @@
     }
     demo.classList.toggle('ended', i >= CH.length);
     playBtn.setAttribute('aria-label', i >= CH.length ? D.controls.replay : D.controls.pause);
+  }
+
+  // 直接顯示整理好的會議紀錄（「待確認」答完的樣子），不是空視窗
+  function showPreview() {
+    reset();
+    stage.classList.add('instant');
+    for (let n = 0; n < CH.length - 1; n++) CH[n].jump();
+    CH[CH.length - 1].answered(); // 分頁停在紀錄；點「提問」看得到問答和可以點的時間點
+    void stage.offsetWidth;
+    stage.classList.remove('instant');
+    camera(560, false);
+    setChapter(-1);
+    demo.classList.add('preview');
+    clearTimeout(setChapter.timer);
+    cap.classList.remove('swap');
+    cap.textContent = D.previewCaption;
+    playBtn.setAttribute('aria-label', D.controls.watch);
+  }
+  function endPreview() {
+    if (preview) preview.dead = true;
+    preview = null;
+    demo.classList.remove('preview');
+    playBtn.style.removeProperty('--fill');
+  }
+  // 看得到示範的時候倒數；走同一個可以暫停的時鐘
+  async function countDown() {
+    const me = { dead: false };
+    preview = me;
+    const r = ctx(me);
+    const from = clock.t;
+    try {
+      while (clock.t - from < PREVIEW_MS) {
+        playBtn.style.setProperty('--fill', `${((clock.t - from) / PREVIEW_MS) * 100}%`);
+        await r.wait(80);
+      }
+    } catch (e) {
+      if (e !== ABORT) console.error(e);
+      return;
+    }
+    started = true;
+    runFrom(0);
   }
 
   function progress() {
@@ -647,7 +692,8 @@
     clock.paused = on;
     demo.classList.toggle('paused', on);
     stage.classList.toggle('paused', on);
-    if (!demo.classList.contains('ended')) playBtn.setAttribute('aria-label', on ? D.controls.resume : D.controls.pause);
+    // 成品畫面的按鈕一直是「看它怎麼做出來的」
+    if (!demo.classList.contains('ended') && !demo.classList.contains('preview')) playBtn.setAttribute('aria-label', on ? D.controls.resume : D.controls.pause);
   }
 
   // ---- 播完以後可以自己點 ----
@@ -675,6 +721,15 @@
   }
 
   stage.addEventListener('click', (e) => {
+    if (demo.classList.contains('preview') && !win.classList.contains('free')) {
+      if (preview) preview.dead = true;
+      preview = null;
+      started = true;
+      playBtn.style.removeProperty('--fill');
+      pause(false);
+      cap.textContent = D.endCaption;
+      enableFree();
+    }
     if (!win.classList.contains('free')) {
       // 示範播到一半點了視窗：直接跳到最後，換使用者自己點
       runFrom(CH.length, { animate: false });
@@ -697,6 +752,7 @@
   let userPaused = false;
   playBtn.addEventListener('click', () => {
     started = true;
+    if (demo.classList.contains('preview')) { userPaused = false; runFrom(0); return; }
     if (demo.classList.contains('ended')) { userPaused = false; runFrom(0); return; }
     if (chapter < 0) { runFrom(0); return; }
     pause(!clock.paused);
@@ -714,23 +770,22 @@
     }
   });
 
-  // 捲到看得到才開始播；捲走就暫停，捲回來接著播（使用者自己按的暫停不算）
-  reset();
-  setChapter(-1);
+  // 先顯示成品；捲到看得到才開始倒數、播放，捲走就暫停，捲回來接著（使用者自己按的暫停不算）
   const only = new URLSearchParams(location.search).get('ch');
+  showPreview();
   if (only != null) {
     started = true;
     runFrom(Math.max(0, Math.min(CH.length, Number(only) || 0)), { animate: false });
   } else if (reduce) {
-    // 減少動態效果：不播動畫，直接顯示播完的樣子；章節按鈕切換每一章結束的畫面
+    // 減少動態效果：不播動畫，停在成品；章節按鈕切換每一章結束的畫面
     started = true;
     playBtn.hidden = true;
-    runFrom(CH.length, { animate: false });
   }
   new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting) {
-      if (!started) { started = true; runFrom(0); } else if (!userPaused && !demo.classList.contains('ended')) pause(false);
-    } else if (started && !demo.classList.contains('ended') && chapter >= 0) {
+      if (!started && !preview) countDown();
+      else if (!userPaused && !demo.classList.contains('ended')) pause(false);
+    } else if (preview || (started && !demo.classList.contains('ended') && chapter >= 0)) {
       pause(true);
     }
   }, { threshold: 0.35 }).observe(frame);
