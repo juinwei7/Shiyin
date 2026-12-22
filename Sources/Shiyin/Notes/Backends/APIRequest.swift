@@ -17,41 +17,68 @@ enum APIRequest {
         return response.object
     }
 
+    /// 一次請求要不要重試、等幾秒（design §21.14、§125.3）：fetch、stream 共用，規則只寫在這裡。
+    /// 網路暫時出錯重試一次；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久，伺服器說要等更久時照它的（最多 60 秒）
+    struct Retry {
+        /// log 裡的名字：request、stream
+        let label: String
+        private let busyLimit: Int
+        private var networkRetried = false
+        private var busyRetries = 0
+
+        @MainActor init(_ label: String, busyRetries limit: Int?) {
+            self.label = label
+            busyLimit = min(limit ?? retryDelays.count, retryDelays.count)
+        }
+
+        /// 連線出錯：等幾秒再送；nil 是不重試
+        @MainActor mutating func delay(after error: Error) -> Double? {
+            guard !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) else { return nil }
+            networkRetried = true
+            let label = label
+            log.info("API \(label, privacy: .public) retry after network error \((error as NSError).code)")
+            return networkRetryDelay
+        }
+
+        /// 伺服器的答覆：等幾秒再送；nil 是照這個答覆處理。
+        /// 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
+        @MainActor mutating func delay(after response: Response, retryAfter: String?) -> Double? {
+            guard busyRetries < busyLimit, retryableStatuses.contains(response.status), !isNoCredit(response), !hasServerKind(response) else { return nil }
+            let asked = min(60, Double(retryAfter ?? "") ?? 0)
+            let wait = max(retryDelays[busyRetries], asked)
+            busyRetries += 1
+            let (label, count) = (label, busyRetries)
+            log.info("API \(label, privacy: .public) retry \(count) after HTTP \(response.status), wait \(Int(wait))s")
+            return wait
+        }
+    }
+
+    /// 連線、讀資料時丟出來的錯誤：取消是 CancellationError，其他是連不到
+    private static func connectionError(_ error: Error, provider: String) -> Error {
+        if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return CancellationError() }
+        return LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
+    }
+
     /// 送出請求，不檢查 HTTP 狀態（OpenAI 相容 API 要看錯誤內容決定要不要退回 JSON 模式）。
     /// 網路暫時出錯時自動重試一次（design §21.14、R20.5）；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久（R150、design §125.3）。
     /// 取消（Task 被取消）時丟出 CancellationError。session：企業伺服器用不跟著轉址的那一個（design §36.2、D126）。
     /// busyRetries：伺服器忙最多重試幾次；公司的伺服器、拾音雲端只重試一次（它們自己會重試上游的模型，app 再多送會重跑長的整理、多扣用量）
     static func fetch(_ request: URLRequest, provider: String, session: URLSession = .shared,
                       busyRetries maxBusyRetries: Int? = nil) async throws -> Response {
-        let busyLimit = min(maxBusyRetries ?? retryDelays.count, retryDelays.count)
-        var networkRetried = false
-        var busyRetries = 0
+        var retry = Retry("request", busyRetries: maxBusyRetries)
         while true {
             let (data, response): (Data, URLResponse)
             do { (data, response) = try await session.data(for: request) }
             catch {
-                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-                if !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
-                    networkRetried = true
-                    log.info("API request retry after network error \((error as NSError).code)")
-                    try await Task.sleep(for: .seconds(networkRetryDelay))
-                    continue
-                }
-                throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
-            }
-            let http = response as? HTTPURLResponse
-            let result = parse(data, status: http?.statusCode ?? 0)
-            // 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
-            if busyRetries < busyLimit, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
-                // 伺服器說要等更久時照它的（最多 60 秒）
-                let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
-                let wait = max(retryDelays[busyRetries], asked)
-                busyRetries += 1
-                log.info("API request retry \(busyRetries) after HTTP \(result.status), wait \(Int(wait))s")
+                let failure = connectionError(error, provider: provider)
+                guard !(failure is CancellationError), let wait = retry.delay(after: error) else { throw failure }
                 try await Task.sleep(for: .seconds(wait))
                 continue
             }
-            return result
+            let http = response as? HTTPURLResponse
+            let result = parse(data, status: http?.statusCode ?? 0)
+            guard let wait = retry.delay(after: result, retryAfter: http?.value(forHTTPHeaderField: "retry-after")) else { return result }
+            try await Task.sleep(for: .seconds(wait))
         }
     }
 
@@ -68,21 +95,15 @@ enum APIRequest {
     /// busyRetries 同 fetch：公司的伺服器、拾音雲端只重試一次（R150，伺服器那邊重跑會多扣用量）
     static func stream(_ request: URLRequest, provider: String, session: URLSession = .shared, allowErrors: Bool = false,
                        busyRetries maxBusyRetries: Int? = nil, onData: (String) throws -> Void) async throws -> StreamResult {
-        let busyLimit = min(maxBusyRetries ?? retryDelays.count, retryDelays.count)
-        var networkRetried = false
-        var busyRetries = 0
+        var retry = Retry("stream", busyRetries: maxBusyRetries)
         while true {
             let bytes: URLSession.AsyncBytes, response: URLResponse
             do { (bytes, response) = try await session.bytes(for: request) }
             catch {
-                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-                if !networkRetried, let code = (error as? URLError)?.code, retryableErrors.contains(code) {
-                    networkRetried = true
-                    log.info("API stream retry after network error \((error as NSError).code)")
-                    try await Task.sleep(for: .seconds(networkRetryDelay))
-                    continue
-                }
-                throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
+                let failure = connectionError(error, provider: provider)
+                guard !(failure is CancellationError), let wait = retry.delay(after: error) else { throw failure }
+                try await Task.sleep(for: .seconds(wait))
+                continue
             }
             let http = response as? HTTPURLResponse
             let status = http?.statusCode ?? 0
@@ -99,24 +120,16 @@ enum APIRequest {
                 } catch let error as LLMError {
                     throw error
                 } catch {
-                    if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-                    throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
+                    throw connectionError(error, provider: provider)
                 }
                 return .streamed
             }
             // 不是串流：讀完整個回應，照 fetch 的規則處理
             var data = Data()
             do { for try await byte in bytes { data.append(byte) } }
-            catch {
-                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
-                throw LLMError.unreachable(String(localized: "連不到 \(provider)：\(error.localizedDescription)"))
-            }
+            catch { throw connectionError(error, provider: provider) }
             let result = parse(data, status: status)
-            if busyRetries < busyLimit, retryableStatuses.contains(result.status), !isNoCredit(result), !hasServerKind(result) {
-                let asked = min(60, Double(http?.value(forHTTPHeaderField: "retry-after") ?? "") ?? 0)
-                let wait = max(retryDelays[busyRetries], asked)
-                busyRetries += 1
-                log.info("API stream retry \(busyRetries) after HTTP \(result.status), wait \(Int(wait))s")
+            if let wait = retry.delay(after: result, retryAfter: http?.value(forHTTPHeaderField: "retry-after")) {
                 try await Task.sleep(for: .seconds(wait))
                 continue
             }

@@ -52,6 +52,40 @@ final class APIRequestTests: ShiyinTestCase {
         try await APIRequest.fetch(URLRequest(url: URL(string: "https://api.example.com/v1/messages")!), provider: "Test", session: session)
     }
 
+    private func response(_ status: Int, _ message: String = "busy", kind: String? = nil) -> APIRequest.Response {
+        var error: [String: Any] = ["message": message]
+        if let kind { error["kind"] = kind }
+        return APIRequest.Response(status: status, object: ["error": error], message: message)
+    }
+
+    /// 等的時間：第幾次等幾秒、retry-after 比較久時照它的（最多 60 秒）、看不懂的 retry-after 不管；次數用完就不重試
+    func testRetryDelays() {
+        APIRequest.retryDelays = [5, 15, 30]
+        var retry = APIRequest.Retry("request", busyRetries: nil)
+        XCTAssertEqual(retry.delay(after: response(503), retryAfter: nil), 5)
+        XCTAssertEqual(retry.delay(after: response(529), retryAfter: "20"), 20)
+        XCTAssertEqual(retry.delay(after: response(429), retryAfter: "600"), 60)
+        XCTAssertNil(retry.delay(after: response(503), retryAfter: nil))
+
+        var once = APIRequest.Retry("stream", busyRetries: 1)
+        XCTAssertEqual(once.delay(after: response(503), retryAfter: "Wed, 21 Oct 2026 07:28:00 GMT"), 5)
+        XCTAssertNil(once.delay(after: response(503), retryAfter: nil))
+    }
+
+    /// 不重試的答覆不算次數；連線出錯只重試一次，跟伺服器忙的次數分開算
+    func testRetryDecisions() {
+        APIRequest.retryDelays = [5, 15, 30]
+        var retry = APIRequest.Retry("request", busyRetries: nil)
+        XCTAssertNil(retry.delay(after: response(200), retryAfter: nil))
+        XCTAssertNil(retry.delay(after: response(401), retryAfter: "3"))
+        XCTAssertNil(retry.delay(after: response(429, "You exceeded your current quota"), retryAfter: nil))
+        XCTAssertNil(retry.delay(after: response(503, kind: "busy"), retryAfter: nil))
+        XCTAssertNil(retry.delay(after: URLError(.badServerResponse)))
+        XCTAssertEqual(retry.delay(after: URLError(.networkConnectionLost)), APIRequest.networkRetryDelay)
+        XCTAssertNil(retry.delay(after: URLError(.timedOut)))
+        XCTAssertEqual(retry.delay(after: response(503), retryAfter: nil), 5)
+    }
+
     /// 503 三次之後成功：拿到成功的回應，共 4 個請求
     func testRetriesBusyThreeTimes() async throws {
         StubProtocol.statuses = [503, 503, 503, 200]

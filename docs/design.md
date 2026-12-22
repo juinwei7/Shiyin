@@ -4771,6 +4771,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 ### 125.3 API 的伺服器忙時多等幾次（R150、D242）
 
+- 「這個答覆、這個連線錯誤要不要重試、等幾秒」只寫在 `APIRequest.Retry`（Windows `ApiRequest.Retry`），`fetch` 和 `stream` 共用（2026-12-22；之前各抄一份，次數上限漂過一次）。
 - `APIRequest.fetch`：HTTP 的重試改成最多 3 次，等 `retryDelays = [5, 15, 30]` 秒的第 n 個，有 `retry-after` 時取兩者大的、最多 60 秒；`retryableStatuses` 加 529。帳戶沒有額度的 429（`isNoCredit`）照舊不重試。網路錯誤照舊只重試一次（等 5 秒）。每次重試 log 一行（狀態碼、第幾次、等幾秒）。
 - 公司的伺服器、拾音雲端（`OpenAICompatibleAPI.plainServerErrors`）：`busyRetries: 1`，照舊只重試一次。它們自己會重試上游的模型，app 再多送會重跑長的整理、多扣用量（5.6.0 發版前的 code review）。回應裡有伺服器自己的錯誤（`{"error": {"kind": …}}`，例如額度用完）是它的答覆，哪一種都不重試。
 - 等待用 `Task.sleep`：整理被取消時馬上丟 `CancellationError`（R150.4）。

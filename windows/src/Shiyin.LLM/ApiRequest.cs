@@ -36,15 +36,48 @@ public static class ApiRequest
     /// <summary>529：Anthropic 的伺服器過載（R150.2）</summary>
     static readonly int[] RetryableStatuses = [429, 500, 502, 503, 504, 529];
 
+    /// <summary>
+    /// 一次請求要不要重試、等多久（M§21.14、§125.3，同 Mac 的 APIRequest.Retry）：Fetch、Stream 共用，規則只寫在這裡。
+    /// 網路暫時出錯重試一次；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久，伺服器說要等更久時照它的（最多 MaxRetryAfterSeconds）
+    /// </summary>
+    internal sealed class Retry(string label, int? maxBusyRetries)
+    {
+        readonly int busyLimit = Math.Min(maxBusyRetries ?? RetryDelays.Length, RetryDelays.Length);
+        bool networkRetried;
+        int busyRetries;
+
+        /// <summary>連線出錯：等多久再送；null 是不重試</summary>
+        public TimeSpan? DelayAfter(Exception e)
+        {
+            if (networkRetried || !IsRetryable(e)) return null;
+            networkRetried = true;
+            LogInfo?.Invoke($"API {label} retry after network error {e.GetType().Name}");
+            return NetworkRetryDelay;
+        }
+
+        /// <summary>伺服器的答覆：等多久再送；null 是照這個答覆處理。
+        /// 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試</summary>
+        public TimeSpan? DelayAfter(Response response, string? retryAfter)
+        {
+            if (busyRetries >= busyLimit || !RetryableStatuses.Contains(response.Status) || IsNoCredit(response) || HasServerKind(response)) return null;
+            var asked = double.TryParse(retryAfter, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
+                && seconds > 0 ? Math.Min(MaxRetryAfterSeconds, seconds) : 0;
+            var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, asked);
+            busyRetries++;
+            LogInfo?.Invoke($"API {label} retry {busyRetries} after HTTP {response.Status}, wait {wait:0}s");
+            return TimeSpan.FromSeconds(wait);
+        }
+    }
+
+    static string? RetryAfter(HttpResponseMessage message) => message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
+
     /// <summary>不檢查 HTTP 狀態（OpenAI 相容 API 要看錯誤內容決定要不要退回 JSON 模式）。
     /// 網路暫時出錯時自動重試一次（R20.5）；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久（R150、M§125.3）。
     /// 取消時馬上丟出 OperationCanceledException（等的時候也是）。
     /// maxBusyRetries：伺服器忙最多重試幾次；公司的伺服器、拾音雲端只重試一次（它們自己會重試上游的模型，app 再多送會重跑長的整理、多扣用量）</summary>
     public static async Task<Response> Fetch(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, CancellationToken cancel, int? maxBusyRetries = null)
     {
-        var networkRetried = false;
-        var busyRetries = 0;
-        var busyLimit = Math.Min(maxBusyRetries ?? RetryDelays.Length, RetryDelays.Length);
+        var retry = new Retry("request", maxBusyRetries);
         while (true)
         {
             HttpResponseMessage message;
@@ -60,11 +93,9 @@ public static class ApiRequest
             }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
-                if (!networkRetried && IsRetryable(e))
+                if (retry.DelayAfter(e) is { } wait)
                 {
-                    networkRetried = true;
-                    LogInfo?.Invoke($"API request retry after network error {e.GetType().Name}");
-                    await Task.Delay(NetworkRetryDelay, cancel);
+                    await Task.Delay(wait, cancel);
                     continue;
                 }
                 throw LLMException.Unreachable(L.F("連不到 %@：%@", provider, e.Message));
@@ -73,20 +104,8 @@ public static class ApiRequest
             {
                 var data = await message.Content.ReadAsByteArrayAsync(cancel);
                 var result = Parse(data, (int)message.StatusCode);
-                // 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
-                if (busyRetries < busyLimit && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result) && !HasServerKind(result))
-                {
-                    // 伺服器說要等更久時照它的（最多 MaxRetryAfterSeconds）
-                    var header = message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
-                    var asked = double.TryParse(header, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
-                        && seconds > 0 ? Math.Min(MaxRetryAfterSeconds, seconds) : 0;
-                    var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, asked);
-                    busyRetries++;
-                    LogInfo?.Invoke($"API request retry {busyRetries} after HTTP {result.Status}, wait {wait:0}s");
-                    await Task.Delay(TimeSpan.FromSeconds(wait), cancel);
-                    continue;
-                }
-                return result;
+                if (retry.DelayAfter(result, RetryAfter(message)) is not { } wait) return result;
+                await Task.Delay(wait, cancel);
             }
         }
     }
@@ -99,10 +118,7 @@ public static class ApiRequest
     public static async Task<Response?> Stream(HttpClient http, Func<HttpRequestMessage> makeRequest, string provider, Action<string> onData,
                                                CancellationToken cancel, bool allowErrors = false, int? maxBusyRetries = null)
     {
-        var networkRetried = false;
-        var busyRetries = 0;
-        // 同 Fetch：公司的伺服器、拾音雲端只重試一次
-        var busyLimit = Math.Min(maxBusyRetries ?? RetryDelays.Length, RetryDelays.Length);
+        var retry = new Retry("stream", maxBusyRetries);   // 同 Fetch：公司的伺服器、拾音雲端只重試一次
         using var timeout = new CancellationTokenSource(LLMClient.Timeout);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
         while (true)
@@ -112,11 +128,9 @@ public static class ApiRequest
             catch (OperationCanceledException) when (cancel.IsCancellationRequested) { throw; }
             catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
-                if (!networkRetried && IsRetryable(e))
+                if (retry.DelayAfter(e) is { } wait)
                 {
-                    networkRetried = true;
-                    LogInfo?.Invoke($"API stream retry after network error {e.GetType().Name}");
-                    await Task.Delay(NetworkRetryDelay, cancel);
+                    await Task.Delay(wait, cancel);
                     continue;
                 }
                 throw LLMException.Unreachable(L.F("連不到 %@：%@", provider, e.Message));
@@ -148,15 +162,9 @@ public static class ApiRequest
                 }
                 // 不是串流：讀完整個回應，照 Fetch 的規則處理
                 var result = Parse(await message.Content.ReadAsByteArrayAsync(linked.Token), status);
-                if (busyRetries < busyLimit && RetryableStatuses.Contains(result.Status) && !IsNoCredit(result) && !HasServerKind(result))
+                if (retry.DelayAfter(result, RetryAfter(message)) is { } wait)
                 {
-                    var header = message.Headers.TryGetValues("retry-after", out var values) ? values.FirstOrDefault() : null;
-                    var asked = double.TryParse(header, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
-                        && seconds > 0 ? Math.Min(MaxRetryAfterSeconds, seconds) : 0;
-                    var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, asked);
-                    busyRetries++;
-                    LogInfo?.Invoke($"API stream retry {busyRetries} after HTTP {result.Status}, wait {wait:0}s");
-                    await Task.Delay(TimeSpan.FromSeconds(wait), cancel);
+                    await Task.Delay(wait, cancel);
                     continue;
                 }
                 if (result.Status != 200 && !allowErrors) throw Error(result, provider);
