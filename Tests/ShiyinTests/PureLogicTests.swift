@@ -73,7 +73,9 @@ final class PureLogicTests: XCTestCase {
     // MARK: 檔名裡的日期（design §14）
 
     func testMeetingDateComesFromTheFileName() {
-        let today = date(2026, 3, 10), modified = date(2026, 1, 5)
+        // 檔名的日期照這台電腦的時區
+        let local = Calendar(identifier: .gregorian)
+        let today = local.date(from: DateComponents(year: 2026, month: 3, day: 10, hour: 12))!, modified = local.date(from: DateComponents(year: 2026, month: 1, day: 5, hour: 12))!
         for (name, expected) in [("2026-02-27 週會.m4a", "2026-02-27"), ("REC_20260227_103000.wav", "2026-02-27"), ("2026.2.7.mp3", "2026-02-07"),
                                  ("8_27 例會.m4a", "2025-08-27"), ("3-10.m4a", "2026-03-10"), ("0227.m4a", "2026-02-27"),
                                  ("2026-02-30.m4a", "2026-01-05"), ("週會.m4a", "2026-01-05")] {
