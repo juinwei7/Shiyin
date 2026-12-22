@@ -34,6 +34,8 @@ enum Paths {
     /// 會議頁逐字稿的翻譯（design §106.6、D222）：<會議 id>-<目標語言>.json
     static var translationsDir: URL { home.appendingPathComponent("translations", isDirectory: true) }
     static var tmpDir: URL { home.appendingPathComponent("tmp", isDirectory: true) }
+    /// 背景下載好、等結束拾音時換上的新版（design §142.2）：tmp 每次啟動會清掉，所以另外放
+    static var updatesDir: URL { home.appendingPathComponent("updates", isDirectory: true) }
     static var logsDir: URL { home.appendingPathComponent("logs", isDirectory: true) }
 
     /// 從 Finder 開的 app 只有系統 PATH，外部工具一律在這些目錄找

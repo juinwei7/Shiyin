@@ -122,18 +122,55 @@ struct DeveloperIDNotice: View {
     }
 }
 
-/// 更新下載中、準備安裝時一直顯示（design §12，4.7.1）：網路慢的時候看得出來還在下載
+/// 更新的兩種詢問（design §142.3）
+@MainActor
+enum UpdatePrompt {
+    static func request(_ prompt: Updater.Prompt, model: AppModel) -> ConfirmRequest {
+        let manifest = prompt.manifest
+        // 更新內容只列前幾項（R10.6、design §12）：tag 的說明中英各一段、每段好幾條，整段放進對話框太長
+        let notes = ReleaseNotes.text(manifest.notes, english: MeetingLanguage.interface == .en)
+        let later = {
+            model.updater.prompt = nil
+            UsageStats.shared.updateEvent("later")
+        }
+        switch prompt {
+        case .available:
+            let message = [notes, String(localized: "目前是 \(Updater.currentVersion)。更新時拾音會結束並重新打開，會議資料都會保留。")]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
+            return ConfirmRequest(id: "update", title: String(localized: "拾音 \(manifest.version) 可以更新了"), message: message,
+                                  confirmTitle: String(localized: "下載並更新"), destructive: false, cancelTitle: String(localized: "稍後"),
+                                  onCancel: later) {
+                model.updater.prompt = nil
+                model.noticeMessage = String(localized: "正在下載更新，完成後拾音會自動重新打開")
+                Task { await model.updater.install(manifest, model: model) }
+            }
+        case .ready:
+            let message = [notes, String(localized: "現在重新開啟就會換成新版，會議資料都會保留。也可以先繼續用，下次結束拾音時會自動更新。")]
+                .filter { !$0.isEmpty }.joined(separator: "\n\n")
+            return ConfirmRequest(id: "update", title: String(localized: "拾音 \(manifest.version) 準備好了"), message: message,
+                                  confirmTitle: String(localized: "重新開啟並更新"), destructive: false, cancelTitle: String(localized: "稍後"),
+                                  onCancel: later, waitWhile: { model.updater.holdReadyPrompt }) {
+                model.updater.restartNow()
+            }
+        }
+    }
+}
+
+/// 更新下載中、準備安裝時一直顯示（design §12，4.7.1）：網路慢的時候看得出來還在下載。
+/// 背景下載的不顯示（R169.1），只有使用者按的（design §142.3）
 struct UpdateProgressToast: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        switch model.updater.state {
+        switch model.updater.download?.foreground == true ? model.updater.state : .idle {
         case .downloading:
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Image(systemName: "arrow.down.circle")
                     Text(model.updater.progress?.text ?? model.updater.state.label).monospacedDigit()
-                    Text("下載好會自動重新開啟").foregroundStyle(.secondary)
+                    if model.updater.download?.relaunch == true {
+                        Text("下載好會自動重新開啟").foregroundStyle(.secondary)
+                    }
                 }
                 if let fraction = model.updater.progress?.fraction { ProgressView(value: fraction).tint(.signal) } else { ProgressView().progressViewStyle(.linear) }
             }
@@ -228,23 +265,10 @@ struct MainView: View {
         .modifier(SharedFolderSheets())
         // 重新命名說話者（R160.2）
         .modifier(SpeakerRenameSheets())
-        // 有新版時詢問（R10.6）：拾音樣式的彈窗（R160.1、design §135.1）
-        .onChange(of: model.updater.prompt?.version, initial: true) { _, version in
-            guard let version, let manifest = model.updater.prompt else { return AppDialog.dismiss("update") }
-            // 更新內容只列前幾項（R10.6、design §12）：tag 的說明中英各一段、每段好幾條，整段放進對話框太長
-            let message = [ReleaseNotes.text(manifest.notes, english: MeetingLanguage.interface == .en),
-                           String(localized: "目前是 \(Updater.currentVersion)。更新時拾音會結束並重新打開，會議資料都會保留。")]
-                .filter { !$0.isEmpty }.joined(separator: "\n\n")
-            AppDialog.presentOnMain(ConfirmRequest(id: "update", title: String(localized: "拾音 \(version) 可以更新了"), message: message,
-                                             confirmTitle: String(localized: "下載並更新"), destructive: false, cancelTitle: String(localized: "稍後"),
-                                             onCancel: {
-                                                 model.updater.prompt = nil
-                                                 UsageStats.shared.updateEvent("later")
-                                             }) {
-                model.updater.prompt = nil
-                model.noticeMessage = String(localized: "正在下載更新，完成後拾音會自動重新打開")
-                Task { await model.updater.install(manifest, model: model) }
-            })
+        // 有新版時詢問（R10.6）、背景下載好了問要不要重新開啟（R169.2、design §142.3）：拾音樣式的彈窗（R160.1、design §135.1）
+        .onChange(of: model.updater.prompt, initial: true) { _, prompt in
+            guard let prompt else { return AppDialog.dismiss("update") }
+            AppDialog.presentOnMain(UpdatePrompt.request(prompt, model: model))
         }
         // 刪除、移除、分成兩場的確認（R106、design §80）：同一種彈窗，取代系統的確認對話框
         .sheet(item: Binding(get: { model.activeConfirmation }, set: { if $0 == nil { model.clearConfirmations() } })) { ConfirmSheet(request: $0) }

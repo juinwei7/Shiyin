@@ -307,6 +307,9 @@ public sealed class SettingsWindow : Window
         var row = Ui.Row(10, check, updateLabel);
         if (updater.Current is Updater.State.Available a)
             row.Children.Insert(1, Ui.Button(L.F("下載並更新到 %@", a.Version), () => _ = updater.Install(a.Version), accent: true));
+        // 背景下載好了（R169.7、M§142.3）
+        if (updater.Current is Updater.State.Ready)
+            row.Children.Insert(1, Ui.Button(L.T("重新開啟並更新"), () => _ = App.Current.RestartForUpdate(), accent: true));
         updateRows.Children.Add(row);
         updateBar = updater.Current switch
         {

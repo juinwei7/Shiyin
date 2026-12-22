@@ -19,7 +19,8 @@ enum AppDialog {
     /// 在主視窗最上層的彈窗上打開；主視窗看不到時等它出現（錯誤、麥克風權限、錄音的提醒、有新版）。
     /// 不能丟掉：model 的值還在，onChange 不會再來一次（例如 permissionDenied 只有彈窗的按鈕會清掉）
     static func presentOnMain(_ request: ConfirmRequest) {
-        guard mainWindow != nil else {
+        // 主視窗還沒打開、或這個彈窗現在還不能問（waitWhile）：先記著，之後每 0.5 秒再看
+        guard mainWindow != nil, request.waitWhile?() != true else {
             pending[request.id] = request
             watchMainWindow()
             return

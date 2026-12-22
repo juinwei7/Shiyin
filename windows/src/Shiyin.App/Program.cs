@@ -28,7 +28,10 @@ public static class Program
             catch (IOException) { }
         };
 #endif
+        // 不在啟動時自動套用下載好的更新（M§142.6）：背景下載完、還沒驗證簽章時結束的話，那個更新檔沒驗證過。
+        // 驗證過的版本由 Updater 記著，結束時（WaitExitThenApplyUpdates）或「重新開啟並更新」才套用
         Velopack.VelopackApp.Build()
+            .SetAutoApplyOnStartup(false)
             .OnAfterInstallFastCallback(_ =>
             {
                 AppHost.UseSavedInterfaceLanguage();
@@ -47,6 +50,8 @@ public static class Program
                 Shortcuts.Remove();
             })
             .Run();
+        // 結束後馬上又打開、上次結束交給 Velopack 的更新還在套用：交給 Update.exe 等它套完再打開，這次不打開（不然套用時會被結束掉）
+        if (PendingApply.HandOff(args)) return 0;
         WinRT.ComWrappersSupport.InitializeComWrappers();
         var instance = AppInstance.FindOrRegisterForKey("ShiyinMain");
         if (!instance.IsCurrent)
@@ -136,6 +141,9 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             ShowFatal(e.Message);
             return;
         }
+        // 上次下載、驗證好卻沒套用成（關機、登出、當機）：先套用、重新打開（M§142.6）。
+        // 打開檔案、連結、點通知開的不套用：Velopack 重開時不帶參數，要打開的東西會不見；這次照舊結束時套用
+        if (!LaunchedToOpenSomething() && host.Updater?.ApplyLeftoverAtStartup() == true) return;
         host.ShowMain = id => { if (id is long m) ShowMeeting(m); else ShowMain(); };
         host.ShowMeetingAt = (id, seconds) =>
         {
@@ -186,12 +194,17 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         Debug.DebugMetrics.Start(DispatcherQueue.GetForCurrentThread());
 #endif
         if (host.Updater is { } forRestart) forRestart.BeforeRestart = async () => { await host.OnUI(() => main?.FlushDrafts()); await Task.Run(host.Settings.Flush); };
-        if (host.Updater is { } updater) updater.Changed += () => host.Post(() =>
+        if (host.Updater is { } updater)
         {
-            if (updater.Current is Updater.State.Available a) _ = AskToUpdate(a.Version, a.Notes);
+            // 照 R10.6 先問（行動網路、手動檢查遇到錄音中）、背景下載好了問要不要重新開啟（R169.2、M§142.3）
+            updater.AskToInstall += (version, notes) => host.Post(() => _ = AskToUpdate(version, notes));
+            updater.ReadyToRestart += (version, notes) => host.Post(() => _ = AskToRestart(version, notes));
             // 從設定頁開始下載時，主視窗還開著的詢問收起來：同時只能開一個 ContentDialog，開著的話結束時的確認出不來
-            else if (updater.Current is Updater.State.Downloading or Updater.State.Installing) askDialog?.Hide();
-        });
+            updater.Changed += () => host.Post(() =>
+            {
+                if (updater.Current is Updater.State.Downloading or Updater.State.Installing && updater.DownloadInForeground) askDialog?.Hide();
+            });
+        }
     }
 
     void ShowSettingsUnreadable(string path)
@@ -348,6 +361,14 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         catch (Exception e) { Log.Error($"account dialog failed: {e.GetType().Name}"); }
     }
 
+    /// <summary>這次是為了打開什麼才啟動的（檔案、shiyin:// 連結、通知、轉過來的啟動），不是單純打開拾音</summary>
+    bool LaunchedToOpenSomething()
+    {
+        if (args.Any(a => !a.StartsWith("--")) || early.Count > 0) return true;
+        try { return AppInstance.GetCurrent().GetActivatedEventArgs().Kind != ExtendedActivationKind.Launch; }
+        catch (Exception) { return true; }
+    }
+
     void OpenFiles(IEnumerable<string> arguments)
     {
         if (host is null || main is null) return;
@@ -358,12 +379,19 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
 
     public void Notice(string message) => main?.ShowNotice(message);
 
-    public void ShowMain()
+    /// <summary>offerPending：順便問還沒問成的「準備好了」。結束時打開主視窗問要不要結束的不問（不然先跳更新的詢問）</summary>
+    public void ShowMain() => ShowMain(offerPending: true);
+
+    void ShowMain(bool offerPending)
     {
         if (main is null) return;
         main.AppWindow.Show();
         main.Activate();
+        if (offerPending && pendingRestartOffer is { } offer && host?.Updater?.StagedVersion == offer.Version) _ = AskToRestart(offer.Version, offer.Notes);
     }
+
+    /// <summary>還沒問成的「準備好了」（R169.2）</summary>
+    (string Version, string? Notes)? pendingRestartOffer;
 
     /// <summary>打開詞彙表（R129.2、R129.3，同 Mac 的 showGlossary）：主視窗拿到前景、側欄選到「詞彙」。設定頁的「打開詞彙表」用</summary>
     public void ShowGlossary()
@@ -544,6 +572,46 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         if (await updater.Install(version) is { } reason) main.ShowError(L.F("更新失敗：%@", reason));
     }
 
+    /// <summary>背景下載好了（R169.2、M§142.3）：「重新開啟並更新」或「稍後」（結束拾音時自動套用）</summary>
+    async Task AskToRestart(string version, string? notes)
+    {
+        if (host?.Updater is not { } updater) return;
+        // 主視窗還沒準備好、收在系統匣（關掉只是藏起來，XamlRoot 還在，對話框會開在看不到的視窗上，打開時已經在會議中也照樣蓋著，
+        // 第十八次 code review）、別的更新詢問開著：等主視窗打開時再問（ShowMain，那時再看忙不忙），不然這次執行就不會再問
+        if (main?.XamlRoot is null || !main.AppWindow.IsVisible || askDialog is not null) { pendingRestartOffer = (version, notes); return; }
+        pendingRestartOffer = null;
+        // 主視窗收著的期間開始了錄音、轉錄（打開時才問到這裡）：會議中不問，等結束（R169.2）
+        if (updater.HoldReadyPrompt) { updater.OfferWhenIdle(version); return; }
+        var (items, more) = ReleaseNotes.Brief(notes ?? "", L.English);
+        var brief = string.Join("\n", items.Select(i => "• " + (L.English ? i : L.Ui(i))).Concat(more > 0 ? [L.F("……還有 %lld 項，完整說明在官網。", more)] : []));
+        var text = string.Join("\n\n", new[] { brief, L.T("現在重新開啟就會換成新版，會議資料都會保留。也可以先繼續用，下次結束拾音時會自動更新。") }.Where(t => t.Length > 0));
+        var dialog = new ContentDialog
+        {
+            XamlRoot = main.XamlRoot, Title = Ui.DialogTitle(L.F("拾音 %@ 準備好了", version)), Content = Ui.Text(text),
+            PrimaryButtonText = L.T("重新開啟並更新"), CloseButtonText = L.T("稍後"),
+        };
+        askDialog = dialog;
+        ContentDialogResult result;
+        try { result = await Dialogs.Show(dialog); }
+        catch (Exception e)
+        {
+            // 問不成：留著，下次打開主視窗再問
+            Log.Error($"update dialog failed: {e.GetType().Name}");
+            pendingRestartOffer = (version, notes);
+            return;
+        }
+        finally { askDialog = null; }
+        if (result != ContentDialogResult.Primary) { updater.Later(); return; }
+        await RestartForUpdate();
+    }
+
+    /// <summary>「重新開啟並更新」（主視窗的詢問、設定頁）：錄音、工作中不重開，提示原因</summary>
+    internal async Task RestartForUpdate()
+    {
+        if (host?.Updater is not { } updater) return;
+        if (await updater.RestartNow() is { } notice) main?.ShowNotice(notice);
+    }
+
     // MARK: 系統匣（R27 R1.7、R11.1）
 
     void BuildTray()
@@ -685,11 +753,11 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         if (host is null) { Exit(); return; }
         var recording = host.Recorder.IsRecording;
         var busy = host.Runner.IsBusy;
-        // 更新下載中（R10.6）：下載好之後的「準備安裝」是更新器自己要結束重開，不問
-        var updating = host.Updater?.Current is Updater.State.Downloading;
+        // 更新下載中（R10.6）：下載好之後的「準備安裝」是更新器自己要結束重開，不問；背景下載的也不問（R169.8，下次打開再下載）
+        var updating = host.Updater is { Current: Updater.State.Downloading, DownloadInForeground: true };
         if ((recording || busy || updating) && !confirmed && main?.XamlRoot is not null)
         {
-            ShowMain();
+            ShowMain(offerPending: false);
             var info = new List<string>();
             if (recording) info.Add(L.T("錄音會先存好，下次開啟拾音時開始轉錄。"));
             if (busy) info.Add(L.T("進行中的轉錄或整理會中斷，下次開啟時從頭重跑。"));
@@ -710,6 +778,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         // 等工作停下來的時候（最多十幾秒）又打的字
         main?.FlushDrafts();
         await Task.Run(host.Settings.Flush);
+        // 背景下載好的新版（R169.3、M§142.6）：交給 Velopack 在結束後套用
+        host.Updater?.ApplyOnExit();
         host.Close();
         tray?.Dispose();
         island?.Close();

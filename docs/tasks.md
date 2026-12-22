@@ -95,6 +95,11 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [~] **ST4 發布後看數字**：程式做完（Mac、Windows、worker，2026-12-18 驗過、推上 main）；正式的 D1 已跑 `migrate-summarizer-state.sql`、worker 已部署（2026-12-18，version 957ecf3c，部署後舊版 app 送的照常收進來）；剩跟下一版一起發布
   - 驗證：發布後隔天 `SELECT platform, state_summarizer, COUNT(*) FROM usage_daily WHERE date >= <發布日> AND state_summarizer IS NOT NULL GROUP BY 1, 2` 有值；有錄音、沒拿過紀錄的那些電腦分得出還沒設定、不整理
 
+## 更新在背景下載好、結束時換上（R169，design §142、design-windows §14.2，D277）
+
+- [~] **AU1 Windows 的計量付費連線**：虛擬機上走完了背景下載、「準備好了」、「稍後」後結束換上（沒有自己重開）、「重新開啟並更新」、主視窗收在系統匣時打開才問（2026-12-22）；計量付費連線在虛擬機的有線網路設不了，只有單元測試（`MeteredNetworkAsksFirst`）。驗證：真的 Windows 把 Wi-Fi 設成計量付費連線，自動檢查跳「可以更新了」、沒有先下載。
+- [~] **AU2 發布後看統計**：背景下載要等「有這個改動的版本」之後再發一版才會用到。那一版發布後一週，看匿名統計的版本分布：最新版的比例比以前（6.0.0 時 81～84% 在 5.5.3 以上）高、`failedDownload` 沒有暴增。
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

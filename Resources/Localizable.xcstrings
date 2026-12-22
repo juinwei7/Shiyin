@@ -135,6 +135,23 @@
         }
       }
     },
+    "%@ 已經下載好，結束拾音時會自動更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已经下载好，退出拾音时会自动更新"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is downloaded and will be installed when you quit Shiyin"
+          }
+        }
+      }
+    },
     "%@ 建立的": {
       "extractionState": "manual",
       "localizations": {
@@ -14345,23 +14362,6 @@
         }
       }
     },
-    "已取消更新，舊版沒有改動": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Update cancelled. The current version was not changed"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已取消更新，旧版没有改动"
-          }
-        }
-      }
-    },
     "已取消轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -18513,6 +18513,23 @@
         }
       }
     },
+    "拾音 %@ 準備好了": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音 %@ 准备好了"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin %@ is ready"
+          }
+        }
+      }
+    },
     "拾音 API key（%@）": {
       "extractionState": "manual",
       "localizations": {
@@ -18764,6 +18781,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Shiyin doesn't have access to Reminders. Allow Shiyin in System Settings → Privacy & Security → Reminders."
+          }
+        }
+      }
+    },
+    "拾音沒有結束：先關掉開著的視窗，再按一次「重新開啟並更新」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音没有结束：先关掉开着的窗口，再按一次“重新打开并更新”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin didn't quit. Close any open windows, then click “Relaunch and Update” again."
           }
         }
       }
@@ -27112,6 +27146,23 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "現在重新開啟就會換成新版，會議資料都會保留。也可以先繼續用，下次結束拾音時會自動更新。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "现在重新打开就会换成新版，会议资料都会保留。也可以先继续用，下次退出拾音时会自动更新。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunch now to switch to the new version; your meetings are kept. Or keep working, and it will be installed the next time you quit Shiyin."
           }
         }
       }
@@ -37217,6 +37268,23 @@
         }
       }
     },
+    "重新開啟並更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开并更新"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunch and Update"
+          }
+        }
+      }
+    },
     "重新開始": {
       "extractionState": "manual",
       "localizations": {
@@ -38318,6 +38386,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "录音或导入"
+          }
+        }
+      }
+    },
+    "錄音或轉錄、整理結束後再重新開啟；不然結束拾音時也會自動更新": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音或转写、整理结束后再重新打开；不然退出拾音时也会自动更新"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Relaunch after recording, transcription and notes are done, or the update will be installed when you quit Shiyin"
           }
         }
       }

@@ -745,7 +745,7 @@ final class AppModel {
         // 定時停止的時間到了，開始倒數（R110.3）
         recorder.onStopTimerDue = { [weak self] in self?.showStopTimerPrompt() }
         GlobalHotKey.shared.setEnabled(AppSettings.globalHotKey)
-        updater.scheduleAutomaticChecks()
+        updater.scheduleAutomaticChecks(model: self)
         UsageStats.shared.touch()
         UsageStats.shared.scheduleAutomaticSends()
         refreshEnvironment()
@@ -830,7 +830,8 @@ final class AppModel {
         switch updater.state {
         case .upToDate: noticeMessage = String(localized: "已是最新版本（\(Updater.currentVersion)）")
         case .failed(let reason): errorMessage = String(localized: "檢查更新失敗：\(reason)")
-        case .available: openMainWindow?()
+        // 準備好、要問、下載中（R169.6）：彈窗和進度都在主視窗
+        case .available, .ready, .downloading, .installing: openMainWindow?()
         default: break
         }
     }

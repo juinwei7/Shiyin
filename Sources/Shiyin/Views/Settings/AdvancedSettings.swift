@@ -68,6 +68,11 @@ struct AdvancedSettings: View {
                             Button("下載並更新到 \(manifest.version)") { Task { await model.updater.install(manifest, model: model) } }
                                 .primaryActionStyle()
                         }
+                        // 背景下載好了（R169.7、design §142.3）
+                        if case .ready = model.updater.state {
+                            Button("重新開啟並更新") { model.updater.restartNow() }
+                                .primaryActionStyle()
+                        }
                         Text(model.updater.progress?.text ?? model.updater.state.label)
                             .font(.callout)
                             .foregroundStyle(isFailure ? .red : .secondary)

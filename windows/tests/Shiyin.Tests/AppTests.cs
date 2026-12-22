@@ -1219,18 +1219,39 @@ public sealed class AppTests : IDisposable
         public string CurrentVersion => "3.6.0";
         public string Arch => "x64";
         public bool Applied { get; private set; }
+        public bool AppliedOnExit { get; private set; }
         public bool Deleted { get; private set; }
-        public Task<(string Version, string? Notes)?> Check(CancellationToken cancel) => Task.FromResult<(string, string?)?>((version, "說明"));
+        public bool IsMetered { get; set; }
+        /// <summary>每次回報進度時（測試在這裡開始錄音）</summary>
+        public Action? OnProgress { get; set; }
+        /// <summary>檢查時找到的版本（測試中途換成更新的）</summary>
+        public string Found { get; set; } = version;
+        /// <summary>每次檢查依序等一個（模擬兩個檢查同時在等網路）</summary>
+        public Queue<Task> CheckGates { get; } = new();
+        /// <summary>檢查時丟的例外（例如 HttpClient 逾時的 TaskCanceledException）</summary>
+        public Exception? CheckError { get; set; }
+        public async Task<(string Version, string? Notes)?> Check(CancellationToken cancel)
+        {
+            if (CheckGates.TryDequeue(out var gate)) await gate;
+            if (CheckError is { } error) throw error;
+            return (Found, "說明");
+        }
         public async Task<IReadOnlyDictionary<string, string>> Download(string v, Action<int> progress, CancellationToken cancel)
         {
             Downloads++;
-            foreach (var p in progressSteps ?? []) progress(p);
-            if (gate is not null) await gate;
+            Present.Add(v);
+            foreach (var p in progressSteps ?? []) { OnProgress?.Invoke(); progress(p); }
+            if (gate is not null) await gate.WaitAsync(cancel);
+            cancel.ThrowIfCancellationRequested();
             return files;
         }
         public Task<(byte[] Manifest, string Signature)> FetchManifest(string v, CancellationToken cancel) => Task.FromResult((manifest, signature));
-        public void DeleteDownloads(string v) => Deleted = true;
+        public void DeleteDownloads(string v) { Deleted = true; Present.Remove(v); }
+        /// <summary>還在的更新檔（下載過、沒刪掉的版本）；測試可以拿掉，當成 Velopack 清掉了</summary>
+        public HashSet<string> Present { get; } = [];
+        public bool HasDownloaded(string v) => Present.Contains(v);
         public void ApplyAndRestart(string v) => Applied = true;
+        public void ApplyOnExit(string v) => AppliedOnExit = true;
     }
 
     [Fact]
@@ -1254,7 +1275,6 @@ public sealed class AppTests : IDisposable
             {
                 BeforeRestart = () => { Assert.False(platform.Applied); saved++; return Task.CompletedTask; },
             };
-            await updater.Check(userInitiated: true);
             var reason = await updater.Install(version);
             Assert.Equal(reason is not null, platform.Deleted);
             return (platform.Applied, reason);
@@ -1345,6 +1365,489 @@ public sealed class AppTests : IDisposable
         busy = true;
         Assert.Contains("進行中", await updater.Install("3.6.1"));
         Assert.Equal(["started", "failed", "failedBusy"], events);
+    }
+
+    /// <summary>找到新版怎麼做（R169、M§142.1）：同 Mac 的 UpdaterTests.testNewVersionAction（Windows 沒有「不能寫入」）</summary>
+    [Fact]
+    public void NewVersionActions()
+    {
+        Updater.NewVersionAction Decide(string? staged = null, bool user = false, bool recording = false, bool metered = false) =>
+            Updater.Decide("9.1.0", staged, user, recording, metered);
+        Assert.Equal(Updater.NewVersionAction.Stage, Decide());
+        Assert.Equal(Updater.NewVersionAction.Stage, Decide(user: true));
+        Assert.Equal(Updater.NewVersionAction.Nothing, Decide(staged: "9.1.0"));
+        Assert.Equal(Updater.NewVersionAction.OfferAgain, Decide(staged: "9.1.0", user: true));
+        Assert.Equal(Updater.NewVersionAction.Stage, Decide(staged: "9.0.0"));
+        Assert.Equal(Updater.NewVersionAction.Ask, Decide(metered: true));
+        Assert.Equal(Updater.NewVersionAction.Ask, Decide(user: true, metered: true));
+        Assert.Equal(Updater.NewVersionAction.WaitThenStage, Decide(recording: true));
+        // 錄音中的自動檢查遇到計量付費連線也等錄完才問，不在會議中跳出來
+        Assert.Equal(Updater.NewVersionAction.WaitThenStage, Decide(recording: true, metered: true));
+        Assert.Equal(Updater.NewVersionAction.Ask, Decide(user: true, recording: true));
+        Assert.Equal(Updater.NewVersionAction.Ask, Decide(user: true, recording: true, metered: true));
+    }
+
+    /// <summary>驗證過的更新檔：說明、簽章都對的假平台</summary>
+    FakeUpdates SignedUpdates(out string publicKey, int[]? progress = null, Task? gate = null)
+    {
+        var (privateKey, pub) = UpdateSignature.Generate();
+        publicKey = pub;
+        var package = Path.Combine(home.Path, "ShiyinApp-3.6.1-full.nupkg");
+        File.WriteAllBytes(package, Encoding.UTF8.GetBytes("package"));
+        var manifest = new UpdateManifest("3.6.1", "x64", [new("ShiyinApp-3.6.1-full.nupkg", 7, ModelStore.Sha256(package).GetAwaiter().GetResult())]);
+        var bytes = Encoding.UTF8.GetBytes(manifest.Json());
+        return new FakeUpdates("3.6.1", new() { ["ShiyinApp-3.6.1-full.nupkg"] = package }, bytes, UpdateSignature.Sign(bytes, privateKey), progress, gate);
+    }
+
+    /// <summary>
+    /// 背景下載好、結束時套用（R169.1～R169.3）：自動檢查不先問、下載驗證好才問一次（「準備好了」），不重開；
+    /// 結束時交給 Velopack 套用；再自動檢查不再下載、不再問，手動檢查再問一次
+    /// </summary>
+    [Fact]
+    public async Task BackgroundUpdateIsReadyThenAppliedOnExit()
+    {
+        var platform = SignedUpdates(out var publicKey);
+        var events = new List<string>();
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false, events.Add, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        var asked = new List<string>();
+        var ready = new List<string>();
+        updater.AskToInstall += (v, _) => asked.Add(v);
+        updater.ReadyToRestart += (v, n) => ready.Add($"{v} {n}");
+        await updater.Check(userInitiated: false);
+        Assert.False(updater.DownloadInForeground);
+        await updater.Staging!;
+        await Until(() => ready.Count == 1);
+        Assert.Equal(new Updater.State.Ready("3.6.1", "說明"), updater.Current);
+        Assert.Equal("3.6.1 已經下載好，結束拾音時會自動更新", updater.Current.Label);
+        Assert.Equal(["3.6.1 說明"], ready);
+        Assert.Empty(asked);
+        Assert.False(platform.Applied);
+        Assert.Equal(["started", "prompted"], events);
+
+        await updater.Check(userInitiated: false);
+        Assert.Equal(1, platform.Downloads);
+        await Task.Delay(100);
+        Assert.Single(ready);
+        await updater.Check(userInitiated: true);
+        await Until(() => ready.Count == 2);
+        Assert.Equal(1, platform.Downloads);
+
+        updater.ApplyOnExit();
+        Assert.True(platform.AppliedOnExit);
+        Assert.False(platform.Applied);
+    }
+
+    /// <summary>計量付費連線（R169.4）：照 R10.6 先問、不下載</summary>
+    [Fact]
+    public async Task MeteredNetworkAsksFirst()
+    {
+        var platform = SignedUpdates(out var publicKey);
+        platform.IsMetered = true;
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false);
+        var asked = new List<string>();
+        updater.AskToInstall += (v, _) => asked.Add(v);
+        await updater.Check(userInitiated: false);
+        Assert.Equal(["3.6.1"], asked);
+        Assert.Null(updater.Staging);
+        Assert.Equal(0, platform.Downloads);
+        Assert.IsType<Updater.State.Available>(updater.Current);
+    }
+
+    /// <summary>
+    /// 錄音（R169.5）：錄音中不開始下載，錄完才下載；背景下載中開始錄音就停下來（不算失敗），錄完重新下載。
+    /// 工作中（轉錄、整理）可以下載，但「準備好了」等工作結束才問；「重新開啟並更新」說要等
+    /// </summary>
+    [Fact]
+    public async Task BackgroundUpdateWaitsForRecording()
+    {
+        var platform = SignedUpdates(out var publicKey, progress: [10, 50]);
+        var events = new List<string>();
+        var (recording, working) = (true, false);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => recording || working, events.Add, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+        var ready = 0;
+        updater.ReadyToRestart += (_, _) => ready++;
+        await updater.Check(userInitiated: false);
+        await Task.Delay(100);
+        Assert.Equal(0, platform.Downloads);
+        Assert.IsType<Updater.State.Available>(updater.Current);
+
+        // 錄完了、開始下載；下載到一半又開始錄音
+        platform.OnProgress = () => { if (platform.Downloads == 1) recording = true; };
+        recording = false;
+        await Until(() => platform.Downloads == 1 && recording);
+        await Until(() => updater.Current is Updater.State.Available);
+        Assert.True(platform.Deleted);
+        Assert.DoesNotContain("failed", events);
+
+        // 錄完：重新下載；這時在轉錄，準備好了先不問
+        platform.OnProgress = null;
+        working = true;
+        recording = false;
+        await updater.Staging!;
+        Assert.Equal(2, platform.Downloads);
+        Assert.IsType<Updater.State.Ready>(updater.Current);
+        await Task.Delay(100);
+        Assert.Equal(0, ready);
+        Assert.Contains("結束後再重新開啟", await updater.RestartNow());
+        Assert.False(platform.Applied);
+        working = false;
+        await Until(() => ready == 1);
+        Assert.Null(await updater.RestartNow());
+        Assert.True(platform.Applied);
+    }
+
+    /// <summary>
+    /// 下載好的新版跟 Current 分開記（code review 2026-12-22）：之後檢查到更新的版本（先問、下載失敗）時，下載好的照樣結束時套用。
+    /// 背景下載中手動檢查：改成使用者按的（主視窗看得到進度、結束前會問）
+    /// </summary>
+    [Fact]
+    public async Task StagedUpdateSurvivesNewerVersion()
+    {
+        var gate = new TaskCompletionSource();
+        var platform = SignedUpdates(out var publicKey, progress: [10], gate: gate.Task);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        await updater.Check(userInitiated: false);
+        await Until(() => updater.Current is Updater.State.Downloading);
+        Assert.False(updater.DownloadInForeground);
+        await updater.Check(userInitiated: true);
+        Assert.True(updater.DownloadInForeground);
+        gate.SetResult();
+        await updater.Staging!;
+        Assert.Equal("3.6.1", updater.StagedVersion);
+
+        platform.Found = "3.6.2";
+        platform.IsMetered = true;
+        await updater.Check(userInitiated: false);
+        Assert.Equal(new Updater.State.Available("3.6.2", "說明"), updater.Current);
+        // 3.6.2 下載了但說明是 3.6.1 的：驗證不過，照樣是 3.6.1 準備好
+        Assert.NotNull(await updater.Install("3.6.2"));
+        Assert.Equal(new Updater.State.Ready("3.6.1", "說明"), updater.Current);
+        updater.ApplyOnExit();
+        Assert.True(platform.AppliedOnExit);
+    }
+
+    /// <summary>
+    /// 下載更新的版本時 Velopack 清掉了下載好的那一版、新的又驗證不過：不再說「準備好了」，結束時也不套用（code review 2026-12-22）
+    /// </summary>
+    [Fact]
+    public async Task StagedUpdateForgottenWhenPackageIsGone()
+    {
+        var platform = SignedUpdates(out var publicKey, progress: [10]);
+        var settings = AppSettings.InMemory();
+        var updater = new Updater(platform, publicKey, settings, () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        await updater.Check(userInitiated: false);
+        await updater.Staging!;
+        Assert.Equal("3.6.1", updater.StagedVersion);
+        platform.Found = "3.6.2";
+        platform.OnProgress = () => platform.Present.Remove("3.6.1");
+        Assert.NotNull(await updater.Install("3.6.2"));
+        Assert.Null(updater.StagedVersion);
+        Assert.IsType<Updater.State.Failed>(updater.Current);
+        updater.ApplyOnExit();
+        Assert.False(platform.AppliedOnExit);
+        Assert.Null(settings.String("updateStagedVersion"));
+    }
+
+    /// <summary>
+    /// 當機、強制結束後下次打開（Velopack 啟動時不自動套用）：驗證過的那一版找回來，結束時套用；更新檔不在了就忘掉
+    /// </summary>
+    [Fact]
+    public async Task StagedUpdateRestoredAfterCrash()
+    {
+        var platform = SignedUpdates(out var publicKey);
+        var settings = AppSettings.InMemory();
+        var first = new Updater(platform, publicKey, settings, () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        await first.Check(userInitiated: false);
+        await first.Staging!;
+
+        var next = new Updater(platform, publicKey, settings, () => false, null, () => false);
+        next.Restore();
+        Assert.Equal(new Updater.State.Ready("3.6.1", null), next.Current);
+        next.ApplyOnExit();
+        Assert.True(platform.AppliedOnExit);
+
+        platform.Present.Clear();
+        var gone = new Updater(platform, publicKey, settings, () => false, null, () => false);
+        gone.Restore();
+        Assert.Null(gone.StagedVersion);
+        Assert.IsType<Updater.State.Idle>(gone.Current);
+        Assert.Null(settings.String("updateStagedVersion"));
+    }
+
+    /// <summary>背景下載中手動檢查（改成使用者按的）：之後開始錄音也不停下來，下載好馬上問（code review 2026-12-22）</summary>
+    [Fact]
+    public async Task PromotedDownloadIsNotPausedByRecording()
+    {
+        var gate = new TaskCompletionSource();
+        var recording = false;
+        var platform = SignedUpdates(out var publicKey, progress: [10], gate: gate.Task);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false, null, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+        var offered = 0;
+        updater.ReadyToRestart += (_, _) => offered++;
+        await updater.Check(userInitiated: false);
+        await Until(() => updater.Current is Updater.State.Downloading);
+        await updater.Check(userInitiated: true);
+        recording = true;
+        gate.SetResult();
+        await updater.Staging!;
+        Assert.Equal("3.6.1", updater.StagedVersion);
+        await Until(() => offered == 1);
+    }
+
+    /// <summary>
+    /// 等錄音結束的期間又檢查到更新的版本：錄完下載新的那一版；背景下載中結束拾音：下次打開就再檢查（code review 2026-12-22）
+    /// </summary>
+    [Fact]
+    public async Task BackgroundWaitTakesNewestVersionAndRetriesAfterQuit()
+    {
+        var recording = true;
+        var platform = SignedUpdates(out var publicKey);
+        var settings = AppSettings.InMemory();
+        var updater = new Updater(platform, publicKey, settings, () => false, null, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+        platform.Found = "3.6.0.5";
+        await updater.Check(userInitiated: false);
+        var waiting = updater.Staging!;
+        platform.Found = "3.6.1";
+        await updater.Check(userInitiated: false);
+        Assert.Equal(new Updater.State.Available("3.6.1", "說明"), updater.Current);
+
+        // 還在等錄音時結束：下次打開不用等 24 小時
+        updater.ApplyOnExit();
+        Assert.False(platform.AppliedOnExit);
+        Assert.True(DateTimeOffset.UtcNow.ToUnixTimeSeconds() - settings.Double("updateLastChecked")!.Value >= 24 * 3600 - 5);
+
+        recording = false;
+        await waiting;
+        Assert.Equal("3.6.1", updater.StagedVersion);
+        Assert.Equal(1, platform.Downloads);
+    }
+
+    /// <summary>手動檢查開始的下載，好的時候正在錄音、轉錄：等忙完才問「準備好了」，不在會議中跳出來（code review 2026-12-22）</summary>
+    [Fact]
+    public async Task ManualDownloadWaitsUntilNotBusyToAsk()
+    {
+        var busy = false;
+        var gate = new TaskCompletionSource();
+        var platform = SignedUpdates(out var publicKey, progress: [10], gate: gate.Task);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        var offered = 0;
+        updater.ReadyToRestart += (_, _) => offered++;
+        await updater.Check(userInitiated: true);
+        await Until(() => updater.Current is Updater.State.Downloading);
+        busy = true;
+        gate.SetResult();
+        await updater.Staging!;
+        Assert.Equal("3.6.1", updater.StagedVersion);
+        await Task.Delay(200);
+        Assert.Equal(0, offered);
+        busy = false;
+        await Until(() => offered == 1);
+    }
+
+    /// <summary>
+    /// 關機、登出、當機時沒套用成（Windows 不會經過「結束拾音」）：下次打開、主視窗出來前先套用並重開；
+    /// 同一版只試一次，套用失敗、重開還是舊版的話照舊結束時套用（code review 2026-12-22）
+    /// </summary>
+    [Fact]
+    public async Task LeftoverUpdateAppliedAtStartupOnce()
+    {
+        var platform = SignedUpdates(out var publicKey);
+        var settings = AppSettings.InMemory();
+        var first = new Updater(platform, publicKey, settings, () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        Assert.False(first.ApplyLeftoverAtStartup());
+        await first.Check(userInitiated: false);
+        await first.Staging!;
+
+        var next = new Updater(platform, publicKey, settings, () => false, null, () => false);
+        Assert.True(next.ApplyLeftoverAtStartup());
+        Assert.True(platform.Applied);
+
+        var again = new Updater(platform, publicKey, settings, () => false, null, () => false);
+        Assert.False(again.ApplyLeftoverAtStartup());
+        again.Restore();
+        Assert.Equal("3.6.1", again.StagedVersion);
+        again.ApplyOnExit();
+        Assert.True(platform.AppliedOnExit);
+    }
+
+    /// <summary>
+    /// 同一版不問兩次：還在等忙完的詢問被手動檢查的詢問取代；「重新開啟並更新」時更新檔被清掉了要說（code review 2026-12-22）
+    /// </summary>
+    [Fact]
+    public async Task ReadyOfferedOnceAndMissingPackageReported()
+    {
+        var busy = true;
+        var platform = SignedUpdates(out var publicKey);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        var offered = 0;
+        updater.ReadyToRestart += (_, _) => offered++;
+        await updater.Check(userInitiated: false);
+        await updater.Staging!;
+        await Task.Delay(100);
+        Assert.Equal(0, offered);
+        // 手動檢查（已經準備好）：馬上問一次
+        await updater.Check(userInitiated: true);
+        await Until(() => offered == 1);
+        busy = false;
+        await Task.Delay(200);
+        Assert.Equal(1, offered);
+
+        platform.Present.Clear();
+        Assert.NotNull(await updater.RestartNow());
+        Assert.False(platform.Applied);
+        Assert.Null(updater.StagedVersion);
+    }
+
+    /// <summary>背景下載中按「下載並更新」：接手這次下載（看得到進度），下載好就重新開啟（code review 2026-12-22）</summary>
+    [Fact]
+    public async Task InstallTakesOverBackgroundDownload()
+    {
+        var gate = new TaskCompletionSource();
+        var platform = SignedUpdates(out var publicKey, progress: [10], gate: gate.Task);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        await updater.Check(userInitiated: false);
+        await Until(() => updater.Current is Updater.State.Downloading);
+        Assert.Null(await updater.Install("3.6.1"));
+        Assert.True(updater.DownloadInForeground);
+        Assert.False(platform.Applied);
+        gate.SetResult();
+        await updater.Staging!;
+        Assert.True(platform.Applied);
+        Assert.Equal(1, platform.Downloads);
+    }
+
+    /// <summary>手動檢查等網路的期間自動檢查開始了背景下載：不再下載一次，改成使用者按的（看得到進度；code review 2026-12-22）</summary>
+    [Fact]
+    public async Task ManualCheckJoinsDownloadStartedDuringCheck()
+    {
+        var download = new TaskCompletionSource();
+        var platform = SignedUpdates(out var publicKey, progress: [10], gate: download.Task);
+        var auto = new TaskCompletionSource();
+        var manual = new TaskCompletionSource();
+        platform.CheckGates.Enqueue(auto.Task);
+        platform.CheckGates.Enqueue(manual.Task);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        var a = updater.Check(userInitiated: false);
+        var m = updater.Check(userInitiated: true);
+        auto.SetResult();
+        await a;
+        await Until(() => updater.Current is Updater.State.Downloading);
+        Assert.False(updater.DownloadInForeground);
+        manual.SetResult();
+        await m;
+        Assert.True(updater.DownloadInForeground);
+        Assert.IsType<Updater.State.Downloading>(updater.Current);
+        download.SetResult();
+        await updater.Staging!;
+        Assert.Equal(1, platform.Downloads);
+    }
+
+    /// <summary>
+    /// 主視窗收著、打開時已經在錄音、轉錄：「準備好了」先不問，等不忙了再問；手動檢查的照樣馬上問（R169.2，code review 2026-12-22）
+    /// </summary>
+    [Fact]
+    public async Task ReadyPromptHeldWhileBusy()
+    {
+        var busy = false;
+        var platform = SignedUpdates(out var publicKey);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        var offered = 0;
+        updater.ReadyToRestart += (_, _) => offered++;
+        await updater.Check(userInitiated: false);
+        await updater.Staging!;
+        await Until(() => offered == 1);
+        busy = true;
+        Assert.True(updater.HoldReadyPrompt);
+        updater.OfferWhenIdle("3.6.1");
+        await Task.Delay(150);
+        Assert.Equal(1, offered);
+        busy = false;
+        await Until(() => offered == 2);
+        Assert.False(updater.HoldReadyPrompt);
+
+        busy = true;
+        await updater.Check(userInitiated: true);
+        await Until(() => offered == 3);
+        Assert.False(updater.HoldReadyPrompt);
+    }
+
+    /// <summary>結束時已經交給 Velopack 套用、馬上又打開：啟動時不再套用一次（第十三次 code review）</summary>
+    [Fact]
+    public async Task ReopenAfterExitApplyDoesNotApplyAgain()
+    {
+        var platform = SignedUpdates(out var publicKey);
+        var settings = AppSettings.InMemory();
+        var first = new Updater(platform, publicKey, settings, () => false, null, () => false) { Poll = TimeSpan.FromMilliseconds(20) };
+        await first.Check(userInitiated: false);
+        await first.Staging!;
+        first.ApplyOnExit();
+        Assert.True(platform.AppliedOnExit);
+
+        var reopened = new Updater(platform, publicKey, settings, () => false, null, () => false);
+        Assert.False(reopened.ApplyLeftoverAtStartup());
+        Assert.False(platform.Applied);
+    }
+
+    /// <summary>檢查逾時（HttpClient 丟 TaskCanceledException）：算檢查失敗，不停在「正在檢查」（第十四次 code review）</summary>
+    [Fact]
+    public async Task CheckTimeoutIsAFailure()
+    {
+        var platform = SignedUpdates(out var publicKey);
+        platform.CheckError = new TaskCanceledException("timeout");
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => false, null, () => false);
+        await updater.Check(userInitiated: false);
+        Assert.IsType<Updater.State.Failed>(updater.Current);
+    }
+
+    /// <summary>
+    /// 等錄音結束的背景下載：錄完時換成計量付費連線就不下載、改成先問；檢查決定先問了，迴圈也不再自己下載（R169.4，第十九次 code review）
+    /// </summary>
+    [Fact]
+    public async Task BackgroundWaitAsksWhenNetworkBecomesMetered()
+    {
+        var recording = true;
+        var platform = SignedUpdates(out var publicKey);
+        var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => recording, null, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+        var asked = new List<string>();
+        updater.AskToInstall += (v, _) => asked.Add(v);
+        await updater.Check(userInitiated: false);
+        Assert.IsType<Updater.State.Available>(updater.Current);
+        platform.IsMetered = true;
+        recording = false;
+        await updater.Staging!;
+        Assert.Equal(["3.6.1"], asked);
+        Assert.Equal(0, platform.Downloads);
+
+        // 錄音中手動檢查（先問）：背景的迴圈停掉，錄完不自己下載
+        recording = true;
+        platform.IsMetered = false;
+        var second = new Updater(platform, publicKey, AppSettings.InMemory(), () => recording, null, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+        await second.Check(userInitiated: false);
+        var loop = second.Staging!;
+        await second.Check(userInitiated: true);
+        recording = false;
+        await loop;
+        Assert.Equal(0, platform.Downloads);
+
+        // 一開始就是計量付費連線、錄音中自動檢查：錄音中不問（不在會議中跳出來），錄完才問，也不下載（第二十一次 code review）
+        recording = true;
+        platform.IsMetered = true;
+        var third = new Updater(platform, publicKey, AppSettings.InMemory(), () => recording, null, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+        var thirdAsked = new List<string>();
+        third.AskToInstall += (v, _) => thirdAsked.Add(v);
+        await third.Check(userInitiated: false);
+        await Task.Delay(100);
+        Assert.Empty(thirdAsked);
+        recording = false;
+        await third.Staging!;
+        Assert.Equal(["3.6.1"], thirdAsked);
+        Assert.Equal(0, platform.Downloads);
+    }
+
+    static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(10);
+        Assert.True(condition());
     }
 
     /// <summary>更新失敗的原因（R149.4）：鍵同 Mac 的 UsageStats.UpdateFailure（Mac 的 testUpdateFailureReason）</summary>

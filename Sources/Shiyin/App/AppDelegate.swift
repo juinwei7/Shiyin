@@ -24,6 +24,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         DebugControl.install()
         #endif
+        // 關機、登出、重新開機（design §142.4）：主視窗開著彈窗時 app 結束不了，系統會說拾音取消了登出。
+        // 更新的詢問是自己跳出來的（人可能不在電腦前），先收起來，結束時照樣換上新版
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.willPowerOffNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                AppModel.shared.updater.prompt = nil
+                AppDialog.dismiss("update")
+            }
+        }
     }
 
     /// iCloud 同步的通知（design §124.3）：別台改了，馬上拉一輪
@@ -64,6 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 結束前讓還開著的編輯器存草稿（design §21.15、R20.6）
     func applicationWillTerminate(_ notification: Notification) {
         NotificationCenter.default.post(name: .flushDrafts, object: nil)
+        // 有背景下載好的新版就換上（R169.3、design §142.4）：這時錄音已經存好、工作已經停了
+        AppModel.shared.updater.installOnQuit()
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -77,8 +87,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         let recording = model.recorder.isRecording
         let busy = model.runner.isBusy
-        // 更新器自己下載完、替換前結束時狀態是「準備安裝」，不會問
-        let updating = model.updater.state == .downloading
+        // 更新器自己下載完、替換前結束時狀態是「準備安裝」，不會問；背景下載的也不問（R169.8，下次打開再下載）
+        let updating = model.updater.state == .downloading && model.updater.download?.foreground == true
         guard recording || busy || updating else { return nil }
         let title = recording ? String(localized: "正在錄音，要結束拾音嗎？")
             : busy ? String(localized: "還有工作在進行，要結束拾音嗎？") : String(localized: "更新還在下載，要結束拾音嗎？")
@@ -111,7 +121,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// 送出取消後要等 whisper 的 context 都釋放了再結束：還在 GPU 上算的時候 exit，
     /// 靜態解構會在 ggml_metal_device_free 裡 abort（design §20.12）。最多等 10 秒。
     /// 用 run loop 的 Timer 等，不用 MainActor 的 Task：從主佇列裡呼叫 terminate 時，主佇列不會再執行別的工作
+    /// 已經答應結束（finishTermination 之後；terminateLater 也一定會結束）：「重新開啟並更新」用來分辨結束是不是被取消了
+    static var quitAccepted = false
+
     private func finishTermination(recording: Bool) -> NSApplication.TerminateReply {
+        Self.quitAccepted = true
         let model = AppModel.shared
         if recording { model.recorder.stop() }
         model.runner.terminateAll()

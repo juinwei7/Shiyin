@@ -253,6 +253,8 @@ extension AppModel {
     }
 
     func cleanUpPreviousRun() {
+        // 上次背景解開更新時結束的話，DMG 還掛在 tmp 裡（design §142.2）
+        Updater.detachMounts()
         if let leftovers = try? FileManager.default.contentsOfDirectory(at: Paths.tmpDir, includingPropertiesForKeys: nil) {
             leftovers.forEach { try? FileManager.default.removeItem(at: $0) }
         }

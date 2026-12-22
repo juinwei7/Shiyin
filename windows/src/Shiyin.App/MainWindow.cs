@@ -807,10 +807,12 @@ public sealed partial class MainWindow : Window
                 footer.Children.Add(Ui.Column(2, Ui.Text(L.F("正在下載%@", ModelStore.Info(model).Name), 12, color: Ui.Secondary, maxLines: 1),
                     new ProgressBar { Maximum = d.Total, Value = d.Received }));
         // 更新下載中（R10.6、design-windows §14.2）：Velopack 只給百分比；下載好、驗證、套用前是「正在準備安裝」
-        if (host.Updater?.Current is Updater.State.Downloading u)
+        // 背景下載的不顯示（R169.1），只有使用者按的（M§142.3）
+        var update = host.Updater is { DownloadInForeground: true } updater ? updater.Current : null;
+        if (update is Updater.State.Downloading u)
             footer.Children.Add(Ui.Column(2, Ui.Text(L.F("正在下載更新 %lld%%", (long)u.Percent), 12, color: Ui.Secondary, maxLines: 1),
                 new ProgressBar { Maximum = 100, Value = u.Percent }));
-        else if (host.Updater?.Current is Updater.State.Installing)
+        else if (update is Updater.State.Installing)
             footer.Children.Add(Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在準備安裝…"), 13, color: Ui.Secondary)));
         var trash = Ui.Link(State.ShowTrash ? L.T("回到所有會議") : L.F("垃圾桶（%lld）", State.Trash.Count), () => State.ToggleTrash());
         // 會議拖到這裡＝移到垃圾桶（R103.1）：不確認，同右鍵的一場（可以還原，提示照舊）；拖過去時字換成青瓷綠

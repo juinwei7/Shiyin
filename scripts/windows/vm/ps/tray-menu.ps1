@@ -36,13 +36,16 @@ $r = $icon.Current.BoundingRectangle
 [M]::SetCursorPos([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2)) | Out-Null
 Start-Sleep -Milliseconds 300
 [M]::mouse_event(0x0008, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80; [M]::mouse_event(0x0010, 0, 0, 0, [UIntPtr]::Zero)
-Start-Sleep 1.5
 $procs = @(Get-Process Shiyin | ForEach-Object Id)
 $found = $null
-foreach ($w in $A::RootElement.FindAll($T::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
-  if ($procs -notcontains $w.Current.ProcessId) { continue }
-  $f = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Item)))
-  if ($f) { $found = $f }
+# 選單有時要好幾秒才出來（剛跳過對話框、虛擬機忙的時候）：最多等 6 秒
+for ($wait = 0; $wait -lt 12 -and -not $found; $wait++) {
+  Start-Sleep -Milliseconds 500
+  foreach ($w in $A::RootElement.FindAll($T::Children, [System.Windows.Automation.Condition]::TrueCondition)) {
+    if ($procs -notcontains $w.Current.ProcessId) { continue }
+    $f = $w.FindFirst($T::Descendants, (New-Object System.Windows.Automation.PropertyCondition($A::NameProperty, $Item)))
+    if ($f) { $found = $f }
+  }
 }
 if (-not $found) { "no menu item: $Item"; return }
 "item: $($found.Current.ControlType.ProgrammaticName)"

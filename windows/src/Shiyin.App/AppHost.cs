@@ -219,7 +219,7 @@ public sealed class AppHost
         if (!Debug && updateKey.Length > 0)
         {
             Updates = new VelopackUpdates(Http, updateSource);
-            Updater = new Updater(Updates, updateKey, Settings, () => Recorder.IsRecording || Runner.IsBusy, Usage.UpdateEvent);
+            Updater = new Updater(Updates, updateKey, Settings, () => Recorder.IsRecording || Runner.IsBusy, Usage.UpdateEvent, () => Recorder.IsRecording);
         }
     }
 

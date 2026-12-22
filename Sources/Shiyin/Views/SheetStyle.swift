@@ -332,6 +332,8 @@ struct ConfirmRequest: Identifiable {
     var cancelTitle: String? = String(localized: "取消")
     /// 按「取消」、✕、Esc 時（例如更新的「稍後」要記一筆）
     var onCancel: (() -> Void)? = nil
+    /// 打開前再看一次，true 就先不打開、等到 false（AppDialog.presentOnMain；更新的「準備好了」遇到錄音、轉錄中，R169.2）
+    var waitWhile: (() -> Bool)? = nil
     let action: () -> Void
 }
 

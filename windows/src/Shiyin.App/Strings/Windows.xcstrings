@@ -2398,6 +2398,23 @@
         }
       }
     },
+    "已取消更新，舊版沒有改動": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update cancelled. The current version was not changed"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已取消更新，旧版没有改动"
+          }
+        }
+      }
+    },
     "已把「%@」移到「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -3727,6 +3744,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "添加子文件夹…"
+          }
+        }
+      }
+    },
+    "新版的更新檔不在了，下次檢查更新時會重新下載": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded update is no longer available. It will be downloaded again at the next update check."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新版的更新文件不在了，下次检查更新时会重新下载"
           }
         }
       }

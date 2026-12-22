@@ -357,6 +357,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
   - 更新資訊是一個 JSON 檔（`shiyin-update.json`）：`{"version": "3.0.1", "url": "Shiyin-3.0.1.dmg", "sha256": "…", "notes": "…"}`，`url` 可以是相對於這個 JSON 的路徑。`make-dmg.sh` 會跟 DMG 一起產生，發布時兩個檔案放在同一個位置。更新網址是 GitHub 的 `…/releases/latest/download/shiyin-update.json` 時，`url` 寫這一版 tag 底下的完整網址 `…/releases/download/v<版本>/Shiyin-<版本>.dmg`（D253）；其他網址（測試用的 localhost）照舊寫檔名
   - 更新網址：建置時用環境變數 `SHIYIN_UPDATE_URL` 寫進 Info.plist 的 `ShiyinUpdateURL`；設定 →「進階」可以改。只接受 https（`localhost`、`127.0.0.1` 例外，給測試用）
   - 檢查：有設定網址時，啟動 30 秒後檢查一次，之後每 24 小時一次；設定裡和「拾音」選單的「檢查更新…」可以手動檢查。版本號依數字逐段比較
+  - 自動檢查到的新版先在背景下載、驗證、放好，準備好才問、結束拾音時換上（R169，§142）；下面的「按了才下載」只剩不能背景下載的情況（行動網路、低數據模式、不能寫入的資料夾）。
   - 有新版時跳出對話框（版本、更新內容），使用者按「下載並更新」才開始。更新內容只列前幾項（`ReleaseNotes.brief`，4.1 起）：tag 的說明是「中文一段、空一行、英文一段」，取介面語言那一段（英文找「Shiyin」開頭的段，中文找「拾音」開頭的）裡「- 」開頭的條目，最多 4 項，其餘寫「……還有 N 項，完整說明在官網。」；沒有條目的說明就列標題以外的行。Windows 同一套（標準答案 `util/release-notes.json`）
   - 安裝流程：錄音中或有工作在跑時拒絕 → 下載 DMG 到 `tmp/` → 驗證 SHA-256 → `hdiutil attach` 唯讀掛載 → 把 Shiyin.app 複製出來 → 卸載 → 用 Security framework 檢查新 app 的簽章有效，而且符合目前這個 app 的 designated requirement（Developer ID 版是同一個 Team ID；自簽版鎖定同一張憑證，5.5.3 起也接受 Developer ID，§112.3）→ 寫一個固定內容的小腳本，用參數傳入 PID 和路徑：等 app 結束後把舊 app 改名備份、放進新 app、成功就刪掉備份、失敗就還原，最後重新開啟 → app 結束
   - app 所在的資料夾不能寫入時（一般使用者帳號裝在 /Applications），改成打開下載好的 DMG，請使用者手動拖進去
@@ -5510,6 +5511,78 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 
 結果：每步剛好一列（32 點）10～11 ms（2026-12-14 記的是 50～60 ms）。11 種頁面（紀錄、逐字稿、提問、心智圖、多選、人物、詞彙、沒有選、淺色、960×620、1500×900）用新舊兩種版面截圖逐點比對，完全相同。
 
+## 142. 更新在背景下載好、結束時換上（R169，D277，2026-12-22）
+
+改的是 §12 的更新流程（R10.6）：驗證（SHA-256、簽章、版本）、替換的做法不變，多的是「先放好、等結束再換」。
+
+### 142.1 狀態和入口（`Updater`）
+
+- 狀態多一個 `.ready(Manifest)`：新版已經下載、驗證、放好。放好的那一版另外記在 `staged`：之後檢查到更新的版本（先問、下載中、下載失敗）時 `state` 會變，結束時照樣換上 `staged`、「重新開啟並更新」也看它（2026-12-22 code review：只看 `state` 的話，檢查到下一版就不換了）。下載中的 `Download` 記兩件事：`foreground`（使用者按的：主視窗顯示進度、結束時先問）、`relaunch`（準備好就直接重新開啟：按了「下載並更新」）。
+- 詢問 `prompt` 改成 `Prompt`：`.available(Manifest)`（R10.6 原本的「可以更新了」，按了才下載）或 `.ready(Manifest)`（R169.2「準備好了」）。主視窗照 `prompt` 跳拾音樣式的彈窗（§135.1）。
+- 自動檢查找到新版（`check(userInitiated: false)`）：
+  1. 已經放好同一版 → 什麼都不做。
+  2. 錄音中 → 等錄完（`.waitThenStage`）：背景的迴圈錄完再看網路、能不能寫入，決定下載還是先問；行動網路、不能寫入的也不在錄音中跳出來（R169.5，第二十一次 code review）。
+  3. 可以背景下載（下一條）→ `stage(manifest, foreground: false, relaunch: false)`。
+  4. 不行 → `prompt = .available`（R169.4，照舊）。
+- 怎麼做由純函式 `Updater.action(for:staged:userInitiated:recording:canReplace:metered:)` 決定（有單元測試）：可以背景下載是 app 所在的資料夾可以寫入（`canReplace`，同 §12 的檢查），而且網路不是 `isExpensive`、`isConstrained`（`isMeteredNetwork`：`NWPathMonitor` 的第一個 path，最多等 2 秒；等不到當成不是）。
+- `check()` 每次用放好的版本都讀最新的 `staged`（不先存一份）：等網路的期間 `restore()` 驗完簽章、設定頁按的下載做完都會放好，用舊的會把「準備好了」蓋成「已是最新版本」、或再下載一次（第十五次 code review；Windows 同）。
+- 主視窗關著時「準備好了」會等到主視窗出現才打開（`AppDialog.presentOnMain`），那時可能已經在錄音、轉錄：打開前再看一次（`ConfirmRequest.waitWhile` → `Updater.holdReadyPrompt`），忙的話先不開、每 0.5 秒再看，不忙了才開；手動檢查、按了「重新開啟並更新」的（`promptForced`）照樣馬上開。Windows 在 `App.AskToRestart` 看 `Updater.HoldReadyPrompt`，忙的話 `OfferWhenIdle`（第十二次 code review）。
+- 已經放好、手動檢查失敗或沒有更新的版本：照樣再問一次「準備好了」（不然選單的「檢查更新…」只打開主視窗、什麼都沒有；第五次 code review）。
+- 下載好時正在錄音、轉錄、整理：手動開始的也等結束才跳「準備好了」（`offer(waitIfBusy:)`，不在會議中跳出來；第四次 code review）。已經準備好、又按了檢查更新的照舊馬上問。
+- 背景下載中手動檢查：把這次下載改成 `foreground`（主視窗看得到進度、結束前會問），不然按了沒有任何反應。`stage()` 之後的判斷（錄音中要不要停、下載好要不要馬上問、失敗要不要跳錯誤）讀 `download.foreground` 當下的值，不讀開始時的參數。
+- 手動檢查（設定、選單）找到新版：可以背景下載的話 `stage(foreground: true, relaunch: false)`，準備好跳 `.ready`；不行就 `.available`。已經 `.ready` 時找到同一版直接再跳 `.ready`（R169.6）；找到更新的版本就丟掉放好的、下載新的。
+- 「下載並更新」（`.available` 的彈窗、設定的「下載並更新到 X」）：`stage(foreground: true, relaunch: true)`；資料夾不能寫入時照 §12 打開 DMG。
+
+### 142.2 下載、放好
+
+- 錄音中不開始：背景的等錄音結束（每 30 秒看一次）；手動檢查在錄音中找到新版時跳 `.available`，按「下載並更新」照 §12 說錄音中不能更新（`.busy`，轉錄、整理中也是）。下載中開始錄音（每次進度回呼、解開之前看）：背景的取消下載、刪掉暫存，錄完重新下載，不算失敗（R169.5）；手動開始的照舊下載完（使用者自己按的），重新開啟要等錄音、轉錄、整理都結束。
+- 版本會當成 `updates/` 底下的資料夾名稱、結束時腳本會刪那個資料夾：更新資訊的版本只收數字和點（`isPlainVersion`），取出的 app 自己的 `CFBundleShortVersionString` 要跟更新資訊的一樣（`make-dmg.sh` 從 Info.plist 寫進去），`restore()` 讀到的資料夾名稱也檢查（第九次 code review）。
+- 下載、SHA-256、掛載 DMG 取出 app、簽章、版本照 §12，做在 `tmp/<UUID>/`。都過了才搬到 `SHIYIN_HOME/updates/<版本>/Shiyin.staged`（不叫 `.app`：放好之後會留好幾天，叫 `.app` 的話 Launch Services、Spotlight 可能把它當成另一份拾音登記，同一個 bundle id、版本比較新，`shiyin://` 連結、「打開方式」會開到它；簽章照樣驗得過，換上時腳本複製成 `.app`。第三次 code review），資料夾叫 `<版本>@<這一份拾音的代號>`（路徑的 SHA-256 前 8 個字，`copyTag`）：同一個 `SHIYIN_HOME` 的兩份拾音下載同一版時各放各的，不會互相蓋掉、換完互相刪掉（第二十次 code review）；搬過位置的拾音接手原本那份放好的時候改名成自己的代號。旁邊寫 `manifest.json`（同更新資訊，下次打開時用）和 `target`（給哪一份拾音的路徑：同一個 `SHIYIN_HOME` 可能有兩份拾音，`restore()` 遇到另一份放的不動它、留給那一份結束時換，第十五次 code review）；自己放的只留這一版，其他的刪掉（`removeOwnStaged`：只刪 `target` 是自己或沒寫的；兩份放同一個版本時後放的蓋掉，另一份之後再下載，第十六次 code review）。「另一份的」只算那一份還用得到的（`belongsToOtherCopy`：`target` 那裡還有拾音、版本比放好的舊）；那一份被搬走、刪掉、已經是這一版以上就不算：`restore()` 當成自己的（拾音被搬到別的位置，就是這一份）、`target` 改記成自己，不然留在 `updates/` 永遠沒人刪（第十七次 code review）。先在暫存解好再搬：放到一半的不會被當成準備好。`tmp/` 每次啟動會清掉（`cleanUpPreviousRun`），所以要放在 `updates/`。
+- 背景下載失敗：不跳錯誤（`model.errorMessage` 只給手動的），狀態 `.failed` 只在設定看得到；連不到、HTTP 錯誤、下載中斷時把 `updateLastChecked` 改成 23 小時前，每小時的檢查約一小時後重試；SHA-256、簽章不符的等 24 小時（不要每小時重下載一個壞檔）。
+- 準備好（`.ready`）之後：`relaunch` 的直接 `restartNow()`；其他的等錄音、轉錄、整理都結束（每 30 秒看一次）再跳 `.ready` 的彈窗，同一版這次執行只跳一次（`offeredVersion`）。
+
+### 142.3 彈窗、設定、主視窗
+
+- `.ready` 的彈窗：標題「拾音 \(版本) 準備好了」；內容是更新內容（`ReleaseNotes.text`，同 §12）加一行「現在重新開啟就會換成新版，會議資料都會保留。也可以先繼續用，下次結束拾音時會自動更新。」；按鈕「重新開啟並更新」（主要）、「稍後」。
+- `restartNow()`：先收起詢問（`prompt = nil`：彈窗已經自己關了，留著的話之後同一版再問時 `onChange` 不會觸發）。錄音、轉錄、整理進行中時不結束，提示「錄音或轉錄、整理結束後再重新開啟；不然結束拾音時也會自動更新」；可以的話記 `relaunchOnQuit = true`，下一輪事件（按鈕所在的彈窗已經收起來）才 `NSApp.terminate`。terminate 回來了表示結束被取消（還有別的彈窗開著）：`relaunchOnQuit` 改回 false、提示先關掉開著的視窗。已經答應結束、只是等轉錄停下來（`terminateLater`）的不算（`AppDelegate.quitAccepted`，第四次 code review）。
+- 設定「進階」的更新那一行：`.ready` 寫「\(版本) 已經下載好，結束拾音時會自動更新」、按鈕「重新開啟並更新」；背景下載中同手動的字和進度條（R169.7）。
+- 主視窗的下載提示（§12 的 `UpdateProgressToast`）只在 `foreground` 時出現；「下載好會自動重新開啟」只在 `relaunch` 時寫。結束時的「更新還在下載」也只問 `foreground` 的（R169.8）。背景下載中、等錄音結束時結束拾音：`updateLastChecked` 改成 24 小時前，下次打開 30 秒後就再檢查、下載（Windows 同，在 `ApplyOnExit`）。
+- 等錄音結束的背景下載，開始下載前再看一次網路和能不能寫入：錄音中換成行動熱點、低數據模式（Windows 計量付費連線），或拾音被搬到不能寫入的資料夾，就不下載、改成先問「可以更新了」；之後的檢查決定先問（行動網路、錄音中手動檢查），背景的迴圈也停掉，不會一邊問一邊下載（R169.4，第十九次 code review）。
+- 等錄音結束的期間又檢查到更新的版本：背景的迴圈每一圈讀最新的那一版（Mac `backgroundManifest`、Windows `backgroundVersion`），不下載舊的。迴圈遇到正在檢查（`.checking`）就等檢查完；檢查回來時、看完網路（最多等 2 秒）時、檢查失敗時已經在下載（別的地方開始了）就不改狀態，不然 `.available`／`.failed` 蓋掉 `.downloading`、會再下載一次；手動檢查遇到的話改成使用者按的（`joinRunningDownload`，Windows `JoinRunningDownload`，第六、八、九、十次 code review）。
+- 背景下載中開始錄音、取消晚到（下載已經完成）：不算被錄音停下，後面解開、簽章失敗照實報錯（Mac 清掉 `interruptedByRecording`，Windows 後面改用呼叫者的取消，不用已經取消的 `stop`；第十次 code review）。
+- 背景下載中按「下載並更新」（「可以更新了」開著時背景開始下載了）：不再下載一次，接手這次下載——看得到進度（`download.foreground`）、下載好照按的重新打開（`download.relaunch`，Windows `relaunchRequested`）；不然按了沒反應、提示卻說會重新打開（第七次 code review）。
+- 結束時換上前不再驗一次簽章：`updates/` 跟 app 所在的資料夾都是同一個使用者能寫的（不然換不了），能改放好的那份就能直接改裝好的 app，再驗一次擋不住什麼；簽章在放進 `updates/` 前、每次打開 `restore()` 時驗（第七次 code review 的提醒，不改）。
+
+### 142.4 結束時換上
+
+- `AppDelegate.applicationWillTerminate`（已經確定要結束、錄音存好、工作停了）→ `updater.installOnQuit()`：`.ready`、放好的 app 還在、版本比目前新、資料夾可以寫入，就啟動替換腳本（§12 那一支），參數多一個要不要重新打開（`relaunchOnQuit`）。只做啟動腳本，不讓結束變慢。
+- 替換腳本改成（`Updater.replacementScript`）：
+  1. 忽略 `TERM`、`HUP`、`INT`：關機、登出時系統會對剩下的程序送 TERM，腳本只要一兩秒，換完再走。
+  2. 等拾音的 pid 結束（最多 60 秒）。
+  3. 先把新版 `ditto` 到目標旁邊的 `<目標>.update-new`（慢的一步，這時舊版還在原位）。
+  4. 看有沒有程式從目標裡執行（`ps -axo args=` 有 `<目標>/Contents/MacOS/` 開頭、沒有 ` --mcp` 的）：剛結束又打開了，這次不換，刪掉 `.update-new`，放好的留著（R169.3）。AI 工具開著的 MCP 伺服器是同一個執行檔加 `--mcp`（§44.3 的啟動檔），不算：Claude Desktop 一直開著它，算進去的話永遠換不了（code review）。`ps` 用 `LC_ALL=en_US.UTF-8` 跑：從 Finder 打開的拾音沒有 `LANG`，C locale 的 `ps` 會把「拾.app」這類中文路徑跳脫成 `M-…`，比對不到（第二次 code review；測試用沒有 `LANG` 的環境跑腳本）。
+  5. 目標的 `CFBundleShortVersionString` 跟結束時的版本（參數）不一樣：結束之後使用者自己裝了別的版本（官網下載的、拖進來蓋掉），不換回放好的那一版，放好的留著、下次打開時不比較新就刪掉（第十一次 code review）。
+  6. 舊版改名 `<目標>.updating`、新版改名成目標，兩個都是同一個資料夾裡的改名，一瞬間完成；第二步失敗就把舊版改回來。成功刪掉舊版、刪掉 `updates/<版本>/`。
+  7. 要重新打開的才 `open`；換不了（複製失敗、等不到拾音結束）也打開，打開的是舊版。
+- 主視窗開著彈窗（sheet）時 `NSApp.terminate` 不會結束（2026-12-22 實測；原本的「可以更新了」也一樣）。更新的詢問是自己跳出來的，人可能不在電腦前：收到 `NSWorkspace.willPowerOffNotification`（關機、登出、重新開機，系統要各 app 結束之前）先收起更新的彈窗，不然會擋住關機、也換不了。
+- 原本是「舊版改名 → ditto 新版到目標」：ditto 的那幾秒目標是不完整的 app，被中斷就打不開。換成先複製再改名。
+- 換不了（放好的不在了、拾音被搬到不能寫入的資料夾、腳本開不起來）又按了「重新開啟並更新」：`relaunchAfterExit` 等拾音結束再 `open`，至少重新打開舊版。`restore()` 找回放好的新版時也看 `canReplace`，不能寫入就丟掉（下次檢查照 R169.4 先問）。
+- 背景解開（`.installing`，DMG 掛在 `tmp/<UUID>/mnt`）時結束拾音：`extractApp` 的 `defer` 來不及卸載，會留一個看不到的唯讀磁碟、`tmp/` 也刪不掉。`Updater.detachMounts()` 在結束時（還在解開）和下次啟動清 `tmp/` 之前（`cleanUpPreviousRun`）各卸載一次。只卸載真的是掛載點的（`isMountPoint`：資料夾所在的磁碟就是它自己）：`mnt` 在 attach 前就建好，當機、重開機後留著的是一般資料夾，對它 `detach -force` 可能卸掉它所在的磁碟（`SHIYIN_HOME` 在外接硬碟時，第十四次 code review）。
+- 下次打開時（`restore()`，啟動就做、不等 30 秒）：`updates/` 裡有比目前新的版本、app 還在 → 在背景重新檢查簽章，過了就 `.ready`（不跳彈窗，上次問過了）；版本沒有比較新（已經換好了）或簽章不過 → 刪掉 `updates/`。
+
+### 142.5 統計（R169.9）
+
+`UsageStats.updateEvent`：`started` 在每次開始下載（背景的也算）、`prompted` 在跳出 `.available` 或 `.ready` 的彈窗、`later` 在兩種彈窗按「稍後」；失敗照 §125.2 分原因，被錄音停下來的不記。後台不用改。
+
+### 142.6 Windows（design-windows §14.2）
+
+同樣的狀態和規則，Velopack 的做法：`DownloadUpdatesAsync` 下載、照舊驗證更新金鑰 → `Ready`；結束時（`App.Quit` 存好、停好工作之後）`WaitExitThenApplyUpdates(asset, silent: true, restart: false)`；「重新開啟並更新」是原本的 `ApplyUpdatesAndRestart`。計量付費連線用 `NetworkInformation.GetInternetConnectionProfile().GetConnectionCost()`（`NetworkCostType` 是 `Fixed`、`Variable`，或漫遊、超過上限）。Velopack 啟動時自動套用關掉（還沒驗證簽章的更新檔不能被套用）；驗證過的版本記在設定。Windows 關機、登出時不會經過「結束拾音」：下次打開時主視窗出來之前先套用驗證過的那一版並重開（同一版只試一次），當機、強制結束後也一樣（design-windows §14.2）。
+
+### 142.7 驗證
+
+- 單元測試（`swift test`，`UpdaterTests`）：目標裡跑著 `--mcp` 的照樣換；`Updater.action`（找到新版怎麼做）；替換腳本用暫存資料夾跑（假的目標 app 放在有空白、中文的資料夾，放好的新版，已經結束的 pid）：換好、不重新打開、`.update-new`、備份、放好的都刪掉；目標的 `Contents/MacOS/` 裡有程式在跑（用 clang 編一個會等的小程式；複製 `/bin/sleep` 會被系統殺掉）時不換、放好的留著；資料夾不能寫入時舊版在原位、放好的留著。
+- 端對端（§112.3 的做法，複本和假新版都寫 `ShiyinDebugHome`、`ShiyinDebugChannel`）：DEBUG 的 `autocheck`（等於自動檢查）→ 狀態 `.ready`、沒有彈窗以外的提示 → `shiyinctl quit` → 目標換成新版、沒有重新打開；再一次用「重新開啟並更新」→ 換好、重新打開、讀的是暫存資料夾；錄音中 `autocheck` 不下載、停錄後才下載；`metered on`（DEBUG 假裝行動網路）→ 跳 `.available`。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5731,3 +5804,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D274 | 即時動態的按鈕用只在 extension 裡的 App Intent＋Darwin 通知叫主程式做；系統的活動在時錄音島收起來（R81.13.1、R81.13.3、§57.5） | 2026-12-21 在 27.3 實測：第一版的 `Link`、`widgetURL` 按了沒作用，使用者看了說「有點醜」、選了「跟錄音島一樣」，實測後「繼續做」。**為什麼不用 `LiveActivityIntent`**：它在主程式的程序跑，intent 要編進主程式、主程式也要 App Intents 的中繼資料，SwiftPM 建的主程式整個模組要多產生 const values；只在 extension 的 intent 用 swiftc 編、自己跑 `appintentsmetadataprocessor` 就好，主程式的建置不動。Darwin 通知沒有內容、整台電腦共用，名字裡放每次隨機產生的 token 和動作：主程式只聽自己這個活動的，同一台電腦上別的拾音（使用者的正式版和測試版、別的帳號）、猜得到會議 id 的程式都對不上。**為什麼錄音島收起來**：兩個在瀏海兩邊同一個位置，疊在一起；系統的活動只在前景開得起來，背景開始的錄音還是要錄音島，所以不能整個拿掉，提示、展開的提醒也只有錄音島有按鈕 |
 | D275 | 不能復原的動作才確認，可以復原的不確認；確認都在 `AppModel` 或那個 view 的一個函式，選單和按鈕共用（§140，2026-12-22） | 每一種刪除都確認：按習慣了就不看；全部做成可以復原（逐字稿留版本）：重新轉錄整份換掉時要存一份舊的，要改資料庫結構、兩邊一起，等有人需要再做 |
 | D276 | 視窗的一欄不問內容要多大（`ColumnFill`）；清單的列捲動中不更新滑過（`onSettledHover`）（§141，2026-12-22） | 逐字稿換成 `NSTableView`：做了原型量過沒有比較快，成本在建立每一列；「⋯」一直都建、只改透明度：長會議的紀錄一次幾百顆，換會議慢約 0.08 秒（2026-11-17 量過） |
+| D277 | 自動檢查到的新版先在背景下載、驗證、放好，結束拾音時換上，不加開關（R169、§142，2026-12-22） | 照舊先問再下載：天天在用的人一直按「稍後」，6.0.0 時 16～19% 的 Mac 停在舊版；準備好就直接替換、重新打開：會打斷正在用的人；放在 `tmp/`：每次啟動會清掉，當機後就沒了；加「自動更新」開關：要刻意停在舊版的人很少，多一個要解釋的設定。行動網路、低數據模式、不能寫入的資料夾照舊先問 |

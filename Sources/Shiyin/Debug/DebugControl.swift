@@ -1678,6 +1678,11 @@ enum DebugControl {
         // 更新（R10.6）
         case "setupdateurl": UserDefaults.standard.set(args.count > 1 && args[1] != "-" ? args[1] : nil, forKey: Updater.urlKey)
         case "checkupdate": Task { await model.updater.check(userInitiated: true) }
+        case "autocheck": Task { await model.updater.check(userInitiated: false) }   // 等於自動檢查（R169.1：背景下載、準備好才問）
+        case "metered": Updater.debugMetered = args.count > 1 ? (args[1] == "on" ? true : args[1] == "off" ? false : nil) : nil   // metered on|off|auto：假裝是行動網路（R169.4）
+        case "restartupdate": model.updater.restartNow()   // 等於按「重新開啟並更新」
+        case "poweroff":   // 只送「要關機、登出了」的通知（不真的結束）：更新的詢問要收起來（design §142.4）
+            NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willPowerOffNotification, object: NSWorkspace.shared)
         case "checksignature":   // checksignature <app> <輸出.json> [Team ID]：新版的簽章過不過（design §112.3）；Team ID 換成別的可以確認真的有比
             do {
                 try Updater.checkSignature(URL(fileURLWithPath: args[1]), team: args.count > 3 ? args[3] : Updater.developerTeamID)
@@ -1687,7 +1692,10 @@ enum DebugControl {
             let prompt = AppDelegate.terminationPrompt()
             write(["prompt": prompt != nil, "title": prompt?.title ?? "", "info": prompt?.info ?? ""], to: args[1])
         case "installupdate":   // 等於在設定頁按「下載並更新到」：install 自己會收起主視窗的詢問（開著時 app 結束不了，替換會被取消）
+            // 主視窗的「可以更新了」開著、背景已經開始下載時，按鈕用的是詢問裡的那一版
             if case .available(let manifest) = model.updater.state {
+                Task { await model.updater.install(manifest, model: model) }
+            } else if case .available(let manifest)? = model.updater.prompt {
                 Task { await model.updater.install(manifest, model: model) }
             }
         case "dismissupdate": model.updater.prompt = nil
@@ -1758,6 +1766,9 @@ enum DebugControl {
             let prefix = args.count > 1 ? args[1] : "main"
             NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix(prefix) == true }.forEach { $0.close() }
         case "openwindow": model.openWindowById?(args[1])
+        case "orderwindow":   // orderwindow <視窗 id 開頭> out|front：藏起來、拿回來（不關掉；放在桌面層的拿回來照樣在桌面層，不會出現在使用者畫面上）
+            let windows = NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix(args[1]) == true }
+            if args.count > 2, args[2] == "out" { windows.forEach { $0.orderOut(nil) } } else { windows.forEach { $0.orderFront(nil) } }
         case "windowlevel":   // windowlevel <視窗 id 開頭> desktop|normal：放到桌面層（被所有視窗蓋住，screencapture -l 照樣截得到），不出現在使用者的畫面上
             let level = args.count > 2 && args[2] == "desktop" ? NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow))) : .normal
             NSApp.windows.filter { $0.identifier?.rawValue.hasPrefix(args[1]) == true }.forEach { $0.level = level }
@@ -2102,7 +2113,10 @@ enum DebugControl {
                                              "sharedOthers": model.folderRecord($0.id)?.sharedOthers ?? 0,
                                              "parent": model.folderTree.parent($0.id) ?? NSNull(), "path": model.folderPathText($0.id)] },
             "folderFilter": model.folderName(model.folderFilter),
-            "update": ["state": model.updater.state.label, "prompt": model.updater.prompt?.version ?? "",
+            "update": ["state": model.updater.state.label, "prompt": model.updater.prompt?.manifest.version ?? "",
+                       "promptKind": { switch model.updater.prompt { case .available: "available"; case .ready: "ready"; case nil: "" } }(),
+                       "ready": { if case .ready = model.updater.state { true } else { false } }(),
+                       "foreground": model.updater.download?.foreground ?? false,
                        "received": model.updater.progress?.received ?? -1, "total": model.updater.progress?.total ?? -1,
                        "progressText": model.updater.progress?.text ?? "",
                        "version": Updater.currentVersion, "feed": Updater.feedURLString],
