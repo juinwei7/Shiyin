@@ -94,9 +94,10 @@ public sealed class DetailView
         detail = null;
     }
 
-    /// <summary>換分頁、換會議、關視窗前：編輯中的東西存草稿（M§21.15、R20.6）</summary>
+    /// <summary>換分頁、換會議、關視窗、結束、更新前：編輯中的東西存草稿（M§21.15、R20.6）；錄音中的「我的筆記」也是</summary>
     public void FlushDrafts()
     {
+        recording.SaveNotes();
         transcript.FlushDraft();
         ReviewDraft.Flush();
         notes.FlushEditor();
@@ -959,6 +960,9 @@ public sealed class RecordingPanel
     bool switchingPane;
     /// <summary>右欄目前的分頁（DEBUG 的 state 的 sideTab，同 Mac 的 RecordingSideTab）：notes、ask</summary>
     public string SideTab => askItem.IsSelected ? "ask" : "notes";
+
+    /// <summary>「我的筆記」還沒存的字（打完 0.8 秒才存）</summary>
+    public void SaveNotes() => notesBox.Save();
     /// <summary>即時逐字稿有沒有跟著最新（DEBUG 的 state）</summary>
     public bool FollowLatest => followLatest;
     /// <summary>點了回答的出處，最後一次捲到的那一句的開始秒數（DEBUG 的 state 的 liveJump，同 Mac）；沒有是 -1</summary>

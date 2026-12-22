@@ -1084,11 +1084,16 @@ public sealed class AppTests : IDisposable
         UpdateManifest Manifest(string version = "3.6.1", string arch = "x64", string? sha = null) =>
             new(version, arch, [new("ShiyinApp-3.6.1-full.nupkg", 7, sha ?? await_sha(package))]);
         static string await_sha(string p) => ModelStore.Sha256(p).GetAwaiter().GetResult();
+        // 套用前先存畫面上還沒存的字；沒有要套用就不用
+        var saved = 0;
         async Task<(bool Applied, string? Reason)> Run(UpdateManifest m, string key, string version = "3.6.1", bool busy = false)
         {
             var bytes = Encoding.UTF8.GetBytes(m.Json());
             var platform = new FakeUpdates(version, files, bytes, UpdateSignature.Sign(bytes, key));
-            var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy);
+            var updater = new Updater(platform, publicKey, AppSettings.InMemory(), () => busy)
+            {
+                BeforeRestart = () => { Assert.False(platform.Applied); saved++; return Task.CompletedTask; },
+            };
             await updater.Check(userInitiated: true);
             var reason = await updater.Install(version);
             Assert.Equal(reason is not null, platform.Deleted);
@@ -1101,6 +1106,7 @@ public sealed class AppTests : IDisposable
         Assert.Contains("格式", (await Run(Manifest(arch: "arm64"), privateKey)).Reason);
         Assert.Contains("版本", (await Run(Manifest(version: "3.6.0"), privateKey, version: "3.6.0")).Reason);
         Assert.Contains("進行中", (await Run(Manifest(), privateKey, busy: true)).Reason);
+        Assert.Equal(1, saved);
         Assert.True(Updater.IsNewer("3.6.10", "3.6.9"));
         Assert.False(Updater.IsNewer("3.6", "3.6.0"));
         Assert.Null(UpdateManifest.Parse(Encoding.UTF8.GetBytes("""{"version":"1","arch":"x64","files":[{"name":"../x","size":1,"sha256":"a"}]}""")));

@@ -138,6 +138,9 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
     public State Current { get; private set; } = new State.Idle();
     public event Action? Changed;
 
+    /// <summary>套用更新、重開之前做的事（畫面還沒存的字先存起來）：更新器直接結束程式，不會經過「結束拾音」</summary>
+    public Func<Task>? BeforeRestart { get; set; }
+
     void Set(State state)
     {
         Current = state;
@@ -210,6 +213,7 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
             await Verify(manifestBytes, signature, version, files, cancel);
             // 下載期間可能開始了錄音或轉錄
             if (busy()) throw new UpdateException(L.T("錄音或轉錄、整理進行中，完成後再更新"), UpdateFailure.Busy);
+            if (BeforeRestart is { } before) await before();
             platform.ApplyAndRestart(version);
             return null;
         }

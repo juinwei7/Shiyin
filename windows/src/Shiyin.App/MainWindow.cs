@@ -564,6 +564,12 @@ public sealed partial class MainWindow : Window
 
     // MARK: 畫面
 
+    /// <summary>
+    /// 結束拾音、更新重開之前（不經過 AppWindow.Closing）：編輯中的內容、我的筆記、還沒按確定的回答存起來。
+    /// 存不了不能擋著結束
+    /// </summary>
+    public void FlushDrafts() => Ui.Guard(detailView.FlushDrafts);
+
     public void Refresh()
     {
         BuildToolbar();
