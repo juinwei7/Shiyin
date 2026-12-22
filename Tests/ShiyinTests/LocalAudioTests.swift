@@ -102,6 +102,44 @@ final class LocalAudioTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
     }
 
+    /// 啟動時會永久刪除的空會議（design §20.6）：錄音移到雲端、照公司規定刪掉的不能算進來，當掉時留下任何內容的也不算
+    /// （2026-12-22 code review：原本只看沒有錄音檔，重開拾音會刪掉整場、連雲端那份）
+    func testOnlyTrulyEmptyRecordingsAreDeletedAtLaunch() throws {
+        let db = try makeDatabase()
+        func recorded(_ change: (inout Meeting) -> Void = { _ in }) throws -> Int64 {
+            var meeting = Meeting(meetingDate: "2026-11-14", sourceFilename: "錄音", templateId: "general", source: "recording")
+            change(&meeting)
+            return try XCTUnwrap(db.insertMeeting(meeting, audioExtension: nil).id)
+        }
+        let empty = try recorded()
+        XCTAssertEqual(try db.emptyRecordingMeetings(), [empty])
+
+        // 錄完、錄音移到雲端（R152）
+        let offloaded = try recorded { $0.durationSeconds = 600; $0.createdAt = "2026-11-14T02:00:00Z" }
+        var meeting = try XCTUnwrap(db.meeting(offloaded))
+        meeting.audioFile = "\(offloaded).m4a"
+        try db.updateMeeting(meeting)
+        try db.markCloudSynced(offloaded, account: account, cloudId: "c", revision: 1, audioSha: "sha", audioLocal: signature)
+        XCTAssertTrue(try db.setCloudAudioOffloaded(offloaded, signature: signature))
+        // 照公司規定刪掉錄音（R142.2）
+        let cleared = try recorded { $0.durationSeconds = 600 }
+        try db.clearAudio(cleared)
+        // 當掉時留下筆記、標記、即時逐字稿的
+        _ = try recorded { $0.userNotes = "[00:10] 重點" }
+        let bookmarked = try recorded()
+        try db.pool.write { try $0.execute(sql: "INSERT INTO bookmarks (meeting_id, time, label) VALUES (?, 1, '')", arguments: [bookmarked]) }
+        let spoken = try recorded()
+        try db.pool.write { try $0.execute(sql: "INSERT INTO segments (meeting_id, seq, start, end, text, kind) VALUES (?, 0, 0, 1, '你好', 'live')", arguments: [spoken]) }
+        // 長度沒寫到、但雲端有這一場
+        let linked = try recorded()
+        try db.markCloudSynced(linked, account: account, cloudId: "d", revision: 1, audioSha: nil, audioLocal: nil)
+        XCTAssertEqual(try db.emptyRecordingMeetings(), [empty])
+
+        XCTAssertTrue(try XCTUnwrap(db.meeting(empty)).isUnfinishedRecording)
+        XCTAssertFalse(try XCTUnwrap(db.meeting(offloaded)).isUnfinishedRecording, "AI 工具讀得到、資料保留照樣處理")
+        XCTAssertFalse(try XCTUnwrap(db.meeting(cleared)).isUnfinishedRecording)
+    }
+
     func testTouchAudioWritesAtMostOncePerDay() throws {
         let db = try makeDatabase()
         let id = try oldSyncedMeeting(db)

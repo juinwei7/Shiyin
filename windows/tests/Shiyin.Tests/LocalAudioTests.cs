@@ -41,6 +41,31 @@ public sealed class LocalAudioTests : IDisposable
         return id;
     }
 
+    /// <summary>啟動時會永久刪除的空會議（M§20.6，同 Mac）：錄音移到雲端、照公司規定刪掉的不能算進來，當掉時留下任何內容的也不算</summary>
+    [Fact]
+    public void OnlyTrulyEmptyRecordingsAreDeletedAtLaunch()
+    {
+        long Recorded(int? seconds = null, string? extension = null, string notes = "") => db.InsertMeeting(new Meeting
+            { Title = "錄音", MeetingDate = "2026-11-14", CreatedAt = "2026-11-14T02:00:00Z", Source = "recording", DurationSeconds = seconds, UserNotes = notes }, extension).Id!.Value;
+        var empty = Recorded();
+        Assert.Equal([empty], db.EmptyRecordingMeetings());
+
+        // 錄完、錄音移到雲端（R152）；照公司規定刪掉錄音（R142.2）
+        var offloaded = Recorded(600, "m4a");
+        db.MarkCloudSynced(offloaded, Account, "c", 1, "sha", Signature);
+        Assert.True(db.SetCloudAudioOffloaded(offloaded, Signature));
+        var cleared = Recorded(600, "m4a");
+        db.ClearAudio(cleared);
+        // 當掉時留下筆記的；長度沒寫到、但雲端有這一場的
+        Recorded(notes: "[00:10] 重點");
+        db.MarkCloudSynced(Recorded(), Account, "d", 1, null, null);
+        Assert.Equal([empty], db.EmptyRecordingMeetings());
+
+        Assert.True(db.Meeting(empty)!.IsUnfinishedRecording);
+        Assert.False(db.Meeting(offloaded)!.IsUnfinishedRecording);
+        Assert.False(db.Meeting(cleared)!.IsUnfinishedRecording);
+    }
+
     [Fact]
     public void CandidatesNeedEveryRemoteToHaveThisRecording()
     {

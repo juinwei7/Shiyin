@@ -35,6 +35,9 @@ public sealed class Meeting
     public string SourceFilename { get; set; } = "";
     public string AudioFile { get; set; } = "";
     public int? DurationSeconds { get; set; }
+    /// <summary>還沒錄完的（同 Mac 的 isUnfinishedRecording）：錄音檔、長度都是停止錄音時才寫。
+    /// 只看沒有錄音檔不夠：錄音移到雲端、照公司規定刪掉的會議也沒有錄音檔</summary>
+    public bool IsUnfinishedRecording => Source == "recording" && AudioFile.Length == 0 && DurationSeconds is null;
     public string? Notes { get; set; }
     public string? NotesBy { get; set; }
     /// <summary>目前的會議紀錄是用哪個範本整理的（v17、M§89）：整理、草稿時記下，舊的紀錄是 null</summary>

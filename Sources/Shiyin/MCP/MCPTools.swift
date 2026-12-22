@@ -349,7 +349,7 @@ enum MCPTools {
 
     /// 給 AI 讀的會議：不在垃圾桶、不是正在錄的，新的在前（同列表）
     private static func meetings(_ db: AppDatabase, _ filter: Filter) throws -> [Meeting] {
-        var sql = "SELECT * FROM meetings WHERE deleted_at IS NULL AND NOT (source = 'recording' AND audio_file = '')"
+        var sql = "SELECT * FROM meetings WHERE deleted_at IS NULL AND NOT \(Meeting.unfinishedRecordingSQL)"
         var arguments: [any DatabaseValueConvertible] = []
         if let from = filter.from { sql += " AND substr(meeting_date, 1, 10) >= ?"; arguments.append(from) }
         if let to = filter.to { sql += " AND substr(meeting_date, 1, 10) <= ?"; arguments.append(to) }
@@ -378,7 +378,7 @@ enum MCPTools {
         let raw = args["meeting_id"]
         let id: Int64? = (raw as? NSNumber).map { Int64(truncating: $0) } ?? text(raw).flatMap { Int64($0) }
         guard let id else { throw ArgumentError("meeting_id is required: a meeting id from list_meetings or search_meetings.") }
-        guard let m = try db.meeting(id), m.deletedAt == nil, !(m.source == "recording" && m.audioFile.isEmpty) else {
+        guard let m = try db.meeting(id), m.deletedAt == nil, !m.isUnfinishedRecording else {
             throw ArgumentError("Meeting \(id) not found. Find meeting ids with list_meetings or search_meetings.")
         }
         return m

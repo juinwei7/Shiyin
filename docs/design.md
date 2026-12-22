@@ -690,7 +690,8 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 - `Importer.importFile(move: true)`：搬過去之後任何一步失敗，就把檔案搬回原處再刪會議，不刪檔案。
 - `recoverRecordings` 接回原本的會議時也一樣：資料庫更新失敗就把檔案搬回 `recording/`，下次開啟再試。會議已經改了一半（`audio_file` 寫進去、排工作失敗）就改回原本的內容，不要指向搬走的檔案。
-- 空會議的清理改成直接查資料庫：`source = 'recording'`、`audio_file = ''`、不在垃圾桶的會議，排除 `recording/` 裡還有錄音檔的會議 id（這次沒復原成功的）和正在錄的那一場。
+- 空會議的清理改成直接查資料庫，排除 `recording/` 裡還有錄音檔的會議 id（這次沒復原成功的）和正在錄的那一場。這是啟動時的永久刪除（雲端那份跟著刪），所以每一樣內容都要是空的才算（`emptyRecordingMeetings`）：沒錄完（`Meeting.isUnfinishedRecording`：`source = 'recording'`、`audio_file = ''`、`duration_seconds IS NULL`）、不在垃圾桶、沒有逐字稿、紀錄、筆記、標記、文件，雲端也沒有這一場。
+  - 2026-12-22 code review：原本只看 `source = 'recording' AND audio_file = ''`。5.7.0 起錄音可以移到雲端（§127）、照公司規定刪掉（§114），這些會議的 `audio_file` 也是空的，重開拾音就整場被刪、連雲端那份。「還沒錄完」的判斷（AI 工具列會議、資料保留）也一起改用 `isUnfinishedRecording`：錄音移走的會議 AI 工具讀得到、會照天數移到垃圾桶。Windows 同樣。
 - DEBUG：啟動參數 `-debugFailEnqueue YES` 讓排工作失敗，用來驗證失敗時不會刪掉錄音。
 
 ### 20.7 檢查 API key 有沒有存（R18.7）

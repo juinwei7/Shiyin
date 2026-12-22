@@ -52,7 +52,7 @@ public sealed partial class AppDatabase
     /// </summary>
     public List<Meeting> MeetingsForAi(string? from, string? to, string? folder) => Read(db =>
     {
-        var sql = "SELECT * FROM meetings WHERE deleted_at IS NULL AND NOT (source = 'recording' AND audio_file = '')";
+        var sql = $"SELECT * FROM meetings WHERE deleted_at IS NULL AND NOT {UnfinishedRecordingSql}";
         var args = new List<object?>();
         if (from is not null) { sql += " AND substr(meeting_date, 1, 10) >= ?"; args.Add(from); }
         if (to is not null) { sql += " AND substr(meeting_date, 1, 10) <= ?"; args.Add(to); }

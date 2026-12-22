@@ -91,6 +91,12 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
     var audioURL: URL { Paths.audioDir.appendingPathComponent(audioFile) }
     var hasAudio: Bool { !audioFile.isEmpty && FileManager.default.fileExists(atPath: audioURL.path) }
 
+    /// 還沒錄完的：錄音檔、長度都是停止錄音時才寫。只看「沒有錄音檔」不夠：錄音移到雲端（R152）、照公司規定刪掉（R142.2）的會議也沒有錄音檔，
+    /// 當成還在錄的話 AI 工具讀不到、資料保留不處理，下次開啟還會被當成空的會議刪掉（2026-12-22 code review）
+    var isUnfinishedRecording: Bool { source == "recording" && audioFile.isEmpty && durationSeconds == nil }
+    /// 同 isUnfinishedRecording，給 SQL 用
+    static let unfinishedRecordingSQL = "(source = 'recording' AND audio_file = '' AND duration_seconds IS NULL)"
+
     var participantList: [String] {
         participants.split(whereSeparator: { $0 == "," || $0 == "，" || $0 == "、" })  // l10n-skip
             .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

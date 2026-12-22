@@ -115,11 +115,20 @@ public sealed partial class AppDatabase
         });
     }
 
-    /// <summary>錄音中途當掉、連錄音檔都沒有的會議（M§20.6）</summary>
-    public List<long> EmptyRecordingMeetings() => Read(db =>
-        db.Query("SELECT id FROM meetings WHERE source = 'recording' AND audio_file = '' AND deleted_at IS NULL").Select(r => r.Long("id")).ToList());
+    /// <summary>還沒錄完的會議（同 Mac 的 Meeting.unfinishedRecordingSQL）：錄音檔、長度都是停止錄音時才寫。
+    /// 只看沒有錄音檔不夠：錄音移到雲端（R152）、照公司規定刪掉（R142.2）的會議也沒有錄音檔（2026-12-22 code review）</summary>
+    public const string UnfinishedRecordingSql = "(source = 'recording' AND audio_file = '' AND duration_seconds IS NULL)";
 
-    /// <summary>永久刪除</summary>
+    /// <summary>錄音中途當掉、什麼都沒留下的會議（M§20.6）：這些會在啟動時永久刪除，所以每一樣內容都要確認是空的</summary>
+    public List<long> EmptyRecordingMeetings() => Read(db => db.Query($"""
+        SELECT id FROM meetings WHERE {UnfinishedRecordingSql} AND deleted_at IS NULL
+            AND COALESCE(notes, '') = '' AND user_notes = ''
+            AND NOT EXISTS (SELECT 1 FROM segments WHERE meeting_id = meetings.id)
+            AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
+            AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
+            AND NOT EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = meetings.id AND cloud_id IS NOT NULL)
+        """).Select(r => r.Long("id")).ToList());
+
     /// <summary>永久刪除；參考文件的原始檔一起刪（M§39.1）</summary>
     public void DeleteMeeting(long id)
     {

@@ -118,10 +118,18 @@ extension AppDatabase {
         }
     }
 
-    /// 錄音中途當掉、連錄音檔都沒有的會議（design §20.6）
+    /// 錄音中途當掉、什麼都沒留下的會議（design §20.6）：這些會在啟動時永久刪除，所以每一樣內容都要確認是空的
+    /// （沒錄完、沒有逐字稿、紀錄、筆記、標記、文件和畫面，雲端也沒有這一場）
     func emptyRecordingMeetings() throws -> [Int64] {
         try pool.read { db in
-            try Int64.fetchAll(db, sql: "SELECT id FROM meetings WHERE source = 'recording' AND audio_file = '' AND deleted_at IS NULL")
+            try Int64.fetchAll(db, sql: """
+                SELECT id FROM meetings WHERE \(Meeting.unfinishedRecordingSQL) AND deleted_at IS NULL
+                    AND COALESCE(notes, '') = '' AND user_notes = ''
+                    AND NOT EXISTS (SELECT 1 FROM segments WHERE meeting_id = meetings.id)
+                    AND NOT EXISTS (SELECT 1 FROM bookmarks WHERE meeting_id = meetings.id)
+                    AND NOT EXISTS (SELECT 1 FROM documents WHERE meeting_id = meetings.id)
+                    AND NOT EXISTS (SELECT 1 FROM cloud_links WHERE meeting_id = meetings.id AND cloud_id IS NOT NULL)
+                """)
         }
     }
 

@@ -98,8 +98,8 @@ public static class CompanyPolicy
         if (policy.MeetingDays is int meetingDays and > 0)
             foreach (var meeting in all.Where(m => m.DeletedAt is null && Older(m, meetingDays, now)))
             {
-                // 錄音中的會議（source 是 recording、還沒有錄音檔）不動
-                if (Busy(meeting) || (meeting.Source == "recording" && meeting.AudioFile.Length == 0)) continue;
+                // 還沒錄完的會議不動
+                if (Busy(meeting) || meeting.IsUnfinishedRecording) continue;
                 db.SetTrashed(meeting.Id!.Value, true);
                 result.Trashed.Add(meeting.Id.Value);
             }

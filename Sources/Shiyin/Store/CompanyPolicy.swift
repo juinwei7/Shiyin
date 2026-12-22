@@ -55,8 +55,8 @@ enum CompanyPolicy {
         let meetings = try db.meetingsNotTrashed()
         if let days = policy.meetingDays, days > 0 {
             for meeting in meetings where older(meeting, than: days, now: now) {
-                // 錄音中的會議（source 是 recording、還沒有錄音檔）不動
-                guard let id = meeting.id, !busy.contains(id), !(meeting.source == "recording" && meeting.audioFile.isEmpty) else { continue }
+                // 還沒錄完的會議不動
+                guard let id = meeting.id, !busy.contains(id), !meeting.isUnfinishedRecording else { continue }
                 try db.setTrashed(id, true)
                 result.trashed.append(id)
             }

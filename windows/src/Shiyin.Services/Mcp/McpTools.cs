@@ -395,7 +395,7 @@ public static partial class McpTools
         var raw = args["meeting_id"];
         long? id = Num(raw) is double n ? (long)n : Text(raw) is { } s && long.TryParse(s, out var p) ? p : null;
         if (id is not long mid) throw new ArgumentError("meeting_id is required: a meeting id from list_meetings or search_meetings.");
-        if (db.Meeting(mid) is not { } m || m.DeletedAt is not null || (m.Source == "recording" && m.AudioFile.Length == 0))
+        if (db.Meeting(mid) is not { } m || m.DeletedAt is not null || m.IsUnfinishedRecording)
             throw new ArgumentError($"Meeting {mid} not found. Find meeting ids with list_meetings or search_meetings.");
         return m;
     }
