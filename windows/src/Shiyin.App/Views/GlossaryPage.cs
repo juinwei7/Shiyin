@@ -68,6 +68,8 @@ public sealed class GlossaryEditor
     TextBlock? hint;
     TextBox? findBox;
     ListView? listView;
+    /// <summary>清單上現在列的詞（FillList）</summary>
+    List<long> listed = [];
     readonly Dictionary<long, Button> moreButtons = [];
     long? hovered;
     bool settingSelection;
@@ -173,6 +175,11 @@ public sealed class GlossaryEditor
     }
 
     string? shownSignature;
+    /// <summary>上次比對時的樣子：清單沒重讀過、設定沒變時連比對都不用（算簽名要讀四張表，「建議加入」還要掃所有會議）</summary>
+    (int Lists, string Theme, string Sort, long Filter, MeetingLanguage Language, IReadOnlyList<string> Company, string? Server)? compared;
+    /// <summary>公司的詞用參考比對：換了一定是另一份清單（這一頁沒在畫面上時換的也看得出來）</summary>
+    (int, string, string, long, MeetingLanguage, IReadOnlyList<string>, string?) Inputs => (window.State.ListsLoaded, Ui.ThemeKey, S.GlossarySort, GlossaryFilter,
+        S.DefaultMeetingLanguage, host.Enterprise.Glossary.Terms, host.Enterprise.Account?.ServerName);
 
     /// <summary>畫面用到的資料：一樣時主視窗的重畫不用重建</summary>
     string Signature() => string.Join('\u001F', Ui.ThemeKey, S.GlossarySort, GlossaryFilter, S.DefaultMeetingLanguage,
@@ -180,16 +187,26 @@ public sealed class GlossaryEditor
         string.Join(';', host.Db.GlossaryMemberships().OrderBy(p => p.Key).Select(p => $"{p.Key}:{string.Join(',', p.Value)}")),
         string.Join(',', host.Db.GlossarySuggestions().Select(s => s.Term)), string.Join(',', host.Enterprise.Glossary.Terms), host.Enterprise.Account?.ServerName);
 
-    /// <summary>主視窗重畫時：資料變了才重建</summary>
+    /// <summary>主視窗重畫時：資料變了才重建。改了詞彙、會議都會讓主視窗重讀清單；公司的詞彙更新時自己重建（上面的 Changed）</summary>
     public void Refresh()
     {
-        if (root.Child is not null && Signature() == shownSignature) return;
+        if (root.Child is not null)
+        {
+            var inputs = Inputs;
+            if (compared == inputs) return;
+            if (Signature() == shownSignature)
+            {
+                compared = inputs;
+                return;
+            }
+        }
         Rebuild();
     }
 
     /// <summary>整個內容重建（加了、刪了詞，換了群組、排序，公司的詞更新了）</summary>
     public void Rebuild()
     {
+        compared = Inputs;
         shownSignature = Signature();
         root.Child = Build();
     }
@@ -295,7 +312,8 @@ public sealed class GlossaryEditor
             if (box.Text == query) return;
             query = box.Text;
             UpdateHint();
-            FillList();
+            // 多打一個字、列出來的詞還是同一批：清單（每個詞一格）不用重建（M§140）
+            if (listView is null || !ShownTerms().Select(t => t.Id!.Value).SequenceEqual(listed)) FillList();
             UpdateToolbar();
         };
         box.PreviewKeyDown += (_, e) =>
@@ -485,6 +503,7 @@ public sealed class GlossaryEditor
         listView = null;
         layoutList = null;
         var shown = ShownTerms();
+        listed = [.. shown.Select(t => t.Id!.Value)];
         if (glossaryAll.Count == 0)
         {
             listHost.Child = Ui.Text(L.T("還沒有詞彙。在上面的框打字按 Enter 加入；用詞修正時勾選「加進詞彙表」也會加到這裡。"), 13, color: Ui.Secondary);

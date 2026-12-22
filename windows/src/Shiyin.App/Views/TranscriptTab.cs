@@ -41,6 +41,11 @@ public sealed class TranscriptTab
     List<MicPause> pausesAfter = [];
     List<long> matches = [];
     int matchCursor;
+    /// <summary>
+    /// 列出來的內容是照什麼排的（會議、篩選、原文／精簡、能不能改、深淺色）：重畫時都一樣就不重排、不重找搜尋的字（M§140）。
+    /// 重排會換掉清單，篩選、精簡時捲動位置會跳回最上面，打到一半的搜尋框也會掉焦點
+    /// </summary>
+    (MeetingDetail Detail, int? Filter, bool Clean, bool Busy, string Theme)? bound;
     int? filter;
     long? editingId;
 
@@ -99,7 +104,7 @@ public sealed class TranscriptTab
             e.ItemContainer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
             e.Handled = true;
         };
-        search.TextChanged += (_, _) => { matchCursor = 0; UpdateMatches(); RefreshRows(); ScrollToMatch(); };
+        search.TextChanged += (_, _) => { matches = []; UpdateMatches(); RefreshRows(); ScrollToMatch(); };
         search.KeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Enter) return;
@@ -162,12 +167,21 @@ public sealed class TranscriptTab
         }
         detail = value;
         top.Child = notes;
-        BuildSearchRow();
         BuildBars();
-        Rebind();
+        // 沒有列出句子時（還沒轉錄、還沒有精簡版）寫的是處理的狀態，每次都重排
+        if (changed || list.ItemsSource is null || bound != Layout)
+        {
+            var restyle = bound is { } last && last.Theme != Ui.ThemeKey;
+            BuildSearchRow();
+            Rebind();
+            // 換了深淺色：清單還是同一份時不會重建，看得到的那幾段重新給顏色
+            if (restyle) RefreshRows();
+        }
         if (changed) RestoreDraft();
         return root;
     }
+
+    (MeetingDetail Detail, int? Filter, bool Clean, bool Busy, string Theme) Layout => (detail!, filter, Clean, Busy, Ui.ThemeKey);
 
     /// <summary>重新轉錄會用的模型（M§41.3）</summary>
     string UpgradeText(MeetingLanguage language) => ModelStore.Transcription(language, host.Settings.TranscriptionEngine) switch
@@ -287,6 +301,7 @@ public sealed class TranscriptTab
         pausesBefore = new(before.Select(p => KeyValuePair.Create(visible[p.Key], p.Value)), ReferenceEqualityComparer.Instance);
         pausesAfter = after;
         UpdateMatches();
+        bound = Layout;
         cleanKey = null;
         if (d.Segments.Count == 0)
         {
@@ -363,7 +378,10 @@ public sealed class TranscriptTab
     void UpdateMatches()
     {
         var q = search.Text.Trim();
+        // 字沒變、列出來的段落變了（換篩選、原文／精簡、改了一段）：還在的話停在同一段，不在了回到第一個
+        long? current = matchCursor < matches.Count ? matches[matchCursor] : null;
         matches = q.Length == 0 ? [] : visible.Where(s => s.Text.Contains(q, StringComparison.CurrentCultureIgnoreCase) && s.Id is not null).Select(s => s.Id!.Value).ToList();
+        matchCursor = current is long id ? Math.Max(matches.IndexOf(id), 0) : 0;
         UpdateMatchLabel();
     }
 
@@ -644,14 +662,25 @@ public sealed class TranscriptTab
         // 同彈窗的框（R106.4）：字照會議內容的文字大小，按鈕小一號
         var box = Sheet.Field(new TextBox { Text = editText, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(Language) });
         box.FontSize = Ui.C(14);
-        box.TextChanged += (_, _) => { editText = box.Text; draftTimer.Stop(); draftTimer.Start(); };
+        // 全部刪掉不是取消（R160.22）：留在編輯，「儲存」停用、滑過寫原因
+        var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => SaveEdit(segment));
+        save.IsEnabled = editText.Trim().Length > 0;
+        var saveHost = Ui.Reasoned(save, L.T("這一段不能是空的"));
+        box.TextChanged += (_, _) =>
+        {
+            editText = box.Text;
+            save.IsEnabled = editText.Trim().Length > 0;
+            Ui.SetReason(saveHost, L.T("這一段不能是空的"));
+            draftTimer.Stop();
+            draftTimer.Start();
+        };
         box.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(segment); e.Handled = true; }
             else if (e.Key == Windows.System.VirtualKey.Escape) { CancelEdit(); e.Handled = true; }
         };
         box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
-        var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: CancelEdit), Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => SaveEdit(segment)));
+        var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: CancelEdit), saveHost);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         return Ui.Column(6, box, buttons);
     }
@@ -673,9 +702,10 @@ public sealed class TranscriptTab
     void SaveEdit(Segment segment)
     {
         var text = editText.Trim();
+        if (text.Length == 0) return;
         ClearDraft();
         editingId = null;
-        if (segment.Id is long id && text.Length > 0 && text != segment.Text) host.Controller.UpdateSegment(detail!.Meeting.Id!.Value, id, text);
+        if (segment.Id is long id && text != segment.Text) host.Controller.UpdateSegment(detail!.Meeting.Id!.Value, id, text);
         else RefreshRows();
     }
 

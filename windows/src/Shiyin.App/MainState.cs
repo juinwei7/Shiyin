@@ -216,8 +216,12 @@ public sealed class MainState
         Changed?.Invoke();
     }
 
+    /// <summary>清單重讀過幾次：看著詞彙頁時，主視窗的重畫靠它知道資料庫有沒有可能變了</summary>
+    public int ListsLoaded { get; private set; }
+
     void LoadLists()
     {
+        ListsLoaded++;
         // 正在看的那場移到垃圾桶時改選下一場（R9.3）：先記住重讀前側欄看到的順序
         var shown = Selection is not null && !ShowTrash ? Groups.SelectMany(g => g.Rows).Select(r => r.Id).ToList() : null;
         try
@@ -250,7 +254,7 @@ public sealed class MainState
         if (shown is not null && Selection is long current && Trash.Any(m => m.Id == current))
         {
             var listed = Meetings.Select(m => m.Id).ToHashSet();
-            Select(MeetingList.NeighborAfter(current, shown, shown.Where(i => !listed.Contains(i)).ToHashSet()));
+            Select(MeetingList.NeighborAfter(current, shown, shown.Where(i => !listed.Contains(i)).ToHashSet()), reloading: true);
         }
     }
 
@@ -401,7 +405,8 @@ public sealed class MainState
 
     public MeetingStatus? DetailStatus => Detail is null ? null : host.Controller.Status(Detail);
 
-    public void Select(long? id, bool keepSearch = true)
+    /// <param name="reloading">重讀清單時改選下一場（看的那場被移到垃圾桶）：停在人物、詞彙頁時不拉走</param>
+    public void Select(long? id, bool reloading = false)
     {
         // 程式換到多選以外的會議（還原、錄音停止後跳到那場、點通知）時，多選換成那一場（M§62）
         var clearedMulti = false;
@@ -413,12 +418,12 @@ public sealed class MainState
         // 選了會議：「與我分享」的預覽收起來
         var clearedShared = id is not null && SelectedShared is not null;
         if (clearedShared) SelectedShared = null;
-        // 看著詞彙表時點會議：回到會議（R129，同 Mac 的 clickMeetingRow）
-        var leftGlossary = id is not null && Sidebar == SidebarMode.Glossary;
-        if (leftGlossary) Sidebar = SidebarMode.Meetings;
+        // 停在詞彙、人物頁時點會議、點搜尋結果、匯入：回到會議，不然右邊看不到（R129、R160.23、M§140）
+        var leftPage = id is not null && !reloading && Sidebar != SidebarMode.Meetings;
+        if (leftPage) Sidebar = SidebarMode.Meetings;
         if (Selection == id)
         {
-            if (clearedMulti || clearedShared || leftGlossary) Changed?.Invoke();
+            if (clearedMulti || clearedShared || leftPage) Changed?.Invoke();
             return;
         }
         Selection = id;
