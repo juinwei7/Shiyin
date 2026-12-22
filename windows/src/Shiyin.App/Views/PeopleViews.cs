@@ -26,6 +26,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     /// <summary>正在就地改的待辦（R85.9）：會議 id、第幾條</summary>
     (long Meeting, int Index)? editing;
     (long Meeting, int Index)? shownEditing;
+    (string Theme, double Scale) shownLook;
     readonly KeptEditor<(long Meeting, int Index)> itemEditor = new();
     AfterTyping? afterTyping;
 
@@ -52,13 +53,15 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             string.Join(',', meetings.Select(m => $"{m.Id}|{m.Meeting.DisplayTitle}|{m.Meeting.MeetingDate}|{m.Seconds}|{m.UsesVoice}|{m.CanUseVoice}")), host.Settings.Voiceprints,
             string.Join(',', items.Select(i => $"{i.Meeting.Id}|{i.Meeting.DisplayTitle}|{i.Index}|{i.Item}")));
         if (key == shownKey && shown is not null) return shown;
-        // 正在就地改一條待辦（開著的還是同一條）：打完再重畫
-        if (editing is not null && editing == shownEditing && Reuse.IsTyping(shown))
+        // 正在就地改一條待辦（開著的還是同一條）：打完再重畫。換了深淺色、文字大小時馬上換
+        var look = (Ui.ThemeKey, Ui.ContentScale);
+        if (editing is not null && editing == shownEditing && look == shownLook && Reuse.IsTyping(shown))
         {
             (afterTyping ??= new AfterTyping(() => shown, window.Refresh)).Wait();
             return shown!;
         }
         shownEditing = editing;
+        shownLook = look;
         shownKey = key;
         return shown = Page(person, meetings, items);
     }
@@ -294,7 +297,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     {
         var language = entry.Meeting.MeetingLanguage;
         if (entry.Meeting.Id is long id && editing == (id, entry.Index))
-            return itemEditor.Show((id, entry.Index), () => InlineEditor.Build(entry.Item.Task, language, text =>
+            return itemEditor.Show((id, entry.Index), typed => InlineEditor.Build(typed ?? entry.Item.Task, language, text =>
             {
                 editing = null;
                 itemEditor.Clear();

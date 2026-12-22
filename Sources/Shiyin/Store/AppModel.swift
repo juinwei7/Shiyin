@@ -887,6 +887,7 @@ final class AppModel {
         loaded.linkReviewItems()
         // 紀錄變了（整理完、改用某一版、編輯）：回到目前的版本（R115.6）
         if viewingNotes != nil, previous?.id != meeting.id || detail?.notes != loaded.notes { viewingNotes = nil }
+        settleNoteItemEdit(in: loaded)
         // 沒變就不設：整份重讀常常只是別場的工作換了階段，設了這一場的每個分頁都要重算
         if detail != loaded { detail = loaded }
         syncReviewDraft()
@@ -1020,8 +1021,10 @@ final class AppModel {
     var sidebarMode: SidebarMode = .meetings
     var selectedPerson: Int64?
     var peopleOverview: [PersonOverview] = []
-    /// 每一種東西都能直接改、刪（R100、design §74）：正在就地改的那一條紀錄
-    var editingNoteItem: NoteItemRef?
+    /// 每一種東西都能直接改、刪（R100、design §74）：正在就地改的那一條紀錄（ObjectEdits.swift）
+    var noteItemEdit: NoteItemEdit?
+    /// 打到一半的字：條目挪了位置、看以前的版本再回來時編輯框會重建，放回去用
+    @ObservationIgnored var noteItemDraft = ""
 
     func reloadPeople() {
         people = (try? db.peopleSummaries()) ?? []
@@ -1326,6 +1329,7 @@ final class AppModel {
             updated.notes = meeting.decodedNotes
             updated.versionCount = (try? db.versionCount(id)) ?? 0
             updated.linkReviewItems()
+            settleNoteItemEdit(in: updated)
         }
         if !parts.isDisjoint(with: [.segments, .corrections]) || !segmentIds.isEmpty { updated.buildIndexes() }
         detail = updated

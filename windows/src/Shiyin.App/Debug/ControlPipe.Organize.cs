@@ -152,6 +152,12 @@ public static partial class ControlPipe
                 host.Controller.ClearTermFix();
                 _ = Dialogs.Replace(main, openFix.MeetingId, openFix.Offer.From, openFix.Offer.To);
                 return Ok;
+            // notesversion <版本 id|current>：等於在「版本紀錄」選那一版（同 Mac，目前的會議）
+            case "notesversion" when args.Length > 1 && main?.State.Detail is { } versionDetail:
+                main.State.ViewingNotes = long.TryParse(args[1], out var versionId)
+                    ? host.Db.NotesHistory(versionDetail.Meeting.Id!.Value).FirstOrDefault(v => v.VersionId == versionId) : null;
+                main.Refresh();
+                return Ok;
             // noteitem <editui|edit|delete|cancel> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]：
             // 選取中的會議的一條紀錄（editui 打開就地改的輸入框、edit 直接存、delete 刪掉）
             case "noteitem" when args.Length > 3 && main?.State.Detail is { } noteDetail:

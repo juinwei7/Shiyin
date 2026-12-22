@@ -142,6 +142,22 @@ check "就地改一條紀錄" "$(q "SELECT json_extract(notes, '\$.summary[0].te
 ctl undo "$ZH"
 until_out 5 != 改過的摘要 q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH"
 check "復原上一版" "$(q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH")" "確認 v3.6 上線時程"
+# 改到一半時前面刪了一條、復原：編輯框跟著原本那一條，存到的也是它（只認第幾條會蓋掉別條，2026-12-22）
+SECOND=$(q "SELECT json_extract(notes, '\$.summary[1].text') FROM meetings WHERE id = $ZH")
+ctl noteitem editui summary 1; ctl noteitem delete summary 0
+until_out 5 == "$SECOND" q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH"
+check "前面刪了一條，編輯框跟著往前" "$(state "d['editingNoteItem']")" "summary(0)"
+ctl noteitem save summary 0 改的是第二條
+until_out 5 == 改的是第二條 q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH"
+check "存到原本那一條" "$(q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH")" "改的是第二條"
+# 看以前的版本時不能改、刪（動到的會是目前的版本，R115.2）
+VERSION=$(q "SELECT MIN(id) FROM notes_versions WHERE meeting_id = $ZH")
+ctl notesversion "$ZH" "$VERSION"; ctl noteitem delete summary 0; ctl noteitem editui summary 0; sleep 0.5
+check "看以前的版本時不能刪" "$(q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH")" "改的是第二條"
+check "看以前的版本時不能改" "$(state "str(d['viewingNotesVersion']) + d['editingNoteItem']")" "$VERSION"
+ctl notesversion "$ZH" current; ctl undo "$ZH"; ctl undo "$ZH"
+until_out 5 == "確認 v3.6 上線時程" q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH"
+check "復原兩次回到原本的紀錄" "$(q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH")" "確認 v3.6 上線時程"
 ctl usernotes "$ZH" "[00:10] 冒煙測試的筆記"
 until_out 5 == "[00:10] 冒煙測試的筆記" q "SELECT user_notes FROM meetings WHERE id = $ZH"
 check "我的筆記" "$(q "SELECT user_notes FROM meetings WHERE id = $ZH")" "[00:10] 冒煙測試的筆記"

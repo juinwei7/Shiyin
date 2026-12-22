@@ -284,10 +284,12 @@ enum DebugControl {
             let textIndex = twoLevel ? 5 : 4
             if let ref {
                 switch args[1] {
-                case "editui": model.editingNoteItem = ref
+                case "editui": model.beginNoteItemEdit(ref)
                 case "edit": model.editNoteItem(ref, text: args.count > textIndex ? args[textIndex] : "")
                 case "delete": model.deleteNoteItem(ref)
-                default: model.editingNoteItem = nil
+                // save <段落> <位置> <文字>：按編輯框的「儲存」（存到正在改的那一條，位置只是照格式給）
+                case "save": if let edit = model.noteItemEdit { model.editNoteItem(edit.ref, text: args.count > textIndex ? args[textIndex] : "", original: edit.original) }
+                default: model.cancelNoteItemEdit()
                 }
             }
         case "bookmarkrename": if let id { model.renameBookmark(id, label: args[2]) }

@@ -34,11 +34,13 @@ public sealed partial class AppController
     // MARK: 每一種東西都能直接改、刪（R100、M§74）
 
     /// <summary>就地改一條紀錄（雙擊、右鍵「編輯這一條」）：存成一個版本，同手動編輯；空的、沒改的不存</summary>
-    public void EditNoteItem(long meetingId, NoteItemRef item, string text)
+    /// <param name="original">開始改的時候的原文：紀錄後來變了（刪掉前面一條、重新整理）時照它找；不在了就不動、說原因</param>
+    public void EditNoteItem(long meetingId, NoteItemRef item, string text, string? original = null)
     {
         var trimmed = text.Replace('\r', '\n').Trim();
-        if (trimmed.Length == 0 || Db.Meeting(meetingId)?.DecodedNotes is not { } notes || notes.TextAt(item) is not { } current || current == trimmed) return;
-        SaveEditedNotes(notes.WithText(item, trimmed), meetingId);
+        if (trimmed.Length == 0 || Db.Meeting(meetingId)?.DecodedNotes is not { } notes || Located(notes, item, original) is not { } at) return;
+        if (notes.TextAt(at) is not { } current || current == trimmed) return;
+        SaveEditedNotes(notes.WithText(at, trimmed), meetingId);
         // 換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163）
         OfferTermFix(meetingId, current, trimmed);
     }
@@ -65,11 +67,23 @@ public sealed partial class AppController
     }
 
     /// <summary>刪除一條紀錄：不確認，存成一個版本，提示怎麼復原（Windows 是紀錄分頁「編輯」旁的「復原上一版」）</summary>
-    public void DeleteNoteItem(long meetingId, NoteItemRef item)
+    /// <param name="original">打開選單時那一條的字（同 EditNoteItem）</param>
+    public void DeleteNoteItem(long meetingId, NoteItemRef item, string? original = null)
     {
-        if (Db.Meeting(meetingId)?.DecodedNotes is not { } notes || notes.TextAt(item) is null) return;
-        SaveEditedNotes(notes.Removing(item), meetingId);
+        if (Db.Meeting(meetingId)?.DecodedNotes is not { } notes || Located(notes, item, original) is not { } at || notes.TextAt(at) is null) return;
+        SaveEditedNotes(notes.Removing(at), meetingId);
         Notice?.Invoke(L.T("已刪除一條紀錄，可以按紀錄分頁「編輯」旁的「復原上一版」還原"));
+    }
+
+    /// <summary>紀錄變了、那一條不在了的說明（會議頁收起就地改的框時也用）</summary>
+    public static string NoteItemGone => L.T("會議紀錄已經變了，這一條沒有改動");
+
+    NoteItemRef? Located(MeetingNotes notes, NoteItemRef item, string? original)
+    {
+        if (original is null) return item;
+        var at = notes.Locate(item, original);
+        if (at is null) Notice?.Invoke(NoteItemGone);
+        return at;
     }
 
     // MARK: 人物頁的待辦（R85.9、M§60.2）

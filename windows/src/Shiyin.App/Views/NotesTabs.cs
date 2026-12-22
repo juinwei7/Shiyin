@@ -194,15 +194,31 @@ public sealed class NotesTabs
     // MARK: 紀錄的條目：雙擊就地改、右鍵、「⋯」（R100、M§74）
 
     NoteItemRef? editingItem;
-    readonly KeptEditor<(long Meeting, NoteItemRef Item)> itemEditor = new();
+    /// <summary>開始改的時候那一條的原文：紀錄變了、位置挪了照它找（只認第幾條會存到別條上）</summary>
+    string editingText = "";
+    readonly KeptEditor<long> itemEditor = new();
     long? editingMeeting;
 
-    /// <summary>正在就地改的那一條（只算目前這場會議；DEBUG 的 state）</summary>
-    public NoteItemRef? EditingItem(MeetingDetail? detail) => detail?.Meeting.Id == editingMeeting ? editingItem : null;
+    /// <summary>正在就地改的那一條（只算目前這場會議、目前的版本；DEBUG 的 state）</summary>
+    public NoteItemRef? EditingItem(MeetingDetail? detail) => detail?.Meeting.Id == editingMeeting && window.State.ViewingNotes is null ? editingItem : null;
 
-    /// <summary>能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在處理（同「編輯」按鈕）</summary>
+    /// <summary>紀錄變了（刪掉前面一條、復原上一版、重新整理完、別台改的）：正在改的那一條照原文找現在在哪；不在了就收起來、說原因</summary>
+    void SettleEditing(MeetingDetail detail)
+    {
+        if (EditingItem(detail) is not { } r) return;
+        if (detail.Notes?.Locate(r, editingText) is { } at)
+        {
+            editingItem = at;
+            return;
+        }
+        editingItem = null;
+        itemEditor.Clear();
+        window.ShowNotice(AppController.NoteItemGone);
+    }
+
+    /// <summary>能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在處理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）</summary>
     bool CanEdit(MeetingDetail detail) => detail.Notes is not null && detail.Meeting.DeletedAt is null && host.Recorder.MeetingId != detail.Meeting.Id
-        && window.State.DetailStatus?.IsActive != true && editor is null;
+        && window.State.DetailStatus?.IsActive != true && editor is null && window.State.ViewingNotes is null;
 
     /// <summary>不能就地改的原因（R160.7，同 Mac 的 noteEditBlockedReason）；能改、或不用說（沒有紀錄、編輯器開著）時 null</summary>
     string? EditBlockedReason(MeetingDetail detail)
@@ -211,6 +227,7 @@ public sealed class NotesTabs
         if (detail.Meeting.DeletedAt is not null) return L.T("垃圾桶裡的會議不能編輯，先還原");
         if (host.Recorder.MeetingId == detail.Meeting.Id) return L.T("錄音中不能編輯");
         if (window.State.DetailStatus?.IsActive == true) return L.T("正在處理這場會議，完成後才能編輯");
+        if (window.State.ViewingNotes is not null) return L.T("正在看以前的版本，回到目前的版本才能編輯");
         return null;
     }
 
@@ -220,19 +237,31 @@ public sealed class NotesTabs
         if (item is { } r && !CanEdit(detail)) return;
         itemEditor.Clear();
         editingItem = item;
+        editingText = item is { } i ? detail.Notes?.TextAt(i) ?? "" : "";
         editingMeeting = detail.Meeting.Id;
         window.Refresh();
     }
 
     /// <summary>就地改的輸入框：Enter 儲存、Esc 取消；待辦只改事項</summary>
-    FrameworkElement ItemEditor(MeetingDetail detail, NoteItemRef r, MeetingLanguage language) =>
-        itemEditor.Show((detail.Meeting.Id!.Value, r), () => InlineEditor.Build(detail.Notes?.TextAt(r) ?? "", language, text =>
+    FrameworkElement ItemEditor(MeetingDetail detail, MeetingLanguage language)
+    {
+        var id = detail.Meeting.Id!.Value;
+        return itemEditor.Show(id, typed => InlineEditor.Build(typed ?? editingText, language, text =>
         {
+            // 框一直是同一個，位置可能挪過：存的時候才看現在是哪一條
+            if (editingItem is not { } r) return;
+            // 正在整理、錄音中：框留著，等能存的時候再存，打的字不會不見
+            if (window.State.Detail is { } now && EditBlockedReason(now) is { } reason)
+            {
+                window.ShowNotice(reason);
+                return;
+            }
             editingItem = null;
             itemEditor.Clear();
-            host.Controller.EditNoteItem(detail.Meeting.Id!.Value, r, text);
+            host.Controller.EditNoteItem(id, r, text, editingText);
             window.Refresh();
         }, () => BeginEdit(detail, null)));
+    }
 
     /// <summary>一條紀錄的選單（同 Mac 的 NoteItemMenuItems）：拷貝、從這裡播放（有時間點、有錄音時）、編輯這一條、刪除這一條（不確認，可以復原上一版）</summary>
     void FillItemMenu(MenuFlyout menu, MeetingDetail detail, NoteItemRef r, string text, string time)
@@ -244,7 +273,12 @@ public sealed class NotesTabs
         var editable = CanEdit(detail);
         var reason = EditBlockedReason(detail);
         menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r), editable, Symbol.Edit), reason));
-        menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () => host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r), editable), reason));
+        menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () =>
+        {
+            // 正在改的就是這一條：一起收起來（改的是別條時，重畫時照原文找，SettleEditing）
+            if (EditingItem(detail) == r) BeginEdit(detail, null);
+            host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r, text);
+        }, editable), reason));
     }
 
     /// <summary>
@@ -275,7 +309,7 @@ public sealed class NotesTabs
             // 就地改這一條（R100）
             if (EditingItem(detail) == r)
             {
-                panel.Children.Add(ItemEditor(detail, r, language));
+                panel.Children.Add(ItemEditor(detail, language));
                 continue;
             }
             var text = Ui.Text(item.Text, Ui.C(14));   // 不開文字選取（見 ItemActions）
@@ -348,7 +382,7 @@ public sealed class NotesTabs
             else Add(owner, rows, 0);
             var time = TimeColumn(item.Time, r.Anchor, out var button, menuInset: true);
             // 就地改只改事項（R100）：負責人、期限照舊用「編輯」
-            if (EditingItem(detail) == r) Add(ItemEditor(detail, r, language), rows, 1);
+            if (EditingItem(detail) == r) Add(ItemEditor(detail, language), rows, 1);
             else
             {
                 // 外面包一層撐滿事項那一欄：行尾的空白也能右鍵、雙擊
@@ -618,6 +652,7 @@ public sealed class NotesTabs
     /// 也可以切換成心智圖（R67）、人物（R92：條列、心智圖不變，依人整理的另外一頁）</summary>
     public FrameworkElement Page(MeetingDetail detail, ReviewTab review)
     {
+        SettleEditing(detail);
         var key = PageKey(detail);
         if (page is not null && pageKey == key && Reuse.IsTyping(page))
         {

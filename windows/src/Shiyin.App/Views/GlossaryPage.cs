@@ -201,8 +201,9 @@ public sealed class GlossaryEditor
                 compared = inputs;
                 return;
             }
-            // 正在找詞、改一個詞：重建會換掉輸入框，後面打的字不見（2026-12-22）
-            if (Reuse.IsTyping(root)) { afterTyping.Wait(); return; }
+            // 正在找詞、改一個詞：重建會換掉輸入框，後面打的字不見（2026-12-22）。加完詞焦點會留在框裡，換了深淺色時不等
+            if (compared?.Theme == Ui.ThemeKey && Reuse.IsTyping(root)) { afterTyping.Wait(); return; }
+            focusFind = findBox is { } box && box.FocusState != FocusState.Unfocused;
         }
         Rebuild();
     }
@@ -333,7 +334,7 @@ public sealed class GlossaryEditor
         if (focusFind)
         {
             focusFind = false;
-            box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
+            box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectionStart = box.Text.Length; };
         }
         hint = Ui.Text("", 12, color: Ui.Secondary);
         UpdateHint();

@@ -23202,6 +23202,23 @@
         }
       }
     },
+    "會議紀錄已經變了，這一條沒有改動": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录已经变了，这一条没有改动"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The meeting notes have changed, so this item was left as it is"
+          }
+        }
+      }
+    },
     "會議紀錄整理好了": {
       "extractionState": "manual",
       "localizations": {
@@ -24990,6 +25007,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在用“%@”收音：这是蓝牙耳机的麦克风，人不在旁边时录不到现场的声音。"
+          }
+        }
+      }
+    },
+    "正在看以前的版本，回到目前的版本才能編輯": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在看以前的版本，回到目前的版本才能编辑"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're viewing an earlier version. Go back to the current version to edit"
           }
         }
       }

@@ -12,7 +12,8 @@ namespace Shiyin.App;
 /// </summary>
 public static class InlineEditor
 {
-    public static FrameworkElement Build(string initial, MeetingLanguage language, Action<string> save, Action cancel)
+    /// <summary>焦點、重畫時留著打到一半的字：<see cref="KeptEditor{TKey}"/></summary>
+    public static (FrameworkElement Root, TextBox Box) Build(string initial, MeetingLanguage language, Action<string> save, Action cancel)
     {
         var box = Sheet.Field(new TextBox
         {
@@ -25,21 +26,12 @@ public static class InlineEditor
             if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; save(box.Text); }
             else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; cancel(); }
         };
-        // 只有打開的那一次：整頁重畫時放回去的是同一個，那時使用者可能在別的地方打字
-        var opened = false;
-        box.Loaded += (_, _) =>
-        {
-            if (opened) return;
-            opened = true;
-            box.Focus(FocusState.Programmatic);
-            box.SelectionStart = box.Text.Length;
-        };
         var savePill = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => save(box.Text));
         savePill.IsEnabled = initial.Trim().Length > 0;
         box.TextChanged += (_, _) => savePill.IsEnabled = box.Text.Trim().Length > 0;
         var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: cancel), savePill);
         var hint = Ui.Text(L.T("Enter 儲存、Esc 取消"), 12, color: Ui.Secondary);
         hint.VerticalAlignment = VerticalAlignment.Center;
-        return Ui.Column(6, box, Ui.Bar(null, hint, buttons));
+        return (Ui.Column(6, box, Ui.Bar(null, hint, buttons)), box);
     }
 }

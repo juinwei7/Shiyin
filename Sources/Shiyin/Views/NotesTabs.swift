@@ -153,7 +153,7 @@ struct ItemList: View {
                 VStack(alignment: .leading, spacing: 8) {
                     if let ref, detail != nil, model.editingNoteItem == ref {
                         // 就地改這一條（R100、design §74）
-                        NoteItemEditor(ref: ref)
+                        NoteItemEditor()
                     } else {
                         // 內容撐滿、「？」和時間點靠右成一欄（design §101.1、R127.2）；卡片裡一條一條分得開，不放圓點
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -406,7 +406,7 @@ struct ActionItemsTable: View {
                     }
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         if let ref, detail != nil, model.editingNoteItem == ref {
-                            NoteItemEditor(ref: ref)
+                            NoteItemEditor()
                         } else {
                         Text(item.task).meetingText()
                             .selectableUnlessEditable(ref != nil && detail != nil)

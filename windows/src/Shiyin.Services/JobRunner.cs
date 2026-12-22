@@ -176,18 +176,21 @@ public sealed partial class JobRunner
     public RunningJob? Running(JobLane lane) { lock (gate) return running.GetValueOrDefault(lane); }
 
     /// <summary>畫面上顯示的執行中工作：轉錄優先，其次是整理（使用者在等的）；背景的輔助工作（壓縮、校正、猜說話者）不算</summary>
-    public RunningJob? RunningJob(long meetingId)
+    public RunningJob? RunningJob(long meetingId) => FirstRunning(meetingId, _ => true);
+
+    RunningJob? FirstRunning(long meetingId, Func<RunningJob, bool> wanted)
     {
         lock (gate)
             return Enum.GetValues<JobLane>().Select(l => running.GetValueOrDefault(l))
-                .FirstOrDefault(r => r is not null && r.Job.MeetingId == meetingId && !r.Job.Kind.IsAuxiliary());
+                .FirstOrDefault(r => r is not null && r.Job.MeetingId == meetingId && !r.Job.Kind.IsAuxiliary() && wanted(r));
     }
 
     /// <summary>
     /// 畫面上寫的那個工作：按了取消的不算。載入模型時停不下來（磁碟慢的電腦要十幾秒），這段時間還寫「轉錄中」像按了沒反應
-    /// （2026-12-22 虛擬機量到 16 秒）。要等它真的停下來的（編輯會議會動到錄音檔）用 <see cref="RunningJob"/>
+    /// （2026-12-22 虛擬機量到 16 秒）；這時已經開始跑的別的工作（取消後馬上重新整理）照樣看得到進度。
+    /// 要等它真的停下來的（編輯會議會動到錄音檔）用 <see cref="RunningJob"/>
     /// </summary>
-    public RunningJob? ShownJob(long meetingId) => RunningJob(meetingId) is { Cancel.IsCancellationRequested: false } shown ? shown : null;
+    public RunningJob? ShownJob(long meetingId) => FirstRunning(meetingId, r => !r.Cancel.IsCancellationRequested);
 
     public void Cancel(long meetingId)
     {

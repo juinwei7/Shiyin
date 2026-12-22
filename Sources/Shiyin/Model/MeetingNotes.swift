@@ -281,6 +281,25 @@ extension MeetingNotes {
         }
     }
 
+    /// 原文是 text 的那一條現在在哪：前面刪了一條、復原上一版、重新整理之後位置會變，只認第幾條會動到別條。
+    /// 原來的位置對得上就是它，不然找同一段裡最近的；沒有了是 nil
+    func locate(_ ref: NoteItemRef, text: String) -> NoteItemRef? {
+        if self.text(at: ref) == text { return ref }
+        let all: [NoteItemRef]
+        switch ref {
+        case .summary: all = summary.indices.map { .summary($0) }
+        case .decisions: all = decisions.indices.map { .decisions($0) }
+        case .actionItems: all = actionItems.indices.map { .actionItems($0) }
+        case .openQuestions: all = openQuestions.indices.map { .openQuestions($0) }
+        case .topicPoint: all = topics.indices.flatMap { t in topics[t].points.indices.map { .topicPoint(t, $0) } }
+        case .custom: all = custom.indices.flatMap { c in custom[c].items.indices.map { .custom(c, $0) } }
+        case .person: all = people.indices.flatMap { p in people[p].points.indices.map { .person(p, $0) } }
+        }
+        let from = ref.sortKey
+        func distance(_ other: NoteItemRef) -> (Int, Int) { (abs(other.sortKey.1 - from.1), abs(other.sortKey.2 - from.2)) }
+        return all.filter { self.text(at: $0) == text }.min { distance($0) < distance($1) }
+    }
+
     /// 改一條紀錄的文字（時間點不變）
     mutating func setText(_ text: String, at ref: NoteItemRef) {
         guard self.text(at: ref) != nil else { return }

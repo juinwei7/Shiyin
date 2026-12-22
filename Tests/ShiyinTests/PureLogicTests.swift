@@ -13,6 +13,24 @@ final class PureLogicTests: XCTestCase {
         taipei.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min, second: s))!
     }
 
+    // MARK: 紀錄的一條現在在哪（design §74）
+
+    func testLocateFindsTheSameItemAfterItMoved() {
+        let items = { (texts: [String]) in texts.map { MeetingNotes.Item(text: $0) } }
+        var notes = MeetingNotes(summary: items(["甲", "乙", "丙", "丁"]))
+        notes.topics = [.init(title: "一", start: "", points: items(["甲", "子"])), .init(title: "二", start: "", points: items(["丑", "子"]))]
+        XCTAssertEqual(notes.locate(.summary(2), text: "丙"), .summary(2))
+        // 前面刪了一條：跟著往前；不會跑到別段同樣的字
+        notes.remove(at: .summary(0))
+        XCTAssertEqual(notes.locate(.summary(2), text: "丙"), .summary(1))
+        XCTAssertNil(notes.locate(.summary(0), text: "甲"))
+        // 同樣的字有兩條：先看同一個議題，再看最近的議題
+        XCTAssertEqual(notes.locate(.topicPoint(1, 0), text: "子"), .topicPoint(1, 1))
+        XCTAssertEqual(notes.locate(.topicPoint(0, 0), text: "子"), .topicPoint(0, 1))
+        XCTAssertEqual(notes.locate(.topicPoint(5, 0), text: "甲"), .topicPoint(0, 0))
+        XCTAssertNil(notes.locate(.decisions(0), text: "乙"))
+    }
+
     // MARK: 定時停止（design §84）
 
     func testStopTimerReadsTheWaysPeopleTypeATime() {

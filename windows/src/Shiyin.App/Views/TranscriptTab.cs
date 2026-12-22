@@ -315,8 +315,6 @@ public sealed class TranscriptTab
     {
         var d = detail!;
         var sameMeeting = bound is { } last && last.Detail.Meeting.Id == d.Meeting.Id;
-        // 正在改的那一段還在、能不能改和顏色都沒變：不重建它的輸入框（游標、選取、輸入法打到一半的字都留著）
-        var still = bound is { } was && was.Busy == Busy && was.Theme == Ui.ThemeKey;
         // 精簡：整句都是贅字的那句不顯示（R96.1）
         var segments = CleanShown ? d.Segments.Where(s => s.Id is not long id || !d.CleanLines.TryGetValue(id, out var t) || t.Length > 0).ToList() : d.Segments;
         visible = filter is int f ? segments.Where(s => s.Speaker == f).ToList() : segments;
@@ -340,21 +338,21 @@ public sealed class TranscriptTab
             return;
         }
         list.Header = null;
-        ShowLines(sameMeeting, still);
+        ShowLines(sameMeeting);
     }
 
     /// <summary>
     /// 列出 visible：同一場只換有變的那幾列（背景的工作做完、改一段、改名都會重讀會議，不能跳回最上面）；
     /// 換了一大半（換說話者、原文／精簡）整份換掉，捲回原本看的那一段附近
     /// </summary>
-    void ShowLines(bool sameMeeting, bool still)
+    void ShowLines(bool sameMeeting)
     {
         if (sameMeeting && ReferenceEquals(list.ItemsSource, lines))
         {
             var top = list.ItemsPanelRoot is ItemsStackPanel { FirstVisibleIndex: > 0 and var first } && first < lines.Count ? lines[first].Segment : null;
             if (ListSync.Apply(lines, visible, (line, s) => s.Id is not null && line.Segment.Id == s.Id, s => new Line(s), (line, s) => line.Segment = s))
             {
-                RefreshRows(keepEditing: still);
+                RefreshRows();
                 return;
             }
             list.ItemsSource = lines = new(visible.Select(s => new Line(s)));
@@ -447,16 +445,45 @@ public sealed class TranscriptTab
         if (lines.FirstOrDefault(l => l.Segment.Id == id) is { } line) list.ScrollIntoView(line, ScrollIntoViewAlignment.Default);
     }
 
-    /// <summary>重畫看得到的那幾段（搜尋、高亮換了）</summary>
-    /// <param name="keepEditing">正在改的那一段不重建</param>
-    void RefreshRows(bool keepEditing = false)
+    /// <summary>
+    /// 重畫看得到的那幾段（搜尋、高亮換了、播到下一句）。正在改的那一段只換底色，說話者、深淺色、文字大小變了才重建：
+    /// 重建會換掉輸入框，邊聽邊改時每播一句游標就跳回最前面、注音打到一半會斷
+    /// </summary>
+    void RefreshRows()
     {
         for (var i = 0; i < lines.Count; i++)
         {
             var segment = lines[i].Segment;
-            if (keepEditing && segment.Id is not null && segment.Id == editingId) continue;
-            if (list.ContainerFromIndex(i) is ListViewItem { ContentTemplateRoot: ContentControl { Content: not null } slot } container) Bind(container, slot, segment);
+            if (list.ContainerFromIndex(i) is not ListViewItem { ContentTemplateRoot: ContentControl { Content: not null } slot } container) continue;
+            if (segment.Id is not null && segment.Id == editingId && editorRow is { } row && row.Look == EditorLook(segment))
+            {
+                Mark(row.Row, row.Time, segment);
+                continue;
+            }
+            Bind(container, slot, segment);
         }
+    }
+
+    /// <summary>正在改的那一段：那一列、時間點、建的時候的樣子</summary>
+    (Grid Row, UIElement Time, string Look)? editorRow;
+    TextBox? editorBox;
+    /// <summary>剛打開編輯：游標放進框裡（捲出去再捲回來時不搶焦點）</summary>
+    bool focusEditor;
+
+    string EditorLook(Segment segment) => string.Join('\u001F', segment.Id, segment.Start, segment.Speaker, segment.Speaker is int idx ? detail?.SpeakerName(idx) : null,
+        Ui.ThemeKey, Ui.ContentScale);
+
+    /// <summary>正在播放、剛跳過來的那一段的底色（對比主題是一圈框）、時間點的顏色、信心低的左邊線</summary>
+    void Mark(Grid row, UIElement time, Segment segment)
+    {
+        var current = segment.Id == currentId;
+        var highlighted = segment.Id == highlightId;
+        row.Background = current ? Ui.Tint(Ui.CeladonColor, 34 / 255.0) : highlighted ? Ui.Tint(Ui.SignalColor, 46 / 255.0) : null;
+        // 對比主題：目前播放、跳過來的段落沒有底色（Ui.Tint 透明），改成一圈框（目前播放的是反白的顏色）；信心低的左邊照樣粗一點
+        var framed = Ui.HighContrast && (current || highlighted);
+        row.BorderBrush = framed ? (current ? Ui.Celadon : Ui.Primary) : segment.LowConfidence ? Ui.Signal : null;
+        row.BorderThickness = framed ? new Thickness(segment.LowConfidence ? 3 : 2, 2, 2, 2) : new Thickness(segment.LowConfidence ? 3 : 0, 0, 0, 0);
+        Ui.SetTimeActive(time, current);
     }
 
     /// <summary>一列的內容，加上螢幕閱讀器、UI Automation 讀的名稱（沒設時是資料的型別名稱「Shiyin.Model.Segment」）</summary>
@@ -531,20 +558,7 @@ public sealed class TranscriptTab
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         // 滑過時右邊的「⋯」（R160.16）：沒顯示時透明、照樣佔位，列寬不跳
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        if (segment.Id == currentId) grid.Background = Ui.Tint(Ui.CeladonColor, 34 / 255.0);
-        else if (segment.Id == highlightId) grid.Background = Ui.Tint(Ui.SignalColor, 46 / 255.0);
-        if (segment.LowConfidence)
-        {
-            grid.BorderBrush = Ui.Signal;
-            grid.BorderThickness = new Thickness(3, 0, 0, 0);
-            ToolTipService.SetToolTip(grid, L.T("辨識信心低，建議對照錄音確認"));
-        }
-        // 對比主題：目前播放、跳過來的段落沒有底色（Ui.Tint 透明），改成一圈框（目前播放的是反白的顏色）；信心低的左邊照樣粗一點
-        if (Ui.HighContrast && (segment.Id == currentId || segment.Id == highlightId))
-        {
-            grid.BorderBrush = segment.Id == currentId ? Ui.Celadon : Ui.Primary;
-            grid.BorderThickness = new Thickness(segment.LowConfidence ? 3 : 2, 2, 2, 2);
-        }
+        if (segment.LowConfidence) ToolTipService.SetToolTip(grid, L.T("辨識信心低，建議對照錄音確認"));
         // 正在播放的那一段，時間點用強調色（M§101.2、R127.4）；其他段灰字
         var time = (FrameworkElement)Ui.Time(TimeFormat.String(segment.Start), host.Player.IsLoaded ? s => host.Player.Seek(s) : null, segment.Start, Ui.C(13),
             active: segment.Id == currentId);
@@ -552,6 +566,8 @@ public sealed class TranscriptTab
         // 時間、說話者對齊第一行（同 Mac 的 firstTextBaseline）：預設是上下置中，長的段落、有校正建議時會對不齊
         time.VerticalAlignment = VerticalAlignment.Top;
         grid.Children.Add(time);
+        Mark(grid, time, segment);
+        if (segment.Id is not null && segment.Id == editingId) editorRow = (grid, time, EditorLook(segment));
         // 標成重點的句子（R8.5、M§74）：星號放在時間欄左邊的內距，跟第一行對齊
         if (segment.Id is long markedId && d.Bookmarks.Any(b => d.BookmarkSegmentId(b.Time) == markedId))
         {
@@ -728,7 +744,20 @@ public sealed class TranscriptTab
             if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(segment); e.Handled = true; }
             else if (e.Key == Windows.System.VirtualKey.Escape) { CancelEdit(); e.Handled = true; }
         };
-        box.Loaded += (_, _) => box.Focus(FocusState.Programmatic);
+        // 換了說話者、深淺色重建時，焦點原本在框裡就還給它
+        var focus = focusEditor || editorBox is { } old && old.FocusState != FocusState.Unfocused;
+        focusEditor = false;
+        editorBox = box;
+        box.SelectionStart = box.Text.Length;
+        if (focus)
+        {
+            void Loaded(object sender, RoutedEventArgs e)
+            {
+                box.Loaded -= Loaded;
+                box.Focus(FocusState.Programmatic);
+            }
+            box.Loaded += Loaded;
+        }
         var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: CancelEdit), saveHost);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         return Ui.Column(6, box, buttons);
@@ -745,6 +774,7 @@ public sealed class TranscriptTab
         if (editingId is not null && editingId != segment.Id) ClearDraft();
         editText = segment.Text;
         editingId = segment.Id;
+        (editorRow, focusEditor) = (null, true);
         RefreshRows();
     }
 
@@ -793,6 +823,7 @@ public sealed class TranscriptTab
         if (!long.TryParse(key["segment:".Length..], out var id) || !detail.Segments.Any(s => s.Id == id)) return;
         editText = text;
         editingId = id;
+        (editorRow, focusEditor) = (null, true);
         Flash(id);
     }
 }

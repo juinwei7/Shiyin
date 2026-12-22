@@ -97,6 +97,22 @@ public sealed class AppTests : IDisposable
             throw new NotSupportedException();
     }
 
+    /// <summary>紀錄的一條現在在哪（同 Mac 的 testLocateFindsTheSameItemAfterItMoved）</summary>
+    [Fact]
+    public void LocateFindsTheSameItemAfterItMoved()
+    {
+        static List<MeetingNotes.Item> Items(params string[] texts) => [.. texts.Select(t => new MeetingNotes.Item(t, ""))];
+        var notes = new MeetingNotes { Summary = Items("甲", "乙", "丙", "丁"), Topics = [new("一", "", Items("甲", "子")), new("二", "", Items("丑", "子"))] };
+        Assert.Equal(NoteItemRef.Summary(2), notes.Locate(NoteItemRef.Summary(2), "丙"));
+        notes = notes.Removing(NoteItemRef.Summary(0));
+        Assert.Equal(NoteItemRef.Summary(1), notes.Locate(NoteItemRef.Summary(2), "丙"));
+        Assert.Null(notes.Locate(NoteItemRef.Summary(0), "甲"));
+        Assert.Equal(NoteItemRef.TopicPoint(1, 1), notes.Locate(NoteItemRef.TopicPoint(1, 0), "子"));
+        Assert.Equal(NoteItemRef.TopicPoint(0, 1), notes.Locate(NoteItemRef.TopicPoint(0, 0), "子"));
+        Assert.Equal(NoteItemRef.TopicPoint(0, 0), notes.Locate(NoteItemRef.TopicPoint(5, 0), "甲"));
+        Assert.Null(notes.Locate(NoteItemRef.Decisions(0), "乙"));
+    }
+
     /// <summary>載入模型時按取消：畫面馬上是「已取消」，不會一直寫「轉錄中」；背後還在收尾，編輯會議要等它停</summary>
     [Fact]
     public void CancellingWhileTheModelLoadsShowsCancelledRightAway()
@@ -717,6 +733,16 @@ public sealed class AppTests : IDisposable
         Assert.Single(notices);
         controller.UndoNotes(id);
         Assert.Equal(["決定省錢", "下週上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
+
+        // 改到一半時前面刪了一條：改到的是原本那一條，不是同一個位置的別條；那一條不在了就不動、說原因
+        controller.DeleteNoteItem(id, NoteItemRef.Summary(0), "決定省錢");
+        controller.EditNoteItem(id, NoteItemRef.Summary(1), "下個月上線", "下週上線");
+        Assert.Equal(["下個月上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
+        notices.Clear();
+        controller.EditNoteItem(id, NoteItemRef.Summary(0), "不會存", "下週上線");
+        controller.DeleteNoteItem(id, NoteItemRef.Summary(0), "決定省錢");
+        Assert.Equal([AppController.NoteItemGone, AppController.NoteItemGone], notices);
+        Assert.Equal(["下個月上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
 
         db.AddBookmark(id, 12, "重點");
         var bookmark = db.Bookmarks(id)[0];

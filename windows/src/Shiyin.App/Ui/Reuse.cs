@@ -82,23 +82,49 @@ public sealed class AfterTyping
     public void Stop() => timer.Stop();
 }
 
-/// <summary>就地改一條的編輯框：同一條重畫時用同一個，打到一半的字才不會變回原本的（2026-12-22）。存了、取消了要 Clear</summary>
+/// <summary>
+/// 就地改一條的編輯框（<see cref="InlineEditor"/>）：同一條重畫時用同一個，打到一半的字才不會變回原本的（2026-12-22）。
+/// 換了深淺色、文字大小時照新的樣子重建，字帶過去。存了、取消了要 Clear
+/// </summary>
 public sealed class KeptEditor<TKey> where TKey : struct
 {
     TKey? key;
+    (string Theme, double Scale) look;
     FrameworkElement? element;
+    TextBox? box;
     Border? holder;
 
-    public FrameworkElement Show(TKey item, Func<FrameworkElement> build)
+    /// <param name="build">拿打到一半的字（剛打開時是 null，用原文）建編輯框</param>
+    public FrameworkElement Show(TKey item, Func<string?, (FrameworkElement Root, TextBox Box)> build)
     {
+        var now = (Ui.ThemeKey, Ui.ContentScale);
+        var same = box is not null && Nullable.Equals(key, item);
+        // 剛打開、或拆下來之前焦點就在框裡：放回去之後焦點還給它。使用者在別的地方打字時不搶
+        var focus = !same || box!.FocusState != FocusState.Unfocused;
         if (holder is not null) holder.Child = null;
-        if (element is null || !Nullable.Equals(key, item)) (key, element) = (item, build());
+        if (!same || look != now)
+        {
+            (element, box) = build(same ? box!.Text : null);
+            box.SelectionStart = box.Text.Length;
+            (key, look) = (item, now);
+        }
+        if (focus) FocusWhenLoaded(box!);
         return holder = new Border { Child = element };
+    }
+
+    static void FocusWhenLoaded(TextBox box)
+    {
+        void Loaded(object sender, RoutedEventArgs e)
+        {
+            box.Loaded -= Loaded;
+            box.Focus(FocusState.Programmatic);
+        }
+        box.Loaded += Loaded;
     }
 
     public void Clear()
     {
         if (holder is not null) holder.Child = null;
-        (key, element, holder) = (null, null, null);
+        (key, element, box, holder) = (null, null, null, null);
     }
 }

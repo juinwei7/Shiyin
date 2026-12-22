@@ -17,6 +17,29 @@ public static class NoteItemEdits
         _ => At(At(n.People, r.Index)?.Points, r.Sub)?.Text,
     };
 
+    /// <summary>
+    /// 原文是 text 的那一條現在在哪（同 Mac 的 MeetingNotes.locate）：前面刪了一條、復原上一版、重新整理之後位置會變，只認第幾條會動到別條。
+    /// 原來的位置對得上就是它，不然找同一段裡最近的；沒有了是 null
+    /// </summary>
+    public static NoteItemRef? Locate(this MeetingNotes n, NoteItemRef r, string text)
+    {
+        if (n.TextAt(r) == text) return r;
+        var all = r.Section switch
+        {
+            NoteSection.Summary => Flat(n.Summary.Count, NoteItemRef.Summary),
+            NoteSection.Decisions => Flat(n.Decisions.Count, NoteItemRef.Decisions),
+            NoteSection.ActionItems => Flat(n.ActionItems.Count, NoteItemRef.ActionItems),
+            NoteSection.OpenQuestions => Flat(n.OpenQuestions.Count, NoteItemRef.OpenQuestions),
+            NoteSection.TopicPoint => n.Topics.SelectMany((t, i) => Flat(t.Points.Count, p => NoteItemRef.TopicPoint(i, p))),
+            NoteSection.Custom => n.Custom.SelectMany((c, i) => Flat(c.Items.Count, p => NoteItemRef.Custom(i, p))),
+            _ => n.People.SelectMany((c, i) => Flat(c.Points.Count, p => NoteItemRef.Person(i, p))),
+        };
+        return all.Where(x => n.TextAt(x) == text).OrderBy(x => Math.Abs(x.Index - r.Index)).ThenBy(x => Math.Abs(x.Sub - r.Sub))
+            .Select(x => (NoteItemRef?)x).FirstOrDefault();
+    }
+
+    static IEnumerable<NoteItemRef> Flat(int count, Func<int, NoteItemRef> make) => Enumerable.Range(0, count).Select(make);
+
     static T? At<T>(List<T>? list, int i) where T : class => list is not null && i >= 0 && i < list.Count ? list[i] : null;
 
     /// <summary>改一條的文字（時間點不變）</summary>

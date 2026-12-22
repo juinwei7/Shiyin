@@ -74,7 +74,7 @@ private struct NoteItemActions: ViewModifier {
                 // 2026-11-16 自己驗收時發現）。文字不當成可選取（selectableUnlessEditable），右鍵才是這一份
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { if model.canEditNotes { model.editingNoteItem = ref } }
+                .onTapGesture(count: 2) { model.beginNoteItemEdit(ref) }
                 .floatingRowMenu { model.noteItemMenu(ref, text: text, time: time) }
         } else {
             content
@@ -91,18 +91,22 @@ extension View {
 /// 就地改一條紀錄：Return 儲存、Esc 取消；待辦只改事項
 struct NoteItemEditor: View {
     @Environment(AppModel.self) private var model
-    let ref: NoteItemRef
 
     var body: some View {
-        InlineItemEditor(initial: model.detail?.notes?.text(at: ref) ?? "",
-                         save: { model.editNoteItem(ref, text: $0) },
-                         cancel: { model.editingNoteItem = nil })
+        if let edit = model.noteItemEdit {
+            InlineItemEditor(initial: model.noteItemDraft,
+                             typed: { model.noteItemDraft = $0 },
+                             save: { model.editNoteItem(edit.ref, text: $0, original: edit.original) },
+                             cancel: { model.cancelNoteItemEdit() })
+                .id(edit.id)
+        }
     }
 }
 
 /// 就地改一條字的框和按鈕（會議頁的紀錄、人物頁的待辦共用，R100、R85.9）：Return 儲存、Esc 取消，空的時不能存
 struct InlineItemEditor: View {
     let initial: String
+    var typed: (String) -> Void = { _ in }
     let save: (String) -> Void
     let cancel: () -> Void
     @State private var text = ""
@@ -130,6 +134,7 @@ struct InlineItemEditor: View {
             text = initial
             focused = true
         }
+        .onChange(of: text) { typed(text) }
     }
 }
 

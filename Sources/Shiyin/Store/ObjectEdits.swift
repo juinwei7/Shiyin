@@ -1,5 +1,13 @@
 import Foundation
 
+/// 正在就地改的那一條紀錄（R100、design §74）：哪一場、第幾條、開始改的時候的原文（紀錄變了、位置挪了照它找）
+struct NoteItemEdit: Equatable {
+    let id = UUID()
+    let meetingId: Int64
+    var ref: NoteItemRef
+    let original: String
+}
+
 /// 每一種東西都能直接改、刪（R100、design §74）
 extension AppModel {
     /// 重新命名一場會議：打開重新命名的彈窗（R102；日期、與會者照舊在會議頁的「編輯」改）
@@ -7,9 +15,9 @@ extension AppModel {
         renameTarget = .meeting(id)
     }
 
-    /// 紀錄能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在整理（同「編輯」按鈕）
+    /// 紀錄能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在整理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）
     var canEditNotes: Bool {
-        guard let detail, detail.notes != nil, detail.meeting.deletedAt == nil else { return false }
+        guard let detail, detail.notes != nil, detail.meeting.deletedAt == nil, viewingNotes == nil else { return false }
         return detailStatus?.isActive != true && recorder.meetingId != detail.meeting.id
     }
 
@@ -19,15 +27,62 @@ extension AppModel {
         if detail.meeting.deletedAt != nil { return String(localized: "垃圾桶裡的會議不能編輯，先還原") }
         if recorder.meetingId == detail.meeting.id { return String(localized: "錄音中不能編輯") }
         if detailStatus?.isActive == true { return String(localized: "正在處理這場會議，完成後才能編輯") }
+        if viewingNotes != nil { return String(localized: "正在看以前的版本，回到目前的版本才能編輯") }
         return nil
     }
 
-    /// 就地改一條紀錄（雙擊、右鍵「編輯這一條」）：存成一個版本，同手動編輯
-    func editNoteItem(_ ref: NoteItemRef, text: String) {
-        editingNoteItem = nil
+    /// 正在就地改的那一條（只算目前這場會議、目前的版本）
+    var editingNoteItem: NoteItemRef? {
+        guard let edit = noteItemEdit, viewingNotes == nil, edit.meetingId == detail?.meeting.id else { return nil }
+        return edit.ref
+    }
+
+    /// 開始就地改一條（雙擊、右鍵「編輯這一條」）
+    func beginNoteItemEdit(_ ref: NoteItemRef) {
+        guard canEditNotes, let id = detail?.meeting.id, let original = detail?.notes?.text(at: ref) else { return }
+        noteItemDraft = original
+        noteItemEdit = NoteItemEdit(meetingId: id, ref: ref, original: original)
+    }
+
+    func cancelNoteItemEdit() {
+        noteItemEdit = nil
+        noteItemDraft = ""
+    }
+
+    /// 重讀會議時（刪掉前面一條、復原上一版、重新整理完、別台改的）：正在改的那一條照原文找現在在哪；不在了就收起來、說原因
+    func settleNoteItemEdit(in loaded: MeetingDetail) {
+        guard let edit = noteItemEdit, edit.meetingId == loaded.meeting.id else { return }
+        if let ref = loaded.notes?.locate(edit.ref, text: edit.original) {
+            if ref != edit.ref { noteItemEdit?.ref = ref }
+        } else {
+            cancelNoteItemEdit()
+            noticeMessage = Self.noteItemGone
+        }
+    }
+
+    /// 沒給原文時（DEBUG 的指令）照第幾條
+    private static func located(_ item: NoteItemRef, original: String?, in notes: MeetingNotes) -> NoteItemRef? {
+        guard let original else { return item }
+        return notes.locate(item, text: original)
+    }
+
+    static var noteItemGone: String { String(localized: "會議紀錄已經變了，這一條沒有改動") }
+
+    /// 就地改一條紀錄：存成一個版本，同手動編輯。original 是開始改的時候的原文：紀錄後來變了照它找，不在了就不動、說原因
+    func editNoteItem(_ item: NoteItemRef, text: String, original: String? = nil) {
+        // 正在整理、錄音中：框留著，等能存的時候再存，打的字不會不見
+        if let reason = noteEditBlockedReason {
+            noticeMessage = reason
+            return
+        }
+        cancelNoteItemEdit()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes, !trimmed.isEmpty,
-              let old = notes.text(at: ref), old != trimmed else { return }
+        guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes, !trimmed.isEmpty else { return }
+        guard let ref = Self.located(item, original: original, in: notes) else {
+            noticeMessage = Self.noteItemGone
+            return
+        }
+        guard let old = notes.text(at: ref), old != trimmed else { return }
         notes.setText(trimmed, at: ref)
         saveEditedNotes(notes, meetingId: id)
         // 換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163）
@@ -35,9 +90,16 @@ extension AppModel {
     }
 
     /// 刪除一條紀錄：不確認，可以用「復原上一版會議紀錄」還原
-    func deleteNoteItem(_ ref: NoteItemRef) {
-        guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes, notes.text(at: ref) != nil else { return }
-        if editingNoteItem == ref { editingNoteItem = nil }
+    /// original 是打開選單時那一條的字（同 editNoteItem）
+    func deleteNoteItem(_ item: NoteItemRef, original: String? = nil) {
+        guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes else { return }
+        guard let ref = Self.located(item, original: original, in: notes) else {
+            noticeMessage = Self.noteItemGone
+            return
+        }
+        guard notes.text(at: ref) != nil else { return }
+        // 正在改的就是這一條：一起收起來（改的是別條時，重讀時照原文找，settleNoteItemEdit）
+        if editingNoteItem == ref { cancelNoteItemEdit() }
         notes.remove(at: ref)
         saveEditedNotes(notes, meetingId: id)
         noticeMessage = String(localized: "已刪除一條紀錄，按「編輯」旁的「復原上一版」可以還原")

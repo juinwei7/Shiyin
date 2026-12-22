@@ -142,8 +142,8 @@ extension AppModel {
         }
         entries += [.divider,
                     // 停用時寫原因（R160.7）
-                    .action(String(localized: "編輯這一條"), icon: "pencil", enabled: canEditNotes, help: noteEditBlockedReason) { self.editingNoteItem = ref },
-                    .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes, help: noteEditBlockedReason) { self.deleteNoteItem(ref) }]
+                    .action(String(localized: "編輯這一條"), icon: "pencil", enabled: canEditNotes, help: noteEditBlockedReason) { self.beginNoteItemEdit(ref) },
+                    .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes, help: noteEditBlockedReason) { self.deleteNoteItem(ref, original: text) }]
         return entries
     }
 
