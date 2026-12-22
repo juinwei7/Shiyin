@@ -677,6 +677,8 @@ final class Recorder {
         liveActive = false
         volatileText = ""
         onVolatileText?("")
+        // 舊的要收尾：結果斷了，系統的辨識器還開著，一場最多會累積好幾個（2026-12-22 code review）
+        if let old = live { Task { await old.finish() } }
         guard isRecording, self.meetingId == meetingId else { return }
         if liveRestarts < Self.liveRestartLimit {
             liveRestarts += 1

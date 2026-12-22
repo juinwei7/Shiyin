@@ -107,8 +107,9 @@ extension AppModel {
             id = try await EnterpriseShares.create(body)
             created = id
             try await EnterpriseShares.upload(id, file: file, bytes: bytes) { [weak self] value in Task { @MainActor in self?.shareProgress = value } }
+            // 剛傳完就按了取消、關掉彈窗：一樣是不分享了
+            try Task.checkCancellation()
             try db.recordShare(meetingId, server: server, shareId: id)
-            UsageStats.shared.shareEvent("shared")
         } catch {
             if let created { Task { try? await EnterpriseShares.stop(created) } }
             if !(error is CancellationError) { errorMessage = error.localizedDescription }
@@ -117,14 +118,23 @@ extension AppModel {
         var back: [String] = []
         if !emails.isEmpty {
             do { _ = try await EnterpriseShares.addRecipients(id, emails: emails) } catch {
-                errorMessage = error.localizedDescription
+                if !Task.isCancelled { errorMessage = error.localizedDescription }
                 back = emails
             }
         }
-        if let link {
-            do { _ = try await EnterpriseShares.setLink(id, access: link, password: link == "password" ? password : nil) } catch { errorMessage = error.localizedDescription }
+        if let link, !Task.isCancelled {
+            do { _ = try await EnterpriseShares.setLink(id, access: link, password: link == "password" ? password : nil) } catch {
+                if !Task.isCancelled { errorMessage = error.localizedDescription }
+            }
         }
-        await loadShareDetail(meetingId)
+        if !Task.isCancelled { await loadShareDetail(meetingId) }
+        if Task.isCancelled {
+            // 在加名單、建連結時關掉：也是不分享了（R160.22）。伺服器可能已經加了，請它整個刪掉；刪不掉時留著紀錄，看得到、可以再停止。
+            // 另開一個 Task：這一個已經取消，直接送會馬上失敗
+            await Task { await stopSharing(meetingId, quiet: true) }.value
+            return emails
+        }
+        UsageStats.shared.shareEvent("shared")
         return back
     }
 
@@ -189,7 +199,8 @@ extension AppModel {
     }
 
     /// 「停止分享…」（R125.4）：伺服器刪掉這場，別人已經匯入的不受影響
-    func stopSharing(_ meetingId: Int64) async {
+    /// quiet：分享到一半取消，不提示「已停止分享」、不算一次停止
+    func stopSharing(_ meetingId: Int64, quiet: Bool = false) async {
         guard let server = shareServer, let id = shareId(meetingId) else { return }
         do {
             try await EnterpriseShares.stop(id)
@@ -199,8 +210,9 @@ extension AppModel {
             return
         }
         try? db.forgetShare(server: server, shareId: id)
-        UsageStats.shared.shareEvent("stopped")
         shareDetails[meetingId] = nil
+        if quiet { return }
+        UsageStats.shared.shareEvent("stopped")
         noticeMessage = String(localized: "已停止分享")
     }
 

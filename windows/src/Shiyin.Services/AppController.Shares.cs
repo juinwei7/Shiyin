@@ -173,7 +173,6 @@ public sealed partial class AppController
                     // 剛傳完就按了取消、關掉對話框：一樣是不分享了
                     cancel.ThrowIfCancellationRequested();
                     Db.RecordShare(meetingId, server, id);
-                    Usage?.ShareEvent("shared");
                 }
                 finally { DeleteQuietly(file); }
             }
@@ -185,21 +184,32 @@ public sealed partial class AppController
                 return [.. emails];
             }
             var back = new List<string>();
-            if (emails.Count > 0)
+            try
             {
-                try { await api.AddRecipients(id, emails); }
-                catch (EnterpriseException e)
+                if (emails.Count > 0)
                 {
-                    Error?.Invoke(e.Message);
-                    back = [.. emails];
+                    try { await api.AddRecipients(id, emails, cancel); }
+                    catch (EnterpriseException e) when (!cancel.IsCancellationRequested)
+                    {
+                        Error?.Invoke(e.Message);
+                        back = [.. emails];
+                    }
                 }
+                if (link is not null)
+                {
+                    try { await api.SetLink(id, link, link == "password" ? password : null, cancel); }
+                    catch (EnterpriseException e) when (!cancel.IsCancellationRequested) { Error?.Invoke(e.Message); }
+                }
+                await LoadShareDetail(meetingId);
+                cancel.ThrowIfCancellationRequested();
             }
-            if (link is not null)
+            catch (Exception e) when (cancel.IsCancellationRequested && e is OperationCanceledException or EnterpriseException)
             {
-                try { await api.SetLink(id, link, link == "password" ? password : null); }
-                catch (EnterpriseException e) { Error?.Invoke(e.Message); }
+                // 在加名單、建連結時關掉：也是不分享了（R160.22）。伺服器可能已經加了，請它整個刪掉；刪不掉時留著紀錄，看得到、可以再停止
+                await StopSharing(meetingId, quiet: true);
+                return [.. emails];
             }
-            await LoadShareDetail(meetingId);
+            Usage?.ShareEvent("shared");
             return back;
         }
         finally { EndShare(); }
@@ -284,7 +294,10 @@ public sealed partial class AppController
     }
 
     /// <summary>「停止分享…」（R125.4）：伺服器刪掉這場，別人已經匯入的不受影響</summary>
-    public async Task StopSharing(long meetingId)
+    public Task StopSharing(long meetingId) => StopSharing(meetingId, quiet: false);
+
+    /// <summary>quiet：分享到一半取消，不提示「已停止分享」、不算一次停止</summary>
+    async Task StopSharing(long meetingId, bool quiet)
     {
         if (Shares is not { } api || ShareServer is not { } server || ShareId(meetingId) is not { } id) return;
         try { await api.Stop(id); }
@@ -295,8 +308,9 @@ public sealed partial class AppController
             return;
         }
         Db.ForgetShare(server, id);
-        Usage?.ShareEvent("stopped");
         SetShareDetail(meetingId, null);
+        if (quiet) return;
+        Usage?.ShareEvent("stopped");
         Notice?.Invoke(L.T("已停止分享"));
     }
 

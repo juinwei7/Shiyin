@@ -1526,7 +1526,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 - 即時逐字稿有在跑（`live` 已經接上音訊）：`onVolatile` 收到跟上次不同、不是空的文字，或 `onFinal`，就把 `lastSpeechAt` 設成現在。即時逐字稿聽的是麥克風和電腦聲音的混音（`MixTap`），線上會議對方說話也算。
 - 即時逐字稿沒在跑（設定關掉、沒辦法啟動、重新啟動中）：改看聲音。每秒看每個聲道最近 1 秒的音框，比背景（最近 30 秒的第 10 百分位）大 12 dB 以上而且高於 −50 dBFS、或本身就高於 −40 dBFS 的音框佔 30% 以上，就算有人說話（一開始就一直有人說話時背景也是說話的音量，只看相對值會抓不到；Windows 的測試用 2 秒連續的音發現的）。打字、關門也會算，所以只當備用（寧可晚停）。
 - 即時逐字稿在跑、但 `liveStallSeconds`（120 秒）沒有新的字（`lastLiveTextAt`，辨識中途沒反應）：有錄電腦聲音的錄音再看電腦聲音那一聲道（`both` 是 1、`system` 是 0），用同一個條件，像說話就算有人說話（R48.8；GitHub PR #35（amine-kacem-tech））。只聽不講的線上會議裡，即時辨識停了、聽不懂會議的語言時，也不會在對方還在說話時自動停止；打字、關門在麥克風那一聲道，不會讓忘了停的錄音停不下來。只錄麥克風的錄音不變。DEBUG 啟動參數 `-liveStallSeconds` 縮短時間；`record-sim` 的第三個參數 `4` 模擬只錄電腦聲音。
-- 即時逐字稿中途自己中斷（系統的辨識丟錯，`LiveTranscriber.onEnded`）：接著重新開始，一場最多 3 次（`liveRestartLimit`），之後只錄音、寫「即時逐字稿中斷了，錄音照常進行，錄完會正式轉錄」。中斷時 `liveActive` 設回 false，改看聲音。原本只寫 log、`liveActive` 一直是 true：只錄麥克風的現場會議，從中斷起 30 分鐘後會在還有人說話時自動停止（2026-12-22 code review）。DEBUG：`shiyinctl livefail`。
+- 即時逐字稿中途自己中斷（系統的辨識丟錯，`LiveTranscriber.onEnded`）：接著重新開始，一場最多 3 次（`liveRestartLimit`），之後只錄音、寫「即時逐字稿中斷了，錄音照常進行，錄完會正式轉錄」。中斷時 `liveActive` 設回 false，改看聲音。原本只寫 log、`liveActive` 一直是 true：只錄麥克風的現場會議，從中斷起 30 分鐘後會在還有人說話時自動停止（2026-12-22 code review）。中斷的那一個也要 `finish()`：只是結果斷了，系統的辨識器還開著，不收的話一場會累積好幾個。DEBUG：`shiyinctl livefail`（`metrics` 的 `liveFinished` 要等於中斷的次數）。
 - 暫停時不計時：`resume()` 把 `lastSpeechAt` 設成現在。
 
 ### 35.2 提醒、自動停止（R48.1、R48.2、R48.5）
@@ -5465,7 +5465,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   - 人物合併 `confirmMergePerson`；清除問答 `confirmClearQuestions(meetingId:count:then:)`（會議頁、錄音中、問所有會議三個地方）；`ProviderSettings.deleteKey`（刪完連測試結果一起清）；`ShareSheet.confirmStopLink`。
 - **打到一半的字**：`AppModel.askDrafts`（會議 id；問所有會議是 0；`@ObservationIgnored`、只在記憶體），錄音中的提問和會議頁的提問同一格。分享的收件人改用共用資料夾的 `ColleagueEmailsField`，`ColleagueEmailsField.take` 收信箱、不像信箱的留著；`ShareSheet.shareBlocked` 是「分享」停用的原因。
 - **切回會議**：`sidebarMode = .meetings` 寫在 `startRecording`、`recordingFinished`、`reveal`、`openSearchHit`、`openSearchedMeeting`、`openCitation`。不放 `selection.didSet`：重新載入清單、刪掉會議換選取時也會走到，停在人物頁會被拉走。
-- **分享的取消**：`ShareSheet.creating`（這個視窗正在建立分享）＋還沒有分享的內容，關掉就 `shareTask.cancel()`；「更新內容」關掉視窗照樣傳完。
+- **分享的取消**：`ShareSheet.creating`（這個視窗正在建立分享）＋還沒有分享的內容，關掉就 `shareTask.cancel()`；「更新內容」關掉視窗照樣傳完。檔案傳完、正在加名單或建連結時關掉也算取消：那一步可能已經到伺服器了，所以請伺服器整個刪掉、不跳錯誤（`stopSharing(quiet:)`，另開一個 Task 送，原本的已經取消）；刪不掉時留著 `meeting_shares`，看得到、可以再停止。「分享了」的匿名統計等全部做完才算。假雲端 `--recipients-delay <秒>` 可以重現。
 - **右鍵、雙擊**（`RightClickRegistry`、`DoubleClickRegistry`）用 `NSView.showsPoint`（在 `bounds` 裡、也在 `visibleRect` 裡）比對：捲出去的列還在畫面樹裡，只比 `bounds` 會打到被標題列、工具列蓋住的那一列；只比 `visibleRect` 會到處打到（不裁切的元件 `visibleRect` 比自己大，2026-12-22 實測）。
 - **選單開著時的按鍵**：沒按 ⌘ 的都由選單吃掉（原本 Delete 會漏到側欄、把會議丟進垃圾桶）。
 - **逐字稿**：按編輯後焦點在輸入框（從草稿回來的不搶焦點）；搜尋結果 `matches` 改成狀態，字、篩選、原文／精簡、內容變了才重算，換篩選時停在同一段。

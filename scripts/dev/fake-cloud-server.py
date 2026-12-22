@@ -40,6 +40,8 @@ parser.add_argument("--upload-stall", type=int, default=0)
 parser.add_argument("--plan", default="")
 # --plan-expires：收到第一個轉錄就把方案換成 free（訂閱剛到期，app 還記著付費方案；看排隊時重拿帳號、給「訂閱優先轉錄…」）
 parser.add_argument("--plan-expires", action="store_true")
+# 加分享名單先等幾秒再做（R160.22：檔案傳完、正在加名單時關掉彈窗，一樣是不分享了）
+parser.add_argument("--recipients-delay", type=float, default=0)
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -598,6 +600,7 @@ class Handler(BaseHTTPRequestHandler):
             share["received"] = b""
             return self.send(200, {"id": share["id"], "status": "uploading", "version": share["version"] + 1})
         if rest == "/recipients" and m == "POST":
+            time.sleep(options.recipients_delay)
             for email in self.json().get("emails", []):
                 if email != user and email not in share["recipients"]:
                     share["recipients"].append(email.lower())

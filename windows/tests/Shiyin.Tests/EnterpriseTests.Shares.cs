@@ -75,6 +75,8 @@ public sealed partial class EnterpriseTests
         public bool ConflictOnce;
         /// <summary>每次 PATCH 先等這麼久（測取消）</summary>
         public int PatchDelayMs;
+        /// <summary>加名單、建連結先等這麼久再做（測傳完之後才取消）</summary>
+        public int RecipientsDelayMs;
         /// <summary>建分享回這個 id（不合理的回應）</summary>
         public string? CreateId;
         /// <summary>詳情回這段原文（不合理的回應）</summary>
@@ -214,6 +216,7 @@ public sealed partial class EnterpriseTests
                 }
                 case ("POST", "recipients"):
                 {
+                    if (RecipientsDelayMs > 0) await Task.Delay(RecipientsDelayMs);
                     var emails = JsonNode.Parse(body)!["emails"]!.AsArray().Select(e => e!.GetValue<string>()).ToList();
                     var refused = emails.Where(e => !e.EndsWith("@example.com", StringComparison.Ordinal)).ToList();
                     if (refused.Count > 0) { await Error(c, 400, "bad_request", "不能分享給公司以外的信箱：" + string.Join("、", refused)); return true; }
@@ -582,6 +585,30 @@ public sealed partial class EnterpriseTests
         Assert.Null(controller.ShareId(id));
         Assert.False(controller.ShareBusy);
         Assert.Null(controller.ShareProgress);
+    }
+
+    /// <summary>檔案傳完、正在加名單時關掉（R160.22）：一樣是不分享了，伺服器上的刪掉、不跳錯誤、不記進 meeting_shares</summary>
+    [Fact]
+    public async Task CancellingWhileAddingRecipientsStopsTheShare()
+    {
+        fake.Sharing = (JsonObject)SharingOn.DeepClone();
+        var server = await SignedIn();
+        var (controller, db, paths) = ShareController(server);
+        var id = ShareableMeeting(db, paths);
+        var messages = new List<string>();
+        controller.Error += messages.Add;
+        controller.Notice += messages.Add;
+        fake.RecipientsDelayMs = 600;
+        var task = controller.ShareMeeting(id, ["bob@example.com"], "company", null, new EnterpriseShares.Contents());
+        await Eventually(() => fake.Requests.Any(r => r.EndsWith("/recipients", StringComparison.Ordinal)), 5);
+        controller.CancelShare();
+        Assert.Equal(["bob@example.com"], await task);
+        Assert.Empty(fake.Shares);
+        Assert.Null(controller.ShareId(id));
+        Assert.Null(controller.ShareDetail(id));
+        Assert.False(controller.ShareBusy);
+        Assert.Empty(messages);
+        Assert.DoesNotContain(fake.Requests, r => r.EndsWith("/link", StringComparison.Ordinal));
     }
 
     /// <summary>與我分享（R125.5）：新的才通知、匯入成自己的一份、記下是誰分享的、回報伺服器；從清單移除</summary>

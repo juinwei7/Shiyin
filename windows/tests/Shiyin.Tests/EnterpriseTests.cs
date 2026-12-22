@@ -371,7 +371,13 @@ public sealed partial class EnterpriseTests : IDisposable
     {
         public readonly Dictionary<string, string> Values = [];
         public string? Read(string account) => Values.GetValueOrDefault(account);
-        public void Save(string account, string value) => Values[account] = value;
+        /// <summary>存好之後叫一次（測存 token 的當下別的執行緒來要 token）</summary>
+        public Action? OnSaved;
+        public void Save(string account, string value)
+        {
+            Values[account] = value;
+            OnSaved?.Invoke();
+        }
         public void Delete(string account) => Values.Remove(account);
     }
 
@@ -583,6 +589,34 @@ public sealed partial class EnterpriseTests : IDisposable
         // 新的伺服器沒有提供整理：「公司」改成還沒設定；轉錄照舊用企業伺服器
         Assert.Null(settings.ChosenProvider);
         Assert.Equal("server", settings.TranscriptionEngine);
+    }
+
+    /// <summary>
+    /// 換到另一台登入完成的那一刻，背景的同步剛好來要 token：新的 refresh token 只能送到新的伺服器，
+    /// 不能送到舊的（被退回來還會把剛登入的當成失效；2026-12-22 code review）
+    /// </summary>
+    [Fact]
+    public async Task SwitchingServersNeverSendsTheNewTokenToTheOldServer()
+    {
+        var server = await SignedIn();
+        using var other = new FakeEnterprise { Name = "新公司" };
+        Task<string>? background = null;
+        secrets.OnSaved = () =>
+        {
+            secrets.OnSaved = null;
+            // 這時還在登入的那把鎖裡：背景的執行緒已經開始要 token，等鎖
+            background = Task.Run(() => server.AccessToken());
+            Thread.Sleep(150);
+        };
+        await server.DebugDevSignIn(other.Server.Url, "amy@example.com");
+        Assert.NotNull(background);
+        Assert.Equal(other.Access, await background);
+        Assert.True(server.IsSignedIn);
+        Assert.Equal(other.Refresh, secrets.Values[EnterpriseServer.CredentialAccount]);
+        Assert.DoesNotContain("POST /api/v1/auth/token", fake.Requests.Skip(tokensBefore(fake)));
+
+        // 登入時已經用掉的那一次以外，舊的伺服器沒有再收到換 token 的請求
+        static int tokensBefore(FakeEnterprise f) => f.Requests.IndexOf("POST /api/v1/auth/token") + 1;
     }
 
     /// <summary>伺服器的結果（M§36.2）：時間、說話者、聲紋、長度不合理的不收（說話者的數字太大會讓資料庫建一大堆說話者）</summary>

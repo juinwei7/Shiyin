@@ -487,28 +487,23 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             catch (EnterpriseException) { }
             previous = (old, token);
         }
-        // 從這裡開始是新的登入：進行中的同步停下來，還在換的舊 token 回來時不能蓋掉新的（AccessToken 在同一把鎖裡比）
+        // 從這裡開始是新的登入：進行中的同步停下來，還在換的舊 token 回來時不能蓋掉新的（AccessToken 在同一把鎖裡比）。
+        // 網址和兩個 token 在同一把鎖裡一起換：分開換的話，中間來要 token 的會把新的 refresh token 送到舊的伺服器，
+        // 被退回來還會把剛登入的當成失效（2026-12-22 code review）
         lock (gate)
         {
             Interlocked.Increment(ref loginGeneration);
-            InvalidateAccess();
             secrets.Save(CredentialAccount, tokens.Refresh);
-        }
-        settings.Set(UrlKey, attempt.Base.ToString().TrimEnd('/'));
-        // 換了一台：上一台的工作區、帳號資料不能帶過去（M§109.2）
-        settings.Remove(CloudService.WorkspaceKey);
-        lock (gate)
-        {
+            settings.Set(UrlKey, attempt.Base.ToString().TrimEnd('/'));
+            // 換了一台：上一台的工作區、帳號資料不能帶過去（M§109.2）
+            settings.Remove(CloudService.WorkspaceKey);
             cloudAccount = null;
             cloudAccountFetched = DateTime.MinValue;
-        }
-        SaveAccount(tokens.Email, tokens.Name, attempt.Info);
-        lock (gate)
-        {
             accessToken = tokens.Access;
             accessExpires = DateTime.UtcNow + TimeSpan.FromSeconds(tokens.ExpiresIn - 60);
             expiredMessage = null;
         }
+        SaveAccount(tokens.Email, tokens.Name, attempt.Info);
         Log.Info("enterprise server signed in");
         if (previous is { } p)
         {
@@ -711,14 +706,17 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         catch (EnterpriseException) { }
     }
 
-    void ForgetLogin()
+    /// <summary>only：只忘掉那一次的登入，已經換成新的就不動、回 false</summary>
+    bool ForgetLogin(int? only = null)
     {
-        Interlocked.Increment(ref loginGeneration);
-        secrets.Delete(CredentialAccount);
         lock (gate)
         {
+            if (only is { } generation && generation != LoginGeneration) return false;
+            Interlocked.Increment(ref loginGeneration);
+            secrets.Delete(CredentialAccount);
             accessToken = null;
             accessExpires = DateTime.MinValue;
+            return true;
         }
     }
 
@@ -731,14 +729,16 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         }
     }
 
-    void MarkExpired(string? message, bool forget)
+    /// <summary>only：被拒的是哪一次的登入（LoginGeneration）；已經換成新的登入時什麼都不做、回 false</summary>
+    bool MarkExpired(string? message, bool forget, int? only = null)
     {
-        if (forget) ForgetLogin();
+        if (forget && !ForgetLogin(only)) return false;
         var fallback = Named(L.T("企業伺服器的登入已失效，請重新登入"), L.T("拾音雲端的登入已失效，請重新登入"));
         lock (gate) expiredMessage = message ?? fallback;
         Log.Info("enterprise server login expired");
         Changed?.Invoke();
         settings.NotifySummarizerChanged();
+        return true;
     }
 
     sealed record Tokens(string Access, int ExpiresIn, string Refresh, string Email, string Name);
@@ -767,20 +767,23 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     public async Task<string> AccessToken(CancellationToken cancel = default)
     {
         if (DebugUnreachable) return "debug";
-        if (!HasAccount || SavedUrl is not { } url) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
+        if (!HasAccount || SavedUrl is null) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
         lock (gate) if (accessToken is not null && accessExpires > DateTime.UtcNow) return accessToken;
         await refreshing.WaitAsync(cancel);
         try
         {
             string? refresh;
             int generation;
+            Uri? url;
             lock (gate)
             {
                 if (accessToken is not null && accessExpires > DateTime.UtcNow) return accessToken;
                 generation = LoginGeneration;
+                url = SavedUrl;   // 跟 refresh token 一起讀：等的時候可能換了伺服器
                 try { refresh = secrets.Read(CredentialAccount); }
                 catch (Exception e) when (e is not OperationCanceledException) { refresh = null; }
             }
+            if (url is null) throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud);
             if (string.IsNullOrEmpty(refresh))
             {
                 // 讀不到（沒有、系統拒絕）：要重新登入，但不刪認證管理員的項目
@@ -812,9 +815,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             catch (EnterpriseException) when (generation != LoginGeneration) { }   // 被拒的是上一次登入的，不能把新的登入當成失效
             catch (EnterpriseException e) when (e.Kind is EnterpriseFailure.LoginExpired or EnterpriseFailure.Forbidden)
             {
-                // 伺服器說登入失效、帳號被停用：清掉這台的登入，等使用者重新登入（R49.4）
-                MarkExpired(e.Kind == EnterpriseFailure.Forbidden ? e.Message : null, forget: true);
-                throw;
+                // 伺服器說登入失效、帳號被停用：清掉這台的登入，等使用者重新登入（R49.4）；剛好登入完成了就用新的再來
+                if (MarkExpired(e.Kind == EnterpriseFailure.Forbidden ? e.Message : null, forget: true, generation)) throw;
             }
         }
         finally { refreshing.Release(); }
@@ -889,7 +891,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             // 送出去之後重新登入了：被拒的是上一次登入的 token，不能把新的登入當成失效，用新的再送一次（同 Mac）
             if (status is 401 or 403 && generation != LoginGeneration && !reloggedIn) { reloggedIn = true; continue; }
             if (status == 401 && !refreshed) { refreshed = true; InvalidateAccess(); continue; }
-            if (status == 401) { MarkExpired(null, forget: true); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
+            if (status == 401) { MarkExpired(null, forget: true, generation); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
             if (status == 403)
             {
                 var failure = Failure(status, text(reply), IsCloud);
@@ -903,7 +905,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                 if (expireOnForbidden)
                 {
                     // 額度用完、密碼不對這類不是登入失效（D221）
-                    if (failure.ExpiresLogin) MarkExpired(failure.Message, forget: true);
+                    if (failure.ExpiresLogin) MarkExpired(failure.Message, forget: true, generation);
                     throw failure;
                 }
             }

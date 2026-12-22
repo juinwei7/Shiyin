@@ -163,6 +163,9 @@ final class LiveTranscriber {
         _ = await resultsTask?.value
         analyzer = nil
         resultsTask = nil
+        #if DEBUG
+        DebugMetrics.bump("liveFinished")
+        #endif
     }
 
     static func isLocaleInstalled(_ language: MeetingLanguage) async -> Bool {
