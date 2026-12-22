@@ -1611,7 +1611,11 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 壓縮（`IAudioCompressor.Seconds`）：壓好的長度跟原本差超過 1%（至少 1 秒）就留原檔；壓好時工作已經取消、會議刪了就不換檔。匯入唯讀的檔案，複製後拿掉唯讀（`LocalFiles`），不然之後刪不掉；清垃圾桶每場各自接例外。
   - 結束拾音、更新重開之前先存沒存的字（`MainWindow.FlushDrafts`，`Program.Quit`、`Updater.BeforeRestart`）。
   - 合併說話者照被合併進去的那位原本的「不要用這段聲音認他」；復原說話者的調整（`speaker_undo`）多存 `learnVoice`、`suggestedName`、`suggestionReason`、`suggestionTime`，舊的快照沒有就照預設（鍵同 Mac；標準答案的 `db/` 有這份快照，Mac 重跑 dump-golden 之後才會一樣）。
-- **檔案被擋住**（防毒正在掃、備份程式開著；Windows 丟的常是 `UnauthorizedAccessException`，不是 `IOException`）：刪暫存、還原用的搬回去一律走 `LocalFiles`（`TryDelete`、`TryDeleteFolder`、`TryMove`，不丟例外）：多半寫在 `finally`，丟出來會把轉好的結果蓋成失敗。`settings.json` 寫不進去時留在記憶體、下次一起寫；啟動時讀不到（試 6 次、共 0.5 秒）就用預設值、這次不存檔，不會把原本的設定整份蓋掉；內容壞了的留成 `settings.json.bad`。寫 log 也不丟。
+- **檔案被擋住**（防毒正在掃、備份程式開著；Windows 丟的常是 `UnauthorizedAccessException`，不是 `IOException`）：刪暫存、還原用的搬回去一律走 `LocalFiles`（`TryDelete`、`TryDeleteFolder`、`TryMove`，不丟例外）：多半寫在 `finally`，丟出來會把轉好的結果蓋成失敗。寫 log 也不丟。
+- **`settings.json` 被擋住**（`AppSettings`）
+  - 寫不進去：值留在記憶體，0.5 秒後自己再試、之後加倍（最多 30 秒），結束、更新重開之前 `Flush` 再試一次（最多 1 秒）。原本要等下一次改設定才會一起寫，最後改的那一項就掉了。
+  - 啟動時讀不到（試 1 秒）：先用保守的值（`UntilRead`：不整理、不送統計、分享畫面時藏起來），同一個計時器繼續讀；讀到時以檔案為主、加上這段時間改過的鍵再寫回去，跟剛才不一樣的鍵發 `Changed`。用預設值的話，選了「不整理」的人的逐字稿可能被送去自動找到的整理工具；整段不存檔的話，這時登入的伺服器會跟認證管理員裡的 token 對不起來。
+  - 內容壞了的留成 `settings.json.bad`，從預設值開始。讀的時候不擋別人換檔（MCP 的程序也會讀）。
 - **子程序、睡眠**：`ProcessRunner` 的逾時從啟動就算、寫標準輸入時也算；程式結束後最多再等 2 秒讀完輸出（子程序把管線留著時不會一直等）。等企業伺服器轉錄時不擋電腦睡眠（`RunningJob.KeepAwake`／`End`）。
 - **轉錄**
   - 即時逐字稿：辨識丟例外原本會讓整個 app 當掉（在自己的執行緒上），改成通知 `Recorder` 重新開始，最多 3 次；中斷期間自動停止改看聲音（M§35.1）。停止時最後一句照樣存。

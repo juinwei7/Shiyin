@@ -7,9 +7,9 @@ extension JobRunner {
     // MARK: 轉錄（design §6）
 
     /// 正式轉錄前用整場確認語言（design §138.3、R166.3）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
-    /// 還沒送上伺服器才做；平均最有把握的語言跟現在的語系不同才換（同錄音時，粵語的會議偵測到中文不換）。只回傳，存不存由轉錄決定
-    func checkLanguage(_ meeting: Meeting, audio: URL, uploaded: Bool) async -> MeetingLanguage? {
-        guard AppSettings.autoDetectLanguage, !uploaded, meeting.languageSource != LanguageSource.manual.rawValue,
+    /// 還沒送上伺服器才叫（送上去的語言記在工作裡）；平均最有把握的語言跟現在的語系不同才換（同錄音時，粵語的會議偵測到中文不換）。只回傳，存不存由轉錄決定
+    func checkLanguage(_ meeting: Meeting, audio: URL) async -> MeetingLanguage? {
+        guard AppSettings.autoDetectLanguage, meeting.languageSource != LanguageSource.manual.rawValue,
               ModelStore.isDownloaded(.languageDetection) else { return nil }
         let current = meeting.meetingLanguage
         do {
@@ -38,9 +38,10 @@ extension JobRunner {
         defer { if let trimmed { try? FileManager.default.removeItem(at: trimmed.deletingLastPathComponent()) } }
         if let until, trimmed != nil { log.info("transcribing only the first \(Int(until))s (idle auto-stop)") }
         // 正式轉錄前用整場確認語言（design §138.3）：只看要轉的那段，換了就用新的語言轉（那個語言的模型還沒有就開始下載，這一場同 D35）；
-        // 轉完、或送上伺服器之後才存（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留
-        let original = meeting.meetingLanguage
-        let detected = await checkLanguage(meeting, audio: trimmed ?? meeting.audioURL, uploaded: payload.remoteId != nil)
+        // 轉完才存進會議（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留；送上伺服器之後記在工作裡，重開接著等的照那個語言
+        let original = payload.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)) ?? meeting.meetingLanguage
+        let detected: MeetingLanguage? = payload.remoteId != nil ? payload.detected.flatMap(MeetingLanguage.init(rawValue:))
+            : await checkLanguage(meeting, audio: trimmed ?? meeting.audioURL)
         if let detected {
             meeting.language = detected.rawValue
             // 用企業伺服器、拾音雲端轉的不用這台的模型
@@ -65,13 +66,10 @@ extension JobRunner {
             // 企業伺服器（design §36.3）：記下伺服器上的工作，app 重開時接著傳；等伺服器時畫面可以改在這台 Mac 轉
             pipeline.remoteId = payload.remoteId
             pipeline.onRemoteId = { [weak self] remoteId in
-                var updated = payload
-                updated.remoteId = remoteId
+                let updated = payload.with(remoteId: remoteId, detected: detected, from: original)
                 if let id = job.id, let data = try? JSONEncoder().encode(updated) {
                     try? self?.db.setJobPayload(id, String(decoding: data, as: UTF8.self))
                 }
-                // 已經用這個語言送上去了：app 重開接著拿結果時不再偵測，語言要先存好
-                saveDetected()
             }
             pipeline.onServer = { [weak self] note in
                 guard let self else { return }

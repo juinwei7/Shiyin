@@ -19,9 +19,20 @@ public sealed record ReviewAnswerJson(string Time, string Question, string Answe
 /// review 是再找不確定的地方，只加待確認（M§88）
 /// </summary>
 public sealed record SummarizePayload(bool Draft = false, bool People = false, bool Review = false);
-/// <summary>轉錄工作的 payload（M§35.3）：Until 是只轉錄到第幾秒（沒人說話太久而自動停止的錄音）</summary>
-/// <summary>until：只轉錄到第幾秒（M§35.3）；remoteId：企業伺服器上還沒拿到結果的工作（M§36.3），app 重開時接著傳、接著等</summary>
-public sealed record TranscribePayload(double? Until, string? RemoteId = null);
+/// <summary>
+/// 轉錄工作的 payload。until：只轉錄到第幾秒（沒人說話太久而自動停止的錄音，M§35.3）；remoteId：企業伺服器上還沒拿到結果的工作（M§36.3），
+/// app 重開時接著傳、接著等；detected、detectedFrom：送上去時整場確認換的語言、換掉之前的（M§138.3），接著等的不再偵測，轉好了才寫進會議
+/// </summary>
+public sealed record TranscribePayload(double? Until, string? RemoteId = null, string? Detected = null, string? DetectedFrom = null)
+{
+    /// <summary>記下（或清掉）伺服器上的工作；語言跟著它，不在伺服器上了就重新偵測</summary>
+    public TranscribePayload With(string? remoteId, MeetingLanguage? detected, MeetingLanguage original) => this with
+    {
+        RemoteId = remoteId,
+        Detected = remoteId is null ? null : detected?.Code(),
+        DetectedFrom = remoteId is null || detected is null ? null : original.Code(),
+    };
+}
 
 /// <summary>執行中的工作（顯示用）</summary>
 public sealed class RunningJob(Job job)
@@ -344,9 +355,10 @@ public sealed partial class JobRunner
         {
             using var doc = JsonDocument.Parse(json ?? "{}");
             var root = doc.RootElement;
+            string? Text(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
             if (typeof(T) == typeof(TranscribePayload))
                 return new TranscribePayload(root.TryGetProperty("until", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetDouble() : null,
-                    root.TryGetProperty("remoteId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null) as T;
+                    Text("remoteId"), Text("detected"), Text("detectedFrom")) as T;
             if (typeof(T) == typeof(SummarizePayload))
                 return new SummarizePayload(root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True,
                     root.TryGetProperty("people", out var p) && p.ValueKind == JsonValueKind.True,
@@ -372,6 +384,8 @@ public sealed partial class JobRunner
     {
         var o = new System.Text.Json.Nodes.JsonObject { ["until"] = payload.Until };
         if (payload.RemoteId is not null) o["remoteId"] = payload.RemoteId;
+        if (payload.Detected is not null) o["detected"] = payload.Detected;
+        if (payload.DetectedFrom is not null) o["detectedFrom"] = payload.DetectedFrom;
         return o.ToJsonString();
     }
 
@@ -463,11 +477,11 @@ public sealed partial class JobRunner
 
     /// <summary>
     /// 正式轉錄前用整場確認語言（M§138.3、R166.3；同 Mac 的 checkLanguage）：自動偵測開著、語言不是使用者選的、偵測的模型已經有了（不為這個等下載）、
-    /// 還沒送上伺服器才做；平均最有把握的語言跟現在的語系不同才換（粵語的會議偵測到中文不換），記下換掉之前的語言給會議頁「改回」
+    /// 還沒送上伺服器才叫（送上去的語言記在工作裡）；平均最有把握的語言跟現在的語系不同才換（粵語的會議偵測到中文不換），記下換掉之前的語言給會議頁「改回」
     /// </summary>
-    MeetingLanguage? CheckLanguage(Meeting meeting, string audio, bool uploaded, CancellationToken cancel)
+    MeetingLanguage? CheckLanguage(Meeting meeting, string audio, CancellationToken cancel)
     {
-        if (!settings.AutoDetectLanguage || uploaded || meeting.LanguageSource == LanguageSource.Manual.Code() || DetectLanguage is not { } detect
+        if (!settings.AutoDetectLanguage || meeting.LanguageSource == LanguageSource.Manual.Code() || DetectLanguage is not { } detect
             || !models.IsInstalled(ModelStore.Model.LanguageDetection)) return null;
         var current = meeting.MeetingLanguage;
         try
@@ -497,10 +511,10 @@ public sealed partial class JobRunner
         var trimmed = until is double u ? AudioTrim.Prefix(paths.AudioPath(meeting), u, paths.Tmp) : null;
         if (trimmed is not null) Log.Info($"transcribing only the first {(int)until!.Value}s (idle auto-stop)");
         // 正式轉錄前用整場確認語言（M§138.3，同 Mac）：只看要轉的那段，換了就用新的語言轉（那個語言的模型還沒有就開始下載，這一場同 D35）；
-        // 轉完、或送上伺服器之後才存（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留
-        var original = meeting.MeetingLanguage;
+        // 轉完才存進會議（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留；送上伺服器之後記在工作裡，重開接著等的照那個語言
+        var original = MeetingLanguages.Parse(payload.DetectedFrom) ?? meeting.MeetingLanguage;
         MeetingLanguage? detected;
-        try { detected = CheckLanguage(meeting, trimmed ?? paths.AudioPath(meeting), payload.RemoteId is not null, cancel); }
+        try { detected = payload.RemoteId is not null ? MeetingLanguages.Parse(payload.Detected) : CheckLanguage(meeting, trimmed ?? paths.AudioPath(meeting), cancel); }
         catch when (trimmed is not null)
         {
             // 確認到一半按了取消：複製出來的前段（可能幾百 MB）不留
@@ -532,7 +546,7 @@ public sealed partial class JobRunner
             {
                 try
                 {
-                    if (TranscribeOnServer(job, state, trimmed ?? paths.AudioPath(meeting), options, payload, cancel, SaveDetected) is not { } remote) return;
+                    if (TranscribeOnServer(job, state, trimmed ?? paths.AudioPath(meeting), options, payload, cancel, id => payload.With(id, detected, original)) is not { } remote) return;
                     (ran, transcribedWith, onServer, serverJob) = (remote.Transcription, remote.TranscribedWith, true, remote.RemoteId);
                 }
                 catch (ServerTranscriber.SwitchToLocalException switched)
@@ -586,7 +600,7 @@ public sealed partial class JobRunner
             result.Speakers.Max() ?? 0, result.Voices, transcribedWith);
         if (serverJob is not null)
         {
-            if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload with { RemoteId = null }));
+            if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload.With(null, null, original)));
             RemoveServerJob(serverJob);
         }
         // 匿名使用統計（M§30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
@@ -628,9 +642,9 @@ public sealed partial class JobRunner
     /// 交給企業伺服器（M§36.3、design-windows §12.11）：解碼成 16 kHz 單聲道、寫成 16-bit WAV 上傳；說話者也在伺服器辨識（聲紋是同一個模型）。
     /// 回傳 null 表示被取消
     /// </summary>
-    /// <param name="sent">送上伺服器之後（記下伺服器上的工作時）：app 重開接著拿結果時不再偵測，整場確認語言換的語言要先存好（M§138.3）</param>
+    /// <param name="saved">記下（或清掉）伺服器上的工作時存進資料庫的 payload（整場確認換的語言跟著記，M§138.3）</param>
     ServerTranscriber.Result? TranscribeOnServer(Job job, RunningJob state, string audio, TranscriptionOptions options, TranscribePayload payload,
-                                                 CancellationToken cancel, Action? sent = null)
+                                                 CancellationToken cancel, Func<string?, TranscribePayload> saved)
     {
         state.Stage = L.T("讀取錄音");
         var folder = Path.Combine(paths.Tmp, "enterprise-" + Guid.NewGuid().ToString("N"));
@@ -659,8 +673,7 @@ public sealed partial class JobRunner
                 },
                 OnRemoteId = remoteId =>
                 {
-                    if (job.Id is long id) db.SetJobPayload(id, Encode(payload with { RemoteId = remoteId }));
-                    sent?.Invoke();
+                    if (job.Id is long id) db.SetJobPayload(id, Encode(saved(remoteId)));
                 },
             };
             // 說話者在伺服器辨識：不看這台電腦有沒有說話者辨識的模型

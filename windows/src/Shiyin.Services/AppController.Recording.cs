@@ -116,7 +116,9 @@ public sealed partial class AppController
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            Error?.Invoke(L.F("錄音存檔失敗：%@（檔案還在 %@）", e.Message, result.File ?? ""));
+            // 搬不回 recording 時（防毒開著）還在 audio/，下次開啟一樣會接回來
+            var kept = File.Exists(result.File) || !File.Exists(StrayRecording(result.MeetingId)) ? result.File ?? "" : StrayRecording(result.MeetingId);
+            Error?.Invoke(L.F("錄音存檔失敗：%@（檔案還在 %@）", e.Message, kept));
         }
     }
 
@@ -142,6 +144,11 @@ public sealed partial class AppController
     /// <summary>啟動時處理上次沒正常結束的錄音（R1.5）</summary>
     public void RecoverRecordings()
     {
+        // 錄音檔已經搬到 audio/、會議還沒寫好就當掉（或搬不回 recording）：搬回 recording，走下面同一條路。
+        // 不接的話，會議會被當成沒有錄音的空會議刪掉，錄音留在資料夾裡找不到（2026-12-22 code review）
+        foreach (var id in Db.UnfinishedRecordings())
+            if (Recorder.MeetingId != id && File.Exists(StrayRecording(id)))
+                LocalFiles.TryMove(StrayRecording(id), Path.Combine(Paths.Recording, $"{id}-{Guid.NewGuid()}.wav"));
         var files = Directory.Exists(Paths.Recording) ? Directory.GetFiles(Paths.Recording) : [];
         foreach (var file in files.Where(f => Importer.Extension(f) == "wav"))
         {
@@ -187,9 +194,12 @@ public sealed partial class AppController
         // 錄音中途當掉、連錄音檔都沒有的空會議（M§20.6）；recording 裡還有錄音檔的會議是這次沒復原成功的，留著下次再試
         var remaining = (Directory.Exists(Paths.Recording) ? Directory.GetFiles(Paths.Recording) : []).Select(MeetingIdOf).OfType<long>().ToHashSet();
         foreach (var id in Db.EmptyRecordingMeetings())
-            if (!remaining.Contains(id) && Recorder.MeetingId != id)
+            if (!remaining.Contains(id) && Recorder.MeetingId != id && !File.Exists(StrayRecording(id)))
                 try { Db.DeleteMeeting(id); } catch (Microsoft.Data.Sqlite.SqliteException) { }
     }
+
+    /// <summary>這場的錄音停止時搬過去的位置</summary>
+    string StrayRecording(long id) => Path.Combine(Paths.Audio, $"{id}.wav");
 
     static long? MeetingIdOf(string file) =>
         long.TryParse(Path.GetFileNameWithoutExtension(file).Split('-')[0], out var id) ? id : null;

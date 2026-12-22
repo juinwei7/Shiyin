@@ -118,6 +118,13 @@ extension AppDatabase {
         }
     }
 
+    /// 還沒錄完的會議（不在垃圾桶裡的）：啟動時看錄音檔是不是已經搬到 audio/、只差寫進資料庫（design §20.6）
+    func unfinishedRecordings() throws -> [Int64] {
+        try pool.read { db in
+            try Int64.fetchAll(db, sql: "SELECT id FROM meetings WHERE \(Meeting.unfinishedRecordingSQL) AND deleted_at IS NULL")
+        }
+    }
+
     /// 錄音中途當掉、什麼都沒留下的會議（design §20.6）：這些會在啟動時永久刪除，所以每一樣內容都要確認是空的
     /// （沒錄完、沒有逐字稿、紀錄、筆記、標記、文件和畫面，雲端也沒有這一場）
     func emptyRecordingMeetings() throws -> [Int64] {

@@ -135,6 +135,10 @@ public sealed partial class AppDatabase
     /// 只看沒有錄音檔不夠：錄音移到雲端（R152）、照公司規定刪掉（R142.2）的會議也沒有錄音檔（2026-12-22 code review）</summary>
     public const string UnfinishedRecordingSql = "(source = 'recording' AND audio_file = '' AND duration_seconds IS NULL)";
 
+    /// <summary>還沒錄完的會議（不在垃圾桶裡的）：啟動時看錄音檔是不是已經搬到 audio/、只差寫進資料庫（M§20.6）</summary>
+    public List<long> UnfinishedRecordings() => Read(db =>
+        db.Query($"SELECT id FROM meetings WHERE {UnfinishedRecordingSql} AND deleted_at IS NULL").Select(r => r.Long("id")).ToList());
+
     /// <summary>錄音中途當掉、什麼都沒留下的會議（M§20.6）：這些會在啟動時永久刪除，所以每一樣內容都要確認是空的</summary>
     public List<long> EmptyRecordingMeetings() => Read(db => db.Query($"""
         SELECT id FROM meetings WHERE {UnfinishedRecordingSql} AND deleted_at IS NULL

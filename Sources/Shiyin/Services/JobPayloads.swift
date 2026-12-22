@@ -33,8 +33,20 @@ struct SummarizePayload: Codable {
 }
 
 /// 轉錄工作的 payload（design §35.3）：until 是只轉錄到第幾秒（沒人說話太久而自動停止的錄音）；
-/// remoteId 是企業伺服器上還沒拿到結果的工作（design §36.3），app 重開時接著傳、接著等
+/// remoteId 是企業伺服器上還沒拿到結果的工作（design §36.3），app 重開時接著傳、接著等；
+/// detected、detectedFrom 是送上去時整場確認換的語言、換掉之前的（design §138.3）：接著等的不再偵測，轉好了才寫進會議
 struct TranscribePayload: Codable {
     var until: Double?
     var remoteId: String?
+    var detected: String?
+    var detectedFrom: String?
+
+    /// 記下（或清掉）伺服器上的工作；語言跟著它，不在伺服器上了就重新偵測
+    func with(remoteId: String?, detected: MeetingLanguage?, from original: MeetingLanguage) -> TranscribePayload {
+        var updated = self
+        updated.remoteId = remoteId
+        updated.detected = remoteId == nil ? nil : detected?.rawValue
+        updated.detectedFrom = updated.detected == nil ? nil : original.rawValue
+        return updated
+    }
 }

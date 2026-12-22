@@ -87,8 +87,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 2026-12-17 使用者：「可以針對用戶語系 用不同語言轉錄，讓轉錄更精確 準」；選了簡體預設 Qwen、英文換模型、整場確認語言、粵語和國語自動分辨。英文、粵語的評估 2026-12-17 做完了：英文維持 Breeze（D267）、粵語和國語分不開（D268），兩項都不用改 app。日文、韓文的整句漏掉（R166.6、D269）2026-12-17 修了。使用者定的順序：LA7 → LA1 → LA4 → LA6。評估、GPU 工作一次一個，跑之前看 `audio/recording/` 有沒有在錄音。
 
-- [ ] **LA8 同步和伺服器轉錄途中存的語言撞在一起**（6.3.1 發版前審 e1b4f2a5 時找到，機率低）：A 用伺服器轉錄、整場確認把 zh 換成 en，在 onRemoteId 就存成 en／detected；轉完之前套用了 B 較晚的封包（語言還是 zh，`Package.swift` 套用時語言不同就設 manual，Windows `MeetingPackage.cs`），A 轉完 saveDetected 看到 manual 就不寫，英文的逐字稿掛在 zh 的會議下（預設說話者、整理都照中文，沒有提示）。可能的修法：這場有轉錄工作在跑時套用不改語言來源，或 saveDetected 只在 manual 是這台選的時候讓步。另一個以前就有的：伺服器轉錄在 onRemoteId 就存偵測到的語言，重新轉錄之後失敗或取消時，會議頁照樣說「這場聽起來是英文，已經用英文轉錄」但逐字稿是舊的（跟 §138.3「轉到一半取消、失敗都不留」矛盾）
-  - 驗證：Mac、Windows 單元測試重現這兩個情境（轉錄途中套用另一台的封包、伺服器轉錄取消），修好後語言和逐字稿一致、不出提示
 - [ ] **LA6 iPhone 配合雲端的整場確認語言**（R166.5，`ios` 分支；Mac、Windows 送引擎偏好 2026-12-17 做完了）：iPhone 送雲端時，會議的 `language_source` 不是 `manual`、設定的自動偵測開著 → 帶 `detectLanguage: true`；狀態回 `detectedFrom` 時會議語言改成 `language`、`language_source = detected`、`detected_from`，會議頁頂部同 Mac 的提示條（「這場聽起來是…」「改回…」✕），「改回」照原本的語言、`manual`、不帶 `detectLanguage` 重新送。雲端那邊等雲端的 session 做 LA6.2（工人整場確認，換 submodule 後）。驗證：iPhone 模擬器接假雲端，回 `detectedFrom` 時出現提示、按「改回」重送且不帶 `detectLanguage`
 
 ## 匿名統計記整理工具的設定、「用拾音雲端整理」（R168，design §139、design-windows §11.86、D270）

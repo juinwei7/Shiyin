@@ -302,9 +302,16 @@ public sealed class AppTests : IDisposable
         File.WriteAllBytes(file, bytes);
         WriteWav(Path.Combine(paths.Recording, $"9999-{Guid.NewGuid()}.wav"), 1);
         var empty = db.InsertMeeting(new Meeting { Source = "recording", SourceFilename = "空的" }, null);
+        // 錄音檔已經搬到 audio/、會議還沒寫好就當掉：接回來，不能當成空會議刪掉
+        var moved = db.InsertMeeting(new Meeting { Source = "recording", SourceFilename = "搬到一半" }, null);
+        WriteWav(Path.Combine(paths.Audio, $"{moved.Id}.wav"), 3);
         var notices = new List<string>();
         controller.Notice += notices.Add;
         controller.RecoverRecordings();
+        var kept = db.Meeting(moved.Id!.Value)!;
+        Assert.Equal($"{moved.Id}.wav", kept.AudioFile);
+        using (var reader = new WavReader(paths.AudioPath(kept))) Assert.Equal(48000, reader.Frames);
+        Assert.Equal(JobKind.Transcribe, db.LatestJob(moved.Id!.Value)!.Kind);
         var recovered = db.Meeting(meeting.Id!.Value)!;
         Assert.Equal("復原的錄音", recovered.Title);
         Assert.Equal($"{meeting.Id}.wav", recovered.AudioFile);

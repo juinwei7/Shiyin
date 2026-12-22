@@ -3,6 +3,23 @@ import XCTest
 
 /// 工作佇列的 SQL（design §20.5、§96.1），用暫存資料庫
 final class JobQueueTests: ShiyinTestCase {
+    /// 整場確認換的語言跟著伺服器上的工作記在 payload（design §138.3）：重開接著等的照它；不在伺服器上了就清掉、重新偵測；
+    /// 舊版存的 payload（沒有語言）照樣讀得到
+    func testDetectedLanguageStaysWithTheServerJob() throws {
+        let start = TranscribePayload(until: 19.5)
+        let sent = start.with(remoteId: "job1", detected: .en, from: .zh)
+        let read = try JSONDecoder().decode(TranscribePayload.self, from: JSONEncoder().encode(sent))
+        XCTAssertEqual([read.remoteId, read.detected, read.detectedFrom], ["job1", "en", "zh"])
+        XCTAssertEqual(read.until, 19.5)
+        let back = read.with(remoteId: nil, detected: .en, from: .zh)
+        XCTAssertEqual([back.remoteId, back.detected, back.detectedFrom], [nil, nil, nil])
+        XCTAssertEqual(back.until, 19.5)
+        // 沒換語言的不記
+        XCTAssertNil(start.with(remoteId: "job1", detected: nil, from: .zh).detectedFrom)
+        let old = try JSONDecoder().decode(TranscribePayload.self, from: Data(#"{"remoteId":"job1"}"#.utf8))
+        XCTAssertEqual([old.remoteId, old.detected], ["job1", nil])
+    }
+
     func testClaimOrderAndLanes() throws {
         let db = try makeDatabase()
         let a = try insertMeeting(db), b = try insertMeeting(db)

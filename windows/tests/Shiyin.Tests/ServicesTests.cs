@@ -1500,31 +1500,53 @@ public sealed class ServicesTests : IDisposable
         Assert.Empty(Directory.GetFiles(paths.Audio, $"{id}.*"));
     }
 
-    /// <summary>設定檔讀不到（被別的程式開著）：這次用預設值、不存檔，原本的設定不能被蓋掉；內容壞了的留一份</summary>
+    /// <summary>
+    /// 啟動時設定檔讀不到（被別的程式開著）：先用保守的值（不整理、不送統計），這段時間改的記著，讀得到時合併回去，原本的設定不能被蓋掉；
+    /// 內容壞了的留一份
+    /// </summary>
     [Fact]
-    public void UnreadableSettingsAreNotOverwritten()
+    public async Task UnreadableSettingsAreMergedWhenTheyCanBeRead()
     {
         var file = Path.Combine(home.Path, "settings-locked.json");
-        File.WriteAllText(file, "{\"interfaceLanguage\":\"en\"}");
-        if (OperatingSystem.IsWindows())
+        File.WriteAllText(file, "{\"interfaceLanguage\":\"en\",\"llmProvider\":\"codex\",\"mine\":\"原本的\",\"gone\":\"要刪的\"}");
+        FileStream? held = null;
+        if (OperatingSystem.IsWindows()) held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        else File.SetUnixFileMode(file, UnixFileMode.None);
+        AppSettings settings;
+        var changed = new System.Collections.Concurrent.ConcurrentBag<string>();
+        try
         {
-            using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
-            AppSettings.Load(file).Set("interfaceLanguage", "zh-Hant");
+            settings = AppSettings.Load(file);
+            settings.DetectCli = () => LLMProvider.Claude;
+            Assert.Equal(LLMProvider.None, settings.Provider);
+            Assert.False(settings.AutoSummarize);
+            Assert.True(settings.HideFromScreenSharing);
+            settings.Changed += changed.Add;
+            settings.Set("interfaceLanguage", "zh-Hant");
+            settings.Remove("gone");
         }
-        else
+        finally
         {
-            File.SetUnixFileMode(file, UnixFileMode.None);
-            try { AppSettings.Load(file).Set("interfaceLanguage", "zh-Hant"); }
-            finally { File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+            held?.Dispose();
+            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite);
         }
-        Assert.Equal("en", AppSettings.Load(file).String("interfaceLanguage"));
+        // 過一下自己讀到、合併、寫回去，通知改了的設定
+        await Eventually(() => settings.String("mine") == "原本的", 5);
+        await Eventually(() => AppSettings.Load(file).String("interfaceLanguage") == "zh-Hant", 5);
+        Assert.Equal(LLMProvider.Codex, settings.Provider);
+        Assert.True(settings.AutoSummarize);
+        await Eventually(() => changed.Contains(AppSettings.ProviderKey), 5);
+        var saved = AppSettings.Load(file);
+        Assert.Equal(["codex", "原本的", null], new[] { saved.String("llmProvider"), saved.String("mine"), saved.String("gone") });
+        Assert.False(saved.Has(AppSettings.AutoSummarizeKey));
+        Assert.False(saved.Has(AppSettings.HideFromScreenSharingKey));
         File.WriteAllText(file, "{壞掉");
         AppSettings.Load(file).Set("interfaceLanguage", "zh-Hant");
         Assert.Equal("zh-Hant", AppSettings.Load(file).String("interfaceLanguage"));
         Assert.Equal("{壞掉", File.ReadAllText(file + ".bad"));
     }
 
-    /// <summary>存設定時寫不進去（防毒擋著、權限）：不丟例外，這次的值留在記憶體，之後寫得進去時一起寫</summary>
+    /// <summary>存設定時寫不進去（防毒擋著、權限）：不丟例外，值留在記憶體、自己再試，結束前補寫</summary>
     [Fact]
     public void SettingsKeepWorkingWhenTheFileCannotBeWritten()
     {
@@ -1540,9 +1562,10 @@ public sealed class ServicesTests : IDisposable
             Assert.Equal("2", settings.String("b"));
         }
         finally { File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
-        settings.Set("c", "3");
+        // 不用再改設定：結束前補寫（平常過一下也會自己再試）
+        settings.Flush();
         var saved = AppSettings.Load(file);
-        Assert.Equal(["1", "2", "3"], new[] { saved.String("a"), saved.String("b"), saved.String("c") });
+        Assert.Equal(["1", "2"], new[] { saved.String("a"), saved.String("b") });
         // 刪暫存的資料夾：刪不掉回 false，不丟例外；沒有的算刪好了
         Assert.True(Shiyin.IO.LocalFiles.TryDeleteFolder(folder));
         Assert.True(Shiyin.IO.LocalFiles.TryDeleteFolder(folder));

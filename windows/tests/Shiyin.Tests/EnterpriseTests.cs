@@ -70,6 +70,8 @@ public sealed partial class EnterpriseTests : IDisposable
         public Action? OnResult;
         /// <summary>建好工作、回應之前先做這件事（測試在這時候改會議）</summary>
         public Action? OnCreate;
+        /// <summary>問轉錄狀態時叫一次（測轉到一半的事）</summary>
+        public Action? OnPoll;
         /// <summary>前幾個工作收齊之後狀態一直停在上傳中（驗證整個檔時連線斷了，M§36.2）</summary>
         public int StuckUploads;
         /// <summary>收到第一塊之後伺服器忙（代理、伺服器出狀況）：之後的請求都回 503，直到測試清掉 Busy</summary>
@@ -319,6 +321,7 @@ public sealed partial class EnterpriseTests : IDisposable
                     return;
                 case ("GET", "/api/v1/transcriptions/job1"):
                     StatusPolls++;
+                    OnPoll?.Invoke();
                     if (JobStatus == "queued" && StatusPolls > 2) JobStatus = "running";
                     else if (JobStatus == "running") JobStatus = "done";
                     await Json(c, 200, new JsonObject { ["id"] = "job1", ["status"] = JobStatus, ["queueAhead"] = JobStatus == "queued" ? 2 : null, ["progress"] = 0.5 });
@@ -1180,10 +1183,29 @@ public sealed partial class EnterpriseTests : IDisposable
             await Finished(chosen);
             Assert.Equal("en", JsonNode.Parse(fake.LastSettings!)!["language"]!.GetValue<string>());
             Assert.Equal(("ja", "manual", (string?)null), State(chosen));
+            // 送上伺服器、還沒轉完：語言記在工作裡，會議還是中文（LA8：先寫的話，轉到一半同步套用別台的中文封包會變成「選過中文」，
+            // 英文的逐字稿掛在中文的會議下）。這時取消：不留「已經用英文轉錄」
+            long cancelled = 0;
+            (string, string, string?)? during = null;
+            string? payload = null;
+            fake.OnPoll = () =>
+            {
+                if (during is not null) return;
+                during = State(cancelled);
+                payload = db.LatestJob(cancelled)!.Payload;
+                runner.Cancel(cancelled);
+            };
+            cancelled = Import("取消的.wav");
+            await Eventually(() => db.LatestJob(cancelled)?.Status == Model.JobStatus.Cancelled, 15);
+            Assert.Equal(("zh", "default", (string?)null), during);
+            Assert.Equal(new TranscribePayload(null, "job1", "en", "zh"), JobRunner.Decode<TranscribePayload>(payload));
+            Assert.Equal(("zh", "default", (string?)null), State(cancelled));
+            Assert.Empty(db.Segments(cancelled));
         }
         finally
         {
             fake.OnCreate = null;
+            fake.OnPoll = null;
             runner.TerminateAll(TimeSpan.FromSeconds(5));
         }
     }
@@ -1661,7 +1683,8 @@ public sealed partial class EnterpriseTests : IDisposable
         var source = Path.Combine(home.Path, "會議.wav");
         File.Copy(Wav(4).Wav, source);
         var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
-        db.SetJobPayload(db.LatestJob(id)!.Id!.Value, JobRunner.Encode(new TranscribePayload(null, "job1")));
+        // 送上去時整場確認換成英文：接著拿結果的不再偵測，轉好了才寫進會議
+        db.SetJobPayload(db.LatestJob(id)!.Id!.Value, JobRunner.Encode(new TranscribePayload(null, "job1", "en", "zh")));
         fake.JobStatus = "done";
         runner.Start();
         try
@@ -1675,6 +1698,8 @@ public sealed partial class EnterpriseTests : IDisposable
         lock (fake.Requests) Assert.DoesNotContain(fake.Requests, r => r.StartsWith("PATCH", StringComparison.Ordinal));
         Assert.Equal("none", fake.JobStatus);
         Assert.DoesNotContain("remoteId", db.LastTranscribePayload(id) ?? "");
+        Assert.DoesNotContain("detected", db.LastTranscribePayload(id) ?? "");
+        Assert.Equal(("en", "detected", (string?)"zh"), (db.Meeting(id)!.Language, db.Meeting(id)!.LanguageSource, db.Meeting(id)!.DetectedFrom));
     }
 
     /// <summary>拿到伺服器的結果後工作被取消（按了取消、會議被丟掉）：不存逐字稿，伺服器上那份也刪掉</summary>

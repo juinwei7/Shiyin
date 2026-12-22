@@ -113,6 +113,7 @@ final class LocalAudioTests: ShiyinTestCase {
         }
         let empty = try recorded()
         XCTAssertEqual(try db.emptyRecordingMeetings(), [empty])
+        XCTAssertEqual(try db.unfinishedRecordings(), [empty])
 
         // 錄完、錄音移到雲端（R152）
         let offloaded = try recorded { $0.durationSeconds = 600; $0.createdAt = "2026-11-14T02:00:00Z" }
@@ -134,6 +135,10 @@ final class LocalAudioTests: ShiyinTestCase {
         let linked = try recorded()
         try db.markCloudSynced(linked, account: account, cloudId: "d", revision: 1, audioSha: nil, audioLocal: nil)
         XCTAssertEqual(try db.emptyRecordingMeetings(), [empty])
+        // 啟動時看錄音檔是不是只差寫進資料庫的：有筆記、標記的也算，錄完的（移到雲端、清掉錄音）不算
+        let unfinished = try db.unfinishedRecordings()
+        XCTAssertTrue(Set([empty, bookmarked, spoken]).isSubset(of: unfinished))
+        XCTAssertFalse(unfinished.contains(offloaded) || unfinished.contains(cleared))
 
         XCTAssertTrue(try XCTUnwrap(db.meeting(empty)).isUnfinishedRecording)
         XCTAssertFalse(try XCTUnwrap(db.meeting(offloaded)).isUnfinishedRecording, "AI 工具讀得到、資料保留照樣處理")

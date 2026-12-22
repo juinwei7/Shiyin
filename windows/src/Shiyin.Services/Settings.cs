@@ -93,10 +93,16 @@ public sealed class AppSettings
 
     readonly string? path;
     readonly object gate = new();
-    readonly JsonObject values;
+    JsonObject values;
     readonly Dictionary<string, string> overrides;
+    /// <summary>啟動時檔案讀不到（被別的程式開著）、之後改過的鍵：讀到時合併回去。null 是已經讀到了</summary>
+    HashSet<string>? unread;
+    /// <summary>有改過、還沒寫進檔案的</summary>
+    bool dirty;
+    Timer? retry;
+    int failures;
 
-    /// <summary>某個設定改了（鍵）。在呼叫 Set 的執行緒上觸發</summary>
+    /// <summary>某個設定改了（鍵）。在呼叫 Set 的執行緒上觸發；晚一點才讀到檔案時，在計時器的執行緒上觸發</summary>
     public event Action<string>? Changed;
 
     AppSettings(string? path, JsonObject values, IReadOnlyDictionary<string, string>? overrides)
@@ -109,26 +115,48 @@ public sealed class AppSettings
     /// <summary>讀 settings.json；讀不出來（壞掉）就當成沒有設定，寫入時會換掉</summary>
     public static AppSettings Load(string path, IReadOnlyDictionary<string, string>? overrides = null)
     {
-        string? text = null;
-        // 防毒、備份程式剛好開著：等一下再讀。一直讀不到就用預設值、這次不存檔，不然之後改任何一項都會把原本的設定整份蓋掉
-        for (var attempt = 0; File.Exists(path); attempt++)
-            try { text = File.ReadAllText(path); break; }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                if (attempt < 5) { Thread.Sleep(100); continue; }
-                Log.Error($"settings unreadable, not saving this run: {e.GetType().Name}");
-                return new AppSettings(null, [], overrides);
-            }
-        JsonObject values = [];
-        try { if (text is not null) values = JsonNode.Parse(text) as JsonObject ?? []; }
-        catch (JsonException)
+        // 防毒、備份程式剛好開著：等一下再讀（最多 1 秒）
+        for (var attempt = 0; attempt < 10; attempt++)
         {
-            // 內容壞了：從預設值開始，原本的留一份（settings.json.bad）
-            Log.Error("settings are not valid JSON, starting over");
-            try { File.Copy(path, path + ".bad", overwrite: true); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (TryRead(path, out var values)) return new AppSettings(path, values, overrides);
+            Thread.Sleep(100);
         }
-        return new AppSettings(path, values, overrides);
+        Log.Error("settings unreadable, will keep trying");
+        var late = new AppSettings(path, UntilRead(), overrides) { unread = [] };
+        lock (late.gate) late.RetryLater();
+        return late;
+    }
+
+    /// <summary>
+    /// 還讀不到使用者的設定時先用的值：不整理、不送統計、分享畫面時藏起來。照預設值的話，選了「不整理」的人的逐字稿
+    /// 可能在這幾秒被送去自動找到的整理工具。這些不算改過，讀到檔案就換掉
+    /// </summary>
+    static JsonObject UntilRead() => new()
+    {
+        [ProviderKey] = LLMProvider.None.Code(), [AutoSummarizeKey] = false, [UsageStats.EnabledKey] = false, [HideFromScreenSharingKey] = true,
+    };
+
+    /// <summary>讀設定檔；被別的程式開著、沒有權限回 false。沒有檔案、內容壞了是空的（壞的留一份 settings.json.bad）</summary>
+    static bool TryRead(string path, out JsonObject values)
+    {
+        values = [];
+        try
+        {
+            if (!File.Exists(path)) return true;
+            // 讀的時候不擋別人換檔：MCP 的程序也會讀這個檔，擋住的話拾音這時存設定會失敗
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var text = reader.ReadToEnd();
+            try { values = JsonNode.Parse(text) as JsonObject ?? []; }
+            catch (JsonException)
+            {
+                Log.Error("settings are not valid JSON, starting over");
+                try { File.Copy(path, path + ".bad", overwrite: true); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>只在記憶體（測試用）</summary>
@@ -209,6 +237,7 @@ public sealed class AppSettings
 
     void Store(string key, JsonNode? value)
     {
+        string[] late;
         lock (gate)
         {
             // 這次執行被啟動參數覆蓋的設定，畫面上改了也只在記憶體（不然會把測試的值寫進使用者的設定）
@@ -217,16 +246,80 @@ public sealed class AppSettings
                 if (value is null) overrides.Remove(key);
                 else overrides[key] = value is JsonValue v && v.TryGetValue<string>(out var s) ? s : value.ToJsonString();
             }
-            else if (value is null) values.Remove(key);
-            else values[key] = value;
-            Save();
+            else
+            {
+                if (value is null) values.Remove(key);
+                else values[key] = value;
+                unread?.Add(key);
+                dirty = true;
+            }
+            late = Save();
         }
         Changed?.Invoke(key);
+        foreach (var other in late) if (other != key) Changed?.Invoke(other);
     }
 
-    void Save()
+    /// <summary>結束、更新重開之前：還沒寫進去的再試幾次</summary>
+    public void Flush()
     {
-        if (path is null) return;
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            lock (gate)
+            {
+                if (!dirty) return;
+                Save();
+                if (!dirty) return;
+            }
+            Thread.Sleep(100);
+        }
+        Log.Error("settings not saved before quitting");
+    }
+
+    /// <summary>
+    /// 寫進檔案（在 gate 裡叫）；寫不進去就留在記憶體、過一下自己再試，不丟例外（登入換到一半會停在中間；2026-12-22 code review）。
+    /// 回傳這時才讀到的檔案帶進來、跟剛才不一樣的鍵（要通知）
+    /// </summary>
+    string[] Save()
+    {
+        if (path is null) { dirty = false; return []; }
+        if (ReadLate() is not { } late) { RetryLater(); return []; }
+        if (dirty && !Write()) { RetryLater(); return late; }
+        dirty = false;
+        failures = 0;
+        retry?.Dispose();
+        retry = null;
+        return late;
+    }
+
+    /// <summary>啟動時沒讀到的，現在讀：檔案裡的為主，加上這段時間改過的。還是讀不到回 null</summary>
+    string[]? ReadLate()
+    {
+        if (unread is not { } changed) return [];
+        if (!TryRead(path!, out var saved)) return null;
+        foreach (var key in changed)
+            if (values[key] is { } value) saved[key] = value.DeepClone();
+            else saved.Remove(key);
+        var different = saved.Select(p => p.Key).Union(values.Select(p => p.Key)).Where(k => !JsonNode.DeepEquals(saved[k], values[k])).ToArray();
+        (values, unread) = (saved, null);
+        Log.Info("settings read after the file was released");
+        return different;
+    }
+
+    /// <summary>0.5 秒後再試，之後每次加倍，最多 30 秒</summary>
+    void RetryLater()
+    {
+        failures++;
+        retry ??= new Timer(_ =>
+        {
+            string[] late;
+            lock (gate) late = Save();
+            foreach (var key in late) Changed?.Invoke(key);
+        });
+        retry.Change(Math.Min(30_000, 250 << Math.Min(failures, 7)), Timeout.Infinite);
+    }
+
+    bool Write()
+    {
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -238,13 +331,14 @@ public sealed class AppSettings
                 stream.Write(new UTF8Encoding(false).GetBytes(values.ToJsonString(new JsonSerializerOptions { WriteIndented = true })));
                 stream.Flush(flushToDisk: true);
             }
-            File.Move(temp, path, overwrite: true);
+            File.Move(temp, path!, overwrite: true);
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            // 防毒正在掃時換檔名會丟 UnauthorizedAccessException：這次只在記憶體，下次改設定時一起寫。不能丟出去，
-            // 登入換到一半會停在中間（2026-12-22 code review）
-            Log.Error($"settings write failed: {e.GetType().Name}");
+            // 防毒正在掃、別的程式開著時換檔名會失敗（Windows 丟的常是 UnauthorizedAccessException）
+            if (failures == 0) Log.Error($"settings write failed, will retry: {e.GetType().Name}");
+            return false;
         }
     }
 
