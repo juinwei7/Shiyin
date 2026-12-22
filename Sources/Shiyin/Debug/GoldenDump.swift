@@ -1248,7 +1248,10 @@ enum GoldenDump {
         if let key = spec["recording"] as? String {
             var fx = f.meeting(key)
             fx.meeting.source = "recording"
-            ids["recording"] = try insertFixture(db, fx, audioExtension: nil)
+            let id = try insertFixture(db, fx, audioExtension: nil)
+            // 錄音中的會議沒有長度（錄完才寫；存逐字稿會寫成 0，就變成錄完的，design §20.6）
+            try db.pool.write { try $0.execute(sql: "UPDATE meetings SET duration_seconds = NULL WHERE id = ?", arguments: [id]) }
+            ids["recording"] = id
         }
         var calls: [Object] = []
         for call in spec["calls"] as? [Object] ?? [] {
