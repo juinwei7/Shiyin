@@ -50,6 +50,8 @@ public sealed class McpTests : IDisposable
         var recording = fx.Meeting.Clone();
         recording.Source = "recording";
         ids["recording"] = InsertFixture(db, fx, recording, audioExtension: null);
+        // 錄音中的會議還沒有長度（IsUnfinishedRecording 靠這個認；上面存逐字稿時寫了 0）
+        db.Write(d => d.Execute("UPDATE meetings SET duration_seconds = NULL WHERE id = ?", ids["recording"]));
         return ids;
     }
 
