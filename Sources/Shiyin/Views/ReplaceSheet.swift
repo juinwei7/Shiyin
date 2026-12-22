@@ -51,6 +51,7 @@ struct ReplaceSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Button("全部取代") {
                     result = model.replace(find: find, with: replacement, addToGlossary: addToGlossary)
+                    Task { await refreshPreview() }   // 取代完這個寫法就沒有了：「全部取代」停用
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
@@ -65,12 +66,19 @@ struct ReplaceSheet: View {
             find = initialFind
             replacement = initialReplacement
         }
+        // 又改了字：上一次的結果收起來，換成新的字找到幾處
+        .onChange(of: find) { _, _ in result = nil }
+        .onChange(of: replacement) { _, _ in result = nil }
         .task(id: find) {
-            guard !find.isEmpty, let id = model.detail?.meeting.id else { preview = nil; return }
+            preview = nil
             try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled, let found = try? model.db.countOccurrences(id, find: find) else { return }
-            preview = (found.segmentsChanged, found.notesChanged, found.segmentsChanged == 0 && !found.notesChanged)
+            if !Task.isCancelled { await refreshPreview() }
         }
+    }
+
+    private func refreshPreview() async {
+        guard !find.isEmpty, let id = model.detail?.meeting.id, let found = try? model.db.countOccurrences(id, find: find) else { preview = nil; return }
+        preview = (found.segmentsChanged, found.notesChanged, found.segmentsChanged == 0 && !found.notesChanged)
     }
 
     private func previewText(_ p: (segments: Int, notes: Bool, isEmpty: Bool)) -> String {

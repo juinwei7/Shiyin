@@ -440,7 +440,8 @@ final class FloatingMenuState {
                 if case .submenu(let items) = entries[i].kind { setOpenSubmenu(i); subHighlighted = step(nil, 1, in: items) } else { activate(entries[i]) }
             }
         default:
-            return false
+            // 選單開著時其他的鍵不能漏到後面的視窗（Delete 會把選到的會議丟進垃圾桶）；⌘ 開頭的照舊（⌘Q、⌘W）
+            return !event.modifierFlags.contains(.command)
         }
         return true
     }
@@ -764,8 +765,7 @@ private final class RightClickRegistry {
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
             guard event.type == .rightMouseDown || event.modifierFlags.contains(.control), let self, let window = event.window else { return event }
             let hits = self.views.allObjects.filter { view in
-                view.window === window && !view.isHiddenOrHasHiddenAncestor
-                    && view.bounds.contains(view.convert(event.locationInWindow, from: nil))
+                view.window === window && !view.isHiddenOrHasHiddenAncestor && view.showsPoint(view.convert(event.locationInWindow, from: nil))
             }
             guard let view = hits.min(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }),
                   let entries = view.entries else { return event }
@@ -773,6 +773,12 @@ private final class RightClickRegistry {
             return nil
         }
     }
+}
+
+extension NSView {
+    /// 這一點在元件裡、而且看得到。捲出去、被標題列蓋住的那一列還在畫面樹裡，只比 bounds 會打到看不見的；
+    /// 只比 visibleRect 也不行：不裁切的元件（macOS 14 起預設）visibleRect 比自己還大，整個視窗都會打到它
+    func showsPoint(_ point: NSPoint) -> Bool { bounds.contains(point) && visibleRect.contains(point) }
 }
 
 extension View {

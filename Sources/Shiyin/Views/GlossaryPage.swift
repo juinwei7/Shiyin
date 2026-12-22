@@ -9,7 +9,6 @@ struct GlossaryPage: View {
     @FocusState private var termFocused: Bool
     /// ⇧ 點選、⇧↑↓ 從這一列算起
     @State private var anchor: Int64?
-    @State private var hovered: Int64?
     @State private var plusHovered = false
     /// 清單卡片的寬度：決定分幾欄（design §110）
     @State private var listWidth: CGFloat = 0
@@ -281,11 +280,13 @@ struct GlossaryPage: View {
             let rows = shown
             let columns = columnCount
             let perColumn = max(1, (rows.count + columns - 1) / columns)
+            // 選取算一次傳進每一格（每格自己算是 O(n²)，幾百個詞時滑過就卡）
+            let checked = self.checked
             HStack(alignment: .top, spacing: 4) {
                 ForEach(0..<columns, id: \.self) { column in
                     VStack(spacing: 0) {
                         ForEach(rows.dropFirst(column * perColumn).prefix(perColumn)) { term in
-                            cell(term).id(term.id)
+                            cell(term, selected: checked.contains(term.id ?? -1)).id(term.id)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .top)
@@ -322,11 +323,9 @@ struct GlossaryPage: View {
     }
 
     /// 一格：詞、接著灰色小字的群組名、滑過或選到時的「⋯」
-    private func cell(_ term: GlossaryTerm) -> some View {
+    private func cell(_ term: GlossaryTerm, selected: Bool) -> some View {
         let id = term.id ?? -1
-        let selected = checked.contains(id)
-        let showsMore = hovered == id || selected
-        return HStack(spacing: 6) {
+        return GlossaryCell(selected: selected, menu: { menuEntries(for: term) }, click: { click(term) }) { showsMore in
             if editingTerm == id {
                 TextField("詞彙", text: $termText)
                     .textFieldStyle(.plain)
@@ -351,21 +350,6 @@ struct GlossaryPage: View {
                     .allowsHitTesting(showsMore)
             }
         }
-        .padding(.leading, 10)
-        .padding(.trailing, 4)
-        .frame(height: 30)
-        .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
-            .fill(Color.primary.opacity(selected ? 0.11 : hovered == id ? 0.06 : 0)))
-        .contentShape(Rectangle())
-        .onHover { inside in
-            if inside { hovered = id } else if hovered == id { hovered = nil }
-        }
-        .onTapGesture { click(term) }
-        // 右鍵：自己畫的選單（R105.5），同「⋯」
-        .floatingContextMenu { menuEntries(for: term) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("雙擊可以修改")
     }
 
     /// 點一格（R138.4）：雙擊就地改；⌘ 加入或拿掉；⇧ 選一段；其他只選這一列。修飾鍵讀這一下的事件
@@ -614,3 +598,29 @@ struct GlossarySettings: View {
     }
 }
 
+/// 清單的一格：滑過的狀態放在自己這裡，滑鼠移動時只重畫進出的那兩格，不重算整頁
+private struct GlossaryCell<Content: View>: View {
+    let selected: Bool
+    let menu: () -> [MenuEntry]
+    let click: () -> Void
+    /// 給的是要不要顯示「⋯」（滑過或選到）
+    @ViewBuilder let content: (Bool) -> Content
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 6) { content(hovering || selected) }
+            .padding(.leading, 10)
+            .padding(.trailing, 4)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.primary.opacity(selected ? 0.11 : hovering ? 0.06 : 0)))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+            .onTapGesture(perform: click)
+            // 右鍵：自己畫的選單（R105.5），同「⋯」
+            .floatingContextMenu(menu)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityHint("雙擊可以修改")
+    }
+}

@@ -34,6 +34,7 @@ extension AppModel {
             recorder.start(meetingId: meeting.id!, language: meeting.meetingLanguage)
             reload()
             showTrash = false
+            sidebarMode = .meetings   // 停在詞彙、人物頁時按快捷鍵開始錄音：切到會議才看得到錄音畫面（同 reveal）
             selection = meeting.id
             tab = .transcript
         } catch {
@@ -159,6 +160,7 @@ extension AppModel {
             }
             runner.wake()
             reload()
+            sidebarMode = .meetings
             selection = result.meetingId
         } catch {
             errorMessage = String(localized: "錄音存檔失敗：\(error.localizedDescription)（檔案還在 \(result.file?.path ?? "")）")

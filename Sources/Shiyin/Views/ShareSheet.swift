@@ -15,7 +15,6 @@ struct ShareSheet: View {
 
     @State private var emails: [String] = []
     @State private var draft = ""
-    @State private var suggestions: [EnterpriseShares.Person] = []
     @State private var withLink = false
     @State private var access = "company"
     /// 密碼連結的密碼（R137.1）：只在這個視窗，不存
@@ -30,6 +29,10 @@ struct ShareSheet: View {
     @State private var emailItems = EmailAttachment.saved
     /// 正在做附件（關掉視窗時一起取消）
     @State private var emailing = false
+    /// 這個視窗正在建立分享（打包、上傳）：關掉就取消，不會關了還在分享
+    @State private var creating = false
+    /// 剛拷貝了連結：按鈕寫「已拷貝」一下（主視窗的提示被這個彈窗蓋住）
+    @State private var copied = false
     /// 打開時算一次：有沒有會議紀錄、.shiyin 那一項的字（錄音的大小）
     @State private var hasNotes = true
     @State private var packageLabel = String(localized: "整場會議（.shiyin，對方有拾音才能匯入）")
@@ -62,7 +65,8 @@ struct ShareSheet: View {
         }
         .sheetChrome()
         .frame(width: 520)
-        .onDisappear { if emailing { model.shareTask?.cancel() } }
+        // 第一次分享還在上傳時關掉（取消、✕、Esc）：不分享了。分享好之後的「更新內容」關掉視窗照樣傳完
+        .onDisappear { if emailing || (creating && detail == nil) { model.shareTask?.cancel() } }
         .task {
             if model.detail?.meeting.id != meetingId { loadedMeeting = try? model.db.meeting(meetingId) }
             hasNotes = meeting?.notes?.isEmpty == false
@@ -92,6 +96,14 @@ struct ShareSheet: View {
             message: EnterpriseServer.named(String(localized: "公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
                                             cloud: String(localized: "拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")),
             confirmTitle: String(localized: "停止分享")) { [model, meetingId] in Task { await model.stopSharing(meetingId) } })
+    }
+
+    /// 停止之後再建立是另一個網址，已經傳出去的連結救不回來：先確認（R160.4）
+    private func confirmStopLink() {
+        AppDialog.present(ConfirmRequest(
+            id: "stopShareLink", title: String(localized: "停止這個連結？"),
+            message: String(localized: "已經拿到連結的人都會打不開；之後再建立連結，網址會不一樣。名單上的人不受影響。"),
+            confirmTitle: String(localized: "停止連結")) { [model, meetingId] in Task { await model.setShareLink(meetingId, access: nil) } })
     }
 
     private var subtitle: String {
@@ -202,68 +214,47 @@ struct ShareSheet: View {
         return String(localized: "錄音（\(ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file))）")
     }
 
-    /// 信箱：打字時從員工名單補完，Return 或逗號變成一顆，可以刪
-    @ViewBuilder private var recipientsInput: some View {
+    /// 信箱：打字時從員工名單補完，Return 或逗號變成一顆，可以刪（同共用資料夾的彈窗）
+    private var recipientsInput: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("傳給同事").font(.callout).foregroundStyle(.secondary)
-            if !emails.isEmpty {
-                FlowLayout(spacing: 6) {
-                    ForEach(emails, id: \.self) { email in
-                        HStack(spacing: 4) {
-                            Text(email).font(.callout)
-                            Button { emails.removeAll { $0 == email } } label: { Image(systemName: "xmark").font(.caption2) }
-                                .buttonStyle(.plain).help("移除 \(email)")
-                        }
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Color.primary.opacity(0.08), in: Capsule())
-                    }
-                }
-            }
-            SheetTextField(placeholder: String(localized: "同事的信箱"), text: $draft, focusOnAppear: detail == nil) { addDraft() }
-                .onChange(of: draft) { _, text in
-                    if text.contains(",") || text.contains("，") { addDraft() } else { lookup(text) }   // l10n-skip
-                }
-            if !suggestions.isEmpty {
-                VStack(alignment: .leading, spacing: 2) {
-                    ForEach(suggestions) { person in
-                        Button { add(person.email) } label: {
-                            HStack {
-                                Text(person.display)
-                                if person.name?.isEmpty == false { Text(person.email).foregroundStyle(.secondary) }
-                                Spacer()
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain).font(.callout)
-                    }
-                }
-                .padding(8)
-                .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 8))
+            ColleagueEmailsField(emails: $emails, draft: $draft, exclude: detail?.recipients.map(\.email) ?? [], focusOnAppear: detail == nil) {
+                // 輸入框空著時按 Return：主要按鈕
+                if detail == nil { startSharing() } else { addRecipients() }
             }
         }
     }
 
-    private func addDraft() {
-        for part in draft.split(whereSeparator: { ",，;；\n ".contains($0) }) { add(String(part)) }   // l10n-skip
-        draft = ""
-        suggestions = []
+    /// 還沒變成一顆的字裡有不像信箱的（只打了名字）：不能當成沒看到就送出去
+    private var unfinishedName: String? {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty || text.split(whereSeparator: { ",，;；\n ".contains($0) }).allSatisfy { $0.contains("@") } ? nil : text   // l10n-skip
+    }
+    private var hasRecipients: Bool { !emails.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// 「分享」不能按的原因（R160.7）
+    private var shareBlocked: String? {
+        if let unfinishedName { return String(localized: "「\(unfinishedName)」不是信箱：從名單選，或打完整的信箱") }
+        if !hasRecipients && !withLink { return String(localized: "先填同事的信箱，或勾選「同時建立連結」") }
+        if passwordMissing { return String(localized: "連結的密碼要 4 個字以上") }
+        return nil
     }
 
-    private func add(_ email: String) {
-        let trimmed = email.trimmingCharacters(in: .whitespaces).lowercased()
-        guard trimmed.contains("@"), !emails.contains(trimmed) else { return }
-        emails.append(trimmed)
-        draft = ""
-        suggestions = []
+    private func startSharing() {
+        guard shareBlocked == nil, loaded, !model.shareBusy else { return }
+        ColleagueEmailsField.take(&draft, into: &emails)
+        if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmShareNotice() }
     }
 
-    private func lookup(_ text: String) {
-        let query = text.trimmingCharacters(in: .whitespaces)
-        guard query.count >= 1 else { suggestions = []; return }
+    private func addRecipients() {
+        guard unfinishedName == nil else { return }
+        ColleagueEmailsField.take(&draft, into: &emails)
+        guard !emails.isEmpty else { return }
+        let added = emails
+        emails = []
         Task {
-            try? await Task.sleep(for: .milliseconds(250))
-            guard draft.trimmingCharacters(in: .whitespaces) == query else { return }
-            suggestions = ((try? await EnterpriseShares.people(query)) ?? []).filter { !emails.contains($0.email.lowercased()) }
+            let back = await model.addShareRecipients(meetingId, emails: added)
+            emails = back + emails.filter { !back.contains($0) }
         }
     }
 
@@ -289,7 +280,7 @@ struct ShareSheet: View {
     /// 「標籤：目前的值 ⌄」（取代 Picker(.menu)，R160.15）
     private func labeledMenu(_ label: String, current: String, entries: @escaping () -> [MenuEntry]) -> some View {
         HStack(spacing: 8) {
-            Text(label)
+            Text(label).fixedSize()   // 旁邊的選單字長時（知道連結和密碼的人）不要被擠成兩行
             FloatingMenuDropdown(current, name: label, bordered: true, entries: entries)
         }
     }
@@ -315,15 +306,10 @@ struct ShareSheet: View {
             }
         }
         recipientsInput
-        if !emails.isEmpty {
-            Button("加入名單") {
-                let added = emails
-                emails = []
-                Task {
-                    let back = await model.addShareRecipients(meetingId, emails: added)
-                    emails = back + emails.filter { !back.contains($0) }
-                }
-            }
+        if hasRecipients {
+            Button("加入名單") { addRecipients() }
+                .disabled(unfinishedName != nil)
+                .help(unfinishedName == nil ? "" : shareBlocked ?? "")
         }
         Divider()
         if let link = detail.link {
@@ -332,10 +318,10 @@ struct ShareSheet: View {
                 HStack {
                     Text(link.url).font(.callout.monospaced()).textSelection(.enabled).lineLimit(1).truncationMode(.middle)
                     Spacer()
-                    Button("拷貝") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(link.url, forType: .string)
-                        model.noticeMessage = String(localized: "已拷貝連結")
+                    Button(copied ? "已拷貝" : "拷貝") {
+                        model.copyText(link.url)
+                        copied = true
+                        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
                     }
                 }
                 HStack {
@@ -346,7 +332,7 @@ struct ShareSheet: View {
                         Task { await model.setShareLink(meetingId, access: value) }
                     }))
                     Spacer()
-                    Button("停止連結") { Task { await model.setShareLink(meetingId, access: nil) } }.buttonStyle(.link)
+                    Button("停止連結…") { confirmStopLink() }.buttonStyle(.link)
                 }
                 if link.access == "password" && !editingPassword {
                     HStack(spacing: 8) {
@@ -443,13 +429,11 @@ struct ShareSheet: View {
                 .buttonStyle(SheetPillButtonStyle(.secondary))
                 .keyboardShortcut(.cancelAction)
             if detail == nil, model.sharing != nil {
-                Button("分享") {
-                    addDraft()
-                    if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmShareNotice() }
-                }
-                .buttonStyle(SheetPillButtonStyle(.primary))
-                .keyboardShortcut(.defaultAction)
-                .disabled(model.shareBusy || !loaded || passwordMissing)
+                Button("分享") { startSharing() }
+                    .buttonStyle(SheetPillButtonStyle(.primary))
+                    .keyboardShortcut(draft.isEmpty ? .defaultAction : nil)   // 輸入框有字時 Return 是變成一顆
+                    .disabled(model.shareBusy || !loaded || shareBlocked != nil)
+                    .help(shareBlocked ?? "")
             }
         }
     }
@@ -457,7 +441,9 @@ struct ShareSheet: View {
     private func share() {
         let (list, link, secret) = (emails, withLink ? access : nil, password)
         emails = []
+        creating = true
         model.shareTask = Task {
+            defer { creating = false }
             let back = await model.shareMeeting(meetingId, emails: list, link: link, password: link == "password" ? secret : nil, days: days,
                                                 contents: contents, viewOnly: viewOnly)
             emails = back + emails.filter { !back.contains($0) }

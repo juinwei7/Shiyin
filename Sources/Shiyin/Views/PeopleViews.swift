@@ -140,8 +140,7 @@ struct PersonPage: View {
                 FloatingMenuDropdown(String(localized: "合併到"), systemImage: "arrow.triangle.merge", help: String(localized: "同一個人被記成兩個名字時，合併成一個")) {
                     others.map { other in
                         .action(other.name) {
-                            model.renamePerson(person.id, to: other.name)
-                            model.selectedPerson = other.id
+                            model.confirmMergePerson(person.id, into: other)
                         }
                     }
                 }
@@ -191,7 +190,7 @@ struct PersonPage: View {
                     }
                     .buttonStyle(.plain)
                     .font(.callout)
-                    .help("打開這場會議，從這裡開始播放")
+                    .help("打開這場會議，跳到這裡")
                 }
             }
         }
@@ -289,8 +288,7 @@ struct PersonMenuItems: View {
                 Menu("合併到", systemImage: "person.2") {
                     ForEach(others) { other in
                         Button(other.name) {
-                            model.renamePerson(person.id, to: other.name)
-                            model.selectedPerson = other.id
+                            model.confirmMergePerson(person.id, into: other)
                         }
                     }
                 }

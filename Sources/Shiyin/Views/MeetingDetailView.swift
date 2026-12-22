@@ -717,7 +717,7 @@ struct MoreMenu: View {
                 Button("重新整理會議紀錄", systemImage: "arrow.clockwise") { model.resummarize() }
                 Button("檢查可能聽錯的字", systemImage: "text.magnifyingglass") { model.checkTranscript() }
                 Button("再找不確定的地方", systemImage: "questionmark.bubble") { model.findMoreReview() }
-                Button("重新轉錄（含說話者辨識）", systemImage: "waveform") { model.retranscribe() }
+                Button("重新轉錄（含說話者辨識）…", systemImage: "waveform") { model.requestRetranscribe() }
                 Button("重新辨識說話者…", systemImage: "person.2.wave.2") { model.requestRediarize() }
             }
             // 編輯會議（R107.1）。選單建立一次就不更新，「還原」一直在，沒編輯過時按了說明（R107.8）

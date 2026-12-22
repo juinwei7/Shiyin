@@ -3477,6 +3477,23 @@
         }
       }
     },
+    "「%@」不是信箱：從名單選，或打完整的信箱": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”不是邮箱：从名单选，或打完整的邮箱"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” isn’t an email address. Choose someone from the list, or enter the full address."
+          }
+        }
+      }
+    },
     "「%@」已放進「%@」": {
       "extractionState": "manual",
       "localizations": {
@@ -3609,6 +3626,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sharing for “%@”"
+          }
+        }
+      }
+    },
+    "「%@」的會議、認得的聲音都改成「%@」，合併之後分不回來。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”的会议、认得的声音都改成“%@”，合并之后分不回来。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meetings and learned voices for “%@” will belong to “%@”. This can’t be undone."
           }
         }
       }
@@ -6600,6 +6634,23 @@
         }
       }
     },
+    "停止這個連結？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止这个链接？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove this link?"
+          }
+        }
+      }
+    },
     "停止連結": {
       "extractionState": "manual",
       "localizations": {
@@ -6613,6 +6664,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remove Link"
+          }
+        }
+      }
+    },
+    "停止連結…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停止链接…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove Link…"
           }
         }
       }
@@ -6936,6 +7004,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Answer at least one question first"
+          }
+        }
+      }
+    },
+    "先填同事的信箱，或勾選「同時建立連結」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先填同事的邮箱，或勾选“同时建立链接”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a colleague’s email, or select “Also create a link”"
           }
         }
       }
@@ -8848,6 +8933,23 @@
         }
       }
     },
+    "刪除 %@ 的 API key？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 %@ 的 API key？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the API key for %@?"
+          }
+        }
+      }
+    },
     "刪除 %@ 的畫面？": {
       "extractionState": "manual",
       "localizations": {
@@ -8950,19 +9052,19 @@
         }
       }
     },
-    "刪除 key": {
+    "刪除 key…": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete Key"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除 key"
+            "value": "删除 key…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete Key…"
           }
         }
       }
@@ -11541,23 +11643,6 @@
         }
       }
     },
-    "同事的信箱": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同事的邮箱"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Colleague’s email"
-          }
-        }
-      }
-    },
     "同事的名字或信箱": {
       "extractionState": "manual",
       "localizations": {
@@ -11741,6 +11826,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "问所有会议"
+          }
+        }
+      }
+    },
+    "問所有會議的 %lld 題問答都會刪掉，不能復原。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "问所有会议的 %lld 题问答都会删掉，不能撤销。"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld question and answer about all meetings will be deleted. This can’t be undone."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "All %lld questions and answers about all meetings will be deleted. This can’t be undone."
+                }
+              }
+            }
           }
         }
       }
@@ -14738,19 +14852,19 @@
         }
       }
     },
-    "已拷貝連結": {
+    "已拷貝": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已复制链接"
+            "value": "已复制"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link copied"
+            "value": "Copied"
           }
         }
       }
@@ -15319,6 +15433,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "已经带入的名字会留着，之后的会议不会再自动带入。"
+          }
+        }
+      }
+    },
+    "已經拿到連結的人都會打不開；之後再建立連結，網址會不一樣。名單上的人不受影響。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已经拿到链接的人都会打不开；之后再建立链接，网址会不一样。名单上的人不受影响。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "People who already have the link won’t be able to open it, and a new link will have a different address. People on the list aren’t affected."
           }
         }
       }
@@ -17338,19 +17469,19 @@
         }
       }
     },
-    "打開這場會議，從這裡開始播放": {
+    "打開這場會議，跳到這裡": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打开这场会议，从这里开始播放"
+            "value": "打开这场会议，跳到这里"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Open this meeting and play from here"
+            "value": "Open this meeting at this point"
           }
         }
       }
@@ -17885,6 +18016,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "把“%@”合并到“%@”"
+          }
+        }
+      }
+    },
+    "把「%@」合併到「%@」？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把“%@”合并到“%@”？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Merge “%@” into “%@”?"
           }
         }
       }
@@ -22481,6 +22629,23 @@
         }
       }
     },
+    "會從鑰匙圈刪掉，之後要用得再貼一次。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会从钥匙串删掉，之后要用得再贴一次。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It will be removed from your keychain. You’ll need to paste it again to use it later."
+          }
+        }
+      }
+    },
     "會打開 %@ 的登入頁，用公司帳號登入。公司的伺服器沒有提供轉錄，錄音照樣在這台 Mac 上轉錄。": {
       "extractionState": "manual",
       "localizations": {
@@ -23033,6 +23198,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "会议记录整理好了"
+          }
+        }
+      }
+    },
+    "會議紀錄會回到編輯前的樣子。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录会回到编辑前的样子。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes will go back to how they were before you started editing."
           }
         }
       }
@@ -25203,6 +25385,23 @@
         }
       }
     },
+    "正在錄音，錄完才能刪除模型": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在录音，录完才能删除模型"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recording in progress. You can delete the model when it’s finished."
+          }
+        }
+      }
+    },
     "正在驗證檔案…": {
       "extractionState": "manual",
       "localizations": {
@@ -26383,19 +26582,36 @@
         }
       }
     },
-    "清除問答紀錄": {
+    "清除問答紀錄…": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Clear Questions"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "清除问答记录"
+            "value": "清除问答记录…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear Questions…"
+          }
+        }
+      }
+    },
+    "清除問答紀錄？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清除问答记录？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clear questions?"
           }
         }
       }
@@ -33286,6 +33502,23 @@
         }
       }
     },
+    "逐字稿會整份換成新的，改過的文字、接受過的校正、拆開或合併過的句子都不會留下，也不能復原。說話者的名字會留著。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "文字稿会整份换成新的，改过的文字、接受过的校正、拆开或合并过的句子都不会留下，也不能撤销。说话人的名字会留着。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The whole transcript will be replaced. Text you edited, corrections you accepted, and sentences you split or merged won’t be kept, and this can’t be undone. Speaker names are kept."
+          }
+        }
+      }
+    },
     "逐字稿裡改過的文字會換成新的逐字稿，說話者的名字會留著": {
       "extractionState": "manual",
       "localizations": {
@@ -33413,6 +33646,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Item text"
+          }
+        }
+      }
+    },
+    "這一段不能是空的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一段不能是空的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This paragraph can’t be empty"
           }
         }
       }
@@ -34607,6 +34857,35 @@
         }
       }
     },
+    "這場會議的 %lld 題問答都會刪掉，不能復原。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议的 %lld 题问答都会删掉，不能撤销。"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld question and answer about this meeting will be deleted. This can’t be undone."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "All %lld questions and answers about this meeting will be deleted. This can’t be undone."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "這場會議的語言沒辦法翻譯": {
       "extractionState": "manual",
       "localizations": {
@@ -35193,6 +35472,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link"
+          }
+        }
+      }
+    },
+    "連結的密碼要 4 個字以上": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接的密码要 4 个字以上"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The link password needs at least 4 characters"
           }
         }
       }
@@ -36751,19 +37047,36 @@
         }
       }
     },
-    "重新轉錄（含說話者辨識）": {
+    "重新轉錄這場會議？": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcribe Again (with speaker recognition)"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "重新转写（含说话人识别）"
+            "value": "重新转写这场会议？"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe this meeting again?"
+          }
+        }
+      }
+    },
+    "重新轉錄（含說話者辨識）…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新转写（含说话人识别）…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe Again (with speaker recognition)…"
           }
         }
       }

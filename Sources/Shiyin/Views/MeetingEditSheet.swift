@@ -48,6 +48,8 @@ struct MeetingEditSheet: View {
             }
         }
         .sheet(item: $confirmation) { ConfirmSheet(request: $0) }
+        // 主視窗的提示被這個彈窗蓋住：在這裡也顯示一份
+        .overlay(alignment: .bottom) { NoticeToast().padding(.bottom, 20) }
     }
 
     private var subtitle: String {

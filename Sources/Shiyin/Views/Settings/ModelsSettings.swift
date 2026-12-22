@@ -27,29 +27,30 @@ struct ModelRows: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.modelSourceKey) private var source = ""
 
+    private static var transcribingReason: String { String(localized: "正在轉錄，完成後才能刪除模型") }
     private var transcribing: Bool { model.runner.running[.transcribe] != nil }
 
     var body: some View {
         ModelRow(title: ModelStore.breeze.name, state: model.models.state,
                  start: { model.models.start() }, pause: { model.models.pause() },
-                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 delete: { model.models.delete(); model.refreshEnvironment() }, deleteBlocked: transcribing ? Self.transcribingReason : nil,
                  speed: { model.models.speed(.breeze) })
         Text("中文、英文會議用，1.66 GB。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: String(localized: "Qwen3-ASR 1.7B（q8_0，含音訊編碼器）"), state: model.models.combinedState(.qwen),
                  start: { model.models.startAll(.qwen) }, pause: { model.models.pauseAll(.qwen) },
-                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 delete: { model.models.deleteAll(.qwen); model.refreshEnvironment() }, deleteBlocked: transcribing ? Self.transcribingReason : nil,
                  speed: { model.models.speed(.qwen) })
         Text(MeetingLanguage.uiNames(model: "qwen").isEmpty ? String(localized: "正式轉錄選「Qwen3-ASR」時用，2.5 GB。")
              : String(localized: "正式轉錄選「Qwen3-ASR」時用；\(MeetingLanguage.uiNames(model: "qwen"))會議一律用。2.5 GB。"))
             .font(.caption).foregroundStyle(.secondary)
         ModelRow(title: ModelStore.japanese.name, state: model.models.state(.japanese),
                  start: { model.models.start(.japanese) }, pause: { model.models.pause(.japanese) },
-                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteDisabled: transcribing,
+                 delete: { model.models.delete(.japanese); model.refreshEnvironment() }, deleteBlocked: transcribing ? Self.transcribingReason : nil,
                  speed: { model.models.speed(.japanese) })
         Text("\(MeetingLanguage.uiNames(model: "turbo"))會議用，574 MB。第一次轉錄這些語言的會議時會自動下載。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: ModelStore.languageDetection.name, state: model.models.state(.languageDetection),
                  start: { model.models.start(.languageDetection) }, pause: { model.models.pause(.languageDetection) },
-                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteDisabled: model.recorder.isRecording,
+                 delete: { model.models.delete(.languageDetection); model.refreshEnvironment() }, deleteBlocked: model.recorder.isRecording ? String(localized: "正在錄音，錄完才能刪除模型") : nil,
                  speed: { model.models.speed(.languageDetection) })
         Text("自動偵測會議語言用，60 MB。").font(.caption).foregroundStyle(.secondary)
         ModelRow(title: String(localized: "說話者辨識模型（FluidAudio）"), state: model.models.diarizerState,
@@ -58,7 +59,7 @@ struct ModelRows: View {
         if AppSettings.diarizationModel == .nemotron || model.models.nemotronState != .missing {
             ModelRow(title: String(localized: "說話者辨識模型 Nemotron-3（NVIDIA）"), state: model.models.nemotronState,
                      start: model.models.prepareNemotron, pause: nil,
-                     delete: { model.models.deleteNemotron() }, deleteDisabled: transcribing)
+                     delete: { model.models.deleteNemotron() }, deleteBlocked: transcribing ? Self.transcribingReason : nil)
             // 版本沒有固定、沒有內建雜湊：只從官方下載（design §132.3）
             Text(ModelSource(setting: source) == .hfMirror ? String(localized: "說話者辨識選「Nemotron-3」時用，約 190 MB。這個模型只從 Hugging Face 下載。")
                  : String(localized: "說話者辨識選「Nemotron-3」時用，約 190 MB。"))
@@ -133,8 +134,8 @@ struct ModelRow: View {
     let start: () -> Void
     let pause: (() -> Void)?
     let delete: (() -> Void)?
-    /// 正在轉錄時不能刪：用到一半的模型被刪掉，那場轉錄會失敗
-    var deleteDisabled = false
+    /// 不能刪的原因（正在轉錄、正在錄音）：用到一半的模型被刪掉，那場轉錄會失敗。nil 是可以刪
+    var deleteBlocked: String?
     /// 下載速度（R159）：下載中每秒讀一次；nil 是這個模型沒有位元組的進度（說話者辨識）
     var speed: (() -> Double?)? = nil
 
@@ -178,8 +179,8 @@ struct ModelRow: View {
                                                          message: String(localized: "之後要用的時候需要重新下載。"),
                                                          confirmTitle: String(localized: "刪除"), action: delete))
                     }
-                    .disabled(deleteDisabled)
-                    .help(deleteDisabled ? "正在轉錄，完成後才能刪除模型" : "")
+                    .disabled(deleteBlocked != nil)
+                    .help(deleteBlocked ?? "")
                 }
             case .paused, .failed: Button("繼續下載", action: start)
             case .missing: Button("下載", action: start).primaryActionStyle()

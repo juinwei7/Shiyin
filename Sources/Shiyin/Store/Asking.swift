@@ -113,6 +113,18 @@ extension AppModel {
         allQuestions = (try? db.questions(meetingId: nil)) ?? []
     }
 
+    /// 「清除問答紀錄…」（會議頁、錄音中、問所有會議）：整串刪掉、沒有復原，先確認（R160.4）；一題一題刪的不用
+    func confirmClearQuestions(meetingId: Int64?, count: Int, then done: (() -> Void)? = nil) {
+        AppDialog.present(ConfirmRequest(
+            id: "clearQuestions", title: String(localized: "清除問答紀錄？"),
+            message: meetingId == nil ? String(localized: "問所有會議的 \(count) 題問答都會刪掉，不能復原。")
+                                      : String(localized: "這場會議的 \(count) 題問答都會刪掉，不能復原。"),
+            confirmTitle: String(localized: "清除")) { [weak self] in
+                self?.clearQuestions(meetingId: meetingId)
+                done?()
+            })
+    }
+
     func clearQuestions(meetingId: Int64?) {
         try? db.deleteQuestions(meetingId: meetingId)
         if let meetingId { loadMeetingQuestions(meetingId) } else { loadAllQuestions() }
@@ -513,6 +525,7 @@ extension AppModel {
     func openSearchedMeeting(_ id: Int64) {
         openMainWindow?()
         showTrash = false
+        sidebarMode = .meetings
         selection = id
         tab = .summary
     }
@@ -520,6 +533,7 @@ extension AppModel {
     func openCitation(meetingId: Int64, time: String) {
         openMainWindow?()
         showTrash = false
+        sidebarMode = .meetings
         selection = meetingId
         tab = .transcript
         guard let seconds = TimeFormat.seconds(time) else { return }

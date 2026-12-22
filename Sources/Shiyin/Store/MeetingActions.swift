@@ -10,6 +10,7 @@ extension AppModel {
     func reveal(_ id: Int64) {
         reload()
         showTrash = trash.contains { $0.id == id }
+        sidebarMode = .meetings   // 停在詞彙、人物頁時右邊不是會議（§60.2、§103），通知、連結、錄音島帶過來的會議會看不到
         selection = id
         expandToShow(id)
         openMainWindow?()
@@ -273,6 +274,20 @@ extension AppModel {
         }
         perform { try db.enqueue(id, kind: .transcribe) }
         runner.wake()
+    }
+
+    /// 「重新轉錄…」（選單、升級的提示列）：會整份換掉逐字稿、沒有復原，先確認（R160.4）；還沒有正式逐字稿時直接轉
+    func requestRetranscribe() {
+        guard let id = selection, readyForAction(id) else { return }
+        guard detail?.meeting.hasAudio == true, detail?.segments.contains(where: { $0.kind == "final" }) == true else { return retranscribe() }
+        AppDialog.present(ConfirmRequest(
+            id: "retranscribe", title: String(localized: "重新轉錄這場會議？"),
+            message: String(localized: "逐字稿會整份換成新的，改過的文字、接受過的校正、拆開或合併過的句子都不會留下，也不能復原。說話者的名字會留著。"),
+            confirmTitle: String(localized: "重新轉錄")) { [weak self] in
+                // 確認開著時可能換了會議
+                guard let self, selection == id else { return }
+                retranscribe()
+            }, in: AppDialog.mainWindow)
     }
 
     /// 整場確認語言換了語言的提示（design §138.3、R166.3）按「改回」：用原本的語言重新轉錄，之後不再偵測（算使用者選的）

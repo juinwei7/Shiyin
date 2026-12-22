@@ -1002,6 +1002,9 @@ final class AppModel {
     #endif
     /// 錄音中提問（design §129、R154）：這場錄音中問過的問答（錄音開始、回答回來時才變，錄音畫面的提問區只看這個）
     var liveQuestions: [QuestionRecord] = []
+    /// 提問打到一半、還沒送出的字（會議 id；「問所有會議」是 0）：換分頁、換會議、停止錄音再回來都還在。
+    /// 只在記憶體，不讓畫面觀察（打字時不重畫別的地方）
+    @ObservationIgnored var askDrafts: [Int64: String] = [:]
     /// 錄音畫面右欄目前的分頁（我的筆記｜提問）：跟著這場錄音，錄音開始時回到筆記
     var recordingSideTab: RecordingSideTab = .notes
     /// 點了錄音中回答的出處：即時逐字稿捲到的那一句、亮一下的那一句（點的時候才變）
@@ -1026,6 +1029,18 @@ final class AppModel {
     func renamePerson(_ id: Int64, to name: String) {
         perform { try db.renamePerson(id, to: name) }
         reloadPeople()
+    }
+
+    /// 「合併到」（人物頁、側欄的選單）：兩個人的聲音、會議併成一個，分不回來，先確認（R160.4）
+    func confirmMergePerson(_ id: Int64, into other: PersonOverview) {
+        guard let person = peopleOverview.first(where: { $0.id == id }) else { return }
+        AppDialog.present(ConfirmRequest(
+            id: "mergePerson", title: String(localized: "把「\(person.name)」合併到「\(other.name)」？"),
+            message: String(localized: "「\(person.name)」的會議、認得的聲音都改成「\(other.name)」，合併之後分不回來。"),
+            confirmTitle: String(localized: "合併")) { [weak self] in
+                self?.renamePerson(id, to: other.name)
+                self?.selectedPerson = other.id
+            }, in: AppDialog.mainWindow)
     }
 
     func deletePerson(_ id: Int64) {
@@ -1182,6 +1197,7 @@ final class AppModel {
 
     func openSearchHit(_ hit: SearchHit) {
         showTrash = false
+        sidebarMode = .meetings
         selection = hit.meetingId
         switch hit.kind {
         case .segment:

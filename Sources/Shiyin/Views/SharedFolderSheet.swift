@@ -208,11 +208,7 @@ struct SharedFolderSheet: View {
     }
 
     /// 輸入框裡打好、還沒變成一顆的信箱也算（直接按「共用」「加入」時）
-    private func takeDraft() {
-        let parts = draft.split(whereSeparator: { ",，;；\n ".contains($0) }).map(String.init)   // l10n-skip
-        for email in parts.filter({ $0.contains("@") }).map({ $0.lowercased() }) where !emails.contains(email) { emails.append(email) }
-        draft = parts.filter { !$0.contains("@") }.joined(separator: " ")
-    }
+    private func takeDraft() { ColleagueEmailsField.take(&draft, into: &emails) }
 
     private func share() {
         takeDraft()
@@ -269,6 +265,13 @@ struct ColleagueEmailsField: View {
     /// 輸入框空著時按 Return：彈窗的主要按鈕（輸入框有焦點時 Return 先到輸入框，同重新命名的彈窗）
     var onSubmitEmpty: () -> Void = {}
     @State private var suggestions: [EnterpriseShares.Person] = []
+
+    /// 輸入框裡打好、還沒變成一顆的信箱收進名單，不像信箱的留在輸入框（直接按「分享」「共用」「加入」時；分享的彈窗也用）
+    static func take(_ draft: inout String, into emails: inout [String]) {
+        let parts = draft.split(whereSeparator: { ",，;；\n ".contains($0) }).map(String.init)   // l10n-skip
+        for email in parts.filter({ $0.contains("@") }).map({ $0.lowercased() }) where !emails.contains(email) { emails.append(email) }
+        draft = parts.filter { !$0.contains("@") }.joined(separator: " ")
+    }
     /// 從名單選的人的名字（顆粒上顯示名字）
     @State private var names: [String: String] = [:]
 

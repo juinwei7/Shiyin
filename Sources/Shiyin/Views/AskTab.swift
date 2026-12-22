@@ -31,7 +31,7 @@ struct AskTab: View {
             Divider()
             AskInputBar(question: $question, placeholder: String(localized: "問這場會議，例如：誰負責寄信的部分？"),
                         busy: model.asking != nil, onClear: model.meetingQuestions.isEmpty ? nil : {
-                            model.clearQuestions(meetingId: detail.meeting.id)
+                            model.confirmClearQuestions(meetingId: detail.meeting.id, count: model.meetingQuestions.count)
                         }) {
                 model.askMeeting(question)
                 question = ""
@@ -39,8 +39,10 @@ struct AskTab: View {
         }
         .onAppear {
             model.loadMeetingQuestions(detail.meeting.id!)
+            question = model.askDrafts[detail.meeting.id!] ?? ""
             restoreQuestion()
         }
+        .onChange(of: question) { _, text in model.askDrafts[detail.meeting.id!] = text }
         .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
         .onDisappear {
             model.clearAskFailure(.meeting(detail.meeting.id!))
@@ -127,7 +129,7 @@ struct AskInputBar: View {
                 if let onClear {
                     // 自己畫的選單（R105.5）：「⋯」不加圈，同其他地方的「⋯」
                     FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
-                        [.action(String(localized: "清除問答紀錄"), icon: "trash", destructive: true, onClear)]
+                        [.action(String(localized: "清除問答紀錄…"), icon: "trash", destructive: true, onClear)]
                     }) {
                         Image(systemName: "ellipsis").frame(width: 18, height: 18)
                     }
@@ -775,7 +777,9 @@ struct AskAllView: View {
             }
             Divider()
             AskInputBar(question: $question, placeholder: String(localized: "問所有會議，例如：寄信的機制最後怎麼決定的？"),
-                        busy: model.asking != nil, onClear: model.allQuestions.isEmpty ? nil : { model.clearQuestions(meetingId: nil) }) {
+                        busy: model.asking != nil, onClear: model.allQuestions.isEmpty ? nil : {
+                            model.confirmClearQuestions(meetingId: nil, count: model.allQuestions.count)
+                        }) {
                 model.askAll(question, scope: scope)
                 question = ""
             }
@@ -784,8 +788,10 @@ struct AskAllView: View {
         .contentTextScale()
         .onAppear {
             model.loadAllQuestions()
+            question = model.askDrafts[0] ?? ""
             restoreQuestion()
         }
+        .onChange(of: question) { _, text in model.askDrafts[0] = text }
         .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
         .onDisappear { model.clearAskFailure(.all) }
     }

@@ -191,7 +191,9 @@ struct RecordingPanel: View {
         }
     }
 
+    @ViewBuilder
     private func controls(_ recorder: Recorder) -> some View {
+        let warning = warning(recorder)
         HStack(spacing: 14) {
             HStack(spacing: 8) {
                 Circle().fill(recorder.isPaused ? Color.secondary : .red).frame(width: 10, height: 10)
@@ -227,15 +229,17 @@ struct RecordingPanel: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .overlay(alignment: .bottomLeading) {
-            if let warning = warning(recorder) {
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(Color.signal)
-                    .padding(.leading, 20)
-                    .offset(y: 14)
-            }
+        .padding(.top, 12)
+        .padding(.bottom, warning == nil ? 12 : 8)
+        if let warning {
+            // 自己一列：原本疊在下緣往下挪 14 點，壓到下面的提示條、「即時逐字稿」那一列
+            Label(warning, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(Color.signal)
+                .lineLimit(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 10)
         }
     }
 
@@ -504,7 +508,12 @@ struct LiveAskPanel: View {
             }
             input
         }
-        .onAppear(perform: restoreQuestion)
+        .onAppear {
+            // 換到「我的筆記」再回來，打到一半的問題還在；停止錄音後在會議頁的提問接著打
+            if let id = model.recorder.meetingId { question = model.askDrafts[id] ?? "" }
+            restoreQuestion()
+        }
+        .onChange(of: question) { _, text in if let id = model.recorder.meetingId { model.askDrafts[id] = text } }
         .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
         .onDisappear { if let id = model.recorder.meetingId { model.clearAskFailure(.live(id)) } }
     }
@@ -576,8 +585,10 @@ struct LiveAskPanel: View {
                 if !model.liveQuestions.isEmpty {
                     // 同會議頁的提問（R105.5）：「⋯」清除這場的問答紀錄
                     FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
-                        [.action(String(localized: "清除問答紀錄"), icon: "trash", destructive: true, {
-                            if let id = model.recorder.meetingId { model.clearQuestions(meetingId: id); model.loadLiveQuestions() }
+                        [.action(String(localized: "清除問答紀錄…"), icon: "trash", destructive: true, {
+                            if let id = model.recorder.meetingId {
+                                model.confirmClearQuestions(meetingId: id, count: model.liveQuestions.count) { model.loadLiveQuestions() }
+                            }
                         })]
                     }) {
                         Image(systemName: "ellipsis").frame(width: 18, height: 18)

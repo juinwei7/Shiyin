@@ -5456,6 +5456,22 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 - 部署：先跑 migration 再 `wrangler deploy`（自動模式會擋，給使用者一整行用 `!` 跑）。
 - 查：有錄音、從沒拿過紀錄的電腦最後的設定：`SELECT platform, state_summarizer, state_summarizer_problem, COUNT(*) FROM usage_daily u WHERE date = (SELECT MAX(date) FROM usage_daily WHERE install_id = u.install_id) AND install_id IN (<有錄音、summarizer_* 加起來是 0 的>) GROUP BY 1, 2, 3`；「用拾音雲端整理」：`SELECT platform, COUNT(DISTINCT CASE WHEN cloud_offer_shown > 0 THEN install_id END), SUM(cloud_offer_tapped), SUM(cloud_offer_confirmed), SUM(cloud_offer_switched), SUM(cloud_offer_cancelled), SUM(cloud_offer_failed) FROM usage_daily WHERE date >= … GROUP BY platform`。
 
+## 140. 介面盤點的修正（R160.21～R160.24，D275，2026-12-22）
+
+- **先確認**：一律 `AppDialog.present(ConfirmRequest…)`（§135.1），選單、按鈕的字加「…」（「合併到」子選單照 §135 不加）。
+  - 重新轉錄：`requestRetranscribe()`（選單、升級的提示列）。沒有正式逐字稿（只有即時的、轉錄失敗）時直接轉；`revertDetectedLanguage` 剛轉完就按，不再問。確認開著時換了會議就不做。
+  - 編輯會議紀錄：`NotesPage` 比 `editing == base`，沒改過直接關；換分頁、換會議照舊自動存。
+  - 人物合併 `confirmMergePerson`；清除問答 `confirmClearQuestions(meetingId:count:then:)`（會議頁、錄音中、問所有會議三個地方）；`ProviderSettings.deleteKey`（刪完連測試結果一起清）；`ShareSheet.confirmStopLink`。
+- **打到一半的字**：`AppModel.askDrafts`（會議 id；問所有會議是 0；`@ObservationIgnored`、只在記憶體），錄音中的提問和會議頁的提問同一格。分享的收件人改用共用資料夾的 `ColleagueEmailsField`，`ColleagueEmailsField.take` 收信箱、不像信箱的留著；`ShareSheet.shareBlocked` 是「分享」停用的原因。
+- **切回會議**：`sidebarMode = .meetings` 寫在 `startRecording`、`recordingFinished`、`reveal`、`openSearchHit`、`openSearchedMeeting`、`openCitation`。不放 `selection.didSet`：重新載入清單、刪掉會議換選取時也會走到，停在人物頁會被拉走。
+- **分享的取消**：`ShareSheet.creating`（這個視窗正在建立分享）＋還沒有分享的內容，關掉就 `shareTask.cancel()`；「更新內容」關掉視窗照樣傳完。
+- **右鍵、雙擊**（`RightClickRegistry`、`DoubleClickRegistry`）用 `NSView.showsPoint`（在 `bounds` 裡、也在 `visibleRect` 裡）比對：捲出去的列還在畫面樹裡，只比 `bounds` 會打到被標題列、工具列蓋住的那一列；只比 `visibleRect` 會到處打到（不裁切的元件 `visibleRect` 比自己大，2026-12-22 實測）。
+- **選單開著時的按鍵**：沒按 ⌘ 的都由選單吃掉（原本 Delete 會漏到側欄、把會議丟進垃圾桶）。
+- **逐字稿**：按編輯後焦點在輸入框（從草稿回來的不搶焦點）；搜尋結果 `matches` 改成狀態，字、篩選、原文／精簡、內容變了才重算，換篩選時停在同一段。
+- **詞彙頁**：一格是 `GlossaryCell`，滑過的狀態放在格子裡；選取在清單算一次傳進去（原本每格自己算，N 個詞滑過一次要比 N² 次）。
+- **提示**：編輯會議的彈窗自己放一份 `NoticeToast`；分享的「拷貝」按了寫「已拷貝」1.5 秒；錄音島的「已截圖」等 `captureScreen(onCaptured:)` 真的截到才顯示。
+- **錄音畫面的警示**（即時逐字稿的狀態、收不到系統聲音）自己一列，不再疊在工具列下緣。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5675,3 +5691,4 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 | D272 | 換 token 時多帶 `deviceKey`（硬體 UUID 加伺服器主機名稱的雜湊）讓伺服器認同一台電腦，不再只靠電腦名稱（§36.2、R136.3） | 2026-12-20 使用者的 Mac 登入失效後重新登入，被雲端擋在「最多 2 台」外：電腦名稱已經被 macOS 自動改成「MacBook Pro (4)」，伺服器照名稱認不出是同一台，舊的那幾筆還佔著名額。**為什麼不把「 (2)」去掉當名稱**：猜的，使用者自己取的名字也可能有括號，而且電腦改名不只這一種。**為什麼雜湊、加主機名稱**：伺服器只需要「是不是同一台」，不需要硬體 UUID 本身；每台伺服器拿到的不同，雲端和公司的伺服器對不起來。**為什麼不存隨機值就好**：重裝 app、清掉設定就變一台新的，正是這次要避免的；隨機值只在讀不到硬體 UUID 時用。**為什麼換新也帶**：更新前登入的那一筆沒有代號，換 token 時補上，之後改名重新登入才認得 |
 | D273 | macOS 27.3 以上用系統的即時動態顯示錄音（R81.13、§57.5）；建置時看 SDK 版本決定要不要編進去；自己畫的錄音島怎麼處理等原型實測再定 | 2026-12-18 GitHub #71 要求、2026-12-21 使用者「做 #71」。**為什麼看 SDK 版本、不是只用 `if #available`**：27.2 以前的 SDK 把 macOS 的 ActivityKit 標成 `unavailable`，舊的 Xcode 連編譯都過不了，別的分支、別的 session 還在用舊的 Xcode。**為什麼不放即時逐字稿、會議標題**：系統的島、選單列可能出現在分享的畫面上，錄音島「分享畫面拍不到」（R81.7）的保證給不了；音量、逐字稿一直變，也超過更新的上限。**為什麼錄音島的去留先不定**（使用者：「評估一下」）：系統的即時動態做不到音量條、即時逐字稿、沒在錄音時的偵測會議提醒，分享畫面、全螢幕、選單列的樣子、從背景開始錄音能不能開都查不到文件（Apple 的文件很少，2026-12-21 查過），要在 27.3 上實測才比得出來 |
 | D274 | 即時動態的按鈕用只在 extension 裡的 App Intent＋Darwin 通知叫主程式做；系統的活動在時錄音島收起來（R81.13.1、R81.13.3、§57.5） | 2026-12-21 在 27.3 實測：第一版的 `Link`、`widgetURL` 按了沒作用，使用者看了說「有點醜」、選了「跟錄音島一樣」，實測後「繼續做」。**為什麼不用 `LiveActivityIntent`**：它在主程式的程序跑，intent 要編進主程式、主程式也要 App Intents 的中繼資料，SwiftPM 建的主程式整個模組要多產生 const values；只在 extension 的 intent 用 swiftc 編、自己跑 `appintentsmetadataprocessor` 就好，主程式的建置不動。Darwin 通知沒有內容、整台電腦共用，名字裡放每次隨機產生的 token 和動作：主程式只聽自己這個活動的，同一台電腦上別的拾音（使用者的正式版和測試版、別的帳號）、猜得到會議 id 的程式都對不上。**為什麼錄音島收起來**：兩個在瀏海兩邊同一個位置，疊在一起；系統的活動只在前景開得起來，背景開始的錄音還是要錄音島，所以不能整個拿掉，提示、展開的提醒也只有錄音島有按鈕 |
+| D275 | 不能復原的動作才確認，可以復原的不確認；確認都在 `AppModel` 或那個 view 的一個函式，選單和按鈕共用（§140，2026-12-22） | 每一種刪除都確認：按習慣了就不看；全部做成可以復原（逐字稿留版本）：重新轉錄整份換掉時要存一份舊的，要改資料庫結構、兩邊一起，等有人需要再做 |

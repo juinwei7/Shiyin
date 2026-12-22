@@ -266,9 +266,10 @@ struct IslandRoot: View {
             // 會議中的畫面（R109.1）：島本身不會被截進去
             IslandButton(title: captured ? String(localized: "已截圖") : String(localized: "截圖"),
                          symbol: captured ? "checkmark" : "camera.viewfinder", iconOnly: iconOnly.contains(.screenshot)) {
-                model.captureScreen()
-                captured = true
-                Task { try? await Task.sleep(for: .seconds(1.5)); captured = false }
+                model.captureScreen {
+                    captured = true
+                    Task { try? await Task.sleep(for: .seconds(1.5)); captured = false }
+                }
             }
             IslandButton(title: String(localized: "打開拾音"), symbol: "macwindow", iconOnly: iconOnly.contains(.open)) {
                 if let id = recorder.meetingId { model.reveal(id) }

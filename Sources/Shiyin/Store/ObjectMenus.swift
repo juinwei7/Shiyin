@@ -118,8 +118,7 @@ extension AppModel {
         if !others.isEmpty {
             entries.append(.submenu(String(localized: "合併到"), icon: "person.2", others.map { other in
                 .action(other.name) {
-                    self.renamePerson(person.id, to: other.name)
-                    self.selectedPerson = other.id
+                    self.confirmMergePerson(person.id, into: other)
                 }
             }))
         }

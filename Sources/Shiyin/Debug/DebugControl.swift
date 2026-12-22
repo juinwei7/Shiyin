@@ -1212,6 +1212,16 @@ enum DebugControl {
                     model.errorMessage = error.localizedDescription
                 }
             }
+        // requestui retranscribe <會議 id> | clearquestions <會議 id，0 是所有會議> | mergeperson <人 id> <併到的人 id>：等於按選單，跳出確認（design §140）
+        case "requestui":
+            let target = args.count > 2 ? Int64(args[2]) : nil
+            switch args.count > 1 ? args[1] : "" {
+            case "retranscribe": model.selection = target; model.requestRetranscribe()
+            case "clearquestions": model.confirmClearQuestions(meetingId: target == 0 ? nil : target, count: 1)
+            case "mergeperson":
+                if let target, args.count > 3, let other = model.peopleOverview.first(where: { $0.id == Int64(args[3]) }) { model.confirmMergePerson(target, into: other) }
+            default: break
+            }
         case "enrollsim":   // enrollsim <音檔>：「錄一段我的聲音」的「開始」用音檔，不開麥克風
             Task { VoiceEnrollment.debugSamples = try? await AudioDecoder.decode(URL(fileURLWithPath: args[1])) }
         case "enrolldelete": model.deleteEnrollment()

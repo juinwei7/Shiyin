@@ -125,11 +125,12 @@ struct ProviderSettings: View {
                     Button("儲存 key", action: saveKey)
                         .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
                     if keySaved {
-                        Button("刪除 key", role: .destructive) {
-                            Keychain.delete(current.keychainAccount)
-                            keySaved = false
-                            availableModels = []
-                            model.refreshEnvironment()
+                        // 刪掉要再去服務商那裡拿一把，先確認（R160.4）
+                        Button("刪除 key…", role: .destructive) {
+                            let provider = current
+                            AppDialog.present(ConfirmRequest(id: "deleteAPIKey", title: String(localized: "刪除 \(provider.label) 的 API key？"),
+                                                             message: String(localized: "會從鑰匙圈刪掉，之後要用得再貼一次。"),
+                                                             confirmTitle: String(localized: "刪除")) { deleteKey(provider) })
                         }
                     }
                 }
@@ -282,7 +283,18 @@ struct ProviderSettings: View {
         }
     }
 
+    private func deleteKey(_ provider: LLMProvider) {
+        Keychain.delete(provider.keychainAccount)
+        if provider == current {
+            keySaved = false
+            availableModels = []
+            testResult = nil   // 剛才測試成功的是刪掉的那把
+        }
+        model.refreshEnvironment()
+    }
+
     private func load() {
+        key = ""   // 換了整理工具：還沒存的 key 是上一家的，不能存到這一家
         testResult = nil
         testing = false
         login = nil

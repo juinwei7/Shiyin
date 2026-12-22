@@ -7,13 +7,15 @@ extension AppModel {
     // MARK: 加入
 
     /// ⌃⌥⌘S、錄音島、錄音畫面的「截圖」、⌘⇧S：時間是按下去那一刻的錄音時間（design §83.2）
-    func captureScreen() {
+    /// onCaptured：真的截到了才叫（錄音島的「已截圖」；沒有權限時不能寫已截圖）
+    func captureScreen(onCaptured: (() -> Void)? = nil) {
         guard recorder.isRecording, let meetingId = recorder.meetingId else { return }
         let at = recorder.elapsed
         Task {
             do {
                 let image = try await ScreenShot.capture()
                 screenshotProblem = nil
+                onCaptured?()
                 addScreens([image], at: at, to: meetingId, captured: true)
             } catch let failure as ScreenShot.Failure {
                 screenshotProblem = failure
