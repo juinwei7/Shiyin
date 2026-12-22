@@ -150,7 +150,7 @@ struct CloudKitRecordsRemote: RecordsRemote {
         guard let record = try await store.fetch([cloudId], keys: ["content"])[cloudId],
               let asset = record["content"] as? CKAsset, let file = asset.fileURL else { throw RecordsRemoteNotReady() }
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-icloud-\(UUID().uuidString).shiyin")
-        try RecordCrypto.open(file, to: destination, key: key)
+        try await Task.detached { try RecordCrypto.open(file, to: destination, key: key) }.value   // 錄音有幾十 MB，不在主執行緒解
         return destination
     }
 
@@ -171,7 +171,7 @@ struct CloudKitRecordsRemote: RecordsRemote {
         let temp = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
         let sealedContent = temp.appendingPathComponent("content")
-        try RecordCrypto.seal(content, to: sealedContent, key: key)
+        try await Task.detached { try RecordCrypto.seal(content, to: sealedContent, key: key) }.value
         let contentBytes = Int64((try content.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         record["revision"] = base + 1
         record["deleted"] = 0
@@ -188,7 +188,7 @@ struct CloudKitRecordsRemote: RecordsRemote {
             break   // 沒碰的欄位存的時候不送，雲端的錄音照舊
         case .file(let encoded):
             let sealedAudio = temp.appendingPathComponent("audio")
-            try RecordCrypto.seal(encoded.url, to: sealedAudio, key: key)
+            try await Task.detached { try RecordCrypto.seal(encoded.url, to: sealedAudio, key: key) }.value
             record["audio"] = CKAsset(fileURL: sealedAudio)
             record["audioSha"] = encoded.sha256
             record["audioBytes"] = encoded.bytes
@@ -223,7 +223,7 @@ struct CloudKitRecordsRemote: RecordsRemote {
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-icloud-\(UUID().uuidString).m4a")
         // AES-GCM 解得開就是上傳的那一份、沒有壞（D237），不再比 sha：2026-12-02 以前，這台自己上傳過的錄音會被當成「別的帳號下載來的那份」
         // 沿用，原始檔配上壓縮檔的 sha 傳上去（design §124.7）；比 sha 的話那幾場在別台永遠下載不了
-        try RecordCrypto.open(file, to: destination, key: key)
+        try await Task.detached { try RecordCrypto.open(file, to: destination, key: key) }.value   // 錄音有幾十 MB，不在主執行緒解
         return destination
     }
 

@@ -808,9 +808,10 @@ final class EnterpriseServer {
     // MARK: API
 
     /// 呼叫 API：帶 access token，401 時換一次 token 再送（R49.4）。
-    /// expireOnForbidden 是 false 時 403 不當成登入失效（分享的 403 是「公司關掉了分享」這類，design §99.2）
+    /// expireOnForbidden 是 false 時 403 不當成登入失效（分享的 403 是「公司關掉了分享」這類，design §99.2）。
+    /// login：這串動作開始時的 loginGeneration；中途登出、換了帳號就丟 CancellationError，不會拿新帳號的 token 送舊帳號的東西
     func call(_ method: String, _ path: String, json: Any? = nil, body: Data? = nil, headers: [String: String] = [:],
-              timeout: TimeInterval = 60, expireOnForbidden: Bool = true) async throws -> (Data, HTTPURLResponse) {
+              timeout: TimeInterval = 60, expireOnForbidden: Bool = true, login: Int? = nil) async throws -> (Data, HTTPURLResponse) {
         guard let base = savedURL else { throw Failure.loginExpired }
         // 中途換了伺服器（加入連結，design §36.2）：新伺服器的 token 不能送到舊的伺服器、舊伺服器的回應不能動到新的登入；
         // 當成工作不在了（轉錄在新的伺服器重建）
@@ -820,6 +821,7 @@ final class EnterpriseServer {
         while true {
             let token = try await validAccessToken()
             let generation = loginGeneration
+            if let login, login != generation { throw CancellationError() }
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             var request = URLRequest(url: Self.url(base, path))
             request.httpMethod = method
@@ -841,6 +843,7 @@ final class EnterpriseServer {
                 if json == nil, let body { request.httpBody = body }
                 (data, response) = try await Self.send(request)
             }
+            if let login, login != loginGeneration { throw CancellationError() }
             if switched() { throw Failure.server(kind: "not_found", message: "") }
             // 送出去之後重新登入了：被拒的是上一次登入的 token，不能把新的登入當成失效，用新的再送一次
             if (response.statusCode == 401 || response.statusCode == 403), loginGeneration != generation, !reloggedIn {

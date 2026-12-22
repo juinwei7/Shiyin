@@ -320,6 +320,37 @@ final class SubfolderTests: ShiyinTestCase {
         XCTAssertEqual(try b.cloudFolderList().first { $0.id == cloud[t.month] }?.parent, "")
     }
 
+    /// 同名的資料夾兩台各給了不同的雲端 id（一台先開 iCloud、另一台先登入公司）：改用清單的 id，不能變成互相刪掉對方的
+    /// （2026-12-22 code review：原本 A 會把整個資料夾刪掉、會議移出來）
+    func testSameNameFolderWithAnotherCloudIdIsAdopted() throws {
+        func device() throws -> (db: AppDatabase, folder: Int64, meeting: Int64) {
+            let db = try makeDatabase()
+            let folder = try db.createFolder("工作")
+            let meeting = try insertMeeting(db)
+            try db.setFolder([meeting], folderId: folder)
+            return (db, folder, meeting)
+        }
+        let a = try device(), b = try device()
+        let listA = try a.db.cloudFolderList()
+        _ = try b.db.cloudFolderList()   // B 在另一個帳號已經給了自己的 id
+        try b.db.markCloudSynced(b.meeting, account: "icloud x", cloudId: "m", revision: 1, audioSha: nil, audioLocal: nil)
+        let version = try b.db.cloudVersion(b.meeting)
+
+        // B 拉到 A 的清單：同一個資料夾，改用 A 的 id；會議還在裡面，另一邊帶舊 id 傳過的要重傳（內容版本不變）
+        try b.db.applyCloudFolders(listA, previous: [])
+        XCTAssertEqual(try b.db.folderCloudId(b.folder), listA[0].id)
+        XCTAssertEqual(try b.db.meeting(b.meeting)?.folderId, b.folder)
+        XCTAssertEqual(try b.db.cloudMeeting(b.meeting, account: "icloud x")?.dirty, 1)
+        XCTAssertEqual(try b.db.cloudVersion(b.meeting), version)
+        XCTAssertEqual(try b.db.cloudFolderList(synced: listA), listA, "推回去跟拉到的一樣")
+
+        // 舊版的拾音把自己的 id 推上來：A 照樣留著資料夾和裡面的會議
+        let other = [RecordFolder(id: "other-id", name: "工作", order: 0, parent: "")]
+        try a.db.applyCloudFolders(other, previous: Set(listA.map(\.id)))
+        XCTAssertEqual(try a.db.folderCloudId(a.folder), "other-id")
+        XCTAssertEqual(try a.db.meeting(a.meeting)?.folderId, a.folder)
+    }
+
     /// 別台刪掉的資料夾：這台也刪；子資料夾還在清單裡的（舊版只刪了上層）移到上一層，不跟著刪
     func testCloudFolderDeleteKeepsListedChildren() throws {
         let a = try makeDatabase()

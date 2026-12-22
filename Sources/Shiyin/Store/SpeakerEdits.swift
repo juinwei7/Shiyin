@@ -8,6 +8,9 @@ extension AppDatabase {
         struct SpeakerState: Codable {
             var idx: Int, name: String, nameSource: String, personId: Int64?
             var embedding: Data?, speechSeconds: Double, audioSource: String
+            /// 2026-12-22 起也存（以前復原會把「不要用這段聲音認他」、名字的建議弄掉）；舊的快照沒有，照預設
+            var learnVoice: Bool?
+            var suggestedName: String?, suggestionReason: String?, suggestionTime: String?
         }
         var segments: [SegmentState]
         var speakers: [SpeakerState]
@@ -31,7 +34,9 @@ extension AppDatabase {
             .map { SpeakerSnapshot.SegmentState(id: $0["id"], speaker: $0["speaker"], manual: $0["speaker_manual"]) }
         let speakers = try SpeakerName.filter(Column("meeting_id") == meetingId).fetchAll(db).map {
             SpeakerSnapshot.SpeakerState(idx: $0.idx, name: $0.name, nameSource: $0.nameSource, personId: $0.personId,
-                                         embedding: $0.embedding, speechSeconds: $0.speechSeconds, audioSource: $0.audioSource)
+                                         embedding: $0.embedding, speechSeconds: $0.speechSeconds, audioSource: $0.audioSource,
+                                         learnVoice: $0.learnVoice, suggestedName: $0.suggestedName,
+                                         suggestionReason: $0.suggestionReason, suggestionTime: $0.suggestionTime)
         }
         let snapshot = SpeakerSnapshot(segments: segments, speakers: speakers, notesBefore: notesBefore, notesAfter: notesAfter,
                                        split: split, deleted: deleted)
@@ -71,6 +76,8 @@ extension AppDatabase {
                 row.embedding = s.embedding
                 row.speechSeconds = s.speechSeconds
                 row.audioSource = s.audioSource
+                row.learnVoice = s.learnVoice ?? true
+                (row.suggestedName, row.suggestionReason, row.suggestionTime) = (s.suggestedName, s.suggestionReason, s.suggestionTime)
                 try row.insert(db)
             }
             try db.execute(sql: "DELETE FROM speaker_undo WHERE meeting_id = ?", arguments: [meetingId])

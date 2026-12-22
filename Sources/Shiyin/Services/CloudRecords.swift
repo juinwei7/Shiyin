@@ -48,6 +48,8 @@ final class CloudRecords {
 
     @ObservationIgnored private var running = false
     @ObservationIgnored private var again = false
+    /// 這一輪開始時的登入（雲端紀錄那一邊）：中途登出、換了帳號，剩下的請求不送（不會把 A 的會議傳到 B 的帳號）
+    @ObservationIgnored private var login: Int?
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var failures: [Int64: Int] = [:]
@@ -83,7 +85,13 @@ final class CloudRecords {
     /// 遠端（design §124.1）
     var remote: RecordsRemote {
         if channel == .icloud, let remote = ICloudSync.shared.remote { return remote }
-        return ServerRecordsRemote()
+        return ServerRecordsRemote(login: login)
+    }
+
+    /// 這一輪還是同一個帳號（登出、換帳號、換 iCloud 使用者後停下來，換好的帳號另外跑一輪）
+    private func checkAccount(_ account: String) throws {
+        try Task.checkCancellation()
+        guard self.account == account else { throw CancellationError() }
     }
 
     /// 這個是 iCloud 同步
@@ -177,10 +185,13 @@ final class CloudRecords {
         // 標成不再同步，重新打開時就不會放回去
         while running { try await Task.sleep(for: .milliseconds(200)) }
         running = true
+        login = server.loginGeneration
         defer {
             running = false
             again = false
+            login = nil
         }
+        guard self.account == account else { throw CancellationError() }   // 等的時候換了帳號：不能刪到另一個帳號的
         try await remote.deleteAll()
         try model.db.forgetCloud(account)
         usage = nil
@@ -274,8 +285,10 @@ final class CloudRecords {
         guard let account, let model, enabled else { return }
         if running { again = true; return }
         running = true
+        login = server.loginGeneration
         defer {
             running = false
+            login = nil
             refreshCounts()
             if again { again = false; Task { await sync() } }
         }
@@ -330,7 +343,9 @@ final class CloudRecords {
     private func pullShared(model: AppModel) async throws {
         guard channel == .server, server.kind == .company, server.account?.sharedFolders == true else { return }
         let edits = sharedEdits
-        guard let list = try await SharedFolders.list() else { return }
+        let list = try await SharedFolders.list()
+        guard login == server.loginGeneration else { throw CancellationError() }
+        guard let list else { return }
         // 拿的時候這台剛好共用、停止、離開了：這次的清單可能是舊的（會把剛共用的資料夾變回一般的），下一輪再套用
         guard edits == sharedEdits else {
             again = true
@@ -352,6 +367,7 @@ final class CloudRecords {
     private func pullFolders(_ account: String, model: AppModel) async throws {
         let db = model.db
         let reply = try await remote.folders()
+        try checkAccount(account)
         guard let state = try db.cloudState(account), reply.revision != state.foldersRevision else { return }
         if reply.revision == 0 {
             // 雲端的資料夾整份沒了（別台按了「刪除雲端上的紀錄」、管理者刪除）：這台的資料夾留著，不是別台刪掉了；接著重新傳上去
@@ -389,11 +405,13 @@ final class CloudRecords {
         let remote = self.remote
         while true {
             let (all, next, more) = try await remote.changes(since: cursor)
+            try checkAccount(account)
             // 已經套用過的先濾掉（自己剛推上去的也會在變更裡，不濾的話每一輪側欄都在「同步中」；伺服器的照樣，design §124.3）
             let records = try all.filter { try needsApply($0, account: account, db: db) }
             for (index, record) in records.enumerated() {
                 if skippedRemote.contains(record.id) { persist = false; continue }
                 phase = .syncing(done: index, total: records.count)
+                try checkAccount(account)
                 do {
                     if try await !apply(record, account: account, model: model) { persist = false }
                     remoteFailures[record.id] = nil
@@ -495,8 +513,15 @@ final class CloudRecords {
             held.insert(local)
             return false
         }
+        let localVersion = try local.flatMap { try db.cloudVersion($0) }
         let file = try await remote.content(record.id, revision: record.revision)
         defer { try? FileManager.default.removeItem(at: file) }
+        try checkAccount(account)
+        // 下載的這段時間打開了編輯器：同上，先不套用
+        if let local, isEditing(local, model: model) {
+            held.insert(local)
+            return false
+        }
         let folder = try (record.meta["folderId"] as? String).flatMap { try db.folderId(cloudId: $0) }
         let trashedAt = record.meta["trashedAt"] as? String
         // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（design §117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
@@ -505,7 +530,10 @@ final class CloudRecords {
         let id: Int64
         if let local {
             try await Task.detached {
-                try MeetingPackage.apply(file, into: local, db: db) {
+                try MeetingPackage.apply(file, into: local, db: db, check: {
+                    // 下載、解壓縮的這段時間這台又改了（內容版本換了）：這次不套用，下一輪照改的時間重新比（design §117.4）
+                    guard try db.cloudVersion(local) == localVersion else { throw RecordsRemoteNotReady() }
+                }) {
                     try db.setFolderForSync(local, folderId: folder)
                     try db.setTrashedForSync(local, deletedAt: trashedAt)
                     try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
@@ -573,7 +601,7 @@ final class CloudRecords {
             return
         }
         for (index, id) in ids.enumerated() {
-            try Task.checkCancellation()
+            try checkAccount(account)
             phase = .syncing(done: index, total: ids.count)
             do {
                 try await push(id, account: account, model: model)
@@ -603,6 +631,11 @@ final class CloudRecords {
         }
     }
 
+    /// 整個錄音檔的 SHA-256（一小時的 WAV 有幾百 MB），在背景算
+    nonisolated private static func sha256(_ file: URL) async throws -> String {
+        try await Task.detached { try CloudAudio.sha256(file) }.value
+    }
+
     private func push(_ id: Int64, account: String, model: AppModel) async throws {
         let db = model.db
         guard let cloud = try db.cloudMeeting(id, account: account) else { return }
@@ -621,7 +654,7 @@ final class CloudRecords {
             if signature == cloud.audioLocal, cloud.audioSha != nil {
                 audio = .keep
             } else if let same = try db.cloudLinks(id).first(where: { $0.audioLocal == signature && $0.audioSha != nil }), let sha = same.audioSha,
-                      try CloudAudio.sha256(meeting.audioURL) == sha {
+                      try await Self.sha256(meeting.audioURL) == sha {
                 // 這台的錄音就是另一邊下載來的那份（壓縮過的 AAC）：直接用，不重新壓縮（design §124.7）。
                 // 要比過內容：另一邊是這台自己上傳的話，那邊記的 sha 是壓縮後的檔，跟這台的原始檔（WAV、原本的 m4a）不一樣
                 let bytes = Int64((try meeting.audioURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
@@ -679,7 +712,7 @@ final class CloudRecords {
         var pending = try db.cloudAudioPending(account)
         if let selected = model.selection, let index = pending.firstIndex(of: selected) { pending.insert(pending.remove(at: index), at: 0) }
         for id in pending where !skipped.contains(id) {
-            try Task.checkCancellation()
+            try checkAccount(account)
             do {
                 try await downloadAudio(id, account: account, model: model)
                 audioFailures[id] = nil
@@ -698,9 +731,16 @@ final class CloudRecords {
 
     private func downloadAudio(_ id: Int64, account: String, model: AppModel) async throws {
         let db = model.db
+        // 編輯會議的畫面正在播、正在剪這份錄音：不能換掉
+        func usesAudio(_ id: Int64) -> Bool { model.editingMeeting == id || model.applyingEdit == id }
         guard let cloud = try db.cloudMeeting(id, account: account), let cloudId = cloud.cloudId, let revision = cloud.revision,
-              let sha = cloud.audioSha, cloud.dirty == 0, var meeting = try db.meeting(id) else { return }
+              let sha = cloud.audioSha, cloud.dirty == 0, var meeting = try db.meeting(id), !usesAudio(id) else { return }
         let file = try await remote.audio(cloudId, revision: revision, sha: sha)
+        defer { try? FileManager.default.removeItem(at: file) }   // 搬走了就沒有
+        try checkAccount(account)
+        // 下載的這幾分鐘這場刪了、換了錄音、正在編輯：這次的不放，下一輪照新的狀態來
+        guard let current = try db.cloudMeeting(id, account: account), current.cloudId == cloudId, current.audioSha == sha, current.audioPending,
+              try db.meeting(id)?.audioFile == meeting.audioFile, !usesAudio(id) else { return }
         let old = meeting.hasAudio ? meeting.audioURL : nil
         meeting.audioFile = "\(id).m4a"
         if FileManager.default.fileExists(atPath: meeting.audioURL.path) { try FileManager.default.removeItem(at: meeting.audioURL) }

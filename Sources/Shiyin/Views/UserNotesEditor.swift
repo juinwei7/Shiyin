@@ -53,6 +53,8 @@ struct UserNotesEditor: View {
                 text = new
                 savedText = new
             }
+            // 打的字還沒存（0.8 秒）時別台的版本先不套用：不然剛打的會被換掉（design §117.3）
+            .holdsCloudUpdates(meetingId, while: text != savedText)
     }
 
     private func save() {

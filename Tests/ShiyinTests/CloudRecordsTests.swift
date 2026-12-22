@@ -377,6 +377,61 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.meeting(b)?.audioFile, "\(b).m4a")
     }
 
+    /// 下載錄音的這幾分鐘使用者改了這場：錄音放好，那次的修改還是要上傳（2026-12-22 code review：原本整個標成同步好）
+    func testDownloadedAudioKeepsEditsMadeMeanwhile() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        try db.markCloudSynced(id, account: account, cloudId: "c1", revision: 3, audioSha: "sha", audioLocal: AppDatabase.cloudAudioPending)
+        try db.updateUserNotes(id, "下載的時候打的")
+        let version = try db.cloudVersion(id)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
+        try db.setCloudAudioFile(id, file: "\(id).m4a", account: account, cloudId: "c1", revision: 3, sha: "sha", local: "1:1")
+        let link = try XCTUnwrap(db.cloudMeeting(id, account: account))
+        XCTAssertEqual(link.dirty, 1)
+        XCTAssertEqual(link.audioLocal, "1:1")
+        XCTAssertEqual(try db.cloudVersion(id), version)
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
+    }
+
+    /// 復原說話者的調整：「不要用這段聲音認他」、名字的建議跟著回來（原本會變回預設）
+    func testUndoingAMergeRestoresVoiceChoiceAndSuggestion() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        try db.saveTranscript(id, segments: [
+            Segment(meetingId: id, seq: 0, start: 0, end: 2, text: "一", lowConfidence: false, speaker: 1, kind: "final"),
+            Segment(meetingId: id, seq: 1, start: 2, end: 4, text: "二", lowConfidence: false, speaker: 2, kind: "final"),
+        ], duration: 4, speakerCount: 2)
+        try db.pool.write { db in
+            try db.execute(sql: "UPDATE speakers SET learn_voice = 0, suggested_name = 'Amy', suggestion_reason = '自我介紹', suggestion_time = '00:01' WHERE meeting_id = ? AND idx = 2",
+                           arguments: [id])
+        }
+        XCTAssertNotNil(try db.mergeSpeakers(id, from: 2, into: 1, label: "合併"))
+        XCTAssertTrue(try db.undoSpeakerEdit(id))
+        let restored = try XCTUnwrap(db.speakers(id).first { $0.idx == 2 })
+        XCTAssertFalse(restored.learnVoice)
+        XCTAssertEqual(restored.suggestedName, "Amy")
+        XCTAssertEqual(restored.suggestionReason, "自我介紹")
+        XCTAssertEqual(restored.suggestionTime, "00:01")
+    }
+
+    /// 下載、解壓縮的這段時間這台又改了：check 丟錯誤，整個不套用
+    @MainActor func testApplyStopsWhenTheMeetingChangedMeanwhile() throws {
+        let source = try makeDatabase(), db = try makeDatabase()
+        let from = try insertMeeting(source, title: "遠端的")
+        let file = Self.home.appendingPathComponent("changed-\(UUID().uuidString).shiyin")
+        try MeetingPackage.export(ExportBundle(meeting: try XCTUnwrap(source.meeting(from)), segments: [], speakers: [:], bookmarks: [], notes: nil),
+                                  to: file, includeAudio: false)
+        let id = try insertMeeting(db, title: "這台的")
+        try db.markCloudSynced(id, account: account, cloudId: "c1", revision: 1, audioSha: nil, audioLocal: nil)
+        let before = try db.cloudVersion(id)
+        try db.updateUserNotes(id, "剛剛打的")
+        XCTAssertThrowsError(try MeetingPackage.apply(file, into: id, db: db, check: {
+            guard try db.cloudVersion(id) == before else { throw RecordsRemoteNotReady() }
+        }))
+        XCTAssertEqual(try db.meeting(id)?.userNotes, "剛剛打的")
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
+    }
+
     /// v25 → v26（design §124.7）：meetings 的 cloud_* 搬到 cloud_links，空字串變成不再同步這場，舊的欄位拿掉
     func testMigrationMovesLinks() throws {
         let folder = Self.home.appendingPathComponent("db-\(UUID().uuidString)", isDirectory: true)

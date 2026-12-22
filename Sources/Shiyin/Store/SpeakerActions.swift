@@ -50,12 +50,13 @@ extension AppModel {
         }
         guard let fromName = detail?.speakerName(from), let intoName = detail?.speakerName(into) else { return }
         let source = detail?.speakerSources[into]
+        let learn = detail?.speakerVoice[into]?.learn ?? true   // 「不要用這段聲音認他」照舊（design §21.4）
         perform(.detail([.speakers, .segments, .meeting])) {
             guard try db.mergeSpeakers(id, from: from, into: into,
                                        label: String(localized: "把「\(fromName)」合併到「\(intoName)」")) != nil else { return }
             // 使用者取的名字：用合併後的聲紋重新學（自動帶入的名字不學，design §21.4）
             if AppSettings.voiceprints, source == "manual" || source == "suggestion" {
-                try db.learnVoiceprint(id, idx: into, name: intoName, source: source ?? "manual")
+                try db.learnVoiceprint(id, idx: into, name: intoName, source: source ?? "manual", learn: learn)
             }
             noticeMessage = String(localized: "已把「\(fromName)」合併到「\(intoName)」。要復原的話，點說話者的名字選「復原」。")
         }

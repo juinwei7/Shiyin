@@ -261,12 +261,14 @@ extension AppDatabase {
     }
 
     /// 錄音下載好了（design §117.3、§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡。下載不是新的修改：trigger 換掉的內容版本、改的時間改回來；
-    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳，不是同一份的照 trigger 標的要上傳（把這份錄音轉過去）
+    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳，不是同一份的照 trigger 標的要上傳（把這份錄音轉過去）。
+    /// 這一邊也照原本要不要上傳：下載的這幾分鐘使用者改過這場的話，那次的修改還沒傳上去，不能清掉
     func setCloudAudioFile(_ id: Int64, file: String, account: String, cloudId: String, revision: Int, sha: String, local: String?) throws {
         try pool.write { db in
             let row = try Row.fetchOne(db, sql: "SELECT cloud_version, cloud_edited_at FROM meetings WHERE id = ?", arguments: [id])
             let before = try Row.fetchAll(db, sql: "SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?",
                                           arguments: [id, account, sha])
+            let dirty = try Int.fetchOne(db, sql: "SELECT dirty FROM cloud_links WHERE meeting_id = ? AND account = ?", arguments: [id, account]) ?? 0
             try db.execute(sql: "UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", arguments: [file, Date().ISO8601Format(), id])
             try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
             try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
@@ -275,9 +277,9 @@ extension AppDatabase {
                                arguments: [local, row["dirty"] as Int, id, row["account"] as String])
             }
             try db.execute(sql: """
-                UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = 0, conflict = NULL, conflict_version = NULL, audio_sha = ?, audio_local = ?
+                UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = ?, conflict = NULL, conflict_version = NULL, audio_sha = ?, audio_local = ?
                 WHERE meeting_id = ? AND account = ?
-                """, arguments: [cloudId, revision, sha, local, id, account])
+                """, arguments: [cloudId, revision, dirty, sha, local, id, account])
         }
     }
 
@@ -473,6 +475,7 @@ extension AppDatabase {
     /// - 新的：照 parent 建在對的上層（上層先建；parent 指到清單裡沒有的 id、沒有這個欄位的是第一層）
     /// - 已經有的：名稱照清單（同一層撞名、有子資料夾不能合併的先不改）；有 parent 欄位、跟本機不同時移過去
     ///   （規則不允許的不動，下一輪推的時候照本機的覆蓋）；沒有 parent 欄位＝舊版的拾音推的，本機的層次不動
+    /// - 同一層已經有同名的：就是那個。它的雲端 id 不在清單裡時改用清單的（replaceFolderCloudId）
     /// - 共用資料夾的名稱、位置照 GET shared，不動
     /// - 別台刪掉的：這台也刪（會議留著、移出資料夾）；子資料夾還在清單裡的（舊版的拾音只刪了上層）先移到上一層，不跟著刪
     func applyCloudFolders(_ list: [RecordFolder], previous: Set<String>) throws {
@@ -509,7 +512,11 @@ extension AppDatabase {
                 // 同名的是我加入的共用資料夾時不併進去（design §126.2）；上層放不下（第三層、共用的）時放第一層
                 let local: Int64
                 do { local = try createOwnFolder(folder.name, parent: wanted ?? nil) } catch is FolderError { local = try createOwnFolder(folder.name) }
-                if try folderCloudId(local) == nil { try setFolderCloudId(local, folder.id) }
+                if let current = try folderCloudId(local) {
+                    if current != folder.id, !remoteIds.contains(current) { try replaceFolderCloudId(local, with: folder.id) }
+                } else {
+                    try setFolderCloudId(local, folder.id)
+                }
             }
         }
         // 別台刪掉的資料夾：這台也刪。共用的不刪：還在共用就是 GET shared 說的（被移除、停止共用的這一輪已經變回一般的）
@@ -531,6 +538,18 @@ extension AppDatabase {
 
     func setFolderCloudId(_ id: Int64, _ cloudId: String) throws {
         try pool.write { db in try db.execute(sql: "UPDATE folders SET cloud_id = ? WHERE id = ?", arguments: [cloudId, id]) }
+    }
+
+    /// 兩台各自替同一個資料夾給了不同的雲端 id（一台先開了 iCloud、另一台先登入公司的伺服器）：照清單的改。
+    /// 不改的話這台把自己的 id 推上去，另一台會當成「原本那個被刪了」，整個資料夾刪掉、裡面的會議都移出來（2026-12-22 code review）。
+    /// 裡面的會議傳上去時帶的是舊的 id，標成要重傳（內容版本、改的時間不變，不算新的修改）
+    func replaceFolderCloudId(_ id: Int64, with cloudId: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE folders SET cloud_id = ? WHERE id = ?", arguments: [cloudId, id])
+            try db.execute(sql: """
+                UPDATE cloud_links SET dirty = 1 WHERE excluded = 0 AND meeting_id IN (SELECT id FROM meetings WHERE folder_id = ?)
+                """, arguments: [id])
+        }
     }
 
     func folderId(cloudId: String) throws -> Int64? {

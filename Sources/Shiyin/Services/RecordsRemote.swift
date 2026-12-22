@@ -87,7 +87,14 @@ struct RecordsRemoteNotReady: Error {}
 
 @MainActor
 struct ServerRecordsRemote: RecordsRemote {
+    /// 這一輪開始時的登入：中途換了帳號，剩下的請求不送（不會把 A 的會議傳到 B 的帳號）；nil 是不檢查
+    var login: Int?
     private var server: EnterpriseServer { .shared }
+
+    private func call(_ method: String, _ path: String, json: Any? = nil, body: Data? = nil, headers: [String: String] = [:],
+                      timeout: TimeInterval = 60) async throws -> (Data, HTTPURLResponse) {
+        try await server.call(method, path, json: json, body: body, headers: headers, timeout: timeout, expireOnForbidden: false, login: login)
+    }
 
     func prepare() async {
         // 拾音雲端：方案有沒有空間、到期日跟著帳號資料（30 秒內不重拿）
@@ -101,18 +108,18 @@ struct ServerRecordsRemote: RecordsRemote {
     }
 
     func deleteAll() async throws {
-        let (data, response) = try await server.call("DELETE", "api/v1/records?confirm=all", expireOnForbidden: false)
+        let (data, response) = try await call("DELETE", "api/v1/records?confirm=all")
         guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
     }
 
     func delete(_ cloudId: String, base: Int) async throws {
-        let (data, response) = try await server.call("DELETE", "api/v1/records/\(cloudId)?baseRevision=\(base)", expireOnForbidden: false)
+        let (data, response) = try await call("DELETE", "api/v1/records/\(cloudId)?baseRevision=\(base)")
         // 409：刪之前別台又改了，下一輪拉下來當成新的一場（不默默丟掉別台的修改）
         guard [200, 404, 409].contains(response.statusCode) else { throw EnterpriseServer.failure(data, response) }
     }
 
     func folders() async throws -> (revision: Int, folders: [RecordFolder]) {
-        let (data, response) = try await server.call("GET", "api/v1/records/folders", expireOnForbidden: false)
+        let (data, response) = try await call("GET", "api/v1/records/folders")
         guard response.statusCode == 200 else { throw EnterpriseServer.failure(data, response) }
         struct Reply: Decodable { var revision: Int; var folders: [RecordFolder] }
         let reply = try JSONDecoder().decode(Reply.self, from: data)
@@ -125,7 +132,7 @@ struct ServerRecordsRemote: RecordsRemote {
             if let parent = folder.parent { item["parent"] = parent }
             return item
         }]
-        let (data, response) = try await server.call("PUT", "api/v1/records/folders", json: body, expireOnForbidden: false)
+        let (data, response) = try await call("PUT", "api/v1/records/folders", json: body)
         if response.statusCode == 409 { return nil }
         guard response.statusCode == 200, let revision = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["revision"] as? Int
         else { throw EnterpriseServer.failure(data, response) }
@@ -133,7 +140,7 @@ struct ServerRecordsRemote: RecordsRemote {
     }
 
     func changes(since cursor: String) async throws -> (records: [RemoteRecord], next: String, more: Bool) {
-        let (data, response) = try await server.call("GET", "api/v1/records/changes?since=\(cursor)", expireOnForbidden: false)
+        let (data, response) = try await call("GET", "api/v1/records/changes?since=\(cursor)")
         guard response.statusCode == 200, let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let next = reply["cursor"] as? String else { throw EnterpriseServer.failure(data, response) }
         return ((reply["records"] as? [Any] ?? []).compactMap(RemoteRecord.init), next, (reply["more"] as? Bool) == true)
@@ -156,7 +163,7 @@ struct ServerRecordsRemote: RecordsRemote {
         ]
         // 共用資料夾（design §126.1）：明碼的 sharedFolder，伺服器靠它決定誰讀得到；不在共用資料夾時不帶（伺服器清掉）
         if let sharedFolder { body["sharedFolder"] = sharedFolder }
-        let (data, response) = try await server.call("PUT", "api/v1/records/\(cloudId)", json: body, timeout: 120, expireOnForbidden: false)
+        let (data, response) = try await call("PUT", "api/v1/records/\(cloudId)", json: body, timeout: 120)
         let reply = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         switch response.statusCode {
         case 200:
@@ -186,7 +193,7 @@ struct ServerRecordsRemote: RecordsRemote {
     }
 
     func usage() async -> CloudRecords.Usage? {
-        guard let (data, response) = try? await server.call("GET", "api/v1/records/usage", expireOnForbidden: false), response.statusCode == 200,
+        guard let (data, response) = try? await call("GET", "api/v1/records/usage"), response.statusCode == 200,
               let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         return CloudRecords.Usage(count: o["count"] as? Int ?? 0, used: (o["usedBytes"] as? NSNumber)?.int64Value ?? 0,
                                   quota: (o["quotaBytes"] as? NSNumber)?.int64Value)
@@ -202,9 +209,9 @@ struct ServerRecordsRemote: RecordsRemote {
             try Task.checkCancellation()
             try handle.seek(toOffset: UInt64(offset))
             let chunk = try handle.read(upToCount: EnterpriseShares.chunkSize) ?? Data()
-            let (data, response) = try await server.call("PATCH", "api/v1/records/\(cloudId)/uploads/\(token)/\(part)", body: chunk, headers: [
+            let (data, response) = try await call("PATCH", "api/v1/records/\(cloudId)/uploads/\(token)/\(part)", body: chunk, headers: [
                 "Upload-Offset": String(offset), "Content-Type": EnterpriseServer.chunkType,
-            ], timeout: 300, expireOnForbidden: false)
+            ], timeout: 300)
             let before = offset
             switch response.statusCode {
             case 200:
@@ -228,17 +235,18 @@ struct ServerRecordsRemote: RecordsRemote {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-cloud-\(UUID().uuidString)")
         FileManager.default.createFile(atPath: file.path, contents: nil)
         let handle = try FileHandle(forWritingTo: file)
-        defer { try? handle.close() }
+        var finished = false
+        defer {
+            try? handle.close()
+            if !finished { try? FileManager.default.removeItem(at: file) }   // 斷線、取消、換了版本：不留半個檔
+        }
         var offset: Int64 = 0
         while true {
             try Task.checkCancellation()
             let end = offset + Int64(EnterpriseShares.chunkSize) - 1
-            let (data, response) = try await server.call("GET", "\(path)?revision=\(revision)", headers: ["Range": "bytes=\(offset)-\(end)"],
-                                                         timeout: 300, expireOnForbidden: false)
-            guard response.statusCode == 200 || response.statusCode == 206 else {
-                try? FileManager.default.removeItem(at: file)
-                throw EnterpriseServer.failure(data, response)
-            }
+            let (data, response) = try await call("GET", "\(path)?revision=\(revision)", headers: ["Range": "bytes=\(offset)-\(end)"],
+                                                         timeout: 300)
+            guard response.statusCode == 200 || response.statusCode == 206 else { throw EnterpriseServer.failure(data, response) }
             try handle.write(contentsOf: data)
             offset += Int64(data.count)
             // 總長度在 Content-Range 的斜線後面；200 是整個檔
@@ -247,10 +255,10 @@ struct ServerRecordsRemote: RecordsRemote {
             if offset >= total || data.isEmpty { break }
         }
         try handle.close()
-        if let expectedSha, try CloudAudio.sha256(file) != expectedSha {
-            try? FileManager.default.removeItem(at: file)
+        if let expectedSha, try await Task.detached(operation: { try CloudAudio.sha256(file) }).value != expectedSha {
             throw EnterpriseServer.Failure.server(kind: "bad_download", message: "")
         }
+        finished = true
         return file
     }
 }

@@ -263,9 +263,10 @@ enum MeetingPackage {
 
     /// 雲端紀錄（design §117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
     /// 參考文件和畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音由呼叫的人處理。
+    /// check 在交易的最前面叫：丟錯誤就整個不套用（下載、解壓縮的這段時間這台又改了）。
     /// 整個是一個交易，also 在同一個交易的最後叫（記下資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來。
     /// 檔案：新的文件原始檔在交易裡複製（退回時清掉），舊的等交易成功才刪（documents 的 id 是 AUTOINCREMENT，新的不會用到舊的 id）
-    static func apply(_ url: URL, into id: Int64, db: AppDatabase, also: (() throws -> Void)? = nil) throws {
+    static func apply(_ url: URL, into id: Int64, db: AppDatabase, check: (() throws -> Void)? = nil, also: (() throws -> Void)? = nil) throws {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let unpacked = try unpack(url, into: dir)   // 解壓縮、檢查在交易外面（慢）
@@ -274,6 +275,7 @@ enum MeetingPackage {
         do {
             try db.transaction {
                 guard var meeting = try db.meeting(id) else { return }
+                try check?()
                 meeting.title = info.title
                 meeting.titleLocked = info.titleLocked
                 meeting.meetingDate = info.meetingDate

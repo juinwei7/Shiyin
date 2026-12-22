@@ -218,8 +218,11 @@ extension AppModel {
             sharedWithMe = []
             return
         }
+        let login = EnterpriseServer.shared.loginGeneration
         do {
             let items = try await EnterpriseShares.sharedWithMe()
+            // 查的時候登出、換了帳號：上一個帳號的清單不能放回來，也不通知
+            guard login == EnterpriseServer.shared.loginGeneration, sharing != nil else { return }
             var seen = seenShares
             for item in items where seen[item.id].map({ item.version > $0 }) ?? true {
                 if notify && item.isNew { notifier.sharedMeeting(item) }
