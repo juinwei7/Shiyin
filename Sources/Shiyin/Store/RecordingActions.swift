@@ -163,7 +163,10 @@ extension AppModel {
             sidebarMode = .meetings
             selection = result.meetingId
         } catch {
-            errorMessage = String(localized: "錄音存檔失敗：\(error.localizedDescription)（檔案還在 \(result.file?.path ?? "")）")
+            // 搬不回 recording/ 時還在 audio/，下次開啟一樣會接回來（recoverRecordings）
+            let moved = Paths.audioDir.appendingPathComponent("\(result.meetingId).wav")
+            let kept = [result.file, moved].compactMap { $0 }.first { FileManager.default.fileExists(atPath: $0.path) } ?? result.file
+            errorMessage = String(localized: "錄音存檔失敗：\(error.localizedDescription)（檔案還在 \(kept?.path ?? "")）")
         }
     }
 
@@ -197,7 +200,13 @@ extension AppModel {
         // 錄音檔已經搬到 audio/、會議還沒寫好就當掉（或斷電）：搬回 recording/，走下面同一條路。
         // 不接的話，會議會被當成沒有錄音的空會議刪掉，錄音留在資料夾裡找不到（2026-12-22 code review）
         func stray(_ id: Int64) -> URL { Paths.audioDir.appendingPathComponent("\(id).wav") }
-        for id in (try? db.unfinishedRecordings()) ?? [] where recorder.meetingId != id && FileManager.default.fileExists(atPath: stray(id).path) {
+        // recording/ 裡已經有這場的檔案時不搬：兩個檔會接到同一場，後面那個蓋掉前面的
+        func recordingIds() -> Set<Int64> {
+            Set(((try? FileManager.default.contentsOfDirectory(at: Paths.recordingDir, includingPropertiesForKeys: nil)) ?? [])
+                .compactMap { Int64($0.deletingPathExtension().lastPathComponent.split(separator: "-").first ?? "") })
+        }
+        let waiting = recordingIds()
+        for id in (try? db.unfinishedRecordings()) ?? [] where recorder.meetingId != id && !waiting.contains(id) && FileManager.default.fileExists(atPath: stray(id).path) {
             try? FileManager.default.moveItem(at: stray(id), to: Paths.recordingDir.appendingPathComponent("\(id)-\(UUID().uuidString).wav"))
         }
         let files = (try? FileManager.default.contentsOfDirectory(at: Paths.recordingDir, includingPropertiesForKeys: nil)) ?? []
@@ -233,8 +242,7 @@ extension AppModel {
         }
         // 錄音中途當掉、連錄音檔都沒有的空會議（design §20.6）。直接查資料庫（這時 meetings 還沒載入）；
         // recording/ 裡還有錄音檔的會議是這次沒復原成功的，留著下次再試
-        let remaining = Set(((try? FileManager.default.contentsOfDirectory(at: Paths.recordingDir, includingPropertiesForKeys: nil)) ?? [])
-            .compactMap { Int64($0.deletingPathExtension().lastPathComponent.split(separator: "-").first ?? "") })
+        let remaining = recordingIds()
         for id in (try? db.emptyRecordingMeetings()) ?? [] where !remaining.contains(id) && recorder.meetingId != id
             && !FileManager.default.fileExists(atPath: stray(id).path) {
             try? db.deleteMeeting(id)

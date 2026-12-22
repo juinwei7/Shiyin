@@ -1684,6 +1684,23 @@
         }
       }
     },
+    "別的程式正開著設定檔（例如防毒、備份），拾音先不打開。你的會議和設定都沒有被改動，過一下再試一次就好。\n\n檔案在：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another program, such as antivirus or backup software, is using Shiyin's settings file, so Shiyin hasn't opened yet. Your meetings and settings haven't been changed. Wait a moment, then try again.\n\nFile: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "别的程序正开着配置文件（例如防毒、备份），拾音先不打开。你的会议和设置都没有被改动，过一下再试一次就好。\n\n文件在：%@"
+          }
+        }
+      }
+    },
     "刪除資料夾": {
       "extractionState": "manual",
       "localizations": {
@@ -3030,6 +3047,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "拾音词汇表"
+          }
+        }
+      }
+    },
+    "拾音讀不到設定檔": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin can't read its settings file"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音读不到配置文件"
           }
         }
       }

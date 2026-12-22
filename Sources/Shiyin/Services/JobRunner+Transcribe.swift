@@ -29,7 +29,15 @@ extension JobRunner {
     func transcribe(_ job: Job, lane: JobLane) async throws {
         guard var meeting = try db.meeting(job.meetingId) else { return }
         let startedAt = Date()
-        let payload = (try? JSONDecoder().decode(TranscribePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? TranscribePayload()
+        var sent = (try? JSONDecoder().decode(TranscribePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? TranscribePayload()
+        // 偵測之後使用者自己選了別的語言：伺服器上那份是舊的語言，不接著拿，照他選的重新送
+        if let language = sent.detected, language != meeting.language, meeting.languageSource == LanguageSource.manual.rawValue {
+            let old = sent.remoteId
+            Task { await ServerTranscriber.remove(old) }
+            sent = sent.with(remoteId: nil, detected: nil, from: meeting.meetingLanguage)
+            if let id = job.id, let data = try? JSONEncoder().encode(sent) { try db.setJobPayload(id, String(decoding: data, as: UTF8.self)) }
+        }
+        let payload = sent
         // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（design §35.3、R48.3）
         let until = payload.until
         let audio = meeting.audioURL
@@ -46,11 +54,6 @@ extension JobRunner {
             meeting.language = detected.rawValue
             // 用企業伺服器、拾音雲端轉的不用這台的模型
             if !AppSettings.useSystemTranscriber, !AppSettings.usesEnterpriseTranscription { onModelNeeded?(detected) }
-        }
-        let saveDetected = { [db] in
-            // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動）
-            guard let detected, (try? db.meeting(job.meetingId))?.languageSource != LanguageSource.manual.rawValue else { return }
-            try? db.setLanguage(job.meetingId, detected, source: .detected, detectedFrom: original)
         }
         guard isStillRunning(job) else { return }   // 確認語言要讀整個錄音，這段時間按了取消
         let glossary = try await transcriptionGlossary(job.meetingId)
@@ -117,14 +120,13 @@ extension JobRunner {
             Segment(meetingId: job.meetingId, seq: i, start: s.start, end: s.end, text: simplified ? ChineseScript.toSimplified(s.text) : s.text,
                     lowConfidence: s.lowConfidence, speaker: speakers[i], kind: "final", channel: result.channels[i])
         }
-        // 整場確認語言換的語言：轉錄成功了才存（design §138.3），要在存逐字稿之前（說話者的預設名字照會議語言），之後的整理照新的語言
-        saveDetected()
+        // 整場確認語言換的語言：轉錄成功了才跟逐字稿一起存（design §138.3），之後的整理照新的語言
         // 幾千段的逐字稿連搜尋索引一起寫要幾十到上百毫秒，在背景寫（design §118.3）
         let db = self.db
         try await Task.detached(priority: .userInitiated) {
             try db.saveTranscript(job.meetingId, segments: segments, duration: Int(savedDuration.rounded()),
                                   speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
-                                  transcribedWith: transcribedWith)
+                                  transcribedWith: transcribedWith, detected: detected.map { ($0, original) })
         }.value
         // 伺服器上那份（錄音、結果）存好了才刪（design §36.3）：之前結束 app 的話，下次直接再拿結果、不用重傳重轉
         if let serverJob = result.serverJob { Task { await ServerTranscriber.remove(serverJob) } }

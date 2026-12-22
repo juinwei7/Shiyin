@@ -295,8 +295,14 @@ public sealed partial class AppDatabase
 
     /// <summary>寫入正式逐字稿：取代舊的正式版，並刪掉即時預覽（M§5.3）。voices：每位說話者的聲紋、說話秒數、收音</summary>
     public void SaveTranscript(long meetingId, IReadOnlyList<Segment> segments, int duration, int speakerCount,
-                               IReadOnlyDictionary<int, SpeakerVoice>? voices = null, string? transcribedWith = null) => Write(db =>
+                               IReadOnlyDictionary<int, SpeakerVoice>? voices = null, string? transcribedWith = null,
+                               (MeetingLanguage Language, MeetingLanguage From)? detected = null) => Write(db =>
     {
+        // 整場確認換的語言（M§138.3）跟逐字稿一起存，不會只存到一半；轉錄途中使用者自己選了語言就照他選的（R166.3）。
+        // 要在說話者之前：預設名字照會議語言
+        if (detected is { } d)
+            db.Execute("UPDATE meetings SET language = ?, language_source = ?, detected_from = ? WHERE id = ? AND language_source IS NOT ?",
+                d.Language.Code(), LanguageSource.Detected.Code(), d.From.Code(), meetingId, LanguageSource.Manual.Code());
         UnindexSegments(db, meetingId);
         db.Execute("DELETE FROM segments WHERE meeting_id = ?", meetingId);
         // 逐字稿換掉了，說話者的復原資料對不上（M§24.2）

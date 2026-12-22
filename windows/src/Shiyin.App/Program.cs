@@ -113,7 +113,18 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         // 畫面全部用 C# 建，WinUI 控制項的樣式要自己加進資源（沒有 App.xaml）
         Ui.ApplyAccent(Resources);
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        Open();
+    }
+
+    void Open()
+    {
         try { host = new AppHost(DispatcherQueue.GetForCurrentThread(), args); }
+        catch (SettingsUnreadableException e)
+        {
+            // 別的程式一直開著設定檔（防毒、備份）：先不開，不用預設值往下跑（design-windows §11.87）
+            ShowSettingsUnreadable(e.Path);
+            return;
+        }
         catch (Exception e) when (e is Microsoft.Data.Sqlite.SqliteException or IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             // 遷移在交易裡進行，失敗時原本的資料不會被改到（N3）；說明清楚後結束，不要直接閃退
@@ -174,6 +185,17 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             // 從設定頁開始下載時，主視窗還開著的詢問收起來：同時只能開一個 ContentDialog，開著的話結束時的確認出不來
             else if (updater.Current is Updater.State.Downloading or Updater.State.Installing) askDialog?.Hide();
         });
+    }
+
+    void ShowSettingsUnreadable(string path)
+    {
+        var window = new Window { Title = L.T("拾音讀不到設定檔") };
+        var text = Ui.Text(L.F("別的程式正開著設定檔（例如防毒、備份），拾音先不打開。你的會議和設定都沒有被改動，過一下再試一次就好。\n\n檔案在：%@", path), select: true);
+        // 先開好新的再關這個：最後一個視窗關掉時 app 會結束
+        var again = Ui.Button(L.T("再試一次"), () => { Open(); window.Close(); }, accent: true);
+        window.Content = Ui.WindowBackground(Ui.Scroll(Ui.Column(16, Ui.Text(L.T("拾音讀不到設定檔"), 20, bold: true), text,
+            Ui.Row(8, again, Ui.Button(L.T("結束拾音"), () => Exit())))));
+        window.Activate();
     }
 
     void ShowFatal(string reason)

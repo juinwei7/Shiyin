@@ -1201,6 +1201,13 @@ public sealed partial class EnterpriseTests : IDisposable
             Assert.Equal(new TranscribePayload(null, "job1", "en", "zh"), JobRunner.Decode<TranscribePayload>(payload));
             Assert.Equal(("zh", "default", (string?)null), State(cancelled));
             Assert.Empty(db.Segments(cancelled));
+            // 取消後自己選了日文，再按「重新轉錄」（帶著原本的 payload）：照日文轉，不是偵測到的英文
+            db.SetLanguage(cancelled, MeetingLanguage.Ja, LanguageSource.Manual);
+            db.Enqueue(cancelled, JobKind.Transcribe, payload);
+            runner.Wake();
+            await Finished(cancelled);
+            Assert.Equal("ja", JsonNode.Parse(fake.LastSettings!)!["language"]!.GetValue<string>());
+            Assert.Equal(("ja", "manual", (string?)null), State(cancelled));
         }
         finally
         {

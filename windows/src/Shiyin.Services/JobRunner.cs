@@ -506,6 +506,13 @@ public sealed partial class JobRunner
         if (db.Meeting(job.MeetingId) is not { } meeting) return;
         var startedAt = DateTime.UtcNow;
         var payload = Decode<TranscribePayload>(job.Payload) ?? new TranscribePayload(null);
+        // 偵測之後使用者自己選了別的語言：伺服器上那份是舊的語言，不接著拿，照他選的重新送
+        if (payload.Detected is { } sent && sent != meeting.Language && meeting.LanguageSource == LanguageSource.Manual.Code())
+        {
+            RemoveServerJob(payload.RemoteId);
+            payload = payload.With(null, null, meeting.MeetingLanguage);
+            if (job.Id is long changed) db.SetJobPayload(changed, Encode(payload));
+        }
         // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（M§35.3、R48.3）
         var until = payload.Until;
         var trimmed = until is double u ? AudioTrim.Prefix(paths.AudioPath(meeting), u, paths.Tmp) : null;
@@ -526,12 +533,6 @@ public sealed partial class JobRunner
             meeting.Language = detectedLanguage.Code();
             // 用企業伺服器、拾音雲端轉的不用這台的模型（改在這台轉時才下載，見下面的 SwitchToLocalException）
             if (!settings.UseFastTranscriber && !TranscribesOnServer(job, payload)) models.AutoStart(ModelStore.Transcription(detectedLanguage, settings.TranscriptionEngine));
-        }
-        // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動，同 Mac）
-        void SaveDetected()
-        {
-            if (detected is { } language && db.Meeting(job.MeetingId)?.LanguageSource != LanguageSource.Manual.Code())
-                db.SetLanguage(job.MeetingId, language, LanguageSource.Detected, original);
         }
         var options = TranscriptionOptions.Current(settings, models, meeting.MeetingLanguage, TranscriptionGlossary(job.MeetingId),
             meeting.Channels, meeting.MinSpeakers);
@@ -594,10 +595,9 @@ public sealed partial class JobRunner
             MeetingId = job.MeetingId, Seq = i, Start = s.Start, End = s.End, Text = settings.Script(s.Text, language), LowConfidence = s.LowConfidence,
             Speaker = result.Speakers[i], Kind = "final", Channel = result.Channels[i],
         }).ToList();
-        // 整場確認語言換的語言：轉錄成功了才存（M§138.3），要在存逐字稿之前（說話者的預設名字照會議語言），之後的整理照新的語言
-        SaveDetected();
+        // 整場確認語言換的語言：轉錄成功了才跟逐字稿一起存（M§138.3），之後的整理照新的語言
         db.SaveTranscript(job.MeetingId, segments, (int)Math.Round(savedDuration, MidpointRounding.AwayFromZero),
-            result.Speakers.Max() ?? 0, result.Voices, transcribedWith);
+            result.Speakers.Max() ?? 0, result.Voices, transcribedWith, detected is { } heard ? (heard, original) : null);
         if (serverJob is not null)
         {
             if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload.With(null, null, original)));

@@ -25,8 +25,15 @@ extension AppDatabase {
     /// voices：每位說話者的聲紋、說話秒數、收音（design §21.4），寫進 speakers
     /// transcribedWith：用哪個引擎轉錄的（breeze、japanese、system，design §21.17）；匯入的逐字稿不寫
     func saveTranscript(_ meetingId: Int64, segments: [Segment], duration: Int, speakerCount: Int,
-                        voices: [Int: SpeakerVoice] = [:], transcribedWith: String? = nil) throws {
+                        voices: [Int: SpeakerVoice] = [:], transcribedWith: String? = nil,
+                        detected: (language: MeetingLanguage, from: MeetingLanguage)? = nil) throws {
         try pool.write { db in
+            // 整場確認換的語言（design §138.3）跟逐字稿一起存，不會只存到一半；轉錄途中使用者自己選了語言就照他選的（R166.3）。
+            // 要在說話者之前：預設名字照會議語言
+            if let detected {
+                try db.execute(sql: "UPDATE meetings SET language = ?, language_source = ?, detected_from = ? WHERE id = ? AND language_source IS NOT ?",
+                               arguments: [detected.language.rawValue, LanguageSource.detected.rawValue, detected.from.rawValue, meetingId, LanguageSource.manual.rawValue])
+            }
             try Self.unindexSegments(db, meetingId: meetingId)
             try Segment.filter(Column("meeting_id") == meetingId).deleteAll(db)
             // 逐字稿換掉了，說話者的復原資料對不上（design §24.2）

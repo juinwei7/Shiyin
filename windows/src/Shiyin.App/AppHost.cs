@@ -81,7 +81,7 @@ public sealed class AppHost
         Paths = ShiyinPaths.FromEnvironment();
         Paths.EnsureDirectories();
         Log.Configure(Paths.Logs);
-        Settings = AppSettings.Load(Paths.Settings, AppSettings.ParseOverrides(args));
+        Settings = AppSettings.Open(Paths.Settings, AppSettings.ParseOverrides(args));
         WindowCapture.Set(Settings.HideFromScreenSharing);   // 分享畫面時藏起拾音的視窗（R77），之後開的視窗照這個值
         UseInterfaceLanguage(Settings.String(AppSettings.InterfaceLanguageKey));
         // 中文會議用簡體時，新增的預設說話者名稱也是簡體（M§48.2）

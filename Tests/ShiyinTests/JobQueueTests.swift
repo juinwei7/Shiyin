@@ -20,6 +20,22 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertEqual([old.remoteId, old.detected], ["job1", nil])
     }
 
+    /// 偵測到的語言跟逐字稿一起存（design §138.3）：說話者的預設名字照新的語言；使用者自己選過的不動
+    func testDetectedLanguageIsSavedWithTheTranscript() throws {
+        let db = try makeDatabase()
+        let heard = try insertMeeting(db), chosen = try insertMeeting(db)
+        try db.setLanguage(chosen, .ja, source: .manual)
+        for id in [heard, chosen] {
+            let line = Segment(id: nil, meetingId: id, seq: 0, start: 0, end: 1, text: "hello", lowConfidence: false, speaker: 1)
+            try db.saveTranscript(id, segments: [line], duration: 1, speakerCount: 1, detected: (.en, .zh))
+        }
+        let saved = try XCTUnwrap(db.meeting(heard)), kept = try XCTUnwrap(db.meeting(chosen))
+        XCTAssertEqual([saved.language, saved.languageSource, saved.detectedFrom], ["en", "detected", "zh"])
+        XCTAssertEqual([kept.language, kept.languageSource, kept.detectedFrom], ["ja", "manual", nil])
+        XCTAssertEqual(try db.speakers(heard).map(\.name), [MeetingLanguage.en.defaultSpeaker(1)])
+        XCTAssertEqual(try db.speakers(chosen).map(\.name), [MeetingLanguage.ja.defaultSpeaker(1)])
+    }
+
     func testClaimOrderAndLanes() throws {
         let db = try makeDatabase()
         let a = try insertMeeting(db), b = try insertMeeting(db)
