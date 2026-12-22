@@ -1619,3 +1619,24 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 同名資料夾、不同的雲端 id：清單裡沒有它原本的 id 時改用清單的（`ReplaceFolderCloudId`），裡面的會議標成要重傳。共用資料夾不換（由 `GET shared` 決定）。
 - **還沒改、要實機確認**：`WasapiSource.Concerns` 在麥克風用系統預設時，任何裝置的狀態變了（接上螢幕的喇叭、藍牙耳機斷線）都會讓錄音重開一次。只看正在錄的那個裝置應該就夠，但要在真的電腦上確認：拔掉正在用的預設麥克風時，`DefaultDeviceChanged` 一定會來（虛擬機沒有音效裝置，測不出來）。
 - **測試**：`PerformanceTests`、`ProcessRunnerTests`、`RecorderTests`（即時逐字稿中斷）、`AppTests.MergingAndUndoingKeepTheVoiceChoice`、`EnterpriseTests`（`EditsMadeWhileDownloadingAreKept`、`SwitchingAccountsStopsTheRound`、`SigningInWhileRefreshingKeepsTheNewLogin`、`DeletingRemoteWaitsForTheRunningRound`、`SameNameFolderWithAnotherCloudIdIsAdopted`、`EmptyResultIsRemovedFromTheServer`）。
+
+### 11.88 介面盤點的修正（R160.21～R160.24，M§140、D275）
+
+- **先確認**（一律 `Dialogs.Confirm(…, destructive: true)`，字同 Mac）
+  - 重新轉錄：`MainWindow.RequestRetranscribe`（選單「重新轉錄（含說話者辨識）…」、升級的提示列）。要不要問由 `AppController.RetranscribeReplaces` 決定：有正式逐字稿、錄音在這台才問；只有即時的、轉錄失敗的直接轉；處理中、垃圾桶裡的不開。確認開著時換了會議就不做。
+  - 編輯會議紀錄：`NotesTabs.FinishEditor` 比 `MeetingNotes.Same(Notes, Base)`，改過才問；編輯畫面多了 Esc（同「取消」）。換分頁、換會議照舊自動存。
+  - 人物合併 `MainWindow.ConfirmMergePerson`；清除問答 `Dialogs.ClearQuestions`（會議頁、錄音中、問所有會議，題數從資料庫數）；刪除 key 在 `SettingsWindow.ConfirmDeleteKey`，說明寫認證管理員，刪完整欄重建、測試結果一起清掉。
+  - 停止分享的連結：分享的對話框已經是 `ContentDialog`，同時只能開一個，用裡面的確認頁（同「停止分享…」）。
+- **打到一半的字**
+  - 提問：`AskService.Drafts`（`AskDrafts`，會議 id；問所有會議是 0；只在記憶體）。`AskDrafts.Field` 把一個輸入框接上去：WinUI 的 `TextChanged` 是之後才來，換會議時先把上一場打的存起來再換；沒有自己改過的輸入框不寫回去（錄音中和會議頁是兩個輸入框、同一格）。
+  - 分享：收件人改用共用資料夾的 `ColleagueEmailsField`。收信箱、停用的原因是純函式（`ShareRecipients.Take`、`Blocked`）。輸入框有字時 `sheet.Primary` 先拿掉：主要按鈕停用時 `SheetDialog` 不理 Enter，這時 Enter 是「變成一顆」。輸入框空著按 Enter 走 `StartSharing`，跟按「分享」一樣會先出第一次的說明（原本直接送出）。
+  - 逐字稿單段：清空時「儲存」停用、寫原因，Enter 不理。
+- **切回會議**：`MainState.Select` 選到會議時不在「會議」就切回去；重讀清單時改選下一場的那次（`reloading`）不切，停在人物、詞彙頁不會被拉走。開始錄音、錄完、通知、會議連結、問答的出處本來就走 `Reveal`。
+- **分享的取消**：`ShareDialog.creating` 而且還沒有分享的內容，關掉就 `CancelShare`；剛傳完才取消的也不記成已分享、請伺服器刪掉。「更新內容」關掉照樣傳完。
+- **其他**：用詞修正改了正確寫法也收掉上一次的結果；語言偵測的模型停用時寫「正在錄音」；分享的「拷貝」按了寫「已拷貝」1.5 秒（主視窗的提示被對話框蓋住）；人物頁時間點的提示改成「跳到這裡」（只跳、不播放）。
+- **不重算**
+  - 逐字稿：`TranscriptTab` 記著列出來的內容是照什麼排的（這場、篩選、原文／精簡、能不能改、深淺色），一樣就不重排、不重找。原本篩選說話者或看精簡版時，每次重畫都換一份清單，捲動位置會跳。換篩選時停在同一段。
+  - 詞彙頁：清單沒重讀過（`MainState.ListsLoaded`）、設定和公司的詞沒變就不算簽名（要讀四張表）；打字後列出來的還是同一批詞時不重建清單。
+- **本來就沒有的問題**：換整理工具時設定頁整欄重建，沒存的 key 不會留著；會議中的畫面 Windows 沒有做，沒有「已截圖」。
+- **測試**：`UxConsistencyTests`（收件人、分享停用的原因、提問的草稿）、`AppTests.RetranscribeAsksOnlyWhenItReplacesTheTranscript`。DEBUG 指令 `requestui retranscribe|clearquestions <會議 id>`、`requestui mergeperson <人的 id> <另一位的 id>` 打開確認（同 Mac）。
+
