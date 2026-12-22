@@ -156,6 +156,8 @@ try {
     + `${content[lang].prefix}/download/iphone ${APP_STORE_URL} 302\n`).join('')
     + `/discord ${DISCORD} 302\n`);
   await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
+  // staging（shiyin-staging.weibuilds.com）的內容跟正式的官網一樣：整站 noindex，不讓搜尋引擎收成第二份（docs/website.md §14.1）
+  if (site !== 'https://shiyin.weibuilds.com') await appendFile(path.join(out, '_headers'), '\n/*\n  X-Robots-Tag: noindex\n');
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date, ios.date));
   // llms.txt 的說明文件：英文的主題總覽和小頁
   const docLinks = TOPICS.flatMap((t) => [

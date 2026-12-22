@@ -435,6 +435,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 - **`/favicon.ico`**：搜尋引擎不看 `<link rel="icon">` 也會直接抓這個網址（2026-10-21～11-03 Googlebot 抓了 5 次都是 404），`make-images.sh` 用 sips 從 icon.png 產生 48×48 的 ICO。
 - **作者**：結構化資料的作者（`Person`）網址是作者的網站 `https://www.weibuilds.com/`，`sameAs` 連 GitHub；頁尾有「Wei Builds」連過去（那邊的作品頁、文章也連回官網），讓搜尋引擎知道兩個網站是同一個人的。
 - **`*.pages.dev`**：Pages 專案自己的網址內容跟正式網域一樣，`_headers` 對它加 `X-Robots-Tag: noindex`。
+- **staging**：`shiyin-staging.weibuilds.com` 也是整份官網，`SITE_URL` 不是正式網址時 `build.mjs` 在 `_headers` 加全站的 `X-Robots-Tag: noindex`（robots.txt 照樣允許，Google 才看得到 noindex）。2026-12-22 以前沒有，Google 還沒收它（`site:` 0 筆）。
 - **爬蟲**：robots.txt 維持全部允許。搜尋用（OAI-SearchBot、PerplexityBot、Claude-SearchBot）和訓練用（GPTBot、ClaudeBot）都不擋：拾音是開源專案，被 AI 學到、推薦是好事。
 
 ### 14.2 指南（教學、比較）
