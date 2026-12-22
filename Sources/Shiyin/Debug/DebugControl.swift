@@ -894,6 +894,10 @@ enum DebugControl {
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
             }
+        case "scrollbench":   // scrollbench <起點 0～1> <每步幾點> <幾步> <輸出.json>：主視窗最高的捲動區每次捲幾點，量每步主執行緒的 CPU 毫秒數（design §21.12）
+            guard args.count > 4 else { return }
+            let from = Double(args[1]) ?? 0, step = CGFloat(Double(args[2]) ?? 60), count = Int(args[3]) ?? 100, output = args[4]
+            Task { @MainActor in write(await scrollBench(from: from, step: step, count: count), to: output) }
         case "offline":   // offline on|off|system：當成沒有網路、有網路、照這台電腦真的狀態（R164；執行中切換，不寫共用設定）
             NetworkStatus.testOverride = args.count > 1 ? (args[1] == "on" ? true : args[1] == "off" ? false : nil) : nil
         case "micpause": model.recorder.setMicPaused(args.count > 1 && args[1] == "on")   // micpause on|off：等於按錄音畫面的麥克風圖示（design §90）
@@ -1208,6 +1212,8 @@ enum DebugControl {
                     model.errorMessage = error.localizedDescription
                 }
             }
+        case "enrollsim":   // enrollsim <音檔>：「錄一段我的聲音」的「開始」用音檔，不開麥克風
+            Task { VoiceEnrollment.debugSamples = try? await AudioDecoder.decode(URL(fileURLWithPath: args[1])) }
         case "enrolldelete": model.deleteEnrollment()
         case "sidebar":   // sidebar people|meetings|glossary：側欄的「所有會議／人物／詞彙」（design §60.2、§103）
             model.sidebarMode = args.count > 1 ? SidebarMode(rawValue: args[1]) ?? .meetings : .meetings
@@ -1693,6 +1699,9 @@ enum DebugControl {
                 model.openExportSheet()
             } else { model.showExportSheet = false }
         // quit：照正常流程結束拾音（錄音中、有工作時等於在確認對話框按「結束」）
+        // livefail：即時逐字稿當成系統的辨識出錯（重新開始、超過次數只錄音）
+        case "livefail":
+            AppModel.shared.recorder.debugFailLive()
         case "quit":
             confirmQuit = true
             NSApp.terminate(nil)
@@ -2338,7 +2347,7 @@ enum DebugControl {
         ]
     }
 
-    private static func write(_ object: [String: Any], to path: String) {
+    static func write(_ object: [String: Any], to path: String) {
         guard JSONSerialization.isValidJSONObject(object),
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else { return }
         try? data.write(to: URL(fileURLWithPath: path))

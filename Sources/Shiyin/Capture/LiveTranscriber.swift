@@ -8,6 +8,9 @@ final class LiveTranscriber {
     let language: MeetingLanguage
     var onVolatile: ((String) -> Void)?
     var onFinal: ((Double, Double, String) -> Void)?
+    /// 辨識自己中斷了（系統的辨識出錯），不是呼叫的人 finish() 的：之後不會再有字
+    var onEnded: ((Error?) -> Void)?
+    private var finishing = false
 
     private var analyzer: SpeechAnalyzer?
     private var resultsTask: Task<Void, Never>?
@@ -125,8 +128,10 @@ final class LiveTranscriber {
                         if split { self?.finalizeEarly(result.range, analyzer: analyzer) }
                     }
                 }
+                self?.ended(nil)
             } catch {
                 log.error("live transcription ended: \(error.localizedDescription, privacy: .public)")
+                self?.ended(error)
             }
         }
     }
@@ -145,7 +150,14 @@ final class LiveTranscriber {
         Task { try? await analyzer.finalize(through: CMTime(seconds: through, preferredTimescale: 1000)) }
     }
 
+    private func ended(_ error: Error?) {
+        guard !finishing else { return }
+        feeder.finish()
+        onEnded?(error)
+    }
+
     func finish() async {
+        finishing = true
         feeder.finish()
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
         _ = await resultsTask?.value

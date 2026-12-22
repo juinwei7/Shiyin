@@ -35,6 +35,7 @@ final class RecordingIsland {
         timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { _ in
             MainActor.assumeIsolated { RecordingIsland.shared.update() }
         }
+        timer?.tolerance = 0.1
         // 換 app、換桌面、螢幕設定變了：重新放到目前在用的螢幕
         let workspace = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {

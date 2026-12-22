@@ -37,6 +37,7 @@ final class LiveActivityController {
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             MainActor.assumeIsolated { LiveActivityController.shared.sync() }
         }
+        timer?.tolerance = 0.2
     }
 
     func sync() {
@@ -106,6 +107,19 @@ final class LiveActivityController {
         current = nil
         Task { await activity.end(nil, dismissalPolicy: .immediate) }
         log.info("live activity ended")
+    }
+
+    /// 結束 app（錄音中）：馬上收掉系統的活動，不然島上會留著不會動的「錄音中」，到下次打開拾音才收（install）。
+    /// done 在背景叫；沒有活動時馬上叫。不能用 MainActor 的 Task 等：結束時主佇列可能不再執行別的工作（design §20.12）
+    func endNow(_ done: @escaping @Sendable () -> Void) {
+        timer?.invalidate()
+        stopObserving()
+        guard let activity else { done(); return }
+        self.activity = nil
+        Task.detached {
+            await activity.end(nil, dismissalPolicy: .immediate)
+            done()
+        }
     }
 
     // MARK: 按鈕（design §57.5、D274）

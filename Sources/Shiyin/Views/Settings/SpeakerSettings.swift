@@ -141,20 +141,20 @@ struct VoiceEnrollmentSheet: View {
     @State private var name = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("錄一段我的聲音").font(.title3.bold())
-            Text("按「開始」，用平常開會說話的音量唸下面這段（約 20～30 秒），唸完按「完成」。拾音只用這段聲音算出你的聲音特徵，算完就刪掉錄音。")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Text("名字")
-                TextField("名字", text: $name).textFieldStyle(.roundedBorder)
+        // 同其他彈窗的樣子（R106、design §80）
+        VStack(alignment: .leading, spacing: 16) {
+            SheetHeader(title: String(localized: "錄一段我的聲音"),
+                        subtitle: String(localized: "按「開始」，用平常開會說話的音量唸下面這段（約 20～30 秒），唸完按「完成」。拾音只用這段聲音算出你的聲音特徵，算完就刪掉錄音。"))
+            VStack(alignment: .leading, spacing: 6) {
+                SheetFieldLabel(String(localized: "名字"))
+                SheetTextField(placeholder: String(localized: "名字"), text: $name)
             }
             Text(VoiceEnrollment.passage)
                 .font(.title3)
                 .lineSpacing(6)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {
                 LevelMeter { [enrollment] in enrollment.level }
@@ -167,32 +167,44 @@ struct VoiceEnrollmentSheet: View {
             if case .failed(let message) = enrollment.phase {
                 Text(message).font(.callout).foregroundStyle(Color.signal).fixedSize(horizontal: false, vertical: true)
             }
-            HStack {
+            HStack(spacing: 10) {
                 Spacer()
                 Button("取消") { enrollment.cancel(); dismiss() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary))
                     .keyboardShortcut(.cancelAction)
                 switch enrollment.phase {
                 case .recording:
-                    Button("完成") { save() }
-                        .keyboardShortcut(.defaultAction)
-                        .disabled(!enrollment.canFinish || name.trimmingCharacters(in: .whitespaces).isEmpty)
+                    finishButton
+                case .recorded:
+                    // 錄滿 40 秒自動停了：照樣按「完成」存，或重錄（原本「完成」不見了，唸完整段反而存不了）
+                    Button("重新開始") { enrollment.start() }.buttonStyle(SheetPillButtonStyle(.secondary))
+                    finishButton
                 case .computing:
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).frame(minWidth: 68, minHeight: 34)
                 case .idle, .failed:
                     Button(enrollment.seconds > 0 ? "重新開始" : "開始") { enrollment.start() }
+                        .buttonStyle(SheetPillButtonStyle(.primary))
                         .keyboardShortcut(.defaultAction)
                 }
             }
         }
-        .padding(20)
-        .frame(width: 520)
+        .sheetChrome(width: 520)
         .onAppear { name = model.enrollmentDefaultName }
         .onDisappear { enrollment.cancel() }
     }
 
+    private var finishButton: some View {
+        Button("完成") { save() }
+            .buttonStyle(SheetPillButtonStyle(.primary))
+            .keyboardShortcut(.defaultAction)
+            .disabled(!enrollment.canFinish || name.trimmingCharacters(in: .whitespaces).isEmpty)
+            .help(name.trimmingCharacters(in: .whitespaces).isEmpty ? String(localized: "先填名字")
+                  : enrollment.canFinish ? "" : String(localized: "再多唸一點：有聲音的部分要 10 秒以上。"))
+    }
+
     private var status: String {
         switch enrollment.phase {
-        case .recording:
+        case .recording, .recorded:
             return String(localized: "已錄 \(Int(enrollment.seconds)) 秒・有聲音的部分 \(Int(enrollment.voicedSeconds)) 秒（要 10 秒以上）")
         case .computing:
             return String(localized: "正在算聲音特徵…第一次要先下載說話者辨識的模型")

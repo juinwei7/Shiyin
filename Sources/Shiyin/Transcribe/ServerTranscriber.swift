@@ -174,9 +174,16 @@ struct ServerTranscriber {
                     try await Task.sleep(for: .seconds(state.status == "running" ? 2 : 5))
                 case "done":
                     progress(0.9)
-                    var remote = try await result(id!)
-                    remote.id = id
-                    return remote
+                    do {
+                        var remote = try await result(id!)
+                        remote.id = id
+                        return remote
+                    } catch WhisperError.empty {
+                        // 沒有內容：同下面的 failed，伺服器上那份刪掉，不要留到過期、重試時又拿到同一份
+                        await delete(id)
+                        onRemoteId(nil)
+                        throw WhisperError.empty
+                    }
                 case "failed":
                     await delete(id)
                     onRemoteId(nil)

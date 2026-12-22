@@ -7,7 +7,8 @@ import Observation
 @Observable
 final class VoiceEnrollment {
     enum Phase: Equatable {
-        case idle, recording, computing
+        /// recorded：錄滿 40 秒自動停了，等使用者按「完成」或重錄
+        case idle, recording, recorded, computing
         case failed(String)
     }
 
@@ -30,9 +31,12 @@ final class VoiceEnrollment {
     @ObservationIgnored private var processed = 0
     @ObservationIgnored private var zeroSeconds = 0.0
 
-    var canFinish: Bool { phase == .recording && voicedSeconds >= Self.minVoicedSeconds }
+    var canFinish: Bool { (phase == .recording || phase == .recorded) && voicedSeconds >= Self.minVoicedSeconds }
 
     func start() {
+        #if DEBUG
+        if let samples = Self.debugSamples { debugStart(samples); return }
+        #endif
         stopCapture()
         buffer.reset()
         (processed, seconds, voicedSeconds, zeroSeconds, level, micSilent) = (0, 0, 0, 0, 0, false)
@@ -46,6 +50,24 @@ final class VoiceEnrollment {
             return
         }
         self.source = source
+        startTicking()
+    }
+
+    #if DEBUG
+    /// shiyinctl enrollsim <音檔>：之後按「開始」都用這段，不開麥克風
+    static var debugSamples: [Float]?
+
+    /// 不開麥克風，用這段音訊當成剛錄到的（單元測試、截圖）
+    func debugStart(_ samples: [Float]) {
+        stopCapture()
+        buffer.reset()
+        (processed, seconds, voicedSeconds, zeroSeconds, level, micSilent) = (0, 0, 0, 0, 0, false)
+        buffer.append(samples)
+        startTicking()
+    }
+    #endif
+
+    private func startTicking() {
         phase = .recording
         timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
@@ -68,7 +90,10 @@ final class VoiceEnrollment {
         seconds = Double(samples.count) / CaptureFormat.sampleRate
         let silent = zeroSeconds >= 3
         if silent != micSilent { micSilent = silent }
-        if seconds >= Self.maxSeconds { stopCapture() }
+        if seconds >= Self.maxSeconds {
+            stopCapture()
+            phase = .recorded
+        }
     }
 
     func cancel() {

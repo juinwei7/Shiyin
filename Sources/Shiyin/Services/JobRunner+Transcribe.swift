@@ -32,7 +32,9 @@ extension JobRunner {
         let payload = (try? JSONDecoder().decode(TranscribePayload.self, from: Data((job.payload ?? "{}").utf8))) ?? TranscribePayload()
         // 沒人說話太久而自動停止的錄音：只轉錄到最後說話後 15 秒，錄音檔不動（design §35.3、R48.3）
         let until = payload.until
-        let trimmed = try until.flatMap { try AudioTrim.prefix(of: meeting.audioURL, seconds: $0) }
+        let audio = meeting.audioURL
+        // 複製前段（幾小時的錄音幾百 MB）在背景做
+        let trimmed = until == nil ? nil : try await Task.detached { try AudioTrim.prefix(of: audio, seconds: until!) }.value
         defer { if let trimmed { try? FileManager.default.removeItem(at: trimmed.deletingLastPathComponent()) } }
         if let until, trimmed != nil { log.info("transcribing only the first \(Int(until))s (idle auto-stop)") }
         // 正式轉錄前用整場確認語言（design §138.3）：只看要轉的那段，換了就用新的語言轉（那個語言的模型還沒有就開始下載，這一場同 D35）；
@@ -41,13 +43,15 @@ extension JobRunner {
         let detected = await checkLanguage(meeting, audio: trimmed ?? meeting.audioURL, uploaded: payload.remoteId != nil)
         if let detected {
             meeting.language = detected.rawValue
-            if !AppSettings.useSystemTranscriber { onModelNeeded?(detected) }
+            // 用企業伺服器、拾音雲端轉的不用這台的模型
+            if !AppSettings.useSystemTranscriber, !AppSettings.usesEnterpriseTranscription { onModelNeeded?(detected) }
         }
         let saveDetected = { [db] in
             // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動）
             guard let detected, (try? db.meeting(job.meetingId))?.languageSource != LanguageSource.manual.rawValue else { return }
             try? db.setLanguage(job.meetingId, detected, source: .detected, detectedFrom: original)
         }
+        guard isStillRunning(job) else { return }   // 確認語言要讀整個錄音，這段時間按了取消
         let glossary = try await transcriptionGlossary(job.meetingId)
         func makePipeline(local: Bool) throws -> TranscriptionPipeline {
             var pipeline = TranscriptionPipeline(options: .current(language: meeting.meetingLanguage,

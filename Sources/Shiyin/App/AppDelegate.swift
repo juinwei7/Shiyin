@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -114,13 +115,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         if recording { model.recorder.stop() }
         model.runner.terminateAll()
-        guard WhisperContexts.active > 0 else { return .terminateNow }
+        // 錄音中系統的即時動態：收掉再結束，最多等 1.5 秒
+        let activityEnded = OSAllocatedUnfairLock(initialState: true)
+        #if SHIYIN_LIVE_ACTIVITY
+        if recording, #available(macOS 27.3, *) {
+            activityEnded.withLock { $0 = false }
+            LiveActivityController.shared.endNow { activityEnded.withLock { $0 = true } }
+        }
+        #endif
+        guard WhisperContexts.active > 0 || !activityEnded.withLock({ $0 }) else { return .terminateNow }
         let started = Date()
         let timer = Timer(timeInterval: 0.1, repeats: true) { timer in
             let waited = Date().timeIntervalSince(started)
-            guard WhisperContexts.active == 0 || waited >= 10 else { return }
+            guard WhisperContexts.active == 0 || waited >= 10, activityEnded.withLock({ $0 }) || waited >= 1.5 else { return }
             timer.invalidate()
-            log.info("terminate: whisper stopped after \(String(format: "%.1f", waited), privacy: .public)s")
+            log.info("terminate: whisper, live activity stopped after \(String(format: "%.1f", waited), privacy: .public)s")
             NSApp.reply(toApplicationShouldTerminate: true)
         }
         RunLoop.main.add(timer, forMode: .common)

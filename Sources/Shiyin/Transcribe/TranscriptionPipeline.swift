@@ -204,6 +204,7 @@ struct TranscriptionPipeline {
 
     /// 回傳 nil 表示中途被取消
     func run(_ audio: URL) async throws -> TranscriptionResult? {
+        guard shouldContinue() else { return nil }
         guard options.echoCancel else { return try await runFile(audio) }
         // 喇叭的回音（design §97）：先做一份扣掉回音的暫存檔，後面的轉錄、說話者辨識都讀它；沒有回音時照原本的錄音
         stage(String(localized: "消除回音"))
@@ -401,9 +402,13 @@ struct TranscriptionPipeline {
         stage(String(localized: "轉錄"))
         let control = WhisperEngine.Control { report(share + $0 * (1 - share)) }
         setCancel { control.cancel() }
-        let chunks = QwenEngine.chunks(samples, turns: output?.turns ?? [], maxSeconds: options.tuning?.qwenChunkSeconds ?? QwenEngine.maxChunkSeconds,
-                                       anyChange: options.tuning?.qwenCutsAny ?? false, splitMixed: options.tuning?.qwenSplitMixed ?? true)
-        let segments = try await Task.detached(priority: .userInitiated) { try transcribe(samples, chunks, control) }.value
+        let (turns, tuning) = (output?.turns ?? [], options.tuning)
+        // 分段要掃過整段聲音的能量（幾小時的會議要好幾秒），跟轉錄一起在背景
+        let (chunks, segments) = try await Task.detached(priority: .userInitiated) {
+            let chunks = QwenEngine.chunks(samples, turns: turns, maxSeconds: tuning?.qwenChunkSeconds ?? QwenEngine.maxChunkSeconds,
+                                           anyChange: tuning?.qwenCutsAny ?? false, splitMixed: tuning?.qwenSplitMixed ?? true)
+            return (chunks, try transcribe(samples, chunks, control))
+        }.value
         guard shouldContinue() else { return nil }
         var speakers: [Int?] = segments.map { _ in nil }
         var voices: [Int: SpeakerVoice] = [:]

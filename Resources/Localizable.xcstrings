@@ -6940,6 +6940,23 @@
         }
       }
     },
+    "先填名字": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先填名字"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a name first"
+          }
+        }
+      }
+    },
     "先填錯誤寫法": {
       "extractionState": "manual",
       "localizations": {
@@ -10398,6 +10415,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The live transcript, transcription and speaker recognition all run on this Mac without the internet. Translation uses macOS's built-in translation, also on this Mac."
+          }
+        }
+      }
+    },
+    "即時逐字稿中斷了，錄音照常進行，錄完會正式轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "实时文字稿中断了，录音照常进行，录完会正式转写"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The live transcript stopped. Recording continues, and the meeting will be fully transcribed when you finish."
           }
         }
       }
