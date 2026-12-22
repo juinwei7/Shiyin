@@ -186,7 +186,14 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                             break;
                         case "done":
                             Progress(1);
-                            return await Fetch(id, cancel) with { RemoteId = id };
+                            try { return await Fetch(id, cancel) with { RemoteId = id }; }
+                            catch (WhisperException e) when (e.Kind == WhisperErrorKind.Empty)
+                            {
+                                // 沒有內容：同下面的 failed，伺服器上那份刪掉，不要留到過期、重試時又拿到同一份
+                                await Delete(id);
+                                OnRemoteId(null);
+                                throw;
+                            }
                         case "failed":
                             await Delete(id);
                             OnRemoteId(null);

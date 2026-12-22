@@ -73,6 +73,8 @@ public sealed partial class EnterpriseTests : IDisposable
         /// <summary>收到第一塊之後伺服器忙（代理、伺服器出狀況）：之後的請求都回 503，直到測試清掉 Busy</summary>
         public bool DropAfterFirstChunk;
         public bool Busy;
+        /// <summary>轉完了、沒有任何段落</summary>
+        public bool EmptyResult;
         /// <summary>之後的請求都回 500 server_error（伺服器出錯，R93 算「連不上」）</summary>
         public bool ServerError;
         public string? LastLlmAuth;
@@ -320,6 +322,7 @@ public sealed partial class EnterpriseTests : IDisposable
                     return;
                 case ("GET", "/api/v1/transcriptions/job1/result"):
                     OnResult?.Invoke();
+                    if (EmptyResult) { await Json(c, 200, new JsonObject { ["engine"] = "breeze", ["segments"] = new JsonArray() }); return; }
                     await Json(c, 200, JsonNode.Parse("""
                         {"engine":"breeze","transcribedWith":"breeze","duration":4.0,"seams":[],
                          "segments":[{"start":0,"end":2,"text":"大家好","lowConfidence":false,"speaker":1,"channel":null},
@@ -931,6 +934,24 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.False(new ServerTranscriber.SwitchToLocalException().Automatic);
     }
 
+    /// <summary>伺服器轉完說沒有內容：伺服器上那份刪掉、工作 id 清掉，重試時不會又拿到同一份</summary>
+    [Fact]
+    public async Task EmptyResultIsRemovedFromTheServer()
+    {
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        fake.EmptyResult = true;
+        var ids = new List<string?>();
+        var transcriber = new ServerTranscriber(server)
+        {
+            OnRemoteId = ids.Add, PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
+        };
+        var e = await Assert.ThrowsAsync<Shiyin.Whisper.WhisperException>(() => transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
+        Assert.Equal(Shiyin.Whisper.WhisperErrorKind.Empty, e.Kind);
+        Assert.Equal(["job1", null], ids);
+        Assert.Equal("none", fake.JobStatus);
+    }
+
     [Fact]
     public async Task BusyServerKeepsWaiting()
     {
@@ -1102,6 +1123,9 @@ public sealed partial class EnterpriseTests : IDisposable
             await Finished(detected);
             Assert.Equal("en", JsonNode.Parse(fake.LastSettings!)!["language"]!.GetValue<string>());
             Assert.Equal(("en", "detected", (string?)"zh"), State(detected));
+            // 在伺服器上轉：這台不下載那個語言的模型
+            Assert.IsNotType<ModelStore.State.Downloading>(models.StateOf(ModelStore.Model.Breeze));
+            Assert.IsNotType<ModelStore.State.Failed>(models.StateOf(ModelStore.Model.Breeze));
             // 偵測完、還沒存語言時使用者改成日文：照他選的，沒有「改回」
             long chosen = 0;
             fake.OnCreate = () => db.SetLanguage(chosen, MeetingLanguage.Ja, LanguageSource.Manual);

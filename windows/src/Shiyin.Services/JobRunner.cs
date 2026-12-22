@@ -499,11 +499,19 @@ public sealed partial class JobRunner
         // 正式轉錄前用整場確認語言（M§138.3，同 Mac）：只看要轉的那段，換了就用新的語言轉（那個語言的模型還沒有就開始下載，這一場同 D35）；
         // 轉完、或送上伺服器之後才存（記下換掉之前的語言給會議頁「改回」），中途取消、失敗不留
         var original = meeting.MeetingLanguage;
-        var detected = CheckLanguage(meeting, trimmed ?? paths.AudioPath(meeting), payload.RemoteId is not null, cancel);
+        MeetingLanguage? detected;
+        try { detected = CheckLanguage(meeting, trimmed ?? paths.AudioPath(meeting), payload.RemoteId is not null, cancel); }
+        catch when (trimmed is not null)
+        {
+            // 確認到一半按了取消：複製出來的前段（可能幾百 MB）不留
+            try { Directory.Delete(Path.GetDirectoryName(trimmed)!, true); } catch (IOException) { }
+            throw;
+        }
         if (detected is { } detectedLanguage)
         {
             meeting.Language = detectedLanguage.Code();
-            if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Transcription(detectedLanguage, settings.TranscriptionEngine));
+            // 用企業伺服器、拾音雲端轉的不用這台的模型（改在這台轉時才下載，見下面的 SwitchToLocalException）
+            if (!settings.UseFastTranscriber && !TranscribesOnServer(job, payload)) models.AutoStart(ModelStore.Transcription(detectedLanguage, settings.TranscriptionEngine));
         }
         // 轉錄途中使用者自己選了語言：照他選的（R166.3 手動選的不動，同 Mac）
         void SaveDetected()
@@ -533,7 +541,7 @@ public sealed partial class JobRunner
                     // 連不上太久自動改的（R93）發通知
                     state.Server = null;
                     if (switched.Automatic) ServerFallback?.Invoke(job.MeetingId);
-                    if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Model.Breeze);
+                    if (!settings.UseFastTranscriber) models.AutoStart(ModelStore.Transcription(meeting.MeetingLanguage, settings.TranscriptionEngine));
                     models.AutoStart(ModelStore.Model.Diarization);
                 }
             }
