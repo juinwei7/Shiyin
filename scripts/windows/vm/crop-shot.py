@@ -11,8 +11,8 @@ edge = 2 if scale >= 1.5 else 1
 box = [edge, edge, w - edge, h - edge]
 if (box[2] - box[0]) % 2: box[2] -= 1
 if (box[3] - box[1]) % 2: box[3] -= 1
-# 縮成 960 寬時高度也要是偶數（make-images.sh 的規則）：不是的話上下各再裁 1 px
-while ((box[3] - box[1]) * 960 + (box[2] - box[0]) // 2) // (box[2] - box[0]) % 2:
+# 縮成 960 寬時高度也要是偶數（make-images.sh 的規則；sips 有時捨去、有時進位，兩種都要偶數）：不是的話上下各再裁 1 px
+while ((box[3] - box[1]) * 960 // (box[2] - box[0])) % 2 or ((box[3] - box[1]) * 960 + (box[2] - box[0]) // 2) // (box[2] - box[0]) % 2:
     box[1] += 1; box[3] -= 1
 im = im.crop(tuple(box))
 w, h = im.size

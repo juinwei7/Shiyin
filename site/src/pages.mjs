@@ -235,16 +235,17 @@ function footer(lang, { windows, href, others }) {
 }
 
 // 截圖：優先用 AVIF（960 寬和原尺寸），PNG 當備援。first 是第一屏那張，不延後載入
-// win：Windows 版的截圖（docs/images/windows，1418×946，§16.1，只有深色）；size：尺寸不一樣的截圖（Windows 的心智圖）。
+// win：Windows 版的截圖（docs/images/windows，§16.1）。只給首屏的 summary 用：1778×1064、淺色深色各一張；其他 Windows 截圖網頁上沒用，
+// 沒有深色版、尺寸也不同。size：尺寸不一樣的截圖
 // Mac 的截圖 2400×1560，淺色、深色各一張，照訪客的系統選（docs/website.md §16.5）
-function shot(lang, name, alt, { first = false, caption = '', win = false, size = null } = {}) {
+function shot(lang, name, alt, { first = false, caption = '', win = false, size = null, narrow = '' } = {}) {
   const dir = content[lang].images + (win ? '/windows' : '');
-  const [width, height] = size ?? (win ? [1418, 946] : [2400, 1560]);
+  const [width, height] = size ?? (win ? [1778, 1064] : [2400, 1560]);
   const loading = first ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"';
-  const sizes = 'sizes="(max-width: 1000px) calc(100vw - 40px), 960px"';
-  const dark = win ? '' : `
-  <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="${dir}/${name}-dark-960.avif 960w, ${dir}/${name}-dark.avif ${width}w" ${sizes}>`;
-  return `<picture>${dark}
+  // narrow：手機上裁切過的圖實際畫得比框寬，照畫出來的寬度挑檔案
+  const sizes = `sizes="${narrow ? `(max-width: 700px) ${narrow}, ` : ''}(max-width: 1000px) calc(100vw - 40px), 960px"`;
+  return `<picture>
+  <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="${dir}/${name}-dark-960.avif 960w, ${dir}/${name}-dark.avif ${width}w" ${sizes}>
   <source type="image/avif" srcset="${dir}/${name}-960.avif 960w, ${dir}/${name}.avif ${width}w" ${sizes}>
   <img class="shot" src="${dir}/${name}.png" width="${width}" height="${height}" alt="${escape(alt)}" ${loading}>
 </picture>${caption ? `\n<figcaption>${caption}</figcaption>` : ''}`;
@@ -649,8 +650,8 @@ export function windowsPage({ lang, site, css, scenesCss, releases, windows: win
   <small><span${altFor('mac', c.intro.small)}${altFor('iphone', ip.small)}>${w.small}</span>${alsoLine(lang, { page: 'windows', win })}</small>
 </section>
 
-<figure class="wide">
-${shot(lang, 'summary', w.shots.summary, { first: true, win: true })}
+<figure class="wide win-hero">
+${shot(lang, 'summary', w.shots.summary, { first: true, win: true, narrow: '160vw' })}
 </figure>
 </div>
 

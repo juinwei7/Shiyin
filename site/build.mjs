@@ -38,7 +38,7 @@ const cloudPages = process.env.SHIYIN_CLOUD_PAGES === '1';
 const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
 const SHOTS = [
   ...['', 'en/'].flatMap((dir) => NAMES.flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
-  ...['windows/', 'en/windows/'].flatMap((dir) => NAMES.map((name) => `docs/images/${dir}${name}.png`)),
+  ...['windows/', 'en/windows/'].flatMap((dir) => [...NAMES, 'summary-dark'].map((name) => `docs/images/${dir}${name}.png`)),
   ...['iphone/', 'en/iphone/'].flatMap((dir) => ['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `docs/images/${dir}${name}.png`)),
 ];
 

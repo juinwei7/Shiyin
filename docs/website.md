@@ -555,7 +555,7 @@ app 加了在主視窗看得到的功能時，示範也要補上，不然官網�
 | 電腦效能（在下載區的需求表下面） | 只寫量過或確定的事：NVIDIA 顯示卡最快（RTX 3060 的實測、驅動 527 版以後、顯示記憶體建議 4 GB 以上，轉錄模型約 1.7 GB）；只用 CPU 比較慢（同一台桌機的實測，筆電可能比會議本身還久；轉錄最多用 8 個執行緒）；等不及時改用快速辨識（設定 → 轉錄 → 正式轉錄，比較不準、不參考詞彙表）；錄音中的即時逐字稿約用一個核心的三分之一（R27 R2.1 的實測）；AMD 顯示卡自動下載加速元件、用顯示卡轉錄（不寫速度）；ARM 的電腦、Intel 顯示卡只用 CPU。不寫沒量過的 CPU 等級、顯示卡型號清單；有更多電腦的實測再補成表 |
 | 常見問題 | 要付費嗎、沒有 NVIDIA 顯示卡可以用嗎（AMD 也會用顯示卡，其他用 CPU）、為什麼 Windows 會擋下來、Mac 和 Windows 的會議可以互通嗎（.shiyin 封包，聲紋不互通）、需要網路嗎、支援 Windows 10 嗎 |
 
-- 截圖（Windows 版真的畫面，深色模式，跟 Mac 的截圖同一份示範資料）：`docs/images/windows/`、`docs/images/en/windows/`（日文版用英文的），五張 summary、recording、transcript、mindmap、organize（5.0）。虛擬機調成 150%（桌面 1728×1044，§16.4），視窗 960×640，截出來 1422×951，裁掉四周 2 px 的視窗邊框，成為 1418×946，四角照 Windows 11 的圓角（8 DIP）改成透明。AVIF 1418、960 寬兩種。**整個視窗要在工作列上面**（`snapwin.ps1 place` 的 `-Top`，預設 6）：壓到工作列時底部會被蓋住，裁掉之後播放鍵像被切掉。**長寬要是偶數（960 寬的版本也是，1418×946 → 960×640）**：sips 轉奇數尺寸的圖會產生壞掉的 AVIF（grid 不對），Chrome 看得到，Safari 和用 libavif 的瀏覽器一片空白。`make-images.sh` 遇到奇數尺寸會停下來。心智圖（mindmap）例外：Windows 的側欄不能收，960 寬放不下整張圖，改在 125% 拍 1340×780 的視窗，裁成 1656×962（`pages.mjs` 的 `shot()` 帶 `size`）。
+- 截圖（Windows 版真的畫面，跟 Mac 的截圖同一份示範資料）：`docs/images/windows/`、`docs/images/en/windows/`（日文版用英文的）。**首屏用的 summary 淺色、深色各一張**（`summary.png`、`summary-dark.png`，2026-12-22 起）：虛擬機 150%（桌面 1920×1200，§16.4），視窗 1200×720，截出來 1782×1071，裁掉四周 2 px 的視窗邊框、上下再各裁到 960 寬是偶數，成為 1778×1064。其他四張 recording、transcript、mindmap、organize（5.0，網頁上已經換成動畫）只有深色：150%、視窗 960×640，1418×946。四角照 Windows 11 的圓角（8 DIP）改成透明。AVIF 原尺寸、960 寬兩種。**整個視窗要在工作列上面**（`snapwin.ps1 place` 的 `-Top`，預設 6）：壓到工作列時底部會被蓋住，裁掉之後播放鍵像被切掉。**長寬要是偶數（960 寬的版本也是，1418×946 → 960×640；`make-images.sh` 看轉出來的實際檔案）**：sips 轉奇數尺寸的圖會產生壞掉的 AVIF（grid 不對），Chrome 看得到，Safari 和用 libavif 的瀏覽器一片空白。`make-images.sh` 遇到奇數尺寸會停下來。心智圖（mindmap）例外：Windows 的側欄不能收，960 寬放不下整張圖，改在 125% 拍 1340×780 的視窗，裁成 1656×960。
 - 結構化資料：`SoftwareApplication`（operatingSystem 是 Windows 11、下載網址是 x64 的安裝檔、截圖是 Windows 的）、`FAQPage`。sitemap 加這三頁（lastmod 用 Windows 版的發布日期）。
 - 分享預覽圖全站共用一張（`og.png`、`og-en.png`、`og-ja.png`，`site/og.html` 截的）：標題「Mac 和 Windows 的會議紀錄 app」（英文 A meeting-notes app for Mac and Windows、日文 Mac と Windows の議事録アプリ），右邊 Mac 的截圖在後面露出紅黃綠、Windows 的截圖在前面露出視窗按鈕。首頁的標題、說明照樣以 Mac 為主（搜尋只看那些），預覽圖是貼到 Threads、LINE 時給人看的，兩個平台都要看得到。換圖時 `content.mjs` 的網址把 `?v=` 加一：Threads、Facebook 依圖片網址快取，同一個網址不會重抓。
 
@@ -578,6 +578,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 解析度和縮放：UTM 會把高度定在視窗的高度（1044），這個高度最多 150%。用 `DisplayConfigSetDeviceInfo`（設定 app 用的同一個）改縮放，app 不用重開。截圖用 DWM 的外框（`DWMWA_EXTENDED_FRAME_BOUNDS`）和 `CopyFromScreen`，截圖的程式要宣告支援高 DPI（`SetThreadDpiAwarenessContext`），不然座標會被換算。
 - 專案在有 iCloud 同步的桌面：`make-images.sh` 短時間內重寫同一個檔案時，iCloud 會留下「summary 2.avif」這種衝突副本（舊的內容），commit 前用 `git status` 看有沒有沒加進 git 的副本，刪掉。
 - 工具在 `scripts/windows/vm/ps/`：`display.ps1`（解析度）、`dpi.ps1`（縮放）、`snapwin.ps1`（放好視窗、截圖）、`clickname.ps1`（用虛擬機的滑鼠點元件）、`setnotes.ps1`（填輸入框），用 `insession.sh` 在桌面跑。截完把縮放改回 100%、解析度改回 1024×768。
+- 首屏的 summary（2026-12-22）：示範資料用 Mac 的 `~/Library/Caches/ShiyinDemo2/home`、`ShiyinDemo2EN/home`（`sqlite3 .backup` 加 `audio/`，`models` 做連結），放虛擬機 `C:\ShiyinShoot`、`C:\ShiyinShootEN`；`settings.json` 要有 `hasCompletedOnboarding`、`hasSeenGuide`、`accountPromptShown`、`accountPromptCloud`（不然會跳帳號的提示）。`select 1`、`seekitem 252 summary:2`（英文 210）讓「上市日期延後」那條亮起來，點一下「紀錄」分頁（螢幕座標 566,295）讓標題列是使用中、焦點框收起來。右下角的 OneDrive「開啟 Windows 備份」提示要按「不，謝謝」，只關程序不會消失。拍完刪掉兩個資料夾（先 `cmd /c rmdir` 掉 `models` 連結）、縮放和解析度、深淺色改回原本的。
 - 紀錄：點「紀錄」分頁讓焦點離開搜尋框（Lumio 那場，英文是 Kickoff 那場）；逐字稿：點 00:24（英文 00:22）那一段的時間，**再點一次「逐字稿」分頁**讓「從 00:24 開始播放」的提示框消失（只把滑鼠移開，提示框會留著）；錄音：`record-sim` 用 Lumio 的錄音（英文用定價那場），筆記用 UI Automation 填兩行，再點側欄讓筆記框沒有焦點，約 30 秒時截（4.1 的錄音畫面沒改，錄音的截圖沿用）。點擊用虛擬機裡的滑鼠（只送進虛擬機）。紀錄的播放位置 `seek 27.5`（英文 125），讓議題帶中間的一段亮起來（4.6）。
 - 心智圖（4.6）：`notesview mindmap`，`dpi.ps1 125`、`snapwin.ps1 place … -Width 1340 -Height 780`（125% 時視窗最高約 780），中文 `select 3`、英文 `select 2`，`seek 100`；點「心智圖」（英文 Mind map）讓焦點離開搜尋框，`ps/wheel.ps1 1620 450 -6 1722 600` 捲到底（整張圖露出來，滑鼠移到視窗外，捲軸和提示框才會收起來），截完 `dpi.ps1 150` 或 100。裁切：`python3 scripts/windows/vm/crop-shot.py <截圖> <輸出> 1.25`（150% 的不用給縮放；會自動湊成偶數、四角透明）。拍完把兩個示範資料夾的 `notesView` 改回 list。
 - 解析度（2026-11-17 起）：UTM 的視窗變小後虛擬機只有 1280×908，150% 放不下，拍之前 `display.ps1 set 1920 1200`（第一次有時會被釘回 908 高，再設一次並確認）；150% 時工作區底在 1128、125% 在 1140。拍完改回：先 `set 1280 1024` 才會變回 1280×908（直接 `set 1280 908` 回 -1）。（以前桌面是 1728×1044，`-Top 6` 整個在工作列上面。）OneDrive 的「開啟 Windows 備份」提示框會蓋在右下角、被截進去：`Stop-Process -Name OneDrive`，並把 `HKCU\…\Run` 的 OneDrive 拿掉（2026-10-25 已拿掉）。
@@ -598,7 +599,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 使用者覺得官網的截圖比較亂：原本的截圖是 960×672 的小視窗（字相對視窗大、擠）、只有深色、中文版的逐字稿是英文的 AMI 會議、說話者叫「說話者 1」、紀錄那場只有 1 分鐘。改成：
 
 - **大小**：視窗 1200×780（`windowsize 1200 780`），截出來 2400×1560。官網最多顯示 960 寬，再大字會小到看不清楚（1280 寬時網頁上的字約 10 px）。
-- **淺色、深色各一套**：`docs/images/<name>.png` 是淺色、`<name>-dark.png` 是深色（英文在 `docs/images/en/`）。官網的 `<picture>` 先放 `media="(prefers-color-scheme: dark)"` 的深色來源，再放淺色；README 也用 `<picture>`。Windows 的截圖照舊只有深色。分享預覽圖（`site/og.html`）用 Mac 的深色那張，跟 Windows 的深色截圖放在一起。
+- **淺色、深色各一套**：`docs/images/<name>.png` 是淺色、`<name>-dark.png` 是深色（英文在 `docs/images/en/`）。官網的 `<picture>` 先放 `media="(prefers-color-scheme: dark)"` 的深色來源，再放淺色；README 也用 `<picture>`。Windows 的截圖只有首屏那張（summary）有淺色、深色兩張（§16.1）。分享預覽圖（`site/og.html`）用 Mac 的深色那張，跟 Windows 的深色截圖放在一起。
 - **示範會議**：`scripts/dev/site-shots/make-demo-zh.py`、`make-demo-en.py` 產生 fixtures 格式的 JSON（`python3 -I make-demo-zh.py demo-zh.json`）：虛構的「Lumio 秋季新品上市規劃會議」（英文 Lumio Fall Launch Planning），四個人都有名字（林佳怡、陳志明、王建宏、張雅婷；Emma Lin、Daniel Chen、Kevin Wang、Grace Chang），約 18／14 分鐘、65 段逐字稿、五個議題，中文版中文夾英文（Instagram、KOL、Oatly、PayLink、POS、Uber Eats…）；紀錄照 app 的格式寫好（摘要、決議、待辦、未決問題、議題、每個人的重點、兩題待確認）。另外九場只有標題和兩句的會議，分進「Lumio 新品上市」「客戶訪談」「設計評審」三個資料夾和「其他會議」。舊的 `organize-*.sql`（資料夾還是名字的時候）拿掉。
 - **資料夾**：`~/Library/Caches/ShiyinDemo2/home`（中文）、`ShiyinDemo2EN/home`（英文），`models` 連到正式的資料夾。DEBUG 版用這個 `SHIYIN_HOME` 開（英文加 `-AppleLanguages "(en)" -defaultMeetingLanguage en`，共用設定的預設會議語言是中文時錄音會先當中文），`seedfixtures <demo.json>`；主角會議的錄音放一段同長度的靜音 `audio/1.m4a`（只為了播放條、時間點能點）。
 - **拍法**（每張淺色、深色各拍一次，`appearance light|dark`）：`closewindow onboarding`、`windowlevel main desktop`、`floatothers off`、`windowsize 1200 780`、`sidebarexpand folderid:1 on`、選主角會議。
@@ -939,7 +940,7 @@ App Store 的隱私權政策網址、app 裡的條款連結都指到這三頁，
 - 大圖示不放（頁首有）。1220 以下是單欄：理由排成一列、間距收緊，1024×768 第一屏看得到示範。
 - 手機（700 以下）：不放點星按鈕和影片連結（下面都有）；「傳到電腦」改成文字連結。第一屏要看得到示範裡整理好的紀錄。
 - 示範一進來就是整理好的會議紀錄（「待確認」答完的樣子），不是空視窗。停 8 秒（播放鈕寫「看它怎麼做出來的」，底色倒數；捲走就暫停）後從錄音開始演；按鈕或段落馬上演；點視窗停下倒數、自己操作。減少動態效果時停在成品。
-- Windows 頁同樣的首屏。
+- Windows 頁同樣的首屏。截圖是 Windows 版的會議紀錄，淺色、深色各一張（§16.1）；700 以下框成正方形、只留右邊的紀錄內容（整個視窗縮到手機寬，字看不到）。
 
 ### 27.2 首頁（和 Windows 頁）的順序
 

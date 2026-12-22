@@ -762,3 +762,8 @@ footer a:hover { color: var(--text); text-decoration: none; }
   .hero.lean ~ .more-grid .more-cards > :nth-child(3n + 1):last-child { grid-column: 1 / -1; display: flex; align-items: center; gap: 14px; }
   .hero.lean ~ .more-grid .more-cards > :nth-child(3n + 1):last-child :is(h3, p) { margin-top: 0; }
 }
+
+/* Windows 頁首屏的截圖在手機上整個視窗縮下去字看不到：框成正方形、只留右邊的紀錄內容（docs/website.md §27.1） */
+@media (max-width: 700px) {
+  .win-hero .shot { aspect-ratio: 1; object-fit: cover; object-position: 66% top; }
+}
