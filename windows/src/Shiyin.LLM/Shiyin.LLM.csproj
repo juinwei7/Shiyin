@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Shiyin.Core/Shiyin.Core.csproj" />
+    <InternalsVisibleTo Include="Shiyin.Tests" />
   </ItemGroup>
 </Project>

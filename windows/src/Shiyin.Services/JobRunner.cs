@@ -52,6 +52,40 @@ public sealed class RunningJob(Job job)
             return (DateTime.UtcNow - at) / (p - from) * (1 - p);
         }
     }
+
+    // MARK: 不讓電腦睡眠（R1.9、M§20.14）
+
+    readonly Lock awakeGate = new();
+    IDisposable? awake;
+    bool ended;
+
+    /// <summary>
+    /// 工作在跑時擋著睡眠；只是在等企業伺服器（連不上、登入失效、額度用完）時放掉，不然筆電為了一個在等的工作整晚不睡，
+    /// 接上了再拿。工作結束（End）之後才到的通知不再拿
+    /// </summary>
+    internal void KeepAwake(bool on, Func<IDisposable> request)
+    {
+        lock (awakeGate)
+        {
+            if (on && !ended) awake ??= request();
+            else Release();
+        }
+    }
+
+    internal void End()
+    {
+        lock (awakeGate)
+        {
+            ended = true;
+            Release();
+        }
+    }
+
+    void Release()
+    {
+        awake?.Dispose();
+        awake = null;
+    }
 }
 
 /// <summary>
@@ -211,6 +245,8 @@ public sealed partial class JobRunner
         return !waiting;
     }
 
+    void KeepAwake(RunningJob state, bool on) => state.KeepAwake(on, () => power.KeepAwake(L.T("拾音正在轉錄或整理會議紀錄")));
+
     async Task Execute(Job job, JobLane lane)
     {
         var state = new RunningJob(job);
@@ -218,36 +254,35 @@ public sealed partial class JobRunner
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(state.Cancel.Token, stopping.Token);
         Exception? failure = null;
         var notify = true;
-        using (power.KeepAwake(L.T("拾音正在轉錄或整理會議紀錄")))
+        KeepAwake(state, true);
+        Changed?.Invoke();
+        Log.Info($"job {job.Id} {job.Kind.Code()} started");
+        try
         {
-            Changed?.Invoke();
-            Log.Info($"job {job.Id} {job.Kind.Code()} started");
-            try
+            switch (job.Kind)
             {
-                switch (job.Kind)
-                {
-                    case JobKind.Transcribe: await Task.Run(() => Transcribe(job, state, cancel.Token)); break;
-                    case JobKind.Summarize:
-                        var payload = Decode<SummarizePayload>(job.Payload) ?? new SummarizePayload();
-                        notify = await Summarize(job, state, null, payload.Draft, cancel.Token, peopleOnly: payload.People, review: payload.Review);
-                        break;
-                    case JobKind.Revise:
-                        var answers = Decode<RevisePayload>(job.Payload)?.Answers ?? throw LLMException.Failed("payload");
-                        notify = await Summarize(job, state, answers.Select(a => new ReviewAnswer(a.Time, a.Question, a.Answer)).ToList(), false, cancel.Token);
-                        break;
-                    case JobKind.Compress: await Compress(job, cancel.Token); break;
-                    case JobKind.Correct: await Correct(job, state, cancel.Token); break;
-                    case JobKind.NameSpeakers: await NameSpeakers(job, state, cancel.Token); break;
-                    case JobKind.Rediarize: await Task.Run(() => Rediarize(job, state, cancel.Token)); break;
-                    case JobKind.Clean: await Clean(job, state, cancel.Token); break;
-                    case JobKind.Download: await Download(job, state, cancel.Token); break;
-                }
-            }
-            catch (Exception e)
-            {
-                failure = e;
+                case JobKind.Transcribe: await Task.Run(() => Transcribe(job, state, cancel.Token)); break;
+                case JobKind.Summarize:
+                    var payload = Decode<SummarizePayload>(job.Payload) ?? new SummarizePayload();
+                    notify = await Summarize(job, state, null, payload.Draft, cancel.Token, peopleOnly: payload.People, review: payload.Review);
+                    break;
+                case JobKind.Revise:
+                    var answers = Decode<RevisePayload>(job.Payload)?.Answers ?? throw LLMException.Failed("payload");
+                    notify = await Summarize(job, state, answers.Select(a => new ReviewAnswer(a.Time, a.Question, a.Answer)).ToList(), false, cancel.Token);
+                    break;
+                case JobKind.Compress: await Compress(job, cancel.Token); break;
+                case JobKind.Correct: await Correct(job, state, cancel.Token); break;
+                case JobKind.NameSpeakers: await NameSpeakers(job, state, cancel.Token); break;
+                case JobKind.Rediarize: await Task.Run(() => Rediarize(job, state, cancel.Token)); break;
+                case JobKind.Clean: await Clean(job, state, cancel.Token); break;
+                case JobKind.Download: await Download(job, state, cancel.Token); break;
             }
         }
+        catch (Exception e)
+        {
+            failure = e;
+        }
+        finally { state.End(); }
         lock (gate) running.Remove(lane);
 
         var jobId = job.Id!.Value;
@@ -611,6 +646,7 @@ public sealed partial class JobRunner
                     if (state.Server is { Queued: true } or { Waiting: true } && note is not ({ Queued: true } or { Waiting: true }))
                         state.EstimateFrom = (DateTime.UtcNow, state.Progress ?? 0);
                     state.Server = note;
+                    KeepAwake(state, note is not { Waiting: true });
                     Changed?.Invoke();
                 },
                 OnRemoteId = remoteId =>

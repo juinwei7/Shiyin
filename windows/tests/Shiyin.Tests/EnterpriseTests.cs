@@ -966,7 +966,8 @@ public sealed partial class EnterpriseTests : IDisposable
         settings.Set(AppSettings.ProviderKey, "none");
         var models = new ModelStore(paths.Models, http, OfflineModels());
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
-        var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance)
+        var power = new CountingPower();
+        var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), power)
         {
             IdleDelay = TimeSpan.FromMilliseconds(100), Enterprise = server, ServerAutoLocalAfter = TimeSpan.FromMilliseconds(300),
         };
@@ -983,6 +984,31 @@ public sealed partial class EnterpriseTests : IDisposable
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
         Assert.Equal([id], fallbacks);
+        // 等伺服器時放掉、改在這台轉再拿、結束時放掉（M§20.14）：筆電不會為了一個在等的工作整晚不睡
+        lock (power.Held) Assert.Equal([1, 0, 1, 0], power.Held);
+    }
+
+    /// <summary>記下「不讓電腦睡眠」拿著幾個（每次變動一筆）</summary>
+    sealed class CountingPower : IPowerRequests
+    {
+        public readonly List<int> Held = [];
+        int count;
+        public IDisposable KeepAwake(string reason) { Add(1); return new Token(this); }
+        void Add(int n) { lock (Held) Held.Add(count += n); }
+        sealed class Token(CountingPower power) : IDisposable { public void Dispose() => power.Add(-1); }
+    }
+
+    /// <summary>工作結束之後才到的伺服器通知：不能又把電腦擋著不睡</summary>
+    [Fact]
+    public void FinishedJobNeverKeepsTheComputerAwake()
+    {
+        var power = new CountingPower();
+        var state = new RunningJob(new Job { Id = 1, Kind = JobKind.Transcribe });
+        state.KeepAwake(true, () => power.KeepAwake(""));
+        state.KeepAwake(true, () => power.KeepAwake(""));
+        state.End();
+        state.KeepAwake(true, () => power.KeepAwake(""));
+        Assert.Equal([1, 0], power.Held);
     }
 
     [Fact]
