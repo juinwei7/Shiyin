@@ -369,7 +369,7 @@ public sealed partial class MainWindow
         var count = detail.LineCount(idx);
         if (count == 0 || !host.Controller.CanDeleteSpeakerSegments(meetingId)) return;
         var ok = await Dialogs.Confirm(this, L.F("刪除「%@」說的 %lld 句？", name, count),
-            L.T("會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。"), L.T("刪除"), destructive: true);
+            L.T("會從逐字稿、搜尋和匯出拿掉，錄音不會改。\n可以從逐字稿的右鍵選「復原」拿回來。"), L.T("刪除"), destructive: true);
         // 確認開著時可能換了會議、說話者被合併或重新編號：不是確認的那一位就不刪
         if (ok && State.Selection == meetingId) host.Controller.DeleteSpeakerSegments(meetingId, idx, expecting: name);
     }

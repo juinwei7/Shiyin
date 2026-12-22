@@ -106,10 +106,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 - [ ] **MC5 發布時改官網**：`site/src/docs.mjs`（中英「加到 Claude Code」那段）、`content.mjs` 的常見問題、`legal.mjs` 的隱私條款（「加到 Claude Code、Codex 或 Claude Desktop 之後」）改成工具清單的說法（推 main 就會部署，比 app 早上線，所以跟發布一起改）。驗證：`node site/build.mjs` 預覽那幾頁。
 - [~] **MC4 在真的工具裡用得到**：Cursor（Grok Build）、VS Code 的 Copilot 列得出拾音、問得出這週的會議（要使用者開他的工具）。
 
-## 刪除一位說話者的所有句子（R171，design §144，D279）
-
-- [~] **SD3 Windows**：程式完成，`dotnet build`、`dotnet test` 通過（含跟 Mac 互相復原快照、標準答案 42h～42l）；還差虛擬機點過兩個選單、確認、復原。
-
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

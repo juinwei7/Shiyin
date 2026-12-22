@@ -53,7 +53,7 @@ extension AppModel {
         guard count > 0 else { return }
         AppDialog.present(ConfirmRequest(
             id: "deleteSpeakerSegments", title: String(localized: "刪除「\(name)」說的 \(count) 句？"),
-            message: String(localized: "會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。"),
+            message: String(localized: "會從逐字稿、搜尋和匯出拿掉，錄音不會改。\n可以從逐字稿的右鍵選「復原」拿回來。"),
             confirmTitle: String(localized: "刪除")) { [weak self] in
                 // 確認開著時可能換了會議、說話者被合併或重新編號（同步、本地 MCP）：不是確認的那一位就不刪
                 guard let self, selection == id else { return }

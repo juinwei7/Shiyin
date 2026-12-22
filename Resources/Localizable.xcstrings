@@ -22886,19 +22886,19 @@
         }
       }
     },
-    "會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。": {
+    "會從逐字稿、搜尋和匯出拿掉，錄音不會改。\n可以從逐字稿的右鍵選「復原」拿回來。": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "会从文字稿、搜索和导出拿掉，录音不会改。可以从文字稿的右键选“撤销”拿回来。"
+            "value": "会从文字稿、搜索和导出拿掉，录音不会改。\n可以从文字稿的右键选“撤销”拿回来。"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "They'll be removed from the transcript, search, and exports. The recording isn't changed. To bring them back, right-click the transcript and choose Undo."
+            "value": "They'll be removed from the transcript, search, and exports. The recording isn't changed.\nTo bring them back, right-click the transcript and choose Undo."
           }
         }
       }
