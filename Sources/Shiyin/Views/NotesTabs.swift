@@ -62,7 +62,7 @@ struct NotesSection<Content: View, Accessory: View>: View {
             }
             NotesCard { content }
         }
-        .onHover { hovering = $0 }
+        .onSettledHover { hovering = $0 }
     }
 
     /// 段落標題維持宋體、小一號，內容放進卡片（design §101.1、R127.1）

@@ -154,7 +154,7 @@ private struct ActivityRow: View {
         .onTapGesture(perform: action)
         .floatingRowMenu { entries }
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(hovering ? 0.06 : 0)))
-        .onHover { hovering = $0 }
+        .onSettledHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }

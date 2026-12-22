@@ -94,7 +94,7 @@ struct FolderRow: View {
         }
         .contentShape(Rectangle())
         .modifier(FolderRowContextMenu(menu: menu))
-        .onHover { hovering = $0 }
+        .onSettledHover { hovering = $0 }
         .sidebarHover(selected: selected)
         // 拖進來：整列一塊青瓷綠的底；排序：上緣或下緣一條線（design §77）
         .background {

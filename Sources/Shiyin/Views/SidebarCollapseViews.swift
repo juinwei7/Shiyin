@@ -17,7 +17,7 @@ struct SidebarHoverModifier: ViewModifier {
                     .padding(.horizontal, -SidebarHoverModifier.inset.width)
                     .padding(.vertical, -SidebarHoverModifier.inset.height)
             }
-            .onHover { hovering = $0 }
+            .onSettledHover { hovering = $0 }
     }
 
     static let radius: CGFloat = 8

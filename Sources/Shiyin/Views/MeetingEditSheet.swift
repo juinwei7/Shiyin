@@ -336,7 +336,7 @@ private struct EditTranscriptList: View {
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(selected ? Color.primary.opacity(0.11) : isCurrent ? Color.primary.opacity(0.07) : .clear))   // 選到的是灰底（R160.6）
         .contentShape(Rectangle())
-        .onHover { inside in hovered = inside ? line.id : (hovered == line.id ? nil : hovered) }
+        .onSettledHover { inside in hovered = inside ? line.id : (hovered == line.id ? nil : hovered) }
         .onTapGesture { click(line) }
         .floatingContextMenu { menu(line) }
         .accessibilityElement(children: .combine)

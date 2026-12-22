@@ -894,10 +894,10 @@ enum DebugControl {
                     scroll.reflectScrolledClipView(scroll.contentView)
                 }
             }
-        case "scrollbench":   // scrollbench <起點 0～1> <每步幾點> <幾步> <輸出.json>：主視窗最高的捲動區每次捲幾點，量每步主執行緒的 CPU 毫秒數（design §21.12）
+        case "scrollbench":   // scrollbench <起點 0～1> <每步幾點> <幾步> <輸出.json>：主視窗最高的捲動區每次捲幾點，量每步主執行緒的 CPU 毫秒數、整個程式的指令數（design §141）；最後加 mouse：視窗移到游標底下（滑鼠停在內容上捲），加 hoveronly：同樣但不當成滾輪在捲（滑過的效果一直換列）
             guard args.count > 4 else { return }
-            let from = Double(args[1]) ?? 0, step = CGFloat(Double(args[2]) ?? 60), count = Int(args[3]) ?? 100, output = args[4]
-            Task { @MainActor in write(await scrollBench(from: from, step: step, count: count), to: output) }
+            let from = Double(args[1]) ?? 0, step = CGFloat(Double(args[2]) ?? 60), count = Int(args[3]) ?? 100, output = args[4], underMouse = args.count > 5, wheel = args.count > 5 && args[5] == "mouse"
+            Task { @MainActor in write(await scrollBench(from: from, step: step, count: count, underMouse: underMouse, wheel: wheel), to: output) }
         case "offline":   // offline on|off|system：當成沒有網路、有網路、照這台電腦真的狀態（R164；執行中切換，不寫共用設定）
             NetworkStatus.testOverride = args.count > 1 ? (args[1] == "on" ? true : args[1] == "off" ? false : nil) : nil
         case "micpause": model.recorder.setMicPaused(args.count > 1 && args[1] == "on")   // micpause on|off：等於按錄音畫面的麥克風圖示（design §90）

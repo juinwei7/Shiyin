@@ -615,7 +615,7 @@ private struct GlossaryCell<Content: View>: View {
             .background(RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(Color.primary.opacity(selected ? 0.11 : hovering ? 0.06 : 0)))
             .contentShape(Rectangle())
-            .onHover { hovering = $0 }
+            .onSettledHover { hovering = $0 }
             .onTapGesture(perform: click)
             // 右鍵：自己畫的選單（R105.5），同「⋯」
             .floatingContextMenu(menu)

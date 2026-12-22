@@ -177,7 +177,7 @@ struct QuestionView: View {
                 QuestionActions(record: record, stopped: answer?.stopped == true, visible: isLast || hovering)
             }
             .questionCard()
-            .onHover { hovering = $0 }
+            .onSettledHover { hovering = $0 }
             .floatingContextMenu { QuestionActions.entries(record, model: model) }
         }
     }

@@ -808,7 +808,7 @@ private struct FloatingRowMenuModifier: ViewModifier {
             .overlay(alignment: .trailing) {
                 if hovering || selected { FloatingMenuButton(entries: entries) }
             }
-            .onHover { hovering = $0 }
+            .onSettledHover { hovering = $0 }
             // VoiceOver 的「顯示選單」（VO-Shift-M）：同右鍵，在游標的位置打開
             .accessibilityAction(.showMenu) {
                 guard let window = NSApp.keyWindow else { return }

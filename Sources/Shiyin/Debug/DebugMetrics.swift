@@ -13,6 +13,14 @@ enum DebugMetrics {
     static var maxPerformMs = 0.0
     /// 主執行緒最長卡住多久：每 10 毫秒一次的計時器，兩次之間隔了多久
     static var maxMainGapMs = 0.0
+    /// 這個程式到現在執行的指令數（百萬）：不受電腦忙不忙、跑在哪種核心影響，比兩個版本看這個（design §141）
+    static func instructionsM() -> Double {
+        var info = rusage_info_v4()
+        let ok = withUnsafeMutablePointer(to: &info) { pointer in
+            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+        }
+        return ok == 0 ? Double(info.ri_instructions) / 1_000_000 : 0
+    }
     /// 超過 20 毫秒的每一次卡頓：[歸零後第幾毫秒開始, 卡了幾毫秒]，留歸零後最早的 100 筆和最新的 100 筆（分批畫的每一塊各卡多久，design §21.12）
     static var mainGaps: [[Double]] = []
     private static var resetAt = Date()
@@ -63,7 +71,7 @@ enum DebugMetrics {
     }
 
     static var snapshot: [String: Any] {
-        ["counts": counts, "timings": timings, "lastPerformMs": lastPerformMs, "maxPerformMs": maxPerformMs, "maxMainGapMs": maxMainGapMs, "mainGaps": mainGaps]
+        ["counts": counts, "timings": timings, "lastPerformMs": lastPerformMs, "maxPerformMs": maxPerformMs, "maxMainGapMs": maxMainGapMs, "mainGaps": mainGaps, "instructionsM": instructionsM()]
     }
 }
 
