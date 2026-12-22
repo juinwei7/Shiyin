@@ -130,6 +130,8 @@ final class ModelStore: NSObject {
     @ObservationIgnored private var tasks: [Model: URLSessionDownloadTask] = [:]
     /// 下載速度的紀錄（design §134.2）：每次回報都變，不讓畫面觀察，畫面自己每秒讀
     @ObservationIgnored private var rates: [Model: DownloadRate] = [:]
+    /// 上次把進度寫進 `states` 的時間：網路快時每秒收到好幾百次進度，每次都寫的話整個視窗一直重畫
+    @ObservationIgnored private var progressShownAt: [Model: Double] = [:]
 
     override init() {
         super.init()
@@ -405,7 +407,10 @@ extension ModelStore: URLSessionDownloadDelegate {
         let model = Self.model(of: downloadTask)
         MainActor.assumeIsolated {
             guard case .downloading = state(model) else { return }
-            rates[model, default: DownloadRate()].record(totalBytesWritten, at: ProcessInfo.processInfo.systemUptime)
+            let now = ProcessInfo.processInfo.systemUptime
+            guard now - (progressShownAt[model] ?? 0) >= 0.2 || totalBytesWritten == totalBytesExpectedToWrite else { return }
+            progressShownAt[model] = now
+            rates[model, default: DownloadRate()].record(totalBytesWritten, at: now)
             states[model] = .downloading(received: totalBytesWritten,
                                          total: totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : Self.info(model).size)
         }
