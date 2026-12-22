@@ -13,6 +13,8 @@ export const pricingUpdated = '2026-12-17';
 const PRICES = { standard: { month: 299, intro: 199, year: 2990 }, pro: { month: 699, intro: 599, year: 6990 } };
 // 每月雲端轉錄的小時數：算「每小時會議約多少錢」（§25.1）
 const HOURS = { standard: 15, pro: 42 };
+// 每月雲端轉錄的額度（「適合你」的分界，§26.3）
+const FREE_HOURS = 2;
 const PLANS = ['free', 'standard', 'pro'];
 const FEATURED = 'standard';
 
@@ -31,6 +33,9 @@ export const pricing = {
     proofStars: 'GitHub {stars} 顆星',
     billing: { label: '付款週期', month: '月繳', year: '年繳', save: '付 10 個月用 12 個月' },
     flag: '推薦',
+    hours: { q: '你一個月大概開幾小時的會？', options: [`${FREE_HOURS} 小時以內`, `${FREE_HOURS + 1}～${HOURS.standard} 小時`, `${HOURS.standard + 1}～${HOURS.pro} 小時`, `超過 ${HOURS.pro} 小時`], you: '適合你',
+      free: '免費方案一場最長 30 分鐘；常開超過半小時的會，選 Standard。',
+      more: `電腦版在你自己的電腦上轉錄不限時數、免費；雲端最多每月 ${HOURS.pro} 小時。` },
     plans: {
       free: { fit: '偶爾開會，先試試', price: '免費', after: '不用信用卡，登入就能用', cta: '免費開始',
         points: ['每月 2 小時，一場最長 30 分鐘', '每月 10 次整理，用小模型', '分享 1 GB，連結要設密碼', '同時登入 2 台裝置'] },
@@ -107,6 +112,9 @@ export const pricing = {
     proofStars: '{stars} stars on GitHub',
     billing: { label: 'Billing period', month: 'Monthly', year: 'Yearly', save: 'Pay for 10 months, get 12' },
     flag: 'Recommended',
+    hours: { q: 'About how many hours of meetings a month?', options: [`Up to ${FREE_HOURS}`, `${FREE_HOURS + 1}–${HOURS.standard}`, `${HOURS.standard + 1}–${HOURS.pro}`, `Over ${HOURS.pro}`], you: 'Fits you',
+      free: 'Free meetings are limited to 30 minutes each. If yours often run longer, pick Standard.',
+      more: `The desktop app transcribes on your own computer, free with no hour limit. The cloud goes up to ${HOURS.pro} hours a month.` },
     plans: {
       free: { fit: 'For the occasional meeting', price: 'Free', after: 'No credit card, just sign in', cta: 'Start free',
         points: ['2 hours a month, meetings up to 30 minutes', '10 notes a month with the small model', '1 GB of sharing, password-protected links', '2 signed-in devices'] },
@@ -183,6 +191,9 @@ export const pricing = {
     proofStars: 'GitHub スター {stars}',
     billing: { label: '支払い周期', month: '月払い', year: '年払い', save: '10 か月分で 12 か月' },
     flag: 'おすすめ',
+    hours: { q: '会議は月に何時間くらいですか？', options: [`${FREE_HOURS} 時間以内`, `${FREE_HOURS + 1}～${HOURS.standard} 時間`, `${HOURS.standard + 1}～${HOURS.pro} 時間`, `${HOURS.pro} 時間超`], you: 'ぴったり',
+      free: '無料プランは 1 回 30 分までです。30 分を超える会議が多い場合は Standard をお選びください。',
+      more: `デスクトップ版ならお使いのパソコン上で時間無制限・無料で文字起こしできます。クラウドは月 ${HOURS.pro} 時間までです。` },
     plans: {
       free: { fit: 'たまの会議に、まずはお試し', price: '無料', after: 'クレジットカード不要、ログインするだけ', cta: '無料で始める',
         points: ['月 2 時間、1 回 30 分まで', '要約 月 10 回、小さいモデル', '共有 1 GB、リンクはパスワード付き', 'ログインできる端末 2 台'] },
@@ -272,18 +283,18 @@ export function pricingBody(lang, { escape, hrefs, stats }) {
   const card = (id) => {
     const p = t.plans[id];
     const price = PRICES[id];
-    const flag = id === FEATURED ? `<span class="plan-flag">${t.flag}</span>` : '';
+    const flag = `${id === FEATURED ? `<span class="plan-flag plan-rec">${t.flag}</span>` : ''}<span class="plan-flag plan-you">${t.hours.you}</span>`;
     const top = `${flag}<h3 class="plan-name">${title(id)}</h3>\n    <p class="plan-fit">${p.fit}</p>`;
     // 中日文的數字和單位中間換成不換行的空格（plans.css 只讓它在標點斷行）
     const points = `<ul class="plan-points">${p.points.map((x) => `<li>${TICK}${lang === 'en' ? x : x.replace(/ /g, '&nbsp;')}</li>`).join('')}</ul>`;
-    if (!price) return `<article class="plan-card">
+    if (!price) return `<article class="plan-card" data-plan="${id}">
     ${top}
     <div class="plan-price"><p class="plan-tag">&nbsp;</p><p class="plan-amount"><b>${p.price}</b></p><p class="plan-after">${p.after}</p></div>
     <a class="plan-cta" href="${escape(hrefs.signin ?? hrefs.iphone)}">${p.cta}</a>
     <p class="plan-unit"></p>
     ${points}
   </article>`;
-    return `<article class="plan-card${id === FEATURED ? ' featured' : ''}">
+    return `<article class="plan-card${id === FEATURED ? ' featured' : ''}" data-plan="${id}">
     ${top}
     <div class="plan-price" data-for="month"><p class="plan-tag">${t.intro}</p><p class="plan-amount"><b>${money(price.intro)}</b><s>${money(price.month)}</s></p><p class="plan-after">${fmt(t.afterIntro, { amount: number(price.month) })}</p></div>
     <div class="plan-price" data-for="year"><p class="plan-tag">${t.billing.save}</p><p class="plan-amount"><b>${money(price.year)}</b><small>${t.perYear}</small></p><p class="plan-after">${fmt(t.yearAfter, { monthly: number(Math.round(price.year / 12)) })}</p></div>
@@ -314,6 +325,14 @@ ${rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${val
       <input type="radio" name="billing" id="bill-year" value="year"><label for="bill-year">${t.billing.year}<span class="billing-save">${t.billing.save}</span></label>
     </div>
   </div>
+  <fieldset class="pr-fit">
+    <legend>${t.hours.q}</legend>
+    <div class="pr-fit-options">
+${['free', 'standard', 'pro', 'more'].map((value, i) => `      <input type="radio" name="hours" id="fit-${value}" value="${value}"><label for="fit-${value}">${t.hours.options[i]}</label>`).join('\n')}
+    </div>
+    <p class="pr-fit-note" data-fit="free">${t.hours.free}</p>
+    <p class="pr-fit-note" data-fit="more">${t.hours.more}</p>
+  </fieldset>
   <div class="plan-grid">
   ${PLANS.map(card).join('\n  ')}
   </div>

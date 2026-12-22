@@ -48,6 +48,12 @@
   .plan-grid { grid-template-columns: 1fr; max-width: 480px; margin-left: auto; margin-right: auto; gap: 24px; }
   .plan-price { min-height: 0; }
 }
+/* 很窄的手機：「年繳」和省多少上下排（英文一行放不下） */
+@media (max-width: 360px) {
+  .billing-switch { border-radius: 22px; }
+  .billing-switch label { justify-content: center; border-radius: 18px; }
+  .billing-switch label[for="bill-year"] { flex-direction: column; gap: 2px; padding-top: 4px; padding-bottom: 4px; }
+}
 @media (max-width: 400px) {
   .billing-switch label { padding: 7px 12px; }
   .plan-card { padding: 26px 18px 20px; }

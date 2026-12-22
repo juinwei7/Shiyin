@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars, loadAppStore } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, iphonePage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, iphonePage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage, changelogFeed, feedPath } from './src/pages.mjs';
 import { CLOUD_PAGES, cloudHeaders } from './src/cloud.mjs';
 import { pricingUpdated } from './src/pricing.mjs';
 import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
@@ -76,6 +76,11 @@ try {
   await writeFile(path.join(out, 'motion.js'), motionJs);
   const motion = `/motion.js?v=${createHash('sha256').update(motionJs).digest('hex').slice(0, 10)}`;
 
+  // 版本說明的搜尋、收合（docs/website.md §26.2）
+  const changelogJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/changelog.ts'), 'utf8'));
+  await writeFile(path.join(out, 'changelog.js'), changelogJs);
+  const changelogScript = `/changelog.js?v=${createHash('sha256').update(changelogJs).digest('hex').slice(0, 10)}`;
+
   // 介紹影片的雜湊（docs/website.md §15）：網址加 ?v=，換影片後瀏覽器不會用快取裡的舊檔
   const videos = {};
   for (const lang of ['zh', 'en']) {
@@ -98,7 +103,8 @@ try {
     if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page, platform }));
     // iPhone 版的頁面（docs/website.md §22.1）
     await write(ROUTES.iphone(lang) + 'index.html', iphonePage({ lang, ...page }));
-    await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page }));
+    await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page, changelogScript }));
+    await write(feedPath(lang), changelogFeed({ lang, site, releases }));
     // 企業版（docs/website.md §18）
     await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
     await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page, cloudPages }));

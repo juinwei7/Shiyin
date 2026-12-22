@@ -168,9 +168,10 @@
 .lrow .t { color: var(--cel); font-variant-numeric: tabular-nums; font-size: 12.5px; padding-top: 1px; }
 .lrow .t.v { color: var(--w-3); letter-spacing: 1px; }
 .lrow .vol { color: var(--w-3); }
-.lrow .star { color: var(--sig); opacity: 0; transform: scale(.4); transition: opacity .2s, transform .25s cubic-bezier(.3,1.6,.5,1); padding-top: 2px; }
+/* 站上 GitHub 點星按鈕也叫 .star（style.css），外框、底色、內距要清掉 */
+.lrow .star { display: block; border: 0; border-radius: 0; background: none; padding: 2px 0 0; color: var(--sig); opacity: 0; transform: scale(.4); transition: opacity .2s, transform .25s cubic-bezier(.3,1.6,.5,1); }
 .lrow .star.on { opacity: 1; transform: none; }
-.lrow .star svg { width: 14px; height: 14px; }
+.lrow .star svg { width: 14px; height: 14px; color: inherit; }
 .mynotes { flex: none; width: 300px; display: flex; flex-direction: column; gap: 6px; padding: 16px 16px 16px; border-left: 1px solid var(--w-line); }
 .mynotes b { font: 600 16px/1.3 "Songti TC", "Noto Serif TC", serif; }
 .mynotes small { font-size: 11px; color: var(--w-2); line-height: 1.45; }
@@ -368,3 +369,52 @@
 @media (prefers-reduced-motion: reduce) {
   .stage *, .stage *::before { transition: none !important; animation: none !important; }
 }
+
+/* 手機（§26.1）：視窗改成直式、沒有側邊欄（紅綠燈和錄音鈕留在最上面一列），整個照寬度縮放，不裁切、不平移 */
+.demo.compact .demo-frame { aspect-ratio: auto; }
+.demo.compact .stage { width: 400px; height: 620px; }
+.demo.compact .win { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px minmax(0, 1fr); border-radius: 18px; }
+.demo.compact .side { border-bottom: 1px solid var(--w-line); overflow: hidden; }
+.demo.compact .side > :not(.tb-left), .demo.compact .tb-side, .demo.compact .more, .demo.compact .edit-r, .demo.compact .pl-rate { display: none; }
+.demo.compact .segs { left: 12px; right: 12px; width: auto; }
+.demo.compact .win[data-mode="done"] .tb-title, .demo.compact .win[data-mode="busy"] .tb-title { display: none; }
+.demo.compact .tb-title { max-width: 360px; }
+.demo.compact .head { padding: 14px 16px 10px; }
+.demo.compact .mtitle { font-size: 20px; white-space: normal; }
+.demo.compact .meta { flex-wrap: wrap; gap: 2px 12px; height: auto; }
+.demo.compact .pickers { position: static; margin-top: 8px; }
+.demo.compact .hb { flex-wrap: wrap; margin-top: 10px; }
+.demo.compact .bar { width: 100px; }
+.demo.compact .recbar { flex-wrap: wrap; height: auto; gap: 8px 12px; padding: 10px 14px; }
+.demo.compact .rb-btns { width: 100%; margin-left: 0; justify-content: flex-end; }
+.demo.compact .live { flex-direction: column; }
+.demo.compact .live-tx { padding: 14px 14px 0; }
+.demo.compact .mynotes { flex: none; width: auto; height: 150px; padding: 12px 14px; border-left: 0; border-top: 1px solid var(--w-line); }
+.demo.compact .mynotes small { display: none; }
+.demo.compact .pane { padding: 14px 16px; }
+.demo.compact .p-ask { padding: 0; }
+.demo.compact .p-wait { padding-top: 18px; }
+.demo.compact .pane h4 { margin-top: 16px; font-size: 16px; }
+.demo.compact .pane table { width: 100%; }
+.demo.compact .pane th:first-child { width: 48px; }
+.demo.compact .pane th:last-child { width: 92px; }
+.demo.compact .tx-tools { gap: 8px; margin: -2px 0 0; }
+.demo.compact .tx { margin: 10px -6px 0; }
+.demo.compact .row { grid-template-columns: 46px 58px minmax(0, 1fr); padding-right: 4px; }
+.demo.compact .row .ts { margin-left: 8px; }
+.demo.compact .row i { padding-left: 4px; }
+.demo.compact .row p { padding-left: 8px; }
+.demo.compact .rvb { margin-right: 0; }
+.demo.compact .q-ans { margin-left: 0; }
+/* 問答框矮一點，「送出」才不會被播放列切掉：兩段說明字收掉 */
+.demo.compact .rv-open > .dim, .demo.compact .rv-foot .dim { display: none; }
+.demo.compact .rv .rv-foot { position: static; justify-content: flex-end; margin-top: 10px; padding: 8px 0 0; }
+.demo.compact .ask-list { padding: 14px 16px; }
+.demo.compact .ask-bar { gap: 8px; padding: 10px 12px; }
+.demo.compact .popv { width: 340px; }
+.demo.compact .player { padding: 0 12px; }
+.demo.compact .pl-time { width: 46px; }
+.demo.compact .toast { bottom: 64px; }
+.empty-narrow { display: none; }
+.demo.compact .empty-narrow { display: inline; }
+.demo.compact .empty-wide { display: none; }

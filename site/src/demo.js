@@ -19,23 +19,36 @@
   const LENGTH = D.length;
   const RATE = 260; // 錄音時，會議裡的一秒＝幾毫秒
 
-  // ---- 縮放；手機上放大到看得清楚，畫面跟著游標左右移動 ----
+  // ---- 縮放；中間寬度放大到看得清楚、畫面跟著游標左右移動；手機改成直式的版面（§26.1）----
   const PAN_K = 0.72;
+  // 手機版面的舞台（demo.css 的 .demo.compact）
+  const COMPACT_W = 400, COMPACT_H = 620, COMPACT_BELOW = 520;
   let k = 1;
   let focusX = 0;
   function fit() {
     // 首屏左右兩欄時示範沒有左右內距（style.css 的 .hero .demo）
     const style = getComputedStyle(demo);
     const avail = demo.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const pan = avail / 960 < PAN_K;
+    const compact = avail < COMPACT_BELOW;
+    const pan = !compact && avail / 960 < PAN_K;
+    const relayout = compact !== demo.classList.contains('compact');
+    demo.classList.toggle('compact', compact);
     demo.classList.toggle('pan', pan);
-    k = pan ? PAN_K : avail / 960;
+    // 播完以後轉手機、改視窗寬度：平移的版面要能自己左右滑（這裡第一次跑時 win 還沒宣告，直接查 stage）
+    const swipe = pan && Boolean(stage.querySelector('.win.free'));
+    demo.classList.toggle('swipe', swipe);
+    const [w, h] = compact ? [COMPACT_W, COMPACT_H] : [960, 640];
+    k = compact ? Math.min(1.15, avail / w) : pan ? PAN_K : avail / w;
     stage.style.setProperty('--k', k);
-    panBox.style.width = `${960 * k}px`;
-    panBox.style.height = `${640 * k}px`;
-    frame.style.height = pan ? `${640 * k}px` : '';
+    panBox.style.width = `${w * k}px`;
+    panBox.style.height = `${h * k}px`;
+    panBox.style.left = compact ? `${Math.max(0, (avail - w * k) / 2)}px` : '';
+    frame.style.height = pan || compact ? `${h * k}px` : '';
+    if (swipe || !pan) panBox.style.transform = '';
     if (pan) camera(focusX, false);
-    else panBox.style.transform = '';
+    else frame.scrollLeft = 0;
+    // 換版面後資訊列放不放得下要重算
+    if (relayout) fitHeader();
   }
   function camera(x, animate = true) {
     focusX = x;
@@ -169,7 +182,7 @@
   function setPlaying(on) { pl.playing = on; $('plbtn').classList.toggle('playing', on); }
   // 資訊列加上說話者後放不下時，範本、語言選單改到下一行
   function fitHeader() {
-    const head = win.querySelector('.head');
+    const head = stage.querySelector('.head');
     head.classList.remove('wrap');
     const room = head.clientWidth - 64;
     if (head.querySelector('.meta').offsetWidth + 12 + head.querySelector('.pickers').offsetWidth > room) head.classList.add('wrap');
@@ -257,7 +270,8 @@
     { // 錄音
       dur: 15500,
       async play(r) {
-        cursorTo(600, 470, 0);
+        if (demo.classList.contains('compact')) cursorTo(250, 470, 0);
+        else cursorTo(600, 470, 0);
         camera(128, false);
         await r.wait(400);
         await move(r, $('recbtn'), { dur: 1000 });

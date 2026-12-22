@@ -10,4 +10,27 @@ if (platform) {
   }
   for (const el of document.querySelectorAll('[data-on]')) el.hidden = !el.dataset.on.split(' ').includes(platform);
   for (const el of document.querySelectorAll('[data-off]')) el.hidden = el.dataset.off.split(' ').includes(platform);
+  // 下載區自己平台的卡片排第一、標「你正在用」（§26.4）
+  for (const list of document.querySelectorAll('.platforms')) {
+    const card = list.querySelector(`[data-platform="${platform}"]`);
+    if (!card) continue;
+    list.prepend(card);
+    card.querySelector('.platform-you').hidden = false;
+  }
+}
+// Windows ARM（Chrome、Edge 給得出架構）：下載按鈕直接給 ARM64 安裝檔，旁邊的小連結換成 x64
+if (platform === 'windows') {
+  navigator.userAgentData?.getHighEntropyValues(['architecture']).then(({ architecture }) => {
+    if (architecture !== 'arm') return;
+    for (const card of document.querySelectorAll('[data-platform="windows"]')) {
+      const button = card.querySelector('a.download');
+      const link = card.querySelector('.arm-link');
+      const x64 = { href: button.getAttribute('href'), title: button.title };
+      button.setAttribute('href', card.dataset.arm);
+      button.title = card.dataset.armTitle;
+      link.setAttribute('href', x64.href);
+      link.title = x64.title;
+      link.textContent = card.dataset.x64Label;
+    }
+  }).catch(() => {});
 }

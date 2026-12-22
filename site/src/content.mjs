@@ -34,7 +34,7 @@ export const content = {
       category: '會議記錄、逐字稿',
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議', '錄音島：開會時在螢幕上方看得到、控制錄音', '人物：跟每個人開過的會、他負責的待辦', '資料夾：拖曳整理，設條件自動歸類', '錄音中把英文、日文、韓文的逐字稿翻成中文，浮動字幕視窗', '分享會議：透過公司的伺服器或用 email 寄出'],
     },
-    nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac', menu: '選單' },
+    nav: { features: '功能', privacy: '隱私', changelog: '版本說明', languages: '語言', label: '網站', windows: 'Windows', mac: 'Mac', menu: '選單', skip: '跳到內容' },
     // 像成熟產品的官網（docs/website.md §4.12）：首屏大標題、公告列、頁首的下載、段落小標籤、數據列、功能總覽、頁尾
     // <wbr>：Safari 在 word-break: keep-all 時不把「，」後面當成可以換行，窄的時候會把「。」單獨擠到下一行
     slogan: '專心開會，<wbr>紀錄交給拾音。',
@@ -127,6 +127,8 @@ export const content = {
       lead: '轉錄和說話者辨識都在本機完成，不需要網路。只有整理會議紀錄、對會議提問時，文字會送到你選的整理工具。',
       local: { h3: '留在你的 Mac', items: ['錄音檔', '轉錄、說話者辨識', '記住的說話者聲音', '所有會議和紀錄'] },
       sent: { h3: '送到你選的整理工具', items: ['逐字稿文字', '你的筆記、詞彙表', '會議標題、日期', '會議中的截圖（有截圖時）'] },
+      // 兩張卡中間那條線上的字（§26.6）
+      flow: '只有文字和<wbr>你截的圖',
       // 匿名使用統計（design §30.8、R40.4）：Mac 首頁和 Windows 頁的隱私區塊都顯示
       // 企業伺服器（R52.1、design §36）：Mac 首頁和 Windows 頁的隱私區塊都顯示
       enterpriseContact: `想在公司導入、架自己的企業伺服器，看<a href="/enterprise/">企業版的說明</a>，或寫信到 <a href="mailto:${CONTACT}">${CONTACT}</a>。`,
@@ -170,12 +172,18 @@ export const content = {
       // 下載區兩張平台卡片的 Mac 那張（docs/website.md §4.11）
       mac: { h3: 'Mac 版', button: '下載 Mac 版', more: '系統需求和安裝步驟' },
     },
-    updates: { h2: '最近更新', all: '所有版本' },
+    updates: { h2: '最近更新', all: '所有版本', more: (n) => `看全部 ${n} 項` },
+    share: { button: '把下載連結傳到電腦', title: '下載拾音 Shiyin', body: '在電腦上打開這個連結下載拾音：', copied: '已複製連結' },
+    platformYou: '你正在用',
+    compare: '在比較別的工具？看拾音和其他常見工具差在哪',
     faq: {
       h2: '常見問題',
       items: [
         ['要付費嗎？', '拾音免費。整理會議紀錄用的是你自己的 Claude、ChatGPT 訂閱或 API 額度；選「不整理」就只有逐字稿，不會有任何費用。'],
         ['需要網路嗎？', '錄音、轉錄、說話者辨識都不需要。第一次下載轉錄模型、整理會議紀錄和對會議提問時需要。'],
+        ['Intel 的 Mac 能用嗎？', '不能。拾音需要 Apple Silicon（M1 以上）和 macOS 26 以上，因為轉錄在你的 Mac 上跑模型。用 Intel 電腦的話，Windows 版可以在 Windows 11 上用。'],
+        ['沒有 Claude、ChatGPT 訂閱，還能整理會議紀錄嗎？', '可以。本機裝 Ollama 或 LM Studio，整理工具選「OpenAI 相容 API」，免費、整理也在這台電腦上；也可以填 Anthropic、OpenAI、Gemini 的 API key，或登入拾音雲端用免費方案的額度（每月 10 次整理）。只要逐字稿就選「不整理」，不需要任何帳號。'],
+        ['換電腦，會議怎麼搬過去？', '整場會議可以匯出成 .shiyin 封包（錄音、逐字稿、說話者、紀錄和筆記都帶著），在另一台拾音匯入；Mac 和 iPhone 也可以用 iCloud 同步。聲紋只存在原本那台，不會放進封包。'],
         ['支援哪些語言？', '介面有繁體中文、簡體中文和英文；會議可以是中文、英文、日文、廣東話或韓文（實驗性）。開始錄音後會自動判斷中文、英文、日文、韓文。'],
         ['用 Safari 開 Google Meet 時，為什麼錄不到我自己的聲音？', 'Safari 會用 macOS 的回音消除佔住麥克風，這段時間其他 app 從同一支麥克風幾乎收不到聲音，這是 macOS 的限制；對方的聲音不受影響。改用 Chrome 開會，或讓會議和拾音用不同的麥克風（例如會議用耳機、拾音用內建麥克風）就錄得到。'],
         ['可以轉錄已經錄好的檔案嗎？', '可以。把錄音或影片拖進視窗就會轉錄，也可以匯入 srt、vtt、txt 逐字稿。'],
@@ -247,6 +255,7 @@ export const content = {
           ],
         },
         arm: 'ARM 的電腦（例如 Snapdragon）下載這個',
+        x64: 'Intel、AMD 的電腦下載這個',
         firstOpen: '安裝：',
         steps: [
           '雙擊下載的安裝檔。不用系統管理員權限，幾秒就裝好，開始功能表和桌面會有「拾音」。',
@@ -269,6 +278,7 @@ export const content = {
       updates: { h2: '最近更新', release: 'GitHub Release' },
       faq: [
         ['要付費嗎？', '拾音免費。整理會議紀錄用的是你自己的 Claude、ChatGPT 訂閱或 API 額度；選「不整理」就只有逐字稿，不會有任何費用。'],
+        ['沒有 Claude、ChatGPT 訂閱，還能整理會議紀錄嗎？', '可以。本機裝 Ollama 或 LM Studio，整理工具選「OpenAI 相容 API」，免費、整理也在這台電腦上；也可以填 Anthropic、OpenAI、Gemini 的 API key，或登入拾音雲端用免費方案的額度（每月 10 次整理）。'],
         ['沒有 NVIDIA 顯示卡可以用嗎？', '可以。有 AMD 顯示卡（含 Radeon 內顯）時，拾音會自動下載 AMD 顯示卡加速（約 20 MB），用顯示卡轉錄。其他電腦（包括 Intel 顯示卡）轉錄用 CPU，比較慢：40 分鐘的會議在一台桌機約 30 分鐘，筆電會更久。等不及的話，可以在「設定 → 轉錄」把「正式轉錄」改成「快速辨識」，快很多但比較不準。'],
         ['為什麼 Windows 會擋下來？', '拾音還沒有程式碼簽章，SmartScreen 對新的、沒有簽章的程式都會先擋一次，按「其他資訊」→「仍要執行」就能安裝。開著「智慧型應用程式控制」時沒有「仍要執行」可以按，要先關掉它，或等有正式簽章的版本。'],
         ['Mac 和 Windows 的會議可以互通嗎？', '可以。在一邊匯出 .shiyin 封包，另一邊匯入，錄音、逐字稿、說話者的名字、會議紀錄和筆記都會帶過去。記住的說話者聲音不會帶過去，兩邊用的辨識模型不一樣。'],
@@ -295,6 +305,8 @@ export const content = {
       name: '拾音',
       download: '下載',
       release: 'GitHub Release',
+      search: '找功能，例如：字幕', searchLabel: '搜尋版本說明', found: '{n} 個版本提到「{q}」', none: '沒有找到「{q}」，試試別的詞。',
+      older: '顯示更早的版本（{n} 個）', months: '依月份', rss: '用 RSS 訂閱', feedTitle: '拾音版本說明',
     },
     notFound: {
       h1: '找不到這個頁面',
@@ -327,7 +339,7 @@ export const content = {
       category: 'Meeting notes, transcription',
       features: ['Live transcript while recording', 'Records the microphone and computer audio (Zoom, Google Meet, Teams) with no bot', 'Local transcription on your Mac; recordings are never uploaded', 'Transcription tuned for Mandarin mixed with English (Breeze ASR 25)', 'Speaker identification with voiceprints', 'Meeting notes from your own Claude or ChatGPT subscription or API key', 'Every note has a timestamp that plays the original audio', 'Ask your meetings questions', 'English, Chinese, Japanese, Cantonese and Korean meetings', 'The recording island: see and control the recording at the top of the screen', 'People: every meeting with someone and the action items they own', 'Folders: drag meetings in, or file them automatically with rules', 'Live translation of the transcript and a floating captions window', 'Share meetings through your company server or by email'],
     },
-    nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac', menu: 'Menu' },
+    nav: { features: 'Features', privacy: 'Privacy', changelog: 'Release notes', languages: 'Language', label: 'Site', windows: 'Windows', mac: 'Mac', menu: 'Menu', skip: 'Skip to content' },
     slogan: 'Focus on the meeting. Shiyin takes the notes.',
     announce: { label: (v, s) => `Shiyin ${v}: ${s}`, close: 'Dismiss' },
     head: { download: 'Download' },
@@ -416,6 +428,7 @@ export const content = {
       lead: 'Transcription and speaker identification run locally and don’t need the internet. Only when the notes are written or you ask a meeting a question is text sent to the summarizer you choose.',
       local: { h3: 'Stays on your Mac', items: ['Recordings', 'Transcription and speaker identification', 'The voices of speakers Shiyin remembers', 'All your meetings and notes'] },
       sent: { h3: 'Sent to the summarizer you choose', items: ['The transcript text', 'Your notes and glossary', 'Meeting title and date', 'Screenshots from the meeting, if you took any'] },
+      flow: 'Only text and your screenshots',
       enterpriseContact: `To set up a Shiyin enterprise server for your company, see <a href="/en/enterprise/">Shiyin for companies</a> or email <a href="mailto:${CONTACT}">${CONTACT}</a>.`,
     },
     download: {
@@ -446,12 +459,18 @@ export const content = {
       },
       mac: { h3: 'Mac', button: 'Download for Mac', more: 'Requirements and install steps' },
     },
-    updates: { h2: 'What’s new', all: 'All versions' },
+    updates: { h2: 'What’s new', all: 'All versions', more: (n) => `All ${n} changes` },
+    share: { button: 'Send the link to your computer', title: 'Download Shiyin', body: 'Open this link on your computer to download Shiyin: ', copied: 'Link copied' },
+    platformYou: 'This device',
+    compare: 'Comparing tools? See how Shiyin differs',
     faq: {
       h2: 'Questions',
       items: [
         ['Does it cost anything?', 'Shiyin is free. Meeting notes are written with your own Claude or ChatGPT subscription or API credit. Choose “Don’t summarize” and you get just the transcript, at no cost.'],
         ['Does it need the internet?', 'Recording, transcription and speaker identification don’t. Downloading the transcription models the first time, writing the notes and asking your meetings questions do.'],
+        ['Does it run on an Intel Mac?', 'No. Shiyin needs Apple silicon (M1 or later) and macOS 26 or later, because transcription runs a model on your Mac. On an Intel computer, Shiyin for Windows runs on Windows 11.'],
+        ['I don’t have a Claude or ChatGPT subscription. Can it still write notes?', 'Yes. Install Ollama or LM Studio and choose the OpenAI-compatible API as the summarizer: it’s free and the notes are written on your computer. You can also enter an Anthropic, OpenAI or Gemini API key, or sign in to Shiyin Cloud and use the free plan (10 notes a month). If you only want transcripts, choose “Don’t summarize”; no account needed.'],
+        ['How do I move my meetings to a new computer?', 'Export a meeting as a .shiyin bundle (recording, transcript, speakers, notes and your own notes) and import it in Shiyin on the other computer. Macs and iPhones can also sync through iCloud. Voiceprints stay on the original computer and aren’t included.'],
         ['Which languages does it support?', 'The interface is in English, Traditional Chinese and Simplified Chinese. Meetings can be in English, Chinese, Japanese, Cantonese or Korean (experimental); Shiyin detects English, Chinese, Japanese and Korean after you start recording.'],
         ['Why is my own voice missing when I use Google Meet in Safari?', 'Safari holds the microphone for macOS echo cancellation, and while it does, other apps get almost nothing from the same microphone. This is a macOS limitation; the other participants are still recorded. Join the meeting in Chrome instead, or use different microphones for the meeting and Shiyin (for example a headset for the meeting and the built-in microphone for Shiyin).'],
         ['Can it transcribe a recording I already have?', 'Yes. Drag the audio or video file into the window and it’s transcribed. You can also import srt, vtt or txt transcripts.'],
@@ -521,6 +540,7 @@ export const content = {
           ],
         },
         arm: 'For ARM PCs (such as Snapdragon), download this one',
+        x64: 'For Intel and AMD PCs, download this one',
         firstOpen: 'Installing:',
         steps: [
           'Double-click the installer. No administrator rights needed; it installs in seconds and adds Shiyin to the Start menu and desktop.',
@@ -543,6 +563,7 @@ export const content = {
       updates: { h2: 'What’s new', release: 'GitHub Release' },
       faq: [
         ['Does it cost anything?', 'Shiyin is free. Meeting notes are written with your own Claude or ChatGPT subscription or API credit. Choose “Don’t summarize” and you get just the transcript, at no cost.'],
+        ['I don’t have a Claude or ChatGPT subscription. Can it still write notes?', 'Yes. Install Ollama or LM Studio and choose the OpenAI-compatible API as the summarizer: it’s free and the notes are written on your computer. You can also enter an Anthropic, OpenAI or Gemini API key, or sign in to Shiyin Cloud and use the free plan (10 notes a month).'],
         ['Does it work without an NVIDIA graphics card?', 'Yes. With AMD graphics (including Radeon integrated graphics), Shiyin downloads AMD GPU acceleration automatically (about 20 MB) and transcribes on the GPU. Other PCs, including those with Intel graphics, transcribe on the CPU, which is slower: a 40-minute meeting took about 30 minutes on a desktop, and laptops take longer. In a hurry? Set “Transcription” to “Quick recognition” in Settings → Transcription: much faster, but less accurate.'],
         ['Why does Windows block it?', 'Shiyin isn’t code-signed yet, and SmartScreen holds back new, unsigned apps. Click “More info” → “Run anyway” to install. With Smart App Control on there’s no “Run anyway”; turn it off first, or wait for a signed release.'],
         ['Can I move meetings between Mac and Windows?', 'Yes. Export a .shiyin package on one and import it on the other: the recording, transcript, speaker names, meeting notes and your notes all come along. Remembered voices don’t, because the two versions use different recognition models.'],
@@ -569,6 +590,8 @@ export const content = {
       name: 'Shiyin',
       download: 'Download',
       release: 'GitHub Release',
+      search: 'Find a feature, e.g. captions', searchLabel: 'Search release notes', found: 'Versions mentioning “{q}”: {n}', none: 'Nothing found for “{q}”. Try another word.',
+      older: 'Show older versions ({n})', months: 'By month', rss: 'Subscribe via RSS', feedTitle: 'Shiyin release notes',
     },
     notFound: {
       h1: 'Page not found',
@@ -602,7 +625,7 @@ export const content = {
       category: '會議記錄、逐字稿',
       features: ['錄音中即時逐字稿', '錄麥克風和電腦聲音（Zoom、Google Meet、Teams），不用機器人進會議', '在 Mac 本機轉錄，錄音不上傳', '台灣中文夾英文的轉錄（Breeze ASR 25）', '說話者辨識、記住聲紋', '用自己的 Claude、ChatGPT 訂閱或 API 整理會議紀錄', '每一條紀錄附時間點，點了聽原話', '對會議提問', '中文、英文、日文、廣東話、韓文會議'],
     },
-    nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac', menu: 'メニュー' },
+    nav: { features: '機能', privacy: 'プライバシー', changelog: 'リリースノート', languages: '言語', label: 'サイト', windows: 'Windows', mac: 'Mac', menu: 'メニュー', skip: '本文へスキップ' },
     slogan: '会議に集中。<wbr>議事録は拾音に。',
     announce: { label: (v, s) => `拾音 ${v}：${s}`, close: '閉じる' },
     head: { download: 'ダウンロード' },
@@ -690,6 +713,7 @@ export const content = {
       lead: '文字起こしと話者の識別は Mac の中で行われ、インターネット接続は不要です。議事録をまとめるときと会議に質問するときだけ、選んだまとめツールにテキストが送られます。',
       local: { h3: 'Mac に残るもの', items: ['録音ファイル', '文字起こし、話者の識別', '覚えた話者の声', 'すべての会議と議事録'] },
       sent: { h3: '選んだまとめツールに送られるもの', items: ['文字起こしのテキスト', '自分のメモ、用語集', '会議のタイトル、日付', '会議中に撮ったスクリーンショット（ある場合）'] },
+      flow: '送るのは文字と<wbr>撮った画面だけ',
       enterpriseContact: `会社でエンタープライズサーバーを導入したい場合は、<a href="/ja/enterprise/">企業向けの説明</a>をご覧いただくか、<a href="mailto:${CONTACT}">${CONTACT}</a> までメールでご連絡ください。`,
     },
     download: {
@@ -721,12 +745,18 @@ export const content = {
       },
       mac: { h3: 'Mac 版', button: 'Mac 版をダウンロード', more: '動作環境とインストール手順' },
     },
-    updates: { h2: '最近のアップデート', all: 'すべてのバージョン' },
+    updates: { h2: '最近のアップデート', all: 'すべてのバージョン', more: (n) => `全 ${n} 件を見る` },
+    share: { button: 'ダウンロードのリンクを PC に送る', title: '拾音 Shiyin をダウンロード', body: 'PC でこのリンクを開くと拾音をダウンロードできます：', copied: 'リンクをコピーしました' },
+    platformYou: 'お使いの端末',
+    compare: null,
     faq: {
       h2: 'よくある質問',
       items: [
         ['料金はかかりますか？', '拾音は無料です。議事録のまとめには、ご自身の Claude、ChatGPT のサブスクリプションか API の利用枠を使います。「Don’t summarize」を選べば文字起こしだけになり、費用はかかりません。'],
         ['インターネット接続は必要ですか？', '録音、文字起こし、話者の識別には不要です。文字起こしモデルの初回ダウンロード、議事録のまとめ、会議への質問には必要です。'],
+        ['Intel の Mac でも使えますか？', '使えません。文字起こしを Mac 上のモデルで行うため、Apple シリコン（M1 以降）と macOS 26 以降が必要です。Intel のパソコンなら、Windows 版を Windows 11 で使えます。'],
+        ['Claude や ChatGPT のサブスクリプションがなくても、議事録をまとめられますか？', 'できます。Ollama か LM Studio を入れて、まとめ役に「OpenAI 互換 API」を選べば無料で、処理もお使いの端末で行われます。Anthropic、OpenAI、Gemini の API キーを使うか、拾音クラウドの無料プラン（毎月 10 回）も使えます。文字起こしだけなら「Don’t summarize」を選べば、アカウントは不要です。'],
+        ['新しいパソコンに会議を移すには？', '会議ごとに .shiyin ファイル（録音、文字起こし、話者、議事録、メモを含む）として書き出し、もう一方の拾音で読み込みます。Mac と iPhone は iCloud でも同期できます。声紋は元の端末にだけ残ります。'],
         ['どの言語に対応していますか？', '会議は日本語、英語、中国語、広東語、韓国語（試験的）に対応し、録音を始めると日本語・英語・中国語・韓国語を自動で判別します。アプリの表示は英語、繁体字中国語、簡体字中国語で、日本語表示には対応していません。'],
         ['Safari で Google Meet を開くと、自分の声が録音されないのはなぜですか？', 'Safari は macOS のエコーキャンセルでマイクを占有するため、その間はほかのアプリが同じマイクからほとんど音を拾えません。macOS の制限で、相手の声は録音されます。Chrome で会議に参加するか、会議と拾音で別のマイクを使ってください（会議はヘッドセット、拾音は内蔵マイクなど）。'],
         ['録音済みのファイルも文字起こしできますか？', 'できます。音声や動画のファイルをウインドウにドラッグすると文字起こしされます。srt、vtt、txt の文字起こしも読み込めます。'],
@@ -797,6 +827,7 @@ export const content = {
           ],
         },
         arm: 'ARM の PC（Snapdragon など）はこちら',
+        x64: 'Intel・AMD の PC はこちら',
         firstOpen: 'インストール：',
         steps: [
           'ダウンロードしたインストーラーをダブルクリックします。管理者権限は不要で、数秒でインストールされ、スタートメニューとデスクトップに拾音が追加されます。',
@@ -819,6 +850,7 @@ export const content = {
       updates: { h2: '最近のアップデート', release: 'GitHub Release' },
       faq: [
         ['料金はかかりますか？', '拾音は無料です。議事録のまとめには、ご自身の Claude、ChatGPT のサブスクリプションか API の利用枠を使います。「Don’t summarize」を選べば文字起こしだけになり、費用はかかりません。'],
+        ['Claude や ChatGPT のサブスクリプションがなくても、議事録をまとめられますか？', 'できます。Ollama か LM Studio を入れて、まとめ役に「OpenAI 互換 API」を選べば無料で、処理もお使いの端末で行われます。Anthropic、OpenAI、Gemini の API キーを使うか、拾音クラウドの無料プラン（毎月 10 回）も使えます。'],
         ['NVIDIA のグラフィックスカードがなくても使えますか？', '使えます。AMD のグラフィックス（Radeon の内蔵グラフィックスを含む）があれば、AMD 用の GPU アクセラレーション（約 20 MB）を自動でダウンロードし、GPU で文字起こしします。それ以外の PC（Intel のグラフィックスを含む）は CPU で文字起こしするので時間がかかり、40 分の会議がデスクトップで約 30 分、ノート PC ではさらにかかります。急ぐときは「Settings → Transcription」で「Transcription」を「Quick recognition」にすると、ずっと速くなりますが精度は下がります。'],
         ['Windows にブロックされるのはなぜですか？', '拾音にはまだコード署名がなく、SmartScreen は署名のない新しいアプリを一度止めます。「詳細情報」→「実行」でインストールできます。「スマート アプリ コントロール」がオンのときは「実行」が出ないので、先にオフにするか、署名付きのバージョンをお待ちください。'],
         ['Mac と Windows で会議を移せますか？', 'はい。片方で .shiyin パッケージを書き出し、もう片方で読み込むと、録音、文字起こし、話者の名前、議事録、メモがそのまま移ります。覚えた話者の声は移りません。両者で認識モデルが違うためです。'],
@@ -845,6 +877,8 @@ export const content = {
       name: '拾音',
       download: 'ダウンロード',
       release: 'GitHub Release',
+      search: '機能を探す（英語）例：captions', searchLabel: 'リリースノートを検索', found: '「{q}」を含むバージョン：{n}', none: '「{q}」は見つかりませんでした。別の言葉で試してください。',
+      older: '以前のバージョンを表示（{n} 件）', months: '月別', rss: 'RSS で購読', feedTitle: '拾音 リリースノート',
     },
     notFound: {
       h1: 'ページが見つかりません',
@@ -859,6 +893,14 @@ export const content = {
 export const LANGS = Object.keys(content);
 
 // 發布日期用台灣時間；中文 2026-10-16，英文 October 16, 2026，日文 2026年10月16日
+// 版本說明的月份清單（docs/website.md §26.2）：跟日期一樣照台北時間分月
+export const monthOf = (iso) => formatDate(iso, 'zh').slice(0, 7);
+export function monthLabel(lang, month) {
+  const [y, m] = month.split('-').map(Number);
+  if (lang === 'en') return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'long' }).format(Date.UTC(y, m - 1, 1));
+  return lang === 'ja' ? `${y}年${m}月` : `${y} 年 ${m} 月`;
+}
+
 function formatDate(iso, lang) {
   const d = new Date(iso);
   if (lang === 'ja') {

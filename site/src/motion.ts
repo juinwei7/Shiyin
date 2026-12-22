@@ -141,12 +141,17 @@ class Scene {
     this.stage = root.querySelector<HTMLElement>('.scene-stage')!;
     for (const el of this.all('[data-type], [data-from]')) this.original.set(el, [...el.childNodes]);
     replay?.addEventListener('click', () => this.play());
-    // 照欄寬縮放：舞台固定 480 寬，最多放大到 1.3 倍
+    // 照欄寬縮放：舞台固定 480 寬，最多放大到 1.3 倍。手機上整個縮小字會小到讀不到（§26.1）：
+    // 放不下 480 的 0.8 倍時舞台改成跟可用寬度一樣寬（290～340，scenes.css 的 .compact），字維持原本大小
     const fit = (): void => {
       const style = getComputedStyle(root);
       const width = root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      this.k = Math.min(1.3, width / 480);
+      const compact = width < 480 * 0.8;
+      root.classList.toggle('compact', compact);
+      const stage = compact ? Math.max(290, Math.min(340, width)) : 480;
+      this.k = Math.min(1.3, width / stage);
       root.style.setProperty('--k', String(this.k));
+      root.style.setProperty('--stage', `${stage}px`);
     };
     new ResizeObserver(fit).observe(root);
     fit();
@@ -360,6 +365,31 @@ function headAccount(): void {
     .catch(() => { /* 連不上 API：照記著的顯示，點進去再說 */ });
 }
 
+/** 「把下載連結傳到電腦」（§26.1）：有系統分享面板就開，沒有就複製；都不行時照原本的 mailto */
+function sendLinks(): void {
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('a.send')) {
+    const label = link.querySelector<HTMLElement>('span')!;
+    const original = label.textContent ?? '';
+    let timer = 0;
+    link.addEventListener('click', (event) => {
+      const url = link.dataset.url ?? '';
+      const canShare = typeof navigator.share === 'function';
+      if (!canShare && !navigator.clipboard) return;
+      event.preventDefault();
+      const done = canShare ? navigator.share({ title: link.dataset.title, url }) : navigator.clipboard.writeText(url).then(() => {
+        label.textContent = link.dataset.copied ?? '';
+        link.classList.add('done');
+        clearTimeout(timer);
+        timer = window.setTimeout(() => { label.textContent = original; link.classList.remove('done'); }, 2400);
+      });
+      done.catch((error: DOMException) => {
+        // 使用者自己關掉分享面板
+        if (error.name !== 'AbortError') location.href = link.href;
+      });
+    });
+  }
+}
+
 /** 頂部公告列（docs/website.md §4.12）：可以關掉，記住關掉的是哪一版，換了版本再出現 */
 function announcement(): void {
   const bar = document.querySelector<HTMLElement>('.announce');
@@ -391,6 +421,7 @@ function start(): void {
   headMenus();
   headAccount();
   stickyHeader();
+  sendLinks();
   // 進度條只放在首頁、Windows 頁、企業版這種一段一段的頁面
   if (document.querySelector('.hero, .split-hero')) progressRail();
   scenes();

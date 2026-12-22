@@ -14,6 +14,8 @@ const ui = {
     trash: '垃圾桶 (0)',
     importFile: '匯入',
     empty: ['從左邊選一場會議', '也可以把新的錄音檔拖進來。'],
+    // 手機版面沒有左邊的清單（docs/website.md §26.1）
+    emptyNarrow: ['按上面的錄音鈕開始', '也可以匯入錄好的錄音檔。'],
     tabs: { summary: '紀錄', transcript: '逐字稿', ask: '提問' },
     expand: '展開', collapse: '收起', notesRow: '我的筆記（1 行）',
     // 分頁的寬度：最長的放得下時每一格一樣寬（中文），放不下時照文字寬度分（英文的 To confirm 2），跟 app 的分頁選單一樣
@@ -88,6 +90,7 @@ const ui = {
     trash: 'Trash (0)',
     importFile: 'Import',
     empty: ['Select a meeting on the left', 'You can also drag in a new recording.'],
+    emptyNarrow: ['Press record to start', 'You can also import a recording.'],
     tabs: { summary: 'Notes', transcript: 'Transcript', ask: 'Ask' },
     expand: 'Expand', collapse: 'Collapse', notesRow: 'My notes (1 line)',
     equalTabs: false,

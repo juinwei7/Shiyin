@@ -4,6 +4,22 @@
 /* 舞台固定高度：播的時候內容變多變少，頁面不會跟著跳 */
 .scene-stage { position: relative; width: 480px; height: 372px; margin: 0 auto; zoom: var(--k, 1); font-size: 13px; line-height: 1.55; color: var(--text); }
 .scene-stage > .sc-card { height: 100%; overflow: hidden; }
+/* 手機（§26.1）：舞台變窄、變高，字不跟著縮小；高度一樣固定 */
+.scene.compact .scene-stage { width: var(--stage, 340px); height: 460px; }
+.scene.compact .sc-bar { flex-wrap: wrap; gap: 7px; }
+/* 英、日的按鈕字比較長，音量條收窄才放得下 */
+.scene.compact .sc-meter { gap: 1px; }
+.scene.compact .sc-meter i { width: 2.5px; }
+.scene.compact .sc-card { padding: 14px 14px; }
+.scene.compact .sc-todo { grid-template-columns: 40px 1fr auto; gap: 6px; }
+.scene.compact .sc-ghost { width: 220px; }
+@media (max-width: 640px) {
+  .scene { padding: 14px; }
+}
+/* 更窄的手機：收掉電腦聲音那條音量條，按鈕才不會換到第二行、把逐字稿擠出去 */
+@media (max-width: 374px) {
+  .scene.compact .sc-meter.sys { display: none; }
+}
 .scene-replay { position: absolute; right: 12px; bottom: 12px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 980px; background: var(--bg); color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 .scene-replay:hover { color: var(--text); }
 .scene-replay[hidden] { display: none; }
@@ -122,7 +138,7 @@
 .sc-cursor svg { display: block; transition: transform .12s ease; }
 .sc-cursor.press svg { transform: scale(.88); }
 .sc-org { padding-bottom: 48px; }
-.sc-org .sc-toast { white-space: normal; width: max-content; max-width: 420px; text-align: center; }
+.sc-org .sc-toast { white-space: normal; width: max-content; max-width: min(420px, 92%); text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
   .scene *, .scene *::after { animation: none !important; transition: none !important; }

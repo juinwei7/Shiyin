@@ -83,7 +83,7 @@ ${m.others.map(([title, date, status]) => `      <li class="m"><b${ml}>${esc(tit
       <span class="more">${I.more}${I.chevron.replace('<svg', '<svg class="mchev"')}</span>
     </div>
 
-    <div class="empty">${I.waveform}<b>${esc(u.empty[0])}</b><span>${esc(u.empty[1])}</span></div>
+    <div class="empty">${I.waveform}<b><span class="empty-wide">${esc(u.empty[0])}</span><span class="empty-narrow">${esc((u.emptyNarrow ?? u.empty)[0])}</span></b><span class="empty-wide">${esc(u.empty[1])}</span><span class="empty-narrow">${esc((u.emptyNarrow ?? u.empty)[1])}</span></div>
 
     <div class="detail">
       <div class="head">

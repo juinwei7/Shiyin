@@ -4,7 +4,7 @@ import { enterprise, enterpriseBody, enterpriseUpdated } from './enterprise.mjs'
 import { legal, legalBody, legalUpdated } from './legal.mjs';
 import { pricing, pricingBody, pricingUpdated } from './pricing.mjs';
 import { useCasesSection } from './usecases.mjs';
-import { content, LANGS, GITHUB, CONTACT } from './content.mjs';
+import { content, LANGS, GITHUB, CONTACT, monthOf, monthLabel } from './content.mjs';
 import { demoSection } from './demo-markup.mjs';
 import { sceneHtml } from './scenes.mjs';
 import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, iphoneSchema, AUTHOR_SITE } from './seo.mjs';
@@ -82,6 +82,7 @@ const ICON = {
   lock: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2"/><path d="M6.8 9V6.6a3.2 3.2 0 0 1 6.4 0V9"/></svg>',
   send: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3 8.6 11.4M17 3l-5.2 14-3.2-5.6L3 8.2z"/></svg>',
   tick: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>',
+  computer: '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12.5V3.5M7 6.5l3-3 3 3"/><path d="M6 9H4.5A1.5 1.5 0 0 0 3 10.5v5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 15.5 9H14"/></svg>',
   laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="9" rx="1.5"/><path d="M1.5 16h17" stroke-linecap="round"/></svg>',
   desktop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17" stroke-linecap="round"/></svg>',
   phone: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2" width="9" height="16" rx="2"/><path d="M8.8 15.3h2.4" stroke-linecap="round"/></svg>',
@@ -190,6 +191,7 @@ ${seo}
 ${css}</style>
 ${head}</head>
 <body>
+<a class="skip" href="#main">${c.nav.skip}</a>
 ${announceBar(lang)}<header class="site-head">
 <div class="top">
   <a class="home" href="${ROUTES.home(lang)}"><img src="/favicon.png" alt="" width="26" height="26">${c.appName}</a>
@@ -206,7 +208,7 @@ ${SITE.cloudApi ? `  ${headAccount(lang, { guest })}
   ${mobileMenu(lang, { here, windows, guest })}
 </div>
 </header>
-<main>
+<main id="main" tabindex="-1">
 ${body}
 </main>
 ${footer(lang, { windows, href, others })}
@@ -309,21 +311,22 @@ const appStoreBadge = (lang) => `<a class="app-store" href="${content[lang].pref
 function platformCards(lang, { mac, win, ios, first }) {
   const c = content[lang];
   const d = c.windowsPage.download_;
-  const macCard = `<div class="platform">
-  <div class="platform-head">${ICON.laptop}<h3>${c.download.mac.h3}</h3><span>${mac.version}</span></div>
+  const you = `<span class="platform-you" hidden>${c.platformYou}</span>`;
+  const macCard = `<div class="platform" data-platform="mac">
+  <div class="platform-head">${ICON.laptop}<h3>${c.download.mac.h3}</h3>${you}<span>${mac.version}</span></div>
   <p>${c.download.rows[0][1]}</p>
   <p class="get"><a class="download" href="${escape(mac.dmg.url)}" title="${escape(mac.dmg.name)}">${c.download.mac.button}</a></p>
   <p class="platform-links">${first === 'mac' ? `<a href="${ROUTES.changelog(lang)}#${mac.tag}">${c.download.whatsNew}</a>` : `<a href="${ROUTES.home(lang)}#download">${c.download.mac.more}</a>`}</p>
 </div>`;
-  const winCard = win ? `<div class="platform">
-  <div class="platform-head">${ICON.desktop}<h3>${c.download.windows.h3}</h3><span>${win.version}</span></div>
+  const winCard = win ? `<div class="platform" data-platform="windows" data-arm="${escape(win.arm64.url)}" data-arm-title="${escape(win.arm64.name)}" data-x64-label="${escape(d.x64)}">
+  <div class="platform-head">${ICON.desktop}<h3>${c.download.windows.h3}</h3>${you}<span>${win.version}</span></div>
   <p>${d.rows[0][1]}</p>
   <p class="get"><a class="download" href="${escape(win.x64.url)}" title="${escape(win.x64.name)}">${c.download.windows.button}</a></p>
-  <p class="platform-links"><a href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first !== 'windows' ? `<a href="${ROUTES.windows(lang)}#download">${c.download.windows.more}</a>` : `<a href="${escape(win.url)}">${d.notes}</a>`}</p>
+  <p class="platform-links"><a class="arm-link" href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first !== 'windows' ? `<a href="${ROUTES.windows(lang)}#download">${c.download.windows.more}</a>` : `<a href="${escape(win.url)}">${d.notes}</a>`}</p>
 </div>` : '';
   const ip = iphone[lang].download;
-  const iosCard = ios ? `<div class="platform">
-  <div class="platform-head">${ICON.phone}<h3>${ip.h3}</h3><span>${escape(ios.version)}</span></div>
+  const iosCard = ios ? `<div class="platform" data-platform="iphone">
+  <div class="platform-head">${ICON.phone}<h3>${ip.h3}</h3>${you}<span>${escape(ios.version)}</span></div>
   <p>${ip.card}</p>
   <p class="get">${first === 'iphone' ? `<a class="download" href="${content[lang].prefix}/download/iphone">${ip.button}</a>` : appStoreBadge(lang)}</p>
   <p class="platform-links">${first === 'iphone' ? `<a href="${APP_STORE_URL}">${ip.notes}</a>` : `<a href="${ROUTES.iphone(lang)}">${ip.more}</a>`}</p>
@@ -361,6 +364,24 @@ const smartBanner = `<meta name="apple-itunes-app" content="app-id=${APP_STORE_I
 export function faqItems(lang, win) {
   const f = content[lang].faq;
   return [...f.items, [f.windows.q, win ? iphone[lang].platformsFaq(ROUTES.windows(lang), ROUTES.iphone(lang)) : f.windows.dev]];
+}
+
+// 手機上看到的人把下載連結傳到電腦（§26.1）：motion.ts 開系統的分享面板或複製連結，沒有 JavaScript 時寄 email。
+// 連到下載區、不直接給 DMG：傳到 Windows 電腦的人打開後照自己的平台換（platform.js）。CSS 只在手機、觸控裝置上顯示
+function sendToComputer(lang, url) {
+  const t = content[lang].share;
+  const mail = `mailto:?subject=${encodeURIComponent(t.title)}&body=${encodeURIComponent(t.body + url)}`;
+  return `<div class="send-link"><a class="send" href="${escape(mail)}" data-url="${escape(url)}" data-title="${escape(t.title)}" data-copied="${escape(t.copied)}">${ICON.computer}<span aria-live="polite">${t.button}</span></a></div>`;
+}
+
+// 隱私：留在這台電腦、送到整理工具兩張卡，中間一條往外流的線（§26.6）
+function privacyFlow(lang, { local, sent }) {
+  const p = content[lang].privacy;
+  return `<div class="privacy-cards flow">
+  <div class="privacy-card local">${ICON.lock}<h3>${local}</h3>${list(p.local.items)}</div>
+  <div class="flow-line"><span>${p.flow}</span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></div>
+  <div class="privacy-card sent">${ICON.send}<h3>${sent}</h3>${list(p.sent.items)}</div>
+</div>`;
 }
 
 // SmartScreen 的示意圖（§16.3）：兩格，左邊標出「其他資訊」，右邊標出「仍要執行」。純 CSS，不用截圖（三種語言都能用）
@@ -458,6 +479,16 @@ function releaseNotes(lang, release) {
   };
 }
 
+// 首頁、Windows 頁的最近更新（§26.1）：每一版只列前幾條，太長的話手機上要捲好久；全部在版本說明
+const RECENT_ITEMS = 3;
+function recentNotes(lang, release, href) {
+  const c = content[lang];
+  const notes = release[c.notesLang];
+  const attr = c.notesLang === lang ? '' : ` lang="${content[c.notesLang].lang}"`;
+  const items = `<ul${attr}>${notes.items.slice(0, RECENT_ITEMS).map((i) => `<li>${escape(i)}</li>`).join('')}</ul>`;
+  return notes.items.length > RECENT_ITEMS ? `${items}\n  <p class="release-more"><a href="${href}">${c.updates.more(notes.items.length)} →</a></p>` : items;
+}
+
 // 首頁最後連到各篇指南（§14.2），從首頁連過去，新頁面比較快被搜尋引擎找到
 function guidesSection(lang) {
   const guides = GUIDES.filter((g) => g[lang]);
@@ -469,13 +500,20 @@ function guidesSection(lang) {
 }
 
 // demo：示範的樣式和 script 網址（build.mjs 讀進來）；platform：用 Windows 的訪客提示（§16.2）的 script 網址
+// 有「跟其他工具比一比」那篇的語言才放（§26.5）
+function compareLink(lang) {
+  const c = content[lang];
+  const guide = GUIDES.find((g) => g.slug === 'meeting-notes-apps-compared');
+  return c.compare && guide?.[lang] ? `\n<p class="note"><a href="${guidePath(lang, guide.slug)}">${c.compare} →</a></p>` : '';
+}
+
 export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, windows, ios, demo, platform, stats, videos, motion }) {
   const c = content[lang];
   const latest = releases[0];
   const notesHref = `${ROUTES.changelog(lang)}#${latest.tag}`;
   const recent = releases.slice(0, 2).map((r) => `<div class="release">
   <h3><a href="${ROUTES.changelog(lang)}#${r.tag}">${r.version}</a><span>${escape(c.date(r.date))}</span></h3>
-  ${releaseNotes(lang, r).items}
+  ${recentNotes(lang, r, `${ROUTES.changelog(lang)}#${r.tag}`)}
 </div>`);
 
   // 用 Windows、iPhone 的訪客（platform.js）：按鈕、小字、「也有…」換成那個平台的（§4.12、§22.2）
@@ -492,6 +530,7 @@ export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, wi
     <a class="download" href="#download"${altWin(w.download(windows?.version), `${ROUTES.windows(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${c.intro.download(latest.version)}</a>
     ${starButton(lang, stats)}
   </div>
+  ${sendToComputer(lang, `${site}${ROUTES.home(lang)}#download`)}
   <small><span${altWin(w.small)}${altFor('iphone', ip.small)}>${c.intro.small}</span>${alsoLine(lang, { page: 'mac', win: windows })}</small>
   <a class="watch" href="#video">${ICON.play}${c.video.link}</a>
 </section>
@@ -521,16 +560,14 @@ ${split({ id: 'privacy', figure: false,
 <p class="lead">${c.privacy.lead}</p>
 ${moreLink(lang, c.privacy)}
 <p class="note">${c.privacy.enterpriseContact}</p>
-<p class="note">${ip.homeNote(`${ROUTES.iphone(lang)}#privacy`)}</p>`,
-  media: `<div class="privacy-cards">
-  <div class="privacy-card local">${ICON.lock}<h3>${c.privacy.local.h3}</h3>${list(c.privacy.local.items)}</div>
-  <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
-</div>` })}
+<p class="note">${ip.homeNote(`${ROUTES.iphone(lang)}#privacy`)}</p>${compareLink(lang)}`,
+  media: privacyFlow(lang, { local: c.privacy.local.h3, sent: c.privacy.sent.h3 }) })}
 
 <section class="dl band" id="download" data-reveal>
 <p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
 ${platformCards(lang, { mac: latest, win: windows, ios, first: 'mac' })}
+${sendToComputer(lang, `${site}${ROUTES.home(lang)}#download`)}
 </section>
 
 ${split({ figure: false, band: true,
@@ -567,7 +604,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
   return layout({
     lang, site, css: css + demo.css + scenesCss + usecasesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
     // 沒有 JavaScript 時藏起示範，改顯示 <noscript> 裡的截圖
-    head: '<noscript><style>.demo { display: none; }</style></noscript>\n' + smartBanner + homeSchema({ lang, site, latest, faq }),
+    head: '<noscript><style>.demo { display: none; } .scene-stage { width: auto; height: auto; } .sc-bar { flex-wrap: wrap; }</style></noscript>\n' + smartBanner + homeSchema({ lang, site, latest, faq }),
     scripts: `<script src="${demo.script}"></script>\n`,
   });
 }
@@ -615,7 +652,6 @@ export function windowsPage({ lang, site, css, scenesCss, releases, windows: win
   const w = c.windowsPage;
   const d = w.download_;
   const ip = iphone[lang];
-  const notes = releaseNotes(lang, win);
   const body = `<div class="hero">
 <section class="intro">
   <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
@@ -626,6 +662,7 @@ export function windowsPage({ lang, site, css, scenesCss, releases, windows: win
     <a class="download" href="#download"${altFor('mac', c.download.mac.button, `${ROUTES.home(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${w.download(win.version)}</a>
     ${starButton(lang, stats)}
   </div>
+  ${sendToComputer(lang, `${site}${ROUTES.windows(lang)}#download`)}
   <small><span${altFor('mac', c.intro.small)}${altFor('iphone', ip.small)}>${w.small}</span>${alsoLine(lang, { page: 'windows', win })}</small>
 </section>
 
@@ -652,15 +689,13 @@ ${split({ id: 'privacy', figure: false,
 <p class="lead">${w.privacy.lead}</p>
 ${moreLink(lang, w.privacy)}
 <p class="note">${c.privacy.enterpriseContact}</p>`,
-  media: `<div class="privacy-cards">
-  <div class="privacy-card local">${ICON.lock}<h3>${w.privacy.local}</h3>${list(c.privacy.local.items)}</div>
-  <div class="privacy-card sent">${ICON.send}<h3>${c.privacy.sent.h3}</h3>${list(c.privacy.sent.items)}</div>
-</div>` })}
+  media: privacyFlow(lang, { local: w.privacy.local, sent: c.privacy.sent.h3 }) })}
 
 <section class="dl band" id="download" data-reveal>
 <p class="eyebrow">${c.eyebrow.download}</p>
 <h2>${c.download.h2}</h2>
 ${platformCards(lang, { mac: releases[0], win, ios, first: 'windows' })}
+${sendToComputer(lang, `${site}${ROUTES.windows(lang)}#download`)}
 </section>
 
 ${split({ figure: false, band: true,
@@ -692,7 +727,7 @@ ${smartScreen(lang, win)}
 <h2>${w.updates.h2}</h2>
 <div class="release">
   <h3><a href="${escape(win.url)}">${win.version}</a><span>${escape(c.date(win.date))}</span></h3>
-  ${notes.items}
+  ${recentNotes(lang, win, escape(win.url))}
 </div>
 </section>
 
@@ -703,7 +738,7 @@ ${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 </div>`;
   return layout({
     lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
-    head: windowsSchema({ lang, site, win }),
+    head: '<noscript><style>.scene-stage { width: auto; height: auto; } .sc-bar { flex-wrap: wrap; }</style></noscript>\n' + windowsSchema({ lang, site, win }),
   });
 }
 
@@ -819,8 +854,19 @@ ${t.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
   });
 }
 
-export function changelogPage({ lang, site, css, releases, windows }) {
+// 版本說明（docs/website.md §26.2）：搜尋、只列最新 10 版由 changelog.ts 做，沒有 JavaScript 時全部版本都在
+export const feedPath = (lang) => `${ROUTES.changelog(lang)}feed.xml`;
+
+export function changelogPage({ lang, site, css, releases, windows, changelogScript }) {
   const c = content[lang];
+  const t = c.changelog;
+  // 依月份清單：每個月連到那個月最新的那一版
+  const months = [];
+  for (const r of releases) {
+    const month = monthOf(r.date);
+    if (months.at(-1)?.month === month) months.at(-1).count += 1;
+    else months.push({ month, tag: r.tag, count: 1 });
+  }
   const articles = releases.map((r, i) => {
     const notes = releaseNotes(lang, r);
     const links = [
@@ -834,16 +880,58 @@ export function changelogPage({ lang, site, css, releases, windows }) {
   ${notes.items}
 </article>`;
   });
-  const body = `<div class="col page log">
-<h1>${c.changelog.h1}</h1>
-<p class="lead">${c.changelog.lead}</p>
-<p class="follow">${c.changelog.follow}</p>
+  const body = `<div class="log-wrap">
+<nav class="log-months" aria-label="${t.months}">
+  <p>${t.months}</p>
+  <ul>
+${months.map((m) => `    <li><a href="#${m.tag}">${monthLabel(lang, m.month)}<span>${m.count}</span></a></li>`).join('\n')}
+  </ul>
+</nav>
+<div class="col page log">
+<h1>${t.h1}</h1>
+<p class="lead">${t.lead}</p>
+<p class="follow">${t.follow}</p>
+<div class="log-tools">
+  <input type="search" class="log-search" placeholder="${escape(t.search)}" aria-label="${escape(t.searchLabel)}" data-found="${escape(t.found)}" data-none="${escape(t.none)}" hidden>
+  <a class="log-rss" href="${feedPath(lang)}">${t.rss}</a>
+</div>
+<p class="log-status" role="status"></p>
 ${articles.join('\n')}
+<button type="button" class="log-older" data-label="${escape(t.older)}" hidden></button>
+</div>
 </div>`;
   const title = c.meta.changelogTitle;
   const description = c.meta.changelogDescription;
-  const head = pageSchema({ lang, site, route: 'changelog', title, description, modified: releases[0].date });
-  return layout({ lang, site, css, route: 'changelog', title, description, body, head, windows });
+  const head = `<link rel="alternate" type="application/atom+xml" title="${escape(t.feedTitle)}" href="${feedPath(lang)}">\n` + pageSchema({ lang, site, route: 'changelog', title, description, modified: releases[0].date });
+  const scripts = changelogScript ? `<script src="${changelogScript}"></script>\n` : '';
+  return layout({ lang, site, css, route: 'changelog', title, description, body, head, scripts, windows });
+}
+
+// 版本說明的 Atom（docs/website.md §26.2）：訂閱閱讀器用；日文版放英文內容（同版本說明頁）
+export function changelogFeed({ lang, site, releases }) {
+  const c = content[lang];
+  const page = `${site}${ROUTES.changelog(lang)}`;
+  const entries = releases.map((r) => {
+    const notes = releaseNotes(lang, r);
+    return `  <entry>
+    <title>${escape(`${c.changelog.name} ${r.version}`)}</title>
+    <link rel="alternate" type="text/html" href="${page}#${r.tag}"/>
+    <id>${page}#${r.tag}</id>
+    <updated>${r.date}</updated>
+    <content type="html">${escape(notes.subtitle + notes.items)}</content>
+  </entry>`;
+  });
+  return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xml:lang="${c.lang}">
+  <title>${escape(c.changelog.feedTitle)}</title>
+  <link rel="self" type="application/atom+xml" href="${site}${feedPath(lang)}"/>
+  <link rel="alternate" type="text/html" href="${page}"/>
+  <id>${page}</id>
+  <updated>${releases[0].date}</updated>
+  <author><name>拾音 Shiyin</name></author>
+${entries.join('\n')}
+</feed>
+`;
 }
 
 export function notFoundPage({ lang, site, css, windows }) {
