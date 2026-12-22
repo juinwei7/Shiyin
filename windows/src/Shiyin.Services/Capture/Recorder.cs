@@ -192,6 +192,11 @@ public sealed class Recorder
     bool simulationEnded;
     FileSource? simulation;
     ILiveTranscriber? live;
+    /// <summary>錄音停了、還在把最後一段定稿的即時辨識：它的句子照樣存（LiveFinal），不進 liveLines（那是下一場的了）</summary>
+    readonly HashSet<ILiveTranscriber> finishingLives = [];
+    /// <summary>這一場即時逐字稿自己中斷、重新開始了幾次（最多 LiveRestartLimit 次，之後只錄音；M§35.1）</summary>
+    int liveRestarts;
+    internal const int LiveRestartLimit = 3;
     readonly MixTap tap = new();
     Timer? timer;
     IDisposable? keepAwake;
@@ -468,6 +473,7 @@ public sealed class Recorder
                 FailureMessage = L.T("錄音寫不進磁碟（可能是空間不足），已經停止錄音。停止前錄到的部分有保留，會照常轉錄。");
             }
             finishing = live;
+            if (finishing is not null) finishingLives.Add(finishing);
             Cleanup();
             // 還沒繼續的那段到錄音結束（R116.7）
             var pauses = micPauses.Select(p => p with { End = p.End ?? duration }).Where(p => p.End > p.Start).ToList();
@@ -477,6 +483,7 @@ public sealed class Recorder
         _ = Task.Run(() =>
         {
             try { finishing?.Finish(); } catch (Exception e) { Log.Error($"live finish failed: {e.GetType().Name}"); }
+            if (finishing is not null) lock (gate) finishingLives.Remove(finishing);
             finishing?.Dispose();
             LiveFinished?.Invoke(meetingId, duration);
         });
@@ -554,6 +561,7 @@ public sealed class Recorder
             (playing, SystemCulprit, lastPlayingCheck) = (null, null, DateTime.MinValue);
             lastSpeechAt = 0;
             liveActive = false;
+            liveRestarts = 0;
             IdlePrompt = false;
             liveLines.Clear();
             VolatileText = "";
@@ -630,22 +638,57 @@ public sealed class Recorder
                 };
                 created.Final += (start, end, text) =>
                 {
-                    text = settings.Script(text, Language);
+                    text = settings.Script(text, language);
                     lock (gate)
                     {
-                        if (live != created) return;
-                        liveLines.Add(new LiveLine(start, end, text));
-                        if (text.Length > 0) MarkSpeechLocked();
+                        if (live == created)
+                        {
+                            liveLines.Add(new LiveLine(start, end, text));
+                            if (text.Length > 0) MarkSpeechLocked();
+                        }
+                        // 停止時才定稿的最後一句照樣存進逐字稿；換語言丟掉的舊辨識不要
+                        else if (!finishingLives.Contains(created)) return;
                     }
                     LiveFinal?.Invoke(meetingId, start, end, text);
                     Notify();
                 };
+                created.Ended += e => LiveEnded(created, e, w, meetingId);
                 tap.SetLive(created);
                 LiveStatus = "";
                 liveActive = true;
             }
             Notify();
         });
+    }
+
+    /// <summary>
+    /// 即時逐字稿自己中斷了（辨識出錯）：接著重新開始，一場最多 3 次。liveActive 要改掉：沒人說話多久改看聲音，
+    /// 不然還在開的會 30 分鐘後會被當成沒人說話、自動停止（M§35.1，2026-12-22 審查）
+    /// </summary>
+    void LiveEnded(ILiveTranscriber ended, Exception error, RecordingWriter w, long meetingId)
+    {
+        Log.Error($"live transcription ended: {error.GetType().Name}");
+        lock (gate)
+        {
+            if (live != ended) return;   // 換了語言、錄音停了：那邊會收
+            live = null;
+            tap.SetLive(null);
+            liveActive = false;
+            VolatileText = "";
+            if (IsRecording && !stopping && MeetingId == meetingId)
+            {
+                if (liveRestarts < LiveRestartLimit)
+                {
+                    liveRestarts++;
+                    Log.Info($"live transcription restarting ({liveRestarts})");
+                    StartLive(w, meetingId, restarted: true);
+                }
+                else LiveStatus = L.T("即時逐字稿中斷了，錄音照常進行，錄完會正式轉錄");
+            }
+        }
+        // 這裡是它自己的執行緒，Dispose 會等那條執行緒結束：換一條做
+        _ = Task.Run(ended.Dispose);
+        Notify();
     }
 
     // MARK: 自動偵測主要語言（M§18.8、R16、D21）
