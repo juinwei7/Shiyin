@@ -2028,6 +2028,11 @@
   {"op": "dumpTables", "file": "db/42e-split-new.json", "tables": ["segments", "speakers", "speaker_undo"]},
   {"op": "undoSpeakerEdit", "key": "zh", "file": "db/42f-unsplit-new-result.json"},
   {"op": "dumpTables", "file": "db/42g-unsplit-new.json", "tables": ["segments", "speakers", "speaker_undo"]},
+  {"op": "deleteSpeakerSegments", "key": "zh", "speaker": 2, "label": "刪除「說話者 2」的 3 句", "file": "db/42h-delete-speaker-result.json", "comment": "刪除一位說話者的所有句子（R171、M§144）：句子、索引、校正建議拿掉，seq 往前補；說話者、這場的聲紋、因此沒人用的人物（李大華）跟著拿掉"},
+  {"op": "dumpTables", "file": "db/42i-delete-speaker.json", "tables": ["segments", "speakers", "corrections", "search", "speaker_undo", "voiceprints", "people"]},
+  {"op": "deleteSpeakerSegments", "key": "zh", "speaker": 9, "label": "沒有這位說話者", "file": "db/42j-delete-speaker-none.json", "comment": "沒有這位說話者的句子：什麼都不動，復原的格子照舊"},
+  {"op": "undoSpeakerEdit", "key": "zh", "file": "db/42k-undelete-speaker-result.json"},
+  {"op": "dumpTables", "file": "db/42l-undelete-speaker.json", "tables": ["segments", "speakers", "corrections", "search", "speaker_undo", "voiceprints", "people"]},
   {
    "op": "addTerm",
    "term": "  Valkey  "

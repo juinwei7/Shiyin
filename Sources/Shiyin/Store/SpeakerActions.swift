@@ -41,6 +41,44 @@ extension AppModel {
         }
     }
 
+    /// 「刪除「X」說的所有句子…」（R171、design §144）：一次拿掉幾十句、復原只有一格，先確認、寫出句數（D279）
+    func requestDeleteSpeakerSegments(_ idx: Int) {
+        // 名字、句數從 detail 拿：detail 還是上一場（按著滑鼠時延後重新載入）就不做
+        guard let id = selection, let detail, detail.meeting.id == id, let name = detail.speakers[idx] else { return }
+        if let problem = speakerEditProblem(id, transcript: true) {
+            noticeMessage = problem
+            return
+        }
+        let count = detail.lineCount(of: idx)
+        guard count > 0 else { return }
+        AppDialog.present(ConfirmRequest(
+            id: "deleteSpeakerSegments", title: String(localized: "刪除「\(name)」說的 \(count) 句？"),
+            message: String(localized: "會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。"),
+            confirmTitle: String(localized: "刪除")) { [weak self] in
+                // 確認開著時可能換了會議、說話者被合併或重新編號（同步、本地 MCP）：不是確認的那一位就不刪
+                guard let self, selection == id else { return }
+                deleteSpeakerSegments(idx, expecting: name)
+            }, in: AppDialog.mainWindow)
+    }
+
+    /// 確認後真的刪（DEBUG 的 deletespeaker … confirm 也走這裡）：句數照目前載入的逐字稿，跟確認、復原的說明一致。
+    /// expecting：確認時的名字，這個編號現在不是那一位就不刪
+    func deleteSpeakerSegments(_ idx: Int, expecting: String? = nil) {
+        guard let id = selection, let detail, detail.meeting.id == id, let name = detail.speakers[idx],
+              expecting == nil || expecting == name else { return }
+        if let problem = speakerEditProblem(id, transcript: true) {
+            noticeMessage = problem
+            return
+        }
+        let count = detail.lineCount(of: idx)
+        guard count > 0 else { return }
+        perform(.detail([.speakers, .segments, .corrections])) {
+            if try db.deleteSpeakerSegments(id, speaker: idx, label: String(localized: "刪除「\(name)」的 \(count) 句")) > 0 {
+                noticeMessage = String(localized: "已刪除「\(name)」的 \(count) 句。會議紀錄沒有改，要的話按「重新整理」。")
+            }
+        }
+    }
+
     /// 「合併到…」（R23.1）：from 說的話全部算 into 的；會議紀錄裡的名字跟著換
     func mergeSpeaker(_ from: Int, into: Int) {
         guard let id = selection else { return }
@@ -182,5 +220,20 @@ extension AppModel {
                 dismissSpeakerSuggestion(idx)
             }
         }
+    }
+}
+
+extension MeetingDetail {
+    /// 這位說話者在正式逐字稿說了幾句（R171.2 的句數）
+    func lineCount(of idx: Int) -> Int {
+        segments.reduce(0) { $0 + ($1.kind == "final" && $1.speaker == idx ? 1 : 0) }
+    }
+
+    /// 「刪除「X」說的所有句子…」放不放（R171.1）：這位說話者有名字、有說話，而且不是這場唯一說話的人（等於刪掉整份逐字稿）。
+    /// 算正式逐字稿裡有說話的，不算說話者表（辨識出來沒說話的、匯入時建的空說話者也在表裡）
+    func canDeleteLines(of idx: Int?) -> Bool {
+        guard let idx, speakers[idx] != nil else { return false }
+        let talking = Set(segments.lazy.filter { $0.kind == "final" }.compactMap(\.speaker))
+        return talking.contains(idx) && talking.count > 1
     }
 }

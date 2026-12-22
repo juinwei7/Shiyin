@@ -5633,22 +5633,24 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 
 ## 144. 刪除一位說話者的所有句子（R171，D279，2026-12-22）
 
-- `AppDatabase.deleteSpeakerSegments(meetingId, speaker:, label:)`，一個交易：
-  1. 存快照（同 §63 的 `speaker_undo`）。`SpeakerSnapshot` 加 `deletedMany`：刪掉的每一句（整筆資料、它的校正建議）、刪之前整場每一句的 `seq`（只有 id 和 seq）、這位說話者在這場的 `voiceprints` 列、會因此變成沒人用而被刪的 `people` 列。原本的 `deleted`（一句）照舊讀寫。
-  2. 刪這些句子的搜尋索引、句子（校正建議跟著 `ON DELETE CASCADE`）。
-  3. 剩下的句子照原本的順序重新編 `seq`（從 1 開始連續）。
-  4. `removeEmptySpeakers`（說話者、這場的聲紋跟著拿掉，R171.5）。
-- 復原（`undoSpeakerEdit`）：先放回 `people`、`voiceprints`，用原本的 id 放回句子、索引、校正建議，`seq` 全部照快照設回；說話者照快照放回（同 §24.2）。
+- `AppDatabase.deleteSpeakerSegments(meetingId, speaker:, label:) -> Int`（Windows `DeleteSpeakerSegments`），一個交易；回傳刪了幾句，這位說話者沒有正式逐字稿的句子時是 0、什麼都不動（原本的復原留著）：
+  1. 先拿快照（同 §63 的 `speaker_undo`；`speakerSnapshot` 拿每一句的說話者、每位說話者，存之前再補）。`SpeakerSnapshot` 加 `deletedMany`：`lines`（刪掉的每一句：整筆資料 `segment`、它的校正建議 `corrections`、精簡版 `clean`（§96 的 `clean_lines`，沒有就不寫），照 seq 排）、`seqs`（刪之前整場每一句的 id 和 seq，照 id 排）、`voiceprints`（這場被拿掉的聲紋列，整列）、`people`（因此變成沒人用而被刪的人物列，整列）。原本的 `deleted`（一句）照舊讀寫。
+  2. 刪這些句子的搜尋索引、句子（校正建議、精簡版跟著 `ON DELETE CASCADE`）。
+  3. 剩下的句子往前補 `seq`：每一句減掉排在它前面被刪掉的句數（同一句一句刪，第一句的編號不變；逐字稿的 seq 從 0 開始）。
+  4. `removeEmptySpeakers`（說話者、這場的聲紋、沒人用的人物跟著拿掉，R171.5）。
+  5. 快照的 `voiceprints`、`people` 記實際被刪掉的（刪之前整份拿、刪之後比對還在不在），寫進 `speaker_undo`。
+- 快照的鍵照 Mac 的 Codable（`Segment`、`Correction`、`Person` 的屬性名稱；`VoiceprintState` 是 `id`、`personId`、`embedding`（base64）、`audioSource`、`meetingId`、`speakerIdx`、`createdAt`；沒有值的選填欄位不寫），Windows 用 `JNode` 寫同樣的鍵。兩邊的測試各拿對方存的快照比內容、復原（`SpeakerDeleteTests`、`MeetingEditTests.SpeakerDeleteSnapshotMatchesMac`），標準答案的 db 步驟（42h～42l）比兩邊刪完、復原後的資料表和快照（快照裡的 `createdAt` 同時間欄位寫成 `<time>`）。
+- 復原（`undoSpeakerEdit`）：先放回 `people`（同名的人已經有了，例如之後在別場取了同樣的名字，就改連到那個人；原本的 id 被用掉了給新的）、`voiceprints`（人物在這之間被移除了就不放回），再用原本的 id 放回句子、索引、校正建議（id 被用掉了給新的）、精簡版，`seq` 全部照快照設回；說話者照快照放回（同 §24.2，連到的人物照上面換過的 id）。
 - 復原的說明：「刪除「X」的 N 句」。
 - 選單（R171.1）：
   - 會議頁上方說話者：`speakerMenu` 最後加分隔線、「刪除「X」說的所有句子…」（`trash`，紅字）；點名字的選單（自動帶入的「是別人／不是他」）最後也加同一項。
   - 逐字稿每一句：「刪除這句」下面加「刪除「X」說的所有句子…」（X 是這一句的說話者）。
-  - 這場只有一位說話者、這一句沒有說話者時不顯示。
-- 確認（R171.2）：主視窗的統一彈窗（`AppDialog`，同其他確認）：標題「刪除「X」說的 N 句？」，說明「會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。」，「取消」「刪除」（紅底）。N 從目前載入的逐字稿算。
+  - 這場只有一位說話的人、這一句沒有說話者時不顯示（`MeetingDetail.canDeleteLines(of:)`：有名字、在正式逐字稿說過話、正式逐字稿裡說話的不只這一位；算有說話的，不算說話者表，辨識出來沒說話的也在表裡）。
+- 確認（R171.2）：主視窗的統一彈窗（`AppDialog`，同其他確認）：標題「刪除「X」說的 N 句？」，說明「會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。」，「取消」「刪除」（紅底）。N 從目前載入的逐字稿算（`lineCount(of:)`），確認、復原的說明、提示都用同一個數；確認開著時換了會議、這個編號換了人（被合併、重新編號，例如同步或本地 MCP 改的）就不刪（確認時記下名字，按下時比對）；畫面上的會議還沒換過來（按著滑鼠時延後重新載入）也不做。Windows 用 `Dialogs.Confirm`（`MainWindow.ConfirmDeleteSpeakerSegments`，同時只開一個 `ContentDialog`）。
 - 刪完：重新載入這場、提示「已刪除「X」的 N 句。會議紀錄沒有改，要的話按「重新整理」。」；正在播放的那一句被刪掉時停在原地，不跳。
-- 正在處理、在垃圾桶裡：同 `speakerEditProblem`（「完成後才能修改逐字稿」）。
-- Mac、Windows 寫的快照一樣（Windows `SpeakerEdits.DeleteSpeakerSegments`），對方寫的復原得了。
-- 驗證：單元測試（暫存資料庫：刪掉一位說話者 → 剩下的 `seq` 連續、搜尋找不到、校正建議沒了、說話者和這場的聲紋沒了；復原 → 每一列跟刪之前一樣，包括被刪掉的人物）；DEBUG `shiyinctl deletespeaker <會議 id> <說話者>`；示範會議上兩個選單、確認彈窗截圖，真的按「刪除」、「復原」，匯出看不到；Windows 在虛擬機點過（`ContentDialog` 同時只能一個）。
+- 正在處理、在垃圾桶裡：同 `speakerEditProblem`（「完成後才能修改逐字稿」），打開確認之前就提示、不問（Windows `CanDeleteSpeakerSegments`）。
+- DEBUG：`shiyinctl deletespeaker <會議 id> <說話者編號或名字>` 打開確認（等於點選單），最後加 `confirm` 不經過確認直接刪；Windows 的控制通道同一個指令。
+- 驗證：單元測試（暫存資料庫：刪掉一位說話者 → 剩下的 `seq` 連續、搜尋找不到、校正建議和精簡版沒了、說話者和這場的聲紋、沒人用的人物沒了；復原 → 每一列跟刪之前一樣，包括被刪掉的人物；之後別場建了同名的人時連到那個人）；DEBUG `shiyinctl deletespeaker`；示範會議上兩個選單、確認彈窗截圖，真的按「刪除」、「復原」，搜尋、匯出看不到；Windows 在虛擬機點過（`ContentDialog` 同時只能一個）。
 
 ## 14. 決策紀錄
 

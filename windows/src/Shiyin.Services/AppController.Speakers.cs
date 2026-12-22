@@ -33,6 +33,33 @@ public sealed partial class AppController
         });
     }
 
+    /// <summary>「刪除「X」說的所有句子…」打開確認前（R171.6）：正在處理、在垃圾桶裡就提示、回傳 false（同 Mac 先看 speakerEditProblem 再問）</summary>
+    public bool CanDeleteSpeakerSegments(long id)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail) return false;
+        if (SpeakerEditProblem(id, detail, transcript: true) is not { } problem) return true;
+        Notice?.Invoke(problem);
+        return false;
+    }
+
+    /// <summary>
+    /// 「刪除「X」說的所有句子…」確認之後（R171、M§144）：句數照目前的逐字稿，跟確認、復原的說明一致；跟說話者的修正共用「復原」。
+    /// expecting：確認時的名字，這個編號現在不是那一位（確認開著時被合併、重新編號）就不刪（同 Mac）
+    /// </summary>
+    public void DeleteSpeakerSegments(long id, int idx, string? expecting = null)
+    {
+        if (MeetingDetail.Load(Db, id) is not { } detail || !detail.Speakers.TryGetValue(idx, out var name)) return;
+        if (expecting is not null && expecting != name) return;
+        if (SpeakerEditProblem(id, detail, transcript: true) is { } problem) { Notice?.Invoke(problem); return; }
+        var count = detail.LineCount(idx);
+        if (count == 0) return;
+        Perform(id, () =>
+        {
+            if (Db.DeleteSpeakerSegments(id, idx, L.F("刪除「%@」的 %lld 句", name, count)) > 0)
+                Notice?.Invoke(L.F("已刪除「%@」的 %lld 句。會議紀錄沒有改，要的話按「重新整理」。", name, count));
+        });
+    }
+
     /// <summary>
     /// 從某一句分成兩場（R90、M§64）：走編輯會議的套用（整場保留、在這句切開，M§81.6），所以一樣能還原（D180）。
     /// 片段是整場（會議長度、錄音長度、最後一句的結尾取大的）、切點是那一句的開始（四捨五入到 0.01 秒）。選取留在原本那場

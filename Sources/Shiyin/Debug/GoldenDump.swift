@@ -409,6 +409,20 @@ enum GoldenDump {
     }
 
     /// 沒有 sortedKeys 的 JSONEncoder 每次啟動鍵的順序都不同（範本的定義、說話者的復原資料）：重新排序後再寫，Windows 比對解析後的內容
+    /// 說話者復原的快照裡刪掉的句子的校正建議、聲紋、人物的時間（design §144）：同資料表的時間欄位，寫成 <time>
+    private static func scrubbingTimes(_ json: String) -> String {
+        func scrub(_ value: Any) -> Any {
+            if let object = value as? [String: Any] {
+                return Dictionary(uniqueKeysWithValues: object.map { ($0.key, $0.key == "createdAt" ? "<time>" : scrub($0.value)) })
+            }
+            if let array = value as? [Any] { return array.map(scrub) }
+            return value
+        }
+        guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)),
+              let data = try? JSONSerialization.data(withJSONObject: scrub(object)) else { return json }
+        return String(decoding: data, as: UTF8.self)
+    }
+
     private static func canonical(_ json: String) -> String {
         guard let object = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed]),
               let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes, .fragmentsAllowed])
@@ -1328,6 +1342,8 @@ enum GoldenDump {
                 w.json(file!, r.map { ["from": $0.from, "into": $0.into] as Object } ?? NSNull())
             case "undoSpeakerEdit":
                 w.json(file!, ["undone": try db.undoSpeakerEdit(id(op))])
+            case "deleteSpeakerSegments":   // 刪除一位說話者的所有句子（design §144）
+                w.json(file!, ["deleted": try db.deleteSpeakerSegments(id(op), speaker: op["speaker"] as? Int ?? 0, label: op["label"] as? String ?? "")])
             case "reassignSegments":
                 let mid = id(op)
                 let segmentIds = try (op["seqs"] as? [Int] ?? []).map { try segmentId(mid, seq: $0) }
@@ -1560,6 +1576,7 @@ enum GoldenDump {
                     case .string(let s):
                         // 編輯會議的快照是程式自己的格式（裡面還有時間），只比套用、還原之後的資料表
                         object[column] = timeColumns.contains(column) ? "<time>" : table == "meeting_edits" && column == "snapshot" ? "<snapshot>"
+                            : table == "speaker_undo" && column == "snapshot" ? canonical(scrubbingTimes(s))
                             : ["snapshot", "definition"].contains(column) ? canonical(s) : s
                     case .blob(let data): object[column] = data.base64EncodedString()
                     }

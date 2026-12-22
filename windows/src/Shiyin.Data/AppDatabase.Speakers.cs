@@ -345,6 +345,21 @@ public sealed partial class AppDatabase
     static void SaveSpeakerUndo(Db db, long meetingId, string label, string? notesBefore = null, string? notesAfter = null,
                                 (long Id, long NewId, string Gap)? split = null, (Segment Segment, List<Correction> Corrections)? deleted = null)
     {
+        var snapshot = SpeakerSnapshot(db, meetingId);
+        if (notesBefore is not null) snapshot.Add("notesBefore", notesBefore);
+        if (notesAfter is not null) snapshot.Add("notesAfter", notesAfter);
+        // 拆句（M§46.1）：前半句、後半句的 id，中間去掉的空白
+        if (split is { } sp) snapshot.Add("split", new JNode.Obj().Add("id", new JNode.Int(sp.Id)).Add("newId", new JNode.Int(sp.NewId)).Add("gap", sp.Gap));
+        // 刪除一句（M§63）：那一句的整筆資料、它的校正建議，鍵照 Mac 的 Segment、Correction（Codable，沒有值的選填欄位不寫）
+        if (deleted is { } d)
+            snapshot.Add("deleted", new JNode.Obj().Add("segment", SegmentJson(d.Segment))
+                .Add("corrections", new JNode.Arr(d.Corrections.Select(CorrectionJson))));
+        WriteSpeakerUndo(db, meetingId, label, snapshot);
+    }
+
+    /// <summary>現在每一句的說話者、每位說話者（同 Mac 的 SpeakerSnapshot 的 segments、speakers；改之前先拿，存之前可以再補上別的）</summary>
+    static JNode.Obj SpeakerSnapshot(Db db, long meetingId)
+    {
         var segments = new JNode.Arr(db.Query("SELECT id, speaker, speaker_manual FROM segments WHERE meeting_id = ? AND kind = 'final'", meetingId)
             .Select(r =>
             {
@@ -365,15 +380,11 @@ public sealed partial class AppDatabase
             if (s.SuggestionTime is { } time) o.Add("suggestionTime", time);
             return (JNode)o;
         }));
-        var snapshot = new JNode.Obj().Add("segments", segments).Add("speakers", speakers);
-        if (notesBefore is not null) snapshot.Add("notesBefore", notesBefore);
-        if (notesAfter is not null) snapshot.Add("notesAfter", notesAfter);
-        // 拆句（M§46.1）：前半句、後半句的 id，中間去掉的空白
-        if (split is { } sp) snapshot.Add("split", new JNode.Obj().Add("id", new JNode.Int(sp.Id)).Add("newId", new JNode.Int(sp.NewId)).Add("gap", sp.Gap));
-        // 刪除一句（M§63）：那一句的整筆資料、它的校正建議，鍵照 Mac 的 Segment、Correction（Codable，沒有值的選填欄位不寫）
-        if (deleted is { } d)
-            snapshot.Add("deleted", new JNode.Obj().Add("segment", SegmentJson(d.Segment))
-                .Add("corrections", new JNode.Arr(d.Corrections.Select(CorrectionJson))));
+        return new JNode.Obj().Add("segments", segments).Add("speakers", speakers);
+    }
+
+    static void WriteSpeakerUndo(Db db, long meetingId, string label, JNode.Obj snapshot)
+    {
         // Mac 用沒有排序的 JSONEncoder 寫（Data 是 base64、斜線會跳脫）；讀的時候兩邊都只看內容
         var json = SwiftJsonWriter.Write(snapshot, sortKeys: false, escapeSlashes: true);
         db.Execute("INSERT OR REPLACE INTO speaker_undo (meeting_id, snapshot, label, created_at) VALUES (?, ?, ?, ?)", meetingId, json, label, Clock.Now());
@@ -409,13 +420,15 @@ public sealed partial class AppDatabase
         if (snapshot.TryGetProperty("split", out var split) && split.ValueKind == JsonValueKind.Object)
             JoinSplit(db, meetingId, split.Long("id") ?? 0, split.Long("newId") ?? 0, split.Str("gap") ?? "");
         if (snapshot.Get("deleted") is { ValueKind: JsonValueKind.Object } deleted) RestoreDeleted(db, meetingId, deleted);
+        // 刪掉的人物放回去時同名的人已經有了（之後在別場取了同樣的名字）：改連到那個人
+        var personIds = snapshot.Get("deletedMany") is { ValueKind: JsonValueKind.Object } many ? RestoreDeletedMany(db, meetingId, many) : [];
         foreach (var s in snapshot.GetProperty("segments").EnumerateArray())
             db.Execute("UPDATE segments SET speaker = ?, speaker_manual = ? WHERE id = ?", s.Long("speaker"), s.Bool("manual") ?? false, s.Long("id"));
         var people = db.Query("SELECT id FROM people").Select(r => r.Long("id")).ToHashSet();
         db.Execute("DELETE FROM speakers WHERE meeting_id = ?", meetingId);
         foreach (var s in snapshot.GetProperty("speakers").EnumerateArray())
         {
-            var personId = s.Long("personId");
+            var personId = s.Long("personId") is long given ? personIds.GetValueOrDefault(given, given) : (long?)null;
             InsertSpeakerRow(db, new SpeakerName
             {
                 MeetingId = meetingId, Idx = (int)(s.Long("idx") ?? 0), Name = s.Str("name") ?? "", NameSource = s.Str("nameSource") ?? "default",
@@ -619,6 +632,116 @@ public sealed partial class AppDatabase
                 cid, meetingId, id, c.Str("original") ?? "", c.Str("suggestion") ?? "", c.Str("reason") ?? "", c.Str("status") ?? "pending",
                 c.Str("createdAt") ?? Clock.Now());
         }
+    }
+
+    /// <summary>
+    /// 刪除一位說話者的所有句子（R171、M§144）：一個交易。句子的搜尋索引、校正建議（ON DELETE CASCADE）、精簡版跟著刪，
+    /// 剩下的 seq 往前補（同刪一句），說話者和這場的聲紋拿掉、因此沒人用的人物刪掉；都記在復原裡（跟說話者的修正共用一格）。
+    /// 快照的 deletedMany 跟 Mac 的 SpeakerSnapshot.DeletedManyState 同樣的鍵，對方存的復原得了。回傳刪了幾句（沒有這位說話者說的句子是 0，什麼都不動）
+    /// </summary>
+    public int DeleteSpeakerSegments(long meetingId, int speaker, string label) => Write(db =>
+    {
+        var doomed = db.Query("SELECT * FROM segments WHERE meeting_id = ? AND kind = 'final' AND speaker = ? ORDER BY seq, id", meetingId, speaker)
+            .Select(ToSegment).ToList();
+        if (doomed.Count == 0) return 0;
+        var lines = doomed.Select(s =>
+        {
+            var o = new JNode.Obj().Add("segment", SegmentJson(s)).Add("corrections",
+                new JNode.Arr(db.Query("SELECT * FROM corrections WHERE segment_id = ? ORDER BY id", s.Id).Select(ToCorrection).Select(CorrectionJson)));
+            if (db.Scalar("SELECT text FROM clean_lines WHERE segment_id = ?", s.Id) is string clean) o.Add("clean", clean);
+            return (JNode)o;
+        }).ToList();
+        var seqs = db.Query("SELECT id, seq FROM segments WHERE meeting_id = ? ORDER BY id", meetingId)
+            .Select(r => (JNode)new JNode.Obj().Add("id", new JNode.Int(r.Long("id"))).Add("seq", new JNode.Int(r.Long("seq")))).ToList();
+        var voiceprints = db.Query("SELECT id, person_id, embedding, audio_source, meeting_id, speaker_idx, created_at FROM voiceprints WHERE meeting_id = ? ORDER BY id", meetingId)
+            .Select(r =>
+            {
+                var o = new JNode.Obj().Add("id", new JNode.Int(r.Long("id"))).Add("personId", new JNode.Int(r.Long("person_id")))
+                    .Add("embedding", Convert.ToBase64String(r.Blob("embedding") ?? [])).Add("audioSource", r.Str("audio_source"));
+                if (r.LongOrNull("meeting_id") is long m) o.Add("meetingId", new JNode.Int(m));
+                if (r.LongOrNull("speaker_idx") is long idx) o.Add("speakerIdx", new JNode.Int(idx));
+                return (Id: r.Long("id"), Json: (JNode)o.Add("createdAt", r.Str("created_at")));
+            }).ToList();
+        var people = db.Query("SELECT id, name, created_at FROM people ORDER BY id")
+            .Select(r => (Id: r.Long("id"), Json: (JNode)new JNode.Obj().Add("id", new JNode.Int(r.Long("id"))).Add("name", r.Str("name")).Add("createdAt", r.Str("created_at"))))
+            .ToList();
+        var snapshot = SpeakerSnapshot(db, meetingId);
+        foreach (var s in doomed)
+        {
+            db.Execute("DELETE FROM search WHERE rowid = ?", s.Id);
+            db.Execute("DELETE FROM segments WHERE id = ?", s.Id);
+        }
+        // 剩下的往前補：每一句減掉排在它前面被刪掉的句數（同一句一句刪，第一句的編號不變，同 Mac）
+        var removed = doomed.Select(s => s.Seq).Order().ToList();
+        var shift = 0;
+        foreach (var r in db.Query("SELECT id, seq FROM segments WHERE meeting_id = ? ORDER BY seq, id", meetingId).ToList())
+        {
+            var seq = r.Int("seq");
+            while (shift < removed.Count && removed[shift] < seq) shift++;
+            if (shift > 0) db.Execute("UPDATE segments SET seq = ? WHERE id = ?", seq - shift, r.Long("id"));
+        }
+        RemoveEmptySpeakers(db, meetingId);
+        // 實際被拿掉的聲紋、人物（RemoveEmptySpeakers、DeleteOrphanPeople 刪的）才記
+        var voiceprintsLeft = db.Query("SELECT id FROM voiceprints WHERE meeting_id = ?", meetingId).Select(r => r.Long("id")).ToHashSet();
+        var peopleLeft = db.Query("SELECT id FROM people").Select(r => r.Long("id")).ToHashSet();
+        snapshot.Add("deletedMany", new JNode.Obj().Add("lines", new JNode.Arr(lines)).Add("seqs", new JNode.Arr(seqs))
+            .Add("voiceprints", new JNode.Arr(voiceprints.Where(v => !voiceprintsLeft.Contains(v.Id)).Select(v => v.Json)))
+            .Add("people", new JNode.Arr(people.Where(p => !peopleLeft.Contains(p.Id)).Select(p => p.Json))));
+        WriteSpeakerUndo(db, meetingId, label, snapshot);
+        return doomed.Count;
+    });
+
+    /// <summary>復原刪掉的一位說話者的句子（M§144）：先放回人物、聲紋，再用原本的 id 放回句子、索引、校正建議、精簡版，seq 全部照快照設回。
+    /// 回傳人物原本的 id → 現在的 id（同名的人已經有了就連到那個人）。Mac 存的快照也讀得懂（數字可能寫成 12 或 12.5）</summary>
+    static Dictionary<long, long> RestoreDeletedMany(Db db, long meetingId, JsonElement many)
+    {
+        bool Taken(string table, long id) => db.QueryOne($"SELECT id FROM {table} WHERE id = ?", id) is not null;
+        IEnumerable<JsonElement> Items(string key) => many.Get(key) is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];
+        var personIds = new Dictionary<long, long>();
+        foreach (var p in Items("people"))
+        {
+            if (p.Long("id") is not long old) continue;
+            var name = p.Str("name") ?? "";
+            if (db.Scalar("SELECT id FROM people WHERE name = ? COLLATE NOCASE", name) is long same)
+            {
+                personIds[old] = same;
+                continue;
+            }
+            db.Execute("INSERT INTO people (id, name, created_at) VALUES (?, ?, ?)", Taken("people", old) ? null : old, name, p.Str("createdAt") ?? Clock.Now());
+            personIds[old] = db.LastInsertRowId;
+        }
+        foreach (var v in Items("voiceprints"))
+        {
+            if (v.Long("id") is not long id || v.Long("personId") is not long given || v.Str("embedding") is not { } embedding) continue;
+            var personId = personIds.GetValueOrDefault(given, given);
+            // 人物在這之間被移除了（設定頁）就不放回這份聲紋
+            if (!Taken("people", personId) || Taken("voiceprints", id)) continue;
+            db.Execute("INSERT INTO voiceprints (id, person_id, embedding, audio_source, meeting_id, speaker_idx, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                id, personId, Convert.FromBase64String(embedding), v.Str("audioSource") ?? "mix", v.Long("meetingId"), v.Long("speakerIdx"), v.Str("createdAt") ?? Clock.Now());
+        }
+        foreach (var line in Items("lines"))
+        {
+            if (line.Get("segment") is not { ValueKind: JsonValueKind.Object } s || s.Long("id") is not long id || Taken("segments", id)) continue;
+            var kind = s.Str("kind") ?? "final";
+            var text = s.Str("text") ?? "";
+            db.Execute("INSERT INTO segments (id, meeting_id, seq, start, end, text, low_confidence, speaker, kind, channel, speaker_manual) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                id, meetingId, s.Long("seq") ?? 0, s.Double("start") ?? 0, s.Double("end") ?? 0, text, s.Bool("lowConfidence") ?? false, s.Long("speaker"), kind,
+                s.Long("channel"), s.Bool("speakerManual") ?? false);
+            if (kind == "final") IndexSegment(db, meetingId, id, text);
+            if (line.Get("corrections") is { ValueKind: JsonValueKind.Array } corrections)
+                foreach (var c in corrections.EnumerateArray())
+                {
+                    // 原本的 id 被用掉了（AUTOINCREMENT，正常不會）就給新的，不要讓整個復原失敗
+                    var cid = c.Long("id") is long cg && !Taken("corrections", cg) ? cg : (long?)null;
+                    db.Execute("INSERT INTO corrections (id, meeting_id, segment_id, original, suggestion, reason, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        cid, meetingId, id, c.Str("original") ?? "", c.Str("suggestion") ?? "", c.Str("reason") ?? "", c.Str("status") ?? "pending",
+                        c.Str("createdAt") ?? Clock.Now());
+                }
+            if (line.Str("clean") is { } clean) db.Execute("INSERT OR REPLACE INTO clean_lines (segment_id, text) VALUES (?, ?)", id, clean);
+        }
+        foreach (var q in Items("seqs"))
+            if (q.Long("id") is long id && q.Long("seq") is long seq) db.Execute("UPDATE segments SET seq = ? WHERE id = ? AND meeting_id = ?", seq, id, meetingId);
+        return personIds;
     }
 
     /// <summary>說話者辨識完記下自我檢查的分數（M§24.5），之前按過的「不用了」重設</summary>

@@ -360,6 +360,14 @@ enum DebugControl {
         // 刪除一句（R89、design §63）：deletesegment <會議 id> <段落 id>；分割會議（R90、§64）：splitmeeting <會議 id> <段落 id>（不經過確認），
         // splitconfirm <會議 id> <段落 id>（跳出確認對話框，等於右鍵「從這裡分成兩場…」）
         case "deletesegment": model.selection = id; model.deleteSegment(Int64(args[2]) ?? 0)
+        // 刪除一位說話者的所有句子（R171、design §144）：deletespeaker <會議 id> <說話者編號或名字>（跳出確認，等於選單的「刪除「X」說的所有句子…」）；
+        // 最後加 confirm 不經過確認直接刪
+        case "deletespeaker":
+            model.selection = id
+            guard args.count > 2, let detail = model.detail else { break }
+            let speaker = Int(args[2]) ?? detail.speakers.first { $0.value == args[2] }?.key
+            guard let speaker else { break }
+            if args.count > 3, args[3] == "confirm" { model.deleteSpeakerSegments(speaker) } else { model.requestDeleteSpeakerSegments(speaker) }
         case "splitmeeting": model.selection = id; model.splitMeeting(at: Int64(args[2]) ?? 0)
         case "splitconfirm": model.selection = id; model.tab = .transcript; model.splitMeetingRequest = Int64(args[2])
         // 編輯會議（R107、design §81.6）：editmeeting <會議 id> keep=<開始>-<結束>[,…] [split=<秒>] [merge=<會議 id>[:<開始>-<結束>,…]]

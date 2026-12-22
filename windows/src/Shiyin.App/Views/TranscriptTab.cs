@@ -706,6 +706,9 @@ public sealed class TranscriptTab
             // 第一句、沒辨識說話者時上面已經是分隔線，不再加一條）
             if (menu.Items[^1] is not MenuFlyoutSeparator) menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(Ui.DangerItem(L.T("刪除這句"), () => host.Controller.DeleteSegment(meeting, id)));
+            // 這句的說話者說的所有句子（R171.1、M§144）：只有一位說話者、這句沒有說話者時不放
+            if (segment.Speaker is int speaker && d.CanDeleteLines(speaker))
+                menu.Items.Add(Ui.DangerItem(L.F("刪除「%@」說的所有句子…", d.Speakers[speaker]), () => _ = window.ConfirmDeleteSpeakerSegments(d, speaker)));
         }
     }
 

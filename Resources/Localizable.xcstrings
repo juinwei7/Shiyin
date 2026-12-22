@@ -9171,6 +9171,81 @@
         }
       }
     },
+    "刪除「%@」的 %lld 句": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除“%@”的 %lld 句"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %2$lld line by “%1$@”"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %2$lld lines by “%1$@”"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "刪除「%@」說的 %lld 句？": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除“%@”说的 %lld 句？"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete the %2$lld line by “%1$@”?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete all %2$lld lines by “%1$@”?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "刪除「%@」說的所有句子…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除“%@”说的所有句子…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete All Lines by “%@”…"
+          }
+        }
+      }
+    },
     "刪除「%@」？": {
       "extractionState": "manual",
       "localizations": {
@@ -13851,6 +13926,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deleted the screen at %@"
+          }
+        }
+      }
+    },
+    "已刪除「%@」的 %lld 句。會議紀錄沒有改，要的話按「重新整理」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除“%@”的 %lld 句。会议记录没有改，要的话按“重新整理”。"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted %2$lld line by “%1$@”. The notes weren't changed. To update them, choose Summarize Again."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted %2$lld lines by “%1$@”. The notes weren't changed. To update them, choose Summarize Again."
+                }
+              }
+            }
           }
         }
       }
@@ -22778,6 +22882,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "They’ll be removed from People and their voice profile will be deleted. Names already filled in your meetings stay, but future meetings won’t recognize them automatically."
+          }
+        }
+      }
+    },
+    "會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会从文字稿、搜索和导出拿掉，录音不会改。可以从文字稿的右键选“撤销”拿回来。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "They'll be removed from the transcript, search, and exports. The recording isn't changed. To bring them back, right-click the transcript and choose Undo."
           }
         }
       }

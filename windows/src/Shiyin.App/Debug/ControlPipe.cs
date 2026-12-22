@@ -490,6 +490,19 @@ public static partial class ControlPipe
                 main?.State.Reveal(deleteMeeting);
                 host.Controller.DeleteSegment(deleteMeeting, deleteId);
                 return Ok;
+            // 刪除一位說話者的所有句子（R171、M§144）：deletespeaker <會議 id> <說話者編號或名字>（打開確認，等於選單的「刪除「X」說的所有句子…」）；
+            // 最後加 confirm 不經過確認直接刪（同 Mac）
+            case "deletespeaker" when args.Length > 2 && main is not null && long.TryParse(args[1], out var speakerMeeting):
+            {
+                main.State.Reveal(speakerMeeting);
+                if (MeetingDetail.Load(host.Db, speakerMeeting) is not { } speakerDetail) return new JsonObject { ["error"] = "no meeting" };
+                int? speakerIdx = int.TryParse(args[2], out var given) ? given
+                    : speakerDetail.Speakers.Where(p => p.Value == args[2]).Select(p => (int?)p.Key).FirstOrDefault();
+                if (speakerIdx is not int deleteIdx) return new JsonObject { ["error"] = "no speaker" };
+                if (args.Length > 3 && args[3] == "confirm") host.Controller.DeleteSpeakerSegments(speakerMeeting, deleteIdx);
+                else _ = main.ConfirmDeleteSpeakerSegments(speakerDetail, deleteIdx);
+                return Ok;
+            }
             case "splitmeeting" when args.Length > 2 && long.TryParse(args[1], out var splitWhole) && long.TryParse(args[2], out var splitAt):
                 main?.State.Reveal(splitWhole);
                 _ = host.Controller.SplitMeeting(splitWhole, splitAt);

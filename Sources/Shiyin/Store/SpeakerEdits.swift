@@ -23,12 +23,34 @@ extension AppDatabase {
         /// 刪除一句（design §63）：那一句的整筆資料、它的校正建議
         struct DeletedState: Codable { var segment: Segment; var corrections: [Correction] }
         var deleted: DeletedState?
+        /// 刪除一位說話者的所有句子（R171、design §144）：刪掉的每一句（整筆資料、校正建議、精簡版）、刪之前整場每一句的 seq、
+        /// 這場因此拿掉的聲紋、因此沒人用而刪掉的人物。Windows 寫一樣的鍵（SpeakerEdits.DeleteSpeakerSegments）
+        struct DeletedManyState: Codable {
+            struct Line: Codable { var segment: Segment; var corrections: [Correction]; var clean: String? }
+            struct SeqState: Codable { var id: Int64; var seq: Int }
+            struct VoiceprintState: Codable {
+                var id: Int64, personId: Int64, embedding: Data, audioSource: String
+                var meetingId: Int64?, speakerIdx: Int?, createdAt: String
+            }
+            var lines: [Line]
+            var seqs: [SeqState]
+            var voiceprints: [VoiceprintState]
+            var people: [Person]
+        }
+        var deletedMany: DeletedManyState?
     }
 
     /// 改之前先存一份，只留最近一次
     private static func saveSpeakerUndo(_ db: Database, meetingId: Int64, label: String,
                                         notesBefore: String? = nil, notesAfter: String? = nil,
                                         split: SpeakerSnapshot.SplitState? = nil, deleted: SpeakerSnapshot.DeletedState? = nil) throws {
+        var snapshot = try speakerSnapshot(db, meetingId: meetingId)
+        (snapshot.notesBefore, snapshot.notesAfter, snapshot.split, snapshot.deleted) = (notesBefore, notesAfter, split, deleted)
+        try writeSpeakerUndo(db, meetingId: meetingId, label: label, snapshot)
+    }
+
+    /// 現在每一句的說話者、每位說話者（改之前先拿，存之前可以再補上別的）
+    private static func speakerSnapshot(_ db: Database, meetingId: Int64) throws -> SpeakerSnapshot {
         let segments = try Row.fetchAll(db, sql: "SELECT id, speaker, speaker_manual FROM segments WHERE meeting_id = ? AND kind = 'final'",
                                         arguments: [meetingId])
             .map { SpeakerSnapshot.SegmentState(id: $0["id"], speaker: $0["speaker"], manual: $0["speaker_manual"]) }
@@ -38,8 +60,10 @@ extension AppDatabase {
                                          learnVoice: $0.learnVoice, suggestedName: $0.suggestedName,
                                          suggestionReason: $0.suggestionReason, suggestionTime: $0.suggestionTime)
         }
-        let snapshot = SpeakerSnapshot(segments: segments, speakers: speakers, notesBefore: notesBefore, notesAfter: notesAfter,
-                                       split: split, deleted: deleted)
+        return SpeakerSnapshot(segments: segments, speakers: speakers)
+    }
+
+    private static func writeSpeakerUndo(_ db: Database, meetingId: Int64, label: String, _ snapshot: SpeakerSnapshot) throws {
         let json = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
         try db.execute(sql: "INSERT OR REPLACE INTO speaker_undo (meeting_id, snapshot, label, created_at) VALUES (?, ?, ?, ?)",
                        arguments: [meetingId, json, label, Clock.now()])
@@ -64,6 +88,8 @@ extension AppDatabase {
             }
             if let split = snapshot.split { try Self.joinSplit(db, meetingId: meetingId, split) }
             if let deleted = snapshot.deleted { try Self.restoreDeleted(db, meetingId: meetingId, deleted) }
+            // 刪掉的人物放回去時同名的人已經有了（之後在別場取了同樣的名字）：改連到那個人
+            let personIds = try snapshot.deletedMany.map { try Self.restoreDeletedMany(db, meetingId: meetingId, $0) } ?? [:]
             for s in snapshot.segments {
                 try db.execute(sql: "UPDATE segments SET speaker = ?, speaker_manual = ? WHERE id = ?", arguments: [s.speaker, s.manual, s.id])
             }
@@ -72,7 +98,7 @@ extension AppDatabase {
             for s in snapshot.speakers {
                 var row = SpeakerName(meetingId: meetingId, idx: s.idx, name: s.name)
                 row.nameSource = s.nameSource
-                row.personId = s.personId.flatMap { people.contains($0) ? $0 : nil }
+                row.personId = s.personId.map { personIds[$0] ?? $0 }.flatMap { people.contains($0) ? $0 : nil }
                 row.embedding = s.embedding
                 row.speechSeconds = s.speechSeconds
                 row.audioSource = s.audioSource
@@ -238,6 +264,101 @@ extension AppDatabase {
         try segment.insert(db)
         if let id = segment.id, segment.kind == "final" { try indexSegment(db, meetingId: meetingId, id: id, text: segment.text) }
         for var correction in deleted.corrections { try correction.insert(db) }
+    }
+
+    /// 刪除一位說話者的所有句子（R171、design §144）：一個交易。句子的搜尋索引、校正建議（ON DELETE CASCADE）、精簡版跟著刪，
+    /// 剩下的 seq 往前補（同刪一句），說話者和這場的聲紋拿掉、因此沒人用的人物刪掉；都記在復原裡（跟說話者的修正共用一格）。
+    /// 回傳刪了幾句（沒有這位說話者說的句子是 0，什麼都不動）
+    @discardableResult
+    func deleteSpeakerSegments(_ meetingId: Int64, speaker idx: Int, label: String) throws -> Int {
+        try pool.write { db in
+            let doomed = try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final" && Column("speaker") == idx)
+                .order(Column("seq"), Column("id")).fetchAll(db)
+            guard !doomed.isEmpty else { return 0 }
+            var lines: [SpeakerSnapshot.DeletedManyState.Line] = []
+            for segment in doomed {
+                let corrections = try Correction.filter(Column("segment_id") == segment.id).order(Column("id")).fetchAll(db)
+                let clean = try String.fetchOne(db, sql: "SELECT text FROM clean_lines WHERE segment_id = ?", arguments: [segment.id])
+                lines.append(.init(segment: segment, corrections: corrections, clean: clean))
+            }
+            let seqs = try Row.fetchAll(db, sql: "SELECT id, seq FROM segments WHERE meeting_id = ? ORDER BY id", arguments: [meetingId])
+                .map { SpeakerSnapshot.DeletedManyState.SeqState(id: $0["id"], seq: $0["seq"]) }
+            let voiceprints = try Row.fetchAll(db, sql: """
+                SELECT id, person_id, embedding, audio_source, meeting_id, speaker_idx, created_at FROM voiceprints WHERE meeting_id = ? ORDER BY id
+                """, arguments: [meetingId]).map {
+                SpeakerSnapshot.DeletedManyState.VoiceprintState(id: $0["id"], personId: $0["person_id"], embedding: $0["embedding"],
+                                                                 audioSource: $0["audio_source"], meetingId: $0["meeting_id"],
+                                                                 speakerIdx: $0["speaker_idx"], createdAt: $0["created_at"])
+            }
+            let people = try Person.order(Column("id")).fetchAll(db)
+            var snapshot = try Self.speakerSnapshot(db, meetingId: meetingId)
+            for segment in doomed {
+                try db.execute(sql: "DELETE FROM search WHERE rowid = ?", arguments: [segment.id])
+                try db.execute(sql: "DELETE FROM segments WHERE id = ?", arguments: [segment.id])
+            }
+            // 剩下的往前補：每一句減掉排在它前面被刪掉的句數（同一句一句刪，第一句的編號不變）
+            let removed = doomed.map(\.seq).sorted()
+            var shift = 0
+            for row in try Row.fetchAll(db, sql: "SELECT id, seq FROM segments WHERE meeting_id = ? ORDER BY seq, id", arguments: [meetingId]) {
+                let seq: Int = row["seq"]
+                while shift < removed.count, removed[shift] < seq { shift += 1 }
+                if shift > 0 { try db.execute(sql: "UPDATE segments SET seq = ? WHERE id = ?", arguments: [seq - shift, row["id"] as Int64]) }
+            }
+            try Self.removeEmptySpeakers(db, meetingId: meetingId)
+            // 實際被拿掉的聲紋、人物（removeEmptySpeakers、deleteOrphanPeople 刪的）才記
+            let voiceprintsLeft = Set(try Int64.fetchAll(db, sql: "SELECT id FROM voiceprints WHERE meeting_id = ?", arguments: [meetingId]))
+            let peopleLeft = Set(try Int64.fetchAll(db, sql: "SELECT id FROM people"))
+            snapshot.deletedMany = .init(lines: lines, seqs: seqs, voiceprints: voiceprints.filter { !voiceprintsLeft.contains($0.id) },
+                                         people: people.filter { !peopleLeft.contains($0.id ?? 0) })
+            try Self.writeSpeakerUndo(db, meetingId: meetingId, label: label, snapshot)
+            return doomed.count
+        }
+    }
+
+    /// 復原刪掉的一位說話者的句子（design §144）：先放回人物、聲紋，再用原本的 id 放回句子、索引、校正建議、精簡版，seq 全部照快照設回。
+    /// 回傳人物原本的 id → 現在的 id（同名的人已經有了就連到那個人）
+    private static func restoreDeletedMany(_ db: Database, meetingId: Int64, _ many: SpeakerSnapshot.DeletedManyState) throws -> [Int64: Int64] {
+        func taken(_ table: String, _ id: Int64) throws -> Bool {
+            try Int64.fetchOne(db, sql: "SELECT id FROM \(table) WHERE id = ?", arguments: [id]) != nil
+        }
+        var personIds: [Int64: Int64] = [:]
+        for person in many.people {
+            guard let old = person.id else { continue }
+            if let same = try Int64.fetchOne(db, sql: "SELECT id FROM people WHERE name = ? COLLATE NOCASE", arguments: [person.name]) {
+                personIds[old] = same
+                continue
+            }
+            try db.execute(sql: "INSERT INTO people (id, name, created_at) VALUES (?, ?, ?)",
+                           arguments: [try taken("people", old) ? nil : old, person.name, person.createdAt])
+            personIds[old] = db.lastInsertedRowID
+        }
+        for v in many.voiceprints {
+            let personId = personIds[v.personId] ?? v.personId
+            // 人物在這之間被移除了（設定頁）就不放回這份聲紋
+            guard try taken("people", personId), try !taken("voiceprints", v.id) else { continue }
+            try db.execute(sql: """
+                INSERT INTO voiceprints (id, person_id, embedding, audio_source, meeting_id, speaker_idx, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, arguments: [v.id, personId, v.embedding, v.audioSource, v.meetingId, v.speakerIdx, v.createdAt])
+        }
+        for line in many.lines {
+            guard let id = line.segment.id, try !taken("segments", id) else { continue }
+            var segment = line.segment
+            try segment.insert(db)
+            if segment.kind == "final" { try indexSegment(db, meetingId: meetingId, id: id, text: segment.text) }
+            for c in line.corrections {
+                // 原本的 id 被用掉了（AUTOINCREMENT，正常不會）就給新的，不要讓整個復原失敗（同 Windows 的刪一句）
+                var correction = c
+                if let cid = c.id, try taken("corrections", cid) { correction.id = nil }
+                try correction.insert(db)
+            }
+            if let clean = line.clean {
+                try db.execute(sql: "INSERT OR REPLACE INTO clean_lines (segment_id, text) VALUES (?, ?)", arguments: [id, clean])
+            }
+        }
+        for s in many.seqs {
+            try db.execute(sql: "UPDATE segments SET seq = ? WHERE id = ? AND meeting_id = ?", arguments: [s.seq, s.id, meetingId])
+        }
+        return personIds
     }
 
     /// 新增一位說話者（預設名稱），回傳編號

@@ -290,7 +290,7 @@ struct MeetingHeader: View {
         }
         items.append(.action(String(localized: "其他人…")) { startRenaming(idx) })
         items += [.divider, .action(String(localized: "不是\(name)（不知道是誰）")) { model.rejectVoiceprintMatch(idx) }]
-        return items
+        return items + deleteLinesEntries(idx)
     }
 
     /// 說話者的右鍵（R100）：重新命名、合併到別的說話者（同逐字稿）
@@ -302,7 +302,15 @@ struct MeetingHeader: View {
                 .action(detail.speakers[other] ?? "") { model.mergeSpeaker(idx, into: other) }
             }))
         }
-        return items
+        return items + deleteLinesEntries(idx)
+    }
+
+    /// 「刪除「X」說的所有句子…」（R171.1、design §144）：放最後、前面分隔線、紅字；只有一位說話者時不放
+    private func deleteLinesEntries(_ idx: Int) -> [MenuEntry] {
+        guard detail.canDeleteLines(of: idx), let name = detail.speakers[idx] else { return [] }
+        return [.divider, .action(String(localized: "刪除「\(name)」說的所有句子…"), icon: "trash", destructive: true) {
+            model.requestDeleteSpeakerSegments(idx)
+        }]
     }
 
     /// 重新命名說話者（R160.2）：同逐字稿，主視窗打開同一個彈窗

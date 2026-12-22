@@ -359,6 +359,21 @@ public sealed partial class MainWindow
         if (ok) await host.Controller.SplitMeeting(meetingId, segmentId);
     }
 
+    /// <summary>
+    /// 「刪除「X」說的所有句子…」（R171.2、M§144）：一次拿掉好幾句、復原只有一格，先確認、寫出句數（D279）。
+    /// 正在處理、在垃圾桶裡先提示、不問（同 Mac）
+    /// </summary>
+    public async Task ConfirmDeleteSpeakerSegments(MeetingDetail detail, int idx)
+    {
+        if (detail.Meeting.Id is not long meetingId || !detail.Speakers.TryGetValue(idx, out var name)) return;
+        var count = detail.LineCount(idx);
+        if (count == 0 || !host.Controller.CanDeleteSpeakerSegments(meetingId)) return;
+        var ok = await Dialogs.Confirm(this, L.F("刪除「%@」說的 %lld 句？", name, count),
+            L.T("會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。"), L.T("刪除"), destructive: true);
+        // 確認開著時可能換了會議、說話者被合併或重新編號：不是確認的那一位就不刪
+        if (ok && State.Selection == meetingId) host.Controller.DeleteSpeakerSegments(meetingId, idx, expecting: name);
+    }
+
     /// <summary>驗證用：最近一次底部的提示（3 秒就收起，控制通道的 state 讀這個）</summary>
     public string? LastNotice { get; private set; }
 

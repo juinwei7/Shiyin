@@ -753,6 +753,140 @@ public sealed class MeetingEditTests : IDisposable
         Assert.Contains(db.Search("有斜線"), h => h.Kind == SearchKind.Segment && h.Ref == 3);
     }
 
+    // MARK: 刪除一位說話者的所有句子（R171、M§144、D279）
+
+    /// <summary>
+    /// 三位說話者：電視（說話者 2）說了第 2、4、5 句，取名「電視」、存了聲紋、有校正建議和精簡版（同 Mac 的 SpeakerDeleteTests.makeMeeting，
+    /// 兩邊的快照才會一模一樣）。fixedTimes：校正建議、聲紋、人物的時間固定，拿來跟 Mac 存的快照比
+    /// </summary>
+    long SeedSpeakerDeleteMeeting(bool fixedTimes = false)
+    {
+        var id = db.InsertMeeting(new Meeting { Title = "測試會議", SourceFilename = "a.wav" }, null).Id!.Value;
+        (int? Speaker, string Text)[] lines = [(1, "大家好"), (2, "今天天氣晴"), (1, "我們開始"), (2, "插播一則廣告"), (2, "廣告後回來"), (3, "好的"), (null, "（雜音）"), (1, "散會")];
+        db.SaveTranscript(id, lines.Select((l, i) => new Segment
+        {
+            MeetingId = id, Seq = i, Start = i * 5, End = i * 5 + 5, Text = l.Text, LowConfidence = i == 3, Speaker = l.Speaker,
+            Channel = i == 4 ? 1 : null, SpeakerManual = i == 4,
+        }).ToList(), 40, 3, new Dictionary<int, SpeakerVoice> { [1] = new(OneHot(0), 20, "mix"), [2] = new(OneHot(1), 20, "mix"), [3] = new(OneHot(2), 20, "mix") });
+        db.RenameSpeaker(id, 1, "小明");
+        db.LearnVoiceprint(id, 1, "小明");
+        db.RenameSpeaker(id, 2, "電視");
+        db.LearnVoiceprint(id, 2, "電視");
+        var segments = db.Segments(id);
+        db.SaveCorrections(id, [
+            new Correction { MeetingId = id, SegmentId = segments[3].Id!.Value, Original = "廣告", Suggestion = "廣播", Reason = "同音" },
+            new Correction { MeetingId = id, SegmentId = segments[2].Id!.Value, Original = "開始", Suggestion = "開場", Reason = "用字" },
+        ]);
+        db.SaveCleanLines(id, new Dictionary<long, string> { [segments[1].Id!.Value] = "天氣晴", [segments[0].Id!.Value] = "大家好" });
+        if (fixedTimes)
+            db.Write(d => { foreach (var t in new[] { "corrections", "voiceprints", "people" }) d.Execute($"UPDATE {t} SET created_at = '2026-12-22T00:00:00Z'"); });
+        return id;
+    }
+
+    /// <summary>刪除牽涉的每張表，整份排好轉成文字（復原後要一字不差）。說話者照會議、編號排：復原說話者的調整本來就是整場刪掉重新放回去</summary>
+    string SpeakerDeleteDump() => string.Join("\n--\n", new[] { "segments", "speakers", "corrections", "clean_lines", "voiceprints", "people" }
+        .Select(t => string.Join("\n", db.Read(d => d.Query($"SELECT * FROM {t} ORDER BY {(t == "speakers" ? "meeting_id, idx" : "rowid")}"))
+            .Select(r => string.Join(",", r.Columns.Select(c => c.Value switch
+            {
+                byte[] b => Convert.ToBase64String(b),
+                _ => Convert.ToString(c.Value, System.Globalization.CultureInfo.InvariantCulture),
+            })))))
+        .Append(string.Join("\n", db.Read(d => d.Query("SELECT rowid, meeting_id, kind, ref, text FROM search ORDER BY rowid")).Select(r => string.Join(",", r.Columns.Select(c => c.Value))))));
+
+    /// <summary>刪掉電視的 3 句：剩下的 seq 連續、搜尋找不到、校正建議和精簡版沒了、說話者和這場的聲紋、人物沒了；復原後每一列跟刪之前一樣</summary>
+    [Fact]
+    public void DeleteSpeakerSegmentsAndUndo()
+    {
+        var controller = Controller();
+        var id = SeedSpeakerDeleteMeeting();
+        var detail = MeetingDetail.Load(db, id)!;
+        Assert.Equal(3, detail.LineCount(2));
+        Assert.True(detail.CanDeleteLines(2));
+        Assert.False(detail.CanDeleteLines(null));
+        Assert.False(detail.CanDeleteLines(9));
+        var before = SpeakerDeleteDump();
+
+        controller.DeleteSpeakerSegments(id, 2);
+        Assert.Empty(errors);
+        Assert.Equal("已刪除「電視」的 3 句。會議紀錄沒有改，要的話按「重新整理」。", notices[^1]);
+        Assert.Equal(["大家好", "我們開始", "好的", "（雜音）", "散會"], db.Segments(id).Select(s => s.Text));
+        Assert.Equal([0, 1, 2, 3, 4], db.Segments(id).Select(s => s.Seq));
+        Assert.Equal([1, 3], db.Speakers(id).Select(s => s.Idx));
+        Assert.Equal(["開始"], db.Corrections(id).Select(c => c.Original));
+        Assert.Equal(["大家好"], db.CleanLines(id).Values);
+        Assert.DoesNotContain(db.Search("廣告"), h => h.Kind == SearchKind.Segment);
+        Assert.Equal(0L, db.Read(d => d.Scalar("SELECT count(*) FROM voiceprints WHERE meeting_id = ? AND speaker_idx = 2", id)));
+        Assert.Equal(["小明"], db.Read(d => d.Query("SELECT name FROM people ORDER BY id")).Select(r => r.Str("name")));
+        Assert.Equal("刪除「電視」的 3 句", db.SpeakerUndoLabel(id));
+        // 剩兩位說話者：還能刪；刪到剩一位就不放（等於刪掉整份逐字稿）
+        Assert.True(MeetingDetail.Load(db, id)!.CanDeleteLines(3));
+
+        controller.UndoSpeakerEdit(id);
+        Assert.Equal("已復原：刪除「電視」的 3 句", notices[^1]);
+        Assert.Equal(before, SpeakerDeleteDump());
+        Assert.Contains(db.Search("廣告"), h => h.Kind == SearchKind.Segment);
+
+        // 沒有這位說話者的句子：什麼都不動；只有一位說話者：不放
+        Assert.Equal(0, db.DeleteSpeakerSegments(id, 9, "刪除"));
+        Assert.Equal(before, SpeakerDeleteDump());
+        // 確認開著時這個編號換了人（被合併、重新編號）：不刪
+        controller.DeleteSpeakerSegments(id, 2, expecting: "別人");
+        Assert.Equal(before, SpeakerDeleteDump());
+        var single = db.InsertMeeting(new Meeting { Title = "一位", SourceFilename = "b.wav" }, null).Id!.Value;
+        db.SaveTranscript(single, [new Segment { MeetingId = single, Seq = 0, End = 3, Speaker = 1, Text = "甲" }], 3, 1);
+        Assert.False(MeetingDetail.Load(db, single)!.CanDeleteLines(1));
+        // 說話者表有兩位、只有一位說話（辨識出來沒說話的）：一樣不放
+        var silent = db.InsertMeeting(new Meeting { Title = "一位說話", SourceFilename = "c.wav" }, null).Id!.Value;
+        db.SaveTranscript(silent, [new Segment { MeetingId = silent, Seq = 0, End = 3, Speaker = 1, Text = "乙" }], 3, 2);
+        Assert.Equal(2, MeetingDetail.Load(db, silent)!.Speakers.Count);
+        Assert.False(MeetingDetail.Load(db, silent)!.CanDeleteLines(1));
+
+        // 垃圾桶裡的不能刪（確認前就提示）
+        db.SetTrashed(id, true);
+        Assert.False(controller.CanDeleteSpeakerSegments(id));
+        Assert.Equal("垃圾桶裡的會議要先還原才能操作", notices[^1]);
+        controller.DeleteSpeakerSegments(id, 2);
+        Assert.Equal(8, db.Segments(id).Count);
+    }
+
+    /// <summary>刪了之後別場取了同樣的名字（新的人物）：復原時連到那個人，聲紋也給他（同 Mac）</summary>
+    [Fact]
+    public void UndoSpeakerDeleteLinksToAPersonCreatedMeanwhile()
+    {
+        var id = SeedSpeakerDeleteMeeting();
+        Assert.Equal(3, db.DeleteSpeakerSegments(id, 2, "刪除「電視」的 3 句"));
+        var other = db.InsertMeeting(new Meeting { Title = "另一場", SourceFilename = "c.wav" }, null).Id!.Value;
+        db.SaveTranscript(other, [new Segment { MeetingId = other, Seq = 0, End = 3, Speaker = 1, Text = "新聞" }], 3, 1,
+            new Dictionary<int, SpeakerVoice> { [1] = new(OneHot(5), 20, "mix") });
+        db.RenameSpeaker(other, 1, "電視");
+        db.LearnVoiceprint(other, 1, "電視");
+        var person = db.Speakers(other)[0].PersonId!.Value;
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal(8, db.Segments(id).Count);
+        Assert.Equal(person, db.Speakers(id).Single(s => s.Idx == 2).PersonId);
+        Assert.Equal([person], db.Read(d => d.Query("SELECT person_id FROM voiceprints WHERE meeting_id = ? AND speaker_idx = 2", id)).Select(r => r.Long("person_id")));
+        Assert.Equal(["小明", "電視"], db.Read(d => d.Query("SELECT name FROM people ORDER BY id")).Select(r => r.Str("name")));
+    }
+
+    /// <summary>
+    /// Mac 存的快照（同一個情境，Mac 的 SpeakerDeleteTests 產生；Swift 的 JSONEncoder：鍵的順序不固定、斜線跳脫、整數的秒數沒有小數點）：
+    /// 內容跟 Windows 存的一樣，Windows 也復原得了（反過來 Mac 的測試拿 Windows 存的復原）
+    /// </summary>
+    [Fact]
+    public void SpeakerDeleteSnapshotMatchesMac()
+    {
+        const string mac = """{"segments":[{"speaker":1,"manual":false,"id":1},{"speaker":2,"manual":false,"id":2},{"speaker":1,"manual":false,"id":3},{"speaker":2,"manual":false,"id":4},{"speaker":2,"manual":true,"id":5},{"speaker":3,"manual":false,"id":6},{"manual":false,"id":7},{"speaker":1,"manual":false,"id":8}],"speakers":[{"audioSource":"mix","embedding":"AACAPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","name":"小明","idx":1,"speechSeconds":20,"personId":1,"learnVoice":true,"nameSource":"manual"},{"audioSource":"mix","embedding":"AAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","name":"電視","idx":2,"speechSeconds":20,"personId":2,"learnVoice":true,"nameSource":"manual"},{"audioSource":"mix","embedding":"AAAAAAAAAAAAAIA\/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","name":"說話者 3","idx":3,"speechSeconds":20,"learnVoice":true,"nameSource":"default"}],"deletedMany":{"voiceprints":[{"audioSource":"mix","embedding":"AAAAAAAAgD8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==","id":2,"createdAt":"2026-12-22T00:00:00Z","speakerIdx":2,"personId":2,"meetingId":1}],"people":[{"createdAt":"2026-12-22T00:00:00Z","id":2,"name":"電視"}],"seqs":[{"seq":0,"id":1},{"seq":1,"id":2},{"seq":2,"id":3},{"seq":3,"id":4},{"seq":4,"id":5},{"seq":5,"id":6},{"seq":6,"id":7},{"seq":7,"id":8}],"lines":[{"corrections":[],"clean":"天氣晴","segment":{"lowConfidence":false,"id":2,"start":5,"end":10,"speaker":2,"seq":1,"text":"今天天氣晴","kind":"final","speakerManual":false,"meetingId":1}},{"corrections":[{"segmentId":4,"suggestion":"廣播","id":1,"reason":"同音","status":"pending","original":"廣告","createdAt":"2026-12-22T00:00:00Z","meetingId":1}],"segment":{"lowConfidence":true,"id":4,"start":15,"end":20,"speaker":2,"seq":3,"text":"插播一則廣告","kind":"final","speakerManual":false,"meetingId":1}},{"corrections":[],"segment":{"lowConfidence":false,"id":5,"start":20,"end":25,"speaker":2,"seq":4,"text":"廣告後回來","kind":"final","speakerManual":true,"channel":1,"meetingId":1}}]}}""";
+        var id = SeedSpeakerDeleteMeeting(fixedTimes: true);
+        Assert.Equal(1, id);
+        var before = SpeakerDeleteDump();
+        Assert.Equal(3, db.DeleteSpeakerSegments(id, 2, "刪除「電視」的 3 句"));
+        var windows = (string)db.Read(d => d.Scalar("SELECT snapshot FROM speaker_undo WHERE meeting_id = ?", id))!;
+        Golden.SameEmbeddedJson(mac, windows, "deletedMany");
+        db.Write(d => d.Execute("UPDATE speaker_undo SET snapshot = ? WHERE meeting_id = ?", mac, id));
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal(before, SpeakerDeleteDump());
+    }
+
     // MARK: 多選、清空垃圾桶（R88、M§62）
 
     [Fact]

@@ -284,6 +284,20 @@ public sealed class MeetingDetail
         return Segments.GetRange(low, high - low + 1).Where(s => s.Id is not null).Select(s => s.Id!.Value).ToList();
     }
 
+    /// <summary>這位說話者在正式逐字稿說了幾句（R171.2 的句數，同 Mac 的 lineCount(of:)）</summary>
+    public int LineCount(int idx) => Segments.Count(s => s.Kind == "final" && s.Speaker == idx);
+
+    /// <summary>
+    /// 「刪除「X」說的所有句子…」放不放（R171.1）：這位說話者有名字、有說話，而且不是這場唯一說話的人（等於刪掉整份逐字稿）。
+    /// 算正式逐字稿裡有說話的，不算說話者表（同 Mac）
+    /// </summary>
+    public bool CanDeleteLines(int? idx)
+    {
+        if (idx is not int i || !Speakers.ContainsKey(i)) return false;
+        var talking = Segments.Where(s => s.Kind == "final" && s.Speaker is not null).Select(s => s.Speaker!.Value).ToHashSet();
+        return talking.Contains(i) && talking.Count > 1;
+    }
+
     /// <summary>說話者可能分得不夠的提示（M§24.5）：自我檢查覺得可能把人併在一起、使用者沒選過人數、沒按過「不用了」</summary>
     public bool ShowsSpeakerHint =>
         (Meeting.SpeakerCheck ?? 0) >= SpeakerRules.Quality.HintThreshold && Meeting.MinSpeakers is null && !Meeting.SpeakerHintDismissed

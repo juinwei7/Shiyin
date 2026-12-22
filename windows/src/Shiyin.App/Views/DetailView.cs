@@ -518,6 +518,7 @@ public sealed class DetailView
         items.Add(Ui.Item(L.T("其他人…"), () => RenameSpeaker(idx)));
         items.Add(new MenuFlyoutSeparator());
         items.Add(Ui.Item(L.F("不是%@（不知道是誰）", Detail.Speakers[idx]), () => host.Controller.RejectVoiceprintMatch(meetingId, idx)));
+        AddDeleteLines(items, idx);
     }
 
     /// <summary>會議頁上方說話者的右鍵（R100、M§74）：重新命名…、合併到 ▸（其他說話者，同逐字稿的合併 R36）</summary>
@@ -539,6 +540,16 @@ public sealed class DetailView
             foreach (var other in others) merge.Items.Add(Ui.Item(Detail.Speakers[other], () => host.Controller.MergeSpeaker(meetingId, idx, other)));
             items.Add(merge);
         }
+        AddDeleteLines(items, idx);
+    }
+
+    /// <summary>「刪除「X」說的所有句子…」（R171.1、M§144）：放最後、前面分隔線、紅字；只有一位說話者時不放</summary>
+    void AddDeleteLines(IList<MenuFlyoutItemBase> items, int idx)
+    {
+        var detail = Detail;
+        if (!detail.CanDeleteLines(idx)) return;
+        items.Add(new MenuFlyoutSeparator());
+        items.Add(Ui.DangerItem(L.F("刪除「%@」說的所有句子…", detail.Speakers[idx]), () => _ = window.ConfirmDeleteSpeakerSegments(detail, idx)));
     }
 
     /// <summary>

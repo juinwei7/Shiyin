@@ -37,7 +37,8 @@ public sealed class DatabaseTests : IDisposable
                     long l => TimeColumns.Contains(name) ? new JNode.Str("<time>") : new JNode.Int(l),
                     double x => new JNode.Number(x),
                     // 編輯會議的快照是程式自己的格式（裡面還有時間），同 Mac 只比套用、還原之後的資料表
-                    string s => new JNode.Str(TimeColumns.Contains(name) ? "<time>" : table == "meeting_edits" && name == "snapshot" ? "<snapshot>" : s),
+                    string s => new JNode.Str(TimeColumns.Contains(name) ? "<time>" : table == "meeting_edits" && name == "snapshot" ? "<snapshot>"
+                        : table == "speaker_undo" && name == "snapshot" ? ScrubTimes(s) : s),
                     byte[] b => new JNode.Str(Convert.ToBase64String(b)),
                     _ => new JNode.Str(value.ToString() ?? ""),
                 });
@@ -45,6 +46,18 @@ public sealed class DatabaseTests : IDisposable
             return (JNode)o;
         }));
         return SwiftJsonWriter.Write(arr, sortKeys: true, escapeSlashes: false);
+    }
+
+    /// <summary>說話者復原的快照裡刪掉的句子的校正建議、聲紋、人物的時間（M§144）：同 Mac 的 GoldenDump.scrubbingTimes，寫成 &lt;time&gt;</summary>
+    static string ScrubTimes(string json)
+    {
+        static JNode Scrub(JNode node) => node switch
+        {
+            JNode.Obj o => new JNode.Obj(o.Pairs.Select(p => new KeyValuePair<string, JNode>(p.Key, p.Key == "createdAt" ? new JNode.Str("<time>") : Scrub(p.Value))).ToList()),
+            JNode.Arr a => new JNode.Arr(a.Items.Select(Scrub)),
+            _ => node,
+        };
+        return JsonRead.Parse(json) is { } e ? SwiftJsonWriter.Write(Scrub(JNode.From(e)), sortKeys: true, escapeSlashes: false) : json;
     }
 
     /// <summary>資料表比對：snapshot、definition 欄位裡是 JSON，Mac 的鍵順序不固定，解析後再比</summary>
@@ -158,6 +171,8 @@ public sealed class DatabaseTests : IDisposable
                     break;
                 }
                 case "undoSpeakerEdit": Result(op, new JNode.Obj().Add("undone", JNode.Of(db.UndoSpeakerEdit(Id(op))))); break;
+                // 刪除一位說話者的所有句子（M§144）
+                case "deleteSpeakerSegments": Result(op, new JNode.Obj().Add("deleted", new JNode.Int(db.DeleteSpeakerSegments(Id(op), (int)op.Long("speaker")!, op.Str("label")!)))); break;
                 case "reassignSegments":
                 {
                     var mid = Id(op);

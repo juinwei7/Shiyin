@@ -877,6 +877,12 @@ struct TranscriptTab: View {
         }
         // 刪除放最後、前面分隔線（R160.8）
         entries += [.divider, .action(String(localized: "刪除這句"), icon: "trash", destructive: true) { model.deleteSegment(id) }]   // R89
+        // 這句的說話者說的所有句子（R171.1、design §144）：只有一位說話者、這句沒有說話者時不放
+        if let speaker = segment.speaker, detail.canDeleteLines(of: speaker), let name = detail.speakers[speaker] {
+            entries.append(.action(String(localized: "刪除「\(name)」說的所有句子…"), icon: "trash", destructive: true) {
+                model.requestDeleteSpeakerSegments(speaker)
+            })
+        }
         return entries
     }
 
