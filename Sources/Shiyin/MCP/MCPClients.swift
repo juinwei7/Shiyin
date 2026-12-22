@@ -150,6 +150,12 @@ enum MCPConfigFile {
 
     /// 同一個物件裡有重複的鍵：JSONSerialization 留第一個，那些工具（JavaScript）用最後一個，寫回去會丟掉真正在用的那份，
     /// 當成看不懂、不動它（第一次 code review）。只在 JSONSerialization 讀得懂之後叫（格式是對的）
+    /// CLI 的 `mcp get` 失敗時，輸出是不是在說「沒有這個名字的伺服器」（只有這種才算已經移除；
+    /// CLI 自己壞掉的錯誤，例如 config file not found、node: not found 不算）
+    static func saysNotFound(_ output: String) -> Bool {
+        output.lowercased().contains("no mcp server")
+    }
+
     static func hasDuplicateKeys(_ data: Data) -> Bool {
         let bytes = [UInt8](data)
         let quote = UInt8(ascii: "\""), backslash = UInt8(ascii: "\\"), colon = UInt8(ascii: ":")
@@ -236,10 +242,12 @@ enum ShellEnvironment {
     }
 
     private static func read() async {
-        var values: [String: String]? = [:]   // 沒有 shell 可以讀（DEBUG）：當成讀到了、沒有值
-        if let shell = loginShell() {
+        // 沒有 shell 可以讀（DEBUG）、shell 的設定檔沒寫到這幾個變數（大部分人）：當成讀到了、沒有值，不跑 shell
+        // （互動式 shell 會跑 .zshrc 裡的所有東西：碰到桌面、文件夾會跳系統的權限詢問，也可能很慢）
+        var values: [String: String]? = [:]
+        if let shell = loginShell(), rcFilesMention(home: FileManager.default.homeDirectoryForCurrentUser) {
             let script = "echo \(begin); /usr/bin/printenv; echo \(end)"   // sh、zsh、bash、fish、tcsh 都看得懂
-            let result = try? await Subprocess(URL(fileURLWithPath: shell), ["-l", "-i", "-c", script],
+            let result = try? await Subprocess(URL(fileURLWithPath: shell), arguments(shell: shell, script: script),
                                                environment: Paths.subprocessEnvironment()).run(timeout: 5)
             values = result.flatMap { parse(String(decoding: $0.stdout, as: UTF8.self)) }
         }
@@ -272,6 +280,11 @@ enum ShellEnvironment {
     static func resetForTesting() { state.withLock { $0 = State() } }
     #endif
 
+    /// 登入 shell 的參數：csh、tcsh 的 `-l` 只能單獨用，改成 `-c`（會讀 .tcshrc、.cshrc，setenv 通常寫在那裡）；其他（sh、zsh、bash、fish）`-l -i -c`
+    static func arguments(shell: String, script: String) -> [String] {
+        ["csh", "tcsh"].contains((shell as NSString).lastPathComponent) ? ["-c", script] : ["-l", "-i", "-c", script]
+    }
+
     /// printenv 的輸出：只看標記中間、只留 names 裡有值的；沒有完整的標記（逾時被截斷、shell 沒跑到）是 nil
     static func parse(_ output: String) -> [String: String]? {
         guard let from = output.range(of: begin + "\n"), let to = output.range(of: "\n" + end, range: from.upperBound..<output.endIndex)
@@ -283,6 +296,28 @@ enum ShellEnvironment {
             if names.contains(name), !value.isEmpty { values[name] = value }
         }
         return values
+    }
+
+    /// shell 的設定檔有沒有寫到這幾個變數：家目錄底下常見的那幾個、ZDOTDIR 常放的 ~/.config/zsh、fish 的 conf.d 和
+    /// fish_variables（set -Ux）、oh-my-zsh 的 custom。寫在其他地方 source 進來的讀不到，照預設的位置
+    static func rcFilesMention(home: URL) -> Bool {
+        #if DEBUG
+        if !(ProcessInfo.processInfo.environment["SHIYIN_DEBUG_LOGIN_SHELL"] ?? "").isEmpty { return true }
+        #endif
+        let fm = FileManager.default
+        var files = [".zshenv", ".zprofile", ".zshrc", ".zlogin", ".zshrc.local", ".bash_profile", ".bashrc", ".bash_login", ".profile",
+                     ".config/zsh/.zshenv", ".config/zsh/.zprofile", ".config/zsh/.zshrc", ".config/zsh/.zlogin",
+                     ".config/fish/config.fish", ".config/fish/fish_variables", ".tcshrc", ".cshrc", ".login"]
+            .map { home.appendingPathComponent($0) }
+        for folder in [".config/fish/conf.d", ".oh-my-zsh/custom", ".config/zsh"] {
+            let url = home.appendingPathComponent(folder)
+            files += ((try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [])
+                .filter { ["fish", "zsh", "sh"].contains($0.pathExtension) }
+        }
+        return files.contains { file in
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { return false }
+            return names.contains { text.contains($0) }
+        }
     }
 
     private static func loginShell() -> String? {

@@ -229,16 +229,32 @@ enum MCPSetup {
     }
 
     /// 寫回設定檔：原檔先複製成 .bak，資料夾不在就建。設定檔是捷徑（dotfiles 管的）時寫到它指的檔，不把捷徑換成檔案
-    private static func rewrite(_ url: URL, _ root: [String: Any]) throws {
+    static func rewrite(_ url: URL, _ root: [String: Any]) throws {
         let fm = FileManager.default
         let target = url.resolvingSymlinksInPath()
+        // 原本的權限（例如 0600：別的工具的 token 放在 env 裡）：暫存檔一開始就用這個權限建（沒有檔案時 0644），
+        // 寫完再換上去，中間不會有一瞬間變成別人讀得到
+        let permissions = ((try? fm.attributesOfItem(atPath: target.path))?[.posixPermissions] as? NSNumber)?.uint16Value ?? 0o644
         if fm.fileExists(atPath: target.path) {
             let backup = target.appendingPathExtension("bak")
             try? fm.removeItem(at: backup)
             try fm.copyItem(at: target, to: backup)
         }
         try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try MCPConfigFile.encode(root).write(to: target, options: .atomic)
+        let temp = target.deletingLastPathComponent().appendingPathComponent(".\(target.lastPathComponent).shiyin-tmp")
+        unlink(temp.path)
+        let fd = open(temp.path, O_WRONLY | O_CREAT | O_EXCL, mode_t(permissions))
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        do {
+            let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            try handle.write(contentsOf: MCPConfigFile.encode(root))
+            try handle.synchronize()
+            try handle.close()
+            guard Darwin.rename(temp.path, target.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } catch {
+            unlink(temp.path)
+            throw error
+        }
     }
 
     /// Claude Code 先拿使用者範圍的（拾音加的都在這裡），不在的話再讓 claude 自己找（使用者自己加在別的範圍）
@@ -258,9 +274,19 @@ enum MCPSetup {
                 reason = error.localizedDescription
             }
         }
-        // 已經不在了（在別的地方移除過）：當成移除好了；問不出來（逾時）的不算
-        if await cliRegistered(client) == false { return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。")) }
+        // 已經不在了（在別的地方移除過）：當成移除好了。要 `mcp get` 明確說找不到這個名字才算，
+        // CLI 自己壞掉（設定檔損毀、要更新）的失敗、逾時都不算，照實回報移除失敗
+        if await cliSaysNotFound(client) { return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。")) }
         return Outcome(ok: false, message: String(localized: "沒有從 \(client.shortName) 移除：\(reason)"))
+    }
+
+    /// `mcp get shiyin` 跑完、失敗，輸出寫找不到（claude：No MCP server found with name；codex：No MCP server named … found）
+    private static func cliSaysNotFound(_ client: MCPClient) async -> Bool {
+        guard let name = client.cli, let tool = Paths.locateTool(name),
+              let result = try? await Subprocess(tool.url, ["mcp", "get", serverName],
+                                                 environment: ShellEnvironment.applied(to: tool.environment)).run(timeout: 20),
+              !result.succeeded else { return false }
+        return MCPConfigFile.saysNotFound(String(decoding: result.stdout, as: UTF8.self) + "\n" + result.stderr)
     }
 }
 

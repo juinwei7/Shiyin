@@ -355,6 +355,11 @@ public sealed class McpTests : IDisposable
         r = await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner);
         Assert.False(r.Ok);
         Assert.EndsWith("permission denied", r.Message);
+        // CLI 自己壞掉（每個指令都失敗、沒說找不到）：不能說移除好了（最後一輪 code review）
+        File.WriteAllText(script, "#!/bin/sh\necho 'SyntaxError: config file is corrupted' >&2\nexit 1\n");
+        r = await McpSetup.RemoveFromCli(McpClient.ClaudeCode, tool, runner);
+        Assert.False(r.Ok);
+        Assert.EndsWith("corrupted", r.Message);
         // remove 失敗、get 也逾時（不知道還在不在）：不能說移除好了（第一次 code review）
         File.WriteAllText(script, "#!/bin/sh\ncase \"$2\" in get) sleep 30;; esac\necho 'busy' >&2\nexit 1\n");
         Assert.False((await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner, TimeSpan.FromSeconds(1))).Ok);

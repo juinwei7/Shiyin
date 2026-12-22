@@ -141,4 +141,65 @@ final class MCPClientTests: XCTestCase {
         XCTAssertEqual(MCPClientStatus.unknown.resolved(previous: nil), .notAdded)
         XCTAssertEqual(MCPClientStatus.notAdded.resolved(previous: .added, expected: .added), .notAdded)   // 問得出來就照問到的
     }
+
+    /// 改寫設定檔保留原本的權限（0600 的不能變成 0644：別的工具的 token 可能在裡面）
+    func testRewriteKeepsPermissions() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-perm-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let url = home.appendingPathComponent(".cursor/mcp.json")
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(#"{"mcpServers": {"gh": {"command": "x", "env": {"TOKEN": "t"}}}}"#.utf8).write(to: url)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let root = try XCTUnwrap(MCPConfigFile.parse(try Data(contentsOf: url)))
+        try MCPSetup.rewrite(url, MCPConfigFile.adding(MCPClient.cursor.entry(command: "/x/shiyin-mcp"), to: root))
+        XCTAssertTrue(MCPConfigFile.contains(try XCTUnwrap(MCPConfigFile.parse(try Data(contentsOf: url)))))
+        let mode = try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber
+        XCTAssertEqual(mode?.intValue, 0o600)
+        // 沒有原檔時 0644；暫存檔不會留下來
+        let fresh = home.appendingPathComponent(".lmstudio/mcp.json")
+        try MCPSetup.rewrite(fresh, MCPConfigFile.adding(MCPClient.lmStudio.entry(command: "/x"), to: [:]))
+        XCTAssertEqual((try FileManager.default.attributesOfItem(atPath: fresh.path)[.posixPermissions] as? NSNumber)?.intValue, 0o644)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path).sorted(), ["mcp.json", "mcp.json.bak"])
+    }
+
+    /// 移除失敗時只有 `mcp get` 明確說找不到才算已經不在（CLI 自己壞掉的失敗不算）
+    func testSaysNotFound() {
+        XCTAssertTrue(MCPConfigFile.saysNotFound("No MCP server found with name: shiyin"))
+        XCTAssertTrue(MCPConfigFile.saysNotFound("Error: No MCP server named 'shiyin' found."))
+        XCTAssertFalse(MCPConfigFile.saysNotFound("SyntaxError: Unexpected token in ~/.claude.json"))
+        XCTAssertFalse(MCPConfigFile.saysNotFound("Error: config file not found"))
+        XCTAssertFalse(MCPConfigFile.saysNotFound("env: node: not found"))
+        XCTAssertFalse(MCPConfigFile.saysNotFound(""))
+    }
+
+    /// csh、tcsh 的 -l 只能單獨用
+    func testLoginShellArguments() {
+        XCTAssertEqual(ShellEnvironment.arguments(shell: "/bin/zsh", script: "s"), ["-l", "-i", "-c", "s"])
+        XCTAssertEqual(ShellEnvironment.arguments(shell: "/opt/homebrew/bin/fish", script: "s"), ["-l", "-i", "-c", "s"])
+        XCTAssertEqual(ShellEnvironment.arguments(shell: "/bin/tcsh", script: "s"), ["-c", "s"])
+        XCTAssertEqual(ShellEnvironment.arguments(shell: "/bin/csh", script: "s"), ["-c", "s"])
+    }
+
+    /// shell 的設定檔有寫到那幾個變數才跑登入 shell（大部分人不跑）
+    func testRcFilesMention() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent("shiyin-rc-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        guard (ProcessInfo.processInfo.environment["SHIYIN_DEBUG_LOGIN_SHELL"] ?? "").isEmpty else { return }
+        XCTAssertFalse(ShellEnvironment.rcFilesMention(home: home))
+        try "export PATH=/opt/homebrew/bin:$PATH\nalias ll='ls -l'\n".write(to: home.appendingPathComponent(".zshrc"), atomically: true, encoding: .utf8)
+        XCTAssertFalse(ShellEnvironment.rcFilesMention(home: home))
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".config/fish"), withIntermediateDirectories: true)
+        try "set -gx COPILOT_HOME ~/cfg/copilot\n".write(to: home.appendingPathComponent(".config/fish/config.fish"), atomically: true, encoding: .utf8)
+        XCTAssertTrue(ShellEnvironment.rcFilesMention(home: home))
+        // fish 的 set -Ux 存在 fish_variables、ZDOTDIR 的 ~/.config/zsh 也看
+        try FileManager.default.removeItem(at: home.appendingPathComponent(".config/fish/config.fish"))
+        XCTAssertFalse(ShellEnvironment.rcFilesMention(home: home))
+        try "SETUVAR CODEX_HOME:/Users/a/cfg/codex\n".write(to: home.appendingPathComponent(".config/fish/fish_variables"), atomically: true, encoding: .utf8)
+        XCTAssertTrue(ShellEnvironment.rcFilesMention(home: home))
+        try FileManager.default.removeItem(at: home.appendingPathComponent(".config/fish/fish_variables"))
+        try FileManager.default.createDirectory(at: home.appendingPathComponent(".config/zsh"), withIntermediateDirectories: true)
+        try "export CLAUDE_CONFIG_DIR=~/.claude-work\n".write(to: home.appendingPathComponent(".config/zsh/.zshrc"), atomically: true, encoding: .utf8)
+        XCTAssertTrue(ShellEnvironment.rcFilesMention(home: home))
+    }
 }

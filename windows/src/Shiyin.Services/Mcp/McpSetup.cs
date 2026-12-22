@@ -186,9 +186,26 @@ public static class McpSetup
                 reason = e.Message;
             }
         }
-        // 已經不在了（在別的地方移除過）算移除好了；問不出來（逾時）的不算
-        if (await CliRegistered(tool, runner, timeout) == false) return new Outcome(true, L.F("已從 %@ 移除。", name));
+        // 已經不在了（在別的地方移除過）算移除好了：要 mcp get 明確說找不到這個名字才算，
+        // CLI 自己壞掉（設定檔損毀、要更新）的失敗、逾時都不算，照實回報移除失敗（同 Mac）
+        if (await CliSaysNotFound(tool, runner, timeout)) return new Outcome(true, L.F("已從 %@ 移除。", name));
         return new Outcome(false, L.F("沒有從 %@ 移除：%@", name, reason));
+    }
+
+    /// <summary>mcp get shiyin 跑完、失敗，輸出寫找不到（claude：No MCP server found with name；codex：No MCP server named … found）</summary>
+    static async Task<bool> CliSaysNotFound(ToolCommand tool, ProcessRunner runner, TimeSpan? timeout)
+    {
+        try
+        {
+            var result = await runner.Run(tool, ["mcp", "get", ServerName], null, null, timeout ?? TimeSpan.FromSeconds(20), CancellationToken.None);
+            if (result.Succeeded) return false;
+            // 只認 CLI 說「沒有這個名字的伺服器」的那一句；CLI 自己壞掉的錯誤（config file not found 之類）不算
+            return (result.Stdout + "\n" + result.Stderr).Contains("no mcp server", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return false;
+        }
     }
 
     static string Unreadable(McpClient client, string configPath) =>
@@ -197,10 +214,28 @@ public static class McpSetup
     /// <summary>寫回：原檔先複製成 .bak，資料夾不在就建，先寫暫存檔再換掉</summary>
     static void Write(string configPath, JsonObject root)
     {
-        if (File.Exists(configPath)) File.Copy(configPath, configPath + ".bak", overwrite: true);
         Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
         var temp = configPath + ".tmp";
         File.WriteAllText(temp, root.ToJsonString(Pretty) + "\n");
-        File.Move(temp, configPath, overwrite: true);
+        try
+        {
+            if (File.Exists(configPath))
+            {
+                // 原檔變成 .bak、暫存檔換上去：保留原檔的權限（ACL；別的工具的 token 可能放在 env 裡）。
+                // 給了備份的名字，換到一半失敗時兩個檔都還在（不給的話原檔可能已經不見）
+                var backup = configPath + ".bak";
+                File.Delete(backup);
+                File.Replace(temp, configPath, backup);
+            }
+            else File.Move(temp, configPath);
+        }
+        catch
+        {
+            // Replace 可能已經把原檔改名成 .bak、卻沒把新的換上去：搬回去，不讓那個工具的設定檔不見
+            var backup = configPath + ".bak";
+            try { if (!File.Exists(configPath) && File.Exists(backup)) File.Move(backup, configPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            throw;
+        }
     }
 }
