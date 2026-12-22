@@ -151,13 +151,15 @@ public sealed partial class AppDatabase
     });
 
     /// <summary>錄音下載好了（M§117.3、M§124.7）：換錄音檔名、這一邊記成同步好，在同一個交易裡；trigger 換掉的內容版本、改的時間改回來（下載不是新的修改）；
-    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳</summary>
+    /// 別的帳號錄音是同一份的記成有了、照原本要不要上傳。這一邊也照原本要不要上傳：下載的這幾分鐘使用者改過這場的話，
+    /// 那次的修改還沒傳上去，不能清掉</summary>
     public void SetCloudAudioFile(long id, string file, string account, string cloudId, int revision, string sha, string? local) => Write(db =>
     {
         var version = db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string;
         var editedAt = db.Scalar("SELECT cloud_edited_at FROM meetings WHERE id = ?", id) as string;
         var before = db.Query("SELECT account, dirty FROM cloud_links WHERE meeting_id = ? AND account <> ? AND audio_sha = ?", id, account, sha)
             .Select(r => (r.Str("account"), r.Int("dirty"))).ToList();
+        var own = db.Scalar("SELECT dirty FROM cloud_links WHERE meeting_id = ? AND account = ?", id, account) as long? ?? 0;
         // 下載回來也算用到這場的錄音（本機只留最近的錄音從這時候算，M§127）
         db.Execute("UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", file, Clock.Now(), id);
         db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
@@ -165,9 +167,9 @@ public sealed partial class AppDatabase
         foreach (var (other, dirty) in before)
             db.Execute("UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?", local, dirty, id, other);
         db.Execute("""
-            UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = 0, conflict = NULL, audio_sha = ?, audio_local = ?
+            UPDATE cloud_links SET cloud_id = ?, revision = ?, dirty = ?, conflict = NULL, audio_sha = ?, audio_local = ?
             WHERE meeting_id = ? AND account = ?
-            """, cloudId, revision, sha, local, id, account);
+            """, cloudId, revision, own, sha, local, id, account);
     });
 
     /// <summary>存到雲端（還沒同步的這場，「⋯」的「存到雲端」）</summary>

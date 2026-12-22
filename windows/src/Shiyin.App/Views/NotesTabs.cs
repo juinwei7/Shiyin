@@ -51,6 +51,9 @@ public sealed class NotesTabs
 
     public void SaveUserNotes() => notesBox.Save();
 
+    /// <summary>「我的筆記」有還沒存的字</summary>
+    public bool UnsavedNotes => notesBox.Unsaved;
+
     /// <summary>心智圖回到預設的倍數（R91.3）：換會議、換分頁、切回條列、編輯</summary>
     public void ResetMindMapZoom() => MindMapZoom.Value = null;
 

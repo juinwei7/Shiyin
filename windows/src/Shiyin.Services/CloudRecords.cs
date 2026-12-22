@@ -646,9 +646,12 @@ public sealed class CloudRecords
         }
         // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；存了之後（Changed）、下一輪再來
         if (local is { } open && Editing?.Invoke(open) == true) return false;
+        var localVersion = local is { } mine ? Db.CloudVersion(mine) : null;
         var file = await Download($"api/v1/records/{record.Id}/content", record.Revision);
         try
         {
+            // 下載的這段時間打開了編輯器：同上，先不套用
+            if (local is { } opened && Editing?.Invoke(opened) == true) return false;
             var folder = record.MetaString("folderId") is { } folderCloudId ? Db.FolderIdByCloudId(folderCloudId) : null;
             var trashedAt = record.MetaString("trashedAt");
             // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（M§117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
@@ -663,7 +666,15 @@ public sealed class CloudRecords
             long applied;
             if (local is { } existing)
             {
-                await Task.Run(() => controller.ApplyCloudContent(file, existing, () => Mark(existing)));
+                try
+                {
+                    await Task.Run(() => controller.ApplyCloudContent(file, existing, () => Mark(existing), () =>
+                    {
+                        if (Db.CloudVersion(existing) != localVersion) throw new ChangedMeanwhileException();
+                    }));
+                }
+                // 下載、解壓縮的這段時間這台又改了（內容版本換了）：這次不套用，下一輪照改的時間重新比（M§117.4）
+                catch (ChangedMeanwhileException) { return false; }
                 applied = existing;
             }
             else applied = (await Task.Run(() => controller.ImportCloudContent(file, folder, Mark))).Id!.Value;
@@ -675,6 +686,9 @@ public sealed class CloudRecords
             TryDelete(file);
         }
     }
+
+    /// <summary>套用別台的版本之前，這台的內容換過了</summary>
+    sealed class ChangedMeanwhileException : Exception;
 
     /// <summary>兩台都改了時雲端的是不是比較晚（M§117.4）：比改的時間，一樣時比內容版本（兩台各自比，結果一樣）；
     /// 雲端沒帶時間的（舊版推的）當成比較早</summary>
@@ -906,19 +920,23 @@ public sealed class CloudRecords
         if (Selected?.Invoke() is { } selected && pending.Remove(selected)) pending.Insert(0, selected);
         foreach (var id in pending)
         {
-            if (Db.CloudMeetingOf(id, account) is not { CloudId: { } cloudId, Revision: { } revision, AudioSha: { } sha, Dirty: 0 }) continue;
+            if (UsesAudio(id) || Db.Meeting(id) is not { } meeting
+                || Db.CloudMeetingOf(id, account) is not { CloudId: { } cloudId, Revision: { } revision, AudioSha: { } sha, Dirty: 0 }) continue;
             var file = await Download($"api/v1/records/{cloudId}/audio", revision, sha);
-            var (version, editedAt) = (Db.CloudVersion(id), Db.CloudEditedAtOrNull(id));
-            try { await controller.ReplaceAudioFromCloud(id, file); }
+            try
+            {
+                // 下載的這幾分鐘這場刪了、換了錄音、正在編輯：這次的不放，下一輪照新的狀態來
+                if (Db.CloudMeetingOf(id, account) is not { AudioLocal: AppDatabase.CloudAudioPending } current || current.CloudId != cloudId || current.AudioSha != sha
+                    || Db.Meeting(id)?.AudioFile != meeting.AudioFile || UsesAudio(id)) continue;
+                await controller.ReplaceAudioFromCloud(id, file, (name, target) =>
+                    Db.SetCloudAudioFile(id, name, account, cloudId, revision, sha, Signature(target)));
+            }
             finally { TryDelete(file); }
-            // 換了錄音檔名會被 trigger 標成改過、換了內容版本：這是雲端的那份，不用再傳，內容版本、改的時間也改回來（下載不是新的修改，M§124.7）
-            var target = Path.Combine(controller.Paths.Audio, $"{id}.m4a");
-            Db.MarkCloudSynced(id, account, cloudId, revision, sha, Signature(target));
-            Db.SetCloudVersion(id, version, editedAt);
-            // 下載回來也算用到這場的錄音：本機只留最近的錄音從這時候算，剛下載的不會馬上又被移走（同 Mac 的 setCloudAudioFile，M§127）
-            Db.TouchAudio(id, always: true);
         }
     }
+
+    /// <summary>編輯會議的畫面正在播、正在剪這份錄音：不能換掉</summary>
+    bool UsesAudio(long id) => controller.ApplyingEdit == id || controller.AudioInUse?.Invoke(id) == true;
 
     async Task RefreshUsage()
     {

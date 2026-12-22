@@ -24,7 +24,7 @@ public sealed partial class AppController
         MeetingPackage.Import(file, Db, Paths, folder, folderFromPackage: false, inTransaction: inTransaction);
 
     /// <summary>別台改過的那場：套用到這台的（錄音另外下載）；also 在同一個交易的最後叫</summary>
-    public void ApplyCloudContent(string file, long id, Action? also = null) => MeetingPackage.Apply(file, id, Db, Paths, also);
+    public void ApplyCloudContent(string file, long id, Action? also = null, Action? check = null) => MeetingPackage.Apply(file, id, Db, Paths, also, check);
 
     /// <summary>別台刪掉的那場：這台也永久刪除（不用再通知雲端）</summary>
     public void DeleteFromCloudSync(long id, string account, string cloudId)
@@ -67,8 +67,8 @@ public sealed partial class AppController
         catch (Exception e) when (e is not OutOfMemoryException) { return 1; }
     }
 
-    /// <summary>雲端的錄音下載好了：換成這場的錄音檔（&lt;id&gt;.m4a），播放器先放開舊檔</summary>
-    public async Task ReplaceAudioFromCloud(long id, string downloaded)
+    /// <summary>雲端的錄音下載好了：換成這場的錄音檔（&lt;id&gt;.m4a），播放器先放開舊檔。save(檔名, 路徑)：檔案放好後記進資料庫（SetCloudAudioFile）</summary>
+    public async Task ReplaceAudioFromCloud(long id, string downloaded, Action<string, string> save)
     {
         if (Db.Meeting(id) is not { } meeting) return;
         ReleasingAudio?.Invoke(id);
@@ -77,7 +77,7 @@ public sealed partial class AppController
         if (Paths.HasAudio(meeting) && Paths.AudioPath(meeting) != target) await DeleteWithRetry(Paths.AudioPath(meeting));
         if (File.Exists(target)) await DeleteWithRetry(target);
         await MoveWithRetry(downloaded, target);
-        Db.SetAudioFile(id, $"{id}.m4a");
+        save($"{id}.m4a", target);
         AudioReplaced?.Invoke(id);
     }
 }

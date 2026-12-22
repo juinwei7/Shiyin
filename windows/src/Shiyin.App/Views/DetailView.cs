@@ -33,7 +33,7 @@ public sealed class DetailView
     readonly NotesTabs notes;
 
     /// <summary>會議紀錄的編輯器、逐字稿的一段正在改（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
-    public bool Editing => notes.Editing || transcript.Editing;
+    public bool Editing => notes.Editing || transcript.Editing || notes.UnsavedNotes;
     /// <summary>紀錄分頁（DEBUG 的控制通道：就地改一條紀錄）</summary>
     public NotesTabs Notes => notes;
     readonly ReviewTab review;
@@ -1537,6 +1537,11 @@ public sealed class UserNotesBox
     readonly Func<double?> now;
     readonly DispatcherTimer save = new() { Interval = TimeSpan.FromMilliseconds(800) };
     long? meetingId;
+    volatile bool unsaved;
+
+    /// <summary>打的字還沒存（0.8 秒）：這時別台的版本先不套用，不然剛打的會被換掉（M§117.3）。同步的那條執行緒來問，不能碰輸入框</summary>
+    public bool Unsaved => unsaved;
+
     string saved = "";
     string previous = "";
     bool adjusting;
@@ -1562,6 +1567,7 @@ public sealed class UserNotesBox
         box.Text = text;
         adjusting = false;
         saved = previous = text;
+        unsaved = false;
     }
 
     /// <summary>輸入框裡的字，換行一律是 \n（TextBox 給的是 \r）</summary>
@@ -1587,7 +1593,8 @@ public sealed class UserNotesBox
             }
         }
         previous = text;
-        if (text == saved) return;
+        unsaved = text != saved;
+        if (!unsaved) return;
         save.Stop();
         save.Start();
     }
@@ -1596,8 +1603,13 @@ public sealed class UserNotesBox
     {
         if (meetingId is not long id) return;
         var text = Text;
-        if (text == saved) return;
+        if (text == saved)
+        {
+            unsaved = false;
+            return;
+        }
         saved = text;
         state.SaveUserNotes(id, text);
+        unsaved = false;
     }
 }
