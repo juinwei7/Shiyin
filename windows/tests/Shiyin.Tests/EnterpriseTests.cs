@@ -1201,6 +1201,13 @@ public sealed partial class EnterpriseTests : IDisposable
             Assert.Equal(new TranscribePayload(null, "job1", "en", "zh"), JobRunner.Decode<TranscribePayload>(payload));
             Assert.Equal(("zh", "default", (string?)null), State(cancelled));
             Assert.Empty(db.Segments(cancelled));
+            // 伺服器上那份也刪掉：不然再轉一次會拿到取消之前那個語言的
+            await Eventually(() => fake.JobStatus == "none", 5);
+            Assert.Equal(new TranscribePayload(null), JobRunner.Decode<TranscribePayload>(TranscribePayload.Retrying(payload, cancelled: true, languageChosen: false)));
+            Assert.Equal(new TranscribePayload(9.5), JobRunner.Decode<TranscribePayload>(
+                TranscribePayload.Retrying(JobRunner.Encode(new TranscribePayload(9.5, "job1")), cancelled: false, languageChosen: true)));
+            Assert.Equal(payload, TranscribePayload.Retrying(payload, cancelled: false, languageChosen: false));
+            Assert.Null(TranscribePayload.Retrying(null, cancelled: true, languageChosen: true));
             // 取消後自己選了日文，再按「重新轉錄」（帶著原本的 payload）：照日文轉，不是偵測到的英文
             db.SetLanguage(cancelled, MeetingLanguage.Ja, LanguageSource.Manual);
             db.Enqueue(cancelled, JobKind.Transcribe, payload);

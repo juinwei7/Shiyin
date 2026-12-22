@@ -81,6 +81,10 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     public Microsoft.UI.Xaml.Markup.XmlnsDefinition[] GetXmlnsDefinitions() => xamlTypes.GetXmlnsDefinitions();
 
     readonly string[] args;
+    readonly DispatcherQueue ui = DispatcherQueue.GetForCurrentThread();
+    /// <summary>讀不到設定檔的視窗，和它開著時轉過來的檔案、連結</summary>
+    Window? unreadable;
+    readonly List<AppActivationArguments> early = [];
     AppHost? host;
     MainWindow? main;
     SettingsWindow? settings;
@@ -116,9 +120,10 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         Open();
     }
 
-    void Open()
+    /// <summary>打開（服務、主視窗、系統匣）。讀不到設定檔時按「再試一次」會再叫一次，這時只等 1 秒：等的時候畫面不會動</summary>
+    void Open(TimeSpan? settingsWait = null)
     {
-        try { host = new AppHost(DispatcherQueue.GetForCurrentThread(), args); }
+        try { host = new AppHost(DispatcherQueue.GetForCurrentThread(), args, settingsWait); }
         catch (SettingsUnreadableException e)
         {
             // 別的程式一直開著設定檔（防毒、備份）：先不開，不用預設值往下跑（design-windows §11.87）
@@ -174,6 +179,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         PromptAccountIfNeeded();
         host.Recorder.Finished += _ => host.Post(PromptAccountIfNeeded);
         OpenFiles(args);
+        foreach (var activation in early) Handle(activation);
+        early.Clear();
 #if DEBUG
         Debug.ControlPipe.Start(host, this);
         Debug.DebugMetrics.Start(DispatcherQueue.GetForCurrentThread());
@@ -192,7 +199,8 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         var window = new Window { Title = L.T("拾音讀不到設定檔") };
         var text = Ui.Text(L.F("別的程式正開著設定檔（例如防毒、備份），拾音先不打開。你的會議和設定都沒有被改動，過一下再試一次就好。\n\n檔案在：%@", path), select: true);
         // 先開好新的再關這個：最後一個視窗關掉時 app 會結束
-        var again = Ui.Button(L.T("再試一次"), () => { Open(); window.Close(); }, accent: true);
+        var again = Ui.Button(L.T("再試一次"), () => { Open(TimeSpan.FromSeconds(1)); window.Close(); }, accent: true);
+        unreadable = window;
         window.Content = Ui.WindowBackground(Ui.Scroll(Ui.Column(16, Ui.Text(L.T("拾音讀不到設定檔"), 20, bold: true), text,
             Ui.Row(8, again, Ui.Button(L.T("結束拾音"), () => Exit())))));
         window.Activate();
@@ -208,7 +216,15 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
     }
 
     /// <summary>第二次啟動轉過來的參數（檔案總管「開啟檔案」、拖到圖示上，R3.1）</summary>
-    public void Activated(AppActivationArguments e)
+    public void Activated(AppActivationArguments e) => ui.TryEnqueue(() =>
+    {
+        if (host is not null) { Handle(e); return; }
+        // 還沒打開（讀不到設定檔的視窗開著）：先記著，打開之後再處理
+        early.Add(e);
+        unreadable?.Activate();
+    });
+
+    void Handle(AppActivationArguments e)
     {
         host?.Post(() =>
         {

@@ -258,13 +258,15 @@ unfinished() {   # unfinished <長度，沒有是 NULL>：新增一場沒有錄�
   sqlite3 "$DB" "INSERT INTO meetings (title, meeting_date, source_filename, template_id, source, audio_file, duration_seconds, created_at, updated_at)
     VALUES ('', '2026-01-02', '錄音', 'general', 'recording', '', $1, '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z'); SELECT last_insert_rowid()"
 }
-MOVED=$(unfinished NULL); LEFT=$(unfinished NULL); OFFLOADED=$(unfinished 600); EMPTY=$(unfinished NULL)
+MOVED=$(unfinished NULL); LEFT=$(unfinished NULL); BOTH=$(unfinished NULL); OFFLOADED=$(unfinished 600); EMPTY=$(unfinished NULL)
 afconvert -f WAVE -d LEI16@16000 -c 1 "$WORK/voice.aiff" "$HOMEDIR/audio/$MOVED.wav"
 cp "$HOMEDIR/audio/$MOVED.wav" "$HOMEDIR/audio/recording/$LEFT-smoke.wav"
+cp "$HOMEDIR/audio/$MOVED.wav" "$HOMEDIR/audio/recording/$BOTH-smoke.wav"; cp "$HOMEDIR/audio/$MOVED.wav" "$HOMEDIR/audio/$BOTH.wav"
 launch
 until_out 15 != "" q "SELECT audio_file FROM meetings WHERE id = $LEFT"
 check "錄到一半中斷的接回來" "$(q "SELECT audio_file != '' FROM meetings WHERE id = $LEFT")" "1"
 check "錄音已經搬走、會議沒寫好的也接回來" "$(q "SELECT audio_file != '' FROM meetings WHERE id = $MOVED")" "1"
+check "兩個錄音檔都在：一份接回這場、另一份變成單獨一場" "$(q "SELECT (SELECT audio_file != '' FROM meetings WHERE id = $BOTH) + (SELECT COUNT(*) FROM meetings WHERE id > $EMPTY)")" "2"
 check "錄音移走（雲端、公司規定）的會議不刪" "$(q "SELECT COUNT(*) FROM meetings WHERE id = $OFFLOADED")" "1"
 check "真的空的才刪" "$(q "SELECT COUNT(*) FROM meetings WHERE id = $EMPTY")" "0"
 check "其他會議都在" "$(q "SELECT COUNT(*) FROM meetings WHERE id <= $REC")" "$((COUNT + 1))"

@@ -305,14 +305,16 @@ public sealed class AppTests : IDisposable
         // 錄音檔已經搬到 audio/、會議還沒寫好就當掉：接回來，不能當成空會議刪掉
         var moved = db.InsertMeeting(new Meeting { Source = "recording", SourceFilename = "搬到一半" }, null);
         WriteWav(Path.Combine(paths.Audio, $"{moved.Id}.wav"), 3);
-        // recording 和 audio/ 都有這場的檔案：接 recording 裡的，不能互相蓋掉
+        // recording 和 audio/ 都有這場的檔案：recording 裡的接回這場，另一份變成單獨一場，不能互相蓋掉
         var both = db.InsertMeeting(new Meeting { Source = "recording", SourceFilename = "兩個檔" }, null);
         WriteWav(Path.Combine(paths.Recording, $"{both.Id}-{Guid.NewGuid()}.wav"), 4);
-        WriteWav(Path.Combine(paths.Audio, $"{both.Id}.wav"), 1);
+        WriteWav(Path.Combine(paths.Audio, $"{both.Id}.wav"), 5);
         var notices = new List<string>();
         controller.Notice += notices.Add;
         controller.RecoverRecordings();
         using (var reader = new WavReader(paths.AudioPath(db.Meeting(both.Id!.Value)!))) Assert.Equal(64000, reader.Frames);
+        Assert.Contains(db.MeetingRows(), r => r.Meeting.SourceFilename == "復原的錄音.wav" && r.Meeting.Id != both.Id
+            && new WavReader(paths.AudioPath(r.Meeting)) is var other && other.Frames == 5 * 16000);
         var kept = db.Meeting(moved.Id!.Value)!;
         Assert.Equal($"{moved.Id}.wav", kept.AudioFile);
         using (var reader = new WavReader(paths.AudioPath(kept))) Assert.Equal(48000, reader.Frames);

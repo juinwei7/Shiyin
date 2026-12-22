@@ -25,6 +25,13 @@ public sealed record SummarizePayload(bool Draft = false, bool People = false, b
 /// </summary>
 public sealed record TranscribePayload(double? Until, string? RemoteId = null, string? Detected = null, string? DetectedFrom = null)
 {
+    /// <summary>
+    /// 失敗、取消之後再轉一次的 payload（M§138.3，同 Mac）。取消的、使用者自己選過語言的當成重新送：伺服器上那份是之前的語言
+    /// （取消時刪了，連不上時可能沒刪掉）；其他的接著拿
+    /// </summary>
+    public static string? Retrying(string? payload, bool cancelled, bool languageChosen) =>
+        payload is not null && (cancelled || languageChosen) && JobRunner.Decode<TranscribePayload>(payload) is { } old ? JobRunner.Encode(new TranscribePayload(old.Until)) : payload;
+
     /// <summary>記下（或清掉）伺服器上的工作；語言跟著它，不在伺服器上了就重新偵測</summary>
     public TranscribePayload With(string? remoteId, MeetingLanguage? detected, MeetingLanguage original) => this with
     {
@@ -649,6 +656,7 @@ public sealed partial class JobRunner
         state.Stage = L.T("讀取錄音");
         var folder = Path.Combine(paths.Tmp, "enterprise-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
+        var current = payload.RemoteId;
         try
         {
             var wav = Path.Combine(folder, "upload.wav");
@@ -673,11 +681,18 @@ public sealed partial class JobRunner
                 },
                 OnRemoteId = remoteId =>
                 {
+                    current = remoteId;
                     if (job.Id is long id) db.SetJobPayload(id, Encode(saved(remoteId)));
                 },
             };
             // 說話者在伺服器辨識：不看這台電腦有沒有說話者辨識的模型
             return transcriber.Transcribe(wav, bytes, sha256, options with { Diarize = settings.Diarize }, payload.RemoteId, cancel).GetAwaiter().GetResult();
+        }
+        catch (OperationCanceledException) when (!stopping.IsCancellationRequested)
+        {
+            // 使用者按了取消：伺服器上那份也刪掉（同 Mac）。結束 app 的留著，下次接著拿
+            RemoveServerJob(current);
+            throw;
         }
         finally
         {

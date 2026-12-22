@@ -146,11 +146,11 @@ public sealed partial class AppController
     {
         // 錄音檔已經搬到 audio/、會議還沒寫好就當掉（或搬不回 recording）：搬回 recording，走下面同一條路。
         // 不接的話，會議會被當成沒有錄音的空會議刪掉，錄音留在資料夾裡找不到（2026-12-22 code review）
-        // recording 裡已經有這場的檔案時不搬：兩個檔會接到同一場，後面那個蓋掉前面的
+        // recording 裡已經有這場的檔案時，這一份另外變成一場（檔名不帶會議 id）：兩個檔接到同一場的話，後面那個會蓋掉前面的
         var waiting = (Directory.Exists(Paths.Recording) ? Directory.GetFiles(Paths.Recording) : []).Select(MeetingIdOf).ToHashSet();
         foreach (var id in Db.UnfinishedRecordings())
-            if (Recorder.MeetingId != id && !waiting.Contains(id) && File.Exists(StrayRecording(id)))
-                LocalFiles.TryMove(StrayRecording(id), Path.Combine(Paths.Recording, $"{id}-{Guid.NewGuid()}.wav"));
+            if (Recorder.MeetingId != id && File.Exists(StrayRecording(id)))
+                LocalFiles.TryMove(StrayRecording(id), Path.Combine(Paths.Recording, $"{(waiting.Contains(id) ? "moved" : id)}-{Guid.NewGuid()}.wav"));
         var files = Directory.Exists(Paths.Recording) ? Directory.GetFiles(Paths.Recording) : [];
         foreach (var file in files.Where(f => Importer.Extension(f) == "wav"))
         {

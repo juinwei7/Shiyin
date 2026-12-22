@@ -41,6 +41,14 @@ struct TranscribePayload: Codable {
     var detected: String?
     var detectedFrom: String?
 
+    /// 失敗、取消之後再轉一次的 payload（design §138.3）。取消的、使用者自己選過語言的當成重新送：伺服器上那份是之前的語言
+    /// （取消時刪了，連不上時可能沒刪掉）；其他的接著拿
+    static func retrying(_ payload: String?, cancelled: Bool, languageChosen: Bool) -> String? {
+        guard cancelled || languageChosen, let payload, var old = try? JSONDecoder().decode(TranscribePayload.self, from: Data(payload.utf8)) else { return payload }
+        (old.remoteId, old.detected, old.detectedFrom) = (nil, nil, nil)
+        return (try? JSONEncoder().encode(old)).map { String(decoding: $0, as: UTF8.self) } ?? payload
+    }
+
     /// 記下（或清掉）伺服器上的工作；語言跟著它，不在伺服器上了就重新偵測
     func with(remoteId: String?, detected: MeetingLanguage?, from original: MeetingLanguage) -> TranscribePayload {
         var updated = self

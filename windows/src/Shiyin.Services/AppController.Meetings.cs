@@ -181,7 +181,9 @@ public sealed partial class AppController
             DownloadNeedsConsent?.Invoke(id, payload.Url);
             return;
         }
-        Perform(id, () => Db.Enqueue(id, job.Kind, job.Payload));
+        var again = job.Kind != JobKind.Transcribe ? job.Payload
+            : TranscribePayload.Retrying(job.Payload, job.Status == JobStatus.Cancelled, Db.Meeting(id)?.LanguageSource == LanguageSource.Manual.Code());
+        Perform(id, () => Db.Enqueue(id, job.Kind, again));
         Runner.Wake();
     }
 

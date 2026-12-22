@@ -71,7 +71,8 @@ public sealed class AppHost
     public Action<long, double>? ShowMeetingAt { get; set; }
     public Action<MeetingDetector.Prompt>? ShowMeetingPrompt { get; set; }
 
-    public AppHost(DispatcherQueue dispatcher, IReadOnlyList<string> args)
+    /// <param name="settingsWait">設定檔被別的程式開著時等多久（沒給是 5 秒）</param>
+    public AppHost(DispatcherQueue dispatcher, IReadOnlyList<string> args, TimeSpan? settingsWait = null)
     {
         Current = this;
         this.dispatcher = dispatcher;
@@ -81,7 +82,8 @@ public sealed class AppHost
         Paths = ShiyinPaths.FromEnvironment();
         Paths.EnsureDirectories();
         Log.Configure(Paths.Logs);
-        Settings = AppSettings.Open(Paths.Settings, AppSettings.ParseOverrides(args));
+        UseInterfaceLanguage(null);   // 讀不到設定時的視窗照 Windows 的顯示語言
+        Settings = AppSettings.Open(Paths.Settings, AppSettings.ParseOverrides(args), settingsWait);
         WindowCapture.Set(Settings.HideFromScreenSharing);   // 分享畫面時藏起拾音的視窗（R77），之後開的視窗照這個值
         UseInterfaceLanguage(Settings.String(AppSettings.InterfaceLanguageKey));
         // 中文會議用簡體時，新增的預設說話者名稱也是簡體（M§48.2）

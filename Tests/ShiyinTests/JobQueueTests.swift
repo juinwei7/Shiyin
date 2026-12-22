@@ -20,6 +20,18 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertEqual([old.remoteId, old.detected], ["job1", nil])
     }
 
+    /// 失敗、取消之後再轉一次（design §138.3）：取消的、自己選過語言的重新送，只留「轉到第幾秒」；其他的接著拿伺服器上那份
+    func testRetryingACancelledTranscriptionStartsOver() throws {
+        let sent = String(decoding: try JSONEncoder().encode(TranscribePayload(until: 9.5).with(remoteId: "job1", detected: .en, from: .zh)), as: UTF8.self)
+        for (cancelled, chosen) in [(true, false), (false, true), (true, true)] {
+            let again = try JSONDecoder().decode(TranscribePayload.self, from: Data(XCTUnwrap(TranscribePayload.retrying(sent, cancelled: cancelled, languageChosen: chosen)).utf8))
+            XCTAssertEqual(again.until, 9.5)
+            XCTAssertEqual([again.remoteId, again.detected, again.detectedFrom], [nil, nil, nil])
+        }
+        XCTAssertEqual(TranscribePayload.retrying(sent, cancelled: false, languageChosen: false), sent)
+        XCTAssertNil(TranscribePayload.retrying(nil, cancelled: true, languageChosen: true))
+    }
+
     /// 偵測到的語言跟逐字稿一起存（design §138.3）：說話者的預設名字照新的語言；使用者自己選過的不動
     func testDetectedLanguageIsSavedWithTheTranscript() throws {
         let db = try makeDatabase()

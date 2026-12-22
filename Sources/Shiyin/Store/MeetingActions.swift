@@ -232,7 +232,10 @@ extension AppModel {
             linkImport = LinkImport(text: payload.url, retrying: detail?.meeting)
             return
         }
-        perform { try db.enqueue(id, kind: job.kind, payload: job.payload) }
+        let payload = job.kind != .transcribe ? job.payload
+            : TranscribePayload.retrying(job.payload, cancelled: job.status == .cancelled,
+                                         languageChosen: detail?.meeting.languageSource == LanguageSource.manual.rawValue)
+        perform { try db.enqueue(id, kind: job.kind, payload: payload) }
         runner.wake()
     }
 
