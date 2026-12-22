@@ -158,6 +158,29 @@ check "看以前的版本時不能改" "$(state "str(d['viewingNotesVersion']) +
 ctl notesversion "$ZH" current; ctl undo "$ZH"; ctl undo "$ZH"
 until_out 5 == "確認 v3.6 上線時程" q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH"
 check "復原兩次回到原本的紀錄" "$(q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $ZH")" "確認 v3.6 上線時程"
+# 選單拿到的字是「事項（期限…）」，刪除要照原文找
+TASKS() { q "SELECT json_array_length(notes, '\$.actionItems') FROM meetings WHERE id = $ZH"; }
+BEFORE=$(TASKS)
+ctl noteitem delete actionItems 0
+until_out 5 == $((BEFORE - 1)) TASKS
+check "刪除有期限的待辦" "$(TASKS)" "$((BEFORE - 1))"
+ctl undo "$ZH"; until_out 5 == "$BEFORE" TASKS
+# 改到一半時整份換字（用詞修正、改說話者的名字）：框和打的字都留著，存到原本那一條；還沒動過的框跟著換成新的字
+KO=$(q "SELECT id FROM meetings WHERE language = 'ko' LIMIT 1")
+KO_SUMMARY() { q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $KO"; }
+ctl select "$KO"; sleep 0.3
+ctl noteitem editui summary 0; sleep 0.3; ctl noteitem draft summary 0 打到一半
+ctl replace "$KO" Redis Valkey 0 "$WORK/replace.json"
+until_out 5 == "Valkey 캐시로 응답 시간 단축" KO_SUMMARY
+check "整份換字，打到一半的框還在" "$(state "d['editingNoteItem'] + d['noteItemDraft'] + d['lostNoteDraft']")" "summary(0)打到一半"
+ctl noteitem save summary 0 換字之後存的
+until_out 5 == 換字之後存的 KO_SUMMARY
+check "整份換字之後存到原本那一條" "$(KO_SUMMARY)" "換字之後存的"
+ctl noteitem editui summary 0; sleep 0.3
+ctl replace "$KO" 換字 換詞 0 "$WORK/replace.json"
+until_out 5 == 換詞之後存的 KO_SUMMARY
+check "還沒動過的框跟著換字" "$(state "d['editingNoteItem'] + d['noteItemDraft']")" "summary(0)換詞之後存的"
+ctl noteitem cancel summary 0; ctl select "$ZH"; sleep 0.3
 ctl usernotes "$ZH" "[00:10] 冒煙測試的筆記"
 until_out 5 == "[00:10] 冒煙測試的筆記" q "SELECT user_notes FROM meetings WHERE id = $ZH"
 check "我的筆記" "$(q "SELECT user_notes FROM meetings WHERE id = $ZH")" "[00:10] 冒煙測試的筆記"
@@ -189,6 +212,11 @@ ctl resummarize "$JA"
 until_true 30 job_done "$JA" summarize
 check "重新整理" "$(q "SELECT status FROM jobs WHERE meeting_id = $JA AND kind = 'summarize' ORDER BY id DESC LIMIT 1")" "done"
 check "整理出來的紀錄寫進去" "$(q "SELECT json_extract(notes, '\$.summary[0].text') FROM meetings WHERE id = $JA")" "這是假伺服器回傳的摘要。"
+ctl select "$KO"; sleep 0.3
+ctl noteitem editui summary 0; sleep 0.3; ctl noteitem draft summary 0 還沒存的字
+ctl resummarize "$KO"
+until_true 30 job_done "$KO" summarize; sleep 0.5
+check "重新整理後那一條不在了，打的字留在提示條" "$(state "d['editingNoteItem'] + d['lostNoteDraft']")" "還沒存的字"
 
 step "垃圾桶"
 ctl trash "$EN"

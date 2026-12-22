@@ -31,6 +31,23 @@ final class PureLogicTests: XCTestCase {
         XCTAssertNil(notes.locate(.decisions(0), text: "乙"))
     }
 
+    /// 改說話者的名字、「一起改…」整份換字：條數和時間點都一樣時同一個位置就是它；重新整理過（條數不同）、沒有時間點的不認
+    func testFollowKeepsTheItemWhenEveryLineIsReworded() {
+        func notes(_ name: String, _ times: [String] = ["00:01", "00:05"]) -> MeetingNotes {
+            var notes = MeetingNotes(summary: times.map { .init(text: "\(name)說 \($0)", time: $0) })
+            notes.topics = [.init(title: "一", start: "", points: [.init(text: "\(name)負責估價", time: "00:09"), .init(text: "\(name)沒有時間")])]
+            return notes
+        }
+        let old = notes("說話者 2"), renamed = notes("陳家豪")
+        let moved = renamed.follow(.summary(1), text: "說話者 2說 00:05", from: old)
+        XCTAssertEqual(moved?.ref, .summary(1))
+        XCTAssertEqual(moved?.text, "陳家豪說 00:05")
+        XCTAssertEqual(renamed.follow(.topicPoint(0, 0), text: "說話者 2負責估價", from: old)?.text, "陳家豪負責估價")
+        XCTAssertNil(renamed.follow(.topicPoint(0, 1), text: "說話者 2沒有時間", from: old))
+        XCTAssertNil(notes("陳家豪", ["00:01"]).follow(.summary(0), text: "說話者 2說 00:01", from: old))
+        XCTAssertNil(notes("陳家豪", ["00:01", "00:07"]).follow(.summary(0), text: "說話者 2說 00:01", from: old))
+    }
+
     // MARK: 定時停止（design §84）
 
     func testStopTimerReadsTheWaysPeopleTypeATime() {

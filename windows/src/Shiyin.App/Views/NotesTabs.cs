@@ -196,24 +196,40 @@ public sealed class NotesTabs
     NoteItemRef? editingItem;
     /// <summary>開始改的時候那一條的原文：紀錄變了、位置挪了照它找（只認第幾條會存到別條上）</summary>
     string editingText = "";
+    /// <summary>那時的整份紀錄（改了說話者的名字這類整份換字的，照條數和時間點認）</summary>
+    MeetingNotes? editingNotes;
     readonly KeptEditor<long> itemEditor = new();
     long? editingMeeting;
 
     /// <summary>正在就地改的那一條（只算目前這場會議、目前的版本；DEBUG 的 state）</summary>
     public NoteItemRef? EditingItem(MeetingDetail? detail) => detail?.Meeting.Id == editingMeeting && window.State.ViewingNotes is null ? editingItem : null;
 
-    /// <summary>紀錄變了（刪掉前面一條、復原上一版、重新整理完、別台改的）：正在改的那一條照原文找現在在哪；不在了就收起來、說原因</summary>
-    void SettleEditing(MeetingDetail detail)
+    /// <summary>改到一半、那一條已經不在了（重新整理過）：打的字留在會議頁上方的提示條，可以拷貝（M§74）</summary>
+    public (long Meeting, string Text)? LostDraft { get; set; }
+
+    /// <summary>
+    /// 紀錄變了（刪掉前面一條、復原上一版、改了說話者的名字、重新整理完、別台改的）：找正在改的那一條現在在哪。
+    /// 不在了就收起來；打過字的留在提示條，不會不見。會議頁重畫的一開始呼叫（提示條在分頁上面）
+    /// </summary>
+    public void SettleEditing(MeetingDetail detail)
     {
-        if (EditingItem(detail) is not { } r) return;
-        if (detail.Notes?.Locate(r, editingText) is { } at)
+        if (EditingItem(detail) is not { } r || editingNotes is null || ReferenceEquals(editingNotes, detail.Notes)) return;
+        if (detail.Notes?.Follow(r, editingText, editingNotes) is not var (item, text))
         {
-            editingItem = at;
+            LoseDraft(detail.Meeting.Id!.Value, itemEditor.Text ?? "");
+            editingItem = null;
+            itemEditor.Clear();
             return;
         }
-        editingItem = null;
-        itemEditor.Clear();
-        window.ShowNotice(AppController.NoteItemGone);
+        // 還沒動過的框跟著換成新的字，不然按儲存會把舊的名字存回去
+        if (text != editingText && itemEditor.Text == editingText) itemEditor.Clear();
+        (editingItem, editingText, editingNotes) = (item, text, detail.Notes);
+    }
+
+    void LoseDraft(long meeting, string typed)
+    {
+        typed = typed.Replace('\r', '\n').Trim();
+        if (typed.Length > 0 && typed != editingText) LostDraft = (meeting, typed);
     }
 
     /// <summary>能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在處理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）</summary>
@@ -238,6 +254,7 @@ public sealed class NotesTabs
         itemEditor.Clear();
         editingItem = item;
         editingText = item is { } i ? detail.Notes?.TextAt(i) ?? "" : "";
+        editingNotes = item is null ? null : detail.Notes;
         editingMeeting = detail.Meeting.Id;
         window.Refresh();
     }
@@ -258,7 +275,7 @@ public sealed class NotesTabs
             }
             editingItem = null;
             itemEditor.Clear();
-            host.Controller.EditNoteItem(id, r, text, editingText);
+            if (!host.Controller.EditNoteItem(id, r, text, editingText)) LoseDraft(id, text);
             window.Refresh();
         }, () => BeginEdit(detail, null)));
     }
@@ -272,12 +289,14 @@ public sealed class NotesTabs
         menu.Items.Add(new MenuFlyoutSeparator());
         var editable = CanEdit(detail);
         var reason = EditBlockedReason(detail);
+        var original = detail.Notes?.TextAt(r);
         menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r), editable, Symbol.Edit), reason));
         menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () =>
         {
             // 正在改的就是這一條：一起收起來（改的是別條時，重畫時照原文找，SettleEditing）
             if (EditingItem(detail) == r) BeginEdit(detail, null);
-            host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r, text);
+            // 照原文找（M§74）。不能用 text：人物檢視的待辦是「事項（期限…）」
+            host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r, original);
         }, editable), reason));
     }
 
@@ -652,7 +671,6 @@ public sealed class NotesTabs
     /// 也可以切換成心智圖（R67）、人物（R92：條列、心智圖不變，依人整理的另外一頁）</summary>
     public FrameworkElement Page(MeetingDetail detail, ReviewTab review)
     {
-        SettleEditing(detail);
         var key = PageKey(detail);
         if (page is not null && pageKey == key && Reuse.IsTyping(page))
         {

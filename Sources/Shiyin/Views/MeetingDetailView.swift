@@ -759,6 +759,7 @@ struct MeetingTop: View {
             if !detail.speakerSuggestions.isEmpty && !isRecording && !trashed {
                 SpeakerSuggestionsBanner(detail: detail)
             }
+            if !isRecording && !trashed { LostNoteDraftBanner(meetingId: detail.meeting.id!) }
             if !isRecording && !trashed { TermFixBanner(meetingId: detail.meeting.id!) }
             if !isRecording && !trashed { DetectedLanguageBanner(detail: detail) }
         }
@@ -825,6 +826,31 @@ struct TermFixBanner: View {
                     .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
                     .help(String(localized: "打開用詞修正，把「\(fix.offer.from)」換成「\(fix.offer.to)」"))
                 QuietIconButton(systemImage: "xmark", label: String(localized: "不用"), size: 11) { model.termFix = nil }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color.celadon.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+}
+
+/// 就地改到一半、那一條已經不在了（重新整理過，design §74）：打的字留著，可以拷貝到別的地方；✕ 收掉。同一起改逐字稿那一條的樣子
+private struct LostNoteDraftBanner: View {
+    @Environment(AppModel.self) private var model
+    let meetingId: Int64
+
+    var body: some View {
+        if let lost = model.lostNoteDraft, lost.meetingId == meetingId {
+            HStack(spacing: 10) {
+                Label(String(localized: "會議紀錄已經變了，你正在改的那一條不在了。還沒存的字：「\(lost.text)」"), systemImage: "pencil")
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .help(lost.text)
+                Spacer(minLength: 8)
+                Button("拷貝") { model.copyLostNoteDraft() }
+                    .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
+                QuietIconButton(systemImage: "xmark", label: String(localized: "不用"), size: 11) { model.lostNoteDraft = nil }
             }
             .font(.callout)
             .padding(.horizontal, 14)

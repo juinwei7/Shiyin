@@ -300,6 +300,23 @@ extension MeetingNotes {
         return all.filter { self.text(at: $0) == text }.min { distance($0) < distance($1) }
     }
 
+    /// 每一段有幾條、各在什麼時間
+    private var layout: [[[String]]] {
+        [[summary.map(\.time), decisions.map(\.time), actionItems.map(\.time), openQuestions.map(\.time)],
+         topics.map { $0.points.map(\.time) }, custom.map { $0.items.map(\.time) }, people.map { $0.points.map(\.time) }]
+    }
+
+    /// 正在就地改的那一條，紀錄從 old 變成這一份之後在哪、原文變成什麼（design §74）；不在了是 nil。
+    /// 改說話者的名字、「一起改…」會把每一條的字換掉、條數和時間點都不變：原文找不到、但整份的條數和時間點都一樣時，同一個位置就是它
+    func follow(_ ref: NoteItemRef, text: String, from old: MeetingNotes) -> (ref: NoteItemRef, text: String)? {
+        if let at = locate(ref, text: text) { return (at, text) }
+        let layout = layout, key = ref.sortKey
+        guard let now = self.text(at: ref), layout == old.layout else { return nil }
+        // 沒有時間點的（從文字匯入的會議）分不出是不是同一條
+        let time = key.0 < 4 ? layout[0][key.0][key.1] : layout[key.0 - 3][key.1][key.2]
+        return time.isEmpty ? nil : (ref, now)
+    }
+
     /// 改一條紀錄的文字（時間點不變）
     mutating func setText(_ text: String, at ref: NoteItemRef) {
         guard self.text(at: ref) != nil else { return }

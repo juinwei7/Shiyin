@@ -1025,6 +1025,7 @@ final class AppModel {
     var noteItemEdit: NoteItemEdit?
     /// 打到一半的字：條目挪了位置、看以前的版本再回來時編輯框會重建，放回去用
     @ObservationIgnored var noteItemDraft = ""
+    var lostNoteDraft: LostNoteDraft?
 
     func reloadPeople() {
         people = (try? db.peopleSummaries()) ?? []

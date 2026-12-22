@@ -23202,6 +23202,23 @@
         }
       }
     },
+    "會議紀錄已經變了，你正在改的那一條不在了。還沒存的字：「%@」": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会议记录已经变了，你正在改的那一条不在了。还没存的字：“%@”"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The notes changed, and the item you were editing is gone. Unsaved text: “%@”"
+          }
+        }
+      }
+    },
     "會議紀錄已經變了，這一條沒有改動": {
       "extractionState": "manual",
       "localizations": {

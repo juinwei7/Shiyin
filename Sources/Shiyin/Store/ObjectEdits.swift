@@ -1,11 +1,19 @@
 import Foundation
 
-/// 正在就地改的那一條紀錄（R100、design §74）：哪一場、第幾條、開始改的時候的原文（紀錄變了、位置挪了照它找）
-struct NoteItemEdit: Equatable {
-    let id = UUID()
+/// 正在就地改的那一條紀錄（R100、design §74）：哪一場、第幾條、原文，和那時的整份紀錄（紀錄變了照它們找現在在哪）
+struct NoteItemEdit {
+    /// 編輯框的身分：換了就重建
+    var id = UUID()
     let meetingId: Int64
     var ref: NoteItemRef
-    let original: String
+    var original: String
+    var notes: MeetingNotes
+}
+
+/// 改到一半、那一條已經不在了（重新整理過）：打的字留在會議頁上方的提示條，可以拷貝
+struct LostNoteDraft: Equatable {
+    let meetingId: Int64
+    let text: String
 }
 
 /// 每一種東西都能直接改、刪（R100、design §74）
@@ -39,9 +47,9 @@ extension AppModel {
 
     /// 開始就地改一條（雙擊、右鍵「編輯這一條」）
     func beginNoteItemEdit(_ ref: NoteItemRef) {
-        guard canEditNotes, let id = detail?.meeting.id, let original = detail?.notes?.text(at: ref) else { return }
+        guard canEditNotes, let id = detail?.meeting.id, let notes = detail?.notes, let original = notes.text(at: ref) else { return }
         noteItemDraft = original
-        noteItemEdit = NoteItemEdit(meetingId: id, ref: ref, original: original)
+        noteItemEdit = NoteItemEdit(meetingId: id, ref: ref, original: original, notes: notes)
     }
 
     func cancelNoteItemEdit() {
@@ -49,15 +57,22 @@ extension AppModel {
         noteItemDraft = ""
     }
 
-    /// 重讀會議時（刪掉前面一條、復原上一版、重新整理完、別台改的）：正在改的那一條照原文找現在在哪；不在了就收起來、說原因
+    /// 重讀會議時（刪掉前面一條、復原上一版、改了說話者的名字、重新整理完、別台改的）：找正在改的那一條現在在哪。
+    /// 不在了就收起來；打過字的留在提示條，不會不見
     func settleNoteItemEdit(in loaded: MeetingDetail) {
-        guard let edit = noteItemEdit, edit.meetingId == loaded.meeting.id else { return }
-        if let ref = loaded.notes?.locate(edit.ref, text: edit.original) {
-            if ref != edit.ref { noteItemEdit?.ref = ref }
-        } else {
-            cancelNoteItemEdit()
-            noticeMessage = Self.noteItemGone
+        guard var edit = noteItemEdit, edit.meetingId == loaded.meeting.id, edit.notes != loaded.notes else { return }
+        guard let notes = loaded.notes, let now = notes.follow(edit.ref, text: edit.original, from: edit.notes) else {
+            let typed = noteItemDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !typed.isEmpty, typed != edit.original { lostNoteDraft = LostNoteDraft(meetingId: edit.meetingId, text: typed) }
+            return cancelNoteItemEdit()
         }
+        // 還沒動過的框跟著換成新的字，不然按儲存會把舊的名字存回去
+        if now.text != edit.original, noteItemDraft == edit.original {
+            noteItemDraft = now.text
+            edit.id = UUID()
+        }
+        (edit.ref, edit.original, edit.notes) = (now.ref, now.text, notes)
+        noteItemEdit = edit
     }
 
     /// 沒給原文時（DEBUG 的指令）照第幾條
@@ -68,7 +83,7 @@ extension AppModel {
 
     static var noteItemGone: String { String(localized: "會議紀錄已經變了，這一條沒有改動") }
 
-    /// 就地改一條紀錄：存成一個版本，同手動編輯。original 是開始改的時候的原文：紀錄後來變了照它找，不在了就不動、說原因
+    /// 就地改一條紀錄：存成一個版本，同手動編輯。original 是開始改的時候的原文：紀錄後來變了照它找，不在了就不動、打的字留在提示條
     func editNoteItem(_ item: NoteItemRef, text: String, original: String? = nil) {
         // 正在整理、錄音中：框留著，等能存的時候再存，打的字不會不見
         if let reason = noteEditBlockedReason {
@@ -79,7 +94,7 @@ extension AppModel {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard canEditNotes, let id = detail?.meeting.id, var notes = detail?.notes, !trimmed.isEmpty else { return }
         guard let ref = Self.located(item, original: original, in: notes) else {
-            noticeMessage = Self.noteItemGone
+            lostNoteDraft = LostNoteDraft(meetingId: id, text: trimmed)
             return
         }
         guard let old = notes.text(at: ref), old != trimmed else { return }

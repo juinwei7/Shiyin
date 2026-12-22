@@ -286,7 +286,13 @@ enum DebugControl {
                 switch args[1] {
                 case "editui": model.beginNoteItemEdit(ref)
                 case "edit": model.editNoteItem(ref, text: args.count > textIndex ? args[textIndex] : "")
-                case "delete": model.deleteNoteItem(ref)
+                // 走真的選單的「刪除這一條」，字給畫面上顯示的（人物檢視的待辦帶期限）：拿顯示的字去比對原文會刪不掉（2026-12-22）
+                case "delete":
+                    var shown = model.detail?.notes?.text(at: ref) ?? ""
+                    if case .actionItems(let i) = ref, let due = model.detail?.notes?.actionItems[i].due, !due.isEmpty { shown += "（期限 \(due)）" }   // l10n-skip
+                    if let entry = model.noteItemMenu(ref, text: shown, time: "").last, entry.enabled, case .action(let run) = entry.kind { run() }
+                // draft <段落> <位置> <文字>：當成在編輯框裡打了這些字
+                case "draft": model.noteItemDraft = args.count > textIndex ? args[textIndex] : ""
                 // save <段落> <位置> <文字>：按編輯框的「儲存」（存到正在改的那一條，位置只是照格式給）
                 case "save": if let edit = model.noteItemEdit { model.editNoteItem(edit.ref, text: args.count > textIndex ? args[textIndex] : "", original: edit.original) }
                 default: model.cancelNoteItemEdit()
@@ -1899,6 +1905,8 @@ enum DebugControl {
             "confirmDeleteFolder": model.folderName(model.confirmDeleteFolder),
             "renameTarget": model.renameTarget?.id ?? "",
             "editingNoteItem": model.editingNoteItem.map { "\($0)" } ?? "",
+            "noteItemDraft": model.noteItemEdit == nil ? "" : model.noteItemDraft,
+            "lostNoteDraft": model.lostNoteDraft?.text ?? "",
             "sidebarCollapsed": model.sidebarCollapsed.sorted(), "sidebarExpanded": model.sidebarExpanded.sorted(),
             "sidebarOrder": model.sidebarFolderItems.map(\.key), "showImportSheet": model.showImportSheet,
             "floatingMenu": FloatingMenuController.shared.debugTitles, "floatingMenuState": FloatingMenuController.shared.debugState,

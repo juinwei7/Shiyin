@@ -94,6 +94,9 @@ public sealed class KeptEditor<TKey> where TKey : struct
     TextBox? box;
     Border? holder;
 
+    /// <summary>框裡現在的字（換行是 \n，TextBox 自己用 \r）；沒有打開時是 null</summary>
+    public string? Text => box?.Text.Replace('\r', '\n');
+
     /// <param name="build">拿打到一半的字（剛打開時是 null，用原文）建編輯框</param>
     public FrameworkElement Show(TKey item, Func<string?, (FrameworkElement Root, TextBox Box)> build)
     {

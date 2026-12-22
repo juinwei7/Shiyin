@@ -38,6 +38,37 @@ public static class NoteItemEdits
             .Select(x => (NoteItemRef?)x).FirstOrDefault();
     }
 
+    /// <summary>
+    /// 正在就地改的那一條，紀錄從 old 變成這一份之後在哪、原文變成什麼（M§74，同 Mac 的 follow）；不在了是 null。
+    /// 改說話者的名字、「一起改…」會把每一條的字換掉、條數和時間點都不變：原文找不到、但整份的條數和時間點都一樣時，同一個位置就是它
+    /// </summary>
+    public static (NoteItemRef Item, string Text)? Follow(this MeetingNotes n, NoteItemRef r, string text, MeetingNotes old)
+    {
+        if (n.Locate(r, text) is { } at) return (at, text);
+        // 沒有時間點的（從文字匯入的會議）分不出是不是同一條
+        return n.TextAt(r) is { } now && n.TimeAt(r) is { Length: > 0 } && Layout(n) == Layout(old) ? (r, now) : null;
+    }
+
+    static string? TimeAt(this MeetingNotes n, NoteItemRef r) => r.Section switch
+    {
+        NoteSection.Summary => At(n.Summary, r.Index)?.Time,
+        NoteSection.Decisions => At(n.Decisions, r.Index)?.Time,
+        NoteSection.ActionItems => At(n.ActionItems, r.Index)?.Time,
+        NoteSection.OpenQuestions => At(n.OpenQuestions, r.Index)?.Time,
+        NoteSection.TopicPoint => At(At(n.Topics, r.Index)?.Points, r.Sub)?.Time,
+        NoteSection.Custom => At(At(n.Custom, r.Index)?.Items, r.Sub)?.Time,
+        _ => At(At(n.People, r.Index)?.Points, r.Sub)?.Time,
+    };
+
+    /// <summary>每一段有幾條、各在什麼時間</summary>
+    static string Layout(MeetingNotes n)
+    {
+        static string Times(IEnumerable<MeetingNotes.Item> items) => string.Join(',', items.Select(i => $"[{i.Time}]"));
+        return string.Join('|', Times(n.Summary), Times(n.Decisions), string.Join(',', n.ActionItems.Select(a => $"[{a.Time}]")), Times(n.OpenQuestions),
+            string.Join(',', n.Topics.Select(t => $"({Times(t.Points)})")), string.Join(',', n.Custom.Select(c => $"({Times(c.Items)})")),
+            string.Join(',', n.People.Select(p => $"({Times(p.Points)})")));
+    }
+
     static IEnumerable<NoteItemRef> Flat(int count, Func<int, NoteItemRef> make) => Enumerable.Range(0, count).Select(make);
 
     static T? At<T>(List<T>? list, int i) where T : class => list is not null && i >= 0 && i < list.Count ? list[i] : null;

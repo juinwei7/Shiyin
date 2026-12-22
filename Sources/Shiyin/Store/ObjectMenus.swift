@@ -140,10 +140,12 @@ extension AppModel {
         if let seconds = TimeFormat.seconds(time), player.isLoaded {
             entries.append(.action(String(localized: "從這裡播放"), icon: "play") { self.player.seek(to: seconds) })
         }
+        // 刪除照原文找（design §74）。不能用 text：人物檢視的待辦是「事項（期限…）」
+        let original = detail?.notes?.text(at: ref)
         entries += [.divider,
                     // 停用時寫原因（R160.7）
                     .action(String(localized: "編輯這一條"), icon: "pencil", enabled: canEditNotes, help: noteEditBlockedReason) { self.beginNoteItemEdit(ref) },
-                    .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes, help: noteEditBlockedReason) { self.deleteNoteItem(ref, original: text) }]
+                    .action(String(localized: "刪除這一條"), icon: "trash", destructive: true, enabled: canEditNotes, help: noteEditBlockedReason) { self.deleteNoteItem(ref, original: original) }]
         return entries
     }
 
@@ -163,6 +165,15 @@ extension AppModel {
                 deleted()
             },
         ]
+    }
+
+    /// 提示條的「拷貝」：拷貝了就收起來
+    func copyLostNoteDraft() {
+        guard let text = lostNoteDraft?.text else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        lostNoteDraft = nil
+        noticeMessage = String(localized: "已拷貝")
     }
 
     /// 「拷貝」：一般文字放到剪貼簿

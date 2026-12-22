@@ -113,6 +113,24 @@ public sealed class AppTests : IDisposable
         Assert.Null(notes.Locate(NoteItemRef.Decisions(0), "乙"));
     }
 
+    /// <summary>改說話者的名字、「一起改…」整份換字時照條數和時間點認（同 Mac 的 testFollowKeepsTheItemWhenEveryLineIsReworded）</summary>
+    [Fact]
+    public void FollowKeepsTheItemWhenEveryLineIsReworded()
+    {
+        static MeetingNotes Notes(string name, params string[] times) => new()
+        {
+            Summary = [.. times.Select(t => new MeetingNotes.Item($"{name}說 {t}", t))],
+            Topics = [new("一", "", [new($"{name}負責估價", "00:09"), new($"{name}沒有時間")])],
+        };
+        var old = Notes("說話者 2", "00:01", "00:05");
+        var renamed = Notes("陳家豪", "00:01", "00:05");
+        Assert.Equal((NoteItemRef.Summary(1), "陳家豪說 00:05"), renamed.Follow(NoteItemRef.Summary(1), "說話者 2說 00:05", old));
+        Assert.Equal((NoteItemRef.TopicPoint(0, 0), "陳家豪負責估價"), renamed.Follow(NoteItemRef.TopicPoint(0, 0), "說話者 2負責估價", old));
+        Assert.Null(renamed.Follow(NoteItemRef.TopicPoint(0, 1), "說話者 2沒有時間", old));
+        Assert.Null(Notes("陳家豪", "00:01").Follow(NoteItemRef.Summary(0), "說話者 2說 00:01", old));
+        Assert.Null(Notes("陳家豪", "00:01", "00:07").Follow(NoteItemRef.Summary(0), "說話者 2說 00:01", old));
+    }
+
     /// <summary>載入模型時按取消：畫面馬上是「已取消」，不會一直寫「轉錄中」；背後還在收尾，編輯會議要等它停</summary>
     [Fact]
     public void CancellingWhileTheModelLoadsShowsCancelledRightAway()
@@ -736,12 +754,12 @@ public sealed class AppTests : IDisposable
 
         // 改到一半時前面刪了一條：改到的是原本那一條，不是同一個位置的別條；那一條不在了就不動、說原因
         controller.DeleteNoteItem(id, NoteItemRef.Summary(0), "決定省錢");
-        controller.EditNoteItem(id, NoteItemRef.Summary(1), "下個月上線", "下週上線");
+        Assert.True(controller.EditNoteItem(id, NoteItemRef.Summary(1), "下個月上線", "下週上線"));
         Assert.Equal(["下個月上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
         notices.Clear();
-        controller.EditNoteItem(id, NoteItemRef.Summary(0), "不會存", "下週上線");
+        Assert.False(controller.EditNoteItem(id, NoteItemRef.Summary(0), "不會存", "下週上線"));
         controller.DeleteNoteItem(id, NoteItemRef.Summary(0), "決定省錢");
-        Assert.Equal([AppController.NoteItemGone, AppController.NoteItemGone], notices);
+        Assert.Equal(["會議紀錄已經變了，這一條沒有改動"], notices);
         Assert.Equal(["下個月上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
 
         db.AddBookmark(id, 12, "重點");
