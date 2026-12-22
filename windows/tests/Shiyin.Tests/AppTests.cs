@@ -369,6 +369,8 @@ public sealed class AppTests : IDisposable
         var recovered = db.Meeting(meeting.Id!.Value)!;
         Assert.Equal("復原的錄音", recovered.Title);
         Assert.Equal($"{meeting.Id}.wav", recovered.AudioFile);
+        // 長度照檔案算（標頭寫的是 0）：不寫的話，錄音照公司規定刪掉後會被當成錄到一半的空會議
+        Assert.Equal((2, 3), (recovered.DurationSeconds, kept.DurationSeconds));
         using (var reader = new WavReader(paths.AudioPath(recovered))) Assert.Equal(32000, reader.Frames);
         Assert.Contains(db.MeetingRows(), r => r.Meeting.SourceFilename == "復原的錄音.wav");
         Assert.Null(db.Meeting(empty.Id!.Value));

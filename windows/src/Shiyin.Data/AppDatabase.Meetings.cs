@@ -248,7 +248,8 @@ public sealed partial class AppDatabase
     public List<Meeting> AllMeetingsIncludingTrash() => Read(db => db.Query("SELECT * FROM meetings").Select(ToMeeting).ToList());
 
     /// <summary>錄音檔刪掉之後：會議變成沒有錄音（同匯入純文字的會議，沒有播放器）</summary>
-    public void ClearAudio(long id) => Write(db => db.Execute("UPDATE meetings SET audio_file = '' WHERE id = ?", id));
+    /// <remarks>長度沒寫到的（以前復原的錄音、一直沒轉錄成功）補 0：不然看起來跟錄到一半的空會議一樣，下次啟動會整場刪掉（M§20.6）</remarks>
+    public void ClearAudio(long id) => Write(db => db.Execute("UPDATE meetings SET audio_file = '', duration_seconds = COALESCE(duration_seconds, 0) WHERE id = ?", id));
 
     /// <summary>移到垃圾桶或還原（R9.3）</summary>
     public void SetTrashed(long id, bool trashed) =>

@@ -1,5 +1,6 @@
 import GRDB
 import XCTest
+import AVFoundation
 @testable import Shiyin
 
 /// 本機只留最近的錄音（R152、design §127）：哪些可以移走、移走時不標成要上傳、要聽時改回等著下載、最後用到的時間
@@ -125,6 +126,13 @@ final class LocalAudioTests: ShiyinTestCase {
         // 照公司規定刪掉錄音（R142.2）
         let cleared = try recorded { $0.durationSeconds = 600 }
         try db.clearAudio(cleared)
+        // 以前復原的錄音沒寫長度，一直沒轉錄成功、錄音又照規定刪掉的
+        let unknown = try recorded()
+        var recovered = try XCTUnwrap(db.meeting(unknown))
+        recovered.audioFile = "\(unknown).wav"
+        try db.updateMeeting(recovered)
+        try db.clearAudio(unknown)
+        XCTAssertFalse(try XCTUnwrap(db.meeting(unknown)).isUnfinishedRecording)
         // 當掉時留下筆記、標記、即時逐字稿的
         _ = try recorded { $0.userNotes = "[00:10] 重點" }
         let bookmarked = try recorded()
@@ -143,6 +151,19 @@ final class LocalAudioTests: ShiyinTestCase {
         XCTAssertTrue(try XCTUnwrap(db.meeting(empty)).isUnfinishedRecording)
         XCTAssertFalse(try XCTUnwrap(db.meeting(offloaded)).isUnfinishedRecording, "AI 工具讀得到、資料保留照樣處理")
         XCTAssertFalse(try XCTUnwrap(db.meeting(cleared)).isUnfinishedRecording)
+    }
+
+    /// 復原的錄音照檔案算長度（當掉時標頭寫的是 0）；不寫的話，錄音照公司規定刪掉後會被當成錄到一半的空會議
+    func testRepairedRecordingReportsItsLength() throws {
+        var wav = Data("RIFF".utf8) + Data(count: 4) + Data("WAVEfmt ".utf8)
+        func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { wav.append(contentsOf: $0) } }
+        append(UInt32(16)); append(UInt16(1)); append(UInt16(1)); append(UInt32(16000)); append(UInt32(32000)); append(UInt16(2)); append(UInt16(16))
+        wav += Data("data".utf8) + Data(count: 4) + Data(count: 32000 * 3)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try wav.write(to: file)
+        XCTAssertEqual(try WAVRepair.repair(file), 3)
+        XCTAssertEqual(try AVAudioFile(forReading: file).length, 48000)
     }
 
     func testTouchAudioWritesAtMostOncePerDay() throws {

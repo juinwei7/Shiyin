@@ -25,7 +25,15 @@ public static class InlineEditor
             if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; save(box.Text); }
             else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; cancel(); }
         };
-        box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectionStart = box.Text.Length; };
+        // 只有打開的那一次：整頁重畫時放回去的是同一個，那時使用者可能在別的地方打字
+        var opened = false;
+        box.Loaded += (_, _) =>
+        {
+            if (opened) return;
+            opened = true;
+            box.Focus(FocusState.Programmatic);
+            box.SelectionStart = box.Text.Length;
+        };
         var savePill = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => save(box.Text));
         savePill.IsEnabled = initial.Trim().Length > 0;
         box.TextChanged += (_, _) => savePill.IsEnabled = box.Text.Trim().Length > 0;

@@ -156,7 +156,7 @@ public sealed partial class AppController
         {
             try
             {
-                WavRepair.Repair(file);
+                var seconds = WavRepair.Repair(file);
                 // 檔名是 <會議id>-<uuid>.wav；找不到會議就建一場新的
                 if (MeetingIdOf(file) is long id && Db.Meeting(id) is { } meeting)
                 {
@@ -167,6 +167,8 @@ public sealed partial class AppController
                     try
                     {
                         meeting.AudioFile = Path.GetFileName(destination);
+                        // 沒寫長度的話，錄音之後照公司規定刪掉時會跟錄到一半的空會議一樣，下次啟動整場刪掉（M§20.6）
+                        if (seconds is double length) meeting.DurationSeconds = Math.Max(1, (int)Math.Round(length, MidpointRounding.AwayFromZero));
                         if (meeting.Title.Length == 0) meeting.Title = L.T("復原的錄音");
                         Db.UpdateMeeting(meeting);
                         Db.Enqueue(id, JobKind.Transcribe);

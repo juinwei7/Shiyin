@@ -9,7 +9,8 @@ public static class WavRepair
 {
     public sealed class RepairException(string message) : Exception(message);
 
-    public static void Repair(string path)
+    /// <summary>回傳錄了幾秒（照 fmt 每秒的位元組數算）；讀不出來時 null</summary>
+    public static double? Repair(string path)
     {
         using var file = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.Read);
         var size = file.Length;
@@ -20,17 +21,20 @@ public static class WavRepair
             throw new RepairException(L.T("不是 WAV 檔"));
         long offset = 12;
         Span<byte> chunk = stackalloc byte[8];
+        Span<byte> format = stackalloc byte[12];
+        uint bytesPerSecond = 0;
         while (offset + 8 <= size)
         {
             file.Position = offset;
             if (file.Read(chunk) < 8) break;
             var id = Encoding.ASCII.GetString(chunk[..4]);
             long chunkSize = BinaryPrimitives.ReadUInt32LittleEndian(chunk[4..]);
+            if (id == "fmt " && file.ReadAtLeast(format, 12, throwOnEndOfStream: false) == 12) bytesPerSecond = BinaryPrimitives.ReadUInt32LittleEndian(format[8..]);
             if (id == "data")
             {
                 Write(file, offset + 4, (uint)Math.Min(size - offset - 8, uint.MaxValue));
                 Write(file, 4, (uint)Math.Min(size - 8, uint.MaxValue));
-                return;
+                return bytesPerSecond > 0 ? (size - offset - 8) / (double)bytesPerSecond : null;
             }
             offset += 8 + chunkSize + chunkSize % 2;
         }

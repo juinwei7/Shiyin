@@ -25,6 +25,9 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     bool showAllItems, showAllMeetings;
     /// <summary>正在就地改的待辦（R85.9）：會議 id、第幾條</summary>
     (long Meeting, int Index)? editing;
+    (long Meeting, int Index)? shownEditing;
+    readonly KeptEditor<(long Meeting, int Index)> itemEditor = new();
+    AfterTyping? afterTyping;
 
     /// <summary>
     /// 右邊的人物頁；沒選人時是說明（同 Mac 的 PeopleEmptyView）。主視窗每次資料改了都會重畫：內容一樣時留著原本的
@@ -49,6 +52,13 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             string.Join(',', meetings.Select(m => $"{m.Id}|{m.Meeting.DisplayTitle}|{m.Meeting.MeetingDate}|{m.Seconds}|{m.UsesVoice}|{m.CanUseVoice}")), host.Settings.Voiceprints,
             string.Join(',', items.Select(i => $"{i.Meeting.Id}|{i.Meeting.DisplayTitle}|{i.Index}|{i.Item}")));
         if (key == shownKey && shown is not null) return shown;
+        // 正在就地改一條待辦（開著的還是同一條）：打完再重畫
+        if (editing is not null && editing == shownEditing && Reuse.IsTyping(shown))
+        {
+            (afterTyping ??= new AfterTyping(() => shown, window.Refresh)).Wait();
+            return shown!;
+        }
+        shownEditing = editing;
         shownKey = key;
         return shown = Page(person, meetings, items);
     }
@@ -284,12 +294,13 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     {
         var language = entry.Meeting.MeetingLanguage;
         if (entry.Meeting.Id is long id && editing == (id, entry.Index))
-            return InlineEditor.Build(entry.Item.Task, language, text =>
+            return itemEditor.Show((id, entry.Index), () => InlineEditor.Build(entry.Item.Task, language, text =>
             {
                 editing = null;
+                itemEditor.Clear();
                 host.Controller.EditPersonActionItem(entry, text);
                 window.Refresh();
-            }, () => { editing = null; window.Refresh(); });
+            }, () => { editing = null; itemEditor.Clear(); window.Refresh(); }));
         var task = Ui.Text(entry.Item.Task, Ui.C(14));
         task.Language = Ui.ContentLanguage(language);
         var more = RowMore.Button(menu => FillItemMenu(menu, entry));
@@ -315,6 +326,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             window.ShowNotice(reason);
             return;
         }
+        itemEditor.Clear();
         editing = (id, entry.Index);
         window.Refresh();
     }

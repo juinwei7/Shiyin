@@ -125,7 +125,8 @@ extension AppDatabase {
     #endif
 
     /// 錄音檔刪掉之後：會議變成沒有錄音（同匯入純文字的會議，沒有播放器）
+    /// 長度沒寫到的（以前復原的錄音、一直沒轉錄成功）補 0：不然看起來跟錄到一半的空會議一樣，下次啟動會整場刪掉（design §20.6）
     func clearAudio(_ id: Int64) throws {
-        try pool.write { db in try db.execute(sql: "UPDATE meetings SET audio_file = '' WHERE id = ?", arguments: [id]) }
+        try pool.write { db in try db.execute(sql: "UPDATE meetings SET audio_file = '', duration_seconds = COALESCE(duration_seconds, 0) WHERE id = ?", arguments: [id]) }
     }
 }

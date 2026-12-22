@@ -49,6 +49,7 @@ public sealed class GlossaryEditor
     readonly AppHost host;
     readonly MainWindow window;
     readonly Border root = new();
+    readonly AfterTyping afterTyping;
     AppSettings S => host.Settings;
 
     public FrameworkElement Root => root;
@@ -89,7 +90,8 @@ public sealed class GlossaryEditor
         this.host = host;
         this.window = window;
         // 公司詞彙表更新了（R53.3）：看著這一頁時重畫
-        host.Enterprise.Glossary.Changed += () => host.Post(() => { if (root.XamlRoot is not null) Rebuild(); });
+        host.Enterprise.Glossary.Changed += () => host.Post(() => { if (root.XamlRoot is not null) Refresh(); });
+        afterTyping = new AfterTyping(() => root, Refresh);
     }
 
     /// <summary>看著的群組 id；群組被刪掉了當成「全部」</summary>
@@ -199,6 +201,8 @@ public sealed class GlossaryEditor
                 compared = inputs;
                 return;
             }
+            // 正在找詞、改一個詞：重建會換掉輸入框，後面打的字不見（2026-12-22）
+            if (Reuse.IsTyping(root)) { afterTyping.Wait(); return; }
         }
         Rebuild();
     }
@@ -206,6 +210,7 @@ public sealed class GlossaryEditor
     /// <summary>整個內容重建（加了、刪了詞，換了群組、排序，公司的詞更新了）</summary>
     public void Rebuild()
     {
+        afterTyping.Stop();
         compared = Inputs;
         shownSignature = Signature();
         root.Child = Build();

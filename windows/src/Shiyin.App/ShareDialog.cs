@@ -109,7 +109,7 @@ public sealed class ShareDialog
     }
 
     string Subtitle => host.Controller.Sharing is null
-        ? host.Enterprise.CloudAvailable && host.Enterprise.Kind == EnterpriseKind.None ? L.T("登入拾音雲端或公司的伺服器後，也可以直接傳給同事或建立連結。")
+        ? host.Enterprise.CloudAvailable && host.Enterprise.Kind != EnterpriseKind.Company ? L.T("登入拾音雲端或公司的伺服器後，也可以直接傳給同事或建立連結。")
             : L.T("登入企業伺服器、公司有開分享時，也可以直接傳給同事或建立連結。")
         : host.Enterprise.IsCloud ? L.T("透過拾音雲端分享，收到的人匯入成自己的一份。")
             : L.F("透過 %@（公司的伺服器）分享，收到的人匯入成自己的一份。", host.Enterprise.Host);

@@ -96,22 +96,23 @@ public sealed class SettingsWindow : Window
         Ui.OnContrastChanged(root, () => { ColorIcons(); Show(); });
         // 服務的事件在視窗關掉時都要取消訂閱：設定視窗每次打開都是新的，不取消的話關掉的視窗一直被留著，
         // 模型下載時（每 0.25 秒一次事件）每個關掉的視窗都在重畫整頁，開關越多次越卡
-        Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (current is "models" or "transcription") Show(); });
+        Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (current is "models" or "transcription") Update(); });
         // 企業伺服器、拾音雲端的登入狀態變了（登入、失效、登出、雲端的帳號資料）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
-        Action enterpriseChanged = () => host.Post(() => { if (current is "enterprise" or "provider" or "transcription" or "ai") Show(); });
+        Action enterpriseChanged = () => host.Post(() => { if (current is "enterprise") Update(always: true); else if (current is "provider" or "transcription" or "ai") Update(); });
         // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
         Action? updaterChanged = host.Updater is { } updater ? () => host.Post(() => { if (current == "status") FillUpdate(updater); }) : null;
         // 雲端紀錄的狀態（開關、同步的結果）：帳號頁跟著重畫
-        Action cloudChanged = () => host.Post(() => { if (current == "enterprise") Show(); });
+        Action cloudChanged = () => host.Post(() => { if (current == "enterprise") Update(); });
         host.Models.Changed += modelsChanged;
         // 下載速度（R159、design-windows §11.81）：卡住時沒有進度事件、速度不會降，有模型在下載時每秒重畫「模型與空間」
         var speedTimer = DispatcherQueue.CreateTimer();
         speedTimer.Interval = TimeSpan.FromSeconds(1);
         speedTimer.Tick += (_, _) =>
         {
-            if (current is "models" && Enum.GetValues<ModelStore.Model>().Any(m => host.Models.StateOf(m) is ModelStore.State.Downloading)) Show();
+            if (current is "models" && Enum.GetValues<ModelStore.Model>().Any(m => host.Models.StateOf(m) is ModelStore.State.Downloading)) Update();
         };
         speedTimer.Start();
+        afterTyping = new AfterTyping(() => body, () => Update());
         host.Enterprise.Changed += enterpriseChanged;
         host.Cloud.StateChanged += cloudChanged;
         // 帳號頁的登入中、登入失敗（R136.3）
@@ -120,6 +121,7 @@ public sealed class SettingsWindow : Window
         Closed += (_, _) =>
         {
             speedTimer.Stop();
+            afterTyping.Stop();
             host.Models.Changed -= modelsChanged;
             host.Enterprise.Changed -= enterpriseChanged;
             host.Cloud.StateChanged -= cloudChanged;
@@ -205,7 +207,7 @@ public sealed class SettingsWindow : Window
     /// <summary>重畫目前這一頁</summary>
     public void Refresh() => Show();
 
-    void AccountChanged() => host.Post(() => { if (current == "enterprise") Show(); });
+    void AccountChanged() => host.Post(() => { if (current == "enterprise") Update(always: true); });
 
     /// <summary>打開某一頁：十一頁的代號、0～10、4.8 以前的頁名（Resolve）。認不得就不換</summary>
     public void Open(string name)
@@ -225,10 +227,29 @@ public sealed class SettingsWindow : Window
         Filter();
     }
 
+    /// <summary>
+    /// 背景的事件（登入狀態、模型的進度、雲端紀錄）：同一頁只換內容、停在原來的捲動位置（模型在下載時每秒一次，每次都跳回最上面沒辦法看）；
+    /// 正在打字時打完再換。always：登入中、登入失敗要馬上看到（公司的網址另外記著，不會不見）
+    /// </summary>
+    void Update(bool always = false)
+    {
+        if (!always && Reuse.IsTyping(body)) { afterTyping?.Wait(); return; }
+        if (shownPage != current || body.Child is not ScrollViewer { Content: Border holder }) { Show(); return; }
+        afterTyping?.Stop();
+        holder.Child = PageContent(current);
+    }
+
+    string? shownPage;
+    AfterTyping? afterTyping;
+    /// <summary>貼了還沒按「儲存 key」的 API key：重畫時放回去，只在這個視窗的記憶體裡</summary>
+    (LLMProvider Provider, string Text)? typedKey;
+
     // 每一頁的段落（R108.6：原本四頁的段落照搬，項目、存的鍵、說明文字不變）。只有一段的頁面不再放段落標題（同 Mac）
     void Show()
     {
+        afterTyping?.Stop();
         heading.Text = SettingsPages.Title(current);
+        shownPage = current;
         body.Child = new ScrollViewer
         {
             // 靠上：只有一張卡片的頁面（說話者、詞彙表…），卡片照內容的高度，不要被拉到視窗底
@@ -424,6 +445,8 @@ public sealed class SettingsWindow : Window
                 Header = "API key",
                 PlaceholderText = saved ? L.T("已儲存在認證管理員（輸入新的會取代）") : provider.KeyOptional() ? L.T("可以不填（本機的 Ollama、LM Studio 不需要）") : L.T("貼上 API key"),
             };
+            if (typedKey is { } typed && typed.Provider == provider) key.Password = typed.Text;
+            key.PasswordChanged += (_, _) => typedKey = (provider, key.Password);
             var error = Ui.Text("", 12, color: Ui.Danger);
             var buttons = Ui.Row(8, Ui.Button(L.T("儲存 key"), () =>
             {
@@ -431,6 +454,7 @@ public sealed class SettingsWindow : Window
                 try
                 {
                     SummarizerSetup.SaveKey(host, provider.KeyAccount(), key.Password.Trim());
+                    typedKey = null;
                     autoTest = S.SummarizerReady;   // 存好 key 就測一次（R45.3）
                     Show();
                 }

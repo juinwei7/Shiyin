@@ -138,7 +138,7 @@ public sealed class DetailView
         Reuse.Show(content, window.State.Tab switch
         {
             DetailTab.Summary => notes.Page(shown, review),
-            DetailTab.Transcript => transcript.Show(value, changed, notes.UserNotesDisclosure(value)),
+            DetailTab.Transcript => transcript.Show(value, notes.UserNotesDisclosure(value)),
             _ => ask.Show(value, changed),
         });
         Reuse.Show(player, host.Paths.HasAudio(value.Meeting) ? playerBar.Show(shown) : AudioDownloading(value, changed) ?? AudioOffloaded(value));
@@ -846,7 +846,7 @@ public sealed class DetailView
             foreach (var item in window.EditMenuItems(id)) menu.Items.Add(item);
             menu.Items.Add(new MenuFlyoutSeparator());
             menu.Items.Add(window.FolderMenu(id, Detail.Meeting.FolderId));
-            menu.Items.Add(Ui.Item(L.T("移到垃圾桶"), () => host.Controller.MoveToTrash(id), icon: Symbol.Delete));
+            menu.Items.Add(Ui.DangerItem(L.T("移到垃圾桶"), () => host.Controller.MoveToTrash(id)));
         }
         Fill();
         menu.Opening += (_, _) => Ui.Guard(Fill);
@@ -955,6 +955,8 @@ public sealed class RecordingPanel
     readonly SelectorBar pane = new() { Margin = new Thickness(-8, -4, 0, 0) };
     readonly SelectorBarItem notesItem = new() { Text = L.T("我的筆記") }, askItem = new() { Text = L.T("提問") };
     readonly Grid notesContent = new() { RowSpacing = 8 };
+    readonly TextBlock notesHint = Ui.Caption(L.T("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。"));
+    readonly Grid body;
     /// <summary>錄音中提問（M§129）</summary>
     public LiveAskPanel Ask { get; }
     bool switchingPane;
@@ -1050,7 +1052,6 @@ public sealed class RecordingPanel
         meters.HorizontalAlignment = HorizontalAlignment.Left;
         meters.VerticalAlignment = VerticalAlignment.Center;
         var controls = Ui.Bar(Ui.Row(8, dot, state, clock, stopTimer), meters, Ui.Row(10, pause, bookmark, stop), 14);
-        warning.Foreground = Ui.Signal;
         var head = Ui.Column(4, controls, warning);
         head.Padding = new Thickness(20, 12, 20, 8);
         Grid.SetRow(head, 0);
@@ -1081,7 +1082,7 @@ public sealed class RecordingPanel
         Ui.QuietTabs(pane);
         notesContent.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         notesContent.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        notesContent.Children.Add(Ui.Caption(L.T("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")));
+        notesContent.Children.Add(notesHint);
         Grid.SetRow(userNotes, 1);
         notesContent.Children.Add(userNotes);
         Ask.Root.Visibility = Visibility.Collapsed;
@@ -1093,7 +1094,7 @@ public sealed class RecordingPanel
         notesPanel.Children.Add(Ui.Bar(pane, null, Ask.More, 0));
         Grid.SetRow(paneContent, 1);
         notesPanel.Children.Add(paneContent);
-        var body = new Grid { BorderBrush = Ui.Divider, BorderThickness = new Thickness(0, 1, 0, 0) };
+        body = new Grid { BorderThickness = new Thickness(0, 1, 0, 0) };
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star), MinWidth = 300 });
         body.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         body.Children.Add(live);
@@ -1130,11 +1131,23 @@ public sealed class RecordingPanel
         if (linesTheme != Ui.ThemeKey)
         {
             if (linesTheme is not null) Rescale();
+            Restyle();
             linesTheme = Ui.ThemeKey;
         }
         if (askItem.IsSelected) Ask.Refresh();
         bookmarkTimes = [.. detail.Bookmarks.Select(b => b.Time)];
         Update();
+    }
+
+    /// <summary>
+    /// 這個面板建一次、一直留著，字的顏色是建的時候給的那一份：開始錄音、換了深淺色時重新給
+    ///（2026-12-22 虛擬機：淺色換成深色後，「每換一行會自動加上…」是深灰的字在黑底上）
+    /// </summary>
+    void Restyle()
+    {
+        micPausedText.Foreground = volatileMark.Foreground = notesHint.Foreground = Ui.Secondary;
+        warning.Foreground = Ui.Signal;
+        body.BorderBrush = Ui.Divider;
     }
 
     /// <summary>右欄切到「提問」或「我的筆記」（M§129.1）；左邊的即時逐字稿不動</summary>
@@ -1214,7 +1227,7 @@ public sealed class RecordingPanel
         micGlyph.Glyph = r.MicPaused ? MicrophoneMenu.MicOffGlyph : MicrophoneMenu.MicGlyph;
         ToolTipService.SetToolTip(micToggle, !r.CanPauseMic ? L.T("麥克風音量") : r.MicPaused ? L.T("繼續錄麥克風（Ctrl+Shift+M）")
             : L.T("暫停麥克風：只錄電腦聲音（Ctrl+Shift+M）。用喇叭開會時避免錄到回音，同一個房間的人說話也不會錄到"));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(micToggle, r.MicPaused ? L.T("繼續錄麥克風") : L.T("暫停麥克風"));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(micToggle, !r.CanPauseMic ? L.T("麥克風音量") : r.MicPaused ? L.T("繼續錄麥克風") : L.T("暫停麥克風"));
         mic.Root.Visibility = r.MicPaused ? Visibility.Collapsed : Visibility.Visible;
         micPausedText.Visibility = r.MicPaused ? Visibility.Visible : Visibility.Collapsed;
         micName.Visibility = r.HasMic && r.MicDevice is not null ? Visibility.Visible : Visibility.Collapsed;

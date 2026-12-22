@@ -32,7 +32,7 @@ public sealed class TranscriptTab
     readonly ListView list = new() { SelectionMode = ListViewSelectionMode.None, IsItemClickEnabled = false };
     // 搜尋框最寬 300、視窗窄時跟著縮，後面的篩選和「用詞修正…」照內容寬，不會被擠出畫面（2026-10-22 介面巡檢，760 寬的視窗）
     readonly Grid searchRow = new() { ColumnSpacing = 10 };
-    /// <summary>頂部的「我的筆記」（R44.3）：DetailView 每次 Show 給一份新的</summary>
+    /// <summary>頂部的「我的筆記」（R44.3）：同一個元件，DetailView 每次 Show 更新（NotesTabs.UserNotesDisclosure）</summary>
     readonly Border top = new();
     readonly DispatcherTimer draftTimer = new() { Interval = TimeSpan.FromMilliseconds(800) };
     MeetingDetail? detail;
@@ -158,8 +158,11 @@ public sealed class TranscriptTab
         if (detail is not null) RefreshRows();
     }
 
-    public FrameworkElement Show(MeetingDetail value, bool changed, FrameworkElement? notes = null)
+    public FrameworkElement Show(MeetingDetail value, FrameworkElement? notes = null)
     {
+        // 看這一頁上次畫的是哪一場，不看會議頁換了沒：在「紀錄」換會議、錄音中換過來時這一頁沒有重畫，
+        // 之後才打開會留著前一場的搜尋、說話者篩選（2026-12-22 虛擬機）
+        var changed = detail?.Meeting.Id != value.Meeting.Id;
         if (changed)
         {
             FlushDraft();
@@ -170,7 +173,7 @@ public sealed class TranscriptTab
             lastFollowTime = null;
         }
         detail = value;
-        top.Child = notes;
+        Reuse.Show(top, notes);
         BuildBars();
         // 沒有列出句子時（還沒轉錄、還沒有精簡版）寫的是處理的狀態，每次都重排
         if (changed || list.ItemsSource is null || bound != Layout)
@@ -178,8 +181,13 @@ public sealed class TranscriptTab
             var restyle = bound is { } last && last.Theme != Ui.ThemeKey;
             BuildSearchRow();
             Rebind();
-            // 換了深淺色：清單還是同一份時不會重建，看得到的那幾段重新給顏色
-            if (restyle) RefreshRows();
+            // 換了深淺色：清單還是同一份時不會重建，看得到的那幾段、一直留著的上一個／下一個按鈕重新給顏色
+            if (restyle)
+            {
+                RefreshRows();
+                Ui.Borderless(previousMatch, Ui.Secondary);
+                Ui.Borderless(nextMatch, Ui.Secondary);
+            }
         }
         if (changed) RestoreDraft();
         return root;
@@ -208,11 +216,19 @@ public sealed class TranscriptTab
 
     void BuildSearchRow()
     {
-        searchRow.Children.Clear();
-        searchRow.ColumnDefinitions.Clear();
-        AddToSearchRow(search, new GridLength(1, GridUnitType.Star), 300);
-        AddToSearchRow(matchLabel, GridLength.Auto);
-        AddToSearchRow(matchButtons, GridLength.Auto);
+        // 搜尋框和旁邊的「第幾個」一直放著，只換後面的：拆下來再放回去會掉焦點，打到一半的字接不下去（design-windows §11.89）
+        const int kept = 3;
+        if (searchRow.Children.Count == 0)
+        {
+            AddToSearchRow(search, new GridLength(1, GridUnitType.Star), 300);
+            AddToSearchRow(matchLabel, GridLength.Auto);
+            AddToSearchRow(matchButtons, GridLength.Auto);
+        }
+        while (searchRow.Children.Count > kept)
+        {
+            searchRow.Children.RemoveAt(searchRow.Children.Count - 1);
+            searchRow.ColumnDefinitions.RemoveAt(searchRow.ColumnDefinitions.Count - 1);
+        }
         if (detail!.Speakers.Count > 0)
         {
             updating = true;

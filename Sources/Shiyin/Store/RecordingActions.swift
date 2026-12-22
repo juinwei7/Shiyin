@@ -213,7 +213,7 @@ extension AppModel {
         let files = (try? FileManager.default.contentsOfDirectory(at: Paths.recordingDir, includingPropertiesForKeys: nil)) ?? []
         for file in files where file.pathExtension.lowercased() == "wav" {
             do {
-                try WAVRepair.repair(file)
+                let seconds = try WAVRepair.repair(file)
                 // 檔名是 <會議id>-<uuid>.wav；找不到會議就建一場新的
                 let id = Int64(file.deletingPathExtension().lastPathComponent.split(separator: "-").first ?? "")
                 if let id, var meeting = try db.meeting(id) {
@@ -223,6 +223,8 @@ extension AppModel {
                     let original = meeting
                     do {
                         meeting.audioFile = destination.lastPathComponent
+                        // 沒寫長度的話，錄音之後照公司規定刪掉時會跟錄到一半的空會議一樣，下次啟動整場刪掉（design §20.6）
+                        if let seconds { meeting.durationSeconds = max(1, Int(seconds.rounded())) }
                         if meeting.title.isEmpty { meeting.title = String(localized: "復原的錄音") }
                         try db.updateMeeting(meeting)
                         try db.enqueue(id, kind: .transcribe)

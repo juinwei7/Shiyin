@@ -56,6 +56,10 @@ public sealed class LocalAudioTests : IDisposable
         Assert.True(db.SetCloudAudioOffloaded(offloaded, Signature));
         var cleared = Recorded(600, "m4a");
         db.ClearAudio(cleared);
+        // 以前復原的錄音沒寫長度，一直沒轉錄成功、錄音又照規定刪掉的
+        var unknown = Recorded(null, "wav");
+        db.ClearAudio(unknown);
+        Assert.False(db.Meeting(unknown)!.IsUnfinishedRecording);
         // 當掉時留下筆記的；長度沒寫到、但雲端有這一場的
         Recorded(notes: "[00:10] 重點");
         db.MarkCloudSynced(Recorded(), Account, "d", 1, null, null);

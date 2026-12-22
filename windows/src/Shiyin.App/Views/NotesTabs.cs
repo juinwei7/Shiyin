@@ -37,6 +37,7 @@ public sealed class NotesTabs
         notesBox = new UserNotesBox(window.State, userNotes, () => host.Player.IsPlaying ? host.Player.CurrentTime : null);
         // 點了別的時間點、在播放條上換位置、換會議（M§101.2）：那兩列就地換樣子，不整頁重畫（重畫會捲回最上面）
         host.Player.AnchorChanged += () => Ui.Guard(UpdateAnchor);
+        repaint = new AfterTyping(() => page, window.Refresh);
     }
 
     void Seek(double seconds) => host.Player.Seek(seconds);
@@ -193,6 +194,7 @@ public sealed class NotesTabs
     // MARK: 紀錄的條目：雙擊就地改、右鍵、「⋯」（R100、M§74）
 
     NoteItemRef? editingItem;
+    readonly KeptEditor<(long Meeting, NoteItemRef Item)> itemEditor = new();
     long? editingMeeting;
 
     /// <summary>正在就地改的那一條（只算目前這場會議；DEBUG 的 state）</summary>
@@ -216,6 +218,7 @@ public sealed class NotesTabs
     public void BeginEdit(MeetingDetail detail, NoteItemRef? item)
     {
         if (item is { } r && !CanEdit(detail)) return;
+        itemEditor.Clear();
         editingItem = item;
         editingMeeting = detail.Meeting.Id;
         window.Refresh();
@@ -223,12 +226,13 @@ public sealed class NotesTabs
 
     /// <summary>就地改的輸入框：Enter 儲存、Esc 取消；待辦只改事項</summary>
     FrameworkElement ItemEditor(MeetingDetail detail, NoteItemRef r, MeetingLanguage language) =>
-        InlineEditor.Build(detail.Notes?.TextAt(r) ?? "", language, text =>
+        itemEditor.Show((detail.Meeting.Id!.Value, r), () => InlineEditor.Build(detail.Notes?.TextAt(r) ?? "", language, text =>
         {
             editingItem = null;
+            itemEditor.Clear();
             host.Controller.EditNoteItem(detail.Meeting.Id!.Value, r, text);
             window.Refresh();
-        }, () => BeginEdit(detail, null));
+        }, () => BeginEdit(detail, null)));
 
     /// <summary>一條紀錄的選單（同 Mac 的 NoteItemMenuItems）：拷貝、從這裡播放（有時間點、有錄音時）、編輯這一條、刪除這一條（不確認，可以復原上一版）</summary>
     void FillItemMenu(MenuFlyout menu, MeetingDetail detail, NoteItemRef r, string text, string time)
@@ -614,6 +618,30 @@ public sealed class NotesTabs
     /// 也可以切換成心智圖（R67）、人物（R92：條列、心智圖不變，依人整理的另外一頁）</summary>
     public FrameworkElement Page(MeetingDetail detail, ReviewTab review)
     {
+        var key = PageKey(detail);
+        if (page is not null && pageKey == key && Reuse.IsTyping(page))
+        {
+            // 打完再重畫（橫幅這些晚一點換沒關係）
+            repaint.Wait();
+            return page;
+        }
+        repaint.Stop();
+        pageKey = key;
+        return page = BuildPage(detail, review);
+    }
+
+    FrameworkElement? page;
+    string? pageKey;
+    readonly AfterTyping repaint;
+
+    /// <summary>這一頁的輸入框（就地改一條、回答待確認）對著的內容：一樣時才可以先不重畫，題號、第幾條才不會對錯</summary>
+    string PageKey(MeetingDetail detail) => string.Join('\u001F', detail.Meeting.Id, detail.Meeting.Notes, window.State.ViewingNotes?.VersionId,
+        string.Join(',', detail.RevisingReviewItems.Order()), string.Join(',', detail.SpeakerSuggestions.OrderBy(p => p.Key).Select(p => p.Value)),
+        string.Join(',', detail.Speakers.OrderBy(p => p.Key)), window.State.DetailStatus?.IsActive, window.State.ReviewExpanded, host.Settings.NotesView,
+        Ui.ThemeKey, Ui.ContentScale, editingMeeting, editingItem, editor is null);
+
+    FrameworkElement BuildPage(MeetingDetail detail, ReviewTab review)
+    {
         if (editor is { } e && e.MeetingId == detail.Meeting.Id)
         {
             ResetMindMapZoom();
@@ -825,7 +853,7 @@ public sealed class NotesTabs
     }
 
     /// <summary>逐字稿頂部的「我的筆記」（R44.3，同 Mac 的 UserNotesDisclosure）：收起時一行（幾行筆記、重點標記），展開是輸入框；
-    /// 播放錄音時換行，會自動加上當下的播放時間（R2.4）</summary>
+    /// 播放錄音時換行，會自動加上當下的播放時間（R2.4）。重畫時用同一個，只換標題的字和重點標記：打到一半時搬動輸入框，後面的字會不見</summary>
     public FrameworkElement UserNotesDisclosure(MeetingDetail detail)
     {
         var state = window.State;
@@ -833,14 +861,30 @@ public sealed class NotesTabs
         userNotes.Language = Ui.ContentLanguage(detail.Meeting.MeetingLanguage);
         userNotes.FontSize = Ui.C(14);   // 我的筆記跟著會議內容的文字大小（R59.2）
         var lines = detail.Meeting.UserNotes.Split('\n').Count(l => l.Trim().Length > 0);
-        var icon = new FontIcon { Glyph = "\uE70B", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
         var label = lines > 0 ? L.F("我的筆記（%lld 行）", lines) : L.T("寫筆記");
+        var look = $"{Ui.ThemeKey} {Ui.ContentScale}";
+        if (disclosure is null || disclosure.Look != look) disclosure = BuildDisclosure(look);
+        disclosure.Label.Text = label;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(disclosure.Expander, label);
+        if (disclosure.Expander.IsExpanded != state.UserNotesExpanded) disclosure.Expander.IsExpanded = state.UserNotesExpanded;
+        disclosure.Marks.Child = BookmarksButton(detail);
+        return disclosure.Root;
+    }
+
+    /// <summary>逐字稿頂部的「我的筆記」：同一個主題、文字大小時一直用同一個</summary>
+    sealed record Disclosure(string Look, FrameworkElement Root, Expander Expander, TextBlock Label, Border Marks);
+    Disclosure? disclosure;
+
+    Disclosure BuildDisclosure(string look)
+    {
+        var state = window.State;
+        var icon = new FontIcon { Glyph = "\uE70B", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
+        var title = Ui.Text("", 14, wrap: false);
         var expander = new Expander
         {
-            Header = Ui.Row(8, icon, Ui.Text(label, 14, wrap: false)), IsExpanded = state.UserNotesExpanded,
+            Header = Ui.Row(8, icon, title), IsExpanded = state.UserNotesExpanded,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(expander, label);
         FrameworkElement Body()
         {
             Reuse.TakenOut(userNotes).Height = Ui.C(180);
@@ -851,25 +895,30 @@ public sealed class NotesTabs
         if (state.UserNotesExpanded) expander.Content = Body();
         expander.Expanding += (_, _) => { state.UserNotesExpanded = true; expander.Content ??= Body(); };
         expander.Collapsed += (_, _) => state.UserNotesExpanded = false;
-        FrameworkElement? marks = null;
-        if (detail.Bookmarks.Count > 0)
+        var marks = new Border();
+        var bar = Ui.Bar(null, expander, marks, 0);
+        return new Disclosure(look, new Border { Child = new ReadingColumn(bar, Ui.C(760)), Padding = new Thickness(20, 8, 20, 0) }, expander, title, marks);
+    }
+
+    /// <summary>「重點標記 N」：每個標記跳到這裡、重新命名…、刪除（R100）；沒有標記時沒有這顆</summary>
+    DropDownButton? BookmarksButton(MeetingDetail detail)
+    {
+        if (detail.Bookmarks.Count == 0) return null;
+        var menu = new MenuFlyout();
+        foreach (var b in detail.Bookmarks)
         {
-            var menu = new MenuFlyout();
-            // 每個標記：跳到這裡、重新命名…、刪除（R100）
-            foreach (var b in detail.Bookmarks)
-            {
-                var bookmark = b;
-                var sub = new MenuFlyoutSubItem { Text = $"{TimeFormat.String(b.Time)} {b.Label}" };
-                sub.Items.Add(Ui.Item(L.T("跳到這裡"), () => Seek(bookmark.Time), icon: Symbol.Play));
-                sub.Items.Add(Ui.Item(L.T("重新命名…"), () => window.RenameUi(new RenameTarget.Bookmark(bookmark.Id ?? 0)), icon: Symbol.Edit));
-                sub.Items.Add(new MenuFlyoutSeparator());
-                sub.Items.Add(Ui.DangerItem(L.T("刪除"), () => host.Controller.DeleteBookmark(bookmark.MeetingId, bookmark.Id ?? 0)));
-                menu.Items.Add(sub);
-            }
-            marks = new DropDownButton { Content = L.F("重點標記 %lld", detail.Bookmarks.Count), Flyout = menu, VerticalAlignment = VerticalAlignment.Top };
+            var bookmark = b;
+            var sub = new MenuFlyoutSubItem { Text = $"{TimeFormat.String(b.Time)} {b.Label}" };
+            sub.Items.Add(Ui.Item(L.T("跳到這裡"), () => Seek(bookmark.Time), icon: Symbol.Play));
+            sub.Items.Add(Ui.Item(L.T("重新命名…"), () => window.RenameUi(new RenameTarget.Bookmark(bookmark.Id ?? 0)), icon: Symbol.Edit));
+            sub.Items.Add(new MenuFlyoutSeparator());
+            sub.Items.Add(Ui.DangerItem(L.T("刪除"), () => host.Controller.DeleteBookmark(bookmark.MeetingId, bookmark.Id ?? 0)));
+            menu.Items.Add(sub);
         }
-        var bar = Ui.Bar(null, expander, marks, 8);
-        return new Border { Child = new ReadingColumn(bar, Ui.C(760)), Padding = new Thickness(20, 8, 20, 0) };
+        return new DropDownButton
+        {
+            Content = L.F("重點標記 %lld", detail.Bookmarks.Count), Flyout = menu, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, 0, 0),
+        };
     }
 }
 
@@ -1062,6 +1111,12 @@ public sealed class AskTab
     MeetingDetail? detail;
     /// <summary>上一次畫的是哪一場、幾題、是不是正在回答</summary>
     (long Meeting, int Count, bool Answering)? shownRecords;
+    /// <summary>這一頁和下面的輸入列一直是同一個，重畫時只換上面的問答：搬動輸入框會掉焦點、打到一半的字接不下去（design-windows §11.89）</summary>
+    readonly Grid page = new();
+    readonly Border answers = new();
+    readonly Border inputBar = new();
+    string? inputBarKey;
+    DropDownButton? clearButton;
 
     public AskTab(AppHost host, MainWindow window, LiveAsk liveAsk)
     {
@@ -1179,20 +1234,30 @@ public sealed class AskTab
         shownRecords = (id, records.Count, answering);
         var scroll = this.scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
         follow.Attach(scroll);
-        var bar = InputBar(input, () => Submit(), records.Count == 0 ? null : () => _ = Dialogs.ClearQuestions(window, host, id, window.Refresh), host);
-        var grid = new Grid();
-        grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        grid.Children.Add(scroll);
-        Grid.SetRow(bar, 1);
-        grid.Children.Add(bar);
+        if (page.RowDefinitions.Count == 0)
+        {
+            page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            page.Children.Add(answers);
+            Grid.SetRow(inputBar, 1);
+            page.Children.Add(inputBar);
+        }
+        answers.Child = scroll;
+        // 輸入列留著，能不能問、深淺色換了才重建
+        var barKey = $"{host.Ask.UnavailableReason}\u001F{Ui.ThemeKey}";
+        if (inputBarKey != barKey)
+        {
+            inputBarKey = barKey;
+            (inputBar.Child, clearButton) = InputBar(input, () => Submit(), () => _ = detail?.Meeting.Id is long shownId ? Dialogs.ClearQuestions(window, host, shownId, window.Refresh) : Task.CompletedTask, host);
+        }
+        clearButton!.Visibility = records.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
         // 正在回答（新的一題）時捲到那張卡片、出字時跟著捲（AskFollow）；其他時候捲到最下面
         scroll.Loaded += (_, _) =>
         {
             if (answering && flow.Run?.Replacing is null && flow.Card is { } c) follow.Follow(scroll, c.Root, list);
             else if (!answering) scroll.ChangeView(null, Math.Min(offset ?? double.MaxValue, scroll.ScrollableHeight), null, true);
         };
-        return grid;
+        return page;
     }
 
     /// <param name="suggested">點了的例子（R160.10）、重新回答、重試的問題；null 是輸入框裡的字</param>
@@ -1208,8 +1273,8 @@ public sealed class AskTab
         flow.Start(new AskRun { Question = question, Replacing = replacing }, (run, token) => host.Ask.AskMeeting(id, question, token, run), NewCard);
     }
 
-    /// <summary>提問的輸入列（單場和所有會議共用）</summary>
-    public static FrameworkElement InputBar(TextBox input, Action submit, Action? clear, AppHost host)
+    /// <summary>提問的輸入列（單場和所有會議共用）和它的「更多」（清除問答紀錄；沒有問答時收起來）</summary>
+    public static (FrameworkElement Bar, DropDownButton More) InputBar(TextBox input, Action submit, Action clear, AppHost host)
     {
         var column = Ui.Column(6);
         column.Padding = new Thickness(32, 12, 32, 12);
@@ -1218,19 +1283,15 @@ public sealed class AskTab
         Sheet.Field(input);
         var ask = Sheet.Pill(L.T("提問"), Sheet.Kind.Primary, click: submit);
         ask.IsEnabled = host.Ask.UnavailableReason is null;
-        FrameworkElement right = ask;
-        if (clear is not null)
-        {
-            var more = new DropDownButton { Content = new SymbolIcon(Symbol.More) };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
-            var menu = new MenuFlyout();
-            menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄…"), clear, icon: null));
-            more.Flyout = menu;
-            right = Ui.Row(8, ask, more);
-        }
+        var more = new DropDownButton { Content = new SymbolIcon(Symbol.More) };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
+        var menu = new MenuFlyout();
+        menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄…"), clear, icon: null));
+        more.Flyout = menu;
+        var right = Ui.Row(8, ask, more);
         // 輸入框一直用同一個（重畫時打到一半的字還在）
         column.Children.Add(Reuse.PlacedIn(Ui.Bar(null, Reuse.TakenOut(input), right, 10), input));
-        return column;
+        return (column, more);
     }
 
     /// <summary>

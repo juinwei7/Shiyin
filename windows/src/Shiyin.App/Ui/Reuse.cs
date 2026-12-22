@@ -43,10 +43,62 @@ public static class Reuse
         if (!ReferenceEquals(holder.Child, element)) holder.Child = element;
     }
 
+    /// <summary>
+    /// 正在 root 裡的輸入框打字。輸入框拆下來再放回去會掉焦點、輸入法打到一半的字也會斷，後面打的字全部不見
+    ///（2026-12-22 虛擬機：在「我的筆記」打字時，別場會議剛好轉錄完）：這時能不重畫就先不重畫
+    /// </summary>
+    public static bool IsTyping(FrameworkElement? root)
+    {
+        if (root is not { IsLoaded: true, XamlRoot: { } xaml } 
+            || Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(xaml) is not { } box || box is not (TextBox or PasswordBox)) return false;
+        for (var at = box as DependencyObject; at is not null; at = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(at))
+            if (ReferenceEquals(at, root)) return true;
+        return false;
+    }
+
     /// <summary>從上一個地方拿下來、放進 panel 最後面</summary>
     public static void Move(FrameworkElement element, Panel panel)
     {
         panel.Children.Add(TakenOut(element));
         PlacedIn(panel, element);
+    }
+}
+
+/// <summary>
+/// 背景的事件要重畫 root、但使用者正在裡面打字：每 1.5 秒看一次，打完再畫。不在離開輸入框的當下畫，那時可能正按著按鈕，換掉它就按不到了
+/// </summary>
+public sealed class AfterTyping
+{
+    readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
+
+    public AfterTyping(Func<FrameworkElement?> root, Action repaint) => timer.Tick += (_, _) => Ui.Guard(() =>
+    {
+        if (Reuse.IsTyping(root())) return;
+        timer.Stop();
+        repaint();
+    });
+
+    public void Wait() { if (!timer.IsEnabled) timer.Start(); }
+    public void Stop() => timer.Stop();
+}
+
+/// <summary>就地改一條的編輯框：同一條重畫時用同一個，打到一半的字才不會變回原本的（2026-12-22）。存了、取消了要 Clear</summary>
+public sealed class KeptEditor<TKey> where TKey : struct
+{
+    TKey? key;
+    FrameworkElement? element;
+    Border? holder;
+
+    public FrameworkElement Show(TKey item, Func<FrameworkElement> build)
+    {
+        if (holder is not null) holder.Child = null;
+        if (element is null || !Nullable.Equals(key, item)) (key, element) = (item, build());
+        return holder = new Border { Child = element };
+    }
+
+    public void Clear()
+    {
+        if (holder is not null) holder.Child = null;
+        (key, element, holder) = (null, null, null);
     }
 }

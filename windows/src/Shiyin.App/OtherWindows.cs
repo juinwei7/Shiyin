@@ -714,7 +714,7 @@ public static class OtherWindows
         void Clear() => _ = Dialogs.ClearQuestions(window, host, null, Render);
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);
         head.Padding = new Thickness(24, 14, 24, 14);
-        var bar = AskTab.InputBar(input, () => Submit(), Clear, host);
+        var (bar, _) = AskTab.InputBar(input, () => Submit(), Clear, host);
         var grid = new Grid();
         foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             grid.RowDefinitions.Add(new RowDefinition { Height = h });
@@ -730,7 +730,7 @@ public static class OtherWindows
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
             barReason = host.Ask.UnavailableReason;
-            var fresh = AskTab.InputBar(input, () => Submit(), Clear, host);
+            var (fresh, _) = AskTab.InputBar(input, () => Submit(), Clear, host);
             grid.Children.Remove(bar);
             bar = fresh;
             Grid.SetRow(bar, 2);
