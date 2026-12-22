@@ -503,7 +503,7 @@ struct TranscriptTab: View {
             Text(upgradeText)
             // 不能加 fixedSize：在 HStack 裡量最小高度時會用很窄的寬度，算出很高的高度，整個視窗的內容被往上推
             Spacer()
-            Button("重新轉錄") { model.retranscribe() }
+            Button("重新轉錄…") { model.requestRetranscribe() }
                 .primaryActionStyle()
                 .help("逐字稿裡改過的文字會換成新的逐字稿，說話者的名字會留著")
         }

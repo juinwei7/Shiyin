@@ -37047,6 +37047,23 @@
         }
       }
     },
+    "重新轉錄…": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新转写…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe Again…"
+          }
+        }
+      }
+    },
     "重新轉錄這場會議？": {
       "extractionState": "manual",
       "localizations": {
