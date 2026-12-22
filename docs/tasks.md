@@ -37,6 +37,13 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **RG1 Windows 回歸測試腳本**：同 design §130 的步驟，在虛擬機用 `ctl.sh`、`uia.sh` 走一遍，查資料庫和 state。驗證：連跑兩次全過、跑完虛擬機的測試資料清乾淨。
 - [ ] **PF1 Windows 播放中捲走就不跟**（R20.3.2、design §21.12；2026-12-14 GitHub #62 Mac 先做了）：Windows 的 `TranscriptTab.Follow` 每換一段就捲過去，使用者往前、往後看時一樣會被拉回來。換段時上一段、這一段都不在畫面上就不捲，右下角「回到播放位置」；跳過去的照樣捲。驗證：虛擬機播放長會議（`record-sim` 錄的或示範資料），捲走後不再被拉回、按「回到播放位置」和在時間軸點別的位置都恢復跟（`uia.sh`、`shot.sh`）。
+- [~] **WV1 2026-12-22 優化那一批在虛擬機看一次**（design-windows §11.87、§11.88）：程式、單元測試做完，當天這台 Mac 連不到虛擬機（macOS 的「區域網路」權限擋住終端機：閘道通、同網段的其他位址都「No route to host」），真的視窗沒看過。要點過的：
+  - 確認：重新轉錄、放棄編輯紀錄、人物合併、清除問答、刪 API key、停止分享的連結
+  - 不丟字、不跳位置：筆記在雲端同步時打字、換會議時提問的草稿、結束 app 時沒存的字、篩選說話者和看精簡版時的捲動位置、詞彙頁的清單
+  - 分享：收件人的輸入、上傳中按 ✕、加名單時關掉、讀不到狀態時的對話框（「再試一次」「停止分享…」）
+  - 其他：錄音中的按鈕、播放列、搜尋、右鍵選單、壓縮、取消 claude／codex、換雲端帳號、使用說明的字
+  - 設定檔被擋住：用 PowerShell 開著 `settings.json`（`FileShare.None`）啟動 app，放開後設定回來、這段時間改的也在
+  - 驗證：上面每一項在真的視窗做過、截圖看過；兩種主題各看一次分享的對話框
 - [~] **PF2 逐字稿捲動**（R20.3.4、design §141、GitHub #66）：找到主因（滑鼠停在內容上捲時整個視窗一直重新排版）、修好、量過。還差使用者用真的觸控板在長會議的逐字稿、紀錄、側欄捲一次：順、捲動中不出現「⋯」、停下來出現在游標底下那一列。
 - [ ] **RG2 Mac 回歸測試補涵蓋**：錄音中（`record-sim`、標記重點、停止後轉錄）、編輯會議資訊（真的表單）、「+N」選單、段落拷貝（右鍵）、匯出 PDF／Word、會議連結。驗證：`scripts/dev/smoke.sh` 全過、不碰使用者的資料和設定。
 
@@ -53,7 +60,7 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 順序是先有測試、再搬檔、最後才拆狀態；每一項獨立提交，debug、release 兩種組態都要編（DebugControl 只在 DEBUG）。
 
 
-- [ ] **AR1 Mac 的單元測試（接著補）**：架構已經有了（design §115：`Tests/ShiyinTests`、`swift test`、標準答案的自我比對、`mac-tests.yml`）。還沒寫的：`StopTimer`、`EditPlan`、`Importer.inferDate`、`EnterpriseShares.parse*`、`ServerTranscriber.parse`／`settings`、`WhisperEngine.chunks`／`prompt`、`QwenEngine.chunks`、`Diarizer.assignNumbering`、`JobRunner.oldToNew`／`inheritNames`、`LLMError` 的分類、CLI 輸出的解析（`AntigravityCLI.parse`、`ClaudeCLI.streamMessage`）、`TranscriptCorrection.validate`、`GlossaryOrder.rank`、`Segmenting`、`MCPServer.handle`、`CompanyPolicy`。已經有的：時間和匯入、工作佇列、標準答案的自我比對、`Subprocess`、`NotesCache`、備份、選引擎的規則、設定的預設值、`SearchStore`（33 個）。驗證：`swift test` 全過。第一次在 CI（`mac-tests.yml`）跑時看標準答案的自我比對在 GitHub 的機器上過不過（心智圖、文字辨識可能跟這台 Mac 不同，不同的話那幾個資料夾在 CI 上不比）。
+- [ ] **AR1 Mac 的單元測試（接著補）**：架構已經有了（design §115：`Tests/ShiyinTests`、`swift test`、標準答案的自我比對、`mac-tests.yml`）。還沒寫的：`ServerTranscriber.parse`／`settings`、`WhisperEngine.prompt`、`QwenEngine.chunks`、`Diarizer.assignNumbering`、`LLMError` 的分類、`Segmenting`、`MCPServer.handle`、`CompanyPolicy`（標準答案的自我比對有帶到其中幾樣）。已經有的：時間和匯入、工作佇列、標準答案的自我比對、`Subprocess`、`NotesCache`、備份、選引擎的規則、設定的預設值、`SearchStore`、`PureLogicTests`（定時停止、編輯會議的時間軸、檔名日期、切段、詞彙順序、校正建議、名字沿用、agy 的輸出）。驗證：`swift test` 全過。第一次在 CI（`mac-tests.yml`）跑時看標準答案的自我比對在 GitHub 的機器上過不過（心智圖、文字辨識可能跟這台 Mac 不同，不同的話那幾個資料夾在 CI 上不比）。
 - [~] **AR2 流程的可靠性：Windows 要真機才能試的**（其他的 2026-12-01 都在虛擬機驗過了，見那天的提交說明）：真的拖曳檔案進主視窗、藍牙麥克風的重新連接（#37），虛擬機做不到，要在真的 Windows 電腦上試。
 - [ ] **AR5 AppModel 分區（剩下的）**：確認彈窗收成一個 `Confirmation`、搜尋搬成 `SearchStore` 做完了（design §120）。還沒分的：提問（`AskStore`）、詞彙（`GlossaryStore`）、分享（`ShareStore`），匯出那段改成吃 `db` 的 `enum MeetingExport`。這幾樣是整理、不是修正，等那一塊有功能要改時一起做，照 `SearchStore` 的寫法（只認資料庫、AppModel 留別名）。驗證：每個 store 搬完用 shiyinctl 走一次該功能、`swift test`、`dump-golden` 不變。
 - [ ] **下次有資料庫結構變更時順便補索引**：`corrections(segment_id)`、`notes_versions(meeting_id)`、`bookmarks(meeting_id)`（design §118.1：現在量不出差別，不單獨為它加 migration）。
