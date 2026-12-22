@@ -981,7 +981,7 @@ public sealed class RecordingPanel
     {
         this.host = host;
         this.window = window;
-        notesBox = new UserNotesBox(host, userNotes, () => host.Recorder.Elapsed);
+        notesBox = new UserNotesBox(window.State, userNotes, () => host.Recorder.Elapsed);
         Ask = new LiveAskPanel(host, liveAsk, notesBox.Save, Jump);
         highlightTimer.Tick += (_, _) => Ui.Guard(() => { highlightTimer.Stop(); Highlight(null); });
         volatileMark.TextAlignment = TextAlignment.Right;
@@ -1501,7 +1501,7 @@ public sealed class LevelMeter
 /// </summary>
 public sealed class UserNotesBox
 {
-    readonly AppHost host;
+    readonly MainState state;
     readonly TextBox box;
     readonly Func<double?> now;
     readonly DispatcherTimer save = new() { Interval = TimeSpan.FromMilliseconds(800) };
@@ -1510,9 +1510,9 @@ public sealed class UserNotesBox
     string previous = "";
     bool adjusting;
 
-    public UserNotesBox(AppHost host, TextBox box, Func<double?> now)
+    public UserNotesBox(MainState state, TextBox box, Func<double?> now)
     {
-        this.host = host;
+        this.state = state;
         this.box = box;
         this.now = now;
         // 旁邊的標題是另一個元件，螢幕閱讀器、UI Automation 只會讀到「編輯」
@@ -1523,7 +1523,8 @@ public sealed class UserNotesBox
 
     public void Load(long id, string text)
     {
-        if (meetingId == id && text == saved) return;
+        // 同一場還有沒存的字：留著使用者正在打的（等一下就存），不換掉、游標不跳
+        if (meetingId == id && (text == saved || Text != saved)) return;
         Save();
         meetingId = id;
         adjusting = true;
@@ -1532,10 +1533,13 @@ public sealed class UserNotesBox
         saved = previous = text;
     }
 
+    /// <summary>輸入框裡的字，換行一律是 \n（TextBox 給的是 \r）</summary>
+    string Text => box.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+
     void Changed()
     {
         if (adjusting) return;
-        var text = box.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var text = Text;
         if (now() is double seconds)
         {
             var stamp = $"[{TimeFormat.String(seconds)}] ";
@@ -1560,9 +1564,9 @@ public sealed class UserNotesBox
     public void Save()
     {
         if (meetingId is not long id) return;
-        var text = box.Text.Replace("\r\n", "\n").Replace('\r', '\n');
+        var text = Text;
         if (text == saved) return;
         saved = text;
-        host.Controller.SaveUserNotes(id, text);
+        state.SaveUserNotes(id, text);
     }
 }

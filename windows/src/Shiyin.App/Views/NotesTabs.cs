@@ -33,7 +33,7 @@ public sealed class NotesTabs
         this.host = host;
         this.window = window;
         this.draft = draft;
-        notesBox = new UserNotesBox(host, userNotes, () => host.Player.IsPlaying ? host.Player.CurrentTime : null);
+        notesBox = new UserNotesBox(window.State, userNotes, () => host.Player.IsPlaying ? host.Player.CurrentTime : null);
         // 點了別的時間點、在播放條上換位置、換會議（M§101.2）：那兩列就地換樣子，不整頁重畫（重畫會捲回最上面）
         host.Player.AnchorChanged += () => Ui.Guard(UpdateAnchor);
     }

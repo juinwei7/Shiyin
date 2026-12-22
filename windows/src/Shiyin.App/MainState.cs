@@ -170,6 +170,15 @@ public sealed class MainState
         Select(null);
     }
 
+    /// <summary>
+    /// 筆記編輯器存檔（同 Mac 的 saveUserNotes，M§20.4）：畫面上是同一場時，記憶體裡的那份也跟著換。只寫資料庫的話，
+    /// 沒有重讀這場的重畫（切分頁、雲端同步、別場的工作）會拿舊的筆記蓋回輸入框，再打字前面打的就沒了（2026-12-22 審查）
+    /// </summary>
+    public void SaveUserNotes(long id, string text)
+    {
+        if (host.Controller.SaveUserNotes(id, text) && Detail?.Meeting is { } meeting && meeting.Id == id) meeting.UserNotes = text;
+    }
+
     void MarkDirty(long? meetingId)
     {
         listDirty = true;
