@@ -60,8 +60,8 @@ cleanup() {
   # 等 app 真的結束（結束時會寫視窗位置）再刪它的設定網域
   [ -n "${PID:-}" ] && { until_true 10 bash -c "! kill -0 $PID 2>/dev/null" || kill "$PID" 2>/dev/null; }
   [ -n "${LLM_PID:-}" ] && kill "$LLM_PID" 2>/dev/null
-  defaults delete "$BUNDLE" >/dev/null 2>&1
-  rm -f "$HOME/Library/Preferences/$BUNDLE.plist"
+  defaults delete "$BUNDLE" >/dev/null 2>&1; defaults delete "$BUNDLE.login" >/dev/null 2>&1
+  rm -f "$HOME/Library/Preferences/$BUNDLE.plist" "$HOME/Library/Preferences/$BUNDLE.login.plist"
   # 系統照 bundle id 另外存的快取、網路暫存、視窗狀態（不刪的話每跑一次留一份，2026-12-21 清出幾十份）
   rm -rf "$HOME/Library/Caches/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE" "$HOME/Library/HTTPStorages/$BUNDLE.binarycookies" \
     "$HOME/Library/Saved Application State/$BUNDLE.savedState"
@@ -81,13 +81,17 @@ LLM_PID=$!
 disown "$LLM_PID"
 say -v Meijia -o "$WORK/voice.aiff" "今天的會議先確認上線時程" 2>/dev/null || say -o "$WORK/voice.aiff" "today we confirm the release schedule"
 
-open -g -n --env SHIYIN_HOME="$HOMEDIR" --env SHIYIN_DEBUG_CHANNEL="$CHANNEL" "$WORK/Shiyin.app" --args \
-  -ApplePersistenceIgnoreState YES -llmProvider none -autoSummarize NO -correctTranscript NO -debugNoNotifications YES -transcriptionEngine breeze
-until_true 20 test -e "$DB" || { bad "app 沒有開起來"; exit 1; }
-PID=$(pgrep -f "$WORK/Shiyin.app/Contents/MacOS/Shiyin" | head -1)
-sleep 2
-ctl closewindow onboarding
-ctl windowlevel main desktop
+launch() {
+  open -g -n --env SHIYIN_HOME="$HOMEDIR" --env SHIYIN_DEBUG_CHANNEL="$CHANNEL" --env SHIYIN_DEBUG_LOGIN_SUITE="$BUNDLE.login" "$WORK/Shiyin.app" --args \
+    -ApplePersistenceIgnoreState YES -llmProvider none -autoSummarize NO -correctTranscript NO -debugNoNotifications YES -transcriptionEngine breeze
+  until_true 20 test -e "$DB" || { bad "app 沒有開起來"; exit 1; }
+  until_true 20 pgrep -f "$WORK/Shiyin.app/Contents/MacOS/Shiyin" >/dev/null
+  PID=$(pgrep -f "$WORK/Shiyin.app/Contents/MacOS/Shiyin" | head -1)
+  sleep 2
+  ctl closewindow onboarding
+  ctl windowlevel main desktop
+}
+launch
 
 step "啟動"
 check "用的是暫存的資料庫" "$(lsof -p "$PID" 2>/dev/null | grep -c "$HOMEDIR/shiyin.sqlite$" | awk '{print ($1 > 0)}')" "1"
@@ -222,6 +226,52 @@ ctl import "$WORK/voice.aiff"
 until_out 10 -ge 8 q 'SELECT COUNT(*) FROM meetings'
 check "看著一般資料夾時匯入的放進去" "$(q "SELECT folder_id FROM meetings WHERE id = (SELECT MAX(id) FROM meetings)")" "$A"
 ctl folderfilter -
+
+step "錄音"
+COUNT=$(q 'SELECT COUNT(*) FROM meetings')
+ctl record-sim "$WORK/voice.aiff" 1 0
+until_out 10 -gt "$COUNT" q 'SELECT COUNT(*) FROM meetings'
+REC=$(q "SELECT MAX(id) FROM meetings")
+check "開始錄音就有這場會議" "$(q "SELECT source || '/' || audio_file FROM meetings WHERE id = $REC")" "recording/"
+sleep 2
+ctl bookmark "$REC" 1
+until_out 5 == 1 q "SELECT COUNT(*) FROM bookmarks WHERE meeting_id = $REC"
+check "錄音中標記重點" "$(q "SELECT COUNT(*) FROM bookmarks WHERE meeting_id = $REC")" "1"
+ctl record stop
+until_out 15 != "" q "SELECT audio_file FROM meetings WHERE id = $REC"
+check "停止後錄音接到會議上" "$(q "SELECT audio_file != '' AND duration_seconds > 0 FROM meetings WHERE id = $REC")" "1"
+check "錄音的暫存清掉" "$(ls "$HOMEDIR/audio/recording" | wc -l | tr -d ' ')" "0"
+if [ -L "$HOMEDIR/models" ]; then
+  until_true 180 job_done "$REC" transcribe
+  check "錄完自動轉錄" "$(q "SELECT status FROM jobs WHERE meeting_id = $REC AND kind = 'transcribe' ORDER BY id DESC LIMIT 1")" "done"
+  check "標記還在" "$(q "SELECT COUNT(*) FROM bookmarks WHERE meeting_id = $REC")" "1"
+fi
+check "過程沒有錯誤訊息" "$(state "d['errorMessage']")" ""
+
+step "重開 app（中斷的錄音接回來、只刪真的空的，design §20.6）"
+# 等背景的工作（壓縮、轉錄）做完再關：結束前還有工作會跳確認
+until_out 60 == 0 q "SELECT COUNT(*) FROM jobs WHERE status IN ('queued', 'running')"
+ctl quit
+until_true 15 bash -c "! kill -0 $PID 2>/dev/null"
+check "app 結束了" "$(kill -0 "$PID" 2>/dev/null && echo 在 || echo 結束)" "結束"
+unfinished() {   # unfinished <長度，沒有是 NULL>：新增一場沒有錄音檔的錄音，印出 id
+  sqlite3 "$DB" "INSERT INTO meetings (title, meeting_date, source_filename, template_id, source, audio_file, duration_seconds, created_at, updated_at)
+    VALUES ('', '2026-01-02', '錄音', 'general', 'recording', '', $1, '2026-01-02T00:00:00Z', '2026-01-02T00:00:00Z'); SELECT last_insert_rowid()"
+}
+MOVED=$(unfinished NULL); LEFT=$(unfinished NULL); OFFLOADED=$(unfinished 600); EMPTY=$(unfinished NULL)
+afconvert -f WAVE -d LEI16@16000 -c 1 "$WORK/voice.aiff" "$HOMEDIR/audio/$MOVED.wav"
+cp "$HOMEDIR/audio/$MOVED.wav" "$HOMEDIR/audio/recording/$LEFT-smoke.wav"
+launch
+until_out 15 != "" q "SELECT audio_file FROM meetings WHERE id = $LEFT"
+check "錄到一半中斷的接回來" "$(q "SELECT audio_file != '' FROM meetings WHERE id = $LEFT")" "1"
+check "錄音已經搬走、會議沒寫好的也接回來" "$(q "SELECT audio_file != '' FROM meetings WHERE id = $MOVED")" "1"
+check "錄音移走（雲端、公司規定）的會議不刪" "$(q "SELECT COUNT(*) FROM meetings WHERE id = $OFFLOADED")" "1"
+check "真的空的才刪" "$(q "SELECT COUNT(*) FROM meetings WHERE id = $EMPTY")" "0"
+check "其他會議都在" "$(q "SELECT COUNT(*) FROM meetings WHERE id <= $REC")" "$((COUNT + 1))"
+if [ -L "$HOMEDIR/models" ]; then
+  until_true 180 job_done "$MOVED" transcribe && until_true 180 job_done "$LEFT" transcribe
+  check "接回來的有轉錄" "$(q "SELECT COUNT(DISTINCT meeting_id) FROM segments WHERE meeting_id IN ($MOVED, $LEFT) AND kind = 'final'")" "2"
+fi
 
 step "畫面沒有錯誤"
 check "沒有錯誤訊息" "$(state "d['errorMessage']")" ""
