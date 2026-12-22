@@ -96,6 +96,34 @@ public sealed class AppTests : IDisposable
         public double? Seconds(string path) => null;
     }
 
+    /// <summary>
+    /// 合併說話者照原本的「不要用這段聲音認他」（原本變回要用）；復原說話者的調整連這個設定、名字的建議一起回來，
+    /// 以前的快照沒有這幾欄時照預設（2026-12-22 審查，同 Mac）
+    /// </summary>
+    [Fact]
+    public void MergingAndUndoingKeepTheVoiceChoice()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["voiceprints"] = "YES" });
+        var controller = Controller(settings, out _);
+        var id = db.InsertMeeting(new Meeting { Title = "週會", MeetingDate = "2026-12-01" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 2, Text = "一", Speaker = 1, Kind = "final" },
+            new Segment { MeetingId = id, Seq = 1, Start = 2, End = 4, Text = "二", Speaker = 2, Kind = "final" }], 4, 2,
+            new Dictionary<int, SpeakerVoice> { [1] = new([1, 0, 0], 60, "mix"), [2] = new([0, 1, 0], 60, "mix") });
+        db.RenameSpeakerEverywhere(id, 1, "小魏", null, voiceprints: true, learn: false);
+        db.Write(d => d.Execute("UPDATE speakers SET learn_voice = 0, suggested_name = 'Amy', suggestion_reason = '自我介紹', suggestion_time = '00:01' WHERE meeting_id = ? AND idx = 2", id));
+        SpeakerName Speaker(int idx) => db.Speakers(id).Single(s => s.Idx == idx);
+        controller.MergeSpeaker(id, 2, 1);
+        Assert.False(Speaker(1).LearnVoice);
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal((false, "Amy", "自我介紹", "00:01"), (Speaker(2).LearnVoice, Speaker(2).SuggestedName, Speaker(2).SuggestionReason, Speaker(2).SuggestionTime));
+        Assert.False(Speaker(1).LearnVoice);
+        // 以前的快照
+        controller.MergeSpeaker(id, 2, 1);
+        db.Write(d => d.Execute("UPDATE speaker_undo SET snapshot = replace(replace(snapshot, '\"learnVoice\":false', '\"x\":0'), 'suggest', 'old')"));
+        Assert.True(db.UndoSpeakerEdit(id));
+        Assert.Equal((true, (string?)null), (Speaker(2).LearnVoice, Speaker(2).SuggestedName));
+    }
+
     /// <summary>垃圾桶滿 30 天的錄音刪不掉（唯讀、被別的程式開著）：其他場照樣清掉，啟動後面的事（復原錄音、工作佇列）照做</summary>
     [Fact]
     public void AnUndeletableRecordingDoesNotStopTheLaunch()
