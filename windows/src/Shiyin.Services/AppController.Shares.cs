@@ -332,7 +332,10 @@ public sealed partial class AppController
         }
         try
         {
+            var login = Enterprise?.LoginGeneration;
             var items = await api.SharedWithMe();
+            // 查的時候登出、換了帳號：上一個帳號的清單不能放回來，也不通知
+            if (login != Enterprise?.LoginGeneration || Sharing is null) return;
             var seen = SeenShares;
             foreach (var item in items.Where(i => seen.TryGetValue(i.Id, out var version) ? i.Version > version : true))
             {

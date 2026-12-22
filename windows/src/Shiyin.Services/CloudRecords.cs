@@ -44,6 +44,8 @@ public sealed class CloudRecords
     /// <summary>推的時候別台先存了、已經再拉過一次的（同一場只多跑一次，M§117.4）；這一輪有新的就再拉、再推</summary>
     readonly HashSet<long> retried = [];
     bool pushConflicts;
+    /// <summary>這一輪開始時的登入：中途登出、換了帳號，剩下的請求不送（不會把 A 的會議傳到 B 的帳號，M§117.3）</summary>
+    int login;
     /// <summary>這一輪做完馬上再一輪（拿 GET shared 時剛好共用、停止了；推的時候 403 not_member，M§126.2）</summary>
     volatile bool again;
     /// <summary>這台共用、停止、離開、改了名稱就加一：同步拿 GET shared 的時候剛好改了，那次的清單可能是舊的，不套用</summary>
@@ -190,10 +192,23 @@ public sealed class CloudRecords
     public async Task DeleteRemote()
     {
         if (Account is not { } account) return;
-        var response = await server.CallRaw(HttpMethod.Delete, "api/v1/records?confirm=all", expireOnForbidden: false);
-        if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
-        Db.ForgetCloud(account);
-        (CloudUsage, LastSynced, Current) = (null, null, new Phase.Idle());
+        // 等正在跑的那一輪結束、刪完之前不開新的一輪：不然那一輪會拉到剛寫的「整個清掉」，把這台的會議當成別台清掉的、
+        // 標成不再同步，重新打開時就不會放回去（同 Mac）
+        await one.WaitAsync();
+        try
+        {
+            login = server.LoginGeneration;
+            if (Account != account) throw new OperationCanceledException();   // 等的時候換了帳號：不能刪到另一個帳號的
+            var response = await Call(HttpMethod.Delete, "api/v1/records?confirm=all");
+            if (response.Status != 200) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            Db.ForgetCloud(account);
+            (CloudUsage, LastSynced, Current) = (null, null, new Phase.Idle());
+        }
+        finally
+        {
+            again = false;
+            one.Release();
+        }
         RefreshCounts();
         controller.CloudChanged();
     }
@@ -268,7 +283,8 @@ public sealed class CloudRecords
         if (ExcludeBlocked(id)) return;
         if (cloud is { CloudId: { } cloudId, Revision: { } revision })
         {
-            var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={revision}", expireOnForbidden: false);
+            var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={revision}", expireOnForbidden: false,
+                login: server.LoginGeneration);
             if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
         }
         Db.ExcludeFromCloud(id);
@@ -278,6 +294,11 @@ public sealed class CloudRecords
 
     // MARK: 一輪
 
+    /// <summary>這一輪的請求：中途登出、換了帳號就丟 OperationCanceledException，整輪停下來（換好的帳號另外跑一輪）</summary>
+    Task<EnterpriseResponse> Call(HttpMethod method, string path, HttpContent? content = null, IReadOnlyDictionary<string, string>? headers = null,
+                                  TimeSpan? timeout = null) =>
+        server.CallRaw(method, path, content, headers, timeout, expireOnForbidden: false, login: login);
+
     public async Task Sync()
     {
         if (Account is null || !Enabled) return;
@@ -286,6 +307,7 @@ public sealed class CloudRecords
         try
         {
             // 排隊的時候登出、關掉了
+            login = server.LoginGeneration;
             if (Account is not { } account || !Enabled) return;
             await Round(account);
             if (Current is not Phase.Full) Current = new Phase.Idle();
@@ -352,7 +374,7 @@ public sealed class CloudRecords
     {
         foreach (var (cloudId, baseRevision) in Db.CloudDeletes(account))
         {
-            var response = await server.CallRaw(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={baseRevision}", expireOnForbidden: false);
+            var response = await Call(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={baseRevision}");
             // 409：刪之前別台又改了，下一輪拉下來當成新的一場（不默默丟掉別台的修改）
             if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
             Db.RemoveCloudDelete(account, cloudId);
@@ -386,7 +408,10 @@ public sealed class CloudRecords
     {
         if (!SharesFolders) return;
         var edits = Volatile.Read(ref sharedEdits);
-        if (await new SharedFolders(server).List() is not { } list) return;
+        var list = await new SharedFolders(server).List();
+        // 查的時候登出、換了帳號：上一個帳號的清單不能套用
+        if (login != server.LoginGeneration) throw new OperationCanceledException();
+        if (list is null) return;
         // 拿的時候這台剛好共用、停止、離開了：這次的清單可能是舊的（會把剛共用的資料夾變回一般的），下一輪再套用
         if (edits != Volatile.Read(ref sharedEdits))
         {
@@ -439,7 +464,7 @@ public sealed class CloudRecords
     /// </summary>
     async Task PullFolders(string account)
     {
-        var response = await server.CallRaw(HttpMethod.Get, "api/v1/records/folders", expireOnForbidden: false);
+        var response = await Call(HttpMethod.Get, "api/v1/records/folders");
         if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject reply) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
         var revision = reply["revision"]?.GetValue<int>() ?? 0;
         if (Db.CloudStateOf(account) is not { } state || revision == state.FoldersRevision) return;
@@ -538,7 +563,7 @@ public sealed class CloudRecords
             ["baseRevision"] = state.FoldersRevision,
             ["folders"] = new JsonArray(list.Select(f => (JsonNode)FolderJson(f)).ToArray()),
         };
-        var response = await server.CallRaw(HttpMethod.Put, "api/v1/records/folders", Json(body), expireOnForbidden: false);
+        var response = await Call(HttpMethod.Put, "api/v1/records/folders", Json(body));
         if (response.Status == 409) return;   // 別台先改了：下一輪先拉下來再推
         if (response.Status != 200 || JsonNode.Parse(response.Text)?["revision"]?.GetValue<int>() is not { } revision)
             throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
@@ -569,7 +594,7 @@ public sealed class CloudRecords
         var persist = true;
         while (true)
         {
-            var response = await server.CallRaw(HttpMethod.Get, $"api/v1/records/changes?since={Uri.EscapeDataString(cursor)}", expireOnForbidden: false);
+            var response = await Call(HttpMethod.Get, $"api/v1/records/changes?since={Uri.EscapeDataString(cursor)}");
             if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject reply || reply["cursor"]?.GetValue<string>() is not { } next)
                 throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
             var records = (reply["records"] as JsonArray ?? []).Select(RemoteRecord.From).OfType<RemoteRecord>().ToList();
@@ -801,7 +826,7 @@ public sealed class CloudRecords
             };
             // 所在的資料夾是共用的：明碼的 sharedFolder，伺服器靠它決定誰讀得到；不在共用資料夾時不帶（伺服器清掉，M§126.1）
             if (Db.SharedFolderCloudId(meeting.FolderId) is { } sharedFolder) body["sharedFolder"] = sharedFolder;
-            var response = await server.CallRaw(HttpMethod.Put, $"api/v1/records/{cloudId}", Json(body), timeout: TimeSpan.FromMinutes(2), expireOnForbidden: false);
+            var response = await Call(HttpMethod.Put, $"api/v1/records/{cloudId}", Json(body), timeout: TimeSpan.FromMinutes(2));
             var reply = response.Text.Length > 0 && response.Text.TrimStart().StartsWith('{') ? JsonNode.Parse(response.Text) as JsonObject ?? [] : [];
             switch (response.Status)
             {
@@ -854,8 +879,8 @@ public sealed class CloudRecords
             var read = await stream.ReadAsync(buffer.AsMemory(0, (int)Math.Min(EnterpriseShares.ChunkSize, Math.Max(0, bytes - offset))));
             var content = new ByteArrayContent(buffer, 0, read);
             content.Headers.ContentType = new MediaTypeHeaderValue(UploadContent.MediaType);
-            var response = await server.CallRaw(HttpMethod.Patch, $"api/v1/records/{cloudId}/uploads/{token}/{part}", content,
-                new Dictionary<string, string> { ["Upload-Offset"] = offset.ToString() }, TimeSpan.FromMinutes(5), expireOnForbidden: false);
+            var response = await Call(HttpMethod.Patch, $"api/v1/records/{cloudId}/uploads/{token}/{part}", content,
+                new Dictionary<string, string> { ["Upload-Offset"] = offset.ToString() }, TimeSpan.FromMinutes(5));
             var before = offset;
             switch (response.Status)
             {
@@ -891,8 +916,8 @@ public sealed class CloudRecords
                 while (true)
                 {
                     var end = offset + EnterpriseShares.ChunkSize - 1;
-                    var response = await server.CallRaw(HttpMethod.Get, $"{path}?revision={revision}", headers: new Dictionary<string, string> { ["Range"] = $"bytes={offset}-{end}" },
-                        timeout: TimeSpan.FromMinutes(5), expireOnForbidden: false);
+                    var response = await Call(HttpMethod.Get, $"{path}?revision={revision}", headers: new Dictionary<string, string> { ["Range"] = $"bytes={offset}-{end}" },
+                        timeout: TimeSpan.FromMinutes(5));
                     if (response.Status is not (200 or 206)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
                     await output.WriteAsync(response.Body);
                     offset += response.Body.Length;
@@ -942,7 +967,7 @@ public sealed class CloudRecords
     {
         try
         {
-            var response = await server.CallRaw(HttpMethod.Get, "api/v1/records/usage", expireOnForbidden: false);
+            var response = await Call(HttpMethod.Get, "api/v1/records/usage");
             if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject o) return;
             CloudUsage = new Usage(o["count"]?.GetValue<int>() ?? 0, o["usedBytes"]?.GetValue<long>() ?? 0, o["quotaBytes"]?.GetValue<long?>());
             if (Current is Phase.Full && CloudUsage is { Quota: { } quota, Used: var used } && used < quota) Current = new Phase.Idle();

@@ -209,6 +209,7 @@ public static class CloudRecordsUi
         if (!await Dialogs.Confirm(window, L.T("刪除雲端上的紀錄？"), L.F("雲端上的 %lld 場會議會刪掉，其他裝置不再同步、網頁上也看不到。這台電腦的會議不會刪。", count)
                 + DeleteRemoteWarning(cloud.OffloadedIds.Count), L.T("刪除雲端上的紀錄"), destructive: true)) return;
         try { await cloud.DeleteRemote(); }
+        catch (OperationCanceledException) { }   // 等的時候登出、換了帳號：不刪
         catch (Exception e) when (e is EnterpriseException or HttpRequestException) { host.Post(() => _ = Dialogs.Alert(window, L.T("刪除雲端上的紀錄失敗"), e.Message)); }
     }
 
@@ -275,6 +276,7 @@ public static class CloudRecordsUi
         if (host.Cloud.ExcludeBlocked(id)) return;
         if (!await Dialogs.Confirm(window, L.T("不再同步這場？"), L.T("雲端上的這場會刪掉，其他裝置和網頁上看不到；這台電腦的會留著，之後也不會自動存上去。"), L.T("不再同步"))) return;
         try { await host.Cloud.Exclude(id); }
+        catch (OperationCanceledException) { }   // 途中登出、換了帳號：照舊同步
         catch (Exception e) when (e is EnterpriseException or HttpRequestException) { host.Post(() => _ = Dialogs.Alert(window, L.T("不再同步這場失敗"), e.Message)); }
     }
 

@@ -54,6 +54,8 @@ public sealed partial class EnterpriseTests
         public JsonArray RecordFolders = [];
         /// <summary>送出內容或錄音（content、audio）之前：下載途中使用者改了東西、換了帳號</summary>
         public Func<string, Task>? OnRecordDownload;
+        /// <summary>每個上傳的要求（PUT、PATCH）收到時</summary>
+        public Func<Task>? OnRecordUpload;
         /// <summary>收到的錄音上傳幾次（改了只傳文字時不會再傳）</summary>
         public int AudioUploads;
 
@@ -129,6 +131,7 @@ public sealed partial class EnterpriseTests
                 }
                 case ("PUT", var id):
                 {
+                    if (OnRecordUpload is { } uploading) await uploading();
                     var o = JsonNode.Parse(body)!.AsObject();
                     var baseRevision = o["baseRevision"]!.GetValue<int>();
                     StoredRecord record;
@@ -806,5 +809,85 @@ public sealed partial class EnterpriseTests
         editing = false;
         await b.Cloud.Sync();
         Assert.Equal("A 又改了", b.Db.Meeting(copy)!.Title);
+    }
+
+    /// <summary>同步途中換了帳號（登出、重新登入）：剩下的請求不送，上一個帳號的會議不會傳到新的帳號（2026-12-22 審查）</summary>
+    [Fact]
+    public async Task SwitchingAccountsStopsTheRound()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        foreach (var title in new[] { "一", "二", "三" }) a.Db.InsertMeeting(new Meeting { Title = title, TitleLocked = true, MeetingDate = "2026-12-01" }, null);
+        var account = a.Cloud.Account!;
+        a.Db.EnableCloud(account, null);
+        a.Cloud.RefreshCounts();
+        var generation = server.LoginGeneration;
+        fake.OnRecordUpload = async () =>
+        {
+            fake.OnRecordUpload = null;
+            await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        };
+        await a.Cloud.Sync();
+        Assert.True(server.LoginGeneration > generation);
+        // 第一場送出去時換了登入：回應不用、後面的都不送；三場都還是要上傳
+        Assert.Single(fake.StoredRecords);
+        Assert.Equal(3, a.Db.CloudMeetingsToPush(account).Count);
+        Assert.IsType<CloudRecords.Phase.Idle>(a.Cloud.Current);
+        // 新的登入另外跑一輪：照常傳完
+        await a.Cloud.Sync();
+        Assert.Empty(a.Db.CloudMeetingsToPush(a.Cloud.Account!));
+        Assert.Equal(["一", "三", "二"], fake.StoredRecords.Values.Where(r => r.Revision > 0).Select(r => r.Meta["title"]!.GetValue<string>()).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>換 token 的途中重新登入了：被拒的是上一次登入的，不能把新的登入當成失效，也不能蓋掉新的（2026-12-22 審查）</summary>
+    [Fact]
+    public async Task SigningInWhileRefreshingKeepsTheNewLogin()
+    {
+        var server = await SignedIn();
+        fake.OnRefresh = async () =>
+        {
+            fake.OnRefresh = null;
+            await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        };
+        server.InvalidateAccess();
+        var token = await server.AccessToken();
+        Assert.Equal(fake.Access, token);
+        Assert.True(server.IsSignedIn);
+        // 存著的是新的 refresh token：再換一次照樣可以
+        server.InvalidateAccess();
+        token = await server.AccessToken();
+        Assert.Equal(fake.Access, token);
+    }
+
+    /// <summary>刪除雲端上的全部：等正在跑的那一輪結束才刪，這台的會議不會變成「不再同步」（2026-12-22 審查，同 Mac）</summary>
+    [Fact]
+    public async Task DeletingRemoteWaitsForTheRunningRound()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a");
+        var id = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01" }, null).Id!.Value;
+        var account = a.Cloud.Account!;
+        a.Db.EnableCloud(account, null);
+        a.Cloud.RefreshCounts();
+        Task? delete = null;
+        var early = true;
+        fake.OnRecordUpload = async () =>
+        {
+            fake.OnRecordUpload = null;
+            delete = Task.Run(a.Cloud.DeleteRemote);
+            await Task.Delay(200);
+            early = delete.IsCompleted;
+        };
+        await a.Cloud.Sync();
+        await delete!;
+        Assert.False(early);
+        Assert.DoesNotContain(fake.StoredRecords.Values, r => r.Revision > 0 && !r.Deleted);
+        a.Db.EnableCloud(account, null);
+        a.Cloud.RefreshCounts();
+        await a.Cloud.Sync();
+        Assert.NotNull(a.Db.CloudMeetingOf(id, account)?.CloudId);   // 不再同步的是 null
+        Assert.Contains(fake.StoredRecords.Values, r => !r.Deleted);
     }
 }

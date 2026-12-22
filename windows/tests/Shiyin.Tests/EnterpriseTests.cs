@@ -30,6 +30,8 @@ public sealed partial class EnterpriseTests : IDisposable
         public string Access = "access-1";
         public int AccessExpiresIn = 3600;
         public bool RejectRefresh;
+        /// <summary>收到換 token 的要求、還沒回之前</summary>
+        public Func<Task>? OnRefresh;
         public bool Disabled;
         public bool Down;
         public bool Llm = true;
@@ -169,6 +171,7 @@ public sealed partial class EnterpriseTests : IDisposable
                 {
                     var o = JsonNode.Parse(body)!.AsObject();
                     lock (Requests) DeviceKeys.Add((o["grant_type"]!.GetValue<string>(), o["deviceKey"]?.GetValue<string>()));
+                    if (o["grant_type"]!.GetValue<string>() == "refresh_token" && OnRefresh is { } refreshing) await refreshing();
                     if (o["grant_type"]!.GetValue<string>() == "authorization_code")
                     {
                         var verifier = o["code_verifier"]!.GetValue<string>();
