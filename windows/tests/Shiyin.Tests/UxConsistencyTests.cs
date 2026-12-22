@@ -128,4 +128,77 @@ public sealed class UxConsistencyTests : IDisposable
         db.DismissGlossarySuggestions(terms);
         Assert.Empty(db.GlossarySuggestions());
     }
+
+    [Fact]
+    public void DraftKeepsNamesThatAreNotEmails()
+    {
+        // R160.22：像信箱的收進名單（小寫、不重複），只打了名字的留在輸入框（同 Mac 的 testDraftKeepsNamesThatAreNotEmails）
+        var emails = new List<string> { "amy@example.com" };
+        Assert.Equal("王小明", ShareRecipients.Take("Amy@example.com, 王小明；bob@example.com amy@example.com", emails));
+        Assert.Equal(["amy@example.com", "bob@example.com"], emails);
+        Assert.Equal("", ShareRecipients.Take("  carol@example.com ", emails));
+        Assert.Equal(3, emails.Count);
+    }
+
+    [Fact]
+    public void ShareSaysWhyItCannotBeSent()
+    {
+        // R160.22、R160.7：打了名字不能當成沒看到就送出；沒有收件人也沒有連結時沒有東西可以分享
+        Assert.Equal("「王小明」不是信箱：從名單選，或打完整的信箱", ShareRecipients.Blocked(" 王小明 ", 1, withLink: true, passwordMissing: false));
+        Assert.Equal("先填同事的信箱，或勾選「同時建立連結」", ShareRecipients.Blocked("  ", 0, withLink: false, passwordMissing: false));
+        Assert.Equal("連結的密碼要 4 個字以上", ShareRecipients.Blocked("", 1, withLink: true, passwordMissing: true));
+        // 有一顆、打好一個信箱還沒按 Enter、只要連結：都可以
+        Assert.Null(ShareRecipients.Blocked("", 1, withLink: false, passwordMissing: false));
+        Assert.Null(ShareRecipients.Blocked("bob@example.com", 0, withLink: false, passwordMissing: false));
+        Assert.Null(ShareRecipients.Blocked("", 0, withLink: true, passwordMissing: false));
+        Assert.Null(ShareRecipients.Unfinished(""));
+        Assert.Equal("bob@example.com 王小明", ShareRecipients.Unfinished("bob@example.com 王小明"));
+    }
+
+    [Fact]
+    public void HalfTypedQuestionsStayWithTheirMeeting()
+    {
+        // R160.22：輸入框是同一個，換會議再回來字還在；「字變了」還沒通知就換會議也一樣
+        var drafts = new AskDrafts();
+        var box = "";
+        var field = new AskDrafts.Field(drafts, () => box, t => box = t);
+        field.Show(1);
+        box = "誰負責寄信";
+        field.Show(2);
+        Assert.Equal("", box);
+        box = "第二場的問題";
+        field.Save();
+        field.Show(1);
+        Assert.Equal("誰負責寄信", box);
+        // 送出後清掉，換了再回來不會又出現
+        box = "";
+        field.Save();
+        field.Show(2);
+        Assert.Equal("第二場的問題", box);
+        field.Show(1);
+        Assert.Equal("", box);
+        Assert.Equal("", drafts[AskDrafts.All]);
+    }
+
+    [Fact]
+    public void QuestionTypedWhileRecordingContinuesInTheMeeting()
+    {
+        // R160.22：錄音中的提問和會議頁的提問是同一格；沒有自己改過的那個輸入框不能把舊的字寫回去
+        var drafts = new AskDrafts();
+        var (live, page) = ("", "");
+        var liveField = new AskDrafts.Field(drafts, () => live, t => live = t);
+        var pageField = new AskDrafts.Field(drafts, () => page, t => page = t);
+        pageField.Show(7);
+        liveField.Show(7);
+        live = "剛才說的期限是";
+        liveField.Save();
+        pageField.Show(7);
+        Assert.Equal("剛才說的期限是", page);
+        page = "剛才說的期限是哪一天？";
+        pageField.Save();
+        // 錄音的面板換到下一場：它的輸入框還是舊的字，不能蓋掉會議頁接著打的
+        liveField.Show(8);
+        Assert.Equal("", live);
+        Assert.Equal("剛才說的期限是哪一天？", drafts[7]);
+    }
 }

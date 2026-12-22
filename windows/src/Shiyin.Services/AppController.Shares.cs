@@ -170,6 +170,8 @@ public sealed partial class AppController
                     id = await api.Create(body, cancel);
                     created = id;
                     await api.Upload(id, file, bytes, value => SetShareProgress(value), cancel);
+                    // 剛傳完就按了取消、關掉對話框：一樣是不分享了
+                    cancel.ThrowIfCancellationRequested();
                     Db.RecordShare(meetingId, server, id);
                     Usage?.ShareEvent("shared");
                 }

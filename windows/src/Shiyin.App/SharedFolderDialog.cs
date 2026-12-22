@@ -444,7 +444,7 @@ public sealed class SharedFolderDialog
 }
 
 /// <summary>
-/// 選同事（共用資料夾，M§126.2，同 Mac 的 ColleagueEmailsField）：打名字或信箱，從公司的員工名單補完（同分享，R125.2），
+/// 選同事（共用資料夾、分享，M§126.2，同 Mac 的 ColleagueEmailsField）：打名字或信箱，從公司的員工名單補完（同分享，R125.2），
 /// Enter 或逗號變成一顆（顆粒上是名字），可以刪；只打名字、名單裡剛好一個人時用那個人；不像信箱的留在輸入框
 /// </summary>
 public sealed class ColleagueEmailsField
@@ -507,10 +507,16 @@ public sealed class ColleagueEmailsField
     /// <summary>直接按「共用」「加入」時：輸入框裡打好、還沒變成一顆的信箱也算</summary>
     public void TakeDraft()
     {
-        var parts = Box.Text.Split([',', '，', ';', '；', '\n', ' '], StringSplitOptions.RemoveEmptyEntries);   // l10n-skip
-        foreach (var part in parts.Where(p => p.Contains('@'))) Add(part, null);
-        Box.Text = string.Join(" ", parts.Where(p => !p.Contains('@')));
+        Box.Text = ShareRecipients.Take(Box.Text, Emails);
         RebuildChips();
+    }
+
+    /// <summary>直接放進名單（伺服器沒收下的放回來、DEBUG 的控制通道）</summary>
+    public void AddEmails(IEnumerable<string> list)
+    {
+        foreach (var email in list) Add(email, null);
+        RebuildChips();
+        Changed?.Invoke();
     }
 
     void Add(string email, string? name)

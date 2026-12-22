@@ -25,13 +25,15 @@ public sealed class ShareDialog
     readonly long meetingId;
     readonly SheetDialog sheet;
     readonly StackPanel body = new() { Spacing = 16 };
-    readonly List<string> emails = [];
-    readonly TextBox draftBox;
-    readonly FlowPanel chips = new() { Spacing = 6, LineSpacing = 6 };
-    readonly StackPanel suggestionList = new() { Spacing = 2 };
-    readonly Border suggestions;
+    /// <summary>收件人（同共用資料夾的視窗）：打名字或信箱、從名單補完，Enter 或逗號變成一顆；不像信箱的留在輸入框（R160.22）</summary>
+    readonly ColleagueEmailsField recipients;
     readonly StackPanel recipientsInput;
-    List<EnterpriseShares.Person> suggested = [];
+    /// <summary>「分享」和包著它、寫停用原因的外層；分享好之後的「加入名單」</summary>
+    Button? share;
+    Border? shareHost;
+    Border? addHost;
+    /// <summary>這個對話框正在建立分享（打包、上傳）：關掉就取消，不會關了還在分享（R160.24）</summary>
+    bool creating;
     bool withLink;
     string access = "company";
     /// <summary>密碼連結的密碼（R137.1）：只在這個對話框，不存</summary>
@@ -43,7 +45,7 @@ public sealed class ShareDialog
     /// <summary>已分享的連結要換成密碼連結、改密碼時打開密碼欄位</summary>
     bool editingPassword;
     bool viewOnly;
-    /// <summary>密碼還不夠長時不能按的按鈕（「分享」「建立連結」「儲存」）：打字時直接換，不重畫整個對話框（焦點會跑掉）</summary>
+    /// <summary>密碼還不夠長時不能按的按鈕（「建立連結」「儲存」）：打字時直接換，不重畫整個對話框（焦點會跑掉）</summary>
     readonly List<Button> needsPassword = [];
     int? days = 30;
     EnterpriseShares.Contents contents = new();
@@ -67,12 +69,11 @@ public sealed class ShareDialog
     readonly string packageLabel;
     /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享、附件太大</summary>
     (string Title, string Message, string Action, bool Destructive, Action Run)? confirm;
-    int lookupVersion;
 
     public long MeetingId => meetingId;
     public string Mode => confirm is { } c ? "confirm:" + c.Title : ShowsEmail ? "email" : Detail is not null ? "shared" : loaded ? "new" : "loading";
     bool ShowsEmail => host.Controller.Sharing is null || emailPage;
-    public IReadOnlyList<string> Emails => emails;
+    public IReadOnlyList<string> Emails => recipients.Emails;
 
     EnterpriseShares.Detail? Detail => host.Controller.ShareDetail(meetingId);
 
@@ -87,19 +88,19 @@ public sealed class ShareDialog
         packageLabel = PackageLabel(meeting);
         var title = L.F("分享「%@」", meeting?.DisplayTitle ?? "");
         sheet = new SheetDialog(window, title, 472, 16);
-        draftBox = Sheet.TextField("", L.T("同事的信箱"));
-        draftBox.TextChanged += (_, _) => Ui.Guard(DraftChanged);
-        suggestions = new Border { Child = suggestionList, Padding = new Thickness(8), CornerRadius = new CornerRadius(8), Background = SidebarLook.Gray(0.04), Visibility = Visibility.Collapsed };
-        recipientsInput = Ui.Column(8, Sheet.Label(L.T("傳給同事")), chips, draftBox, suggestions);
+        recipients = new ColleagueEmailsField(host, () => Detail?.Recipients.Select(r => r.Email) ?? []);
+        recipients.Changed += () => Ui.Guard(UpdateButtons);
+        recipientsInput = Ui.Column(8, Sheet.Label(L.T("傳給同事")), recipients.Root);
         sheet.Form.Children.Add(Sheet.Header(title, sheet.Cancel, Sheet.Subtitle(Subtitle)));
         sheet.Form.Children.Add(body);
-        // Enter：欄位裡有字時變成一顆；沒有字時是「分享」（還沒分享時）
+        // Enter：欄位裡有字時變成一顆；沒有字時是主要的動作（「分享」；分享好之後是「加入名單」）
         sheet.Submit = () =>
         {
             if (confirm is { } c) { c.Run(); return; }
             if (ShowsEmail) { if (!host.Controller.ShareBusy && ChosenAttachments.Count > 0) WriteEmail(); return; }
-            if (draftBox.Text.Trim().Length > 0) { AddDraft(); return; }
-            if (host.Controller.Sharing is not null && Detail is null && loaded && !host.Controller.ShareBusy) Share();
+            if (recipients.HasDraft) { recipients.AddDraft(); return; }
+            if (host.Controller.Sharing is null || !loaded) return;
+            if (Detail is null) StartSharing(); else AddRecipients();
         };
         sheet.SelectOnFocus = false;
     }
@@ -139,7 +140,8 @@ public sealed class ShareDialog
         try { await dialog.sheet.Show(); }
         finally
         {
-            if (dialog.emailing) dialog.host.Controller.CancelShare();
+            // 第一次分享還在打包、上傳時關掉（取消、✕、Esc）：不分享了。分享好之後的「更新內容」關掉照樣傳完（R160.24）
+            if (dialog.emailing || dialog.creating && dialog.Detail is null) dialog.host.Controller.CancelShare();
             dialog.host.Controller.SharesChanged -= Changed;
             dialog.host.Controller.AudioReplaced -= AudioArrived;
             if (Current == dialog) Current = null;
@@ -155,9 +157,9 @@ public sealed class ShareDialog
         if (Mode == "new") FocusDraft();
     }
 
-    void FocusDraft() => draftBox.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() =>
+    void FocusDraft() => recipients.Box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() =>
     {
-        if (draftBox.XamlRoot is not null) draftBox.Focus(FocusState.Programmatic);
+        if (recipients.Box.XamlRoot is not null) recipients.Box.Focus(FocusState.Programmatic);
     }));
 
     /// <summary>出錯時寫在對話框裡（同時只能開一個 ContentDialog，錯誤的對話框要等這個關掉才出得來）</summary>
@@ -177,9 +179,10 @@ public sealed class ShareDialog
     {
         rendered = Snapshot;
         // 重建時信箱欄位會先拿下來再放回去：打字中的焦點留在欄位裡
-        var typing = draftBox.FocusState != FocusState.Unfocused;
+        var typing = recipients.Box.FocusState != FocusState.Unfocused;
         body.Children.Clear();
         needsPassword.Clear();
+        (share, shareHost, addHost) = (null, null, null);
         if (error is { } message)
         {
             var text = Ui.Text(message, 13, color: Ui.Danger, select: true);
@@ -192,8 +195,6 @@ public sealed class ShareDialog
 
     void Build()
     {
-        suggestions.Visibility = suggested.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        RebuildChips();
         if (confirm is { } c)
         {
             body.Children.Add(Ui.Column(8, Ui.Text(c.Title, 16, bold: true), Sheet.Subtitle(c.Message)));
@@ -214,8 +215,7 @@ public sealed class ShareDialog
             body.Children.Add(Ui.Bar(null, bar, Ui.Row(10, percent, Ui.Link(L.T("取消"), controller.CancelShare)), 10));
         }
         body.Children.Add(Footer());
-        // 要密碼的按鈕（「分享」「建立連結」「儲存」）：密碼還不夠長時不能按
-        if (needsPassword.Count > 0) UpdatePasswordButtons();
+        UpdateButtons();
     }
 
     // MARK: 用 email 寄出（R125.11、M§99.4）
@@ -379,7 +379,7 @@ public sealed class ShareDialog
         {
             if (restoring) return;
             password = box.Password;
-            UpdatePasswordButtons();
+            UpdateButtons();
         };
         Button eye = null!;
         void Eye()
@@ -406,16 +406,37 @@ public sealed class ShareDialog
             passwordVisible = true;
             box.PasswordRevealMode = PasswordRevealMode.Visible;
             Eye();
-            UpdatePasswordButtons();
+            UpdateButtons();
         });
         foreach (var element in new FrameworkElement[] { box, eye, generate }) element.VerticalAlignment = VerticalAlignment.Center;
         return Ui.Row(8, box, eye, generate);
     }
 
-    void UpdatePasswordButtons()
+    /// <summary>「分享」不能按的原因（R160.7、R160.22）；正在傳、還沒問完伺服器時另外停用、不寫原因</summary>
+    string? ShareBlocked => ShareRecipients.Blocked(recipients.Box.Text, recipients.Emails.Count, withLink && CanLink, PasswordMissing);
+
+    /// <summary>打字、打密碼時只換按鈕能不能按，不重畫整個對話框（焦點會跑掉）</summary>
+    void UpdateButtons()
     {
+        var busy = host.Controller.ShareBusy;
         var ok = EnterpriseShares.ValidPassword(password);
-        foreach (var button in needsPassword) button.IsEnabled = ok && !host.Controller.ShareBusy && (Detail is not null || loaded);
+        foreach (var button in needsPassword) button.IsEnabled = ok && !busy;
+        if (share is not null && shareHost is not null)
+        {
+            var blocked = ShareBlocked;
+            share.IsEnabled = !busy && loaded && blocked is null;
+            Ui.SetReason(shareHost, busy || !loaded ? null : blocked);
+            // 輸入框有字時 Enter 是變成一顆：主要按鈕停用時 SheetDialog 不做 Submit，這時先不當主要按鈕
+            sheet.Primary = recipients.HasDraft ? null : share;
+        }
+        // 「加入名單」：有收件人、打了字才出現
+        if (addHost is { Child: Button add })
+        {
+            var name = ShareRecipients.Unfinished(recipients.Box.Text);
+            addHost.Visibility = recipients.Emails.Count > 0 || recipients.HasDraft ? Visibility.Visible : Visibility.Collapsed;
+            add.IsEnabled = name is null;
+            Ui.SetReason(addHost, name is null ? null : ShareRecipients.UnfinishedReason(name));
+        }
     }
 
     static CheckBox Check(string label, bool on, Action<bool> changed)
@@ -431,99 +452,6 @@ public sealed class ShareDialog
         if (meeting is null || !hasAudio) return L.T("錄音");
         try { return L.F("錄音（%@）", Shiyin.Services.Capture.Recorder.ByteCount(new FileInfo(host.Paths.AudioPath(meeting)).Length)); }
         catch (IOException) { return L.T("錄音"); }
-    }
-
-    /// <summary>信箱：打字時從員工名單補完，Enter 或逗號變成一顆，可以刪</summary>
-    void RebuildChips()
-    {
-        chips.Children.Clear();
-        chips.Visibility = emails.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var email in emails)
-        {
-            var remove = SidebarLook.HeaderIcon(new Button(), "");
-            remove.Padding = new Thickness(2);
-            ToolTipService.SetToolTip(remove, L.F("移除 %@", email));
-            AutomationProperties.SetName(remove, L.F("移除 %@", email));
-            remove.Click += (_, _) => { emails.Remove(email); Rebuild(); };
-            var chip = new Border
-            {
-                Child = Ui.Row(4, Ui.Text(email, 13, wrap: false), remove), CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 2, 4, 2),
-                Background = SidebarLook.Gray(0.08),
-            };
-            foreach (var child in ((StackPanel)chip.Child).Children.OfType<FrameworkElement>()) child.VerticalAlignment = VerticalAlignment.Center;
-            chips.Children.Add(chip);
-        }
-    }
-
-    void DraftChanged()
-    {
-        var text = draftBox.Text;
-        if (text.Contains(',') || text.Contains('，')) { AddDraft(); return; }   // l10n-skip
-        Lookup(text);
-    }
-
-    void AddDraft()
-    {
-        foreach (var part in draftBox.Text.Split([',', '，', ';', '；', '\n', ' '], StringSplitOptions.RemoveEmptyEntries)) Add(part);   // l10n-skip
-        draftBox.Text = "";
-        suggested = [];
-        Rebuild();
-    }
-
-    void Add(string email)
-    {
-        var trimmed = email.Trim().ToLowerInvariant();
-        if (!trimmed.Contains('@') || emails.Contains(trimmed)) return;
-        emails.Add(trimmed);
-    }
-
-    /// <summary>員工名單補完（打字停 0.25 秒才問；字改了就不用舊的結果）</summary>
-    async void Lookup(string text)
-    {
-        // async void：沒接到的例外會直接結束 app。補完只是輔助，出錯就當成沒有結果
-        try
-        {
-            var query = text.Trim();
-            var version = ++lookupVersion;
-            if (query.Length == 0)
-            {
-                if (suggested.Count > 0) { suggested = []; ShowSuggestions(); }
-                return;
-            }
-            await Task.Delay(250);
-            if (version != lookupVersion) return;
-            List<EnterpriseShares.Person> people;
-            try { people = await new EnterpriseShares(host.Enterprise).People(query); }
-            catch (Exception e) when (e is EnterpriseException or HttpRequestException) { people = []; }
-            if (version != lookupVersion) return;
-            suggested = people.Where(p => !emails.Contains(p.Email.ToLowerInvariant())).ToList();
-            ShowSuggestions();
-        }
-        catch (Exception e) { Log.Error($"share lookup failed: {e.GetType().Name}"); }
-    }
-
-    void ShowSuggestions()
-    {
-        suggestionList.Children.Clear();
-        foreach (var person in suggested)
-        {
-            var button = new HyperlinkButton
-            {
-                Content = Ui.Row(8, Ui.Text(person.Display, 13, wrap: false), person.Name is { Length: > 0 } ? Ui.Text(person.Email, 13, color: Ui.Secondary, wrap: false) : null),
-                Padding = new Thickness(4, 2, 4, 2), HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left,
-                Foreground = Ui.Primary,
-            };
-            AutomationProperties.SetName(button, person.Display);
-            button.Click += (_, _) =>
-            {
-                Add(person.Email);
-                draftBox.Text = "";
-                suggested = [];
-                Rebuild();
-            };
-            suggestionList.Children.Add(button);
-        }
-        suggestions.Visibility = suggested.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>誰打得開（R137.3）：照伺服器允許的（舊的伺服器：公司裡登入的人，後台允許時加知道連結的任何人）；現在的權限已經不允許時照樣列出來</summary>
@@ -580,41 +508,42 @@ public sealed class ShareDialog
         }
         body.Children.Add(list);
         body.Children.Add(recipientsInput);
-        if (emails.Count > 0)
-            body.Children.Add(Sheet.Pill(L.T("加入名單"), click: async () =>
-            {
-                var added = emails.ToList();
-                // 按鈕的 async 動作同 async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
-                try
-                {
-                    emails.Clear();
-                    error = null;
-                    Rebuild();
-                    added = await host.Controller.AddShareRecipients(meetingId, added);
-                    foreach (var email in added) if (!emails.Contains(email)) emails.Add(email);
-                    Rebuild();
-                }
-                catch (Exception e)
-                {
-                    Log.Error($"add share recipients failed: {e.GetType().Name}");
-                    foreach (var email in added) if (!emails.Contains(email)) emails.Add(email);
-                    Ui.Guard(() => ShowError(e.Message));
-                }
-            }));
+        var add = Sheet.Pill(L.T("加入名單"), click: AddRecipients);
+        add.HorizontalAlignment = HorizontalAlignment.Left;
+        body.Children.Add(addHost = Ui.Reasoned(add, null));
         body.Children.Add(new Border { Height = 1, Background = Ui.Divider });
         if (detail.Link is { } link)
         {
             var url = Ui.Text(link.Url, 13, wrap: false, select: true);
             url.FontFamily = new FontFamily("Consolas");
             url.VerticalAlignment = VerticalAlignment.Center;
-            var copy = Sheet.Pill(L.T("拷貝"), compact: true, click: () =>
+            var copy = Sheet.Pill(L.T("拷貝"), compact: true);
+            copy.Click += async (_, _) =>
             {
-                var package = new DataPackage();
-                package.SetText(link.Url);
-                Clipboard.SetContent(package);
-                window.ShowNotice(L.T("已拷貝連結"));
+                // 事件裡的 async 同 async void：沒接到的例外會直接結束 app（剪貼簿被別的程式佔著時會丟）
+                try
+                {
+                    var package = new DataPackage();
+                    package.SetText(link.Url);
+                    Clipboard.SetContent(package);
+                    // 主視窗的提示被這個對話框蓋住：按鈕寫「已拷貝」一下（M§140）
+                    copy.Content = L.T("已拷貝");
+                    await Task.Delay(1500);
+                    copy.Content = L.T("拷貝");
+                }
+                catch (Exception e) { Log.Error($"copy share link failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
+            };
+            // 停止之後再建立是另一個網址，已經傳出去的救不回來：先確認（R160.21；同一個對話框裡換頁，同「停止分享…」）
+            var stop = Ui.Link(L.T("停止連結…"), () =>
+            {
+                confirm = (L.T("停止這個連結？"), L.T("已經拿到連結的人都會打不開；之後再建立連結，網址會不一樣。名單上的人不受影響。"), L.T("停止連結"), true, () =>
+                {
+                    (confirm, editingPassword) = (null, false);
+                    Rebuild();
+                    _ = host.Controller.SetShareLink(meetingId, null);
+                });
+                Rebuild();
             });
-            var stop = Ui.Link(L.T("停止連結"), () => { editingPassword = false; _ = host.Controller.SetShareLink(meetingId, null); });
             stop.VerticalAlignment = VerticalAlignment.Center;
             var picker = AccessPicker(editingPassword && link.Access != "password" ? "password" : link.Access, value =>
             {
@@ -702,7 +631,7 @@ public sealed class ShareDialog
         var file = Ui.Link(L.T("用 email 寄出…"), () => { emailPage = true; Rebuild(); });
         file.VerticalAlignment = VerticalAlignment.Center;
         FrameworkElement left = file;
-        var buttons = new List<Button>();
+        var buttons = new List<FrameworkElement>();
         if (controller.Sharing is not null && Detail is { } detail)
         {
             var stop = Ui.Link(L.T("停止分享…"), () =>
@@ -729,54 +658,90 @@ public sealed class ShareDialog
         buttons.Add(Sheet.Pill(newShare ? L.T("取消") : L.T("完成"), click: sheet.Close));
         if (newShare)
         {
-            var share = Sheet.Pill(L.T("分享"), Sheet.Kind.Primary, click: () =>
-            {
-                AddDraft();
-                if (host.Settings.Flag(AppController.ShareNoticeShownKey, false)) Share();
-                else
-                {
-                    confirm = (host.Enterprise.Named(L.T("透過公司的伺服器分享？"), L.T("透過拾音雲端分享？")),
-                        host.Enterprise.IsCloud ? L.T("這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")
-                            : L.F("這場會議會存在 %@（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。", host.Enterprise.Host),
-                        L.T("分享"), false, () =>
-                        {
-                            host.Settings.Set(AppController.ShareNoticeShownKey, true);
-                            confirm = null;
-                            Share();
-                        });
-                    Rebuild();
-                }
-            });
-            share.IsEnabled = !busy && loaded && !PasswordMissing;
-            if (withLink && access == "password") needsPassword.Add(share);
-            sheet.Primary = share;
-            buttons.Add(share);
+            share = Sheet.Pill(L.T("分享"), Sheet.Kind.Primary, click: StartSharing);
+            buttons.Add(shareHost = Ui.Reasoned(share, null));
         }
         else sheet.Primary = null;
         return Sheet.Buttons(left, [.. buttons]);
     }
 
+    /// <summary>「分享」、輸入框空著時按 Enter：打好的信箱先收進名單；第一次先在同一個對話框裡說明</summary>
+    void StartSharing()
+    {
+        if (!loaded || Detail is not null || host.Controller.ShareBusy || ShareBlocked is not null) return;
+        recipients.TakeDraft();
+        if (host.Settings.Flag(AppController.ShareNoticeShownKey, false))
+        {
+            Share();
+            return;
+        }
+        confirm = (host.Enterprise.Named(L.T("透過公司的伺服器分享？"), L.T("透過拾音雲端分享？")),
+            host.Enterprise.IsCloud ? L.T("這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")
+                : L.F("這場會議會存在 %@（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。", host.Enterprise.Host),
+            L.T("分享"), false, () =>
+            {
+                host.Settings.Set(AppController.ShareNoticeShownKey, true);
+                confirm = null;
+                Share();
+            });
+        Rebuild();
+    }
+
     /// <summary>送出：信箱先拿出來，伺服器沒收下的放回欄位</summary>
     public async void Share()
     {
-        if (PasswordMissing) return;
-        var list = emails.ToList();
+        if (PasswordMissing || creating) return;
+        var list = recipients.Emails.ToList();
         // async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
         try
         {
             error = null;
+            creating = true;
             var (link, secret) = (withLink && CanLink ? access : null, password);
-            emails.Clear();
+            recipients.Clear();
             Rebuild();
             list = await host.Controller.ShareMeeting(meetingId, list, link, days, contents, link == "password" ? secret : null, viewOnly);
-            foreach (var email in list) if (!emails.Contains(email)) emails.Add(email);
+            creating = false;
+            recipients.AddEmails(list);
             Rebuild();
         }
         catch (Exception e)
         {
+            creating = false;
             Log.Error($"share failed: {e.GetType().Name}");
-            foreach (var email in list) if (!emails.Contains(email)) emails.Add(email);
-            Ui.Guard(() => ShowError(e.Message));
+            Ui.Guard(() =>
+            {
+                recipients.AddEmails(list);
+                ShowError(e.Message);
+            });
+        }
+    }
+
+    /// <summary>「加入名單」：伺服器沒收下的放回欄位</summary>
+    async void AddRecipients()
+    {
+        if (ShareRecipients.Unfinished(recipients.Box.Text) is not null) return;
+        recipients.TakeDraft();
+        var added = recipients.Emails.ToList();
+        if (added.Count == 0) return;
+        // async void：沒預期的例外在這裡接住，寫在對話框裡；信箱放回欄位
+        try
+        {
+            recipients.Clear();
+            error = null;
+            Rebuild();
+            added = await host.Controller.AddShareRecipients(meetingId, added);
+            recipients.AddEmails(added);
+            Rebuild();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"add share recipients failed: {e.GetType().Name}");
+            Ui.Guard(() =>
+            {
+                recipients.AddEmails(added);
+                ShowError(e.Message);
+            });
         }
     }
 
@@ -785,7 +750,7 @@ public sealed class ShareDialog
     /// <summary>控制通道：信箱放進欄位（同打字後按 Enter）</summary>
     public void DebugAddEmails(IEnumerable<string> list)
     {
-        foreach (var email in list) Add(email);
+        recipients.AddEmails(list);
         Rebuild();
     }
 
