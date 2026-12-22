@@ -1500,6 +1500,54 @@ public sealed class ServicesTests : IDisposable
         Assert.Empty(Directory.GetFiles(paths.Audio, $"{id}.*"));
     }
 
+    /// <summary>設定檔讀不到（被別的程式開著）：這次用預設值、不存檔，原本的設定不能被蓋掉；內容壞了的留一份</summary>
+    [Fact]
+    public void UnreadableSettingsAreNotOverwritten()
+    {
+        var file = Path.Combine(home.Path, "settings-locked.json");
+        File.WriteAllText(file, "{\"interfaceLanguage\":\"en\"}");
+        if (OperatingSystem.IsWindows())
+        {
+            using var held = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+            AppSettings.Load(file).Set("interfaceLanguage", "zh-Hant");
+        }
+        else
+        {
+            File.SetUnixFileMode(file, UnixFileMode.None);
+            try { AppSettings.Load(file).Set("interfaceLanguage", "zh-Hant"); }
+            finally { File.SetUnixFileMode(file, UnixFileMode.UserRead | UnixFileMode.UserWrite); }
+        }
+        Assert.Equal("en", AppSettings.Load(file).String("interfaceLanguage"));
+        File.WriteAllText(file, "{壞掉");
+        AppSettings.Load(file).Set("interfaceLanguage", "zh-Hant");
+        Assert.Equal("zh-Hant", AppSettings.Load(file).String("interfaceLanguage"));
+        Assert.Equal("{壞掉", File.ReadAllText(file + ".bad"));
+    }
+
+    /// <summary>存設定時寫不進去（防毒擋著、權限）：不丟例外，這次的值留在記憶體，之後寫得進去時一起寫</summary>
+    [Fact]
+    public void SettingsKeepWorkingWhenTheFileCannotBeWritten()
+    {
+        if (OperatingSystem.IsWindows()) return;   // 用資料夾的權限模擬，只有 Mac 上跑
+        var folder = Directory.CreateDirectory(Path.Combine(home.Path, "settings-readonly")).FullName;
+        var file = Path.Combine(folder, "settings.json");
+        var settings = AppSettings.Load(file);
+        settings.Set("a", "1");
+        File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+        try
+        {
+            settings.Set("b", "2");
+            Assert.Equal("2", settings.String("b"));
+        }
+        finally { File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); }
+        settings.Set("c", "3");
+        var saved = AppSettings.Load(file);
+        Assert.Equal(["1", "2", "3"], new[] { saved.String("a"), saved.String("b"), saved.String("c") });
+        // 刪暫存的資料夾：刪不掉回 false，不丟例外；沒有的算刪好了
+        Assert.True(Shiyin.IO.LocalFiles.TryDeleteFolder(folder));
+        Assert.True(Shiyin.IO.LocalFiles.TryDeleteFolder(folder));
+    }
+
     /// <summary>從唯讀的來源匯入：複製進來的不能還是唯讀，之後才刪得掉</summary>
     [Fact]
     public void ImportedRecordingsAreNotReadOnly()

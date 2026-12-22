@@ -92,6 +92,8 @@ public sealed partial class AppController
         catch (Exception e) when (e is EnterpriseException or HttpRequestException)
         {
             Log.Error($"share detail failed: {e.GetType().Name}");
+            // 等的時候停止分享了、換了伺服器：不是這一份，不記
+            if (ShareId(meetingId) != id) return;
             lock (shareGate) unreadShares.Add(meetingId);
             SharesChanged?.Invoke();
         }
@@ -146,12 +148,6 @@ public sealed partial class AppController
         SetShareProgress(null);
     }
 
-    static void DeleteQuietly(string path)
-    {
-        try { File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
-
     /// <summary>
     /// 「分享」（R125.2）：打包、上傳、記下來，再加名單、建連結。回傳沒加進名單的信箱（放回欄位讓人改）；
     /// 沒傳完（取消、失敗）的分享請伺服器刪掉，不留半套。
@@ -160,7 +156,7 @@ public sealed partial class AppController
     public async Task<List<string>> ShareMeeting(long meetingId, IReadOnlyList<string> emails, string? link, int? days, EnterpriseShares.Contents contents,
         string? password = null, bool viewOnly = false)
     {
-        if (Sharing is null || Shares is not { } api || ShareServer is not { } server || ShareBusy) return [.. emails];
+        if (Sharing is null || Shares is not { } api || ShareServer is not { } server || ShareBusy || ShareUnread(meetingId)) return [.. emails];
         var cancel = BeginShare();
         try
         {
@@ -187,7 +183,7 @@ public sealed partial class AppController
                     cancel.ThrowIfCancellationRequested();
                     Db.RecordShare(meetingId, server, id);
                 }
-                finally { DeleteQuietly(file); }
+                finally { LocalFiles.TryDelete(file); }
             }
             catch (Exception e) when (e is OperationCanceledException or EnterpriseException or ExportException or IOException
                                           or MeetingPackage.PackageException or UnauthorizedAccessException)
@@ -242,7 +238,7 @@ public sealed partial class AppController
                 await api.StartVersion(id, body, cancel);
                 await api.Upload(id, file, bytes, value => SetShareProgress(value), cancel);
             }
-            finally { DeleteQuietly(file); }
+            finally { LocalFiles.TryDelete(file); }
             Notice?.Invoke(L.T("已更新分享的內容"));
         }
         catch (OperationCanceledException) { }
@@ -421,16 +417,16 @@ public sealed partial class AppController
             var prefix = $"shared-{link.Id}-v";
             var file = Path.Combine(Paths.Tmp, $"{prefix}{version}.shiyin");
             foreach (var old in Directory.GetFiles(Paths.Tmp, prefix + "*").Where(f => !string.Equals(f, file, StringComparison.OrdinalIgnoreCase)))
-                DeleteQuietly(old);
+                LocalFiles.TryDelete(old);
             var downloaded = await api.Download(link, file, bytes, version, value => SetShareProgress(value), cancel);
             Shiyin.Model.Meeting meeting;
             try { meeting = await Task.Run(() => MeetingPackage.Import(file, Db, Paths, folder, from, link.Id), cancel); }
             catch (Exception e) when (e is MeetingPackage.PackageException or InvalidDataException or System.Text.Json.JsonException)
             {
-                DeleteQuietly(file);   // 壞掉的封包不能一直接下去
+                LocalFiles.TryDelete(file);   // 壞掉的封包不能一直接下去
                 throw;
             }
-            DeleteQuietly(file);
+            LocalFiles.TryDelete(file);
             await api.Imported(link, downloaded);
             Usage?.ShareEvent(viaLink ? "linkImported" : "imported");
             if (replacing.Count > 0) MoveToTrash(replacing);

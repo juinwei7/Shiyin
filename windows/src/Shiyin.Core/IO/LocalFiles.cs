@@ -29,4 +29,25 @@ public static class LocalFiles
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
+
+    /// <summary>
+    /// 刪暫存的資料夾；刪不掉（防毒正在掃、權限）回傳 false，不丟例外：多半寫在 finally 裡，
+    /// 丟出來會把已經轉好的結果蓋成失敗。留下來的下次啟動會清（2026-12-22 code review）
+    /// </summary>
+    public static bool TryDeleteFolder(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>搬回原來的地方（出錯時還原用）；搬不動回傳 false，不丟例外，不擋住後面的還原</summary>
+    public static bool TryMove(string from, string to)
+    {
+        try { File.Move(from, to); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
 }

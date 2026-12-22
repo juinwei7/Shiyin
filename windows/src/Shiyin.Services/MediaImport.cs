@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using Shiyin.IO;
 using Shiyin.Localization;
 
 namespace Shiyin.Services;
@@ -216,7 +217,7 @@ public static class MediaTool
             settings.Set(AppSettings.MediaToolCheckedAtKey, DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ"));
             Log.Info($"yt-dlp {version} installed");
         }
-        finally { try { System.IO.Directory.Delete(work, true); } catch (IOException) { } }
+        finally { LocalFiles.TryDeleteFolder(work); }
     }
 
     /// <summary>

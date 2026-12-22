@@ -504,7 +504,7 @@ public sealed partial class JobRunner
         catch when (trimmed is not null)
         {
             // 確認到一半按了取消：複製出來的前段（可能幾百 MB）不留
-            try { Directory.Delete(Path.GetDirectoryName(trimmed)!, true); } catch (IOException) { }
+            LocalFiles.TryDeleteFolder(Path.GetDirectoryName(trimmed)!);
             throw;
         }
         if (detected is { } detectedLanguage)
@@ -561,7 +561,7 @@ public sealed partial class JobRunner
         }
         finally
         {
-            if (trimmed is not null) try { Directory.Delete(Path.GetDirectoryName(trimmed)!, true); } catch (IOException) { }
+            if (trimmed is not null) LocalFiles.TryDeleteFolder(Path.GetDirectoryName(trimmed)!);
             if (job.Id is long jobId) lock (gate) localJobs.Remove(jobId);
         }
         if (ran is not { } result) return;
@@ -668,7 +668,7 @@ public sealed partial class JobRunner
         }
         finally
         {
-            try { Directory.Delete(folder, true); } catch (IOException) { }
+            LocalFiles.TryDeleteFolder(folder);
         }
     }
 

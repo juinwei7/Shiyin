@@ -81,6 +81,8 @@ public sealed partial class EnterpriseTests
         public string? CreateId;
         /// <summary>詳情回這段原文（不合理的回應）</summary>
         public string? DetailBody;
+        /// <summary>詳情先等這麼久再回（測讀到一半停止分享）</summary>
+        public int DetailDelayMs;
         public string? LastPeopleQuery;
 
         async Task<bool> HandleShare(HttpListenerContext c, string method, string path, byte[] body, bool authorized)
@@ -159,6 +161,7 @@ public sealed partial class EnterpriseTests
             switch (method, rest)
             {
                 case ("GET", ""):
+                    if (DetailDelayMs > 0) await Task.Delay(DetailDelayMs);
                     if (DetailBody is not null) { await Text(c, 200, DetailBody); return true; }
                     await Json(c, 200, Detail(share));
                     return true;
@@ -600,12 +603,21 @@ public sealed partial class EnterpriseTests
         Assert.Empty(await controller.ShareMeeting(id, ["bob@example.com"], null, 7, new EnterpriseShares.Contents()));
         Assert.Null(controller.ShareDetail(id));
         Assert.True(controller.ShareUnread(id));
-        Assert.NotNull(controller.ShareId(id));
+        var first = Assert.IsType<string>(controller.ShareId(id));
+        // 讀不到時不能再分享一份：原本那份會看不到、停不掉
+        Assert.Equal(["amy@example.com"], await controller.ShareMeeting(id, ["amy@example.com"], null, 7, new EnterpriseShares.Contents()));
+        Assert.Equal(first, controller.ShareId(id));
+        Assert.Single(fake.Shares);
         fake.DetailBody = null;
         await controller.LoadShareDetail(id);
         Assert.False(controller.ShareUnread(id));
         Assert.Equal("bob@example.com", Assert.Single(controller.ShareDetail(id)!.Recipients).Email);
+        // 還在讀的時候停止分享了：讀失敗回來不能又記成「分享過、讀不到」
+        fake.DetailBody = "壞掉的回應";
+        fake.DetailDelayMs = 400;
+        var reading = controller.LoadShareDetail(id);
         await controller.StopSharing(id);
+        await reading;
         Assert.False(controller.ShareUnread(id));
         Assert.Null(controller.ShareId(id));
     }

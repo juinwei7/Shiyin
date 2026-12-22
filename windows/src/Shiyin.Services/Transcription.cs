@@ -309,7 +309,7 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
         }
         finally
         {
-            try { Directory.Delete(folder, true); } catch (IOException) { }
+            LocalFiles.TryDeleteFolder(folder);
         }
     }
 

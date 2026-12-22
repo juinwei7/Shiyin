@@ -31,7 +31,7 @@ public static class AudioTrim
         }
         catch
         {
-            try { Directory.Delete(dir, true); } catch (IOException) { }
+            LocalFiles.TryDeleteFolder(dir);
             throw;
         }
         return output;

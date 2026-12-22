@@ -1,3 +1,5 @@
+using Shiyin.IO;
+
 namespace Shiyin.Services;
 
 /// <summary>
@@ -17,7 +19,7 @@ public static class Log
             Directory.CreateDirectory(logsDirectory);
             foreach (var file in Directory.GetFiles(logsDirectory, "shiyin-*.log"))
                 if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-7))
-                    try { File.Delete(file); } catch (IOException) { }
+                    LocalFiles.TryDelete(file);
         }
     }
 
@@ -32,7 +34,7 @@ public static class Log
         {
             if (directory is null) return;
             try { File.AppendAllText(Path.Combine(directory, $"shiyin-{DateTime.Now:yyyy-MM-dd}.log"), line + Environment.NewLine); }
-            catch (IOException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 }

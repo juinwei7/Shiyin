@@ -77,7 +77,7 @@ public sealed class ShareDialog
 
     EnterpriseShares.Detail? Detail => host.Controller.ShareDetail(meetingId);
     /// <summary>分享過、讀不到狀態（R160.25）</summary>
-    bool Unread => host.Controller.ShareUnread(meetingId);
+    bool Unread => loaded && host.Controller.ShareUnread(meetingId);   // 這次還在讀時不拿上一次的失敗當結果
     bool retrying;
 
     ShareDialog(MainWindow window, long meetingId)
@@ -103,7 +103,7 @@ public sealed class ShareDialog
             if (ShowsEmail) { if (!host.Controller.ShareBusy && ChosenAttachments.Count > 0) WriteEmail(); return; }
             if (recipients.HasDraft) { recipients.AddDraft(); return; }
             if (host.Controller.Sharing is null || !loaded) return;
-            if (Detail is null) StartSharing(); else AddRecipients();
+            if (Detail is not null) AddRecipients(); else StartSharing();
         };
         sheet.SelectOnFocus = false;
     }
@@ -228,6 +228,7 @@ public sealed class ShareDialog
         var again = Sheet.Pill(L.T("再試一次"), click: async () =>
         {
             retrying = true;
+            error = null;
             Rebuild();
             await host.Controller.LoadShareDetail(meetingId);
             retrying = false;
@@ -691,7 +692,7 @@ public sealed class ShareDialog
     /// <summary>「分享」、輸入框空著時按 Enter：打好的信箱先收進名單；第一次先在同一個對話框裡說明</summary>
     void StartSharing()
     {
-        if (!loaded || Detail is not null || host.Controller.ShareBusy || ShareBlocked is not null) return;
+        if (!loaded || Detail is not null || Unread || host.Controller.ShareBusy || ShareBlocked is not null) return;
         recipients.TakeDraft();
         if (host.Settings.Flag(AppController.ShareNoticeShownKey, false))
         {

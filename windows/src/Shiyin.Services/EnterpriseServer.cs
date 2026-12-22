@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Shiyin.IO;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -306,7 +307,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     {
         if (LogoDirectory is null || !Directory.Exists(LogoDirectory)) return;
         foreach (var file in Directory.GetFiles(LogoDirectory, "company-logo-*"))
-            if (file != keep) try { File.Delete(file); } catch (IOException) { }
+            if (file != keep) LocalFiles.TryDelete(file);
     }
 
     /// <summary>錯誤訊息用雲端的說法：登入的是雲端，或是正在連雲端的網址（登入雲端時還沒有帳號）</summary>
@@ -493,7 +494,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         // 其他的一定都換好了；拿著舊代別的，要到 token 之後會再比一次（2026-12-22 code review）
         lock (gate)
         {
-            secrets.Save(CredentialAccount, tokens.Refresh);
+            secrets.Save(CredentialAccount, tokens.Refresh);   // 存不進去會丟例外：其他的都還沒換，維持原本的登入
             settings.Set(UrlKey, attempt.Base.ToString().TrimEnd('/'));
             // 換了一台：上一台的工作區、帳號資料不能帶過去（M§109.2）
             settings.Remove(CloudService.WorkspaceKey);

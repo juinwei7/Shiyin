@@ -1,3 +1,4 @@
+using Shiyin.IO;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -105,7 +106,7 @@ public sealed partial class AppController
             catch
             {
                 // 資料庫寫不進去（磁碟滿時常一起發生）：搬回 recording，下次開啟由復原流程接回（M§20.3）。會議改到一半的話改回去
-                try { File.Move(destination, file); } catch (IOException) { }
+                LocalFiles.TryMove(destination, file);
                 try { Db.UpdateMeeting(original); } catch (Microsoft.Data.Sqlite.SqliteException) { }
                 throw;
             }
@@ -164,7 +165,7 @@ public sealed partial class AppController
                     catch
                     {
                         // 搬回 recording、會議改回去，下次開啟再試（M§20.6）
-                        try { File.Move(destination, file); } catch (IOException) { }
+                        LocalFiles.TryMove(destination, file);
                         try { Db.UpdateMeeting(original); } catch (Microsoft.Data.Sqlite.SqliteException) { }
                         throw;
                     }
@@ -175,12 +176,12 @@ public sealed partial class AppController
                 }
                 Notice?.Invoke(L.T("找到上次沒有正常結束的錄音，已經復原並開始轉錄。"));
             }
-            catch (Exception e) when (e is IOException or WavRepair.RepairException or ImportException or Microsoft.Data.Sqlite.SqliteException)
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or WavRepair.RepairException or ImportException or Microsoft.Data.Sqlite.SqliteException)
             {
                 Log.Error($"recover recording failed: {e.GetType().Name}");
                 // 只有標頭、沒有聲音（錄音開始一兩秒內就當掉，資料還在緩衝區）：沒有東西可以復原，刪掉，空的會議在下面一起清掉。
                 // Mac 會一直留著、每次開啟都再失敗一次（design-windows §6）
-                try { if (new FileInfo(file).Length <= 44) File.Delete(file); } catch (IOException) { }
+                try { if (new FileInfo(file).Length <= 44) LocalFiles.TryDelete(file); } catch (IOException) { }
             }
         }
         // 錄音中途當掉、連錄音檔都沒有的空會議（M§20.6）；recording 裡還有錄音檔的會議是這次沒復原成功的，留著下次再試
@@ -197,10 +198,8 @@ public sealed partial class AppController
     {
         if (!Directory.Exists(Paths.Tmp)) return;
         foreach (var entry in Directory.EnumerateFileSystemEntries(Paths.Tmp))
-            try
-            {
-                if (Directory.Exists(entry)) Directory.Delete(entry, true); else File.Delete(entry);
-            }
-            catch (IOException) { }
+        {
+            if (Directory.Exists(entry)) LocalFiles.TryDeleteFolder(entry); else LocalFiles.TryDelete(entry);
+        }
     }
 }

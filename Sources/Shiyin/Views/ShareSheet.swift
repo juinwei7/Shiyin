@@ -42,7 +42,8 @@ struct ShareSheet: View {
     private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : loadedMeeting }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
     /// 分享過、讀不到狀態（R160.25）
-    private var unread: Bool { detail == nil && model.unreadShares.contains(meetingId) }
+    /// 這次還在讀時不拿上一次的失敗當結果
+    private var unread: Bool { loaded && detail == nil && model.unreadShares.contains(meetingId) }
     @State private var retrying = false
 
     var body: some View {
@@ -261,7 +262,7 @@ struct ShareSheet: View {
     }
 
     private func startSharing() {
-        guard shareBlocked == nil, loaded, !model.shareBusy else { return }
+        guard shareBlocked == nil, loaded, !unread, !model.shareBusy else { return }
         ColleagueEmailsField.take(&draft, into: &emails)
         if UserDefaults.standard.bool(forKey: AppSettings.shareNoticeShown) { share() } else { confirmShareNotice() }
     }

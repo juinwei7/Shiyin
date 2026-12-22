@@ -63,7 +63,7 @@ public sealed class VelopackUpdates : IUpdatePlatform
     {
         if (pending?.TargetFullRelease is not { } asset) return;
         if (VelopackLocator.Current.PackagesDir is not { } packages) return;
-        try { File.Delete(Path.Combine(packages, asset.FileName)); } catch (IOException) { }
+        Shiyin.IO.LocalFiles.TryDelete(Path.Combine(packages, asset.FileName));
     }
 
     public void ApplyAndRestart(string version)

@@ -155,7 +155,7 @@ public sealed partial class AppController
         finally
         {
             ApplyingEdit = null;
-            foreach (var dir in temps) try { Directory.Delete(dir, recursive: true); } catch (IOException) { }
+            foreach (var dir in temps) LocalFiles.TryDeleteFolder(dir);
             Changed?.Invoke(id);
         }
     }

@@ -46,7 +46,8 @@ extension AppModel {
             unreadShares.remove(meetingId)
         } catch {
             log.error("share detail failed: \(error.localizedDescription)")
-            unreadShares.insert(meetingId)
+            // 換會議時取消的不算讀不到；等的時候停止分享了、換了伺服器：不是這一份，不記
+            if !Task.isCancelled, shareId(meetingId) == id { unreadShares.insert(meetingId) }
         }
     }
 
@@ -90,7 +91,7 @@ extension AppModel {
     /// password：連結是「知道連結和密碼的人」時的密碼；viewOnly：只能看，不能下載或匯入（R137）
     func shareMeeting(_ meetingId: Int64, emails: [String], link: String?, password: String? = nil, days: Int?, contents: EnterpriseShares.Contents,
                       viewOnly: Bool = false) async -> [String] {
-        guard sharing != nil, let server = shareServer, !shareBusy else { return emails }
+        guard sharing != nil, let server = shareServer, !shareBusy, shareDetails[meetingId] != nil || !unreadShares.contains(meetingId) else { return emails }
         shareBusy = true
         shareProgress = 0
         defer { shareBusy = false; shareProgress = nil }

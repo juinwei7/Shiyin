@@ -109,12 +109,24 @@ public sealed class AppSettings
     /// <summary>讀 settings.json；讀不出來（壞掉）就當成沒有設定，寫入時會換掉</summary>
     public static AppSettings Load(string path, IReadOnlyDictionary<string, string>? overrides = null)
     {
-        JsonObject values;
-        try { values = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? [] : []; }
-        catch (Exception e) when (e is JsonException or IOException)
+        string? text = null;
+        // 防毒、備份程式剛好開著：等一下再讀。一直讀不到就用預設值、這次不存檔，不然之後改任何一項都會把原本的設定整份蓋掉
+        for (var attempt = 0; File.Exists(path); attempt++)
+            try { text = File.ReadAllText(path); break; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                if (attempt < 5) { Thread.Sleep(100); continue; }
+                Log.Error($"settings unreadable, not saving this run: {e.GetType().Name}");
+                return new AppSettings(null, [], overrides);
+            }
+        JsonObject values = [];
+        try { if (text is not null) values = JsonNode.Parse(text) as JsonObject ?? []; }
+        catch (JsonException)
         {
-            Log.Error($"settings unreadable: {e.GetType().Name}");
-            values = [];
+            // 內容壞了：從預設值開始，原本的留一份（settings.json.bad）
+            Log.Error("settings are not valid JSON, starting over");
+            try { File.Copy(path, path + ".bad", overwrite: true); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         return new AppSettings(path, values, overrides);
     }
@@ -228,8 +240,10 @@ public sealed class AppSettings
             }
             File.Move(temp, path, overwrite: true);
         }
-        catch (IOException e)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
+            // 防毒正在掃時換檔名會丟 UnauthorizedAccessException：這次只在記憶體，下次改設定時一起寫。不能丟出去，
+            // 登入換到一半會停在中間（2026-12-22 code review）
             Log.Error($"settings write failed: {e.GetType().Name}");
         }
     }
