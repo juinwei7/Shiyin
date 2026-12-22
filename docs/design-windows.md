@@ -1594,3 +1594,28 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - `AppHost`：`ReportUsageState()` = `Usage.SetState(StateOf(Settings.SummarizerProblem, Usage.ProviderKind(Settings.Provider), Enterprise.Kind))`（例外只記 log）；接 `Settings.Changed`、`Settings.SummarizerChanged`、`Enterprise.Changed`，用 `System.Threading.Timer` 把 0.3 秒內接著來的合成一次（`Changed` 什麼鍵都會來），`Usage.Touch()` 之前也呼叫一次。`CloudOfferShown` 在統計關著時不標記。
 - 「用拾音雲端整理」：`NotesTabs.CloudOffer` → `shown`；`ConfirmCloudOffer` 開確認前 `tapped`、確認後 `confirmed`；`AccountSignIn.UseCloud` 有那一場時 `switched`／`failed`；`Fail`（從 `CloudOffer` 開始的）、`Program.EnterpriseSignedIn` 的 `CloudOffer` 帶錯誤 → `failed`；`Cancel`（從 `CloudOffer` 開始、正在登入）→ `cancelled`。
 - 測試：`UsageStatsTests`（`state` 的格式同 Mac、存檔讀回、過午夜沿用、沒有值不送、`StateOf` 的表同 Mac 的單元測試、`cloudOffer` 的 `shown` 一天最多 1）。
+
+### 11.87 反應速度、資料不會不見（2026-12-22 審查；M§20.14、§35.1、§117.3、§118、§128.4）
+
+Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
+
+- **畫面**
+  - 「我的筆記」（`UserNotesBox`）：輸入框一直是同一個，整頁重畫只換它的外框；打的字還沒存（0.8 秒）時不拿資料庫的舊內容蓋回去。`Unsaved` 是 volatile 的旗標：雲端同步的執行緒來問「正在編輯嗎」（`Cloud.Editing`）時一起看，不能碰輸入框。
+  - 錄音中的工具列、提示列：狀態真的變了才重建（原本每次音量、逐字稿更新都換新的按鈕，按下去的那一下會落空、Tab 的焦點會掉）。播放列、錄音島的計時器沒有東西要動時停掉。
+  - 搜尋：停 0.2 秒才查，在背景執行緒（`SearchStore`），結果一樣時清單不重建。右鍵選單打開時才建內容。
+  - 會議清單：待確認的題數有快取、詞彙建議只讀要用的三欄、雲端的階段連續變化合併成一次重畫。「重建搜尋索引」在背景跑。
+- **資料**
+  - 領工作（`ClaimNext`）先讀再寫：沒有工作時不拿寫入鎖。升級前的備份只留最近 3 份（M§118.4）。
+  - 壓縮（`IAudioCompressor.Seconds`）：壓好的長度跟原本差超過 1%（至少 1 秒）就留原檔；壓好時工作已經取消、會議刪了就不換檔。匯入唯讀的檔案，複製後拿掉唯讀（`LocalFiles`），不然之後刪不掉；清垃圾桶每場各自接例外。
+  - 結束拾音、更新重開之前先存沒存的字（`MainWindow.FlushDrafts`，`Program.Quit`、`Updater.BeforeRestart`）。
+  - 合併說話者照被合併進去的那位原本的「不要用這段聲音認他」；復原說話者的調整（`speaker_undo`）多存 `learnVoice`、`suggestedName`、`suggestionReason`、`suggestionTime`，舊的快照沒有就照預設（鍵同 Mac；標準答案的 `db/` 有這份快照，Mac 重跑 dump-golden 之後才會一樣）。
+- **子程序、睡眠**：`ProcessRunner` 的逾時從啟動就算、寫標準輸入時也算；程式結束後最多再等 2 秒讀完輸出（子程序把管線留著時不會一直等）。等企業伺服器轉錄時不擋電腦睡眠（`RunningJob.KeepAwake`／`End`）。
+- **轉錄**
+  - 即時逐字稿：辨識丟例外原本會讓整個 app 當掉（在自己的執行緒上），改成通知 `Recorder` 重新開始，最多 3 次；中斷期間自動停止改看聲音（M§35.1）。停止時最後一句照樣存。
+  - 用企業伺服器、拾音雲端轉的，換了語言不下載這台的模型；改在這台轉時才下載那個語言用的（原本固定下載 Breeze）。伺服器回「沒有內容」時刪掉伺服器上那份、清掉 `RemoteId`。確認語言到一半取消，複製出來的前段一起刪。
+- **雲端紀錄**（M§117.3、M§128.4）
+  - 一輪開始時記下登入的代別（`EnterpriseServer.LoginGeneration`，登入、登出、登入失效各加一），這一輪的請求都帶著；不一樣了就丟 `OperationCanceledException`、整輪停下來。換 token、送出請求的途中重新登入：上一次登入的結果不用，也不會把新的登入當成失效。「與我分享」的清單同樣比對。「刪除雲端上的紀錄」等正在跑的那一輪結束。
+  - 內容：下載前記 `cloud_version`，套用的交易最前面再比一次（`MeetingPackage.Apply` 的 `check`），變了就這次不套用、下一輪照改的時間比。錄音：`SetCloudAudioFile` 一個交易寫完，原本的 `dirty` 照舊；下載前後都看有沒有在播、在剪這份錄音，下載完這場換過錄音就不放。
+  - 同名資料夾、不同的雲端 id：清單裡沒有它原本的 id 時改用清單的（`ReplaceFolderCloudId`），裡面的會議標成要重傳。共用資料夾不換（由 `GET shared` 決定）。
+- **還沒改、要實機確認**：`WasapiSource.Concerns` 在麥克風用系統預設時，任何裝置的狀態變了（接上螢幕的喇叭、藍牙耳機斷線）都會讓錄音重開一次。只看正在錄的那個裝置應該就夠，但要在真的電腦上確認：拔掉正在用的預設麥克風時，`DefaultDeviceChanged` 一定會來（虛擬機沒有音效裝置，測不出來）。
+- **測試**：`PerformanceTests`、`ProcessRunnerTests`、`RecorderTests`（即時逐字稿中斷）、`AppTests.MergingAndUndoingKeepTheVoiceChoice`、`EnterpriseTests`（`EditsMadeWhileDownloadingAreKept`、`SwitchingAccountsStopsTheRound`、`SigningInWhileRefreshingKeepsTheNewLogin`、`DeletingRemoteWaitsForTheRunningRound`、`SameNameFolderWithAnotherCloudIdIsAdopted`、`EmptyResultIsRemovedFromTheServer`）。
