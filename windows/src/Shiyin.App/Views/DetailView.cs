@@ -939,6 +939,8 @@ public sealed class RecordingPanel
     readonly Button pause = new();
     readonly TextBlock warning = Ui.Text("", 12, maxLines: 2);
     readonly StackPanel hints = new();
+    /// <summary>提示列現在顯示的是什麼（BuildHints）</summary>
+    string? hintsSignature;
     readonly StackPanel lines = new() { Spacing = 8, Padding = new Thickness(20) };
     readonly TextBlock volatileText = Ui.Text("", 14);
     readonly TextBlock volatileMark = Ui.Text("…", 13, color: Ui.Secondary, wrap: false);
@@ -1228,49 +1230,7 @@ public sealed class RecordingPanel
                 ? L.T("超過 15 秒沒有收到電腦的聲音：請確認線上會議有聲音在播") : r.LiveStatus);
         warning.Visibility = warning.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-        hints.Children.Clear();
-        var warm = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xB9, 0x7F, 0x06));
-        if (r.LanguageSwitch is var (from, to))
-            hints.Children.Add(new Border
-            {
-                Background = warm, Padding = new Thickness(16, 8, 16, 8),
-                Child = Ui.Bar(null, Ui.Text(L.F("聽起來是%@，即時逐字稿和會議語言已經改成%@", to.UiName(), to.UiName()), 13),
-                    Ui.Button(L.F("改回%@", from.UiName()), () => r.SwitchLanguage(from, LanguageSource.Manual))),
-            });
-        if (r.IdlePrompt)
-            // 忘了停止錄音（M§35.2、R48.1）
-            hints.Children.Add(new Border
-            {
-                Background = warm, Padding = new Thickness(16, 8, 16, 8),
-                Child = Ui.Bar(null, Ui.Text(L.T("好像沒人在說話了，要停止錄音嗎？再 15 分鐘沒人說話會自動停止。"), 13),
-                    Ui.Row(8, Ui.Button(L.T("繼續錄"), r.ContinueAfterIdle), Ui.Button(L.T("停止錄音"), r.Stop))),
-            });
-        if (r.StopCountdown is not null)
-            // 定時停止的時間到了、倒數中（M§84、R110.3）
-            hints.Children.Add(countdownRow);
-        UpdateCountdown();
-        if (r.Hint is Recorder.LevelHint hint)
-            hints.Children.Add(new Border
-            {
-                Background = warm, Padding = new Thickness(16, 8, 16, 8),
-                Child = Ui.Bar(null, Ui.Text(r.HintText(hint), 13), Ui.Button(L.T("知道了"), r.DismissLevelHint, tooltip: L.T("這場錄音不再提示這件事"))),
-            });
-        if (r.MicHint is { } micHint)
-        {
-            // 用藍牙耳機的麥克風錄現場會議（R58.3）：可以一鍵改用內建麥克風；不自動換（D104）
-            var builtIn = micHint.BuiltIn;
-            var use = builtIn is null ? null : Ui.Button(L.F("改用 %@", builtIn.Name), () =>
-            {
-                r.SwitchMicrophone(builtIn.Id);
-                window.ShowNotice(L.F("已改用 %@，之後的錄音也用這支", builtIn.Name));
-            });
-            hints.Children.Add(new Border
-            {
-                Background = warm, Padding = new Thickness(16, 8, 16, 8),
-                Child = Ui.Bar(null, Ui.Text(micHint.Text, 13),
-                    Ui.Row(8, use, Ui.Button(L.T("知道了"), r.DismissMicHint, tooltip: L.T("這場錄音不再提示這件事")))),
-            });
-        }
+        BuildHints(r);
 
         var all = r.LiveLines;
         // 提問那頁：有沒有定稿的句子變了才重新看能不能問（只看這一件事，不重建問答）
@@ -1315,6 +1275,60 @@ public sealed class RecordingPanel
         if (followLatest) scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
     }
 
+    /// <summary>
+    /// 提示列（換了語言、沒人說話、定時停止、收音、麥克風）：要顯示的跟上次一樣就不重建。
+    /// 這裡一秒被叫好幾次，每次都換成新的按鈕的話，按到一半按鈕被換掉會按不到
+    /// </summary>
+    void BuildHints(Recorder r)
+    {
+        var signature = string.Join('\u001F', Ui.ThemeKey, r.LanguageSwitch?.ToString(), r.IdlePrompt, r.StopCountdown is not null,
+            r.Hint is Recorder.LevelHint shown ? r.HintText(shown) : null, r.MicHint?.Text, r.MicHint?.BuiltIn?.Id);
+        UpdateCountdown();
+        if (signature == hintsSignature) return;
+        hintsSignature = signature;
+        hints.Children.Clear();
+        var warm = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xB9, 0x7F, 0x06));
+        if (r.LanguageSwitch is var (from, to))
+            hints.Children.Add(new Border
+            {
+                Background = warm, Padding = new Thickness(16, 8, 16, 8),
+                Child = Ui.Bar(null, Ui.Text(L.F("聽起來是%@，即時逐字稿和會議語言已經改成%@", to.UiName(), to.UiName()), 13),
+                    Ui.Button(L.F("改回%@", from.UiName()), () => r.SwitchLanguage(from, LanguageSource.Manual))),
+            });
+        if (r.IdlePrompt)
+            // 忘了停止錄音（M§35.2、R48.1）
+            hints.Children.Add(new Border
+            {
+                Background = warm, Padding = new Thickness(16, 8, 16, 8),
+                Child = Ui.Bar(null, Ui.Text(L.T("好像沒人在說話了，要停止錄音嗎？再 15 分鐘沒人說話會自動停止。"), 13),
+                    Ui.Row(8, Ui.Button(L.T("繼續錄"), r.ContinueAfterIdle), Ui.Button(L.T("停止錄音"), r.Stop))),
+            });
+        if (r.StopCountdown is not null)
+            // 定時停止的時間到了、倒數中（M§84、R110.3）
+            hints.Children.Add(countdownRow);
+        if (r.Hint is Recorder.LevelHint hint)
+            hints.Children.Add(new Border
+            {
+                Background = warm, Padding = new Thickness(16, 8, 16, 8),
+                Child = Ui.Bar(null, Ui.Text(r.HintText(hint), 13), Ui.Button(L.T("知道了"), r.DismissLevelHint, tooltip: L.T("這場錄音不再提示這件事"))),
+            });
+        if (r.MicHint is { } micHint)
+        {
+            // 用藍牙耳機的麥克風錄現場會議（R58.3）：可以一鍵改用內建麥克風；不自動換（D104）
+            var builtIn = micHint.BuiltIn;
+            var use = builtIn is null ? null : Ui.Button(L.F("改用 %@", builtIn.Name), () =>
+            {
+                r.SwitchMicrophone(builtIn.Id);
+                window.ShowNotice(L.F("已改用 %@，之後的錄音也用這支", builtIn.Name));
+            });
+            hints.Children.Add(new Border
+            {
+                Background = warm, Padding = new Thickness(16, 8, 16, 8),
+                Child = Ui.Bar(null, Ui.Text(micHint.Text, 13),
+                    Ui.Row(8, use, Ui.Button(L.T("知道了"), r.DismissMicHint, tooltip: L.T("這場錄音不再提示這件事")))),
+            });
+        }
+    }
 
     /// <summary>
     /// 麥克風暫停的時段（R116.7、M§90.2）：同正式逐字稿的放法，插在第一句開始時間不早於暫停開始的句子前面，都沒有就放最後；
@@ -1466,9 +1480,20 @@ public sealed class LevelMeter
     readonly Rectangle[] bars;
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromMilliseconds(80) };
     public Func<float> Read { get; set; } = () => 0;
+    bool running;
+    /// <summary>要不要動。真的在跑的只有還在畫面上的時候：錄音停止、看別場會議、錄音島收起來時音量條已經離開畫面，
+    /// DispatcherTimer 不會自己停，會一直每 0.08 秒叫醒 UI 執行緒</summary>
     public bool Running
     {
-        set { if (value) timer.Start(); else timer.Stop(); }
+        set { running = value; Sync(); }
+    }
+
+    /// <summary>Loaded、Unloaded 會晚到（拿下來又馬上放回去時順序不一定），所以看當下的 IsLoaded，不看是哪個事件</summary>
+    void Sync()
+    {
+        var on = running && Root.IsLoaded;
+        if (on == timer.IsEnabled) return;
+        if (on) timer.Start(); else timer.Stop();
     }
 
     public LevelMeter(int segments = 14, (Brush Off, Brush On, Brush Peak)? colors = null)
@@ -1483,6 +1508,8 @@ public sealed class LevelMeter
         }
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(Root, L.T("音量"));
         timer.Tick += (_, _) => Ui.Guard(() => Draw(Read()));
+        Root.Loaded += (_, _) => Sync();
+        Root.Unloaded += (_, _) => Sync();
         Draw(0);
     }
 
