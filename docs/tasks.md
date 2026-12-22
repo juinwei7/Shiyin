@@ -102,9 +102,8 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 一鍵加到更多 AI 工具（R170，design §143，D278）
 
-- [ ] **MC1 工具表、加入、移除、已加入（Mac）**：先照官方文件對一次路徑、欄位（§143.1）。驗證：`swift test` 的 JSON 合併、移除；DEBUG 用 `SHIYIN_MCP_CLIENT_HOME` 的暫存資料夾，`shiyinctl mcpsetup`／`mcpremove` 每個工具各一次，看寫出的檔案；Claude Desktop 寫出來的跟改之前一字不差。
-- [ ] **MC2 設定頁的清單（Mac）**：驗證：截圖（有裝／沒裝、已加入、加入後的提示、設定檔壞掉，淺色、深色、英文），真的按「加入」、右鍵「移除」。
-- [ ] **MC3 Windows 同樣的清單**：驗證：`dotnet test`、虛擬機截圖、按過。
+- [~] **MC3 Windows 同樣的清單**：程式、`dotnet test`（`ClientEntries`、`ClientPathsAndInstalled`、`ConfigFileAddRemoveStatus`、`CliStatusAndRemove`）做完（2026-12-23）。驗證：虛擬機上截圖（有裝／沒裝、已加入、看不懂的設定檔），按「加入」、「⋯」和右鍵的「移除」。
+- [ ] **MC5 發布時改官網**：`site/src/docs.mjs`（中英「加到 Claude Code」那段）、`content.mjs` 的常見問題、`legal.mjs` 的隱私條款（「加到 Claude Code、Codex 或 Claude Desktop 之後」）改成工具清單的說法（推 main 就會部署，比 app 早上線，所以跟發布一起改）。驗證：`node site/build.mjs` 預覽那幾頁。
 - [~] **MC4 在真的工具裡用得到**：Cursor（Grok Build）、VS Code 的 Copilot 列得出拾音、問得出這週的會議（要使用者開他的工具）。
 
 ## 刪除一位說話者的所有句子（R171，design §144，D279）

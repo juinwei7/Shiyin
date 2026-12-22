@@ -113,7 +113,7 @@ struct GuideView: View {
 
             // 讓 AI 工具讀取會議（本地 MCP，design §44.4、R69）
             GuideSection(title: String(localized: "讓 AI 工具讀取會議")) {
-                GuideBullet(String(localized: "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以直接讀拾音的會議：到「設定 → AI 工具」打開「讓 AI 工具讀取會議」，再按「加到 Claude Code」「加到 Codex」或「加到 Claude Desktop」。其他工具用「複製」自己貼上設定。拾音不用開著。"))
+                GuideBullet(String(localized: "Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot 等支援 MCP 的 AI 工具可以直接讀拾音的會議：到「設定 → AI 工具」打開「讓 AI 工具讀取會議」，在「加到 AI 工具」找到你用的工具按「加入」（只列出這台 Mac 上有的）；不用了按那一列的「⋯」選「從…移除」。清單裡沒有的工具用「其他工具」的「複製」，自己貼到那個工具的設定裡。拾音不用開著。"))
                 GuideBullet(String(localized: "加好之後在 AI 工具裡直接問，例如「列出我這週的會議」「上週所有會議的待辦有哪些」「找出提到預算的會議，整理成一段給主管」，也可以跟其他工具一起用（把待辦開成工單、寫週報）。回答裡的會議連結點了會打開拾音、跳到那個時間點。"))
                 // 修改、刪除（design §133.5、R158）
                 GuideBullet(String(localized: "預設只能讀。在「AI 工具可以做的事」選「可以修改」，AI 工具也能幫你改會議紀錄（例如回答待確認）、標題、日期、參與者、資料夾、說話者的名字，或取代聽錯的字；選「可以修改和刪除」還能把會議移到垃圾桶（30 天內可以還原）。改過的會議紀錄可以從版本紀錄復原；正在錄音、轉錄或整理的會議不能改。"))

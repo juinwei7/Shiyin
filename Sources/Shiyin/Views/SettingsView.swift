@@ -89,7 +89,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
             [String(localized: "會議內容的文字大小"), String(localized: "分享畫面時藏起拾音的視窗"), String(localized: "在 Dock 顯示拾音"),
              String(localized: "選單列"), String(localized: "重新顯示首次使用引導"),
              String(localized: "重建搜尋索引"), String(localized: "匿名使用統計")]
-        case .ai: [String(localized: "讓 AI 工具讀取會議"), "MCP", "Claude Code", "Claude Desktop", "Codex"]
+        case .ai: [String(localized: "讓 AI 工具讀取會議"), "MCP", "Claude Code", "Claude Desktop", "Codex", "Cursor", "Grok Build", "GitHub Copilot", "VS Code", "Antigravity", "LM Studio"]
         case .enterprise: [String(localized: "網址"), String(localized: "登入"), String(localized: "企業伺服器"), String(localized: "拾音雲端"), String(localized: "方案"), String(localized: "登出")]
         case .status: [String(localized: "更新"), String(localized: "檢查更新"), String(localized: "目前版本"), String(localized: "環境檢查")]
         }
@@ -222,7 +222,7 @@ struct SettingsPageView: View {
         case .speakers: Form { Section { SpeakerSettings() } }.formStyle(.grouped)
         case .glossary: Form { Section { GlossarySettings() } }.formStyle(.grouped)
         case .general: AdvancedSettings(part: .general)
-        case .ai: Form { Section { MCPSettings() } }.formStyle(.grouped)
+        case .ai: Form { MCPSettings() }.formStyle(.grouped)
         case .enterprise: AccountSettings()
         case .status: AdvancedSettings(part: .status)
         }

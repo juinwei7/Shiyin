@@ -288,6 +288,23 @@
         }
       }
     },
+    "%@ 的設定檔不是拾音看得懂的格式，沒有改動：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的配置文件不是拾音看得懂的格式，没有改动：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@'s settings file isn't in a format Shiyin understands, so it was left unchanged: %2$@"
+          }
+        }
+      }
+    },
     "%@ 自動停止錄音": {
       "extractionState": "manual",
       "localizations": {
@@ -2303,19 +2320,19 @@
         }
       }
     },
-    "Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以直接讀拾音的會議：到「設定 → AI 工具」打開「讓 AI 工具讀取會議」，再按「加到 Claude Code」「加到 Codex」或「加到 Claude Desktop」。其他工具用「複製」自己貼上設定。拾音不用開著。": {
+    "Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot 等支援 MCP 的 AI 工具可以直接讀拾音的會議：到「設定 → AI 工具」打開「讓 AI 工具讀取會議」，在「加到 AI 工具」找到你用的工具按「加入」（只列出這台 Mac 上有的）；不用了按那一列的「⋯」選「從…移除」。清單裡沒有的工具用「其他工具」的「複製」，自己貼到那個工具的設定裡。拾音不用開著。": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "AI tools that support MCP, such as Claude Code, Claude Desktop and Codex, can read your Shiyin meetings directly: in Settings › AI Tools, turn on “Let AI tools read meetings”, then click “Add to Claude Code”, “Add to Codex” or “Add to Claude Desktop”. For other tools, use Copy and paste the settings yourself. Shiyin doesn't need to be open."
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "Claude Code、Claude Desktop、Codex 等支持 MCP 的 AI 工具可以直接读拾音的会议：到“设置 → AI 工具”打开“让 AI 工具读取会议”，再按“加到 Claude Code”“加到 Codex”或“加到 Claude Desktop”。其他工具用“复制”自己粘贴设置。拾音不用开着。"
+            "value": "Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot 等支持 MCP 的 AI 工具可以直接读拾音的会议：到“设置 → AI 工具”打开“让 AI 工具读取会议”，在“加到 AI 工具”找到你用的工具按“加入”（只列出这台 Mac 上有的）；不用了按那一列的“⋯”选“从…移除”。列表里没有的工具用“其他工具”的“复制”，自己贴到那个工具的设置里。拾音不用开着。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools that support MCP, such as Claude Code, Codex, Claude Desktop, Cursor (Grok Build) and GitHub Copilot, can read your Shiyin meetings directly: in Settings › AI Tools, turn on “Let AI tools read meetings”, then under “Add to AI tools” click Add next to the tool you use (only tools on this Mac are listed). To take it out later, click ⋯ on that row and choose Remove from…. For a tool that isn't listed, use Copy under “Other tools” and paste the settings into that tool yourself. Shiyin doesn't need to be open."
           }
         }
       }
@@ -2333,23 +2350,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Claude Code（这台 Mac 已经装了 claude CLI）"
-          }
-        }
-      }
-    },
-    "Claude Desktop 的設定檔不是拾音看得懂的格式，沒有改動：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin couldn't read Claude Desktop's settings file, so it wasn't changed: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Desktop 的配置文件不是拾音看得懂的格式，没有改动：%@"
           }
         }
       }
@@ -2537,6 +2537,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex（这台 Mac 已经装了 codex CLI）"
+          }
+        }
+      }
+    },
+    "Cursor（Grok Build）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor（Grok Build）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cursor (Grok Build)"
           }
         }
       }
@@ -2849,6 +2866,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Return to save, Esc to cancel"
+          }
+        }
+      }
+    },
+    "VS Code 或 Copilot CLI": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VS Code 或 Copilot CLI"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VS Code or Copilot CLI"
           }
         }
       }
@@ -8132,6 +8166,40 @@
         }
       }
     },
+    "其他工具": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他工具"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other tools"
+          }
+        }
+      }
+    },
+    "其他支援 MCP 的工具：複製設定，自己貼到那個工具的設定裡。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "其他支持 MCP 的工具：复制设置，自己贴到那个工具的设置里。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For other tools that support MCP, copy the settings and paste them into that tool's settings yourself."
+          }
+        }
+      }
+    },
     "其他會議": {
       "extractionState": "manual",
       "localizations": {
@@ -9897,53 +9965,19 @@
         }
       }
     },
-    "加到 Claude Code": {
+    "加到 AI 工具": {
       "extractionState": "manual",
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to Claude Code"
-          }
-        },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "加到 Claude Code"
+            "value": "加到 AI 工具"
           }
-        }
-      }
-    },
-    "加到 Claude Desktop": {
-      "extractionState": "manual",
-      "localizations": {
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add to Claude Desktop"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加到 Claude Desktop"
-          }
-        }
-      }
-    },
-    "加到 Codex": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Add to Codex"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "加到 Codex"
+            "value": "Add to AI tools"
           }
         }
       }
@@ -13986,6 +14020,23 @@
         }
       }
     },
+    "已加入": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加入"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added"
+          }
+        }
+      }
+    },
     "已加入 %@ 的畫面": {
       "extractionState": "manual",
       "localizations": {
@@ -14146,6 +14197,23 @@
         }
       }
     },
+    "已加到 %@，%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已加到 %@，%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added to %1$@. %2$@"
+          }
+        }
+      }
+    },
     "已加到 Claude Code，開新的對話就能用。": {
       "extractionState": "manual",
       "localizations": {
@@ -14159,23 +14227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已加到 Claude Code，开新的对话就能用。"
-          }
-        }
-      }
-    },
-    "已加到 Claude Desktop，重新開啟 Claude Desktop 後就能用。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added to Claude Desktop. Quit and reopen Claude Desktop to use it."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已加到 Claude Desktop，重新打开 Claude Desktop 后就能用。"
           }
         }
       }
@@ -14528,6 +14579,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Link created"
+          }
+        }
+      }
+    },
+    "已從 %@ 移除。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从 %@ 移除。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed from %@."
           }
         }
       }
@@ -16408,6 +16476,23 @@
         }
       }
     },
+    "從 %@ 移除": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从 %@ 移除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from %@"
+          }
+        }
+      }
+    },
     "從 %@ 這句開始分成另一場會議？": {
       "extractionState": "manual",
       "localizations": {
@@ -17550,6 +17635,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "找不到"
+          }
+        }
+      }
+    },
+    "找不到 %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到 %@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't find %@"
           }
         }
       }
@@ -26055,6 +26157,23 @@
         }
       }
     },
+    "沒有加到 %@：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有加到 %@：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't add to %1$@: %2$@"
+          }
+        }
+      }
+    },
     "沒有加到 Claude Code：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -26068,23 +26187,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有加到 Claude Code：%@"
-          }
-        }
-      }
-    },
-    "沒有加到 Claude Desktop：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Couldn't add to Claude Desktop: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "没有加到 Claude Desktop：%@"
           }
         }
       }
@@ -26204,6 +26306,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "没有待确认的项目"
+          }
+        }
+      }
+    },
+    "沒有從 %@ 移除：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有从 %@ 移除：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't remove from %1$@: %2$@"
           }
         }
       }
@@ -34279,23 +34398,6 @@
         }
       }
     },
-    "這台 Mac 上找不到 %@；其他支援 MCP 的工具可以用「複製」自己貼上設定。": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ not found on this Mac. For other tools that support MCP, use Copy and paste the settings yourself."
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "这台 Mac 上找不到 %@；其他支持 MCP 的工具可以用“复制”自己粘贴设置。"
-          }
-        }
-      }
-    },
     "這台 Mac 已經用 %@ 登入 %@。": {
       "extractionState": "manual",
       "localizations": {
@@ -34513,6 +34615,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "iCloud isn’t allowed on this device (parental controls or your organization’s settings)"
+          }
+        }
+      }
+    },
+    "這台電腦上沒有找到支援的 AI 工具，可以用「其他工具」複製設定自己貼上。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑上没有找到支持的 AI 工具，可以用“其他工具”复制设置自己粘贴。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No supported AI tools were found on this computer. Use \"Other tools\" to copy the settings and paste them yourself."
           }
         }
       }
@@ -37268,6 +37387,23 @@
         }
       }
     },
+    "重新開啟 %@ 後就能用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重新打开 %@ 后就能用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reopen %@ to start using it."
+          }
+        }
+      }
+    },
     "重新開啟並更新": {
       "extractionState": "manual",
       "localizations": {
@@ -38947,6 +39083,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始录音（⌘R），用%@识别；点右边的箭头可以改录音来源和语言"
+          }
+        }
+      }
+    },
+    "開新的對話就能用。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开新的对话就能用。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a new conversation to use it."
           }
         }
       }

@@ -7,7 +7,7 @@ using Shiyin.Localization;
 namespace Shiyin.Services.Mcp;
 
 /// <summary>
-/// 把本地 MCP 加到 AI 工具（M§44.3、design-windows §11.12）：Claude Code、Codex、Claude Desktop、複製設定。
+/// 把本地 MCP 加到 AI 工具（M§44.3、M§143、design-windows §11.12）：工具表裡的工具（加入、移除、已加入）、複製設定。
 /// Windows 不用 Mac 的啟動檔：安裝版的 shiyin-mcp.exe 在 Velopack 的 current 資料夾，更新後路徑不變；
 /// SHIYIN_HOME 是用環境變數指定的（DEBUG、示範資料）時，登記時一起帶
 /// </summary>
@@ -86,35 +86,121 @@ public static class McpSetup
         return line.Length == 0 ? L.T("沒有錯誤訊息") : line.Length > 200 ? line[..200] : line;
     }
 
-    // MARK: Claude Desktop
+    // MARK: 工具表的加入、移除、已加入（R170、M§143.2）
 
-    /// <summary>只改 mcpServers.shiyin，其他設定保留；原檔先複製成 .bak。不是 JSON 物件就不動</summary>
-    public static Outcome AddToClaudeDesktop(string configPath, string server, string? home)
+    /// <summary>JSON 設定檔的工具（Claude Desktop、Cursor、Copilot、Antigravity、LM Studio）：只改 mcpServers.shiyin，其他設定保留；
+    /// 原檔先複製成 .bak。不是拾音看得懂的格式就不動（R170.7）</summary>
+    public static Outcome AddToConfigFile(McpClient client, string configPath, string server, string? home)
     {
+        var name = McpClients.ShortName(client);
         try
         {
-            var root = new JsonObject();
-            if (File.Exists(configPath))
-            {
-                JsonNode? parsed;
-                try { parsed = JsonNode.Parse(File.ReadAllText(configPath)); }
-                catch (JsonException) { parsed = null; }
-                if (parsed is not JsonObject o || (o["mcpServers"] is { } existing && existing is not JsonObject))
-                    return new Outcome(false, L.F("Claude Desktop 的設定檔不是拾音看得懂的格式，沒有改動：%@", configPath));
-                root = o;
-                File.Copy(configPath, configPath + ".bak", overwrite: true);
-            }
-            if (root["mcpServers"] is not JsonObject servers) root["mcpServers"] = servers = [];
-            servers[ServerName] = Entry(server, home);
-            Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
-            var temp = configPath + ".tmp";
-            File.WriteAllText(temp, root.ToJsonString(Pretty) + "\n");
-            File.Move(temp, configPath, overwrite: true);
-            return new Outcome(true, L.T("已加到 Claude Desktop，重新開啟 Claude Desktop 後就能用。"));
+            var root = McpConfigFile.Parse(File.Exists(configPath) ? File.ReadAllText(configPath) : null);
+            if (root is null) return new Outcome(false, Unreadable(client, configPath));
+            McpConfigFile.Add(root, McpClients.Entry(client, server, home));
+            Write(configPath, root);
+            return new Outcome(true, L.F("已加到 %@，%@", name, McpClients.StartHint(client)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            return new Outcome(false, L.F("沒有加到 Claude Desktop：%@", e.Message));
+            return new Outcome(false, L.F("沒有加到 %@：%@", name, e.Message));
         }
+    }
+
+    public static Outcome RemoveFromConfigFile(McpClient client, string configPath)
+    {
+        var name = McpClients.ShortName(client);
+        try
+        {
+            // 沒有檔案、裡面沒有拾音：已經不在了，不用寫
+            if (File.Exists(configPath))
+            {
+                var root = McpConfigFile.Parse(File.ReadAllText(configPath));
+                if (root is null) return new Outcome(false, Unreadable(client, configPath));
+                if (McpConfigFile.Contains(root))
+                {
+                    McpConfigFile.Remove(root);
+                    Write(configPath, root);
+                }
+            }
+            return new Outcome(true, L.F("已從 %@ 移除。", name));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new Outcome(false, L.F("沒有從 %@ 移除：%@", name, e.Message));
+        }
+    }
+
+    /// <summary>設定檔裡有沒有 mcpServers.shiyin（指到哪裡都算，R170.4）</summary>
+    public static McpClientState ConfigStatus(McpClient client, string configPath)
+    {
+        if (!File.Exists(configPath)) return new(McpClientStatus.NotAdded);
+        JsonObject? root;
+        try { root = McpConfigFile.Parse(File.ReadAllText(configPath)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { root = null; }
+        if (root is null) return new(McpClientStatus.Unreadable, Unreadable(client, configPath));
+        return new(McpConfigFile.Contains(root) ? McpClientStatus.Added : McpClientStatus.NotAdded);
+    }
+
+    /// <summary>Claude Code、Codex：`mcp get shiyin` 的結束碼（會跑一下 claude、codex，背景做）</summary>
+    public static async Task<McpClientState> CliStatus(ToolCommand? tool, ProcessRunner runner) => await CliRegistered(tool, runner) switch
+    {
+        true => new(McpClientStatus.Added),
+        false => new(McpClientStatus.NotAdded),
+        null => new(McpClientStatus.Unknown),
+    };
+
+    /// <summary>跑完的 `mcp get`：成功是 true、失敗是 false；跑不起來、逾時是 null（不知道）</summary>
+    static async Task<bool?> CliRegistered(ToolCommand? tool, ProcessRunner runner, TimeSpan? timeout = null)
+    {
+        if (tool is null) return false;
+        try
+        {
+            return (await runner.Run(tool, ["mcp", "get", ServerName], null, null, timeout ?? TimeSpan.FromSeconds(20), CancellationToken.None)).Succeeded;
+        }
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Claude Code 先拿使用者範圍的（拾音加的都在這裡），不在的話再讓 claude 自己找；已經不在了當成移除好了</summary>
+    public static async Task<Outcome> RemoveFromCli(McpClient client, ToolCommand? tool, ProcessRunner runner, TimeSpan? timeout = null)
+    {
+        var name = McpClients.ShortName(client);
+        if (tool is null) return new Outcome(false, L.F("找不到 %@", McpClients.Cli(client) ?? name));
+        List<string>[] attempts = client == McpClient.ClaudeCode
+            ? [["mcp", "remove", "--scope", "user", ServerName], ["mcp", "remove", ServerName]]
+            : [["mcp", "remove", ServerName]];
+        var reason = "";
+        foreach (var args in attempts)
+        {
+            try
+            {
+                var result = await runner.Run(tool, args, null, null, timeout ?? TimeSpan.FromSeconds(20), CancellationToken.None);
+                if (result.Succeeded) return new Outcome(true, L.F("已從 %@ 移除。", name));
+                reason = FirstLine(result.Stderr.Length > 0 ? result.Stderr : result.Stdout);
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                reason = e.Message;
+            }
+        }
+        // 已經不在了（在別的地方移除過）算移除好了；問不出來（逾時）的不算
+        if (await CliRegistered(tool, runner, timeout) == false) return new Outcome(true, L.F("已從 %@ 移除。", name));
+        return new Outcome(false, L.F("沒有從 %@ 移除：%@", name, reason));
+    }
+
+    static string Unreadable(McpClient client, string configPath) =>
+        L.F("%@ 的設定檔不是拾音看得懂的格式，沒有改動：%@", McpClients.ShortName(client), configPath);
+
+    /// <summary>寫回：原檔先複製成 .bak，資料夾不在就建，先寫暫存檔再換掉</summary>
+    static void Write(string configPath, JsonObject root)
+    {
+        if (File.Exists(configPath)) File.Copy(configPath, configPath + ".bak", overwrite: true);
+        Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
+        var temp = configPath + ".tmp";
+        File.WriteAllText(temp, root.ToJsonString(Pretty) + "\n");
+        File.Move(temp, configPath, overwrite: true);
     }
 }

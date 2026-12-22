@@ -703,16 +703,36 @@ enum DebugControl {
         case "echo-eval": echoEval(audio: args[1], output: args[2], report: args[3])   // design §97.5
         case "dump-golden": GoldenDump.run(fixtures: args[1], output: args[2])   // design-windows §4.1
         case "seedfixtures": GoldenDump.seed(fixtures: args[1], keys: Array(args.dropFirst(2)), into: model)   // 本地 MCP 的示範會議（design §44.6）
-        case "mcpsetup":   // mcpsetup claudecode|codex|desktop <輸出.json>：等於按設定頁的「加到…」（design §44.6）
+        case "mcpsetup", "mcpremove":   // mcpsetup|mcpremove <工具 id（claudeCode、cursor…；舊的 claudecode、desktop 也認得）> [輸出.json]：等於按設定頁那一列的「加入」、「從 X 移除」（design §143.4）
             let output = args.count > 2 ? args[2] : nil
+            let name = args.count > 1 ? args[1] : ""
+            guard let client = MCPClient(rawValue: ["claudecode": "claudeCode", "desktop": "claudeDesktop"][name] ?? name) else {
+                if let output { write(["ok": false, "message": "unknown client \(name)"], to: output) }   // l10n-skip
+                break
+            }
             Task {
-                let r: MCPSetup.Outcome
-                switch args.count > 1 ? args[1] : "" {
-                case "claudecode": r = await MCPSetup.addToClaudeCode()
-                case "codex": r = await MCPSetup.addToCodex()
-                default: r = MCPSetup.addToClaudeDesktop()
-                }
+                let r = args[0] == "mcpsetup" ? await MCPSetup.add(client) : await MCPSetup.remove(client)
                 if let output { write(["ok": r.ok, "message": r.message], to: output) }
+            }
+        case "mcpstatus":   // mcpstatus <輸出.json>：工具表每一列有沒有裝、狀態（設定頁那一列顯示的，design §143.4）
+            Task {
+                var rows: [[String: Any]] = []
+                for client in MCPClient.allCases {
+                    let installed = client.installed
+                    var row: [String: Any] = ["id": client.id, "name": client.name, "installed": installed,
+                                              "config": client.configURL()?.path ?? NSNull()]
+                    if installed {
+                        switch await MCPSetup.status(client) {
+                        case .added: row["status"] = "added"
+                        case .notAdded: row["status"] = "notAdded"
+                        case .checking: row["status"] = "checking"
+                        case .unknown: row["status"] = "unknown"
+                        case .unreadable(let reason): row["status"] = "unreadable"; row["reason"] = reason
+                        }
+                    }
+                    rows.append(row)
+                }
+                write(["clients": rows], to: args[1])
             }
         case "mcpcopy":   // mcpcopy command|json：等於按設定頁「複製」選單的「複製 Claude Code 指令」「複製設定（JSON）」（design §44.6）
             MCPSetup.copy(args.count > 1 && args[1] == "json" ? .configJSON : .claudeCodeCommand)

@@ -2265,7 +2265,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 加到 Codex：`codex mcp remove shiyin` 再 `codex mcp add shiyin -- <啟動檔>`（`Paths.locateTool("codex")`，含桌面版附的）。
 - 加到 Claude Desktop：`~/Library/Application Support/Claude/claude_desktop_config.json` 讀成 JSON 物件（沒有檔案就是空物件；不是 JSON 物件就報錯、不動檔案），設 `mcpServers.shiyin = {"command": <啟動檔>}`，原檔先複製成 `claude_desktop_config.json.bak`，寫回（排序過的鍵、縮排；其他設定保留，只是鍵的順序會變）。提示「重新開啟 Claude Desktop 後就看得到」。Claude Desktop 沒裝（`/Applications/Claude.app`、`~/Applications/Claude.app` 都沒有）時按鈕不能按。
 - 複製：選單有「複製 Claude Code 指令」（`claude mcp add --scope user shiyin -- '<啟動檔>'`）和「複製設定（JSON）」（`{"mcpServers": {"shiyin": {"command": "<啟動檔>"}}}`）。
-- DEBUG：`SHIYIN_CLAUDE_DESKTOP_CONFIG` 環境變數指定 Claude Desktop 設定檔的位置；測 Claude Code、Codex 時用暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 啟動 app，不碰使用者真的設定。
+- DEBUG：`SHIYIN_MCP_CLIENT_HOME` 環境變數讓 JSON 設定檔的工具（含 Claude Desktop）都改看暫存資料夾（§143.4）；測 Claude Code、Codex 時用暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 啟動 app，不碰使用者真的設定。
 
 ### 44.4 設定頁（進階）
 
@@ -2284,7 +2284,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 標準答案 `mcp/calls.json`、`mcp/tools.json`：fixtures 的 `mcp` 另外建一個資料庫（五場會議，加一場在垃圾桶、一場正在錄的），五個工具各種參數（篩選、分頁、截斷、找不到、參數錯）的回傳文字；工具的定義和 instructions。DEBUG：`shiyinctl seedfixtures <fixtures.json> [key…]` 把 fixtures 的會議寫進目前的資料庫（暫存的 `SHIYIN_HOME`），給協定、端到端的測試用。
 - `MCPServer` 的協定：DEBUG 版的執行檔直接用 stdin 送 `initialize`、`tools/list`、`tools/call`（暫存的 `SHIYIN_HOME`，啟動參數帶 `-mcpEnabled YES`）；拾音沒開、開著、錄音中、資料庫要升級各試一次。
 - 端到端：`claude -p … --mcp-config <暫存設定> --strict-mcp-config`，暫存的 `SHIYIN_HOME`、示範的會議，問「列出會議」「這場的待辦」，回答對得上資料庫。
-- 設定頁的按鈕用 AX 按（暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`SHIYIN_CLAUDE_DESKTOP_CONFIG`），確認三邊的設定檔寫對、再按一次不會重複。
+- 設定頁的按鈕在 `preview settings ai` 上用 `mouseat clickq` 按、右鍵用 `clickqctrl`（暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`、`SHIYIN_MCP_CLIENT_HOME`），確認設定檔寫對、再按一次不會重複（§143.4）。
 - DEBUG：`shiyinctl mcpsetup claudecode|codex|desktop <輸出.json>` 等於按「加到…」；`mcpcopy command|json` 等於按「複製」選單的兩項（測試前後用 `pbsnap` 之類的工具存、還原使用者的剪貼簿）；`enterprise info <網址> <輸出.json>` 只讀伺服器的 `info`、寫出解析結果（不改帳號：完整的重新取得會把帳號寫回共用設定，蓋掉使用者正式的登入）；`openlink <shiyin://open?…>` 等於點會議連結（不拉到前面）；`state` 的 `mcp`（開關、啟動檔）。從系統送網址要對 DEBUG 版的 pid 送 GURL 的 Apple Event，**不要用 `open <網址>`**：所有拾音都是同一個 bundle id，網址可能交給使用者正式的拾音。
 
 ## 45. 麥克風被別的 app 的語音處理佔住（R57，D151；GitHub #4）
@@ -5596,26 +5596,30 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | Codex | `Paths.locateTool("codex")` | CLI（現有） | — | — |
 | Claude Desktop | 現有的判斷 | JSON（現有的 `addToClaudeDesktop` 改成共用的） | `~/Library/Application Support/Claude/claude_desktop_config.json`；`%APPDATA%\Claude\claude_desktop_config.json` | `{"command": 啟動檔}` |
 | Cursor（Grok Build） | `~/.cursor` 資料夾在 | JSON | `~/.cursor/mcp.json`；`%USERPROFILE%\.cursor\mcp.json` | `{"type": "stdio", "command": 啟動檔}` |
-| GitHub Copilot | `~/.copilot` 資料夾在，或裝了 VS Code（`Visual Studio Code.app`；Windows 的安裝位置） | JSON | `$COPILOT_HOME/mcp-config.json`，預設 `~/.copilot/mcp-config.json`；Windows 同（`%USERPROFILE%`） | `{"type": "stdio", "command": 啟動檔}` |
+| GitHub Copilot | `~/.copilot` 資料夾在，或裝了 VS Code（`Visual Studio Code.app`；Windows 的安裝位置） | JSON | `$COPILOT_HOME/mcp-config.json`，預設 `~/.copilot/mcp-config.json`；Windows 同（`%USERPROFILE%`） | `{"type": "stdio", "command": 啟動檔, "tools": ["*"]}` |
 | Antigravity | `~/.gemini/config` 資料夾在 | JSON | `~/.gemini/config/mcp_config.json`；Windows 同 | `{"command": 啟動檔}` |
-| LM Studio | `~/.lmstudio` 資料夾在 | JSON | `~/.lmstudio/mcp.json`；Windows 同 | `{"command": 啟動檔}` |
+| LM Studio | `~/.lmstudio` 或 `~/.cache/lm-studio` 資料夾在，或裝了 app | JSON | `~/.lmstudio/mcp.json`（只有 `~/.cache/lm-studio` 時放那裡）；Windows 同 | `{"command": 啟動檔}` |
 
 - Cursor 2026-11-30 改名 Grok Build，設定資料夾照舊 `~/.cursor`。顯示的名字照實作當時官方的叫法（現在寫「Cursor（Grok Build）」）。
 - GitHub Copilot：VS Code 和 Copilot CLI 共用 `mcp-config.json`；VS Code 舊的 `mcp.json`（根的鍵是 `servers`）官方說要淘汰，不寫。
-- 實作前照各工具的官方文件再對一次路徑、欄位（Copilot 要不要 `tools`、`type` 是 `stdio` 還是 `local`；Antigravity、LM Studio 的 Windows 路徑）。
+- 2026-12-23 照官方文件對過：Cursor 的文件搬到 Grok Build 那裡，設定檔照舊 `~/.cursor/mcp.json`、欄位表寫 `type` 要有；Copilot 的 VS Code 文件寫 `type: "stdio"`、CLI 文件寫 `"local"`（其他 Copilot 的文件兩個都收），兩邊的範例都有 `tools: ["*"]`，用 `stdio`＋`tools`；Antigravity 官方是 `~/.gemini/config/mcp_config.json`（舊版 IDE 用過 `~/.gemini/antigravity/`，不管）；LM Studio 官方沒寫位置，一般是 `~/.lmstudio/mcp.json`，有人回報 Mac 版在 `~/.cache/lm-studio/`。Windows 的位置都沒寫，照 `%USERPROFILE%` 底下同樣的資料夾。
+- 使用者在 shell 設的 `COPILOT_HOME`、`CLAUDE_CONFIG_DIR`、`CODEX_HOME`（設定檔、登記的位置）：從 Finder、Dock 開的 app 拿不到 shell 的環境變數，Mac 用使用者的登入 shell 讀一次記住（`<shell> -l -i -c 'echo 開頭標記; /usr/bin/printenv; echo 結尾標記'`，只看標記中間、只留這三個，5 秒逾時；`ShellEnvironment`）。只記讀成功的（兩個標記都在）；逾時、失敗的不記，60 秒後再試；同時叫的等同一次。設定頁先列出工具、不等 shell，讀到之後再列一次（`COPILOT_HOME` 可能多出 Copilot）。app 自己有的優先（從終端機開的）；`claude`、`codex` 的子程序補上這幾個，`claude mcp add/get/remove` 才會改到使用者真的在用的設定。DEBUG 不讀（測試不碰使用者真的設定），`SHIYIN_DEBUG_LOGIN_SHELL` 指到假的 shell 時才讀。Windows 的環境變數從檔案總管繼承（使用者、系統的環境變數），不用另外讀。
+- 句子裡用短的名字（`shortName`）：Cursor 寫 Grok Build（現在 app 的名字；「Cursor（Grok Build）」放進句子，括號後面會多一個空格）；Copilot 加入後的提示寫「重新開啟 VS Code 或 Copilot CLI 後就能用。」
 - 不列：Gemini CLI、Windsurf、Zed、Cline（D278），用「其他工具」複製設定。
 
 ### 143.2 加入、移除、已加入
 
-- JSON 的工具共用 `addToJSONConfig(client)`（現在 `addToClaudeDesktop` 的做法）：沒有檔案就是空物件、資料夾不在就建；不是 JSON 物件、`mcpServers` 不是物件就不動檔案、回原因（R170.7）；原檔先複製成 `<檔名>.bak`；設 `mcpServers.shiyin`，排序過的鍵、縮排寫回（其他設定保留，只是鍵的順序會變）。按兩次結果一樣。Claude Desktop 寫出來的跟現在一字不差。
+- JSON 的工具共用 `addToConfigFile(client)`（原本 `addToClaudeDesktop` 的做法）：沒有檔案就是空物件、資料夾不在就建；不是 JSON 物件、`mcpServers` 不是物件、有註解、有重複的鍵（那些工具用最後一個，Mac 的 `JSONSerialization` 留第一個，寫回去會丟掉真正在用的那份；Windows 用 `AllowDuplicateProperties = false`）就不動檔案、回原因（R170.7）；原檔先複製成 `<檔名>.bak`；設 `mcpServers.shiyin`，排序過的鍵、縮排寫回（其他設定保留，只是鍵的順序會變）。按兩次結果一樣。Claude Desktop 寫出來的跟現在一字不差。
 - 移除：JSON 拿掉 `mcpServers.shiyin`（一樣先備份，其他不動）；CLI 用 `claude mcp remove --scope user shiyin`、`codex mcp remove shiyin`。
-- 已加入（R170.4）：JSON 是設定檔裡有 `mcpServers.shiyin`（指到哪裡都算）；CLI 用 `claude mcp get shiyin`、`codex mcp get shiyin` 的結束碼（背景跑、20 秒逾時，跑完前那一列不顯示狀態）。設定頁打開時、加入或移除後重新看。
-- 結果那一行：「已加入，重新開啟 X 後就能用。」（Claude Code、Codex 照舊「開新的對話就能用。」）；「已從 X 移除。」；失敗寫原因。
+- 已加入（R170.4）：JSON 是設定檔裡有 `mcpServers.shiyin`（指到哪裡都算）；CLI 用 `claude mcp get shiyin`、`codex mcp get shiyin` 的結束碼（背景跑、20 秒逾時，跑完前那一列不顯示狀態）。設定頁打開時、加入或移除後重新看。`mcp get` 逾時、跑不起來是「不知道」（`unknown`）：畫面照舊顯示上次的狀態，剛加入、移除完的照那個動作的結果，都沒有才當成沒加（已加入的不能因為 claude 慢就變回「加入」、沒有「⋯」可以移除）。比最近一次加入、移除早開始的檢查，結果回來時不用（`claude mcp get` 要跑幾秒，晚回來會把剛加好的那一列蓋回「加入」）。Windows 的設定頁很常重畫（`Enterprise.Changed`）：同一個工具的 CLI 檢查同時只跑一個，10 秒內問過的不再問。
+- 結果寫在按的那一列名字下面（離按鈕近，看得出是哪個工具的）：「已加到 X，重新開啟 X 後就能用。」（Claude Code、Codex 照舊「開新的對話就能用。」）；「已從 X 移除。」；失敗寫原因。「複製」的結果寫在「其他工具」那一列。
+- CLI 的移除：Claude Code 先 `--scope user`，不行再不帶範圍讓 claude 自己找（使用者自己加在別的範圍）；都不行時再問一次 `mcp get`，明確回「沒有」（跑完、失敗）才算移除好了，逾時、跑不起來（不知道）照舊回失敗的原因。
+- DEBUG 版的加入、移除要有暫存的位置才做（JSON 的 `SHIYIN_MCP_CLIENT_HOME`、Claude Code 的 `CLAUDE_CONFIG_DIR`、Codex 的 `CODEX_HOME`），沒有就回錯誤：測試版不碰使用者真的 AI 工具設定（原本 `installLauncher` 沒有 `SHIYIN_HOME` 不寫的保護擋不到「移除」）。
 - 沒拖進「應用程式」（App Translocation）時同 §44.3：「加入」回「先把拾音拖進「應用程式」資料夾再打開…」。
 
 ### 143.3 設定頁
 
-- 「AI 工具（MCP）」開關打開時，下面是清單（系統設定的樣子，`LabeledContent` 一列一個）：左邊工具名字；右邊沒加的是「加入」按鈕，已加入的是灰字「已加入」加打勾、再右邊「⋯」（選單：「從 X 移除」，紅字）；右鍵整列同「⋯」。只列有裝的，順序照工具表。
+- 「AI 工具（MCP）」開關打開時，下面另一組「加到 AI 工具」是清單（系統設定的樣子，`LabeledContent` 一列一個）：左邊工具名字；右邊沒加的是「加入」按鈕，已加入的是灰字「已加入」加打勾、再右邊「⋯」（系統的選單，灰色不塗強調色；「從 X 移除」，紅字）；右鍵整列同「⋯」（`contentShape` 讓空白處也算）。只列有裝的，順序照工具表。設定檔看不懂的那一列名字下面紅字寫原因，右邊沒有按鈕。
 - 清單下面「其他工具」選單：「複製 Claude Code 指令」「複製設定（JSON）」（同現在）。一個工具都沒有時清單換成一行灰字「這台電腦上沒有找到支援的 AI 工具，可以用「其他工具」複製設定自己貼上。」
 - 拿掉現在的三顆按鈕和「這台 Mac 上找不到 …」那一行。
 - Windows 同（`SettingsWindow` 的 AI 工具那一組）。
@@ -5623,7 +5627,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 ### 143.4 驗證
 
 - 單元測試（`swift test`、`dotnet test`）：合併 JSON（保留其他鍵、不是物件不動、`mcpServers` 不是物件不動、按兩次一樣、移除只拿掉 `shiyin`、`.bak`）；工具表每一列的路徑。
-- DEBUG：環境變數 `SHIYIN_MCP_CLIENT_HOME=<暫存資料夾>` 讓 JSON 工具的路徑、「有沒有裝」都改看那個資料夾（不碰使用者真的設定檔，取代只有 Claude Desktop 的 `SHIYIN_CLAUDE_DESKTOP_CONFIG`）；`shiyinctl mcpsetup <id>`、`mcpremove <id>`；`state` 的 `mcp.clients`（id、有沒有裝、已加入）。Claude Code、Codex 照舊用暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`。
+- DEBUG：環境變數 `SHIYIN_MCP_CLIENT_HOME=<暫存資料夾>` 讓 JSON 工具的路徑、「有沒有裝」都改看那個資料夾（app 只看 `<資料夾>/Applications`，不碰使用者真的設定檔，取代只有 Claude Desktop 的 `SHIYIN_CLAUDE_DESKTOP_CONFIG`；Windows 的 Claude Desktop 在 `<資料夾>\AppData\Roaming\Claude`）；`shiyinctl mcpsetup <id> [輸出]`、`mcpremove <id> [輸出]`、`mcpstatus <輸出>`（每一列的 id、有沒有裝、狀態、設定檔）。Claude Code、Codex 照舊用暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`。
 - 截圖：有裝和沒裝、已加入、加入後的提示、設定檔壞掉的那一列，淺色、深色、英文；真的按「加入」、右鍵「移除」。
 - 在真的工具裡問一次（使用者的工具）：Cursor（Grok Build）、VS Code 的 Copilot 列得出拾音的工具、問「列出我這週的會議」答得出來。
 

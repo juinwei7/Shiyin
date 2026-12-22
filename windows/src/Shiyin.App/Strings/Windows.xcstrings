@@ -358,6 +358,23 @@
         }
       }
     },
+    "Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot 等支援 MCP 的 AI 工具可以直接讀拾音的會議：到「設定 → AI 工具」打開「讓 AI 工具讀取會議」，在「加到 AI 工具」找到你用的工具按「加入」（只列出這台電腦上有的）；不用了按那一列的「⋯」選「從…移除」。清單裡沒有的工具用「其他工具」的「複製」，自己貼到那個工具的設定裡。拾音不用開著。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "AI tools that support MCP, such as Claude Code, Codex, Claude Desktop, Cursor (Grok Build) and GitHub Copilot, can read your Shiyin meetings directly: in Settings › AI Tools, turn on “Let AI tools read meetings”, then under “Add to AI tools” click Add next to the tool you use (only tools on this computer are listed). To take it out later, click ⋯ on that row and choose Remove from…. For a tool that isn't listed, use Copy under “Other tools” and paste the settings into that tool yourself. Shiyin doesn't need to be open."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot 等支持 MCP 的 AI 工具可以直接读拾音的会议：到“设置 → AI 工具”打开“让 AI 工具读取会议”，在“加到 AI 工具”找到你用的工具按“加入”（只列出这台电脑上有的）；不用了按那一列的“⋯”选“从…移除”。列表里没有的工具用“其他工具”的“复制”，自己贴到那个工具的设置里。拾音不用开着。"
+          }
+        }
+      }
+    },
     "Claude Code（這台電腦已經裝了 claude CLI）": {
       "extractionState": "manual",
       "localizations": {

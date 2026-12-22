@@ -163,12 +163,12 @@ public sealed class McpTests : IDisposable
     {
         var config = Path.Combine(dir, "Claude", "claude_desktop_config.json");
         // 沒有檔案：建一份
-        Assert.True(McpSetup.AddToClaudeDesktop(config, @"C:\ShiyinApp\current\shiyin-mcp.exe", null).Ok);
+        Assert.True(McpSetup.AddToConfigFile(McpClient.ClaudeDesktop, config, @"C:\ShiyinApp\current\shiyin-mcp.exe", null).Ok);
         Assert.Equal(@"C:\ShiyinApp\current\shiyin-mcp.exe", JsonNode.Parse(File.ReadAllText(config))!["mcpServers"]!["shiyin"]!["command"]!.GetValue<string>());
         // 原本有別的設定：保留，留 .bak；按兩次只有一個 shiyin；帶 SHIYIN_HOME
         File.WriteAllText(config, "{\"globalShortcut\": \"Alt+Space\", \"mcpServers\": {\"other\": {\"command\": \"x.exe\"}}}");
-        Assert.True(McpSetup.AddToClaudeDesktop(config, "s.exe", @"C:\Demo").Ok);
-        Assert.True(McpSetup.AddToClaudeDesktop(config, "s.exe", @"C:\Demo").Ok);
+        Assert.True(McpSetup.AddToConfigFile(McpClient.ClaudeDesktop, config, "s.exe", @"C:\Demo").Ok);
+        Assert.True(McpSetup.AddToConfigFile(McpClient.ClaudeDesktop, config, "s.exe", @"C:\Demo").Ok);
         var root = JsonNode.Parse(File.ReadAllText(config))!;
         Assert.Equal("Alt+Space", root["globalShortcut"]!.GetValue<string>());
         Assert.Equal("x.exe", root["mcpServers"]!["other"]!["command"]!.GetValue<string>());
@@ -177,10 +177,129 @@ public sealed class McpTests : IDisposable
         Assert.True(File.Exists(config + ".bak"));
         // 不是 JSON 物件：不動
         File.WriteAllText(config, "[1, 2]");
-        Assert.False(McpSetup.AddToClaudeDesktop(config, "s.exe", null).Ok);
+        Assert.False(McpSetup.AddToConfigFile(McpClient.ClaudeDesktop, config, "s.exe", null).Ok);
         Assert.Equal("[1, 2]", File.ReadAllText(config));
         File.WriteAllText(config, "{\"mcpServers\": 3}");
-        Assert.False(McpSetup.AddToClaudeDesktop(config, "s.exe", null).Ok);
+        Assert.False(McpSetup.AddToConfigFile(McpClient.ClaudeDesktop, config, "s.exe", null).Ok);
+        Assert.Equal(McpClientStatus.Unreadable, McpSetup.ConfigStatus(McpClient.ClaudeDesktop, config).Status);
+    }
+
+    /// <summary>Claude Desktop 寫出來的跟以前一樣：只有 command（指定 SHIYIN_HOME 時加 env），原本鍵的順序、縮排、結尾換行</summary>
+    [Fact]
+    public void ClaudeDesktopOutputUnchanged()
+    {
+        var config = Path.Combine(dir, "Claude", "claude_desktop_config.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        File.WriteAllText(config, "{\"globalShortcut\": \"Alt+Space\"}");
+        Assert.True(McpSetup.AddToConfigFile(McpClient.ClaudeDesktop, config, @"C:\A\shiyin-mcp.exe", null).Ok);
+        Assert.Equal("{\n  \"globalShortcut\": \"Alt+Space\",\n  \"mcpServers\": {\n    \"shiyin\": {\n      \"command\": \"C:\\\\A\\\\shiyin-mcp.exe\"\n    }\n  }\n}\n",
+            File.ReadAllText(config).Replace("\r\n", "\n"));
+    }
+
+    // MARK: 一鍵加到更多 AI 工具（R170、M§143）
+
+    /// <summary>每個工具一筆的樣子（M§143.1，同 Mac 的 testEntries）</summary>
+    [Fact]
+    public void ClientEntries()
+    {
+        Assert.Equal("{\"command\":\"s.exe\"}", McpClients.Entry(McpClient.ClaudeDesktop, "s.exe", null).ToJsonString());
+        Assert.Equal("{\"type\":\"stdio\",\"command\":\"s.exe\"}", McpClients.Entry(McpClient.Cursor, "s.exe", null).ToJsonString());
+        Assert.Equal("{\"type\":\"stdio\",\"command\":\"s.exe\",\"env\":{\"SHIYIN_HOME\":\"D\"},\"tools\":[\"*\"]}",
+            McpClients.Entry(McpClient.Copilot, "s.exe", "D").ToJsonString());
+        Assert.Equal("{\"command\":\"s.exe\"}", McpClients.Entry(McpClient.Antigravity, "s.exe", null).ToJsonString());
+        Assert.Equal("{\"command\":\"s.exe\"}", McpClients.Entry(McpClient.LmStudio, "s.exe", null).ToJsonString());
+        Assert.Equal("Grok Build", McpClients.ShortName(McpClient.Cursor));
+        // 代號同 Mac 的 MCPClient
+        Assert.Equal(["claudeCode", "codex", "claudeDesktop", "cursor", "copilot", "antigravity", "lmStudio"], McpClients.All.Select(McpClients.Id));
+        Assert.Equal(McpClient.Cursor, McpClients.FromId("cursor"));
+        Assert.Null(McpClients.FromId("zed"));
+    }
+
+    /// <summary>設定檔的位置、有沒有裝（M§143.1）</summary>
+    [Fact]
+    public void ClientPathsAndInstalled()
+    {
+        var home = Path.Combine(dir, "user");
+        Directory.CreateDirectory(home);
+        var env = new McpClientEnvironment(home, Isolated: false, ClaudeDesktopConfig: Path.Combine(dir, "Packages", "claude_desktop_config.json"),
+            HasClaudeDesktop: true, HasClaude: false, HasCodex: true, LocalAppData: Path.Combine(dir, "local"), ProgramFiles: Path.Combine(dir, "pf"));
+        string? Rel(McpClient c, McpClientEnvironment e) => McpClients.ConfigPath(c, e)?.Replace(home, "~").Replace('\\', '/');
+        Assert.Null(Rel(McpClient.ClaudeCode, env));
+        Assert.Equal(env.ClaudeDesktopConfig.Replace('\\', '/'), Rel(McpClient.ClaudeDesktop, env));
+        Assert.Equal("~/.cursor/mcp.json", Rel(McpClient.Cursor, env));
+        Assert.Equal("~/.copilot/mcp-config.json", Rel(McpClient.Copilot, env));
+        Assert.Equal(Path.Combine(dir, "cp", "mcp-config.json").Replace('\\', '/'), Rel(McpClient.Copilot, env with { CopilotHome = Path.Combine(dir, "cp") }));
+        Assert.Equal("~/.gemini/config/mcp_config.json", Rel(McpClient.Antigravity, env));
+        Assert.Equal("~/.lmstudio/mcp.json", Rel(McpClient.LmStudio, env));
+        // 隔離（DEBUG 的 SHIYIN_MCP_CLIENT_HOME）：Claude Desktop 也在那個資料夾底下，不看 COPILOT_HOME
+        var isolated = env with { Isolated = true, CopilotHome = Path.Combine(dir, "cp") };
+        Assert.Equal("~/AppData/Roaming/Claude/claude_desktop_config.json", Rel(McpClient.ClaudeDesktop, isolated));
+        Assert.Equal("~/.copilot/mcp-config.json", Rel(McpClient.Copilot, isolated));
+
+        bool Has(McpClient c, McpClientEnvironment e) => McpClients.Installed(c, e);
+        Assert.False(Has(McpClient.ClaudeCode, env));
+        Assert.True(Has(McpClient.Codex, env));
+        Assert.True(Has(McpClient.ClaudeDesktop, env));
+        Assert.False(Has(McpClient.Cursor, env));
+        Assert.False(Has(McpClient.Copilot, env));
+        Directory.CreateDirectory(Path.Combine(home, ".cursor"));
+        Assert.True(Has(McpClient.Cursor, env));
+        // VS Code 裝了就算有 Copilot
+        Directory.CreateDirectory(Path.Combine(dir, "local", "Programs", "Microsoft VS Code"));
+        File.WriteAllText(Path.Combine(dir, "local", "Programs", "Microsoft VS Code", "Code.exe"), "");
+        Assert.True(Has(McpClient.Copilot, env));
+        Assert.False(Has(McpClient.Copilot, isolated));
+        Assert.False(Has(McpClient.ClaudeDesktop, isolated));
+        Directory.CreateDirectory(Path.Combine(home, ".gemini", "config"));
+        Assert.True(Has(McpClient.Antigravity, env));
+        // LM Studio：只有 .cache\lm-studio 時設定檔在那裡
+        Directory.CreateDirectory(Path.Combine(home, ".cache", "lm-studio"));
+        Assert.True(Has(McpClient.LmStudio, env));
+        Assert.Equal("~/.cache/lm-studio/mcp.json", Rel(McpClient.LmStudio, env));
+    }
+
+    /// <summary>加入、移除、狀態（M§143.2）：其他設定保留、按兩次一樣、移除只拿掉 shiyin、留 .bak；看不懂的不動</summary>
+    [Fact]
+    public void ConfigFileAddRemoveStatus()
+    {
+        var config = Path.Combine(dir, ".cursor", "mcp.json");
+        Assert.Equal(McpClientStatus.NotAdded, McpSetup.ConfigStatus(McpClient.Cursor, config).Status);
+        Assert.True(McpSetup.RemoveFromConfigFile(McpClient.Cursor, config).Ok);   // 沒有檔案：已經不在了
+        Assert.False(File.Exists(config));
+        Directory.CreateDirectory(Path.GetDirectoryName(config)!);
+        File.WriteAllText(config, "{\"mcpServers\": {\"other\": {\"command\": \"x\"}}, \"theme\": \"dark\"}");
+        var added = McpSetup.AddToConfigFile(McpClient.Cursor, config, "s.exe", null);
+        Assert.True(added.Ok, added.Message);
+        Assert.True(McpSetup.AddToConfigFile(McpClient.Cursor, config, "s.exe", null).Ok);
+        Assert.Equal(McpClientStatus.Added, McpSetup.ConfigStatus(McpClient.Cursor, config).Status);
+        var root = JsonNode.Parse(File.ReadAllText(config))!;
+        Assert.Equal(["other", "shiyin"], root["mcpServers"]!.AsObject().Select(p => p.Key));
+        Assert.Equal("stdio", root["mcpServers"]!["shiyin"]!["type"]!.GetValue<string>());
+        Assert.Equal("dark", root["theme"]!.GetValue<string>());
+        Assert.True(File.Exists(config + ".bak"));
+        Assert.True(McpSetup.RemoveFromConfigFile(McpClient.Cursor, config).Ok);
+        root = JsonNode.Parse(File.ReadAllText(config))!;
+        Assert.Equal(["other"], root["mcpServers"]!.AsObject().Select(p => p.Key));
+        Assert.Equal(McpClientStatus.NotAdded, McpSetup.ConfigStatus(McpClient.Cursor, config).Status);
+        // 空白的檔案當成空物件；有註解的看不懂，不動，原因寫出設定檔
+        File.WriteAllText(config, "  ");
+        Assert.True(McpSetup.AddToConfigFile(McpClient.Cursor, config, "s.exe", null).Ok);
+        const string commented = "{\n  // 註解\n  \"mcpServers\": {}\n}";
+        File.WriteAllText(config, commented);
+        var state = McpSetup.ConfigStatus(McpClient.Cursor, config);
+        Assert.Equal(McpClientStatus.Unreadable, state.Status);
+        Assert.Contains(config, state.Reason);
+        Assert.False(McpSetup.AddToConfigFile(McpClient.Cursor, config, "s.exe", null).Ok);
+        Assert.False(McpSetup.RemoveFromConfigFile(McpClient.Cursor, config).Ok);
+        Assert.Equal(commented, File.ReadAllText(config));
+        // 重複的鍵（最上層、裡面的物件都算）：看不懂、不動，也不會丟例外（第一次 code review）
+        foreach (var duplicated in new[] { "{\"a\":1,\"a\":2,\"mcpServers\":{}}", "{\"mcpServers\":{\"x\":{\"command\":\"a\",\"command\":\"b\"}}}" })
+        {
+            File.WriteAllText(config, duplicated);
+            Assert.Equal(McpClientStatus.Unreadable, McpSetup.ConfigStatus(McpClient.Cursor, config).Status);
+            Assert.False(McpSetup.AddToConfigFile(McpClient.Cursor, config, "s.exe", null).Ok);
+            Assert.Equal(duplicated, File.ReadAllText(config));
+        }
     }
 
     [Fact]
@@ -210,6 +329,43 @@ public sealed class McpTests : IDisposable
         Assert.False(r.Ok);
         Assert.EndsWith("error: bad config", r.Message);
         Assert.False((await McpSetup.AddToClaudeCode(null, runner, "s", null)).Ok);
+    }
+
+    /// <summary>CLI 的狀態、移除（M§143.2）：mcp get 的結束碼；Claude Code 先拿使用者範圍的，不行再讓 claude 自己找；已經不在了算移除好了</summary>
+    [Fact]
+    public async Task CliStatusAndRemove()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
+        var log = Path.Combine(dir, "cli-calls.txt");
+        var script = Path.Combine(dir, "fake-cli2.sh");
+        var tool = new Shiyin.LLM.ToolCommand("/bin/sh", [script]);
+        var runner = new Shiyin.LLM.ProcessRunner();
+        // 加在專案範圍：get 成功、使用者範圍的 remove 失敗、不帶範圍的 remove 成功
+        File.WriteAllText(script, $"#!/bin/sh\nIFS='|'; echo \"$*\" >> '{log}'\ncase \"$*\" in 'mcp|remove|--scope|user|shiyin') echo 'not in user scope' >&2; exit 1;; esac\nexit 0\n");
+        Assert.Equal(McpClientStatus.Added, (await McpSetup.CliStatus(tool, runner)).Status);
+        var r = await McpSetup.RemoveFromCli(McpClient.ClaudeCode, tool, runner);
+        Assert.True(r.Ok, r.Message);
+        Assert.Equal(["mcp|get|shiyin", "mcp|remove|--scope|user|shiyin", "mcp|remove|shiyin"], File.ReadAllLines(log));
+        // 已經不在：remove、get 都失敗 → 當成移除好了
+        File.WriteAllText(script, "#!/bin/sh\necho 'No MCP server named shiyin' >&2\nexit 1\n");
+        Assert.Equal(McpClientStatus.NotAdded, (await McpSetup.CliStatus(tool, runner)).Status);
+        Assert.True((await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner)).Ok);
+        // 還在卻移除不了：寫原因
+        File.WriteAllText(script, "#!/bin/sh\ncase \"$2\" in get) exit 0;; esac\necho 'permission denied' >&2\nexit 1\n");
+        r = await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner);
+        Assert.False(r.Ok);
+        Assert.EndsWith("permission denied", r.Message);
+        // remove 失敗、get 也逾時（不知道還在不在）：不能說移除好了（第一次 code review）
+        File.WriteAllText(script, "#!/bin/sh\ncase \"$2\" in get) sleep 30;; esac\necho 'busy' >&2\nexit 1\n");
+        Assert.False((await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner, TimeSpan.FromSeconds(1))).Ok);
+        // 問不出來時畫面照舊（第三輪 code review）
+        var unknown = new McpClientState(McpClientStatus.Unknown);
+        Assert.Equal(McpClientStatus.Added, unknown.Resolved(new(McpClientStatus.Added)).Status);
+        Assert.Equal(McpClientStatus.NotAdded, unknown.Resolved(new(McpClientStatus.Added), McpClientStatus.NotAdded).Status);
+        Assert.Equal(McpClientStatus.NotAdded, unknown.Resolved(new(McpClientStatus.Checking)).Status);
+        Assert.Equal(McpClientStatus.NotAdded, new McpClientState(McpClientStatus.NotAdded).Resolved(new(McpClientStatus.Added), McpClientStatus.Added).Status);
+        Assert.False((await McpSetup.RemoveFromCli(McpClient.ClaudeCode, null, runner)).Ok);
+        Assert.Equal(McpClientStatus.NotAdded, (await McpSetup.CliStatus(null, runner)).Status);
     }
 
     [Fact]

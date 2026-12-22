@@ -1489,58 +1489,193 @@ public sealed class SettingsWindow : Window
             : L.T("Claude Code、Claude Desktop、Codex 等支援 MCP 的 AI 工具可以搜尋、讀你的會議紀錄和逐字稿，拾音不用開著。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦。")));
         if (!enabled) return column;
         column.Children.Add(McpAccessChoice());
-        var server = McpServerPath();
-        var home = Shiyin.Services.Mcp.McpSetup.CustomHome();
-        var claude = host.Tools.Find("claude");
-        var codex = host.Tools.Find("codex");
-        var desktop = host.Locator.HasClaudeDesktop();
-        var result = Ui.Text("", 13, color: Ui.Secondary, select: true);
-        Button Add(string title, bool available, Func<Task<Shiyin.Services.Mcp.McpSetup.Outcome>> action)
-        {
-            var button = Ui.Button(title, () => { });
-            button.IsEnabled = available;
-            button.Click += async (_, _) =>
-            {
-                // 事件裡的 async 同 async void：沒接到的例外會直接結束 app；按鈕要恢復
-                try
-                {
-                    button.IsEnabled = false;
-                    result.Text = "";
-                    var outcome = await action();
-                    result.Text = outcome.Message;
-                    result.Foreground = outcome.Ok ? Ui.Secondary : Ui.Danger;
-                }
-                catch (Exception e)
-                {
-                    Log.Error($"mcp setup failed: {e.GetType().Name}");
-                    Ui.Guard(() => { result.Text = e.Message; result.Foreground = Ui.Danger; });
-                }
-                Ui.Guard(() => button.IsEnabled = true);
-            };
-            return button;
-        }
-        // 「複製」在翻譯表是 Duplicate（複製一份範本），這裡是 Copy（同 Mac）
-        var copy = new DropDownButton { Content = MeetingLanguages.Ui("複製", "Copy"), Flyout = new MenuFlyout
-        {
-            Items =
-            {
-                Ui.Item(L.T("複製 Claude Code 指令"), () => { Copy.Text(Shiyin.Services.Mcp.McpSetup.ClaudeCodeCommand(server, home)); result.Text = L.T("已複製"); }),
-                Ui.Item(L.T("複製設定（JSON）"), () => { Copy.Text(Shiyin.Services.Mcp.McpSetup.ConfigJson(server, home)); result.Text = L.T("已複製"); }),
-            },
-        } };
-        column.Children.Add(Ui.Row(8,
-            Add(L.T("加到 Claude Code"), claude is not null, () => Shiyin.Services.Mcp.McpSetup.AddToClaudeCode(claude, host.Processes, server, home)),
-            Add(L.T("加到 Codex"), codex is not null, () => Shiyin.Services.Mcp.McpSetup.AddToCodex(codex, host.Processes, server, home)),
-            Add(L.T("加到 Claude Desktop"), desktop, () => Task.FromResult(Shiyin.Services.Mcp.McpSetup.AddToClaudeDesktop(ClaudeDesktopConfig(), server, home))),
-            copy));
-        var missing = new List<string>();
-        if (claude is null) missing.Add("claude");
-        if (codex is null) missing.Add("codex");
-        if (!desktop) missing.Add("Claude Desktop");
-        if (missing.Count > 0) column.Children.Add(Note(L.F("這台電腦上找不到 %@；其他支援 MCP 的工具可以用「複製」自己貼上設定。", string.Join(L.T("、"), missing))));
-        column.Children.Add(result);
+        column.Children.Add(McpClientList());
         return column;
     }
+
+    // AI 工具的清單（R170、M§143.3、design-windows §11.12）：這台電腦上有的工具一列一個；狀態、結果留在這頁的欄位，重畫時照舊
+    readonly Dictionary<McpClient, McpClientState> mcpStates = [];
+    (McpClient? Client, McpSetup.Outcome Result)? mcpOutcome;
+    McpClient? mcpBusy;
+    // 最新一次畫的清單：加入、移除跑到一半時這頁可能重畫過，跑完要更新畫面上那一份（不是開始時那份已經拿下來的）
+    Action? mcpRender;
+    // 每次加入、移除加一：比它早開始的檢查結果是舊的，回來時不用（不然會把剛加好的那一列蓋回「加入」）
+    readonly Dictionary<McpClient, int> mcpGeneration = [];
+    // CLI 的檢查（claude、codex 的 mcp get 要跑幾秒）：同一個工具同時只跑一個，10 秒內問過的不再問（Enterprise.Changed 很常讓這頁重畫）
+    readonly HashSet<McpClient> mcpChecking = [];
+    readonly Dictionary<McpClient, DateTime> mcpCheckedAt = [];
+
+    FrameworkElement McpClientList()
+    {
+        var env = McpEnvironment();
+        var server = McpServerPath();
+        var home = McpSetup.CustomHome();
+        var installed = McpClients.All.Where(c => McpClients.Installed(c, env)).ToList();
+        var list = Ui.Column(12, Ui.Text(L.T("加到 AI 工具"), 14, bold: true));
+        if (installed.Count == 0) list.Children.Add(Note(L.T("這台電腦上沒有找到支援的 AI 工具，可以用「其他工具」複製設定自己貼上。")));
+        var holders = installed.Select(_ => new Border()).ToList();
+        var other = new Border();
+        void RenderAll()
+        {
+            for (var i = 0; i < installed.Count; i++) holders[i].Child = McpRow(installed[i]);
+            other.Child = OtherTools();
+        }
+        mcpRender = RenderAll;
+        // expected：這個動作成功後應該是什麼狀態（之後問不出來時用）
+        async Task Run(McpClient client, McpClientStatus expected, Func<Task<McpSetup.Outcome>> action)
+        {
+            if (mcpBusy is not null) return;
+            mcpBusy = client;
+            mcpGeneration[client] = mcpGeneration.GetValueOrDefault(client) + 1;
+            mcpOutcome = null;
+            RenderAll();
+            McpSetup.Outcome result;
+            // 事件裡的 async 同 async void：沒接到的例外會直接結束 app
+            try { result = await action(); }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                Log.Error($"mcp setup failed: {e.GetType().Name}");
+                result = new McpSetup.Outcome(false, e.Message);
+            }
+            mcpStates[client] = (await McpStatus(client, env)).Resolved(mcpStates.GetValueOrDefault(client), result.Ok ? expected : null);
+            mcpCheckedAt[client] = DateTime.UtcNow;
+            mcpOutcome = (client, result);
+            mcpBusy = null;
+            Ui.Guard(() => mcpRender?.Invoke());
+        }
+        MenuFlyout RemoveMenu(McpClient client)
+        {
+            var menu = new MenuFlyout();
+            menu.Items.Add(Ui.DangerItem(L.F("從 %@ 移除", McpClients.ShortName(client)), () => _ = Run(client, McpClientStatus.NotAdded, () => McpRemove(client, env)),
+                enabled: mcpBusy is null, icon: null, glyph: "\uE738"));
+            return menu;
+        }
+        TextBlock? Message(McpClient? client) => mcpOutcome is { } o && o.Client == client
+            ? Ui.Text(o.Result.Message, 12, color: o.Result.Ok ? Ui.Secondary : Ui.Danger, select: true) : null;
+        FrameworkElement McpRow(McpClient client)
+        {
+            var name = McpClients.Name(client);
+            var state = mcpStates.GetValueOrDefault(client) ?? new McpClientState(McpClientStatus.Checking);
+            var left = Ui.Column(2, Ui.Text(name, 14));
+            if (state.Status == McpClientStatus.Unreadable) left.Children.Add(Ui.Text(state.Reason ?? "", 12, color: Ui.Danger, select: true));
+            else if (Message(client) is { } message) left.Children.Add(message);
+            FrameworkElement? right = null;
+            if (mcpBusy == client || state.Status == McpClientStatus.Checking)
+                right = new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+            else if (state.Status is McpClientStatus.NotAdded or McpClientStatus.Unknown)
+            {
+                var add = Ui.Button(L.T("加入"), () => _ = Run(client, McpClientStatus.Added, () => McpAdd(client, env, server, home)));
+                add.IsEnabled = mcpBusy is null;
+                AutomationProperties.SetName(add, $"{L.T("加入")} {name}");
+                right = add;
+            }
+            else if (state.Status == McpClientStatus.Added)
+            {
+                var more = Ui.QuietIcon("\uE712", L.T("更多"), L.F("從 %@ 移除", McpClients.ShortName(client)), null, 16);
+                more.Flyout = RemoveMenu(client);
+                more.IsEnabled = mcpBusy is null;
+                AutomationProperties.SetName(more, $"{L.T("更多")} {name}");
+                right = Ui.Row(8, new FontIcon { Glyph = "\uE73E", FontSize = 13, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center,
+                    RenderTransform = new TranslateTransform { Y = -3 } },   // 打勾的字形偏下，對齊「已加入」的字
+                    Ui.Text(L.T("已加入"), 13, color: Ui.Secondary, wrap: false), more);
+                ((StackPanel)right).VerticalAlignment = VerticalAlignment.Center;
+            }
+            // 左欄空著，間距設 0（不然整列比標題往右縮），按鈕自己留距離
+            if (right is not null) right.Margin = new Thickness(12, 0, 0, 0);
+            var row = Ui.Bar(null, left, right, spacing: 0);
+            // 右鍵整列都算（透明的底才點得到空白處），同「⋯」
+            row.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            if (state.Status == McpClientStatus.Added) row.ContextFlyout = RemoveMenu(client);
+            return row;
+        }
+        FrameworkElement OtherTools()
+        {
+            // 「複製」在翻譯表是 Duplicate（複製一份範本），這裡是 Copy（同 Mac）
+            var copy = new DropDownButton { Content = MeetingLanguages.Ui("複製", "Copy"), VerticalAlignment = VerticalAlignment.Center, Flyout = new MenuFlyout
+            {
+                Items =
+                {
+                    Ui.Item(L.T("複製 Claude Code 指令"), () => { Copy.Text(McpSetup.ClaudeCodeCommand(server, home)); Copied(); }),
+                    Ui.Item(L.T("複製設定（JSON）"), () => { Copy.Text(McpSetup.ConfigJson(server, home)); Copied(); }),
+                },
+            } };
+            var left = Ui.Column(2, Ui.Text(L.T("其他工具"), 14), Note(L.T("其他支援 MCP 的工具：複製設定，自己貼到那個工具的設定裡。")));
+            if (Message(null) is { } message) left.Children.Add(message);
+            copy.Margin = new Thickness(12, 0, 0, 0);
+            return Ui.Bar(null, left, copy, spacing: 0);
+        }
+        void Copied()
+        {
+            mcpOutcome = (null, new McpSetup.Outcome(true, L.T("已複製")));
+            RenderAll();
+        }
+        foreach (var holder in holders) list.Children.Add(holder);
+        list.Children.Add(other);
+        // 每次畫這頁時看一次：JSON 的馬上看設定檔；CLI 的在背景問，第一次跑完前那一列轉圈，之後先顯示上次的
+        foreach (var client in installed)
+        {
+            if (McpClients.ConfigPath(client, env) is { } path) mcpStates[client] = McpSetup.ConfigStatus(client, path);
+            else if (mcpBusy != client && !mcpChecking.Contains(client)
+                && !(mcpStates.ContainsKey(client) && DateTime.UtcNow - mcpCheckedAt.GetValueOrDefault(client) < TimeSpan.FromSeconds(10)))
+                _ = Refresh(client);
+        }
+        async Task Refresh(McpClient client)
+        {
+            mcpChecking.Add(client);
+            var started = mcpGeneration.GetValueOrDefault(client);
+            var state = await McpStatus(client, env);
+            mcpChecking.Remove(client);
+            mcpCheckedAt[client] = DateTime.UtcNow;
+            if (mcpBusy == client || mcpGeneration.GetValueOrDefault(client) != started) return;
+            mcpStates[client] = state.Resolved(mcpStates.GetValueOrDefault(client));
+            Ui.Guard(() => mcpRender?.Invoke());
+        }
+        RenderAll();
+        return list;
+    }
+
+    /// <summary>DEBUG 版不碰使用者真的 AI 工具設定（M§143.2，同 Mac 的 debugRefusal）：JSON 的要 SHIYIN_MCP_CLIENT_HOME，
+    /// Claude Code 要 CLAUDE_CONFIG_DIR、Codex 要 CODEX_HOME 指到暫存資料夾，不然加入、移除回錯誤</summary>
+    static McpSetup.Outcome? McpDebugRefusal(McpClient client)
+    {
+#if DEBUG
+        var name = client switch { McpClient.ClaudeCode => "CLAUDE_CONFIG_DIR", McpClient.Codex => "CODEX_HOME", _ => "SHIYIN_MCP_CLIENT_HOME" };
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(name)))
+            return new McpSetup.Outcome(false, $"DEBUG: set {name} to a scratch folder");   // l10n-skip
+#endif
+        return null;
+    }
+
+    /// <summary>找工具、設定檔的位置。DEBUG 的 SHIYIN_MCP_CLIENT_HOME 指到暫存資料夾時只看那裡（不碰使用者真的設定檔，M§143.4）</summary>
+    McpClientEnvironment McpEnvironment()
+    {
+        string? debugHome = null;
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("SHIYIN_MCP_CLIENT_HOME") is { Length: > 0 } debug) debugHome = debug;
+#endif
+        return new McpClientEnvironment(
+            debugHome ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), debugHome is not null,
+            ClaudeDesktopConfig(), host.Locator.HasClaudeDesktop(), host.Tools.Find("claude") is not null, host.Tools.Find("codex") is not null,
+            Environment.GetEnvironmentVariable("COPILOT_HOME"), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
+    }
+
+    async Task<McpClientState> McpStatus(McpClient client, McpClientEnvironment env) =>
+        McpClients.ConfigPath(client, env) is { } path ? McpSetup.ConfigStatus(client, path)
+            : await McpSetup.CliStatus(host.Tools.Find(McpClients.Cli(client)!), host.Processes);
+
+    Task<McpSetup.Outcome> McpAdd(McpClient client, McpClientEnvironment env, string server, string? home) => McpDebugRefusal(client) is { } refusal
+        ? Task.FromResult(refusal) : client switch
+    {
+        McpClient.ClaudeCode => McpSetup.AddToClaudeCode(host.Tools.Find("claude"), host.Processes, server, home),
+        McpClient.Codex => McpSetup.AddToCodex(host.Tools.Find("codex"), host.Processes, server, home),
+        _ => Task.FromResult(McpSetup.AddToConfigFile(client, McpClients.ConfigPath(client, env)!, server, home)),
+    };
+
+    Task<McpSetup.Outcome> McpRemove(McpClient client, McpClientEnvironment env) =>
+        McpDebugRefusal(client) is { } refusal ? Task.FromResult(refusal)
+        : McpClients.ConfigPath(client, env) is { } path ? Task.FromResult(McpSetup.RemoveFromConfigFile(client, path))
+            : McpSetup.RemoveFromCli(client, host.Tools.Find(McpClients.Cli(client)!), host.Processes);
 
     /// <summary>
     /// AI 工具可以做的事（R158.1、M§133.5、design-windows §11.80）：三個選項，下面一行說明照選的。
@@ -1587,13 +1722,10 @@ public sealed class SettingsWindow : Window
     /// Claude Desktop 的設定檔：MSIX 版（Store、官網的安裝檔）的 AppData 被虛擬化，只讀套件自己的 LocalCache\Roaming\Claude
     /// （寫到 %APPDATA%\Claude 它讀不到，連它自己的「Edit Config」都開錯檔，anthropics/claude-code#26073）。
     /// 裝了 MSIX 版（還沒開過、資料夾還不在也算）或有那個資料夾就寫那裡，都沒有才寫 %APPDATA%\Claude（舊的安裝方式）。
-    /// DEBUG 可以用 SHIYIN_CLAUDE_DESKTOP_CONFIG 指到別的檔
+    /// DEBUG 測試用 SHIYIN_MCP_CLIENT_HOME（McpEnvironment）
     /// </summary>
     static string ClaudeDesktopConfig()
     {
-#if DEBUG
-        if (Environment.GetEnvironmentVariable("SHIYIN_CLAUDE_DESKTOP_CONFIG") is { Length: > 0 } debug) return debug;
-#endif
         var msix = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages", WindowsToolLocator.ClaudeFamily,
             "LocalCache", "Roaming", "Claude");
         var installed = Directory.Exists(msix) || Packages.ByFamily(WindowsToolLocator.ClaudeFamily).Count > 0;

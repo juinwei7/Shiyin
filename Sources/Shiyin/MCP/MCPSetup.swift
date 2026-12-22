@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-/// 把本地 MCP 加到 AI 工具（design §44.3）：啟動檔、Claude Code、Codex、Claude Desktop、複製設定
+/// 把本地 MCP 加到 AI 工具（design §44.3、§143）：啟動檔、工具表裡的工具（加入、移除、已加入）、複製設定
 enum MCPSetup {
     static let serverName = "shiyin"
 
@@ -123,8 +123,8 @@ enum MCPSetup {
                                  done: String, failed: (String) -> String) async -> Outcome {
         do {
             let launcher = try installLauncher()
-            _ = try? await Subprocess(tool.url, remove, environment: tool.environment).run(timeout: 20)
-            let result = try await Subprocess(tool.url, add(launcher.path), environment: tool.environment).run(timeout: 20)
+            _ = try? await Subprocess(tool.url, remove, environment: ShellEnvironment.applied(to: tool.environment)).run(timeout: 20)
+            let result = try await Subprocess(tool.url, add(launcher.path), environment: ShellEnvironment.applied(to: tool.environment)).run(timeout: 20)
             guard result.succeeded else {
                 let stdout = String(decoding: result.stdout, as: UTF8.self)
                 return Outcome(ok: false, message: failed(firstLine(result.stderr.isEmpty ? stdout : result.stderr)))
@@ -140,51 +140,127 @@ enum MCPSetup {
         return line.isEmpty ? String(localized: "沒有錯誤訊息") : String(line.prefix(200))
     }
 
-    // MARK: Claude Desktop
+    // MARK: 工具表的加入、移除、已加入（design §143.2）
 
-    static var claudeDesktopConfigURL: URL {
+    static func add(_ client: MCPClient) async -> Outcome {
         #if DEBUG
-        if let path = ProcessInfo.processInfo.environment["SHIYIN_CLAUDE_DESKTOP_CONFIG"], !path.isEmpty { return URL(fileURLWithPath: path) }
+        if let refusal = debugRefusal(client) { return refusal }
         #endif
-        return FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Application Support/Claude/claude_desktop_config.json")
+        await ShellEnvironment.load()
+        if let url = client.configURL() { return addToConfigFile(client, at: url) }
+        return client == .codex ? await addToCodex() : await addToClaudeCode()
     }
 
-    static var claudeDesktopInstalled: Bool {
+    static func remove(_ client: MCPClient) async -> Outcome {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["SHIYIN_CLAUDE_DESKTOP_CONFIG"] != nil { return true }
+        if let refusal = debugRefusal(client) { return refusal }
         #endif
-        let home = FileManager.default.homeDirectoryForCurrentUser.path
-        return ["/Applications/Claude.app", home + "/Applications/Claude.app"].contains { FileManager.default.fileExists(atPath: $0) }
+        await ShellEnvironment.load()
+        guard let url = client.configURL() else { return await removeFromCLI(client) }
+        do {
+            let fm = FileManager.default
+            // 沒有檔案、裡面沒有拾音：已經不在了，不用寫
+            if fm.fileExists(atPath: url.path) {
+                guard let root = MCPConfigFile.parse(try Data(contentsOf: url)) else {
+                    return Outcome(ok: false, message: unreadable(client, url))
+                }
+                if MCPConfigFile.contains(root) { try rewrite(url, MCPConfigFile.removing(from: root)) }
+            }
+            return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。"))
+        } catch {
+            return Outcome(ok: false, message: String(localized: "沒有從 \(client.shortName) 移除：\(error.localizedDescription)"))
+        }
     }
 
-    /// 只改 mcpServers.shiyin，其他設定保留（鍵的順序會變）；原檔先複製成 .bak。不是 JSON 物件就不動
-    static func addToClaudeDesktop() -> Outcome {
-        let url = claudeDesktopConfigURL
-        let fm = FileManager.default
+    /// 設定頁打開時、加入或移除後看一次（R170.4）：JSON 看設定檔裡有沒有 mcpServers.shiyin（指到哪裡都算）；
+    /// CLI 用 `mcp get` 的結束碼（會跑一下 claude、codex，背景做）
+    static func status(_ client: MCPClient) async -> MCPClientStatus {
+        await ShellEnvironment.load()
+        if let url = client.configURL() {
+            guard FileManager.default.fileExists(atPath: url.path) else { return .notAdded }
+            guard let data = try? Data(contentsOf: url), let root = MCPConfigFile.parse(data) else { return .unreadable(unreadable(client, url)) }
+            return MCPConfigFile.contains(root) ? .added : .notAdded
+        }
+        switch await cliRegistered(client) {
+        case true?: return .added
+        case false?: return .notAdded
+        case nil: return .unknown
+        }
+    }
+
+    #if DEBUG
+    /// DEBUG 版不碰使用者真的 AI 工具設定（design §143.4）：JSON 的要 SHIYIN_MCP_CLIENT_HOME，CLI 的要暫存的 CLAUDE_CONFIG_DIR、CODEX_HOME
+    private static func debugRefusal(_ client: MCPClient) -> Outcome? {
+        let env = ProcessInfo.processInfo.environment
+        let isolated = switch client {
+        case .claudeCode: !(env["CLAUDE_CONFIG_DIR"] ?? "").isEmpty
+        case .codex: !(env["CODEX_HOME"] ?? "").isEmpty
+        default: MCPClient.debugHome != nil
+        }
+        return isolated ? nil : Outcome(ok: false, message: "DEBUG: set SHIYIN_MCP_CLIENT_HOME / CLAUDE_CONFIG_DIR / CODEX_HOME to a scratch folder")   // l10n-skip
+    }
+    #endif
+
+    /// CLI 的工具有沒有登記拾音：`mcp get` 跑完、成功是 true、失敗是 false；跑不起來、逾時是 nil（不知道）
+    private static func cliRegistered(_ client: MCPClient) async -> Bool? {
+        guard let name = client.cli, let tool = Paths.locateTool(name) else { return false }
+        guard let result = try? await Subprocess(tool.url, ["mcp", "get", serverName], environment: ShellEnvironment.applied(to: tool.environment)).run(timeout: 20) else { return nil }
+        return result.succeeded
+    }
+
+    /// JSON 設定檔的工具（Claude Desktop、Cursor、Copilot、Antigravity、LM Studio）：只改 mcpServers.shiyin，其他設定保留
+    /// （鍵的順序會變）；原檔先複製成 .bak。不是拾音看得懂的格式就不動（R170.7）
+    private static func addToConfigFile(_ client: MCPClient, at url: URL) -> Outcome {
         do {
             let launcher = try installLauncher()
-            var root: [String: Any] = [:]
-            if fm.fileExists(atPath: url.path) {
-                guard let object = try? JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any],
-                      object["mcpServers"] == nil || object["mcpServers"] is [String: Any] else {
-                    return Outcome(ok: false, message: String(localized: "Claude Desktop 的設定檔不是拾音看得懂的格式，沒有改動：\(url.path)"))
-                }
-                root = object
-                let backup = url.appendingPathExtension("bak")
-                try? fm.removeItem(at: backup)
-                try fm.copyItem(at: url, to: backup)
+            let exists = FileManager.default.fileExists(atPath: url.path)
+            guard let root = MCPConfigFile.parse(exists ? try Data(contentsOf: url) : nil) else {
+                return Outcome(ok: false, message: unreadable(client, url))
             }
-            var servers = root["mcpServers"] as? [String: Any] ?? [:]
-            servers[serverName] = ["command": launcher.path]
-            root["mcpServers"] = servers
-            try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = try JSONSerialization.data(withJSONObject: root, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
-            try data.write(to: url, options: .atomic)
-            return Outcome(ok: true, message: String(localized: "已加到 Claude Desktop，重新開啟 Claude Desktop 後就能用。"))
+            try rewrite(url, MCPConfigFile.adding(client.entry(command: launcher.path), to: root))
+            return Outcome(ok: true, message: String(localized: "已加到 \(client.shortName)，\(client.startHint)"))
         } catch {
-            return Outcome(ok: false, message: String(localized: "沒有加到 Claude Desktop：\(error.localizedDescription)"))
+            return Outcome(ok: false, message: String(localized: "沒有加到 \(client.shortName)：\(error.localizedDescription)"))
         }
+    }
+
+    private static func unreadable(_ client: MCPClient, _ url: URL) -> String {
+        String(localized: "\(client.shortName) 的設定檔不是拾音看得懂的格式，沒有改動：\(url.path)")
+    }
+
+    /// 寫回設定檔：原檔先複製成 .bak，資料夾不在就建。設定檔是捷徑（dotfiles 管的）時寫到它指的檔，不把捷徑換成檔案
+    private static func rewrite(_ url: URL, _ root: [String: Any]) throws {
+        let fm = FileManager.default
+        let target = url.resolvingSymlinksInPath()
+        if fm.fileExists(atPath: target.path) {
+            let backup = target.appendingPathExtension("bak")
+            try? fm.removeItem(at: backup)
+            try fm.copyItem(at: target, to: backup)
+        }
+        try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try MCPConfigFile.encode(root).write(to: target, options: .atomic)
+    }
+
+    /// Claude Code 先拿使用者範圍的（拾音加的都在這裡），不在的話再讓 claude 自己找（使用者自己加在別的範圍）
+    private static func removeFromCLI(_ client: MCPClient) async -> Outcome {
+        guard let name = client.cli, let tool = Paths.locateTool(name) else {
+            return Outcome(ok: false, message: String(localized: "找不到 \(client.cli ?? client.name)"))
+        }
+        let attempts = client == .claudeCode ? [["mcp", "remove", "--scope", "user", serverName], ["mcp", "remove", serverName]]
+                                             : [["mcp", "remove", serverName]]
+        var reason = ""
+        for args in attempts {
+            do {
+                let result = try await Subprocess(tool.url, args, environment: ShellEnvironment.applied(to: tool.environment)).run(timeout: 20)
+                if result.succeeded { return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。")) }
+                reason = firstLine(result.stderr.isEmpty ? String(decoding: result.stdout, as: UTF8.self) : result.stderr)
+            } catch {
+                reason = error.localizedDescription
+            }
+        }
+        // 已經不在了（在別的地方移除過）：當成移除好了；問不出來（逾時）的不算
+        if await cliRegistered(client) == false { return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。")) }
+        return Outcome(ok: false, message: String(localized: "沒有從 \(client.shortName) 移除：\(reason)"))
     }
 }
 
