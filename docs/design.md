@@ -5583,6 +5583,69 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - 單元測試（`swift test`，`UpdaterTests`）：目標裡跑著 `--mcp` 的照樣換；`Updater.action`（找到新版怎麼做）；替換腳本用暫存資料夾跑（假的目標 app 放在有空白、中文的資料夾，放好的新版，已經結束的 pid）：換好、不重新打開、`.update-new`、備份、放好的都刪掉；目標的 `Contents/MacOS/` 裡有程式在跑（用 clang 編一個會等的小程式；複製 `/bin/sleep` 會被系統殺掉）時不換、放好的留著；資料夾不能寫入時舊版在原位、放好的留著。
 - 端對端（§112.3 的做法，複本和假新版都寫 `ShiyinDebugHome`、`ShiyinDebugChannel`）：DEBUG 的 `autocheck`（等於自動檢查）→ 狀態 `.ready`、沒有彈窗以外的提示 → `shiyinctl quit` → 目標換成新版、沒有重新打開；再一次用「重新開啟並更新」→ 換好、重新打開、讀的是暫存資料夾；錄音中 `autocheck` 不下載、停錄後才下載；`metered on`（DEBUG 假裝行動網路）→ 跳 `.available`。
 
+## 143. 一鍵加到更多 AI 工具（R170，D278，2026-12-22）
+
+### 143.1 工具表
+
+- 一張表列出支援的工具（Mac `MCPClients.swift`，Windows `McpClients.cs`），每一列：id、顯示的名字、怎麼算有裝、怎麼加（CLI 或 JSON 設定檔）。設定頁、「加入」「移除」、DEBUG 指令都照這張表走，不再每個工具各寫一套。
+- 設定檔一律是 JSON 物件、根的鍵 `mcpServers`、伺服器名字 `shiyin`，登記的是啟動檔（§44.3；Windows 是 `shiyin-mcp.exe`，有指定 `SHIYIN_HOME` 時加 `env`，同現在的 `ConfigJson`）。
+
+| 工具 | 怎麼算有裝（Mac） | 怎麼加 | 設定檔（Mac；Windows） | 一筆的樣子 |
+|---|---|---|---|---|
+| Claude Code | `Paths.locateTool("claude")` | CLI（現有，§44.3） | — | — |
+| Codex | `Paths.locateTool("codex")` | CLI（現有） | — | — |
+| Claude Desktop | 現有的判斷 | JSON（現有的 `addToClaudeDesktop` 改成共用的） | `~/Library/Application Support/Claude/claude_desktop_config.json`；`%APPDATA%\Claude\claude_desktop_config.json` | `{"command": 啟動檔}` |
+| Cursor（Grok Build） | `~/.cursor` 資料夾在 | JSON | `~/.cursor/mcp.json`；`%USERPROFILE%\.cursor\mcp.json` | `{"type": "stdio", "command": 啟動檔}` |
+| GitHub Copilot | `~/.copilot` 資料夾在，或裝了 VS Code（`Visual Studio Code.app`；Windows 的安裝位置） | JSON | `$COPILOT_HOME/mcp-config.json`，預設 `~/.copilot/mcp-config.json`；Windows 同（`%USERPROFILE%`） | `{"type": "stdio", "command": 啟動檔}` |
+| Antigravity | `~/.gemini/config` 資料夾在 | JSON | `~/.gemini/config/mcp_config.json`；Windows 同 | `{"command": 啟動檔}` |
+| LM Studio | `~/.lmstudio` 資料夾在 | JSON | `~/.lmstudio/mcp.json`；Windows 同 | `{"command": 啟動檔}` |
+
+- Cursor 2026-11-30 改名 Grok Build，設定資料夾照舊 `~/.cursor`。顯示的名字照實作當時官方的叫法（現在寫「Cursor（Grok Build）」）。
+- GitHub Copilot：VS Code 和 Copilot CLI 共用 `mcp-config.json`；VS Code 舊的 `mcp.json`（根的鍵是 `servers`）官方說要淘汰，不寫。
+- 實作前照各工具的官方文件再對一次路徑、欄位（Copilot 要不要 `tools`、`type` 是 `stdio` 還是 `local`；Antigravity、LM Studio 的 Windows 路徑）。
+- 不列：Gemini CLI、Windsurf、Zed、Cline（D278），用「其他工具」複製設定。
+
+### 143.2 加入、移除、已加入
+
+- JSON 的工具共用 `addToJSONConfig(client)`（現在 `addToClaudeDesktop` 的做法）：沒有檔案就是空物件、資料夾不在就建；不是 JSON 物件、`mcpServers` 不是物件就不動檔案、回原因（R170.7）；原檔先複製成 `<檔名>.bak`；設 `mcpServers.shiyin`，排序過的鍵、縮排寫回（其他設定保留，只是鍵的順序會變）。按兩次結果一樣。Claude Desktop 寫出來的跟現在一字不差。
+- 移除：JSON 拿掉 `mcpServers.shiyin`（一樣先備份，其他不動）；CLI 用 `claude mcp remove --scope user shiyin`、`codex mcp remove shiyin`。
+- 已加入（R170.4）：JSON 是設定檔裡有 `mcpServers.shiyin`（指到哪裡都算）；CLI 用 `claude mcp get shiyin`、`codex mcp get shiyin` 的結束碼（背景跑、20 秒逾時，跑完前那一列不顯示狀態）。設定頁打開時、加入或移除後重新看。
+- 結果那一行：「已加入，重新開啟 X 後就能用。」（Claude Code、Codex 照舊「開新的對話就能用。」）；「已從 X 移除。」；失敗寫原因。
+- 沒拖進「應用程式」（App Translocation）時同 §44.3：「加入」回「先把拾音拖進「應用程式」資料夾再打開…」。
+
+### 143.3 設定頁
+
+- 「AI 工具（MCP）」開關打開時，下面是清單（系統設定的樣子，`LabeledContent` 一列一個）：左邊工具名字；右邊沒加的是「加入」按鈕，已加入的是灰字「已加入」加打勾、再右邊「⋯」（選單：「從 X 移除」，紅字）；右鍵整列同「⋯」。只列有裝的，順序照工具表。
+- 清單下面「其他工具」選單：「複製 Claude Code 指令」「複製設定（JSON）」（同現在）。一個工具都沒有時清單換成一行灰字「這台電腦上沒有找到支援的 AI 工具，可以用「其他工具」複製設定自己貼上。」
+- 拿掉現在的三顆按鈕和「這台 Mac 上找不到 …」那一行。
+- Windows 同（`SettingsWindow` 的 AI 工具那一組）。
+
+### 143.4 驗證
+
+- 單元測試（`swift test`、`dotnet test`）：合併 JSON（保留其他鍵、不是物件不動、`mcpServers` 不是物件不動、按兩次一樣、移除只拿掉 `shiyin`、`.bak`）；工具表每一列的路徑。
+- DEBUG：環境變數 `SHIYIN_MCP_CLIENT_HOME=<暫存資料夾>` 讓 JSON 工具的路徑、「有沒有裝」都改看那個資料夾（不碰使用者真的設定檔，取代只有 Claude Desktop 的 `SHIYIN_CLAUDE_DESKTOP_CONFIG`）；`shiyinctl mcpsetup <id>`、`mcpremove <id>`；`state` 的 `mcp.clients`（id、有沒有裝、已加入）。Claude Code、Codex 照舊用暫存的 `CLAUDE_CONFIG_DIR`、`CODEX_HOME`。
+- 截圖：有裝和沒裝、已加入、加入後的提示、設定檔壞掉的那一列，淺色、深色、英文；真的按「加入」、右鍵「移除」。
+- 在真的工具裡問一次（使用者的工具）：Cursor（Grok Build）、VS Code 的 Copilot 列得出拾音的工具、問「列出我這週的會議」答得出來。
+
+## 144. 刪除一位說話者的所有句子（R171，D279，2026-12-22）
+
+- `AppDatabase.deleteSpeakerSegments(meetingId, speaker:, label:)`，一個交易：
+  1. 存快照（同 §63 的 `speaker_undo`）。`SpeakerSnapshot` 加 `deletedMany`：刪掉的每一句（整筆資料、它的校正建議）、刪之前整場每一句的 `seq`（只有 id 和 seq）、這位說話者在這場的 `voiceprints` 列、會因此變成沒人用而被刪的 `people` 列。原本的 `deleted`（一句）照舊讀寫。
+  2. 刪這些句子的搜尋索引、句子（校正建議跟著 `ON DELETE CASCADE`）。
+  3. 剩下的句子照原本的順序重新編 `seq`（從 1 開始連續）。
+  4. `removeEmptySpeakers`（說話者、這場的聲紋跟著拿掉，R171.5）。
+- 復原（`undoSpeakerEdit`）：先放回 `people`、`voiceprints`，用原本的 id 放回句子、索引、校正建議，`seq` 全部照快照設回；說話者照快照放回（同 §24.2）。
+- 復原的說明：「刪除「X」的 N 句」。
+- 選單（R171.1）：
+  - 會議頁上方說話者：`speakerMenu` 最後加分隔線、「刪除「X」說的所有句子…」（`trash`，紅字）；點名字的選單（自動帶入的「是別人／不是他」）最後也加同一項。
+  - 逐字稿每一句：「刪除這句」下面加「刪除「X」說的所有句子…」（X 是這一句的說話者）。
+  - 這場只有一位說話者、這一句沒有說話者時不顯示。
+- 確認（R171.2）：主視窗的統一彈窗（`AppDialog`，同其他確認）：標題「刪除「X」說的 N 句？」，說明「會從逐字稿、搜尋和匯出拿掉，錄音不會改。可以從逐字稿的右鍵選「復原」拿回來。」，「取消」「刪除」（紅底）。N 從目前載入的逐字稿算。
+- 刪完：重新載入這場、提示「已刪除「X」的 N 句。會議紀錄沒有改，要的話按「重新整理」。」；正在播放的那一句被刪掉時停在原地，不跳。
+- 正在處理、在垃圾桶裡：同 `speakerEditProblem`（「完成後才能修改逐字稿」）。
+- Mac、Windows 寫的快照一樣（Windows `SpeakerEdits.DeleteSpeakerSegments`），對方寫的復原得了。
+- 驗證：單元測試（暫存資料庫：刪掉一位說話者 → 剩下的 `seq` 連續、搜尋找不到、校正建議沒了、說話者和這場的聲紋沒了；復原 → 每一列跟刪之前一樣，包括被刪掉的人物）；DEBUG `shiyinctl deletespeaker <會議 id> <說話者>`；示範會議上兩個選單、確認彈窗截圖，真的按「刪除」、「復原」，匯出看不到；Windows 在虛擬機點過（`ContentDialog` 同時只能一個）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5805,3 +5868,5 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D275 | 不能復原的動作才確認，可以復原的不確認；確認都在 `AppModel` 或那個 view 的一個函式，選單和按鈕共用（§140，2026-12-22） | 每一種刪除都確認：按習慣了就不看；全部做成可以復原（逐字稿留版本）：重新轉錄整份換掉時要存一份舊的，要改資料庫結構、兩邊一起，等有人需要再做 |
 | D276 | 視窗的一欄不問內容要多大（`ColumnFill`）；清單的列捲動中不更新滑過（`onSettledHover`）（§141，2026-12-22） | 逐字稿換成 `NSTableView`：做了原型量過沒有比較快，成本在建立每一列；「⋯」一直都建、只改透明度：長會議的紀錄一次幾百顆，換會議慢約 0.08 秒（2026-11-17 量過） |
 | D277 | 自動檢查到的新版先在背景下載、驗證、放好，結束拾音時換上，不加開關（R169、§142，2026-12-22） | 照舊先問再下載：天天在用的人一直按「稍後」，6.0.0 時 16～19% 的 Mac 停在舊版；準備好就直接替換、重新打開：會打斷正在用的人；放在 `tmp/`：每次啟動會清掉，當機後就沒了；加「自動更新」開關：要刻意停在舊版的人很少，多一個要解釋的設定。行動網路、低數據模式、不能寫入的資料夾照舊先問 |
+| D278 | 一鍵加到更多 AI 工具：只列這台電腦上有的工具，一列一顆「加入」，JSON 設定檔的工具共用一張表直接寫檔（R170、§143，2026-12-22） | 每個工具一顆按鈕（現在的做法）：工具一多就一整排、大多是灰的；讓使用者選範圍（使用者、專案）或設定檔：使用者說不要難設定；都用各工具的 CLI 加：多數工具沒有 CLI 或要另外裝；Gemini CLI、Windsurf、Zed、Cline 先不列：設定檔位置還在變、設定檔有註解、跟著編輯器走，用「其他工具」複製設定 |
+| D279 | 刪除一位說話者的所有句子要先確認（寫出句數），跟說話者的修正共用一格復原（R171、§144，2026-12-22） | 不確認（同「刪除這句」）：一次拿掉幾十句，復原只有一格，接著再改一下說話者就拿不回來；另做「隱藏這位說話者」：資料還在但多一種狀態，逐字稿、搜尋、匯出、整理都要判斷；連錄音那段一起剪掉：錄音是原始資料，不動 |
