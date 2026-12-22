@@ -297,6 +297,17 @@ public sealed partial class AppDatabase
 
     public void SetFolderCloudId(long id, string cloudId) => Write(db => db.Execute("UPDATE folders SET cloud_id = ? WHERE id = ?", cloudId, id));
 
+    /// <summary>
+    /// 兩台各自替同一個資料夾給了不同的雲端 id：照清單的改。不改的話這台把自己的 id 推上去，另一台會當成「原本那個被刪了」，
+    /// 整個資料夾刪掉、裡面的會議都移出來（2026-12-22 審查）。裡面的會議傳上去時帶的是舊的 id，標成要重傳
+    ///（內容版本、改的時間不變，不算新的修改；同 Mac 的 replaceFolderCloudId）
+    /// </summary>
+    public void ReplaceFolderCloudId(long id, string cloudId) => Write(db =>
+    {
+        db.Execute("UPDATE folders SET cloud_id = ? WHERE id = ?", cloudId, id);
+        db.Execute("UPDATE cloud_links SET dirty = 1 WHERE excluded = 0 AND meeting_id IN (SELECT id FROM meetings WHERE folder_id = ?)", id);
+    });
+
     public long? FolderIdByCloudId(string cloudId) => Read(db => db.Scalar("SELECT id FROM folders WHERE cloud_id = ?", cloudId) as long?);
 
     public string? FolderCloudId(long? id) => id is { } folder ? Read(db => db.Scalar("SELECT cloud_id FROM folders WHERE id = ?", folder) as string) : null;

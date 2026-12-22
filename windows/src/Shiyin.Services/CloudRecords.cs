@@ -472,7 +472,9 @@ public sealed class CloudRecords
             var parent = folder.Parent is null ? null : LocalParent(folder);
             try { created = parent is long p ? Db.CreateFolder(folder.Name, p) : Db.CreateOwnFolder(folder.Name); }
             catch (FolderException) { created = Db.CreateOwnFolder(folder.Name); }   // 上層建不了子資料夾（共用、超過三層）：放第一層
-            if (Db.FolderCloudId(created) is null) Db.SetFolderCloudId(created, folder.Id);
+            if (Db.FolderCloudId(created) is not { } current) Db.SetFolderCloudId(created, folder.Id);
+            // 同一層同名、雲端 id 不同，而且清單裡沒有它原本的 id：就是同一個資料夾，改用清單的 id（共用的不換：由 GET shared 決定）
+            else if (current != folder.Id && !byId.ContainsKey(current) && !Db.FolderIsShared(created)) Db.ReplaceFolderCloudId(created, folder.Id);
         }
         // 已經有的：上層不同時移過去（沒有 parent 欄位的不動）
         foreach (var folder in ordered)
