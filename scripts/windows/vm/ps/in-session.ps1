@@ -15,4 +15,5 @@ Start-ScheduledTask -TaskName ShiyinInSession
 $watch = [Diagnostics.Stopwatch]::StartNew()
 while (-not (Test-Path $done) -and $watch.Elapsed.TotalSeconds -lt $Timeout) { Start-Sleep -Milliseconds 300 }
 if (Test-Path $out) { Get-Content $out -Encoding UTF8 }
-if (-not (Test-Path $done)) { "TIMEOUT" }
+# 跑完就收掉（不然 C:\xfer\tmp 一直累積，2026-12-23 有七千多個）；逾時的留著，排程工作可能還在寫
+if (-not (Test-Path $done)) { "TIMEOUT" } else { Remove-Item $out, $done, $runner -ErrorAction SilentlyContinue }
