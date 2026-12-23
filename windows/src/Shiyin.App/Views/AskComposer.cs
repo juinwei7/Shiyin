@@ -71,6 +71,9 @@ static class AskComposer
         Update(input, binding);
     }
 
+    /// <summary>這個輸入框現在配的送出（Bind 給的，還沒有是 null）：輸入列重建前看焦點在不在它上面</summary>
+    public static Button? SendOf(TextBox input) => bindings.TryGetValue(input, out var binding) ? binding.Send : null;
+
     /// <summary>allowed 的條件變了（不能問的原因、正在回答）：重新算一次</summary>
     public static void Refresh(TextBox input)
     {

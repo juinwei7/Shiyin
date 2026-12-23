@@ -89,6 +89,14 @@ public static class Sheet
 
     static readonly SolidColorBrush Clear = new(Microsoft.UI.Colors.Transparent);
 
+    /// <summary>Field 覆寫的資源（對比主題時拿掉）</summary>
+    static readonly string[] FieldKeys =
+    [
+        "TextControlBackground", "TextControlBackgroundPointerOver", "TextControlBackgroundFocused",
+        "TextControlBorderBrush", "TextControlBorderBrushPointerOver", "TextControlBorderBrushFocused",
+        "TextControlBorderThemeThickness", "TextControlBorderThemeThicknessFocused",
+    ];
+
     /// <summary>
     /// 輸入框（同 Mac 的 sheetFieldBox）：字色 4% 的底、25% 的細框，滑過 40%、有焦點 75% 1.5（原本是底下一條 2 的強調色），
     /// 圓角 10、字 15、內距 12×8。compact（就地編輯）圓角 8、內距 9×5，字照原本（會議內容跟著文字大小）。多行的也一樣
@@ -98,8 +106,14 @@ public static class Sheet
         box.CornerRadius = new CornerRadius(compact ? 8 : 10);
         box.Padding = compact ? new Thickness(9, 5, 9, 5) : new Thickness(12, 8, 12, 8);
         if (!compact) box.FontSize = 15;
-        if (Ui.HighContrast) return box;
         var r = box.Resources;
+        if (Ui.HighContrast)
+        {
+            // 照平台的樣子、不覆寫。一直留著的框（提問的輸入框）從淺色、深色換成對比主題時，上一個主題給的拿掉，
+            // 不然照樣是淺色、深色的底和框。只拿這個框自己有的：ContainsKey、TryGetValue 也會找到平台的資源（空的框也說有）
+            foreach (var key in r.Keys.OfType<string>().Where(FieldKeys.Contains).ToList()) r.Remove(key);
+            return box;
+        }
         var fill = Ink(0.04);
         r["TextControlBackground"] = fill;
         r["TextControlBackgroundPointerOver"] = fill;

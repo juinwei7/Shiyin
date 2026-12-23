@@ -72,6 +72,7 @@ public sealed class TranscriptTab
     {
         this.host = host;
         this.window = window;
+        Reuse.RedrawsTextOnThemeChange(search);
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star) })
             root.RowDefinitions.Add(new RowDefinition { Height = h });
         searchRow.Padding = new Thickness(20, 10, 20, 10);
@@ -748,19 +749,14 @@ public sealed class TranscriptTab
             else if (e.Key == Windows.System.VirtualKey.Escape) { CancelEdit(); e.Handled = true; }
         };
         // 換了說話者、深淺色重建時，焦點原本在框裡就還給它
-        var focus = focusEditor || editorBox is { } old && old.FocusState != FocusState.Unfocused;
+        // 背景時重建過、還沒還到的也算（每次都是新的框，Reuse.ForgetPendingFocus）
+        var pending = editorBox is { } previous ? Reuse.ForgetPendingFocus(previous) : FocusState.Unfocused;
+        var focus = focusEditor || pending != FocusState.Unfocused || editorBox is { } old && old.FocusState != FocusState.Unfocused;
         focusEditor = false;
         editorBox = box;
         box.SelectionStart = box.Text.Length;
-        if (focus)
-        {
-            void Loaded(object sender, RoutedEventArgs e)
-            {
-                box.Loaded -= Loaded;
-                box.Focus(FocusState.Programmatic);
-            }
-            box.Loaded += Loaded;
-        }
+        // 視窗在背景時（設定視窗改文字大小）不叫到前面，等回來再還（Reuse.RestoreFocusWhenPlaced）
+        if (focus) Reuse.RestoreFocusWhenPlaced(window, box, FocusState.Programmatic);
         var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: CancelEdit), saveHost);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
         return Ui.Column(6, box, buttons);

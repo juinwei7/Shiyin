@@ -92,6 +92,9 @@ public sealed class LiveAskPanel
     /// <summary>打到一半的字（R160.22）：跟會議頁的提問同一格，停止錄音後在會議頁接著打</summary>
     readonly AskDrafts.Field draft;
     readonly Button send;
+    /// <summary>輸入框和送出疊在一起的那一格、它所在的輸入列（換主題時整格換新的，Restyle）</summary>
+    Grid composer;
+    readonly StackPanel bar;
     /// <summary>不看輸入框的字、送出能不能按（不能問、正在回答時不行）；空的另外看（AskComposer.Bind）</summary>
     bool sendAllowed;
     /// <summary>
@@ -126,6 +129,7 @@ public sealed class LiveAskPanel
         draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
         input.TextChanged += (_, _) => draft.Save();
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Send(); e.Handled = true; } };
+        Reuse.RedrawsTextOnThemeChange(input);
         send = new Button();
         send.Click += (_, _) => Send();
         // 同會議頁的提問（R105.5）：「⋯」清除這場的問答紀錄
@@ -141,7 +145,8 @@ public sealed class LiveAskPanel
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.Children.Add(scroll);
         // 右欄窄：輸入框獨佔一行、兩行起，送出是框內的 ↑（R154.8）
-        var bar = Ui.Column(6, quick, reasonRow, AskComposer.Wrap(input, send, 2));
+        composer = AskComposer.Wrap(input, send, 2);
+        bar = Ui.Column(6, quick, reasonRow, composer);
         AskComposer.Bind(input, send, () => sendAllowed);
         Grid.SetRow(bar, 1);
         Root.Children.Add(bar);
@@ -185,22 +190,50 @@ public sealed class LiveAskPanel
         Rebuild();
     }, () => Reason ?? (ask.Flow.Busy || host.Ask.Busy ? L.T("正在回答上一個問題") : null));
 
-    /// <summary>深淺色、對比主題換了（或第一次）：輸入框、按鈕重新給顏色，問答重建（卡片的底色是建的時候給的）</summary>
-    void Restyle()
+    /// <summary>
+    /// 深淺色、對比主題換了（或第一次）：輸入框、按鈕重新給顏色，問答重建（卡片的底色是建的時候給的）。
+    /// 要在換主題的當下做（右欄在我的筆記、這頁收著時也是，RecordingPanel 叫）：過了才換資源裡的顏色，框、送出的範本還拿著上一個主題的
+    ///（淺色時看不到框、停用的送出是黑的，design-windows §11.90）
+    /// </summary>
+    public void Restyle()
     {
         var key = Ui.ThemeKey;
         if (key == themeKey) return;
         themeKey = key;
+        // 常用問題整排重建：有焦點的那顆（用 Tab 移過去的；背景時上一次重建還沒還到的也算），焦點還給新的同一顆（design-windows §11.90）。
+        // 在動輸入框之前讀：拆下輸入框時 WinUI 會把焦點移到別的地方
+        var quickAt = -1;
+        var quickFocus = FocusState.Unfocused;
+        for (var i = 0; i < quickButtons.Count; i++)
+        {
+            var button = quickButtons[i].Button;
+            var state = Reuse.ForgetPendingFocus(button) is var waiting && waiting != FocusState.Unfocused ? waiting : button.FocusState;
+            if (state != FocusState.Unfocused && quickAt < 0) (quickAt, quickFocus) = (i, state);
+        }
         // 上一個主題留下的覆寫先拿掉：對比主題時 Field、Pill 照平台的樣子、不覆寫，留著的話是淺色、深色的框和底（2026-12-05 虛擬機）
         input.Resources.Clear();
         send.Resources.Clear();
-        AskComposer.StyleInput(input, 2);
         send.ClearValue(FrameworkElement.StyleProperty);
         send.ClearValue(Control.BackgroundProperty);
         send.ClearValue(Control.ForegroundProperty);
         send.ClearValue(Control.BorderBrushProperty);
-        AskComposer.StyleSend(send);
+        // 輸入框、送出拿下來放進新的一格（同會議頁的 InputBar）：留在原地只換資源的話，收著時換了主題（對比主題關掉時會先後換兩次），
+        // 屬性已經是新的、畫出來卻是上一次的框和底（深色時是淺色主題的，design-windows §11.90）。原本有焦點的（框或送出）照原本的方式還給它
+        var inputFocus = input.FocusState;
+        if (inputFocus != FocusState.Unfocused) Reuse.RestoreFocusWhenPlaced(window, input, inputFocus);
+        else Reuse.RestoreFocusWhenPlaced(window, input, send.FocusState, () => send.IsEnabled ? send : input);
+        var at = bar.Children.IndexOf(composer);
+        composer.Children.Clear();
+        composer = AskComposer.Wrap(input, send, 2);
+        if (at >= 0) bar.Children[at] = composer;
+        else bar.Children.Add(composer);
+        Reuse.RestoreFocus(input);
         BuildQuick();
+        if (quickAt >= 0 && quickAt < quickButtons.Count)
+        {
+            Reuse.RestoreFocusWhenPlaced(window, quickButtons[quickAt].Button, quickFocus);
+            Reuse.RestoreFocus(quickButtons[quickAt].Button);
+        }
         Ui.Borderless(more, Ui.Secondary);
         more.Padding = new Thickness(5, 4, 5, 4);
         more.MinWidth = 0;

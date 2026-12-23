@@ -5,13 +5,14 @@
 #   uia.ps1 open <視窗> <名稱> [第幾個]     按下會打開選單的按鈕（另一個程序去按，不等選單關掉）
 #   uia.ps1 menu <視窗> <按鈕> [選項]       打開選單，列出選項；有給選項就按它（同一次做完，中間不能換程序，不然選單會被關掉）
 #   uia.ps1 choose <視窗> <下拉選單> <選項>  下拉選單選一項（展開、選取、收起）
-#   uia.ps1 set <視窗> <名稱> <文字>        填輸入框（ValuePattern）
+#   uia.ps1 set <視窗> <名稱> <文字> [第幾個]  填輸入框（ValuePattern；同名的元件有好幾個時給第幾個，從 0 起）
 #   uia.ps1 close <視窗>                   關視窗（WindowPattern）
 #   uia.ps1 show <視窗> <名稱> [第幾個]     捲到看得到那個元件（ScrollItemPattern，截圖前用）
 #   uia.ps1 rclick <視窗> <名稱> [第幾個] [選項] [子選項]  真的滑鼠右鍵點那個元件（打開 ContextFlyout；UI Automation 沒有開右鍵選單的方法），
 #                                         再點選單裡的選項（沒給就列出選單）。同一次做完：下一個 PowerShell 會搶到焦點，選單會被關掉
 #   uia.ps1 lclick <視窗> <名稱> [第幾個] [選項] [子選項]  真的滑鼠左鍵點（DropDownButton 用 Invoke 打不開選單時）
 #   uia.ps1 ctrlclick <視窗> <名稱> [第幾個] 按住 Ctrl 點（清單多選）
+#   uia.ps1 bgclick <視窗> [名稱] [第幾個]  不先拉到前面，真的滑鼠直接點（用點擊叫回背景的視窗：PointerActivated）；沒給名稱點標題列
 #   uia.ps1 dclick <視窗> <名稱> [第幾個]   真的滑鼠雙擊（就地編輯紀錄、待辦）
 #   uia.ps1 key <視窗> <虛擬鍵碼（十六進位）> [ctrl|alt|shift|ctrl+shift]  按一個鍵（2E 是 Delete、26 是 ↑）
 #   uia.ps1 menukeys <視窗> <名稱> <鍵,鍵,…|-> [right|left|more]  真的滑鼠點那個元件打開選單（right 右鍵、left 左鍵、more 點列最右邊的「⋯」），
@@ -147,7 +148,7 @@ switch ($Action) {
         "chose '$Extra' in '$Target'; value: $(try { (Try-Pattern $combo ([System.Windows.Automation.SelectionPattern]::Pattern)).Current.GetSelection()[0].Current.Name } catch { '?' })"
     }
     'set' {
-        $e = Find-Element (Find-Window $Window) $Target 0
+        $e = Find-Element (Find-Window $Window) $Target ([int]$(if ($Item1) { $Item1 } else { 0 }))
         $p = Try-Pattern $e ([System.Windows.Automation.ValuePattern]::Pattern)
         if (-not $p) { throw "「$Target」不能輸入：$(Describe $e)" }
         $p.SetValue($Extra); "set $(Describe $e)"
@@ -188,6 +189,19 @@ switch ($Action) {
         [RealInput]::MoveTo([int]($r.X + $r.Width / 2), [int]($r.Y + $r.Height / 2))
         Start-Sleep -Seconds $(if ($Extra) { [double]$Extra } else { 2 })
         "hover $(Describe $e)$(if (-not $front) { '（拉到前面失敗）' })"
+    }
+    'bgclick' {
+        $w = Find-Window $Window
+        if ($Target) {
+            $e = Find-Element $w $Target ([int]$(if ($Extra) { $Extra } else { 0 }))
+            $r = $e.Current.BoundingRectangle; $x = $r.X + [Math]::Min($r.Width / 2, 60); $y = $r.Y + $r.Height / 2; $what = Describe $e
+        } else {
+            # 標題列：左邊三分之一（避開右邊的最小化、關閉），上緣往下 16 像素
+            $r = $w.Current.BoundingRectangle; $x = $r.X + $r.Width / 3; $y = $r.Y + 16; $what = '標題列'
+        }
+        [RealInput]::Click([int]$x, [int]$y, $false, $false)
+        Start-Sleep -Milliseconds 800
+        "bgclick $what ($([int]$x),$([int]$y))"
     }
     { $_ -in 'rclick', 'lclick', 'ctrlclick' } {
         $w = Find-Window $Window

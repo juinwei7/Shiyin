@@ -263,7 +263,7 @@ public sealed class NotesTabs
     FrameworkElement ItemEditor(MeetingDetail detail, MeetingLanguage language)
     {
         var id = detail.Meeting.Id!.Value;
-        return itemEditor.Show(id, typed => InlineEditor.Build(typed ?? editingText, language, text =>
+        return itemEditor.Show(window, id, typed => InlineEditor.Build(typed ?? editingText, language, text =>
         {
             // 框一直是同一個，位置可能挪過：存的時候才看現在是哪一條
             if (editingItem is not { } r) return;
@@ -940,6 +940,8 @@ public sealed class NotesTabs
         };
         FrameworkElement Body()
         {
+            // 換主題、文字大小時整個重建、輸入框搬過來：原本在裡面打字的，放回去之後焦點還給它（design-windows §11.90）
+            Reuse.RestoreFocusWhenPlaced(window, userNotes, userNotes.FocusState);
             Reuse.TakenOut(userNotes).Height = Ui.C(180);
             return Reuse.PlacedIn(Ui.Column(8,
                 Ui.Caption(L.T("播放錄音時換行，會自動加上當下的播放時間。整理時 AI 會參考這些筆記；改完之後可以從「更多 → 重新處理」選「重新整理會議紀錄」。")),
@@ -1181,6 +1183,8 @@ public sealed class AskTab
         draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
         input.TextChanged += (_, _) => draft.Save();
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Submit(); e.Handled = true; } };
+        // 錄音中換了深淺色，錄完帶著草稿回到這裡（design-windows §11.90）
+        Reuse.RedrawsTextOnThemeChange(input);
     }
 
     /// <summary>DEBUG 的控制通道：停止、重試、重新回答、刪除（M§136.7）</summary>
@@ -1298,12 +1302,15 @@ public sealed class AskTab
         answers.Child = scroll;
         // 輸入列留著，能不能問、深淺色換了才重建
         var barKey = $"{host.Ask.UnavailableReason}\u001F{Ui.ThemeKey}";
-        if (inputBarKey != barKey)
+        var rebuilt = inputBarKey != barKey;
+        if (rebuilt)
         {
             inputBarKey = barKey;
-            (inputBar.Child, clearButton) = InputBar(input, () => Submit(), () => _ = detail?.Meeting.Id is long shownId ? Dialogs.ClearQuestions(window, host, shownId, window.Refresh) : Task.CompletedTask, host);
+            (inputBar.Child, clearButton) = InputBar(input, () => Submit(), () => _ = detail?.Meeting.Id is long shownId ? Dialogs.ClearQuestions(window, host, shownId, window.Refresh) : Task.CompletedTask, host, window);
         }
         clearButton!.Visibility = records.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        // 重建了：放完、「更多」收不收起來也決定了，馬上還焦點（design-windows §11.90）
+        if (rebuilt) Reuse.RestoreFocus(input);
         // 正在回答（新的一題）時捲到那張卡片、出字時跟著捲（AskFollow）；其他時候捲到最下面
         scroll.Loaded += (_, _) =>
         {
@@ -1326,9 +1333,16 @@ public sealed class AskTab
         flow.Start(new AskRun { Question = question, Replacing = replacing }, (run, token) => host.Ask.AskMeeting(id, question, token, run), NewCard);
     }
 
-    /// <summary>提問的輸入列（單場和所有會議共用）和它的「更多」（清除問答紀錄；沒有問答時收起來）</summary>
-    public static (FrameworkElement Bar, DropDownButton More) InputBar(TextBox input, Action submit, Action clear, AppHost host)
+    /// <summary>
+    /// 提問的輸入列（單場和所有會議共用）和它的「更多」（清除問答紀錄；沒有問答時收起來）。
+    /// 重建之前焦點在框裡、送出上的，放回畫面後在 window 裡還給框、新的送出（design-windows §11.90；同步放回去的地方放完叫 Reuse.RestoreFocus）；
+    /// activating：在視窗的 Activated 裡重建（等 WinUI 啟用時還焦點的那一下）
+    /// </summary>
+    public static (FrameworkElement Bar, DropDownButton More) InputBar(TextBox input, Action submit, Action clear, AppHost host, Window window, bool activating = false)
     {
+        var inputFocus = input.FocusState;
+        var sendFocus = AskComposer.SendOf(input)?.FocusState ?? FocusState.Unfocused;
+        var moreFocus = moreOf.TryGetValue(input, out var oldMore) ? oldMore.FocusState : FocusState.Unfocused;
         var column = Ui.Column(6);
         column.Padding = new Thickness(32, 12, 32, 12);
         if (host.Ask.UnavailableReason is { } reason) column.Children.Add(Ui.Text(reason, 12, color: Ui.Signal));
@@ -1343,12 +1357,22 @@ public sealed class AskTab
         more.Flyout = menu;
         more.VerticalAlignment = VerticalAlignment.Bottom;
         more.Margin = new Thickness(0, 0, 0, 4);
+        moreOf.AddOrUpdate(input, more);
         // 輸入框一直用同一個（重畫時打到一半的字還在）
         var box = Reuse.PlacedIn(AskComposer.Wrap(Reuse.TakenOut(input), ask, 1), input);
         AskComposer.Bind(input, ask, () => allowed);
         column.Children.Add(Ui.Bar(null, box, more, 10));
+        // 還的時候新的送出停用了（變成不能問）、「更多」收起來了（沒有問答）就給框，不然焦點留在 WinUI 移過去的地方
+        if (inputFocus != FocusState.Unfocused) Reuse.RestoreFocusWhenPlaced(window, input, inputFocus, activating: activating);
+        else if (sendFocus != FocusState.Unfocused)
+            Reuse.RestoreFocusWhenPlaced(window, input, sendFocus, () => AskComposer.SendOf(input) is { IsEnabled: true } send ? send : input, activating);
+        else
+            Reuse.RestoreFocusWhenPlaced(window, input, moreFocus, () => moreOf.TryGetValue(input, out var now) && now.Visibility == Visibility.Visible ? now : input, activating);
         return (column, more);
     }
+
+    // 輸入列的「更多」（重建時是新的一顆）：重建之前有焦點就還給新的那顆
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TextBox, DropDownButton> moreOf = new();
 
     /// <summary>
     /// 一組問答（R139、M§111）：問題、結論、重點（右邊的 ①②）、來源（跨會議照會議分組，同一段原文只列一次）；

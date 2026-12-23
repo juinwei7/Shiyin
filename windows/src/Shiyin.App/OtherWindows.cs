@@ -587,6 +587,7 @@ public static class OtherWindows
         var draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
         draft.Show(AskDrafts.All);
         input.TextChanged += (_, _) => draft.Save();
+        Reuse.RedrawsTextOnThemeChange(input);
         var scope = AskScope.All;
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(24) };
         var scroll = new ScrollViewer { Content = list };
@@ -714,7 +715,7 @@ public static class OtherWindows
         void Clear() => _ = Dialogs.ClearQuestions(window, host, null, Render);
         var head = Ui.Bar(Ui.Heading(L.T("問所有會議"), MeetingLanguage.Zh, 20), null, scopes);
         head.Padding = new Thickness(24, 14, 24, 14);
-        var (bar, _) = AskTab.InputBar(input, () => Submit(), Clear, host);
+        var (bar, _) = AskTab.InputBar(input, () => Submit(), Clear, host, window);
         var grid = new Grid();
         foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             grid.RowDefinitions.Add(new RowDefinition { Height = h });
@@ -726,25 +727,30 @@ public static class OtherWindows
         // 整理工具的狀態變了（開著這個視窗去設定、登入）：回到這個視窗時重建輸入列。輸入列只在建的時候看能不能問，
         // 不重建的話一直寫舊的原因、「提問」停用，要關掉重開（2026-12-06 虛擬機）
         var barReason = host.Ask.UnavailableReason;
-        void RebuildBar()
+        // 原本在框裡打字的，重建後焦點還給它（design-windows §11.90）；activating：在 Activated 裡重建的，等 WinUI 啟用時還焦點的那一下
+        void RebuildBar(bool activating = false)
         {
             barReason = host.Ask.UnavailableReason;
-            var (fresh, _) = AskTab.InputBar(input, () => Submit(), Clear, host);
+            var (fresh, _) = AskTab.InputBar(input, () => Submit(), Clear, host, window, activating);
             grid.Children.Remove(bar);
             bar = fresh;
             Grid.SetRow(bar, 2);
             grid.Children.Add(bar);
+            Reuse.RestoreFocus(input);
             // 空白時的例子也跟著換能不能按（R160.10）
             Render();
         }
         window.Activated += (_, e) => Ui.Guard(() =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
-            RebuildBar();
+            RebuildBar(activating: true);
         });
         // 換了深淺色：輸入框、送出的顏色是建的時候給的（AskComposer），重建（同會議頁的 inputBarKey 帶 Ui.ThemeKey）
         //（主視窗的 ActualThemeChanged 不一定先來：同設定視窗，自己先 Ui.SetTheme）
-        grid.ActualThemeChanged += (_, _) => Ui.Guard(() => { Ui.SetTheme(grid.ActualTheme); RebuildBar(); });
+        // 上面的範圍（所有會議｜最近 30 天）的字色是給的時候決定的，也重給（design-windows §11.90：淺色換深色後是深字，幾乎看不到）
+        grid.ActualThemeChanged += (_, _) => Ui.Guard(() => { Ui.SetTheme(grid.ActualTheme); Ui.QuietTabs(scopes); RebuildBar(); });
+        // 對比主題開關、換一個對比主題（ActualTheme 不會變）：同樣重給（同主視窗、設定視窗，design-windows §11.3）
+        Ui.OnContrastChanged(grid, () => { Ui.QuietTabs(scopes); RebuildBar(); });
         window.Content = Ui.WindowBackground(grid);
         Render();
         return window;

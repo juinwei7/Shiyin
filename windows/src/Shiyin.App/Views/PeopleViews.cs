@@ -297,7 +297,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     {
         var language = entry.Meeting.MeetingLanguage;
         if (entry.Meeting.Id is long id && editing == (id, entry.Index))
-            return itemEditor.Show((id, entry.Index), typed => InlineEditor.Build(typed ?? entry.Item.Task, language, text =>
+            return itemEditor.Show(window, (id, entry.Index), typed => InlineEditor.Build(typed ?? entry.Item.Task, language, text =>
             {
                 editing = null;
                 itemEditor.Clear();

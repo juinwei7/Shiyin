@@ -1216,6 +1216,8 @@ public sealed class RecordingPanel
         {
             if (linesTheme is not null) Rescale();
             Restyle();
+            // 提問那頁收著（右欄在我的筆記）時也一起換，不等切回去（design-windows §11.90）
+            Ask.Restyle();
             linesTheme = Ui.ThemeKey;
         }
         if (askItem.IsSelected) Ask.Refresh();
@@ -1703,6 +1705,7 @@ public sealed class UserNotesBox
         this.now = now;
         // 旁邊的標題是另一個元件，螢幕閱讀器、UI Automation 只會讀到「編輯」
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, L.T("我的筆記"));
+        Reuse.RedrawsTextOnThemeChange(box);
         box.TextChanged += (_, _) => Changed();
         save.Tick += (_, _) => { save.Stop(); Save(); };
     }
