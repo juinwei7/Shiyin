@@ -102,7 +102,6 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 ## 一鍵加到更多 AI 工具（R170，design §143，D278）
 
-- [ ] **MC5 發布時改官網**：`site/src/docs.mjs`（中英「加到 Claude Code」那段）、`content.mjs` 的常見問題、`legal.mjs` 的隱私條款（「加到 Claude Code、Codex 或 Claude Desktop 之後」）改成工具清單的說法（推 main 就會部署，比 app 早上線，所以跟發布一起改）。驗證：`node site/build.mjs` 預覽那幾頁。
 - [~] **MC4 在真的工具裡用得到**：Cursor（Grok Build）、VS Code 的 Copilot 列得出拾音、問得出這週的會議（要使用者開他的工具）。
 
 ## 等使用者決定

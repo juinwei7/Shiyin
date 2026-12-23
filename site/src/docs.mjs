@@ -457,7 +457,7 @@ export const DOCS = [
           '想要整理好的東西也可以直接要：「把這週所有會議的待辦依負責人列出來」。',
           '答不出來時，回答會說會議裡沒提到，不會亂編。',
         ]) },
-        { id: 'ai-tools', h2: '在 Claude Code、Codex 裡問', body: `<p>打開「讓 AI 工具讀取會議」之後，可以在 Claude Code、Codex、Claude Desktop 裡直接問你的會議，回答附上會議和時間點的連結。設定方法見<a href="../share-export/#mcp">分享和匯出</a>。</p>` },
+        { id: 'ai-tools', h2: '在 Claude Code、Codex 裡問', body: `<p>打開「讓 AI 工具讀取會議」之後，可以在 Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot 這類 AI 工具裡直接問你的會議，回答附上會議和時間點的連結。設定方法見<a href="../share-export/#mcp">分享和匯出</a>。</p>` },
       ],
     },
     en: {
@@ -474,7 +474,7 @@ export const DOCS = [
           'You can ask for something already organized: “List this week’s action items by owner.”',
           'If the meetings don’t say, the answer tells you so instead of making something up.',
         ]) },
-        { id: 'ai-tools', h2: 'Ask from Claude Code or Codex', body: `<p>Turn on “Let AI tools read meetings” and you can ask about your meetings in Claude Code, Codex or Claude Desktop; answers link to the meeting and the moment. See <a href="../share-export/#mcp">Sharing and export</a> to set it up.</p>` },
+        { id: 'ai-tools', h2: 'Ask from Claude Code or Codex', body: `<p>Turn on “Let AI tools read meetings” and you can ask about your meetings in AI tools like Claude Code, Codex, Claude Desktop, Cursor (Grok Build) and GitHub Copilot; answers link to the meeting and the moment. See <a href="../share-export/#mcp">Sharing and export</a> to set it up.</p>` },
       ],
     },
   },
@@ -563,7 +563,7 @@ export const DOCS = [
         ]) },
         { id: 'email', h2: '用 email 寄出', body: `<p>沒有公司的伺服器、或要寄給公司以外的人時，在分享視窗選「用 email 寄出…」，勾要附的檔案（會議紀錄 PDF、Word，或整場會議 .shiyin），按「寫 email…」。拾音做好附件，打開你的郵件 app 的新郵件，收件人自己填、自己按寄出，不經過任何伺服器。附件超過 20 MB 時會先提醒你。</p>` },
         { id: 'mcp', h2: '讓 AI 工具讀取會議（MCP）', body: ul([
-          '「設定 → AI 工具」打開「讓 AI 工具讀取會議」，再按「加到 Claude Code」「加到 Codex」或「加到 Claude Desktop」。其他支援 MCP 的工具用「複製」自己貼上設定。拾音不用開著。',
+          '「設定 → AI 工具」打開「讓 AI 工具讀取會議」，在「加到 AI 工具」找到你用的工具按「加入」：Claude Code、Codex、Claude Desktop、Cursor（Grok Build）、GitHub Copilot、LM Studio、Antigravity（只列出電腦上有的）。不用了按那一列的「⋯」選「從…移除」。清單裡沒有的工具用「其他工具」的「複製」，自己貼到那個工具的設定裡。拾音不用開著。',
           '加好之後在 AI 工具裡直接問，例如「列出我這週的會議」「上週所有會議的待辦有哪些」「找出提到預算的會議，整理成一段給主管」；也可以跟其他工具一起用（把待辦開成工單、寫週報）。',
           '回答裡的會議連結點了會打開拾音、跳到那個時間點。',
           '預設只能讀；在「AI 工具可以做的事」選「可以修改」，AI 工具也能幫你改會議紀錄（例如回答待確認）、標題、說話者的名字、取代聽錯的字，選「可以修改和刪除」還能把會議移到垃圾桶（30 天內可以還原）。垃圾桶裡、正在錄的會議讀不到。讀到的內容會交給那個 AI 工具處理，跟整理會議紀錄一樣會離開這台電腦；關掉開關就讀不到了。公司的伺服器可以關掉這個功能。',
@@ -588,7 +588,7 @@ export const DOCS = [
         ]) },
         { id: 'email', h2: 'Send by email', body: `<p>Without a company server, or for people outside your company, choose Send by Email… in the share window, pick the attachments (notes as PDF or Word, or the whole meeting as .shiyin) and click Write Email…. Shiyin prepares the attachments and opens a new message in your mail app; you add the recipients and send it yourself, without going through any server. Shiyin warns you when the attachments add up to more than 20 MB.</p>` },
         { id: 'mcp', h2: 'Let AI tools read your meetings (MCP)', body: ul([
-          'Turn on “Let AI tools read meetings” in Settings → AI Tools, then click Add to Claude Code, Add to Codex or Add to Claude Desktop. For other tools that support MCP, use Copy and paste the setup yourself. Shiyin doesn’t need to be open.',
+          'Turn on “Let AI tools read meetings” in Settings → AI Tools, then under “Add to AI tools” click Add next to the tool you use: Claude Code, Codex, Claude Desktop, Cursor (Grok Build), GitHub Copilot, LM Studio or Antigravity (only tools on your computer are listed). To take it out later, click ⋯ on that row and choose Remove from…. For a tool that isn’t listed, use Copy under “Other tools” and paste the settings into that tool yourself. Shiyin doesn’t need to be open.',
           'Then ask in the AI tool: “List my meetings this week”, “What were the action items from last week’s meetings?”, “Find the meetings that mention the budget and summarize them for my manager”. It works alongside the tool’s other abilities, like filing action items as tickets or drafting a weekly report.',
           'Meeting links in the answers open Shiyin at that moment.',
           'By default AI tools can only read. Choose “Can edit” under “What AI tools can do” and they can also edit notes (for example, answer review questions), titles and speaker names, and replace misheard words; “Can edit and delete” also lets them move meetings to the Trash (restorable for 30 days). They can’t see meetings in the Trash or still being recorded. What they read is handled by that AI tool and leaves your computer, just like summarizing; turn the switch off and they can’t read anything. Your company’s server can turn this feature off.',

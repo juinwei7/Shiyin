@@ -12,7 +12,7 @@
 // 雲端紀錄的那一段要伺服器開放才放（docs/website.md §21；2026-12-01 使用者看過中文）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
-export const legalUpdated = '2026-12-07';
+export const legalUpdated = '2026-12-23';
 
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');
@@ -107,7 +107,7 @@ export const legal = {
         { id: 'sharing', h2: '寄出、匯出和讓 AI 工具讀取', body: ul([
           '用 email 寄出：拾音在你的電腦上做好附件、打開你自己的郵件 app，由你寄出；我們看不到，也不經手。',
           '匯出的檔案存在你選的地方。',
-          '把拾音加到 Claude Code、Codex 或 Claude Desktop 之後，這些工具可以在你的電腦上讀取你的會議（預設只能讀；你在設定裡允許的話也可以修改、把會議移到垃圾桶）；它們讀到的內容怎麼處理，照那一家的條款。',
+          '把拾音加到 Claude Code、Codex、Claude Desktop、Cursor、GitHub Copilot 這類 AI 工具之後，這些工具可以在你的電腦上讀取你的會議（預設只能讀；你在設定裡允許的話也可以修改、把會議移到垃圾桶）；它們讀到的內容怎麼處理，照那一家的條款。',
         ]) },
         { id: 'website', h2: '這個網站', body: p(
           'shiyin.weibuilds.com 是放在 Cloudflare Pages 上的靜態網站：不用 cookie，也沒有廣告、追蹤或第三方的統計程式。Cloudflare 為了傳送網頁和防止攻擊，會處理連線的資料（例如 IP 位址）；我們只看得到 Cloudflare 提供的整體流量數字。',
@@ -342,7 +342,7 @@ export const legal = {
         { id: 'sharing', h2: 'Sending, exporting and AI tools', body: ul([
           'Send by Email: Shiyin prepares the attachments on your computer and opens your own mail app, and you send it. We never see or handle it.',
           'Exported files are saved where you choose.',
-          'If you add Shiyin to Claude Code, Codex or Claude Desktop, those tools can read your meetings on your computer (read only, no changes). What they read is handled under that provider’s terms.',
+          'If you add Shiyin to AI tools like Claude Code, Codex, Claude Desktop, Cursor or GitHub Copilot, those tools can read your meetings on your computer (read only by default; if you allow it in Settings, they can also edit meetings or move them to the Trash). What they read is handled under that provider’s terms.',
         ]) },
         { id: 'website', h2: 'This website', body: p(
           'shiyin.weibuilds.com is a static site hosted on Cloudflare Pages. It uses no cookies and has no ads, tracking or third-party analytics scripts. Cloudflare processes connection data (such as IP addresses) to serve pages and block attacks; we only see the overall traffic numbers Cloudflare provides.',
@@ -577,7 +577,7 @@ export const legal = {
         { id: 'sharing', h2: '送信、書き出し、AI ツールからの読み取り', body: ul([
           'Send by email：拾音はあなたのコンピューターで添付ファイルを作り、あなた自身のメールアプリを開きます。送信するのはあなたで、私たちが見たり扱ったりすることはありません。',
           '書き出したファイルは、あなたが選んだ場所に保存されます。',
-          '拾音を Claude Code、Codex、Claude Desktop に追加すると、それらのツールはあなたのコンピューター上の会議を読み取れます（読み取りのみで、変更はできません）。読み取った内容の扱いは、その提供元の規約に従います。',
+          '拾音を Claude Code、Codex、Claude Desktop、Cursor、GitHub Copilot などの AI ツールに追加すると、それらのツールはあなたのコンピューター上の会議を読み取れます（既定では読み取りのみ。設定で許可すると、会議の修正やゴミ箱への移動もできます）。読み取った内容の扱いは、その提供元の規約に従います。',
         ]) },
         { id: 'website', h2: 'このウェブサイト', body: p(
           'shiyin.weibuilds.com は Cloudflare Pages でホストしている静的なサイトです。Cookie を使わず、広告、トラッキング、第三者の解析スクリプトもありません。Cloudflare はページの配信と攻撃の防止のために接続データ（IP アドレスなど）を処理します。私たちが見られるのは、Cloudflare が提供する全体のトラフィックの数字だけです。',
