@@ -1421,7 +1421,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 - `DetailTab` 剩 `summary`（標籤「紀錄」）、`transcript`、`ask`。舊的 `topics`、`review`、`notes` 刪掉；DEBUG 的 `tab` 指令接受舊名稱當別名：`topics`、`review` → 紀錄（`review` 同時展開待確認那一條），`notes` → 逐字稿（展開我的筆記）。狀態 JSON 的 `tab` 照新名稱。
 - 紀錄分頁（`NotesPage`，原 `SummaryTab`＋`TopicsTab` 合併）：由上而下 `ReviewBanner`、摘要、決議、待辦、未決問題、議題（每個議題一個小標，要點照舊可以就地回答）、自訂段落、「由 X 整理．範本」一行。`EditBar` 照舊，編輯模式的 `NotesEditor` 把議題也納進去（原本只有 TopicsTab 那一份編輯器有議題，合併後一份編輯器編全部）。
 - `ReviewBanner`：有待確認（`detail.reviewCount > 0`，含說話者的建議）才顯示，一列：「？」圖示、「還有 N 題待確認」、右邊「展開／收起」。展開後直接放 `ReviewTab` 現在的內容（題目、略過、全部略過、固定在底部的送出；R41.5），寬度跟紀錄一樣，不另開視窗。展開狀態只在這次選取期間記著（換會議收起）。就地回答的 `ReviewMarker`／`InlineReviewCard` 不動，草稿共用（`ReviewDraft`）。送出後題目歸零，條消失。
-- 逐字稿分頁頂部 `UserNotesDisclosure`：`DisclosureGroup`，標籤「我的筆記（N 行）」（N 是非空白的行數），沒有筆記時標籤「寫筆記」；內容是現在的 `UserNotesEditor`（換行加播放時間、0.8 秒後存檔的行為不變）。預設收起，展開狀態同上只記這次。`UserNotesTab` 刪掉。錄音中的畫面不變（`RecordingView` 本來就有筆記）。
+- 逐字稿分頁頂部 `UserNotesDisclosure`：`DisclosureGroup`，標籤「我的筆記（N 行）」（N 是非空白的行數），沒有筆記時標籤「寫筆記」；內容是現在的 `UserNotesEditor`（換行加播放時間、0.8 秒後存檔的行為不變）。時間只加在使用者打的字：打開編輯器、同步或匯入換掉內容時放進來的字跟存著的一樣（`new == savedText`），不加時間、不存檔。預設收起，展開狀態同上只記這次。`UserNotesTab` 刪掉。錄音中的畫面不變（`RecordingView` 本來就有筆記）。
 - 搜尋結果跳到筆記的位置（R9.1）：原本切到筆記分頁，改成切到逐字稿並展開筆記。
 
 ### 33.2 「更多」五項、復原回到原位（R44.4）

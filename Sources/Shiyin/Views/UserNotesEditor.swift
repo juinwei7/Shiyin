@@ -23,7 +23,8 @@ struct UserNotesEditor: View {
                 savedText = initial
             }
             .onChange(of: text) { old, new in
-                if let stamp = now().map({ "[\(TimeFormat.string($0))] " }) {
+                // 打開編輯器、別處改了筆記時放進來的字跟存著的一樣，不算打的：不然播放中打開，原本的筆記前面會多一個時間、還存回去
+                if new != savedText, let stamp = now().map({ "[\(TimeFormat.string($0))] " }) {
                     if old.isEmpty && !new.isEmpty && !new.hasPrefix("[") {
                         text = stamp + new
                         return
