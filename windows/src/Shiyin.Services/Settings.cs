@@ -24,6 +24,8 @@ public sealed class AppSettings
     public const string EchoCancellationKey = "echoCancellation";
     public const string CorrectTranscriptKey = "correctTranscript";
     public const string LiveTranscriptionKey = "liveTranscription";
+    /// <summary>錄音畫面右欄「我的筆記｜提問」的寬度（DIP，R154.7、M§129.1）</summary>
+    public const string RecordingSideWidthKey = "recordingSideWidth";
     public const string AutoDetectLanguageKey = "autoDetectLanguage";
     public const string RecordSourceKey = "recordSource";
     public const string InputDeviceKey = "inputDeviceUID";

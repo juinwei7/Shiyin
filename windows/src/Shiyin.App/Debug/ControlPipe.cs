@@ -259,6 +259,14 @@ public static partial class ControlPipe
                 return main.Recording.Ask.Send(string.Join(" ", args[1..])) is { } why ? new JsonObject { ["error"] = why } : Ok;
             case "livejump" when args.Length > 1 && main is not null: main.Recording.Jump(args[1]); return Ok;
             case "recordingtab" when args.Length > 1 && main is not null && args[1] is "notes" or "ask": main.Recording.SetPane(args[1] == "ask"); return Ok;
+            // recordingside standard|wide|<DIP>（同 Mac，R154.7）：等於按右欄的「加寬右欄」或把分隔線拖到那個寬度；寫 settings.json 的 recordingSideWidth
+            case "recordingside" when args.Length > 1 && main is not null:
+                var columns = main.Recording.ColumnsWidth;
+                if (args[1] == "standard") main.Recording.SetSideWidth(RecordingSideWidth.Standard);
+                else if (args[1] == "wide") { if (columns <= 0) return new JsonObject { ["error"] = "錄音畫面沒有顯示" }; main.Recording.SetSideWidth(RecordingSideWidth.Wide(columns)); }   // l10n-skip
+                else if (double.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sideWidth)) main.Recording.SetSideWidth(sideWidth);
+                else return new JsonObject { ["error"] = "recordingside standard|wide|<DIP>" };
+                return Ok;
             case "cancelask" when main is not null: main.LiveAsk.Stop(); return Ok;
             // 提問（M§136.7，名稱同 Mac）：ask <會議 id> <問題>（選那場、切到提問、送出）；askstop（＝「停止」，會議頁或錄音中正在回答的那一題）；
             // askretry（＝失敗卡片的「重試」）；reanswer <問答 id>；askdelete <問答 id>；askcopy <問答 id>（回傳拷貝的文字；要用 --set debugCaptureClipboard=YES 開）；
@@ -953,6 +961,7 @@ public static partial class ControlPipe
                 // 錄音中提問（M§129.3，同 Mac）：右欄的分頁、問答、捲到哪一句、不能問的原因（可以問是空字串）；
                 // followLatest（即時逐字稿有沒有跟著最新）是 Windows 多的
                 ["sideTab"] = main?.Recording.SideTab ?? "notes",
+                ["sideWidth"] = main?.Recording.SideWidth, ["columnsWidth"] = main?.Recording.ColumnsWidth,
                 ["liveQuestions"] = LiveQuestions(host, main),
                 ["liveJump"] = main?.Recording.LiveJump ?? -1,
                 ["liveAskReason"] = host.Ask.LiveUnavailableReason(r.HasLiveLines) ?? "",

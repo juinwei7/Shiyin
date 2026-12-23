@@ -88,10 +88,12 @@ public sealed class LiveAskPanel
     readonly StackPanel list = new() { Spacing = 12 };
     readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     // 輸入框、按鈕一直用同一個、不換位置（重畫時打到一半的字還在；同一個元件放進第二個地方 WinUI 會丟 0x800F1000）
-    readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, MaxHeight = 110 };
+    readonly TextBox input = new() { AcceptsReturn = false, TextWrapping = TextWrapping.Wrap };
     /// <summary>打到一半的字（R160.22）：跟會議頁的提問同一格，停止錄音後在會議頁接著打</summary>
     readonly AskDrafts.Field draft;
     readonly Button send;
+    /// <summary>不看輸入框的字、送出能不能按（不能問、正在回答時不行）；空的另外看（AskComposer.Bind）</summary>
+    bool sendAllowed;
     /// <summary>
     /// 「⋯」（清除問答紀錄）：放在右欄分頁那一列的右邊（RecordingPanel 放），不跟輸入框同一列。右欄只有 300 寬，
     /// 輸入框旁邊再放「⋯」時提示字會折成兩行（2026-12-05 虛擬機；Mac 放在「提問」旁邊）
@@ -124,7 +126,7 @@ public sealed class LiveAskPanel
         draft = new AskDrafts.Field(host.Ask.Drafts, () => input.Text, text => input.Text = text);
         input.TextChanged += (_, _) => draft.Save();
         input.KeyDown += (_, e) => { if (e.Key == Windows.System.VirtualKey.Enter) { Send(); e.Handled = true; } };
-        send = new Button { Content = L.T("提問") };
+        send = new Button();
         send.Click += (_, _) => Send();
         // 同會議頁的提問（R105.5）：「⋯」清除這場的問答紀錄
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
@@ -138,7 +140,9 @@ public sealed class LiveAskPanel
         Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.Children.Add(scroll);
-        var bar = Ui.Column(6, quick, reasonRow, Ui.Bar(null, input, send, 8));
+        // 右欄窄：輸入框獨佔一行、兩行起，送出是框內的 ↑（R154.8）
+        var bar = Ui.Column(6, quick, reasonRow, AskComposer.Wrap(input, send, 2));
+        AskComposer.Bind(input, send, () => sendAllowed);
         Grid.SetRow(bar, 1);
         Root.Children.Add(bar);
         follow.Attach(scroll);
@@ -190,12 +194,12 @@ public sealed class LiveAskPanel
         // 上一個主題留下的覆寫先拿掉：對比主題時 Field、Pill 照平台的樣子、不覆寫，留著的話是淺色、深色的框和底（2026-12-05 虛擬機）
         input.Resources.Clear();
         send.Resources.Clear();
-        Sheet.Field(input);
+        AskComposer.StyleInput(input, 2);
         send.ClearValue(FrameworkElement.StyleProperty);
         send.ClearValue(Control.BackgroundProperty);
         send.ClearValue(Control.ForegroundProperty);
         send.ClearValue(Control.BorderBrushProperty);
-        Sheet.Pill(send, Sheet.Kind.Primary);
+        AskComposer.StyleSend(send);
         BuildQuick();
         Ui.Borderless(more, Ui.Secondary);
         more.Padding = new Thickness(5, 4, 5, 4);
@@ -266,7 +270,8 @@ public sealed class LiveAskPanel
         reasonIcon.Visibility = providerProblem ? Visibility.Visible : Visibility.Collapsed;
         reasonRow.Visibility = reason is null ? Visibility.Collapsed : Visibility.Visible;
         input.IsEnabled = reason is null;
-        send.IsEnabled = reason is null && ask.MeetingId is null && !host.Ask.Busy;
+        sendAllowed = reason is null && ask.MeetingId is null && !host.Ask.Busy;
+        AskComposer.Refresh(input);
         // 常用的問題：不能問、正在回答時停用，滑鼠提示寫原因（R162.4、R160.7）
         var blocked = reason ?? (ask.MeetingId is not null || host.Ask.Busy ? L.T("正在回答上一個問題") : null);
         foreach (var (button, holder, question) in quickButtons)

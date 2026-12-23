@@ -10108,6 +10108,40 @@
         }
       }
     },
+    "加寬右欄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加宽右栏"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widen Panel"
+          }
+        }
+      }
+    },
+    "加寬右欄（也可以拖左邊的分隔線，或雙擊它）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加宽右栏（也可以拖左边的分隔线，或双击它）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Widen this panel (you can also drag the divider on its left, or double-click it)"
+          }
+        }
+      }
+    },
     "動態": {
       "extractionState": "manual",
       "localizations": {
@@ -11561,6 +11595,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "You can sign in to the Shiyin server your company runs. Shiyin Cloud is coming soon. Everything on this Mac keeps working without signing in."
+          }
+        }
+      }
+    },
+    "右欄寬度": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右栏宽度"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Panel Width"
           }
         }
       }
@@ -20094,6 +20145,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "提问"
+          }
+        }
+      }
+    },
+    "提問（Return）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提问（Return）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask (Return)"
           }
         }
       }
@@ -36103,6 +36171,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Couldn’t restore: %@"
+          }
+        }
+      }
+    },
+    "還原寬度": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原宽度"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore Width"
+          }
+        }
+      }
+    },
+    "還原寬度（也可以拖左邊的分隔線，或雙擊它）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原宽度（也可以拖左边的分隔线，或双击它）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restore the width (you can also drag the divider on its left, or double-click it)"
           }
         }
       }

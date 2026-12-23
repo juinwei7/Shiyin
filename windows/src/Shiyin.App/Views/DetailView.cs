@@ -986,6 +986,16 @@ public sealed class RecordingPanel
     readonly Grid notesContent = new() { RowSpacing = 8 };
     readonly TextBlock notesHint = Ui.Caption(L.T("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。"));
     readonly Grid body;
+    /// <summary>右欄（R154.7）：寬度跟著設定，左邊緣的分隔線可以拖、雙擊切換；分頁那一列右邊的「加寬右欄／還原寬度」同雙擊</summary>
+    readonly Grid notesPanel = new() { Padding = new Thickness(16), RowSpacing = 8 };
+    readonly Border sideLine = new() { Width = 1, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly ColumnResizeHandle sideHandle = new() { HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-2, 0, 0, 0) };
+    readonly FontIcon widenGlyph = new() { FontSize = 13 };
+    readonly Button widen = new() { VerticalAlignment = VerticalAlignment.Center };
+    /// <summary>拖的期間的寬度（放開才存）；按著分隔線、移動超過 4 才算拖（同 Mac 的 3 點；只是點一下不改存的寬度）；開始拖時的位置和寬度</summary>
+    double? dragWidth;
+    bool sidePressed, sideMoved;
+    double dragStartX, dragStartWidth;
     /// <summary>錄音中提問（M§129）</summary>
     public LiveAskPanel Ask { get; }
     bool switchingPane;
@@ -1116,11 +1126,12 @@ public sealed class RecordingPanel
         notesContent.Children.Add(userNotes);
         Ask.Root.Visibility = Visibility.Collapsed;
         var paneContent = new Grid { Children = { notesContent, Ask.Root } };
-        var notesPanel = new Grid { Padding = new Thickness(16), Width = 300, RowSpacing = 8 };
         notesPanel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         notesPanel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        // 分頁那一列的右邊：提問那頁的「⋯」（清除問答紀錄）
-        notesPanel.Children.Add(Ui.Bar(pane, null, Ask.More, 0));
+        // 分頁那一列的右邊：提問那頁的「⋯」（清除問答紀錄）、加寬右欄（R154.7）
+        widen.Content = widenGlyph;
+        widen.Click += (_, _) => ToggleSideWidth();
+        notesPanel.Children.Add(Ui.Bar(pane, null, Ui.Row(2, Ask.More, widen), 0));
         Grid.SetRow(paneContent, 1);
         notesPanel.Children.Add(paneContent);
         body = new Grid { BorderThickness = new Thickness(0, 1, 0, 0) };
@@ -1129,6 +1140,50 @@ public sealed class RecordingPanel
         body.Children.Add(live);
         Grid.SetColumn(notesPanel, 1);
         body.Children.Add(notesPanel);
+        // 右欄左邊的分隔線（1 的線）和疊在上面 8 寬的拖曳區（往左多 2，不擋到即時逐字稿的捲軸）
+        Grid.SetColumn(sideLine, 1);
+        body.Children.Add(sideLine);
+        Grid.SetColumn(sideHandle, 1);
+        body.Children.Add(sideHandle);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(sideHandle, L.T("右欄寬度"));
+        sideHandle.PointerPressed += (_, e) => Ui.Guard(() =>
+        {
+            if (!e.GetCurrentPoint(sideHandle).Properties.IsLeftButtonPressed) return;
+            e.Handled = true;
+            var at = e.GetCurrentPoint(body).Position;
+            // 雙擊切換一般、寬（DoubleTapped 在搶了指標之後不會來，自己判斷）
+            if (sideHandle.IsSecondPress(at))
+            {
+                ToggleSideWidth();
+                return;
+            }
+            sideHandle.CapturePointer(e.Pointer);
+            dragStartX = at.X;
+            dragStartWidth = notesPanel.Width;
+            sidePressed = true;
+            sideMoved = false;
+        });
+        sideHandle.PointerMoved += (_, e) => Ui.Guard(() =>
+        {
+            if (!sidePressed) return;
+            // 萬一沒收到放開（按鍵已經放了）：當成放開
+            if (!e.Pointer.IsInContact)
+            {
+                EndSideDrag();
+                return;
+            }
+            // 右欄在右邊：往左拖是變寬
+            var moved = e.GetCurrentPoint(body).Position.X - dragStartX;
+            if (!sideMoved && Math.Abs(moved) <= 4) return;
+            sideMoved = true;
+            sideHandle.ForgetPress();
+            dragWidth = RecordingSideWidth.Clamped(dragStartWidth - moved, body.ActualWidth);
+            ApplySideWidth();
+        });
+        sideHandle.PointerReleased += (_, _) => Ui.Guard(EndSideDrag);
+        sideHandle.PointerCaptureLost += (_, _) => Ui.Guard(EndSideDrag);
+        body.SizeChanged += (_, _) => Ui.Guard(ApplySideWidth);
+        ApplySideWidth();
         Grid.SetRow(body, 2);
         Root.Children.Add(body);
         mic.Read = () => host.Recorder.MicLevel;
@@ -1177,6 +1232,59 @@ public sealed class RecordingPanel
         micPausedText.Foreground = volatileMark.Foreground = notesHint.Foreground = Ui.Secondary;
         warning.Foreground = Ui.Signal;
         body.BorderBrush = Ui.Divider;
+        sideLine.Background = Ui.Divider;
+        Ui.Borderless(widen, Ui.Secondary);
+        widen.Padding = new Thickness(5, 4, 5, 4);
+        widen.MinWidth = 0;
+    }
+
+    /// <summary>右欄現在的寬度（DEBUG 的 state）、左右兩欄加起來的寬度</summary>
+    public double SideWidth => notesPanel.Width;
+    public double ColumnsWidth => body.ActualWidth;
+
+    double StoredSideWidth => host.Settings.Double(AppSettings.RecordingSideWidthKey) ?? RecordingSideWidth.Standard;
+
+    /// <summary>照存的寬度（拖的期間照游標）排右欄；視窗變窄時跟著變窄、不改存的值。按鈕的圖示、說明跟著寬或一般</summary>
+    void ApplySideWidth()
+    {
+        var width = RecordingSideWidth.Clamped(dragWidth ?? StoredSideWidth, body.ActualWidth);
+        if (notesPanel.Width != width) notesPanel.Width = width;
+        var wide = RecordingSideWidth.IsWide(width);
+        widenGlyph.Glyph = wide ? "\uE73F" : "\uE740";
+        var name = wide ? L.T("還原寬度") : L.T("加寬右欄");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(widen, name);
+        ToolTipService.SetToolTip(widen, wide ? L.T("還原寬度（也可以拖左邊的分隔線，或雙擊它）") : L.T("加寬右欄（也可以拖左邊的分隔線，或雙擊它）"));
+        widen.IsEnabled = wide || RecordingSideWidth.CanWiden(body.ActualWidth);
+    }
+
+    /// <summary>
+    /// 存右欄的寬度（DEBUG 的 recordingside 也用）。錄音畫面還沒排版、已經換掉（寬度量到 0）時只夾最窄：
+    /// 不然會被夾成一般寬（例如拖到一半定時停止換掉了錄音畫面）
+    /// </summary>
+    public void SetSideWidth(double width)
+    {
+        var columns = body.ActualWidth;
+        host.Settings.Set(AppSettings.RecordingSideWidthKey, columns > 0 ? RecordingSideWidth.Clamped(width, columns) : Math.Max(width, RecordingSideWidth.Minimum));
+        ApplySideWidth();
+    }
+
+    /// <summary>雙擊分隔線、按「加寬右欄／還原寬度」：寬的回一般，不然變寬。放不寬時（按鈕是停用的）雙擊也不做事：不然會把存的寬度改成照窄視窗夾過的值</summary>
+    public void ToggleSideWidth()
+    {
+        if (!RecordingSideWidth.IsWide(notesPanel.Width) && !RecordingSideWidth.CanWiden(body.ActualWidth)) return;
+        SetSideWidth(RecordingSideWidth.Toggled(notesPanel.Width, body.ActualWidth));
+    }
+
+    /// <summary>放開、指標被拿走：拖過才存（只是點一下不改存的寬度：大螢幕存的寬度在筆電上照視窗夾，點一下不會把它改小）</summary>
+    void EndSideDrag()
+    {
+        if (!sidePressed) return;
+        sidePressed = false;
+        var width = dragWidth;
+        dragWidth = null;
+        sideHandle.ReleasePointerCaptures();
+        if (sideMoved && width is double moved) SetSideWidth(moved);
+        else ApplySideWidth();
     }
 
     /// <summary>右欄切到「提問」或「我的筆記」（M§129.1）；左邊的即時逐字稿不動</summary>

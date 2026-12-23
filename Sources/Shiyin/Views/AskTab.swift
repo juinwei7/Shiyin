@@ -118,14 +118,10 @@ struct AskInputBar: View {
             if let reason = model.askUnavailableReason {
                 Label(reason, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Color.signal)
             }
-            HStack(spacing: 10) {
-                TextField(placeholder, text: $question, axis: .vertical)
-                    .textFieldStyle(.sheet)
-                    .lineLimit(1...4)
-                    .onSubmit(submit)
-                Button("提問", action: submit)
-                    .buttonStyle(SheetPillButtonStyle(.primary))
-                    .disabled(busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.askUnavailableReason != nil)
+            HStack(alignment: .bottom, spacing: 10) {
+                AskComposer(placeholder: placeholder, text: $question, minLines: 1,
+                            canSubmit: !busy && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.askUnavailableReason == nil,
+                            onSubmit: submit)
                 if let onClear {
                     // 自己畫的選單（R105.5）：「⋯」不加圈，同其他地方的「⋯」
                     FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
@@ -134,6 +130,7 @@ struct AskInputBar: View {
                         Image(systemName: "ellipsis").frame(width: 18, height: 18)
                     }
                     .foregroundStyle(.secondary)
+                    .padding(.bottom, 8)
                 }
             }
         }
@@ -144,6 +141,49 @@ struct AskInputBar: View {
     private func submit() {
         guard !busy, model.askUnavailableReason == nil, !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         onSubmit()
+    }
+}
+
+/// 提問的輸入框（R154.8、design §129.1）：錄音中、會議頁、所有會議共用。輸入框獨佔一行，送出是框內右下角的 ↑；
+/// 多行（字多時長到 8 行再捲動），Return 送出、⌥Return 換行
+struct AskComposer: View {
+    let placeholder: String
+    @Binding var text: String
+    /// 最少幾行高（錄音中的右欄窄，兩行起）
+    var minLines = 1
+    let canSubmit: Bool
+    var disabled = false
+    let onSubmit: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(placeholder, text: $text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(minLines...8)
+                .focused($focused)
+                .focusEffectDisabled()
+                .onSubmit { if canSubmit { onSubmit() } }
+                .padding(.vertical, 3)
+                .disabled(disabled)
+            Button { if canSubmit { onSubmit() } } label: {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(canSubmit ? Color(nsColor: .windowBackgroundColor) : Color.secondary)
+                    .frame(width: 24, height: 24)
+                    .background(Circle().fill(canSubmit ? Color.primary : Color.primary.opacity(0.1)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSubmit)
+            .help(String(localized: "提問（Return）"))
+            .accessibilityLabel(Text("提問"))
+        }
+        // 框的上下內距少 3 點：一行的時候跟原本的輸入框差不多高（↑ 是 24 點）
+        .padding(.vertical, -3)
+        .padding(.trailing, -5)
+        .sheetFieldBox(focused: focused)
+        .opacity(disabled ? 0.55 : 1)
     }
 }
 

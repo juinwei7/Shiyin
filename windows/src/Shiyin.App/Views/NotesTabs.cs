@@ -1332,18 +1332,21 @@ public sealed class AskTab
         var column = Ui.Column(6);
         column.Padding = new Thickness(32, 12, 32, 12);
         if (host.Ask.UnavailableReason is { } reason) column.Children.Add(Ui.Text(reason, 12, color: Ui.Signal));
-        // 同彈窗的框和主要按鈕（R106.4，同 Mac 的 .textFieldStyle(.sheet)）
-        Sheet.Field(input);
-        var ask = Sheet.Pill(L.T("提問"), Sheet.Kind.Primary, click: submit);
-        ask.IsEnabled = host.Ask.UnavailableReason is null;
+        // 同彈窗的框（R106.4，同 Mac 的 .textFieldStyle(.sheet)）；送出是框內右下角的 ↑（R154.8，同 Mac 的 AskComposer）
+        var ask = new Button();
+        ask.Click += (_, _) => submit();
+        var allowed = host.Ask.UnavailableReason is null;
         var more = new DropDownButton { Content = new SymbolIcon(Symbol.More) };
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, L.T("更多"));
         var menu = new MenuFlyout();
         menu.Items.Add(Ui.DangerItem(L.T("清除問答紀錄…"), clear, icon: null));
         more.Flyout = menu;
-        var right = Ui.Row(8, ask, more);
+        more.VerticalAlignment = VerticalAlignment.Bottom;
+        more.Margin = new Thickness(0, 0, 0, 4);
         // 輸入框一直用同一個（重畫時打到一半的字還在）
-        column.Children.Add(Reuse.PlacedIn(Ui.Bar(null, Reuse.TakenOut(input), right, 10), input));
+        var box = Reuse.PlacedIn(AskComposer.Wrap(Reuse.TakenOut(input), ask, 1), input);
+        AskComposer.Bind(input, ask, () => allowed);
+        column.Children.Add(Ui.Bar(null, box, more, 10));
         return (column, more);
     }
 

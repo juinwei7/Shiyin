@@ -20,6 +20,7 @@ enum AppSettings {
     static let liveTranslationKey = "liveTranslation"   // 逐字稿翻譯成介面語言（錄音中、會議頁、匯出，design §106.2、R132.1），預設關
     static let liveTranslationAskedKey = "liveTranslationAsked"   // 第一次錄外語會議時問過了沒（R132.6）
     static let translationDisplayKey = "translationDisplay"   // 翻譯在上／原文在上／只看翻譯（R132.3）
+    static let recordingSideWidthKey = "recordingSideWidth"   // 錄音畫面右欄「我的筆記｜提問」的寬度（點數，R154.7、design §129.1）
     static let subtitleWindowKey = "subtitleWindow"   // 字幕視窗開著（R132.7）
     static let subtitleFontSizeKey = "subtitleFontSize"
     static let autoDetectLanguageKey = "autoDetectLanguage"

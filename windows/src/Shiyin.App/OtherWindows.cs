@@ -726,9 +726,8 @@ public static class OtherWindows
         // 整理工具的狀態變了（開著這個視窗去設定、登入）：回到這個視窗時重建輸入列。輸入列只在建的時候看能不能問，
         // 不重建的話一直寫舊的原因、「提問」停用，要關掉重開（2026-12-06 虛擬機）
         var barReason = host.Ask.UnavailableReason;
-        window.Activated += (_, e) => Ui.Guard(() =>
+        void RebuildBar()
         {
-            if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
             barReason = host.Ask.UnavailableReason;
             var (fresh, _) = AskTab.InputBar(input, () => Submit(), Clear, host);
             grid.Children.Remove(bar);
@@ -737,7 +736,15 @@ public static class OtherWindows
             grid.Children.Add(bar);
             // 空白時的例子也跟著換能不能按（R160.10）
             Render();
+        }
+        window.Activated += (_, e) => Ui.Guard(() =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated || host.Ask.UnavailableReason == barReason) return;
+            RebuildBar();
         });
+        // 換了深淺色：輸入框、送出的顏色是建的時候給的（AskComposer），重建（同會議頁的 inputBarKey 帶 Ui.ThemeKey）
+        //（主視窗的 ActualThemeChanged 不一定先來：同設定視窗，自己先 Ui.SetTheme）
+        grid.ActualThemeChanged += (_, _) => Ui.Guard(() => { Ui.SetTheme(grid.ActualTheme); RebuildBar(); });
         window.Content = Ui.WindowBackground(grid);
         Render();
         return window;

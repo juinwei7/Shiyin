@@ -578,6 +578,17 @@ enum DebugControl {
         case "liveask": model.askLive(args.dropFirst().joined(separator: " "))
         case "livejump": if args.count > 1 { model.jumpLive(to: args[1]) }
         case "recordingtab": if args.count > 1, let tab = RecordingSideTab(rawValue: args[1]) { model.recordingSideTab = tab }
+        // recordingside standard|wide|<點數>：等於按右欄標題列的按鈕、把分隔線拖到那個寬度（R154.7）；會寫共用設定的 recordingSideWidth，測完刪掉
+        case "recordingside":
+            guard args.count > 1 else { break }
+            let available = RecordingSideWidth.lastAvailable
+            // 還沒顯示過錄音畫面（量不到寬度）：數字只夾最窄、wide 不做（不然會被夾成一般寬）
+            let width: Double? = switch args[1] {
+            case "standard": RecordingSideWidth.standard
+            case "wide": available > 0 ? RecordingSideWidth.wide(available: available) : nil
+            default: Double(args[1]).map { available > 0 ? RecordingSideWidth.clamped($0, available: available) : max($0, RecordingSideWidth.minimum) }
+            }
+            if let width { UserDefaults.standard.set(width, forKey: AppSettings.recordingSideWidthKey) }
         // 偵測會議（design §21.7）：meetingapp <bundleID> start|stop；meetingprompts <輸出.json>；meetingaction <按鈕>
         case "meetingapp": model.meetingDetector.simulated[args[1]] = args[2] == "start"
         case "meetingprompts":
@@ -2115,6 +2126,9 @@ enum DebugControl {
                          "micHint": model.recorder.micHint.map { ["text": $0.text, "builtIn": $0.builtIn?.name ?? ""] } as Any,
                          // 錄音中提問（design §129.3）：右欄的分頁、問答、捲到哪一句、不能問的原因
                          "sideTab": model.recordingSideTab.rawValue,
+                         "sideWidth": RecordingSideWidth.clamped(UserDefaults.standard.object(forKey: AppSettings.recordingSideWidthKey) as? Double ?? RecordingSideWidth.standard,
+                                                                 available: RecordingSideWidth.lastAvailable),
+                         "columnsWidth": RecordingSideWidth.lastAvailable,
                          "liveQuestions": liveQuestionsInfo(model),
                          "liveJump": model.liveJump.flatMap { jump in model.recorder.liveLines.first { $0.id == jump.line }?.start } ?? -1,
                          "liveAskReason": model.liveAskUnavailableReason ?? ""],

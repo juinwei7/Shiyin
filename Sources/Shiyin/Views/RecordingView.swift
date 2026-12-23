@@ -9,6 +9,8 @@ struct RecordingPanel: View {
     @State private var followLatest = true
     @State private var liveFollow = LiveFollow()
     @State private var screenDropTargeted = false
+    /// 左右兩欄加起來的寬度（視窗大小變了才變）：右欄最寬能拉到多少（R154.7）
+    @State private var columnsWidth: CGFloat = 0
     // 即時翻譯（R132、design §106.4）：開關、問過了沒、顯示方式
     @AppStorage(AppSettings.liveTranslationKey) private var translating = false
     @AppStorage(AppSettings.liveTranslationAskedKey) private var translationAsked = false
@@ -169,25 +171,12 @@ struct RecordingPanel: View {
                                 .allowsHitTesting(false)
                         }
                     }
-                Divider()
-                // 右欄「我的筆記｜提問」（design §129.1、R154.1）：只換右欄，左欄的即時逐字稿不動
-                VStack(alignment: .leading, spacing: 8) {
-                    RecordingSideTabs(selection: Binding(get: { model.recordingSideTab }, set: { model.recordingSideTab = $0 }))
-                    switch model.recordingSideTab {
-                    case .notes:
-                        Text("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        UserNotesEditor(meetingId: detail.meeting.id!, initial: detail.meeting.userNotes) { recorder.elapsed }
-                    case .ask:
-                        // 自己的 body：只看問答的清單、回答中的狀態（§25），不拖著錄音畫面重算
-                        LiveAskPanel()
-                    }
-                }
-                .padding(16)
-                .frame(width: 300)
+                // 右欄「我的筆記｜提問」（design §129.1、R154.1）：只換右欄，左欄的即時逐字稿不動；左邊的分隔線可以拖寬（R154.7）
+                RecordingSideColumn(detail: detail, available: columnsWidth)
             }
+            // 右欄是固定寬：兩欄的最小寬不往上傳，不然存的寬度會把視窗撐大、縮視窗時卡住（右欄照量到的寬度夾，排得下）
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { columnsWidth = $0 }
         }
     }
 
@@ -445,6 +434,130 @@ enum RecordingSideTab: String, CaseIterable, Identifiable {
     }
 }
 
+/// 右欄的寬度（R154.7、design §129.1）：點數；available 是左右兩欄加起來的寬度
+enum RecordingSideWidth {
+    static let standard: Double = 300
+    static let minimum: Double = 260
+    /// 即時逐字稿至少留這麼寬
+    static let transcriptMinimum: Double = 360
+    /// 即時逐字稿最窄（左欄的 minWidth）：視窗窄到一般寬也放不下時，右欄縮到逐字稿剩這麼寬
+    static let transcriptFloor: Double = 300
+    /// 比一般寬這麼多才算「寬」（按鈕、雙擊回一般）
+    static let wideThreshold: Double = 20
+
+    /// 視窗放得下的最寬：即時逐字稿留 360；兩欄加起來放不下逐字稿 300＋一般寬時，右欄縮到放得下（最窄 260）。
+    /// 還沒量到兩欄的寬度時最多一般寬（右欄是固定寬，照存的寬度排會先把視窗撐大）
+    static func maximum(available: Double) -> Double {
+        guard available > 0 else { return standard }
+        return max(minimum, min(max(standard, available - transcriptMinimum - 1), available - transcriptFloor - 1))
+    }
+    static func clamped(_ width: Double, available: Double) -> Double {
+        min(max(width, minimum), maximum(available: available))
+    }
+    /// 「寬」：兩欄各一半，至少比一般寬 120；放不下就最寬
+    static func wide(available: Double) -> Double {
+        clamped(max(available / 2, standard + 120), available: available)
+    }
+    static func isWide(_ width: Double) -> Bool { width > standard + wideThreshold }
+    /// 視窗窄到放不寬
+    static func canWiden(available: Double) -> Bool { isWide(wide(available: available)) }
+    /// 雙擊分隔線、按標題列的按鈕：寬的回一般，不然變寬
+    static func toggled(_ width: Double, available: Double) -> Double {
+        isWide(width) ? standard : wide(available: available)
+    }
+    #if DEBUG
+    /// 最近一次量到的兩欄寬度（DEBUG 的 recordingside wide、state 用）
+    @MainActor static var lastAvailable: Double = 0
+    #endif
+}
+
+/// 錄音畫面的右欄（R154.1、R154.7）：左邊緣的分隔線可以拖寬、雙擊切換；標題列右邊的按鈕同雙擊。
+/// 寬度只在這個 view 裡變，拖的時候不重算 RecordingPanel（§25）
+struct RecordingSideColumn: View {
+    @Environment(AppModel.self) private var model
+    let detail: MeetingDetail
+    let available: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.recordingSideWidthKey) private var stored = RecordingSideWidth.standard
+    /// 拖的期間的寬度（放開才存；手勢被取消時自己歸零）
+    @GestureState private var dragging: Double?
+
+    var body: some View {
+        let width = RecordingSideWidth.clamped(dragging ?? stored, available: Double(available))
+        HStack(spacing: 0) {
+            Divider()
+                .overlay { handle(width) }
+                .zIndex(1)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    RecordingSideTabs(selection: Binding(get: { model.recordingSideTab }, set: { model.recordingSideTab = $0 }))
+                    Spacer(minLength: 0)
+                    let wide = RecordingSideWidth.isWide(width)
+                    QuietIconButton(systemImage: wide ? "arrow.right.and.line.vertical.and.arrow.left" : "arrow.left.and.line.vertical.and.arrow.right",
+                                    label: wide ? String(localized: "還原寬度") : String(localized: "加寬右欄"),
+                                    help: wide ? String(localized: "還原寬度（也可以拖左邊的分隔線，或雙擊它）")
+                                               : String(localized: "加寬右欄（也可以拖左邊的分隔線，或雙擊它）"),
+                                    size: 13) { toggle(width) }
+                        .disabled(!wide && !RecordingSideWidth.canWiden(available: Double(available)))
+                        .padding(.vertical, -6)
+                }
+                switch model.recordingSideTab {
+                case .notes:
+                    Text("每換一行會自動加上當下的錄音時間；整理時會優先納入這些內容。")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    UserNotesEditor(meetingId: detail.meeting.id!, initial: detail.meeting.userNotes) { model.recorder.elapsed }
+                case .ask:
+                    // 自己的 body：只看問答的清單、回答中的狀態（§25），不拖著錄音畫面重算
+                    LiveAskPanel()
+                }
+            }
+            .padding(16)
+            .frame(width: width)
+        }
+        #if DEBUG
+        .onChange(of: available, initial: true) { _, new in RecordingSideWidth.lastAvailable = Double(new) }
+        #endif
+    }
+
+    /// 分隔線上 8 點寬的拖曳區（往左只多 2 點，不蓋到即時逐字稿的捲軸）：滑過游標變左右箭頭，拖了調寬度、雙擊切換；輔助使用可以上下調
+    private func handle(_ width: Double) -> some View {
+        // 開始拖時的寬度：拖的期間存的值不變
+        let base = RecordingSideWidth.clamped(stored, available: Double(available))
+        return Color.clear
+            .frame(width: 8)
+            .contentShape(Rectangle())
+            .offset(x: 2)
+            .pointerStyle(.columnResize)
+            .gesture(
+                // 移動 3 點以上才算拖（雙擊時手抖一下不會變成拖、改到寬度）；右欄在右邊，往左拖是變寬
+                DragGesture(minimumDistance: 3, coordinateSpace: .global)
+                    .updating($dragging) { value, state, _ in
+                        state = RecordingSideWidth.clamped(base - value.translation.width, available: Double(available))
+                    }
+                    .onEnded { value in
+                        stored = RecordingSideWidth.clamped(base - value.translation.width, available: Double(available))
+                    }
+            )
+            .onTapGesture(count: 2) { toggle(width) }
+            .accessibilityElement()
+            .accessibilityLabel(Text("右欄寬度"))
+            .accessibilityValue(Text(verbatim: "\(Int(width))"))
+            .accessibilityAdjustableAction { direction in
+                let step: Double = direction == .increment ? 40 : direction == .decrement ? -40 : 0
+                stored = RecordingSideWidth.clamped(width + step, available: Double(available))
+            }
+    }
+
+    private func toggle(_ width: Double) {
+        // 放不寬時（按鈕是停用的）雙擊也不做事：不然會把存的寬度改成照窄視窗夾過的值
+        guard RecordingSideWidth.isWide(width) || RecordingSideWidth.canWiden(available: Double(available)) else { return }
+        let next = RecordingSideWidth.toggled(width, available: Double(available))
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { stored = next }
+    }
+}
+
 /// 右欄上方「我的筆記｜提問」（design §129.1）：同會議頁的分頁（§102.1），選到的淡灰圓角底、沒選到灰字；
 /// 字同左欄的「即時逐字稿」，兩欄的標題對齊
 struct RecordingSideTabs: View {
@@ -573,15 +686,10 @@ struct LiveAskPanel: View {
                     Text(reason).font(.caption).foregroundStyle(.secondary)
                 }
             }
-            HStack(spacing: 8) {
-                TextField(String(localized: "問到目前為止的內容"), text: $question, axis: .vertical)
-                    .textFieldStyle(.sheet)
-                    .lineLimit(1...4)
-                    .disabled(reason != nil)
-                    .onSubmit(submit)
-                Button("提問", action: submit)
-                    .buttonStyle(SheetPillButtonStyle(.primary))
-                    .disabled(!canSubmit(reason))
+            HStack(alignment: .bottom, spacing: 8) {
+                // 右欄窄：輸入框獨佔一行、兩行起，送出是框內的 ↑（R154.8）
+                AskComposer(placeholder: String(localized: "問到目前為止的內容"), text: $question, minLines: 2,
+                            canSubmit: canSubmit(reason), disabled: reason != nil, onSubmit: submit)
                 if !model.liveQuestions.isEmpty {
                     // 同會議頁的提問（R105.5）：「⋯」清除這場的問答紀錄
                     FloatingMenuDropdown(name: String(localized: "更多"), chevron: false, help: String(localized: "更多"), entries: {
@@ -594,6 +702,7 @@ struct LiveAskPanel: View {
                         Image(systemName: "ellipsis").frame(width: 18, height: 18)
                     }
                     .foregroundStyle(.secondary)
+                    .padding(.bottom, 8)
                 }
             }
         }
