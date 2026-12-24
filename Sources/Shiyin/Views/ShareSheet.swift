@@ -441,9 +441,10 @@ struct ShareSheet: View {
                     .buttonStyle(.plain).foregroundStyle(.red).disabled(model.shareBusy)
             }
             Spacer()
-            if let detail, model.sharing != nil {
+            if detail != nil, model.sharing != nil {
+                // 不看 detail.uploading：取消、斷線後伺服器上那半份要隔天才清，再按一次就從頭傳、換掉它
                 Button("更新內容") { model.shareTask = Task { await model.updateShareContents(meetingId) } }
-                    .buttonStyle(SheetPillButtonStyle(.secondary)).disabled(model.shareBusy || detail.uploading)
+                    .buttonStyle(SheetPillButtonStyle(.secondary)).disabled(model.shareBusy)
                     .help("改過會議之後重新上傳（名單、連結不變），收到的人會看到「已更新」")
             }
             Button(detail == nil && !unread && model.sharing != nil ? String(localized: "取消") : String(localized: "完成")) { dismiss() }

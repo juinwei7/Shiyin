@@ -671,10 +671,11 @@ public sealed class ShareDialog
             stop.VerticalAlignment = VerticalAlignment.Center;
             left = Ui.Row(16, file, stop);
         }
-        if (controller.Sharing is not null && Detail is { } detail)
+        if (controller.Sharing is not null && Detail is not null)
         {
+            // 不看 Detail.Uploading：取消、斷線後伺服器上那半份要隔天才清，再按一次就從頭傳、換掉它
             var update = Sheet.Pill(L.T("更新內容"), click: () => _ = controller.UpdateShareContents(meetingId));
-            update.IsEnabled = !busy && !detail.Uploading;
+            update.IsEnabled = !busy;
             ToolTipService.SetToolTip(update, L.T("改過會議之後重新上傳（名單、連結不變），收到的人會看到「已更新」"));
             buttons.Add(update);
         }
