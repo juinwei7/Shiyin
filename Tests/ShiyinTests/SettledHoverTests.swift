@@ -25,11 +25,13 @@ final class SettledHoverTests: XCTestCase {
         passing.update(inside: false) { passed.append($0) }
         final.update(inside: true) { stayed.append($0) }
         XCTAssertEqual(stayed, [])
-        // 還在捲：等的時間從最後一次捲動算起
-        try await Task.sleep(for: .milliseconds(70))
-        ScrollActivity.note()
-        try await Task.sleep(for: .milliseconds(70))
-        XCTAssertEqual(stayed, [])
+        // 還在捲：等的時間從最後一次捲動算起。機器太忙時（GitHub 上）睡 70 毫秒會睡過頭，早就算停下來了，驗不到這一段
+        for _ in 0..<2 {
+            ScrollActivity.note()
+            try await Task.sleep(for: .milliseconds(70))
+            try XCTSkipIf(ScrollActivity.remaining() == 0, "機器太忙，睡過頭了")
+            XCTAssertEqual(stayed, [])
+        }
         for _ in 0..<100 where stayed.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertEqual(stayed, [true])
         XCTAssertEqual(passed, [], "經過的列不更新")
