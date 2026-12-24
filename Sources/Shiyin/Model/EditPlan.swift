@@ -27,6 +27,8 @@ struct EditPlan: Hashable, Codable {
     }
 
     static let minimumPiece = 0.05
+    /// 分成兩場時，開始在切點前這麼近的也算後面那場：切點是那一句的開始四捨五入到 0.01 秒（§64），前面刪過一段時各自換算也會差在最後一位小數
+    static let cutTolerance = 0.01
 
     /// 依開始排序、重疊或相接的合起來
     static func normalized(_ ranges: [ClosedRange<Double>]) -> [ClosedRange<Double>] {

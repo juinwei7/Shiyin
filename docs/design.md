@@ -2818,8 +2818,8 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 錄音（`AudioTrim.split(url, at:)`，背景執行），前段、後段各寫一個暫存檔，聲道數不變：WAV 用 `AVAudioFile` 照原本的格式（`fileFormat.settings`）逐個取樣切；其他格式（壓縮好的 m4a、匯入的 mp3、mp4、mov、aiff…）用 `AVAssetExportSession`（`AppleM4A`，`timeRange`）各自壓成 m4a，原本那場的錄音檔也換成 `<id>.m4a`（D172，同 Windows：`AVAudioFile` 寫不了 mp3、影片）。錄音檔不見的會議跳過這一步。
 - 資料庫（`AppDatabase.splitMeeting`，一個交易）：
   1. 新增一場：複製原本那場的欄位（日期、會議語言、範本、資料夾、收音來源、`channels`、`transcribed_with`、`min_speakers`、與會者），標題是原本的 `displayTitle` 加「（2）」（`title_locked` 照原本的），`created_at` 是原本的加 `cut` 秒，`duration_seconds` 是原本的減 `cut`；`notes` 空的；錄音檔名 `<新 id>.<副檔名>`。
-  2. 開始時間 ≥ `cut` 的段落（正式、即時都算）搬到新的一場，時間減 `cut`，`seq` 重新從 0 編；校正建議、搜尋索引的 `meeting_id` 跟著改。
-  3. 標記重點（`bookmarks`）時間 ≥ `cut` 的搬過去、時間減 `cut`。
+  2. 開始時間 ≥ `cut` − 0.01 秒（`EditPlan.cutTolerance`）的段落（正式、即時都算）搬到新的一場，時間減 `cut`，`seq` 重新從 0 編；校正建議、搜尋索引的 `meeting_id` 跟著改。
+  3. 標記重點（`bookmarks`）、會議中的畫面用同樣的比法搬過去，時間減 `cut`。留 0.01 秒是因為 `cut` 四捨五入過（12.3456 → 12.35），編輯畫面前面刪過一段時各自換算也會差在最後一位小數（§81.6）：直接比的話，選的那一句（和在那一句標的重點）會留在前面那場，聲音卻在後面那場（12/24 以前是這樣）。
   4. 說話者：整份複製到新的一場；只在新的那場有段落的說話者，聲紋（`voiceprints` 的 `meeting_id`）改指新的那場；兩邊各自 `removeEmptySpeakers`。
   5. 原本那場：`duration_seconds` 改成 `cut`，刪掉說話者的復原（快照對不上了）。
 - 交易成功後：新的那場的錄音搬進 `audio/`，原本那場的錄音換成前段（先 `player.unload`，同 `onAudioReplaced`）。

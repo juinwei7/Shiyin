@@ -197,7 +197,8 @@ extension AppDatabase {
         }
         try index(db, meetingId: newId, kind: .title, ref: 0, text: meeting.displayTitle)
 
-        let moved = try Segment.filter(Column("meeting_id") == id && Column("start") >= cut).order(Column("seq")).fetchAll(db).compactMap(\.id)
+        let from = cut - EditPlan.cutTolerance
+        let moved = try Segment.filter(Column("meeting_id") == id && Column("start") >= from).order(Column("seq")).fetchAll(db).compactMap(\.id)
         for (seq, segmentId) in moved.enumerated() {
             try db.execute(sql: "UPDATE segments SET meeting_id = ?, seq = ?, start = MAX(0, start - ?), end = MAX(0, end - ?) WHERE id = ?",
                            arguments: [newId, seq, cut, cut, segmentId])
@@ -208,10 +209,10 @@ extension AppDatabase {
             try db.execute(sql: "UPDATE search SET meeting_id = ? WHERE rowid IN (\(marks))", arguments: StatementArguments([newId] + chunk))
         }
         try db.execute(sql: "UPDATE bookmarks SET meeting_id = ?, time = MAX(0, time - ?) WHERE meeting_id = ? AND time >= ?",
-                       arguments: [newId, cut, id, cut])
+                       arguments: [newId, cut, id, from])
         // 會議中的畫面（design §83.7）：切點之後的搬到新的一場（檔案在 documents/<id>/，id 不變不用搬）
         try db.execute(sql: "UPDATE documents SET meeting_id = ?, at = MAX(0, at - ?) WHERE meeting_id = ? AND at IS NOT NULL AND at >= ?",
-                       arguments: [newId, cut, id, cut])
+                       arguments: [newId, cut, id, from])
         try db.execute(sql: "UPDATE search SET meeting_id = ? WHERE rowid IN (SELECT ? + id FROM documents WHERE meeting_id = ? AND at IS NOT NULL)",
                        arguments: [newId, screenRowidBase, newId])
 

@@ -686,6 +686,62 @@ public sealed partial class MeetingEditTests : IDisposable
         db.Finish(job, status, status == JobStatus.Failed ? "失敗" : null, errorKind);
     }
 
+    /// <summary>每一句接著下一句、最後一句到結尾：「第 i 句」</summary>
+    long SeedSentences(int seconds, params double[] starts)
+    {
+        var id = db.InsertMeeting(new Meeting
+        {
+            Title = "週會", SourceFilename = "週會.wav", MeetingDate = "2026-12-24", DurationSeconds = seconds, TemplateId = "general", Source = "recording",
+        }, "m4a").Id!.Value;
+        SaveSentences(id, seconds, starts);
+        return id;
+    }
+
+    void SaveSentences(long id, int seconds, double[] starts) => db.SaveTranscript(id, starts.Select((start, i) => new Segment
+    {
+        MeetingId = id, Seq = i, Start = start, End = i + 1 < starts.Length ? starts[i + 1] : seconds, Speaker = 1, Text = $"第{i}句",
+    }).ToList(), seconds, 1);
+
+    /// <summary>逐字稿右鍵的「從這裡分成兩場…」：切點是那一句的開始四捨五入到 0.01 秒，進位的（12.3456 → 12.35）比開始晚，那一句和它的標記照樣到後面那場（同 Mac 的 SplitAtSentenceTests）</summary>
+    [Theory]
+    [InlineData(12.3456)]
+    [InlineData(12.35)]
+    [InlineData(12.3449)]
+    [InlineData(599.9951)]
+    public async Task TranscriptSplitTakesTheSentence(double start)
+    {
+        var controller = Controller();
+        var id = SeedSentences(700, 0, start, start + 8);
+        db.AddBookmark(id, start, "第1句");
+        await controller.SplitMeeting(id, db.Segments(id)[1].Id!.Value);
+        Assert.Empty(errors);
+        var split = db.MeetingRows().Single(r => r.Id != id).Id;
+        Assert.Equal(["第0句"], db.Segments(id).Select(s => s.Text));
+        Assert.Equal(["第1句", "第2句"], db.Segments(split).Select(s => s.Text));
+        Assert.InRange(db.Segments(split)[0].Start, 0, 0.0051);
+        Assert.Empty(db.Bookmarks(id));
+        Assert.Equal(["第1句"], db.Bookmarks(split).Select(b => b.Label));
+    }
+
+    /// <summary>編輯畫面的「從這句分成兩場」：前面刪過一段時，切點和句子各自換算到新的時間軸，會差在最後一位小數</summary>
+    [Fact]
+    public void EditorSplitTakesTheSentence()
+    {
+        var controller = Controller();
+        foreach (var deleted in Enumerable.Range(1, 6))
+            foreach (var at in new[] { 7, 8, 9 })
+            {
+                var id = SeedSentences(90, [.. Enumerable.Range(0, 12).Select(i => i * 7.31 + 0.1)]);
+                var editor = new MeetingEditor(controller, id);
+                editor.Load();
+                editor.DeleteLines([editor.Lines[deleted]]);
+                editor.CutAt(editor.Lines[at].Start);
+                var split = db.ApplyEdit(id, editor.Plan, editor.PlanCut, "（2）", null)!.Created!.Id!.Value;
+                Assert.Equal($"第{at}句", db.Segments(split)[0].Text);
+                Assert.Equal($"第{(deleted == at - 1 ? at - 2 : at - 1)}句", db.Segments(id)[^1].Text);
+            }
+    }
+
     /// <summary>重新轉錄取消、失敗過的（R107.12）：原本那份逐字稿是完整的，剪接、分成兩場、合併都照舊整理，不然紀錄裡還是剪掉的內容；套用前也說會重新整理</summary>
     [Theory]
     [InlineData("cancelled")]

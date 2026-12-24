@@ -214,12 +214,13 @@ public sealed partial class AppDatabase
         }
         Index(db, newId, SearchKind.Title, meeting.DisplayTitle);
 
-        var moved = db.Query("SELECT id FROM segments WHERE meeting_id = ? AND start >= ? ORDER BY seq", id, cut).Select(r => r.Long("id")).ToList();
+        var from = cut - EditPlan.CutTolerance;
+        var moved = db.Query("SELECT id FROM segments WHERE meeting_id = ? AND start >= ? ORDER BY seq", id, from).Select(r => r.Long("id")).ToList();
         for (var seq = 0; seq < moved.Count; seq++)
             db.Execute("UPDATE segments SET meeting_id = ?, seq = ?, start = MAX(0, start - ?), end = MAX(0, end - ?) WHERE id = ?", newId, seq, cut, cut, moved[seq]);
         db.Execute("UPDATE corrections SET meeting_id = ? WHERE segment_id IN (SELECT id FROM segments WHERE meeting_id = ?)", newId, newId);
         db.Execute("UPDATE search SET meeting_id = ? WHERE rowid IN (SELECT id FROM segments WHERE meeting_id = ?)", newId, newId);
-        db.Execute("UPDATE bookmarks SET meeting_id = ?, time = MAX(0, time - ?) WHERE meeting_id = ? AND time >= ?", newId, cut, id, cut);
+        db.Execute("UPDATE bookmarks SET meeting_id = ?, time = MAX(0, time - ?) WHERE meeting_id = ? AND time >= ?", newId, cut, id, from);
 
         bool Speaks(long meetingId, int idx) =>
             (long)db.Scalar("SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ? AND speaker = ?)", meetingId, idx)! != 0;

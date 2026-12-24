@@ -13,6 +13,8 @@ public sealed record EditPlan(IReadOnlyList<EditPlan.Piece> Pieces)
 
     /// <summary>太短的片段不要（避免留下一兩個取樣的碎片）</summary>
     public const double MinimumPiece = 0.05;
+    /// <summary>分成兩場時，開始在切點前這麼近的也算後面那場：切點是那一句的開始四捨五入到 0.01 秒（M§64），前面刪過一段時各自換算也會差在最後一位小數</summary>
+    public const double CutTolerance = 0.01;
 
     public double Duration => Pieces.Aggregate(0.0, (sum, p) => sum + p.Length);
 
