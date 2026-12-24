@@ -715,6 +715,23 @@
         }
       }
     },
+    "。錄音檔正在使用中，下次打開拾音時會換好": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". The recording is in use, so it will be swapped the next time you open Shiyin"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "。录音文件正在使用中，下次打开拾音时会换好"
+          }
+        }
+      }
+    },
     "「%@」已經停止共用，你放的會議留在這台電腦的同名資料夾": {
       "extractionState": "manual",
       "localizations": {

@@ -79,6 +79,8 @@ public sealed class CloudRecords
     public Func<long?>? Selected { get; set; }
     /// <summary>這場的編輯器開著嗎（會議紀錄的編輯器、逐字稿改一段；主視窗回答）：開著時別台的版本先不套用（M§117.3）</summary>
     public Func<long, bool>? Editing { get; set; }
+    /// <summary>這場正在編輯會議、還原，或錄音還沒換好（design-windows §11.40）：先不傳，別台的內容、錄音也先不換，放好了再說</summary>
+    bool Settling(long id) => controller.IsApplyingEdit(id) || controller.AudioUnsettled(id);
     /// <summary>共用資料夾不再共用了（被移除、建立的人停止共用，M§126.2）：原本的名稱；App 通知一次（任何執行緒）</summary>
     public event Action<string>? SharedFolderStopped;
 
@@ -631,7 +633,7 @@ public sealed class CloudRecords
         StateChanged?.Invoke();
     }
 
-    /// <summary>一筆別台的變更（M§117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著），之後再來</summary>
+    /// <summary>一筆別台的變更（M§117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著、錄音還沒放好），之後再來</summary>
     async Task<bool> Apply(RemoteRecord record, string account)
     {
         var local = Db.MeetingIdByCloudId(record.Id, account);
@@ -646,7 +648,7 @@ public sealed class CloudRecords
                 Db.RemoveCloudDelete(account, record.Id);
                 controller.CloudChanged(gone);
             }
-            else if (cloud.Dirty == 0) controller.DeleteFromCloudSync(gone, account, record.Id);
+            else if (cloud.Dirty == 0) return controller.DeleteFromCloudSync(gone, account, record.Id);
             // 別台永久刪除、這台改過（M§117.4）：改過的留著，用新的雲端 id 重新存上去
             else Db.NewCloudIdentity(gone, account);
             return true;
@@ -671,13 +673,13 @@ public sealed class CloudRecords
             return true;
         }
         // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；存了之後（Changed）、下一輪再來
-        if (local is { } open && Editing?.Invoke(open) == true) return false;
+        if (local is { } open && (Editing?.Invoke(open) == true || Settling(open))) return false;
         var localVersion = local is { } mine ? Db.CloudVersion(mine) : null;
         var file = await Download($"api/v1/records/{record.Id}/content", record.Revision);
         try
         {
             // 下載的這段時間打開了編輯器：同上，先不套用
-            if (local is { } opened && Editing?.Invoke(opened) == true) return false;
+            if (local is { } opened && (Editing?.Invoke(opened) == true || Settling(opened))) return false;
             var folder = record.MetaString("folderId") is { } folderCloudId ? Db.FolderIdByCloudId(folderCloudId) : null;
             var trashedAt = record.MetaString("trashedAt");
             // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（M§117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
@@ -776,6 +778,8 @@ public sealed class CloudRecords
 
     async Task Push(long id, string account)
     {
+        // 逐字稿改好了、錄音還沒換上去：這時傳的會是新的逐字稿配舊的錄音（換好會標成要上傳）
+        if (Settling(id)) return;
         if (Db.CloudMeetingOf(id, account) is not { } cloud || Db.Meeting(id) is not { } meeting) return;
         var (cloudId, baseRevision) = Db.BeginCloudUpload(id, account);
         var temp = Path.Combine(Path.GetTempPath(), $"shiyin-cloud-{Guid.NewGuid()}");
@@ -963,7 +967,7 @@ public sealed class CloudRecords
     }
 
     /// <summary>編輯會議的畫面正在播、正在剪這份錄音：不能換掉</summary>
-    bool UsesAudio(long id) => controller.ApplyingEdit == id || controller.AudioInUse?.Invoke(id) == true;
+    bool UsesAudio(long id) => Settling(id) || controller.AudioInUse?.Invoke(id) == true;
 
     async Task RefreshUsage()
     {

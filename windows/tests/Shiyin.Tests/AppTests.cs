@@ -944,7 +944,12 @@ public sealed class AppTests : IDisposable
         }
         var (done, deleted) = (Meeting("m4a"), Meeting("m4a"));
         var (edited, missing, queued) = (Meeting("m4a"), Meeting("m4a"), Meeting("m4a"));
-        long[] kept = [Meeting("wav"), Meeting(null), Meeting("m4a", "{0}.wav.editing"), Meeting("m4a", "{0}.m4a.editing"), Meeting("m4a", "edits/{0}.wav"), Meeting("m4a", "edits/{0}.m4a"), edited, missing, queued];
+        // 錄音移到雲端了（本機只留最近的錄音；要聽時等著下載的也算）：雲端那份就是壓好的，這台的 wav 用不到。
+        // 沒有錄音、又不是移走的（Meeting(null)：編輯停在一半、認不出原因）留著，那份可能是唯一的
+        foreach (var state in new[] { AppDatabase.CloudAudioOffloaded, AppDatabase.CloudAudioPending })
+            db.MarkCloudSynced(Meeting(null), "https://cloud.example.com it@example.com", state, 1, "sha", state);
+        long[] kept = [Meeting("wav"), Meeting(null), Meeting(null, "{0}.wav.0.editing"), Meeting("m4a", "{0}.m4a.0.edited"), Meeting("m4a", "{0}.wav.0.split"),
+                       Meeting("m4a", "{0}.wav.editing"), Meeting("m4a", "{0}.m4a.editing"), Meeting("m4a", "edits/{0}.wav"), Meeting("m4a", "edits/{0}.m4a"), edited, missing, queued];
         db.Write(d => d.Execute("INSERT INTO meeting_edits (meeting_id, snapshot, audio_file, created_at, edited_at) VALUES (?, '{}', '', '2026-12-24T00:00:00Z', '2026-12-24T00:00:00Z')", edited));
         File.Delete(Path.Combine(paths.Audio, $"{missing}.m4a"));
         db.Enqueue(queued, JobKind.Transcribe);

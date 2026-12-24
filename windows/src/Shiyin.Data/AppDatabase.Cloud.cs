@@ -172,6 +172,12 @@ public sealed partial class AppDatabase
             """, cloudId, revision, own, sha, local, id, account);
     });
 
+    /// <summary>
+    /// 編輯、還原的錄音檔換好了（design-windows §11.40）：在這之前傳的那次用的是雲端舊的錄音，要再傳一次。逐字稿沒有再改，內容版本不換
+    /// </summary>
+    public void MarkAudioChanged(long id) =>
+        Write(db => db.Execute("UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND excluded = 0 AND dirty <> 1", id));
+
     /// <summary>存到雲端（還沒同步的這場，「⋯」的「存到雲端」）</summary>
     public void AddToCloud(long id, string account) => Write(db =>
     {

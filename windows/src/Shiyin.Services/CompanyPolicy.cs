@@ -88,42 +88,42 @@ public static class CompanyPolicy
     public sealed record RetentionResult(List<long> AudioRemoved, List<long> Trashed);
 
     /// <summary>
-    /// 照天數處理（同 Mac）：超過 meetingDays 的移到垃圾桶；超過 audioDays 的刪錄音檔（垃圾桶裡的也算；編輯前的快照有錄音，一起刪），
-    /// 逐字稿、紀錄留著。skip：錄音中的會議；有工作還沒完成的也跳過
+    /// 照天數處理（同 Mac）：超過 meetingDays 的移到垃圾桶；超過 audioDays 的刪錄音檔（垃圾桶裡的也算；編輯前的、壓縮前沒刪掉的也一起刪），
+    /// 逐字稿、紀錄留著。skip：錄音中、正在用錄音的會議；有工作還沒完成的也跳過。releasing：要刪這場的錄音檔了（播放器先放掉）
     /// </summary>
-    public static RetentionResult Apply(AppDatabase db, ShiyinPaths paths, DeviceRetention policy, ISet<long> skip, DateTimeOffset now)
+    public static RetentionResult Apply(AppDatabase db, ShiyinPaths paths, DeviceRetention policy, Func<long, bool> skip, DateTimeOffset now, Action<long>? releasing = null)
     {
         var result = new RetentionResult([], []);
-        bool Busy(Meeting m) => m.Id is not long id || skip.Contains(id) || db.HasActiveJobs(id);
+        // 還沒錄完的會議不動：錄音檔可能剛搬到 audio\、還沒記進資料庫
+        bool Busy(Meeting m) => m.Id is not long id || m.IsUnfinishedRecording || skip(id) || db.HasActiveJobs(id);
         var all = db.AllMeetingsIncludingTrash();
         if (policy.MeetingDays is int meetingDays and > 0)
             foreach (var meeting in all.Where(m => m.DeletedAt is null && Older(m, meetingDays, now)))
             {
-                // 還沒錄完的會議不動
-                if (Busy(meeting) || meeting.IsUnfinishedRecording) continue;
+                if (Busy(meeting)) continue;
                 db.SetTrashed(meeting.Id!.Value, true);
                 result.Trashed.Add(meeting.Id.Value);
             }
-        if (policy.AudioDays is int audioDays and > 0)
-            foreach (var meeting in all.Where(m => m.AudioFile.Length > 0 && Older(m, audioDays, now)))
+        if (policy.AudioDays is not int audioDays || audioDays <= 0) return result;
+        var files = RecordingFiles.ByMeeting(paths);
+        foreach (var meeting in all.Where(m => Older(m, audioDays, now)))
+        {
+            if (Busy(meeting)) continue;
+            var id = meeting.Id!.Value;
+            // 資料庫說沒有錄音的也看檔案：這台只留最近的錄音時編輯前的還在、以前沒刪掉的
+            if (meeting.AudioFile.Length == 0 && !files[id].Any()) continue;
+            releasing?.Invoke(id);
+            // 每一份都刪掉了才記成沒有錄音：有一份刪不掉（被別的程式開著）就先不記，下一輪再刪。先記的話就沒有人記得那個檔案了
+            if (files[id].Count(file => !LocalFiles.TryDelete(file)) is var left and > 0)
             {
-                if (Busy(meeting)) continue;
-                var id = meeting.Id!.Value;
-                TryDelete(paths.AudioPath(meeting));
-                if (db.EditRecord(id) is { } edit)
-                {
-                    if (edit.AudioFile.Length > 0) TryDelete(paths.AudioRelative(edit.AudioFile));
-                    db.DeleteEditRecord(id);
-                }
-                db.ClearAudio(id);
-                result.AudioRemoved.Add(id);
+                Log.Error($"retention: {left} recording files are in use");
+                continue;
             }
+            db.DeleteEditRecord(id);
+            db.ClearAudio(id);
+            result.AudioRemoved.Add(id);
+        }
         return result;
-    }
-
-    static void TryDelete(string path)
-    {
-        if (!LocalFiles.TryDelete(path)) Log.Error("retention delete failed");
     }
 
     // MARK: 匯出浮水印（R142.4、M§114.4）

@@ -815,11 +815,19 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 只有一場、錄音是 WAV：`AudioEdit.ComposeWav` 照位元組接（`fmt ` 區段原樣，`data` 照片段的 `floor(秒 × 取樣率)` 切，格式、聲道、位元數不變，逐個取樣相同；其他區段不帶）。同原本的 WAV 分割（§11.23）。片段超出錄音的部分當成沒有（同 Mac 的 composeWAV）。
   - 其他（m4a、匯入的 mp3、影片，或合併）：Media Foundation 解碼（`MediaFoundationPcmReader`，同 `MediaFoundationDecoder.OpenReader`），`PlanPcmStream` 照片段依序讀：取樣率取高的（NAudio 的 WdlResampler 換）、聲道取多的（最多 2，少的複製過去），沒有錄音、錄音比片段短的地方補安靜，長度一定是每段 `round(長度 × 取樣率)` 的和；壓成 AAC 的 m4a：取樣率不是 44.1／48 kHz 時升到 48 kHz（同壓縮、分割），位元率照來源的平均取 96～192 kbps 最接近的（WAV 的來源算 96）。檔名換成 `<id>.m4a`（D172）。
   - 測試（Mac 上）的 `WavOnly` 合併時寫成 16 位元的 WAV（Media Foundation 只有 Windows 有），其他格式說不支援。
-  - 換檔（R107.13、D283）：先發 `ReleasingAudio`（主視窗停止播放），現在的錄音在原地改名成 `audio\<id>.<副檔名>.editing`（`SetAside`），移得開才改資料庫；再把新的搬到 `audio\<id>.<副檔名>`，移開的那份第一次編輯時收進 `audio\edits\<id>.<副檔名>`，之後的編輯直接刪（`audio\edits\` 應該有卻沒有時不刪、收進去：6.4.0 以前先改資料庫再搬，搬不動時原始錄音還在原位；之後重新轉錄壓縮過、副檔名跟紀錄記的不同也一樣，先用 `SetEditAudio` 改紀錄和快照再收）。最後發 `AudioReplaced`（主視窗重新載入播放器），沒換成也發：播放器剛才放掉了。合併時複製參考文件的原始檔（`documents\<新 id>\<檔名>`）。
-  - 移不開（被別的程式開著）：說「編輯會議失敗：錄音檔正在使用中，等一下再試一次」，資料庫沒有動到。`MediaPlayer` 不一定馬上放掉檔案：搬、刪都遇到 IOException 每 0.2 秒重試、最多 2 秒（同 §11.23）。讀錄音檔、會開很久的（雲端紀錄上傳：m4a 傳的就是原檔，長的要好幾分鐘）用 `LocalFiles.OpenShared`（`FileShare.Read | FileShare.Delete`；`File.OpenRead` 不讓別人改名）：照樣編輯得了，那場傳完還是要上傳，下一輪傳新的。
-  - 換到一半停下來的（資料庫沒改成、搬檔失敗、app 被關掉）：`RecoverEditedAudio` 照資料庫現在的樣子放，啟動時（清過期的快照之前）、每次編輯和還原的前後跑，搬不動的留到下一次。`.editing`：現在的錄音不在就放回去，編輯前的那份不在就收進 `audio\edits\`，兩份都在才刪。`audio\edits\` 裡沒有快照的：還原已經記進資料庫、還沒搬回來，搬回去；`audio\` 裡還有一份時（6.4.0 以前刪不掉編輯過的就停住）比長度，對得上會議的是編輯前那份才換。
-  - 還原：先找編輯前的錄音（`OriginalAudio`：`audio\edits\`；不在時看 `audio\` 裡的是不是，檔名跟編輯後的不同、或長度是編輯前的），找不到就說「還原失敗：找不到編輯前的錄音」、不還原，現在也沒有錄音檔的照樣還原逐字稿；編輯前的還卡在 `.editing`（被別的程式開著）時說正在使用中。現在的錄音一樣先移開才改資料庫，編輯前的搬回來之後才刪。編輯後加進來的參考文件連檔案刪掉。
-  - 30 天：`AppController.PurgeExpiredEdits`，啟動時（清垃圾桶之後）和永久刪除會議之後跑：最後編輯超過 30 天的刪掉快照和錄音（錄音刪不掉時快照也留著，下次再刪），`audio\edits\` 裡沒人用的檔一起刪（會議永久刪除了的；會議還在的不刪）。
+  - 換檔（R107.13、D283、D288；`AppController.EditAudio.cs`、`RecordingFiles.cs`）。被開著的檔案搬不動，app 也可能停在任何一步，所以順序是：先發 `ReleasingAudio`（主視窗停止播放）→ 編輯好的錄音放進 `audio\`（`Stage`）→ 現在的在原地改名移開（`SetAside`）→ 都成功才改資料庫 → 照資料庫現在的樣子把檔案放到對的地方（`SettleAudio`）→ `AudioReplaced`（主視窗重新載入播放器；沒換成也發，播放器剛才放掉了）。
+    - 換到一半的檔名是 `<會議 id>.<副檔名>.<記號>.<種類>`，種類：`edited` 編輯好的、`split` 分成兩場時後面那一場的、`editing` 移開的。記號是這次之前、上一次編輯的時間（`edited_at` 的數字，沒編輯過是 `0`）：資料庫現在的跟它不一樣，就是這次已經記進去了。所以每次編輯的 `edited_at` 都要不同（同一秒再編輯往後推一秒，`AppDatabase.Later`）。
+    - 放的規則（`RecoverEditedAudio`；啟動時在清垃圾桶之前，每次編輯、還原的前後，永久刪除會議之前）：編輯好的，記進資料庫了就換上去，沒有就不要了；移開的，沒記進資料庫就放回原位，記了的、可能是編輯前那份就收進 `audio\edits\`，確定用不到才刪；`audio\edits\` 裡沒有快照的是還原好了還沒搬回來，搬回去。搬不動、認不出是哪一場的留到下一次。正在套用時不能從別的地方叫（會把剛移開的放回去）。
+    - 剛放掉的檔案可能還被系統開著、防毒正在掃：搬、刪遇到 IOException 每 0.2 秒再試、最多 2 秒（同 §11.23）。
+    - 編輯好的放不進去、現在的移不開（被別的程式開著）：說「編輯會議失敗：錄音檔正在使用中，等一下再試一次」，資料庫沒有動到。資料庫改好了才放不上去的：「已編輯…」後面接「。錄音檔正在使用中，下次打開拾音時會換好」，因為太長沒轉錄的（R174.3）這次不自己轉（還沒有檔案可以轉），換好之後按「開始轉錄」。
+    - 還沒放好的那場（`AudioUnsettled`）：不能再編輯、還原；雲端紀錄不傳，別台的內容、錄音也先不換（§11.72）。之後放好了標成要上傳（`MarkAudioChanged`）：先傳過的那次用的是舊的錄音。
+    - 分出去的那場還在等錄音時，原本那場先不永久刪除（`HoldsSplitAudio`；手動刪的說「錄音檔正在使用中，等一下再試一次」，垃圾桶到期的下次啟動再刪，別台刪掉的下一輪同步再刪）：照它的編輯紀錄才認得出那份錄音是誰的，刪了的話下次就被當成用不到的清掉。兩場一起刪的不用等。
+    - 編輯前的那份（`IsOriginal`）不刪：第一次編輯移開的一定是；之後的看紀錄記的那份在不在（6.4.0 以前先改資料庫再搬，搬不動時原始錄音還在原位；啟動時先收進 `audio\edits\`，`CollectOriginals`）。之後重新轉錄壓縮過、副檔名跟紀錄記的不同，先用 `SetEditAudio` 改紀錄和快照再收（`KeepAs`）。雲端換上別台的錄音時（`Retire`）也照這個判斷。
+    - 讀錄音檔、會開很久的（雲端紀錄上傳：m4a 傳的就是原檔，長的要好幾分鐘）用 `LocalFiles.OpenShared`（`FileShare.Read | FileShare.Delete`；`File.OpenRead` 不讓別人改名）：照樣編輯得了，那場傳完還是要上傳，下一輪傳新的。
+    - 合併時複製參考文件的原始檔（`documents\<新 id>\<檔名>`）。
+  - 還原：先找編輯前的錄音（`OriginalAudio`：`audio\edits\`；不在時看 `audio\` 裡的是不是，檔名跟編輯後的不同、或長度是編輯前的），找不到就說「還原失敗：找不到編輯前的錄音」、不還原，現在也沒有錄音檔的照樣還原逐字稿；編輯前的還移在一邊、收不進去（被別的程式開著）時說正在使用中。現在的錄音一樣先移開才改資料庫，編輯前的搬回來之後才刪；要放回去的位置還有別的檔（編輯過的 wav 壓縮成 m4a 之後沒刪掉）也先移開，不靠長度分辨（剪掉的不到一兩秒、會議沒有記長度時分不出來，會配到剪過的）。編輯後加進來的參考文件連檔案刪掉。
+  - 30 天：`AppController.PurgeExpiredEdits`，啟動時（清垃圾桶之後）和永久刪除會議之後跑：最後編輯超過 30 天的刪掉快照和錄音（錄音刪不掉時快照也留著，下次再刪）；還沒放好的、編輯前的這份是那場（或分出去的那場）唯一的錄音時留著（`OnlyRecording`）。`audio\edits\` 裡沒人用的檔一起刪（會議永久刪除了的；會議還在的不刪）。
+  - 驗證（2026-12-25 虛擬機，真的把檔案開著、真的把程式關掉）：錄音被開著時編輯、分成兩場、還原都說原因、什麼都沒改，放掉之後都做得成；編輯好的搬不上去時提示下次會換好、那場不能再編輯，重開就換好、還原得回來；分成兩場做到一半在四個時間點關掉程式，重開後不是原本的樣子就是兩場都對。
 - **擋下來、訊息、排重新整理**同 M§81.5（`AppController.EditProblem`、`ApplyingEdit`；排哪幾場看 `EditOutcome.Resummarize`）：正在錄音、有排隊或進行中的工作（`HasActiveJobs` 或 `RunningJob`）、在垃圾桶裡、另一場正在套用時說原因；會議不見了不說。正在套用的那場也不能重新轉錄、重新整理（`ReadyForAction`，同 Mac）：會用舊的錄音跑完，把編輯後的逐字稿蓋回去。
 - **編輯畫面是主視窗上的覆蓋層**（`Views/MeetingEditView.cs`、`Views/EditTimeline.cs`），不是 ContentDialog，也不是另一個視窗：
   - ContentDialog 同時只能開一個（§11.2.1），編輯畫面裡還要開套用、放棄的確認和選會議的彈窗；ContentDialog 開在覆蓋層上面，照常用 `Dialogs.Confirm`、`SheetDialog`。
@@ -1616,7 +1624,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 會議清單：待確認的題數有快取、詞彙建議只讀要用的三欄、雲端的階段連續變化合併成一次重畫。「重建搜尋索引」在背景跑。
 - **資料**
   - 領工作（`ClaimNext`）先讀再寫：沒有工作時不拿寫入鎖。升級前的備份只留最近 3 份（M§118.4）。
-  - 壓縮（`IAudioCompressor.Seconds`）：壓好的長度跟原本差超過 1%（至少 1 秒）就留原檔；壓好時工作已經取消、會議刪了就不換檔。換好之後先發 `AudioReplaced` 請播放器換檔，再刪原本的 WAV（`LocalFiles.TryDeleteWithRetry`）：停在這場的會議頁時播放器一直開著「麥克風＋電腦聲音」的 WAV，原本先刪再通知，每一場都刪不掉、一小時佔 230 MB。6.4.1 以前留下來的，啟動時在背景清（`AppController.RemoveLeftoverOriginals`，排在 `RecoverEditedAudio` 後面）：m4a 在、長度對得上才刪；編輯過的、有 `.editing` 或 `audio\edits\` 的檔、有工作在排的都不碰（那份可能是唯一的原始錄音，R107.13）；會議已經永久刪除的也刪（`HadMeeting`：id 給過會議、現在沒有這場）。復原的錄音搬過去之後寫不進資料庫時，先搬回原處再刪會議，搬不回去就留著會議（`Importer.ImportFile`），這一份才不會被當成永久刪除的清掉。匯入唯讀的檔案，複製後拿掉唯讀（`LocalFiles`），不然之後刪不掉；清垃圾桶每場各自接例外。
+  - 壓縮（`IAudioCompressor.Seconds`）：壓好的長度跟原本差超過 1%（至少 1 秒）就留原檔；壓好時工作已經取消、會議刪了就不換檔。換好之後先發 `AudioReplaced` 請播放器換檔，再刪原本的 WAV（`LocalFiles.TryDeleteWithRetry`）：停在這場的會議頁時播放器一直開著「麥克風＋電腦聲音」的 WAV，原本先刪再通知，每一場都刪不掉、一小時佔 230 MB。6.4.1 以前留下來的，啟動時在背景清（`AppController.RemoveLeftoverOriginals`，排在 `RecoverEditedAudio` 後面）：m4a 在、長度對得上才刪，錄音只留在雲端的（§11.75 移走了壓好的那份）也刪；編輯過的、換到一半的（§11.40）、`audio\edits\` 有檔的、有工作在排的都不碰（那份可能是唯一的原始錄音，R107.13），沒有錄音又不知道為什麼的也不碰；公司規定刪錄音時連這些一起刪（M§114.3）；會議已經永久刪除的也刪（`HadMeeting`：id 給過會議、現在沒有這場）。復原的錄音搬過去之後寫不進資料庫時，先搬回原處再刪會議，搬不回去就留著會議（`Importer.ImportFile`），這一份才不會被當成永久刪除的清掉。匯入唯讀的檔案，複製後拿掉唯讀（`LocalFiles`），不然之後刪不掉；清垃圾桶每場各自接例外。
   - 結束拾音、更新重開之前先存沒存的字（`MainWindow.FlushDrafts`，`Program.Quit`、`Updater.BeforeRestart`）。
   - 合併說話者照被合併進去的那位原本的「不要用這段聲音認他」；復原說話者的調整（`speaker_undo`）多存 `learnVoice`、`suggestedName`、`suggestionReason`、`suggestionTime`，舊的快照沒有就照預設（鍵同 Mac；標準答案的 `db/` 有這份快照，Mac 重跑 dump-golden 之後才會一樣）。
 - **檔案被擋住**（防毒正在掃、備份程式開著；Windows 丟的常是 `UnauthorizedAccessException`，不是 `IOException`）：刪暫存、還原用的搬回去一律走 `LocalFiles`（`TryDelete`、`TryDeleteFolder`、`TryMove`，不丟例外）：多半寫在 `finally`，丟出來會把轉好的結果蓋成失敗。寫 log 也不丟。

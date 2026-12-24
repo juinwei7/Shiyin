@@ -131,7 +131,7 @@ public sealed partial class AppDatabase
                 MeetingId = id, Snapshot = Snapshot(db, meeting), AudioFile = meeting.AudioFile.Length == 0 ? "" : $"edits/{id}.{ext}", CreatedAt = now, EditedAt = now,
             };
         }
-        record.EditedAt = now;
+        record.EditedAt = firstEdit ? now : Later(record.EditedAt, now);
         var merged = record.MergedIds;
         record.MergedFrom = MeetingEditRecord.EncodeIds(merged.Concat(others.Where(o => !merged.Contains(o))));
         var serverJobs = ForgetTranscriptions(db, id);
@@ -291,6 +291,11 @@ public sealed partial class AppDatabase
         List<long> retranscribe = failure?.ErrorKind == TooLong ? [.. edited.Where(m => !HasTranscript(db, m))] : [];
         return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs, resummarize, retranscribe);
     });
+
+    /// <summary>每次編輯記的時間都不一樣（同一秒內又編輯的往後推一秒）：換錄音檔時用它認這次編輯記進資料庫了沒（RecordingFiles.Stamp）</summary>
+    static string Later(string last, string now) =>
+        string.CompareOrdinal(now, last) > 0 || !DateTimeOffset.TryParse(last, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var time) ? now
+            : time.AddSeconds(1).UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
 
     // MARK: 還原
 

@@ -29,7 +29,7 @@ public sealed partial class AppController
             {
                 // 有工作在排或在跑、正在錄、正在套用編輯、編輯畫面開著、正在播的那場不動；
                 // 檔案的簽章要跟雲端記的一樣（雲端那份就是這個檔）
-                if (meeting.Id is not long id || Db.HasActiveJobs(id) || IsRecordingMeeting(id) || ApplyingEdit == id || AudioInUse?.Invoke(id) == true) continue;
+                if (meeting.Id is not long id || Db.HasActiveJobs(id) || IsRecordingMeeting(id) || IsApplyingEdit(id) || AudioInUse?.Invoke(id) == true) continue;
                 var path = Paths.AudioPath(meeting);
                 var aside = path + ".offloading";
                 if (CloudRecords.Signature(path) != signature) continue;
@@ -98,16 +98,19 @@ public sealed partial class AppController
     }
 
     /// <summary>
-    /// 只認跟壓縮時一樣核對過長度的。編輯過的、編輯或還原停在一半的不算：那份可能是唯一的原始錄音（R107.13）。會議已經永久刪除的，錄音也不該在了
+    /// 只認跟壓縮時一樣核對過長度的，或錄音只留在雲端的（本機只留最近的錄音移走了壓好的那份）；公司規定清掉的由 CompanyPolicy 連這些一起刪。
+    /// 編輯過的、編輯或還原停在一半的不算：那份可能是唯一的原始錄音（R107.13）；沒有錄音又不知道為什麼的也不算。會議已經永久刪除的，錄音也不該在了
     /// </summary>
     bool IsLeftoverOriginal(string wav)
     {
         if (MeetingOf(wav) is not { } owner || Path.GetFileName(wav) != $"{owner.Id}.wav") return false;
         if (owner.Meeting is not { } meeting) return Db.HadMeeting(owner.Id);
-        return meeting.AudioFile == $"{owner.Id}.m4a" && Db.EditRecord(owner.Id) is null && ApplyingEdit != owner.Id && !Db.HasActiveJobs(owner.Id)
-            && !Directory.EnumerateFiles(Paths.Audio, $"{owner.Id}.*{AsideSuffix}").Any()
-            && !(Directory.Exists(Paths.EditsAudio) && Directory.EnumerateFiles(Paths.EditsAudio, $"{owner.Id}.*").Any())
-            && Runner.SameLength(wav, Paths.AudioPath(meeting));
+        // 沒開壓縮的每一場都是 wav：先看檔名，後面的要查資料庫、整個資料夾找一遍
+        var compressed = meeting.AudioFile == $"{owner.Id}.m4a";
+        if (!compressed && (meeting.AudioFile.Length > 0 || !Db.AudioInCloud(owner.Id))) return false;
+        if (Db.EditRecord(owner.Id) is not null || IsApplyingEdit(owner.Id) || Db.HasActiveJobs(owner.Id)
+            || SwapFiles().Any(f => f.Id == owner.Id) || EditsFiles($"{owner.Id}.*").Count > 0) return false;
+        return !compressed || Runner.SameLength(wav, Paths.AudioPath(meeting));
     }
 
     /// <summary>

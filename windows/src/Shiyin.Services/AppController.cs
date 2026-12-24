@@ -145,8 +145,9 @@ public sealed partial class AppController
     {
         Db.SeedTemplates();
         CleanUpPreviousRun();
-        PurgeExpiredTrash();
+        // 先放好換到一半的錄音，再清垃圾桶：分出去的那場的錄音照原本那場的紀錄放，那場清掉了就認不出來
         RecoverEditedAudio();
+        PurgeExpiredTrash();
         PurgeExpiredEdits();
         RecoverRecordings();
         _ = Task.Run(RemoveLeftoverOriginals);

@@ -118,7 +118,7 @@ public sealed partial class EnterpriseTests
         var trashedBefore = Add("2026-09-01", true);
         db.SetTrashed(trashedBefore, true);         // 自己丟進垃圾桶的：錄音照規定刪
 
-        var result = CompanyPolicy.Apply(db, paths, new DeviceRetention(30, 365), new HashSet<long>(), now);
+        var result = CompanyPolicy.Apply(db, paths, new DeviceRetention(30, 365), _ => false, now);
         Assert.Equal([ancient], result.Trashed);
         Assert.Equal(new[] { old, ancient, trashedBefore }.Order(), result.AudioRemoved.Order());
         Assert.Equal("", db.Meeting(old)!.AudioFile);

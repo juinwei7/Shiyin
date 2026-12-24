@@ -26,11 +26,12 @@ public sealed partial class AppController
     /// <summary>別台改過的那場：套用到這台的（錄音另外下載）；also 在同一個交易的最後叫</summary>
     public void ApplyCloudContent(string file, long id, Action? also = null, Action? check = null) => MeetingPackage.Apply(file, id, Db, Paths, also, check);
 
-    /// <summary>別台刪掉的那場：這台也永久刪除（不用再通知雲端）</summary>
-    public void DeleteFromCloudSync(long id, string account, string cloudId)
+    /// <summary>別台刪掉的那場：這台也永久刪除（不用再通知雲端）。false：這次還不能刪（Purge），下一輪再來</summary>
+    public bool DeleteFromCloudSync(long id, string account, string cloudId)
     {
-        DeletePermanently(id);
+        if (Purge([id]).Count > 0) return false;
         Db.RemoveCloudDelete(account, cloudId);
+        return true;
     }
 
     /// <summary>
@@ -74,8 +75,8 @@ public sealed partial class AppController
         ReleasingAudio?.Invoke(id);
         var target = Path.Combine(Paths.Audio, $"{id}.m4a");
         Paths.EnsureDirectories();
-        if (Paths.HasAudio(meeting) && Paths.AudioPath(meeting) != target) await DeleteWithRetry(Paths.AudioPath(meeting));
-        if (File.Exists(target)) await DeleteWithRetry(target);
+        if (Paths.HasAudio(meeting)) await Retire(id, Paths.AudioPath(meeting));
+        await Retire(id, target);
         await MoveWithRetry(downloaded, target);
         save($"{id}.m4a", target);
         AudioReplaced?.Invoke(id);

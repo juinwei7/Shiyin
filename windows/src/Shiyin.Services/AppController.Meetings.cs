@@ -77,16 +77,26 @@ public sealed partial class AppController
     /// <summary>永久刪除（垃圾桶裡的「永久刪除」，多選時一起，R88）；正在錄音的那場不刪</summary>
     public void DeletePermanently(IReadOnlyList<long> ids)
     {
+        if (Purge(ids).Count > 0) Notice?.Invoke(AudioBusy().Message);
+    }
+
+    /// <summary>永久刪除。回傳這次先不刪的：從它分出去的那場，錄音還放不上去（被別的程式開著，HoldsSplitAudio）</summary>
+    List<long> Purge(IReadOnlyList<long> ids)
+    {
         var meetings = ids.Select(Db.Meeting).OfType<Meeting>().Where(m => !(Recorder.IsRecording && Recorder.MeetingId == m.Id)).ToList();
-        if (meetings.Count == 0) return;
+        if (meetings.Count == 0) return [];
         foreach (var meeting in meetings)
         {
             Runner.Cancel(meeting.Id!.Value);
             ReleasingAudio?.Invoke(meeting.Id!.Value);
         }
+        List<long> held = [];
         Perform(null, () =>
         {
-            foreach (var meeting in meetings)
+            // 分出去的那場的錄音還沒放好的，照這場的紀錄才認得出來（正在套用編輯時不能動，見 RecoverEditedAudio）
+            if (ApplyingEdit is null) RecoverEditedAudio();
+            held = meetings.Select(m => m.Id!.Value).Where(id => HoldsSplitAudio(id, ids)).ToList();
+            foreach (var meeting in meetings.Where(m => !held.Contains(m.Id!.Value)))
             {
                 Db.DeleteMeeting(meeting.Id!.Value);
                 DeleteAudio(meeting);
@@ -94,6 +104,9 @@ public sealed partial class AppController
             // 編輯前的錄音（M§81.3）跟著快照刪掉
             PurgeExpiredEdits();
         });
+        // 播放器先放掉了錄音：沒刪的重新載入
+        held.ForEach(id => AudioReplaced?.Invoke(id));
+        return held;
     }
 
     /// <summary>清空垃圾桶（R88.3）</summary>
@@ -111,6 +124,7 @@ public sealed partial class AppController
         {
             try
             {
+                if (HoldsSplitAudio(meeting.Id!.Value)) continue;
                 Db.DeleteMeeting(meeting.Id!.Value);
                 DeleteAudio(meeting);
             }
@@ -125,9 +139,13 @@ public sealed partial class AppController
     public CompanyPolicy.RetentionResult? ApplyDeviceRetention(DeviceRetention? policy, DateTimeOffset now)
     {
         if (policy is null) return null;
-        var skip = new HashSet<long>();
-        if (Recorder.MeetingId is long recording) skip.Add(recording);
-        var result = CompanyPolicy.Apply(Db, Paths, policy, skip, now);
+        List<long> released = [];
+        var result = CompanyPolicy.Apply(Db, Paths, policy, id => Recorder.MeetingId == id || IsApplyingEdit(id) || AudioInUse?.Invoke(id) == true, now, id =>
+        {
+            released.Add(id);
+            ReleasingAudio?.Invoke(id);
+        });
+        released.ForEach(id => AudioReplaced?.Invoke(id));
         if (result.AudioRemoved.Count > 0 || result.Trashed.Count > 0)
         {
             Log.Info($"device retention: {result.AudioRemoved.Count} audio removed, {result.Trashed.Count} meetings trashed");
@@ -210,7 +228,7 @@ public sealed partial class AppController
         if (detail.Meeting.DeletedAt is not null) { Notice?.Invoke(L.T("垃圾桶裡的會議要先還原才能操作")); return false; }
         if (Recorder.IsRecording && Recorder.MeetingId == id) { Notice?.Invoke(L.T("這場會議還在錄音")); return false; }
         // 正在套用編輯會議（接錄音要幾秒到幾十秒）也算：這時重新轉錄會用舊的錄音跑完，把編輯後的逐字稿蓋回去（同 Mac）
-        if (ApplyingEdit == id || (editingNotes ? NotesLocked(detail) : Status(detail).IsActive)) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
+        if (IsApplyingEdit(id) || (editingNotes ? NotesLocked(detail) : Status(detail).IsActive)) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
         return true;
     }
 
