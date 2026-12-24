@@ -242,7 +242,8 @@ public sealed partial class EnterpriseTests
     }
 
     /// <summary>一台電腦：自己的 SHIYIN_HOME、資料庫、同步；伺服器、帳號共用（同一個人的兩台電腦）</summary>
-    (AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) Device(EnterpriseServer server, string name, IAudioEditor? editor = null)
+    (AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) Device(EnterpriseServer server, string name, IAudioEditor? editor = null,
+        IAudioCompressor? compressor = null)
     {
         var paths = new ShiyinPaths(Path.Combine(home.Path, name));
         paths.EnsureDirectories();
@@ -257,7 +258,7 @@ public sealed partial class EnterpriseTests
         {
             Enterprise = server, AudioEditor = editor ?? new AudioEdit.WavOnly(),
         };
-        return (controller, db, paths, new CloudRecords(controller, server, new CopyCompressor()));
+        return (controller, db, paths, new CloudRecords(controller, server, compressor ?? new CopyCompressor()));
     }
 
     const string Account = "http://127.0.0.1:8791 it@example.com";
@@ -331,7 +332,7 @@ public sealed partial class EnterpriseTests
 
         // 兩台都改了、這台的比較晚：版本記成雲端的、維持要上傳（M§117.4）
         db.UpdateUserNotes(id, "又改了");
-        db.KeepLocalVersion(id, Account, 5);
+        db.KeepLocalVersion(id, Account, 5, null);
         Assert.Equal([id], db.CloudMeetingsToPush(Account));
         Assert.Equal(5, db.CloudMeetingOf(id, Account)!.Revision);
         // v27 之前記的衝突：清掉、照樣上傳
@@ -402,6 +403,532 @@ public sealed partial class EnterpriseTests
         Assert.Equal("original", File.ReadAllText(Path.Combine(a.Paths.EditsAudio, $"{id}.m4a")));
         Assert.Equal("edited", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
         Assert.Equal(0, a.Db.CloudMeetingOf(id, a.Cloud.Account!)!.Dirty);
+    }
+
+    /// <summary>上傳到一半拾音被關掉（還標著上傳中）：下一次打開的第一輪重新傳，不會等到又改了才傳（M§117.3）</summary>
+    [Fact]
+    public async Task UploadCutOffByQuittingStartsOver()
+    {
+        var (a, b) = await TwoComputers();
+        a.Controller.UpdateInfo(a.Id, "關掉之前改的", "2026-12-01", "");
+        a.Db.BeginCloudUpload(a.Id, a.Cloud.Account!);
+        await a.Sync();
+        Assert.Equal(0, a.Link.Dirty);
+        await b.Sync();
+        Assert.Equal("關掉之前改的", b.Db.Meeting(b.Id)!.Title);
+    }
+
+    /// <summary>轉 AAC 要幾秒到幾十秒：這段時間做的事</summary>
+    sealed class SlowCompressor(Func<Task> during) : IAudioCompressor
+    {
+        bool done;
+        public double? Seconds(string path) => File.Exists(path) ? 60 : null;
+
+        public async Task Compress(string wavPath, string m4aPath, CancellationToken cancel)
+        {
+            var sound = File.ReadAllBytes(wavPath);
+            if (!done) { done = true; await during(); }
+            File.WriteAllBytes(m4aPath, sound);
+        }
+    }
+
+    /// <summary>
+    /// 上傳前錄音在轉 AAC 時改了標題、剪短了：這一次傳的還是改之前的內容，不能記成改之後的版本。
+    /// 記錯的話，剛好在兩次上傳之間拉到的那台看到同一個版本就不再下載，一直停在舊的（M§117.3）
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EditingWhileTheRecordingIsConverted(bool trimmed)
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        Computer a = null!;
+        a = new Computer(Device(server, "a", new PretendEditor(), new SlowCompressor(async () =>
+        {
+            if (trimmed) await a.Trim();
+            else a.Controller.UpdateInfo(a.Id, "新標題", "2026-12-01", "");
+        })));
+        var created = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01", Source = "import", DurationSeconds = 60 }, "wav");
+        a.Id = created.Id!.Value;
+        File.WriteAllText(a.Paths.AudioPath(created), "original");
+        // B 在第二次上傳之前拉：拿到改之前的
+        var b = new Computer(Device(server, "b", new PretendEditor()));
+        var uploads = 0;
+        fake.OnRecordUpload = async () =>
+        {
+            if (++uploads != 2) return;
+            b.Cloud.Enable(all: true);
+            await b.Sync();
+            b.Id = b.Db.MeetingRows(trash: false).Single().Id;
+            Assert.Equal(("週會", 60, "original"), (b.Db.Meeting(b.Id)!.Title, b.Db.Meeting(b.Id)!.DurationSeconds, b.Audio));
+        };
+        a.Cloud.Enable(all: true);
+        await a.Sync();
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal(2, uploads);
+        foreach (var computer in new[] { a, b })
+        {
+            var meeting = computer.Db.Meeting(computer.Id)!;
+            Assert.Equal(trimmed ? ("週會", 29, "edited") : ("新標題", 60, "original"), (meeting.Title, meeting.DurationSeconds, computer.Audio));
+            Assert.Equal(0, computer.Link.Dirty);
+        }
+    }
+
+    /// <summary>兩台登入同一個帳號、同一場會議（60 秒的錄音，PretendEditor 剪過的就是「edited」）：A 存上去、B 拉下來</summary>
+    async Task<(Computer A, Computer B)> TwoComputers()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = new Computer(Device(server, "a", new PretendEditor()));
+        var created = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01", Source = "import", DurationSeconds = 60 }, "m4a");
+        a.Id = created.Id!.Value;
+        File.WriteAllText(a.Paths.AudioPath(created), "original");
+        a.Cloud.Enable(all: true);
+        await a.Sync();
+        var b = new Computer(Device(server, "b", new PretendEditor()));
+        b.Cloud.Enable(all: true);
+        await b.Sync();
+        b.Id = b.Db.MeetingRows(trash: false).Single().Id;
+        Assert.Equal("original", b.Audio);
+        return (a, b);
+    }
+
+    sealed class Computer((AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) device)
+    {
+        public AppController Controller => device.Controller;
+        public AppDatabase Db => device.Db;
+        public ShiyinPaths Paths => device.Paths;
+        public CloudRecords Cloud => device.Cloud;
+        public long Id;
+        public string Audio => File.ReadAllText(Paths.AudioPath(Db.Meeting(Id)!));
+        public AppDatabase.CloudMeeting Link => Db.CloudMeetingOf(Id, Cloud.Account!)!;
+
+        public async Task Sync()
+        {
+            await Cloud.Sync();
+            await Eventually(() => Cloud.Current is CloudRecords.Phase.Idle && !Cloud.Running);
+        }
+
+        public Task Trim() => Controller.ApplyMeetingEdit(Id, new EditPlan([new EditPlan.Piece(Id, 1, 30)]), null);
+        public void EditedAt(string at) => Db.Write(d => d.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", at, Id));
+    }
+
+    /// <summary>B 剪過錄音、A 比較晚改標題：整場以 A 的為準，雲端和 B 的錄音也要是 A 的那一份，不能變成 A 的逐字稿配 B 剪過的錄音</summary>
+    [Fact]
+    public async Task LaterEditWinsWithItsOwnRecording()
+    {
+        var (a, b) = await TwoComputers();
+        await b.Trim();
+        b.EditedAt("2026-01-01T00:00:00Z");
+        a.Controller.UpdateInfo(a.Id, "A 晚改的", "2026-12-01", "");
+        await b.Sync();
+        Assert.Equal("edited", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal(("A 晚改的", 60, "original"), (b.Db.Meeting(b.Id)!.Title, b.Db.Meeting(b.Id)!.DurationSeconds, b.Audio));
+        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+    }
+
+    /// <summary>反過來：A 剪過錄音、B 比較晚改標題：照 B 的，A 的錄音也要換回雲端那一份（A 剪過的還沒傳上去，雲端的錄音看起來沒有變）</summary>
+    [Fact]
+    public async Task EarlierTrimGivesWayWithItsRecording()
+    {
+        var (a, b) = await TwoComputers();
+        await a.Trim();
+        a.EditedAt("2026-01-01T00:00:00Z");
+        b.Controller.UpdateInfo(b.Id, "B 晚改的", "2026-12-01", "");
+        await b.Sync();
+        await a.Sync();
+        Assert.Equal(("B 晚改的", 60, "original"), (a.Db.Meeting(a.Id)!.Title, a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        Assert.Equal(0, a.Link.Dirty);
+        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+    }
+
+    /// <summary>
+    /// A 還原了、編輯前的錄音還搬不回來（檔案被開著，design-windows §11.40）：先不傳（會變成編輯前的逐字稿配編輯過的錄音），
+    /// 別台的修改也先不套用；放好之後標成要上傳，兩樣一起傳
+    /// </summary>
+    [Fact]
+    public async Task RecordingThatIsNotInPlaceWaits()
+    {
+        var (a, b) = await TwoComputers();
+        await a.Trim();
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal("edited", b.Audio);
+        FakeEnterprise.StoredRecord Stored() => fake.StoredRecords.Values.Single();
+        var stamp = RecordingFiles.Stamp(a.Db.EditRecord(a.Id));
+        a.Db.RestoreEdit(a.Id);
+        File.Move(a.Paths.AudioPath(a.Db.Meeting(a.Id)!), Path.Combine(a.Paths.Audio, RecordingFiles.SwapName(a.Id, "m4a", stamp, RecordingFiles.Aside)));
+        var revision = Stored().Revision;
+        await a.Sync();
+        Assert.Equal((revision, 1), (Stored().Revision, a.Link.Dirty));
+        b.Controller.UpdateInfo(b.Id, "B 先改的", "2026-12-01", "");
+        b.EditedAt("2099-01-01T00:00:00Z");
+        await b.Sync();
+        await a.Cloud.Sync();
+        Assert.Equal(("週會", 60), (a.Db.Meeting(a.Id)!.Title, a.Db.Meeting(a.Id)!.DurationSeconds));
+
+        // 放好了；A 又改了一次（最後改的）：A 的逐字稿、A 的錄音
+        a.Controller.RecoverEditedAudio();
+        Assert.Equal("original", a.Audio);
+        a.EditedAt("2099-01-02T00:00:00Z");
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(Stored().Audio!));
+        Assert.Equal(("週會", 60, "original"), (b.Db.Meeting(b.Id)!.Title, b.Db.Meeting(b.Id)!.DurationSeconds, b.Audio));
+        // 逐字稿先傳過（標成同步好了）的話，錄音放好也要再傳一次
+        var link = a.Link;
+        Assert.Equal(0, link.Dirty);
+        File.Move(a.Paths.AudioPath(a.Db.Meeting(a.Id)!), Path.Combine(a.Paths.EditsAudio, $"{a.Id}.m4a"));
+        a.Controller.RecoverEditedAudio();
+        Assert.Equal(("original", 1), (a.Audio, a.Link.Dirty));
+    }
+
+    /// <summary>
+    /// 錄好還沒轉錄就存上去、B 轉錄好了；A 還沒拿到就改了標題（比較晚）：整場照 A 的，但 A 沒有逐字稿，先把 B 轉好的逐字稿、說話者、語言、
+    /// 會議紀錄拿來補再傳，雲端那一份不會變成空的（B 沒有開機，之後的新電腦也拿得到）。A 剪過錄音的不算（逐字稿跟錄音對不上了）
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LaterEditWithoutATranscriptKeepsTheOtherOne(bool trimmed)
+    {
+        var (a, b) = await TwoComputers();
+        b.Db.SaveTranscript(b.Id, [new Segment { MeetingId = b.Id, Start = 0, End = 2, Text = "おはよう", Speaker = 1, Kind = "final" }], 61, 1,
+            detected: (MeetingLanguage.Ja, MeetingLanguage.Zh));
+        b.Db.RenameSpeaker(b.Id, 1, "Amy");
+        b.Db.SaveNotes(b.Id, new MeetingNotes { Title = "B 整理的" }, "claude", "");
+        b.EditedAt("2026-01-01T00:00:00Z");
+        if (trimmed) await a.Trim();
+        else a.Controller.UpdateInfo(a.Id, "A 晚改的", "2026-12-01", "");
+        var editedAt = a.Db.CloudEditedAt(a.Id);
+        a.Db.Enqueue(a.Id, JobKind.Transcribe);
+        var job = a.Db.ClaimNext(JobLane.Transcribe)!;
+        await b.Sync();
+        await a.Sync();
+        // 不用再轉的取消；對不上的照樣轉完再傳
+        Assert.Equal(trimmed ? JobStatus.Running : JobStatus.Cancelled, a.Db.JobStatusOf(job.Id!.Value));
+        Assert.Equal(trimmed ? 1 : 0, a.Link.Dirty);
+        Assert.Equal(trimmed ? [] : ["おはよう"], a.Db.Segments(a.Id).Select(s => s.Text));
+        if (trimmed) a.Db.CancelJobs(a.Id);
+        await a.Sync();
+        await b.Sync();
+        await a.Sync();
+        foreach (var computer in new[] { a, b })
+        {
+            var meeting = computer.Db.Meeting(computer.Id)!;
+            Assert.Equal(0, computer.Link.Dirty);
+            Assert.Equal(trimmed ? "edited" : "original", computer.Audio);
+            Assert.Equal(trimmed ? "週會" : "A 晚改的", meeting.Title);
+            Assert.Equal(trimmed ? [] : ["おはよう"], computer.Db.Segments(computer.Id).Select(s => s.Text));
+            if (trimmed) continue;
+            Assert.Equal("Amy", computer.Db.Speakers(computer.Id).Single().Name);
+            Assert.Equal(("ja", 61), (meeting.Language, meeting.DurationSeconds));
+            Assert.Equal("B 整理的", MeetingNotes.Decode(meeting.Notes)?.Title);
+            // 合併的不是新的修改：改的時間還是 A 的那次
+            Assert.Equal(editedAt, computer.Db.CloudEditedAt(computer.Id));
+        }
+        if (!trimmed) Assert.Equal(LanguageSource.Detected.Code(), b.Db.Meeting(b.Id)!.LanguageSource);
+    }
+
+    /// <summary>
+    /// A 正在轉錄（還有排著的）時，B 剪短了同一場：A 套用之後取消，不然轉完會把整份舊錄音的逐字稿存回來、再傳出去，剪掉的又回來了。
+    /// 別台轉錄好了、這台也在轉第一次的，一樣不用轉了；只改標題的照樣轉完
+    /// </summary>
+    [Theory]
+    [InlineData("改標題", false)]
+    [InlineData("剪短", true)]
+    [InlineData("轉錄好了", true)]
+    public async Task ChangesFromAnotherComputerStopTheTranscription(string change, bool stops)
+    {
+        var (a, b) = await TwoComputers();
+        a.Db.Enqueue(a.Id, JobKind.Transcribe);
+        var job = a.Db.ClaimNext(JobLane.Transcribe)!;
+        a.Db.Enqueue(a.Id, JobKind.Compress);
+        if (change == "剪短") await b.Trim();
+        else if (change == "改標題") b.Controller.UpdateInfo(b.Id, "B 改的", "2026-12-01", "");
+        else b.Db.SaveTranscript(b.Id, [new Segment { MeetingId = b.Id, Start = 0, End = 2, Text = "大家好", Speaker = 1, Kind = "final" }], 60, 1);
+        await b.Sync();
+        await a.Sync();
+        Assert.Equal(change == "剪短" ? "edited" : "original", a.Audio);
+        Assert.Equal(stops ? JobStatus.Cancelled : JobStatus.Running, a.Db.JobStatusOf(job.Id!.Value));
+        Assert.Equal(!stops, a.Db.HasActiveJobs(a.Id));
+        Assert.Equal(change == "轉錄好了" ? ["大家好"] : [], a.Db.Segments(a.Id).Select(s => s.Text));
+    }
+
+    /// <summary>
+    /// 雲端換了錄音、這台還沒下載好（一場一場抓，要好幾分鐘）就改了標題：傳上去的還是雲端那一份，不能拿這台舊的錄音蓋掉 B 剪過的
+    /// </summary>
+    [Fact]
+    public async Task EditingBeforeTheNewRecordingArrives()
+    {
+        var (a, b) = await TwoComputers();
+        await b.Trim();
+        await b.Sync();
+        // A 拿到內容、錄音抓不到（網路斷了）
+        fake.OnRecordDownload = part => part == "audio" ? throw new IOException("offline") : Task.CompletedTask;
+        await a.Cloud.Sync();
+        await Eventually(() => !a.Cloud.Running);
+        Assert.True(a.Link.AudioPending);
+        Assert.Equal((29, "original"), (a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        a.Controller.UpdateInfo(a.Id, "A 改的", "2026-12-01", "");
+        fake.OnRecordDownload = null;
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal("edited", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+        Assert.Equal((("A 改的", "edited"), ("A 改的", "edited")), ((a.Db.Meeting(a.Id)!.Title, a.Audio), (b.Db.Meeting(b.Id)!.Title, b.Audio)));
+        Assert.False(a.Link.AudioPending);
+    }
+
+    /// <summary>
+    /// A 剪過、B 又剪了一次；A 拿到內容、錄音還沒下載好就還原：放回來的是 A 自己的錄音，不再等 B 那一份，跟著逐字稿傳上去。
+    /// B 之後又改了標題的話照 B 的，錄音也要是 B 那一份（雲端的錄音看起來沒有變，A 這邊還沒傳過）
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestoringBeforeTheNewRecordingArrives(bool renamedLater)
+    {
+        var (a, b) = await TwoComputers();
+        await a.Trim();
+        await a.Sync();
+        await b.Sync();
+        await b.Controller.ApplyMeetingEdit(b.Id, new EditPlan([new EditPlan.Piece(b.Id, 1, 10)]), null);
+        File.WriteAllText(b.Paths.AudioPath(b.Db.Meeting(b.Id)!), "edited twice");
+        await b.Sync();
+        fake.OnRecordDownload = part => part == "audio" ? throw new IOException("offline") : Task.CompletedTask;
+        await a.Cloud.Sync();
+        await Eventually(() => !a.Cloud.Running);
+        Assert.True(a.Link.AudioPending);
+        Assert.Equal((9, "edited"), (a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        await a.Controller.RestoreMeetingEdit(a.Id);
+        Assert.Equal((60, "original"), (a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        if (renamedLater)
+        {
+            a.EditedAt("2026-01-01T00:00:00Z");
+            b.Controller.UpdateInfo(b.Id, "B 晚改的", "2026-12-01", "");
+            await b.Sync();
+        }
+        fake.OnRecordDownload = null;
+        await a.Sync();
+        await b.Sync();
+        var last = renamedLater ? (9, "edited twice") : (60, "original");
+        Assert.Equal(last.Item2, System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+        Assert.Equal((last, last), ((a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio), (b.Db.Meeting(b.Id)!.DurationSeconds, b.Audio)));
+    }
+
+    /// <summary>
+    /// 錄音只留在雲端的會議還原（編輯前的那一份還在這台）：放回來的就是這場的錄音，不再算「只在雲端」。
+    /// 還算的話，接著按「編輯會議」會先下載，拿雲端剪過的那一份把原始錄音蓋掉；別台先前又剪過的也一樣
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RestoringARecordingKeptInTheCloud(bool trimmedElsewhere)
+    {
+        var (a, b) = await TwoComputers();
+        settings.Set(AppSettings.LocalAudioDaysKey, 7);
+        await a.Trim();
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal([a.Id], await a.Controller.OffloadLocalAudio(DateTimeOffset.Now.AddDays(20)));
+        if (trimmedElsewhere)
+        {
+            await b.Controller.ApplyMeetingEdit(b.Id, new EditPlan([new EditPlan.Piece(b.Id, 1, 10)]), null);
+            File.WriteAllText(b.Paths.AudioPath(b.Db.Meeting(b.Id)!), "edited twice");
+            b.EditedAt("2026-01-01T00:00:00Z");
+        }
+        await a.Controller.RestoreMeetingEdit(a.Id);
+        Assert.Equal((60, "original", false), (a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio, a.Db.AudioInCloud(a.Id)));
+        Assert.True(a.Controller.RequestEditMeeting(a.Id));
+        if (trimmedElsewhere) await b.Sync();
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+        foreach (var computer in new[] { a, b })
+        {
+            Assert.Equal((60, "original"), (computer.Db.Meeting(computer.Id)!.DurationSeconds, computer.Audio));
+            Assert.Equal(0, computer.Link.Dirty);
+        }
+    }
+
+    /// <summary>
+    /// 兩台都剪過，照比較晚的 A；A 還沒傳上去（正在整理），B 又還原了（更晚）：照 B 的，A 的錄音也要換回整份。
+    /// 雲端的錄音回到第一次的那一份，跟 A 上次同步的看起來一樣，但 A 手上的是剪過的
+    /// </summary>
+    [Fact]
+    public async Task RecordingFollowsWhenTheOtherComputerRestores()
+    {
+        var (a, b) = await TwoComputers();
+        await b.Trim();
+        b.EditedAt("2026-01-01T00:00:00Z");
+        await b.Sync();
+        await a.Trim();
+        a.EditedAt("2026-01-02T00:00:00Z");
+        a.Db.Enqueue(a.Id, JobKind.Summarize);
+        await a.Sync();
+        Assert.Equal((1, 29, "edited"), (a.Link.Dirty, a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        await b.Controller.RestoreMeetingEdit(b.Id);
+        await b.Sync();
+        await a.Sync();
+        Assert.Equal((60, "original"), (a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        a.Db.CancelJobs(a.Id);
+        a.Controller.UpdateInfo(a.Id, "A 之後改的", "2026-12-01", "");
+        await a.Sync();
+        await b.Sync();
+        Assert.Equal(("A 之後改的", 60, "original"), (b.Db.Meeting(b.Id)!.Title, b.Db.Meeting(b.Id)!.DurationSeconds, b.Audio));
+        Assert.Equal("original", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+    }
+
+    /// <summary>
+    /// B 剪過、A 的錄音還是舊的，新的正在下載：重新轉錄、改回原本的語言、重新辨識說話者用的都是舊的錄音，會把剪掉的內容帶回來、傳回去。
+    /// 先說正在下載；下載好了照樣可以做。這個帳號沒有打開（下載不到）的不擋
+    /// </summary>
+    [Fact]
+    public async Task OutdatedRecordingIsNotTranscribedAgain()
+    {
+        var (a, b) = await TwoComputers();
+        Segment Line(double start, string text) => new() { MeetingId = a.Id, Start = start, End = start + 2, Text = text, Speaker = 1, Kind = "final" };
+        a.Db.SaveTranscript(a.Id, [Line(2, "開頭"), Line(50, "剪掉的那一段")], 60, 1, detected: (MeetingLanguage.Ja, MeetingLanguage.Zh));
+        await a.Sync();
+        await b.Sync();
+        await b.Trim();
+        await b.Sync();
+        fake.OnRecordDownload = part => part == "audio" ? throw new IOException("offline") : Task.CompletedTask;
+        await a.Cloud.Sync();
+        await Eventually(() => !a.Cloud.Running);
+        Assert.Equal((true, 29, "original"), (a.Link.AudioPending, a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+
+        var notices = new List<string>();
+        a.Controller.Notice += notices.Add;
+        Assert.False(a.Controller.RetranscribeReplaces(a.Id));   // 不先問「重新轉錄這場會議？」，直接說原因
+        a.Controller.Retranscribe(a.Id);
+        a.Controller.RevertDetectedLanguage(a.Id);
+        Assert.False(a.Controller.RequestRediarize(a.Id));
+        Assert.Equal(3, notices.Count(n => n == "錄音在雲端，正在下載，好了再試一次"));
+        Assert.False(a.Db.HasActiveJobs(a.Id));
+        Assert.Equal("ja", a.Db.Meeting(a.Id)!.Language);
+        await Eventually(() => !a.Cloud.Running);
+
+        a.Cloud.Disable();
+        Assert.True(a.Controller.RetranscribeReplaces(a.Id));
+        a.Cloud.Enable(all: false);
+        await Eventually(() => !a.Cloud.Running);
+        Assert.False(a.Controller.RetranscribeReplaces(a.Id));
+
+        fake.OnRecordDownload = null;
+        await a.Sync();
+        Assert.Equal("edited", a.Audio);
+        Assert.True(a.Controller.RetranscribeReplaces(a.Id));
+        a.Controller.Retranscribe(a.Id);
+        Assert.True(a.Db.HasActiveJobs(a.Id));
+        Assert.Equal(["開頭"], b.Db.Segments(b.Id).Select(s => s.Text));
+    }
+
+    /// <summary>還沒正式轉錄、只有即時逐字稿的那台，別台改了標題：即時的那幾句留著</summary>
+    [Fact]
+    public async Task LiveLinesStayWhenAnotherComputerRenames()
+    {
+        var (a, b) = await TwoComputers();
+        a.Db.AppendLiveSegment(a.Id, 0, 2, "即時的那句");
+        b.Controller.UpdateInfo(b.Id, "B 改的", "2026-12-01", "");
+        await b.Sync();
+        await a.Sync();
+        Assert.Equal(("B 改的", 60), (a.Db.Meeting(a.Id)!.Title, a.Db.Meeting(a.Id)!.DurationSeconds));
+        Assert.Equal(["即時的那句"], a.Db.Segments(a.Id, "live").Select(s => s.Text));
+    }
+
+    /// <summary>A 的錄音只在雲端（本機只留最近的錄音），B 剪過、A 比較晚改標題：A 沒有自己的錄音可以傳，照 B 的，逐字稿和錄音才對得上</summary>
+    [Fact]
+    public async Task LaterEditWithoutItsRecordingFollowsTheCloud()
+    {
+        var (a, b) = await TwoComputers();
+        settings.Set(AppSettings.LocalAudioDaysKey, 7);
+        Assert.Equal([a.Id], await a.Controller.OffloadLocalAudio(DateTimeOffset.Now.AddDays(30)));
+        await b.Trim();
+        b.EditedAt("2026-01-01T00:00:00Z");
+        a.Controller.UpdateInfo(a.Id, "A 晚改的", "2026-12-01", "");
+        await b.Sync();
+        await a.Sync();
+        await b.Sync();
+        foreach (var computer in new[] { a, b })
+        {
+            Assert.Equal(("週會", 29, "edited"), (computer.Db.Meeting(computer.Id)!.Title, computer.Db.Meeting(computer.Id)!.DurationSeconds, computer.Audio));
+            Assert.Equal(0, computer.Link.Dirty);
+        }
+    }
+
+    /// <summary>
+    /// A 的轉錄失敗過、B 剪過錄音，同步之後 A 按「重試」（M§81.1）：伺服器上那一份、只轉到第幾秒都是剪之前的，不能再用；正在跑的不動。
+    /// 只換內容、錄音沒換的照舊接著拿
+    /// </summary>
+    [Fact]
+    public async Task RetryAfterTheRecordingWasReplaced()
+    {
+        var (a, b) = await TwoComputers();
+        const string payload = """{"until":30,"remoteId":"job-before"}""";
+        a.Db.Finish(a.Db.Enqueue(a.Id, JobKind.Transcribe, payload).Id!.Value, JobStatus.Failed, "沒有網路");
+        b.Controller.UpdateInfo(b.Id, "只改標題", "2026-12-01", "");
+        await b.Sync();
+        await a.Sync();
+        Assert.Equal("只改標題", a.Db.Meeting(a.Id)!.Title);
+        Assert.Equal(payload, a.Db.LatestJob(a.Id)!.Payload);
+
+        await b.Trim();
+        await b.Sync();
+        await a.Sync();
+        Assert.Equal((29, "edited"), (a.Db.Meeting(a.Id)!.DurationSeconds, a.Audio));
+        Assert.Equal((JobStatus.Failed, (string?)null), (a.Db.LatestJob(a.Id)!.Status, a.Db.LatestJob(a.Id)!.Payload));
+        // 伺服器上的那一份也刪掉
+        await Eventually(() => fake.Requests.Any(r => r.StartsWith("DELETE", StringComparison.Ordinal) && r.Contains("job-before", StringComparison.Ordinal)));
+        a.Controller.Retry(a.Id);
+        Assert.Equal((JobStatus.Queued, (string?)null), (a.Db.LatestJob(a.Id)!.Status, a.Db.LatestJob(a.Id)!.Payload));
+    }
+
+    /// <summary>錄音換了才忘掉轉錄；正在跑的不動（自己會記、會收尾）；等著下載同一份錄音（本機只留最近的錄音）不算換</summary>
+    [Fact]
+    public void ReplacedRecordingForgetsFinishedTranscriptions()
+    {
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        List<string> Mark(string sha, string local) => db.MarkCloudSynced(id, Account, "cloud", 1, sha, local);
+        string?[] Payloads() => db.Read(d => d.Query("SELECT payload FROM jobs ORDER BY id")).Select(r => r.StrOrNull("payload")).ToArray();
+        Assert.Empty(Mark("one", AppDatabase.CloudAudioOffloaded));
+        foreach (var remote in new[] { "failed", "running" }) db.Enqueue(id, JobKind.Transcribe, $"{{\"remoteId\":\"{remote}\"}}");
+        db.Write(d => d.Execute("UPDATE jobs SET status = CASE WHEN payload LIKE '%failed%' THEN 'failed' ELSE 'running' END"));
+        var before = Payloads();
+        Assert.True(db.RequestCloudAudio([id]));
+        Assert.Empty(Mark("one", AppDatabase.CloudAudioPending));
+        Assert.Empty(Mark("one", "3:4"));
+        Assert.Equal(before, Payloads());
+        Assert.Equal(["failed"], Mark("two", AppDatabase.CloudAudioPending));
+        Assert.Equal([null, before[1]], Payloads());
+        // 這台剪過、結果照雲端的：雲端的錄音沒換，這台的要換回去
+        db.Finish(db.Enqueue(id, JobKind.Transcribe, """{"remoteId":"trimmed"}""").Id!.Value, JobStatus.Failed);
+        Assert.Empty(Mark("two", "5:6"));
+        Assert.Equal(["trimmed"], Mark("two", AppDatabase.CloudAudioPending));
+        Assert.Empty(Mark("two", AppDatabase.CloudAudioPending));
+    }
+
+    /// <summary>別的帳號也在等下載：這份錄音下載好了就跟著內容傳過去，不能沿用那邊舊的</summary>
+    [Fact]
+    public void DownloadedRecordingGoesToTheOtherAccount()
+    {
+        const string other = "https://other.example.com x@example.com";
+        var paths = new ShiyinPaths(home.Path);
+        paths.EnsureDirectories();
+        using var db = new AppDatabase(paths.Database, paths.Backups);
+        var id = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+        db.MarkCloudSynced(id, Account, "cloud", 2, "new", AppDatabase.CloudAudioPending);
+        db.MarkCloudSynced(id, other, "cloud-2", 5, "other", AppDatabase.CloudAudioPending);
+        db.SetCloudAudioFile(id, $"{id}.m4a", Account, "cloud", 2, "new", "3:4");
+        Assert.Equal((0, "3:4"), (db.CloudMeetingOf(id, Account)!.Dirty, db.CloudMeetingOf(id, Account)!.AudioLocal));
+        Assert.Equal((1, (string?)null), (db.CloudMeetingOf(id, other)!.Dirty, db.CloudMeetingOf(id, other)!.AudioLocal));
     }
 
     [Fact]
@@ -765,7 +1292,7 @@ public sealed partial class EnterpriseTests
         await a.Cloud.Sync();
         var file = Path.Combine(home.Path, "content.shiyin");
         a.Controller.ExportCloudContent(id, file);
-        Assert.Throws<InvalidOperationException>(() => b.Controller.ApplyCloudContent(file, copy, () => throw new InvalidOperationException()));
+        Assert.Throws<InvalidOperationException>(() => b.Controller.ApplyCloudContent(file, copy, _ => throw new InvalidOperationException()));
         Assert.Equal("週會", b.Db.Meeting(copy)!.Title);
         Assert.Equal(before, b.Db.CloudMeetingOf(copy, b.Cloud.Account!));
         Assert.Single(b.Db.Documents(copy));

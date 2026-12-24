@@ -77,7 +77,7 @@ public sealed class CloudRecords
     public event Action? StateChanged;
     /// <summary>畫面上正在看的那場（錄音先下載它）</summary>
     public Func<long?>? Selected { get; set; }
-    /// <summary>這場的編輯器開著嗎（會議紀錄的編輯器、逐字稿改一段；主視窗回答）：開著時別台的版本先不套用（M§117.3）</summary>
+    /// <summary>這場的編輯器開著嗎（會議紀錄的編輯器、逐字稿改一段、編輯會議的畫面；主視窗回答）：開著時別台的版本先不套用（M§117.3）</summary>
     public Func<long, bool>? Editing { get; set; }
     /// <summary>這場正在編輯會議、還原，或錄音還沒換好（design-windows §11.40）：先不傳，別台的內容、錄音也先不換，放好了再說</summary>
     bool Settling(long id) => controller.IsApplyingEdit(id) || controller.AudioUnsettled(id);
@@ -348,6 +348,7 @@ public sealed class CloudRecords
     async Task Round(string account)
     {
         if (Db.CloudStateOf(account) is not { EnabledAt: { } since }) return;
+        Db.RestartCloudUploads(account);
         Db.AssignCloudMeetings(account, since);
         // v27 之前記的衝突：清掉、從頭拉一次，照時間重新比（M§117.4）
         if (Db.ClearCloudConflicts(account) > 0) Db.SetCloudCursor(account, "0");
@@ -661,17 +662,28 @@ public sealed class CloudRecords
         if (local is { } same && version is not null && version == Db.CloudVersion(same))
         {
             // 同一份內容（從 Mac 轉到 iCloud 再回來這類，M§124.7）：不算衝突、不用下載，記成同步到這個版本
-            Db.MarkCloudSynced(same, account, record.Id, record.Revision, record.AudioSha, audioLocal);
+            controller.RemoveServerJobs(Db.MarkCloudSynced(same, account, record.Id, record.Revision, record.AudioSha, audioLocal));
             return true;
         }
-        // 兩台都改了：整場以最後改的為準（M§117.4、D239）。這台的比較晚：記成從雲端這一版改的，這一輪推上去蓋掉；
-        // 雲端的比較晚：照下面套用，這台那次的修改不要了
+        // 兩台都改了：整場以最後改的為準（M§117.4、D239）。這台的比較晚：記成從雲端這一版改的，這一輪推上去蓋掉（錄音也是）；
+        // 雲端的比較晚：照下面套用，這台那次的修改不要了。
+        // 雲端的錄音換過、這台又沒有自己的那一份（只在雲端、還沒下載）：逐字稿要跟著現在的錄音，也照雲端的
+        var own = local is { } here && cloud is not null ? OwnAudio(here, cloud) : null;
+        var fills = false;
         if (local is { } changed && cloud is { Dirty: not 0 }
-            && !RemoteIsLater(editedAt, version, Db.CloudEditedAt(changed), Db.CloudVersion(changed)))
+            && !RemoteIsLater(editedAt, version, Db.CloudEditedAt(changed), Db.CloudVersion(changed))
+            && (record.AudioSha is null || record.AudioSha == cloud.AudioSha || own is not null))
         {
-            Db.KeepLocalVersion(changed, account, record.Revision);
-            return true;
+            // 這台還沒有逐字稿：雲端的可能有（別台轉好了），先拿來補再傳，不能用空的蓋掉
+            fills = Db.Segments(changed).Count == 0;
+            if (!fills)
+            {
+                Db.KeepLocalVersion(changed, account, record.Revision, record.AudioSha);
+                return true;
+            }
         }
+        // 照雲端的：這台自己的錄音不是上次同步的那一份（剪過、還原過，還沒傳上去）的話，也換回雲端那一份
+        if (cloud is { Dirty: not 0 } && !fills && record.AudioSha is not null && own is not null && own != audioLocal) audioLocal = AppDatabase.CloudAudioPending;
         // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；存了之後（Changed）、下一輪再來
         if (local is { } open && (Editing?.Invoke(open) == true || Settling(open))) return false;
         var localVersion = local is { } mine ? Db.CloudVersion(mine) : null;
@@ -682,30 +694,54 @@ public sealed class CloudRecords
             if (local is { } opened && (Editing?.Invoke(opened) == true || Settling(opened))) return false;
             var folder = record.MetaString("folderId") is { } folderCloudId ? Db.FolderIdByCloudId(folderCloudId) : null;
             var trashedAt = record.MetaString("trashedAt");
+            List<string> serverJobs = [];
+            List<long> stopped = [];
             // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（M§117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
             // 不會留下套用一半、被當成這台改過的假衝突。內容版本設成遠端的（M§124.7）
-            void Mark(long id)
+            void Mark(long id, MeetingPackage.Applied applied = default)
             {
                 Db.SetFolderForSync(id, folder);
                 Db.SetTrashedForSync(id, trashedAt);
-                Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
-                Db.SetCloudVersion(id, version, editedAt);
+                if (applied.JobsObsolete) stopped = Db.CancelJobs(id);
+                serverJobs = Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
+                // 合起來的（這台轉好的逐字稿、那一台改的標題）是新的內容，這一輪就傳回去；改的時間還是那一台的
+                Db.SetCloudVersion(id, applied.Merged ? Guid.NewGuid().ToString().ToLowerInvariant() : version, editedAt);
+                if (applied.Merged) Db.MarkCloudChanged(id, account);
             }
             long applied;
             if (local is { } existing)
             {
+                // 下載、解壓縮的這段時間這台又改了（內容版本換了）、錄音移走或換了：這次不套用，下一輪照新的狀態重新比（M§117.4）
+                void Unchanged()
+                {
+                    if (Db.CloudVersion(existing) != localVersion || Db.CloudMeetingOf(existing, account) != cloud || controller.IsApplyingEdit(existing))
+                        throw new ChangedMeanwhileException();
+                }
                 try
                 {
-                    await Task.Run(() => controller.ApplyCloudContent(file, existing, () => Mark(existing), () =>
+                    if (fills)
                     {
-                        if (Db.CloudVersion(existing) != localVersion) throw new ChangedMeanwhileException();
-                    }));
+                        // 雲端的逐字稿是照雲端那份錄音的：這台自己的那一份換過（剪過、還原過）也要比長度
+                        var otherAudio = record.AudioSha != cloud?.AudioSha || (own is not null && own != cloud?.AudioLocal);
+                        var localEditedAt = Db.CloudEditedAt(existing);
+                        await Task.Run(() => controller.FillFromCloudContent(file, existing, filled =>
+                        {
+                            Db.KeepLocalVersion(existing, account, record.Revision, record.AudioSha);
+                            if (!filled) return;
+                            // 這台排著的轉錄不用了；合起來的是新的內容，改的時間還是這台的
+                            stopped = Db.CancelJobs(existing);
+                            Db.SetCloudVersion(existing, Guid.NewGuid().ToString().ToLowerInvariant(), localEditedAt);
+                        }, Unchanged, otherAudio));
+                    }
+                    else await Task.Run(() => controller.ApplyCloudContent(file, existing, applied => Mark(existing, applied), Unchanged,
+                        cloud?.Replaces(record.AudioSha, audioLocal) ?? false));
                 }
-                // 下載、解壓縮的這段時間這台又改了（內容版本換了）：這次不套用，下一輪照改的時間重新比（M§117.4）
                 catch (ChangedMeanwhileException) { return false; }
                 applied = existing;
             }
-            else applied = (await Task.Run(() => controller.ImportCloudContent(file, folder, Mark))).Id!.Value;
+            else applied = (await Task.Run(() => controller.ImportCloudContent(file, folder, id => Mark(id)))).Id!.Value;
+            controller.Runner.Stop(stopped);
+            controller.RemoveServerJobs(serverJobs);
             controller.CloudChanged(applied);
             return true;
         }
@@ -780,8 +816,20 @@ public sealed class CloudRecords
     {
         // 逐字稿改好了、錄音還沒換上去：這時傳的會是新的逐字稿配舊的錄音（換好會標成要上傳）
         if (Settling(id)) return;
-        if (Db.CloudMeetingOf(id, account) is not { } cloud || Db.Meeting(id) is not { } meeting) return;
+        if (Db.CloudMeetingOf(id, account) is not { } cloud || Db.Meeting(id) is not { UpdatedAt: var updatedAt }) return;
         var (cloudId, baseRevision) = Db.BeginCloudUpload(id, account);
+        // 內容版本：同一份修改從兩邊（Mac 的雲端紀錄和 iCloud）到時認得出來（M§124.7）；還沒有的先給一個（不帶的話會互相再推一次）。
+        // 要在內容之前讀：打包、轉錄音的這段時間又改了，帶的是這一份的版本，那次修改再傳一次時是新的版本。
+        // 晚讀的話別台拿到「舊的內容、新的版本」，之後看到同一個版本就不再下載，一直停在舊的（M§117.3）
+        var version = Db.CloudVersion(id);
+        if (version is null)
+        {
+            version = Guid.NewGuid().ToString().ToLowerInvariant();
+            Db.SetCloudVersion(id, version, updatedAt);
+        }
+        // 改的時間：兩台都改了時以最後改的為準（M§117.4）
+        var editedAt = Db.CloudEditedAt(id);
+        if (Db.Meeting(id) is not { } meeting) return;
         var temp = Path.Combine(Path.GetTempPath(), $"shiyin-cloud-{Guid.NewGuid()}");
         Directory.CreateDirectory(temp);
         try
@@ -791,12 +839,13 @@ public sealed class CloudRecords
             var contentSha = await Task.Run(() => Sha256(content));
             var contentBytes = new FileInfo(content).Length;
 
-            // 錄音：這台的檔跟上次傳的一樣就沿用；這台沒有錄音（被資料保留刪了）也沿用雲端的
+            // 錄音：這台的檔跟上次傳的一樣就沿用；這台沒有錄音（被資料保留刪了）也沿用雲端的。
+            // 等著下載的也沿用：這台的還是別台編輯之前的那一份
             JsonNode? audio = null;
             string? audioFile = null;
             var (audioSha, audioLocal) = (cloud.AudioSha, cloud.AudioLocal);
             var paths = controller.Paths;
-            if (paths.HasAudio(meeting) && File.Exists(paths.AudioPath(meeting)) && Signature(paths.AudioPath(meeting)) is { } signature)
+            if (!cloud.AudioPending && paths.HasAudio(meeting) && File.Exists(paths.AudioPath(meeting)) && Signature(paths.AudioPath(meeting)) is { } signature)
             {
                 if (signature == cloud.AudioLocal && cloud.AudioSha is not null) audio = "keep";
                 else if (await controller.CloudAudioFile(meeting, compressor, temp, CancellationToken.None) is { } file)
@@ -815,16 +864,8 @@ public sealed class CloudRecords
                 ["folderId"] = Db.FolderCloudId(meeting.FolderId), ["trashedAt"] = meeting.DeletedAt,
             };
             if (meeting.DurationSeconds is { } duration) meta["durationSeconds"] = duration;
-            // 內容版本：同一份修改從兩邊（Mac 的雲端紀錄和 iCloud）到時認得出來（M§124.7）；還沒有的先給一個（不帶的話會互相再推一次）
-            var version = Db.CloudVersion(id);
-            if (version is null)
-            {
-                version = Guid.NewGuid().ToString().ToLowerInvariant();
-                Db.SetCloudVersion(id, version, meeting.UpdatedAt);
-            }
             meta["version"] = version;
-            // 改的時間：兩台都改了時以最後改的為準（M§117.4）
-            meta["editedAt"] = Db.CloudEditedAt(id);
+            meta["editedAt"] = editedAt;
             var body = new JsonObject
             {
                 ["baseRevision"] = baseRevision, ["meta"] = meta, ["content"] = new JsonObject { ["bytes"] = contentBytes, ["sha256"] = contentSha }, ["audio"] = audio,
@@ -965,6 +1006,11 @@ public sealed class CloudRecords
             finally { TryDelete(file); }
         }
     }
+
+    /// <summary>這台有這場自己的錄音（不是只在雲端、不是還在等著下載）：錄音檔的簽章（同 audio_local）</summary>
+    string? OwnAudio(long id, AppDatabase.CloudMeeting link) =>
+        !link.AudioPending && !link.AudioOffloaded && Db.Meeting(id) is { } meeting && controller.Paths.HasAudio(meeting)
+            ? Signature(controller.Paths.AudioPath(meeting)) : null;
 
     /// <summary>編輯會議的畫面正在播、正在剪這份錄音：不能換掉</summary>
     bool UsesAudio(long id) => Settling(id) || controller.AudioInUse?.Invoke(id) == true;

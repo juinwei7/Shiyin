@@ -108,8 +108,6 @@ extension JobRunner {
             result = value
         }
         if let id = job.id { localJobs.remove(id) }
-        // 最後一段（說話者辨識、短句再確認）跑的時候被取消、會議被丟掉：不存逐字稿、不排後面的整理（每個引擎都經過這裡）
-        guard isStillRunning(job) else { await ServerTranscriber.remove(result.serverJob); return }
         let transcribedWith = result.transcribedWith ?? pipeline.options.transcribedWith
         let (transcribed, speakers, duration) = (result.segments, result.speakers, result.duration)
         // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
@@ -120,14 +118,21 @@ extension JobRunner {
             Segment(meetingId: job.meetingId, seq: i, start: s.start, end: s.end, text: simplified ? ChineseScript.toSimplified(s.text) : s.text,
                     lowConfidence: s.lowConfidence, speaker: speakers[i], kind: "final", channel: result.channels[i])
         }
+        // 最後一段（說話者辨識、短句再確認）跑的時候被取消、會議被丟掉：不存逐字稿、不排後面的整理（每個引擎都經過這裡）。
+        // 跟存在同一個交易裡看：雲端剛套用別台剪短的版本時會取消這個工作（design §117.3），看完才存的話會把它蓋掉。
         // 整場確認語言換的語言：轉錄成功了才跟逐字稿一起存（design §138.3），之後的整理照新的語言
         // 幾千段的逐字稿連搜尋索引一起寫要幾十到上百毫秒，在背景寫（design §118.3）
         let db = self.db
-        try await Task.detached(priority: .userInitiated) {
-            try db.saveTranscript(job.meetingId, segments: segments, duration: Int(savedDuration.rounded()),
-                                  speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
-                                  transcribedWith: transcribedWith, detected: detected.map { ($0, original) })
+        let saved = try await Task.detached(priority: .userInitiated) {
+            try db.transaction {
+                guard try db.jobStatus(job.id!) == .running else { return false }
+                try db.saveTranscript(job.meetingId, segments: segments, duration: Int(savedDuration.rounded()),
+                                      speakerCount: speakers.compactMap { $0 }.max() ?? 0, voices: result.voices,
+                                      transcribedWith: transcribedWith, detected: detected.map { ($0, original) })
+                return true
+            }
         }.value
+        guard saved else { await ServerTranscriber.remove(result.serverJob); return }
         // 伺服器上那份（錄音、結果）存好了才刪（design §36.3）：之前結束 app 的話，下次直接再拿結果、不用重傳重轉
         if let serverJob = result.serverJob { Task { await ServerTranscriber.remove(serverJob) } }
         // 匿名使用統計（design §30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣

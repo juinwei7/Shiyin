@@ -1150,6 +1150,8 @@ public sealed class ServicesTests : IDisposable
         public List<SpeakerRules.Turn> Turns { get; set; } = [new(1, 0, 6), new(2, 6, 9)];
         public int? LastMinSpeakers { get; private set; }
         public bool FailDiarize { get; set; }
+        /// <summary>辨識說話者時叫一次（轉錄的最後一段）</summary>
+        public Action? Diarizing { get; set; }
         /// <summary>短句再確認用的每句聲紋（null：都算不出來，說話者不變）</summary>
         public Func<double, double, float[]?>? Embedding { get; set; }
         public List<(double Start, double End)> Embedded { get; } = [];
@@ -1190,6 +1192,7 @@ public sealed class ServicesTests : IDisposable
         public Diarizer.Output Diarize(float[] samples, int? minSpeakers, Action<double> progress, CancellationToken cancel)
         {
             Calls.Add($"diarize {samples.Length}");
+            Diarizing?.Invoke();
             LastMinSpeakers = minSpeakers;
             if (FailDiarize) throw new InvalidOperationException("boom");
             var speakers = Turns.Select(t => t.Speaker).Distinct().ToList();
@@ -1463,6 +1466,40 @@ public sealed class ServicesTests : IDisposable
         Assert.True(counted.Remove("transcribeWallSeconds"));
         Assert.Equal("""{"cloudOffer":{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0},"diarizationRuns":1,"engines":{"breeze":9,"builtin":0,"qwen":0,"server":0,"whisperJa":0},"importedSeconds":9,"meetingLanguages":{"en":0,"ja":0,"zh":1},"meetingsImported":1,"meetingsRecorded":0,"questionsAsked":0,"recordedSeconds":0,"review":{"answered":0,"confirmed":0,"skipped":0},"shares":{"imported":0,"linkImported":0,"shared":0,"stopped":0},"summarizer":{"antigravity":0,"api":1,"claudeCode":0,"codex":0,"enterprise":0,"local":0},"transcribedSeconds":9,"updates":{"checkFailed":0,"failed":0,"failedBusy":0,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":0,"prompted":0,"started":0}}""",
             counted.ToJsonString());
+    }
+
+    /// <summary>轉完要存的那一刻，雲端紀錄剛好在套用別台剪短的版本、取消這個工作（M§117.3）：不能再把舊錄音的逐字稿蓋上去、也不排後面的整理</summary>
+    [Fact]
+    public async Task CancelledWhileSavingKeepsTheSyncedTranscript()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var (runner, engines, _) = Runner(settings);
+        var source = Path.Combine(home.Path, "會議.wav");
+        WriteWav(source, 1, 9);
+        var id = Importer.ImportFile(source, new ImportOptions(), db, paths, settings).Id!.Value;
+        using var holding = new ManualResetEventSlim();
+        Task? applying = null;
+        engines.Diarizing = () =>
+        {
+            // 套用的那個交易先拿到寫入的鎖、過一下才提交：這中間轉錄這一邊看到的工作還是「執行中」
+            applying = Task.Run(() => db.Transaction(() =>
+            {
+                holding.Set();
+                Thread.Sleep(500);
+                db.CancelJobs(id);
+                db.SaveTranscript(id, [new Segment { MeetingId = id, Start = 0, End = 3, Text = "別台剪短的", Speaker = 1, Kind = "final" }], 3, 1);
+            }));
+            holding.Wait();
+        };
+        runner.Start();
+        try
+        {
+            await Eventually(() => applying is { IsCompleted: true } && !runner.IsBusy);
+            await applying!;
+        }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
+        Assert.Equal(["別台剪短的"], db.Segments(id).Select(s => s.Text));
+        Assert.Equal((JobKind.Transcribe, JobStatus.Cancelled), (db.LatestJob(id)!.Kind, db.LatestJob(id)!.Status));
     }
 
     /// <summary>匯入一份 WAV、排壓縮，回傳會議和原始錄音</summary>

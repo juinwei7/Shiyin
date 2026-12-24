@@ -265,8 +265,11 @@ enum MeetingPackage {
     /// 參考文件和畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音由呼叫的人處理。
     /// check 在交易的最前面叫：丟錯誤就整個不套用（下載、解壓縮的這段時間這台又改了）。
     /// 整個是一個交易，also 在同一個交易的最後叫（記下資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來。
-    /// 檔案：新的文件原始檔在交易裡複製（退回時清掉），舊的等交易成功才刪（documents 的 id 是 AUTOINCREMENT，新的不會用到舊的 id）
-    static func apply(_ url: URL, into id: Int64, db: AppDatabase, check: (() throws -> Void)? = nil, also: (() throws -> Void)? = nil) throws {
+    /// 檔案：新的文件原始檔在交易裡複製（退回時清掉），舊的等交易成功才刪（documents 的 id 是 AUTOINCREMENT，新的不會用到舊的 id）。
+    /// 封包沒有逐字稿、這台有，錄音是同一份（design §117.4）：那一台還沒拿到就改了別的，這台轉好的留著（說話者、語言、長度是一起的）。
+    /// audioReplaced：套用之後這台的錄音要換成雲端那一份
+    static func apply(_ url: URL, into id: Int64, db: AppDatabase, audioReplaced: Bool = false, check: (() throws -> Void)? = nil,
+                      also: ((Applied) throws -> Void)? = nil) throws {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let unpacked = try unpack(url, into: dir)   // 解壓縮、檢查在交易外面（慢）
@@ -276,30 +279,24 @@ enum MeetingPackage {
             try db.transaction {
                 guard var meeting = try db.meeting(id) else { return }
                 try check?()
+                let had = try !db.segments(id).isEmpty
+                let same = sameRecording(info, meeting, otherAudio: audioReplaced)
+                let keep = had && same && unpacked.segments.isEmpty
+                let applied = Applied(merged: keep || (same && info.notes == nil && meeting.decodedNotes != nil),
+                                      jobsObsolete: (audioReplaced && !keep) || (!had && !unpacked.segments.isEmpty))
                 meeting.title = info.title
                 meeting.titleLocked = info.titleLocked
                 meeting.meetingDate = info.meetingDate
                 meeting.participants = info.participants
                 meeting.sourceFilename = info.sourceFilename
-                meeting.durationSeconds = info.durationSeconds
+                if !keep { meeting.durationSeconds = info.durationSeconds }
                 meeting.templateId = info.templateId
                 meeting.userNotes = info.userNotes
                 meeting.channels = info.channels
-                let language = info.language ?? "zh"
-                // 別台改了語言（自己選的或偵測換的）：照它、當成選過的，「這場聽起來是…」的提示不留（design §138.3）
-                if meeting.language != language {
-                    meeting.languageSource = LanguageSource.manual.rawValue
-                    meeting.detectedFrom = nil
-                }
-                meeting.language = language
+                if !keep { setLanguage(of: &meeting, to: info) }
                 try db.updateMeeting(meeting)
-                // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
-                let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
-                try db.saveTranscript(id, segments: unpacked.segments.enumerated().map { i, s in
-                    Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
-                            lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
-                }, duration: info.durationSeconds ?? 0, speakerCount: speakerCount)
-                for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
+                // 封包沒有逐字稿、錄音是同一份：這台的留著，還沒正式轉錄時的即時逐字稿也是
+                if !unpacked.segments.isEmpty || !same { try replaceLines(of: id, with: unpacked, db: db) }
                 for bookmark in try db.bookmarks(id) { try db.deleteBookmark(bookmark.id!) }
                 for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
                 // 會議紀錄一樣就不存（不多一個版本紀錄）
@@ -311,13 +308,70 @@ enum MeetingPackage {
                     if let gone = try db.deleteDocumentRow(document.id!) { removed.append(gone.file) }
                 }
                 for entry in unpacked.documents { created.append(try addDocument(entry, from: dir, to: id, db: db)) }
-                try also?()
+                try also?(applied)
             }
         } catch {
             created.forEach(db.removeDocumentFile)
             throw error
         }
         removed.forEach(db.removeDocumentFile)
+    }
+
+    /// 這台改得比較晚、但還沒有逐字稿（design §117.4）：雲端那一份的拿過來（說話者、語言、長度是一起的），會議紀錄這台沒有、或只有草稿時也拿；
+    /// 標題、日期、筆記這些照這台的。otherAudio：雲端的錄音跟這台的不是同一個檔，長度也不一樣（剪過）的話逐字稿對不上，不拿。
+    /// also 在同一個交易的最後叫，帶有沒有拿到
+    static func fill(_ url: URL, into id: Int64, db: AppDatabase, otherAudio: Bool, check: () throws -> Void, also: (Bool) throws -> Void) throws {
+        let dir = try Paths.makeTempDirectory()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let unpacked = try unpack(url, into: dir)
+        let info = unpacked.info
+        try db.transaction {
+            guard var meeting = try db.meeting(id) else { return }
+            try check()
+            let fills = try !unpacked.segments.isEmpty && db.segments(id).isEmpty && sameRecording(info, meeting, otherAudio: otherAudio)
+            if fills {
+                setLanguage(of: &meeting, to: info)
+                try db.updateMeeting(meeting)
+                try replaceLines(of: id, with: unpacked, db: db)
+                if let notes = info.notes, meeting.notes == nil || meeting.notesDraft != 0 {
+                    try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "從其他裝置同步"), source: .generated, template: info.templateId)
+                }
+            }
+            try also(fills)
+        }
+    }
+
+    /// 封包的逐字稿對不對得上這台的錄音：同一個檔，或不同的檔但長度一樣（只是壓縮過、重新轉檔）
+    private static func sameRecording(_ info: MeetingJSON, _ meeting: Meeting, otherAudio: Bool) -> Bool {
+        !otherAudio || abs((info.durationSeconds ?? 0) - (meeting.durationSeconds ?? 0)) <= 2
+    }
+
+    /// 別台改了語言（自己選的或偵測換的）：照它、當成選過的，「這場聽起來是…」的提示不留（design §138.3）
+    private static func setLanguage(of meeting: inout Meeting, to info: MeetingJSON) {
+        let language = info.language ?? "zh"
+        guard meeting.language != language else { return }
+        meeting.languageSource = LanguageSource.manual.rawValue
+        meeting.detectedFrom = nil
+        meeting.language = language
+    }
+
+    /// 段落換成封包的：說話者的名字、連到的人照編號保留，再換成封包的名字
+    private static func replaceLines(of id: Int64, with unpacked: Unpacked, db: AppDatabase) throws {
+        let info = unpacked.info
+        let speakerCount = max(info.speakers.map(\.idx).max() ?? 0, unpacked.segments.compactMap(\.speaker).max() ?? 0)
+        try db.saveTranscript(id, segments: unpacked.segments.enumerated().map { i, s in
+            Segment(meetingId: id, seq: i, start: TimeFormat.sane(s.start), end: TimeFormat.sane(s.end), text: s.text,
+                    lowConfidence: s.lowConfidence, speaker: s.speaker, kind: "final")
+        }, duration: info.durationSeconds ?? 0, speakerCount: speakerCount)
+        for speaker in info.speakers { try db.renameSpeaker(id, idx: speaker.idx, name: speaker.name) }
+    }
+
+    /// 套用別台的版本之後（在同一個交易裡交給 also）
+    struct Applied: Equatable {
+        /// 封包沒有的逐字稿、會議紀錄這台有、留著了：合起來的這一份要傳回雲端
+        var merged = false
+        /// 錄音換掉了，或別台已經轉錄好了：這台還在跑、排著的工作用的是舊的，做完會把剛套用的蓋掉
+        var jobsObsolete = false
     }
 
     private static func ditto(_ arguments: [String], watching output: URL? = nil, written: ((Int64) -> Void)? = nil) throws {

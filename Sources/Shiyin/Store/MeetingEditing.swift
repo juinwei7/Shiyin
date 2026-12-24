@@ -144,7 +144,7 @@ extension AppModel {
     }
 
     /// 換掉的錄音還留在伺服器上的（轉到一半失敗、取消的）請它刪掉；送不出去不管，過期會自己清
-    private func removeServerJobs(_ ids: [String]) {
+    func removeServerJobs(_ ids: [String]) {
         guard !ids.isEmpty else { return }
         Task { for id in ids { await ServerTranscriber.remove(id) } }
     }
@@ -193,7 +193,7 @@ extension AppModel {
                 return
             }
             if selection == id { player.unload() }
-            guard let outcome = try db.restoreEdit(id) else { return }
+            guard let outcome = try db.restoreEdit(id, ownAudio: hasOriginal) else { return }
             removeServerJobs(outcome.serverJobs)
             // 分出去的移到垃圾桶了：它的工作不用做完（同 moveToTrash）
             outcome.trashed.forEach { runner.cancel(meetingId: $0) }

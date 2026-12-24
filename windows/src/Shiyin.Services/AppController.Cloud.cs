@@ -23,8 +23,13 @@ public sealed partial class AppController
     public Meeting ImportCloudContent(string file, long? folder, Action<long>? inTransaction = null) =>
         MeetingPackage.Import(file, Db, Paths, folder, folderFromPackage: false, inTransaction: inTransaction);
 
-    /// <summary>別台改過的那場：套用到這台的（錄音另外下載）；also 在同一個交易的最後叫</summary>
-    public void ApplyCloudContent(string file, long id, Action? also = null, Action? check = null) => MeetingPackage.Apply(file, id, Db, Paths, also, check);
+    /// <summary>別台改過的那場：套用到這台的（錄音另外下載，audioReplaced 是要換成雲端那一份）；also 在同一個交易的最後叫</summary>
+    public void ApplyCloudContent(string file, long id, Action<MeetingPackage.Applied>? also = null, Action? check = null, bool audioReplaced = false) =>
+        MeetingPackage.Apply(file, id, Db, Paths, also, check, audioReplaced);
+
+    /// <summary>這台改得比較晚、但還沒有逐字稿：只把雲端那一份的逐字稿拿過來（M§117.4）；also 帶有沒有拿到</summary>
+    public void FillFromCloudContent(string file, long id, Action<bool> also, Action check, bool otherAudio) =>
+        MeetingPackage.Fill(file, id, Db, also, check, otherAudio);
 
     /// <summary>別台刪掉的那場：這台也永久刪除（不用再通知雲端）。false：這次還不能刪（Purge），下一輪再來</summary>
     public bool DeleteFromCloudSync(long id, string account, string cloudId)

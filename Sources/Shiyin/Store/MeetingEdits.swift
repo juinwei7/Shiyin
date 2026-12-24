@@ -310,8 +310,8 @@ extension AppDatabase {
     }
 
     /// 還原成編輯前的樣子（R107.8）：照快照放回欄位、句子、標記、說話者，刪掉編輯後加進來的參考文件；
-    /// 分出去的移到垃圾桶、合併進來的從垃圾桶拿出來。錄音檔由呼叫的人搬
-    func restoreEdit(_ id: Int64) throws -> RestoreOutcome? {
+    /// 分出去的移到垃圾桶、合併進來的從垃圾桶拿出來。錄音檔由呼叫的人搬；ownAudio：編輯前的錄音還在，會放回來
+    func restoreEdit(_ id: Int64, ownAudio: Bool = true) throws -> RestoreOutcome? {
         try pool.write { db -> RestoreOutcome? in
             guard let record = try MeetingEditRecord.fetchOne(db, key: id), var meeting = try Meeting.fetchOne(db, key: id),
                   let snapshot = try? JSONDecoder().decode(EditSnapshot.self, from: Data(record.snapshot.utf8)) else { return nil }
@@ -391,6 +391,11 @@ extension AppDatabase {
             meeting.audioFile = record.audioFile.isEmpty ? "" : snapshot.audioFile
             meeting.updatedAt = now
             try meeting.update(db)
+            // 錄音只在雲端、還在等下載的：放回來的是這台自己的那一份，不用雲端的了，跟著這次的修改傳上去（design §117.4）
+            if ownAudio, !meeting.audioFile.isEmpty {
+                try db.execute(sql: "UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND audio_local IN (?, ?)",
+                               arguments: [id, Self.cloudAudioPending, Self.cloudAudioOffloaded])
+            }
             try db.execute(sql: "DELETE FROM speaker_undo WHERE meeting_id = ?", arguments: [id])
             try Self.reindexMeeting(db, meeting)
 
@@ -412,11 +417,11 @@ extension AppDatabase {
     }
 
     /// 這場的轉錄工作記的都是換掉之前的錄音（伺服器上的工作、只轉到第幾秒）：清掉，不然「重試」會拿回那一份的逐字稿（§81.1）。
-    /// 回傳還留在伺服器上的（沒做完的；做完的存好逐字稿時就刪了）
-    private static func forgetTranscriptions(_ db: Database, _ meetingId: Int64) throws -> [String] {
-        let jobs = try Job.filter(Column("meeting_id") == meetingId && Column("kind") == JobKind.transcribe.rawValue && Column("payload") != nil)
-            .order(Column("id")).fetchAll(db)
-        try db.execute(sql: "UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe'", arguments: [meetingId])
+    /// 正在跑的不動（自己會記、會收尾）。回傳還留在伺服器上的（沒做完的；做完的存好逐字稿時就刪了）
+    static func forgetTranscriptions(_ db: Database, _ meetingId: Int64) throws -> [String] {
+        let jobs = try Job.filter(Column("meeting_id") == meetingId && Column("kind") == JobKind.transcribe.rawValue && Column("payload") != nil
+                                  && Column("status") != JobStatus.running.rawValue).order(Column("id")).fetchAll(db)
+        try db.execute(sql: "UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe' AND status <> 'running'", arguments: [meetingId])
         return jobs.filter { $0.status != .done }
             .compactMap { try? JSONDecoder().decode(TranscribePayload.self, from: Data(($0.payload ?? "").utf8)).remoteId }
     }

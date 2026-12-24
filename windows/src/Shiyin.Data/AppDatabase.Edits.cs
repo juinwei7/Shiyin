@@ -301,9 +301,9 @@ public sealed partial class AppDatabase
 
     /// <summary>
     /// 還原成編輯前的樣子（R107.8）：照快照放回欄位、句子、標記、說話者，刪掉編輯後加進來的參考文件；
-    /// 分出去的移到垃圾桶、合併進來的從垃圾桶拿出來。錄音檔由呼叫的人搬
+    /// 分出去的移到垃圾桶、合併進來的從垃圾桶拿出來。錄音檔由呼叫的人搬；ownAudio：編輯前的錄音還在，會放回來
     /// </summary>
-    public RestoreOutcome? RestoreEdit(long id) => Write(db =>
+    public RestoreOutcome? RestoreEdit(long id, bool ownAudio = true) => Write(db =>
     {
         if (FetchEditRecord(db, id) is not { } record || FetchMeeting(db, id) is not { } meeting
             || JsonRead.Parse(record.Snapshot) is not { ValueKind: JsonValueKind.Object } snapshot) return null;
@@ -379,6 +379,9 @@ public sealed partial class AppDatabase
         meeting.AudioFile = record.AudioFile.Length == 0 ? "" : snapshot.Str("audioFile") ?? "";
         meeting.UpdatedAt = now;
         UpdateMeetingRow(db, meeting);
+        // 錄音只在雲端、還在等下載的：放回來的是這台自己的那一份，不用雲端的了，跟著這次的修改傳上去（M§117.4）
+        if (ownAudio && meeting.AudioFile.Length > 0)
+            db.Execute("UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND audio_local IN (?, ?)", id, CloudAudioPending, CloudAudioOffloaded);
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", id);
         ReindexMeeting(db, meeting);
 
@@ -401,13 +404,13 @@ public sealed partial class AppDatabase
 
     /// <summary>
     /// 這場的轉錄工作記的都是換掉之前的錄音（伺服器上的工作、只轉到第幾秒）：清掉，不然「重試」會拿回那一份的逐字稿（M§81.1）。
-    /// 回傳還留在伺服器上的（沒做完的；做完的存好逐字稿時就刪了）
+    /// 回傳還留在伺服器上的（沒做完的；做完的存好逐字稿時就刪了）。正在跑的不動（雲端換錄音時可能有；編輯時一定沒有）
     /// </summary>
     static List<string> ForgetTranscriptions(Db db, long meetingId)
     {
-        var jobs = db.Query("SELECT status, payload FROM jobs WHERE meeting_id = ? AND kind = 'transcribe' AND payload IS NOT NULL ORDER BY id", meetingId)
-            .Select(r => (Status: r.Str("status"), Payload: r.Str("payload"))).ToList();
-        db.Execute("UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe'", meetingId);
+        const string which = "meeting_id = ? AND kind = 'transcribe' AND status <> 'running' AND payload IS NOT NULL";
+        var jobs = db.Query($"SELECT status, payload FROM jobs WHERE {which} ORDER BY id", meetingId).Select(r => (Status: r.Str("status"), Payload: r.Str("payload"))).ToList();
+        db.Execute($"UPDATE jobs SET payload = NULL WHERE {which}", meetingId);
         return jobs.Where(j => j.Status != "done").Select(j => JsonRead.Parse(j.Payload)?.Str("remoteId")).OfType<string>().ToList();
     }
 

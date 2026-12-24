@@ -251,7 +251,7 @@ public sealed partial class AppController
             if (original != Paths.AudioPath(meeting)) await SetAside(id, meeting.AudioFile, stamp);
             // 要放回去的位置還有別的檔（編輯過的 wav 壓縮成 m4a 之後沒刪掉）：也移開，不然搬回來時分不出哪一份是編輯前的
             if (original is not null && original == Paths.AudioRelative(record.AudioFile)) await SetAside(id, Path.GetFileName(original), stamp);
-            if (Db.RestoreEdit(id) is not { } outcome) return;
+            if (Db.RestoreEdit(id, original is not null) is not { } outcome) return;
             RemoveServerJobs(outcome.ServerJobs);
             // 分出去的移到垃圾桶了：它的工作不用做完（同 MoveToTrash）
             outcome.Trashed.ForEach(Runner.Cancel);

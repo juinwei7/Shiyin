@@ -200,12 +200,17 @@ public sealed partial class JobRunner
     {
         try
         {
-            var ids = db.CancelJobs(meetingId).ToHashSet();
-            lock (gate)
-                foreach (var r in running.Values.Where(r => ids.Contains(r.Job.Id ?? -1))) r.Cancel.Cancel();
+            Stop(db.CancelJobs(meetingId));
         }
         catch (Exception e) { Log.Error($"cancel failed: {e.GetType().Name}"); }
         Changed?.Invoke();
+    }
+
+    /// <summary>已經在資料庫裡取消的工作（CancelJobs 的回傳）：正在跑的停下來</summary>
+    public void Stop(IReadOnlyCollection<long> ids)
+    {
+        lock (gate)
+            foreach (var r in running.Values.Where(r => ids.Contains(r.Job.Id ?? -1))) r.Cancel.Cancel();
     }
 
     /// <summary>結束 app 時：執行中的工作先改回排隊（不算意外結束，M§20.5），再停止，下次開啟會從頭重跑。等最多 timeout</summary>
@@ -600,12 +605,6 @@ public sealed partial class JobRunner
             if (job.Id is long jobId) lock (gate) localJobs.Remove(jobId);
         }
         if (ran is not { } result) return;
-        // 拿到結果後被取消、會議被丟掉：不存逐字稿、不排後面的整理（同 Mac，每個引擎都經過這裡）；伺服器上那份也刪掉
-        if (!IsStillRunning(job))
-        {
-            RemoveServerJob(serverJob);
-            return;
-        }
         // 只轉錄前段時，會議長度維持整個錄音（播放、資訊列用）
         var savedDuration = trimmed is not null ? Math.Max(meeting.DurationSeconds ?? 0, result.Duration) : result.Duration;
         // 中文會議用簡體時，存檔前才轉（M§47.2、D154）
@@ -615,9 +614,21 @@ public sealed partial class JobRunner
             MeetingId = job.MeetingId, Seq = i, Start = s.Start, End = s.End, Text = settings.Script(s.Text, language), LowConfidence = s.LowConfidence,
             Speaker = result.Speakers[i], Kind = "final", Channel = result.Channels[i],
         }).ToList();
+        // 拿到結果後被取消、會議被丟掉：不存逐字稿、不排後面的整理（同 Mac，每個引擎都經過這裡）；伺服器上那份也刪掉。
+        // 跟存在同一個交易裡看：雲端剛套用別台剪短的版本時會取消這個工作（M§117.3），看完才存的話會把它蓋掉。
         // 整場確認語言換的語言：轉錄成功了才跟逐字稿一起存（M§138.3），之後的整理照新的語言
-        db.SaveTranscript(job.MeetingId, segments, (int)Math.Round(savedDuration, MidpointRounding.AwayFromZero),
-            result.Speakers.Max() ?? 0, result.Voices, transcribedWith, detected is { } heard ? (heard, original) : null);
+        var saved = db.Transaction(() =>
+        {
+            if (!IsStillRunning(job)) return false;
+            db.SaveTranscript(job.MeetingId, segments, (int)Math.Round(savedDuration, MidpointRounding.AwayFromZero),
+                result.Speakers.Max() ?? 0, result.Voices, transcribedWith, detected is { } heard ? (heard, original) : null);
+            return true;
+        });
+        if (!saved)
+        {
+            RemoveServerJob(serverJob);
+            return;
+        }
         if (serverJob is not null)
         {
             if (job.Id is long jobId) db.SetJobPayload(jobId, Encode(payload.With(null, null, original)));

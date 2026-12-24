@@ -127,6 +127,10 @@ public sealed partial class AppController
         _ = Task.Run(cloud.Sync);
     }
 
+    /// <summary>雲端的錄音換過（別台剪過）、這台的還是舊的，新的正在下載：照舊的重新轉錄、辨識說話者，會把剪掉的內容帶回來（M§117.4）</summary>
+    public bool AudioOutdated(long id) =>
+        Cloud is { Enabled: true, Account: { } account } && Db.CloudMeetingOf(id, account)?.AudioPending == true;
+
     /// <summary>要用到錄音的動作（編輯會議、重新轉錄、重新辨識說話者、不再同步這場）：錄音只在雲端時先開始下載、回傳要顯示的說明；有錄音是 null</summary>
     public string? CloudAudioProblem(IEnumerable<long> ids)
     {

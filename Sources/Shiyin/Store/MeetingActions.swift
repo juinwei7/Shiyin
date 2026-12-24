@@ -80,7 +80,7 @@ extension AppModel {
     @discardableResult
     func applyDeviceRetention(now: Date = Date()) -> CompanyPolicy.RetentionResult? {
         guard let policy = CompanyPolicy.account?.deviceRetention else { return nil }
-        let skip: Set<Int64> = recorder.isRecording ? Set([recorder.meetingId].compactMap { $0 }) : []
+        let skip = Set([recorder.isRecording ? recorder.meetingId : nil, editingMeeting, applyingEdit].compactMap { $0 })
         guard let result = try? CompanyPolicy.applyRetention(db: db, policy: policy, skip: skip, now: now) else { return nil }
         guard !result.audioRemoved.isEmpty || !result.trashed.isEmpty else { return result }
         log.info("device retention: \(result.audioRemoved.count) audio removed, \(result.trashed.count) meetings trashed")
@@ -305,7 +305,7 @@ extension AppModel {
 
     func retranscribe() {
         guard let id = selection, readyForAction(id) else { return }
-        guard detail?.meeting.hasAudio == true else {
+        guard detail?.meeting.hasAudio == true, !audioOutdated(id) else {
             noticeMessage = cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新轉錄")
             return
         }
@@ -317,7 +317,7 @@ extension AppModel {
     /// 「重新轉錄…」（選單、升級的提示列）：會整份換掉逐字稿、沒有復原，先確認（R160.4）；還沒有正式逐字稿時直接轉
     func requestRetranscribe() {
         guard let id = selection, readyForAction(id) else { return }
-        guard detail?.meeting.hasAudio == true else { return retranscribe() }
+        guard detail?.meeting.hasAudio == true, !audioOutdated(id) else { return retranscribe() }
         confirmRetranscription(id) { [weak self] in self?.retranscribe() }
     }
 
@@ -339,7 +339,7 @@ extension AppModel {
         guard let meeting = detail?.meeting, let id = meeting.id, let from = meeting.detectedFrom.flatMap(MeetingLanguage.init(rawValue:)),
               readyForAction(id) else { return }
         // 沒有錄音就重新轉錄不了：語言、提示都不動（不然語言改了、逐字稿還是偵測到的語言）
-        guard meeting.hasAudio else {
+        guard meeting.hasAudio, !audioOutdated(id) else {
             noticeMessage = cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新轉錄")
             return
         }
@@ -366,7 +366,7 @@ extension AppModel {
 
     private func rediarizeProblem(_ id: Int64) -> String? {
         guard let detail, detail.meeting.id == id else { return nil }
-        if !detail.meeting.hasAudio { return cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新辨識說話者") }
+        if !detail.meeting.hasAudio || audioOutdated(id) { return cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新辨識說話者") }
         if !detail.segments.contains(where: { $0.kind == "final" }) { return String(localized: "還沒有正式逐字稿，轉錄完成後再試一次") }
         if detail.segments.contains(where: { $0.channel != nil }) { return String(localized: "這場會議是分聲道轉錄的，請用「重新轉錄」") }
         if (try? db.hasActiveJob(id, kind: .rediarize)) == true { return String(localized: "已經在重新辨識說話者了") }

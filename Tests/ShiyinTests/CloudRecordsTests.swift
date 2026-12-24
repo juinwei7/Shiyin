@@ -79,11 +79,26 @@ final class CloudRecordsTests: ShiyinTestCase {
         let id = try insertMeeting(db)
         try db.addToCloud(id, account: account)
         _ = try db.beginCloudUpload(id, account: account)
+        // 上傳到一半 app 被關掉（還標著上傳中）：下一輪開始時改回要上傳，別的帳號的不動
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [])
+        try db.restartCloudUploads("別的帳號")
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [])
+        try db.restartCloudUploads(account)
+        XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
+        _ = try db.beginCloudUpload(id, account: account)
         try db.failCloudUpload(id, account: account)
         // 兩台都改了、這台的比較晚：版本記成雲端的、維持要上傳
-        try db.keepLocalVersion(id, account: account, remoteRevision: 5)
+        try db.keepLocalVersion(id, account: account, remoteRevision: 5, remoteAudioSha: nil)
         XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 5)
+        // 雲端的錄音也換過了（別台編輯過）：這台的錄音要一起重傳；沒換就沿用
+        try db.finishCloudUpload(id, account: account, revision: 5, audioSha: "sha", audioLocal: "1:2")
+        try db.keepLocalVersion(id, account: account, remoteRevision: 6, remoteAudioSha: "sha")
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.audioLocal, "1:2")
+        try db.keepLocalVersion(id, account: account, remoteRevision: 7, remoteAudioSha: "trimmed")
+        XCTAssertNil(try db.cloudMeeting(id, account: account)?.audioLocal)
+        // 記下雲端現在的錄音是哪一份：這台沒有錄音可以傳時沿用它，不會變成沒有錄音
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.audioSha, "trimmed")
 
         // 永久刪除：記下要通知雲端（版本是上次同步的）；還沒上傳過的不記
         try db.finishCloudUpload(id, account: account, revision: 6, audioSha: nil, audioLocal: nil)
@@ -170,14 +185,14 @@ final class CloudRecordsTests: ShiyinTestCase {
         let before = try db.cloudMeeting(target, account: account)
         let beforeMeeting = try db.meeting(target)
         // 最後一步（記雲端的版本）失敗：整個退回，不會變成套用一半、被當成這台改過（design §117.3）
-        XCTAssertThrowsError(try MeetingPackage.apply(file, into: target, db: db) { throw CocoaError(.userCancelled) })
+        XCTAssertThrowsError(try MeetingPackage.apply(file, into: target, db: db, also: { _ in throw CocoaError(.userCancelled) }))
         XCTAssertEqual(try db.meeting(target)?.title, beforeMeeting?.title)
         XCTAssertEqual(try db.segments(target).map(\.text), ["這台的"])
         XCTAssertEqual(try db.cloudMeeting(target, account: account), before)
         // 成功：內容和雲端的版本在同一個交易裡
-        try MeetingPackage.apply(file, into: target, db: db) {
+        try MeetingPackage.apply(file, into: target, db: db, also: { _ in
             try db.markCloudSynced(target, account: self.account, cloudId: "x", revision: 3, audioSha: nil, audioLocal: nil)
-        }
+        })
         XCTAssertEqual(try db.meeting(target)?.title, "別台的標題")
         XCTAssertEqual(try db.segments(target).map(\.text), ["別台的第一句"])
         XCTAssertEqual(try db.cloudMeeting(target, account: account)?.dirty, 0)
@@ -215,6 +230,261 @@ final class CloudRecordsTests: ShiyinTestCase {
         // 別台的整場確認換成日文：一樣當成選過的（這台之後重新轉錄不再偵測、不出提示）
         try MeetingPackage.apply(try package(.ja), into: target, db: db)
         XCTAssertEqual(try state(target), ["ja", "manual", nil])
+    }
+
+    /// 封包沒有逐字稿、這台有（design §117.4）：那一台還沒拿到就改了別的。錄音是同一份（沒有要換、或只是重新轉檔，長度一樣）時
+    /// 這台轉好的逐字稿、說話者、語言留著，要再傳一次；別台剪過（長度不同）的照封包。這台的工作什麼時候算舊的也在這裡
+    @MainActor func testApplyKeepsTheOnlyTranscript() throws {
+        let db = try makeDatabase()
+        func package(transcript: Bool, notes: Bool = false, seconds: Int = 60) throws -> URL {
+            let source = try insertMeeting(db, title: "別台改的")
+            if transcript {
+                try db.saveTranscript(source, segments: [Segment(meetingId: source, seq: 0, start: 0, end: 2, text: "別台轉的", lowConfidence: false, kind: "final")],
+                                      duration: seconds, speakerCount: 1)
+            }
+            var meeting = try XCTUnwrap(db.meeting(source))
+            meeting.title = "別台改的"
+            meeting.titleLocked = true
+            meeting.durationSeconds = seconds
+            try db.updateMeeting(meeting)
+            let bundle = ExportBundle(meeting: meeting, segments: try db.segments(source), speakers: [:], bookmarks: [],
+                                      notes: notes ? MeetingNotes(title: "別台整理的") : nil)
+            let file = Self.home.appendingPathComponent("content-\(UUID().uuidString).shiyin")
+            try MeetingPackage.export(bundle, to: file, includeAudio: false)
+            return file
+        }
+        func apply(_ file: URL, transcript: Bool, notes: Bool = false, audioReplaced: Bool = false) throws -> (Meeting, [String], MeetingPackage.Applied) {
+            let id = try insertMeeting(db, title: "這台的")
+            if transcript {
+                try db.saveTranscript(id, segments: [Segment(meetingId: id, seq: 0, start: 0, end: 2, text: "おはよう", lowConfidence: false, speaker: 1, kind: "final")],
+                                      duration: 61, speakerCount: 1, detected: (.ja, .zh))
+                try db.renameSpeaker(id, idx: 1, name: "Amy")
+            }
+            if notes { try db.saveNotes(id, notes: MeetingNotes(title: "這台整理的"), by: "claude", reason: "") }
+            var applied: MeetingPackage.Applied?
+            try MeetingPackage.apply(file, into: id, db: db, audioReplaced: audioReplaced, also: { applied = $0 })
+            XCTAssertEqual(try db.meeting(id)?.title, "別台改的")
+            return (try XCTUnwrap(db.meeting(id)), try db.segments(id).map(\.text) + db.speakers(id).map(\.name), try XCTUnwrap(applied))
+        }
+        // 這台有、封包沒有，錄音是同一份：留著，要傳回去
+        for replaced in [false, true] {
+            let (meeting, content, applied) = try apply(package(transcript: false), transcript: true, notes: true, audioReplaced: replaced)
+            XCTAssertEqual(content, ["おはよう", "Amy"])
+            XCTAssertEqual([meeting.language, meeting.languageSource, meeting.detectedFrom], ["ja", "detected", "zh"])
+            XCTAssertEqual(meeting.durationSeconds, 61)
+            XCTAssertEqual(meeting.decodedNotes?.title, "這台整理的")
+            XCTAssertEqual(applied, MeetingPackage.Applied(merged: true, jobsObsolete: false))
+        }
+        // 別台剪過：照封包（沒有逐字稿），這台正在跑的不算了
+        let (trimmed, gone, cut) = try apply(package(transcript: false, seconds: 30), transcript: true, notes: true, audioReplaced: true)
+        XCTAssertEqual(gone, [])
+        XCTAssertEqual(trimmed.durationSeconds, 30)
+        XCTAssertEqual(cut, MeetingPackage.Applied(merged: false, jobsObsolete: true))
+        // 兩邊都有：照封包；只有會議紀錄是這台才有的也要傳回去
+        XCTAssertEqual(try apply(package(transcript: true, notes: true), transcript: true).2, MeetingPackage.Applied())
+        XCTAssertEqual(try apply(package(transcript: true), transcript: true, notes: true).2, MeetingPackage.Applied(merged: true))
+        // 別台先轉錄好了：這台第一次的轉錄不用了；都沒有的照樣轉
+        XCTAssertEqual(try apply(package(transcript: true), transcript: false).2, MeetingPackage.Applied(jobsObsolete: true))
+        XCTAssertEqual(try apply(package(transcript: false), transcript: false).2, MeetingPackage.Applied())
+        // 還沒正式轉錄：即時逐字稿留著
+        let live = try insertMeeting(db)
+        try db.appendLiveSegment(live, start: 0, end: 2, text: "即時的那句")
+        try MeetingPackage.apply(package(transcript: false), into: live, db: db)
+        XCTAssertEqual(try db.meeting(live)?.title, "別台改的")
+        XCTAssertEqual(try db.segments(live, kind: "live").map(\.text), ["即時的那句"])
+    }
+
+    /// 這台比較晚改、還沒有逐字稿（design §117.4）：雲端那一份的逐字稿、說話者、語言、長度、會議紀錄拿來補，標題照這台的；
+    /// 錄音不是同一個檔、長度也不一樣（剪過）的對不上，不拿；這台自己有的不動
+    @MainActor func testFillTakesTheOtherTranscript() throws {
+        let db = try makeDatabase()
+        let source = try insertMeeting(db, title: "別台的")
+        try db.saveTranscript(source, segments: [Segment(meetingId: source, seq: 0, start: 0, end: 2, text: "おはよう", lowConfidence: false, speaker: 1, kind: "final")],
+                              duration: 61, speakerCount: 1, detected: (.ja, .zh))
+        let bundle = ExportBundle(meeting: try XCTUnwrap(db.meeting(source)), segments: try db.segments(source), speakers: [1: "Amy"], bookmarks: [],
+                                  notes: MeetingNotes(title: "別台整理的"))
+        let file = Self.home.appendingPathComponent("content-\(UUID().uuidString).shiyin")
+        try MeetingPackage.export(bundle, to: file, includeAudio: false)
+        func fill(seconds: Int, otherAudio: Bool, line: String? = nil, notes: String? = nil, draft: Bool = false) throws -> (filled: Bool, meeting: Meeting, content: [String]) {
+            let id = try insertMeeting(db, title: "這台的")
+            if let line {
+                try db.saveTranscript(id, segments: [Segment(meetingId: id, seq: 0, start: 0, end: 2, text: line, lowConfidence: false, kind: "final")], duration: seconds, speakerCount: 0)
+            }
+            if let notes { try db.saveNotes(id, notes: MeetingNotes(title: notes), by: "claude", reason: "", source: draft ? .draft : .generated) }
+            var meeting = try XCTUnwrap(db.meeting(id))
+            meeting.title = "這台改的"
+            meeting.titleLocked = true
+            meeting.userNotes = "這台的筆記"
+            meeting.durationSeconds = seconds
+            try db.updateMeeting(meeting)
+            var filled: Bool?
+            try MeetingPackage.fill(file, into: id, db: db, otherAudio: otherAudio, check: {}) { filled = $0 }
+            meeting = try XCTUnwrap(db.meeting(id))
+            XCTAssertEqual([meeting.title, meeting.userNotes], ["這台改的", "這台的筆記"])
+            return (try XCTUnwrap(filled), meeting, try db.segments(id).map(\.text) + db.speakers(id).map(\.name))
+        }
+        for otherAudio in [false, true] {
+            let (filled, meeting, content) = try fill(seconds: 60, otherAudio: otherAudio, notes: otherAudio ? "草稿" : nil, draft: otherAudio)
+            XCTAssertTrue(filled)
+            XCTAssertEqual(content, ["おはよう", "Amy"])
+            XCTAssertEqual([meeting.language, meeting.languageSource], ["ja", "manual"])
+            XCTAssertEqual([meeting.durationSeconds, meeting.notesDraft], [61, 0])
+            XCTAssertEqual(meeting.decodedNotes?.title, "別台整理的")
+        }
+        let kept = try fill(seconds: 60, otherAudio: false, notes: "這台整理的")
+        XCTAssertEqual([kept.meeting.decodedNotes?.title, kept.content.first], ["這台整理的", "おはよう"])
+        for (seconds, line) in [(30, nil), (60, "這台轉的")] as [(Int, String?)] {
+            let (filled, meeting, content) = try fill(seconds: seconds, otherAudio: true, line: line)
+            XCTAssertFalse(filled)
+            XCTAssertEqual(content, line.map { [$0] } ?? [])
+            XCTAssertEqual([meeting.language, "\(meeting.durationSeconds ?? 0)"], ["zh", "\(seconds)"])
+            XCTAssertNil(meeting.decodedNotes)
+        }
+        // 下載的這段時間這台又改了：整個不動
+        let id = try insertMeeting(db)
+        XCTAssertThrowsError(try MeetingPackage.fill(file, into: id, db: db, otherAudio: false, check: { throw RecordsRemoteNotReady() }) { _ in XCTFail() })
+        XCTAssertEqual(try db.segments(id).count, 0)
+    }
+
+    /// 別台來的一份怎麼處理（design §117.4、§124.7）：這台還沒傳的修改跟它比時間；沒有逐字稿的先拿來補；錄音跟著贏的那一份。
+    /// 剛接上另一邊那場（打開關了很久的 iCloud）一律比時間，舊的不能蓋掉新的
+    func testPlanForAnotherDevicesVersion() throws {
+        let db = try makeDatabase()
+        try FileManager.default.createDirectory(at: Paths.audioDir, withIntermediateDirectories: true)
+        let (pending, offloaded) = (AppDatabase.cloudAudioPending, AppDatabase.cloudAudioOffloaded)
+        /// 這台的一場：2026-12-02 改的，上次同步的錄音是 sha「one」；synced 是同步時記下的錄音（"own" 是現在這個檔）
+        func meeting(line: Bool = true, dirty: Bool = true, synced: String? = "own", channel: String? = nil) throws -> Int64 {
+            let id = try db.insertMeeting(Meeting(meetingDate: "2026-12-01", sourceFilename: "週會", durationSeconds: 60, templateId: "general", source: "import"),
+                                          audioExtension: "m4a").id!
+            let audio = try XCTUnwrap(db.meeting(id)).audioURL
+            try Data("錄音".utf8).write(to: audio)
+            if line { try db.saveTranscript(id, segments: [Segment(meetingId: id, seq: 0, start: 0, end: 2, text: "大家好", lowConfidence: false, kind: "final")], duration: 60, speakerCount: 1) }
+            try db.markCloudSynced(id, account: channel ?? account, cloudId: "cloud\(id)", revision: 1, audioSha: "one", audioLocal: synced == "own" ? CloudAudio.signature(audio) : synced)
+            try db.setCloudVersion(id, "local", editedAt: "2026-12-02T00:00:00Z")
+            if dirty { try db.markCloudChanged(id, account: channel ?? account) }
+            return id
+        }
+        func plan(_ id: Int64?, day: String = "2026-12-01", sha: String? = "one", version: String = "remote") throws -> CloudRecords.Plan {
+            let record = try XCTUnwrap(RemoteRecord(["id": "cloud", "revision": 2, "meta": ["version": version, "editedAt": day + "T00:00:00Z"],
+                                                     "audio": sha.map { ["sha256": $0] } as Any] as [String: Any]))
+            let cloud = try id.flatMap { try db.cloudMeeting($0, account: account) }
+            return try CloudRecords.plan(record, local: id, ownLink: cloud != nil, cloud: cloud, db: db)
+        }
+        func own(_ id: Int64) -> String? { (try? db.meeting(id)).flatMap { CloudAudio.signature($0.audioURL) } }
+        let later = "2026-12-03"
+        // 這台沒有的、沒改過的：照它；錄音換了就下載
+        XCTAssertEqual(try plan(nil), .take(audioLocal: pending))
+        XCTAssertEqual(try plan(nil, sha: nil), .take(audioLocal: nil))
+        let clean = try meeting(dirty: false)
+        XCTAssertEqual(try plan(clean), .take(audioLocal: own(clean)))
+        XCTAssertEqual(try plan(clean, sha: "two"), .take(audioLocal: pending))
+        XCTAssertEqual(try plan(clean, version: "local"), .same(audioLocal: own(clean)))
+        // 兩台都改了：比較晚的贏
+        let edited = try meeting()
+        XCTAssertEqual(try plan(edited), .keep)
+        XCTAssertEqual(try plan(edited, sha: "two"), .keep)
+        XCTAssertEqual(try plan(edited, day: later), .take(audioLocal: own(edited)))
+        XCTAssertEqual(try plan(edited, day: later, sha: "two"), .take(audioLocal: pending))
+        // 這台剪過、還原過（沒有記是哪一份）還沒傳：雲端的錄音看起來沒有變，也要換回來
+        for synced in ["剪之前的", nil] {
+            let trimmed = try meeting(synced: synced)
+            XCTAssertEqual(try plan(trimmed), .keep)
+            XCTAssertEqual(try plan(trimmed, day: later), .take(audioLocal: pending))
+            XCTAssertEqual(try plan(trimmed, day: later, sha: nil), .take(audioLocal: nil))
+        }
+        // 這台沒有自己的錄音：雲端的換過就照雲端的；沒換、雲端也沒有錄音的留這台的
+        for synced in [pending, offloaded] {
+            let elsewhere = try meeting(synced: synced)
+            XCTAssertEqual(try plan(elsewhere), .keep)
+            XCTAssertEqual(try plan(elsewhere, sha: nil), .keep)
+            XCTAssertEqual(try plan(elsewhere, sha: "two"), .take(audioLocal: pending))
+            XCTAssertEqual(try plan(elsewhere, day: later), .take(audioLocal: synced))
+        }
+        // 比較晚、但還沒有逐字稿：先拿來補；錄音換過的要比長度
+        XCTAssertEqual(try plan(meeting(line: false)), .fill(otherAudio: false))
+        XCTAssertEqual(try plan(meeting(line: false, synced: offloaded)), .fill(otherAudio: false))
+        XCTAssertEqual(try plan(meeting(line: false), sha: "two"), .fill(otherAudio: true))
+        XCTAssertEqual(try plan(meeting(line: false, synced: "剪之前的")), .fill(otherAudio: true))
+        let untranscribed = try meeting(line: false)
+        XCTAssertEqual(try plan(untranscribed, day: later), .take(audioLocal: own(untranscribed)))
+        // 剛接上另一邊那場：沒有還沒傳的修改也比時間；這台的錄音還沒下載好也一樣
+        for synced in ["own", pending, offloaded] {
+            let other = try meeting(dirty: false, synced: synced, channel: "https://it.example.com it@example.com")
+            XCTAssertEqual(try plan(other, sha: "icloud"), .keep)
+            XCTAssertEqual(try plan(other, day: later, sha: "icloud"), .take(audioLocal: pending))
+            XCTAssertEqual(try plan(other, version: "local"), .same(audioLocal: synced == "own" ? own(other) : synced))
+        }
+    }
+
+    /// 雲端紀錄、iCloud 都開著（design §124.7）：另一邊剪過的錄音還在下載時，這一邊先不傳（配的會是舊的錄音）；
+    /// 另一邊也有還沒傳的修改（先傳才會下載）、只留在雲端的、沒有打開的不等
+    func testWaitsForTheRecordingFromTheOtherSide() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        func waits() -> Bool { CloudRecords.awaitsAudio(id, from: [account], db: db) }
+        XCTAssertFalse(waits())
+        try db.markCloudSynced(id, account: icloud, cloudId: "cloud", revision: 1, audioSha: "one", audioLocal: "1:2")
+        try db.markCloudSynced(id, account: account, cloudId: "cloud", revision: 2, audioSha: "two", audioLocal: AppDatabase.cloudAudioPending)
+        XCTAssertTrue(waits())
+        XCTAssertFalse(CloudRecords.awaitsAudio(id, from: [], db: db))
+        try db.markCloudChanged(id, account: account)
+        XCTAssertFalse(waits())
+        try db.markCloudSynced(id, account: account, cloudId: "cloud", revision: 3, audioSha: "two", audioLocal: AppDatabase.cloudAudioOffloaded)
+        XCTAssertFalse(waits())
+        // 下載好了：這一邊要傳（內容和錄音一起）
+        try db.markCloudSynced(id, account: account, cloudId: "cloud", revision: 3, audioSha: "two", audioLocal: AppDatabase.cloudAudioPending)
+        try db.setCloudAudioFile(id, file: "\(id).m4a", account: account, cloudId: "cloud", revision: 3, sha: "two", local: "3:4")
+        XCTAssertFalse(waits())
+        XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.dirty, 1)
+    }
+
+    /// 別台剪過的錄音還在等下載、或這台的只留在雲端時還原（design §117.4）：放回來的是這台自己的錄音，每個帳號都不用雲端那一份了、
+    /// 跟著這次的修改傳上去；編輯前的錄音不在了，沒有東西可以放回來的照舊
+    func testRestoreStopsWaitingForTheOtherRecording() throws {
+        let db = try makeDatabase()
+        for (kept, state) in [true, false].flatMap({ kept in [AppDatabase.cloudAudioPending, AppDatabase.cloudAudioOffloaded].map { (kept, $0) } }) {
+            let id = try db.insertMeeting(Meeting(meetingDate: "2026-12-01", sourceFilename: "週會", durationSeconds: 60, templateId: "general", source: "import"),
+                                          audioExtension: "m4a").id!
+            _ = try db.applyEdit(id, plan: EditPlan(pieces: [.init(meetingId: id, start: 0, end: 30)]), cut: nil, splitTitle: "", audioExtension: "m4a")
+            for account in [account, "icloud _abc"] {
+                try db.markCloudSynced(id, account: account, cloudId: "cloud\(id)", revision: 2, audioSha: "trimmed again", audioLocal: state)
+            }
+            XCTAssertNotNil(try db.restoreEdit(id, ownAudio: kept))
+            for account in [account, "icloud _abc"] {
+                let link = try XCTUnwrap(db.cloudMeeting(id, account: account))
+                XCTAssertEqual(link.audioLocal, kept ? nil : state)
+                XCTAssertEqual(link.dirty, 1)
+            }
+        }
+    }
+
+    /// 雲端換了錄音（別台編輯過，§81.1）：這台沒轉成的轉錄記的是換掉之前的那一份，清掉、伺服器上的刪掉；正在跑的不動；
+    /// 等著下載同一份（本機只留最近的錄音）、錄音沒換的照舊
+    func testReplacedRecordingForgetsFinishedTranscriptions() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        func mark(_ sha: String, _ local: String) throws -> [String] {
+            try db.markCloudSynced(id, account: account, cloudId: "cloud", revision: 1, audioSha: sha, audioLocal: local)
+        }
+        func payloads() throws -> [String?] {
+            try db.pool.read { try Row.fetchAll($0, sql: "SELECT payload FROM jobs ORDER BY id").map { $0["payload"] } }
+        }
+        XCTAssertEqual(try mark("one", AppDatabase.cloudAudioOffloaded), [])
+        for remote in ["failed", "running"] { try db.enqueue(id, kind: .transcribe, payload: #"{"remoteId":"\#(remote)"}"#) }
+        try db.pool.write { try $0.execute(sql: "UPDATE jobs SET status = CASE WHEN payload LIKE '%failed%' THEN 'failed' ELSE 'running' END") }
+        let before = try payloads()
+        XCTAssertTrue(try db.requestCloudAudio([id]))
+        XCTAssertEqual(try mark("one", AppDatabase.cloudAudioPending), [])
+        XCTAssertEqual(try mark("one", "3:4"), [])
+        XCTAssertEqual(try payloads(), before)
+        XCTAssertEqual(try mark("two", AppDatabase.cloudAudioPending), ["failed"])
+        XCTAssertEqual(try payloads(), [nil, before[1]])
+        // 這台剪過、結果照雲端的：雲端的錄音沒換，這台的要換回去
+        try db.pool.write { try $0.execute(sql: "UPDATE jobs SET status = 'failed'") }
+        XCTAssertEqual(try mark("two", "5:6"), [])
+        XCTAssertEqual(try mark("two", AppDatabase.cloudAudioPending), ["running"])
+        XCTAssertEqual(try mark("two", AppDatabase.cloudAudioPending), [])
     }
 
     /// 兩個帳號（雲端紀錄、iCloud，design §124.7）：改了兩邊都標、內容版本換新的；套用一邊的版本後那一邊乾淨、另一邊要上傳（轉過去）
@@ -375,6 +645,14 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(a, account: account)?.dirty, 0)
         XCTAssertEqual(try db.cloudMeeting(b, account: account)?.dirty, 1)   // 雲端紀錄那邊沒有這份錄音：要傳
         XCTAssertEqual(try db.meeting(b)?.audioFile, "\(b).m4a")
+        // 另一邊也在等下載，是另一份錄音：現在這份就是，跟著內容傳過去，不能沿用那邊舊的
+        let c = try insertMeeting(db)
+        try db.markCloudSynced(c, account: icloud, cloudId: "ic", revision: 2, audioSha: "new", audioLocal: AppDatabase.cloudAudioPending)
+        try db.markCloudSynced(c, account: account, cloudId: "sc", revision: 5, audioSha: "other", audioLocal: AppDatabase.cloudAudioPending)
+        try db.setCloudAudioFile(c, file: "\(c).m4a", account: icloud, cloudId: "ic", revision: 2, sha: "new", local: "3:4")
+        XCTAssertEqual(try db.cloudMeeting(c, account: icloud)?.audioLocal, "3:4")
+        XCTAssertNil(try db.cloudMeeting(c, account: account)?.audioLocal)
+        XCTAssertEqual(try db.cloudMeeting(c, account: account)?.dirty, 1)
     }
 
     /// 下載錄音的這幾分鐘使用者改了這場：錄音放好，那次的修改還是要上傳（2026-12-22 code review：原本整個標成同步好）

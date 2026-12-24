@@ -48,7 +48,7 @@ enum CompanyPolicy {
     }
 
     /// 照天數處理：超過 audioDays 的刪錄音檔（逐字稿、紀錄留著；編輯前的快照有錄音，一起刪），超過 meetingDays 的移到垃圾桶。
-    /// skip：錄音中、有轉錄或整理工作還沒完成的會議
+    /// skip：錄音中、正在編輯的會議；有轉錄或整理工作還沒完成的也跳過
     static func applyRetention(db: AppDatabase, policy: EnterpriseServer.DeviceRetention, skip: Set<Int64>, now: Date = Date()) throws -> RetentionResult {
         var result = RetentionResult()
         let busy = skip.union(try db.meetingsWithPendingJobs())
@@ -64,9 +64,12 @@ enum CompanyPolicy {
         // 錄音的規則也管垃圾桶裡的會議：不然移到垃圾桶的錄音還會多留 30 天
         if let days = policy.audioDays, days > 0 {
             for meeting in try db.meetingsIncludingTrash() where older(meeting, than: days, now: now) {
-                guard let id = meeting.id, !busy.contains(id), !meeting.audioFile.isEmpty else { continue }
-                try? FileManager.default.removeItem(at: meeting.audioURL)
-                if let edit = try db.editRecord(id) {
+                guard let id = meeting.id, !busy.contains(id) else { continue }
+                // 錄音只留在雲端的（§127）這台沒有現在的錄音，編輯前的那份還在，一樣要刪
+                let edit = try db.editRecord(id)
+                guard !meeting.audioFile.isEmpty || edit?.audioFile.isEmpty == false else { continue }
+                if !meeting.audioFile.isEmpty { try? FileManager.default.removeItem(at: meeting.audioURL) }
+                if let edit {
                     if !edit.audioFile.isEmpty { try? FileManager.default.removeItem(at: Paths.audioDir.appendingPathComponent(edit.audioFile)) }
                     try db.deleteEditRecord(id)
                 }

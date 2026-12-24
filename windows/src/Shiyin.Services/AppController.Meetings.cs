@@ -245,18 +245,18 @@ public sealed partial class AppController
 
     /// <summary>
     /// 「重新轉錄…」（選單、升級的提示列）要不要先確認（R160.21、M§140）：會換掉正式逐字稿、不能復原時 true；
-    /// 還沒有正式逐字稿（只有即時的、轉錄失敗）、沒有錄音時 false，直接 Retranscribe。現在不能轉是 null（原因已經提示了）
+    /// 還沒有正式逐字稿（只有即時的、轉錄失敗）、沒有錄音（或還在下載新的）時 false，直接 Retranscribe。現在不能轉是 null（原因已經提示了）
     /// </summary>
     public bool? RetranscribeReplaces(long id)
     {
         if (!ReadyForAction(id)) return null;
-        return Db.Meeting(id) is { } meeting && Paths.HasAudio(meeting) && Db.Segments(id).Count > 0;
+        return Db.Meeting(id) is { } meeting && Paths.HasAudio(meeting) && !AudioOutdated(id) && Db.Segments(id).Count > 0;
     }
 
     public void Retranscribe(long id)
     {
         if (!ReadyForAction(id)) return;
-        if (Db.Meeting(id) is not { } meeting || !Paths.HasAudio(meeting))
+        if (Db.Meeting(id) is not { } meeting || !Paths.HasAudio(meeting) || AudioOutdated(id))
         {
             // 錄音只在雲端（本機只留最近的錄音，R152.3）：先開始下載、說明
             Notice?.Invoke(CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新轉錄"));
@@ -272,7 +272,7 @@ public sealed partial class AppController
     {
         if (Db.Meeting(id) is not { DetectedFrom: { } code } meeting || MeetingLanguages.Parse(code) is not { } from || !ReadyForAction(id)) return;
         // 沒有錄音就重新轉錄不了：語言、提示都不動（不然語言改了、逐字稿還是偵測到的語言）
-        if (!Paths.HasAudio(meeting))
+        if (!Paths.HasAudio(meeting) || AudioOutdated(id))
         {
             Notice?.Invoke(CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新轉錄"));
             return;
@@ -299,7 +299,7 @@ public sealed partial class AppController
     string? RediarizeProblem(long id)
     {
         if (MeetingDetail.Load(Db, id) is not { } detail) return null;
-        if (!Paths.HasAudio(detail.Meeting)) return CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新辨識說話者");
+        if (!Paths.HasAudio(detail.Meeting) || AudioOutdated(id)) return CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新辨識說話者");
         if (!detail.Segments.Any(s => s.Kind == "final")) return L.T("還沒有正式逐字稿，轉錄完成後再試一次");
         if (detail.Segments.Any(s => s.Channel is not null)) return L.T("這場會議是分聲道轉錄的，請用「重新轉錄」");
         if (Db.HasActiveJob(id, JobKind.Rediarize)) return L.T("已經在重新辨識說話者了");

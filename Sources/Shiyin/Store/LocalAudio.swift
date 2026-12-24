@@ -37,6 +37,14 @@ extension AppModel {
         for channel in CloudRecords.all where channel.enabled { Task { await channel.sync() } }
     }
 
+    /// 雲端的錄音換過（別台剪過）、這台的還是舊的，新的正在下載：照舊的重新轉錄、辨識說話者，會把剪掉的內容帶回來（design §117.4）
+    func audioOutdated(_ id: Int64) -> Bool {
+        CloudRecords.all.contains { channel in
+            guard channel.enabled, let account = channel.account else { return false }
+            return (try? db.cloudMeeting(id, account: account))?.audioPending == true
+        }
+    }
+
     /// 要用到錄音的動作（編輯會議、重新轉錄、重新辨識說話者）：錄音只在雲端時先開始下載、回傳要顯示的說明；有錄音是 nil
     func cloudAudioProblem(_ ids: [Int64]) -> String? {
         let inCloud = ids.filter { (try? db.audioInCloud($0)) == true }

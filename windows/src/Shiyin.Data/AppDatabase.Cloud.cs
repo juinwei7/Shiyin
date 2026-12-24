@@ -23,6 +23,8 @@ public sealed partial class AppDatabase
         public bool AudioPending => AudioLocal == CloudAudioPending;
         /// <summary>這台不留錄音、要聽再下載（R152、M§127）</summary>
         public bool AudioOffloaded => AudioLocal == CloudAudioOffloaded;
+        /// <summary>雲端的這一版會不會把這台的錄音換掉（audioLocal 是套用之後的狀態）：本來就在等同一份（移走之後要聽、上次還沒下載好）的不算</summary>
+        public bool Replaces(string? audioSha, string? audioLocal) => audioLocal == CloudAudioPending && (AudioSha != audioSha || !AudioPending);
     }
 
     public const string CloudAudioPending = "pending";
@@ -116,22 +118,44 @@ public sealed partial class AppDatabase
     public void FailCloudUpload(long id, string account) =>
         Write(db => db.Execute("UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND account = ? AND dirty = 2", id, account));
 
+    /// <summary>上傳到一半 app 被關掉，還標著上傳中的：重新傳。一輪開始時叫（同時只有一輪，這時還標著的都是上次留下的）</summary>
+    public void RestartCloudUploads(string account) =>
+        Write(db => db.Execute("UPDATE cloud_links SET dirty = 1 WHERE account = ? AND dirty = 2", account));
+
     /// <summary>v27 之前記的衝突（M§117.4）：清掉、維持要上傳，回傳清了幾場（有的話呼叫的人從頭拉一次，照時間重新比）</summary>
     public int ClearCloudConflicts(string account) => Write(db => db.Execute("""
         UPDATE cloud_links SET conflict = NULL, conflict_version = NULL, dirty = 1 WHERE account = ? AND conflict IS NOT NULL
         """, account));
 
-    /// <summary>兩台都改了、這台的比較晚（M§117.4）：版本記成雲端的、維持要上傳，推的時候蓋掉雲端的</summary>
-    public void KeepLocalVersion(long id, string account, int remoteRevision) => Write(db =>
-        db.Execute("UPDATE cloud_links SET revision = ?, conflict = NULL, dirty = 1 WHERE meeting_id = ? AND account = ?", remoteRevision, id, account));
+    /// <summary>
+    /// 兩台都改了、這台的比較晚（M§117.4）：版本、錄音記成雲端的、維持要上傳，推的時候蓋掉雲端的。
+    /// 雲端的錄音也換過了（別台編輯過）：這台的錄音一起重傳，不能沿用雲端那一份
+    /// </summary>
+    public void KeepLocalVersion(long id, string account, int remoteRevision, string? remoteAudioSha) => Write(db => db.Execute("""
+        UPDATE cloud_links SET revision = ?, conflict = NULL, dirty = 1, audio_local = CASE WHEN audio_sha IS ? THEN audio_local END, audio_sha = ?
+        WHERE meeting_id = ? AND account = ?
+        """, remoteRevision, remoteAudioSha, remoteAudioSha, id, account));
 
-    /// <summary>從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給。這場這個帳號還沒有 link 就建一列</summary>
-    public void MarkCloudSynced(long id, string account, string cloudId, int revision, string? audioSha, string? audioLocal) => Write(db => db.Execute("""
-        INSERT INTO cloud_links (meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local, excluded)
-        VALUES (?, ?, ?, ?, 0, NULL, ?, ?, 0)
-        ON CONFLICT(meeting_id, account) DO UPDATE SET cloud_id = excluded.cloud_id, revision = excluded.revision, dirty = 0,
-            conflict = NULL, audio_sha = excluded.audio_sha, audio_local = excluded.audio_local, excluded = 0
-        """, id, account, cloudId, revision, audioSha, audioLocal));
+    /// <summary>
+    /// 從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給。這場這個帳號還沒有 link 就建一列。
+    /// 這台的錄音要換掉了（別台編輯過，或這台的不算、照雲端的）：這台沒轉成的轉錄記的是換掉之前的那一份，一起清掉（M§81.1）；
+    /// 回傳還留在伺服器上的，交易之後請伺服器刪掉
+    /// </summary>
+    public List<string> MarkCloudSynced(long id, string account, string cloudId, int revision, string? audioSha, string? audioLocal) => Write(db =>
+    {
+        var replaced = CloudMeetingOf(id, account)?.Replaces(audioSha, audioLocal) ?? audioLocal == CloudAudioPending;
+        db.Execute("""
+            INSERT INTO cloud_links (meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local, excluded)
+            VALUES (?, ?, ?, ?, 0, NULL, ?, ?, 0)
+            ON CONFLICT(meeting_id, account) DO UPDATE SET cloud_id = excluded.cloud_id, revision = excluded.revision, dirty = 0,
+                conflict = NULL, audio_sha = excluded.audio_sha, audio_local = excluded.audio_local, excluded = 0
+            """, id, account, cloudId, revision, audioSha, audioLocal);
+        return replaced ? ForgetTranscriptions(db, id) : [];
+    });
+
+    /// <summary>套用別台的版本時留了這台才有的東西（M§117.4）：這個帳號要再傳一次</summary>
+    public void MarkCloudChanged(long id, string account) =>
+        Write(db => db.Execute("UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND account = ?", id, account));
 
     /// <summary>這場的內容版本（推的時候放 meta 的 version，M§124.7）</summary>
     public string? CloudVersion(long id) => Read(db => db.Scalar("SELECT cloud_version FROM meetings WHERE id = ?", id) as string);
@@ -164,6 +188,8 @@ public sealed partial class AppDatabase
         db.Execute("UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", file, Clock.Now(), id);
         db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
         db.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", editedAt, id);
+        // 別的帳號也在等錄音：現在這份就是，跟著內容傳過去（還記成等著下載的話會沿用那邊舊的）
+        db.Execute("UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND account <> ? AND audio_local = ?", id, account, CloudAudioPending);
         foreach (var (other, dirty) in before)
             db.Execute("UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?", local, dirty, id, other);
         db.Execute("""

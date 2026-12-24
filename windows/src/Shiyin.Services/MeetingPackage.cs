@@ -190,9 +190,11 @@ public static class MeetingPackage
     /// 雲端紀錄（M§117.3）：把別台的版本套用到這台已經有的那場。會議的資訊、段落、說話者的名字、重點、筆記、會議紀錄、
     /// 參考文件、畫面換成封包的；這台才有的（說話者連到的認識的人、聲紋）照舊。錄音由呼叫的人處理（同 Mac 的 MeetingPackage.apply）。
     /// check 在交易的最前面叫：丟例外就整個不套用（下載、解壓縮的這段時間這台又改了）。
-    /// 整個是一個交易，also 在同一個交易的最後叫（記資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來
+    /// 整個是一個交易，also 在同一個交易的最後叫（記資料夾、垃圾桶、雲端的版本）：中途失敗、app 被結束，資料庫就是套用前的樣子，下一輪重來。
+    /// 封包沒有逐字稿、這台有，錄音是同一份（M§117.4）：那一台還沒拿到就改了別的，這台轉好的留著（說話者、語言、長度是一起的）
     /// </summary>
-    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths, Action? also = null, Action? check = null)
+    /// <param name="audioReplaced">套用之後這台的錄音要換成雲端那一份</param>
+    public static void Apply(string path, long id, AppDatabase db, ShiyinPaths paths, Action<Applied>? also = null, Action? check = null, bool audioReplaced = false)
     {
         using var zip = OpenZip(path);
         var (info, segments, _, documents) = Unpack(zip);   // 讀、檢查在交易外面
@@ -204,31 +206,25 @@ public static class MeetingPackage
             {
                 if (db.Meeting(id) is not { } meeting) return;
                 check?.Invoke();
+                var had = db.Segments(id).Count > 0;
+                var same = SameRecording(info, meeting, audioReplaced);
+                var keep = had && same && segments.Count == 0;
+                var applied = new Applied(
+                    Merged: keep || (same && info.Notes is null && MeetingNotes.Decode(meeting.Notes) is not null),
+                    JobsObsolete: (audioReplaced && !keep) || (!had && segments.Count > 0));
                 meeting.Title = info.Title;
                 meeting.TitleLocked = info.TitleLocked;
                 meeting.MeetingDate = info.MeetingDate;
                 meeting.Participants = info.Participants;
                 meeting.SourceFilename = info.SourceFilename;
-                meeting.DurationSeconds = info.DurationSeconds;
+                if (!keep) meeting.DurationSeconds = info.DurationSeconds;
                 meeting.TemplateId = info.TemplateId;
                 meeting.UserNotes = info.UserNotes;
                 meeting.Channels = info.Channels;
-                var language = info.Language ?? "zh";
-                // 別台改了語言（自己選的或偵測換的）：照它、當成選過的，「這場聽起來是…」的提示不留（M§138.3，同 Mac）
-                if (meeting.Language != language)
-                {
-                    meeting.LanguageSource = LanguageSource.Manual.Code();
-                    meeting.DetectedFrom = null;
-                }
-                meeting.Language = language;
+                if (!keep) SetLanguage(meeting, info);
                 db.UpdateMeeting(meeting);
-                // 段落：說話者的名字、連到的人照編號保留，再換成封包的名字
-                var speakerCount = Math.Max(info.Speakers.Select(s => s.Idx).DefaultIfEmpty(0).Max(), segments.Select(s => s.Speaker ?? 0).DefaultIfEmpty(0).Max());
-                db.SaveTranscript(id, segments.Select((s, i) => new Segment
-                {
-                    MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence, Speaker = s.Speaker, Kind = "final",
-                }).ToList(), info.DurationSeconds ?? 0, speakerCount);
-                foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
+                // 封包沒有逐字稿、錄音是同一份：這台的留著，還沒正式轉錄時的即時逐字稿也是
+                if (segments.Count > 0 || !same) ReplaceLines(id, info, segments, db);
                 foreach (var bookmark in db.Bookmarks(id)) db.DeleteBookmark(bookmark.Id!.Value);
                 foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
                 // 會議紀錄一樣就不存（不多一個版本紀錄）
@@ -239,7 +235,7 @@ public static class MeetingPackage
                     if (db.DeleteDocumentRow(document.Id!.Value) is { } gone) removed.Add(gone);
                 foreach (var (doc, entry) in documents)
                     created.Add(DocumentStore.Save(entry, doc.Name, DocumentKinds.Parse(doc.Kind)!.Value, doc.Pages, doc.Ocr, id, db, paths, doc.At));
-                also?.Invoke();
+                also?.Invoke(applied);
             });
         }
         catch
@@ -249,6 +245,62 @@ public static class MeetingPackage
         }
         foreach (var document in removed) DeleteDocumentFolder(document, paths);
     }
+
+    /// <summary>
+    /// 這台改得比較晚、但還沒有逐字稿（M§117.4）：雲端那一份的拿過來（說話者、語言、長度是一起的），會議紀錄這台沒有、或只有草稿時也拿；
+    /// 標題、日期、筆記這些照這台的。also 在同一個交易的最後叫，帶有沒有拿到（同 Mac 的 MeetingPackage.fill）
+    /// </summary>
+    /// <param name="otherAudio">雲端的錄音跟這台的不是同一個檔：長度也不一樣（剪過）的話逐字稿對不上，不拿</param>
+    public static void Fill(string path, long id, AppDatabase db, Action<bool> also, Action check, bool otherAudio)
+    {
+        using var zip = OpenZip(path);
+        var (info, segments, _, _) = Unpack(zip);
+        db.Transaction(() =>
+        {
+            if (db.Meeting(id) is not { } meeting) return;
+            check();
+            var fills = segments.Count > 0 && db.Segments(id).Count == 0 && SameRecording(info, meeting, otherAudio);
+            if (fills)
+            {
+                SetLanguage(meeting, info);
+                db.UpdateMeeting(meeting);
+                ReplaceLines(id, info, segments, db);
+                if (info.Notes is not null && (meeting.Notes is null || meeting.NotesDraft != 0))
+                    db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"), NotesSource.Generated, info.TemplateId);
+            }
+            also(fills);
+        });
+    }
+
+    /// <summary>封包的逐字稿對不對得上這台的錄音：同一個檔，或不同的檔但長度一樣（只是壓縮過、重新轉檔）</summary>
+    static bool SameRecording(PackageJson.MeetingInfo info, Meeting meeting, bool otherAudio) =>
+        !otherAudio || Math.Abs((info.DurationSeconds ?? 0) - (meeting.DurationSeconds ?? 0)) <= 2;
+
+    /// <summary>別台改了語言（自己選的或偵測換的）：照它、當成選過的，「這場聽起來是…」的提示不留（M§138.3，同 Mac）</summary>
+    static void SetLanguage(Meeting meeting, PackageJson.MeetingInfo info)
+    {
+        var language = info.Language ?? "zh";
+        if (meeting.Language == language) return;
+        meeting.LanguageSource = LanguageSource.Manual.Code();
+        meeting.DetectedFrom = null;
+        meeting.Language = language;
+    }
+
+    /// <summary>段落換成封包的：說話者的名字、連到的人照編號保留，再換成封包的名字</summary>
+    static void ReplaceLines(long id, PackageJson.MeetingInfo info, List<PackageJson.SegmentInfo> segments, AppDatabase db)
+    {
+        var speakerCount = Math.Max(info.Speakers.Select(s => s.Idx).DefaultIfEmpty(0).Max(), segments.Select(s => s.Speaker ?? 0).DefaultIfEmpty(0).Max());
+        db.SaveTranscript(id, segments.Select((s, i) => new Segment
+        {
+            MeetingId = id, Seq = i, Start = s.Start, End = s.End, Text = s.Text, LowConfidence = s.LowConfidence, Speaker = s.Speaker, Kind = "final",
+        }).ToList(), info.DurationSeconds ?? 0, speakerCount);
+        foreach (var (idx, name) in info.Speakers) db.RenameSpeaker(id, idx, name);
+    }
+
+    /// <summary>套用別台的版本之後（在同一個交易裡交給 also）</summary>
+    /// <param name="Merged">封包沒有的逐字稿、會議紀錄這台有、留著了：合起來的這一份要傳回雲端</param>
+    /// <param name="JobsObsolete">錄音換掉了，或別台已經轉錄好了：這台還在跑、排著的工作用的是舊的，做完會把剛套用的蓋掉</param>
+    public readonly record struct Applied(bool Merged, bool JobsObsolete);
 
     /// <summary>文件的原始檔放在 documents\&lt;id&gt;\ 底下，整個資料夾刪掉</summary>
     static void DeleteDocumentFolder(MeetingDocument document, ShiyinPaths paths)

@@ -95,15 +95,19 @@ final class JobRunner {
 
     func cancel(meetingId: Int64) {
         do {
-            let ids = try db.cancelJobs(meetingId)
-            for (lane, state) in running where ids.contains(state.job.id ?? -1) {
-                running[lane]?.cancelled = true
-                state.cancelAction?()
-            }
+            stop(try db.cancelJobs(meetingId))
         } catch {
             log.error("cancel failed: \(error.localizedDescription)")
         }
         onChange?()
+    }
+
+    /// 已經在資料庫裡取消的工作（cancelJobs 的回傳）：正在跑的停下來
+    func stop(_ ids: [Int64]) {
+        for (lane, state) in running where ids.contains(state.job.id ?? -1) {
+            running[lane]?.cancelled = true
+            state.cancelAction?()
+        }
     }
 
     /// 結束 app 時：執行中的工作先改回排隊（不算意外結束，design §20.5），再停止，下次開啟會從頭重跑

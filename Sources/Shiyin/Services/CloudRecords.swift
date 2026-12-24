@@ -310,6 +310,7 @@ final class CloudRecords {
     private func round(account: String, model: AppModel) async throws {
         let db = model.db
         guard let state = try db.cloudState(account), let since = state.enabledAt else { return }
+        try db.restartCloudUploads(account)
         try db.assignCloudMeetings(account, since: since)
         // v27 之前記的衝突：清掉、從頭拉一次，照時間重新比（design §117.4）
         if try db.clearCloudConflicts(account) > 0 { try db.setCloudCursor(account, "0") }
@@ -484,28 +485,15 @@ final class CloudRecords {
         if ownLink, let cloud, let revision = cloud.revision, revision >= record.revision { return true }   // 自己傳上去的、已經套用過的
         let version = record.meta["version"] as? String
         let editedAt = record.meta["editedAt"] as? String
-        let audioLocal = try audioLocal(record, local: local, cloud: ownLink ? cloud : nil, db: db)
-        if let local, let version, version == (try db.cloudVersion(local)) {
-            // 同一份內容（從另一邊先到了、兩台都開著雲端紀錄和 iCloud，design §124.7）：不算衝突、不用下載，記成同步到這個版本
-            try db.markCloudSynced(local, account: account, cloudId: record.id, revision: record.revision, audioSha: record.audioSha,
-                                   audioLocal: audioLocal)
+        let plan = try Self.plan(record, local: local, ownLink: ownLink, cloud: cloud, db: db)
+        if let local, case .same(let audioLocal) = plan {
+            model.removeServerJobs(try db.markCloudSynced(local, account: account, cloudId: record.id, revision: record.revision,
+                                                          audioSha: record.audioSha, audioLocal: audioLocal))
             return true
         }
-        // 這台有沒有還沒傳的修改：這一邊的 link 改過；接上別的帳號那場時，看那場別的帳號有沒有改過
-        let edited: Bool
-        if let local, ownLink, let cloud {
-            edited = cloud.dirty != 0
-        } else if let local {
-            edited = try db.cloudLinks(local).contains { $0.account != account && $0.dirty != 0 }
-        } else {
-            edited = false
-        }
-        // 兩台都改了：整場以最後改的為準（design §117.4、D239）。這台的比較晚：記成從雲端這一版改的，這一輪推上去蓋掉；
-        // 雲端的比較晚：照下面套用，這台那次的修改不要了
-        if let local, edited,
-           try !Self.remoteIsLater(editedAt: editedAt, version: version, localEditedAt: db.cloudEditedAt(local), localVersion: db.cloudVersion(local)) {
+        if let local, plan == .keep {
             if !ownLink { try db.linkCloudId(local, account: account, cloudId: record.id) }
-            try db.keepLocalVersion(local, account: account, remoteRevision: record.revision)
+            try db.keepLocalVersion(local, account: account, remoteRevision: record.revision, remoteAudioSha: record.audioSha)
             return true
         }
         // 編輯器開著的那場先不套用：編輯器裡是舊的內容，存的時候會把剛套用的蓋掉；關掉後（setEditing）再同步一次
@@ -514,6 +502,10 @@ final class CloudRecords {
             return false
         }
         let localVersion = try local.flatMap { try db.cloudVersion($0) }
+        // 下載、解壓縮的這段時間這台又改了（內容版本換了）、錄音移走或換了：這次不套用，下一輪照新的狀態重新比（design §117.4）
+        let unchanged: @Sendable (Int64) throws -> Void = { local in
+            guard try db.cloudVersion(local) == localVersion, try db.cloudMeeting(local, account: account) == cloud else { throw RecordsRemoteNotReady() }
+        }
         let file = try await remote.content(record.id, revision: record.revision)
         defer { try? FileManager.default.removeItem(at: file) }
         try checkAccount(account)
@@ -527,26 +519,48 @@ final class CloudRecords {
         // 內容、資料夾、垃圾桶、雲端的版本在同一個交易裡寫（design §117.3）：中途失敗、app 被結束都是整個沒做，下一輪重來，
         // 不會留下套用一半、被當成這台改過的假衝突。內容版本設成遠端的；trigger 把另一邊（有開的話）標成要上傳，轉過去（design §124.7）
         let (cloudId, revision, audioSha) = (record.id, record.revision, record.audioSha)
+        let audio: String? = if case .take(let audioLocal) = plan { audioLocal } else { nil }
         let id: Int64
-        if let local {
-            try await Task.detached {
-                try MeetingPackage.apply(file, into: local, db: db, check: {
-                    // 下載、解壓縮的這段時間這台又改了（內容版本換了）：這次不套用，下一輪照改的時間重新比（design §117.4）
-                    guard try db.cloudVersion(local) == localVersion else { throw RecordsRemoteNotReady() }
-                }) {
+        if let local, case .fill(let otherAudio) = plan {
+            let stopped = try await Task.detached {
+                var stopped: [Int64] = []
+                let localEditedAt = try db.cloudEditedAt(local)
+                try MeetingPackage.fill(file, into: local, db: db, otherAudio: otherAudio, check: { try unchanged(local) }) { filled in
+                    if !ownLink { try db.linkCloudId(local, account: account, cloudId: cloudId) }
+                    try db.keepLocalVersion(local, account: account, remoteRevision: revision, remoteAudioSha: audioSha)
+                    guard filled else { return }
+                    // 這台排著的轉錄不用了；合起來的是新的內容，改的時間還是這台的
+                    stopped = try db.cancelJobs(local)
+                    try db.setCloudVersion(local, UUID().uuidString.lowercased(), editedAt: localEditedAt)
+                }
+                return stopped
+            }.value
+            model.runner.stop(stopped)
+            id = local
+        } else if let local {
+            let replaced = cloud?.replaces(audioSha: audioSha, audioLocal: audio) ?? (audio == AppDatabase.cloudAudioPending)
+            let (stopped, serverJobs) = try await Task.detached {
+                var stopped: [Int64] = [], serverJobs: [String] = []
+                try MeetingPackage.apply(file, into: local, db: db, audioReplaced: replaced, check: { try unchanged(local) }) { applied in
                     try db.setFolderForSync(local, folderId: folder)
                     try db.setTrashedForSync(local, deletedAt: trashedAt)
-                    try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
-                    try db.setCloudVersion(local, version, editedAt: editedAt)
+                    if applied.jobsObsolete { stopped = try db.cancelJobs(local) }
+                    serverJobs = try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audio)
+                    // 合起來的（這台轉好的逐字稿、那一台改的標題）是新的內容，這一輪就傳回去；改的時間還是那一台的
+                    try db.setCloudVersion(local, applied.merged ? UUID().uuidString.lowercased() : version, editedAt: editedAt)
+                    if applied.merged { try db.markCloudChanged(local, account: account) }
                 }
+                return (stopped, serverJobs)
             }.value
+            model.runner.stop(stopped)
+            model.removeServerJobs(serverJobs)
             id = local
         } else {
             id = try await Task.detached {
                 try MeetingPackage.importPackage(file, db: db, folder: folder, folderFromPackage: false) { id in
                     try db.setFolderForSync(id, folderId: folder)
                     try db.setTrashedForSync(id, deletedAt: trashedAt)
-                    try db.markCloudSynced(id, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
+                    try db.markCloudSynced(id, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audio)
                     try db.setCloudVersion(id, version, editedAt: editedAt)
                 }
             }.value.id!
@@ -556,6 +570,39 @@ final class CloudRecords {
         return true
     }
 
+    /// 別台來的一份要怎麼處理（design §117.4）：只看資料庫和這台的錄音檔，跟網路、畫面無關
+    enum Plan: Equatable {
+        /// 同一份內容（從另一邊先到了、兩台都開著雲端紀錄和 iCloud，design §124.7）：不算衝突、不用下載，記成同步到這個版本
+        case same(audioLocal: String?)
+        /// 兩台都改了、這台的比較晚：記成從雲端這一版改的，這一輪推上去蓋掉（錄音也是）
+        case keep
+        /// 同上，但這台還沒有逐字稿：雲端的可能有（別台轉好了），先拿來補再傳，不能用空的蓋掉。
+        /// otherAudio：雲端的錄音跟這台的不是同一個檔（逐字稿是照雲端那一份的，要比長度才知道對不對得上）
+        case fill(otherAudio: Bool)
+        /// 照雲端的，這台還沒傳的修改不要了；audioLocal 是套用之後這台的錄音的狀態
+        case take(audioLocal: String?)
+    }
+
+    /// 兩台都改了：整場以最後改的為準（D239）。local 是這台的那一場；ownLink 是這一邊本來就接著它（不是剛從另一邊認出來的）
+    nonisolated static func plan(_ record: RemoteRecord, local: Int64?, ownLink: Bool, cloud: AppDatabase.CloudMeeting?, db: AppDatabase) throws -> Plan {
+        let audioLocal = try audioLocal(record, local: local, cloud: ownLink ? cloud : nil, db: db)
+        guard let local else { return .take(audioLocal: audioLocal) }
+        let (version, localVersion) = (record.meta["version"] as? String, try db.cloudVersion(local))
+        if let version, version == localVersion { return .same(audioLocal: audioLocal) }
+        // 這一邊沒有還沒傳的修改：照雲端的。剛接上另一邊那場時一律比時間：這一邊可能很久沒更新（關掉過），不能拿舊的蓋掉新的
+        if ownLink, cloud?.dirty == 0 { return .take(audioLocal: audioLocal) }
+        let own = try ownAudio(local, db: db)
+        let later = try !remoteIsLater(editedAt: record.meta["editedAt"] as? String, version: version,
+                                       localEditedAt: db.cloudEditedAt(local), localVersion: localVersion)
+        // 雲端的錄音換過、這台又沒有自己的那一份（只在雲端、還沒下載）：逐字稿要跟著現在的錄音，照雲端的
+        if later, !ownLink || record.audioSha == nil || record.audioSha == cloud?.audioSha || own != nil {
+            guard try db.segments(local).isEmpty else { return .keep }
+            return .fill(otherAudio: record.audioSha != cloud?.audioSha || (own != nil && own != cloud?.audioLocal))
+        }
+        // 這台自己的錄音不是上次同步的那一份（剪過、還原過，還沒傳上去）的話，也換回雲端那一份
+        return .take(audioLocal: record.audioSha != nil && own != nil && own != audioLocal ? AppDatabase.cloudAudioPending : audioLocal)
+    }
+
     /// 兩台都改了時雲端的是不是比較晚（design §117.4）：比改的時間，一樣時比內容版本（兩台各自比，結果一樣）；
     /// 雲端沒帶時間的（舊版推的）當成比較早
     nonisolated static func remoteIsLater(editedAt: String?, version: String?, localEditedAt: String, localVersion: String?) -> Bool {
@@ -563,13 +610,19 @@ final class CloudRecords {
     }
 
     /// 這一筆的錄音在這台的狀態：跟這一邊上次的一樣就照舊；這場別的帳號有同一份（sha 一樣）就用那份；不然排著下載
-    private func audioLocal(_ record: RemoteRecord, local: Int64?, cloud: AppDatabase.CloudMeeting?, db: AppDatabase) throws -> String? {
+    nonisolated private static func audioLocal(_ record: RemoteRecord, local: Int64?, cloud: AppDatabase.CloudMeeting?, db: AppDatabase) throws -> String? {
         guard let sha = record.audioSha else { return nil }
         if sha == cloud?.audioSha { return cloud?.audioLocal }
         if let local, let same = try db.cloudLinks(local).first(where: { $0.audioSha == sha && $0.audioLocal != nil && !$0.audioPending }) {
             return same.audioLocal
         }
         return AppDatabase.cloudAudioPending
+    }
+
+    /// 這台有這場自己的錄音（不是只在雲端、不是還在等著下載）：錄音檔的簽章（同 audio_local）
+    nonisolated private static func ownAudio(_ id: Int64, db: AppDatabase) throws -> String? {
+        guard let meeting = try db.meeting(id), meeting.hasAudio, try !db.audioInCloud(id) else { return nil }
+        return CloudAudio.signature(meeting.audioURL)
     }
 
     // MARK: 編輯器開著的那場先不套用（design §117.3）
@@ -593,7 +646,9 @@ final class CloudRecords {
     private func push(_ account: String, model: AppModel) async throws {
         let db = model.db
         let ids = try db.cloudMeetingsToPush(account).filter { id in
-            !(model.recorder.isRecording && model.recorder.meetingId == id) && !skipped.contains(id)
+            guard !(model.recorder.isRecording && model.recorder.meetingId == id), !skipped.contains(id) else { return false }
+            let others = Self.all.filter { $0 !== self && $0.enabled && !$0.skipped.contains(id) }.compactMap(\.account)
+            return !Self.awaitsAudio(id, from: others, db: db)
         }
         // 拾音雲端的方案沒有空間（R144.10）：不打包、不轉錄音就知道傳不上去；升級後帳號資料的上限變了，下一輪接著傳
         if !ids.isEmpty, let used = remote.noSpace() {
@@ -631,6 +686,15 @@ final class CloudRecords {
         }
     }
 
+    /// 雲端紀錄、iCloud 都開著時，另一邊（others 是打開著、下載得到的帳號）的錄音換過、正在下載：內容已經是剪過的、這台的錄音還是舊的，
+    /// 等換好了再傳過去這一邊（design §124.7）。另一邊也有還沒傳的修改時不等：要先傳才會下載
+    nonisolated static func awaitsAudio(_ id: Int64, from others: [String], db: AppDatabase) -> Bool {
+        others.contains { account in
+            guard let link = try? db.cloudMeeting(id, account: account) else { return false }
+            return link.audioPending && link.dirty == 0
+        }
+    }
+
     /// 整個錄音檔的 SHA-256（一小時的 WAV 有幾百 MB），在背景算
     nonisolated private static func sha256(_ file: URL) async throws -> String {
         try await Task.detached { try CloudAudio.sha256(file) }.value
@@ -638,19 +702,31 @@ final class CloudRecords {
 
     private func push(_ id: Int64, account: String, model: AppModel) async throws {
         let db = model.db
-        guard let cloud = try db.cloudMeeting(id, account: account) else { return }
+        guard let cloud = try db.cloudMeeting(id, account: account), let updatedAt = try db.meeting(id)?.updatedAt else { return }
+        let (cloudId, baseRevision) = try db.beginCloudUpload(id, account: account)
+        // 內容版本：同一份修改從兩邊到時認得出來（design §124.7）。還沒有的（沒改過、舊版拉下來的）先給一個：
+        // 不帶的話另一台從兩邊拉到時認不出是同一份，會互相再推一次。
+        // 要在內容之前讀：打包、轉錄音的這段時間又改了，帶的是這一份的版本，那次修改再傳一次時是新的版本。
+        // 晚讀的話別台拿到「舊的內容、新的版本」，之後看到同一個版本就不再下載，一直停在舊的（design §117.3）
+        var version = try db.cloudVersion(id)
+        if version == nil {
+            version = UUID().uuidString.lowercased()
+            try db.setCloudVersion(id, version, editedAt: updatedAt)
+        }
+        // 改的時間：兩台都改了時以最後改的為準（design §117.4）
+        let editedAt = try db.cloudEditedAt(id)
         let bundle = try model.exportBundle(meetingId: id)
         let meeting = bundle.meeting
-        let (cloudId, baseRevision) = try db.beginCloudUpload(id, account: account)
         let temp = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: temp) }
         let content = temp.appendingPathComponent("content.shiyin")
         try await Task.detached { try MeetingPackage.export(bundle, to: content, includeAudio: false) }.value
 
-        // 錄音：這台的檔跟上次傳的一樣就沿用；這台沒有錄音（被資料保留刪了）也沿用雲端的
+        // 錄音：這台的檔跟上次傳的一樣就沿用；這台沒有錄音（被資料保留刪了）也沿用雲端的。
+        // 等著下載的也沿用：這台的還是別台編輯之前的那一份
         var audio = RecordAudio.none
         var audioSha = cloud.audioSha, audioLocal = cloud.audioLocal
-        if meeting.hasAudio, FileManager.default.fileExists(atPath: meeting.audioURL.path), let signature = CloudAudio.signature(meeting.audioURL) {
+        if !cloud.audioPending, meeting.hasAudio, FileManager.default.fileExists(atPath: meeting.audioURL.path), let signature = CloudAudio.signature(meeting.audioURL) {
             if signature == cloud.audioLocal, cloud.audioSha != nil {
                 audio = .keep
             } else if let same = try db.cloudLinks(id).first(where: { $0.audioLocal == signature && $0.audioSha != nil }), let sha = same.audioSha,
@@ -673,16 +749,8 @@ final class CloudRecords {
             "folderId": try db.folderCloudId(meeting.folderId) ?? NSNull(), "trashedAt": meeting.deletedAt ?? NSNull(),
         ]
         if let duration = meeting.durationSeconds { meta["durationSeconds"] = duration }
-        // 內容版本：同一份修改從兩邊到時認得出來（design §124.7）。還沒有的（沒改過、舊版拉下來的）先給一個：
-        // 不帶的話另一台從兩邊拉到時認不出是同一份，會互相再推一次
-        var version = try db.cloudVersion(id)
-        if version == nil {
-            version = UUID().uuidString.lowercased()
-            try db.setCloudVersion(id, version, editedAt: meeting.updatedAt)
-        }
         meta["version"] = version
-        // 改的時間：兩台都改了時以最後改的為準（design §117.4）
-        meta["editedAt"] = try db.cloudEditedAt(id)
+        meta["editedAt"] = editedAt
         // 所在的資料夾是共用的：帶 sharedFolder（design §126.1，只有伺服器）
         let sharedFolder = channel == .server ? try db.sharedFolderCloudId(meeting.folderId) : nil
         switch try await remote.put(cloudId, base: baseRevision, meta: meta, content: content, audio: audio, sharedFolder: sharedFolder) {
@@ -750,6 +818,7 @@ final class CloudRecords {
         try db.setCloudAudioFile(id, file: meeting.audioFile, account: account, cloudId: cloudId, revision: revision, sha: sha,
                                  local: CloudAudio.signature(meeting.audioURL))
         if model.selection == id { model.reloadDetail(forceAudio: true) }
+        Self.all.filter { $0 !== self }.forEach { $0.changed() }   // 等這份錄音的另一邊（awaitsAudio）可以傳了
         #if os(macOS)
         // iPhone 關掉雲端處理時錄的（R147.4、design §124.3）：只有即時逐字稿、還沒正式轉錄，就在這台轉錄、之後照常整理
         if try db.segments(id).isEmpty, try !db.activeJobs().contains(where: { $0.meetingId == id }) {

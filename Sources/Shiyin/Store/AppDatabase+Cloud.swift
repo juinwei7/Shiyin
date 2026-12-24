@@ -31,6 +31,10 @@ extension AppDatabase {
         var audioPending: Bool { audioLocal == AppDatabase.cloudAudioPending }
         /// 這台不留錄音、要聽再下載（R152、design §127）
         var audioOffloaded: Bool { audioLocal == AppDatabase.cloudAudioOffloaded }
+        /// 雲端的這一版會不會把這台的錄音換掉（audioLocal 是套用之後的狀態）：本來就在等同一份（移走之後要聽、上次還沒下載好）的不算
+        func replaces(audioSha: String?, audioLocal: String?) -> Bool {
+            audioLocal == AppDatabase.cloudAudioPending && (self.audioSha != audioSha || !audioPending)
+        }
     }
 
     nonisolated static let cloudAudioPending = "pending"
@@ -208,6 +212,13 @@ extension AppDatabase {
         }
     }
 
+    /// 上傳到一半 app 被關掉，還標著上傳中的：重新傳。一輪開始時叫（同時只有一輪，這時還標著的都是上次留下的）
+    func restartCloudUploads(_ account: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE cloud_links SET dirty = 1 WHERE account = ? AND dirty = 2", arguments: [account])
+        }
+    }
+
     /// v27 之前記的衝突（design §117.4）：清掉、維持要上傳，回傳清了幾場（有的話呼叫的人從頭拉一次，照時間重新比）
     func clearCloudConflicts(_ account: String) throws -> Int {
         try pool.write { db in
@@ -218,24 +229,39 @@ extension AppDatabase {
         }
     }
 
-    /// 兩台都改了、這台的比較晚（design §117.4）：版本記成雲端的、維持要上傳，推的時候蓋掉雲端的
-    func keepLocalVersion(_ id: Int64, account: String, remoteRevision: Int) throws {
+    /// 兩台都改了、這台的比較晚（design §117.4）：版本、錄音記成雲端的、維持要上傳，推的時候蓋掉雲端的。
+    /// 雲端的錄音也換過了（別台編輯過）：這台的錄音一起重傳，不能沿用雲端那一份
+    func keepLocalVersion(_ id: Int64, account: String, remoteRevision: Int, remoteAudioSha: String?) throws {
         try pool.write { db in
             try db.execute(sql: """
-                UPDATE cloud_links SET revision = ?, conflict = NULL, conflict_version = NULL, dirty = 1 WHERE meeting_id = ? AND account = ?
-                """, arguments: [remoteRevision, id, account])
+                UPDATE cloud_links SET revision = ?, conflict = NULL, conflict_version = NULL, dirty = 1,
+                    audio_local = CASE WHEN audio_sha IS ? THEN audio_local END, audio_sha = ? WHERE meeting_id = ? AND account = ?
+                """, arguments: [remoteRevision, remoteAudioSha, remoteAudioSha, id, account])
         }
     }
 
-    /// 從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給。這場這個帳號還沒有 link 就建一列
-    func markCloudSynced(_ id: Int64, account: String, cloudId: String, revision: Int, audioSha: String?, audioLocal: String?) throws {
+    /// 從雲端下載、套用好（新增或更新）：同步好了；錄音的狀態另外給。這場這個帳號還沒有 link 就建一列。
+    /// 這台的錄音要換掉了（別台編輯過，或這台的不算、照雲端的）：這台沒轉成的轉錄記的是換掉之前的那一份，一起清掉（design §81.1）；
+    /// 回傳還留在伺服器上的，交易之後請伺服器刪掉
+    @discardableResult
+    func markCloudSynced(_ id: Int64, account: String, cloudId: String, revision: Int, audioSha: String?, audioLocal: String?) throws -> [String] {
         try pool.write { db in
+            let replaced = try cloudMeeting(id, account: account)?.replaces(audioSha: audioSha, audioLocal: audioLocal)
+                ?? (audioLocal == Self.cloudAudioPending)
             try db.execute(sql: """
                 INSERT INTO cloud_links (meeting_id, account, cloud_id, revision, dirty, conflict, audio_sha, audio_local, excluded)
                 VALUES (?, ?, ?, ?, 0, NULL, ?, ?, 0)
                 ON CONFLICT(meeting_id, account) DO UPDATE SET cloud_id = excluded.cloud_id, revision = excluded.revision, dirty = 0,
                     conflict = NULL, conflict_version = NULL, audio_sha = excluded.audio_sha, audio_local = excluded.audio_local, excluded = 0
                 """, arguments: [id, account, cloudId, revision, audioSha, audioLocal])
+            return replaced ? try Self.forgetTranscriptions(db, id) : []
+        }
+    }
+
+    /// 套用別台的版本時留了這台才有的東西（design §117.4）：這個帳號要再傳一次
+    func markCloudChanged(_ id: Int64, account: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE cloud_links SET dirty = 1 WHERE meeting_id = ? AND account = ?", arguments: [id, account])
         }
     }
 
@@ -272,6 +298,9 @@ extension AppDatabase {
             try db.execute(sql: "UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", arguments: [file, Date().ISO8601Format(), id])
             try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
             try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
+            // 別的帳號也在等錄音：現在這份就是，跟著內容傳過去（還記成等著下載的話會沿用那邊舊的）
+            try db.execute(sql: "UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND account <> ? AND audio_local = ?",
+                           arguments: [id, account, Self.cloudAudioPending])
             for row in before {
                 try db.execute(sql: "UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?",
                                arguments: [local, row["dirty"] as Int, id, row["account"] as String])

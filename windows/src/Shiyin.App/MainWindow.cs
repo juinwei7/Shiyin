@@ -104,8 +104,8 @@ public sealed partial class MainWindow : Window
         WindowPlacement.MinimumSize(this, 960, 620);
         Ui.ContentScale = TextSizes.Scale(host.Settings.TextSize);   // 會議內容的文字大小（R59）
         detailView = new DetailView(host, this);
-        // 雲端紀錄（M§117.3）：正在看的那場的編輯器開著時，別台的版本先不套用（同步的那條執行緒來問，只讀兩個欄位）
-        host.Cloud.Editing = id => State.Selection == id && detailView.Editing;
+        // 雲端紀錄（M§117.3）：正在看的那場的編輯器、編輯會議的畫面開著時，別台的版本先不套用（同步的那條執行緒來問，只讀幾個欄位）
+        host.Cloud.Editing = id => EditingMeeting == id || (State.Selection == id && detailView.Editing);
         // 移進共用資料夾、同事還看不到時（M§126.2）：說明＋照樣移過去／打開雲端紀錄
         host.Controller.SharedMovePrompt = (ids, folder) => _ = SharedFolderDialog.MovePrompt(this, ids, folder);
         // 本機只留最近的錄音（M§127）：編輯畫面開著、正在播的那場不移走

@@ -81,4 +81,32 @@ final class EditedAudioTests: ShiyinTestCase {
         XCTAssertEqual(read(edited.audioURL), "current")
         #endif
     }
+
+    /// 公司的保留規定（R142.2、design §114.3）：到期的連編輯前的錄音一起刪，錄音只留在雲端的（這台沒有現在的錄音）也是；正在編輯的不動
+    func testCompanyRetentionRemovesTheOriginalToo() throws {
+        let policy = EnterpriseServer.DeviceRetention(audioDays: 7, meetingDays: nil)
+        var ids: [Int64] = []
+        for offloaded in [false, true, false] {
+            let meeting = try edit(try recorded("原本的"))
+            try write("剪過的", to: meeting.audioURL)
+            try write("原本的", to: kept("\(meeting.id!).wav"))
+            if offloaded {
+                try FileManager.default.removeItem(at: meeting.audioURL)
+                try db.pool.write { try $0.execute(sql: "UPDATE meetings SET audio_file = '' WHERE id = ?", arguments: [meeting.id]) }
+            }
+            ids.append(meeting.id!)
+        }
+        let busy = ids[2]
+        let result = try CompanyPolicy.applyRetention(db: db, policy: policy, skip: [busy], now: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(result.audioRemoved.sorted(), Array(ids.prefix(2)))
+        for id in ids.prefix(2) {
+            XCTAssertNil(try db.editRecord(id))
+            XCTAssertEqual(try db.meeting(id)?.audioFile, "")
+            XCTAssertNil(read(kept("\(id).wav")))
+        }
+        XCTAssertEqual(read(kept("\(busy).wav")), "原本的")
+        XCTAssertNotNil(try db.editRecord(busy))
+        // 沒有錄音、也沒編輯過的不算
+        XCTAssertEqual(try CompanyPolicy.applyRetention(db: db, policy: policy, skip: [busy], now: Date(timeIntervalSince1970: 1_800_000_000)).audioRemoved, [])
+    }
 }
