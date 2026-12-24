@@ -148,6 +148,10 @@ public static partial class ControlPipe
                 host.Player.Seek(itemAt, false, args.Length > 2 ? args[2] : null);
                 return Ok;
             case "toggle": host.Player.Toggle(); return Ok;
+            // audiooutput on|off|real：當成有、沒有可以出聲的裝置（虛擬機本來就沒有，驗接上裝置之後才把錄音交給播放器）
+            case "audiooutput" when args.Length > 1:
+                Platform.AudioOutputs.DebugAvailable = args[1] switch { "on" => true, "off" => false, _ => null };
+                return Ok;
             case "tab" when args.Length > 1 && DetailTabs.Resolve(args[1]) is { } resolved:
                 main?.State.OpenTab(resolved.Tab, resolved.ExpandReview, resolved.ExpandNotes);
                 return Ok;
@@ -841,7 +845,7 @@ public static partial class ControlPipe
             // 播放（同 Mac 的 player）、播放條上的議題帶（M§43.3）：選取中的會議，長度同播放條
             ["player"] = new JsonObject
             {
-                ["loaded"] = host.Player.IsLoaded, ["mixing"] = host.Player.IsMixing, ["playing"] = host.Player.IsPlaying, ["time"] = host.Player.CurrentTime, ["duration"] = host.Player.Duration,
+                ["loaded"] = host.Player.IsLoaded, ["waiting"] = host.Player.IsWaiting, ["mixing"] = host.Player.IsMixing, ["playing"] = host.Player.IsPlaying, ["time"] = host.Player.CurrentTime, ["duration"] = host.Player.Duration,
                 ["anchor"] = host.Player.Anchor ?? "",
             },
             ["topicRanges"] = new JsonArray([.. (main?.State.Detail is { Notes: { } topicNotes } topicDetail

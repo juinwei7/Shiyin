@@ -15,14 +15,23 @@ public sealed class Player : IDisposable
     Platform.MixedAudioSource? mixed;
     /// <summary>還在開的那一份：mp3、aac 要從頭數一遍，長的放在慢的硬碟上要一兩秒，不能讓點會議的時候畫面停住</summary>
     Task<Platform.MixedAudioSource?>? opening;
+    /// <summary>
+    /// 開好了、還沒交給 MediaPlayer：這台沒有可以出聲的裝置（沒接喇叭的桌機）。換來源、跳轉、設倍速都要等兩三秒裝置失敗才回來，
+    /// 每點一場會議畫面就停住一次；接上裝置、按播放或跳轉時再給（design-windows §2）
+    /// </summary>
+    bool waiting;
+    /// <summary>還沒交給 MediaPlayer 時跳到的位置：播放條、逐字稿照樣跟著跳，交過去時從這裡開始</summary>
+    double position;
     double rate = 1;
     /// <summary>MF_E_NO_AUDIO_PLAYBACK_DEVICE：沒接喇叭的桌機。直接播原檔一樣播不出來，再試一次只會讓下一個操作多等兩三秒</summary>
     const int NoAudioDevice = unchecked((int)0xC00D36FA);
 
     public bool IsLoaded => loaded is not null;
     public bool IsMixing => mixed is not null;
+    /// <summary>沒有可以出聲的裝置，錄音還沒交給 MediaPlayer</summary>
+    public bool IsWaiting => waiting;
     public bool IsPlaying => Get(() => player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing, false);
-    public double CurrentTime => Get(() => player.PlaybackSession.Position.TotalSeconds, 0);
+    public double CurrentTime => waiting ? position : Get(() => player.PlaybackSession.Position.TotalSeconds, 0);
     public double Duration => Get(() => player.PlaybackSession.NaturalDuration.TotalSeconds, 0);
     public double Rate
     {
@@ -30,7 +39,7 @@ public sealed class Player : IDisposable
         set
         {
             rate = value <= 0 ? 1 : value;
-            Do(() => player.PlaybackSession.PlaybackRate = rate);
+            if (!waiting) Do(() => player.PlaybackSession.PlaybackRate = rate);
         }
     }
 
@@ -79,6 +88,7 @@ public sealed class Player : IDisposable
         Do(() => player.Source = null);
         DisposeMixed();
         loaded = path;
+        position = 0;
         SetAnchor(null);
         StateChanged?.Invoke();
         try
@@ -101,17 +111,30 @@ public sealed class Player : IDisposable
         }
     }
 
-    /// <summary>開好的換上去。還沒開好就按播放、跳轉時在這裡等</summary>
-    void Ready()
+    /// <summary>開好的換上去。還沒開好就按播放、跳轉時在這裡等。false：沒有可以出聲的裝置，還沒交給 MediaPlayer</summary>
+    bool Ready()
     {
-        if (opening is not { } task || loaded is not { } path) return;
-        opening = null;
-        mixed = task.GetAwaiter().GetResult();
+        if (loaded is not { } path) return false;
+        if (opening is { } task)
+        {
+            opening = null;
+            mixed = task.GetAwaiter().GetResult();
+            waiting = true;
+        }
+        if (!waiting) return true;
+        if (!Platform.AudioOutputs.Available())
+        {
+            StateChanged?.Invoke();
+            return false;
+        }
+        waiting = false;
         var source = mixed is { } m ? MediaSource.CreateFromMediaStreamSource(m.Source) : MediaSource.CreateFromUri(new Uri(path));
         Do(() => player.Source = source);
         // 換了檔案系統會改回一倍速。沒有音效裝置時設一次要等兩三秒，本來就是一倍就不設
         if (rate != 1 || Get(() => player.PlaybackSession.PlaybackRate, 1) != 1) Rate = rate;
+        if (position > 0) Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(position));
         StateChanged?.Invoke();
+        return true;
     }
 
     public void Unload()
@@ -129,6 +152,7 @@ public sealed class Player : IDisposable
         // 還在開的：開好就關掉
         opening?.ContinueWith(t => t.Result?.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
         opening = null;
+        waiting = false;
         mixed?.Dispose();
         mixed = null;
     }
@@ -137,19 +161,19 @@ public sealed class Player : IDisposable
     public void Seek(double seconds, bool play = true, string? anchor = null)
     {
         if (!IsLoaded) return;
-        Ready();
+        var ready = Ready();
         SetAnchor(anchor);
-        Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Max(0, seconds)));
+        position = Math.Max(0, seconds);
+        if (ready) Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(position));
         Moved?.Invoke();
-        if (!play) return;
+        if (!play || !ready) return;
         Do(player.Play);
         Played?.Invoke();
     }
 
     public void Toggle()
     {
-        if (!IsLoaded) return;
-        Ready();
+        if (!IsLoaded || !Ready()) return;
         if (IsPlaying)
         {
             Do(player.Pause);

@@ -672,6 +672,7 @@ sealed class EditPreview : IDisposable
             clockStart = start;
             clock = Stopwatch.StartNew();
         }
+        else if (!Platform.AudioOutputs.Available()) return;   // 沒有可以出聲的裝置：交給 MediaPlayer 要等兩三秒才知道播不出來（同 Player.Ready）
         else
         {
             try

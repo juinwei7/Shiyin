@@ -12,6 +12,25 @@ namespace Shiyin.Platform;
 /// </summary>
 public static class AudioOutputs
 {
+#if DEBUG
+    /// <summary>虛擬機沒有音效裝置：當成有（true）或沒有（false），驗播放器什麼時候把錄音交給 MediaPlayer；null 是照真的</summary>
+    public static bool? DebugAvailable { get; set; }
+#endif
+
+    /// <summary>有沒有可以出聲的裝置（喇叭、耳機）。問不出來當成有，跟以前一樣直接播</summary>
+    public static bool Available()
+    {
+#if DEBUG
+        if (DebugAvailable is { } value) return value;
+#endif
+        try
+        {
+            using var devices = new MMDeviceEnumerator();
+            return devices.TryGetDefaultAudioEndpoint(DataFlow.Render, Role.Multimedia, out _);
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException) { return true; }
+    }
+
     public static IReadOnlyList<Recorder.PlayingApp> Playing()
     {
         var result = new List<Recorder.PlayingApp>();
