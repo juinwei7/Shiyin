@@ -11,7 +11,7 @@ extension JobRunner {
               meeting.audioURL.pathExtension.lowercased() == "wav" else { return }
         let output = Paths.audioDir.appendingPathComponent("\(job.meetingId).m4a")
         try? FileManager.default.removeItem(at: output)
-        let source = AVURLAsset(url: meeting.audioURL)
+        let source = AVURLAsset.precise(meeting.audioURL)
         guard let export = AVAssetExportSession(asset: source, presetName: AVAssetExportPresetAppleM4A)
         else { throw LLMError.failed(String(localized: "無法建立壓縮工作")) }
         running[lane]?.cancelAction = { export.cancelExport() }
@@ -25,7 +25,7 @@ extension JobRunner {
             return
         }
         // 刪掉唯一的原始錄音之前，確認壓好的檔案長度對得上
-        let (original, compressed) = (try await source.load(.duration).seconds, try await AVURLAsset(url: output).load(.duration).seconds)
+        let (original, compressed) = (try await source.load(.duration).seconds, try await AVURLAsset.precise(output).load(.duration).seconds)
         guard compressed.isFinite, abs(compressed - original) <= max(1, original * 0.01) else {
             try? FileManager.default.removeItem(at: output)
             log.error("compress: length mismatch (\(Int(original))s → \(Int(compressed))s), keeping the original")

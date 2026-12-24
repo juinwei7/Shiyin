@@ -22,7 +22,7 @@ enum AudioEdit {
             var rate = 0.0
             var channels: AVAudioChannelCount = 1
             for url in urls {
-                let info = try await trackInfo(AVURLAsset(url: url))
+                let info = try await trackInfo(.precise(url))
                 rate = max(rate, info.rate)
                 channels = max(channels, info.channels)
             }
@@ -44,7 +44,7 @@ enum AudioEdit {
                 }
             }
             let output = dir.appendingPathComponent("edit.m4a")
-            guard let export = AVAssetExportSession(asset: AVURLAsset(url: wav), presetName: AVAssetExportPresetAppleM4A) else {
+            guard let export = AVAssetExportSession(asset: AVURLAsset.precise(wav), presetName: AVAssetExportPresetAppleM4A) else {
                 throw CocoaError(.fileWriteUnknown)
             }
             try await export.export(to: output, as: .m4a)
@@ -91,7 +91,7 @@ enum AudioEdit {
     /// 讀一段（解碼、換取樣率），聲道少的複製到其他聲道；錄音比片段短時補安靜，新的錄音長度才會跟時間軸一致
     private static func append(_ piece: EditPlan.Piece, from url: URL, to file: AVAudioFile, format: AVAudioFormat) async throws {
         let expected = Int((piece.length * format.sampleRate).rounded())
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset.precise(url)
         let info = try await trackInfo(asset)
         let duration = try await asset.load(.duration).seconds
         var written = 0
@@ -144,7 +144,7 @@ enum AudioEdit {
 
     /// 編輯畫面的波形（§81.5）：每 step 秒一個峰值（0～1，取絕對值的最大），單聲道、8 kHz 解碼就夠
     static func peaks(_ url: URL, step: Double = 0.05) async throws -> [Float] {
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset.precise(url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw EditError.unreadable }
         let rate = 8_000.0
         let reader = try AVAssetReader(asset: asset)

@@ -12,6 +12,15 @@ enum AudioDecoderError: LocalizedError {
     }
 }
 
+extension AVURLAsset {
+    /// 開錄音、匯入的檔案一律用這個（design §6.1、D281）：沒有索引的 mp3、aac、flac，系統預設照開頭的流量估總長和位置。
+    /// 估錯了，跳轉、剪接會落在別的地方；估短了，後面整段讀不到（逐字稿、匯出、上傳都少一截，也沒有錯誤）。
+    /// 要求精確就從檔案裡數，兩小時的 mp3 多不到 0.1 秒；有索引的（m4a、mp4、wav）沒有差別
+    static func precise(_ url: URL) -> AVURLAsset {
+        AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    }
+}
+
 /// 把任何 AVFoundation 讀得到的音訊或影片檔，解碼成 16 kHz 單聲道 Float32（design §6.1）。取代第二版的 ffmpeg。
 enum AudioDecoder {
     static let sampleRate: Double = 16_000
@@ -23,7 +32,7 @@ enum AudioDecoder {
 
     /// 保留聲道解碼（design §17.3）：雙聲道錄音的麥克風、電腦聲音分開轉錄用。每個聲道一個陣列；單聲道的檔案回傳一個
     static func decodeChannels(_ url: URL) async throws -> [[Float]] {
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset.precise(url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw AudioDecoderError.noAudioTrack }
         let formats = try await track.load(.formatDescriptions)
         let count = formats.first.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame }
@@ -64,7 +73,7 @@ enum AudioDecoder {
 
         /// start、duration（秒）：只讀這一段（整場確認語言取樣用，design §138.3）；沒給讀整個檔案
         init(_ url: URL, channels: Int = 1, start: Double = 0, duration: Double? = nil) async throws {
-            let asset = AVURLAsset(url: url)
+            let asset = AVURLAsset.precise(url)
             guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw AudioDecoderError.noAudioTrack }
             do { reader = try AVAssetReader(asset: asset) } catch { throw AudioDecoderError.unreadable(error.localizedDescription) }
             output = AVAssetReaderTrackOutput(track: track, outputSettings: [

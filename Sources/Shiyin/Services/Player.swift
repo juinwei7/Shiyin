@@ -33,7 +33,7 @@ final class Player {
         guard url != loadedURL else { return }
         unload()
         guard FileManager.default.fileExists(atPath: url.path) else { return }
-        let item = AVPlayerItem(url: url)
+        let item = AVPlayerItem(asset: AVURLAsset.precise(url))
         item.audioTimePitchAlgorithm = .timeDomain   // 變速時人聲不變調
         let player = AVPlayer(playerItem: item)
         player.defaultRate = rate

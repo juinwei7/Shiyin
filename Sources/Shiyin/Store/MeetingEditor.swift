@@ -398,7 +398,7 @@ final class MeetingEditor {
             let duration = CMTime(seconds: piece.length, preferredTimescale: 48_000)
             var inserted = false
             if let url = parts.first(where: { $0.id == piece.meetingId })?.url {
-                let asset = assets[piece.meetingId] ?? AVURLAsset(url: url)
+                let asset = assets[piece.meetingId] ?? .precise(url)
                 assets[piece.meetingId] = asset
                 if let source = try? await asset.loadTracks(withMediaType: .audio).first {
                     let range = CMTimeRange(start: CMTime(seconds: piece.start, preferredTimescale: 48_000), duration: duration)

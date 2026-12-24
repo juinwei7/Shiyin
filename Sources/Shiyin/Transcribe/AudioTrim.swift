@@ -35,7 +35,7 @@ enum AudioTrim {
     /// 匯入的 mp3、mp4、aiff…）各自壓成 m4a（D172，同 Windows：AVAudioFile 寫不了 mp3、影片）。聲道數不變。切點不在錄音裡面時回傳 nil
     static func split(_ url: URL, at seconds: Double) async throws -> (head: URL, tail: URL)? {
         if url.pathExtension.lowercased() == "wav" { return try splitWAV(url, at: seconds) }
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset.precise(url)
         let duration = try await asset.load(.duration)
         let cut = CMTime(seconds: seconds, preferredTimescale: 48_000)
         guard seconds > 0, cut < duration else { return nil }

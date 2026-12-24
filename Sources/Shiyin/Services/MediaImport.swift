@@ -22,7 +22,7 @@ enum MediaImport {
 
     /// 下載下來的檔案拾音讀得了（有音軌、長度大於 0）才收（design §131.5）
     static func isReadable(_ file: URL) async -> Bool {
-        let asset = AVURLAsset(url: file)
+        let asset = AVURLAsset.precise(file)
         guard let tracks = try? await asset.loadTracks(withMediaType: .audio), !tracks.isEmpty,
               let duration = try? await asset.load(.duration) else { return false }
         return duration.seconds.isFinite && duration.seconds > 0

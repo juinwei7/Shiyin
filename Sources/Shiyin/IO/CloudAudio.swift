@@ -11,7 +11,7 @@ enum CloudAudio {
 
     static func encode(_ source: URL, to destination: URL) async throws -> Encoded {
         try? FileManager.default.removeItem(at: destination)
-        let asset = AVURLAsset(url: source)
+        let asset = AVURLAsset.precise(source)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw Failure.noAudioTrack }
         let descriptions = try await track.load(.formatDescriptions)
         let basic = descriptions.first.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee }

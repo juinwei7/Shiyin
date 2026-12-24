@@ -73,7 +73,7 @@ enum EchoCanceller {
     }
 
     private static func channelCount(_ url: URL) async throws -> Int {
-        let asset = AVURLAsset(url: url)
+        let asset = AVURLAsset.precise(url)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw AudioDecoderError.noAudioTrack }
         let formats = try await track.load(.formatDescriptions)
         return formats.first.flatMap { CMAudioFormatDescriptionGetStreamBasicDescription($0)?.pointee.mChannelsPerFrame }.map(Int.init) ?? 1

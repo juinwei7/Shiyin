@@ -514,7 +514,7 @@ enum AudioExporter {
         try Task.checkCancellation()
         // 「麥克風＋電腦聲音」的錄音（design §49.1、R73.2）：m4a 兩個聲道混在一起、wav 混成單聲道，原檔是同一種格式也要重新轉
         let both = b.meeting.channels == "both"
-        let asset = AVURLAsset(url: source)
+        let asset = AVURLAsset.precise(source)
         let mix = format == "m4a" && both ? await ChannelMix.audioMix(for: asset) : nil
         try await ExportFile.replacing(url) { url in
             if format == source.pathExtension.lowercased() && !both {
