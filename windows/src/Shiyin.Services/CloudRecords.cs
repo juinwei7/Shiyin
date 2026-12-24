@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.Data;
+using Shiyin.IO;
 using Shiyin.Localization;
 using Shiyin.Model;
 
@@ -869,7 +870,8 @@ public sealed class CloudRecords
     /// <summary>傳一個檔（8 MB 一塊，從伺服器收到的地方接著傳）；最後一塊收齊時伺服器回新的版本（這個檔好了、還要等另一個是 null）</summary>
     async Task<int?> Upload(string cloudId, string token, string part, string file)
     {
-        await using var stream = File.OpenRead(file);
+        // 錄音是 m4a 時傳的就是原檔：開到傳完，編輯會議照樣能把它換掉（傳完那場還是要上傳，下一輪傳新的）
+        await using var stream = LocalFiles.OpenShared(file);
         var bytes = stream.Length;
         var buffer = new byte[EnterpriseShares.ChunkSize];
         var (offset, stalled) = (0L, 0);
@@ -979,7 +981,7 @@ public sealed class CloudRecords
 
     public static string Sha256(string path)
     {
-        using var stream = File.OpenRead(path);
+        using var stream = LocalFiles.OpenShared(path);
         return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 

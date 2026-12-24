@@ -14,7 +14,7 @@ using Xunit;
 namespace Shiyin.Tests;
 
 /// <summary>會議多選、清空垃圾桶（R88）、刪除一句（R89）、從某一句分成兩場（R90）：M§62～§64、design-windows §11.23</summary>
-public sealed class MeetingEditTests : IDisposable
+public sealed partial class MeetingEditTests : IDisposable
 {
     readonly TempHome home = new();
     readonly ShiyinPaths paths;

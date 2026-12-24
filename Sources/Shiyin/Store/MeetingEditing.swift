@@ -82,7 +82,7 @@ extension AppModel {
                                                      audioExtension: head?.pathExtension) else { return }
                 removeServerJobs(outcome.serverJobs)
                 if selection == id { player.unload() }
-                try replaceAudio(meeting, with: head, firstEdit: outcome.firstEdit)
+                try Self.replaceAudio(db, meeting, with: head, firstEdit: outcome.firstEdit)
                 if let tail, let created = outcome.created { try FileManager.default.moveItem(at: tail, to: created.audioURL) }
                 for copy in outcome.documentCopies {
                     let from = Paths.documentsDir.appendingPathComponent(copy.from), to = Paths.documentsDir.appendingPathComponent(copy.to)
@@ -116,13 +116,14 @@ extension AppModel {
         }
     }
 
-    /// 換上新的錄音：第一次編輯時原本的錄音搬到 audio/edits/（還原用），之後的編輯舊的直接刪
-    private func replaceAudio(_ meeting: Meeting, with new: URL?, firstEdit: Bool) throws {
+    /// 換上新的錄音：第一次編輯時原本的錄音搬到 audio/edits/（還原用），之後的編輯舊的直接刪。
+    /// audio/edits/ 應該有原本的錄音卻沒有（上次資料庫改了、還沒搬就被關掉）時，現在這份可能就是：不刪，放進去（R107.13）
+    static func replaceAudio(_ db: AppDatabase, _ meeting: Meeting, with new: URL?, firstEdit: Bool) throws {
         let fm = FileManager.default
         if meeting.hasAudio {
-            if firstEdit {
-                let ext = meeting.audioURL.pathExtension
-                let kept = Paths.editsAudioDir.appendingPathComponent("\(meeting.id!).\(ext)")
+            let name = "\(meeting.id!).\(meeting.audioURL.pathExtension)"
+            let kept = Paths.editsAudioDir.appendingPathComponent(name)
+            if try firstEdit || (db.editRecord(meeting.id!)?.audioFile == "edits/" + name && !fm.fileExists(atPath: kept.path)) {
                 try fm.createDirectory(at: Paths.editsAudioDir, withIntermediateDirectories: true)
                 try? fm.removeItem(at: kept)
                 try fm.moveItem(at: meeting.audioURL, to: kept)
@@ -179,6 +180,12 @@ extension AppModel {
         applyingEdit = id
         defer { applyingEdit = nil }
         do {
+            // 編輯前的錄音要在，才動現在這份（R107.13）
+            guard let record = try db.editRecord(id) else { return }
+            if !record.audioFile.isEmpty, !FileManager.default.fileExists(atPath: Paths.audioDir.appendingPathComponent(record.audioFile).path) {
+                errorMessage = String(localized: "還原失敗：\(String(localized: "找不到編輯前的錄音"))")
+                return
+            }
             if selection == id { player.unload() }
             guard let outcome = try db.restoreEdit(id) else { return }
             removeServerJobs(outcome.serverJobs)
@@ -204,8 +211,11 @@ extension AppModel {
         }
     }
 
-    /// 最後一次編輯超過 30 天：刪掉編輯前的錄音和快照（R107.8）；audio/edits/ 裡沒人用的檔（會議永久刪除了）一起刪
-    func purgeExpiredEdits() {
+    func purgeExpiredEdits() { Self.purgeExpiredEdits(db) }
+
+    /// 最後一次編輯超過 30 天：刪掉編輯前的錄音和快照（R107.8）；audio/edits/ 裡沒人用的檔（會議永久刪除了）一起刪。
+    /// 會議還在的不刪：還原到一半被關掉、沒搬回去的原始錄音，現在的錄音不在就放回去（R107.13）
+    static func purgeExpiredEdits(_ db: AppDatabase) {
         let fm = FileManager.default
         for record in (try? db.expiredEdits(olderThan: MeetingEditRecord.keepDays)) ?? [] {
             if !record.audioFile.isEmpty { try? fm.removeItem(at: Paths.audioDir.appendingPathComponent(record.audioFile)) }
@@ -214,7 +224,14 @@ extension AppModel {
         guard let keep = try? db.editAudioFiles(),
               let files = try? fm.contentsOfDirectory(atPath: Paths.editsAudioDir.path) else { return }
         for name in files where !keep.contains("edits/" + name) {
-            try? fm.removeItem(at: Paths.editsAudioDir.appendingPathComponent(name))
+            let file = Paths.editsAudioDir.appendingPathComponent(name)
+            do {
+                if let id = Int64(file.deletingPathExtension().lastPathComponent), let meeting = try db.meeting(id) {
+                    if meeting.audioFile == name, !meeting.hasAudio { try fm.moveItem(at: file, to: meeting.audioURL) }
+                } else {
+                    try fm.removeItem(at: file)
+                }
+            } catch { log.error("purge edits failed: \(error.logSummary, privacy: .public)") }
         }
     }
 }

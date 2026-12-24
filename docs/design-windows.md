@@ -813,10 +813,12 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 只有一場、錄音是 WAV：`AudioEdit.ComposeWav` 照位元組接（`fmt ` 區段原樣，`data` 照片段的 `floor(秒 × 取樣率)` 切，格式、聲道、位元數不變，逐個取樣相同；其他區段不帶）。同原本的 WAV 分割（§11.23）。片段超出錄音的部分當成沒有（同 Mac 的 composeWAV）。
   - 其他（m4a、匯入的 mp3、影片，或合併）：Media Foundation 解碼（`MediaFoundationPcmReader`，同 `MediaFoundationDecoder.OpenReader`），`PlanPcmStream` 照片段依序讀：取樣率取高的（NAudio 的 WdlResampler 換）、聲道取多的（最多 2，少的複製過去），沒有錄音、錄音比片段短的地方補安靜，長度一定是每段 `round(長度 × 取樣率)` 的和；壓成 AAC 的 m4a：取樣率不是 44.1／48 kHz 時升到 48 kHz（同壓縮、分割），位元率照來源的平均取 96～192 kbps 最接近的（WAV 的來源算 96）。檔名換成 `<id>.m4a`（D172）。
   - 測試（Mac 上）的 `WavOnly` 合併時寫成 16 位元的 WAV（Media Foundation 只有 Windows 有），其他格式說不支援。
-  - 換檔：先發 `ReleasingAudio`（主視窗停止播放），第一次編輯時原本的錄音搬到 `audio\edits\<id>.<副檔名>`，之後的編輯舊的直接刪；新的搬回 `audio\<id>.<副檔名>`。`MediaPlayer` 不一定馬上放掉檔案：搬、刪都遇到 IOException 每 0.2 秒重試、最多 2 秒（同 §11.23）。換好發 `AudioReplaced`（主視窗重新載入播放器）。合併時複製參考文件的原始檔（`documents\<新 id>\<檔名>`）。
-  - 還原：刪掉現在的錄音、從 `audio\edits\` 搬回來，編輯後加進來的參考文件連檔案刪掉。
-  - 30 天：`AppController.PurgeExpiredEdits`，啟動時（清垃圾桶之後）和永久刪除會議之後跑：最後編輯超過 30 天的刪掉快照和錄音，`audio\edits\` 裡沒人用的檔一起刪。
-- **擋下來、訊息、排重新整理**同 M§81.5（`AppController.EditProblem`、`ApplyingEdit`；排哪幾場看 `EditOutcome.Resummarize`）：正在錄音、有排隊或進行中的工作（`HasActiveJobs` 或 `RunningJob`）、在垃圾桶裡、另一場正在套用時說原因；會議不見了不說。
+  - 換檔（R107.13、D283）：先發 `ReleasingAudio`（主視窗停止播放），現在的錄音在原地改名成 `audio\<id>.<副檔名>.editing`（`SetAside`），移得開才改資料庫；再把新的搬到 `audio\<id>.<副檔名>`，移開的那份第一次編輯時收進 `audio\edits\<id>.<副檔名>`，之後的編輯直接刪（`audio\edits\` 應該有卻沒有時不刪、收進去：6.4.0 以前先改資料庫再搬，搬不動時原始錄音還在原位）。最後發 `AudioReplaced`（主視窗重新載入播放器），沒換成也發：播放器剛才放掉了。合併時複製參考文件的原始檔（`documents\<新 id>\<檔名>`）。
+  - 移不開（被別的程式開著）：說「編輯會議失敗：錄音檔正在使用中，等一下再試一次」，資料庫沒有動到。`MediaPlayer` 不一定馬上放掉檔案：搬、刪都遇到 IOException 每 0.2 秒重試、最多 2 秒（同 §11.23）。讀錄音檔、會開很久的（雲端紀錄上傳：m4a 傳的就是原檔，長的要好幾分鐘）用 `LocalFiles.OpenShared`（`FileShare.Read | FileShare.Delete`；`File.OpenRead` 不讓別人改名）：照樣編輯得了，那場傳完還是要上傳，下一輪傳新的。
+  - 換到一半停下來的（資料庫沒改成、搬檔失敗、app 被關掉）：`RecoverEditedAudio` 照資料庫現在的樣子放，啟動時（清過期的快照之前）、每次編輯和還原的前後跑，搬不動的留到下一次。`.editing`：現在的錄音不在就放回去，編輯前的那份不在就收進 `audio\edits\`，兩份都在才刪。`audio\edits\` 裡沒有快照的：還原已經記進資料庫、還沒搬回來，搬回去；`audio\` 裡還有一份時（6.4.0 以前刪不掉編輯過的就停住）比長度，對得上會議的是編輯前那份才換。
+  - 還原：先找編輯前的錄音（`OriginalAudio`：`audio\edits\`；不在時看 `audio\` 裡的是不是，檔名跟編輯後的不同、或長度是編輯前的），找不到就說「還原失敗：找不到編輯前的錄音」、不還原。現在的錄音一樣先移開才改資料庫，編輯前的搬回來之後才刪。編輯後加進來的參考文件連檔案刪掉。
+  - 30 天：`AppController.PurgeExpiredEdits`，啟動時（清垃圾桶之後）和永久刪除會議之後跑：最後編輯超過 30 天的刪掉快照和錄音（錄音刪不掉時快照也留著，下次再刪），`audio\edits\` 裡沒人用的檔一起刪（會議永久刪除了的；會議還在的不刪）。
+- **擋下來、訊息、排重新整理**同 M§81.5（`AppController.EditProblem`、`ApplyingEdit`；排哪幾場看 `EditOutcome.Resummarize`）：正在錄音、有排隊或進行中的工作（`HasActiveJobs` 或 `RunningJob`）、在垃圾桶裡、另一場正在套用時說原因；會議不見了不說。正在套用的那場也不能重新轉錄、重新整理（`ReadyForAction`，同 Mac）：會用舊的錄音跑完，把編輯後的逐字稿蓋回去。
 - **編輯畫面是主視窗上的覆蓋層**（`Views/MeetingEditView.cs`、`Views/EditTimeline.cs`），不是 ContentDialog，也不是另一個視窗：
   - ContentDialog 同時只能開一個（§11.2.1），編輯畫面裡還要開套用、放棄的確認和選會議的彈窗；ContentDialog 開在覆蓋層上面，照常用 `Dialogs.Confirm`、`SheetDialog`。
   - 另一個視窗：WinUI 3 沒有附屬在主視窗上的模態視窗（`OverlappedPresenter.IsModal` 要自己用 Win32 設擁有者），主視窗還能點，會有 D183 說的衝突（同一場會議在主視窗被改名、移到垃圾桶、開始整理）；深淺色、文字大小、截圖都要另外處理。覆蓋層跟 Mac 的 sheet 一樣：蓋住整個主視窗，這段時間這場會議不會有其他操作。

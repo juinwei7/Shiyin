@@ -146,6 +146,7 @@ public sealed partial class AppController
         Db.SeedTemplates();
         CleanUpPreviousRun();
         PurgeExpiredTrash();
+        RecoverEditedAudio();
         PurgeExpiredEdits();
         RecoverRecordings();
         Runner.Start();

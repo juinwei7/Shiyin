@@ -6713,6 +6713,23 @@
         }
       }
     },
+    "錄音檔正在使用中，等一下再試一次": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The recording file is in use. Try again in a moment."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音文件正在使用中，等一下再试一次"
+          }
+        }
+      }
+    },
     "開 Zoom、Teams、Google Meet 等線上會議時，拾音會提醒你開始錄音；會議好像結束時提醒停止。": {
       "extractionState": "manual",
       "localizations": {

@@ -56,6 +56,8 @@ public sealed partial class EnterpriseTests
         public Func<string, Task>? OnRecordDownload;
         /// <summary>每個上傳的要求（PUT、PATCH）收到時</summary>
         public Func<Task>? OnRecordUpload;
+        /// <summary>收到一塊內容或錄音（content、audio）、還沒回應時：上傳到一半使用者改了東西</summary>
+        public Func<string, Task>? OnRecordPart;
         /// <summary>收到的錄音上傳幾次（改了只傳文字時不會再傳）</summary>
         public int AudioUploads;
 
@@ -172,6 +174,7 @@ public sealed partial class EnterpriseTests
                     lock (StoredRecords) pendingUploads.TryGetValue(parts[2], out upload);
                     if (upload is null || upload.Id != id) { await Error(c, 404, "not_found"); return true; }
                     var part = parts[3];
+                    if (OnRecordPart is { } receiving) await receiving(part);
                     if (!upload.Parts.TryGetValue(part, out var stream)) upload.Parts[part] = stream = new MemoryStream();
                     var offset = long.Parse(c.Request.Headers["Upload-Offset"]!);
                     if (offset != stream.Length)
@@ -239,7 +242,7 @@ public sealed partial class EnterpriseTests
     }
 
     /// <summary>一台電腦：自己的 SHIYIN_HOME、資料庫、同步；伺服器、帳號共用（同一個人的兩台電腦）</summary>
-    (AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) Device(EnterpriseServer server, string name)
+    (AppController Controller, AppDatabase Db, ShiyinPaths Paths, CloudRecords Cloud) Device(EnterpriseServer server, string name, IAudioEditor? editor = null)
     {
         var paths = new ShiyinPaths(Path.Combine(home.Path, name));
         paths.EnsureDirectories();
@@ -250,7 +253,10 @@ public sealed partial class EnterpriseTests
         var llm = new LLMClient(new MemoryKeys(), new NoTools(), new ProcessRunner(), http);
         var runner = new JobRunner(db, settings, paths, models, llm, new WavDecoder(), new NoEngines(), new NoCompressor(), NoPower.Instance);
         var recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
-        var controller = new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "5.2.0") { Enterprise = server };
+        var controller = new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "5.2.0")
+        {
+            Enterprise = server, AudioEditor = editor ?? new AudioEdit.WavOnly(),
+        };
         return (controller, db, paths, new CloudRecords(controller, server, new CopyCompressor()));
     }
 
@@ -350,6 +356,52 @@ public sealed partial class EnterpriseTests
         db.EnableCloud(Account, null);
         Assert.Equal(1, db.AssignCloudMeetings(Account, db.CloudStateOf(Account)!.EnabledAt!));
         Assert.Equal(Account, db.CloudMeetingOf(old, Account)!.Account);
+    }
+
+    /// <summary>接好的錄音就是「edited」這幾個字（測試不需要真的 m4a）</summary>
+    sealed class PretendEditor : IAudioEditor
+    {
+        public IPcmReader Open(string path) => throw new IOException(path);
+
+        public Task<string?> Compose(EditPlan plan, IReadOnlyDictionary<long, string> sources, string directory, CancellationToken cancel)
+        {
+            var output = Path.Combine(directory, "edit.m4a");
+            File.WriteAllText(output, "edited");
+            return Task.FromResult<string?>(output);
+        }
+    }
+
+    /// <summary>
+    /// 錄音傳到一半（m4a 傳的就是原檔，長的要好幾分鐘）時編輯會議：照樣換得掉、編輯前的那份收好（R107.13）；
+    /// 這一輪傳完的是舊的，那場還是要上傳，接著傳編輯過的
+    /// </summary>
+    [Fact]
+    public async Task EditingWhileTheRecordingUploads()
+    {
+        fake.Records = true;
+        var server = await SignedIn();
+        var a = Device(server, "a", new PretendEditor());
+        var errors = new List<string>();
+        a.Controller.Error += errors.Add;
+        var created = a.Db.InsertMeeting(new Meeting { Title = "週會", TitleLocked = true, MeetingDate = "2026-12-01", Source = "import", DurationSeconds = 60 }, "m4a");
+        var (id, path) = (created.Id!.Value, a.Paths.AudioPath(created));
+        File.WriteAllText(path, "original");
+        var audio = new List<string>();
+        fake.OnRecordPart = async part =>
+        {
+            if (part != "audio") return;
+            audio.Add(File.ReadAllText(path));
+            if (audio.Count == 1) await a.Controller.ApplyMeetingEdit(id, new EditPlan([new EditPlan.Piece(id, 1, 30)]), null);
+        };
+        a.Cloud.Enable(all: true);
+        await a.Cloud.Sync();
+        await Eventually(() => a.Cloud.Current is CloudRecords.Phase.Idle && !a.Cloud.Running && fake.AudioUploads == 2);
+        Assert.Empty(errors);
+        Assert.Equal(["original", "edited"], audio);
+        Assert.Equal("edited", File.ReadAllText(path));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(a.Paths.EditsAudio, $"{id}.m4a")));
+        Assert.Equal("edited", System.Text.Encoding.UTF8.GetString(fake.StoredRecords.Values.Single().Audio!));
+        Assert.Equal(0, a.Db.CloudMeetingOf(id, a.Cloud.Account!)!.Dirty);
     }
 
     [Fact]

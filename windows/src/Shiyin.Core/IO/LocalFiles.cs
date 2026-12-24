@@ -17,6 +17,12 @@ public static class LocalFiles
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// 讀檔，讀的時候別人照樣可以改名、刪除（同 Mac 開著的檔案；File.OpenRead 不行）：上傳錄音要好幾分鐘，不能擋住編輯會議（R107.13）。
+    /// 改名、刪除之後讀到的還是原本那一份
+    /// </summary>
+    public static FileStream OpenShared(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+
     /// <summary>刪檔（唯讀的也刪）；檔案不在算成功，刪不掉（被別的程式開著）回傳 false，不丟例外</summary>
     public static bool TryDelete(string path)
     {

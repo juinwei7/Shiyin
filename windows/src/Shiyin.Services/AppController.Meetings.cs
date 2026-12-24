@@ -205,7 +205,8 @@ public sealed partial class AppController
         if (MeetingDetail.Load(Db, id) is not { } detail) return false;
         if (detail.Meeting.DeletedAt is not null) { Notice?.Invoke(L.T("垃圾桶裡的會議要先還原才能操作")); return false; }
         if (Recorder.IsRecording && Recorder.MeetingId == id) { Notice?.Invoke(L.T("這場會議還在錄音")); return false; }
-        if (Status(detail).IsActive) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
+        // 正在套用編輯會議（接錄音要幾秒到幾十秒）也算：這時重新轉錄會用舊的錄音跑完，把編輯後的逐字稿蓋回去（同 Mac）
+        if (ApplyingEdit == id || Status(detail).IsActive) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
         return true;
     }
 

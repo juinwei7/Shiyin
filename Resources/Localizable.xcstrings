@@ -17930,6 +17930,23 @@
         }
       }
     },
+    "找不到編輯前的錄音": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn’t find the recording from before the edit"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到编辑前的录音"
+          }
+        }
+      }
+    },
     "找不到跟這個問題有關的會議。可以換個說法，或用會議裡實際講的詞再問一次。": {
       "extractionState": "manual",
       "localizations": {

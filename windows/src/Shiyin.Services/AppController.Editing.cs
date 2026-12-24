@@ -93,6 +93,8 @@ public sealed partial class AppController
             Notice?.Invoke(inCloud);
             return;
         }
+        // 上一次換到一半的先放好，下面才看得到這場的錄音
+        RecoverEditedAudio();
         var sources = new Dictionary<long, string>();
         var titles = new Dictionary<long, string>();
         foreach (var meetingId in AudioEdit.MeetingsIn(plan))
@@ -106,6 +108,7 @@ public sealed partial class AppController
         ApplyingEdit = id;
         Changed?.Invoke(id);
         List<string> temps = [];
+        var released = false;
         try
         {
             async Task<string?> Compose(EditPlan p)
@@ -116,10 +119,13 @@ public sealed partial class AppController
             }
             var head = await Compose(parts?.Head ?? plan);
             var tail = parts is { } split ? await Compose(split.Tail) : null;
+            // 錄音移得開才改資料庫；沒改成的話 finally 的 RecoverEditedAudio 放回去
+            released = true;
+            ReleasingAudio?.Invoke(id);
+            var aside = await SetAside(meeting);
             if (Db.ApplyEdit(id, plan, parts is null ? null : cut, splitTitle, head is null ? null : PathText.Extension(head)) is not { } outcome) return;
             RemoveServerJobs(outcome.ServerJobs);
-            ReleasingAudio?.Invoke(id);
-            await ReplaceAudio(meeting, head, outcome.FirstEdit);
+            await ReplaceAudio(meeting, aside, head, outcome.FirstEdit);
             if (tail is not null && outcome.Created is { } created) await MoveWithRetry(tail, Paths.AudioPath(created));
             foreach (var (from, to) in outcome.DocumentCopies)
             {
@@ -143,7 +149,6 @@ public sealed partial class AppController
                 message += L.T("。會議紀錄正在重新整理");
             }
             else message += L.T("。會議紀錄要重新整理，設定好整理工具後按「重新整理」");
-            AudioReplaced?.Invoke(id);
             Changed?.Invoke(null);
             Notice?.Invoke(message);
         }
@@ -155,27 +160,117 @@ public sealed partial class AppController
         }
         finally
         {
+            RecoverEditedAudio();
             ApplyingEdit = null;
             foreach (var dir in temps) LocalFiles.TryDeleteFolder(dir);
+            // 沒換成也要重新載入：播放器剛才放掉了
+            if (released) AudioReplaced?.Invoke(id);
             Changed?.Invoke(id);
         }
     }
 
-    /// <summary>換上新的錄音：第一次編輯時原本的錄音搬到 audio\edits\（還原用），之後的編輯舊的直接刪</summary>
-    async Task ReplaceAudio(Meeting meeting, string? replacement, bool firstEdit)
+    /// <summary>編輯、還原時移開的錄音：audio\&lt;會議 id&gt;.&lt;副檔名&gt;.editing（換好就沒有了）</summary>
+    const string AsideSuffix = ".editing";
+
+    /// <summary>
+    /// 要換掉的錄音先在原地改名移開，再改資料庫（R107.13）：Windows 上被開著的檔案搬不動，移不開就停在這裡，什麼都沒改到。
+    /// 原本先改資料庫再搬，搬不動時逐字稿剪了、錄音還是原本那份，再編輯或還原會把它當成編輯過的刪掉。回傳移到哪裡；沒有錄音是 null
+    /// </summary>
+    async Task<string?> SetAside(Meeting meeting)
     {
-        if (Paths.HasAudio(meeting))
+        if (!Paths.HasAudio(meeting)) return null;
+        var path = Paths.AudioPath(meeting);
+        var aside = path + AsideSuffix;
+        try
         {
-            var original = Paths.AudioPath(meeting);
-            if (firstEdit)
-            {
-                Directory.CreateDirectory(Paths.EditsAudio);
-                await MoveWithRetry(original, Path.Combine(Paths.EditsAudio, $"{meeting.Id}.{PathText.Extension(meeting.AudioFile)}"));
-            }
-            else await DeleteWithRetry(original);
+            // 上一次移開的還沒放好（RecoverEditedAudio 搬不動）：它可能是唯一的原始錄音，不能蓋掉
+            if (File.Exists(aside)) throw new IOException(aside);
+            await MoveWithRetry(path, aside);
         }
-        if (replacement is not null) await MoveWithRetry(replacement, Path.Combine(Paths.Audio, $"{meeting.Id}.{PathText.Extension(replacement)}"));
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"edit: the recording is in use: {e.GetType().Name}");
+            throw new IOException(L.T("錄音檔正在使用中，等一下再試一次"));
+        }
+        return aside;
     }
+
+    /// <summary>
+    /// 換上新的錄音：第一次編輯時原本的錄音搬到 audio\edits\（還原用），之後的編輯舊的直接刪。
+    /// audio\edits\ 那份不在（6.4.0 以前搬到一半失敗）時，現在這份可能就是原始錄音：不刪，放進去
+    /// </summary>
+    async Task ReplaceAudio(Meeting meeting, string? aside, string? replacement, bool firstEdit)
+    {
+        if (replacement is not null) await MoveWithRetry(replacement, Path.Combine(Paths.Audio, $"{meeting.Id}.{PathText.Extension(replacement)}"));
+        if (aside is null) return;
+        var name = $"{meeting.Id}.{PathText.Extension(meeting.AudioFile)}";
+        var kept = Path.Combine(Paths.EditsAudio, name);
+        if (firstEdit || (Db.EditRecord(meeting.Id!.Value)?.AudioFile == "edits/" + name && !File.Exists(kept)))
+        {
+            Directory.CreateDirectory(Paths.EditsAudio);
+            await MoveWithRetry(aside, kept);
+        }
+        else LocalFiles.TryDelete(aside);
+    }
+
+    /// <summary>
+    /// 編輯、還原換錄音換到一半停下來的（資料庫沒改成、搬檔失敗、app 被關掉）：照資料庫現在的樣子把檔案放到對的地方，原始錄音一定留著。
+    /// 啟動時、每次編輯和還原的前後跑；搬不動、認不出是哪一場的留到下一次
+    /// </summary>
+    public void RecoverEditedAudio()
+    {
+        try
+        {
+            if (Directory.Exists(Paths.EditsAudio)) foreach (var kept in Directory.EnumerateFiles(Paths.EditsAudio).ToList()) FinishRestore(kept);
+            if (Directory.Exists(Paths.Audio)) foreach (var aside in Directory.EnumerateFiles(Paths.Audio, "*" + AsideSuffix).ToList()) PutAsideBack(aside);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException) { Log.Error($"recover edited audio failed: {e.GetType().Name}"); }
+    }
+
+    /// <summary>
+    /// 還原已經記進資料庫（沒有快照了）、編輯前的錄音還在 audio\edits\：搬回來。
+    /// audio 裡還有一份時（6.4.0 以前刪不掉編輯過的就停住），長度對得上會議的是編輯前那份才換
+    /// </summary>
+    void FinishRestore(string kept)
+    {
+        if (MeetingOf(kept) is not (_, { } meeting) || meeting.AudioFile != Path.GetFileName(kept) || Db.EditRecord(meeting.Id!.Value) is not null) return;
+        var path = Paths.AudioPath(meeting);
+        if (!File.Exists(path) || (HasLength(kept, meeting.DurationSeconds) && !HasLength(path, meeting.DurationSeconds))) TryMove(kept, path);
+    }
+
+    /// <summary>移開的錄音：還沒換掉就放回原位；已經換掉的，是編輯前那份就收進 audio\edits\，確定用不到才刪</summary>
+    void PutAsideBack(string aside)
+    {
+        var path = aside[..^AsideSuffix.Length];
+        if (MeetingOf(path) is not { } owner) return;
+        // 會議已經永久刪除
+        if (owner.Meeting is not { } meeting) { LocalFiles.TryDelete(aside); return; }
+        var name = Path.GetFileName(path);
+        var record = Db.EditRecord(owner.Id);
+        var original = record is { AudioFile.Length: > 0 } ? Paths.AudioRelative(record.AudioFile) : null;
+        // 還原好了、編輯前的還沒搬回來（FinishRestore 搬不動）：現在放回去的話，編輯前的逐字稿會配到編輯過的錄音
+        if (record is null && File.Exists(Path.Combine(Paths.EditsAudio, name))) return;
+        if (meeting.AudioFile == name && !File.Exists(path)) TryMove(aside, path);
+        else if (record?.AudioFile == "edits/" + name && !File.Exists(original))
+        {
+            Directory.CreateDirectory(Paths.EditsAudio);
+            TryMove(aside, original!);
+        }
+        else if ((meeting.AudioFile.Length == 0 || File.Exists(Paths.AudioPath(meeting))) && (original is null || File.Exists(original))) LocalFiles.TryDelete(aside);
+    }
+
+    static void TryMove(string from, string to)
+    {
+        try { File.Move(from, to, overwrite: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"recover edited audio: move failed: {e.GetType().Name}"); }
+    }
+
+    /// <summary>audio、audio\edits\ 的檔案（&lt;會議 id&gt;.&lt;副檔名&gt;）是哪一場的：檔名不是這個樣子是 null，會議永久刪除了 Meeting 是 null</summary>
+    (long Id, Meeting? Meeting)? MeetingOf(string path) =>
+        long.TryParse(Path.GetFileNameWithoutExtension(path), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id) ? (id, Db.Meeting(id)) : null;
+
+    /// <summary>錄音是不是這麼長（會議記的長度是整數秒）</summary>
+    bool HasLength(string path, long? seconds) => seconds is long expected && AudioSeconds(path) is double actual && Math.Abs(actual - expected) <= 1.5;
 
     /// <summary>刪檔案；播放器剛放掉的檔案可能還被系統開著一下子（同 MoveWithRetry）</summary>
     static async Task DeleteWithRetry(string path)
@@ -237,26 +332,28 @@ public sealed partial class AppController
             if (problem.Length > 0) Notice?.Invoke(problem);
             return;
         }
+        if (Db.Meeting(id) is not { } meeting || Db.EditRecord(id) is not { } record) return;
+        RecoverEditedAudio();
         ApplyingEdit = id;
         Changed?.Invoke(id);
+        var released = false;
         try
         {
+            // 編輯前的錄音要在，才動現在這份
+            var original = record.AudioFile.Length == 0 ? null : OriginalAudio(meeting, record) ?? throw new IOException(L.T("找不到編輯前的錄音"));
+            released = true;
             ReleasingAudio?.Invoke(id);
+            var aside = original == Paths.AudioPath(meeting) ? null : await SetAside(meeting);
             if (Db.RestoreEdit(id) is not { } outcome) return;
             RemoveServerJobs(outcome.ServerJobs);
             // 分出去的移到垃圾桶了：它的工作不用做完（同 MoveToTrash）
             outcome.Trashed.ForEach(Runner.Cancel);
-            if (outcome.CurrentAudio.Length > 0)
-            {
-                var current = Paths.AudioRelative(outcome.CurrentAudio);
-                if (File.Exists(current)) await DeleteWithRetry(current);
-            }
-            if (outcome.EditsAudio.Length > 0) await MoveWithRetry(Paths.AudioRelative(outcome.EditsAudio), Paths.AudioRelative(outcome.RestoredAudio));
+            if (original is not null && Paths.AudioRelative(outcome.RestoredAudio) is var restored && original != restored) await MoveWithRetry(original, restored);
+            if (aside is not null) LocalFiles.TryDelete(aside);
             outcome.RemovedDocuments.ForEach(Db.RemoveDocumentFile);
             var message = L.T("已還原成編輯前的樣子");
             if (outcome.Trashed.Count > 0) message += L.T("，分出去的會議移到垃圾桶");
             if (outcome.Untrashed.Count > 0) message += L.T("，合併進來的會議已從垃圾桶拿出來");
-            AudioReplaced?.Invoke(id);
             Changed?.Invoke(null);
             Notice?.Invoke(message);
         }
@@ -268,24 +365,43 @@ public sealed partial class AppController
         }
         finally
         {
+            RecoverEditedAudio();
             ApplyingEdit = null;
+            if (released) AudioReplaced?.Invoke(id);
             Changed?.Invoke(id);
         }
     }
 
-    /// <summary>最後一次編輯超過 30 天：刪掉編輯前的錄音和快照（R107.8）；audio\edits\ 裡沒人用的檔（會議永久刪除了）一起刪</summary>
+    /// <summary>
+    /// 編輯前的錄音在哪裡：audio\edits\。不在時，audio 裡的那份可能就是（6.4.0 以前編輯時搬檔失敗：逐字稿剪了，錄音沒換）：
+    /// 檔名跟編輯後的不同，或長度是編輯前的、不是編輯後的。都沒有是 null
+    /// </summary>
+    string? OriginalAudio(Meeting meeting, MeetingEditRecord record)
+    {
+        if (Paths.AudioRelative(record.AudioFile) is var kept && File.Exists(kept)) return kept;
+        if (JsonRead.Parse(record.Snapshot) is not { ValueKind: System.Text.Json.JsonValueKind.Object } snapshot || snapshot.Str("audioFile") is not { Length: > 0 } name) return null;
+        var path = Path.Combine(Paths.Audio, name);
+        if (!File.Exists(path)) return null;
+        return name != meeting.AudioFile || (HasLength(path, snapshot.Long("durationSeconds")) && snapshot.Long("durationSeconds") != meeting.DurationSeconds) ? path : null;
+    }
+
+    /// <summary>
+    /// 最後一次編輯超過 30 天：刪掉編輯前的錄音和快照（R107.8）；audio\edits\ 裡沒人用的檔（會議永久刪除了）一起刪。
+    /// 會議還在的不刪：還原到一半沒搬回來的原始錄音（RecoverEditedAudio 會放回去）
+    /// </summary>
     public void PurgeExpiredEdits()
     {
         foreach (var record in Db.ExpiredEdits(MeetingEditRecord.KeepDays))
         {
-            if (record.AudioFile.Length > 0) LocalFiles.TryDelete(Paths.AudioRelative(record.AudioFile));
+            // 刪不掉（被開著）下次再刪：先刪快照的話，這個檔就沒有人記得了
+            if (record.AudioFile.Length > 0 && !LocalFiles.TryDelete(Paths.AudioRelative(record.AudioFile))) continue;
             Db.DeleteEditRecord(record.MeetingId);
         }
         if (!Directory.Exists(Paths.EditsAudio)) return;
         var keep = Db.EditAudioFiles();
         foreach (var file in Directory.EnumerateFiles(Paths.EditsAudio))
         {
-            if (keep.Contains("edits/" + Path.GetFileName(file))) continue;
+            if (keep.Contains("edits/" + Path.GetFileName(file)) || MeetingOf(file) is (_, not null)) continue;
             LocalFiles.TryDelete(file);
         }
     }
