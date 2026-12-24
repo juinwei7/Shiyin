@@ -224,11 +224,18 @@ struct OnboardingView: View {
                 Button("儲存") { saveKey(provider) }
                     .disabled(apiKey.isEmpty)
             }
+            // 貼錯家的提醒（R173、design §145）
+            let hint = APIKeyHint.message(key: apiKey, provider: provider, baseURL: "")
+            if let hint {
+                Label { Text(hint).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }
+                    .font(.caption).foregroundStyle(Color.signal)
+            }
             if let keyError {
                 Text(keyError).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             } else if Keychain.exists(provider.keychainAccount) {
                 Label("已儲存在鑰匙圈", systemImage: "checkmark.circle.fill").foregroundStyle(Color.celadon)
-            } else if state == .needsKey {
+            } else if state == .needsKey, hint == nil {
+                // 提醒出現時這一行先收起來：key 已經貼了、用不到；這一頁高度固定，兩個一起會貼到下面的按鈕
                 Text("貼上 API key 並按「儲存」後才會用 \(provider.shortLabel) 整理；沒有 key 的話可以選「先不用」。")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

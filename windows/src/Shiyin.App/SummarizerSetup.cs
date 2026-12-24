@@ -1,3 +1,5 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -15,6 +17,24 @@ public static class SummarizerSetup
         if (host.Keys is CredentialStore store) store.Save(account, value);
         else if (host.Keys is MemoryKeyStore memory) memory.Keys[account] = value;
         host.Settings.NotifyKeysChanged();
+    }
+
+    /// <summary>
+    /// API key 欄位下面貼錯家的提醒（R173、M§145）：貼上、打字時跟著變，按「儲存」之前就看得到；沒有問題時不佔位置。
+    /// 只是提醒，照樣可以存。baseUrl 是「OpenAI 相容 API」的網址（其他工具用不到）
+    /// </summary>
+    public static TextBlock KeyHint(PasswordBox key, LLMProvider provider, Func<string?> baseUrl)
+    {
+        var hint = Ui.Text("", 12, color: Ui.Signal);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(hint, "apiKeyHint");
+        void Refresh()
+        {
+            hint.Text = ApiKeyHint.Message(key.Password, provider, baseUrl()) ?? "";
+            hint.Visibility = hint.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        Refresh();
+        key.PasswordChanged += (_, _) => Refresh();
+        return hint;
     }
 
     public static void DeleteKey(AppHost host, string account)

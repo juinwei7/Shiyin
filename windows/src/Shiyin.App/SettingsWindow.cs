@@ -448,8 +448,14 @@ public sealed class SettingsWindow : Window
                 Header = "API key",
                 PlaceholderText = saved ? L.T("已儲存在認證管理員（輸入新的會取代）") : provider.KeyOptional() ? L.T("可以不填（本機的 Ollama、LM Studio 不需要）") : L.T("貼上 API key"),
             };
-            if (typedKey is { } typed && typed.Provider == provider) key.Password = typed.Text;
+            // 換了整理工具，還沒存的 key 不放回去；換到的就是這把 key 那一家才留著（看了提醒改選的，R173.5）
+            if (typedKey is { } typed && (typed.Provider == provider || ApiKeyHint.Keeps(typed.Text, provider)))
+            {
+                key.Password = typed.Text;
+                typedKey = (provider, typed.Text);
+            }
             key.PasswordChanged += (_, _) => typedKey = (provider, key.Password);
+            var hint = SummarizerSetup.KeyHint(key, provider, () => S.CompatibleBaseUrl);
             var error = Ui.Text("", 12, color: Ui.Danger);
             var buttons = Ui.Row(8, Ui.Button(L.T("儲存 key"), () =>
             {
@@ -465,7 +471,7 @@ public sealed class SettingsWindow : Window
             }));
             if (saved)
                 buttons.Children.Add(Ui.Button(L.T("刪除 key…"), () => _ = ConfirmDeleteKey(provider)));
-            column.Children.Add(Ui.Column(6, key, buttons, error));
+            column.Children.Add(Ui.Column(6, key, hint, buttons, error));
             if (provider.ApiKeyUrl() is { } url)
                 column.Children.Add(Ui.Link(L.T("取得 API key"), () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url))));
         }

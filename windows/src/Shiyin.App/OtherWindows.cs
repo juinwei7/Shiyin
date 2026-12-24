@@ -293,6 +293,7 @@ public static class OtherWindows
                 }
                 catch (InvalidOperationException e) { status.Text = e.Message; status.Foreground = Ui.Danger; }
             })));
+            column.Children.Add(SummarizerSetup.KeyHint(key, api, () => null));
             column.Children.Add(status);
             if (api.ApiKeyUrl() is { } url)
                 column.Children.Add(Ui.Link(L.T("取得 API key"), () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url))));

@@ -35704,6 +35704,57 @@
         }
       }
     },
+    "這把看起來是 %@ 的 key（%@ 開頭），現在選的是 %@。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这把看起来是 %@ 的 key（%@ 开头），现在选的是 %@。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like a key from %@ (it starts with %@), but %@ is selected."
+          }
+        }
+      }
+    },
+    "這把看起來是 %@ 的 key（%@ 開頭），現在選的是 %@。%@ 要選「OpenAI 相容 API」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这把看起来是 %@ 的 key（%@ 开头），现在选的是 %@。%@ 要选“OpenAI 兼容 API”。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like a key from %@ (it starts with %@), but %@ is selected. For %@, choose “OpenAI-compatible API”."
+          }
+        }
+      }
+    },
+    "這把看起來是 %@ 的 key（%@ 開頭），網址卻是 %@ 的。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这把看起来是 %@ 的 key（%@ 开头），网址却是 %@ 的。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This looks like a key from %@ (it starts with %@), but the URL is for %@."
+          }
+        }
+      }
+    },
     "這是 %@ 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。": {
       "extractionState": "manual",
       "localizations": {

@@ -121,6 +121,11 @@ struct ProviderSettings: View {
             if current.usesAPIKey {
                 SecureField("API key", text: $key, prompt: Text(keySaved ? "已儲存在鑰匙圈（輸入新的會取代）"
                                                                  : current.keyOptional ? "可以不填（本機的 Ollama、LM Studio 不需要）" : "貼上 API key"))
+                // 貼錯家的提醒（R173、design §145）：按「儲存 key」之前就看得到；只是提醒，照樣可以存
+                if let hint = APIKeyHint.message(key: key, provider: current, baseURL: baseURL) {
+                    Label { Text(hint).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }
+                        .font(.caption).foregroundStyle(Color.signal)
+                }
                 HStack {
                     Button("儲存 key", action: saveKey)
                         .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -294,7 +299,8 @@ struct ProviderSettings: View {
     }
 
     private func load() {
-        key = ""   // 換了整理工具：還沒存的 key 是上一家的，不能存到這一家
+        // 換了整理工具：還沒存的 key 是上一家的，不能存到這一家；換到的就是這把 key 那一家才留著（看了提醒改選的，R173.5）
+        if !APIKeyHint.keeps(key, for: current) { key = "" }
         testResult = nil
         testing = false
         login = nil

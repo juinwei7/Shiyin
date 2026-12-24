@@ -34,7 +34,7 @@ struct OpenAICompatibleAPI: LLMBackend {
     }
 
     /// 整理過的網址：只接受 http、https；去掉結尾的「/」和使用者多貼的「/chat/completions」
-    static func normalized(_ text: String) -> URL? {
+    nonisolated static func normalized(_ text: String) -> URL? {
         var s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         while s.hasSuffix("/") { s.removeLast() }
         if s.hasSuffix("/chat/completions") { s.removeLast("/chat/completions".count) }

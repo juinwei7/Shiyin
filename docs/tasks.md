@@ -121,6 +121,12 @@ Mac、Windows 的帳號（拾音雲端／公司的伺服器／只用這台電腦
 
 - [ ] **WA1 點會議、換會議時畫面停約兩秒**：沒接喇叭、耳機的桌機上，`MediaPlayer` 換來源要等裝置失敗才回來。虛擬機（沒有音效裝置）量到 1.8～2.8 秒，每種格式都一樣；有喇叭的電腦還沒量。做法：`Player.Ready` 先看有沒有輸出裝置，沒有就不給來源，接上裝置後按播放時再給。驗證：虛擬機連點五場會議，每次不到 0.5 秒。
 
+## API key 貼錯家的提醒（R173，design §145，D284）
+
+Mac、Windows 做完了。
+
+- [ ] **KH1 iPhone、Android**（R173.7）：iPhone（`ios` 分支合 main 之後）`ProviderSettings`、`OnboardingView` 是同一份程式，合了就有，在手機寬度看提示的折行。Android（`android` 分支）的整理工具頁照 §145 的表和三句話做（表抄一份，測試比對 Mac 的 `Notes/APIKeyHint.swift`）。驗證：模擬器上貼假的 key 截圖（對不上有提示、貼對沒有、認不出沒有），深淺色。
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

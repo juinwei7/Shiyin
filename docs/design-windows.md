@@ -307,6 +307,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - 同 Mac：`AppSettings.SummarizerProblem`（`NotChosen`、`Off`、`NotInstalled`、`NotLoggedIn`、`MissingKey`、`Incomplete`、`Paused`），自動排程改判斷 `SummarizerReady`；登入狀態用 `CliLogin` 的快取（app 啟動、視窗回到前景超過 60 秒、設定頁、引導時查），查不到當作準備好；key 用認證管理員有沒有這一筆（不讀出來）。
 - 引導的整理工具這一步、設定視窗的整理工具頁、會議頁的提示和失敗橫幅照 M§34.3、M§34.4；沒安裝的 CLI 在下拉選單裡 `IsEnabled = false`。
+- API key 貼錯家的提醒（R173、M§145）：`ApiKeyHint`（`Shiyin.LLM`，表和規則同 Mac，`ApiKeyHintTests.TableMatchesMac` 讀 Mac 的 `Notes/APIKeyHint.swift` 比對）；`SummarizerSetup.KeyHint` 做欄位下面的那一行，設定頁、引導共用。設定頁換整理工具時，`typedKey` 多一個放回去的條件（`ApiKeyHint.Keeps`）。
 - `LLMError` 多 `Rejected`、`Limited`、`Unreachable`、`NotConfigured`；暫停只在記憶體，指紋是 provider、模型、OpenAI 相容 API 的網址、認證管理員的寫入次數。
 - 統計的 `errorDetail` 同 M§34.5（`UsageStats.cs`），測試比對 Mac 產生的 JSON 鍵。
 - 「其他」的種類（R86、M§61.1）：`LLMException.Cause`（`FailureCause`，`Key()` 是 Mac 的 rawValue），`LLMException.Failed(訊息, 種類)`；CLI 的結束代碼負數（NTSTATUS，被系統結束）或大於 128 是 `CliSignal`。統計的 `summarizeOther` 同 Mac（只送大於 0 的）；`LLMTests.FailureCausesFromApi`、`FailureCausesFromCli`、`UsageStatsTests.SummarizeOtherCauses`。

@@ -1501,6 +1501,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
   - 選單裡沒安裝的 CLI：`.selectionDisabled(true)`、文字加「（沒有安裝）」；目前選的就是它時照樣顯示（不能選的是「換成它」）
   - 選單下面：`summarizerProblem` 是這個工具的問題時，紅字 `message` 加「設定好之前不會自動整理」
   - 存好 key 之後、按「重新檢查」得到已登入之後（從沒登入變成已登入，或使用者自己按的）自動 `test()`；打開設定頁時的自動檢查不測試（不要每次打開都花額度）
+  - API key 欄位下面貼錯家的提醒、換整理工具時留不留還沒存的 key：§145
 
 ### 34.4 設定問題的失敗：換按鈕、暫停（R46，D113）
 
@@ -4611,7 +4612,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
   - 畫面：一個檔一個主要的畫面和只有它用的小零件（`SidebarView`、`FolderRow`、`NotesPage`、`NotesEditor`、`EditTimelinePanel`…）；設定的每一頁在 `Views/Settings/`。
 - extension 不能放狀態：狀態都在型別的本體（`AppModel.swift` 的最上面），旁邊註明操作在哪個檔。跨檔用到的成員是 internal（Swift 的 private 只到同一個檔）；只在自己那個檔用的照舊 private。
 - 沒有拆的和原因：`Recorder` 的 `LevelHint`、`MicHint`、DEBUG 的模擬跟狀態交錯在一起，搬出去要把二十幾個 private 的狀態放寬；`TranscriptTab`（約 1000 行）是同一個 struct。
-- **不能搬、不能改名的檔**（Windows 的測試用路徑讀 Mac 的原始碼來比對）：`Views/SettingsView.swift`（`SettingsPage`）、`Notes/Backends/CLIBackends.swift`、`Notes/NotesPrompt.swift`、`Notes/Templates.swift`、`Notes/TranscriptCorrection.swift`、`Store/Shares.swift`、`Services/ModelStore.swift`、`Debug/DebugControl.swift`、`Transcribe/ChineseVariantsData.swift`。要動之前先 `grep -rn "\.swift" windows/tests scripts`。
+- **不能搬、不能改名的檔**（Windows 的測試用路徑讀 Mac 的原始碼來比對）：`Views/SettingsView.swift`（`SettingsPage`）、`Notes/Backends/CLIBackends.swift`、`Notes/NotesPrompt.swift`、`Notes/Templates.swift`、`Notes/TranscriptCorrection.swift`、`Store/Shares.swift`、`Services/ModelStore.swift`、`Debug/DebugControl.swift`、`Transcribe/ChineseVariantsData.swift`、`Notes/APIKeyHint.swift`（`table`，§145）。要動之前先 `grep -rn "\.swift" windows/tests scripts`。
 - Windows：`AppController`、`MainWindow` 照功能拆成 partial 檔（`AppController.Folders.cs`、`MainWindow.Sidebar.cs`…）。
 
 ## 123. 動態、公告、推播（R146，D233、D234）
@@ -5670,6 +5671,40 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - DEBUG：`shiyinctl deletespeaker <會議 id> <說話者編號或名字>` 打開確認（等於點選單），最後加 `confirm` 不經過確認直接刪；Windows 的控制通道同一個指令。
 - 驗證：單元測試（暫存資料庫：刪掉一位說話者 → 剩下的 `seq` 連續、搜尋找不到、校正建議和精簡版沒了、說話者和這場的聲紋、沒人用的人物沒了；復原 → 每一列跟刪之前一樣，包括被刪掉的人物；之後別場建了同名的人時連到那個人）；DEBUG `shiyinctl deletespeaker`；示範會議上兩個選單、確認彈窗截圖，真的按「刪除」、「復原」，搜尋、匯出看不到；Windows 在虛擬機點過（`ContentDialog` 同時只能一個）。
 
+## 145. API key 貼錯家的提醒（R173，D284，2026-12-24）
+
+- `APIKeyHint`（`Notes/APIKeyHint.swift`，Windows `Shiyin.LLM/ApiKeyHint.cs`），純函式，不碰鑰匙圈、不送請求。只看欄位裡還沒存的字的開頭，判斷的結果不存、不寫 log；訊息只放表上的開頭，不放 key 其餘的內容（R173.6，測試拿假的 key 比對）。
+- 表（`table`，每一列：開頭、名稱、拾音的哪個整理工具、API 的網域）。整理工具是空的表示拾音沒有它自己的選項，只能用「OpenAI 相容 API」接：
+
+  | 開頭 | 名稱 | 整理工具 | 網域 |
+  |---|---|---|---|
+  | `sk-ant-` | Anthropic | Anthropic API | `anthropic.com` |
+  | `sk-proj-`、`sk-svcacct-`、`sk-admin-` | OpenAI | OpenAI API | `openai.com` |
+  | `sk-or-` | OpenRouter | | `openrouter.ai` |
+  | `AIza` | Gemini | Gemini API | `generativelanguage.googleapis.com` |
+  | `gsk_` | Groq | | `groq.com` |
+  | `xai-` | xAI | | `x.ai` |
+
+  - 只列開頭夠特別、不會跟別家撞的。單純 `sk-` 開頭的不列：OpenAI 的舊 key 和很多相容服務都是這樣，認不出就不提示（R173.2）。
+  - 比對前去掉頭尾的空白和換行（存的時候也會去掉），大小寫要一樣；照表的順序找第一個對得上的，前面的開頭不能蓋住後面的（測試會擋）。
+  - 加一家：加一列，兩邊的表一起改（Windows 的 `ApiKeyHintTests.TableMatchesMac` 讀 Mac 的原始碼比對每一列和順序；Mac 的每一列要寫成一行）。
+- `mismatch(key:provider:baseURL:)`：
+  - 認不出 key 是哪一家：沒有。
+  - 選 Anthropic API、OpenAI API、Gemini API：key 那一家的整理工具不是現在選的 → `.tool`（R173.1）。
+  - 選 OpenAI 相容 API：網址（`OpenAICompatibleAPI.normalized` 整理過）的主機等於某一列的網域、或以「.網域」結尾，而且跟 key 不是同一家（比名稱）→ `.url`（R173.3）。網址沒填、格式不對、本機、認不出：沒有。
+  - CLI、公司、拾音雲端、不整理：沒有（沒有 key 欄位）。
+- `message(…)`（介面文字，三句都要翻譯）：
+  - `.tool`：「這把看起來是 Anthropic 的 key（sk-ant- 開頭），現在選的是 OpenAI API。」
+  - `.tool`、那一家只能用 OpenAI 相容 API 接：後面多「Groq 要選「OpenAI 相容 API」。」（R173.4；寫成完整的一句，不用兩句接起來，英文才排得好）
+  - `.url`：「這把看起來是 OpenAI 的 key（sk-proj- 開頭），網址卻是 Groq 的。」
+- 介面：API key 欄位正下方、「儲存 key」上面，警示色（`Color.signal`、Windows `Ui.Signal`）的小字，Mac 前面有 `exclamationmark.triangle`。跟著欄位的字即時變；沒有問題時不佔位置。不擋「儲存 key」、不跳確認（R173.2）。
+  - Mac 設定頁（`ProviderSettings`）：網址用畫面上的 `baseURL`，改網址時提示跟著變。
+  - Mac 引導（`OnboardingView.setupStatus`）：引導裡有 key 欄位的只有 Anthropic、OpenAI、Gemini，不看網址。提示出現時，下面那行「貼上 API key 並按『儲存』後才會用…」先收起來：key 已經貼了、用不到；這一頁高度固定（560 點、內容不捲），最擠的狀態（英文、只有 Claude 桌面版的安裝說明、提示折兩行）兩個一起離下面的按鈕只剩約 8 點。「已儲存在鑰匙圈」、存不進去的紅字照舊。
+  - Windows：`SummarizerSetup.KeyHint(PasswordBox, provider, baseUrl)` 回傳一個 `TextBlock`，接 `PasswordChanged`，沒有字時 `Collapsed`；設定頁放在 `PasswordBox` 和按鈕中間，引導放在輸入列下面。`AutomationId` 是 `apiKeyHint`。設定頁的網址離開欄位才存（原本就這樣），提示那時才跟著重算，不像 Mac 邊打邊變。引導在 `ScrollViewer` 裡，不用收起「貼上 API key 並按『儲存』…」那行。
+- 換整理工具時欄位裡還沒存的 key（R173.5）：`APIKeyHint.keeps(key, for: provider)`，key 那一家的整理工具（只能用相容 API 接的算 OpenAI 相容 API）就是換過去的這個才留，其他照舊清掉。Mac 在 `ProviderSettings.load()`；Windows 的 `typedKey` 原本只在同一個整理工具重畫時放回去，多這個條件、放回去時把記的整理工具改成現在這個（中間經過別家、欄位看起來是空的，記著的字到了它那一家照樣會放回去；Mac 經過別家時就清掉了）。引導不改（Mac 的引導換選項本來就不清欄位，Windows 的本來就清）。
+- `OpenAICompatibleAPI.normalized` 標成 `nonisolated`（純函式，原本跟著 `LLMBackend` 被當成主執行緒的）。
+- 驗證：單元測試（Mac `APIKeyHintTests`、Windows `ApiKeyHintTests`，同樣的案例：每一家貼到別家、貼對不提示、認不出不提示、頭尾空白、大小寫、相容 API 的網址各種情況、訊息裡沒有 key 的內容、換工具留不留、表的列不互相蓋住；Windows 多一條跟 Mac 的表比對）；Mac DEBUG 版在設定頁、引導用 `shiyinctl fieldtype "貼上 API key" <假的 key>` 填字（走輸入框自己的編輯器，同真的打字）截圖：對不上有提示、換成對的那一家提示消失而且字還在、換到別家字清掉；繁中、簡中、英文、深淺色各看一次。引導最擠的狀態（`-debugClaudeDesktop yes -debugOnlyDesktopCLI YES -AppleLanguages "(en)"`，`preview onboarding 2`，`mouseat clickq` 點「ChatGPT」再點「Claude」等於真的選一次，貼 `gsk_` 的假 key）截圖看有沒有貼到下面的按鈕。Windows 在虛擬機用 `uia.sh` 填 `PasswordBox` 截圖。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5898,3 +5933,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D281 | 錄音、匯入的檔案一律要求精確的時間（`AVURLAsset.precise`，R172、§6.1，2026-12-24） | 匯入時先轉成 m4a（有索引）：匯入多等、又壓一次、存兩份，已經匯入的救不了；只在 mp3、aac 開：要維護一張格式表，flac 也會中、影片檔裡的也難說；只修播放和剪接：估短的檔案轉錄、匯出照樣少一截。全部都開只多幾十毫秒 |
 | D282 | 編輯會議時清掉這場轉錄工作記的、還原時刪掉編輯之後的工作（R107.12、§81.1、§81.3，2026-12-24） | 編輯時把舊的工作整列刪掉：「轉錄失敗」和重試一起不見，編輯完不知道要重新轉錄；重試時比對錄音有沒有換過：每個會讀工作紀錄的地方（重試、改在這台電腦轉錄、「沒有轉錄」的提示）都要比，漏一個就錯；還原時只看時間：同一秒排的分不出前後 |
 | D283 | Windows 換錄音檔：先在原地改名移開（`.editing`），移得開才改資料庫，換好才刪（R107.13、§81.3、W§11.40，2026-12-24） | 先改資料庫再搬（原本這樣，Mac 照舊：Mac 開著的檔案照樣能搬）：Windows 上錄音正被開著時搬不動，逐字稿剪了、錄音沒換，下一次編輯或還原會把原始錄音當成編輯過的刪掉；搬不動再把資料庫改回去：多一種會失敗的步驟，失敗時一樣對不上；先複製一份再改：長的錄音要多等、多佔一倍空間 |
+| D284 | API key 貼錯家：認得出是別家的才提示，只提醒、不擋（R173、§145，2026-12-24） | 不符合這一家的格式就提示：哪一家改了格式，所有人貼對的 key 都被說錯，要等更新才會好；擋下來不給存：判斷錯的時候使用者沒有路可以走；存了之後靠測試的錯誤：原本能用的那一把已經被換掉，錯誤也只說 key 不對；存之前先送一次請求驗證：還沒按儲存就把 key 送出去、花額度、多等幾秒 |
