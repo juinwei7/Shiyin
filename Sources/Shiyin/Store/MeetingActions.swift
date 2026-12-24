@@ -222,6 +222,8 @@ extension AppModel {
 
     func retry() {
         guard let id = selection, let job = detail?.latestJob, job.status == .failed || job.status == .cancelled else { return }
+        // 沒有逐字稿可以整理：先轉錄，轉好會自己整理（R174.1）。在檢查整理工具之前，轉錄用不到它
+        if detail?.retryTranscribes == true { return retranscribe() }
         // 整理工具還沒準備好時重試也一樣會失敗（R46.2）：說原因
         if job.kind.usesSummarizer, let problem = AppSettings.summarizerProblem { errorMessage = problem.message; return }
         // 要用到錄音的工作、錄音只在雲端（R152）：先下載
@@ -289,12 +291,25 @@ extension AppModel {
         return true
     }
 
+    /// 沒有逐字稿的分頁要不要放「開始轉錄」（R174.2）；正在套用編輯、還在匯入時不放（錄音還沒換好、還沒複製完）
+    var offersTranscription: Bool {
+        guard let detail, let status = detailStatus, applyingEdit != detail.meeting.id, !stillImporting(detail) else { return false }
+        return detail.offersTranscription(status)
+    }
+
+    /// 匯入先建會議、複製完錄音才排轉錄：這中間按轉錄會讀到一半的檔案，複製完又排一次。
+    /// 同步來的、匯入的 .shiyin 也沒有工作，有逐字稿、不是匯入的錄音檔就不擋
+    private func stillImporting(_ detail: MeetingDetail) -> Bool {
+        importingCount > 0 && detail.latestJob == nil && detail.meeting.source == "import" && detail.segments.isEmpty
+    }
+
     func retranscribe() {
         guard let id = selection, readyForAction(id) else { return }
         guard detail?.meeting.hasAudio == true else {
             noticeMessage = cloudAudioProblem([id]) ?? String(localized: "這場會議沒有錄音，沒辦法重新轉錄")
             return
         }
+        if let detail, stillImporting(detail) { noticeMessage = String(localized: "這場會議還在處理中，完成後再試一次"); return }
         perform { try db.enqueue(id, kind: .transcribe) }
         runner.wake()
     }

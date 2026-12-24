@@ -251,6 +251,7 @@ struct MeetingEditSheet: View {
             lines.append(AppSettings.summarizerReady ? String(localized: "會議紀錄會重新整理，現在這份留在版本紀錄。")
                                                      : String(localized: "會議紀錄要重新整理：設定好整理工具後按「重新整理」。"))
         }
+        if editor.retranscribes { lines.append(String(localized: "套用後會開始轉錄。")) }
         lines.append(String(localized: "30 天內可以從「更多」還原成編輯前的樣子。"))
         return lines.map { "・" + $0 }.joined(separator: "\n")  // l10n-skip
     }

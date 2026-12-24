@@ -149,6 +149,12 @@ public sealed partial class AppController
                 message += L.T("。會議紀錄正在重新整理");
             }
             else message += L.T("。會議紀錄要重新整理，設定好整理工具後按「重新整理」");
+            if (outcome.Retranscribe.Count > 0)
+            {
+                foreach (var meetingId in outcome.Retranscribe) Db.Enqueue(meetingId, JobKind.Transcribe);
+                Runner.Wake();
+                message += L.T("。正在轉錄");
+            }
             Changed?.Invoke(null);
             Notice?.Invoke(message);
         }

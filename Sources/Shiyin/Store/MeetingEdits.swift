@@ -71,6 +71,8 @@ extension AppDatabase {
         var serverJobs: [String]
         /// 要重新整理會議紀錄的（這場、分出去的那場）：有東西可以整理，錄音也都轉錄過
         var resummarize: [Int64]
+        /// 要轉錄的（同上）：因為比方案的單場上限長而沒轉錄，現在剪過了（R174.3）
+        var retranscribe: [Int64]
     }
 
     struct RestoreOutcome {
@@ -293,9 +295,12 @@ extension AppDatabase {
                 if let failure { try Self.repeatFailure(db, failure, in: split.id!) }
             }
             try record!.save(db)
-            let resummarize = failure == nil ? try [id, created?.id].compactMap { $0 }.filter { try Self.hasNotesSource(db, $0) } : []
+            let edited = [id, created?.id].compactMap { $0 }
+            let resummarize = failure == nil ? try edited.filter { try Self.hasNotesSource(db, $0) } : []
+            // 太長而沒轉錄的（R174.3、design §146）：剪短就是為了轉，不用再按一次。有逐字稿的（合併進轉錄過的會議）不排，會整份換掉
+            let retranscribe = failure?.errorKind == ServerTranscriber.TooLong.kind ? try edited.filter { try !Self.hasTranscript(db, $0) } : []
             return EditOutcome(meeting: meeting, created: created, firstEdit: firstEdit, documentCopies: documentCopies, serverJobs: serverJobs,
-                               resummarize: resummarize)
+                               resummarize: resummarize, retranscribe: retranscribe)
         }
     }
 
@@ -430,6 +435,11 @@ extension AppDatabase {
     /// 同上，編輯畫面先說會不會重新整理用的
     func hasFailedTranscription(_ meetingId: Int64) throws -> Bool {
         try pool.read { db in try Self.failedTranscription(db, meetingId) != nil }
+    }
+
+    /// 同上，而且是因為比方案的單場上限長（剪短之後自己再轉，R174.3）
+    func failedTooLong(_ meetingId: Int64) throws -> Bool {
+        try pool.read { db in try Self.failedTranscription(db, meetingId)?.errorKind == ServerTranscriber.TooLong.kind }
     }
 
     /// 同樣的失敗記在另一場：那一場的錄音有一部分也還沒轉錄，要看得到原因和「重試」

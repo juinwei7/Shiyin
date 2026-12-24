@@ -655,11 +655,11 @@ struct StatusBanner: View {
                 // 雲端的整理次數用完（R136.7）
                 if kind != .transcribe, detail.latestJob?.errorKind == "LLMError.quota" { Button("升級方案…") { model.openCloudPricing() } }
                 // 比雲端方案的單場上限長（R136.7）：改在這台電腦轉，或升級後重試
-                if kind == .transcribe, detail.latestJob?.errorKind == "ServerTranscriber.tooLong" {
+                if kind == .transcribe, detail.latestJob?.errorKind == ServerTranscriber.TooLong.kind {
                     Button("改在這台電腦轉錄") { model.retryLocally() }
                     Button("升級方案…") { model.openCloudPricing() }
                 }
-                Button("重試") { model.retry() }
+                Button(detail.retryTranscribes ? "開始轉錄" : "重試") { model.retry() }
             }
         case .cancelled: Button(detail.latestJob?.kind == .download ? String(localized: "重新下載") : String(localized: "重新轉錄")) { model.retry() }
         default: EmptyView()

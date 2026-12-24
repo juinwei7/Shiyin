@@ -50,8 +50,9 @@ public sealed class MeetingEditRecord
 /// <param name="DocumentCopies">合併時複製過來的參考文件：documents 底下的來源 → 目的</param>
 /// <param name="ServerJobs">編輯前的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉</param>
 /// <param name="Resummarize">要重新整理會議紀錄的（這場、分出去的那場）：有東西可以整理，錄音也都轉錄過</param>
+/// <param name="Retranscribe">要轉錄的（同上）：因為比方案的單場上限長而沒轉錄，現在剪過了（R174.3）</param>
 public sealed record EditOutcome(Meeting Meeting, Meeting? Created, bool FirstEdit, List<(string From, string To)> DocumentCopies, List<string> ServerJobs,
-    List<long> Resummarize);
+    List<long> Resummarize, List<long> Retranscribe);
 
 /// <summary>還原的結果（M§81.3）：錄音檔、參考文件由呼叫的人搬、刪</summary>
 /// <param name="CurrentAudio">現在的錄音（要刪），audio 底下的檔名</param>
@@ -284,8 +285,11 @@ public sealed partial class AppDatabase
             if (failure is not null) RepeatFailure(db, failure, split.Id!.Value);
         }
         SaveEditRecord(db, record);
-        List<long> resummarize = failure is null ? [.. new[] { id, created?.Id }.OfType<long>().Where(m => HasNotesSource(db, m))] : [];
-        return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs, resummarize);
+        var edited = new[] { id, created?.Id }.OfType<long>().ToList();
+        List<long> resummarize = failure is null ? [.. edited.Where(m => HasNotesSource(db, m))] : [];
+        // 太長而沒轉錄的（R174.3、M§146）：剪短就是為了轉，不用再按一次。有逐字稿的（合併進轉錄過的會議）不排，會整份換掉
+        List<long> retranscribe = failure?.ErrorKind == TooLong ? [.. edited.Where(m => !HasTranscript(db, m))] : [];
+        return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs, resummarize, retranscribe);
     });
 
     // MARK: 還原
@@ -418,9 +422,14 @@ public sealed partial class AppDatabase
 
     /// <summary>沒人說話的錄音（同 <c>WhisperException.LogSummary</c>）</summary>
     const string NoSpeech = "WhisperError.empty";
+    /// <summary>比方案的單場上限長、沒有轉錄（<c>ServerTranscriber.TooLongException</c>，同 Mac）</summary>
+    public const string TooLong = "ServerTranscriber.tooLong";
 
     /// <summary>同上，編輯畫面先說會不會重新整理用的</summary>
     public bool HasFailedTranscription(long meetingId) => Read(db => FailedTranscription(db, meetingId) is not null);
+
+    /// <summary>同上，而且是因為比方案的單場上限長（剪短之後自己再轉，R174.3）</summary>
+    public bool FailedTooLong(long meetingId) => Read(db => FailedTranscription(db, meetingId)?.ErrorKind == TooLong);
 
     /// <summary>同樣的失敗記在另一場：那一場的錄音有一部分也還沒轉錄，要看得到原因和「重試」</summary>
     static void RepeatFailure(Db db, Job failed, long meetingId)

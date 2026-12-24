@@ -527,7 +527,12 @@ public sealed class NotesTabs
         panel.Padding = new Thickness(32);
         if (status is MeetingStatus.Recording) panel.Children.Add(Ui.Text(L.T("錄音結束、轉錄完成後，會議紀錄會出現在這裡。"), color: Ui.Secondary));
         else if (status?.IsActive == true) panel.Children.Add(Ui.Text(L.T("轉錄和整理完成後，會議紀錄會出現在這裡。"), color: Ui.Secondary));
-        else if (detail.Segments.Count == 0 && detail.Meeting.UserNotes.Length == 0) panel.Children.Add(Ui.Text(L.T("還沒有逐字稿。"), color: Ui.Secondary));
+        else if (detail.Segments.Count == 0 && detail.Meeting.UserNotes.Length == 0)
+        {
+            panel.Children.Add(Ui.Text(L.T("還沒有逐字稿。"), color: Ui.Secondary));
+            if (host.Controller.OffersTranscription(detail))
+                panel.Children.Add(Ui.Button(L.T("開始轉錄"), () => _ = window.RequestRetranscribe(detail.Meeting.Id!.Value)));
+        }
         else if (host.Settings.NeedsProviderSetup)
         {
             // 沒選過整理工具、也沒有 claude、codex（R35.2）：說還沒設定，給打開設定的按鈕（打開整理工具那一頁）

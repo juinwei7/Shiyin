@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Shiyin.Data;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Transcribe;
@@ -35,7 +36,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
     /// </summary>
     public sealed class TooLongException(string message) : Exception(message), ILogSummary
     {
-        public const string Kind = "ServerTranscriber.tooLong";
+        public const string Kind = AppDatabase.TooLong;
         public string LogSummary => Kind;
     }
 

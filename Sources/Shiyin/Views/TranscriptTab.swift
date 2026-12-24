@@ -176,10 +176,12 @@ struct TranscriptTab: View {
                 Divider()
             }
             if detail.segments.isEmpty {
-                Text(model.detailStatus?.isActive == true ? "轉錄完成後，逐字稿會出現在這裡。" : "沒有逐字稿。")
-                    .foregroundStyle(.secondary)
-                    .padding(32)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(model.detailStatus?.isActive == true ? "轉錄完成後，逐字稿會出現在這裡。" : "沒有逐字稿。").foregroundStyle(.secondary)
+                    if model.offersTranscription { Button("開始轉錄") { model.retranscribe() } }
+                }
+                .padding(32)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 // 還沒有逐字稿時，錄音中截的畫面照樣看得到（design §83.4）
                 if !detail.screens.isEmpty {
                     ScrollView {

@@ -501,6 +501,60 @@ public sealed class AppTests : IDisposable
         Assert.Equal(["這場會議還在處理中，完成後再試一次"], notices);
     }
 
+    /// <summary>
+    /// 有錄音、沒有逐字稿（R174、M§146，同 Mac）：整理失敗的「重試」改成轉錄（整理工具沒設定也可以），
+    /// 沒有逐字稿的分頁在上面那一條沒有轉錄的按鈕時放「開始轉錄」
+    /// </summary>
+    [Fact]
+    public void MissingTranscriptOffersTranscription()
+    {
+        var controller = Controller(AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), out _);
+        var errors = new List<string>();
+        controller.Error += errors.Add;
+        var meeting = db.InsertMeeting(new Meeting { SourceFilename = "a.wav" }, "wav");
+        var id = meeting.Id!.Value;
+        (bool Retry, bool Offers) State()
+        {
+            var detail = MeetingDetail.Load(db, id)!;
+            return (controller.RetryTranscribes(detail), controller.OffersTranscription(detail));
+        }
+        void Finish(JobKind kind, JobStatus status) => db.Finish(db.Enqueue(id, kind).Id!.Value, status, "失敗");
+
+        Assert.Equal((false, false), State());   // 沒有錄音
+        File.WriteAllText(paths.AudioPath(meeting), "x");
+        Assert.Equal((false, true), State());
+        controller.MoveToTrash(id);
+        Assert.Equal((false, false), State());
+        controller.Restore(id);
+
+        // 轉錄失敗、取消：上面那一條就有按鈕
+        Finish(JobKind.Transcribe, JobStatus.Failed);
+        Assert.Equal((false, false), State());
+        Finish(JobKind.Transcribe, JobStatus.Cancelled);
+        Assert.Equal((false, false), State());
+
+        // 6.4.0 編輯之後留下的：整理失敗，重試要轉錄；有筆記的失敗是別的原因，照舊再整理一次
+        Finish(JobKind.Summarize, JobStatus.Failed);
+        Assert.Equal((true, false), State());
+        db.UpdateUserNotes(id, "要追的事");
+        Assert.Equal((false, true), State());
+        controller.Retry(id);
+        Assert.Single(errors);
+        Assert.Equal(JobStatus.Failed, db.LatestJob(id)!.Status);
+        db.UpdateUserNotes(id, "");
+        controller.Retry(id);
+        Assert.Single(errors);
+        var queued = db.LatestJob(id)!;
+        Assert.Equal((JobKind.Transcribe, JobStatus.Queued, null), (queued.Kind, queued.Status, queued.Payload));
+        Assert.Equal((false, false), State());   // 在跑了
+
+        // 有逐字稿：整理失敗就是整理失敗
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Text = "x", End = 1 }], 1, 0);
+        db.Finish(queued.Id!.Value, JobStatus.Done);
+        Finish(JobKind.Summarize, JobStatus.Failed);
+        Assert.Equal((false, false), State());
+    }
+
     /// <summary>標記重點對到的句子（R8.5、M§74）：後半句的開頭離前半句不到 0.05 秒時，前半句的標記不算到後半句；播放跟隨照舊多算 0.05 秒</summary>
     [Fact]
     public void BookmarkMapsToItsOwnSentence()

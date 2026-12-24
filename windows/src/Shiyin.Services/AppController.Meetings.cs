@@ -171,6 +171,8 @@ public sealed partial class AppController
     public void Retry(long id)
     {
         if (Db.LatestJob(id) is not { Status: JobStatus.Failed or JobStatus.Cancelled } job) return;
+        // 沒有逐字稿可以整理：先轉錄，轉好會自己整理（R174.1）。在檢查整理工具之前，轉錄用不到它
+        if (job.Kind == JobKind.Summarize && MeetingDetail.Load(Db, id) is { } detail && RetryTranscribes(detail)) { Retranscribe(id); return; }
         // 整理工具還沒準備好時重試也一樣會失敗（R46.2）：說原因
         if (job.Kind.UsesSummarizer() && Settings.SummarizerProblem is { } problem) { Error?.Invoke(problem.Message); return; }
         // 要用到錄音的工作、錄音只在雲端（本機只留最近的錄音，R152、M§127）：先下載
@@ -242,6 +244,7 @@ public sealed partial class AppController
             Notice?.Invoke(CloudAudioProblem([id]) ?? L.T("這場會議沒有錄音，沒辦法重新轉錄"));
             return;
         }
+        if (StillImporting(meeting)) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return; }
         Perform(id, () => Db.Enqueue(id, JobKind.Transcribe));
         Runner.Wake();
     }

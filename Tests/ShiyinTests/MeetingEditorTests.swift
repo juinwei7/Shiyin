@@ -86,4 +86,56 @@ final class MeetingEditorTests: ShiyinTestCase {
         XCTAssertEqual([editor.total, editor.start, editor.end], [59, 2, 50])
         XCTAssertEqual(ranges(editor), [[20, 30]])
     }
+
+    /// 套用前先說會自己開始轉錄（R174.3），跟套用時真的會排的一樣：太長而沒轉錄的才說，合併進轉錄過的、別的原因失敗的不說
+    func testSaysItWillTranscribe() async throws {
+        let db = try makeDatabase()
+        func recorded(_ title: String, _ failure: String?, transcribed: Bool = false) throws -> Meeting {
+            let made = try meeting(db, title, seconds: 40, createdAt: "2026-12-24T0\(title.count):00:00Z")
+            if transcribed {
+                try db.saveTranscript(made.id!, segments: [Segment(meetingId: made.id!, seq: 0, start: 0, end: 40, text: "一", lowConfidence: false, speaker: 1, kind: "final")],
+                                      duration: 40, speakerCount: 1)
+            }
+            if let failure { try db.finish(try XCTUnwrap(try db.enqueue(made.id!, kind: .transcribe).id), status: .failed, error: "太長", errorKind: failure) }
+            return made
+        }
+        func says(_ own: Meeting, merging other: Meeting? = nil, end: Double = 26, cut: Double? = nil) async throws -> Bool {
+            let editor = MeetingEditor(meetingId: own.id!)
+            await editor.load(db: db)
+            if let other { await editor.merge(with: other, db: db) } else { editor.setEnd(end) }
+            if let cut { editor.seek(cut); editor.toggleCut() }
+            XCTAssertEqual(editor.cut, cut)
+            let says = editor.retranscribes
+            let outcome = try XCTUnwrap(try db.applyEdit(own.id!, plan: editor.plan, cut: editor.planCut, splitTitle: "（2）", audioExtension: nil))
+            XCTAssertEqual(says, !outcome.retranscribe.isEmpty, own.title)
+            XCTAssertFalse(says && editor.resummarizes)
+            return says
+        }
+        let tooLong = ServerTranscriber.TooLong.kind
+        let short = try await says(try recorded("一", tooLong)), split = try await says(try recorded("一", tooLong), cut: 13)
+        XCTAssertTrue(short)
+        XCTAssertTrue(split)
+        let offline = try await says(try recorded("一", "NSURLErrorDomain -1009")), done = try await says(try recorded("一", tooLong, transcribed: true))
+        XCTAssertFalse(offline)
+        XCTAssertFalse(done)
+        let merged = try await says(try recorded("一", tooLong), merging: try recorded("一二", nil, transcribed: true))
+        XCTAssertFalse(merged)
+        // 之前合併進轉錄過的會議（那時候不轉），現在從接起來的地方分開：後面那場沒有逐字稿，會轉
+        let joined = try recorded("一", nil, transcribed: true)
+        let together = try await says(joined, merging: try recorded("一二", tooLong))
+        XCTAssertFalse(together)
+        let apart = try await says(joined, end: 80, cut: 40)
+        XCTAssertTrue(apart)
+        // 切在一句話中間：那一句照開始分在前面那場（不是照中點），後面那場就沒有逐字稿了；切在第一句中間的話兩場都有
+        func spoken(_ starts: [Double]) throws -> Meeting {
+            let made = try recorded("一", tooLong)
+            try db.saveTranscript(made.id!, segments: starts.enumerated().map { i, start in
+                Segment(meetingId: made.id!, seq: i, start: start, end: i + 1 < starts.count ? starts[i + 1] : 40, text: "一", lowConfidence: false, speaker: 1, kind: "final")
+            }, duration: 40, speakerCount: 1)
+            return made
+        }
+        let late = try await says(try spoken([0, 10]), end: 40, cut: 15), early = try await says(try spoken([0, 20]), end: 40, cut: 5)
+        XCTAssertTrue(late)
+        XCTAssertFalse(early)
+    }
 }

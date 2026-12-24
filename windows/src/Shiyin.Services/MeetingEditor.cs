@@ -11,9 +11,9 @@ namespace Shiyin.Services;
 /// </summary>
 public sealed class MeetingEditor(AppController controller, long meetingId)
 {
-    /// <summary>Untranscribed：錄音還沒轉錄成功，套用之後不自動整理（M§81.1）</summary>
+    /// <summary>Untranscribed：錄音還沒轉錄成功，套用之後不自動整理（M§81.1）；TooLong：是因為比方案的單場上限長，套用之後自己再轉（R174.3）</summary>
     public sealed record Part(long Id, string Title, double Offset, double Length, string CreatedAt, string MeetingDate, string Language, string? AudioPath,
-        bool HasUserNotes, bool Untranscribed);
+        bool HasUserNotes, bool Untranscribed, bool TooLong);
 
     public sealed record Line(long Id, long MeetingId, double Start, double End, int? Speaker, string SpeakerName, string Text)
     {
@@ -86,7 +86,7 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
         var audio = controller.Paths.HasAudio(meeting) ? controller.Paths.AudioPath(meeting) : null;
         if (audio is not null && controller.AudioSeconds(audio) is double seconds) length = Math.Max(length, seconds);
         return new Part(id, meeting.DisplayTitle, offset, Math.Max(length, 1), meeting.CreatedAt, meeting.MeetingDate, meeting.Language, audio,
-            meeting.UserNotes.Length > 0, db.HasFailedTranscription(id));
+            meeting.UserNotes.Length > 0, db.HasFailedTranscription(id), db.FailedTooLong(id));
     }
 
     /// <summary>句子、議題、標記照各場的位置排到同一條時間軸</summary>
@@ -472,6 +472,21 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
     /// <summary>套用之後會重新整理會議紀錄：有東西可以整理，錄音也都轉錄過（同 ApplyEdit 的 Resummarize）</summary>
     bool Resummarizes => !Parts.Any(p => p.Untranscribed) && (Parts.Any(p => p.HasUserNotes) || Lines.Any(l => Kept(l.Mid)));
 
+    /// <summary>套用之後會自己開始轉錄（R174.3，同 ApplyEdit 的 Retranscribe）：因為太長而沒轉錄，剪完有一場沒有逐字稿</summary>
+    bool Retranscribes
+    {
+        get
+        {
+            if ((OwnPart is { Untranscribed: true } own ? own : MergedPart) is not { Untranscribed: true, TooLong: true }) return false;
+            // 留下來的句子在新的時間軸上從哪裡開始：分成兩場是照這個分的（AppDatabase.SplitMeeting）
+            var plan = Plan;
+            var starts = Parts.SelectMany(part => Lines.Where(l => l.MeetingId == part.Id)
+                .Select(l => plan.MapSentence(part.Id, l.Start - part.Offset, l.End - part.Offset)?.Start)).OfType<double>().ToList();
+            if (PlanCut - EditPlan.CutTolerance is not double cut) return starts.Count == 0;
+            return !starts.Any(s => s < cut) || !starts.Any(s => s >= cut);
+        }
+    }
+
     /// <summary>套用前說清楚會怎樣（M§81.5）：「・」開頭的好幾行，確認的彈窗畫成條列</summary>
     public string ApplyMessage(bool summarizerReady)
     {
@@ -498,6 +513,7 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
         if (removed > 0 || marks > 0)
             lines.Add(marks > 0 ? L.F("刪掉 %lld 句逐字稿、%lld 個標記重點；我的筆記都留著。", removed, marks) : L.F("刪掉 %lld 句逐字稿；我的筆記都留著。", removed));
         if (Resummarizes) lines.Add(summarizerReady ? L.T("會議紀錄會重新整理，現在這份留在版本紀錄。") : L.T("會議紀錄要重新整理：設定好整理工具後按「重新整理」。"));
+        if (Retranscribes) lines.Add(L.T("套用後會開始轉錄。"));
         lines.Add(L.T("30 天內可以從「更多」還原成編輯前的樣子。"));
         return string.Join("\n", lines.Select(l => "・" + l));  // l10n-skip
     }

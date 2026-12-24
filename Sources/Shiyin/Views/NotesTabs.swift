@@ -263,6 +263,7 @@ struct NotesPlaceholder: View {
                 Text("轉錄和整理完成後，會議紀錄會出現在這裡。").foregroundStyle(.secondary)
             } else if detail.segments.isEmpty && detail.meeting.userNotes.isEmpty {
                 Text("還沒有逐字稿。").foregroundStyle(.secondary)
+                if model.offersTranscription { Button("開始轉錄") { model.retranscribe() } }
             } else if AppSettings.needsProviderSetup {
                 // 沒選過整理工具、也沒有 claude、codex（R35.2）：說還沒設定，給打開設定的按鈕（整理工具是第一個分頁）
                 Text("還沒設定整理工具。選好之後，就能把逐字稿整理成摘要、決議和待辦；之後的會議轉錄完會自動整理。")

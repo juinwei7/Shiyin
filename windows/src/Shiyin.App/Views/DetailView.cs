@@ -763,7 +763,10 @@ public sealed class DetailView
                         actions.Children.Add(Ui.Button(L.T("改在這台電腦轉錄"), () => _ = window.RequestRetry(id, host.Controller.RetryLocally)));
                         actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
                     }
-                    actions.Children.Add(Ui.Button(L.T("重試"), () => _ = window.RequestRetry(id, host.Controller.Retry)));
+                    // 字和按下去做的事一起決定：畫好之後才在「我的筆記」打了字，寫著「開始轉錄」的還是要轉錄（R174.1）
+                    var transcribes = host.Controller.RetryTranscribes(Detail);
+                    actions.Children.Add(Ui.Button(transcribes ? L.T("開始轉錄") : L.T("重試"),
+                        () => _ = transcribes ? window.RequestRetranscribe(id) : window.RequestRetry(id, host.Controller.Retry)));
                 }
                 var message = Ui.Text(f.Kind == JobKind.Transcribe ? L.F("轉錄失敗：%@", L.Ui(f.Error)) : L.F("整理失敗：%@", L.Ui(f.Error)), 13, maxLines: 3, select: true);
                 return Banner(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top }, message, 8), actions,

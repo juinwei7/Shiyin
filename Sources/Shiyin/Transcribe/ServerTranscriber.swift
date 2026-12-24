@@ -49,6 +49,7 @@ struct ServerTranscriber {
     /// 這場會議比拾音雲端方案的單場上限長（quota_exceeded 的 maxMeetingMinutes，R136.7）：等也不會變，不佔著轉錄線，
     /// 工作直接失敗；會議頁給「改在這台電腦轉錄」「升級方案…」「重試」（errorKind ServerTranscriber.tooLong）
     struct TooLong: LocalizedError {
+        static let kind = "ServerTranscriber.tooLong"
         var message: String
         var errorDescription: String? { message }
     }

@@ -17,6 +17,8 @@ final class MeetingEditor {
         var hasUserNotes: Bool
         /// 錄音還沒轉錄成功：套用之後不自動整理（§81.1）
         var untranscribed: Bool
+        /// 同上，因為比方案的單場上限長：套用之後自己再轉（R174.3）
+        var tooLong: Bool
     }
 
     struct Line: Identifiable, Equatable {
@@ -101,6 +103,18 @@ final class MeetingEditor {
         !parts.contains(where: \.untranscribed) && (parts.contains(where: \.hasUserNotes) || lines.contains { kept($0.mid) })
     }
 
+    /// 套用之後會自己開始轉錄（R174.3，同 applyEdit 的 retranscribe）：因為太長而沒轉錄，剪完有一場沒有逐字稿
+    var retranscribes: Bool {
+        guard [ownPart, mergedPart].compactMap({ $0 }).first(where: \.untranscribed)?.tooLong == true else { return false }
+        // 留下來的句子在新的時間軸上從哪裡開始：分成兩場是照這個分的（AppDatabase.splitMeeting）
+        let plan = plan
+        let starts = parts.flatMap { part in
+            lines.filter { $0.meetingId == part.id }.compactMap { plan.mapSentence(part.id, start: $0.start - part.offset, end: $0.end - part.offset)?.start }
+        }
+        guard let cut = planCut.map({ $0 - EditPlan.cutTolerance }) else { return starts.isEmpty }
+        return !starts.contains { $0 < cut } || !starts.contains { $0 >= cut }
+    }
+
     // MARK: 讀資料
 
     func load(db: AppDatabase) async {
@@ -124,7 +138,8 @@ final class MeetingEditor {
         }
         return Part(id: id, title: meeting.displayTitle, offset: 0, length: max(length, 1), createdAt: meeting.createdAt,
                     meetingDate: meeting.meetingDate, language: meeting.language, url: meeting.hasAudio ? meeting.audioURL : nil,
-                    hasUserNotes: !meeting.userNotes.isEmpty, untranscribed: (try? db.hasFailedTranscription(id)) ?? false)
+                    hasUserNotes: !meeting.userNotes.isEmpty, untranscribed: (try? db.hasFailedTranscription(id)) ?? false,
+                    tooLong: (try? db.failedTooLong(id)) ?? false)
     }
 
     /// 句子、議題、標記照各場的位置排到同一條時間軸

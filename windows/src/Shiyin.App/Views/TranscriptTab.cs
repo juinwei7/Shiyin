@@ -342,7 +342,10 @@ public sealed class TranscriptTab
         if (d.Segments.Count == 0)
         {
             list.ItemsSource = null;
-            list.Header = new Border { Padding = new Thickness(22), Child = Ui.Text(Busy ? L.T("轉錄完成後，逐字稿會出現在這裡。") : L.T("沒有逐字稿。"), color: Ui.Secondary) };
+            var empty = Ui.Column(12, Ui.Text(Busy ? L.T("轉錄完成後，逐字稿會出現在這裡。") : L.T("沒有逐字稿。"), color: Ui.Secondary));
+            if (host.Controller.OffersTranscription(d))
+                empty.Children.Add(Reuse.Same(Ui.Button(L.T("開始轉錄"), () => _ = window.RequestRetranscribe(d.Meeting.Id!.Value)), "transcript.transcribe"));
+            list.Header = new Border { Padding = new Thickness(22), Child = empty };
             return;
         }
         // 還沒有精簡版（R96.2）：說明和「產生精簡版」；產生中顯示進度；上次失敗寫原因

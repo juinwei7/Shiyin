@@ -3460,6 +3460,23 @@
         }
       }
     },
+    "。正在轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "。正在转写"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": ". Transcribing now"
+          }
+        }
+      }
+    },
     "。要打開雲端紀錄（這場也要同步）同事才看得到": {
       "extractionState": "manual",
       "localizations": {
@@ -13059,6 +13076,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Apply…"
+          }
+        }
+      }
+    },
+    "套用後會開始轉錄。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "套用后会开始转写。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription starts after you apply."
           }
         }
       }
@@ -39323,6 +39357,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始说话后，文字稿会实时出现在这里。"
+          }
+        }
+      }
+    },
+    "開始轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始转写"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe"
           }
         }
       }

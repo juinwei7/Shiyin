@@ -109,6 +109,21 @@ struct MeetingDetail: Equatable {
     /// 錄音只在雲端（這台移走了、或等著下載，R152、design §127）
     var audioInCloud = false
 
+    /// 有錄音可以轉，還沒有正式逐字稿（`segments` 只放正式的，R174、design §146）。錄音只在雲端的也算：按下去先下載
+    var missingTranscript: Bool { segments.isEmpty && (audioInCloud || meeting.hasAudio) }
+    /// 整理失敗是因為沒有逐字稿、也沒有筆記可以整理（R174.1）：再整理幾次都一樣，「重試」要先轉錄
+    var retryTranscribes: Bool {
+        latestJob?.kind == .summarize && latestJob?.status == .failed && meeting.userNotes.isEmpty && missingTranscript
+    }
+    /// 沒有逐字稿的分頁放「開始轉錄」（R174.2）：不在垃圾桶、沒有工作在跑，上面那一條也沒有轉錄的按鈕（轉錄失敗、取消、`retryTranscribes`）
+    func offersTranscription(_ status: MeetingStatus) -> Bool {
+        guard missingTranscript, !retryTranscribes, meeting.deletedAt == nil, !status.isActive else { return false }
+        switch status {
+        case .failed(.transcribe, _), .cancelled: return false
+        default: return true
+        }
+    }
+
     /// 名字（不分大小寫）是這場哪一位說話者：待辦的負責人放頭像用（design §58.2）
     func speakerIdx(named name: String) -> Int? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)

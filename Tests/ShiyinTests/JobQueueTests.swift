@@ -176,7 +176,8 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertNil(SummarizePayload.retrying(nil))
         XCTAssertNil(SummarizePayload.retrying(try encode(SummarizePayload(draft: true))))
         for payload in [SummarizePayload(people: true), SummarizePayload(review: true)] {
-            XCTAssertEqual(SummarizePayload.retrying(try encode(payload)), try encode(payload))
+            let text = try encode(payload)   // 只編一次：JSONEncoder 每次的鍵順序不一定一樣
+            XCTAssertEqual(SummarizePayload.retrying(text), text)
         }
     }
 

@@ -106,6 +106,11 @@ extension AppModel {
                 } else {
                     message += String(localized: "。會議紀錄要重新整理，設定好整理工具後按「重新整理」")
                 }
+                if !outcome.retranscribe.isEmpty {
+                    for meetingId in outcome.retranscribe { try db.enqueue(meetingId, kind: .transcribe) }
+                    runner.wake()
+                    message += String(localized: "。正在轉錄")
+                }
                 reload()
                 if selection == id { reloadDetail(forceAudio: true) }
                 noticeMessage = message

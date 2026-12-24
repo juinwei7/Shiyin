@@ -686,6 +686,84 @@ public sealed partial class MeetingEditTests : IDisposable
         db.Finish(job, status, status == JobStatus.Failed ? "失敗" : null, errorKind);
     }
 
+    /// <summary>
+    /// 比方案的單場上限長而沒轉錄的（R174.3、M§146）：剪短、分成兩場之後自己再轉，不用再按「重試」；
+    /// 已經有逐字稿的不會自己換掉（合併進轉錄過的會議、重新轉錄被拒絕）
+    /// </summary>
+    [Fact]
+    public async Task ShortenedRecordingIsTranscribedAgain()
+    {
+        var tooLong = new ServerTranscriber.TooLongException("").LogSummary;
+        Assert.Equal(AppDatabase.TooLong, tooLong);
+        var controller = Controller("anthropic");
+        long Untranscribed()
+        {
+            var meeting = SeedTrimMeeting();
+            db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", meeting));
+            RunTranscription(meeting, JobStatus.Failed, tooLong);
+            return meeting;
+        }
+        (JobKind, JobStatus, string?) Latest(long meeting) => (db.LatestJob(meeting)!.Kind, db.LatestJob(meeting)!.Status, db.LatestJob(meeting)!.Payload);
+
+        // 套用前先說的跟真的會排的一樣（同 Mac 的 testSaysItWillTranscribe）
+        bool Says(long meeting, long? with = null, double? cut = null)
+        {
+            var editor = new MeetingEditor(controller, meeting);
+            editor.Load();
+            if (with is long w) editor.Merge(db.Meeting(w)!);
+            else editor.SetEnd(50);
+            if (cut is double at) { editor.Seek(at); editor.ToggleCut(); }
+            Assert.Equal(cut, editor.Cut);
+            return editor.ApplyMessage(true).Contains("套用後會開始轉錄。");
+        }
+
+        // 6.4.0 編輯過、後面多了一個失敗的整理也算；有筆記也一樣先轉錄，不排整理
+        var id = Untranscribed();
+        db.Finish(db.Enqueue(id, JobKind.Summarize).Id!.Value, JobStatus.Failed, "還沒有逐字稿");
+        Assert.True(Says(id));
+        Assert.True(Says(id, cut: 20));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50)]), null);
+        Assert.Equal("已編輯「包裝會議」。正在轉錄", notices[^1]);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Queued, null), Latest(id));
+
+        // 分成兩場：兩場都轉
+        db.Finish(db.ClaimNext(JobLane.Transcribe)!.Id!.Value, JobStatus.Failed, "太長", tooLong);
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50)]), 20);
+        Assert.Equal("已分成兩場：「包裝會議（2）」。正在轉錄", notices[^1]);
+        Assert.Equal(2, db.MeetingRows().Count);
+        Assert.All(db.MeetingRows(), r => Assert.Equal((JobKind.Transcribe, JobStatus.Queued, null), Latest(r.Id)));
+
+        // 已經有逐字稿的：重新轉錄被拒絕的照舊重新整理；合併進轉錄過的留著「轉錄失敗」和「重試」
+        var done = SeedTrimMeeting();
+        db.Write(d => d.Execute("UPDATE jobs SET status = 'done' WHERE status = 'queued'"));   // 前面排的先當作做完，這一場才輪得到
+        RunTranscription(done, JobStatus.Failed, tooLong);
+        Assert.False(Says(done));
+        await controller.ApplyMeetingEdit(done, new EditPlan([new(done, 0, 40)]), null);
+        Assert.Equal((JobKind.Summarize, JobStatus.Queued, null), Latest(done));
+        var (transcribed, other) = (SeedTrimMeeting(), Untranscribed());
+        Assert.False(Says(transcribed, other));
+        await controller.ApplyMeetingEdit(transcribed, new EditPlan([new(transcribed, 0, 50), new(other, 0, 50)]), null);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Failed, null), Latest(transcribed));
+
+        // 切在一句話中間：那一句照開始分在前面那場（不是照中點），後面那場就沒有逐字稿了；切在第一句中間的話兩場都有
+        bool SplitSays(double cut, params double[] starts)
+        {
+            var meeting = SeedSentences(50, starts);
+            db.Finish(db.Enqueue(meeting, JobKind.Transcribe).Id!.Value, JobStatus.Failed, "太長", tooLong);   // 沒有開始過的：之前合併進來、還沒轉錄的那一部分
+            var says = Says(meeting, cut: cut);
+            var editor = new MeetingEditor(controller, meeting);
+            editor.Load();
+            editor.SetEnd(50);
+            editor.Seek(cut);
+            editor.ToggleCut();
+            Assert.Equal(says, db.ApplyEdit(meeting, editor.Plan, editor.PlanCut, "（2）", null)!.Retranscribe.Count > 0);
+            return says;
+        }
+        Assert.True(SplitSays(15, 0, 10));
+        Assert.False(SplitSays(5, 0, 20));
+        Assert.Empty(errors);
+    }
+
     /// <summary>每一句接著下一句、最後一句到結尾：「第 i 句」</summary>
     long SeedSentences(int seconds, params double[] starts)
     {

@@ -202,6 +202,28 @@ public sealed partial class AppController
     public bool NotesLocked(MeetingDetail detail) => Status(detail) is { IsActive: true } status
         && !(status is MeetingStatus.Queued && detail.LatestJob is { Kind: JobKind.Transcribe, Status: JobStatus.Queued } && detail.Meeting.NotesDraft != 0);
 
+    /// <summary>有錄音可以轉，還沒有正式逐字稿（R174、M§146，同 Mac）。錄音只在雲端的也算：按下去先下載</summary>
+    bool MissingTranscript(MeetingDetail detail) => detail.Segments.Count == 0 && (detail.AudioInCloud || Paths.HasAudio(detail.Meeting));
+
+    /// <summary>整理失敗是因為沒有逐字稿、也沒有筆記可以整理（R174.1）：再整理幾次都一樣，「重試」要先轉錄</summary>
+    public bool RetryTranscribes(MeetingDetail detail) => detail.LatestJob is { Kind: JobKind.Summarize, Status: JobStatus.Failed }
+        && detail.Meeting.UserNotes.Length == 0 && MissingTranscript(detail);
+
+    /// <summary>
+    /// 沒有逐字稿的分頁要不要放「開始轉錄」（R174.2）：不在垃圾桶、沒有工作在跑（正在套用編輯、還在匯入也算，錄音還沒換好、還沒複製完），
+    /// 上面那一條也沒有轉錄的按鈕（轉錄失敗、取消、RetryTranscribes）
+    /// </summary>
+    public bool OffersTranscription(MeetingDetail detail) => MissingTranscript(detail) && !RetryTranscribes(detail)
+        && detail.Meeting.DeletedAt is null && ApplyingEdit != detail.Meeting.Id && !StillImporting(detail.Meeting)
+        && Status(detail) is { IsActive: false } and not (MeetingStatus.Cancelled or MeetingStatus.Failed { Kind: JobKind.Transcribe });
+
+    /// <summary>
+    /// 匯入先建會議、複製完錄音才排轉錄：這中間按轉錄會讀到一半的檔案，複製完又排一次。
+    /// 同步來的、匯入的 .shiyin 也沒有工作，有逐字稿、不是匯入的錄音檔就不擋
+    /// </summary>
+    bool StillImporting(Meeting meeting) => ImportingCount > 0 && meeting.Source == "import"
+        && Db.LatestJob(meeting.Id!.Value) is null && Db.Segments(meeting.Id!.Value).Count == 0;
+
     /// <summary>這場會議是在模型下載好之前用快速辨識轉錄的，現在可以用 Breeze 重新轉錄（M§21.17）；固定用 Qwen 的語言（粵語）看 Qwen（M§41.3）</summary>
     public bool CanUpgradeTranscript(Meeting meeting) =>
         meeting.TranscribedWith == "system" && !Settings.UseFastTranscriber && Paths.HasAudio(meeting) && meeting.DeletedAt is null
