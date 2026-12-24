@@ -131,8 +131,7 @@ public sealed partial class AppDatabase
         record.MergedFrom = MeetingEditRecord.EncodeIds(merged.Concat(others.Where(o => !merged.Contains(o))));
         var serverJobs = ForgetTranscriptions(db, id);
         // 還沒轉錄成功的錄音（M§81.1）：剪接後在哪一場，那一場就看得到失敗和「重試」，不自動整理
-        var untranscribed = FailedTranscription(db, id);
-        var mergedUntranscribed = others.Select(o => FailedTranscription(db, o)).LastOrDefault(j => j is not null);
+        var failure = others.Prepend(id).Select(m => FailedTranscription(db, m)).FirstOrDefault(j => j is not null);
 
         // 說話者時間的比例（M§81.1）：每個說話者正式逐字稿留下的長度 ÷ 原本的長度
         var spoken = new Dictionary<long, Dictionary<int, (double Before, double After)>>();
@@ -269,9 +268,9 @@ public sealed partial class AppDatabase
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", id);
         ReindexMeeting(db, meeting);
 
-        // 失敗要看得到（狀態看最後一個工作）：合併進來的、後面排過草稿紀錄的補一個一樣的
-        var failure = untranscribed ?? mergedUntranscribed;
-        if (failure is not null && LatestJob(db, id)?.Id != failure.Id) RepeatFailure(db, failure, id);
+        // 失敗要看得到（狀態看最後一個工作）：合併進來的、後面排過草稿紀錄的補一個一樣的。
+        // 自己還沒轉錄、合併之後有逐字稿的也補：之後才分得出是有一段沒轉錄，不是重新轉錄沒成功
+        if (failure is not null && (LatestJob(db, id)?.Id != failure.Id || (others.Count > 0 && failure.StartedAt is not null))) RepeatFailure(db, failure, id);
         Meeting? created = null;
         if (cut is double c && SplitMeeting(db, id, c, splitTitle, audioExtension) is { } split)
         {
@@ -393,16 +392,28 @@ public sealed partial class AppDatabase
     }
 
     /// <summary>
-    /// 錄音還有沒轉錄成功的（失敗、取消）：那個工作。還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄；
-    /// 有逐字稿的（合併過還沒轉錄的、重新轉錄沒成功的）看最後一個主要工作，轉好、自己整理過就不是了
+    /// 錄音還有沒轉錄成功的（失敗、取消）：那個工作。沒人說話的整段都轉過了，不算。
+    /// 還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄；有逐字稿的看最後一個主要工作（轉好、自己整理過就不是了），
+    /// 而且要合併過還沒轉錄的（<see cref="RepeatFailure"/> 記的，沒有開始過）：逐字稿是整份轉好才存的，重新轉錄沒成功，原本那份還是完整的
     /// </summary>
     static Job? FailedTranscription(Db db, long meetingId)
     {
-        var transcribed = db.QueryOne("SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final' LIMIT 1", meetingId) is not null;
+        var transcribed = HasTranscript(db, meetingId);
         var last = transcribed ? LatestJob(db, meetingId)
             : db.QueryOne("SELECT * FROM jobs WHERE meeting_id = ? AND kind = 'transcribe' ORDER BY id DESC LIMIT 1", meetingId) is { } row ? ToJob(row) : null;
-        return last is { Kind: JobKind.Transcribe, Status: JobStatus.Failed or JobStatus.Cancelled } ? last : null;
+        return last is { Kind: JobKind.Transcribe, Status: JobStatus.Failed or JobStatus.Cancelled, ErrorKind: not NoSpeech }
+            && (!transcribed || HasUntranscribedPart(db, meetingId)) ? last : null;
     }
+
+    static bool HasUntranscribedPart(Db db, long meetingId) => (long)db.Scalar("""
+        SELECT EXISTS (SELECT 1 FROM jobs WHERE meeting_id = ? AND kind = 'transcribe' AND status IN ('failed', 'cancelled') AND started_at IS NULL
+            AND id > (SELECT IFNULL(MAX(id), 0) FROM jobs WHERE meeting_id = ? AND kind = 'transcribe' AND status = 'done'))
+        """, meetingId, meetingId)! != 0;
+
+    static bool HasTranscript(Db db, long meetingId) => db.QueryOne("SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final' LIMIT 1", meetingId) is not null;
+
+    /// <summary>沒人說話的錄音（同 <c>WhisperException.LogSummary</c>）</summary>
+    const string NoSpeech = "WhisperError.empty";
 
     /// <summary>同上，編輯畫面先說會不會重新整理用的</summary>
     public bool HasFailedTranscription(long meetingId) => Read(db => FailedTranscription(db, meetingId) is not null);

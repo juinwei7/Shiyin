@@ -96,16 +96,67 @@ final class MeetingEditJobsTests: ShiyinTestCase {
             XCTAssertFalse(try db.segments(meetingId).isEmpty)
             XCTAssertEqual(try cut(db, meetingId, 0, 30).resummarize, [])
             XCTAssertEqual(try failure(meetingId), failed)
+            // 按了「重試」又沒成功：那一段還是沒轉錄
+            try run(db, meetingId, .cancelled)
+            XCTAssertEqual(try cut(db, meetingId, 0, 29).resummarize, [])
         }
+        // 自己整理過就照舊
+        try db.finish(try XCTUnwrap(try db.enqueue(id, kind: .summarize).id), status: .done)
+        XCTAssertEqual(try cut(db, id, 0, 28).resummarize, [id])
         _ = try db.restoreEdit(id)
-
-        // 重新轉錄沒成功的也一樣：失敗還在、不整理；之後自己整理過就照舊
-        try db.finish(try XCTUnwrap(try db.enqueue(done, kind: .transcribe).id), status: .failed)
-        XCTAssertEqual(try cut(db, done, 0, 30).resummarize, [])
-        try db.finish(try XCTUnwrap(try db.enqueue(done, kind: .summarize).id), status: .done)
         XCTAssertEqual(try cut(db, done, 0, 20).resummarize, [done])
         // 剪到一句都不剩：沒有東西可以整理
         XCTAssertEqual(try cut(db, done, 0, 0.5).resummarize, [])
+    }
+
+    /// 真的開始跑過的轉錄（取消、失敗的那種）
+    private func run(_ db: AppDatabase, _ id: Int64, _ status: JobStatus, errorKind: String? = nil) throws {
+        let job = try XCTUnwrap(try db.enqueue(id, kind: .transcribe).id)
+        XCTAssertEqual(try db.claimNext(lane: .transcribe)?.id, job)
+        try db.finish(job, status: status, error: status == .failed ? "失敗" : nil, errorKind: errorKind)
+    }
+
+    /// 重新轉錄取消、失敗過的：原本那份逐字稿是完整的，剪接、分成兩場、合併都照舊整理，不然紀錄裡還是剪掉的內容
+    func testUnfinishedRetranscriptionStillSummarizes() throws {
+        let db = try makeDatabase()
+        for status in [JobStatus.cancelled, .failed] {
+            let id = try meeting(db), other = try meeting(db)
+            for meetingId in [id, other] {
+                try run(db, meetingId, .done)
+                try run(db, meetingId, status)
+                XCTAssertFalse(try db.hasFailedTranscription(meetingId))
+            }
+            XCTAssertEqual(try cut(db, id, 10, 40).resummarize, [id])
+            let split = try XCTUnwrap(try db.applyEdit(id, plan: EditPlan(pieces: [EditPlan.Piece(meetingId: id, start: 0, end: 30)]), cut: 20, splitTitle: "（2）", audioExtension: nil))
+            let created = try XCTUnwrap(split.created?.id)
+            XCTAssertEqual(split.resummarize, [id, created])
+            XCTAssertNil(try db.latestJob(created))
+            // 合併進正常的那場：不會把「已取消」帶過去
+            let normal = try meeting(db)
+            try run(db, normal, .done)
+            let merged = try XCTUnwrap(try db.applyEdit(normal, plan: EditPlan(pieces: [EditPlan.Piece(meetingId: normal, start: 0, end: 40), EditPlan.Piece(meetingId: other, start: 0, end: 40)]),
+                                                        cut: nil, splitTitle: "", audioExtension: nil))
+            XCTAssertEqual(merged.resummarize, [normal])
+            XCTAssertEqual(try db.latestJob(normal)?.status, .done)
+        }
+    }
+
+    /// 沒人說話的錄音整段都轉過了：不管合併進來還是合併別場，都照舊整理，不會變成「轉錄失敗」
+    func testSilentRecordingCountsAsTranscribed() throws {
+        let db = try makeDatabase()
+        let silent = try meeting(db, transcribed: false), id = try meeting(db)
+        try run(db, id, .done)
+        try run(db, silent, .failed, errorKind: WhisperError.empty.logSummary)
+        XCTAssertFalse(try db.hasFailedTranscription(silent))
+        XCTAssertEqual(try cut(db, silent, 0, 20).resummarize, [])
+        func merge(_ first: Int64, _ second: Int64) throws -> [Int64] {
+            try XCTUnwrap(try db.applyEdit(first, plan: EditPlan(pieces: [EditPlan.Piece(meetingId: first, start: 0, end: 20), EditPlan.Piece(meetingId: second, start: 0, end: 20)]),
+                                           cut: nil, splitTitle: "", audioExtension: nil)).resummarize
+        }
+        XCTAssertEqual(try merge(id, silent), [id])
+        XCTAssertEqual(try db.latestJob(id)?.status, .done)
+        _ = try db.restoreEdit(id)
+        XCTAssertEqual(try merge(silent, id), [silent])
     }
 
     /// 轉錄失敗後面還有草稿紀錄（狀態只看最後一個工作）：剪接後補上失敗，不把它當成轉錄好了；還原後回到剪接前

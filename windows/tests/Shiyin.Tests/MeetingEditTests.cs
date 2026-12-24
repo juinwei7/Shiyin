@@ -668,6 +668,67 @@ public sealed partial class MeetingEditTests : IDisposable
         Assert.NotEmpty(db.Segments(untranscribed));
         await controller.ApplyMeetingEdit(untranscribed, new EditPlan([new(untranscribed, 0, 80)]), null);
         Assert.Equal((JobKind.Transcribe, JobStatus.Failed), (db.LatestJob(untranscribed)!.Kind, db.LatestJob(untranscribed)!.Status));
+        // 按了「重試」又沒成功：那一段還是沒轉錄。自己整理過就照舊
+        RunTranscription(untranscribed, JobStatus.Cancelled);
+        await controller.ApplyMeetingEdit(untranscribed, new EditPlan([new(untranscribed, 0, 78)]), null);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Cancelled), (db.LatestJob(untranscribed)!.Kind, db.LatestJob(untranscribed)!.Status));
+        db.Finish(db.Enqueue(untranscribed, JobKind.Summarize).Id!.Value, JobStatus.Done);
+        await controller.ApplyMeetingEdit(untranscribed, new EditPlan([new(untranscribed, 0, 76)]), null);
+        Assert.Equal((JobKind.Summarize, JobStatus.Queued), (db.LatestJob(untranscribed)!.Kind, db.LatestJob(untranscribed)!.Status));
+        Assert.Empty(errors);
+    }
+
+    /// <summary>真的開始跑過的轉錄（取消、失敗的那種）</summary>
+    void RunTranscription(long id, JobStatus status, string? errorKind = null)
+    {
+        var job = db.Enqueue(id, JobKind.Transcribe).Id!.Value;
+        Assert.Equal(job, db.ClaimNext(JobLane.Transcribe)!.Id);
+        db.Finish(job, status, status == JobStatus.Failed ? "失敗" : null, errorKind);
+    }
+
+    /// <summary>重新轉錄取消、失敗過的（R107.12）：原本那份逐字稿是完整的，剪接、分成兩場、合併都照舊整理，不然紀錄裡還是剪掉的內容；套用前也說會重新整理</summary>
+    [Theory]
+    [InlineData("cancelled")]
+    [InlineData("failed")]
+    public async Task UnfinishedRetranscriptionStillSummarizes(string how)
+    {
+        var status = how == "cancelled" ? JobStatus.Cancelled : JobStatus.Failed;
+        var controller = Controller("anthropic");
+        var (id, other, normal) = (SeedTrimMeeting(), SeedTrimMeeting(), SeedTrimMeeting());
+        foreach (var meeting in new[] { id, other, normal }) RunTranscription(meeting, JobStatus.Done);
+        foreach (var meeting in new[] { id, other }) RunTranscription(meeting, status);
+        Assert.False(db.HasFailedTranscription(id));
+        var editor = new MeetingEditor(controller, id);
+        editor.Load();
+        editor.SetEnd(40);
+        Assert.Contains("會議紀錄會重新整理", editor.ApplyMessage(true));
+
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 40)]), 20);
+        var created = db.MeetingRows().Select(r => r.Id).Except([id, other, normal]).Single();
+        foreach (var meeting in new[] { id, created })
+            Assert.Equal((JobKind.Summarize, JobStatus.Queued), (db.LatestJob(meeting)!.Kind, db.LatestJob(meeting)!.Status));
+        // 合併進正常的那場：不會把「已取消」帶過去
+        await controller.ApplyMeetingEdit(normal, new EditPlan([new(normal, 0, 50), new(other, 0, 50)]), null);
+        Assert.Equal((JobKind.Summarize, JobStatus.Queued), (db.LatestJob(normal)!.Kind, db.LatestJob(normal)!.Status));
+        Assert.Empty(errors);
+    }
+
+    /// <summary>沒人說話的錄音整段都轉過了：不管合併進來還是合併別場，都照舊整理，不會變成「轉錄失敗」</summary>
+    [Fact]
+    public async Task SilentRecordingCountsAsTranscribed()
+    {
+        var controller = Controller("anthropic");
+        var (id, silent, other, another) = (SeedTrimMeeting(), SeedTrimMeeting(), SeedTrimMeeting(), SeedTrimMeeting());
+        foreach (var meeting in new[] { silent, another })
+        {
+            db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", meeting));
+            RunTranscription(meeting, JobStatus.Failed, new WhisperException(WhisperErrorKind.Empty).LogSummary);
+            Assert.False(db.HasFailedTranscription(meeting));
+        }
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50), new(silent, 0, 50)]), null);
+        await controller.ApplyMeetingEdit(another, new EditPlan([new(another, 0, 50), new(other, 0, 50)]), null);
+        foreach (var meeting in new[] { id, another })
+            Assert.Equal((JobKind.Summarize, JobStatus.Queued), (db.LatestJob(meeting)!.Kind, db.LatestJob(meeting)!.Status));
         Assert.Empty(errors);
     }
 
