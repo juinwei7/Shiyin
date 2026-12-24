@@ -15,7 +15,7 @@ extension AppModel {
             runner.wake()
             return
         }
-        guard readyForAction(id) else { return }
+        guard readyForAction(id), !needsTranscriptFirst() else { return }
         if let detail, detail.segments.isEmpty && detail.meeting.userNotes.isEmpty {
             noticeMessage = String(localized: "還沒有逐字稿或筆記可以整理")
             return
@@ -72,7 +72,7 @@ extension AppModel {
 
     /// 「人物」的「產生每個人的重點」（R92、design §66）：只補上這一段，摘要、決議、待辦這些段落不動
     func generatePeopleNotes() {
-        guard let id = selection, readyForAction(id) else { return }
+        guard let id = selection, readyForAction(id), !needsTranscriptFirst() else { return }
         guard AppSettings.provider != .none else {
             errorMessage = AppSettings.needsProviderSetup
                 ? String(localized: "還沒設定整理工具，請先到設定選擇 Claude、Codex 或 API")
@@ -87,7 +87,7 @@ extension AppModel {
 
     /// 「再找不確定的地方」（R114、design §88）：整理工具再找一次要確認的地方，只加待確認，其他段落不動
     func findMoreReview() {
-        guard let id = selection, readyForAction(id) else { return }
+        guard let id = selection, readyForAction(id), !needsTranscriptFirst() else { return }
         guard detail?.notes != nil else {
             noticeMessage = String(localized: "還沒有會議紀錄，整理完才能再找不確定的地方")
             return
@@ -134,7 +134,7 @@ extension AppModel {
 
     /// 「改用這一版」（R115.3）：那一版變成目前的紀錄，原本的留成一版
     func useViewedNotesVersion() {
-        guard let id = selection, let versionId = viewingNotes?.versionId, readyForAction(id) else { return }
+        guard let id = selection, let versionId = viewingNotes?.versionId, readyForAction(id, editingNotes: true) else { return }
         viewingNotes = nil
         perform {
             if try db.useNotesVersion(id, versionId: versionId) { noticeMessage = String(localized: "已改用這一版，原本的版本留在版本紀錄裡") }
@@ -142,7 +142,7 @@ extension AppModel {
     }
 
     func undoNotes() {
-        guard let id = selection, readyForAction(id) else { return }
+        guard let id = selection, readyForAction(id, editingNotes: true) else { return }
         perform {
             if try !db.undoNotes(id) { noticeMessage = String(localized: "沒有上一版可以復原") }
         }
@@ -197,6 +197,7 @@ extension AppModel {
             }
         }
         let answered = modified.sorted { $0.0 < $1.0 }.map(\.1)
+        if !answered.isEmpty && needsTranscriptFirst() { return false }
         if !answered.isEmpty && AppSettings.provider == .none {
             errorMessage = AppSettings.needsProviderSetup
                 ? String(localized: "還沒設定整理工具，沒辦法依回答修正。請先到設定選擇 Claude、Codex 或 API")

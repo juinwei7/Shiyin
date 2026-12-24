@@ -137,7 +137,7 @@ struct NotesPage: View {
         // 待確認不再是整條橫幅：編輯列右邊的「待確認 N」，點了在下面展開（design §102.3、R128.4）
         let showsReview = model.viewingNotes == nil && detail.reviewCount > 0
         // 看以前的版本時不能編輯、復原（R115.2）；版本紀錄一直可以換
-        EditBar(viewMode: $notesView, disabled: model.detailStatus?.isActive == true || model.viewingNotes != nil,
+        EditBar(viewMode: $notesView, disabled: model.notesLocked || model.viewingNotes != nil,
                 onUndo: detail.canUndoNotes && model.viewingNotes == nil ? { model.undoNotes() } : nil,
                 versions: detail.canUndoNotes ? { model.notesVersionMenu() } : nil,
                 review: showsReview ? (detail.reviewCount, model.reviewExpanded, {
@@ -223,9 +223,9 @@ struct NotesVersionBanner: View {
             Button("回到目前的版本") { model.viewingNotes = nil }
             Button("改用這一版") { model.useViewedNotesVersion() }
                 .primaryActionStyle()
-                .disabled(model.detailStatus?.isActive == true)
+                .disabled(model.notesLocked)
                 // 停用時寫原因（R160.7）
-                .help(model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能改用這一版")
+                .help(model.notesLocked ? String(localized: "正在處理這場會議，完成後才能改用這一版")
                       : String(localized: "這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來"))
         }
         .font(.callout)

@@ -149,6 +149,7 @@ public sealed partial class AppController
         RecoverEditedAudio();
         PurgeExpiredEdits();
         RecoverRecordings();
+        _ = Task.Run(RemoveLeftoverOriginals);
         Runner.Start();
         // 語言偵測模型很小（60 MB），開著自動偵測就先下載好
         if (Settings.AutoDetectLanguage) Models.AutoStart(ModelStore.Model.LanguageDetection);
@@ -196,6 +197,10 @@ public sealed partial class AppController
     }
 
     public MeetingStatus Status(MeetingDetail detail) => Status(detail.Meeting.Id!.Value, detail.LatestJob, detail.ReviewCount);
+
+    /// <summary>紀錄現在鎖著：在轉錄、整理的時候不能改。轉錄還在排隊、先看到草稿的可以：改過的草稿，正式版好了會留在版本紀錄（M§21.3，同 Mac）</summary>
+    public bool NotesLocked(MeetingDetail detail) => Status(detail) is { IsActive: true } status
+        && !(status is MeetingStatus.Queued && detail.LatestJob is { Kind: JobKind.Transcribe, Status: JobStatus.Queued } && detail.Meeting.NotesDraft != 0);
 
     /// <summary>這場會議是在模型下載好之前用快速辨識轉錄的，現在可以用 Breeze 重新轉錄（M§21.17）；固定用 Qwen 的語言（粵語）看 Qwen（M§41.3）</summary>
     public bool CanUpgradeTranscript(Meeting meeting) =>

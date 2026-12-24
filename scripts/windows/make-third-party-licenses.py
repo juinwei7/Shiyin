@@ -34,7 +34,8 @@ def run(*args):
 
 def fetch(url):
     try:
-        return run("curl", "-fsSL", url)
+        # CI 上偶爾連不上 GitHub：再試幾次，不要因為斷線就整個失敗
+        return run("curl", "-fsSL", "--retry", "4", "--retry-all-errors", url)
     except subprocess.CalledProcessError:
         sys.exit(f"下載不到 {url}")
 

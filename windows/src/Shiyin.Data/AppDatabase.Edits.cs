@@ -272,7 +272,7 @@ public sealed partial class AppDatabase
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", id);
         ReindexMeeting(db, meeting);
 
-        // 失敗要看得到（狀態看最後一個工作）：合併進來的、後面排過草稿紀錄的補一個一樣的。
+        // 失敗要看得到（狀態看最後一個主要工作）：合併進來的補一個一樣的。
         // 自己還沒轉錄、合併之後有逐字稿的也補：之後才分得出是有一段沒轉錄，不是重新轉錄沒成功
         if (failure is not null && (LatestJob(db, id)?.Id != failure.Id || (others.Count > 0 && failure.StartedAt is not null))) RepeatFailure(db, failure, id);
         Meeting? created = null;

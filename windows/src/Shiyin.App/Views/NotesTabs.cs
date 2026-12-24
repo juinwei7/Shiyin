@@ -243,7 +243,7 @@ public sealed class NotesTabs
 
     /// <summary>能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在處理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）</summary>
     bool CanEdit(MeetingDetail detail) => detail.Notes is not null && detail.Meeting.DeletedAt is null && host.Recorder.MeetingId != detail.Meeting.Id
-        && window.State.DetailStatus?.IsActive != true && editor is null && window.State.ViewingNotes is null;
+        && !host.Controller.NotesLocked(detail) && editor is null && window.State.ViewingNotes is null;
 
     /// <summary>不能就地改的原因（R160.7，同 Mac 的 noteEditBlockedReason）；能改、或不用說（沒有紀錄、編輯器開著）時 null</summary>
     string? EditBlockedReason(MeetingDetail detail)
@@ -251,7 +251,7 @@ public sealed class NotesTabs
         if (CanEdit(detail)) return null;
         if (detail.Meeting.DeletedAt is not null) return L.T("垃圾桶裡的會議不能編輯，先還原");
         if (host.Recorder.MeetingId == detail.Meeting.Id) return L.T("錄音中不能編輯");
-        if (window.State.DetailStatus?.IsActive == true) return L.T("正在處理這場會議，完成後才能編輯");
+        if (host.Controller.NotesLocked(detail)) return L.T("正在處理這場會議，完成後才能編輯");
         if (window.State.ViewingNotes is not null) return L.T("正在看以前的版本，回到目前的版本才能編輯");
         return null;
     }
@@ -623,7 +623,7 @@ public sealed class NotesTabs
     FrameworkElement EditBar(MeetingDetail detail, bool showsReview)
     {
         var viewing = window.State.ViewingNotes is not null;
-        var busy = window.State.DetailStatus?.IsActive == true || viewing;   // 看以前的版本時不能編輯（R115.2）
+        var busy = host.Controller.NotesLocked(detail) || viewing;   // 看以前的版本時不能編輯（R115.2）
         var row = Ui.Row(2);
         row.HorizontalAlignment = HorizontalAlignment.Right;
         row.VerticalAlignment = VerticalAlignment.Center;
@@ -726,7 +726,7 @@ public sealed class NotesTabs
     /// <summary>這一頁的輸入框（就地改一條、回答待確認）對著的內容：一樣時才可以先不重畫，題號、第幾條才不會對錯</summary>
     string PageKey(MeetingDetail detail) => string.Join('\u001F', detail.Meeting.Id, detail.Meeting.Notes, window.State.ViewingNotes?.VersionId,
         string.Join(',', detail.RevisingReviewItems.Order()), string.Join(',', detail.SpeakerSuggestions.OrderBy(p => p.Key).Select(p => p.Value)),
-        string.Join(',', detail.Speakers.OrderBy(p => p.Key)), window.State.DetailStatus?.IsActive, window.State.ReviewExpanded, host.Settings.NotesView,
+        string.Join(',', detail.Speakers.OrderBy(p => p.Key)), window.State.DetailStatus?.IsActive, host.Controller.NotesLocked(detail), window.State.ReviewExpanded, host.Settings.NotesView,
         Ui.ThemeKey, Ui.ContentScale, editingMeeting, editingItem, editor is null);
 
     FrameworkElement BuildPage(MeetingDetail detail, ReviewTab review)
@@ -906,7 +906,7 @@ public sealed class NotesTabs
             host.Controller.UseNotesVersion(id, versionId);
             window.Refresh();
         }, accent: true);
-        use.IsEnabled = window.State.DetailStatus?.IsActive != true;
+        use.IsEnabled = window.State.Detail is not { } detail || !host.Controller.NotesLocked(detail);
         // 停用時寫原因（R160.7）
         var right = Ui.Row(8, back, Ui.Reasoned(use, L.T("正在處理這場會議，完成後才能改用這一版"),
             L.T("這一版變成目前的會議紀錄，原本的留在版本紀錄裡，可以再換回來")));

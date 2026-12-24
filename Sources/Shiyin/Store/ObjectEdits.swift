@@ -23,10 +23,16 @@ extension AppModel {
         renameTarget = .meeting(id)
     }
 
+    /// 紀錄現在鎖著：在轉錄、整理的時候不能改。轉錄還在排隊、先看到草稿的可以：改過的草稿，正式版好了會留在版本紀錄（design §21.3）
+    var notesLocked: Bool {
+        guard let detail, let status = detailStatus, status.isActive else { return false }
+        return !(status == .queued && detail.latestJob?.kind == .transcribe && detail.latestJob?.status == .queued && detail.meeting.notesDraft != 0)
+    }
+
     /// 紀錄能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在整理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）
     var canEditNotes: Bool {
         guard let detail, detail.notes != nil, detail.meeting.deletedAt == nil, viewingNotes == nil else { return false }
-        return detailStatus?.isActive != true && recorder.meetingId != detail.meeting.id
+        return !notesLocked && recorder.meetingId != detail.meeting.id
     }
 
     /// 不能編輯會議紀錄的原因（R160.7：停用時寫原因）；能編輯時 nil
@@ -34,7 +40,7 @@ extension AppModel {
         guard !canEditNotes, let detail else { return nil }
         if detail.meeting.deletedAt != nil { return String(localized: "垃圾桶裡的會議不能編輯，先還原") }
         if recorder.meetingId == detail.meeting.id { return String(localized: "錄音中不能編輯") }
-        if detailStatus?.isActive == true { return String(localized: "正在處理這場會議，完成後才能編輯") }
+        if notesLocked { return String(localized: "正在處理這場會議，完成後才能編輯") }
         if viewingNotes != nil { return String(localized: "正在看以前的版本，回到目前的版本才能編輯") }
         return nil
     }

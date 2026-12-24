@@ -224,7 +224,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 
 ### 6.4 壓縮
 
-轉錄完成後排一筆 `compress` 工作：用 `AVAssetExportSession`（AppleM4A）把 WAV 轉成 m4a，大約每小時 30 MB。成功後更新 `audio_file` 並刪除 WAV（R9.4，可以在設定關掉）。
+轉錄完成後排一筆 `compress` 工作：用 `AVAssetExportSession`（AppleM4A）把 WAV 轉成 m4a，大約每小時 30 MB。成功後更新 `audio_file` 並刪除 WAV（R9.4，可以在設定關掉）。Windows 刪不掉開著的檔案（停在這場的會議頁時，播放器一直開著「麥克風＋電腦聲音」的 WAV）：先發 `AudioReplaced` 讓播放器換成 m4a 再刪，刪不掉每 0.2 秒再試、最多 2 秒；以前留下來的啟動時清（`RemoveLeftoverOriginals`，design-windows §11.87）。
 
 ## 7. 模型管理（R10.3）
 
@@ -819,8 +819,10 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - 草稿工作：開始時如果已經有 `final` 段落就不做（短會議轉錄比較快）。用 `kind = 'live'` 的段落組 `NotesContext`（沒有說話者），提示詞跟正式整理完全相同。存檔前再檢查一次：已經有 `final` 段落或會議紀錄不是空的就丟掉草稿。存成 `notes_draft = 1`，`saveNotes` 不留版本（原本是空的）。
 - 正式整理存檔時 `notes_draft = 0`。原本是草稿而且使用者沒改過：不留版本（草稿沒有保存價值）。改過（手動編輯會把 `notes_draft` 改成 2）：照舊把舊的存進版本紀錄，原因寫「草稿（改過）」，畫面提示「正式版已經更新，你改過的草稿在版本紀錄裡」。
 - 畫面：`notes_draft != 0` 時會議紀錄上方顯示「草稿：用錄音中的即時逐字稿整理，正式轉錄完成後會自動更新」。時間點照樣可以點（即時逐字稿的時間就是錄音檔的時間，暫停的部分本來就不在檔案裡）。
+- 轉錄還沒成功之前，會議的狀態不看草稿（`AppDatabase.statusJobs`，清單的 `meetingRows`、`meetingRow` 和會議頁的 `latestJob` 共用，四個平台同一個條件）：草稿排在轉錄後面，看最後一個工作的話，轉錄還在排隊、失敗、取消都會被它蓋住，看起來像做完了、沒有「重試」。草稿在跑的時候照舊顯示「正在用 X 整理」（執行中的工作另外看）。轉錄好了照舊算：草稿因為整理工具的問題（登入過期、key 錯）失敗時，正式整理不會排（§34.2），原因要看得到；「重試」排正式整理（`SummarizePayload.retrying`），再排草稿會因為正式逐字稿已經在了直接跳過。
+- 轉錄在排隊、有草稿時，紀錄照舊可以編輯、復原上一版、改用以前的某一版（`notesLocked`）；開始轉錄、整理就鎖住。還沒有正式逐字稿時，復原、換版本之後照舊算改過的草稿（`draftAfterRestoring`）：之前的那一版也是草稿，正式整理好了照樣會換掉。
 - 通知：草稿完成發「會議紀錄草稿好了」；之後的正式版不再發通知（同一場會議發過草稿通知），失敗照樣發。
-- 校稿（回答待確認）在草稿上也可以做，送出的是草稿的內容；正式版完成後待確認會重新產生。
+- 只有草稿、還沒有正式逐字稿時（轉錄失敗、取消），依回答修正、再找不確定的地方、每個人的重點、重新整理都不排，說「還沒有逐字稿，請先完成轉錄」、打的字留著（`needsTranscriptFirst`）：整理工具讀的是正式逐字稿，排了只會失敗，還會把「轉錄失敗」和「重試」蓋掉；有筆記時會只拿筆記整理、把草稿換掉。只有確認、略過的照常。正式版完成後待確認會重新產生。
 - DEBUG：啟動參數 `-debugDraftMinimumSeconds 30` 把「錄音 ≥ 3 分鐘」的門檻改短，驗證時不用真的錄 3 分鐘。
 
 ### 21.4 聲紋（R19.3，D29）
@@ -3055,7 +3057,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 | 搜尋索引 | 這場會議的列全部重建 |
 | 說話者的復原（`speaker_undo`） | 刪掉（快照對不上，同 §64） |
 | 轉錄工作記的（`jobs.payload`：伺服器上的工作、只轉到第幾秒、整場確認的語言） | 清掉（R107.12、D282）：都是換掉之前的錄音的，留著的話「重試」會拿回那一份的逐字稿，或只轉前面一段。沒做完、還留在伺服器上的（`EditOutcome.serverJobs`）請伺服器刪掉，送不出去不管（過期會自己清）。工作的狀態不動，失敗的照樣可以重試 |
-| 轉錄沒成功的錄音（失敗、取消，`failedTranscription`）：還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄（§21.3）；有逐字稿的看最後一個主要工作，轉好、自己整理過就不算，而且要合併過還沒轉錄的（下面補的那個工作，`started_at` 是空的、後面沒有轉成功過）。逐字稿是整份轉好才存的，所以重新轉錄取消、失敗過的不算：原本那份還是完整的，照舊整理（排隊中就取消的分不出來，當成沒轉錄）。沒人說話的（`WhisperError.empty`）整段都轉過了，也不算 | 剪接後在哪一場，那一場就看得到失敗的原因和「重試」：分出去的那場、最後一個工作不是它的這場（合併進來的、後面排過草稿的）、自己還沒轉錄又合併了別場的，各補一個一樣的工作（`repeatFailure`，沒有 payload、沒有開始過）。這幾場不自動整理（整理好會把失敗蓋掉，剩下沒轉錄的錄音看不出來），套用前也不說會重新整理（`MeetingEditor.resummarizes`）；重試、轉好之後照舊接著整理。合併之後已經有逐字稿，按「重試」先確認（`confirmRetranscription`，同「重新轉錄…」） |
+| 轉錄沒成功的錄音（失敗、取消，`failedTranscription`）：還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄（§21.3）；有逐字稿的看最後一個主要工作，轉好、自己整理過就不算，而且要合併過還沒轉錄的（下面補的那個工作，`started_at` 是空的、後面沒有轉成功過）。逐字稿是整份轉好才存的，所以重新轉錄取消、失敗過的不算：原本那份還是完整的，照舊整理（排隊中就取消的分不出來，當成沒轉錄）。沒人說話的（`WhisperError.empty`）整段都轉過了，也不算 | 剪接後在哪一場，那一場就看得到失敗的原因和「重試」：分出去的那場、最後一個主要工作不是它的這場（合併進來的）、自己還沒轉錄又合併了別場的，各補一個一樣的工作（`repeatFailure`，沒有 payload、沒有開始過）。這幾場不自動整理（整理好會把失敗蓋掉，剩下沒轉錄的錄音看不出來），套用前也不說會重新整理（`MeetingEditor.resummarizes`）；重試、轉好之後照舊接著整理。合併之後已經有逐字稿，按「重試」先確認（`confirmRetranscription`，同「重新轉錄…」） |
 | 提問紀錄（`questions`） | 不動（是當時的問答；裡面的時間點可能對不上，跟重新轉錄一樣） |
 
 ### 81.2 錄音（`AudioEdit.compose(pieces) -> URL`，背景執行）
@@ -3348,7 +3350,7 @@ Windows 的做法在 design-windows §11.48。
   - `saveNotes(…, template:)`：舊的那一版存進版本紀錄時帶 `m.notesTemplate`；`.generated`、`.draft` 時 `m.notesTemplate = template`（`JobRunner.summarize` 給 `template?.id`：實際用的範本，會議的範本不在時是一般會議）；校稿、編輯、補每個人的重點、再找不確定的地方不動。
   - `undoNotes`：`m.notesTemplate = version.templateId`。編輯會議（§81）存「編輯會議前」「還原編輯前」的版本時帶 `meeting.notesTemplate`。
 - 版本清單（`AppDatabase.notesHistory`，`NotesHistoryEntry`）：目前的在最前面，再來由新到舊。`notes_versions` 的一列是「被換掉的那一版」，`reason`、`created_at` 是換掉它的那次存檔，所以每一版「怎麼來的、什麼時候」看比它舊的那一列；最舊的一版不知道（nil）。
-- 改用某一版（`AppDatabase.useNotesVersion`）：目前的存成一版（原因「改用以前的版本」、帶目前的範本），那一版變成目前的紀錄（那一列不刪，同一份內容可能出現兩次，換來換去都找得到）、`notesTemplate` 換成那一版的、`notes_draft = 0`；那一版的範本還在範本表裡時，會議的範本（`template_id`）也換過去；標題（沒鎖住時）、搜尋索引跟著換。
+- 改用某一版（`AppDatabase.useNotesVersion`）：目前的存成一版（原因「改用以前的版本」、帶目前的範本），那一版變成目前的紀錄（那一列不刪，同一份內容可能出現兩次，換來換去都找得到）、`notesTemplate` 換成那一版的、`notes_draft = 0`（還沒有正式逐字稿時照舊算草稿，§21.3）；那一版的範本還在範本表裡時，會議的範本（`template_id`）也換過去；標題（沒鎖住時）、搜尋索引跟著換。
 - 畫面：
   - 編輯列（`EditBar`）：有以前的版本（`canUndoNotes`）時「復原上一版」左邊多「版本紀錄」（`clock.arrow.circlepath`，`FloatingMenuLabelButton`：自己畫的選單，掛在按鈕下面）。每一項：「範本名稱・怎麼來的」（範本不在了寫「已刪除的範本」，不知道就不寫；最舊的一版寫「第一版」；怎麼來的是存檔當時的文字，簡體介面轉成簡體），目前的那一項後面「（目前）」，右邊灰字是時間（系統格式的月日時分）；正在顯示的那一項打勾。選目前的就回到目前的版本。
   - 看以前的版本（`AppModel.viewingNotes`）：會議頁把 detail 換成 `showingNotesVersion(notes)`（紀錄換成那一版，`reviewLinks`、`speakerSuggestions` 清空）傳給紀錄分頁和播放條（議題帶也是那一版）。紀錄頂部原本的待確認條、處理完的那一行換成 `NotesVersionBanner`：`clock.arrow.circlepath`「正在看以前的版本：一對一・重新整理」＋灰字時間、「回到目前的版本」、「改用這一版」（主要的；處理中不能按）。編輯列的「編輯」停用、「復原上一版」不顯示。

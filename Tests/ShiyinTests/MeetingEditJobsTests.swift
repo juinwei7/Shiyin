@@ -159,23 +159,21 @@ final class MeetingEditJobsTests: ShiyinTestCase {
         XCTAssertEqual(try merge(silent, id), [silent])
     }
 
-    /// 轉錄失敗後面還有草稿紀錄（狀態只看最後一個工作）：剪接後補上失敗，不把它當成轉錄好了；還原後回到剪接前
+    /// 轉錄失敗後面還有草稿紀錄（狀態不看草稿，design §21.3）：剪接後失敗還在，不把它當成轉錄好了，也不會越補越多
     func testDraftDoesNotHideTheFailure() throws {
         let db = try makeDatabase()
         let id = try meeting(db, transcribed: false)
         try db.updateUserNotes(id, "要追的事")
-        try db.finish(try XCTUnwrap(try db.enqueue(id, kind: .transcribe).id), status: .failed, error: "沒有網路")
-        let draft = try XCTUnwrap(try db.enqueue(id, kind: .summarize, payload: #"{"draft":true}"#).id)
-        try db.finish(draft, status: .done)
+        let failed = try XCTUnwrap(try db.enqueue(id, kind: .transcribe).id)
+        try db.finish(failed, status: .failed, error: "沒有網路")
+        try db.finish(try XCTUnwrap(try db.enqueue(id, kind: .summarize, payload: #"{"draft":true}"#).id), status: .done)
         XCTAssertTrue(try db.hasFailedTranscription(id))
-        XCTAssertEqual(try cut(db, id, 0, 20).resummarize, [])
-        let latest = try XCTUnwrap(try db.latestJob(id))
-        XCTAssertEqual([latest.kind.rawValue, latest.status.rawValue, latest.error], ["transcribe", "failed", "沒有網路"])
-        // 最後一個已經是它了：再剪一次不會越補越多
-        _ = try cut(db, id, 0, 10)
-        XCTAssertEqual(try db.latestJob(id)?.id, latest.id)
+        for end in [20.0, 10] {
+            XCTAssertEqual(try cut(db, id, 0, end).resummarize, [])
+            XCTAssertEqual(try db.latestJob(id)?.id, failed)
+        }
         _ = try db.restoreEdit(id)
-        XCTAssertEqual(try db.latestJob(id)?.id, draft)
+        XCTAssertEqual(try db.latestJob(id)?.id, failed)
     }
 
     /// 編輯前就失敗的，還原後照樣是失敗、可以重試

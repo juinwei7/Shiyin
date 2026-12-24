@@ -36,6 +36,17 @@ public static class LocalFiles
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>刪檔；正被開著（播放器剛要放掉、防毒正在掃）時每 0.2 秒再試，最多 2 秒，還是刪不掉回傳 false</summary>
+    public static async Task<bool> TryDeleteWithRetry(string path)
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            if (TryDelete(path)) return true;
+            await Task.Delay(200);
+        }
+        return TryDelete(path);
+    }
+
     /// <summary>
     /// 刪暫存的資料夾；刪不掉（防毒正在掃、權限）回傳 false，不丟例外：多半寫在 finally 裡，
     /// 丟出來會把已經轉好的結果蓋成失敗。留下來的下次啟動會清（2026-12-22 code review）

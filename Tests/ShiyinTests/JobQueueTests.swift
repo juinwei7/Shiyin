@@ -120,6 +120,66 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertNil(try db.meetingRow(9999))
     }
 
+    /// 草稿紀錄排在轉錄後面（design §21.3）：會議的狀態照轉錄的，草稿好了、失敗、取消都不會蓋住轉錄排隊中、失敗、取消；之後的正式整理照舊
+    func testStatusSkipsTheDraft() throws {
+        let db = try makeDatabase()
+        let draftPayload = String(decoding: try JSONEncoder().encode(SummarizePayload(draft: true)), as: UTF8.self)
+        for status in [JobStatus.queued, .failed, .cancelled, .done] {
+            for draftStatus in [JobStatus.queued, .done, .failed, .cancelled] {
+                let id = try insertMeeting(db)
+                func add(_ kind: JobKind, _ payload: String?, _ status: JobStatus) throws -> Int64 {
+                    let job = try XCTUnwrap(try db.enqueue(id, kind: kind, payload: payload).id)
+                    if status != .queued { try db.finish(job, status: status, error: status == .failed ? "沒有網路" : nil) }
+                    return job
+                }
+                func latest() throws -> Int64? {
+                    let row = try XCTUnwrap(db.meetingRows().first { $0.id == id })
+                    XCTAssertEqual(try db.meetingRow(id), row)
+                    XCTAssertEqual(try db.latestJob(id), row.latestJob)
+                    return row.latestJob?.id
+                }
+                let transcribe = try add(.transcribe, nil, status)
+                let draft = try add(.summarize, draftPayload, draftStatus)
+                // 轉錄好了照舊算：整理工具出問題、正式整理沒排時，草稿失敗的原因還要看得到
+                XCTAssertEqual(try latest(), status == .done ? draft : transcribe, "\(status)、草稿 \(draftStatus)")
+                for payload in [nil, #"{"draft":false,"people":true}"#] {
+                    let summary = try add(.summarize, payload, .done)
+                    XCTAssertEqual(try latest(), summary)
+                }
+            }
+        }
+    }
+
+    /// 改過的草稿復原、換回之前的版本（design §21.3）：還沒有正式逐字稿時照舊算草稿，有了就不算
+    func testRestoringAVersionOfTheDraft() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        func edit(_ text: String) throws { try db.saveNotes(id, notes: MeetingNotes(title: text), by: nil, reason: "手動編輯") }
+        func state() throws -> String { let m = try XCTUnwrap(db.meeting(id)); return "\(m.decodedNotes?.title ?? "") \(m.notesDraft)" }
+        try db.saveNotes(id, notes: MeetingNotes(title: "草稿"), by: nil, reason: "草稿", source: .draft)
+        try edit("改一次")
+        XCTAssertTrue(try db.undoNotes(id))
+        XCTAssertEqual(try state(), "草稿 2")
+        try edit("改兩次")
+        let first = try XCTUnwrap(db.notesHistory(id).last?.versionId)
+        XCTAssertTrue(try db.useNotesVersion(id, versionId: first))
+        XCTAssertEqual(try state(), "草稿 2")
+        try db.saveTranscript(id, segments: [Segment(meetingId: id, seq: 0, start: 0, end: 3, text: "一", lowConfidence: false, speaker: 1)],
+                              duration: 3, speakerCount: 1)
+        XCTAssertTrue(try db.undoNotes(id))
+        XCTAssertEqual(try state(), "改兩次 0")
+    }
+
+    /// 「重試」：草稿改排正式整理（正式逐字稿已經好了，再排草稿會直接跳過）；其他的照原本的
+    func testRetryingTheDraftIsAFormalSummary() throws {
+        func encode(_ payload: SummarizePayload) throws -> String { String(decoding: try JSONEncoder().encode(payload), as: UTF8.self) }
+        XCTAssertNil(SummarizePayload.retrying(nil))
+        XCTAssertNil(SummarizePayload.retrying(try encode(SummarizePayload(draft: true))))
+        for payload in [SummarizePayload(people: true), SummarizePayload(review: true)] {
+            XCTAssertEqual(SummarizePayload.retrying(try encode(payload)), try encode(payload))
+        }
+    }
+
     /// 剩餘時間（design §36.3）：在伺服器上排隊、等伺服器時沒有，也不顯示百分比；排完隊從開始轉的時候算
     @MainActor
     func testRemainingSkipsServerQueue() throws {

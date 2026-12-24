@@ -172,7 +172,7 @@ struct AppCommands: Commands {
                           || model.detailStatus?.isActive == true)
             Button("復原上一版會議紀錄") { model.undoNotes() }
                 .disabled((model.detail?.versionCount ?? 0) == 0 || model.detail?.meeting.deletedAt != nil
-                          || model.detailStatus?.isActive == true)
+                          || model.notesLocked)
             Divider()
             Button("複製會議紀錄（保留格式）") { model.copyNotes(.rich) }
                 .disabled(model.detail == nil)

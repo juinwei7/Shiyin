@@ -79,14 +79,11 @@ public static class Importer
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or Microsoft.Data.Sqlite.SqliteException)
         {
-            try { db.DeleteMeeting(meeting.Id!.Value); } catch (Microsoft.Data.Sqlite.SqliteException) { }
-            try
-            {
-                // 復原的錄音是唯一的一份：搬回原處，下次開啟再試（M§20.6、R18.6）
-                if (moved) File.Move(destination, path);
-                else LocalFiles.TryDelete(destination);
-            }
-            catch (Exception restore) when (restore is IOException or UnauthorizedAccessException) { }
+            // 復原的錄音是唯一的一份：先搬回原處，下次開啟再試（M§20.6、R18.6）。搬不回去就留著會議，它指著搬過來的這一份；
+            // 會議刪掉的話這一份就沒有主人，下次啟動會當成永久刪除的會議留下來的錄音清掉（M§6.4）
+            var restored = !moved || LocalFiles.TryMove(destination, path);
+            if (!moved) LocalFiles.TryDelete(destination);
+            if (restored) try { db.DeleteMeeting(meeting.Id!.Value); } catch (Microsoft.Data.Sqlite.SqliteException) { }
             throw new ImportException(L.F("無法匯入「%@」：%@", filename, e.Message), e);
         }
         return meeting;

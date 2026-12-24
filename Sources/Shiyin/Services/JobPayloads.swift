@@ -21,6 +21,12 @@ struct SummarizePayload: Codable {
         review = (try? c.decode(Bool.self, forKey: .review)) ?? false
     }
 
+    /// 「重試」要排的 payload：草稿改排正式整理。草稿算進狀態時正式逐字稿已經好了，再排草稿會直接跳過、還是沒有紀錄（design §21.3）
+    static func retrying(_ payload: String?) -> String? {
+        let old = try? JSONDecoder().decode(SummarizePayload.self, from: Data((payload ?? "{}").utf8))
+        return old?.draft == true ? nil : payload
+    }
+
     /// people、review 是 false 時不寫：草稿的 payload 跟以前一字不差
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)

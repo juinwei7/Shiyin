@@ -282,7 +282,7 @@ extension AppDatabase {
             try db.execute(sql: "DELETE FROM speaker_undo WHERE meeting_id = ?", arguments: [id])
             try Self.reindexMeeting(db, meeting)
 
-            // 失敗要看得到（狀態看最後一個工作）：合併進來的、後面排過草稿紀錄的補一個一樣的。
+            // 失敗要看得到（狀態看最後一個主要工作）：合併進來的補一個一樣的。
             // 自己還沒轉錄、合併之後有逐字稿的也補：之後才分得出是有一段沒轉錄，不是重新轉錄沒成功
             if let failure, try Self.latestJob(db, id)?.id != failure.id || (!others.isEmpty && failure.startedAt != nil) { try Self.repeatFailure(db, failure, in: id) }
             var created: Meeting?
@@ -423,7 +423,7 @@ extension AppDatabase {
             """, arguments: [meetingId, meetingId]) ?? false
     }
 
-    private static func hasTranscript(_ db: Database, _ meetingId: Int64) throws -> Bool {
+    static func hasTranscript(_ db: Database, _ meetingId: Int64) throws -> Bool {
         try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final").fetchCount(db) > 0
     }
 

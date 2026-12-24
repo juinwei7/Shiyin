@@ -16,7 +16,7 @@ public sealed partial class AppController
 
     public void Resummarize(long id)
     {
-        if (!ReadyForAction(id) || Db.Meeting(id) is not { } meeting) return;
+        if (!ReadyForAction(id) || Db.Meeting(id) is not { } meeting || NeedsTranscriptFirst(id)) return;
         if (Db.Segments(id).Count == 0 && meeting.UserNotes.Length == 0)
         {
             Notice?.Invoke(L.T("還沒有逐字稿或筆記可以整理"));
@@ -79,7 +79,7 @@ public sealed partial class AppController
 
     public void GeneratePeopleNotes(long id)
     {
-        if (!ReadyForAction(id)) return;
+        if (!ReadyForAction(id) || NeedsTranscriptFirst(id)) return;
         if (Settings.Provider == LLMProvider.None)
         {
             Error?.Invoke(Settings.NeedsProviderSetup ? L.T("還沒設定整理工具，請先到設定選擇 Claude、Codex 或 API")
@@ -94,14 +94,14 @@ public sealed partial class AppController
     /// <summary>「改用這一版」（R115.3、M§89）：那一版變成目前的紀錄，原本的留成一版</summary>
     public void UseNotesVersion(long id, long versionId)
     {
-        if (!ReadyForAction(id)) return;
+        if (!ReadyForAction(id, editingNotes: true)) return;
         Perform(id, () => { if (Db.UseNotesVersion(id, versionId)) Notice?.Invoke(L.T("已改用這一版，原本的版本留在版本紀錄裡")); });
     }
 
     /// <summary>「再找不確定的地方」（R114、M§88）：整理工具再找一次要確認的地方，只加待確認，其他段落不動</summary>
     public void FindMoreReview(long id)
     {
-        if (!ReadyForAction(id)) return;
+        if (!ReadyForAction(id) || NeedsTranscriptFirst(id)) return;
         if (Db.Meeting(id)?.DecodedNotes is null) { Notice?.Invoke(L.T("還沒有會議紀錄，整理完才能再找不確定的地方")); return; }
         if (Settings.Provider == LLMProvider.None)
         {
@@ -117,7 +117,7 @@ public sealed partial class AppController
 
     public void UndoNotes(long id)
     {
-        if (!ReadyForAction(id)) return;
+        if (!ReadyForAction(id, editingNotes: true)) return;
         Perform(id, () => { if (!Db.UndoNotes(id)) Notice?.Invoke(L.T("沒有上一版可以復原")); });
     }
 
@@ -170,6 +170,7 @@ public sealed partial class AppController
         dismissed = dismissedAll;
         var answered = modified.OrderBy(a => a.Index)
             .Select(a => new ReviewAnswerJson(notes.ReviewItems[a.Index].Time, notes.ReviewItems[a.Index].Question, a.Text)).ToList();
+        if (answered.Count > 0 && NeedsTranscriptFirst(id)) return false;
         if (answered.Count > 0 && Settings.Provider == LLMProvider.None)
         {
             Error?.Invoke(Settings.NeedsProviderSetup ? L.T("還沒設定整理工具，沒辦法依回答修正。請先到設定選擇 Claude、Codex 或 API")

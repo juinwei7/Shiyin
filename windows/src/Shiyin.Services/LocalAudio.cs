@@ -1,3 +1,4 @@
+using Shiyin.IO;
 using Shiyin.Localization;
 using Shiyin.Model;
 
@@ -80,6 +81,33 @@ public sealed partial class AppController
     {
         try { File.Move(aside, path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Error($"local audio restore failed: {e.GetType().Name}"); }
+    }
+
+    /// <summary>
+    /// 壓縮好了、原本的 wav 卻還在 audio\ 的：啟動時刪掉（6.4.1 以前停在會議頁時刪不掉，之後沒有地方再清；M§6.4）。
+    /// 排在 RecoverEditedAudio 後面，編輯停在一半的先放好
+    /// </summary>
+    public void RemoveLeftoverOriginals()
+    {
+        if (!Directory.Exists(Paths.Audio)) return;
+        foreach (var wav in Directory.EnumerateFiles(Paths.Audio, "*.wav").ToList())
+        {
+            try { if (IsLeftoverOriginal(wav)) Log.Info(LocalFiles.TryDelete(wav) ? "local audio: removed a leftover original" : "local audio: a leftover original is in use"); }
+            catch (Exception e) { Log.Error($"local audio leftover check failed: {e.GetType().Name}"); }   // 一個壞掉的檔案不擋後面的
+        }
+    }
+
+    /// <summary>
+    /// 只認跟壓縮時一樣核對過長度的。編輯過的、編輯或還原停在一半的不算：那份可能是唯一的原始錄音（R107.13）。會議已經永久刪除的，錄音也不該在了
+    /// </summary>
+    bool IsLeftoverOriginal(string wav)
+    {
+        if (MeetingOf(wav) is not { } owner || Path.GetFileName(wav) != $"{owner.Id}.wav") return false;
+        if (owner.Meeting is not { } meeting) return Db.HadMeeting(owner.Id);
+        return meeting.AudioFile == $"{owner.Id}.m4a" && Db.EditRecord(owner.Id) is null && ApplyingEdit != owner.Id && !Db.HasActiveJobs(owner.Id)
+            && !Directory.EnumerateFiles(Paths.Audio, $"{owner.Id}.*{AsideSuffix}").Any()
+            && !(Directory.Exists(Paths.EditsAudio) && Directory.EnumerateFiles(Paths.EditsAudio, $"{owner.Id}.*").Any())
+            && Runner.SameLength(wav, Paths.AudioPath(meeting));
     }
 
     /// <summary>

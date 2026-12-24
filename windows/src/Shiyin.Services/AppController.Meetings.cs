@@ -181,7 +181,8 @@ public sealed partial class AppController
             DownloadNeedsConsent?.Invoke(id, payload.Url);
             return;
         }
-        var again = job.Kind != JobKind.Transcribe ? job.Payload
+        var again = job.Kind == JobKind.Summarize ? SummarizePayload.Retrying(job.Payload)
+            : job.Kind != JobKind.Transcribe ? job.Payload
             : TranscribePayload.Retrying(job.Payload, job.Status == JobStatus.Cancelled, Db.Meeting(id)?.LanguageSource == LanguageSource.Manual.Code());
         Perform(id, () => Db.Enqueue(id, job.Kind, again));
         Runner.Wake();
@@ -198,15 +199,27 @@ public sealed partial class AppController
 
     /// <summary>
     /// 重新轉錄、重新整理、檢查聽錯的字、復原上一版之前再擋一次：選單的停用狀態可能沒有更新，
-    /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑
+    /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑。
+    /// editingNotes：只改會議紀錄的（復原上一版、改用某一版），跟「編輯」一樣看 NotesLocked（同 Mac）
     /// </summary>
-    bool ReadyForAction(long id)
+    bool ReadyForAction(long id, bool editingNotes = false)
     {
         if (MeetingDetail.Load(Db, id) is not { } detail) return false;
         if (detail.Meeting.DeletedAt is not null) { Notice?.Invoke(L.T("垃圾桶裡的會議要先還原才能操作")); return false; }
         if (Recorder.IsRecording && Recorder.MeetingId == id) { Notice?.Invoke(L.T("這場會議還在錄音")); return false; }
         // 正在套用編輯會議（接錄音要幾秒到幾十秒）也算：這時重新轉錄會用舊的錄音跑完，把編輯後的逐字稿蓋回去（同 Mac）
-        if (ApplyingEdit == id || Status(detail).IsActive) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
+        if (ApplyingEdit == id || (editingNotes ? NotesLocked(detail) : Status(detail).IsActive)) { Notice?.Invoke(L.T("這場會議還在處理中，完成後再試一次")); return false; }
+        return true;
+    }
+
+    /// <summary>
+    /// 只有草稿、還沒有正式逐字稿（轉錄失敗、取消）：整理工具讀的是正式逐字稿，排了只會失敗、把「轉錄失敗」和「重試」蓋掉，
+    /// 有筆記時還會只拿筆記整理、換掉草稿（M§21.3，同 Mac）。回傳 true 是已經說明原因、不要排
+    /// </summary>
+    bool NeedsTranscriptFirst(long id)
+    {
+        if (Db.Meeting(id) is not { NotesDraft: not 0 } || Db.Segments(id).Count > 0) return false;
+        Notice?.Invoke(L.T("還沒有逐字稿，請先完成轉錄"));
         return true;
     }
 

@@ -10,9 +10,7 @@ extension AppDatabase {
             let meetings = try Meeting
                 .filter(trash ? Column("deleted_at") != nil : Column("deleted_at") == nil)
                 .order(sql: "meeting_date DESC, id DESC").fetchAll(db)
-            // 背景的輔助工作（壓縮、逐字稿校正、猜說話者、重新辨識說話者）不算會議的狀態（design §21.2、§23.3）
-            let auxiliary = JobKind.allCases.filter(\.isAuxiliary).map { "'\($0.rawValue)'" }.joined(separator: ", ")
-            let latest = try Job.fetchAll(db, sql: "SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs WHERE kind NOT IN (\(auxiliary)) GROUP BY meeting_id)")
+            let latest = try Job.fetchAll(db, sql: "SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs WHERE \(Self.statusJobs) GROUP BY meeting_id)")
             let byMeeting = Dictionary(uniqueKeysWithValues: latest.map { ($0.meetingId, $0) })
             // 待確認的題數也算說話者的建議（R33.3）
             let speakerQuestions = Dictionary(uniqueKeysWithValues: try Row.fetchAll(db, sql: """
@@ -29,13 +27,10 @@ extension AppDatabase {
     func meetingRow(_ id: Int64) throws -> MeetingRow? {
         try pool.read { db in
             guard let meeting = try Meeting.fetchOne(db, key: id) else { return nil }
-            let auxiliary = JobKind.allCases.filter(\.isAuxiliary).map { "'\($0.rawValue)'" }.joined(separator: ", ")
-            let latest = try Job.fetchOne(db, sql: "SELECT * FROM jobs WHERE meeting_id = ? AND kind NOT IN (\(auxiliary)) ORDER BY id DESC LIMIT 1",
-                                          arguments: [id])
             let speakerQuestions = try Int.fetchOne(db, sql: """
                 SELECT COUNT(*) FROM speakers WHERE meeting_id = ? AND name_source = 'default' AND suggested_name IS NOT NULL
                 """, arguments: [id]) ?? 0
-            return MeetingRow(meeting: meeting, latestJob: latest,
+            return MeetingRow(meeting: meeting, latestJob: try Self.latestJob(db, id),
                               reviewCount: (meeting.decodedNotes?.reviewItems.count ?? 0) + speakerQuestions)
         }
     }
@@ -64,9 +59,18 @@ extension AppDatabase {
     }
 
     static func latestJob(_ db: Database, _ meetingId: Int64) throws -> Job? {
-        try Job.filter(Column("meeting_id") == meetingId && !JobKind.allCases.filter(\.isAuxiliary).map(\.rawValue).contains(Column("kind")))
-            .order(Column("id").desc).fetchOne(db)
+        try Job.fetchOne(db, sql: "SELECT * FROM jobs WHERE meeting_id = ? AND \(statusJobs) ORDER BY id DESC LIMIT 1", arguments: [meetingId])
     }
+
+    /// 會議的狀態看最後一個這種工作。背景的輔助工作（壓縮、逐字稿校正、猜說話者、重新辨識說話者）不算（design §21.2、§23.3）；
+    /// 轉錄還沒成功時草稿紀錄也不算：它排在轉錄後面，算進來的話轉錄還在排隊、失敗、取消都會被它蓋住，看起來像做完了（§21.3）
+    private static let statusJobs: String = {
+        let auxiliary = JobKind.allCases.filter(\.isAuxiliary).map { "'\($0.rawValue)'" }.joined(separator: ", ")
+        return #"""
+            kind NOT IN (\#(auxiliary)) AND NOT (kind = 'summarize' AND IFNULL(payload, '') LIKE '%"draft":true%' AND IFNULL((SELECT t.status FROM jobs t
+                WHERE t.meeting_id = jobs.meeting_id AND t.kind = 'transcribe' ORDER BY t.id DESC LIMIT 1), 'done') <> 'done')
+            """#
+    }()
 
     /// 排隊中、進行中的依回答修正送了哪些題目（題目文字）：前一批還在修正時可以接著送，每一批是一個工作（design §31.2、GitHub #41）
     func revisingQuestions(_ meetingId: Int64) throws -> Set<String> {

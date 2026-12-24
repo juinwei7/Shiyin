@@ -918,6 +918,12 @@ public sealed class ServicesTests : IDisposable
         var before = db.MeetingRows().Count;
         Assert.Throws<ImportException>(() => Importer.ImportFile(Path.Combine(home.Path, "nothing.wav"), new ImportOptions(), db, paths, settings, move: true));
         Assert.Equal(before, db.MeetingRows().Count);
+
+        // 搬過去了、排轉錄時寫不進資料庫：錄音搬回原處，會議刪掉
+        db.Write(d => d.Execute("CREATE TRIGGER full BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'full'); END"));
+        var audio = Directory.GetFiles(paths.Audio).Length;
+        Assert.Throws<ImportException>(() => Importer.ImportFile(source, new ImportOptions(), db, paths, settings, move: true));
+        Assert.Equal((before, audio, true), (db.MeetingRows().Count, Directory.GetFiles(paths.Audio).Length, File.Exists(source)));
     }
 
     [Fact]
@@ -1485,6 +1491,28 @@ public sealed class ServicesTests : IDisposable
         Assert.Equal($"{id}.wav", db.Meeting(id)!.AudioFile);
         Assert.True(File.Exists(wav));
         Assert.False(File.Exists(Path.Combine(paths.Audio, $"{id}.m4a")));
+    }
+
+    /// <summary>停在會議頁時播放器開著 wav：先換成壓好的才刪；放手晚一點也等得到（Windows 刪不掉開著的檔案，M§6.4）</summary>
+    [Fact]
+    public async Task CompressionReplacesTheFileBeforeDeletingTheOriginal()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        var (id, wav) = ReadyToCompress(settings);
+        var (runner, _, _) = Runner(settings);
+        // Windows 上真的開著；其他系統開著也刪得掉，只看順序
+        var held = new FileStream(wav, FileMode.Open, FileAccess.Read, FileShare.Read);
+        (string? File, bool OriginalStillThere) seen = default;
+        runner.AudioReplaced += replaced =>
+        {
+            seen = (db.Meeting(replaced)!.AudioFile, File.Exists(wav));
+            _ = Task.Delay(300).ContinueWith(_ => held.Dispose());
+        };
+        runner.Start();
+        try { await Eventually(() => db.ActiveJobs().Count == 0 && !runner.IsBusy); }
+        finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); held.Dispose(); }
+        Assert.Equal(($"{id}.m4a", true), seen);
+        Assert.Equal([$"{id}.m4a"], Directory.GetFiles(paths.Audio, $"{id}.*").Select(Path.GetFileName));
     }
 
     /// <summary>剛壓完時會議被永久刪除：不能留下沒有會議的 m4a（使用者以為錄音已經刪掉）</summary>

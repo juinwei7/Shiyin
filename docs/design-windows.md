@@ -1614,7 +1614,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 會議清單：待確認的題數有快取、詞彙建議只讀要用的三欄、雲端的階段連續變化合併成一次重畫。「重建搜尋索引」在背景跑。
 - **資料**
   - 領工作（`ClaimNext`）先讀再寫：沒有工作時不拿寫入鎖。升級前的備份只留最近 3 份（M§118.4）。
-  - 壓縮（`IAudioCompressor.Seconds`）：壓好的長度跟原本差超過 1%（至少 1 秒）就留原檔；壓好時工作已經取消、會議刪了就不換檔。匯入唯讀的檔案，複製後拿掉唯讀（`LocalFiles`），不然之後刪不掉；清垃圾桶每場各自接例外。
+  - 壓縮（`IAudioCompressor.Seconds`）：壓好的長度跟原本差超過 1%（至少 1 秒）就留原檔；壓好時工作已經取消、會議刪了就不換檔。換好之後先發 `AudioReplaced` 請播放器換檔，再刪原本的 WAV（`LocalFiles.TryDeleteWithRetry`）：停在這場的會議頁時播放器一直開著「麥克風＋電腦聲音」的 WAV，原本先刪再通知，每一場都刪不掉、一小時佔 230 MB。6.4.1 以前留下來的，啟動時在背景清（`AppController.RemoveLeftoverOriginals`，排在 `RecoverEditedAudio` 後面）：m4a 在、長度對得上才刪；編輯過的、有 `.editing` 或 `audio\edits\` 的檔、有工作在排的都不碰（那份可能是唯一的原始錄音，R107.13）；會議已經永久刪除的也刪（`HadMeeting`：id 給過會議、現在沒有這場）。復原的錄音搬過去之後寫不進資料庫時，先搬回原處再刪會議，搬不回去就留著會議（`Importer.ImportFile`），這一份才不會被當成永久刪除的清掉。匯入唯讀的檔案，複製後拿掉唯讀（`LocalFiles`），不然之後刪不掉；清垃圾桶每場各自接例外。
   - 結束拾音、更新重開之前先存沒存的字（`MainWindow.FlushDrafts`，`Program.Quit`、`Updater.BeforeRestart`）。
   - 合併說話者照被合併進去的那位原本的「不要用這段聲音認他」；復原說話者的調整（`speaker_undo`）多存 `learnVoice`、`suggestedName`、`suggestionReason`、`suggestionTime`，舊的快照沒有就照預設（鍵同 Mac；標準答案的 `db/` 有這份快照，Mac 重跑 dump-golden 之後才會一樣）。
 - **檔案被擋住**（防毒正在掃、備份程式開著；Windows 丟的常是 `UnauthorizedAccessException`，不是 `IOException`）：刪暫存、還原用的搬回去一律走 `LocalFiles`（`TryDelete`、`TryDeleteFolder`、`TryMove`，不丟例外）：多半寫在 `finally`，丟出來會把轉好的結果蓋成失敗。寫 log 也不丟。

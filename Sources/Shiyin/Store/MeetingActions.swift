@@ -233,7 +233,7 @@ extension AppModel {
             return
         }
         guard job.kind == .transcribe else {
-            perform { try db.enqueue(id, kind: job.kind, payload: job.payload) }
+            perform { try db.enqueue(id, kind: job.kind, payload: job.kind == .summarize ? SummarizePayload.retrying(job.payload) : job.payload) }
             runner.wake()
             return
         }
@@ -262,8 +262,9 @@ extension AppModel {
     }
 
     /// 重新轉錄、重新整理、檢查聽錯的字、復原上一版之前再擋一次：工具列和選單的停用狀態可能沒有更新，
-    /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑
-    func readyForAction(_ id: Int64) -> Bool {
+    /// 不擋的話會在處理中重複排工作（多花整理工具的額度），或替垃圾桶裡的會議跑。
+    /// editingNotes：只改會議紀錄的（復原上一版、改用某一版），跟「編輯」一樣看 notesLocked
+    func readyForAction(_ id: Int64, editingNotes: Bool = false) -> Bool {
         if detail?.meeting.deletedAt != nil {
             noticeMessage = String(localized: "垃圾桶裡的會議要先還原才能操作")
             return false
@@ -273,10 +274,18 @@ extension AppModel {
             return false
         }
         // 正在套用編輯會議（接錄音要幾秒到幾十秒）也算：這時重新轉錄會用舊的錄音跑完，把編輯後的逐字稿蓋回去
-        if detailStatus?.isActive == true || applyingEdit == id {
+        if (editingNotes ? notesLocked : detailStatus?.isActive == true) || applyingEdit == id {
             noticeMessage = String(localized: "這場會議還在處理中，完成後再試一次")
             return false
         }
+        return true
+    }
+
+    /// 只有草稿、還沒有正式逐字稿（轉錄失敗、取消）：整理工具讀的是正式逐字稿，排了只會失敗、把「轉錄失敗」和「重試」蓋掉，
+    /// 有筆記時還會只拿筆記整理、換掉草稿（design §21.3）。回傳 true 是已經說明原因、不要排
+    func needsTranscriptFirst() -> Bool {
+        guard let detail, detail.meeting.notesDraft != 0, detail.segments.isEmpty else { return false }
+        noticeMessage = String(localized: "還沒有逐字稿，請先完成轉錄")
         return true
     }
 

@@ -631,7 +631,7 @@ public sealed partial class MeetingEditTests : IDisposable
         Assert.Equal(JobStatus.Cancelled, db.LatestJob(split)!.Status);
         Assert.Equal(JobStatus.Failed, db.LatestJob(id)!.Status);
 
-        // 後面還有草稿紀錄（狀態只看最後一個工作）：剪接後補上失敗；套用前不說會重新整理
+        // 後面還有草稿紀錄（狀態不看草稿，M§21.3）：剪接後失敗還在；套用前不說會重新整理
         db.Finish(db.Enqueue(id, JobKind.Summarize, """{"draft":true}""").Id!.Value, JobStatus.Done);
         var editor = new MeetingEditor(controller, id);
         editor.Load();

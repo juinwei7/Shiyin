@@ -18,7 +18,11 @@ public sealed record ReviewAnswerJson(string Time, string Question, string Answe
 /// 整理工作的 payload：draft 是用即時逐字稿整理草稿（M§21.3）；people 是只補上每個人的重點，其他段落不動（M§66）；
 /// review 是再找不確定的地方，只加待確認（M§88）
 /// </summary>
-public sealed record SummarizePayload(bool Draft = false, bool People = false, bool Review = false);
+public sealed record SummarizePayload(bool Draft = false, bool People = false, bool Review = false)
+{
+    /// <summary>「重試」要排的 payload：草稿改排正式整理。草稿算進狀態時正式逐字稿已經好了，再排草稿會直接跳過、還是沒有紀錄（M§21.3，同 Mac）</summary>
+    public static string? Retrying(string? payload) => JobRunner.Decode<SummarizePayload>(payload) is { Draft: true } ? null : payload;
+}
 /// <summary>
 /// 轉錄工作的 payload。until：只轉錄到第幾秒（沒人說話太久而自動停止的錄音，M§35.3）；remoteId：企業伺服器上還沒拿到結果的工作（M§36.3），
 /// app 重開時接著傳、接著等；detected、detectedFrom：送上去時整場確認換的語言、換掉之前的（M§138.3），接著等的不再偵測，轉好了才寫進會議
@@ -962,17 +966,21 @@ public sealed partial class JobRunner
             return;
         }
         // 刪掉唯一的原始錄音之前，確認壓好的檔案長度對得上（同 Mac）
-        var (original, compressed) = (compressor.Seconds(source), compressor.Seconds(output));
-        if (original is not double before || compressed is not double after || Math.Abs(after - before) > Math.Max(1, before * 0.01))
+        if (!SameLength(source, output))
         {
+            Log.Error($"compress: length mismatch ({compressor.Seconds(source):0}s → {compressor.Seconds(output):0}s), keeping the original");
             LocalFiles.TryDelete(output);
-            Log.Error($"compress: length mismatch ({original:0}s → {compressed:0}s), keeping the original");
             throw new IOException(L.T("無法建立壓縮工作"));
         }
         db.SetAudioFile(job.MeetingId, Path.GetFileName(output));
-        if (!LocalFiles.TryDelete(source)) Log.Error("compress: could not remove the original recording");
+        // 先請播放器換成壓好的再刪：停在這場的會議頁時，「麥克風＋電腦聲音」的 wav 一直開著，Windows 刪不掉（M§6.4）
         AudioReplaced?.Invoke(job.MeetingId);
+        if (!await LocalFiles.TryDeleteWithRetry(source)) Log.Error("compress: could not remove the original recording");
     }
+
+    /// <summary>壓好的跟原本一樣長（差 1 秒或 1% 以內）：可以刪掉原本的</summary>
+    internal bool SameLength(string original, string compressed) =>
+        compressor.Seconds(original) is double before && compressor.Seconds(compressed) is double after && Math.Abs(after - before) <= Math.Max(1, before * 0.01);
 
     // MARK: 整理（M§8）
 

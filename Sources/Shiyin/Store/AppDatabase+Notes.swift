@@ -89,7 +89,7 @@ extension AppDatabase {
             }
             m.notes = version.notes
             m.notesTemplate = version.templateId
-            m.notesDraft = 0
+            m.notesDraft = try Self.draftAfterRestoring(db, m)
             if let template = version.templateId, try TemplateRecord.fetchOne(db, key: template) != nil { m.templateId = template }
             if !m.titleLocked, let title = m.decodedNotes?.title.trimmingCharacters(in: .whitespaces), !title.isEmpty { m.title = title }
             m.updatedAt = Clock.now()
@@ -122,12 +122,19 @@ extension AppDatabase {
         try pool.write { db in try Self.undoNotes(db, meetingId) }
     }
 
+    /// 換成之前的某一版以後還算不算草稿：還沒有正式逐字稿時，之前的那一版也是用即時逐字稿整理的，照舊算（改過的）草稿，
+    /// 不然轉錄失敗時會當成已經有正式的紀錄（design §21.3）；其他的不再當草稿
+    private static func draftAfterRestoring(_ db: Database, _ m: Meeting) throws -> Int {
+        guard m.notesDraft != 0, let id = m.id, try !hasTranscript(db, id) else { return 0 }
+        return 2
+    }
+
     static func undoNotes(_ db: Database, _ meetingId: Int64) throws -> Bool {
         guard let version = try NotesVersion.filter(Column("meeting_id") == meetingId).order(Column("id").desc).fetchOne(db),
               var m = try Meeting.fetchOne(db, key: meetingId) else { return false }
         m.notes = version.notes
         m.notesTemplate = version.templateId
-        m.notesDraft = 0   // 復原的是之前的某一版，不再當草稿自動更新
+        m.notesDraft = try draftAfterRestoring(db, m)
         if !m.titleLocked, let title = m.decodedNotes?.title, !title.isEmpty { m.title = title }
         m.updatedAt = Clock.now()
         try m.update(db)

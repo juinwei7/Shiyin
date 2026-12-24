@@ -64,12 +64,12 @@ public sealed class AppTests : IDisposable
         writer.Write([Enumerable.Range(0, count).Select(i => 0.1f * MathF.Sin(i * 0.05f)).ToArray()], count);
     }
 
-    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null, ISpeechEngines? engines = null)
+    AppController Controller(AppSettings settings, out Recorder recorder, ActivityLog? activity = null, ISpeechEngines? engines = null, IAudioCompressor? compressor = null)
     {
         var catalog = Enum.GetValues<ModelStore.Model>().ToDictionary(m => m, m => new ModelStore.ModelInfo(m.ToString(), [new($"{m}.bin", NowhereUrl, 1, "")]));
         foreach (var m in catalog.Keys) File.WriteAllText(Path.Combine(paths.Models, $"{m}.bin"), "x");
         var models = new ModelStore(paths.Models, http, catalog);
-        var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), engines ?? new NoEngines(), new NoCompressor(), NoPower.Instance);
+        var runner = new JobRunner(db, settings, paths, models, Llm(), new WavDecoder(), engines ?? new NoEngines(), compressor ?? new NoCompressor(), NoPower.Instance);
         recorder = new Recorder(settings, paths, NoPower.Instance, new Recorder.Hooks((_, _) => [], _ => null, null, _ => null));
         return new AppController(db, settings, paths, models, runner, recorder, new WavDecoder(), null, "3.6.0") { Activity = activity };
     }
@@ -861,6 +861,149 @@ public sealed class AppTests : IDisposable
         Assert.Equal(2, errors.Count);
         Assert.Equal("""{"draft":true}""", JobRunner.Encode(new SummarizePayload(true)));
         Assert.Equal("""{"draft":false}""", JobRunner.Encode(new SummarizePayload()));
+    }
+
+    /// <summary>wav 一律 60 秒，壓好的看設定</summary>
+    sealed class Lengths(double m4a) : IAudioCompressor
+    {
+        public double? Seconds(string path) => !File.Exists(path) ? null : path.EndsWith(".m4a", StringComparison.Ordinal) ? m4a : 60;
+        public Task Compress(string wavPath, string m4aPath, CancellationToken cancel) => throw new NotSupportedException();
+    }
+
+    /// <summary>
+    /// 以前壓完沒刪掉的 wav，啟動時清（M§6.4）：長度對得上的才刪。還在用、對不上、編輯過、編輯或還原停在一半、有工作在排、認不出是哪一場的都留著；
+    /// 永久刪除過的會議不留錄音
+    /// </summary>
+    [Fact]
+    public void LeftoverOriginalsAreRemovedOnlyWhenSafe()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" });
+        Directory.CreateDirectory(paths.EditsAudio);
+        void Add(string name) => File.WriteAllText(Path.Combine(paths.Audio, name), "x");
+        long Meeting(string? audio, params string[] others)
+        {
+            var id = db.InsertMeeting(new Meeting { SourceFilename = "a", Title = "週會" }, null).Id!.Value;
+            db.SetAudioFile(id, audio is null ? "" : $"{id}.{audio}");
+            foreach (var extension in new[] { "wav", audio }.OfType<string>().Distinct()) Add($"{id}.{extension}");
+            foreach (var other in others) Add(string.Format(other, id));
+            return id;
+        }
+        var (done, deleted) = (Meeting("m4a"), Meeting("m4a"));
+        var (edited, missing, queued) = (Meeting("m4a"), Meeting("m4a"), Meeting("m4a"));
+        long[] kept = [Meeting("wav"), Meeting(null), Meeting("m4a", "{0}.wav.editing"), Meeting("m4a", "{0}.m4a.editing"), Meeting("m4a", "edits/{0}.wav"), Meeting("m4a", "edits/{0}.m4a"), edited, missing, queued];
+        db.Write(d => d.Execute("INSERT INTO meeting_edits (meeting_id, snapshot, audio_file, created_at, edited_at) VALUES (?, '{}', '', '2026-12-24T00:00:00Z', '2026-12-24T00:00:00Z')", edited));
+        File.Delete(Path.Combine(paths.Audio, $"{missing}.m4a"));
+        db.Enqueue(queued, JobKind.Transcribe);
+        db.DeleteMeeting(deleted);
+        string[] unknown = ["9999.wav", "備份.wav", $"0{done}.wav"];
+        foreach (var name in unknown) Add(name);
+        List<string> Left() => Directory.GetFiles(paths.Audio, "*.wav").Select(f => Path.GetFileName(f)).Order().ToList();
+        var always = kept.Select(id => $"{id}.wav").Concat(unknown).ToList();
+
+        // 長度對不上：只有永久刪除過的清掉
+        Controller(settings, out _, compressor: new Lengths(30)).RemoveLeftoverOriginals();
+        Assert.Equal(always.Append($"{done}.wav").Order().ToList(), Left());
+        Controller(settings, out _, compressor: new Lengths(60)).RemoveLeftoverOriginals();
+        Assert.Equal(always.Order().ToList(), Left());
+        Assert.True(File.Exists(Path.Combine(paths.Audio, $"{done}.m4a")));
+    }
+
+    /// <summary>草稿紀錄排在轉錄後面（M§21.3）：會議的狀態照轉錄的，草稿好了、失敗、取消都不會蓋住轉錄排隊中、失敗、取消；之後的正式整理照舊（同 Mac）</summary>
+    [Fact]
+    public void StatusSkipsTheDraft()
+    {
+        foreach (var status in new[] { JobStatus.Queued, JobStatus.Failed, JobStatus.Cancelled, JobStatus.Done })
+            foreach (var draftStatus in new[] { JobStatus.Queued, JobStatus.Done, JobStatus.Failed, JobStatus.Cancelled })
+            {
+                var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+                long Add(JobKind kind, string? payload, JobStatus done)
+                {
+                    var job = db.Enqueue(id, kind, payload).Id!.Value;
+                    if (done != JobStatus.Queued) db.Finish(job, done, done == JobStatus.Failed ? "沒有網路" : null);
+                    return job;
+                }
+                long? Latest()
+                {
+                    var row = db.MeetingRows().Single(r => r.Id == id);
+                    Assert.Equal(row.LatestJob?.Id, db.LatestJob(id)?.Id);
+                    return row.LatestJob?.Id;
+                }
+                var transcribe = Add(JobKind.Transcribe, null, status);
+                var draft = Add(JobKind.Summarize, JobRunner.Encode(new SummarizePayload(true)), draftStatus);
+                // 轉錄好了照舊算：整理工具出問題、正式整理沒排時，草稿失敗的原因還要看得到
+                Assert.Equal(status == JobStatus.Done ? draft : transcribe, Latest());
+                foreach (var payload in new[] { null, JobRunner.Encode(new SummarizePayload(People: true)) })
+                {
+                    var summary = Add(JobKind.Summarize, payload, JobStatus.Done);
+                    Assert.Equal(summary, Latest());
+                }
+            }
+    }
+
+    /// <summary>
+    /// 轉錄失敗、先看到草稿（M§21.3）：整理工具讀的是正式逐字稿，回答、再找、每個人的重點、重新整理都先說要完成轉錄，不排（會把「轉錄失敗」蓋掉）；
+    /// 只有確認、略過的照常。轉錄好了：草稿失敗的「重試」排正式整理
+    /// </summary>
+    [Fact]
+    public void DraftWaitsForTheTranscript()
+    {
+        var settings = AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "anthropic" });
+        settings.HasKey = _ => true;
+        var controller = Controller(settings, out _);
+        var notices = new List<string>();
+        controller.Notice += notices.Add;
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a", UserNotes = "記得問預算" }, null).Id!.Value;
+        var transcribe = db.Enqueue(id, JobKind.Transcribe).Id!.Value;
+        var draft = db.Enqueue(id, JobKind.Summarize, JobRunner.Encode(new SummarizePayload(true))).Id!.Value;
+        MeetingDetail Detail() => MeetingDetail.Load(db, id)!;
+        Assert.True(controller.NotesLocked(Detail()));   // 還沒有草稿
+        db.SaveNotes(id, new MeetingNotes { Title = "週會", Summary = [new("決定省錢")], ReviewItems = [new("00:01", "省多少？"), new("00:02", "誰負責？")] },
+            "anthropic", "整理", NotesSource.Draft);
+        db.Finish(draft, JobStatus.Done);
+        // 轉錄還在排隊：草稿可以改；開始轉就鎖住
+        Assert.IsType<MeetingStatus.Queued>(controller.Status(Detail()));
+        Assert.False(controller.NotesLocked(Detail()));
+        // 改了可以復原上一版；開始轉就不行
+        string Summary() => db.Meeting(id)!.DecodedNotes!.Summary.Single().Text;
+        db.SaveNotes(id, db.Meeting(id)!.DecodedNotes! with { Summary = [new("決定省一成")] }, null, "手動編輯", NotesSource.Edit);
+        controller.UndoNotes(id);
+        Assert.Equal(("決定省錢", 2), (Summary(), db.Meeting(id)!.NotesDraft));   // 還沒有正式逐字稿，復原了還是草稿
+        db.SaveNotes(id, db.Meeting(id)!.DecodedNotes! with { Summary = [new("決定省兩成")] }, null, "手動編輯", NotesSource.Edit);
+        Assert.Equal(transcribe, db.ClaimNext(JobLane.Transcribe)!.Id);
+        Assert.True(controller.NotesLocked(Detail()));
+        controller.UndoNotes(id);
+        Assert.Equal("決定省兩成", Summary());
+        Assert.Equal(["這場會議還在處理中，完成後再試一次"], notices);
+        notices.Clear();
+
+        db.Finish(transcribe, JobStatus.Failed, "沒有網路");
+        var answers = new Dictionary<int, string> { [0] = "一成" };
+        Assert.False(controller.SubmitReview(id, answers, new HashSet<int>()));
+        controller.FindMoreReview(id);
+        controller.GeneratePeopleNotes(id);
+        controller.Resummarize(id);
+        Assert.Equal(Enumerable.Repeat("還沒有逐字稿，請先完成轉錄", 4), notices);
+        Assert.Equal(transcribe, db.LatestJob(id)!.Id);
+        Assert.Equal(new MeetingStatus.Failed(JobKind.Transcribe, "沒有網路"), controller.Status(Detail()));
+        Assert.True(controller.SubmitReview(id, new Dictionary<int, string>(), new HashSet<int> { 1 }));
+        Assert.Equal(["省多少？"], db.Meeting(id)!.DecodedNotes!.ReviewItems.Select(i => i.Question));
+        // 換回最早的那一版也還是草稿；有正式逐字稿之後就不算了
+        controller.UseNotesVersion(id, db.NotesHistory(id)[^1].VersionId!.Value);
+        Assert.Equal(("決定省錢", 2), (Summary(), db.Meeting(id)!.NotesDraft));
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 2, Text = "一", Speaker = 1 }], 2, 1);
+        controller.UndoNotes(id);
+        Assert.Equal(("決定省兩成", 0), (Summary(), db.Meeting(id)!.NotesDraft));
+
+        // 轉錄好了、草稿因為整理工具失敗、正式整理沒排
+        var other = db.InsertMeeting(new Meeting { SourceFilename = "b" }, null).Id!.Value;
+        db.Finish(db.Enqueue(other, JobKind.Transcribe).Id!.Value, JobStatus.Done);
+        db.SaveTranscript(other, [new Segment { MeetingId = other, Seq = 0, Start = 0, End = 2, Text = "一", Speaker = 1 }], 2, 1);
+        db.Finish(db.Enqueue(other, JobKind.Summarize, JobRunner.Encode(new SummarizePayload(true))).Id!.Value, JobStatus.Failed, "登入已過期");
+        Assert.Equal(new MeetingStatus.Failed(JobKind.Summarize, "登入已過期"), controller.Status(MeetingDetail.Load(db, other)!));
+        controller.Retry(other);
+        var job = db.LatestJob(other)!;
+        Assert.Equal((JobKind.Summarize, JobStatus.Queued, null), (job.Kind, job.Status, job.Payload));
+        Assert.True(controller.NotesLocked(MeetingDetail.Load(db, other)!));
     }
 
     /// <summary>

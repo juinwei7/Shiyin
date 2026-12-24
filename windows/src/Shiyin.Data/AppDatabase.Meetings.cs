@@ -29,7 +29,14 @@ public enum NotesSource
 
 public sealed partial class AppDatabase
 {
-    static string AuxiliaryKinds => string.Join(", ", JobKinds.All.Where(k => k.IsAuxiliary()).Select(k => $"'{k.Code()}'"));
+    /// <summary>
+    /// 會議的狀態看最後一個這種工作（同 Mac 的 statusJobs）。背景的輔助工作不算（M§21.2、§23.3）；轉錄還沒成功時草稿紀錄也不算：
+    /// 它排在轉錄後面，算進來的話轉錄還在排隊、失敗、取消都會被它蓋住，看起來像做完了（M§21.3）
+    /// </summary>
+    static readonly string StatusJobs = $$"""
+        kind NOT IN ({{string.Join(", ", JobKinds.All.Where(k => k.IsAuxiliary()).Select(k => $"'{k.Code()}'"))}}) AND NOT (kind = 'summarize' AND IFNULL(payload, '') LIKE '%"draft":true%' AND IFNULL((SELECT t.status FROM jobs t
+            WHERE t.meeting_id = jobs.meeting_id AND t.kind = 'transcribe' ORDER BY t.id DESC LIMIT 1), 'done') <> 'done')
+        """;
 
     // MARK: 會議
 
@@ -37,8 +44,7 @@ public sealed partial class AppDatabase
     {
         var meetings = db.Query($"SELECT * FROM meetings WHERE deleted_at IS {(trash ? "NOT " : "")}NULL ORDER BY meeting_date DESC, id DESC")
             .Select(ToMeeting).ToList();
-        // 背景的輔助工作不算會議的狀態（M§21.2、§23.3）
-        var latest = db.Query($"SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs WHERE kind NOT IN ({AuxiliaryKinds}) GROUP BY meeting_id)")
+        var latest = db.Query($"SELECT * FROM jobs WHERE id IN (SELECT MAX(id) FROM jobs WHERE {StatusJobs} GROUP BY meeting_id)")
             .Select(ToJob).ToDictionary(j => j.MeetingId);
         // 待確認的題數也算說話者的建議（R33.3）
         var speakerQuestions = db.Query("SELECT meeting_id, COUNT(*) AS n FROM speakers WHERE name_source = 'default' AND suggested_name IS NOT NULL GROUP BY meeting_id")
@@ -65,6 +71,9 @@ public sealed partial class AppDatabase
 
     public Meeting? Meeting(long id) => Read(db => FetchMeeting(db, id));
 
+    /// <summary>這個 id 給過會議（id 不會重複用）：現在沒有這場，就是永久刪除了。資料庫換回比較舊的備份時，之後才錄的不算</summary>
+    public bool HadMeeting(long id) => Read(db => db.Scalar("SELECT seq FROM sqlite_sequence WHERE name = 'meetings'") is long last && id <= last);
+
     public List<Segment> Segments(long meetingId, string kind = "final") =>
         Read(db => db.Query("SELECT * FROM segments WHERE meeting_id = ? AND kind = ? ORDER BY seq", meetingId, kind).Select(ToSegment).ToList());
 
@@ -77,7 +86,7 @@ public sealed partial class AppDatabase
     public Job? LatestJob(long meetingId) => Read(db => LatestJob(db, meetingId));
 
     static Job? LatestJob(Db db, long meetingId) =>
-        db.QueryOne($"SELECT * FROM jobs WHERE meeting_id = ? AND kind NOT IN ({AuxiliaryKinds}) ORDER BY id DESC LIMIT 1", meetingId) is { } r ? ToJob(r) : null;
+        db.QueryOne($"SELECT * FROM jobs WHERE meeting_id = ? AND {StatusJobs} ORDER BY id DESC LIMIT 1", meetingId) is { } r ? ToJob(r) : null;
 
     /// <summary>某種工作最後一次的紀錄（輔助工作也算；精簡逐字稿失敗時要說明，R96、M§70）</summary>
     public Job? LastJob(long meetingId, JobKind kind) => Read(db =>
@@ -575,7 +584,7 @@ public sealed partial class AppDatabase
                 meetingId, old, L.T("改用以前的版本"), Clock.Now(), m.NotesTemplate);
         m.Notes = version.Notes;
         m.NotesTemplate = version.TemplateId;
-        m.NotesDraft = 0;
+        m.NotesDraft = DraftAfterRestoring(db, m);
         if (version.TemplateId is { } template && db.QueryOne("SELECT id FROM templates WHERE id = ?", template) is not null) m.TemplateId = template;
         if (!m.TitleLocked && m.DecodedNotes?.Title is { } t && SwiftText.TrimSpaces(t) is { Length: > 0 } title) m.Title = title;
         m.UpdatedAt = Clock.Now();
@@ -601,6 +610,12 @@ public sealed partial class AppDatabase
         return asked.Count > 60 ? asked[^60..] : asked;
     });
 
+    /// <summary>
+    /// 換成之前的某一版以後還算不算草稿：還沒有正式逐字稿時，之前的那一版也是用即時逐字稿整理的，照舊算（改過的）草稿，
+    /// 不然轉錄失敗時會當成已經有正式的紀錄（M§21.3，同 Mac）；其他的不再當草稿
+    /// </summary>
+    static int DraftAfterRestoring(Db db, Meeting m) => m.NotesDraft != 0 && !HasTranscript(db, m.Id!.Value) ? 2 : 0;
+
     internal static bool UndoNotes(Db db, long meetingId)
     {
         if (db.QueryOne("SELECT * FROM notes_versions WHERE meeting_id = ? ORDER BY id DESC LIMIT 1", meetingId) is not { } vr
@@ -608,7 +623,7 @@ public sealed partial class AppDatabase
         var version = ToVersion(vr);
         m.Notes = version.Notes;
         m.NotesTemplate = version.TemplateId;
-        m.NotesDraft = 0;   // 復原的是之前的某一版，不再當草稿自動更新
+        m.NotesDraft = DraftAfterRestoring(db, m);
         if (!m.TitleLocked && m.DecodedNotes?.Title is { Length: > 0 } title) m.Title = title;
         m.UpdatedAt = Clock.Now();
         UpdateMeetingRow(db, m);
