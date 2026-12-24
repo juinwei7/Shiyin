@@ -247,8 +247,10 @@ struct MeetingEditSheet: View {
             lines.append(marks > 0 ? String(localized: "刪掉 \(removed) 句逐字稿、\(marks) 個標記重點；我的筆記都留著。")
                                    : String(localized: "刪掉 \(removed) 句逐字稿；我的筆記都留著。"))
         }
-        lines.append(AppSettings.summarizerReady ? String(localized: "會議紀錄會重新整理，現在這份留在版本紀錄。")
-                                                 : String(localized: "會議紀錄要重新整理：設定好整理工具後按「重新整理」。"))
+        if editor.resummarizes {
+            lines.append(AppSettings.summarizerReady ? String(localized: "會議紀錄會重新整理，現在這份留在版本紀錄。")
+                                                     : String(localized: "會議紀錄要重新整理：設定好整理工具後按「重新整理」。"))
+        }
         lines.append(String(localized: "30 天內可以從「更多」還原成編輯前的樣子。"))
         return lines.map { "・" + $0 }.joined(separator: "\n")  // l10n-skip
     }
@@ -285,7 +287,7 @@ private struct EditTranscriptList: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 1) {
-                        if editor.lines.isEmpty {
+                        if editor.lines.isEmpty, !editor.parts.isEmpty {
                             Text("這場會議沒有逐字稿，用上面的時間軸裁切。").foregroundStyle(.secondary).padding(8)
                         }
                         ForEach(editor.lines) { line in

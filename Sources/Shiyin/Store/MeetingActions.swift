@@ -232,22 +232,33 @@ extension AppModel {
             linkImport = LinkImport(text: payload.url, retrying: detail?.meeting)
             return
         }
-        let payload = job.kind != .transcribe ? job.payload
-            : TranscribePayload.retrying(job.payload, cancelled: job.status == .cancelled,
-                                         languageChosen: detail?.meeting.languageSource == LanguageSource.manual.rawValue)
-        perform { try db.enqueue(id, kind: job.kind, payload: payload) }
-        runner.wake()
+        guard job.kind == .transcribe else {
+            perform { try db.enqueue(id, kind: job.kind, payload: job.payload) }
+            runner.wake()
+            return
+        }
+        let payload = TranscribePayload.retrying(job.payload, cancelled: job.status == .cancelled,
+                                                 languageChosen: detail?.meeting.languageSource == LanguageSource.manual.rawValue)
+        confirmRetranscription(id) { [weak self] in
+            // 確認開著時可能已經在轉了
+            guard let self, detail?.latestJob?.id == job.id else { return }
+            perform { try self.db.enqueue(id, kind: .transcribe, payload: payload) }
+            runner.wake()
+        }
     }
 
     /// 比拾音雲端方案的單場上限長而轉錄失敗的會議（R136.7）：重新排，這一次在這台電腦轉（同等伺服器時的「改在這台電腦轉錄」，只在記憶體）
     func retryLocally() {
         guard let id = selection, let job = detail?.latestJob, job.kind == .transcribe, job.status == .failed else { return }
         if let problem = cloudAudioProblem([id]) { noticeMessage = problem; return }
-        perform {
-            let queued = try db.enqueue(id, kind: .transcribe, payload: job.payload)
-            if let jobId = queued.id { runner.localJobs.insert(jobId) }
+        confirmRetranscription(id) { [weak self] in
+            guard let self, detail?.latestJob?.id == job.id else { return }
+            perform {
+                let queued = try self.db.enqueue(id, kind: .transcribe, payload: job.payload)
+                if let jobId = queued.id { self.runner.localJobs.insert(jobId) }
+            }
+            runner.wake()
         }
-        runner.wake()
     }
 
     /// 重新轉錄、重新整理、檢查聽錯的字、復原上一版之前再擋一次：工具列和選單的停用狀態可能沒有更新，
@@ -282,14 +293,20 @@ extension AppModel {
     /// 「重新轉錄…」（選單、升級的提示列）：會整份換掉逐字稿、沒有復原，先確認（R160.4）；還沒有正式逐字稿時直接轉
     func requestRetranscribe() {
         guard let id = selection, readyForAction(id) else { return }
-        guard detail?.meeting.hasAudio == true, detail?.segments.contains(where: { $0.kind == "final" }) == true else { return retranscribe() }
+        guard detail?.meeting.hasAudio == true else { return retranscribe() }
+        confirmRetranscription(id) { [weak self] in self?.retranscribe() }
+    }
+
+    /// 已經有正式逐字稿的會整份換掉：先確認。「重新轉錄…」之外，重新轉錄沒成功、合併進還沒轉錄的會議之後按「重試」也是
+    private func confirmRetranscription(_ id: Int64, then action: @escaping () -> Void) {
+        guard detail?.segments.contains(where: { $0.kind == "final" }) == true else { return action() }
         AppDialog.present(ConfirmRequest(
             id: "retranscribe", title: String(localized: "重新轉錄這場會議？"),
             message: String(localized: "逐字稿會整份換成新的，改過的文字、接受過的校正、拆開或合併過的句子都不會留下，也不能復原。說話者的名字會留著。"),
             confirmTitle: String(localized: "重新轉錄")) { [weak self] in
                 // 確認開著時可能換了會議
-                guard let self, selection == id else { return }
-                retranscribe()
+                guard self?.selection == id else { return }
+                action()
             }, in: AppDialog.mainWindow)
     }
 

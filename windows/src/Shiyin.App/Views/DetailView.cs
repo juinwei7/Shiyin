@@ -760,10 +760,10 @@ public sealed class DetailView
                     // 比雲端方案的單場上限長（R136.7）：改在這台電腦轉，或升級後重試
                     if (f.Kind == JobKind.Transcribe && Detail.LatestJob?.ErrorKind == ServerTranscriber.TooLongException.Kind)
                     {
-                        actions.Children.Add(Ui.Button(L.T("改在這台電腦轉錄"), () => host.Controller.RetryLocally(id)));
+                        actions.Children.Add(Ui.Button(L.T("改在這台電腦轉錄"), () => _ = window.RequestRetry(id, host.Controller.RetryLocally)));
                         actions.Children.Add(Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
                     }
-                    actions.Children.Add(Ui.Button(L.T("重試"), () => host.Controller.Retry(id)));
+                    actions.Children.Add(Ui.Button(L.T("重試"), () => _ = window.RequestRetry(id, host.Controller.Retry)));
                 }
                 var message = Ui.Text(f.Kind == JobKind.Transcribe ? L.F("轉錄失敗：%@", L.Ui(f.Error)) : L.F("整理失敗：%@", L.Ui(f.Error)), 13, maxLines: 3, select: true);
                 return Banner(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top }, message, 8), actions,
@@ -771,7 +771,7 @@ public sealed class DetailView
             case MeetingStatus.Cancelled:
                 var cancelledDownload = Detail.LatestJob?.Kind == JobKind.Download;
                 return Banner(Ui.Text(cancelledDownload ? L.T("已取消下載") : L.T("已取消轉錄"), 13),
-                    Ui.Button(cancelledDownload ? L.T("重新下載") : L.T("重新轉錄"), () => host.Controller.Retry(id)), warm);
+                    Ui.Button(cancelledDownload ? L.T("重新下載") : L.T("重新轉錄"), () => _ = window.RequestRetry(id, host.Controller.Retry)), warm);
         }
         foreach (var lane in Enum.GetValues<JobLane>())
         {

@@ -3055,7 +3055,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 | 搜尋索引 | 這場會議的列全部重建 |
 | 說話者的復原（`speaker_undo`） | 刪掉（快照對不上，同 §64） |
 | 轉錄工作記的（`jobs.payload`：伺服器上的工作、只轉到第幾秒、整場確認的語言） | 清掉（R107.12、D282）：都是換掉之前的錄音的，留著的話「重試」會拿回那一份的逐字稿，或只轉前面一段。沒做完、還留在伺服器上的（`EditOutcome.serverJobs`）請伺服器刪掉，送不出去不管（過期會自己清）。工作的狀態不動，失敗的照樣可以重試 |
-| 轉錄沒成功的錄音（還沒有逐字稿、最後一個工作是失敗或取消的轉錄） | 剪接後在哪一場，那一場就看得到失敗的原因和「重試」：分出去的那場、合併進來的沒轉錄過時的這場各補一個一樣的工作（`repeatFailure`，沒有 payload）。這幾場不自動整理（整理好會把失敗蓋掉，剩下沒轉錄的錄音看不出來）；重試、轉好之後照舊接著整理 |
+| 轉錄沒成功的錄音（失敗、取消，`failedTranscription`）：還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄（§21.3）；有逐字稿的（合併過還沒轉錄的、重新轉錄沒成功的）看最後一個主要工作，轉好、自己整理過就不算 | 剪接後在哪一場，那一場就看得到失敗的原因和「重試」：分出去的那場、最後一個工作不是它的這場（合併進來的、後面排過草稿的）各補一個一樣的工作（`repeatFailure`，沒有 payload）。這幾場不自動整理（整理好會把失敗蓋掉，剩下沒轉錄的錄音看不出來），套用前也不說會重新整理（`MeetingEditor.resummarizes`）；重試、轉好之後照舊接著整理。合併之後已經有逐字稿，按「重試」先確認（`confirmRetranscription`，同「重新轉錄…」） |
 | 提問紀錄（`questions`） | 不動（是當時的問答；裡面的時間點可能對不上，跟重新轉錄一樣） |
 
 ### 81.2 錄音（`AudioEdit.compose(pieces) -> URL`，背景執行）
@@ -5482,7 +5482,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
 ## 140. 介面盤點的修正（R160.21～R160.25，D275，2026-12-22）
 
 - **先確認**：一律 `AppDialog.present(ConfirmRequest…)`（§135.1），選單、按鈕的字加「…」（「合併到」子選單照 §135 不加）。
-  - 重新轉錄：`requestRetranscribe()`（選單、升級的提示列）。沒有正式逐字稿（只有即時的、轉錄失敗）時直接轉；`revertDetectedLanguage` 剛轉完就按，不再問。確認開著時換了會議就不做。
+  - 重新轉錄：`requestRetranscribe()`（選單、升級的提示列）。沒有正式逐字稿（只有即時的、轉錄失敗）時直接轉；`revertDetectedLanguage` 剛轉完就按，不再問。確認開著時換了會議就不做。會議頁的「重試」「改在這台電腦轉錄」也經過同一個確認（`confirmRetranscription`，R107.12）：重新轉錄沒成功、合併進還沒轉錄的會議，這時已經有正式逐字稿；確認開著時已經在轉了就不再排。
   - 編輯會議紀錄：`NotesPage` 比 `editing == base`，沒改過直接關；換分頁、換會議照舊自動存。
   - 人物合併 `confirmMergePerson`；清除問答 `confirmClearQuestions(meetingId:count:then:)`（會議頁、錄音中、問所有會議三個地方）；`ProviderSettings.deleteKey`（刪完連測試結果一起清）；`ShareSheet.confirmStopLink`。
 - **打到一半的字**：`AppModel.askDrafts`（會議 id；問所有會議是 0；`@ObservationIgnored`、只在記憶體），錄音中的提問和會議頁的提問同一格。分享的收件人改用共用資料夾的 `ColleagueEmailsField`，`ColleagueEmailsField.take` 收信箱、不像信箱的留著；`ShareSheet.shareBlocked` 是「分享」停用的原因。

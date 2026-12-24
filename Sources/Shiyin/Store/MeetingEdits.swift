@@ -283,17 +283,18 @@ extension AppDatabase {
             try db.execute(sql: "DELETE FROM speaker_undo WHERE meeting_id = ?", arguments: [id])
             try Self.reindexMeeting(db, meeting)
 
-            if untranscribed == nil, let job = mergedUntranscribed { try Self.repeatFailure(db, job, in: id) }
+            // 失敗要看得到（狀態看最後一個工作）：合併進來的、後面排過草稿紀錄的補一個一樣的
+            let failure = untranscribed ?? mergedUntranscribed
+            if let failure, try Self.latestJob(db, id)?.id != failure.id { try Self.repeatFailure(db, failure, in: id) }
             var created: Meeting?
             if let cut, let split = try Self.splitMeeting(db, id, at: cut, title: splitTitle, audioExtension: audioExtension) {
                 created = split
                 record!.splitInto = MeetingEditRecord.encodeIds(record!.splitIds + [split.id!])
                 meeting = try Meeting.fetchOne(db, key: id) ?? meeting
-                if let job = untranscribed ?? mergedUntranscribed { try Self.repeatFailure(db, job, in: split.id!) }
+                if let failure { try Self.repeatFailure(db, failure, in: split.id!) }
             }
             try record!.save(db)
-            let resummarize = untranscribed == nil && mergedUntranscribed == nil
-                ? try [id, created?.id].compactMap { $0 }.filter { try Self.hasNotesSource(db, $0) } : []
+            let resummarize = failure == nil ? try [id, created?.id].compactMap { $0 }.filter { try Self.hasNotesSource(db, $0) } : []
             return EditOutcome(meeting: meeting, created: created, firstEdit: firstEdit, documentCopies: documentCopies, serverJobs: serverJobs,
                                resummarize: resummarize)
         }
@@ -405,11 +406,19 @@ extension AppDatabase {
             .compactMap { try? JSONDecoder().decode(TranscribePayload.self, from: Data(($0.payload ?? "").utf8)).remoteId }
     }
 
-    /// 還沒有逐字稿、最後一個工作是沒成功的轉錄（失敗、取消）：那個工作
+    /// 錄音還有沒轉錄成功的（失敗、取消）：那個工作。還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄；
+    /// 有逐字稿的（合併過還沒轉錄的、重新轉錄沒成功的）看最後一個主要工作，轉好、自己整理過就不是了
     private static func failedTranscription(_ db: Database, _ meetingId: Int64) throws -> Job? {
-        guard try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final").fetchCount(db) == 0,
-              let job = try latestJob(db, meetingId), job.kind == .transcribe, job.status == .failed || job.status == .cancelled else { return nil }
-        return job
+        let transcribed = try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final").fetchCount(db) > 0
+        let last = transcribed ? try latestJob(db, meetingId)
+            : try Job.filter(Column("meeting_id") == meetingId && Column("kind") == JobKind.transcribe.rawValue).order(Column("id").desc).fetchOne(db)
+        guard let last, last.kind == .transcribe, last.status == .failed || last.status == .cancelled else { return nil }
+        return last
+    }
+
+    /// 同上，編輯畫面先說會不會重新整理用的
+    func hasFailedTranscription(_ meetingId: Int64) throws -> Bool {
+        try pool.read { db in try Self.failedTranscription(db, meetingId) != nil }
     }
 
     /// 同樣的失敗記在另一場：那一場的錄音有一部分也還沒轉錄，要看得到原因和「重試」

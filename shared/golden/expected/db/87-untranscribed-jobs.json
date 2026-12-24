@@ -139,20 +139,6 @@
       "priority" : 0,
       "started_at" : null,
       "status" : "cancelled"
-    },
-    {
-      "crashes" : 0,
-      "created_at" : "<time>",
-      "error" : null,
-      "error_kind" : null,
-      "finished_at" : "<time>",
-      "id" : 14,
-      "kind" : "transcribe",
-      "meeting_id" : 5,
-      "payload" : null,
-      "priority" : 0,
-      "started_at" : null,
-      "status" : "cancelled"
     }
   ]
 }

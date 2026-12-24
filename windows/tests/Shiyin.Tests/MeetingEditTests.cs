@@ -630,6 +630,45 @@ public sealed class MeetingEditTests : IDisposable
         await controller.RestoreMeetingEdit(id);
         Assert.Equal(JobStatus.Cancelled, db.LatestJob(split)!.Status);
         Assert.Equal(JobStatus.Failed, db.LatestJob(id)!.Status);
+
+        // 後面還有草稿紀錄（狀態只看最後一個工作）：剪接後補上失敗；套用前不說會重新整理
+        db.Finish(db.Enqueue(id, JobKind.Summarize, """{"draft":true}""").Id!.Value, JobStatus.Done);
+        var editor = new MeetingEditor(controller, id);
+        editor.Load();
+        editor.SetEnd(20);
+        Assert.DoesNotContain("會議紀錄", editor.ApplyMessage(true));
+        await controller.ApplyMeetingEdit(id, editor.Plan, null);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Failed), (db.LatestJob(id)!.Kind, db.LatestJob(id)!.Status));
+    }
+
+    /// <summary>合併進還沒轉錄的那一場（M§81.1）：再剪一次失敗也還在、不整理；重試成功之後照舊整理。反過來合併的（還沒轉錄的在前面）也一樣</summary>
+    [Fact]
+    public async Task MergedUntranscribedStaysVisible()
+    {
+        var controller = Controller("anthropic");
+        var id = SeedTrimMeeting();
+        var other = SeedTrimMeeting();
+        db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", other));
+        db.Finish(db.Enqueue(other, JobKind.Transcribe).Id!.Value, JobStatus.Failed, "沒有網路");
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50), new(other, 0, 50)]), null);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Failed), (db.LatestJob(id)!.Kind, db.LatestJob(id)!.Status));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 80)]), null);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Failed), (db.LatestJob(id)!.Kind, db.LatestJob(id)!.Status));
+        Assert.True(db.HasFailedTranscription(id));
+
+        db.Finish(db.Enqueue(id, JobKind.Transcribe).Id!.Value, JobStatus.Done);
+        Assert.False(db.HasFailedTranscription(id));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 40)]), null);
+        Assert.Equal(JobKind.Summarize, db.LatestJob(id)!.Kind);
+
+        var (untranscribed, transcribed) = (SeedTrimMeeting(), SeedTrimMeeting());
+        db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", untranscribed));
+        db.Finish(db.Enqueue(untranscribed, JobKind.Transcribe).Id!.Value, JobStatus.Failed, "沒有網路");
+        await controller.ApplyMeetingEdit(untranscribed, new EditPlan([new(untranscribed, 0, 50), new(transcribed, 0, 50)]), null);
+        Assert.NotEmpty(db.Segments(untranscribed));
+        await controller.ApplyMeetingEdit(untranscribed, new EditPlan([new(untranscribed, 0, 80)]), null);
+        Assert.Equal((JobKind.Transcribe, JobStatus.Failed), (db.LatestJob(untranscribed)!.Kind, db.LatestJob(untranscribed)!.Status));
+        Assert.Empty(errors);
     }
 
     /// <summary>最後一次編輯 30 天後清掉快照和編輯前的錄音（R107.8）；沒人用的檔（會議永久刪除了）一起刪</summary>

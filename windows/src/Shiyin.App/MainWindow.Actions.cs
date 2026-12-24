@@ -172,16 +172,26 @@ public sealed partial class MainWindow
     /// <summary>「重新轉錄…」（選單、升級的提示列，R160.21、M§140）：會整份換掉逐字稿、沒有復原，先確認；還沒有正式逐字稿時直接轉</summary>
     public async Task RequestRetranscribe(long id)
     {
-        if (host.Controller.RetranscribeReplaces(id) is not { } replaces) return;
-        if (replaces)
-        {
-            if (!await Dialogs.Confirm(this, L.T("重新轉錄這場會議？"),
-                    L.T("逐字稿會整份換成新的，改過的文字、接受過的校正、拆開或合併過的句子都不會留下，也不能復原。說話者的名字會留著。"),
-                    L.T("重新轉錄"), destructive: true)) return;
-            // 確認開著時可能換了會議（點了通知）
-            if (State.Selection != id) return;
-        }
-        host.Controller.Retranscribe(id);
+        if (await ConfirmRetranscription(id)) host.Controller.Retranscribe(id);
+    }
+
+    /// <summary>會議頁的「重試」「改在這台電腦轉錄」：重新轉錄沒成功、合併進還沒轉錄的會議之後，已經有的逐字稿一樣會整份換掉，先確認</summary>
+    public async Task RequestRetry(long id, Action<long> retry)
+    {
+        var job = host.Db.LatestJob(id);
+        if (job?.Kind == JobKind.Transcribe && !await ConfirmRetranscription(id)) return;
+        // 確認開著時可能已經在轉了
+        if (host.Db.LatestJob(id)?.Id == job?.Id) retry(id);
+    }
+
+    /// <summary>會換掉正式逐字稿時先確認；不能轉（原因已經提示了）、按了取消、確認開著時換了會議（點了通知）是 false</summary>
+    async Task<bool> ConfirmRetranscription(long id)
+    {
+        if (host.Controller.RetranscribeReplaces(id) is not { } replaces) return false;
+        if (!replaces) return true;
+        return await Dialogs.Confirm(this, L.T("重新轉錄這場會議？"),
+            L.T("逐字稿會整份換成新的，改過的文字、接受過的校正、拆開或合併過的句子都不會留下，也不能復原。說話者的名字會留著。"),
+            L.T("重新轉錄"), destructive: true) && State.Selection == id;
     }
 
     static bool Down(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);

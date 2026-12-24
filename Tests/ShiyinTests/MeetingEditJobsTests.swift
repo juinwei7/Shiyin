@@ -78,14 +78,53 @@ final class MeetingEditJobsTests: ShiyinTestCase {
                                                     cut: nil, splitTitle: "", audioExtension: nil))
         XCTAssertEqual(merged.resummarize, [])
         XCTAssertEqual(try failure(done), failed)
+        // 合併後再剪一次：還沒轉錄的那一段還在，一樣看得到、不整理
+        XCTAssertTrue(try db.hasFailedTranscription(done))
+        XCTAssertEqual(try cut(db, done, 0, 50).resummarize, [])
+        XCTAssertEqual(try failure(done), failed)
+        // 重試成功之後照舊整理
+        try db.finish(try XCTUnwrap(try db.enqueue(done, kind: .transcribe).id), status: .done)
+        XCTAssertFalse(try db.hasFailedTranscription(done))
+        XCTAssertEqual(try cut(db, done, 0, 30).resummarize, [done])
         _ = try db.restoreEdit(done)
         XCTAssertNil(try db.latestJob(done))
 
-        // 有逐字稿的照舊整理：重新轉錄失敗過也是（逐字稿還在）
+        // 反過來合併（還沒轉錄的在前面）、分出去的再剪：有了逐字稿，那一段一樣還沒轉錄
+        let reversed = try XCTUnwrap(try db.applyEdit(id, plan: EditPlan(pieces: [EditPlan.Piece(meetingId: id, start: 0, end: 20), EditPlan.Piece(meetingId: done, start: 0, end: 40)]),
+                                                      cut: 30, splitTitle: "（2）", audioExtension: nil))
+        for meetingId in [id, try XCTUnwrap(reversed.created?.id)] {
+            XCTAssertFalse(try db.segments(meetingId).isEmpty)
+            XCTAssertEqual(try cut(db, meetingId, 0, 30).resummarize, [])
+            XCTAssertEqual(try failure(meetingId), failed)
+        }
+        _ = try db.restoreEdit(id)
+
+        // 重新轉錄沒成功的也一樣：失敗還在、不整理；之後自己整理過就照舊
         try db.finish(try XCTUnwrap(try db.enqueue(done, kind: .transcribe).id), status: .failed)
+        XCTAssertEqual(try cut(db, done, 0, 30).resummarize, [])
+        try db.finish(try XCTUnwrap(try db.enqueue(done, kind: .summarize).id), status: .done)
         XCTAssertEqual(try cut(db, done, 0, 20).resummarize, [done])
         // 剪到一句都不剩：沒有東西可以整理
         XCTAssertEqual(try cut(db, done, 0, 0.5).resummarize, [])
+    }
+
+    /// 轉錄失敗後面還有草稿紀錄（狀態只看最後一個工作）：剪接後補上失敗，不把它當成轉錄好了；還原後回到剪接前
+    func testDraftDoesNotHideTheFailure() throws {
+        let db = try makeDatabase()
+        let id = try meeting(db, transcribed: false)
+        try db.updateUserNotes(id, "要追的事")
+        try db.finish(try XCTUnwrap(try db.enqueue(id, kind: .transcribe).id), status: .failed, error: "沒有網路")
+        let draft = try XCTUnwrap(try db.enqueue(id, kind: .summarize, payload: #"{"draft":true}"#).id)
+        try db.finish(draft, status: .done)
+        XCTAssertTrue(try db.hasFailedTranscription(id))
+        XCTAssertEqual(try cut(db, id, 0, 20).resummarize, [])
+        let latest = try XCTUnwrap(try db.latestJob(id))
+        XCTAssertEqual([latest.kind.rawValue, latest.status.rawValue, latest.error], ["transcribe", "failed", "沒有網路"])
+        // 最後一個已經是它了：再剪一次不會越補越多
+        _ = try cut(db, id, 0, 10)
+        XCTAssertEqual(try db.latestJob(id)?.id, latest.id)
+        _ = try db.restoreEdit(id)
+        XCTAssertEqual(try db.latestJob(id)?.id, draft)
     }
 
     /// 編輯前就失敗的，還原後照樣是失敗、可以重試

@@ -14,6 +14,9 @@ final class MeetingEditor {
         var meetingDate: String
         var language: String
         var url: URL?
+        var hasUserNotes: Bool
+        /// 錄音還沒轉錄成功：套用之後不自動整理（§81.1）
+        var untranscribed: Bool
     }
 
     struct Line: Identifiable, Equatable {
@@ -93,6 +96,11 @@ final class MeetingEditor {
         start > 0.05 || end < total - 0.05 || !deleted.isEmpty || cut != nil || mergedPart != nil
     }
 
+    /// 套用之後會重新整理會議紀錄：有東西可以整理，錄音也都轉錄過（同 applyEdit 的 resummarize）
+    var resummarizes: Bool {
+        !parts.contains(where: \.untranscribed) && (parts.contains(where: \.hasUserNotes) || lines.contains { kept($0.mid) })
+    }
+
     // MARK: 讀資料
 
     func load(db: AppDatabase) async {
@@ -115,7 +123,8 @@ final class MeetingEditor {
             length = max(length, duration.seconds)
         }
         return Part(id: id, title: meeting.displayTitle, offset: 0, length: max(length, 1), createdAt: meeting.createdAt,
-                    meetingDate: meeting.meetingDate, language: meeting.language, url: meeting.hasAudio ? meeting.audioURL : nil)
+                    meetingDate: meeting.meetingDate, language: meeting.language, url: meeting.hasAudio ? meeting.audioURL : nil,
+                    hasUserNotes: !meeting.userNotes.isEmpty, untranscribed: (try? db.hasFailedTranscription(id)) ?? false)
     }
 
     /// 句子、議題、標記照各場的位置排到同一條時間軸

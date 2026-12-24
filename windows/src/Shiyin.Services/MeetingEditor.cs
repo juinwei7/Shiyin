@@ -11,7 +11,9 @@ namespace Shiyin.Services;
 /// </summary>
 public sealed class MeetingEditor(AppController controller, long meetingId)
 {
-    public sealed record Part(long Id, string Title, double Offset, double Length, string CreatedAt, string MeetingDate, string Language, string? AudioPath);
+    /// <summary>Untranscribed：錄音還沒轉錄成功，套用之後不自動整理（M§81.1）</summary>
+    public sealed record Part(long Id, string Title, double Offset, double Length, string CreatedAt, string MeetingDate, string Language, string? AudioPath,
+        bool HasUserNotes, bool Untranscribed);
 
     public sealed record Line(long Id, long MeetingId, double Start, double End, int? Speaker, string SpeakerName, string Text)
     {
@@ -83,7 +85,8 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
         var length = Math.Max(meeting.DurationSeconds ?? 0, segmentsEnd);
         var audio = controller.Paths.HasAudio(meeting) ? controller.Paths.AudioPath(meeting) : null;
         if (audio is not null && controller.AudioSeconds(audio) is double seconds) length = Math.Max(length, seconds);
-        return new Part(id, meeting.DisplayTitle, offset, Math.Max(length, 1), meeting.CreatedAt, meeting.MeetingDate, meeting.Language, audio);
+        return new Part(id, meeting.DisplayTitle, offset, Math.Max(length, 1), meeting.CreatedAt, meeting.MeetingDate, meeting.Language, audio,
+            meeting.UserNotes.Length > 0, db.HasFailedTranscription(id));
     }
 
     /// <summary>句子、議題、標記照各場的位置排到同一條時間軸</summary>
@@ -466,6 +469,9 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
         }
     }
 
+    /// <summary>套用之後會重新整理會議紀錄：有東西可以整理，錄音也都轉錄過（同 ApplyEdit 的 Resummarize）</summary>
+    bool Resummarizes => !Parts.Any(p => p.Untranscribed) && (Parts.Any(p => p.HasUserNotes) || Lines.Any(l => Kept(l.Mid)));
+
     /// <summary>套用前說清楚會怎樣（M§81.5）：「・」開頭的好幾行，確認的彈窗畫成條列</summary>
     public string ApplyMessage(bool summarizerReady)
     {
@@ -491,7 +497,7 @@ public sealed class MeetingEditor(AppController controller, long meetingId)
         int removed = RemovedLines, marks = RemovedMarks;
         if (removed > 0 || marks > 0)
             lines.Add(marks > 0 ? L.F("刪掉 %lld 句逐字稿、%lld 個標記重點；我的筆記都留著。", removed, marks) : L.F("刪掉 %lld 句逐字稿；我的筆記都留著。", removed));
-        lines.Add(summarizerReady ? L.T("會議紀錄會重新整理，現在這份留在版本紀錄。") : L.T("會議紀錄要重新整理：設定好整理工具後按「重新整理」。"));
+        if (Resummarizes) lines.Add(summarizerReady ? L.T("會議紀錄會重新整理，現在這份留在版本紀錄。") : L.T("會議紀錄要重新整理：設定好整理工具後按「重新整理」。"));
         lines.Add(L.T("30 天內可以從「更多」還原成編輯前的樣子。"));
         return string.Join("\n", lines.Select(l => "・" + l));  // l10n-skip
     }

@@ -269,18 +269,19 @@ public sealed partial class AppDatabase
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", id);
         ReindexMeeting(db, meeting);
 
-        if (untranscribed is null && mergedUntranscribed is not null) RepeatFailure(db, mergedUntranscribed, id);
+        // 失敗要看得到（狀態看最後一個工作）：合併進來的、後面排過草稿紀錄的補一個一樣的
+        var failure = untranscribed ?? mergedUntranscribed;
+        if (failure is not null && LatestJob(db, id)?.Id != failure.Id) RepeatFailure(db, failure, id);
         Meeting? created = null;
         if (cut is double c && SplitMeeting(db, id, c, splitTitle, audioExtension) is { } split)
         {
             created = split;
             record.SplitInto = MeetingEditRecord.EncodeIds(record.SplitIds.Append(split.Id!.Value));
             meeting = FetchMeeting(db, id) ?? meeting;
-            if ((untranscribed ?? mergedUntranscribed) is { } job) RepeatFailure(db, job, split.Id!.Value);
+            if (failure is not null) RepeatFailure(db, failure, split.Id!.Value);
         }
         SaveEditRecord(db, record);
-        List<long> resummarize = untranscribed is null && mergedUntranscribed is null
-            ? [.. new[] { id, created?.Id }.OfType<long>().Where(m => HasNotesSource(db, m))] : [];
+        List<long> resummarize = failure is null ? [.. new[] { id, created?.Id }.OfType<long>().Where(m => HasNotesSource(db, m))] : [];
         return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs, resummarize);
     });
 
@@ -391,10 +392,20 @@ public sealed partial class AppDatabase
         return jobs.Where(j => j.Status != "done").Select(j => JsonRead.Parse(j.Payload)?.Str("remoteId")).OfType<string>().ToList();
     }
 
-    /// <summary>還沒有逐字稿、最後一個工作是沒成功的轉錄（失敗、取消）：那個工作</summary>
-    static Job? FailedTranscription(Db db, long meetingId) =>
-        db.QueryOne("SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final' LIMIT 1", meetingId) is null
-        && LatestJob(db, meetingId) is { Kind: JobKind.Transcribe, Status: JobStatus.Failed or JobStatus.Cancelled } job ? job : null;
+    /// <summary>
+    /// 錄音還有沒轉錄成功的（失敗、取消）：那個工作。還沒有逐字稿的看最後一次轉錄，後面可能排過草稿紀錄；
+    /// 有逐字稿的（合併過還沒轉錄的、重新轉錄沒成功的）看最後一個主要工作，轉好、自己整理過就不是了
+    /// </summary>
+    static Job? FailedTranscription(Db db, long meetingId)
+    {
+        var transcribed = db.QueryOne("SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final' LIMIT 1", meetingId) is not null;
+        var last = transcribed ? LatestJob(db, meetingId)
+            : db.QueryOne("SELECT * FROM jobs WHERE meeting_id = ? AND kind = 'transcribe' ORDER BY id DESC LIMIT 1", meetingId) is { } row ? ToJob(row) : null;
+        return last is { Kind: JobKind.Transcribe, Status: JobStatus.Failed or JobStatus.Cancelled } ? last : null;
+    }
+
+    /// <summary>同上，編輯畫面先說會不會重新整理用的</summary>
+    public bool HasFailedTranscription(long meetingId) => Read(db => FailedTranscription(db, meetingId) is not null);
 
     /// <summary>同樣的失敗記在另一場：那一場的錄音有一部分也還沒轉錄，要看得到原因和「重試」</summary>
     static void RepeatFailure(Db db, Job failed, long meetingId)

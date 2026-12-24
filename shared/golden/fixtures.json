@@ -2244,7 +2244,16 @@
   {"op": "dumpTables", "file": "db/87-untranscribed-jobs.json", "tables": ["jobs"]},
   {"op": "restoreEdit", "key": "yue", "file": "db/88-unmerge-untranscribed-result.json"},
   {"op": "restoreEdit", "key": "ko", "file": "db/89-unsplit-untranscribed-result.json"},
-  {"op": "dumpTables", "file": "db/90-restored-untranscribed-jobs.json", "tables": ["jobs"]}
+  {"op": "dumpTables", "file": "db/90-restored-untranscribed-jobs.json", "tables": ["jobs"]},
+  {"op": "applyEdit", "key": "ko", "pieces": [["ko", 9000, 9010]], "cut": null, "file": "db/91-edit-empty-again-result.json", "comment": "同一場再來一次：沒有句子、轉錄沒成功"},
+  {"op": "enqueue", "key": "ko", "kind": "transcribe"},
+  {"op": "cancelJobs", "key": "ko", "file": "db/92-cancel.json"},
+  {"op": "applyEdit", "key": "yue", "pieces": [["yue", 0, 10], ["ko", 0, 5]], "cut": null, "file": "db/93-merge-again-result.json"},
+  {"op": "applyEdit", "key": "yue", "pieces": [["yue", 0, 8]], "cut": null, "file": "db/94-edit-merged-result.json", "comment": "合併進還沒轉錄的之後再剪一次：沒成功的轉錄還在，一樣不整理"},
+  {"op": "enqueue", "key": "ko", "kind": "summarize", "payload": "{\"draft\":true}", "comment": "草稿紀錄排在沒成功的轉錄後面（狀態看最後一個工作）"},
+  {"op": "cancelJobs", "key": "ko", "file": "db/95-cancel.json"},
+  {"op": "applyEdit", "key": "ko", "pieces": [["ko", 0, 5]], "cut": null, "file": "db/96-edit-after-draft-result.json", "comment": "剪接後補上沒成功的轉錄"},
+  {"op": "dumpTables", "file": "db/97-untranscribed-again-jobs.json", "tables": ["jobs"]}
  ],
  "editPlanCases": [
   {"key": "trim-and-delete", "pieces": [[1, 2, 20], [1, 30, 55]],
