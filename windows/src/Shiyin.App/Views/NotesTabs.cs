@@ -194,6 +194,15 @@ public sealed class NotesTabs
     // MARK: 紀錄的條目：雙擊就地改、右鍵、「⋯」（R100、M§74）
 
     NoteItemRef? editingItem;
+    /// <summary>就地編輯框關掉時焦點給哪一顆「⋯」：框放在哪一列就是那一列的（人物檢視裡同一條待辦可能在好幾張卡片，框在動手的那一張，見 editingSuffix）</summary>
+    string? editorReturnId;
+    /// <summary>
+    /// 就地編輯是從哪一張人物卡片開始的（「⋯」id 後面的那段；不是卡片是空字串）。有好幾位負責人的待辦每張卡片都有，
+    /// 編輯框只放在動手的那一張（共用的編輯框放進一張就從另一張拿走，原本會跑到最後一張）
+    /// </summary>
+    string editingSuffix = "";
+    /// <summary>這次重畫時人物檢視把編輯框放在哪一張（<see cref="editingSuffix"/> 那張不在了時是第一張）</summary>
+    string? editorCard;
     /// <summary>開始改的時候那一條的原文：紀錄變了、位置挪了照它找（只認第幾條會存到別條上）</summary>
     string editingText = "";
     /// <summary>那時的整份紀錄（改了說話者的名字這類整份換字的，照條數和時間點認）</summary>
@@ -248,11 +257,13 @@ public sealed class NotesTabs
     }
 
     /// <summary>開始就地改一條（雙擊、右鍵「編輯這一條」、DEBUG 的 noteitem editui）</summary>
-    public void BeginEdit(MeetingDetail detail, NoteItemRef? item)
+    public void BeginEdit(MeetingDetail detail, NoteItemRef? item, string suffix = "")
     {
         if (item is { } r && !CanEdit(detail)) return;
         itemEditor.Clear();
         editingItem = item;
+        editorReturnId = null;
+        editingSuffix = suffix;
         editingText = item is { } i ? detail.Notes?.TextAt(i) ?? "" : "";
         editingNotes = item is null ? null : detail.Notes;
         editingMeeting = detail.Meeting.Id;
@@ -277,11 +288,14 @@ public sealed class NotesTabs
             itemEditor.Clear();
             if (!host.Controller.EditNoteItem(id, r, text, editingText)) LoseDraft(id, text);
             window.Refresh();
-        }, () => BeginEdit(detail, null)));
+        }, () => BeginEdit(detail, null), "notes.editor", () => editingItem is { } r ? editorReturnId ?? MoreId(r) : null));
     }
 
+    /// <summary>一條紀錄的「⋯」重建後認得出是同一顆（design-windows §11.91）：就地編輯關掉後焦點回到它</summary>
+    static string MoreId(NoteItemRef r) => $"notes.more:{r.Section}:{r.Index}:{r.Sub}";
+
     /// <summary>一條紀錄的選單（同 Mac 的 NoteItemMenuItems）：拷貝、從這裡播放（有時間點、有錄音時）、編輯這一條、刪除這一條（不確認，可以復原上一版）</summary>
-    void FillItemMenu(MenuFlyout menu, MeetingDetail detail, NoteItemRef r, string text, string time)
+    void FillItemMenu(MenuFlyout menu, MeetingDetail detail, NoteItemRef r, string text, string time, string suffix = "")
     {
         menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(text), icon: Symbol.Copy));
         if (TimeFormat.Seconds(time) is double seconds && host.Player.IsLoaded)
@@ -290,7 +304,7 @@ public sealed class NotesTabs
         var editable = CanEdit(detail);
         var reason = EditBlockedReason(detail);
         var original = detail.Notes?.TextAt(r);
-        menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r), editable, Symbol.Edit), reason));
+        menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r, suffix), editable, Symbol.Edit), reason));
         menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () =>
         {
             // 正在改的就是這一條：一起收起來（改的是別條時，重畫時照原文找，SettleEditing）
@@ -304,36 +318,42 @@ public sealed class NotesTabs
     /// 右鍵、雙擊就地改、滑過時的「⋯」。能直接改的條目不開文字選取（同 Mac a8a59e8，M§74）：開了的話右鍵是系統的文字選單（拷貝、全選）、
     /// 雙擊只選到一個詞；拷貝用右鍵的「拷貝」。整行（含行尾空白）都要收得到，列的背景設成透明（沒有背景的 Panel 空白處點不到）
     /// </summary>
-    void ItemActions(Panel row, Button more, MeetingDetail detail, NoteItemRef r, string itemText, string time)
+    void ItemActions(Panel row, Button more, MeetingDetail detail, NoteItemRef r, string itemText, string time, string suffix = "")
     {
         row.Background ??= new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        row.ContextFlyout = RowMore.Context(menu => FillItemMenu(menu, detail, r, itemText, time));
-        row.AddHandler(UIElement.DoubleTappedEvent, new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, e) => { if (!RowMore.IsFrom(e.OriginalSource, more)) BeginEdit(detail, r); }), true);
+        row.ContextFlyout = RowMore.Context(menu => FillItemMenu(menu, detail, r, itemText, time, suffix));
+        row.AddHandler(UIElement.DoubleTappedEvent, new Microsoft.UI.Xaml.Input.DoubleTappedEventHandler((_, e) => { if (!RowMore.IsFrom(e.OriginalSource, more)) BeginEdit(detail, r, suffix); }), true);
         RowMore.Attach(row, more);
     }
 
-    FrameworkElement? ExpandedCard(MeetingDetail detail, NoteItemRef r) =>
-        draft.Expanded == r && detail.ReviewLinks.TryGetValue(r, out var indexes) ? ReviewRows.Card(detail, indexes, draft, host, window) : null;
+    FrameworkElement? ExpandedCard(MeetingDetail detail, NoteItemRef r, string idSuffix = "") =>
+        draft.Expanded == r && detail.ReviewLinks.TryGetValue(r, out var indexes)
+            ? ReviewRows.Card(detail, indexes, draft, host, window, "review.card.item" + idSuffix, MarkerId(r) + idSuffix, MoreId(r) + idSuffix) : null;
+
+    /// <summary>一條紀錄的「？」（同 <see cref="MoreId"/>）</summary>
+    static string MarkerId(NoteItemRef r) => $"notes.marker:{r.Section}:{r.Index}:{r.Sub}";
 
     /// <summary>
     /// 一條一列（M§101.1）：內容撐滿、待確認的「？」、時間點那一欄靠右、滑過才出現的「⋯」。卡片裡一條一條本來就分得開，不放圓點
     /// </summary>
-    UIElement Items(IEnumerable<MeetingNotes.Item> items, MeetingLanguage language, MeetingDetail detail, Func<int, NoteItemRef> refOf)
+    /// <param name="idSuffix">「⋯」的 id 後面加的（design-windows §11.91）：人物檢視裡有好幾位負責人的待辦每張卡片都有，加上是哪一張，同一個視窗裡才不會重複</param>
+    UIElement Items(IEnumerable<MeetingNotes.Item> items, MeetingLanguage language, MeetingDetail detail, Func<int, NoteItemRef> refOf, string idSuffix = "")
     {
         var panel = new StackPanel { Spacing = 9 };
         var index = 0;
         foreach (var item in items)
         {
             var r = refOf(index++);
-            // 就地改這一條（R100）
-            if (EditingItem(detail) == r)
+            // 就地改這一條（R100）；好幾張卡片都有這一條時只放在 editorCard 那一張
+            if (EditingItem(detail) == r && (idSuffix.Length == 0 || idSuffix == editorCard))
             {
                 panel.Children.Add(ItemEditor(detail, language));
+                editorReturnId = MoreId(r) + idSuffix;
                 continue;
             }
             var text = Ui.Text(item.Text, Ui.C(14));   // 不開文字選取（見 ItemActions）
             text.Language = Ui.ContentLanguage(language);
-            var more = RowMore.Button(menu => FillItemMenu(menu, detail, r, item.Text, item.Time));
+            var more = Reuse.Same(RowMore.Button(menu => FillItemMenu(menu, detail, r, item.Text, item.Time, idSuffix)), MoreId(r) + idSuffix);
             more.VerticalAlignment = VerticalAlignment.Top;
             var row = new Grid { ColumnSpacing = 10 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -341,7 +361,7 @@ public sealed class NotesTabs
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             row.Children.Add(text);
-            if (ReviewRows.Marker(detail, r, draft, window) is FrameworkElement marker)
+            if (ReviewRows.Marker(detail, r, draft, window, MarkerId(r) + idSuffix) is FrameworkElement marker)
             {
                 marker.VerticalAlignment = VerticalAlignment.Top;
                 Grid.SetColumn(marker, 1);
@@ -352,9 +372,9 @@ public sealed class NotesTabs
             row.Children.Add(time);
             Grid.SetColumn(more, 3);
             row.Children.Add(more);
-            ItemActions(row, more, detail, r, item.Text, item.Time);
+            ItemActions(row, more, detail, r, item.Text, item.Time, idSuffix);
             RegisterAnchor(r.Anchor, row, button);
-            panel.Children.Add(ExpandedCard(detail, r) is { } card ? Ui.Column(8, row, card) : row);
+            panel.Children.Add(ExpandedCard(detail, r, idSuffix) is { } card ? Ui.Column(8, row, card) : row);
         }
         return panel;
     }
@@ -387,7 +407,7 @@ public sealed class NotesTabs
             owner.Language = Ui.ContentLanguage(language);
             var task = Ui.Text(item.Task, Ui.C(14));   // 不開文字選取（見 ItemActions）
             task.Language = Ui.ContentLanguage(language);
-            var more = RowMore.Button(menu => FillItemMenu(menu, detail, r, item.Task, item.Time));
+            var more = Reuse.Same(RowMore.Button(menu => FillItemMenu(menu, detail, r, item.Task, item.Time)), MoreId(r));
             // 負責人是這場的說話者時放他的頭像（M§58.2、R83.2）
             if (detail.SpeakerIdx(item.Owner) is int speaker)
             {
@@ -401,7 +421,11 @@ public sealed class NotesTabs
             else Add(owner, rows, 0);
             var time = TimeColumn(item.Time, r.Anchor, out var button, menuInset: true);
             // 就地改只改事項（R100）：負責人、期限照舊用「編輯」
-            if (EditingItem(detail) == r) Add(ItemEditor(detail, language), rows, 1);
+            if (EditingItem(detail) == r)
+            {
+                Add(ItemEditor(detail, language), rows, 1);
+                editorReturnId = MoreId(r);
+            }
             else
             {
                 // 外面包一層撐滿事項那一欄：行尾的空白也能右鍵、雙擊
@@ -410,7 +434,7 @@ public sealed class NotesTabs
                 cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 cell.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
                 cell.Children.Add(task);
-                if (ReviewRows.Marker(detail, r, draft, window) is FrameworkElement marker)
+                if (ReviewRows.Marker(detail, r, draft, window, MarkerId(r)) is FrameworkElement marker)
                 {
                     marker.VerticalAlignment = VerticalAlignment.Top;
                     Grid.SetColumn(marker, 1);
@@ -459,7 +483,13 @@ public sealed class NotesTabs
         }
         // 每個人一張卡片（M§101.1）
         var cards = new StackPanel { Spacing = 16, Margin = new Thickness(0, 10, 0, 0) };
-        foreach (var card in detail.PeopleCards(notes)) cards.Children.Add(Ui.NotesCard(PersonCard(card, language, detail)));
+        var peopleCards = detail.PeopleCards(notes);
+        // 正在改的待辦在好幾張卡片：放在動手的那一張；那張不在了（改了負責人、從別的檢視開始的）放第一張
+        var holders = EditingItem(detail) is { } editing
+            ? peopleCards.Where(c => c.Owned.Exists(o => NoteItemRef.ActionItems(o.Index) == editing)).Select(c => $"@{c.Index}").ToList()
+            : [];
+        editorCard = holders.Contains(editingSuffix) ? editingSuffix : holders.FirstOrDefault();
+        foreach (var card in peopleCards) cards.Children.Add(Ui.NotesCard(PersonCard(card, language, detail)));
         return cards;
     }
 
@@ -484,7 +514,7 @@ public sealed class NotesTabs
             label.Margin = new Thickness(0, 4, 0, 0);
             column.Children.Add(label);
             var items = card.Owned.Select(o => new MeetingNotes.Item(o.Item.Due.Length == 0 ? o.Item.Task : L.F("%@（期限 %@）", o.Item.Task, o.Item.Due), o.Item.Time));
-            column.Children.Add(Items(items, language, detail, i => NoteItemRef.ActionItems(card.Owned[i].Index)));
+            column.Children.Add(Items(items, language, detail, i => NoteItemRef.ActionItems(card.Owned[i].Index), $"@{card.Index}"));
         }
         return column;
     }
@@ -607,12 +637,14 @@ public sealed class NotesTabs
         Ui.QuietTabs(mode);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(mode, L.T("顯示方式"));
         ToolTipService.SetToolTip(mode, L.T("把會議紀錄切換成條列、心智圖或依人物整理"));
-        mode.SelectionChanged += (_, _) =>
+        // 等焦點移完再重畫：方向鍵換的選取是在焦點移動的途中改的（SelectorBar 在 GettingFocus 裡選），這時把有焦點的那一項拆掉，WinUI 直接結束程式（12/24 虛擬機）。
+        // 要做的時候才看現在選到哪一個：忙的時候 → ← 兩下都排在重畫前面，先看的話後一下會被當成沒變
+        mode.SelectionChanged += (_, _) => mode.DispatcherQueue.TryEnqueue(() => Ui.Guard(() =>
         {
             if (mode.SelectedItem?.Tag is not string code || code == host.Settings.NotesView) return;
             host.Settings.Set(AppSettings.NotesViewKey, code);
             window.Refresh();
-        };
+        }));
         if (showsReview) row.Children.Add(ReviewChip(detail.ReviewCount));
         if (detail.CanUndoNotes) row.Children.Add(VersionsButton(detail.Meeting.Id!.Value));
         if (detail.CanUndoNotes && !viewing)
@@ -659,6 +691,7 @@ public sealed class NotesTabs
         ToolTipService.SetToolTip(button, expanded ? L.T("收起待確認") : L.T("整理時有不確定的地方，點了展開回答"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, L.F("待確認 %lld 題", count));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(button, expanded ? L.T("已展開") : L.T("已收起"));
+        Reuse.Same(button, "notes.review");   // 名字有題數，回答一題後重建也是同一顆
         button.Click += (_, _) =>
         {
             state.ReviewExpanded = !state.ReviewExpanded;
@@ -680,7 +713,10 @@ public sealed class NotesTabs
         }
         repaint.Stop();
         pageKey = key;
-        return page = BuildPage(detail, review);
+        page = BuildPage(detail, review);
+        // 重建時焦點給新的同一顆（design-windows §11.91）：點「待確認」「條列｜心智圖｜人物」、換主題、紀錄改了都整頁重建。手動編輯的那一頁不算（一直是同一個）
+        if (!ReferenceEquals(page, editor?.Root)) Reuse.SameAll(page, "notes");
+        return page;
     }
 
     FrameworkElement? page;
@@ -798,7 +834,8 @@ public sealed class NotesTabs
     /// </summary>
     FrameworkElement FolderSuggestionBanner(long id, FolderSuggestion suggestion) =>
         SuggestionBanner("\uE8F4", Organizing.SuggestionText(suggestion, window.State.People),
-            Ui.Button(L.T("不用"), () => host.Controller.DismissFolderSuggestion(id)),
+            // 兩條提示都有「不用」：以那一條為鍵（design-windows §11.91）
+            Reuse.Same(Ui.Button(L.T("不用"), () => host.Controller.DismissFolderSuggestion(id)), "notes.folderSuggestion.dismiss"),
             Ui.Button(L.T("放進去"), () => host.Controller.AcceptFolderSuggestion(id, suggestion.FolderId), accent: true));
 
     /// <summary>紀錄分頁頂端的建議（資料夾）：青瓷綠的圖示、最多兩行的說明、右邊兩顆按鈕；底色是淡淡的青瓷綠（淺色 8%、深色 14%）</summary>
@@ -898,7 +935,7 @@ public sealed class NotesTabs
     FrameworkElement DocumentsBanner(long id)
     {
         var left = Ui.Row(8, new SymbolIcon(Symbol.Attach), Ui.Text(L.T("文件有變動，會議紀錄還沒用上。"), 13));
-        var right = Ui.Row(8, Ui.Button(L.T("不用"), () => host.Controller.DismissDocumentsChanged(id)),
+        var right = Ui.Row(8, Reuse.Same(Ui.Button(L.T("不用"), () => host.Controller.DismissDocumentsChanged(id)), "notes.documentsChanged.dismiss"),
             Ui.Button(L.T("重新整理會議紀錄"), () => host.Controller.Resummarize(id), accent: true));
         left.VerticalAlignment = VerticalAlignment.Center;
         right.VerticalAlignment = VerticalAlignment.Center;
@@ -948,6 +985,11 @@ public sealed class NotesTabs
                 userNotes), userNotes);
         }
         if (state.UserNotesExpanded) expander.Content = Body();
+        // 展開鈕在範本裡，放進畫面後才找得到：給它 id，換主題、文字大小重建後焦點給新的同一顆（design-windows §11.91）
+        expander.Loaded += (_, _) =>
+        {
+            if (SheetDialog.Descendant(expander, "ExpanderHeader") is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton header) Reuse.Same(header, "transcript.notes");
+        };
         expander.Expanding += (_, _) => { state.UserNotesExpanded = true; expander.Content ??= Body(); };
         expander.Collapsed += (_, _) => state.UserNotesExpanded = false;
         var marks = new Border();
@@ -970,10 +1012,11 @@ public sealed class NotesTabs
             sub.Items.Add(Ui.DangerItem(L.T("刪除"), () => host.Controller.DeleteBookmark(bookmark.MeetingId, bookmark.Id ?? 0)));
             menu.Items.Add(sub);
         }
-        return new DropDownButton
+        // 每次重畫都是新的一顆、字有個數：給 id，重畫後焦點給新的同一顆（design-windows §11.91）
+        return Reuse.Same(new DropDownButton
         {
             Content = L.F("重點標記 %lld", detail.Bookmarks.Count), Flyout = menu, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(8, 0, 0, 0),
-        };
+        }, "transcript.marks");
     }
 }
 
@@ -1278,7 +1321,13 @@ public sealed class AskTab
         {
             if (answering && flow.Run?.Replacing == record.Id && flow.Card is { } replacing) replacing.MoveTo(list);
             else if (failure is { } f && f.Run.Replacing == record.Id) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
-            else list.Children.Add(QuestionCard(record, null, Seek, null, caption: record.IsLive ? L.T("錄音中問的") : null, actions: Actions, isLast: record.Id == last));
+            else
+            {
+                var questionCard = QuestionCard(record, null, Seek, null, caption: record.IsLive ? L.T("錄音中問的") : null, actions: Actions, isLast: record.Id == last);
+                // 每張卡片都有「拷貝」「刪除」這些：以那一題為鍵（design-windows §11.91），刪了一題焦點不會落到下一題的同一顆
+                Reuse.SameAll(questionCard, $"ask.card:{record.Id}");
+                list.Children.Add(questionCard);
+            }
         }
         if (answering && flow.Run?.Replacing is null && flow.Card is { } card) card.MoveTo(list);
         else if (failure is { } f && f.Run.Replacing is null) list.Children.Add(AskCards.FailedCard(f.Run.Question, f.Message, Retry, Blocked()));
@@ -1286,6 +1335,8 @@ public sealed class AskTab
             list.Children.Add(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 },
                 Ui.Text(L.F("正在用 %@ 回答…", host.Settings.Provider.ShortLabel()), color: Ui.Secondary),
                 Ui.Link(L.T("停止"), () => liveAsk.Stop())));
+        // 每次重畫都整串重建：焦點在卡片的按鈕上時給新的同一顆（design-windows §11.91）
+        Reuse.SameAll(list, "ask.list");
         // 同一場重畫、題數沒有變多（背景的工作做完、刪了一題）：停在原來看的位置，不捲到最下面
         var offset = shownRecords is { } shown && shown.Meeting == id && records.Count <= shown.Count && !shown.Answering && !answering ? this.scroll?.VerticalOffset : null;
         shownRecords = (id, records.Count, answering);

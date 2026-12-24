@@ -49,12 +49,15 @@ public static class RowMore
         var hovering = false;
         void Update()
         {
-            var show = hovering || selected?.Invoke() == true || more.Flyout?.IsOpen == true;
+            // 鍵盤的焦點在它上面時也看得到（就地編輯關掉後焦點回到那一條的「⋯」、重建後還給新的同一顆，design-windows §11.91）；滑鼠點的照舊只看滑過
+            var show = hovering || selected?.Invoke() == true || more.Flyout?.IsOpen == true || more.FocusState == FocusState.Keyboard;
             Show(more, show);
             if (replaced is not null) replaced.Opacity = show ? 0 : 1;
         }
         row.PointerEntered += (_, _) => { hovering = true; Update(); };
         row.PointerExited += (_, _) => { hovering = false; Update(); };
+        more.GotFocus += (_, _) => Update();
+        more.LostFocus += (_, _) => Update();
         if (more.Flyout is { } flyout) flyout.Closed += (_, _) => Update();
         if (row is SelectorItem item) item.RegisterPropertyChangedCallback(SelectorItem.IsSelectedProperty, (_, _) => Update());
         Update();
@@ -73,6 +76,7 @@ public static class RowMore
     {
         more.Opacity = show ? 1 : 0;
         more.IsHitTestVisible = show;
-        more.IsTabStop = show;
+        // 有焦點時留在 Tab 順序裡：拿掉的話焦點停在一顆不能 Tab 的按鈕上
+        more.IsTabStop = show || more.FocusState != FocusState.Unfocused;
     }
 }

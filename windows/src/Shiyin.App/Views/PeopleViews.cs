@@ -120,7 +120,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         var column = new StackPanel { Spacing = 26 };
         column.Children.Add(Section(L.T("負責的待辦"), items.Count == 0
             ? Ui.Text(L.T("會議紀錄裡還沒有這個人負責的待辦。"), Ui.C(14), color: Ui.Secondary)
-            : WithShowAll(ItemsGrid(showAllItems ? items : items.Take(PreviewCount).ToList()), items.Count,
+            : WithShowAll("people.showAllItems", ItemsGrid(showAllItems ? items : items.Take(PreviewCount).ToList()), items.Count,
                 showAllItems ? L.F("只顯示最近 %lld 條", PreviewCount) : L.F("顯示全部 %lld 條", items.Count), () =>
                 {
                     showAllItems = !showAllItems;
@@ -128,7 +128,7 @@ public sealed class PersonPage(AppHost host, MainWindow window)
                 })));
         // 英文是複數（「會議」這個鍵在別處是單數的 Meeting）
         column.Children.Add(Section(MeetingLanguages.Ui("會議", "Meetings"),
-            WithShowAll(MeetingList(person, showAllMeetings ? meetings : meetings.Take(PreviewCount).ToList()), meetings.Count,
+            WithShowAll("people.showAllMeetings", MeetingList(person, showAllMeetings ? meetings : meetings.Take(PreviewCount).ToList()), meetings.Count,
                 showAllMeetings ? L.F("只顯示最近 %lld 場", PreviewCount) : L.F("顯示全部 %lld 場", meetings.Count), () => showAllMeetings = !showAllMeetings)));
         var scroll = new ScrollViewer
         {
@@ -141,14 +141,17 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         page.Children.Add(Header(person));
         Grid.SetRow(scroll, 1);
         page.Children.Add(scroll);
+        // 資料改了、換主題、「顯示全部」都整頁重建：焦點在按鈕上時給新的同一顆（design-windows §11.91）
+        Reuse.SameAll(page, "people");
         return page;
     }
 
     /// <summary>超過 PreviewCount 條時清單下面一顆灰色文字按鈕：「顯示全部 N 條」／「只顯示最近 5 條」（R85.8）</summary>
-    FrameworkElement WithShowAll(FrameworkElement list, int count, string text, Action toggle)
+    /// <param name="id">按了字會換、整頁重建：明寫 id，焦點還在它上面（design-windows §11.91）</param>
+    FrameworkElement WithShowAll(string id, FrameworkElement list, int count, string text, Action toggle)
     {
         if (count <= PreviewCount) return list;
-        var button = Ui.Borderless(new Button { Content = Ui.Text(text, Ui.C(13), color: Ui.Secondary, wrap: false), Padding = new Thickness(0, 2, 0, 2) }, Ui.Secondary);
+        var button = Reuse.Same(Ui.Borderless(new Button { Content = Ui.Text(text, Ui.C(13), color: Ui.Secondary, wrap: false), Padding = new Thickness(0, 2, 0, 2) }, Ui.Secondary), id);
         AutomationProperties.SetName(button, text);
         button.Click += (_, _) => { toggle(); window.Refresh(); };
         return Ui.Column(8, list, button);
@@ -303,10 +306,11 @@ public sealed class PersonPage(AppHost host, MainWindow window)
                 itemEditor.Clear();
                 host.Controller.EditPersonActionItem(entry, text);
                 window.Refresh();
-            }, () => { editing = null; itemEditor.Clear(); window.Refresh(); }));
+            }, () => { editing = null; itemEditor.Clear(); window.Refresh(); }, "people.editor", () => MoreId(id, entry.Index)));
         var task = Ui.Text(entry.Item.Task, Ui.C(14));
         task.Language = Ui.ContentLanguage(language);
         var more = RowMore.Button(menu => FillItemMenu(menu, entry));
+        if (entry.Meeting.Id is long meeting) Reuse.Same(more, MoreId(meeting, entry.Index));
         more.VerticalAlignment = VerticalAlignment.Top;
         var cell = new Grid { ColumnSpacing = 4, Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
         cell.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -319,6 +323,9 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         RowMore.Attach(cell, more);
         return cell;
     }
+
+    /// <summary>一條待辦的「⋯」重建後認得出是同一顆（design-windows §11.91）：就地編輯關掉後焦點回到它</summary>
+    static string MoreId(long meeting, int index) => $"people.more:{meeting}:{index}";
 
     /// <summary>開始就地改一條待辦（雙擊、右鍵「編輯這一條」）：在垃圾桶、錄音中、正在處理那場時說原因（R160.7）</summary>
     void BeginEdit(PersonActionItem entry)

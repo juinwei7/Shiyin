@@ -222,6 +222,7 @@ public sealed class DetailView
             return;
         }
         status.Child = StatusBanner();
+        Reuse.SameAll(status.Child, "detail.status");
     }
 
     string? statusKey;
@@ -298,6 +299,10 @@ public sealed class DetailView
         if (!IsRecordingThis && !IsTrashed && meeting.DetectedFrom is { } detectedFrom && MeetingLanguages.Parse(detectedFrom) is { } from
             && from != meeting.MeetingLanguage && !host.Controller.Status(Detail).IsActive && Detail.Segments.Any(s => s.Kind == "final"))
             top.Children.Add(DetectedLanguageBanner(meeting.Id!.Value, from, meeting.MeetingLanguage));
+        // 每次重畫（背景的工作做完、資料改了）都整排重建：焦點在上面的按鈕上時給新的同一顆，不然跑到「播放」（design-windows §11.91）。
+        // 狀態列另外給（每秒的更新也會單獨換掉它）
+        Reuse.SameAll(status.Child, "detail.status");
+        Reuse.SameAll(top, "detail.top");
     }
 
     /// <summary>
@@ -313,6 +318,7 @@ public sealed class DetailView
         ToolTipService.SetToolTip(close, L.T("不用"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用"));
         close.Click += (_, _) => host.Controller.DismissDetectedLanguage(id);
+        Reuse.Same(close, "detail.banner.detectedLanguage.close");   // 三條提示的 ✕ 都叫「不用」：以那一條為鍵（design-windows §11.91）
         var icon = new FontIcon { Glyph = "\uE774", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
         return Banner(Ui.Split(icon, text, 8), Ui.Row(6, revert, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }
@@ -329,6 +335,7 @@ public sealed class DetailView
         ToolTipService.SetToolTip(close, L.T("不用"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用"));
         close.Click += (_, _) => Close();
+        Reuse.Same(close, "detail.banner.lostDraft.close");
         var icon = new FontIcon { Glyph = "\uE70F", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
         return Banner(Ui.Split(icon, text, 8), Ui.Row(6, copy, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }
@@ -352,6 +359,7 @@ public sealed class DetailView
         ToolTipService.SetToolTip(close, L.T("不用"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用"));
         close.Click += (_, _) => host.Controller.ClearTermFix();
+        Reuse.Same(close, "detail.banner.termFix.close");
         var icon = new FontIcon { Glyph = "\uE8AC", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
         return Banner(Ui.Split(icon, text, 8), Ui.Row(6, open, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }

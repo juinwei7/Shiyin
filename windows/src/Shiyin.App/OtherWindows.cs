@@ -246,10 +246,15 @@ public static class OtherWindows
         segments.SelectionChanged += (_, _) =>
         {
             Ui.QuietTabs(segments);
-            if (segments.SelectedItem?.Tag is not string code || code == chosenUsual) return;
-            step.Usual = code;
-            Choose(ProviderOptions(code, hasClaude, hasCodex, hasAgy)[0].Provider);
+            // 等焦點移完再重畫：方向鍵換的選取是在焦點移動的途中改的，這時拆掉有焦點的那一項，WinUI 直接結束程式（同會議頁的「條列｜心智圖｜人物」）
+            segments.DispatcherQueue.TryEnqueue(() => Ui.Guard(() =>
+            {
+                if (segments.SelectedItem?.Tag is not string code || code == (step.Usual ?? chosenUsual)) return;
+                step.Usual = code;
+                Choose(ProviderOptions(code, hasClaude, hasCodex, hasAgy)[0].Provider);
+            }));
         };
+        Reuse.SameAll(segments, "onboarding.usual");   // 重畫後焦點在同一項，方向鍵可以接著按（design-windows §11.91）
         column.Children.Add(segments);
         // 只有 Claude 桌面版：說明怎麼裝 Claude Code（R56.2）
         if (chosenUsual == "claude" && !hasClaude && DesktopApps.HasClaude())

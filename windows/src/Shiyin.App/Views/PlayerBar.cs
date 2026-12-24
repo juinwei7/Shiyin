@@ -54,6 +54,7 @@ public sealed class PlayerBar
             menu.Items.Add(Ui.Item(Label(rate), () => { host.Player.Rate = rate; speed.Content = Label(rate); }));
         speed.Flyout = menu;
         ToolTipService.SetToolTip(speed, L.T("播放速度"));
+        Reuse.Same(play, Reuse.PlayId);   // 滑鼠點的按鈕被重建掉時焦點給它（design-windows §11.91）
         UIElement[] items = [play, current, timeline.Root, total, speed];
         for (var i = 0; i < items.Length; i++)
         {
@@ -312,6 +313,8 @@ public sealed class TopicBand
             tip.Opened += (_, _) => tip.Content ??= Card(range);
             ToolTipService.SetToolTip(box, tip);
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(box, label);
+            // 每次重畫都是新的（換主題、文字大小、拉寬）：有焦點的那段被拆掉時焦點給新的同一段（design-windows §11.91）
+            Reuse.Same(box, "player.topic:" + r.Start.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
             Canvas.SetLeft(box, r.Start * scale);
             Root.Children.Add(box);
             boxes.Add((text, fill, hover, color));

@@ -163,7 +163,7 @@ public static partial class Reuse
             WaitForActivation(p, false);
             return;
         }
-        if (TargetOf(p) is { } target && target.Focus(p.State)) pendingFocus.Remove(anchor);
+        if (TargetOf(p) is { } target && Give(target, p.State)) pendingFocus.Remove(anchor);
     }
 
     static void WaitForActivation(PendingFocus p, bool activating)
@@ -220,7 +220,7 @@ public static partial class Reuse
             window.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => Ui.Guard(() =>
             {
                 content?.RemoveHandler(UIElement.PointerPressedEvent, pressed);
-                if (!pressedNext && ReferenceEquals(FocusManager.GetFocusedElement(root), next) && TargetOf(p) is { } target) target.Focus(p.State);
+                if (!pressedNext && ReferenceEquals(FocusManager.GetFocusedElement(root), next) && TargetOf(p) is { } target) Give(target, p.State);
             }));
         }
         void Closed(object sender, WindowEventArgs e) => Done();

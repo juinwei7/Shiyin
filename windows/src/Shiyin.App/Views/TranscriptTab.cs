@@ -3,6 +3,7 @@ using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Shiyin.Localization;
 using Shiyin.Model;
@@ -132,7 +133,7 @@ public sealed class TranscriptTab
         window.State.Changed += () => { };
     }
 
-    public void FocusSearch() => search.Focus(FocusState.Programmatic);
+    public void FocusSearch() => Reuse.Give(search, FocusState.Programmatic);
 
     /// <summary>跳到上一個（-1）、下一個（1）符合的段落，到頭繞回（R111.1）；F3、Shift+F3 也走這裡</summary>
     public void Step(int delta)
@@ -217,20 +218,25 @@ public sealed class TranscriptTab
 
     void BuildSearchRow()
     {
-        // 搜尋框和旁邊的「第幾個」一直放著，只換後面的：拆下來再放回去會掉焦點，打到一半的字接不下去（design-windows §11.89）
-        const int kept = 3;
+        // 搜尋框和旁邊的「第幾個」一直放著，只換後面的：拆下來再放回去會掉焦點，打到一半的字接不下去（design-windows §11.89）。
+        // 說話者篩選、原文｜精簡也一直是同一個：還在同一格就不拿下來（拿下來再放回同一格，焦點跳走了卻看起來沒動過，還不回去，§11.91）
         if (searchRow.Children.Count == 0)
         {
             AddToSearchRow(search, new GridLength(1, GridUnitType.Star), 300);
             AddToSearchRow(matchLabel, GridLength.Auto);
             AddToSearchRow(matchButtons, GridLength.Auto);
         }
-        while (searchRow.Children.Count > kept)
+        List<UIElement> kept = [search, matchLabel, matchButtons];
+        if (detail!.Speakers.Count > 0) kept.Add(speakerFilter);
+        kept.Add(viewBar);
+        var same = 0;
+        while (same < kept.Count && same < searchRow.Children.Count && ReferenceEquals(searchRow.Children[same], kept[same])) same++;
+        while (searchRow.Children.Count > same)
         {
             searchRow.Children.RemoveAt(searchRow.Children.Count - 1);
             searchRow.ColumnDefinitions.RemoveAt(searchRow.ColumnDefinitions.Count - 1);
         }
-        if (detail!.Speakers.Count > 0)
+        if (detail.Speakers.Count > 0)
         {
             updating = true;
             speakerFilter.Items.Clear();
@@ -242,19 +248,22 @@ public sealed class TranscriptTab
             speakerFilter.SelectedIndex = filter is int s ? keys.IndexOf(s) + 1 : 0;
             ToolTipService.SetToolTip(speakerFilter, L.T("只看某一位說話者的內容"));
             updating = false;
-            AddToSearchRow(speakerFilter, GridLength.Auto);
+            if (!searchRow.Children.Contains(speakerFilter)) AddToSearchRow(speakerFilter, GridLength.Auto);
         }
         updating = true;
         foreach (var item in viewBar.Items) if ((string)item.Tag == host.Settings.TranscriptView) viewBar.SelectedItem = item;
         Ui.QuietTabs(viewBar);   // 同「條列｜心智圖｜人物」的文字按鈕樣子（R128.6）
         updating = false;
         viewBar.IsEnabled = detail.Segments.Count > 0;
-        AddToSearchRow(viewBar, GridLength.Auto);
+        if (!searchRow.Children.Contains(viewBar)) AddToSearchRow(viewBar, GridLength.Auto);
         var replace = Ui.Button(L.T("用詞修正…"), () => _ = Dialogs.Replace(window, detail.Meeting.Id!.Value, search.Text));
         // 轉錄或整理中不能改：工作完成時會整份寫回逐字稿或會議紀錄。停用時寫原因（R160.7）
         replace.IsEnabled = detail.Segments.Count > 0 && !Busy;
         AddToSearchRow(Ui.Reasoned(replace, detail.Segments.Count == 0 ? L.T("還沒有逐字稿") : L.T("正在處理這場會議，完成後才能修正用詞"),
             L.T("把逐字稿和會議紀錄裡的同一個詞一起改掉")), GridLength.Auto);
+        // 「用詞修正…」每次是新的：焦點在上面時給新的同一顆；說話者篩選、原文｜精簡換了位置（說話者出現、不見）時也還給它（design-windows §11.91）
+        Reuse.Same(speakerFilter, "transcript.filter");
+        Reuse.SameAll(searchRow, "transcript.search");
     }
 
     void BuildBars()
@@ -286,7 +295,8 @@ public sealed class TranscriptTab
         if (pending > 0)
         {
             var groups = d.CorrectionGroups;
-            var toggle = Ui.Link(showGroups ? L.T("收起") : L.F("依詞處理（%lld 組）", groups.Count), () => { showGroups = !showGroups; BuildBars(); });
+            // 字會在「依詞處理」「收起」之間換：明寫 id，按了重建後焦點還在它上面（design-windows §11.91）
+            var toggle = Reuse.Same(Ui.Link(showGroups ? L.T("收起") : L.F("依詞處理（%lld 組）", groups.Count), () => { showGroups = !showGroups; BuildBars(); }), "transcript.bars.groups");
             ToolTipService.SetToolTip(toggle, L.T("同一個詞的每一處一起接受或忽略"));
             var head = Ui.Bar(Ui.Row(10, Ui.Text(L.F("%lld 處可能聽錯的字，已標在逐字稿裡", pending), 13), toggle), null,
                 Ui.Row(8, Ui.Button(L.T("全部忽略"), () => host.Controller.RejectAllCorrections(id)),
@@ -303,13 +313,17 @@ public sealed class TranscriptTab
                     ToolTipService.SetToolTip(jump, L.T("跳到第一處"));
                     rows.Children.Add(Ui.Bar(Ui.Row(8, jump, Ui.Text(L.F("%lld 處", group.Count), 12, color: Ui.Secondary, wrap: false)),
                         Ui.Text(first.Reason, 12, color: Ui.Secondary, wrap: false),
-                        Ui.Row(8, Ui.Link(L.T("忽略"), () => host.Controller.RejectCorrections(id, ids)),
-                            Ui.Link(group.Count > 1 ? L.F("接受 %lld 處", group.Count) : L.T("接受"), () => host.Controller.AcceptCorrections(id, ids)))));
+                        Ui.Row(8, Keyed(Ui.Link(L.T("忽略"), () => host.Controller.RejectCorrections(id, ids)), "/reject"),
+                            Keyed(Ui.Link(group.Count > 1 ? L.F("接受 %lld 處", group.Count) : L.T("接受"), () => host.Controller.AcceptCorrections(id, ids)), "/accept"))));
+                    // 每一組都有「忽略」「接受」：以那一組（第一處）為鍵（design-windows §11.91）
+                    Control Keyed(Control link, string action) => first.Id is long key ? Reuse.Same(link, $"transcript.group:{key}{action}") : link;
                 }
                 panel.Children.Add(new ScrollViewer { Content = rows, MaxHeight = 220 });
             }
             bars.Children.Add(Bar(panel));
         }
+        // 每次重畫都重建：焦點在提示條的按鈕上時給新的同一顆（design-windows §11.91）
+        Reuse.SameAll(bars, "transcript.bars");
     }
 
     void Rebind()
@@ -566,6 +580,9 @@ public sealed class TranscriptTab
         time.HorizontalAlignment = HorizontalAlignment.Right;
         // 時間、說話者對齊第一行（同 Mac 的 firstTextBaseline）：預設是上下置中，長的段落、有校正建議時會對不齊
         time.VerticalAlignment = VerticalAlignment.Top;
+        // 每播一句、搜尋、換主題都重建看得到的那幾列：焦點在列裡的按鈕上時給新的同一顆（design-windows §11.91）
+        var rowId = $"transcript.row:{segment.Id?.ToString() ?? segment.Start.ToString(System.Globalization.CultureInfo.InvariantCulture)}";
+        if (time is Control timeButton) Reuse.Same(timeButton, rowId + "/time");
         grid.Children.Add(time);
         Mark(grid, time, segment);
         if (segment.Id is not null && segment.Id == editingId) editorRow = (grid, time, EditorLook(segment));
@@ -595,6 +612,7 @@ public sealed class TranscriptTab
             ToolTipService.SetToolTip(speaker, L.T("點一下重新命名這位說話者"));
             // 重新命名說話者（R160.2）：會議頁上方的名字、「+N」也打開同一個對話框
             speaker.Click += (_, _) => { if (detail is { } current) _ = Dialogs.RenameSpeaker(window, current, idx); };
+            Reuse.Same(speaker, rowId + "/speaker");   // 改了名字也是同一顆
             Grid.SetColumn(speaker, 1);
             grid.Children.Add(speaker);
         }
@@ -607,12 +625,13 @@ public sealed class TranscriptTab
         if (segment.Id != editingId)
         {
             grid.Background ??= new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            var more = RowMore.Button(m => FillMenu(m, segment));
+            var more = Reuse.Same(RowMore.Button(m => FillMenu(m, segment)), rowId + "/more");
             more.VerticalAlignment = VerticalAlignment.Top;
             Grid.SetColumn(more, 3);
             grid.Children.Add(more);
             RowMore.Attach(grid, more);
         }
+        Reuse.SameAll(grid, rowId);   // 校正建議的「接受」「忽略」「還原」
         return grid;
     }
 
@@ -660,12 +679,14 @@ public sealed class TranscriptTab
     UIElement CorrectionLine(Correction c)
     {
         var meeting = detail!.Meeting.Id!.Value;
+        // 一句可能有好幾條「忽略」「接受」：以那一條為鍵（design-windows §11.91）。接受、還原是同一個 id：按了之後焦點在同一條的另一顆
+        Control Keyed(Control link, string action) => c.Id is long key ? Reuse.Same(link, $"transcript.fix:{key}{action}") : link;
         if (c.Status == "accepted")
             return Ui.Row(8, Ui.Text(L.F("已改成「%@」（原本是「%@」）", c.Suggestion, c.Original), Ui.C(12), color: Ui.Secondary),
-                Ui.Link(L.T("還原"), () => { if (c.Id is long id) host.Controller.RevertCorrection(meeting, id); }));
+                Keyed(Ui.Link(L.T("還原"), () => { if (c.Id is long id) host.Controller.RevertCorrection(meeting, id); }), ""));
         return Ui.Bar(Ui.Text(L.F("「%@」→「%@」", c.Original, c.Suggestion), Ui.C(12), bold: true, wrap: false), Ui.Text(c.Reason, Ui.C(12), color: Ui.Secondary, maxLines: 2),
-            Ui.Row(8, Ui.Link(L.T("忽略"), () => { if (c.Id is long id) host.Controller.RejectCorrection(meeting, id); }),
-                Ui.Link(L.T("接受"), () => { if (c.Id is long id) host.Controller.AcceptCorrection(meeting, id); })));
+            Ui.Row(8, Keyed(Ui.Link(L.T("忽略"), () => { if (c.Id is long id) host.Controller.RejectCorrection(meeting, id); }), "/reject"),
+                Keyed(Ui.Link(L.T("接受"), () => { if (c.Id is long id) host.Controller.AcceptCorrection(meeting, id); }), "")));
     }
 
     /// <summary>一句的選單：右鍵和滑過時的「⋯」同一份（R160.16），打開時才建</summary>
@@ -732,7 +753,9 @@ public sealed class TranscriptTab
         var box = Sheet.Field(new TextBox { Text = editText, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(Language) });
         box.FontSize = Ui.C(14);
         // 全部刪掉不是取消（R160.22）：留在編輯，「儲存」停用、滑過寫原因
-        var save = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => SaveEdit(segment));
+        // 換主題、文字大小時整格重建：焦點在按鈕上時給新的同一顆（design-windows §11.91）
+        Button save = null!;
+        save = Reuse.Same(Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => SaveEdit(segment, InlineEditor.How(save))), "transcript.editor.save");
         save.IsEnabled = editText.Trim().Length > 0;
         var saveHost = Ui.Reasoned(save, L.T("這一段不能是空的"));
         box.TextChanged += (_, _) =>
@@ -745,8 +768,7 @@ public sealed class TranscriptTab
         };
         box.KeyDown += (_, e) =>
         {
-            if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(segment); e.Handled = true; }
-            else if (e.Key == Windows.System.VirtualKey.Escape) { CancelEdit(); e.Handled = true; }
+            if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(segment, FocusState.Keyboard); e.Handled = true; }
         };
         // 換了說話者、深淺色重建時，焦點原本在框裡就還給它
         // 背景時重建過、還沒還到的也算（每次都是新的框，Reuse.ForgetPendingFocus）
@@ -757,9 +779,11 @@ public sealed class TranscriptTab
         box.SelectionStart = box.Text.Length;
         // 視窗在背景時（設定視窗改文字大小）不叫到前面，等回來再還（Reuse.RestoreFocusWhenPlaced）
         if (focus) Reuse.RestoreFocusWhenPlaced(window, box, FocusState.Programmatic);
-        var buttons = Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: CancelEdit), saveHost);
+        Button cancel = null!;
+        cancel = Reuse.Same(Sheet.Pill(L.T("取消"), compact: true, click: () => CancelEdit(InlineEditor.How(cancel))), "transcript.editor.cancel");
+        var buttons = Ui.Row(8, cancel, saveHost);
         buttons.HorizontalAlignment = HorizontalAlignment.Right;
-        return Ui.Column(6, box, buttons);
+        return InlineEditor.EscapeCancels(Ui.Column(6, box, buttons), () => CancelEdit(FocusState.Keyboard));
     }
 
     void StartEdit(Segment segment)
@@ -777,21 +801,34 @@ public sealed class TranscriptTab
         RefreshRows();
     }
 
-    void SaveEdit(Segment segment)
+    void SaveEdit(Segment segment, FocusState how)
     {
         var text = editText.Trim();
         if (text.Length == 0) return;
+        ReturnToRow(how);
         ClearDraft();
         editingId = null;
         if (segment.Id is long id && text != segment.Text) host.Controller.UpdateSegment(detail!.Meeting.Id!.Value, id, text);
         else RefreshRows();
     }
 
-    void CancelEdit()
+    void CancelEdit(FocusState how)
     {
+        ReturnToRow(how);
         ClearDraft();
         editingId = null;
         RefreshRows();
+    }
+
+    /// <summary>
+    /// 關掉這一句的編輯（存了、取消了）時焦點在框、按鈕上：給這一句那一列（ListViewItem，一直是同一個，接著用上下鍵走），照怎麼關的（鍵盤的話焦點框照樣在）。
+    /// 不然拆掉框後焦點跑到「播放」，接著按空白鍵就開始播（design-windows §11.91）。存的時候要等重讀會議才拆掉框，所以先給
+    /// </summary>
+    void ReturnToRow(FocusState how)
+    {
+        if (editingId is not long id || editorRow is not { } row || row.Row.XamlRoot is not { } xaml
+            || FocusManager.GetFocusedElement(xaml) is not DependencyObject focused || !Reuse.IsInside(row.Row, focused)) return;
+        if (lines.FirstOrDefault(l => l.Segment.Id == id) is { } line && list.ContainerFromItem(line) is ListViewItem item) Reuse.Give(item, how);
     }
 
     void ClearDraft()
