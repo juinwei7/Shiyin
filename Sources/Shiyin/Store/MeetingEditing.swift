@@ -80,6 +80,7 @@ extension AppModel {
                 temps = [head, tail].compactMap { $0 }
                 guard let outcome = try db.applyEdit(id, plan: plan, cut: parts == nil ? nil : cut, splitTitle: splitTitle,
                                                      audioExtension: head?.pathExtension) else { return }
+                removeServerJobs(outcome.serverJobs)
                 if selection == id { player.unload() }
                 try replaceAudio(meeting, with: head, firstEdit: outcome.firstEdit)
                 if let tail, let created = outcome.created { try FileManager.default.moveItem(at: tail, to: created.audioURL) }
@@ -97,9 +98,11 @@ extension AppModel {
                 } else {
                     message = String(localized: "已編輯「\(meeting.displayTitle)」")
                 }
-                if AppSettings.summarizerReady {
-                    try db.enqueue(id, kind: .summarize)
-                    if let created = outcome.created { try db.enqueue(created.id!, kind: .summarize) }
+                // 還沒轉錄就先剪、剪完一句都不剩的沒有東西可以整理，排了一定失敗
+                let resummarize = try [id, outcome.created?.id].compactMap { $0 }.filter(db.hasNotesSource)
+                if resummarize.isEmpty {
+                } else if AppSettings.summarizerReady {
+                    for meetingId in resummarize { try db.enqueue(meetingId, kind: .summarize) }
                     runner.wake()
                     message += String(localized: "。會議紀錄正在重新整理")
                 } else {
@@ -134,6 +137,12 @@ extension AppModel {
             try? fm.removeItem(at: destination)
             try fm.moveItem(at: new, to: destination)
         }
+    }
+
+    /// 換掉的錄音還留在伺服器上的（轉到一半失敗、取消的）請它刪掉；送不出去不管，過期會自己清
+    private func removeServerJobs(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        Task { for id in ids { await ServerTranscriber.remove(id) } }
     }
 
     /// 「還原成編輯前的樣子…」要確認（R107.8）
@@ -174,6 +183,7 @@ extension AppModel {
         do {
             if selection == id { player.unload() }
             guard let outcome = try db.restoreEdit(id) else { return }
+            removeServerJobs(outcome.serverJobs)
             let fm = FileManager.default
             if !outcome.currentAudio.isEmpty { try? fm.removeItem(at: Paths.audioDir.appendingPathComponent(outcome.currentAudio)) }
             if !outcome.editsAudio.isEmpty {

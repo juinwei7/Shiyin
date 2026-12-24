@@ -48,12 +48,15 @@ public sealed class MeetingEditRecord
 /// <param name="Created">分成兩場時分出去的那場</param>
 /// <param name="FirstEdit">第一次編輯：原本的錄音要搬到 audio/edits/（之後的編輯，舊的錄音直接刪）</param>
 /// <param name="DocumentCopies">合併時複製過來的參考文件：documents 底下的來源 → 目的</param>
-public sealed record EditOutcome(Meeting Meeting, Meeting? Created, bool FirstEdit, List<(string From, string To)> DocumentCopies);
+/// <param name="ServerJobs">編輯前的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉</param>
+public sealed record EditOutcome(Meeting Meeting, Meeting? Created, bool FirstEdit, List<(string From, string To)> DocumentCopies, List<string> ServerJobs);
 
 /// <summary>還原的結果（M§81.3）：錄音檔、參考文件由呼叫的人搬、刪</summary>
 /// <param name="CurrentAudio">現在的錄音（要刪），audio 底下的檔名</param>
 /// <param name="EditsAudio">快照的錄音（audio/edits/…）要搬回 audio/RestoredAudio；沒有錄音是空字串</param>
-public sealed record RestoreOutcome(string CurrentAudio, string EditsAudio, string RestoredAudio, List<long> Trashed, List<long> Untrashed, List<string> RemovedDocuments);
+/// <param name="ServerJobs">編輯後的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉</param>
+public sealed record RestoreOutcome(string CurrentAudio, string EditsAudio, string RestoredAudio, List<long> Trashed, List<long> Untrashed, List<string> RemovedDocuments,
+    List<string> ServerJobs);
 
 public sealed partial class AppDatabase
 {
@@ -124,6 +127,7 @@ public sealed partial class AppDatabase
         record.EditedAt = now;
         var merged = record.MergedIds;
         record.MergedFrom = MeetingEditRecord.EncodeIds(merged.Concat(others.Where(o => !merged.Contains(o))));
+        var serverJobs = ForgetTranscriptions(db, id);
 
         // 說話者時間的比例（M§81.1）：每個說話者正式逐字稿留下的長度 ÷ 原本的長度
         var spoken = new Dictionary<long, Dictionary<int, (double Before, double After)>>();
@@ -268,7 +272,7 @@ public sealed partial class AppDatabase
             meeting = FetchMeeting(db, id) ?? meeting;
         }
         SaveEditRecord(db, record);
-        return new EditOutcome(meeting, created, firstEdit, documentCopies);
+        return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs);
     });
 
     // MARK: 還原
@@ -283,6 +287,10 @@ public sealed partial class AppDatabase
             || JsonRead.Parse(record.Snapshot) is not { ValueKind: JsonValueKind.Object } snapshot) return null;
         var now = Clock.Now();
         var currentAudio = meeting.AudioFile;
+        // 編輯之後的工作（整理失敗、重新轉錄…）做的是編輯過的那一份：刪掉，狀態、失敗的提示回到編輯前（M§81.3）
+        var serverJobs = ForgetTranscriptions(db, id);
+        if (snapshot.Long("lastJobId") is long last) db.Execute("DELETE FROM jobs WHERE meeting_id = ? AND id > ?", id, last);
+        else db.Execute("DELETE FROM jobs WHERE meeting_id = ? AND created_at >= ?", id, record.CreatedAt);
 
         UnindexSegments(db, id);
         db.Execute("DELETE FROM segments WHERE meeting_id = ?", id);
@@ -359,8 +367,20 @@ public sealed partial class AppDatabase
             untrashed.Add(other);
         }
         db.Execute("DELETE FROM meeting_edits WHERE meeting_id = ?", id);
-        return new RestoreOutcome(currentAudio, record.AudioFile, meeting.AudioFile, trashed, untrashed, removedDocuments);
+        return new RestoreOutcome(currentAudio, record.AudioFile, meeting.AudioFile, trashed, untrashed, removedDocuments, serverJobs);
     });
+
+    /// <summary>
+    /// 這場的轉錄工作記的都是換掉之前的錄音（伺服器上的工作、只轉到第幾秒）：清掉，不然「重試」會拿回那一份的逐字稿（M§81.1）。
+    /// 回傳還留在伺服器上的（沒做完的；做完的存好逐字稿時就刪了）
+    /// </summary>
+    static List<string> ForgetTranscriptions(Db db, long meetingId)
+    {
+        var jobs = db.Query("SELECT status, payload FROM jobs WHERE meeting_id = ? AND kind = 'transcribe' AND payload IS NOT NULL ORDER BY id", meetingId)
+            .Select(r => (Status: r.Str("status"), Payload: r.Str("payload"))).ToList();
+        db.Execute("UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe'", meetingId);
+        return jobs.Where(j => j.Status != "done").Select(j => JsonRead.Parse(j.Payload)?.Str("remoteId")).OfType<string>().ToList();
+    }
 
     static IEnumerable<JsonElement> SnapshotArray(JsonElement o, string name) =>
         o.Get(name) is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];
@@ -399,7 +419,8 @@ public sealed partial class AppDatabase
         if (meeting.Notes is { } notes) snapshot.Add("notes", notes);
         if (meeting.NotesBy is { } by) snapshot.Add("notesBy", by);
         snapshot.Add("notesDraft", new JNode.Int(meeting.NotesDraft)).Add("createdAt", meeting.CreatedAt).Add("meetingDate", meeting.MeetingDate)
-            .Add("participants", meeting.Participants).Add("lines", lines).Add("bookmarks", bookmarks).Add("speakers", speakers).Add("documentIds", documents);
+            .Add("participants", meeting.Participants).Add("lines", lines).Add("bookmarks", bookmarks).Add("speakers", speakers).Add("documentIds", documents)
+            .Add("lastJobId", new JNode.Int((long)db.Scalar("SELECT COALESCE(MAX(id), 0) FROM jobs WHERE meeting_id = ?", id)!));
         return SwiftJsonWriter.Write(snapshot, sortKeys: false, escapeSlashes: true);
     }
 

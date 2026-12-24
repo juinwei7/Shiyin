@@ -515,6 +515,100 @@ public sealed class MeetingEditTests : IDisposable
         Assert.NotNull(db.Meeting(created.Id!.Value)!.DeletedAt);
     }
 
+    /// <summary>剪過之後「重試」不能接著拿剪之前送上去的那一份，也不能照剪之前的秒數只轉一段（R107.12、M§81.1）；別場的不動</summary>
+    [Fact]
+    public async Task EditForgetsTheOldTranscription()
+    {
+        var controller = Controller();
+        var id = SeedTrimMeeting();
+        var other = SeedTrimMeeting();
+        foreach (var (meetingId, status, remote) in new[] { (id, JobStatus.Done, "done"), (id, JobStatus.Cancelled, "cancelled"), (id, JobStatus.Failed, "failed"), (other, JobStatus.Failed, "other") })
+        {
+            var job = db.Enqueue(meetingId, JobKind.Transcribe, $"{{\"until\":30,\"remoteId\":\"{remote}\",\"detected\":\"en\",\"detectedFrom\":\"zh\"}}");
+            db.Finish(job.Id!.Value, status);
+        }
+        var plan = new EditPlan([new(id, 10, 59)]);
+        Assert.Equal(["cancelled", "failed"], db.ApplyEdit(id, plan, null, "", null)!.ServerJobs);
+        Assert.Null(db.LatestJob(id)!.Payload);
+        Assert.NotNull(db.LatestJob(other)!.Payload);
+        // 再剪一次：已經清掉了
+        Assert.Empty(db.ApplyEdit(id, plan, null, "", null)!.ServerJobs);
+
+        // 重試排的是一份全新的：整段轉、不接著拿伺服器上的
+        controller.Retry(id);
+        var retried = db.LatestJob(id)!;
+        Assert.Equal((JobKind.Transcribe, JobStatus.Queued, null), (retried.Kind, retried.Status, retried.Payload));
+        await Task.CompletedTask;
+    }
+
+    /// <summary>還原之後，編輯過那一份的整理失敗、重新轉錄不留著：狀態回到編輯前（M§81.3）</summary>
+    [Fact]
+    public async Task RestoreDropsTheJobsOfTheEditedMeeting()
+    {
+        var controller = Controller();
+        var id = SeedTrimMeeting();
+        var other = SeedTrimMeeting();
+        var before = db.Enqueue(id, JobKind.Transcribe).Id!.Value;
+        db.Finish(before, JobStatus.Failed, "沒有網路");
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 10, 59)]), null);
+        foreach (var (kind, payload) in new[] { (JobKind.Transcribe, "{\"remoteId\":\"edited\"}"), (JobKind.Clean, (string?)null), (JobKind.Summarize, null) })
+            db.Finish(db.Enqueue(id, kind, payload).Id!.Value, JobStatus.Failed, "失敗");
+        var failed = db.Enqueue(other, JobKind.Summarize).Id!.Value;
+        db.Finish(failed, JobStatus.Failed);
+
+        await controller.RestoreMeetingEdit(id);
+        Assert.Empty(errors);
+        Assert.Equal((before, JobStatus.Failed), (db.LatestJob(id)!.Id, db.LatestJob(id)!.Status));
+        Assert.Null(db.LastJob(id, JobKind.Clean));
+        Assert.Equal(failed, db.LatestJob(other)!.Id);
+    }
+
+    /// <summary>這次修正之前就編輯過的會議（快照沒有 lastJobId）：照編輯的時間分</summary>
+    [Fact]
+    public void RestoreOfAnOlderSnapshotUsesTheEditTime()
+    {
+        var id = SeedTrimMeeting();
+        var before = db.Enqueue(id, JobKind.Summarize).Id!.Value;
+        db.Finish(before, JobStatus.Done);
+        db.ApplyEdit(id, new EditPlan([new(id, 10, 59)]), null, "", null);
+        var after = db.Enqueue(id, JobKind.Summarize).Id!.Value;
+        db.Finish(after, JobStatus.Failed);
+        var snapshot = System.Text.Json.Nodes.JsonNode.Parse(db.EditRecord(id)!.Snapshot)!.AsObject();
+        Assert.Equal(before, snapshot["lastJobId"]!.GetValue<long>());
+        snapshot.Remove("lastJobId");
+        db.Write(d =>
+        {
+            d.Execute("UPDATE meeting_edits SET snapshot = ?, created_at = '2026-12-20T03:00:00Z' WHERE meeting_id = ?", snapshot.ToJsonString(), id);
+            d.Execute("UPDATE jobs SET created_at = '2026-12-20T02:59:59Z' WHERE id = ?", before);
+            d.Execute("UPDATE jobs SET created_at = '2026-12-20T03:00:00Z' WHERE id = ?", after);
+        });
+        Assert.NotNull(db.RestoreEdit(id));
+        Assert.Equal(before, db.LatestJob(id)!.Id);
+    }
+
+    /// <summary>還沒有逐字稿、筆記的會議剪接、分成兩場不排整理（R107.7）：排了一定失敗；有筆記的照排</summary>
+    [Fact]
+    public async Task EditWithoutAnythingToSummarize()
+    {
+        var controller = Controller("anthropic");
+        var id = SeedTrimMeeting();
+        db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", id));
+        db.UpdateUserNotes(id, "");
+        Assert.False(db.HasNotesSource(id));
+        db.AppendLiveSegment(id, 0, 1, "只有即時逐字稿");
+        Assert.False(db.HasNotesSource(id));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50)]), 20);
+        Assert.Empty(errors);
+        Assert.Equal("已分成兩場：「包裝會議（2）」", notices[^1]);
+        Assert.All(db.MeetingRows(), r => Assert.Null(db.LatestJob(r.Id)));
+
+        db.UpdateUserNotes(id, "要追的事");
+        Assert.True(db.HasNotesSource(id));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 10)]), null);
+        Assert.Equal("已編輯「包裝會議」。會議紀錄正在重新整理", notices[^1]);
+        Assert.Equal(JobKind.Summarize, db.LatestJob(id)!.Kind);
+    }
+
     /// <summary>最後一次編輯 30 天後清掉快照和編輯前的錄音（R107.8）；沒人用的檔（會議永久刪除了）一起刪</summary>
     [Fact]
     public async Task PurgeExpiredEdits()

@@ -117,6 +117,7 @@ public sealed partial class AppController
             var head = await Compose(parts?.Head ?? plan);
             var tail = parts is { } split ? await Compose(split.Tail) : null;
             if (Db.ApplyEdit(id, plan, parts is null ? null : cut, splitTitle, head is null ? null : PathText.Extension(head)) is not { } outcome) return;
+            RemoveServerJobs(outcome.ServerJobs);
             ReleasingAudio?.Invoke(id);
             await ReplaceAudio(meeting, head, outcome.FirstEdit);
             if (tail is not null && outcome.Created is { } created) await MoveWithRetry(tail, Paths.AudioPath(created));
@@ -134,10 +135,12 @@ public sealed partial class AppController
             var message = outcome.Created is { } split2 ? L.F("已分成兩場：「%@」", split2.DisplayTitle)
                 : others.Count > 0 ? L.F("已合併「%@」，那場移到垃圾桶", others[0])
                 : L.F("已編輯「%@」", meeting.DisplayTitle);
-            if (Settings.SummarizerReady)
+            // 還沒轉錄就先剪、剪完一句都不剩的沒有東西可以整理，排了一定失敗
+            var resummarize = new[] { id, outcome.Created?.Id }.OfType<long>().Where(Db.HasNotesSource).ToList();
+            if (resummarize.Count == 0) { }
+            else if (Settings.SummarizerReady)
             {
-                Db.Enqueue(id, JobKind.Summarize);
-                if (outcome.Created?.Id is long createdId) Db.Enqueue(createdId, JobKind.Summarize);
+                foreach (var meetingId in resummarize) Db.Enqueue(meetingId, JobKind.Summarize);
                 Runner.Wake();
                 message += L.T("。會議紀錄正在重新整理");
             }
@@ -190,6 +193,12 @@ public sealed partial class AppController
         }
     }
 
+    /// <summary>換掉的錄音還留在伺服器上的（轉到一半失敗、取消的）請它刪掉；送不出去不管，過期會自己清</summary>
+    void RemoveServerJobs(List<string> ids)
+    {
+        if (Enterprise is { } enterprise) foreach (var remoteId in ids) _ = ServerTranscriber.Remove(enterprise, remoteId);
+    }
+
     /// <summary>「還原成編輯前的樣子…」：可以的話回傳 true（畫面打開確認）；沒編輯過、不能動時說明（R107.8）</summary>
     public bool RequestRestoreEdit(long id)
     {
@@ -236,6 +245,7 @@ public sealed partial class AppController
         {
             ReleasingAudio?.Invoke(id);
             if (Db.RestoreEdit(id) is not { } outcome) return;
+            RemoveServerJobs(outcome.ServerJobs);
             if (outcome.CurrentAudio.Length > 0)
             {
                 var current = Paths.AudioRelative(outcome.CurrentAudio);

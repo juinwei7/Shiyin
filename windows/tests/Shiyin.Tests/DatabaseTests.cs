@@ -320,7 +320,8 @@ public sealed class DatabaseTests : IDisposable
                     var outcome = db.ApplyEdit(Id(op), new EditPlan(pieces), cut, op.Str("splitTitle") ?? "", null);
                     Result(op, new JNode.Obj().Add("created", outcome?.Created?.Id is long created ? new JNode.Int(created) : JNode.NullValue)
                         .Add("firstEdit", JNode.Of(outcome?.FirstEdit ?? false))
-                        .Add("documentCopies", new JNode.Arr((outcome?.DocumentCopies ?? []).Select(d => (JNode)new JNode.Arr(new List<JNode> { new JNode.Str(d.From), new JNode.Str(d.To) })))));
+                        .Add("documentCopies", new JNode.Arr((outcome?.DocumentCopies ?? []).Select(d => (JNode)new JNode.Arr(new List<JNode> { new JNode.Str(d.From), new JNode.Str(d.To) }))))
+                        .Add("serverJobs", new JNode.Arr((outcome?.ServerJobs ?? []).Select(x => (JNode)new JNode.Str(x)))));
                     break;
                 }
                 case "restoreEdit":   // 還原成編輯前的樣子（M§81.3）
@@ -329,7 +330,7 @@ public sealed class DatabaseTests : IDisposable
                     static JNode Longs(IEnumerable<long> xs) => new JNode.Arr(xs.Select(x => (JNode)new JNode.Int(x)));
                     Result(op, r is null ? JNode.NullValue : new JNode.Obj().Add("trashed", Longs(r.Trashed)).Add("untrashed", Longs(r.Untrashed))
                         .Add("removedDocuments", new JNode.Arr(r.RemovedDocuments.Select(d => (JNode)new JNode.Str(d)))).Add("editsAudio", r.EditsAudio)
-                        .Add("restoredAudio", r.RestoredAudio));
+                        .Add("restoredAudio", r.RestoredAudio).Add("serverJobs", new JNode.Arr(r.ServerJobs.Select(x => (JNode)new JNode.Str(x)))));
                     break;
                 }
                 // 人物頁（M§60.1、design-windows §11.22）：「我」、一起開過的會議、負責的待辦

@@ -52,6 +52,8 @@ struct EditSnapshot: Codable {
     var documentIds: [Int64]
     /// 會議中的畫面的時間（design §83.7）：還原時放回這場、改回原本的時間；沒有畫面時不寫（快照跟以前一樣）
     var screens: [ScreenTime]? = nil
+    /// 第一次編輯前這場最後一個工作的 id：還原時刪掉它之後的（§81.3）。這次修正之前存的快照沒有，照時間分
+    var lastJobId: Int64? = nil
 
     struct ScreenTime: Codable { var id: Int64; var at: Double }
 }
@@ -65,6 +67,8 @@ extension AppDatabase {
         var firstEdit: Bool
         /// 合併時複製過來的參考文件：documents/ 底下的來源 → 目的
         var documentCopies: [(from: String, to: String)]
+        /// 編輯前的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉
+        var serverJobs: [String]
     }
 
     struct RestoreOutcome {
@@ -76,6 +80,8 @@ extension AppDatabase {
         var trashed: [Int64]
         var untrashed: [Int64]
         var removedDocuments: [String]
+        /// 編輯後的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉
+        var serverJobs: [String]
     }
 
     func editRecord(_ meetingId: Int64) throws -> MeetingEditRecord? {
@@ -127,6 +133,7 @@ extension AppDatabase {
             }
             record!.editedAt = now
             record!.mergedFrom = MeetingEditRecord.encodeIds(record!.mergedIds + others.filter { !record!.mergedIds.contains($0) })
+            let serverJobs = try Self.forgetTranscriptions(db, id)
 
             // 說話者時間的比例（§81.1）：每個說話者正式逐字稿留下的長度 ÷ 原本的長度
             var spoken: [Int64: [Int: (before: Double, after: Double)]] = [:]
@@ -278,7 +285,7 @@ extension AppDatabase {
                 meeting = try Meeting.fetchOne(db, key: id) ?? meeting
             }
             try record!.save(db)
-            return EditOutcome(meeting: meeting, created: created, firstEdit: firstEdit, documentCopies: documentCopies)
+            return EditOutcome(meeting: meeting, created: created, firstEdit: firstEdit, documentCopies: documentCopies, serverJobs: serverJobs)
         }
     }
 
@@ -290,6 +297,13 @@ extension AppDatabase {
                   let snapshot = try? JSONDecoder().decode(EditSnapshot.self, from: Data(record.snapshot.utf8)) else { return nil }
             let now = Clock.now()
             let currentAudio = meeting.audioFile
+            // 編輯之後的工作（整理失敗、重新轉錄…）做的是編輯過的那一份：刪掉，狀態、失敗的提示回到編輯前（§81.3）
+            let serverJobs = try Self.forgetTranscriptions(db, id)
+            if let last = snapshot.lastJobId {
+                try db.execute(sql: "DELETE FROM jobs WHERE meeting_id = ? AND id > ?", arguments: [id, last])
+            } else {
+                try db.execute(sql: "DELETE FROM jobs WHERE meeting_id = ? AND created_at >= ?", arguments: [id, record.createdAt])
+            }
 
             try Self.unindexSegments(db, meetingId: id)
             try db.execute(sql: "DELETE FROM segments WHERE meeting_id = ?", arguments: [id])
@@ -367,8 +381,18 @@ extension AppDatabase {
             }
             _ = try MeetingEditRecord.deleteOne(db, key: id)
             return RestoreOutcome(currentAudio: currentAudio, editsAudio: record.audioFile, restoredAudio: meeting.audioFile,
-                                  trashed: trashed, untrashed: untrashed, removedDocuments: removedDocuments)
+                                  trashed: trashed, untrashed: untrashed, removedDocuments: removedDocuments, serverJobs: serverJobs)
         }
+    }
+
+    /// 這場的轉錄工作記的都是換掉之前的錄音（伺服器上的工作、只轉到第幾秒）：清掉，不然「重試」會拿回那一份的逐字稿（§81.1）。
+    /// 回傳還留在伺服器上的（沒做完的；做完的存好逐字稿時就刪了）
+    private static func forgetTranscriptions(_ db: Database, _ meetingId: Int64) throws -> [String] {
+        let jobs = try Job.filter(Column("meeting_id") == meetingId && Column("kind") == JobKind.transcribe.rawValue && Column("payload") != nil)
+            .order(Column("id")).fetchAll(db)
+        try db.execute(sql: "UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe'", arguments: [meetingId])
+        return jobs.filter { $0.status != .done }
+            .compactMap { try? JSONDecoder().decode(TranscribePayload.self, from: Data(($0.payload ?? "").utf8)).remoteId }
     }
 
     private static func snapshot(_ db: Database, _ meeting: Meeting) throws -> String {
@@ -387,6 +411,7 @@ extension AppDatabase {
             documentIds: try Int64.fetchAll(db, sql: "SELECT id FROM documents WHERE meeting_id = ? ORDER BY id", arguments: [id]))
         let screens = try MeetingDocument.filter(Column("meeting_id") == id && Column("at") != nil).order(Column("id")).fetchAll(db)
         snapshot.screens = screens.isEmpty ? nil : screens.map { EditSnapshot.ScreenTime(id: $0.id!, at: $0.at!) }
+        snapshot.lastJobId = try Int64.fetchOne(db, sql: "SELECT COALESCE(MAX(id), 0) FROM jobs WHERE meeting_id = ?", arguments: [id])
         return String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
     }
 

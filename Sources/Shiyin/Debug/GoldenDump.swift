@@ -1461,11 +1461,11 @@ enum GoldenDump {
                 let outcome = try db.applyEdit(id(op), plan: EditPlan(pieces: pieces), cut: op["cut"].flatMap { $0 is NSNull ? nil : double($0) },
                                                splitTitle: op["splitTitle"] as? String ?? "", audioExtension: nil)
                 w.json(file!, ["created": outcome?.created?.id.map { $0 as Any } ?? NSNull(), "firstEdit": outcome?.firstEdit ?? false,
-                               "documentCopies": outcome?.documentCopies.map { [$0.from, $0.to] } ?? []] as Object)
+                               "documentCopies": outcome?.documentCopies.map { [$0.from, $0.to] } ?? [], "serverJobs": outcome?.serverJobs ?? []] as Object)
             case "restoreEdit":   // 還原成編輯前的樣子（§81.3）
                 let r = try db.restoreEdit(id(op))
                 w.json(file!, r.map { ["trashed": $0.trashed, "untrashed": $0.untrashed, "removedDocuments": $0.removedDocuments,
-                                       "editsAudio": $0.editsAudio, "restoredAudio": $0.restoredAudio] as Object } ?? NSNull())
+                                       "editsAudio": $0.editsAudio, "restoredAudio": $0.restoredAudio, "serverJobs": $0.serverJobs] as Object } ?? NSNull())
             case "enrollVoiceprint":   // 我的聲音（design §56.1）：人物頁的「我」（§60.1）
                 _ = try db.enrollVoiceprint(name: op["name"] as? String ?? "", embedding: (op["embedding"] as? [Double] ?? []).map { Float($0) })
             case "peopleOverview":   // 人物頁（design §60.1）：側欄的人物列表

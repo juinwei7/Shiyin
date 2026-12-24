@@ -3054,6 +3054,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 | 長度、開始時間 | `duration_seconds` 是片段長度的總和；裁掉開頭時 `created_at` 加上開頭裁掉的秒數（會議真正開始的時間，合併排先後也用它） |
 | 搜尋索引 | 這場會議的列全部重建 |
 | 說話者的復原（`speaker_undo`） | 刪掉（快照對不上，同 §64） |
+| 轉錄工作記的（`jobs.payload`：伺服器上的工作、只轉到第幾秒、整場確認的語言） | 清掉（R107.12、D282）：都是換掉之前的錄音的，留著的話「重試」會拿回那一份的逐字稿，或只轉前面一段。沒做完、還留在伺服器上的（`EditOutcome.serverJobs`）請伺服器刪掉，送不出去不管（過期會自己清）。工作的狀態不動，失敗的照樣可以重試 |
 | 提問紀錄（`questions`） | 不動（是當時的問答；裡面的時間點可能對不上，跟重新轉錄一樣） |
 
 ### 81.2 錄音（`AudioEdit.compose(pieces) -> URL`，背景執行）
@@ -3067,10 +3068,10 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 81.3 還原（R107.8，D179、D180）
 
 - 資料（migration v15）：`meeting_edits(meeting_id INTEGER PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE, snapshot TEXT NOT NULL, audio_file TEXT NOT NULL, split_into TEXT NOT NULL DEFAULT '[]', merged_from TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, edited_at TEXT NOT NULL)`。
-- `snapshot`（JSON）：編輯前這場會議的欄位（`duration_seconds`、`audio_file`、`user_notes`、`notes`、`notes_by`、`notes_draft`、`created_at`）和所有句子（含精簡版、校正建議）、標記重點、說話者、參考文件的 id。`audio_file` 是 `audio/edits/` 裡的檔名（沒有錄音的會議是空字串）。
+- `snapshot`（JSON）：編輯前這場會議的欄位（`duration_seconds`、`audio_file`、`user_notes`、`notes`、`notes_by`、`notes_draft`、`created_at`）和所有句子（含精簡版、校正建議）、標記重點、說話者、參考文件的 id、這場最後一個工作的 id（`lastJobId`，2026-12-24 之前存的快照沒有）。`audio_file` 是 `audio/edits/` 裡的檔名（沒有錄音的會議是空字串）。
 - **只留第一次編輯前的樣子**：已經有快照的會議再編輯，快照不變，只更新 `edited_at`、把新的 `split_into`／`merged_from` 加進去；錄音也只搬第一次的（之後的舊檔直接刪）。從逐字稿右鍵「從這裡分成兩場…」（§64）也走同一套，所以分成兩場也能還原（D180 取代 D170）。
 - 會議頁「更多」：有快照時多一項「還原成編輯前的樣子…」（後面小字「還有 N 天」）。確認：「會議會回到編輯前的樣子（原本 58 分鐘）。編輯之後對逐字稿、說話者、筆記的修改會不見。」；有分出去的會議時加一句「分出去的「X」會移到垃圾桶」，有合併進來的加「合併進來的「Y」會從垃圾桶還原」（已經永久刪除的就不寫）。
-- 還原（一個交易）：照快照放回欄位、句子、標記、說話者，刪掉編輯後加進來的參考文件；錄音從 `audio/edits/` 搬回來、刪掉現在的；`split_into` 的會議移到垃圾桶（還在的話），`merged_from` 的會議從垃圾桶還原（還在的話）；刪掉 `meeting_edits` 那一列。現在的會議紀錄存成舊版本（原因「還原編輯前」），放回快照裡的那份。
+- 還原（一個交易）：照快照放回欄位、句子、標記、說話者，刪掉編輯後加進來的參考文件；錄音從 `audio/edits/` 搬回來、刪掉現在的；`split_into` 的會議移到垃圾桶（還在的話），`merged_from` 的會議從垃圾桶還原（還在的話）；刪掉 `meeting_edits` 那一列。編輯之後的工作（`id > lastJobId`；快照沒有這一欄的照時間，`created_at >= meeting_edits.created_at`）刪掉，狀態、失敗的提示回到編輯前（R107.12、D282）；編輯前的轉錄工作記的在編輯時就清掉了，所以還原後「最後 N 分鐘沒有人說話，沒有轉錄」的提示不會回來，重試是整段重轉。現在的會議紀錄存成舊版本（原因「還原編輯前」），放回快照裡的那份。
 - 30 天：`edited_at` 超過 30 天就刪掉 `audio/edits/` 的檔和那一列（跟清垃圾桶同一個時機）。永久刪除會議時一起刪。
 - 擋：同 §81.5。
 
@@ -3115,7 +3116,7 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 鍵盤（R107.9）：空白鍵播放／暫停；← → 移播放頭 1 秒（⇧ 10 秒）；焦點在把手、選取的範圍時 ← → 移 0.1 秒（⇧ 1 秒）；Delete 刪掉選取的範圍；Return 套用、Esc 取消。
 - 輔助使用：時間軸是可以調整的元素（唸「播放位置 12:34，共 41:20」）；把手各是一個可以調整的元素（「開頭 00:00」「結尾 58:10」）；刪掉的段落各是一個按鈕（「刪掉的段落 12:00 到 18:50，按一下恢復」）。
 - 套用：沒有改動時「套用…」按不了。確認（`ConfirmSheet`，說明是「・」開頭的好幾行時畫成條列、換行對齊）：「套用這些改動？」說明寫會怎樣（剩幾分鐘、刪掉幾句、幾個標記重點；分成兩場、合併的結果；會議紀錄會重新整理，舊的留在版本紀錄；30 天內可以在「更多」還原）。有未存的改動時按取消、✕ 或 Esc：「放棄這些改動？」。
-- 套用時：會議頁上方顯示「正在套用編輯…」（同分成兩場的 `splittingMeeting`），這段時間這場會議不能開始其他工作。完成後整理工具設定好時排 `summarize`（分成兩場時兩場都排，同 §64）；沒設定時通知「會議紀錄要重新整理，設定好整理工具後按「重新整理」」。通知「已編輯「標題」」／「已分成兩場：「新的標題」」／「已合併「另一場的標題」」。
+- 套用時：會議頁上方顯示「正在套用編輯…」（同分成兩場的 `splittingMeeting`），這段時間這場會議不能開始其他工作。完成後整理工具設定好時排 `summarize`（分成兩場時兩場都排，同 §64）；沒設定時通知「會議紀錄要重新整理，設定好整理工具後按「重新整理」」。沒有正式逐字稿、也沒有筆記的那場（`hasNotesSource`，條件同整理工作自己的檢查）不排，兩場都沒有時通知不提會議紀錄（R107.12）。通知「已編輯「標題」」／「已分成兩場：「新的標題」」／「已合併「另一場的標題」」。
 
 ### 81.6 驗證、DEBUG、Windows
 

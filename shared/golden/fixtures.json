@@ -2226,7 +2226,16 @@
   {"op": "setMeetingVoice", "key": "zh", "person": "陳美玲", "on": true, "comment": "取名時沒勾的那位，事後打開"},
   {"op": "dumpTables", "file": "db/74-meeting-voice-on.json", "tables": ["speakers", "voiceprints"]},
   {"op": "peopleOverview", "file": "db/75-people-voices.json"},
-  {"op": "personMeetings", "file": "db/76-person-meetings-voices.json"}
+  {"op": "personMeetings", "file": "db/76-person-meetings-voices.json"},
+  {"op": "enqueue", "key": "yue", "kind": "transcribe", "payload": "{\"until\":120,\"remoteId\":\"srv-before\"}", "comment": "編輯會議換掉錄音（R107.12、M§81.1）：之前的轉錄工作記的（只轉到第幾秒、伺服器上的工作）清掉，還留在伺服器上的要刪"},
+  {"op": "cancelJobs", "key": "yue", "file": "db/77-cancel.json"},
+  {"op": "applyEdit", "key": "yue", "pieces": [["yue", 0, 10]], "cut": null, "file": "db/78-edit-jobs-result.json"},
+  {"op": "enqueue", "key": "yue", "kind": "transcribe", "payload": "{\"remoteId\":\"srv-after\"}"},
+  {"op": "enqueue", "key": "yue", "kind": "summarize"},
+  {"op": "cancelJobs", "key": "yue", "file": "db/79-cancel.json"},
+  {"op": "dumpTables", "file": "db/80-edited-jobs.json", "tables": ["jobs"]},
+  {"op": "restoreEdit", "key": "yue", "file": "db/81-restore-jobs-result.json", "comment": "還原（M§81.3）：編輯之後的工作刪掉，狀態回到編輯前"},
+  {"op": "dumpTables", "file": "db/82-restored-jobs.json", "tables": ["jobs"]}
  ],
  "editPlanCases": [
   {"key": "trim-and-delete", "pieces": [[1, 2, 20], [1, 30, 55]],
