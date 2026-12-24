@@ -180,9 +180,10 @@ extension AppModel {
         applyingEdit = id
         defer { applyingEdit = nil }
         do {
-            // 編輯前的錄音要在，才動現在這份（R107.13）
+            // 編輯前的錄音要在，才動現在這份（R107.13）。現在也沒有錄音檔的（自己刪掉的）照樣還原逐字稿
             guard let record = try db.editRecord(id) else { return }
-            if !record.audioFile.isEmpty, !FileManager.default.fileExists(atPath: Paths.audioDir.appendingPathComponent(record.audioFile).path) {
+            let hasOriginal = !record.audioFile.isEmpty && FileManager.default.fileExists(atPath: Paths.audioDir.appendingPathComponent(record.audioFile).path)
+            if !record.audioFile.isEmpty, !hasOriginal, try db.meeting(id)?.hasAudio == true {
                 errorMessage = String(localized: "還原失敗：\(String(localized: "找不到編輯前的錄音"))")
                 return
             }
@@ -193,7 +194,7 @@ extension AppModel {
             outcome.trashed.forEach { runner.cancel(meetingId: $0) }
             let fm = FileManager.default
             if !outcome.currentAudio.isEmpty { try? fm.removeItem(at: Paths.audioDir.appendingPathComponent(outcome.currentAudio)) }
-            if !outcome.editsAudio.isEmpty {
+            if hasOriginal {
                 let destination = Paths.audioDir.appendingPathComponent(outcome.restoredAudio)
                 try? fm.removeItem(at: destination)
                 try fm.moveItem(at: Paths.audioDir.appendingPathComponent(outcome.editsAudio), to: destination)

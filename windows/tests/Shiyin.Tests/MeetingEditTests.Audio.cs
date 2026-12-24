@@ -186,6 +186,79 @@ public sealed partial class MeetingEditTests
         Assert.Empty(Leftovers());
     }
 
+    /// <summary>
+    /// 編輯停在一半、原始錄音還在原位，之後重新轉錄壓縮過（wav → m4a，這裡反過來）：副檔名跟紀錄記的不同，再編輯一次也不能把它刪掉。
+    /// 收起來之前先改紀錄，停在中間下次接著做完
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OriginalSurvivesAnotherExtension(bool interrupted)
+    {
+        var controller = Controller();
+        var id = SeedTrimMeeting();
+        var (before, original) = (Snapshot(id), File.ReadAllBytes(Current(id)));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 2, 50)]), null);
+        File.Move(Kept(id), Current(id), overwrite: true);
+        db.SetEditAudio(id, $"{id}.m4a");
+        if (interrupted)
+        {
+            File.Move(Current(id), Aside(id));
+            File.WriteAllText(Current(id), "edited");
+            controller.RecoverEditedAudio();
+        }
+        else await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 1, 40)]), null);
+        Assert.Equal(original, File.ReadAllBytes(Kept(id)));
+        Assert.Equal($"edits/{id}.wav", db.EditRecord(id)!.AudioFile);
+        Assert.Empty(Leftovers());
+
+        await controller.RestoreMeetingEdit(id);
+        Assert.Empty(errors);
+        Assert.Equal(before, Snapshot(id));
+        Assert.Equal(original, File.ReadAllBytes(Current(id)));
+        Assert.Empty(Directory.GetFiles(paths.EditsAudio));
+    }
+
+    /// <summary>編輯前的錄音移開後被別的程式開著、收不起來：這時還原要停下來。只剪掉一秒的長度看起來一樣，不能把編輯過的當成編輯前的</summary>
+    [Fact]
+    public async Task RestoreWaitsForTheStuckOriginal()
+    {
+        var controller = Controller();
+        var id = SeedTrimMeeting();
+        var (before, original) = (Snapshot(id), File.ReadAllBytes(Current(id)));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 58)]), null);
+        File.Move(Kept(id), Aside(id));
+        var now = Snapshot(id);
+        using (new Locked(Aside(id))) await controller.RestoreMeetingEdit(id);
+        Assert.Equal([$"還原失敗：{InUse}"], errors);
+        Assert.Equal(now, Snapshot(id));
+
+        await controller.RestoreMeetingEdit(id);
+        Assert.Single(errors);
+        Assert.Equal(before, Snapshot(id));
+        Assert.Equal(original, File.ReadAllBytes(Current(id)));
+        Assert.Empty(Leftovers());
+    }
+
+    /// <summary>錄音檔自己刪掉了（編輯前就沒有、編輯後才刪）：沒有錄音可以對，照樣還原逐字稿</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestoreWithoutAnyRecording(bool missingBeforeEdit)
+    {
+        var controller = Controller();
+        var id = SeedTrimMeeting();
+        var before = Snapshot(id);
+        if (missingBeforeEdit) File.Delete(Current(id));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 2, 50)]), null);
+        Assert.NotEqual(before, Snapshot(id));
+        if (!missingBeforeEdit) foreach (var file in new[] { Current(id), Kept(id) }) File.Delete(file);
+        await controller.RestoreMeetingEdit(id);
+        Assert.Empty(errors);
+        Assert.Equal(before, Snapshot(id));
+        Assert.Null(db.EditRecord(id));
+    }
+
     /// <summary>編輯前的錄音真的不見了：說找不到、停下來，現在的逐字稿和錄音留著（原本會把現在的錄音刪掉）</summary>
     [Fact]
     public async Task RestoreWithoutTheOriginalChangesNothing()

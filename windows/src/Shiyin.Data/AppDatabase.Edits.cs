@@ -89,6 +89,10 @@ public sealed partial class AppDatabase
         return Read(db => db.Query("SELECT * FROM meeting_edits WHERE edited_at < ?", cutoff).Select(ToEditRecord).ToList());
     }
 
+    /// <summary>編輯前的錄音換了副檔名（編輯停在一半，重新轉錄後壓縮過）：紀錄、快照跟著改，還原才找得到</summary>
+    public void SetEditAudio(long meetingId, string audioFile) => Write(db =>
+        db.Execute("UPDATE meeting_edits SET audio_file = ?, snapshot = json_set(snapshot, '$.audioFile', ?) WHERE meeting_id = ?", "edits/" + audioFile, audioFile, meetingId));
+
     public void DeleteEditRecord(long meetingId) => Write(db => db.Execute("DELETE FROM meeting_edits WHERE meeting_id = ?", meetingId));
 
     /// <summary>DEBUG 的 editage：把最後編輯的時間改早，測 30 天的清除</summary>
