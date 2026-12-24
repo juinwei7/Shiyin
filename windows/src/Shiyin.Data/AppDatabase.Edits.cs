@@ -364,6 +364,13 @@ public sealed partial class AppDatabase
         meeting.CreatedAt = snapshot.Str("createdAt") ?? meeting.CreatedAt;
         meeting.MeetingDate = snapshot.Str("meetingDate") ?? meeting.MeetingDate;
         meeting.Participants = snapshot.Str("participants") ?? meeting.Participants;
+        if (snapshot.Str("language") is { } language)
+        {
+            meeting.Language = language;
+            meeting.LanguageSource = snapshot.Str("languageSource") ?? meeting.LanguageSource;
+            meeting.DetectedFrom = snapshot.Str("detectedFrom");
+        }
+        meeting.SharedId = snapshot.Str("sharedId") ?? meeting.SharedId;
         meeting.AudioFile = record.AudioFile.Length == 0 ? "" : snapshot.Str("audioFile") ?? "";
         meeting.UpdatedAt = now;
         UpdateMeetingRow(db, meeting);
@@ -483,7 +490,11 @@ public sealed partial class AppDatabase
         if (meeting.NotesBy is { } by) snapshot.Add("notesBy", by);
         snapshot.Add("notesDraft", new JNode.Int(meeting.NotesDraft)).Add("createdAt", meeting.CreatedAt).Add("meetingDate", meeting.MeetingDate)
             .Add("participants", meeting.Participants).Add("lines", lines).Add("bookmarks", bookmarks).Add("speakers", speakers).Add("documentIds", documents)
-            .Add("lastJobId", new JNode.Int((long)db.Scalar("SELECT COALESCE(MAX(id), 0) FROM jobs WHERE meeting_id = ?", id)!));
+            .Add("lastJobId", new JNode.Int((long)db.Scalar("SELECT COALESCE(MAX(id), 0) FROM jobs WHERE meeting_id = ?", id)!))
+            // 編輯後重新轉錄可能照整場確認的結果換掉語言（M§138.3），合併時會清掉來自哪個分享（M§99.4）；6.4.1 以前存的快照沒有，還原時不動
+            .Add("language", meeting.Language).Add("languageSource", meeting.LanguageSource);
+        if (meeting.DetectedFrom is { } from) snapshot.Add("detectedFrom", from);
+        if (meeting.SharedId is { } shared) snapshot.Add("sharedId", shared);
         return SwiftJsonWriter.Write(snapshot, sortKeys: false, escapeSlashes: true);
     }
 

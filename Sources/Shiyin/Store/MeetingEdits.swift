@@ -54,6 +54,11 @@ struct EditSnapshot: Codable {
     var screens: [ScreenTime]? = nil
     /// 第一次編輯前這場最後一個工作的 id：還原時刪掉它之後的（§81.3）。這次修正之前存的快照沒有，照時間分
     var lastJobId: Int64? = nil
+    /// 會議語言（編輯後重新轉錄可能照整場確認的結果換掉，design §138.3）、來自哪個分享（合併時清掉，§99.4）。6.4.1 以前存的快照沒有，還原時不動
+    var language: String? = nil
+    var languageSource: String? = nil
+    var detectedFrom: String? = nil
+    var sharedId: String? = nil
 
     struct ScreenTime: Codable { var id: Int64; var at: Double }
 }
@@ -377,6 +382,12 @@ extension AppDatabase {
             meeting.createdAt = snapshot.createdAt
             meeting.meetingDate = snapshot.meetingDate
             meeting.participants = snapshot.participants
+            if let language = snapshot.language {
+                meeting.language = language
+                meeting.languageSource = snapshot.languageSource ?? meeting.languageSource
+                meeting.detectedFrom = snapshot.detectedFrom
+            }
+            if let shared = snapshot.sharedId { meeting.sharedId = shared }
             meeting.audioFile = record.audioFile.isEmpty ? "" : snapshot.audioFile
             meeting.updatedAt = now
             try meeting.update(db)
@@ -475,6 +486,10 @@ extension AppDatabase {
         let screens = try MeetingDocument.filter(Column("meeting_id") == id && Column("at") != nil).order(Column("id")).fetchAll(db)
         snapshot.screens = screens.isEmpty ? nil : screens.map { EditSnapshot.ScreenTime(id: $0.id!, at: $0.at!) }
         snapshot.lastJobId = try Int64.fetchOne(db, sql: "SELECT COALESCE(MAX(id), 0) FROM jobs WHERE meeting_id = ?", arguments: [id])
+        snapshot.language = meeting.language
+        snapshot.languageSource = meeting.languageSource
+        snapshot.detectedFrom = meeting.detectedFrom
+        snapshot.sharedId = meeting.sharedId
         return String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
     }
 

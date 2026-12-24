@@ -586,6 +586,31 @@ public sealed partial class MeetingEditTests : IDisposable
         Assert.Equal(before, db.LatestJob(id)!.Id);
     }
 
+    /// <summary>合併清掉來自哪個分享、編輯後重新轉錄換掉會議語言：還原時放回編輯前的；以前存的快照沒有記，不動現在的</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RestoreBringsBackLanguageAndShare(bool recorded)
+    {
+        var id = SeedTrimMeeting();
+        var other = SeedTrimMeeting();
+        var before = db.Meeting(id)!;
+        (before.Language, before.LanguageSource, before.DetectedFrom, before.SharedId) = ("en", "detected", "zh", "share");
+        db.UpdateMeeting(before);
+        db.ApplyEdit(id, new EditPlan([new(id, 0, 59), new(other, 0, 20)]), null, "", null);
+        Assert.Null(db.Meeting(id)!.SharedId);
+        db.SetLanguage(id, MeetingLanguage.Ja, LanguageSource.Detected, MeetingLanguage.En);
+        if (!recorded)
+        {
+            var snapshot = System.Text.Json.Nodes.JsonNode.Parse(db.EditRecord(id)!.Snapshot)!.AsObject();
+            Assert.All(new[] { "language", "languageSource", "detectedFrom", "sharedId" }, key => Assert.True(snapshot.Remove(key)));
+            db.Write(d => d.Execute("UPDATE meeting_edits SET snapshot = ? WHERE meeting_id = ?", snapshot.ToJsonString(), id));
+        }
+        Assert.NotNull(db.RestoreEdit(id));
+        var after = db.Meeting(id)!;
+        Assert.Equal(recorded ? ("en", "detected", "zh", "share") : ("ja", "detected", "en", null), (after.Language, after.LanguageSource, after.DetectedFrom, after.SharedId));
+    }
+
     /// <summary>還沒有逐字稿、筆記的會議剪接、分成兩場不排整理（R107.7）：排了一定失敗；有筆記的照排</summary>
     [Fact]
     public async Task EditWithoutAnythingToSummarize()

@@ -3072,10 +3072,10 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 ### 81.3 還原（R107.8，D179、D180）
 
 - 資料（migration v15）：`meeting_edits(meeting_id INTEGER PRIMARY KEY REFERENCES meetings(id) ON DELETE CASCADE, snapshot TEXT NOT NULL, audio_file TEXT NOT NULL, split_into TEXT NOT NULL DEFAULT '[]', merged_from TEXT NOT NULL DEFAULT '[]', created_at TEXT NOT NULL, edited_at TEXT NOT NULL)`。
-- `snapshot`（JSON）：編輯前這場會議的欄位（`duration_seconds`、`audio_file`、`user_notes`、`notes`、`notes_by`、`notes_draft`、`created_at`）和所有句子（含精簡版、校正建議）、標記重點、說話者、參考文件的 id、這場最後一個工作的 id（`lastJobId`，2026-12-24 之前存的快照沒有）。`audio_file` 是 `audio/edits/` 裡的檔名（沒有錄音的會議是空字串）。
+- `snapshot`（JSON）：編輯前這場會議的欄位（`duration_seconds`、`audio_file`、`user_notes`、`notes`、`notes_by`、`notes_draft`、`created_at`）和所有句子（含精簡版、校正建議）、標記重點、說話者、參考文件的 id、這場最後一個工作的 id（`lastJobId`，2026-12-24 之前存的快照沒有）、會議語言（`language`、`languageSource`、`detectedFrom`）和來自哪個分享（`sharedId`；6.4.1 以前存的快照沒有，還原時不動）。`audio_file` 是 `audio/edits/` 裡的檔名（沒有錄音的會議是空字串）。
 - **只留第一次編輯前的樣子**：已經有快照的會議再編輯，快照不變，只更新 `edited_at`、把新的 `split_into`／`merged_from` 加進去；錄音也只搬第一次的（之後的舊檔直接刪）。從逐字稿右鍵「從這裡分成兩場…」（§64）也走同一套，所以分成兩場也能還原（D180 取代 D170）。
 - 會議頁「更多」：有快照時多一項「還原成編輯前的樣子…」（後面小字「還有 N 天」）。確認：「會議會回到編輯前的樣子（原本 58 分鐘）。編輯之後對逐字稿、說話者、筆記的修改會不見。」；有分出去的會議時加一句「分出去的「X」會移到垃圾桶」，有合併進來的加「合併進來的「Y」會從垃圾桶還原」（已經永久刪除的就不寫）。
-- 還原（一個交易）：照快照放回欄位、句子、標記、說話者，刪掉編輯後加進來的參考文件；錄音從 `audio/edits/` 搬回來、刪掉現在的；`split_into` 的會議移到垃圾桶（還在的話；排著、在跑的工作取消，同 `moveToTrash`），`merged_from` 的會議從垃圾桶還原（還在的話）；刪掉 `meeting_edits` 那一列。編輯之後的工作（`id > lastJobId`；快照沒有這一欄的照時間，`created_at >= meeting_edits.created_at`）刪掉，狀態、失敗的提示回到編輯前（R107.12、D282）；編輯前的轉錄工作記的在編輯時就清掉了，所以還原後「最後 N 分鐘沒有人說話，沒有轉錄」的提示不會回來，重試是整段重轉。現在的會議紀錄存成舊版本（原因「還原編輯前」），放回快照裡的那份。
+- 還原（一個交易）：照快照放回欄位、句子、標記、說話者，刪掉編輯後加進來的參考文件；錄音從 `audio/edits/` 搬回來、刪掉現在的；`split_into` 的會議移到垃圾桶（還在的話；排著、在跑的工作取消，同 `moveToTrash`），`merged_from` 的會議從垃圾桶還原（還在的話）；刪掉 `meeting_edits` 那一列。編輯之後的工作（`id > lastJobId`；快照沒有這一欄的照時間，`created_at >= meeting_edits.created_at`）刪掉，狀態、失敗的提示回到編輯前（R107.12、D282）；編輯前的轉錄工作記的在編輯時就清掉了，所以還原後「最後 N 分鐘沒有人說話，沒有轉錄」的提示不會回來，重試是整段重轉。會議語言（編輯後重新轉錄時整場確認可能換掉，§138.3）、來自哪個分享（合併時清掉，§99.4）照快照放回去（標準答案 `db/98～101`）。現在的會議紀錄存成舊版本（原因「還原編輯前」），放回快照裡的那份。
 - 30 天：`edited_at` 超過 30 天就刪掉 `audio/edits/` 的檔和那一列（跟清垃圾桶同一個時機）。永久刪除會議時一起刪。
 - 原始錄音一定留著（R107.13、D283）：`audio/edits/` 應該有原本的錄音卻沒有時（資料庫改了、還沒搬就被關掉），再編輯一次把現在這份放進去，不刪（`replaceAudio`）；還原前先確認編輯前的錄音在，不在就說「還原失敗：找不到編輯前的錄音」、什麼都不動，現在也沒有錄音檔的照樣還原逐字稿；清過期的時候會議還在的檔不刪，現在的錄音不見了就放回去（還原到一半被關掉，`purgeExpiredEdits`）。Windows 上被開著的檔案搬不動，另外先把錄音移開才改資料庫（W§11.40）。
 - 擋：同 §81.5。

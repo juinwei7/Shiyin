@@ -2253,7 +2253,14 @@
   {"op": "enqueue", "key": "ko", "kind": "summarize", "payload": "{\"draft\":true}", "comment": "草稿紀錄排在沒成功的轉錄後面（狀態不看草稿，M§21.3）"},
   {"op": "cancelJobs", "key": "ko", "file": "db/95-cancel.json"},
   {"op": "applyEdit", "key": "ko", "pieces": [["ko", 0, 5]], "cut": null, "file": "db/96-edit-after-draft-result.json", "comment": "剪接後沒成功的轉錄還在，不用再補一個"},
-  {"op": "dumpTables", "file": "db/97-untranscribed-again-jobs.json", "tables": ["jobs"]}
+  {"op": "dumpTables", "file": "db/97-untranscribed-again-jobs.json", "tables": ["jobs"]},
+  {"op": "setTrashed", "key": "en", "trashed": false},
+  {"op": "setMeeting", "key": "en", "language": "en", "languageSource": "detected", "detectedFrom": "zh", "sharedId": "share-en", "comment": "還原時放回會議語言、來自哪個分享（M§81.3）：合併清掉分享的連結，編輯後重新轉錄換掉語言"},
+  {"op": "applyEdit", "key": "en", "pieces": [["en", 0, 16.5], ["zh", 0, 5]], "cut": null, "file": "db/98-merge-shared-result.json"},
+  {"op": "setMeeting", "key": "en", "language": "ja", "languageSource": "detected", "detectedFrom": "en"},
+  {"op": "dumpTables", "file": "db/99-merged-shared.json", "tables": ["meetings"]},
+  {"op": "restoreEdit", "key": "en", "file": "db/100-unmerge-shared-result.json"},
+  {"op": "dumpTables", "file": "db/101-unmerged-shared.json", "tables": ["meetings"]}
  ],
  "editPlanCases": [
   {"key": "trim-and-delete", "pieces": [[1, 2, 20], [1, 30, 55]],

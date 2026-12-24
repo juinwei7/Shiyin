@@ -211,6 +211,34 @@ final class MeetingEditJobsTests: ShiyinTestCase {
         XCTAssertEqual(try db.latestJob(id)?.id, before)
     }
 
+    /// 合併清掉來自哪個分享、編輯後重新轉錄換掉會議語言：還原時放回編輯前的；以前存的快照沒有記，不動現在的
+    func testRestoreBringsBackLanguageAndShare() throws {
+        let db = try makeDatabase()
+        for recorded in [true, false] {
+            let id = try meeting(db), other = try meeting(db)
+            var before = try XCTUnwrap(db.meeting(id))
+            (before.language, before.languageSource, before.detectedFrom, before.sharedId) = ("en", "detected", "zh", "share")
+            try db.updateMeeting(before)
+            _ = try db.applyEdit(id, plan: EditPlan(pieces: [.init(meetingId: id, start: 0, end: 40), .init(meetingId: other, start: 0, end: 20)]),
+                                 cut: nil, splitTitle: "", audioExtension: nil)
+            XCTAssertNil(try db.meeting(id)?.sharedId)
+            try db.setLanguage(id, .ja, source: .detected, detectedFrom: .en)
+            if !recorded {
+                try db.pool.write { d in
+                    let snapshot = try XCTUnwrap(try String.fetchOne(d, sql: "SELECT snapshot FROM meeting_edits WHERE meeting_id = ?", arguments: [id]))
+                    var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(snapshot.utf8)) as? [String: Any])
+                    for key in ["language", "languageSource", "detectedFrom", "sharedId"] { XCTAssertNotNil(object.removeValue(forKey: key)) }
+                    try d.execute(sql: "UPDATE meeting_edits SET snapshot = ? WHERE meeting_id = ?",
+                                  arguments: [String(decoding: try JSONSerialization.data(withJSONObject: object), as: UTF8.self), id])
+                }
+            }
+            XCTAssertNotNil(try db.restoreEdit(id))
+            let after = try XCTUnwrap(db.meeting(id))
+            XCTAssertEqual([after.language, after.languageSource, after.detectedFrom, after.sharedId],
+                           recorded ? ["en", "detected", "zh", "share"] : ["ja", "detected", "en", nil])
+        }
+    }
+
     /// 沒轉錄過的（只有即時逐字稿也算還沒）、沒有筆記：沒有東西可以整理，不排
     func testNothingToSummarize() throws {
         let db = try makeDatabase()

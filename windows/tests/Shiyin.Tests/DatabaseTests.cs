@@ -312,6 +312,19 @@ public sealed class DatabaseTests : IDisposable
                     break;
                 }
                 case "deleteMeeting": db.DeleteMeeting(Id(op)); break;
+                case "setMeeting":   // 直接改會議的欄位：語言（編輯後整場確認換掉的）、來自哪個分享
+                {
+                    var meeting = db.Meeting(Id(op))!;
+                    if (op.Str("language") is { } language)
+                    {
+                        meeting.Language = language;
+                        meeting.LanguageSource = op.Str("languageSource") ?? "manual";
+                        meeting.DetectedFrom = op.Str("detectedFrom");
+                    }
+                    if (op.Str("sharedId") is { } sharedId) meeting.SharedId = sharedId;
+                    db.UpdateMeeting(meeting);
+                    break;
+                }
                 // 編輯會議（M§81.1）：pieces 是 [會議的 key, 開始, 結束]，cut 是新時間軸上的切點
                 case "applyEdit":
                 {

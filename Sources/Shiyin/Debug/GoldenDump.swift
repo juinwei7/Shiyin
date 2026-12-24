@@ -1454,6 +1454,15 @@ enum GoldenDump {
                 if let file { w.json(file, ["deleted": deleted.map { $0.name as Any } ?? NSNull()]) }
             case "deleteMeeting":
                 try db.deleteMeeting(id(op))
+            case "setMeeting":   // 直接改會議的欄位：語言（編輯後整場確認換掉的）、來自哪個分享
+                var meeting = try db.meeting(id(op))!
+                if let language = op["language"] as? String {
+                    meeting.language = language
+                    meeting.languageSource = op["languageSource"] as? String ?? "manual"
+                    meeting.detectedFrom = op["detectedFrom"] as? String
+                }
+                if let shared = op["sharedId"] as? String { meeting.sharedId = shared }
+                try db.updateMeeting(meeting)
             case "applyEdit":   // 編輯會議（design §81.1）：pieces 是 [會議的 key, 開始, 結束]，cut 是新時間軸上的切點
                 let pieces = (op["pieces"] as? [[Any]] ?? []).map {
                     EditPlan.Piece(meetingId: ids[$0[0] as? String ?? ""] ?? 0, start: double($0[1]), end: double($0[2]))
