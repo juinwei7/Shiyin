@@ -7,6 +7,13 @@
 (() => {
   const demo = document.getElementById('demo');
   if (!demo) return;
+  // 示範的畫面由 /stage/ 的 script 放進來（docs/website.md §10.7）；沒載入時改顯示 <noscript> 裡的截圖
+  if (!demo.querySelector('.win')) {
+    const shot = demo.nextElementSibling;
+    if (shot?.localName === 'noscript') shot.outerHTML = shot.textContent;
+    demo.remove();
+    return;
+  }
   const D = JSON.parse(document.getElementById('demo-data').textContent);
   const frame = demo.querySelector('.demo-frame');
   const panBox = demo.querySelector('.demo-pan');

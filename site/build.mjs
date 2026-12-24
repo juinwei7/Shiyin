@@ -98,9 +98,9 @@ try {
   // 每一頁都有的：動畫和公告列的 script、平台判斷的 script、頂部公告列的最新版（docs/website.md §4.12）；iPhone 版上架那陣子公告列換成 iPhone 版（§22.2）
   setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform, cloudApi: cloudPages ? cloudApi : null });
   for (const lang of LANGS) {
-    await write(ROUTES.home(lang) + 'index.html', homePage({ lang, ...page, demo, platform }));
+    await write(ROUTES.home(lang) + 'index.html', await splitStage(homePage({ lang, ...page, demo, platform })));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
-    if (page.windows) await write(ROUTES.windows(lang) + 'index.html', windowsPage({ lang, ...page, platform }));
+    if (page.windows) await write(ROUTES.windows(lang) + 'index.html', await splitStage(windowsPage({ lang, ...page, platform })));
     // iPhone 版的頁面（docs/website.md §22.1）
     await write(ROUTES.iphone(lang) + 'index.html', iphonePage({ lang, ...page }));
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page, changelogScript }));
@@ -161,7 +161,7 @@ try {
     + (win ? `${content[lang].prefix}/download/windows ${win.x64.url} 302\n${content[lang].prefix}/download/windows-arm64 ${win.arm64.url} 302\n` : '')
     + `${content[lang].prefix}/download/iphone ${APP_STORE_URL} 302\n`).join('')
     + `/discord ${DISCORD} 302\n`);
-  await write('/robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${site}/sitemap.xml\n`);
+  await write('/robots.txt', `User-agent: *\nAllow: /\nDisallow: /stage/\n\nSitemap: ${site}/sitemap.xml\n`);
   // staging（shiyin-staging.weibuilds.com）的內容跟正式的官網一樣：整站 noindex，不讓搜尋引擎收成第二份（docs/website.md §14.1）
   if (site !== 'https://shiyin.weibuilds.com') await appendFile(path.join(out, '_headers'), '\n/*\n  X-Robots-Tag: noindex\n');
   await write('/sitemap.xml', sitemap(releases[0].date, win?.date, ios.date));
@@ -187,6 +187,21 @@ async function write(file, text) {
   const target = path.join(out, file);
   await mkdir(path.dirname(target), { recursive: true });
   await writeFile(target, text);
+}
+
+// 示範的畫面（首屏示範、功能段落的小動畫、範本的例子）搬出網頁，由 /stage/<雜湊>.js 放回原位（docs/website.md §10.7）：
+// 裡面是假的會議，佔首頁的字將近一半，搜尋引擎會當成這一頁的內容。robots.txt 不讓爬蟲抓 /stage/，訪客看到的畫面一樣
+async function splitStage(html) {
+  const parts = [];
+  const rest = html.replace(/<!--stage-->([\s\S]*?)<!--\/stage-->/g, (_, part) => `<div data-stage="${parts.push(part) - 1}"></div>`);
+  if (!parts.length || rest.includes('<!--stage-->')) throw new Error('示範的畫面沒有切乾淨（<!--stage--> 的記號）');
+  const js = `// 示範的畫面（site/build.mjs 的 splitStage）\n${JSON.stringify(parts)}.forEach((html, i) => { document.querySelector(\`[data-stage="\${i}"]\`).outerHTML = html; });\n`;
+  const file = `/stage/${createHash('sha256').update(js).digest('hex').slice(0, 10)}.js`;
+  await write(file, js);
+  // 要在 demo.js、motion.js 前面執行
+  const at = rest.indexOf('<script src=');
+  if (at < 0) throw new Error('找不到頁尾的 script，示範的畫面放不回去');
+  return `${rest.slice(0, at)}<script src="${file}"></script>\n${rest.slice(at)}`;
 }
 
 // 截圖換過卻沒重新產生 AVIF 時，網頁會顯示舊圖，所以直接讓建置失敗

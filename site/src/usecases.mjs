@@ -151,7 +151,7 @@ export function useCasesSection(lang) {
   ${radios}
   <div class="uc-bar">${tabs}</div>
   <div class="uc-cards">
-    ${cards}
+    <!--stage-->${cards}<!--/stage-->
   </div>
 </div>
 </section>`;

@@ -255,6 +255,8 @@ class Scene {
 
 /** 照欄寬縮放（減少動態效果時也要）；可以動的時候，捲到畫面裡（露出四成）才播，每個動畫播一次，之後用「重播」 */
 function scenes(): void {
+  // 示範的畫面（/stage/，docs/website.md §10.7）沒載入時，把空的框拿掉
+  for (const empty of document.querySelectorAll('[data-stage]')) empty.closest('.scene-wrap, .uc-tabs')?.remove();
   const players = new Map<Element, Scene>();
   for (const wrap of document.querySelectorAll<HTMLElement>('.scene-wrap')) {
     const root = wrap.querySelector<HTMLElement>('.scene')!;

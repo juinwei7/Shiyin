@@ -587,7 +587,7 @@ ${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).j
   return layout({
     lang, site, css: css + demo.css + scenesCss + usecasesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion,
     // 沒有 JavaScript 時藏起示範，改顯示 <noscript> 裡的截圖
-    head: '<noscript><style>.demo { display: none; } .scene-stage { width: auto; height: auto; } .sc-bar { flex-wrap: wrap; }</style></noscript>\n' + smartBanner + homeSchema({ lang, site, latest, faq }),
+    head: '<noscript><style>.demo, .scene-wrap, .uc-tabs { display: none; }</style></noscript>\n' + smartBanner + homeSchema({ lang, site, latest, faq }),
     scripts: `<script src="${demo.script}"></script>\n`,
   });
 }
@@ -709,7 +709,7 @@ ${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 </section>`;
   return layout({
     lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion,
-    head: '<noscript><style>.scene-stage { width: auto; height: auto; } .sc-bar { flex-wrap: wrap; }</style></noscript>\n' + windowsSchema({ lang, site, win }),
+    head: '<noscript><style>.scene-wrap { display: none; }</style></noscript>\n' + windowsSchema({ lang, site, win }),
   });
 }
 

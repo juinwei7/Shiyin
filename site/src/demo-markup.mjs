@@ -212,7 +212,7 @@ export function demoSection(lang, { fallback }) {
   };
   return `<div class="demo" id="demo">
 <div class="demo-frame"><div class="demo-pan"><div class="stage" aria-hidden="true">
-${windowMarkup(d)}
+<!--stage-->${windowMarkup(d)}<!--/stage-->
 </div></div></div>
 <div class="demo-bar" role="group" aria-label="${esc(d.controls.label)}">
   <button class="d-play" type="button" aria-label="${esc(d.controls.pause)}"><svg class="i-pause" viewBox="0 0 16 16" aria-hidden="true"><rect x="4" y="3" width="2.7" height="10" rx=".8"/><rect x="9.3" y="3" width="2.7" height="10" rx=".8"/></svg><svg class="i-play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.6 2.6v10.8L13.2 8z"/></svg><svg class="i-replay" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 8.6a4.9 4.9 0 1 0 1.5-3.9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M2.6 2.4v3.4H6z"/></svg><i class="d-fill"></i><span class="d-label">${esc(d.controls.watch)}</span></button>

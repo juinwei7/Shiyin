@@ -194,7 +194,7 @@ export function sceneHtml(lang, id, label, { windows = false } = {}) {
   return `<div class="scene-wrap">
 <div class="scene" data-scene="${id}" role="img" aria-label="${esc(label)}">
 <div class="scene-stage" aria-hidden="true">
-${BUILD[id](s, { windows })}
+<!--stage-->${BUILD[id](s, { windows })}<!--/stage-->
 </div>
 </div>
 <button class="scene-replay" type="button" hidden>${esc(s.replay)}</button>
