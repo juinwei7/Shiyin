@@ -19,6 +19,8 @@ public sealed class EditPreviewSource : IDisposable
     readonly PlanPcmStream stream;
     readonly int rate;
     TimeSpan position;
+    /// <summary>放掉了，晚到的事件不能再讀（同 MixedAudioSource）</summary>
+    bool closed;
 
     public MediaStreamSource Source { get; }
 
@@ -41,6 +43,7 @@ public sealed class EditPreviewSource : IDisposable
         {
             lock (gate)
             {
+                if (closed) return;
                 if (e.Request.StartPosition is TimeSpan start)
                 {
                     stream.Seek(start.TotalSeconds);
@@ -53,6 +56,7 @@ public sealed class EditPreviewSource : IDisposable
         {
             lock (gate)
             {
+                if (closed) return;
                 var samples = new float[rate / 10];
                 var n = stream.Read(samples, samples.Length);
                 if (n <= 0) return;   // 播完：不給樣本就是結束
@@ -71,6 +75,7 @@ public sealed class EditPreviewSource : IDisposable
     {
         lock (gate)
         {
+            closed = true;
             stream.Dispose();
             foreach (var r in readers.Values) r.Dispose();
             readers.Clear();

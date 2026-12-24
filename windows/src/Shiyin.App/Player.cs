@@ -11,8 +11,13 @@ public sealed class Player : IDisposable
 {
     readonly MediaPlayer player = new() { AutoPlay = false };
     string? loaded;
-    /// <summary>「麥克風＋電腦聲音」的錄音混成單聲道播（R73.1、design-windows §11.16）</summary>
+    /// <summary>自己讀檔案餵給 MediaPlayer 的：「麥克風＋電腦聲音」混成單聲道播（R73.1、design-windows §11.16），mp3、aac、flac 跳轉才準（R172、§8）</summary>
     Platform.MixedAudioSource? mixed;
+    /// <summary>還在開的那一份：mp3、aac 要從頭數一遍，長的放在慢的硬碟上要一兩秒，不能讓點會議的時候畫面停住</summary>
+    Task<Platform.MixedAudioSource?>? opening;
+    double rate = 1;
+    /// <summary>MF_E_NO_AUDIO_PLAYBACK_DEVICE：沒接喇叭的桌機。直接播原檔一樣播不出來，再試一次只會讓下一個操作多等兩三秒</summary>
+    const int NoAudioDevice = unchecked((int)0xC00D36FA);
 
     public bool IsLoaded => loaded is not null;
     public bool IsMixing => mixed is not null;
@@ -21,8 +26,12 @@ public sealed class Player : IDisposable
     public double Duration => Get(() => player.PlaybackSession.NaturalDuration.TotalSeconds, 0);
     public double Rate
     {
-        get => Get(() => player.PlaybackSession.PlaybackRate, 1);
-        set => Do(() => player.PlaybackSession.PlaybackRate = value);
+        get => rate;
+        set
+        {
+            rate = value <= 0 ? 1 : value;
+            Do(() => player.PlaybackSession.PlaybackRate = rate);
+        }
     }
 
     /// <summary>開始、暫停、換檔案、知道長度了（可能不在 UI 執行緒）</summary>
@@ -48,36 +57,60 @@ public sealed class Player : IDisposable
     {
         player.PlaybackSession.PlaybackStateChanged += (_, _) => StateChanged?.Invoke();
         player.PlaybackSession.NaturalDurationChanged += (_, _) => StateChanged?.Invoke();
-        // 混音播不出來：改回直接播原檔（兩耳分開，至少聽得到）
+        // 播不出來：改回直接播原檔（至少聽得到）
         player.MediaFailed += (_, e) =>
         {
-            if (mixed is null || loaded is not { } path) return;
+            if (mixed is not { } failed || loaded is not { } path) return;
             Services.Log.Error($"player: mixed source failed {e.Error} 0x{e.ExtendedErrorCode?.HResult:X8}");
-            DisposeMixed();
+            if (e.ExtendedErrorCode?.HResult == NoAudioDevice) return;
+            failed.Dispose();
+            if (mixed == failed) mixed = null;
+            // 這個事件不在 UI 執行緒：同時換了會議就不要把舊的檔案放回去
+            if (loaded != path) return;
             Do(() => player.Source = MediaSource.CreateFromUri(new Uri(path)));
             StateChanged?.Invoke();
         };
     }
 
     /// <summary>mixChannels：「麥克風＋電腦聲音」的錄音（左右聲道是不同的音源），兩個聲道混在一起播</summary>
-    public void Load(string path, bool mixChannels = false)
+    public async void Load(string path, bool mixChannels = false)
     {
         if (loaded == path) return;
-        var rate = Rate;
+        Do(() => player.Source = null);
         DisposeMixed();
         loaded = path;
         SetAnchor(null);
-        if (mixChannels)
+        StateChanged?.Invoke();
+        try
         {
-            try { mixed = new Platform.MixedAudioSource(path); }
-            catch (Exception e) when (e is IOException or System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException or FormatException)
-            {
-                Services.Log.Error($"player: can't mix {e.GetType().Name}");
-            }
+            var task = opening = Task.Run(() => Open(path, mixChannels));
+            await task;
+            if (opening == task) Ready();
         }
+        catch (Exception e) { Services.Log.Error($"player: load failed {e.GetType().Name}"); }
+    }
+
+    static Platform.MixedAudioSource? Open(string path, bool mixChannels)
+    {
+        try { return Platform.MixedAudioSource.Open(path, mixChannels); }
+        // 什麼樣的檔案都可能遇到：自己讀不出來就直接播原檔，不能讓 app 當掉
+        catch (Exception e)
+        {
+            Services.Log.Error($"player: can't mix {e.GetType().Name}");
+            return null;
+        }
+    }
+
+    /// <summary>開好的換上去。還沒開好就按播放、跳轉時在這裡等</summary>
+    void Ready()
+    {
+        if (opening is not { } task || loaded is not { } path) return;
+        opening = null;
+        mixed = task.GetAwaiter().GetResult();
         var source = mixed is { } m ? MediaSource.CreateFromMediaStreamSource(m.Source) : MediaSource.CreateFromUri(new Uri(path));
         Do(() => player.Source = source);
-        Rate = rate <= 0 ? 1 : rate;
+        // 換了檔案系統會改回一倍速。沒有音效裝置時設一次要等兩三秒，本來就是一倍就不設
+        if (rate != 1 || Get(() => player.PlaybackSession.PlaybackRate, 1) != 1) Rate = rate;
         StateChanged?.Invoke();
     }
 
@@ -93,6 +126,9 @@ public sealed class Player : IDisposable
 
     void DisposeMixed()
     {
+        // 還在開的：開好就關掉
+        opening?.ContinueWith(t => t.Result?.Dispose(), TaskContinuationOptions.OnlyOnRanToCompletion);
+        opening = null;
         mixed?.Dispose();
         mixed = null;
     }
@@ -101,6 +137,7 @@ public sealed class Player : IDisposable
     public void Seek(double seconds, bool play = true, string? anchor = null)
     {
         if (!IsLoaded) return;
+        Ready();
         SetAnchor(anchor);
         Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(Math.Max(0, seconds)));
         Moved?.Invoke();
@@ -112,6 +149,7 @@ public sealed class Player : IDisposable
     public void Toggle()
     {
         if (!IsLoaded) return;
+        Ready();
         if (IsPlaying)
         {
             Do(player.Pause);

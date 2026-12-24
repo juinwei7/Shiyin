@@ -19,14 +19,18 @@ public sealed class MediaFoundationDecoder : IAudioDecoder
 
     static bool IsWav(string path) => Importer.Extension(path) == "wav";
 
-    /// <summary>WAV 以外的錄音：Media Foundation 讀成浮點（原本的取樣率、聲道），AIFF 用 AiffFileReader；解不開時說明怎麼辦</summary>
+    /// <summary>
+    /// WAV 以外的錄音：Media Foundation 讀成浮點（原本的取樣率、聲道），AIFF 用 AiffFileReader；mp3、aac、flac 的總長和跳轉照每一格算（IndexedReader）。
+    /// 解不開時說明怎麼辦
+    /// </summary>
     internal static WaveStream OpenReader(string path)
     {
         var ext = Importer.Extension(path);
         try
         {
             if (ext is "aif" or "aiff") return new AiffFileReader(path);
-            return new MediaFoundationReader(path, new MediaFoundationReader.MediaFoundationReaderSettings { RequestFloatOutput = true });
+            return (WaveStream?)IndexedReader.Open(path)
+                ?? new MediaFoundationReader(path, new MediaFoundationReader.MediaFoundationReaderSettings { RequestFloatOutput = true });
         }
         catch (System.Runtime.InteropServices.COMException e)
         {
