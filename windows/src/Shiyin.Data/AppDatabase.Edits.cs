@@ -49,7 +49,9 @@ public sealed class MeetingEditRecord
 /// <param name="FirstEdit">第一次編輯：原本的錄音要搬到 audio/edits/（之後的編輯，舊的錄音直接刪）</param>
 /// <param name="DocumentCopies">合併時複製過來的參考文件：documents 底下的來源 → 目的</param>
 /// <param name="ServerJobs">編輯前的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉</param>
-public sealed record EditOutcome(Meeting Meeting, Meeting? Created, bool FirstEdit, List<(string From, string To)> DocumentCopies, List<string> ServerJobs);
+/// <param name="Resummarize">要重新整理會議紀錄的（這場、分出去的那場）：有東西可以整理，錄音也都轉錄過</param>
+public sealed record EditOutcome(Meeting Meeting, Meeting? Created, bool FirstEdit, List<(string From, string To)> DocumentCopies, List<string> ServerJobs,
+    List<long> Resummarize);
 
 /// <summary>還原的結果（M§81.3）：錄音檔、參考文件由呼叫的人搬、刪</summary>
 /// <param name="CurrentAudio">現在的錄音（要刪），audio 底下的檔名</param>
@@ -128,6 +130,9 @@ public sealed partial class AppDatabase
         var merged = record.MergedIds;
         record.MergedFrom = MeetingEditRecord.EncodeIds(merged.Concat(others.Where(o => !merged.Contains(o))));
         var serverJobs = ForgetTranscriptions(db, id);
+        // 還沒轉錄成功的錄音（M§81.1）：剪接後在哪一場，那一場就看得到失敗和「重試」，不自動整理
+        var untranscribed = FailedTranscription(db, id);
+        var mergedUntranscribed = others.Select(o => FailedTranscription(db, o)).LastOrDefault(j => j is not null);
 
         // 說話者時間的比例（M§81.1）：每個說話者正式逐字稿留下的長度 ÷ 原本的長度
         var spoken = new Dictionary<long, Dictionary<int, (double Before, double After)>>();
@@ -264,15 +269,19 @@ public sealed partial class AppDatabase
         db.Execute("DELETE FROM speaker_undo WHERE meeting_id = ?", id);
         ReindexMeeting(db, meeting);
 
+        if (untranscribed is null && mergedUntranscribed is not null) RepeatFailure(db, mergedUntranscribed, id);
         Meeting? created = null;
         if (cut is double c && SplitMeeting(db, id, c, splitTitle, audioExtension) is { } split)
         {
             created = split;
             record.SplitInto = MeetingEditRecord.EncodeIds(record.SplitIds.Append(split.Id!.Value));
             meeting = FetchMeeting(db, id) ?? meeting;
+            if ((untranscribed ?? mergedUntranscribed) is { } job) RepeatFailure(db, job, split.Id!.Value);
         }
         SaveEditRecord(db, record);
-        return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs);
+        List<long> resummarize = untranscribed is null && mergedUntranscribed is null
+            ? [.. new[] { id, created?.Id }.OfType<long>().Where(m => HasNotesSource(db, m))] : [];
+        return new EditOutcome(meeting, created, firstEdit, documentCopies, serverJobs, resummarize);
     });
 
     // MARK: 還原
@@ -381,6 +390,25 @@ public sealed partial class AppDatabase
         db.Execute("UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe'", meetingId);
         return jobs.Where(j => j.Status != "done").Select(j => JsonRead.Parse(j.Payload)?.Str("remoteId")).OfType<string>().ToList();
     }
+
+    /// <summary>還沒有逐字稿、最後一個工作是沒成功的轉錄（失敗、取消）：那個工作</summary>
+    static Job? FailedTranscription(Db db, long meetingId) =>
+        db.QueryOne("SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final' LIMIT 1", meetingId) is null
+        && LatestJob(db, meetingId) is { Kind: JobKind.Transcribe, Status: JobStatus.Failed or JobStatus.Cancelled } job ? job : null;
+
+    /// <summary>同樣的失敗記在另一場：那一場的錄音有一部分也還沒轉錄，要看得到原因和「重試」</summary>
+    static void RepeatFailure(Db db, Job failed, long meetingId)
+    {
+        var now = Clock.Now();
+        db.Execute("INSERT INTO jobs (meeting_id, kind, status, error, created_at, finished_at, error_kind) VALUES (?, 'transcribe', ?, ?, ?, ?, ?)",
+            meetingId, failed.Status.Code(), failed.Error, now, now, failed.ErrorKind);
+    }
+
+    /// <summary>有沒有東西可以整理：正式逐字稿或我的筆記（跟整理工作自己的檢查一樣）</summary>
+    static bool HasNotesSource(Db db, long meetingId) => (long)db.Scalar("""
+        SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final')
+            OR EXISTS (SELECT 1 FROM meetings WHERE id = ? AND user_notes <> '')
+        """, meetingId, meetingId)! != 0;
 
     static IEnumerable<JsonElement> SnapshotArray(JsonElement o, string name) =>
         o.Get(name) is { ValueKind: JsonValueKind.Array } a ? a.EnumerateArray() : [];

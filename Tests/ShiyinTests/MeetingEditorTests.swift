@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Shiyin
 
@@ -19,19 +20,44 @@ final class MeetingEditorTests: ShiyinTestCase {
         editor.deleted.map { [$0.lowerBound, $0.upperBound] }
     }
 
+    /// 還沒轉錄的會議資料庫沒有總長：照錄音的。沒寫總長的 flac，AVAudioFile 讀出來是 0，時間軸只剩 1 秒、套用就剪掉整場（R172）
+    func testLengthOfARecordingThatDoesNotSayIt() async throws {
+        let db = try makeDatabase()
+        var draft = Meeting(title: "匯入的", meetingDate: "2026-12-24", sourceFilename: "a.flac", templateId: "general", source: "import")
+        draft.createdAt = "2026-12-24T01:00:00Z"
+        let meeting = try db.insertMeeting(draft, audioExtension: "flac")
+        try FileManager.default.createDirectory(at: Paths.audioDir, withIntermediateDirectories: true)
+        let file = try AVAudioFile(forWriting: meeting.audioURL, settings: [AVFormatIDKey: kAudioFormatFLAC, AVSampleRateKey: 44_100.0, AVNumberOfChannelsKey: 1])
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 44_100))
+        buffer.frameLength = 44_100
+        for _ in 0..<20 { try file.write(from: buffer) }
+        file.close()
+        var data = try Data(contentsOf: meeting.audioURL)
+        XCTAssertEqual(data.prefix(4), Data("fLaC".utf8))
+        // STREAMINFO 的總取樣數（36 個位元）改成 0：邊錄邊存的 flac 就是這樣
+        data[21] &= 0xF0
+        for i in 22...25 { data[i] = 0 }
+        try data.write(to: meeting.audioURL)
+
+        let editor = MeetingEditor(meetingId: meeting.id!)
+        await editor.load(db: db)
+        XCTAssertEqual(editor.total, 20, accuracy: 0.1)
+        XCTAssertEqual(editor.end, editor.total)
+    }
+
     /// 先開的那場在前；對調後各場的刪掉的段落、把手外面的部分跟著那場走，播放頭留在同一場的同一個時間；再對調回到原本的樣子
-    func testSwapMergeOrder() throws {
+    func testSwapMergeOrder() async throws {
         let db = try makeDatabase()
         let own = try meeting(db, "包裝會議", seconds: 59, createdAt: "2026-11-16T01:00:00Z").id!
         let other = try meeting(db, "前一場", seconds: 30, createdAt: "2026-11-15T01:00:00Z")
         let o = Double(other.id!), m = Double(own)
         let editor = MeetingEditor(meetingId: own)
-        editor.load(db: db)
+        await editor.load(db: db)
         editor.setStart(2)
         editor.setEnd(55)
         editor.deleteRange(20...30)
 
-        editor.merge(with: other, db: db)
+        await editor.merge(with: other, db: db)
         XCTAssertEqual(editor.parts.map(\.id), [other.id!, own])
         XCTAssertEqual(ranges(editor), [[30, 32], [50, 60], [85, 89]])
         XCTAssertEqual(pieces(editor), [[o, 0, 30], [m, 2, 20], [m, 30, 55]])

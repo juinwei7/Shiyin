@@ -135,12 +135,10 @@ public sealed partial class AppController
             var message = outcome.Created is { } split2 ? L.F("已分成兩場：「%@」", split2.DisplayTitle)
                 : others.Count > 0 ? L.F("已合併「%@」，那場移到垃圾桶", others[0])
                 : L.F("已編輯「%@」", meeting.DisplayTitle);
-            // 還沒轉錄就先剪、剪完一句都不剩的沒有東西可以整理，排了一定失敗
-            var resummarize = new[] { id, outcome.Created?.Id }.OfType<long>().Where(Db.HasNotesSource).ToList();
-            if (resummarize.Count == 0) { }
+            if (outcome.Resummarize.Count == 0) { }
             else if (Settings.SummarizerReady)
             {
-                foreach (var meetingId in resummarize) Db.Enqueue(meetingId, JobKind.Summarize);
+                foreach (var meetingId in outcome.Resummarize) Db.Enqueue(meetingId, JobKind.Summarize);
                 Runner.Wake();
                 message += L.T("。會議紀錄正在重新整理");
             }
@@ -246,6 +244,8 @@ public sealed partial class AppController
             ReleasingAudio?.Invoke(id);
             if (Db.RestoreEdit(id) is not { } outcome) return;
             RemoveServerJobs(outcome.ServerJobs);
+            // 分出去的移到垃圾桶了：它的工作不用做完（同 MoveToTrash）
+            outcome.Trashed.ForEach(Runner.Cancel);
             if (outcome.CurrentAudio.Length > 0)
             {
                 var current = Paths.AudioRelative(outcome.CurrentAudio);

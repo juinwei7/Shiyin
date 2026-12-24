@@ -37,14 +37,14 @@ struct MeetingEditSheet: View {
         .frame(width: size.width, height: size.height)
         .onAppear {
             if model.player.isPlaying { model.player.toggle() }
-            editor.load(db: model.db)
             timelineFocused = true
         }
+        .task { await editor.load(db: model.db) }
         .onDisappear { editor.stopPlaying() }
         .sheet(isPresented: $showMergePicker) {
             MergePickerSheet(meetingId: meetingId) { other in
                 // 那場的錄音只在雲端（R152）：先下載、這次不合併，不然套用時才擋，編輯畫面裡做的都白做
-                if let id = other.id, let problem = model.cloudAudioProblem([id]) { model.noticeMessage = problem } else { editor.merge(with: other, db: model.db) }
+                if let id = other.id, let problem = model.cloudAudioProblem([id]) { model.noticeMessage = problem } else { Task { await editor.merge(with: other, db: model.db) } }
             }
         }
         .sheet(item: $confirmation) { ConfirmSheet(request: $0) }

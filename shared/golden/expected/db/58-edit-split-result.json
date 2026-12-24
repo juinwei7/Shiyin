@@ -4,6 +4,10 @@
 
   ],
   "firstEdit" : true,
+  "resummarize" : [
+    2,
+    4
+  ],
   "serverJobs" : [
 
   ]

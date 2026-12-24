@@ -2235,7 +2235,16 @@
   {"op": "cancelJobs", "key": "yue", "file": "db/79-cancel.json"},
   {"op": "dumpTables", "file": "db/80-edited-jobs.json", "tables": ["jobs"]},
   {"op": "restoreEdit", "key": "yue", "file": "db/81-restore-jobs-result.json", "comment": "還原（M§81.3）：編輯之後的工作刪掉，狀態回到編輯前"},
-  {"op": "dumpTables", "file": "db/82-restored-jobs.json", "tables": ["jobs"]}
+  {"op": "dumpTables", "file": "db/82-restored-jobs.json", "tables": ["jobs"]},
+  {"op": "applyEdit", "key": "ko", "pieces": [["ko", 9000, 9010]], "cut": null, "file": "db/83-edit-empty-result.json", "comment": "還沒轉錄成功的錄音（R107.12、M§81.1）：先剪到一句都不剩，沒有東西可以整理"},
+  {"op": "enqueue", "key": "ko", "kind": "transcribe", "payload": "{\"remoteId\":\"srv-ko\"}"},
+  {"op": "cancelJobs", "key": "ko", "file": "db/84-cancel.json"},
+  {"op": "applyEdit", "key": "ko", "pieces": [["ko", 0, 10]], "cut": 5, "splitTitle": "(2)", "file": "db/85-split-untranscribed-result.json", "comment": "分成兩場：兩場都看得到「已取消」和重試，都不整理"},
+  {"op": "applyEdit", "key": "yue", "pieces": [["yue", 0, 10], ["ko", 0, 5]], "cut": null, "file": "db/86-merge-untranscribed-result.json", "comment": "合併進來的還沒轉錄：這場也看得到"},
+  {"op": "dumpTables", "file": "db/87-untranscribed-jobs.json", "tables": ["jobs"]},
+  {"op": "restoreEdit", "key": "yue", "file": "db/88-unmerge-untranscribed-result.json"},
+  {"op": "restoreEdit", "key": "ko", "file": "db/89-unsplit-untranscribed-result.json"},
+  {"op": "dumpTables", "file": "db/90-restored-untranscribed-jobs.json", "tables": ["jobs"]}
  ],
  "editPlanCases": [
   {"key": "trim-and-delete", "pieces": [[1, 2, 20], [1, 30, 55]],

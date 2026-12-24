@@ -594,19 +594,42 @@ public sealed class MeetingEditTests : IDisposable
         var id = SeedTrimMeeting();
         db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", id));
         db.UpdateUserNotes(id, "");
-        Assert.False(db.HasNotesSource(id));
         db.AppendLiveSegment(id, 0, 1, "只有即時逐字稿");
-        Assert.False(db.HasNotesSource(id));
         await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50)]), 20);
         Assert.Empty(errors);
         Assert.Equal("已分成兩場：「包裝會議（2）」", notices[^1]);
         Assert.All(db.MeetingRows(), r => Assert.Null(db.LatestJob(r.Id)));
 
         db.UpdateUserNotes(id, "要追的事");
-        Assert.True(db.HasNotesSource(id));
         await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 10)]), null);
         Assert.Equal("已編輯「包裝會議」。會議紀錄正在重新整理", notices[^1]);
         Assert.Equal(JobKind.Summarize, db.LatestJob(id)!.Kind);
+    }
+
+    /// <summary>轉錄失敗的會議編輯之後（R107.12）：有筆記也不自動整理，失敗和「重試」要留著；分出去的那場一樣看得到。還原時那場的工作不用做完</summary>
+    [Fact]
+    public async Task EditKeepsTheFailedTranscription()
+    {
+        var controller = Controller("anthropic");
+        var id = SeedTrimMeeting();
+        db.Write(d => d.Execute("DELETE FROM segments WHERE meeting_id = ?", id));
+        db.UpdateUserNotes(id, "要追的事");
+        db.Finish(db.Enqueue(id, JobKind.Transcribe, """{"remoteId":"before"}""").Id!.Value, JobStatus.Failed, "沒有網路", "offline");
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 0, 50)]), 20);
+        Assert.Empty(errors);
+        Assert.Equal("已分成兩場：「包裝會議（2）」", notices[^1]);
+        Assert.Equal(2, db.MeetingRows().Count);
+        Assert.All(db.MeetingRows(), r =>
+        {
+            var job = db.LatestJob(r.Id)!;
+            Assert.Equal((JobKind.Transcribe, JobStatus.Failed, "沒有網路", "offline", null), (job.Kind, job.Status, job.Error, job.ErrorKind, job.Payload));
+        });
+
+        var split = db.MeetingRows().Single(r => r.Id != id).Id;
+        db.Enqueue(split, JobKind.Transcribe);
+        await controller.RestoreMeetingEdit(id);
+        Assert.Equal(JobStatus.Cancelled, db.LatestJob(split)!.Status);
+        Assert.Equal(JobStatus.Failed, db.LatestJob(id)!.Status);
     }
 
     /// <summary>最後一次編輯 30 天後清掉快照和編輯前的錄音（R107.8）；沒人用的檔（會議永久刪除了）一起刪</summary>

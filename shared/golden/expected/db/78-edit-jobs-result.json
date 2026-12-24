@@ -4,6 +4,9 @@
 
   ],
   "firstEdit" : true,
+  "resummarize" : [
+    5
+  ],
   "serverJobs" : [
     "srv-before"
   ]

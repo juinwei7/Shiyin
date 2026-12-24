@@ -807,6 +807,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - `Shiyin.Core/Model/EditPlan.cs`（片段、`Map`、`Snap`、`MapSentence`、`Source`、`Split`、`Keeping`、`RemapUserNotes`）、`MeetingNotes.MappingTimes`：`util/edit-plan.json`。
   - `Shiyin.Data/AppDatabase.Edits.cs`：migration v15（`meeting_edits`）、`ApplyEdit`、`RestoreEdit`、快照、合併時說話者的對法（人物 → 名字 → 聲紋，門檻是 `VoiceprintThreshold`：Windows 的聲紋模型不同，§9）、搜尋索引重建、30 天：`db/49～61`、`schema.sql`。比對時 `meeting_edits.snapshot` 寫成 `<snapshot>`、`edited_at` 是時間欄位（同 Mac 的 dumpTable）。
   - 快照的 JSON 照 Mac 的 `EditSnapshot`（Codable 的鍵、沒有值的選填欄位不寫、Data 是 base64、斜線跳脫）：同一份資料庫在 Mac、Windows 都能還原對方編輯的會議。
+  - 編輯之後的工作（R107.12、M§81.1、§81.3、D282）：`ForgetTranscriptions` 在套用、還原的同一個交易裡清掉這場轉錄工作的 payload，`EditOutcome.ServerJobs`、`RestoreOutcome.ServerJobs` 由 `AppController.RemoveServerJobs` 請伺服器刪掉；還原刪掉快照 `lastJobId` 之後的工作，舊的快照照 `created_at`；轉錄沒成功的錄音在分出去、合併後的那場也記一個（`FailedTranscription`、`RepeatFailure`）：`db/77～90`。
 - **錄音**（`IAudioEditor`：Windows 是 Platform 的 `MediaFoundationAudioEditor`，測試用 Services 的 `AudioEdit.WavOnly`）：
   - 只有一場、錄音是 WAV：`AudioEdit.ComposeWav` 照位元組接（`fmt ` 區段原樣，`data` 照片段的 `floor(秒 × 取樣率)` 切，格式、聲道、位元數不變，逐個取樣相同；其他區段不帶）。同原本的 WAV 分割（§11.23）。片段超出錄音的部分當成沒有（同 Mac 的 composeWAV）。
   - 其他（m4a、匯入的 mp3、影片，或合併）：Media Foundation 解碼（`MediaFoundationPcmReader`，同 `MediaFoundationDecoder.OpenReader`），`PlanPcmStream` 照片段依序讀：取樣率取高的（NAudio 的 WdlResampler 換）、聲道取多的（最多 2，少的複製過去），沒有錄音、錄音比片段短的地方補安靜，長度一定是每段 `round(長度 × 取樣率)` 的和；壓成 AAC 的 m4a：取樣率不是 44.1／48 kHz 時升到 48 kHz（同壓縮、分割），位元率照來源的平均取 96～192 kbps 最接近的（WAV 的來源算 96）。檔名換成 `<id>.m4a`（D172）。
@@ -814,7 +815,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 換檔：先發 `ReleasingAudio`（主視窗停止播放），第一次編輯時原本的錄音搬到 `audio\edits\<id>.<副檔名>`，之後的編輯舊的直接刪；新的搬回 `audio\<id>.<副檔名>`。`MediaPlayer` 不一定馬上放掉檔案：搬、刪都遇到 IOException 每 0.2 秒重試、最多 2 秒（同 §11.23）。換好發 `AudioReplaced`（主視窗重新載入播放器）。合併時複製參考文件的原始檔（`documents\<新 id>\<檔名>`）。
   - 還原：刪掉現在的錄音、從 `audio\edits\` 搬回來，編輯後加進來的參考文件連檔案刪掉。
   - 30 天：`AppController.PurgeExpiredEdits`，啟動時（清垃圾桶之後）和永久刪除會議之後跑：最後編輯超過 30 天的刪掉快照和錄音，`audio\edits\` 裡沒人用的檔一起刪。
-- **擋下來、訊息、排重新整理**同 M§81.5（`AppController.EditProblem`、`ApplyingEdit`）：正在錄音、有排隊或進行中的工作（`HasActiveJobs` 或 `RunningJob`）、在垃圾桶裡、另一場正在套用時說原因；會議不見了不說。
+- **擋下來、訊息、排重新整理**同 M§81.5（`AppController.EditProblem`、`ApplyingEdit`；排哪幾場看 `EditOutcome.Resummarize`）：正在錄音、有排隊或進行中的工作（`HasActiveJobs` 或 `RunningJob`）、在垃圾桶裡、另一場正在套用時說原因；會議不見了不說。
 - **編輯畫面是主視窗上的覆蓋層**（`Views/MeetingEditView.cs`、`Views/EditTimeline.cs`），不是 ContentDialog，也不是另一個視窗：
   - ContentDialog 同時只能開一個（§11.2.1），編輯畫面裡還要開套用、放棄的確認和選會議的彈窗；ContentDialog 開在覆蓋層上面，照常用 `Dialogs.Confirm`、`SheetDialog`。
   - 另一個視窗：WinUI 3 沒有附屬在主視窗上的模態視窗（`OverlappedPresenter.IsModal` 要自己用 Win32 設擁有者），主視窗還能點，會有 D183 說的衝突（同一場會議在主視窗被改名、移到垃圾桶、開始整理）；深淺色、文字大小、截圖都要另外處理。覆蓋層跟 Mac 的 sheet 一樣：蓋住整個主視窗，這段時間這場會議不會有其他操作。

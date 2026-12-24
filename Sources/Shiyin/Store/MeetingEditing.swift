@@ -98,11 +98,9 @@ extension AppModel {
                 } else {
                     message = String(localized: "已編輯「\(meeting.displayTitle)」")
                 }
-                // 還沒轉錄就先剪、剪完一句都不剩的沒有東西可以整理，排了一定失敗
-                let resummarize = try [id, outcome.created?.id].compactMap { $0 }.filter(db.hasNotesSource)
-                if resummarize.isEmpty {
+                if outcome.resummarize.isEmpty {
                 } else if AppSettings.summarizerReady {
-                    for meetingId in resummarize { try db.enqueue(meetingId, kind: .summarize) }
+                    for meetingId in outcome.resummarize { try db.enqueue(meetingId, kind: .summarize) }
                     runner.wake()
                     message += String(localized: "。會議紀錄正在重新整理")
                 } else {
@@ -184,6 +182,8 @@ extension AppModel {
             if selection == id { player.unload() }
             guard let outcome = try db.restoreEdit(id) else { return }
             removeServerJobs(outcome.serverJobs)
+            // 分出去的移到垃圾桶了：它的工作不用做完（同 moveToTrash）
+            outcome.trashed.forEach { runner.cancel(meetingId: $0) }
             let fm = FileManager.default
             if !outcome.currentAudio.isEmpty { try? fm.removeItem(at: Paths.audioDir.appendingPathComponent(outcome.currentAudio)) }
             if !outcome.editsAudio.isEmpty {

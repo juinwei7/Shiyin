@@ -321,7 +321,8 @@ public sealed class DatabaseTests : IDisposable
                     Result(op, new JNode.Obj().Add("created", outcome?.Created?.Id is long created ? new JNode.Int(created) : JNode.NullValue)
                         .Add("firstEdit", JNode.Of(outcome?.FirstEdit ?? false))
                         .Add("documentCopies", new JNode.Arr((outcome?.DocumentCopies ?? []).Select(d => (JNode)new JNode.Arr(new List<JNode> { new JNode.Str(d.From), new JNode.Str(d.To) }))))
-                        .Add("serverJobs", new JNode.Arr((outcome?.ServerJobs ?? []).Select(x => (JNode)new JNode.Str(x)))));
+                        .Add("serverJobs", new JNode.Arr((outcome?.ServerJobs ?? []).Select(x => (JNode)new JNode.Str(x))))
+                        .Add("resummarize", new JNode.Arr((outcome?.Resummarize ?? []).Select(x => (JNode)new JNode.Int(x)))));
                     break;
                 }
                 case "restoreEdit":   // 還原成編輯前的樣子（M§81.3）

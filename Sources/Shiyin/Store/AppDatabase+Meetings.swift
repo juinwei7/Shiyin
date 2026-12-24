@@ -55,25 +55,17 @@ extension AppDatabase {
         try pool.read { db in try Segment.filter(ids.contains(Column("id"))).fetchAll(db) }
     }
 
-    /// 有沒有東西可以整理：正式逐字稿或我的筆記（跟整理工作自己的檢查一樣）
-    func hasNotesSource(_ meetingId: Int64) throws -> Bool {
-        try pool.read { db in
-            try Bool.fetchOne(db, sql: """
-                SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final')
-                    OR EXISTS (SELECT 1 FROM meetings WHERE id = ? AND user_notes <> '')
-                """, arguments: [meetingId, meetingId]) ?? false
-        }
-    }
-
     func versionCount(_ meetingId: Int64) throws -> Int {
         try pool.read { db in try NotesVersion.filter(Column("meeting_id") == meetingId).fetchCount(db) }
     }
 
     func latestJob(_ meetingId: Int64) throws -> Job? {
-        try pool.read { db in
-            try Job.filter(Column("meeting_id") == meetingId && !JobKind.allCases.filter(\.isAuxiliary).map(\.rawValue).contains(Column("kind")))
-                .order(Column("id").desc).fetchOne(db)
-        }
+        try pool.read { db in try Self.latestJob(db, meetingId) }
+    }
+
+    static func latestJob(_ db: Database, _ meetingId: Int64) throws -> Job? {
+        try Job.filter(Column("meeting_id") == meetingId && !JobKind.allCases.filter(\.isAuxiliary).map(\.rawValue).contains(Column("kind")))
+            .order(Column("id").desc).fetchOne(db)
     }
 
     /// 排隊中、進行中的依回答修正送了哪些題目（題目文字）：前一批還在修正時可以接著送，每一批是一個工作（design §31.2、GitHub #41）

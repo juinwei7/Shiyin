@@ -440,7 +440,7 @@ enum DebugControl {
                 case "zoom": editor.zoom = Double(value) ?? 1
                 case "lines": editor.selectedLines = Set(value.split(separator: ",").compactMap { Int64($0) })
                 case "merge":
-                    if let other = Int64(value), let m = try? model.db.meeting(other) { editor.merge(with: m, db: model.db) }
+                    if let other = Int64(value), let m = try? model.db.meeting(other) { Task { await editor.merge(with: m, db: model.db) } }
                     else { editor.unmerge(db: model.db) }
                 case "swap": editor.swapMergeOrder(db: model.db)   // 合併時對調先後（R107.11）
                 case "play": editor.togglePlay()

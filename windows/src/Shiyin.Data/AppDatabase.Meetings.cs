@@ -72,16 +72,12 @@ public sealed partial class AppDatabase
     public List<Segment> Segments(IReadOnlyList<long> ids) => ids.Count == 0 ? [] : Read(db =>
         db.Query($"SELECT * FROM segments WHERE id IN ({string.Join(", ", ids.Select(_ => "?"))})", ids.Cast<object?>().ToArray()).Select(ToSegment).ToList());
 
-    /// <summary>有沒有東西可以整理：正式逐字稿或我的筆記（跟整理工作自己的檢查一樣）</summary>
-    public bool HasNotesSource(long meetingId) => Read(db => (long)db.Scalar("""
-        SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final')
-            OR EXISTS (SELECT 1 FROM meetings WHERE id = ? AND user_notes <> '')
-        """, meetingId, meetingId)! != 0);
-
     public int VersionCount(long meetingId) => Read(db => (int)(long)db.Scalar("SELECT COUNT(*) FROM notes_versions WHERE meeting_id = ?", meetingId)!);
 
-    public Job? LatestJob(long meetingId) => Read(db =>
-        db.QueryOne($"SELECT * FROM jobs WHERE meeting_id = ? AND kind NOT IN ({AuxiliaryKinds}) ORDER BY id DESC LIMIT 1", meetingId) is { } r ? ToJob(r) : null);
+    public Job? LatestJob(long meetingId) => Read(db => LatestJob(db, meetingId));
+
+    static Job? LatestJob(Db db, long meetingId) =>
+        db.QueryOne($"SELECT * FROM jobs WHERE meeting_id = ? AND kind NOT IN ({AuxiliaryKinds}) ORDER BY id DESC LIMIT 1", meetingId) is { } r ? ToJob(r) : null;
 
     /// <summary>某種工作最後一次的紀錄（輔助工作也算；精簡逐字稿失敗時要說明，R96、M§70）</summary>
     public Job? LastJob(long meetingId, JobKind kind) => Read(db =>

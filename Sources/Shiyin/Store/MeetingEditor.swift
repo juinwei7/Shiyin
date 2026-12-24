@@ -95,9 +95,9 @@ final class MeetingEditor {
 
     // MARK: 讀資料
 
-    func load(db: AppDatabase) {
+    func load(db: AppDatabase) async {
         guard let meeting = try? db.meeting(meetingId) else { return }
-        parts = [part(meeting, db: db, offset: 0)]
+        parts = [await part(meeting, db: db)]
         rebuildContent(db: db)
         start = 0
         end = total
@@ -105,19 +105,17 @@ final class MeetingEditor {
         loadPeaks()
     }
 
-    private func part(_ meeting: Meeting, db: AppDatabase, offset: Double) -> Part {
+    private func part(_ meeting: Meeting, db: AppDatabase) async -> Part {
         let id = meeting.id!
         let segmentsEnd = max(((try? db.segments(id)) ?? []).map(\.end).max() ?? 0,
                               ((try? db.segments(id, kind: "live")) ?? []).map(\.end).max() ?? 0)
         var length = max(Double(meeting.durationSeconds ?? 0), segmentsEnd)
-        if meeting.hasAudio, let seconds = Self.audioSeconds(meeting.audioURL) { length = max(length, seconds) }
-        return Part(id: id, title: meeting.displayTitle, offset: offset, length: max(length, 1), createdAt: meeting.createdAt,
+        // 還沒轉錄的會議資料庫沒有記總長：照錄音的（不用 AVAudioFile：有的 flac、mp4 讀出來是 0 或只有前面一段，avi、ts 打不開）
+        if meeting.hasAudio, let duration = try? await AVURLAsset.precise(meeting.audioURL).load(.duration), duration.isNumeric {
+            length = max(length, duration.seconds)
+        }
+        return Part(id: id, title: meeting.displayTitle, offset: 0, length: max(length, 1), createdAt: meeting.createdAt,
                     meetingDate: meeting.meetingDate, language: meeting.language, url: meeting.hasAudio ? meeting.audioURL : nil)
-    }
-
-    private static func audioSeconds(_ url: URL) -> Double? {
-        guard let file = try? AVAudioFile(forReading: url), file.processingFormat.sampleRate > 0 else { return nil }
-        return Double(file.length) / file.processingFormat.sampleRate
     }
 
     /// 句子、議題、標記照各場的位置排到同一條時間軸
@@ -292,14 +290,14 @@ final class MeetingEditor {
 
     // MARK: 合併（§81.4）
 
-    func merge(with other: Meeting, db: AppDatabase) {
+    func merge(with other: Meeting, db: AppDatabase) async {
+        let theirs = await part(other, db: db)
         guard mergedPart == nil, let own = ownPart else { return }
         stopPlaying()
         // 這場的裁切先變成刪掉的段落，合併後兩端的把手放在整條的兩端
         var deletedHere = deleted
         if start > 0.05 { deletedHere.append(0...start) }
         if end < own.length - 0.05 { deletedHere.append(end...own.length) }
-        let theirs = part(other, db: db, offset: 0)
         let first = other.createdAt < own.createdAt
         let shift = first ? theirs.length : 0
         var mine = own

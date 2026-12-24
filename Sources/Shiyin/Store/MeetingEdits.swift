@@ -69,6 +69,8 @@ extension AppDatabase {
         var documentCopies: [(from: String, to: String)]
         /// 編輯前的錄音還留在伺服器上的轉錄工作：要請伺服器刪掉
         var serverJobs: [String]
+        /// 要重新整理會議紀錄的（這場、分出去的那場）：有東西可以整理，錄音也都轉錄過
+        var resummarize: [Int64]
     }
 
     struct RestoreOutcome {
@@ -134,6 +136,9 @@ extension AppDatabase {
             record!.editedAt = now
             record!.mergedFrom = MeetingEditRecord.encodeIds(record!.mergedIds + others.filter { !record!.mergedIds.contains($0) })
             let serverJobs = try Self.forgetTranscriptions(db, id)
+            // 還沒轉錄成功的錄音（§81.1）：剪接後在哪一場，那一場就看得到失敗和「重試」，不自動整理
+            let untranscribed = try Self.failedTranscription(db, id)
+            let mergedUntranscribed = try others.compactMap { try Self.failedTranscription(db, $0) }.last
 
             // 說話者時間的比例（§81.1）：每個說話者正式逐字稿留下的長度 ÷ 原本的長度
             var spoken: [Int64: [Int: (before: Double, after: Double)]] = [:]
@@ -278,14 +283,19 @@ extension AppDatabase {
             try db.execute(sql: "DELETE FROM speaker_undo WHERE meeting_id = ?", arguments: [id])
             try Self.reindexMeeting(db, meeting)
 
+            if untranscribed == nil, let job = mergedUntranscribed { try Self.repeatFailure(db, job, in: id) }
             var created: Meeting?
             if let cut, let split = try Self.splitMeeting(db, id, at: cut, title: splitTitle, audioExtension: audioExtension) {
                 created = split
                 record!.splitInto = MeetingEditRecord.encodeIds(record!.splitIds + [split.id!])
                 meeting = try Meeting.fetchOne(db, key: id) ?? meeting
+                if let job = untranscribed ?? mergedUntranscribed { try Self.repeatFailure(db, job, in: split.id!) }
             }
             try record!.save(db)
-            return EditOutcome(meeting: meeting, created: created, firstEdit: firstEdit, documentCopies: documentCopies, serverJobs: serverJobs)
+            let resummarize = untranscribed == nil && mergedUntranscribed == nil
+                ? try [id, created?.id].compactMap { $0 }.filter { try Self.hasNotesSource(db, $0) } : []
+            return EditOutcome(meeting: meeting, created: created, firstEdit: firstEdit, documentCopies: documentCopies, serverJobs: serverJobs,
+                               resummarize: resummarize)
         }
     }
 
@@ -393,6 +403,29 @@ extension AppDatabase {
         try db.execute(sql: "UPDATE jobs SET payload = NULL WHERE meeting_id = ? AND kind = 'transcribe'", arguments: [meetingId])
         return jobs.filter { $0.status != .done }
             .compactMap { try? JSONDecoder().decode(TranscribePayload.self, from: Data(($0.payload ?? "").utf8)).remoteId }
+    }
+
+    /// 還沒有逐字稿、最後一個工作是沒成功的轉錄（失敗、取消）：那個工作
+    private static func failedTranscription(_ db: Database, _ meetingId: Int64) throws -> Job? {
+        guard try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final").fetchCount(db) == 0,
+              let job = try latestJob(db, meetingId), job.kind == .transcribe, job.status == .failed || job.status == .cancelled else { return nil }
+        return job
+    }
+
+    /// 同樣的失敗記在另一場：那一場的錄音有一部分也還沒轉錄，要看得到原因和「重試」
+    private static func repeatFailure(_ db: Database, _ failed: Job, in meetingId: Int64) throws {
+        let now = Clock.now()
+        var job = Job(meetingId: meetingId, kind: .transcribe, status: failed.status, error: failed.error, createdAt: now, finishedAt: now,
+                      errorKind: failed.errorKind)
+        try job.insert(db)
+    }
+
+    /// 有沒有東西可以整理：正式逐字稿或我的筆記（跟整理工作自己的檢查一樣）
+    private static func hasNotesSource(_ db: Database, _ meetingId: Int64) throws -> Bool {
+        try Bool.fetchOne(db, sql: """
+            SELECT EXISTS (SELECT 1 FROM segments WHERE meeting_id = ? AND kind = 'final')
+                OR EXISTS (SELECT 1 FROM meetings WHERE id = ? AND user_notes <> '')
+            """, arguments: [meetingId, meetingId]) ?? false
     }
 
     private static func snapshot(_ db: Database, _ meeting: Meeting) throws -> String {

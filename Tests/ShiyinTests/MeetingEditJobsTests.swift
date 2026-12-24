@@ -55,6 +55,39 @@ final class MeetingEditJobsTests: ShiyinTestCase {
         XCTAssertEqual(try db.latestJob(other)?.id, failed)
     }
 
+    /// 轉錄沒成功的錄音剪接之後，在哪一場、那一場就看得到失敗和「重試」；有筆記也不自動整理（整理好會把失敗蓋掉）
+    func testUntranscribedRecordingStaysVisible() throws {
+        let db = try makeDatabase()
+        let id = try meeting(db, transcribed: false), done = try meeting(db)
+        try db.updateUserNotes(id, "要追的事")
+        try db.finish(try XCTUnwrap(try db.enqueue(id, kind: .transcribe, payload: #"{"remoteId":"before"}"#).id), status: .failed, error: "沒有網路", errorKind: "offline")
+        func failure(_ meetingId: Int64) throws -> [String?] {
+            let job = try XCTUnwrap(try db.latestJob(meetingId))
+            return [job.kind.rawValue, job.status.rawValue, job.error, job.errorKind, job.payload]
+        }
+        let failed: [String?] = ["transcribe", "failed", "沒有網路", "offline", nil]
+
+        // 分成兩場：兩場都還沒轉錄
+        let split = try XCTUnwrap(try db.applyEdit(id, plan: EditPlan(pieces: [EditPlan.Piece(meetingId: id, start: 0, end: 40)]), cut: 20, splitTitle: "（2）", audioExtension: nil))
+        XCTAssertEqual(split.resummarize, [])
+        XCTAssertEqual(try failure(id), failed)
+        XCTAssertEqual(try failure(try XCTUnwrap(split.created?.id)), failed)
+
+        // 合併進轉錄過的：合併後的錄音有一段還沒轉錄
+        let merged = try XCTUnwrap(try db.applyEdit(done, plan: EditPlan(pieces: [EditPlan.Piece(meetingId: done, start: 0, end: 40), EditPlan.Piece(meetingId: id, start: 0, end: 20)]),
+                                                    cut: nil, splitTitle: "", audioExtension: nil))
+        XCTAssertEqual(merged.resummarize, [])
+        XCTAssertEqual(try failure(done), failed)
+        _ = try db.restoreEdit(done)
+        XCTAssertNil(try db.latestJob(done))
+
+        // 有逐字稿的照舊整理：重新轉錄失敗過也是（逐字稿還在）
+        try db.finish(try XCTUnwrap(try db.enqueue(done, kind: .transcribe).id), status: .failed)
+        XCTAssertEqual(try cut(db, done, 0, 20).resummarize, [done])
+        // 剪到一句都不剩：沒有東西可以整理
+        XCTAssertEqual(try cut(db, done, 0, 0.5).resummarize, [])
+    }
+
     /// 編輯前就失敗的，還原後照樣是失敗、可以重試
     func testRestoreKeepsTheFailureFromBeforeTheEdit() throws {
         let db = try makeDatabase()
@@ -90,15 +123,15 @@ final class MeetingEditJobsTests: ShiyinTestCase {
         XCTAssertEqual(try db.latestJob(id)?.id, before)
     }
 
-    /// 有沒有東西可以整理：還沒轉錄（只有即時逐字稿也算還沒）、沒有筆記時沒有
-    func testNotesSource() throws {
+    /// 沒轉錄過的（只有即時逐字稿也算還沒）、沒有筆記：沒有東西可以整理，不排
+    func testNothingToSummarize() throws {
         let db = try makeDatabase()
-        XCTAssertTrue(try db.hasNotesSource(try meeting(db)))
+        XCTAssertEqual(try cut(db, try meeting(db), 0, 20).resummarize.count, 1)
         let id = try meeting(db, transcribed: false)
-        XCTAssertFalse(try db.hasNotesSource(id))
+        XCTAssertEqual(try cut(db, id, 0, 20).resummarize, [])
         try db.appendLiveSegment(id, start: 0, end: 1, text: "大家好")
-        XCTAssertFalse(try db.hasNotesSource(id))
+        XCTAssertEqual(try cut(db, id, 0, 20).resummarize, [])
         try db.updateUserNotes(id, "要追的事")
-        XCTAssertTrue(try db.hasNotesSource(id))
+        XCTAssertEqual(try cut(db, id, 0, 20).resummarize, [id])
     }
 }

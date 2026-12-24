@@ -1461,7 +1461,8 @@ enum GoldenDump {
                 let outcome = try db.applyEdit(id(op), plan: EditPlan(pieces: pieces), cut: op["cut"].flatMap { $0 is NSNull ? nil : double($0) },
                                                splitTitle: op["splitTitle"] as? String ?? "", audioExtension: nil)
                 w.json(file!, ["created": outcome?.created?.id.map { $0 as Any } ?? NSNull(), "firstEdit": outcome?.firstEdit ?? false,
-                               "documentCopies": outcome?.documentCopies.map { [$0.from, $0.to] } ?? [], "serverJobs": outcome?.serverJobs ?? []] as Object)
+                               "documentCopies": outcome?.documentCopies.map { [$0.from, $0.to] } ?? [], "serverJobs": outcome?.serverJobs ?? [],
+                               "resummarize": outcome?.resummarize ?? []] as Object)
             case "restoreEdit":   // 還原成編輯前的樣子（§81.3）
                 let r = try db.restoreEdit(id(op))
                 w.json(file!, r.map { ["trashed": $0.trashed, "untrashed": $0.untrashed, "removedDocuments": $0.removedDocuments,
