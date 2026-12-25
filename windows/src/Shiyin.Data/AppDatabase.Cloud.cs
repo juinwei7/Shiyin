@@ -108,11 +108,14 @@ public sealed partial class AppDatabase
         return (cloudId, row?.IntOrNull("revision") ?? 0);
     });
 
-    /// <summary>上傳好了：記新的版本、錄音；上傳中沒有再改才算同步好</summary>
-    public void FinishCloudUpload(long id, string account, int revision, string? audioSha, string? audioLocal) => Write(db => db.Execute("""
-        UPDATE cloud_links SET revision = ?, audio_sha = ?, audio_local = ?, conflict = NULL,
+    /// <summary>
+    /// 上傳好了：記新的版本、錄音；上傳中沒有再改才算同步好。started 是開始上傳時的 audio_local：上傳中變了（按了還原、錄音移走了）就照現在的。
+    /// 把開始時的「等著下載」寫回去的話，剛還原的原始錄音下一輪會被雲端剪過的那份換掉
+    /// </summary>
+    public void FinishCloudUpload(long id, string account, int revision, string? audioSha, string? audioLocal, string? started) => Write(db => db.Execute("""
+        UPDATE cloud_links SET revision = ?, audio_sha = ?, audio_local = CASE WHEN audio_local IS ? THEN ? ELSE audio_local END, conflict = NULL,
             dirty = CASE WHEN dirty = 2 THEN 0 ELSE dirty END WHERE meeting_id = ? AND account = ?
-        """, revision, audioSha, audioLocal, id, account));
+        """, revision, audioSha, started, audioLocal, id, account));
 
     /// <summary>沒傳成（網路、伺服器）：下一輪再傳</summary>
     public void FailCloudUpload(long id, string account) =>

@@ -246,7 +246,7 @@ public static partial class Dialogs
         if (window.ExportingName is { } running) { window.ShowNotice(ExportBusy(running)); return; }
         var host = AppHost.Current;
         ExportBundle bundle;
-        try { bundle = host.Controller.Bundle(meetingId); }
+        try { bundle = host.Controller.OutgoingBundle(meetingId); }
         catch (AppController.ExportException e) { window.ShowError(e.Message); return; }
         var hasNotes = bundle.Notes is not null;
         var hasAudio = host.Paths.HasAudio(bundle.Meeting);
@@ -286,7 +286,8 @@ public static partial class Dialogs
                 ExportItem.MindMap => L.T("依會議紀錄畫成心智圖。PNG 適合貼到聊天軟體、簡報；SVG 可以再用其他軟體編輯。"),
                 ExportItem.Transcript => L.T("srt、vtt 是字幕格式，可以搭配錄音或影片在播放器裡顯示。"),
                 ExportItem.Audio => L.T("m4a 檔案小、適合分享；wav 是 16 kHz 單聲道，適合給其他轉錄工具使用。"),
-                _ => L.T("包含錄音、逐字稿、說話者、會議紀錄、筆記和重點標記。傳給同事後，對方雙擊就能匯入拾音。"),
+                _ when hasAudio => L.T("包含錄音、逐字稿、說話者、會議紀錄、筆記和重點標記。傳給同事後，對方雙擊就能匯入拾音。"),
+                _ => L.T("包含逐字稿、說話者、會議紀錄、筆記和重點標記，不含錄音。傳給同事後，對方雙擊就能匯入拾音。"),
             };
             hint.Foreground = item == ExportItem.Notes && !hasNotes ? Ui.Signal : Ui.Secondary;
         }

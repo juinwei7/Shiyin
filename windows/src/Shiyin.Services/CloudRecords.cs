@@ -702,8 +702,9 @@ public sealed class CloudRecords
             {
                 Db.SetFolderForSync(id, folder);
                 Db.SetTrashedForSync(id, trashedAt);
-                if (applied.JobsObsolete) stopped = Db.CancelJobs(id);
-                serverJobs = Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal);
+                if (applied.Transcribed) (stopped, serverJobs) = Db.SupersedeJobs(id);
+                else if (applied.JobsObsolete) stopped = Db.CancelJobs(id);
+                serverJobs.AddRange(Db.MarkCloudSynced(id, account, record.Id, record.Revision, record.AudioSha, audioLocal));
                 // 合起來的（這台轉好的逐字稿、那一台改的標題）是新的內容，這一輪就傳回去；改的時間還是那一台的
                 Db.SetCloudVersion(id, applied.Merged ? Guid.NewGuid().ToString().ToLowerInvariant() : version, editedAt);
                 if (applied.Merged) Db.MarkCloudChanged(id, account);
@@ -728,8 +729,8 @@ public sealed class CloudRecords
                         {
                             Db.KeepLocalVersion(existing, account, record.Revision, record.AudioSha);
                             if (!filled) return;
-                            // 這台排著的轉錄不用了；合起來的是新的內容，改的時間還是這台的
-                            stopped = Db.CancelJobs(existing);
+                            // 這台的轉錄不用了；合起來的是新的內容，改的時間還是這台的
+                            (stopped, serverJobs) = Db.SupersedeJobs(existing);
                             Db.SetCloudVersion(existing, Guid.NewGuid().ToString().ToLowerInvariant(), localEditedAt);
                         }, Unchanged, otherAudio));
                     }
@@ -877,7 +878,7 @@ public sealed class CloudRecords
             switch (response.Status)
             {
                 case 200:
-                    Db.FinishCloudUpload(id, account, reply["revision"]?.GetValue<int>() ?? baseRevision + 1, audioSha, audioLocal);
+                    Db.FinishCloudUpload(id, account, reply["revision"]?.GetValue<int>() ?? baseRevision + 1, audioSha, audioLocal, cloud.AudioLocal);
                     retried.Remove(id);
                     break;
                 case 202:
@@ -890,7 +891,7 @@ public sealed class CloudRecords
                         if (await Upload(cloudId, token, part, file) is { } done) revision = done;
                     }
                     if (revision is not { } finished) throw EnterpriseServer.Failure(500, "", server.IsCloud);
-                    Db.FinishCloudUpload(id, account, finished, audioSha, audioLocal);
+                    Db.FinishCloudUpload(id, account, finished, audioSha, audioLocal, cloud.AudioLocal);
                     retried.Remove(id);
                     break;
                 case 409:

@@ -65,7 +65,7 @@ extension AppModel {
 
     /// 打包（背景）：tmp 裡的 .shiyin、大小、SHA-256
     private func sharePackage(_ meetingId: Int64, contents: EnterpriseShares.Contents) async throws -> (URL, Int64, String) {
-        let bundle = Self.apply(contents, to: try exportBundle(meetingId: meetingId))
+        let bundle = Self.apply(contents, to: try outgoingBundle(meetingId: meetingId))
         let url = Paths.tmpDir.appendingPathComponent("share-\(UUID().uuidString).shiyin")
         return try await Task.detached(priority: .userInitiated) {
             try MeetingPackage.export(bundle, to: url)
@@ -146,6 +146,8 @@ extension AppModel {
     /// 「更新分享的內容」（R125.4）：照原本帶的內容重新打包上傳，名單、連結不變
     func updateShareContents(_ meetingId: Int64) async {
         guard let id = shareId(meetingId), let detail = shareDetails[meetingId], !shareBusy else { return }
+        // 這場分享有帶錄音、錄音還在雲端：先下載，不然更新之後分享裡的錄音會不見（提示會被分享的視窗蓋住，用對話框說）
+        if detail.contents.audio, let problem = cloudAudioProblem([meetingId]) { errorMessage = problem; return }
         shareBusy = true
         shareProgress = 0
         defer { shareBusy = false; shareProgress = nil }

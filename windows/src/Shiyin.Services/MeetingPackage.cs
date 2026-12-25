@@ -211,7 +211,8 @@ public static class MeetingPackage
                 var keep = had && same && segments.Count == 0;
                 var applied = new Applied(
                     Merged: keep || (same && info.Notes is null && MeetingNotes.Decode(meeting.Notes) is not null),
-                    JobsObsolete: (audioReplaced && !keep) || (!had && segments.Count > 0));
+                    JobsObsolete: (audioReplaced && !keep) || (!had && segments.Count > 0),
+                    Transcribed: !had && segments.Count > 0);
                 meeting.Title = info.Title;
                 meeting.TitleLocked = info.TitleLocked;
                 meeting.MeetingDate = info.MeetingDate;
@@ -229,7 +230,12 @@ public static class MeetingPackage
                 foreach (var (time, label) in info.Bookmarks) db.AddBookmark(id, time, label);
                 // 會議紀錄一樣就不存（不多一個版本紀錄）
                 if (info.Notes is not null && MeetingNotes.Decode(meeting.Notes)?.JsonString() != info.Notes.JsonString())
-                    db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"));
+                {
+                    // 別台轉錄、整理好的換掉這台的草稿：不再是草稿（同 Fill）
+                    var settles = meeting.NotesDraft != 0 && segments.Count > 0;
+                    db.SaveNotes(id, info.Notes, info.NotesBy, L.T("從其他裝置同步"), settles ? NotesSource.Generated : NotesSource.Edit,
+                                 settles ? info.TemplateId : null);
+                }
                 // 參考文件、會議中的畫面：整份換掉（舊的先只刪資料庫的列，原始檔等交易成功才刪；documents 的 id 是 AUTOINCREMENT，新的不會用到舊的 id）
                 foreach (var document in db.Documents(id).Concat(db.Screens(id)))
                     if (db.DeleteDocumentRow(document.Id!.Value) is { } gone) removed.Add(gone);
@@ -300,7 +306,8 @@ public static class MeetingPackage
     /// <summary>套用別台的版本之後（在同一個交易裡交給 also）</summary>
     /// <param name="Merged">封包沒有的逐字稿、會議紀錄這台有、留著了：合起來的這一份要傳回雲端</param>
     /// <param name="JobsObsolete">錄音換掉了，或別台已經轉錄好了：這台還在跑、排著的工作用的是舊的，做完會把剛套用的蓋掉</param>
-    public readonly record struct Applied(bool Merged, bool JobsObsolete);
+    /// <param name="Transcribed">這台原本沒有逐字稿，拿到別台轉好的：這台的轉錄（沒轉成的也是）算做完</param>
+    public readonly record struct Applied(bool Merged, bool JobsObsolete, bool Transcribed = false);
 
     /// <summary>文件的原始檔放在 documents\&lt;id&gt;\ 底下，整個資料夾刪掉</summary>
     static void DeleteDocumentFolder(MeetingDocument document, ShiyinPaths paths)

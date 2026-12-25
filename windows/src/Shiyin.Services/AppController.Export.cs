@@ -19,6 +19,14 @@ public sealed partial class AppController
             Db.Bookmarks(meetingId), meeting.DecodedNotes) { Documents = Db.Documents(meetingId), Screens = Db.Screens(meetingId), FolderName = Db.FolderName(meeting.FolderId), FolderPath = Db.FolderPath(meeting.FolderId) };
     }
 
+    /// <summary>分享、匯出用的（M§117.4）：別台剪過、新的錄音還沒下載好時，這台的還是沒剪過的那一份，不帶，不然剪掉的內容會跟著出去</summary>
+    public ExportBundle OutgoingBundle(long meetingId)
+    {
+        var bundle = Bundle(meetingId);
+        if (AudioOutdated(meetingId)) bundle.Meeting.AudioFile = "";
+        return bundle;
+    }
+
     /// <summary>
     /// 寫出檔案；文字格式、封包在背景寫，長會議不卡住畫面（M§21.13）。
     /// progress：錄音、封包的完成比例（R120、design-windows §11.53）。取消時刪掉寫到一半的檔案、丟 OperationCanceledException；
@@ -51,7 +59,7 @@ public sealed partial class AppController
     async Task ExportWork(ExportItem item, string format, bool times, bool speakers, long meetingId, string path, CancellationToken cancel,
         IProgress<double>? progress)
     {
-        var b = Bundle(meetingId);
+        var b = OutgoingBundle(meetingId);
         switch (item)
         {
             case ExportItem.Notes when format == "pdf": await Platform().NotesPdf(b, path, cancel); break;

@@ -283,7 +283,8 @@ enum MeetingPackage {
                 let same = sameRecording(info, meeting, otherAudio: audioReplaced)
                 let keep = had && same && unpacked.segments.isEmpty
                 let applied = Applied(merged: keep || (same && info.notes == nil && meeting.decodedNotes != nil),
-                                      jobsObsolete: (audioReplaced && !keep) || (!had && !unpacked.segments.isEmpty))
+                                      jobsObsolete: (audioReplaced && !keep) || (!had && !unpacked.segments.isEmpty),
+                                      transcribed: !had && !unpacked.segments.isEmpty)
                 meeting.title = info.title
                 meeting.titleLocked = info.titleLocked
                 meeting.meetingDate = info.meetingDate
@@ -301,7 +302,10 @@ enum MeetingPackage {
                 for bookmark in info.bookmarks { try db.addBookmark(id, time: TimeFormat.sane(bookmark.time), label: bookmark.label) }
                 // 會議紀錄一樣就不存（不多一個版本紀錄）
                 if let notes = info.notes, notes != meeting.decodedNotes {
-                    try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "從其他裝置同步"))
+                    // 別台轉錄、整理好的換掉這台的草稿：不再是草稿（同 fill）
+                    let settles = meeting.notesDraft != 0 && !unpacked.segments.isEmpty
+                    try db.saveNotes(id, notes: notes, by: info.notesBy, reason: String(localized: "從其他裝置同步"),
+                                     source: settles ? .generated : .edit, template: settles ? info.templateId : nil)
                 }
                 // 參考文件、畫面：整份換掉（舊的只先刪資料庫的列）
                 for document in try db.documents(id) + db.screens(id) {
@@ -372,6 +376,8 @@ enum MeetingPackage {
         var merged = false
         /// 錄音換掉了，或別台已經轉錄好了：這台還在跑、排著的工作用的是舊的，做完會把剛套用的蓋掉
         var jobsObsolete = false
+        /// 這台原本沒有逐字稿，拿到別台轉好的：這台的轉錄（沒轉成的也是）算做完
+        var transcribed = false
     }
 
     private static func ditto(_ arguments: [String], watching output: URL? = nil, written: ((Int64) -> Void)? = nil) throws {

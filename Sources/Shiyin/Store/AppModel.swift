@@ -108,6 +108,8 @@ struct MeetingDetail: Equatable {
     var speakerVoice: [Int: SpeakerVoiceState] = [:]
     /// 錄音只在雲端（這台移走了、或等著下載，R152、design §127）
     var audioInCloud = false
+    /// 這台還留著舊的錄音、新的還沒下載好（別台剪過，design §117.4）：不能分享、匯出
+    var audioOutdated = false
 
     /// 有錄音可以轉，還沒有正式逐字稿（`segments` 只放正式的，R174、design §146）。錄音只在雲端的也算：按下去先下載
     var missingTranscript: Bool { segments.isEmpty && (audioInCloud || meeting.hasAudio) }
@@ -895,6 +897,7 @@ final class AppModel {
         if let me = (try? db.enrollment()) ?? nil { loaded.selfIdx = speakerRows.first { $0.personId == me.personId }?.idx }
         loaded.speakerUndoLabel = try? db.speakerUndoLabel(id)
         loaded.audioInCloud = !meeting.hasAudio && (try? db.audioInCloud(id)) == true
+        loaded.audioOutdated = meeting.hasAudio && audioOutdated(id)
         if let until = try? db.transcribedUntil(id), let duration = meeting.durationSeconds, Double(duration) - until >= 60 {
             loaded.untranscribedMinutes = Int(((Double(duration) - until) / 60).rounded())
         }

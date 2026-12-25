@@ -675,8 +675,18 @@ public sealed partial class EnterpriseTests
         Assert.Equal(1, share.Imported["amy@example.com"]);
         Assert.False(Assert.Single(controller.SharedWithMe).IsNew);
         Assert.Empty(Directory.GetFiles(paths.Tmp, "shared-*"));
+        // 錄音還在雲端（本機只留最近的錄音、別台剪過還沒下載好）：先不更新，不然分享裡的錄音會不見
+        var problems = new List<string>();
+        controller.Error += problems.Add;
+        db.AddToCloud(id, "cloud");
+        db.MarkCloudSynced(id, "cloud", "c1", 1, "sha", AppDatabase.CloudAudioOffloaded);
+        await controller.UpdateShareContents(id);
+        Assert.Equal([LocalAudio.NeedsSignIn], problems);
+        Assert.Equal(1, controller.ShareDetail(id)!.Version);
+        db.MarkCloudSynced(id, "cloud", "c1", 1, "sha", "1:2");
         // 分享者更新過：再通知一次
         await controller.UpdateShareContents(id);
+        Assert.Equal((1, 2), (problems.Count, controller.ShareDetail(id)!.Version));
         await controller.RefreshSharedWithMe();
         Assert.Equal([share.Id, share.Id], arrived);
         Assert.True(Assert.Single(controller.SharedWithMe).IsNew);

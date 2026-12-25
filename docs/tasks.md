@@ -110,6 +110,16 @@ Mac、Windows 做完了。
 
 - [ ] **KH1 iPhone、Android**（R173.7）：iPhone（`ios` 分支合 main 之後）`ProviderSettings`、`OnboardingView` 是同一份程式，合了就有，在手機寬度看提示的折行。Android（`android` 分支）的整理工具頁照 §145 的表和三句話做（表抄一份，測試比對 Mac 的 `Notes/APIKeyHint.swift`）。驗證：模擬器上貼假的 key 截圖（對不上有提示、貼對沒有、認不出沒有），深淺色。
 
+## 同步少見的情況（6.4.2 發版前的審查，design §117.4、§124.7；要好幾件事剛好一起發生）
+
+- [ ] **SY1 雲端紀錄和 iCloud 都開、三台**（Mac）：這台先套用 iCloud 上剪過的（錄音還在下載），又從雲端紀錄拉到另一台比較晚的完整版，iCloud 那一列還是等著下載，之後完整的逐字稿配到剪過的錄音。改法：照一邊套用、結果不是等著下載時，同一個交易把別的帳號的 `pending` 清掉。驗證：`CloudRecordsTests` 兩個帳號，改之前會紅。
+- [ ] **SY2 同樣兩邊都開**（Mac）：剪過的錄音還在下載時改標題，雲端紀錄先推了「剪過的逐字稿＋沿用舊的錄音」，下載好之後檔名沒變、不會再傳。改法：`setCloudAudioFile` 把 `audio_sha` 不同的別的帳號標成要上傳。驗證：同上，會議要真的有錄音檔（現有的測試沒有，測不到）。
+- [ ] **SY3 匯入的 wav 轉錄成功前沒有長度**（Mac、Windows、iPhone）：`sameRecording` 拿 0 秒比，判成不是同一份錄音，合併時不留這台的逐字稿。改法：有一邊沒有長度時量檔案，不當成 0 秒。驗證：兩邊各一個測試。
+- [ ] **SY4 Windows 一場的錄音下載失敗就停下整輪**：`CloudRecords.DownloadAudio` 丟出來，後面的場都不下載；Mac 三次之後跳過那一場、列在側欄。改成同 Mac。驗證：假伺服器讓其中一場一直 500，其他場照樣下載好。
+- [ ] **SY5 編輯停在一半的原始錄音過了 30 天也留著**（R107.13 最後一句，Mac、iPhone）：Windows 有（`OnlyRecording`），Mac、iPhone 到期就刪。要剛好在兩次搬檔之間被關掉、30 天內又沒有還原才會遇到。驗證：`MeetingEditTests` 做出搬到一半的樣子、過期，檔案還在。
+- [ ] **SY6 Windows 匯出視窗的「錄音在雲端」不會更新**：正在下載了還寫「下載」，下載好也要關掉重開（`Dialogs.cs` 的 `CloudAudioRow`）；分享視窗、Mac 都會。改成同 `ShareDialog.CloudAudioRow`。驗證：虛擬機打開匯出、按「下載」，看它換成下載中、再變成可以選。
+- [ ] **SY7 登出之後還是帶剪之前的錄音**（Mac、Windows、iPhone）：別台剪過、新的錄音還沒下載好就登出或關掉同步，分享、匯出照樣帶這台舊的（`audioOutdated` 只看登入中的帳號，design §117.4 現在這樣定，不然登出後這場的錄音永遠不能用）。要決定：照舊、擋住，或匯出前先問。
+
 ## 等使用者決定
 
 - [ ] **Windows 的程式碼簽章**（design-windows §14.1）：要不要用自己的名義申請 SignPath Foundation 的免費簽章（申請下來前 SmartScreen 顯示「不明的發行者」）；申請下來後 CI 簽安裝檔，更新加上「新版的簽署者跟目前的相同」（§14.2）。驗證：下載的安裝檔「內容 → 數位簽章」看得到簽章、SmartScreen 顯示發行者；簽署者不同的更新被拒絕。

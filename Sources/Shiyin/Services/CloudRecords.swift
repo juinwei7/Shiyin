@@ -522,20 +522,21 @@ final class CloudRecords {
         let audio: String? = if case .take(let audioLocal) = plan { audioLocal } else { nil }
         let id: Int64
         if let local, case .fill(let otherAudio) = plan {
-            let stopped = try await Task.detached {
-                var stopped: [Int64] = []
+            let (stopped, serverJobs) = try await Task.detached {
+                var stopped: [Int64] = [], serverJobs: [String] = []
                 let localEditedAt = try db.cloudEditedAt(local)
                 try MeetingPackage.fill(file, into: local, db: db, otherAudio: otherAudio, check: { try unchanged(local) }) { filled in
                     if !ownLink { try db.linkCloudId(local, account: account, cloudId: cloudId) }
                     try db.keepLocalVersion(local, account: account, remoteRevision: revision, remoteAudioSha: audioSha)
                     guard filled else { return }
-                    // 這台排著的轉錄不用了；合起來的是新的內容，改的時間還是這台的
-                    stopped = try db.cancelJobs(local)
+                    // 這台的轉錄不用了；合起來的是新的內容，改的時間還是這台的
+                    (stopped, serverJobs) = try db.supersedeJobs(local)
                     try db.setCloudVersion(local, UUID().uuidString.lowercased(), editedAt: localEditedAt)
                 }
-                return stopped
+                return (stopped, serverJobs)
             }.value
             model.runner.stop(stopped)
+            model.removeServerJobs(serverJobs)
             id = local
         } else if let local {
             let replaced = cloud?.replaces(audioSha: audioSha, audioLocal: audio) ?? (audio == AppDatabase.cloudAudioPending)
@@ -544,8 +545,9 @@ final class CloudRecords {
                 try MeetingPackage.apply(file, into: local, db: db, audioReplaced: replaced, check: { try unchanged(local) }) { applied in
                     try db.setFolderForSync(local, folderId: folder)
                     try db.setTrashedForSync(local, deletedAt: trashedAt)
-                    if applied.jobsObsolete { stopped = try db.cancelJobs(local) }
-                    serverJobs = try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audio)
+                    if applied.transcribed { (stopped, serverJobs) = try db.supersedeJobs(local) }
+                    else if applied.jobsObsolete { stopped = try db.cancelJobs(local) }
+                    serverJobs += try db.markCloudSynced(local, account: account, cloudId: cloudId, revision: revision, audioSha: audioSha, audioLocal: audio)
                     // 合起來的（這台轉好的逐字稿、那一台改的標題）是新的內容，這一輪就傳回去；改的時間還是那一台的
                     try db.setCloudVersion(local, applied.merged ? UUID().uuidString.lowercased() : version, editedAt: editedAt)
                     if applied.merged { try db.markCloudChanged(local, account: account) }
@@ -755,7 +757,7 @@ final class CloudRecords {
         let sharedFolder = channel == .server ? try db.sharedFolderCloudId(meeting.folderId) : nil
         switch try await remote.put(cloudId, base: baseRevision, meta: meta, content: content, audio: audio, sharedFolder: sharedFolder) {
         case .done(let revision):
-            try db.finishCloudUpload(id, account: account, revision: revision, audioSha: audioSha, audioLocal: audioLocal)
+            try db.finishCloudUpload(id, account: account, revision: revision, audioSha: audioSha, audioLocal: audioLocal, started: cloud.audioLocal)
             retried.remove(id)
         case .conflict(let remote):
             if remote < 0 {
@@ -817,7 +819,10 @@ final class CloudRecords {
         // 換了錄音檔名會被 trigger 標成改過：這是雲端的那份，這一邊不用再傳（別的帳號沒有這份的轉過去）
         try db.setCloudAudioFile(id, file: meeting.audioFile, account: account, cloudId: cloudId, revision: revision, sha: sha,
                                  local: CloudAudio.signature(meeting.audioURL))
-        if model.selection == id { model.reloadDetail(forceAudio: true) }
+        if model.selection == id {
+            model.player.unload()   // 檔名沒有變，播放器還留著換掉之前的那一份：長度、聲音都對不上新的逐字稿
+            model.reloadDetail(forceAudio: true)
+        }
         Self.all.filter { $0 !== self }.forEach { $0.changed() }   // 等這份錄音的另一邊（awaitsAudio）可以傳了
         #if os(macOS)
         // iPhone 關掉雲端處理時錄的（R147.4、design §124.3）：只有即時逐字稿、還沒正式轉錄，就在這台轉錄、之後照常整理

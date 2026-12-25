@@ -200,6 +200,45 @@ struct CloudAudioDownloading: View {
     let cloud: CloudRecords
 
     var body: some View {
+        CloudAudioProgress(cloud: cloud)
+            .font(.callout)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+    }
+}
+
+/// 分享、匯出的視窗裡「錄音」是灰的時候寫原因（R152.3、design §117.4）：只在雲端的可以先下載；正在下載的（按了下載、別台剪過的新錄音）
+/// 寫下載中，好了「錄音」就能選。不是目前這場、錄音能用的不顯示
+struct CloudAudioHint: View {
+    @Environment(AppModel.self) private var model
+    let meetingId: Int64?
+    let reason: String
+    var font = Font.callout
+
+    var body: some View {
+        if let meetingId, let detail = model.detail, detail.meeting.id == meetingId, detail.audioInCloud || detail.audioOutdated {
+            Group {
+                if let cloud = CloudRecords.downloadingAudio(meetingId) {
+                    CloudAudioProgress(cloud: cloud)
+                } else if CloudRecords.anyStatus(meetingId).isEmpty {
+                    Text(CloudRecordsText.audioNeedsSignIn).foregroundStyle(.secondary)   // 沒登入、同步沒打開：按了也下載不到
+                } else {
+                    HStack(spacing: 8) {
+                        Text(reason).foregroundStyle(.secondary)
+                        Button("下載") { model.downloadCloudAudio([meetingId]) }.controlSize(.small)
+                    }
+                }
+            }
+            .font(font)
+        }
+    }
+}
+
+/// 錄音下載中的一行：會議頁播放條的位置、分享和匯出的視窗共用
+private struct CloudAudioProgress: View {
+    let cloud: CloudRecords
+
+    var body: some View {
         HStack(spacing: 8) {
             if case .failed = cloud.phase {
                 // 連不上（離線、伺服器出錯）：不要一直轉圈（R152.4）
@@ -212,9 +251,6 @@ struct CloudAudioDownloading: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .font(.callout)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
     }
 }
 

@@ -110,6 +110,34 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertEqual(try db.jobStatus(queued.id!), .cancelled)
     }
 
+    /// 別台轉好的逐字稿同步過來（design §117.3）：這台在跑、排著、失敗、取消的轉錄都算做完（不再寫「轉錄失敗」「已取消轉錄」），
+    /// 其他排著的取消；還留在伺服器上的交出來刪掉，在跑的那個自己會刪。別場的不動
+    func testSupersedeJobs() throws {
+        let db = try makeDatabase()
+        let meeting = try insertMeeting(db), other = try insertMeeting(db)
+        func transcribe(_ id: Int64, _ remote: String, _ status: JobStatus) throws -> Int64 {
+            let job = try db.enqueue(id, kind: .transcribe, payload: #"{"remoteId":"\#(remote)"}"#).id!
+            _ = try db.claimNext(lane: .transcribe)
+            if status != .running { try db.finish(job, status: status, error: "連不上", errorKind: "NSURLErrorDomain -1009") }
+            return job
+        }
+        let failed = try transcribe(meeting, "failed", .failed), cancelled = try transcribe(meeting, "cancelled", .cancelled)
+        let elsewhere = try transcribe(other, "other", .failed), running = try transcribe(meeting, "running", .running)
+        let queued = try db.enqueue(meeting, kind: .transcribe, payload: #"{"remoteId":"queued"}"#).id!
+        let summary = try db.enqueue(meeting, kind: .summarize).id!
+        let draft = try db.enqueue(meeting, kind: .summarize, payload: #"{"draft":true}"#)
+        try db.finish(draft.id!, status: .failed, error: "額度用完了")
+        try db.setJobPayload(running, #"{"until":30}"#)   // 只轉到沒人說話之前（別台轉的是整份）
+        let result = try db.supersedeJobs(meeting)
+        XCTAssertEqual(result.running, [running])
+        XCTAssertEqual(result.serverJobs, ["failed", "cancelled", "queued"])
+        for job in [failed, cancelled, running, queued] { XCTAssertEqual(try db.jobStatus(job), .done) }
+        for job in [summary, draft.id!] { XCTAssertEqual(try db.jobStatus(job), .cancelled) }
+        XCTAssertEqual(try db.jobStatus(elsewhere), .failed)
+        XCTAssertNil(try db.latestJob(meeting)?.error)
+        XCTAssertNil(try db.transcribedUntil(meeting))
+    }
+
     /// 側欄的一列（單獨重查跟整份清單算出來的要一樣，design §20.13 的局部重讀）
     func testMeetingRowMatchesList() throws {
         let db = try makeDatabase()

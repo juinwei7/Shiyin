@@ -281,6 +281,27 @@ public sealed partial class AppDatabase
         return running;
     });
 
+    /// <summary>
+    /// 這台沒有逐字稿、別台轉好的剛同步過來（M§117.3）：這台的轉錄不用了，在跑、排著、沒轉成的都算做完，
+    /// 不然逐字稿都在了，列表和會議頁還一直寫「轉錄失敗」「已取消轉錄」。其他排著、在跑的工作取消；
+    /// 沒整理成的（沒有逐字稿時的草稿、整理）也是，不然會改寫「整理失敗」。
+    /// 回傳原本執行中的工作 id、還留在伺服器上的（呼叫的人刪掉）
+    /// </summary>
+    public (List<long> Running, List<string> ServerJobs) SupersedeJobs(long meetingId) => Write(db =>
+    {
+        var serverJobs = ForgetTranscriptions(db, meetingId);   // 標成做完就分不出哪些還留在伺服器上，先拿
+        var running = db.Query("SELECT id FROM jobs WHERE meeting_id = ? AND status = 'running'", meetingId).Select(r => r.Long("id")).ToList();
+        db.Execute("""
+            UPDATE jobs SET status = 'done', error = NULL, error_kind = NULL, payload = NULL, finished_at = ?
+            WHERE meeting_id = ? AND kind = 'transcribe' AND status <> 'done'
+            """, Clock.Now(), meetingId);
+        db.Execute("""
+            UPDATE jobs SET status = 'cancelled', error = NULL, error_kind = NULL, finished_at = ?
+            WHERE meeting_id = ? AND (status IN ('queued', 'running') OR (kind = 'summarize' AND status = 'failed'))
+            """, Clock.Now(), meetingId);
+        return (running, serverJobs);
+    });
+
     public bool HasActiveJob(long meetingId, JobKind kind) => Read(db =>
         (long)db.Scalar("SELECT COUNT(*) FROM jobs WHERE meeting_id = ? AND kind = ? AND status IN ('queued', 'running')", meetingId, kind.Code())! > 0);
 

@@ -21,6 +21,13 @@ extension AppModel {
                             screens: try db.screens(meetingId), folderName: folderName(meeting.folderId), folderPath: folderTree.path(meeting.folderId))
     }
 
+    /// 分享、匯出用的（design §117.4）：別台剪過、新的錄音還沒下載好時，這台的還是沒剪過的那一份，不帶，不然剪掉的內容會跟著出去
+    func outgoingBundle(meetingId: Int64) throws -> ExportBundle {
+        var bundle = try exportBundle(meetingId: meetingId)
+        if bundle.meeting.hasAudio, audioOutdated(meetingId) { bundle.meeting.audioFile = "" }
+        return bundle
+    }
+
     func exportBundle() -> ExportBundle? {
         guard let d = detail else { return nil }
         return ExportBundle(meeting: d.meeting, segments: d.segments, speakers: d.speakers, bookmarks: d.bookmarks, notes: d.notes,
@@ -33,7 +40,7 @@ extension AppModel {
     /// translations：逐字稿附上翻譯（R132.10，原文 → 譯文）；nil 時輸出不變
     func export(_ item: ExportItem, format: String, times: Bool, speakers: Bool, meetingId: Int64, to url: URL,
                 translations: [String: String]? = nil, progress: (@Sendable (Double) -> Void)? = nil) async throws {
-        let b = try exportBundle(meetingId: meetingId)
+        let b = try outgoingBundle(meetingId: meetingId)
         let before = ExportFileStamp(url)
         do {
             try await exportItem(item, b, format: format, times: times, speakers: speakers, translations: translations, to: url,

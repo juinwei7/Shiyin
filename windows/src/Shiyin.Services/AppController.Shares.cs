@@ -111,7 +111,7 @@ public sealed partial class AppController
     /// <summary>打包（背景）：tmp 裡的 .shiyin、大小、SHA-256</summary>
     async Task<(string Path, long Bytes, string Sha)> SharePackage(long meetingId, EnterpriseShares.Contents contents, CancellationToken cancel)
     {
-        var bundle = Apply(contents, Bundle(meetingId));
+        var bundle = Apply(contents, OutgoingBundle(meetingId));
         Directory.CreateDirectory(Paths.Tmp);
         var path = Path.Combine(Paths.Tmp, $"share-{Guid.NewGuid()}.shiyin");
         return await Task.Run(async () =>
@@ -228,6 +228,8 @@ public sealed partial class AppController
     public async Task UpdateShareContents(long meetingId)
     {
         if (Shares is not { } api || ShareId(meetingId) is not { } id || ShareDetail(meetingId) is not { } detail || ShareBusy) return;
+        // 這場分享有帶錄音、錄音還在雲端：先下載，不然更新之後分享裡的錄音會不見
+        if (detail.Contents.Audio && CloudAudioProblem([meetingId]) is { } problem) { Error?.Invoke(problem); return; }
         var cancel = BeginShare();
         try
         {

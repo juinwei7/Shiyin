@@ -10210,6 +10210,23 @@
         }
       }
     },
+    "包含逐字稿、說話者、會議紀錄、筆記和重點標記，不含錄音。傳給同事後，對方雙擊就能匯入拾音。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包含文字稿、说话人、会议记录、笔记和重点标记，不含录音。传给同事后，对方双击就能导入拾音。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Includes the transcript, speakers, meeting notes, your notes and bookmarks, but not the recording. A colleague can double-click it to import into Shiyin."
+          }
+        }
+      }
+    },
     "包含錄音、逐字稿、說話者、會議紀錄、筆記和重點標記。傳給同事後，對方雙擊就能匯入拾音。": {
       "extractionState": "manual",
       "localizations": {

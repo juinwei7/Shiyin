@@ -64,12 +64,12 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 2)
         // 上傳中又改了：傳完不能當成同步好
         try db.updateUserNotes(id, "上傳中寫的")
-        try db.finishCloudUpload(id, account: account, revision: 1, audioSha: nil, audioLocal: nil)
+        try db.finishCloudUpload(id, account: account, revision: 1, audioSha: nil, audioLocal: nil, started: nil)
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.cloudId, cloudId)
         // 沒再改：傳完就是同步好
         _ = try db.beginCloudUpload(id, account: account)
-        try db.finishCloudUpload(id, account: account, revision: 2, audioSha: nil, audioLocal: nil)
+        try db.finishCloudUpload(id, account: account, revision: 2, audioSha: nil, audioLocal: nil, started: nil)
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 0)
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 2)
     }
@@ -92,7 +92,7 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeetingsToPush(account), [id])
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.revision, 5)
         // 雲端的錄音也換過了（別台編輯過）：這台的錄音要一起重傳；沒換就沿用
-        try db.finishCloudUpload(id, account: account, revision: 5, audioSha: "sha", audioLocal: "1:2")
+        try db.finishCloudUpload(id, account: account, revision: 5, audioSha: "sha", audioLocal: "1:2", started: nil)
         try db.keepLocalVersion(id, account: account, remoteRevision: 6, remoteAudioSha: "sha")
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.audioLocal, "1:2")
         try db.keepLocalVersion(id, account: account, remoteRevision: 7, remoteAudioSha: "trimmed")
@@ -101,7 +101,7 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(id, account: account)?.audioSha, "trimmed")
 
         // 永久刪除：記下要通知雲端（版本是上次同步的）；還沒上傳過的不記
-        try db.finishCloudUpload(id, account: account, revision: 6, audioSha: nil, audioLocal: nil)
+        try db.finishCloudUpload(id, account: account, revision: 6, audioSha: nil, audioLocal: nil, started: nil)
         try db.deleteMeeting(id)
         let deletes = try db.cloudDeletes(account)
         XCTAssertEqual(deletes.map(\.baseRevision), [6])
@@ -283,8 +283,8 @@ final class CloudRecordsTests: ShiyinTestCase {
         // 兩邊都有：照封包；只有會議紀錄是這台才有的也要傳回去
         XCTAssertEqual(try apply(package(transcript: true, notes: true), transcript: true).2, MeetingPackage.Applied())
         XCTAssertEqual(try apply(package(transcript: true), transcript: true, notes: true).2, MeetingPackage.Applied(merged: true))
-        // 別台先轉錄好了：這台第一次的轉錄不用了；都沒有的照樣轉
-        XCTAssertEqual(try apply(package(transcript: true), transcript: false).2, MeetingPackage.Applied(jobsObsolete: true))
+        // 別台先轉錄好了：這台第一次的轉錄不用了，算做完；都沒有的照樣轉
+        XCTAssertEqual(try apply(package(transcript: true), transcript: false).2, MeetingPackage.Applied(jobsObsolete: true, transcribed: true))
         XCTAssertEqual(try apply(package(transcript: false), transcript: false).2, MeetingPackage.Applied())
         // 還沒正式轉錄：即時逐字稿留著
         let live = try insertMeeting(db)
@@ -440,7 +440,8 @@ final class CloudRecordsTests: ShiyinTestCase {
     }
 
     /// 別台剪過的錄音還在等下載、或這台的只留在雲端時還原（design §117.4）：放回來的是這台自己的錄音，每個帳號都不用雲端那一份了、
-    /// 跟著這次的修改傳上去；編輯前的錄音不在了，沒有東西可以放回來的照舊
+    /// 跟著這次的修改傳上去；編輯前的錄音不在了，沒有東西可以放回來的照舊。
+    /// 按還原時正在上傳的，傳完也不能把開始時的「等著下載」寫回來（下一輪會把剛還原的原始錄音換掉）
     func testRestoreStopsWaitingForTheOtherRecording() throws {
         let db = try makeDatabase()
         for (kept, state) in [true, false].flatMap({ kept in [AppDatabase.cloudAudioPending, AppDatabase.cloudAudioOffloaded].map { (kept, $0) } }) {
@@ -449,10 +450,14 @@ final class CloudRecordsTests: ShiyinTestCase {
             _ = try db.applyEdit(id, plan: EditPlan(pieces: [.init(meetingId: id, start: 0, end: 30)]), cut: nil, splitTitle: "", audioExtension: "m4a")
             for account in [account, "icloud _abc"] {
                 try db.markCloudSynced(id, account: account, cloudId: "cloud\(id)", revision: 2, audioSha: "trimmed again", audioLocal: state)
+                _ = try db.beginCloudUpload(id, account: account)
             }
             XCTAssertNotNil(try db.restoreEdit(id, ownAudio: kept))
             for account in [account, "icloud _abc"] {
+                XCTAssertEqual(try db.cloudMeeting(id, account: account)?.audioLocal, kept ? nil : state)
+                try db.finishCloudUpload(id, account: account, revision: 3, audioSha: "trimmed again", audioLocal: state, started: state)
                 let link = try XCTUnwrap(db.cloudMeeting(id, account: account))
+                XCTAssertEqual(link.revision, 3)
                 XCTAssertEqual(link.audioLocal, kept ? nil : state)
                 XCTAssertEqual(link.dirty, 1)
             }

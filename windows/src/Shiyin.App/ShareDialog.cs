@@ -64,6 +64,8 @@ public sealed class ShareDialog
     void LoadMeeting()
     {
         meeting = host.Db.Meeting(meetingId);
+        // 別台剪過、新的錄音還沒下載好：這台的是舊的那一份，不能帶（同 OutgoingBundle）
+        if (meeting is not null && host.Controller.AudioOutdated(meetingId)) meeting.AudioFile = "";
         audioInCloud = host.Db.AudioInCloud(meetingId);
     }
     readonly string packageLabel;

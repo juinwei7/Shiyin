@@ -47,13 +47,7 @@ struct ExportSheet: View {
                 }
             }
             .disabled(working)
-            // 錄音只在雲端（R152.3）：「錄音」是灰的，寫原因、可以先下載
-            if let meeting = bundle?.meeting, !meeting.hasAudio, let id = meeting.id, model.detail?.meeting.id == id, model.detail?.audioInCloud == true {
-                HStack(spacing: 8) {
-                    Text("這場的錄音在雲端，下載回來才能匯出錄音").font(.callout).foregroundStyle(.secondary)
-                    Button("下載") { model.downloadCloudAudio([id]) }.controlSize(.small)
-                }
-            }
+            CloudAudioHint(meetingId: bundle?.meeting.id, reason: String(localized: "這場的錄音在雲端，下載回來才能匯出錄音"))
             if item == .transcript {
                 HStack(spacing: 18) {
                     Toggle("包含時間點", isOn: $times).disabled(format == "srt" || format == "vtt")
@@ -107,9 +101,11 @@ struct ExportSheet: View {
             if let (debugItem, debugFormat) = Self.debugChoice, debugItem == newValue { format = debugFormat }
             #endif
         }
+        // 錄音下載好了：「錄音」可以選
+        .onChange(of: [model.detail?.audioInCloud, model.detail?.audioOutdated]) { loadBundle() }
         // 還沒有會議紀錄（整理中或整理失敗）時，預設改匯出逐字稿（使用者回報：匯出的會議紀錄只有標題）
         .onAppear {
-            bundle = model.exportMeetingId.flatMap { try? model.exportBundle(meetingId: $0) }
+            loadBundle()
             if !hasNotes { item = .transcript }
             // 分享視窗的「用檔案分享…」：直接選封包（design §99.4）
             if let initial = model.exportInitialItem {
@@ -158,6 +154,7 @@ struct ExportSheet: View {
         exportTask?.cancel()
     }
 
+    private func loadBundle() { bundle = model.exportMeetingId.flatMap { try? model.outgoingBundle(meetingId: $0) } }
     private var hasNotes: Bool { bundle?.notes != nil }
     /// 這場的會議語言能翻成介面語言（R132.10）
     private var canTranslate: Bool { bundle.map { LiveTranslator.pair(for: $0.meeting.meetingLanguage) != nil } ?? false }
@@ -186,7 +183,10 @@ struct ExportSheet: View {
         case .mindMap: return String(localized: "依會議紀錄畫成心智圖。PNG 適合貼到聊天軟體、簡報；SVG 可以再用其他軟體編輯。")
         case .transcript: return String(localized: "srt、vtt 是字幕格式，可以搭配錄音或影片在播放器裡顯示。")
         case .audio: return String(localized: "m4a 檔案小、適合分享；wav 是 16 kHz 單聲道，適合給其他轉錄工具使用。")
-        case .package: return String(localized: "包含錄音、逐字稿、說話者、會議紀錄、筆記和重點標記。傳給同事後，對方雙擊就能匯入拾音。")
+        case .package:
+            return bundle?.meeting.hasAudio == true
+                ? String(localized: "包含錄音、逐字稿、說話者、會議紀錄、筆記和重點標記。傳給同事後，對方雙擊就能匯入拾音。")
+                : String(localized: "包含逐字稿、說話者、會議紀錄、筆記和重點標記，不含錄音。傳給同事後，對方雙擊就能匯入拾音。")
         }
     }
 

@@ -40,6 +40,11 @@ struct ShareSheet: View {
     /// 不是目前這場時，打開時讀一次存起來（R160.13：不要每次重畫都查資料庫）
     @State private var loadedMeeting: Meeting?
     private var meeting: Meeting? { model.detail?.meeting.id == meetingId ? model.detail?.meeting : loadedMeeting }
+    /// 別台剪過、新的錄音還沒下載好（design §117.4）：這台的是舊的那一份，不能帶。目前這場下載好就更新，其他場打開時讀一次
+    @State private var loadedOutdated = false
+    private var hasAudio: Bool {
+        meeting?.hasAudio == true && !(model.detail?.meeting.id == meetingId ? model.detail?.audioOutdated == true : loadedOutdated)
+    }
     private var detail: EnterpriseShares.Detail? { model.shareDetails[meetingId] }
     /// 分享過、讀不到狀態（R160.25）
     /// 這次還在讀時不拿上一次的失敗當結果
@@ -74,9 +79,12 @@ struct ShareSheet: View {
         // 第一次分享還在上傳時關掉（取消、✕、Esc）：不分享了。分享好之後的「更新內容」關掉視窗照樣傳完
         .onDisappear { if emailing || (creating && detail == nil) { model.shareTask?.cancel() } }
         .task {
-            if model.detail?.meeting.id != meetingId { loadedMeeting = try? model.db.meeting(meetingId) }
+            if model.detail?.meeting.id != meetingId {
+                loadedMeeting = try? model.db.meeting(meetingId)
+                loadedOutdated = model.audioOutdated(meetingId)
+            }
             hasNotes = meeting?.notes?.isEmpty == false
-            packageLabel = Self.packageLabel(meeting)
+            packageLabel = Self.packageLabel(hasAudio ? meeting : nil)
             if let max = model.sharing?.maxDays { days = min(30, max) }
             if let first = model.sharing?.allowedAccess.first { access = first }
             await model.loadShareDetail(meetingId)
@@ -202,14 +210,8 @@ struct ShareSheet: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("要帶的內容").font(.callout).foregroundStyle(.secondary)
             Text("會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。").font(.caption).foregroundStyle(.tertiary)
-            Toggle(audioLabel, isOn: $contents.audio).toggleStyle(.checkbox).disabled(meeting?.hasAudio != true)
-            // 錄音只在雲端（R152.3）：「錄音」是灰的，寫原因、可以先下載
-            if let meeting, !meeting.hasAudio, let id = meeting.id, model.detail?.meeting.id == id, model.detail?.audioInCloud == true {
-                HStack(spacing: 8) {
-                    Text("這場的錄音在雲端，下載回來才能一起分享錄音").font(.caption).foregroundStyle(.secondary)
-                    Button("下載") { model.downloadCloudAudio([id]) }.controlSize(.small)
-                }
-            }
+            Toggle(audioLabel, isOn: hasAudio ? $contents.audio : .constant(false)).toggleStyle(.checkbox).disabled(!hasAudio)
+            CloudAudioHint(meetingId: meetingId, reason: String(localized: "這場的錄音在雲端，下載回來才能一起分享錄音"), font: .caption)
             Toggle("我的筆記", isOn: $contents.userNotes).toggleStyle(.checkbox)
             Toggle("參考文件和會議中的畫面", isOn: $contents.documents).toggleStyle(.checkbox)
         }
@@ -230,7 +232,7 @@ struct ShareSheet: View {
     private var passwordMissing: Bool { withLink && access == "password" && !EnterpriseShares.validPassword(password) }
 
     private var audioLabel: String {
-        guard let meeting, meeting.hasAudio,
+        guard let meeting, hasAudio,
               let size = (try? FileManager.default.attributesOfItem(atPath: meeting.audioURL.path))?[.size] as? NSNumber else { return String(localized: "錄音") }
         return String(localized: "錄音（\(ByteCountFormatter.string(fromByteCount: size.int64Value, countStyle: .file))）")
     }
