@@ -28,6 +28,33 @@ public sealed partial class MeetingEditTests
         public void Dispose() => Directory.Delete(path);
     }
 
+    /// <summary>只有這個檔刪不掉、搬不動，旁邊的檔案照常：Windows 是被別的程式開著，Mac 用「已鎖定」的標記</summary>
+    sealed class Pinned : IDisposable
+    {
+        readonly FileStream? file;
+        readonly string path;
+
+        public Pinned(string path)
+        {
+            this.path = path;
+            if (OperatingSystem.IsWindows()) file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            else Flag("uchg");
+        }
+
+        void Flag(string flag)
+        {
+            using var chflags = System.Diagnostics.Process.Start("/usr/bin/chflags", [flag, path]);
+            chflags.WaitForExit();
+            Assert.Equal(0, chflags.ExitCode);
+        }
+
+        public void Dispose()
+        {
+            file?.Dispose();
+            if (!OperatingSystem.IsWindows()) Flag("nouchg");
+        }
+    }
+
     /// <summary>編輯停在每一步（第一次編輯、再編輯一次）：下次打開時逐字稿和錄音是同一份，編輯前的錄音都在、還原得回來</summary>
     [Theory]
     [InlineData("新的放進來了", false)]
@@ -171,6 +198,41 @@ public sealed partial class MeetingEditTests
         Assert.Equal(89, controller.AudioSeconds(Current(created))!.Value, 0);
         Assert.Empty(Swaps());
         Assert.False(controller.AudioUnsettled(id));
+    }
+
+    /// <summary>
+    /// 上一次「分成兩場」沒做成，編輯好的後半段又刪不掉（防毒、備份正開著）：先不能再編輯。
+    /// 照做的話，它會被當成這一次分出去的，放開之後蓋掉更早分出去那場的錄音
+    /// </summary>
+    [Fact]
+    public async Task LeftoverOfAFailedSplitIsNotTakenForThisEdit()
+    {
+        var controller = Controller();
+        var id = SeedSplitMeeting();
+        await controller.SplitMeeting(id, db.Segments(id)[4].Id!.Value);
+        var created = db.EditRecord(id)!.SplitIds.Single();
+        var (now, second) = (Snapshot(id), Read(Current(created)));
+        var leftover = Swap(id, RecordingFiles.Stamp(db.EditRecord(id)), RecordingFiles.SplitOff);
+        File.WriteAllText(leftover, "上一次沒做成的後半段");
+        using (new Pinned(leftover))
+        {
+            Assert.False(controller.RequestEditMeeting(id));
+            Assert.Equal(InUse, notices[^1]);
+            await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 1, 40)]), null);
+            Assert.Equal([$"編輯會議失敗：{InUse}"], errors);
+            Assert.Equal(now, Snapshot(id));
+        }
+        controller.RecoverEditedAudio();
+        Assert.Equal(second, Read(Current(created)));
+        Assert.Empty(Swaps());
+
+        // 放開之後照常編輯，分出去那場的錄音沒有動
+        Assert.True(controller.RequestEditMeeting(id));
+        await controller.ApplyMeetingEdit(id, new EditPlan([new(id, 1, 40)]), null);
+        Assert.Single(errors);
+        Assert.Equal(39, db.Meeting(id)!.DurationSeconds);
+        Assert.Equal(second, Read(Current(created)));
+        Assert.Empty(Swaps());
     }
 
     /// <summary>

@@ -26,7 +26,7 @@ public sealed partial class AppController
         var waiting = ids.Where(AudioUnsettled).ToList();
         RecoverEditedAudio();
         foreach (var id in waiting.Where(id => !AudioUnsettled(id))) AudioReplaced?.Invoke(id);
-        return !ids.Any(AudioUnsettled);
+        return !ids.Any(id => AudioUnsettled(id) || HasDiscarded(id));
     }
 
     /// <summary>
@@ -199,6 +199,20 @@ public sealed partial class AppController
         if (file.Kind != RecordingFiles.Aside) return Destination(file) is { } meeting ? [file.Id, meeting.Id!.Value] : [];
         return Db.Meeting(file.Id) is { } owner && owner.AudioFile == file.Name && !File.Exists(Paths.AudioPath(owner))
             && (file.Before is null || RecordingFiles.Stamp(Db.EditRecord(file.Id)) == file.Before) ? [file.Id] : [];
+    }
+
+    /// <summary>
+    /// 上一次沒做成、編輯好的還刪不掉（防毒、備份正開著）。記號比的是「跟資料庫現在的一樣就是沒做成」：
+    /// 這時再編輯一次，它會被當成這一次的，放開之後蓋掉更早分出去那場的錄音
+    /// </summary>
+    bool HasDiscarded(long id)
+    {
+        try { return SwapFiles().Any(f => f.Id == id && f.Kind != RecordingFiles.Aside); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error($"check discarded audio failed: {e.GetType().Name}");
+            return false;
+        }
     }
 
     /// <summary>
