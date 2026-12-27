@@ -401,21 +401,41 @@ struct SharedOthersLine: View {
 
     var body: some View {
         if let folder = model.folderRecord(folderId), folder.shared != 0, folder.sharedOthers > 0 {
-            HStack(spacing: 4) {
-                Text("還有 \(folder.sharedOthers) 場是同事放的").foregroundStyle(.secondary)
+            Group {
                 if let web = model.sharedFolderWebURL(folderId) {
-                    Text("・").foregroundStyle(.tertiary)  // l10n-skip
-                    Text("在網頁上看").foregroundStyle(.secondary).underline()
-                        .contentShape(Rectangle())
-                        .sidebarClick { NSWorkspace.shared.open(web) }
-                        .help(web.absoluteString)
-                        .accessibilityAddTraits(.isLink)
-                        .accessibilityAction { NSWorkspace.shared.open(web) }
+                    // 英文「12 more added by colleagues・View on the Web」比側欄寬：放不下時連結換到下一行，
+                    // 不要把前半句截成「12 more added b…」
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 4) {
+                            count(folder.sharedOthers)
+                            Text("・").foregroundStyle(.tertiary)  // l10n-skip
+                            link(web)
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            count(folder.sharedOthers)
+                            link(web)
+                        }
+                    }
+                } else {
+                    count(folder.sharedOthers)
                 }
             }
             .font(.callout)
             .lineLimit(1)
         }
+    }
+
+    private func count(_ others: Int) -> some View {
+        Text("還有 \(others) 場是同事放的").foregroundStyle(.secondary)
+    }
+
+    private func link(_ web: URL) -> some View {
+        Text("在網頁上看").foregroundStyle(.secondary).underline()
+            .contentShape(Rectangle())
+            .sidebarClick { NSWorkspace.shared.open(web) }
+            .help(web.absoluteString)
+            .accessibilityAddTraits(.isLink)
+            .accessibilityAction { NSWorkspace.shared.open(web) }
     }
 }
 

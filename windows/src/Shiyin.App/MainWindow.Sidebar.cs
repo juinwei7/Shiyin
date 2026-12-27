@@ -697,7 +697,8 @@ public sealed partial class MainWindow
     {
         var record = listShown && State.FolderFilter is long folder ? State.FolderTree.Get(folder) : null;
         var web = record is { Shared: not 0, SharedOthers: > 0 } ? host.Controller.SharedFolderWebUrl(record.Id) : null;
-        var key = record is { Shared: not 0, SharedOthers: > 0 } ? $"{record.Id}\u001E{record.SharedOthers}\u001E{web}" : null;
+        // 換深淺色、對比主題也要重建：字和連結拿的是建的時候的筆刷（上面的資料夾列也是照 ThemeKey 重建）
+        var key = record is { Shared: not 0, SharedOthers: > 0 } ? $"{record.Id}\u001E{record.SharedOthers}\u001E{web}\u001E{Ui.ThemeKey}" : null;
         if (key == sharedOthersShown) return;
         sharedOthersShown = key;
         if (key is null)
@@ -707,16 +708,10 @@ public sealed partial class MainWindow
             return;
         }
         var text = Ui.Text(L.F("還有 %lld 場是同事放的", record!.SharedOthers), 13, color: Ui.Secondary, wrap: false);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        var line = Ui.Row(4, text);
-        if (web is not null)
-        {
-            var dot = Ui.Text("・", 13, color: Ui.Tertiary, wrap: false);  // l10n-skip
-            dot.VerticalAlignment = VerticalAlignment.Center;
-            line.Children.Add(dot);
-            line.Children.Add(SharedFolderDialog.WebLink(web, 13));
-        }
-        sharedOthersBar.Child = line;
+        // 放不下時（英文比側欄寬）連結換到下一行，不要被切掉（同 Mac）
+        sharedOthersBar.Child = web is null
+            ? new RowOrStack(text)
+            : new RowOrStack(text, Ui.Text("・", 13, color: Ui.Tertiary, wrap: false), SharedFolderDialog.WebLink(web, 13));  // l10n-skip
         sharedOthersBar.Visibility = Visibility.Visible;
     }
 
@@ -843,14 +838,15 @@ public sealed partial class MainWindow
         if (State.FolderTree.Get(folder) is not { Shared: not 0, SharedOthers: > 0 } record) return null;
         var web = host.Controller.SharedFolderWebUrl(folder);
         var text = Ui.Text(L.F("還有 %lld 場是同事放的", record.SharedOthers), 13, color: Ui.Secondary, wrap: false);
-        var line = Ui.Row(4, text);
+        TextBlock? link = null;
         if (web is not null)
         {
-            line.Children.Add(Ui.Text("・", 13, color: Ui.Tertiary, wrap: false));  // l10n-skip
-            var link = new TextBlock { FontSize = 13, Foreground = Ui.Secondary, TextDecorations = Windows.UI.Text.TextDecorations.Underline };
+            link = new TextBlock { FontSize = 13, Foreground = Ui.Secondary, TextDecorations = Windows.UI.Text.TextDecorations.Underline, TextTrimming = TextTrimming.CharacterEllipsis };
             link.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = L.T("在網頁上看") });
-            line.Children.Add(link);
         }
+        // 放不下時（英文比側欄寬）連結換到下一行（同 Mac）。一個元件只能放進一個排版：有連結、沒連結各建一次
+        var line = link is null ? new RowOrStack(text)
+            : new RowOrStack(text, Ui.Text("・", 13, color: Ui.Tertiary, wrap: false), link) { StackedPadding = 4 };  // l10n-skip
         var item = new SidebarItem(() => { if (web is not null) _ = Windows.System.Launcher.LaunchUriAsync(web); })
         {
             Content = Ui.FollowForeground(PeekLine(line, null)), MinHeight = 30,

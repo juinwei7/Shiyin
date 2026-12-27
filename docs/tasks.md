@@ -11,7 +11,7 @@
 
 Mac、Windows 做完、驗過。
 
-- [ ] **PW4 英文介面：共用資料夾列表最上面那一行**（Mac `SharedOthersLine`，`lineLimit(1)`）：英文「N more added by colleagues・View on the Web」照字數估比側欄寬，兩段都會被截、連結看不完整；還沒在畫面上看（要假的雲端紀錄伺服器加一個同事放了會議的共用資料夾）。驗證：英文介面、側欄拉到最窄看這一行，連結完整、點得到；Windows 同一行一起看。
+- [ ] **PW6 英文介面、側邊欄窄時其他幾處一行的字**（2026-12-28 審查時照字寬估的，都還沒在畫面上看；中文放得下）：Mac 側邊欄底部雲端紀錄的狀態列（`CloudChannelStatus.row`，訊息 `lineLimit(1)`＋右邊的按鈕：「Your plan doesn't include cloud records」＋「Manage…」最窄時訊息只剩一半）、在原地展開的會議那一列「日期＋狀態」（`SidebarCollapseViews`，「Waiting for the enterprise server」）、「與我分享」的「名字 · 日期」（名字長時日期被截）；Windows（側欄固定 300）雲端紀錄的狀態列（`CloudRecordsViews.SidebarStatus`，長訊息在左邊的 Auto 欄、會把右邊的按鈕擠出去）、會議列和展開的會議「日期＋狀態」用橫的 `Ui.Row`（狀態太長直接被切、沒有刪節號）。驗證：各擺出那個狀態（假的雲端伺服器的方案不含雲端紀錄、等公司伺服器轉錄的會議、名字很長的分享者），英文介面、側邊欄最窄截圖，字完整或有刪節號、按鈕都在。
 
 - [ ] **PW2 iPhone、iPad 合 main 時**：`Views/PageColumn.swift` 加進共用的原始碼清單；iPad 的閱讀寬度 820 裡，紀錄、逐字稿、提問原本自己再收到 680／760、靠左，合進來之後會填滿；`.environment(\.textScale, 1)` 搬進 `MeetingTop` 裡面了，iPhone 自己包 `MeetingTop` 的地方如果另外設倍率要一起看；最外層要不要加 `pageColumnSpace()`（iPad 沒有一直顯示的捲軸，不加就是照舊置中）。驗證：13 吋橫放截紀錄、逐字稿、提問，`PadLayoutTests` 通過；iPhone 跟原本一樣。
 

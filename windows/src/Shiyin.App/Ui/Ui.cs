@@ -834,6 +834,81 @@ public sealed partial class FitRow : Panel
 }
 
 /// <summary>
+/// 前段、分隔點、後段：一行放得下就橫排，放不下就分成上下兩行、不畫分隔點（同 Mac 的 SharedOthersLine）。
+/// 英文「12 more added by colleagues・View on the Web」比側欄寬，橫排會把後面的連結切掉。只有前段時就是那一段。
+/// 要放在寬度有限的地方（Grid 的星號欄、有邊距的 Border）：上一層給無限寬時量不出放不下，永遠橫排。
+/// 不設 Clip：後段是連結按鈕時，鍵盤的焦點框畫在按鈕外面，會被切掉
+/// </summary>
+public sealed partial class RowOrStack : Panel
+{
+    public double Spacing { get; set; } = 4;
+    public double LineSpacing { get; set; } = 2;
+    /// <summary>分成兩行時上下各多留的空白：清單裡的一列有最小高度，一行時字的上下有空白，兩行就頂到上下兩列了</summary>
+    public double StackedPadding { get; set; }
+    // 150% 這種縮放下寬度是浮點數，加總差一點點不算放不下（同 FlowPanel）
+    const double WidthTolerance = 0.5;
+    bool stacked;
+
+    public RowOrStack(UIElement first, UIElement? separator = null, UIElement? second = null)
+    {
+        Children.Add(first);
+        if (separator is not null && second is not null) { Children.Add(separator); Children.Add(second); }
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        var unlimited = new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity);
+        double width = 0, height = 0;
+        foreach (var child in Children)
+        {
+            child.Measure(unlimited);
+            width += child.DesiredSize.Width;
+            height = Math.Max(height, child.DesiredSize.Height);
+        }
+        width += Spacing * (Children.Count - 1);
+        stacked = Children.Count == 3 && width > available.Width + WidthTolerance;
+        // 兩行時分隔點不畫（還是排在第一行後面，不佔位置）
+        if (Children.Count == 3) Children[1].Opacity = stacked ? 0 : 1;
+        if (!stacked)
+        {
+            // 只有一段、又比較寬：照可用的寬度再量一次，讓它自己加刪節號
+            if (width > available.Width + WidthTolerance) { Children[0].Measure(available); return Children[0].DesiredSize; }
+            return new Windows.Foundation.Size(width, height);
+        }
+        // 兩行：各自照可用的寬度量（還是放不下的那一段自己加刪節號）
+        var line = new Windows.Foundation.Size(available.Width, double.PositiveInfinity);
+        Children[0].Measure(line);
+        Children[2].Measure(line);
+        var (top, bottom) = (Children[0].DesiredSize, Children[2].DesiredSize);
+        return new Windows.Foundation.Size(Math.Max(top.Width, bottom.Width), top.Height + LineSpacing + bottom.Height + StackedPadding * 2);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        if (stacked)
+        {
+            var (top, bottom) = (Children[0].DesiredSize, Children[2].DesiredSize);
+            // 上一層給的比要的高時，兩行一起放中間（同橫排時的上下置中）
+            var y = Math.Max(0, (final.Height - (top.Height + LineSpacing + bottom.Height)) / 2);
+            Children[0].Arrange(new Windows.Foundation.Rect(0, y, top.Width, top.Height));
+            Children[1].Arrange(new Windows.Foundation.Rect(top.Width, y, Children[1].DesiredSize.Width, Children[1].DesiredSize.Height));
+            Children[2].Arrange(new Windows.Foundation.Rect(0, y + top.Height + LineSpacing, bottom.Width, bottom.Height));
+        }
+        else
+        {
+            double x = 0;
+            foreach (var child in Children)
+            {
+                var size = child.DesiredSize;
+                child.Arrange(new Windows.Foundation.Rect(x, (final.Height - size.Height) / 2, size.Width, size.Height));
+                x += size.Width + Spacing;
+            }
+        }
+        return final;
+    }
+}
+
+/// <summary>
 /// 閱讀的欄位（同 Mac 的 ReadingColumn、pageColumn）：填滿可用的寬度、最寬 maxWidth，靠左或置中（`centered`）。不能用 StackPanel 設 MaxWidth 加靠左：
 /// 靠左時寬度是內容要的寬度，會換行的文字算出來很窄，摘要整欄擠成一半（2026-10-21 朋友的電腦上看到）
 /// </summary>
