@@ -116,7 +116,8 @@ public sealed partial class MainWindow : Window
         emptyTrash.VerticalAlignment = VerticalAlignment.Center;
         // 垃圾桶裡也照排序（R97.4）：「顯示方式」只有排序那一段（Windows 沒有選單列，放在說明那一行）
         var trashOptions = ViewOptionsButton(trash: true);
-        var trashNote = Ui.Caption(L.T("垃圾桶裡的會議 30 天後會永久刪除"));
+        // 英文用短的說法：這一格只有側欄扣掉右邊兩顆按鈕的寬度，整句「Meetings in Trash are deleted permanently after 30 days」會折成四行
+        var trashNote = Ui.Caption(MeetingLanguages.Ui("垃圾桶裡的會議 30 天後會永久刪除", "Deleted after 30 days"));
         trashHeader = Ui.Bar(null, trashNote, Ui.Row(4, trashOptions, emptyTrash));
         ConfigureViewOptions(viewOptions, trash: false);
         sectionTitle.VerticalAlignment = VerticalAlignment.Center;

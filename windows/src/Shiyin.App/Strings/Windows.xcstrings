@@ -2228,6 +2228,23 @@
         }
       }
     },
+    "回到所有會議": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to All Meetings"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到所有会议"
+          }
+        }
+      }
+    },
     "在中國大陸的話，可以改從 hf-mirror.com 下載。": {
       "extractionState": "manual",
       "localizations": {

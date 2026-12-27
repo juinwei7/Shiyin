@@ -38,7 +38,8 @@ struct SidebarView: View {
                     model.showTrash.toggle()
                     model.selection = nil
                 } label: {
-                    Label(model.showTrash ? "回到所有會議" : "垃圾桶（\(model.trash.count)）",
+                    // 英文「Back to All Meetings」加上右邊的「Empty Trash…」在側欄放不下、會折成兩行：前面有返回的箭頭，只寫「All Meetings」
+                    Label(model.showTrash ? MeetingLanguage.ui(zh: "回到所有會議", en: "All Meetings") : String(localized: "垃圾桶（\(model.trash.count)）"),
                           systemImage: model.showTrash ? "chevron.backward" : "trash")
                 }
                 .buttonStyle(.borderless)
@@ -205,7 +206,8 @@ struct SidebarView: View {
         // 多選（R88、design §62）：⌘、⇧ 點選；右鍵在選取的列上是全部
         return List(selection: $model.listSelection) {
             if model.showTrash {
-                Text("垃圾桶裡的會議 30 天後會永久刪除").font(.caption).foregroundStyle(.secondary)
+                // 英文比側欄寬：折成兩行，不要截掉後半句（「…deleted permanently afte…」）。側欄的列預設只有一行，要明寫
+                Text("垃圾桶裡的會議 30 天後會永久刪除").font(.caption).foregroundStyle(.secondary).lineLimit(3)
             } else {
                 scopeSections
             }
@@ -229,7 +231,8 @@ struct SidebarView: View {
                         let empty = groups.allSatisfy(\.rows.isEmpty)   // 篩選、排序只算一次
                         if model.meetingFilter.isActive && empty { MeetingFilterEmpty() }
                         if model.listShowsOthersOnly && empty {
-                            Text("不在資料夾裡的會議會列在這裡").font(.callout).foregroundStyle(.secondary).selectionDisabled()
+                            // 英文比側欄寬（「Meetings that aren't in a folder ap…」）：可以折成兩行
+                            Text("不在資料夾裡的會議會列在這裡").font(.callout).foregroundStyle(.secondary).lineLimit(2).selectionDisabled()
                         }
                         if !grouped, let rows = groups.first?.rows {
                             ForEach(rows) { row in meetingRow(row) }

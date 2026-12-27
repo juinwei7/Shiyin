@@ -12206,23 +12206,6 @@
         }
       }
     },
-    "回到所有會議": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Back to All Meetings"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "回到所有会议"
-          }
-        }
-      }
-    },
     "回到播放位置": {
       "extractionState": "manual",
       "localizations": {
