@@ -596,7 +596,7 @@ public static class OtherWindows
         Reuse.RedrawsTextOnThemeChange(input);
         var scope = AskScope.All;
         var list = new StackPanel { Spacing = 18, Padding = new Thickness(24) };
-        var scroll = new ScrollViewer { Content = list };
+        var scroll = new ScrollViewer { Content = Ui.Page(list) };   // 視窗拉得很寬時同主視窗的內容欄（R175、W§11.93）
         // 這個視窗的提問（M§136.4）：正在回答的卡片、失敗的那一題、停止時放回輸入框的問題；出字時跟著捲
         var flow = new AskFlow(host);
         var follow = new AskFollow();
@@ -725,7 +725,7 @@ public static class OtherWindows
         var grid = new Grid();
         foreach (var h in new[] { GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             grid.RowDefinitions.Add(new RowDefinition { Height = h });
-        grid.Children.Add(head);
+        grid.Children.Add(Ui.Page(head));
         Grid.SetRow(scroll, 1);
         grid.Children.Add(scroll);
         Grid.SetRow(bar, 2);

@@ -28,7 +28,7 @@ public sealed class GlossaryPage
         Editor = new GlossaryEditor(host, window);
         scroll = new ScrollViewer
         {
-            Content = new Border { Padding = new Thickness(28, 24, 28, 32), Child = new ReadingColumn(Editor.Root, 1040) },
+            Content = new Border { Padding = new Thickness(28, 24, 28, 32), Child = new ReadingColumn(Editor.Root, 1040, centered: true) },
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
     }

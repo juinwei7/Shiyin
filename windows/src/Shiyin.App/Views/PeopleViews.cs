@@ -132,13 +132,13 @@ public sealed class PersonPage(AppHost host, MainWindow window)
                 showAllMeetings ? L.F("只顯示最近 %lld 場", PreviewCount) : L.F("顯示全部 %lld 場", meetings.Count), () => showAllMeetings = !showAllMeetings)));
         var scroll = new ScrollViewer
         {
-            Content = new Border { Padding = new Thickness(32, 14, 32, 32), Child = column },
+            Content = new Border { Padding = new Thickness(32, 14, 32, 32), Child = Ui.Page(column, 32) },   // 內容欄（R175、W§11.93）
             HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
         };
         var page = new Grid();
         page.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         page.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        page.Children.Add(Header(person));
+        page.Children.Add(Ui.Page(Header(person)));
         Grid.SetRow(scroll, 1);
         page.Children.Add(scroll);
         // 資料改了、換主題、「顯示全部」都整頁重建：焦點在按鈕上時給新的同一顆（design-windows §11.91）

@@ -291,7 +291,9 @@ struct NotesPlaceholder: View {
                     .disabled(AppSettings.provider == .none)
             }
         }
-        .padding(32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 32)
+        .pageColumn(padding: 32)   // 還沒有會議紀錄時的說明也跟會議頁上方同一欄（design §147）
     }
 }
 

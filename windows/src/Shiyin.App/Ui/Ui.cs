@@ -311,7 +311,18 @@ public static class Ui
     /// 會議內容的文字大小（R59、design-windows §11.7）：設定的倍率（85%～200%）。會議內容（紀錄、逐字稿、提問、即時逐字稿、我的筆記）
     /// 建元件時用 <see cref="C"/> 乘上去；側欄、按鈕、提示列不用。設定改了之後主視窗重畫
     /// </summary>
-    public static double ContentScale { get; set; } = 1;
+    public static double ContentScale
+    {
+        get => contentScale;
+        set
+        {
+            if (contentScale == value) return;
+            contentScale = value;
+            // 內容欄的寬度跟著文字大小：留在畫面上、沒有重建的那幾欄（搜尋列、輸入列、「問所有會議」）重新排一次
+            ReadingColumn.WidthsChanged();
+        }
+    }
+    static double contentScale = 1;
 
     /// <summary>會議內容的字級、欄寬乘上文字大小的倍率</summary>
     public static double C(double size) => Math.Round(size * ContentScale, 1);
@@ -642,6 +653,14 @@ public static class Ui
         return g;
     }
 
+    /// <summary>
+    /// 放進內容欄（R175、W§11.93）：整欄最寬 PageColumn.MaxWidth × 文字大小，視窗更寬時置中。
+    /// padding 是欄外面那一層已經加的左右內距（Border.Padding、Ui.Scroll 的）；內距在 child 自己身上（Padding、Margin）就給 0。
+    /// 底色、分隔線要整個視窗寬的放在外面那一層
+    /// </summary>
+    public static ReadingColumn Page(UIElement child, double padding = 0) =>
+        new(child, () => PageColumn.ContentWidth(ContentScale, padding), centered: true);
+
     public static ScrollViewer Scroll(UIElement content, double padding = 24) => new()
     {
         Content = new Border { Padding = new Thickness(padding), Child = content },
@@ -820,12 +839,45 @@ public sealed partial class FitRow : Panel
 /// </summary>
 public sealed partial class ReadingColumn : Panel
 {
-    readonly double maxWidth;
+    readonly Func<double> maxWidth;
+    readonly bool centered;
 
-    public ReadingColumn(UIElement child, double maxWidth)
+    /// <summary>固定的寬度（使用說明、詞彙）</summary>
+    public ReadingColumn(UIElement child, double maxWidth, bool centered = false)
+    {
+        this.maxWidth = () => maxWidth;
+        this.centered = centered;
+        Children.Add(child);
+    }
+
+    /// <param name="maxWidth">每次排版時問一次：文字大小改了、錄音開始了，一直留著的那幾欄（會議頁上方）不用重建</param>
+    /// <param name="centered">比欄寬還寬時放中間，兩邊留一樣的空白（R175.3）；false 是靠左</param>
+    public ReadingColumn(UIElement child, Func<double> maxWidth, bool centered = false)
     {
         this.maxWidth = maxWidth;
+        this.centered = centered;
         Children.Add(child);
+        // 寬度會變的欄記下來（弱參考，不擋回收）：畫面每次重畫都會建新的，放太多時清掉已經回收的
+        if (resizable.Count >= pruneAt)
+        {
+            resizable.RemoveAll(w => !w.TryGetTarget(out _));
+            pruneAt = Math.Max(64, resizable.Count * 2);
+        }
+        resizable.Add(new WeakReference<ReadingColumn>(this));
+    }
+
+    static readonly List<WeakReference<ReadingColumn>> resizable = [];
+    static int pruneAt = 64;
+
+    /// <summary>
+    /// 欄寬的依據變了（文字大小）：還在的每一欄重新量。裡面的東西沒變時 WinUI 不會自己重排，
+    /// 欄會留在舊的位置（2026-12-27 虛擬機：文字從最大調到最小，逐字稿的搜尋列還在原地）
+    /// </summary>
+    public static void WidthsChanged()
+    {
+        resizable.RemoveAll(w => !w.TryGetTarget(out _));
+        foreach (var w in resizable)
+            if (w.TryGetTarget(out var column)) column.InvalidateMeasure();
     }
 
     /// <summary>換成新的內容：外面的捲動區是同一個，捲動位置留著</summary>
@@ -835,24 +887,28 @@ public sealed partial class ReadingColumn : Panel
         Children.Add(child);
     }
 
-    double ColumnWidth(double available) => double.IsInfinity(available) ? maxWidth : Math.Min(available, maxWidth);
+    double ColumnWidth(double available) => Math.Min(available, maxWidth());
 
     protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
     {
         var width = ColumnWidth(available.Width);
-        double height = 0;
+        double height = 0, widest = 0;
         foreach (var child in Children)
         {
             child.Measure(new Windows.Foundation.Size(width, available.Height));
             height = Math.Max(height, child.DesiredSize.Height);
+            widest = Math.Max(widest, child.DesiredSize.Width);
         }
-        return new Windows.Foundation.Size(width, height);
+        // 沒有上限、外面也沒給寬度時回內容自己的寬度（回無限大 WinUI 會丟例外）
+        return new Windows.Foundation.Size(double.IsInfinity(width) ? widest : width, height);
     }
 
     protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
     {
         var width = ColumnWidth(final.Width);
-        foreach (var child in Children) child.Arrange(new Windows.Foundation.Rect(0, 0, width, final.Height));
+        // 取整數：半個像素的位置字會糊
+        var x = centered ? Math.Round(Math.Max(0, final.Width - width) / 2) : 0;
+        foreach (var child in Children) child.Arrange(new Windows.Foundation.Rect(x, 0, width, final.Height));
         return final;
     }
 }

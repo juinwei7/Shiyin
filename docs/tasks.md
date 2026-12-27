@@ -7,11 +7,10 @@
 > - 新任務照 SDD：先寫進 `requirements.md`、改 `design.md`，再加到這裡
 > - 需求見 `requirements.md`，設計見 `design.md`（以下簡稱 §），Windows 見 `design-windows.md`
 
-## 內容的寬度跟著視窗（R175，design §147）
+## 內容的寬度跟著視窗（R175，design §147、design-windows §11.93）
 
-Mac 做完、驗過（§147 的驗證）。
+Mac、Windows 做完、驗過。
 
-- [ ] **PW1 Windows**：`ReadingColumn`（`Ui/Ui.cs`）和各頁改成同一個規則（整欄最寬 1,000 × 文字大小、更寬就置中；會議頁上方、逐字稿的搜尋列和提示條、提問、人物頁、詞彙一起）。驗證：虛擬機把視窗拉到 1,920 寬，紀錄、逐字稿、提問、人物、詞彙各截一張，標題和內容左右對齊；960 寬跟原本一樣；`dotnet test`。
 - [ ] **PW2 iPhone、iPad 合 main 時**：`Views/PageColumn.swift` 加進共用的原始碼清單；iPad 的閱讀寬度 820 裡，紀錄、逐字稿、提問原本自己再收到 680／760、靠左，合進來之後會填滿。驗證：13 吋橫放截紀錄、逐字稿、提問，`PadLayoutTests` 通過；iPhone 跟原本一樣。
 
 ## 介面一致性（R160，design §135、design-windows §11.82）

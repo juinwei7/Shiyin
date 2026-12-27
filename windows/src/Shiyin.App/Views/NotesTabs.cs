@@ -95,14 +95,14 @@ public sealed class NotesTabs
     /// </summary>
     ScrollViewer Reading(MeetingDetail detail, string view, UIElement column)
     {
-        var key = (detail.Meeting.Id!.Value, view, window.State.ViewingNotes?.VersionId, Ui.C(680));
+        var key = (detail.Meeting.Id!.Value, view, window.State.ViewingNotes?.VersionId, Ui.ContentScale);
         if (readingScroll is not null && readingColumn is not null && readingKey == key)
         {
             readingColumn.Replace(column);
             return readingScroll;
         }
         readingKey = key;
-        readingColumn = new ReadingColumn(column, Ui.C(680));
+        readingColumn = Ui.Page(column, 32);   // 內容欄（R175、W§11.93）
         return readingScroll = Ui.Scroll(readingColumn, 32);
     }
 
@@ -558,7 +558,8 @@ public sealed class NotesTabs
             button.IsEnabled = !none;
             panel.Children.Add(button);
         }
-        return panel;
+        // 還沒有會議紀錄時的說明也跟會議頁上方同一欄（R175、W§11.93）
+        return Ui.Page(panel);
     }
 
     /// <summary>
@@ -827,7 +828,7 @@ public sealed class NotesTabs
         var scroller = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
         mindMapPage = scroller;
         if (offset > 0) scroller.Loaded += (_, _) => scroller.ChangeView(null, offset, null, true);   // 同一場重畫：停在原來的位置
-        page.Children.Add(new Border { Child = new ReadingColumn(header, Ui.C(680)), Padding = new Thickness(32, 24, 32, 16) });
+        page.Children.Add(new Border { Child = Ui.Page(header, 32), Padding = new Thickness(32, 24, 32, 16) });
         // Ctrl＋滾輪在整頁都能縮放、滑鼠在圖上時一般的滾輪捲整頁（design-windows §11.24）
         page.Children.Add(MindMapView.Scrolling(layout, detail.Meeting.MeetingLanguage, SeekIfLoaded, MindMapZoom, page: scroller));
         return scroller;
@@ -999,7 +1000,7 @@ public sealed class NotesTabs
         expander.Collapsed += (_, _) => state.UserNotesExpanded = false;
         var marks = new Border();
         var bar = Ui.Bar(null, expander, marks, 0);
-        return new Disclosure(look, new Border { Child = new ReadingColumn(bar, Ui.C(760)), Padding = new Thickness(20, 8, 20, 0) }, expander, title, marks);
+        return new Disclosure(look, new Border { Child = Ui.Page(bar, 20), Padding = new Thickness(20, 8, 20, 0) }, expander, title, marks);
     }
 
     /// <summary>「重點標記 N」：每個標記跳到這裡、重新命名…、刪除（R100）；沒有標記時沒有這顆</summary>
@@ -1057,8 +1058,8 @@ public sealed class NotesEditor
                 Sheet.Pill(L.T("完成"), Sheet.Kind.Primary, compact: true, click: () => Finished?.Invoke(true))));
         bar.VerticalAlignment = VerticalAlignment.Center;
         bar.Padding = new Thickness(32, 10, 32, 10);
-        Root.Children.Add(bar);
-        var scroll = Ui.Scroll(new ReadingColumn(body, Ui.C(720)), 32);
+        Root.Children.Add(Ui.Page(bar));
+        var scroll = Ui.Scroll(Ui.Page(body, 32), 32);
         Grid.SetRow(scroll, 1);
         Root.Children.Add(scroll);
         // Esc 同「取消」（同 Mac）
@@ -1345,7 +1346,7 @@ public sealed class AskTab
         // 同一場重畫、題數沒有變多（背景的工作做完、刪了一題）：停在原來看的位置，不捲到最下面
         var offset = shownRecords is { } shown && shown.Meeting == id && records.Count <= shown.Count && !shown.Answering && !answering ? this.scroll?.VerticalOffset : null;
         shownRecords = (id, records.Count, answering);
-        var scroll = this.scroll = new ScrollViewer { Content = new ReadingColumn(list, Ui.C(760)) };
+        var scroll = this.scroll = new ScrollViewer { Content = Ui.Page(list) };
         follow.Attach(scroll);
         if (page.RowDefinitions.Count == 0)
         {
@@ -1424,7 +1425,8 @@ public sealed class AskTab
             Reuse.RestoreFocusWhenPlaced(window, input, sendFocus, () => AskComposer.SendOf(input) is { IsEnabled: true } send ? send : input, activating);
         else
             Reuse.RestoreFocusWhenPlaced(window, input, moreFocus, () => moreOf.TryGetValue(input, out var now) && now.Visibility == Visibility.Visible ? now : input, activating);
-        return (column, more);
+        // 跟上面的問答同一欄（R175、W§11.93）
+        return (Ui.Page(column), more);
     }
 
     // 輸入列的「更多」（重建時是新的一顆）：重建之前有焦點就還給新的那顆

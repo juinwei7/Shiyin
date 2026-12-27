@@ -23,6 +23,8 @@ public sealed class DetailView
     public Grid Root { get; } = new();
     readonly StackPanel top = new() { Spacing = 12, Padding = new Thickness(32, 20, 32, 10) };
     readonly SelectorBar tabs = new() { Margin = new Thickness(24, 0, 24, 0) };
+    /// <summary>標題那一塊、分頁列放的內容欄（R175、W§11.93）：跟下面的內容左右對齊</summary>
+    readonly ReadingColumn topColumn, tabsColumn;
     readonly Border content = new();
     readonly Border player = new();
     readonly Border status = new();
@@ -65,8 +67,11 @@ public sealed class DetailView
         playerBar.Tick += t => { if (window.State.Tab == DetailTab.Transcript) transcript.Follow(t); };
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
             Root.RowDefinitions.Add(new RowDefinition { Height = h });
-        Add(top, 0);
-        Add(tabs, 1);
+        // 錄音中下面是左右兩欄、佔整個視窗：標題照舊靠左、不設上限
+        topColumn = new ReadingColumn(top, () => IsRecordingThis ? double.PositiveInfinity : PageColumn.ContentWidth(Ui.ContentScale, 0), centered: true);
+        tabsColumn = Ui.Page(tabs);
+        Add(topColumn, 0);
+        Add(tabsColumn, 1);
         Add(content, 2);
         Add(player, 3);
         foreach (var tab in Enum.GetValues<DetailTab>()) tabs.Items.Add(new SelectorBarItem { Text = tab.Label(), Tag = tab });
@@ -118,6 +123,9 @@ public sealed class DetailView
         ReviewDraft.Sync(value);
         notes.SettleEditing(value);
         BuildTop();
+        // 欄寬看文字大小、是不是錄音中：這兩個元件一直留著，每次重畫重新量一次
+        topColumn.InvalidateMeasure();
+        tabsColumn.InvalidateMeasure();
         if (IsRecordingThis)
         {
             tabs.Visibility = Visibility.Collapsed;

@@ -92,13 +92,17 @@ public sealed class TranscriptTab
             if (detail is not null) Rebind();
         };
         root.Children.Add(top);
-        Grid.SetRow(searchRow, 1);
-        root.Children.Add(searchRow);
+        // 搜尋列、提示條、每一段跟會議頁上方同一欄（R175、W§11.93）
+        var searchColumn = Ui.Page(searchRow);
+        Grid.SetRow(searchColumn, 1);
+        root.Children.Add(searchColumn);
         Grid.SetRow(bars, 2);
         root.Children.Add(bars);
         Grid.SetRow(list, 3);
         root.Children.Add(list);
-        list.Padding = new Thickness(10, 4, 10, 14);
+        // 清單照舊整個寬（捲軸在視窗邊上、兩邊的空白也捲得動），欄寬用左右的內距做：視窗寬度、文字大小變了重算
+        ApplyColumn();
+        root.SizeChanged += (_, _) => ApplyColumn();
         // 每一列放在範本根元素（ContentControl）裡：直接換掉 ListViewItem 的 Content 會被 WinUI 用預設的樣子蓋掉
         //（只看到空白的列，2026-10-21 在虛擬機看到）；範本用 XamlReader 在執行時建，不用 XAML 編譯器（D59）
         list.ItemTemplate = RowTemplate.Value;
@@ -157,7 +161,15 @@ public sealed class TranscriptTab
     /// <summary>文字大小改了（R59）：看得到的那幾段重建；其他的捲到時才建，本來就會用新的大小</summary>
     public void Rescale()
     {
+        ApplyColumn();
         if (detail is not null) RefreshRows();
+    }
+
+    /// <summary>逐字稿清單左右的內距：原本的 10，加上視窗比內容欄寬的那一半（R175.3）</summary>
+    void ApplyColumn()
+    {
+        var side = 10 + Math.Round(Math.Max(0, root.ActualWidth - PageColumn.ContentWidth(Ui.ContentScale, 0)) / 2);
+        if (list.Padding.Left != side) list.Padding = new Thickness(side, 4, side, 14);
     }
 
     public FrameworkElement Show(MeetingDetail value, FrameworkElement? notes = null)
@@ -272,15 +284,16 @@ public sealed class TranscriptTab
         var d = detail!;
         var warm = Ui.Tint(Ui.SignalColor, 20 / 255.0);
         // 對比主題時沒有底色、一圈細框（Ui.Tinted）
-        Border Bar(FrameworkElement content) => Ui.Tinted(new Border { Child = content, Padding = new Thickness(20, 8, 20, 8) }, warm);
+        // 底色整個視窗寬，裡面的字和按鈕在內容欄裡
+        Border Bar(FrameworkElement content) => Ui.Tinted(new Border { Child = Ui.Page(content, 20), Padding = new Thickness(20, 8, 20, 8) }, warm);
         var id = d.Meeting.Id!.Value;
         // 信心低的圖例自己一行（放在搜尋列裡，視窗窄時會把「用詞修正…」擠出畫面，2026-10-21 在虛擬機看到）
         if (d.Segments.Any(s => s.LowConfidence))
             bars.Children.Add(new Border
             {
                 Padding = new Thickness(22, 0, 20, 6),
-                Child = Ui.Row(5, new Microsoft.UI.Xaml.Shapes.Rectangle { Width = 3, Height = 12, Fill = Ui.Signal },
-                    Ui.Text(L.T("琥珀色是辨識信心低的段落"), 12, color: Ui.Secondary, wrap: false)),
+                Child = Ui.Page(Ui.Row(5, new Microsoft.UI.Xaml.Shapes.Rectangle { Width = 3, Height = 12, Fill = Ui.Signal },
+                    Ui.Text(L.T("琥珀色是辨識信心低的段落"), 12, color: Ui.Secondary, wrap: false)), 21),
             });
         // 模型下載好之前用快速辨識轉錄的會議（M§21.17）
         if (host.Controller.CanUpgradeTranscript(d.Meeting) && !Busy)
