@@ -231,7 +231,9 @@ struct MainView: View {
         @Bindable var model = model
         NavigationSplitView {
             SidebarView()
-                .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 380)
+                // 最窄 256：側欄的工具列只有側欄那麼寬（收起時系統也只給最窄的寬度），再窄放不下錄音、箭頭、提問、側欄開關四顆，
+                // 「提問」會被收進「»」（design §22.2）
+                .navigationSplitViewColumnWidth(min: 256, ideal: 280, max: 380)
         } detail: {
             ColumnFill { detailContent }
                 .pageColumnSpace()   // 捲動區裡的內容欄靠這個對齊外面的（design §147）
