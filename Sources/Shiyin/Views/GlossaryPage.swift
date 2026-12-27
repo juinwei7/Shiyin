@@ -40,9 +40,9 @@ struct GlossaryPage: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 24)
                 .padding(.bottom, 32)
-                // 清單是分欄的格子，比其他頁面寬（寬的視窗排到 4 欄）
+                // 清單是分欄的格子，比其他頁面寬（寬的視窗排到 4 欄）；視窗更寬時同其他頁面置中（design §147）
                 .frame(maxWidth: 1040, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
         }
         // 文字按鈕、圖示用一般的字色（R128.6）

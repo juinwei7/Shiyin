@@ -13,7 +13,6 @@ struct MeetingDetailView: View {
             // 換會議時重新建立：編輯會議資訊的彈窗、猜到的名字的視窗、與會者的選單是這場的（D256）；頁首不大，重建不會慢
             MeetingTop(detail: detail, isRecording: isRecordingThis)
                 .id(detail.meeting.id)
-                .environment(\.textScale, 1)   // 標題列不跟著文字大小（R59.2）
 
             Divider()
 
@@ -771,10 +770,12 @@ struct MeetingTop: View {
             if !isRecording && !trashed { TermFixBanner(meetingId: detail.meeting.id!) }
             if !isRecording && !trashed { DetectedLanguageBanner(detail: detail) }
         }
-        .padding(.horizontal, 32)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.textScale, 1)   // 標題列的字不跟著文字大小（R59.2）；欄寬照內容的倍率（下一行讀的是外面的）
+        // 跟下面的內容同一欄（design §147）；錄音中下面是左右兩欄、佔整個視窗，標題照舊靠左
+        .pageColumn(padding: 32, maxWidth: isRecording ? .infinity : PageColumn.maxWidth)
         .padding(.top, 22)
         .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

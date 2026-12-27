@@ -55,7 +55,7 @@ struct NotesEditor: View {
                     .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(.horizontal, 32)
+            .pageColumn(padding: 32)
             .padding(.vertical, 10)
             Divider()
             ScrollView {
@@ -126,10 +126,9 @@ struct NotesEditor: View {
                 }
                 .textFieldStyle(.sheetCompact)
                 .contentFont()   // 文字大小（design §38.5）
-                .frame(maxWidth: 720 * scale, alignment: .leading)
-                .padding(.horizontal, 32)
-                .padding(.vertical, 20)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .pageColumn(padding: 32)
+                .padding(.vertical, 20)
             }
         }
     }

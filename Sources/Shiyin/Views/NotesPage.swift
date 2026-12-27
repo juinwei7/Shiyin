@@ -6,7 +6,6 @@ import SwiftUI
 /// 可以切換成編輯模式（R6.6），一份編輯器編全部；也可以切換成心智圖（R67，design §42.4）
 struct NotesPage: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.textScale) private var scale
     @Environment(\.snapshotMode) private var snapshotMode
     @AppStorage(AppSettings.notesViewKey) private var notesView = "list"
     let detail: MeetingDetail
@@ -160,11 +159,10 @@ struct NotesPage: View {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 26) { header(notes) }
                     .contentFont()
-                    .frame(maxWidth: 680 * scale, alignment: .leading)
-                    .padding(.horizontal, 32)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .pageColumn(padding: 32)
                     .padding(.top, 24)
                     .padding(.bottom, 26)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                 MindMapView(layout: layout, language: detail.meeting.meetingLanguage, availableWidth: width,
                             onSeek: model.player.isLoaded ? { model.player.seek(to: $0) } : nil, zoom: $mindMapZoom)
             }

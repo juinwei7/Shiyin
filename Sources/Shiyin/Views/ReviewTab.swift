@@ -52,7 +52,7 @@ struct ReviewTab: View {
                     .help(model.detailStatus?.isActive == true ? String(localized: "正在處理這場會議，完成後才能送出")
                           : draft.hasSomethingToSubmit ? "" : String(localized: "先回答至少一題"))
             }
-            .padding(.horizontal, embedded ? 0 : 32)
+            .pageColumn(padding: embedded ? 0 : 32, maxWidth: embedded ? .infinity : PageColumn.maxWidth)
             .padding(.vertical, embedded ? 0 : 12)
         }
     }

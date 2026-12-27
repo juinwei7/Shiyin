@@ -4,7 +4,6 @@ import SwiftUI
 struct AskTab: View {
     @Environment(AppModel.self) private var model
     @Environment(\.snapshotMode) private var snapshotMode
-    @Environment(\.textScale) private var scale
     let detail: MeetingDetail
     @State private var question = ""
     @State private var follow = AskFollow()
@@ -93,10 +92,9 @@ struct AskTab: View {
             }
         }
         .contentFont()   // 文字大小（design §38.5）
-        .padding(.horizontal, 32)
-        .padding(.vertical, 20)
-        .frame(maxWidth: 760 * scale, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .pageColumn(padding: 32)
+        .padding(.vertical, 20)
     }
 
     private func seek(_ time: String) {
@@ -134,7 +132,7 @@ struct AskInputBar: View {
                 }
             }
         }
-        .padding(.horizontal, 32)
+        .pageColumn(padding: 32)   // 跟上面的問答同一欄（design §147）
         .padding(.vertical, 12)
     }
 
@@ -780,7 +778,7 @@ struct AskAllView: View {
                                      selection: $scope)
                     .accessibilityLabel(Text("範圍"))
             }
-            .padding(.horizontal, 24)
+            .pageColumn(padding: 24)   // 視窗拉得很寬時同主視窗的內容欄（design §147）
             .padding(.vertical, 14)
             Divider()
             ScrollViewReader { proxy in
@@ -807,8 +805,9 @@ struct AskAllView: View {
                         }
                     }
                     .contentFont()   // 文字大小（design §38.5）
-                    .padding(24)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .pageColumn(padding: 24)
+                    .padding(.vertical, 24)
                 }
                 .onChange(of: model.allQuestions.count) { old, new in
                     if new > old, let last = model.allQuestions.last?.id { withAnimation { proxy.scrollTo(last, anchor: .top) } }

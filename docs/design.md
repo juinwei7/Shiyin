@@ -1824,7 +1824,7 @@ Windows 的做法在 design-windows §11.7。
 - 設定：`AppSettings.textSizeKey = "contentTextSize"`（整數 −1～5，0 是 100%），對應 `TextSize.scales = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2]`。
 - macOS 的 SwiftUI 不吃 `dynamicTypeSize`（2026-10-30 在 macOS 26 試過：`.dynamicTypeSize(.accessibility2)` 跟 `.small` 量出來一樣大），所以自己縮放：`EnvironmentValues.textScale`，在 `MeetingDetailView` 依設定放進 environment；`View.contentFont(_ style:, weight:, monospacedDigit:)` 照 macOS 的字級（body 13、callout 12、caption 10、title3 15、headline 13 粗體）乘上 `textScale` 給 `.system(size:)`；`contentTitleFont(size)` 也乘上去。
 - `MeetingTop`（標題列）放 `.environment(\.textScale, 1)`、`EditBar` 固定 `.font(.body)`：會議標題用 `contentTitleFont`，不擋的話 200% 時標題列很大。
-- 要改的地方（只改會議內容，R59.2）：`ReadingColumn`（預設字級、最寬 680 × scale）、紀錄的條目、時間點、待確認的題目（`ReviewTab`、`InlineReviewCard`）、逐字稿的段落（文字、時間點欄 58 × scale、說話者欄 72 × scale、校正建議、最寬 760 × scale；搜尋列、提示列不改）、提問的問答和引用、即時逐字稿（時間欄 52 × scale）、`UserNotesEditor`、紀錄的編輯器（`TextEditor` 用 `.system(size: 13 × scale)`）。
+- 要改的地方（只改會議內容，R59.2）：`ReadingColumn`（預設字級；欄寬見 §147）、紀錄的條目、時間點、待確認的題目（`ReviewTab`、`InlineReviewCard`）、逐字稿的段落（文字、時間點欄 58 × scale、說話者欄 72 × scale、校正建議；搜尋列、提示列的字不改，欄寬見 §147）、提問的問答和引用、即時逐字稿（時間欄 52 × scale）、`UserNotesEditor`、紀錄的編輯器（`TextEditor` 用 `.system(size: 13 × scale)`）。
 - 選單：`CommandGroup(after: .toolbar)`（「顯示方式」選單，英文 View）放「放大文字」（⌘＋）、「縮小文字」（⌘－）、「實際大小」（⌘0），到頭時停用。⌘＋在美式鍵盤要按 Shift：`AppDelegate` 的按鍵監聽把不按 Shift 的 ⌘= 也當成放大（SwiftUI 的選單不能放隱藏的項目）。
 - 設定頁：「進階」加 `Section("顯示")`：`Picker("會議內容的文字大小")` 七段（「100%（標準）」），下面一行「也可以用 ⌘＋、⌘－ 調整」。
 - 不影響匯出、複製、`shiyinctl snapshot` 的預設（snapshot 照設定畫，驗證時看得到放大）。
@@ -4266,7 +4266,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 Windows 的做法在 design-windows §11.68。取代 §103 的頁面排法（入口、設定頁、DEBUG 照舊）。
 
-- `GlossaryPage`：不再用 `Form`。`ScrollView` 裡最寬 1040（清單是分欄的格子，寬的視窗排到 4 欄；其他頁面是 760）、靠左，左右內距 28、上 24。由上而下：
+- `GlossaryPage`：不再用 `Form`。`ScrollView` 裡最寬 1040（清單是分欄的格子，寬的視窗排到 4 欄；其他頁面的內容欄是 1000，§147），視窗更寬時置中（R175.3，原本靠左），左右內距 28、上 24。由上而下：
   - 頁首：`Text("詞彙")`（`contentTitleFont(26)`、header）、`Spacer`、灰字「N 個詞」、`FloatingMenuDropdown`（`ellipsis`、不放 chevron，名字「更多」）：從檔案匯入…、匯出…（看著群組時「匯出「X」…」，沒有詞時停用）；看著群組時多分隔線、重新命名群組…、刪除群組…（紅）。下面一行說明（`.callout`、secondary）：`GlossaryPage.description` 改短成「系統名、產品名、人名的正確寫法。轉錄時當成提示，整理時也會參考。」（設定頁的入口共用）。視窗標題「詞彙」。
   - 找或新增的框（`GlossaryFindField`）：`sheetFieldBox`（§80 的輸入框：`primary` 4% 底、25% 框、焦點 75%），左邊 `magnifyingglass`，`TextField(axis: .vertical)`、`lineLimit(1...4)`（貼上好幾行時保留換行），提示字「找詞，或打新的詞按 Return 加入」。字就是 `query`：清單照它篩選（跟原本的搜尋一樣，不分大小寫的包含）。Return（`onSubmit`）：`AppModel.splitTerms(text)`（同 `addTerms` 切詞的規則）裡已經有的跳過，有新的就 `addTerms(新的, group:)`、清空框、捲到新加的第一個（只加一個時選到它；一次加好幾個時不選，整張清單變灰、跳出「已選 N 個」太重）；全部都已經有時不加、清空框、選到它們並捲過去、提示「已經有「X」」（`noticeMessage`，X 用詞彙表裡的寫法）。邏輯在 `Store/GlossaryFind.swift`（`glossaryFindHint`、`submitGlossaryFind`，DEBUG 也叫它）。框下面一行（框裡有字時才有，`.caption`、secondary）：只有新的「按 Return 加入「X」」或「按 Return 加入 N 個詞」，有已經有的再接「（已經有 K 個，會跳過）」，全部都有「已經有「X」，按 Return 選到它」。Esc 清空框。⌘F 讓框拿到焦點（同 §103）。
   - 群組那一排（`GlossaryToolbar`）：有群組時 `chip` 全部、未分類、每個群組（同 §100.3 的膠囊、右鍵照舊），最後一顆「＋」（`plus`，15 pt light、灰色，滑過淡底，說明「新增群組…」）；沒有群組時是 borderless 的「新增群組…」（還沒有詞時不放）。右邊排序的 `FloatingMenuDropdown`（字寫目前的排序，不加底）。原本選到群組時下一行的「X・N 個詞 重新命名… 刪除群組…」拿掉（在膠囊的右鍵和頁首的「⋯」）。
@@ -5735,6 +5735,29 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - 標準答案不變（`retranscribe` 不寫進去），兩邊用同樣案例的單元測試對。Windows 見 W§11.92。
 - 驗證：iPhone 模擬器接假的雲端（`fake-cloud-server.py --quota meeting --work`，超過 30 分鐘的拒絕）。先用 6.4.0 做出回報的畫面，裝上新版（資料留著）按「開始轉錄」，逐字稿、會議紀錄都出來；新版從頭走一次：40 分鐘被拒絕、剪到 26 分鐘自己轉好；只有錄音的會議在兩頁按。Mac、Windows 在真的 app 上按同樣三種。
 
+## 147. 內容欄：寬度跟著視窗（R175、D291，2026-12-27）
+
+原本每一頁各自寫死最寬多少、靠左（紀錄 680、逐字稿和提問 760、編輯會議紀錄 720，都乘文字大小），視窗一拉寬右邊就是一大片空白；會議頁上方、搜尋列又是整個視窗寬，右邊的選單離內容很遠。
+
+- `Views/PageColumn.swift`：`View.pageColumn(padding:maxWidth:)` 依序是 `frame(maxWidth: maxWidth × textScale − padding × 2, alignment: .leading)`、`padding(.horizontal, padding)`、`frame(maxWidth: .infinity)`（置中）。`PageColumn.maxWidth = 1000`。
+  - 內距算在欄寬裡：內距 32 的列（會議頁上方、紀錄、提問）和內距 20 的列（逐字稿的每一段有自己的滑過底色，搜尋列、提示條跟它對齊）外緣是同一條線，彼此的相對位置跟改之前一樣。
+  - 倍率讀 environment 的 `textScale`（§38.5）：文字放大時欄寬跟著放大，一行的字數不變。
+  - 底色、分隔線要整個視窗寬的，加在 `pageColumn` 之後（提示條的 `background`）。
+- 會議頁上方（`MeetingTop`）的字不跟著文字大小（R59.2），欄寬卻要跟下面的內容一樣：`.environment(\.textScale, 1)` 搬進 `MeetingTop` 裡面，`pageColumn` 加在它外面，讀到的是外面（內容）的倍率。錄音中下面是左右兩欄、佔整個視窗，這時 `maxWidth` 給 `.infinity`，照舊靠左。
+- 用的地方：
+  - 會議頁上方：標題、日期和與會者那一列、狀態和各種提示。
+  - 紀錄：`ReadingColumn`（條列、人物、待確認）、心智圖上面那一段（畫布照舊整個寬）、`NotesEditor`（「取消／完成」那一列和內容）、沒有嵌在卡片裡的待確認最下面那一列。
+  - 逐字稿：搜尋列、`UserNotesDisclosure`（標題列和展開的編輯區）、三種提示條和依詞處理的清單、每一段、還沒有逐字稿和精簡版的說明。
+  - 提問：問答、`AskInputBar`。
+  - 人物頁（`ReadingColumn`）。
+  - 詞彙：上限照舊 1,040（§103），只把靠左改成置中。
+  - 「問所有會議」的視窗：標題列、問答、輸入框，內距照舊（24、24、32）。
+  - 「與我分享」裡還沒下載的會議（`SharedPreview`）：內距照舊 28。
+- 不動的：播放條（議題帶、波形寬一點比較好點）、錄音中的畫面、空白頁（本來就置中）。
+- 上限怎麼定的（文字大小「標準」、內文 13 點）：逐字稿扣掉時間、說話者兩欄後，文字約 737 點、一行約 56 個中文字（原本約 537 點、41 個字）；紀錄的條目約 62 個字（原本約 45 個）。再寬一行太長不好讀，想要短一點把視窗拉窄就是了。預設的視窗（960 寬，右邊約 690）本來就比上限窄，跟原本一樣。
+- 驗證（2026-12-27，DEBUG 版、暫存資料、視窗放桌面層截圖）：視窗 1,920／1,480／1,200／960 寬 × 紀錄、逐字稿、提問；1,920 寬另外看心智圖、待確認展開、編輯會議紀錄（模擬點擊打開、按「取消」關掉）、寫筆記展開、「可能聽錯的字」提示條、人物頁、詞彙、淺色、文字大小調到 3 級（標題和內容照樣對齊）、模擬錄音（標題照舊靠左）。
+- Windows：tasks PW1。iPhone、iPad 共用這些畫面：iPad 的閱讀寬度（820）比這裡的上限窄，共用的畫面不再自己收到 680／760，會填滿那 820（tasks PW2）。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5970,3 +5993,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D288 | Windows 換錄音檔：編輯好的也先放進 `audio\`，檔名帶這次編輯之前的記號，照資料庫現在的樣子放（補 D283；R107.13、W§11.40，2026-12-25） | 編輯好的留在暫存資料夾、改好資料庫再搬：app 剛好這時被關掉，暫存下次啟動就清掉，剩逐字稿沒有錄音；資料庫多一欄記換到哪一步：要多一次 migration，Mac 用不到也要跟；只看檔案在不在：同一場連編兩次、分成兩場時，分不出哪個檔是哪一次的，猜錯就刪掉原始錄音 |
 | D289 | Windows 沒有輸出裝置時，錄音先不交給播放器（W§2，2026-12-25） | 照樣交（原本）：每點一場會議畫面停 2～4 秒；在背景換來源：播放器的動作是排著做的，接著按播放、跳轉照樣卡在那裡等；換一套播放（WASAPI）：變速要保持音高得自己做 |
 | D290 | 雲端紀錄、iCloud 同時開：一邊換了錄音，等這台下載好再傳到另一邊（§124.7，2026-12-25） | 先傳內容、錄音下載好再把另一邊標成要上傳：兩台 Mac 各從一邊下載時，兩份錄音會一直互相傳；內容、錄音分開傳：雲端一場只有一個版本，別台拿到的還是對不上的那一份 |
+| D291 | 內容的寬度不加設定，跟著視窗：整欄最寬 1,000 點（乘文字大小），視窗更寬就置中；標題、搜尋列、內容同一欄（R175、§147，2026-12-27） | 設定裡加「內容寬度」（標準／寬／填滿）：使用者說「自動，不要一堆設定，很麻煩」；填滿整個視窗：右邊 1,680 點寬時逐字稿一行超過 100 個中文字；上限加大、照舊靠左：空白還是全在右邊；只有內容置中、標題和搜尋列照舊整個寬：左邊對不齊，右邊的選單離內容很遠；播放條也收進欄裡：議題帶和波形變短，比較難點 |

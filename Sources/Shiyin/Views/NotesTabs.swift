@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// 閱讀用的欄位：靠左、寬度上限約 680 pt
+/// 閱讀用的欄位：放在內容欄裡（跟著視窗變寬、太寬就置中，design §147）
 struct ReadingColumn<Content: View>: View {
     @Environment(\.snapshotMode) private var snapshotMode
-    @Environment(\.textScale) private var scale
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -19,10 +18,8 @@ struct ReadingColumn<Content: View>: View {
             content
         }
         .contentFont()   // 文字大小（design §38.5）：欄寬跟著放大，一行的字數不變
-        .frame(maxWidth: 680 * scale, alignment: .leading)
-        .padding(.horizontal, 32)
+        .pageColumn(padding: 32)
         .padding(.vertical, 24)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

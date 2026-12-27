@@ -106,7 +106,7 @@ struct UserNotesDisclosure: View {
                     .font(.callout)
                 }
             }
-            .padding(.horizontal, 20)
+            .pageColumn(padding: 20)   // 跟逐字稿同一欄（design §147）
             .padding(.vertical, 8)
             if model.userNotesExpanded {
                 VStack(alignment: .leading, spacing: 8) {
@@ -120,9 +120,9 @@ struct UserNotesDisclosure: View {
                     .frame(height: 180)
                     .id(detail.meeting.id)
                 }
-                .padding(.horizontal, 20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .pageColumn(padding: 20)
                 .padding(.bottom, 12)
-                .frame(maxWidth: 760, alignment: .leading)
             }
         }
     }

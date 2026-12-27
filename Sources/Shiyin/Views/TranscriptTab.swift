@@ -180,8 +180,9 @@ struct TranscriptTab: View {
                     Text(model.detailStatus?.isActive == true ? "轉錄完成後，逐字稿會出現在這裡。" : "沒有逐字稿。").foregroundStyle(.secondary)
                     if model.offersTranscription { Button("開始轉錄") { model.retranscribe() } }
                 }
-                .padding(32)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 32)
+                .pageColumn(padding: 32)
                 // 還沒有逐字稿時，錄音中截的畫面照樣看得到（design §83.4）
                 if !detail.screens.isEmpty {
                     ScrollView {
@@ -189,9 +190,7 @@ struct TranscriptTab: View {
                             ForEach(detail.screens) { ScreenRow(screen: $0, highlighted: $0.id == model.highlightScreen) }
                         }
                         .contentFont()
-                        .frame(maxWidth: 760 * scale, alignment: .leading)
-                        .padding(.horizontal, 20)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .pageColumn(padding: 20)
                     }
                 }
                 Spacer()
@@ -204,10 +203,8 @@ struct TranscriptTab: View {
                     ForEach(visibleSegments.prefix(18)) { segment in row(segment, bookmarked: bookmarked) }
                 }
                 .contentFont()   // 文字大小（design §38.5）
-                .frame(maxWidth: 760 * scale, alignment: .leading)
-                .padding(.horizontal, 20)
+                .pageColumn(padding: 20)
                 .padding(.vertical, 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 let segments = visibleSegments
                 let bookmarked = bookmarkedSegments
@@ -233,10 +230,8 @@ struct TranscriptTab: View {
                         }
                         .scrollTargetLayout()
                         .contentFont()   // 文字大小（design §38.5）
-                        .frame(maxWidth: 760 * scale, alignment: .leading)
-                        .padding(.horizontal, 20)
+                        .pageColumn(padding: 20)
                         .padding(.vertical, 14)
-                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .onScrollTargetVisibilityChange(idType: Int64?.self, threshold: 0.3) { ids in
                         visibleRows.ids = Set(ids.compactMap { $0 })
@@ -414,7 +409,7 @@ struct TranscriptTab: View {
                 trailingTools(legend: false, compact: true)
             }
         }
-        .padding(.horizontal, 20)
+        .pageColumn(padding: 20)   // 跟逐字稿同一欄（design §147）
         .padding(.vertical, 10)
     }
 
@@ -483,9 +478,9 @@ struct TranscriptTab: View {
             }
         }
         .contentFont()
-        .padding(32)
-        .frame(maxWidth: 760 * scale, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 32)
+        .pageColumn(padding: 32)
     }
 
     /// 重新轉錄會用的模型（design §41.3）
@@ -509,7 +504,7 @@ struct TranscriptTab: View {
                 .primaryActionStyle()
                 .help("逐字稿裡改過的文字會換成新的逐字稿，說話者的名字會留著")
         }
-        .padding(.horizontal, 20)
+        .pageColumn(padding: 20)
         .padding(.vertical, 8)
         .font(.callout)
         .controlSize(.small)
@@ -529,7 +524,7 @@ struct TranscriptTab: View {
                 .primaryActionStyle()
                 .help("只重新分辨誰在說話，逐字稿的文字不會變")
         }
-        .padding(.horizontal, 20)
+        .pageColumn(padding: 20)
         .padding(.vertical, 8)
         .font(.callout)
         .controlSize(.small)
@@ -553,7 +548,7 @@ struct TranscriptTab: View {
                     .primaryActionStyle()
                     .help("把所有建議套用到逐字稿，之後還能逐條還原")
             }
-            .padding(.horizontal, 20)
+            .pageColumn(padding: 20)
             .padding(.vertical, 8)
             if showCorrectionGroups {
                 Divider()
@@ -562,9 +557,9 @@ struct TranscriptTab: View {
                     VStack(alignment: .leading, spacing: 6) {
                         ForEach(groups, id: \.first!.id) { group in correctionGroupRow(group) }
                     }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .pageColumn(padding: 20)
+                    .padding(.vertical, 8)
                 }
                 .frame(maxHeight: 220)
                 .fixedSize(horizontal: false, vertical: true)

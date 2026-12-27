@@ -559,8 +559,10 @@ struct SharedPreview: View {
             }
             Spacer()
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 28)
+        .pageColumn(padding: 28)   // 視窗很寬時同會議頁置中（design §147）
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private func row(_ title: String, _ value: String) -> some View {
