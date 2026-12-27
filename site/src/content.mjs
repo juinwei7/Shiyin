@@ -70,12 +70,16 @@ export const content = {
       alsoWindows: '也有 Windows 版',
       star: '在 GitHub 點星',
     },
+    // 介紹影片（docs/website.md §15）。seconds、uploaded 是這支影片的長度和上線日期；
+    // 換影片時連同 h2、link、description 裡的秒數一起改，build.mjs 會跟影片檔的實際長度比
     video: {
       file: 'zh',
-      h2: '看 52 秒的介紹影片',
-      link: '看 52 秒的介紹影片',
+      seconds: 24,
+      uploaded: '2026-12-27',
+      h2: '看 24 秒的介紹影片',
+      link: '看 24 秒的介紹影片',
       name: '拾音 Shiyin 介紹影片',
-      description: '52 秒看懂拾音：按下錄音，邊講邊出逐字稿；停止後自動整理成會議紀錄、分出說話者，沒把握的地方先問你，還可以直接問會議，答案附時間點。',
+      description: '24 秒看懂拾音：開會時按一下錄音，它邊聽邊記、分出誰說了什麼；會一開完，摘要、決議和待辦就寫好了。之後有人說「我哪有說」，點一下待辦就放原話給他聽。錄音不上傳，在你自己的電腦轉成文字。',
     },
     shots: {
       summary: '拾音的會議紀錄畫面：摘要、決議、待辦，每一條後面都有時間點',
@@ -368,6 +372,8 @@ export const content = {
     },
     video: {
       file: 'en',
+      seconds: 52,
+      uploaded: '2026-10-21',
       h2: 'Watch the 52-second intro',
       link: 'Watch the 52-second intro',
       name: 'Shiyin intro video',
@@ -648,6 +654,8 @@ export const content = {
     },
     video: {
       file: 'en',
+      seconds: 52,
+      uploaded: '2026-10-21',
       h2: '52 秒の紹介動画（英語）',
       link: '52 秒の紹介動画を見る',
       name: '拾音 Shiyin 紹介動画',

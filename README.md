@@ -371,3 +371,5 @@ sqlite3 ~/Library/Application\ Support/Shiyin/shiyin.sqlite             # 看資
 ## 授權
 
 [GNU AGPL-3.0](LICENSE)：可以自由使用、修改、散布；散布修改過的版本，或讓別人透過網路使用修改過的版本時，要用同樣的授權公開原始碼。5.5.0（含）以前的版本以 MIT 授權發布，那些版本照舊適用 MIT。使用的開源專案和模型各自依上表的授權條款。送 PR 前請看 [CONTRIBUTING.md](CONTRIBUTING.md) 的「貢獻的授權」。
+
+官網中文介紹影片（`site/public/videos/shiyin-promo-zh.mp4`）的配樂〈It's A Cool Thing〉（Michael Ramir C.）和按鈕音效來自 [Mixkit](https://mixkit.co/)，依 Mixkit 的免費授權（[配樂](https://mixkit.co/license/#license-music)、[音效](https://mixkit.co/license/#license-sfx)）使用，不在 AGPL-3.0 的範圍內：不能從影片取出來單獨散布，要用請到 Mixkit 取得。

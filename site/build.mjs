@@ -81,11 +81,20 @@ try {
   await writeFile(path.join(out, 'changelog.js'), changelogJs);
   const changelogScript = `/changelog.js?v=${createHash('sha256').update(changelogJs).digest('hex').slice(0, 10)}`;
 
-  // 介紹影片的雜湊（docs/website.md §15）：網址加 ?v=，換影片後瀏覽器不會用快取裡的舊檔
+  // 介紹影片的雜湊（docs/website.md §15）：影片和封面的網址加 ?v=，換了之後瀏覽器不會用快取裡的舊檔
   const videos = {};
-  for (const lang of ['zh', 'en']) {
-    const file = path.join(here, `public/videos/shiyin-promo-${lang}.mp4`);
-    videos[lang] = createHash('sha256').update(await readFile(file)).digest('hex').slice(0, 10);
+  for (const file of new Set(LANGS.map((lang) => content[lang].video.file))) {
+    const base = path.join(here, `public/videos/shiyin-promo-${file}`);
+    const mp4 = await readFile(`${base}.mp4`);
+    videos[file] = createHash('sha256').update(mp4).update(await readFile(`${base}.jpg`)).digest('hex').slice(0, 10);
+    // 換了影片忘了改字時擋下來：影片檔的實際長度、content.mjs 的 seconds、標題和說明裡寫的秒數要一樣
+    const actual = mp4Seconds(mp4);
+    for (const lang of LANGS.filter((lang) => content[lang].video.file === file)) {
+      const v = content[lang].video;
+      if (Math.round(actual) !== v.seconds) throw new Error(`介紹影片 shiyin-promo-${file}.mp4 實際是 ${actual.toFixed(1)} 秒，content.mjs（${lang}）的 video.seconds 寫 ${v.seconds}`);
+      const stale = ['h2', 'link', 'description'].filter((key) => !new RegExp(`(?<!\\d)${v.seconds}(?!\\d)`).test(v[key]));
+      if (stale.length) throw new Error(`介紹影片是 ${v.seconds} 秒，content.mjs（${lang}）的 video.${stale.join('、video.')} 沒有寫這個秒數`);
+    }
   }
   // 功能段落的小動畫（docs/website.md §4.10）：樣式只寫進首頁、Windows 頁
   const scenesCss = await readFile(path.join(here, 'src/scenes.css'), 'utf8');
@@ -202,6 +211,30 @@ async function splitStage(html) {
   const at = rest.indexOf('<script src=');
   if (at < 0) throw new Error('找不到頁尾的 script，示範的畫面放不回去');
   return `${rest.slice(0, at)}<script src="${file}"></script>\n${rest.slice(at)}`;
+}
+
+// mp4 的長度（秒，docs/website.md §15）：一層一層找 moov → mvhd，讀裡面的 timescale 和 duration
+function mp4Seconds(buf) {
+  const find = (type, start, end) => {
+    for (let at = start; at + 8 <= end;) {
+      let size = buf.readUInt32BE(at);
+      const head = size === 1 ? 16 : 8;
+      if (size === 1) size = Number(buf.readBigUInt64BE(at + 8));
+      else if (size === 0) size = end - at;
+      if (size < head) break;
+      if (buf.toString('latin1', at + 4, at + 8) === type) return [at + head, Math.min(at + size, end)];
+      at += size;
+    }
+    return null;
+  };
+  const moov = find('moov', 0, buf.length);
+  const mvhd = moov && find('mvhd', ...moov);
+  if (!mvhd) throw new Error('影片檔裡找不到 moov／mvhd，讀不到長度');
+  // 開頭 1 位元組是版本：0 的建立、修改時間和長度各 4 位元組，1 的各 8 位元組
+  const [at] = mvhd;
+  return buf[at] === 1
+    ? Number(buf.readBigUInt64BE(at + 24)) / buf.readUInt32BE(at + 20)
+    : buf.readUInt32BE(at + 16) / buf.readUInt32BE(at + 12);
 }
 
 // 截圖換過卻沒重新產生 AVIF 時，網頁會顯示舊圖，所以直接讓建置失敗

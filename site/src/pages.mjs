@@ -282,14 +282,14 @@ function gatekeeperDemo(lang) {
 }
 
 // 介紹影片（docs/website.md §15）：不自動播放、不先下載，按了才載入。
-// versions：各影片的雜湊（build.mjs 算），接在網址後面，換了影片瀏覽器才不會用快取裡的舊檔
+// versions：各影片（連同封面）的雜湊（build.mjs 算），接在網址後面，換了影片瀏覽器才不會用快取裡的舊檔、舊封面
 export const videoPath = (lang) => `/videos/shiyin-promo-${content[lang].video.file}`;
 function videoSection(lang, versions = {}) {
   const v = content[lang].video;
   const version = versions[v.file] ? `?v=${versions[v.file]}` : '';
   return `<section class="wide part video" id="video" data-reveal>
 <h2>${v.h2}</h2>
-<video controls preload="none" playsinline width="1920" height="1080" poster="${videoPath(lang)}.jpg" aria-label="${escape(v.name)}">
+<video controls preload="none" playsinline width="1920" height="1080" poster="${videoPath(lang)}.jpg${version}" aria-label="${escape(v.name)}">
   <source src="${videoPath(lang)}.mp4${version}" type="video/mp4">
 </video>
 </section>`;
