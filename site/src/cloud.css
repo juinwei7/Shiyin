@@ -183,8 +183,10 @@
 .acct-upsell-buy .btn { margin-top: 14px; }
 .acct-upsell-buy .plan-amount b { font-size: 34px; }
 .acct-more { justify-self: center; margin-top: 10px; font-size: 14px; font-weight: 600; }
-.acct-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.acct-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; margin-bottom: 16px; }
 .acct-two > .cloud-card { margin: 0; }
+/* Free 沒有通知信那張卡（api 不回 mail）：剩一張時佔整列，不留半邊空白 */
+.acct-two > .cloud-card:only-child { grid-column: 1 / -1; }
 .acct-compare { margin-top: 12px; font-size: 14.5px; font-weight: 600; }
 /* 個人頁裡的方案卡：內容區比方案頁窄（有側欄），內距、價格字級小一點，首月價和原價放得進一行 */
 .acct-main .plan-card { padding: 26px 20px 22px; }

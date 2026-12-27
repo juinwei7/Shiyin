@@ -583,7 +583,7 @@ async function accountPage() {
     h('dt', {}, t.email), h('dd', {}, data.user.email, h('div', { class: 'hint' }, t.emailHint))),
     h('div', { class: 'row' }, h('a', { class: 'btn', href: `${API}/web/v1/account/data` }, t.data),
       h('a', { class: 'btn ghost danger', href: page('/account/delete/') }, t.delete)));
-  // 通知信（雲端 design §19.5）：只管額度提醒，歡迎信沒有開關；舊的 api 沒有 mail 就不放
+  // 通知信（雲端 design §19.5）：只管額度提醒，歡迎信沒有開關。Free 不寄額度提醒，api 不回 mail，就不放這張卡（帳號那張佔整列）
   let mail: HTMLElement | null = null;
   if (data.mail) {
     const quota = h('input', { type: 'checkbox' }) as HTMLInputElement;
