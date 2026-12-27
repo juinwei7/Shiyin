@@ -20,6 +20,8 @@ public sealed partial class MainWindow
     MeetingEditView? editor;
     /// <summary>編輯畫面開著時有 Refresh 沒重建會議頁：關掉時補一次</summary>
     bool detailStale;
+    /// <summary>編輯會議開著時改過文字大小：關掉時補做 Rescale</summary>
+    bool rescalePending;
 
     /// <summary>打開的編輯畫面是哪一場（DEBUG 的 state editingMeeting）</summary>
     public long? EditingMeeting => editor?.MeetingId;
@@ -87,6 +89,12 @@ public sealed partial class MainWindow
         {
             detailStale = false;
             Refresh();
+        }
+        // 開著時改過文字大小：逐字稿、錄音畫面留著用的那幾段照新的大小重建
+        if (rescalePending)
+        {
+            rescalePending = false;
+            detailView.Rescale();
         }
         // 焦點回到會議列表選到的那一列（沒有就是列表）：覆蓋層收起來後焦點不會自己回來
         if (list.SelectedItem is { } selected && list.ContainerFromItem(selected) is ListViewItem row) row.Focus(FocusState.Programmatic);

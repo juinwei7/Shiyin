@@ -84,13 +84,13 @@ public sealed class NotesTabs
 
     static StackPanel Column() => new() { Spacing = 26 };
 
-    /// <summary>上一次畫的那一頁：哪一場、條列還是人物、哪一版、欄位多寬</summary>
+    /// <summary>上一次畫的那一頁：哪一場、條列還是人物、哪一版、文字大小</summary>
     (long Meeting, string View, long? Version, double Width)? readingKey;
     ReadingColumn? readingColumn;
     ScrollViewer? readingScroll;
 
     /// <summary>
-    /// 閱讀的欄位最寬 680（同 Mac），靠左；文字放大時跟著變寬（R59.2）。同一頁重畫（背景的工作做完、改了一條）時用同一個捲動區、
+    /// 閱讀的欄位就是內容欄（`Ui.Page`，R175）：跟著視窗變寬、太寬就置中，文字放大時跟著變寬（R59.2）。同一頁重畫（背景的工作做完、改了一條）時用同一個捲動區、
     /// 只換裡面的內容：每次都建新的會跳回最上面（design-windows §11.89）
     /// </summary>
     ScrollViewer Reading(MeetingDetail detail, string view, UIElement column)

@@ -102,8 +102,8 @@ public sealed partial class MainWindow
         var content = Ui.Column(14, title, from, grid, note, buttons);
         content.Padding = new Thickness(28);
         AutomationProperties.SetName(content, item.Title);
-        // 視窗很寬時同會議頁置中（R175、W§11.93）
-        return new ScrollViewer { Content = Ui.Page(content), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        // 視窗很寬時同會議頁置中（R175、W§11.93）。這一頁的字不跟文字大小，欄寬也不跟（同 Mac）
+        return new ScrollViewer { Content = new ReadingColumn(content, PageColumn.MaxWidth, centered: true), VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
 
     /// <summary>點了分享的通知（R125.5）：重新查一次，選到那一場</summary>

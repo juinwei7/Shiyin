@@ -11,7 +11,9 @@
 
 Mac、Windows 做完、驗過。
 
-- [ ] **PW2 iPhone、iPad 合 main 時**：`Views/PageColumn.swift` 加進共用的原始碼清單；iPad 的閱讀寬度 820 裡，紀錄、逐字稿、提問原本自己再收到 680／760、靠左，合進來之後會填滿。驗證：13 吋橫放截紀錄、逐字稿、提問，`PadLayoutTests` 通過；iPhone 跟原本一樣。
+- [~] **PW3 還沒匯入的分享會議那一頁**（Mac `SharedPreview`、Windows `MainWindow.Shared.cs`）：程式改了（固定 1,000 置中），兩邊都還沒在畫面上看過，要登入有分享的伺服器。驗證：1,920 寬打開一場別人分享、還沒匯入的會議，標題和按鈕在中間那一欄。
+
+- [ ] **PW2 iPhone、iPad 合 main 時**：`Views/PageColumn.swift` 加進共用的原始碼清單；iPad 的閱讀寬度 820 裡，紀錄、逐字稿、提問原本自己再收到 680／760、靠左，合進來之後會填滿；`.environment(\.textScale, 1)` 搬進 `MeetingTop` 裡面了，iPhone 自己包 `MeetingTop` 的地方如果另外設倍率要一起看；最外層要不要加 `pageWidthSource()`（iPad 沒有一直顯示的捲軸，不加就是照舊置中）。驗證：13 吋橫放截紀錄、逐字稿、提問，`PadLayoutTests` 通過；iPhone 跟原本一樣。
 
 ## 介面一致性（R160，design §135、design-windows §11.82）
 

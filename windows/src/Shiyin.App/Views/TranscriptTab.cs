@@ -415,7 +415,7 @@ public sealed class TranscriptTab
         var d = detail!;
         var state = CleaningState();
         cleanKey = CleanStateKey(state);
-        var column = new StackPanel { Spacing = 12, MaxWidth = Ui.C(760), HorizontalAlignment = HorizontalAlignment.Left };
+        var column = new StackPanel { Spacing = 12, HorizontalAlignment = HorizontalAlignment.Left };   // 寬度就是內容欄（R175）
         if (state.Active)
         {
             var progress = state.Progress is double p ? L.F("正在產生精簡版 %lld%%", (long)(p * 100)) : L.T("正在產生精簡版…");

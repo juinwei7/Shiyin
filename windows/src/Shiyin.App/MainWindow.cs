@@ -545,8 +545,10 @@ public sealed partial class MainWindow : Window
         if (scale == Ui.ContentScale) return;
         Ui.ContentScale = scale;
         Refresh();
-        // 編輯會議開著時，會議頁等關掉時才重建（Refresh），那時已經是新的大小
+        // 編輯會議開著時等關掉再做（CloseEditor）：那時會議頁才重建。只靠重建不夠，逐字稿看得到的那幾段是留著用的，
+        // 字和左右的留白會停在舊的大小（2026-12-27 虛擬機）
         if (editor is null) detailView.Rescale();
+        else rescalePending = true;
     }
 
     static void Place(Grid grid, FrameworkElement element, int row)

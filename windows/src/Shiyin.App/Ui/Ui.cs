@@ -834,7 +834,7 @@ public sealed partial class FitRow : Panel
 }
 
 /// <summary>
-/// 閱讀的欄位（同 Mac 的 ReadingColumn）：填滿可用的寬度、最寬 maxWidth，靠左。不能用 StackPanel 設 MaxWidth 加靠左：
+/// 閱讀的欄位（同 Mac 的 ReadingColumn、pageColumn）：填滿可用的寬度、最寬 maxWidth，靠左或置中（`centered`）。不能用 StackPanel 設 MaxWidth 加靠左：
 /// 靠左時寬度是內容要的寬度，會換行的文字算出來很窄，摘要整欄擠成一半（2026-10-21 朋友的電腦上看到）
 /// </summary>
 public sealed partial class ReadingColumn : Panel

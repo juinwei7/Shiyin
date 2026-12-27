@@ -27,4 +27,14 @@ final class PageColumnTests: XCTestCase {
     func testNeverNegative() {
         XCTAssertEqual(PageColumn.contentWidth(scale: 1, padding: 32, maxWidth: 40), 0)
     }
+
+    /// 左邊的空白照整頁的寬度算：比欄寬就是多出來的一半，不夠寬、不設上限的欄不留；跟著文字大小
+    func testSideMarginFromPageWidth() {
+        XCTAssertEqual(PageColumn.sideMargin(pageWidth: 1400, scale: 1), 200)
+        XCTAssertEqual(PageColumn.sideMargin(pageWidth: 1683, scale: 1), 341)   // 半點往下取，每一列同一條線
+        XCTAssertEqual(PageColumn.sideMargin(pageWidth: 1000, scale: 1), 0)
+        XCTAssertEqual(PageColumn.sideMargin(pageWidth: 720, scale: 1), 0)
+        XCTAssertEqual(PageColumn.sideMargin(pageWidth: 1700, scale: 1.5), 100)
+        XCTAssertEqual(PageColumn.sideMargin(pageWidth: 1700, scale: 1, maxWidth: .infinity), 0)
+    }
 }

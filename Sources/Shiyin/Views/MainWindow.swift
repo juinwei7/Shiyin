@@ -234,6 +234,7 @@ struct MainView: View {
                 .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 380)
         } detail: {
             ColumnFill { detailContent }
+                .pageWidthSource()   // 內容欄左邊的空白照這一欄的寬度算（design §147）
         }
         .dropDestination(for: URL.self) { urls, _ in
             // 瀏覽器拖過來的網址（網址列、頁面上的連結）：打開「從網址匯入」（R156.12）；檔案照舊匯入

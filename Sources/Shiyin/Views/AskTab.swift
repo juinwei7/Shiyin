@@ -767,7 +767,7 @@ struct AskAllView: View {
     @State private var scope: AskScope = .all
     @State private var follow = AskFollow()
 
-    var body: some View {
+    private var page: some View {
         VStack(spacing: 0) {
             HStack {
                 Text("問所有會議").font(.songti(20))
@@ -823,7 +823,14 @@ struct AskAllView: View {
                 question = ""
             }
         }
+    }
+
+    var body: some View {
+        // 給多大就多大（同主視窗右邊那一欄）：內容欄左邊的空白跟著視窗的寬度變，不能讓它算進視窗的最小寬度，
+        // 不然視窗拉得很寬之後一次縮很多（並排到窄的一格）會被擋在半路
+        ColumnFill { page }
         .frame(minWidth: 560, minHeight: 480)
+        .pageWidthSource()
         .contentTextScale()
         .onAppear {
             model.loadAllQuestions()
