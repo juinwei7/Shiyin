@@ -233,10 +233,8 @@ struct AntigravityCLI: LLMBackend {
         try format.schema.write(to: schemaFile, atomically: true, encoding: .utf8)
         try Self.sessionSettings.write(to: settingsFile, atomically: true, encoding: .utf8)
         // 提示詞從 stdin 送（stream-json 一行一則），不放在命令列參數（R121.4）
-        var args = ["--input-format", "stream-json", "--output-format", "stream-json", "--json-schema", schemaFile.path,
-                    "--settings", settingsFile.path, "--disable-slash-commands"]
-        if !model.isEmpty { args += ["--model", model] }
-        let process = Subprocess(exe, args, environment: Paths.subprocessEnvironment(), directory: workspace)
+        let process = Subprocess(exe, Self.arguments(schema: schemaFile.path, settings: settingsFile.path, model: model),
+                                 environment: Paths.subprocessEnvironment(), directory: workspace)
         onStart(process)
         // 第一行就帶 conversation_id：先記下來，逾時、取消、沒有 result 那一行時也刪得到這次的對話（§95.4）
         let conversation = OSAllocatedUnfairLock<String?>(initialState: nil)
@@ -257,6 +255,12 @@ struct AntigravityCLI: LLMBackend {
             throw LLMError.failed(String(localized: "agy 沒有回傳結果（結束代碼 \(result.status)）"), cause: .cli(result))
         }
         throw LLMError.failed(String(detail.prefix(500)), cause: parsed.error == nil ? .cli(result) : .cliError)
+    }
+
+    /// 明確用 -p（跑一次就結束），不靠 agy 自己判斷要不要開互動畫面。agy 的 -p 一定要帶值，提示詞走 stdin，所以給空字串
+    static func arguments(schema: String, settings: String, model: String) -> [String] {
+        ["-p", "", "--input-format", "stream-json", "--output-format", "stream-json", "--json-schema", schema,
+         "--settings", settings, "--disable-slash-commands"] + (model.isEmpty ? [] : ["--model", model])
     }
 
     /// stream-json 的一行使用者訊息。agy 沒有系統提示詞參數，放在前面；--json-schema 只在最後整理格式，
@@ -290,14 +294,41 @@ struct AntigravityCLI: LLMBackend {
                let data = try? JSONSerialization.data(withJSONObject: structured) {
                 parsed.output = data
             } else if let response = object["response"] as? String {
-                let json = OpenAICompatibleAPI.extractJSON(response)
-                if (try? JSONSerialization.jsonObject(with: Data(json.utf8))) is [String: Any] { parsed.output = Data(json.utf8) }
+                parsed.output = firstJSONObject(in: response)
             }
             if parsed.output == nil { parsed.error = String(localized: "agy 沒有回傳 JSON") }
         } else {
             parsed.error = (object["error"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (object["status"] as? String)
         }
         return parsed
+    }
+
+    /// 回應裡第一個完整的 JSON 物件。agy 1.6.4 用 strict 時連它自己交結構化結果的 Finish 也擋掉：沒有 structured_output，
+    /// response 是模型的回答後面再接一份 Finish 的內容，取第一個 { 到最後一個 } 會把兩份黏在一起（design §95.1）。
+    /// 括號沒有收完（被截斷）是 nil，不拿裡面的小物件充數
+    static func firstJSONObject(in text: String) -> Data? {
+        let bytes = Array(text.utf8)
+        var next = 0
+        while let start = bytes[next...].firstIndex(of: UInt8(ascii: "{")) {
+            var depth = 0, inString = false, escaped = false, end: Int?
+            for i in start..<bytes.count {
+                let byte = bytes[i]
+                if escaped { escaped = false; continue }
+                if inString {
+                    if byte == UInt8(ascii: "\\") { escaped = true } else if byte == UInt8(ascii: "\"") { inString = false }
+                    continue
+                }
+                if byte == UInt8(ascii: "\"") { inString = true } else if byte == UInt8(ascii: "{") { depth += 1 } else if byte == UInt8(ascii: "}") {
+                    depth -= 1
+                    if depth == 0 { end = i; break }
+                }
+            }
+            guard let end else { return nil }
+            let data = Data(bytes[start...end])
+            if (try? JSONSerialization.jsonObject(with: data)) is [String: Any] { return data }
+            next = end + 1
+        }
+        return nil
     }
 
     /// stream-json 一行裡的 conversation_id（step_update、result 都有）
