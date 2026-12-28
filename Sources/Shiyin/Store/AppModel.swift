@@ -15,25 +15,32 @@ enum MeetingStatus: Equatable {
     case done
 
     var label: String {
+        let parts = labelParts
+        return parts.percent.map { "\(parts.name) \($0)" } ?? parts.name
+    }
+
+    /// 狀態的名稱、後面的百分比（轉錄中才有）。側欄的列分開放：放不下時截名稱、百分比留著
+    /// （英文「Transcribing on the enterprise server 10%」在最窄的側欄會把 10% 截掉，design §22.2）
+    var labelParts: (name: String, percent: String?) {
         switch self {
-        case .recording: return String(localized: "錄音中")
-        case .queued: return String(localized: "排隊中")
+        case .recording: return (String(localized: "錄音中"), nil)
+        case .queued: return (String(localized: "排隊中"), nil)
         case .transcribing(_, let stage) where stage == ServerTranscriber.waitingStage:
             // 在等企業伺服器（R50.5）：不接「中」、不顯示百分比
-            return stage
+            return (stage, nil)
         case .transcribing(let p, let stage):
             let name = stage.isEmpty || stage == String(localized: "轉錄") ? String(localized: "轉錄中") : String(localized: "\(stage)中")
-            return p.map { "\(name) \(Int($0 * 100))%" } ?? name
-        case .summarizing: return String(localized: "整理中")
+            return (name, p.map { "\(Int($0 * 100))%" })
+        case .summarizing: return (String(localized: "整理中"), nil)
         case .failed(let kind, _):
             switch kind {
-            case .transcribe: return String(localized: "轉錄失敗")
-            case .download: return String(localized: "下載失敗")
-            default: return String(localized: "整理失敗")
+            case .transcribe: return (String(localized: "轉錄失敗"), nil)
+            case .download: return (String(localized: "下載失敗"), nil)
+            default: return (String(localized: "整理失敗"), nil)
             }
-        case .cancelled: return String(localized: "已取消")
-        case .review(let n): return String(localized: "待確認 \(n) 題")
-        case .done: return String(localized: "完成")
+        case .cancelled: return (String(localized: "已取消"), nil)
+        case .review(let n): return (String(localized: "待確認 \(n) 題"), nil)
+        case .done: return (String(localized: "完成"), nil)
         }
     }
 

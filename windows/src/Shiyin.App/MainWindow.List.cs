@@ -104,11 +104,15 @@ public sealed partial class MainWindow
     }
 
     /// <summary>一列會議：狀態文字、進度條直接改，不用整個列表重建</summary>
-    sealed class RowView(ListViewItem item, StackPanel column, TextBlock status)
+    sealed class RowView(ListViewItem item, StackPanel column, TextBlock status, TextBlock percent)
     {
         public ListViewItem Item { get; } = item;
         public StackPanel Column { get; } = column;
+        /// <summary>狀態的名稱（放不下時加刪節號）、後面的百分比（轉錄中才有，一直留著）</summary>
         public TextBlock Status { get; } = status;
+        public TextBlock Percent { get; } = percent;
+        /// <summary>現在顯示的整句狀態：變了才重設</summary>
+        public string Label { get; set; } = "";
         public ProgressBar? Progress { get; set; }
     }
 
@@ -353,8 +357,7 @@ public sealed partial class MainWindow
     {
         var title = Ui.Text(row.Meeting.DisplayTitle, 14, wrap: false);
         title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
-        var status = Ui.Text("", 12, wrap: false);
-        var info = Ui.Row(8, Ui.Text(ShortDate(row.Meeting.MeetingDate), 12, color: Ui.Secondary, wrap: false), status);
+        var (status, percent, info) = StatusLine(row.Meeting.MeetingDate);
         var column = Ui.Column(3, title, info);
         column.Padding = new Thickness(0, 3, 0, 3);
         // 右邊的「⋯」（R100）：滑過、選到時顯示，跟右鍵同一份選單
@@ -365,24 +368,51 @@ public sealed partial class MainWindow
         content.ColumnDefinitions[1].Width = GridLength.Auto;
         var item = SidebarLook.Row(new ListViewItem { Tag = row.Id, Content = Ui.FollowForeground(content), HorizontalContentAlignment = HorizontalAlignment.Stretch });
         RowMore.Attach(item, more, () => item.IsSelected);
-        return new RowView(item, column, status);
+        return new RowView(item, column, status, percent);
+    }
+
+    /// <summary>
+    /// 會議列「日期＋狀態」那一行（清單、資料夾展開的會議）：日期照自己的寬度；狀態放不下時截名稱、加刪節號，後面的百分比留著（同 Mac，M§22.2）。
+    /// 原本是橫的 StackPanel：英文「Transcribing on the enterprise server 10%」直接被切掉、沒有刪節號
+    /// </summary>
+    static (TextBlock Status, TextBlock Percent, ShrinkRow Line) StatusLine(string meetingDate)
+    {
+        var status = Ui.Text("", 12, wrap: false);
+        var percent = Ui.Text("", 12, wrap: false);
+        percent.Visibility = Visibility.Collapsed;
+        // 3：一個空白的寬度，沒被截的時候看起來就是原本的一句
+        var line = new ShrinkRow(8, 1, Ui.Text(ShortDate(meetingDate), 12, color: Ui.Secondary, wrap: false), new ShrinkRow(3, 0, status, percent));
+        return (status, percent, line);
+    }
+
+    /// <summary>狀態的兩段文字和顏色（color 是 null：跟著列的前景色）</summary>
+    static void SetStatusText(TextBlock status, TextBlock percent, MeetingStatus? value, Microsoft.UI.Xaml.Media.Brush? color)
+    {
+        var parts = value?.LabelParts ?? ("", null);
+        status.Text = parts.Name;
+        percent.Text = parts.Percent ?? "";
+        percent.Visibility = parts.Percent is null ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var text in new[] { status, percent })
+        {
+            if (color is null) text.ClearValue(TextBlock.ForegroundProperty);
+            else text.Foreground = color;
+        }
     }
 
     /// <summary>狀態、顏色、轉錄的進度條，只在值變了才設（每秒呼叫一次）</summary>
     void SetStatus(RowView view, MeetingRow row)
     {
         var status = host.Controller.Status(row);
-        if (view.Status.Text != status.Label)
+        if (view.Label != status.Label)
         {
-            view.Status.Text = status.Label;
+            view.Label = status.Label;
             // 對比主題：跟著列的前景色（選到、滑過時是反白的字），不用自己的顏色（Ui.FollowForeground）
-            if (Ui.HighContrast) view.Status.ClearValue(TextBlock.ForegroundProperty);
-            else view.Status.Foreground = status switch
+            SetStatusText(view.Status, view.Percent, status, Ui.HighContrast ? null : status switch
             {
                 MeetingStatus.Recording or MeetingStatus.Failed => Ui.Danger,
                 MeetingStatus.Queued or MeetingStatus.Transcribing or MeetingStatus.Summarizing or MeetingStatus.Review => Ui.Signal,
                 _ => Ui.Secondary,
-            };
+            });
             // 螢幕閱讀器、UI Automation 讀的名稱（列裡是好幾個文字元件，ListViewItem 本身沒有名稱）
             AutomationProperties.SetName(view.Item, string.Join(MeetingLanguages.Ui("，", ", "),
                 row.Meeting.DisplayTitle, ShortDate(row.Meeting.MeetingDate), status.Label));

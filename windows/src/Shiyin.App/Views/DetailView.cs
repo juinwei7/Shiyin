@@ -667,11 +667,13 @@ public sealed class DetailView
     }
 
     /// <summary>狀態列：左邊的說明放中間那欄（長的會換行），跟右邊的按鈕上下置中</summary>
-    Border Banner(UIElement left, UIElement? right, Brush background)
+    /// <param name="lines">說明在幾行內放不下，按鈕就換到下一行（BannerPanel）；0 是只在說明太窄時才換</param>
+    Border Banner(UIElement left, UIElement? right, Brush background, int lines = 0)
     {
         if (left is FrameworkElement l) l.VerticalAlignment = VerticalAlignment.Center;
         if (right is FrameworkElement rr) rr.VerticalAlignment = VerticalAlignment.Center;
-        var bar = right is FrameworkElement r ? Ui.Bar(null, left as FrameworkElement, r, 12) : (FrameworkElement)left;
+        // 說明太窄時按鈕換到下面一行（BannerPanel，M§22.2）
+        var bar = right is FrameworkElement r ? new BannerPanel(left, r, 12, lines) : (FrameworkElement)left;
         // 對比主題時沒有底色、一圈細框（Ui.Tinted）
         return Ui.Tinted(new Border { Child = bar, Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(8) }, background);
     }
@@ -700,48 +702,53 @@ public sealed class DetailView
         // 企業伺服器在排隊、連不上時，可以改在這台電腦轉錄（R50.5）
         Button Local() => Ui.Button(L.T("改在這台電腦轉錄"), () => host.Runner.TranscribeLocally(id));
         var warm = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xB9, 0x7F, 0x06));
+        // 會議的狀態：說明兩行內放不下（失敗的原因三行）按鈕就換到下一行（同 Mac 的 BannerLayout，M§22.2）
+        Border StatusRow(UIElement left, UIElement? right, Brush background, int lines = 2) => Banner(left, right, background, lines);
         switch (state)
         {
             case MeetingStatus.Queued when Detail.LatestJob?.Kind == JobKind.Download:
-                return Banner(Ui.Text(L.T("排隊等待下載"), 13), Cancel(), warm);
+                return StatusRow(Ui.Text(L.T("排隊等待下載"), 13), Cancel(), warm);
             case MeetingStatus.Queued when Detail.LatestJob?.Kind == JobKind.Transcribe:
                 // 排第幾、先轉錄這場（R122.3、M§96.3）：不算正在轉的那場；已經是下一個時不放按鈕
                 return window.State.QueuePosition(id) switch
                 {
-                    0 => Banner(Ui.Text(L.T("排隊等待轉錄，下一個就輪到這場"), 13), Cancel(), warm),
-                    int ahead => Banner(Ui.Text(L.F("排隊等待轉錄，前面還有 %lld 場在排隊", ahead), 13),
+                    0 => StatusRow(Ui.Text(L.T("排隊等待轉錄，下一個就輪到這場"), 13), Cancel(), warm),
+                    int ahead => StatusRow(Ui.Text(L.F("排隊等待轉錄，前面還有 %lld 場在排隊", ahead), 13),
                         Ui.Row(8, Ui.Button(L.T("先轉錄這場"), () => host.Controller.PrioritizeTranscription([id], announce: false)), Cancel()), warm),
-                    null => Banner(Ui.Text(L.T("排隊等待轉錄"), 13), Cancel(), warm),
+                    null => StatusRow(Ui.Text(L.T("排隊等待轉錄"), 13), Cancel(), warm),
                 };
             case MeetingStatus.Queued:
-                return Banner(Ui.Text(L.T("排隊等待整理"), 13), Cancel(), warm);
+                return StatusRow(Ui.Text(L.T("排隊等待整理"), 13), Cancel(), warm);
             case MeetingStatus.Transcribing when running?.Server is { Waiting: true } waiting:
                 // 在等企業伺服器（連不上、登入失效，R50.5）：不顯示百分比，可以改在這台電腦轉錄
                 statusLiveText = Ui.Text(waiting.Text, 13, maxLines: 2);
                 // 雲端的額度用完（R136.7）：多「升級方案…」
                 // 兩欄（不是橫的 StackPanel）：說明才拿得到寬度、長的換到第二行（額度用完的說明比較長）
-                return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
+                return StatusRow(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
                     Ui.Row(8, Local(), waiting.Quota ? Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
             case MeetingStatus.Transcribing when running?.Server is { Queued: true } queued:
                 // 在伺服器上排隊：進度不會動，不顯示百分比、剩餘時間（同上面的排隊等待轉錄，M§36.3）
                 statusLiveText = Ui.Text(ServerText(running)!, 13, maxLines: 2);
                 // 免費方案在拾音雲端排隊、前面有人（R167.2）：多「訂閱優先轉錄…」
-                return Banner(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
+                return StatusRow(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
                     Ui.Row(8, Local(), queued.Upgrade ? Ui.Button(L.T("訂閱優先轉錄…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
             case MeetingStatus.Transcribing t:
-                statusLiveProgress = t.Progress is double p ? new ProgressBar { Value = p * 100, Width = 160, Foreground = Ui.Signal } : null;
+                // 說明拿得到寬度（放不下時換行）、進度條先從 160 縮到 60（同 Mac，M§22.2）。原本是橫的 StackPanel：
+                // 英文「Transcribing on the enterprise server 15%, about 15 min left」直接被切掉，進度條整個看不到
+                statusLiveProgress = t.Progress is double p ? new ProgressBar { Value = p * 100, MinWidth = 60, MaxWidth = 160, Foreground = Ui.Signal } : null;
                 statusLiveText = Ui.Text(TranscribingText(t.Progress, t.Stage, running?.Remaining) + NoteSuffix(running), 13);
-                return Banner(Ui.Row(10, statusLiveText, (UIElement?)statusLiveProgress ?? new ProgressRing { IsActive = true, Width = 16, Height = 16 }),
+                return StatusRow(new ShrinkRow(10, 0, statusLiveText, (UIElement?)statusLiveProgress ?? new ProgressRing { IsActive = true, Width = 16, Height = 16 })
+                              { Elastic = statusLiveProgress is null ? -1 : 1 },
                     running?.Server is not null ? Ui.Row(8, Local(), Cancel()) : Cancel(), warm);
             case MeetingStatus.Summarizing:
                 var provider = running?.Provider?.ShortLabel() ?? "";
                 var text = running?.Job.Kind == JobKind.Revise ? L.F("正在用 %@ 依你的回答修正會議紀錄…", provider) : L.F("正在用 %@ 整理會議紀錄…", provider);
-                return Banner(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(text, 13)), Cancel(), warm);
+                return StatusRow(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(text, 13)), Cancel(), warm);
             case MeetingStatus.Failed { Kind: JobKind.Download } downloadFailed:
                 // 從網址匯入的下載（R156.7）：同一個網址再排一次
-                return Banner(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top },
+                return StatusRow(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top },
                         Ui.Text(L.F("下載失敗：%@", L.Ui(downloadFailed.Error)), 13, maxLines: 3, select: true), 8),
-                    Ui.Button(L.T("重新下載"), () => host.Controller.Retry(id)), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xC0, 0x39, 0x2B)));
+                    Ui.Button(L.T("重新下載"), () => host.Controller.Retry(id)), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xC0, 0x39, 0x2B)), lines: 3);
             case MeetingStatus.Failed f:
                 var actions = Ui.Row(8);
                 if (f.Kind != JobKind.Transcribe && LLMException.IsSetupProblemKind(Detail.LatestJob?.ErrorKind) && host.Settings.SummarizerProblem is { } problem)
@@ -777,11 +784,11 @@ public sealed class DetailView
                         () => _ = transcribes ? window.RequestRetranscribe(id) : window.RequestRetry(id, host.Controller.Retry)));
                 }
                 var message = Ui.Text(f.Kind == JobKind.Transcribe ? L.F("轉錄失敗：%@", L.Ui(f.Error)) : L.F("整理失敗：%@", L.Ui(f.Error)), 13, maxLines: 3, select: true);
-                return Banner(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top }, message, 8), actions,
-                    new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xC0, 0x39, 0x2B)));
+                return StatusRow(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top }, message, 8), actions,
+                    new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xC0, 0x39, 0x2B)), lines: 3);
             case MeetingStatus.Cancelled:
                 var cancelledDownload = Detail.LatestJob?.Kind == JobKind.Download;
-                return Banner(Ui.Text(cancelledDownload ? L.T("已取消下載") : L.T("已取消轉錄"), 13),
+                return StatusRow(Ui.Text(cancelledDownload ? L.T("已取消下載") : L.T("已取消轉錄"), 13),
                     Ui.Button(cancelledDownload ? L.T("重新下載") : L.T("重新轉錄"), () => _ = window.RequestRetry(id, host.Controller.Retry)), warm);
         }
         foreach (var lane in Enum.GetValues<JobLane>())

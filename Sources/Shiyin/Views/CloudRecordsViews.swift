@@ -370,12 +370,13 @@ private struct CloudChannelStatus: View {
         return (cloud.usesICloud ? String(localized: "iCloud：") : String(localized: "雲端紀錄：")) + text  // l10n-skip
     }
 
+    /// 訊息最多兩行、右邊的按鈕照自己的寬度（英文、側欄最窄時一行放不下：「Your plan doesn't incl…」看不出在說什麼，design §22.2）
     private func row(icon: String, text: String, action: String, perform: @escaping () -> Void) -> some View {
-        HStack(spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: icon)
-            Text(text).lineLimit(1)
+            Text(text).lineLimit(2).multilineTextAlignment(.leading)
             Spacer(minLength: 4)
-            Button(action, action: perform).buttonStyle(.borderless)
+            Button(action, action: perform).buttonStyle(.borderless).fixedSize()
         }
         .foregroundStyle(.secondary)
     }

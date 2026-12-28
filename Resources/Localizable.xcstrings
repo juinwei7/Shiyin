@@ -64,9 +64,6 @@
     "%@ / %@": {
       "extractionState": "manual"
     },
-    "%@ · %@": {
-      "extractionState": "manual"
-    },
     "%@ 停止": {
       "extractionState": "manual",
       "localizations": {

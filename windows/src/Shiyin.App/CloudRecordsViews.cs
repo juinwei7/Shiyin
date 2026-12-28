@@ -220,12 +220,15 @@ public static class CloudRecordsUi
     {
         var cloud = host.Cloud;
         if (!cloud.Enabled) return null;
+        // 圖示、訊息（最多兩行）、右邊的動作：訊息在中間拿剩下的寬度。原本圖示和訊息一起放在照內容寬度的那一欄，
+        // 英文的訊息比側欄寬時不會換行、不會加刪節號，把右邊的「管理…」「重試」擠到側欄外面（同 Mac，M§22.2）
         FrameworkElement Row(string text, string action, Action perform)
         {
-            var label = Ui.Row(8, new FontIcon { Glyph = "\uE753", FontSize = 14, Foreground = Ui.Secondary }, Ui.Text(text, 13, color: Ui.Secondary, maxLines: 1));
+            var icon = new FontIcon { Glyph = "\uE753", FontSize = 14, Foreground = Ui.Secondary };
+            var label = Ui.Text(text, 13, color: Ui.Secondary, maxLines: 2);
             var link = Ui.Link(action, perform);
-            label.VerticalAlignment = link.VerticalAlignment = VerticalAlignment.Center;
-            return Ui.Bar(label, null, link);
+            icon.VerticalAlignment = label.VerticalAlignment = link.VerticalAlignment = VerticalAlignment.Center;
+            return Ui.Bar(icon, label, link);
         }
         return cloud.Current switch
         {

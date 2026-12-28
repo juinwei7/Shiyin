@@ -274,8 +274,8 @@ private struct SidebarPeekRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.meeting.displayTitle).lineLimit(1)
                 HStack(spacing: 8) {
-                    Text(MeetingRowView.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary)
-                    if let note = Self.note(status) { Text(note.text).foregroundStyle(note.color) }
+                    Text(MeetingRowView.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                    if let color = Self.noteColor(status) { MeetingStatusLabel(status: status).foregroundStyle(color) }
                 }
                 .font(.caption)
                 .lineLimit(1)
@@ -297,10 +297,10 @@ private struct SidebarPeekRow: View {
     }
 
     /// 要寫出來的狀態（顏色同會議清單的列）；完成、待確認、取消不寫
-    private static func note(_ status: MeetingStatus) -> (text: String, color: Color)? {
+    private static func noteColor(_ status: MeetingStatus) -> Color? {
         switch status {
-        case .recording, .failed: return (status.label, .red)
-        case .queued, .transcribing, .summarizing: return (status.label, .signal)
+        case .recording, .failed: return .red
+        case .queued, .transcribing, .summarizing: return .signal
         case .cancelled, .review, .done: return nil
         }
     }

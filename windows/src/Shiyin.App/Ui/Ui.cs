@@ -834,6 +834,165 @@ public sealed partial class FitRow : Panel
 }
 
 /// <summary>
+/// 橫的一排，放不下時只有其中一個（第 flexible 個）變窄、自己加刪節號或換行，其他的照自己的寬度留著：
+/// 「日期＋狀態＋百分比」截狀態、「分享者 · 日期」截分享者、橫幅的「說明＋進度條」說明換行（同 Mac 的 MeetingStatusLabel、SharedRow，M§22.2）。
+/// 橫的 StackPanel 給每個子元件無限寬：放不下的直接被上一層切掉、沒有刪節號，排在後面的整個看不到。
+/// Elastic 是另一個可以縮短的（進度條）：會變窄的那一個一行放不下時，它先從 MaxWidth 縮到 MinWidth。
+/// 要放在寬度有限的地方（Grid 的星號欄、直的 StackPanel）；收起來（Collapsed）的子元件不算間距
+/// </summary>
+public sealed partial class ShrinkRow : Panel
+{
+    readonly double spacing;
+    readonly int flexible;
+    double[] widths = [];
+
+    /// <summary>可以縮短的子元件是第幾個（要有 MinWidth、MaxWidth）；-1 是沒有</summary>
+    public int Elastic { get; init; } = -1;
+
+    public ShrinkRow(double spacing, int flexible, params UIElement[] children)
+    {
+        (this.spacing, this.flexible) = (spacing, flexible);
+        foreach (var child in children) Children.Add(child);
+    }
+
+    /// <summary>沒有看得到的子元件（裡面的字都收起來了）：外面那一層 ShrinkRow 當它不在，不算間距</summary>
+    bool IsEmpty => !Children.Any(child => child.Visibility != Visibility.Collapsed);
+
+    bool Shown(int index) => index >= 0 && index < Children.Count && Children[index].Visibility != Visibility.Collapsed
+        && Children[index] is not ShrinkRow { IsEmpty: true };
+
+    /// <summary>可以縮短的那一個讓出來的寬度多留 1：TextBlock 拿到剛好等於自己一行的寬度，縮放不是 100% 時可能因為取整數折成兩行</summary>
+    const double WidthSlack = 1;
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        var unlimited = new Windows.Foundation.Size(double.PositiveInfinity, available.Height);
+        widths = new double[Children.Count];
+        double others = 0;
+        var shown = 0;
+        for (var i = 0; i < Children.Count; i++)
+        {
+            if (!Shown(i)) { Children[i].Measure(unlimited); continue; }
+            shown++;
+            if (i == flexible || i == Elastic) continue;
+            Children[i].Measure(unlimited);
+            others += widths[i] = Children[i].DesiredSize.Width;
+        }
+        others += spacing * Math.Max(0, shown - 1);
+        var room = Math.Max(0, available.Width - others);
+        if (Shown(Elastic))
+        {
+            var (min, max) = Children[Elastic] is FrameworkElement e ? (e.MinWidth, Math.Max(e.MinWidth, e.MaxWidth)) : (0, 0);
+            var width = room;
+            if (Shown(flexible))
+            {
+                // 會變窄的那一個先照自己一行的寬度，剩下的給可以縮短的（不小於 MinWidth）
+                Children[flexible].Measure(unlimited);
+                width = room - Children[flexible].DesiredSize.Width - WidthSlack;
+            }
+            width = Math.Clamp(width, min, max);
+            if (double.IsInfinity(width))
+            {
+                // 沒設 MaxWidth、上一層又給無限寬：照它自己的寬度（無限大拿去 Arrange 會丟例外）
+                Children[Elastic].Measure(unlimited);
+                width = Math.Max(min, Children[Elastic].DesiredSize.Width);
+            }
+            Children[Elastic].Measure(new Windows.Foundation.Size(width, available.Height));
+            widths[Elastic] = width;
+            room = Math.Max(0, room - width);
+        }
+        if (Shown(flexible))
+        {
+            // 剩下的寬度給會變窄的那一個（上一層給無限寬時就是它自己的寬度）
+            Children[flexible].Measure(new Windows.Foundation.Size(room, available.Height));
+            widths[flexible] = Children[flexible].DesiredSize.Width;
+        }
+        double total = spacing * Math.Max(0, shown - 1), height = 0;
+        for (var i = 0; i < Children.Count; i++)
+        {
+            if (!Shown(i)) continue;
+            total += widths[i];
+            height = Math.Max(height, Children[i].DesiredSize.Height);
+        }
+        return new Windows.Foundation.Size(Math.Min(total, available.Width), height);
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        double x = 0;
+        for (var i = 0; i < Children.Count; i++)
+        {
+            if (!Shown(i) || i >= widths.Length) continue;
+            var height = Children[i].DesiredSize.Height;
+            Children[i].Arrange(new Windows.Foundation.Rect(x, (final.Height - height) / 2, widths[i], height));
+            x += widths[i] + spacing;
+        }
+        return final;
+    }
+}
+
+/// <summary>
+/// 橫幅裡「說明＋右邊的按鈕」（M§22.2）：按鈕照自己的大小、說明拿剩下的寬度（同原本的兩欄）；
+/// 剩下的寬度讓說明在 lines 行內放不下時，按鈕換到說明下面一行、靠右（lines 是 0：說明自己會一直換行，只看有沒有 MinContent 那麼寬）。
+/// 原本英文三顆按鈕（「Transcribe on This Computer」「Get Priority Transcription…」「Cancel」）時說明只剩一百點左右、看不出在說什麼。
+/// 要放在寬度有限的地方
+/// </summary>
+public sealed partial class BannerPanel : Panel
+{
+    /// <summary>說明再短也要有這麼寬才跟按鈕同一行；換行時每一行尾巴空著的（差不多一個長的英文字）</summary>
+    const double MinContent = 180, WrapSlack = 56, RowSpacing = 8;
+    readonly double spacing;
+    readonly int lines;
+    bool stacked;
+
+    public BannerPanel(UIElement left, UIElement right, double spacing = 12, int lines = 0)
+    {
+        (this.spacing, this.lines) = (spacing, lines);
+        Children.Add(left);
+        Children.Add(right);
+    }
+
+    protected override Windows.Foundation.Size MeasureOverride(Windows.Foundation.Size available)
+    {
+        var (left, right) = (Children[0], Children[1]);
+        var unlimited = new Windows.Foundation.Size(double.PositiveInfinity, available.Height);
+        right.Measure(unlimited);
+        var buttons = right.DesiredSize;
+        left.Measure(unlimited);
+        var natural = left.DesiredSize.Width;
+        var room = available.Width - buttons.Width - spacing;
+        var need = lines > 0 ? Math.Max(MinContent, natural / lines + WrapSlack) : MinContent;
+        stacked = !double.IsInfinity(available.Width) && room < Math.Min(natural, need);
+        if (stacked)
+        {
+            left.Measure(available);
+            right.Measure(available);
+            return new Windows.Foundation.Size(Math.Max(left.DesiredSize.Width, right.DesiredSize.Width), left.DesiredSize.Height + RowSpacing + right.DesiredSize.Height);
+        }
+        if (!double.IsInfinity(available.Width)) left.Measure(new Windows.Foundation.Size(Math.Max(0, room), available.Height));
+        return new Windows.Foundation.Size(left.DesiredSize.Width + spacing + buttons.Width, Math.Max(left.DesiredSize.Height, buttons.Height));
+    }
+
+    protected override Windows.Foundation.Size ArrangeOverride(Windows.Foundation.Size final)
+    {
+        var (left, right) = (Children[0], Children[1]);
+        var width = Math.Min(right.DesiredSize.Width, final.Width);
+        if (stacked)
+        {
+            left.Arrange(new Windows.Foundation.Rect(0, 0, final.Width, left.DesiredSize.Height));
+            right.Arrange(new Windows.Foundation.Rect(final.Width - width, final.Height - right.DesiredSize.Height, width, right.DesiredSize.Height));
+        }
+        else
+        {
+            // 同兩欄的 Grid：各佔自己那一欄的整個高度，上下的位置照子元件自己的 VerticalAlignment
+            left.Arrange(new Windows.Foundation.Rect(0, 0, Math.Max(0, final.Width - width - spacing), final.Height));
+            right.Arrange(new Windows.Foundation.Rect(final.Width - width, 0, width, final.Height));
+        }
+        return final;
+    }
+}
+
+/// <summary>
 /// 前段、分隔點、後段：一行放得下就橫排，放不下就分成上下兩行、不畫分隔點（同 Mac 的 SharedOthersLine）。
 /// 英文「12 more added by colleagues・View on the Web」比側欄寬，橫排會把後面的連結切掉。只有前段時就是那一段。
 /// 要放在寬度有限的地方（Grid 的星號欄、有邊距的 Border）：上一層給無限寬時量不出放不下，永遠橫排。

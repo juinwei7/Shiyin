@@ -350,8 +350,8 @@ struct MeetingRowView: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(row.meeting.displayTitle).lineLimit(1).contentGlyphs(row.meeting.meetingLanguage)
             HStack(spacing: 8) {
-                Text(Self.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary)
-                Text(status.label).foregroundStyle(color)
+                Text(Self.shortDate(row.meeting.meetingDate)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
+                MeetingStatusLabel(status: status).foregroundStyle(color)
             }
             .font(.caption)
             if case .transcribing(let p?, _) = status {
@@ -374,6 +374,21 @@ struct MeetingRowView: View {
         case .recording, .failed: return .red
         case .queued, .transcribing, .summarizing, .review: return .signal
         default: return .secondary
+        }
+    }
+}
+
+/// 會議列「日期＋狀態」那一行的狀態（側欄的清單、資料夾展開的會議）：放不下時截名稱、後面的百分比留著
+/// （英文「Transcribing on the enterprise server 10%」在最窄的側欄放不下，design §22.2）
+struct MeetingStatusLabel: View {
+    let status: MeetingStatus
+
+    var body: some View {
+        let parts = status.labelParts
+        // 間距差不多是一個空白的寬度：沒被截的時候看起來跟原本的一句一樣（百分比的數字等寬，名稱被截時刪節號不會跟著進度左右跳）
+        HStack(spacing: 3) {
+            Text(parts.name).lineLimit(1)
+            if let percent = parts.percent { Text(percent).monospacedDigit().fixedSize() }
         }
     }
 }

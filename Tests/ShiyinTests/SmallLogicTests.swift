@@ -2,6 +2,31 @@ import XCTest
 @testable import Shiyin
 
 final class SmallLogicTests: ShiyinTestCase {
+    /// 狀態分成名稱、百分比兩段（側欄的列放不下時截名稱、百分比留著，design §22.2）：合起來的那一句不能變
+    func testStatusLabelParts() {
+        let running = MeetingStatus.transcribing(0.456, "企業伺服器轉錄")
+        XCTAssertEqual(running.label, "企業伺服器轉錄中 45%")
+        XCTAssertEqual(running.labelParts.name, "企業伺服器轉錄中")
+        XCTAssertEqual(running.labelParts.percent, "45%")
+        XCTAssertEqual(MeetingStatus.transcribing(0.5, "").label, "轉錄中 50%")
+        XCTAssertEqual(MeetingStatus.transcribing(0.5, "轉錄").label, "轉錄中 50%")
+        // 還沒有進度、在等伺服器：沒有百分比
+        XCTAssertEqual(MeetingStatus.transcribing(nil, "企業伺服器轉錄").label, "企業伺服器轉錄中")
+        XCTAssertNil(MeetingStatus.transcribing(nil, "企業伺服器轉錄").labelParts.percent)
+        let waiting = MeetingStatus.transcribing(0.3, ServerTranscriber.waitingStage)
+        XCTAssertEqual(waiting.label, ServerTranscriber.waitingStage)
+        XCTAssertNil(waiting.labelParts.percent)
+        let others: [(MeetingStatus, String)] = [
+            (.recording, "錄音中"), (.queued, "排隊中"), (.summarizing, "整理中"), (.failed(.transcribe, ""), "轉錄失敗"), (.failed(.download, ""), "下載失敗"),
+            (.failed(.summarize, ""), "整理失敗"), (.cancelled, "已取消"), (.review(2), "待確認 2 題"), (.done, "完成"),
+        ]
+        for (status, text) in others {
+            XCTAssertEqual(status.label, text)
+            XCTAssertEqual(status.labelParts.name, text)
+            XCTAssertNil(status.labelParts.percent)
+        }
+    }
+
     /// 自己畫的選單：子選單開著時，游標正往子選單移才等一下再換，其他時候馬上換（GitHub #66、design §79）
     func testFloatingMenuHeadingTowardSubmenu() {
         let right = CGRect(x: 200, y: 0, width: 200, height: 300)

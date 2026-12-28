@@ -221,9 +221,11 @@ public sealed partial class MainWindow
     }
 
     /// <summary>展開的會議：哪一場、標題、框（對比主題時選到的樣子）、「⋯」重新判斷要不要顯示</summary>
-    sealed record PeekView(long Id, SidebarItem Item, TextBlock Title, Border Frame, Action UpdateMore, TextBlock Status, Ellipse Dot)
+    sealed record PeekView(long Id, SidebarItem Item, TextBlock Title, Border Frame, Action UpdateMore, TextBlock Status, TextBlock Percent, Ellipse Dot)
     {
         public bool? Selected { get; set; }
+        /// <summary>現在顯示的整句狀態：變了才重設</summary>
+        public string Note { get; set; } = "";
     }
 
     readonly List<PeekView> peekViews = [];
@@ -499,9 +501,9 @@ public sealed partial class MainWindow
         title.Language = Ui.ContentLanguage(row.Meeting.MeetingLanguage);
         // 標題下面一行日期，同下面的會議列表（R101.7、GitHub #51，同 Mac）。錄音中、排隊、轉錄、整理、失敗時日期後面接狀態，
         // 錄音中前面加紅點（UpdatePeekStatuses 每秒更新）；完成、待確認不寫狀態
-        var status = Ui.Text("", 12, wrap: false);
+        var (status, percent, info) = StatusLine(row.Meeting.MeetingDate);
         status.Visibility = Visibility.Collapsed;
-        var text = Ui.Column(1, title, Ui.Row(8, Ui.Text(ShortDate(row.Meeting.MeetingDate), 12, color: Ui.Secondary, wrap: false), status));
+        var text = Ui.Column(1, title, info);
         text.VerticalAlignment = VerticalAlignment.Center;
         var dot = new Ellipse
         {
@@ -522,7 +524,7 @@ public sealed partial class MainWindow
         item.DragData = data => BeginMeetingDrag(data, SidebarDrag.DragIds(id, State.MultiSelected));
         item.DropCompleted += (_, _) => EndDrag();
         var update = RowMore.Attach(item, more, () => PeekSelected(id));
-        var view = new PeekView(id, item, title, frame, update, status, dot);
+        var view = new PeekView(id, item, title, frame, update, status, percent, dot);
         peekViews.Add(view);
         SetPeekStatus(view);
         return item;
@@ -577,12 +579,12 @@ public sealed partial class MainWindow
             ? status.Label : "";
         var recording = status is MeetingStatus.Recording;
         if (peek.Dot.Visibility == Visibility.Visible != recording) peek.Dot.Visibility = recording ? Visibility.Visible : Visibility.Collapsed;
-        if (peek.Status.Text == note) return;
-        peek.Status.Text = note;
-        peek.Status.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (peek.Note == note) return;
+        peek.Note = note;
         // 對比主題：跟著列的前景色（選到、滑過時是反白的字），不用自己的顏色
-        if (Ui.HighContrast) peek.Status.ClearValue(TextBlock.ForegroundProperty);
-        else peek.Status.Foreground = status is MeetingStatus.Recording or MeetingStatus.Failed ? Ui.Danger : Ui.Signal;
+        SetStatusText(peek.Status, peek.Percent, note.Length > 0 ? status : null,
+                      Ui.HighContrast ? null : status is MeetingStatus.Recording or MeetingStatus.Failed ? Ui.Danger : Ui.Signal);
+        peek.Status.Visibility = note.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         var title = peek.Title.Text;
         AutomationProperties.SetName(peek.Item, note.Length > 0 ? string.Join(MeetingLanguages.Ui("，", ", "), title, note) : title);
     }

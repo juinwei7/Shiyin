@@ -492,6 +492,68 @@ struct RetentionBanner: View {
     }
 }
 
+/// 橫幅的說明最多幾行（同它自己的 lineLimit）
+struct BannerLines: LayoutValueKey {
+    static let defaultValue = 2
+}
+
+/// 橫幅裡「說明＋右邊的按鈕」的排法（design §22.2）：按鈕照自己的大小、說明拿剩下的寬度。
+/// 剩下的寬度讓說明在它的行數內放不下時，按鈕換到說明下面一行、靠右。
+/// 原本是 HStack：說明跟按鈕平分寬度（按鈕的字被截掉），英文三顆按鈕時說明只剩「Queued on Shiyin…」
+struct BannerLayout: Layout {
+    var spacing: CGFloat = 12
+    var rowSpacing: CGFloat = 8
+    /// 說明再短也要有這麼寬才跟按鈕同一行（比它短的說明照自己的寬度）
+    var minContent: CGFloat = 180
+    /// 換行時每一行尾巴空著的：一行的寬度要比「整句的寬度 ÷ 行數」多這麼多才放得下（差不多一個長的英文字）
+    var wrapSlack: CGFloat = 56
+
+    private struct Plan {
+        var stacked: Bool
+        /// 給說明的寬度（nil 是照它自己的）
+        var room: CGFloat?
+        var size: CGSize
+    }
+
+    private func plan(width: CGFloat?, _ subviews: Subviews) -> Plan {
+        guard subviews.count == 2 else { return Plan(stacked: false, room: width, size: subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero) }
+        let natural = subviews[0].sizeThatFits(.unspecified)
+        let buttons = subviews[1].sizeThatFits(.unspecified)
+        let gap = buttons.width > 0 ? spacing : 0
+        guard let width, width.isFinite else {
+            return Plan(stacked: false, room: nil, size: CGSize(width: natural.width + gap + buttons.width, height: max(natural.height, buttons.height)))
+        }
+        let room = width - buttons.width - gap
+        let lines = CGFloat(max(1, subviews[0][BannerLines.self]))
+        if room >= min(natural.width, max(minContent, natural.width / lines + wrapSlack)) {
+            let content = subviews[0].sizeThatFits(ProposedViewSize(width: room, height: nil))
+            return Plan(stacked: false, room: room, size: CGSize(width: width, height: max(content.height, buttons.height)))
+        }
+        let content = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        let below = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return Plan(stacked: true, room: width, size: CGSize(width: width, height: content.height + rowSpacing + below.height))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        plan(width: proposal.width, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let plan = plan(width: bounds.width, subviews)
+        guard subviews.count == 2 else {
+            subviews.first?.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
+            return
+        }
+        if plan.stacked {
+            subviews[0].place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(width: bounds.width, height: nil))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.maxY), anchor: .bottomTrailing, proposal: ProposedViewSize(width: bounds.width, height: nil))
+        } else {
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: plan.room, height: nil))
+            subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        }
+    }
+}
+
 /// 工作進度、失敗原因
 struct StatusBanner: View {
     @Environment(AppModel.self) private var model
@@ -512,10 +574,9 @@ struct StatusBanner: View {
             .padding(.vertical, 8)
             .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
         } else if let status = model.detailStatus, status != .recording, let content = content(status) {
-            HStack(spacing: 12) {
-                content
-                Spacer(minLength: 12)
-                actions(status)
+            BannerLayout {
+                content.layoutValue(key: BannerLines.self, value: lines(status))
+                HStack(spacing: 12) { actions(status) }
             }
             .font(.callout)
             .padding(.horizontal, 14)
@@ -557,6 +618,12 @@ struct StatusBanner: View {
         }
     }
 
+    /// 說明最多幾行（失敗的原因三行，其他兩行）：BannerLayout 用來決定按鈕要不要換到下一行
+    private func lines(_ status: MeetingStatus) -> Int {
+        if case .failed = status { return 3 }
+        return 2
+    }
+
     private func content(_ status: MeetingStatus) -> AnyView? {
         let running = model.runner.runningJob(for: detail.meeting.id!)
         switch status {
@@ -579,10 +646,12 @@ struct StatusBanner: View {
         case .transcribing(let progress, let stage):
             let note = running?.server?.text ?? ""
             return AnyView(HStack(spacing: 10) {
+                // 字先拿寬度、進度條放不下時縮短：原本進度條固定 160，英文「Transcribing on the enterprise server 10%」
+                // 在 960 寬的視窗只剩一百多點、折成三四行（design §22.2）
                 Text(transcribingText(progress, stage: stage, remaining: running?.remaining) + (note.isEmpty ? "" : String(localized: "，\(note)")))
-                    .monospacedDigit()
+                    .monospacedDigit().layoutPriority(1)
                 if let progress {
-                    ProgressView(value: progress).frame(width: 160).tint(.signal)
+                    ProgressView(value: progress).frame(minWidth: 60, idealWidth: 160, maxWidth: 160).tint(.signal)
                 } else {
                     ProgressView().controlSize(.small)
                 }

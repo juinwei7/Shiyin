@@ -21,7 +21,9 @@ public sealed partial class MainWindow
         var id = item.Id;
         var icon = new FontIcon { Glyph = "\uE896", FontSize = 16, Foreground = Ui.Secondary, Width = IconWidth, VerticalAlignment = VerticalAlignment.Center };
         var title = Ui.Text(item.Title, 14, wrap: false);
-        var caption = Ui.Text($"{item.From.Display} · {item.Meeting?.MeetingDate ?? ""}", 12, color: Ui.Secondary, wrap: false);
+        // 分享者的名字（沒有名字時是信箱）長的時候截名字、日期留著（原本一整句一起截，日期整個不見，同 Mac）
+        var caption = new ShrinkRow(0, 0, Ui.Text(item.From.Display, 12, color: Ui.Secondary, wrap: false),
+                                    Ui.Text($" · {item.Meeting?.MeetingDate ?? ""}", 12, color: Ui.Secondary, wrap: false));
         var more = RowMore.Button(menu => FillSharedMenu(menu, id));
         FrameworkElement right = more;
         if (item.IsNew)

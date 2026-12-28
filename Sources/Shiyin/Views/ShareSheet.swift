@@ -513,7 +513,14 @@ struct SharedRow: View {
             Image(systemName: "tray.and.arrow.down").foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).lineLimit(1)
-                Text("\(item.from.display) · \(item.meeting?.meetingDate ?? "")").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                // 分享者的名字（沒有名字時是信箱）長的時候截名字、日期留著（原本一整句一起截，日期整個不見，design §22.2）
+                HStack(spacing: 0) {
+                    Text(item.from.display).lineLimit(1)
+                    Text(verbatim: " · \(item.meeting?.meetingDate ?? "")").fixedSize()
+                }
+                .font(.caption).foregroundStyle(.secondary)
+                // VoiceOver 照舊念成一句（分成兩段 Text 之後會變兩個元素）
+                .accessibilityElement(children: .combine)
             }
             Spacer(minLength: 4)
             if item.isNew { Circle().fill(Color.celadon).frame(width: 7, height: 7).help(item.importedVersion == nil ? "還沒匯入" : "已更新") }

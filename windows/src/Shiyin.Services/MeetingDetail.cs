@@ -31,6 +31,17 @@ public abstract record MeetingStatus
         _ => L.T("完成"),
     };
 
+    /// <summary>
+    /// 狀態的名稱、後面的百分比（轉錄中才有，同 Mac 的 labelParts）。側欄的列分開放：放不下時截名稱、百分比留著
+    /// （英文「Transcribing on the enterprise server 10%」在側欄放不下，M§22.2）
+    /// </summary>
+    public (string Name, string? Percent) LabelParts => this switch
+    {
+        Transcribing t when IsWaitingForServer(t.Stage) => (t.Stage, null),
+        Transcribing t => (Name(t), t.Progress is double p ? $"{(int)(p * 100)}%" : null),
+        _ => (Label, null),
+    };
+
     static string Name(Transcribing t) =>
         t.Stage.Length == 0 || t.Stage == L.T("轉錄") ? L.T("轉錄中") : L.F("%@中", t.Stage);
 
