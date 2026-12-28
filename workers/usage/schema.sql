@@ -79,6 +79,17 @@ CREATE TABLE IF NOT EXISTS usage_daily (
   cloud_offer_switched INTEGER NOT NULL DEFAULT 0,
   cloud_offer_cancelled INTEGER NOT NULL DEFAULT 0,
   cloud_offer_failed INTEGER NOT NULL DEFAULT 0,
+  cloud_speed_shown INTEGER NOT NULL DEFAULT 0,          -- 2026-12-29（R176.10，只有 Windows）：轉得慢時推薦用雲端轉錄，出現過（一天最多 1）、按了、確認、換過去、取消、失敗、按了「不用」的次數；已經建好的資料庫跑 migrate-cloud-speed.sql
+  cloud_speed_tapped INTEGER NOT NULL DEFAULT 0,
+  cloud_speed_confirmed INTEGER NOT NULL DEFAULT 0,
+  cloud_speed_switched INTEGER NOT NULL DEFAULT 0,
+  cloud_speed_cancelled INTEGER NOT NULL DEFAULT 0,
+  cloud_speed_failed INTEGER NOT NULL DEFAULT 0,
+  cloud_speed_dismissed INTEGER NOT NULL DEFAULT 0,
+  accel_nvidia INTEGER NOT NULL DEFAULT 0,               -- 2026-12-29（R176.10，只有 Windows）：在這台電腦轉錄的秒數，照用了哪一種顯示卡分
+  accel_amd INTEGER NOT NULL DEFAULT 0,
+  accel_intel INTEGER NOT NULL DEFAULT 0,
+  accel_none INTEGER NOT NULL DEFAULT 0,
   state_summarizer TEXT,                                 -- 2026-12-18（R168.1）：那一天最後的整理工具（notChosen、off、claudeCode…、cloud、enterprise）、沒準備好的原因、帳號（none、company、cloud）；舊版 app 是 null
   state_summarizer_problem TEXT,
   state_account TEXT,

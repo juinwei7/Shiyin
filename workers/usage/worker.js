@@ -45,6 +45,13 @@ const USAGE_DICTS = {
     shown: 'cloud_offer_shown', tapped: 'cloud_offer_tapped', confirmed: 'cloud_offer_confirmed',
     switched: 'cloud_offer_switched', cancelled: 'cloud_offer_cancelled', failed: 'cloud_offer_failed',
   },
+  // 2026-12-29 加（R176.10、design-windows §11.95，只有 Windows）：轉得慢時推薦用雲端轉錄，出現過（一天最多 1）、按了、確認、換過去、取消、失敗、按了「不用」；
+  // 在這台電腦轉錄的秒數，照用了哪一種顯示卡分。舊版 app、Mac 沒有這兩組就全部當 0
+  cloudSpeed: {
+    shown: 'cloud_speed_shown', tapped: 'cloud_speed_tapped', confirmed: 'cloud_speed_confirmed', switched: 'cloud_speed_switched',
+    cancelled: 'cloud_speed_cancelled', failed: 'cloud_speed_failed', dismissed: 'cloud_speed_dismissed',
+  },
+  accel: { nvidia: 'accel_nvidia', amd: 'accel_amd', intel: 'accel_intel', none: 'accel_none' },
 };
 const ERRORS = { recording: 'errors_recording', transcribe: 'errors_transcribe', diarize: 'errors_diarize', summarize: 'errors_summarize' };
 // 2026-10-25 加（R47、design §34.5）：整理失敗的種類、當時的整理工具、其中幾次是草稿；舊版 app 沒有 errorDetail 就全部當 0
