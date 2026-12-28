@@ -69,7 +69,7 @@ export const legal = {
         ) + ul([
           '一組隨機產生的安裝 ID（跟你的身分、帳號、電腦序號都無關）和日期',
           '平台（Mac 或 Windows）、拾音的版本、系統版本、晶片或處理器的型號、介面語言',
-          '當天的次數和時間：錄音和匯入了幾場、幾秒，轉錄了幾秒、用了哪一種轉錄引擎和會議語言，整理用了哪一類工具，問了幾題、回答了幾題待確認，分享了幾次，會議頁的「用拾音雲端整理」出現、按下、改用、取消或失敗的次數，各種工作失敗的次數和種類',
+          '當天的次數和時間：錄音和匯入了幾場、幾秒，轉錄了幾秒、用了哪一種轉錄引擎和會議語言，整理用了哪一類工具，問了幾題、回答了幾題待確認，分享了幾次，會議頁的「用拾音雲端整理」和轉得慢時的「用拾音雲端轉錄」出現、按下、改用、取消、失敗或按「不用」的次數，在這台電腦轉錄時用了哪一種顯示卡（只有 Windows，分 NVIDIA、AMD、Intel、沒有），各種工作失敗的次數和種類',
           '當天最後的設定，只有種類：整理工具（例如還沒設定、Claude Code、拾音雲端）和它準備好了沒，有沒有登入拾音雲端或公司的伺服器（不含帳號、信箱、網址）',
         ]) + p(
           '不會送：會議標題、逐字稿、會議紀錄、筆記、人名、聲紋、任何檔案、API key，以及公司伺服器的網址、公司名稱或帳號。',
@@ -86,7 +86,7 @@ export const legal = {
           '按「回報問題」時，拾音用瀏覽器打開 GitHub 的新問題頁面，先填好環境資訊：拾音和系統的版本、晶片和記憶體、介面語言、轉錄和整理的設定、最近失敗的工作種類，不含會議內容、檔名、API key 和網址。送出前你看得到、可以修改；送出後是公開的。拾音不會自己送出任何回報。',
         ) },
         { id: 'cloud', h2: '拾音雲端', body: p(
-          '只有你登入拾音雲端、用它的功能時，下面的資料才會送到我們這裡。沒有登入時，拾音照上面說的都在你的電腦上做。',
+          '只有你登入拾音雲端、用它的功能時，下面的資料才會送到我們這裡。沒有登入時，拾音照上面說的都在你的電腦上做；Windows 版轉錄很慢時，會向拾音雲端讀免費方案的額度和支援的語言（公開的資料），看能不能推薦你用，不含你的會議資料。',
         ) + ul([
           '<strong>帳號</strong>：Google 或 Apple 帳號的信箱和名字（用來登入和聯絡你；用 Apple 登入、選了隱藏信箱時，是 Apple 轉寄用的信箱），以及登入的裝置（名稱、平台、最近使用的時間）。我們拿不到你的 Google、Apple 密碼。',
           '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字。說話者辨識：Mac 版在你的電腦上做，Windows 版和 iPhone 版在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
@@ -304,7 +304,7 @@ export const legal = {
         ) + ul([
           'A randomly generated install ID (unrelated to your identity, accounts or device serial number) and the date',
           'The platform (Mac or Windows), Shiyin version, OS version, chip or processor model and interface language',
-          'That day’s counts and durations: meetings recorded and imported and their seconds, seconds transcribed, which kind of transcription engine and meeting language, which kind of summarizer, questions asked, items answered in To confirm, shares, how often “Write Notes with Shiyin Cloud” on a meeting was shown, pressed, switched to, cancelled or failed, and how many jobs failed and how',
+          'That day’s counts and durations: meetings recorded and imported and their seconds, seconds transcribed, which kind of transcription engine and meeting language, which kind of summarizer, questions asked, items answered in To confirm, shares, how often “Write Notes with Shiyin Cloud” and, when transcription is slow, “Transcribe with Shiyin Cloud” were shown, pressed, switched to, cancelled, declined or failed, which kind of graphics card transcribed on this computer (Windows only: NVIDIA, AMD, Intel or none), and how many jobs failed and how',
           'That day’s last settings, as kinds only: the summarizer (for example not set up, Claude Code or Shiyin Cloud) and whether it is ready, and whether you are signed in to Shiyin Cloud or a company server (no account, email or address)',
         ]) + p(
           'It never includes meeting titles, transcripts, notes, names, voiceprints, files or API keys, nor your company server’s address, company name or account.',
@@ -321,7 +321,7 @@ export const legal = {
           'Report a Problem opens a new GitHub issue in your browser with environment details filled in: Shiyin and OS versions, chip and memory, interface language, transcription and summarizer settings, and the kinds of recent failed jobs. No meeting content, file names, API keys or addresses are included. You can see and edit it before submitting, and it’s public once submitted. Shiyin never sends a report on its own.',
         ) },
         { id: 'cloud', h2: 'Shiyin Cloud', body: p(
-          'We receive the data below only when you sign in to Shiyin Cloud and use its features. Without signing in, Shiyin works entirely on your computer as described above.',
+          'We receive the data below only when you sign in to Shiyin Cloud and use its features. Without signing in, Shiyin works entirely on your computer as described above; when transcription is slow, the Windows app reads the Free plan’s limits and supported languages from Shiyin Cloud (public information) to see whether it can suggest the cloud. None of your meeting data is included.',
         ) + ul([
           '<strong>Account</strong>: the email address and name of your Google or Apple account (to sign you in and contact you; if you sign in with Apple and hide your email, it’s the relay address from Apple), and your signed-in devices (name, platform, last used). We never get your Google or Apple password.',
           '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text. Speaker identification runs on your computer in the Mac app and on our server in the Windows and iPhone apps. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
@@ -539,7 +539,7 @@ export const legal = {
         ) + ul([
           'ランダムに作ったインストール ID（あなたの身元、アカウント、コンピューターのシリアル番号とは無関係）と日付',
           'プラットフォーム（Mac または Windows）、拾音のバージョン、OS のバージョン、チップまたはプロセッサーの型番、インターフェースの言語',
-          'その日の回数と時間：録音・インポートした会議の数と秒数、文字起こしした秒数、使った文字起こしエンジンの種類と会議の言語、要約ツールの種類、質問の数、To confirm に答えた数、共有の回数、会議ページの「拾音クラウドで議事録を作成」が表示・押された回数と、切り替え・キャンセル・失敗の回数、各種の処理が失敗した回数と種類',
+          'その日の回数と時間：録音・インポートした会議の数と秒数、文字起こしした秒数、使った文字起こしエンジンの種類と会議の言語、要約ツールの種類、質問の数、To confirm に答えた数、共有の回数、会議ページの「拾音クラウドで議事録を作成」と、文字起こしに時間がかかるときの「拾音クラウドで文字起こし」が表示・押された回数と、切り替え・キャンセル・失敗・「使わない」の回数、このコンピューターで文字起こしに使ったグラフィックスの種類（Windows のみ。NVIDIA、AMD、Intel、なし）、各種の処理が失敗した回数と種類',
           'その日の最後の設定（種類だけ）：要約ツール（未設定、Claude Code、拾音クラウドなど）と使える状態かどうか、拾音クラウドや会社のサーバーにログインしているか（アカウント、メールアドレス、アドレスは含みません）',
         ]) + p(
           '会議のタイトル、文字起こし、議事録、メモ、人名、声の特徴、ファイル、API キー、会社のサーバーのアドレス・会社名・アカウントは送りません。',
@@ -556,7 +556,7 @@ export const legal = {
           'Report a Problem を押すと、ブラウザーで GitHub の新しい Issue のページを開き、環境情報をあらかじめ入力します。拾音と OS のバージョン、チップとメモリ、インターフェースの言語、文字起こしと要約の設定、最近失敗した処理の種類で、会議の内容、ファイル名、API キー、アドレスは含みません。送信前に確認・編集でき、送信すると公開されます。拾音が自動で報告を送ることはありません。',
         ) },
         { id: 'cloud', h2: '拾音クラウド', body: p(
-          '以下のデータが私たちに届くのは、拾音クラウドにログインしてその機能を使うときだけです。ログインしていなければ、拾音は上記のとおりすべてあなたのコンピューターで動きます。',
+          '以下のデータが私たちに届くのは、拾音クラウドにログインしてその機能を使うときだけです。ログインしていなければ、拾音は上記のとおりすべてあなたのコンピューターで動きます。文字起こしに時間がかかるとき、Windows 版はクラウドをおすすめできるか確かめるため、無料プランの上限と対応言語（公開情報）を拾音クラウドから読み取りますが、会議のデータは含みません。',
         ) + ul([
           '<strong>アカウント</strong>：Google または Apple のアカウントのメールアドレスと名前（ログインと連絡のため。Apple でログインしてメールを非公開にした場合は、Apple の転送用アドレス）、ログインしている端末（名前、プラットフォーム、最近使った日時）。Google や Apple のパスワードを私たちが受け取ることはありません。',
           '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は、Mac 版はあなたのコンピューターで、Windows 版と iPhone 版は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',

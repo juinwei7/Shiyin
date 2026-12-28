@@ -930,7 +930,7 @@ export const DOCS = [
         ]) },
         { id: 'plans', h2: '拾音雲端的額度', body: table(['', 'Free', 'Standard', 'Pro'], [
           ['雲端轉錄', '每月 120 分鐘', '每月 15 小時', '每月 42 小時'],
-          ['一場最長', '30 分鐘', '2 小時', '4 小時'],
+          ['一場最長', '1 小時', '2 小時', '4 小時'],
           ['雲端整理', '每月 10 次（小模型）', '每月 200 次（大模型）', '不限次數（大模型）'],
           ['同時登入的裝置', '2 台', '5 台', '10 台'],
         ]) + '<p>價格見<a href="/pricing/#cloud">方案頁</a>；其他地區以 App Store 顯示的為準。</p>' },
@@ -1001,7 +1001,7 @@ export const DOCS = [
         ]) },
         { id: 'plans', h2: 'Shiyin Cloud allowances', body: table(['', 'Free', 'Standard', 'Pro'], [
           ['Cloud transcription', '120 minutes a month', '15 hours a month', '42 hours a month'],
-          ['Longest meeting', '30 minutes', '2 hours', '4 hours'],
+          ['Longest meeting', '1 hour', '2 hours', '4 hours'],
           ['Cloud notes', '10 a month (small model)', '200 a month (large model)', 'Unlimited (large model)'],
           ['Signed-in devices', '2', '5', '10'],
         ]) + '<p>See <a href="/en/pricing/#cloud">Pricing</a>; prices for your region are shown in the App Store.</p>' },
