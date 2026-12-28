@@ -16412,6 +16412,23 @@
         }
       }
     },
+    "建議": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suggested"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "建议"
+          }
+        }
+      }
+    },
     "建議加入": {
       "extractionState": "manual",
       "localizations": {

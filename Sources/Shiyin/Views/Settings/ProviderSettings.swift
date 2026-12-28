@@ -14,10 +14,12 @@ struct ProviderSettings: View {
     @State private var key = ""
     @State private var keySaved = false
     @State private var keyError: String?
-    @State private var availableModels: [String] = []
+    @State private var availableModels: [LLMModelChoice] = []
     // 「選擇」的模型清單：按了才取（取的時候要讀 key，可能跳出鑰匙圈的確認，design §22.1）
     @State private var pickingModel = false
     @State private var loadingModels = false
+    /// 第幾次問模型清單：網址、key 換了，之前問的回來就不用
+    @State private var modelRequest = 0
     @State private var modelListError: String?
     @State private var testing = false
     @State private var testResult: (ok: Bool, message: String)?
@@ -105,6 +107,8 @@ struct ProviderSettings: View {
                     UserDefaults.standard.set(value, forKey: OpenAICompatibleAPI.baseURLKey)
                     availableModels = []
                     modelListError = nil
+                    modelRequest += 1
+                    loadingModels = false
                 }
                 if !baseURL.trimmingCharacters(in: .whitespaces).isEmpty && OpenAICompatibleAPI.normalized(baseURL) == nil {
                     Text("網址要以 http:// 或 https:// 開頭").font(.caption).foregroundStyle(.red)
@@ -211,6 +215,7 @@ struct ProviderSettings: View {
             key = ""
             keyError = nil
             // 剛存的 key 已經記在記憶體，取模型清單不會再問鑰匙圈
+            availableModels = []
             refreshModels()
         } catch {
             keyError = error.localizedDescription
@@ -223,7 +228,8 @@ struct ProviderSettings: View {
 
     private func openModelPicker() {
         pickingModel = true
-        if availableModels.isEmpty && !loadingModels { refreshModels() }
+        // 每次打開都重新問（R176）：工具更新、服務多了模型，清單就跟著換；問的時候先顯示上次的
+        if !loadingModels { refreshModels() }
     }
 
     private func test() async {
@@ -360,8 +366,8 @@ struct ProviderSettings: View {
         switch current {
         case .openaiCompatible: OpenAICompatibleAPI.normalized(baseURL) != nil
         case .enterprise: EnterpriseServer.shared.isSignedIn
-        // agy 的模型清單問它自己（agy models，R121.6）
-        case .antigravity: Paths.findTool("agy") != nil
+        // CLI 的模型清單問它自己（R121.6、R176）
+        case .claude, .codex, .antigravity: current.cliName.flatMap { Paths.locateTool($0) } != nil
         default: current.usesAPIKey && keySaved
         }
     }
@@ -370,21 +376,23 @@ struct ProviderSettings: View {
     /// 先讀 key：macOS 沒允許就顯示原因，不再呼叫 listModels（不然會再問一次，design §22.1）
     private func refreshModels() {
         let checked = current
+        modelRequest += 1
+        let request = modelRequest
         loadingModels = true
         modelListError = nil
         Task {
-            let result = await Task.detached { () -> Result<[String], Error> in
+            let result = await Task.detached { () -> Result<[LLMModelChoice], Error> in
                 do {
                     _ = try Keychain.read(checked.keychainAccount)
-                    return .success(await LLMClient.listModels(checked))
+                    return .success(await LLMClient.listModelChoices(checked))
                 } catch {
                     return .failure(error)
                 }
             }.value
-            guard checked == current else { return }
+            guard checked == current, request == modelRequest else { return }
             loadingModels = false
             switch result {
-            case .success(let models): availableModels = models
+            case .success(let models): if !models.isEmpty { availableModels = models }   // 這次沒問到：留著上次的
             case .failure(let error): modelListError = error.localizedDescription
             }
         }
@@ -392,7 +400,7 @@ struct ProviderSettings: View {
 
     private var modelList: some View {
         Group {
-            if loadingModels {
+            if loadingModels && availableModels.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("正在取得模型清單…").foregroundStyle(.secondary)
@@ -405,28 +413,53 @@ struct ProviderSettings: View {
                     .frame(width: 300, alignment: .leading)
                     .padding(14)
             } else {
+                let recommended = availableModels.filter(\.recommended)
+                let named = availableModels.contains { $0.name != $0.id }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        ForEach(availableModels, id: \.self) { name in
-                            Button {
-                                modelName = name
-                                pickingModel = false
-                            } label: {
-                                Text(name)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 4)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .background(name == modelName ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 5))
+                        if !recommended.isEmpty {
+                            modelListHeader("建議")
+                            ForEach(recommended, id: \.id, content: modelRow)
+                            modelListHeader("全部")
                         }
+                        ForEach(availableModels, id: \.id, content: modelRow)
                     }
                     .padding(6)
                 }
-                .frame(width: 300, height: min(320, CGFloat(availableModels.count) * 24 + 16))
+                .frame(width: named ? 420 : 300,
+                       height: min(320, CGFloat(availableModels.count + (recommended.isEmpty ? 0 : recommended.count + 2)) * 24 + 16))
             }
         }
+    }
+
+    private func modelListHeader(_ title: LocalizedStringKey) -> some View {
+        Text(title).font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.top, 6)
+            .padding(.bottom, 2)
+    }
+
+    /// 顯示名稱，右邊是代號；選了填代號（R176）
+    private func modelRow(_ choice: LLMModelChoice) -> some View {
+        Button {
+            modelName = choice.id
+            pickingModel = false
+        } label: {
+            HStack(spacing: 8) {
+                Text(verbatim: choice.name)
+                if choice.name != choice.id {
+                    Spacer(minLength: 0)
+                    Text(verbatim: choice.id).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .background(choice.id == modelName ? Color.primary.opacity(0.09) : .clear, in: RoundedRectangle(cornerRadius: 5))
     }
 
     private var privacyText: String {

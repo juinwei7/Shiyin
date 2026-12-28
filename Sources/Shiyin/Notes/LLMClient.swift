@@ -264,6 +264,13 @@ extension Error {
     }
 }
 
+/// 設定頁「選擇」的一個模型：id 是送給整理工具的代號，name 是顯示的名稱（沒有另外的名稱就同 id）
+struct LLMModelChoice: Hashable, Sendable {
+    var id: String
+    var name: String
+    var recommended = false
+}
+
 /// 一種整理工具的呼叫方式（design §19.1、D22）。每種整理工具一個實作，放在 Notes/Backends/
 @MainActor
 protocol LLMBackend {
@@ -397,5 +404,14 @@ enum LLMClient {
     /// 列出可用的模型，給設定頁選（失敗就回空陣列）
     static func listModels(_ provider: LLMProvider) async -> [String] {
         await provider.backend(model: "")?.listModels() ?? []
+    }
+
+    /// 同 listModels，帶名稱和建議：Claude Code、Codex 有（R176），其他的名稱就是代號
+    static func listModelChoices(_ provider: LLMProvider) async -> [LLMModelChoice] {
+        switch provider {
+        case .claude: await ClaudeCLI(model: "").listChoices()
+        case .codex: await CodexCLI(model: "").listChoices()
+        default: await listModels(provider).map { LLMModelChoice(id: $0, name: $0) }
+        }
     }
 }
