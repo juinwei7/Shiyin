@@ -614,7 +614,7 @@ enum DebugControl {
             case "on": model.setSubtitles(true)
             case "off": model.setSubtitles(false)
             case "hotkey": GlobalHotKey.shared.fireSubtitle()   // 等於在別的 app 按 ⌃⌥⌘T
-            case "wheel": SubtitlePanel.shared.wheel(Int32(args[2]) ?? 0)   // 在字幕上捲滾輪幾點，正的往上
+            case "wheel": if args.count > 2, let points = Int32(args[2]) { SubtitlePanel.shared.wheel(points) }   // 在字幕上捲滾輪幾點，正的往上
             default: model.toggleSubtitles()
             }
         case "translationdisplay":   // translationdisplay translationFirst|originalFirst|translationOnly
