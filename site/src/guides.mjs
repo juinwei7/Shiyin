@@ -6,7 +6,7 @@
 // 寫法照 §14.2：每個事實附來源或查證日期、比較要公平、跟 app 用同樣的詞。
 
 const MEET_HELP = 'https://support.google.com/meet/answer/12849897';
-const GEMINI_NOTES_HELP = 'https://support.google.com/meet/answer/14925782';
+const GEMINI_NOTES_HELP = 'https://support.google.com/meet/answer/14754931';
 const BREEZE = 'https://huggingface.co/MediaTek-Research/Breeze-ASR-25';
 const BREEZE_NEWS = 'https://inside.com.tw/article/38853-mediatek-research-mr-breeze-asr25';
 const GITHUB = 'https://github.com/juinwei7/Shiyin';
@@ -106,30 +106,41 @@ ${table(['項目', '同步嗎'], [
   {
     slug: 'google-meet-transcript',
     published: '2026-10-21',
-    updated: '2026-10-29',
+    updated: '2026-12-28',
     zh: {
-      title: 'Google Meet 中文逐字稿怎麼做？內建不支援中文時的做法｜拾音 Shiyin',
-      description: 'Google Meet 內建的逐字稿和 Gemini 筆記目前不支援中文。這篇說明在 Mac 上錄下 Meet 會議，轉成中文逐字稿和會議記錄的方法，錄音不用上傳。',
+      title: 'Google Meet 中文逐字稿怎麼做？內建功能和自己錄的差別｜拾音 Shiyin',
+      description: 'Google Meet 內建的逐字稿和 Gemini「幫我做筆記」已經支援繁體中文。這篇說明怎麼打開、哪些方案能用、有什麼限制，以及用不了內建功能時，怎麼在自己的電腦上錄成中文逐字稿。',
       h1: 'Google Meet 中文逐字稿和會議記錄怎麼做',
-      lead: 'Meet 內建的逐字稿不支援中文。在 Mac 上可以直接錄下電腦播出的聲音，自己轉成中文逐字稿，再整理成會議記錄。',
+      lead: 'Meet 內建的逐字稿已經支援繁體中文，公司有合適的 Workspace 方案就能直接開。沒有方案、參加別人的會議開不了，或想把錄音和逐字稿留在自己的電腦，可以用拾音 Shiyin 自己錄。',
       body: `
 <h2>Meet 內建的逐字稿能用中文嗎？</h2>
-<p>目前不能。Google 的說明列出 Meet 逐字稿支援英文、法文、德文、義大利文、日文、韓文、葡萄牙文和西班牙文，沒有中文（<a href="${MEET_HELP}">Google Meet 說明：使用逐字稿</a>）。Gemini 的「幫我做筆記」也是同樣幾種語言（<a href="${GEMINI_NOTES_HELP}">Google Meet 說明：語言支援</a>）。以上是 2026 年 10 月查證的結果。</p>
-<p>就算以後支援中文，內建逐字稿還有幾個限制：</p>
+<p>可以。Google 的說明把繁體中文列在會議逐字稿支援的語言裡（<a href="${MEET_HELP}">Google Meet 說明：轉錄功能</a>），Gemini 的「幫我做筆記」也支援（<a href="${GEMINI_NOTES_HELP}">Google Meet 說明：幫我做筆記</a>）。2026 年 10 月查證時兩個都還沒有中文，這篇在 2026 年 12 月 28 日重新查證後改寫。</p>
+
+<h2>怎麼打開內建的逐字稿</h2>
+<ol>
+<li>用電腦加入會議，按右下角的「會議工具」→「轉錄」→「開始語音轉錄」，再按「開始」。</li>
+<li>畫面右上角出現「擷取中」就是開始了，會議裡每個人都看得到。</li>
+<li>會議結束後，逐字稿存在主辦人的 Google 雲端硬碟。主辦人、共同主辦人和打開轉錄的人會收到附連結的信。</li>
+</ol>
+<p>還想要摘要和待辦，就按右上角的「幫我做筆記」，開始前在設定的「會議語言」選中文。會後會產生一份 Google 文件。</p>
+
+<h2>內建功能的限制</h2>
 <ul>
-<li>只有部分 Workspace 付費方案能用（Business Standard 以上、Enterprise、Workspace Individual 等），個人的 Gmail 帳號沒有。</li>
-<li>要由會議的主辦人或共同主辦人開啟，參加別人的會議時自己開不了。</li>
-<li>iPhone、iPad 上不能開啟。</li>
+<li><strong>免費的 Gmail 帳號不能用</strong>：逐字稿要 Workspace 的 Business Standard、Business Plus、Enterprise、Workspace Individual 等版本；「幫我做筆記」要符合資格的 Workspace 版本或 Google AI 方案。</li>
+<li><strong>參加別人的會議時不一定能開</strong>：逐字稿只有主辦人那個網域（通常是同一家公司）的人能開；主辦人打開「主辦人管理設定」後，只剩主辦人和共同主辦人能開。</li>
+<li><strong>「幫我做筆記」一場只能用一種語言</strong>：Google 寫明同一場會議用多種語言還不支援。中文裡只夾幾個英文詞時效果如何，說明沒有寫，我們也還沒有實測。</li>
+<li><strong>中文的筆記只有標準長度</strong>：內容比較詳細的「更長」還沒有中文。</li>
+<li><strong>iPhone、iPad 不能開逐字稿</strong>：只有電腦和 Android 裝置可以。</li>
 </ul>
 
-<h2>做法：在 Mac 上錄下電腦的聲音</h2>
-<p>不管 Meet 有沒有中文逐字稿，你在自己電腦上聽得到的聲音都可以錄下來，轉逐字稿交給 Mac 自己做。這樣不用主辦人開權限，也不用請會議機器人加入，其他人的畫面上不會多出一個「筆記助理」。</p>
-<p>用拾音的步驟：</p>
+<h2>用不了內建功能時：在自己的電腦上錄</h2>
+<p>你在電腦上聽得到的聲音都可以錄下來，由自己的電腦轉成逐字稿。這樣不用付費方案，不用主辦人開權限，也不用請會議機器人加入。</p>
+<p>拾音 Shiyin 是免費的會議記錄 app，有 Mac 版（macOS 26、Apple Silicon）和 <a href="/windows/">Windows 版</a>（Windows 11）。Mac 上的步驟：</p>
 <ol>
 <li>開會前打開拾音，錄音來源選「麥克風＋電腦聲音」。</li>
 <li>按「錄音」（⌘R）。第一次錄電腦聲音時，macOS 會詢問「錄製系統音訊」的權限，按允許。拾音偵測到 Google Meet 開始用麥克風時，也會提醒你要不要開始錄音。</li>
 <li>開會時左邊是即時逐字稿。右邊可以做筆記，每換一行會記下當時的錄音時間；重要的地方按「標記重點」。</li>
-<li>會議結束按停止。拾音先用即時逐字稿整理一份草稿，同時在 Mac 上重新轉錄、分出說話者，完成後換成正式的會議紀錄：摘要、決議、待辦和未決問題，每一條都附時間點。</li>
+<li>會議結束按停止。拾音先用即時逐字稿整理一份草稿，同時在 Mac 上重新轉錄、分出說話者，完成後換成正式的會議紀錄：摘要、決議、待辦和未決問題，每一條都附時間點，點了就聽到原話。</li>
 </ol>
 <p>你的聲音和電腦播出的聲音會分別錄在左右聲道，戴耳機開會也錄得到其他人。</p>
 
@@ -137,22 +148,28 @@ ${table(['項目', '同步嗎'], [
 <p>拾音轉錄中文用的是聯發創新基地開源的 Breeze ASR 25，針對台灣中文和中英夾雜訓練過。在中英夾雜的測試資料上，它的錯誤率比原本的 Whisper large-v2 少了約 56%（<a href="${BREEZE}">模型說明</a>）。「deploy」「Q3 roadmap」這類詞比較不會被聽成中文字。詳細的比較在<a href="/guides/mandarin-english-transcription/">中英夾雜的會議逐字稿</a>這篇。</p>
 
 <h2>錄音會上傳嗎？</h2>
-<p>不會。錄音、轉錄和說話者辨識都在你的 Mac 上完成。只有整理會議紀錄時，逐字稿的文字會送到你選的整理工具（例如你自己的 ChatGPT 或 Claude 訂閱）；也可以選本機的模型，或「不整理」只留逐字稿。哪些資料會送出去，在<a href="/guides/offline-transcription-mac/">離線轉錄</a>這篇有完整的表。</p>
+<p>不會。錄音、轉錄和說話者辨識都在你的電腦上完成。只有整理會議紀錄時，逐字稿的文字會送到你選的整理工具（例如你自己的 ChatGPT 或 Claude 訂閱）；也可以選本機的模型，或「不整理」只留逐字稿。哪些資料會送出去，在<a href="/guides/offline-transcription-mac/">離線轉錄</a>這篇有完整的表。</p>
 
 <h2>幾種做法比較</h2>
-${table(['做法', '中文', '費用', '錄音在哪裡', '其他人看得到嗎'], [
-  ['Meet 內建逐字稿', '不支援', 'Workspace 付費方案', 'Google 雲端', '會顯示逐字稿已開啟'],
-  ['Gemini「幫我做筆記」', '不支援', 'Workspace 付費方案', 'Google 雲端', '會顯示'],
+${table(['做法', '中文', '費用', '內容存在哪裡', '其他人看得到嗎'], [
+  ['Meet 內建逐字稿', '支援', '部分 Workspace 付費方案', '主辦人的 Google 雲端硬碟', '會顯示「擷取中」'],
+  ['Gemini「幫我做筆記」', '支援，一場一種語言', '部分 Workspace 付費方案或 Google AI 方案', '主辦人的 Google 雲端硬碟', '會顯示「擷取中」'],
   ['雲端會議記錄服務（機器人加入會議）', '多數支援', '多為月費制', '服務商的雲端', '會看到機器人加入'],
-  ['在 Mac 上錄電腦聲音（拾音）', '支援，含中英夾雜', '免費', '你的 Mac', '不會出現在會議裡'],
+  ['在自己的電腦上錄（拾音）', '支援，含中英夾雜', '免費', '你的電腦', '不會出現在會議裡'],
 ])}
-<p class="note">雲端服務的好處是手機、網頁都能用，不用自己的電腦跑轉錄。要選哪一種，看你在不在意錄音上傳，和有沒有一台 Mac。</p>
+
+<h2>怎麼選</h2>
+<ul>
+<li><strong>公司已經有 Workspace 方案、開的多半是內部會議</strong>：先用 Meet 內建的。不用裝東西，逐字稿會附在日曆活動上，受邀的同事都打得開。</li>
+<li><strong>沒有付費方案、常參加客戶或廠商開的會、中英文混著講，或想把錄音留在自己的電腦</strong>：用拾音自己錄。同一個 app 也能錄 Zoom、Teams 和現場的會議。</li>
+</ul>
 `,
       faq: [
-        ['其他與會者會知道我在錄音嗎？', '拾音不會加入會議，Meet 裡不會顯示。不過錄音前還是建議先告知與會者，這是基本禮貌，有些公司也有規定。'],
+        ['免費的 Gmail 帳號可以用 Meet 的中文逐字稿嗎？', '不行，內建的逐字稿要特定的 Workspace 付費版本，「幫我做筆記」要 Workspace 或 Google AI 方案。免費帳號可以用拾音在自己的電腦上錄、轉成逐字稿。'],
+        ['其他與會者會知道我在錄音嗎？', '拾音不會加入會議，Meet 裡不會顯示。錄音前請先告知與會者，有些公司也有規定。'],
         ['Meet 錄影存到雲端硬碟的檔案可以轉嗎？', '可以。把下載下來的 mp4 拖進拾音的視窗就會轉錄，一樣會分出說話者、整理成會議紀錄。'],
-        ['要付費嗎？', '拾音免費、開源。整理會議紀錄用的是你自己的 ChatGPT、Claude 訂閱或 API 額度；選「不整理」就沒有任何費用。'],
-        ['Windows 可以用嗎？', '可以。拾音也有 Windows 版（Windows 11，x64 和 ARM），一樣錄得到 Meet 裡對方的聲音、轉成中文逐字稿，<a href="/windows/">看 Windows 版</a>。'],
+        ['拾音要付費嗎？', '拾音的 Mac 版和 Windows 版免費、開源。整理會議紀錄用的是你自己的 ChatGPT、Claude 訂閱或 API 額度；選「不整理」就沒有任何費用。'],
+        ['Windows 可以用嗎？', '可以。拾音的 Windows 版（Windows 11，x64 和 ARM）一樣錄得到 Meet 裡對方的聲音、轉成中文逐字稿，<a href="/windows/">看 Windows 版</a>。'],
       ],
     },
   },
@@ -160,7 +177,7 @@ ${table(['做法', '中文', '費用', '錄音在哪裡', '其他人看得到嗎
   {
     slug: 'record-online-meetings-mac',
     published: '2026-10-21',
-    updated: '2026-11-18',
+    updated: '2026-12-28',
     zh: {
       title: 'Mac 怎麼錄 Zoom、Teams、Google Meet 會議？不用 BlackHole、不用機器人｜拾音 Shiyin',
       description: '在 Mac 上錄線上會議的幾種方法比較：會議軟體內建錄影、BlackHole 虛擬音效卡、會議機器人，以及直接錄系統音訊、邊錄邊出逐字稿的做法。',
@@ -197,7 +214,7 @@ ${table(['方法', '要做什麼', '缺點'], [
 
 <h2>錄完之後</h2>
 <p>停止後馬上會有一份用即時逐字稿整理的草稿，正式轉錄完再換成正式版：摘要、決議、待辦、未決問題，每一條都附時間點，點了就從那裡播。會議紀錄可以匯出成 Markdown、PDF、Word；逐字稿可以存成 txt、srt、vtt 或 Word。</p>
-<p>Google Meet 的中文逐字稿有另外的限制，請看<a href="/guides/google-meet-transcript/">Google Meet 中文逐字稿</a>這篇。</p>
+<p>Google Meet 也有內建的中文逐字稿，怎麼開、哪些方案能用，請看<a href="/guides/google-meet-transcript/">Google Meet 中文逐字稿</a>這篇。</p>
 `,
       faq: [
         ['會議軟體會通知其他人我在錄音嗎？', '不會。拾音不加入會議，也不經過會議軟體，所以會議裡不會顯示錄音中。錄音前請自己告知與會者。'],
