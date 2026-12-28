@@ -12,7 +12,7 @@
 // 雲端紀錄的那一段要伺服器開放才放（docs/website.md §21；2026-12-01 使用者看過中文）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
-export const legalUpdated = '2026-12-23';
+export const legalUpdated = '2026-12-29';
 
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');

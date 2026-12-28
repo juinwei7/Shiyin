@@ -92,7 +92,7 @@ const ol = (items) => `<ol>${items.map((i) => `<li>${i}</li>`).join('')}</ol>`;
 export const DOCS = [
   {
     slug: 'getting-started',
-    updated: '2026-11-30',
+    updated: '2026-12-29',
     zh: {
       sections: [
         { id: 'requirements', h2: '系統需求', body: table(['項目', '需求'], [
@@ -122,8 +122,9 @@ export const DOCS = [
           ['Antigravity', '用你的 Google 帳號（每週有用量額度）', '安裝並登入 agy CLI'],
           ['Anthropic、OpenAI、Gemini API', '依用量計費，一小時的會議通常不到台幣 10 元', 'API key'],
           ['OpenAI 相容 API', '看服務；本機的 Ollama、LM Studio 免費', 'Groq、OpenRouter 填網址和 key；Ollama、LM Studio 不用 key，整理也在這台 Mac 上'],
+          ['拾音雲端', '免費註冊，每個月有整理的次數', '用 Google 或 Apple 帳號登入，不用 API key（見<a href="../account/#cloud">拾音雲端</a>）'],
           ['公司', '公司提供', '登入公司的伺服器（見<a href="../account/">帳號和公司的伺服器</a>）'],
-          ['不整理', '免費', '只要逐字稿'],
+          ['不整理', '免費', '只要逐字稿。之後想整理，在會議頁按「用拾音雲端整理」或「設定整理工具」'],
         ]) + '<p>都在「設定 → 整理工具」：可以測試整理工具、填 API key、換模型（覺得太慢可以填比較快的模型，例如 sonnet），也可以關掉「轉錄完自動整理」。</p>' },
         { id: 'first-meeting', h2: '錄第一場會議', body: ol([
           '按工具列的「錄音」（⌘R）。線上會議把錄音來源選「麥克風＋電腦聲音（線上會議）」。',
@@ -162,8 +163,9 @@ export const DOCS = [
           ['Antigravity', 'Your Google account (weekly usage limits)', 'The agy CLI installed and signed in'],
           ['Anthropic, OpenAI or Gemini API', 'Pay as you go, usually about US$0.30 or less for an hour-long meeting', 'An API key'],
           ['OpenAI-compatible API', 'Depends on the service; Ollama and LM Studio on your Mac are free', 'Groq or OpenRouter: an address and key. Ollama or LM Studio: no key, and summarizing stays on your Mac'],
+          ['Shiyin Cloud', 'Free to sign up, with a monthly allowance of notes', 'Sign in with Google or Apple, no API key needed (see <a href="../account/#cloud">Shiyin Cloud</a>)'],
           ['Company', 'Provided by your company', 'Signed in to your company’s server (see <a href="../account/">Accounts and company servers</a>)'],
-          ['Don’t summarize', 'Free', 'Just the transcript'],
+          ['Don’t summarize', 'Free', 'Just the transcript. To get notes later, click Write Notes with Shiyin Cloud or Set Up Summarizer on the meeting page'],
         ]) + '<p>It’s all in Settings → Summarizer: test the summarizer, enter API keys, change the model (pick a faster one, such as sonnet, if summaries feel slow), or turn off summarizing automatically after transcription.</p>' },
         { id: 'first-meeting', h2: 'Your first meeting', body: ol([
           'Click Record in the toolbar (⌘R). For online meetings, set the source to “Microphone + computer audio (online meetings)”.',
@@ -375,7 +377,7 @@ export const DOCS = [
 
   {
     slug: 'notes',
-    updated: '2026-11-30',
+    updated: '2026-12-29',
     zh: {
       sections: [
         { id: 'draft', h2: '草稿和正式版', body: `<p>停止錄音後，拾音先用即時逐字稿整理一份草稿（標「草稿」），讓你馬上看得到摘要、決議和待辦；正式轉錄、分好說話者後自動換成正式版。</p>` },
@@ -404,7 +406,7 @@ export const DOCS = [
           '已經整理好的會議加了文件，按「重新整理會議紀錄」。',
         ]) + win('zh', '掃描的 PDF 和照片用 Windows 的文字辨識，要有會議語言的辨識（設定 → 時間與語言 → 語言與地區）。') },
         { id: 'reminders', h2: '待辦加到提醒事項', body: `<p>在紀錄的「待辦」右邊按「加到提醒事項」，會加進 macOS「提醒事項」的「拾音」列表；期限是日期的會設成到期日，點提醒裡的連結就回到這場會議的那個時間點。加過的不會重複加，在提醒事項裡完成的，紀錄裡那一條會打勾。</p>` + win('zh', 'Windows 版沒有這個功能。') },
-        { id: 'summarizer', h2: '整理工具和送出去的內容', body: `<p>整理工具在「設定 → 整理工具」選（各種選項見<a href="../getting-started/#summarizer">開始使用</a>）。整理時送出去的是逐字稿文字、你的筆記、參考文件讀出來的文字、詞彙表、會議的基本資料，和會議中的截圖（Claude Code、Codex 和三家 API 連圖片一起送；OpenAI 相容 API 要在設定裡打開，不然只送畫面上的字），錄音檔不會送出。選「不整理」就只有逐字稿、完全離線。細節見<a href="../privacy/">隱私和資料</a>。</p>` },
+        { id: 'summarizer', h2: '整理工具和送出去的內容', body: `<p>整理工具在「設定 → 整理工具」選（各種選項見<a href="../getting-started/#summarizer">開始使用</a>）。整理時送出去的是逐字稿文字、你的筆記、參考文件讀出來的文字、詞彙表、會議的基本資料，和會議中的截圖（Claude Code、Codex 和三家 API 連圖片一起送；OpenAI 相容 API 要在設定裡打開，不然只送畫面上的字），錄音檔不會送出。選「不整理」就只有逐字稿，會議內容都留在電腦上。細節見<a href="../privacy/">隱私和資料</a>。</p>` },
       ],
     },
     en: {
@@ -435,7 +437,7 @@ export const DOCS = [
           'Added a document after the notes were written? Click Summarize Again.',
         ]) + win('en', 'Scanned PDFs and photos are read with Windows text recognition, which needs the meeting language installed (Settings → Time &amp; language → Language &amp; region).') },
         { id: 'reminders', h2: 'Action items in Reminders', body: `<p>Click Add to Reminders next to Action items to add them to a “Shiyin” list in Apple Reminders. Due dates carry over, and each reminder links back to its moment in the meeting. Items aren’t added twice, and completing one in Reminders checks it off in the notes.</p>` + win('en', 'Not available on Windows.') },
-        { id: 'summarizer', h2: 'Summarizers and what’s sent', body: `<p>Choose a summarizer in Settings → Summarizer (the options are listed in <a href="../getting-started/#summarizer">Getting started</a>). The summarizer receives the transcript text, your notes, text from reference documents, the glossary, basic meeting details and the meeting’s screenshots (Claude Code, Codex and the three APIs get the images themselves; an OpenAI-compatible API gets them only if you turn that on in Settings, otherwise just the text on screen), never the recording. Choose Don’t summarize and you get just the transcript, fully offline. See <a href="../privacy/">Privacy and data</a>.</p>` },
+        { id: 'summarizer', h2: 'Summarizers and what’s sent', body: `<p>Choose a summarizer in Settings → Summarizer (the options are listed in <a href="../getting-started/#summarizer">Getting started</a>). The summarizer receives the transcript text, your notes, text from reference documents, the glossary, basic meeting details and the meeting’s screenshots (Claude Code, Codex and the three APIs get the images themselves; an OpenAI-compatible API gets them only if you turn that on in Settings, otherwise just the text on screen), never the recording. Choose Don’t summarize and you get just the transcript, and nothing from the meeting leaves your computer. See <a href="../privacy/">Privacy and data</a>.</p>` },
       ],
     },
   },
@@ -599,7 +601,7 @@ export const DOCS = [
 
   {
     slug: 'account',
-    updated: '2026-12-14',
+    updated: '2026-12-29',
     zh: {
       sections: [
         { id: 'cloud', h2: '拾音雲端', body: ul([
@@ -608,7 +610,7 @@ export const DOCS = [
           '整理工具多一個「拾音雲端」，選了就不用自己準備 Claude、Codex 或 API key。',
           '「設定 → 帳號」看得到方案、這個月用了多少（雲端轉錄的分鐘、整理的次數）和哪天重算。',
           '額度用完或錄音比方案的單場上限長時，會議頁會說明，可以改在這台電腦轉錄、改用其他整理工具，或升級方案；本機的功能都不受影響。',
-          '升級：目前在 iPhone 的拾音裡訂閱，用同一個帳號登入，Mac、Windows 上也套用；官網訂閱即將推出。各方案的額度見<a href="/pricing/#cloud">方案頁</a>。',
+          '升級：在官網的<a href="/pricing/#cloud">方案頁</a>或 iPhone 的拾音裡訂閱，用同一個帳號登入，Mac、Windows、iPhone 都套用。各方案的額度也在方案頁。',
           '送出什麼：只有選了用拾音雲端轉錄、整理時，錄音（轉完就刪）和逐字稿的文字才送到我們在臺灣的伺服器，詳見<a href="/privacy/#cloud">隱私權政策</a>。',
           '登出後拾音跟原本完全一樣。要刪除帳號，按「設定 → 帳號」的「管理帳號…」，在打開的網頁刪除。',
         ]) },
@@ -662,7 +664,7 @@ export const DOCS = [
           'Shiyin Cloud also appears as a summarizer, so you don’t need Claude, Codex or an API key of your own.',
           'Settings → Account shows your plan, how much you’ve used this month (cloud transcription minutes and notes) and when it resets.',
           'When the allowance runs out or a recording is longer than your plan allows, the meeting page explains it: transcribe on this computer instead, pick another summarizer, or upgrade. Everything local keeps working.',
-          'Upgrading: for now, subscribe in Shiyin on iPhone; sign in with the same account and the plan applies on Mac and Windows too. Subscribing on the website is coming soon. See <a href="/en/pricing/#cloud">Pricing</a> for each plan’s allowance.',
+          'Upgrading: subscribe on the <a href="/en/pricing/#cloud">Pricing</a> page or in Shiyin on iPhone, and sign in with the same account; the plan applies on Mac, Windows and iPhone. Each plan’s allowance is on the Pricing page too.',
           'What is sent: only when you choose Shiyin Cloud for transcription or notes do the recording (deleted once transcribed) and the transcript text go to our servers in Taiwan. See the <a href="/en/privacy/#cloud">Privacy Policy</a>.',
           'Sign out and Shiyin works exactly as before. To delete your account, click Manage Account… in Settings → Account and delete it on the page that opens.',
         ]) },
@@ -712,7 +714,7 @@ export const DOCS = [
 
   {
     slug: 'privacy',
-    updated: '2026-11-30',
+    updated: '2026-12-29',
     zh: {
       sections: [
         { id: 'where', h2: '資料存在哪裡', body: `<p>錄音、逐字稿、資料庫和模型都在 <code>~/Library/Application Support/Shiyin</code>（只有你的帳號讀得到，不會被 iCloud 同步）。</p>` + win('zh', '資料在 <code>%LOCALAPPDATA%\\Shiyin</code>（只有這個 Windows 使用者讀得到）；解除安裝不會刪掉錄音和資料庫。') },
@@ -728,7 +730,7 @@ export const DOCS = [
         { id: 'usage', h2: '匿名使用統計', body: `<p>每天送一份給拾音的開發者：版本、系統、錄音和轉錄的分鐘數、用了哪些功能、整理工具和帳號的設定（只有種類）、失敗的次數和種類，加上一個隨機的匿名 ID。不含會議標題、逐字稿、會議紀錄、人名、聲紋、伺服器網址、公司名稱或任何檔案。「設定 → 一般」可以關掉。</p>` },
         { id: 'report', h2: '回報問題', body: `<p>「輔助說明 → 回報問題…」只在你按「在 GitHub 回報」時用瀏覽器打開 GitHub，內容你看過、自己送出：版本、環境、錯誤的種類，不含會議內容、檔名、API key、伺服器網址或帳號。</p>` },
         { id: 'offline', h2: '完全離線', body: ul([
-          '整理工具選「不整理」，並關掉匿名使用統計：完全不連網（第一次下載模型之後）。',
+          '整理工具選「不整理」，並關掉匿名使用統計：除了每天到 GitHub 看一次有沒有新版，其他都不連網（第一次要先下載模型）。',
           '整理工具選 OpenAI 相容 API、填本機的 Ollama 或 LM Studio：整理也在這台電腦上，內容不會離開電腦。',
         ]) },
       ],
@@ -748,7 +750,7 @@ export const DOCS = [
         { id: 'usage', h2: 'Anonymous usage statistics', body: `<p>Once a day Shiyin sends its developer the version, system, minutes recorded and transcribed, which features were used, the summarizer and account settings (kinds only), and how many things failed and how, with a random anonymous ID. No meeting titles, transcripts, notes, names, voiceprints, server addresses, company names or files. Turn it off in Settings → General.</p>` },
         { id: 'report', h2: 'Reporting a problem', body: `<p>Help → Report a Problem… opens GitHub in your browser only when you click Report on GitHub, and you see and send the content yourself: the version, environment and the kind of error, with no meeting content, file names, API keys, server addresses or accounts.</p>` },
         { id: 'offline', h2: 'Fully offline', body: ul([
-          'Set the summarizer to Don’t summarize and turn off usage statistics: nothing goes online (after the first model download).',
+          'Set the summarizer to Don’t summarize and turn off usage statistics: apart from a daily check for new versions on GitHub, nothing goes online (after the first model download).',
           'Use an OpenAI-compatible API pointed at Ollama or LM Studio on your computer: notes are written locally too, and nothing leaves your computer.',
         ]) },
       ],
@@ -816,7 +818,7 @@ export const DOCS = [
 
   {
     slug: 'windows',
-    updated: '2026-11-30',
+    updated: '2026-12-29',
     zh: {
       sections: [
         { id: 'requirements', h2: '系統需求', body: table(['項目', '需求'], [
@@ -834,7 +836,7 @@ export const DOCS = [
           '<strong>NVIDIA</strong>：x64 的電腦有 NVIDIA 顯示卡時，拾音自動下載顯示卡加速（約 685 MB），正式轉錄改用顯示卡：40 分鐘的會議用 RTX 3060 約 8 分鐘，只用 CPU 約 30 分鐘。顯示記憶體建議 4 GB 以上、驅動要 527 版以後。',
           '<strong>AMD</strong>（含 Radeon 內顯）：自動下載 Vulkan 版的加速（約 20 MB），一樣用顯示卡轉錄。',
           '<strong>Intel</strong>：也下載這一份；第一次正式轉錄時先用一段錄音比對顯示卡和 CPU，結果一樣、顯示卡又比較快才改用顯示卡。',
-          '只用 CPU 時比較慢，筆電可能比會議本身還久。等不及的話，「設定 → 轉錄 → 正式轉錄」改成「快速辨識」（快很多但比較不準）。ARM 的電腦只用 CPU。',
+          '只用 CPU 時比較慢，筆電可能比會議本身還久。還要轉 15 分鐘以上時，會議頁會問要不要改用<a href="../account/#cloud">拾音雲端</a>轉錄，通常幾分鐘就好（方案收得下這場會議才會問；沒確認之前照樣在這台電腦轉）。也可以把「設定 → 轉錄 → 正式轉錄」改成「快速辨識」（快很多但比較不準）。ARM 的電腦只用 CPU。',
         ]) },
         { id: 'differences', h2: '跟 Mac 版不同的地方', body: ul([
           '<strong>快捷鍵</strong>：⌘ 換成 Ctrl；在其他程式裡用 Ctrl+Alt+Shift+R 開始或停止錄音、+B 標記重點、+S 截圖、+M 暫停麥克風。',
@@ -865,7 +867,7 @@ export const DOCS = [
           '<strong>NVIDIA</strong>: on x64 PCs with an NVIDIA graphics card, Shiyin downloads GPU acceleration automatically (about 685 MB) and transcribes on the GPU. A 40-minute meeting took about 8 minutes on an RTX 3060, versus about 30 minutes on the CPU alone. 4 GB or more of video memory and driver 527 or later are recommended.',
           '<strong>AMD</strong> (including Radeon integrated graphics): Shiyin downloads the Vulkan acceleration (about 20 MB) and transcribes on the GPU as well.',
           '<strong>Intel</strong>: the same download; the first transcription compares the GPU with the CPU on a short clip, and the GPU is used only if the results match and it’s faster.',
-          'CPU-only transcription is slower and can take longer than the meeting on a laptop. If you can’t wait, set Settings → Transcription → Transcription to Quick recognition (much faster, less accurate). ARM PCs use the CPU only.',
+          'CPU-only transcription is slower and can take longer than the meeting on a laptop. When more than 15 minutes are left, the meeting page offers to transcribe with <a href="../account/#cloud">Shiyin Cloud</a> instead, which usually takes a few minutes (only when your plan can take the meeting; your computer keeps transcribing until you confirm). You can also set Settings → Transcription → Transcription to Quick recognition (much faster, less accurate). ARM PCs use the CPU only.',
         ]) },
         { id: 'differences', h2: 'Differences from the Mac version', body: ul([
           '<strong>Shortcuts</strong>: Ctrl instead of ⌘. From other apps, Ctrl+Alt+Shift+R starts or stops recording, +B bookmarks, +S takes a screenshot and +M pauses the microphone.',
@@ -1031,7 +1033,7 @@ export const DOCS = [
 
   {
     slug: 'troubleshooting',
-    updated: '2026-11-30',
+    updated: '2026-12-29',
     zh: {
       sections: [
         NOTARIZED ? { id: 'blocked', h2: '更新時說「新版的簽章不符」', body: `<p>比 5.5.3 舊的拾音不認得 Apple 認證的新簽章，app 裡的更新會停在「新版的簽章跟目前的拾音不符」。到官網下載最新的 DMG，把拾音拖進「應用程式」取代舊的一次就好，會議資料都會保留；之後的更新照常在 app 裡完成。</p>` } : { id: 'blocked', h2: '第一次打開被擋下來', body: `<p>拾音沒有經過 Apple 公證。先按「完成」（不要按「丟到垃圾桶」），到「系統設定 → 隱私權與安全性」，往下捲到「安全性」按「強制打開」，再按一次「強制打開」並輸入密碼。只要做一次，見<a href="../getting-started/#install">安裝</a>。</p>` },
@@ -1052,7 +1054,7 @@ export const DOCS = [
           '第一次要先下載模型（約 1.7 GB），下載好之前用 macOS 內建辨識。',
           '急著要的話，「設定 → 轉錄 → 正式轉錄」改成 macOS 內建（快很多，但不參考詞彙表）。',
           '好幾場排隊時，在想先看的那場按右鍵選「先轉錄這場」。',
-        ]) + win('zh', '只用 CPU 時比較慢，有 NVIDIA、AMD 顯示卡會自動加速；或改成「快速辨識」。見 <a href="../windows/#gpu">Windows 版</a>。') },
+        ]) + win('zh', '只用 CPU 時比較慢，有 NVIDIA、AMD 顯示卡會自動加速；也可以在會議頁改用拾音雲端轉錄，或改成「快速辨識」。見 <a href="../windows/#gpu">Windows 版</a>。') },
         { id: 'two-meetings', h2: '忘了停，兩場錄在一起', body: `<p>在逐字稿裡第二場開始的那一句按右鍵，選「從這裡分成兩場…」。錄音、逐字稿、標記重點會從那裡切開，各自重新整理會議紀錄；30 天內可以從「更多」還原。線上會議結束時拾音也會倒數 60 秒後自動停止。</p>` },
         { id: 'report', h2: '回報問題', body: `<p>「輔助說明 → 回報問題…」會附上版本和環境（不含會議內容），按「在 GitHub 回報」用瀏覽器送出。也可以直接到 GitHub 的 Issues 留言。</p>` },
       ],
@@ -1077,7 +1079,7 @@ export const DOCS = [
           'The first time, the model (about 1.7 GB) has to download; until then macOS’s built-in recognition is used.',
           'In a hurry? Set Settings → Transcription → Transcription to macOS built-in (much faster, but it ignores the glossary).',
           'With several meetings in line, right-click the one you want first and choose Transcribe Next.',
-        ]) + win('en', 'CPU-only transcription is slower; NVIDIA and AMD graphics cards are used automatically, or switch to Quick recognition. See <a href="../windows/#gpu">Windows</a>.') },
+        ]) + win('en', 'CPU-only transcription is slower; NVIDIA and AMD graphics cards are used automatically. You can also switch to Shiyin Cloud on the meeting page, or to Quick recognition. See <a href="../windows/#gpu">Windows</a>.') },
         { id: 'two-meetings', h2: 'I forgot to stop and two meetings ended up in one', body: `<p>Right-click the line in the transcript where the second meeting starts and choose Split Meeting Here…. The recording, transcript and bookmarks are split there, and each meeting gets its own notes; you can undo it from More within 30 days. Shiyin also stops recording 60 seconds after an online meeting ends.</p>` },
         { id: 'report', h2: 'Reporting a problem', body: `<p>Help → Report a Problem… includes the version and environment (no meeting content); click Report on GitHub to send it from your browser. You can also open an issue on GitHub directly.</p>` },
       ],
@@ -1104,7 +1106,7 @@ export const TOPICS = [
     pages: [
       P('requirements', ['getting-started.requirements'], { desc: '拾音需要的晶片、系統、記憶體和磁碟空間。' }, { desc: 'The chip, macOS version, memory and disk space Shiyin needs.' }),
       P('install', ['getting-started.install', 'getting-started.welcome'], { h1: '安裝和第一次打開', desc: NOTARIZED ? '用 DMG 安裝，和第一次打開的四步引導。' : '用 DMG 安裝、第一次打開被擋下來時怎麼辦，和四步的引導。' }, { h1: 'Install and first launch', desc: NOTARIZED ? 'Install from the DMG and go through the four-step setup.' : 'Install from the DMG, get past the first-launch block, and go through the four-step setup.' }),
-      P('summarizer', ['getting-started.summarizer'], { desc: '整理會議紀錄要用哪個 AI：自己的訂閱、API key，或不整理。' }, { desc: 'Which AI writes your meeting notes: your own subscription, an API key, or none.' }),
+      P('summarizer', ['getting-started.summarizer'], { desc: '整理會議紀錄要用哪個 AI：自己的訂閱、API key、拾音雲端，或不整理。' }, { desc: 'Which AI writes your meeting notes: your own subscription, an API key, Shiyin Cloud, or none.' }),
       P('first-meeting', ['getting-started.first-meeting'], { desc: '從按下錄音到拿到會議紀錄，第一場會議怎麼錄。' }, { desc: 'From pressing Record to getting your notes: your first meeting.' }),
     ],
   },
