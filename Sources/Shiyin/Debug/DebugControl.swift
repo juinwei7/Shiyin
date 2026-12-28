@@ -1,5 +1,6 @@
 #if DEBUG
 import FluidAudio
+import AuthenticationServices
 import AVFoundation
 import CoreAudio
 import AppKit
@@ -30,6 +31,14 @@ enum DebugControl {
             MainActor.assumeIsolated { handle(command.split(separator: separator, omittingEmptySubsequences: false).map(String.init)) }
         }
         DebugMetrics.startMainThreadWatch()
+        // -debugWindowsBehind YES：每個視窗一出現就放到桌面層（同 windowlevel … desktop），測試時不會閃過使用者的畫面
+        if UserDefaults.standard.bool(forKey: "debugWindowsBehind") {
+            NotificationCenter.default.addObserver(forName: NSApplication.didUpdateNotification, object: nil, queue: nil) { _ in
+                MainActor.assumeIsolated {
+                    for window in NSApp.windows where window.level == .normal { window.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow))) }
+                }
+            }
+        }
         log.info("debug control installed")
     }
 
@@ -1642,6 +1651,11 @@ enum DebugControl {
                 }
             case "logout": Task { await EnterpriseServer.shared.signOut(); model.refreshEnvironment() }
             case "devemail": AccountSignIn.debugDevEmail = args.count > 2 ? args[2] : nil   // devemail <信箱>：下一次按畫面上的「登入或註冊」「重新登入」改用開發用的登入（不開瀏覽器）
+            // -debugHoldSignIn YES 時不開瀏覽器：pending <輸出.json> 拿登入頁的網址（沒有在等是空的）、callback <shiyin://auth?…> 交回、
+            // closepage 等於關掉登入的網頁（design §109.6）
+            case "pending": write(["url": AccountSignIn.debugHeld?.url.absoluteString ?? ""], to: args[2])
+            case "callback": if let url = URL(string: args[2]) { AccountSignIn.debugRelease(.success(url)) }
+            case "closepage": AccountSignIn.debugRelease(.failure(ASWebAuthenticationSessionError(.canceledLogin)))
             case "expire": EnterpriseServer.shared.debugExpireAccess()
             case "glossary": Task { await EnterpriseServer.shared.refreshGlossary() }   // 重新拿公司詞彙表（R53）
             case "refresh": Task { await EnterpriseServer.shared.refreshInfo(); model.refreshEnvironment() }   // 重新讀伺服器的資訊（R51.5、R50.9）
@@ -1861,7 +1875,7 @@ enum DebugControl {
             let height = args.first { $0.hasPrefix("height=") }.flatMap { Double($0.dropFirst(7)) }
             SettingsView.previewHeight = height.map { CGFloat($0) }
             let size = detailPage ? NSSize(width: 1100, height: 760)
-                : settingsPreview ? NSSize(width: 820, height: height ?? 620) : NSSize(width: 640, height: height ?? 560)
+                : settingsPreview ? NSSize(width: 820, height: height ?? 620) : NSSize(width: 640, height: height ?? 600)
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless],
                                   backing: .buffered, defer: false)
             // 加 front：放在一般視窗層（會出現在使用者畫面上），輔助使用才看得到、按得到裡面的按鈕

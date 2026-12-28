@@ -253,6 +253,8 @@ struct NotesPlaceholder: View {
 
     var body: some View {
         let status = model.detailStatus
+        // 每一種說明都要看它：在設定換了整理工具（包括換成「不整理」、從「不整理」換掉）這裡才會跟著重畫
+        let problem = model.summarizerProblem
         VStack(alignment: .leading, spacing: 12) {
             if status == .recording {
                 Text("錄音結束、轉錄完成後，會議紀錄會出現在這裡。").foregroundStyle(.secondary)
@@ -265,13 +267,13 @@ struct NotesPlaceholder: View {
                 // 沒選過整理工具、也沒有 claude、codex（R35.2）：說還沒設定，給打開設定的按鈕（整理工具是第一個分頁）
                 Text("還沒設定整理工具。選好之後，就能把逐字稿整理成摘要、決議和待辦；之後的會議轉錄完會自動整理。")
                     .foregroundStyle(.secondary)
-                // 拾音雲端開放、沒登入公司時多一條不用設定的路（R148、design §125.1）
-                if CloudService.isAvailable, EnterpriseServer.shared.kind != .company, let id = detail.meeting.id {
-                    CloudSummarizeOffer(meetingId: id)
-                } else {
-                    Button("設定整理工具") { openWindow.settings(.provider) }
-                }
-            } else if AppSettings.provider != .none, let problem = model.summarizerProblem {
+                setupButtons
+            } else if AppSettings.provider == .none {
+                // 設成「不整理」：不放按不下去的「整理成會議紀錄」，給得了出路的按鈕（R177.3）
+                Text("整理工具目前設定為「不整理」。要產生會議紀錄，請到設定選擇 Claude、Codex 或 API。")
+                    .foregroundStyle(.secondary)
+                setupButtons
+            } else if let problem {
                 // 選了整理工具但還沒準備好（沒登入、沒有 key…，R45.4）：說原因，給修的按鈕
                 // 不加 fixedSize：這裡不在 ScrollView 裡，量最小高度時整個視窗的內容會被往上推
                 Text("整理工具還沒設定好：\(problem.message)")
@@ -283,17 +285,22 @@ struct NotesPlaceholder: View {
                     }
                 }
             } else {
-                Text(AppSettings.provider == .none
-                     ? "整理工具目前設定為「不整理」。要產生會議紀錄，請到設定選擇 Claude、Codex 或 API。"
-                     : "這場會議還沒整理成會議紀錄。")
-                    .foregroundStyle(.secondary)
+                Text("這場會議還沒整理成會議紀錄。").foregroundStyle(.secondary)
                 Button("整理成會議紀錄") { model.resummarize() }
-                    .disabled(AppSettings.provider == .none)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 32)
         .pageColumn(padding: 32)   // 還沒有會議紀錄時的說明也跟會議頁上方同一欄（design §147）
+    }
+
+    /// 還沒設定、設成「不整理」：拾音雲端開放、沒登入公司時多一條不用設定的路（R148、R177.3、design §125.1）
+    @ViewBuilder private var setupButtons: some View {
+        if CloudService.isAvailable, EnterpriseServer.shared.kind != .company, let id = detail.meeting.id {
+            CloudSummarizeOffer(meetingId: id)
+        } else {
+            Button("設定整理工具") { openWindow.settings(.provider) }
+        }
     }
 }
 

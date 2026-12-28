@@ -40,6 +40,7 @@ extension AppModel {
     func useCloudSummarizer(for meetingId: Int64) -> Bool {
         let server = EnterpriseServer.shared
         guard server.kind == .cloud, server.status == .signedIn, server.account?.llm == true else { return false }
+        AppSettings.rememberLocalProvider()
         UserDefaults.standard.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey)
         runner.wake()
         refreshEnvironment()

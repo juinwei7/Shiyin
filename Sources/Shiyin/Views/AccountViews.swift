@@ -17,9 +17,9 @@ final class AccountSignIn {
     var companyURL = ""
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    /// onSignedIn：登入成功、伺服器提供整理時再做的事，回傳做成了沒（會議頁的「用拾音雲端整理」，design §125.1）。
-    /// 有給的時候匿名統計記這次的結果（R168.2、§139.2）：改用雲端、取消、失敗
-    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel, onSignedIn: (() -> Bool)? = nil) {
+    /// onSignedIn：登入成功、伺服器提供整理時再做的事，回傳做成了沒（會議頁的「用拾音雲端整理」，design §125.1；引導的「拾音雲端」，§148.6）。
+    /// countsOffer：匿名統計的「用拾音雲端整理」記這次的結果（R168.2、§139.2）：改用雲端、取消、失敗。只有會議頁的算，引導的不算
+    func signIn(_ target: Target, session: WebAuthenticationSession, model: AppModel, countsOffer: Bool = false, onSignedIn: (() -> Bool)? = nil) {
         task?.cancel()
         busy = target
         errors[target] = nil
@@ -46,7 +46,10 @@ final class AccountSignIn {
                 // 登入成功：之前別的一列、別的流程留下的原因都不算了（同 Windows 的 Finished）
                 errors = [:]
                 devicesPages = [:]
-                if let onSignedIn {
+                if Task.isCancelled {
+                    // 快登入好時按了取消：帳號登入了，整理工具不動（R148.4、R177.2）
+                    outcome = .cancelled
+                } else if let onSignedIn {
                     if llm, onSignedIn() { outcome = .switched } else { errors[target] = EnterpriseServer.cloudBusy }
                 }
             } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
@@ -65,7 +68,7 @@ final class AccountSignIn {
             } catch {
                 if Task.isCancelled { outcome = .cancelled } else { errors[target] = error.localizedDescription }
             }
-            if onSignedIn != nil { UsageStats.shared.cloudOffer(outcome) }
+            if countsOffer { UsageStats.shared.cloudOffer(outcome) }
             if !Task.isCancelled { busy = nil }
         }
     }
@@ -74,15 +77,41 @@ final class AccountSignIn {
     private func browserSignIn(_ address: String, session: WebAuthenticationSession) async throws -> Bool {
         let server = EnterpriseServer.shared
         let attempt = try await server.beginSignIn(address)
-        let callback = try await session.authenticate(using: attempt.loginURL, callbackURLScheme: EnterpriseServer.callbackScheme,
-                                                      preferredBrowserSession: .shared)
+        let callback = try await openLoginPage(attempt.loginURL, session: session)
         try await server.completeSignIn(attempt, callback: callback)
         return attempt.info.llm
+    }
+
+    /// 打開登入頁，等它轉回 shiyin://auth?…
+    private func openLoginPage(_ url: URL, session: WebAuthenticationSession) async throws -> URL {
+        #if DEBUG
+        if Self.debugHoldsPage { return try await Self.debugHold(url) }
+        #endif
+        return try await session.authenticate(using: url, callbackURLScheme: EnterpriseServer.callbackScheme, preferredBrowserSession: .shared)
     }
 
     #if DEBUG
     /// shiyinctl cloudoffer 的信箱：有值時登入改用開發用的登入
     static var debugDevEmail: String?
+
+    /// 啟動參數 -debugHoldSignIn YES：不開瀏覽器，停在「在瀏覽器登入中…」等 shiyinctl（design §109.6）：
+    /// enterprise pending 拿登入頁的網址、callback 交回 shiyin://auth?…、closepage 等於關掉登入的網頁
+    static let debugHoldsPage = UserDefaults.standard.bool(forKey: "debugHoldSignIn")
+    private(set) static var debugHeld: (url: URL, continuation: CheckedContinuation<URL, Error>)?
+
+    private static func debugHold(_ url: URL) async throws -> URL {
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { debugHeld = (url, $0) }
+        } onCancel: {
+            Task { @MainActor in if debugHeld?.url == url { debugRelease(.failure(CancellationError())) } }
+        }
+    }
+
+    static func debugRelease(_ result: Result<URL, Error>) {
+        let held = debugHeld
+        debugHeld = nil
+        held?.continuation.resume(with: result)
+    }
     #endif
 
     /// 登入之後：公司照 R49.3 預設轉錄、整理都用公司的；雲端轉錄留在這台電腦、整理不動（R136.6：使用者自己選）
@@ -532,7 +561,7 @@ struct ServerUseToggles: View {
     @Environment(AppModel.self) private var model
     @AppStorage(AppSettings.transcriptionEngineKey) private var engine = "breeze"
     @AppStorage(AppSettings.providerKey) private var storedProvider = ""
-    @AppStorage("accountPreviousProvider") private var previousProvider = ""  // l10n-skip
+    @AppStorage(AppSettings.previousProviderKey) private var previousProvider = ""
 
     var body: some View {
         let server = EnterpriseServer.shared
@@ -544,7 +573,7 @@ struct ServerUseToggles: View {
             Toggle(EnterpriseServer.named(String(localized: "用企業伺服器整理會議紀錄"), cloud: String(localized: "用拾音雲端整理會議紀錄")), isOn: Binding(
                 get: { storedProvider == LLMProvider.enterprise.rawValue },
                 set: { on in
-                    if on { if storedProvider != LLMProvider.enterprise.rawValue { previousProvider = storedProvider }; storedProvider = LLMProvider.enterprise.rawValue }
+                    if on { AppSettings.rememberLocalProvider(); storedProvider = LLMProvider.enterprise.rawValue }
                     else { storedProvider = previousProvider == LLMProvider.enterprise.rawValue ? "" : previousProvider }
                     NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
                 }))

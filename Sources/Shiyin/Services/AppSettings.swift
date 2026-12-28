@@ -83,6 +83,23 @@ enum AppSettings {
     /// 使用者選過的整理工具；沒選過（或不是認得的值）是 nil（R35）
     static var chosenProvider: LLMProvider? { LLMProvider(rawValue: d.string(forKey: providerKey) ?? "") }
 
+    /// 整理工具改用公司、拾音雲端之前的選擇（登出、取消「用拾音雲端整理會議紀錄」時改回去）
+    static let previousProviderKey = "accountPreviousProvider"
+
+    /// 要改用公司、拾音雲端整理之前先呼叫：記住現在選的；沒選過的不留之前記的舊值（改回時回到沒選過）
+    static func rememberLocalProvider(_ defaults: UserDefaults = .standard) {
+        let provider = defaults.string(forKey: providerKey) ?? ""
+        guard provider != LLMProvider.enterprise.rawValue else { return }
+        if provider.isEmpty { defaults.removeObject(forKey: previousProviderKey) } else { defaults.set(provider, forKey: previousProviderKey) }
+    }
+
+    /// 登出、公司不提供整理了，要存成什麼（nil 是清掉，等於沒選過）。saved、previous 是存著的值。
+    /// 原本是「不整理」的改回「不整理」（R177.5）：清掉的話，有 claude、codex 的電腦會自動把逐字稿送出去。別的照舊清掉（R49.5）
+    static func providerAfterServer(saved: String?, previous: String?) -> String? {
+        guard saved == LLMProvider.enterprise.rawValue else { return saved }
+        return previous == LLMProvider.none.rawValue ? previous : nil
+    }
+
     /// 沒選過時自動用這台 Mac 上有的 CLI（先 claude、再 codex、最後 agy），都沒有就先不整理（R35.1、R121.3、design §19.6）。
     /// 每次都重新找：之後裝了 CLI 就自動用上
     static var detectedProvider: LLMProvider {

@@ -37,7 +37,10 @@ struct ProviderSettings: View {
 
     var body: some View {
         Form {
-            Picker("整理工具", selection: Binding(get: { provider }, set: { storedProvider = $0 })) {
+            Picker("整理工具", selection: Binding(get: { provider }, set: {
+                if $0 == LLMProvider.enterprise.rawValue { AppSettings.rememberLocalProvider() }
+                storedProvider = $0
+            })) {
                 // 這台 Mac 沒有 claude、codex、agy 時才有：選它等於清掉設定，回到「還沒設定」
                 if AppSettings.detectedProvider == .none { Text("之後再設定（先不整理）").tag("") }
                 // 沒安裝的 CLI 不能選（R45.3）；目前選的就是它時照樣顯示

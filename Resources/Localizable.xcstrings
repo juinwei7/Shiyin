@@ -7267,6 +7267,23 @@
         }
       }
     },
+    "免費註冊，每個月有整理的次數，不用 API key": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Free to sign up, with a monthly allowance of notes. No API key needed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费注册，每个月有整理的次数，不用 API key"
+          }
+        }
+      }
+    },
     "內容": {
       "extractionState": "manual",
       "localizations": {
@@ -23121,6 +23138,23 @@
         }
       }
     },
+    "會把這場的逐字稿送到拾音雲端整理，扣方案的整理次數。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会把这场的文字稿送到拾音云端整理，扣方案的整理次数。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends this meeting's transcript to Shiyin Cloud to write notes. Uses your plan's notes allowance."
+          }
+        }
+      }
+    },
     "會用整理工具的額度；長的會議要幾分鐘": {
       "extractionState": "manual",
       "localizations": {
@@ -33018,19 +33052,36 @@
         }
       }
     },
-    "貼上 API key 並按「儲存」後才會用 %@ 整理；沒有 key 的話可以選「先不用」。": {
+    "貼上 API key 並按「儲存」後才會用 %@ 整理；沒有 key 的話可以先跳過，之後到設定再選。": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Shiyin uses %@ after you paste an API key and click “Save”. No key? Choose “Not now”."
+            "value": "Shiyin uses %@ after you paste an API key and click “Save”. No key? Skip this and choose later in Settings."
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "粘贴 API key 并按“保存”后才会用 %@ 整理；没有 key 的话可以选“先不用”。"
+            "value": "粘贴 API key 并按“保存”后才会用 %@ 整理；没有 key 的话可以先跳过，之后到设置再选。"
+          }
+        }
+      }
+    },
+    "貼上 API key 並按「儲存」後才會用 %@ 整理；沒有 key 的話，可以選拾音雲端，或先跳過，之後到設定再選。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin uses %@ after you paste an API key and click “Save”. No key? Choose Shiyin Cloud, or skip this and choose later in Settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "粘贴 API key 并按“保存”后才会用 %@ 整理；没有 key 的话，可以选拾音云端，或先跳过，之后到设置再选。"
           }
         }
       }
@@ -37059,6 +37110,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "还没有文字稿，请先完成转写"
+          }
+        }
+      }
+    },
+    "還沒登入拾音雲端，登入之後才會用它整理。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're not signed in to Shiyin Cloud. Shiyin will use it once you sign in."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没登录拾音云端，登录之后才会用它整理。"
           }
         }
       }

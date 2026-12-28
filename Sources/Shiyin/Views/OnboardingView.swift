@@ -7,10 +7,13 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @AppStorage("hasSeenGuide") private var hasSeenGuide = false
     @AppStorage(AppSettings.providerKey) private var storedProvider = ""
     @State private var step: Int
+    /// 視窗關過了：下次打開從頭開始
+    @State private var closed = false
     @State private var micStatus = AVCaptureDevice.authorizationStatus(for: .audio)
     @State private var notificationsAllowed: Bool?
     @State private var speechInstalled: Bool?
@@ -80,9 +83,19 @@ struct OnboardingView: View {
             }
         }
         .padding(32)
-        .frame(width: 600, height: 560)
+        // 最擠的是「Claude」：桌面版的安裝說明、拾音雲端、API 的 key 和提示一起出現（R177.2），少於 600 會貼到下面的按鈕
+        .frame(width: 600, height: 600)
         .tint(.celadon)
         .onAppear {
+            // 視窗關了狀態還留著：「重新顯示首次使用引導」要從頭開始，不是停在最後一頁（那一頁沒有「上一步」）。
+            // 打開時才清，不在關掉時清：關掉後還在查的登入狀態、還在跑的測試照樣要寫進設定（R45.2）
+            if closed {
+                closed = false
+                step = 0
+                usual = nil
+                pending = nil
+                setup = .idle
+            }
             // 模型從引導打開就在背景下載，不佔一步（R44.6）；正式轉錄選了 macOS 內建就不用
             // 轉錄用企業伺服器時不用下載（R50.7）
             if !AppSettings.useSystemTranscriber && !AppSettings.usesEnterpriseTranscription {
@@ -91,6 +104,7 @@ struct OnboardingView: View {
             if AppSettings.autoDetectLanguage { model.models.autoStart(.languageDetection) }
             if model.models.diarizerState == .missing { model.models.prepareDiarizer() }
         }
+        .onDisappear { closed = true }
         .task {
             speechInstalled = await LiveTranscriber.isLocaleInstalled(AppSettings.defaultMeetingLanguage)
             // 已經允許或拒絕過通知的話直接顯示，不要再顯示「允許」
@@ -177,9 +191,11 @@ struct OnboardingView: View {
     private var providers: some View {
         _ = toolRecheck
         let claude = Paths.findTool("claude"), codex = Paths.findTool("codex"), agy = Paths.findTool("agy")
-        let usualValue = usual ?? guessedUsual(claude: claude, codex: codex, agy: agy)
+        // 選了「拾音雲端」之後回上一步登出：這一段沒有了，照還沒選過重新推
+        let usualValue = usual.flatMap { $0 == "cloud" && !cloudLLM ? nil : $0 } ?? guessedUsual(claude: claude, codex: codex, agy: agy)
         let list = options(for: usualValue, claude: claude, codex: codex, agy: agy)
-        let shown = pending ?? shownProvider(in: list)
+        // 選的已經不在這幾個選項裡（登入、登出了雲端）：照設定裡的顯示
+        let shown = pending.flatMap { choice in list.contains { $0.provider == choice } ? choice : nil } ?? shownProvider(in: list)
         return VStack(alignment: .leading, spacing: 14) {
             Text("會議紀錄要用哪個 AI 整理？之後可以在設定裡更改。").foregroundStyle(.secondary)
             // 登入了拾音雲端、雲端有提供整理：排第一個（R136.6）
@@ -206,15 +222,22 @@ struct OnboardingView: View {
             }
             .pickerStyle(.radioGroup)
             .labelsHidden()
-            if let shown { setupStatus(shown) }
+            if let shown {
+                setupStatus(shown, offersCloud: list.contains { $0.needsSignIn })
+            } else if pending == .enterprise {
+                // 登入了，但雲端現在不能整理：選項已經拿掉，原因留著（R177.2）
+                cloudProblem
+            }
         }
     }
 
     /// 選了第二段的選項之後的狀態：登入、API key、測試結果
     @ViewBuilder
-    private func setupStatus(_ provider: LLMProvider) -> some View {
+    private func setupStatus(_ provider: LLMProvider, offersCloud: Bool) -> some View {
         let state = pending == provider ? setup : .idle
-        if provider == .openaiCompatible {
+        if provider == .enterprise, EnterpriseServer.shared.kind == .none {
+            cloudSignIn
+        } else if provider == .openaiCompatible {
             // OpenAI 相容 API 要填網址、模型，引導裡只提示（design §19.4）
             Text("網址、API key 和模型請在完成引導後，到「設定 → 整理工具」填寫。填好之前不會整理。")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -236,7 +259,9 @@ struct OnboardingView: View {
                 Label("已儲存在鑰匙圈", systemImage: "checkmark.circle.fill").foregroundStyle(Color.celadon)
             } else if state == .needsKey, hint == nil {
                 // 提醒出現時這一行先收起來：key 已經貼了、用不到；這一頁高度固定，兩個一起會貼到下面的按鈕
-                Text("貼上 API key 並按「儲存」後才會用 \(provider.shortLabel) 整理；沒有 key 的話可以選「先不用」。")
+                Text(offersCloud
+                     ? "貼上 API key 並按「儲存」後才會用 \(provider.shortLabel) 整理；沒有 key 的話，可以選拾音雲端，或先跳過，之後到設定再選。"
+                     : "貼上 API key 並按「儲存」後才會用 \(provider.shortLabel) 整理；沒有 key 的話可以先跳過，之後到設定再選。")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let url = provider.apiKeyURL { Link("取得 API key", destination: url) }
@@ -269,7 +294,35 @@ struct OnboardingView: View {
         }
     }
 
-    private struct ProviderOption { var provider: LLMProvider; var title: String; var cost: String }
+    /// 選了還沒登入的拾音雲端（R177.2、design §148.6）：在瀏覽器登入中；取消、失敗時設定不動，寫原因、給再登入一次的按鈕
+    @ViewBuilder private var cloudSignIn: some View {
+        if signIn.busy == .cloud {
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text("在瀏覽器登入中…").foregroundStyle(.secondary)
+                Button("取消") { signIn.cancel() }
+            }
+        } else {
+            if signIn.errors[.cloud] == nil {
+                Text("還沒登入拾音雲端，登入之後才會用它整理。").foregroundStyle(.secondary)
+            }
+            cloudProblem
+            Button("登入或註冊") { choose(.enterprise) }
+        }
+    }
+
+    /// 登入拾音雲端失敗的原因；電腦數超過方案時多「管理已登入的電腦…」（同帳號那一步）
+    @ViewBuilder private var cloudProblem: some View {
+        if let error = signIn.errors[.cloud] {
+            Label { Text(error).fixedSize(horizontal: false, vertical: true) } icon: { Image(systemName: "exclamationmark.triangle") }
+                .foregroundStyle(.secondary)
+        }
+        if let page = signIn.devicesPages[.cloud] {
+            Button("管理已登入的電腦…") { NSWorkspace.shared.open(page) }
+        }
+    }
+
+    private typealias ProviderOption = OnboardingProvider.Option
 
     /// 還沒選第一段時：照目前的整理工具推回去（有 claude CLI 就是 Claude…），沒有就「先不用」
     /// 登入了拾音雲端、雲端有提供整理
@@ -293,18 +346,40 @@ struct OnboardingView: View {
         return list.contains { $0.provider == current } ? current : nil
     }
 
-    /// 選了第一段：只篩第二段的選項，第一個選項當作選了（不直接寫設定，R45.2）
+    /// 選了第一段：只篩第二段的選項，第一個（不是還沒登入的雲端）當作選了（不直接寫設定，R45.2）
     private func pick(_ value: String, claude: URL?, codex: URL?, agy: URL?) {
         usual = value
-        choose(options(for: value, claude: claude, codex: codex, agy: agy).first?.provider)
+        // 本來就不會整理的電腦點「先不用」只是跳過（R177.1）：不寫設定，按了「不整理，只要逐字稿」才算
+        if value == "none", !OnboardingProvider.skipTurnsOff(chosen: LLMProvider(rawValue: storedProvider), detected: AppSettings.detectedProvider) {
+            return select(nil)
+        }
+        choose(OnboardingProvider.automatic(options(for: value, claude: claude, codex: codex, agy: agy))?.provider)
     }
 
     private func choose(_ provider: LLMProvider?) {
         guard let provider else { return }
+        select(provider)
+        if provider == .enterprise, EnterpriseServer.shared.kind == .none { return signInToCloud() }
+        Task { await evaluate(provider) }
+    }
+
+    /// 換了暫時選的：前一個的狀態清掉；還在等瀏覽器登入雲端的話不等了，不然登入成功時會把後來選的換掉
+    private func select(_ provider: LLMProvider?) {
+        if pending == .enterprise, signIn.busy == .cloud { signIn.cancel() }
         pending = provider
         setup = .idle
         keyError = nil
-        Task { await evaluate(provider) }
+    }
+
+    /// 選了還沒登入的拾音雲端（R177.2、design §148.6）：在瀏覽器登入，成功而且雲端提供整理才寫進設定。
+    /// 不算會議頁「用拾音雲端整理」的統計（R168.2）
+    private func signInToCloud() {
+        signIn.signIn(.cloud, session: webAuthenticationSession, model: model) {
+            // 第一段換到「拾音雲端」：登入之後它自己是一段（R136.6）
+            usual = "cloud"
+            Task { await evaluate(.enterprise) }
+            return true
+        }
     }
 
     /// 準備好了才寫進設定（R45.2、design §34.3）
@@ -331,6 +406,7 @@ struct OnboardingView: View {
     /// 寫進設定並測一次；失敗是設定問題（key 錯誤、沒登入…）就改回原本的設定（R45.2）
     private func commit(_ provider: LLMProvider) async {
         let previous = storedProvider
+        if provider == .enterprise { AppSettings.rememberLocalProvider() }
         storedProvider = provider.rawValue
         setup = .testing
         do {
@@ -361,18 +437,24 @@ struct OnboardingView: View {
     }
 
     private func options(for usual: String, claude: URL?, codex: URL?, agy: URL?) -> [ProviderOption] {
+        // 沒有對應的 CLI、還沒登入時，API 上面多「拾音雲端」（R177.2）
+        func cloud(hasCLI: Bool) -> [ProviderOption] {
+            OnboardingProvider.offersCloud(usual: usual, hasCLI: hasCLI, cloudAvailable: CloudService.isAvailable, account: EnterpriseServer.shared.kind)
+                ? [.init(provider: .enterprise, title: String(localized: "拾音雲端"),
+                         cost: String(localized: "免費註冊，每個月有整理的次數，不用 API key"), needsSignIn: true)] : []
+        }
         let subscription = String(localized: "用你的訂閱，不另外收費")
         let api = String(localized: "要 API key，依用量計費，一小時的會議通常不到台幣 10 元（2026-10 估）")
         switch usual {
         case "cloud":
             return [.init(provider: .enterprise, title: String(localized: "拾音雲端"), cost: String(localized: "不用自己的 API key，扣方案的整理次數"))]
         case "claude":
-            var list: [ProviderOption] = []
+            var list = cloud(hasCLI: claude != nil)
             if claude != nil { list.append(.init(provider: .claude, title: String(localized: "Claude Code（這台 Mac 已經裝了 claude CLI）"), cost: subscription)) }
             list.append(.init(provider: .anthropic, title: String(localized: "Anthropic API"), cost: api))
             return list
         case "chatgpt":
-            var list: [ProviderOption] = []
+            var list = cloud(hasCLI: codex != nil)
             if codex != nil {
                 // 桌面版附的 codex（R55.3）
                 let title = CLILogin.desktopApp(.codex).map { String(localized: "Codex（使用 \($0) 附的 codex）") }
@@ -383,7 +465,7 @@ struct OnboardingView: View {
             return list
         case "gemini":
             // 裝了 agy 就排在 Gemini API 前面（R121.2）
-            var list: [ProviderOption] = []
+            var list = cloud(hasCLI: agy != nil)
             if agy != nil {
                 list.append(.init(provider: .antigravity, title: String(localized: "Antigravity（這台 Mac 已經裝了 agy CLI）"),
                                   cost: String(localized: "用你的 Google 帳號，不另外收費（每週有用量額度）")))

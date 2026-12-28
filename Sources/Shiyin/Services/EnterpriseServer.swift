@@ -623,7 +623,7 @@ final class EnterpriseServer {
             if let token = previous.token { await Self.revoke(previous.url, token: token) }
             CompanyGlossary.clear()
             // 新的伺服器沒有提供整理：整理工具原本是「公司」的改成還沒設定（同登出，R49.5）
-            if !attempt.info.llm { Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue) }
+            if !attempt.info.llm { Self.restoreLocalProvider() }
             log.info("enterprise server switched")
         }
         await refreshLogo(base: attempt.base)
@@ -643,7 +643,7 @@ final class EnterpriseServer {
         Self.removeLogos(keeping: nil)
         status = .signedOut
         Self.restoreLocalEngine()
-        Self.removeSaved(AppSettings.providerKey, ifEqual: LLMProvider.enterprise.rawValue)
+        Self.restoreLocalProvider()
         log.info("enterprise server signed out")
     }
 
@@ -696,9 +696,15 @@ final class EnterpriseServer {
         }
     }
 
-    private static func removeSaved(_ key: String, ifEqual value: String) {
+    private static func restoreLocalProvider() {
         let saved = Bundle.main.bundleIdentifier.flatMap { UserDefaults.standard.persistentDomain(forName: $0) } ?? [:]
-        if saved[key] as? String == value { UserDefaults.standard.removeObject(forKey: key) }
+        let provider = saved[AppSettings.providerKey] as? String
+        guard provider == LLMProvider.enterprise.rawValue else { return }
+        if let local = AppSettings.providerAfterServer(saved: provider, previous: saved[AppSettings.previousProviderKey] as? String) {
+            UserDefaults.standard.set(local, forKey: AppSettings.providerKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AppSettings.providerKey)
+        }
     }
 
     private func forgetLogin() {

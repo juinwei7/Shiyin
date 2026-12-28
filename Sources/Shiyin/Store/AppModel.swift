@@ -1450,9 +1450,7 @@ extension AppModel {
         // 記住登入前的設定：取消「用企業伺服器轉錄／整理」時改回去（ServerUseToggles）
         let defaults = UserDefaults.standard
         Self.rememberLocalEngine(defaults)
-        if llm, let provider = defaults.string(forKey: AppSettings.providerKey), provider != LLMProvider.enterprise.rawValue {
-            defaults.set(provider, forKey: "accountPreviousProvider")
-        }
+        if llm { AppSettings.rememberLocalProvider(defaults) }
         // 公司關掉伺服器轉錄時轉錄留在這台電腦（R50.9）
         if EnterpriseServer.shared.transcribes { defaults.set("server", forKey: AppSettings.transcriptionEngineKey) }
         if llm { defaults.set(LLMProvider.enterprise.rawValue, forKey: AppSettings.providerKey) }
