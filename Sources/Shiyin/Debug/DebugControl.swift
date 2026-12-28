@@ -609,11 +609,12 @@ enum DebugControl {
                    "recording": model.recorder.isRecording], to: args[1])
         case "meetingaction": RecordingIsland.isEnabled ? RecordingIsland.shared.perform(args[1]) : MeetingPromptPanel.shared.perform(args[1])
         // 即時翻譯、字幕視窗（design §106.8）
-        case "subtitle":   // subtitle on|off|toggle|hotkey
+        case "subtitle":   // subtitle on|off|toggle|hotkey|wheel <點>
             switch args.count > 1 ? args[1] : "toggle" {
             case "on": model.setSubtitles(true)
             case "off": model.setSubtitles(false)
             case "hotkey": GlobalHotKey.shared.fireSubtitle()   // 等於在別的 app 按 ⌃⌥⌘T
+            case "wheel": SubtitlePanel.shared.wheel(Int32(args[2]) ?? 0)   // 在字幕上捲滾輪幾點，正的往上
             default: model.toggleSubtitles()
             }
         case "translationdisplay":   // translationdisplay translationFirst|originalFirst|translationOnly

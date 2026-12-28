@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// 字幕視窗（R132.7、design §106.5、D223）：錄音中浮在最上層的小視窗，放最新幾句即時逐字稿或翻譯。
-/// 全螢幕的 app 上、每個桌面都看得到；分享畫面、截圖拍不到；不搶焦點；可以拖、拉大小，位置記住
+/// 全螢幕的 app 上、每個桌面都看得到；分享畫面、截圖拍不到；不搶焦點；可以拖、拉大小，位置記住；可以往上捲看最近 5 分鐘
 @MainActor
 final class SubtitlePanel {
     static let shared = SubtitlePanel()
@@ -24,6 +24,18 @@ final class SubtitlePanel {
     func move(by delta: CGSize, from origin: NSPoint) {
         panel?.setFrameOrigin(NSPoint(x: origin.x + delta.width, y: origin.y + delta.height))
     }
+
+    #if DEBUG
+    /// 驗證：直接給捲動區一個滾輪事件
+    func wheel(_ points: Int32) {
+        func scrollView(_ view: NSView) -> NSScrollView? {
+            (view as? NSScrollView) ?? view.subviews.lazy.compactMap(scrollView).first
+        }
+        guard let scroll = panel?.contentView.flatMap(scrollView),
+              let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: points, wheel2: 0, wheel3: 0) else { return }
+        NSEvent(cgEvent: event).map(scroll.scrollWheel)
+    }
+    #endif
 
     private func ensurePanel(_ model: AppModel) -> SubtitleWindow {
         if let panel { return panel }
@@ -73,34 +85,56 @@ struct SubtitleLine: Identifiable, Equatable {
     var secondary: String?
     var volatile = false
 
-    /// 定稿的最後兩句加辨識中的那一句；翻譯關著或這場不翻時是即時逐字稿原文
+    /// 往上捲看得到多久以前的（使用者 2026-12-25：「保留近五分鐘就好」），更早的在錄音畫面看
+    static let historySeconds = 300.0
+
+    /// 留在字幕視窗裡的：從最新一句往回 5 分鐘。since：正在往回看，從這一句開始的都留著，上面的字才不會一直不見、畫面往上跳
+    static func recent(_ lines: [Recorder.LiveLine], since: UUID? = nil) -> ArraySlice<Recorder.LiveLine> {
+        if let since, let index = lines.lastIndex(where: { $0.id == since }) { return lines[index...] }
+        guard let last = lines.last else { return [] }
+        let first = lines.lastIndex { $0.end < last.end - historySeconds }
+        return lines[(first.map { $0 + 1 } ?? 0)...]
+    }
+
+    /// 定稿的句子（翻譯關著或這場不翻時是即時逐字稿原文）
+    @MainActor
+    static func settled(_ lines: some Sequence<Recorder.LiveLine>, _ model: AppModel) -> [SubtitleLine] {
+        lines.filter { !$0.text.isEmpty }.map {
+            line($0.id.uuidString, $0.text, model.liveTranslator.translations[$0.id], volatile: false, model)
+        }
+    }
+
+    /// 辨識中的那一句
+    @MainActor
+    static func volatile(_ model: AppModel) -> SubtitleLine? {
+        let text = model.recorder.volatileText
+        return text.isEmpty ? nil : line("volatile", text, model.liveTranslator.volatile?.text, volatile: true, model)
+    }
+
+    @MainActor
+    private static func line(_ id: String, _ original: String, _ translation: String?, volatile: Bool, _ model: AppModel) -> SubtitleLine {
+        guard AppSettings.liveTranslation, model.liveTranslator.status == .ready else {
+            return SubtitleLine(id: id, primary: original, volatile: volatile)
+        }
+        switch AppSettings.translationDisplay {
+        case .translationFirst:
+            return SubtitleLine(id: id, primary: translation ?? original, secondary: translation == nil ? nil : original, volatile: volatile)
+        case .originalFirst:
+            return SubtitleLine(id: id, primary: original, secondary: translation, volatile: volatile)
+        case .translationOnly:
+            return SubtitleLine(id: id, primary: translation ?? original, volatile: volatile || translation == nil)
+        }
+    }
+
+    /// 平常看得到的：定稿的最後兩句加辨識中的那一句
     @MainActor
     static func lines(_ model: AppModel) -> [SubtitleLine] {
-        let recorder = model.recorder, translator = model.liveTranslator
-        let translating = AppSettings.liveTranslation && translator.status == .ready
-        let display = AppSettings.translationDisplay
-        func line(_ id: String, _ original: String, _ translation: String?, volatile: Bool) -> SubtitleLine {
-            guard translating else { return SubtitleLine(id: id, primary: original, volatile: volatile) }
-            switch display {
-            case .translationFirst:
-                return SubtitleLine(id: id, primary: translation ?? original, secondary: translation == nil ? nil : original, volatile: volatile)
-            case .originalFirst:
-                return SubtitleLine(id: id, primary: original, secondary: translation, volatile: volatile)
-            case .translationOnly:
-                return SubtitleLine(id: id, primary: translation ?? original, volatile: volatile || translation == nil)
-            }
-        }
-        var result = recorder.liveLines.suffix(2).filter { !$0.text.isEmpty }.map {
-            line($0.id.uuidString, $0.text, translator.translations[$0.id], volatile: false)
-        }
-        if !recorder.volatileText.isEmpty {
-            result.append(line("volatile", recorder.volatileText, translator.volatile?.text, volatile: true))
-        }
-        return result
+        settled(model.recorder.liveLines.suffix(2), model) + [volatile(model)].compactMap { $0 }
     }
 }
 
-/// 字幕視窗的內容：黑色半透明的底、白字，最新的在最下面，放不下的從上面截掉
+/// 字幕視窗的內容：黑色半透明的底、白字，最新的在最下面。往上捲就停在那裡，
+/// 辨識中的字留在最下面一行照樣更新；按「回到最新」或捲到底再跟著最新
 struct SubtitleView: View {
     @Environment(AppModel.self) private var model
     // 開關、顯示方式換了要重畫
@@ -108,36 +142,48 @@ struct SubtitleView: View {
     @AppStorage(AppSettings.translationDisplayKey) private var display: TranslationDisplay = .translationFirst
     @AppStorage(AppSettings.subtitleFontSizeKey) private var fontSize = 22.0
     @State private var hovering = false
+    /// 要不要跟著最新：同錄音畫面，在排版途中算、只有變了才改狀態（design §25.4）
+    @State private var follow = LiveFollow()
+    /// 往回看時最上面的那一句；nil 是跟著最新
+    @State private var since: UUID?
     /// 拖曳開始時的游標（螢幕座標）和視窗位置：視窗跟著動，所以不能用手勢自己的位移
     @State private var dragStart: (mouse: NSPoint, origin: NSPoint)?
 
     var body: some View {
         let _ = (on, display)
-        let lines = SubtitleLine.lines(model)
+        let recent = SubtitleLine.recent(model.recorder.liveLines, since: since)
         ZStack(alignment: .topTrailing) {
-            VStack(alignment: .leading, spacing: 8) {
-                if lines.isEmpty {
-                    Text("等有人說話…").font(.system(size: size * 0.7)).foregroundStyle(.white.opacity(0.5))
-                }
-                ForEach(lines) { line in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(line.primary)
-                            .font(.system(size: size, weight: .medium))
-                            .foregroundStyle(.white.opacity(line.volatile ? 0.7 : 1))
-                        if let secondary = line.secondary {
-                            Text(secondary)
-                                .font(.system(size: size * 0.62))
-                                .foregroundStyle(.white.opacity(0.6))
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(SubtitleLine.settled(recent, model)) { row($0) }
+                        // 辨識中的一直在變，只重算這一行（design §21.12）
+                        Isolated {
+                            if let line = SubtitleLine.volatile(model) {
+                                row(line)
+                            } else if model.recorder.liveLines.isEmpty {
+                                Text("等有人說話…").font(.system(size: size * 0.7)).foregroundStyle(.white.opacity(0.5))
+                            }
                         }
                     }
-                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 14)
+                    .padding(.horizontal, 18)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id("content")
+                }
+                .scrollIndicators(.hidden)
+                // 字比視窗少時靠下；跟著最新時內容變高，底部不動；往回看時上面不動
+                .defaultScrollAnchor(.bottom)
+                .defaultScrollAnchor(since == nil ? .bottom : .top, for: .sizeChanges)
+                .onScrollGeometryChange(for: Bool.self) { geometry in
+                    follow.update(offset: geometry.contentOffset.y, content: geometry.contentSize.height, bottom: geometry.visibleRect.maxY)
+                } action: { _, following in
+                    DispatchQueue.main.async { since = following ? nil : since ?? SubtitleLine.recent(model.recorder.liveLines).first?.id }
+                }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if since != nil { latest(proxy) }
                 }
             }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 18)
-            // 最小寬高是 0：字比視窗多時從上面截掉，不把視窗撐大
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .bottomLeading)
-            .clipped()
             if hovering { controls.padding(8) }
         }
         .background(Color.black.opacity(0.72), in: RoundedRectangle(cornerRadius: 14))
@@ -149,9 +195,47 @@ struct SubtitleView: View {
             guard let start = dragStart else { return }
             SubtitlePanel.shared.move(by: CGSize(width: mouse.x - start.mouse.x, height: mouse.y - start.mouse.y), from: start.origin)
         }.onEnded { _ in dragStart = nil })
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("字幕")
+    }
+
+    /// 往回看時最下面的一行：最新的字（放不下時看得到最後面），右邊「回到最新」
+    private func latest(_ proxy: ScrollViewProxy) -> some View {
+        HStack(spacing: 10) {
+            Isolated {
+                Text(SubtitleLine.lines(model).last?.primary ?? "")
+                    .font(.system(size: size * 0.8, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .truncationMode(.head)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Button("回到最新", systemImage: "arrow.down") {
+                follow.following = true
+                since = nil
+                proxy.scrollTo("content", anchor: .bottom)
+            }
+            .controlSize(.small)
+        }
+        .padding(.vertical, 8)
+        .padding(.horizontal, 18)
+        .background(Color(white: 0.16))
+    }
+
+    private func row(_ line: SubtitleLine) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(line.primary)
+                .font(.system(size: size, weight: .medium))
+                .foregroundStyle(.white.opacity(line.volatile ? 0.7 : 1))
+            if let secondary = line.secondary {
+                Text(secondary)
+                    .font(.system(size: size * 0.62))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var size: CGFloat { CGFloat(min(40, max(16, fontSize))) }
