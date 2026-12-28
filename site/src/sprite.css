@@ -1,0 +1,118 @@
+/* 躲在右邊的小精靈（docs/website.md §28）：sprite.ts 出來的時候才把這份樣式放進頁面。
+   顏色用全站的變數；小精靈自己的顏色寫在 SVG 裡（淺色、深色同一套）。螢幕矮的時候貼近下緣、小一點，不蓋到右邊進度條的點（§4.9） */
+.sprite { --card: var(--menu); --card-line: var(--line); position: fixed; right: 0; bottom: max(16px, min(7vh, 100vh - 780px)); z-index: 35; font-size: 15px; line-height: 1.6; pointer-events: none; }
+/* 深色：對話框比整條的灰底再亮一階，不然疊在上面看不出邊 */
+@media (prefers-color-scheme: dark) { .sprite { --card: #37373A; --card-line: #4C4C50; } }
+/* 探頭的時候一部分在畫面外：用這個框的右邊裁掉（手機上才不會多出橫向捲動）。左邊、上面留空間給斜著的頭和小點，下面留 20 給影子 */
+.sprite-slot { position: relative; width: 210px; height: 196px; margin-bottom: -20px; overflow: hidden; overflow: clip; }
+.sprite-body { position: absolute; right: 0; bottom: 20px; width: 112px; height: 120.6px; padding: 0; border: 0; border-radius: 48px; background: none; color: inherit; cursor: pointer; pointer-events: auto; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  transform-origin: 50% 60%; transform: translate(125%, -5%) rotate(-55deg); transition: transform .55s cubic-bezier(.3, 1.35, .6, 1); }
+.sprite-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 48px; }
+.sprite-art { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 4px 7px rgba(0, 0, 0, .16)); }
+.sprite[data-state="peek"] .sprite-body { transform: translate(28%, -5%) rotate(-55deg); }
+.sprite[data-state="peek"] .sprite-body:focus-visible { transform: translate(8%, -5%) rotate(-36deg); }
+@media (hover: hover) { .sprite[data-state="peek"] .sprite-body:hover { transform: translate(8%, -5%) rotate(-36deg); } }
+.sprite[data-state="found"] .sprite-body { transform: translate(-10px, 0) rotate(0deg); }
+
+/* 表情：平常（圓眼、微笑）、嚇一跳（gasp）、開心（joy） */
+.sprite-bar, .sprite-hand, .sprite-eye { transform-box: fill-box; }
+.sprite-bar { transform-origin: 50% 100%; }
+.sprite-eye { transform-origin: 50% 50%; }
+/* 眼睛看的方向（sprite.ts）：沒有滑鼠時看左邊的內容（身體斜著，所以是它的左上） */
+.sprite-eyes { transform: translate(calc(var(--look-x, -.57) * 2.4px), calc(var(--look-y, -.82) * 2.4px)); transition: transform .18s ease-out; }
+.sprite-gasp, .sprite-joy { display: none; }
+.sprite[data-mood] .sprite-smile, .sprite[data-mood="joy"] .sprite-eyes { display: none; }
+.sprite[data-mood="gasp"] .sprite-gasp, .sprite[data-mood="joy"] .sprite-joy { display: inline; }
+.sprite[data-mood="gasp"] .sprite-eyes { transform: none; }
+.sprite[data-mood="gasp"] .sprite-eye { transform: scale(1.16); }
+/* 找到的時候散開的小點（同付款完成的動畫，cloud.css 的 .co-done） */
+.sprite-burst { position: absolute; right: 66px; bottom: 78px; width: 0; height: 0; }
+.sprite-burst i { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; background: #43907E; opacity: 0; }
+.sprite-burst i:nth-child(odd) { width: 5px; height: 5px; margin: -2.5px; background: #E8B64C; }
+
+/* 對話框：在小精靈左邊，尾巴指著它的臉 */
+.sprite-bubble { position: absolute; right: 128px; bottom: 0; width: 320px; padding: 20px 20px 16px; border: 1px solid var(--card-line); border-radius: 18px; background: var(--card); color: var(--text);
+  box-shadow: 0 22px 48px -18px rgba(0, 0, 0, .38), 0 3px 10px -3px rgba(0, 0, 0, .1); pointer-events: auto;
+  transform-origin: 100% calc(100% - 44px); opacity: 0; visibility: hidden; transform: scale(.86) translateX(10px); transition: opacity .16s ease, transform .16s ease, visibility 0s .16s; }
+.sprite-bubble::after { content: ""; position: absolute; right: -7px; bottom: 37px; width: 13px; height: 13px; border: solid var(--card-line); border-width: 1px 1px 0 0; border-radius: 0 3px 0 0; background: var(--card); transform: rotate(45deg); }
+.sprite[data-state="found"] .sprite-bubble { opacity: 1; visibility: visible; transform: none; transition: opacity .2s ease .16s, transform .38s cubic-bezier(.34, 1.4, .64, 1) .16s, visibility 0s; }
+.sprite-bubble:focus { outline: none; }
+.sprite-close { position: absolute; right: 8px; top: 8px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.sprite-close:hover { background: var(--hover); color: var(--text); }
+.sprite-close svg { width: 14px; height: 14px; }
+.sprite-title { margin: 0; padding-right: 30px; font-size: 19px; font-weight: 700; line-height: 1.4; }
+.sprite-desc { margin: 5px 0 0; color: var(--muted); text-wrap: pretty; }
+:lang(ja) .sprite-desc { word-break: auto-phrase; }
+.sprite-desc b { color: var(--text); font-weight: 600; }
+/* 兌換碼：跟兌換頁的小票同一個樣子（虛線框、等寬的字） */
+.sprite-code { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 6px 6px 6px 16px; border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 14px; background: var(--soft); }
+.sprite-code code { flex: 1; min-width: 0; color: var(--text); font: 700 20px/1.3 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .1em; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+/* 「複製」「已複製」疊在同一格，換字的時候按鈕不會變寬變窄 */
+.sprite-copy { flex: none; display: inline-grid; place-items: center; min-height: 38px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.sprite-copy:hover { background: var(--hover); }
+.sprite-copy span { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 4px; }
+.sprite-copy svg { width: 14px; height: 14px; }
+.sprite-copy .copied, .sprite-copy.done .copy { visibility: hidden; }
+.sprite-copy.done .copied { visibility: visible; color: var(--accent); }
+.sprite-claim { display: block; margin-top: 10px; padding: 10px 20px; border-radius: 980px; background: var(--accent); color: var(--on-accent); font-weight: 600; text-align: center; }
+.sprite-claim:hover { text-decoration: none; filter: brightness(1.08); }
+.sprite-meta { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; text-wrap: balance; }
+.sprite-live { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* 窄的、矮的畫面：小精靈小一點 */
+@media (max-width: 600px), (max-height: 720px) {
+  .sprite-slot { width: 156px; height: 152px; }
+  .sprite-body { width: 84px; height: 90.5px; }
+  .sprite-burst { right: 52px; bottom: 64px; }
+  .sprite-bubble { right: 100px; }
+  .sprite-bubble::after { bottom: 27px; }
+}
+/* 窄的：對話框改到它上面、靠右，尾巴朝下 */
+@media (max-width: 600px) {
+  .sprite { bottom: max(16px, 5vh); }
+  .sprite-bubble { right: 12px; bottom: 104px; width: min(320px, calc(100vw - 24px)); transform-origin: calc(100% - 40px) 100%; transform: scale(.86) translateY(10px); }
+  .sprite-bubble::after { right: 33px; bottom: -7px; border-width: 0 1px 1px 0; border-radius: 0 0 3px 0; }
+}
+@media (max-width: 340px) {
+  .sprite-code { padding-left: 12px; }
+  .sprite-code code { font-size: 17px; letter-spacing: .05em; }
+  .sprite-copy { padding: 0 10px; }
+}
+/* 很矮的畫面不出現：放不下對話框（橫放的手機），或會蓋到進度條的點（有進度條的寬度）；印出來也不要 */
+@media (max-height: 500px), (min-width: 1360px) and (max-height: 590px) { .sprite { display: none; } }
+@media print { .sprite { display: none; } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* 探頭時的小動作（sprite.ts 輪流加 data-act，做完拿掉） */
+  .sprite[data-act="blink"] .sprite-eye { animation: sprite-blink .22s ease-in-out; }
+  .sprite[data-act="wave"] .sprite-bar { animation: sprite-beat .5s ease-in-out 2 both; animation-delay: calc(var(--i) * .09s); }
+  .sprite[data-act="lean"] .sprite-art { animation: sprite-lean 1.8s ease-in-out; }
+  /* 滑過：聲波跳起來 */
+  .sprite[data-state="peek"] .sprite-body:hover .sprite-bar { animation: sprite-beat .62s ease-in-out infinite; animation-delay: calc(var(--i) * -.13s); }
+  /* 找到：跳出來、揮手、聲波跳幾下、小點散開 */
+  .sprite[data-state="found"] .sprite-art { animation: sprite-hop .6s cubic-bezier(.3, .7, .4, 1) .12s both; }
+  .sprite[data-state="found"] .sprite-bar { animation: sprite-beat .62s ease-in-out 6 both; animation-delay: calc(var(--i) * .08s); }
+  .sprite[data-state="found"] .sprite-hand { animation: sprite-wave .3s ease-in-out .5s 6 alternate both; transform-origin: 85% 15%; }
+  .sprite[data-state="found"] .sprite-burst i { animation: sprite-burst .8s .26s ease-out forwards; }
+  /* 複製了：再跳一下。放在外面那一層，動畫拿掉的時候開場的跳才不會重播 */
+  .sprite.cheer .sprite-slot { animation: sprite-cheer .5s cubic-bezier(.3, .7, .4, 1) both; transform-origin: calc(100% - 66px) calc(100% - 20px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sprite-body, .sprite-eyes, .sprite-bubble, .sprite[data-state="found"] .sprite-bubble { transition: none; }
+}
+.sprite-burst i:nth-child(1) { --x: -78px; --y: -14px; }
+.sprite-burst i:nth-child(2) { --x: -66px; --y: -52px; }
+.sprite-burst i:nth-child(3) { --x: -46px; --y: -82px; }
+.sprite-burst i:nth-child(4) { --x: -12px; --y: -98px; }
+.sprite-burst i:nth-child(5) { --x: 24px; --y: -90px; }
+.sprite-burst i:nth-child(6) { --x: 50px; --y: -62px; }
+.sprite-burst i:nth-child(7) { --x: -74px; --y: 22px; }
+.sprite-burst i:nth-child(8) { --x: -30px; --y: -104px; }
+.sprite-burst i:nth-child(9) { --x: 58px; --y: -30px; }
+@keyframes sprite-blink { 50% { transform: scaleY(.08); } }
+@keyframes sprite-beat { 0%, 100% { transform: none; } 50% { transform: scaleY(.6); } }
+@keyframes sprite-lean { 0%, 100% { transform: none; } 22%, 72% { transform: translate(-9px, -9px) rotate(7deg); } }
+@keyframes sprite-hop { 0%, 100% { transform: none; } 34% { transform: translateY(-20px) scale(.97, 1.04); } 64% { transform: scale(1.06, .93); } 82% { transform: scale(.985, 1.02); } }
+@keyframes sprite-cheer { 0%, 100% { transform: none; } 36% { transform: translateY(-14px) scale(.98, 1.03); } 70% { transform: scale(1.05, .95); } }
+@keyframes sprite-wave { from { transform: none; } to { transform: rotate(58deg); } }
+@keyframes sprite-burst { 0% { opacity: 0; transform: none; } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)); } }

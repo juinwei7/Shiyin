@@ -3,6 +3,7 @@
 //   node site/build.mjs                       讀 GitHub Releases，產生網站
 //   node site/build.mjs --releases <檔案>      改讀這份 JSON（跟 API 同樣格式），不連網路
 //   node site/build.mjs --releases <檔案> --repo <檔案>   星星數也從檔案讀（repo API 的格式）
+//   node site/build.mjs … --gift <檔案>        小精靈送的兌換碼也從檔案讀（雲端 /web/v1/redeem/check 的格式，docs/website.md §28）
 //
 // 環境變數：SITE_URL（預設 https://shiyin.weibuilds.com）、GITHUB_TOKEN（選填，避免 API 次數限制）、
 // SHIYIN_API_URL（雲端的網頁呼叫的 API，預設 https://shiyin-api.weibuilds.com；staging、本機換掉，§20）、
@@ -26,10 +27,11 @@ import { GUIDES } from './src/guides.mjs';
 import { content, LANGS, DISCORD } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
 import { APP_STORE_ID, APP_STORE_URL, APP_STORE_FALLBACK, IPHONE_ANNOUNCE_UNTIL } from './src/iphone.mjs';
+import { loadGift } from './src/sprite.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
-const { values: args } = parseArgs({ options: { releases: { type: 'string' }, repo: { type: 'string' }, out: { type: 'string' } } });
+const { values: args } = parseArgs({ options: { releases: { type: 'string' }, repo: { type: 'string' }, gift: { type: 'string' }, out: { type: 'string' } } });
 const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
 const cloudApi = (process.env.SHIYIN_API_URL || 'https://shiyin-api.weibuilds.com').replace(/\/+$/, '');
@@ -81,6 +83,19 @@ try {
   await writeFile(path.join(out, 'changelog.js'), changelogJs);
   const changelogScript = `/changelog.js?v=${createHash('sha256').update(changelogJs).digest('hex').slice(0, 10)}`;
 
+  // 躲在右邊的小精靈（docs/website.md §28）：送的兌換碼現在還能兌才有這支 script，兌換頁要有產生雲端的網頁
+  const { gift, note: giftNote } = cloudPages
+    ? await loadGift({ api: cloudApi, site, file: args.gift, offline: Boolean(args.releases) })
+    : { gift: null, note: '沒有產生雲端的網頁，不放' };
+  let sprite = null;
+  if (gift) {
+    const spriteCss = await readFile(path.join(here, 'src/sprite.css'), 'utf8');
+    const spriteTs = await readFile(path.join(here, 'src/sprite.ts'), 'utf8');
+    const spriteJs = `(() => {\nconst GIFT = ${JSON.stringify(gift)};\nconst STYLE = ${JSON.stringify(spriteCss)};\n${stripTypeScriptTypes(spriteTs)}})();\n`;
+    await writeFile(path.join(out, 'sprite.js'), spriteJs);
+    sprite = `/sprite.js?v=${createHash('sha256').update(spriteJs).digest('hex').slice(0, 10)}`;
+  }
+
   // 介紹影片的雜湊（docs/website.md §15）：影片和封面的網址加 ?v=，換了之後瀏覽器不會用快取裡的舊檔
   const videos = {};
   for (const file of new Set(LANGS.map((lang) => content[lang].video.file))) {
@@ -105,7 +120,7 @@ try {
   const plansCss = await readFile(path.join(here, 'src/plans.css'), 'utf8');
   const page = { site, css, scenesCss, usecasesCss, plansCss, pricingCss, releases, windows: windows[0] ?? null, ios, stats, videos, motion };
   // 每一頁都有的：動畫和公告列的 script、平台判斷的 script、頂部公告列的最新版（docs/website.md §4.12）；iPhone 版上架那陣子公告列換成 iPhone 版（§22.2）
-  setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform, cloudApi: cloudPages ? cloudApi : null });
+  setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform, cloudApi: cloudPages ? cloudApi : null, sprite });
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', await splitStage(homePage({ lang, ...page, demo, platform })));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
@@ -187,6 +202,7 @@ try {
   if (win) console.log(`Windows 版：最新 ${win.version}（${win.x64.name}、${win.arm64.name}）`);
   console.log(`iPhone 版：App Store ${ios.version}（${ios.date.slice(0, 10)}）`);
   console.log(`GitHub：${stats.stars ?? '（讀不到）'} 顆星，已下載 ${stats.downloads} 次`);
+  console.log(`小精靈：${giftNote}`);
 } catch (e) {
   console.error(e.message);
   process.exit(1);

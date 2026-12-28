@@ -767,6 +767,12 @@ async function redeemOffer(code: string) {
   showOffer(code, result.offer, result.email);
 }
 
+/** 這個碼對這個人沒用了（領到了，或伺服器說的這幾種）：記在瀏覽器，官網右邊的小精靈送的是這個碼的話就不再出來（sprite.ts，docs/website.md §28） */
+const CODE_USELESS = new Set(['already', 'has_plan', 'new_only']);
+function codeDone(code: string) {
+  try { localStorage.setItem('shiyin-code-' + code.toUpperCase().replace(/[^A-Z0-9]/g, ''), '1'); } catch { /* 記不住：小精靈照樣出來 */ }
+}
+
 // 能拿到什麼：每一項一個圖示，下面一行灰字寫多久（會員的天數、到哪天；加額度的有效期間）
 const REWARD_ICONS: Record<string, string> = { plan: 'star', transcribeMinutes: 'clock', summaries: 'notes', recordsGB: 'records', shareGB: 'shares', devices: 'devices' };
 function redeemRewards(rewards: Json[]): HTMLElement {
@@ -792,6 +798,7 @@ function showOffer(code: string, offer: Json, email: string | null) {
   const ticket = h('p', { class: 'redeem-ticket' }, h('span', {}, t.code), h('code', {}, code.toUpperCase()),
     h('button', { type: 'button', class: 'redeem-change', onclick: another }, t.change));
   const kind = offer.ok ? null : offer.problem?.kind;
+  if (CODE_USELESS.has(kind)) codeDone(code);
   // 領不到的時候獎勵淡一點；已經領過的照常（那些已經是你的了）
   const view = h('div', { class: 'redeem' }, redeemBadge(), h('header', { class: 'cloud-head' }, h('h1', {}, title), ticket),
     h('section', { class: `cloud-card redeem-card${kind && kind !== 'already' ? ' unavailable' : ''}` },
@@ -822,12 +829,14 @@ function showOffer(code: string, offer: Json, email: string | null) {
         const kind = e instanceof ApiError ? e.kind : 'error';
         if (kind === 'signed_out') { location.href = redeemSignIn(code); return; }
         busy(claim, null);
+        if (CODE_USELESS.has(kind)) codeDone(code);
         // 兌換時才發現的（名額剛好滿了、另一個分頁兌過了）：再按也一樣，按鈕關著；斷線、試太多次可以再按
         if (T.redeem.errors[kind] && kind !== 'busy') claim.disabled = true;
         error.textContent = redeemProblem(kind, e instanceof ApiError ? e.detail?.at : null);
         error.hidden = false;
         return;
       }
+      codeDone(code);
       redeemDone(done, email);
     });
     // 領到哪個帳號：用錯帳號的話先換
