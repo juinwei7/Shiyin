@@ -1815,3 +1815,12 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 橫幅：公司伺服器排隊一行；轉錄中 11% 說明兩行、進度條 60、兩顆按鈕完整（淺色也看過）；等公司伺服器兩行；免費方案排隊（三顆按鈕）、雲端的額度用完（三顆按鈕、說明兩行）按鈕在下一行、說明完整。
   - 中文介面：列上「12/28 企業伺服器轉錄中 26%」；橫幅轉錄中一列（進度條在說明右邊）、免費方案排隊三顆按鈕一列、已取消一列，跟原本一樣；雲端的額度用完說明兩行、按鈕在下一行（原本說明被擠成三行）。
 
+### 11.95 推薦用拾音雲端轉錄、「先不用」（R176、R177，M§148、D292、D293）
+
+- 判斷 `Shiyin.Core/Transcribe/CloudSpeedOffer.cs`（純函式）；畫面在 `Views/DetailView.cs` 轉錄中那一條，確認用 `ContentDialog`（開之前先收起舊的）；換過去是 `JobRunner.TranscribeOnCloud`。
+- 上傳的是 16 kHz 單聲道 WAV（一小時約 115 MB），網路慢時上傳就要好幾分鐘：說明只寫「通常幾分鐘」，不寫確定的數字。
+- 說話者辨識也在雲端做，聲紋跟結果一起回來（R50.6），不用另外在這台電腦跑。
+- 加速的種類（R176.10）：轉錄完成時看 `WhisperEngine.UseGpu` 和 `GpuAcceleration.Kind`：`nvidia`、`amd`、`intel`、`none`，記每種轉了幾秒。後台 `usage_daily` 加 `accel_nvidia`、`accel_amd`、`accel_intel`、`accel_none` 和 `cloud_speed_*` 七欄。
+- 測試：判斷表；換過去、額度不夠時這台電腦接著轉、重開後照樣在雲端、改回這台電腦之後重開不會又去雲端、剛好轉完（工作佇列的測試在 `EnterpriseTests.cs`）；引導「先不用」的兩種情況；介面文字 `l10n.py windows-check`。
+- 虛擬機：`fake-cloud-server.py`（多 `freePlan`、`limits`，`--max-meeting <分鐘>`）、`--set cloudSpeedMinutes=<分鐘>` 把 15 分鐘的門檻改短（只在 DEBUG）；看沒登入、登入中、額度不夠、換過去、「改在這台電腦轉錄」、深淺色、中英文、窄視窗。
+
