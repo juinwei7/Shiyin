@@ -178,7 +178,7 @@ public sealed partial class EnterpriseTests
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
     }
 
-    /// <summary>不推薦的情況（R176.5、R176.7、R176.8）：收不下、語言不支援、舊的雲端、沒有網路、按過「不用」、登入公司的伺服器</summary>
+    /// <summary>不推薦的情況（R176.5、R176.7、R176.8）：收不下、語言不支援、舊的雲端、沒有網路、按過「不用」、登入公司的伺服器、設成完全離線</summary>
     [Theory]
     [InlineData("long")]
     [InlineData("minutes")]
@@ -188,6 +188,7 @@ public sealed partial class EnterpriseTests
     [InlineData("dismissed")]
     [InlineData("company")]
     [InlineData("fast")]
+    [InlineData("local")]
     public async Task NotOffered(string why)
     {
         SlowComputer();
@@ -197,6 +198,8 @@ public sealed partial class EnterpriseTests
             case "minutes": fake.FreePlan = FreePlan(minutes: 0); break;
             case "language": fake.Languages = new JsonArray("en"); break;
             case "old": fake.FreePlan = null; break;
+            // 「不整理」（SlowComputer 設的）加上關掉匿名統計＝說明裡的完全離線
+            case "local": settings.Set(UsageStats.EnabledKey, false); break;
         }
         EnterpriseServer server;
         if (why == "company")
@@ -218,7 +221,7 @@ public sealed partial class EnterpriseTests
             await Task.Delay(300);
             Assert.Equal(CloudSpeed.Row.None, offer.For(id));
             // 不會推薦的不去問雲端
-            if (why is "offline" or "dismissed" or "company" or "fast") Assert.Equal(before, fake.InfoRequests);
+            if (why is "offline" or "dismissed" or "company" or "fast" or "local") Assert.Equal(before, fake.InfoRequests);
         }
         finally { runner.TerminateAll(TimeSpan.FromSeconds(5)); }
     }

@@ -1,3 +1,4 @@
+using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Transcribe;
@@ -59,10 +60,13 @@ public sealed class CloudSpeed(AppSettings settings, EnterpriseServer enterprise
         return offers ? Row.Offer : Row.None;
     }
 
-    /// <summary>拾音雲端開放、沒登入公司的伺服器；登入了雲端的，登入沒有失效、雲端提供轉錄</summary>
+    /// <summary>
+    /// 拾音雲端開放、沒登入公司的伺服器；登入了雲端的，登入沒有失效、雲端提供轉錄。
+    /// 沒登入、整理工具選了「不整理」又關掉匿名統計的不算：說明裡寫這樣設定就是完全離線，不去問雲端（R176.8）
+    /// </summary>
     bool CloudReady => enterprise.CloudAvailable && enterprise.Kind switch
     {
-        EnterpriseKind.None => true,
+        EnterpriseKind.None => settings.ChosenProvider != LLMProvider.None || settings.Flag(UsageStats.EnabledKey, true),
         EnterpriseKind.Cloud => enterprise.IsSignedIn && enterprise.Transcribes,
         _ => false,
     };
