@@ -130,9 +130,13 @@ final class Updater {
     @ObservationIgnored private var downloadTask: Task<FileDownloader.Response, Error>?
     /// 背景下載被錄音停下來（不算失敗，錄完再下載）
     @ObservationIgnored private var interruptedByRecording = false
+    /// 上一次自動檢查因為沒有網路沒做（R169.11）
+    @ObservationIgnored private var skippedOffline = false
     #if DEBUG
     /// shiyinctl metered on|off：假裝是行動網路（design §142.7）
     @ObservationIgnored static var debugMetered: Bool?
+    /// shiyinctl updateoffline on|off：假裝這台電腦沒有網路（R169.11）
+    @ObservationIgnored static var debugOffline: Bool?
     #endif
 
     /// 下載的進度（design §12，4.7.1）：網路慢的時候要看得出來還在下載
@@ -199,18 +203,37 @@ final class Updater {
 
     // MARK: 檢查
 
+    /// 等到電腦「連續醒著」這麼久（R169.11）。照牆上時間算的計時器，闔著的 Mac 一被叫醒就到期，剛好在網路還沒接上的那幾秒；
+    /// 只用睡著就停的時鐘也不夠：闔著時每次被叫醒幾秒會一直累計，一晚下來還是在某次被叫醒的幾秒裡到期（第三輪 code review，
+    /// 這台 Mac 的紀錄是每小時約 14 秒）。所以等完發現這段期間睡過就整段重等
+    private static func sleepAwake(seconds: Int) async {
+        while !Task.isCancelled {
+            let watch = SleepWatch()
+            try? await Task.sleep(for: .seconds(seconds), clock: SuspendingClock())
+            guard watch.slept else { return }
+        }
+    }
+
     /// 啟動時先看有沒有上次放好的新版（design §142.4）；30 秒後檢查一次，之後每小時看看距離上次檢查是否超過 24 小時
     func scheduleAutomaticChecks(model: AppModel) {
         self.model = model
         restore()
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(30))
+            await Self.sleepAwake(seconds: 30)
             while let self {
                 let last = UserDefaults.standard.object(forKey: Self.lastCheckedKey) as? Date ?? .distantPast
                 if !Self.feedURLString.isEmpty, Date().timeIntervalSince(last) > 24 * 3600 {
-                    await self.check(userInitiated: false)
+                    // 沒有網路、網路剛回來：不檢查，（連續醒著）一分鐘後回頭重看要不要檢查（R169.11）
+                    guard await self.checkAutomatically() else {
+                        await Self.sleepAwake(seconds: 60)
+                        continue
+                    }
                 }
+                // 每小時照牆上的時間（同原本：只算醒著的時間的話，天天只開一下的電腦要好幾天才看一次）。
+                // 等的期間睡著過＝剛醒來：連續醒著兩分鐘才看，不在醒來的那一刻、闔著被叫醒的那幾秒去試（R169.11）
+                let watch = SleepWatch()
                 try? await Task.sleep(for: .seconds(3600))
+                if watch.slept { await Self.sleepAwake(seconds: 120) }
             }
         }
     }
@@ -223,6 +246,25 @@ final class Updater {
     private var isRecording: Bool { model?.recorder.isRecording ?? false }
     private var isBusy: Bool { isRecording || (model?.runner.isBusy ?? false) }
 
+    /// 自動檢查（每小時的迴圈、shiyinctl autocheck）：這台電腦沒有網路、網路剛回來就不檢查，也不算檢查失敗（R169.11）。回傳有沒有檢查
+    @discardableResult
+    func checkAutomatically() async -> Bool {
+        if await Self.currentNetwork().offline {
+            // 每分鐘會再來一次：只在剛發現沒有網路時寫一行
+            if !skippedOffline { log.info("update check skipped: offline") }
+            skippedOffline = true
+            return false
+        }
+        if skippedOffline {
+            // 網路剛回來（介面接上了、DNS 可能還沒好）：這次先不檢查，呼叫的人一分鐘後再來，那時網路、要不要檢查都重看
+            skippedOffline = false
+            log.info("update check deferred: network just back")
+            return false
+        }
+        await check(userInitiated: false)
+        return true
+    }
+
     func check(userInitiated: Bool) async {
         switch state {
         case .downloading, .installing:
@@ -230,6 +272,7 @@ final class Updater {
             return
         default: break
         }
+        let watch = SleepWatch()
         // 已經放好的新版（self.staged）：檢查失敗、沒有更新的版本時照樣是準備好（design §142.1）。
         // 每次用都讀最新的：等網路的期間 restore() 驗完簽章、設定頁按的下載做完，都會放好（第十五次 code review）
         do {
@@ -288,6 +331,12 @@ final class Updater {
                 state = staged.map { .ready($0) } ?? .failed(error.localizedDescription)
                 if userInitiated, let staged { offer(staged, force: true) }
             }
+            // 自動檢查到一半電腦睡著、斷線：不是更新壞了，不記檢查失敗（R169.11）。狀態上面已經設好，這裡等網路的結果不影響
+            // 手動檢查不進這一段：回來馬上有人讀狀態（選單的「檢查更新…」），不能多一次讓出
+            if !userInitiated, await Self.pausedByNetwork(error, userInitiated: false, watch: watch) {
+                log.info("update check paused: no network")
+                return
+            }
             UsageStats.shared.updateEvent("checkFailed")
             log.error("update check failed: \(error.localizedDescription, privacy: .public)")
         }
@@ -306,22 +355,51 @@ final class Updater {
     }
 
     /// 網路是行動熱點、iPhone 分享的網路或低數據模式（R169.4）：NWPathMonitor 的第一個 path，最多等 2 秒，等不到當成不是
-    nonisolated static func isMeteredNetwork() async -> Bool {
+    nonisolated static func isMeteredNetwork() async -> Bool { await currentNetwork().metered }
+
+    /// 這台電腦現在的網路，當場看一次（最多等 2 秒，等不到當成有網路、不是計量付費）。
+    /// offline 只算「完全沒有網路」（`.unsatisfied`）：要先連線才通的（隨選 VPN）照樣試，不然那些電腦永遠不會自動更新（R169.11）
+    nonisolated static func currentNetwork() async -> (offline: Bool, metered: Bool) {
         #if DEBUG
-        if let debug = await MainActor.run(body: { debugMetered }) { return debug }
+        let debug = await MainActor.run { (debugOffline, debugMetered) }
+        if debug.0 != nil || debug.1 != nil { return (debug.0 ?? false, debug.1 ?? false) }
         #endif
         return await withCheckedContinuation { continuation in
             let monitor = NWPathMonitor()
             let done = OSAllocatedUnfairLock(initialState: false)
-            let finish: @Sendable (Bool) -> Void = { metered in
+            let finish: @Sendable (Bool, Bool) -> Void = { offline, metered in
                 guard done.withLock({ old in defer { old = true }; return !old }) else { return }
                 monitor.cancel()
-                continuation.resume(returning: metered)
+                // 沒有網路時每 30、60 秒會看一次：回呼抓著這個監看、監看又抓著回呼，不拿掉就一直留著
+                monitor.pathUpdateHandler = nil
+                continuation.resume(returning: (offline, metered))
             }
-            monitor.pathUpdateHandler = { path in finish(path.isExpensive || path.isConstrained) }
+            monitor.pathUpdateHandler = { path in finish(path.status == .unsatisfied, path.isExpensive || path.isConstrained) }
             monitor.start(queue: .global(qos: .utility))
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { finish(false) }
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 2) { finish(false, false) }
         }
+    }
+
+    /// 這段期間電腦有沒有睡著過：會繼續走、睡著就停的兩個時鐘差超過幾秒（R169.11）
+    struct SleepWatch {
+        private let wall = ContinuousClock.now
+        private let awake = SuspendingClock.now
+        var slept: Bool { Self.slept(wall: ContinuousClock.now - wall, awake: SuspendingClock.now - awake) }
+        static func slept(wall: Duration, awake: Duration) -> Bool { wall - awake > .seconds(3) }
+    }
+
+    /// 背景的檢查、下載失敗，是不是被睡眠、斷線打斷的（R169.11）：不是更新壞了，不記進統計的失敗。
+    /// 只看連線類的錯誤（`URLError`）：伺服器回錯誤碼、SHA-256、簽章不符照樣算；使用者按的也照樣算（他在等結果）
+    nonisolated static func isNetworkPause(_ error: Error, userInitiated: Bool, offline: Bool, slept: Bool) -> Bool {
+        !userInitiated && error is URLError && (offline || slept)
+    }
+
+    /// 同上，需要時才當場看網路（不是背景的連線錯誤、睡著過就不用看）；判斷只有 `isNetworkPause` 那一份
+    nonisolated static func pausedByNetwork(_ error: Error, userInitiated: Bool, watch: SleepWatch) async -> Bool {
+        guard !userInitiated, error is URLError else { return false }
+        let slept = watch.slept
+        let offline = slept ? false : await currentNetwork().offline
+        return isNetworkPause(error, userInitiated: userInitiated, offline: offline, slept: slept)
     }
 
     /// app 所在的資料夾能不能寫入：不能的話換不了（一般使用者帳號裝在 /Applications），照 R10.6 打開 DMG
@@ -335,13 +413,16 @@ final class Updater {
         backgroundManifest = manifest
         guard backgroundTask == nil else { return }
         backgroundTask = Task { [weak self] in
+            var waitedForNetwork = false
             while let self, !Task.isCancelled, self.backgroundManifest != nil {
                 if self.isRecording {
-                    try? await Task.sleep(for: .seconds(30))
+                    // 醒著的時間：錄完馬上闔上的話，不在下次被叫醒的那一刻開始下載（錄音中電腦本來就醒著，等的長度不變）
+                    await Self.sleepAwake(seconds: 30)
                     continue
                 }
                 // 等錄音的期間可能換了網路（最多等 2 秒），看完再讀一次要下載哪一版（檢查決定先問的話會清掉）
-                let metered = await Self.isMeteredNetwork()
+                let network = await Self.currentNetwork()
+                let metered = network.metered
                 guard !Task.isCancelled, let manifest = self.backgroundManifest else { break }
                 // 等的期間別的地方（手動檢查、下載並更新）已經開始或做完了；正在檢查的等它檢查完
                 switch self.state {
@@ -350,6 +431,18 @@ final class Updater {
                     continue
                 case .downloading, .installing: self.backgroundTask = nil; return
                 default: if self.staged?.version == manifest.version { self.backgroundTask = nil; return }
+                }
+                // 沒有網路：不開始下載、不算失敗，同等錄音結束，每 30 秒看一次（R169.11）
+                if network.offline {
+                    waitedForNetwork = true
+                    await Self.sleepAwake(seconds: 30)
+                    continue
+                }
+                // 網路剛回來：連續醒著十秒再回頭全部重看一次（介面接上了、DNS 可能還沒好）
+                if waitedForNetwork {
+                    waitedForNetwork = false
+                    await Self.sleepAwake(seconds: 10)
+                    continue
                 }
                 // 換成行動熱點、低數據模式，或拾音被搬到不能寫入的資料夾：不在背景下載，改成先問（R169.4，第十九次 code review）
                 if metered || !Self.canReplace(Bundle.main.bundleURL) {
@@ -410,6 +503,7 @@ final class Updater {
         UsageStats.shared.updateEvent("started")
         var workDir: URL?
         interruptedByRecording = false
+        let watch = SleepWatch()
         do {
             if relaunch { guard !isBusy else { throw UpdateError.busy } }
             guard Self.isNewer(manifest.version, than: Self.currentVersion) else { throw UpdateError.notNewer }
@@ -483,6 +577,11 @@ final class Updater {
             if relaunchNow { restartOrOffer(manifest) } else { offer(manifest, force: asked, waitIfBusy: true) }
             return .ready
         } catch {
+            // 被睡眠、斷線打斷的背景下載不算失敗（R169.11）。看網路最多等 2 秒，要在收拾之前看：這時狀態還是下載中，
+            // 別的地方不會開始另一次下載；手動檢查可能在這期間接手（joinRunningDownload），所以「使用者按的」看完再讀
+            // 其他的錯誤（SHA-256、簽章、被錄音停下）、已經是使用者按的下載不等，照原本一步做完
+            let pausedIfBackground = error is URLError && !interruptedByRecording && download?.foreground == false
+                ? await Self.pausedByNetwork(error, userInitiated: false, watch: watch) : false
             let asked = download?.foreground ?? foreground
             downloadTask = nil
             progress = nil
@@ -494,7 +593,9 @@ final class Updater {
                 state = .available(manifest)
                 return .interrupted
             }
-            UsageStats.shared.updateFailed(Self.failureReason(error))
+            // 背景下載被睡眠、斷線打斷：不記失敗，下面照樣約一小時後再試（那時沒有網路會等網路回來）
+            let paused = !asked && pausedIfBackground
+            if !paused { UsageStats.shared.updateFailed(Self.failureReason(error)) }
             // 下載更新的版本失敗：之前放好的照樣是準備好（錯誤在手動時另外提示）
             state = staged.map { .ready($0) } ?? .failed(error.localizedDescription)
             if asked {
@@ -503,7 +604,11 @@ final class Updater {
                 // 背景下載連不到、中斷：約一小時後每小時的檢查再試（design §142.2）；SHA-256、簽章不符的等 24 小時
                 UserDefaults.standard.set(Date().addingTimeInterval(-23 * 3600), forKey: Self.lastCheckedKey)
             }
-            log.error("update failed: \(error.localizedDescription, privacy: .public)")
+            if paused {
+                log.info("update download paused: no network")
+            } else {
+                log.error("update failed: \(error.localizedDescription, privacy: .public)")
+            }
             return .failed
         }
     }

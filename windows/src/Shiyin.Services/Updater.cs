@@ -106,6 +106,8 @@ public interface IUpdatePlatform
     void ApplyAndRestart(string version);
     /// <summary>計量付費連線（行動網路、熱點、漫遊、超過上限）：不在背景下載（R169.4）</summary>
     bool IsMetered => false;
+    /// <summary>這台電腦完全沒有網路（沒有任何連上的網路介面）：自動檢查、背景下載不開始，也不算失敗（R169.11）</summary>
+    bool IsOffline => false;
     /// <summary>拾音結束後套用、不重新開啟（R169.3）：呼叫完要馬上結束</summary>
     void ApplyOnExit(string version) { }
 }
@@ -165,6 +167,10 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
     public Task? Staging { get; private set; }
     /// <summary>錄音中、工作中多久看一次（測試改短）</summary>
     public TimeSpan Poll { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>沒有網路時自動檢查多久再看一次（R169.11）</summary>
+    public TimeSpan OfflinePoll { get; init; } = TimeSpan.FromMinutes(1);
+    /// <summary>啟動後多久做第一次自動檢查（測試改短）</summary>
+    public TimeSpan FirstCheckDelay { get; init; } = TimeSpan.FromSeconds(30);
 
     string? notes;
     string? offeredVersion;
@@ -224,16 +230,55 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
         Restore();
         try
         {
-            await Task.Delay(TimeSpan.FromSeconds(30), cancel);
+            await Task.Delay(FirstCheckDelay, cancel);
             while (!cancel.IsCancellationRequested)
             {
                 var last = settings.Double(LastCheckedKey) is double t ? DateTimeOffset.FromUnixTimeSeconds((long)t) : DateTimeOffset.MinValue;
-                if (DateTimeOffset.UtcNow - last > TimeSpan.FromHours(24)) await Check(userInitiated: false, cancel);
+                // 沒有網路：不檢查，一分鐘後再看（R169.11，同 Mac）
+                if (DateTimeOffset.UtcNow - last > TimeSpan.FromHours(24) && !await CheckAutomatically(cancel))
+                {
+                    await Task.Delay(OfflinePoll, cancel);
+                    continue;
+                }
                 await Task.Delay(TimeSpan.FromHours(1), cancel);
             }
         }
         catch (OperationCanceledException) { }
     }
+
+    /// <summary>自動檢查：這台電腦沒有網路、網路剛回來就不檢查，也不算檢查失敗（R169.11）。回傳有沒有檢查</summary>
+    public async Task<bool> CheckAutomatically(CancellationToken cancel = default)
+    {
+        if (platform.IsOffline)
+        {
+            // 每分鐘會再來一次：只在剛發現沒有網路時寫一行（紀錄是寫檔的）
+            if (!skippedOffline) Log.Info("update check skipped: offline");
+            skippedOffline = true;
+            return false;
+        }
+        if (skippedOffline)
+        {
+            // 網路剛回來（介面接上了、DNS 可能還沒好）：這次先不檢查，呼叫的人過一會再來（同 Mac）
+            skippedOffline = false;
+            Log.Info("update check deferred: network just back");
+            return false;
+        }
+        await Check(userInitiated: false, cancel);
+        return true;
+    }
+
+    /// <summary>
+    /// 背景的檢查、下載失敗是不是因為斷線（R169.11，同 Mac 的 Updater.isNetworkPause）：失敗的時候這台電腦沒有網路，不是更新壞了，不記進統計的失敗。
+    /// 只算連線類的：連不到、逾時、連線中斷（HttpIOException，或 IOException 裡面是 SocketException）。
+    /// 其他的 IOException（磁碟滿了、讀不到下載好的檔案）、驗證不過（UpdateException）照樣算；使用者按的也照樣算。
+    /// Windows 不另外看「睡著過」：這裡的統計沒有睡眠造成的失敗（design-windows §14.2）
+    /// </summary>
+    public static bool IsNetworkPause(Exception e, bool userInitiated, bool offline) =>
+        !userInitiated && offline && e is HttpRequestException or OperationCanceledException or HttpIOException
+            or IOException { InnerException: System.Net.Sockets.SocketException };
+
+    /// <summary>上一次自動檢查因為沒有網路沒做（R169.11）</summary>
+    bool skippedOffline;
 
     public async Task Check(bool userInitiated, CancellationToken cancel = default)
     {
@@ -293,6 +338,12 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
                 Set(staged ?? (State)new State.Failed(e.Message));
                 if (userInitiated && staged is not null) Offer(staged.Version, force: true);
             }
+            // 自動檢查失敗的時候沒有網路：不記檢查失敗（R169.11）
+            if (IsNetworkPause(e, userInitiated, platform.IsOffline))
+            {
+                Log.Info("update check paused: no network");
+                return;
+            }
             onEvent?.Invoke("checkFailed");
             Log.Error($"update check failed: {e.GetType().Name}");
         }
@@ -309,6 +360,7 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
             if (waitingInBackground) return;
             waitingInBackground = true;
         }
+        var waitedForNetwork = false;
         try
         {
             while (true)
@@ -320,6 +372,20 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
                     // 檢查決定先問了（清掉了）：不再自己下載（第十九次 code review）
                     if (backgroundVersion is null) { waitingInBackground = false; return; }
                     version = backgroundVersion;
+                }
+                // 沒有網路：不開始下載、不算失敗，同等錄音結束（R169.11，同 Mac）
+                if (platform.IsOffline && Current is not (State.Downloading or State.Installing) && staged?.Version != version)
+                {
+                    waitedForNetwork = true;
+                    await Task.Delay(Poll);
+                    continue;
+                }
+                // 網路剛回來：再等一輪，回頭全部重看（同 Mac）
+                if (waitedForNetwork)
+                {
+                    waitedForNetwork = false;
+                    await Task.Delay(Poll);
+                    continue;
                 }
                 // 等錄音的期間換成計量付費連線：不在背景下載，改成先問（R169.4，同 Mac）
                 if (platform.IsMetered && Current is not (State.Downloading or State.Installing) && staged?.Version != version)
@@ -445,16 +511,23 @@ public sealed class Updater(IUpdatePlatform platform, string publicKeyPem, AppSe
             // 下載更新的版本失敗：之前下載好的照樣是準備好（錯誤由呼叫的人提示）
             Set(staged ?? (State)new State.Failed(reason));
             // 取消的不算失敗（R149.1）；其他的記 failed 和原因（R149.4）
+            var paused = false;
             if (!canceled)
             {
-                onEvent?.Invoke("failed");
                 var key = FailureKey(e);
-                onEvent?.Invoke(key);
+                // 背景下載失敗的時候沒有網路：不記失敗（R169.11）；下面照樣約一小時後再試（那時沒有網路會等網路回來）
+                paused = IsNetworkPause(e, asked, platform.IsOffline);
+                if (!paused)
+                {
+                    onEvent?.Invoke("failed");
+                    onEvent?.Invoke(key);
+                }
                 // 背景下載連不到、中斷：約一小時後每小時的檢查再試（M§142.2）；簽章、SHA-256 不符的等 24 小時
                 if (!asked && key == "failedDownload" && e is not UpdateException)
                     settings.Set(LastCheckedKey, DateTimeOffset.UtcNow.AddHours(-23).ToUnixTimeSeconds());
             }
-            Log.Error($"update failed: {e.GetType().Name}");
+            if (paused) Log.Info("update download paused: no network");
+            else Log.Error($"update failed: {e.GetType().Name}");
             return reason;
         }
     }

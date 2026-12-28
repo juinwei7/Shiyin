@@ -5587,6 +5587,15 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - 版本會當成 `updates/` 底下的資料夾名稱、結束時腳本會刪那個資料夾：更新資訊的版本只收數字和點（`isPlainVersion`），取出的 app 自己的 `CFBundleShortVersionString` 要跟更新資訊的一樣（`make-dmg.sh` 從 Info.plist 寫進去），`restore()` 讀到的資料夾名稱也檢查（第九次 code review）。
 - 下載、SHA-256、掛載 DMG 取出 app、簽章、版本照 §12，做在 `tmp/<UUID>/`。都過了才搬到 `SHIYIN_HOME/updates/<版本>/Shiyin.staged`（不叫 `.app`：放好之後會留好幾天，叫 `.app` 的話 Launch Services、Spotlight 可能把它當成另一份拾音登記，同一個 bundle id、版本比較新，`shiyin://` 連結、「打開方式」會開到它；簽章照樣驗得過，換上時腳本複製成 `.app`。第三次 code review），資料夾叫 `<版本>@<這一份拾音的代號>`（路徑的 SHA-256 前 8 個字，`copyTag`）：同一個 `SHIYIN_HOME` 的兩份拾音下載同一版時各放各的，不會互相蓋掉、換完互相刪掉（第二十次 code review）；搬過位置的拾音接手原本那份放好的時候改名成自己的代號。旁邊寫 `manifest.json`（同更新資訊，下次打開時用）和 `target`（給哪一份拾音的路徑：同一個 `SHIYIN_HOME` 可能有兩份拾音，`restore()` 遇到另一份放的不動它、留給那一份結束時換，第十五次 code review）；自己放的只留這一版，其他的刪掉（`removeOwnStaged`：只刪 `target` 是自己或沒寫的；兩份放同一個版本時後放的蓋掉，另一份之後再下載，第十六次 code review）。「另一份的」只算那一份還用得到的（`belongsToOtherCopy`：`target` 那裡還有拾音、版本比放好的舊）；那一份被搬走、刪掉、已經是這一版以上就不算：`restore()` 當成自己的（拾音被搬到別的位置，就是這一份）、`target` 改記成自己，不然留在 `updates/` 永遠沒人刪（第十七次 code review）。先在暫存解好再搬：放到一半的不會被當成準備好。`tmp/` 每次啟動會清掉（`cleanUpPreviousRun`），所以要放在 `updates/`。
 - 背景下載失敗：不跳錯誤（`model.errorMessage` 只給手動的），狀態 `.failed` 只在設定看得到；連不到、HTTP 錯誤、下載中斷時把 `updateLastChecked` 改成 23 小時前，每小時的檢查約一小時後重試；SHA-256、簽章不符的等 24 小時（不要每小時重下載一個壞檔）。
+- 沒有網路、睡著（R169.11、D295）：闔著的 Mac 被系統叫醒幾秒時，每小時的迴圈剛好到期（`Task.sleep` 預設的時鐘睡著時照樣走），那時網路還沒接上就去檢查、下載，6.4.0 起每小時記一筆失敗。
+  - 剛醒來先等：每小時的迴圈照舊用牆上的時間，等的那一小時用 `SleepWatch` 看有沒有睡著過，睡過就是剛醒來，等到電腦「連續醒著」兩分鐘（`sleepAwake`）才看要不要檢查。使用者打開電腦 2～4 分鐘後檢查；闔著被叫醒的幾秒過不了兩分鐘，不會去試（被叫醒超過兩分鐘的照樣會做）。代價：每次只開不到 2～4 分鐘的電腦等不到這一次（闔著時累計到一半的，打開後走完還要整段重等；啟動 30 秒後的那次、手動檢查不受影響）。不把每小時整個改成醒著的時間：每天只醒著十分鐘的電腦要六天才看一次，失敗後「約一小時後再試」也會變成好幾天（第二輪 code review）。
+  - `sleepAwake(seconds:)`：`Task.sleep(for:clock: SuspendingClock())`（睡著時不走），等完用 `SleepWatch` 看這段期間有沒有睡過，睡過就整段重等。只用睡著就停的時鐘不夠：闔著時每次被叫醒幾秒會一直累計（這台 Mac 的 `pmset -g log`：12/21 起暗醒 168 次、多數 10 秒以下，約每小時 14 秒），一晚就滿兩分鐘、還是在某次被叫醒的幾秒裡到期（第三輪 code review）。啟動後的 30 秒、等網路的那幾段（60、30 秒）、等錄音結束的 30 秒都用它（錄音中電腦本來就醒著，等的長度不變）。
+  - 網路剛回來（上一次看是沒有）先不試：介面接上了、DNS 可能還沒好。`checkAutomatically()` 這一次回「沒檢查」，迴圈一分鐘後回頭重看（網路、是否已經檢查過都重讀）；背景下載的迴圈連續醒著十秒再回頭全部重看。
+  - 看網路：`Updater.currentNetwork()` 當場開一個 `NWPathMonitor` 看一次（最多等 2 秒，同原本看計量付費的那一段，現在一次回傳 `offline`、`metered`）。不用 `NetworkStatus`（一直開著的那一個）：剛醒來時它的值可能還是睡前的。`offline` 只算 `.unsatisfied`；`.requiresConnection`（隨選 VPN）照樣試，不然那些電腦永遠不會自動更新。
+  - 不開始：每小時的迴圈該檢查時先 `checkAutomatically()`，沒有網路就不檢查、每分鐘再看（紀錄只在剛發現沒有網路時寫一行）；`startBackground` 的迴圈下載前沒有網路就等（同等錄音，每 30 秒看一次，狀態留在 `.available`）。手動檢查、使用者按的下載不看。
+  - 不算失敗：`check`、`stage` 開始時記 `SleepWatch`（`ContinuousClock`、`SuspendingClock` 各記一個時間點，前者睡著照樣走、後者睡著就停，差超過 3 秒就是睡過；2026-12-28 在這台 Mac 上比過系統的兩個時鐘，開機以來差 70 小時）。背景的失敗是 `URLError`、而且睡過或這時沒有網路（`isNetworkPause`）：不記 `checkFailed`、`failed`，紀錄寫「paused」。其他照舊：狀態 `.failed`（設定頁看得到原因）、`updateLastChecked` 改成 23 小時前，約一小時後再試。`UpdateError.http`、SHA-256、簽章不符不是 `URLError`，照樣記。
+  - `stage` 失敗時看網路要等（最多 2 秒），放在收拾之前：這時狀態還是下載中、`download` 還在，別的地方不會開始另一次下載；手動檢查可能在這期間接手（`joinRunningDownload`），所以「使用者按的」等完才讀。不是 `URLError`、被錄音停下、已經是使用者按的下載都不等，照原本一步做完；`check` 的手動檢查也不進這一段（選單的「檢查更新…」回來馬上讀狀態）。
+  - `currentNetwork()` 用完把 `pathUpdateHandler` 設成 nil：回呼抓著監看、監看抓著回呼，沒有網路時每 30、60 秒看一次，不拿掉會一直留著。
 - 準備好（`.ready`）之後：`relaunch` 的直接 `restartNow()`；其他的等錄音、轉錄、整理都結束（每 30 秒看一次）再跳 `.ready` 的彈窗，同一版這次執行只跳一次（`offeredVersion`）。
 
 ### 142.3 彈窗、設定、主視窗
@@ -5620,16 +5629,21 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 
 ### 142.5 統計（R169.9）
 
-`UsageStats.updateEvent`：`started` 在每次開始下載（背景的也算）、`prompted` 在跳出 `.available` 或 `.ready` 的彈窗、`later` 在兩種彈窗按「稍後」；失敗照 §125.2 分原因，被錄音停下來的不記。後台不用改。
+`UsageStats.updateEvent`：`started` 在每次開始下載（背景的也算）、`prompted` 在跳出 `.available` 或 `.ready` 的彈窗、`later` 在兩種彈窗按「稍後」；失敗照 §125.2 分原因，被錄音停下來的不記；背景的檢查、下載被睡眠、斷線打斷的也不記（R169.11、§142.2），`started` 照樣記。後台不用改。看更新健不健康：6.4.2 以前的版本 `failedDownload`、`checkFailed` 包含闔著的電腦，要跟「後來有沒有下載成功」（`update_started > update_failed` 的那一天）一起看；有 R169.11 的版本被打斷的下載只記 `started`，「開始比失敗多」不再代表下載成功，改看 `prompted`（準備好了才問）和版本分布。
 
 ### 142.6 Windows（design-windows §14.2）
 
-同樣的狀態和規則，Velopack 的做法：`DownloadUpdatesAsync` 下載、照舊驗證更新金鑰 → `Ready`；結束時（`App.Quit` 存好、停好工作之後）`WaitExitThenApplyUpdates(asset, silent: true, restart: false)`；「重新開啟並更新」是原本的 `ApplyUpdatesAndRestart`。計量付費連線用 `NetworkInformation.GetInternetConnectionProfile().GetConnectionCost()`（`NetworkCostType` 是 `Fixed`、`Variable`，或漫遊、超過上限）。Velopack 啟動時自動套用關掉（還沒驗證簽章的更新檔不能被套用）；驗證過的版本記在設定。Windows 關機、登出時不會經過「結束拾音」：下次打開時主視窗出來之前先套用驗證過的那一版並重開（同一版只試一次），當機、強制結束後也一樣（design-windows §14.2）。
+同樣的狀態和規則，Velopack 的做法：`DownloadUpdatesAsync` 下載、照舊驗證更新金鑰 → `Ready`；結束時（`App.Quit` 存好、停好工作之後）`WaitExitThenApplyUpdates(asset, silent: true, restart: false)`；「重新開啟並更新」是原本的 `ApplyUpdatesAndRestart`。計量付費連線用 `NetworkInformation.GetInternetConnectionProfile().GetConnectionCost()`（`NetworkCostType` 是 `Fixed`、`Variable`，或漫遊、超過上限）。Velopack 啟動時自動套用關掉（還沒驗證簽章的更新檔不能被套用）；驗證過的版本記在設定。沒有網路（R169.11）：`IUpdatePlatform.IsOffline`，規則同 Mac，不看睡眠（design-windows §14.2）。Windows 關機、登出時不會經過「結束拾音」：下次打開時主視窗出來之前先套用驗證過的那一版並重開（同一版只試一次），當機、強制結束後也一樣（design-windows §14.2）。
 
 ### 142.7 驗證
 
 - 單元測試（`swift test`，`UpdaterTests`）：目標裡跑著 `--mcp` 的照樣換；`Updater.action`（找到新版怎麼做）；替換腳本用暫存資料夾跑（假的目標 app 放在有空白、中文的資料夾，放好的新版，已經結束的 pid）：換好、不重新打開、`.update-new`、備份、放好的都刪掉；目標的 `Contents/MacOS/` 裡有程式在跑（用 clang 編一個會等的小程式；複製 `/bin/sleep` 會被系統殺掉）時不換、放好的留著；資料夾不能寫入時舊版在原位、放好的留著。
 - 端對端（§112.3 的做法，複本和假新版都寫 `ShiyinDebugHome`、`ShiyinDebugChannel`）：DEBUG 的 `autocheck`（等於自動檢查）→ 狀態 `.ready`、沒有彈窗以外的提示 → `shiyinctl quit` → 目標換成新版、沒有重新打開；再一次用「重新開啟並更新」→ 換好、重新打開、讀的是暫存資料夾；錄音中 `autocheck` 不下載、停錄後才下載；`metered on`（DEBUG 假裝行動網路）→ 跳 `.available`。
+- 沒有網路、睡著（R169.11，2026-12-28）：單元測試 `testNetworkPause`、`testSleepWatch`。端對端用 `shiyinctl updateoffline on|off`（DEBUG 假裝沒有網路，只影響更新；`-debugOffline YES` 是 `NetworkStatus` 的、不影響更新）、啟動參數 `-updateLastChecked never`（不是日期，這次執行讀的時候每次都算該檢查了；**寫照樣會寫進共用設定**——檢查成功、背景下載失敗、結束時都會寫，測完照 §112.3 還原）、慢慢送的伺服器（`scripts/dev/slow-http-server.py`）、`usageurl` 開統計後讀 `usage.json`：
+  - 沒有網路：啟動 30 秒後紀錄寫「update check skipped: offline」，伺服器沒收到請求、統計沒有東西；`updateoffline off` 後兩分鐘內自己檢查（下一輪寫「update check deferred: network just back」先跳過、再下一輪才檢查）、下載到 `.ready`，統計只有 `started`、`prompted`。
+  - 背景下載到一半 `updateoffline on` 再停掉伺服器：狀態「網路連線中斷。」，統計只有 `started`；有網路時同樣停掉：多 `failed`、`failedDownload`。
+  - 檢查到一半（每秒 10 個位元組的伺服器）`updateoffline on` 再停掉：不記 `checkFailed`；有網路、伺服器連不到：記；沒有網路時手動檢查：照樣試、照樣記。
+  - 沒驗到：真的讓 Mac 睡著（使用者在用這台電腦）。
 
 ## 143. 一鍵加到更多 AI 工具（R170，D278，2026-12-22）
 
@@ -6014,3 +6028,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D289 | Windows 沒有輸出裝置時，錄音先不交給播放器（W§2，2026-12-25） | 照樣交（原本）：每點一場會議畫面停 2～4 秒；在背景換來源：播放器的動作是排著做的，接著按播放、跳轉照樣卡在那裡等；換一套播放（WASAPI）：變速要保持音高得自己做 |
 | D290 | 雲端紀錄、iCloud 同時開：一邊換了錄音，等這台下載好再傳到另一邊（§124.7，2026-12-25） | 先傳內容、錄音下載好再把另一邊標成要上傳：兩台 Mac 各從一邊下載時，兩份錄音會一直互相傳；內容、錄音分開傳：雲端一場只有一個版本，別台拿到的還是對不上的那一份 |
 | D291 | 內容的寬度不加設定，跟著視窗：整欄最寬 1,000 點（乘文字大小），視窗更寬就置中；標題、搜尋列、內容同一欄（R175、§147，2026-12-27） | 設定裡加「內容寬度」（標準／寬／填滿）：使用者說「自動，不要一堆設定，很麻煩」；填滿整個視窗：右邊 1,680 點寬時逐字稿一行超過 100 個中文字；上限加大、照舊靠左：空白還是全在右邊；只有內容置中、標題和搜尋列照舊整個寬：左邊對不齊，右邊的選單離內容很遠；播放條也收進欄裡：議題帶和波形變短，比較難點 |
+| D295 | 背景的檢查、下載：沒有網路就不試，被睡眠、斷線打斷的不算失敗；重試的間隔不變（R169.11、§142.2，2026-12-28） | 照舊每次都記：6.4.0 起闔著的 Mac 每小時記一筆，12/25、12/26 一天 44、68 次（平常約 9 次），蓋住真的失敗；39 台有 36 台後來都下載成功。失敗後網路一回來就馬上重新下載：闔著的電腦每次被叫醒都從頭下載 36 MB，比現在（一小時最多一次）更花流量，要先做「闔著不下載」或續傳才能改。看錯誤碼（「沒有連線」）不看當場的網路：防火牆擋住的也會回同一個錯誤，那是真的更新不了。照舊用牆上時間的計時器、只靠「沒有網路就不試」：剛醒來介面接上了、DNS 還沒好的那幾秒照樣會失敗，所以醒來後等到連續醒著兩分鐘才試；每小時整個改成只算醒著的時間：每天只開十分鐘的電腦要六天才檢查一次；只把那兩分鐘改成醒著的時間、不要求連續：闔著時被叫醒的幾秒會累計，一晚就到期。Windows 用「有沒有網際網路」（NCSI）：公司網路擋掉探測時一直說沒有，自動更新會整個停掉；Windows 看預設閘道（同 `NetworkStatus`）：撥接、行動網卡、只走代理的網路可能沒有閘道，誤判的電腦永遠不會自動更新，所以只看有沒有任何連上的網路介面，寧可漏判（有虛擬網卡的電腦照原本的做）；Windows 不看睡眠：統計沒有這個現象（12/25～27 每天 0～4 次） |

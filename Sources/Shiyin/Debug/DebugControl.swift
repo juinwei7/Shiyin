@@ -1717,8 +1717,9 @@ enum DebugControl {
         // 更新（R10.6）
         case "setupdateurl": UserDefaults.standard.set(args.count > 1 && args[1] != "-" ? args[1] : nil, forKey: Updater.urlKey)
         case "checkupdate": Task { await model.updater.check(userInitiated: true) }
-        case "autocheck": Task { await model.updater.check(userInitiated: false) }   // 等於自動檢查（R169.1：背景下載、準備好才問）
+        case "autocheck": Task { await model.updater.checkAutomatically() }   // 等於自動檢查（R169.1：背景下載、準備好才問）
         case "metered": Updater.debugMetered = args.count > 1 ? (args[1] == "on" ? true : args[1] == "off" ? false : nil) : nil   // metered on|off|auto：假裝是行動網路（R169.4）
+        case "updateoffline": Updater.debugOffline = args.count > 1 ? (args[1] == "on" ? true : args[1] == "off" ? false : nil) : nil   // updateoffline on|off|auto：假裝沒有網路（R169.11）
         case "restartupdate": model.updater.restartNow()   // 等於按「重新開啟並更新」
         case "poweroff":   // 只送「要關機、登出了」的通知（不真的結束）：更新的詢問要收起來（design §142.4）
             NSWorkspace.shared.notificationCenter.post(name: NSWorkspace.willPowerOffNotification, object: NSWorkspace.shared)

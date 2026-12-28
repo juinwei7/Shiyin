@@ -1424,6 +1424,20 @@ public sealed class AppTests : IDisposable
         public bool AppliedOnExit { get; private set; }
         public bool Deleted { get; private set; }
         public bool IsMetered { get; set; }
+        public bool IsOffline
+        {
+            get { if (!offline) OnlineReads++; return offline; }
+            set { offline = value; if (value) OnlineReads = 0; }
+        }
+        bool offline;
+        /// <summary>上次沒有網路之後，被問了幾次「有沒有網路」而回答「有」（背景下載在網路剛回來時要多看一輪，R169.11）</summary>
+        public int OnlineReads { get; private set; }
+        /// <summary>開始下載的那一刻的 OnlineReads</summary>
+        public int OnlineReadsAtDownload { get; private set; }
+        /// <summary>檢查了幾次（沒有網路時不該檢查）</summary>
+        public int Checks { get; private set; }
+        /// <summary>下載時丟的例外（例如連線中斷的 IOException）；丟之前先叫 OnProgress</summary>
+        public Exception? DownloadError { get; set; }
         /// <summary>每次回報進度時（測試在這裡開始錄音）</summary>
         public Action? OnProgress { get; set; }
         /// <summary>檢查時找到的版本（測試中途換成更新的）</summary>
@@ -1434,6 +1448,7 @@ public sealed class AppTests : IDisposable
         public Exception? CheckError { get; set; }
         public async Task<(string Version, string? Notes)?> Check(CancellationToken cancel)
         {
+            Checks++;
             if (CheckGates.TryDequeue(out var gate)) await gate;
             if (CheckError is { } error) throw error;
             return (Found, "說明");
@@ -1441,6 +1456,8 @@ public sealed class AppTests : IDisposable
         public async Task<IReadOnlyDictionary<string, string>> Download(string v, Action<int> progress, CancellationToken cancel)
         {
             Downloads++;
+            OnlineReadsAtDownload = OnlineReads;
+            if (DownloadError is { } failure) { OnProgress?.Invoke(); throw failure; }
             Present.Add(v);
             foreach (var p in progressSteps ?? []) { OnProgress?.Invoke(); progress(p); }
             if (gate is not null) await gate.WaitAsync(cancel);
@@ -1567,6 +1584,130 @@ public sealed class AppTests : IDisposable
         busy = true;
         Assert.Contains("進行中", await updater.Install("3.6.1"));
         Assert.Equal(["started", "failed", "failedBusy"], events);
+    }
+
+    /// <summary>
+    /// 沒有網路時自動檢查、背景下載不開始；斷線造成的失敗不記進統計，照樣約一小時後再試（R169.11，同 Mac）。
+    /// 手動檢查、使用者按的下載照樣試、照樣記；有網路還是連不到、驗證不過的照樣記
+    /// </summary>
+    [Fact]
+    public async Task OfflineIsNotAnUpdateFailure()
+    {
+        var events = new List<string>();
+        var recording = false;
+        var platform = SignedUpdates(out var publicKey);
+        var settings = AppSettings.InMemory();
+        var ready = 0;
+        Updater Make()
+        {
+            var made = new Updater(platform, publicKey, settings, () => false, events.Add, () => recording) { Poll = TimeSpan.FromMilliseconds(20) };
+            made.ReadyToRestart += (_, _) => ready++;
+            return made;
+        }
+        var updater = Make();
+
+        // 自動檢查：沒有網路就不檢查，什麼都不記、上次檢查的時間也不動
+        platform.IsOffline = true;
+        Assert.False(await updater.CheckAutomatically());
+        Assert.Equal(0, platform.Checks);
+        Assert.Empty(events);
+        Assert.Null(settings.Double("updateLastChecked"));
+
+        // 檢查到一半斷線：不記檢查失敗；手動檢查照樣記
+        platform.CheckError = new HttpRequestException("offline");
+        await updater.Check(userInitiated: false);
+        Assert.Empty(events);
+        Assert.IsType<Updater.State.Failed>(updater.Current);
+        await updater.Check(userInitiated: true);
+        Assert.Equal(["checkFailed"], events);
+        // 網路剛回來的那一次先不檢查（DNS 可能還沒好），下一次才檢查；有網路還是連不到：照樣記
+        events.Clear();
+        platform.IsOffline = false;
+        Assert.False(await updater.CheckAutomatically());
+        Assert.Equal(2, platform.Checks);
+        Assert.Empty(events);
+        Assert.True(await updater.CheckAutomatically());
+        Assert.Equal(["checkFailed"], events);
+        Assert.Equal(3, platform.Checks);
+
+        // 背景下載：等錄音的期間斷線，錄完不開始下載；網路回來才下載
+        events.Clear();
+        platform.CheckError = null;
+        recording = true;
+        await updater.Check(userInitiated: false);
+        platform.IsOffline = true;
+        recording = false;
+        await Task.Delay(120);
+        Assert.Equal(0, platform.Downloads);
+        Assert.Empty(events);
+        Assert.IsType<Updater.State.Available>(updater.Current);
+        platform.IsOffline = false;
+        await updater.Staging!;
+        Assert.Equal("3.6.1", updater.StagedVersion);
+        Assert.Equal(1, platform.Downloads);
+        // 網路剛回來的那一輪不下載，多看一輪還有網路才開始（看了兩次）
+        Assert.Equal(2, platform.OnlineReadsAtDownload);
+        // 下載好會問一次「準備好了」（在執行緒池上）：等它問完再比，後面清掉時才不會晚到一筆
+        await Until(() => ready == 1);
+        Assert.Equal(["started", "prompted"], events);
+
+        // 背景下載到一半斷線：不記失敗，約一小時後再試
+        events.Clear();
+        platform.Present.Clear();
+        settings = AppSettings.InMemory();
+        updater = Make();
+        platform.DownloadError = new IOException("connection reset", new System.Net.Sockets.SocketException());
+        platform.OnProgress = () => platform.IsOffline = true;
+        await updater.Check(userInitiated: false);
+        await updater.Staging!;
+        Assert.Equal(["started"], events);
+        Assert.IsType<Updater.State.Failed>(updater.Current);
+        var sinceChecked = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - settings.Double("updateLastChecked")!.Value;
+        Assert.InRange(sinceChecked, 23 * 3600 - 5, 23 * 3600 + 5);
+
+        // 使用者按的下載失敗：沒有網路也照樣記
+        events.Clear();
+        Assert.Equal("connection reset", await updater.Install("3.6.1"));
+        Assert.Equal(["started", "failed", "failedDownload"], events);
+
+        // 有網路、背景下載失敗：照樣記
+        events.Clear();
+        platform.OnProgress = null;
+        platform.IsOffline = false;
+        await updater.Check(userInitiated: false);
+        await updater.Staging!;
+        Assert.Equal(["started", "failed", "failedDownload"], events);
+
+        // 每小時的迴圈：沒有網路時一直不檢查（每隔一小段再看），網路回來就自己檢查
+        var looped = SignedUpdates(out var loopKey);
+        looped.Found = "3.6.0";
+        looped.IsOffline = true;
+        var loop = new Updater(looped, loopKey, AppSettings.InMemory(), () => false)
+            { FirstCheckDelay = TimeSpan.Zero, OfflinePoll = TimeSpan.FromMilliseconds(20) };
+        using var stop = new CancellationTokenSource();
+        var running = loop.RunAutomaticChecks(stop.Token);
+        await Task.Delay(150);
+        Assert.Equal(0, looped.Checks);
+        looped.IsOffline = false;
+        await Until(() => looped.Checks == 1);
+        // 檢查過了（沒有新版）：迴圈回到一小時看一次，不會一直檢查
+        await Task.Delay(100);
+        Assert.Equal(1, looped.Checks);
+        Assert.IsType<Updater.State.UpToDate>(loop.Current);
+        stop.Cancel();
+        await running;
+
+        // 只算連線類的：驗證不過、Velopack 自己的例外，就算剛好沒有網路也照樣算
+        Assert.True(Updater.IsNetworkPause(new HttpRequestException("x"), userInitiated: false, offline: true));
+        Assert.True(Updater.IsNetworkPause(new TaskCanceledException("timeout"), userInitiated: false, offline: true));
+        Assert.False(Updater.IsNetworkPause(new HttpRequestException("x"), userInitiated: false, offline: false));
+        Assert.False(Updater.IsNetworkPause(new HttpRequestException("x"), userInitiated: true, offline: true));
+        Assert.True(Updater.IsNetworkPause(new HttpIOException(HttpRequestError.ResponseEnded), userInitiated: false, offline: true));
+        // 磁碟滿了、讀不到下載好的檔案也是 IOException：不是連線的問題
+        Assert.False(Updater.IsNetworkPause(new IOException("disk full"), userInitiated: false, offline: true));
+        Assert.False(Updater.IsNetworkPause(new InvalidOperationException("velopack"), userInitiated: false, offline: true));
+        Assert.False(Updater.IsNetworkPause(new UpdateException("sha", UpdateFailure.Download), userInitiated: false, offline: true));
+        Assert.False(Updater.IsNetworkPause(new UpdateException("sig", UpdateFailure.Signature), userInitiated: false, offline: true));
     }
 
     /// <summary>找到新版怎麼做（R169、M§142.1）：同 Mac 的 UpdaterTests.testNewVersionAction（Windows 沒有「不能寫入」）</summary>

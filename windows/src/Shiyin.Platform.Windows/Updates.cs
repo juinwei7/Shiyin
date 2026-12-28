@@ -84,6 +84,32 @@ public sealed class VelopackUpdates : IUpdatePlatform
     }
 
     /// <summary>
+    /// 完全沒有網路（R169.11）：沒有任何連上的網路介面（飛航模式、沒接線、Wi-Fi 沒連上）。寧可漏判、不能誤判成沒有網路
+    /// （誤判的電腦永遠不會自動更新）：
+    /// 不用 Windows 的「有沒有網際網路」（公司網路擋掉它的探測時會一直說沒有）；不看預設閘道（撥接、行動網卡、只走代理的網路可能沒有）。
+    /// 所以裝了 WSL、Hyper-V、虛擬機軟體的電腦（虛擬網卡一直連著）關了 Wi-Fi 也算有網路，照原本的做。
+    /// 自己列舉：GetIsNetworkAvailable 讀不到時是回「沒有」。讀不到當成有網路
+    /// </summary>
+    public bool IsOffline
+    {
+        get
+        {
+            try
+            {
+                return !System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces().Any(n =>
+                    n.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up
+                    && n.NetworkInterfaceType is not (System.Net.NetworkInformation.NetworkInterfaceType.Loopback
+                        or System.Net.NetworkInformation.NetworkInterfaceType.Tunnel));
+            }
+            catch (Exception e)
+            {
+                Log.Error($"network availability unavailable: {e.GetType().Name}");
+                return false;
+            }
+        }
+    }
+
+    /// <summary>
     /// 計量付費連線（R169.4、M§142.6）：網路的費用是固定上限或依用量計費，或漫遊、超過上限。讀不到當成不是
     /// </summary>
     public bool IsMetered

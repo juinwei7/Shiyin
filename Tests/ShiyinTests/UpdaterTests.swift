@@ -53,6 +53,38 @@ final class UpdaterTests: ShiyinTestCase {
         XCTAssertEqual(Updater.copyTag("/Applications/拾.app"), Updater.copyTag("/Applications/拾.app"))
     }
 
+    /// 背景的檢查、下載被睡眠、斷線打斷的不算失敗（R169.11）：只算連線類的錯誤、只算背景的
+    func testNetworkPause() {
+        let lost = URLError(.networkConnectionLost)
+        func paused(_ error: Error, user: Bool = false, offline: Bool = false, slept: Bool = false) -> Bool {
+            Updater.isNetworkPause(error, userInitiated: user, offline: offline, slept: slept)
+        }
+        XCTAssertTrue(paused(lost, offline: true))
+        XCTAssertTrue(paused(lost, slept: true))
+        XCTAssertTrue(paused(URLError(.timedOut), slept: true))
+        // 有網路、沒睡著還是連不到：真的失敗
+        XCTAssertFalse(paused(lost))
+        XCTAssertFalse(paused(URLError(.notConnectedToInternet)))
+        // 使用者按的照樣算（他在等結果）
+        XCTAssertFalse(paused(lost, user: true, offline: true, slept: true))
+        // 伺服器回錯誤碼、下載的檔案不對、簽章不符：就算剛好沒有網路也照樣算
+        XCTAssertFalse(paused(Updater.UpdateError.http(503), offline: true, slept: true))
+        XCTAssertFalse(paused(Updater.UpdateError.checksum, offline: true))
+        XCTAssertFalse(paused(Updater.UpdateError.signature("x"), slept: true))
+        XCTAssertFalse(paused(CancellationError(), offline: true))
+        // 沒算成失敗的還是歸在「下載」，分類本身不變（R149.4）
+        XCTAssertEqual(Updater.failureReason(lost), .download)
+    }
+
+    /// 睡著過：會繼續走的時鐘比睡著就停的多走超過 3 秒；差一點點（兩次讀時鐘之間）不算
+    func testSleepWatch() {
+        XCTAssertFalse(Updater.SleepWatch.slept(wall: .seconds(60), awake: .seconds(60)))
+        XCTAssertFalse(Updater.SleepWatch.slept(wall: .milliseconds(20_500), awake: .seconds(20)))
+        XCTAssertTrue(Updater.SleepWatch.slept(wall: .seconds(3600), awake: .seconds(12)))
+        XCTAssertTrue(Updater.SleepWatch.slept(wall: .seconds(24), awake: .seconds(20)))
+        XCTAssertFalse(Updater.SleepWatch().slept)
+    }
+
     func testNewVersionAction() {
         func action(staged: String? = nil, user: Bool = false, recording: Bool = false, canReplace: Bool = true, metered: Bool = false) -> Updater.NewVersionAction {
             Updater.action(for: "9.1.0", staged: staged, userInitiated: user, recording: recording, canReplace: canReplace, metered: metered)
