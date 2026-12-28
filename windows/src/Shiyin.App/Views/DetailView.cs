@@ -8,6 +8,7 @@ using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Notes;
 using Shiyin.Services;
+using Shiyin.Transcribe;
 using Shiyin.Services.Capture;
 
 namespace Shiyin.App.Views;
@@ -250,7 +251,7 @@ public sealed class DetailView
             MeetingStatus.Transcribing t => $"transcribing|{t.Stage}|{t.Progress is null}|{running?.Server is not null}|{running?.Server?.Waiting}|{running?.Server?.Queued}|{running?.Server?.Upgrade}",
             MeetingStatus.Failed f => $"failed|{f.Kind}|{f.Error}",
             _ => $"{state.GetType().Name}|{running?.Job.Kind}|{running?.Provider}|{Detail.LatestJob?.Kind}|{window.State.QueuePosition(id)}",
-        } + "|" + helpers + "|" + (window.State.HelperResult is { } result && result.MeetingId == id ? result.Text : "");
+        } + "|" + helpers + "|" + CloudSpeedKey(id) + "|" + (window.State.HelperResult is { } result && result.MeetingId == id ? result.Text : "");
     }
 
     public void FocusSearch() => transcript.FocusSearch();
@@ -668,13 +669,15 @@ public sealed class DetailView
 
     /// <summary>狀態列：左邊的說明放中間那欄（長的會換行），跟右邊的按鈕上下置中</summary>
     /// <param name="lines">說明在幾行內放不下，按鈕就換到下一行（BannerPanel）；0 是只在說明太窄時才換</param>
-    Border Banner(UIElement left, UIElement? right, Brush background, int lines = 0)
+    /// <param name="below">同一個底色下面再一行（轉得慢時推薦雲端，R176）</param>
+    Border Banner(UIElement left, UIElement? right, Brush background, int lines = 0, UIElement? below = null)
     {
         if (left is FrameworkElement l) l.VerticalAlignment = VerticalAlignment.Center;
         if (right is FrameworkElement rr) rr.VerticalAlignment = VerticalAlignment.Center;
         // 說明太窄時按鈕換到下面一行（BannerPanel，M§22.2）
         var bar = right is FrameworkElement r ? new BannerPanel(left, r, 12, lines) : (FrameworkElement)left;
         // 對比主題時沒有底色、一圈細框（Ui.Tinted）
+        if (below is not null) bar = Ui.Column(8, bar, below);
         return Ui.Tinted(new Border { Child = bar, Padding = new Thickness(14, 8, 14, 8), CornerRadius = new CornerRadius(8) }, background);
     }
 
@@ -703,7 +706,7 @@ public sealed class DetailView
         Button Local() => Ui.Button(L.T("改在這台電腦轉錄"), () => host.Runner.TranscribeLocally(id));
         var warm = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xB9, 0x7F, 0x06));
         // 會議的狀態：說明兩行內放不下（失敗的原因三行）按鈕就換到下一行（同 Mac 的 BannerLayout，M§22.2）
-        Border StatusRow(UIElement left, UIElement? right, Brush background, int lines = 2) => Banner(left, right, background, lines);
+        Border StatusRow(UIElement left, UIElement? right, Brush background, int lines = 2, UIElement? below = null) => Banner(left, right, background, lines, below);
         switch (state)
         {
             case MeetingStatus.Queued when Detail.LatestJob?.Kind == JobKind.Download:
@@ -732,6 +735,10 @@ public sealed class DetailView
                 // 免費方案在拾音雲端排隊、前面有人（R167.2）：多「訂閱優先轉錄…」
                 return StatusRow(Ui.Split(new SymbolIcon(Symbol.Clock) { VerticalAlignment = VerticalAlignment.Top }, statusLiveText, 10),
                     Ui.Row(8, Local(), queued.Upgrade ? Ui.Button(L.T("訂閱優先轉錄…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
+            case MeetingStatus.Transcribing when host.CloudSpeed.For(id) == CloudSpeed.Row.Switching:
+                // 按了改用雲端，等這台電腦停下來（R176.4）：還寫「轉錄中 14%」像按了沒反應
+                return StatusRow(Ui.Split(new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center },
+                    Ui.Text(L.T("正在改用拾音雲端轉錄…"), 13), 10), Cancel(), warm);
             case MeetingStatus.Transcribing t:
                 // 說明拿得到寬度（放不下時換行）、進度條先從 160 縮到 60（同 Mac，M§22.2）。原本是橫的 StackPanel：
                 // 英文「Transcribing on the enterprise server 15%, about 15 min left」直接被切掉，進度條整個看不到
@@ -739,7 +746,7 @@ public sealed class DetailView
                 statusLiveText = Ui.Text(TranscribingText(t.Progress, t.Stage, running?.Remaining) + NoteSuffix(running), 13);
                 return StatusRow(new ShrinkRow(10, 0, statusLiveText, (UIElement?)statusLiveProgress ?? new ProgressRing { IsActive = true, Width = 16, Height = 16 })
                               { Elastic = statusLiveProgress is null ? -1 : 1 },
-                    running?.Server is not null ? Ui.Row(8, Local(), Cancel()) : Cancel(), warm);
+                    running?.Server is not null ? Ui.Row(8, Local(), Cancel()) : Cancel(), warm, below: CloudSpeedRow(id));
             case MeetingStatus.Summarizing:
                 var provider = running?.Provider?.ShortLabel() ?? "";
                 var text = running?.Job.Kind == JobKind.Revise ? L.F("正在用 %@ 依你的回答修正會議紀錄…", provider) : L.F("正在用 %@ 整理會議紀錄…", provider);
@@ -809,6 +816,84 @@ public sealed class DetailView
             return Banner(Ui.Split(new SymbolIcon(Symbol.Accept) { Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top }, Ui.Text(result.Text, 13, color: Ui.Secondary, maxLines: 3), 10),
                 Ui.Button(L.T("知道了"), () => { window.State.HelperResult = null; UpdateStatus(); }), Ui.Subtle);
         return null;
+    }
+
+    // MARK: 轉得慢時推薦用拾音雲端轉錄（R176、M§148、W§11.95）
+
+    /// <summary>這一行的樣子變了才重畫狀態列</summary>
+    string CloudSpeedKey(long id)
+    {
+        var row = host.CloudSpeed.For(id);
+        return row == CloudSpeed.Row.None ? "" : $"speed:{row}|{host.CloudSpeed.Current?.Text}|{AccountSignIn.Busy}";
+    }
+
+    /// <summary>轉錄中那一條的第二行：推薦、在瀏覽器登入中、改不過去的原因；沒有要說的是 null</summary>
+    FrameworkElement? CloudSpeedRow(long id)
+    {
+        static TextBlock Line(string text) => Ui.Text(text, 13, color: Ui.Secondary);
+        static BannerPanel Row(FrameworkElement left, FrameworkElement right)
+        {
+            left.VerticalAlignment = right.VerticalAlignment = VerticalAlignment.Center;
+            return new BannerPanel(left, right, 12, 2);
+        }
+        switch (host.CloudSpeed.For(id))
+        {
+            case CloudSpeed.Row.Offer:
+                host.Usage.CloudSpeedShown();   // R176.10：一天只記一次
+                var use = Ui.Button(L.T("用拾音雲端轉錄…"), () => _ = ConfirmCloudSpeed(id));
+                use.IsEnabled = AccountSignIn.Busy is null;
+                return Row(Line(L.T("這台電腦轉得比較慢，拾音雲端通常幾分鐘就好。")),
+                    // 別的地方的「不用」是這次不用（Not Now），這裡是之後都不再出現
+                    Ui.Row(8, use, Ui.Button(MeetingLanguages.Ui("不用", "No Thanks"), () => { host.CloudSpeed.Dismiss(); UpdateStatus(); })));
+            case CloudSpeed.Row.SigningIn:
+                var ring = new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center };
+                // 登入完、問方案還剩多少的那一兩秒沒有東西可以取消
+                if (AccountSignIn.Busy is null) return Ui.Split(ring, Line(L.T("正在確認方案的用量…")), 8, GridLength.Auto);
+                return Row(Ui.Split(ring, Line(L.T("在瀏覽器登入中…這台電腦會先接著轉。")), 8, GridLength.Auto),
+                    // 上面一行的「取消」是取消轉錄，這裡寫清楚只取消登入
+                    Ui.Button(L.T("取消登入"), () => AccountSignIn.Cancel(host)));
+            case CloudSpeed.Row.Problem when host.CloudSpeed.Current is { } problem:
+                return Row(Line(problem.Text), Ui.Row(8,
+                    problem.Upgrade ? Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)) : null,
+                    problem.Devices && AccountSignIn.DevicesPage(AccountSignIn.Target.Cloud) is { } page
+                        ? Ui.Button(L.T("管理已登入的電腦…"), () => _ = Windows.System.Launcher.LaunchUriAsync(page)) : null,
+                    Ui.Button(L.T("知道了"), () => { host.CloudSpeed.Acknowledge(id); UpdateStatus(); })));
+            default: return null;
+        }
+    }
+
+    /// <summary>
+    /// 「用拾音雲端轉錄…」的確認（R176.3）：字少；確認之前什麼都不送。勾了「之後的會議也用」的，等雲端真的收了這場才改設定。
+    /// 確認之後這台電腦照樣在轉，登入、方案都過了才換過去（R176.4）；控制通道的 cloudspeed 也用這個
+    /// </summary>
+    public async Task ConfirmCloudSpeed(long meetingId)
+    {
+        if (host.CloudSpeed.For(meetingId) != CloudSpeed.Row.Offer || AccountSignIn.Busy is not null || host.Runner.ShownJob(meetingId)?.AudioSeconds is not double seconds) return;
+        host.Usage.CloudSpeed(UsageStats.CloudSpeedStep.Tapped);
+        bool SignedIn() => host.Enterprise.IsCloud && host.Enterprise.IsSignedIn;
+        var signedIn = SignedIn();
+        var left = host.CloudSpeed.Room()?.MinutesLeft;
+        var plan = signedIn
+            ? left is long minutes ? L.F("會用掉方案的 %lld 分鐘，這個月還剩 %lld 分鐘。", CloudSpeedOffer.Minutes(seconds), minutes) : null
+            : left is long free ? L.F("免費註冊，每個月有 %lld 分鐘。接下來會在瀏覽器登入。", free) : L.T("接下來會在瀏覽器登入，沒有帳號可以免費註冊。");
+        var confirmed = await Dialogs.ConfirmCloudSpeed(window, plan, signedIn);
+        if (confirmed is not bool always) return;
+        host.Usage.CloudSpeed(UsageStats.CloudSpeedStep.Confirmed);
+        // 看確認視窗的時候這台電腦剛好轉完、被取消了：用轉好的，不要再開瀏覽器叫人登入
+        if (host.Runner.ShownJob(meetingId) is not { Here: true }) { UpdateStatus(); return; }
+        try
+        {
+            // 看確認視窗的時候登入狀態可能變了：照現在的
+            if (SignedIn())
+            {
+                var switching = host.CloudSpeed.Use(meetingId, always);
+                UpdateStatus();
+                await switching;
+            }
+            else AccountSignIn.StartCloudSpeed(host, meetingId, always);
+        }
+        catch (Exception e) { Log.Error($"cloud speed: switch failed: {e.GetType().Name}"); }   // 沒有人等這個 Task
+        UpdateStatus();
     }
 
     /// <summary>在等企業伺服器、在伺服器上排隊時的說明（不顯示百分比、剩餘時間，M§36.3）；都不是是 null</summary>

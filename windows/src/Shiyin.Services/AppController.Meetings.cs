@@ -213,7 +213,7 @@ public sealed partial class AppController
     {
         if (Db.LatestJob(id) is not { Status: JobStatus.Failed, Kind: JobKind.Transcribe } job) return;
         if (CloudAudioProblem([id]) is { } inCloud) { Notice?.Invoke(inCloud); return; }
-        Perform(id, () => { var queued = Db.Enqueue(id, JobKind.Transcribe, job.Payload); if (queued.Id is long jobId) Runner.MarkLocal(jobId); });
+        Perform(id, () => { var queued = Db.Enqueue(id, JobKind.Transcribe, TranscribePayload.Locally(job.Payload)); if (queued.Id is long jobId) Runner.MarkLocal(jobId); });
         Runner.Wake();
     }
 

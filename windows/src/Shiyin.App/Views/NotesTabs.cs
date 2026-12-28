@@ -537,9 +537,7 @@ public sealed class NotesTabs
         {
             // 沒選過整理工具、也沒有 claude、codex（R35.2）：說還沒設定，給打開設定的按鈕（打開整理工具那一頁）
             panel.Children.Add(Ui.Text(L.T("還沒設定整理工具。選好之後，就能把逐字稿整理成摘要、決議和待辦；之後的會議轉錄完會自動整理。"), color: Ui.Secondary));
-            // 拾音雲端開放、沒登入公司時多一條不用設定的路（R148、M§125.1）
-            if (host.Enterprise.CloudAvailable && host.Enterprise.Kind != EnterpriseKind.Company) panel.Children.Add(CloudOffer(detail.Meeting.Id!.Value));
-            else panel.Children.Add(Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
+            panel.Children.Add(SummarizerChoices(detail.Meeting.Id!.Value));
         }
         else if (host.Settings.Provider != LLMProvider.None && host.Settings.SummarizerProblem is { } problem)
         {
@@ -550,17 +548,25 @@ public sealed class NotesTabs
                 if (problem.OffersLogin) CliLogin.Open(host, problem.Provider); else App.Current.ShowSettings(problem.SettingsPage);
             }));
         }
+        else if (host.Settings.Provider == LLMProvider.None)
+        {
+            // 設成「不整理」（R177.3）：說明照舊，給回頭的路；放法同上面的「還沒設定」
+            panel.Children.Add(Ui.Text(L.T("整理工具目前設定為「不整理」。要產生會議紀錄，請到設定選擇 Claude、Codex 或 API。"), color: Ui.Secondary));
+            panel.Children.Add(SummarizerChoices(detail.Meeting.Id!.Value));
+        }
         else
         {
-            var none = host.Settings.Provider == LLMProvider.None;
-            panel.Children.Add(Ui.Text(none ? L.T("整理工具目前設定為「不整理」。要產生會議紀錄，請到設定選擇 Claude、Codex 或 API。") : L.T("這場會議還沒整理成會議紀錄。"), color: Ui.Secondary));
-            var button = Ui.Button(L.T("整理成會議紀錄"), () => host.Controller.Resummarize(detail.Meeting.Id!.Value));
-            button.IsEnabled = !none;
-            panel.Children.Add(button);
+            panel.Children.Add(Ui.Text(L.T("這場會議還沒整理成會議紀錄。"), color: Ui.Secondary));
+            panel.Children.Add(Ui.Button(L.T("整理成會議紀錄"), () => host.Controller.Resummarize(detail.Meeting.Id!.Value)));
         }
         // 還沒有會議紀錄時的說明也跟會議頁上方同一欄（R175、W§11.93）
         return Ui.Page(panel);
     }
+
+    /// <summary>還沒設定、設成「不整理」時的按鈕：拾音雲端開放、沒登入公司時多一條不用設定的路（R148、R177.3、M§125.1）</summary>
+    FrameworkElement SummarizerChoices(long meetingId) =>
+        host.Enterprise.CloudAvailable && host.Enterprise.Kind != EnterpriseKind.Company ? CloudOffer(meetingId)
+            : Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider));
 
     /// <summary>
     /// 「用拾音雲端整理」（R148.1、M§125.1，同 Mac 的 CloudSummarizeOffer）：一排「用拾音雲端整理」「設定整理工具」，下面一行灰字；
@@ -585,7 +591,9 @@ public sealed class NotesTabs
             use.IsEnabled = AccountSignIn.Busy is null;
             row = Ui.Row(8, use, Ui.Button(L.T("設定整理工具"), () => App.Current.ShowSettings(SettingsPages.Provider)));
         }
-        var column = Ui.Column(8, row, Ui.Text(L.T("會把這場的逐字稿送到拾音雲端整理。免費註冊，每個月有整理的次數。"), 13, color: Ui.Secondary));
+        // 登入過的（例如剛用雲端轉錄過這場）不再寫「免費註冊」
+        var note = host.Enterprise.IsCloud && host.Enterprise.IsSignedIn ? L.T("會把這場的逐字稿送到拾音雲端整理，扣方案的整理次數。") : L.T("會把這場的逐字稿送到拾音雲端整理。免費註冊，每個月有整理的次數。");
+        var column = Ui.Column(8, row, Ui.Text(note, 13, color: Ui.Secondary));
         if (offering && AccountSignIn.Error(AccountSignIn.Target.Cloud) is { } error)
             column.Children.Add(Ui.Split(new FontIcon { Glyph = "\uE7BA", FontSize = 13, Foreground = Ui.Secondary, Margin = new Thickness(0, 2, 0, 0) },
                 Ui.Text(error, 13, color: Ui.Secondary), 6, GridLength.Auto));

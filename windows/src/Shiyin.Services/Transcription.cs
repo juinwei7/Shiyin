@@ -274,6 +274,8 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
     public Action<string> Stage { get; init; } = _ => { };
     /// <summary>整體進度 0～1</summary>
     public Action<double> Progress { get; init; } = _ => { };
+    /// <summary>知道這段錄音幾秒了（還沒轉完就知道：照檔案估的，或整段解碼好了）</summary>
+    public Action<double> Length { get; init; } = _ => { };
     /// <summary>每一步之間檢查工作是否還要繼續（使用者按了取消、工作被改成別的狀態）</summary>
     public Func<bool> ShouldContinue { get; init; } = () => true;
     /// <summary>回音消除的暫存資料夾（app 用 SHIYIN_HOME 的 tmp）</summary>
@@ -335,6 +337,7 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
         double duration;
         using (var stream = new CountingStream(decoder.Open(audio)))
         {
+            if (stream.EstimatedCount > 0) Length(stream.EstimatedCount / (double)WhisperRules.SampleRate);
             if (fast)
             {
                 segments = engines.Fast(stream, options.Language, p => Progress(p * share), cancel);
@@ -390,6 +393,7 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
         var samples = decoder.Decode(audio, cancel);
         if (!ShouldContinue()) return null;
         var duration = samples.Length / WhisperRules.SampleRate;
+        Length(duration);
         var diarize = options.Diarize && duration > 5 && options.QwenTurns != false;
         Progress(0);
         Diarizer.Output? output = null;
@@ -434,6 +438,7 @@ public sealed class TranscriptionPipeline(TranscriptionOptions options, IAudioDe
     {
         if (!ShouldContinue()) return null;
         var duration = Math.Max(microphone.Length, system.Length) / WhisperRules.SampleRate;
+        Length(duration);
         var diarize = options.Diarize && duration > 5;
         Progress(0);
         // 兩個聲道各自轉錄、各自辨識說話者；沒有聲音的聲道（例如沒有播放任何聲音）直接跳過

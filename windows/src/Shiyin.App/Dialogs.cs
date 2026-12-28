@@ -59,6 +59,39 @@ public static partial class Dialogs
         return confirmed;
     }
 
+    /// <summary>
+    /// 「用拾音雲端轉錄這場會議？」（R176.3）：通常幾分鐘、會用掉方案的多少（plan）、「之後的會議也用」（預設不勾）、「了解更多」。
+    /// 回傳 null 是取消；true 是之後的會議也用
+    /// </summary>
+    public static async Task<bool?> ConfirmCloudSpeed(Window window, string? plan, bool signedIn)
+    {
+        if (window.Content?.XamlRoot is null) return null;
+        var title = L.T("用拾音雲端轉錄這場會議？");
+        var sheet = new SheetDialog(window, title, spacing: 22);
+        bool? result = null;
+        var always = new CheckBox
+        {
+            Content = Ui.Column(2, Ui.Text(L.T("之後的會議也用拾音雲端轉錄"), 14), Ui.Caption(L.T("可以在「設定 → 帳號」改回來"))),
+            VerticalContentAlignment = VerticalAlignment.Top,
+        };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(always, L.T("之後的會議也用拾音雲端轉錄"));
+        void Accept()
+        {
+            result = always.IsChecked == true;
+            sheet.Close();
+        }
+        var ok = Sheet.Pill(signedIn ? L.T("用雲端轉錄") : L.T("登入並轉錄"), Sheet.Kind.Primary, click: Accept);
+        sheet.Form.Children.Add(Sheet.Header(title, sheet.Cancel, Sheet.Subtitle(string.Join("\n", new[] { L.T("通常幾分鐘就好。"), plan }.OfType<string>()))));
+        sheet.Form.Children.Add(always);
+        sheet.Form.Children.Add(Sheet.Buttons(Ui.Link(L.T("了解更多"), () => _ = Windows.System.Launcher.LaunchUriAsync(CloudService.PrivacyUrl)),
+            Sheet.Pill(L.T("取消"), click: sheet.Cancel), ok));
+        sheet.Submit = Accept;
+        sheet.Primary = ok;
+        sheet.Focus = ok;
+        await sheet.Show();
+        return result;
+    }
+
     /// <summary>「清除問答紀錄…」（會議頁、錄音中、問所有會議，R160.21、M§140）：整串刪掉、沒有復原，先確認；meetingId 是 null 是問所有會議</summary>
     public static async Task ClearQuestions(Window window, AppHost host, long? meetingId, Action done)
     {

@@ -11,6 +11,7 @@ using Shiyin.Platform;
 using Shiyin.Services;
 using Shiyin.Services.Capture;
 using Shiyin.Speech;
+using Shiyin.Transcribe;
 using Shiyin.Whisper;
 
 namespace Shiyin.App;
@@ -36,6 +37,8 @@ public sealed class AppHost
     public EnterpriseServer Enterprise { get; }
     public LLMClient Llm { get; }
     public JobRunner Runner { get; }
+    /// <summary>「這台電腦轉得比較慢」的推薦（R176）</summary>
+    public CloudSpeed CloudSpeed { get; }
     public Recorder Recorder { get; }
     public AppController Controller { get; }
     /// <summary>雲端紀錄的同步（R144、M§117）</summary>
@@ -175,6 +178,13 @@ public sealed class AppHost
         Runner = new JobRunner(Db, Settings, Paths, Models, Llm, Decoder, engines, Compressor, power)
         {
             Usage = Usage, Enterprise = Enterprise, ServerAutoLocalAfter = autoLocal, Http = Http, DetectLanguage = DetectLanguage,
+            Acceleration = Gpu.AccelerationOf,
+        };
+        // 轉得慢時推薦用拾音雲端轉錄（R176）；DEBUG 用 --set cloudSpeedMinutes=1 把 15 分鐘的門檻改短
+        CloudSpeed = new CloudSpeed(Settings, Enterprise, Runner, Usage)
+        {
+            Threshold = Debug && double.TryParse(Settings.String("cloudSpeedMinutes"), NumberStyles.Float, CultureInfo.InvariantCulture, out var slow) && slow > 0
+                ? TimeSpan.FromMinutes(slow) : CloudSpeedOffer.DefaultThreshold,
         };
         Recorder = new Recorder(Settings, Paths, power, new Recorder.Hooks(MakeSources, MakeLive, DetectLanguage, Shell.AvailableBytes, MicrophoneList, DefaultMicrophone, PlayingApps));
         // 忘了停止錄音（M§35.2）：DEBUG 用 --set idleRemindSeconds=60 --set idleStopSeconds=180 縮短

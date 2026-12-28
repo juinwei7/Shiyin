@@ -87,6 +87,26 @@ public static partial class ControlPipe
                 main.Reveal(offerId);
                 host.Post(() => _ = main.NotesTabs.ConfirmCloudOffer(offerId));
                 return Ok;
+            // cloudspeed <會議 id> [信箱]（R176、W§11.95）：轉得慢時的推薦，同按「用拾音雲端轉錄…」（確認用 dialogui 按）；信箱同 cloudoffer。
+            // cloudspeedrow <會議 id>：那一行現在的樣子；cloudspeedno <會議 id>：按「不用」或「知道了」
+            case "cloudspeed" when Id(1) is long slowId && main is not null:
+                AccountSignIn.DebugDevEmail = args.Length > 2 ? args[2] : null;
+                host.Post(() => _ = main.ConfirmCloudSpeed(slowId));
+                return Ok;
+            case "cloudspeedrow" when Id(1) is long rowId:
+            {
+                var job = host.Runner.ShownJob(rowId);
+                return new JsonObject
+                {
+                    ["row"] = host.CloudSpeed.For(rowId).ToString(), ["problem"] = host.CloudSpeed.Current?.Text, ["dismissed"] = host.CloudSpeed.Dismissed,
+                    ["here"] = job?.Here, ["leftCloud"] = job?.LeftCloud, ["seconds"] = job?.AudioSeconds, ["remaining"] = job?.Remaining?.TotalSeconds,
+                    ["progress"] = job?.Progress, ["server"] = job?.Server?.Text, ["engine"] = host.Settings.TranscriptionEngine,
+                    ["payload"] = host.Db.LatestJob(rowId)?.Payload, ["busy"] = AccountSignIn.Busy?.ToString(),
+                };
+            }
+            case "cloudspeedno" when Id(1) is long noId:
+                host.Post(() => { if (host.CloudSpeed.For(noId) == CloudSpeed.Row.Problem) host.CloudSpeed.Acknowledge(noId); else host.CloudSpeed.Dismiss(); main?.RefreshStatus(); });
+                return Ok;
             // share <會議 id> <JSON 選項> [nowait]：同按「分享」（不開對話框）；選項 {"emails": [...], "link": "company|team|password|public", "password": "…",
             // "viewOnly": true, "days": 7, "contents": {...}}。
             // 回傳 ok、error、shareId、notAdded（沒加進名單的信箱）；nowait 時馬上回，結果用 shareresult 拿（測 sharecancel）

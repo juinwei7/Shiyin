@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Shiyin.LLM;
 using Shiyin.Localization;
+using Shiyin.Transcribe;
 
 namespace Shiyin.Services;
 
@@ -17,6 +18,8 @@ public static class CloudService
     public static bool Released => true;
     /// <summary>伺服器專案的網址還沒定（Q8），先放這個</summary>
     public static readonly Uri DefaultUrl = new("https://shiyin-api.weibuilds.com/");
+    /// <summary>隱私權政策的「拾音雲端」那一段（「了解更多」，R176.3）；官網的語言照介面</summary>
+    public static Uri PrivacyUrl => new(ShareMailText.Website + "privacy/#cloud");
     /// <summary>DEBUG 的 --set cloudServerURL=&lt;網址&gt;（同 Mac 的 -cloudServerURL）</summary>
     public const string DebugUrlKey = "cloudServerURL";
     /// <summary>這台電腦的雲端服務算在哪個工作區（個人、團隊）：送給雲端的請求帶 X-Shiyin-Workspace</summary>
@@ -37,8 +40,20 @@ public static class CloudService
 /// <summary>雲端的帳號、方案、用量（GET /api/v1/account，M§109.2；同 Mac 的 CloudAccount）：只放記憶體</summary>
 public sealed record CloudAccount(string Email, string Name, IReadOnlyList<CloudAccount.Workspace> Workspaces, string? CurrentWorkspace, string PlanId, string PlanName,
     string? ResetsAt, CloudAccount.Meter? TranscribeMinutes, CloudAccount.Meter? Summaries, string? PricingUrl, string? AccountUrl,
-    CloudAccount.Meter? Records = null, string? RecordsExpiresAt = null, string? RecordsUrl = null)
+    CloudAccount.Meter? Records = null, string? RecordsExpiresAt = null, string? RecordsUrl = null, CloudAccount.PlanLimits? Limits = null)
 {
+    /// <summary>
+    /// 方案的上限（R176、M§148.4）：一場最長幾分鐘、這個月還收得下幾分鐘（雲端算的，正在轉、排隊的也扣掉了），null 是不限。
+    /// 整個是 null 表示舊的雲端沒有給
+    /// </summary>
+    public sealed record PlanLimits(long? MaxMeetingMinutes, long? TranscribeMinutesLeft);
+
+    /// <summary>
+    /// 這個月、這個方案收得下多長的會議；雲端沒給時不知道（null）。不自己用「上限 − 用了幾分鐘」算：那個數字不含別台正在轉的，
+    /// 會以為收得下、先停掉這台電腦的轉錄
+    /// </summary>
+    public CloudSpeedOffer.Room? Room => Limits is { } limits ? new(limits.MaxMeetingMinutes, limits.TranscribeMinutesLeft) : null;
+
     /// <summary>這個方案沒有雲端紀錄的空間（R144.10；Records 是位元組，Limit 0）：不給打開，已經打開的不再上傳</summary>
     public bool PlanHasNoRecords => Records?.Limit == 0;
 
@@ -64,7 +79,9 @@ public sealed record CloudAccount(string Email, string Name, IReadOnlyList<Cloud
         return new CloudAccount(email, Str(json["name"]) ?? "", workspaces, Text(json["workspace"]), planId,
             Str(plan?["name"]) is { Length: > 0 } planName ? planName : planId, Str(usage?["resetsAt"]),
             MeterOf(usage?["transcribeMinutes"]), MeterOf(usage?["summaries"]), Link(links?["pricing"]), Link(links?["account"]),
-            MeterOf(usage?["records"]), Str((usage?["records"] as JsonObject)?["expiresAt"]), Link(links?["records"]));
+            MeterOf(usage?["records"]), Str((usage?["records"] as JsonObject)?["expiresAt"]), Link(links?["records"]),
+            Cap(json["limits"], "maxMeetingMinutes") is (true, var longest) && Cap(json["limits"], "transcribeMinutesLeft") is (true, var left)
+                ? new PlanLimits(longest, left) : null);
     }
 
     static string? Str(JsonNode? value) => value is JsonValue v && v.GetValueKind() == JsonValueKind.String ? v.GetValue<string>() : null;
@@ -85,6 +102,15 @@ public sealed record CloudAccount(string Email, string Name, IReadOnlyList<Cloud
         return (long)d;
     }
 
+    /// <summary>方案的一個上限：null 是不限；沒有這個鍵、看不懂的當成不知道（Known 是 false）</summary>
+    static (bool Known, long? Value) Cap(JsonNode? value, string key) =>
+        value is not JsonObject o || !o.TryGetPropertyValue(key, out var node) ? (false, null)
+        : node is null ? (true, null) : Count(node) is long count ? (true, count) : (false, null);
+
+    /// <summary>免費方案（GET /api/v1/info 的 freePlan，不用登入，M§148.4）：每月幾分鐘、一場最長幾分鐘；缺一個就當成不知道</summary>
+    public static CloudSpeedOffer.Room? ParseFreePlan(JsonNode? value) =>
+        Cap(value, "transcribeMinutes") is (true, var minutes) && Cap(value, "maxMeetingMinutes") is (true, var longest) ? new(longest, minutes) : null;
+
     static Meter? MeterOf(JsonNode? value) => value is JsonObject o && Count(o["used"]) is long used ? new Meter(used, Count(o["limit"])) : null;
 
     /// <summary>http(s) 而且有主機才用（javascript: 之類的不打開）；照伺服器給的字（同 Mac 的 absoluteString）</summary>
@@ -97,7 +123,8 @@ public sealed record CloudAccount(string Email, string Name, IReadOnlyList<Cloud
 
     public bool Equals(CloudAccount? other) => other is not null && Email == other.Email && Name == other.Name && Workspaces.SequenceEqual(other.Workspaces)
         && CurrentWorkspace == other.CurrentWorkspace && PlanId == other.PlanId && PlanName == other.PlanName && ResetsAt == other.ResetsAt
-        && TranscribeMinutes == other.TranscribeMinutes && Summaries == other.Summaries && PricingUrl == other.PricingUrl && AccountUrl == other.AccountUrl;
+        && TranscribeMinutes == other.TranscribeMinutes && Summaries == other.Summaries && PricingUrl == other.PricingUrl && AccountUrl == other.AccountUrl
+        && Limits == other.Limits;
 
     public override int GetHashCode() => HashCode.Combine(Email, CurrentWorkspace, PlanId, Workspaces.Count);
 }
@@ -151,6 +178,24 @@ public static class ServerUse
         else settings.Remove(AppSettings.TranscriptionEngineKey);
     }
 
+    /// <summary>
+    /// 登出、公司不提供整理了（R49.5）：整理工具原本是公司、雲端的改成沒選過。原本是「不整理」的改回「不整理」（R177.5）：
+    /// 拿掉的話等於沒選過，有 claude、codex 的電腦會自動把逐字稿送出去
+    /// </summary>
+    public static void ForgetSummarizer(AppSettings settings)
+    {
+        if (settings.ChosenProvider != LLMProvider.Enterprise) return;
+        if (settings.String(PreviousProviderKey) == LLMProvider.None.Code()) settings.Set(AppSettings.ProviderKey, LLMProvider.None.Code());
+        else settings.Remove(AppSettings.ProviderKey);
+    }
+
+    /// <summary>整理工具選了這個：公司、雲端的先記住原本選的（登出、取消時改回去）</summary>
+    public static void Choose(AppSettings settings, LLMProvider provider)
+    {
+        if (provider == LLMProvider.Enterprise) SetSummarizer(settings, true);
+        else settings.Set(AppSettings.ProviderKey, provider.Code());
+    }
+
     public static void SetSummarizer(AppSettings settings, bool useServer)
     {
         var enterprise = LLMProvider.Enterprise.Code();
@@ -158,6 +203,8 @@ public static class ServerUse
         if (useServer)
         {
             if (provider is { Length: > 0 } previous && previous != enterprise) settings.Set(PreviousProviderKey, previous);
+            // 沒選過的不留之前記的舊值（改回、登出時回到沒選過）
+            else if (provider != enterprise) settings.Remove(PreviousProviderKey);
             settings.Set(AppSettings.ProviderKey, enterprise);
         }
         else if (settings.String(PreviousProviderKey) is { Length: > 0 } previous && previous != enterprise) settings.Set(AppSettings.ProviderKey, previous);

@@ -49,6 +49,12 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     /// <summary>「用拾音雲端整理」走到哪一步（R168.2、M§139.2）；出現過用 CloudOfferShown</summary>
     public enum CloudOfferStep { Tapped, Confirmed, Switched, Cancelled, Failed }
 
+    /// <summary>「這台電腦轉得比較慢」的推薦走到哪一步（R176.10、W§11.95）；出現過用 CloudSpeedShown</summary>
+    public enum CloudSpeedStep { Tapped, Confirmed, Switched, Cancelled, Failed, Dismissed }
+
+    /// <summary>在這台電腦轉錄用的是哪一種顯示卡（R176.10）；只有種類，不記型號</summary>
+    public enum Accel { None, Nvidia, Amd, Intel }
+
     // 整理失敗的種類（R47、M§34.5）：要在 Groups 前面（靜態欄位照順序初始化）
     public static readonly string[] SummarizeErrorKinds =
         ["notInstalled", "notLoggedIn", "missingKey", "notConfigured", "keyRejected", "limited", "timeout", "unreachable", "badOutput", "other"];
@@ -69,6 +75,10 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         ("updates", ["prompted", "later", "started", "failed", "checkFailed", "failedBusy", "failedPermission", "failedDownload", "failedSignature", "failedOther"]),
         // 會議頁的「用拾音雲端整理」（R168.2、M§139.2）：出現過（一天最多 1）、按了、確認、改用雲端、取消、失敗
         ("cloudOffer", ["shown", "tapped", "confirmed", "switched", "cancelled", "failed"]),
+        // 轉得慢時推薦用雲端轉錄（R176.10）：出現過（一天最多 1）、按了、確認、換過去、取消登入、失敗、按了「不用」；Mac 沒有這兩組
+        ("cloudSpeed", ["shown", "tapped", "confirmed", "switched", "cancelled", "failed", "dismissed"]),
+        // 在這台電腦轉錄的秒數，照用了哪一種顯示卡分（R176.10）；在伺服器轉的不算
+        ("accel", ["nvidia", "amd", "intel", "none"]),
         ("errors", ["recording", "transcribe", "diarize", "summarize"]),
         // 整理失敗的種類、當時的整理工具（R47、M§34.5）；summarizeDraftErrors 在 Numbers
         ("summarizeErrors", SummarizeErrorKinds),
@@ -126,6 +136,8 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
     UsageState? lastState;
     /// <summary>「用拾音雲端整理」今天記過出現了（重畫不再寫檔）</summary>
     string? offerShownDay;
+    /// <summary>「這台電腦轉得比較慢」的推薦今天記過出現了</summary>
+    string? speedShownDay;
 
     /// <summary>統計網址：正式版是打包時寫進 app 的（AppHost 設）；DEBUG 只用控制通道的 usageurl（M§30.7）</summary>
     public string? Url { get; set; }
@@ -278,6 +290,24 @@ public sealed class UsageStats(string file, AppSettings settings, HttpClient htt
         }
         Add(c => c.Dicts["cloudOffer"]["shown"] = 1);
     }
+
+    /// <summary>會議頁出現「這台電腦轉得比較慢」的推薦（R176.10）：一天最多記 1</summary>
+    public void CloudSpeedShown()
+    {
+        if (!IsActive) return;
+        var today = Day(Now());
+        lock (gate)
+        {
+            if (speedShownDay == today) return;
+            speedShownDay = today;
+        }
+        Add(c => c.Dicts["cloudSpeed"]["shown"] = 1);
+    }
+
+    public void CloudSpeed(CloudSpeedStep step) => Add(c => c.Add("cloudSpeed", step.ToString().ToLowerInvariant(), 1));
+
+    /// <summary>在這台電腦轉完一場（R176.10）：幾秒的錄音、用了哪一種顯示卡</summary>
+    public void Accelerated(double seconds, Accel kind) => Add(c => c.Add("accel", kind.ToString().ToLowerInvariant(), Whole(seconds)));
 
     public void CloudOffer(CloudOfferStep step) => Add(c => c.Add("cloudOffer", step.ToString().ToLowerInvariant(), 1));
 

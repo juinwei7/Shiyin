@@ -296,6 +296,25 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         {
             case AccountSignIn.Origin.Onboarding:
                 onboarding?.Activate();
+                // 從帳號那一步開始登入、等的時候到整理工具選了「拾音雲端」（R177.2）
+                if (error is null) OtherWindows.OnboardingCloudSignedIn?.Invoke();
+                return;
+            case AccountSignIn.Origin.OnboardingProvider:
+                // 引導選整理工具時的「拾音雲端」（R177.2）；登入的時候關掉了引導：照他選的改用雲端整理
+                if (onboarding is not null)
+                {
+                    onboarding.Activate();
+                    if (error is null) OtherWindows.OnboardingCloudSignedIn?.Invoke();
+                    return;
+                }
+                ShowMain();
+                if (error is null && host?.Enterprise.LlmReady == true) ServerUse.SetSummarizer(host.Settings, true);
+                return;
+            case AccountSignIn.Origin.CloudSpeed:
+                ShowMain();
+                if (host is null) return;
+                if (error is null) _ = SwitchToCloud(host);
+                else host.CloudSpeed.SignInFailed(error, devicesPage is not null);
                 return;
             case AccountSignIn.Origin.Prompt:
                 ShowMain();
@@ -309,6 +328,14 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         ShowSettings("enterprise");
         settings?.Refresh();
         Notice(error ?? (host?.Enterprise.IsCloud == true ? L.T("已登入拾音雲端") : L.T("已登入企業伺服器")));
+    }
+
+    /// <summary>登入好了，把那場換到拾音雲端轉（R176.4）；收不收得下由 CloudSpeed 再確認一次。沒有人等這個 Task：例外要記下來</summary>
+    async Task SwitchToCloud(AppHost current)
+    {
+        try { await current.CloudSpeed.SignedIn(); }
+        catch (Exception e) { Log.Error($"cloud speed: switch failed: {e.GetType().Name}"); }
+        main?.RefreshStatus();
     }
 
     /// <summary>

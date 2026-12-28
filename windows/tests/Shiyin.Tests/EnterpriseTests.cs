@@ -144,6 +144,9 @@ public sealed partial class EnterpriseTests : IDisposable
                     if (Mcp is bool mcp) info["mcp"] = mcp;
                     if (Sharing is not null) info["sharing"] = Sharing.DeepClone();
                     if (Cloud) info["cloud"] = true;
+                    if (Languages is not null) info["transcription"]!["languages"] = Languages.DeepClone();
+                    if (FreePlan is not null) info["freePlan"] = FreePlan.DeepClone();
+                    InfoRequests++;
                     if (Branding is not null) info["branding"] = Branding.DeepClone();
                     if (Retention is not null) info["deviceRetention"] = Retention.DeepClone();
                     if (Watermark is not null) info["watermark"] = Watermark.DeepClone();

@@ -1817,10 +1817,11 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 
 ### 11.95 推薦用拾音雲端轉錄、「先不用」（R176、R177，M§148、D292、D293）
 
-- 判斷 `Shiyin.Core/Transcribe/CloudSpeedOffer.cs`（純函式）；畫面在 `Views/DetailView.cs` 轉錄中那一條，確認用 `ContentDialog`（開之前先收起舊的）；換過去是 `JobRunner.TranscribeOnCloud`。
+- 判斷 `Shiyin.Core/Transcribe/CloudSpeedOffer.cs`（純函式）；會議頁那一行的狀態和按下去的步驟 `Shiyin.Services/CloudSpeed.cs`（會議頁每秒問一次；`info` 真的轉得慢時才問、問到就記住，問不到 10 分鐘後再問）；畫面在 `Views/DetailView.cs` 轉錄中那一條，確認用 `ContentDialog`（開之前先收起舊的）；換過去是 `JobRunner.TranscribeOnCloud`。
 - 上傳的是 16 kHz 單聲道 WAV（一小時約 115 MB），網路慢時上傳就要好幾分鐘：說明只寫「通常幾分鐘」，不寫確定的數字。
 - 說話者辨識也在雲端做，聲紋跟結果一起回來（R50.6），不用另外在這台電腦跑。
-- 加速的種類（R176.10）：轉錄完成時看 `WhisperEngine.UseGpu` 和 `GpuAcceleration.Kind`：`nvidia`、`amd`、`intel`、`none`，記每種轉了幾秒。後台 `usage_daily` 加 `accel_nvidia`、`accel_amd`、`accel_intel`、`accel_none` 和 `cloud_speed_*` 七欄。
-- 測試：判斷表；換過去、額度不夠時這台電腦接著轉、重開後照樣在雲端、改回這台電腦之後重開不會又去雲端、剛好轉完（工作佇列的測試在 `EnterpriseTests.cs`）；引導「先不用」的兩種情況；介面文字 `l10n.py windows-check`。
-- 虛擬機：`fake-cloud-server.py`（多 `freePlan`、`limits`，`--max-meeting <分鐘>`）、`--set cloudSpeedMinutes=<分鐘>` 把 15 分鐘的門檻改短（只在 DEBUG）；看沒登入、登入中、額度不夠、換過去、「改在這台電腦轉錄」、深淺色、中英文、窄視窗。
+- 加速的種類（R176.10）：在這台電腦轉錄完成時看實際載入的 whisper（`UseGpu` 而且真的有顯示卡裝置）、Qwen 的執行檔和 `GpuAcceleration.Kind`：`nvidia`、`amd`、`intel`、`none`，記每種轉了幾秒。後台 `usage_daily` 加 `accel_nvidia`、`accel_amd`、`accel_intel`、`accel_none` 和 `cloud_speed_*` 七欄（`migrate-cloud-speed.sql`）。加完是 92 欄，D1 一張表、一次綁定的上限都是 100：**只剩 8 欄**，下次要加統計先另開一張表。只有 Windows 送，Mac 的格式不變。
+- 剩餘時間的起點是進度開始走的時候（`RunningJob.Advance`），不是工作開始的時候；進度退回去（顯示卡出錯、改用處理器重轉）就重新記。
+- 測試：判斷表；換過去、額度不夠時這台電腦接著轉、重開後照樣在雲端、改回這台電腦之後重開不會又去雲端、之前改在這台電腦重試的照樣換得過去、剛好轉完（`EnterpriseTests.CloudSpeed.cs`、`CloudSpeedTests.cs`）；引導「先不用」的兩種情況；介面文字 `l10n.py windows-check`。
+- 虛擬機：`fake-cloud-server.py`（多 `freePlan`、`limits`，`--max-meeting <分鐘>`、`--minutes-left <分鐘>`、`--reserved <分鐘>` 模擬別台正在轉、把額度佔走）、`--set cloudSpeedMinutes=<分鐘>` 把 15 分鐘的門檻改短（只在 DEBUG）；看沒登入、登入中、額度不夠、換過去、「改在這台電腦轉錄」、深淺色、中英文、窄視窗。控制通道 `cloudspeedrow <會議 id>`（那一行現在的樣子、剩餘時間、payload）、`cloudspeed <會議 id> [信箱]`（同按按鈕；信箱給假雲端的登入）、`cloudspeedno <會議 id>`（不用、知道了）。
 

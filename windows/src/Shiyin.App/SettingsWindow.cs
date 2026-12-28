@@ -365,7 +365,7 @@ public sealed class SettingsWindow : Window
         if (S.DetectedProvider == LLMProvider.None) options.Insert(0, (null, L.T("之後再設定（先不整理）")));
         column.Children.Add(Ui.Combo(options, S.NeedsProviderSetup ? null : provider, p =>
         {
-            if (p is { } chosen) S.Set(AppSettings.ProviderKey, chosen.Code());
+            if (p is { } chosen) ServerUse.Choose(S, chosen);
             else S.Remove(AppSettings.ProviderKey);
             Show();
         }, L.T("整理工具"), p => p is not { } item || !Missing(item) || item == provider));
@@ -1839,7 +1839,8 @@ public sealed class SettingsWindow : Window
         {
             XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.T("匿名使用統計")),
             Content = Ui.Column(12, toggle,
-                Ui.Text(L.T("每天送一份匿名的使用統計給拾音的開發者：版本、系統、錄音和轉錄了幾分鐘、用了哪些功能和設定、失敗幾次和哪一種失敗。不會送會議標題、逐字稿、會議紀錄、人名、聲紋或任何檔案。"), 13, color: Ui.Secondary),
+                // 顯示卡的種類只有 Windows 送（R176.10），所以跟 Mac 的字不一樣
+                Ui.Text(L.T("每天送一份匿名的使用統計給拾音的開發者：版本、系統、處理器和顯示卡的種類、錄音和轉錄了幾分鐘、用了哪些功能和設定、失敗幾次和哪一種失敗。不會送會議標題、逐字稿、會議紀錄、人名、聲紋或任何檔案。"), 13, color: Ui.Secondary),
                 Ui.Row(10, Ui.Button(L.T("重設匿名 ID"), () => { usage.ResetInstallId(); reset.Text = L.T("已重設匿名 ID"); }), reset)),
             CloseButtonText = L.T("完成"), DefaultButton = ContentDialogButton.Close,
         };

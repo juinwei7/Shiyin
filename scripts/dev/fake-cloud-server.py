@@ -2,12 +2,15 @@
 """假的拾音雲端（design §109.6）：照 design §109.2 的 API 回應，給 app 端驗證帳號、方案和用量、工作區、額度用完、分享的密碼和只能看。
 真的雲端伺服器在私人伺服器專案；這裡只用 Python 內建模組、資料只放記憶體。
 
+  轉得慢時推薦雲端（R176、design §148.4）：--max-meeting <分鐘>（單場上限，預設 60）、--minutes-left <分鐘>（帳號這個月剩幾分鐘）、
+    --old-cloud（info、account 不給上限，同還沒更新的雲端）
+
 用法：scripts/dev/fake-cloud-server.py [--port 8789] [--quota transcribe,summarize,meeting] [--team] [--no-share-links] [--announcements <檔案>] [--records]
   拾音 DEBUG 版：open … --args -cloudServerURL http://127.0.0.1:8789
   登入：瀏覽器的登入頁輸入任何信箱；或 shiyinctl enterprise login http://127.0.0.1:8789 amy@example.com <輸出.json>
   --announcements：GET /api/v1/announcements 回這個檔案的內容（{"announcements": […]}，每次重讀：改檔案就是發新的、撤掉，design §123.5）；
     沒給是舊的伺服器（404）。POST、DELETE /api/v1/push/devices 印出收到的（token 只印前 8 個字）
-  --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過 30 分鐘的回單場上限 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
+  --quota：雲端轉錄、整理回 403 quota_exceeded（meeting：錄音超過單場上限的回 maxMeetingMinutes，短的照舊回伺服器忙）；--team：帳號多一個團隊工作區；--no-share-links：同舊的伺服器（沒有 share-links）
 """
 import argparse, base64, hashlib, html, json, re, secrets, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
@@ -45,6 +48,11 @@ parser.add_argument("--plan-expires", action="store_true")
 parser.add_argument("--recipients-delay", type=float, default=0)
 # 這個檔案在的時候分享的請求都回 503（R160.25：分享過、讀不到狀態；刪掉檔案再按「再試一次」）
 parser.add_argument("--shares-down-file", default="")
+# 方案的上限（R176、design §148.4）：info 的 freePlan、account 的 limits；--old-cloud 兩個都不給
+parser.add_argument("--max-meeting", type=int, default=60)
+parser.add_argument("--minutes-left", type=int, default=None)
+parser.add_argument("--old-cloud", action="store_true")
+parser.add_argument("--reserved", type=int, default=0)
 options = parser.parse_args()
 QUOTA = set(filter(None, options.quota.split(",")))
 BASE = f"http://127.0.0.1:{options.port}"
@@ -230,7 +238,8 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/info":
             return self.send(200, {
                 "server": "shiyin", "apiVersion": 1, "minAppApi": 1, "name": "拾音雲端（測試）", "version": "0.1.0-fake", "login": "/login",
-                "maxAudioSeconds": 28800, "transcription": {"engine": "breeze", "languages": ["zh", "en", "ja"]}, "llm": True, "cloud": True,
+                "maxAudioSeconds": 28800, "transcription": {"engine": "breeze", "languages": ["zh", "en", "ja", "yue", "ko"]}, "llm": True, "cloud": True,
+                **({} if options.old_cloud else {"freePlan": {"transcribeMinutes": 120, "maxMeetingMinutes": options.max_meeting, "summaries": 10}}),
                 **({"llmStream": True} if options.llm_stream else {}),
                 "sharing": {"enabled": True, "publicLinks": True, "maxDays": 30, "maxBytes": 2 * 1024 ** 3,
                             "linkAccess": ["team", "password", "public"] if options.team else ["password", "public"], "viewOnly": True},
@@ -277,8 +286,8 @@ class Handler(BaseHTTPRequestHandler):
             if "meeting" in QUOTA:
                 # 長度照 16 kHz、16 位元算（同雲端的 estimated_seconds）
                 seconds = (int((self.json().get("audio") or {}).get("bytes") or 0) - 44) / 32000 / max(1, int((self.json().get("audio") or {}).get("channels") or 1))
-                if seconds > 30 * 60:
-                    return self.error(403, "quota_exceeded", "這場比方案的單場上限長", limit="maxMeetingMinutes", used=round(seconds / 60), max=30)
+                if seconds > options.max_meeting * 60:
+                    return self.error(403, "quota_exceeded", "這場比方案的單場上限長", limit="maxMeetingMinutes", used=round(seconds / 60), max=options.max_meeting)
             if "transcribe" in QUOTA:
                 return self.error(403, "quota_exceeded", "這個月的雲端轉錄用完了", limit="transcribeMinutes", used=60, max=60, resetsAt="2026-12-01T00:00:00+08:00")
             if not options.transcribe:
@@ -375,10 +384,14 @@ class Handler(BaseHTTPRequestHandler):
             "plan": {"id": plan_state["plan"], "name": plan_state["plan"].capitalize()} if plan_state["plan"]
                     else {"id": "team", "name": "Team"} if current == "2" else {"id": "free", "name": "Free"},
             "usage": {"resetsAt": "2026-12-01T00:00:00+08:00",
-                      "transcribeMinutes": {"used": 60 if "transcribe" in QUOTA else 12, "limit": 60},
+                      "transcribeMinutes": {"used": 60 if "transcribe" in QUOTA else 12, "limit": 60} if options.minutes_left is None
+                                           else {"used": max(120, options.minutes_left) - options.minutes_left, "limit": max(120, options.minutes_left)},
                       "summaries": {"used": 10 if "summarize" in QUOTA else 3, "limit": None if current == "2" else 10},
                       **({"records": {"used": sum(len(r["content"]) + len(r["audio"] or b"") for r in records.values() if not r["deleted"]),
                                       "limit": 20_000_000_000}} if options.records else {})},
+            # transcribeMinutesLeft 是真的雲端算的（正在轉、排隊的也扣掉）；--reserved 模擬別台正在轉的：usage 的 used 不含它
+            **({} if options.old_cloud else {"limits": {"maxMeetingMinutes": options.max_meeting,
+                "transcribeMinutesLeft": max(0, ((0 if "transcribe" in QUOTA else 48) if options.minutes_left is None else options.minutes_left) - options.reserved)}}),
             "links": {"pricing": BASE + "/pricing", "account": BASE + "/account"}})
 
     # MARK: 雲端紀錄（design §117.1；同 Windows 測試的 FakeEnterprise）

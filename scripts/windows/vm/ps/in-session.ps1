@@ -7,7 +7,8 @@ New-Item -ItemType Directory -Force $tmp | Out-Null
 $name = [IO.Path]::GetFileNameWithoutExtension($Script)
 $out = "$tmp\$name.out"; $done = "$tmp\$name.done"; $runner = "$tmp\$name.run.ps1"
 Remove-Item $out, $done -ErrorAction SilentlyContinue
-Set-Content $runner -Encoding UTF8 -Value "& '$Script' *> '$out'; Set-Content '$done' 1"
+# 腳本丟例外（例如 uia.ps1 找不到元件）也要寫「跑完了」：不然會白等到逾時、看不到原因
+Set-Content $runner -Encoding UTF8 -Value "try { & '$Script' *> '$out' } catch { Add-Content '$out' ('錯誤：' + `$_) -Encoding Unicode }; Set-Content '$done' 1"
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runner`""
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
 Register-ScheduledTask -TaskName ShiyinInSession -Action $action -Principal $principal -Force | Out-Null

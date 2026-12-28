@@ -1174,6 +1174,23 @@
         }
       }
     },
+    "之後的會議也用拾音雲端轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Shiyin Cloud for future meetings too"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "之后的会议也用拾音云端转写"
+          }
+        }
+      }
+    },
     "之後的錄音用 %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1272,6 +1289,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "也可以用 Ctrl＋＋、Ctrl＋－ 调整"
+          }
+        }
+      }
+    },
+    "了解更多": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Learn more"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "了解更多"
           }
         }
       }
@@ -1561,6 +1595,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "传给同事、建立链接，或存成 .shiyin 文件传给别人"
+          }
+        }
+      }
+    },
+    "免費註冊，每個月有 %lld 分鐘。接下來會在瀏覽器登入。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign up for free and get %lld minutes a month. Next you'll sign in in your browser."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "免费注册，每个月有 %lld 分钟。接下来会在浏览器登录。"
           }
         }
       }
@@ -2075,6 +2126,23 @@
         }
       }
     },
+    "取消登入": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel Sign-In"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消登录"
+          }
+        }
+      }
+    },
     "取消重點": {
       "extractionState": "manual",
       "localizations": {
@@ -2177,6 +2245,23 @@
         }
       }
     },
+    "可以在「設定 → 帳號」改回來": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You can change this in Settings → Account"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以在“设置 → 账号”改回来"
+          }
+        }
+      }
+    },
     "可以登入公司架好的拾音伺服器；拾音雲端即將推出。不登入也照舊能用所有本機的功能。": {
       "extractionState": "manual",
       "localizations": {
@@ -2275,6 +2360,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "在打开的网页登录，登录完会回到拾音"
+          }
+        }
+      }
+    },
+    "在瀏覽器登入中…這台電腦會先接著轉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signing in in your browser… This computer keeps transcribing in the meantime."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在浏览器登录中…这台电脑会先接着转。"
           }
         }
       }
@@ -3272,6 +3374,23 @@
         }
       }
     },
+    "拾音雲端還不支援這個會議語言。這台電腦會接著轉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin Cloud doesn't support this meeting language yet. This computer will keep transcribing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音云端还不支持这个会议语言。这台电脑会接着转。"
+          }
+        }
+      }
+    },
     "拾音：正在打開 %@。在那裡登入之後，回到拾音按「重新檢查」。": {
       "extractionState": "manual",
       "localizations": {
@@ -3625,6 +3744,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "扫描的 PDF、图片用 Windows 的文字识别读出文字（要有会议语言的识别：设置 → 时间与语言 → 语言与地区）。一场会议的文档合计最多 4 万字，太长的只送前面的部分。Keynote、Pages 请先导出成 PDF。"
+          }
+        }
+      }
+    },
+    "接下來會在瀏覽器登入，沒有帳號可以免費註冊。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next you'll sign in in your browser. If you don't have an account, you can sign up for free."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接下来会在浏览器登录，没有账号可以免费注册。"
           }
         }
       }
@@ -4071,6 +4207,23 @@
         }
       }
     },
+    "會用掉方案的 %lld 分鐘，這個月還剩 %lld 分鐘。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uses %lld min of your plan. You have %lld min left this month."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会用掉方案的 %lld 分钟，这个月还剩 %lld 分钟。"
+          }
+        }
+      }
+    },
     "會議上傳沒有完成，請稍後再試": {
       "extractionState": "manual",
       "localizations": {
@@ -4496,6 +4649,23 @@
         }
       }
     },
+    "正在改用拾音雲端轉錄…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switching to Shiyin Cloud…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在改用拾音云端转写…"
+          }
+        }
+      }
+    },
     "正在檢查顯示卡。": {
       "extractionState": "manual",
       "localizations": {
@@ -4547,6 +4717,23 @@
         }
       }
     },
+    "正在確認方案的用量…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checking your plan…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在确认方案的用量…"
+          }
+        }
+      }
+    },
     "每一種東西都可以直接改：側欄的會議、資料夾、人物按右鍵，或滑鼠移上去時右邊的「⋯」；選到時按 Enter 或 F2 重新命名、按 Delete 刪除。會議紀錄的每一條按兩下就能改，按右鍵可以刪掉那一條（改錯了按紀錄分頁鉛筆旁的「復原上一版」圖示）。會議頁上方的說話者點名字就能重新命名。": {
       "extractionState": "manual",
       "localizations": {
@@ -4560,6 +4747,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "每一种东西都可以直接改：侧边栏的会议、文件夹、人物按右键，或鼠标移上去时右边的“⋯”；选到时按 Enter 或 F2 重新命名、按 Delete 删除。会议记录的每一条按两下就能改，按右键可以删掉那一条（改错了按记录标签页铅笔旁的“恢复上一版”图标）。会议页上方的说话人点名字就能重新命名。"
+          }
+        }
+      }
+    },
+    "每天送一份匿名的使用統計給拾音的開發者：版本、系統、處理器和顯示卡的種類、錄音和轉錄了幾分鐘、用了哪些功能和設定、失敗幾次和哪一種失敗。不會送會議標題、逐字稿、會議紀錄、人名、聲紋或任何檔案。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once a day, Shiyin sends its developer an anonymous summary: version, system, processor, kind of graphics card, minutes recorded and transcribed, which features and settings were used, and how many tasks failed and of what kind. It never sends meeting titles, transcripts, notes, names, voiceprints or any files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每天送一份匿名的使用统计给拾音的开发者：版本、系统、处理器和显卡的种类、录音和转写了几分钟、用了哪些功能和设置、失败几次和哪一种失败。不会送会议标题、文字稿、会议记录、人名、声纹或任何文件。"
           }
         }
       }
@@ -4747,6 +4951,74 @@
           "stringUnit": {
             "state": "translated",
             "value": "用%@重新转写这场会议"
+          }
+        }
+      }
+    },
+    "用拾音雲端轉錄…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe with Shiyin Cloud…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端转写…"
+          }
+        }
+      }
+    },
+    "用拾音雲端轉錄這場會議？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe this meeting with Shiyin Cloud?"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用拾音云端转写这场会议？"
+          }
+        }
+      }
+    },
+    "用雲端轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcribe in the Cloud"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用云端转写"
+          }
+        }
+      }
+    },
+    "登入並轉錄": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sign In and Transcribe"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登录并转写"
           }
         }
       }
@@ -5846,6 +6118,23 @@
         }
       }
     },
+    "這個月的雲端轉錄剩 %lld 分鐘，不夠轉這場（%lld 分鐘）。這台電腦會接著轉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have %lld min of cloud transcription left this month, not enough for this meeting (%lld min). This computer will keep transcribing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个月的云端转写剩 %lld 分钟，不够转这场（%lld 分钟）。这台电脑会接着转。"
+          }
+        }
+      }
+    },
     "這個格式在這裡不能匯出": {
       "extractionState": "manual",
       "localizations": {
@@ -6084,6 +6373,23 @@
         }
       }
     },
+    "這台電腦沒有獨立顯示卡，自己轉一小時的會議可能要將近一小時；雲端通常幾分鐘。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer has no dedicated graphics card, so transcribing a one-hour meeting here can take close to an hour. The cloud usually takes a few minutes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑没有独立显卡，自己转一小时的会议可能要将近一小时；云端通常几分钟。"
+          }
+        }
+      }
+    },
     "這台電腦的顯示卡沒有通過檢查（沒有比 CPU 快、結果跟 CPU 不一樣，或出錯）：正式轉錄用 CPU。": {
       "extractionState": "manual",
       "localizations": {
@@ -6097,6 +6403,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台电脑的显卡没有通过检查（没有比 CPU 快、结果跟 CPU 不一样，或出错）：正式转写用 CPU。"
+          }
+        }
+      }
+    },
+    "這台電腦轉得比較慢，拾音雲端通常幾分鐘就好。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This computer transcribes slowly. Shiyin Cloud usually takes just a few minutes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑转得比较慢，拾音云端通常几分钟就好。"
           }
         }
       }
@@ -6169,6 +6492,23 @@
         }
       }
     },
+    "這場會議比方案的單場上限（%lld 分鐘）長。這台電腦會接著轉。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is longer than your plan's per-meeting limit (%lld min). This computer will keep transcribing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这场会议比方案的单场上限（%lld 分钟）长。这台电脑会接着转。"
+          }
+        }
+      }
+    },
     "這場聽起來是%@，已經用%@轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -6199,6 +6539,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "这组快捷键已经被别的 app 用了"
+          }
+        }
+      }
+    },
+    "通常幾分鐘就好。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It usually takes just a few minutes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通常几分钟就好。"
           }
         }
       }

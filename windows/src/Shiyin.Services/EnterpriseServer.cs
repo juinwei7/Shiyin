@@ -21,7 +21,13 @@ namespace Shiyin.Services;
 public sealed record EnterpriseInfo(string Name, string Version, int ApiVersion, int MinAppApi, int? MaxAudioSeconds, string Engine, bool Llm, bool? Mcp = null,
     EnterpriseShares.Sharing? Sharing = null, bool Cloud = false, bool? TranscriptionEnabled = null,
     CompanyBranding? Branding = null, DeviceRetention? Retention = null, CompanyWatermark? Watermark = null, ExternalTranscription? External = null,
-    bool Records = false, bool SharedFolders = false, bool LlmStream = false);
+    bool Records = false, bool SharedFolders = false, bool LlmStream = false)
+{
+    /// <summary>能轉錄的會議語言（拾音雲端的 transcription.languages）；沒有給是 null</summary>
+    public IReadOnlyList<string>? Languages { get; init; }
+    /// <summary>免費方案收得下多長的會議（拾音雲端的 freePlan，R176、M§148.4）；舊的雲端、公司的伺服器是 null</summary>
+    public Transcribe.CloudSpeedOffer.Room? FreePlan { get; init; }
+}
 
 /// <summary>登入的帳號（不含密鑰），存在 settings.json</summary>
 /// <summary>登入的帳號（不含密鑰）；ServerVersion 是伺服器的版本（回報問題用，R52.3），4.2 以前存的帳號沒有</summary>
@@ -406,7 +412,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                         OptionalBool(o["transcription"]?["enabled"]), CompanyPolicy.ParseBranding(o["branding"]),
                         CompanyPolicy.ParseRetention(o["deviceRetention"]), CompanyPolicy.ParseWatermark(o["watermark"]),
                         CompanyPolicy.ParseExternal(o["transcription"]?["external"]), OptionalBool(o["records"]?["enabled"]) == true,
-                        OptionalBool(o["sharedFolders"]?["enabled"]) == true, OptionalBool(o["llmStream"]) == true);
+                        OptionalBool(o["sharedFolders"]?["enabled"]) == true, OptionalBool(o["llmStream"]) == true)
+                    {
+                        // 格式怪的當成沒有，不能讓登入失敗
+                        Languages = (o["transcription"]?["languages"] as JsonArray)?.Select(l => l is JsonValue v && v.TryGetValue<string>(out var code) ? code : null).OfType<string>().ToList(),
+                        FreePlan = Services.CloudAccount.ParseFreePlan(o["freePlan"]),
+                    };
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
@@ -513,7 +524,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             if (p.Token is { } token) await Revoke(p.Url, token, cancel);
             Glossary.Clear();
             // 新的伺服器沒有提供整理：整理工具原本是「公司」的改成還沒設定（同登出，R49.5）
-            if (!attempt.Info.Llm && settings.ChosenProvider == LLMProvider.Enterprise) settings.Remove(AppSettings.ProviderKey);
+            if (!attempt.Info.Llm) ServerUse.ForgetSummarizer(settings);
             Log.Info("enterprise server switched");
         }
         Changed?.Invoke();
@@ -651,7 +662,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
         }
         // 用伺服器轉錄的改回用伺服器之前的本機引擎，沒記的回到預設（M§138.1：一律刪掉的話，選過 Breeze 的簡體使用者會變成 Qwen3-ASR）
         if (settings.TranscriptionEngine == "server") ServerUse.SetTranscription(settings, false);
-        if (settings.ChosenProvider == LLMProvider.Enterprise) settings.Remove(AppSettings.ProviderKey);
+        ServerUse.ForgetSummarizer(settings);
         Log.Info("enterprise server signed out");
         Changed?.Invoke();
         settings.NotifySummarizerChanged();
@@ -662,31 +673,32 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     /// <summary>雲端的帳號、方案、用量（GET /api/v1/account）：只放記憶體；沒拿過、拿不到是 null（設定頁只顯示信箱）</summary>
     public CloudAccount? CloudAccount { get { lock (gate) return IsCloud ? cloudAccount : null; } }
 
-    /// <summary>雲端才問（公司版沒有這個端點，app 不問）；force 是 false 時 30 秒內不重拿。拿不到保留上次的；內容變了才通知 Changed</summary>
-    public async Task RefreshCloudAccount(bool force = false, CancellationToken cancel = default)
+    /// <summary>雲端才問（公司版沒有這個端點，app 不問）；force 是 false 時 30 秒內不重拿。拿不到保留上次的；內容變了才通知 Changed。回傳這次拿到的，沒拿、拿不到是 null</summary>
+    public async Task<CloudAccount?> RefreshCloudAccount(bool force = false, CancellationToken cancel = default)
     {
-        if (!IsCloud || !IsSignedIn) return;
+        if (!IsCloud || !IsSignedIn) return null;
         int request;
         lock (gate)
         {
-            if (!force && DateTime.UtcNow - cloudAccountFetched < TimeSpan.FromSeconds(30)) return;
+            if (!force && DateTime.UtcNow - cloudAccountFetched < TimeSpan.FromSeconds(30)) return null;
             cloudAccountFetched = DateTime.UtcNow;
             request = ++cloudAccountRequest;
         }
         try
         {
             var (status, body, _) = await Call(HttpMethod.Get, "api/v1/account", timeout: TimeSpan.FromSeconds(15), cancel: cancel, expireOnForbidden: false);
-            if (status != 200 || !IsCloud || Services.CloudAccount.Parse(JsonNode.Parse(body)) is not { } parsed) return;
+            if (status != 200 || !IsCloud || Services.CloudAccount.Parse(JsonNode.Parse(body)) is not { } parsed) return null;
             bool changed;
             lock (gate)
             {
-                if (request != cloudAccountRequest) return;
+                if (request != cloudAccountRequest) return parsed;
                 changed = cloudAccount != parsed;
                 cloudAccount = parsed;
             }
             if (changed) Changed?.Invoke();
+            return parsed;
         }
-        catch (Exception e) when (e is EnterpriseException or HttpRequestException or OperationCanceledException || IsMalformed(e)) { }
+        catch (Exception e) when (e is EnterpriseException or HttpRequestException or OperationCanceledException || IsMalformed(e)) { return null; }
     }
 
     /// <summary>換工作區（個人、團隊）：之後的請求算在那裡，重拿帳號資料</summary>

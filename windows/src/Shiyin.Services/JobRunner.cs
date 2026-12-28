@@ -25,16 +25,18 @@ public sealed record SummarizePayload(bool Draft = false, bool People = false, b
 }
 /// <summary>
 /// 轉錄工作的 payload。until：只轉錄到第幾秒（沒人說話太久而自動停止的錄音，M§35.3）；remoteId：企業伺服器上還沒拿到結果的工作（M§36.3），
-/// app 重開時接著傳、接著等；detected、detectedFrom：送上去時整場確認換的語言、換掉之前的（M§138.3），接著等的不再偵測，轉好了才寫進會議
+/// app 重開時接著傳、接著等；detected、detectedFrom：送上去時整場確認換的語言、換掉之前的（M§138.3），接著等的不再偵測，轉好了才寫進會議；
+/// cloud：設定是在這台電腦轉，這一場改用拾音雲端（R176、M§148.2），只有 Windows 寫
 /// </summary>
-public sealed record TranscribePayload(double? Until, string? RemoteId = null, string? Detected = null, string? DetectedFrom = null)
+public sealed record TranscribePayload(double? Until, string? RemoteId = null, string? Detected = null, string? DetectedFrom = null, bool Cloud = false)
 {
     /// <summary>
     /// 失敗、取消之後再轉一次的 payload（M§138.3，同 Mac）。取消的、使用者自己選過語言的當成重新送：伺服器上那份是之前的語言
-    /// （取消時刪了，連不上時可能沒刪掉）；其他的接著拿
+    /// （取消時刪了，連不上時可能沒刪掉）；其他的接著拿。這一場改用雲端的（Cloud）：失敗的照樣在雲端重試；自己取消的回到設定，不再不問就上傳（R176.2）
     /// </summary>
     public static string? Retrying(string? payload, bool cancelled, bool languageChosen) =>
-        payload is not null && (cancelled || languageChosen) && JobRunner.Decode<TranscribePayload>(payload) is { } old ? JobRunner.Encode(new TranscribePayload(old.Until)) : payload;
+        payload is not null && (cancelled || languageChosen) && JobRunner.Decode<TranscribePayload>(payload) is { } old
+            ? JobRunner.Encode(new TranscribePayload(old.Until, Cloud: old.Cloud && !cancelled)) : payload;
 
     /// <summary>記下（或清掉）伺服器上的工作；語言跟著它，不在伺服器上了就重新偵測</summary>
     public TranscribePayload With(string? remoteId, MeetingLanguage? detected, MeetingLanguage original) => this with
@@ -43,6 +45,10 @@ public sealed record TranscribePayload(double? Until, string? RemoteId = null, s
         Detected = remoteId is null ? null : detected?.Code(),
         DetectedFrom = remoteId is null || detected is null ? null : original.Code(),
     };
+
+    /// <summary>改在這台電腦轉（R136.7、R176.6）：伺服器上的不要了，重開 app 也不會又回到雲端</summary>
+    public static string? Locally(string? payload) =>
+        JobRunner.Decode<TranscribePayload>(payload) is { Cloud: true } old ? JobRunner.Encode(new TranscribePayload(old.Until)) : payload;
 }
 
 /// <summary>執行中的工作（顯示用）</summary>
@@ -57,8 +63,36 @@ public sealed class RunningJob(Job job)
     /// <summary>轉錄交給企業伺服器時的狀態：有值就顯示「改在這台電腦轉錄」（R50.3、R50.5）</summary>
     public ServerNote? Server { get; internal set; }
     internal CancellationTokenSource Cancel { get; } = new();
-    /// <summary>算剩餘時間的起點（時間、當時的進度）：伺服器排完隊、等完開始轉的時候，排隊、等的時間不算進去；null 是工作開始時、0</summary>
+    // MARK: 推薦用雲端轉錄（R176、M§148.2）：JobRunner 的鎖裡改
+
+    /// <summary>這次轉的是幾秒的錄音；還不知道（匯入的檔案剛開始讀）是 null</summary>
+    public double? AudioSeconds { get; internal set; }
+    /// <summary>這次照哪個語言轉（整場確認語言換過的算換過的）</summary>
+    public MeetingLanguage? Language { get; internal set; }
+    /// <summary>正在這台電腦轉錄，可以停下來改用雲端；已經要換過去、正在停的不算</summary>
+    public bool Here => Local is not null && !ToCloud;
+    /// <summary>這場從雲端改回這台電腦過（按了「改在這台電腦轉錄」、連不上太久）：不再推薦雲端</summary>
+    public bool LeftCloud { get; internal set; }
+    /// <summary>只停這台電腦的轉錄（工作照樣在跑）；沒有在這台電腦轉時是 null</summary>
+    internal CancellationTokenSource? Local { get; set; }
+    /// <summary>要改用雲端轉這場，正在等這台電腦的停下來（whisper 算到一半、慢的電腦要好幾秒）；Always：在雲端建好工作後，之後的會議也用雲端</summary>
+    public bool ToCloud { get; internal set; }
+    internal bool AlwaysCloud { get; set; }
+
+    /// <summary>
+    /// 算剩餘時間的起點（時間、當時的進度）：伺服器排完隊、等完開始轉的時候，排隊、等的時間不算進去；在這台電腦轉的是進度開始走的時候，
+    /// 整場確認語言、載入模型、檢查顯示卡的時間不算（算進去的話剛過 3% 時會高估好幾倍，轉得快的電腦也被說轉得慢，R176.1）。
+    /// null 是工作開始時、0
+    /// </summary>
     internal (DateTime At, double Progress)? EstimateFrom { get; set; }
+
+    /// <summary>在這台電腦轉的進度：開始走的時候記下估剩餘時間的起點；退回去（顯示卡出錯、改用處理器重轉）就重新記</summary>
+    internal void Advance(double progress)
+    {
+        if (progress < Progress - 0.01) EstimateFrom = null;
+        if (progress > 0) EstimateFrom ??= (DateTime.UtcNow, progress);
+        Progress = progress;
+    }
 
     /// <summary>畫面上的進度：在伺服器上排隊時進度不會動，不顯示百分比（M§36.3）</summary>
     public double? ShownProgress => Server is { Queued: true } ? null : Progress;
@@ -150,6 +184,8 @@ public sealed partial class JobRunner
 
     /// <summary>匿名使用統計（design-windows §12.10）；沒給（測試）就不累計</summary>
     public UsageStats? Usage { get; init; }
+    /// <summary>這個引擎剛剛用哪一種顯示卡轉的（匿名統計，R176.10）；沒給（測試）當成沒有</summary>
+    public Func<TranscriptionOptions.EngineKind, UsageStats.Accel>? Acceleration { get; init; }
     /// <summary>語言偵測（同錄音時的，M§18.8）：正式轉錄前整場確認語言用（M§138.3）；模型還沒下載回空的</summary>
     public Func<float[], Dictionary<MeetingLanguage, double>>? DetectLanguage { get; init; }
 
@@ -383,7 +419,8 @@ public sealed partial class JobRunner
             string? Text(string key) => root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
             if (typeof(T) == typeof(TranscribePayload))
                 return new TranscribePayload(root.TryGetProperty("until", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetDouble() : null,
-                    Text("remoteId"), Text("detected"), Text("detectedFrom")) as T;
+                    Text("remoteId"), Text("detected"), Text("detectedFrom"),
+                    root.TryGetProperty("cloud", out var c) && c.ValueKind == JsonValueKind.True) as T;
             if (typeof(T) == typeof(SummarizePayload))
                 return new SummarizePayload(root.TryGetProperty("draft", out var d) && d.ValueKind == JsonValueKind.True,
                     root.TryGetProperty("people", out var p) && p.ValueKind == JsonValueKind.True,
@@ -411,6 +448,7 @@ public sealed partial class JobRunner
         if (payload.RemoteId is not null) o["remoteId"] = payload.RemoteId;
         if (payload.Detected is not null) o["detected"] = payload.Detected;
         if (payload.DetectedFrom is not null) o["detectedFrom"] = payload.DetectedFrom;
+        if (payload.Cloud) o["cloud"] = true;
         return o.ToJsonString();
     }
 
@@ -471,6 +509,27 @@ public sealed partial class JobRunner
         Log.Info("transcription switched to this computer");
     }
 
+    /// <summary>
+    /// 這場會議正在這台電腦轉錄，改用拾音雲端（R176、M§148.2）：同一個工作接著做，不取消、不重新排隊；呼叫之前先確定登入了、方案收得下。
+    /// 回傳 false：這場現在不是在這台電腦轉（剛好轉完、取消了、已經在雲端），什麼都沒改。按下去時剛好轉完的用轉好的，不上傳
+    /// </summary>
+    /// <param name="always">在雲端建好這場的工作之後，之後的會議也用雲端（正式轉錄的設定改成伺服器）</param>
+    public bool TranscribeOnCloud(long meetingId, bool always = false)
+    {
+        lock (gate)
+        {
+            if (Enterprise is not { IsCloud: true, IsSignedIn: true, Transcribes: true }) return false;
+            if (!running.TryGetValue(JobLane.Transcribe, out var state) || state.Job.MeetingId != meetingId || state.Local is not { } local
+                || state.ToCloud || state.Cancel.IsCancellationRequested) return false;
+            (state.ToCloud, state.AlwaysCloud) = (true, always);
+            // 之前按過「改在這台電腦轉錄」、從失敗改在這台電腦重試的：現在要上雲端，那個記號不算了，不然一上去又跳回來
+            if (state.Job.Id is long id) localJobs.Remove(id);
+            local.Cancel();
+        }
+        Log.Info("transcription switched to the cloud");
+        return true;
+    }
+
     /// <summary>重新排的這個工作在這台電腦轉（比雲端方案的單場上限長、按了「改在這台電腦轉錄」，R136.7）：只在記憶體</summary>
     public void MarkLocal(long jobId) { lock (gate) localJobs.Add(jobId); }
 
@@ -482,8 +541,9 @@ public sealed partial class JobRunner
     /// </summary>
     internal bool TranscribesOnServer(Job job, TranscribePayload payload) => Decide(job, payload).Server;
 
+    /// <summary>這一場改用拾音雲端的（payload 的 Cloud，R176）當成設定是伺服器；後來登入的是公司的伺服器時不算，不會送過去</summary>
     (bool Server, bool CollectOnly) Decide(Job job, TranscribePayload payload) =>
-        ServerDecision(settings.TranscriptionEngine == "server", Enterprise is { HasAccount: true }, Enterprise is { Transcribes: true },
+        ServerDecision(settings.TranscriptionEngine == "server" || (payload.Cloud && Enterprise is { IsCloud: true }), Enterprise is { HasAccount: true }, Enterprise is { Transcribes: true },
             IsLocal(job), payload.RemoteId is not null);
 
     /// <summary>公司關掉了伺服器轉錄、帳號還在：之前送出去的轉錄照樣去伺服器拿（R50.9）</summary>
@@ -568,15 +628,43 @@ public sealed partial class JobRunner
         string? serverJob = null;
         try
         {
-            if (TranscribesOnServer(job, payload))
+            (state.AudioSeconds, state.Language) = (until ?? meeting.DurationSeconds, meeting.MeetingLanguage);
+            onServer = TranscribesOnServer(job, payload);
+            // 這一場改用雲端的、之後登出了：回到這台電腦，之後再登入也不會又跑去雲端（R176.6）
+            void BackHere()
             {
+                lock (gate) state.LeftCloud = true;
+                if (!payload.Cloud) return;
+                payload = payload.With(null, null, original) with { Cloud = false };
+                if (job.Id is long id) db.SetJobPayload(id, Encode(payload));
+            }
+            if (!onServer) { if (payload.Cloud) BackHere(); }
+            // 在伺服器轉 ⇄ 在這台電腦轉可以換（R50.5、R176）：換過去的從頭轉，換回來過的不再推薦雲端，不會一直來回
+            while (ran is null)
+            {
+                if (!onServer)
+                {
+                    if (RunHere() is { } here) { ran = here; break; }
+                    if (!state.ToCloud || cancel.IsCancellationRequested || !IsStillRunning(job)) return;
+                    // 停下來了：記在工作裡（app 重開照樣在雲端），進度、花的時間從頭算
+                    lock (gate) (state.ToCloud, onServer) = (false, true);
+                    payload = payload with { Cloud = true };
+                    if (job.Id is long moved) db.SetJobPayload(moved, Encode(payload));
+                    startedAt = DateTime.UtcNow;
+                    (state.Progress, state.EstimateFrom) = (null, (startedAt, 0));
+                    Changed?.Invoke();
+                    continue;
+                }
                 try
                 {
                     if (TranscribeOnServer(job, state, trimmed ?? paths.AudioPath(meeting), options, payload, cancel, id => payload.With(id, detected, original)) is not { } remote) return;
-                    (ran, transcribedWith, onServer, serverJob) = (remote.Transcription, remote.TranscribedWith, true, remote.RemoteId);
+                    (ran, transcribedWith, serverJob) = (remote.Transcription, remote.TranscribedWith, remote.RemoteId);
                 }
                 catch (ServerTranscriber.SwitchToLocalException switched)
                 {
+                    onServer = false;
+                    BackHere();
+                    (state.Progress, state.EstimateFrom) = (null, null);   // 起點等進度開始走再記
                     // 改在這台電腦轉（R50.5）：用本機的引擎，模型還沒下載好就先下載、先用快速辨識（同 D35）；
                     // 連不上太久自動改的（R93）發通知
                     state.Server = null;
@@ -585,18 +673,35 @@ public sealed partial class JobRunner
                     models.AutoStart(ModelStore.Model.Diarization);
                 }
             }
-            if (ran is null)
+
+            // 在這台電腦轉。按了改用雲端停下來的、中途取消的是 null
+            TranscriptionResult? RunHere()
+            {
+                using var local = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+                lock (gate) state.Local = local;
+                try { return Run(local.Token); }
+                // 停下來時引擎丟的不一定是取消（llama-server 被結束是連線的錯誤）
+                catch (Exception e) when (state.ToCloud && !cancel.IsCancellationRequested)
+                {
+                    Log.Info($"local transcription stopped for the cloud: {e.GetType().Name}");
+                    return null;
+                }
+                finally { lock (gate) state.Local = null; }
+            }
+
+            TranscriptionResult? Run(CancellationToken stop)
             {
                 if (options.Engine == TranscriptionOptions.EngineKind.Fast && !settings.UseFastTranscriber)
                     Log.Info("transcription model not ready, using the fast recognizer");
                 var pipeline = new TranscriptionPipeline(options, decoder, engines, options.Model ?? models.PathOf(ModelStore.Transcription(options.Language)))
                 {
                     Stage = s => state.Stage = s,
-                    Progress = p => state.Progress = p,
+                    Progress = state.Advance,
+                    Length = seconds => state.AudioSeconds = seconds,
                     ShouldContinue = () => IsStillRunning(job),
                     MakeTempDirectory = paths.MakeTempDirectory,
                 };
-                ran = pipeline.Run(trimmed ?? paths.AudioPath(meeting), cancel);
+                return pipeline.Run(trimmed ?? paths.AudioPath(meeting), stop);
             }
         }
         finally
@@ -637,6 +742,7 @@ public sealed partial class JobRunner
         // 匿名使用統計（M§30.1）：語音長度、實際花的時間、引擎；說話者辨識跟 pipeline 的條件一樣
         Usage?.Transcribed(result.Duration, (DateTime.UtcNow - startedAt).TotalSeconds, onServer ? "server" : transcribedWith, meeting.MeetingLanguage,
             meeting.Source is "import" or "url", options.Diarize && result.Duration > 5);
+        if (!onServer) Usage?.Accelerated(result.Duration, Acceleration?.Invoke(options.Engine) ?? UsageStats.Accel.None);   // R176.10
         // 說話者辨識的碰撞率（M§24.3）：可能把人併在一起時，逐字稿分頁會提示
         db.SetSpeakerCheck(job.MeetingId, result.DiarizationQuality?.MergeRisk);
         // 聲紋比對（M§21.4）：在整理之前，會議紀錄裡就會是名字
@@ -706,6 +812,12 @@ public sealed partial class JobRunner
                 OnRemoteId = remoteId =>
                 {
                     current = remoteId;
+                    // 「之後的會議也用拾音雲端轉錄」（R176.3）：雲端真的收了這場才改設定
+                    if (remoteId is not null && state.AlwaysCloud)
+                    {
+                        state.AlwaysCloud = false;
+                        ServerUse.SetTranscription(settings, true);
+                    }
                     if (job.Id is long id) db.SetJobPayload(id, Encode(saved(remoteId)));
                 },
             };

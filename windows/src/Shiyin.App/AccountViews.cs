@@ -17,13 +17,16 @@ public static class AccountSignIn
     public enum Target { Cloud, Company }
     /// <summary>
     /// 從哪裡開始登入的：登入完設定頁的才打開設定，引導、對話框的留在原地；CloudOffer 是會議頁的「用拾音雲端整理」（R148.3），
-    /// 登入完回到主視窗、整理記下的那場
+    /// 登入完回到主視窗、整理記下的那場；OnboardingProvider 是引導選整理工具時的「拾音雲端」（R177.2），登入完接著選雲端；
+    /// CloudSpeed 是轉得慢時的「用拾音雲端轉錄…」（R176.3），登入完把那場換到雲端轉
     /// </summary>
-    public enum Origin { Settings, Onboarding, Prompt, CloudOffer }
+    public enum Origin { Settings, Onboarding, Prompt, CloudOffer, OnboardingProvider, CloudSpeed }
 
     /// <summary>正在登入哪一個（按鈕換成「在瀏覽器登入中…」、其他停用）</summary>
     public static Target? Busy { get; private set; }
     static Origin from = Origin.Settings;
+    /// <summary>最近一次登入是從哪裡開始的</summary>
+    public static Origin From => from;
     static readonly Dictionary<Target, string> errors = [];
     /// <summary>電腦數超過方案時官網「已登入的電腦」：錯誤下面放「管理已登入的電腦…」</summary>
     static readonly Dictionary<Target, Uri> devicesPages = [];
@@ -71,6 +74,21 @@ public static class AccountSignIn
         Changed?.Invoke();
     }
 
+    /// <summary>引導選了「拾音雲端」、登入了但雲端不提供整理（R177.2）：寫原因，設定不動</summary>
+    public static void CloudUnavailable()
+    {
+        errors[Target.Cloud] = ServerNames.CloudBusy;
+        Changed?.Invoke();
+    }
+
+    /// <summary>「用拾音雲端轉錄…」確認之後還沒登入（R176.4）：在瀏覽器登入，這段時間這台電腦照樣在轉</summary>
+    public static void StartCloudSpeed(AppHost host, long meetingId, bool always)
+    {
+        if (Busy is not null) return;
+        host.CloudSpeed.SignIn(meetingId, always);
+        Start(host, Target.Cloud, Origin.CloudSpeed);
+    }
+
 #if DEBUG
     /// <summary>控制通道的 cloudoffer &lt;會議 id&gt; &lt;信箱&gt;：這次的雲端登入用伺服器開發用的登入（同 enterprise login），不開瀏覽器</summary>
     public static string? DebugDevEmail { get; set; }
@@ -115,6 +133,7 @@ public static class AccountSignIn
     {
         if (Busy != target) return;
         if (from == Origin.CloudOffer) host.Usage.CloudOffer(UsageStats.CloudOfferStep.Failed);   // R168.2
+        if (from == Origin.CloudSpeed) host.CloudSpeed.SignInFailed(message, devicesPage is not null);
         Busy = null;
         offerMeeting = null;
         errors[target] = message;
@@ -127,6 +146,7 @@ public static class AccountSignIn
     {
         if (Busy is null) return;
         if (from == Origin.CloudOffer) host.Usage.CloudOffer(UsageStats.CloudOfferStep.Cancelled);   // R168.2
+        if (from == Origin.CloudSpeed) host.CloudSpeed.SignInCancelled();
         host.Enterprise.CancelSignIn();
         Busy = null;
         // 取消了就不整理（R148.4）
@@ -269,12 +289,17 @@ public static class AccountChooser
     {
         if (host.Enterprise.CloudAvailable)
             return Row("", L.T("拾音雲端"), L.T("分享會議給同事、雲端轉錄和整理。免費註冊。"), AccountSignIn.Error(AccountSignIn.Target.Cloud),
-                SignInButton(host, AccountSignIn.Target.Cloud, L.T("登入或註冊"), origin), errorAction: AccountSignIn.DevicesButton(AccountSignIn.Target.Cloud));
+                SignInButton(host, AccountSignIn.Target.Cloud, L.T("登入或註冊"), origin), below: SlowComputerHint(host, origin), errorAction: AccountSignIn.DevicesButton(AccountSignIn.Target.Cloud));
         var soon = Sheet.Pill(L.T("即將推出"), compact: true);
         soon.IsEnabled = false;
         AutomationProperties.SetHelpText(soon, L.T("拾音雲端還沒開放"));
         return Row("", L.T("拾音雲端"), L.T("分享會議給同事、雲端轉錄和整理。免費註冊。"), null, soon, enabled: false);
     }
+
+    /// <summary>引導的帳號那一步、這台電腦沒有 NVIDIA、AMD 顯示卡（R176.9）：自己轉會比較久，選之前先說；三個選項照舊一樣大、不預先選</summary>
+    static FrameworkElement? SlowComputerHint(AppHost host, AccountSignIn.Origin origin) =>
+        origin == AccountSignIn.Origin.Onboarding && (host.Gpu.Kind == GpuAcceleration.Pack.None || host.Gpu.CheckFirst)
+            ? Ui.Text(L.T("這台電腦沒有獨立顯示卡，自己轉一小時的會議可能要將近一小時；雲端通常幾分鐘。"), 13, color: Ui.Secondary) : null;
 
     static FrameworkElement CompanyRow(AppHost host, AccountSignIn.Origin origin)
     {

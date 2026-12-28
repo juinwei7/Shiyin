@@ -33,6 +33,13 @@ public sealed partial class EnterpriseTests
         public bool TooLongTranscribe;
         public bool QuotaSummarize;
         public int AccountRequests;
+        /// <summary>info 的 transcription.languages、freePlan，account 的 limits（R176、M§148.4）；null 是舊的雲端沒有給</summary>
+        public JsonArray? Languages;
+        public JsonObject? FreePlan;
+        public JsonObject? AccountLimits;
+        /// <summary>account 的 usage.transcribeMinutes（個人的工作區）</summary>
+        public (long Used, long? Limit) Minutes = (12, 60);
+        public int InfoRequests;
         /// <summary>account 的 usage.records（雲端紀錄的空間，R144.10）；null 是伺服器沒給</summary>
         public JsonObject? AccountRecords;
 
@@ -47,7 +54,7 @@ public sealed partial class EnterpriseTests
                 var current = Workspaces.FirstOrDefault(w => w.Id == header) is { Id: not null } found ? found : Workspaces[0];
                 var team = current.Kind == "team";
                 var records = AccountRecords?.DeepClone();
-                await Json(c, 200, new JsonObject
+                var account = new JsonObject
                 {
                     ["email"] = "amy@example.com", ["name"] = "Amy",
                     ["workspaces"] = new JsonArray([.. Workspaces.Select(w => (JsonNode)new JsonObject { ["id"] = w.Id, ["kind"] = w.Kind, ["name"] = w.Name, ["role"] = "owner" })]),
@@ -56,12 +63,14 @@ public sealed partial class EnterpriseTests
                     ["usage"] = new JsonObject
                     {
                         ["resetsAt"] = "2026-12-01T00:00:00+08:00",
-                        ["transcribeMinutes"] = new JsonObject { ["used"] = 12, ["limit"] = team ? null : 60 },
+                        ["transcribeMinutes"] = new JsonObject { ["used"] = Minutes.Used, ["limit"] = team ? null : Minutes.Limit },
                         ["summaries"] = new JsonObject { ["used"] = 3, ["limit"] = 10 },
                         ["records"] = records,
                     },
                     ["links"] = new JsonObject { ["pricing"] = Server.Url + "/pricing", ["account"] = Server.Url + "/account" },
-                });
+                };
+                if (AccountLimits is not null) account["limits"] = AccountLimits.DeepClone();
+                await Json(c, 200, account);
                 return true;
             }
             if (QuotaTranscribe && method == "POST" && path == "/api/v1/transcriptions")

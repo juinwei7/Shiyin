@@ -83,6 +83,11 @@ public sealed class UsageStatsTests : IDisposable
         Assert.Matches("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", (string)payload["installId"]!);
         Assert.Equal("""{"chip":"Intel(R) Core(TM) i7-12700H","os":"Windows 11 24H2 (26100.4652)","platform":"windows","uiLanguage":"zh-Hant","version":"4.0.0"}""",
             payload["app"]!.ToJsonString());
+        // 只有 Windows 送的兩組（R176.10）：拿掉之後跟 Mac 一字不差
+        Assert.Equal("""{"amd":0,"intel":0,"none":0,"nvidia":0}""", payload["usage"]!["accel"]!.ToJsonString());
+        Assert.Equal("""{"cancelled":0,"confirmed":0,"dismissed":0,"failed":0,"shown":0,"switched":0,"tapped":0}""", payload["usage"]!["cloudSpeed"]!.ToJsonString());
+        payload["usage"]!.AsObject().Remove("accel");
+        payload["usage"]!.AsObject().Remove("cloudSpeed");
         Assert.Equal("""{"cloudOffer":{"cancelled":0,"confirmed":0,"failed":0,"shown":0,"switched":0,"tapped":0},"diarizationRuns":3,"engines":{"breeze":50,"builtin":600,"qwen":0,"server":70,"whisperJa":100},"importedSeconds":600,"meetingLanguages":{"en":1,"ja":1,"zh":2},"meetingsImported":1,"meetingsRecorded":2,"questionsAsked":1,"recordedSeconds":56,"review":{"answered":1,"confirmed":3,"skipped":1},"shares":{"imported":1,"linkImported":1,"shared":2,"stopped":1},"summarizer":{"antigravity":1,"api":1,"claudeCode":1,"codex":1,"enterprise":1,"local":1},"transcribeWallSeconds":45,"transcribedSeconds":820,"updates":{"checkFailed":1,"failed":1,"failedBusy":1,"failedDownload":0,"failedOther":0,"failedPermission":0,"failedSignature":0,"later":2,"prompted":1,"started":1}}""",
             payload["usage"]!.ToJsonString());
         Assert.Equal("""{"diarize":0,"recording":1,"summarize":6,"transcribe":0}""", payload["errors"]!.ToJsonString());
@@ -95,6 +100,28 @@ public sealed class UsageStatsTests : IDisposable
         var stored = JsonNode.Parse(System.IO.File.ReadAllText(File))!.AsObject();
         Assert.Equal(["days", "installId", "sent"], stored.Select(p => p.Key));
         Assert.Equal(56, (int)stored["days"]!["2026-10-22"]!["recordedSeconds"]!);
+    }
+
+    /// <summary>轉得慢時的推薦、用了哪一種顯示卡（R176.10）：出現過一天最多 1；關掉統計就不記</summary>
+    [Fact]
+    public void CloudSpeedAndAcceleration()
+    {
+        var settings = AppSettings.InMemory();
+        var usage = Make(settings);
+        usage.CloudSpeedShown();
+        usage.CloudSpeedShown();
+        foreach (var step in Enum.GetValues<UsageStats.CloudSpeedStep>()) usage.CloudSpeed(step);
+        usage.CloudSpeed(UsageStats.CloudSpeedStep.Tapped);
+        usage.Accelerated(600.4, UsageStats.Accel.Nvidia);
+        usage.Accelerated(60, UsageStats.Accel.None);
+        usage.Accelerated(30, UsageStats.Accel.None);
+        var today = Preview(usage)["usage"]!;
+        Assert.Equal("""{"cancelled":1,"confirmed":1,"dismissed":1,"failed":1,"shown":1,"switched":1,"tapped":2}""", today["cloudSpeed"]!.ToJsonString());
+        Assert.Equal("""{"amd":0,"intel":0,"none":90,"nvidia":600}""", today["accel"]!.ToJsonString());
+        // 重開 app 又出現：一樣是 1；隔天重新算
+        var reopened = Make(settings);
+        reopened.CloudSpeedShown();
+        Assert.Equal(1, (int)Preview(reopened)["usage"]!["cloudSpeed"]!["shown"]!);
     }
 
     /// <summary>整理工具和帳號的設定（R168.1、M§139.1）：對照表同 Mac 的 UsageStatsTests.testStateTable</summary>

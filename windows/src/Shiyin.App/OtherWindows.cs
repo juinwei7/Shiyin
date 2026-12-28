@@ -110,12 +110,24 @@ public static class OtherWindows
         void AccountChanged() => host.Post(() => { if (pages[step] is OnboardingPage.Account or OnboardingPage.Providers) Render(); });
         AccountSignIn.Changed += AccountChanged;
         host.Enterprise.Changed += AccountChanged;
+        // 選了「拾音雲端」、在瀏覽器登入好了（R177.2）：第一段換到它自己的那一段（R136.6），照 R45.2 寫進設定、測一次。
+        // 登入中改選了別的（從帳號那一步開始的登入）就不動。登入中按了「下一步」照樣要寫，不看現在在哪一頁（同 Mac）
+        OnboardingCloudSignedIn = () =>
+        {
+            if (providerStep.Pending != LLMProvider.Enterprise) return;
+            if (host.Enterprise.Account?.Llm != true) { AccountSignIn.CloudUnavailable(); return; }
+            providerStep.Usual = "cloud";  // l10n-skip
+            Pick(host, providerStep, LLMProvider.Enterprise);
+            Render();
+            _ = Evaluate(host, providerStep, LLMProvider.Enterprise, Render);
+        };
         window.Closed += (_, _) =>
         {
             speedTimer.Stop();
             host.Models.Changed -= modelsChanged;
             AccountSignIn.Changed -= AccountChanged;
             host.Enterprise.Changed -= AccountChanged;
+            OnboardingCloudSignedIn = null;
         };
         Render();
         return window;
@@ -142,7 +154,8 @@ public static class OtherWindows
             Row(L.T("通知"), host.Notifier.Enabled ? L.T("轉錄完成、會議紀錄整理好時通知你。") : L.T("轉錄完成、會議紀錄整理好時通知你。通知被關掉時，可以在 Windows 的「系統 → 通知」打開。"), notifications));
     }
 
-    sealed record ProviderOption(LLMProvider Provider, string Title, string Cost);
+    /// <summary>引導開著時：在瀏覽器登入拾音雲端成功了，接著選雲端（R177.2）；引導關了是 null</summary>
+    public static Action? OnboardingCloudSignedIn { get; private set; }
 
     /// <summary>還沒選第一段時：照目前的整理工具推回去（有 claude CLI 就是 Claude…），沒有就「先不用」；登入了拾音雲端、雲端有提供整理時是拾音雲端（R136.6）</summary>
     static string GuessedUsual(LLMProvider? stored, LLMProvider? detected, bool cloudLlm) =>
@@ -156,8 +169,12 @@ public static class OtherWindows
         };
 
     /// <summary>第二段的選項：每個一行寫要不要錢（D111）；這台電腦有 claude、codex、agy 時才列 CLI</summary>
-    static List<ProviderOption> ProviderOptions(string usual, bool hasClaude, bool hasCodex, bool hasAgy)
+    static List<OnboardingProvider.Option> ProviderOptions(AppHost host, string usual, bool hasClaude, bool hasCodex, bool hasAgy)
     {
+        // 沒有對應的 CLI、還沒登入時，API 上面多「拾音雲端」（R177.2）
+        List<OnboardingProvider.Option> Cloud(bool hasCli) =>
+            OnboardingProvider.OffersCloud(usual, hasCli, host.Enterprise.CloudAvailable, host.Enterprise.Kind)
+                ? [new(LLMProvider.Enterprise, L.T("拾音雲端"), L.T("免費註冊，每個月有整理的次數，不用 API key"), NeedsSignIn: true)] : [];
         var subscription = L.T("用你的訂閱，不另外收費");
         var api = L.T("要 API key，依用量計費，一小時的會議通常不到台幣 10 元（2026-10 估）");
         switch (usual)
@@ -165,14 +182,14 @@ public static class OtherWindows
             case "cloud": return [new(LLMProvider.Enterprise, L.T("拾音雲端"), L.T("不用自己的 API key，扣方案的整理次數"))];
             case "claude":
             {
-                List<ProviderOption> list = [];
+                var list = Cloud(hasClaude);
                 if (hasClaude) list.Add(new(LLMProvider.Claude, L.T("Claude Code（這台電腦已經裝了 claude CLI）"), subscription));
                 list.Add(new(LLMProvider.Anthropic, L.T("Anthropic API"), api));
                 return list;
             }
             case "chatgpt":
             {
-                List<ProviderOption> list = [];
+                var list = Cloud(hasCodex);
                 // 桌面版附的 codex（R55.3）
                 if (hasCodex) list.Add(new(LLMProvider.Codex, DesktopApps.CodexAppName() is { } app ? L.F("Codex（使用 %@ 附的 codex）", app)
                     : L.T("Codex（這台電腦已經裝了 codex CLI）"), subscription));
@@ -182,7 +199,7 @@ public static class OtherWindows
             case "gemini":
             {
                 // 裝了 agy 就排在 Gemini API 前面（R121.2）
-                List<ProviderOption> list = [];
+                var list = Cloud(hasAgy);
                 if (hasAgy) list.Add(new(LLMProvider.Antigravity, L.T("Antigravity（這台電腦已經裝了 agy CLI）"), L.T("用你的 Google 帳號，不另外收費（每週有用量額度）")));
                 list.Add(new(LLMProvider.Gemini, L.T("Gemini API"), api));
                 return list;
@@ -218,17 +235,20 @@ public static class OtherWindows
         var cloudLlm = host.Enterprise.Kind == EnterpriseKind.Cloud && host.Enterprise.Account?.Llm == true;
         var chosenUsual = step.Usual ?? GuessedUsual(stored, detected, cloudLlm);
         if (chosenUsual == "cloud" && !cloudLlm) chosenUsual = GuessedUsual(stored == LLMProvider.Enterprise ? null : stored, detected, false);
-        var options = ProviderOptions(chosenUsual, hasClaude, hasCodex, hasAgy);
+        var options = ProviderOptions(host, chosenUsual, hasClaude, hasCodex, hasAgy);
         // 還沒選第二段時顯示設定裡的（沒選過就是自動選到的 CLI）；沒選過也沒有 CLI 時不選（不是「不整理」）
-        var current = step.Pending ?? stored ?? detected;
-        if (current is { } shown && options.All(o => o.Provider != shown)) current = null;
+        // 選的已經不在這幾個選項裡（登入、登出了雲端）：照設定裡的顯示（同 Mac）
+        LLMProvider? Offered(LLMProvider? provider) => options.Any(o => o.Provider == provider) ? provider : null;
+        var current = Offered(step.Pending) ?? Offered(stored ?? detected);
+        // 還沒登入的拾音雲端：先在瀏覽器登入（R177.2）
+        var offersCloud = options.Any(o => o.NeedsSignIn);
         void Choose(LLMProvider provider)
         {
-            step.Pending = provider;
-            step.State = ProviderSetup.Idle;
-            step.Message = "";
+            Pick(host, step, provider);
             render();
-            _ = Evaluate(host, step, provider, render);
+            if (provider == LLMProvider.Enterprise && host.Enterprise.Kind == EnterpriseKind.None)
+                AccountSignIn.Start(host, AccountSignIn.Target.Cloud, AccountSignIn.Origin.OnboardingProvider);
+            else _ = Evaluate(host, step, provider, render);
         }
         var column = Ui.Column(14, Ui.Text(L.T("會議紀錄要用哪個 AI 整理？之後可以在設定裡更改。"), color: Ui.Secondary));
         // 第一段：平常用的 AI，只篩第二段的選項（不直接寫設定，R45.2）
@@ -251,7 +271,13 @@ public static class OtherWindows
             {
                 if (segments.SelectedItem?.Tag is not string code || code == (step.Usual ?? chosenUsual)) return;
                 step.Usual = code;
-                Choose(ProviderOptions(code, hasClaude, hasCodex, hasAgy)[0].Provider);
+                // 本來就不會整理的電腦點「先不用」只是跳過（R177.1）：不寫設定，按了「不整理，只要逐字稿」才算
+                if (code == "none" && !OnboardingProvider.SkipTurnsOff(settings.DebugProvider ?? settings.ChosenProvider, detected))  // l10n-skip
+                {
+                    Pick(host, step, null);
+                    render();
+                }
+                else if (OnboardingProvider.Automatic(ProviderOptions(host, code, hasClaude, hasCodex, hasAgy)) is { } first) Choose(first.Provider);
             }));
         };
         Reuse.SameAll(segments, "onboarding.usual");   // 重畫後焦點在同一項，方向鍵可以接著按（design-windows §11.91）
@@ -274,14 +300,18 @@ public static class OtherWindows
         }
         column.Children.Add(radios);
         var state = current is { } c && step.Pending == c ? step.State : ProviderSetup.Idle;
-        if (current == LLMProvider.OpenAICompatible)
+        if (offersCloud && current == LLMProvider.Enterprise) column.Children.Add(CloudSignIn(host, () => Choose(LLMProvider.Enterprise)));
+        // 登入了，但雲端現在不能整理：選項已經拿掉，原因留著
+        else if (current is null && step.Pending == LLMProvider.Enterprise && AccountSignIn.Error(AccountSignIn.Target.Cloud) is not null) column.Children.Add(CloudSignIn(host, null));
+        else if (current == LLMProvider.OpenAICompatible)
             column.Children.Add(Ui.Text(L.T("網址、API key 和模型請在完成引導後，到「設定 → 整理工具」填寫。填好之前不會整理。"), color: Ui.Secondary));
         else if (current is { } api && api.UsesApiKey())
         {
             var key = new PasswordBox { PlaceholderText = L.T("貼上 API key") };
             var saved = host.Keys.Exists(api.KeyAccount());
             var status = Ui.Text(saved ? L.T("已儲存在認證管理員") : state == ProviderSetup.NeedsKey
-                ? L.F("貼上 API key 並按「儲存」後才會用 %@ 整理；沒有 key 的話可以選「先不用」。", api.ShortLabel()) : "", 12,
+                ? offersCloud ? L.F("貼上 API key 並按「儲存」後才會用 %@ 整理；沒有 key 的話，可以選拾音雲端，或先跳過，之後到設定再選。", api.ShortLabel())
+                    : L.F("貼上 API key 並按「儲存」後才會用 %@ 整理；沒有 key 的話可以先跳過，之後到設定再選。", api.ShortLabel()) : "", 12,
                 color: saved ? Ui.Celadon : Ui.Secondary);
             column.Children.Add(Ui.Bar(null, key, Ui.Button(L.T("儲存"), () =>
             {
@@ -318,6 +348,43 @@ public static class OtherWindows
             column.Children.Add(Ui.Split(new FontIcon { Glyph = ok ? "\uE73E" : "\uE7BA", FontSize = 14, Foreground = ok ? Ui.Celadon : Ui.Danger, Margin = new Thickness(0, 2, 0, 0) },
                 Ui.Text(step.Message, 13, color: ok ? Ui.Celadon : Ui.Danger), 8));
         }
+        return column;
+    }
+
+    /// <summary>換了暫時選的：前一個的狀態清掉；還在等瀏覽器登入雲端的話不等了，不然登入成功時會把後來選的換掉</summary>
+    static void Pick(AppHost host, ProviderStep step, LLMProvider? provider)
+    {
+        if (provider != LLMProvider.Enterprise && AccountSignIn.Busy == AccountSignIn.Target.Cloud && AccountSignIn.From == AccountSignIn.Origin.OnboardingProvider)
+            AccountSignIn.Cancel(host);
+        step.Pending = provider;
+        step.State = ProviderSetup.Idle;
+        step.Message = "";
+    }
+
+    /// <summary>選了還沒登入的拾音雲端（R177.2）：在瀏覽器登入中；取消、失敗時設定不動，寫原因、給再登入一次的按鈕（again 是 null 時只寫原因）</summary>
+    static FrameworkElement CloudSignIn(AppHost host, Action? again)
+    {
+        if (AccountSignIn.Busy == AccountSignIn.Target.Cloud)
+        {
+            var waiting = Ui.Text(L.T("在瀏覽器登入中…"), 13, color: Ui.Secondary, wrap: false);
+            waiting.VerticalAlignment = VerticalAlignment.Center;
+            return Ui.Row(8, new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center }, waiting,
+                Ui.Button(L.T("取消"), () => AccountSignIn.Cancel(host)));
+        }
+        var column = Ui.Column(8);
+        if (AccountSignIn.Error(AccountSignIn.Target.Cloud) is { } error)
+            column.Children.Add(Ui.Split(new FontIcon { Glyph = "\uE7BA", FontSize = 13, Foreground = Ui.Secondary, Margin = new Thickness(0, 2, 0, 0) },
+                Ui.Text(error, 13, color: Ui.Secondary, select: true), 6, GridLength.Auto));
+        else column.Children.Add(Ui.Text(L.T("還沒登入拾音雲端，登入之後才會用它整理。"), 13, color: Ui.Secondary));
+        var buttons = Ui.Row(8);
+        if (again is not null)
+        {
+            var login = Ui.Button(L.T("登入或註冊"), again);
+            login.IsEnabled = AccountSignIn.Busy is null;
+            buttons.Children.Add(login);
+        }
+        if (AccountSignIn.DevicesButton(AccountSignIn.Target.Cloud) is { } devices) buttons.Children.Add(devices);
+        if (buttons.Children.Count > 0) column.Children.Add(buttons);
         return column;
     }
 
@@ -360,7 +427,7 @@ public static class OtherWindows
     {
         var settings = host.Settings;
         var previous = settings.String(AppSettings.ProviderKey);
-        settings.Set(AppSettings.ProviderKey, provider.Code());
+        ServerUse.Choose(settings, provider);
         step.State = ProviderSetup.Testing;
         render();
         try

@@ -87,6 +87,9 @@ public sealed partial class MainWindow : Window
     public Views.ReviewDraft ReviewDraft => detailView.ReviewDraft;
     public MindMapZoom MindMapZoom => detailView.MindMapZoom;
     public NotesTabs NotesTabs => detailView.Notes;
+    /// <summary>會議頁的狀態列現在就更新（不等下一秒）；「用拾音雲端轉錄…」的確認（控制通道也用）</summary>
+    public void RefreshStatus() => detailView.UpdateStatus();
+    public Task ConfirmCloudSpeed(long meetingId) => detailView.ConfirmCloudSpeed(meetingId);
     /// <summary>錄音中的畫面、錄音中提問（M§129；DEBUG 的控制通道）</summary>
     public RecordingPanel Recording => detailView.Recording;
     public Views.LiveAsk LiveAsk => detailView.LiveAsk;
@@ -211,7 +214,7 @@ public sealed partial class MainWindow : Window
             if (key is AppSettings.SidebarCollapsedKey or AppSettings.SidebarExpandedKey or AppSettings.SidebarOrderKey)
                 host.Post(() => { Refresh(); RestoreFocus(); RestoreScroll(); });
         };
-        // 工作進度不發事件：轉錄、整理中每秒更新一次列表的狀態和會議頁的進度
+        // 工作進度不發事件：轉錄、整理中每秒更新一次列表的狀態和會議頁的進度（轉得慢時推薦雲端的那一行也是，R176）
         progressTimer.Tick += (_, _) => Ui.Guard(() =>
         {
             if (!host.Runner.IsBusy && !wasBusy) return;

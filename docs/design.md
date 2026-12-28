@@ -1506,9 +1506,9 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 ### 34.3 引導和設定頁（R45.2、R45.3）
 
 - 引導的整理工具這一步（§33.4）：第二段改成綁 `@State pending: LLMProvider?`，不直接綁 `providerKey`。第一段改 `usual` 時 `pending` 設成第一個選項，不寫設定（4.1 的 `pick` 直接寫 `storedProvider`，拿掉）。`pending` 變了就 `evaluate()`：
-  - `.none`（先不用）：直接寫「不整理」
+  - `.none`（先不用）：直接寫「不整理」；本來就不會整理的電腦只清掉 `pending`、不寫（R177.1、§148.6）
   - CLI：`CLILogin.status`；`loggedIn == false` 顯示「還沒登入」、「登入 \(name)」（`CLILogin.openLogin`）、「重新檢查」；不是 false 就 `commit()`
-  - API：`Keychain.exists` 才 `commit()`；沒有時在 key 欄位下面寫「貼上 API key 並按『儲存』後才會用 \(name) 整理；沒有 key 的話可以選『先不用』」。按「儲存」存好就 `commit()`
+  - API：`Keychain.exists` 才 `commit()`；沒有時在 key 欄位下面寫「貼上 API key 並按『儲存』後才會用 \(name) 整理；…」（沒有 key 怎麼辦的兩種說法見 R177.2）。按「儲存」存好就 `commit()`
   - OpenAI 相容 API：網址和模型都有才 `commit()`；沒有時照舊提示到設定填，並寫「填好之前不會整理」
 - `commit()`：記下原本的 `providerKey`，寫入 `pending`，接著跑一次測試（設定頁 `test()` 的同一段，抽成 `SummarizerTest.run(provider:model:)`），顯示「測試中…」→「可以使用（N 秒）」或失敗原因。失敗是設定問題（§34.5 的 `isSetupProblem`）就把 `providerKey` 改回原本的值、顯示原因；其他失敗保留設定，顯示原因和「之後可以在設定重新測試」。測試中按「下一步」不取消測試，結果照樣決定要不要改回。
 - 設定頁（`ProviderSettings`）：
@@ -4233,6 +4233,8 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 109.6 DEBUG、驗證
 
+- `-debugHoldSignIn YES`：登入時不開瀏覽器，停在「在瀏覽器登入中…」；`shiyinctl enterprise pending <輸出.json>` 拿登入頁的網址，用 curl 走完登入頁、`enterprise callback '<shiyin://auth?…>'` 交回；`enterprise closepage` 等於關掉登入的網頁。
+- `-debugWindowsBehind YES`：每個視窗一出現就放到桌面層（同 `windowlevel … desktop`），引導、使用說明、設定都不會閃過使用者的畫面，`screencapture -l` 照樣截得到。
 - `-cloudServerURL <網址>`（打開雲端並指定網址，同時當成已開放）；`shiyinctl account <輸出.json>`（種類、名稱、`cloudAccount`、跳過了沒）、`accountprompt [reset]`（打開舊用戶的彈窗；reset 清掉「跳過了」再照規則判斷）、`cloudaccount`（重拿帳號資料）、`workspace <id>`（換工作區）、`preview onboarding 1`（帳號那一步）、`preview account`（彈窗）、`preview settings enterprise`（帳號頁）。
 - 驗證時登入會寫共用的設定（`enterpriseServerURL`、`enterpriseServerAccount`），別的 session 也在測企業伺服器、雲端時會互相蓋掉：DEBUG 版複製一份、把 `CFBundleIdentifier` 改成 `com.weiwei.shiyin.<名稱>`、重新 ad-hoc 簽章再開，設定就存在自己的網域，不碰使用者的。登入用 `enterprise login <網址> <信箱> <輸出.json>`（同 §36.7，雲端也是開發用的登入）。
 - `scripts/dev/fake-cloud-server.py`（只用 Python 內建模組）：照 §109.2 的雲端 API（`info` 的 `cloud`、開發用的登入和 token、`account`、工作區、`quota_exceeded`（`--quota transcribe|summarize`）、分享的密碼和只能看、`share-links`、`summary`、`package`、`shared-with-me`），給 app 端驗證用，也是伺服器那邊的參考；真的雲端伺服器在私人伺服器專案。
@@ -4797,7 +4799,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 
 ### 125.1 還沒設定整理工具時用拾音雲端整理（R148、D241）
 
-- `NotesPlaceholder` 的 `AppSettings.needsProviderSetup` 那一支：`CloudService.isAvailable` 而且 `EnterpriseServer.shared.kind != .company` 時，原本的說明下面換成 `CloudSummarizeOffer(meetingId:)`（`Views/CloudSummarizeOffer.swift`）：一排按鈕「用拾音雲端整理」「設定整理工具」，下面一行灰字（R148.1）。登入中那一排換成小的轉圈、「在瀏覽器登入中…」和「取消」（同 `AccountChooser` 的 `signInButton`）；`AccountSignIn.errors[.cloud]` 有值時下面一行 ⚠ 加原因。其他情況（雲端沒開放、登入公司）照舊只有「設定整理工具」。
+- `NotesPlaceholder` 的 `AppSettings.needsProviderSetup` 那一支（設成「不整理」的也是，R177.3、§148.6）：`CloudService.isAvailable` 而且 `EnterpriseServer.shared.kind != .company` 時，原本的說明下面換成 `CloudSummarizeOffer(meetingId:)`（`Views/CloudSummarizeOffer.swift`）：一排按鈕「用拾音雲端整理」「設定整理工具」，下面一行灰字（R148.1）。登入中那一排換成小的轉圈、「在瀏覽器登入中…」和「取消」（同 `AccountChooser` 的 `signInButton`）；`AccountSignIn.errors[.cloud]` 有值時下面一行 ⚠ 加原因。其他情況（雲端沒開放、登入公司）照舊只有「設定整理工具」。
 - 確認用同一種確認彈窗 `ConfirmSheet`（`destructive: false`，說明是「・」開頭的條列，§81.5），由 `CloudSummarizeOffer` 自己用 `.sheet(item:)` 開：動作要用畫面的 `webAuthenticationSession` 登入，`Confirmation` 的列舉帶不了。要確認的會議放 `AppModel.cloudOfferRequest: Int64?`（DEBUG 指令也設得到）。文字見 R148.2；標題、按鈕依 `EnterpriseServer.shared.kind == .cloud`（已登入）分兩種。
 - 登入的狀態放 `AppModel.cloudOfferSignIn`（一個 `AccountSignIn`，`AppModel.swift`）：登入中換了會議、預留位置重建，按鈕的狀態和登入完要做的事都還在。`AccountSignIn.signIn` 多一個參數 `onSignedIn`：登入成功、`afterSignIn` 之後呼叫；伺服器的 `info.llm` 是 false（不提供整理）時不呼叫，`errors[.cloud]` 寫「拾音雲端目前不能整理會議紀錄」。
 - `AppModel.useCloudSummarizer(for:)`（`Store/NotesActions.swift`）：登入拾音雲端、登入有效（`status == .signedIn`）、雲端提供整理（`account.llm`）才做，不然回傳 false、那一排寫「拾音雲端目前不能整理會議紀錄」；確認的「已登入」也看登入有效，登入失效的照沒登入走（重新登入）；`llmProvider` 寫成 `enterprise`（同 `applyEnterpriseDefaults` 的整理那一半，沒有原本的整理工具要記），`runner.wake()`、`refreshEnvironment()`、發 `.summarizerStateChanged`；接著整理那一場（`resummarize(_:)` 改成可以指定會議，沒指定是選取的那場：登入的時候換到別場也照樣整理按下去的那場）。
@@ -5495,7 +5497,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   - `tapped`：`AppModel.cloudOfferRequest` 從沒有變成一場會議（按鈕、`shiyinctl cloudoffer` 都走這裡）
   - `confirmed`：確認的動作一開始
   - 本來就登入拾音雲端：`useCloudSummarizer` 回 true 是 `switched`，false 是 `failed`
-  - 要登入：`AccountSignIn.signIn` 有 `onSignedIn`（只有這個入口會給）時，結束時記一次：登入成功、伺服器提供整理、`onSignedIn()` 回 true 是 `switched`；`llm` 是 false 或 `onSignedIn()` 回 false 是 `failed`；關掉登入的網頁、按「取消」（`canceledLogin`、`CancellationError`、`Failure.cancelled`、取消之後才丟出的錯誤）是 `cancelled`；其他錯誤是 `failed`。`onSignedIn` 改成回傳 Bool（`useCloudSummarizer` 的結果）。
+  - 要登入：`AccountSignIn.signIn` 的 `countsOffer` 是 true（只有這個入口；引導的「拾音雲端」也有 `onSignedIn`，但不算，§148.6）時，結束時記一次：登入成功、伺服器提供整理、`onSignedIn()` 回 true 是 `switched`；`llm` 是 false 或 `onSignedIn()` 回 false 是 `failed`；關掉登入的網頁、按「取消」（`canceledLogin`、`CancellationError`、`Failure.cancelled`、取消之後才丟出的錯誤）是 `cancelled`；其他錯誤是 `failed`。`onSignedIn` 改成回傳 Bool（`useCloudSummarizer` 的結果）。
 - Windows：
   - `shown`：`NotesTabs.CloudOffer` 畫出來時
   - `tapped`：`ConfirmCloudOffer` 開確認之前（按鈕、控制通道的 `cloudoffer`）
@@ -5742,7 +5744,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
   - `.url`：「這把看起來是 OpenAI 的 key（sk-proj- 開頭），網址卻是 Groq 的。」
 - 介面：API key 欄位正下方、「儲存 key」上面，警示色（`Color.signal`、Windows `Ui.Signal`）的小字，Mac 前面有 `exclamationmark.triangle`。跟著欄位的字即時變；沒有問題時不佔位置。不擋「儲存 key」、不跳確認（R173.2）。
   - Mac 設定頁（`ProviderSettings`）：網址用畫面上的 `baseURL`，改網址時提示跟著變。
-  - Mac 引導（`OnboardingView.setupStatus`）：引導裡有 key 欄位的只有 Anthropic、OpenAI、Gemini，不看網址。提示出現時，下面那行「貼上 API key 並按『儲存』後才會用…」先收起來：key 已經貼了、用不到；這一頁高度固定（560 點、內容不捲），最擠的狀態（英文、只有 Claude 桌面版的安裝說明、提示折兩行）兩個一起離下面的按鈕只剩約 8 點。「已儲存在鑰匙圈」、存不進去的紅字照舊。
+  - Mac 引導（`OnboardingView.setupStatus`）：引導裡有 key 欄位的只有 Anthropic、OpenAI、Gemini，不看網址。提示出現時，下面那行「貼上 API key 並按『儲存』後才會用…」先收起來：key 已經貼了、用不到；這一頁高度固定（600 點、內容不捲；多了拾音雲端的選項之後從 560 加高，R177.2），最擠的狀態（只有 Claude 桌面版的安裝說明、拾音雲端、提示折兩行）兩個一起會貼到下面的按鈕。「已儲存在鑰匙圈」、存不進去的紅字照舊。
   - Windows：`SummarizerSetup.KeyHint(PasswordBox, provider, baseUrl)` 回傳一個 `TextBlock`，接 `PasswordChanged`，沒有字時 `Collapsed`；設定頁放在 `PasswordBox` 和按鈕中間，引導放在輸入列下面。`AutomationId` 是 `apiKeyHint`。設定頁的網址離開欄位才存（原本就這樣），提示那時才跟著重算，不像 Mac 邊打邊變。引導在 `ScrollViewer` 裡，不用收起「貼上 API key 並按『儲存』…」那行。
 - 換整理工具時欄位裡還沒存的 key（R173.5）：`APIKeyHint.keeps(key, for: provider)`，key 那一家的整理工具（只能用相容 API 接的算 OpenAI 相容 API）就是換過去的這個才留，其他照舊清掉。Mac 在 `ProviderSettings.load()`；Windows 的 `typedKey` 原本只在同一個整理工具重畫時放回去，多這個條件、放回去時把記的整理工具改成現在這個（中間經過別家、欄位看起來是空的，記著的字到了它那一家照樣會放回去；Mac 經過別家時就清掉了）。引導不改（Mac 的引導換選項本來就不清欄位，Windows 的本來就清）。
 - `OpenAICompatibleAPI.normalized` 標成 `nonisolated`（純函式，原本跟著 `LLMBackend` 被當成主執行緒的）。
@@ -5796,14 +5798,14 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 
 ### 148.1 什麼時候出現（純函式，兩個平台的單元測試比同一張表）
 
-`CloudSpeedOffer.Shows(…)`，全部成立才顯示：
+純函式分三個：`IsSlow`（夠慢）、`Wanted`（不用問雲端就知道的條件）、`Accepts`（雲端收不收得下）。前兩個成立才去問雲端，全部成立才顯示：
 
 | 條件 | 從哪裡來 |
 |---|---|
-| 正在這台電腦轉錄 | 執行中的是轉錄、`RunningJob.Server` 是 null、`transcriptionEngine` 不是 `server` |
-| 還要 15 分鐘以上 | `RunningJob.Remaining`（進度走過 3% 才有）。出現之後剩不到 5 分鐘才收起來，不在 15 分鐘上下閃 |
-| 可以用雲端 | `CloudService` 開放、帳號不是公司、有網路、會議語言在 `info.transcription.languages` 裡 |
-| 雲端收得下 | 會議長度 ≤ 單場上限，而且 ≤ 這個月剩的分鐘。登入了看 `account`，沒登入看 `info` 的免費方案（§148.4）；**拿不到數字就不顯示** |
+| 正在這台電腦轉錄 | `RunningJob.Here`（本機的轉錄正在跑、還沒按換過去），而且這場沒有從雲端改回來過（`LeftCloud`：剛從雲端改回來的不再推薦他回去） |
+| 還要 15 分鐘以上 | `RunningJob.Remaining`（進度從開始走的地方再走過 3% 才有；Windows 從進度開始走的時候算，不從工作開始算：整場確認語言、載入模型的時間算進去的話，剛過 3% 時會高估好幾倍，一小時會議 6 分鐘就轉得完的電腦也會被說轉得慢）。出現之後剩不到門檻的三分之一（5 分鐘）才收起來，不在 15 分鐘上下閃 |
+| 可以用雲端 | `CloudService` 開放、帳號不是公司、登入了的沒有失效、有網路（15 秒看一次）、會議語言在 `info.transcription.languages` 裡 |
+| 雲端收得下 | 會議長度 ≤ 單場上限，而且 ≤ 這個月剩的分鐘。登入了看 `account`，沒登入看 `info` 的免費方案（§148.4）；**拿不到數字就不顯示**。這個月剩的分鐘用雲端算好的 `transcribeMinutesLeft`，app 不自己用「上限 − 用了幾分鐘」算：那個數字不含別台正在轉的，會以為收得下、先停掉這台電腦的轉錄，送出去才被擋 |
 | 沒按過「不用」 | 設定 `cloudSpeedOfferDismissed` |
 
 - 不用處理器、顯示卡的型號判斷：同樣是 Intel 內顯，有的通過檢查（W§8、R4.8）、有的只能用 CPU，實際的剩餘時間最準，桌機、筆電、插不插電也都算進去了。
@@ -5812,22 +5814,24 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 ### 148.2 按下去
 
 1. 確認（R176.3）→ 還沒登入就走 `AccountSignIn`（多一種來源 `Origin.CloudSpeed`，同 R148.3 的按鈕換成「在瀏覽器登入中…」和「取消」）。
-2. 重拿一次 `GET /api/v1/account`，單場上限、剩的分鐘不夠就停在這裡，說原因（同 R136.7 的字）和「升級方案…」。**到這一步這台電腦的轉錄都還在跑。**
+2. 重拿一次 `GET /api/v1/account`，單場上限、剩的分鐘不夠、語言不支援就停在這裡，那一行換成原因和「升級方案…」「知道了」。字跟 R136.7 不同：那邊是「可以改在這台電腦轉錄」，這裡本來就在這台電腦轉，寫「這台電腦會接著轉。」。**到這一步這台電腦的轉錄都還在跑。**
 3. 換過去（`JobRunner.TranscribeOnCloud(meetingId)`）：同一個工作接著做，不取消、不重新排隊，跟 `SwitchToLocal` 反方向。`RunningJob` 多一個只停本機轉錄的 `CancellationTokenSource`；停下來之後 payload 記 `Cloud: true`、存進資料庫，再走 `TranscribeOnServer`，進度和剩餘時間從頭算。app 中途關掉再開，照樣接著在雲端轉。
 4. 走不走伺服器：呼叫 `ServerDecision` 時 `settingIsServer` 傳「設定是伺服器，或 payload 的 `Cloud`」。純函式和標準答案 `server/decisions.json` 都不改，Mac 不受影響。
-5. 改回這台電腦（按「改在這台電腦轉錄」、連不上 10 分鐘、`RetryLocally`）時把 payload 的 `Cloud` 清掉，不然重開 app 又會回到雲端。
+5. 改回這台電腦（按「改在這台電腦轉錄」、連不上 10 分鐘、`RetryLocally`）時把 payload 的 `Cloud` 清掉，不然重開 app 又會回到雲端。雲端轉錄失敗後按「重試」留著 `Cloud`（還是在雲端）；按「取消」再轉的回到設定的做法。
 6. 勾了「之後的會議也用」→ `ServerUse.SetTranscription(settings, true)`，等這場在雲端建好工作（有 `RemoteId`）才寫。
-7. 按下去時這台電腦剛好轉完：用轉好的，不上傳。
+7. 看確認、登入、確認用量的時候這台電腦轉完了：用轉好的，不上傳、不改設定；還沒開始登入的就不開瀏覽器。之前按過「改在這台電腦轉錄」的工作再換到雲端時，那個記號要清掉，不然一上去又跳回來。已經換過去的那一刻起才停這台電腦的。
 
 ### 148.3 畫面
 
 - 接在 `DetailView` 轉錄中那一條（`StatusRow`）的下面、同一個底色：說明一行、右邊「用拾音雲端轉錄…」「不用」。放不下時按鈕換到下一行（同 §22.2）。
+- 這一行有四種樣子：推薦、「在瀏覽器登入中…這台電腦會先接著轉。」（右邊「取消登入」：上面一行就是取消轉錄的「取消」，兩顆同名會按錯）、「正在確認方案的用量…」、換不過去的原因（右邊「知道了」，額度的多「升級方案…」）。按「知道了」後這一次轉錄不再推薦。
+- 換過去時要等這台電腦停下來（whisper 算到一半，虛擬機約 5 秒）：整條換成「正在改用拾音雲端轉錄…」，不然還寫「轉錄中 14%」像按了沒反應。
 - 同一時間只有這一條推薦：側欄、通知、系統匣都不放。
 - 引導（R176.9）：`GpuAcceleration` 的 `Kind == Pack.None || CheckFirst` 時「拾音雲端」那一格多一行灰字。沒有獨顯的新桌機其實不慢，所以寫「可能」。
 
 ### 148.4 雲端要配合的（雲端 session 做）
 
-- `GET /api/v1/account` 最外層多 `"limits": { "maxMeetingMinutes": 60 }`；`GET /api/v1/info` 多 `"freePlan": { "transcribeMinutes": 120, "maxMeetingMinutes": 60, "summaries": 10 }`。`null` 是不限，沒有這個鍵是舊的伺服器：推薦不出現，其他照舊。app 不把方案的數字寫死。
+- `GET /api/v1/account` 最外層多 `"limits": { "maxMeetingMinutes": 60, "transcribeMinutesLeft": 108 }`（一場最長、這個月還收得下幾分鐘；後者跟建工作時擋的同一個算法，正在轉、排隊的也扣掉了）；`GET /api/v1/info` 多 `"freePlan": { "transcribeMinutes": 120, "maxMeetingMinutes": 60, "summaries": 10 }`。`null` 是不限，沒有這個鍵是舊的伺服器：推薦不出現，其他照舊。app 不把方案的數字寫死。
 - 還沒登入時要問一次 `info` 才知道收不收得下。只有其他條件都成立（真的轉得慢）才問，app 開著的期間記住結果，問不到就不顯示。登入公司時不問（R136.2）。只是讀公開的資料，不帶會議內容；隱私權政策補一句。
 
 ### 148.5 免費方案的單場上限改成 60 分鐘（R178、D294）
@@ -5852,6 +5856,8 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
   - 沒有：點「先不用」只清掉引導暫時選的（Windows `step.Pending`、Mac `pending`），不寫設定；下面的「不整理，只要逐字稿」留著、不自動選，按了才寫 `none`。
   - 有（選過、或有 claude／codex／agy），或原本就是 `none`：照舊寫 `none`。
 - R177.2 的雲端選項排在 API 選項上面，但切換第一段時自動選的是第一個**不是雲端**的選項：自動選到雲端會直接跳出瀏覽器。登入成功而且雲端提供整理才寫設定（同 R45.2）；取消、失敗時設定不動，下面一行寫原因。引導裡的登入不算進 `cloud_offer_*`（那是會議頁的，R168.2）。
+- 登入前是「不整理」、登入後改用雲端整理的，登出時改回「不整理」（Mac `AppSettings.providerAfterServer`、Windows `ServerUse.ForgetSummarizer`）：拿掉的話等於沒選過，有 CLI 的電腦會自動拿去整理。每個改用伺服器整理的地方（會議頁、引導、設定的選單、帳號的開關、登入公司）都先記住原本選的，沒選過的把舊的記錄清掉。
+- Mac 的做法：判斷是 `Services/OnboardingProvider.swift` 的三個純函式（`skipTurnsOff`、`offersCloud`、`automatic`）。登入用帳號那一步同一個 `AccountSignIn`（同時只有一個登入）。取消、失敗後「拾音雲端」還選著（同 CLI 沒登入），下面寫原因（取消是「還沒登入拾音雲端，登入之後才會用它整理。」）和「登入或註冊」；登入中改選別的就不等了。登入成功後第一段換到「拾音雲端」那一段（R136.6），照 R45.2 寫設定、測一次。登入了但雲端不提供整理：選項拿掉（已經登入）、原因留著，設定不動。引導的視窗關掉後狀態還在，下次打開（「重新顯示首次使用引導」）才清掉、從第一頁開始；不在關掉時清，還在查的登入狀態、還在跑的測試照樣寫進設定。
 - 會議頁：`Placeholder`／`NotesPlaceholder` 最後一個分支裡的「不整理」拆成自己的分支，放法同「還沒設定」那個分支。`CloudOffer` 的統計照 R168.2 記，之後用 `state_summarizer` 分得出是 `off` 還是 `notChosen`。
 
 ### 148.7 不做

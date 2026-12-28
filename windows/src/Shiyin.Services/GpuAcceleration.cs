@@ -86,6 +86,25 @@ public sealed class GpuAcceleration : IWhisperGpuCheck
     };
 
     /// <summary>
+    /// 這個引擎剛剛轉的那一場用了哪一種顯示卡（匿名統計，R176.10）：whisper 看載入時真的有沒有用上，Qwen 看用哪一版的 llama-server；
+    /// 快速辨識只用 CPU
+    /// </summary>
+    public UsageStats.Accel AccelerationOf(TranscriptionOptions.EngineKind engine) => engine switch
+    {
+        TranscriptionOptions.EngineKind.Fast => UsageStats.Accel.None,
+        TranscriptionOptions.EngineKind.Qwen => AccelerationFor(Kind, CheckFirst, QwenRuntime != QwenGpu.None),
+        // 元件還沒下載好時 UseGpu 也是 true：看載入的那一份真的有沒有顯示卡
+        _ => AccelerationFor(Kind, CheckFirst, WhisperEngine.UseGpu && WhisperEngine.GpuDevice.Length > 0),
+    };
+
+    public static UsageStats.Accel AccelerationFor(Pack pack, bool intelOnly, bool used) => (used, pack) switch
+    {
+        (true, Pack.Cuda) => UsageStats.Accel.Nvidia,
+        (true, Pack.Vulkan) => intelOnly ? UsageStats.Accel.Intel : UsageStats.Accel.Amd,
+        _ => UsageStats.Accel.None,
+    };
+
+    /// <summary>
     /// 選了 Qwen（或 Qwen 已經裝好）：自動下載一次 llama.cpp 的顯示卡版；使用者刪掉後不再下載。
     /// CUDA 版要先有 whisper 的 CUDA 元件（cudart、cublas 用它的）；Vulkan 版不用
     /// </summary>
