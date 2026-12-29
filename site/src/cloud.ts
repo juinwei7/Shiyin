@@ -188,7 +188,7 @@ async function api(path: string, options: { method?: string; body?: Json; keep?:
   }
   const data = await response.json().catch(() => null);
   if (stale()) return hang();
-  if (!response.ok) throw new ApiError(data?.error?.kind ?? 'error', response.status, data?.error ?? null);
+  if (!response.ok) throw new ApiError(data?.error?.kind ?? (response.status === 429 ? 'busy' : 'error'), response.status, data?.error ?? null);
   return data;
 }
 
@@ -231,11 +231,14 @@ function signIn() {
   location.href = page('/signin/') + '?return=' + encodeURIComponent(here());
 }
 
+// 每一頁都可能遇到的：連不上、太忙（打開得太頻繁、伺服器正在忙，429 busy）；其他的用 other
+const common = (kind: string, other: string): string => kind === 'offline' ? T.common.offline : kind === 'busy' ? T.common.busy : other;
+
 // 一般的錯誤：沒登入去登入；其他的說明（文字先找這一頁的，再找共用的）
 function fail(error: unknown, texts: Json = {}) {
   const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
   if (e.kind === 'signed_out') return signIn();
-  const message = texts[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.loadError);
+  const message = texts[e.kind] ?? common(e.kind, T.common.loadError);
   // 重試沒用的，改給能去的地方：網頁付款還沒開（R136.12）到 iPhone 版、已經在 iPhone 訂閱到我的訂閱、沒有這個方案到方案
   const elsewhere: Record<string, [string, string]> = {
     payments_unavailable: ['/iphone/', T.common.iphone], apple_subscription: ['/account/', T.redeem.account], plan_not_found: ['/account/plans/', T.account.seeAll],
@@ -258,7 +261,7 @@ const SIDE_PAGES = ['account', 'plans', 'devices', 'shares', 'records'];
 // 沒成功的說明；登入過期了就去登入（回 null）
 function reason(error: unknown, texts: Json): string | null {
   const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
-  if (e.kind !== 'signed_out') return texts[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error);
+  if (e.kind !== 'signed_out') return texts[e.kind] ?? common(e.kind, T.common.error);
   signIn();
   return null;
 }
@@ -796,7 +799,7 @@ async function accountPage(changed?: 'canceled' | 'resumed') {
         quota.checked = !quota.checked;
         const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
         if (e.kind === 'signed_out') return signIn();
-        notice(e.kind === 'offline' ? T.common.offline : T.common.error, true);
+        notice(common(e.kind, T.common.error), true);
       } finally {
         quota.disabled = false;
       }
@@ -867,7 +870,7 @@ function redeemSignIn(code: string): string {
 // 錯誤的說明：not_started、has_redeemed 帶日期；不是兌換碼的錯誤（斷線、伺服器）用共用的
 function redeemProblem(kind: string, at?: string | null): string {
   const t = T.redeem.errors;
-  return t[kind] ? fmt(t[kind], { date: day(at) }) : kind === 'offline' ? T.common.offline : T.common.error;
+  return t[kind] ? fmt(t[kind], { date: day(at) }) : common(kind, T.common.error);
 }
 
 // 按鈕在等伺服器：原地轉圈、換字（不變淡），text 是 null 時換回原本的字
@@ -1412,7 +1415,7 @@ async function checkoutPage() {
       const e = error instanceof ApiError ? error : new ApiError('error', 0, null);
       if (e.kind === 'signed_out') return signIn();
       frame.style.backgroundColor = '';
-      frame.replaceChildren(h('p', { class: 'cloud-notice bad', role: 'alert' }, t.errors[e.kind] ?? (e.kind === 'offline' ? T.common.offline : T.common.error)),
+      frame.replaceChildren(h('p', { class: 'cloud-notice bad', role: 'alert' }, t.errors[e.kind] ?? common(e.kind, T.common.error)),
         e.kind === 'payments_unavailable' ? h('p', {}, h('a', { class: 'btn', href: page('/iphone/') }, T.common.iphone)) : null);
     }
   };
@@ -1736,7 +1739,7 @@ async function recordsPage() {
   if (recordsFilter.folder) query.set('folder', recordsFilter.folder);
   if (recordsFilter.trash) query.set('trash', '1');
   let data: Json;
-  try { data = await api(`/records?${query}`.replace(/\?$/, '')); } catch (error) { return request === recordsRequest ? fail(error, t.errors) : undefined; }
+  try { data = await api(`/records?${query}`.replace(/\?$/, '')); } catch (error) { return request === recordsRequest ? fail(error, recordsFilter.q ? { ...t.errors, busy: t.searchBusy } : t.errors) : undefined; }
   if (request !== recordsRequest || recordsHash().id) return;   // 這期間又打了字、或點進一場了
 
   const usage = data.usage;

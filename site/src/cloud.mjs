@@ -34,6 +34,7 @@ const zh = {
     seconds: '{s} 秒', minutes: '{m} 分鐘', hours: '{h} 小時', hoursMinutes: '{h} 小時 {m} 分鐘',
     noscript: '這一頁要打開 JavaScript 才能用。',
     offline: '連不上拾音雲端，請稍後再試。',
+    busy: '拾音雲端忙碌中，請過一分鐘再試。',
     error: '沒有成功，請稍後再試；一直不行的話寫信到 shiyin@weibuilds.com。',
     loadError: '讀不到資料，請稍後再試；一直不行的話寫信到 shiyin@weibuilds.com。',
     retry: '再試一次',
@@ -267,9 +268,9 @@ const zh = {
     transcript: '逐字稿',
     documents: '參考文件（在拾音裡看）',
     cannotShow: '這場會議的內容讀不出來，請在電腦上的拾音打開。',
+    searchBusy: '搜尋太頻繁了，等一下再試。',
     errors: {
       not_found: '找不到這場會議：可能已經刪掉，或是別的帳號的。',
-      busy: '搜尋太頻繁了，等一下再試。',
     },
   },
   plans: {
@@ -410,6 +411,7 @@ const en = {
     seconds: '{s} sec', minutes: '{m} min', hours: '{h} hr', hoursMinutes: '{h} hr {m} min',
     noscript: 'This page needs JavaScript.',
     offline: "Can't reach Shiyin Cloud. Please try again later.",
+    busy: 'Shiyin Cloud is busy right now. Please try again in a minute.',
     error: "That didn't work. Please try again later or email shiyin@weibuilds.com.",
     loadError: "This page didn't load. Please try again later or email shiyin@weibuilds.com.",
     retry: 'Try again',
@@ -644,9 +646,9 @@ const en = {
     transcript: 'Transcript',
     documents: 'Reference documents (view in Shiyin)',
     cannotShow: "This meeting can't be shown here. Open it in Shiyin on your computer.",
+    searchBusy: 'Too many searches. Try again in a moment.',
     errors: {
       not_found: "This meeting can't be found: it may have been deleted, or it belongs to another account.",
-      busy: 'Too many searches. Try again in a moment.',
     },
   },
   plans: {
@@ -786,6 +788,7 @@ const ja = {
     seconds: '{s} 秒', minutes: '{m} 分', hours: '{h} 時間', hoursMinutes: '{h} 時間 {m} 分',
     noscript: 'このページには JavaScript が必要です。',
     offline: '拾音クラウドに接続できません。しばらくしてからもう一度お試しください。',
+    busy: '拾音クラウドが混み合っています。1 分ほどしてからもう一度お試しください。',
     error: 'うまくいきませんでした。しばらくしてからお試しください。解決しない場合は shiyin@weibuilds.com までご連絡ください。',
     loadError: '読み込めませんでした。しばらくしてからもう一度お試しください。解決しない場合は shiyin@weibuilds.com までご連絡ください。',
     retry: 'もう一度',
@@ -1019,9 +1022,9 @@ const ja = {
     transcript: '文字起こし',
     documents: '参考資料（拾音で表示）',
     cannotShow: 'この会議はここでは表示できません。パソコンの拾音で開いてください。',
+    searchBusy: '検索が多すぎます。しばらくしてからお試しください。',
     errors: {
       not_found: '会議が見つかりません。削除されたか、別のアカウントの会議です。',
-      busy: '検索が多すぎます。しばらくしてからお試しください。',
     },
   },
   plans: {
