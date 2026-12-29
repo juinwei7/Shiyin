@@ -156,7 +156,7 @@ export function iphoneSchema({ lang, site, ios }) {
         datePublished: ios.date.slice(0, 10),
         downloadUrl: APP_STORE_URL,
         installUrl: `${site}${c.prefix}/download/iphone`,
-        softwareRequirements: `iPhone with iOS ${os} or later. Transcription, speaker identification and notes run on Shiyin Cloud or a company's own Shiyin server`,
+        softwareRequirements: `iPhone or iPad with iOS ${os} or later. Transcription, speaker identification and notes run on Shiyin Cloud or a company's own Shiyin server`,
         inLanguage: ['zh-Hant', 'zh-Hans', 'en'],
         isAccessibleForFree: true,
         offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
@@ -266,7 +266,7 @@ export function llmsTxt({ site, latest, windows = null, ios = null, guides = [],
   const platforms = windows ? 'macOS and Windows' : 'macOS';
   // iPhone 版（docs/website.md §22.2）：轉錄、整理在伺服器做，跟電腦版分開寫
   const iphoneLine = ios
-    ? `\n\nShiyin for iPhone ${ios.version} is on the App Store (iOS 26 or later, iPhone only; free download): ${APP_STORE_URL}. It records on the iPhone, keeps recording with the screen locked and shows a live transcript on the device; final transcription, speaker identification and notes run on a server, either Shiyin Cloud (servers in Taiwan, with a free monthly allowance and paid subscriptions in the app) or a company's own Shiyin server. Cloud processing stays off until the user turns it on, and recordings are deleted from the server after transcription. See ${site}/en/iphone/.`
+    ? `\n\nShiyin for iPhone ${ios.version} is on the App Store (iPhone and iPad, iOS 26 or later; free download): ${APP_STORE_URL}. It records on the iPhone, keeps recording with the screen locked and shows a live transcript on the device; final transcription, speaker identification and notes run on a server, either Shiyin Cloud (servers in Taiwan, with a free monthly allowance and paid subscriptions in the app) or a company's own Shiyin server. Cloud processing stays off until the user turns it on, and recordings are deleted from the server after transcription. See ${site}/en/iphone/.`
     : '';
   const iphonePage = ios ? `- [Shiyin for iPhone](${site}/en/iphone/): what the iPhone app does, where transcription runs, plans and download\n- [Download Shiyin for iPhone (App Store)](${site}/download/iphone)\n` : '';
   const iphoneZh = ios ? `也有 iPhone 版（App Store，iOS 26 以上）：錄音、即時逐字稿在 iPhone 上，正式轉錄和整理交給拾音雲端或公司的拾音伺服器，${site}/iphone/。` : '';
@@ -285,13 +285,13 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 - Notes you can check: a summary, decisions, action items and open questions, each with a timestamp. Names and terms the AI is unsure about are listed under "To confirm" instead of being guessed.
 - Speaker identification with voiceprints: name a speaker once and Shiyin recognizes the voice in later meetings. Speakers can be merged or reassigned line by line.
 - Ask your meetings: ask a question about one meeting or all meetings and get answers with timestamps.
-- Works inside AI tools (MCP): a built-in local MCP server lets Claude Code, Codex and Claude Desktop read your meetings, added with one click in Settings. Ask "what were last week's action items?" there and the answer links back to the meeting and the timestamp. Read-only, and Shiyin doesn't need to be open.
+- Works inside AI tools (MCP): a built-in local MCP server lets Claude Code, Codex and Claude Desktop read your meetings, added with one click in Settings. Ask "what were last week's action items?" there and the answer links back to the meeting and the timestamp. Read-only by default (editing can be allowed in Settings), and Shiyin doesn't need to be open.
 - Keeps meetings organized: folders (drag meetings in, or file them automatically with rules) and people (every meeting with someone and the action items they own).
 - Price (Mac and Windows): free. No account, no subscription, no usage limits. The only cost is your own AI subscription or API usage, if you use one.
 
 ## Limits
 
-- Needs macOS 26 on Apple Silicon, or Windows 11; the iPhone app needs iOS 26 and transcribes on a server. There is no Linux, iPad or Android version.
+- Needs macOS 26 on Apple Silicon, or Windows 11; the iPhone and iPad app needs iOS 26 and transcribes on a server. There is no Linux or Android version.
 - Meeting languages: Chinese (Mandarin), English, Japanese, Cantonese and Korean (experimental). Taiwanese Hokkien is not supported.
 - The interface is in English, Traditional Chinese and Simplified Chinese.
 ${NOTARIZED

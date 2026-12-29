@@ -1,0 +1,126 @@
+/* iPhone 頁自己的（docs/website.md §29.10）：桌布上的三個畫面、鎖定畫面、iPad、雲端處理的開關、方案。接在 look.css 後面 */
+
+/* 截圖不畫手機的外框：圓角、細線、陰影 */
+.phone-shot { box-shadow: 0 0 0 1px theme(rgba(60, 30, 15, .16), rgba(255, 255, 255, .16)), 0 30px 60px -16px theme(rgba(80, 40, 20, .45), rgba(0, 0, 0, .55)), 0 8px 20px -8px theme(rgba(80, 40, 20, .25), rgba(0, 0, 0, .55)); }
+.mast .app-store { display: inline-block; border-radius: 9px; line-height: 0; }
+.mast .app-store img { height: 48px; width: auto; }
+
+.phone-stage { position: relative; display: flex; justify-content: center; gap: clamp(20px, 3.4vw, 52px); height: min(640px, 100svh - 92px); min-height: 460px; margin: clamp(26px, 4.6svh, 46px) auto 0; width: min(1240px, 100% - 40px); padding-top: 56px; border-radius: 32px; overflow: hidden; overflow: clip; }
+.phone-stage picture { flex: none; width: 262px; margin-top: 58px; }
+.phone-stage picture:nth-of-type(2) { width: 316px; margin-top: 0; }
+.phone-stage .phone-shot { width: 100%; border-radius: 40px; }
+.phone-stage picture:nth-of-type(2) .phone-shot { border-radius: 48px; }
+
+@media (min-width: 1240px) {
+  .first .phone-stage { gap: 3.4%; width: auto; height: var(--panel); min-height: 0; margin: 0; padding-top: 44px; border-radius: 32px 0 0 32px; }
+  .first .phone-stage picture { width: 27%; margin-top: 54px; }
+  .first .phone-stage picture:nth-of-type(2) { width: 32.5%; margin-top: 0; }
+}
+
+/* ---- 鎖定畫面 ---- */
+.lock-clock { position: absolute; inset: 54px 0 auto; color: theme(rgba(60, 26, 12, .62), rgba(255, 241, 226, .85)); font-size: 23px; line-height: 1.4; font-weight: 600; text-align: center; }
+.lock-clock b { display: block; font-size: 132px; line-height: 1.06; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.live-card { position: absolute; left: 50%; bottom: 58px; width: min(560px, 100% - 72px); padding: 24px 26px 26px; transform: translateX(-50%); border-radius: 32px; background: theme(rgba(255, 255, 255, .86), rgba(44, 39, 36, .84)); box-shadow: 0 0 0 .5px theme(rgba(60, 30, 15, .16), rgba(255, 255, 255, .16)), 0 24px 60px -12px theme(rgba(80, 40, 20, .4), rgba(0, 0, 0, .55)); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); }
+.live-card > p { display: flex; align-items: center; gap: 11px; font-size: 21px; line-height: 1.3; }
+.live-card > p i { position: relative; width: 22px; height: 22px; border: 2.5px solid #E5443B; border-radius: 50%; }
+.live-card > p i::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: #E5443B; }
+.live-card > p b { font-weight: 600; }
+.live-card > p span { margin-left: auto; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.live-card > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-top: 20px; }
+.live-card > div span { display: flex; align-items: center; justify-content: center; gap: 8px; height: 48px; border-radius: 99px; background: theme(rgba(60, 60, 67, .11), rgba(255, 255, 255, .13)); font-size: 17px; font-weight: 500; white-space: nowrap; }
+.live-card > div span:last-child { background: theme(rgba(229, 68, 59, .14), rgba(255, 90, 80, .22)); color: theme(#BE2E25, #FF9A90); }
+.live-card svg { width: 15px; height: 15px; }
+
+/* ---- 五個畫面 ---- */
+.pic-phone { height: 560px; }
+.pic-phone .phone-shot { position: absolute; left: 20px; top: 40px; width: calc(100% - 40px); border-radius: 48px; }
+/* 中間三張看的是下半部：上面切掉，露出底邊 */
+.tile:nth-child(n + 2):nth-child(-n + 4) .phone-shot { top: auto; bottom: 48px; }
+
+/* ---- iPad ---- */
+.half-pad img { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); width: min(600px, 82%); height: auto; border-radius: 26px; box-shadow: 0 0 0 1px theme(rgba(60, 30, 15, .16), rgba(255, 255, 255, .16)), 0 40px 80px -20px theme(rgba(80, 40, 20, .45), rgba(0, 0, 0, .55)); }
+
+/* ---- 雲端處理 ---- */
+.keep-phone .keep-art { display: grid; place-items: center; height: 380px; }
+.cloud-switch { display: block; width: min(620px, 100% - 48px); padding: 28px 32px 30px; border-radius: 30px; background: theme(rgba(255, 255, 255, .94), rgba(42, 38, 36, .95)); box-shadow: 0 0 0 .5px theme(rgba(60, 30, 15, .2), rgba(255, 255, 255, .16)), 0 30px 70px -14px theme(rgba(80, 40, 20, .42), rgba(0, 0, 0, .55)); cursor: pointer; }
+.cloud-switch > span { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+.cloud-switch b { font-size: 26px; line-height: 1.4; font-weight: 600; }
+.cloud-switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.cloud-switch i { flex: none; width: 74px; height: 44px; padding: 4px; border-radius: 99px; background: var(--off); transition: background-color .25s; }
+.cloud-switch i::before { content: ""; display: block; width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); transition: transform .25s cubic-bezier(.3, 1.3, .5, 1); }
+.cloud-switch input:checked + i { background: var(--fill); }
+.cloud-switch input:checked + i::before { background: var(--on-accent); transform: translateX(30px); }
+.cloud-switch input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* 兩句佔同一格，換的時候卡片不會變高 */
+.cloud-switch { display: grid; }
+.cloud-switch small { grid-area: 2 / 1; margin-top: 14px; padding-top: 16px; border-top: 1px solid theme(#E3E1DE, #4A4643); color: var(--text-2); font-size: 18px; line-height: 1.6; transition: opacity .25s, visibility .25s; }
+.cloud-switch:has(:checked) .cs-off, .cloud-switch:not(:has(:checked)) .cs-on { opacity: 0; visibility: hidden; }
+
+/* ---- 方案 ---- */
+.tiers { margin-top: clamp(100px, 12.5vw, 180px); padding: 0 var(--side); text-align: center; }
+.tiers h2 { font-size: 56px; line-height: 1.18; }
+.tiers .under { max-width: 40em; margin-inline: auto; }
+.tiers ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 48px; max-width: 1080px; margin: 56px auto 0; padding: 0; list-style: none; text-align: left; }
+.tiers li { padding-top: 22px; border-top: 1px solid var(--line); }
+.tiers h3 { font-size: 19px; line-height: 1.4; font-weight: 600; }
+.tiers b { display: block; margin-top: 8px; font-size: 30px; line-height: 1.3; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tiers li p { margin-top: 10px; color: var(--muted); font-size: 16px; line-height: 1.65; }
+.tiers-note { margin-top: 34px; color: var(--muted); font-size: 15px; line-height: 1.6; }
+.tiers-more { margin-top: 34px; font-size: 17px; }
+.tiers-note + .tiers-more { margin-top: 12px; }
+
+/* QR code：在電腦上看這一頁的人用 iPhone 掃；手機上不用 */
+.scan { display: flex; align-items: center; justify-content: center; gap: 24px; width: fit-content; max-width: 100%; margin: 56px auto 0; text-align: left; }
+.scan img { width: 116px; height: 116px; border-radius: 10px; }
+.scan p { max-width: 17em; color: var(--muted); font-size: 16px; line-height: 1.65; }
+
+@media (max-width: 1100px) {
+  .tiers h2 { font-size: 46px; }
+  .tiers ul { gap: 0 28px; }
+  .phone-stage { gap: 24px; }
+  .phone-stage picture { width: 230px; }
+  .phone-stage picture:nth-of-type(2) { width: 280px; }
+  .lock-clock b { font-size: 108px; }
+}
+@media (max-width: 860px) {
+  /* 直的平板：只留兩邊露出一部分 */
+  .phone-stage picture { width: 224px; }
+}
+@media (max-width: 640px) {
+  .phone-stage { width: calc(100% - 28px); height: 520px; padding-top: 34px; gap: 16px; border-radius: 26px; }
+  .phone-stage picture { width: 200px; margin-top: 46px; }
+  .phone-stage picture:nth-of-type(2) { width: 236px; }
+  .phone-stage .phone-shot { border-radius: 30px; }
+  .phone-stage picture:nth-of-type(2) .phone-shot { border-radius: 36px; }
+  .lock-clock { inset: 34px 0 auto; font-size: 17px; }
+  .lock-clock b { font-size: 88px; }
+  .live-card { bottom: 24px; width: calc(100% - 24px); padding: 16px 16px 18px; border-radius: 26px; }
+  .live-card > p { font-size: 17px; }
+  .live-card > p span { font-size: 23px; }
+  .live-card > div { gap: 7px; margin-top: 14px; }
+  .live-card > div span { gap: 5px; height: 40px; font-size: 14px; }
+  .live-card svg { width: 12px; height: 12px; }
+  .pic-phone { height: 500px; }
+  .pic-phone .phone-shot { left: 18px; top: 32px; width: calc(100% - 36px); border-radius: 38px; }
+  .tile:nth-child(n + 2):nth-child(-n + 4) .phone-shot { bottom: 36px; }
+  .half-pad img { top: 32px; width: 90%; border-radius: 16px; }
+  .half-pad .half-art { height: 440px; }
+  .keep-phone .keep-art { height: 320px; }
+  .cloud-switch { width: calc(100% - 28px); padding: 20px 20px 22px; border-radius: 24px; }
+  .cloud-switch b { font-size: 21px; }
+  .cloud-switch i { width: 60px; height: 36px; padding: 3px; }
+  .cloud-switch i::before { width: 30px; height: 30px; }
+  .cloud-switch input:checked + i::before { transform: translateX(24px); }
+  .cloud-switch small { font-size: 16px; }
+  .tiers h2 { font-size: min(34px, 9vw); line-height: 1.24; }
+  .tiers ul { grid-template-columns: minmax(0, 1fr); gap: 28px; margin-top: 36px; }
+  .tiers li { padding-top: 18px; }
+  .tiers b { margin-top: 4px; font-size: 26px; }
+  .scan { display: none; }
+}
+@media (max-height: 760px) and (min-width: 1101px) {
+  .pic-phone { height: 500px; }
+  .lock-clock { inset: 34px 0 auto; }
+  .lock-clock b { font-size: 108px; }
+  .live-card { bottom: 40px; }
+}

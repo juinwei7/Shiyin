@@ -7,16 +7,17 @@
 (() => {
   const demo = document.getElementById('demo');
   if (!demo) return;
-  // 示範的畫面由 /stage/ 的 script 放進來（docs/website.md §10.7）；沒載入時改顯示 <noscript> 裡的截圖
+  // 筆電螢幕裡放視窗的地方（§29.2），縮放看它的寬度
+  const box = demo.querySelector('.demo-box');
+  // 示範的畫面由 /stage/ 的 script 放進來（§10.7）；沒載入時改顯示 <noscript> 裡的截圖
   if (!demo.querySelector('.win')) {
-    const shot = demo.nextElementSibling;
-    if (shot?.localName === 'noscript') shot.outerHTML = shot.textContent;
-    demo.remove();
+    const shot = box.querySelector('noscript');
+    shot.outerHTML = shot.textContent;
+    demo.querySelectorAll('.demo-frame, .demo-bar, .demo-cap').forEach((el) => el.remove());
     return;
   }
   const D = JSON.parse(document.getElementById('demo-data').textContent);
   const frame = demo.querySelector('.demo-frame');
-  const panBox = demo.querySelector('.demo-pan');
   const stage = demo.querySelector('.stage');
   const cap = demo.querySelector('.demo-cap');
   const playBtn = demo.querySelector('.d-play');
@@ -26,47 +27,22 @@
   const LENGTH = D.length;
   const RATE = 260; // 錄音時，會議裡的一秒＝幾毫秒
 
-  // ---- 縮放；中間寬度放大到看得清楚、畫面跟著游標左右移動；手機改成直式的版面（§26.1）----
-  const PAN_K = 0.72;
-  // 手機版面的舞台（demo.css 的 .demo.compact）
-  const COMPACT_W = 400, COMPACT_H = 620, COMPACT_BELOW = 520;
+  // ---- 縮放：700 以下筆電換成手機的螢幕（home.css），視窗改成直式的版面（§26.1）----
+  const phone = matchMedia('(max-width: 700px)');
   let k = 1;
-  let focusX = 0;
   function fit() {
-    // 首屏左右兩欄時示範沒有左右內距（style.css 的 .hero .demo）
-    const style = getComputedStyle(demo);
-    const avail = demo.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const compact = avail < COMPACT_BELOW;
-    const pan = !compact && avail / 960 < PAN_K;
-    const relayout = compact !== demo.classList.contains('compact');
-    demo.classList.toggle('compact', compact);
-    demo.classList.toggle('pan', pan);
-    // 播完以後轉手機、改視窗寬度：平移的版面要能自己左右滑（這裡第一次跑時 win 還沒宣告，直接查 stage）
-    const swipe = pan && Boolean(stage.querySelector('.win.free'));
-    demo.classList.toggle('swipe', swipe);
-    const [w, h] = compact ? [COMPACT_W, COMPACT_H] : [960, 640];
-    k = compact ? Math.min(1.15, avail / w) : pan ? PAN_K : avail / w;
+    const relayout = phone.matches !== demo.classList.contains('compact');
+    demo.classList.toggle('compact', phone.matches);
+    // 舞台的大小寫在 demo.css（手機版面另外一種）
+    const avail = box.clientWidth;
+    k = phone.matches ? Math.min(1.15, avail / stage.offsetWidth) : avail / stage.offsetWidth;
     stage.style.setProperty('--k', k);
-    panBox.style.width = `${w * k}px`;
-    panBox.style.height = `${h * k}px`;
-    panBox.style.left = compact ? `${Math.max(0, (avail - w * k) / 2)}px` : '';
-    frame.style.height = pan || compact ? `${h * k}px` : '';
-    if (swipe || !pan) panBox.style.transform = '';
-    if (pan) camera(focusX, false);
-    else frame.scrollLeft = 0;
+    stage.style.left = `${Math.max(0, (avail - stage.offsetWidth * k) / 2)}px`;
+    frame.style.height = phone.matches ? `${stage.offsetHeight * k}px` : '';
     // 換版面後資訊列放不放得下要重算
     if (relayout) fitHeader();
   }
-  function camera(x, animate = true) {
-    focusX = x;
-    if (!demo.classList.contains('pan')) return;
-    const fw = frame.clientWidth;
-    const tx = Math.max(fw - 960 * k, Math.min(0, fw / 2 - x * k));
-    if (demo.classList.contains('swipe')) { frame.scrollTo({ left: -tx, behavior: animate ? 'smooth' : 'auto' }); return; }
-    panBox.style.transition = animate ? '' : 'none';
-    panBox.style.transform = `translateX(${tx}px)`;
-  }
-  new ResizeObserver(fit).observe(demo);
+  new ResizeObserver(fit).observe(box);
   fit();
 
   // ---- 可以暫停的時鐘 ----
@@ -104,7 +80,8 @@
   const T = D.text;
   const M = D.meeting;
 
-  function setMode(mode) { win.dataset.mode = mode; }
+  const isle = demo.querySelector('.isle');
+  function setMode(mode) { win.dataset.mode = mode; demo.classList.toggle('recording', Boolean(isle) && mode === 'rec'); }
   function setTab(name) { win.querySelectorAll('.sg').forEach((s) => s.classList.toggle('on', s.dataset.tab === name)); }
   function showPane(name) {
     let shown;
@@ -112,8 +89,8 @@
     return shown;
   }
   const tabEl = (name) => win.querySelector(`.sg[data-tab="${name}"]`);
-  // 紀錄頂部「還有 N 題待確認」（app 的 ReviewBanner）：展開／收起
-  function openReview(on) { $('rv').classList.toggle('open', on); $('rvbt').textContent = on ? T.collapse : T.expand; }
+  // 紀錄右上角的「待確認 N」：點了在下面展開題目
+  function openReview(on) { $('rv').classList.toggle('open', on); $('rvb').classList.toggle('open', on); }
   function rowStatus(text, cls = '') { const el = $('rowst'); el.textContent = text; el.className = cls; }
   function banner(kind, text, value) {
     const b = $('banner');
@@ -185,14 +162,20 @@
     const rows = [...$('tx').children];
     const current = rows.filter((row) => Number(row.dataset.at) <= pl.t).pop();
     rows.forEach((row) => row.classList.toggle('now', pl.t > 0 && row === current));
+    // 議題帶：正在播的那一段比較深
+    win.querySelectorAll('.tband i').forEach((el) => el.classList.toggle('on', pl.t > 0 && pl.t >= Number(el.dataset.from) && pl.t < Number(el.dataset.to)));
   }
   function setPlaying(on) { pl.playing = on; $('plbtn').classList.toggle('playing', on); }
-  // 資訊列加上說話者後放不下時，範本、語言選單改到下一行
+  // 資訊列加上說話者後放不下時的排法（同 app 的 ViewThatFits）
   function fitHeader() {
     const head = stage.querySelector('.head');
-    head.classList.remove('wrap');
-    const room = head.clientWidth - 64;
-    if (head.querySelector('.meta').offsetWidth + 12 + head.querySelector('.pickers').offsetWidth > room) head.classList.add('wrap');
+    head.classList.remove('wrap', 'tight');
+    const style = getComputedStyle(head);
+    const room = head.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const over = () => head.querySelector('.meta').offsetWidth + 12 + head.querySelector('.pickers').offsetWidth > room;
+    // 先收「加入文件」的字，還是放不下才換到下一行
+    if (over()) head.classList.add('tight');
+    if (over()) { head.classList.remove('tight'); head.classList.add('wrap'); }
   }
 
   // ---- 游標 ----
@@ -210,7 +193,6 @@
     const p = pointOf(el, ox, oy);
     $('cursor').classList.add('on');
     cursorTo(p.x, p.y, dur);
-    camera(p.x);
     await r.wait(dur + 60);
   }
   async function click(r, el) {
@@ -245,7 +227,25 @@
     tx.append(row);
     return { t: row.querySelector('.t'), fin: row.querySelector('.fin'), vol: row.querySelector('.vol'), star: row.querySelector('.star') };
   }
-  function setTimes(s) { $('tbtime').textContent = pad(s); $('rbtime').textContent = pad(s); }
+  function setTimes(s) {
+    $('tbtime').textContent = pad(s);
+    $('rbtime').textContent = pad(s);
+    if (isle) isle.lastElementChild.textContent = pad(s);
+  }
+  // 一句即時逐字稿：灰的是還在猜的，定稿了變黑
+  async function speak(r, row, line, pace = 1) {
+    for (const [guess, final] of line.chunks) {
+      for (const tok of guess.match(/[A-Za-z’']+|./gu)) {
+        row.vol.textContent += tok;
+        await r.wait((tok.length > 1 ? D.speed.word : D.speed.char) * pace);
+      }
+      await r.wait(170 * pace);
+      row.fin.textContent += final;
+      row.vol.textContent = '';
+      row.t.textContent = pad(line.at);
+      row.t.classList.remove('v');
+    }
+  }
 
   async function vuLoop(r, st) {
     const meters = { mic: [...$('vu1').children], sys: [...$('vu2').children] };
@@ -267,7 +267,7 @@
 
   function submitLabel() {
     const answered = $('ans1v').textContent.trim() !== '';
-    const skipped = $('skip2').classList.contains('on');
+    const skipped = $('q2').classList.contains('skipped');
     const b = $('submit');
     b.textContent = answered && skipped ? T.submit.both : answered ? T.submit.answered : skipped ? T.submit.skipped : T.submit.none;
     b.classList.toggle('dis', !answered && !skipped);
@@ -279,13 +279,11 @@
       async play(r) {
         if (demo.classList.contains('compact')) cursorTo(250, 470, 0);
         else cursorTo(600, 470, 0);
-        camera(128, false);
         await r.wait(400);
         await move(r, $('recbtn'), { dur: 1000 });
         await click(r, $('recbtn'));
         setMode('rec');
         $('wintitle').textContent = T.recTitle;
-        camera(470);
         const st = { sec: 0, speaking: null, on: true, txDone: false, done: false };
         const vu = quiet(vuLoop(r, st));
         const timer = (async () => {
@@ -304,17 +302,7 @@
             st.speaking = line.who;
             const row = liveRow();
             if (i === 2) starRow = row;
-            for (const [guess, final] of line.chunks) {
-              for (const tok of guess.match(/[A-Za-z’']+|./gu)) {
-                row.vol.textContent += tok;
-                await r.wait(tok.length > 1 ? D.speed.word : D.speed.char);
-              }
-              await r.wait(170);
-              row.fin.textContent += final;
-              row.vol.textContent = '';
-              row.t.textContent = pad(line.at);
-              row.t.classList.remove('v');
-            }
+            await speak(r, row, line);
             st.speaking = null;
           }
           st.txDone = true;
@@ -350,7 +338,6 @@
       dur: 4400,
       async play(r) {
         this.stopped();
-        camera(520);
         banner('spin', T.banner.preparing);
         rowStatus(fill(T.status.transcribing, { p: 0 }));
         await r.wait(700);
@@ -362,7 +349,6 @@
         await r.wait(260);
         this.drafted();
         $('mtitle').classList.remove('out');
-        camera(560);
         await reveal(r, showPane('summary'), 105);
         await bar;
         await r.wait(1100);
@@ -436,6 +422,7 @@
         popover(false);
         hint('suggest', false);
         stage.querySelectorAll(`[data-spk="${M.guess.speaker}"]`).forEach((el) => { el.textContent = M.guess.name; });
+        stage.querySelectorAll(`[data-av="${M.guess.speaker}"]`).forEach((el) => { el.textContent = M.guess.initial; });
         fitHeader();
       },
       jump() {
@@ -471,7 +458,6 @@
         await move(r, $('skip2'), { dur: 700, ox: 0.15 });
         field.classList.remove('focus');
         await click(r, $('skip2'));
-        $('skip2').classList.add('on');
         $('q2').classList.add('skipped');
         submitLabel();
         await r.wait(700);
@@ -484,7 +470,6 @@
         this.reviewed();
         await r.wait(900);
         scrollInto($('due1'));
-        camera(560);
         await r.wait(400);
         this.fixDue(true);
         await r.wait(1400);
@@ -493,20 +478,20 @@
         // 送出後題目歸零：條消失（app 的 ReviewBanner 在 reviewCount 0 時不顯示）
         $('rvb').classList.add('gone');
         $('rv').classList.remove('open');
-        $('revlabel').textContent = T.reviewLabel;
         rowStatus('');
         win.querySelectorAll('.marks i').forEach((m) => m.remove());
       },
       fixDue(flash) {
         for (const [el, text] of [[$('due0'), M.due.after], [$('due1'), M.dueAfter]]) {
           el.textContent = text;
+          // 中文的日期改成數字，前後要空一格（「在 10 月 28 日 前」）；用真的空格，換行時才不會留在行首
+          if (el.matches('.pad:not(.num)')) { el.before(' '); el.after(' '); el.classList.add('num'); }
           if (flash) { el.classList.add('flash'); void el.offsetWidth; requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('flash'))); }
         }
       },
       jump() {
         $('ans1').classList.add('typed');
         $('ans1v').textContent = M.answer;
-        $('skip2').classList.add('on');
         $('q2').classList.add('skipped');
         submitLabel();
         this.reviewed();
@@ -538,7 +523,6 @@
         field.classList.remove('typed', 'focus');
         $('askbtn').classList.add('dis');
         $('ask').classList.add('busy');
-        camera(480);
         await r.wait(1700);
         this.answered();
         await r.wait(1300);
@@ -583,27 +567,22 @@
   let run = null;
   let chapter = -1;
   let chStart = 0;
-  // 一進來先看成品（§27.1）：倒數完才從錄音演起
-  const PREVIEW_MS = 8000;
-  let preview = null;
 
   function reset() {
     stopFree();
     stage.innerHTML = initial;
     win = stage.querySelector('.win');
-    demo.classList.remove('swipe');
-    frame.scrollLeft = 0;
-    camera(128, false);
+    demo.classList.remove('recording', 'opening');
   }
 
   function setChapter(i) {
-    endPreview();
+    demo.classList.remove('preview');
     chapter = i;
     chStart = clock.t;
     chBtns.forEach((b, j) => {
       b.classList.toggle('on', j === i);
       b.classList.toggle('past', j < i);
-      b.style.setProperty('--fill', j < i ? '100%' : '0%');
+      b.style.setProperty('--played', j < i ? '100%' : '0%');
       if (j === i) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current');
     });
     const text = i < 0 ? '' : i < CH.length ? D.captions[i] : D.endCaption;
@@ -616,15 +595,13 @@
     playBtn.setAttribute('aria-label', i >= CH.length ? D.controls.replay : D.controls.pause);
   }
 
-  // 直接顯示整理好的會議紀錄（「待確認」答完的樣子），不是空視窗
-  function showPreview() {
-    reset();
-    stage.classList.add('instant');
+  // 整理好的會議紀錄（「待確認」答完的樣子）
+  function finished() {
     for (let n = 0; n < CH.length - 1; n++) CH[n].jump();
     CH[CH.length - 1].answered(); // 分頁停在紀錄；點「提問」看得到問答和可以點的時間點
-    void stage.offsetWidth;
-    stage.classList.remove('instant');
-    camera(560, false);
+  }
+  // 下面的說明、按鈕是成品那一份（「看它怎麼做出來的」）
+  function previewBar() {
     setChapter(-1);
     demo.classList.add('preview');
     clearTimeout(setChapter.timer);
@@ -632,35 +609,75 @@
     cap.textContent = D.previewCaption;
     playBtn.setAttribute('aria-label', D.controls.watch);
   }
-  function endPreview() {
-    if (preview) preview.dead = true;
-    preview = null;
-    demo.classList.remove('preview');
-    playBtn.style.removeProperty('--fill');
+  // 直接顯示整理好的會議紀錄，不是空視窗
+  function showPreview() {
+    reset();
+    stage.classList.add('instant');
+    finished();
+    void stage.offsetWidth;
+    stage.classList.remove('instant');
+    previewBar();
   }
-  // 看得到示範的時候倒數；走同一個可以暫停的時鐘
-  async function countDown() {
+
+  // 筆電裡的開場（§29.2）：一打開會議正在錄，快轉著把話打出來，講完停下來，紀錄一段一段出現，停在成品。只演一次
+  const OPEN_FROM = 12, OPEN_SECOND = 105, OPEN_PACE = .34;
+  function openScene() {
+    reset();
+    stage.classList.add('instant');
+    setMode('rec');
+    $('wintitle').textContent = T.recTitle;
+    setTimes(OPEN_FROM);
+    for (const line of M.live.filter((x) => x.at < OPEN_FROM)) {
+      const row = liveRow();
+      row.t.textContent = pad(line.at);
+      row.t.classList.remove('v');
+      row.fin.textContent = line.chunks.map((c) => c[1]).join('');
+    }
+    $('ntext').textContent = `[00:06] ${M.note}`;
+    void stage.offsetWidth;
+    stage.classList.remove('instant');
+    previewBar();
+    demo.classList.add('opening');
+  }
+  async function opening() {
     const me = { dead: false };
-    preview = me;
+    run = me;
     const r = ctx(me);
-    const from = clock.t;
     try {
-      while (clock.t - from < PREVIEW_MS) {
-        playBtn.style.setProperty('--fill', `${((clock.t - from) / PREVIEW_MS) * 100}%`);
-        await r.wait(80);
+      const st = { sec: OPEN_FROM, speaking: null, on: true };
+      const vu = quiet(vuLoop(r, st));
+      const timer = (async () => { for (let s = OPEN_FROM; s <= LENGTH; s++) { st.sec = s; setTimes(s); await r.wait(OPEN_SECOND); } })();
+      timer.catch(() => {}); // 演到一半被按掉：下面的 await timer 還沒等到它
+      for (const line of M.live.filter((x) => x.at >= OPEN_FROM)) {
+        await until(r, () => st.sec >= line.at);
+        st.speaking = line.who;
+        const row = liveRow();
+        await speak(r, row, line, OPEN_PACE);
+        row.star.classList.toggle('on', line === M.live[2]);
+        st.speaking = null;
       }
+      await timer;
+      st.on = false;
+      await vu;
+      stage.classList.add('instant');
+      finished();
+      const pane = win.querySelector('.p-summary');
+      pane.classList.add('hidden-in');
+      void stage.offsetWidth;
+      stage.classList.remove('instant');
+      await r.wait(260);
+      await reveal(r, pane, 110);
+      demo.classList.remove('opening');
+      enableFree();
     } catch (e) {
       if (e !== ABORT) console.error(e);
-      return;
     }
-    started = true;
-    runFrom(0);
   }
 
   function progress() {
     if (chapter < 0 || chapter >= CH.length || !run || run.dead) return;
     const f = Math.min(0.97, (clock.t - chStart) / CH[chapter].dur);
-    chBtns[chapter].style.setProperty('--fill', `${f * 100}%`);
+    chBtns[chapter].style.setProperty('--played', `${f * 100}%`);
   }
 
   // 從第 i 章開始播；animate = false 時直接顯示第 i 章結束的樣子（i = CH.length 是播完）
@@ -676,9 +693,8 @@
     void stage.offsetWidth;
     stage.classList.remove('instant');
     if (!animate) {
-      if (last >= 1) camera(560, false);
       setChapter(i >= CH.length ? CH.length : i);
-      chBtns.forEach((b, j) => b.style.setProperty('--fill', j <= last ? '100%' : '0%'));
+      chBtns.forEach((b, j) => b.style.setProperty('--played', j <= last ? '100%' : '0%'));
       enableFree();
       return;
     }
@@ -688,7 +704,7 @@
         await CH[j].play(ctx(me));
       }
       setChapter(CH.length);
-      chBtns.forEach((b) => b.style.setProperty('--fill', '100%'));
+      chBtns.forEach((b) => b.style.setProperty('--played', '100%'));
       enableFree();
     } catch (e) {
       if (e !== ABORT) console.error(e);
@@ -707,13 +723,6 @@
   function enableFree() {
     win.classList.add('free');
     $('cursor').classList.remove('on');
-    if (demo.classList.contains('pan')) {
-      // 手機：改成可以自己左右滑
-      const x = focusX;
-      demo.classList.add('swipe');
-      panBox.style.transform = '';
-      camera(x, false);
-    }
   }
   function stopFree() { clearInterval(pl.timer); pl.timer = 0; }
   function freePlay(on) {
@@ -728,11 +737,17 @@
   }
 
   stage.addEventListener('click', (e) => {
-    if (demo.classList.contains('preview') && !win.classList.contains('free')) {
-      if (preview) preview.dead = true;
-      preview = null;
+    if (demo.classList.contains('opening')) {
+      // 開場演到一半點了視窗：直接到成品，換使用者自己點
+      if (run) run.dead = true;
       started = true;
-      playBtn.style.removeProperty('--fill');
+      pause(false);
+      showPreview();
+      enableFree();
+      return;
+    }
+    if (demo.classList.contains('preview') && !win.classList.contains('free')) {
+      started = true;
       pause(false);
       cap.textContent = D.endCaption;
       enableFree();
@@ -755,9 +770,22 @@
     }
   });
 
+  // 按了開始演：筆電沒有整台露出來就捲過去，畫面和下面的選擇一起看得到
+  function bring() {
+    const mac = demo.querySelector('.mac').getBoundingClientRect();
+    const top = document.querySelector('.site-head')?.offsetHeight ?? 0;
+    const spare = innerHeight - top - demo.offsetHeight;
+    if (mac.top >= top && (spare < 0 ? mac : demo.getBoundingClientRect()).bottom <= innerHeight) return;
+    scrollTo({ top: scrollY + mac.top - top - Math.max(8, Math.min(28, spare / 2)), behavior: reduce ? 'auto' : 'smooth' });
+  }
+
+  // 控制列在畫面上的時候，手機上的小精靈先躲起來，不蓋到最右邊那一段（sprite.css）
+  new IntersectionObserver(([e]) => { document.documentElement.classList.toggle('demo-on', e.isIntersecting); }).observe(playBtn.parentElement);
+
   let started = false;
   let userPaused = false;
   playBtn.addEventListener('click', () => {
+    if (demo.classList.contains('preview') || demo.classList.contains('ended')) bring();
     started = true;
     if (demo.classList.contains('preview')) { userPaused = false; runFrom(0); return; }
     if (demo.classList.contains('ended')) { userPaused = false; runFrom(0); return; }
@@ -765,7 +793,7 @@
     pause(!clock.paused);
     userPaused = clock.paused;
   });
-  chBtns.forEach((b, i) => b.addEventListener('click', () => { started = true; userPaused = false; runFrom(i); }));
+  chBtns.forEach((b, i) => b.addEventListener('click', () => { bring(); started = true; userPaused = false; runFrom(i); }));
 
   // 跟 app 一樣按 ⌃⌥⌘R 開始錄音
   addEventListener('keydown', (e) => {
@@ -777,9 +805,10 @@
     }
   });
 
-  // 先顯示成品；捲到看得到才開始倒數、播放，捲走就暫停，捲回來接著（使用者自己按的暫停不算）
+  // 看得到才開場，捲走就暫停，捲回來接著（使用者自己按的暫停不算）；減少動態效果、帶 ?ch= 時直接是成品
   const only = new URLSearchParams(location.search).get('ch');
-  showPreview();
+  if (!reduce && only == null) openScene();
+  else showPreview();
   if (only != null) {
     started = true;
     runFrom(Math.max(0, Math.min(CH.length, Number(only) || 0)), { animate: false });
@@ -787,13 +816,14 @@
     // 減少動態效果：不播動畫，停在成品；章節按鈕切換每一章結束的畫面
     started = true;
     playBtn.hidden = true;
+    demo.classList.add('still');
   }
   new IntersectionObserver(([entry]) => {
     if (entry.isIntersecting) {
-      if (!started && !preview) countDown();
+      if (!started) { started = true; opening(); }
       else if (!userPaused && !demo.classList.contains('ended')) pause(false);
-    } else if (preview || (started && !demo.classList.contains('ended') && chapter >= 0)) {
+    } else if (demo.classList.contains('opening') || (started && !demo.classList.contains('ended') && chapter >= 0)) {
       pause(true);
     }
-  }, { threshold: 0.35 }).observe(frame);
+  }, { threshold: 0.2 }).observe(frame);
 })();

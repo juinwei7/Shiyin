@@ -1,135 +1,143 @@
-/* 指南的說明文件版面（docs/website.md §19）：左邊有框線的面板（搜尋、照主題收合）、中間內容、右邊「這一頁」。
+/* 指南（docs/website.md §19、§29.13）：小頁和文章左邊是目錄、中間內容、右邊「這一頁」；指南的首頁是一張攤開的目錄，沒有側欄。
    只寫進指南的頁面，顏色只用 style.css 的變數 */
-.docs { max-width: 1280px; margin: 0 auto; padding: 28px 20px 0; }
+.docs { padding: 28px var(--side) 0; }
 .docs-panel, .docs-toc { display: none; }
-.docs-icon { flex: none; color: var(--muted); }
 
 /* 搜尋框：沒有 JavaScript 時藏著（hidden），docs-search.js 打開 */
 .docs-search { position: relative; }
 .docs-search[hidden] { display: none; }
-.docs-search input { width: 100%; height: 36px; padding: 0 12px 0 34px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg) no-repeat 11px 50% / 15px; color: var(--text); font: inherit; font-size: 14px; -webkit-appearance: none; appearance: none; }
-.docs-search input { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%238E8E93' stroke-width='1.6' stroke-linecap='round' d='M7 12.2A5.2 5.2 0 1 0 7 1.8a5.2 5.2 0 0 0 0 10.4zM10.8 10.8l3.6 3.6'/%3E%3C/svg%3E"); }
+.docs-search input { width: 100%; height: 38px; padding: 0 12px 0 35px; border: 0; border-radius: 10px; background: var(--soft) no-repeat 12px 50% / 15px; color: var(--text); font: inherit; font-size: 15px; -webkit-appearance: none; appearance: none; }
+.docs-search input { background-image: url(/images/search.svg); }
 .docs-search input::placeholder { color: var(--muted); }
-.docs-search input:focus { outline: none; border-color: var(--muted); box-shadow: 0 0 0 3px var(--hover); }
+.docs-search input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 .docs-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .docs-results:empty { display: none; }
 .docs-results { margin-top: 8px; }
-.docs-results a { display: block; padding: 8px 10px; border-radius: 8px; color: var(--text); line-height: 1.45; }
-.docs-results a:hover, .docs-results a.active { background: var(--hover); text-decoration: none; }
-.docs-results strong { display: block; font-size: 14px; font-weight: 600; }
-.docs-results span { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; }
-.docs-results small { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 12.5px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.docs-results mark { background: none; color: var(--accent); font-weight: 600; }
-.docs-empty { margin: 0; padding: 8px 10px; color: var(--muted); font-size: 14px; }
+.docs-results a { display: block; padding: 9px 12px; border-radius: 10px; color: var(--text); line-height: 1.5; }
+.docs-results a:hover, .docs-results a.active { background: var(--hover); }
+.docs-results strong { display: block; font-size: 15px; font-weight: 600; }
+.docs-results span { display: block; margin-top: 1px; color: var(--muted); font-size: 13px; }
+.docs-results small { display: -webkit-box; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 13px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.docs-results mark { border-radius: 3px; background: var(--glow); color: inherit; }
+.docs-empty { margin: 0; padding: 9px 12px; color: var(--muted); font-size: 15px; }
 /* 打了字時面板只列結果，主題先收起來 */
 .searching .docs-topics { display: none; }
 
-/* 主題：<details> 收合，標題是總覽的連結，右邊小箭頭 */
-.docs-topics { margin-top: 14px; }
+/* 目錄：<details> 收合，標題是總覽的連結，右邊小箭頭 */
+.docs-topics { margin-top: 18px; }
 .docs-topic + .docs-topic { margin-top: 2px; }
-.docs-topic summary { display: flex; align-items: center; gap: 9px; padding: 4px 8px; border-radius: 8px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+.docs-topic summary { display: flex; align-items: center; gap: 9px; padding: 4px 2px; border-radius: 8px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
 .docs-topic summary::-webkit-details-marker { display: none; }
-.docs-topic summary:hover { background: var(--hover); }
 /* 連結上下各多 2px（summary 少 2px，外觀一樣高）：點擊範圍至少 24px */
-.docs-topic summary > a, .docs-topic summary > span { flex: 1; min-width: 0; padding: 2px 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.45; }
-.docs-topic summary > a:hover { text-decoration: none; }
-.docs-topic summary > a[aria-current="page"] { color: var(--accent); }
-.docs-chev { flex: none; width: 7px; height: 7px; margin-right: 4px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s ease; }
+.docs-topic summary > a, .docs-topic summary > span { flex: 1; min-width: 0; padding: 2px 0; color: var(--text); font-size: 15px; font-weight: 600; line-height: 1.5; }
+.docs-topic summary:hover .docs-chev { border-color: var(--text); }
+.docs-chev { flex: none; width: 7px; height: 7px; margin-right: 6px; border-right: 1.5px solid var(--faint); border-bottom: 1.5px solid var(--faint); transform: rotate(-45deg); transition: transform .15s ease; }
 .docs-topic[open] .docs-chev { transform: translateY(-2px) rotate(45deg); }
-.docs-topic ul { margin: 2px 0 8px; padding: 0 0 0 27px; list-style: none; }
-.docs-topic li a { position: relative; display: block; padding: 4px 10px; border-radius: 7px; color: var(--muted); font-size: 14px; line-height: 1.5; }
-.docs-topic li a:hover { background: var(--hover); color: var(--text); text-decoration: none; }
-/* 目前這一頁：淡底、左邊一條青瓷線 */
-.docs-topic li a[aria-current="page"] { background: var(--soft); color: var(--text); font-weight: 600; }
-.docs-topic li a[aria-current="page"]::before { content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2px; border-radius: 1px; background: var(--accent); }
-.docs-tag { display: inline-block; margin-left: 6px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 11px; font-weight: 400; line-height: 1.6; vertical-align: 1px; }
+.docs-topic ul { margin: 2px 0 14px; padding: 0; list-style: none; }
+.docs-topic li a { display: block; padding: 4px 2px; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.docs-topic li a:hover { color: var(--text); }
+/* 目前這一頁 */
+.docs-topic li a[aria-current="page"] { color: var(--text); font-weight: 600; }
+.docs-tag { display: inline-block; margin-left: 8px; color: var(--muted); font-size: 12px; font-weight: 400; }
 
-/* 手機：面板收成內容上面的下拉（<details>，不用 JavaScript），搜尋框在裡面 */
-.docs-menu { margin-bottom: 20px; border: 1px solid var(--line); border-radius: 12px; }
-.docs-menu > summary { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
+/* 手機：目錄收成內容上面的下拉（<details>，不用 JavaScript），搜尋框在裡面 */
+.docs-menu { margin-bottom: 30px; border-radius: 14px; background: var(--soft); }
+.docs-menu > summary { display: flex; align-items: baseline; gap: 10px; padding: 12px 16px; cursor: pointer; list-style: none; -webkit-user-select: none; user-select: none; }
 .docs-menu > summary::-webkit-details-marker { display: none; }
 .docs-menu > summary::after { content: ''; align-self: center; margin-left: auto; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
 .docs-menu[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
-.docs-menu-label { flex: none; color: var(--muted); font-size: 13px; }
+.docs-menu-label { flex: none; color: var(--muted); font-size: 14px; }
 .docs-menu-current { overflow: hidden; font-size: 15px; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
-.docs-menu-body { padding: 12px 10px; border-top: 1px solid var(--line); }
-/* 指南首頁已經有大搜尋框和每個主題的卡片，手機上不再放下拉 */
-.docs:has(.docs-index) .docs-menu { display: none; }
+.docs-menu-body { padding: 4px 16px 12px; }
+.docs-menu .docs-search input { background-color: var(--card); }
+.docs-menu .docs-results a:hover, .docs-menu .docs-results a.active { background: var(--press); }
+.docs-menu .docs-results :is(a:hover, a.active) :is(span, small) { color: var(--text-2); }
 
 /* 內容：字體沿用 style.css 的 .guide */
 .doc { min-width: 0; }
-.doc.guide h1 { margin-top: 10px; }
 .doc h2 { scroll-margin-top: 20px; }
 .doc .anchor { margin-left: 8px; color: var(--muted); font-weight: 400; text-decoration: none; opacity: 0; transition: opacity .15s ease; }
 .doc h2:hover .anchor, .doc .anchor:focus-visible { opacity: 1; }
 .doc .table { position: static; left: auto; width: auto; transform: none; }
 .doc table { min-width: 520px; }
-.doc code { padding: 1px 5px; border-radius: 5px; background: var(--soft); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
-.doc-shot { margin-top: 20px; }
+.doc code { padding: 1px 6px; border-radius: 6px; background: var(--soft); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; }
+.doc-shot { margin-top: 28px; }
 /* Windows 不同的地方 */
-.doc .win-note { display: flex; gap: 10px; align-items: baseline; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: var(--soft); font-size: 15px; }
-.doc .win-note span { flex: none; padding: 0 7px; border: 1px solid var(--line); border-radius: 6px; color: var(--muted); font-size: 12px; line-height: 1.7; }
+.doc .win-note { margin-top: 18px; padding: 14px 18px; border-radius: 14px; background: var(--soft); font-size: 16px; }
+.doc .win-note span { margin-right: 12px; font-weight: 600; }
 
 /* 上一頁、下一頁 */
-.docs-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line); }
-.docs-pager a { display: block; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-weight: 600; line-height: 1.5; }
-.docs-pager a:hover { background: var(--hover); text-decoration: none; }
-.docs-pager a span { display: block; color: var(--muted); font-size: 13px; font-weight: 400; }
+.docs-pager { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 40px; margin-top: 72px; padding-top: 24px; border-top: 1px solid var(--line); }
+.docs-pager a { display: block; color: var(--text); font-size: 19px; font-weight: 600; line-height: 1.5; text-decoration: none; }
+.docs-pager a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.docs-pager a span { display: block; color: var(--muted); font-size: 14px; font-weight: 400; }
 .docs-pager .next { grid-column: 2; text-align: right; }
-/* 手機上上下排：標題長的也放得下；只有上一頁或下一頁時不留空的那一格 */
-@media (max-width: 640px) {
-  .docs-pager { grid-template-columns: 1fr; }
-  .docs-pager .next { grid-column: 1; }
-  .docs-pager > span:empty { display: none; }
-}
 
-/* 主題的總覽：標題前面主題的圖示，小頁的卡片 */
-.docs-title { display: flex; align-items: center; gap: 12px; }
-.docs-title .docs-icon { width: 30px; height: 30px; color: var(--accent); }
-.guide ul.docs-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; margin: 24px 0 0; padding: 0; list-style: none; }
-.guide .docs-cards li + li { margin-top: 0; }
-.docs-cards a { display: block; height: 100%; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
-.docs-cards a:hover { background: var(--hover); text-decoration: none; }
-.docs-cards strong { display: block; font-size: 17px; font-weight: 600; }
-.docs-cards a > span { display: block; margin-top: 4px; color: var(--muted); font-size: 15px; line-height: 1.6; }
+/* 主題的總覽：小頁一列一列 */
+.guide ul.docs-list { margin: 40px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.guide .docs-list li + li { margin-top: 0; }
+.docs-list a { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 2px 32px; padding: 19px 0; border-bottom: 1px solid var(--line); color: var(--text); text-decoration: none; }
+.docs-list li:last-child a { border-bottom: 0; }
+.docs-list strong { font-size: 19px; line-height: 1.5; font-weight: 600; }
+.docs-list a:hover strong { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .24em; }
+.docs-list span { color: var(--muted); font-size: 16px; line-height: 1.65; }
 
-/* 指南的首頁：大的搜尋框、每個主題一張卡片 */
-.docs-index .lead { max-width: 40em; }
-.docs-search.big { margin-top: 24px; max-width: 640px; }
-.docs-search.big input { height: 48px; padding-left: 44px; border-radius: 12px; background-position: 15px 50%; background-size: 18px; font-size: 16px; }
-.docs-search.big .docs-results { position: absolute; left: 0; right: 0; top: 54px; z-index: 10; max-height: 60vh; overflow-y: auto; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: 12px; background: var(--menu); box-shadow: 0 16px 40px -16px rgba(0, 0, 0, .35); }
-.docs-topic-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; margin-top: 32px; }
-.docs-topic-card { padding: 18px 20px; border: 1px solid var(--line); border-radius: 14px; }
-.guide .docs-topic-card h2 { display: flex; align-items: center; gap: 10px; margin: 0; font-size: 18px; }
-.docs-topic-card h2 a { color: var(--text); }
-.docs-topic-card h2 .docs-icon { width: 20px; height: 20px; color: var(--accent); }
-.guide .docs-topic-card p { margin-top: 6px; color: var(--muted); font-size: 14.5px; line-height: 1.6; }
-.guide .docs-topic-card ul { margin: 10px 0 0; padding: 0; list-style: none; }
-.guide .docs-topic-card li { margin: 0; }
-.docs-topic-card li a { display: block; padding: 3px 0; font-size: 15px; }
-.docs-topic-card li.more a { color: var(--muted); font-size: 14px; }
+/* 指南的首頁：大標題、搜尋，下面每個主題一列（左邊名稱和一句話，右邊它的每一頁） */
+.docs-home { padding: clamp(44px, 8svh, 88px) var(--side) 0; }
+.docs-home h1 { font-size: 56px; line-height: 1.12; font-weight: 600; text-align: center; }
+.docs-home > .lead { max-width: 34em; margin: 14px auto 0; color: var(--muted); font-size: 20px; line-height: 1.55; text-align: center; text-wrap: balance; }
+.docs-home > .lead:lang(zh) { word-break: keep-all; overflow-wrap: anywhere; }
+.docs-search.big { max-width: 620px; margin: 32px auto 0; }
+.docs-search.big input { height: 54px; padding: 0 24px 0 52px; border-radius: 27px; background-position: 22px 50%; background-size: 19px; font-size: 17px; }
+.docs-search.big .docs-results { position: absolute; left: 0; right: 0; top: 62px; z-index: 10; max-height: 60vh; overflow-y: auto; margin: 0; padding: 8px; border-radius: 20px; background: var(--menu); box-shadow: 0 0 0 .5px theme(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)), 0 24px 60px -12px rgba(0, 0, 0, .28); }
+.docs-contents { margin-top: clamp(56px, 6vw, 88px); }
+.docs-contents section { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 18px 56px; padding: 34px 0 38px; border-top: 1px solid var(--line); }
+.docs-contents h2 { font-size: 26px; line-height: 1.35; font-weight: 600; }
+.docs-contents h2 a { color: var(--text); text-decoration: none; }
+.docs-contents h2 a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.docs-contents p { margin-top: 6px; color: var(--muted); font-size: 16px; line-height: 1.65; }
+.docs-contents ul { display: grid; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; margin: 3px 0 0; padding: 0; list-style: none; }
+.docs-contents li a { display: block; padding: 5px 0; color: var(--text); font-size: 17px; line-height: 1.55; text-decoration: none; text-wrap: balance; }
+.docs-contents li a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
 
 /* 右邊「這一頁」 */
-.docs-toc p { margin: 0 0 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
-.docs-toc ul { margin: 0; padding: 0 0 0 12px; border-left: 1px solid var(--line); list-style: none; }
-.docs-toc a { display: block; padding: 3px 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
-.docs-toc a:hover { color: var(--text); text-decoration: none; }
+.docs-toc p { margin: 0 0 8px; color: var(--text); font-size: 14px; font-weight: 600; }
+.docs-toc ul { margin: 0; padding: 0; list-style: none; }
+.docs-toc a { display: block; padding: 4px 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.docs-toc a:hover { color: var(--text); }
 
 @media (min-width: 960px) {
-  .docs { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 48px; align-items: start; padding-top: 36px; }
+  .docs { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 72px; align-items: start; padding-top: 56px; }
   .docs-menu { display: none; }
-  /* 左邊有框線的面板：跟著捲動，太高時自己捲 */
-  .docs-panel { display: block; position: sticky; top: 84px; max-height: calc(100vh - 104px); overflow-y: auto; padding: 14px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); scrollbar-width: thin; }
+  /* 目錄跟著捲動，太高時自己捲 */
+  .docs-panel { display: block; position: sticky; top: 84px; max-height: calc(100vh - 104px); overflow-y: auto; padding: 3px 12px 24px 3px; scrollbar-width: thin; }
   .doc { max-width: 720px; }
-  .docs-index, .docs-overview { max-width: 960px; }
+  .docs-overview { max-width: 860px; }
 }
 @media (min-width: 1240px) {
-  .docs.has-toc { grid-template-columns: 270px minmax(0, 1fr) 190px; }
-  .docs-toc { display: block; position: sticky; top: 100px; }
+  .docs.has-toc { grid-template-columns: 220px minmax(0, 1fr) 190px; }
+  .docs-toc { display: block; position: sticky; top: 87px; }
   /* 有五欄以上的大表格（比較文章）：收掉「這一頁」，內文放寬，表格才不會擠成很高的列 */
-  .docs:has(.doc table th:nth-child(5)) { grid-template-columns: 270px minmax(0, 1fr); }
+  .docs:has(.doc table th:nth-child(5)) { grid-template-columns: 220px minmax(0, 1fr); }
   .docs:has(.doc table th:nth-child(5)) .docs-toc { display: none; }
   .docs:has(.doc table th:nth-child(5)) .doc { max-width: 960px; }
+}
+@media (max-width: 860px) {
+  .docs-contents section { grid-template-columns: minmax(0, 1fr); padding: 28px 0 30px; }
+}
+/* 手機上上下排：標題長的也放得下；只有上一頁或下一頁時不留空的那一格 */
+@media (max-width: 640px) {
+  .docs { padding-top: 14px; }
+  .docs-pager { grid-template-columns: 1fr; gap: 22px; margin-top: 56px; }
+  .docs-pager .next { grid-column: 1; text-align: left; }
+  .docs-pager > span:empty { display: none; }
+  .docs-list a { grid-template-columns: minmax(0, 1fr); padding: 16px 0; }
+  .docs-list strong { font-size: 18px; }
+  .docs-home h1 { font-size: 40px; }
+  .docs-home > .lead { font-size: 17px; }
+  .docs-contents h2 { font-size: 22px; }
+  .docs-contents ul { grid-template-columns: minmax(0, 1fr); }
+  .docs-contents li a { padding: 7px 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .doc .anchor, .docs-chev { transition: none; }

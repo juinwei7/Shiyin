@@ -1,17 +1,21 @@
-// 首頁、版本說明、404 的 HTML（docs/website.md §4）。深色模式跟著系統；只有首頁的示範用 script（§10）。
+// 首頁、版本說明、404 的 HTML（docs/website.md §4）。白、黑兩個主題跟著瀏覽器換（§29）；只有首頁的示範用 script（§10）。
 
-import { enterprise, enterpriseBody, enterpriseUpdated } from './enterprise.mjs';
+import { enterprise, enterpriseUpdated } from './enterprise.mjs';
+import { enterpriseBody } from './enterprise-page.mjs';
 import { legal, legalBody, legalUpdated } from './legal.mjs';
 import { pricing, pricingBody, pricingUpdated } from './pricing.mjs';
-import { useCasesSection } from './usecases.mjs';
 import { content, LANGS, GITHUB, CONTACT, monthOf, monthLabel } from './content.mjs';
 import { demoSection } from './demo-markup.mjs';
-import { sceneHtml } from './scenes.mjs';
+import { H } from './home-text.mjs';
+import { homeBody } from './home.mjs';
+import { windowsBody, smartScreen } from './windows.mjs';
+import { iphoneBody } from './iphone-page.mjs';
+import { laptop, install, requirements, ph, breaks } from './look.mjs';
 import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, iphoneSchema, AUTHOR_SITE } from './seo.mjs';
 import { iphone, APP_STORE_ID, APP_STORE_URL } from './iphone.mjs';
 import { GUIDES } from './guides.mjs';
 import { CLOUD_PAGES, cloudText, cloudBody } from './cloud.mjs';
-import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, topicIcon, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
+import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
 
 export const ROUTES = {
   home: (lang) => `${content[lang].prefix}/`,
@@ -32,7 +36,7 @@ export const ROUTES = {
   cookies: (lang) => `${content[lang].prefix}/cookies/`,
 };
 
-// 每一頁都一樣的東西（build.mjs 設一次）：動畫和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）、
+// 每一頁都一樣的東西（build.mjs 設一次）：頁首和公告列的 script、最新的 Mac 版（頂部公告列，§4.12）、
 // 公告列要不要換成 iPhone 版上架（§22.2）
 // platform：照訪客的平台換按鈕、連結的 script（§22.2，每一頁都載入：頁首的「下載」也照訪客的平台）
 // sprite：躲在右邊的小精靈的 script（§28），有碼可以送的時候才有；layout 的 sprite: true 是要放的頁面。
@@ -52,7 +56,7 @@ export function setSite({ motion, latest, iphoneAnnounce = false, platform = nul
 // iPhone 版上架那陣子（§22.2）換成 iPhone 版的公告，連到 iPhone 頁
 function announceBar(lang) {
   if (SITE.iphoneAnnounce) return `<div class="announce" data-version="iphone">
-  <a href="${ROUTES.iphone(lang)}"><span class="a-text">${escape(iphone[lang].announce)}</span><span class="a-go" aria-hidden="true"> →</span></a>
+  <a href="${ROUTES.iphone(lang)}"><span class="a-text">${escape(iphone[lang].announce)}</span></a>
   <button type="button" class="announce-close" aria-label="${content[lang].announce.close}" hidden>×</button>
 </div>
 `;
@@ -61,7 +65,7 @@ function announceBar(lang) {
   if (!subtitle) return '';
   const c = content[lang];
   return `<div class="announce" data-version="${escape(r.version)}">
-  <a href="${ROUTES.changelog(lang)}#${r.tag}"${lang === 'ja' ? ' lang="en"' : ''}><span class="a-text">${escape(c.announce.label(r.version, subtitle))}</span><span class="a-go" aria-hidden="true"> →</span></a>
+  <a href="${ROUTES.changelog(lang)}#${r.tag}"${lang === 'ja' ? ' lang="en"' : ''}><span class="a-text">${escape(c.announce.label(r.version, subtitle))}</span></a>
   <button type="button" class="announce-close" aria-label="${c.announce.close}" hidden>×</button>
 </div>
 `;
@@ -82,16 +86,12 @@ const ICON = {
   globe: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M1.5 8h13M8 1.5c1.8 1.9 2.7 4 2.7 6.5S9.8 12.6 8 14.5M8 1.5C6.2 3.4 5.3 5.5 5.3 8s.9 4.6 2.7 6.5"/></svg>',
   chevron: '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>',
   check: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3 4.7-5"/></svg>',
-  lock: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="9" width="12" height="8.5" rx="2"/><path d="M6.8 9V6.6a3.2 3.2 0 0 1 6.4 0V9"/></svg>',
-  send: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3 8.6 11.4M17 3l-5.2 14-3.2-5.6L3 8.2z"/></svg>',
-  tick: '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>',
   computer: '<svg width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12.5V3.5M7 6.5l3-3 3 3"/><path d="M6 9H4.5A1.5 1.5 0 0 0 3 10.5v5A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5v-5A1.5 1.5 0 0 0 15.5 9H14"/></svg>',
   laptop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="13" height="9" rx="1.5"/><path d="M1.5 16h17" stroke-linecap="round"/></svg>',
   desktop: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17" stroke-linecap="round"/></svg>',
   phone: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="2" width="9" height="16" rx="2"/><path d="M8.8 15.3h2.4" stroke-linecap="round"/></svg>',
-  play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg>',
-  star: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
   person: '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="6.5" r="3"/><path d="M3.5 15.5c.8-2.7 2.9-4.2 5.5-4.2s4.7 1.5 5.5 4.2"/></svg>',
+  star: '<svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 .9l2.2 4.5 4.9.7-3.6 3.5.9 4.9L8 12.2l-4.4 2.3.9-4.9L.9 6.1l4.9-.7z"/></svg>',
   menu: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg>',
 };
 
@@ -139,6 +139,9 @@ function languageMenu(lang, href) {
   </details>`;
 }
 
+// 中文、日文照詞斷（word-break: keep-all）的頁面：長句子裡可以換行的位置整頁一起補（look.mjs 的 breaks）
+const KEEP_ALL = new Set(['home', 'windows', 'iphone', 'pricing', 'enterprise', 'changelog']);
+
 // 共用的外框：head、頁首、頁尾。route 是 ROUTES 的鍵；404 頁沒有 route，不放 canonical，語言選單連到各語言首頁
 // paths：沒有 route 的頁面（教學、比較，§14.2）各語言的網址，只列有這一頁的語言；沒有的語言，語言選單連到那個語言的首頁
 // head：首頁的示範樣式、各頁的結構化資料；scripts：只有首頁用（示範）
@@ -185,8 +188,8 @@ ${alternates.filter((l) => l !== lang).map((l) => `<meta property="og:locale:alt
 <title>${escape(title)}</title>
 <meta name="description" content="${escape(description)}">
 ${seo}
-<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1C1C1E" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#FFFFFF">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -212,7 +215,7 @@ ${SITE.cloudApi ? `  ${headAccount(lang, { guest })}
 </div>
 </header>
 <main id="main" tabindex="-1">
-${body}
+${lang !== 'en' && KEEP_ALL.has(route) ? breaks(body, lang) : body}
 </main>
 ${footer(lang, { windows, href, others })}
 ${scripts}${SITE.platform ? `<script src="${SITE.platform}"></script>\n` : ''}${(motion ?? SITE.motion) ? `<script src="${motion ?? SITE.motion}"></script>\n` : ''}${sprite && SITE.sprite ? `<script src="${SITE.sprite}"></script>\n` : ''}</body>
@@ -238,124 +241,34 @@ function footer(lang, { windows, href, others }) {
 }
 
 // 截圖：優先用 AVIF（960 寬和原尺寸），PNG 當備援。first 是第一屏那張，不延後載入
-// win：Windows 版的截圖（docs/images/windows，§16.1）。只給首屏的 summary 用：1778×1064、淺色深色各一張；其他 Windows 截圖網頁上沒用，
-// 沒有深色版、尺寸也不同。size：尺寸不一樣的截圖
-// Mac 的截圖 2400×1560，淺色、深色各一張，照訪客的系統選（docs/website.md §16.5）
-function shot(lang, name, alt, { first = false, caption = '', win = false, size = null, narrow = '' } = {}) {
+// win：Windows 版的截圖（docs/images/windows，§16.1），網頁上只用 summary（1778×1064）；Mac 的 2400×1560。兩種都多一張黑主題用的（-dark，§16.5）
+function shot(lang, name, alt, { first = false, caption = '', win = false, narrow = '', wide = '960px' } = {}) {
   const dir = content[lang].images + (win ? '/windows' : '');
-  const [width, height] = size ?? (win ? [1778, 1064] : [2400, 1560]);
+  const [width, height] = win ? [1778, 1064] : [2400, 1560];
   const loading = first ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"';
   // narrow：手機上裁切過的圖實際畫得比框寬，照畫出來的寬度挑檔案
-  const sizes = `sizes="${narrow ? `(max-width: 700px) ${narrow}, ` : ''}(max-width: 1000px) calc(100vw - 40px), 960px"`;
+  const sizes = `sizes="${narrow ? `(max-width: 700px) ${narrow}, ` : ''}(max-width: 1000px) calc(100vw - 40px), ${wide}"`;
+  const avif = (file) => `type="image/avif" srcset="${dir}/${file}-960.avif 960w, ${dir}/${file}.avif ${width}w" ${sizes}`;
   return `<picture>
-  <source media="(prefers-color-scheme: dark)" type="image/avif" srcset="${dir}/${name}-dark-960.avif 960w, ${dir}/${name}-dark.avif ${width}w" ${sizes}>
-  <source type="image/avif" srcset="${dir}/${name}-960.avif 960w, ${dir}/${name}.avif ${width}w" ${sizes}>
+  <source media="(prefers-color-scheme: dark)" ${avif(`${name}-dark`)}>
+  <source ${avif(name)}>
   <img class="shot" src="${dir}/${name}.png" width="${width}" height="${height}" alt="${escape(alt)}" ${loading}>
 </picture>${caption ? `\n<figcaption>${caption}</figcaption>` : ''}`;
-}
-
-// 第一次打開被擋時的示範（docs/website.md §6.1）：真的 macOS 26 畫面（警告、系統設定的「安全性」），
-// 游標依序按「完成」「強制打開」，純 CSS 循環（不用 script），減少動態效果時兩張並排不動。框和游標的位置是圖上的百分比
-function gatekeeperDemo(lang) {
-  const g = content[lang].download.gatekeeper;
-  if (!g) return '';
-  const pic = (name, w, h, alt) => `<picture><source type="image/avif" srcset="/images/${name}.avif"><img src="/images/${name}.png" width="${w}" height="${h}" alt="${escape(alt)}" loading="lazy" decoding="async"></picture>`;
-  const cursor = '<svg class="gk-cursor" viewBox="0 0 22 30" aria-hidden="true"><path d="M2 2v22l6-5.5 4 9 3.6-1.6-4-8.8H19z"/></svg>';
-  return `<figure class="gk" aria-label="${escape(g.label)}">
-  <div class="gk-stage">
-    <div class="gk-frame gk-a">
-      <div class="gk-pic gk-dialog">${pic('gatekeeper-dialog', 570, 518, g.alt1)}
-        <span class="gk-ring" style="left:10%;top:78.4%;width:38.6%;height:10.8%"></span>
-        <span class="gk-no" style="left:51.4%;top:78.4%;width:38.4%;height:10.8%"><b>${g.no}</b></span>
-        ${cursor}
-      </div>
-      <p class="gk-cap"><span>1</span>${g.step1}</p>
-    </div>
-    <div class="gk-frame gk-b">
-      <div class="gk-pic gk-settings">${pic('gatekeeper-settings', 1010, 330, g.alt2)}
-        <span class="gk-ring" style="left:78.6%;top:53%;width:15.6%;height:16%"></span>
-        ${cursor}
-      </div>
-      <p class="gk-cap"><span>2</span>${g.step2}</p>
-    </div>
-  </div>
-  <figcaption><span>3</span>${g.step3}</figcaption>
-</figure>
-`;
 }
 
 // 介紹影片（docs/website.md §15）：不自動播放、不先下載，按了才載入。
 // versions：各影片（連同封面）的雜湊（build.mjs 算），接在網址後面，換了影片瀏覽器才不會用快取裡的舊檔、舊封面
 export const videoPath = (lang) => `/videos/shiyin-promo-${content[lang].video.file}`;
-function videoSection(lang, versions = {}) {
-  const v = content[lang].video;
-  const version = versions[v.file] ? `?v=${versions[v.file]}` : '';
-  return `<section class="wide part video" id="video" data-reveal>
-<h2>${v.h2}</h2>
-<video controls preload="none" playsinline width="1920" height="1080" poster="${videoPath(lang)}.jpg${version}" aria-label="${escape(v.name)}">
-  <source src="${videoPath(lang)}.mp4${version}" type="video/mp4">
-</video>
-</section>`;
-}
 
-// GitHub 數據（docs/website.md §11、§12）：點星按鈕裡放星星數（讀不到就不放）；下載次數在數據列（§4.12）
+// GitHub 數據（docs/website.md §11）：下載次數寫在下載區的那一句裡，星星數在點星的按鈕上
 const formatNumber = (lang, n) => new Intl.NumberFormat({ zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' }[lang]).format(n);
 
-
-function starButton(lang, stats) {
-  const count = stats?.stars != null ? `<span class="count" data-count="${stats.stars}">${formatNumber(lang, stats.stars)}</span>` : '';
-  return `<a class="star" href="${GITHUB}">${ICON.star}${content[lang].intro.star}${count}</a>`;
-}
+// 點星（§12）：第一屏下載的旁邊一顆，下載區的最後一句加一顆；星星數讀不到就不寫。只放在 Mac、Windows（開源的那兩個）的頁面
+const starButton = (lang, stats) => `<a class="star-btn" href="${GITHUB}">${ICON.star}${H[lang].get.star[1]}${stats?.stars > 0 ? ` <span>${formatNumber(lang, stats.stars)}</span>` : ''}</a>`;
+const starAsk = (lang, stats) => `<div class="star-ask"><p>${ph(H[lang].get.star[0])}</p>${starButton(lang, stats)}</div>`;
 
 // App Store 的徽章（§22.1）：Apple 官方的黑色徽章，不改圖；一個版面只放一個
 const appStoreBadge = (lang) => `<a class="app-store" href="${content[lang].prefix}/download/iphone"><img src="/images/${iphone[lang].badge.file}" width="${iphone[lang].badge.width}" height="50" alt="${escape(iphone[lang].badgeAlt)}"></a>`;
-
-// 下載區的平台卡片（docs/website.md §4.11、§22.2）：Mac、Windows、iPhone 各一顆下載按鈕，這一頁的平台放前面。
-// iPhone 卡：iPhone 頁第一屏已經有徽章，這裡用文字按鈕；其他頁用徽章
-function platformCards(lang, { mac, win, ios, first }) {
-  const c = content[lang];
-  const d = c.windowsPage.download_;
-  const you = `<span class="platform-you" hidden>${c.platformYou}</span>`;
-  const macCard = `<div class="platform" data-platform="mac">
-  <div class="platform-head">${ICON.laptop}<h3>${c.download.mac.h3}</h3>${you}<span>${mac.version}</span></div>
-  <p>${c.download.rows[0][1]}</p>
-  <p class="get"><a class="download" href="${escape(mac.dmg.url)}" title="${escape(mac.dmg.name)}">${c.download.mac.button}</a></p>
-  <p class="platform-links">${first === 'mac' ? `<a href="${ROUTES.changelog(lang)}#${mac.tag}">${c.download.whatsNew}</a>` : `<a href="${ROUTES.home(lang)}#download">${c.download.mac.more}</a>`}</p>
-</div>`;
-  const winCard = win ? `<div class="platform" data-platform="windows" data-arm="${escape(win.arm64.url)}" data-arm-title="${escape(win.arm64.name)}" data-x64-label="${escape(d.x64)}">
-  <div class="platform-head">${ICON.desktop}<h3>${c.download.windows.h3}</h3>${you}<span>${win.version}</span></div>
-  <p>${d.rows[0][1]}</p>
-  <p class="get"><a class="download" href="${escape(win.x64.url)}" title="${escape(win.x64.name)}">${c.download.windows.button}</a></p>
-  <p class="platform-links"><a class="arm-link" href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first !== 'windows' ? `<a href="${ROUTES.windows(lang)}#download">${c.download.windows.more}</a>` : `<a href="${escape(win.url)}">${d.notes}</a>`}</p>
-</div>` : '';
-  const ip = iphone[lang].download;
-  const iosCard = ios ? `<div class="platform" data-platform="iphone">
-  <div class="platform-head">${ICON.phone}<h3>${ip.h3}</h3>${you}<span>${escape(ios.version)}</span></div>
-  <p>${ip.card}</p>
-  <p class="get">${first === 'iphone' ? `<a class="download" href="${content[lang].prefix}/download/iphone">${ip.button}</a>` : appStoreBadge(lang)}</p>
-  <p class="platform-links">${first === 'iphone' ? `<a href="${APP_STORE_URL}">${ip.notes}</a>` : `<a href="${ROUTES.iphone(lang)}">${ip.more}</a>`}</p>
-</div>` : '';
-  const order = { mac: [macCard, winCard, iosCard], windows: [winCard, macCard, iosCard], iphone: [iosCard, macCard, winCard] }[first];
-  return `<div class="platforms">
-${order.filter(Boolean).join('\n')}
-</div>`;
-}
-
-// 首屏「也有…」那一行（§16.2、§22.2）：每個平台的訪客一個 <span>，platform.js 照 data-on、data-off 顯示；
-// 判斷不出平台、沒有 JavaScript 時是這一頁（page）的那一個。iPhone 的訪客在電腦的頁面上看到 iPhone 版的介紹
-function alsoLine(lang, { page, win }) {
-  const ip = iphone[lang];
-  const link = (route, text) => `<a href="${ROUTES[route](lang)}">${text}</a>`;
-  const variants = {
-    mac: win ? ip.also(link('windows', 'Windows'), link('iphone', 'iPhone')) : ip.alsoOne(link('iphone', 'iPhone')),
-    ...(win ? { windows: ip.also(link('home', 'Mac'), link('iphone', 'iPhone')) } : {}),
-    iphone: link('iphone', ip.download.more),
-  };
-  const others = Object.keys(variants).filter((k) => k !== page);
-  return `<span class="also">・${Object.entries(variants).map(([k, html]) => k === page
-    ? `<span data-off="${others.join(' ')}">${html}</span>`
-    : `<span data-on="${k}" hidden>${html}</span>`).join('')}</span>`;
-}
 
 // 首屏的按鈕、小字照訪客的平台換的字（platform.js，§22.2）
 const altFor = (platform, text, href) => ` data-alt-${platform}="${escape(text)}"${href ? ` data-alt-${platform}-href="${href}"` : ''}`;
@@ -378,106 +291,6 @@ function sendToComputer(lang, url) {
   return `<div class="send-link"><a class="send" href="${escape(mail)}" data-url="${escape(url)}" data-title="${escape(t.title)}" data-copied="${escape(t.copied)}">${ICON.computer}<span aria-live="polite">${t.button}</span></a></div>`;
 }
 
-// 隱私：留在這台電腦、送到整理工具兩張卡，中間一條往外流的線（§26.6）
-function privacyFlow(lang, { local, sent }) {
-  const p = content[lang].privacy;
-  return `<div class="privacy-cards flow">
-  <div class="privacy-card local">${ICON.lock}<h3>${local}</h3>${list(p.local.items)}</div>
-  <div class="flow-line"><span>${p.flow}</span><i aria-hidden="true"></i><i aria-hidden="true"></i><i aria-hidden="true"></i></div>
-  <div class="privacy-card sent">${ICON.send}<h3>${sent}</h3>${list(p.sent.items)}</div>
-</div>`;
-}
-
-// 首屏的三個理由（§27.1）；alts：照訪客平台換的那一份，off：那個平台不顯示（platform.js）
-const whyList = (items, alts = {}, off = '') => `<ul class="why"${off ? ` data-off="${off}"` : ''}>${items.map((x, i) => `<li>${ICON.tick}<span${Object.entries(alts).map(([p, list]) => altFor(p, list[i])).join('')}>${x}</span></li>`).join('')}</ul>`;
-// 首頁上不是每個人都要看的內容收起來（§27.2）
-const fold = (cls, summary, body) => `<details class="fold ${cls}">\n<summary>${summary}</summary>\n${body}\n</details>`;
-
-// SmartScreen 的示意圖（§16.3）：兩格，左邊標出「其他資訊」，右邊標出「仍要執行」。純 CSS，不用截圖（三種語言都能用）
-function smartScreen(lang, win) {
-  const t = content[lang].windowsPage.download_.smartscreen;
-  const box = (expanded) => `<div class="ss-box${expanded ? ' expanded' : ''}" aria-hidden="true">
-  <p class="ss-title">${t.title}</p>
-  <p class="ss-body">${t.body}</p>
-  ${expanded
-    ? `<p class="ss-info">${t.app}${escape(win.x64.name)}<br>${t.publisher}</p>
-  <p class="ss-buttons"><span class="ss-run mark">${t.run}</span><span>${t.dont}</span></p>`
-    : `<p class="ss-more"><span class="mark">${t.more}</span></p>
-  <p class="ss-buttons"><span>${t.dont}</span></p>`}
-</div>`;
-  return `<figure class="smartscreen">
-<div class="ss-pair">${box(false)}<span class="ss-arrow" aria-hidden="true">→</span>${box(true)}</div>
-<figcaption>${t.caption}</figcaption>
-</figure>`;
-}
-
-// 電腦上左右交錯的一段（docs/website.md §4.6）：字在左、截圖在右，reverse 時對調；窄的時候字在上、截圖在下
-// figure：截圖用 <figure>，其他內容（卡片、步驟）用 <div>；foot：兩欄下面跨整排的一段
-function split({ text, media, reverse = false, id = '', figure = true, band = false }) {
-  const tag = figure ? 'figure' : 'div';
-  return `<section class="split${reverse ? ' split-reverse' : ''}${band ? ' band' : ''}"${id ? ` id="${id}"` : ''} data-reveal>
-<div class="split-text">
-${text}
-</div>
-<${tag} class="split-media">
-${media}
-</${tag}>
-</section>`;
-}
-
-// 數據列（§4.12）：下載次數、GitHub 星星、會議語言、本機轉錄；數字捲到才從 0 跑上來
-function statsRow(lang, stats) {
-  const c = content[lang], s = c.stats;
-  const cell = (n, label, count) => `<div><b${count != null ? ` data-count="${count}"` : ''}>${n}</b><span>${label}</span></div>`;
-  return `<section class="numbers" aria-label="${s.label}" data-reveal>
-${stats?.downloads > 0 ? cell(formatNumber(lang, stats.downloads), s.downloads, stats.downloads) : ''}
-${stats?.stars != null ? cell(formatNumber(lang, stats.stars), s.stars, stats.stars) : ''}
-${cell('5', s.languages)}
-${cell('100%', s.local)}
-</section>`;
-}
-
-// 功能總覽「還有這些」（§4.12）：一格一格的小卡，點了到指南那一頁；skip：這一頁沒有的（Windows 頁拿掉翻譯、錄音島、Windows 版）
-function moreGrid(lang, { skip = [], band = false } = {}) {
-  const c = content[lang], m = c.more;
-  const items = m.items.filter(([id]) => !skip.includes(id)).map(([id, name, text, slug]) => {
-    const href = slug ? docPath(lang, slug) : ROUTES.windows(lang);
-    return `<a class="more-card" href="${href}">${MORE_ICON[id]}<h3>${name}</h3><p>${text}</p></a>`;
-  });
-  return `<section class="more-grid${band ? ' band' : ''}" data-reveal>
-<p class="eyebrow">${c.eyebrow.more}</p>
-<h2>${m.h2}</h2>
-<p class="lead">${m.lead}</p>
-<div class="more-cards">
-${items.join('\n')}
-</div>
-</section>`;
-}
-
-const MORE_ICON = Object.fromEntries(Object.entries({
-  folders: '<path d="M2.5 5.5c0-.8.7-1.5 1.5-1.5h3.6l1.8 2H16c.8 0 1.5.7 1.5 1.5v7c0 .8-.7 1.5-1.5 1.5H4c-.8 0-1.5-.7-1.5-1.5z"/>',
-  speakers: '<circle cx="7.5" cy="7" r="2.6"/><path d="M2.5 16c.4-2.8 2.4-4.4 5-4.4s4.6 1.6 5 4.4"/><circle cx="14" cy="7.8" r="2"/><path d="M13.6 11.7c2 .1 3.5 1.4 3.9 3.6"/>',
-  glossary: '<path d="M4 3.5h9.5a1.5 1.5 0 0 1 1.5 1.5v11.5H5.5A1.5 1.5 0 0 1 4 15z"/><path d="M4 15a1.5 1.5 0 0 1 1.5-1.5H15M7.5 7h4.5M7.5 10h3"/>',
-  translate: '<path d="M3 4.5h7M6.5 3v1.5c0 3-1.5 5.5-3.5 6.8M5 8c.9 1.6 2.3 2.8 4 3.4"/><path d="M10.5 16.5l3-7.5 3 7.5M11.6 14h3.8"/>',
-  ask: '<path d="M3.5 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H9l-3.5 3v-3a2 2 0 0 1-2-2z"/><path d="M8.5 7a1.6 1.6 0 1 1 2.2 1.5c-.5.2-.7.6-.7 1.1M10 11.3v.1"/>',
-  export: '<path d="M10 12.5V3M6.5 6.5L10 3l3.5 3.5"/><path d="M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11"/>',
-  share: '<circle cx="14.5" cy="5" r="2.2"/><circle cx="5.5" cy="10" r="2.2"/><circle cx="14.5" cy="15" r="2.2"/><path d="M7.5 9l5-2.8M7.5 11l5 2.8"/>',
-  island: '<rect x="5" y="3" width="10" height="3.6" rx="1.8"/><circle cx="7.4" cy="4.8" r=".6" fill="currentColor"/><path d="M3 9.5h14v6a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 15.5z"/>',
-  mcp: '<path d="M7 6.5L3.5 10 7 13.5M13 6.5l3.5 3.5-3.5 3.5M11 4.5l-2 11"/>',
-  windows: '<rect x="2.5" y="3" width="15" height="10.5" rx="1.5"/><path d="M7.5 17h5M10 13.5V17"/>',
-}).map(([k, d]) => [k, `<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`]));
-
-// 連到指南那一頁（§19）：日文還沒有功能頁，docPath 回傳英文的網址
-const moreLink = (lang, sec) => `<p class="more-link"><a href="${docPath(lang, sec.docs)}"${lang === 'ja' ? ' hreflang="en"' : ''}>${sec.more} →</a></p>`;
-// 功能段落（§4.10）：標題、一句話、三個重點、連到指南
-const feature = (lang, sec, eyebrow = '') => `${eyebrow ? `<p class="eyebrow">${eyebrow}</p>\n` : ''}<h2>${sec.h2}</h2>
-<p class="lead">${sec.short}</p>
-<ul class="points">${sec.points.map((x) => `<li>${ICON.tick}${x}</li>`).join('')}</ul>
-${moreLink(lang, sec)}`;
-
-const paragraphs = (ps) => ps.map((p) => `<p>${p}</p>`).join('\n');
-const list = (items) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
-
 // 版本說明是從 GitHub 讀來的，要跳脫；日文版用英文那一段，標上 lang
 function releaseNotes(lang, release) {
   const c = content[lang];
@@ -489,120 +302,98 @@ function releaseNotes(lang, release) {
   };
 }
 
-// 首頁最後連到各篇指南（§14.2），從首頁連過去，新頁面比較快被搜尋引擎找到
-function guidesSection(lang) {
-  const guides = GUIDES.filter((g) => g[lang]);
-  if (!guides.length) return '';
-  return `\n\n<section class="col part guides-home">
-<h2>${content[lang].guides.home}</h2>
-<ul>${guides.map((g) => `<li><a href="${guidePath(lang, g.slug)}">${g[lang].h1}</a></li>`).join('')}</ul>
-</section>`;
+// 下載（docs/website.md §29.8）：三台裝置並排，各自裝著真的畫面；first 是這一頁的平台，排第一。
+// 訪客自己的平台由 platform.js 排到最前面，只有第一顆按鈕是黑的
+function getDevices(lang, { mac, win, ios, first = 'mac' }) {
+  const c = content[lang], d = c.windowsPage.download_, ip = iphone[lang].download, t = H[lang].get;
+  const device = (id, name, need, get, links, picture, attrs = '') => `<div class="platform" data-platform="${id}"${attrs}>
+  <div class="pf-dev" aria-hidden="true">${picture}</div>
+  <h3>${name}<span class="platform-you" hidden>${c.platformYou}</span></h3>
+  <p class="pf-need">${need.replace(/(Apple|iOS|macOS|Windows) (Silicon|\d+)/g, '$1&nbsp;$2')}</p>
+  <p class="get">${get}</p>
+  <p class="platform-links">${links}</p>
+</div>`;
+  const button = (dl, text) => `<a class="download" href="${escape(dl.url)}" title="${escape(dl.name)}">${text}</a>`;
+  const news = (href, version) => `<a href="${escape(href)}">${t.whatsNew(version)}</a>`;
+  const small = { narrow: '80vw', wide: '340px' };
+  const devices = {
+    mac: device('mac', c.download.mac.h3, c.download.rows[0][1], button(mac.dmg, c.download.mac.button),
+      first === 'mac' ? news(`${ROUTES.changelog(lang)}#${mac.tag}`, mac.version) : `<a href="${ROUTES.home(lang)}">${c.download.mac.more}</a>`,
+      laptop(`${shot(lang, 'summary', '', small)}<span class="isle"></span>`, { wall: 'wall-gold-1' })),
+    windows: win && device('windows', c.download.windows.h3, d.rows[0][1], button(win.x64, c.download.windows.button),
+      `<a class="arm-link" href="${escape(win.arm64.url)}" title="${escape(win.arm64.name)}">${d.arm}</a>${first === 'windows' ? news(win.url, win.version) : `<a href="${ROUTES.windows(lang)}">${c.download.windows.more}</a>`}`,
+      laptop(shot(lang, 'summary', '', { ...small, win: true }), { windows: true, wall: 'wall-pearl' }), ` data-arm="${escape(win.arm64.url)}" data-arm-title="${escape(win.arm64.name)}" data-x64-label="${escape(d.x64)}"`),
+    iphone: ios && device('iphone', ip.h3, ip.card, `<a class="download" href="${c.prefix}/download/iphone">${iphone[lang].badgeAlt}</a>`,
+      first === 'iphone' ? news(APP_STORE_URL, ios.version) : `<a href="${ROUTES.iphone(lang)}">${ip.more}</a>`, phoneShot(lang, 'notes')),
+  };
+  return `<div class="platforms">\n${[devices[first], ...Object.keys(devices).filter((k) => k !== first).map((k) => devices[k])].filter(Boolean).join('\n')}\n</div>`;
 }
 
-// demo：示範的樣式和 script 網址（build.mjs 讀進來）；platform：用 Windows 的訪客提示（§16.2）的 script 網址
-// 有「跟其他工具比一比」那篇的語言才放（§26.5）
-function compareLink(lang) {
-  const c = content[lang];
-  const guide = GUIDES.find((g) => g.slug === 'meeting-notes-apps-compared');
-  return c.compare && guide?.[lang] ? `\n<p class="note"><a href="${guidePath(lang, guide.slug)}">${c.compare} →</a></p>` : '';
+// 三台裝置擺在一起（方案頁的「一個帳號」）：中間是 Mac，後面是 Windows 的筆電，前面是 iPhone
+const deviceTrio = (lang, windows) => `${windows ? laptop(shot(lang, 'summary', '', { narrow: '90vw', wide: '620px', win: true }), { windows: true, wall: 'wall-pearl' }) : ''}${laptop(`${shot(lang, 'summary', '', { narrow: '90vw', wide: '760px' })}<span class="isle"></span>`, { wall: 'wall-gold-2' })}${phoneShot(lang, 'notes')}`;
+
+// 首屏按鈕旁邊的兩個連結：另外兩個平台（platform.js 照訪客的平台換一組）；page 是這一頁的平台，判斷不出來時用它的那一組
+function otherPlatforms(lang, win, page = 'mac') {
+  const c = content[lang], ip = iphone[lang].download;
+  const link = (href, text) => `<a href="${href}">${text}</a>`;
+  const names = { mac: [page === 'mac' ? '#download' : ROUTES.home(lang), c.download.mac.h3], windows: [page === 'windows' ? '#download' : ROUTES.windows(lang), c.download.windows.h3], iphone: [ROUTES.iphone(lang), ip.h3] };
+  const all = ['mac', ...(win ? ['windows'] : []), 'iphone'];
+  const sets = Object.fromEntries(all.map((k) => [k, k === 'iphone' ? link(ROUTES.iphone(lang), ip.more) : all.filter((x) => x !== k).map((x) => link(...names[x])).join('')]));
+  // 主要的按鈕只有首頁會照訪客的平台換；其他頁電腦上都是這一頁的平台，連結也一樣，只有 iPhone 的訪客另外一組
+  const swap = page === 'mac' ? all : [page, 'iphone'];
+  const others = swap.filter((k) => k !== page).join(' ');
+  return swap.map((k) => `<span class="mast-also" ${k === page ? `data-off="${others}"` : `data-on="${k}" hidden`}>${sets[k]}</span>`).join('');
 }
 
-export function homePage({ lang, site, css, scenesCss, usecasesCss, releases, windows, ios, demo, platform, stats, videos, motion }) {
-  const c = content[lang];
+// 沒有 JavaScript 時：畫出來的會議畫面由 /stage/ 放進來，沒有就不留空的框；左右的段落（隱私、各一半的）剩字那一邊，排成一欄
+const noArt = '.keep-art { display: none !important; } @media (min-width: 1101px) { .keep { grid-template-columns: minmax(0, 1fr) !important; padding-inline: var(--side) !important; } .keep > * { grid-column: 1 !important; margin-inline: 0 !important; } }';
+const noStage = (more = '') => `<noscript><style>${more ? `${more}, ` : ''}.gal, .half:not(.half-box) .half-art { display: none; } .half:not(.half-box) { grid-template-columns: minmax(0, 1fr); padding-inline: var(--side); } .half:not(.half-box) .half-text { padding: 0; } ${noArt}</style></noscript>\n`;
+// iPhone 頁只有隱私那一張是畫的，其他都是真的截圖
+const noKeepArt = `<noscript><style>${noArt}</style></noscript>\n`;
+
+// 首頁（docs/website.md §29）：版面和字在 home.mjs，這裡把下載、示範、連結這些帶進去
+export function homePage({ lang, site, css, lookCss, lookScript, homeCss, homeScript, releases, windows, ios, demo, stats, videos, motion }) {
+  const c = content[lang], t = H[lang], ip = iphone[lang], w = c.windowsPage;
   const latest = releases[0];
-  const notesHref = `${ROUTES.changelog(lang)}#${latest.tag}`;
-
-  // 用 Windows、iPhone 的訪客（platform.js）：按鈕、小字、「也有…」換成那個平台的（§4.12、§22.2）
-  const w = c.windowsPage, ip = iphone[lang];
-  const altWin = (text, href) => windows ? altFor('windows', text, href) : '';
+  const altWin = (text, href) => (windows ? altFor('windows', text, href) : '');
+  const v = c.video, version = videos?.[v.file] ? `?v=${videos[v.file]}` : '';
   const faq = faqItems(lang, windows);
-  const body = `<div class="hero lean">
-<section class="intro">
-  <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
-  <h1${altWin(w.h1)}${altFor('iphone', ip.hero.h1)}>${c.intro.h1}</h1>
-  <p class="slogan">${c.slogan}</p>
-  <p>${c.intro.lead}</p>
-  ${whyList(c.intro.why, { ...(windows ? { windows: w.why } : {}), iphone: ip.hero.why })}
-  <div class="actions">
-    <a class="download" href="#download"${altWin(w.download(windows?.version), `${ROUTES.windows(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${c.intro.download(latest.version)}</a>
-    ${starButton(lang, stats)}
-  </div>
-  ${sendToComputer(lang, `${site}${ROUTES.home(lang)}#download`)}
-  <small><span${altWin(w.small)}${altFor('iphone', ip.small)}>${c.intro.small}</span>${alsoLine(lang, { page: 'mac', win: windows })}</small>
-  <a class="watch" href="#video">${ICON.play}${c.video.link}</a>
-</section>
-
-${demoSection(lang, { fallback: shot(lang, 'summary', c.shots.summary, { first: true }) })}
-</div>
-
-${statsRow(lang, stats)}
-
-${split({ id: 'how', figure: false, text: feature(lang, c.live, c.eyebrow.live), media: sceneHtml(lang, 'live', c.scene.live) })}
-
-${split({ reverse: true, figure: false, band: true, text: feature(lang, c.transcribe, c.eyebrow.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe) })}
-
-${split({ figure: false, text: feature(lang, c.notes, c.eyebrow.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
-
-${fold('templates', c.fold.templates, useCasesSection(lang))}
-
-${split({ id: 'privacy', figure: false, band: true,
-  text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
-<h2>${c.privacy.h2}</h2>
-<p class="lead">${c.privacy.lead}</p>
-${moreLink(lang, c.privacy)}
-<p class="note">${c.privacy.enterpriseContact}</p>
-<p class="note">${ip.homeNote(`${ROUTES.iphone(lang)}#privacy`)}</p>${compareLink(lang)}`,
-  media: privacyFlow(lang, { local: c.privacy.local.h3, sent: c.privacy.sent.h3 }) })}
-
-${videoSection(lang, videos)}
-
-${moreGrid(lang, { skip: ['windows'] })}
-
-<section class="dl band" id="download" data-reveal>
-<p class="eyebrow">${c.eyebrow.download}</p>
-<h2>${c.download.h2}</h2>
-${platformCards(lang, { mac: latest, win: windows, ios, first: 'mac' })}
-${sendToComputer(lang, `${site}${ROUTES.home(lang)}#download`)}
-<div class="dl-first">
-<p class="first">${c.download.firstOpen}</p>
-<ol class="steps">
-${c.download.steps.map((s) => `  <li>${s}</li>`).join('\n')}
-</ol>
-${gatekeeperDemo(lang)}<p class="note">${c.download.note}</p>
-${fold('requirements', c.fold.requirements, `<dl class="req">
-  <div><dt>${c.download.version}</dt><dd>${latest.version}<a href="${notesHref}">${c.download.whatsNew}</a></dd></div>
-${c.download.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
-</dl>`)}
-</div>
-<div class="star-ask">
-  <p>${c.download.starAsk}</p>
-  <div class="asks">
-    ${starButton(lang, stats)}
-  </div>
-</div>
-</section>
-
-<section class="col part faq" data-reveal>
-<h2>${c.faq.h2}</h2>
-${faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>${guidesSection(lang)}`;
-
+  const guides = GUIDES.filter((g) => g[lang]);
+  const body = homeBody(t, {
+    h1: c.intro.h1, h1Alt: altWin(w.h1) + altFor('iphone', ip.hero.h1), slogan: c.slogan, lead: c.intro.lead,
+    downloadAlt: altWin(t.downloadWindows, `${ROUTES.windows(lang)}#download`) + altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`),
+    others: starButton(lang, stats) + otherPlatforms(lang, windows),
+    send: sendToComputer(lang, `${site}${ROUTES.home(lang)}#download`),
+    small: c.intro.small, smallAlt: altWin(w.small) + altFor('iphone', ip.small),
+    demo: demoSection(lang, { mac: t.mac, fallback: shot(lang, 'summary', c.shots.summary, { first: true }) }),
+    docs: (slug) => (slug.startsWith('/') ? c.prefix + slug : docPath(lang, slug)),
+    video: { src: `${videoPath(lang)}.mp4${version}`, poster: `${videoPath(lang)}.jpg${version}`, label: v.name, seconds: v.seconds },
+    privacy: { more: `<a href="${docPath(lang, c.privacy.docs)}">${c.privacy.more}</a>`, notes: [t.privacy.chosen.mac, c.privacy.enterpriseContact, ip.homeNote(`${ROUTES.iphone(lang)}#privacy`)] },
+    downloads: stats?.downloads > 0 ? formatNumber(lang, stats.downloads) : '', github: `<a href="${GITHUB}">GitHub</a>`,
+    platforms: getDevices(lang, { mac: latest, win: windows, ios }), star: starAsk(lang, stats),
+    install: install([
+      [c.download.firstOpen.replace(/[：:]$/, ''), `<ol>${c.download.steps.map((x) => `<li>${x}</li>`).join('')}</ol>\n<p>${c.download.note}</p>`],
+      [c.fold.requirements, requirements(c.download.rows.slice(0, -1))],
+    ]),
+    faq,
+    guides: guides.length ? `\n\n<section class="read-on">\n<h2>${t.guides}</h2>\n<ul>${guides.map((g) => `<li><a href="${guidePath(lang, g.slug)}">${g[lang].h1}</a></li>`).join('')}</ul>\n</section>` : '',
+  });
   return layout({
-    lang, site, css: css + demo.css + scenesCss + usecasesCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion, sprite: true,
-    // 沒有 JavaScript 時藏起示範，改顯示 <noscript> 裡的截圖
-    head: '<noscript><style>.demo, .scene-wrap, .uc-tabs { display: none; }</style></noscript>\n' + smartBanner + homeSchema({ lang, site, latest, faq }),
-    scripts: `<script src="${demo.script}"></script>\n`,
+    lang, site, css: css + demo.css + lookCss + homeCss, route: 'home', title: c.meta.title, description: c.meta.description, body, windows, motion, sprite: true,
+    // 桌布是第一屏最大的一張圖：跟頁面一起先載入（照主題和螢幕的倍率挑，跟 look.css 的 .wall-gold-1 一樣）。沒有 JavaScript 時筆電裡放截圖，示範會議的字由 /stage/ 放進來，沒有就不留空的框
+    head: `${[['light', 'gold-1'], ['dark', 'gold-1-night']].flatMap(([scheme, file]) => [['max-resolution: 1dppx', `${file}-1200`], ['min-resolution: 1.01dppx', file]].map(([screen, name]) => `<link rel="preload" as="image" type="image/avif" href="/images/home/${name}.avif" media="(prefers-color-scheme: ${scheme}) and (${screen})" fetchpriority="high">\n`)).join('')}${noStage('.demo-frame, .demo-bar, .demo-cap')}` + smartBanner + homeSchema({ lang, site, latest, faq }),
+    scripts: `<script src="${demo.script}"></script>\n<script src="${lookScript}"></script>\n<script src="${homeScript}"></script>\n`,
   });
 }
 
 // 方案頁（§25.2）：拾音雲端的方案卡、比較、保證、常見問題，企業版在最下面一條；cloudPages：有產生雲端網頁時按鈕到登入、結帳，沒有時到 iPhone 頁
-export function pricingPage({ lang, site, css, plansCss, pricingCss, windows, stats, cloudPages }) {
+export function pricingPage({ lang, site, css, lookCss, plansCss, pricingCss, windows, cloudPages }) {
   const t = pricing[lang];
   const prefix = content[lang].prefix;
   return layout({
-    lang, site, css: css + plansCss + pricingCss, route: 'pricing', title: t.title, description: t.description, windows, sprite: true,
+    lang, site, css: css + lookCss + plansCss + pricingCss, route: 'pricing', title: t.title, description: t.description, windows, sprite: true,
     head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
-    body: pricingBody(lang, { escape, stats, hrefs: {
+    body: pricingBody(lang, { escape, devices: deviceTrio(lang, windows), hrefs: {
       download: `${ROUTES.home(lang)}#download`, iphone: ROUTES.iphone(lang), enterprise: ROUTES.enterprise(lang), refund: ROUTES.refund(lang),
       signin: cloudPages ? cloudSignin(lang) : null,
       checkout: cloudPages ? `${prefix}/checkout/` : null,
@@ -618,101 +409,50 @@ export function legalPage({ lang, site, css, windows, kind }) {
   return layout({
     lang, site, css, route: kind, title: t.title, description: t.description, windows, holdIndex: true,
     head: pageSchema({ lang, site, route: kind, title: t.title, description: t.description, modified: legalUpdated }),
-    body: `<div class="col legal-page">\n${legalBody(lang, kind, { contact: CONTACT, escape, links: { pricing: ROUTES.pricing(lang), refund: ROUTES.refund(lang), privacy: ROUTES.privacy(lang), terms: ROUTES.terms(lang), cookies: ROUTES.cookies(lang) } })}\n</div>`,
+    body: `<div class="legal-page">\n${legalBody(lang, kind, { contact: CONTACT, escape, links: { pricing: ROUTES.pricing(lang), refund: ROUTES.refund(lang), privacy: ROUTES.privacy(lang), terms: ROUTES.terms(lang), cookies: ROUTES.cookies(lang) } })}\n</div>`,
   });
 }
 
 // 企業版的分頁（docs/website.md §18）：公司自己架伺服器、員工用拾音；寫信洽詢，不放價格
-export function enterprisePage({ lang, site, css, windows, motion }) {
+export function enterprisePage({ lang, site, css, lookCss, lookScript, enterpriseCss, windows, motion }) {
   const t = enterprise[lang];
   return layout({
-    lang, site, css, route: 'enterprise', title: t.title, description: t.description, windows, motion,
-    head: pageSchema({ lang, site, route: 'enterprise', title: t.title, description: t.description, modified: enterpriseUpdated }),
+    lang, site, css: css + lookCss + enterpriseCss, route: 'enterprise', title: t.title, description: t.description, windows, motion,
+    scripts: `<script src="${lookScript}"></script>\n`,
+    head: noStage('.first { display: block; } .first .mast { height: auto; padding-bottom: 0; } .first .mast-go { margin-right: 0; } .ent-stage') + pageSchema({ lang, site, route: 'enterprise', title: t.title, description: t.description, modified: enterpriseUpdated }),
     body: enterpriseBody(lang, { contact: CONTACT, escape }),
   });
 }
 
-// Windows 版的頁面（docs/website.md §16.1）：有 Windows 版的 release 才產生
-export function windowsPage({ lang, site, css, scenesCss, releases, windows: win, ios, stats, motion, platform }) {
-  const c = content[lang];
-  const w = c.windowsPage;
-  const d = w.download_;
-  const ip = iphone[lang];
-  const body = `<div class="hero lean">
-<section class="intro">
-  <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
-  <h1>${w.h1}</h1>
-  <p class="slogan">${c.slogan}</p>
-  <p>${w.lead}</p>
-  ${whyList(w.why, {}, 'iphone')}
-  <div class="actions">
-    <a class="download" href="#download"${altFor('mac', c.download.mac.button, `${ROUTES.home(lang)}#download`)}${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${w.download(win.version)}</a>
-    ${starButton(lang, stats)}
-  </div>
-  ${sendToComputer(lang, `${site}${ROUTES.windows(lang)}#download`)}
-  <small><span${altFor('mac', c.intro.small)}${altFor('iphone', ip.small)}>${w.small}</span>${alsoLine(lang, { page: 'windows', win })}</small>
-</section>
-
-<figure class="wide win-hero">
-${shot(lang, 'summary', w.shots.summary, { first: true, win: true, narrow: '160vw' })}
-</figure>
-</div>
-
-${statsRow(lang, stats)}
-
-${split({ id: 'how', figure: false, text: feature(lang, w.live, c.eyebrow.live), media: sceneHtml(lang, 'live', c.scene.live) })}
-
-${split({ reverse: true, figure: false, band: true, text: feature(lang, w.transcribe, c.eyebrow.transcribe), media: sceneHtml(lang, 'transcribe', c.scene.transcribe, { windows: true }) })}
-
-${split({ figure: false, text: feature(lang, c.notes, c.eyebrow.notes), media: sceneHtml(lang, 'notes', c.scene.notes) })}
-
-${split({ id: 'privacy', figure: false, band: true,
-  text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
-<h2>${w.privacy.h2}</h2>
-<p class="lead">${w.privacy.lead}</p>
-${moreLink(lang, w.privacy)}
-<p class="note">${c.privacy.enterpriseContact}</p>`,
-  media: privacyFlow(lang, { local: w.privacy.local, sent: c.privacy.sent.h3 }) })}
-
-${moreGrid(lang, { skip: ['translate', 'island', 'windows'] })}
-
-<section class="dl band" id="download" data-reveal>
-<p class="eyebrow">${c.eyebrow.download}</p>
-<h2>${c.download.h2}</h2>
-${platformCards(lang, { mac: releases[0], win, ios, first: 'windows' })}
-${sendToComputer(lang, `${site}${ROUTES.windows(lang)}#download`)}
-<div class="dl-first">
-<p class="first">${d.firstOpen}</p>
-<ol class="steps">
-${d.steps.map((step) => `  <li>${step}</li>`).join('\n')}
-</ol>
-${smartScreen(lang, win)}
-<p class="note">${d.sac}</p>
-<p class="note">${d.note}</p>
-${fold('requirements', c.fold.requirements, `<dl class="req">
-  <div><dt>${c.download.version}</dt><dd>${win.version}<a href="${escape(win.url)}">${d.notes}</a></dd></div>
-${d.rows.map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
-</dl>
-<div class="perf">
-<h3>${d.perf.h3}</h3>
-${list(d.perf.items)}
-</div>`)}
-</div>
-<div class="star-ask">
-  <p>${c.download.starAsk}</p>
-  <div class="asks">
-    ${starButton(lang, stats)}
-  </div>
-</div>
-</section>
-
-<section class="col part faq" data-reveal>
-<h2>${c.faq.h2}</h2>
-${w.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>`;
+// Windows 版的頁面（docs/website.md §16.1、§29.9）：有 Windows 版的 release 才產生；版面在 windows.mjs
+export function windowsPage({ lang, site, css, lookCss, lookScript, windowsCss, releases, windows: win, ios, stats, motion }) {
+  const c = content[lang], w = c.windowsPage, d = w.download_, ip = iphone[lang], t = H[lang];
+  const send = sendToComputer(lang, `${site}${ROUTES.windows(lang)}#download`);
+  // 走到這一頁的人要的就是 Windows 版：用 Mac 看的人按鈕也不換，旁邊有「Mac 版」
+  const body = windowsBody(lang, {
+    mast: {
+      big: c.slogan, h1: w.h1, lead: `${w.lead} <span data-off="iphone">${t.keep}</span>`,
+      go: `<a class="download" href="#download"${altFor('iphone', ip.badgeAlt, `${c.prefix}/download/iphone`)}>${t.downloadWindows}</a>${starButton(lang, stats)}${otherPlatforms(lang, win, 'windows')}`,
+      send, small: w.small, smallAttrs: altFor('iphone', ip.small),
+    },
+    send,
+    shot: shot(lang, 'summary', w.shots.summary, { first: true, win: true, narrow: '120vw', wide: '860px' }),
+    docs: (slug) => (slug.startsWith('/') ? c.prefix + slug : docPath(lang, slug)),
+    privacy: { more: `<a href="${docPath(lang, w.privacy.docs)}">${w.privacy.more}</a>`, notes: [t.privacy.chosen.windows, c.privacy.enterpriseContact] },
+    downloads: stats?.downloads > 0 ? formatNumber(lang, stats.downloads) : '', github: `<a href="${GITHUB}">GitHub</a>`,
+    platforms: getDevices(lang, { mac: releases[0], win, ios, first: 'windows' }), star: starAsk(lang, stats),
+    install: `${install([
+      [d.firstOpen.replace(/[：:]$/, ''), `<ol>${d.steps.map((x) => `<li>${x}</li>`).join('')}</ol>`],
+      [c.fold.requirements, requirements(d.rows.slice(0, -1))],
+    ])}
+${smartScreen(lang, d.smartscreen, win.x64.name)}
+<p class="after-install">${d.sac}</p>
+<p class="after-install">${d.note}</p>`,
+    faq: w.faq,
+  });
   return layout({
-    lang, site, css: css + scenesCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion, sprite: true,
-    head: '<noscript><style>.scene-wrap { display: none; }</style></noscript>\n' + windowsSchema({ lang, site, win }),
+    lang, site, css: css + lookCss + windowsCss, route: 'windows', title: w.title, description: w.description, body, windows: win, motion, sprite: true,
+    head: noStage() + windowsSchema({ lang, site, win }), scripts: `<script src="${lookScript}"></script>\n`,
   });
 }
 
@@ -722,109 +462,32 @@ function phoneShot(lang, name, { first = false } = {}) {
   return `<picture><source type="image/avif" srcset="${dir}/${name}.avif"><img class="phone-shot" src="${dir}/${name}.png" width="660" height="1434" alt="${escape(iphone[lang].shots[name])}" ${first ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}></picture>`;
 }
 
-// iPhone 頁「還有這些」的單色小圖示
-const IPHONE_ICON = Object.fromEntries(Object.entries({
-  import: '<path d="M10 3v9.5M6.5 9L10 12.5 13.5 9"/><path d="M4 11v4.5c0 .8.7 1.5 1.5 1.5h9c.8 0 1.5-.7 1.5-1.5V11"/>',
-  folders: '<path d="M2.8 5.2c0-.9.7-1.6 1.6-1.6h3.4l1.7 1.9h6.1c.9 0 1.6.7 1.6 1.6v7.5c0 .9-.7 1.6-1.6 1.6H4.4c-.9 0-1.6-.7-1.6-1.6z"/>',
-  icloud: '<path d="M6 15.5h8.2a3.3 3.3 0 0 0 .4-6.6 4.6 4.6 0 0 0-8.9-.6A3.6 3.6 0 0 0 6 15.5z"/>',
-  widgets: '<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="14" height="6" rx="1.5"/>',
-  company: '<path d="M4 17V4.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7V17M12 8h3.3c.4 0 .7.3.7.7V17M2.8 17h14.4M6.5 6.5h2.5M6.5 9.5h2.5M6.5 12.5h2.5"/>',
-  templates: '<path d="M5.5 2.8h6.2l3.3 3.3v10.6a.6.6 0 0 1-.6.6H5.5a.6.6 0 0 1-.6-.6V3.4a.6.6 0 0 1 .6-.6zM11.5 2.8v3.5H15M7.5 10h5M7.5 13h5"/>',
-}).map(([k, d]) => [k, `<svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`]));
-
-// iPhone 版的功能段落：標題、一句話、三個重點（沒有各自的指南頁，只有錄音那段連到 iPhone 的使用說明）
-const phoneFeature = (sec, eyebrow, more = '') => `<p class="eyebrow">${eyebrow}</p>
-<h2>${sec.h2}</h2>
-<p class="lead">${sec.short}</p>
-<ul class="points">${sec.points.map((x) => `<li>${ICON.tick}${x}</li>`).join('')}</ul>${more}`;
-
-// iPhone 版的頁面（docs/website.md §22.1）：ios 是 App Store 讀來的版本資料（§22.6）。沒有「最近更新」：App Store 的更新說明會寫到打賞，官網不放（§13）
-export function iphonePage({ lang, site, css, releases, windows: win, ios, motion }) {
-  const c = content[lang];
-  const t = iphone[lang];
-  const d = t.download;
-  const link = (route, text) => `<a href="${ROUTES[route](lang)}">${text}</a>`;
-  const also = win ? t.also(link('home', 'Mac'), link('windows', 'Windows')) : t.alsoOne(link('home', 'Mac'));
-  const guide = `<p class="more-link"><a href="${docPath(lang, 'iphone')}"${lang === 'ja' ? ' hreflang="en"' : ''}>${t.guide} →</a></p>`;
-  const body = `<div class="hero">
-<section class="intro">
-  <img src="/icon.png" alt="${c.intro.iconAlt}" width="96" height="96">
-  <h1>${t.h1}</h1>
-  <p class="slogan">${c.slogan}</p>
-  <p>${t.lead}</p>
-  <div class="actions">
-    ${appStoreBadge(lang)}
-  </div>
-  <small><span>${t.small}</span><span class="also">・${also}</span></small>
-</section>
-
-<figure class="wide phone-hero">
-<div class="phones">${phoneShot(lang, 'notes', { first: true })}${phoneShot(lang, 'ask', { first: true })}</div>
-</figure>
-</div>
-
-${split({ id: 'how', text: phoneFeature(t.record, c.eyebrow.live, guide), media: phoneShot(lang, 'list') })}
-
-${split({ reverse: true, band: true, text: phoneFeature(t.transcribe, c.eyebrow.transcribe), media: phoneShot(lang, 'transcript') })}
-
-${split({ text: phoneFeature(t.notes, c.eyebrow.notes), media: phoneShot(lang, 'mindmap') })}
-
-<section class="more-grid" data-reveal>
-<p class="eyebrow">${c.eyebrow.more}</p>
-<h2>${t.more.h2}</h2>
-<div class="more-cards">
-${t.more.items.map(([id, name, text]) => `<div class="more-card more-static">${IPHONE_ICON[id]}<h3>${name}</h3><p>${text}</p></div>`).join('\n')}
-</div>
-</section>
-
-${split({ id: 'privacy', figure: false, band: true,
-  text: `<p class="eyebrow">${c.eyebrow.privacy}</p>
-<h2>${t.privacy.h2}</h2>
-<p class="lead">${t.privacy.lead}</p>
-<p class="more-link"><a href="${ROUTES.privacy(lang)}#iphone">${t.privacy.more} →</a></p>
-<p class="note">${t.privacy.note}</p>`,
-  media: `<div class="privacy-cards">
-  <div class="privacy-card local">${ICON.lock}<h3>${t.privacy.local.h3}</h3>${list(t.privacy.local.items)}</div>
-  <div class="privacy-card sent">${ICON.send}<h3>${t.privacy.sent.h3}</h3>${list(t.privacy.sent.items)}</div>
-</div>` })}
-
-<section class="phone-plans" data-reveal>
-<p class="eyebrow">${t.plans.eyebrow}</p>
-<h2>${t.plans.h2}</h2>
-<p class="lead">${t.plans.lead}</p>
-<div class="phone-plan-cards">
-${t.plans.cards.map(([name, price, quota]) => `  <div class="phone-plan"><h3>${name}</h3><p class="phone-plan-price">${price}</p><p>${quota}</p></div>`).join('\n')}
-</div>
-${t.plans.note ? `<p class="note">${t.plans.note}</p>\n` : ''}<p class="more-link"><a href="${ROUTES.pricing(lang)}#cloud">${t.plans.more} →</a></p>
-</section>
-
-<section class="dl band" id="download" data-reveal>
-<p class="eyebrow">${c.eyebrow.download}</p>
-<h2>${c.download.h2}</h2>
-${platformCards(lang, { mac: releases[0], win, ios, first: 'iphone' })}
-</section>
-
-${split({ figure: false, band: true,
-  text: `<h3 class="dl-h3">${d.h3}</h3>
-<dl class="req">
-  <div><dt>${c.download.version}</dt><dd>${escape(ios.version)}<a href="${APP_STORE_URL}">${d.notes}</a></dd></div>
-${d.rows(Math.round(ios.bytes / 1e6)).map(([k, v]) => `  <div><dt>${k}</dt><dd>${v}</dd></div>`).join('\n')}
-</dl>`,
-  media: `<p class="first">${d.firstOpen}</p>
-<ol class="steps">
-${d.steps.map((step) => `  <li>${step}</li>`).join('\n')}
-</ol>
-${guide}
-<div class="qr"><img src="/images/iphone-qr.svg" width="164" height="164" alt="${escape(d.qrAlt)}" loading="lazy"><p>${d.qr}</p></div>
-<p class="note">${d.note}</p>` })}
-
-<section class="col part faq" data-reveal>
-<h2>${c.faq.h2}</h2>
-${t.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>`;
+// iPhone 版的頁面（docs/website.md §22.1、§29.10）：版面在 iphone-page.mjs；ios 是 App Store 讀來的版本資料（§22.6）。
+// 沒有「最近更新」：App Store 的更新說明會寫到打賞，官網不放（§13）
+export function iphonePage({ lang, site, css, lookCss, lookScript, iphoneCss, releases, windows: win, ios, motion }) {
+  const c = content[lang], t = iphone[lang], d = t.download, h = H[lang];
+  const link = (href, text) => `<a href="${href}">${text}</a>`;
+  const ipad = `${c.images}/ipad/notes`;
+  const body = iphoneBody(t, {
+    mast: {
+      big: c.slogan, h1: t.h1, lead: t.lead.split(/ ?<br>/)[0],
+      go: `${appStoreBadge(lang)}<span class="mast-also">${link(ROUTES.home(lang), c.download.mac.h3)}${win ? link(ROUTES.windows(lang), c.download.windows.h3) : ''}</span>`, small: t.small,
+    },
+    shot: (name, first = false) => phoneShot(lang, name, { first }),
+    guide: docPath(lang, 'iphone'),
+    pad: `<picture><source type="image/avif" srcset="${ipad}.avif"><img src="${ipad}.png" width="1032" height="1376" alt="${escape(t.ipad.alt)}" loading="lazy" decoding="async"></picture>`,
+    privacyMore: link(`${ROUTES.privacy(lang)}#iphone`, t.privacy.more),
+    pricing: `${ROUTES.pricing(lang)}#cloud`,
+    get: h.get.h2, platforms: getDevices(lang, { mac: releases[0], win, ios, first: 'iphone' }),
+    install: install([
+      [d.firstOpen.replace(/[：:]$/, ''), `<ol>${d.steps.map((x) => `<li>${x}</li>`).join('')}</ol>\n<p>${d.note}</p>`],
+      [c.fold.requirements, requirements(d.rows(Math.round(ios.bytes / 1e6)))],
+    ]),
+    faqTitle: h.faq,
+  });
   return layout({
-    lang, site, css, route: 'iphone', title: t.title, description: t.description, body, windows: win, motion,
-    head: smartBanner + iphoneSchema({ lang, site, ios }),
+    lang, site, css: css + lookCss + iphoneCss, route: 'iphone', title: t.title, description: t.description, body, windows: win, motion,
+    head: noKeepArt + smartBanner + iphoneSchema({ lang, site, ios }), scripts: `<script src="${lookScript}"></script>\n`,
   });
 }
 
@@ -838,8 +501,7 @@ export function changelogPage({ lang, site, css, releases, windows, changelogScr
   const months = [];
   for (const r of releases) {
     const month = monthOf(r.date);
-    if (months.at(-1)?.month === month) months.at(-1).count += 1;
-    else months.push({ month, tag: r.tag, count: 1 });
+    if (months.at(-1)?.month !== month) months.push({ month, tag: r.tag });
   }
   const articles = releases.map((r, i) => {
     const notes = releaseNotes(lang, r);
@@ -848,31 +510,24 @@ export function changelogPage({ lang, site, css, releases, windows, changelogScr
       `<a href="${escape(r.url)}">${c.changelog.release}</a>`,
     ].filter(Boolean);
     return `<article id="${r.tag}">
-  <h2>${c.changelog.name} ${r.version}</h2>
-  <p class="meta"><span>${escape(c.date(r.date))}</span>${links.join('')}</p>
-  ${notes.subtitle}
-  ${notes.items}
+  <header><h2><span>${c.changelog.name} </span>${r.version}</h2>
+  <p class="meta"><span>${escape(c.date(r.date))}</span>${links.join('')}</p></header>
+  <div>${notes.subtitle}
+  ${notes.items}</div>
 </article>`;
   });
-  const body = `<div class="log-wrap">
-<nav class="log-months" aria-label="${t.months}">
-  <p>${t.months}</p>
-  <ul>
-${months.map((m) => `    <li><a href="#${m.tag}">${monthLabel(lang, m.month)}<span>${m.count}</span></a></li>`).join('\n')}
-  </ul>
-</nav>
-<div class="col page log">
+  const body = `<div class="log">
 <h1>${t.h1}</h1>
 <p class="lead">${t.lead}</p>
 <p class="follow">${t.follow}</p>
 <div class="log-tools">
   <input type="search" class="log-search" placeholder="${escape(t.search)}" aria-label="${escape(t.searchLabel)}" data-found="${escape(t.found)}" data-none="${escape(t.none)}" hidden>
+  <nav class="log-months" aria-label="${t.months}">${months.map((m) => `<a href="#${m.tag}">${monthLabel(lang, m.month)}</a>`).join('')}</nav>
   <a class="log-rss" href="${feedPath(lang)}">${t.rss}</a>
 </div>
 <p class="log-status" role="status"></p>
 ${articles.join('\n')}
 <button type="button" class="log-older" data-label="${escape(t.older)}" hidden></button>
-</div>
 </div>`;
   const title = c.meta.changelogTitle;
   const description = c.meta.changelogDescription;
@@ -910,7 +565,9 @@ ${entries.join('\n')}
 
 export function notFoundPage({ lang, site, css, windows }) {
   const c = content[lang];
+  // 一條沒有聲音的波形，停在正中間
   const body = `<div class="missing">
+<div class="no-sound" aria-hidden="true"></div>
 <h1>${c.notFound.h1}</h1>
 <p>${c.notFound.p}</p>
 <p class="links"><a href="${ROUTES.home(lang)}">${c.notFound.home}</a><a href="${ROUTES.changelog(lang)}">${c.notFound.changelog}</a></p>
@@ -924,16 +581,16 @@ export function cloudPage({ lang, site, css, windows, kind, cloud }) {
   const paths = Object.fromEntries(LANGS.map((l) => [l, content[l].prefix + CLOUD_PAGES[kind]]));
   return layout({
     lang, site, css: css + cloud.css, paths, noindex: true, windows,
-    title: `${t.titles[kind]} · ${t.common.appName}`, description: t.common.description,
+    title: `${t.titles[kind]}${lang === 'en' ? ' | ' : '｜'}${t.common.appName}`, description: t.common.description,
     body: cloudBody(lang, content[lang].prefix, kind, cloud.api),
     scripts: `<script src="${cloud.script}"></script>\n`,
   });
 }
 
-// 指南的頁面都用說明文件的版面（docs/website.md §19）：左邊有框線的面板（搜尋、照主題收合）、中間內容、右邊「這一頁」。
+// 指南的小頁、文章都用說明文件的版面（docs/website.md §19、§29.13）：左邊目錄（搜尋、照主題收合）、中間內容、右邊「這一頁」。
 // docs：指南頁面才有的樣式（css）和搜尋的 script 網址（script）
-const docsLayout = ({ lang, current, article, toc = '', search = true }) => `<div class="docs${toc ? ' has-toc' : ''}">
-${docsSidebar(lang, current, { search })}
+const docsLayout = ({ lang, current, article, toc = '' }) => `<div class="docs${toc ? ' has-toc' : ''}">
+${docsSidebar(lang, current)}
 ${article}
 ${toc}
 </div>`;
@@ -974,20 +631,20 @@ ${docsPager(lang, guide.slug)}
   });
 }
 
-// 主題的總覽（§19）：標題、一句話、每個小頁一張卡片；中文、英文
+// 主題的總覽（§19）：標題、一句話、每個小頁一列；中文、英文
 export function topicPage({ lang, site, css, topic, windows, docs }) {
   const t = topic[lang];
   const ui = DOCS_UI[lang];
-  const cards = topic.pages.map((p) => {
+  const rows = topic.pages.map((p) => {
     const c = pageContent(lang, topic, p);
     return `<li><a href="${pagePath(lang, topic.id, p.slug)}"><strong>${c.h1}</strong><span>${c.desc}</span></a></li>`;
   }).join('\n');
   const article = `<div class="guide doc docs-overview">
 ${docsCrumbs(lang, [{ name: t.name }])}
-<h1 class="docs-title">${topicIcon(topic.icon)}${t.name}</h1>
+<h1>${t.name}</h1>
 <p class="lead">${t.lead}</p>
-<ul class="docs-cards">
-${cards}
+<ul class="docs-list">
+${rows}
 </ul>
 ${docsPager(lang, topic.id)}
 </div>`;
@@ -1032,34 +689,28 @@ ${docsPager(lang, `${topic.id}/${page.slug}`)}
   });
 }
 
-// 指南的首頁（§19）：上面大的搜尋框，下面每個主題一張卡片（圖示、名稱、一句話、前幾個小頁）；日文的主題、小頁連到英文
+// 指南的首頁（§19、§29.13）：上面大的搜尋框，下面一張攤開的目錄：每個主題一列，列出它的每一頁；日文的主題、小頁連到英文
 export function guidesIndexPage({ lang, site, css, windows, docs }) {
   const ui = DOCS_UI[lang];
   const order = guideOrder(lang);
-  const SHOWN = 4;
-  const topicCard = (id, icon) => {
+  const topicRow = (id) => {
     const items = order.filter((i) => i.topic === id);
     if (!items.length) return '';
     const overview = items.find((i) => i.overview);
-    const pages = items.filter((i) => !i.overview);
     const en = overview?.english ? ' hreflang="en"' : '';
     const lead = overview ? topicById(id)[overview.english ? 'en' : lang].lead : '';
     const name = overview ? `<a href="${overview.href}"${en}>${overview.label}</a>${overview.english ? `<span class="docs-tag">${ui.english}</span>` : ''}` : ui.articles;
-    const more = overview && pages.length > SHOWN ? `<li class="more"><a href="${overview.href}"${en}>${ui.more(pages.length)} →</a></li>` : '';
-    const list = (overview ? pages.slice(0, SHOWN) : pages).map((i) => `<li><a href="${i.href}"${i.english ? ' hreflang="en"' : ''}>${i.label}</a></li>`).join('');
-    return `<section class="docs-topic-card" id="${id}">
-<h2>${topicIcon(icon)}${name}</h2>
-${lead ? `<p${overview.english ? ' lang="en"' : ''}>${lead}</p>` : ''}
-<ul>${list}${more}</ul>
+    return `<section id="${id}">
+<div><h2>${name}</h2>${lead ? `<p${overview.english ? ' lang="en"' : ''}>${lead}</p>` : ''}</div>
+<ul>${items.filter((i) => !i.overview).map((i) => `<li><a href="${i.href}"${i.english ? ' hreflang="en"' : ''}>${i.label}</a></li>`).join('')}</ul>
 </section>`;
   };
-  const cards = [...TOPICS.map((t) => topicCard(t.id, t.icon)), topicCard('articles', 'articles')].join('\n');
-  const article = `<div class="guide doc docs-index">
+  const body = `<div class="docs-home">
 <h1>${ui.h1}</h1>
-<p class="lead">${ui.lead}</p>
+<p class="lead">${ph(ui.lead)}</p>
 ${docsSearchBig(lang)}
-<div class="docs-topic-cards">
-${cards}
+<div class="docs-contents">
+${[...TOPICS.map((t) => t.id), 'articles'].map(topicRow).join('\n')}
 </div>
 </div>`;
   const modified = [...GUIDES.filter((g) => g[lang]).map((g) => g.updated), ...(DOC_LANGS.includes(lang) ? DOCS.map((d) => d.updated) : [])].sort().at(-1);
@@ -1067,7 +718,7 @@ ${cards}
   const extras = docsExtras(lang, docs);
   return layout({
     lang, site, css: css + extras.css, paths, title: ui.title, description: ui.description, windows, sprite: true,
-    body: docsLayout({ lang, current: null, article, search: false }), scripts: extras.scripts,
+    body, scripts: extras.scripts,
     head: pageSchema({ lang, site, url: `${site}${ROUTES.guides(lang)}`, type: 'CollectionPage', title: ui.title, description: ui.description, modified }),
   });
 }

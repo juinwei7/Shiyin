@@ -1,13 +1,15 @@
-// 方案頁（docs/website.md §25）：主角是一般使用者：拾音 app 免費、要雲端就選一個拾音雲端方案（月繳／年繳切換、三張方案卡、完整比較、
-// 保證、還沒有拾音的下載、常見問題），企業版只在最下面一條。
+// 方案頁（docs/website.md §25、§29.11）：主角是一般使用者：拾音 app 免費、要雲端就選一個拾音雲端方案（先問一個月開幾小時的會、月繳／年繳、
+// 三個方案、一個帳號每台都一樣、完整比較、保證、還沒有拾音的下載、常見問題），企業版只在最下面一段。
 // 價格、額度要跟拾音雲端的方案表（雲端的 migration、後台的方案頁）一樣，改了兩邊一起改；App Store 的價格跟 App Store Connect 一樣。
 // 個人頁的「方案」（cloud.ts）向 API 拿價格、額度，卡片的樣子共用 plans.css。
+
+import { big, ph, questions, compareTable } from './look.mjs';
 
 // 雲端紀錄的那一列要伺服器開放才放（docs/website.md §21）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
 // 內容改了就改這個日期（sitemap、結構化資料的 dateModified）
-export const pricingUpdated = '2026-12-17';
+export const pricingUpdated = '2026-12-29';
 
 // 官網訂閱（Paddle）的價格：月繳、第一次訂閱的首月、年繳（新台幣、含稅）
 const PRICES = { standard: { month: 299, intro: 199, year: 2990 }, pro: { month: 699, intro: 599, year: 6990 } };
@@ -27,10 +29,8 @@ export const pricing = {
     title: '方案與價格：拾音免費，拾音雲端每月 NT$299 起｜拾音 Shiyin',
     description: '拾音 app（Mac、Windows、iPhone）免費下載。拾音雲端把轉錄和整理交給雲端：Free 每月 2 小時；Standard 每月 15 小時 NT$299（第一次訂閱首月 NT$199）；Pro 每月 42 小時 NT$699。7 天內全額退款、隨時取消。',
     navLabel: '方案',
-    h1: '選一個跟你開會頻率合的方案',
+    h1: '選一個跟你開會頻率|合的方案',
     lead: '拾音 app 免費。登入拾音雲端，轉錄和整理交給雲端：不用自己設定 AI、電腦不用跑模型，iPhone、Mac、Windows 同一個帳號。',
-    proof: '{downloads} 次下載',
-    proofStars: 'GitHub {stars} 顆星',
     billing: { label: '付款週期', month: '月繳', year: '年繳', save: '付 10 個月用 12 個月' },
     flag: '推薦',
     hours: { q: '你一個月大概開幾小時的會？', options: [`${FREE_HOURS} 小時以內`, `${FREE_HOURS + 1}～${HOURS.standard} 小時`, `${HOURS.standard + 1}～${HOURS.pro} 小時`, `超過 ${HOURS.pro} 小時`], you: '適合你',
@@ -44,7 +44,7 @@ export const pricing = {
       pro: { fit: '天天開會、長訪談和工作坊',
         points: ['每月 42 小時，一場最長 4 小時', '尖峰時段最優先轉錄，排第一順位', '整理不限次數，用大模型', '分享 50 GB，不限期限', '同時登入 10 台裝置'] },
     },
-    intro: '第一次訂閱・首月',
+    intro: '第一次訂閱，首月',
     afterIntro: '第二個月起 NT${amount}／月',
     perMonth: '／月',
     perYear: '／年',
@@ -52,8 +52,13 @@ export const pricing = {
     ctaIntro: '首月 NT${intro} 開始',
     ctaYear: '訂閱年繳',
     unit: '每小時會議約 NT${n}',
-    assure: '7 天內全額退款・隨時取消・拾音看不到你的卡號',
+    assure: '7 天內全額退款，隨時可以取消。拾音看不到你的卡號。',
     redeem: '有兌換碼嗎？在這裡兌換',
+    every: {
+      h2: '一個帳號，每台都一樣。',
+      lead: '不管選哪一個方案，這些都有。',
+      items: [['同一個帳號', '在 iPhone、Mac、Windows 登入，額度一起用。'], ['分出誰說的', '記住聲音，下次自動帶入名字。'], ['直接問會議', '回答附時間點，點一下聽原話。'], ['匯出', 'Markdown、PDF、Word，逐字稿也有字幕檔。']],
+    },
     compare: {
       h2: '方案比較',
       lead: '額度每個月重算；在 iPhone、Mac、Windows 登入同一個帳號都能用。',
@@ -64,8 +69,6 @@ export const pricing = {
         ['分享', [['空間', '1 GB', '10 GB', '50 GB'], ['期限最長', '7 天', '30 天', '不限'], ['公開連結（不用登入就能看）', false, true, true]]],
         ...(RECORDS ? [['雲端紀錄', [['空間（各台裝置同步、網頁上看）', false, '10 GB', '50 GB']]]] : []),
         ['裝置', [['同時登入', '2 台', '5 台', '10 台']]],
-        ['每個方案都有', [['iPhone、Mac、Windows 同一個帳號', true, true, true], ['分出說話者，記住聲音帶入名字', true, true, true],
-          ['問會議，回答附時間點', true, true, true], ['匯出 Markdown、PDF、Word、字幕檔', true, true, true]]],
       ],
     },
     guarantees: {
@@ -108,22 +111,20 @@ export const pricing = {
     navLabel: 'Pricing',
     h1: 'Pick the plan that fits how often you meet',
     lead: 'The Shiyin app is free. Sign in to Shiyin Cloud to hand transcription and notes to the cloud: no AI to set up, no models running on your computer, and one account across iPhone, Mac and Windows.',
-    proof: '{downloads} downloads',
-    proofStars: '{stars} stars on GitHub',
     billing: { label: 'Billing period', month: 'Monthly', year: 'Yearly', save: 'Pay for 10 months, get 12' },
     flag: 'Recommended',
     hours: { q: 'About how many hours of meetings a month?', options: [`Up to ${FREE_HOURS}`, `${FREE_HOURS + 1}–${HOURS.standard}`, `${HOURS.standard + 1}–${HOURS.pro}`, `Over ${HOURS.pro}`], you: 'Fits you',
       free: 'Free meetings are limited to 1 hour each. If yours often run longer, pick Standard.',
       more: `The desktop app transcribes on your own computer, free with no hour limit. The cloud goes up to ${HOURS.pro} hours a month.` },
     plans: {
-      free: { fit: 'For the occasional meeting', price: 'Free', after: 'No credit card, just sign in', cta: 'Start free',
+      free: { fit: 'For the occasional meeting', price: 'NT$0', after: 'No credit card, just sign in', cta: 'Start free',
         points: ['2 hours a month, meetings up to 1 hour', '10 notes a month with the small model', '1 GB of sharing, password-protected links', '2 signed-in devices'] },
       standard: { fit: 'For weekly meetings',
         points: ['15 hours a month, meetings up to 2 hours', 'Priority transcription at busy times, ahead of Free', '200 notes a month with the large model', '10 GB of sharing, public links', '5 signed-in devices'] },
       pro: { fit: 'For daily meetings, long interviews and workshops',
         points: ['42 hours a month, meetings up to 4 hours', 'Top priority at busy times, ahead of every other plan', 'Unlimited notes with the large model', '50 GB of sharing, no time limit', '10 signed-in devices'] },
     },
-    intro: 'First subscription · first month',
+    intro: 'Your first month',
     afterIntro: 'Then NT${amount} a month',
     perMonth: '/mo',
     perYear: '/year',
@@ -131,8 +132,13 @@ export const pricing = {
     ctaIntro: 'Start for NT${intro}',
     ctaYear: 'Subscribe yearly',
     unit: 'About NT${n} per hour of meetings',
-    assure: 'Full refund within 7 days · Cancel anytime · We never see your card number',
+    assure: 'Full refund within 7 days, and you can cancel anytime. We never see your card number.',
     redeem: 'Have a code? Redeem it here',
+    every: {
+      h2: 'One account, every device.',
+      lead: 'Whichever plan you pick, you get all of this.',
+      items: [['One account', 'Sign in on iPhone, Mac and Windows and share one allowance.'], ['Who said what', 'Shiyin remembers voices and fills in names next time.'], ['Ask about a meeting', 'Answers come with timestamps. Click one to hear the original.'], ['Export', 'Markdown, PDF and Word, plus subtitles for transcripts.']],
+    },
     compare: {
       h2: 'Compare plans',
       lead: 'Allowances reset every month. Sign in with the same account on iPhone, Mac and Windows.',
@@ -143,8 +149,6 @@ export const pricing = {
         ['Sharing', [['Space', '1 GB', '10 GB', '50 GB'], ['Longest link', '7 days', '30 days', 'No limit'], ['Public links (no sign-in needed)', false, true, true]]],
         ...(RECORDS ? [['Cloud records', [['Space (sync across devices, view on the web)', false, '10 GB', '50 GB']]]] : []),
         ['Devices', [['Signed in at once', '2', '5', '10']]],
-        ['Every plan includes', [['One account on iPhone, Mac and Windows', true, true, true], ['Speakers identified, names filled in from known voices', true, true, true],
-          ['Ask about a meeting, with timestamps in every answer', true, true, true], ['Export to Markdown, PDF, Word and subtitles', true, true, true]]],
       ],
     },
     guarantees: {
@@ -187,8 +191,6 @@ export const pricing = {
     navLabel: '料金',
     h1: '会議の頻度に合うプランを選ぶ',
     lead: '拾音アプリは無料です。拾音クラウドにログインすると、文字起こしと要約をクラウドに任せられます。AI の設定も、パソコンでモデルを動かす必要もなく、iPhone・Mac・Windows を同じアカウントで使えます。',
-    proof: 'ダウンロード {downloads} 回',
-    proofStars: 'GitHub スター {stars}',
     billing: { label: '支払い周期', month: '月払い', year: '年払い', save: '10 か月分で 12 か月' },
     flag: 'おすすめ',
     hours: { q: '会議は月に何時間くらいですか？', options: [`${FREE_HOURS} 時間以内`, `${FREE_HOURS + 1}～${HOURS.standard} 時間`, `${HOURS.standard + 1}～${HOURS.pro} 時間`, `${HOURS.pro} 時間超`], you: 'ぴったり',
@@ -202,7 +204,7 @@ export const pricing = {
       pro: { fit: '毎日の会議、長いインタビューやワークショップに',
         points: ['月 42 時間、1 回 4 時間まで', '混雑時は最優先、すべてのプランより先に', '要約は回数無制限、大きいモデル', '共有 50 GB、期限なし', 'ログインできる端末 10 台'] },
     },
-    intro: '初回のご契約・初月',
+    intro: '初回のご契約、初月',
     afterIntro: '2 か月目から月 NT${amount}',
     perMonth: '／月',
     perYear: '／年',
@@ -210,8 +212,13 @@ export const pricing = {
     ctaIntro: '初月 NT${intro} で始める',
     ctaYear: '年払いで契約',
     unit: '会議 1 時間あたり約 NT${n}',
-    assure: '7 日以内なら全額返金・いつでも解約・カード番号は拾音に届きません',
+    assure: '7 日以内なら全額返金、解約はいつでも。カード番号は拾音に届きません。',
     redeem: 'コードをお持ちですか？ こちらで引き換え',
+    every: {
+      h2: '1 つのアカウントを、どの端末でも。',
+      lead: 'どのプランにも、これが全部入っています。',
+      items: [['同じアカウント', 'iPhone・Mac・Windows でログインし、利用枠を共有します。'], ['誰の発言か', '声を覚えて、次からは名前を自動で入れます。'], ['会議に質問', '答えには時刻付き。押すと元の発言を聞けます。'], ['書き出し', 'Markdown、PDF、Word。文字起こしは字幕ファイルにも。']],
+    },
     compare: {
       h2: 'プランの比較',
       lead: '利用枠は毎月リセットされます。iPhone・Mac・Windows で同じアカウントにログインして使えます。',
@@ -222,12 +229,10 @@ export const pricing = {
         ['共有', [['容量', '1 GB', '10 GB', '50 GB'], ['期限の上限', '7 日', '30 日', 'なし'], ['公開リンク（ログイン不要で閲覧）', false, true, true]]],
         ...(RECORDS ? [['クラウド記録', [['容量（端末間で同期、ウェブで閲覧）', false, '10 GB', '50 GB']]]] : []),
         ['端末', [['同時にログイン', '2 台', '5 台', '10 台']]],
-        ['すべてのプランに含まれるもの', [['iPhone・Mac・Windows で同じアカウント', true, true, true], ['話者を分け、覚えた声には名前を自動で入れる', true, true, true],
-          ['会議に質問、回答には時刻付き', true, true, true], ['Markdown、PDF、Word、字幕ファイルに書き出し', true, true, true]]],
       ],
     },
     guarantees: {
-      h2: '安心してお試しください',
+      h2: '安心して|お試しください',
       items: [
         ['7 日以内なら全額返金', 'ウェブで初めてご契約いただいた場合、お支払いから 7 日以内にメールをいただければ全額返金します。', 'refund'],
         ['いつでも解約', '「マイ・サブスクリプション」から解約でき、期間の終わりまでは今のプランのまま、その後の請求はありません。', null],
@@ -262,34 +267,36 @@ export const pricing = {
   },
 };
 
-const TICK = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.4l3 3 6-6.6"/></svg>';
-// 讀螢幕用的「有／沒有」
-const YES = { zh: '有', en: 'Included', ja: 'あり' };
-const NO = { zh: '沒有', en: 'Not included', ja: 'なし' };
 const LOCALE = { zh: 'zh-TW', en: 'en-US', ja: 'ja-JP' };
+
+// 額度畫成聲音：一根是一小時（會員頁的方案卡、用量也用這條，cloud.ts）
+export const WAVE = [.42, .7, 1, .58, .84, .36, .66, .94, .5, .76, .4, .88, .62, 1, .48, .72, .34, .8, .56, .92];
+export const planWave = (hours) => `<div class="plan-wave" aria-hidden="true">${Array.from({ length: hours }, (_, i) => `<i style="--h:${WAVE[i % WAVE.length]}"></i>`).join('')}</div>`;
 
 /**
  * 方案頁的主體（不含頁首頁尾，主線用 layout 包起來）。
  * escape：pages.mjs 的跳脫；hrefs：這個語言的網址（download、iphone、enterprise、refund、signin、checkout、redeem；
- * 沒有產生雲端網頁時 signin、checkout、redeem 是 null，按鈕改到 iPhone 頁、不放兌換碼）；stats：GitHub 星星、下載次數
+ * 沒有產生雲端網頁時 signin、checkout、redeem 是 null，按鈕改到 iPhone 頁、不放兌換碼）；devices：三台裝置擺在一起的圖
  */
-export function pricingBody(lang, { escape, hrefs, stats }) {
+export function pricingBody(lang, { escape, hrefs, devices }) {
   const t = pricing[lang];
   const number = (n) => new Intl.NumberFormat(LOCALE[lang]).format(n);
   const money = (n) => `NT$${number(n)}`;
   const checkout = (id, interval) => `${hrefs.checkout}?plan=${id}&interval=${interval}`;
   // 沒有產生雲端網頁（本機的建置）：付費方案不放按鈕（官網的價格連到 App Store 會對不上），留看不見的佔位對齊
   const space = '<span class="plan-cta plan-cta-space" aria-hidden="true">&nbsp;</span>';
+  const hours = { free: FREE_HOURS, ...HOURS };
   const card = (id) => {
     const p = t.plans[id];
     const price = PRICES[id];
-    const flag = `${id === FEATURED ? `<span class="plan-flag plan-rec">${t.flag}</span>` : ''}<span class="plan-flag plan-you">${t.hours.you}</span>`;
-    const top = `${flag}<h3 class="plan-name">${title(id)}</h3>\n    <p class="plan-fit">${p.fit}</p>`;
+    const top = `<div class="plan-head"><h3 class="plan-name">${title(id)}</h3>${id === FEATURED ? `<span class="plan-flag plan-rec">${t.flag}</span>` : ''}<span class="plan-flag plan-you">${t.hours.you}</span></div>
+    <p class="plan-fit">${ph(p.fit)}</p>`;
     // 中日文的數字和單位中間換成不換行的空格（plans.css 只讓它在標點斷行）
-    const points = `<ul class="plan-points">${p.points.map((x) => `<li>${TICK}${lang === 'en' ? x : x.replace(/ /g, '&nbsp;')}</li>`).join('')}</ul>`;
+    const points = `${planWave(hours[id])}
+    <ul class="plan-points">${p.points.map((x) => `<li>${lang === 'en' ? x : ph(x.replace(/ /g, '&nbsp;'))}</li>`).join('')}</ul>`;
     if (!price) return `<article class="plan-card" data-plan="${id}">
     ${top}
-    <div class="plan-price"><p class="plan-tag">&nbsp;</p><p class="plan-amount"><b>${p.price}</b></p><p class="plan-after">${p.after}</p></div>
+    <div class="plan-price"><p class="plan-tag">&nbsp;</p><p class="plan-amount"><b>${p.price}</b></p><p class="plan-after">${ph(p.after)}</p></div>
     <a class="plan-cta" href="${escape(hrefs.signin ?? hrefs.iphone)}">${p.cta}</a>
     <p class="plan-unit"></p>
     ${points}
@@ -305,79 +312,58 @@ export function pricingBody(lang, { escape, hrefs, stats }) {
     ${points}
   </article>`;
   };
-  const cell = (v) => v === true ? `<td class="cmp-yes">${TICK}<span class="pr-sr">${YES[lang]}</span></td>`
-    : v === false ? `<td class="cmp-no"><span aria-hidden="true">—</span><span class="pr-sr">${NO[lang]}</span></td>`
-    : `<td>${v}</td>`;
-  const head = PLANS.map((id) => `<th scope="col"><span class="cmp-plan">${title(id)}</span><span class="cmp-price">${PRICES[id] ? `${money(PRICES[id].month)}<small>${t.perMonth}</small>` : t.plans.free.price}</span></th>`).join('');
-  const groups = t.compare.groups.map(([name, rows]) => `      <tr class="cmp-group"><th colspan="4" scope="colgroup">${name}</th></tr>
-${rows.map(([label, ...values]) => `      <tr><th scope="row">${label}</th>${values.map(cell).join('')}</tr>`).join('\n')}`).join('\n');
-  const proof = [fmt(t.proof, { downloads: number(stats?.downloads ?? 0) }), stats?.stars ? fmt(t.proofStars, { stars: number(stats.stars) }) : null].filter(Boolean).join('・');
-  return `<section class="pr-hero" data-reveal>
-  <h1>${t.h1}</h1>
-  <p class="lead">${t.lead}</p>
-  ${stats?.downloads ? `<p class="pr-proof">${proof}</p>` : ''}
+  const table = compareTable(lang, { feature: t.compare.feature, groups: t.compare.groups,
+    plans: PLANS.map((id) => [title(id), PRICES[id] ? `${money(PRICES[id].month)}${t.perMonth}` : t.plans.free.price]) });
+  return `<section class="mast pr-mast">
+  <h1 class="mast-big">${big(t.h1)}</h1>
+  <p class="mast-lead">${ph(t.lead)}</p>
 </section>
 
-<section class="pr-plans plans-wrap" id="cloud" data-reveal>
-  <div class="billing" role="radiogroup" aria-label="${t.billing.label}">
-    <div class="billing-switch">
-      <input type="radio" name="billing" id="bill-month" value="month" checked><label for="bill-month">${t.billing.month}</label>
-      <input type="radio" name="billing" id="bill-year" value="year"><label for="bill-year">${t.billing.year}<span class="billing-save">${t.billing.save}</span></label>
+<section class="pr-plans plans-wrap" id="cloud">
+  <div class="pr-pick">
+    <fieldset class="pr-fit">
+      <legend>${t.hours.q}</legend>
+      <div class="seg pr-fit-options">
+${['free', 'standard', 'pro', 'more'].map((value, i) => `        <input type="radio" name="hours" id="fit-${value}" value="${value}"><label for="fit-${value}">${t.hours.options[i]}</label>`).join('\n')}
+      </div>
+    </fieldset>
+    <div class="billing" role="radiogroup" aria-label="${t.billing.label}">
+      <div class="seg billing-switch">
+        <input type="radio" name="billing" id="bill-month" value="month" checked><label for="bill-month">${t.billing.month}</label>
+        <input type="radio" name="billing" id="bill-year" value="year"><label for="bill-year">${t.billing.year}<span class="billing-save">${t.billing.save}</span></label>
+      </div>
     </div>
   </div>
-  <fieldset class="pr-fit">
-    <legend>${t.hours.q}</legend>
-    <div class="pr-fit-options">
-${['free', 'standard', 'pro', 'more'].map((value, i) => `      <input type="radio" name="hours" id="fit-${value}" value="${value}"><label for="fit-${value}">${t.hours.options[i]}</label>`).join('\n')}
-    </div>
-    <p class="pr-fit-note" data-fit="free">${t.hours.free}</p>
-    <p class="pr-fit-note" data-fit="more">${t.hours.more}</p>
-  </fieldset>
+  <p class="pr-fit-note" data-fit="free">${ph(t.hours.free)}</p>
+  <p class="pr-fit-note" data-fit="more">${ph(t.hours.more)}</p>
   <div class="plan-grid">
   ${PLANS.map(card).join('\n  ')}
   </div>
-  <p class="plan-assure">${t.assure}</p>
-  ${hrefs.redeem ? `<p class="plan-redeem"><a href="${escape(hrefs.redeem)}">${t.redeem} →</a></p>` : ''}
+  <p class="plan-assure">${ph(t.assure)}${hrefs.redeem ? `<span class="plan-redeem"><a href="${escape(hrefs.redeem)}">${t.redeem}</a></span>` : ''}</p>
 </section>
 
-<section class="pr-compare" id="compare" data-reveal>
+<section class="pr-every">
+  <h2>${big(t.every.h2)}</h2>
+  <p class="under">${ph(t.every.lead)}</p>
+  <div class="pr-devices wall-gold-1" aria-hidden="true">${devices}</div>
+  <ul>${t.every.items.map(([name, text]) => `<li><h3>${name}</h3><p>${ph(text)}</p></li>`).join('')}</ul>
+</section>
+
+<section class="pr-compare" id="compare">
   <h2>${t.compare.h2}</h2>
-  <p class="pr-sub">${t.compare.lead}</p>
-  <div class="cmp-scroll">
-  <table class="cmp">
-    <thead><tr><th scope="col">${t.compare.feature}</th>${head}</tr></thead>
-    <tbody>
-${groups}
-    </tbody>
-  </table>
-  </div>
+  <p class="under">${ph(t.compare.lead)}</p>
+  ${table}
 </section>
 
-<section class="pr-guarantees" data-reveal>
-  <h2>${t.guarantees.h2}</h2>
-  <div class="pr-guarantee-grid">
-${t.guarantees.items.map(([name, text, link]) => `    <div class="pr-guarantee"><h3>${name}</h3><p>${text}</p>${link ? `<a href="${escape(hrefs[link])}">${t.guarantees.refund} →</a>` : ''}</div>`).join('\n')}
-  </div>
+<section class="pr-guarantees">
+  <h2>${big(t.guarantees.h2)}</h2>
+  <ul>${t.guarantees.items.map(([name, text, link]) => `<li><h3>${name}</h3><p>${ph(text)}</p>${link ? `<p><a href="${escape(hrefs[link])}">${t.guarantees.refund}</a></p>` : ''}</li>`).join('')}</ul>
 </section>
 
-<section class="pr-app" data-reveal>
-  <div>
-    <h2>${t.app.h2}</h2>
-    <p>${t.app.text}</p>
-  </div>
-  <p class="pr-app-cta"><a class="download" href="${escape(hrefs.download)}">${t.app.cta}</a><a class="pr-more" href="${escape(hrefs.iphone)}">${t.app.iphone} →</a></p>
-</section>
+${questions(t.faq.h2, t.faq.items)}
 
-<section class="col part faq" data-reveal>
-  <h2>${t.faq.h2}</h2>
-${t.faq.items.map(([q, a]) => `  <details><summary>${q}</summary><p>${a}</p></details>`).join('\n')}
-</section>
-
-<section class="pr-enterprise" data-reveal>
-  <div>
-    <h2>${t.enterprise.h2}</h2>
-    <p>${t.enterprise.text}</p>
-  </div>
-  <a class="pr-more" href="${escape(hrefs.enterprise)}">${t.enterprise.cta} →</a>
+<section class="pr-ends">
+  <div><h2>${t.app.h2}</h2><p>${ph(t.app.text)}</p><p class="pr-go"><a class="download" href="${escape(hrefs.download)}">${t.app.cta}</a><a href="${escape(hrefs.iphone)}">${t.app.iphone}</a></p></div>
+  <div><h2>${ph(t.enterprise.h2)}</h2><p>${ph(t.enterprise.text)}</p><p class="pr-go"><a href="${escape(hrefs.enterprise)}">${t.enterprise.cta}</a></p></div>
 </section>`;
 }

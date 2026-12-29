@@ -1,0 +1,207 @@
+/* 首頁自己的（docs/website.md §29）：第一屏筆電裡的示範、一條聲音、介紹影片。共用的零件在 look.css，接在它和 demo.css 後面 */
+
+/* 第一屏的筆電：示範的視窗擺在桌布上。
+   整台筆電加下面的控制列、說明，一個畫面要放得下：畫面的高扣掉頁首和這些，換算成筆電的寬（高是寬的 .586 倍）。
+   太矮的視窗不再縮，字才看得清楚 */
+.demo { --mac: min(1360px, 100% - 60px, max((100svh - 174px) / .586, 900px)); }
+.demo .mac { width: var(--mac); margin: clamp(18px, 3.6svh, 36px) 0 0 calc(50% - var(--mac) / 2); }
+.demo-box { position: absolute; left: 9.6%; top: 6.3%; width: 80.8%; }
+.demo-box .shot { width: 100%; height: auto; box-shadow: none; }
+.demo .win { --w-frame: 0 0 0 .5px theme(rgba(60, 30, 15, .3), rgba(255, 255, 255, .16)), 0 34px 70px -18px theme(rgba(80, 40, 20, .5), rgba(0, 0, 0, .55)), 0 8px 24px -10px theme(rgba(80, 40, 20, .35), rgba(0, 0, 0, .55)); }
+/* 開始演以後留在畫面下緣，筆電捲到哪都按得到；放得下時就在筆電下面 */
+.demo:not(.preview) .demo-bar { position: sticky; bottom: 14px; z-index: 4; width: fit-content; margin-inline: auto; padding: 5px 8px 5px 5px; border-radius: 99px; background: theme(rgba(255, 255, 255, .9), rgba(46, 46, 50, .9)); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); box-shadow: 0 0 0 .5px theme(rgba(0, 0, 0, .13), rgba(255, 255, 255, .16)), 0 6px 22px theme(rgba(0, 0, 0, .09), rgba(0, 0, 0, .5)); }
+.demo:not(.preview) .d-play { background: theme(var(--soft), var(--card)); }
+.demo:not(.preview) .d-play:hover { background: theme(var(--hover), var(--press)); }
+@media (min-width: 1240px) {
+  .first .demo .mac { width: 100%; margin: 0; }
+  .first .demo-box { left: calc(50% - var(--win) / 2); top: 54px; width: var(--win); }
+  .first .menubar { gap: 16px; height: 28px; padding: 0 24px; font-size: 12.5px; }
+  .first .mb-right { gap: 13px; }
+  .first .menubar svg { height: 13px; }
+  .first .isle { width: 124px; height: 28px; padding: 0 12px; border-radius: 0 0 12px 12px; font-size: 12px; }
+  .first .isle i { width: 8px; height: 8px; }
+  .first .recording .isle { width: 206px; height: 33px; }
+  .first .demo-bar { margin-top: 12px; }
+}
+/* 很矮的（1080p 放大到 150%）：還沒開始演時，播放鈕疊在桌布的下緣，第一屏看得到 */
+@media (min-width: 1240px) and (max-height: 690px) {
+  .first .demo.preview:not(.still) .demo-bar { position: relative; z-index: 3; margin-top: -48px; }
+  .first .demo.preview .d-play { background: var(--card); box-shadow: 0 0 0 .5px theme(rgba(0, 0, 0, .13), rgba(255, 255, 255, .16)), 0 6px 22px theme(rgba(0, 0, 0, .16), rgba(0, 0, 0, .5)); }
+  .first .demo.preview .d-play:hover { background: var(--press); }
+}
+/* 窄一點的：後面幾個選單會碰到錄音島 */
+@media (min-width: 1240px) and (max-width: 1439px) { .first .menubar > span:nth-of-type(n + 4):not(.mb-right) { display: none; } }
+@media (max-width: 1100px) {
+  /* 直的平板：筆電放大到兩邊快貼齊畫面，底座切出去；視窗佔滿一點，字才看得清楚 */
+  .demo { --sh: 600; --mac: min(109vw, max((100svh - 174px) / .586, 860px)); overflow-x: clip; }
+  .demo-box { left: 5%; width: 90%; top: 6%; }
+}
+
+/* ---- 一條聲音（§29.3）----
+   沒有 script 時三段的標題、說明照順序排；home.ts 加上 flow 之後疊在同一個畫面、跟著捲動換。
+   內容比畫面高的時候收緊（snd-close、snd-snug），還是放不下（橫放的手機）就照順序排（snd-plain） */
+.snd { margin-top: clamp(96px, 12vw, 170px); }
+.snd-head { padding: 0 20px; text-align: center; }
+.snd-head h2 { font-size: 56px; line-height: 1.18; }
+.snd-head p { margin-top: 12px; color: var(--muted); font-size: 20px; line-height: 1.5; }
+.snd:not(.flow) .snd-part + .snd-part { margin-top: 72px; }
+.snd:not(.flow) :is(.snd-strip, .snd-paper, .snd-wave) { display: none; }
+.snd.flow { height: 330svh; }
+/* 有 script 時高度先留好：重新整理才會回到原來的位置，不會跳到後面的段落 */
+@media (scripting: enabled) { .snd:not(.snd-plain) { height: 330svh; } }
+.flow .snd-scene { position: sticky; top: 0; display: grid; grid-template: auto auto clamp(96px, 23svh, 216px) auto / minmax(0, 1fr); align-content: center; height: 100svh; padding: 60px 0 20px; overflow: clip; }
+.flow .snd-part { display: contents; }
+.flow .snd-part > * { grid-column: 1; transition: opacity .4s, transform .6s cubic-bezier(.2, .8, .2, 1); }
+.flow .snd-head { grid-row: 1; align-self: end; }
+.flow .snd-strip { grid-row: 2; align-self: end; height: 46px; margin: clamp(14px, 3.4svh, 34px) 0 clamp(6px, 1.2svh, 12px); }
+.flow .snd-paper { grid-row: 4; align-self: start; }
+.flow .snd-part:not(.on) > * { opacity: 0; pointer-events: none; }
+.flow .snd-part:not(.on) > :is(.snd-head, .snd-paper) { transform: translateY(16px); }
+/* 正在說的那一句：字照說的速度亮起來 */
+.snd-say { padding: 0 20px; font-size: 26px; line-height: 46px; font-weight: 500; text-align: center; white-space: nowrap; }
+.snd-say b { margin-right: 14px; font-size: 15px; font-weight: 600; vertical-align: 2px; }
+.snd-say i { color: theme(#B0B0B6, #5E5E64); font-style: normal; transition: color .2s; }
+.snd-say i.d { color: var(--text); }
+.snd-people { display: flex; justify-content: center; gap: 12px 44px; margin: 0; padding: 0; list-style: none; font-size: 19px; line-height: 46px; font-weight: 600; }
+.snd-people li { display: flex; align-items: center; gap: 11px; color: var(--text); transition: opacity .3s; }
+.snd-people i { width: 13px; height: 13px; border-radius: 50%; }
+.snd-people .who-1 i { background: #7C93E0; } .snd-people .who-2 i { background: #E08BB4; } .snd-people .who-3 i { background: #93BE63; } .snd-people .who-4 i { background: #A98BE0; }
+.snd-people.told li:not(.on) { opacity: .3; }
+.snd-bands { display: flex; gap: 5px; height: 100%; margin: 0 var(--side); }
+.snd-bands button { flex: 1 1 0; min-width: 0; height: 46px; padding: 0 14px; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--tp) theme(34%, 40%), var(--bg)); color: var(--text); font: 600 16px/46px var(--font); text-align: left; cursor: pointer; transition: background-color .3s; }
+.snd-bands span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 放不下整個名字的寬度換成短的 */
+.snd-bands span + span { display: none; }
+@media (max-width: 1279px) { .snd-bands span { display: none; } .snd-bands span + span { display: block; } .snd-bands button { padding: 0 10px; font-size: 15px; } }
+.snd-bands button:hover { background: color-mix(in srgb, var(--tp) 55%, var(--bg)); }
+.snd-bands button.on { background: var(--tp); color: #1D1D1F; }
+.tp-1 { --tp: #DDAFA5; } .tp-2 { --tp: #B7C2E2; } .tp-3 { --tp: #E1C99E; } .tp-4 { --tp: #C8B8D6; } .tp-5 { --tp: #B0CFC9; }
+.flow .snd-wave { grid-area: 3 / 1; position: relative; }
+.snd-wave canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* 記下來的那一組 */
+.flow .snd-paper { position: relative; justify-self: center; width: min(880px, 100% - 40px); margin-top: clamp(14px, 3svh, 30px); padding: 14px 16px; border-radius: 22px; background: var(--paper); box-shadow: 0 0 0 .5px theme(rgba(0, 0, 0, .14), rgba(255, 255, 255, .16)), 0 24px 70px theme(rgba(0, 0, 0, .12), rgba(0, 0, 0, .5)); }
+.snd-paper h3 { padding: 8px 14px 9px; font: 600 21px/1.3 var(--serif); }
+.snd-paper ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.snd-paper button { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; width: 100%; padding: clamp(5px, 1.05svh, 9px) 14px; border: 0; border-radius: 10px; background: none; color: inherit; font: 18px/1.5 var(--font); text-align: left; cursor: pointer; transition: background-color .25s; }
+.snd-paper time { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; transition: color .25s; }
+.snd-paper button:hover { background: var(--chip); }
+.snd-paper button.on { background: var(--glow); }
+.snd-paper button.on time { color: var(--gold-text); }
+.snd-lines button { display: grid; grid-template-columns: 58px 76px minmax(0, 1fr); gap: 12px; }
+.snd-lines b { font-weight: 600; }
+/* 英文的名字有姓有名，寬一點 */
+@media (min-width: 701px) { .snd-lines:lang(en) button { grid-template-columns: 58px 104px minmax(0, 1fr); } }
+.snd-lines:lang(en) b { white-space: nowrap; }
+[data-points] { display: none; }
+[data-points].on { display: block; }
+.snd-stop { position: absolute; right: calc(var(--side) + 0px); bottom: -8px; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--soft); color: var(--text-2); cursor: pointer; z-index: 1; }
+.snd-stop[hidden] { display: none; }
+.snd-stop:hover { background: var(--hover); }
+.snd-stop svg { width: 14px; height: 14px; }
+.snd-stop .i-play, .snd-stop.off .i-pause { display: none; }
+.snd-stop.off .i-play { display: block; }
+
+/* ---- 影片（§29.7）---- */
+.film { margin-top: clamp(100px, 12.5vw, 180px); padding: 0 var(--side); }
+/* 整支影片一個畫面放得下 */
+.film-box { position: relative; width: clamp(min(100%, 640px), (100svh - 92px) * 16 / 9, 100%); margin: 0 auto; border-radius: 32px; overflow: hidden; aspect-ratio: 16 / 9; }
+.film video { display: block; width: 100%; height: 100%; background: #000; }
+/* 蓋著封面時底下的播放器收掉，圓角才不會露出黑邊 */
+.film-box:has(.film-cover:not([hidden])) video { visibility: hidden; }
+.film-cover { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 34px; width: 100%; padding: 24px; border: 0; color: var(--text); font: inherit; text-align: center; cursor: pointer; }
+.film-cover[hidden] { display: none; }
+.film-say { font-size: clamp(30px, 5vw, 64px); line-height: 1.22; font-weight: 600; text-wrap: balance; }
+.film-go { display: inline-flex; align-items: center; gap: 9px; padding: 12px 24px 12px 21px; border-radius: 99px; background: var(--fill); color: var(--on-accent); font-size: 17px; line-height: 1.5; font-weight: 500; transition: background-color .2s; }
+.film-cover:hover .film-go { background: var(--fill-hover); }
+.film-cover:focus-visible { outline-offset: -6px; border-radius: 32px; }
+
+/* ---- 平板、手機 ---- */
+@media (max-width: 1100px) { .snd-head h2 { font-size: 46px; } }
+@media (max-width: 700px) {
+  /* 手機：一塊圓角的螢幕，裡面是直式的視窗 */
+  .demo { padding: 0 14px; }
+  .demo.compact { --sh: 560; }
+  .demo .mac { width: 100%; max-width: 480px; margin: 24px auto 0; container-type: normal; }
+  .demo .lid { margin: 0; padding: 7px; border-radius: 38px; box-shadow: 0 0 0 1px #A9ABB0, 0 0 0 1.6px #6F7176; }
+  .demo .scr { aspect-ratio: auto; padding: 40px 12px 18px; border-radius: 31px; }
+  .demo .deck, .demo .menubar { display: none; }
+  .demo .demo-box { position: static; width: 100%; }
+  .demo .isle { top: 0; width: 126px; height: 25px; padding: 0 13px; border-radius: 0 0 14px 14px; font-size: 13px; }
+  .demo .isle i { width: 8px; height: 8px; }
+  .demo.recording .isle { width: 196px; height: 29px; }
+  .demo .demo-bar { margin-top: 14px; }
+  .demo .demo-cap { min-height: 4.8em; padding: 0 4px; }
+  .demo .chapters button { padding: 0 10px; }
+  .demo .chapters button i { left: 10px; right: 10px; }
+  .demo-box .shot { aspect-ratio: 4 / 5; object-fit: cover; object-position: 66% top; border-radius: 14px; }
+}
+/* 最窄的手機：五段還是排一排 */
+@media (max-width: 359px) {
+  .demo .demo-bar { gap: 4px; }
+  .demo .chapters { flex-wrap: nowrap; gap: 0; }
+  .demo .chapters button { padding: 0 7px; }
+  .demo .chapters button i { left: 7px; right: 7px; }
+}
+@media (max-width: 640px) {
+  .snd-head h2 { font-size: min(34px, 9vw); line-height: 1.24; }
+  .snd-head p { font-size: 17px; }
+  /* 聲音段：一句話最多兩行、卡片留三列 */
+  .flow .snd-strip { height: 58px; }
+  .snd-say { font-size: min(19px, 5vw); line-height: 1.5; white-space: normal; text-wrap: balance; }
+  .snd-say b { display: block; margin: 0; font-size: 13px; line-height: 1.5; }
+  .snd-people { flex-wrap: wrap; align-content: end; justify-content: center; gap: 2px min(20px, 5vw); height: 100%; font-size: 15px; line-height: 27px; }
+  .snd-people li { gap: 7px; }
+  .snd-people i { width: 10px; height: 10px; }
+  .snd-bands { gap: 3px; margin: 0 20px; align-items: end; }
+  .snd-bands button { height: 34px; padding: 0; border-radius: 7px; }
+  .snd-bands span, .snd-bands span + span { display: none; }
+  .flow .snd-scene { grid-template-rows: auto auto clamp(76px, 17svh, 132px) auto; padding: 58px 0 14px; }
+  .flow .snd-paper { width: calc(100% - 28px); padding: 8px 8px 10px; border-radius: 18px; }
+  .snd-paper h3 { padding: 7px 10px; font-size: 18px; }
+  .snd-paper button { gap: 14px; padding: 6px 10px; font-size: 15px; }
+  .snd-paper time { font-size: 13px; }
+  .snd-paper li:nth-child(n + 4) { display: none; }
+  .snd-lines button { grid-template-columns: 42px minmax(0, 1fr); gap: 0 8px; }
+  .snd-lines button time { grid-row: 1 / 3; }
+  .snd-lines b { font-size: 13px; }
+  .snd-stop { right: 16px; bottom: -4px; width: 30px; height: 30px; }
+  .film { padding: 0 14px; }
+  .film-box { border-radius: 24px; }
+  .film-cover { gap: 18px; }
+  .film-say { font-size: min(27px, 7vw); }
+  .film-go { padding: 9px 18px 9px 16px; font-size: 15px; }
+  .snd-paper span { text-wrap: balance; }
+}
+/* 筆電擺在中間、螢幕又矮：示範的視窗也矮一點，字才不會太小 */
+@media (max-height: 760px) and (min-width: 1101px) and (max-width: 1239px) {
+  .demo { --sh: 600; }
+  .demo-box { left: 6%; width: 88%; top: 7.5%; }
+}
+/* 聲音段的內容比畫面高的時候（home.ts 量過再加）：先少一點留白（筆電的瀏覽器開了書籤列、手機露出網址列）… */
+@media (min-width: 641px) {
+  .snd-close .snd-head h2 { font-size: 42px; }
+  .snd-close .snd-head p { margin-top: 6px; font-size: 17px; }
+  .snd-close .snd-say { font-size: 22px; }
+  .snd-close .snd-paper h3 { padding-block: 4px 5px; font-size: 18px; }
+  .snd-close .snd-paper button { font-size: 16px; line-height: 1.45; }
+}
+@media (max-width: 640px) {
+  .snd-close .snd-scene { grid-template-rows: auto auto clamp(70px, 13svh, 90px) auto; }
+  .snd-close .snd-strip { margin: 12px 0 6px; }
+  .snd-close .snd-paper { margin-top: 14px; }
+  .snd-close .snd-lines li:nth-child(n + 3) { display: none; }
+}
+/* …還是放不下（又窄又矮、句子長的語言）：標題再小、不放說明、少一列 */
+.snd-snug .snd-head h2 { font-size: 34px; }
+.snd-snug .snd-head p { display: none; }
+.snd-snug .snd-scene { grid-template-rows: auto auto clamp(70px, 14svh, 110px) auto; }
+.snd-snug .snd-strip { margin: 10px 0 6px; }
+.snd-snug .snd-paper { margin-top: 12px; }
+.snd-snug .snd-paper li:nth-child(n + 4) { display: none; }
+@media (max-width: 640px) {
+  .snd-snug .snd-head h2 { font-size: min(28px, 7.6vw); }
+  .snd-snug .snd-paper li:nth-child(n + 3) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow .snd-part > *, .snd-say i { transition: none; }
+}

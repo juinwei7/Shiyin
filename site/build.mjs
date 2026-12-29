@@ -28,6 +28,7 @@ import { content, LANGS, DISCORD } from './src/content.mjs';
 import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
 import { APP_STORE_ID, APP_STORE_URL, APP_STORE_FALLBACK, IPHONE_ANNOUNCE_UNTIL } from './src/iphone.mjs';
 import { loadGift } from './src/sprite.mjs';
+import { themed } from './src/theme.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
@@ -36,12 +37,15 @@ const out = path.resolve(args.out ?? path.join(here, 'dist'));
 const site = (process.env.SITE_URL || 'https://shiyin.weibuilds.com').replace(/\/+$/, '');
 const cloudApi = (process.env.SHIYIN_API_URL || 'https://shiyin-api.weibuilds.com').replace(/\/+$/, '');
 const cloudPages = process.env.SHIYIN_CLOUD_PAGES === '1';
-// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下；Mac 的淺色、深色各一張（<name>-dark.png，§16.5）；iPhone 版在 iphone/ 底下（§22.1）
-const NAMES = ['summary', 'recording', 'transcript', 'mindmap', 'organize'];
+// 一份樣式：展開裡面的 theme(白, 黑)（docs/website.md §29、§29.1）；svh 換成變數，沒有 svh 的舊瀏覽器（Safari 15.3、Chrome 107 以前）用 vh，第一屏才不會垮掉
+const SVH = ':root { --svh: 1vh; } @supports (height: 1svh) { :root { --svh: 1svh; } }\n';
+const style = async (name) => themed(await readFile(path.join(here, `src/${name}.css`), 'utf8')).replace(/([\d.]+)svh/g, 'calc($1 * var(--svh))');
+// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下，網頁上只用 summary；iPhone 版在 iphone/ 底下（§22.1）、iPad 在 ipad/ 底下。
+// 電腦版的每張多一張黑主題用的（-dark，§16.5）；手機、平板只有淺色的
 const SHOTS = [
-  ...['', 'en/'].flatMap((dir) => NAMES.flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
-  ...['windows/', 'en/windows/'].flatMap((dir) => [...NAMES, 'summary-dark'].map((name) => `docs/images/${dir}${name}.png`)),
+  ...['', 'en/'].flatMap((dir) => ['summary', 'recording', 'transcript', 'mindmap', 'organize', 'windows/summary'].flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
   ...['iphone/', 'en/iphone/'].flatMap((dir) => ['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `docs/images/${dir}${name}.png`)),
+  'docs/images/ipad/notes.png', 'docs/images/en/ipad/notes.png',
 ];
 
 try {
@@ -54,11 +58,11 @@ try {
   // iPhone 版在 App Store 的版本（docs/website.md §22.6）：讀不到、--releases 離線時用 iphone.mjs 的備用值
   const ios = await loadAppStore({ id: APP_STORE_ID, fallback: APP_STORE_FALLBACK, offline: Boolean(args.releases) });
   await checkImages();
-  const css = await readFile(path.join(here, 'src/style.css'), 'utf8');
+  const css = SVH + await style('style');
   // 首頁的示範（docs/website.md §10）：樣式寫進首頁，script 另外放一個檔案（CSP 只允許自己網站的 script）
   const demoJs = await readFile(path.join(here, 'src/demo.js'));
   const demo = {
-    css: await readFile(path.join(here, 'src/demo.css'), 'utf8'),
+    css: await style('demo'),
     script: `/demo.js?v=${createHash('sha256').update(demoJs).digest('hex').slice(0, 10)}`,
   };
 
@@ -73,7 +77,7 @@ try {
   const platformJs = await readFile(path.join(here, 'src/platform.js'));
   await writeFile(path.join(out, 'platform.js'), platformJs);
   const platform = `/platform.js?v=${createHash('sha256').update(platformJs).digest('hex').slice(0, 10)}`;
-  // 動畫（docs/website.md §4.7）：TypeScript 只拿掉型別就是瀏覽器跑得動的 JavaScript，不用裝 TypeScript
+  // 頁首、公告列的互動（docs/website.md §4.12）：TypeScript 只拿掉型別就是瀏覽器跑得動的 JavaScript，不用裝 TypeScript
   const motionJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/motion.ts'), 'utf8'));
   await writeFile(path.join(out, 'motion.js'), motionJs);
   const motion = `/motion.js?v=${createHash('sha256').update(motionJs).digest('hex').slice(0, 10)}`;
@@ -89,7 +93,7 @@ try {
     : { gift: null, note: '沒有產生雲端的網頁，不放' };
   let sprite = null;
   if (gift) {
-    const spriteCss = await readFile(path.join(here, 'src/sprite.css'), 'utf8');
+    const spriteCss = await style('sprite');
     const spriteTs = await readFile(path.join(here, 'src/sprite.ts'), 'utf8');
     const spriteJs = `(() => {\nconst GIFT = ${JSON.stringify(gift)};\nconst STYLE = ${JSON.stringify(spriteCss)};\n${stripTypeScriptTypes(spriteTs)}})();\n`;
     await writeFile(path.join(out, 'sprite.js'), spriteJs);
@@ -102,35 +106,42 @@ try {
     const base = path.join(here, `public/videos/shiyin-promo-${file}`);
     const mp4 = await readFile(`${base}.mp4`);
     videos[file] = createHash('sha256').update(mp4).update(await readFile(`${base}.jpg`)).digest('hex').slice(0, 10);
-    // 換了影片忘了改字時擋下來：影片檔的實際長度、content.mjs 的 seconds、標題和說明裡寫的秒數要一樣
+    // 換了影片忘了改字時擋下來：影片檔的實際長度、content.mjs 的 seconds、說明裡寫的秒數要一樣
     const actual = mp4Seconds(mp4);
     for (const lang of LANGS.filter((lang) => content[lang].video.file === file)) {
       const v = content[lang].video;
       if (Math.round(actual) !== v.seconds) throw new Error(`介紹影片 shiyin-promo-${file}.mp4 實際是 ${actual.toFixed(1)} 秒，content.mjs（${lang}）的 video.seconds 寫 ${v.seconds}`);
-      const stale = ['h2', 'link', 'description'].filter((key) => !new RegExp(`(?<!\\d)${v.seconds}(?!\\d)`).test(v[key]));
-      if (stale.length) throw new Error(`介紹影片是 ${v.seconds} 秒，content.mjs（${lang}）的 video.${stale.join('、video.')} 沒有寫這個秒數`);
+      if (!new RegExp(`(?<!\\d)${v.seconds}(?!\\d)`).test(v.description)) throw new Error(`介紹影片是 ${v.seconds} 秒，content.mjs（${lang}）的 video.description 沒有寫這個秒數`);
     }
   }
-  // 功能段落的小動畫（docs/website.md §4.10）：樣式只寫進首頁、Windows 頁
-  const scenesCss = await readFile(path.join(here, 'src/scenes.css'), 'utf8');
-  // 使用情境（首頁）、方案頁的樣式（docs/website.md §4.12）
-  const usecasesCss = await readFile(path.join(here, 'src/usecases.css'), 'utf8');
-  const pricingCss = await readFile(path.join(here, 'src/pricing.css'), 'utf8');
+  const pricingCss = await style('pricing');
   // 方案卡（§25）：方案頁、個人頁的「方案」共用
-  const plansCss = await readFile(path.join(here, 'src/plans.css'), 'utf8');
-  const page = { site, css, scenesCss, usecasesCss, plansCss, pricingCss, releases, windows: windows[0] ?? null, ios, stats, videos, motion };
-  // 每一頁都有的：動畫和公告列的 script、平台判斷的 script、頂部公告列的最新版（docs/website.md §4.12）；iPhone 版上架那陣子公告列換成 iPhone 版（§22.2）
+  const plansCss = await style('plans');
+  // 介紹頁共用的零件（docs/website.md §29.1）和首頁自己的
+  const lookCss = await style('look');
+  const lookJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/look.ts'), 'utf8'));
+  await writeFile(path.join(out, 'look.js'), lookJs);
+  const lookScript = `/look.js?v=${createHash('sha256').update(lookJs).digest('hex').slice(0, 10)}`;
+  const homeCss = await style('home');
+  const homeJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/home.ts'), 'utf8'));
+  await writeFile(path.join(out, 'home.js'), homeJs);
+  const homeScript = `/home.js?v=${createHash('sha256').update(homeJs).digest('hex').slice(0, 10)}`;
+  const windowsCss = await style('windows');
+  const iphoneCss = await style('iphone');
+  const enterpriseCss = await style('enterprise');
+  const page = { site, css, lookCss, lookScript, windowsCss, iphoneCss, enterpriseCss, homeCss, homeScript, plansCss, pricingCss, releases, windows: windows[0] ?? null, ios, stats, videos, motion };
+  // 每一頁都有的：頁首和公告列的 script、平台判斷的 script、頂部公告列的最新版（docs/website.md §4.12）；iPhone 版上架那陣子公告列換成 iPhone 版（§22.2）
   setSite({ motion, latest: releases[0], iphoneAnnounce: new Date().toISOString().slice(0, 10) < IPHONE_ANNOUNCE_UNTIL, platform, cloudApi: cloudPages ? cloudApi : null, sprite });
   for (const lang of LANGS) {
     await write(ROUTES.home(lang) + 'index.html', await splitStage(homePage({ lang, ...page, demo, platform })));
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     if (page.windows) await write(ROUTES.windows(lang) + 'index.html', await splitStage(windowsPage({ lang, ...page, platform })));
     // iPhone 版的頁面（docs/website.md §22.1）
-    await write(ROUTES.iphone(lang) + 'index.html', iphonePage({ lang, ...page }));
+    await write(ROUTES.iphone(lang) + 'index.html', await splitStage(iphonePage({ lang, ...page })));
     await write(ROUTES.changelog(lang) + 'index.html', changelogPage({ lang, ...page, changelogScript }));
     await write(feedPath(lang), changelogFeed({ lang, site, releases }));
     // 企業版（docs/website.md §18）
-    await write(ROUTES.enterprise(lang) + 'index.html', enterprisePage({ lang, ...page }));
+    await write(ROUTES.enterprise(lang) + 'index.html', await splitStage(enterprisePage({ lang, ...page })));
     await write(ROUTES.pricing(lang) + 'index.html', pricingPage({ lang, ...page, cloudPages }));
     // 隱私權政策、使用條款（docs/website.md §4.12）
     for (const kind of ['privacy', 'terms', 'refund', 'cookies']) await write(ROUTES[kind](lang) + 'index.html', legalPage({ lang, ...page, kind }));
@@ -143,7 +154,7 @@ try {
     await writeFile(path.join(out, 'cloud.js'), cloudJs);
     const cloud = {
       api: cloudApi,
-      css: plansCss + await readFile(path.join(here, 'src/cloud.css'), 'utf8'),
+      css: plansCss + await style('cloud'),
       script: `/cloud.js?v=${createHash('sha256').update(cloudJs).digest('hex').slice(0, 10)}`,
     };
     for (const lang of LANGS) for (const kind of Object.keys(CLOUD_PAGES)) {
@@ -161,7 +172,7 @@ try {
   const searchJs = stripTypeScriptTypes(await readFile(path.join(here, 'src/docs-search.ts'), 'utf8'));
   await writeFile(path.join(out, 'docs-search.js'), searchJs);
   const docs = {
-    css: await readFile(path.join(here, 'src/docs.css'), 'utf8'),
+    css: await style('docs'),
     script: `/docs-search.js?v=${createHash('sha256').update(searchJs).digest('hex').slice(0, 10)}`,
   };
   for (const guide of GUIDES) {
@@ -214,9 +225,10 @@ async function write(file, text) {
   await writeFile(target, text);
 }
 
-// 示範的畫面（首屏示範、功能段落的小動畫、範本的例子）搬出網頁，由 /stage/<雜湊>.js 放回原位（docs/website.md §10.7）：
+// 示範的畫面（首屏示範、畫出來的會議）搬出網頁，由 /stage/<雜湊>.js 放回原位（docs/website.md §10.7）：
 // 裡面是假的會議，佔首頁的字將近一半，搜尋引擎會當成這一頁的內容。robots.txt 不讓爬蟲抓 /stage/，訪客看到的畫面一樣
 async function splitStage(html) {
+  if (!html.includes('<!--stage-->')) return html;
   const parts = [];
   const rest = html.replace(/<!--stage-->([\s\S]*?)<!--\/stage-->/g, (_, part) => `<div data-stage="${parts.push(part) - 1}"></div>`);
   if (!parts.length || rest.includes('<!--stage-->')) throw new Error('示範的畫面沒有切乾淨（<!--stage--> 的記號）');

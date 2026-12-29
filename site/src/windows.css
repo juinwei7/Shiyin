@@ -1,0 +1,129 @@
+/* Windows 頁自己的（docs/website.md §29.9）：筆電裡的工作列、轉錄要多久、右下角的選單、SmartScreen。接在 look.css 後面 */
+
+/* 第一屏：筆電裡是真的截圖，連底座一個畫面放得下 */
+.lap-stage { --mac: min(1360px, 100% - 60px, max((100svh - 150px) / .586, 860px)); overflow-x: clip; padding-bottom: 40px; }
+.lap-stage .mac { width: var(--mac); margin: clamp(22px, 4.4svh, 44px) 0 0 calc(50% - var(--mac) / 2); }
+.desk { position: absolute; inset: 0 0 4.4cqw; display: grid; place-items: center; }
+.desk .shot { display: block; width: 72cqw; height: auto; border: 0; border-radius: .7cqw; box-shadow: 0 0 0 .5px theme(rgba(60, 30, 15, .35), rgba(255, 255, 255, .16)), 0 3cqw 5cqw -1.4cqw theme(rgba(80, 40, 20, .5), rgba(0, 0, 0, .55)); }
+/* 工作列：大小照字級（em）縮放，筆電裡和右下角的大圖同一份 */
+.taskbar { position: absolute; inset: auto 0 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; height: 3.3em; padding: 0 1em; background: theme(rgba(246, 243, 240, .88), rgba(36, 32, 30, .9)); box-shadow: 0 -1px theme(rgba(60, 40, 20, .1), rgba(255, 255, 255, .08)); color: theme(#2A2A2C, #EDEDEF); font-size: 22px; line-height: 1; }
+.taskbar svg { width: 1.15em; height: 1.15em; }
+.taskbar img { display: block; width: 1.45em; height: 1.45em; border-radius: .3em; }
+.tk-mid { position: absolute; left: 50%; display: flex; align-items: center; gap: 1.2em; transform: translateX(-50%); }
+.tk-mid svg:first-child { width: 1.4em; height: 1.4em; }
+.tk-app { position: relative; }
+.tk-app::after { content: ""; position: absolute; left: 50%; bottom: -.5em; width: .9em; height: .18em; transform: translateX(-50%); border-radius: 1em; background: theme(#6F6A62, #B5AFA6); }
+.tk-right { display: flex; align-items: center; gap: .85em; }
+.tk-tray { padding: .42em; border-radius: .35em; background: theme(rgba(255, 255, 255, .85), rgba(255, 255, 255, .14)); box-shadow: 0 0 0 1px theme(rgba(60, 40, 20, .1), rgba(255, 255, 255, .16)); }
+.tk-tray img { width: 1.1em; height: 1.1em; }
+.tk-clock { margin-left: .3em; font-size: .74em; line-height: 1.45; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lap-stage .taskbar { font-size: 1.32cqw; }
+
+@media (min-width: 1240px) {
+  .first .lap-stage { padding: 0; }
+  .first .lap-stage .mac { width: 100%; margin: 0; }
+  .first .lap-stage .taskbar { font-size: 15px; }
+  .first .desk { inset: 0 0 50px; }
+  .first .desk .shot { width: var(--win); border-radius: 9px; box-shadow: 0 0 0 .5px theme(rgba(60, 30, 15, .35), rgba(255, 255, 255, .16)), 0 34px 60px -16px theme(rgba(80, 40, 20, .5), rgba(0, 0, 0, .55)); }
+}
+
+/* ---- 轉錄要多久：三條聲音，長度就是時間 ---- */
+.race { margin-top: clamp(100px, 12vw, 170px); padding: 0 var(--side); }
+.race h2 { font-size: 56px; line-height: 1.18; text-align: center; }
+.race .under { text-align: center; }
+.race-rows { display: grid; gap: 26px; margin: 62px 0 0; padding: 0; list-style: none; }
+.race-rows li { display: grid; grid-template-columns: 11em minmax(0, 1fr); align-items: center; gap: 24px; font-size: 19px; line-height: 1.4; }
+.race-rows li > span { color: var(--text-2); text-align: right; }
+.race-rows li > div { display: flex; align-items: center; gap: 20px; }
+.race-rows svg { flex: none; width: calc((100% - 8.4em) * var(--m)); height: auto; }
+.race-rows path { fill: none; stroke: var(--bar); stroke-width: 6; stroke-linecap: round; }
+.race-rows b { font-weight: 600; white-space: nowrap; }
+.race-rows .on > span { color: var(--text); font-weight: 600; }
+.race-rows .on path { stroke: var(--gold); }
+.race-rows .on b { font-size: 32px; line-height: 1.2; }
+.race-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 48px; margin-top: 64px; padding-top: 30px; border-top: 1px solid var(--line); }
+.race-cols h3 { font-size: 19px; line-height: 1.5; font-weight: 600; }
+.race-cols p { margin-top: 4px; color: var(--muted); font-size: 16px; line-height: 1.65; }
+.race-more { margin-top: 24px; font-size: 17px; }
+
+/* ---- 視窗關了還在錄：螢幕的右下角 ---- */
+.half-tray .taskbar { font-size: 23px; padding-right: 1.4em; }
+.tray-menu { position: absolute; right: 176px; bottom: 92px; width: 290px; padding: 6px; border-radius: 12px; background: theme(rgba(252, 251, 250, .97), rgba(44, 41, 39, .97)); box-shadow: 0 0 0 .5px theme(rgba(60, 40, 20, .22), rgba(255, 255, 255, .16)), 0 24px 60px theme(rgba(80, 50, 20, .3), rgba(0, 0, 0, .55)); font-size: 16px; line-height: 1.4; }
+.tray-menu ul { margin: 0; padding: 0; list-style: none; }
+.tray-menu li { display: flex; align-items: center; justify-content: space-between; height: 36px; padding: 0 16px; border-radius: 7px; }
+.tray-menu li.dim { color: var(--muted); font-variant-numeric: tabular-nums; }
+.tray-menu li.sub::after { content: ""; width: 7px; height: 7px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.tray-menu li.sep { height: 1px; margin: 5px 10px; padding: 0; border-radius: 0; background: theme(#E3E1DE, #4A4643); }
+.tray-menu li:nth-child(4) { background: theme(#E6E3E0, #45413E); }
+
+/* 隱私：工作列在下面，網路關著 */
+.keep-windows .corner-win { top: 52px; height: 392px; border-radius: 14px; box-shadow: 0 0 0 .5px theme(rgba(60, 30, 15, .28), rgba(255, 255, 255, .16)), 0 30px 70px -16px theme(rgba(80, 40, 20, .5), rgba(0, 0, 0, .55)); }
+.keep-windows .corner-menu { top: auto; right: 34px; bottom: 90px; border-radius: 14px; }
+.cw-windows .cw-bar { justify-content: flex-end; margin: 0 -14px 0 0; padding: 22px 0 12px; }
+.cw-windows .cw-bar svg { width: 116px; height: 15px; color: var(--text-2); }
+@media (min-width: 1101px) {
+  .keep-windows .corner-win { top: 44px; bottom: 104px; height: auto; }
+  .keep-windows .corner-menu { bottom: 92px; }
+  /* Wi-Fi 那張卡壓在視窗的下緣：後面的字在卡片上面就淡掉。英文、日文比較長，第三句放得下才有 */
+  .keep-windows .corner-win::after { height: 104px; background: linear-gradient(theme(rgba(255, 255, 255, 0), rgba(47, 47, 51, 0)), var(--paper) 48%); }
+  @media (max-width: 1699px) { html:not(:lang(zh)) .keep-windows .corner-win li:nth-child(3) { display: none; } }
+}
+/* 心智圖：只放圖裡面，不露出截圖的視窗 */
+.pic.map-only { background: theme(#FFFFFF, #242322); }
+.pic.map-only img { left: -367px; top: -152px; width: 1116px; filter: none; }
+:lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: -36px; top: -155px; width: 1140px; }
+
+/* ---- SmartScreen（§16.3）：兩格，標出要按的地方 ---- */
+.smartscreen { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 48px; max-width: 960px; margin: 40px auto 0; text-align: left; }
+.smartscreen > div { display: grid; grid-template-rows: subgrid; grid-row: span 2; gap: 14px; }
+.ss-box { display: flex; flex-direction: column; word-break: normal; padding: 22px 26px 20px; border-radius: 10px; background: #1F5AA6; color: #fff; font-size: 13px; line-height: 1.6; box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .5); }
+.ss-box p { margin-top: 10px; }
+.ss-box .ss-title { margin-top: 0; font-size: 21px; line-height: 1.35; font-weight: 600; }
+.ss-more span { text-decoration: underline; }
+.ss-body, .ss-info { opacity: .9; }
+.ss-info { overflow-wrap: anywhere; }
+.ss-box .ss-buttons { display: flex; justify-content: flex-end; gap: 10px; margin-top: auto; padding-top: 20px; }
+.ss-buttons span { padding: 5px 16px; border: 1px solid rgba(255, 255, 255, .6); }
+.ss-buttons .ss-run { background: #fff; color: #1F5AA6; font-weight: 600; }
+.ss-box .mark { outline: 2.5px solid #F5C542; outline-offset: 4px; border-radius: 2px; }
+.ss-step { color: var(--text); font-size: 16px; line-height: 1.6; font-weight: 600; }
+.after-install { max-width: 960px; margin: 22px auto 0; color: var(--muted); font-size: 15px; line-height: 1.7; text-align: left; }
+
+@media (max-width: 1100px) {
+  .lap-stage { --mac: min(109vw, max((100svh - 150px) / .586, 860px)); }
+  .race h2 { font-size: 46px; }
+  .race-rows li { grid-template-columns: 9em minmax(0, 1fr); font-size: 17px; }
+  .tray-menu { right: 120px; }
+}
+@media (max-width: 860px) {
+  .race-cols { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .keep-windows .corner-win { left: 28px; width: calc(100% - 56px); }
+}
+@media (max-width: 640px) {
+  .lap-stage { padding-bottom: 20px; }
+  /* 手機：筆電切掉兩邊，看得清楚截圖 */
+  .lap-stage .mac { width: 150vw; margin-left: -6vw; }
+  .race h2 { font-size: min(34px, 9vw); line-height: 1.24; }
+  .race-rows { gap: 22px; margin-top: 36px; }
+  .race-rows li { grid-template-columns: minmax(0, 1fr); gap: 7px; font-size: 16px; }
+  .race-rows li > span { text-align: left; }
+  .race-rows li > div { flex-wrap: wrap; gap: 6px 14px; }
+  .race-rows svg { width: calc((100% - 6.6em) * var(--m)); }
+  .race-rows .on b { font-size: 24px; }
+  .race-cols { margin-top: 40px; padding-top: 24px; }
+  .half-tray .taskbar, .keep-windows .taskbar { font-size: 16px; }
+  .half-tray .half-art { height: 540px; }
+  .tray-menu { right: 60px; bottom: 66px; width: 244px; font-size: 15px; }
+  .tray-menu li { height: 33px; padding: 0 12px; }
+  .keep-windows .keep-art { height: 440px; }
+  .keep-windows .corner-win { left: 14px; top: 18px; width: calc(100% - 28px); height: 304px; }
+  .keep-windows .corner-menu { right: 14px; bottom: 60px; }
+  .cw-windows .cw-bar { padding: 14px 0 6px; margin-right: -6px; }
+  .cw-windows .cw-bar svg { width: 84px; height: 11px; }
+  .pic.map-only img { left: -552px; top: -132px; width: 960px; }
+  :lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: -396px; top: -156px; width: 960px; }
+  .smartscreen { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+}
+@media (max-height: 760px) and (min-width: 1101px) {
+  .half-tray .half-art { height: 600px; }
+}

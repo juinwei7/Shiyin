@@ -44,15 +44,11 @@ function search(rows: Row[], query: string): Hit[] {
   return hits.sort((a, b) => b.score - a.score).slice(0, MAX);
 }
 
-/** 把詞標出來（先跳脫再標，不會插進 HTML） */
+/** 把詞標出來：所有的詞一次找完（長的先），一段一段跳脫，不會插進 HTML */
 function mark(text: string, terms: string[]): string {
-  let html = escapeHtml(text);
-  for (const t of terms) {
-    if (!t) continue;
-    const re = new RegExp(escapeHtml(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-    html = html.replace(re, (m) => `<mark>${m}</mark>`);
-  }
-  return html;
+  const any = [...terms].sort((a, b) => b.length - a.length).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+  if (!any) return escapeHtml(text);
+  return text.split(new RegExp(`(${any})`, 'gi')).map((part, i) => i % 2 ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part)).join('');
 }
 
 /** 摘要：一句話裡有詞就用一句話，不然從內文第一個詞前後各截一段 */
@@ -95,7 +91,7 @@ function setup(box: HTMLElement, rows: Row[]): void {
     if (!hits.length) { results.innerHTML = `<p class="docs-empty">${escapeHtml(box.dataset.empty ?? '')}</p>`; return; }
     results.innerHTML = hits.map((hit) => {
       const [title, , topic] = hit.row;
-      const where = [topic, hit.heading?.[0]].filter(Boolean).join(' › ');
+      const where = [topic, hit.heading?.[0]].filter(Boolean).join(' / ');
       return `<a href="${escapeHtml(href(hit))}" role="option"><strong>${mark(title, terms)}</strong>${where ? `<span>${mark(where, terms)}</span>` : ''}<small>${mark(snippet(hit.row, terms), terms)}</small></a>`;
     }).join('');
     highlight();
@@ -103,6 +99,8 @@ function setup(box: HTMLElement, rows: Row[]): void {
 
   input.addEventListener('input', render);
   input.addEventListener('keydown', (event) => {
+    // 輸入法選字的 Enter、上下鍵不是在選搜尋結果（229：Safari 選完字的那一下）
+    if (event.isComposing || event.keyCode === 229) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       if (!hits.length) return;
       event.preventDefault();

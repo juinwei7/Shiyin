@@ -18,7 +18,6 @@ export const DOCS_UI = {
     results: '搜尋結果',
     noResults: '找不到符合的頁面',
     crumbs: '你在這裡',
-    more: (n) => `全部 ${n} 頁`,
     title: '指南｜拾音 Shiyin',
     description: '拾音每個功能的說明：錄音、轉錄、說話者、會議紀錄、提問、資料夾、分享和匯出、公司的伺服器、隱私、快捷鍵，以及用 Mac 做會議記錄的教學。',
     h1: '指南',
@@ -39,7 +38,6 @@ export const DOCS_UI = {
     results: 'Search results',
     noResults: 'No matching pages',
     crumbs: 'You are here',
-    more: (n) => `All ${n} pages`,
     title: 'Guides | Shiyin',
     description: 'How every Shiyin feature works: recording, transcription, speakers, meeting notes, Ask, folders, sharing and export, company servers, privacy and shortcuts, plus articles on taking meeting notes on a Mac.',
     h1: 'Guides',
@@ -60,7 +58,6 @@ export const DOCS_UI = {
     results: '検索結果',
     noResults: '一致するページがありません',
     crumbs: '現在の場所',
-    more: (n) => `全 ${n} ページ`,
     title: 'ガイド｜拾音 Shiyin',
     description: '拾音の各機能の説明（英語）と、Mac で議事録をとる方法の記事。',
     h1: 'ガイド',
@@ -237,7 +234,7 @@ export const DOCS = [
         ]) },
         { id: 'screenshots', h2: 'Screenshots of the meeting', body: `<p>Click Screenshot (⇧⌘S, or ⌃⌥⌘S from other apps) to capture the screen under the pointer, such as shared slides; you can also drop or paste images into the recording screen. Each image is pinned to its moment in the transcript, and the text in it is searchable.</p><p>The notes take what’s on screen into account (summarizers that can read images get the images too) and say which moment they used. Exported notes, transcripts and whole-meeting bundles include the images.</p>` },
         { id: 'translation', h2: 'Live translation and floating captions', body: ul([
-          'In English, Japanese or Korean meetings, use the Translate menu above the live transcript to translate into Chinese: Translation first, Original first or Translation only. Even the sentence still being spoken is translated.',
+          'In Chinese, Japanese or Korean meetings, use the Translate menu above the live transcript to translate into English (Shiyin translates into the language its own interface is in): Translation first, Original first or Translation only. Even the sentence still being spoken is translated.',
           'Translation uses macOS’s built-in translation on your Mac; nothing is sent or saved. Shiyin asks the first time you record a meeting in another language; you can also turn it on or off from the menu next to the Record button or in Settings → Transcription.',
           'Click Captions (⌃⌥⌘T) on the recording screen for a floating window with the latest lines (or their translation). It stays visible over a full-screen Zoom or Meet; drag it, resize it, and hover to change the text size. People can’t see it when you share your screen.',
           'After the meeting you can translate the transcript on the meeting page and include the translation when you export it (subtitle files become bilingual).',
@@ -886,11 +883,11 @@ export const DOCS = [
   {
     // iPhone 版（docs/website.md §22.5）：介面名稱照 iPhone 版的 Localizable.xcstrings
     slug: 'iphone',
-    updated: '2026-12-07',
+    updated: '2026-12-29',
     zh: {
       sections: [
         { id: 'requirements', h2: '需求', body: table(['項目', '需求'], [
-          ['裝置', 'iPhone，iOS 26 以上（沒有 iPad 版）'],
+          ['裝置', 'iPhone 或 iPad，iOS 26 以上'],
           ['網路', '錄音、即時逐字稿不用；正式轉錄、整理要連到伺服器'],
           ['帳號', '拾音雲端（Google 或 Apple 帳號），或公司的拾音伺服器'],
           ['費用', '免費下載；拾音雲端的免費方案每月 120 分鐘轉錄、10 次整理'],
@@ -939,7 +936,7 @@ export const DOCS = [
         { id: 'subscribe', h2: '訂閱、回復購買、取消', body: ul([
           '<strong>升級</strong>：「設定 → 帳號 → 升級方案…」，選 Standard 或 Pro、月繳或年繳，用 Apple 帳號付款。第一次訂閱的月繳有首月優惠。',
           '<strong>回復購買</strong>：換手機、重裝 app 後，在同一頁按「回復購買」。',
-          '<strong>取消</strong>：iPhone 的「設定 → Apple 帳號 → 訂閱」，或升級方案那一頁的「管理訂閱」。用到這一期結束，之後回到 Free。',
+          '<strong>取消</strong>：iPhone 的「設定 → Apple 帳號 → 訂閱項目」，或升級方案那一頁的「管理訂閱」。用到這一期結束，之後回到 Free。',
           '<strong>額度用完</strong>：一場錄音超過方案的上限，或這一期的額度用完時，雲端轉錄和整理會暫停，錄音照樣留在 iPhone；下一期重算額度，或升級後接著做。',
         ]) },
         { id: 'icloud', h2: 'iCloud 同步', body: '<p>「設定 → iCloud」打開「用 iCloud 同步這支 iPhone 的會議」，會議（含錄音）存在你自己的 iCloud。換手機、重裝 app 後登入同一個 Apple 帳號，會議就會回來。</p>' + ul([
@@ -948,20 +945,20 @@ export const DOCS = [
           '打開同步時，iCloud 備份就不另外備份拾音的會議（同步已經有一份）。',
           'iCloud 同步在你的 Apple 帳號裡，不算雲端處理，我們拿不到。',
         ]) },
-        { id: 'computers', h2: '跟 Mac、Windows 互通', body: '<p>iPhone 和電腦上的拾音之間，用 .shiyin 封包搬會議：在 iPhone 的會議頁匯出整場會議（.shiyin），用 AirDrop、郵件或「檔案」傳到電腦，在電腦的拾音匯入（Mac 也可以直接拖進視窗）。錄音、逐字稿、說話者的名字、會議紀錄和筆記都會帶過去；從電腦匯出、在 iPhone 匯入也可以。</p>' },
+        { id: 'computers', h2: '跟 Mac、Windows 互通', body: '<p>跟 Mac 版用 iCloud 同步：兩邊都打開，會議就會自己跟上（見上一段）。跟 Windows 版，或不想開同步的時候，用 .shiyin 封包搬：在 iPhone 的會議頁匯出整場會議（.shiyin），用 AirDrop、郵件或「檔案」傳到電腦，在電腦的拾音匯入（Mac 也可以直接拖進視窗）。錄音、逐字稿、說話者的名字、會議紀錄和筆記都會帶過去；從電腦匯出、在 iPhone 匯入也可以。</p>' },
         { id: 'privacy', h2: '什麼會送出去', body: '<p>iPhone 上的錄音、逐字稿、會議紀錄存在拾音自己的空間。打開「雲端處理」後，送到你登入的伺服器的有：</p>' + ul([
           '錄音：上傳轉錄，轉完就從伺服器刪掉。',
           '整理、提問、校正逐字稿時，送逐字稿的文字、你的筆記和詞彙表。',
           '你分享出去的會議。',
         ]) + '<p>關掉「雲端處理」時這些都不送。iPhone 版不送匿名使用統計。細節見<a href="/privacy/#iphone">隱私權政策</a>。</p>' },
         { id: 'sign-out', h2: '登出', body: '<p>「設定 → 帳號」的「登出」。登出後 iPhone 上的會議都還在，還沒轉錄的會議等你再登入。</p>' },
-        { id: 'delete', h2: '刪除帳號', body: '<p>登入拾音雲端時，「設定 → 帳號 → 刪除帳號…」打開刪除帳號的網頁。在 iPhone 用 Apple 訂閱的，先到 iPhone 的「設定 → Apple 帳號 → 訂閱」取消，不然帳號刪了 Apple 還是會繼續扣款。刪除後 60 天內用同一個帳號登入，可以下載資料或復原。</p><p>刪掉拾音 app 會刪除 iPhone 上的會議；打開 iCloud 同步的話，iCloud 裡的那一份在 iPhone 的「設定 → Apple 帳號 → iCloud」管理。</p>' },
+        { id: 'delete', h2: '刪除帳號', body: '<p>登入拾音雲端時，「設定 → 帳號 → 刪除帳號…」打開刪除帳號的網頁。在 iPhone 用 Apple 訂閱的，先到 iPhone 的「設定 → Apple 帳號 → 訂閱項目」取消，不然帳號刪了 Apple 還是會繼續扣款。刪除後 60 天內用同一個帳號登入，可以下載資料或復原。</p><p>刪掉拾音 app 會刪除 iPhone 上的會議；打開 iCloud 同步的話，iCloud 裡的那一份在 iPhone 的「設定 → Apple 帳號 → iCloud」管理。</p>' },
       ],
     },
     en: {
       sections: [
         { id: 'requirements', h2: 'Requirements', body: table(['Item', 'Requirement'], [
-          ['Device', 'iPhone with iOS 26 or later (there’s no iPad version)'],
+          ['Device', 'iPhone or iPad with iOS 26 or later'],
           ['Network', 'Not needed to record or for the live transcript; final transcription and notes need to reach a server'],
           ['Account', 'Shiyin Cloud (a Google or Apple account), or your company’s Shiyin server'],
           ['Price', 'Free download. Shiyin Cloud’s free plan includes 120 minutes of transcription and 10 notes a month'],
@@ -1019,7 +1016,7 @@ export const DOCS = [
           'With sync on, iCloud Backup doesn’t back up Shiyin’s meetings separately (sync already keeps a copy).',
           'iCloud sync stays in your Apple Account; it isn’t Cloud Processing, and we can’t access it.',
         ]) },
-        { id: 'computers', h2: 'Working with Mac and Windows', body: '<p>Move meetings between the iPhone and Shiyin on a computer with .shiyin bundles: export the whole meeting (.shiyin) from the meeting screen on your iPhone, send it with AirDrop, mail or Files, and import it in Shiyin on the computer (on a Mac you can also drag it into the window). The recording, transcript, speaker names, notes and your own notes all come along. It works the other way round too.</p>' },
+        { id: 'computers', h2: 'Working with Mac and Windows', body: '<p>With a Mac, use iCloud sync: turn it on in both apps and your meetings stay in step (see the previous section). With Windows, or if you’d rather not sync, move meetings with .shiyin bundles: export the whole meeting (.shiyin) from the meeting screen on your iPhone, send it with AirDrop, mail or Files, and import it in Shiyin on the computer (on a Mac you can also drag it into the window). The recording, transcript, speaker names, notes and your own notes all come along. It works the other way round too.</p>' },
         { id: 'privacy', h2: 'What is sent', body: '<p>Recordings, transcripts and notes on the iPhone are stored in Shiyin’s own space. With Cloud Processing on, the server you sign in to receives:</p>' + ul([
           'Recordings, uploaded for transcription and deleted from the server afterwards.',
           'For notes, questions and transcript correction: the transcript text, your own notes and the glossary.',
@@ -1095,12 +1092,12 @@ export const docBySlug = (slug) => DOCS.find((d) => d.slug === slug);
 
 // ── 主題和小頁（docs/website.md §19）：一個主題一個總覽頁（/guides/<主題>/），底下一頁講一件事的小頁（/guides/<主題>/<小頁>/）。
 // 小頁的內容從上面 DOCS 的段落搬：from 是 [舊的頁, 段落 id]；只有一段時 h1 就是那一段的標題，好幾段時寫 h1、每段變成 h2。
-// desc 是一句話的說明：小頁的開頭、總覽和指南首頁的卡片、搜尋結果都用它。
+// desc 是一句話的說明：小頁的開頭、主題總覽的清單、搜尋結果都用它。
 const P = (slug, from, zh, en) => ({ slug, from: from.map((f) => f.split('.')), zh, en });
 
 export const TOPICS = [
   {
-    id: 'getting-started', icon: 'start',
+    id: 'getting-started',
     zh: { name: '開始使用', lead: '下載、安裝、第一次打開要做的事，大約五分鐘。' },
     en: { name: 'Getting started', lead: 'Download, install and set up Shiyin. It takes about five minutes.' },
     pages: [
@@ -1111,7 +1108,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'recording', icon: 'mic',
+    id: 'recording',
     zh: { name: '錄音', lead: '錄現場或線上會議，邊錄邊看逐字稿、做筆記；不用派機器人加入會議。' },
     en: { name: 'Recording', lead: 'Record in-person or online meetings and follow the transcript as you go, with no bot joining the call.' },
     pages: [
@@ -1126,7 +1123,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'transcription', icon: 'wave',
+    id: 'transcription',
     zh: { name: '轉錄', lead: '停止錄音後，拾音在這台電腦上重新轉錄一次、分出說話者，比即時逐字稿準。' },
     en: { name: 'Transcription', lead: 'After you stop, Shiyin transcribes the recording again on your computer and tells the speakers apart. It’s more accurate than the live transcript.' },
     pages: [
@@ -1140,7 +1137,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'notes', icon: 'doc',
+    id: 'notes',
     zh: { name: '會議紀錄', lead: '轉錄完自動整理成摘要、決議、待辦和未決問題，每一條都能點回錄音聽原話；也可以直接問會議。' },
     en: { name: 'Meeting notes', lead: 'Once transcribed, the meeting becomes a summary, decisions, action items and open questions, each linked back to the recording. You can also ask your meetings questions.' },
     pages: [
@@ -1155,7 +1152,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'organize', icon: 'folder',
+    id: 'organize',
     zh: { name: '整理和分享', lead: '會議多了，用資料夾整理、讓拾音自動歸類；要給別人時匯出、分享或用 email 寄出。' },
     en: { name: 'Organize and share', lead: 'Keep meetings in folders or let Shiyin file them, and export, share or email them when someone else needs them.' },
     pages: [
@@ -1171,7 +1168,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'account', icon: 'building',
+    id: 'account',
     zh: { name: '公司和帳號', lead: '登入拾音雲端，轉錄、整理可以交給雲端；公司也可以架自己的拾音伺服器，員工登入後資料不出公司。不登入也能用所有本機的功能。' },
     en: { name: 'Company and account', lead: 'Sign in to Shiyin Cloud to hand transcription and notes to the cloud, or to your company’s own Shiyin server so everything stays inside the company. Without signing in, every local feature still works.' },
     pages: [
@@ -1185,7 +1182,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'privacy', icon: 'lock',
+    id: 'privacy',
     zh: { name: '隱私和資料', lead: '錄音、轉錄、說話者辨識都在你的電腦上完成；只有你選的整理工具會收到文字。' },
     en: { name: 'Privacy and data', lead: 'Recording, transcription and speaker identification all happen on your computer; only the summarizer you choose receives text.' },
     pages: [
@@ -1196,7 +1193,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'iphone', icon: 'phone',
+    id: 'iphone',
     zh: { name: 'iPhone 版', lead: 'iPhone 版怎麼錄、怎麼登入和打開雲端處理、額度和訂閱、iCloud 和跟電腦互通。' },
     en: { name: 'iPhone', lead: 'Recording on iPhone, signing in and turning on Cloud Processing, allowances and subscriptions, iCloud and working with your computer.' },
     pages: [
@@ -1209,7 +1206,7 @@ export const TOPICS = [
     ],
   },
   {
-    id: 'reference', icon: 'book',
+    id: 'reference',
     zh: { name: '參考', lead: '快捷鍵、Windows 版不同的地方，和遇到狀況時的解法。' },
     en: { name: 'Reference', lead: 'Keyboard shortcuts, how the Windows version differs, and fixes for common problems.' },
     pages: [
@@ -1221,22 +1218,7 @@ export const TOPICS = [
   },
 ];
 
-// 主題的單色小圖示（細線、跟字同色）；教學文章那組也一個
 if (!RECORDS) for (const topic of TOPICS) if (topic.pages) topic.pages = topic.pages.filter((p) => !p.unreleased);
-
-const ICONS = {
-  start: '<path d="M4 17V3.5M4 4h9.5l-1.8 3 1.8 3H4"/>',
-  mic: '<path d="M10 2.8a2.6 2.6 0 0 1 2.6 2.6v4.2a2.6 2.6 0 0 1-5.2 0V5.4A2.6 2.6 0 0 1 10 2.8zM5 9.6a5 5 0 0 0 10 0M10 14.6v2.8"/>',
-  wave: '<path d="M3 10h1.5M6 7v6M9 4.5v11M12 7.5v5M15 6v8M17.5 10H17"/>',
-  doc: '<path d="M5.5 2.8h6.2l3.3 3.3v10.6a.6.6 0 0 1-.6.6H5.5a.6.6 0 0 1-.6-.6V3.4a.6.6 0 0 1 .6-.6zM11.5 2.8v3.5H15M7.5 10h5M7.5 13h5"/>',
-  folder: '<path d="M2.8 5.2c0-.9.7-1.6 1.6-1.6h3.4l1.7 1.9h6.1c.9 0 1.6.7 1.6 1.6v7.5c0 .9-.7 1.6-1.6 1.6H4.4c-.9 0-1.6-.7-1.6-1.6z"/>',
-  building: '<path d="M4 17V4.2c0-.4.3-.7.7-.7h6.6c.4 0 .7.3.7.7V17M12 8h3.3c.4 0 .7.3.7.7V17M2.8 17h14.4M6.5 6.5h2.5M6.5 9.5h2.5M6.5 12.5h2.5"/>',
-  lock: '<rect x="4.5" y="8.8" width="11" height="8" rx="1.8"/><path d="M7 8.8V6.6a3 3 0 0 1 6 0v2.2"/>',
-  phone: '<rect x="5.5" y="2.2" width="9" height="15.6" rx="2"/><path d="M8.8 15.2h2.4"/>',
-  book: '<path d="M10 5.2C8.5 4 6.4 3.5 3.5 3.6v11.6c2.9-.1 5 .4 6.5 1.6 1.5-1.2 3.6-1.7 6.5-1.6V3.6c-2.9-.1-5 .4-6.5 1.6zM10 5.2v11.6"/>',
-  articles: '<path d="M3.5 4.5h9v11.3a.7.7 0 0 1-.7.7H5a1.5 1.5 0 0 1-1.5-1.5zM12.5 7.5h3v8a1.5 1.5 0 0 1-3 0M6 7.5h4M6 10.5h4M6 13.5h2.5"/>',
-};
-export const topicIcon = (name) => `<svg class="docs-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
 
 // 主題、小頁有中文、英文；日文先連到英文（§19）
 const docLang = (lang) => (DOC_LANGS.includes(lang) ? lang : 'en');
@@ -1244,6 +1226,9 @@ export const topicById = (id) => TOPICS.find((t) => t.id === id);
 
 /** 主題總覽的網址（首頁的「了解細節」連 recording、transcription、notes、organize、privacy、account）；日文回傳英文 */
 export function docPath(lang, slug) {
+  const [id, page] = slug.split('/'), topic = topicById(id);
+  // 打錯的主題、小頁在建置時就停下來（不然頁面上是一個打不開的連結）
+  if (!topic || (page && !topic.pages.some((x) => x.slug === page))) throw new Error(`指南沒有這一頁：${slug}`);
   return `${content[docLang(lang)].prefix}/guides/${slug}/`;
 }
 /** 小頁的網址 */
@@ -1306,14 +1291,13 @@ const searchBox = (lang, big = false) => {
 </div>`;
 };
 
-/** 左邊的面板：搜尋框、每個主題一個可以收合的 <details>（目前的主題打開）；手機上收成內容上面的下拉。
- *  search：指南首頁上面已經有大的搜尋框，面板裡就不放 */
-export function docsSidebar(lang, current, { search = true } = {}) {
+/** 左邊的目錄：搜尋框、每個主題一個可以收合的 <details>（目前的主題打開）；手機上收成內容上面的下拉 */
+export function docsSidebar(lang, current) {
   const ui = DOCS_UI[lang];
   const order = guideOrder(lang);
   const open = topicOf(lang, current);
   const link = (i) => `<a href="${i.href}"${i.key === current ? ' aria-current="page"' : ''}${i.english ? ' hreflang="en" lang="en"' : ''}>${i.label}</a>`;
-  const topics = [...TOPICS.map((t) => ({ id: t.id, icon: t.icon })), { id: 'articles', icon: 'articles' }].map(({ id, icon }) => {
+  const topics = [...TOPICS.map((t) => t.id), 'articles'].map((id) => {
     const items = order.filter((i) => i.topic === id);
     if (!items.length) return '';
     const overview = items.find((i) => i.overview);
@@ -1323,13 +1307,13 @@ export function docsSidebar(lang, current, { search = true } = {}) {
       ? `<a href="${overview.href}"${overview.key === current ? ' aria-current="page"' : ''}${overview.english ? ' hreflang="en" lang="en"' : ''}>${name}${overview.english ? `<span class="docs-tag">${ui.english}</span>` : ''}</a>`
       : `<span>${name}</span>`;
     return `<details class="docs-topic"${id === open ? ' open' : ''}>
-<summary>${topicIcon(icon)}${head}<i class="docs-chev" aria-hidden="true"></i></summary>
+<summary>${head}<i class="docs-chev" aria-hidden="true"></i></summary>
 <ul>${pages.map((i) => `<li>${link(i)}</li>`).join('')}</ul>
 </details>`;
   }).join('\n');
   const currentLabel = order.find((i) => i.key === current)?.label ?? ui.h1;
   return `<aside class="docs-panel">
-${search ? searchBox(lang) : ''}
+${searchBox(lang)}
 <nav class="docs-topics" aria-label="${ui.menu}">
 ${topics}
 </nav>
@@ -1337,7 +1321,7 @@ ${topics}
 <details class="docs-menu">
 <summary><span class="docs-menu-label">${ui.menu}</span><span class="docs-menu-current">${currentLabel}</span></summary>
 <div class="docs-menu-body">
-${search ? searchBox(lang) : ''}
+${searchBox(lang)}
 <nav class="docs-topics" aria-label="${ui.menu}">
 ${topics}
 </nav>
@@ -1361,11 +1345,11 @@ ${link(order[i + 1], 'next', ui.next)}
 </nav>`;
 }
 
-/** 麵包屑：指南 › 主題 › 這一頁（最後一個不連） */
+/** 麵包屑：指南／主題／這一頁（最後一個不連） */
 export function docsCrumbs(lang, trail) {
   const ui = DOCS_UI[lang];
   const parts = [{ name: ui.h1, href: `${content[lang].prefix}/guides/` }, ...trail];
-  return `<nav class="crumbs" aria-label="${ui.crumbs}">${parts.map((p, i) => (i < parts.length - 1 && p.href ? `<a href="${p.href}">${p.name}</a>` : `<span>${p.name}</span>`)).join('<span aria-hidden="true">›</span>')}</nav>`;
+  return `<nav class="crumbs" aria-label="${ui.crumbs}">${parts.map((p, i) => (i < parts.length - 1 && p.href ? `<a href="${p.href}">${p.name}</a>` : `<span>${p.name}</span>`)).join('<span aria-hidden="true">/</span>')}</nav>`;
 }
 
 /** 這一頁的小標題（右邊的「這一頁」）：兩個以上才出現 */

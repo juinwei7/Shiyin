@@ -10,11 +10,11 @@ if (platform) {
   }
   for (const el of document.querySelectorAll('[data-on]')) el.hidden = !el.dataset.on.split(' ').includes(platform);
   for (const el of document.querySelectorAll('[data-off]')) el.hidden = el.dataset.off.split(' ').includes(platform);
-  // 下載區自己平台的卡片排第一、標「你正在用」（§26.4）
+  // 下載區自己平台的那一台標「你正在用」。排第一只在第一屏的按鈕也換了的時候（§22.2）：用 Mac 的、看 iPhone 頁的不搬（§26.4）
   for (const list of document.querySelectorAll('.platforms')) {
     const card = list.querySelector(`[data-platform="${platform}"]`);
     if (!card) continue;
-    list.prepend(card);
+    if (platform !== 'mac' && list.firstElementChild.dataset.platform !== 'iphone') list.prepend(card);
     card.querySelector('.platform-you').hidden = false;
   }
 }
