@@ -85,7 +85,7 @@ struct SubtitleLine: Identifiable, Equatable {
     var secondary: String?
     var volatile = false
 
-    /// 往上捲看得到多久以前的（使用者 2026-12-25：「保留近五分鐘就好」），更早的在錄音畫面看
+    /// 往上捲看得到多久以前的（GitHub PR #79，luketou），更早的在錄音畫面看
     static let historySeconds = 300.0
 
     /// 留在字幕視窗裡的：從最新一句往回 5 分鐘。since：正在往回看，從這一句開始的都留著，上面的字才不會一直不見、畫面往上跳

@@ -663,7 +663,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 - 選了 claude、codex 卻找不到（R35.4）：「這台 Mac 找不到 claude。沒有在用 Claude Code 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」」（codex 同樣的寫法；有 Claude 桌面版時見 §37.3）。
 - DEBUG：啟動參數 `-debugNoCLI YES` 當成找不到 claude、codex（在裝了 CLI 的電腦上測）；`-llmProvider ""` 當成沒選過（設定跟使用者的拾音共用，不能刪使用者的設定）。
 
-### 19.7 CLI 的模型清單（R179，2026-12-25，先做 Mac）
+### 19.7 CLI 的模型清單（R179，GitHub PR #78，先做 Mac）
 
 - 設定頁「選擇」用 `LLMClient.listModelChoices`（代號、名稱、建議）。每次打開都重新問；問的時候先顯示上次的，問不到留著上次的。
 - Claude Code（2.1.357 實測，約 1 秒）：沒有列模型的子指令。用 `claude -p --input-format stream-json --output-format stream-json --verbose`，stdin 送一行 `{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}` 就關掉；`control_response` 裡的 `models` 有 `value`（`--model` 收的）、`displayName`、`overflow`（較舊的）。不送提示詞，不花額度。`opus`、`sonnet` 這種代號一直指到最新的，選了之後新版出來不用改。`default` 不列（留空就是預設）。加 `disableAllHooks`，打開選單不會跑使用者的 hooks。
@@ -4121,7 +4121,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 - `SubtitlePanel`（`NSPanel`，同 §57.1 的 `IslandPanel`：`.borderless`、`.nonactivatingPanel`，加 `.resizable`；`canBecomeKey`、`canBecomeMain` false；`level = .statusBar`；`collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`；`isMovableByWindowBackground = true`；背景透明；`sharingType = .none`，DEBUG `-debugIslandCapture YES` 時 `.readOnly`）。最小 360×72；第一次放在 `NSScreen.main` 的 `visibleFrame` 下方置中（寬 720、高 120、離下緣 80）；之後照 autosave 的位置（不在任何螢幕上時放回預設）。
 - 內容（`SubtitleView`）：黑色 72% 不透明、圓角 14 的底，內距 14×18；白字。放最近 5 分鐘定稿的句子加辨識中的那一句，平常停在最下面（最新的）；每句照顯示方式：主要的那一行 `subtitleFontSize`，次要的那一行 0.62 倍、白色 60%；只看翻譯只放譯文。不翻譯（中文會議、翻譯關著）時是即時逐字稿原文。還沒有字時灰字「等有人說話…」。
-- 往回捲（2026-12-25）：往上捲就停在那裡看之前的字幕，不會被新的字拉回去；這時最下面固定一行放辨識中的字，照樣一直更新，旁邊有「回到最新」。按它、或自己捲到底，就再跟著最新的。`SubtitleLine.recent` 只留從最新一句往回 5 分鐘（`historySeconds`）；正在往回看時，看到的那一句以後的都先留著，上面的字才不會一直不見、畫面往上跳。更早的在錄音畫面看。
+- 往回捲（GitHub PR #79）：往上捲就停在那裡看之前的字幕，不會被新的字拉回去；這時最下面固定一行放辨識中的字，照樣一直更新，旁邊有「回到最新」。按它、或自己捲到底，就再跟著最新的。`SubtitleLine.recent` 只留從最新一句往回 5 分鐘（`historySeconds`）；正在往回看時，看到的那一句以後的都先留著，上面的字才不會一直不見、畫面往上跳。更早的在錄音畫面看。
 - 滑過時（真的滑鼠）右上角出現「A−」「A+」「✕」（白色 70%、24 pt 的圓形按鈕）：調字的大小（每次 2）、關掉（`subtitleWindow = false`）。
 - `SubtitleView` 只看 `recorder.liveLines`、`volatileText`、`LiveTranslator` 的 `translations`、`volatile`；在自己的視窗裡，主視窗不會跟著重排。
 - 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消；設定頁截圖快捷鍵下面一行「錄音中按 ⌃⌥⌘T 打開或收起字幕視窗（在其他 app 裡也能用）」，`subtitleHotKey` 預設開）。

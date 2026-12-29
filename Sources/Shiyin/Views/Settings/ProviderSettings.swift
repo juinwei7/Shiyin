@@ -416,21 +416,22 @@ struct ProviderSettings: View {
                     .frame(width: 300, alignment: .leading)
                     .padding(14)
             } else {
-                let recommended = availableModels.filter(\.recommended)
+                // 建議的不在下面再列一次
+                let recommended = availableModels.filter(\.recommended), others = availableModels.filter { !$0.recommended }
                 let named = availableModels.contains { $0.name != $0.id }
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !recommended.isEmpty {
                             modelListHeader("建議")
                             ForEach(recommended, id: \.id, content: modelRow)
-                            modelListHeader("全部")
+                            if !others.isEmpty { modelListHeader("其他") }
                         }
-                        ForEach(availableModels, id: \.id, content: modelRow)
+                        ForEach(others, id: \.id, content: modelRow)
                     }
                     .padding(6)
                 }
                 .frame(width: named ? 420 : 300,
-                       height: min(320, CGFloat(availableModels.count + (recommended.isEmpty ? 0 : recommended.count + 2)) * 24 + 16))
+                       height: min(320, CGFloat(availableModels.count + (recommended.isEmpty ? 0 : 2)) * 24 + 16))
             }
         }
     }
