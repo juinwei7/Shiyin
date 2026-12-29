@@ -618,12 +618,15 @@ enum DebugControl {
                    "recording": model.recorder.isRecording], to: args[1])
         case "meetingaction": RecordingIsland.isEnabled ? RecordingIsland.shared.perform(args[1]) : MeetingPromptPanel.shared.perform(args[1])
         // 即時翻譯、字幕視窗（design §106.8）
-        case "subtitle":   // subtitle on|off|toggle|hotkey|wheel <點>
+        case "subtitle":   // subtitle on|off|toggle|hotkey|wheel <點>|drag <x> <y> <dx> <dy>
             switch args.count > 1 ? args[1] : "toggle" {
             case "on": model.setSubtitles(true)
             case "off": model.setSubtitles(false)
             case "hotkey": GlobalHotKey.shared.fireSubtitle()   // 等於在別的 app 按 ⌃⌥⌘T
             case "wheel": if args.count > 2, let points = Int32(args[2]) { SubtitlePanel.shared.wheel(points) }   // 在字幕上捲滾輪幾點，正的往上
+            case "drag":   // 在字幕視窗的 (x, y) 按下、拖 (dx, dy)
+                let n = args.dropFirst(2).compactMap(Double.init)
+                if n.count == 4 { Task { await SubtitlePanel.shared.drag(from: NSPoint(x: n[0], y: n[1]), by: CGSize(width: n[2], height: n[3])) } }
             default: model.toggleSubtitles()
             }
         case "translationdisplay":   // translationdisplay translationFirst|originalFirst|translationOnly

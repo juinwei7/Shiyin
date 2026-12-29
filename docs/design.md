@@ -4143,7 +4143,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 ### 106.8 DEBUG、驗證
 
 - 啟動參數 `-liveTranslation YES`、`-translationDisplay translationOnly`、`-subtitleWindow YES`（只在這次有效）。`-debugFakeTranslation YES`：不叫系統，譯文是「[譯] 原文」。
-- `state` 多 `liveTranslation`（`enabled`、`available`、`status`、`translated`、`pending`、`volatile`、`offer`（第一次問的提示列有沒有出現））、`subtitle`（`visible`、`frame`、`lines`（字幕上的字））、`transcriptTranslation`（`meetingId`、`done`、`total`、`status`）。指令：`subtitle on|off|toggle`、`translationdisplay <方式>`、`translationoffer <yes|no>`（按提示列的按鈕）、`exporttranscript <id> <格式> <輸出> [translate]`。
+- `state` 多 `liveTranslation`（`enabled`、`available`、`status`、`translated`、`pending`、`volatile`、`offer`（第一次問的提示列有沒有出現））、`subtitle`（`visible`、`frame`、`lines`（字幕上的字））、`transcriptTranslation`（`meetingId`、`done`、`total`、`status`）。指令：`subtitle on|off|toggle`、`subtitle wheel <點>`（捲動，正的往上）、`subtitle drag <x> <y> <dx> <dy>`（按下、拖、放開走真的事件，游標位置用給的；第一步用來記起點，所以視窗移的是 11/12）、`translationdisplay <方式>`、`translationoffer <yes|no>`（按提示列的按鈕）、`exporttranscript <id> <格式> <輸出> [translate]`。
 - 驗證：
   - 錄音：中文介面、英文會議、`record-sim` 英文錄音 1 倍速；三種顯示方式各截一次錄音畫面；`volatile` 有字（辨識中的那一行有翻譯）；第一次問的提示列（暫存的 bundle id 裡 `liveTranslationAsked` 沒設）按「翻譯」後開關打開、提示列收起。
   - 字幕：`-debugIslandCapture YES` 截字幕視窗；`lines` 跟錄音畫面最後幾句一樣；停止錄音後 `visible` false，下次錄音自動出現。

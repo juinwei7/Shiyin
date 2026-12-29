@@ -25,7 +25,41 @@ final class SubtitlePanel {
         panel?.setFrameOrigin(NSPoint(x: origin.x + delta.width, y: origin.y + delta.height))
     }
 
+    /// 拖曳用的游標位置（螢幕座標）
+    static var mouseLocation: NSPoint {
+        #if DEBUG
+        if let debugMouse { return debugMouse }
+        #endif
+        return NSEvent.mouseLocation
+    }
+
     #if DEBUG
+    private static var debugMouse: NSPoint?
+
+    /// 驗證：在字幕視窗的 (x, y)（左上角算起）按下，分 12 步拖 (dx, dy)（往右、往下是正的）再放開。事件都排進佇列，同真的拖曳，
+    /// 只有游標的位置用給的，不動真的滑鼠
+    func drag(from point: NSPoint, by delta: CGSize) async {
+        guard let panel else { return }
+        let start = panel.convertPoint(toScreen: NSPoint(x: point.x, y: panel.frame.height - point.y))
+        func post(_ type: NSEvent.EventType, _ mouse: NSPoint) async {
+            Self.debugMouse = mouse
+            if let event = NSEvent.mouseEvent(with: type, location: panel.convertPoint(fromScreen: mouse), modifierFlags: [],
+                                              timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                                              context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) {
+                NSApp.postEvent(event, atStart: false)
+            }
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        await post(.leftMouseDown, start)
+        for step in 1...12 {
+            let part = CGFloat(step) / 12
+            await post(.leftMouseDragged, NSPoint(x: start.x + delta.width * part, y: start.y - delta.height * part))
+        }
+        await post(.leftMouseUp, NSPoint(x: start.x + delta.width, y: start.y - delta.height))
+        try? await Task.sleep(for: .milliseconds(100))
+        Self.debugMouse = nil
+    }
+
     /// 驗證：直接給捲動區一個滾輪事件
     func wheel(_ points: Int32) {
         func scrollView(_ view: NSView) -> NSScrollView? {
@@ -190,7 +224,7 @@ struct SubtitleView: View {
         .contentShape(RoundedRectangle(cornerRadius: 14))
         .onHover { hovering = $0 }
         .gesture(DragGesture(minimumDistance: 2).onChanged { _ in
-            let mouse = NSEvent.mouseLocation
+            let mouse = SubtitlePanel.mouseLocation
             if dragStart == nil, let frame = SubtitlePanel.shared.frame { dragStart = (mouse, frame.origin) }
             guard let start = dragStart else { return }
             SubtitlePanel.shared.move(by: CGSize(width: mouse.x - start.mouse.x, height: mouse.y - start.mouse.y), from: start.origin)
