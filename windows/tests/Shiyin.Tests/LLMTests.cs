@@ -675,6 +675,20 @@ public sealed class LLMTests : IDisposable
             (string)obj["message"]!["content"]!);
     }
 
+    /// <summary>agy 1.6.4 的 response 是兩份 JSON 接在一起、沒有 structured_output 時取第一份（同 Mac 的 testAgyResponseWithTwoObjectsUsesTheFirst）</summary>
+    [Theory]
+    [InlineData("""{"a":"ok"}""" + "\n" + """{"a":"{\"a\":\"ok\"}"}""" + "\n", """{"a":"ok"}""")]
+    [InlineData("""好的：{"a":"字串裡的 } 和 \" 不算"} 完成""", """{"a":"字串裡的 } 和 \" 不算"}""")]
+    [InlineData("""{不是 JSON} {"a":"b"}""", """{"a":"b"}""")]
+    [InlineData("""{"list":[{"a":"b"}""", null)]   // 被截斷：不拿裡面的小物件
+    [InlineData("""{"a":"b"}{"a":""", """{"a":"b"}""")]
+    [InlineData("沒有 JSON", null)]
+    public void AgyResponseWithTwoObjectsUsesTheFirst(string response, string? expected)
+    {
+        var line = new JsonObject { ["event"] = "result", ["result"] = new JsonObject { ["status"] = "SUCCESS", ["response"] = response } }.ToJsonString();
+        Assert.Equal(expected, AgyCli.Parse(line).Output);
+    }
+
     /// <summary>agy 的結果（M§95.1）：最後一行 result；SUCCESS 取 structured_output，沒有就從 response 取 JSON；其他狀態取 error</summary>
     [Fact]
     public void AgyParsesTheResultLine()
@@ -685,7 +699,7 @@ public sealed class LLMTests : IDisposable
             + "{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"conversation_id\":\"" + id + "\",\"structured_output\":{\"title\":\"週會\"},\"response\":\"x\"}}\r\n");
         Assert.Equal(new AgyCli.Parsed("{\"title\":\"\\u9031\\u6703\"}", null, id), success);
         Assert.Equal("週會", (string)JsonNode.Parse(success.Output!)!["title"]!);
-        // structured_output 沒有：從 response 取第一個 { 到最後一個 }
+        // structured_output 沒有：從 response 取第一個完整的 JSON 物件
         var fromResponse = AgyCli.Parse("""{"event":"result","result":{"status":"SUCCESS","conversation_id":"","response":"好的：\n```json\n{\"title\":\"t\"}\n```"}}""");
         Assert.Equal(new AgyCli.Parsed("{\"title\":\"t\"}", null, null), fromResponse);
         // 不是 JSON 物件（字串、null）都不算

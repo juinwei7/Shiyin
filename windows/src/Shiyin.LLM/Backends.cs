@@ -750,12 +750,33 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
             return new Parsed(Error: Str(result["error"]) is { Length: > 0 } e ? e : status, ConversationId: conversation);
         string? output = null;
         if (result["structured_output"] is JsonObject or JsonArray) output = result["structured_output"]!.ToJsonString();
-        else if (Str(result["response"]) is { } response)
-        {
-            var json = OpenAICompatibleApi.ExtractJson(response);
-            if (Json(json) is not null) output = json;
-        }
+        else if (Str(result["response"]) is { } response) output = FirstJsonObject(response);
         return new Parsed(output, output is null ? L.T("agy 沒有回傳 JSON") : null, conversation);
+    }
+
+    /// <summary>回應裡第一個完整的 JSON 物件（同 Mac 的 firstJSONObject，M§95.1）。agy 1.6.4 的 response 常是模型的回答後面再接一份結構化結果，
+    /// 取第一個「{」到最後一個「}」會把兩份黏在一起。括號沒有收完（被截斷）是 null，不拿裡面的小物件充數</summary>
+    internal static string? FirstJsonObject(string text)
+    {
+        for (var start = text.IndexOf('{'); start >= 0;)
+        {
+            int depth = 0, end = -1;
+            bool inString = false, escaped = false;
+            for (var i = start; i < text.Length && end < 0; i++)
+            {
+                var c = text[i];
+                if (escaped) escaped = false;
+                else if (inString) { if (c == '\\') escaped = true; else if (c == '"') inString = false; }
+                else if (c == '"') inString = true;
+                else if (c == '{') depth++;
+                else if (c == '}' && --depth == 0) end = i;
+            }
+            if (end < 0) return null;
+            var json = text[start..(end + 1)];
+            if (Json(json) is not null) return json;
+            start = text.IndexOf('{', end + 1);
+        }
+        return null;
     }
 
     /// <summary>agy 沒有不留紀錄的參數，每次都會把整段對話存進 %USERPROFILE%\.gemini\antigravity-cli（D204）：只刪這次的對話檔和 brain 資料夾。
