@@ -153,8 +153,8 @@ export const enterprise = {
   },
 
   en: {
-    title: 'Shiyin Enterprise | Transcribe and summarize meetings on your own server',
-    description: 'Run a Shiyin server on your own hardware. Employees keep using Shiyin on Mac and Windows; recordings are transcribed on your GPUs and summarized with the model you choose, and colleagues can share meetings. A company glossary, Google Workspace sign-in, an admin console and audit log. Meeting data stays in-house.',
+    title: 'Shiyin Enterprise: Meeting Transcription on Your Own Server',
+    description: 'A self-hosted meeting transcription server: recordings run on your own GPUs, notes use the model you choose, with SSO, an admin console and an audit log.',
     navLabel: 'Enterprise',
     mailSubject: 'Shiyin Enterprise inquiry',
     button: 'Email us',

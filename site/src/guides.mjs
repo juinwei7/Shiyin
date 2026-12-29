@@ -12,13 +12,25 @@ const BREEZE_NEWS = 'https://inside.com.tw/article/38853-mediatek-research-mr-br
 const GITHUB = 'https://github.com/juinwei7/Shiyin';
 const APPLE_CK_ENCRYPTED = 'https://developer.apple.com/documentation/cloudkit/ckrecord/encryptedvalues';
 const APPLE_ICLOUD_SECURITY = 'https://support.apple.com/zh-tw/102651';
-// 比較頁的來源（2026-10-21 查證）
+// 比較頁的來源（2026-12-29 查證）
 const SRC = {
   notta: 'https://www.notta.ai/zh-tw/pricing',
   otter: 'https://otter.ai/pricing',
   granola: 'https://www.granola.ai/pricing',
   granolaSecurity: 'https://www.granola.ai/security',
   yating: 'https://asr.yating.tw/',
+  yatingApp: 'https://apps.apple.com/tw/app/id1343659994',
+  nottaLanguages: 'https://www.notta.ai/zh-tw/multilingual-transcription',
+  nottaDesktop: 'https://www.notta.ai/en/features/bot-free',
+  notion: 'https://www.notion.com/pricing',
+  notionNotes: 'https://www.notion.com/help/how-to-use-notion-notetaker',
+  notionPrivacy: 'https://www.notion.com/help/notion-notetaker-security-and-privacy',
+  teams: 'https://support.microsoft.com/en-us/teams/meetings/start-stop-and-download-live-transcripts-in-microsoft-teams-meetings',
+  teamsRecap: 'https://support.microsoft.com/en-us/teams/copilot/catch-up-on-meetings-with-microsoft-365-copilot-in-teams',
+  macwhisper: 'https://www.macwhisper.com/',
+  meetilyPricing: 'https://meetily.ai/pricing',
+  anarlogRepo: 'https://github.com/fastrepl/anarlog',
+  minutesRepo: 'https://github.com/silverstein/minutes',
   meetily: 'https://meetily.ai/llms.txt',
   meetilyRepo: 'https://github.com/Zackriya-Solutions/meetily',
   anarlog: 'https://anarlog.so/pricing',
@@ -224,8 +236,8 @@ ${table(['方法', '要做什麼', '缺點'], [
       ],
     },
     en: {
-      title: 'How to Record Zoom, Teams and Google Meet on a Mac (No BlackHole, No Bot) | Shiyin',
-      description: 'Four ways to record online meetings on a Mac compared: built-in recording, BlackHole, meeting bots, and capturing the system audio directly with a live transcript.',
+      title: 'How to Record Zoom, Teams and Google Meet on a Mac | Shiyin',
+      description: 'Four ways to record online meetings on a Mac, compared: built-in recording, BlackHole, meeting bots, and capturing system audio with a live transcript.',
       h1: 'How to record Zoom, Teams and Google Meet on a Mac',
       lead: 'Recording the other side of a call on a Mac used to mean installing a virtual audio driver like BlackHole. macOS now lets apps capture the computer’s audio directly. Here is how the common methods compare, and how to record with a live transcript in Shiyin.',
       body: `
@@ -272,12 +284,12 @@ ${table(['Method', 'What you do', 'Downsides'], [
   {
     slug: 'mandarin-english-transcription',
     published: '2026-10-21',
-    updated: '2026-11-18',
+    updated: '2026-12-29',
     zh: {
-      title: '中英夾雜的會議逐字稿怎麼轉才準？在 Mac 本機用 Breeze ASR 25｜拾音 Shiyin',
-      description: '台灣會議常常中文夾英文，一般語音辨識容易把英文聽成中文字。這篇整理 Breeze ASR 25 和 Whisper 的錯誤率比較，以及在 Mac 上用它轉錄、校正專有名詞的方法。',
+      title: '中英夾雜的會議逐字稿怎麼轉才準？Breeze ASR 25 和 Whisper 比較｜拾音 Shiyin',
+      description: '台灣會議常常中文夾英文，一般語音辨識容易把英文聽成中文字。這篇整理 Breeze ASR 25 和 Whisper 的錯誤率比較，以及在 Mac、Windows 上用它轉錄、校正專有名詞的方法。',
       h1: '中英夾雜的會議逐字稿怎麼轉才準',
-      lead: '台灣的會議常常一句話裡夾英文，語音辨識很容易把英文聽成中文字。這篇說明原因、Breeze ASR 25 改善了多少，以及在 Mac 上用它轉錄的方法。',
+      lead: '台灣的會議常常一句話裡夾英文，語音辨識很容易把英文聽成中文字。這篇說明原因、Breeze ASR 25 改善了多少，以及在 Mac、Windows 上用它轉錄的方法。',
       body: `
 <h2>為什麼中英夾雜容易轉錯</h2>
 <p>多數語音辨識模型的訓練資料以單一語言為主。一句中文講到一半換成英文，模型常常照前面的語言繼續猜，把「deploy」寫成發音相近的中文字，或乾脆換成中文的說法。產品名、縮寫、人名這類訓練資料裡少見的詞，錯得更多。</p>
@@ -285,17 +297,18 @@ ${table(['Method', 'What you do', 'Downsides'], [
 <h2>Breeze ASR 25 是什麼</h2>
 <p>Breeze ASR 25 是聯發創新基地（MediaTek Research）在 2025 年 6 月開源的語音辨識模型，以 OpenAI 的 Whisper large-v2 為基礎，加強台灣中文和中英夾雜，授權是 Apache 2.0（<a href="${BREEZE}">Hugging Face 模型頁</a>、<a href="${BREEZE_NEWS}">INSIDE 報導</a>）。</p>
 <p>模型頁公布的錯誤率（WER，越低越好）：</p>
-${table(['測試資料', 'Whisper large-v2', 'Breeze ASR 25', '差別'], [
-  ['CSZS-zh-en（中英夾雜）', '29.49', '13.01', '少 56%'],
-  ['ASCEND（中英混合對話）', '21.14', '17.74', '少 16%'],
-  ['Common Voice 16 zh-TW（台灣中文）', '9.84', '7.97', '少 19%'],
+${table(['測試資料', 'Whisper large-v2', 'Whisper large-v3', 'Breeze ASR 25'], [
+  ['CSZS-zh-en（中英夾雜）', '29.49', '26.43', '13.01'],
+  ['ASCEND（中英混合對話）', '21.14', '23.22', '17.74'],
+  ['Common Voice 16 zh-TW（台灣中文）', '9.84', '8.95', '7.97'],
 ])}
-<p class="note">數字取自模型頁，2026 年 10 月查證。實際會議的準確度還會受收音距離、雜音、搶話影響。</p>
+<p>中英夾雜的那一組，Breeze ASR 25 的錯誤率比 large-v2 少 56%、比 large-v3 少 51%；中英混合對話少 16% 和 24%，台灣中文少 19% 和 11%。</p>
+<p class="note">數字取自模型頁，2026 年 12 月查證。實際會議的準確度還會受收音距離、雜音、搶話影響。</p>
 
-<h2>在 Mac 上用 Breeze ASR 25</h2>
-<p>模型本身要自己架環境才能跑。拾音把它包進 Mac app，用 whisper.cpp 在本機執行，不用裝 Python、Homebrew 或 ffmpeg：</p>
+<h2>在 Mac、Windows 上用 Breeze ASR 25</h2>
+<p>模型本身要自己架環境才能跑。拾音把它包進 Mac 和 Windows 的 app，用 whisper.cpp 在本機執行，不用裝 Python 或 ffmpeg：</p>
 <ol>
-<li><a href="/#download">下載拾音</a>，第一次打開時下載轉錄模型（約 1.7 GB）。</li>
+<li><a href="/#download">下載拾音</a>（Mac 或 Windows），第一次打開時下載轉錄模型（約 1.7 GB）。</li>
 <li>按「錄音」開始錄，或把已經錄好的音檔、影片（m4a、mp3、wav、mp4、mov 等）拖進視窗。</li>
 <li>停止後拾音在本機轉錄，逐字稿每一段都標上說話者和時間點。</li>
 </ol>
@@ -314,8 +327,8 @@ ${table(['測試資料', 'Whisper large-v2', 'Breeze ASR 25', '差別'], [
 `,
       faq: [
         ['一定要網路嗎？', '只有第一次下載模型時要。之後轉錄、分說話者都在本機，不需要網路。'],
-        ['可以只用 macOS 內建的辨識嗎？', '可以，在設定裡改用 macOS 內建辨識，不用下載模型、速度快很多，但不會參考詞彙表，中英夾雜的準確度也比較差。'],
-        ['錄音會上傳嗎？', '不會。轉錄在你的 Mac 上完成，只有整理會議紀錄時，逐字稿的文字會送到你選的整理工具。'],
+        ['可以只用 macOS 內建的辨識嗎？', '可以，在 Mac 的設定裡改用 macOS 內建辨識，不用下載模型、速度快很多，但不會參考詞彙表，中英夾雜的準確度也比較差。'],
+        ['錄音會上傳嗎？', '預設不會。轉錄在你的電腦上完成，整理會議紀錄時，逐字稿的文字會送到你選的整理工具。自己選了用拾音雲端或公司的伺服器轉錄時，錄音才會上傳。'],
         ['支援台語嗎？', '目前不支援。我們試過聯發科開源的台語模型，準確度還不夠用在會議紀錄，有更好的模型會再評估。會議語言可以選中文、英文、日文、廣東話或韓文。'],
       ],
     },
@@ -324,7 +337,7 @@ ${table(['測試資料', 'Whisper large-v2', 'Breeze ASR 25', '差別'], [
   {
     slug: 'offline-transcription-mac',
     published: '2026-10-21',
-    updated: '2026-10-29',
+    updated: '2026-12-29',
     zh: {
       title: '會議錄音不想上傳？Mac 離線轉逐字稿的方法｜拾音 Shiyin',
       description: '大部分逐字稿服務要把錄音上傳到雲端。這篇說明在 Mac 上離線轉錄會議、分說話者的方法，哪些步驟會用到網路，以及完全不連網的設定。',
@@ -342,11 +355,12 @@ ${table(['測試資料', 'Whisper large-v2', 'Breeze ASR 25', '差別'], [
 ${table(['步驟', '在哪裡做', '要網路嗎'], [
   ['錄音', '你的 Mac', '不用'],
   ['錄音中的即時逐字稿', '你的 Mac（macOS 內建的語音辨識）', '不用'],
-  ['正式轉錄', '你的 Mac（whisper.cpp＋Breeze ASR 25）', '只有第一次下載模型時要'],
+  ['正式轉錄', '你的 Mac（whisper.cpp＋Breeze ASR 25；日文、韓文、廣東話用別的模型）', '只有第一次下載模型時要'],
   ['說話者辨識、記住聲紋', '你的 Mac', '不用'],
   ['整理會議紀錄、對會議提問', '你選的整理工具', '用 ChatGPT、Claude 或 API 時要；用本機的 Ollama、LM Studio，或選「不整理」就不用'],
 ])}
 <p>用 ChatGPT、Claude 或 API 整理時，送出去的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，錄音中有截圖時截圖也會一起送。錄音檔不會送出去。</p>
+<p>錄音檔只有在你自己打開下面這些功能時才會離開 Mac：用拾音雲端或公司的拾音伺服器轉錄、用 iCloud 同步（在裝置上加密後才上傳）、分享會議或匯出檔案。都不打開，錄音就只在這台 Mac。</p>
 
 <h2>完全不連網的設定</h2>
 <ol>
@@ -361,19 +375,22 @@ ${table(['步驟', '在哪裡做', '要網路嗎'], [
 <p>錄音、逐字稿、會議紀錄和聲紋都存在這台 Mac 的「~/Library/Application Support/Shiyin」裡。刪除的會議會先放進垃圾桶，30 天內可以還原。「輔助說明 → 回報問題…」只會附上版本和環境，不含會議內容。</p>
 <p>拾音是開源的（AGPL-3.0 授權），原始碼在 <a href="${GITHUB}">GitHub</a>，想確認它有沒有偷偷上傳資料，可以自己看。</p>
 
+<h2>用 Windows、iPhone 也可以嗎</h2>
+<p>Windows 11 可以：<a href="/windows/">拾音的 Windows 版</a>一樣在自己的電腦上轉錄，有 NVIDIA 或 AMD 顯示卡時比較快。iPhone 不行：<a href="/iphone/">iPhone 版</a>在手機上錄音、看即時逐字稿，正式轉錄要靠伺服器；想留在自己的裝置上，就把會議同步到 Mac 轉錄。</p>
+
 <h2>跟雲端服務比</h2>
-<p>雲端服務的好處是手機、網頁都能用，不用自己的電腦轉錄，也比較容易跟同事共用。離線轉錄的代價是要有一台夠力的 Mac（Apple Silicon、8 GB 以上記憶體），轉錄速度看電腦而定。</p>
+<p>雲端服務的好處是不用自己的電腦轉錄、在網頁上就能看，也比較容易跟同事一起編輯。離線轉錄的代價是要有一台夠力的 Mac（Apple Silicon、8 GB 以上記憶體），轉錄速度看電腦而定。各家工具在哪裡轉錄，看<a href="/guides/meeting-notes-apps-compared/">會議記錄工具比較</a>。</p>
 `,
       faq: [
         ['即時逐字稿會上傳嗎？', '不會。錄音中的即時逐字稿用的是 macOS 內建、在裝置上執行的語音辨識。'],
         ['聲紋會傳到哪裡嗎？', '不會。聲紋只存在這台 Mac，可以在設定裡查看、刪除，或整個關掉。'],
-        ['離線轉錄會比較不準嗎？', '不一定。拾音用的 Breeze ASR 25 針對台灣中文和中英夾雜訓練過，中英夾雜的錯誤率比原本的 Whisper 少約 56%。'],
+        ['離線轉錄會比較不準嗎？', '不一定。拾音用的 Breeze ASR 25 針對台灣中文和中英夾雜訓練過，在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少 56%（<a href="/guides/mandarin-english-transcription/">數字和來源</a>）。'],
         ['可以給同事看嗎？', '可以匯出成 Markdown、PDF、Word，或把整場會議打包成 .shiyin 傳給同事，對方用拾音雙擊就能匯入。'],
       ],
     },
     en: {
-      title: 'Local Meeting Transcription on a Mac: Transcribe Meetings Offline | Shiyin',
-      description: 'Most transcription services upload your recordings. Here is how to transcribe meetings and identify speakers entirely on your Mac, which steps use the internet, and how to set up a fully offline workflow.',
+      title: 'Local Meeting Transcription on a Mac, Fully Offline | Shiyin',
+      description: 'How to transcribe meetings and identify speakers entirely on your Mac: which steps need the internet, and how to set up a fully offline workflow.',
       h1: 'Local meeting transcription on a Mac',
       lead: 'Most transcription services upload your recordings to the cloud. If a meeting can’t leave your hands, the whole transcript can be made on your own Mac. Here is which steps stay offline and which use the internet.',
       body: `
@@ -392,7 +409,8 @@ ${table(['Step', 'Where', 'Internet?'], [
   ['Speaker identification and voiceprints', 'Your Mac', 'No'],
   ['Meeting notes and questions', 'The summarizer you choose', 'Yes with ChatGPT, Claude or an API; no with a local model in Ollama or LM Studio, or with “Don’t summarize”'],
 ])}
-<p>When notes are written with ChatGPT, Claude or an API, what’s sent is text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took during the meeting. The audio never leaves your Mac.</p>
+<p>When notes are written with ChatGPT, Claude or an API, what’s sent is text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took during the meeting. The audio isn’t sent.</p>
+<p>The recording leaves your Mac only if you turn on something that sends it: transcription on Shiyin Cloud or your company’s Shiyin server, iCloud sync (encrypted on the device first), or sharing or exporting a meeting. Leave those off and it stays on this Mac.</p>
 
 <h2>A fully offline setup</h2>
 <ol>
@@ -407,8 +425,11 @@ ${table(['Step', 'Where', 'Internet?'], [
 <p>Recordings, transcripts, notes and voiceprints are stored in ~/Library/Application Support/Shiyin on your Mac. Deleted meetings go to a trash you can restore from for 30 days. Help → Report a Problem only includes your version and setup, never meeting content.</p>
 <p>Shiyin is open source under the GNU AGPL-3.0. The code is on <a href="${GITHUB}">GitHub</a> if you want to check for yourself that nothing is uploaded.</p>
 
+<h2>What about Windows and iPhone?</h2>
+<p>Windows 11 works the same way: <a href="/en/windows/">Shiyin for Windows</a> transcribes on your own PC, faster with an NVIDIA or AMD graphics card. The <a href="/en/iphone/">iPhone app</a> records and shows a live transcript on the phone, but its final transcript is made on a server. To keep a phone recording local, sync the meeting to your Mac and transcribe it there.</p>
+
 <h2>Compared with cloud services</h2>
-<p>Cloud services work on phones and in the browser, don’t need a powerful computer, and make sharing with colleagues easier. Local transcription needs a capable Mac (Apple Silicon, 8 GB of memory or more), and its speed depends on that Mac.</p>
+<p>Cloud services work in the browser, don’t need a powerful computer, and make editing with colleagues easier. Local transcription needs a capable Mac (Apple Silicon, 8 GB of memory or more), and its speed depends on that Mac. See <a href="/en/guides/meeting-notes-apps-compared/">where each app transcribes</a>.</p>
 `,
       faq: [
         ['Is the live transcript uploaded?', 'No. The live transcript uses the speech recognition built into macOS, which runs on the device.'],
@@ -441,6 +462,7 @@ ${table(['処理', '場所', 'インターネット'], [
   ['議事録の作成、会議への質問', '選んだまとめツール', 'ChatGPT、Claude、API を使うときは必要。ローカルの Ollama、LM Studio、または「Don’t summarize」なら不要'],
 ])}
 <p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキスト（文字起こし、メモと用語集、会議のタイトルと日付）と、録音中に撮ったスクリーンショットです。録音ファイルは送られません。</p>
+<p>録音が Mac の外に出るのは、自分でオンにしたときだけです。拾音クラウドや会社の拾音サーバーでの文字起こし、iCloud 同期（端末で暗号化してからアップロード）、会議の共有や書き出しがこれにあたります。</p>
 
 <h2>オンライン会議もボットなしで録音</h2>
 <p>録音ソースを「Microphone + computer audio」にすると、Zoom、Teams、Google Meet の相手の声も録音されます。会議にボットを参加させる必要はなく、ほかの参加者の画面には何も表示されません。初めてコンピュータの音声を録音するとき、macOS が「システムオーディオ録音」の許可を求めるので、許可してください。</p>
@@ -469,9 +491,9 @@ ${table(['処理', '場所', 'インターネット'], [
   {
     slug: 'chatgpt-claude-meeting-notes',
     published: '2026-10-21',
-    updated: '2026-10-29',
+    updated: '2026-12-29',
     zh: {
-      title: '用 ChatGPT、Claude 訂閱整理會議記錄，不用再多付一份月費｜拾音 Shiyin',
+      title: '用 ChatGPT、Claude 整理會議記錄：用現有的訂閱就好｜拾音 Shiyin',
       description: '已經有 ChatGPT 或 Claude 的訂閱，就不一定要再訂會議記錄工具。這篇比較手動把逐字稿貼給 ChatGPT，和用拾音自動整理、每一條附時間點的差別。',
       h1: '用自己的 ChatGPT、Claude 訂閱整理會議記錄',
       lead: '很多人已經有 ChatGPT 或 Claude 的訂閱。與其再付一份會議記錄工具的月費，可以讓它們直接幫你整理。這篇比較手動貼逐字稿，和讓拾音自動整理的差別。',
@@ -496,14 +518,14 @@ ${table(['処理', '場所', 'インターネット'], [
 
 <h2>設定步驟</h2>
 <ol>
-<li>照官方說明安裝 Claude Code 或 Codex，在終端機登入一次。已經裝了 Codex 桌面版（Mac 上新版叫 ChatGPT）、在裡面登入過的話，拾音會直接用它附的 codex，不用另外安裝；只有 Claude 桌面版的話，還是要另外安裝 Claude Code，拾音的設定裡會附上安裝指令。</li>
+<li>照官方說明安裝 Claude Code 或 Codex，在終端機登入一次（Mac、Windows 都一樣）。已經裝了 Codex 桌面版（Mac 上新版叫 ChatGPT）、在裡面登入過的話，拾音會直接用它附的 codex，不用另外安裝；只有 Claude 桌面版的話，還是要另外安裝 Claude Code，拾音的設定裡會附上安裝指令。</li>
 <li>打開拾音的設定 → 整理工具，選 Claude Code 或 Codex。</li>
 <li>之後每場會議停止錄音，就會自動整理。</li>
 </ol>
-<p>沒有訂閱也可以用 API key（Anthropic、OpenAI、Gemini，或 Groq、OpenRouter 這類 OpenAI 相容的服務），或本機的 Ollama、LM Studio。</p>
+<p>沒有訂閱也可以用 API key（Anthropic、OpenAI、Gemini，或 Groq、OpenRouter 這類 OpenAI 相容的服務），或本機的 Ollama、LM Studio。都不想設定的話，登入拾音雲端，免費方案每月可以整理 10 次。</p>
 
 <h2>會送出哪些資料、要多少錢</h2>
-<p>送給整理工具的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，有截圖時連截圖一起送，錄音檔不會送出去。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
+<p>送給整理工具的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，有截圖時連截圖一起送，錄音檔不會送給整理工具。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
 <p>不想讓任何文字離開 Mac 的話，看<a href="/guides/offline-transcription-mac/">離線轉錄</a>這篇。</p>
 `,
       faq: [
@@ -514,8 +536,8 @@ ${table(['処理', '場所', 'インターネット'], [
       ],
     },
     en: {
-      title: 'Meeting Notes with the ChatGPT or Claude Subscription You Already Have | Shiyin',
-      description: 'You may not need another meeting-notes subscription. Compare pasting a transcript into ChatGPT by hand with letting Shiyin write timestamped notes through Claude Code or Codex.',
+      title: 'Meeting Notes with Your ChatGPT or Claude Subscription | Shiyin',
+      description: 'You may not need another subscription. Pasting a transcript into ChatGPT by hand, compared with letting Shiyin write timestamped notes for you.',
       h1: 'Meeting notes with your own ChatGPT or Claude subscription',
       lead: 'Plenty of people already pay for ChatGPT or Claude. Instead of adding another monthly plan for a meeting note taker, you can have them write the notes. Here is how pasting a transcript by hand compares with letting Shiyin do it.',
       body: `
@@ -543,7 +565,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <li>In Shiyin, open Settings → Summarizer and choose Claude Code or Codex.</li>
 <li>From then on, notes are written automatically when you stop recording.</li>
 </ol>
-<p>No subscription? Use an API key (Anthropic, OpenAI, Gemini, or OpenAI-compatible services such as Groq and OpenRouter), or a local model in Ollama or LM Studio.</p>
+<p>No subscription? Use an API key (Anthropic, OpenAI, Gemini, or OpenAI-compatible services such as Groq and OpenRouter), or a local model in Ollama or LM Studio. To skip the setup, sign in to Shiyin Cloud: the free plan writes notes 10 times a month.</p>
 
 <h2>What is sent, and what it costs</h2>
 <p>The summarizer gets text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took. The audio never goes. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
@@ -561,32 +583,42 @@ ${table(['処理', '場所', 'インターネット'], [
   {
     slug: 'meeting-notes-apps-compared',
     published: '2026-10-21',
-    updated: '2026-10-29',
+    updated: '2026-12-29',
     zh: {
-      title: '會議記錄工具比較 2026：拾音、Notta、Otter、Granola、雅婷逐字稿、Meetily｜拾音 Shiyin',
-      description: '整理幾款常見的會議記錄、逐字稿工具：價格、錄音在哪裡轉、要不要會議機器人、中文支援和平台，也寫出拾音不適合的情況。2026 年 10 月查證。',
+      title: '會議記錄工具比較 2026：拾音、Notta、Otter、Granola、Notion、雅婷｜拾音 Shiyin',
+      description: '比較十種會議記錄、逐字稿工具的價格、錄音在哪裡轉、要不要會議機器人、中文支援和平台，包含 Teams、Google Meet 內建的功能，也寫出拾音不適合的情況。2026 年 12 月查證，附來源。',
       h1: '會議記錄工具比較：拾音和其他常見工具差在哪',
-      lead: '選會議記錄工具，最常卡在三件事：錄音能不能上傳、中文夾英文轉得準不準、要不要再付一份月費。下面整理幾款常見工具的差別，也寫出拾音不適合的情況。',
+      lead: '選會議記錄工具，最常卡在三件事：錄音能不能上傳、中文夾英文轉得準不準、要不要再付一份月費。下面照這三件事整理十種工具。拾音是我們自己做的，所以也寫出它不適合的情況。',
       body: `
 <h2>先說結論</h2>
-<p>在 Mac 或 Windows 上開會、錄音不想上傳、會議常常中文夾英文，拾音是免費的選擇：錄音、轉錄、分說話者都在本機，整理用你自己的 ChatGPT 或 Claude 訂閱。如果要在手機上錄，或會議裡常講台語，雲端服務會比較合適。</p>
+<ul>
+<li><strong>錄音不想上傳、會議常常中文夾英文</strong>：拾音。Mac 和 Windows 版免費、在自己的電腦上轉錄。只用 Mac、會議語言很多種，也可以看 MacWhisper。</li>
+<li><strong>公司已經付費用 Teams 或 Google Workspace</strong>：先試內建的逐字稿，兩個都支援繁體中文，不用多裝東西。</li>
+<li><strong>會議裡常講台語</strong>：雅婷逐字稿。</li>
+<li><strong>筆記本來就都放在 Notion</strong>：Notion 的 AI 會議筆記，要 Business 以上的方案。</li>
+<li><strong>要派機器人代替你進會議</strong>：Notta 或 Otter。</li>
+</ul>
 
 <h2>一覽表</h2>
 ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', '平台'], [
-  ['拾音', '免費，AGPL-3.0 開源', '你的電腦', '不用', '支援，針對台灣中文夾英文', 'Mac（macOS 26、Apple Silicon）、Windows 11（x64、ARM）'],
-  ['Notta', '免費每月 120 分鐘（每次最多 3 分鐘）；Pro 年繳每月 US$8.17', '雲端', '有，可錄 Zoom、Teams、Meet、Webex', '支援', '網頁、手機、電腦'],
-  ['Otter', '免費每月 300 分鐘；Pro 年繳每月 US$8.33', '雲端', '有，會加入 Zoom、Teams、Meet', '支援', '網頁、手機'],
-  ['Granola', '免費版只保留 30 天紀錄；Business 每月 US$14', '錄音串流到轉錄服務（Deepgram、AssemblyAI），不保留錄音', '不用', '有多語言支援', '電腦、iOS、Android'],
-  ['雅婷逐字稿', '按時數購買或訂閱，見官網', '雲端', '用 Chrome 外掛錄 Google Meet', '支援，強項是台語', '網頁、iOS、Chrome 外掛'],
-  ['Meetily', '社群版免費（MIT）；Pro 年繳每月 US$10', '你的電腦', '不用', 'Whisper 支援的語言，含中文', 'macOS、Windows'],
+  ['拾音', 'App 免費，Mac、Windows 版開源（AGPL-3.0）；拾音雲端可以不用，每月 2 小時免費，要更多從 NT$299 起', 'Mac、Windows：你的電腦。iPhone：拾音雲端或公司的伺服器', '不用', '支援，針對台灣中文夾英文；也支援廣東話', 'Mac（macOS 26、Apple Silicon）、Windows 11、iPhone 和 iPad'],
+  ['Notta', '免費每月 120 分鐘、每次最多 3 分鐘；Pro 年繳每月 US$8.17，1,800 分鐘', '雲端（AWS）', '有，可進 Zoom、Teams、Meet、Webex；不用機器人的電腦版還是 Beta', '支援；自訂詞彙只列英文、日文', '網頁、手機、Chrome 外掛、電腦（Beta）'],
+  ['Otter', '免費每月 300 分鐘、每次最多 30 分鐘；Pro 年繳每月 US$8.33，1,200 分鐘', '雲端', '有，可進 Zoom、Teams、Meet', '列出簡體中文和廣東話，沒有列繁體', '網頁、手機、Mac、Windows'],
+  ['Granola', '免費版保留 30 天紀錄；Business 每人每月 US$14', '傳到轉錄服務（Deepgram、AssemblyAI）；電腦版不保留錄音', '不用', '有多語言，沒有列出是哪些', 'Mac、Windows、iOS、Android'],
+  ['Notion AI 會議筆記', '要 Business 以上的方案，官網標示每人每月 US$20', '傳到 Notion 的合作廠商轉錄，廠商不保留錄音', '不用', '支援繁體中文、廣東話', 'Notion 的電腦版、網頁和手機（手機只錄麥克風）'],
+  ['Teams 內建逐字稿', '說明頁沒有寫費用，看公司的 Microsoft 365 方案；AI 重點整理要 Teams Premium 或 Copilot 授權', 'Microsoft 的雲端，存在主辦人的 OneDrive', '不用', '支援中文（繁體，台灣）', '只能從電腦版開始'],
+  ['Google Meet 內建', '要符合資格的 Workspace 或 Google AI 方案', 'Google 的雲端，存在主辦人的雲端硬碟', '不用', '支援繁體中文，一場會議一種語言', '電腦、Android'],
+  ['雅婷逐字稿', '可免費下載；價格要登入才看得到', '上傳到雅婷的服務', '不用，用 Chrome 外掛錄 Google Meet', '支援，包含台語、廣東話和中英夾雜', '網頁、iPhone、Chrome 外掛'],
+  ['Meetily', '社群版免費、開源（MIT）；Pro 年繳每月 US$10', '你的電腦', '不用', 'Whisper 支援的語言，含中文', 'Mac、Windows、Linux、iPhone'],
+  ['MacWhisper', '有免費版；Pro 一次付清 64 歐元', '你的 Mac', '不用', '用 Whisper 等模型，官網寫 100 種語言', 'Mac'],
 ])}
-<p class="note">價格和功能取自各家的官網或說明文件，2026 年 10 月 21 日查證，之後可能會變，決定前請看各家官網。</p>
+<p class="note">價格和功能取自各家的官網或說明文件，2026 年 12 月 29 日查證，來源列在最下面。之後可能會變，決定前請看各家官網。</p>
 
 <h2>拾音的不同之處</h2>
 <ul>
-<li><strong>錄音不出 Mac</strong>：轉錄、說話者辨識、聲紋都在本機。整理時不送錄音檔（只送文字和會議中的截圖），也可以選本機的 Ollama、LM Studio，完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。</li>
-<li><strong>台灣中文夾英文</strong>：用 Breeze ASR 25，在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少約 56%（<a href="/guides/mandarin-english-transcription/">詳細比較</a>）。</li>
-<li><strong>說話者辨識免費</strong>：自動分出說話者，記住聲音，下次自動帶名字；分錯了可以合併、改某一句。Meetily 的說話者辨識要付費版才有（<a href="${SRC.meetilyRepo}">Meetily 的說明</a>）。</li>
+<li><strong>在自己的電腦上轉錄</strong>：Mac、Windows 版的轉錄、說話者辨識、聲紋都在本機。整理時送出去的是文字和會議中的截圖，不送錄音檔；改用本機的 Ollama、LM Studio 就完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。電腦跑得慢的話，可以自己選拾音雲端轉錄，這時錄音才會上傳，轉完就刪掉。</li>
+<li><strong>台灣中文夾英文</strong>：用 Breeze ASR 25，在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少 56%、比 large-v3 少 51%（<a href="/guides/mandarin-english-transcription/">詳細比較</a>）。</li>
+<li><strong>說話者辨識免費</strong>：自動分出說話者，記住聲音，下次自動帶名字；分錯了可以合併、改某一句。</li>
 <li><strong>不用再付月費</strong>：整理用你已經有的 ChatGPT、Claude 訂閱（<a href="/guides/chatgpt-claude-meeting-notes/">怎麼設定</a>）。</li>
 <li><strong>紀錄查得回原話</strong>：每一條都附時間點，AI 不確定的人名和期限會列在「待確認」問你。</li>
 <li><strong>不用機器人</strong>：直接錄電腦的聲音，會議裡不會多一個筆記助理（<a href="/guides/record-online-meetings-mac/">錄線上會議的方法</a>）。</li>
@@ -594,82 +626,99 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
 
 <h2>其他工具比較適合的情況</h2>
 <ul>
-<li><strong>要用手機錄</strong>：Notta、Otter、雅婷逐字稿都有手機 app。</li>
+<li><strong>要用 Android 手機錄</strong>：拾音沒有 Android 版。Notta、Otter、Granola 都有手機 app。</li>
+<li><strong>用 iPhone 錄，但錄音不能上傳</strong>：拾音的 iPhone 版轉錄要靠伺服器（拾音雲端或公司自己架的）。要全部在自己的裝置上做，先在 iPhone 錄，再用 iCloud 或檔案傳到 Mac 轉錄。</li>
 <li><strong>會議裡常講台語</strong>：雅婷逐字稿支援台語，拾音不支援。</li>
-<li><strong>要用 Linux</strong>：Meetily 可以從原始碼在 Linux 上建置；拾音只有 Mac 和 Windows 11 版。</li>
-<li><strong>團隊要在網頁上一起看、一起改</strong>：雲端服務比較方便。</li>
+<li><strong>要用 Linux</strong>：Meetily 有 Linux 版。</li>
+<li><strong>團隊要在網頁上一起編輯</strong>：Notion、Notta、Otter 比較方便。</li>
 <li><strong>Mac 比較舊</strong>：拾音要 macOS 26 和 Apple Silicon（M1 以上），Intel Mac 不能用。</li>
 </ul>
 
 <h2>資料來源</h2>
+<p>都是各家自己的頁面，2026 年 12 月 29 日讀的。</p>
 <ul>
-<li>Notta：<a href="${SRC.notta}">價格方案</a></li>
+<li>Notta：<a href="${SRC.notta}">價格方案</a>、<a href="${SRC.nottaLanguages}">支援的語言</a>、<a href="${SRC.nottaDesktop}">不用機器人的電腦版</a></li>
 <li>Otter：<a href="${SRC.otter}">價格方案</a></li>
 <li>Granola：<a href="${SRC.granola}">價格方案</a>、<a href="${SRC.granolaSecurity}">安全性說明</a></li>
-<li>雅婷逐字稿：<a href="${SRC.yating}">官網</a></li>
-<li>Meetily：<a href="${SRC.meetily}">產品說明</a>、<a href="${SRC.meetilyRepo}">GitHub</a></li>
+<li>Notion：<a href="${SRC.notion}">價格方案</a>、<a href="${SRC.notionNotes}">AI 會議筆記的說明</a>、<a href="${SRC.notionPrivacy}">安全性和隱私</a></li>
+<li>Microsoft Teams：<a href="${SRC.teams}">會議逐字稿</a>、<a href="${SRC.teamsRecap}">AI 重點整理</a></li>
+<li>Google Meet：<a href="${MEET_HELP}">會議轉錄稿</a>、<a href="${GEMINI_NOTES_HELP}">幫我做筆記</a></li>
+<li>雅婷逐字稿：<a href="${SRC.yating}">官網</a>、<a href="${SRC.yatingApp}">App Store</a></li>
+<li>Meetily：<a href="${SRC.meetilyPricing}">價格方案</a>、<a href="${SRC.meetilyRepo}">GitHub</a></li>
+<li>MacWhisper：<a href="${SRC.macwhisper}">官網</a></li>
 </ul>
 `,
       faq: [
-        ['拾音真的免費嗎？', '是。拾音免費、開源，沒有帳號也沒有用量限制。只有選擇用 ChatGPT、Claude 訂閱或 API 整理時，會用到你自己的額度。'],
-        ['哪一個中文最準？', '我們沒有用同一批錄音測過所有工具，所以不排名次。拾音用的 Breeze ASR 25 在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少約 56%。最準的方法是拿你自己的一場會議試試。'],
+        ['拾音真的免費嗎？', '是。拾音 app 免費，在 Mac、Windows 上轉錄不用帳號，也沒有時數限制。用 ChatGPT、Claude 訂閱或 API 整理時，會用到你自己的額度。拾音雲端是另外的選擇：每月 2 小時免費，要更多才訂閱。'],
+        ['哪一個中文最準？', '我們沒有用同一批錄音測過所有工具，所以不排名次。拾音用的 Breeze ASR 25 在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少 56%。最準的方法是拿你自己的一場會議試試。'],
+        ['Teams、Google Meet 已經有逐字稿了，還需要別的工具嗎？', '方案有包含、會議都在同一個平台上，內建的就夠用。會議分散在好幾個平台、常開現場會議、你不是主辦人，或錄音不能放在會議平台的雲端時，另外的工具比較方便。'],
         ['可以把其他工具的逐字稿匯進拾音嗎？', '可以匯入 srt、vtt、txt 逐字稿，拾音會照樣整理成會議紀錄。'],
-        ['拾音會一直免費嗎？', '拾音是 AGPL-3.0 授權的開源專案，原始碼在 GitHub，任何人都可以下載、修改。'],
+        ['拾音會一直免費嗎？', '拾音的 Mac、Windows 版是 AGPL-3.0 授權的開源專案，原始碼在 GitHub，任何人都可以下載、修改。'],
       ],
     },
     en: {
-      title: 'Open-Source Granola and Otter Alternatives for Mac, Compared (2026) | Shiyin',
-      description: 'Shiyin, Meetily, Anarlog and Minutes compared with Granola and Otter: price, where transcription runs, speaker identification, meeting bots and platforms. Checked October 2026.',
-      h1: 'Open-source alternatives to Granola and Otter for Mac',
-      lead: 'Granola and Otter are the best-known AI meeting note takers, but both process audio in the cloud and charge for their full plans. These open-source apps record and transcribe on your own computer. Here is how they compare, including where Shiyin isn’t the best fit.',
+      title: 'Open-Source Granola and Otter Alternatives, Compared (2026)',
+      description: 'Shiyin, Meetily, Anarlog, Minutes and MacWhisper compared with Granola and Otter: price, where audio is transcribed, bots and platforms. Checked December 2026.',
+      h1: 'Open-source alternatives to Granola and Otter',
+      lead: 'Granola and Otter are two of the best-known AI meeting note takers, and both process audio in the cloud. The apps below can record and transcribe on your own computer. We make Shiyin, so this page also says where another app fits better.',
       body: `
 <h2>The short answer</h2>
-<p>For free, local meeting notes on a Mac or a Windows 11 PC with automatic speaker identification, in English, Chinese, Japanese, Cantonese or Korean, Shiyin fits well. If you meet in many more languages, Meetily and Minutes cover more of them, and Meetily also builds on Linux. Anarlog adds hosted sync and collaboration on its paid plan.</p>
+<ul>
+<li><strong>Free local notes with automatic speaker names, or meetings in Mandarin mixed with English:</strong> Shiyin, on a Mac or a Windows 11 PC.</li>
+<li><strong>Linux, or many other languages:</strong> Meetily or Anarlog on Linux (Anarlog’s is in beta); Meetily and Minutes use Whisper, which covers far more languages than Shiyin.</li>
+<li><strong>A one-time purchase for the Mac:</strong> MacWhisper Pro.</li>
+<li><strong>Shared team notes in the cloud:</strong> Granola or Otter.</li>
+</ul>
 
-<h2>Open-source apps that run locally</h2>
+<h2>Apps that transcribe on your computer</h2>
 ${table(['App', 'Price', 'Transcription', 'Speaker identification', 'Notes written by', 'Platforms'], [
-  ['Shiyin', 'Free (AGPL-3.0)', 'On your computer: Breeze ASR 25, Whisper large-v3-turbo for Japanese and Korean, or Qwen3-ASR for Cantonese', 'Automatic and free; remembers voices across meetings', 'Your Claude or ChatGPT subscription (Claude Code, Codex), an API key, or a local model', 'macOS 26 on Apple Silicon; Windows 11 (x64, ARM)'],
-  ['Meetily', 'Community edition free (MIT); Pro $10/user/month billed annually', 'On your computer: Whisper or Parakeet', 'Pro only', 'Claude, Groq, OpenAI API or local Ollama', 'macOS, Windows; Linux from source'],
-  ['Anarlog (formerly Hyprnote)', 'Free (MIT); Pro $14/person/month', 'On-device on the free plan; cloud transcription on Pro', 'Manual labels free; automatic on Pro', 'On-device models or your own API keys', 'Apple Silicon Mac'],
-  ['Minutes', 'Free (MIT)', 'On your computer: Whisper or Parakeet', 'Yes (pyannote)', 'Any LLM; can use your Claude subscription through MCP', 'Mac, Windows'],
+  ['Shiyin', 'Free, open source (AGPL-3.0)', 'On your computer: Breeze ASR 25, Whisper large-v3-turbo for Japanese and Korean, Qwen3-ASR for Cantonese. Optional cloud transcription', 'Automatic and free; remembers voices across meetings', 'Your Claude or ChatGPT subscription (Claude Code, Codex), an API key, a local model, or Shiyin Cloud', 'macOS 26 on Apple silicon; Windows 11 (x64, ARM); iPhone and iPad (transcribed on a server)'],
+  ['Meetily', 'Community edition free (MIT); Pro $10/user/month billed annually', 'On your computer: Whisper or Parakeet', 'The pricing page lists it under Pro; the GitHub page says it’s included', 'Claude, Groq or OpenAI API, or local Ollama', 'macOS on Apple silicon, Windows, Linux, iPhone'],
+  ['Anarlog (formerly Hyprnote)', 'Free (MIT); Pro $14/person/month or $140/year', 'On-device on the free plan; cloud on Pro', 'Manual labels free; better identification on Pro', 'Your own API keys, or cloud models on Pro', 'macOS 15 or later (Apple silicon or Intel); Windows and Linux in beta'],
+  ['Minutes', 'Free (MIT), no paid tier', 'On your computer: Whisper or Parakeet', 'Yes', 'Any LLM; can use your Claude subscription', 'Mac on Apple silicon, Windows; Linux command line'],
+  ['MacWhisper', 'Free version; Pro €64 once', 'On your Mac', 'Automatic', 'Your own API keys, or Ollama and LM Studio', 'Mac'],
 ])}
+<p class="note">The first four publish their source code. MacWhisper is listed because it also transcribes locally.</p>
 
 <h2>The cloud tools they replace</h2>
-${table(['App', 'Price', 'Where audio is processed', 'Meeting bot'], [
-  ['Granola', 'Free with 30 days of history; Business $14/user/month', 'Streamed to transcription providers (Deepgram, AssemblyAI); audio isn’t kept', 'No'],
-  ['Otter', 'Free with 300 minutes a month; Pro $8.33/month billed annually', 'Otter’s cloud', 'Yes, joins Zoom, Teams and Meet'],
+${table(['App', 'Price', 'Where audio is processed', 'Meeting bot', 'Platforms'], [
+  ['Granola', 'Free with 30 days of history; Business $14/user/month', 'Sent to transcription providers (Deepgram, AssemblyAI); the desktop apps don’t keep audio', 'No', 'Mac, Windows, iOS, Android'],
+  ['Otter', 'Free with 300 minutes a month, 30 minutes per conversation; Pro $8.33/user/month billed annually', 'Otter’s cloud', 'Yes, joins Zoom, Teams and Meet', 'Web, Mac, Windows, iOS, Android'],
 ])}
-<p class="note">Prices and features come from each vendor’s own pricing page, documentation or llms.txt, checked on 21 October 2026. They change, so check the links below before deciding.</p>
+<p class="note">Prices and features come from each vendor’s own site or repository, checked on 29 December 2026. They change, so check the links below before deciding.</p>
 
 <h2>Where Shiyin is different</h2>
 <ul>
 <li><strong>Speaker identification is free.</strong> Speakers are separated automatically, voices are remembered for later meetings, and you can merge speakers or reassign single lines.</li>
-<li><strong>Built for Mandarin mixed with English.</strong> Breeze ASR 25 cuts the error rate by about 56% against Whisper large-v2 on a code-switching test set (<a href="${BREEZE}">model card</a>).</li>
+<li><strong>Built for Mandarin mixed with English.</strong> Breeze ASR 25 has a 56% lower error rate than Whisper large-v2, and 51% lower than large-v3, on a Mandarin-English code-switching test set (<a href="${BREEZE}">model card</a>).</li>
 <li><strong>Notes you can check.</strong> Every item has a timestamp that plays the original audio, and names or dates the AI isn’t sure about are listed under “To confirm” instead of guessed.</li>
 <li><strong>Your own subscription.</strong> Notes are written by the Claude or ChatGPT plan you already pay for (<a href="/en/guides/chatgpt-claude-meeting-notes/">how it works</a>).</li>
-<li><strong>No bot, no virtual audio driver.</strong> It records the Mac’s audio directly (<a href="/en/guides/record-online-meetings-mac/">how to record calls</a>).</li>
+<li><strong>No bot, no virtual audio driver.</strong> It records the computer’s audio directly (<a href="/en/guides/record-online-meetings-mac/">how to record calls</a>).</li>
 </ul>
 
 <h2>When another app fits better</h2>
 <ul>
-<li><strong>You use Linux.</strong> Meetily builds from source on Linux; Shiyin runs only on macOS and Windows 11.</li>
-<li><strong>You meet in languages other than English, Chinese, Japanese, Cantonese or Korean.</strong> Meetily and Minutes use Whisper or Parakeet, which cover many more languages.</li>
-<li><strong>You have an Intel Mac or an older macOS.</strong> Shiyin needs macOS 26 on Apple Silicon.</li>
-<li><strong>Your team wants shared, synced notes.</strong> Anarlog Pro and Granola are built for that.</li>
-<li><strong>You record on your phone.</strong> Granola and Otter have mobile apps.</li>
+<li><strong>You use Linux.</strong> Shiyin has no Linux version. Meetily ships one, and Anarlog’s is in beta.</li>
+<li><strong>You meet in other languages.</strong> Shiyin covers English, Chinese, Japanese, Cantonese and Korean. Whisper-based apps cover many more.</li>
+<li><strong>You have an Intel Mac or an older macOS.</strong> Anarlog runs on Intel Macs from macOS 15.</li>
+<li><strong>Your team edits notes together.</strong> Granola, Otter and Anarlog Pro are built for that.</li>
+<li><strong>You record on Android.</strong> Granola and Otter have Android apps; Shiyin doesn’t.</li>
+<li><strong>You want everything to stay on your phone.</strong> Shiyin’s iPhone app records on the phone but transcribes on a server. To keep it local, move the recording to your Mac and transcribe there.</li>
 </ul>
 
 <h2>Sources</h2>
+<p>All are the vendors’ own pages, read on 29 December 2026.</p>
 <ul>
-<li>Meetily: <a href="${SRC.meetily}">llms.txt</a>, <a href="${SRC.meetilyRepo}">GitHub</a></li>
-<li>Anarlog: <a href="${SRC.anarlog}">pricing</a></li>
-<li>Minutes: <a href="${SRC.minutes}">website</a></li>
+<li>Meetily: <a href="${SRC.meetilyPricing}">pricing</a>, <a href="${SRC.meetily}">llms.txt</a>, <a href="${SRC.meetilyRepo}">GitHub</a></li>
+<li>Anarlog: <a href="${SRC.anarlog}">pricing</a>, <a href="${SRC.anarlogRepo}">GitHub</a></li>
+<li>Minutes: <a href="${SRC.minutes}">website</a>, <a href="${SRC.minutesRepo}">GitHub</a></li>
+<li>MacWhisper: <a href="${SRC.macwhisper}">website</a></li>
 <li>Granola: <a href="${SRC.granola}">pricing</a>, <a href="${SRC.granolaSecurity}">security</a></li>
 <li>Otter: <a href="${SRC.otter}">pricing</a></li>
 </ul>
 `,
       faq: [
-        ['Is Shiyin really free?', 'Yes. It’s free and open source with no account and no usage limits. The only cost is your own AI subscription or API usage, if you choose to use one.'],
+        ['Is Shiyin really free?', 'Yes. The app is free, and transcribing on a Mac or Windows PC needs no account and has no time limit. Your own AI subscription or API usage applies if you use one to write notes. Shiyin Cloud is optional: 2 hours a month are free, and paid plans add more.'],
         ['Which is the most accurate?', 'We haven’t tested every app on the same recordings, so we don’t rank them. Try one of your own meetings in each.'],
         ['Can I import transcripts from another app?', 'Yes. Shiyin imports srt, vtt and txt transcripts and writes meeting notes from them.'],
         ['Does Shiyin work on Windows?', 'Yes. <a href="/en/windows/">Shiyin for Windows</a> runs on Windows 11 (x64 and ARM) with the same features as the Mac version.'],

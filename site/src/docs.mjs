@@ -18,11 +18,12 @@ export const DOCS_UI = {
     results: '搜尋結果',
     noResults: '找不到符合的頁面',
     crumbs: '你在這裡',
-    title: '指南｜拾音 Shiyin',
-    description: '拾音每個功能的說明：錄音、轉錄、說話者、會議紀錄、提問、資料夾、分享和匯出、公司的伺服器、隱私、快捷鍵，以及用 Mac 做會議記錄的教學。',
+    title: '拾音 Shiyin 指南：會議錄音、逐字稿、會議紀錄怎麼做',
+    description: '拾音 Shiyin 的使用說明和教學：錄 Zoom、Teams、Meet 和現場的會議，在自己的電腦轉逐字稿、分出說話者，用 ChatGPT 或 Claude 整理成會議紀錄。另外有工具比較、離線轉錄和隱私的說明。',
     h1: '指南',
     lead: '拾音每個功能怎麼用、細節在哪裡設定，照主題分好；另外有用 Mac 做會議記錄的教學文章。',
     menu: '指南的頁面',
+    all: '所有指南',
     onThisPage: '這一頁',
     previous: '上一頁',
     next: '下一頁',
@@ -38,11 +39,12 @@ export const DOCS_UI = {
     results: 'Search results',
     noResults: 'No matching pages',
     crumbs: 'You are here',
-    title: 'Guides | Shiyin',
-    description: 'How every Shiyin feature works: recording, transcription, speakers, meeting notes, Ask, folders, sharing and export, company servers, privacy and shortcuts, plus articles on taking meeting notes on a Mac.',
+    title: 'Shiyin Guides: Recording, Transcripts and Meeting Notes',
+    description: 'How to record online and in-person meetings, transcribe them on your own computer and write notes with ChatGPT or Claude, plus every Shiyin feature explained.',
     h1: 'Guides',
     lead: 'How each Shiyin feature works and where to find its settings, plus articles on taking meeting notes on a Mac.',
     menu: 'Guide pages',
+    all: 'All guides',
     onThisPage: 'On this page',
     previous: 'Previous',
     next: 'Next',
@@ -63,6 +65,7 @@ export const DOCS_UI = {
     h1: 'ガイド',
     lead: '機能ごとの説明は今のところ英語のみです。Mac で議事録や文字起こしをとる方法の記事は日本語で読めます。',
     menu: 'ガイドのページ',
+    all: 'すべてのガイド',
     onThisPage: 'このページ',
     previous: '前へ',
     next: '次へ',
@@ -1322,9 +1325,7 @@ ${topics}
 <summary><span class="docs-menu-label">${ui.menu}</span><span class="docs-menu-current">${currentLabel}</span></summary>
 <div class="docs-menu-body">
 ${searchBox(lang)}
-<nav class="docs-topics" aria-label="${ui.menu}">
-${topics}
-</nav>
+<nav class="docs-topics" aria-label="${ui.menu}" data-copy><a href="${content[lang].prefix}/guides/">${ui.all}</a></nav>
 </div>
 </details>`;
 }
@@ -1398,5 +1399,5 @@ export function searchIndex(lang) {
     const { headings } = anchorArticle(lang, g[lang].body);
     rows.push([g[lang].h1, articlePath(lang, g.slug), DOCS_UI[lang].articles, g[lang].description, headings.map((h) => [h.text, h.id]), plainText(g[lang].body).slice(0, 1500)]);
   }
-  return `<script type="application/json" id="docs-index">${JSON.stringify(rows).replace(/</g, '\\u003c')}</script>`;
+  return `window.DOCS_INDEX = ${JSON.stringify(rows)};\n`;
 }

@@ -1,7 +1,7 @@
 // 首頁、版本說明、404 的 HTML（docs/website.md §4）。白、黑兩個主題跟著瀏覽器換（§29）；只有首頁的示範用 script（§10）。
 
 import { enterprise, enterpriseUpdated } from './enterprise.mjs';
-import { enterpriseBody } from './enterprise-page.mjs';
+import { enterpriseBody, enterpriseFaq } from './enterprise-page.mjs';
 import { legal, legalBody, legalUpdated } from './legal.mjs';
 import { pricing, pricingBody, pricingUpdated } from './pricing.mjs';
 import { content, LANGS, GITHUB, CONTACT, monthOf, monthLabel } from './content.mjs';
@@ -11,11 +11,11 @@ import { homeBody } from './home.mjs';
 import { windowsBody, smartScreen } from './windows.mjs';
 import { iphoneBody } from './iphone-page.mjs';
 import { laptop, install, requirements, ph, breaks } from './look.mjs';
-import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, iphoneSchema, AUTHOR_SITE } from './seo.mjs';
+import { homeSchema, pageSchema, guideSchema, docSchema, windowsSchema, iphoneSchema, cloudService, AUTHOR_SITE } from './seo.mjs';
 import { iphone, APP_STORE_ID, APP_STORE_URL } from './iphone.mjs';
 import { GUIDES } from './guides.mjs';
 import { CLOUD_PAGES, cloudText, cloudBody } from './cloud.mjs';
-import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle, searchIndex } from './docs.mjs';
+import { DOCS, DOCS_UI, DOC_LANGS, TOPICS, topicById, docPath, pagePath, pageContent, guideOrder, docsSidebar, docsSearchBig, docsPager, docsCrumbs, docsToc, anchorHeading, anchorArticle } from './docs.mjs';
 
 export const ROUTES = {
   home: (lang) => `${content[lang].prefix}/`,
@@ -147,12 +147,18 @@ const KEEP_ALL = new Set(['home', 'windows', 'iphone', 'pricing', 'enterprise', 
 // head：首頁的示範樣式、各頁的結構化資料；scripts：只有首頁用（示範）
 // noindex：有各語言的網址（語言選單切到同一頁），但不給搜尋引擎（雲端的頁面，§20）
 // holdIndex：Google 收錄官網之前先不給收的頁面（指南的主題、小頁，法律頁，§14.6）：canonical、分享預覽照舊，只多一個 noindex
-function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null, noindex = false, holdIndex = false, sprite = false }) {
+// 還沒有那個語言的內容、先不給搜尋引擎的頁面（docs/website.md §30.4）；build.mjs 的 sitemap 也看這份
+export const HELD = { changelog: ['ja'], guides: ['ja'] };
+
+function layout({ lang, site, css, route, paths, title, description, body, head = '', scripts = '', ogType = 'website', windows = null, motion = null, noindex = false, holdIndex = false, ownMain = false, sprite = false }) {
   const c = content[lang];
   const others = LANGS.filter((l) => l !== lang);
   const target = route || 'home';
   const href = (l) => (paths ? paths[l] ?? ROUTES.home(l) : ROUTES[target](l));
-  const alternates = paths ? LANGS.filter((l) => paths[l]) : LANGS;
+  // 先不給搜尋引擎的語言（§30.4）：那一頁 noindex，其他語言的 hreflang 不列它
+  const held = HELD[route ?? (paths?.[lang] === ROUTES.guides(lang) ? 'guides' : '')] ?? [];
+  holdIndex ||= held.includes(lang);
+  const alternates = (paths ? LANGS.filter((l) => paths[l]) : LANGS).filter((l) => l === lang || !held.includes(l));
   const indexable = !noindex && Boolean(route || paths);
   // 頁首（§4.12、§22.2）：三個平台並排、目前這一頁的那一項底下一條線；指南的各頁沒有 route，看網址
   const here = route ?? (paths && Object.values(paths).some((p) => p.includes('/guides/')) ? 'guides' : null);
@@ -197,6 +203,7 @@ ${seo}
 ${css}</style>
 ${head}</head>
 <body>
+<!--email_off-->
 <a class="skip" href="#main">${c.nav.skip}</a>
 ${announceBar(lang)}<header class="site-head">
 <div class="top">
@@ -214,11 +221,12 @@ ${SITE.cloudApi ? `  ${headAccount(lang, { guest })}
   ${mobileMenu(lang, { here, windows, guest })}
 </div>
 </header>
-<main id="main" tabindex="-1">
+${ownMain ? body : `<main id="main" tabindex="-1">
 ${lang !== 'en' && KEEP_ALL.has(route) ? breaks(body, lang) : body}
-</main>
+</main>`}
 ${footer(lang, { windows, href, others })}
-${scripts}${SITE.platform ? `<script src="${SITE.platform}"></script>\n` : ''}${(motion ?? SITE.motion) ? `<script src="${motion ?? SITE.motion}"></script>\n` : ''}${sprite && SITE.sprite ? `<script src="${SITE.sprite}"></script>\n` : ''}</body>
+${scripts}${SITE.platform ? `<script src="${SITE.platform}"></script>\n` : ''}${(motion ?? SITE.motion) ? `<script src="${motion ?? SITE.motion}"></script>\n` : ''}${sprite && SITE.sprite ? `<script src="${SITE.sprite}"></script>\n` : ''}<!--/email_off-->
+</body>
 </html>
 `;
 }
@@ -392,7 +400,7 @@ export function pricingPage({ lang, site, css, lookCss, plansCss, pricingCss, wi
   const prefix = content[lang].prefix;
   return layout({
     lang, site, css: css + lookCss + plansCss + pricingCss, route: 'pricing', title: t.title, description: t.description, windows, sprite: true,
-    head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated }),
+    head: pageSchema({ lang, site, route: 'pricing', title: t.title, description: t.description, modified: pricingUpdated, crumb: t.navLabel, faq: t.faq.items, more: [cloudService({ lang, site })] }),
     body: pricingBody(lang, { escape, devices: deviceTrio(lang, windows), hrefs: {
       download: `${ROUTES.home(lang)}#download`, iphone: ROUTES.iphone(lang), enterprise: ROUTES.enterprise(lang), refund: ROUTES.refund(lang),
       signin: cloudPages ? cloudSignin(lang) : null,
@@ -419,7 +427,7 @@ export function enterprisePage({ lang, site, css, lookCss, lookScript, enterpris
   return layout({
     lang, site, css: css + lookCss + enterpriseCss, route: 'enterprise', title: t.title, description: t.description, windows, motion,
     scripts: `<script src="${lookScript}"></script>\n`,
-    head: noStage('.first { display: block; } .first .mast { height: auto; padding-bottom: 0; } .first .mast-go { margin-right: 0; } .ent-stage') + pageSchema({ lang, site, route: 'enterprise', title: t.title, description: t.description, modified: enterpriseUpdated }),
+    head: noStage('.first { display: block; } .first .mast { height: auto; padding-bottom: 0; } .first .mast-go { margin-right: 0; } .ent-stage') + pageSchema({ lang, site, route: 'enterprise', title: t.title, description: t.description, modified: enterpriseUpdated, crumb: enterprise[lang].navLabel, faq: enterpriseFaq(lang) }),
     body: enterpriseBody(lang, { contact: CONTACT, escape }),
   });
 }
@@ -530,7 +538,7 @@ ${articles.join('\n')}
 </div>`;
   const title = c.meta.changelogTitle;
   const description = c.meta.changelogDescription;
-  const head = `<link rel="alternate" type="application/atom+xml" title="${escape(t.feedTitle)}" href="${feedPath(lang)}">\n` + pageSchema({ lang, site, route: 'changelog', title, description, modified: releases[0].date });
+  const head = `<link rel="alternate" type="application/atom+xml" title="${escape(t.feedTitle)}" href="${feedPath(lang)}">\n` + pageSchema({ lang, site, route: 'changelog', title, description, modified: releases[0].date, crumb: t.h1 });
   const scripts = changelogScript ? `<script src="${changelogScript}"></script>\n` : '';
   return layout({ lang, site, css, route: 'changelog', title, description, body, head, scripts, windows, sprite: true });
 }
@@ -588,13 +596,16 @@ export function cloudPage({ lang, site, css, windows, kind, cloud }) {
 
 // 指南的小頁、文章都用說明文件的版面（docs/website.md §19、§29.13）：左邊目錄（搜尋、照主題收合）、中間內容、右邊「這一頁」。
 // docs：指南頁面才有的樣式（css）和搜尋的 script 網址（script）
+// <main> 只包文章（§30.1）：目錄每一頁都一樣，放在外面，搜尋引擎才分得出哪些是這一頁的內容
 const docsLayout = ({ lang, current, article, toc = '' }) => `<div class="docs${toc ? ' has-toc' : ''}">
 ${docsSidebar(lang, current)}
+<main id="main" tabindex="-1">
 ${article}
+</main>
 ${toc}
 </div>`;
 
-const docsExtras = (lang, docs) => ({ css: docs.css, scripts: `${searchIndex(lang)}\n<script src="${docs.script}"></script>\n` });
+const docsExtras = (lang, docs) => ({ css: docs.css, scripts: `<script src="${docs.index[lang]}"></script>\n<script src="${docs.script}"></script>\n` });
 
 // 教學文章（§14.2）：內容照舊，換成說明文件的版面；h2 補上錨點，右邊列出小標題
 export function guidePage({ lang, site, css, guide, windows, docs }) {
@@ -612,7 +623,7 @@ ${g.faq.map(([q, a]) => `<details><summary>${q}</summary><p>${a}</p></details>`)
 ${docsCrumbs(lang, [{ name: ui.articles }, { name: g.h1 }])}
 <h1>${g.h1}</h1>
 <p class="lead">${g.lead}</p>
-<p class="updated"><time datetime="${guide.updated}">${L.updated(c.date(guide.updated))}</time></p>
+<p class="updated">${L.author(AUTHOR_SITE)}<time datetime="${guide.updated}">${L.updated(c.date(guide.updated))}</time></p>
 ${html}
 ${faq}<aside class="cta">
 <h2>${L.cta.h2}</h2>
@@ -624,7 +635,7 @@ ${docsPager(lang, guide.slug)}
   const toc = docsToc(lang, g.faq ? [...headings, { id: 'faq', text: L.faq }] : headings);
   const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + extras.css, paths: guidePaths(guide), title: g.title, description: g.description, ogType: 'article', windows, sprite: true,
+    lang, site, css: css + extras.css, paths: guidePaths(guide), title: g.title, description: g.description, ogType: 'article', windows, ownMain: true, sprite: true,
     body: docsLayout({ lang, current: guide.slug, article, toc }), scripts: extras.scripts,
     head: guideSchema({ lang, site, guide, url: `${site}${guidePath(lang, guide.slug)}` }),
   });
@@ -652,7 +663,7 @@ ${docsPager(lang, topic.id)}
   const title = ui.pageTitle(t.name);
   const extras = docsExtras(lang, docs);
   return layout({
-    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows, holdIndex: true, sprite: topic.id !== 'iphone',
+    lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, docPath(l, topic.id)])), title, description: t.lead, windows, holdIndex: true, ownMain: true, sprite: topic.id !== 'iphone',
     body: docsLayout({ lang, current: topic.id, article }), scripts: extras.scripts,
     head: docSchema({ lang, site, url, type: 'CollectionPage', headline: t.name, description: t.lead, updated, crumbs: [{ name: t.name, url }] }),
   });
@@ -681,7 +692,7 @@ ${docsPager(lang, `${topic.id}/${page.slug}`)}
   const extras = docsExtras(lang, docs);
   return layout({
     lang, site, css: css + extras.css, paths: Object.fromEntries(DOC_LANGS.map((l) => [l, pagePath(l, topic.id, page.slug)])),
-    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows, holdIndex: true, sprite: topic.id !== 'iphone',
+    title: ui.pageTitle(d.h1, topic[lang].name), description: d.desc, ogType: 'article', windows, holdIndex: true, ownMain: true, sprite: topic.id !== 'iphone',
     body: docsLayout({ lang, current: `${topic.id}/${page.slug}`, article, toc: d.single ? '' : docsToc(lang, d.sections.map((s) => ({ id: s.id, text: s.h2 }))) }),
     scripts: extras.scripts,
     head: docSchema({ lang, site, url, headline: d.h1, description: d.desc, updated: d.updated, crumbs: [{ name: topic[lang].name, url: `${site}${topicUrl}` }, { name: d.h1, url }] }),
@@ -718,6 +729,6 @@ ${[...TOPICS.map((t) => t.id), 'articles'].map(topicRow).join('\n')}
   return layout({
     lang, site, css: css + extras.css, paths, title: ui.title, description: ui.description, windows, sprite: true,
     body, scripts: extras.scripts,
-    head: pageSchema({ lang, site, url: `${site}${ROUTES.guides(lang)}`, type: 'CollectionPage', title: ui.title, description: ui.description, modified }),
+    head: pageSchema({ lang, site, url: `${site}${ROUTES.guides(lang)}`, type: 'CollectionPage', title: ui.title, description: ui.description, modified, crumb: ui.h1 }),
   });
 }

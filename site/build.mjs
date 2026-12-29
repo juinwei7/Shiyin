@@ -18,10 +18,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { loadAllReleases, loadStars, loadAppStore } from './src/releases.mjs';
-import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, iphonePage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage, changelogFeed, feedPath } from './src/pages.mjs';
+import { ROUTES, homePage, changelogPage, notFoundPage, guidePage, guidesIndexPage, guidePath, guideLangs, guidesLangs, windowsPage, iphonePage, enterprisePage, docPage, topicPage, setSite, legalPage, pricingPage, cloudPage, changelogFeed, feedPath, HELD } from './src/pages.mjs';
 import { CLOUD_PAGES, cloudHeaders } from './src/cloud.mjs';
 import { pricingUpdated } from './src/pricing.mjs';
-import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent } from './src/docs.mjs';
+import { DOCS, DOC_LANGS, TOPICS, docPath, pagePath, pageContent, searchIndex } from './src/docs.mjs';
 import { enterpriseUpdated } from './src/enterprise.mjs';
 import { GUIDES } from './src/guides.mjs';
 import { content, LANGS, DISCORD } from './src/content.mjs';
@@ -29,6 +29,10 @@ import { llmsTxt, INDEXNOW_KEY } from './src/seo.mjs';
 import { APP_STORE_ID, APP_STORE_URL, APP_STORE_FALLBACK, IPHONE_ANNOUNCE_UNTIL } from './src/iphone.mjs';
 import { loadGift } from './src/sprite.mjs';
 import { themed } from './src/theme.mjs';
+
+// 首頁、Windows、iPhone 頁的內容改了就改這個日期（sitemap 的 lastmod）
+const PAGES_UPDATED = '2026-12-29';
+
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
@@ -181,7 +185,14 @@ try {
   const docs = {
     css: await style('docs'),
     script: `/docs-search.js?v=${createHash('sha256').update(searchJs).digest('hex').slice(0, 10)}`,
+    index: {},
   };
+  // 搜尋的索引：一種語言一個檔案（docs/website.md §30.1）
+  for (const lang of guidesLangs()) {
+    const index = searchIndex(lang);
+    await writeFile(path.join(out, `docs-index-${lang}.js`), index);
+    docs.index[lang] = `/docs-index-${lang}.js?v=${createHash('sha256').update(index).digest('hex').slice(0, 10)}`;
+  }
   for (const guide of GUIDES) {
     for (const lang of guideLangs(guide)) await write(guidePath(lang, guide.slug) + 'index.html', guidePage({ lang, ...page, guide, docs }));
   }
@@ -309,12 +320,14 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
     <xhtml:link rel="alternate" hreflang="x-default" href="${site}${fallback}"/>
   </url>`);
   };
-  const all = (route, langs = LANGS) => Object.fromEntries(langs.map((l) => [l, ROUTES[route](l)]));
+  const all = (route, langs = LANGS) => Object.fromEntries(langs.filter((l) => !HELD[route]?.includes(l)).map((l) => [l, ROUTES[route](l)]));
+  // 首頁、Windows、iPhone 頁：自己的內容改了（PAGES_UPDATED）或有新版，取晚的
+  const later = (date) => [date.slice(0, 10), PAGES_UPDATED].sort().at(-1);
   const urls = [
-    ...entries(all('home'), updated.slice(0, 10)),
+    ...entries(all('home'), later(updated)),
     ...entries(all('changelog'), updated.slice(0, 10)),
-    ...(windowsUpdated ? entries(all('windows'), windowsUpdated.slice(0, 10)) : []),
-    ...entries(all('iphone'), iphoneUpdated.slice(0, 10)),
+    ...(windowsUpdated ? entries(all('windows'), later(windowsUpdated)) : []),
+    ...entries(all('iphone'), later(iphoneUpdated)),
     ...entries(all('enterprise'), enterpriseUpdated),
     ...entries(all('pricing'), pricingUpdated),
     // 法律頁、指南的主題總覽和小頁先不放（noindex，§14.6）：Google 收錄官網之後再加回來

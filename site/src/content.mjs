@@ -24,9 +24,9 @@ export const content = {
     appName: '拾音',
     meta: {
       title: '拾音 Shiyin｜Mac 會議記錄、逐字稿 app，免費開源、錄音不上傳',
-      description: '在 Mac 上錄音、轉逐字稿、整理成會議紀錄。Zoom、Meet、Teams 不用機器人也錄得到，中文夾英文也轉得準，錄音不會上傳。每一條紀錄都附時間點，點一下就聽得到原話。免費、開源。',
-      changelogTitle: '版本說明｜拾音 Shiyin',
-      changelogDescription: '拾音每一版改了什麼，最新的在最上面。',
+      description: '在 Mac 上錄音、轉逐字稿、整理成會議紀錄。Zoom、Meet、Teams 不用機器人也錄得到，中文夾英文也轉得準，錄音留在你的電腦。每一條紀錄都附時間點，點一下就聽得到原話。免費、開源。',
+      changelogTitle: '版本說明：Mac、Windows 每一版的更新｜拾音 Shiyin',
+      changelogDescription: '會議記錄 app 拾音 Shiyin 每一版改了什麼：Mac 和 Windows 的新功能、改善和修正，附發布日期和下載連結，最新的在最上面。',
       notFoundTitle: '找不到這個頁面｜拾音 Shiyin',
     },
     seo: {
@@ -100,6 +100,7 @@ export const content = {
     platformYou: '你正在用',
     faq: {
       items: [
+        ['拾音是什麼？', '拾音 Shiyin 是免費的會議記錄 app，有 Mac、Windows 版（開源）和 iPhone 版。它錄下現場或 Zoom、Google Meet、Teams 的會議，不用派機器人進會議；電腦版在你自己的電腦上轉成逐字稿、分出說話者，再用你的 ChatGPT、Claude 或拾音雲端整理成摘要、決議和待辦，每一條都能點回原話。中文用聯發創新基地的 Breeze ASR 25 轉錄，適合台灣中文夾英文。拾音由台灣的獨立開發者製作。'],
         ['要付費嗎？', '拾音免費。整理會議紀錄用的是你自己的 Claude、ChatGPT 訂閱或 API 額度；選「不整理」就只有逐字稿，不會有任何費用。'],
         ['需要網路嗎？', '錄音、轉錄、說話者辨識都不需要。第一次下載轉錄模型、整理會議紀錄和對會議提問時需要。'],
         ['Intel 的 Mac 能用嗎？', '不能。拾音需要 Apple Silicon（M1 以上）和 macOS 26 以上，因為轉錄在你的 Mac 上跑模型。用 Intel 電腦的話，Windows 版可以在 Windows 11 上用。'],
@@ -120,7 +121,7 @@ export const content = {
     // Windows 版的頁面（docs/website.md §16）：有 Windows 版的 release 才產生
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows 會議記錄、逐字稿 app，免費開源、錄音不上傳',
-      description: '在 Windows 11 上錄音、轉逐字稿、整理成會議紀錄。Zoom、Meet、Teams 不用機器人也錄得到，中文夾英文也轉得準，錄音不會上傳；有 NVIDIA 顯示卡時轉錄更快。免費、開源。',
+      description: '在 Windows 11 上錄音、轉逐字稿、整理成會議紀錄。Zoom、Meet、Teams 不用機器人也錄得到，中文夾英文也轉得準，錄音留在你的電腦；有 NVIDIA 顯示卡時轉錄更快。免費、開源。',
       h1: 'Windows 上的會議紀錄 app',
       lead: '開完會，摘要、決議和待辦就整理好了。',
       small: '需要 Windows 11（x64 或 ARM）',
@@ -161,6 +162,7 @@ export const content = {
         note: '之後有新版時，拾音會在 app 裡問你要不要更新。',
       },
       faq: [
+        ['拾音 Windows 版是什麼？', '拾音 Shiyin 是免費、開源的會議記錄 app，這是 Windows 11 的版本，功能跟 Mac 版一樣。它錄下現場或 Zoom、Google Meet、Teams 的會議，不用派機器人進會議；在你自己的電腦上轉成逐字稿、分出說話者，再用你的 ChatGPT、Claude 或拾音雲端整理成摘要、決議和待辦，每一條都能點回原話。'],
         ['要付費嗎？', '拾音免費。整理會議紀錄用的是你自己的 Claude、ChatGPT 訂閱或 API 額度；選「不整理」就只有逐字稿，不會有任何費用。'],
         ['沒有 Claude、ChatGPT 訂閱，還能整理會議紀錄嗎？', '可以。本機裝 Ollama 或 LM Studio，整理工具選「OpenAI 相容 API」，免費、整理也在這台電腦上；也可以填 Anthropic、OpenAI、Gemini 的 API key，或登入拾音雲端用免費方案的額度（每月 10 次整理）。'],
         ['沒有 NVIDIA 顯示卡可以用嗎？', '可以。有 AMD 顯示卡（含 Radeon 內顯）時，拾音會自動下載 AMD 顯示卡加速（約 20 MB），用顯示卡轉錄。Intel 顯示卡會先跟 CPU 比過一次，結果一樣又比較快才用。其他電腦轉錄用 CPU，比較慢：40 分鐘的會議在一台桌機約 30 分鐘，筆電會更久。等不及的話，可以在「設定 → 轉錄」把「正式轉錄」改成「快速辨識」，快很多但比較不準。'],
@@ -174,7 +176,8 @@ export const content = {
       nav: '指南',
       updated: (d) => `最後更新：${d}`,
       faq: '常見問題',
-      cta: { h2: '試試拾音', p: '免費、開源，錄音不會離開你的 Mac。需要 macOS 26 和 Apple Silicon。', button: '下載拾音', more: '看所有功能' },
+      author: (url) => `作者 <a href="${url}">weiwei</a>，拾音的開發者。`,
+      cta: { h2: '試試拾音', p: '免費、開源，在你自己的電腦上轉錄。Mac 要 macOS 26 和 Apple Silicon，Windows 要 Windows 11；也有 iPhone 版。', button: '下載拾音', more: '看所有功能' },
     },
     changelog: {
       h1: '版本說明',
@@ -207,9 +210,9 @@ export const content = {
     appName: 'Shiyin',
     meta: {
       title: 'Shiyin: Free Meeting Notes App for Mac, Transcribed Locally',
-      description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Mac, and get meeting notes where every item has a timestamp that plays what was said. Recordings are never uploaded. Free and open source.',
-      changelogTitle: 'Release notes | Shiyin',
-      changelogDescription: 'What changed in each version of Shiyin, newest first.',
+      description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Mac, and get notes where every item plays back what was said. Free and open source.',
+      changelogTitle: 'Release Notes for Mac and Windows | Shiyin',
+      changelogDescription: 'What changed in each version of Shiyin, the meeting notes app for Mac and Windows: new features, improvements and fixes, with dates and downloads.',
       notFoundTitle: 'Page not found | Shiyin',
     },
     seo: {
@@ -277,6 +280,7 @@ export const content = {
     platformYou: 'This device',
     faq: {
       items: [
+        ['What is Shiyin?', 'Shiyin (拾音) is a free meeting notes app for Mac, Windows (both open source) and iPhone. It records in-person meetings and Zoom, Google Meet or Teams calls without a bot. On a computer it transcribes on the machine itself and tells speakers apart, then writes a summary, decisions and action items with your ChatGPT or Claude subscription, an API key, a local model or Shiyin Cloud. Every item links back to the moment it was said. It handles English, Chinese (including Mandarin mixed with English), Japanese, Cantonese and Korean, and is made by an independent developer in Taiwan.'],
         ['Does it cost anything?', 'Shiyin is free. Meeting notes are written with your own Claude or ChatGPT subscription or API credit. Choose “Don’t summarize” and you get just the transcript, at no cost.'],
         ['Does it need the internet?', 'Recording, transcription and speaker identification don’t. Downloading the transcription models the first time, writing the notes and asking your meetings questions do.'],
         ['Does it run on an Intel Mac?', 'No. Shiyin needs Apple silicon (M1 or later) and macOS 26 or later, because transcription runs a model on your Mac. On an Intel computer, Shiyin for Windows runs on Windows 11.'],
@@ -296,7 +300,7 @@ export const content = {
     footer: { tagline: 'Shiyin, a meeting-notes app by an independent developer.<br>The Mac and Windows apps are open source.', },
     windowsPage: {
       title: 'Shiyin for Windows: Free Meeting Notes App, Transcribed Locally',
-      description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Windows 11 PC, and get meeting notes where every item has a timestamp that plays what was said. Faster with an NVIDIA graphics card. Recordings are never uploaded. Free and open source.',
+      description: 'Record Zoom, Meet and Teams without a bot, transcribe on your Windows 11 PC, and get notes where every item plays back what was said. Free and open source.',
       h1: 'A meeting-notes app for Windows',
       lead: 'Your meeting ends; the summary, decisions and action items are ready.',
       small: 'Requires Windows 11 (x64 or ARM)',
@@ -337,6 +341,7 @@ export const content = {
         note: 'When a new version is out, Shiyin asks you in the app whether to update.',
       },
       faq: [
+        ['What is Shiyin for Windows?', 'Shiyin (拾音) is a free, open-source meeting notes app, and this is its Windows 11 version, with the same features as the Mac app. It records in-person meetings and Zoom, Google Meet or Teams calls without a bot, transcribes on your own PC, tells speakers apart, and writes a summary, decisions and action items with your ChatGPT or Claude subscription, an API key, a local model or Shiyin Cloud. Every item links back to the moment it was said.'],
         ['Does it cost anything?', 'Shiyin is free. Meeting notes are written with your own Claude or ChatGPT subscription or API credit. Choose “Don’t summarize” and you get just the transcript, at no cost.'],
         ['I don’t have a Claude or ChatGPT subscription. Can it still write notes?', 'Yes. Install Ollama or LM Studio and choose the OpenAI-compatible API as the summarizer: it’s free and the notes are written on your computer. You can also enter an Anthropic, OpenAI or Gemini API key, or sign in to Shiyin Cloud and use the free plan (10 notes a month).'],
         ['Does it work without an NVIDIA graphics card?', 'Yes. With AMD graphics (including Radeon integrated graphics), Shiyin downloads AMD GPU acceleration automatically (about 20 MB) and transcribes on the GPU. With Intel graphics, it compares the GPU with the CPU once and uses the GPU only if the results match and it’s faster. Other PCs transcribe on the CPU, which is slower: a 40-minute meeting took about 30 minutes on a desktop, and laptops take longer. In a hurry? Set “Transcription” to “Quick recognition” in Settings → Transcription: much faster, but less accurate.'],
@@ -350,7 +355,8 @@ export const content = {
       nav: 'Guides',
       updated: (d) => `Last updated: ${d}`,
       faq: 'Questions',
-      cta: { h2: 'Try Shiyin', p: 'Free and open source. Your recordings never leave your Mac. Requires macOS 26 and Apple Silicon.', button: 'Download Shiyin', more: 'See all features' },
+      author: (url) => `By <a href="${url}">weiwei</a>, the developer of Shiyin. `,
+      cta: { h2: 'Try Shiyin', p: 'Free, open source, and transcribed on your own computer. Needs macOS 26 on Apple silicon, or Windows 11. There’s an iPhone app too.', button: 'Download Shiyin', more: 'See all features' },
     },
     changelog: {
       h1: 'Release notes',
@@ -384,9 +390,9 @@ export const content = {
     appName: '拾音',
     meta: {
       title: '拾音 Shiyin｜Mac の議事録・文字起こしアプリ（無料、ローカル処理）',
-      description: 'Mac で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音はアップロードされません。議事録の各項目のタイムスタンプをクリックすれば実際の発言を聞けます。無料、オープンソース。',
-      changelogTitle: 'リリースノート｜拾音 Shiyin',
-      changelogDescription: '拾音の各バージョンの変更点です。新しいものが上にあります。',
+      description: 'Mac で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音は自分のパソコンに残ります。議事録の各項目のタイムスタンプをクリックすれば実際の発言を聞けます。無料、オープンソース。',
+      changelogTitle: 'リリースノート（Mac・Windows）｜拾音 Shiyin',
+      changelogDescription: '議事録・文字起こしアプリ「拾音 Shiyin」の各バージョンの変更点です。Mac と Windows の新機能、改善、修正を、公開日とダウンロードのリンクつきで新しい順に載せています（英語）。',
       notFoundTitle: 'ページが見つかりません｜拾音 Shiyin',
     },
     seo: {
@@ -454,6 +460,7 @@ export const content = {
     platformYou: 'お使いの端末',
     faq: {
       items: [
+        ['拾音とは何ですか？', '拾音（Shiyin、シーイン）は、Mac、Windows（どちらもオープンソース）、iPhone で使える無料の議事録アプリです。対面の会議も Zoom、Google Meet、Teams の会議も、ボットを参加させずに録音できます。パソコン版は自分のパソコンの中で文字起こしと話者の識別を行い、ChatGPT や Claude のサブスクリプション、API、ローカルのモデル、拾音クラウドのいずれかで要約・決定事項・ToDo にまとめます。どの項目も元の発言に戻れます。台湾の個人開発者が作っています。'],
         ['料金はかかりますか？', '拾音は無料です。議事録のまとめには、ご自身の Claude、ChatGPT のサブスクリプションか API の利用枠を使います。「Don’t summarize」を選べば文字起こしだけになり、費用はかかりません。'],
         ['インターネット接続は必要ですか？', '録音、文字起こし、話者の識別には不要です。文字起こしモデルの初回ダウンロード、議事録のまとめ、会議への質問には必要です。'],
         ['Intel の Mac でも使えますか？', '使えません。文字起こしを Mac 上のモデルで行うため、Apple シリコン（M1 以降）と macOS 26 以降が必要です。Intel のパソコンなら、Windows 版を Windows 11 で使えます。'],
@@ -473,7 +480,7 @@ export const content = {
     footer: { tagline: '拾音 Shiyin、個人開発の議事録アプリ。<br>Mac 版・Windows 版はオープンソースです。', },
     windowsPage: {
       title: '拾音 Shiyin for Windows｜Windows の議事録・文字起こしアプリ（無料、ローカル処理）',
-      description: 'Windows 11 で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音はアップロードされません。NVIDIA のグラフィックスカードがあると文字起こしが速くなります。無料、オープンソース。',
+      description: 'Windows 11 で録音して文字起こしし、議事録にまとめます。Zoom、Meet、Teams もボットなしで録音でき、録音は自分のパソコンに残ります。NVIDIA のグラフィックスカードがあると文字起こしが速くなります。無料、オープンソース。',
       h1: 'Windows の議事録アプリ',
       lead: '会議が終われば、要約・決定事項・ToDo がまとまっています。',
       small: 'Windows 11（x64 または ARM）が必要です',
@@ -515,6 +522,7 @@ export const content = {
         note: '新しいバージョンが出ると、アプリの中で更新するかどうか確認されます。',
       },
       faq: [
+        ['拾音 Windows 版とは何ですか？', '拾音（Shiyin、シーイン）は無料でオープンソースの議事録アプリで、これは Windows 11 版です。機能は Mac 版と同じです。対面の会議も Zoom、Google Meet、Teams の会議も、ボットを参加させずに録音でき、自分のパソコンの中で文字起こしと話者の識別を行い、要約・決定事項・ToDo にまとめます。どの項目も元の発言に戻れます。'],
         ['料金はかかりますか？', '拾音は無料です。議事録のまとめには、ご自身の Claude、ChatGPT のサブスクリプションか API の利用枠を使います。「Don’t summarize」を選べば文字起こしだけになり、費用はかかりません。'],
         ['Claude や ChatGPT のサブスクリプションがなくても、議事録をまとめられますか？', 'できます。Ollama か LM Studio を入れて、まとめ役に「OpenAI 互換 API」を選べば無料で、処理もお使いの端末で行われます。Anthropic、OpenAI、Gemini の API キーを使うか、拾音クラウドの無料プラン（毎月 10 回）も使えます。'],
         ['NVIDIA のグラフィックスカードがなくても使えますか？', '使えます。AMD のグラフィックス（Radeon の内蔵グラフィックスを含む）があれば、AMD 用の GPU アクセラレーション（約 20 MB）を自動でダウンロードし、GPU で文字起こしします。Intel のグラフィックスは一度 CPU と比べ、結果が同じで速いときだけ使います。それ以外の PC は CPU で文字起こしするので時間がかかり、40 分の会議がデスクトップで約 30 分、ノート PC ではさらにかかります。急ぐときは「Settings → Transcription」で「Transcription」を「Quick recognition」にすると、ずっと速くなりますが精度は下がります。'],
@@ -528,7 +536,8 @@ export const content = {
       nav: 'ガイド',
       updated: (d) => `最終更新：${d}`,
       faq: 'よくある質問',
-      cta: { h2: '拾音を試す', p: '無料、オープンソース。録音は Mac から出ません。macOS 26 と Apple シリコンが必要です。', button: '拾音をダウンロード', more: 'すべての機能を見る' },
+      author: (url) => `筆者 <a href="${url}">weiwei</a>（拾音の開発者）。`,
+      cta: { h2: '拾音を試す', p: '無料、オープンソース。文字起こしは自分のパソコンで行います。Mac は macOS 26 と Apple シリコン、Windows は Windows 11 が必要です。iPhone 版もあります。', button: '拾音をダウンロード', more: 'すべての機能を見る' },
     },
     changelog: {
       h1: 'リリースノート',

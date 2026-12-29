@@ -120,8 +120,8 @@ export const iphone = {
     ],
   },
   en: {
-    title: 'Shiyin for iPhone | Meeting notes and transcripts on iPhone',
-    description: 'Record meetings on your iPhone. Shiyin turns the recording into a speaker-labelled transcript and notes with a summary, decisions and action items, each linked to the moment it was said. Keeps recording with the screen locked. Transcription and notes run on Shiyin Cloud (with a free monthly allowance) or your company’s Shiyin server.',
+    title: 'Shiyin for iPhone: Record Meetings, Get Transcripts and Notes',
+    description: 'Record meetings on iPhone and get a speaker-labelled transcript and notes you can check. Transcribed on Shiyin Cloud (2 free hours a month) or your company’s server.',
     navLabel: 'iPhone',
     h1: 'A meeting-notes app for iPhone',
     lead: 'Tap once to record. Shiyin transcribes the recording and writes the meeting notes for you. <br>Every point has a timestamp that plays the original audio.',

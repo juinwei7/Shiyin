@@ -1,4 +1,4 @@
-// 指南的搜尋（docs/website.md §19）：索引寫在每一頁的 <script type="application/json" id="docs-index">（CSP 不允許另外抓檔案），
+// 指南的搜尋（docs/website.md §19）：索引是另一個檔案 /docs-index-<語言>.js（§30.1），放在這支前面，
 // 打字就列出符合的頁面和小標題，↑↓ 選、Enter 或點了過去、Esc 清掉。沒有 JavaScript 時搜尋框藏著。
 // 建置時用 Node 的 stripTypeScriptTypes 只拿掉型別，所以只寫瀏覽器都支援的語法。
 
@@ -14,9 +14,14 @@ interface Hit {
 const MAX = 8;
 
 function loadIndex(): Row[] {
-  const el = document.getElementById('docs-index');
-  if (!el?.textContent) return [];
-  try { return JSON.parse(el.textContent) as Row[]; } catch { return []; }
+  return (window as unknown as { DOCS_INDEX?: Row[] }).DOCS_INDEX ?? [];
+}
+
+/** 手機的下拉跟電腦的側欄是同一份目錄（§30.1）：網頁裡只有側欄那一份，這裡複製過去 */
+function copyMenu(): void {
+  const from = document.querySelector('.docs-panel .docs-topics');
+  const to = document.querySelector('.docs-menu .docs-topics[data-copy]');
+  if (from && to) to.innerHTML = from.innerHTML;
 }
 
 const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -116,6 +121,7 @@ function setup(box: HTMLElement, rows: Row[]): void {
 }
 
 function start(): void {
+  copyMenu();
   const boxes = document.querySelectorAll<HTMLElement>('.docs-search');
   if (!boxes.length) return;
   const rows = loadIndex();

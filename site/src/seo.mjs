@@ -3,6 +3,7 @@
 import { content, LANGS, GITHUB, NOTARIZED } from './content.mjs';
 import { ROUTES } from './pages.mjs';
 import { iphone, APP_STORE_URL } from './iphone.mjs';
+import { PRICES, HOURS, FREE_HOURS } from './pricing.mjs';
 
 // IndexNow（docs/website.md §14.1）：金鑰是公開的，建置時放在根目錄，讓搜尋引擎確認網站是我們的
 export const INDEXNOW_KEY = 'fb4f61486ebf3a373e2b3da60a37f158';
@@ -172,19 +173,54 @@ export function iphoneSchema({ lang, site, ios }) {
   });
 }
 
-/** 一般頁面（版本說明、指南列表）：url 沒給時用 route 算 */
-export function pageSchema({ lang, site, route, url, type = 'WebPage', title, description, modified }) {
-  return jsonLd({
-    '@context': 'https://schema.org',
+const faqSchema = (lang, url, items) => ({
+  '@type': 'FAQPage',
+  '@id': `${url}#faq`,
+  inLanguage: content[lang].lang,
+  mainEntity: items.map(([q, a]) => ({ '@type': 'Question', name: plain(q), acceptedAnswer: { '@type': 'Answer', text: plain(a) } })),
+});
+
+/** 拾音雲端的三個方案（§30.3）：價格跟方案頁同一份（pricing.mjs），月繳、含稅；不寫首月優惠 */
+export function cloudService({ lang, site }) {
+  const url = `${site}${ROUTES.pricing(lang)}`;
+  const offer = (name, price, hours) => ({
+    '@type': 'Offer', name, price: String(price), priceCurrency: 'TWD', url,
+    description: `${hours} hours of cloud transcription a month`,
+    ...(price ? { priceSpecification: { '@type': 'UnitPriceSpecification', price: String(price), priceCurrency: 'TWD', valueAddedTaxIncluded: true, billingDuration: 'P1M', unitText: 'month' } } : {}),
+  });
+  return {
+    '@type': 'Service',
+    '@id': `${site}/#cloud`,
+    name: lang === 'en' ? 'Shiyin Cloud' : lang === 'ja' ? '拾音クラウド' : '拾音雲端',
+    alternateName: 'Shiyin Cloud',
+    serviceType: 'Meeting transcription and meeting notes',
+    provider: AUTHOR,
+    url,
+    offers: [offer('Free', 0, FREE_HOURS), offer('Standard', PRICES.standard.month, HOURS.standard), offer('Pro', PRICES.pro.month, HOURS.pro)],
+  };
+}
+
+/** 一般頁面（方案、企業版、版本說明、指南列表、法律頁）：url 沒給時用 route 算。crumb：麵包屑上這一頁的名字；faq：頁面上的常見問題；more：其他要一起放的 */
+export function pageSchema({ lang, site, route, url = `${site}${ROUTES[route](lang)}`, type = 'WebPage', title, description, modified, crumb = null, faq = null, more = [] }) {
+  const page = {
     '@type': type,
-    url: url ?? `${site}${ROUTES[route](lang)}`,
+    '@id': url,
+    url,
     name: title,
     description,
     inLanguage: content[lang].lang,
     dateModified: modified.slice(0, 10),
     isPartOf: { '@id': `${site}/#website` },
     about: { '@id': `${site}/#app` },
-  });
+  };
+  const crumbs = crumb && {
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: content[lang].appName, item: `${site}${ROUTES.home(lang)}` },
+      { '@type': 'ListItem', position: 2, name: plain(crumb), item: url },
+    ],
+  };
+  return jsonLd({ '@context': 'https://schema.org', '@graph': [page, ...more, crumbs, faq && faqSchema(lang, url, faq)].filter(Boolean) });
 }
 
 /** 指南的一篇（§14.2）：文章、麵包屑、常見問題 */
@@ -272,22 +308,32 @@ export function llmsTxt({ site, latest, windows = null, ios = null, guides = [],
   const iphoneZh = ios ? `也有 iPhone 版（App Store，iOS 26 以上）：錄音、即時逐字稿在 iPhone 上，正式轉錄和整理交給拾音雲端或公司的拾音伺服器，${site}/iphone/。` : '';
   return `# Shiyin (拾音)
 
-> Shiyin is a free, open-source (AGPL-3.0) meeting-notes app for ${platforms}. It records in-person and online meetings (Zoom, Google Meet, Microsoft Teams) without a bot joining the call, shows a live transcript, transcribes the recording locally on your computer, identifies speakers, and writes meeting notes where every item has a timestamp that plays the original audio. Recordings never leave your computer.
+> Shiyin is a free, open-source (AGPL-3.0) meeting-notes app for ${platforms}. It records in-person and online meetings (Zoom, Google Meet, Microsoft Teams) without a bot joining the call, shows a live transcript, transcribes the recording locally on your computer, identifies speakers, and writes meeting notes where every item has a timestamp that plays the original audio. By default recordings stay on your computer. There is also an iPhone app.
 
 Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later on Apple Silicon (M1 or later) and 8 GB of RAM. ${windowsLine} Made by an independent developer in Taiwan (${AUTHOR_SITE}).${iphoneLine}
 
 ## What makes it different
 
-- Local transcription: recordings are transcribed on your own computer with whisper.cpp. No audio is uploaded, and transcription works offline.
+- Local transcription: on Mac and Windows, recordings are transcribed on your own computer and transcription works offline. Audio is sent somewhere only if you turn that on yourself: transcription on Shiyin Cloud or your company's Shiyin server, iCloud sync (encrypted on the device first), or sharing a meeting.
 - No meeting bot: it records the microphone and the computer's audio directly, so the other side of Zoom, Meet or Teams is captured without a bot joining.
-- Built for Taiwanese Mandarin mixed with English: Chinese and English meetings use Breeze ASR 25 (MediaTek Research), tuned for code-switching such as "deploy" or "Redis" inside Mandarin sentences. Japanese and Korean meetings use Whisper large-v3-turbo, and Cantonese meetings use Qwen3-ASR. The meeting language is detected automatically.
-- Bring your own AI: notes are written by the Claude or ChatGPT subscription you already have (through Claude Code or Codex), by Antigravity with your Google account, or with an Anthropic, OpenAI, Gemini or OpenAI-compatible API key (Groq, OpenRouter). For a fully offline setup, point it at a local model in Ollama or LM Studio, and nothing leaves your computer at all. Only the transcript text (plus any screenshots taken during the meeting) is sent, and only to the provider you pick; the audio never is. You can also choose not to summarize and keep just the transcript.
+- Built for Taiwanese Mandarin mixed with English: Chinese and English meetings use Breeze ASR 25 (MediaTek Research), tuned for code-switching such as "deploy" or "Redis" inside Mandarin sentences. Japanese and Korean meetings use Whisper large-v3-turbo, and Cantonese meetings use Qwen3-ASR. English, Mandarin, Japanese and Korean are detected automatically; Cantonese is chosen by hand.
+- Bring your own AI: notes are written by the Claude or ChatGPT subscription you already have (through Claude Code or Codex), by Antigravity with your Google account, or with an Anthropic, OpenAI, Gemini or OpenAI-compatible API key (Groq, OpenRouter). For a fully offline setup, point it at a local model in Ollama or LM Studio, and nothing leaves your computer at all. The summarizer receives text (the transcript, your notes and glossary) plus any screenshots taken during the meeting, not the audio. You can also choose not to summarize and keep just the transcript.
 - Notes you can check: a summary, decisions, action items and open questions, each with a timestamp. Names and terms the AI is unsure about are listed under "To confirm" instead of being guessed.
 - Speaker identification with voiceprints: name a speaker once and Shiyin recognizes the voice in later meetings. Speakers can be merged or reassigned line by line.
 - Ask your meetings: ask a question about one meeting or all meetings and get answers with timestamps.
 - Works inside AI tools (MCP): a built-in local MCP server lets Claude Code, Codex and Claude Desktop read your meetings, added with one click in Settings. Ask "what were last week's action items?" there and the answer links back to the meeting and the timestamp. Read-only by default (editing can be allowed in Settings), and Shiyin doesn't need to be open.
 - Keeps meetings organized: folders (drag meetings in, or file them automatically with rules) and people (every meeting with someone and the action items they own).
-- Price (Mac and Windows): free. No account, no subscription, no usage limits. The only cost is your own AI subscription or API usage, if you use one.
+- Free on Mac and Windows: transcription on your own computer needs no account and has no usage limit. The only cost is your own AI subscription or API usage, if you use one.
+
+## Pricing
+
+- App (Mac, Windows, iPhone): free
+- Shiyin Cloud is optional: it transcribes and writes notes on a server, for the iPhone app or for slower computers. One account works on every device.
+  - Free: ${FREE_HOURS} hours of transcription and 10 sets of notes a month, up to 1 hour per meeting
+  - Standard: NT$${PRICES.standard.month} a month or NT$${PRICES.standard.year} a year, ${HOURS.standard} hours a month, up to 2 hours per meeting
+  - Pro: NT$${PRICES.pro.month} a month or NT$${PRICES.pro.year} a year, ${HOURS.pro} hours a month, up to 4 hours per meeting
+- Companies can run their own Shiyin server: ${site}/en/enterprise/
+- Details: ${site}/en/pricing/
 
 ## Limits
 
@@ -303,6 +349,8 @@ ${NOTARIZED
 - [Home (Traditional Chinese)](${site}/): features, privacy, download, FAQ
 - [Home (English)](${site}/en/)
 - [Home (Japanese)](${site}/ja/)
+- [Pricing](${site}/en/pricing/): the free app and the Shiyin Cloud plans
+- [Shiyin Enterprise](${site}/en/enterprise/): a self-hosted Shiyin server for companies
 - [Release notes](${site}/en/changelog/): what changed in each version
 - [Download the latest DMG](${site}/download)
 ${windowsPage}${iphonePage}- [Source code on GitHub](${GITHUB})
@@ -310,6 +358,6 @@ ${windowsPage}${iphonePage}- [Source code on GitHub](${GITHUB})
 ${docLinks.length ? `\n## Documentation\n\n${docLinks.join('\n')}\n` : ''}${guideLinks.length || guideLinksZh.length ? `\n## Guides and comparisons\n\n${[...guideLinks, ...guideLinksZh].join('\n')}\n` : ''}
 ## 繁體中文摘要
 
-拾音是 Mac 上免費、開源（AGPL-3.0）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（錄音不上傳、可離線），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}${iphoneZh}
+拾音是 Mac 上免費、開源（AGPL-3.0）的會議記錄 app：錄現場或線上會議（Zoom、Google Meet、Teams，不用派機器人進會議），錄音中有即時逐字稿，錄完在 Mac 本機轉錄（可離線；錄音預設留在電腦上），分出說話者，再用你自己的 Claude、ChatGPT 訂閱、API，或本機的 Ollama、LM Studio（完全不連網）整理成會議紀錄（摘要、決議、待辦），每一條都附時間點，點了就聽到原話。中文轉錄用 Breeze ASR 25，針對台灣中文夾英文；也支援英文、日文、廣東話、韓文會議。需要 macOS 26 和 Apple Silicon，${windowsZh}${iphoneZh}
 `;
 }

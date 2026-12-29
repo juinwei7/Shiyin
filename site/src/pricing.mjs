@@ -12,11 +12,11 @@ const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 export const pricingUpdated = '2026-12-29';
 
 // 官網訂閱（Paddle）的價格：月繳、第一次訂閱的首月、年繳（新台幣、含稅）
-const PRICES = { standard: { month: 299, intro: 199, year: 2990 }, pro: { month: 699, intro: 599, year: 6990 } };
+export const PRICES = { standard: { month: 299, intro: 199, year: 2990 }, pro: { month: 699, intro: 599, year: 6990 } };
 // 每月雲端轉錄的小時數：算「每小時會議約多少錢」（§25.1）
-const HOURS = { standard: 15, pro: 42 };
+export const HOURS = { standard: 15, pro: 42 };
 // 每月雲端轉錄的額度（「適合你」的分界，§26.3）
-const FREE_HOURS = 2;
+export const FREE_HOURS = 2;
 const PLANS = ['free', 'standard', 'pro'];
 const FEATURED = 'standard';
 
@@ -106,8 +106,8 @@ export const pricing = {
     },
   },
   en: {
-    title: 'Pricing: Shiyin Is Free, Shiyin Cloud from NT$299 a Month | Shiyin',
-    description: 'The Shiyin app for Mac, Windows and iPhone is free. Shiyin Cloud handles transcription and notes in the cloud: Free with 2 hours a month, Standard with 15 hours for NT$299 a month (NT$199 for your first month), Pro with 42 hours for NT$699 a month. Full refund within 7 days, cancel anytime.',
+    title: 'Pricing: Free App, Shiyin Cloud from NT$299 a Month | Shiyin',
+    description: 'The Shiyin app is free. Shiyin Cloud adds cloud transcription and notes: Free, 2 hours a month; Standard, 15 hours for NT$299; Pro, 42 hours for NT$699.',
     navLabel: 'Pricing',
     h1: 'Pick the plan that fits how often you meet',
     lead: 'The Shiyin app is free. Sign in to Shiyin Cloud to hand transcription and notes to the cloud: no AI to set up, no models running on your computer, and one account across iPhone, Mac and Windows.',

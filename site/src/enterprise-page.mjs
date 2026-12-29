@@ -53,6 +53,9 @@ const terminal = `<div class="term" lang="en"><div class="br-bar"><i></i><i></i>
 </span><span> ✔ <s>Container </s>shiyin-server-shiyin-server-1  Started</span>
 <b>$</b> <i></i></pre></div>`;
 
+/** 常見問題：還沒開放的先不放（§21）；結構化資料也用這一份（§30.3） */
+export const enterpriseFaq = (lang) => enterprise[lang].faq.items.filter(([, , flag]) => RECORDS || !flag);
+
 /** 主體。contact：洽詢的信箱（組成 mailto，主旨照語言帶好）；escape：pages.mjs 的跳脫 */
 export function enterpriseBody(lang, { contact, escape }) {
   const t = enterprise[lang];
@@ -91,7 +94,7 @@ ${also(t.license, () => '')}
 ${compareTable(lang, { feature: c.head, plans: c.plans.map((name, i) => [name, c.price[i]]), groups: [['', c.rows]] })}
 </section>
 
-${questions(t.faq.h2, t.faq.items.filter(([, , flag]) => RECORDS || !flag))}
+${questions(t.faq.h2, enterpriseFaq(lang))}
 
 <section class="ent-end">
 <h2>${big(t.cta.h2)}</h2>
