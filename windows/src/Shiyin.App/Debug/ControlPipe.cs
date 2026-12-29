@@ -110,7 +110,7 @@ public static partial class ControlPipe
                     return (JsonNode)new JsonObject { ["fullName"] = p.FullName, ["path"] = p.Path, ["name"] = name, ["appId"] = appId };
                 })]);
             // tools refresh：清掉桌面版的快取（等於「重新檢查」）
-            case "tools" when args.Length > 1 && args[1] == "refresh": host.Locator.ClearCache(); return Ok;
+            case "tools" when args.Length > 1 && args[1] == "refresh": host.ForgetTools(); return Ok;
             case "select" when args.Length > 1 && long.TryParse(args[1], out var id): main?.Reveal(id); return Ok;
             // tab <summary|transcript|ask>；舊名稱當別名：topics → 紀錄、review → 紀錄並展開待確認、notes → 逐字稿並展開我的筆記（R44.1）
             // notesview list|mindmap|people：紀錄分頁切換成條列、心智圖或人物（M§42.5、M§66；寫進測試家目錄的 settings.json）

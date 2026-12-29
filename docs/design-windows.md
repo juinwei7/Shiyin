@@ -1829,6 +1829,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 
 - 問法、讀法同 Mac：`ClaudeCli.Choices`（stream-json 的 `initialize`）、`CodexCli.Choices`（`codex debug models`）。清單是 `LLMModelChoice`（代號、名稱、建議），`ILLMBackend.ListChoices` 預設用 `ListModels` 的代號當名稱，Antigravity、API、公司伺服器照舊。逾時 30 秒；執行不了、結束代碼不是 0（Codex）、看不懂都是空的，照舊可以自己輸入。
 - 選單（`SettingsWindow`）：名稱在左、代號在右（快捷鍵的位置，`MenuLook.Hint`），名稱同代號時只寫一次。有建議時分「建議」「其他」兩段。每次打開重新問、先顯示上次的（還沒問到過、上次問不到時從「正在取得模型清單…」開始）；連開兩次只用最後一次的；沒問到或跟上次一樣就不重畫。開在按鈕下面、靠右對齊，放不下時 WinUI 自己換位置。清單跟著那一頁，換整理工具、網址、key 會重畫整頁、從頭問。
-- 有沒有「選擇」：找得到那個 CLI（`HasTool`，含 Codex 桌面版附的）才有。
+- 有沒有「選擇」：找得到那個 CLI（`HasTool`，含 Codex 桌面版附的）才有。`HasTool` 記 30 秒，按「重新檢查登入狀態」時跟桌面版的快取一起忘掉（`AppHost.ForgetTools`）；原本沒裝、這次找到了就重畫整頁，「選擇」馬上出現。
+- 選單關掉就取消，不留著還在跑的 CLI。選了直接存（選單開著時整頁剛好重畫的話，原本的輸入框已經不在畫面上）。
 - 測試：`LLMTests.ClaudeModelChoicesComeFromTheInitializeResponse`、`CodexModelChoicesSkipHiddenModels`、`CliModelListsAskTheTool`（假的腳本：參數、stdin、結束代碼不是 0、沒有安裝）。
-- 虛擬機（2026-12-29，官方的 arm64 原檔）：Codex 0.180.0 沒登入也列得出 12 個、隱藏的 3 個不列，約 0.8 秒；Claude Code 2.1.358 沒登入時只有 Opus、Fable、Sonnet、Haiku，不分建議。登入後的清單用假的 `claude.exe` 重播：分兩段、選了填代號並存起來；很慢、問不到、上次問不到再打開、換成 Codex 再換回來、深淺色、英文。
+- 虛擬機（2026-12-29，官方的 arm64 原檔）：Codex 0.180.0 沒登入也列得出 12 個、隱藏的 3 個不列，約 0.8 秒；Claude Code 2.1.358 沒登入時只有 Opus、Fable、Sonnet、Haiku，不分建議。登入後的清單用假的 `claude.exe` 重播：分兩段、選了填代號並存起來；很慢、問不到、上次問不到再打開、換成 Codex 再換回來、深淺色、英文；剛裝好按「重新檢查」、關掉選單後 `claude.exe` 結束。

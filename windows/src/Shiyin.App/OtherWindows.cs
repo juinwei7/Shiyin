@@ -284,7 +284,7 @@ public static class OtherWindows
         column.Children.Add(segments);
         // 只有 Claude 桌面版：說明怎麼裝 Claude Code（R56.2）
         if (chosenUsual == "claude" && !hasClaude && DesktopApps.HasClaude())
-            column.Children.Add(ClaudeCodeHint.Build(() => { host.Locator.ClearCache(); render(); }));
+            column.Children.Add(ClaudeCodeHint.Build(() => { host.ForgetTools(); render(); }));
         // 第二段：對應的整理工具，每個一行寫要不要錢
         var radios = Ui.Column(6);
         foreach (var option in options)

@@ -392,7 +392,8 @@ public sealed class SettingsWindow : Window
                 // async void：沒接到的例外會直接結束 app。查不出來就照「看不出登入狀態」顯示
                 try
                 {
-                    if (userInitiated) host.Locator.ClearCache();
+                    var wasMissing = !S.HasTool(cliName);   // 畫這一頁時還沒裝
+                    if (userInitiated) host.ForgetTools();
                     if (host.Tools.Find(cliName) is null)
                     {
                         status.Text = provider == LLMProvider.Codex ? L.T("這台電腦沒有安裝 codex：沒有在用 Codex 的話，請改選 API")
@@ -405,7 +406,8 @@ public sealed class SettingsWindow : Window
                     var result = await CliLogin.Refresh(provider);
                     if (S.Provider != provider) return;   // 查的時候換了整理工具
                     // 使用者按了「重新檢查」、查到已登入就測一次（R45.3）；打開設定頁時的自動檢查不測（不花額度）
-                    if (userInitiated && result is { LoggedIn: true }) { autoTest = true; Show(); return; }
+                    // 剛裝好的也重畫：選單的「沒有安裝」、「模型」旁邊的「選擇」要跟著變
+                    if (userInitiated && (wasMissing || result is { LoggedIn: true })) { autoTest = result is { LoggedIn: true }; Show(); return; }
                     status.Text = result is null ? L.T("已安裝，看不出登入狀態") : result.LoggedIn ? L.F("已登入 %@", result.Detail) : L.T("沒有登入");
                     status.Foreground = result is null ? Ui.Secondary : result.LoggedIn ? Ui.Celadon : Ui.Danger;
                     login.Visibility = result is { LoggedIn: false } ? Visibility.Visible : Visibility.Collapsed;
@@ -422,7 +424,7 @@ public sealed class SettingsWindow : Window
                 column.Children.Add(Ui.Caption(L.F("使用 %@ 附的 codex（這台電腦沒有另外安裝 Codex CLI）", desktopApp)));
         }
         if (claudeHint)
-            column.Children.Add(ClaudeCodeHint.Build(() => { host.Locator.ClearCache(); Show(); }));
+            column.Children.Add(ClaudeCodeHint.Build(() => { host.ForgetTools(); Show(); }));
 
         // OpenAI 相容 API 的網址（M§19.3）
         if (provider == LLMProvider.OpenAICompatible)
@@ -504,15 +506,21 @@ public sealed class SettingsWindow : Window
                 // 一樣的也不重畫（鍵盤正停在哪一項會跳掉）。換整理工具、網址、key 會重畫整頁，清單跟著清掉
                 int request = 0;
                 List<LLMModelChoice> shown = [];
+                CancellationTokenSource? asking = null;
+                menu.Closed += (_, _) => asking?.Cancel();   // 選單關了就不用問了，不留著還在跑的 CLI
                 menu.Opening += async (_, _) =>
                 {
                     var mine = ++request;
                     // 還沒問到過（含上次問不到）：從「正在取得」開始，不要先看到上次的「取得不到」
-                    if (shown.Count == 0) { menu.Items.Clear(); Header(L.T("正在取得模型清單…")); }
-                    MenuLook.Apply(menu);
+                    Ui.Guard(() =>
+                    {
+                        if (shown.Count == 0) { menu.Items.Clear(); Header(L.T("正在取得模型清單…")); }
+                        MenuLook.Apply(menu);
+                    });
+                    asking = new CancellationTokenSource();
                     // 事件裡的 async 同 async void：沒接到的例外會直接結束 app。拿不到就照「取得不到模型清單」顯示
                     List<LLMModelChoice> models;
-                    try { models = await host.Llm.ListModelChoices(provider, CancellationToken.None); }
+                    try { models = await host.Llm.ListModelChoices(provider, asking.Token); }
                     catch (Exception e)
                     {
                         Log.Error($"list models failed: {e.GetType().Name}");
@@ -527,7 +535,8 @@ public sealed class SettingsWindow : Window
                         // 顯示名稱，右邊是代號（快捷鍵的位置）；選了填代號
                         void Add(LLMModelChoice choice)
                         {
-                            var item = Ui.Item(choice.Name, () => model.Text = choice.Id);
+                            // 直接存：選單開著時整頁剛好重畫的話，這個輸入框已經不在畫面上
+                            var item = Ui.Item(choice.Name, () => { model.Text = choice.Id; S.Set(provider.ModelKey(), choice.Id); });
                             menu.Items.Add(choice.Name == choice.Id ? item : MenuLook.Hint(item, choice.Id));
                         }
                         // Claude Code 主推的列在「建議」，下面的「其他」不重複列（R179.1）

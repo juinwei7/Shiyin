@@ -161,7 +161,7 @@ public sealed class AppHost
         // 沒選過整理工具時用找得到的 CLI（R35.1）：要掃過 PATH 的每個資料夾，快取 30 秒
         Settings.DetectCli = CachedCliDetector(Tools);
         // 整理工具準備好了沒（R45.1、M§34.1）：有沒有 CLI（快取 30 秒）、有沒有 key（只看有沒有）、登入狀態的快取
-        Settings.HasTool = CachedToolCheck(Tools);
+        Settings.HasTool = HasTool;
         Settings.HasKey = account => Keys.Exists(account);
         Settings.CliLoggedIn = CliLogin.Cached;
         // 匿名使用統計（design-windows §12.10）：正式版用打包時寫進 app 的網址；DEBUG 不讀，只用控制通道的 usageurl
@@ -494,19 +494,23 @@ public sealed class AppHost
     }
 
     /// <summary>某個 CLI 在不在（claude、codex、agy）；30 秒內不重找</summary>
-    static Func<string, bool> CachedToolCheck(IToolLocator tools)
+    bool HasTool(string name)
     {
-        var gate = new object();
-        var found = new Dictionary<string, (bool Found, DateTime At)>();
-        return name =>
+        lock (toolsFound)
         {
-            lock (gate)
-            {
-                if (!found.TryGetValue(name, out var v) || DateTime.UtcNow - v.At > TimeSpan.FromSeconds(30))
-                    found[name] = v = (tools.Find(name) is not null, DateTime.UtcNow);
-                return v.Found;
-            }
-        };
+            if (!toolsFound.TryGetValue(name, out var v) || DateTime.UtcNow - v.At > TimeSpan.FromSeconds(30))
+                toolsFound[name] = v = (Tools.Find(name) is not null, DateTime.UtcNow);
+            return v.Found;
+        }
+    }
+
+    readonly Dictionary<string, (bool Found, DateTime At)> toolsFound = [];
+
+    /// <summary>使用者按「重新檢查」：剛裝好的 CLI 馬上找得到，不等 30 秒（HasTool、桌面版附的 CLI 兩邊都忘掉）</summary>
+    public void ForgetTools()
+    {
+        Locator.ClearCache();
+        lock (toolsFound) toolsFound.Clear();
     }
 
     /// <summary>快捷鍵被別的 app 佔走的原因（設定頁顯示）</summary>
