@@ -291,7 +291,7 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 
 ## Limits
 
-- Needs macOS 26 on Apple Silicon, or Windows 11; the iPhone and iPad app needs iOS 26 and transcribes on a server. There is no Linux or Android version.
+- Needs macOS 26 on Apple Silicon, or Windows 11; the iPhone and iPad app needs iOS 26 or iPadOS 26 and transcribes on a server. There is no Linux or Android version.
 - Meeting languages: Chinese (Mandarin), English, Japanese, Cantonese and Korean (experimental). Taiwanese Hokkien is not supported.
 - The interface is in English, Traditional Chinese and Simplified Chinese.
 ${NOTARIZED

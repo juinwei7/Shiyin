@@ -31,7 +31,7 @@ export const iphone = {
     small: '免費下載，需要 iOS 26',
     // 首頁的隱私段、常見問題（§22.2）
     homeNote: (href) => `iPhone 版的轉錄、整理在伺服器做，見 <a href="${href}">iPhone 版的說明</a>。`,
-    platformsFaq: (win, ip) => `有 Windows 版，Windows 11（x64 和 ARM）都能用，功能跟 Mac 版一樣，<a href="${win}">看 Windows 版</a>。也有 iPhone 版（App Store），轉錄、整理在伺服器做，<a href="${ip}">看 iPhone 版</a>。沒有 Android 版。`,
+    platformsFaq: (win, ip) => `有 Windows 版，Windows 11（x64 和 ARM）都能用，功能跟 Mac 版一樣，<a href="${win}">看 Windows 版</a>。也有 iPhone 版（App Store，iPad 也能用），轉錄、整理在伺服器做，<a href="${ip}">看 iPhone 版</a>。沒有 Android 版。`,
     announce: '拾音 iPhone 版上架了',
     shots: {
       list: '會議清單：最上面是資料夾，下面是最近的會議',
@@ -115,7 +115,7 @@ export const iphone = {
       ['為什麼不在 iPhone 上轉錄？', '準確的轉錄模型和說話者辨識在手機上跑很慢、很耗電，所以 iPhone 版交給伺服器；錄音中的即時逐字稿還是在 iPhone 上做。想全部在自己的裝置上做，用 Mac 或 Windows 版。'],
       ['沒有網路能用嗎？', '可以錄音、看即時逐字稿、記筆記。連上網路後，拾音會自動接著轉錄、整理。'],
       ['可以跟 Mac、Windows 版一起用嗎？', '可以。跟 Mac 版用 iCloud 同步：兩邊都打開，會議就會自己跟上。跟 Windows 版用 .shiyin 封包：在 iPhone 匯出整場會議，在電腦上匯入（反過來也可以），錄音、逐字稿、說話者的名字和會議紀錄都會帶過去。'],
-      ['有 iPad 版、Android 版嗎？', 'iPad 用同一個 app，需要 iPadOS 26 以上，在 App Store 搜尋拾音就有。還沒有 Android 版。'],
+      ['有 iPad 版、Android 版嗎？', 'iPad 也能用：App Store 上是同一個 app，清單和會議並排，直放、橫放都可以（iPadOS 26 以上）。還沒有 Android 版。'],
       ['App Store 找不到拾音？', '拾音在 147 個國家或地區的 App Store 上架，歐盟和中國大陸還沒有。'],
     ],
   },
@@ -130,7 +130,7 @@ export const iphone = {
     badge: { file: 'app-store-badge.svg', width: 150 },
     small: 'Free download. Requires iOS 26.',
     homeNote: (href) => `On iPhone, transcription and notes run on a server; see <a href="${href}">Shiyin for iPhone</a>.`,
-    platformsFaq: (win, ip) => `There’s a Windows version for Windows 11 (x64 and ARM) with the same features: <a href="${win}">Shiyin for Windows</a>. There’s also an iPhone version on the App Store, which transcribes and writes notes on a server: <a href="${ip}">Shiyin for iPhone</a>. There’s no Android version.`,
+    platformsFaq: (win, ip) => `There’s a Windows version for Windows 11 (x64 and ARM) with the same features: <a href="${win}">Shiyin for Windows</a>. There’s also an iPhone version on the App Store (it works on iPad too), which transcribes and writes notes on a server: <a href="${ip}">Shiyin for iPhone</a>. There’s no Android version.`,
     announce: 'Shiyin for iPhone is here',
     shots: {
       list: 'The meeting list: folders at the top, recent meetings below',
@@ -213,7 +213,7 @@ export const iphone = {
       ['Why doesn’t it transcribe on the iPhone?', 'Accurate transcription models and speaker identification are slow and drain the battery on a phone, so the iPhone version hands them to a server. The live transcript while you record still runs on the iPhone. To do everything on your own device, use the Mac or Windows version.'],
       ['Does it work offline?', 'You can record, watch the live transcript and take notes. Once you’re back online, Shiyin picks up transcription and notes automatically.'],
       ['Does it work with the Mac and Windows versions?', 'Yes. With the Mac version, turn on iCloud sync on both and your meetings keep up with each other. With the Windows version, use a .shiyin bundle: export a whole meeting on your iPhone and import it on your computer (or the other way round). The recording, transcript, speaker names and notes all come along.'],
-      ['Is there an iPad or Android version?', 'The same app runs on iPad with iPadOS 26 or later; you’ll find it in the App Store. There’s no Android version yet.'],
+      ['Is there an iPad or Android version?', 'It works on iPad too: the same app in the App Store shows your meetings and notes side by side, in portrait or landscape (iPadOS 26 or later). There’s no Android version yet.'],
       ['I can’t find Shiyin in the App Store', 'Shiyin is on the App Store in 147 countries and regions, but not yet in the EU or mainland China.'],
     ],
   },
@@ -228,7 +228,7 @@ export const iphone = {
     badge: { file: 'app-store-badge-ja.svg', width: 136 },
     small: '無料ダウンロード。iOS 26 が必要です',
     homeNote: (href) => `iPhone 版の文字起こしと議事録はサーバーで行います（<a href="${href}">iPhone 版</a>）。`,
-    platformsFaq: (win, ip) => `Windows 版があります。Windows 11（x64 と ARM）で、Mac 版と同じ機能を使えます（<a href="${win}">Windows 版</a>）。App Store の iPhone 版もあり、文字起こしと議事録はサーバーで行います（<a href="${ip}">iPhone 版</a>）。Android 版はありません。`,
+    platformsFaq: (win, ip) => `Windows 版があります。Windows 11（x64 と ARM）で、Mac 版と同じ機能を使えます（<a href="${win}">Windows 版</a>）。App Store の iPhone 版もあり（iPad でも使えます）、文字起こしと議事録はサーバーで行います（<a href="${ip}">iPhone 版</a>）。Android 版はありません。`,
     announce: '拾音 iPhone 版が出ました',
     shots: {
       list: '会議の一覧：上にフォルダ、下に最近の会議',
@@ -312,7 +312,7 @@ export const iphone = {
       ['なぜ iPhone の中で文字起こししないのですか？', '精度の高い文字起こしモデルと話者の識別は、スマートフォンでは遅く、電池も大きく減るためです。録音中のリアルタイム文字起こしは iPhone の中で行います。すべてを自分の端末で行いたい場合は、Mac 版か Windows 版を使ってください。'],
       ['オフラインでも使えますか？', '録音、リアルタイム文字起こし、メモはできます。ネットワークにつながると、文字起こしと議事録を自動で続けます。'],
       ['Mac 版や Windows 版と一緒に使えますか？', '使えます。Mac 版とは iCloud で同期します。両方でオンにすれば、会議が自動でそろいます。Windows 版とは .shiyin バンドルを使います。iPhone で会議を丸ごと書き出してパソコンで読み込めば（逆も可）、録音、文字起こし、話者の名前、議事録がそのまま移ります。'],
-      ['iPad 版や Android 版はありますか？', 'iPad でも同じアプリが使えます（iPadOS 26 以降）。App Store で入手できます。Android 版はまだありません。'],
+      ['iPad 版や Android 版はありますか？', 'iPad でも使えます。App Store にある同じアプリで、一覧と会議を並べて表示し、縦向きでも横向きでも使えます（iPadOS 26 以降）。Android 版はまだありません。'],
       ['App Store で見つかりません', '拾音は 147 の国と地域の App Store で配信していますが、EU と中国本土ではまだ配信していません。'],
     ],
   },

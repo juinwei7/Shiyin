@@ -41,12 +41,11 @@ const cloudPages = process.env.SHIYIN_CLOUD_PAGES === '1';
 const SVH = ':root { --svh: 1vh; } @supports (height: 1svh) { :root { --svh: 1svh; } }\n';
 const style = async (name) => themed(await readFile(path.join(here, `src/${name}.css`), 'utf8')).replace(/([\d.]+)svh/g, 'calc($1 * var(--svh))');
 // Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下，網頁上只用 summary；iPhone 版在 iphone/ 底下（§22.1）、iPad 在 ipad/ 底下。
-// 電腦版的每張多一張黑主題用的（-dark，§16.5）；手機、平板只有淺色的
+// 每張多一張黑主題用的（-dark，§16.5、§22.1）
 const SHOTS = [
-  ...['', 'en/'].flatMap((dir) => ['summary', 'recording', 'transcript', 'mindmap', 'organize', 'windows/summary'].flatMap((name) => [`docs/images/${dir}${name}.png`, `docs/images/${dir}${name}-dark.png`])),
-  ...['iphone/', 'en/iphone/'].flatMap((dir) => ['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `docs/images/${dir}${name}.png`)),
-  'docs/images/ipad/notes.png', 'docs/images/en/ipad/notes.png',
-];
+  'summary', 'recording', 'transcript', 'mindmap', 'organize', 'windows/summary',
+  ...['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `iphone/${name}`), 'ipad/notes',
+].flatMap((name) => ['', 'en/'].flatMap((dir) => ['', '-dark'].map((look) => `docs/images/${dir}${name}${look}.png`)));
 
 try {
   const { mac: releases, windows } = await loadAllReleases({ file: args.releases });

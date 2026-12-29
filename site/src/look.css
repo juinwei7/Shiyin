@@ -319,8 +319,6 @@ main:lang(ja) .demo { word-break: normal; word-break: auto-phrase; }
 .plain-lap .deck { background: linear-gradient(#5F6165 0, #C9CBCF 8%, #B5B7BC 40%, #8E9095 80%, #595B60 100%); }
 .plain-lap .deck::before { width: 11%; }
 .phone-shot { display: block; width: 100%; height: auto; }
-/* 手機、平板的截圖只有淺色的：黑主題壓暗一點，不刺眼 */
-.phone-shot, .half-pad img { filter: theme(none, brightness(.92)); }
 /* iPhone 的截圖不加外框（§22.1）：細線、圓角、陰影 */
 .pf-dev .phone-shot { width: 100px; border-radius: 17px; box-shadow: 0 0 0 1px theme(rgba(60, 30, 15, .2), rgba(255, 255, 255, .16)), 0 18px 36px -14px theme(rgba(60, 30, 15, .5), rgba(0, 0, 0, .55)), 0 4px 10px -4px theme(rgba(60, 30, 15, .2), rgba(0, 0, 0, .55)); }
 .get-it .platform h3 { display: flex; align-items: center; justify-content: center; gap: 9px; margin-top: 34px; font-size: 28px; line-height: 1.3; font-weight: 600; }

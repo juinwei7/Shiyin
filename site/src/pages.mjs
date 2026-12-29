@@ -456,10 +456,10 @@ ${smartScreen(lang, d.smartscreen, win.x64.name)}
   });
 }
 
-// iPhone 版的截圖（§22.1）：App Store 那一份模擬器截圖，660×1434，只有 AVIF 一種大小；不畫 iPhone 的外框（Apple 的行銷規定）
+// iPhone 版的截圖（§22.1）：模擬器截圖，660×1434，只有 AVIF 一種大小，多一張黑主題用的（-dark）；不畫 iPhone 的外框（Apple 的行銷規定）
+const phonePicture = (file, img) => `<picture><source media="(prefers-color-scheme: dark)" type="image/avif" srcset="${file}-dark.avif"><source type="image/avif" srcset="${file}.avif"><img src="${file}.png" ${img}></picture>`;
 function phoneShot(lang, name, { first = false } = {}) {
-  const dir = `${content[lang].images}/iphone`;
-  return `<picture><source type="image/avif" srcset="${dir}/${name}.avif"><img class="phone-shot" src="${dir}/${name}.png" width="660" height="1434" alt="${escape(iphone[lang].shots[name])}" ${first ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}></picture>`;
+  return phonePicture(`${content[lang].images}/iphone/${name}`, `class="phone-shot" width="660" height="1434" alt="${escape(iphone[lang].shots[name])}" ${first ? 'fetchpriority="high"' : 'loading="lazy" decoding="async"'}`);
 }
 
 // iPhone 版的頁面（docs/website.md §22.1、§29.10）：版面在 iphone-page.mjs；ios 是 App Store 讀來的版本資料（§22.6）。
@@ -467,7 +467,6 @@ function phoneShot(lang, name, { first = false } = {}) {
 export function iphonePage({ lang, site, css, lookCss, lookScript, iphoneCss, releases, windows: win, ios, motion }) {
   const c = content[lang], t = iphone[lang], d = t.download, h = H[lang];
   const link = (href, text) => `<a href="${href}">${text}</a>`;
-  const ipad = `${c.images}/ipad/notes`;
   const body = iphoneBody(t, {
     mast: {
       big: c.slogan, h1: t.h1, lead: t.lead.split(/ ?<br>/)[0],
@@ -475,7 +474,7 @@ export function iphonePage({ lang, site, css, lookCss, lookScript, iphoneCss, re
     },
     shot: (name, first = false) => phoneShot(lang, name, { first }),
     guide: docPath(lang, 'iphone'),
-    pad: `<picture><source type="image/avif" srcset="${ipad}.avif"><img src="${ipad}.png" width="1032" height="1376" alt="${escape(t.ipad.alt)}" loading="lazy" decoding="async"></picture>`,
+    pad: phonePicture(`${c.images}/ipad/notes`, `width="1032" height="1376" alt="${escape(t.ipad.alt)}" loading="lazy" decoding="async"`),
     privacyMore: link(`${ROUTES.privacy(lang)}#iphone`, t.privacy.more),
     pricing: `${ROUTES.pricing(lang)}#cloud`,
     get: h.get.h2, platforms: getDevices(lang, { mac: releases[0], win, ios, first: 'iphone' }),
