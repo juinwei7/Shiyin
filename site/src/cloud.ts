@@ -372,6 +372,13 @@ let fillSide: ((user: Json) => void) | null = null;
 // 點側欄換頁之後，畫好的標題要拿到焦點（navigate 設、renderAccount 用掉）
 let focusTitle = false;
 
+// 信箱：放不下就從 @ 前面換行（前後各一塊），一塊自己還放不下才在「.」「-」「_」前面換，不要斷在字的中間
+function mailText(mail: string): HTMLElement[] {
+  const part = (s: string) => h('span', { class: 'mail-part' }, ...s.split(/(?=[.\-_+])/).flatMap((x, i) => (i ? [h('wbr', {}), x] : [x])));
+  const at = mail.lastIndexOf('@');
+  return at > 0 ? [part(mail.slice(0, at)), part(mail.slice(at))] : mail ? [part(mail)] : [];
+}
+
 // 個人頁的外框（docs/website.md §25.4）：寬的時候左邊側欄（帳號、選單、登出），窄的時候上面一列帳號＋可以左右滑的分頁
 function accountSide(current: string) {
   const link = (key: string, path: string) => h('a', { href: page(path), 'data-key': key, 'aria-current': key === current ? 'page' : null }, T.nav[key]);
@@ -383,7 +390,7 @@ function accountSide(current: string) {
     const shown = user.name || user.email || '';
     avatar.textContent = initial(shown);
     name.textContent = shown;
-    email.textContent = user.email && user.email !== shown ? user.email : '';
+    email.replaceChildren(...mailText(user.email && user.email !== shown ? user.email : ''));
     who.classList.toggle('unknown', !shown);
   };
   fillSide = (user) => { show(user); remember(user); };
@@ -691,8 +698,15 @@ async function accountPage(changed?: 'canceled' | 'resumed') {
   const status = apple || paddle
     ? (sub.cancelAt ? fmt(t.canceled, { date: day(sub.cancelAt) }) : paddle && sub.status === 'past_due' ? t.pastDue : fmt(t.renews, { date: day(sub.periodEnd) })) + next
     : manual ? fmt(t.manual, { date: day(sub.periodEnd) })
-    : redeemed ? fmt(t.redeemed, { title: sub.redeem?.title?.[LANG] ?? sub.redeem?.title?.zh ?? '', date: day(sub.periodEnd) }).replace('（）', '').replace(' ()', '')
+    : redeemed ? fmt(t.redeemed, { date: day(sub.periodEnd) })
     : fmt(t.resetsOn, { date: day(data.periodEnd) });
+  // 狀態下面再一行：兌換碼的名稱（「聖誕快樂，送你 Standard 15 天」），或在 iPhone 訂閱的說明
+  const more = apple ? t.appStore : redeemed ? sub.redeem?.title?.[LANG] ?? sub.redeem?.title?.zh : null;
+  // 到期就回免費方案的（兌換的、拾音給的、取消的）：最後一期沒有「重算」。跨月的兌換，API 給的這一期會比到期日還晚；
+  // 扣款失敗時這一期停在付過錢的那一期，日期已經過了，也不寫
+  const ends = redeemed || manual ? sub.periodEnd : sub?.cancelAt;
+  const until = new Date(data.periodEnd);
+  const resets = !free && until > new Date() && !(ends && until >= new Date(ends));
   const billing = (cls: string) => button(t.billing, cls, (b) => act(b, async () => {
     const result = await post('/billing');
     go(result.url);
@@ -704,7 +718,7 @@ async function accountPage(changed?: 'canceled' | 'resumed') {
   // 說明比較長的（付款失敗、在 iPhone 訂閱的）：手機上按鈕放在說明下面
   const hero = h('section', { class: `acct-hero${apple || pastDue ? ' long' : ''}` },
     h('div', { class: 'acct-hero-top' }, h('div', {}, h('p', { class: 'acct-plan' }, data.plan.name),
-      h('p', { class: 'acct-status' }, status), apple ? h('p', { class: 'acct-status' }, t.appStore) : null), heroAction),
+      h('p', { class: 'acct-status' }, status), more ? h('p', { class: 'acct-status' }, more) : null), heroAction),
     usageWave(data.usage.transcribeMinutes, limits.transcribeMinutes, canUpgrade));
 
   // 其他的用量：寬的時候並排
@@ -720,7 +734,7 @@ async function accountPage(changed?: 'canceled' | 'resumed') {
     data.usage.recordsExpiresAt
       ? h('p', { class: 'cloud-notice bad' }, fmt(plural(t.recordsExpire, data.usage.recordsCount ?? 0), { count: data.usage.recordsCount ?? 0, date: day(data.usage.recordsExpiresAt) })) : null,
     // 免費方案的重算日期寫在上面的總覽卡
-    free ? null : h('p', { class: 'hint' }, fmt(t.resets, { plan: data.plan.name, date: day(data.periodEnd) })));
+    resets ? h('p', { class: 'hint' }, fmt(t.resetsOn, { date: day(data.periodEnd) })) : null);
 
   // 免費方案：下一個方案的好處和首月價，按鈕直接到結帳（§25.4）
   let upsell: HTMLElement | null = null;
@@ -759,7 +773,7 @@ async function accountPage(changed?: 'canceled' | 'resumed') {
 
   const who = card(t.who, h('dl', { class: 'fields' },
     h('dt', {}, t.name), h('dd', {}, data.user.name),
-    h('dt', {}, t.email), h('dd', {}, data.user.email, h('div', { class: 'hint' }, t.emailHint))),
+    h('dt', {}, t.email), h('dd', {}, ...mailText(data.user.email), h('div', { class: 'hint' }, t.emailHint))),
     h('div', { class: 'row' }, h('a', { class: 'btn', href: `${API}/web/v1/account/data` }, t.data),
       h('a', { class: 'btn ghost danger', href: page('/account/delete/') }, t.delete)));
   // 通知信（雲端 design §19.5）：只管額度提醒，歡迎信沒有開關。Free 不寄額度提醒，api 不回 mail，就不放這張卡（帳號那張佔整列）

@@ -139,14 +139,15 @@ html:has(.cloud-ask[open]) body { min-height: 100vh; }
 
 /* ---- 個人頁（§25.4）：左邊側欄、右邊內容；860 以下側欄變成上面一列帳號和左右滑的分頁 ---- */
 /* 照 data-page 先給寬度：讀到資料之後版面不會跳一下（所以上面的 min-height 也留滿一個畫面，頁尾不會先出現再被推下去） */
-.cloud:is(.acct-page, [data-page="account"], [data-page="plans"], [data-page="devices"], [data-page="shares"], [data-page="records"], [data-page="delete"]) { max-width: 1160px; }
-.acct { display: grid; grid-template-columns: 196px minmax(0, 1fr); gap: 0 76px; align-items: start; }
+.cloud:is(.acct-page, [data-page="account"], [data-page="plans"], [data-page="devices"], [data-page="shares"], [data-page="records"], [data-page="delete"]) { max-width: none; padding-inline: var(--side); }
+.acct { display: grid; grid-template-columns: clamp(172px, 16.8vw, 232px) minmax(0, 1fr); gap: 0 clamp(44px, 4.4vw, 64px); align-items: start; }
 .acct-side { position: sticky; top: 88px; }
-.acct-user { display: flex; align-items: center; gap: 12px; margin-bottom: 26px; }
+.acct-user { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 26px; }
 .acct-user.unknown { display: none; }
 .acct-user .avatar { width: 42px; height: 42px; background: var(--fill); font-size: 17px; }
-.acct-who { display: grid; min-width: 0; line-height: 1.45; }
-.acct-who :is(b, span) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 名字、信箱不切掉（同一個人常有好幾個帳號，要認得出是哪一個）：放不下就換行，信箱先從 @ 前面換；換行往下長，頭像留在第一行旁邊 */
+.acct-who { display: grid; align-content: center; min-width: 0; min-height: 42px; line-height: 1.45; word-break: normal; }
+.mail-part { display: inline-block; max-width: 100%; }
 .acct-who b { font-size: 16px; font-weight: 600; }
 .acct-who span { color: var(--muted); font-size: 13px; }
 .acct-nav { display: grid; }
@@ -176,7 +177,8 @@ html:has(.cloud-ask[open]) body { min-height: 100vh; }
 .acct-hero .btn:not(.primary):hover { background: var(--press); }
 .acct-plan { font-size: 34px; line-height: 1.24; font-weight: 600; letter-spacing: -.01em; }
 .acct-status { max-width: 40em; color: var(--muted); font-size: 16px; line-height: 1.6; text-wrap: pretty; }
-.acct-status + .acct-status { margin-top: 4px; }
+.acct-plan + .acct-status { margin-top: 6px; }
+.acct-status + .acct-status { margin-top: 2px; }
 .acct-sound { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 44px; margin-top: 18px; }
 .acct-wave { display: flex; align-items: center; justify-content: space-between; height: 52px; }
 .acct-wave i { flex: 0 1 4px; height: calc(var(--h) * 100%); border-radius: 2px; background: var(--bar); }
@@ -452,12 +454,12 @@ html:has(.cloud-ask[open]) body { min-height: 100vh; }
 }
 
 /* ---- 平板、手機 ---- */
-@media (max-width: 1080px) { .acct { grid-template-columns: 172px minmax(0, 1fr); gap: 0 48px; } }
 @media (max-width: 860px) {
   .acct { grid-template-columns: minmax(0, 1fr); gap: 32px; }
   .acct-side { position: static; display: flex; flex-wrap: wrap; align-items: center; gap: 14px 12px; }
   .acct-user { flex: 1; min-width: 0; margin: 0; }
   .acct-user .avatar { width: 38px; height: 38px; font-size: 15px; }
+  .acct-who { min-height: 38px; }
   .acct-signout { margin: 0; padding: 8px 0 8px 12px; font-size: 15px; }
   .acct-nav { display: flex; flex-basis: calc(100% + 40px); order: 3; gap: 26px; margin: 0 -20px; padding: 0 20px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
   .acct-nav::-webkit-scrollbar { display: none; }
