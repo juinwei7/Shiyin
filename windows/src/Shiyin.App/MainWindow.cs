@@ -88,6 +88,7 @@ public sealed partial class MainWindow : Window
     public MindMapZoom MindMapZoom => detailView.MindMapZoom;
     public TranscriptTab TranscriptTab => detailView.Transcript;
     public NotesTabs NotesTabs => detailView.Notes;
+    public PersonPage PersonPage => personPage;
     /// <summary>會議頁的狀態列現在就更新（不等下一秒）；「用拾音雲端轉錄…」的確認（控制通道也用）</summary>
     public void RefreshStatus() => detailView.UpdateStatus();
     public Task ConfirmCloudSpeed(long meetingId) => detailView.ConfirmCloudSpeed(meetingId);
@@ -177,7 +178,7 @@ public sealed partial class MainWindow : Window
         AppWindow.Closing += (_, e) =>
         {
             e.Cancel = true;
-            detailView.FlushDrafts();
+            FlushDrafts();
             AppWindow.Hide();
         };
         State.Changed += Refresh;
@@ -575,7 +576,11 @@ public sealed partial class MainWindow : Window
     /// 結束拾音、更新重開之前（不經過 AppWindow.Closing）：編輯中的內容、我的筆記、還沒按確定的回答存起來。
     /// 存不了不能擋著結束
     /// </summary>
-    public void FlushDrafts() => Ui.Guard(detailView.FlushDrafts);
+    public void FlushDrafts()
+    {
+        Ui.Guard(detailView.FlushDrafts);
+        Ui.Guard(personPage.FlushDrafts);
+    }
 
     public void Refresh()
     {

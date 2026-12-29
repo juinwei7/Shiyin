@@ -16,7 +16,7 @@ using Xunit;
 namespace Shiyin.Tests;
 
 /// <summary>會議的操作（AppController）、偵測會議、更新的驗證、提問、回報問題</summary>
-public sealed class AppTests : IDisposable
+public sealed partial class AppTests : IDisposable
 {
     readonly TempHome home = new();
     readonly ShiyinPaths paths;
@@ -129,6 +129,29 @@ public sealed class AppTests : IDisposable
         Assert.Null(renamed.Follow(NoteItemRef.TopicPoint(0, 1), "說話者 2沒有時間", old));
         Assert.Null(Notes("陳家豪", "00:01").Follow(NoteItemRef.Summary(0), "說話者 2說 00:01", old));
         Assert.Null(Notes("陳家豪", "00:01", "00:07").Follow(NoteItemRef.Summary(0), "說話者 2說 00:01", old));
+    }
+
+    /// <summary>文字一樣的有好幾條時還是原本那個人的，不會接到別人的那一條（同 Mac 的 testFollowTellsIdenticalItemsApart）</summary>
+    [Fact]
+    public void FollowTellsIdenticalItemsApart()
+    {
+        static MeetingNotes Tasks(params (string Owner, string Task)[] items) =>
+            new() { ActionItems = [.. items.Select(x => new MeetingNotes.ActionItem(x.Owner, x.Task, "", "00:20"))] };
+        static NoteItemRef? Found(MeetingNotes now, int index, MeetingNotes old) => now.Follow(NoteItemRef.ActionItems(index), "準備簡報", old)?.Item;
+        var old = Tasks(("王小明", "訂會議室"), ("王小明", "準備簡報"), ("李小美", "準備簡報"));
+        var shorter = Tasks(("王小明", "準備簡報"), ("李小美", "準備簡報"));
+        Assert.Equal(NoteItemRef.ActionItems(0), Found(shorter, 1, old));
+        Assert.Equal(NoteItemRef.ActionItems(1), Found(shorter, 2, old));
+        Assert.Equal(NoteItemRef.ActionItems(1), Found(old, 0, shorter));
+        Assert.Equal(NoteItemRef.ActionItems(2), Found(old, 1, shorter));
+        // 王小明的那一條不在了：不是李小美的那一條
+        var gone = Tasks(("王小明", "訂會議室"), ("李小美", "準備簡報"));
+        Assert.Null(Found(gone, 1, old));
+        Assert.Equal(NoteItemRef.ActionItems(1), Found(gone, 2, old));
+        // 前面刪了一條，王小明又改了名字
+        var renamed = Tasks(("王大明", "準備簡報"), ("李小美", "準備簡報"));
+        Assert.Equal(NoteItemRef.ActionItems(0), Found(renamed, 1, old));
+        Assert.Equal(NoteItemRef.ActionItems(1), Found(renamed, 2, old));
     }
 
     /// <summary>載入模型時按取消：畫面馬上是「已取消」，不會一直寫「轉錄中」；背後還在收尾，編輯會議要等它停</summary>
@@ -788,10 +811,10 @@ public sealed class AppTests : IDisposable
         Assert.Null(notes.TextAt(NoteItemRef.Summary(5)));
         Assert.Same(notes, notes.WithText(NoteItemRef.TopicPoint(1, 0), "x"));
 
-        controller.EditNoteItem(id, NoteItemRef.ActionItems(0), " 寄信給客戶\r ");
-        controller.EditNoteItem(id, NoteItemRef.TopicPoint(0, 0), "Redis 快取");
-        controller.EditNoteItem(id, NoteItemRef.Summary(0), "  ");
-        controller.EditNoteItem(id, NoteItemRef.Person(0, 0), "報告進度");
+        EditItem(controller, id, NoteItemRef.ActionItems(0), " 寄信給客戶\r ");
+        EditItem(controller, id, NoteItemRef.TopicPoint(0, 0), "Redis 快取");
+        EditItem(controller, id, NoteItemRef.Summary(0), "  ");
+        EditItem(controller, id, NoteItemRef.Person(0, 0), "報告進度");
         var edited = db.Meeting(id)!.DecodedNotes!;
         Assert.Equal(new MeetingNotes.ActionItem("小明", "寄信給客戶", "2026-11-20", "00:10"), edited.ActionItems[0]);
         Assert.Equal(("Redis 快取", "00:02"), (edited.Topics[0].Points[0].Text, edited.Topics[0].Points[0].Time));
@@ -806,12 +829,13 @@ public sealed class AppTests : IDisposable
         controller.UndoNotes(id);
         Assert.Equal(["決定省錢", "下週上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
 
-        // 改到一半時前面刪了一條：改到的是原本那一條，不是同一個位置的別條；那一條不在了就不動、說原因
+        // 改到一半時前面刪了一條：改到的是原本那一條，不是同一個位置的別條
+        controller.NoteItems.Begin(id, NoteItemRef.Summary(1), Notes(id));
         controller.DeleteNoteItem(id, NoteItemRef.Summary(0), "決定省錢");
-        Assert.True(controller.EditNoteItem(id, NoteItemRef.Summary(1), "下個月上線", "下週上線"));
+        controller.NoteItems.Save("下個月上線");
         Assert.Equal(["下個月上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
+        // 打開選單之後那一條不在了：不動、說原因
         notices.Clear();
-        Assert.False(controller.EditNoteItem(id, NoteItemRef.Summary(0), "不會存", "下週上線"));
         controller.DeleteNoteItem(id, NoteItemRef.Summary(0), "決定省錢");
         Assert.Equal(["會議紀錄已經變了，這一條沒有改動"], notices);
         Assert.Equal(["下個月上線"], db.Meeting(id)!.DecodedNotes!.Summary.Select(i => i.Text));
@@ -848,16 +872,20 @@ public sealed class AppTests : IDisposable
         Assert.Equal(["寄信", "改報價"], items.Select(i => i.Item.Task));
         Assert.Null(controller.PersonItemBlockedReason(id));
 
-        Assert.True(controller.EditPersonActionItem(items[1], " 改報價單\r "));
-        Assert.False(controller.EditPersonActionItem(items[0], "寄信"));   // 沒改
-        Assert.False(controller.EditPersonActionItem(items[0], "  "));     // 空的
+        void Edit(PersonActionItem entry, string text)
+        {
+            if (controller.NoteItems.BeginPerson(entry, items)) controller.NoteItems.Save(text, offersTermFix: false);
+        }
+        Edit(items[1], " 改報價單\r ");
+        Edit(items[0], "寄信");   // 沒改
+        Edit(items[0], "  ");     // 空的
         var edited = db.Meeting(id)!.DecodedNotes!;
         Assert.Equal(new MeetingNotes.ActionItem("小明", "改報價單", "", "00:30"), edited.ActionItems[2]);
         Assert.Equal(["寄信", "訂會議室", "改報價單"], edited.ActionItems.Select(i => i.Task));
         Assert.Equal(1, db.VersionCount(id));   // 改之前的那份留成一個版本
 
         // 這頁讀了之後紀錄變了（舊的那一條不在原本的位置）：不動，說原因
-        Assert.False(controller.EditPersonActionItem(items[1], "別的"));
+        Assert.False(controller.NoteItems.BeginPerson(items[1], items));
         Assert.False(controller.DeletePersonActionItem(items[1]));
         Assert.Equal("改報價單", db.Meeting(id)!.DecodedNotes!.ActionItems[2].Task);
         Assert.Equal(["那場會議的紀錄已經變了，這條待辦沒有改動", "那場會議的紀錄已經變了，這條待辦沒有改動"], notices);
@@ -873,7 +901,7 @@ public sealed class AppTests : IDisposable
         notices.Clear();
         db.Enqueue(id, JobKind.Summarize);
         Assert.Equal("正在處理這場會議，完成後才能編輯", controller.PersonItemBlockedReason(id));
-        Assert.False(controller.EditPersonActionItem(db.PersonActionItems("小明")[0], "寄兩封信"));
+        Assert.False(controller.NoteItems.BeginPerson(db.PersonActionItems("小明")[0], items));
         Assert.Equal("寄信", db.Meeting(id)!.DecodedNotes!.ActionItems[0].Task);
         Assert.Equal(["正在處理這場會議，完成後才能編輯"], notices);
 
@@ -2271,7 +2299,7 @@ public sealed class AppTests : IDisposable
         // 存紀錄時會議標題換成紀錄給的標題（使用者沒鎖住時），所以兩邊一樣
         db.SaveNotes(id, new MeetingNotes { Title = "Lumio 進度週會", Summary = [new("請李佳欣寫還原步驟")] }, "claude", "整理", NotesSource.Generated);
 
-        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
+        EditItem(controller, id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
         Assert.Equal(new TermFixOffer(id, new TermFix.Offer("李佳欣", "李嘉欣", 1)), controller.TermFix);
 
         controller.UpdateInfo(id, "Lumeo 進度週會", "2026-12-15", "");
@@ -2280,12 +2308,12 @@ public sealed class AppTests : IDisposable
         Assert.Null(controller.TermFix);
 
         // 改回逐字稿沒有的寫法（「李嘉欣」不在逐字稿）：不出建議
-        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李佳欣寫還原步驟");
+        EditItem(controller, id, NoteItemRef.Summary(0), "請李佳欣寫還原步驟");
         Assert.Null(controller.TermFix);
         // 再出一次建議，然後整句改寫：不出建議，上一個也清掉
-        controller.EditNoteItem(id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
+        EditItem(controller, id, NoteItemRef.Summary(0), "請李嘉欣寫還原步驟");
         Assert.NotNull(controller.TermFix);
-        controller.EditNoteItem(id, NoteItemRef.Summary(0), "下週再說");
+        EditItem(controller, id, NoteItemRef.Summary(0), "下週再說");
         Assert.Null(controller.TermFix);
 
         // 還沒有標題（畫面上是檔名）：第一次取名不是換掉一個詞，不提示

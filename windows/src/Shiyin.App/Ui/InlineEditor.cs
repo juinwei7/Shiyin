@@ -12,18 +12,17 @@ namespace Shiyin.App;
 /// </summary>
 public static class InlineEditor
 {
-    /// <summary>焦點、重畫時留著打到一半的字：<see cref="KeptEditor{TKey}"/></summary>
+    /// <summary>焦點、重畫時留著打到一半的字：<see cref="NoteItemBox"/></summary>
     /// <param name="idPrefix">「取消」「儲存」重建後認得出是同一顆（<see cref="Reuse.Same{T}"/>）：同一個視窗裡每一處不同</param>
     /// <param name="returnTo">關掉（存了、取消了）時焦點在框、按鈕上的話，改給哪一顆（那一條的「⋯」的 id，關掉的當下才問）；
     /// 不然拆掉框後焦點跑到「播放」（design-windows §11.91）</param>
     public static (FrameworkElement Root, TextBox Box) Build(string initial, MeetingLanguage language, Action<string> save, Action cancel,
         string idPrefix, Func<string?>? returnTo = null)
     {
-        var box = Sheet.Field(new TextBox
+        var box = Sheet.Field(SetText(new TextBox
         {
-            TextWrapping = TextWrapping.Wrap, Text = initial, FontSize = Ui.C(14), Language = Ui.ContentLanguage(language),
-            PlaceholderText = L.T("這一條的內容"),
-        }, compact: true);
+            TextWrapping = TextWrapping.Wrap, FontSize = Ui.C(14), Language = Ui.ContentLanguage(language), PlaceholderText = L.T("這一條的內容"),
+        }, initial), compact: true);
         AutomationProperties.SetName(box, L.T("編輯這一條"));
         FrameworkElement? root = null;
         void Leave(Action act, FocusState how)
@@ -31,9 +30,12 @@ public static class InlineEditor
             if (root is null) act();
             else Reuse.LeaveTo(root, returnTo?.Invoke(), how, act);
         }
-        box.KeyDown += (_, e) =>
+        // 有換行的框自己會收 Enter（再換一行），要在它之前攔
+        box.PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Leave(() => save(box.Text), FocusState.Keyboard); }
+            if (e.Key != Windows.System.VirtualKey.Enter) return;
+            e.Handled = true;
+            if (box.Text.Trim().Length > 0) Leave(() => save(box.Text), FocusState.Keyboard);
         };
         Button savePill = null!, cancelPill = null!;
         savePill = Reuse.Same(Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => Leave(() => save(box.Text), How(savePill))), idPrefix + ".save");
@@ -45,6 +47,16 @@ public static class InlineEditor
         hint.VerticalAlignment = VerticalAlignment.Center;
         root = EscapeCancels(Ui.Column(6, box, Ui.Bar(null, hint, buttons)), () => Leave(cancel, FocusState.Keyboard));
         return (root, box);
+    }
+
+    /// <summary>
+    /// 一條紀錄的字放進框裡：單行的 TextBox 設 Text 時只留第一行，原本就有換行的（在 Mac 打的、整理工具寫的）存了後面的就不見了，所以有換行的改成多行
+    /// </summary>
+    public static TextBox SetText(TextBox box, string text)
+    {
+        if (text.Contains('\n')) box.AcceptsReturn = true;
+        box.Text = text;
+        return box;
     }
 
     /// <summary>Esc 取消：接在整個編輯框上，焦點 Tab 到「取消」「儲存」時也有效（只接在輸入框上的話，那時按了沒反應、框一直開著）</summary>

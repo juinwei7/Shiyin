@@ -114,6 +114,7 @@ public sealed partial class AppController
     {
         (Db, Settings, Paths, Models, Runner, Recorder) = (db, settings, paths, models, runner, recorder);
         (this.decoder, this.exporter, this.appVersion) = (decoder, exporter, appVersion);
+        NoteItems = new NoteItemEditing(this);
         recorder.Finished += RecordingFinished;
         recorder.LiveFinished += EnqueueDraftNotes;
         recorder.LiveFinal += (id, start, end, text) =>

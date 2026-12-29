@@ -32,17 +32,15 @@ struct AskTab: View {
                         busy: model.asking != nil, onClear: model.meetingQuestions.isEmpty ? nil : {
                             model.confirmClearQuestions(meetingId: detail.meeting.id, count: model.meetingQuestions.count)
                         }) {
-                model.askMeeting(question)
-                question = ""
+                if model.askMeeting(question) { question = "" }
             }
         }
         .onAppear {
             model.loadMeetingQuestions(detail.meeting.id!)
-            question = model.askDrafts[detail.meeting.id!] ?? ""
-            restoreQuestion()
+            question = restored(model.askDraft(detail.meeting.id!))
         }
         .onChange(of: question) { _, text in model.askDrafts[detail.meeting.id!] = text }
-        .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
+        .onChange(of: model.askRestore) { question = restored(question) }
         .onDisappear {
             model.clearAskFailure(.meeting(detail.meeting.id!))
             model.clearAskFailure(.live(detail.meeting.id!))
@@ -50,12 +48,12 @@ struct AskTab: View {
     }
 
     /// 還沒出字就停止的那一題：問題放回輸入框（R161.3）
-    private func restoreQuestion() {
+    private func restored(_ typed: String) -> String {
         // 這場的；錄音中問的那題在停止錄音後、還沒出字就按了停止（會議頁的卡片），也放回這裡
         let id = detail.meeting.id!
-        guard let restore = model.askRestore, restore.target == .meeting(id) || restore.target == .live(id) else { return }
-        question = restore.question
+        guard let restore = model.askRestore, restore.target == .meeting(id) || restore.target == .live(id) else { return typed }
         model.askRestore = nil
+        return restore.putBack(over: typed)
     }
 
     /// 這場失敗的那一題（R161.4）：有的話不顯示空白時的介紹（2026-12-15 發版前的 code review）
@@ -819,8 +817,7 @@ struct AskAllView: View {
                         busy: model.asking != nil, onClear: model.allQuestions.isEmpty ? nil : {
                             model.confirmClearQuestions(meetingId: nil, count: model.allQuestions.count)
                         }) {
-                model.askAll(question, scope: scope)
-                question = ""
+                if model.askAll(question, scope: scope) { question = "" }
             }
         }
         .frame(minWidth: 560, minHeight: 480)
@@ -828,11 +825,10 @@ struct AskAllView: View {
         .contentTextScale()
         .onAppear {
             model.loadAllQuestions()
-            question = model.askDrafts[0] ?? ""
-            restoreQuestion()
+            question = restored(model.askDraft(0))
         }
         .onChange(of: question) { _, text in model.askDrafts[0] = text }
-        .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
+        .onChange(of: model.askRestore) { question = restored(question) }
         .onDisappear { model.clearAskFailure(.all) }
     }
 
@@ -840,10 +836,10 @@ struct AskAllView: View {
     private func openCitation(_ id: Int64, _ time: String) { model.openCitation(meetingId: id, time: time) }
 
     /// 還沒出字就停止的那一題：問題放回輸入框（R161.3）
-    private func restoreQuestion() {
-        guard let restore = model.askRestore, restore.target == .all else { return }
-        question = restore.question
+    private func restored(_ typed: String) -> String {
+        guard let restore = model.askRestore, restore.target == .all else { return typed }
         model.askRestore = nil
+        return restore.putBack(over: typed)
     }
 }
 

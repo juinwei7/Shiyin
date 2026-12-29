@@ -60,9 +60,20 @@ struct MenuEntryItems: View {
 
 // MARK: - 紀錄的條目（R100、design §74）
 
+/// 在哪一張人物卡片裡（PeopleNotes）。同一條待辦在好幾張都有（好幾位負責人）時，編輯框只放在 editing 那一張
+struct NoteItemCard: Equatable {
+    let index: Int
+    let editing: Bool
+}
+
+extension EnvironmentValues {
+    @Entry var noteItemCard: NoteItemCard?
+}
+
 /// 一條紀錄的動作：雙擊就地改、右鍵、滑過時行尾的「⋯」。ref 是 nil（不是這場會議的紀錄）時什麼都不加
 private struct NoteItemActions: ViewModifier {
     @Environment(AppModel.self) private var model
+    @Environment(\.noteItemCard) private var card
     let ref: NoteItemRef?
     let text: String
     let time: String
@@ -74,8 +85,8 @@ private struct NoteItemActions: ViewModifier {
                 // 2026-11-16 自己驗收時發現）。文字不當成可選取（selectableUnlessEditable），右鍵才是這一份
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) { model.beginNoteItemEdit(ref) }
-                .floatingRowMenu { model.noteItemMenu(ref, text: text, time: time) }
+                .onTapGesture(count: 2) { model.beginNoteItemEdit(ref, card: card?.index) }
+                .floatingRowMenu { model.noteItemMenu(ref, text: text, time: time, card: card?.index) }
         } else {
             content
         }
@@ -91,33 +102,66 @@ extension View {
 /// 就地改一條紀錄：Return 儲存、Esc 取消；待辦只改事項
 struct NoteItemEditor: View {
     @Environment(AppModel.self) private var model
+    /// 人物頁的待辦存到那一場（不一定是正在看的會議）；沒給是存到正在看的會議
+    var save: ((String) -> Void)?
 
     var body: some View {
         if let edit = model.noteItemEdit {
             InlineItemEditor(initial: model.noteItemDraft,
-                             typed: { model.noteItemDraft = $0 },
-                             save: { model.editNoteItem(edit.ref, text: $0, original: edit.original) },
+                             boxes: model.noteItemBoxes,
+                             focusRequest: model.noteItemFocusRequest,
+                             typed: { model.noteItemTyped($0) },
+                             save: save ?? { model.editNoteItem(edit.ref, text: $0, original: edit.original) },
                              cancel: { model.cancelNoteItemEdit() })
                 .id(edit.id)
+                // 剛換到看得到這一條的顯示方式：框排好了才捲得過去
+                .onAppear { if model.noteItemBoxes.takeReturn() { DispatchQueue.main.async { model.noteItemFocusRequest += 1 } } }
         }
     }
+}
+
+/// 把就地改的那一格（連「取消」「儲存」）捲到畫面中間：一條改到一半又去改別條，不換過去（beginNoteItemEdit），
+/// 不帶回去的話「先儲存或取消」不知道在哪裡按（同逐字稿的 flashSegment）
+private struct ShowsNoteItemEdit: ViewModifier {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        ScrollViewReader { proxy in
+            content.onChange(of: model.noteItemFocusRequest) {
+                guard let id = model.noteItemEdit?.id else { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { proxy.scrollTo(id, anchor: .center) }
+            }
+        }
+    }
+}
+
+extension View {
+    func showsNoteItemEdit() -> some View { modifier(ShowsNoteItemEdit()) }
 }
 
 /// 就地改一條字的框和按鈕（會議頁的紀錄、人物頁的待辦共用，R100、R85.9）：Return 儲存、Esc 取消，空的時不能存
 struct InlineItemEditor: View {
     let initial: String
-    var typed: (String) -> Void = { _ in }
+    /// 記這個框在不在畫面上、有沒有焦點；出現時要不要焦點也看它
+    let boxes: NoteItemBoxes
+    /// 換了就把焦點叫回來
+    let focusRequest: Int
+    let typed: (String) -> Void
     let save: (String) -> Void
     let cancel: () -> Void
     @State private var text = ""
+    @State private var box = UUID()
     @FocusState private var focused: Bool
+
+    private var isBlank: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             TextField("這一條的內容", text: $text, axis: .vertical)
                 .textFieldStyle(.sheet)
                 .focused($focused)
-                .onSubmit { save(text) }
+                .onSubmit { if !isBlank { save(text) } }
                 .onExitCommand { cancel() }
             HStack(spacing: 8) {
                 Text("Return 儲存、Esc 取消").font(.caption).foregroundStyle(.secondary)
@@ -126,14 +170,17 @@ struct InlineItemEditor: View {
                     .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
                 Button("儲存") { save(text) }
                     .buttonStyle(SheetPillButtonStyle(.primary, compact: true))
-                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(isBlank)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             text = initial
-            focused = true
+            if boxes.appeared(box) { focused = true }
         }
+        .onDisappear { boxes.disappeared(box) }
+        .onChange(of: focused) { boxes.focusChanged(box, to: focused) }
+        .onChange(of: focusRequest) { DispatchQueue.main.async { focused = true } }   // 選單正在收，晚一輪才收得到焦點
         .onChange(of: text) { typed(text) }
     }
 }

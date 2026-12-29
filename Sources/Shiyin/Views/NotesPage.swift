@@ -20,11 +20,18 @@ struct NotesPage: View {
     @State private var drawnAll = false
 
     var body: some View {
+        content
+            // 剛才在人物頁改別場的待辦：這一場改到一半的那一條拿回來（換會議時 reloadDetail 會拿）
+            .onAppear { if let current = model.detail { model.restoreNoteItemEdit(in: current) } }
+    }
+
+    @ViewBuilder private var content: some View {
         if let current = editing {
             NotesEditor(notes: Binding(draft: $editing, fallback: current)) { save in
                 if save || editing == base { finish(save) } else { confirmDiscard() }
             }
                 .onDisappear { finish(true, automatically: true) }   // 切到別的分頁、別場會議：自動存，不丟掉打的字
+                .onReceive(NotificationCenter.default.publisher(for: .flushDrafts)) { _ in finish(true, automatically: true) }   // 結束拾音也一樣
                 .holdsCloudUpdates(detail.meeting.id!, while: true)   // 編輯中別台的版本先不套用（design §117.3）
         } else if let notes = detail.notes, !notes.isEmpty, notesView == "mindMap" {
             mindMapPage(notes)
@@ -34,6 +41,7 @@ struct NotesPage: View {
                 header(notes)
                 PeopleNotes(detail: detail, notes: notes)
             }
+            .showsNoteItemEdit()
         } else if let notes = detail.notes, !notes.isEmpty {
             // 分批畫（design §21.12）：長會議的紀錄一次排版要 0.2 秒以上，先畫頁首和填滿畫面的前幾段，其他的一塊一塊補上，
             // 中間讓出主執行緒（畫面、滑鼠、鍵盤照常）。全部畫完就跟一次畫的一樣（捲動、高度都不用估）
@@ -96,6 +104,7 @@ struct NotesPage: View {
                         .foregroundStyle(.tertiary)
                 }
             }
+            .showsNoteItemEdit()
             // 每塊之間睡一下：讓主執行緒畫出這一塊、處理滑鼠鍵盤，再補下一塊；換會議、換分頁時 view 不見了就停。
             // 還沒畫完時紀錄換了（看別的版本）照新的段落重新補到底
             .task(id: blocks) {
@@ -189,7 +198,8 @@ struct NotesPage: View {
     private func finish(_ save: Bool, automatically: Bool = false) {
         guard let draft = editing, let id = detail.meeting.id else { return }
         editing = nil
-        if save { model.finishNotesEdit(draft, base: base, meetingId: id, automatically: automatically) }
+        // 存不進去（空間滿了）：留在編輯器裡，打的字不會不見
+        if save, !model.finishNotesEdit(draft, base: base, meetingId: id, automatically: automatically) { editing = draft }
     }
 
     private var templateName: String {

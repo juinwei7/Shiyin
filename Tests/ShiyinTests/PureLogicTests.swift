@@ -48,6 +48,27 @@ final class PureLogicTests: XCTestCase {
         XCTAssertNil(notes("陳家豪", ["00:01", "00:07"]).follow(.summary(0), text: "說話者 2說 00:01", from: old))
     }
 
+    /// 文字一樣的有好幾條（兩個人都要「準備簡報」）：前面刪了一條、復原、改了名字之後還是原本那個人的，不會接到別人的那一條
+    func testFollowTellsIdenticalItemsApart() {
+        func tasks(_ items: (owner: String, task: String)...) -> MeetingNotes {
+            MeetingNotes(actionItems: items.map { .init(owner: $0.owner, task: $0.task, due: "", time: "00:20") })
+        }
+        let old = tasks(("王小明", "訂會議室"), ("王小明", "準備簡報"), ("李小美", "準備簡報"))
+        let shorter = tasks(("王小明", "準備簡報"), ("李小美", "準備簡報"))
+        XCTAssertEqual(shorter.follow(.actionItems(1), text: "準備簡報", from: old)?.ref, .actionItems(0))
+        XCTAssertEqual(shorter.follow(.actionItems(2), text: "準備簡報", from: old)?.ref, .actionItems(1))
+        XCTAssertEqual(old.follow(.actionItems(0), text: "準備簡報", from: shorter)?.ref, .actionItems(1))
+        XCTAssertEqual(old.follow(.actionItems(1), text: "準備簡報", from: shorter)?.ref, .actionItems(2))
+        // 王小明的那一條不在了：不是李小美的那一條
+        let gone = tasks(("王小明", "訂會議室"), ("李小美", "準備簡報"))
+        XCTAssertNil(gone.follow(.actionItems(1), text: "準備簡報", from: old))
+        XCTAssertEqual(gone.follow(.actionItems(2), text: "準備簡報", from: old)?.ref, .actionItems(1))
+        // 前面刪了一條，王小明又改了名字
+        let renamed = tasks(("王大明", "準備簡報"), ("李小美", "準備簡報"))
+        XCTAssertEqual(renamed.follow(.actionItems(1), text: "準備簡報", from: old)?.ref, .actionItems(0))
+        XCTAssertEqual(renamed.follow(.actionItems(2), text: "準備簡報", from: old)?.ref, .actionItems(1))
+    }
+
     // MARK: 定時停止（design §84）
 
     func testStopTimerReadsTheWaysPeopleTypeATime() {

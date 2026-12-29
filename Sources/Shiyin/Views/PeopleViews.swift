@@ -25,14 +25,16 @@ struct PersonPage: View {
     /// 兩段先列最近幾條（R85.8、D271）：主視窗照人重建這一頁（.id(person.id)），換人就收回；不存設定（記住展開的話，待辦多的人又把會議擠下去）
     @State private var showAllItems = false
     @State private var showAllMeetings = false
-    /// 正在就地改的待辦（R85.9）
-    @State private var editing: PersonActionItem.ID?
+    /// 這一頁讀的是第幾次的待辦（model.personItemsChanged）
+    @State private var loadedChange = 0
 
     static let previewCount = 5
 
     var body: some View {
         ReadingColumn {
             header
+            // 按「儲存」才發現那一條不在了（重新整理過）：打的字在這裡
+            if let lost = model.lostNoteDraft, lost.personPage == person.id { LostNoteDraftBanner(meetingId: lost.meetingId) }
             NotesSection(title: String(localized: "負責的待辦")) {
                 if !items.isEmpty {
                     Button("加到提醒事項", systemImage: "checklist") { model.addPersonItemsToReminders(items) }
@@ -52,7 +54,6 @@ struct PersonPage: View {
                         if items.count > Self.previewCount {
                             showAllButton(showAllItems ? String(localized: "只顯示最近 \(Self.previewCount) 條") : String(localized: "顯示全部 \(items.count) 條")) {
                                 showAllItems.toggle()
-                                editing = nil   // 改到一半的那條可能被收起來
                             }
                         }
                     }
@@ -90,6 +91,7 @@ struct PersonPage: View {
                 }
             }
         }
+        .showsNoteItemEdit()
         // 文字按鈕、選單用一般的字色（R128.6，同會議頁）
         .tint(Color.primary)
         .navigationTitle(person.name)
@@ -99,7 +101,20 @@ struct PersonPage: View {
                 .sharedBackgroundVisibility(.hidden)
             SettingsToolbarItem()
         }
-        .task(id: person) { load() }
+        .task(id: person) {
+            load()
+            model.restorePersonItemEdit(among: items)
+            // 上次改到一半的在比較後面：直接展開，存好之後那一條還看得到
+            if items.dropFirst(Self.previewCount).contains(where: isEditing) { showAllItems = true }
+        }
+        .onChange(of: model.personItemsChanged) { if model.personItemsChanged != loadedChange { load() } }
+    }
+
+    private func isEditing(_ entry: PersonActionItem) -> Bool { model.noteItemEdit?.isItem(entry) == true }
+
+    /// 先列最近 5 條；正在改的那一條收起清單時也留著，不然打的字像是不見了
+    private var shownItems: [PersonActionItem] {
+        showAllItems ? items : items.enumerated().filter { $0.offset < Self.previewCount || isEditing($0.element) }.map(\.element)
     }
 
     /// 「顯示全部 N 條」「只顯示最近 5 條」：同「加到提醒事項」的文字按鈕
@@ -175,7 +190,7 @@ struct PersonPage: View {
             .contentFont(.caption)
             .foregroundStyle(.secondary)
             Divider().gridCellUnsizedAxes(.horizontal)
-            ForEach(showAllItems ? items : Array(items.prefix(Self.previewCount))) { entry in
+            ForEach(shownItems) { entry in
                 GridRow {
                     itemCell(entry)
                     Text(entry.item.due.isEmpty ? "—" : entry.item.due).monospacedDigit()
@@ -196,33 +211,23 @@ struct PersonPage: View {
         }
     }
 
-    /// 事項那一格：能直接改的不開文字選取（同會議頁，要拷貝用右鍵）；改的時候換成就地編輯的框
+    /// 事項那一格：能直接改的不開文字選取（同會議頁，要拷貝用右鍵）；改的時候換成就地編輯的框（跟會議頁同一份狀態，design §60.2）
     @ViewBuilder
     private func itemCell(_ entry: PersonActionItem) -> some View {
-        if editing == entry.id {
-            InlineItemEditor(initial: entry.item.task,
-                             save: { text in
-                                 model.editPersonActionItem(entry, text: text)
-                                 editing = nil
-                                 load()
-                             },
-                             cancel: { editing = nil })
+        if isEditing(entry) {
+            NoteItemEditor { model.savePersonItemEdit($0) }
         } else {
             Text(entry.item.task).meetingText().fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2) {
-                    // 不能改時說原因（R160.7）
-                    if let reason = model.personItemBlockedReason(entry.meeting) { model.noticeMessage = reason } else { editing = entry.id }
-                }
-                .floatingRowMenu {
-                    // 刪掉一條，後面的位置會往前移：改到一半的編輯框不能跑到別條上
-                    model.personItemMenu(entry, edit: { editing = entry.id }, deleted: { editing = nil; load() })
-                }
+                .onTapGesture(count: 2) { model.beginPersonItemEdit(entry, among: items) }
+                .floatingRowMenu { model.personItemMenu(entry) { model.beginPersonItemEdit(entry, among: items) } }
         }
     }
 
     private func load() {
+        model.settlePersonItemEdit()   // 刪掉一條，後面的位置會往前移：改到一半的編輯框不能跑到別條上
+        loadedChange = model.personItemsChanged
         meetings = (try? model.db.personMeetings(person.id)) ?? []
         items = (try? model.db.personActionItems(person.name)) ?? []
     }

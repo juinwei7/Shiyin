@@ -80,7 +80,7 @@ extension AppModel {
         switch target {
         case .meeting(let id):
             guard let meeting = try? db.meeting(id), name != currentName(for: target) else { return }
-            let saved = perform(.all) { try db.updateInfo(id, title: name, date: meeting.meetingDate, participants: meeting.participants) }
+            let saved = perform(.all) { try db.updateInfo(id, title: name) }
             // 舊的標題用存的 title：還沒有標題時顯示的是檔名，第一次取名不建議（R163.3）
             if saved, !meeting.title.isEmpty { offerTermFix(meetingId: id, old: meeting.title, new: name) }   // R163
         case .folder(let id): renameFolder(id, to: name)

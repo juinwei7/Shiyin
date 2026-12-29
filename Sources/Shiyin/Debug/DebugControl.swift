@@ -301,11 +301,26 @@ enum DebugControl {
                     if case .actionItems(let i) = ref, let due = model.detail?.notes?.actionItems[i].due, !due.isEmpty { shown += "（期限 \(due)）" }   // l10n-skip
                     if let entry = model.noteItemMenu(ref, text: shown, time: "").last, entry.enabled, case .action(let run) = entry.kind { run() }
                 // draft <段落> <位置> <文字>：當成在編輯框裡打了這些字
-                case "draft": model.noteItemDraft = args.count > textIndex ? args[textIndex] : ""
+                case "draft": model.noteItemTyped(args.count > textIndex ? args[textIndex] : "")
                 // save <段落> <位置> <文字>：按編輯框的「儲存」（存到正在改的那一條，位置只是照格式給）
                 case "save": if let edit = model.noteItemEdit { model.editNoteItem(edit.ref, text: args.count > textIndex ? args[textIndex] : "", original: edit.original) }
                 default: model.cancelNoteItemEdit()
                 }
+            }
+        // personitem <edit|draft|save|cancel|delete> <第幾條> [文字]：開著的人物頁的待辦（R85.9），照那一頁的順序、從 0 開始；
+        // draft 當成在編輯框裡打字、save 按「儲存」、delete 走真的選單
+        case "personitem":
+            guard args.count > 1, let person = model.peopleOverview.first(where: { $0.id == model.openPersonPage }) else { break }
+            let items = (try? model.db.personActionItems(person.name)) ?? []
+            let at = (args.count > 2 ? Int(args[2]) : nil) ?? 0
+            let text = args.count > 3 ? args[3] : ""
+            switch args[1] {
+            case "edit": if items.indices.contains(at) { model.beginPersonItemEdit(items[at], among: items) }
+            case "draft": model.noteItemTyped(text)
+            case "save": model.savePersonItemEdit(text)
+            case "delete":
+                if items.indices.contains(at), let entry = model.personItemMenu(items[at], edit: {}).last, entry.enabled, case .action(let run) = entry.kind { run() }
+            default: model.cancelNoteItemEdit()
             }
         case "bookmarkrename": if let id { model.renameBookmark(id, label: args[2]) }
         case "bookmarkrenameui": if let id { model.renameTarget = .bookmark(id) }
@@ -1974,8 +1989,11 @@ enum DebugControl {
             "confirmDeleteFolder": model.folderName(model.confirmDeleteFolder),
             "renameTarget": model.renameTarget?.id ?? "",
             "editingNoteItem": model.editingNoteItem.map { "\($0)" } ?? "",
+            "noteItemEdit": model.noteItemEdit.map { "\($0.meetingId) \($0.ref)" } ?? "",   // 不管現在看的是哪一頁
             "noteItemDraft": model.noteItemEdit == nil ? "" : model.noteItemDraft,
-            "lostNoteDraft": model.lostNoteDraft?.text ?? "",
+            "noteItemBox": ["shown": model.noteItemBoxes.isShown, "focused": model.noteItemBoxes.isFocused],
+            "lostNoteDraft": model.lostNoteDraft?.text ?? "", "lostNotePersonPage": model.lostNoteDraft?.personPage ?? -1,
+            "askDraft": model.askDraft(model.selection ?? 0), "askAllDraft": model.askDraft(0),
             "sidebarCollapsed": model.sidebarCollapsed.sorted(), "sidebarExpanded": model.sidebarExpanded.sorted(),
             "sidebarOrder": model.sidebarFolderItems.map(\.key), "showImportSheet": model.showImportSheet,
             "floatingMenu": FloatingMenuController.shared.debugTitles, "floatingMenuState": FloatingMenuController.shared.debugState,

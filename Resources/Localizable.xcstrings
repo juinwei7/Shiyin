@@ -3780,6 +3780,40 @@
         }
       }
     },
+    "「%@」那一條在「%@」的會議紀錄裡改到一半，先到那裡儲存或取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”那一条在“%@”的会议记录里改到一半，先到那里保存或取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're still editing “%@” in the notes for “%@”. Save or cancel it there first."
+          }
+        }
+      }
+    },
+    "「%@」那一條改到一半，先儲存或取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@”那一条改到一半，先保存或取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're still editing “%@”. Save or cancel it first."
+          }
+        }
+      }
+    },
     "「一般」的「分享畫面時藏起拾音的視窗」：打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時別人看不到拾音，截圖、螢幕錄影也拍不到。": {
       "extractionState": "manual",
       "localizations": {

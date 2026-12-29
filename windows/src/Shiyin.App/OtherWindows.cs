@@ -730,8 +730,7 @@ public static class OtherWindows
             list.Children.Clear();
             if (flow.Restore is { } restore)
             {
-                input.Text = restore;
-                draft.Save();
+                draft.PutBack(restore);
                 flow.Restore = null;
             }
             var records = host.Db.Questions(null);

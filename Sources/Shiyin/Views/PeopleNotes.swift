@@ -14,10 +14,14 @@ struct PeopleNotes: View {
         if notes.people.contains(where: { !$0.points.isEmpty }) {
             let spoken = spokenSeconds
             let total = spoken.values.reduce(0, +)
+            let editingCard = editingCard
             VStack(alignment: .leading, spacing: 16) {
                 // 每個人一張卡片（design §101.1）
                 ForEach(Array(notes.people.enumerated()), id: \.offset) { p, person in
-                    if !person.points.isEmpty { NotesCard { card(p, person, spoken: spoken, total: total) } }
+                    if !person.points.isEmpty {
+                        NotesCard { card(p, person, spoken: spoken, total: total) }
+                            .environment(\.noteItemCard, NoteItemCard(index: p, editing: p == editingCard))
+                    }
                 }
             }
             .padding(.top, 10)
@@ -61,6 +65,17 @@ struct PeopleNotes: View {
                     .actionItems(owned[$0].offset)
                 }
             }
+        }
+    }
+
+    /// 編輯框放哪一張卡片：動手的那一張；它沒有這一條了（拾音重開過、紀錄變了）放第一張有的
+    private var editingCard: Int? {
+        switch model.editingNoteItem {
+        case .person(let p, _): return p
+        case .actionItems(let i) where notes.actionItems.indices.contains(i):
+            let holders = notes.people.indices.filter { !notes.people[$0].points.isEmpty && owns(notes.actionItems[i].owner, notes.people[$0].name) }
+            return holders.first { $0 == model.noteItemEdit?.card } ?? holders.first
+        default: return nil
         }
     }
 

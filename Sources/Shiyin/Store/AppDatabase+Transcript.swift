@@ -130,7 +130,8 @@ extension AppDatabase {
 
     // MARK: 編輯中的草稿（design §21.15、R20.6）
 
-    /// key：review:<題目>、review-skip:<題目>、segment:<段落 id>
+    /// key：review:<題目>、review-skip:<題目>、speaker-review:…、segment:<段落 id>、note-item（紀錄的一條）、lost-note-item（那一條不在了）、ask（提問）。
+    /// 找和刪都照 key 的開頭，一種不能是另一種的開頭
     func drafts(_ meetingId: Int64) throws -> [String: String] {
         try pool.read { db in
             Dictionary(try Row.fetchAll(db, sql: "SELECT key, text FROM drafts WHERE meeting_id = ?", arguments: [meetingId])
@@ -143,6 +144,14 @@ extension AppDatabase {
         try pool.read { db in
             try Row.fetchOne(db, sql: "SELECT key, text FROM drafts WHERE meeting_id = ? AND substr(key, 1, ?) = ? ORDER BY updated_at DESC LIMIT 1",
                              arguments: [meetingId, prefix.count, prefix]).map { ($0["key"], $0["text"]) }
+        }
+    }
+
+    /// 每一場的這種草稿，最近改過的在前面
+    func drafts(key: String) throws -> [(meetingId: Int64, text: String)] {
+        try pool.read { db in
+            try Row.fetchAll(db, sql: "SELECT meeting_id, text FROM drafts WHERE key = ? ORDER BY updated_at DESC", arguments: [key])
+                .map { ($0["meeting_id"], $0["text"]) }
         }
     }
 

@@ -47,9 +47,7 @@ extension AppDatabase {
         if source == .generated || source == .draft { m.notesTemplate = template }
         m.notes = notes.jsonString()
         if let provider { m.notesBy = provider }
-        if !m.titleLocked && !notes.title.trimmingCharacters(in: .whitespaces).isEmpty {
-            m.title = notes.title.trimmingCharacters(in: .whitespaces)
-        }
+        m.adoptTitle(notes.title)
         m.updatedAt = Clock.now()
         try m.update(db)
         try index(db, meetingId: meetingId, kind: .notes, ref: 0, text: notes.plainText)
@@ -91,7 +89,7 @@ extension AppDatabase {
             m.notesTemplate = version.templateId
             m.notesDraft = try Self.draftAfterRestoring(db, m)
             if let template = version.templateId, try TemplateRecord.fetchOne(db, key: template) != nil { m.templateId = template }
-            if !m.titleLocked, let title = m.decodedNotes?.title.trimmingCharacters(in: .whitespaces), !title.isEmpty { m.title = title }
+            m.adoptTitle(m.decodedNotes?.title)
             m.updatedAt = Clock.now()
             try m.update(db)
             try Self.index(db, meetingId: meetingId, kind: .notes, ref: 0, text: m.decodedNotes?.plainText ?? "")
@@ -135,7 +133,7 @@ extension AppDatabase {
         m.notes = version.notes
         m.notesTemplate = version.templateId
         m.notesDraft = try draftAfterRestoring(db, m)
-        if !m.titleLocked, let title = m.decodedNotes?.title, !title.isEmpty { m.title = title }
+        m.adoptTitle(m.decodedNotes?.title)
         m.updatedAt = Clock.now()
         try m.update(db)
         _ = try version.delete(db)

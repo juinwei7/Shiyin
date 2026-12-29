@@ -623,20 +623,19 @@ struct LiveAskPanel: View {
         }
         .onAppear {
             // 換到「我的筆記」再回來，打到一半的問題還在；停止錄音後在會議頁的提問接著打
-            if let id = model.recorder.meetingId { question = model.askDrafts[id] ?? "" }
-            restoreQuestion()
+            question = restored(model.recorder.meetingId.map(model.askDraft) ?? question)
         }
         .onChange(of: question) { _, text in if let id = model.recorder.meetingId { model.askDrafts[id] = text } }
-        .onChange(of: model.askRestore) { _, _ in restoreQuestion() }
+        .onChange(of: model.askRestore) { question = restored(question) }
         .onDisappear { if let id = model.recorder.meetingId { model.clearAskFailure(.live(id)) } }
     }
 
     /// 還沒出字就停止的那一題：問題放回輸入框（R161.3）
-    private func restoreQuestion() {
+    private func restored(_ typed: String) -> String {
         // 只拿這場的（停止時是別場、或已經離開錄音畫面的，不放進這場的輸入框）
-        guard let restore = model.askRestore, case .live(let id) = restore.target, id == model.recorder.meetingId else { return }
-        question = restore.question
+        guard let restore = model.askRestore, case .live(let id) = restore.target, id == model.recorder.meetingId else { return typed }
         model.askRestore = nil
+        return restore.putBack(over: typed)
     }
 
     /// 這場錄音失敗的那一題（R161.4）：上一場錄音失敗、沒清掉的不顯示在這裡（按重試會問到上一場；2026-12-15 發版前的 code review）

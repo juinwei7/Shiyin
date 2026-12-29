@@ -44,6 +44,7 @@ enum AppSettings {
     static let compatibleSendsImagesKey = "compatibleSendsImages"
     static let idleStopKey = "idleStop"
     static let textSizeKey = "contentTextSize"   // 會議內容的文字大小，−1～5，0 是 100%（design §38.5）
+    static let askAllDraftKey = "askAllDraft"   // 「問所有會議」打到一半的字（沒有會議 id，放不進 drafts 表，R20.6）
     static let notesViewKey = "notesView"   // 紀錄分頁：list（條列）／mindMap（心智圖，design §42.4）
     static let mcpEnabledKey = "mcpEnabled"   // 讓 AI 工具讀取會議（本地 MCP，design §44.1），預設關
     static let mcpAccessKey = "mcpAccess"     // AI 工具可以做的事：read / edit / delete（沒有值 = read，design §133.1）

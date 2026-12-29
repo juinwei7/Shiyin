@@ -19,23 +19,22 @@ public static class NoteItemEdits
 
     /// <summary>
     /// 原文是 text 的那一條現在在哪（同 Mac 的 MeetingNotes.locate）：前面刪了一條、復原上一版、重新整理之後位置會變，只認第幾條會動到別條。
-    /// 原來的位置對得上就是它，不然找同一段裡最近的；沒有了是 null
+    /// 原來的位置對得上就是它，不然找同一段裡最近的；沒有了是 null。
+    /// 給了那時的紀錄（old）時分得出文字一樣的好幾條（兩個人都要「準備簡報」）：負責人、時間點也一樣的才是它，跟別人那一條一樣的不是
     /// </summary>
-    public static NoteItemRef? Locate(this MeetingNotes n, NoteItemRef r, string text)
+    public static NoteItemRef? Locate(this MeetingNotes n, NoteItemRef r, string text, MeetingNotes? old = null)
     {
-        if (n.TextAt(r) == text) return r;
-        var all = r.Section switch
+        var same = n.Siblings(r).Where(x => n.TextAt(x) == text).ToList();
+        if (old is not null)
         {
-            NoteSection.Summary => Flat(n.Summary.Count, NoteItemRef.Summary),
-            NoteSection.Decisions => Flat(n.Decisions.Count, NoteItemRef.Decisions),
-            NoteSection.ActionItems => Flat(n.ActionItems.Count, NoteItemRef.ActionItems),
-            NoteSection.OpenQuestions => Flat(n.OpenQuestions.Count, NoteItemRef.OpenQuestions),
-            NoteSection.TopicPoint => n.Topics.SelectMany((t, i) => Flat(t.Points.Count, p => NoteItemRef.TopicPoint(i, p))),
-            NoteSection.Custom => n.Custom.SelectMany((c, i) => Flat(c.Items.Count, p => NoteItemRef.Custom(i, p))),
-            _ => n.People.SelectMany((c, i) => Flat(c.Points.Count, p => NoteItemRef.Person(i, p))),
-        };
-        return all.Where(x => n.TextAt(x) == text).OrderBy(x => Math.Abs(x.Index - r.Index)).ThenBy(x => Math.Abs(x.Sub - r.Sub))
-            .Select(x => (NoteItemRef?)x).FirstOrDefault();
+            var mine = old.DetailsAt(r);
+            var others = old.Siblings(r).Where(x => x != r && old.TextAt(x) == text).Select(old.DetailsAt).ToList();
+            var exact = same.Where(x => n.DetailsAt(x) == mine).ToList();
+            // 負責人改了名字的：剩下對不上別條的
+            same = exact.Count > 0 ? exact : [.. same.Where(x => !others.Contains(n.DetailsAt(x)))];
+        }
+        if (same.Contains(r)) return r;
+        return same.OrderBy(x => Math.Abs(x.Index - r.Index)).ThenBy(x => Math.Abs(x.Sub - r.Sub)).Select(x => (NoteItemRef?)x).FirstOrDefault();
     }
 
     /// <summary>
@@ -44,20 +43,33 @@ public static class NoteItemEdits
     /// </summary>
     public static (NoteItemRef Item, string Text)? Follow(this MeetingNotes n, NoteItemRef r, string text, MeetingNotes old)
     {
-        if (n.Locate(r, text) is { } at) return (at, text);
+        if (n.Locate(r, text, old) is { } at) return (at, text);
         // 沒有時間點的（從文字匯入的會議）分不出是不是同一條
-        return n.TextAt(r) is { } now && n.TimeAt(r) is { Length: > 0 } && Layout(n) == Layout(old) ? (r, now) : null;
+        return n.TextAt(r) is { } now && n.DetailsAt(r).Time.Length > 0 && Layout(n) == Layout(old) ? (r, now) : null;
     }
 
-    static string? TimeAt(this MeetingNotes n, NoteItemRef r) => r.Section switch
+    /// <summary>跟 r 同一種段落的每一條</summary>
+    static IEnumerable<NoteItemRef> Siblings(this MeetingNotes n, NoteItemRef r) => r.Section switch
     {
-        NoteSection.Summary => At(n.Summary, r.Index)?.Time,
-        NoteSection.Decisions => At(n.Decisions, r.Index)?.Time,
-        NoteSection.ActionItems => At(n.ActionItems, r.Index)?.Time,
-        NoteSection.OpenQuestions => At(n.OpenQuestions, r.Index)?.Time,
-        NoteSection.TopicPoint => At(At(n.Topics, r.Index)?.Points, r.Sub)?.Time,
-        NoteSection.Custom => At(At(n.Custom, r.Index)?.Items, r.Sub)?.Time,
-        _ => At(At(n.People, r.Index)?.Points, r.Sub)?.Time,
+        NoteSection.Summary => Flat(n.Summary.Count, NoteItemRef.Summary),
+        NoteSection.Decisions => Flat(n.Decisions.Count, NoteItemRef.Decisions),
+        NoteSection.ActionItems => Flat(n.ActionItems.Count, NoteItemRef.ActionItems),
+        NoteSection.OpenQuestions => Flat(n.OpenQuestions.Count, NoteItemRef.OpenQuestions),
+        NoteSection.TopicPoint => n.Topics.SelectMany((t, i) => Flat(t.Points.Count, p => NoteItemRef.TopicPoint(i, p))),
+        NoteSection.Custom => n.Custom.SelectMany((c, i) => Flat(c.Items.Count, p => NoteItemRef.Custom(i, p))),
+        _ => n.People.SelectMany((c, i) => Flat(c.Points.Count, p => NoteItemRef.Person(i, p))),
+    };
+
+    /// <summary>一條紀錄文字以外的：時間點、負責人、期限、在哪一組。文字一樣的有好幾條時分得出是哪一條；位置不在了都是空的</summary>
+    static (string Time, string Owner, string Due) DetailsAt(this MeetingNotes n, NoteItemRef r) => r.Section switch
+    {
+        NoteSection.Summary => (At(n.Summary, r.Index)?.Time ?? "", "", ""),
+        NoteSection.Decisions => (At(n.Decisions, r.Index)?.Time ?? "", "", ""),
+        NoteSection.ActionItems => At(n.ActionItems, r.Index) is { } a ? (a.Time, a.Owner, a.Due) : ("", "", ""),
+        NoteSection.OpenQuestions => (At(n.OpenQuestions, r.Index)?.Time ?? "", "", ""),
+        NoteSection.TopicPoint => (At(At(n.Topics, r.Index)?.Points, r.Sub)?.Time ?? "", At(n.Topics, r.Index)?.Title ?? "", ""),
+        NoteSection.Custom => (At(At(n.Custom, r.Index)?.Items, r.Sub)?.Time ?? "", At(n.Custom, r.Index)?.Title ?? "", ""),
+        _ => (At(At(n.People, r.Index)?.Points, r.Sub)?.Time ?? "", At(n.People, r.Index)?.Name ?? "", ""),
     };
 
     /// <summary>每一段有幾條、各在什麼時間</summary>

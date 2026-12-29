@@ -529,11 +529,13 @@ public static partial class Dialogs
         var primary = Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, click: () => { saved = true; sheet.Close(); });
         var saveHost = Ui.Reasoned(primary, L.T("還沒有修改"));
         var subtitle = Sheet.Subtitle("");
+        // 跟打開時的比：對話框開著時整理剛好取好標題、說話者改了名字、別台改了日期，沒動過的欄位不會被當成使用者改的（R160.5）
         string DateValue() => date.Date is { } picked ? DateText.String(DateOnly.FromDateTime(picked.Date)) : meeting.MeetingDate;
+        var openedTitle = title.Text.Trim();
         void Update()
         {
             var edited = title.Text.Trim();
-            primary.IsEnabled = edited != meeting.DisplayTitle || DateValue() != meeting.MeetingDate || participants.Text != prefilled;
+            primary.IsEnabled = edited != openedTitle || DateValue() != meeting.MeetingDate || participants.Text != prefilled;
             subtitle.Text = edited.Length == 0 ? L.T("標題空白時，整理會議紀錄時會自動取名。") : L.T("標題、日期、與會者。");
             Ui.SetReason(saveHost, L.T("還沒有修改"));
         }
@@ -558,11 +560,11 @@ public static partial class Dialogs
         sheet.Focus = title;
         await sheet.Show();
         if (!saved) return;
-        // 標題欄預先填的是顯示用的標題（還沒命名時是檔名）；沒動過就照原樣存，不然會被當成自訂標題鎖住，整理時不會再取名
+        // 沒動過的不存。標題欄預先填的是顯示用的標題（還沒命名時是檔名），存了會被當成自訂標題鎖住，整理時不會再取名
         var edited = title.Text.Trim();
         var dateText = DateValue();
-        AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == meeting.DisplayTitle ? meeting.Title : edited, dateText,
-            participants.Text == prefilled ? meeting.Participants : participants.Text);
+        AppHost.Current.Controller.UpdateInfo(meeting.Id!.Value, edited == openedTitle ? null : edited, dateText == meeting.MeetingDate ? null : dateText,
+            participants.Text == prefilled ? null : participants.Text);
     }
 
     // MARK: 定時停止（R110、M§84）

@@ -158,8 +158,8 @@ public static partial class ControlPipe
                     ? host.Db.NotesHistory(versionDetail.Meeting.Id!.Value).FirstOrDefault(v => v.VersionId == versionId) : null;
                 main.Refresh();
                 return Ok;
-            // noteitem <editui|edit|delete|cancel> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]：
-            // 選取中的會議的一條紀錄（editui 打開就地改的輸入框、edit 直接存、delete 刪掉）
+            // noteitem <editui|edit|draft|save|delete|cancel> <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置] [文字]：
+            // 選取中的會議的一條紀錄（editui 打開就地改的輸入框、edit 直接改好存、draft 當成在框裡打了這些字、save 按框的「儲存」、delete 刪掉）
             case "noteitem" when args.Length > 3 && main?.State.Detail is { } noteDetail:
             {
                 var a = int.TryParse(args[3], out var x) ? x : 0;
@@ -176,9 +176,39 @@ public static partial class ControlPipe
                 switch (args[1])
                 {
                     case "editui": main.NotesTabs.BeginEdit(noteDetail, r); break;
-                    case "edit": host.Controller.EditNoteItem(noteDetail.Meeting.Id!.Value, r, args.Length > textIndex ? args[textIndex] : ""); break;
+                    case "edit":
+                        main.NotesTabs.BeginEdit(noteDetail, r);
+                        main.NotesTabs.SaveEdit(args.Length > textIndex ? args[textIndex] : "");
+                        break;
+                    case "draft":
+                        host.Controller.NoteItems.Typed(args.Length > textIndex ? args[textIndex] : "");
+                        main.Refresh();
+                        break;
+                    case "save": main.NotesTabs.SaveEdit(args.Length > textIndex ? args[textIndex] : ""); break;
                     case "delete": host.Controller.DeleteNoteItem(noteDetail.Meeting.Id!.Value, r); break;
-                    default: main.NotesTabs.BeginEdit(noteDetail, null); break;
+                    default: main.NotesTabs.CancelEdit(); break;
+                }
+                return Ok;
+            }
+            // personitem <edit|draft|save|cancel|delete> <第幾條> [文字]（同 Mac）：開著的人物頁的待辦（R85.9），照那一頁的順序、從 0 開始
+            case "personitem" when args.Length > 1 && main?.State.ShowsPeople == true:
+            {
+                var entry = main.PersonPage.ItemAt(args.Length > 2 && int.TryParse(args[2], out var at) ? at : 0);
+                var text = args.Length > 3 ? args[3] : "";
+                switch (args[1])
+                {
+                    case "edit" when entry is not null: main.PersonPage.BeginEdit(entry); break;
+                    case "draft":
+                        host.Controller.NoteItems.Typed(text);
+                        main.Refresh();
+                        break;
+                    case "save": main.PersonPage.SaveEdit(text); break;
+                    case "delete" when entry is not null:
+                        host.Controller.DeletePersonActionItem(entry);
+                        main.Refresh();
+                        break;
+                    case "cancel": main.PersonPage.CancelEdit(); break;
+                    default: return new JsonObject { ["error"] = "item" };
                 }
                 return Ok;
             }

@@ -289,13 +289,13 @@ public sealed partial class AppDatabase
     /// <summary>收掉「這場聽起來是…」的提示（M§138.3）</summary>
     public void ClearDetectedFrom(long id) => Write(db => db.Execute("UPDATE meetings SET detected_from = NULL WHERE id = ?", id));
 
-    public void UpdateInfo(long id, string title, string date, string participants) => Write(db =>
+    /// <summary>改標題、日期、與會者；null 是照舊。改過的標題鎖住，整理時不換；清空的交給整理時取名</summary>
+    public void UpdateInfo(long id, string? title = null, string? date = null, string? participants = null) => Write(db =>
     {
         if (FetchMeeting(db, id) is not { } m) return;
-        if (m.Title != title) m.TitleLocked = true;
-        m.Title = title;
-        m.MeetingDate = date;
-        m.Participants = participants;
+        if (title is not null && m.Title != title) (m.Title, m.TitleLocked) = (title, title.Length > 0);
+        m.MeetingDate = date ?? m.MeetingDate;
+        m.Participants = participants ?? m.Participants;
         m.UpdatedAt = Clock.Now();
         UpdateMeetingRow(db, m);
         Index(db, id, SearchKind.Title, m.DisplayTitle);
@@ -375,7 +375,10 @@ public sealed partial class AppDatabase
 
     // MARK: 編輯中的草稿（M§21.15、R20.6）
 
-    /// <summary>key：review:&lt;題目&gt;、review-skip:&lt;題目&gt;、segment:&lt;段落 id&gt;</summary>
+    /// <summary>
+    /// key：review:&lt;題目&gt;、review-skip:&lt;題目&gt;、speaker-review:…、segment:&lt;段落 id&gt;、note-item（紀錄的一條）、lost-note-item（那一條不在了）、
+    /// ask（提問）。找和刪都照 key 的開頭，一種不能是另一種的開頭
+    /// </summary>
     public Dictionary<string, string> Drafts(long meetingId) => Read(db =>
     {
         var result = new Dictionary<string, string>();
@@ -386,6 +389,10 @@ public sealed partial class AppDatabase
     public (string Key, string Text)? LatestDraft(long meetingId, string prefix) => Read(db =>
         db.QueryOne("SELECT key, text FROM drafts WHERE meeting_id = ? AND substr(key, 1, ?) = ? ORDER BY updated_at DESC LIMIT 1",
             meetingId, SqliteLength(prefix), prefix) is { } r ? (r.Str("key"), r.Str("text")) : ((string, string)?)null);
+
+    /// <summary>每一場的這種草稿，最近改過的在前面</summary>
+    public List<(long MeetingId, string Text)> Drafts(string key) => Read(db =>
+        db.Query("SELECT meeting_id, text FROM drafts WHERE key = ? ORDER BY updated_at DESC", key).Select(r => (r.Long("meeting_id"), r.Str("text"))).ToList());
 
     /// <summary>存草稿；text 是空的就刪掉</summary>
     public void SetDraft(long meetingId, string key, string text) => Write(db =>
@@ -542,8 +549,7 @@ public sealed partial class AppDatabase
         if (source is NotesSource.Generated or NotesSource.Draft) m.NotesTemplate = template;
         m.Notes = notes.JsonString();
         if (by is not null) m.NotesBy = by;
-        var title = SwiftText.TrimSpaces(notes.Title);
-        if (!m.TitleLocked && title.Length > 0) m.Title = title;
+        m.AdoptTitle(notes.Title);
         m.UpdatedAt = Clock.Now();
         UpdateMeetingRow(db, m);
         Index(db, meetingId, SearchKind.Notes, notes.PlainText);
@@ -587,7 +593,7 @@ public sealed partial class AppDatabase
         m.NotesTemplate = version.TemplateId;
         m.NotesDraft = DraftAfterRestoring(db, m);
         if (version.TemplateId is { } template && db.QueryOne("SELECT id FROM templates WHERE id = ?", template) is not null) m.TemplateId = template;
-        if (!m.TitleLocked && m.DecodedNotes?.Title is { } t && SwiftText.TrimSpaces(t) is { Length: > 0 } title) m.Title = title;
+        m.AdoptTitle(m.DecodedNotes?.Title);
         m.UpdatedAt = Clock.Now();
         UpdateMeetingRow(db, m);
         Index(db, meetingId, SearchKind.Notes, m.DecodedNotes?.PlainText ?? "");
@@ -625,7 +631,7 @@ public sealed partial class AppDatabase
         m.Notes = version.Notes;
         m.NotesTemplate = version.TemplateId;
         m.NotesDraft = DraftAfterRestoring(db, m);
-        if (!m.TitleLocked && m.DecodedNotes?.Title is { Length: > 0 } title) m.Title = title;
+        m.AdoptTitle(m.DecodedNotes?.Title);
         m.UpdatedAt = Clock.Now();
         UpdateMeetingRow(db, m);
         db.Execute("DELETE FROM notes_versions WHERE id = ?", version.Id);

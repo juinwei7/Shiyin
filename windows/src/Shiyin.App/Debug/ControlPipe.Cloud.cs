@@ -30,7 +30,7 @@ public static partial class ControlPipe
             case "exclude": return Later(async () => { await cloud.Exclude(Id(2)); return cloud.DebugState(); });
             case "wipe": return Later(async () => { await cloud.DeleteRemote(); return cloud.DebugState(); });
             case "title" when args.Length > 3:
-                if (controller.Db.Meeting(Id(2)) is { } meeting) controller.UpdateInfo(Id(2), args[3], meeting.MeetingDate, meeting.Participants);
+                controller.UpdateInfo(Id(2), args[3]);
                 break;
             case "segment" when args.Length > 4:
                 if (controller.Db.Segments(Id(2)).Skip(int.TryParse(args[3], out var n) ? n : 0).FirstOrDefault() is { Id: { } segment })

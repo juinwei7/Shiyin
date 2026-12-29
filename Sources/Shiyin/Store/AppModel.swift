@@ -579,6 +579,13 @@ final class AppModel {
         search = SearchStore(db: db)
         environment = EnvironmentStatus(items: [])
         runner.onChange = { [weak self] in self?.reload() }
+        // 拾音要結束了：改到一半的那一條紀錄、打到一半的提問存成草稿（R20.6；待確認、逐字稿各自聽同一個通知）
+        _ = NotificationCenter.default.addObserver(forName: .flushDrafts, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.saveNoteItemDraft()
+                self?.saveAskDrafts()
+            }
+        }
         // 服務層不直接找 AppModel（design §119.3）：要別的服務幫忙的事用回呼，在這裡接起來
         runner.onModelNeeded = { [weak self] in self?.models.autoStartTranscription(for: $0) }
         runner.onServerFallback = { [weak self] in self?.notifier.serverFallback(meeting: $0) }
@@ -912,6 +919,7 @@ final class AppModel {
         // 紀錄變了（整理完、改用某一版、編輯）：回到目前的版本（R115.6）
         if viewingNotes != nil, previous?.id != meeting.id || detail?.notes != loaded.notes { viewingNotes = nil }
         settleNoteItemEdit(in: loaded)
+        if previous?.id != meeting.id || previous?.deletedAt != meeting.deletedAt { restoreNoteItemEdit(in: loaded) }
         // 沒變就不設：整份重讀常常只是別場的工作換了階段，設了這一場的每個分頁都要重算
         if detail != loaded { detail = loaded }
         syncReviewDraft()
@@ -1030,8 +1038,20 @@ final class AppModel {
     /// 錄音中提問（design §129、R154）：這場錄音中問過的問答（錄音開始、回答回來時才變，錄音畫面的提問區只看這個）
     var liveQuestions: [QuestionRecord] = []
     /// 提問打到一半、還沒送出的字（會議 id；「問所有會議」是 0）：換分頁、換會議、停止錄音再回來都還在。
-    /// 只在記憶體，不讓畫面觀察（打字時不重畫別的地方）
+    /// 不讓畫面觀察（打字時不重畫別的地方）；拾音要結束時存起來（saveAskDrafts），下次打開還在（R20.6）
     @ObservationIgnored var askDrafts: [Int64: String] = [:]
+
+    func askDraft(_ id: Int64) -> String {
+        askDrafts[id] ?? (id == 0 ? UserDefaults.standard.string(forKey: AppSettings.askAllDraftKey) : latestDraft(id, prefix: Self.askDraftKey)?.text) ?? ""
+    }
+
+    private static let askDraftKey = "ask"
+
+    private func saveAskDrafts() {
+        for (id, text) in askDrafts {
+            if id != 0 { saveDraft(id, key: Self.askDraftKey, text: text) } else { UserDefaults.standard.set(text.isEmpty ? nil : text, forKey: AppSettings.askAllDraftKey) }
+        }
+    }
     /// 錄音畫面右欄目前的分頁（我的筆記｜提問）：跟著這場錄音，錄音開始時回到筆記
     var recordingSideTab: RecordingSideTab = .notes
     /// 點了錄音中回答的出處：即時逐字稿捲到的那一句、亮一下的那一句（點的時候才變）
@@ -1047,8 +1067,18 @@ final class AppModel {
     var peopleOverview: [PersonOverview] = []
     /// 每一種東西都能直接改、刪（R100、design §74）：正在就地改的那一條紀錄（ObjectEdits.swift）
     var noteItemEdit: NoteItemEdit?
-    /// 打到一半的字：條目挪了位置、看以前的版本再回來時編輯框會重建，放回去用
-    @ObservationIgnored var noteItemDraft = ""
+    /// 打到一半的字：條目挪了位置、看以前的版本再回來時編輯框會重建，放回去用；「負責的待辦」同一條在好幾張卡片都有框時，在一張打字別張跟著
+    var noteItemDraft = ""
+    @ObservationIgnored var noteItemSaveTask: Task<Void, Never>?
+    @ObservationIgnored let noteItemBoxes = NoteItemBoxes()
+    /// 改到一半又去改別條：帶回還沒存的那一條、給焦點
+    var noteItemFocusRequest = 0
+    /// 人物頁的待辦改了、刪了，或正在改的那一條挪了位置：那一頁重讀
+    var personItemsChanged = 0
+    /// 右邊現在是哪個人的人物頁（design §60.2）；不是人物頁時 nil
+    var openPersonPage: Int64? {
+        sidebarMode == .people && !showTrash && searchQuery.trimmingCharacters(in: .whitespaces).isEmpty ? selectedPerson : nil
+    }
     var lostNoteDraft: LostNoteDraft?
 
     func reloadPeople() {

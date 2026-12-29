@@ -23,11 +23,13 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     public const int PreviewCount = 5;
     long? shownPerson;
     bool showAllItems, showAllMeetings;
-    /// <summary>正在就地改的待辦（R85.9）：會議 id、第幾條</summary>
-    (long Meeting, int Index)? editing;
-    (long Meeting, int Index)? shownEditing;
+    /// <summary>正在就地改的待辦（R85.9）：跟會議頁的紀錄是同一份，在一邊改到一半，到另一邊看得到、接著改</summary>
+    NoteItemEditing NoteItems => host.Controller.NoteItems;
+    readonly NoteItemBox itemBox = new(window, host.Controller.NoteItems, "people.editor");
+    /// <summary>這一頁列的待辦（含收起來的）</summary>
+    List<PersonActionItem> listed = [];
+    int? shownEdit;
     (string Theme, double Scale) shownLook;
-    readonly KeptEditor<(long Meeting, int Index)> itemEditor = new();
     AfterTyping? afterTyping;
 
     /// <summary>
@@ -41,26 +43,33 @@ public sealed class PersonPage(AppHost host, MainWindow window)
             Leave();
             return Empty();
         }
+        itemBox.Flush();
+        NoteItems.PersonPage = person.Id;
+        // 刪掉一條，後面的位置會往前移：改到一半的編輯框不能跑到別條上
+        NoteItems.SettlePerson();
+        var meetings = host.Db.PersonMeetings(person.Id);
+        var items = listed = host.Db.PersonActionItems(person.Name);
         if (person.Id != shownPerson)
         {
             shownPerson = person.Id;
             showAllItems = showAllMeetings = false;
-            editing = null;
+            NoteItems.RestorePerson(items);
+            // 上次改到一半的在比較後面：直接展開，存好之後那一條還看得到
+            if (items.Skip(PreviewCount).Any(IsEditing)) showAllItems = true;
         }
-        var meetings = host.Db.PersonMeetings(person.Id);
-        var items = host.Db.PersonActionItems(person.Name);
-        var key = string.Join('\u001F', person, Ui.ThemeKey, showAllItems, showAllMeetings, editing?.ToString() ?? "", Ui.ContentScale, string.Join(',', window.State.People.Select(p => p.Id + p.Name)),
+        var key = string.Join('\u001F', person, Ui.ThemeKey, showAllItems, showAllMeetings, NoteItems.Current?.Id, NoteItems.Current?.Item, NoteItems.Lost, Ui.ContentScale, string.Join(',', window.State.People.Select(p => p.Id + p.Name)),
             string.Join(',', meetings.Select(m => $"{m.Id}|{m.Meeting.DisplayTitle}|{m.Meeting.MeetingDate}|{m.Seconds}|{m.UsesVoice}|{m.CanUseVoice}")), host.Settings.Voiceprints,
             string.Join(',', items.Select(i => $"{i.Meeting.Id}|{i.Meeting.DisplayTitle}|{i.Index}|{i.Item}")));
         if (key == shownKey && shown is not null) return shown;
         // 正在就地改一條待辦（開著的還是同一條）：打完再重畫。換了深淺色、文字大小時馬上換
         var look = (Ui.ThemeKey, Ui.ContentScale);
-        if (editing is not null && editing == shownEditing && look == shownLook && Reuse.IsTyping(shown))
+        if (NoteItems.Current is { } edit && edit.Id == shownEdit && look == shownLook && Reuse.IsTyping(shown))
         {
+            itemBox.Sync();
             (afterTyping ??= new AfterTyping(() => shown, window.Refresh)).Wait();
             return shown!;
         }
-        shownEditing = editing;
+        shownEdit = NoteItems.Current?.Id;
         shownLook = look;
         shownKey = key;
         return shown = Page(person, meetings, items);
@@ -71,11 +80,17 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     /// </summary>
     public void Leave()
     {
+        FlushDrafts();
+        NoteItems.PersonPage = null;
         shownKey = null;
         shownPerson = null;
         showAllItems = showAllMeetings = false;
-        editing = null;
     }
+
+    /// <summary>離開人物頁、關主視窗、結束拾音：改到一半的那一條存成草稿</summary>
+    public void FlushDrafts() => itemBox.Flush();
+
+    bool IsEditing(PersonActionItem entry) => NoteItems.Current?.IsItem(entry) == true;
 
     /// <summary>
     /// 沒選人時（同 Mac 的 PeopleEmptyView）：「選一個人」。還沒有人時說明怎麼讓拾音認得人，放「錄一段我的聲音…」（R160.10）：
@@ -118,14 +133,13 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     FrameworkElement Page(PersonOverview person, List<PersonMeeting> meetings, List<PersonActionItem> items)
     {
         var column = new StackPanel { Spacing = 26 };
+        // 按「儲存」才發現那一條不在了（重新整理過）：打的字在這裡
+        if (NoteItems.Lost is { } lost && lost.PersonPage == person.Id) column.Children.Add(DetailView.LostTextBanner(window, lost.Text));
         column.Children.Add(Section(L.T("負責的待辦"), items.Count == 0
             ? Ui.Text(L.T("會議紀錄裡還沒有這個人負責的待辦。"), Ui.C(14), color: Ui.Secondary)
-            : WithShowAll("people.showAllItems", ItemsGrid(showAllItems ? items : items.Take(PreviewCount).ToList()), items.Count,
-                showAllItems ? L.F("只顯示最近 %lld 條", PreviewCount) : L.F("顯示全部 %lld 條", items.Count), () =>
-                {
-                    showAllItems = !showAllItems;
-                    editing = null;   // 改到一半的那條可能被收起來
-                })));
+            // 正在改的那一條收起清單時也留著，不然打的字像是不見了
+            : WithShowAll("people.showAllItems", ItemsGrid(showAllItems ? items : items.Where((entry, i) => i < PreviewCount || IsEditing(entry)).ToList()), items.Count,
+                showAllItems ? L.F("只顯示最近 %lld 條", PreviewCount) : L.F("顯示全部 %lld 條", items.Count), () => showAllItems = !showAllItems)));
         // 英文是複數（「會議」這個鍵在別處是單數的 Meeting）
         column.Children.Add(Section(MeetingLanguages.Ui("會議", "Meetings"),
             WithShowAll("people.showAllMeetings", MeetingList(person, showAllMeetings ? meetings : meetings.Take(PreviewCount).ToList()), meetings.Count,
@@ -299,14 +313,8 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     FrameworkElement ItemCell(PersonActionItem entry)
     {
         var language = entry.Meeting.MeetingLanguage;
-        if (entry.Meeting.Id is long id && editing == (id, entry.Index))
-            return itemEditor.Show(window, (id, entry.Index), typed => InlineEditor.Build(typed ?? entry.Item.Task, language, text =>
-            {
-                editing = null;
-                itemEditor.Clear();
-                host.Controller.EditPersonActionItem(entry, text);
-                window.Refresh();
-            }, () => { editing = null; itemEditor.Clear(); window.Refresh(); }, "people.editor", () => MoreId(id, entry.Index)));
+        if (IsEditing(entry))
+            return itemBox.Show(NoteItems.Current!, language, SaveEdit, CancelEdit, () => NoteItems.Current is { } edit ? MoreId(edit.MeetingId, edit.Item.Index) : null);
         var task = Ui.Text(entry.Item.Task, Ui.C(14));
         task.Language = Ui.ContentLanguage(language);
         var more = RowMore.Button(menu => FillItemMenu(menu, entry));
@@ -327,19 +335,39 @@ public sealed class PersonPage(AppHost host, MainWindow window)
     /// <summary>一條待辦的「⋯」重建後認得出是同一顆（design-windows §11.91）：就地編輯關掉後焦點回到它</summary>
     static string MoreId(long meeting, int index) => $"people.more:{meeting}:{index}";
 
-    /// <summary>開始就地改一條待辦（雙擊、右鍵「編輯這一條」）：在垃圾桶、錄音中、正在處理那場時說原因（R160.7）</summary>
-    void BeginEdit(PersonActionItem entry)
+    /// <summary>
+    /// 開始就地改一條待辦（雙擊、右鍵「編輯這一條」、DEBUG 的 personitem edit）：在垃圾桶、錄音中、正在處理那場時說原因（R160.7）。
+    /// 別條改到一半還沒存：帶回那一條
+    /// </summary>
+    public void BeginEdit(PersonActionItem entry)
     {
-        if (entry.Meeting.Id is not long id) return;
-        if (host.Controller.PersonItemBlockedReason(id) is { } reason)
+        itemBox.Flush();
+        var began = NoteItems.BeginPerson(entry, listed);
+        window.Refresh();
+        if (!began && listed.Any(IsEditing)) itemBox.BringBack();
+    }
+
+    /// <summary>「儲存」、Enter：改的是那場會議的紀錄，存成一個版本（同會議頁）。那場這時不能改就說原因、框留著，打的字不會不見</summary>
+    public void SaveEdit(string text)
+    {
+        if (NoteItems.Current is { } edit && host.Controller.PersonItemBlockedReason(edit.MeetingId) is { } reason)
         {
             window.ShowNotice(reason);
             return;
         }
-        itemEditor.Clear();
-        editing = (id, entry.Index);
+        // 「一起改逐字稿」的提示條在會議頁，這時看不到
+        NoteItems.Save(text, offersTermFix: false);
         window.Refresh();
     }
+
+    public void CancelEdit()
+    {
+        NoteItems.Cancel();
+        window.Refresh();
+    }
+
+    /// <summary>這一頁的第幾條待辦（DEBUG 的 personitem）</summary>
+    public PersonActionItem? ItemAt(int index) => listed.ElementAtOrDefault(index);
 
     /// <summary>一條待辦的選單（同 Mac 的 itemMenu）：拷貝、打開這場會議、分隔線、編輯這一條、刪除這一條（不確認；停用時寫原因）</summary>
     void FillItemMenu(MenuFlyout menu, PersonActionItem entry)
@@ -350,10 +378,8 @@ public sealed class PersonPage(AppHost host, MainWindow window)
         menu.Items.Add(new MenuFlyoutSeparator());
         var reason = host.Controller.PersonItemBlockedReason(id);
         menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(entry), reason is null, Symbol.Edit), reason));
-        // 刪掉一條，後面的位置會往前移：改到一半的編輯框不能跑到別條上
         menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () =>
         {
-            editing = null;
             host.Controller.DeletePersonActionItem(entry);
             window.Refresh();
         }, reason is null), reason));

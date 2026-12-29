@@ -81,6 +81,16 @@ struct Meeting: SnakeCaseRecord, Identifiable, Hashable {
         return (sourceFilename as NSString).deletingPathExtension
     }
 
+    /// 標題是使用者取的，整理時不換。清空的不算：6.6.2 以前清空也會鎖住，之後怎麼整理都沒有標題
+    var keepsTitle: Bool { titleLocked && !title.isEmpty }
+
+    /// 用整理工具在會議紀錄裡取的標題；使用者自己取過的不動
+    mutating func adoptTitle(_ generated: String?) {
+        guard !keepsTitle, let generated = generated?.trimmingCharacters(in: .whitespaces), !generated.isEmpty else { return }
+        title = generated
+        titleLocked = false   // 以前清空時鎖住的：這個標題不是使用者取的，再整理時照樣換
+    }
+
     /// 解開的會議紀錄。同一場、同一份 JSON 只解一次（`NotesCache`）：清單每次重讀都要每一場的待確認題數，
     /// 幾百場各解一次要幾十毫秒，而且都在主執行緒（design §118.1）
     var decodedNotes: MeetingNotes? {

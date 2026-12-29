@@ -344,23 +344,49 @@ extension MeetingNotes {
         }
     }
 
-    /// 原文是 text 的那一條現在在哪：前面刪了一條、復原上一版、重新整理之後位置會變，只認第幾條會動到別條。
-    /// 原來的位置對得上就是它，不然找同一段裡最近的；沒有了是 nil
-    func locate(_ ref: NoteItemRef, text: String) -> NoteItemRef? {
-        if self.text(at: ref) == text { return ref }
-        let all: [NoteItemRef]
+    /// 一條紀錄文字以外的：時間點、負責人、期限、在哪一組。文字一樣的有好幾條時分得出是哪一條；位置不在了是空的
+    private func details(at ref: NoteItemRef) -> [String] {
+        guard text(at: ref) != nil else { return [] }
         switch ref {
-        case .summary: all = summary.indices.map { .summary($0) }
-        case .decisions: all = decisions.indices.map { .decisions($0) }
-        case .actionItems: all = actionItems.indices.map { .actionItems($0) }
-        case .openQuestions: all = openQuestions.indices.map { .openQuestions($0) }
-        case .topicPoint: all = topics.indices.flatMap { t in topics[t].points.indices.map { .topicPoint(t, $0) } }
-        case .custom: all = custom.indices.flatMap { c in custom[c].items.indices.map { .custom(c, $0) } }
-        case .person: all = people.indices.flatMap { p in people[p].points.indices.map { .person(p, $0) } }
+        case .summary(let i): return [summary[i].time]
+        case .decisions(let i): return [decisions[i].time]
+        case .actionItems(let i): return [actionItems[i].time, actionItems[i].owner, actionItems[i].due]
+        case .openQuestions(let i): return [openQuestions[i].time]
+        case .topicPoint(let t, let p): return [topics[t].points[p].time, topics[t].title]
+        case .custom(let c, let i): return [custom[c].items[i].time, custom[c].title]
+        case .person(let p, let i): return [people[p].points[i].time, people[p].name]
         }
+    }
+
+    /// 跟 ref 同一種段落的每一條
+    private func siblings(of ref: NoteItemRef) -> [NoteItemRef] {
+        switch ref {
+        case .summary: return summary.indices.map { .summary($0) }
+        case .decisions: return decisions.indices.map { .decisions($0) }
+        case .actionItems: return actionItems.indices.map { .actionItems($0) }
+        case .openQuestions: return openQuestions.indices.map { .openQuestions($0) }
+        case .topicPoint: return topics.indices.flatMap { t in topics[t].points.indices.map { .topicPoint(t, $0) } }
+        case .custom: return custom.indices.flatMap { c in custom[c].items.indices.map { .custom(c, $0) } }
+        case .person: return people.indices.flatMap { p in people[p].points.indices.map { .person(p, $0) } }
+        }
+    }
+
+    /// 原文是 text 的那一條現在在哪：前面刪了一條、復原上一版、重新整理之後位置會變，只認第幾條會動到別條。
+    /// 原來的位置對得上就是它，不然找同一段裡最近的；沒有了是 nil。
+    /// 給了那時的紀錄（old）時分得出文字一樣的好幾條（兩個人都要「準備簡報」）：負責人、時間點也一樣的才是它，跟別人那一條一樣的不是
+    func locate(_ ref: NoteItemRef, text: String, in old: MeetingNotes? = nil) -> NoteItemRef? {
+        var same = siblings(of: ref).filter { self.text(at: $0) == text }
+        if let old {
+            let mine = old.details(at: ref)
+            let others = old.siblings(of: ref).filter { $0 != ref && old.text(at: $0) == text }.map { old.details(at: $0) }
+            let exact = same.filter { details(at: $0) == mine }
+            // 負責人改了名字的：剩下對不上別條的
+            same = exact.isEmpty ? same.filter { !others.contains(details(at: $0)) } : exact
+        }
+        if same.contains(ref) { return ref }
         let from = ref.sortKey
         func distance(_ other: NoteItemRef) -> (Int, Int) { (abs(other.sortKey.1 - from.1), abs(other.sortKey.2 - from.2)) }
-        return all.filter { self.text(at: $0) == text }.min { distance($0) < distance($1) }
+        return same.min { distance($0) < distance($1) }
     }
 
     /// 每一段有幾條、各在什麼時間
@@ -372,12 +398,10 @@ extension MeetingNotes {
     /// 正在就地改的那一條，紀錄從 old 變成這一份之後在哪、原文變成什麼（design §74）；不在了是 nil。
     /// 改說話者的名字、「一起改…」會把每一條的字換掉、條數和時間點都不變：原文找不到、但整份的條數和時間點都一樣時，同一個位置就是它
     func follow(_ ref: NoteItemRef, text: String, from old: MeetingNotes) -> (ref: NoteItemRef, text: String)? {
-        if let at = locate(ref, text: text) { return (at, text) }
-        let layout = layout, key = ref.sortKey
-        guard let now = self.text(at: ref), layout == old.layout else { return nil }
+        if let at = locate(ref, text: text, in: old) { return (at, text) }
         // 沒有時間點的（從文字匯入的會議）分不出是不是同一條
-        let time = key.0 < 4 ? layout[0][key.0][key.1] : layout[key.0 - 3][key.1][key.2]
-        return time.isEmpty ? nil : (ref, now)
+        guard let now = self.text(at: ref), details(at: ref).first?.isEmpty == false, layout == old.layout else { return nil }
+        return (ref, now)
     }
 
     /// 改一條紀錄的文字（時間點不變）
@@ -410,7 +434,7 @@ extension MeetingNotes {
 }
 
 /// 一條紀錄的位置（design §31.1）：待確認的題目對應到哪一條
-enum NoteItemRef: Hashable {
+enum NoteItemRef: Hashable, Codable {
     case summary(Int), decisions(Int), actionItems(Int), openQuestions(Int)
     /// 第幾個議題的第幾個要點
     case topicPoint(Int, Int)

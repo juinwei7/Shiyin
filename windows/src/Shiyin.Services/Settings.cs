@@ -58,6 +58,8 @@ public sealed class AppSettings
     public const string GuideKey = "hasSeenGuide";
     /// <summary>會議內容的文字大小（R59、M§38.5）：−1～5，0 是 100%（TextSizes）</summary>
     public const string TextSizeKey = "contentTextSize";
+    /// <summary>「問所有會議」打到一半的字（沒有會議 id，放不進 drafts 表，R20.6）</summary>
+    public const string AskAllDraftKey = "askAllDraft";
     /// <summary>紀錄分頁：list（條列）／mindMap（心智圖，M§42.4）</summary>
     public const string NotesViewKey = "notesView";
     /// <summary>讓 AI 工具讀取會議（本地 MCP，M§44.1），預設關</summary>

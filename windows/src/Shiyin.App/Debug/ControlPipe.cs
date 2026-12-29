@@ -887,6 +887,11 @@ public static partial class ControlPipe
             ["settingsVisible"] = new JsonArray([.. (App.Current.Settings?.VisiblePages ?? []).Select(x => (JsonNode)x)]),
             ["settingsPageStored"] = host.Settings.String(AppSettings.SettingsPageKey) ?? "",
             ["editingNoteItem"] = main?.NotesTabs.EditingItem(main.State.Detail)?.ToString() ?? "",
+            // 不管現在看的是哪一頁（同 Mac）：正在就地改的那一條、打到一半的字；那一條不在了留下的字；打到一半的提問
+            ["noteItemEdit"] = host.Controller.NoteItems.Current is { } itemEdit ? $"{itemEdit.MeetingId} {itemEdit.Item}" : "",
+            ["noteItemDraft"] = host.Controller.NoteItems.Text,
+            ["lostNoteDraft"] = host.Controller.NoteItems.Lost?.Text ?? "", ["lostNotePersonPage"] = host.Controller.NoteItems.Lost?.PersonPage ?? -1,
+            ["askDraft"] = host.Ask.Drafts[main?.State.Selection ?? 0], ["askAllDraft"] = host.Ask.Drafts[AskDrafts.All],
             ["bookmarks"] = new JsonArray([.. (main?.State.Detail?.Bookmarks ?? []).Select(b => (JsonNode)new JsonObject { ["id"] = b.Id, ["time"] = b.Time, ["label"] = b.Label })]),
             // 側欄的收合（R101，同 Mac）：收起來的段落、在原地展開的資料夾和定期會議
             ["sidebarCollapsed"] = new JsonArray([.. SidebarCollapse.Collapsed(host.Settings).Order(StringComparer.Ordinal).Select(x => (JsonNode)x)]),

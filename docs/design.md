@@ -961,8 +961,8 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 
 ### 21.15 草稿保留（R20.6）
 
-- `drafts` 表，key：`review:<待確認的編號>`、`segment:<段落 id>`。打字停 0.8 秒存一次，送出或取消時刪掉。
-- 待確認條、逐字稿單段編輯：出現時讀回草稿（逐字稿的話直接回到編輯狀態）；消失、換會議時立刻存。`applicationWillTerminate` 前送出通知讓畫面上的編輯器存檔。
+- `drafts` 表，key：`review:<題目>`、`review-skip:<題目>`、`speaker-review:…`、`segment:<段落 id>`、`note-item`（紀錄的一條，§74）、`lost-note-item`（那一條不在了，§74）、`ask`（提問，§140）。打字停 0.8 秒存一次，送出或取消時刪掉。找和刪都照 key 的**開頭**，一種不能是另一種的開頭。
+- 待確認條、逐字稿單段編輯：出現時讀回草稿（逐字稿的話直接回到編輯狀態）；消失、換會議時立刻存。`applicationWillTerminate`（結束、更新重開、登出、關機都會走）送出 `.flushDrafts`，讓改到一半的都存起來：`drafts` 的幾種、打到一半的提問、整份紀錄的編輯器（`NotesPage`，存成一個版本）、自訂範本（§86）。
 - 草稿是會議內容，跟會議一起存在資料庫，會議刪除時一起刪。
 
 ### 21.16 長錄音分段轉錄（R20.7，D34）
@@ -2787,9 +2787,11 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 兩段先列 5 條（R85.8、D271）：`PersonPage.previewCount = 5`，`@State showAllItems`、`showAllMeetings`（主視窗照人重建這一頁（`PersonPage(person:).id(person.id)`），換人、離開人物頁再回來都是 false；不存設定）。超過 5 條時清單下面一顆文字按鈕（borderless、secondary、callout，同「加到提醒事項」）：「顯示全部 \(n) 條」／「顯示全部 \(n) 場」，展開後「只顯示最近 5 條」／「只顯示最近 5 場」。清單照舊最新的在上面，先列的就是最近的；「加到提醒事項」加全部。
 - 待辦可以改、刪（R85.9）：
   - `AppModel.personItemBlockedReason(_ meeting:)`：錄音中「錄音中不能編輯」、`applyingEdit` 或 `db.hasActiveJobs`「正在處理這場會議，完成後才能編輯」（同 `noteEditBlockedReason` 的說法）；能改是 nil。人物頁的待辦本來就不含垃圾桶的會議。
-  - `editPersonActionItem(_:text:)`、`deletePersonActionItem(_:)`：從資料庫讀那場的紀錄，`actionItems[index]` 的事項還是同一條才動（期間被重新整理過就不動，只重讀這一頁），`setText`／`remove(at: .actionItems(index))` 後 `saveEditedNotes`（存成一個版本，同會議頁）。刪除後 `noticeMessage`「已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原」。不出「一起改逐字稿」的提示條（R163 的提示條在會議頁，這時看不到）。
+  - 正在改的那一條、打到一半的字跟會議頁是同一份（§74 的 `noteItemEdit`，那場的 `.actionItems(index)`）：在一邊改到一半，到另一邊看得到、接著改；存成草稿、跟上新的紀錄、不在了放提示條都照 §74。提示條在發現的那個人的人物頁（`LostNoteDraft.personPage`）和那場的會議頁都有。
+  - `beginPersonItemEdit(_:among:)`、`savePersonItemEdit(_:)`、`deletePersonActionItem(_:)`：從資料庫讀那場的紀錄，`actionItems[index]` 的事項還是同一條才動（期間被重新整理過就不動，只重讀這一頁），存成一個版本（同會議頁）。刪除後 `noticeMessage`「已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原」。不出「一起改逐字稿」的提示條（R163 的提示條在會議頁，這時看不到）。
+  - 這一頁列的可能是好幾場的：改到一半又去改這一頁的別條，帶回沒存的那一條（`among`）；同一場的別條、這一頁看不到（摘要、別人的待辦）時說在哪一場的紀錄裡，不換過去；別場、這一頁也看不到的，存成草稿就換過去。打開這一頁時接著改最近的那一條，在比較後面的就展開；收起清單時正在改的那一條留著。
   - 不能改的原因多一個「垃圾桶裡的會議不能編輯，先還原」（這頁讀了之後才丟進垃圾桶的，改、刪時重讀那場）；改、刪被擋下來、那一條已經變了時 `noticeMessage` 說原因（「那場會議的紀錄已經變了，這條待辦沒有改動」），不默默不見。
-  - 畫面：事項那一格 `.floatingRowMenu`（滑過時行尾的「⋯」＋右鍵，同一份 `AppModel.personItemMenu`（`ObjectMenus.swift`）：拷貝、打開這場會議、分隔線、編輯這一條、刪除這一條，停用時寫原因）；刪除、收起清單時清掉正在改的那條（刪掉一條後位置會往前移）；雙擊打開就地編輯（不能改時提示原因）（`InlineItemEditor`：會議頁 `NoteItemEditor` 的框和按鈕抽出來共用，提示字「這一條的內容」），不能改時雙擊不做事。改、刪之後重讀這一頁。事項不開文字選取（同會議頁，要拷貝用右鍵）。
+  - 畫面：事項那一格 `.floatingRowMenu`（滑過時行尾的「⋯」＋右鍵，同一份 `AppModel.personItemMenu`（`ObjectMenus.swift`）：拷貝、打開這場會議、分隔線、編輯這一條、刪除這一條，停用時寫原因）；雙擊打開就地編輯（`NoteItemEditor`，同會議頁），不能改時提示原因。改、刪之後重讀這一頁。事項不開文字選取（同會議頁，要拷貝用右鍵）。
 - 驗證人物頁的雙擊、「顯示全部」：測試版要在前景（背景的視窗第一下只會叫到前面）；雙擊用 `shiyinctl mouseat doubleq <x> <y> main app`（按下、放開兩次排進事件佇列，SwiftUI 的 `onTapGesture(count: 2)` 收得到；`cgdouble` 直接交給視窗、收不到），單擊用 `clickq`，右鍵選單用 `clickqctrl`。
 - DEBUG：`sidebar people|meetings`、`person <id>`、`personremove <id>`（等於選了「移除這個人…」，打開確認）、`personrenameui <id>`（等於選了「改名…」）；state 的 `sidebarMode`、`selectedPerson`、`personPage`（待辦、會議的數目）、`confirmRemovePerson`。
 
@@ -2962,15 +2964,17 @@ id 42 · shiyin://open?meeting=42 · transcript: get_transcript(meeting_id: 42)
 - 人物頁標題下面一排（borderless、`.callout`）：「合併到 ▸」（選單）「移除這個人…」（紅字）。重新命名是名字旁的鉛筆（不重複放）；右上角的「更多」照舊。
 - 會議頁上方的說話者：名字可以點（同逐字稿點說話者，打開重新命名的輸入框，§21.6）；右鍵：重新命名…、合併到 ▸（其他說話者，同逐字稿的合併 R36）。自動帶入的名字照舊是選單（AutoSpeakerName）。
 - 紀錄的條目（`ItemList`、`ActionItemsTable` 的事項、議題的要點）：能直接改的條目不開文字選取（開了的話右鍵是系統的文字選單、雙擊只選到一個詞；2026-11-16 自己驗收時發現），整行（含行尾空白，`contentShape`）都可以右鍵、雙擊；要拷貝用右鍵的「拷貝」。雙擊那一條變成輸入框（Return 儲存、Esc 取消；待辦只改事項，負責人和期限照舊用「編輯」）；右鍵：拷貝、從這裡播放（有時間點時）、編輯這一條、刪除這一條。存檔同手動編輯（`saveEditedNotes`，留一個版本），刪除後提示「已刪除一條紀錄，按「編輯」旁的「復原上一版」可以還原」（指向看得到的按鈕）。錄音中、正在整理時不能改（同「編輯」按鈕）。
-  - 記的是第幾條加開始改時的原文（`NoteItemEdit`、Windows `NotesTabs.editingText`）：改到一半刪掉前面一條、復原上一版、重新整理完、別台改了，位置會變，只認第幾條會存到別條上、刪到別條（2026-12-22 code review）。重讀會議、存檔、刪除時都用 `MeetingNotes.locate`（同一段裡原文一樣、最近的那一條）找現在的位置。比對的是紀錄裡的原文，不是畫面上的字：人物檢視的待辦顯示「事項（期限…）」。人物頁的待辦照舊比對原文。
+  - 改到一半的字不會不見（R20.6、D298）：打字停 0.8 秒存成草稿（`SavedNoteItem`：第幾條、原文、那時的整份紀錄、打的字），換分頁、換會議、結束拾音都還在，打開那一場時接著改（不搶焦點；在垃圾桶裡的還原了再接）。同時只有一條正在改；去改別場的就先存起來，回到那一場再拿回來。同一場改到一半又去改別條：不換過去，提示「「…」那一條改到一半，先儲存或取消」，捲到那一條、給焦點；現在的顯示方式（條列、人物、心智圖）看不到那一條就換過去。沒動過的直接換。
+  - 記的是第幾條加開始改時的原文（`NoteItemEdit`）：改到一半刪掉前面一條、復原上一版、重新整理完、別台改了，位置會變，只認第幾條會存到別條上、刪到別條（2026-12-22 code review）。重讀會議、存檔、刪除時都用 `MeetingNotes.locate`（同一段裡原文一樣、最近的那一條）找現在的位置。同樣的字有好幾條時（兩個人都要「準備簡報」），跟上新的紀錄（`follow`）還要看負責人、期限、時間點（議題的要點看議題、人物的重點看名字）：都一樣的才是它；跟別人那一條一樣的不是，寧可當作不在了、放提示條；跟哪一條都對不上的是改過名字，挑最近的。比對的是紀錄裡的原文，不是畫面上的字：人物檢視的待辦顯示「事項（期限…）」。人物頁的待辦照舊比對原文。
   - 改說話者的名字、「一起改…」會把每一條的字換掉、條數和時間點不變：`follow` 在原文找不到時，整份的條數和時間點都跟之前一樣、那一條有時間點，就當同一個位置是它。打過字的框留著原本打的，還沒動過的換成新的字。
-  - 真的不在了（重新整理過）：框收起來，打過的字留在會議頁上方的提示條（`LostNoteDraftBanner`），可以拷貝；按儲存時才發現不在了也一樣。刪除時不在了就不動，提示「會議紀錄已經變了，這一條沒有改動」。
+  - 真的不在了（重新整理過）：框收起來，打過的字留在會議頁上方的提示條（`LostNoteDraftBanner`），可以拷貝；按儲存時才發現不在了也一樣。提示條的字也存著（`lost-note-item`），按「拷貝」「不用」才刪；還沒處理又多一條時接在後面。存不進去（空間滿了）時框留著，整份紀錄的編輯器也是。刪除時不在了就不動，提示「會議紀錄已經變了，這一條沒有改動」。
+  - 編輯框只有一個。人物檢視裡，好幾位負責人的待辦每張卡片都列：框放在動手的那一張（`NoteItemCard`；那張沒有這一條了放第一張有的），其他張照舊顯示原文，在那裡按「編輯這一條」帶回正在改的那一張。每一張都放框的話，游標會跑到最後一張。
   - 看以前的版本時不能改、刪（R115.2），選單停用並寫原因：動到的會是目前的版本。整理中按「儲存」時框留著、寫原因，打的字不會不見。
 - 重點標記（逐字稿上方的「重點標記 N」選單）：每個標記一個子選單「跳到這裡」「重新命名…」「刪除」；`AppDatabase.renameBookmark`。
 - 逐字稿的句子標成重點（R8.5、GitHub #63）：不加新的資料，用重點標記。一句「有重點」＝有重點標記落在這一句：`MeetingDetail.bookmarkSegmentId(at: 標記的時間)`（Windows `BookmarkSegmentId`）是這一句：開始時間不晚於標記時間的最後一句（同播放跟隨的二分搜尋，但不加播放用的 0.05 秒：在很短的句子前面拆開時，後半句的開頭可能離前半句不到 0.05 秒，加了會把前半句的標記算到後半句，6.1.0 發版前的 code review）；落在兩句中間的空檔算前一句。右鍵、「⋯」在「拷貝」下面加「標記重點」（`star`，`addBookmark(at: 這句的開頭, label: Bookmark.sentenceLabel(這句的文字))`）或「取消重點」（`star.slash`，刪掉落在這一句的每一個標記）。名稱：前後空白去掉，超過 30 個字（字素，Windows 用 `StringInfo`）時取前 30 個字加「…」。標了的句子在列的左邊空白（列表左右留的 20 點）畫青瓷綠的 `star.fill`，跟第一行對齊；Windows 放在時間欄左邊的內距。即時逐字稿的句子也可以標（標記照時間，正式逐字稿出來後落在同一個時間的那一句）。
 - 詞彙（設定）：雙擊詞變成輸入框改字（`AppDatabase.renameTerm`，改成已經有的詞時合併）；右鍵：重新命名…、刪除。範本列表右鍵：複製、設為預設、刪除（自訂的才有）。設定「認識的人」的「改名」改叫「重新命名」，垃圾桶的說明改成「移除「X」」。
 - 用詞：「改名…」全部改成「重新命名…」（人物、說話者的選單），鉛筆的說明也是「重新命名」。
-- DEBUG：`capturemenu <輸出.json>`（接下來打開的選單把項目寫出來再關掉，配合 AX 的 AXShowMenu 檢查右鍵選單的內容）、`mouseat <cgleft|cgright|cgdouble|move|left|right|double> <x> <y> <視窗> [選單輸出]`、`keyat <return|delete|escape|f2> <視窗>`、`eventlog <輸出|off>`（收到的滑鼠、按鍵事件）、`renamemeetingui <id>`、`folderdeleteui <名稱>`、`seriesdeleteui <id>`（打開確認）、`sidebarkey return|delete`（等於在側欄按鍵）、`noteitem editui|edit|delete <section> <i> [<j>] [文字]`、`bookmarkrename[ui] <id> [名稱]`、`termrename <id> <詞>`；state 的 `confirmDeleteFolder`、`confirmDeleteSeries`、`renameMeetingRequest`、`personRenameRequest`、`editingNoteItem`、`renamingFolder`、`renamingSeries`。
+- DEBUG：`capturemenu <輸出.json>`（接下來打開的選單把項目寫出來再關掉，配合 AX 的 AXShowMenu 檢查右鍵選單的內容）、`mouseat <cgleft|cgright|cgdouble|move|left|right|double> <x> <y> <視窗> [選單輸出]`、`keyat <return|delete|escape|f2> <視窗>`、`eventlog <輸出|off>`（收到的滑鼠、按鍵事件）、`renamemeetingui <id>`、`folderdeleteui <名稱>`、`seriesdeleteui <id>`（打開確認）、`sidebarkey return|delete`（等於在側欄按鍵）、`noteitem editui|edit|draft|save|cancel|delete <section> <i> [<j>] [文字]`、`personitem edit|draft|save|cancel|delete <第幾條> [文字]`（人物頁）、`bookmarkrename[ui] <id> [名稱]`、`termrename <id> <詞>`；state 的 `confirmDeleteFolder`、`confirmDeleteSeries`、`renameMeetingRequest`、`personRenameRequest`、`editingNoteItem`、`noteItemEdit`、`noteItemDraft`、`noteItemBox`、`lostNoteDraft`、`renamingFolder`、`renamingSeries`。
 - Windows：design-windows §11.33。
 
 ## 75. 側欄的段落、資料夾可以收合（R101，D175）
@@ -3328,6 +3332,7 @@ Windows 的做法在 design-windows §11.45。
 - **額外指示**：Section 標題「額外指示（選填）」，`SheetTextEditor`（高 72，例子「給整理工具的其他要求，例如：金額、數字照原文寫。可以分行。」）。
 - `SheetTextEditor`（`SheetStyle.swift`）：`TextEditor`（`.scrollContentBackground(.hidden)`、`.focusEffectDisabled()`），沒有字時左上角次要顏色的例子（不擋點擊），外面 `sheetFieldBox(focused:compact: true)`，高度固定（超過捲動），Return 換行；停用時字變淡。
 - 存的格式（`TemplateDefinition`）、提示詞都不變：多行的指示原本就照原樣放進提示詞。
+- 沒按「儲存」的修改也會存（R112.8，`saveIfChanged`）：換範本、換設定頁、關掉設定、設為預設範本、結束拾音（`.flushDrafts`）、新增和複製之前。只在真的改過時存：開著時別的地方改了同一份，沒動過的不會把舊的寫回去。刪掉正在改的那一份時不存。
 - 驗證：DEBUG `preview settings templates height=…`：內建範本（上方說明、按「複製一份來改」選到新的那份）、有兩個自訂段落（一個空的）的自訂範本；淺色、深色、簡體、英文截圖。
 
 ## 87. 議題帶：新範本預設有議題、滑過的卡片（R113，D193）
@@ -5286,7 +5291,7 @@ Times look like 05:20 or 1:05:20 from the start of the recording. To let the use
 ### 135.4 其他第一批
 
 - 刪除「我的聲音」：`SpeakerSettings` 的「刪除」改成紅字「刪除…」，確認「刪除我的聲音？」「只刪這份聲音特徵，會議裡的名字照舊；之後要重錄才認得你。」。自訂範本的刪除（`TemplateSettings`）：確認「刪除範本「X」？」「用這個範本的會議照舊，之後新的會議改用預設範本。」（實際的行為照程式）。
-- 編輯會議資訊（`MeetingDetailView` 的 `EditInfoForm`）：標題、日期、與會者都沒改時「儲存」停用（滑鼠提示「還沒有修改」）。標題清空可以存（交給整理時取名，同匯入的「選填」），說明行改成「標題空白時，整理會議紀錄時會自動取名。」。
+- 編輯會議資訊（`MeetingDetailView` 的 `EditInfoForm`）：標題、日期、與會者都沒改時「儲存」停用（滑鼠提示「還沒有修改」）。標題清空可以存（交給整理時取名，同匯入的「選填」），說明行改成「標題空白時，整理會議紀錄時會自動取名。」。沒動過的欄位給 nil、不寫（`updateInfo`，跟打開時的樣子比，不跟現在的比）：彈窗開著時整理剛好取好標題，原本會把舊的檔名寫回去、還鎖住。清空的標題不鎖（6.6.2 以前會鎖，之後怎麼整理都沒有標題；那些會議用 `Meeting.keepsTitle` 看：鎖住又不是空的才算使用者取的）。
 - 強調色：`MergePickerSheet`、`MeetingEditSheet` 選到的列改 `Color.primary.opacity(0.11)`、圓角 8，勾用 `.primary`；`EditTimelinePanel` 把手的焦點框 `Color.primary.opacity(0.75)`、1.5 點；`MindMapView` 的時間點改灰色（同 `TimeButton` 平常的顏色；心智圖沒有「正在播放到這裡」的狀態）。
 - 停用的原因：`.help(停用 ? 原因 : 原本的說明)`，同 `NotesTabs` 的「編輯」。
 - 用詞：「永久刪除…」（會議頁）、模型「刪除…」；「合併到」「移到」子選單不加「…」；設定的人物「重新命名…」；逐字稿段落選單：用「句」（「編輯這一句」「拆成兩句…」「刪除這句」，就地編輯不開彈窗、不加「…」），「刪除這句」放最後（前面分隔線），「復原：…」移到刪除前面。人物選單「移除這個人…」加 `shortcut: "⌫"`。
@@ -5347,7 +5352,7 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 - `AskStream`（`@Observable final class`，`AppModel.askStream` 一份）：`request: AskRequest?`（正在問的：`target`、`question`、`provider`、問所有會議的 `scope`、要換掉的 `replacing`（問答的 id）、`startedAt`）、`draft: AskPrompt.Answer?`（一半的回答，節流後才設）。只有「正在回答」的那一塊讀它：問答清單、錄音畫面其他地方不讀，出字時不重排。
 - `askFailure: AskFailure?`（`request`、`message`）：失敗時設（取代原本的 `errorMessage`），新的提問、重試、`clearAskFailure()`（離開那一頁：會議頁換會議、關掉問所有會議、錄音停止）時清掉。不能問的原因（還沒設定、正在問別的）照舊在輸入列寫原因，不算失敗。
 - 送出（`askMeeting`、`askLive`、`askAll`）：組 `AskRequest`、設 `askStream.request`，呼叫 `AskPrompt.generate(…, onPartial:)`：節流後在主執行緒 `partialAnswer` → `askStream.draft`。問所有會議只有第二步（回答）帶 `onPartial`，第一步（關鍵詞）照舊。
-- `stopAsk()`（「停止」）：`draft` 有結論或重點時，先記下 `draft`，再結束子程序、取消 Task，把 `draft`（`validate` 過）加 `stopped: true` 存成一題（問所有會議照舊加 `keywords`、`meetingIds`、日期）；重新回答（換掉某一題）中停止時不存：原本的回答留著（R161.3、R161.5；Windows 的 `SaveStopped` 同樣回 null）。什麼都還沒有時只取消，設 `askRestore`（`target`、`question`），輸入框看到是自己的 `target` 就把問題放回去、清掉 `askRestore`。原本的 `cancelAsk()` 留給 DEBUG、程式內部（不存）。
+- `stopAsk()`（「停止」）：`draft` 有結論或重點時，先記下 `draft`，再結束子程序、取消 Task，把 `draft`（`validate` 過）加 `stopped: true` 存成一題（問所有會議照舊加 `keywords`、`meetingIds`、日期）；重新回答（換掉某一題）中停止時不存：原本的回答留著（R161.3、R161.5；Windows 的 `SaveStopped` 同樣回 null）。什麼都還沒有時只取消，設 `askRestore`（`target`、`question`），輸入框看到是自己的 `target` 就把問題放回去（已經在打下一題的留著打的，`AskRestore.putBack(over:)`）、清掉 `askRestore`。沒有送出去時（`askMeeting`、`askAll`、`askLive` 回傳 false：沒有整理工具、上一題還在回答）輸入框不清空。原本的 `cancelAsk()` 留給 DEBUG、程式內部（不存）。
 - `retryAsk()`：用 `askFailure.request` 再問一次（同一個 `replacing`；問所有會議用同一個資料夾，`AskRequest.folder`）。錄音中問的那題（`.live(id)`）已經停止錄音、在會議頁按重試時改用這場的逐字稿問（`askMeeting`，同 `reanswer`），不是去問現在在錄的別場、也不會沒有訊息就不見（2026-12-15 code review）。
 - `askRestore` 只放回同一場：錄音畫面只拿 `.live(現在錄的那場)`，會議頁拿 `.meeting(這場)` 和 `.live(這場)`（錄音中問、停止錄音後才在會議頁的卡片按停止），別場的問題不會跑進這場的輸入框。
 - `reanswer(_ record:)`：同一題再問一次。單場：還在錄這場而且是錄音中問的 → 用即時逐字稿（`askLive` 的內容）；其他用正式逐字稿，`scope` 改成空字串（新的回答不是根據即時逐字稿了）。問所有會議用原本的範圍（`AskScope(rawValue: scope)`）；「目前的資料夾」用原本的資料夾：問的時候記在回答的 `folder`（不用新的欄位、不用 migration），舊的紀錄沒有時用現在選的，那個資料夾刪掉了、或沒有選資料夾時用「所有會議」（2026-12-15 code review：原本用現在選的資料夾，換了資料夾再按重新回答會在別的資料夾裡找、原地換掉原本的回答）。追問用的「之前的問答」只取這一題前面的 3 題。成功後 `db.replaceQuestion(id, answer:, scope:, provider:, createdAt:)`：同一個 id，清單裡的位置不變。
@@ -5535,7 +5540,7 @@ Windows 的做法做的時候寫進 design-windows（同一套規則，R28）。
   - 重新轉錄：`requestRetranscribe()`（選單、升級的提示列）。沒有正式逐字稿（只有即時的、轉錄失敗）時直接轉；`revertDetectedLanguage` 剛轉完就按，不再問。確認開著時換了會議就不做。會議頁的「重試」「改在這台電腦轉錄」也經過同一個確認（`confirmRetranscription`，R107.12）：重新轉錄沒成功、合併進還沒轉錄的會議，這時已經有正式逐字稿；確認開著時已經在轉了就不再排。
   - 編輯會議紀錄：`NotesPage` 比 `editing == base`，沒改過直接關；換分頁、換會議照舊自動存。
   - 人物合併 `confirmMergePerson`；清除問答 `confirmClearQuestions(meetingId:count:then:)`（會議頁、錄音中、問所有會議三個地方）；`ProviderSettings.deleteKey`（刪完連測試結果一起清）；`ShareSheet.confirmStopLink`。
-- **打到一半的字**：`AppModel.askDrafts`（會議 id；問所有會議是 0；`@ObservationIgnored`、只在記憶體），錄音中的提問和會議頁的提問同一格。分享的收件人改用共用資料夾的 `ColleagueEmailsField`，`ColleagueEmailsField.take` 收信箱、不像信箱的留著；`ShareSheet.shareBlocked` 是「分享」停用的原因。
+- **打到一半的字**：`AppModel.askDrafts`（會議 id；問所有會議是 0；`@ObservationIgnored`），錄音中的提問和會議頁的提問同一格。結束拾音時存起來（`drafts` 的 `ask`；問所有會議沒有會議 id，放設定的 `askAllDraft`），下次打開還在。分享的收件人改用共用資料夾的 `ColleagueEmailsField`，`ColleagueEmailsField.take` 收信箱、不像信箱的留著；`ShareSheet.shareBlocked` 是「分享」停用的原因。
 - **切回會議**：`sidebarMode = .meetings` 寫在 `startRecording`、`recordingFinished`、`reveal`、`openSearchHit`、`openSearchedMeeting`、`openCitation`。不放 `selection.didSet`：重新載入清單、刪掉會議換選取時也會走到，停在人物頁會被拉走。
 - **分享的取消**：`ShareSheet.creating`（這個視窗正在建立分享）＋還沒有分享的內容，關掉就 `shareTask.cancel()`；「更新內容」關掉視窗照樣傳完。檔案傳完、正在加名單或建連結時關掉也算取消：那一步可能已經到伺服器了，所以請伺服器整個刪掉、不跳錯誤（`stopSharing(quiet:)`，另開一個 Task 送，原本的已經取消）；刪不掉時留著 `meeting_shares`，看得到、可以再停止。「分享了」的匿名統計等全部做完才算。假雲端 `--recipients-delay <秒>` 可以重現。
 - **分享的狀態讀不到**（R160.25）：`loadShareDetail` 連不上（不是 `not_found`）時記進 `AppModel.unreadShares`（Windows `AppController.ShareUnread`），彈窗是「讀不到」的樣子；讀到了、停止了、伺服器說沒有了就拿掉。原本 `shareDetails` 是空的就當成還沒分享，沒網路時再按一次「分享」會多一份，`shareId` 只給最新的，舊的那份在 app 裡看不到、停不掉。
@@ -6188,3 +6193,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D295 | 背景的檢查、下載：沒有網路就不試，被睡眠、斷線打斷的不算失敗；重試的間隔不變（R169.11、§142.2，2026-12-28） | 照舊每次都記：6.4.0 起闔著的 Mac 每小時記一筆，12/25、12/26 一天 44、68 次（平常約 9 次），蓋住真的失敗；39 台有 36 台後來都下載成功。失敗後網路一回來就馬上重新下載：闔著的電腦每次被叫醒都從頭下載 36 MB，比現在（一小時最多一次）更花流量，要先做「闔著不下載」或續傳才能改。看錯誤碼（「沒有連線」）不看當場的網路：防火牆擋住的也會回同一個錯誤，那是真的更新不了。照舊用牆上時間的計時器、只靠「沒有網路就不試」：剛醒來介面接上了、DNS 還沒好的那幾秒照樣會失敗，所以醒來後等到連續醒著兩分鐘才試；每小時整個改成只算醒著的時間：每天只開十分鐘的電腦要六天才檢查一次；只把那兩分鐘改成醒著的時間、不要求連續：闔著時被叫醒的幾秒會累計，一晚就到期。Windows 用「有沒有網際網路」（NCSI）：公司網路擋掉探測時一直說沒有，自動更新會整個停掉；Windows 看預設閘道（同 `NetworkStatus`）：撥接、行動網卡、只走代理的網路可能沒有閘道，誤判的電腦永遠不會自動更新，所以只看有沒有任何連上的網路介面，寧可漏判（有虛擬網卡的電腦照原本的做）；Windows 不看睡眠：統計沒有這個現象（12/25～27 每天 0～4 次） |
 | D296 | 整理在跑的時候改了說話者的名字：做好的紀錄存之前換成現在的名字（§21.6，2026-12-29） | 整理中不能改名：整理要好幾分鐘，使用者正好是這時候邊聽邊改名。改名就重新整理：多花一次額度、又要從頭等。做好之後問「名字改過，要換嗎」：他已經改過一次了，多一個問題。只照編號換、不看每一句的編號有沒有變：重新轉錄、重新辨識說話者之後同一個編號可能是另一個人，會把別人的名字寫進紀錄 |
 | D297 | 錯誤只認固定的代號，認不得的再試一次、走通用的說明（R180、§149；2026-12-29 使用者：「所有錯誤都不應該用 code 寫死，除非他是特定代號 確定不會換」） | 繼續補文字的清單：工具改一次說法就漏一種（agy 真的額度用完那句不在清單裡，Gemini 的「quota」被當成沒有額度）。有代號看代號、沒有才比文字：認錯了比不認還糟（叫人去登入、去加值），通用的說明附原文就夠。Codex 整個改走 app-server（每種錯誤都有代號）：那是給互動的 app 用的，要自己管對話、權限和沙箱，平常整理的路會變；只在失敗之後問它登入、額度、模型。一直重試：佔住整理的工作線 |
+| D298 | 改到一半的那一條紀錄：存成草稿、接回來接著改；同一場只能有一條沒存的，去改別條時帶回那一條（R20.6、R85.9、§74、§60.2，2026-12-30） | 換走就自動存成紀錄：只打了一半的字變成會議紀錄，還多一個版本，同步到別台。每一條各留各的草稿、可以同時改好幾條：畫面上好幾個沒存的框，哪些存了分不出來。只記第幾條：中間重新整理過、改過說話者的名字就接錯條，所以連那時的整份紀錄一起存。跟著雲端同步：草稿是這台電腦打到一半的，別台看到會以為已經改了 |

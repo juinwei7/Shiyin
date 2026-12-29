@@ -127,6 +127,7 @@ public sealed class SettingsWindow : Window
             host.Cloud.StateChanged -= cloudChanged;
             AccountSignIn.Changed -= AccountChanged;
             if (updaterChanged is not null) host.Updater!.Changed -= updaterChanged;
+            FlushTemplate();
         };
         Show();
     }
@@ -258,7 +259,14 @@ public sealed class SettingsWindow : Window
         };
     }
 
-    FrameworkElement PageContent(string id) => id switch
+    FrameworkElement PageContent(string id)
+    {
+        FlushTemplate();   // 換範本、換頁、換深淺色都會重建這一頁
+        saveTemplate = null;
+        return PageBody(id);
+    }
+
+    FrameworkElement PageBody(string id) => id switch
     {
         // 範本原本在整理工具的下面（R44.5、D110），R108.3 自己一頁
         "templates" => Ui.Card(Templates()),
@@ -708,6 +716,11 @@ public sealed class SettingsWindow : Window
     // MARK: 範本（R6.2）
 
     string? templateId;
+    /// <summary>畫面上那一份自訂範本有改過就存；不在範本頁、看的是內建的時是 null</summary>
+    Action? saveTemplate;
+
+    /// <summary>自訂範本沒按「儲存」的修改也存起來，不要無聲丟掉（R112.8，同 Mac 的 saveIfChanged）：換範本、換設定頁、關掉設定、結束拾音</summary>
+    public void FlushTemplate() => Ui.Guard(() => saveTemplate?.Invoke());
 
     FrameworkElement Templates()
     {
@@ -728,7 +741,7 @@ public sealed class SettingsWindow : Window
             // 右鍵（R100）：複製、設為預設範本、刪除（自訂的才有）
             var record = t;
             var menu = new MenuFlyout();
-            menu.Items.Add(Ui.Item(L.T("複製"), () => CreateTemplate(record, null), icon: Symbol.Copy));
+            menu.Items.Add(Ui.Item(L.T("複製"), () => CreateTemplate(record), icon: Symbol.Copy));
             menu.Items.Add(Ui.Item(L.T("設為預設範本"), () => { S.Set(AppSettings.DefaultTemplateKey, record.Id); Show(); }, S.DefaultTemplate != record.Id));
             if (!record.Builtin)
             {
@@ -740,8 +753,8 @@ public sealed class SettingsWindow : Window
             if (t.Id == templateId) list.SelectedItem = item;
         }
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is ListViewItem { Tag: string id }) { templateId = id; Show(); } };
-        var create = Ui.Button(L.T("新增"), () => CreateTemplate(null, null));
-        var copy = Ui.Button(L.T("複製"), () => CreateTemplate(templates.FirstOrDefault(t => t.Id == templateId), null));
+        var create = Ui.Button(L.T("新增"), () => CreateTemplate(null));
+        var copy = Ui.Button(L.T("複製"), () => CreateTemplate(templates.FirstOrDefault(t => t.Id == templateId)));
         var left = Ui.Column(8, list, Ui.Row(8, create, copy));
         var right = templates.FirstOrDefault(t => t.Id == templateId) is { } template ? TemplateEditor(template) : Ui.Text(L.T("選一個範本"), color: Ui.Secondary);
         return Ui.Split(left, right, 16);
@@ -767,19 +780,22 @@ public sealed class SettingsWindow : Window
         finally { confirmingTemplate = false; }
         if (S.DefaultTemplate == template.Id) S.Set(AppSettings.DefaultTemplateKey, "general");
         host.Controller.DeleteTemplate(template.Id);
-        if (templateId == template.Id) templateId = null;
+        if (templateId == template.Id) (templateId, saveTemplate) = (null, null);   // 不然重畫時又存回來
         Show();
     }
 
     /// <summary>刪除範本的確認開著（同時只能開一個 ContentDialog）</summary>
     bool confirmingTemplate;
 
-    void CreateTemplate(TemplateRecord? source, TemplateDefinition? edited)
+    void CreateTemplate(TemplateRecord? source)
     {
+        // 複製的可能就是正在改的這一份：先存起來，名字、內容都拿改過的
+        FlushTemplate();
+        if (source is not null) source = host.Db.Templates().FirstOrDefault(t => t.Id == source.Id) ?? source;
         var id = "custom-" + Guid.NewGuid().ToString("N")[..8];
         // 複製內建範本：跟畫面上看到的一樣（簡體介面是簡體，同 Mac 的「複製」按鈕用畫面上的 draft）
         // 新範本預設有議題（R113.1）：沒有議題時播放條上沒有議題帶
-        var definition = edited ?? (source is null ? null : Shown(source)) ?? new TemplateDefinition("", ["summary", "decisions", "actionItems", "topics"], [], "");
+        var definition = source is null ? new TemplateDefinition("", ["summary", "decisions", "actionItems", "topics"], [], "") : Shown(source);
         host.Controller.SaveTemplate(new TemplateRecord
         {
             Id = id, Name = source is null ? L.T("新範本") : L.F("%@（副本）", source.DisplayName()), Builtin = false, Definition = definition.JsonString(),
@@ -802,6 +818,7 @@ public sealed class SettingsWindow : Window
         var definition = Shown(template);
         var sections = definition.Sections.ToList();
         var custom = definition.Custom.ToList();
+        var saved = (Name: template.DisplayName(), Json: definition.JsonString());
         var name = new TextBox { Header = L.T("名稱"), PlaceholderText = L.T("範本名稱"), Text = template.DisplayName(), IsEnabled = !template.Builtin };
         var description = MultiLine(L.T("用途說明"), L.T("例如：週會、專案會議用"), definition.Description, !template.Builtin);
         var instruction = MultiLine(L.T("額外指示（選填）"), L.T("給整理工具的其他要求，例如：金額、數字照原文寫。可以分行。"), definition.Instruction, !template.Builtin);
@@ -809,7 +826,7 @@ public sealed class SettingsWindow : Window
         // 內建範本不能改：說明放最上面、給一顆複製的按鈕（R112.1、design-windows §11.45；原本在最下面）
         if (template.Builtin)
         {
-            var copy = Ui.Button(L.T("複製一份來改"), () => CreateTemplate(template, null));
+            var copy = Ui.Button(L.T("複製一份來改"), () => CreateTemplate(template));
             copy.VerticalAlignment = VerticalAlignment.Center;
             var text = Ui.Text(L.T("內建範本不能修改。按「複製一份來改」，就能改段落、加自訂段落。"), 13, color: Ui.Secondary);
             text.VerticalAlignment = VerticalAlignment.Center;
@@ -848,13 +865,11 @@ public sealed class SettingsWindow : Window
         column.Children.Add(instruction);
         void Save()
         {
-            if (template.Builtin) return;
-            var updated = new TemplateDefinition(Lines(description.Text), sections, custom, Lines(instruction.Text));
-            host.Controller.SaveTemplate(new TemplateRecord
-            {
-                Id = template.Id, Name = name.Text.Length == 0 ? L.T("未命名範本") : name.Text, Builtin = false, Definition = updated.JsonString(),
-            });
+            var now = (Name: name.Text.Length == 0 ? L.T("未命名範本") : name.Text, Json: new TemplateDefinition(Lines(description.Text), sections, custom, Lines(instruction.Text)).JsonString());
+            if (now == saved) return;
+            if (host.Controller.SaveTemplate(new TemplateRecord { Id = template.Id, Name = now.Name, Builtin = false, Definition = now.Json })) saved = now;
         }
+        if (!template.Builtin) saveTemplate = Save;
         // 說明放中間那欄（長的會換行），按鈕照內容寬放右邊：都放在橫的 StackPanel 裡時，英文的按鈕會被擠出視窗（2026-10-22 介面巡檢）
         var actions = Ui.Row(8);
         var setDefault = Ui.Button(L.T("設為預設範本"), () => { S.Set(AppSettings.DefaultTemplateKey, template.Id); Show(); });

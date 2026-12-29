@@ -244,7 +244,9 @@ public static partial class McpTools
         if (participants != m.Participants) fields.Add("participants");
         if (folderId != m.FolderId) fields.Add("folder");
         if (fields.Count == 0) return Unchanged($"No changes: meeting {id} already has these details.");
-        if (title != m.Title || date != m.MeetingDate || participants != m.Participants) db.UpdateInfo(id, title, date, participants);
+        // 沒改的不寫：拾音同時在整理時，剛取好的標題不會被這裡讀到的舊的蓋掉
+        if (title != m.Title || date != m.MeetingDate || participants != m.Participants)
+            db.UpdateInfo(id, title == m.Title ? null : title, date == m.MeetingDate ? null : date, participants == m.Participants ? null : participants);
         if (folderId != m.FolderId) db.SetFolder([id], folderId);
         return ChangedResult($"Updated meeting {id}: {string.Join(", ", fields)}.");
     }

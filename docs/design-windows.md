@@ -666,7 +666,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 人物頁：名字旁的鉛筆 `ToolTip` 改「重新命名」；摘要下面一排 `Ui.Borderless`：「合併到」（`DropDownButton`，`Symbol.People`，沒有別人時不放，`ToolTip`「同一個人被記成兩個名字時，合併成一個」）、「移除這個人…」（`Symbol.Delete`、`Ui.Danger` 的紅字）。右上角的「更多」照舊。
 - 按鈕吃掉右鍵的問題（Mac a8a59e8）：WinUI 的右鍵選單是 `ContextFlyout`，掛在按鈕本身就出得來；人物頁的會議列、說話者的名字都掛在按鈕上，側欄的資料夾列是 `ListViewItem`（不是按鈕），掛在整列。
 - 會議頁上方的說話者：沒有自動帶入的名字改成 `HyperlinkButton`（頭像＋名字），點了打開重新命名的 `Flyout`（名字選好、Enter 儲存，`RenameSpeaker`），`ToolTip`「重新命名「X」，整場的逐字稿和會議紀錄都會跟著改」；右鍵：重新命名…、合併到 ▸（其他說話者，`MergeSpeaker`）。自動帶入的名字點了照舊是「是別人／不是他」的選單，右鍵同上。
-- 紀錄的條目（條列的摘要、決議、待辦的事項、未決問題、議題的要點、自訂段落；人物的重點）：不開文字選取（同 Mac a8a59e8：`IsTextSelectionEnabled` 開著時，字上的右鍵是系統的文字選單、按兩下只選到一個詞，自己的選單和就地改都出不來），要拷貝用右鍵的「拷貝」；整行（含行尾空白）都收得到右鍵、按兩下：列的 `Panel` 背景設成透明（沒有背景的 `Panel` 空白處點不到），待辦的事項外面再包一層撐滿那一欄的 `Grid`。問答照舊可以選取。按兩下就地改（`AddHandler(DoubleTappedEvent, …, handledEventsToo: true)`）；改的時候是 `TextBox`（Enter 儲存、Esc 取消、「取消」「儲存」，下面小字「Enter 儲存、Esc 取消」，Mac 寫 Return）。右鍵：拷貝、從這裡播放（有時間點、有錄音時）、分隔線、編輯這一條、刪除這一條（沒辦法改時停用：垃圾桶裡、錄這場、正在處理、開著編輯器）。存檔走 `AppController.EditNoteItem`／`DeleteNoteItem`（Core 的 `NoteItemEdits.TextAt`、`WithText`、`Removing`，同 Mac 的 `text(at:)`、`setText`、`remove`；`SaveEditedNotes` 留一個版本）。刪除不確認，提示「已刪除一條紀錄，可以按紀錄分頁「編輯」旁的「復原上一版」還原」（Windows 才有的句子：Windows 沒有選單列，復原在「編輯」旁邊）。主視窗每次資料改了都整頁重畫，正在改的那一條記在 `NotesTabs`（換一場會議不算）。
+- 紀錄的條目（條列的摘要、決議、待辦的事項、未決問題、議題的要點、自訂段落；人物的重點）：不開文字選取（同 Mac a8a59e8：`IsTextSelectionEnabled` 開著時，字上的右鍵是系統的文字選單、按兩下只選到一個詞，自己的選單和就地改都出不來），要拷貝用右鍵的「拷貝」；整行（含行尾空白）都收得到右鍵、按兩下：列的 `Panel` 背景設成透明（沒有背景的 `Panel` 空白處點不到），待辦的事項外面再包一層撐滿那一欄的 `Grid`。問答照舊可以選取。按兩下就地改（`AddHandler(DoubleTappedEvent, …, handledEventsToo: true)`）；改的時候是 `TextBox`（Enter 儲存、Esc 取消、「取消」「儲存」，下面小字「Enter 儲存、Esc 取消」，Mac 寫 Return）。右鍵：拷貝、從這裡播放（有時間點、有錄音時）、分隔線、編輯這一條、刪除這一條（沒辦法改時停用：垃圾桶裡、錄這場、正在處理、開著編輯器）。存檔走 `NoteItemEditing.Save`（§11.100）、`AppController.DeleteNoteItem`（Core 的 `NoteItemEdits.TextAt`、`WithText`、`Removing`，同 Mac 的 `text(at:)`、`setText`、`remove`；`SaveEditedNotes` 留一個版本）。刪除不確認，提示「已刪除一條紀錄，可以按紀錄分頁「編輯」旁的「復原上一版」還原」（Windows 才有的句子：Windows 沒有選單列，復原在「編輯」旁邊）。主視窗每次資料改了都整頁重畫，正在改的那一條、打到一半的字記在 `NoteItemEditing`。
 - 重點標記（逐字稿「我的筆記」那一列的「重點標記 N」）：每個標記一個子選單：跳到這裡、重新命名…（R102 起是重新命名的對話框，說明「mm:ss 的標記」，§11.35）、分隔線、刪除。`AppDatabase.RenameBookmark`。
 - 按 Enter 存檔、輸入框被拿掉時，焦點落到視窗的第一個元件（錄音按鈕）；`SplitButton` 放開 Enter、空白鍵就執行（不管在哪裡按下），放開的 Enter 就開始錄音（2026-11-16 虛擬機上就地改紀錄時發生）。錄音、匯出這兩個 `SplitButton` 用 `Ui.IgnoreStrayKeyUp`：`PreviewKeyDown` 記下按下的鍵，放開的 Enter、空白鍵沒有在這個按鈕上按下過就標成處理過。逐字稿的就地改等原本按 Enter 存檔的地方也一起受惠。
 - 設定：詞彙每一列加鉛筆（「修改「X」」）、按兩下詞改字（兩下點擊各切換一次勾選，剛好切回原本的；`CheckBox` 自己處理指標、不發 `DoubleTapped`，掛在字上或 `handledEventsToo` 都收不到，改成用 `PointerPressed`／`PointerReleased`（`handledEventsToo`）看兩次按下的間隔 ≤ 500 毫秒，第二次放開後才進入修改）、整列（背景透明）右鍵重新命名…、刪除；改的時候是 `TextBox`（Enter 儲存、Esc 取消）。`AppDatabase.RenameTerm`（同 Mac：改成已經有的詞時合併、刪掉這一個）。範本列表右鍵：複製、設為預設範本（已經是預設時停用）、刪除（自訂的才有）。名字放在撐滿的那一欄、太長時省略號（英文「General meeting (copy)」會把「Default」擠出列表）；複製內建範本（右鍵和下面的按鈕）用畫面上的內容，簡體介面複製出簡體（同 Mac「複製」按鈕的 draft；Mac 的右鍵「複製」直接拿繁體的定義，2026-11-16 回報）。認識的人：「改名」改叫「重新命名」，垃圾桶的 `ToolTip`「移除「X」（會議裡的名字留著）」、移除前確認（用詞同人物頁，預設按鈕是取消）、右鍵重新命名…、移除這個人…。
@@ -925,9 +925,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 ### 11.45 範本編輯器（R112，M§86）
 
 - 輸入框原本就是 `TextBox.Header` 在上，不用改；多行的三個（用途說明、要寫什麼、額外指示）`MinHeight` 約 3 行、`MaxHeight` 約 6 行，超過捲動，`PlaceholderText` 寫同 Mac 的例子。
-- **內建範本**：編輯區最上面一塊 `Ui.Card`：鎖的圖示（`\uE72E`）、同 Mac 的說明（會換行）、按鈕「複製一份來改」（`CreateTemplate(template, null)`）；最下面那行說明拿掉。
+- **內建範本**：編輯區最上面一塊 `Ui.Card`：鎖的圖示（`\uE72E`）、同 Mac 的說明（會換行）、按鈕「複製一份來改」（`CreateTemplate(template)`）；最下面那行說明拿掉。
 - **自訂段落**：標題「自訂段落」下面一行次要文字（同 Mac 的 footer，含後半句的「待辦」提示）；每一個是一塊（`Ui.Card`）：「段落名稱」TextBox（Header）、「要寫什麼」TextBox（Header、多行）、右上角刪除（工具提示「移除這個段落」）。沒有自訂段落時一行次要文字「還沒有自訂段落。」
 - 範本頁原本就跟著視窗高度捲動，不用改。
+- 沒按「儲存」的修改也會存（R112.8，規則同 M§86）：`FlushTemplate`，在 `PageContent`（換範本、換頁、設為預設、換深淺色都會重建這一頁）、`Closed`、`CreateTemplate` 之前、結束拾音時叫。
 - **驗證**：虛擬機開設定的範本頁：內建範本的說明和「複製一份來改」、自訂範本兩個段落；中文、簡體、英文截圖。
 
 ### 11.46 議題帶：新範本預設有議題、滑過的卡片（R113，M§87、D193）
@@ -1427,7 +1428,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 同步：`Shiyin.Services/CloudRecords.cs`，一輪的順序、兩台都改了（以最後為準，design §117.4）、刪除、資料夾、上傳下載同 Mac。Mac 的 `@MainActor` 換成背景執行緒＋`SemaphoreSlim`：同時要同步的排隊、依序跑（叫了 `Sync()` 就等到自己那一輪做完；Mac 是正在跑時記一下、跑完再一輪）。狀態變了發 `StateChanged`，畫面 `Post` 後重畫。`AppController.Changed` → 30 秒後同步（同 Mac 的 `reload()`）。
 - 錄音：Windows 錄完本來就壓成 m4a（48 kHz、96 kbps，一小時約 43 MB，§13），雲端直接傳這個檔；還是 WAV 的用同一個壓縮器；匯入的 mp3、影片用編輯錄音的 Media Foundation（`AudioEditor.Compose` 整段）轉成 m4a。聲道數從檔案讀（Windows 的 `Meeting.Channels` 是 mic／both 這種文字）。Mac 傳的 16 kHz AAC 在 Windows 照樣解得開。下載好的錄音先發 `ReleasingAudio`（播放器放開舊檔，Windows 開著的檔案不能取代）再搬檔、發 `AudioReplaced`。
 - 封包：`MeetingPackage.Export(…, includeAudio: false)`、`MeetingPackage.Apply`（讀封包、檢查的部分跟匯入共用 `Unpack`）。Windows 不錄會議中的畫面，但 Mac 錄的畫面要留著時間點：`documents.json` 的 `at` 照讀照寫（`PackageJson.DocumentInfo.At`，沒有就不寫這個鍵，同 Mac），存成 `documents.at`（`AddDocument(…, at)`），匯出時 `ExportBundle.Screens`（`Db.Screens`，照時間排）跟文件一起放；套用時文件、畫面整份換掉。畫面不列在參考文件裡（`Db.Documents` 只拿 `at IS NULL` 的）。套用時封包的語言跟這台不同就當成選過的（`manual`）、清掉 `detected_from`（同 M§138.3，2026-12-18；測試 `LanguageChangedOnAnotherDeviceCountsAsChosen`）。
-- 交易（M§117.3）：`AppDatabase.Write` 可以重入，同一條執行緒已經在交易裡再叫 `Write`、`Read` 就併進外面那個交易（`Transaction(…)` 把好幾個方法湊成一個）。`MeetingPackage.Import(…, inTransaction)`、`Apply(…, also)` 連同資料夾、垃圾桶、雲端的版本在同一個交易裡寫；文件的原始檔在交易裡放好（退回時清掉）、舊的等交易成功才刪（`DeleteDocumentRow`）。編輯器開著（`CloudRecords.Editing`：主視窗回答正在看的那場的會議紀錄編輯器、某一條、逐字稿的一段在不在改）時先不套用，cursor 不往前存，存了之後（`Changed`）、下一輪再來。雲端的資料夾清單整份沒了（revision 0）時這台的資料夾留著、重新傳上去。
+- 交易（M§117.3）：`AppDatabase.Write` 可以重入，同一條執行緒已經在交易裡再叫 `Write`、`Read` 就併進外面那個交易（`Transaction(…)` 把好幾個方法湊成一個）。`MeetingPackage.Import(…, inTransaction)`、`Apply(…, also)` 連同資料夾、垃圾桶、雲端的版本在同一個交易裡寫；文件的原始檔在交易裡放好（退回時清掉）、舊的等交易成功才刪（`DeleteDocumentRow`）。編輯器開著（`CloudRecords.Editing`：主視窗回答正在看的那場的會議紀錄編輯器、逐字稿的一段在不在改；只改一條的會跟上新的版本，不用等）時先不套用，cursor 不往前存，存了之後（`Changed`）、下一輪再來。雲端的資料夾清單整份沒了（revision 0）時這台的資料夾留著、重新傳上去。
 - 錄音跟著贏的那一份、沒有的不蓋掉有的、錄音換掉時停掉這台的轉錄（M§117.3、§117.4，D286、D287，2026-12-25）同 Mac：`CloudMeeting.Replaces`、`KeepLocalVersion(…, remoteAudioSha)`、`MeetingPackage.Applied`、`MeetingPackage.Fill`（還沒有逐字稿的這台先補再傳）、`JobRunner.Stop`；還在等下載時不能重新轉錄、辨識說話者（`AudioOutdated`），推的時候先讀內容版本再打包。Windows 多一條：正在套用編輯、錄音還沒換好的那場（`Settling`，§11.40）不傳，別台的內容、錄音也先不換；編輯會議的畫面開著也算在編輯（`Cloud.Editing`，原本漏掉，Mac 有）。
 - 開關和這個帳號每場的同步狀態記在記憶體（`RefreshCounts` 讀一次，跟原本一樣就不發 `StateChanged`）：畫面重算（側欄底部、會議頁、選單）不查資料庫（M§118.3）。`AppController.Changed` 每次來都重讀一次（trigger 標了要上傳，雲朵跟著變）。`EnterpriseServer.Changed`（`AccountChanged`）也重讀，但只有帳號、登入了沒變了才馬上同步（同 Mac 只在登入、登出、換帳號時同步）：登入過期本身也會發 `Changed`，過期了還同步會一直再過期（2026-12-05 修，測試 `ExpiredLoginDoesNotSyncAgainAndAgain`）。
 - 介面：`CloudRecordsViews.cs`。帳號頁（公司、雲端兩種）多一段開關、狀態、「在網頁上看」、「刪除雲端上的紀錄…」、說明；第一次打開的對話框開在設定視窗上（`SheetDialog`、`Dialogs.Confirm`、`Dialogs.Alert` 改收任何 `Window`）。側欄底部、會議頁第二列的雲朵（下拉選單是那一項）、`EditMenuItems`（右鍵、「⋯」、會議頁的「更多」共用）、永久刪除和清空垃圾桶的說明，字同 Mac。
@@ -1601,7 +1602,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 ### 11.84 在紀錄、標題改字時一起改逐字稿（R163，M§137、D260）
 
 - **Core**：`Model/TermFix.cs`（同 Mac 的 `TermFix`，`For(old, new, count)`；字照字素切（`StringInfo`），同 Swift 的 `Character`），測試照共用的 `shared/fixtures/term-fix.json`（`TermFixTests`）。
-- **Services**：`AppController.TermFix`（`TermFixOffer(MeetingId, Offer)`）；`EditNoteItem` 存好之後、`UpdateInfo` 存好而且標題變了時（重新命名也走 `UpdateInfo`；改前用存的 `Title`，空的時不提示，同 Mac）`OfferTermFix`，逐字稿用 `Db.SegmentTexts` 讀一次、候選在記憶體裡數（規則同 `CountOccurrences` 的段數）；設好後發 `Changed`。`ClearTermFix(notify)`：按 ✕、「一起改…」時發 `Changed`；`DetailView.Show` 換了會議時不發（重畫中，不然重畫裡又叫重畫）。
+- **Services**：`AppController.TermFix`（`TermFixOffer(MeetingId, Offer)`）；會議頁的 `NoteItemEditing.Save` 存好之後、`UpdateInfo` 存好而且標題變了時（重新命名也走 `UpdateInfo`；改前用存的 `Title`，空的時不提示，同 Mac）`OfferTermFix`，逐字稿用 `Db.SegmentTexts` 讀一次、候選在記憶體裡數（規則同 `CountOccurrences` 的段數）；設好後發 `Changed`。`ClearTermFix(notify)`：按 ✕、「一起改…」時發 `Changed`；`DetailView.Show` 換了會議時不發（重畫中，不然重畫裡又叫重畫）。
 - **畫面**：`DetailView.BuildTop` 猜到說話者那一條下面的 `TermFixBanner`（同那一條的底色；左邊 `\uE8AC` 圖示和「逐字稿還有 N 段寫成『A』，要一起改成『B』嗎？」（一行，太長時省略號），右邊「一起改…」（`Sheet.Pill` compact）和 ✕（`\uE711`，「不用」））。「一起改…」打開 `Dialogs.Replace(window, id, from, to)`（多一個 `initialReplacement`，逐字稿分頁原本的入口照舊）。
 - **控制通道**（名稱同 Mac）：`termfix`（回傳目前的建議）、`termfixopen`（＝按「一起改…」）；就地改一條紀錄用原本的 `noteitem edit`。
 - **驗證**：`dotnet test`（`TermFixTests`、`AppTests.EditingNotesOrTitleOffersTranscriptFix`：改紀錄、改標題都出建議，逐字稿沒有的寫法、整句改寫不出，✕ 收起來）；虛擬機改一條紀錄和標題、看提示條、「一起改…」的對話框帶好字、全部取代，截圖。
@@ -1659,7 +1660,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 人物合併 `MainWindow.ConfirmMergePerson`；清除問答 `Dialogs.ClearQuestions`（會議頁、錄音中、問所有會議，題數從資料庫數）；刪除 key 在 `SettingsWindow.ConfirmDeleteKey`，說明寫認證管理員，刪完整欄重建、測試結果一起清掉。
   - 停止分享的連結：分享的對話框已經是 `ContentDialog`，同時只能開一個，用裡面的確認頁（同「停止分享…」）。
 - **打到一半的字**
-  - 提問：`AskService.Drafts`（`AskDrafts`，會議 id；問所有會議是 0；只在記憶體）。`AskDrafts.Field` 把一個輸入框接上去：WinUI 的 `TextChanged` 是之後才來，換會議時先把上一場打的存起來再換；沒有自己改過的輸入框不寫回去（錄音中和會議頁是兩個輸入框、同一格）。
+  - 提問：`AskService.Drafts`（`AskDrafts`，會議 id；問所有會議是 0）；結束拾音時 `Flush` 存起來（`drafts` 的 `ask`、settings.json 的 `askAllDraft`），這次沒動過的從那裡讀。`AskDrafts.Field` 把一個輸入框接上去：WinUI 的 `TextChanged` 是之後才來，換會議時先把上一場打的存起來再換；沒有自己改過的輸入框不寫回去（錄音中和會議頁是兩個輸入框、同一格）。
   - 分享：收件人改用共用資料夾的 `ColleagueEmailsField`。收信箱、停用的原因是純函式（`ShareRecipients.Take`、`Blocked`）。輸入框有字時 `sheet.Primary` 先拿掉：主要按鈕停用時 `SheetDialog` 不理 Enter，這時 Enter 是「變成一顆」。輸入框空著按 Enter 走 `StartSharing`，跟按「分享」一樣會先出第一次的說明（原本直接送出）。
   - 逐字稿單段：清空時「儲存」停用、寫原因，Enter 不理。
 - **切回會議**：`MainState.Select` 選到會議時不在「會議」就切回去；重讀清單時改選下一場的那次（`reloading`）不切，停在人物、詞彙頁不會被拉走。開始錄音、錄完、通知、會議連結、問答的出處本來就走 `Reveal`。
@@ -1684,7 +1685,7 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - **打字打到一半接不下去**（已發布的版本也有）：別場會議轉錄完、雲端同步、加一個詞都會重畫，輸入框拆下來再放回去，焦點跑到旁邊的清單或按鈕，後面打的字全部不見、注音打到一半也會斷；就地改一條紀錄的框更會變回原本的字。
   - 一直有的輸入框不拆：「我的筆記」（`NotesTabs.UserNotesDisclosure`）、逐字稿的搜尋列前三欄、提問的輸入列，重畫只換旁邊的東西。
   - 每次重建的頁面（紀錄的就地編輯和待確認的回答、人物頁、詞彙頁、設定）：`Reuse.IsTyping` 時先不畫，`AfterTyping` 每 1.5 秒看一次、打完再畫（不在離開輸入框的當下畫，那時可能正按著按鈕）。紀錄頁只有題目、條目都沒變（`PageKey`）才等，不然題號會對錯。
-  - 就地改一條的框用 `KeptEditor`：同一條重畫時是同一個，換深淺色、文字大小時重建、字帶過去，原本有焦點的還給它；存了、取消了要 `Clear`。條目挪了位置照原文找（M§74）。
+  - 就地改一條的框用 `NoteItemBox`（§11.100）：同一條重畫時是同一個，換深淺色、文字大小時重建、字帶過去，原本有焦點的還給它。條目挪了位置照原文找（M§74）。
   - 逐字稿正在改的那一段（`TranscriptTab.EditorLook`）：播到下一句、搜尋、高亮只換那一列的底色（`Mark`），說話者、深淺色、文字大小變了才重建。原本每播一句就重建一次，邊聽邊改時游標跳回最前面、注音會斷。
   - 詞彙頁、人物頁換了深淺色時不等打完：加完詞焦點會留在框裡，等的話整頁一直是上一個主題的顏色。詞彙頁正在就地改一個詞時照樣等：那個框失去焦點就存，換掉會把半個詞存進去。設定的 API key 貼了還沒存，重畫時放回去（只在視窗的記憶體）。
   - 設定視窗：登入狀態、模型進度來的時候（`Update`）只換內容、停在原來的捲動位置；下載模型時每秒一次。
@@ -1880,3 +1881,16 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - 設定頁「測試整理工具」的結果、「狀態」那一列用 `Ui.Bar`（會換行）：失敗的說明多了工具自己的訊息，放在橫的 `StackPanel` 會被切掉；英文的「沒有安裝」也會把重新檢查的按鈕擠出去。
 - 圖示加一段說明的地方同理用 `Ui.Split`：「從網址匯入」的說明（原本 yt-dlp 的訊息只看得到第一行）、帳號頁「重新登入」旁邊的錯誤、會議頁上方的三條（以前的版本、待確認處理完、文件有變動，視窗窄的時候）。
 - 驗證：`dotnet test`（`CliFailureTests`、`LLMTests`、`MediaImportTests`、`McpTests`）；虛擬機：開 app 之前把放假 CLI 的資料夾加在 PATH 最前面（`claude.exe`、`codex.exe`、`agy.exe`；`--set debugToolDirectory=` 只有 yt-dlp 會看），看會議頁的橫幅和按鈕、設定頁的登入狀態。
+
+### 11.100 改到一半的字不會不見（R20.6、R85.9、R112.8、R160.22，M§21.15、§74、§60.2、§86、§140、D298）
+
+規則同 Mac。Windows 的做法：
+
+- 正在改的那一條紀錄：`Shiyin.Services/NoteItemEditing.cs`（`AppController.NoteItems`），會議頁、人物頁共用，不碰畫面（`AppTests.NoteItems.cs`）。`Settle` 跟上新的紀錄、`Restore`／`RestorePerson` 接回來、`Save`、`Cancel`、`DismissLost`。
+- 框：`Ui/NoteItemBox.cs`，兩頁各一個。`TextChanged` 是之後才來，所以重畫、存檔、結束之前都先讀一次 `box.Text`。人物頁打字中先不重畫，那一條在別處變了（改了說話者的名字）、框還沒動過時用 `Sync` 換成新的字，不然存的時候蓋回舊的。
+- 整份紀錄的編輯器（`NotesEditor`）：`FlushEditor` 收掉之後要補一次重畫。沒改過的不用存、沒有人重畫：按 ✕ 收到系統匣再打開、點側欄裡展開的同一場、「編輯會議…」取消之後，畫面上還是那個編輯器，再打的字按「完成」沒反應、換頁就不見（6.6.2 以前，2026-12-30 虛擬機重現）。開著時換深淺色、文字大小用同一份內容重建（`Restyle`）：顏色是建的時候給的，深色裡「取消」會變成黑底黑字。
+- 停止回答時把問題放回輸入框：`AskDrafts.Field.PutBack`，已經在打下一題的不蓋掉（M§136.7）。
+- 有換行的條目（在 Mac 打的、整理工具寫的）：單行的 `TextBox` 設 `Text` 時只留第一行，存了後面的就不見。`InlineEditor.SetText` 有換行時先開 `AcceptsReturn`；這種框自己會收 Enter，所以「Enter 儲存」接在 `PreviewKeyDown`。整份紀錄的編輯器也用它。
+- 結束時存：`Program.FlushDrafts`（主視窗、自訂範本、提問）。結束拾音、更新重開會叫；登出、關機、Windows Update 重開不走那條路，系統只送 `WM_ENDSESSION`（`wParam` 不是 0 才是真的要結束），用 WinUIEx 的 `WindowManager.WindowMessageReceived` 接在主視窗上（藏在系統匣時也收得到），同一下把設定也寫好。
+- DEBUG：`noteitem draft|save`、`personitem edit|draft|save|cancel|delete <第幾條> [文字]`；`state` 的 `noteItemEdit`、`noteItemDraft`、`lostNoteDraft`、`askDraft`、`askAllDraft`。
+- 驗證（虛擬機）：改到一半換分頁、換會議、收到系統匣、換深淺色、換文字大小、結束再打開；登出用 `SendMessageTimeout` 對拾音的每個視窗送 `WM_QUERYENDSESSION`、`WM_ENDSESSION`（`wParam` 1）再直接結束程序，對照組不送就沒有存到。注音組字中的 Enter、Esc 會先被輸入法收走，拾音收不到（`PreviewKeyDown` 也不會來），不用另外處理；測的時候按鍵要在同一次送完，中間換過前景的話字會先確認，那一下 Enter 就真的送出了。

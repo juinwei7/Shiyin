@@ -98,7 +98,7 @@ public sealed class AskService(AppDatabase db, AppSettings settings, LLMClient l
     public UsageStats? Usage { get; init; }
 
     /// <summary>打到一半、還沒送出的問題（R160.22）</summary>
-    public AskDrafts Drafts { get; } = new();
+    public AskDrafts Drafts { get; } = new(db, settings);
 
     public const int MeetingLimit = 8;
     public const int CharacterLimit = 40_000;

@@ -10,13 +10,14 @@ public sealed partial class AppController
 {
     // MARK: 會議操作
 
-    public void UpdateInfo(long id, string title, string date, string participants)
+    /// <summary>改標題、日期、與會者；沒動過的給 null，照資料庫現在的（編輯會議資訊開著時整理剛好取好標題，R160.5）</summary>
+    public void UpdateInfo(long id, string? title = null, string? date = null, string? participants = null)
     {
         // 舊的標題用存的 Title：還沒有標題時畫面上是檔名，第一次取名不是「換掉一個詞」（R163.3）
         var oldTitle = Db.Meeting(id)?.Title;
         var saved = Perform(id, () => Db.UpdateInfo(id, title, date, participants));
         // 改了標題：換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163；重新命名也走這裡）
-        if (saved && oldTitle is { Length: > 0 } && title.Trim() is { Length: > 0 } newTitle && newTitle != oldTitle) OfferTermFix(id, oldTitle, newTitle);
+        if (saved && oldTitle is { Length: > 0 } && title?.Trim() is { Length: > 0 } newTitle && newTitle != oldTitle) OfferTermFix(id, oldTitle, newTitle);
     }
 
     /// <summary>改會議語言（M§16.3）：之後的轉錄、整理、匯出都用新的語言，已經有的逐字稿和紀錄不會自動重做</summary>

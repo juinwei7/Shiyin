@@ -121,23 +121,28 @@ public sealed partial class AppController
         Perform(id, () => { if (!Db.UndoNotes(id)) Notice?.Invoke(L.T("沒有上一版可以復原")); });
     }
 
-    /// <summary>編輯器按「完成」或關掉時存檔（R6.6）。編輯期間會議紀錄被別的工作改過的話提醒一下：舊的那一版還在版本紀錄裡</summary>
-    public void FinishNotesEdit(MeetingNotes draft, MeetingNotes? baseline, long meetingId, bool automatically = false)
+    /// <summary>
+    /// 編輯器按「完成」或關掉時存檔（R6.6）。編輯期間會議紀錄被別的工作改過的話提醒一下：舊的那一版還在版本紀錄裡。
+    /// 回傳 false 是存不進去（空間滿了）
+    /// </summary>
+    public bool FinishNotesEdit(MeetingNotes draft, MeetingNotes? baseline, long meetingId, bool automatically = false)
     {
-        if (MeetingNotes.Same(draft, baseline)) return;
-        if (baseline is not null && Db.Meeting(meetingId)?.DecodedNotes is { } current && !MeetingNotes.Same(current, baseline))
+        if (MeetingNotes.Same(draft, baseline)) return true;
+        var current = Db.Meeting(meetingId)?.DecodedNotes;
+        if (!SaveEditedNotes(draft, meetingId)) return false;
+        if (baseline is not null && current is not null && !MeetingNotes.Same(current, baseline))
             Notice?.Invoke(L.T("編輯期間會議紀錄有更新，已用你改的版本存檔；按「編輯」旁的「復原上一版」可以找回更新的內容"));
         else if (automatically)
             Notice?.Invoke(L.T("已儲存剛才編輯的會議紀錄"));
-        SaveEditedNotes(draft, meetingId);
+        return true;
     }
 
-    /// <summary>meetingId 要明確給：編輯器關掉時（切到別場會議、錄音停止後自動跳到那場），選的會議可能已經是別場</summary>
-    public void SaveEditedNotes(MeetingNotes notes, long meetingId)
-    {
-        if (Db.Meeting(meetingId)?.DecodedNotes is not { } current || MeetingNotes.Same(notes, current)) return;
-        Perform(meetingId, () => Db.SaveNotes(meetingId, notes, null, L.T("手動編輯")));
-    }
+    /// <summary>
+    /// meetingId 要明確給：編輯器關掉時（切到別場會議、錄音停止後自動跳到那場），選的會議可能已經是別場。回傳 false 是存不進去
+    /// </summary>
+    public bool SaveEditedNotes(MeetingNotes notes, long meetingId) =>
+        Db.Meeting(meetingId)?.DecodedNotes is not { } current || MeetingNotes.Same(notes, current)
+        || Perform(meetingId, () => Db.SaveNotes(meetingId, notes, null, L.T("手動編輯")));
 
     /// <summary>回傳是否送出成功；失敗時畫面上的回答要留著</summary>
     public bool SubmitReview(long id, IReadOnlyDictionary<int, string> answers, IReadOnlySet<int> dismissed)
@@ -319,6 +324,6 @@ public sealed partial class AppController
         return result;
     }
 
-    public void SaveTemplate(TemplateRecord template) => Perform(null, () => Db.SaveTemplate(template));
+    public bool SaveTemplate(TemplateRecord template) => Perform(null, () => Db.SaveTemplate(template));
     public void DeleteTemplate(string id) => Perform(null, () => Db.DeleteTemplate(id));
 }

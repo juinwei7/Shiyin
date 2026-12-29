@@ -189,7 +189,9 @@ extension MCPTools {
         if folderId != m.folderId { fields.append("folder") }
         guard !fields.isEmpty else { return unchanged("No changes: meeting \(id) already has these details.") }
         if title != m.title || date != m.meetingDate || participants != m.participants {
-            try db.updateInfo(id, title: title, date: date, participants: participants)
+            // 沒改的不寫：拾音同時在整理時，剛取好的標題不會被這裡讀到的舊的蓋掉
+            try db.updateInfo(id, title: title == m.title ? nil : title, date: date == m.meetingDate ? nil : date,
+                              participants: participants == m.participants ? nil : participants)
         }
         if folderId != m.folderId { try db.setFolder([id], folderId: folderId) }
         return changed("Updated meeting \(id): \(fields.joined(separator: ", ")).")

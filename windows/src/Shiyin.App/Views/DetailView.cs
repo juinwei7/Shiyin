@@ -304,7 +304,7 @@ public sealed class DetailView
         if (meeting.NotesDraft != 0 && Detail.Notes is not null && !IsRecordingThis && !IsTrashed)
             top.Children.Add(Banner(Ui.Text(L.T("草稿：用錄音中的即時逐字稿整理的，正式轉錄完成後會自動更新"), 13, color: Ui.Secondary), null, Ui.Subtle));
         if (Detail.SpeakerSuggestions.Count > 0 && !IsRecordingThis && !IsTrashed) top.Children.Add(SuggestionsBanner());
-        if (notes.LostDraft is { } lost && lost.Meeting == meeting.Id && !IsRecordingThis && !IsTrashed) top.Children.Add(LostDraftBanner(lost.Text));
+        if (host.Controller.NoteItems.Lost is { } lost && lost.MeetingId == meeting.Id && !IsRecordingThis && !IsTrashed) top.Children.Add(LostTextBanner(window, lost.Text));
         if (host.Controller.TermFix is { } fix && fix.MeetingId == meeting.Id && !IsRecordingThis && !IsTrashed) top.Children.Add(TermFixBanner(fix));
         // 正式轉錄前整場確認語言換了語言（M§138.3、R166.3）：轉完才顯示；偵測前的語言跟現在一樣（同步回原本的語言）不顯示
         if (!IsRecordingThis && !IsTrashed && meeting.DetectedFrom is { } detectedFrom && MeetingLanguages.Parse(detectedFrom) is { } from
@@ -334,10 +334,12 @@ public sealed class DetailView
         return Banner(Ui.Split(icon, text, 8), Ui.Row(6, revert, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }
 
-    /// <summary>就地改到一半、那一條已經不在了（M§74，同 Mac 的 LostNoteDraftBanner）：打的字留著，可以拷貝到別的地方；✕ 收掉</summary>
-    UIElement LostDraftBanner(string typed)
+    /// <summary>
+    /// 就地改到一半、那一條已經不在了（M§74，同 Mac 的 LostNoteDraftBanner）：打的字留著，可以拷貝到別的地方；✕ 收掉。人物頁的待辦也用（R85.9）
+    /// </summary>
+    public static FrameworkElement LostTextBanner(MainWindow window, string typed)
     {
-        void Close() { notes.LostDraft = null; window.Refresh(); }
+        void Close() { window.Host.Controller.NoteItems.DismissLost(); window.Refresh(); }
         var text = Ui.Text(L.F("會議紀錄已經變了，你正在改的那一條不在了。還沒存的字：「%@」", typed.Replace('\n', ' ')), 13, wrap: false);
         text.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTipService.SetToolTip(text, typed);
@@ -346,7 +348,7 @@ public sealed class DetailView
         ToolTipService.SetToolTip(close, L.T("不用"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用"));
         close.Click += (_, _) => Close();
-        Reuse.Same(close, "detail.banner.lostDraft.close");
+        Reuse.Same(close, "banner.lostText.close");
         var icon = new FontIcon { Glyph = "\uE70F", FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center };
         return Banner(Ui.Split(icon, text, 8), Ui.Row(6, copy, close), new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(20, 0x2D, 0x6A, 0x5D)));
     }
@@ -672,7 +674,7 @@ public sealed class DetailView
     /// <summary>狀態列：左邊的說明放中間那欄（長的會換行），跟右邊的按鈕上下置中</summary>
     /// <param name="lines">說明在幾行內放不下，按鈕就換到下一行（BannerPanel）；0 是只在說明太窄時才換</param>
     /// <param name="below">同一個底色下面再一行（轉得慢時推薦雲端，R176）</param>
-    Border Banner(UIElement left, UIElement? right, Brush background, int lines = 0, UIElement? below = null)
+    static Border Banner(UIElement left, UIElement? right, Brush background, int lines = 0, UIElement? below = null)
     {
         if (left is FrameworkElement l) l.VerticalAlignment = VerticalAlignment.Center;
         if (right is FrameworkElement rr) rr.VerticalAlignment = VerticalAlignment.Center;

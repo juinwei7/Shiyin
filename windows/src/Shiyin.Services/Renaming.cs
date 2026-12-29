@@ -118,8 +118,8 @@ public sealed partial class AppController
         switch (target)
         {
             case RenameTarget.Meeting m:
-                if (Db.Meeting(m.Id) is not { } meeting || trimmed == CurrentName(target)) return null;
-                UpdateInfo(m.Id, trimmed, meeting.MeetingDate, meeting.Participants);
+                if (Db.Meeting(m.Id) is null || trimmed == CurrentName(target)) return null;
+                UpdateInfo(m.Id, trimmed);
                 break;
             case RenameTarget.Folder f: return RenameFolder(f.Id, trimmed);
             // 「+」建的是空的資料夾（R104），「新增子資料夾…」建在那個資料夾裡（R153.1），從會議的選單建的會把會議移進去

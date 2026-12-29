@@ -148,12 +148,14 @@ extension AppModel {
 
     // MARK: 一場會議
 
-    /// meetingId：沒給是目前選的那一場；replacing：重新回答時換掉哪一題（R161.5）
-    func askMeeting(_ question: String, meetingId: Int64? = nil, replacing: Int64? = nil) {
+    /// meetingId：沒給是目前選的那一場；replacing：重新回答時換掉哪一題（R161.5）。
+    /// 回傳送出了沒；沒送出（不能問、正在問別的）時輸入框的字要留著（R160.22）
+    @discardableResult
+    func askMeeting(_ question: String, meetingId: Int64? = nil, replacing: Int64? = nil) -> Bool {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, asking == nil, let id = meetingId ?? selection, let meeting = try? db.meeting(id) else { return }
+        guard !question.isEmpty, asking == nil, let id = meetingId ?? selection, let meeting = try? db.meeting(id) else { return false }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
-        if let reason = askUnavailableReason { errorMessage = reason; return }
+        if let reason = askUnavailableReason { errorMessage = reason; return false }
         let provider = AppSettings.provider, model = AppSettings.model
         let language = meeting.meetingLanguage
         let names = Dictionary(uniqueKeysWithValues: ((try? db.speakers(id)) ?? []).map { ($0.idx, $0.name) })
@@ -179,6 +181,7 @@ extension AppModel {
                                                    onPartial: self.askPartial(context))
             return AskPrompt.validate(raw, meetingIds: nil, documentCitations: !documents.isEmpty)
         }
+        return true
     }
 
     // MARK: 錄音中（design §129、R154）
@@ -195,7 +198,7 @@ extension AppModel {
     }
 
     /// 錄音中提問（R154.1）：用到目前為止定稿的即時逐字稿（還在變的那一句不送）、我的筆記、標記重點、參考文件、畫面的文字
-    /// 回傳送出了沒；沒送出（不能問、正在問別的）時輸入框的字要留著
+    /// 回傳送出了沒，同 askMeeting
     @discardableResult
     func askLive(_ question: String, replacing: Int64? = nil) -> Bool {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -237,12 +240,13 @@ extension AppModel {
 
     // MARK: 所有會議
 
-    /// fixedFolder：重新回答、重試時用原本的資料夾（nil 用現在選的）
-    func askAll(_ question: String, scope: AskScope, folder fixedFolder: Int64? = nil, replacing: Int64? = nil) {
+    /// fixedFolder：重新回答、重試時用原本的資料夾（nil 用現在選的）。回傳送出了沒，同 askMeeting
+    @discardableResult
+    func askAll(_ question: String, scope: AskScope, folder fixedFolder: Int64? = nil, replacing: Int64? = nil) -> Bool {
         let question = question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty, asking == nil else { return }
+        guard !question.isEmpty, asking == nil else { return false }
         refreshSummarizerProblem()   // 送出前照當下的設定再算一次
-        if let reason = askUnavailableReason { errorMessage = reason; return }
+        if let reason = askUnavailableReason { errorMessage = reason; return false }
         let provider = AppSettings.provider, model = AppSettings.model
         let language = MeetingLanguage.interface
         let folder = fixedFolder ?? folderFilter
@@ -291,6 +295,7 @@ extension AppModel {
                                                    onPartial: self.askPartial(context))
             return AskPrompt.validate(raw, meetingIds: Set(ids))
         }
+        return true
     }
 
     /// 問題有時間範圍（R139.3）時那段期間的會議排前面（新到舊），再補用每個關鍵詞搜尋、依命中數和日期挑的；最多 8 場。
@@ -615,6 +620,11 @@ struct AskFailure: Equatable {
 struct AskRestore: Equatable {
     var target: AskTarget
     var question: String
+
+    /// 放回去之後輸入框裡的字：已經在打下一題的留著打的，不蓋掉（R160.22）
+    func putBack(over typed: String) -> String {
+        typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? question : typed
+    }
 }
 
 /// 正在回答的那一塊讀的（design §136.4）：出字時只有它重畫

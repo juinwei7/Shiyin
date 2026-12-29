@@ -78,6 +78,16 @@ public sealed class Meeting
 
     public string DisplayTitle => Title.Length > 0 ? Title : PathText.DeletingExtension(SourceFilename);
 
+    /// <summary>標題是使用者取的，整理時不換。清空的不算：6.6.2 以前清空也會鎖住，之後怎麼整理都沒有標題</summary>
+    public bool KeepsTitle => TitleLocked && Title.Length > 0;
+
+    /// <summary>用整理工具在會議紀錄裡取的標題；使用者自己取過的不動</summary>
+    public void AdoptTitle(string? generated)
+    {
+        if (KeepsTitle || SwiftText.TrimSpaces(generated ?? "") is not { Length: > 0 } title) return;
+        (Title, TitleLocked) = (title, false);   // 以前清空時鎖住的：這個標題不是使用者取的，再整理時照樣換
+    }
+
     public MeetingNotes? DecodedNotes => MeetingNotes.Decode(Notes);
 
     public List<string> ParticipantList => Participants

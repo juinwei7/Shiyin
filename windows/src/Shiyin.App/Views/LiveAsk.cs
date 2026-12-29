@@ -352,8 +352,7 @@ public sealed class LiveAskPanel
         // 還沒出字就停止：問題放回輸入框（R161.3）
         if (here && ask.Flow.Restore is { } restore)
         {
-            input.Text = restore;
-            draft.Save();
+            draft.PutBack(restore);
             ask.Flow.Restore = null;
         }
         if (records.Count == 0 && !answering && failure is null)

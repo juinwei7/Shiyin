@@ -20,8 +20,8 @@ public sealed class NotesTabs
     readonly ReviewDraft draft;
     NotesEditor? editor;
 
-    /// <summary>會議紀錄的編輯器、某一條正在改（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
-    public bool Editing => editor is not null || editingItem is not null;
+    /// <summary>會議紀錄的編輯器開著（雲端紀錄：這時別台的版本先不套用，M§117.3）。只改一條的不算，會跟上新的版本（<see cref="NoteItemEditing.Settle"/>）</summary>
+    public bool Editing => editor is not null;
     readonly TextBox userNotes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     readonly UserNotesBox notesBox;
     /// <summary>心智圖的縮放（R91、design-windows §11.24）：整頁重畫時留著；mindMapMeeting 是哪一場的</summary>
@@ -34,6 +34,7 @@ public sealed class NotesTabs
         this.host = host;
         this.window = window;
         this.draft = draft;
+        itemBox = new NoteItemBox(window, NoteItems, "notes.editor");
         notesBox = new UserNotesBox(window.State, userNotes, () => host.Player.IsPlaying ? host.Player.CurrentTime : null);
         // 點了別的時間點、在播放條上換位置、換會議（M§101.2）：那兩列就地換樣子，不整頁重畫（重畫會捲回最上面）
         host.Player.AnchorChanged += () => Ui.Guard(UpdateAnchor);
@@ -43,12 +44,15 @@ public sealed class NotesTabs
     void Seek(double seconds) => host.Player.Seek(seconds);
     Action<double>? SeekIfLoaded => host.Player.IsLoaded ? Seek : null;
 
-    /// <summary>切到別的分頁、別場會議：編輯中的會議紀錄自動存，不丟掉打的字</summary>
+    /// <summary>切到別的分頁、別場會議、結束拾音：編輯中的會議紀錄自動存，改到一半的那一條存成草稿，不丟掉打的字</summary>
     public void FlushEditor()
     {
-        if (editor is not { } e) return;
+        itemBox.Flush();
+        // 存不進去（空間滿了）：留在編輯器裡，打的字不會不見
+        if (editor is not { } e || !host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId, automatically: true)) return;
         editor = null;
-        host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId, automatically: true);
+        // 沒改過的不用存、也就沒有人重畫：收到系統匣再打開還是那個編輯器，之後打的字不會存。這裡常常是在重畫裡叫的，晚一輪再畫
+        window.DispatcherQueue.TryEnqueue(() => Ui.Guard(window.Refresh));
     }
 
     /// <summary>放棄改動的確認開著：再按一次取消、Esc 不理（同時只能開一個 ContentDialog）</summary>
@@ -68,9 +72,8 @@ public sealed class NotesTabs
             finally { discarding = false; }
         }
         // 確認開著時換了會議：已經照「換會議自動存」收好了
-        if (editor != e) return;
+        if (editor != e || (save && !host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId))) return;
         editor = null;
-        if (save) host.Controller.FinishNotesEdit(e.Notes, e.Base, e.MeetingId);
         window.Refresh();
     }
 
@@ -193,7 +196,11 @@ public sealed class NotesTabs
 
     // MARK: 紀錄的條目：雙擊就地改、右鍵、「⋯」（R100、M§74）
 
-    NoteItemRef? editingItem;
+    /// <summary>正在改的那一條、打到一半的字：人物頁的待辦也是這一份（R85.9）</summary>
+    NoteItemEditing NoteItems => host.Controller.NoteItems;
+    readonly NoteItemBox itemBox;
+    /// <summary>這次重畫有放編輯框：沒有就是現在的顯示方式（條列、人物、心智圖）看不到那一條</summary>
+    bool itemShown;
     /// <summary>就地編輯框關掉時焦點給哪一顆「⋯」：框放在哪一列就是那一列的（人物檢視裡同一條待辦可能在好幾張卡片，框在動手的那一張，見 editingSuffix）</summary>
     string? editorReturnId;
     /// <summary>
@@ -203,42 +210,17 @@ public sealed class NotesTabs
     string editingSuffix = "";
     /// <summary>這次重畫時人物檢視把編輯框放在哪一張（<see cref="editingSuffix"/> 那張不在了時是第一張）</summary>
     string? editorCard;
-    /// <summary>開始改的時候那一條的原文：紀錄變了、位置挪了照它找（只認第幾條會存到別條上）</summary>
-    string editingText = "";
-    /// <summary>那時的整份紀錄（改了說話者的名字這類整份換字的，照條數和時間點認）</summary>
-    MeetingNotes? editingNotes;
-    readonly KeptEditor<long> itemEditor = new();
-    long? editingMeeting;
 
-    /// <summary>正在就地改的那一條（只算目前這場會議、目前的版本；DEBUG 的 state）</summary>
-    public NoteItemRef? EditingItem(MeetingDetail? detail) => detail?.Meeting.Id == editingMeeting && window.State.ViewingNotes is null ? editingItem : null;
+    /// <summary>正在就地改的那一條（只算目前這場會議、目前的版本；在垃圾桶裡不能改，還原了再接著改）</summary>
+    public NoteItemRef? EditingItem(MeetingDetail? detail) =>
+        NoteItems.Current is { } edit && edit.MeetingId == detail?.Meeting.Id && detail.Meeting.DeletedAt is null && window.State.ViewingNotes is null ? edit.Item : null;
 
-    /// <summary>改到一半、那一條已經不在了（重新整理過）：打的字留在會議頁上方的提示條，可以拷貝（M§74）</summary>
-    public (long Meeting, string Text)? LostDraft { get; set; }
-
-    /// <summary>
-    /// 紀錄變了（刪掉前面一條、復原上一版、改了說話者的名字、重新整理完、別台改的）：找正在改的那一條現在在哪。
-    /// 不在了就收起來；打過字的留在提示條，不會不見。會議頁重畫的一開始呼叫（提示條在分頁上面）
-    /// </summary>
+    /// <summary>會議頁重畫的一開始（提示條在分頁上面）：剛打的字先收進來，再接上次改到一半的、跟上新的紀錄</summary>
     public void SettleEditing(MeetingDetail detail)
     {
-        if (EditingItem(detail) is not { } r || editingNotes is null || ReferenceEquals(editingNotes, detail.Notes)) return;
-        if (detail.Notes?.Follow(r, editingText, editingNotes) is not var (item, text))
-        {
-            LoseDraft(detail.Meeting.Id!.Value, itemEditor.Text ?? "");
-            editingItem = null;
-            itemEditor.Clear();
-            return;
-        }
-        // 還沒動過的框跟著換成新的字，不然按儲存會把舊的名字存回去
-        if (text != editingText && itemEditor.Text == editingText) itemEditor.Clear();
-        (editingItem, editingText, editingNotes) = (item, text, detail.Notes);
-    }
-
-    void LoseDraft(long meeting, string typed)
-    {
-        typed = typed.Replace('\r', '\n').Trim();
-        if (typed.Length > 0 && typed != editingText) LostDraft = (meeting, typed);
+        itemBox.Flush();
+        NoteItems.Settle(detail.Meeting.Id!.Value, detail.Notes);
+        NoteItems.Restore(detail.Meeting, detail.Notes);
     }
 
     /// <summary>能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在處理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）</summary>
@@ -257,38 +239,51 @@ public sealed class NotesTabs
     }
 
     /// <summary>開始就地改一條（雙擊、右鍵「編輯這一條」、DEBUG 的 noteitem editui）</summary>
-    public void BeginEdit(MeetingDetail detail, NoteItemRef? item, string suffix = "")
+    public void BeginEdit(MeetingDetail detail, NoteItemRef item, string suffix = "")
     {
-        if (item is { } r && !CanEdit(detail)) return;
-        itemEditor.Clear();
-        editingItem = item;
-        editorReturnId = null;
-        editingSuffix = suffix;
-        editingText = item is { } i ? detail.Notes?.TextAt(i) ?? "" : "";
-        editingNotes = item is null ? null : detail.Notes;
-        editingMeeting = detail.Meeting.Id;
+        if (!CanEdit(detail)) return;
+        itemBox.Flush();
+        if (NoteItems.Begin(detail.Meeting.Id!.Value, item, detail.Notes!))
+        {
+            editorReturnId = null;
+            editingSuffix = suffix;
+            window.Refresh();
+            return;
+        }
+        // 沒有換過去：帶回正在改的那一條。每個人的重點只在「人物」、其他的在「條列」，看不到的換過去，不然沒有地方按「儲存」「取消」
+        if (EditingItem(detail) is not { } kept) return;
+        if (!itemShown)
+        {
+            host.Settings.Set(AppSettings.NotesViewKey, kept.Section == NoteSection.Person ? "people" : "list");
+            window.Refresh();
+        }
+        itemBox.BringBack();
+    }
+
+    public void CancelEdit()
+    {
+        NoteItems.Cancel();
+        window.Refresh();
+    }
+
+    /// <summary>「儲存」、Enter（DEBUG 的 noteitem save）</summary>
+    public void SaveEdit(string text)
+    {
+        // 正在整理、錄音中：框留著，等能存的時候再存，打的字不會不見
+        if (window.State.Detail is { } now && EditBlockedReason(now) is { } reason)
+        {
+            window.ShowNotice(reason);
+            return;
+        }
+        NoteItems.Save(text);
         window.Refresh();
     }
 
     /// <summary>就地改的輸入框：Enter 儲存、Esc 取消；待辦只改事項</summary>
-    FrameworkElement ItemEditor(MeetingDetail detail, MeetingLanguage language)
+    FrameworkElement ItemEditor(MeetingLanguage language)
     {
-        var id = detail.Meeting.Id!.Value;
-        return itemEditor.Show(window, id, typed => InlineEditor.Build(typed ?? editingText, language, text =>
-        {
-            // 框一直是同一個，位置可能挪過：存的時候才看現在是哪一條
-            if (editingItem is not { } r) return;
-            // 正在整理、錄音中：框留著，等能存的時候再存，打的字不會不見
-            if (window.State.Detail is { } now && EditBlockedReason(now) is { } reason)
-            {
-                window.ShowNotice(reason);
-                return;
-            }
-            editingItem = null;
-            itemEditor.Clear();
-            if (!host.Controller.EditNoteItem(id, r, text, editingText)) LoseDraft(id, text);
-            window.Refresh();
-        }, () => BeginEdit(detail, null), "notes.editor", () => editingItem is { } r ? editorReturnId ?? MoreId(r) : null));
+        itemShown = true;
+        return itemBox.Show(NoteItems.Current!, language, SaveEdit, CancelEdit, () => NoteItems.Current is { } edit ? editorReturnId ?? MoreId(edit.Item) : null);
     }
 
     /// <summary>一條紀錄的「⋯」重建後認得出是同一顆（design-windows §11.91）：就地編輯關掉後焦點回到它</summary>
@@ -306,12 +301,8 @@ public sealed class NotesTabs
         var original = detail.Notes?.TextAt(r);
         menu.Items.Add(MenuLook.Reason(Ui.Item(L.T("編輯這一條"), () => BeginEdit(detail, r, suffix), editable, Symbol.Edit), reason));
         menu.Items.Add(MenuLook.Reason(Ui.DangerItem(L.T("刪除這一條"), () =>
-        {
-            // 正在改的就是這一條：一起收起來（改的是別條時，重畫時照原文找，SettleEditing）
-            if (EditingItem(detail) == r) BeginEdit(detail, null);
             // 照原文找（M§74）。不能用 text：人物檢視的待辦是「事項（期限…）」
-            host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r, original);
-        }, editable), reason));
+            host.Controller.DeleteNoteItem(detail.Meeting.Id!.Value, r, original), editable), reason));
     }
 
     /// <summary>
@@ -347,7 +338,7 @@ public sealed class NotesTabs
             // 就地改這一條（R100）；好幾張卡片都有這一條時只放在 editorCard 那一張
             if (EditingItem(detail) == r && (idSuffix.Length == 0 || idSuffix == editorCard))
             {
-                panel.Children.Add(ItemEditor(detail, language));
+                panel.Children.Add(ItemEditor(language));
                 editorReturnId = MoreId(r) + idSuffix;
                 continue;
             }
@@ -423,7 +414,7 @@ public sealed class NotesTabs
             // 就地改只改事項（R100）：負責人、期限照舊用「編輯」
             if (EditingItem(detail) == r)
             {
-                Add(ItemEditor(detail, language), rows, 1);
+                Add(ItemEditor(language), rows, 1);
                 editorReturnId = MoreId(r);
             }
             else
@@ -741,13 +732,15 @@ public sealed class NotesTabs
     string PageKey(MeetingDetail detail) => string.Join('\u001F', detail.Meeting.Id, detail.Meeting.Notes, window.State.ViewingNotes?.VersionId,
         string.Join(',', detail.RevisingReviewItems.Order()), string.Join(',', detail.SpeakerSuggestions.OrderBy(p => p.Key).Select(p => p.Value)),
         string.Join(',', detail.Speakers.OrderBy(p => p.Key)), window.State.DetailStatus?.IsActive, host.Controller.NotesLocked(detail), window.State.ReviewExpanded, host.Settings.NotesView,
-        Ui.ThemeKey, Ui.ContentScale, editingMeeting, editingItem, editor is null);
+        Ui.ThemeKey, Ui.ContentScale, NoteItems.Current?.Id, NoteItems.Current?.Item, editor is null);
 
     FrameworkElement BuildPage(MeetingDetail detail, ReviewTab review)
     {
+        itemShown = false;
         if (editor is { } e && e.MeetingId == detail.Meeting.Id)
         {
             ResetMindMapZoom();
+            e.Restyle(window);
             return e.Root;
         }
         if (detail.Notes is not { IsEmpty: false } notes)
@@ -1047,6 +1040,8 @@ public sealed class NotesEditor
     /// <summary>打開時有每個人的重點才顯示那一段（刪光了也留著，可以再新增；R92.5、M§66）</summary>
     readonly bool showsPeople;
     MeetingNotes notes;
+    /// <summary>建的時候的主題、文字大小</summary>
+    (string Theme, double Scale) look = (Ui.ThemeKey, Ui.ContentScale);
     public event Action<bool>? Finished;
 
     public MeetingNotes Notes => notes;
@@ -1060,13 +1055,7 @@ public sealed class NotesEditor
         showsPeople = notes.People.Count > 0;
         Root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        // 同彈窗的按鈕、小一號（R106.4）
-        var bar = Ui.Bar(Ui.Text(L.T("編輯會議紀錄"), 18, bold: true), null,
-            Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: () => Finished?.Invoke(false)),
-                Sheet.Pill(L.T("完成"), Sheet.Kind.Primary, compact: true, click: () => Finished?.Invoke(true))));
-        bar.VerticalAlignment = VerticalAlignment.Center;
-        bar.Padding = new Thickness(32, 10, 32, 10);
-        Root.Children.Add(Ui.Page(bar));
+        Root.Children.Add(Bar());
         var scroll = Ui.Scroll(Ui.Page(body, 32), 32);
         Grid.SetRow(scroll, 1);
         Root.Children.Add(scroll);
@@ -1079,6 +1068,42 @@ public sealed class NotesEditor
         };
         Rebuild();
     }
+
+    /// <summary>上面那一條：同彈窗的按鈕、小一號（R106.4）</summary>
+    UIElement Bar()
+    {
+        var bar = Ui.Bar(Ui.Text(L.T("編輯會議紀錄"), 18, bold: true), null,
+            Ui.Row(8, Sheet.Pill(L.T("取消"), compact: true, click: () => Finished?.Invoke(false)),
+                Sheet.Pill(L.T("完成"), Sheet.Kind.Primary, compact: true, click: () => Finished?.Invoke(true))));
+        bar.VerticalAlignment = VerticalAlignment.Center;
+        bar.Padding = new Thickness(32, 10, 32, 10);
+        return Ui.Page(bar);
+    }
+
+    /// <summary>
+    /// 開著時換了深淺色、文字大小：顏色和字級是建的時候給的，用同一份內容重建（不然深色裡「取消」「新增一條」是黑字），游標留在原來那一格
+    /// </summary>
+    public void Restyle(Window window)
+    {
+        if (look == (Ui.ThemeKey, Ui.ContentScale)) return;
+        look = (Ui.ThemeKey, Ui.ContentScale);
+        var boxes = Boxes(body).ToList();
+        var typing = boxes.FindIndex(b => b.FocusState != FocusState.Unfocused);
+        var (focus, caret) = typing < 0 ? (FocusState.Unfocused, 0) : (boxes[typing].FocusState, boxes[typing].SelectionStart);
+        Root.Children[0] = Bar();
+        Rebuild();
+        if (typing < 0) return;
+        var box = Boxes(body).ElementAt(typing);
+        box.SelectionStart = caret;
+        Reuse.RestoreFocusWhenPlaced(window, box, focus);
+    }
+
+    static IEnumerable<TextBox> Boxes(UIElement element) => element switch
+    {
+        TextBox box => [box],
+        Panel panel => panel.Children.SelectMany(Boxes),
+        _ => [],
+    };
 
     static MeetingNotes Copy(MeetingNotes n) => n with
     {
@@ -1161,8 +1186,8 @@ public sealed class NotesEditor
         for (var i = 0; i < items.Count; i++)
         {
             var index = i;
-            var text = Field(new TextBox { Text = items[i].Text, PlaceholderText = L.T("內容"), TextWrapping = TextWrapping.Wrap, AcceptsReturn = false, Language = Ui.ContentLanguage(language), FontSize = Ui.C(14) });
-            text.TextChanged += (_, _) => items[index] = items[index] with { Text = text.Text };
+            var text = Field(InlineEditor.SetText(new TextBox { PlaceholderText = L.T("內容"), TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(language), FontSize = Ui.C(14) }, items[i].Text));
+            text.TextChanged += (_, _) => items[index] = items[index] with { Text = text.Text.Replace('\r', '\n') };
             var time = Field(new TextBox { Text = items[i].Time, PlaceholderText = L.T("時間"), Width = 70 });
             time.TextChanged += (_, _) => items[index] = items[index] with { Time = time.Text };
             panel.Children.Add(Ui.Bar(null, text, Ui.Row(6, time, RowButtons(items, index)), 6));
@@ -1179,8 +1204,8 @@ public sealed class NotesEditor
             var index = i;
             var owner = Field(new TextBox { Text = items[i].Owner, PlaceholderText = L.T("負責人"), Width = 90 });
             owner.TextChanged += (_, _) => items[index] = items[index] with { Owner = owner.Text };
-            var task = Field(new TextBox { Text = items[i].Task, PlaceholderText = L.T("事項"), TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(language), FontSize = Ui.C(14) });
-            task.TextChanged += (_, _) => items[index] = items[index] with { Task = task.Text };
+            var task = Field(InlineEditor.SetText(new TextBox { PlaceholderText = L.T("事項"), TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(language), FontSize = Ui.C(14) }, items[i].Task));
+            task.TextChanged += (_, _) => items[index] = items[index] with { Task = task.Text.Replace('\r', '\n') };
             var due = Field(new TextBox { Text = items[i].Due, PlaceholderText = "yyyy-MM-dd", Width = 110 });
             due.TextChanged += (_, _) => items[index] = items[index] with { Due = due.Text };
             var time = Field(new TextBox { Text = items[i].Time, PlaceholderText = L.T("時間"), Width = 70 });
@@ -1315,8 +1340,7 @@ public sealed class AskTab
         // 還沒出字就停止：問題放回輸入框（R161.3）
         if (flow.Restore is { } restore && flowMeeting == id)
         {
-            input.Text = restore;
-            draft.Save();
+            draft.PutBack(restore);
             flow.Restore = null;
         }
         var records = host.Db.Questions(id);

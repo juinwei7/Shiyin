@@ -34,12 +34,13 @@ extension AppModel {
         if let segment = detail?.segmentId(at: seconds) { flashSegment(segment) }
     }
 
-    func updateInfo(title: String, date: String, participants: String) {
+    /// 編輯會議資訊：沒動過的欄位給 nil，照資料庫現在的
+    func updateInfo(title: String?, date: String?, participants: String?) {
         guard let id = selection else { return }
         // 舊的標題用存的 title：還沒有標題時畫面上是檔名，第一次取名不是「換掉一個詞」（R163.3）
         let oldTitle = (try? db.meeting(id))?.title
         let saved = perform(.all) { try db.updateInfo(id, title: title, date: date, participants: participants) }
-        let newTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         // 標題沒改（只改日期、與會者）時不動已經出現的提示（同 Windows；2026-12-15 發版前的 code review）
         if saved, let oldTitle, !oldTitle.isEmpty, !newTitle.isEmpty, newTitle != oldTitle { offerTermFix(meetingId: id, old: oldTitle, new: newTitle) }   // R163
     }

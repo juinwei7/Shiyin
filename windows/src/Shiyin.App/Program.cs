@@ -193,7 +193,14 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         Debug.ControlPipe.Start(host, this);
         Debug.DebugMetrics.Start(DispatcherQueue.GetForCurrentThread());
 #endif
-        if (host.Updater is { } forRestart) forRestart.BeforeRestart = async () => { await host.OnUI(() => main?.FlushDrafts()); await Task.Run(host.Settings.Flush); };
+        if (host.Updater is { } forRestart) forRestart.BeforeRestart = async () => { await host.OnUI(FlushDrafts); await Task.Run(host.Settings.Flush); };
+        // 登出、關機、Windows 更新重開（WM_ENDSESSION，wParam 不是 0 才是真的要結束）：不走「結束拾音」，這一下回去之後系統就會結束拾音
+        WinUIEx.WindowManager.Get(main).WindowMessageReceived += (_, e) =>
+        {
+            if (e.Message is not { MessageId: 0x0016, WParam: not 0 }) return;
+            FlushDrafts();
+            host.Settings.Flush();
+        };
         if (host.Updater is { } updater)
         {
             // 照 R10.6 先問（行動網路、手動檢查遇到錄音中）、背景下載好了問要不要重新開啟（R169.2、M§142.3）
@@ -774,6 +781,14 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
         return menu;
     }
 
+    /// <summary>拾音要結束了（結束、更新重開、登出、關機）：改到一半的都存起來（R20.6、M§21.15）。存不了不能擋著結束</summary>
+    void FlushDrafts()
+    {
+        main?.FlushDrafts();
+        settings?.FlushTemplate();
+        if (host is not null) Ui.Guard(host.Ask.Drafts.Flush);
+    }
+
     /// <summary>錄音中、有工作在跑、更新還在下載時先確認（R11.7、R13.4、R10.6）；結束前讓編輯器存草稿（M§21.15）</summary>
     public async Task Quit(bool confirmed = false)
     {
@@ -799,11 +814,11 @@ public sealed class App : Application, Microsoft.UI.Xaml.Markup.IXamlMetadataPro
             try { if (await Dialogs.Show(dialog) != ContentDialogResult.Primary) return; }
             catch (Exception e) { Log.Error($"quit dialog failed: {e.GetType().Name}"); return; }
         }
-        main?.FlushDrafts();
+        FlushDrafts();
         main?.Refresh();
         await Task.Run(host.StopWork);
         // 等工作停下來的時候（最多十幾秒）又打的字
-        main?.FlushDrafts();
+        FlushDrafts();
         await Task.Run(host.Settings.Flush);
         // 背景下載好的新版（R169.3、M§142.6）：交給 Velopack 在結束後套用
         host.Updater?.ApplyOnExit();

@@ -24,7 +24,7 @@ struct TemplateSettings: View {
                         // 右鍵（R100）：複製、設為預設、刪除（自訂的才有）
                         .contextMenu {
                             Button("複製") { create(from: template) }
-                            Button("設為預設範本") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
+                            Button("設為預設範本") { setDefault(template) }.disabled(defaultTemplate == template.id)
                             if !template.builtin {
                                 Divider()
                                 Button("刪除…", role: .destructive) { confirmDelete(template) }
@@ -54,6 +54,7 @@ struct TemplateSettings: View {
         }
         .onAppear { if selection == nil { selection = model.templates.first?.id } }
         .onDisappear { saveIfChanged(selection) }
+        .onReceive(NotificationCenter.default.publisher(for: .flushDrafts)) { _ in saveIfChanged(selection) }   // 設定開著就結束拾音
     }
 
     @ViewBuilder
@@ -147,7 +148,7 @@ struct TemplateSettings: View {
                 .disabled(template.builtin)
                 HStack {
                     Spacer()
-                    Button("設為預設範本") { defaultTemplate = template.id }.disabled(defaultTemplate == template.id)
+                    Button("設為預設範本") { setDefault(template) }.disabled(defaultTemplate == template.id)
                     if !template.builtin {
                         Button("刪除…", role: .destructive) { confirmDelete(template) }
                         Button("儲存") {
@@ -172,6 +173,12 @@ struct TemplateSettings: View {
         draftName = template.displayName
     }
 
+    /// 設為預設之後馬上會用到：改到一半的先存起來，不然整理用的還是改之前的（R112.8）
+    private func setDefault(_ template: TemplateRecord) {
+        saveIfChanged(selection)
+        defaultTemplate = template.id
+    }
+
     /// 自訂範本有改過就存檔
     private func saveIfChanged(_ id: String?) {
         guard let template = model.templates.first(where: { $0.id == id }), !template.builtin, let draft else { return }
@@ -192,7 +199,10 @@ struct TemplateSettings: View {
         })
     }
 
-    private func create(from source: TemplateRecord?, definition edited: TemplateDefinition? = nil) {
+    private func create(from original: TemplateRecord?, definition edited: TemplateDefinition? = nil) {
+        // 複製的是正在改的這一份（右鍵的「複製」也是，R112.8）：先存起來，名字、內容都拿改過的
+        saveIfChanged(selection)
+        let source = original.map { template in model.templates.first { $0.id == template.id } ?? template }
         let id = "custom-\(UUID().uuidString.prefix(8))"
         // 沒給編輯中的內容（右鍵的「複製」）時，複製畫面上看到的：簡體介面的內建範本轉成簡體（同 select，Windows 巡檢時發現）
         let shown = source.map { template -> TemplateDefinition in

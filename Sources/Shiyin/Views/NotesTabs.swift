@@ -139,6 +139,7 @@ private struct PlayingRowBackground: ViewModifier {
 /// `ref` 給每一條在會議紀錄裡的位置（R41.1）：有對到待確認的題目時，時間點後面顯示標記，點了在下面展開題目就地回答
 struct ItemList: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.noteItemCard) private var card
     let items: [MeetingNotes.Item]
     var detail: MeetingDetail? = nil
     var ref: (Int) -> NoteItemRef? = { _ in nil }
@@ -148,7 +149,7 @@ struct ItemList: View {
             ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                 let ref = ref(index)
                 VStack(alignment: .leading, spacing: 8) {
-                    if let ref, detail != nil, model.editingNoteItem == ref {
+                    if let ref, detail != nil, model.editingNoteItem == ref, card?.editing != false {
                         // 就地改這一條（R100、design §74）
                         NoteItemEditor()
                     } else {

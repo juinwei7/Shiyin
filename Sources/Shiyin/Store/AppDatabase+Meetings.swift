@@ -290,13 +290,16 @@ extension AppDatabase {
         }
     }
 
-    func updateInfo(_ id: Int64, title: String, date: String, participants: String) throws {
+    /// 改標題、日期、與會者；nil 是照舊。改過的標題鎖住，整理時不換；清空的交給整理時取名
+    func updateInfo(_ id: Int64, title: String? = nil, date: String? = nil, participants: String? = nil) throws {
         try pool.write { db in
             guard var m = try Meeting.fetchOne(db, key: id) else { return }
-            if m.title != title { m.titleLocked = true }
-            m.title = title
-            m.meetingDate = date
-            m.participants = participants
+            if let title, m.title != title {
+                m.title = title
+                m.titleLocked = !title.isEmpty
+            }
+            m.meetingDate = date ?? m.meetingDate
+            m.participants = participants ?? m.participants
             m.updatedAt = Clock.now()
             try m.update(db)
             try Self.index(db, meetingId: id, kind: .title, ref: 0, text: m.displayTitle)

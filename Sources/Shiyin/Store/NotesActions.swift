@@ -150,21 +150,26 @@ extension AppModel {
     }
 
     /// 手動編輯會議紀錄（R6.6）
-    /// 編輯器按「完成」或關掉時存檔。編輯期間會議紀錄被別的工作改過的話提醒一下：舊的那一版還在版本紀錄裡
-    func finishNotesEdit(_ draft: MeetingNotes, base: MeetingNotes?, meetingId: Int64, automatically: Bool = false) {
-        guard draft != base else { return }
-        if let base, let current = try? db.meeting(meetingId)?.decodedNotes, current != base {
+    /// 編輯器按「完成」或關掉時存檔。編輯期間會議紀錄被別的工作改過的話提醒一下：舊的那一版還在版本紀錄裡。
+    /// 回傳 false 是存不進去（空間滿了）
+    @discardableResult
+    func finishNotesEdit(_ draft: MeetingNotes, base: MeetingNotes?, meetingId: Int64, automatically: Bool = false) -> Bool {
+        guard draft != base else { return true }
+        let current = try? db.meeting(meetingId)?.decodedNotes
+        guard saveEditedNotes(draft, meetingId: meetingId) else { return false }
+        if let base, let current, current != base {
             noticeMessage = String(localized: "編輯期間會議紀錄有更新，已用你改的版本存檔；按「編輯」旁的「復原上一版」可以找回更新的內容")
         } else if automatically {
             noticeMessage = String(localized: "已儲存剛才編輯的會議紀錄")
         }
-        saveEditedNotes(draft, meetingId: meetingId)
+        return true
     }
 
-    /// meetingId 要明確給：編輯器關掉時（切到別場會議、錄音停止後自動跳到那場），selection 可能已經是別場
-    func saveEditedNotes(_ notes: MeetingNotes, meetingId: Int64) {
-        guard let current = try? db.meeting(meetingId)?.decodedNotes, notes != current else { return }
-        perform { try db.saveNotes(meetingId, notes: notes, by: nil, reason: String(localized: "手動編輯")) }
+    /// meetingId 要明確給：編輯器關掉時（切到別場會議、錄音停止後自動跳到那場），selection 可能已經是別場。回傳 false 是存不進去
+    @discardableResult
+    func saveEditedNotes(_ notes: MeetingNotes, meetingId: Int64) -> Bool {
+        guard let current = try? db.meeting(meetingId)?.decodedNotes, notes != current else { return true }
+        return perform { try db.saveNotes(meetingId, notes: notes, by: nil, reason: String(localized: "手動編輯")) }
     }
 
     /// 回傳是否送出成功；失敗時畫面上的回答要留著

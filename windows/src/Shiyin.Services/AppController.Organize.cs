@@ -33,26 +33,17 @@ public sealed partial class AppController
 
     // MARK: 每一種東西都能直接改、刪（R100、M§74）
 
-    /// <summary>就地改一條紀錄（雙擊、右鍵「編輯這一條」）：存成一個版本，同手動編輯；空的、沒改的不存</summary>
-    /// <param name="original">開始改的時候的原文：紀錄後來變了（刪掉前面一條、重新整理）時照它找</param>
-    /// <returns>那一條不在了、沒有存時 false：打的字由畫面留著</returns>
-    public bool EditNoteItem(long meetingId, NoteItemRef item, string text, string? original = null)
-    {
-        var trimmed = text.Replace('\r', '\n').Trim();
-        if (trimmed.Length == 0 || Db.Meeting(meetingId)?.DecodedNotes is not { } notes) return true;
-        if ((original is null ? item : notes.Locate(item, original)) is not { } at) return false;
-        if (notes.TextAt(at) is not { } current || current == trimmed) return true;
-        SaveEditedNotes(notes.WithText(at, trimmed), meetingId);
-        // 換掉一個詞、逐字稿還有舊的寫法時建議一起改（R163）
-        OfferTermFix(meetingId, current, trimmed);
-        return true;
-    }
+    /// <summary>就地改一條紀錄（雙擊、右鍵「編輯這一條」）：正在改的那一條、打到一半的字</summary>
+    public NoteItemEditing NoteItems { get; }
+
+    /// <summary>畫面底部的提示（在別的類別裡做的事用；事件只能從這裡發）</summary>
+    internal void Say(string text) => Notice?.Invoke(text);
 
     /// <summary>在紀錄、標題改字之後的「一起改逐字稿」建議（R163、M§137）；會議頁的提示條讀它</summary>
     public TermFixOffer? TermFix { get; private set; }
 
     /// <summary>存好改過的紀錄、標題之後：改的是換掉一個詞、逐字稿還有舊的寫法時出現提示條；不是就清掉</summary>
-    void OfferTermFix(long meetingId, string oldText, string newText)
+    internal void OfferTermFix(long meetingId, string oldText, string newText)
     {
         // 逐字稿讀一次、候選在記憶體裡數（同 Mac；規則同 CountOccurrences 的段數）
         List<string>? texts = null;
@@ -70,7 +61,7 @@ public sealed partial class AppController
     }
 
     /// <summary>刪除一條紀錄：不確認，存成一個版本，提示怎麼復原（Windows 是紀錄分頁「編輯」旁的「復原上一版」）</summary>
-    /// <param name="original">打開選單時那一條的字（同 EditNoteItem）</param>
+    /// <param name="original">打開選單時那一條的字：紀錄後來變了（刪掉前面一條、重新整理）時照它找</param>
     public void DeleteNoteItem(long meetingId, NoteItemRef item, string? original = null)
     {
         if (Db.Meeting(meetingId)?.DecodedNotes is not { } notes) return;
@@ -80,7 +71,8 @@ public sealed partial class AppController
             return;
         }
         if (notes.TextAt(at) is null) return;
-        SaveEditedNotes(notes.Removing(at), meetingId);
+        NoteItems.Deleting(meetingId, at, notes);
+        if (!SaveEditedNotes(notes.Removing(at), meetingId)) return;
         Notice?.Invoke(L.T("已刪除一條紀錄，可以按紀錄分頁「編輯」旁的「復原上一版」還原"));
     }
 
@@ -95,29 +87,18 @@ public sealed partial class AppController
         return null;
     }
 
-    /// <summary>
-    /// 改人物頁的一條待辦：改的是那場會議的紀錄，存成一個版本（同會議頁）。
-    /// 不出「一起改逐字稿」的提示條（在會議頁，這時看不到）。回傳有沒有改
-    /// </summary>
-    public bool EditPersonActionItem(PersonActionItem entry, string text)
-    {
-        var trimmed = text.Replace('\r', '\n').Trim();
-        if (entry.Meeting.Id is not long id || trimmed.Length == 0 || trimmed == entry.Item.Task || PersonItemNotes(entry) is not { } notes) return false;
-        SaveEditedNotes(notes.WithText(NoteItemRef.ActionItems(entry.Index), trimmed), id);
-        return true;
-    }
-
     /// <summary>刪除人物頁的一條待辦：不確認，可以到那場會議「復原上一版」。回傳有沒有刪</summary>
     public bool DeletePersonActionItem(PersonActionItem entry)
     {
         if (entry.Meeting.Id is not long id || PersonItemNotes(entry) is not { } notes) return false;
-        SaveEditedNotes(notes.Removing(NoteItemRef.ActionItems(entry.Index)), id);
+        NoteItems.Deleting(id, NoteItemRef.ActionItems(entry.Index), notes);
+        if (!SaveEditedNotes(notes.Removing(NoteItemRef.ActionItems(entry.Index)), id)) return false;
         Notice?.Invoke(L.T("已刪除一條待辦，打開那場會議、按「編輯」旁的「復原上一版」可以還原"));
         return true;
     }
 
     /// <summary>那場現在的紀錄。不能改、那一條已經不是原本的事項（這頁讀了之後重新整理過）時不動，提示原因（打的字不會默默不見）</summary>
-    MeetingNotes? PersonItemNotes(PersonActionItem entry)
+    internal MeetingNotes? PersonItemNotes(PersonActionItem entry)
     {
         if (entry.Meeting.Id is not long id) return null;
         if (PersonItemBlockedReason(id) is { } reason)
