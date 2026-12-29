@@ -642,10 +642,7 @@ final class AppModel {
         runner.onAudioReplaced = { [weak self] id in
             guard let self, self.selection == id else { return }
             // 錄音壓縮成 m4a 後換檔案：接著原本的位置，正在播的繼續播
-            let (time, playing) = (self.player.currentTime, self.player.isPlaying)
-            self.player.unload()
-            self.reloadDetail(forceAudio: true)
-            if time > 0 || playing { self.player.seek(to: time, play: playing) }
+            self.player.replaceFile { self.reloadDetail(forceAudio: true) }
         }
         recorder.onFinished = { [weak self] result in self?.recordingFinished(result) }
         recorder.onLiveFinal = { [weak self] id, start, end, text in

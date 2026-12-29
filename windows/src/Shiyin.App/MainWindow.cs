@@ -86,6 +86,7 @@ public sealed partial class MainWindow : Window
     /// <summary>待確認的回答（M§31.2）：DEBUG 的控制通道用</summary>
     public Views.ReviewDraft ReviewDraft => detailView.ReviewDraft;
     public MindMapZoom MindMapZoom => detailView.MindMapZoom;
+    public TranscriptTab TranscriptTab => detailView.Transcript;
     public NotesTabs NotesTabs => detailView.Notes;
     /// <summary>會議頁的狀態列現在就更新（不等下一秒）；「用拾音雲端轉錄…」的確認（控制通道也用）</summary>
     public void RefreshStatus() => detailView.UpdateStatus();

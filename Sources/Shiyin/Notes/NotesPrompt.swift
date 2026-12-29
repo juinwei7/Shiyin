@@ -19,6 +19,32 @@ struct NotesContext {
     var documents: [DocumentText] = []
     /// 會議中的畫面（design §83.5、R109.6）；沒有畫面時提示詞跟以前一字不差
     var screens: [ScreenText] = []
+
+    /// 整理的期間改了名的說話者（design §21.6）：開始整理時的名字 → 現在的名字，沒改的也列（取代時要用）；都沒改是空的。
+    /// 分法變了（重新辨識說話者、別台拆了句子）對不上誰是誰，不換；兩位同名、只改了一位時分不出是哪一位，那個名字不換。
+    /// simplified：紀錄已經轉成簡體，開始時的名字也轉過再找（換上去的照現在的名字，跟平常改名一樣）
+    func renamedSpeakers(now names: [Int: String], segments current: [Segment], simplified: Bool = false) -> [String: String] {
+        var renamed: [String: Set<String>] = [:]
+        for (old, new) in spokenNames(now: names) {
+            let written = simplified ? ChineseScript.toSimplified(old) : old
+            renamed[written, default: []].insert(new == old ? written : new)
+        }
+        guard renamed.contains(where: { $0.value != [$0.key] }), segments.map(\.speaker) == current.map(\.speaker) else { return [:] }
+        return Dictionary(uniqueKeysWithValues: renamed.map { old, new in (old, new.count == 1 ? new.first! : old) })
+    }
+
+    /// 開始時和現在的說話者名字，紀錄裡可能寫的都算（校稿比「這一題確認過沒」用，MeetingNotes.dropReviewItems）
+    func speakerNames(now names: [Int: String]) -> Set<String> {
+        Set(spokenNames(now: names).flatMap { [$0.old, $0.new] })
+    }
+
+    /// 說過話的每一位：開始整理時的名字、現在的名字（沒有名字的是預設名稱）
+    private func spokenNames(now names: [Int: String]) -> [(old: String, new: String)] {
+        Set(segments.compactMap(\.speaker)).map { idx in
+            let fallback = meeting.meetingLanguage.defaultSpeaker(idx)  // l10n-skip
+            return (speakers[idx] ?? fallback, names[idx] ?? fallback)
+        }
+    }
 }
 
 /// 整理與校稿的提示詞（design §8.3），規則沿用第二版；依會議語言分成中文、英文、日文三份（design §16.5、§18.4）

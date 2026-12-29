@@ -206,6 +206,16 @@ public static partial class Reuse
         return true;
     }
 
+    /// <summary>
+    /// inside 要收起來了（按了就不見的「回到播放位置」），焦點還在它裡面就先給「播放」：放著的話 WinUI 給後面的下一個，
+    /// 那是時間軸的議題，接著按空白鍵就跳到別的地方去了
+    /// </summary>
+    public static void LeaveToPlay(FrameworkElement inside)
+    {
+        if (inside.XamlRoot is not { Content: UIElement root } xaml || FocusManager.GetFocusedElement(xaml) is not Control focused || !Contains(inside, focused)) return;
+        if (Find(root, PlayId, null) is { IsEnabled: true } play) Give(play, focused.FocusState);
+    }
+
     /// <summary>element 在 root 裡面（往上找得到 root；拆下來的找不到）</summary>
     public static bool IsInside(UIElement root, DependencyObject element) => Contains(root, element);
 

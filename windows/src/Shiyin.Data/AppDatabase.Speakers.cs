@@ -290,8 +290,8 @@ public sealed partial class AppDatabase
     /// <summary>說話者改名後，會議紀錄裡的舊名字換成新名字（M§21.6）；有改到就存一版</summary>
     public bool ReplaceSpeakerNameInNotes(long meetingId, string old, string replacement)
     {
-        if (old == replacement || Meeting(meetingId)?.DecodedNotes is not { } notes) return false;
-        var updated = notes.ReplacingSpeakerName(old, replacement, SpeakerNames.IsDefault(old));
+        if (old == replacement || Meeting(meetingId) is not { DecodedNotes: { } notes } meeting) return false;
+        var updated = notes.ReplacingSpeakerName(old, replacement, SpeakerNames.IsDefault(old), meeting.MeetingLanguage.IsSimplifiedContent());
         if (updated.SameAs(notes)) return false;
         SaveNotes(meetingId, updated, null, L.T("說話者改名"));
         return true;
@@ -456,7 +456,7 @@ public sealed partial class AppDatabase
         string? notesAfter = null;
         if (meeting.DecodedNotes is { } notes && a.Name != b.Name)
         {
-            var updated = notes.ReplacingSpeakerName(b.Name, a.Name, SpeakerNames.IsDefault(b.Name));
+            var updated = notes.ReplacingSpeakerName(b.Name, a.Name, SpeakerNames.IsDefault(b.Name), meeting.MeetingLanguage.IsSimplifiedContent());
             if (!updated.SameAs(notes))
             {
                 SaveNotes(db, meetingId, updated, null, L.T("合併說話者"));

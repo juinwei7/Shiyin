@@ -22,6 +22,13 @@ public static class InterfaceLanguages
     };
 
     /// <summary>
+    /// 「中文的字」是簡體，沒選過時簡體介面才是（同 AppSettings.ChineseScript）。shiyin-mcp.exe 用：它的簡體介面照繁體載入，L.Simplified 是 false
+    /// </summary>
+    public static bool SimplifiedContent(AppSettings settings) =>
+        settings.String(AppSettings.ChineseScriptKey) is { } script ? script == "simplified"
+            : Resolve(settings.String(AppSettings.InterfaceLanguageKey)) == "zh-Hans";
+
+    /// <summary>
     /// 照介面語言載入 resources 裡的翻譯表（L.Use／L.UseSimplified）。simplifiedTable 是 false 時簡體介面照繁體：
     /// shiyin-mcp.exe 存進資料庫的文字（版本紀錄的原因）用繁體，顯示時才轉（M§48.2、§133.2）
     /// </summary>

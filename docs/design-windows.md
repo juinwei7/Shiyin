@@ -338,7 +338,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - 一直在變的東西（音量條、計時、播放位置）不經過綁定通知整個畫面：音量條用 Composition 的 visual 自己定時讀音量（對應 D40）；計時只更新那一個 TextBlock。
 - 逐字稿列表用 `ListView` 的虛擬化，`ContainerContentChanging` 時才建出那一段的畫面（不用 DataTemplate 和綁定），播放、搜尋時只重畫看得到的幾段。
 - 服務的事件在背景執行緒觸發，`AppHost.Post` 切回 UI 執行緒；資料改了 0.15 秒內合併成一次重讀（`MainState`），一直有新的變動進來時從第一個算起最多等 0.5 秒（`ReloadDebounce`，原本每個變動都把計時器往後延）。模型的狀態（`ModelStore.Changed`，下載中約每 0.25 秒一次）不在資料庫裡，不重讀：進度往前只重畫側欄底部的進度條（`MainState.ModelProgress`），開始、暫停、裝好、刪掉才重畫整個畫面（「可以重新轉錄」的提示會變）。錄音中的變化（計時、即時文字、提示）只更新錄音的畫面，不重讀資料庫；工作的進度每秒更新一次，只改列表每一列的狀態文字、進度條和會議頁狀態列的文字、進度條：會議沒有增減、標題日期資料夾沒變時不重建列表（整個重建會一直閃），狀態列的樣子（狀態、階段、在跑的工作）沒變時不換掉（不然「取消」按鈕每秒被換掉一次）。
-- 量法同 Mac：DEBUG 的 `metrics` 回報 UI 執行緒最長卡住多久（每 10 毫秒一次的計時器，`metrics reset` 歸零）。T-W10（虛擬機）：2,100 段、2.1 小時的逐字稿只建出看得到的 54 列；一頁一頁捲最長卡 82 ms、一行一行 51 ms、跳著捲 122 ms（Mac 播放跟隨的標準是 85 ms）。播放跟隨要有音效裝置，虛擬機量不到。
+- 量法同 Mac：DEBUG 的 `metrics` 回報 UI 執行緒最長卡住多久（每 10 毫秒一次的計時器，`metrics reset` 歸零）。T-W10（虛擬機）：2,100 段、2.1 小時的逐字稿只建出看得到的 54 列；一頁一頁捲最長卡 82 ms、一行一行 51 ms、跳著捲 122 ms（Mac 播放跟隨的標準是 85 ms）。播放跟隨用 DEBUG 的假播放驗（`playerclock`，§11.97）。
 - 錄音中（`record-sim` 1 倍速、即時逐字稿開著）CPU 約一個核心的 31%（虛擬機 4 核；SenseVoice 在程序裡跑，Mac 的 SpeechAnalyzer 在系統的程序裡，不能直接比）。
 
 ### 11.2.1 WinUI 的寫法要注意（虛擬機驗證時踩到的）
@@ -1330,6 +1330,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 - DEBUG 版開 named pipe `\\.\pipe\shiyin-debug`（`Debug/ControlPipe.cs`）；`shiyinctl.exe <指令> <參數…>`（`Shiyin.Ctl`）把結果的 JSON 印到標準輸出（Mac 是寫成檔案；從 SSH 用時直接讀輸出比較方便）。named pipe 不分工作階段，從 SSH 也連得到桌面上的拾音。
 - 指令：`state`、`select`、`tab`、`open`（`open settings [頁面]`，§11.41）、`closewindow`（`main`、`settings`）、`settingssearch`、`quit`、`record-sim`、`recordstop`、`recordpause`、`recordstall`、`recordinterrupt`、`recordlang`、`import`、`export`、`purge`、`rediarize`、`language`、`llmprovider`、`llmkey`、`llmurl`、`modelurl`、`model`、`hotkey`、`meetingapp`、`metrics`。名稱和參數跟 Mac 的 `Debug/DebugControl.swift` 相同（例如 `export <項目> <格式> <路徑> [times] [speakers] [會議 id]`、`import [lang=ja] <檔案…>`），Mac 的測試方法可以直接照用。
+- `playerclock on|off`：假的播放，不出聲、不用 MediaPlayer，照真的時間走；`seek <秒> [play]`、`toggle` 照用。`state` 的 `follow`：`playing`（正在播的那一句的 id）、`shown`（看不看得到，沒列在清單裡是 null）、`away`（「回到播放位置」出現了沒）。
 - 評估（`transcribe-eval`、`voiceprint-eval`、`detect-eval`、`diarize-eval`、`fast-eval`、`live-eval`）不在 app 裡，用 `Shiyin.Eval` 命令列在 Mac 或 Windows 上跑，輸出格式跟 Mac 相同，例如用 `scripts/dev/asr-score.swift` 算錯字率（R28.4）。
 
 ### 15.4 真的畫面：排程工作和 UI Automation
@@ -1833,3 +1834,31 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - 選單關掉就取消，不留著還在跑的 CLI。選了直接存（選單開著時整頁剛好重畫的話，原本的輸入框已經不在畫面上）。
 - 測試：`LLMTests.ClaudeModelChoicesComeFromTheInitializeResponse`、`CodexModelChoicesSkipHiddenModels`、`CliModelListsAskTheTool`（假的腳本：參數、stdin、結束代碼不是 0、沒有安裝）。
 - 虛擬機（2026-12-29，官方的 arm64 原檔）：Codex 0.180.0 沒登入也列得出 12 個、隱藏的 3 個不列，約 0.8 秒；Claude Code 2.1.358 沒登入時只有 Opus、Fable、Sonnet、Haiku，不分建議。登入後的清單用假的 `claude.exe` 重播：分兩段、選了填代號並存起來；很慢、問不到、上次問不到再打開、換成 Codex 再換回來、深淺色、英文；剛裝好按「重新檢查」、關掉選單後 `claude.exe` 結束。
+
+### 11.97 播放時捲走就先不跟（R20.3.2，M§21.12）
+
+- 規則同 Mac：播到下一句捲過去；正在播的那一句被捲出畫面就不跟、右下角出現「回到播放位置」；按了、自己捲回來、換了播放位置（時間軸、時間點，包括跳到正在播的同一句）再繼續跟。暫停、改字、那一句沒列在清單裡（說話者篩選、精簡版藏起來）時沒有按鈕、也不捲。
+- 判斷都在 `Shiyin.Core/Model/PlaybackFollow.cs`（不碰畫面，`PlaybackFollowTests`）；`TranscriptTab.Follow` 播放中每 0.2 秒問一次，量那一列露出多少（三成以上算看得到，比清單還高的長句佔到清單的三成就算）。
+  - 換了播放位置：`Player` 跳過（`Seeks`、`Sought`）而且播放時間已經到那裡。MediaPlayer 晚一點才到新的位置，還沒到就捲會先閃回原本那一句；兩秒還沒到就不等了（在「紀錄」跳的，切過來時早就播過去，之後剛好播到那個時間不能算）。同一句不看時間差：畫面卡一下也會差很多，不能把使用者捲走的拉回來。
+  - 帶使用者去看別的地方（點出處、「跳到第一處」、搜尋的上一個、下一個，`TranscriptTab.Look`）：之前的跳轉、清單重排（為了露出那一句取消了說話者篩選）都不再捲回正在播的那一句，等清單排好再看它還在不在畫面上。
+  - 錄音壓縮好換檔案（`MainState` 的 `AudioReplaced`）：接回原本的位置不算跳過（`Player.Seek` 的 `restoring`），重新載入時歸零的那一下也不記。
+  - 清單自己變了（視窗大小、打開「我的筆記」、文字大小、篩選、原文／精簡）：正在跟的照樣跟，捲走的照樣不跟。捲過去之後 0.6 秒內不判斷，清單還沒排好。
+- 按鈕：`Ui.Floating`，錄音畫面的「回到最新」也用同一個。平台按鈕的底是半透明的（深色只有 6%），直接疊在內容上時後面的字會透出來跟按鈕的字疊在一起，所以外面包一塊實心底。
+  - 底色用平台的主題資源（XAML 的 `{ThemeResource SolidBackgroundFillColorQuarternaryBrush}`：淺色白、深色 #2C2C2C、對比主題是視窗的底色），不用 `Ui` 裡其他底色的做法（聽 `ActualThemeChanged`）：元件拿下來再放回去之後 WinUI 就不再送這個事件（2026-12-29 虛擬機：錄音中看別場再回來、換成深色，白字在白底上）。
+  - 收起來時焦點剛好在按鈕上，給「播放」（`Reuse.LeaveToPlay`）。不處理的話 WinUI 給下一個可以按的，也就是時間軸上的議題，接著按空白鍵會跳到那個議題的開頭，不是暫停。
+- 虛擬機沒有音效裝置，MediaPlayer 播不了：DEBUG 的 `playerclock on` 換成假的播放（不出聲、照真的時間走），`state` 的 `follow` 是正在播的那一句、看不看得到、按鈕出現了沒（§15.3）。
+- 雙擊文字進編輯（R105.4）：可以選取的 `TextBlock` 自己吃掉雙擊（選一個詞），`DoubleTapped +=` 收不到，要 `AddHandler(…, handledEventsToo: true)`。Windows 版從一開始就雙擊不進去，驗這一項時才發現。拖曳選字、點一下不會進編輯。別句改到一半時不換過去、框裡的字跟那一句現在的字比，規則同 Mac（M§79，`Shiyin.Core/Model/SegmentEdit.cs`、`SegmentEditTests`）；那一句的字變了，正在改的那一列重建（`EditorLook`），「儲存」、選單拿到的才不是舊的那一份。
+- 虛擬機（2026-12-29，400 句、27 分鐘的假會議，真的滾輪、滑鼠、鍵盤）：
+  - 播到畫面外的下一句會跟著捲；往前、往後捲走，出現按鈕，換了好幾句位置都沒動；按按鈕、自己捲回來、跳到別的時間（包括正在播的同一句）都接著跟。暫停時沒有按鈕，暫停時捲走、再播放才出現。
+  - 換原文／精簡、篩選說話者、打開「寫筆記」、視窗縮小、文字放大：在跟的照樣跟，捲走的沒有被拉回來。切到紀錄再回來、換一場、右鍵改字中都對。
+  - 播放中按校正建議的「跳到第一處」（沒篩選、那一句被篩選藏起來）：停在那一句，換過一句也沒有被拉走。捲走時真的壓縮一次換檔案（`1.wav` → `1.m4a`）：繼續播、捲動位置沒變。在「紀錄」跳到 0:12、換一場再回來從頭播、捲走：播過 0:12 沒有被拉回。搜尋的上一個、下一個也停得住。
+  - 改到一半：雙擊、右鍵別句都不換過去、提示寫得出是哪一句；用說話者篩選、精簡版藏起來時，右鍵「編輯這一句」帶到那一句。編輯中按「全部接受」：還沒打字的框換成新的字（那一句被篩選藏起來時也是），接著打、改回原本的字都存得對；刪掉正在改的那一句：沒打字的編輯收起來，打過字的按「復原」接著改。
+  - 淺色、深色、對比主題（夜空，看的是「回到最新」那一顆）、英文介面的按鈕都看得清楚；用滑鼠、鍵盤按，或焦點在按鈕上時自己捲回來，焦點都在「暫停」，再按空白鍵是暫停。
+
+### 11.98 錄音中往上捲，不被新的字拉回去（R2.2）
+
+- 有人一直在講話時，辨識中的那一句一秒更新好幾次。原本要整個捲完才算「使用者捲走了」，捲到一半剛好進來一次就被拉回最新：虛擬機用一段連續講話的錄音往上捲 6 次，3 次捲不上去。
+- 規則改成跟 Mac 一樣（`LiveFollow`，M§25.4）：還在捲就算，離開最底下（40 點）那一刻就不跟；捲回最底下再跟；字變多、變少、重新換行造成的位移不算。判斷在 `Shiyin.Core/Model/LiveFollow.cs`（`LiveFollowTests`）。
+  - 剛滾了一格滾輪（往上）、手指或觸控板剛開始拖的 0.3 秒內先不拉：畫面下一格才開始動，這時拉一次，那一下就不見了。
+  - 點了回答的出處是從最底下捲上去，頭幾格還在 40 點以內，不能當成「回到最底下」又跟起來。
+- 虛擬機（2026-12-29，同一段錄音 1 倍速、3 倍速，真的滾輪）：各往上捲 6 次都停在原地、出現「回到最新」，按了回去；沒人捲的 8 秒看了 68 次都在跟。點出處、看別場再回來、視窗變窄變寬、文字放大縮小，在跟的照樣跟、往上看著的照樣停著。

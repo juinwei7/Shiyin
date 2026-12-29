@@ -173,11 +173,13 @@ public static class MeetingLanguages
 
     /// <summary>中文會議用簡體（R71、M§47.2）：app 啟動時接到設定的「中文的字」；測試、標準答案是繁體</summary>
     public static Func<bool> SimplifiedChineseContent { get; set; } = () => false;
+    /// <summary>這種語言的會議用簡體（同 Mac 的 AppSettings.simplifiedChinese）</summary>
+    public static bool IsSimplifiedContent(this MeetingLanguage l) => l == MeetingLanguage.Zh && SimplifiedChineseContent();
 
     /// <summary>預設的說話者名稱：「說話者 1」「Speaker 1」「話者 1」（語言檔的 speaker）；中文會議用簡體時「说话者 1」（M§48.2）</summary>
     public static string DefaultSpeaker(this MeetingLanguage l, int idx)
     {
         var name = L.Format(l.Profile.Speaker, idx);
-        return l == MeetingLanguage.Zh && SimplifiedChineseContent() ? Shiyin.Text.ChineseScript.ToSimplified(name) : name;
+        return l.IsSimplifiedContent() ? Shiyin.Text.ChineseScript.ToSimplified(name) : name;
     }
 }

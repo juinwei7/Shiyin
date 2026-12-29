@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Text;
+using Shiyin.Model;
 using Shiyin.Services;
 using Shiyin.Services.Mcp;
 
@@ -12,6 +13,8 @@ var overrides = AppSettings.ParseOverrides(args);
 // 介面語言同 Shiyin.exe：修改的工具存進資料庫的文字（版本紀錄的原因）照這個語言；簡體照繁體存，顯示時才轉
 try { InterfaceLanguages.Use(AppSettings.Load(paths.Settings, overrides).String(AppSettings.InterfaceLanguageKey), typeof(McpStrings).Assembly, simplifiedTable: false); }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
+// 中文會議用簡體時，在紀錄裡找說話者的名字照簡體的寫法（M§21.6）、預設名稱也是簡體（同 AppHost）；app 隨時會換設定，用到時才讀
+MeetingLanguages.SimplifiedChineseContent = () => InterfaceLanguages.SimplifiedContent(AppSettings.Load(paths.Settings, overrides));
 var utf8 = new UTF8Encoding(false);
 using var input = new StreamReader(Console.OpenStandardInput(), utf8);
 using var output = new StreamWriter(Console.OpenStandardOutput(), utf8);

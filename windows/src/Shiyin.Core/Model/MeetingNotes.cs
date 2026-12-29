@@ -36,12 +36,39 @@ public sealed record MeetingNotes
     public static string QuestionKey(string question) => new([.. question.Where(c => !char.IsWhiteSpace(c))]);
 
     /// <summary>依回答修正的結果拿掉修正期間被確認、略過的題目（開始時有、存的時候紀錄裡已經沒有）：整份換掉時不然又跑回來
-    /// （前一批還在修正時又送出，M§31.2、GitHub #41；同 Mac 的 dropReviewItems）</summary>
-    public MeetingNotes WithoutReviewItemsResolvedBetween(MeetingNotes start, MeetingNotes current)
+    /// （前一批還在修正時又送出，M§31.2、GitHub #41；同 Mac 的 dropReviewItems）。
+    /// 題目沒有編號，照文字一題對一題，都對不到的才是處理掉的。期間改過名的，紀錄裡的題目不一定跟著改（人物頁改名不改紀錄、
+    /// 兩位同名只改一位，M§21.6），所以對三次：把開始時的名字換成現在的（renamed）、原樣、把名字都當成同一個字（speakers）。
+    /// simplified：這一份是簡體，紀錄裡的名字可能是繁體，都轉成簡體再比</summary>
+    public MeetingNotes WithoutReviewItemsResolvedBetween(MeetingNotes start, MeetingNotes current, IReadOnlyDictionary<string, string>? renamed = null,
+        IReadOnlySet<string>? speakers = null, bool simplified = false, Func<string, bool>? isDefaultName = null)
     {
-        var now = current.ReviewItems.Select(r => QuestionKey(r.Question)).ToHashSet();
-        var resolved = start.ReviewItems.Select(r => QuestionKey(r.Question)).Where(k => !now.Contains(k)).ToHashSet();
-        return resolved.Count == 0 ? this : this with { ReviewItems = [.. ReviewItems.Where(r => !resolved.Contains(QuestionKey(r.Question)))] };
+        string Script(string text) => simplified ? ChineseScript.ToSimplified(text) : text;
+        List<string> Keys(MeetingNotes notes, IEnumerable<KeyValuePair<string, string>>? names = null)
+        {
+            var scripted = new Dictionary<string, string>();
+            foreach (var (old, name) in names ?? []) scripted.TryAdd(Script(old), Script(name));
+            var replace = Replacement(scripted, isDefaultName ?? (_ => false)) ?? (text => text);
+            return [.. notes.ReviewItems.Select(r => QuestionKey(replace(Script(r.Question))))];
+        }
+        var anyone = speakers?.Select(name => KeyValuePair.Create(name, "\uFFFC")).ToList();
+        var (before, now) = (Keys(start), Keys(current));
+        var (open, left) = (Enumerable.Range(0, before.Count).ToList(), Enumerable.Range(0, now.Count).ToList());
+        var kept = new HashSet<string>();
+        foreach (var (old, latest) in new[] { (Keys(start, renamed), now), (before, now), (Keys(start, anyone), Keys(current, anyone)) })
+        {
+            var unmatched = new List<int>();
+            foreach (var i in open)
+            {
+                var match = left.FindIndex(j => latest[j] == old[i]);
+                if (match < 0) { unmatched.Add(i); continue; }
+                left.RemoveAt(match);
+                kept.Add(before[i]);
+            }
+            open = unmatched;
+        }
+        var resolved = open.Select(i => before[i]).Where(key => !kept.Contains(key)).ToHashSet();
+        return resolved.Count == 0 ? this : this with { ReviewItems = [.. ReviewItems.Where(r => !resolved.Contains(QuestionKey(Script(r.Question))))] };
     }
 
     // MARK: 讀取
@@ -151,12 +178,46 @@ public sealed record MeetingNotes
     public MeetingNotes Replacing(string find, string replacement) =>
         find.Length == 0 ? this : MappingText(s => s.Replace(find, replacement, StringComparison.Ordinal));
 
-    /// <summary>說話者改名後，會議紀錄裡的舊名字換成新名字（M§21.6）。舊名字是預設名稱時，後面不能接數字</summary>
-    public MeetingNotes ReplacingSpeakerName(string old, string replacement, bool isDefaultName)
+    /// <summary>
+    /// 說話者改名後，會議紀錄裡的舊名字換成新名字（M§21.6）。舊名字是預設名稱時，後面不能接數字。
+    /// simplified：「中文的字」是簡體，紀錄整份轉過（M§47.2），照打的名字（可能是繁體）在裡面是簡體的寫法。
+    /// 繁體的會議不找簡體的寫法：「俊傑」「俊杰」可能是兩個人；一個字的也不找：「葉」的「叶」也是「茶叶」的「叶」
+    /// </summary>
+    public MeetingNotes ReplacingSpeakerName(string old, string replacement, bool isDefaultName, bool simplified = false)
     {
-        if (!isDefaultName) return Replacing(old, replacement);
-        var regex = new Regex(Regex.Escape(old) + "(?![0-9])");
-        return MappingText(s => regex.Replace(s, replacement.Replace("$", "$$")));
+        if (!isDefaultName && !simplified && !replacement.Contains(old, StringComparison.Ordinal)) return Replacing(old, replacement);
+        var written = simplified && old.Length > 1 ? ChineseScript.ToSimplified(old) : old;
+        return ReplacingSpeakerNames(new Dictionary<string, string> { [old] = replacement, [written] = replacement },
+            name => isDefaultName && (name == old || name == written), simplified);
+    }
+
+    /// <summary>
+    /// 好幾位說話者的名字一起換（整理的期間改了名，M§21.6，同 Mac 的 replacingSpeakerNames）：舊名字 → 新名字，一次掃過，
+    /// 兩個人的名字對調也不會變成同一個人。沒改的名字也放進來（新舊一樣），長的先比：「小明」改了名，不會動到另一位「小明哥」；
+    /// 已經寫成新名字的也不動（「小明」改成「王小明」，原本就寫「王小明」的不會變成「王王小明」）。預設名稱、simplified 的規則同上
+    /// </summary>
+    public MeetingNotes ReplacingSpeakerNames(IReadOnlyDictionary<string, string> renamed, Func<string, bool> isDefaultName, bool simplified = false) =>
+        Replacement(renamed, isDefaultName, simplified) is { } replace ? MappingText(replace) : this;
+
+    /// <summary>上面那個規則用在一段文字上；沒有人改名是 null</summary>
+    static Func<string, string>? Replacement(IReadOnlyDictionary<string, string> renamed, Func<string, bool> isDefaultName, bool simplified = false)
+    {
+        var changed = renamed.Where(p => p.Key != p.Value && p.Key.Length > 0).Select(p => p.Key).ToList();
+        if (changed.Count == 0) return null;
+        var names = new Dictionary<string, string>(renamed);
+        foreach (var name in renamed.Values.Order(StringComparer.Ordinal))
+        {
+            names.TryAdd(name, name);
+            // 新名字的簡體寫法裡有要換的舊名字（「志豪」改成「陳志豪」時的「陈志豪」）：整個換，不然會疊兩次。
+            // 沒有的不碰：「俊傑」的「俊杰」可能是另一個人，「葉」的「叶」也是「茶叶」的「叶」
+            if (simplified && ChineseScript.ToSimplified(name) is var written && changed.Any(old => written.Contains(old, StringComparison.Ordinal)))
+                names.TryAdd(written, name);
+        }
+        var pattern = string.Join("|", names.Keys.Where(n => n.Length > 0).OrderByDescending(n => n.Length)
+            .Select(n => Regex.Escape(n) + (isDefaultName(n) ? "(?![0-9])" : "")));
+        if (pattern.Length == 0) return null;
+        var regex = new Regex(pattern);
+        return s => regex.Replace(s, m => names[m.Value]);
     }
 
     /// <summary>

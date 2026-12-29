@@ -259,7 +259,8 @@ extension AppDatabase {
     @discardableResult
     func replaceSpeakerNameInNotes(_ meetingId: Int64, from old: String, to new: String) throws -> Bool {
         guard old != new, let meeting = try self.meeting(meetingId), let notes = meeting.decodedNotes else { return false }
-        let updated = notes.replacingSpeakerName(old, with: new, isDefaultName: Self.isDefaultSpeakerName(old))
+        let updated = notes.replacingSpeakerName(old, with: new, isDefaultName: Self.isDefaultSpeakerName(old),
+                                                 simplified: AppSettings.simplifiedChinese(for: meeting.meetingLanguage))
         guard updated != notes else { return false }
         try saveNotes(meetingId, notes: updated, by: nil, reason: String(localized: "說話者改名"))
         return true

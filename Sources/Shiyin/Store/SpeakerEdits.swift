@@ -121,7 +121,8 @@ extension AppDatabase {
                   let meeting = try Meeting.fetchOne(db, key: meetingId) else { return nil }
             var notesAfter: String?
             if let notes = meeting.decodedNotes, a.name != b.name {
-                let updated = notes.replacingSpeakerName(b.name, with: a.name, isDefaultName: Self.isDefaultSpeakerName(b.name))
+                let updated = notes.replacingSpeakerName(b.name, with: a.name, isDefaultName: Self.isDefaultSpeakerName(b.name),
+                                                         simplified: AppSettings.simplifiedChinese(for: meeting.meetingLanguage))
                 if updated != notes {
                     try Self.saveNotes(db, meetingId, notes: updated, by: nil, reason: String(localized: "合併說話者"))
                     notesAfter = try String.fetchOne(db, sql: "SELECT notes FROM meetings WHERE id = ?", arguments: [meetingId])

@@ -54,12 +54,13 @@ public sealed class TranscriptTab
     int? filter;
     long? editingId;
 
-    /// <summary>正在改某一段（雲端紀錄：這時別台的版本先不套用，M§117.3）</summary>
-    public bool Editing => editingId is not null;
-    string editText = "";
+    /// <summary>正在改某一段（清單不跟著播放捲、雲端紀錄別台的版本先不套用，M§117.3）。那一句刪掉了（打過的字留著，等按「復原」）不算</summary>
+    public bool Editing => editingId is long id && detail?.Segments.Any(s => s.Id == id) == true;
+    readonly SegmentEdit edit = new();
     long? currentId;
-    /// <summary>上次跟隨時的播放時間（看是不是跳過去的）</summary>
-    double? lastFollowTime;
+    readonly PlaybackFollow follow = new();
+    /// <summary>「回到播放位置」（R20.3.2、W§11.97）：播放中把正在播的那一句捲出畫面才出現，樣子同錄音畫面的「回到最新」</summary>
+    readonly Border returnToPlaying;
     long? highlightId;
     bool showGroups;
     bool updating;
@@ -100,6 +101,10 @@ public sealed class TranscriptTab
         root.Children.Add(bars);
         Grid.SetRow(list, 3);
         root.Children.Add(list);
+        list.SizeChanged += (_, _) => follow.Relayout(Environment.TickCount64);
+        returnToPlaying = Ui.Floating(Ui.Button(L.T("回到播放位置"), () => { follow.Return(Environment.TickCount64); Follow(host.Player.CurrentTime); }));
+        Grid.SetRow(returnToPlaying, 3);
+        root.Children.Add(returnToPlaying);
         // 清單照舊整個寬（捲軸在視窗邊上、兩邊的空白也捲得動），欄寬用左右的內距做：視窗寬度、文字大小變了重算
         ApplyColumn();
         root.SizeChanged += (_, _) => ApplyColumn();
@@ -162,6 +167,7 @@ public sealed class TranscriptTab
     public void Rescale()
     {
         ApplyColumn();
+        follow.Relayout(Environment.TickCount64);
         if (detail is not null) RefreshRows();
     }
 
@@ -184,9 +190,20 @@ public sealed class TranscriptTab
             filter = null;
             search.Text = "";
             currentId = null;
-            lastFollowTime = null;
+            follow.Reset();
+            ShowReturn(false);
         }
         detail = value;
+        // 正在改的那一句在別的地方被改了（用詞修正、接受校正建議）、不見了（刪掉、重新轉錄）
+        if (editingId is long editing)
+        {
+            if (value.Segments.FirstOrDefault(s => s.Id == editing) is { } edited) edit.Follow(edited.Text);
+            else if (!edit.Changed)   // 打過字的留著：按「復原」時那一句會回來
+            {
+                ClearDraft();
+                editingId = null;
+            }
+        }
         Reuse.Show(top, notes);
         BuildBars();
         // 沒有列出句子時（還沒轉錄、還沒有精簡版）寫的是處理的狀態，每次都重排
@@ -343,8 +360,9 @@ public sealed class TranscriptTab
     {
         var d = detail!;
         var sameMeeting = bound is { } last && last.Detail.Meeting.Id == d.Meeting.Id;
-        // 精簡：整句都是贅字的那句不顯示（R96.1）
-        var segments = CleanShown ? d.Segments.Where(s => s.Id is not long id || !d.CleanLines.TryGetValue(id, out var t) || t.Length > 0).ToList() : d.Segments;
+        // 精簡：整句都是贅字的那句不顯示（R96.1）；正在改的那一句留著，不然改到一半找不到
+        var segments = CleanShown
+            ? d.Segments.Where(s => s.Id is not long id || id == editingId || !d.CleanLines.TryGetValue(id, out var t) || t.Length > 0).ToList() : d.Segments;
         visible = filter is int f ? segments.Where(s => s.Speaker == f).ToList() : segments;
         var (before, after) = MicPausePlacement.Place(Clean ? [] : d.MicPauses, [.. visible.Select(s => s.Start)]);
         pausesBefore = new(before.Select(p => KeyValuePair.Create(visible[p.Key], p.Value)), ReferenceEqualityComparer.Instance);
@@ -370,6 +388,7 @@ public sealed class TranscriptTab
         }
         list.Header = null;
         ShowLines(sameMeeting);
+        follow.Relayout(Environment.TickCount64);
     }
 
     /// <summary>
@@ -468,7 +487,14 @@ public sealed class TranscriptTab
 
     void ScrollToMatch()
     {
-        if (matchCursor < matches.Count) ScrollTo(matches[matchCursor]);
+        if (matchCursor < matches.Count) Look(matches[matchCursor]);
+    }
+
+    /// <summary>帶使用者去看這一段，播放跟隨先不要捲回正在播的那一句（W§11.97）</summary>
+    void Look(long id)
+    {
+        follow.Look(Environment.TickCount64, host.Player.Seeks);
+        ScrollTo(id);
     }
 
     void ScrollTo(long id)
@@ -501,7 +527,7 @@ public sealed class TranscriptTab
     /// <summary>剛打開編輯：游標放進框裡（捲出去再捲回來時不搶焦點）</summary>
     bool focusEditor;
 
-    string EditorLook(Segment segment) => string.Join('\u001F', segment.Id, segment.Start, segment.Speaker, segment.Speaker is int idx ? detail?.SpeakerName(idx) : null,
+    string EditorLook(Segment segment) => string.Join('\u001F', segment.Id, segment.Start, segment.Text, segment.Speaker, segment.Speaker is int idx ? detail?.SpeakerName(idx) : null,
         Ui.ThemeKey, Ui.ContentScale);
 
     /// <summary>正在播放、剛跳過來的那一段的底色（對比主題是一圈框）、時間點的顏色、信心低的左邊線</summary>
@@ -538,30 +564,55 @@ public sealed class TranscriptTab
         }
         highlightId = id;
         RefreshRows();
-        ScrollTo(id);
+        Look(id);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
         timer.Tick += (_, _) => { timer.Stop(); if (highlightId == id) { highlightId = null; Ui.Guard(() => RefreshRows()); } };
         timer.Start();
     }
 
-    /// <summary>播放跟隨（M§21.12）：換段時才更新，播放中捲過去</summary>
+    /// <summary>播放跟隨（M§21.12、W§11.97）：播放中每 0.2 秒一次。換段時換底色、捲過去；使用者捲走了就先不跟，出現「回到播放位置」</summary>
     public void Follow(double time)
     {
         if (detail is null) return;
-        // 每 0.2 秒一次、播放時前進一點；差得多就是換了位置（時間軸、重點標記，同 Mac 的 PlaybackFollower）
-        var jumped = lastFollowTime is not double last || Math.Abs(time - last) > 1.5;
-        lastFollowTime = time;
-        var id = host.Player.IsPlaying || time > 0 ? detail.SegmentId(time) : null;
-        if (id == currentId)
+        var playing = host.Player.IsPlaying;
+        var id = playing || time > 0 ? detail.SegmentId(time) : null;
+        var now = Environment.TickCount64;
+        var jumped = follow.Jumped(now, id, time, host.Player.Seeks, host.Player.Sought);
+        if (id != currentId)
         {
-            // 跳到正在播的同一句（再按一次同一個重點標記，GitHub #68）：那一句可能已經被捲出畫面
-            if (jumped && id is long same && host.Player.IsPlaying && editingId is null) ScrollTo(same);
-            return;
+            currentId = id;
+            RefreshRows();
         }
-        currentId = id;
-        RefreshRows();
-        if (id is long s && host.Player.IsPlaying && editingId is null) ScrollTo(s);
+        // 剛切回這一頁時清單還沒排好，留到下一次
+        var ready = playing && !Editing && list is { IsLoaded: true, ActualHeight: > 0 };
+        if (follow.Step(now, ready ? id : null, jumped, IsShown)) ScrollTo(id!.Value);
+        ShowReturn(follow.Away);
     }
+
+    void ShowReturn(bool shown)
+    {
+        if (shown == (returnToPlaying.Visibility == Visibility.Visible)) return;
+        if (!shown) Reuse.LeaveToPlay(returnToPlaying);
+        returnToPlaying.Visibility = shown ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>這一句看不看得到；沒列在清單裡（說話者篩選、精簡版藏起來、還沒有精簡版）是 null</summary>
+    bool? IsShown(long id)
+    {
+        if (!ReferenceEquals(list.ItemsSource, lines)) return null;
+        var index = 0;
+        while (index < lines.Count && lines[index].Segment.Id != id) index++;
+        if (index == lines.Count) return null;
+        // 離畫面遠的那幾列沒有建出來
+        if (list.ContainerFromIndex(index) is not ListViewItem row) return false;
+        return PlaybackFollow.IsShown(row.TransformToVisual(list).TransformPoint(default).Y, row.ActualHeight, list.ActualHeight);
+    }
+
+#if DEBUG
+    /// <summary>控制通道的 state 讀（W§11.97）：正在播的那一句、看不看得到、「回到播放位置」出現了沒</summary>
+    public (long? Playing, bool? Shown, bool Away) DebugFollow =>
+        (currentId, currentId is long id && list.IsLoaded ? IsShown(id) : null, returnToPlaying.Visibility == Visibility.Visible);
+#endif
 
     // MARK: 一段
 
@@ -672,7 +723,8 @@ public sealed class TranscriptTab
         if (q.Length > 0)
             for (var at = segment.Text.IndexOf(q, StringComparison.CurrentCultureIgnoreCase); at >= 0; at = segment.Text.IndexOf(q, at + q.Length, StringComparison.CurrentCultureIgnoreCase))
                 text.TextHighlighters.Add(Highlighter(at, q.Length, Microsoft.UI.ColorHelper.FromArgb((byte)(current ? 170 : 90), 0xB9, 0x7F, 0x06)));
-        text.DoubleTapped += (_, _) => StartEdit(segment);
+        // 雙擊進編輯（R105.4）：可以選取的文字自己吃掉雙擊（選一個詞），要連處理過的也收
+        text.AddHandler(UIElement.DoubleTappedEvent, new DoubleTappedEventHandler((_, _) => StartEdit(segment)), true);
         var panel = Ui.Column(4, text);
         foreach (var c in corrections) panel.Children.Add(CorrectionLine(c));
         return panel;
@@ -711,7 +763,7 @@ public sealed class TranscriptTab
         menu.Items.Clear();
         menu.Items.Add(Ui.Item(L.T("從這裡播放"), () => host.Player.Seek(segment.Start), enabled: host.Player.IsLoaded));
         // 同「拆成兩句…」「刪除這句」用「句」（R160.8）
-        menu.Items.Add(Ui.Item(L.T("編輯這一句"), () => StartEdit(segment)));
+        menu.Items.Add(Ui.Item(L.T("編輯這一句"), () => StartEdit(segment, fromMenu: true)));
         menu.Items.Add(Ui.Item(L.T("拷貝"), () => Copy.Text(segment.Text)));
         // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
         if (segment.Id is long markId && detail is { Meeting.Id: long markMeeting } md)
@@ -766,25 +818,25 @@ public sealed class TranscriptTab
     FrameworkElement Editor(Segment segment)
     {
         // 同彈窗的框（R106.4）：字照會議內容的文字大小，按鈕小一號
-        var box = Sheet.Field(new TextBox { Text = editText, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(Language) });
+        var box = Sheet.Field(new TextBox { Text = edit.Text, AcceptsReturn = false, TextWrapping = TextWrapping.Wrap, Language = Ui.ContentLanguage(Language) });
         box.FontSize = Ui.C(14);
         // 全部刪掉不是取消（R160.22）：留在編輯，「儲存」停用、滑過寫原因
         // 換主題、文字大小時整格重建：焦點在按鈕上時給新的同一顆（design-windows §11.91）
         Button save = null!;
-        save = Reuse.Same(Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => SaveEdit(segment, InlineEditor.How(save))), "transcript.editor.save");
-        save.IsEnabled = editText.Trim().Length > 0;
+        save = Reuse.Same(Sheet.Pill(L.T("儲存"), Sheet.Kind.Primary, compact: true, click: () => SaveEdit(InlineEditor.How(save))), "transcript.editor.save");
+        save.IsEnabled = !edit.IsEmpty;
         var saveHost = Ui.Reasoned(save, L.T("這一段不能是空的"));
         box.TextChanged += (_, _) =>
         {
-            editText = box.Text;
-            save.IsEnabled = editText.Trim().Length > 0;
+            edit.Text = box.Text;
+            save.IsEnabled = !edit.IsEmpty;
             Ui.SetReason(saveHost, L.T("這一段不能是空的"));
             draftTimer.Stop();
             draftTimer.Start();
         };
         box.KeyDown += (_, e) =>
         {
-            if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(segment, FocusState.Keyboard); e.Handled = true; }
+            if (e.Key == Windows.System.VirtualKey.Enter) { SaveEdit(FocusState.Keyboard); e.Handled = true; }
         };
         // 換了說話者、深淺色重建時，焦點原本在框裡就還給它
         // 背景時重建過、還沒還到的也算（每次都是新的框，Reuse.ForgetPendingFocus）
@@ -802,30 +854,53 @@ public sealed class TranscriptTab
         return InlineEditor.EscapeCancels(Ui.Column(6, box, buttons), () => CancelEdit(FocusState.Keyboard));
     }
 
-    void StartEdit(Segment segment)
+    /// <summary>fromMenu：右鍵「編輯這一句」，不是雙擊</summary>
+    void StartEdit(Segment segment, bool fromMenu = false)
     {
         if (Busy)
         {
             window.ShowNotice(L.T("正在處理這場會議，完成後才能編輯逐字稿"));
             return;
         }
-        // 正在改別段的話，那一段的草稿不留（跟按取消一樣）
-        if (editingId is not null && editingId != segment.Id) ClearDraft();
-        editText = segment.Text;
+        // 已經在改這一句了、別句改到一半：不重來、不換過去
+        if (editingId is not null && (editingId == segment.Id || KeepsUnsavedEdit(fromMenu))) return;
+        edit.Start(segment.Text);
         editingId = segment.Id;
         (editorRow, focusEditor) = (null, true);
-        RefreshRows();
+        RefreshEditing();
     }
 
-    void SaveEdit(Segment segment, FocusState how)
+    /// <summary>換了正在改的那一句：精簡版時，整句都是贅字的那句改完就不列了</summary>
+    void RefreshEditing()
     {
-        var text = editText.Trim();
-        if (text.Length == 0) return;
+        if (CleanShown) Rebind();
+        else RefreshRows();
+    }
+
+    /// <summary>
+    /// 有一句改到一半還沒存：打的字不能不見，說是哪一句（R105.4）。沒打字的不用留。
+    /// show：帶到那一句（可能捲遠了、被說話者篩選藏起來）；雙擊也可能是在選詞、拷貝，不動畫面
+    /// </summary>
+    bool KeepsUnsavedEdit(bool show)
+    {
+        if (!edit.Changed || detail?.Segments.FirstOrDefault(s => s.Id == editingId) is not { Id: long id } other)
+        {
+            ClearDraft();
+            return false;
+        }
+        window.ShowNotice(L.F("%@ 那一句改到一半，先儲存或取消", TimeFormat.String(other.Start)));
+        if (show) Flash(id);
+        return true;
+    }
+
+    void SaveEdit(FocusState how)
+    {
+        if (editingId is not long id || edit.IsEmpty) return;
         ReturnToRow(how);
         ClearDraft();
         editingId = null;
-        if (segment.Id is long id && text != segment.Text) host.Controller.UpdateSegment(detail!.Meeting.Id!.Value, id, text);
-        else RefreshRows();
+        if (edit.TextToSave is { } text) host.Controller.UpdateSegment(detail!.Meeting.Id!.Value, id, text);
+        else RefreshEditing();
     }
 
     void CancelEdit(FocusState how)
@@ -833,7 +908,7 @@ public sealed class TranscriptTab
         ReturnToRow(how);
         ClearDraft();
         editingId = null;
-        RefreshRows();
+        RefreshEditing();
     }
 
     /// <summary>
@@ -863,8 +938,7 @@ public sealed class TranscriptTab
     void SaveDraft()
     {
         if (editingId is not long id || detail is null) return;
-        var original = detail.Segments.FirstOrDefault(s => s.Id == id)?.Text;
-        host.Controller.SaveDraft(detail.Meeting.Id!.Value, $"segment:{id}", editText == original ? "" : editText);
+        host.Controller.SaveDraft(detail.Meeting.Id!.Value, $"segment:{id}", edit.Changed ? edit.Text : "");
     }
 
     /// <summary>上次沒存的編輯：回到編輯狀態，內容是草稿</summary>
@@ -872,10 +946,11 @@ public sealed class TranscriptTab
     {
         if (editingId is not null || detail is null) return;
         if (host.Controller.LatestDraft(detail.Meeting.Id!.Value, "segment:") is not var (key, text)) return;
-        if (!long.TryParse(key["segment:".Length..], out var id) || !detail.Segments.Any(s => s.Id == id)) return;
-        editText = text;
+        if (!long.TryParse(key["segment:".Length..], out var id) || detail.Segments.FirstOrDefault(s => s.Id == id) is not { } segment) return;
+        edit.Start(segment.Text, draft: text);
         editingId = id;
         (editorRow, focusEditor) = (null, true);
+        RefreshEditing();
         Flash(id);
     }
 }

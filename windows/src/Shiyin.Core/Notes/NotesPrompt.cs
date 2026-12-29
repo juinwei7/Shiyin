@@ -1,4 +1,5 @@
 using Shiyin.Model;
+using Shiyin.Text;
 
 namespace Shiyin.Notes;
 
@@ -12,7 +13,32 @@ public sealed record ReviewAnswer(string Time, string Question, string Answer);
 public sealed record NotesContext(
     Meeting Meeting, IReadOnlyList<Segment> Segments, IReadOnlyDictionary<int, string> Speakers,
     IReadOnlyList<Bookmark> Bookmarks, IReadOnlyList<string> Glossary, TemplateDefinition Template,
-    IReadOnlyList<DocumentText>? Documents = null);
+    IReadOnlyList<DocumentText>? Documents = null)
+{
+    /// <summary>
+    /// 整理的期間改了名的說話者（M§21.6，同 Mac 的 renamedSpeakers）：開始整理時的名字 → 現在的名字，沒改的也列（取代時要用）；都沒改是空的。
+    /// 分法變了（重新辨識說話者、別台拆了句子）對不上誰是誰，不換；兩位同名、只改了一位時分不出是哪一位，那個名字不換。
+    /// simplified：紀錄已經轉成簡體，開始時的名字也轉過再找（換上去的照現在的名字，跟平常改名一樣）
+    /// </summary>
+    public Dictionary<string, string> RenamedSpeakers(IReadOnlyDictionary<int, string> now, IReadOnlyList<Segment> current, bool simplified = false)
+    {
+        var renamed = SpokenNames(now)
+            .Select(p => (p.Old, p.New, Written: simplified ? ChineseScript.ToSimplified(p.Old) : p.Old))
+            .GroupBy(p => p.Written, p => p.New == p.Old ? p.Written : p.New)
+            .ToDictionary(g => g.Key, g => g.Distinct().ToList());
+        if (renamed.All(p => p.Value is [var only] && only == p.Key) || !Segments.Select(s => s.Speaker).SequenceEqual(current.Select(s => s.Speaker))) return [];
+        return renamed.ToDictionary(p => p.Key, p => p.Value is [var only] ? only : p.Key);
+    }
+
+    /// <summary>開始時和現在的說話者名字，紀錄裡可能寫的都算（校稿比「這一題確認過沒」用，MeetingNotes.WithoutReviewItemsResolvedBetween）</summary>
+    public HashSet<string> SpeakerNames(IReadOnlyDictionary<int, string> now) => SpokenNames(now).SelectMany(p => new[] { p.Old, p.New }).ToHashSet();
+
+    /// <summary>說過話的每一位：開始整理時的名字、現在的名字（沒有名字的是預設名稱）</summary>
+    IEnumerable<(string Old, string New)> SpokenNames(IReadOnlyDictionary<int, string> now) => Segments.Select(s => s.Speaker).OfType<int>().Distinct()
+        .Select(idx => (Name(Speakers, idx), Name(now, idx)));
+
+    string Name(IReadOnlyDictionary<int, string> names, int idx) => names.GetValueOrDefault(idx) ?? Meeting.MeetingLanguage.DefaultSpeaker(idx);
+}
 
 /// <summary>整理與校稿的提示詞（M§8.3），依會議語言分成中文、英文、日文三份。中文要跟 3.0 一字不差（R28.1）</summary>
 public static class NotesPrompt

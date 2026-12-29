@@ -7,8 +7,9 @@ import os
 extension AppModel {
     // MARK: 匯出（R7）
 
-    func openExportSheet() {
-        exportMeetingId = selection
+    /// meetingId：從「分享…」來的帶著那一場（右鍵分享的不一定是正在看的那一場）；沒給是正在看的
+    func openExportSheet(_ meetingId: Int64? = nil) {
+        exportMeetingId = meetingId ?? selection
         showExportSheet = true
     }
 

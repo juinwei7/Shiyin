@@ -155,7 +155,7 @@ struct ShareSheet: View {
         Button("存成檔案或用其他方式分享…") {
             dismiss()
             model.exportInitialItem = .package
-            model.openExportSheet()
+            model.openExportSheet(meetingId)
         }
         .buttonStyle(.link)
     }

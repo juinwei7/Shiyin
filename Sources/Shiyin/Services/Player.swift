@@ -9,8 +9,10 @@ final class Player {
     /// 播放的位置（秒）：播放時每 0.1 秒變一次，不讓 SwiftUI 觀察（GitHub #62、design §21.12）：SwiftUI 裡任何一個 view 變了，
     /// 整個視窗都要重新排版，長逐字稿、紀錄捲起來會卡。要跟著動的畫面訂閱 `time`、算出來的值變了才改狀態，或用 AppKit 自己畫（`PlaybackClock`、時間軸的播放頭）
     @ObservationIgnored let time = CurrentValueSubject<Double, Never>(0)
-    /// 換過幾次位置（seek）：逐字稿跟隨分得出「跳過去」和主執行緒卡一下時的時間差（GitHub #68）
+    /// 換過幾次位置（seek）：逐字稿跟隨分得出「跳過去」和主執行緒卡一下時的時間差（GitHub #68）。換檔案後接回原本的位置不算
     @ObservationIgnored private(set) var seeks = 0
+    /// 正在換檔案（replaceFile）：中間的歸零、接回去都不是使用者換了位置
+    @ObservationIgnored private var isReplacing = false
     var currentTime: Double { time.value }
     private(set) var duration: Double = 0
     private(set) var isPlaying = false
@@ -63,6 +65,18 @@ final class Player {
         }
     }
 
+    /// 換了錄音檔（壓縮成 m4a）：reload 載入新的檔案，接著原本的位置，正在播的繼續播。
+    /// 中間不送出時間：逐字稿跟隨會當成換了位置，把使用者捲走的拉回來（design §21.12）
+    func replaceFile(_ reload: () -> Void) {
+        let (time, playing) = (currentTime, isPlaying)
+        isReplacing = true
+        unload()
+        reload()
+        if time > 0 || playing { seek(to: time, play: playing) }
+        isReplacing = false
+        if !isLoaded { setTime(0) }
+    }
+
     func unload() {
         if let observer { player?.removeTimeObserver(observer) }
         player?.pause()
@@ -104,7 +118,7 @@ final class Player {
 
     func seek(to seconds: Double, play: Bool = true, anchor: String? = nil) {
         guard let player else { return }
-        seeks += 1
+        if !isReplacing { seeks += 1 }
         if self.anchor != anchor { self.anchor = anchor }
         let target = max(0, duration > 0 ? min(seconds, duration) : seconds)
         player.seek(to: CMTime(seconds: target, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -118,6 +132,6 @@ final class Player {
     }
 
     private func setTime(_ value: Double) {
-        if time.value != value { time.send(value) }
+        if !isReplacing, time.value != value { time.send(value) }
     }
 }

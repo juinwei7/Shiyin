@@ -51,6 +51,8 @@ public sealed class DetailView
     public ReviewDraft ReviewDraft { get; }
     /// <summary>心智圖的縮放（R91，DEBUG 的 state 讀）</summary>
     public MindMapZoom MindMapZoom => notes.MindMapZoom;
+    /// <summary>逐字稿分頁（DEBUG 的 state 讀播放跟隨，W§11.97）</summary>
+    public TranscriptTab Transcript => transcript;
     bool switchingTabs;
 
     public DetailView(AppHost host, MainWindow window)
@@ -1088,7 +1090,7 @@ public sealed class RecordingPanel
     // 正在講的那句：「…」放在時間那欄，文字跟定稿的句子對齊（同 Mac）
     readonly Grid volatileRow;
     readonly ScrollViewer scroll = new() { HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
-    readonly Button latest = new() { Content = L.T("回到最新"), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(12), Visibility = Visibility.Collapsed };
+    readonly Border latest;
     readonly TextBox userNotes = new() { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
     readonly UserNotesBox notesBox;
     /// <summary>右欄的分頁「我的筆記｜提問」（M§129.1，同 Mac 的 RecordingSideTabs）：選哪一個跟著這場錄音，下一場回到我的筆記</summary>
@@ -1116,7 +1118,7 @@ public sealed class RecordingPanel
     /// <summary>「我的筆記」還沒存的字（打完 0.8 秒才存）</summary>
     public void SaveNotes() => notesBox.Save();
     /// <summary>即時逐字稿有沒有跟著最新（DEBUG 的 state）</summary>
-    public bool FollowLatest => followLatest;
+    public bool FollowLatest => follow.Following;
     /// <summary>點了回答的出處，最後一次捲到的那一句的開始秒數（DEBUG 的 state 的 liveJump，同 Mac）；沒有是 -1</summary>
     public double LiveJump { get; private set; } = -1;
     /// <summary>點了出處亮著的那一句（3 秒，同 Mac 的 liveHighlight）</summary>
@@ -1125,7 +1127,7 @@ public sealed class RecordingPanel
     /// <summary>即時逐字稿的句子是用哪一個主題建的（Ui.ThemeKey）</summary>
     string? linesTheme;
     int shownLines;
-    bool followLatest = true;
+    readonly LiveFollow follow = new();
     long? meetingId;
     // 標記重點的那一句後面的星號（同 Mac：每個標記落在它之前最後一句），跟已經出現的句子一一對應
     readonly List<FontIcon> stars = [];
@@ -1210,15 +1212,15 @@ public sealed class RecordingPanel
         Root.Children.Add(hints);
 
         // 即時逐字稿：往回捲時不拉回最新，「回到最新」（R2）
+        latest = Ui.Floating(Ui.Button(L.T("回到最新"), () => { follow.Resume(); scroll.ChangeView(null, scroll.ScrollableHeight, null); ShowLatest(); }));
         scroll.Content = lines;
-        scroll.ViewChanged += (_, e) =>
+        // 還在捲（IsIntermediate）就算，不等捲完（W§11.98）
+        scroll.ViewChanged += (_, _) => { follow.Moved(scroll.VerticalOffset, scroll.ExtentHeight, scroll.ViewportHeight); ShowLatest(); };
+        scroll.AddHandler(UIElement.PointerWheelChangedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, e) =>
         {
-            if (e.IsIntermediate) return;
-            var atBottom = scroll.VerticalOffset >= scroll.ScrollableHeight - 40;
-            followLatest = atBottom;
-            latest.Visibility = atBottom ? Visibility.Collapsed : Visibility.Visible;
-        };
-        latest.Click += (_, _) => { followLatest = true; scroll.ChangeView(null, scroll.ScrollableHeight, null); latest.Visibility = Visibility.Collapsed; };
+            if (e.GetCurrentPoint(scroll).Properties.MouseWheelDelta > 0) follow.Touched(Environment.TickCount64);
+        }), true);
+        scroll.DirectManipulationStarted += (_, _) => follow.Touched(Environment.TickCount64);
         var live = new Grid { Children = { scroll, latest } };
         // 右欄：「我的筆記｜提問」兩個安靜的分頁（同會議頁的分頁，M§102.1），切換只換右欄的內容；字同原本的「我的筆記」標題
         foreach (var item in new[] { notesItem, askItem })
@@ -1313,7 +1315,8 @@ public sealed class RecordingPanel
             highlighted = null;
             LiveJump = -1;
             shownLines = 0;
-            followLatest = true;
+            follow.Resume();
+            ShowLatest();
             notesBox.Load(detail.Meeting.Id!.Value, detail.Meeting.UserNotes);
             volatileText.Language = Ui.ContentLanguage(detail.Meeting.MeetingLanguage);
             // 下一場錄音回到「我的筆記」（M§129.1）
@@ -1433,8 +1436,8 @@ public sealed class RecordingPanel
         Highlight(row);
         highlightTimer.Stop();
         highlightTimer.Start();
-        followLatest = false;
-        latest.Visibility = Visibility.Visible;
+        follow.Stop();
+        ShowLatest();
         var y = row.TransformToVisual(lines).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
         scroll.ChangeView(null, Math.Max(0, y + row.ActualHeight / 2 - scroll.ViewportHeight / 2), null);
     }
@@ -1539,8 +1542,11 @@ public sealed class RecordingPanel
         volatileText.Foreground = Ui.Secondary;
         volatileMark.Foreground = Ui.Secondary;
         if (r.VolatileText.Length > 0) lines.Children.Add(volatileRow);
-        if (followLatest) scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
+        if (follow.ShouldScroll(Environment.TickCount64)) scroll.ChangeView(null, double.MaxValue, null, disableAnimation: true);
     }
+
+    /// <summary>「回到最新」：沒有跟著最新時才有</summary>
+    void ShowLatest() => latest.Visibility = follow.Following ? Visibility.Collapsed : Visibility.Visible;
 
     /// <summary>
     /// 提示列（換了語言、沒人說話、定時停止、收音、麥克風）：要顯示的跟上次一樣就不重建。

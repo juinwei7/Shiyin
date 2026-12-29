@@ -405,6 +405,19 @@ public sealed class McpEditTests : IDisposable
         Assert.True(Call("delete_meeting", Args(id)).IsError);
     }
 
+    /// <summary>shiyin-mcp.exe 的「中文的字」：選過的照選的，沒選過時簡體介面才是（它的簡體介面照繁體載入，不能看 L.Simplified）</summary>
+    [Theory]
+    [InlineData("simplified", "zh", true)]
+    [InlineData("traditional", "zh-Hans", false)]
+    [InlineData(null, "zh-Hans", true)]
+    [InlineData(null, "zh", false)]
+    public void SimplifiedContentFollowsSettings(string? script, string language, bool expected)
+    {
+        var overrides = new Dictionary<string, string> { [AppSettings.InterfaceLanguageKey] = language };
+        if (script is not null) overrides[AppSettings.ChineseScriptKey] = script;
+        Assert.Equal(expected, InterfaceLanguages.SimplifiedContent(AppSettings.Load(Path.Combine(home.Path, "沒有這個檔案.json"), overrides)));
+    }
+
     [Fact]
     public void AppRenameUsesTheSameSteps()
     {

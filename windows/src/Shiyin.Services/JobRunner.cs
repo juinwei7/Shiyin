@@ -6,6 +6,7 @@ using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Notes;
 using Shiyin.Speakers;
+using Shiyin.Text;
 using Shiyin.Transcribe;
 using Shiyin.Whisper;
 
@@ -1153,36 +1154,59 @@ public sealed partial class JobRunner
         var notes = await llm.Generate(provider, settings.Model, NotesPrompt.System(meeting.MeetingLanguage, context.Documents is { Count: > 0 }), prompt, cancel);
         if (!IsStillRunning(job)) return false;
         // 中文會議用簡體時，整理完才轉（提示詞照舊，M§47.2、D154）
-        if (settings.SimplifiedChinese(meeting.MeetingLanguage)) notes = notes.Simplified();
+        var simplified = settings.SimplifiedChinese(meeting.MeetingLanguage);
+        if (simplified) notes = notes.Simplified();
+        // 存紀錄：整理的期間改了說話者的名字時，整理工具寫的還是開始時的名字，先換成現在的（M§21.6、D296，同 Mac）。
+        // 讀名字和存紀錄在同一個交易裡：改名在 UI 執行緒，中間不會又被改。save 拿到換好的紀錄
+        T Saving<T>(Func<MeetingNotes, T> save) => db.Transaction(() =>
+        {
+            var names = db.Speakers(job.MeetingId).ToDictionary(s => s.Idx, s => s.Name);
+            var renamed = context.RenamedSpeakers(names, db.Segments(job.MeetingId, draft ? "live" : "final"), simplified);
+            var written = notes;
+            // 修正的期間確認過、略過的題目：整理工具照開始時的紀錄回，換名字之前比
+            if (answers is not null && meeting.DecodedNotes is { } start && db.Meeting(job.MeetingId)?.DecodedNotes is { } current)
+                written = written.WithoutReviewItemsResolvedBetween(start, current, renamed, context.SpeakerNames(names), simplified, SpeakerNames.IsDefault);
+            return save(written.ReplacingSpeakerNames(renamed, SpeakerNames.IsDefault, simplified));
+        });
         if (peopleOnly)
         {
             // 整理的期間紀錄可能被改過：用現在的紀錄，只換掉 people
-            if (db.Meeting(job.MeetingId)?.DecodedNotes is not { } current) return false;
-            db.SaveNotes(job.MeetingId, current with { People = notes.People }, null, L.T("補上每個人的重點"), NotesSource.Edit);
-            return false;
+            return Saving(written =>
+            {
+                if (db.Meeting(job.MeetingId)?.DecodedNotes is { } current)
+                    db.SaveNotes(job.MeetingId, current with { People = written.People }, null, L.T("補上每個人的重點"), NotesSource.Edit);
+                return false;
+            });
         }
         if (review)
         {
-            // 去掉空的、問過的（同一題只留一次），接在現在的紀錄後面；其他段落不動
-            var seen = asked.Select(MeetingNotes.QuestionKey).ToHashSet();
-            var found = notes.ReviewItems.Where(item => MeetingNotes.QuestionKey(item.Question) is { Length: > 0 } key && seen.Add(key)).ToList();
-            if (found.Count > 0 && db.Meeting(job.MeetingId)?.DecodedNotes is { } latest)
-                db.SaveNotes(job.MeetingId, latest with { ReviewItems = [.. latest.ReviewItems, .. found] }, null, L.T("再找不確定的地方"), NotesSource.Edit);
-            MoreReviewFound?.Invoke(job.MeetingId, found.Count);
+            // 去掉空的、問過的（同一題只留一次），接在現在的紀錄後面；其他段落不動。問過的題目寫的是開始時的名字，換名字之前比；
+            // 簡體時名字可能是繁體，轉過再比
+            var seen = asked.Select(question => MeetingNotes.QuestionKey(simplified ? ChineseScript.ToSimplified(question) : question)).ToHashSet();
+            var isNew = notes.ReviewItems.Select(item => MeetingNotes.QuestionKey(item.Question) is { Length: > 0 } key && seen.Add(key)).ToList();
+            var found = Saving(written =>
+            {
+                var items = written.ReviewItems.Where((_, i) => isNew[i]).ToList();
+                if (items.Count > 0 && db.Meeting(job.MeetingId)?.DecodedNotes is { } latest)
+                    db.SaveNotes(job.MeetingId, latest with { ReviewItems = [.. latest.ReviewItems, .. items] }, null, L.T("再找不確定的地方"), NotesSource.Edit);
+                return items.Count;
+            });
+            MoreReviewFound?.Invoke(job.MeetingId, found);
             return false;
         }
         if (draft)
         {
-            // 整理草稿的期間正式逐字稿好了、或已經有會議紀錄：丟掉草稿
-            if (db.Segments(job.MeetingId).Count > 0 || db.Meeting(job.MeetingId)?.Notes is not null) return false;
-            db.SaveNotes(job.MeetingId, notes, provider.Code(), L.T("草稿"), NotesSource.Draft, template?.Id);
-            return true;
+            return Saving(written =>
+            {
+                // 整理草稿的期間正式逐字稿好了、或已經有會議紀錄：丟掉草稿
+                if (db.Segments(job.MeetingId).Count > 0 || db.Meeting(job.MeetingId)?.Notes is not null) return false;
+                db.SaveNotes(job.MeetingId, written, provider.Code(), L.T("草稿"), NotesSource.Draft, template?.Id);
+                return true;
+            });
         }
-        if (answers is not null && meeting.DecodedNotes is { } startNotes && db.Meeting(job.MeetingId)?.DecodedNotes is { } savedNotes)
-            notes = notes.WithoutReviewItemsResolvedBetween(startNotes, savedNotes);
         var hadDraft = db.Meeting(job.MeetingId)?.NotesDraft ?? 0;
-        var replacedEdited = db.SaveNotes(job.MeetingId, notes, provider.Code(), answers is null ? L.T("重新整理") : L.T("校稿"),
-            answers is null ? NotesSource.Generated : NotesSource.Revised, template?.Id);
+        var replacedEdited = Saving(written => db.SaveNotes(job.MeetingId, written, provider.Code(), answers is null ? L.T("重新整理") : L.T("校稿"),
+            answers is null ? NotesSource.Generated : NotesSource.Revised, template?.Id));
         if (replacedEdited) EditedDraftReplaced?.Invoke(job.MeetingId);
         // 整理完有標題了，照資料夾的條件放（M§72）
         if (db.AutoFile(job.MeetingId) is { } folder) Organized?.Invoke(job.MeetingId, folder);

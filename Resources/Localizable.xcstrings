@@ -353,6 +353,23 @@
         }
       }
     },
+    "%@ 那一句改到一半，先儲存或取消": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 那一句改到一半，先保存或取消"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You're still editing the line at %@. Save or cancel it first."
+          }
+        }
+      }
+    },
     "%@ 都參加": {
       "extractionState": "manual",
       "localizations": {

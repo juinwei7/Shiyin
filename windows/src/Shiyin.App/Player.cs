@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Windows.Media.Core;
 using Windows.Media.Playback;
 
@@ -25,21 +26,31 @@ public sealed class Player : IDisposable
     double rate = 1;
     /// <summary>MF_E_NO_AUDIO_PLAYBACK_DEVICE：沒接喇叭的桌機。直接播原檔一樣播不出來，再試一次只會讓下一個操作多等兩三秒</summary>
     const int NoAudioDevice = unchecked((int)0xC00D36FA);
+    /// <summary>
+    /// DEBUG 的假播放（控制通道 playerclock on，正式版一直是 null）：不出聲、不用 MediaPlayer，從 position 照真的時間走。
+    /// 虛擬機沒有音效裝置，MediaPlayer 不會前進，播放中的畫面驗不到（同編輯會議試聽的 debugMutePreview）
+    /// </summary>
+    Stopwatch? clock = null;
 
     public bool IsLoaded => loaded is not null;
     public bool IsMixing => mixed is not null;
     /// <summary>沒有可以出聲的裝置，錄音還沒交給 MediaPlayer</summary>
     public bool IsWaiting => waiting;
-    public bool IsPlaying => Get(() => player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing, false);
-    public double CurrentTime => waiting ? position : Get(() => player.PlaybackSession.Position.TotalSeconds, 0);
+    public bool IsPlaying => clock is { } c ? c.IsRunning : Get(() => player.PlaybackSession.PlaybackState == MediaPlaybackState.Playing, false);
+    public double CurrentTime => clock is { } c ? position + c.Elapsed.TotalSeconds * rate : waiting ? position : Get(() => player.PlaybackSession.Position.TotalSeconds, 0);
     public double Duration => Get(() => player.PlaybackSession.NaturalDuration.TotalSeconds, 0);
     public double Rate
     {
         get => rate;
         set
         {
+            if (clock is { IsRunning: true } c)
+            {
+                position = CurrentTime;
+                c.Restart();
+            }
             rate = value <= 0 ? 1 : value;
-            if (!waiting) Do(() => player.PlaybackSession.PlaybackRate = rate);
+            if (!waiting && clock is null) Do(() => player.PlaybackSession.PlaybackRate = rate);
         }
     }
 
@@ -47,6 +58,9 @@ public sealed class Player : IDisposable
     public event Action? StateChanged;
     /// <summary>換了位置（在 UI 執行緒）：播放列沒在播放時不會自己更新，要叫它</summary>
     public event Action? Moved;
+    /// <summary>跳了幾次、最後一次跳到幾秒（逐字稿分得出是跳過去的，還是播到下一句；同 Mac 的 Player.seeks）。換檔案後接回原本的位置不算</summary>
+    public int Seeks { get; private set; }
+    public double Sought { get; private set; }
     /// <summary>開始播放時（本機只留最近的錄音從最後一次用到算，M§127）</summary>
     public event Action? Played;
 
@@ -88,6 +102,7 @@ public sealed class Player : IDisposable
         Do(() => player.Source = null);
         DisposeMixed();
         loaded = path;
+        clock?.Reset();
         position = 0;
         SetAnchor(null);
         StateChanged?.Invoke();
@@ -115,6 +130,7 @@ public sealed class Player : IDisposable
     bool Ready()
     {
         if (loaded is not { } path) return false;
+        if (clock is not null) return true;
         if (opening is { } task)
         {
             opening = null;
@@ -142,6 +158,7 @@ public sealed class Player : IDisposable
         Do(player.Pause);
         Do(() => player.Source = null);
         DisposeMixed();
+        clock?.Reset();
         loaded = null;
         SetAnchor(null);
         StateChanged?.Invoke();
@@ -157,18 +174,22 @@ public sealed class Player : IDisposable
         mixed = null;
     }
 
-    /// <summary>anchor：紀錄的條目按了自己的時間點（M§101.2）；其他的跳轉（播放條、逐字稿、鍵盤、議題帶）不給，會清掉</summary>
-    public void Seek(double seconds, bool play = true, string? anchor = null)
+    /// <summary>
+    /// anchor：紀錄的條目按了自己的時間點（M§101.2）；其他的跳轉（播放條、逐字稿、鍵盤、議題帶）不給，會清掉。
+    /// restoring：換了檔案、接回原本的位置，不是使用者跳的
+    /// </summary>
+    public void Seek(double seconds, bool play = true, string? anchor = null, bool restoring = false)
     {
         if (!IsLoaded) return;
         var ready = Ready();
         SetAnchor(anchor);
         position = Math.Max(0, seconds);
-        if (ready) Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(position));
+        if (!restoring) (Seeks, Sought) = (Seeks + 1, position);
+        if (clock is { IsRunning: true } c) c.Restart();
+        else if (ready && clock is null) Do(() => player.PlaybackSession.Position = TimeSpan.FromSeconds(position));
         Moved?.Invoke();
         if (!play || !ready) return;
-        Do(player.Play);
-        Played?.Invoke();
+        Play();
     }
 
     public void Toggle()
@@ -176,12 +197,44 @@ public sealed class Player : IDisposable
         if (!IsLoaded || !Ready()) return;
         if (IsPlaying)
         {
-            Do(player.Pause);
+            Pause();
             return;
         }
-        Do(player.Play);
+        Play();
+    }
+
+    void Play()
+    {
+        if (clock is { } c)
+        {
+            c.Start();
+            StateChanged?.Invoke();
+        }
+        else Do(player.Play);
         Played?.Invoke();
     }
+
+    void Pause()
+    {
+        if (clock is { } c)
+        {
+            position = CurrentTime;
+            c.Reset();
+            StateChanged?.Invoke();
+        }
+        else Do(player.Pause);
+    }
+
+#if DEBUG
+    /// <summary>控制通道的 playerclock on|off：打開、關掉假播放（見 clock）</summary>
+    public void DebugClock(bool on)
+    {
+        if (on == (clock is not null)) return;
+        position = CurrentTime;
+        clock = on ? new Stopwatch() : null;
+        StateChanged?.Invoke();
+    }
+#endif
 
     public void Dispose()
     {

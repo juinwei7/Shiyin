@@ -148,6 +148,8 @@ public static partial class ControlPipe
                 host.Player.Seek(itemAt, false, args.Length > 2 ? args[2] : null);
                 return Ok;
             case "toggle": host.Player.Toggle(); return Ok;
+            // playerclock on|off：假的播放，不出聲、不用 MediaPlayer，照真的時間走（虛擬機沒有音效裝置，驗播放跟隨、播放頭用，design-windows §11.97）
+            case "playerclock" when args.Length > 1: host.Player.DebugClock(args[1] == "on"); return Ok;
             // audiooutput on|off|real：當成有、沒有可以出聲的裝置（虛擬機本來就沒有，驗接上裝置之後才把錄音交給播放器）
             case "audiooutput" when args.Length > 1:
                 Platform.AudioOutputs.DebugAvailable = args[1] switch { "on" => true, "off" => false, _ => null };
@@ -194,7 +196,7 @@ public static partial class ControlPipe
             // openlink <shiyin:…>：等於點了這個網址（AI 工具給的會議連結 shiyin://open?meeting=…&t=…，M§44.5）
             case "openlink" when args.Length > 1: { var link = args[1]; host.Post(() => App.Current.OpenLink(link)); } return Ok;
             // 待確認就地回答（R41，M§31.2）：reviewexpand <summary|decisions|actionItems|openQuestions|topic|custom|person> <位置> [第二個位置]（- 收合）；
-            // reviewsubmit（送目前的草稿）；reviewskipall（全部略過）；review <答案 JSON：{"0":"答案"}> <略過的題號，逗號分隔>（直接送 SubmitReview）
+            // reviewsubmit（送目前的草稿）；reviewskipall（全部略過）；review <會議 id> <答案 JSON：{"0":"答案"}> <略過的題號，逗號分隔>（直接送 SubmitReview）
             case "reviewexpand" when args.Length > 1 && main is not null:
             {
                 var a = args.Length > 2 && int.TryParse(args[2], out var x) ? x : 0;
@@ -848,6 +850,8 @@ public static partial class ControlPipe
                 ["loaded"] = host.Player.IsLoaded, ["waiting"] = host.Player.IsWaiting, ["mixing"] = host.Player.IsMixing, ["playing"] = host.Player.IsPlaying, ["time"] = host.Player.CurrentTime, ["duration"] = host.Player.Duration,
                 ["anchor"] = host.Player.Anchor ?? "",
             },
+            // 逐字稿的播放跟隨（design-windows §11.97）：正在播的那一句、看不看得到、「回到播放位置」出現了沒
+            ["follow"] = main?.TranscriptTab.DebugFollow is { } follow ? new JsonObject { ["playing"] = follow.Playing, ["shown"] = follow.Shown, ["away"] = follow.Away } : null,
             ["topicRanges"] = new JsonArray([.. (main?.State.Detail is { Notes: { } topicNotes } topicDetail
                 ? MindMap.TopicRanges(topicNotes, Math.Max(host.Player.Duration, topicDetail.Meeting.DurationSeconds ?? 0), MindMap.TopicLabel(MeetingLanguages.Interface))
                 : []).Select(r => (JsonNode)new JsonObject { ["branch"] = r.Branch, ["title"] = r.Title, ["start"] = r.Start, ["end"] = r.End })]),

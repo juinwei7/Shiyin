@@ -130,7 +130,7 @@ public sealed class MainState
             var (time, playing) = (host.Player.CurrentTime, host.Player.IsPlaying);
             host.Player.Unload();
             ReloadDetail(forceAudio: true);
-            if (time > 0 || playing) host.Player.Seek(time, playing);
+            if (time > 0 || playing) host.Player.Seek(time, playing, restoring: true);
             Changed?.Invoke();
         });
         // 分割會議、永久刪除要換掉或刪掉錄音檔（design-windows §11.23）：正在播的那場先放掉檔案。

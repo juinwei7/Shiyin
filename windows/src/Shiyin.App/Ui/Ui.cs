@@ -237,6 +237,25 @@ public static class Ui
     }
 
     /// <summary>
+    /// 浮在內容右下角的按鈕（「回到最新」「回到播放位置」），一開始收著，出現、收起用外面這一塊的 Visibility。
+    /// 平台按鈕的底是半透明的（深色只有 6%），直接疊在內容上，後面的字會透出來跟按鈕的字疊在一起，所以墊一塊實心底。
+    /// 底色用平台的主題資源（淺色白、深色 #2C2C2C、對比主題是視窗的底色），跟按鈕的字一起換；不用 Surface：元件拿下來再放回去之後
+    /// 就收不到 ActualThemeChanged 了（錄音中看別場再回來、換成深色，白字在白底上，2026-12-29 虛擬機）
+    /// </summary>
+    public static Border Floating(Button button)
+    {
+        var root = (Border)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+            "<Border xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" Background=\"{ThemeResource SolidBackgroundFillColorQuarternaryBrush}\" />");
+        root.Child = button;
+        root.CornerRadius = new CornerRadius(4);
+        root.Margin = new Thickness(12);
+        root.HorizontalAlignment = HorizontalAlignment.Right;
+        root.VerticalAlignment = VerticalAlignment.Bottom;
+        root.Visibility = Visibility.Collapsed;
+        return root;
+    }
+
+    /// <summary>
     /// 計時器、UI 執行緒回呼裡的例外：WinUI 不會走 UnhandledException，直接結束程式（CoreMessagingXP 0xc000027b）。
     /// 接住、寫進 log（同 AppHost.Post）
     /// </summary>
