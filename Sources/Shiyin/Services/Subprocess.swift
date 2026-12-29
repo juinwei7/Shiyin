@@ -37,6 +37,9 @@ final class Subprocess: @unchecked Sendable {
     private var timedOut = false
     private var cancelled = false
     private var resumed = false
+    /// 寫標準輸入照順序來；大的輸入（圖片）會等子程序讀，不佔別的執行緒
+    private let inputQueue = DispatchQueue(label: "com.weiwei.shiyin.subprocess.input")
+    private var inputHandle: FileHandle?
 
     /// 子程序結束後等管線讀完的時間（design §20.14）：孫程序還開著 stdout、stderr 時管線不會關，
     /// 等到這麼久就用已經讀到的回去，不然整理會卡到孫程序結束
@@ -49,18 +52,31 @@ final class Subprocess: @unchecked Sendable {
         if let directory { process.currentDirectoryURL = directory }
     }
 
-    /// 這個 Task 被取消時會結束子程序（回來的是被訊號結束的結果，呼叫端照原本的方式看 `Task.isCancelled`）
-    func run(input: Data? = nil, timeout: TimeInterval? = nil,
+    /// 這個 Task 被取消時會結束子程序（回來的是被訊號結束的結果，呼叫端照原本的方式看 `Task.isCancelled`）。
+    /// keepsInputOpen：寫完 input 不關標準輸入，之後用 `write` 再寫、`closeInput` 關掉（一問一答的 `codex app-server`，design §149.2）
+    func run(input: Data? = nil, keepsInputOpen: Bool = false, timeout: TimeInterval? = nil,
              onLine: (@Sendable (String) -> Void)? = nil) async throws -> SubprocessResult {
         try await withTaskCancellationHandler {
-            try await start(input: input, timeout: timeout, onLine: onLine)
+            try await start(input: input, keepsInputOpen: keepsInputOpen, timeout: timeout, onLine: onLine)
         } onCancel: {
             lock.withLock { cancelled = true }
             terminate()
         }
     }
 
-    private func start(input: Data?, timeout: TimeInterval?,
+    /// 再寫一段到標準輸入（`keepsInputOpen` 時）；子程序已經結束就什麼都不做
+    func write(_ data: Data) {
+        inputQueue.async { try? self.inputHandle?.write(contentsOf: data) }
+    }
+
+    func closeInput() {
+        inputQueue.async {
+            try? self.inputHandle?.close()
+            self.inputHandle = nil
+        }
+    }
+
+    private func start(input: Data?, keepsInputOpen: Bool, timeout: TimeInterval?,
                        onLine: (@Sendable (String) -> Void)?) async throws -> SubprocessResult {
         self.onLine = onLine
         let outPipe = Pipe(), errPipe = Pipe()
@@ -126,10 +142,9 @@ final class Subprocess: @unchecked Sendable {
             if let input, let inPipe {
                 // 子程序先結束時寫入只回傳錯誤，不送 SIGPIPE（design §20.1）
                 _ = fcntl(inPipe.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
-                DispatchQueue.global().async {
-                    try? inPipe.fileHandleForWriting.write(contentsOf: input)
-                    try? inPipe.fileHandleForWriting.close()
-                }
+                inputQueue.async { self.inputHandle = inPipe.fileHandleForWriting }
+                write(input)
+                if !keepsInputOpen { closeInput() }
             }
             if let timeout {
                 DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { [weak self] in

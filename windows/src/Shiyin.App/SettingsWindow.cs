@@ -409,7 +409,7 @@ public sealed class SettingsWindow : Window
                     // 使用者按了「重新檢查」、查到已登入就測一次（R45.3）；打開設定頁時的自動檢查不測（不花額度）
                     // 剛裝好的也重畫：選單的「沒有安裝」、「模型」旁邊的「選擇」要跟著變
                     if (userInitiated && (wasMissing || result is { LoggedIn: true })) { autoTest = result is { LoggedIn: true }; Show(); return; }
-                    status.Text = result is null ? L.T("已安裝，看不出登入狀態") : result.LoggedIn ? L.F("已登入 %@", result.Detail) : L.T("沒有登入");
+                    status.Text = result is null ? L.T("已安裝，看不出登入狀態") : !result.LoggedIn ? L.T("沒有登入") : result.Detail.Length == 0 ? L.T("已登入") : L.F("已登入 %@", result.Detail);
                     status.Foreground = result is null ? Ui.Secondary : result.LoggedIn ? Ui.Celadon : Ui.Danger;
                     login.Visibility = result is { LoggedIn: false } ? Visibility.Visible : Visibility.Collapsed;
                 }
@@ -420,7 +420,12 @@ public sealed class SettingsWindow : Window
                 }
             }
             Check(false);
-            column.Children.Add(Ui.Row(8, Ui.Text(L.T("狀態"), 13), status, login, Ui.IconButton(Symbol.Refresh, L.T("重新檢查登入狀態"), () => Check(true))));
+            // 說明長的時候換行（英文的「沒有安裝」會把按鈕擠出畫面）；靠左排，短的時候按鈕還是緊跟在文字後面
+            var label = Ui.Text(L.T("狀態"), 13);
+            label.VerticalAlignment = status.VerticalAlignment = VerticalAlignment.Center;
+            var state = Ui.Bar(label, status, Ui.Row(8, login, Ui.IconButton(Symbol.Refresh, L.T("重新檢查登入狀態"), () => Check(true))));
+            state.HorizontalAlignment = HorizontalAlignment.Left;
+            column.Children.Add(state);
             if (desktopApp is not null)
                 column.Children.Add(Ui.Caption(L.F("使用 %@ 附的 codex（這台電腦沒有另外安裝 Codex CLI）", desktopApp)));
         }
@@ -584,7 +589,10 @@ public sealed class SettingsWindow : Window
                 catch (Exception e) { Log.Error($"summarizer test failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
             }
             test.Click += (_, _) => RunTest();
-            column.Children.Add(Ui.Row(10, test, result));
+            // 橫的 StackPanel 不換行，失敗的說明（加上工具自己的訊息）會被切掉
+            test.VerticalAlignment = VerticalAlignment.Top;
+            result.VerticalAlignment = VerticalAlignment.Center;
+            column.Children.Add(Ui.Bar(test, result, null, spacing: 10));
             if (autoTest) { autoTest = false; RunTest(); }
         }
         var auto = Ui.Toggle(L.T("轉錄完成後自動整理成會議紀錄"), S.AutoSummarize, on => S.Set(AppSettings.AutoSummarizeKey, on));
@@ -670,7 +678,7 @@ public sealed class SettingsWindow : Window
         SummarizerProblemKind.EnterpriseSignedOut => host.Enterprise.Named(L.T("公司的伺服器還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"),
             L.T("拾音雲端還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。")),
         SummarizerProblemKind.EnterpriseNoModels => L.T("公司的伺服器還沒有提供整理用的模型：請管理者在伺服器後台的「整理模型」加上模型。"),
-        _ => L.F("上次整理失敗：%@。改好設定，或按「測試整理工具」成功之後，才會再自動整理。", L.Ui(problem!.Detail.TrimEnd('。', '.', ' '))),
+        _ => L.F("上次整理失敗：%@。改好設定，或按「測試整理工具」成功之後，才會再自動整理。", L.Ui(LLMException.Reason(problem!.Detail).TrimEnd('。', '.', ' '))),
     };
 
     string Privacy(LLMProvider provider) => provider switch

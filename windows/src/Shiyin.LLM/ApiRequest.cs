@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -11,9 +9,16 @@ namespace Shiyin.LLM;
 /// <summary>API 整理工具共用的 HTTP 送出與錯誤處理（M§8.4、§19.1、§21.14）</summary>
 public static class ApiRequest
 {
+    /// <summary>Message：錯誤回應裡的訊息，沒有的話是回應開頭的原文；只給使用者看，不拿來判斷（R180）</summary>
     public sealed record Response(int Status, JsonNode? Body, string Message)
     {
         public JsonObject Object => Body as JsonObject ?? [];
+        /// <summary>錯誤的代號（M§149.3）：error 的 code、type、status，和 details 裡的 reason</summary>
+        public IReadOnlySet<string> Codes { get; init; } = new HashSet<string>();
+        /// <summary>伺服器在回應裡說幾秒後再試（Google 的 details[].retryDelay）</summary>
+        public double? RetryDelay { get; init; }
+        /// <summary>滿的是一天的用量（Google 的 details[].violations[].quotaId）：等一下不會好，RetryDelay 這時也不準</summary>
+        public bool DailyLimit { get; init; }
     }
 
     /// <summary>網路錯誤重試前等的時間：測試可以改短</summary>
@@ -22,6 +27,8 @@ public static class ApiRequest
     public static TimeSpan[] RetryDelays { get; set; } = [TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(30)];
     /// <summary>伺服器的 retry-after 最多照它等這麼久</summary>
     public static double MaxRetryAfterSeconds { get; set; } = 60;
+    /// <summary>429 說要等超過這麼久（三次、每次最多 60 秒）就不試了</summary>
+    const double HopelessSeconds = 3 * 60;
     /// <summary>重試時寫一行 log（這個專案沒有 Log，AppHost 接到 Services 的 Log.Info）；只寫狀態碼、次數、秒數</summary>
     public static Action<string>? LogInfo { get; set; }
 
@@ -49,20 +56,22 @@ public static class ApiRequest
         /// <summary>連線出錯：等多久再送；null 是不重試</summary>
         public TimeSpan? DelayAfter(Exception e)
         {
-            if (networkRetried || !IsRetryable(e)) return null;
+            if (networkRetried || !NetworkStatus.IsUnreachable(e)) return null;
             networkRetried = true;
             LogInfo?.Invoke($"API {label} retry after network error {e.GetType().Name}");
             return NetworkRetryDelay;
         }
 
         /// <summary>伺服器的答覆：等多久再送；null 是照這個答覆處理。
-        /// 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試</summary>
+        /// 429 是帳戶沒有額度、一天的用量用完時，等一下不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試</summary>
         public TimeSpan? DelayAfter(Response response, string? retryAfter)
         {
-            if (busyRetries >= busyLimit || !RetryableStatuses.Contains(response.Status) || IsNoCredit(response) || HasServerKind(response)) return null;
-            var asked = double.TryParse(retryAfter, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var seconds)
-                && seconds > 0 ? Math.Min(MaxRetryAfterSeconds, seconds) : 0;
-            var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, asked);
+            if (busyRetries >= busyLimit || !RetryableStatuses.Contains(response.Status) || IsNoCredit(response) || response.DailyLimit
+                || HasServerKind(response)) return null;
+            var asked = Math.Max(Seconds(retryAfter), response.RetryDelay ?? 0);
+            // 用太多，而且它說要等的時間比三次加起來還久：一定等不到，直接回失敗
+            if (response.Status == 429 && asked > HopelessSeconds) return null;
+            var wait = Math.Max(RetryDelays[busyRetries].TotalSeconds, Math.Min(MaxRetryAfterSeconds, asked));
             busyRetries++;
             LogInfo?.Invoke($"API {label} retry {busyRetries} after HTTP {response.Status}, wait {wait:0}s");
             return TimeSpan.FromSeconds(wait);
@@ -174,34 +183,39 @@ public static class ApiRequest
     }
 
     /// <summary>公司的伺服器、拾音雲端自己的錯誤（M§36.2 的 {"error": {"kind", …}}）：只看有沒有</summary>
-    static bool HasServerKind(Response response) => (response.Object["error"] as JsonObject)?["kind"] is JsonValue kind && kind.TryGetValue<string>(out _);
+    internal static bool HasServerKind(Response response) => (response.Object["error"] as JsonObject)?["kind"] is JsonValue kind && kind.TryGetValue<string>(out _);
 
-    /// <summary>網路暫時出錯（逾時、斷線、連不到主機、DNS）才重試</summary>
-    static bool IsRetryable(Exception e) => e switch
-    {
-        OperationCanceledException => true,
-        HttpRequestException { InnerException: SocketException s } => s.SocketErrorCode is SocketError.TimedOut or SocketError.ConnectionRefused
-            or SocketError.ConnectionReset or SocketError.ConnectionAborted or SocketError.HostNotFound or SocketError.HostUnreachable
-            or SocketError.NetworkUnreachable or SocketError.NetworkDown or SocketError.TryAgain,
-        HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError or HttpRequestError.NameResolutionError } => true,
-        _ => false,
-    };
-
-    static Response Parse(byte[] data, int status)
+    internal static Response Parse(byte[] data, int status)
     {
         JsonNode? parsed = null;
         try { parsed = JsonNode.Parse(data); } catch (JsonException) { }
         // Gemini 的 Interactions API 把錯誤包在陣列裡：[{"error": {...}}]（M§19.2）
         var error = (parsed as JsonObject)?["error"] as JsonObject ?? ((parsed as JsonArray)?.FirstOrDefault() as JsonObject)?["error"] as JsonObject;
-        var message = error?["message"]?.GetValue<string>() ?? Encoding.UTF8.GetString(data, 0, Math.Min(300, data.Length));
-        return new Response(status, parsed, message);
+        var message = Text(error?["message"]) ?? Encoding.UTF8.GetString(data, 0, Math.Min(300, data.Length));
+        var details = (error?["details"] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+        // xAI 的代號在最外層：{"code": "invalid-argument", "error": "一句話"}（M§149.3）
+        var source = error ?? parsed as JsonObject;
+        var codes = new[] { "code", "type", "status" }.Select(k => Text(source?[k])).Concat(details.Select(d => Text(d["reason"]))).OfType<string>();
+        // Google 的 QuotaFailure：滿的是哪一種額度，例如 GenerateRequestsPerDayPerProjectPerModel-FreeTier
+        var quotas = details.SelectMany(d => d["violations"] as JsonArray ?? []).OfType<JsonObject>().Select(v => Text(v["quotaId"])).OfType<string>();
+        // 「34s」「34.07s」
+        var delays = details.Select(d => Text(d["retryDelay"])).Where(t => t?.EndsWith('s') == true).Select(t => Seconds(t![..^1])).ToList();
+        return new Response(status, parsed, message)
+        {
+            Codes = codes.ToHashSet(), RetryDelay = delays.Count > 0 ? delays.Max() : null,
+            DailyLimit = quotas.Any(q => q.Contains("PerDay", StringComparison.Ordinal)),
+        };
     }
 
-    static bool IsNoCredit(Response r)
-    {
-        var message = r.Message.ToLowerInvariant();
-        return r.Status == 429 && new[] { "credit", "quota", "billing" }.Any(message.Contains);
-    }
+    static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>秒數；看不懂、不是正的都是 0</summary>
+    static double Seconds(string? text) =>
+        double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var s) && s > 0 ? s : 0;
+
+    /// <summary>帳戶沒有額度（要加值，等多久都不會好）：HTTP 402、OpenAI 的 insufficient_quota、Anthropic 的 billing_error。
+    /// Gemini 一分鐘用太多是 429 RESOURCE_EXHAUSTED，等一下就好，不算</summary>
+    static bool IsNoCredit(Response r) => r.Status == 402 || r.Codes.Contains("insufficient_quota") || r.Codes.Contains("billing_error");
 
     /// <summary>
     /// 企業伺服器自己的錯誤（M§36.2 的 {"error": {"kind", "message"}}）：只用伺服器的訊息（R51.6）；
@@ -221,19 +235,23 @@ public static class ApiRequest
         };
     }
 
-    public static LLMException Error(Response r, string provider)
+    /// <summary>note：接在後面另起一行的說明；keyRejected：呼叫的人已經確定是 key 的問題（回 400、代號只說參數不對的服務）</summary>
+    public static LLMException Error(Response r, string provider, string? note = null, bool keyRejected = false)
     {
         var status = r.Status;
-        // Gemini 的 key 錯誤是 HTTP 400 加上「API key not valid」
-        var keyProblem = status == 401 || (status == 400 && r.Message.Contains("API key", StringComparison.OrdinalIgnoreCase));
+        // Gemini 的 key 錯誤是 HTTP 400，代號 API_KEY_INVALID
+        var keyProblem = keyRejected || status == 401 || r.Codes.Contains("API_KEY_INVALID");
+        // 額度用完（等多久都不會好，要加值）和短時間內用太多是兩件事
         var noCredit = IsNoCredit(r);
         var hint = keyProblem ? L.T("（API key 錯誤或已失效）")
             : noCredit ? L.T("（帳戶沒有額度，要到服務的網站加值）")
+            : r.DailyLimit ? L.T("（今天的用量用完了，明天再試，或換一個模型）")
             : status == 429 ? L.T("（超過用量限制，請稍後再試）") : "";
-        var text = L.F("%@ 回傳 HTTP %lld%@：%@", provider, (long)status, hint, r.Message);
+        var text = L.F("%@ 回傳 HTTP %lld%@：%@", provider, (long)status, hint, r.Message) + (note is null ? "" : "\n" + note);
         // 設定問題和用量上限分開（M§34.4）：key 錯誤或沒權限要改設定，429 等一下或加值
-        if (keyProblem || status == 403) return LLMException.Rejected(text);
-        if (status == 429) return LLMException.Limited(text);
+        if (keyProblem) return LLMException.Rejected(text);
+        if (noCredit || status == 429) return LLMException.Limited(text);
+        if (status == 403) return LLMException.Rejected(text);
         return LLMException.Failed(text, FailureCauses.Http(status));
     }
 

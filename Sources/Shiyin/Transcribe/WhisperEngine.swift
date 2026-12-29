@@ -28,7 +28,7 @@ enum WhisperError: LocalizedError {
         switch self {
         case .modelMissing: return String(localized: "還沒有下載轉錄模型，請到設定 → 模型與空間下載")
         case .loadFailed: return String(localized: "轉錄模型載入失敗，模型檔可能已損壞，請到設定重新下載")
-        case .failed(let code): return String(localized: "轉錄失敗（whisper 錯誤代碼 \(code)）")
+        case .failed(let code): return String(localized: "轉錄到一半停下來了，請再試一次（whisper 錯誤代碼 \(code)）")
         case .cancelled: return String(localized: "已取消")
         case .empty: return String(localized: "錄音裡沒有辨識到任何語音")
         }

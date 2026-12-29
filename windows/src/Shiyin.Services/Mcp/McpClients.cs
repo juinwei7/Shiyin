@@ -153,6 +153,17 @@ public static class McpConfigFile
 
     public static bool Contains(JsonObject root) => root["mcpServers"] is JsonObject servers && servers.ContainsKey(McpSetup.ServerName);
 
+    /// <summary>codex mcp list --json 的清單裡沒有拾音（清單看不懂不算沒有）</summary>
+    public static bool ListLacksShiyin(string output)
+    {
+        try
+        {
+            return JsonNode.Parse(output) is JsonArray list && !list.Any(s => (s as JsonObject)?["name"] is JsonValue v
+                && v.TryGetValue<string>(out var name) && name == McpSetup.ServerName);
+        }
+        catch (JsonException) { return false; }
+    }
+
     public static void Add(JsonObject root, JsonObject entry)
     {
         if (root["mcpServers"] is not JsonObject servers) root["mcpServers"] = servers = [];

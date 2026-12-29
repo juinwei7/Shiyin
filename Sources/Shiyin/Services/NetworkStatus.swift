@@ -32,4 +32,21 @@ enum NetworkStatus {
         start()
         return offline.withLock { $0 }
     }
+
+    /// 系統說連不到的錯誤碼：沒有網路、找不到主機、連不上、逾時、斷線
+    static let unreachableCodes: Set<URLError.Code> = [.notConnectedToInternet, .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost,
+                                                       .timedOut, .networkConnectionLost]
+
+    /// 現在連不連得到這個網址：任何 HTTP 回應都算連得到，不下載內容
+    static func reaches(_ url: URL, timeout: TimeInterval = 8) async -> Bool {
+        if isOffline { return false }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
+        request.httpMethod = "HEAD"
+        do {
+            _ = try await URLSession.shared.data(for: request)
+            return true
+        } catch {
+            return !((error as? URLError).map { unreachableCodes.contains($0.code) } ?? false)
+        }
+    }
 }

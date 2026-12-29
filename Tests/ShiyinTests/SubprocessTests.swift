@@ -35,6 +35,20 @@ final class SubprocessTests: ShiyinTestCase {
         guard case SubprocessError.timeout? = thrown else { return XCTFail("要丟出逾時，拿到 \(String(describing: thrown))") }
     }
 
+    /// 輸入開著：收到回答再寫下一句，關掉輸入子程序才結束（一問一答，design §149.2）
+    func testKeepsInputOpen() async throws {
+        let process = Subprocess(shell, ["-c", "while read -r line; do echo \"got $line\"; done; echo bye"], environment: [:])
+        let result = try await process.run(input: Data("1\n".utf8), keepsInputOpen: true, timeout: 10) { line in
+            if line == "got 1" { process.write(Data("2\n".utf8)) }
+            if line == "got 2" { process.closeInput() }
+        }
+        XCTAssertTrue(result.succeeded)
+        XCTAssertEqual(String(decoding: result.stdout, as: UTF8.self), "got 1\ngot 2\nbye\n")
+        // 結束之後再寫：什麼都不做、不會當掉
+        process.write(Data("3\n".utf8))
+        process.closeInput()
+    }
+
     /// 取消 Task 會結束子程序
     func testCancellationTerminates() async throws {
         let process = Subprocess(shell, ["-c", "exec sleep 20"], environment: [:])

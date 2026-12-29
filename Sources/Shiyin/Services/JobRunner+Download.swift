@@ -41,7 +41,8 @@ extension JobRunner {
         wake()
     }
 
-    /// 網站：先確定 yt-dlp 在、夠新，再下載；可能是 yt-dlp 太舊的錯誤強制檢查一次新版，有新版就換上再試（design §131.3）
+    /// 網站：先確定 yt-dlp 在、夠新，再下載；失敗時強制檢查一次新版（網站改了、yt-dlp 太舊最常見），有新版就換上再試，
+    /// 還是失敗才問原因（design §131.3、§149.5）
     private func downloadFromSite(_ url: URL, job: Job, into work: URL, lane: JobLane) async throws -> URL {
         do {
             try await MediaTool.ensureReady()
@@ -51,11 +52,16 @@ extension JobRunner {
         try Task.checkCancellation()
         do {
             return try await downloadWithTool(url, into: work, lane: lane)
-        } catch let failure as MediaTool.ToolFailure where failure.retryable && isStillRunning(job) {
-            guard (try? await MediaTool.ensureReady(force: true)) == true else { throw failure }
+        } catch var failure as MediaTool.ToolFailure {
             try Task.checkCancellation()
-            log.info("download \(job.id ?? 0): retry with updated yt-dlp")
-            return try await downloadWithTool(url, into: work, lane: lane)
+            if (try? await MediaTool.ensureReady(force: true)) == true {
+                try Task.checkCancellation()
+                log.info("download \(job.id ?? 0): retry with updated yt-dlp")
+                do { return try await downloadWithTool(url, into: work, lane: lane) }
+                catch let again as MediaTool.ToolFailure { failure = again }
+                try Task.checkCancellation()
+            }
+            throw MediaImport.Failure.message(await MediaTool.diagnose(url) ?? MediaTool.unexplained(failure.stderr))
         }
     }
 
@@ -75,7 +81,7 @@ extension JobRunner {
         guard (200..<300).contains(response.status) else {
             throw MediaImport.Failure.message(response.status == 404 || response.status == 410
                                               ? String(localized: "找不到這個檔案（網址可能失效了）")
-                                              : String(localized: "下載失敗（HTTP \(response.status)）"))
+                                              : String(localized: "伺服器回傳 HTTP \(response.status)，請稍後再試"))
         }
         if let type = response.mimeType, type.hasPrefix("text/") {
             throw MediaImport.Failure.message(String(localized: "這個網址是網頁，不是音檔或影片"))
@@ -95,12 +101,12 @@ extension JobRunner {
                 case nil: break
                 }
             }
-        guard result.succeeded else { throw MediaTool.failure(result.stderr) }
+        guard result.succeeded else { throw MediaTool.ToolFailure(stderr: result.stderr) }
         // 沒印出路徑時（舊版 yt-dlp），找暫存資料夾裡的 media.*
         if let file = path.withLock({ $0 }), FileManager.default.fileExists(atPath: file) { return URL(fileURLWithPath: file) }
         if let file = try FileManager.default.contentsOfDirectory(at: work, includingPropertiesForKeys: nil)
             .first(where: { $0.lastPathComponent.hasPrefix("media.") && $0.pathExtension != "part" }) { return file }
-        throw MediaImport.Failure.message(String(localized: "下載失敗：找不到下載的檔案"))
+        throw MediaImport.Failure.message(String(localized: "找不到下載的檔案"))
     }
 
     /// 背景回呼的進度：整數百分比變了才回主執行緒（URLSession、yt-dlp 的回呼比 1% 密得多，design §131.5）

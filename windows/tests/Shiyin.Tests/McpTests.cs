@@ -346,22 +346,37 @@ public sealed class McpTests : IDisposable
         var r = await McpSetup.RemoveFromCli(McpClient.ClaudeCode, tool, runner);
         Assert.True(r.Ok, r.Message);
         Assert.Equal(["mcp|get|shiyin", "mcp|remove|--scope|user|shiyin", "mcp|remove|shiyin"], File.ReadAllLines(log));
-        // 已經不在：remove、get 都失敗 → 當成移除好了
-        File.WriteAllText(script, "#!/bin/sh\necho 'No MCP server named shiyin' >&2\nexit 1\n");
+        // 已經不在（M§149.6）：Codex 看 mcp list --json 的清單，Claude Code 看 mcp get 失敗而且設定檔裡沒有；CLI 印什麼字都不看
+        void Fake(string body) => File.WriteAllText(script, "#!/bin/sh\n" + body + "\n");
+        async Task<McpSetup.Outcome> Remove(McpClient client) => await McpSetup.RemoveFromCli(client, tool, runner);
+        Fake("case \"$2\" in list) echo '[{\"name\":\"gh\"}]'; exit 0;; esac\necho 'odd words' >&2\nexit 1");
         Assert.Equal(McpClientStatus.NotAdded, (await McpSetup.CliStatus(tool, runner)).Status);
-        Assert.True((await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner)).Ok);
+        Assert.True((await Remove(McpClient.Codex)).Ok);
         // 還在卻移除不了：寫原因
-        File.WriteAllText(script, "#!/bin/sh\ncase \"$2\" in get) exit 0;; esac\necho 'permission denied' >&2\nexit 1\n");
-        r = await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner);
+        Fake("case \"$2\" in list) echo '[{\"name\":\"shiyin\"}]'; exit 0;; esac\necho 'permission denied' >&2\nexit 1");
+        r = await Remove(McpClient.Codex);
         Assert.False(r.Ok);
         Assert.EndsWith("permission denied", r.Message);
-        // CLI 自己壞掉（每個指令都失敗、沒說找不到）：不能說移除好了（最後一輪 code review）
-        File.WriteAllText(script, "#!/bin/sh\necho 'SyntaxError: config file is corrupted' >&2\nexit 1\n");
-        r = await McpSetup.RemoveFromCli(McpClient.ClaudeCode, tool, runner);
-        Assert.False(r.Ok);
-        Assert.EndsWith("corrupted", r.Message);
-        // remove 失敗、get 也逾時（不知道還在不在）：不能說移除好了（第一次 code review）
-        File.WriteAllText(script, "#!/bin/sh\ncase \"$2\" in get) sleep 30;; esac\necho 'busy' >&2\nexit 1\n");
+        // 清單讀不到（CLI 自己壞掉、舊版沒有 --json）：不能說移除好了
+        Fake("echo 'No MCP server named shiyin' >&2\nexit 1");
+        Assert.False((await Remove(McpClient.Codex)).Ok);
+        Fake("case \"$2\" in list) echo 'No MCP servers configured yet.'; exit 0;; esac\nexit 1");
+        Assert.False((await Remove(McpClient.Codex)).Ok);
+        // Claude Code：設定檔裡沒有拾音、沒有設定檔都是已經不在；還有、讀不懂都不算
+        var config = Path.Combine(dir, "claude-config");
+        Directory.CreateDirectory(config);
+        tool = tool with { Environment = new Dictionary<string, string> { ["CLAUDE_CONFIG_DIR"] = config } };
+        Fake("echo 'odd words' >&2\nexit 1");
+        Assert.True((await Remove(McpClient.ClaudeCode)).Ok);
+        foreach (var (text, ok) in new[] { ("""{"mcpServers":{"gh":{}}}""", true), ("{}", true), ("""{"mcpServers":{"shiyin":{}}}""", false), ("{ broken", false) })
+        {
+            File.WriteAllText(Path.Combine(config, ".claude.json"), text);
+            r = await Remove(McpClient.ClaudeCode);
+            Assert.Equal(ok, r.Ok);
+            if (!ok) Assert.EndsWith("odd words", r.Message);
+        }
+        // remove 失敗、清單也逾時（不知道還在不在）：不能說移除好了（第一次 code review）
+        Fake("case \"$2\" in list) sleep 30;; esac\necho 'busy' >&2\nexit 1");
         Assert.False((await McpSetup.RemoveFromCli(McpClient.Codex, tool, runner, TimeSpan.FromSeconds(1))).Ok);
         // 問不出來時畫面照舊（第三輪 code review）
         var unknown = new McpClientState(McpClientStatus.Unknown);

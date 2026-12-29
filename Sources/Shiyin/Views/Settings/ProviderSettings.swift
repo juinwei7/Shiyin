@@ -69,7 +69,8 @@ struct ProviderSettings: View {
                         } else if checkingLogin {
                             Text("檢查登入狀態…").foregroundStyle(.secondary)
                         } else if let login {
-                            Text(login.loggedIn ? String(localized: "已登入 \(login.detail)") : String(localized: "沒有登入"))
+                            Text(!login.loggedIn ? String(localized: "沒有登入")
+                                 : login.detail.isEmpty ? String(localized: "已登入") : String(localized: "已登入 \(login.detail)"))
                                 .foregroundStyle(login.loggedIn ? Color.celadon : Color.red)
                             if !login.loggedIn {
                                 // 桌面版附的 codex：打開那個 app 登入（R55.3）
@@ -170,6 +171,7 @@ struct ProviderSettings: View {
                         if let testResult {
                             Text(testResult.message)
                                 .foregroundStyle(testResult.ok ? Color.celadon : Color.red)
+                                .multilineTextAlignment(.leading)   // LabeledContent 預設靠右，兩段的說明會很亂
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                         Button(testing ? "測試中…" : "測試整理工具") { Task { await test() } }
@@ -291,8 +293,8 @@ struct ProviderSettings: View {
         case .enterpriseSignedOut?: return EnterpriseServer.named(String(localized: "公司的伺服器還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"),
                                                                   cloud: String(localized: "拾音雲端還沒登入或登入已失效：到「帳號」那一頁登入。設定好之前不會自動整理。"))
         case .enterpriseNoModels?: return String(localized: "公司的伺服器還沒有提供整理用的模型：請管理者在伺服器後台的「整理模型」加上模型。")
-        case .paused(_, let detail)?:
-            let reason = MeetingLanguage.uiStored(detail.trimmingCharacters(in: CharacterSet(charactersIn: "。. ")))   // l10n-skip
+        case .paused(_, let detail, _)?:
+            let reason = MeetingLanguage.uiStored(LLMError.reason(detail).trimmingCharacters(in: CharacterSet(charactersIn: "。. ")))   // l10n-skip
             return String(localized: "上次整理失敗：\(reason)。改好設定，或按「測試整理工具」成功之後，才會再自動整理。")
         }
     }

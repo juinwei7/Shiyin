@@ -148,14 +148,14 @@ enum MCPConfigFile {
         return root
     }
 
-    /// 同一個物件裡有重複的鍵：JSONSerialization 留第一個，那些工具（JavaScript）用最後一個，寫回去會丟掉真正在用的那份，
-    /// 當成看不懂、不動它（第一次 code review）。只在 JSONSerialization 讀得懂之後叫（格式是對的）
-    /// CLI 的 `mcp get` 失敗時，輸出是不是在說「沒有這個名字的伺服器」（只有這種才算已經移除；
-    /// CLI 自己壞掉的錯誤，例如 config file not found、node: not found 不算）
-    static func saysNotFound(_ output: String) -> Bool {
-        output.lowercased().contains("no mcp server")
+    /// `codex mcp list --json` 的清單裡沒有拾音（清單看不懂不算沒有）
+    static func listLacksShiyin(_ output: Data) -> Bool {
+        guard let list = try? JSONSerialization.jsonObject(with: output) as? [[String: Any]] else { return false }
+        return !list.contains { $0["name"] as? String == MCPSetup.serverName }
     }
 
+    /// 同一個物件裡有重複的鍵：JSONSerialization 留第一個，那些工具（JavaScript）用最後一個，寫回去會丟掉真正在用的那份，
+    /// 當成看不懂、不動它（第一次 code review）。只在 JSONSerialization 讀得懂之後叫（格式是對的）
     static func hasDuplicateKeys(_ data: Data) -> Bool {
         let bytes = [UInt8](data)
         let quote = UInt8(ascii: "\""), backslash = UInt8(ascii: "\\"), colon = UInt8(ascii: ":")

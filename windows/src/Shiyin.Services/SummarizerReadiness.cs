@@ -7,8 +7,8 @@ namespace Shiyin.Services;
 /// <summary>EnterpriseSignedOut：整理工具選「公司」，但還沒登入企業伺服器或登入失效；EnterpriseNoModels：已登入但伺服器還沒有整理用的模型（R51.3）</summary>
 public enum SummarizerProblemKind { NotChosen, Off, NotInstalled, NotLoggedIn, MissingKey, Incomplete, EnterpriseSignedOut, EnterpriseNoModels, Paused }
 
-/// <summary>Detail：暫停時是那次失敗的說明</summary>
-public sealed record SummarizerProblem(SummarizerProblemKind Kind, LLMProvider Provider, string Detail = "")
+/// <summary>Detail：暫停時是那次失敗的說明；NeedsLogin：那次是沒登入（M§149.4）</summary>
+public sealed record SummarizerProblem(SummarizerProblemKind Kind, LLMProvider Provider, string Detail = "", bool NeedsLogin = false)
 {
     /// <summary>原因和怎麼修，一句</summary>
     public string Message => Kind switch
@@ -33,8 +33,7 @@ public sealed record SummarizerProblem(SummarizerProblemKind Kind, LLMProvider P
     };
 
     /// <summary>修的按鈕是「登入」（不是「打開設定」）</summary>
-    public bool OffersLogin => Kind == SummarizerProblemKind.NotLoggedIn
-        || (Kind == SummarizerProblemKind.Paused && Provider.IsCli() && LLMException.IsLoginMessage(Detail));
+    public bool OffersLogin => Kind == SummarizerProblemKind.NotLoggedIn || (Kind == SummarizerProblemKind.Paused && NeedsLogin);
 
     public string ActionTitle => !OffersLogin ? L.T("打開設定")
         : DesktopApp is { } app ? L.F("打開 %@ 登入", app)

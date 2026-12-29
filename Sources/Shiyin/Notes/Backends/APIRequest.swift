@@ -6,8 +6,14 @@ enum APIRequest {
     struct Response {
         let status: Int
         let object: [String: Any]
-        /// 錯誤回應裡的訊息；沒有的話是回應開頭的原文
+        /// 錯誤回應裡的訊息；沒有的話是回應開頭的原文。只給使用者看，不拿來判斷（R180）
         let message: String
+        /// 錯誤的代號（design §149.3）：error 的 code、type、status，和 details 裡的 reason
+        var codes: Set<String> = []
+        /// 伺服器在回應裡說幾秒後再試（Google 的 details[].retryDelay）
+        var retryDelay: Double?
+        /// 滿的是一天的用量（Google 的 details[].violations[].quotaId）：等一下不會好，retryDelay 這時也不準
+        var dailyLimit = false
     }
 
     /// 送出請求，HTTP 狀態不是 200 時丟出看得懂的錯誤
@@ -20,6 +26,8 @@ enum APIRequest {
     /// 一次請求要不要重試、等幾秒（design §21.14、§125.3）：fetch、stream 共用，規則只寫在這裡。
     /// 網路暫時出錯重試一次；伺服器忙（429、5xx、529）最多重試 3 次，等得越來越久，伺服器說要等更久時照它的（最多 60 秒）
     struct Retry {
+        /// 伺服器說要等更久時，一次最多照它等幾秒
+        private static let longestWait: Double = 60
         /// log 裡的名字：request、stream
         let label: String
         private let busyLimit: Int
@@ -41,11 +49,14 @@ enum APIRequest {
         }
 
         /// 伺服器的答覆：等幾秒再送；nil 是照這個答覆處理。
-        /// 429 是帳戶沒有額度時，等多久都不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
+        /// 429 是帳戶沒有額度、一天的用量用完時，等一下不會好，不重試；伺服器自己的錯誤（有 kind，例如額度用完）是它的答覆，也不重試
         @MainActor mutating func delay(after response: Response, retryAfter: String?) -> Double? {
-            guard busyRetries < busyLimit, retryableStatuses.contains(response.status), !isNoCredit(response), !hasServerKind(response) else { return nil }
-            let asked = min(60, Double(retryAfter ?? "") ?? 0)
-            let wait = max(retryDelays[busyRetries], asked)
+            guard busyRetries < busyLimit, retryableStatuses.contains(response.status), !isNoCredit(response), !response.dailyLimit,
+                  !hasServerKind(response) else { return nil }
+            let asked = max(Double(retryAfter ?? "") ?? 0, response.retryDelay ?? 0)
+            // 用太多，而且它說要等的時間比三次加起來還久：一定等不到，直接回失敗
+            if response.status == 429 && asked > 3 * Self.longestWait { return nil }
+            let wait = max(retryDelays[busyRetries], min(Self.longestWait, asked))
             busyRetries += 1
             let (label, count) = (label, busyRetries)
             log.info("API \(label, privacy: .public) retry \(count) after HTTP \(response.status), wait \(Int(wait))s")
@@ -143,26 +154,34 @@ enum APIRequest {
     static var networkRetryDelay: Double = 5
     /// 529：Anthropic 的伺服器過載（R150.2）
     private static let retryableStatuses: Set<Int> = [429, 500, 502, 503, 504, 529]
-    private static let retryableErrors: Set<URLError.Code> = [.timedOut, .networkConnectionLost, .notConnectedToInternet,
-                                                              .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed]
+    private static let retryableErrors = NetworkStatus.unreachableCodes
 
-    private static func parse(_ data: Data, status: Int) -> Response {
+    static func parse(_ data: Data, status: Int) -> Response {
         let parsed = try? JSONSerialization.jsonObject(with: data)
         let object = parsed as? [String: Any] ?? [:]
         // Gemini 的 Interactions API 把錯誤包在陣列裡：[{"error": {...}}]（design §19.2）
         let errorObject = (object["error"] ?? (parsed as? [[String: Any]])?.first?["error"]) as? [String: Any]
         let message = (errorObject?["message"] as? String) ?? String(decoding: data.prefix(300), as: UTF8.self)
-        return Response(status: status, object: object, message: message)
+        let details = errorObject?["details"] as? [[String: Any]] ?? []
+        // xAI 的代號在最外層：{"code": "invalid-argument", "error": "一句話"}（design §149.3）
+        let codes = ["code", "type", "status"].compactMap { (errorObject ?? object)[$0] as? String } + details.compactMap { $0["reason"] as? String }
+        // Google 的 QuotaFailure：滿的是哪一種額度，例如 GenerateRequestsPerDayPerProjectPerModel-FreeTier
+        let quotas = details.flatMap { $0["violations"] as? [[String: Any]] ?? [] }.compactMap { $0["quotaId"] as? String }
+        // 「34s」「34.07s」
+        let delay = details.compactMap { ($0["retryDelay"] as? String).flatMap { $0.hasSuffix("s") ? Double($0.dropLast()) : nil } }.max()
+        return Response(status: status, object: object, message: message, codes: Set(codes), retryDelay: delay,
+                        dailyLimit: quotas.contains { $0.contains("PerDay") })
     }
 
     /// 公司的伺服器、拾音雲端自己的錯誤（design §36.2 的 `{"error": {"kind", …}}`）：只看有沒有，不做 serverError 的處理
-    private static func hasServerKind(_ response: Response) -> Bool {
+    static func hasServerKind(_ response: Response) -> Bool {
         (response.object["error"] as? [String: Any])?["kind"] is String
     }
 
+    /// 帳戶沒有額度（要加值，等多久都不會好）：HTTP 402、OpenAI 的 insufficient_quota、Anthropic 的 billing_error。
+    /// Gemini 一分鐘用太多是 429 RESOURCE_EXHAUSTED，等一下就好，不算
     private static func isNoCredit(_ response: Response) -> Bool {
-        let message = response.message.lowercased()
-        return response.status == 429 && ["credit", "quota", "billing"].contains { message.contains($0) }
+        response.status == 402 || !response.codes.isDisjoint(with: ["insufficient_quota", "billing_error"])
     }
 
     /// 企業伺服器自己的錯誤（design §36.2 的 `{"error": {"kind", "message"}}`）：只用伺服器的訊息（R51.6）；
@@ -184,19 +203,22 @@ enum APIRequest {
         }
     }
 
-    static func error(_ response: Response, provider: String) -> LLMError {
+    /// note：接在後面另起一行的說明；keyRejected：呼叫的人已經確定是 key 的問題（回 400、代號只說參數不對的服務）
+    static func error(_ response: Response, provider: String, note: String? = nil, keyRejected: Bool = false) -> LLMError {
         let status = response.status
-        // Gemini 的 key 錯誤是 HTTP 400 加上「API key not valid」
-        let keyProblem = status == 401 || (status == 400 && response.message.localizedCaseInsensitiveContains("API key"))
-        // 429 有兩種：額度用完（等多久都不會好，要加值）、短時間內用太多
+        // Gemini 的 key 錯誤是 HTTP 400，代號 API_KEY_INVALID
+        let keyProblem = keyRejected || status == 401 || response.codes.contains("API_KEY_INVALID")
+        // 額度用完（等多久都不會好，要加值）和短時間內用太多是兩件事
         let noCredit = isNoCredit(response)
         let hint = keyProblem ? String(localized: "（API key 錯誤或已失效）")
             : noCredit ? String(localized: "（帳戶沒有額度，要到服務的網站加值）")
+            : response.dailyLimit ? String(localized: "（今天的用量用完了，明天再試，或換一個模型）")
             : status == 429 ? String(localized: "（超過用量限制，請稍後再試）") : ""
-        let message = String(localized: "\(provider) 回傳 HTTP \(status)\(hint)：\(response.message)")
+        let message = String(localized: "\(provider) 回傳 HTTP \(status)\(hint)：\(response.message)") + (note.map { "\n" + $0 } ?? "")
         // 設定問題和用量上限分開（design §34.4）：key 錯誤或沒權限要改設定，429 等一下或加值
-        if keyProblem || status == 403 { return LLMError.rejected(message) }
-        if status == 429 { return LLMError.limited(message) }
+        if keyProblem { return LLMError.rejected(message) }
+        if noCredit || status == 429 { return LLMError.limited(message) }
+        if status == 403 { return LLMError.rejected(message) }
         return LLMError.failed(message, cause: .http(status))
     }
 }

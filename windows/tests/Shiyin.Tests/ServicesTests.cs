@@ -137,15 +137,15 @@ public sealed class ServicesTests : IDisposable
         settings.Set(AppSettings.ProviderKey, "gemini");
         var changes = 0;
         settings.SummarizerChanged += () => changes++;
-        settings.PauseSummarizer(LLMProvider.Gemini, "Gemini 回傳 HTTP 401（API key 錯誤或已失效）：Invalid API Key");
+        settings.PauseSummarizer(LLMProvider.Gemini, LLMException.Rejected("Gemini 回傳 HTTP 401（API key 錯誤或已失效）：Invalid API Key"));
         Assert.Equal(SummarizerProblemKind.Paused, Kind());
         Assert.StartsWith("Gemini 回傳 HTTP 401", settings.SummarizerProblem!.Message);
         settings.NotifyKeysChanged();
         Assert.True(settings.SummarizerReady);
-        settings.PauseSummarizer(LLMProvider.Gemini, "x");
+        settings.PauseSummarizer(LLMProvider.Gemini, LLMException.Rejected("x"));
         settings.Set(LLMProvider.Gemini.ModelKey(), "gemini-pro");
         Assert.True(settings.SummarizerReady);
-        settings.PauseSummarizer(LLMProvider.Gemini, "x");
+        settings.PauseSummarizer(LLMProvider.Gemini, LLMException.Rejected("x"));
         settings.Set(AppSettings.ProviderKey, "anthropic");
         keys.Add("anthropic");
         Assert.True(settings.SummarizerReady);   // 換了工具
@@ -191,28 +191,22 @@ public sealed class ServicesTests : IDisposable
         Assert.Equal("登入 Antigravity", problem.ActionTitle);
         loggedIn = true;
         Assert.True(settings.SummarizerReady);
-        // 整理時發現沒登入（工作紀錄存的是拾音的說明，裡面沒有英文的登入字樣）：暫停、按鈕是登入
+        // 整理時發現沒登入：暫停、按鈕是登入（看錯誤的種類，不看說明的文字，M§149.4）
         var notLoggedIn = LLMException.NotLoggedIn("agy");
         Assert.Equal("Antigravity 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：agy）。", notLoggedIn.Message);
         Assert.Equal("LLMError.notLoggedIn(agy)", notLoggedIn.LogSummary);
-        Assert.False(LLMException.IsLoginProblem(notLoggedIn.Message));
-        Assert.True(LLMException.IsLoginMessage(notLoggedIn.Message));
-        settings.PauseSummarizer(LLMProvider.Antigravity, notLoggedIn.Message);
+        settings.PauseSummarizer(LLMProvider.Antigravity, notLoggedIn);
         Assert.True(settings.SummarizerProblem!.OffersLogin);
         Assert.Equal("登入 Antigravity", settings.SummarizerProblem!.ActionTitle);
-        settings.PauseSummarizer(LLMProvider.Antigravity, "invalid model selection: \"x\" is not recognized");
+        settings.PauseSummarizer(LLMProvider.Antigravity, LLMException.NotConfigured("請重新登入"));
         Assert.False(settings.SummarizerProblem!.OffersLogin);
 
-        // agy 自己的登入訊息（M§95.3）
-        foreach (var text in new[] { "Error: authentication required. Run 'agy' to log in, then retry.", "authentication failed or timed out",
-                     "Please sign in to view available models" })
-            Assert.True(LLMException.IsLoginProblem(text), text);
         // 額度用完：說是 Antigravity、建議先換 Gemini API 或其他整理工具，下一行附原文（R62）
         Assert.Equal("Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。",
-            LLMException.CliLimited(LLMProvider.Antigravity, "").Message);
+            LLMException.CliLimited(LLMProvider.Antigravity, null, "").Message);
         Assert.Equal("Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。\n"
             + "Antigravity 的訊息：429 Too Many Requests: quota exhausted",
-            LLMException.CliLimited(LLMProvider.Antigravity, "some log\n429 Too Many Requests: quota exhausted\n").Message);
+            LLMException.CliLimited(LLMProvider.Antigravity, null, "429 Too Many Requests: quota exhausted\n").Message);
     }
 
     [Fact]
@@ -228,42 +222,6 @@ public sealed class ServicesTests : IDisposable
         Assert.True(LLMException.IsSetupProblemKind("LLMError.rejected"));
         Assert.False(LLMException.IsSetupProblemKind("LLMError.limited"));
         Assert.False(LLMException.IsSetupProblemKind(null));
-        Assert.True(LLMException.IsLimitProblem("Claude AI usage limit reached|1700000000"));
-    }
-
-    [Fact]
-    public void LimitProblemCoversCliWordings()
-    {
-        // R62.1：Claude Code、Codex 的各種用量上限（2026-10-31 使用者電腦上的「weekly limit」原本被當成其他）
-        string[] limits = [
-            "You've hit your weekly limit · resets Nov 2 at 9pm (Asia/Taipei)",
-            "You've hit your limit · resets 3pm (Asia/Taipei)",
-            "You've hit your session limit ∙ resets 11pm",
-            "You've hit your Opus limit",
-            "5-hour limit reached ∙ resets 3pm",
-            "Opus weekly limit reached",
-            "Weekly limit · resets Nov 9 at 10am",
-            "Claude AI usage limit reached|1700000000",
-            "ERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again in 4 days 2 hours.",
-            "Credit balance is too low",
-            "stream error: exceeded retry limit, last status: 429 Too Many Requests",
-            "You exceeded your current quota, please check your plan and billing details.",
-            "{\"error\":{\"code\":\"insufficient_quota\"}}",
-        ];
-        foreach (var text in limits) Assert.True(LLMException.IsLimitProblem(text), text);
-        string[] others = [
-            "API Error: 500 Internal Server Error",
-            "API Error: Overloaded",
-            "Not logged in · Please run /login",
-            "claude 沒有回傳結果（結束代碼 1）",
-            "This prompt is too long. Please shorten it.",
-            "We hit your target. The limit is fine.",
-        ];
-        foreach (var text in others) Assert.False(LLMException.IsLimitProblem(text), text);
-        // 找不到哪一行是額度用完時只有第一行
-        Assert.Equal("Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。",
-            LLMException.CliLimited(LLMProvider.Codex, "").Message);
-        Assert.Equal(LLMErrorKind.Limited, LLMException.CliLimited(LLMProvider.Claude, "x").Kind);
     }
 
     [Fact]

@@ -1121,14 +1121,6 @@
   "no json",
   "} {"
  ],
- "loginProblems": [
-  "Not logged in · Please run /login",
-  "Failed to authenticate: OAuth session expired",
-  "HTTP 401",
-  "rate limited",
-  "Invalid API key",
-  ""
- ],
  "similarPairs": [
   [
    "今天討論上線時程",

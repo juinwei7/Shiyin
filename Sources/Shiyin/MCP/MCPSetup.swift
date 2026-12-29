@@ -274,19 +274,25 @@ enum MCPSetup {
                 reason = error.localizedDescription
             }
         }
-        // 已經不在了（在別的地方移除過）：當成移除好了。要 `mcp get` 明確說找不到這個名字才算，
-        // CLI 自己壞掉（設定檔損毀、要更新）的失敗、逾時都不算，照實回報移除失敗
-        if await cliSaysNotFound(client) { return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。")) }
+        // 已經不在了（在別的地方移除過）：當成移除好了。CLI 自己壞掉（設定檔損毀、要更新）、逾時都不算，照實回報移除失敗
+        if await alreadyRemoved(client, tool) { return Outcome(ok: true, message: String(localized: "已從 \(client.shortName) 移除。")) }
         return Outcome(ok: false, message: String(localized: "沒有從 \(client.shortName) 移除：\(reason)"))
     }
 
-    /// `mcp get shiyin` 跑完、失敗，輸出寫找不到（claude：No MCP server found with name；codex：No MCP server named … found）
-    private static func cliSaysNotFound(_ client: MCPClient) async -> Bool {
-        guard let name = client.cli, let tool = Paths.locateTool(name),
-              let result = try? await Subprocess(tool.url, ["mcp", "get", serverName],
-                                                 environment: ShellEnvironment.applied(to: tool.environment)).run(timeout: 20),
-              !result.succeeded else { return false }
-        return MCPConfigFile.saysNotFound(String(decoding: result.stdout, as: UTF8.self) + "\n" + result.stderr)
+    /// 它的設定裡是不是已經沒有拾音了（design §149.6）：Codex 看 `mcp list --json`；Claude Code 沒有 JSON 的清單，
+    /// `mcp get` 跑完失敗而且設定檔讀得懂、裡面沒有才算
+    private static func alreadyRemoved(_ client: MCPClient, _ tool: Paths.ToolLocation) async -> Bool {
+        let environment = ShellEnvironment.applied(to: tool.environment)
+        let arguments = client == .codex ? ["mcp", "list", "--json"] : ["mcp", "get", serverName]
+        guard let result = try? await Subprocess(tool.url, arguments, environment: environment).run(timeout: 20), result.reason == .exit else { return false }
+        if client == .codex { return result.succeeded && MCPConfigFile.listLacksShiyin(result.stdout) }
+        guard !result.succeeded else { return false }
+        let folder = environment["CLAUDE_CONFIG_DIR"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? FileManager.default.homeDirectoryForCurrentUser
+        let config = folder.appendingPathComponent(".claude.json")
+        guard FileManager.default.fileExists(atPath: config.path) else { return true }
+        guard let root = (try? Data(contentsOf: config)).flatMap({ MCPConfigFile.parse($0) }) else { return false }
+        return !MCPConfigFile.contains(root)
     }
 }
 

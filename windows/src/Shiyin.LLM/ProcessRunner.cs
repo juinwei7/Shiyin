@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Threading.Channels;
 using Shiyin.Localization;
 
 namespace Shiyin.LLM;
@@ -14,6 +15,22 @@ public sealed record ProcessResult(int ExitCode, string Stdout, string Stderr)
         var trimmed = Stderr.Trim();
         return trimmed.Length > limit ? "…" + trimmed[^limit..] : trimmed;
     }
+}
+
+/// <summary>
+/// 一直開著的標準輸入（同 Mac 的 Subprocess 的 keepsInputOpen、write、closeInput）：一問一答的程式（codex app-server）收到回答再送下一題，
+/// 不送了要 <see cref="Close"/>，子程序才讀得到結尾
+/// </summary>
+public sealed class ProcessInput
+{
+    readonly Channel<string> texts = Channel.CreateUnbounded<string>();
+
+    internal ChannelReader<string> Texts => texts.Reader;
+
+    /// <summary>哪個執行緒都可以呼叫，照順序寫；子程序已經結束時不做事</summary>
+    public void Write(string text) => texts.Writer.TryWrite(text);
+
+    public void Close() => texts.Writer.TryComplete();
 }
 
 /// <summary>
@@ -35,16 +52,31 @@ public sealed class ProcessRunner
     internal TimeSpan DrainGrace { get; init; } = TimeSpan.FromSeconds(2);
 
     /// <param name="onLine">每讀到 stdout 的一行就呼叫（同 Mac Subprocess 的 onLine）；逾時、取消時已經讀到的行照樣送過</param>
-    public async Task<ProcessResult> Run(ToolCommand command, IReadOnlyList<string> arguments, string? stdin, string? directory,
-                                         TimeSpan timeout, CancellationToken cancel, Action<string>? onLine = null)
+    public Task<ProcessResult> Run(ToolCommand command, IReadOnlyList<string> arguments, string? stdin, string? directory,
+                                   TimeSpan timeout, CancellationToken cancel, Action<string>? onLine = null)
+    {
+        if (stdin is null) return Execute(command, arguments, null, directory, timeout, cancel, onLine);
+        var input = new ProcessInput();
+        input.Write(stdin);
+        input.Close();
+        return Execute(command, arguments, input, directory, timeout, cancel, onLine);
+    }
+
+    /// <summary>同 Run，標準輸入一直開著，直到 <see cref="ProcessInput.Close"/>（一問一答）</summary>
+    public Task<ProcessResult> Talk(ToolCommand command, IReadOnlyList<string> arguments, ProcessInput input, string? directory,
+                                    TimeSpan timeout, CancellationToken cancel, Action<string> onLine) =>
+        Execute(command, arguments, input, directory, timeout, cancel, onLine);
+
+    async Task<ProcessResult> Execute(ToolCommand command, IReadOnlyList<string> arguments, ProcessInput? input, string? directory,
+                                      TimeSpan timeout, CancellationToken cancel, Action<string>? onLine)
     {
         var info = new ProcessStartInfo(command.Executable)
         {
-            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = stdin is not null,
+            RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = input is not null,
             UseShellExecute = false, CreateNoWindow = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8,
         };
-        if (stdin is not null) info.StandardInputEncoding = new UTF8Encoding(false);
+        if (input is not null) info.StandardInputEncoding = new UTF8Encoding(false);
         foreach (var a in command.PrefixArguments) info.ArgumentList.Add(a);
         foreach (var a in arguments) info.ArgumentList.Add(a);
         if (directory is not null) info.WorkingDirectory = directory;
@@ -64,7 +96,7 @@ public sealed class ProcessRunner
         using var stdout = new Output(process.StandardOutput, onLine);
         using var stderr = new Output(process.StandardError, null);
         // 不等它寫完：子程序結束就好，寫到一半的會自己失敗
-        if (stdin is not null) _ = Task.Run(() => Write(process.StandardInput, stdin, linked.Token), CancellationToken.None);
+        if (input is not null) _ = Task.Run(() => Write(process.StandardInput, input.Texts, linked.Token), CancellationToken.None);
         try
         {
             await process.WaitForExitAsync(linked.Token);
@@ -79,6 +111,7 @@ public sealed class ProcessRunner
             if (cancel.IsCancellationRequested) throw;
             throw new TimeoutException(L.F("執行超過 %lld 分鐘，已停止", (long)timeout.TotalMinutes));
         }
+        finally { input?.Close(); }
         await Drain(stdout, stderr);
         // onLine 丟的例外照樣往外丟
         if (stdout.Reading.IsFaulted) await stdout.Reading;
@@ -88,11 +121,15 @@ public sealed class ProcessRunner
     Task Drain(Output stdout, Output stderr) => Task.WhenAny(Task.WhenAll(stdout.Reading, stderr.Reading), Task.Delay(DrainGrace, CancellationToken.None));
 
     /// <summary>子程序先結束時寫入會失敗，不影響結果（M§20.1）</summary>
-    static async Task Write(StreamWriter writer, string text, CancellationToken cancel)
+    static async Task Write(StreamWriter writer, ChannelReader<string> texts, CancellationToken cancel)
     {
         try
         {
-            await writer.WriteAsync(text.AsMemory(), cancel);
+            await foreach (var text in texts.ReadAllAsync(cancel))
+            {
+                await writer.WriteAsync(text.AsMemory(), cancel);
+                await writer.FlushAsync(cancel);
+            }
             writer.Close();
         }
         catch (Exception e) when (e is IOException or OperationCanceledException or ObjectDisposedException or InvalidOperationException) { }

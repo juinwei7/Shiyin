@@ -79,8 +79,10 @@ struct OpenAICompatibleAPI: LLMBackend {
                                      "json_schema": ["name": format.toolName, "schema": schema, "strict": true]]
         var completion = try await complete(base, provider: provider, system: system, prompt: prompt, images: images, responseFormat: strict,
                                             onPartial: onPartial)
-        if case .response(let rejected) = completion, Self.rejectsSchema(rejected) {
-            // 模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
+        var rejected: APIRequest.Response?
+        if case .response(let first) = completion, Self.mayRejectSchema(first) {
+            // 可能是模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
+            rejected = first
             let fallback = system + "\n\nRespond with only a JSON object that matches this JSON schema, with no other text:\n"  // l10n-skip
                 + format.schema
             completion = try await complete(base, provider: provider, system: fallback, prompt: prompt, images: images,
@@ -113,6 +115,12 @@ struct OpenAICompatibleAPI: LLMBackend {
                 default: throw LLMError.failed(EnterpriseServer.cloudFallback(response.status), cause: .http(response.status))
                 }
             }
+            if response.status == 400, !plainServerErrors, await rejectsKey(base) { throw APIRequest.error(response, provider: provider, keyRejected: true) }
+            // 兩種 JSON 格式都被拒絕：第一次的才是平常會看到的原因（LM Studio 不收 json_object，第二次的訊息只說這個），第二次的附在後面
+            if let rejected, Self.mayRejectSchema(response), rejected.message != response.message {
+                let again = String(localized: "改用一般的 JSON 格式再試也不行：\(response.message)")
+                throw APIRequest.error(rejected, provider: provider, note: again)
+            }
             throw APIRequest.error(response, provider: provider)
         }
         let choice = (response.object["choices"] as? [[String: Any]])?.first
@@ -128,16 +136,28 @@ struct OpenAICompatibleAPI: LLMBackend {
         return Data(json.utf8)
     }
 
-    func listModels() async -> [String] {
-        guard let base = Self.normalized(baseURL) else { return [] }
+    /// 問模型清單：不帶內容、不花額度。有存 key 卻讀不到（macOS 沒允許）時是 nil，不送出：不帶 key 送出只會換來看不懂的錯誤（design §22.1）
+    private func modelsRequest(_ base: URL) async -> URLRequest? {
         var request = URLRequest(url: base.appendingPathComponent("models"), timeoutInterval: 15)
-        // 有存 key 卻讀不到（macOS 沒允許）時不送出：不帶 key 送出只會換來看不懂的錯誤（design §22.1）
         let key: String?
-        do { key = try await currentKey() } catch { return [] }
+        do { key = try await currentKey() } catch { return nil }
         if let key, !key.isEmpty {
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         }
-        guard let (data, _) = try? await session.data(for: request),
+        return request
+    }
+
+    /// 有些服務（xAI、Gemini 的相容網址）key 錯誤是 400、代號只說「參數不對」，看不出是哪個參數。再問一次模型清單：
+    /// 那個請求除了 key 沒有別的參數，還是說參數不對就是 key（design §149.3）
+    private func rejectsKey(_ base: URL) async -> Bool {
+        guard let request = await modelsRequest(base), let (data, response) = try? await session.data(for: request),
+              let status = (response as? HTTPURLResponse)?.statusCode, status == 400 else { return false }
+        return !APIRequest.parse(data, status: status).codes.isDisjoint(with: ["INVALID_ARGUMENT", "invalid-argument"])
+    }
+
+    func listModels() async -> [String] {
+        guard let base = Self.normalized(baseURL), let request = await modelsRequest(base),
+              let (data, _) = try? await session.data(for: request),
               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let list = object["data"] as? [[String: Any]] else { return [] }
         return list.compactMap { $0["id"] as? String }.sorted()
@@ -216,11 +236,10 @@ struct OpenAICompatibleAPI: LLMBackend {
         return try Keychain.read("openaiCompatible")
     }
 
-    /// 400／422 而且錯誤訊息提到 response_format、json_schema 或 schema：模型不支援 JSON schema
-    static func rejectsSchema(_ response: APIRequest.Response) -> Bool {
-        guard response.status == 400 || response.status == 422 else { return false }
-        let message = response.message.lowercased()
-        return ["response_format", "json_schema", "schema"].contains { message.contains($0) }
+    /// 400、422：可能是模型不支援 JSON schema，不看訊息，改成 JSON 模式再送一次就知道（design §149.3）。
+    /// 公司的伺服器、拾音雲端自己的錯誤（有 kind）是它的答覆，不再送
+    static func mayRejectSchema(_ response: APIRequest.Response) -> Bool {
+        (response.status == 400 || response.status == 422) && !APIRequest.hasServerKind(response)
     }
 
     /// 模型在 JSON 前後加了說明或 ```json 圍欄時，取第一個「{」到最後一個「}」

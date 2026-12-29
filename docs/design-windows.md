@@ -189,7 +189,7 @@ Mac 改完重跑 `dump-golden`、commit 新的 `shared/golden/`，Windows 的測
 ## 7. 即時逐字稿（R2、R27 R2.1）
 
 - 混音（左右平均，同 Mac 的 MixTap）先經過自動增益，再送進 Silero VAD（門檻 0.35，D61）；VAD 判定在說話時，約每 0.4 秒把這一句目前的聲音整句丟給 SenseVoice 重新辨識，結果當暫定文字；VAD 判定一句結束時（一句最長約 15 秒，超過就切），最後一次的結果當定稿，存成 `kind='live'` 的段落（同 M§5.3）。
-- SenseVoice 的語言跟著會議語言（zh、en、ja）；開 ITN（標點、數字）；拿掉情緒、事件標籤。
+- SenseVoice 的語言跟著會議語言（zh、en、ja）；開 ITN（標點、數字）；拿掉情緒、事件標籤。結果一個字都沒有的當成沒有（`SpeechText.Words`）：咳嗽、敲桌子這類聲音有時整段只回「。」（2026-12-29 拿 30 段雜訊試，3、4 段是這樣），留著逐字稿會多一行句號。
 - 中文輸出用 OpenccNetLib 的 s2twp 轉成台灣繁體（字典已內建）。
 - 在背景執行緒、低於一般的優先順序跑，不能拖到錄音寫檔（R25.2）。
 - **自動增益**（D61）：遠距收音的會議很小聲（AISHELL-4 的音量中位數 −46 dBFS），VAD 只抓到兩成的時間。看最近 30 秒的音量（每 0.1 秒一格，第 90 百分位當說話的音量），放大到約 −22 dBFS，最多 24 dB，不縮小，每秒更新；只影響送進 VAD 和辨識的聲音，錄音檔不變。快速辨識也一樣。
@@ -299,7 +299,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
     2. 還沒複製過（裝了但沒開過桌面版）：`Shiyin.LLM/DesktopApps.cs` 的 `CodexPackage.Find(<安裝資料夾>\app\resources)`（跨平台，Mac 上的 `dotnet test` 測得到）：先找跟 Mac 一樣的說明檔 `codex-cli\codex-package.json`（以後的版本可能會有；規則同 M§37.1：`layoutVersion` 1；`entrypoint`、`pathDir` 是相對路徑，不接受絕對路徑、磁碟代號、`..`，展開後要在 `codex-cli` 裡面；**`entrypoint` 一定要是 .exe**：.cmd、.ps1 要經過 cmd.exe 或 PowerShell，參數會被改寫）。有說明檔但不對就當作沒有；沒有說明檔時用 `resources\codex.exe`。不對的原因記 log（同一個原因只記一次）。
   - 執行不了（`Process.Start` 丟 `Win32Exception`，例如拒絕存取）：`CodexCli` 把它變成「沒辦法執行 Codex 附的 codex（原因）。可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。」（R55.4）；查登入狀態失敗時照舊當作看不出來。
   - app 的名稱、打開 app：`Packages.Manifest` 讀套件資料夾的 `AppxManifest.xml`，名稱用 `Properties/DisplayName`（是 `ms-resource:` 時用「Codex」），第一個 `Application` 的 `Id` 組成 `<package family>!<Id>`。找到的 `ToolCommand` 多 `DesktopApp`（名稱）、`AppUserModelId`；`CliLogin.Open` 遇到它們就 `Shell.OpenPackagedApp`（`explorer.exe shell:AppsFolder\<id>`，`ArgumentList`，不經過 cmd.exe），提示「拾音：正在打開 Codex。在那裡登入之後，回到拾音按「重新檢查」。」，不開終端機。
-  - 訊息：`DesktopApps.CodexAppName`（App 啟動時接成 `Tools.Find("codex")?.DesktopApp`）給 `LLMException.NotLoggedIn("codex")`、`SummarizerProblem` 的訊息和按鈕、失敗橫幅的「打開 Codex 登入」、`LLMException.IsLoginMessage`（同 M§37.2：標準答案用的 `IsLoginProblem` 不改）。設定頁、引導的文字同 Mac（「使用 Codex 附的 codex（這台電腦沒有另外安裝 Codex CLI）」「Codex（使用 Codex 附的 codex）」「打開 Codex 登入」）；Windows 沒有環境檢查的清單。
+  - 訊息：`DesktopApps.CodexAppName`（App 啟動時接成 `Tools.Find("codex")?.DesktopApp`）給 `LLMException.NotLoggedIn("codex")`、`SummarizerProblem` 的訊息和按鈕；失敗橫幅的「打開 Codex 登入」看失敗的種類（`LLMException.NeedsLogin`，M§149.4）。設定頁、引導的文字同 Mac（「使用 Codex 附的 codex（這台電腦沒有另外安裝 Codex CLI）」「Codex（使用 Codex 附的 codex）」「打開 Codex 登入」）；Windows 沒有環境檢查的清單。
 - **Claude 桌面版**（R56、M§37.3）：`WindowsToolLocator.HasClaudeDesktop`（接到 `DesktopApps.HasClaude`，留 30 秒）看 MSIX 套件 `Claude_pzs8sxrjxfjjc`（Store 和官網的安裝檔現在都是 MSIX），或舊版安裝在 `%LOCALAPPDATA%\AnthropicClaude\claude.exe`。提示在 `Shiyin.App/ClaudeCodeHint.cs`：指令是 PowerShell 的 `irm https://claude.ai/install.ps1 | iex`（「打開 PowerShell，貼上這一行安裝：」，Consolas 字型、可以選取）、「複製」（翻譯表裡的「複製」是 Duplicate，這裡用 `L.English ? "Copy" : "複製"`）、「安裝說明」、「重新檢查」（清掉桌面版的快取、重畫）。原生安裝放在 `%USERPROFILE%\.local\bin\claude.exe`，本來就找得到。出現的地方、訊息同 Mac。
 - DEBUG：控制通道的 `packages <package family>`（`Packages.ByFamily`、`Manifest` 的結果）、`tools refresh`（清掉桌面版的快取）；`--set debugOnlyDesktopCli=YES`（不看使用者自己裝的 claude、codex，只找桌面版）、`--set debugCodexApp=<資料夾>`（把這個資料夾當成 Codex 桌面版的安裝資料夾，不問系統）、`--set debugClaudeDesktop=yes|no`；`--set debugNoCli=YES` 照舊連桌面版都找不到。`state` 多 `tools`：`claude`、`codex`（`path`、`desktopApp`、`appId`、`pathEnv`）、`claudeDesktop`。
 
@@ -311,7 +311,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - `LLMError` 多 `Rejected`、`Limited`、`Unreachable`、`NotConfigured`；暫停只在記憶體，指紋是 provider、模型、OpenAI 相容 API 的網址、認證管理員的寫入次數。
 - 統計的 `errorDetail` 同 M§34.5（`UsageStats.cs`），測試比對 Mac 產生的 JSON 鍵。
 - 「其他」的種類（R86、M§61.1）：`LLMException.Cause`（`FailureCause`，`Key()` 是 Mac 的 rawValue），`LLMException.Failed(訊息, 種類)`；CLI 的結束代碼負數（NTSTATUS，被系統結束）或大於 128 是 `CliSignal`。統計的 `summarizeOther` 同 Mac（只送大於 0 的）；`LLMTests.FailureCausesFromApi`、`FailureCausesFromCli`、`UsageStatsTests.SummarizeOtherCauses`。
-- 額度用完（R62、M§40）：`LLMException.IsLimitProblem` 的說法、`LLMException.CliLimited` 的兩行訊息同 Mac；`ServicesTests` 列出各種說法，`LLMTests` 用假的 claude、codex 腳本測。
+- 額度用完（R62、M§40）、其他失敗的原因（R180、M§149）：§11.99。
 
 ## 11. 介面
 
@@ -1004,7 +1004,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **判斷**：`LLMProvider.CliName()`（`claude`、`codex`、`agy`）、`IsCli()`、`CliProductName()` 同 Mac 的 `cliName`、`isCLI`、`cliProductName`，取代設定頁、引導、`SummarizerProblem`、失敗橫幅、`CliLogin` 裡原本的「Claude 或 Codex」判斷。
 - **呼叫**（`Shiyin.LLM/Backends.cs` 的 `AgyCli`）：參數、stdin、結果、錯誤的分法同 M§95.1、§95.3；參數用 `ArgumentList`。stdin 那一行用 `JsonObject.ToJsonString()`，中文寫成 `\uXXXX`，標準輸入只有 ASCII。暫存資料夾是 `SHIYIN_HOME\tmp\<guid>\`，`schema.json`、`settings.json`（UTF-8，沒有 BOM）放在裡面，agy 的工作目錄是空的 `workspace\`，用完整個刪掉。結果從最後一行往前找 `event` 是 `result` 的那一行（行尾的 `\r` 不影響）；`structured_output` 只收 JSON 物件或陣列，是字串、null 時改從 `response` 取第一個完整的 JSON 物件（`FirstJsonObject`，同 M§95.1：agy 1.6.4 的 `response` 常是兩份接在一起）。`AgyCli.SessionSettings` 跟 Mac 一字不差（測試讀 Mac 的 `CLIBackends.swift` 比對）。
 - **對話紀錄**（M§95.4）：刪 `%USERPROFILE%\.gemini\antigravity-cli\conversations\<id>.db` 和 `brain\<id>\`。id 要是 8-4-4-4-12 的 UUID（`Guid.TryParseExact(id, "D")`：大括號、沒有連字號的寫法都不算，路徑裡不會出現 `..`、`\`）。資料夾是 `LLMClient.AgyDataDirectory`，測試換成暫存資料夾，不碰家目錄。agy 在 Windows 上是不是存在同一個相對位置，還沒在真的 Windows 看過；位置不對時只是刪不到（同 Mac「agy 改了存放方式時什麼都不做」）。
-- **登入狀態**（`CliLogin.Check`）：`agy models`（20 秒）。列得出代號是已登入；stderr 有登入字樣（`IsLoginProblem`）是沒登入；其他（連不上、執行不了）是看不出來，當作準備好（D112）。
+- **登入狀態**（`CliLogin.Check`）：`agy login --status` 的結束代碼，舊版沒有這個指令時看 `agy models` 的（同 M§95.3，§11.99）；看不出來當作準備好（D112）。
 - **登入**：`Shell.OpenLoginTerminal(agy, [])`，同 §10 開 Windows Terminal（`wt.exe -- agy.exe`），沒有就 `cmd.exe /k`。說明用通知（`Notifier.Notice`）顯示，文字同 Mac 的 `AntigravityCLI.loginIntro`（「拾音：正在打開 Antigravity CLI。照畫面在瀏覽器登入，完成後輸入 /quit 離開，再回到拾音按「重試」或「測試整理工具」。」）。Windows Terminal 的分頁在 agy 結束時關掉。第一次開 agy 問要不要信任的資料夾：Windows Terminal 是它預設的起始資料夾（使用者資料夾），`cmd.exe` 是拾音自己的工作目錄。
 - **介面**：設定頁（選單的「沒有安裝」、狀態那一列、登入按鈕、「選擇」列 `agy models` 的代號、隱私說明）、引導（選 Gemini 時裝了 agy 排在 Gemini API 前面）、失敗橫幅的登入按鈕、`SummarizerProblem` 的訊息和按鈕同 Mac。「這台 Mac」換成「這台電腦」的三條在 `Windows.xcstrings`，其他用 Mac 的翻譯。Windows 沒有環境檢查、使用說明的那兩條（M§95.5）。設定的搜尋多「Antigravity」。
 - **圖片**：Windows 的整理工具還沒送會議中的畫面（§11.42、SC4）；做的時候 Antigravity 不送（R121.5）。
@@ -1585,7 +1585,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 ### 11.83 提問：回答邊產生邊顯示、AI 的建議分開標（R161、R162，M§136、D257、D258）
 
 - **Core**（跟 Mac 一字不差：標準答案 `prompts/<語言>/ask-*`、`schemas/ask-*`、`formats.json`、`util/answer-decode.json`；共用的 `shared/fixtures/ask-stream.json`）：`AskPrompt.Answer` 多 `Suggestions`（舊的沒有是 null）、`Stopped`（只有 true 才寫進 JSON）；`MeetingSchema`、`AllSchema` 多 `suggestions`；`AdviceRules(l, from)` 接在單場（7）、問所有會議（8）、錄音中（8）的規則後面，參考文件那一條照 `NextRuleNumber` 往後排；`Validate` 去掉空的建議；`HistoryText(answer, l)` 多「建議：」那幾行。`Notes/PartialJson.cs`（同 Mac 的 `PartialJSON`：任何地方斷掉都回到目前為止的值，沒結束的物件加 `__partial`）、`AskPrompt.PartialAnswer(json, meetingIds, documentCitations)`。`AskAnswerContent` 多 `Suggestions`、`PlainText`（拷貝回答的純文字，同 Mac）。
-- **LLM**：`ILLMBackend.StreamJson(system, prompt, format, onPartial, cancel)`（介面的預設實作直接呼叫 `GenerateJson`）；`LLMClient.StreamJson`。Claude Code（`--output-format stream-json --verbose --include-partial-messages`，`ProcessRunner.Run` 的 `onLine` 一行一行讀 `input_json_delta`，`ClaudeCli.PartialDelta` 同 Mac；使用者在等（`LLMUse.UserWaiting`）時加 `--effort low`，錯誤提到 effort 時拿掉再試一次，`ClaudeCli.Arguments`、`MentionsEffort`，同 M§136.2、D259）、Anthropic、OpenAI、OpenAI 相容（`ApiRequest.Stream`：`HttpCompletionOption.ResponseHeadersRead`，200 而且 `text/event-stream` 時一行一行交出 `data:` 後面的字；不是串流時讀完照 `Fetch`）。Codex、Antigravity、Gemini、企業伺服器用預設。`StreamThrottle`（最多每 0.15 秒交一次最新的整段，`Close` 之後不再交；handler 跑完才排下一次，同一時間只有一個、照順序，交的時候又來了新的就跑完再補一次最新的：原本先放掉排程再跑 handler，虛擬機上解析長回答比較慢時兩個 handler 會重疊、舊的蓋掉新的，2026-12-15 code review）。
+- **LLM**：`ILLMBackend.StreamJson(system, prompt, format, onPartial, cancel)`（介面的預設實作直接呼叫 `GenerateJson`）；`LLMClient.StreamJson`。Claude Code（`--output-format stream-json --verbose --include-partial-messages`，`ProcessRunner.Run` 的 `onLine` 一行一行讀 `input_json_delta`，`ClaudeCli.PartialDelta` 同 Mac；使用者在等（`LLMUse.UserWaiting`）時加 `--effort low`，一行 JSON 都沒有就失敗時再試的那一次不帶，`ClaudeCli.Arguments`，同 M§136.2、M§149.2、D259）、Anthropic、OpenAI、OpenAI 相容（`ApiRequest.Stream`：`HttpCompletionOption.ResponseHeadersRead`，200 而且 `text/event-stream` 時一行一行交出 `data:` 後面的字；不是串流時讀完照 `Fetch`）。Codex、Antigravity、Gemini、企業伺服器用預設。`StreamThrottle`（最多每 0.15 秒交一次最新的整段，`Close` 之後不再交；handler 跑完才排下一次，同一時間只有一個、照順序，交的時候又來了新的就跑完再補一次最新的：原本先放掉排程再跑 handler，虛擬機上解析長回答比較慢時兩個 handler 會重疊、舊的蓋掉新的，2026-12-15 code review）。
 - **Services**（`Asking.cs`）：`AskRun`（問題、要換掉的 `Replacing`、開始的時間、`Partial` 回呼（背景執行緒）、目前的 `Draft`；送出的會議、參考文件、存成一題的方法由 `AskService` 填）；`AskMeeting`、`AskLive`、`AskAll` 多 `AskRun` 參數（沒給照舊），有 `Replacing` 時 `db.ReplaceQuestion` 換掉那一題（同一個 id），追問的之前的問答只取那一題前面的；`SaveStopped(run)`：`Draft` 有結論、重點或建議時加 `Stopped` 存成一題（問所有會議照舊補關鍵詞、送出的會議、日期），沒有回 null；`Discard(run)`（還沒出字就停止）。回答完存的和停止時存的都經過 `AskRun.Gate`、`Saved`：停止剛好碰上回答完時只存一次（Mac 用 `askRun === context` 判斷，Windows 存檔在背景的工作裡，所以用鎖）。`AppDatabase.ReplaceQuestion`、`DeleteQuestion(id)`、`Question(id)`。`LiveAsk.QuickQuestions`（四個常用的問題，同 Mac）。
 - **畫面**（`Views/AskCards.cs`）：
   - `AskTab.AnswerBody(answer, …)` 從 `QuestionCard` 抽出來（結論、重點、AI 的建議、來源、查了什麼），正在回答的卡片也用。「AI 的建議」：小標題（滑過說明同 Mac）、每條前面灰色燈泡（`\uEA80`）、字可以選取、右邊拷貝這一條（`Ui.IconButton`，按了換打勾 1.5 秒）。粗體寫到一半（只有開頭的 `**`）照舊拿掉記號。
@@ -1596,7 +1596,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - 拷貝：`Clipboard.SetContent`（DEBUG 加 `--set debugCaptureClipboard=YES` 時不寫剪貼簿，存在記憶體給 `askcopy`）。
 - **控制通道**（名稱同 Mac）：`ask <會議 id> <問題>`（Windows 原本沒有：選那場、切到提問、送出；`AskTab.Submit` 直接帶會議 id，這一頁可能還沒換過去）、`askstop`、`askretry`、`reanswer <問答 id>`、`askdelete <問答 id>`、`askcopy <問答 id>`（回傳拷貝的文字）、`livequick <1～4>`；`cancelask` 改成停止；`questions` 多 `stream`（`question`、`replacing`、`answer`、`points`、`suggestions`、`citations`）、`failure`、`restore`。
 - **驗證**：`dotnet test`（`AskStreamTests`：共用的 `ask-stream.json`、`PartialJson`、claude 的一行、節流、純文字、換掉和刪除一題；`AppTests` 接假的 Anthropic 串流：出字、停止存成 stopped、重新回答換掉同一題）；虛擬機接 `fake-llm-server.py`（經反向通道，`stream_delay` 調大）走一遍會議頁出字、停止、失敗重試、重新回答、刪除，錄音中按常用的問題，截淺色、深色、英文。
-- 2026-12-15 code review 後同 Mac：`ApiRequest.Stream` 多 `maxBusyRetries`（OpenAI 相容的 `PlainServerErrors` 時是 1）；問所有會議的回答記下資料夾（`AskPrompt.Answer.Folder`，JSON 的 `folder`），重新回答、重試用原本的（`Submit` 的 `folderOverride`），資料夾刪掉了用所有會議；`ClaudeCli.MentionsEffort` 要「unknown option」或「unrecognized」而且提到 effort。錄音中的提問在 Windows 是錄音畫面自己的一份 `AskFlow`、放回問題時比對會議（`FlowMeeting`），沒有 Mac 那兩個問題。
+- 2026-12-15 code review 後同 Mac：`ApiRequest.Stream` 多 `maxBusyRetries`（OpenAI 相容的 `PlainServerErrors` 時是 1）；問所有會議的回答記下資料夾（`AskPrompt.Answer.Folder`，JSON 的 `folder`），重新回答、重試用原本的（`Submit` 的 `folderOverride`），資料夾刪掉了用所有會議；不認得 `--effort` 的舊版同 M§136.2。錄音中的提問在 Windows 是錄音畫面自己的一份 `AskFlow`、放回問題時比對會議（`FlowMeeting`），沒有 Mac 那兩個問題。
 
 ### 11.84 在紀錄、標題改字時一起改逐字稿（R163，M§137、D260）
 
@@ -1865,3 +1865,18 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
   - 剛滾了一格滾輪（往上）、手指或觸控板剛開始拖的 0.3 秒內先不拉：畫面下一格才開始動，這時拉一次，那一下就不見了。
   - 點了回答的出處是從最底下捲上去，頭幾格還在 40 點以內，不能當成「回到最底下」又跟起來。
 - 虛擬機（2026-12-29，同一段錄音 1 倍速、3 倍速，真的滾輪）：各往上捲 6 次都停在原地、出現「回到最新」，按了回去；沒人捲的 8 秒看了 68 次都在跟。點出處、看別場再回來、視窗變窄變寬、文字放大縮小，在跟的照樣跟、往上看著的照樣停著。
+
+### 11.99 錯誤只認固定的代號（R180，M§149、D297）
+
+規則、代號、說明文字同 M§149。Windows 的做法：
+
+- 共用的流程是 `Shiyin.LLM/CliFailure.cs`（`CliRun.Retrying`、`CliAttemptException`），每種工具的原因在 `Backends.cs`、`CodexStatus.cs`，登入狀態在 `CliLoginStatus.cs`（設定頁和失敗之後問的是同一份）。
+- 一問一答的子程序：`ProcessRunner.Talk`，標準輸入是 `ProcessInput`（收到回答再 `Write`，問完 `Close`）；問完 3 秒還沒結束就結束整棵子程序樹。
+- 有沒有網路：`NetworkStatus.Probe`（`Shiyin.Core/Localization/NetworkStatus.cs`）。連不連得到看例外的種類（`NetworkStatus.IsUnreachable`：`HttpRequestException` 的 `HttpRequestError`、`SocketException`、逾時）。
+- 恢復時間照 app 的介面語言和這台電腦的時區寫（同 Mac 的格式）。
+- Windows 的整理工具還沒送畫面的圖片（SC4），沒有「不帶圖再試」；`--effort` 的規則同 Mac。
+- 從 AI 工具移除（M§149.6）：設定檔的位置同 `McpClients`（`CLAUDE_CONFIG_DIR` 或 `%USERPROFILE%\.claude.json`）。
+- 即時逐字稿開頭的標點（M§5.3）Windows 不用做：整句重認（§7），標點跟著那一句，不會被分到下一行；只有句號的那種在辨識時就拿掉（§7 的 `SpeechText.Words`）。
+- 設定頁「測試整理工具」的結果、「狀態」那一列用 `Ui.Bar`（會換行）：失敗的說明多了工具自己的訊息，放在橫的 `StackPanel` 會被切掉；英文的「沒有安裝」也會把重新檢查的按鈕擠出去。
+- 圖示加一段說明的地方同理用 `Ui.Split`：「從網址匯入」的說明（原本 yt-dlp 的訊息只看得到第一行）、帳號頁「重新登入」旁邊的錯誤、會議頁上方的三條（以前的版本、待確認處理完、文件有變動，視窗窄的時候）。
+- 驗證：`dotnet test`（`CliFailureTests`、`LLMTests`、`MediaImportTests`、`McpTests`）；虛擬機：開 app 之前把放假 CLI 的資料夾加在 PATH 最前面（`claude.exe`、`codex.exe`、`agy.exe`；`--set debugToolDirectory=` 只有 yt-dlp 會看），看會議頁的橫幅和按鈕、設定頁的登入狀態。

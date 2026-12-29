@@ -186,26 +186,27 @@ public static class McpSetup
                 reason = e.Message;
             }
         }
-        // 已經不在了（在別的地方移除過）算移除好了：要 mcp get 明確說找不到這個名字才算，
-        // CLI 自己壞掉（設定檔損毀、要更新）的失敗、逾時都不算，照實回報移除失敗（同 Mac）
-        if (await CliSaysNotFound(tool, runner, timeout)) return new Outcome(true, L.F("已從 %@ 移除。", name));
+        // 已經不在了（在別的地方移除過）算移除好了。CLI 自己壞掉（設定檔損毀、要更新）、逾時都不算，照實回報移除失敗（同 Mac）
+        if (await AlreadyRemoved(client, tool, runner, timeout)) return new Outcome(true, L.F("已從 %@ 移除。", name));
         return new Outcome(false, L.F("沒有從 %@ 移除：%@", name, reason));
     }
 
-    /// <summary>mcp get shiyin 跑完、失敗，輸出寫找不到（claude：No MCP server found with name；codex：No MCP server named … found）</summary>
-    static async Task<bool> CliSaysNotFound(ToolCommand tool, ProcessRunner runner, TimeSpan? timeout)
+    /// <summary>它的設定裡是不是已經沒有拾音了（M§149.6）：Codex 看 mcp list --json；Claude Code 沒有 JSON 的清單，
+    /// mcp get 跑完失敗而且設定檔讀得懂、裡面沒有才算</summary>
+    static async Task<bool> AlreadyRemoved(McpClient client, ToolCommand tool, ProcessRunner runner, TimeSpan? timeout)
     {
         try
         {
-            var result = await runner.Run(tool, ["mcp", "get", ServerName], null, null, timeout ?? TimeSpan.FromSeconds(20), CancellationToken.None);
+            string[] arguments = client == McpClient.Codex ? ["mcp", "list", "--json"] : ["mcp", "get", ServerName];
+            var result = await runner.Run(tool, arguments, null, null, timeout ?? TimeSpan.FromSeconds(20), CancellationToken.None);
+            if (client == McpClient.Codex) return result.Succeeded && McpConfigFile.ListLacksShiyin(result.Stdout);
             if (result.Succeeded) return false;
-            // 只認 CLI 說「沒有這個名字的伺服器」的那一句；CLI 自己壞掉的錯誤（config file not found 之類）不算
-            return (result.Stdout + "\n" + result.Stderr).Contains("no mcp server", StringComparison.OrdinalIgnoreCase);
+            const string folderKey = "CLAUDE_CONFIG_DIR";
+            var folder = tool.Environment?.GetValueOrDefault(folderKey) ?? Environment.GetEnvironmentVariable(folderKey);
+            var config = Path.Combine(string.IsNullOrEmpty(folder) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : folder, ".claude.json");
+            return !File.Exists(config) || McpConfigFile.Parse(File.ReadAllText(config)) is { } root && !McpConfigFile.Contains(root);
         }
-        catch (Exception e) when (e is not OutOfMemoryException)
-        {
-            return false;
-        }
+        catch (Exception e) when (e is not OutOfMemoryException) { return false; }
     }
 
     static string Unreadable(McpClient client, string configPath) =>

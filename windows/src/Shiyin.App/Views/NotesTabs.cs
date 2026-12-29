@@ -911,7 +911,7 @@ public sealed class NotesTabs
     {
         var time = VersionTime(entry) is { } at ? "　" + at : "";  // l10n-skip：全形空白加時間
         var text = L.F("正在看以前的版本：%@", VersionLabel(entry)) + time;
-        var left = Ui.Row(8, new FontIcon { Glyph = "\uE81C", FontSize = 14 }, Ui.Text(text, 13, maxLines: 2));
+        var left = Ui.Split(new FontIcon { Glyph = "\uE81C", FontSize = 14 }, Ui.Text(text, 13, maxLines: 2));
         var back = Ui.Button(L.T("回到目前的版本"), () => { window.State.ViewingNotes = null; window.Refresh(); });
         var use = Ui.Button(L.T("改用這一版"), () =>
         {
@@ -933,7 +933,7 @@ public sealed class NotesTabs
     /// <summary>待確認都處理完了（R114.5、M§88，同 Mac 的 ReviewDoneBanner）：可以接著再找不確定的地方；✕ 收起</summary>
     FrameworkElement ReviewDoneBanner(long id)
     {
-        var left = Ui.Row(8, new FontIcon { Glyph = "\uE73E", FontSize = 14 }, Ui.Text(L.T("待確認都處理完了"), 13));
+        var left = Ui.Split(new FontIcon { Glyph = "\uE73E", FontSize = 14 }, Ui.Text(L.T("待確認都處理完了"), 13));
         var close = Ui.Borderless(new Button { Content = new FontIcon { Glyph = "\uE711", FontSize = 11 }, Padding = new Thickness(6) }, Ui.Secondary);
         ToolTipService.SetToolTip(close, L.T("不用了"));
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(close, L.T("不用了"));
@@ -948,7 +948,7 @@ public sealed class NotesTabs
     /// <summary>文件有變動（R61.8，同 Mac 的 DocumentsBanner）：不用、重新整理會議紀錄</summary>
     FrameworkElement DocumentsBanner(long id)
     {
-        var left = Ui.Row(8, new SymbolIcon(Symbol.Attach), Ui.Text(L.T("文件有變動，會議紀錄還沒用上。"), 13));
+        var left = Ui.Split(new SymbolIcon(Symbol.Attach), Ui.Text(L.T("文件有變動，會議紀錄還沒用上。"), 13));
         var right = Ui.Row(8, Reuse.Same(Ui.Button(L.T("不用"), () => host.Controller.DismissDocumentsChanged(id)), "notes.documentsChanged.dismiss"),
             Ui.Button(L.T("重新整理會議紀錄"), () => host.Controller.Resummarize(id), accent: true));
         left.VerticalAlignment = VerticalAlignment.Center;

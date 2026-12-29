@@ -128,6 +128,7 @@ CREATE VIRTUAL TABLE search USING fts5(meeting_id UNINDEXED, kind UNINDEXED, ref
 - SpeechAnalyzer 的串流模式：`SpeechTranscriber(locale: zh_TW, reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])`。輸入是兩個來源混音後的 buffer。
 - 暫定結果以灰色顯示在最後一行，定稿後寫進 `segments`（`kind = 'live'`）。
 - 會議語言是繁體字的（中文、粵語，語言檔的 `transcription.traditional`）：暫定和定稿結果都先依詞改正繁體字（§6.2.2、R14.8）。
+- 一行開頭的句尾標點、頓號、右引號、右括號接回上一行（系統的辨識有時把它分到下一個結果；`ClosingMarks`）：跟上一行結尾重複的（一樣的、兩個都是停頓的標點）不加，引號、括號前後的標點都留著（「好。」、（公司版）。），這次辨識還沒有上一行就不要，整行只有標點不成一行。暫定的那一行開頭有標點時不顯示它。英文的 `.`、`,`、`’` 後面接字母或數字（.NET、.5、’em）是字的一部分，不動。
 - 第一次使用時，如果系統還沒有 zh_TW 的語音模型，開始即時逐字稿時用 `AssetInventory` 下載（`LiveTranscriber.ensureAssets`）。
 - 正式轉錄完成後，刪掉 `kind = 'live'` 的段落。
 
@@ -602,7 +603,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 
 - `LLMProvider`（enum）保留：它是存在 UserDefaults（`llmProvider`）和資料庫（`notes_by`）的代號，也負責介面上的名稱、要不要 key、預設模型。`provider.backend(model:)` 產生對應的實作。
 - 每種整理工具一個型別、一個檔案，放在 `Notes/Backends/`：`ClaudeCLI`、`CodexCLI`、`AnthropicAPI`、`OpenAIAPI`、`GeminiAPI`、`OpenAICompatibleAPI`。送出 HTTP、讀錯誤訊息的共用部分放在 `APIRequest`。
-- HTTP 429 的訊息提到 credit、quota、billing 時是帳戶沒有額度（OpenAI 實測：「You have no credits remaining」），提示「帳戶沒有額度，要到服務的網站加值」，不要寫「請稍後再試」；其他 429 才是用量限制。
+- HTTP 402，或代號是 `insufficient_quota`、`billing_error` 時是帳戶沒有額度，提示「帳戶沒有額度，要到服務的網站加值」，不要寫「請稍後再試」；其他 429 才是用量限制（§149.3）。
 - `LLMClient.generate`、`generateJSON`、`listModels` 的呼叫方式不變，呼叫的地方（JobRunner、逐字稿校正、設定頁）不用改。
 - 不做外掛或動態註冊：整理工具的清單還是 enum 的 case。加一種整理工具＝一個新檔案＋一個 case＋設定頁的欄位。
 
@@ -624,7 +625,7 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 |---|---|
 | 端點 | `POST <網址>/chat/completions`；有 key 才加 `Authorization: Bearer <key>` |
 | 內容 | `model`、`messages`（`system`、`user`）、`response_format: {type: "json_schema", json_schema: {name, schema, strict: true}}` |
-| 退回 | HTTP 400 或 422，而且錯誤訊息提到 `response_format`、`json_schema` 或 `schema`：改成 `response_format: {type: "json_object"}`，系統提示詞後面加上 schema 和「只輸出符合這個 JSON schema 的 JSON 物件」，再送一次 |
+| 退回 | HTTP 400 或 422（公司的伺服器、拾音雲端自己帶 `kind` 的錯誤除外）：改成 `response_format: {type: "json_object"}`，系統提示詞後面加上 schema 和「只輸出符合這個 JSON schema 的 JSON 物件」，再送一次；不看訊息有沒有提到 schema（§149.3）。第二次也是 400、422：寫第一次的錯誤，兩次的訊息不同時下一行接「改用一般的 JSON 格式再試也不行：…」；第二次是別的狀態碼（key 錯、伺服器忙）就寫第二次的 |
 | 結果 | `choices[0].message.content`；`finish_reason` 是 `length`：錯誤「回應不完整（可能超過長度上限）」。內容前後有 ```` ```json ```` 圍欄或其他文字時，取第一個 `{` 到最後一個 `}` |
 | 格式不對 | 回應不是 JSON，或解不開成會議紀錄、逐字稿校正的格式時，錯誤訊息加上「這個模型可能不支援 JSON 輸出，可以換一個模型試試」 |
 | 模型清單 | `GET <網址>/models` 的 `data[].id` |
@@ -1536,7 +1537,7 @@ Windows 版做一樣的功能（R40.7，跟 4.0.0 一起發）：同樣的格式
 
 ### 34.4 設定問題的失敗：換按鈕、暫停（R46，D113）
 
-- `LLMError` 多四種：`rejected`（key 錯誤或沒權限：HTTP 401、403、Gemini 的「API key not valid」400）、`limited`（HTTP 429；claude、codex 的輸出有「usage limit」「rate limit」「limit reached」）、`unreachable`（連不到，`APIRequest.fetch` 的網路錯誤）、`notConfigured`（OpenAI 相容 API 沒填網址或模型、網址不對；provider 是 none）。說明文字跟原本一樣（從 `failed(...)` 搬過來），`logSummary` 加這四個名字。
+- `LLMError` 多四種：`rejected`（key 錯誤或沒權限：HTTP 401、403、Gemini 代號是 `API_KEY_INVALID` 的 400）、`limited`（HTTP 429；CLI 的額度用完，§149.2）、`unreachable`（連不到，`APIRequest.fetch` 的網路錯誤）、`notConfigured`（OpenAI 相容 API 沒填網址或模型、網址不對；provider 是 none）。說明文字跟原本一樣（從 `failed(...)` 搬過來），`logSummary` 加這四個名字。
 - `isSetupProblem(errorKind)`：`notInstalled`、`notLoggedIn`、`missingKey`、`rejected`、`notConfigured`。用 `jobs.error_kind`（`logSummary`）判斷，`MeetingStatus.failed` 多帶 `errorKind`。
 - 失敗橫幅：`kind != .transcribe` 而且 `isSetupProblem` 而且現在 `summarizerProblem != nil`：按鈕是 `problem.action`（「打開設定」或「登入 …」），不放「重試」；準備好了就是「重試」。其他失敗照舊（登入問題的「重新登入」保留）。通知內容不變（原因本來就在裡面）。
 - 暫停：`JobRunner` 遇到設定問題的失敗（summarize、revise，草稿也算），在記憶體記 `AppSettings.pause = (provider, kind, signature)`；`signature` 是整理工具設定的指紋：provider、模型、OpenAI 相容 API 的網址、`Keychain.generation`（存或刪 key 時加一，只在記憶體）。`summarizerProblem` 在 `pause.provider == provider && pause.signature == 現在的指紋` 時回傳 `.paused`，`message` 用那次失敗的說明。解除：指紋變了（換工具、改模型或網址、存或刪 key）、`CLILogin` 查到已登入、測試成功、任何一次整理成功、重新打開拾音。
@@ -1797,7 +1798,7 @@ Windows 的做法在 design-windows §10。
 - 自動選整理工具（§19.6）、`SummarizerProblem`（§34.1）、引導和設定頁的選單都用 `findTool`，桌面版附的 codex 自動算進去，不另外改。`CLILogin.desktopApp(provider)`：用桌面版附的 codex 時是 app 的名稱，其他是 nil，下面的文字都看它。
 - 設定的整理工具選了 Codex、用的是桌面版附的：「狀態」照舊（已登入、沒有登入），下面多一行小字「使用 ChatGPT 附的 codex（這台 Mac 沒有另外安裝 Codex CLI）」；沒登入時的按鈕是「打開 ChatGPT 登入」（`CLILogin.openLogin` 遇到 `appURL` 就 `NSWorkspace.shared.open(appURL)`），不開終端機跑 `codex login`。「重新檢查」清掉 §37.1 的快取再查登入。
 - `SummarizerProblem.notLoggedIn(.codex)`：`message` 是「Codex 還沒登入，請打開 ChatGPT 登入之後再整理。」，`actionTitle`（會議頁、失敗橫幅）是「打開 ChatGPT 登入」。`LLMError.notLoggedIn("codex")` 是「Codex 還沒登入或登入已過期，請打開 ChatGPT 重新登入後再試一次。」。
-- 這兩句沒有終端機指令，`LLMError.isLoginProblem` 認不出來；它也是標準答案（`util/login-problem.json`）比對的函式，所以不改它，另外加 `LLMError.isLoginMessage`（`isLoginProblem` 或包含上面那句），給失敗橫幅的「打開 ChatGPT 登入」和 `.paused` 的 `action` 用。
+- 失敗橫幅的「打開 ChatGPT 登入」和 `.paused` 的 `action` 看失敗的種類是不是「沒登入」（`LLMError.needsLogin(errorKind:)`，§149.4），不看這兩句怎麼寫。
 - 引導：「Codex（這台 Mac 已經裝了 codex CLI）」在用桌面版附的時候改成「Codex（使用 ChatGPT 附的 codex）」；沒登入時的按鈕同上。
 - 環境檢查：codex 那一列的 `detail` 寫「ChatGPT 附的 codex」。
 - 桌面版附的 codex 執行失敗（不是沒登入、用量上限，§34.4）：錯誤訊息後面換行接「這是 ChatGPT 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。」（R55.4）。
@@ -1985,31 +1986,25 @@ CREATE INDEX documents_meeting ON documents(meeting_id, id);
 
 ### 40.1 認得出來（R62.1）
 
-- `LLMError.isLimitProblem(_:)`（Windows `LLMException.IsLimitProblem`）：轉小寫後含下面任一個就是用量上限：
-  - 原本的：`usage limit`、`rate limit`、`rate_limit`、`limit reached`（「Claude AI usage limit reached」「5-hour limit reached」「You've hit your usage limit」）
-  - Claude Code 的新說法：`hit your … limit`（`hit your` 和 `limit` 之間最多 30 個字、不跨句：「hit your limit」「hit your weekly limit」「hit your Opus limit」）、`limit · resets`（`limit` 和 `resets` 之間只有空白和符號）
-  - 餘額不足、請求太多：`credit balance is too low`、`insufficient_quota`、`exceeded your current quota`、`too many requests`
-- 判斷的順序不變：先看是不是登入問題（`isLoginProblem`），再看是不是用量上限，都不是才算 `failed`。
-- 統計照 §34.5 記成 `limited`，沒有新欄位。
+照各工具的代號認（§149.2），不看訊息怎麼說。統計照 §34.5 記成 `limited`，沒有新欄位。
 
 ### 40.2 說清楚（R62.2）
 
-- `LLMError.cliLimited(_ provider: LLMProvider, output: String)`（Windows `LLMException.CliLimited`）回傳 `.limited(訊息)`。`ClaudeCLI`、`CodexCLI` 原本拋 `.limited(原文)` 的三個地方改用它（Windows 的 `ClaudeCli`、`CodexCli` 一樣）。
-- 訊息兩行：
-  - 第一行：「Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。」（Codex：「Codex 的用量額度用完了，……先換成 Claude Code 或 API。」）中文不超過 60 個字，通知放得下整句。
-  - 第二行：「Claude Code 的訊息：<原文>」。原文是輸出裡**最後一行**符合 `isLimitProblem` 的（codex 的 stderr 前面可能有別的 log，錯誤在最後），去掉前後空白、最多 300 字；找不到這一行時沒有第二行。
-- 通知（`Notifier.jobFinished`，Windows `Notifier.JobFinished`）：失敗的通知內容改成只取錯誤訊息的**第一行**，再取前 60 個字（原本是整段的前 60 個字，第二行的開頭會被擠進來）。額度用完的通知就是第一行整句，點通知打開會議，橫幅有第二行。其他錯誤大多只有一行，不受影響。
-- 不自己換算恢復時間（D137）。訊息裡沒有「auth login」這類字，`isLoginMessage` 不會把它當成登入問題（橫幅不會出現「重新登入」）。
-- API 的 429（`APIRequest`）不變（R62.4）。
-- Codex 的其他失敗（R62.6、GitHub #60）：codex 把收到的提示詞照抄在 stderr 前面，原本取 stderr 最後 500 字當訊息，看到的是提示詞（逐字稿）。改成 stderr 最後 8,000 字裡「ERROR:」開頭的行（去掉重複的、最多 500 字）；沒有這種行才照舊。`CodexCLI.errorLines`（Windows `CodexCli.ErrorLines`）。登入、額度的判斷照舊看最後 500 字。
-- 「The '<模型>' model is not supported when using Codex with a ChatGPT account」：拋 `.notConfigured`（設定問題，R46.1），訊息依有沒有填模型分兩種（`CodexCLI.unsupportedModelAdvice`）：沒填是 Codex 自己設定檔裡的預設模型，請在「模型」填一個帳號能用的（終端機執行 codex、輸入「/model」看得到）；填了的請換一個或留空。
+- `LLMError.cliLimited(_ provider:, resetsAt:, message:)`（Windows `LLMException.CliLimited`）回傳 `.limited(訊息)`，兩行：
+  - 第一行：「Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。」（Codex：「……先換成 Claude Code 或 API。」；Antigravity：「……先換成 Gemini API 或其他整理工具。」，Gemini API 的免費額度跟 agy 分開算）中文不超過 60 個字，通知放得下整句。
+  - 第二行：工具給了恢復時間時「預計 12月30日 21:00 恢復。」（這台電腦的時區；今天的只寫幾點）。沒給時「Claude Code 的訊息：<原文>」，最多 300 字；原文也沒有時沒有第二行。
+- 通知（`Notifier.jobFinished`，Windows `Notifier.JobFinished`）：失敗的通知內容只取錯誤訊息的**第一行**，再取前 60 個字。額度用完的通知就是第一行整句，點通知打開會議，橫幅有第二行。
+- 恢復時間只用工具給的時間欄位，不從文字裡解析（D137）。
+- API 的 429（`APIRequest`）是另一套說法（R62.4，§149.3）。
+- Codex 的訊息取 `codex exec --json` 的 `turn.failed`（沒有的話 `error`）那一行的 `message`。不讀 stderr：不帶 `--json` 時 codex 把收到的提示詞（含逐字稿）照抄在那裡（R62.6、GitHub #60）。
+- 模型不能用：`.notConfigured`（設定問題，R46.1），訊息依有沒有填模型分兩種（`LLMError.modelUnavailable`，§149.2）。
 
 ### 40.3 DEBUG、驗證
 
 - `-debugToolDirectory <資料夾>`（只在 DEBUG）：`Paths.locateTool` 找 claude、codex 時先找這個資料夾，用假的 CLI 測，不動 `~/.local/bin` 裡真的 claude。
-- 假的 claude：`auth status --json` 回 `{"loggedIn": true, …}`；`-p` 讀完 stdin、印出 `{"type":"result","is_error":true,"result":"You've hit your weekly limit · resets Nov 2 at 9pm (Asia/Taipei)"}`、結束代碼 1。假的 codex：`login status` 回已登入；`exec` 在 stderr 印幾行 log、最後一行是「ERROR: You've hit your usage limit. … try again in 4 days 2 hours.」、結束代碼 1。
+- 假的 claude：`auth status --json` 回 `{"loggedIn": true, …}`；`-p` 讀完 stdin、印出 §149.7 的那幾行、結束代碼 1。假的 codex：`exec --json` 印 `turn.failed`、結束代碼 1；`app-server` 照請求的 `id` 回額度。
 - 驗證（Mac）：DEBUG 版、暫存 `SHIYIN_HOME`、`-debugToolDirectory` 指到假的 CLI，`llmprovider claude` 匯入一場：`jobs.error_kind` 是 `LLMError.limited`，失敗橫幅（`screencapture -l`）照 §40.2 兩行、有「重試」、沒有「重新登入」，通知（`state` 的 `notifications`）是第一行整句，`shiyinctl usage` 的 `errorDetail` 是 `limited`（DEBUG 版要先 `usageurl http://127.0.0.1:<埠>/…` 才會記統計）；英文介面看一次；`llmprovider codex` 再一次。
-- 驗證（Windows）：`ServicesTests` 列出 R62.1 的各種說法（含不該算的：一般的失敗、登入問題），`LLMTests` 用假的 claude、codex 腳本（Mac 上跑）確認拋 `Limited`、訊息兩行。
+- 驗證（Windows）：`CliFailureTests` 用假的 claude、codex、agy 腳本（Mac 上跑）確認拋 `Limited`、訊息兩行。
 
 ## 41. 更多會議語言：語言檔、粵語、韓文（R63～R65，D139～D142）
 
@@ -3254,7 +3249,7 @@ ALTER TABLE documents ADD COLUMN at REAL;   -- 錄音時間（秒）；NULL 是�
   - Codex：圖片寫進暫存資料夾，每張加 `--image <檔案>`（參數名稱還沒用真的 codex 確認）；提示詞最後列出「[1] [12:34] 的畫面」。
   - Anthropic API：`content` 是提示詞、每張的說明和 `image`（`source.type = base64`）；OpenAI API（`/v1/responses`）：`input` 是一則使用者訊息，`input_text`、`input_image`（`data:image/jpeg;base64,…`）；Gemini（Interactions）：`input` 是 `text`、`image`（`data`、`mime_type`）的陣列（還沒用真的 Gemini 確認）。
   - OpenAI 相容 API：設定「整理工具」在網址下面加開關「整理時附上會議中的畫面（模型要能看圖）」（`compatibleSendsImages`，預設關），說明「關掉時只送畫面上辨識出的文字。模型不能看圖時拾音會自動改成只送文字。」；打開時 `content` 是 `text`、`image_url`（data URL）。企業伺服器：先只送文字（伺服器那邊要另外支援，私人專案）。
-  - 失敗：模型不能看圖（`LLMError.rejectsImages`：失敗、格式不對，訊息提到 image、vision、multimodal、圖片）時，`LLMClient.generateJSON` 同一次整理改成只送文字再試一次，紀錄照常產生。
+  - 失敗：附了圖片的請求被拒絕（HTTP 4xx）、回來的格式不對，或 CLI 沒有完成時，同一次整理改成只送文字再試一次，紀錄照常產生；不看訊息有沒有提到圖片（§149.1、§149.3）。
 - 草稿、校稿（重新整理）同整理。提問：只帶畫面的文字（不送圖片，每問一題都送圖太貴），系統提示詞加一條（編號接著最後一條）「用到畫面時寫出時間，例如 12:34 的畫面，citations 的 time 填那個時間」，回答裡的時間點本來就可以點（§21.8）。
 - 標準答案：`fixtures.json` 加 `meetingScreens`（每種會議語言；中文、英文、日文各三張：有字、沒字、太長，超過一小時的時間）和 `screenPickCounts`；`expected/prompts/<語言>/` 多 `notes-system-screens`、`summarize-general-screens`、有參考文件的會議再多 `notes-system-documents-screens`、`summarize-general-documents-screens`、`ask-meeting-system-documents-screens`，以及 `ask-meeting-system-screens`、`ask-meeting-prompt-screens`、`screen-image-labels.json`；`expected/screens/pick.json`。沒有畫面的舊情境完全不變。`mac-requests.jsonl`（四種 API 的請求）先不加有圖片的：JPEG 的位元組 Mac、Windows 編出來不一樣，Windows 要比的話先把圖片換成「<image N>」再比（SC4 一起做）。
 
@@ -3585,11 +3580,9 @@ Antigravity CLI（`agy`）是 Google 的代理式命令列工具，用使用者�
 
 ### 95.3 登入、錯誤
 
-- 登入狀態（`CLILogin.status`）：agy 沒有查登入的子指令，用 `agy models`（不花額度，要連網）。列得出模型是已登入；stderr 有「Please sign in to view available models」是沒登入；其他（連不上、看不懂）是 nil，當作準備好（D112）。
+- 登入狀態（`CLILogin.status`）：`agy login --status` 的結束代碼（不花額度）：0 已登入；1 沒登入或連不到（官方說明寫的），所以再自己連一次它的登入伺服器（`oauth2.googleapis.com`，8 秒，有回應就算連得到、不看狀態碼），連得到才說沒登入；舊版沒有這個指令（結束代碼 2），改看 `agy models` 的結束代碼，分法一樣。看不出來是 nil，當作準備好（D112）。
 - 登入按鈕：打開終端機執行 `agy`（沒有登入的子指令），說明「照畫面在瀏覽器登入，完成後輸入 /quit 離開」。第一次開會問配色、要不要信任資料夾（`.command` 的工作目錄）；瀏覽器登入後給一段授權碼，要貼回終端機。
-- 沒登入：結束代碼 1，stderr「Error: authentication required. Run 'agy' to log in, then retry.」，result 的 `error` 是「authentication failed or timed out」→ `LLMError.notLoggedIn("agy")`。`isLoginProblem` 多 `authentication required`、`authentication failed`、`please sign in`；工作紀錄裡存的是拾音自己的說明，`isLoginMessage` 直接比對那一句（裡面沒有英文的登入字樣）。
-- 額度用完：agy 的訊息還沒看過、文件也沒寫，沿用 `isLimitProblem` 的字樣（rate limit、quota…）；`cliLimited(.antigravity)` 建議等恢復或先換 Gemini API、其他整理工具（Gemini API 的免費額度跟 agy 分開算）。
-- 模型不對：結束代碼 1，`error` 是「invalid model selection … is not recognized」，照原文顯示。
+- 失敗的原因照代號問（§149.2）：沒登入 `LLMError.notLoggedIn("agy")`、額度用完 `cliLimited(.antigravity)`、模型不能用 `modelUnavailable`，其他再試一次。2026-12-29 用真的帳號看過額度用完：結束代碼 3，result 的 `error` 是「Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 157h34m50s.」（原本的文字清單認不出來），`agy usage --json` 的 `remaining_fraction` 是 0。
 - 模型清單（設定頁「選擇」，R121.6）：`agy models` 一行「代號<Tab>名稱」，列代號。2026-11 免費帳號有 `gemini-4-hydrogen-*`、`gemini-3.8-flash-*`、`claude-sonnet-4-6`、`gpt-oss-120b-medium` 等；不填用 agy 自己的預設（Gemini 4 Hydrogen High）。
 
 ### 95.4 對話紀錄（D204）
@@ -4849,7 +4842,7 @@ AppModel 的操作已經照功能分檔（tasks AR4，`AppModel.swift` 2839 → 
 ### 125.3 API 的伺服器忙時多等幾次（R150、D242）
 
 - 「這個答覆、這個連線錯誤要不要重試、等幾秒」只寫在 `APIRequest.Retry`（Windows `ApiRequest.Retry`），`fetch` 和 `stream` 共用（2026-12-22；之前各抄一份，次數上限漂過一次）。
-- `APIRequest.fetch`：HTTP 的重試改成最多 3 次，等 `retryDelays = [5, 15, 30]` 秒的第 n 個，有 `retry-after` 時取兩者大的、最多 60 秒；`retryableStatuses` 加 529。帳戶沒有額度的 429（`isNoCredit`）照舊不重試。網路錯誤照舊只重試一次（等 5 秒）。每次重試 log 一行（狀態碼、第幾次、等幾秒）。
+- `APIRequest.fetch`：HTTP 的重試改成最多 3 次，等 `retryDelays = [5, 15, 30]` 秒的第 n 個，有 `retry-after` 時取兩者大的、最多 60 秒；`retryableStatuses` 加 529。帳戶沒有額度的（`isNoCredit`，看代號，§149.3）照舊不重試，一天的用量用完、429 說要等超過 3 分鐘的也不重試（同一節）。網路錯誤照舊只重試一次（等 5 秒）。每次重試 log 一行（狀態碼、第幾次、等幾秒）。
 - 公司的伺服器、拾音雲端（`OpenAICompatibleAPI.plainServerErrors`）：`busyRetries: 1`，照舊只重試一次。它們自己會重試上游的模型，app 再多送會重跑長的整理、多扣用量（5.6.0 發版前的 code review）。回應裡有伺服器自己的錯誤（`{"error": {"kind": …}}`，例如額度用完）是它的答覆，哪一種都不重試。
 - 等待用 `Task.sleep`：整理被取消時馬上丟 `CancellationError`（R150.4）。
 - 測試：`retryDelays` 是 `static var`（測試改成 0）；`Tests/ShiyinTests/APIRequestTests.swift` 用 `URLProtocol` 的假回應：503 三次後成功 → 成功、共 4 個請求；503 四次 → 第 4 個的錯誤、共 4 個請求；529 會重試；沒有額度的 429 不重試、1 個請求；`busyRetries: 1` 只送 2 個；有 `kind` 的錯誤 1 個。
@@ -5055,7 +5048,7 @@ Windows 的做法在 design-windows §11.78。
 
 - 位置 `SHIYIN_HOME/tools/yt-dlp`（Windows `tools\yt-dlp.exe`）。官方發布：Mac `yt-dlp_macos`（universal）、Windows x64 `yt-dlp.exe`、ARM64 `yt-dlp_arm64.exe`。
 - 最新版：`https://github.com/yt-dlp/yt-dlp/releases/latest` 轉址到 `…/tag/<版本>`，取最後一段（不用 API，沒有次數限制）。下載 `…/releases/download/<版本>/<檔名>` 和同一版的 `SHA2-256SUMS`，比對那一行的 SHA-256；先寫暫存檔，對了才換上去、`chmod 755`。
-- 版本：`yt-dlp --version`，記在記憶體（檔案的修改時間變了才再跑；每次啟動要解開 20～30 MB）。更新：每天最多一次（`mediaToolCheckedAt`），用之前比最新版；新版下載失敗照用舊的。下載影片失敗、可能是 yt-dlp 太舊時（`MediaTool.failure(stderr).retryable`：不支援的網址、沒有讀得了的格式、其他沒認出來的錯誤例如網站回 403）強制檢查一次新版，有新版就換上再試一次；網址本身的問題（要登入、地區、直播、不存在或不公開）和網路斷線不試。
+- 版本：`yt-dlp --version`，記在記憶體（檔案的修改時間變了才再跑；每次啟動要解開 20～30 MB）。更新：每天最多一次（`mediaToolCheckedAt`），用之前比最新版；新版下載失敗照用舊的。下載影片失敗時強制檢查一次新版，有新版就換上再試一次（網站改了、yt-dlp 太舊是最常見的原因；沒有新版就不再下載）；還是失敗才問原因（§149.5）。
 - 網路的錯誤（沒有網路、連不上 GitHub、逾時：Mac `URLError`，Windows `HttpRequestException`、逾時）不管在下載工具、預覽還是下載工作，一律說「網路連不上，請確認網路再試一次」（`MediaTool.describe`）。
 - 彈窗裡沒有 yt-dlp 時狀態 `.installingTool(received, total)`，裝好接著預覽；失敗說原因、可以再試。
 - 設定「模型與空間」多一列「yt-dlp（從網址匯入用）」：版本、大小、「刪除」。
@@ -5066,7 +5059,7 @@ Windows 的做法在 design-windows §11.78。
 - `.site`：`yt-dlp -J --no-playlist <網址>`（逾時 90 秒）讀 `title`、`duration`、`uploader`、`upload_date`、`extractor_key`、`webpage_url`、`live_status`、`_type`。`_type == "playlist"` → 「這是播放清單或頻道：請貼其中一支影片的網址」；`live_status` 是 `is_live`／`is_upcoming` → 直播中、還沒開始的不能匯入。
 - `.direct`：標題用檔名（網址解碼，例如 `%E8%AA%B2…` 是「課程…」），不先連線；下載時 `Content-Type` 是 `text/*`（網頁）就說「這個網址是網頁，不是音檔或影片」。
 - 狀態 `.media(MediaPreview)`：標題、網站・上傳者・長度（讀不到的不顯示）；下面是匯入選項（範本、會議語言）。資料夾是目前看著的（`currentFolder`，同匯入錄音：匯入錄音的彈窗也沒有選資料夾）。範本預設：`.site` 是 `lecture`（課堂／演講），`.direct` 照設定的預設範本。按「匯入」。
-- 錯誤（R156.9）：`yt-dlp` 最後一行 `ERROR:` 對照成人話（`MediaTool.explain`，純函式、有測試）：`Unsupported URL` → 不支援這個網站；`unavailable`、`does not exist`、`removed`、`Private video` → 影片不存在或不公開；`Sign in`、`login`、`members`、`cookies` → 要登入才看得到；`live` → 直播中；`not available in your country`、`geo` → 這個地區看不到；`Requested format is not available` → 沒有拾音讀得了的聲音格式；`Unable to download`、`timed out`、`getaddrinfo`、`Connection` → 網路連不上；其他：「下載失敗：<那一行，去掉 ERROR: 和 [網站] 前綴，最多 200 字>」。
+- 錯誤（R156.9）：失敗之後照 yt-dlp 的欄位、系統的錯誤碼問原因（`MediaTool.diagnose`，§149.5），不比對它的訊息。
 
 ### 131.5 下載是一種工作（R156.7，D248）
 
@@ -5089,7 +5082,7 @@ Windows 的做法在 design-windows §11.78。
 
 ### 131.7 驗證
 
-- 單元測試（Mac、Windows 同樣的例子）：`MediaLink.parse`（分享網址優先、整段文字取網址、直接連結和網站）、`MediaTool.explain`、進度行的解析、`SHA2-256SUMS` 的比對、同意的版本、`-J` 的 JSON（用實測的 YouTube 回應精簡成的 fixture）。
+- 單元測試（Mac、Windows 同樣的例子）：`MediaLink.parse`（分享網址優先、整段文字取網址、直接連結和網站）、`MediaTool.explain`（yt-dlp 的欄位對照成說明，§149.5）、進度行的解析、`SHA2-256SUMS` 的比對、同意的版本、`-J` 的 JSON（用實測的 YouTube 回應精簡成的 fixture）。
 - DEBUG：`importlink <網址>`（已經有）；`importlinkstate` 多 `consent`、`media`、`tool`；`mediaconsent on|off`；`importlinkgo`（按「同意並繼續」或「匯入」）；`mediatool install|delete|check`；`state` 的會議多 `sourceURL`、下載的進度。
 - 實測：本機 `python3 -m http.server` 放一個 m4a 測直接連結；假的 `yt-dlp`（`-debugToolDirectory`）測每一種錯誤；真的 YouTube 用創用 CC 的影片（例如 Blender 的《Big Buck Bunny》）走一遍：同意 → 下載工具 → 預覽 → 匯入 → 下載中 → 轉錄完成；中途取消、結束 app 再打開重新下載。Windows 在虛擬機同樣走一遍。
 
@@ -5339,7 +5332,7 @@ Windows 的做法在 design-windows §11.83。§21.8、§107、§111、§129 照
 - `APIRequest.stream(_ request, provider:, onData:)`：`session.bytes(for:)`。HTTP 不是 200：讀完整個回應，照 `fetch` 的規則重試（網路、429／5xx／529，不重試沒有額度的 429），最後丟同樣的錯誤（呼叫的人要自己處理時回 `.response(Response)`）。200 而且 `content-type` 是 `text/event-stream`：一行一行讀，`data:` 開頭的去掉前綴交給 `onData`（`[DONE]` 也交，交了就結束、不等連線關掉：伺服器或中間的 proxy 沒關好連線時不會一直等到逾時，2026-12-15 接假雲端時發現），回 `.streamed`。200 但不是 event-stream：讀完整個回應、照 `fetch` 解析，回 `.response`。還沒收到任何資料前的網路錯誤照 `fetch` 重試一次；收到之後斷線丟 `LLMError.unreachable`。取消丟 `CancellationError`。伺服器忙的重試次數同 `fetch`（`busyRetries`）：公司的伺服器、拾音雲端只重試一次（R150，原本串流沒帶上限、會重試三次，2026-12-15 code review）。
 - 整理會議紀錄、校正、猜名字、精簡都不用串流（`mac-requests.jsonl` 的請求不變）。
 - **使用者在等時加快**（R161.8、D259）：呼叫的地方只表達「使用者在等」：`LLMUse.userWaiting`（purpose 是 `ask`、`test`；提問的兩步、錄音中、測試整理工具都在這個範圍裡，沿用原本帶給雲端的 `LLMUse`），不寫任何參數。每種整理工具自己決定：
-  - Claude Code：`--effort low`（`ClaudeCLI.waitingEffort`、`arguments`）。這是 Claude Code 自己那層的設定，跟模型無關：模型照使用者的設定，值怎麼對應到模型由 Claude Code 決定。2026-12-15 實測（claude 2.1.311）：不支援的值只警告「Unknown --effort value … using the default effort」、照預設跑，不會失敗；haiku 加 low 正常。錯誤訊息是不認得這個參數（提到 effort、而且是「unknown option」或「unrecognized」，舊版）時拿掉再試一次（`mentionsEffort`，跟值、模型無關）；只提到 effort 不算（值不支援的警告會留在錯誤的尾巴，別的原因失敗時不能把整題再跑一次，2026-12-15 code review）。使用者的 Claude Code 設定是 Opus、`effortLevel: xhigh` 時，一題問 4 分鐘還沒出字；加了之後第 2～3 秒出字、5～7 秒答完。
+  - Claude Code：`--effort low`（`ClaudeCLI.waitingEffort`、`arguments`）。這是 Claude Code 自己那層的設定，跟模型無關：模型照使用者的設定，值怎麼對應到模型由 Claude Code 決定。2026-12-15 實測（claude 2.1.311）：不支援的值只警告「Unknown --effort value … using the default effort」、照預設跑，不會失敗；haiku 加 low 正常。舊版不認得這個參數時一行 JSON 都不會印就結束，再試的那一次（§149.1）不帶它；印得出 JSON 的失敗跟這個參數無關，再試時照帶（不帶的話 Opus 要等好幾分鐘）。使用者的 Claude Code 設定是 Opus、`effortLevel: xhigh` 時，一題問 4 分鐘還沒出字；加了之後第 2～3 秒出字、5～7 秒答完。
   - 各家 API（Anthropic、OpenAI、Gemini、OpenAI 相容、企業伺服器）：不送任何思考參數（照舊）。各家的思考設定跟模型綁在一起（OpenAI 的 `reasoning.effort` 一般模型送了會回 400），送了反而會因為換模型而壞；它們的預設本來就不會想很久。
   - Codex、Antigravity：先不加。Codex 的 `model_reasoning_effort` 跟 ChatGPT 帳號能用的模型綁得比較緊，送錯會失敗；有人回報慢、能在真的帳號上確認時再加，加的地方只在那個整理工具的實作裡。
   - 背景的整理會議紀錄、校正、猜名字、精簡不加，照使用者的設定。
@@ -5699,7 +5692,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - 移除：JSON 拿掉 `mcpServers.shiyin`（一樣先備份，其他不動）；CLI 用 `claude mcp remove --scope user shiyin`、`codex mcp remove shiyin`。
 - 已加入（R170.4）：JSON 是設定檔裡有 `mcpServers.shiyin`（指到哪裡都算）；CLI 用 `claude mcp get shiyin`、`codex mcp get shiyin` 的結束碼（背景跑、20 秒逾時，跑完前那一列不顯示狀態）。設定頁打開時、加入或移除後重新看。`mcp get` 逾時、跑不起來是「不知道」（`unknown`）：畫面照舊顯示上次的狀態，剛加入、移除完的照那個動作的結果，都沒有才當成沒加（已加入的不能因為 claude 慢就變回「加入」、沒有「⋯」可以移除）。比最近一次加入、移除早開始的檢查，結果回來時不用（`claude mcp get` 要跑幾秒，晚回來會把剛加好的那一列蓋回「加入」）。Windows 的設定頁很常重畫（`Enterprise.Changed`）：同一個工具的 CLI 檢查同時只跑一個，10 秒內問過的不再問。
 - 結果寫在按的那一列名字下面（離按鈕近，看得出是哪個工具的）：「已加到 X，重新開啟 X 後就能用。」（Claude Code、Codex 照舊「開新的對話就能用。」）；「已從 X 移除。」；失敗寫原因。「複製」的結果寫在「其他工具」那一列。
-- CLI 的移除：Claude Code 先 `--scope user`，不行再不帶範圍讓 claude 自己找（使用者自己加在別的範圍）；都不行時再問一次 `mcp get`，跑完、失敗而且輸出寫沒有這個名字的伺服器（兩個 CLI 都是 `No MCP server…`；只寫 `not found` 的可能是 CLI 自己壞掉，不算）才算移除好了；CLI 自己壞掉（設定檔損毀、要更新）、逾時、跑不起來都照舊回失敗的原因。
+- CLI 的移除：Claude Code 先 `--scope user`，不行再不帶範圍讓 claude 自己找（使用者自己加在別的範圍）；都不行時看它的設定裡是不是已經沒有拾音了（§149.6），是就算移除好了；CLI 自己壞掉（設定檔損毀、要更新）、逾時、跑不起來都照舊回失敗的原因。
 - DEBUG 版的加入、移除要有暫存的位置才做（JSON 的 `SHIYIN_MCP_CLIENT_HOME`、Claude Code 的 `CLAUDE_CONFIG_DIR`、Codex 的 `CODEX_HOME`），沒有就回錯誤：測試版不碰使用者真的 AI 工具設定（原本 `installLauncher` 沒有 `SHIYIN_HOME` 不寫的保護擋不到「移除」）。
 - 沒拖進「應用程式」（App Translocation）時同 §44.3：「加入」回「先把拾音拖進「應用程式」資料夾再打開…」。
 
@@ -5888,6 +5881,71 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 - 不為了推薦先跑一次測速：多花電，第一場轉到 3% 就知道了。
 - 匯入的檔案先用快速辨識給一份（Windows，約 5.4 倍速）：對不想上傳的人有用，但會跟即時逐字稿、草稿、`R20.8` 的提示重疊，看過這一版的成效再開一條需求。
 
+## 149. 錯誤只認固定的代號（R180、D297，2026-12-29）
+
+平常怎麼跑都不變。失敗之後才用固定的代號問原因，問不出來就走同一條路：再試一次、通用的說明。工具自己的訊息只附給使用者看，不拿來判斷，也不寫進 log、統計。
+
+### 149.1 CLI 失敗之後（`Notes/Backends/CLIFailure.swift` 的 `CLIRun.retrying`，Windows `CliRun.Retrying`）
+
+1. 沒有結果時丟 `CLIAttemptFailure`：`reason`（代號說得出來的 `LLMError`，說不出來是 nil）、`message`（工具自己的訊息）、`cause`（結束代碼，§61.1）、`answered`（有沒有印出看得懂的 JSON）。
+2. 照順序看：已經取消 → 丟取消；有 `reason` → 直接丟；這台電腦沒有網路（`NetworkStatus.isOffline`，系統的網路狀態）→ `unreachable`「目前沒有網路，請連上網路後再試」；再問工具登入、額度、模型（§149.2，都不花額度）。問來的「模型不在清單裡」只是旁證（使用者填的模型可能只是沒列出來）：先照第 3 點再試一次，又失敗才這麼說，不然只是伺服器忙也會變成設定問題、暫停整理。輸出裡已經有代號、只是不是這幾種時（`coded`：伺服器忙、請求太長）不用問 Claude Code 登入了沒有。
+3. 其他：等一下再跑一次。背景的工作等 15 秒，使用者在等的（`LLMUse.userWaiting`：提問、測試整理工具）等 2 秒；等的時候照樣可以取消。再試的那一次不帶圖片（§83.5）；第一次一行 JSON 都沒有時，Claude Code 也不帶 `--effort`（§136.2）。
+4. 還是失敗：第一行「Codex 沒有完成，已經自動再試過一次。請稍後再試，或到設定 → 整理工具換一種。」，第二行「Codex 的訊息：…」（併成一行、最多 300 字，沒有訊息就沒有這一行）。桌面版附的 codex 照 R55.4 再加一行。`cause` 照第二次的。逾時（20 分鐘）照舊直接失敗，不重試。
+
+### 149.2 各工具的代號
+
+| | 沒登入 | 額度用完；幾點恢復 | 模型不能用 |
+|---|---|---|---|
+| Claude Code | `error` 是 `authentication_failed`、`oauth_org_not_allowed`；`api_error_status` 401、403 | `error` 是 `rate_limit`、`billing_error`；429、402；`rate_limit_event`（`status` 是 `rejected`）的 `resetsAt` | `error` 是 `model_not_found`；404 |
+| Codex | `account/read` 的 `account` 是 null 而且 `requiresOpenaiAuth` | `account/rateLimits/read`：`rateLimitReachedType` 有值、`ordinaryUsageAllowed` 是 false、`spendControlReached` 是 true，或有一段用到 100% 而且沒有加購的點數；用到 100% 那一段的 `resetsAt`（都滿時取晚的） | `model/list` 沒有這個模型 |
+| Antigravity | `agy login --status` 結束代碼 1 | `agy usage --json` 有一份的 `remaining_fraction` 是 0；那一份的 `reset_time` | `agy models` 沒有這個模型 |
+
+- **Claude Code**：輸出一律用 `--output-format stream-json --verbose`（原本只有附圖、邊產生邊顯示時用），`error` 在 `assistant` 那一行、`api_error_status` 在最後的 `result`，都是官方文件列的欄位；兩個都沒有時（舊版）問 `claude auth status --json` 的 `loggedIn`。2026-12-29 用 2.1.354 接假的伺服器試過 400、401、402、403、404、413、429、每週額度、500、529、沒登入、連不到。
+- **Codex**：`codex exec` 失敗一律是結束代碼 1，`--json` 的 `turn.failed` 只有訊息、沒有代號（0.180.0 的原始碼）。失敗之後問 `codex app-server`（JSON-RPC 走標準輸入輸出，它自己的桌面版、編輯器外掛用的介面；`Notes/Backends/CodexStatus.swift`）：送 `initialize`、`account/rateLimits/read`、`model/list`（含隱藏的）、`config/read`；標準輸入要開著等回答（`Subprocess.run(input:keepsInputOpen:onLine:)`、`write`、`closeInput`），收到檔案結尾它就結束、不回答。問完關掉輸入，3 秒後還在就結束它。
+  - 額度查不到時才送 `account/read`、帶 `refreshToken: true`（登入被取消時只有這樣才知道）。不是每次都換發：換發的 token 只能用一次，會跟使用者正在用的 Codex 搶。
+  - 自訂的服務（`config/read` 的 `model_provider` 不是 `openai`；有 `profile` 時看不出是哪個服務，也算）：額度、模型都不看。ChatGPT 的登入還在時額度照樣查得到，滿了卻跟這次失敗無關（2026-12-29 審查）。
+  - 模型：額度查得到（ChatGPT 帳號、連得到）、清單是完整的（沒有 `nextCursor`）、用的模型不在裡面才算；沒填時看 `config/read` 的 `model`。
+  - 最多等 15 秒：沒等到的題目當成說不出來，已經有答案的照樣看（說了沒登入就是沒登入；設定那一題沒回來時不看額度和模型，不知道用的是不是自訂的服務）。`app-server` 跑不起來（舊版）就說不出原因，照一般的失敗再試。不拿 `codex login status` 的結束代碼 1 當成沒登入：設定檔壞掉、用自訂的服務也是 1（§149.4），叫人重新登入沒有用，真正的錯誤還看不到。設定檔壞掉時 `app-server` 照樣起得來，每一題都回錯誤。
+  - 給使用者看的訊息是 `turn.failed` 的（沒有就最後一個 `error`）；一個事件都沒有（設定檔壞掉、舊版不認得 `--json`）時是 stderr 的結尾，帶 `--json` 時那裡沒有提示詞。
+- **Antigravity**：登入狀態同 §95.3（結束代碼 1 分不出沒登入和連不到，所以多連一次登入伺服器）。`agy usage --json` 的每一組（`groups[].buckets[]`）：模型沒填或代號開頭是 `gemini` 時看 `id` 開頭是 `gemini` 的，其他模型看其餘的。
+- 模型不能用是 `notConfigured`（設定問題）：填了的「Codex 現在不能用模型 X。請到設定 → 整理工具換一個模型，或留空用預設。」，沒填的「Codex 預設的模型 X 現在不能用。請到設定 → 整理工具的「模型」選一個能用的。」，下一行附工具的訊息。
+
+### 149.3 API（`APIRequest`，Windows `ApiRequest`）
+
+- `Response.codes`：回應的 `error` 裡 `code`、`type`、`status` 是字串的值，和 `details[].reason`。`error` 不是物件時看最外層的（xAI 是 `{"code": "invalid-argument", "error": "一句話"}`）；說明文字照舊附回應的原文、最多 300 字，不挑欄位：每家放原因的欄位不一樣，挑錯會只剩「Bad Request」。
+- 帳戶沒有額度（`isNoCredit`，不重試）：HTTP 402，或代號有 `insufficient_quota`（OpenAI）、`billing_error`（Anthropic）。Anthropic 的餘額不足實際上回 400、代號只有 `invalid_request_error`：照一般的失敗寫，附它的訊息。
+- key 不對：HTTP 401，或代號有 `API_KEY_INVALID`（Gemini 是 400）。
+- 有些 OpenAI 相容的服務 key 錯誤是 400，代號只說參數不對（`invalid-argument`、`INVALID_ARGUMENT`），看不出是哪個參數（2026-12-29 用假的 key 問過 14 家：xAI、Gemini 的相容網址是這樣；其他是 401，兩家先說找不到模型、是 404）。整理的請求最後失敗、是 400 時，再問一次 `GET /models`（不花額度）：那個請求除了 key 沒有別的參數，還是 400 加上這個代號就是 key 的問題（`OpenAICompatibleAPI.rejectsKey`）。不能只看「兩次的錯誤一樣」：地區不支援（`FAILED_PRECONDITION`）、http 送到 https 的埠、代理擋下，每個路徑回的都一樣，換 key 沒有用。公司的伺服器、拾音雲端不問。
+- 429 等多久：`retry-after` 標頭、Google 的 `details[].retryDelay`（「34s」）取大的，最多 60 秒。Gemini 一分鐘用太多照這個時間再試；原本訊息裡有 quota 就當成沒有額度，不重試、還叫人去加值。
+- 一天的用量用完（`Response.dailyLimit`，不重試）：Google 的 `details[].violations[].quotaId` 有 `PerDay`（例如 `GenerateRequestsPerDayPerProjectPerModel-FreeTier`）。這時 `retryDelay` 只寫一兩秒，照它等也不會好。說明寫「今天的用量用完了，明天再試，或換一個模型」（額度是一個模型一份）。
+- 429 說要等超過 3 分鐘（三次、每次最多 60 秒加起來）：一定等不到，不重試，直接回失敗。5xx 的 `retry-after` 只是估計，照舊。
+- JSON 格式（§19.3）、圖片（§83.5）被拒絕：看 HTTP 狀態碼就退一步再送一次，不看訊息。JSON 格式是 400、422，兩次都被拒絕時怎麼寫見 §19.3。圖片是 `LLMClient` 做：`http400`、`http404`、`http413`、`http500`（llama.cpp 的伺服器遇到不能看圖的模型回 500）、`httpOther`、`badOutput` 時不帶圖再送（`LLMError.mayBeImages`）。
+
+### 149.4 登入狀態和按鈕
+
+- `CLILogin.status`：Codex 的 `codex login status` 結束代碼 0 是已登入，印出來的那一行只拿來顯示；不是 0 時再問 `app-server` 的 `account/read`（§149.2；只問這一題、不換發 token，答案一到就收工，不會被額度、模型清單拖住），`account` 是 null 而且 `requiresOpenaiAuth` 才是沒登入，其他看不出來（0.180.0 實測：沒登入、設定檔壞掉、用自訂的服務都是 1，登入資料壞掉也是 1、要重新登入）。看不出來時照樣能整理，失敗會附 Codex 自己的訊息；Antigravity 見 §95.3；Claude Code 照舊是 JSON 的 `loggedIn`。
+- 失敗橫幅的「重新登入」、暫停時的「登入…」：看 `jobs.error_kind` 是不是 `LLMError.notLoggedIn…`（`LLMError.needsLogin(errorKind:)`），`SummarizerPause` 記那次失敗是不是沒登入。不再從存下來的訊息認。
+
+### 149.5 從網址匯入（`MediaTool.diagnose`）
+
+讀資訊、下載失敗之後同時問三件事，照順序看：
+
+1. `yt-dlp -J --ignore-no-formats-error -f <下載用的格式>` 讀得到 JSON：`live_status` 是 `is_live`、`is_upcoming` → 直播中、還沒開始；`availability` 是 `needs_auth`、`premium_only`、`subscriber_only`、`private` → 要登入；`formats` 是空的 → 「這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到」；有格式但沒有選到（`format_id` 沒有值）→ 沒有拾音讀得了的聲音格式。
+2. 自己連一次同一個網址：系統的網路錯誤（`URLError`）→ 網路連不上；HTTP 404、410 → 影片不存在、被刪除或不公開。
+3. `yt-dlp --list-extractors <網址>`（不連網）：只有 `generic` 認得，而且 1 讀不到、2 的網頁是好的（2xx）→ 不支援這個網站。讀得到就是支援的（一般網頁裡嵌的影片 `generic` 也下載得了），是下載時才出錯；網頁自己回 403、5xx 也不能這樣說。
+
+都不是：附 yt-dlp 最後一行 `ERROR` 的內容（沒有就寫「下載工具沒有說明原因，請稍後再試」）。下載的工作直接用它：橫幅、動態、通知的「下載失敗」由顯示的地方寫，說明裡不重複；「從網址匯入」讀資訊時寫「讀不到這個網址的內容：…」。`--ignore-no-formats-error` 官方寫著是實驗性的，只用在失敗之後：它不見了也只是少一種說明，不影響匯入。
+
+### 149.6 從 AI 工具移除拾音（§143.2）
+
+`mcp remove` 失敗時看是不是本來就沒有了：Codex 是 `codex mcp list --json` 成功、清單裡沒有 `shiyin`；Claude Code 是 `claude mcp get shiyin` 跑完失敗，而且它的設定檔（`CLAUDE_CONFIG_DIR` 或家目錄的 `.claude.json`）讀得懂、`mcpServers` 裡沒有 `shiyin`。
+
+### 149.7 測試
+
+- 單元測試（Mac `CLIFailureTests`、Windows `CliFailureTests`，同樣的例子）：假的 claude、codex、agy 腳本印出實測到的那幾行，走完整個流程：沒登入、額度用完（有時間、沒時間）、模型不能用、第一次失敗第二次成功、兩次都失敗、取消、沒有網路；有圖片時第二次不帶。API 的代號用假的回應。
+- 標準答案拿掉 `util/login-problem.json`、`util/rejects-schema.json`（沒有要比對的文字了）。
+- 真的 app：DEBUG 版 `-debugToolDirectory` 指到同樣的假腳本、API 用 `fake-llm-server.py`，看會議頁的橫幅、按鈕、通知。
+
 ## 14. 決策紀錄
 
 | # | 決策 | 不採用的方案與原因 |
@@ -5972,7 +6030,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D134 | 拾音自己讀出文字（PDFKit、Vision、自己解 docx／pptx），整理工具只收到文字（§39.2） | 把檔案交給整理工具：claude CLI 刻意不給工具（`--tools ""`），codex 是唯讀沙盒；API 各家上傳檔案的方式都不同（Anthropic 的 PDF、OpenAI 的 files、Gemini 的 file API），OpenAI 相容 API 和企業伺服器沒有；換整理工具結果就不一樣。直接送 PDF 給有視覺能力的模型：只有部分 API 支援，費用高很多 |
 | D135 | 一場會議的文件合計 40,000 字，超過時平均分配、截掉每份的後面（R61.7、§39.3） | 不設上限：本機模型（Ollama）的長度很短，雲端的費用跟著文件長度漲，一份 200 頁的規格書可能比逐字稿長十倍。先來先送：一份很長的規格書會把後面加的議程擠掉。先請 AI 挑出跟會議有關的段落：準一點，但多一次呼叫、多等一段時間；先看實際用的人會不會碰到上限 |
 | D136 | docx、pptx 用 `unzip -p` 取出 XML、自己讀，不用 `NSAttributedString`（§39.2） | `NSAttributedString` 讀 docx：讀不了 pptx，表格、文字方塊的寫法不受控制，Windows（OpenXml）的結果對不上，標準答案就比不了；自己讀的規則兩邊一樣，用同一組測試檔比對 |
-| D137 | 額度用完時附上 CLI 的原文，不自己換算恢復時間（R62.2、§40；2026-11-04） | 解析「resets Nov 2 at 9pm (Asia/Taipei)」換成「11/2 晚上 9 點恢復」：Claude Code、Codex 的說法常改（這次就是新說法沒認出來），日期、時區的寫法不一，解析失敗反而少了資訊。只寫「額度用完了」：看不出要等多久、要不要先換整理工具 |
+| D137 | 額度用完時，工具給了時間欄位（`resetsAt`、`reset_time`）就寫幾點恢復，沒給就附工具的原文（R62.2、§40；2026-11-04，2026-12-29 改） | 解析「resets Nov 2 at 9pm (Asia/Taipei)」這種文字：Claude Code、Codex 的說法常改，日期、時區的寫法不一，解析失敗反而少了資訊。只寫「額度用完了」：看不出要等多久、要不要先換整理工具 |
 | D139 | 語言的做法放在一份 JSON 語言檔（Mac、Windows 共用），`MeetingLanguage` 改成以代碼為身分的型別（§41.1；2026-11-04 使用者要通用架構） | 照舊用 enum、每加一種語言加一個 case：每一層都要改 switch，Mac、Windows 各改一次，「通用」只是名義上的。每個平台各寫一份設定：兩邊會慢慢不一樣，標準答案也比不到設定本身 |
 | D140 | 語言分精調、一般兩級；一般語言用英文的提示詞加「用某語言寫」，給人看的字查字串表，提示詞的字不查（§41.2） | 每種語言都手寫一份提示詞：一種語言要寫、調五份提示詞，加語言的成本跟現在一樣高。提示詞也翻成那個語言：模型讀英文的規則最穩，翻譯的規則會走樣、沒辦法逐字檢查。字串表連提示詞一起查：英文提示詞裡夾著韓文的欄位名稱，結果難以預測 |
 | D141 | 粵語的會議紀錄用中文那份提示詞，寫成繁體中文的書面語，加一段說明逐字稿是粵語口語（§41.2） | 寫成粵語口語：讀紀錄的人多半習慣書面語，口語的紀錄不好轉寄。當成一般語言用英文提示詞：中文的規則（台灣用語、繁體、期限換算）已經調過，粵語的紀錄本來就要寫成中文 |
@@ -6091,7 +6149,7 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D256 | 換會議時會議頁不整頁重建（不再 `.id(會議)`），每場會議自己的狀態放在各自有 `.id` 的分頁、錄音畫面裡（§21.12、R20.3.3；2026-12-14 GitHub #66） | 整頁重建：最簡單、不會漏掉要重設的狀態，但每換一場整頁連工具列都要拆掉重建，小會議也要多卡 0.1 秒以上（頁首、播放列不大，各自加 `.id` 量過不會變慢）。拿掉之後要注意：會議頁底下新加的 view 有每場會議自己的 `@State`、`onAppear` 時，要自己加 `.id` 或在換會議時重設 |
 | D257 | 提問的回答邊產生邊顯示：各整理工具交出「到目前為止的 JSON 原文」，app 自己用容錯的解析器讀一半的 JSON，節流 0.15 秒更新正在回答的那一塊（§136.1～136.3；2026-12-15 使用者：「我想優化我的ai」） | 改成先串流純文字的結論、再另外要結構化的重點和來源：要兩次請求、兩份提示詞，四種 API 和三種 CLI 都要改輸出格式。只顯示秒數不串流：等 Claude Code 的 20～60 秒還是看不到東西。Codex、Gemini、伺服器也一起做：`codex exec --json` 沒有一半的訊息；Gemini Interactions API 的串流格式沒在真的 API 確認過；伺服器在別的專案，先照舊整個回答 |
 | D258 | AI 自己的想法放在回答的另一個欄位 `suggestions`，畫面另一段「AI 的建議」；結論、重點照舊只寫會議裡的內容、附來源（§136.6；R162） | 放寬「只用提供的內容」讓模型自由回答：分不出哪些是會議說的、哪些是模型想的，跟「每一點都附時間點」的承諾衝突。在重點加 `kind`（會議／建議）：建議沒有來源，混在重點裡要每點看標記；分開一段一眼看得出來，也能單獨拷貝 |
-| D259 | 使用者在等時加快：呼叫的地方只表達「使用者在等」（`LLMUse.userWaiting`），每種整理工具自己決定怎麼加快；目前只有 Claude Code 用它自己那層、跟模型無關的 `--effort low`，錯誤提到 effort 時拿掉再試（§136.2；2026-12-15 使用者：「不應該為單一模型完全綁死」） | 在提問的程式寫死 Claude Code 的參數（第一版）：換整理工具、換模型時每個地方都要改。替各家 API 設思考參數：跟模型綁在一起，換模型就 400。讓使用者選思考強度或提問用的模型：使用者要懂哪個快，模型名稱一樣會變；多一個設定要維護、要解釋 |
+| D259 | 使用者在等時加快：呼叫的地方只表達「使用者在等」（`LLMUse.userWaiting`），每種整理工具自己決定怎麼加快；目前只有 Claude Code 用它自己那層、跟模型無關的 `--effort low`，還沒開始就失敗時再試的那一次不帶（§136.2、§149.2；2026-12-15 使用者：「不應該為單一模型完全綁死」） | 在提問的程式寫死 Claude Code 的參數（第一版）：換整理工具、換模型時每個地方都要改。替各家 API 設思考參數：跟模型綁在一起，換模型就 400。讓使用者選思考強度或提問用的模型：使用者要懂哪個快，模型名稱一樣會變；多一個設定要維護、要解釋 |
 | D261 | 公司的伺服器、拾音雲端的提問也串流：伺服器在 info 宣告 `llmStream`，app 看到才帶 `stream`，只有提問用（§36.2、R161.9） | 一律帶 `stream`、伺服器不支援時照一般 JSON 讀：舊的伺服器可能把 `stream` 原樣轉給上游，回來的串流它自己解析不了而失敗。背景的整理會議紀錄也串流：沒人在等，只多了出錯的機會 |
 | D260 | 在紀錄、標題改字後，用提示條建議「一起改逐字稿」，按了打開帶好字的「用詞修正」，使用者看過處數才改（§137、R163） | 改紀錄時自動一起改逐字稿：取代是整場的改動，中文只差一個字時容易改到不相干的字；跳彈窗問：每次改紀錄都被打斷。只換差的那一個字：「佳」→「嘉」會改到所有的「佳」，所以往前後帶一個字、挑逐字稿真的有的寫法 |
 | D262 | 紀錄分頁分批畫（§21.12；2026-12-15），不用 `LazyVStack` 只畫看得到的段落 | `LazyVStack`：點開大會議 230 → 115 ms，但子 view 是整個段落（議題整段 3,000 點高、頁首 40 點），內容高度一直在估（1,877、6,459、5,411、6,787 點之間跳）：一次拉到底停在中間；連續拉到底 10～20 輪會有一次整個內容區空白（捲動位置在內容裡、元件沒畫出來，之後改資料也不恢復；`onScrollGeometryChange` 記下來看過），段落捲出畫面再捲回來還會再 `onAppear`，就地編輯打到一半的字被蓋回原文。拆成一列一列（逐字稿的做法）：卡片、待辦表 Grid 的欄位對齊、滑過段落才出現的拷貝圖示都要重做。只減少每一列包的東西：全部拿掉也只到 170 ms。取捨：總工作量不變（畫完全部約多 60 ms），點開後 0.3 秒內還有幾次 40～60 ms 的補畫；很高的視窗第一次畫的可能不到底，下面的段落晚幾十毫秒出現；點開後 0.3 秒內就拉捲軸到底、按 End，會停在目前畫到的地方，後面的段落接著補上（用觸控板往下捲時補得比捲得快）。不在捲動時一次補完：那會在捲動當下卡 0.1 秒以上 |
@@ -6129,3 +6187,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D294 | 免費方案一場最長 60 分鐘，每月照舊 120 分鐘（R178、§148.5，2026-12-28 使用者選） | 維持 30：約三分之二的 Windows 會議收不下，推薦雲端等於沒用；40：還是一半以上收不下；120：收得下九成，但跟 Standard 的一場 2 小時一樣長，少一個升級的理由，而且往上加容易、往下收會讓人反感，先從 60 開始 |
 | D295 | 背景的檢查、下載：沒有網路就不試，被睡眠、斷線打斷的不算失敗；重試的間隔不變（R169.11、§142.2，2026-12-28） | 照舊每次都記：6.4.0 起闔著的 Mac 每小時記一筆，12/25、12/26 一天 44、68 次（平常約 9 次），蓋住真的失敗；39 台有 36 台後來都下載成功。失敗後網路一回來就馬上重新下載：闔著的電腦每次被叫醒都從頭下載 36 MB，比現在（一小時最多一次）更花流量，要先做「闔著不下載」或續傳才能改。看錯誤碼（「沒有連線」）不看當場的網路：防火牆擋住的也會回同一個錯誤，那是真的更新不了。照舊用牆上時間的計時器、只靠「沒有網路就不試」：剛醒來介面接上了、DNS 還沒好的那幾秒照樣會失敗，所以醒來後等到連續醒著兩分鐘才試；每小時整個改成只算醒著的時間：每天只開十分鐘的電腦要六天才檢查一次；只把那兩分鐘改成醒著的時間、不要求連續：闔著時被叫醒的幾秒會累計，一晚就到期。Windows 用「有沒有網際網路」（NCSI）：公司網路擋掉探測時一直說沒有，自動更新會整個停掉；Windows 看預設閘道（同 `NetworkStatus`）：撥接、行動網卡、只走代理的網路可能沒有閘道，誤判的電腦永遠不會自動更新，所以只看有沒有任何連上的網路介面，寧可漏判（有虛擬網卡的電腦照原本的做）；Windows 不看睡眠：統計沒有這個現象（12/25～27 每天 0～4 次） |
 | D296 | 整理在跑的時候改了說話者的名字：做好的紀錄存之前換成現在的名字（§21.6，2026-12-29） | 整理中不能改名：整理要好幾分鐘，使用者正好是這時候邊聽邊改名。改名就重新整理：多花一次額度、又要從頭等。做好之後問「名字改過，要換嗎」：他已經改過一次了，多一個問題。只照編號換、不看每一句的編號有沒有變：重新轉錄、重新辨識說話者之後同一個編號可能是另一個人，會把別人的名字寫進紀錄 |
+| D297 | 錯誤只認固定的代號，認不得的再試一次、走通用的說明（R180、§149；2026-12-29 使用者：「所有錯誤都不應該用 code 寫死，除非他是特定代號 確定不會換」） | 繼續補文字的清單：工具改一次說法就漏一種（agy 真的額度用完那句不在清單裡，Gemini 的「quota」被當成沒有額度）。有代號看代號、沒有才比文字：認錯了比不認還糟（叫人去登入、去加值），通用的說明附原文就夠。Codex 整個改走 app-server（每種錯誤都有代號）：那是給互動的 app 用的，要自己管對話、權限和沙箱，平常整理的路會變；只在失敗之後問它登入、額度、模型。一直重試：佔住整理的工作線 |

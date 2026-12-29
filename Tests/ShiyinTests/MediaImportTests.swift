@@ -57,37 +57,58 @@ final class MediaImportTests: ShiyinTestCase {
         XCTAssertEqual(MediaTool.parseLine("FILE /tmp/x/media.m4a\n"), .file("/tmp/x/media.m4a"))
     }
 
-    /// yt-dlp 的錯誤說成人話（R156.9）：看最後一行 ERROR:
-    func testExplain() {
-        XCTAssertEqual(MediaTool.explain("ERROR: Unsupported URL: https://example.com/"), "拾音不支援這個網站的網址")
-        XCTAssertEqual(MediaTool.explain("WARNING: x\nERROR: [youtube] xxxxxxxxxxx: This video is unavailable"), "影片不存在、被刪除或不公開")
-        XCTAssertEqual(MediaTool.explain("ERROR: [youtube] abc: Video unavailable. This video is not available in your country"),
-                       "這部影片在這個地區看不到")
-        XCTAssertEqual(MediaTool.explain("ERROR: [youtube] abc: Sign in to confirm your age"), "這部影片要登入才看得到，拾音沒辦法下載")
-        XCTAssertEqual(MediaTool.explain("ERROR: [youtube] abc: This live event will begin in 3 hours"), "直播中、還沒開始的影片不能匯入")
-        XCTAssertEqual(MediaTool.explain("ERROR: [youtube] abc: Requested format is not available"), "這個網址沒有拾音讀得了的聲音格式")
-        XCTAssertEqual(MediaTool.explain("ERROR: Unable to download webpage: <urlopen error [Errno 8] nodename nor servname provided>"),
-                       "網路連不上，請確認網路再試一次")
-        XCTAssertEqual(MediaTool.explain("ERROR: [generic] something odd happened"), "下載失敗：something odd happened")
-        XCTAssertEqual(MediaTool.explain(""), "下載失敗")
+    /// 失敗的原因看 yt-dlp 的欄位（R156.9、design §149.5；2026-12-29 用 yt-dlp 2026.12.12 實測，只留用到的欄位）
+    func testExplain() throws {
+        func explain(_ json: String) throws -> String? {
+            MediaTool.explain(try XCTUnwrap(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]))
+        }
+        // 私人、不存在、地區限制、有版權保護：沒有任何格式
+        XCTAssertEqual(try explain(#"{"live_status": null, "availability": null, "formats": []}"#), "這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到")
+        XCTAssertEqual(try explain(#"{"live_status": "not_live", "availability": "public", "formats": []}"#), "這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到")
+        XCTAssertEqual(try explain(#"{"live_status": "not_live", "availability": "needs_auth", "formats": []}"#), "這部影片要登入才看得到，拾音沒辦法下載")
+        XCTAssertEqual(try explain(#"{"live_status": "is_live", "availability": "public", "format_id": "94", "formats": [{}]}"#), "直播中、還沒開始的影片不能匯入")
+        XCTAssertEqual(try explain(#"{"live_status": "is_upcoming", "formats": []}"#), "直播中、還沒開始的影片不能匯入")
+        // 有格式但挑不到拾音讀得了的
+        XCTAssertEqual(try explain(#"{"live_status": "not_live", "availability": "public", "formats": [{}, {}]}"#), "這個網址沒有拾音讀得了的聲音格式")
+        // 讀得到、挑得到：不是這部影片的問題
+        XCTAssertNil(try explain(#"{"live_status": "not_live", "availability": "public", "format_id": "140", "formats": [{}]}"#))
+        XCTAssertNil(try explain(#"{"_type": "playlist"}"#))
     }
 
-    /// 哪些錯誤值得更新 yt-dlp 再試（design §131.3）：網址本身的問題、網路斷線不試
-    func testRetryable() {
-        XCTAssertTrue(MediaTool.failure("ERROR: Unsupported URL: https://example.com/").retryable)
-        XCTAssertTrue(MediaTool.failure("ERROR: [youtube] abc: Requested format is not available").retryable)
-        XCTAssertTrue(MediaTool.failure("ERROR: unable to download video data: HTTP Error 403: Forbidden").retryable)
-        XCTAssertTrue(MediaTool.failure("").retryable)
-        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] abc: Sign in to confirm your age").retryable)
-        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] abc: Video unavailable. This video is not available in your country").retryable)
-        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] abc: This live event will begin in 3 hours").retryable)
-        XCTAssertFalse(MediaTool.failure("ERROR: [youtube] xxxxxxxxxxx: This video is unavailable").retryable)
-        XCTAssertFalse(MediaTool.failure("ERROR: Unable to download webpage: <urlopen error [Errno 8] nodename nor servname provided>").retryable)
-        XCTAssertEqual(MediaTool.failure("ERROR: unable to download video data: HTTP Error 403: Forbidden").message,
-                       "下載失敗：unable to download video data: HTTP Error 403: Forbidden")
-        // 下載工具、直接連結的網路錯誤
+    /// 欄位、自己連一次的結果、認不認得這個網站 → 原因（design §149.5）
+    func testReason() {
+        let good: [String: Any] = ["format_id": "0", "formats": [["format_id": "0"]]]
+        XCTAssertEqual(MediaTool.reason(info: ["formats": [Any](), "live_status": "is_live"], page: .status(200), supported: true), "直播中、還沒開始的影片不能匯入")
+        XCTAssertEqual(MediaTool.reason(info: nil, page: .unreachable, supported: false), "網路連不上，請確認網路再試一次")
+        for status in [404, 410] { XCTAssertEqual(MediaTool.reason(info: nil, page: .status(status), supported: false), "影片不存在、被刪除或不公開") }
+        XCTAssertEqual(MediaTool.reason(info: nil, page: .status(200), supported: false), "拾音不支援這個網站的網址")
+        // 一般網頁裡嵌的影片：yt-dlp 只用 generic 就讀得到，下載到一半失敗不是「不支援」
+        XCTAssertNil(MediaTool.reason(info: good, page: .status(200), supported: false))
+        // 網頁自己就不正常（擋下來、伺服器壞了）、認得的網站、查不到：不下結論
+        XCTAssertNil(MediaTool.reason(info: nil, page: .status(403), supported: false))
+        XCTAssertNil(MediaTool.reason(info: nil, page: .status(503), supported: false))
+        XCTAssertNil(MediaTool.reason(info: nil, page: .unknown, supported: false))
+        XCTAssertNil(MediaTool.reason(info: nil, page: .status(200), supported: true))
+        XCTAssertNil(MediaTool.reason(info: nil, page: .status(200), supported: nil))
+    }
+
+    /// 欄位說不出原因：附 yt-dlp 最後一行 ERROR: 的內容，不拿它判斷
+    func testUnexplained() {
+        XCTAssertEqual(MediaTool.unexplained("WARNING: x\nERROR: [generic] something odd happened\n"), "something odd happened")
+        XCTAssertEqual(MediaTool.unexplained("ERROR: unable to download video data: HTTP Error 403: Forbidden"), "unable to download video data: HTTP Error 403: Forbidden")
+        XCTAssertEqual(MediaTool.unexplained("ERROR: Unsupported URL: https://example.com/"), "Unsupported URL: https://example.com/")
+        XCTAssertEqual(MediaTool.unexplained(""), "下載工具沒有說明原因，請稍後再試")
+        // 下載工具、直接連結的網路錯誤：看系統的錯誤碼
         XCTAssertEqual(MediaTool.describe(URLError(.notConnectedToInternet)), "網路連不上，請確認網路再試一次")
         XCTAssertEqual(MediaTool.describe(MediaImport.Failure.message("找不到這個檔案（網址可能失效了）")), "找不到這個檔案（網址可能失效了）")
+    }
+
+    /// yt-dlp 認不認得這個網站（`--list-extractors <網址>`）：網址列在哪個網站底下，只有 generic 是不認得
+    func testRecognized() {
+        XCTAssertEqual(MediaTool.recognized("generic\n  https://example.com/\n", url: "https://example.com/"), false)
+        XCTAssertEqual(MediaTool.recognized("youtube\n  https://youtu.be/abc\ngeneric\n", url: "https://youtu.be/abc"), true)
+        XCTAssertNil(MediaTool.recognized("youtube\ngeneric\n", url: "https://youtu.be/abc"))
+        XCTAssertNil(MediaTool.recognized("", url: "https://youtu.be/abc"))
     }
 
     /// 看起來是分享的網址卻認不得（複製不完整、伺服器不是 https）：不當成影片網址（design §131.1）

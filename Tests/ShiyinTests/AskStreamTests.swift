@@ -100,11 +100,8 @@ final class AskStreamTests: ShiyinTestCase {
         let background = ClaudeCLI.arguments(system: "s", schema: "{}", model: "opus", streamInput: false, partial: false, effort: nil)
         XCTAssertFalse(background.contains("--effort"))
         XCTAssertEqual(Array(background.suffix(2)), ["--model", "opus"])
-        XCTAssertTrue(ClaudeCLI.mentionsEffort(.failed("error: unknown option '--effort'", cause: .cliExit1)))
-        XCTAssertFalse(ClaudeCLI.mentionsEffort(.failed("error: unknown option '--json-schema'", cause: .cliExit1)))
-        XCTAssertFalse(ClaudeCLI.mentionsEffort(.notLoggedIn("claude")))
-        // 值不支援的警告在錯誤的尾巴、其實是別的原因失敗：不重跑
-        XCTAssertFalse(ClaudeCLI.mentionsEffort(.failed("Unknown --effort value \"low\" for this model, using the default effort\nAPI Error: Connection error", cause: .cliExit1)))
+        // 輸出一律用 stream-json：錯誤的代號在 assistant 那一行（design §149.2）
+        XCTAssertTrue(background.joined(separator: " ").contains("--output-format stream-json --verbose"))
     }
 
     /// 節流（design §136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；close 之後不再交出去

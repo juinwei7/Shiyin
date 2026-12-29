@@ -35,17 +35,7 @@ public sealed partial class JobRunner
                 {
                     throw new MediaImportException(MediaTool.Describe(e));
                 }
-                try { file = await DownloadWithTool(url, work, state, cancel); }
-                catch (MediaImportException e) when (e.Retryable && !cancel.IsCancellationRequested && IsStillRunning(job))
-                {
-                    // 可能是網站改了、yt-dlp 舊了：強制檢查一次新版，有新版就換上再試一次；網址本身的問題、網路斷線不試（M§131.3）
-                    bool updated;
-                    try { updated = await MediaTool.EnsureReady(http, paths, settings, force: true, cancel: cancel); }
-                    catch (Exception other) when (other is not OperationCanceledException) { updated = false; }
-                    if (!updated) throw;
-                    Log.Info($"download {job.Id}: retry with updated yt-dlp");
-                    file = await DownloadWithTool(url, work, state, cancel);
-                }
+                file = await DownloadFromSite(http, url, job, work, state, cancel);
             }
             cancel.ThrowIfCancellationRequested();
             if (!IsStillRunning(job)) return;
@@ -74,7 +64,8 @@ public sealed partial class JobRunner
         string? type;
         try
         {
-            type = await FileDownload.Run(http, url, file, (received, total) => { if (total > 0) state.Progress = (double)received / total; }, cancel);
+            type = await FileDownload.Run(http, url, file, (received, total) => { if (total > 0) state.Progress = (double)received / total; },
+                status => status is 404 or 410 ? L.T("找不到這個檔案（網址可能失效了）") : L.F("伺服器回傳 HTTP %lld，請稍後再試", (long)status), cancel);
         }
         catch (Exception e) when (e is HttpRequestException or TimeoutException || e is TaskCanceledException { InnerException: TimeoutException })
         {
@@ -82,6 +73,26 @@ public sealed partial class JobRunner
         }
         if (type?.StartsWith("text/", StringComparison.Ordinal) == true) throw new MediaImportException(L.T("這個網址是網頁，不是音檔或影片"));
         return file;
+    }
+
+    /// <summary>網站（同 Mac 的 downloadFromSite）：失敗時強制檢查一次新版（網站改了、yt-dlp 太舊最常見），有新版就換上再試，
+    /// 還是失敗才問原因（M§131.3、§149.5）</summary>
+    async Task<string> DownloadFromSite(HttpClient http, Uri url, Job job, string work, RunningJob state, CancellationToken cancel)
+    {
+        string stderr;
+        try { return await DownloadWithTool(url, work, state, cancel); }
+        catch (MediaToolException e) { stderr = e.Stderr; }
+        bool updated;
+        try { updated = await MediaTool.EnsureReady(http, paths, settings, force: true, cancel: cancel); }
+        catch (Exception e) when (e is not OperationCanceledException || !cancel.IsCancellationRequested) { updated = false; }
+        cancel.ThrowIfCancellationRequested();
+        if (updated)
+        {
+            Log.Info($"download {job.Id}: retry with updated yt-dlp");
+            try { return await DownloadWithTool(url, work, state, cancel); }
+            catch (MediaToolException e) { stderr = e.Stderr; }
+        }
+        throw new MediaImportException(await MediaTool.Diagnose(http, MediaTool.Executable(paths, settings), url, cancel) ?? MediaTool.Unexplained(stderr));
     }
 
     /// <summary>網站：yt-dlp 只下載聲音，標準輸出一行一行讀進度和檔案（M§131.5）</summary>
@@ -96,11 +107,11 @@ public sealed partial class JobRunner
                 case MediaTool.OutputLine.File f: path = f.Path; break;
             }
         }, TimeSpan.FromHours(6), cancel);
-        if (code != 0) throw MediaTool.Failure(stderr);
+        if (code != 0) throw new MediaToolException(stderr);
         if (path is not null && File.Exists(path)) return path;
         // 沒印出路徑時（舊版 yt-dlp），找暫存資料夾裡的 media.*
         return Directory.EnumerateFiles(work, "media.*").FirstOrDefault(f => !f.EndsWith(".part", StringComparison.Ordinal))
-            ?? throw new MediaImportException(L.T("下載失敗：找不到下載的檔案"));
+            ?? throw new MediaImportException(L.T("找不到下載的檔案"));
     }
 
     /// <summary>下載下來的檔案拾音讀得了（解碼器打得開、有聲音）才收（M§131.5）</summary>

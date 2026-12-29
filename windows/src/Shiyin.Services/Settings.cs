@@ -357,7 +357,7 @@ public sealed class AppSettings
     /// <summary>登入狀態、key、暫停變了（設定的值變了走 Changed）</summary>
     public event Action? SummarizerChanged;
 
-    sealed record PauseState(LLMProvider Provider, string Message, string Signature);
+    sealed record PauseState(LLMProvider Provider, string Message, bool NeedsLogin, string Signature);
     PauseState? pause;
 
     public void NotifyKeysChanged()
@@ -369,9 +369,9 @@ public sealed class AppSettings
     public void NotifySummarizerChanged() => SummarizerChanged?.Invoke();
 
     /// <summary>設定問題的失敗之後暫停自動整理（R46.3、M§34.4、D113）：只在記憶體，指紋變了就不算</summary>
-    public void PauseSummarizer(LLMProvider provider, string message)
+    public void PauseSummarizer(LLMProvider provider, Exception failure)
     {
-        lock (gate) pause = new PauseState(provider, message, Signature(provider));
+        lock (gate) pause = new PauseState(provider, failure.Message, LLMException.NeedsLogin(failure.LogSummary(), provider), Signature(provider));
         SummarizerChanged?.Invoke();
     }
 
@@ -422,7 +422,7 @@ public sealed class AppSettings
             PauseState? paused;
             lock (gate) paused = pause;
             if (paused is not null && paused.Provider == provider && paused.Signature == Signature(provider))
-                return new(SummarizerProblemKind.Paused, provider, paused.Message);
+                return new(SummarizerProblemKind.Paused, provider, paused.Message, paused.NeedsLogin);
             return null;
         }
     }

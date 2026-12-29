@@ -224,7 +224,8 @@ enum MediaTool {
         let result = try await Subprocess(executable, ["--no-config", "--no-warnings", "-J", "--no-playlist", "--flat-playlist", url.absoluteString])
             .run(timeout: 90)
         guard result.succeeded, let info = MediaInfo.decode(result.stdout, url: url) else {
-            throw MediaImport.Failure.message(explain(result.stderr))
+            try Task.checkCancellation()
+            throw MediaImport.Failure.message(await diagnose(url) ?? String(localized: "讀不到這個網址的內容：\(unexplained(result.stderr))"))
         }
         return info
     }
@@ -258,61 +259,95 @@ enum MediaTool {
         return .progress(min(1, max(0, received / total)))
     }
 
-    /// yt-dlp 下載失敗：retryable 是可能 yt-dlp 太舊（網站改了），值得強制檢查一次新版再試；
-    /// 網址本身的問題（要登入、地區、直播、不存在）和網路斷線換新版也沒用（design §131.3）
-    struct ToolFailure: LocalizedError, Equatable {
-        var message: String
-        var retryable: Bool
-        var errorDescription: String? { message }
+    /// yt-dlp 下載失敗，還沒問原因（`diagnose`）
+    struct ToolFailure: Error { var stderr: String }
+
+    nonisolated static var unreachableMessage: String { String(localized: "網路連不上，請確認網路再試一次") }
+
+    /// 讀資訊、下載失敗之後問原因（R156.9、R180.6、design §149.5）：yt-dlp 的欄位、自己連一次同一個網址、yt-dlp 認不認得這個網站。
+    /// 三件事同時問；都說不出來是 nil，由呼叫的人附 yt-dlp 自己的訊息（`unexplained`）
+    static func diagnose(_ url: URL) async -> String? {
+        if NetworkStatus.isOffline { return unreachableMessage }
+        async let info = formats(of: url)
+        async let page = visit(url)
+        async let supported = supports(url)
+        return await reason(info: info, page: page, supported: supported)
     }
 
-    nonisolated static func failure(_ stderr: String) -> ToolFailure {
-        let (message, retryable) = classify(stderr)
-        return ToolFailure(message: message, retryable: retryable)
+    /// 三個答案說得出來的原因；說不出來是 nil
+    nonisolated static func reason(info: [String: Any]?, page: Visit, supported: Bool?) -> String? {
+        if let info, let text = explain(info) { return text }
+        switch page {
+        case .unreachable: return unreachableMessage
+        case .status(404), .status(410): return String(localized: "影片不存在、被刪除或不公開")
+        // 網頁是好的，yt-dlp 卻讀不到，也不認得這個網站。讀得到就是支援的（一般網頁裡嵌的影片也下載得了），是下載時才出錯
+        case .status(200..<300) where info == nil && supported == false: return String(localized: "拾音不支援這個網站的網址")
+        default: return nil
+        }
     }
 
-    /// yt-dlp 的錯誤說成人話（R156.9、design §131.4）：看最後一行 `ERROR:`
-    nonisolated static func explain(_ stderr: String) -> String { classify(stderr).message }
+    /// yt-dlp 讀到的欄位說得出來的原因；說不出來是 nil
+    nonisolated static func explain(_ info: [String: Any]) -> String? {
+        if ["is_live", "is_upcoming"].contains(info["live_status"] as? String ?? "") { return String(localized: "直播中、還沒開始的影片不能匯入") }
+        if ["needs_auth", "premium_only", "subscriber_only", "private"].contains(info["availability"] as? String ?? "") {
+            return String(localized: "這部影片要登入才看得到，拾音沒辦法下載")
+        }
+        guard let formats = info["formats"] as? [Any] else { return nil }
+        if formats.isEmpty { return String(localized: "這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到") }
+        return info["format_id"] is String ? nil : String(localized: "這個網址沒有拾音讀得了的聲音格式")
+    }
 
-    private nonisolated static func classify(_ stderr: String) -> (message: String, retryable: Bool) {
+    /// 代號說不出原因：yt-dlp 最後一行 `ERROR:` 的內容（前面的「[網站]」不要）。「下載失敗」由顯示的地方寫，這裡不重複
+    nonisolated static func unexplained(_ stderr: String) -> String {
         let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-        let error = lines.last { $0.hasPrefix("ERROR:") } ?? lines.last ?? ""
-        let lower = error.lowercased()
-        func has(_ words: String...) -> Bool { words.contains { lower.contains($0) } }
-        // 新開的網站、改版的網站：新版的 yt-dlp 可能就支援了
-        if has("unsupported url") { return (String(localized: "拾音不支援這個網站的網址"), true) }
-        if has("sign in", "login", "log in", "members", "cookies", "age-restricted", "confirm your age") {
-            return (String(localized: "這部影片要登入才看得到，拾音沒辦法下載"), false)
-        }
-        // 地區限制的訊息常常也有 unavailable，要先看
-        if has("not available in your country", "geo-restricted", "geo restricted", "your region") {
-            return (String(localized: "這部影片在這個地區看不到"), false)
-        }
-        if has("live event", "is live", "premieres", "live stream") { return (String(localized: "直播中、還沒開始的影片不能匯入"), false) }
-        if has("private video", "unavailable", "does not exist", "removed", "not found", "http error 404") {
-            return (String(localized: "影片不存在、被刪除或不公開"), false)
-        }
-        if has("requested format is not available", "no video formats") { return (String(localized: "這個網址沒有拾音讀得了的聲音格式"), true) }
-        // 連不上網路（DNS、逾時）換新版沒用；其他「下載不到」（例如網站回 403）常常是 yt-dlp 太舊
-        if has("getaddrinfo", "nodename nor servname", "name or service not known", "timed out", "network is unreachable",
-               "connection refused", "connection reset", "no route to host") {
-            return (String(localized: "網路連不上，請確認網路再試一次"), false)
-        }
-        var detail = error.hasPrefix("ERROR:") ? String(error.dropFirst(6)).trimmingCharacters(in: .whitespaces) : error
+        var detail = lines.last { $0.hasPrefix("ERROR:") }.map { String($0.dropFirst(6)).trimmingCharacters(in: .whitespaces) } ?? lines.last ?? ""
         if detail.hasPrefix("["), let close = detail.firstIndex(of: "]") {
             detail = String(detail[detail.index(after: close)...]).trimmingCharacters(in: .whitespaces)
         }
-        if detail.isEmpty { return (String(localized: "下載失敗"), true) }
-        return (String(localized: "下載失敗：\(String(detail.prefix(200)))"), true)
+        return detail.isEmpty ? String(localized: "下載工具沒有說明原因，請稍後再試") : String(detail.prefix(200))
+    }
+
+    /// 讀資訊，沒有能下載的格式時也照樣給（`--ignore-no-formats-error`）；讀不到（不支援、連不到、404）是 nil
+    private static func formats(of url: URL) async -> [String: Any]? {
+        let arguments = ["--no-config", "--no-warnings", "-J", "--no-playlist", "--flat-playlist", "--ignore-no-formats-error", "-f", formatSelector, url.absoluteString]
+        guard let result = try? await Subprocess(executable, arguments).run(timeout: 60), result.succeeded else { return nil }
+        return try? JSONSerialization.jsonObject(with: result.stdout) as? [String: Any]
+    }
+
+    enum Visit: Equatable { case status(Int), unreachable, unknown }
+
+    /// 自己連一次：只看回應的狀態碼、系統的錯誤碼，不下載內容
+    private static func visit(_ url: URL) async -> Visit {
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: URLRequest(url: url, timeoutInterval: 15))
+            bytes.task.cancel()
+            return (response as? HTTPURLResponse).map { .status($0.statusCode) } ?? .unknown
+        } catch {
+            return (error as? URLError).map { NetworkStatus.unreachableCodes.contains($0.code) } == true ? .unreachable : .unknown
+        }
+    }
+
+    /// yt-dlp 認不認得這個網站（不連網）：每個會處理這個網址的網站一行、底下縮排列出網址，只有 generic 就是不認得。查不到是 nil
+    private static func supports(_ url: URL) async -> Bool? {
+        guard let result = try? await Subprocess(executable, ["--no-config", "--no-warnings", "--list-extractors", url.absoluteString]).run(timeout: 30),
+              result.succeeded else { return nil }
+        return recognized(String(decoding: result.stdout, as: UTF8.self), url: url.absoluteString)
+    }
+
+    nonisolated static func recognized(_ list: String, url: String) -> Bool? {
+        var name = "", matched: [String] = []
+        for line in list.split(whereSeparator: \.isNewline).map(String.init) {
+            if line.hasPrefix(" ") { if line.contains(url) { matched.append(name) } } else { name = line.trimmingCharacters(in: .whitespaces) }
+        }
+        return matched.isEmpty ? nil : matched.contains { $0 != "generic" }
     }
 
     /// 下載工具、直接連結的錯誤說成人話：網路的錯誤（沒有網路、連不上 GitHub）一律是「網路連不上」（R156.9）
     nonisolated static func describe(_ error: Error) -> String {
         if let failure = error as? MediaImport.Failure, case .message(let text) = failure { return text }
-        if let failure = error as? ToolFailure { return failure.message }
         if error is CancellationError { return String(localized: "已取消") }
         if let url = error as? URLError {
-            return url.code == .cancelled ? String(localized: "已取消") : String(localized: "網路連不上，請確認網路再試一次")
+            return url.code == .cancelled ? String(localized: "已取消") : unreachableMessage
         }
         return error.localizedDescription
     }

@@ -759,11 +759,6 @@ enum GoldenDump {
             return ["text": text, "normalized": url?.absoluteString ?? NSNull(), "isLocal": url.map(OpenAICompatibleAPI.isLocal) ?? NSNull()]
         })
         w.json("util/extract-json.json", (f["extractJSON"] as? [String] ?? []).map { ["text": $0, "json": OpenAICompatibleAPI.extractJSON($0)] })
-        let rejects = [(400, "response_format is not supported"), (422, "json_schema invalid"), (400, "bad request"), (500, "schema"), (400, "Schema mismatch")]
-        w.json("util/rejects-schema.json", rejects.map {
-            ["status": $0.0, "message": $0.1, "rejects": OpenAICompatibleAPI.rejectsSchema(APIRequest.Response(status: $0.0, object: [:], message: $0.1))] as Object
-        })
-        w.json("util/login-problem.json", (f["loginProblems"] as? [String] ?? []).map { ["text": $0, "isLogin": LLMError.isLoginProblem($0)] as Object })
         let vectors: [([Float], [Float])] = [([1, 0], [1, 0]), ([1, 0], [0, 1]), ([1, 2, 3], [3, 2, 1]), ([0, 0], [1, 1]), ([1], [1, 2]), ([], [])]
         w.json("util/similarity.json", vectors.map { ["a": $0.0, "b": $0.1, "similarity": Voiceprint.similarity($0.0, $0.1)] as Object })
         w.json("util/voiceprint-data.json", [["vector": [0.5, -1.25, 3.0], "base64": Voiceprint.data([0.5, -1.25, 3.0]).base64EncodedString()]])

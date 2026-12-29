@@ -129,9 +129,9 @@ enum LLMError: LocalizedError {
     /// claude / codex 沒登入或登入過期（使用者回報：只看到英文的 OAuth 錯誤，不知道要做什麼）
     case notLoggedIn(String)
     case missingKey(String)
-    /// key 錯誤或沒有權限：HTTP 401、403、Gemini 的「API key not valid」400（design §34.4）
+    /// key 錯誤或沒有權限：HTTP 401、403，或代號是 API_KEY_INVALID（design §34.4、§149.3）
     case rejected(String)
-    /// 額度或用量上限：HTTP 429、claude／codex 的 usage limit
+    /// 額度或用量上限：HTTP 429、402，或 CLI 的額度用完（design §149.2）
     case limited(String)
     /// 拾音雲端這個月的整理次數用完（R136.7、design §109.4）：會議頁給「升級方案…」
     case quota(String)
@@ -191,52 +191,20 @@ enum LLMError: LocalizedError {
             .contains { errorKind.hasPrefix($0) }
     }
 
-    /// claude、codex 的輸出是不是用量上限（R62.1、design §40.1）：「Claude AI usage limit reached」「You've hit your usage limit」
-    /// 「You've hit your weekly limit · resets Nov 2 at 9pm」「Credit balance is too low」「429 Too Many Requests」
-    static func isLimitProblem(_ text: String) -> Bool {
-        let t = text.lowercased()
-        let markers = ["usage limit", "rate limit", "limit reached", "rate_limit",
-                       "credit balance is too low", "insufficient_quota", "exceeded your current quota", "too many requests"]
-        if markers.contains(where: { t.contains($0) }) { return true }
-        // 「hit your limit」「hit your weekly limit」「hit your Opus limit」；「… limit · resets 3pm」
-        return t.contains(#/hit your[^.\n]{0,30}limit/#) || t.contains(#/limit\W{1,5}resets/#)
+    /// 工作紀錄的 error_kind 是不是「這個 CLI 沒登入」（design §149.4）：失敗橫幅的「重新登入」
+    static func needsLogin(errorKind: String?, provider: LLMProvider) -> Bool {
+        guard let name = provider.cliName else { return false }
+        return errorKind == LLMError.notLoggedIn(name).logSummary
     }
 
-    /// claude、codex 的額度用完（R62.2、design §40.2）：說是哪個工具、怎麼辦，下一行附上 CLI 的原文（裡面有什麼時候恢復，D137）
-    static func cliLimited(_ provider: LLMProvider, output: String) -> LLMError {
-        let advice = switch provider {
-        case .codex: String(localized: "Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。")
-        case .antigravity: String(localized: "Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。")
-        default: String(localized: "Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。")
+    /// 附了圖片的請求沒有成功，要不要改成只送文字再送一次（design §149.3）：可能是模型不能看圖，不猜原因。
+    /// 伺服器忙、key、額度、連不到跟圖片無關；500 也算（llama.cpp 的伺服器遇到不能看圖的模型回 500）
+    var mayBeImages: Bool {
+        switch self {
+        case .badOutput: true
+        case .failed(_, let cause): [.http400, .http404, .http413, .http500, .httpOther].contains(cause)
+        default: false
         }
-        // 最後一行符合的：codex 的 stderr 前面可能有別的 log，錯誤在最後
-        guard let line = output.split(whereSeparator: \.isNewline)
-            .map({ $0.trimmingCharacters(in: .whitespaces) })
-            .last(where: { isLimitProblem($0) }) else { return .limited(advice) }
-        let original = String(line.prefix(300))
-        let source = switch provider {
-        case .codex: String(localized: "Codex 的訊息：\(original)")
-        case .antigravity: String(localized: "Antigravity 的訊息：\(original)")
-        default: String(localized: "Claude Code 的訊息：\(original)")
-        }
-        return .limited(advice + "\n" + source)
-    }
-
-    /// 工作紀錄的失敗訊息是不是登入問題：CLI 的訊息（isLoginProblem），加上桌面版附的 codex 的「打開 ChatGPT 重新登入」（沒有終端機指令，R55.3）、agy 的說明
-    static func isLoginMessage(_ text: String) -> Bool {
-        isLoginProblem(text) || (CLILogin.desktopApp(.codex) != nil && text.contains(LLMError.notLoggedIn("codex").localizedDescription))
-            // agy 的說明文字裡沒有英文的登入字樣（登入就是直接開 agy）
-            || text.contains(LLMError.notLoggedIn("agy").localizedDescription)
-    }
-
-    /// CLI 的錯誤訊息是不是登入問題，例如「Not logged in · Please run /login」「Failed to authenticate: OAuth session expired」、
-    /// agy 的「authentication required. Run 'agy' to log in」「Please sign in to view available models」
-    static func isLoginProblem(_ text: String) -> Bool {
-        let t = text.lowercased()
-        // 自己的說明文字裡有「claude auth login」「codex login」，存在工作紀錄的失敗訊息也要認得
-        return ["not logged in", "/login", "auth login", "codex login", "failed to authenticate", "oauth", "login required",
-                "authentication required", "authentication failed", "please sign in",
-                "invalid api key", "unauthorized", "401"].contains { t.contains($0) }
     }
 }
 
@@ -379,9 +347,9 @@ enum LLMClient {
         }
         do {
             return try await backend.generateJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart)
-        } catch let error as LLMError where !images.isEmpty && error.rejectsImages {
-            // 模型不能看圖（design §83.5）：同一次整理改成只送文字，畫面辨識出的文字照樣在提示詞裡
-            log.info("model rejected images, retrying with text only")
+        } catch let error as LLMError where !images.isEmpty && error.mayBeImages {
+            // 模型可能不能看圖（design §83.5）：同一次整理改成只送文字，畫面辨識出的文字照樣在提示詞裡。CLI 自己再試的那一次就不帶圖
+            log.info("request with images failed, retrying with text only")
             return try await backend.generateJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart)
         }
     }
@@ -395,8 +363,8 @@ enum LLMClient {
         }
         do {
             return try await backend.streamJSON(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
-        } catch let error as LLMError where !images.isEmpty && error.rejectsImages {
-            log.info("model rejected images, retrying with text only")
+        } catch let error as LLMError where !images.isEmpty && error.mayBeImages {
+            log.info("request with images failed, retrying with text only")
             return try await backend.streamJSON(system: system, prompt: prompt, format: format, images: [], onStart: onStart, onPartial: onPartial)
         }
     }

@@ -215,7 +215,9 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/v1beta/interactions":   # Gemini
             if MODE.get("gemini_error_array"):
                 return self.reply(400, [{"error": {"code": 400, "message": "API key not valid. Please pass a valid API key.",
-                                                    "status": "INVALID_ARGUMENT"}}])
+                                                    "status": "INVALID_ARGUMENT",
+                                                    "details": [{"@type": "type.googleapis.com/google.rpc.ErrorInfo",
+                                                                 "reason": "API_KEY_INVALID", "domain": "googleapis.com"}]}}])
             out = json.dumps(answer_for(json.dumps(body["response_format"]["schema"])), ensure_ascii=False)
             return self.reply(200, {"object": "interaction", "status": MODE.get("gemini_status", "completed"), "steps": [
                 {"type": "thought", "content": [{"type": "text", "text": "(thinking)"}]},

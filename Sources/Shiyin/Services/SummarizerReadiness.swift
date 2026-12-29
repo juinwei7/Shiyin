@@ -15,8 +15,8 @@ enum SummarizerProblem: Equatable {
     case enterpriseSignedOut
     /// 整理工具選「公司」，已登入但伺服器還沒有整理用的模型（R51.3）
     case enterpriseNoModels
-    /// 設定問題的失敗之後暫停自動整理（R46.3、§34.4）；String 是那次失敗的說明
-    case paused(LLMProvider, String)
+    /// 設定問題的失敗之後暫停自動整理（R46.3、§34.4）；String 是那次失敗的說明，needsLogin 是那次是沒登入（§149.4）
+    case paused(LLMProvider, String, needsLogin: Bool = false)
 
     enum Action: Equatable { case openSettings, login(LLMProvider) }
 
@@ -38,15 +38,14 @@ enum SummarizerProblem: Equatable {
         case .incomplete: return String(localized: "還沒有填 OpenAI 相容 API 的網址或模型，請到設定 → 整理工具填寫")
         case .enterpriseSignedOut: return EnterpriseServer.named(String(localized: "公司的伺服器還沒登入或登入已失效，請到設定 → 帳號登入"), cloud: String(localized: "拾音雲端還沒登入或登入已失效，請到設定 → 帳號登入"))
         case .enterpriseNoModels: return String(localized: "公司的伺服器還沒有提供整理用的模型，請通知管理者")
-        case .paused(_, let detail): return detail
+        case .paused(_, let detail, _): return detail
         }
     }
 
     var action: Action {
         switch self {
         case .notLoggedIn(let provider): return .login(provider)
-        case .paused(let provider, let detail) where provider.isCLI && LLMError.isLoginMessage(detail):
-            return .login(provider)
+        case .paused(let provider, _, needsLogin: true): return .login(provider)
         default: return .openSettings
         }
     }
@@ -82,7 +81,7 @@ extension AppSettings {
             if !EnterpriseServer.shared.isSignedIn { return .enterpriseSignedOut }
             if EnterpriseServer.shared.account?.llm != true { return .enterpriseNoModels }
         }
-        if let pause = SummarizerPause.current(for: provider) { return .paused(provider, pause.message) }
+        if let pause = SummarizerPause.current(for: provider) { return .paused(provider, pause.message, needsLogin: pause.needsLogin) }
         return nil
     }
 
@@ -119,7 +118,7 @@ enum CLILoginCache {
 /// 設定問題的失敗之後暫停自動整理（R46.3、§34.4、D113）：只在記憶體，整理工具設定的指紋變了就不算
 @MainActor
 enum SummarizerPause {
-    struct Value { var provider: LLMProvider; var message: String; var signature: String }
+    struct Value { var provider: LLMProvider; var message: String; var needsLogin: Bool; var signature: String }
     private static var value: Value?
 
     static func current(for provider: LLMProvider) -> Value? {
@@ -127,8 +126,9 @@ enum SummarizerPause {
         return value
     }
 
-    static func pause(_ provider: LLMProvider, message: String) {
-        let value = Value(provider: provider, message: message, signature: signature(provider))
+    static func pause(_ provider: LLMProvider, after failure: Error) {
+        let value = Value(provider: provider, message: failure.localizedDescription,
+                          needsLogin: LLMError.needsLogin(errorKind: failure.logSummary, provider: provider), signature: signature(provider))
         self.value = value
         NotificationCenter.default.post(name: .summarizerStateChanged, object: nil)
     }

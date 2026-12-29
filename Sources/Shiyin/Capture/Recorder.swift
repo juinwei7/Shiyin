@@ -206,6 +206,8 @@ final class Recorder {
     /// 停止後即時辨識收尾完（最後還沒定稿的文字已經存進去），給草稿紀錄用（design §21.3）：會議 id、錄到的秒數
     @ObservationIgnored var onLiveFinished: ((Int64, Double) -> Void)?
     @ObservationIgnored var onLiveFinal: ((Int64, Double, Double, String) -> Void)?
+    /// 上一行接上收尾的標點：會議、那一行現在的字
+    @ObservationIgnored var onLiveTail: ((Int64, String) -> Void)?
     /// 錄音中換了會議語言（自動偵測或改回），要更新資料庫
     @ObservationIgnored var onLanguageChange: ((Int64, MeetingLanguage, LanguageSource) -> Void)?
     /// 辨識中的字變了（即時翻譯先翻這一行，design §106.3）
@@ -651,6 +653,12 @@ final class Recorder {
             }
             self.onLiveFinal?(meetingId, start, end, text)
         }
+        live.onTail = { [weak self] marks in
+            guard let self, self.meetingId == nil || self.meetingId == meetingId, let last = self.liveLines.last,
+                  let text = ClosingMarks.close(last.text, with: marks) else { return }
+            self.liveLines[self.liveLines.count - 1].text = text
+            self.onLiveTail?(meetingId, text)
+        }
         live.onEnded = { [weak self, weak live] error in
             guard let self, let live, self.live === live else { return }
             self.liveEnded(error, writer: writer, meetingId: meetingId)
@@ -745,6 +753,7 @@ final class Recorder {
         // 舊的辨識收尾送來的是用錯的語言聽的，不加進逐字稿
         let old = live
         old?.onFinal = nil
+        old?.onTail = nil
         old?.onVolatile = nil
         old?.onEnded = nil
         volatileText = ""

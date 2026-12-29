@@ -96,20 +96,36 @@ final class SmallLogicTests: ShiyinTestCase {
         XCTAssertEqual(failure.localizedDescription, "這場會議比方案的單場上限（30 分鐘）長。可以升級方案，或改在這台電腦轉錄。")
     }
 
-    /// codex 失敗（GitHub #60）：stderr 前面照抄的提示詞不顯示，只給「ERROR:」那幾行（一樣的只留一行）；
-    /// 模型不能用 ChatGPT 帳號時說要去填模型（同 Windows 的 CodexErrorsShowOnlyTheErrorLines）
-    func testCodexErrorLines() {
-        let model = "ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account."
-        let stderr = "user\n這是連線測試。逐字稿：\n[00:00] 說話者 1：大家好\nwarning: Model metadata for `gpt-6.3-astra` not found.\n\(model)\n\(model)\n"
-        XCTAssertEqual(CodexCLI.errorLines(stderr), model)
-        XCTAssertNil(CodexCLI.errorLines("user\n逐字稿\n"))
-        XCTAssertEqual(CodexCLI.unsupportedModel(stderr), "gpt-6.3-astra")
-        XCTAssertNil(CodexCLI.unsupportedModel("ERROR: stream disconnected before completion"))
-        XCTAssertEqual(CodexCLI.unsupportedModelAdvice("gpt-6.3-astra", chosen: false),
-                       "Codex 預設的模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。")
-        XCTAssertEqual(CodexCLI.unsupportedModelAdvice("gpt-6.3-astra", chosen: true),
-                       "模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。")
-        XCTAssertTrue(LLMError.notConfigured("").isSetupProblem)
+    /// 即時逐字稿一行開頭的句尾標點屬於上一句（design §5.3）：拆出來接回上一行，上一行已經收尾就不加
+    func testClosingMarks() throws {
+        func split(_ text: String) -> [String] { let parts = ClosingMarks.split(text); return [parts.marks, parts.rest] }
+        XCTAssertEqual(split("。接著看下一題"), ["。", "接著看下一題"])
+        XCTAssertEqual(split(" ？ 好，那就這樣。"), ["？", "好，那就這樣。"])
+        XCTAssertEqual(split("」他說"), ["」", "他說"])
+        XCTAssertEqual(split("。"), ["。", ""])
+        XCTAssertEqual(split(""), ["", ""])
+        XCTAssertEqual(split(". Next item"), [".", "Next item"])
+        XCTAssertEqual(split("...那個"), ["...", "那個"])
+        // 一句話真的會這樣開頭：左引號、左括號、.NET、小數
+        for text in ["「好」他說", "（笑）好", ".NET 的專案", ".5 公尺", "’em all", "今天。"] { XCTAssertEqual(split(text), ["", text]) }
+        // 接回上一行：重複的不要，引號、括號前後的標點都留著
+        for (line, marks, expected) in [("今天先到這裡", "。", "今天先到這裡。"), ("他說：「好。", "」", "他說：「好。」"), ("用這個（公司版）", "。", "用這個（公司版）。"),
+                                        ("他說：「好", "。」", "他說：「好。」"), ("他說：「好。", "。」", "他說：「好。」"), ("那個", "……", "那個……")] {
+            XCTAssertEqual(ClosingMarks.close(line, with: marks), expected)
+        }
+        for (line, marks) in [("今天先到這裡。", "。"), ("今天先到這裡，", "。"), ("真的嗎？", "?"), ("他說「好」", "」"), ("", "。")] { XCTAssertNil(ClosingMarks.close(line, with: marks), line) }
+    }
+
+    /// 接上標點時改的是這場會議最後一段即時預覽
+    func testLastLiveSegment() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db), other = try insertMeeting(db)
+        try db.appendLiveSegment(id, start: 0, end: 1, text: "第一句")
+        try db.appendLiveSegment(id, start: 1, end: 2, text: "第二句")
+        try db.appendLiveSegment(other, start: 0, end: 1, text: "別場")
+        try db.setLastLiveSegment(id, text: "第二句。")
+        XCTAssertEqual(try db.segments(id, kind: "live").map(\.text), ["第一句", "第二句。"])
+        XCTAssertEqual(try db.segments(other, kind: "live").map(\.text), ["別場"])
     }
 
     /// 逐字稿的一句標成重點時的名稱（R8.5）：前後空白去掉，超過 30 個字（字素）取前 30 個加「…」（同 Windows 的 BookmarkSentenceLabel）

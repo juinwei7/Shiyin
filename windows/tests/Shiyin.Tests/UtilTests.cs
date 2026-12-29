@@ -559,6 +559,16 @@ public sealed class StringsTests
             MeetingNotes.CopyText([new MeetingNotes.Topic("時程", "00:00", [new MeetingNotes.Item("目標 10/21")]), new MeetingNotes.Topic("部署", "00:04", [])]));
     }
 
+    /// <summary>辨識模型回的文字：拿掉標籤；沒有字的（雜訊有時只回一個句號）不算一句</summary>
+    [Fact]
+    public void SpeechTextNeedsWords()
+    {
+        Assert.Equal("今天的會議。", SpeechText.Words("<|zh|><|NEUTRAL|><|Speech|><|withitn|>今天的會議。 "));
+        Assert.Equal("30", SpeechText.Words(" 30"));
+        foreach (var text in new[] { "", " ", "。", ".", "<|nospeech|><|Event_UNK|>。", "…？！" }) Assert.Equal("", SpeechText.Words(text));
+        foreach (var text in new[] { "嗯。", "はい。", "네.", "OK" }) Assert.Equal(text, SpeechText.Words(text));
+    }
+
     /// <summary>待確認只有確認、略過時送出後的提示（GitHub #52）：同 Mac 的 testReviewResolvedNotice</summary>
     [Fact]
     public void ReviewResolvedNotice()

@@ -56,10 +56,10 @@ public sealed class SenseVoiceRecognizer : IDisposable
         return Clean(text);
     }
 
-    /// <summary>拿掉模型的標籤（&lt;|zh|&gt; 這種）、中文轉台灣繁體</summary>
+    /// <summary>拿掉模型的標籤、中文轉台灣繁體；沒有字的（雜訊有時只回一個句號）是空字串</summary>
     string Clean(string text)
     {
-        var t = System.Text.RegularExpressions.Regex.Replace(text, "<\\|[^|]*\\|>", "").Trim();
+        var t = SpeechText.Words(text);
         return opencc is null ? t : language.Profile.FixScript(opencc.Convert(t, true));
     }
 }

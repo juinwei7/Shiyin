@@ -9,49 +9,41 @@ struct ClaudeCLI: LLMBackend {
 
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
-        try await runWaitingAware(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
+        try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: nil)
     }
 
     func streamJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                     onStart: (Subprocess) -> Void, onPartial: @escaping @Sendable (String) -> Void) async throws -> Data {
-        try await runWaitingAware(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
+        try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
     }
 
     /// 這種整理工具怎麼加快（design §136.2）：使用者在等（LLMUse.userWaiting）時用 Claude Code 自己那層的 --effort low，
     /// 跟模型無關（模型照設定，值怎麼對應到模型由 Claude Code 決定；不支援的值它只會警告、照預設）。使用者自己的設定可能是最高的思考強度
-    ///（2026-12-15 使用者的 Opus xhigh 一題 4 分鐘還沒出字）。錯誤提到 effort（舊版不認得這個參數）時拿掉再試一次
+    ///（2026-12-15 使用者的 Opus xhigh 一題 4 分鐘還沒出字）
     nonisolated static let waitingEffort = "low"
 
-    private func runWaitingAware(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
-                                 onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
-        guard LLMUse.current?.userWaiting == true else {
-            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
-        }
-        do {
-            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial,
-                                 effort: Self.waitingEffort)
-        } catch let error as LLMError where Self.mentionsEffort(error) {
-            log.info("claude rejected --effort, retrying without it")
-            return try await run(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial)
-        }
-    }
-
-    /// 舊版不認得這個參數（「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關。
-    /// 只看到 effort 不算：值不支援時的警告（「Unknown --effort value … using the default effort」）也會出現在錯誤的尾巴，
-    /// 別的原因失敗時不能因為它把整題再跑一次
-    nonisolated static func mentionsEffort(_ error: LLMError) -> Bool {
-        let message = error.localizedDescription.lowercased()
-        return message.contains("effort") && (message.contains("unknown option") || message.contains("unrecognized"))
-    }
-
     private func run(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
-                     onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?, effort: String? = nil) async throws -> Data {
+                     onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?) async throws -> Data {
+        let effort = LLMUse.current?.userWaiting == true ? Self.waitingEffort : nil
+        return try await CLIRun.retrying(.claude, images: images, ask: { failure in
+            // 一個代號都沒有（舊版）：問它登入了沒有
+            guard !failure.coded, await CLILogin.status(.claude)?.loggedIn == false else { return nil }
+            return .notLoggedIn("claude")
+        }, attempt: { images, bare in
+            // 舊版不認得 --effort 時一行 JSON 都沒有：再試的那一次不帶
+            try await attempt(system: system, prompt: prompt, format: format, images: images, onStart: onStart, onPartial: onPartial,
+                              effort: bare ? nil : effort)
+        })
+    }
+
+    private func attempt(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                         onStart: (Subprocess) -> Void, onPartial: (@Sendable (String) -> Void)?, effort: String?) async throws -> Data {
         guard let exe = Paths.findTool("claude") else { throw LLMError.notInstalled("claude") }
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        // 不能加 --bare：--bare 不讀 OAuth 登入資訊。有畫面的圖片時（design §83.5）改用 stream-json：
-        // stdin 一行使用者訊息（提示詞、每張的說明和圖片），最後一行一樣是 result（structured_output）。
-        // 邊產生邊顯示（design §136.2）：輸出用 stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡
+        // 不能加 --bare：--bare 不讀 OAuth 登入資訊。輸出一律用 stream-json：錯誤的代號在 assistant 那一行（design §149.2），
+        // 最後一行是 result（structured_output）。有畫面的圖片時（design §83.5）輸入也用：stdin 一行使用者訊息（提示詞、每張的說明和圖片）。
+        // 邊產生邊顯示（design §136.2）：加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡
         let streamInput = !images.isEmpty
         let args = Self.arguments(system: system, schema: format.schema, model: model, streamInput: streamInput,
                                   partial: onPartial != nil, effort: effort)
@@ -69,28 +61,57 @@ struct ClaudeCLI: LLMBackend {
                 if !text.isEmpty { onPartial(text) }
             }
         })
-        let text = String(decoding: result.stdout, as: UTF8.self)
-        guard let line = text.split(separator: "\n").last(where: { $0.hasPrefix("{") }),
-              let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else {
-            let detail = result.stderrTail(500)
-            if LLMError.isLoginProblem(detail + text) { throw LLMError.notLoggedIn("claude") }
-            if LLMError.isLimitProblem(detail + text) { throw LLMError.cliLimited(.claude, output: detail + "\n" + text) }
-            throw LLMError.failed(detail.isEmpty ? String(localized: "claude 沒有回傳結果（結束代碼 \(result.status)）") : detail,
-                                  cause: .cli(result))
-        }
-        if (object["is_error"] as? Bool) == true || object["structured_output"] == nil {
-            let message = (object["result"] as? String) ?? result.stderrTail(500)
-            if LLMError.isLoginProblem(message) { throw LLMError.notLoggedIn("claude") }
-            if LLMError.isLimitProblem(message) { throw LLMError.cliLimited(.claude, output: message) }
-            throw LLMError.failed(String(message.prefix(500)), cause: .cliError)
-        }
-        return try JSONSerialization.data(withJSONObject: object["structured_output"]!)
+        if let output = Self.output(result.stdout) { return output }
+        throw Self.failure(result, model: model)
     }
 
-    /// claude -p 的參數：有圖片時輸入用 stream-json；邊產生邊顯示（partial）或有圖片時輸出用 stream-json；effort 是使用者在等時加的
+    /// 最後那一行 result 的結果；失敗、沒有結果是 nil
+    nonisolated static func output(_ stdout: Data) -> Data? {
+        for line in String(decoding: stdout, as: UTF8.self).split(separator: "\n").reversed() where line.contains("\"result\"") {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  object["type"] as? String == "result" else { continue }
+            guard object["is_error"] as? Bool != true, let output = object["structured_output"], output is [String: Any] || output is [Any]
+            else { return nil }
+            return try? JSONSerialization.data(withJSONObject: output)
+        }
+        return nil
+    }
+
+    /// 沒有結果的原因（design §149.2）：assistant 那一行的 `error`、result 的 `api_error_status`、rate_limit_event 的 `resetsAt`
+    nonisolated static func failure(_ result: SubprocessResult, model: String) -> CLIAttemptFailure {
+        var error: String?, status: Int?, message: String?, used: String?, resetsAt: Date?
+        var answered = false
+        for line in String(decoding: result.stdout, as: UTF8.self).split(separator: "\n") {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+            answered = true
+            switch object["type"] as? String {
+            case "system" where object["subtype"] as? String == "init": used = object["model"] as? String
+            case "assistant": error = object["error"] as? String ?? error
+            case "rate_limit_event":
+                guard let info = object["rate_limit_info"] as? [String: Any], info["status"] as? String == "rejected" else { continue }
+                resetsAt = (info["resetsAt"] as? Double).map(Date.init(timeIntervalSince1970:))
+            case "result":
+                status = object["api_error_status"] as? Int
+                message = object["result"] as? String
+            default: break
+            }
+        }
+        let text = message.flatMap { $0.isEmpty ? nil : $0 } ?? result.stderrTail(500)
+        let reason: LLMError? = switch (error, status) {
+        case ("authentication_failed"?, _), ("oauth_org_not_allowed"?, _), (_, 401?), (_, 403?): .notLoggedIn("claude")
+        case ("rate_limit"?, _), ("billing_error"?, _), (_, 402?), (_, 429?): .cliLimited(.claude, resetsAt: resetsAt, message: text)
+        case ("model_not_found"?, _), (_, 404?): .modelUnavailable(.claude, model: model.isEmpty ? used ?? "" : model, chosen: !model.isEmpty, message: text)
+        default: nil
+        }
+        // 有 result 那一行：claude 自己說失敗了（結束代碼 1），統計照舊記 cliError
+        return CLIAttemptFailure(reason: reason, coded: error != nil || status != nil, message: text,
+                                 cause: message == nil ? .cli(result) : .cliError, answered: answered)
+    }
+
+    /// claude -p 的參數：輸出一律用 stream-json，有圖片時輸入也用；partial 是邊產生邊顯示，effort 是使用者在等時加的
     nonisolated static func arguments(system: String, schema: String, model: String, streamInput: Bool, partial: Bool, effort: String?) -> [String] {
         var args = ["-p"] + (streamInput ? ["--input-format", "stream-json"] : [])
-            + (streamInput || partial ? ["--output-format", "stream-json", "--verbose"] : ["--output-format", "json"])
+            + ["--output-format", "stream-json", "--verbose"]
             + (partial ? ["--include-partial-messages"] : [])
             + ["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]
         if !model.isEmpty { args += ["--model", model] }
@@ -168,12 +189,22 @@ struct CodexCLI: LLMBackend {
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let tool = Paths.locateTool("codex") else { throw LLMError.notInstalled("codex") }
+        return try await CLIRun.retrying(.codex, images: images, ask: { failure in
+            await CodexStatus.reason(tool, model: model, message: failure.message)
+        }, attempt: { images, _ in
+            try await attempt(tool, system: system, prompt: prompt, format: format, images: images, onStart: onStart)
+        })
+    }
+
+    private func attempt(_ tool: Paths.ToolLocation, system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
+                         onStart: (Subprocess) -> Void) async throws -> Data {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let schemaFile = dir.appendingPathComponent("schema.json")
         let output = dir.appendingPathComponent("out.json")
         try format.schema.write(to: schemaFile, atomically: true, encoding: .utf8)
-        var args = ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never",
+        // --json：錯誤訊息從事件拿。不帶時 codex 把收到的提示詞（含逐字稿）照抄在 stderr（GitHub #60）
+        var args = ["exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never", "--json",
                     "--output-schema", schemaFile.path, "-o", output.path]
         if !model.isEmpty { args += ["-m", model] }
         // 會議中的畫面（design §83.5）：圖片寫進暫存資料夾、每張一個 --image；提示詞最後列出第幾張是哪個時間
@@ -190,44 +221,25 @@ struct CodexCLI: LLMBackend {
         // Codex 沒有獨立的系統提示詞參數，放在使用者提示詞前面
         let result = try await process.run(input: Data((system + "\n\n" + prompt + (attached.isEmpty ? "" : "\n" + attached)).utf8),
                                            timeout: LLMClient.timeout)
-        guard result.succeeded, let data = try? Data(contentsOf: output), !data.isEmpty else {
-            let detail = result.stderrTail(500)
-            if LLMError.isLoginProblem(detail) { throw LLMError.notLoggedIn("codex") }
-            if LLMError.isLimitProblem(detail) { throw LLMError.cliLimited(.codex, output: detail) }
-            // codex 把提示詞（含逐字稿）照抄在 stderr 前面：有「ERROR:」開頭的行就只給這些（GitHub #60）
-            let errors = Self.errorLines(result.stderrTail(8000))
-            if let unsupported = Self.unsupportedModel(errors ?? detail) {
-                throw LLMError.notConfigured(Self.unsupportedModelAdvice(unsupported, chosen: !model.isEmpty))
+        if result.succeeded, let data = try? Data(contentsOf: output), !data.isEmpty { return data }
+        let message = Self.errorMessage(result.stdout)
+        throw CLIAttemptFailure(message: message ?? result.stderrTail(300), cause: .cli(result), answered: message != nil,
+                                // 桌面版附的 codex 出錯：建議另外裝 CLI（R55.4）
+                                note: tool.desktopApp.map { String(localized: "這是 \($0) 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。") })
+    }
+
+    /// `codex exec --json` 的錯誤訊息：turn.failed 的，沒有的話最後一個 error 的
+    nonisolated static func errorMessage(_ stdout: Data) -> String? {
+        var failed: String?, last: String?
+        for line in String(decoding: stdout, as: UTF8.self).split(separator: "\n") {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
+            switch object["type"] as? String {
+            case "turn.failed": failed = (object["error"] as? [String: Any])?["message"] as? String
+            case "error": last = object["message"] as? String
+            default: break
             }
-            let message = errors ?? (detail.isEmpty ? String(localized: "codex 沒有回傳結果（結束代碼 \(result.status)）") : detail)
-            // 桌面版附的 codex 出錯：建議另外裝 CLI（R55.4）
-            if let app = tool.desktopApp {
-                throw LLMError.failed(message + "\n" + String(localized: "這是 \(app) 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。"),
-                                      cause: .cli(result))
-            }
-            throw LLMError.failed(message, cause: .cli(result))
         }
-        return data
-    }
-
-    /// stderr 裡「ERROR:」開頭的行（一樣的只留一行，同 Windows）；沒有就是 nil
-    nonisolated static func errorLines(_ stderr: String) -> String? {
-        var seen = Set<String>()
-        let lines = stderr.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("ERROR:") && seen.insert($0).inserted }
-        return lines.isEmpty ? nil : String(lines.joined(separator: "\n").prefix(500))
-    }
-
-    /// ChatGPT 帳號登入的 Codex 不能用的模型：「The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.」（GitHub #60）
-    nonisolated static func unsupportedModel(_ text: String) -> String? {
-        text.firstMatch(of: #/The '([^'\n]{1,80})' model is not supported when using Codex with a ChatGPT account/#).map { String($0.1) }
-    }
-
-    /// 說怎麼辦：沒填模型時用的是 Codex 自己的預設（設定檔裡的 model），要填一個帳號能用的
-    nonisolated static func unsupportedModelAdvice(_ model: String, chosen: Bool) -> String {
-        chosen
-            ? String(localized: "模型 \(model) 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。")
-            : String(localized: "Codex 預設的模型 \(model) 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。")
+        return failed ?? last
     }
 
     func listModels() async -> [String] { await listChoices().map(\.id) }
@@ -257,6 +269,9 @@ struct CodexCLI: LLMBackend {
 struct AntigravityCLI: LLMBackend {
     let model: String
 
+    /// agy 說沒登入時確認是不是只是連不到（兩種的結束代碼一樣，design §95.3）：Google 的登入伺服器，任何回應都算連得到
+    static let signInServer = URL(string: "https://oauth2.googleapis.com/")!
+
     /// 登入：直接開 agy（沒有登入的子指令；第一次開會問配色、信任資料夾，接著在瀏覽器登入）
     static let loginArguments = ""
     static var loginIntro: String {
@@ -270,6 +285,15 @@ struct AntigravityCLI: LLMBackend {
     func generateJSON(system: String, prompt: String, format: LLMClient.OutputFormat, images: [LLMImage],
                       onStart: (Subprocess) -> Void) async throws -> Data {
         guard let exe = Paths.findTool("agy") else { throw LLMError.notInstalled("agy") }
+        return try await CLIRun.retrying(.antigravity, images: [], ask: { failure in
+            await Self.reason(exe, model: model, message: failure.message)
+        }, attempt: { _, _ in
+            try await attempt(exe, system: system, prompt: prompt, format: format, onStart: onStart)
+        })
+    }
+
+    private func attempt(_ exe: URL, system: String, prompt: String, format: LLMClient.OutputFormat,
+                         onStart: (Subprocess) -> Void) async throws -> Data {
         let dir = try Paths.makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         // 設定、schema 放在工作目錄外面；工作目錄是空的
@@ -294,13 +318,38 @@ struct AntigravityCLI: LLMBackend {
         let parsed = Self.parse(result.stdout)
         if let id = parsed.conversationID { conversation.withLock { if $0 == nil { $0 = id } } }
         if let output = parsed.output { return output }
-        let detail = [parsed.error ?? "", result.stderrTail(500)].filter { !$0.isEmpty }.joined(separator: "\n")
-        if LLMError.isLoginProblem(detail) { throw LLMError.notLoggedIn("agy") }
-        if LLMError.isLimitProblem(detail) { throw LLMError.cliLimited(.antigravity, output: detail) }
-        if detail.isEmpty {
-            throw LLMError.failed(String(localized: "agy 沒有回傳結果（結束代碼 \(result.status)）"), cause: .cli(result))
+        throw CLIAttemptFailure(message: parsed.error ?? result.stderrTail(500), cause: parsed.error == nil ? .cli(result) : .cliError,
+                                answered: parsed.answered)
+    }
+
+    /// 沒有結果的原因（design §149.2）：登入看 `agy login --status`，額度看 `agy usage --json`，模型看 `agy models`；都不花額度
+    private static func reason(_ exe: URL, model: String, message: String) async -> LLMError? {
+        if await CLILogin.status(.antigravity)?.loggedIn == false { return .notLoggedIn("agy") }
+        if let usage = await query(exe, ["usage", "--json"]), usage.succeeded, let limit = usedUp(usage.stdout, model: model) {
+            return .cliLimited(.antigravity, resetsAt: limit.resetsAt, message: message)
         }
-        throw LLMError.failed(String(detail.prefix(500)), cause: parsed.error == nil ? .cli(result) : .cliError)
+        guard !model.isEmpty, let list = await query(exe, ["models"]), list.succeeded else { return nil }
+        let models = Self.models(String(decoding: list.stdout, as: UTF8.self))
+        return models.isEmpty || models.contains(model) ? nil : .modelUnavailable(.antigravity, model: model, chosen: true, message: message)
+    }
+
+    private static func query(_ exe: URL, _ arguments: [String]) async -> SubprocessResult? {
+        try? await Subprocess(exe, arguments, environment: Paths.subprocessEnvironment(), directory: FileManager.default.temporaryDirectory).run(timeout: 20)
+    }
+
+    struct UsedUp: Equatable { var resetsAt: Date? }
+
+    /// `agy usage --json` 裡這個模型用的那一組有沒有用完、幾點恢復（好幾段都用完時取晚的）；沒用完是 nil。
+    /// Gemini 的額度（每週、五小時）跟其他模型分開算；沒填模型時當成 Gemini
+    nonisolated static func usedUp(_ output: Data, model: String) -> UsedUp? {
+        guard let object = try? JSONSerialization.jsonObject(with: output) as? [String: Any],
+              let groups = ((object["command"] as? [String: Any])?["data"] as? [String: Any])?["groups"] as? [[String: Any]] else { return nil }
+        let gemini = model.isEmpty || model.hasPrefix("gemini")
+        let empty = groups.flatMap { $0["buckets"] as? [[String: Any]] ?? [] }.filter { bucket in
+            (bucket["id"] as? String ?? "").hasPrefix("gemini") == gemini && (bucket["remaining_fraction"] as? Double).map { $0 <= 0 } == true
+        }
+        guard !empty.isEmpty else { return nil }
+        return UsedUp(resetsAt: empty.compactMap { ($0["reset_time"] as? String).flatMap { try? Date($0, strategy: .iso8601) } }.max())
     }
 
     /// 明確用 -p（跑一次就結束），不靠 agy 自己判斷要不要開互動畫面。agy 的 -p 一定要帶值，提示詞走 stdin，所以給空字串
@@ -322,6 +371,8 @@ struct AntigravityCLI: LLMBackend {
         var output: Data?
         var error: String?
         var conversationID: String?
+        /// 有 result 那一行
+        var answered = false
     }
 
     /// 最後一行 result：status 是 SUCCESS 時取 structured_output（沒有就從 response 取 JSON）；其他狀態取 error
@@ -332,7 +383,7 @@ struct AntigravityCLI: LLMBackend {
                         object["event"] as? String == "result" else { return nil }
                   return object["result"] as? [String: Any]
               }).first else { return Parsed() }
-        var parsed = Parsed(conversationID: (object["conversation_id"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+        var parsed = Parsed(conversationID: (object["conversation_id"] as? String).flatMap { $0.isEmpty ? nil : $0 }, answered: true)
         if object["status"] as? String == "SUCCESS" {
             // 只收物件、陣列（同 Windows）：null、字串給 JSONSerialization.data 會丟 Objective-C 例外（try? 接不到，整個 app 會當掉）
             if let structured = object["structured_output"], structured is [String: Any] || structured is [Any],

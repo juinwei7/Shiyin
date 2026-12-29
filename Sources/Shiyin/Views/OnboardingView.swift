@@ -417,9 +417,10 @@ struct OnboardingView: View {
             let setupProblem = (error as? LLMError)?.isSetupProblem == true
             if setupProblem && storedProvider == provider.rawValue { storedProvider = previous }
             guard pending == provider else { return }
-            setup = .tested(ok: false, message: setupProblem
-                ? String(localized: "\(error.localizedDescription)（還沒改用 \(provider.shortLabel)）")
-                : String(localized: "\(error.localizedDescription)（之後可以在設定 → 整理工具重新測試）"))
+            // 加在原因後面，不要接在工具自己的訊息後面
+            let message = error.localizedDescription, reason = LLMError.reason(message)
+            setup = .tested(ok: false, message: (setupProblem ? String(localized: "\(reason)（還沒改用 \(provider.shortLabel)）")
+                : String(localized: "\(reason)（之後可以在設定 → 整理工具重新測試）")) + message.dropFirst(reason.count))
         }
     }
 

@@ -337,9 +337,11 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             ["json_schema"] = new JsonObject { ["name"] = format.ToolName, ["schema"] = JsonNode.Parse(format.Schema), ["strict"] = true },
         };
         var (response, streamed, finished) = await Complete(baseText, provider, system, prompt, strict, onPartial, cancel);
-        if (response is not null && RejectsSchema(response.Status, response.Message))
+        ApiRequest.Response? rejected = null;
+        if (response is not null && MayRejectSchema(response))
         {
-            // 模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
+            // 可能是模型不支援 json_schema：改用 JSON 模式，schema 放進系統提示詞（D24）
+            rejected = response;
             var fallback = system + "\n\n" + SchemaInstruction + format.Schema;
             (response, streamed, finished) = await Complete(baseText, provider, fallback, prompt, new JsonObject { ["type"] = "json_object" }, onPartial, cancel);
         }
@@ -368,6 +370,10 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
                     _ => LLMException.Failed(ServerNames.CloudFallback(response.Status), FailureCauses.Http(response.Status)),
                 };
             }
+            if (response.Status == 400 && !PlainServerErrors && await RejectsKey(baseText, cancel)) throw ApiRequest.Error(response, provider, keyRejected: true);
+            // 兩種 JSON 格式都被拒絕：第一次的才是平常會看到的原因（LM Studio 不收 json_object，第二次的訊息只說這個），第二次的附在後面
+            if (rejected is not null && MayRejectSchema(response) && rejected.Message != response.Message)
+                throw ApiRequest.Error(rejected, provider, L.F("改用一般的 JSON 格式再試也不行：%@", response.Message));
             throw ApiRequest.Error(response, provider);
         }
         var choice = (response.Object["choices"] as JsonArray)?.FirstOrDefault() as JsonObject;
@@ -384,12 +390,11 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
         throw LLMException.BadOutput(L.T("回應不是 JSON。") + LLMProvider.OpenAICompatible.BadOutputHint());
     }
 
-    public async Task<List<string>> ListModels(CancellationToken cancel)
+    /// <summary>問模型清單：不帶內容、不花額度。連不到、有存 key 卻讀不到時是 null，不帶 key 送出只會換來看不懂的錯誤（M§22.1）</summary>
+    async Task<ApiRequest.Response?> Models(string baseText, CancellationToken cancel)
     {
-        if (NormalizedText(baseUrl) is not { } baseText) return [];
         string? key;
-        // 有存 key 卻讀不到時不送出：不帶 key 送出只會換來看不懂的錯誤（M§22.1）
-        try { key = await CurrentKey(cancel); } catch { return []; }
+        try { key = await CurrentKey(cancel); } catch { return null; }
         try
         {
             using var r = new HttpRequestMessage(HttpMethod.Get, baseText + "/models");
@@ -398,12 +403,24 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancel, timeout.Token);
             using var response = await (Http ?? client.Http).SendAsync(r, linked.Token);
-            var obj = JsonNode.Parse(await response.Content.ReadAsStringAsync(linked.Token)) as JsonObject;
-            return (obj?["data"] as JsonArray)?.OfType<JsonObject>().Select(m => m["id"]?.GetValue<string>()).OfType<string>()
-                .OrderBy(x => x, StringComparer.Ordinal).ToList() ?? [];
+            return ApiRequest.Parse(await response.Content.ReadAsByteArrayAsync(linked.Token), (int)response.StatusCode);
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException or OperationCanceledException) { return []; }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return null; }
     }
+
+    /// <summary>有些服務（xAI、Gemini 的相容網址）key 錯誤是 400、代號只說「參數不對」，看不出是哪個參數。再問一次模型清單：
+    /// 那個請求除了 key 沒有別的參數，還是說參數不對就是 key（M§149.3）</summary>
+    async Task<bool> RejectsKey(string baseText, CancellationToken cancel)
+    {
+        var models = await Models(baseText, cancel);
+        cancel.ThrowIfCancellationRequested();
+        return models?.Status == 400 && (models.Codes.Contains("INVALID_ARGUMENT") || models.Codes.Contains("invalid-argument"));
+    }
+
+    public async Task<List<string>> ListModels(CancellationToken cancel) =>
+        NormalizedText(baseUrl) is not { } baseText ? [] :
+        ((await Models(baseText, cancel))?.Object["data"] as JsonArray)?.OfType<JsonObject>().Select(m => ModelList.Text(m["id"])).OfType<string>()
+            .OrderBy(x => x, StringComparer.Ordinal).ToList() ?? [];
 
     async Task<string?> CurrentKey(CancellationToken cancel) => Key is not null ? await Key(cancel) : client.Keys.Read("openaiCompatible");
 
@@ -474,13 +491,9 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
     public static IReadOnlyDictionary<string, string>? WorkspaceHeaders(IEnterpriseAccess access) =>
         access.Workspace is { Length: > 0 } workspace ? new Dictionary<string, string> { ["X-Shiyin-Workspace"] = workspace } : null;
 
-    /// <summary>400／422 而且錯誤訊息提到 response_format、json_schema 或 schema：模型不支援 JSON schema</summary>
-    public static bool RejectsSchema(int status, string message)
-    {
-        if (status is not (400 or 422)) return false;
-        var m = message.ToLowerInvariant();
-        return m.Contains("response_format") || m.Contains("json_schema") || m.Contains("schema");
-    }
+    /// <summary>400、422：可能是模型不支援 JSON schema，不看訊息，改成 JSON 模式再送一次就知道（M§149.3）。
+    /// 公司的伺服器、拾音雲端自己的錯誤（有 kind）是它的答覆，不再送</summary>
+    internal static bool MayRejectSchema(ApiRequest.Response response) => response.Status is 400 or 422 && !ApiRequest.HasServerKind(response);
 
     /// <summary>模型在 JSON 前後加了說明或 ```json 圍欄時，取第一個「{」到最後一個「}」</summary>
     public static string ExtractJson(string text)
@@ -508,35 +521,34 @@ static class ModelList
 public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
 {
     public Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel) =>
-        RunWaitingAware(system, prompt, format, null, cancel);
+        Run(system, prompt, format, null, cancel);
 
     /// <summary>邊產生邊顯示（M§136.2）：stream-json 加 --include-partial-messages，一半的 JSON 在 input_json_delta 裡</summary>
     public Task<string> StreamJson(string system, string prompt, OutputFormat format, Action<string> onPartial, CancellationToken cancel) =>
-        RunWaitingAware(system, prompt, format, onPartial, cancel);
+        Run(system, prompt, format, onPartial, cancel);
 
     /// <summary>
     /// 這種整理工具怎麼加快（M§136.2，同 Mac）：使用者在等（LLMUse.UserWaiting）時用 Claude Code 自己那層的 --effort low，跟模型無關
-    ///（模型照設定；不支援的值 claude 只會警告、照預設）。錯誤提到 effort（舊版不認得這個參數）時拿掉再試一次
+    ///（模型照設定；不支援的值 claude 只會警告、照預設）
     /// </summary>
     public const string WaitingEffort = "low";
 
-    async Task<string> RunWaitingAware(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel)
+    Task<string> Run(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel)
     {
-        if (LLMUse.Current?.UserWaiting != true) return await Run(system, prompt, format, onPartial, cancel);
-        try { return await Run(system, prompt, format, onPartial, cancel, WaitingEffort); }
-        catch (LLMException e) when (MentionsEffort(e.Message)) { return await Run(system, prompt, format, onPartial, cancel); }
+        var effort = LLMUse.Current?.UserWaiting == true ? WaitingEffort : null;
+        return CliRun.Retrying(LLMProvider.Claude, ask: async failure =>
+            // 一個代號都沒有（舊版）：問它登入了沒有
+            !failure.Coded && await client.LoginStatus(LLMProvider.Claude, cancel) is { LoggedIn: false } ? LLMException.NotLoggedIn("claude") : null,
+            // 舊版不認得 --effort 時一行 JSON 都沒有：再試的那一次不帶
+            attempt: bare => Attempt(system, prompt, format, onPartial, bare ? null : effort, cancel), cancel);
     }
 
-    /// <summary>舊版不認得這個參數（「error: unknown option '--effort'」這類）：拿掉再試一次的判斷，跟值、模型無關。
-    /// 只看到 effort 不算（同 Mac：值不支援時的警告也會出現在錯誤的尾巴）</summary>
-    public static bool MentionsEffort(string message) => message.Contains("effort", StringComparison.OrdinalIgnoreCase)
-        && (message.Contains("unknown option", StringComparison.OrdinalIgnoreCase) || message.Contains("unrecognized", StringComparison.OrdinalIgnoreCase));
-
-    /// <summary>claude -p 的參數（同 Mac 的 ClaudeCLI.arguments）：邊產生邊顯示時輸出用 stream-json；effort 是使用者在等時加的</summary>
+    /// <summary>claude -p 的參數（同 Mac 的 ClaudeCLI.arguments）：輸出一律用 stream-json，錯誤的代號在 assistant 那一行（M§149.2）；
+    /// partial 是邊產生邊顯示，effort 是使用者在等時加的</summary>
     public static List<string> Arguments(string system, string schema, string model, bool partial, string? effort)
     {
-        var args = new List<string> { "-p" };
-        args.AddRange(partial ? ["--output-format", "stream-json", "--verbose", "--include-partial-messages"] : ["--output-format", "json"]);
+        var args = new List<string> { "-p", "--output-format", "stream-json", "--verbose" };
+        if (partial) args.Add("--include-partial-messages");
         args.AddRange(["--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system, "--json-schema", schema]);
         if (model.Length > 0) args.AddRange(["--model", model]);
         if (effort is not null) args.AddRange(["--effort", effort]);
@@ -562,7 +574,7 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
         }
     }
 
-    async Task<string> Run(string system, string prompt, OutputFormat format, Action<string>? onPartial, CancellationToken cancel, string? effort = null)
+    async Task<string> Attempt(string system, string prompt, OutputFormat format, Action<string>? onPartial, string? effort, CancellationToken cancel)
     {
         var tool = client.Tools.Find("claude") ?? throw LLMException.NotInstalled("claude");
         var dir = TempDirectory.Create();
@@ -582,27 +594,59 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
                 }
                 if (text.Length > 0) onPartial(text);
             });
-            var line = result.Stdout.Split('\n').LastOrDefault(l => l.StartsWith('{'));
-            JsonObject? obj = null;
-            if (line is not null) try { obj = JsonNode.Parse(line) as JsonObject; } catch (JsonException) { }
-            if (obj is null)
-            {
-                var detail = result.StderrTail(500);
-                if (LLMException.IsLoginProblem(detail + result.Stdout)) throw LLMException.NotLoggedIn("claude");
-                if (LLMException.IsLimitProblem(detail + result.Stdout)) throw LLMException.CliLimited(LLMProvider.Claude, detail + "\n" + result.Stdout);
-                throw LLMException.Failed(detail.Length == 0 ? L.F("claude 沒有回傳結果（結束代碼 %lld）", (long)result.ExitCode) : detail,
-                    FailureCauses.Cli(result));
-            }
-            if (obj["is_error"]?.GetValueKind() == JsonValueKind.True || obj["structured_output"] is null)
-            {
-                var message = obj["result"]?.GetValueKind() == JsonValueKind.String ? obj["result"]!.GetValue<string>() : result.StderrTail(500);
-                if (LLMException.IsLoginProblem(message)) throw LLMException.NotLoggedIn("claude");
-                if (LLMException.IsLimitProblem(message)) throw LLMException.CliLimited(LLMProvider.Claude, message);
-                throw LLMException.Failed(message.Length > 500 ? message[..500] : message, FailureCause.CliError);
-            }
-            return obj["structured_output"]!.ToJsonString();
+            return Output(result.Stdout) ?? throw Failure(result, model);
         }
         finally { TempDirectory.Delete(dir); }
+    }
+
+    /// <summary>最後那一行 result 的結果；失敗、沒有結果是 null</summary>
+    internal static string? Output(string stdout)
+    {
+        foreach (var line in stdout.Split('\n').Reverse())
+        {
+            if (!line.Contains("\"result\"", StringComparison.Ordinal) || ModelList.Object(line) is not { } o || ModelList.Text(o["type"]) != "result") continue;
+            return o["is_error"]?.GetValueKind() != JsonValueKind.True && o["structured_output"] is JsonObject or JsonArray ? o["structured_output"]!.ToJsonString() : null;
+        }
+        return null;
+    }
+
+    /// <summary>沒有結果的原因（M§149.2）：assistant 那一行的 error、result 的 api_error_status、rate_limit_event 的 resetsAt</summary>
+    internal static CliAttemptException Failure(ProcessResult result, string model)
+    {
+        string? error = null, message = null, used = null;
+        int? status = null;
+        DateTimeOffset? resetsAt = null;
+        var answered = false;
+        foreach (var line in result.Stdout.Split('\n'))
+        {
+            if (ModelList.Object(line) is not { } o) continue;
+            answered = true;
+            switch (ModelList.Text(o["type"]))
+            {
+                case "system" when ModelList.Text(o["subtype"]) == "init": used = ModelList.Text(o["model"]); break;
+                case "assistant": error = ModelList.Text(o["error"]) ?? error; break;
+                case "rate_limit_event" when o["rate_limit_info"] is JsonObject info && ModelList.Text(info["status"]) == "rejected":
+                    resetsAt = info["resetsAt"] is JsonValue v && v.TryGetValue<double>(out var seconds) ? LLMException.UnixTime(seconds) : null;
+                    break;
+                case "result":
+                    status = o["api_error_status"] is JsonValue code && code.TryGetValue<int>(out var number) ? number : null;
+                    message = ModelList.Text(o["result"]);
+                    break;
+            }
+        }
+        var text = message is { Length: > 0 } ? message : result.StderrTail(500);
+        var reason = (error, status) switch
+        {
+            ("authentication_failed" or "oauth_org_not_allowed", _) or (_, 401 or 403) => LLMException.NotLoggedIn("claude"),
+            ("rate_limit" or "billing_error", _) or (_, 402 or 429) => LLMException.CliLimited(LLMProvider.Claude, resetsAt, text),
+            ("model_not_found", _) or (_, 404) => LLMException.ModelUnavailable(LLMProvider.Claude, model.Length > 0 ? model : used ?? "", model.Length > 0, text),
+            _ => null,
+        };
+        // 有 result 那一行：claude 自己說失敗了（結束代碼 1），統計照舊記 cliError
+        return new CliAttemptException(message is null ? FailureCauses.Cli(result) : FailureCause.CliError)
+        {
+            Reason = reason, Coded = error is not null || status is not null, ToolMessage = text, Answered = answered,
+        };
     }
 
     public async Task<List<string>> ListModels(CancellationToken cancel) => [.. (await ListChoices(cancel)).Select(c => c.Id)];
@@ -652,13 +696,20 @@ sealed class CodexCli(LLMClient client, string model) : ILLMBackend
     public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
     {
         var tool = client.Tools.Find("codex") ?? throw LLMException.NotInstalled("codex");
+        return await CliRun.Retrying(LLMProvider.Codex, ask: failure => CodexStatus.Reason(client.Runner, tool, model, failure.ToolMessage, cancel),
+            attempt: _ => Attempt(tool, system, prompt, format, cancel), cancel);
+    }
+
+    async Task<string> Attempt(ToolCommand tool, string system, string prompt, OutputFormat format, CancellationToken cancel)
+    {
         var dir = TempDirectory.Create();
         try
         {
             var schemaFile = Path.Combine(dir, "schema.json");
             var output = Path.Combine(dir, "out.json");
             await File.WriteAllTextAsync(schemaFile, format.Schema, cancel);
-            var args = new List<string> { "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never",
+            // --json：錯誤訊息從事件拿。不帶時 codex 把收到的提示詞（含逐字稿）照抄在 stderr（GitHub #60）
+            var args = new List<string> { "exec", "--skip-git-repo-check", "--ephemeral", "--sandbox", "read-only", "--color", "never", "--json",
                 "--output-schema", schemaFile, "-o", output };
             if (model.Length > 0) args.AddRange(["-m", model]);
             args.Add("-");
@@ -673,46 +724,34 @@ sealed class CodexCli(LLMClient client, string model) : ILLMBackend
                 throw LLMException.Failed(L.F("沒辦法執行 %@ 附的 codex（%@）。可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。", desktop, e.Message));
             }
             var data = File.Exists(output) ? await File.ReadAllTextAsync(output, cancel) : "";
-            if (!result.Succeeded || data.Length == 0)
+            if (result.Succeeded && data.Length > 0) return data;
+            var message = ErrorMessage(result.Stdout);
+            throw new CliAttemptException(FailureCauses.Cli(result))
             {
-                var detail = result.StderrTail(500);
-                if (LLMException.IsLoginProblem(detail)) throw LLMException.NotLoggedIn("codex");
-                if (LLMException.IsLimitProblem(detail)) throw LLMException.CliLimited(LLMProvider.Codex, detail);
-                // codex 把提示詞（含逐字稿）照抄在 stderr 前面：有「ERROR:」開頭的行就只給這些（GitHub #60）
-                var errors = ErrorLines(result.StderrTail(8000));
-                if (UnsupportedModel(errors ?? detail) is { } unsupported)
-                    throw LLMException.NotConfigured(UnsupportedModelAdvice(unsupported, model.Length > 0));
-                var message = errors ?? (detail.Length == 0 ? L.F("codex 沒有回傳結果（結束代碼 %lld）", (long)result.ExitCode) : detail);
+                // 還沒開始就失敗（設定檔壞掉、舊版不認得參數）時沒有事件，錯誤在 stderr
+                ToolMessage = message ?? result.StderrTail(300), Answered = message is not null,
                 // 桌面版附的 codex 出錯：建議另外裝 CLI（R55.4）
-                if (tool.DesktopApp is { } app)
-                    message += "\n" + L.F("這是 %@ 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。", app);
-                throw LLMException.Failed(message, FailureCauses.Cli(result));
-            }
-            return data;
+                Note = tool.DesktopApp is { } app ? L.F("這是 %@ 附的 codex，也可以另外安裝 Codex CLI（npm install -g @openai/codex）再試。", app) : null,
+            };
         }
         finally { TempDirectory.Delete(dir); }
     }
 
-    /// <summary>stderr 裡「ERROR:」開頭的行（一樣的只留一行，同 Mac 的 CodexCLI.errorLines）；沒有就是 null</summary>
-    internal static string? ErrorLines(string stderr)
+    /// <summary>codex exec --json 的錯誤訊息（同 Mac 的 CodexCLI.errorMessage）：turn.failed 的，沒有的話最後一個 error 的</summary>
+    internal static string? ErrorMessage(string stdout)
     {
-        var lines = stderr.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("ERROR:", StringComparison.Ordinal)).Distinct().ToList();
-        if (lines.Count == 0) return null;
-        var text = string.Join("\n", lines);
-        return text.Length > 500 ? text[..500] : text;
+        string? failed = null, last = null;
+        foreach (var line in stdout.Split('\n'))
+        {
+            if (ModelList.Object(line) is not { } o) continue;
+            switch (ModelList.Text(o["type"]))
+            {
+                case "turn.failed": failed = ModelList.Text((o["error"] as JsonObject)?["message"]); break;
+                case "error": last = ModelList.Text(o["message"]); break;
+            }
+        }
+        return failed ?? last;
     }
-
-    /// <summary>ChatGPT 帳號登入的 Codex 不能用的模型（GitHub #60）</summary>
-    internal static string? UnsupportedModel(string text)
-    {
-        var match = System.Text.RegularExpressions.Regex.Match(text, "The '([^'\n]{1,80})' model is not supported when using Codex with a ChatGPT account");
-        return match.Success ? match.Groups[1].Value : null;
-    }
-
-    /// <summary>說怎麼辦：沒填模型時用的是 Codex 自己的預設（設定檔裡的 model），要填一個帳號能用的</summary>
-    internal static string UnsupportedModelAdvice(string model, bool chosen) => chosen
-        ? L.F("模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。", model)
-        : L.F("Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。", model);
 
     public async Task<List<string>> ListModels(CancellationToken cancel) => [.. (await ListChoices(cancel)).Select(c => c.Id)];
 
@@ -748,6 +787,12 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
     public async Task<string> GenerateJson(string system, string prompt, OutputFormat format, CancellationToken cancel)
     {
         var tool = client.Tools.Find("agy") ?? throw LLMException.NotInstalled("agy");
+        return await CliRun.Retrying(LLMProvider.Antigravity, ask: failure => Reason(tool, failure.ToolMessage, cancel),
+            attempt: _ => Attempt(tool, system, prompt, format, cancel), cancel);
+    }
+
+    async Task<string> Attempt(ToolCommand tool, string system, string prompt, OutputFormat format, CancellationToken cancel)
+    {
         var dir = TempDirectory.Create();
         // 第一行就帶 conversation_id：先記下來，逾時、取消、沒有 result 那一行時也刪得到這次的對話（M§95.4）
         string? conversation = null;
@@ -766,17 +811,54 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
             var parsed = Parse(result.Stdout);
             conversation ??= parsed.ConversationId;
             if (parsed.Output is { } output) return output;
-            var detail = string.Join("\n", new[] { parsed.Error ?? "", result.StderrTail(500) }.Where(t => t.Length > 0));
-            if (LLMException.IsLoginProblem(detail)) throw LLMException.NotLoggedIn("agy");
-            if (LLMException.IsLimitProblem(detail)) throw LLMException.CliLimited(LLMProvider.Antigravity, detail);
-            if (detail.Length == 0) throw LLMException.Failed(L.F("agy 沒有回傳結果（結束代碼 %d）", result.ExitCode), FailureCauses.Cli(result));
-            throw LLMException.Failed(detail.Length > 500 ? detail[..500] : detail, parsed.Error is null ? FailureCauses.Cli(result) : FailureCause.CliError);
+            throw new CliAttemptException(parsed.Error is null ? FailureCauses.Cli(result) : FailureCause.CliError)
+            {
+                ToolMessage = parsed.Error ?? result.StderrTail(500), Answered = parsed.Answered,
+            };
         }
         finally
         {
             if (conversation is { } id) RemoveConversation(client.AgyDataDirectory, id);
             TempDirectory.Delete(dir);
         }
+    }
+
+    /// <summary>沒有結果的原因（M§149.2）：登入看 agy login --status，額度看 agy usage --json，模型看 agy models；都不花額度</summary>
+    async Task<LLMException?> Reason(ToolCommand tool, string message, CancellationToken cancel)
+    {
+        if (await client.LoginStatus(LLMProvider.Antigravity, cancel) is { LoggedIn: false }) return LLMException.NotLoggedIn("agy");
+        if (await Query(tool, ["usage", "--json"], cancel) is { } usage && UsedUp(usage, model) is { } limit)
+            return LLMException.CliLimited(LLMProvider.Antigravity, limit.ResetsAt, message);
+        if (model.Length == 0 || await Query(tool, ["models"], cancel) is not { } list) return null;
+        var models = Models(list);
+        return models.Count == 0 || models.Contains(model) ? null : LLMException.ModelUnavailable(LLMProvider.Antigravity, model, chosen: true, message);
+    }
+
+    /// <summary>問 agy 一件事的輸出；失敗、執行不起來是 null</summary>
+    async Task<string?> Query(ToolCommand tool, string[] arguments, CancellationToken cancel)
+    {
+        try
+        {
+            var result = await client.Runner.Run(tool, arguments, null, Path.GetTempPath(), TimeSpan.FromSeconds(20), cancel);
+            return result.Succeeded ? result.Stdout : null;
+        }
+        catch (Exception e) when (ModelList.CannotRun(e)) { return null; }
+    }
+
+    internal readonly record struct Limit(DateTimeOffset? ResetsAt);
+
+    /// <summary>agy usage --json 裡這個模型用的那一組有沒有用完、幾點恢復（好幾段都用完時取晚的，同 Mac 的 usedUp）；沒用完是 null。
+    /// Gemini 的額度（每週、五小時）跟其他模型分開算；沒填模型時當成 Gemini</summary>
+    internal static Limit? UsedUp(string output, string model)
+    {
+        if (((ModelList.Object(output)?["command"] as JsonObject)?["data"] as JsonObject)?["groups"] is not JsonArray groups) return null;
+        var gemini = model.Length == 0 || model.StartsWith("gemini", StringComparison.Ordinal);
+        var empty = groups.OfType<JsonObject>().SelectMany(g => (g["buckets"] as JsonArray ?? []).OfType<JsonObject>())
+            .Where(b => (Str(b["id"]) ?? "").StartsWith("gemini", StringComparison.Ordinal) == gemini
+                        && b["remaining_fraction"] is JsonValue v && v.TryGetValue<double>(out var left) && left <= 0).ToList();
+        if (empty.Count == 0) return null;
+        return new(empty.Select(b => DateTimeOffset.TryParse(Str(b["reset_time"]), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var date) ? date : (DateTimeOffset?)null).Max());
     }
 
     /// <summary>stream-json 一行裡的 conversation_id（step_update、result 都有）</summary>
@@ -803,8 +885,8 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
         return new JsonObject { ["event"] = "user", ["message"] = new JsonObject { ["content"] = text } }.ToJsonString() + "\n";
     }
 
-    /// <summary>Output：結果的 JSON；Error：失敗的說明；ConversationId：這次的對話（要刪掉）</summary>
-    public sealed record Parsed(string? Output = null, string? Error = null, string? ConversationId = null);
+    /// <summary>Output：結果的 JSON；Error：失敗的說明；ConversationId：這次的對話（要刪掉）；Answered：有 result 那一行</summary>
+    public sealed record Parsed(string? Output = null, string? Error = null, string? ConversationId = null, bool Answered = true);
 
     /// <summary>最後一行 result：status 是 SUCCESS 時取 structured_output（沒有就從 response 取 JSON）；其他狀態取 error</summary>
     public static Parsed Parse(string stdout)
@@ -813,7 +895,7 @@ public sealed class AgyCli(LLMClient client, string model) : ILLMBackend
         var lines = stdout.Split('\n');
         for (var i = lines.Length - 1; i >= 0 && result is null; i--)
             if (Json(lines[i].Trim()) is { } obj && Str(obj["event"]) == "result" && obj["result"] is JsonObject r) result = r;
-        if (result is null) return new Parsed();
+        if (result is null) return new Parsed(Answered: false);
         var conversation = Str(result["conversation_id"]) is { Length: > 0 } c ? c : null;
         var status = Str(result["status"]);
         if (status != "SUCCESS")

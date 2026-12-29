@@ -192,7 +192,7 @@ final class JobRunner {
                     // 設定問題（沒登入、key 錯誤…）：暫停自動整理，設定改了、登入了、測試成功才再排（R46.3、design §34.4）
                     if job.kind == .summarize || job.kind == .revise, (failure as? LLMError)?.isSetupProblem == true,
                        provider != .none {
-                        SummarizerPause.pause(provider, message: failure.localizedDescription)
+                        SummarizerPause.pause(provider, after: failure)
                         log.info("summarizer paused after setup problem")
                     }
                 } else {

@@ -446,7 +446,9 @@ public static class OtherWindows
             }
             if (step.Pending != provider) return;
             step.State = ProviderSetup.TestedFailed;
-            step.Message = setupProblem ? L.F("%@（還沒改用 %@）", e.Message, provider.ShortLabel()) : L.F("%@（之後可以在設定 → 整理工具重新測試）", e.Message);
+            // 加在原因後面，不要接在工具自己的訊息後面
+            var reason = LLMException.Reason(e.Message);
+            step.Message = (setupProblem ? L.F("%@（還沒改用 %@）", reason, provider.ShortLabel()) : L.F("%@（之後可以在設定 → 整理工具重新測試）", reason)) + e.Message[reason.Length..];
         }
         render();
     }

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Shiyin.IO;
 using Shiyin.Localization;
 
@@ -55,11 +56,13 @@ public static class MediaImport
     }
 }
 
-/// <summary>失敗的原因（已經是給使用者看的話）</summary>
-/// <summary>從網址匯入的失敗，訊息是給使用者看的。Retryable：yt-dlp 可能太舊（網站改了），值得強制檢查一次新版再試（M§131.3）</summary>
-public sealed class MediaImportException(string message, bool retryable = false) : Exception(message)
+/// <summary>從網址匯入的失敗，訊息是給使用者看的</summary>
+public sealed class MediaImportException(string message) : Exception(message);
+
+/// <summary>yt-dlp 下載失敗，還沒問原因（<see cref="MediaTool.Diagnose"/>）</summary>
+public sealed class MediaToolException(string stderr) : Exception
 {
-    public bool Retryable { get; } = retryable;
+    public string Stderr { get; } = stderr;
 }
 
 /// <summary>貼上的網址：直接的音檔、影片連結，或交給 yt-dlp 的網站（M§131.1）</summary>
@@ -203,13 +206,15 @@ public static class MediaTool
                                      CancellationToken cancel = default)
     {
         var url = $"{ReleasesUrl}/download/{version}/";
-        var sums = await http.GetStringAsync(url + "SHA2-256SUMS", cancel);
+        var sums = "";
+        try { sums = await http.GetStringAsync(url + "SHA2-256SUMS", cancel); }
+        catch (HttpRequestException e) when (e.StatusCode is not null) { }   // 伺服器有回答、只是不給：不是連不上
         var expected = ExpectedHash(sums, AssetName) ?? throw new MediaImportException(L.T("下載 yt-dlp 失敗：讀不到官方的檢查碼"));
         var work = paths.MakeTempDirectory();
         try
         {
             var file = Path.Combine(work, AssetName);
-            await FileDownload.Run(http, new Uri(url + AssetName), file, progress, cancel);
+            await FileDownload.Run(http, new Uri(url + AssetName), file, progress, status => L.F("下載 yt-dlp 失敗（HTTP %lld）", (long)status), cancel);
             // 非同步算、可以取消：從預覽的對話框呼叫時不卡住畫面（5.8.0 發版前的 code review）
             if (await ModelStore.Sha256(file, cancel) != expected) throw new MediaImportException(L.T("下載的 yt-dlp 跟官方的檢查碼不符，沒有使用"));
             System.IO.Directory.CreateDirectory(Directory(paths));
@@ -258,11 +263,12 @@ public static class MediaTool
     }
 
     /// <summary>預覽（M§131.4）：-J，播放清單只列不展開</summary>
-    public static async Task<MediaInfo> Probe(ShiyinPaths paths, AppSettings settings, Uri url, CancellationToken cancel = default)
+    public static async Task<MediaInfo> Probe(HttpClient http, ShiyinPaths paths, AppSettings settings, Uri url, CancellationToken cancel = default)
     {
         var (code, stdout, stderr) = await Run(Executable(paths, settings),
             ["--no-config", "--no-warnings", "--encoding", "utf-8", "-J", "--no-playlist", "--flat-playlist", url.AbsoluteUri], null, TimeSpan.FromSeconds(90), cancel);
-        return code == 0 && MediaInfo.Decode(stdout, url) is { } info ? info : throw new MediaImportException(Explain(stderr));
+        if (code == 0 && MediaInfo.Decode(stdout, url) is { } info) return info;
+        throw new MediaImportException(await Diagnose(http, Executable(paths, settings), url, cancel) ?? L.F("讀不到這個網址的內容：%@", Unexplained(stderr)));
     }
 
     /// <summary>
@@ -300,47 +306,86 @@ public static class MediaTool
         return new OutputLine.Progress(Math.Clamp(received / total, 0, 1));
     }
 
-    /// <summary>yt-dlp 的錯誤說成人話（R156.9、M§131.4）：看最後一行 ERROR:</summary>
-    public static string Explain(string stderr) => Classify(stderr).Message;
+    static string UnreachableMessage => L.T("網路連不上，請確認網路再試一次");
 
-    /// <summary>yt-dlp 下載失敗的例外：網址本身的問題（要登入、地區、直播、不存在）和網路斷線不重試，其他可能是 yt-dlp 太舊（M§131.3）</summary>
-    public static MediaImportException Failure(string stderr)
+    /// <summary>讀資訊、下載失敗之後問原因（R156.9、R180.6、M§149.5）：yt-dlp 的欄位、自己連一次同一個網址、yt-dlp 認不認得這個網站。
+    /// 三件事同時問；都說不出來是 null，由呼叫的人附 yt-dlp 自己的訊息（Unexplained）</summary>
+    public static async Task<string?> Diagnose(HttpClient http, string exe, Uri url, CancellationToken cancel = default)
     {
-        var (message, retryable) = Classify(stderr);
-        return new MediaImportException(message, retryable);
+        if (NetworkStatus.IsOffline) return UnreachableMessage;
+        var info = Query(exe, ["-J", "--no-playlist", "--flat-playlist", "--ignore-no-formats-error", "-f", FormatSelector, url.AbsoluteUri], TimeSpan.FromSeconds(60), cancel);
+        var page = NetworkStatus.Visit(http, HttpMethod.Get, url, TimeSpan.FromSeconds(15), cancel);
+        // 不連網：每個會處理這個網址的網站一行，底下縮排列出網址
+        var sites = Query(exe, ["--list-extractors", url.AbsoluteUri], TimeSpan.FromSeconds(30), cancel);
+        await Task.WhenAll(info, page, sites);
+        var supported = await sites is { } list ? Recognized(list, url.AbsoluteUri) : null;
+        return Reason(await info, await page, supported);
     }
 
-    static (string Message, bool Retryable) Classify(string stderr)
+    /// <summary>三個答案說得出來的原因；說不出來是 null</summary>
+    internal static string? Reason(string? json, (int? Status, bool Unreachable) page, bool? supported)
+    {
+        if (Explain(json) is { } text) return text;
+        if (page.Unreachable) return UnreachableMessage;
+        if (page.Status is 404 or 410) return L.T("影片不存在、被刪除或不公開");
+        // 網頁是好的，yt-dlp 卻讀不到，也不認得這個網站。讀得到就是支援的（一般網頁裡嵌的影片也下載得了），是下載時才出錯
+        return json is null && page.Status is >= 200 and < 300 && supported == false ? L.T("拾音不支援這個網站的網址") : null;
+    }
+
+    /// <summary>問 yt-dlp 一件事的輸出；失敗、執行不起來、逾時是 null</summary>
+    static async Task<string?> Query(string exe, string[] arguments, TimeSpan timeout, CancellationToken cancel)
+    {
+        try
+        {
+            var (code, stdout, _) = await Run(exe, ["--no-config", "--no-warnings", "--encoding", "utf-8", .. arguments], null, timeout, cancel);
+            return code == 0 ? stdout : null;
+        }
+        catch (Exception e) when (e is MediaImportException or IOException or System.ComponentModel.Win32Exception or InvalidOperationException) { return null; }
+    }
+
+    /// <summary>yt-dlp 讀到的欄位（-J 加 --ignore-no-formats-error：沒有能下載的格式時也照樣給）說得出來的原因；說不出來、讀不到是 null</summary>
+    internal static string? Explain(string? json)
+    {
+        JsonObject? info = null;
+        try { info = json is null ? null : JsonNode.Parse(json) as JsonObject; } catch (JsonException) { }
+        if (info is null) return null;
+        string? Text(string key) => info[key] is JsonValue v && v.TryGetValue<string>(out var text) ? text : null;
+        if (Text("live_status") is "is_live" or "is_upcoming") return L.T("直播中、還沒開始的影片不能匯入");
+        if (Text("availability") is "needs_auth" or "premium_only" or "subscriber_only" or "private") return L.T("這部影片要登入才看得到，拾音沒辦法下載");
+        if (info["formats"] is not JsonArray formats) return null;
+        if (formats.Count == 0) return L.T("這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到");
+        return Text("format_id") is null ? L.T("這個網址沒有拾音讀得了的聲音格式") : null;
+    }
+
+    /// <summary>yt-dlp 認不認得這個網站：只有 generic 就是不認得；看不懂是 null</summary>
+    internal static bool? Recognized(string list, string url)
+    {
+        var name = "";
+        var matched = new List<string>();
+        foreach (var line in list.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Length > 0))
+        {
+            if (line[0] != ' ') name = line.Trim();
+            else if (line.Contains(url, StringComparison.Ordinal)) matched.Add(name);
+        }
+        return matched.Count == 0 ? null : matched.Any(m => m != "generic");
+    }
+
+    /// <summary>代號說不出原因：yt-dlp 最後一行 ERROR: 的內容（前面的「[網站]」不要）。「下載失敗」由顯示的地方寫，這裡不重複</summary>
+    internal static string Unexplained(string stderr)
     {
         var lines = stderr.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var error = lines.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal)) ?? lines.LastOrDefault() ?? "";
-        var lower = error.ToLowerInvariant();
-        bool Has(params string[] words) => words.Any(lower.Contains);
-        // 新開的網站、改版的網站：新版的 yt-dlp 可能就支援了
-        if (Has("unsupported url")) return (L.T("拾音不支援這個網站的網址"), true);
-        if (Has("sign in", "login", "log in", "members", "cookies", "age-restricted", "confirm your age")) return (L.T("這部影片要登入才看得到，拾音沒辦法下載"), false);
-        // 地區限制的訊息常常也有 unavailable，要先看
-        if (Has("not available in your country", "geo-restricted", "geo restricted", "your region")) return (L.T("這部影片在這個地區看不到"), false);
-        if (Has("live event", "is live", "premieres", "live stream")) return (L.T("直播中、還沒開始的影片不能匯入"), false);
-        if (Has("private video", "unavailable", "does not exist", "removed", "not found", "http error 404")) return (L.T("影片不存在、被刪除或不公開"), false);
-        if (Has("requested format is not available", "no video formats")) return (L.T("這個網址沒有拾音讀得了的聲音格式"), true);
-        // 連不上網路（DNS、逾時）換新版沒用；其他「下載不到」（例如網站回 403）常常是 yt-dlp 太舊
-        if (Has("getaddrinfo", "nodename nor servname", "name or service not known", "timed out", "network is unreachable",
-                "connection refused", "connection reset", "no route to host"))
-            return (L.T("網路連不上，請確認網路再試一次"), false);
-        var detail = error.StartsWith("ERROR:", StringComparison.Ordinal) ? error[6..].Trim() : error;
+        var detail = lines.LastOrDefault(l => l.StartsWith("ERROR:", StringComparison.Ordinal)) is { } error ? error[6..].Trim() : lines.LastOrDefault() ?? "";
         if (detail.StartsWith('[') && detail.IndexOf(']') is var close and > 0) detail = detail[(close + 1)..].Trim();
-        if (detail.Length == 0) return (L.T("下載失敗"), true);
-        return (L.F("下載失敗：%@", detail.Length > 200 ? detail[..200] : detail), true);
+        return detail.Length == 0 ? L.T("下載工具沒有說明原因，請稍後再試") : detail.Length > 200 ? detail[..200] : detail;
     }
 
     /// <summary>下載工具、直接連結的錯誤說成人話：網路的錯誤（沒有網路、連不上 GitHub、逾時）一律是「網路連不上」（R156.9）</summary>
     public static string Describe(Exception e) => e switch
     {
         MediaImportException m => m.Message,
-        TaskCanceledException { InnerException: TimeoutException } => L.T("網路連不上，請確認網路再試一次"),
+        TaskCanceledException { InnerException: TimeoutException } => UnreachableMessage,
         OperationCanceledException => L.T("已取消"),
-        HttpRequestException or TimeoutException or System.Net.Sockets.SocketException => L.T("網路連不上，請確認網路再試一次"),
+        HttpRequestException or TimeoutException or System.Net.Sockets.SocketException => UnreachableMessage,
         _ => e.Message,
     };
 
@@ -375,7 +420,7 @@ public static class MediaTool
         {
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             cancel.ThrowIfCancellationRequested();
-            throw new MediaImportException(L.T("網路連不上，請確認網路再試一次"));
+            throw new MediaImportException(UnreachableMessage);
         }
         lock (stdout) lock (stderr) return (process.ExitCode, stdout.ToString(), stderr.ToString());
     }
@@ -384,14 +429,11 @@ public static class MediaTool
 /// <summary>下載一個檔案到指定的位置，回報進度（yt-dlp、直接的連結）。回傳 Content-Type 的類型</summary>
 public static class FileDownload
 {
-    public static async Task<string?> Run(HttpClient http, Uri url, string destination, Action<long, long>? progress, CancellationToken cancel)
+    /// <summary>refused：伺服器回傳錯誤的狀態碼時怎麼說</summary>
+    public static async Task<string?> Run(HttpClient http, Uri url, string destination, Action<long, long>? progress, Func<int, string> refused, CancellationToken cancel)
     {
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancel);
-        if (!response.IsSuccessStatusCode)
-        {
-            var status = (int)response.StatusCode;
-            throw new MediaImportException(status is 404 or 410 ? L.T("找不到這個檔案（網址可能失效了）") : L.F("下載失敗（HTTP %lld）", (long)status));
-        }
+        if (!response.IsSuccessStatusCode) throw new MediaImportException(refused((int)response.StatusCode));
         var total = response.Content.Headers.ContentLength ?? 0;
         await using var input = await response.Content.ReadAsStreamAsync(cancel);
         await using (var output = File.Create(destination))

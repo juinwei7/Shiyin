@@ -701,7 +701,7 @@ struct StatusBanner: View {
         case .failed(.download, _):
             // 從網址匯入的下載（R156.7）：同一個網址再排一次
             Button("重新下載") { model.retry() }
-        case .failed(let kind, let message):
+        case .failed(let kind, _):
             // 設定問題（沒登入、key 錯誤…）而且還沒修好（R46.2、design §34.4）：給修的按鈕，不放「重試」（重試也一樣會失敗）
             if kind != .transcribe, LLMError.isSetupProblem(errorKind: detail.latestJob?.errorKind),
                let problem = model.summarizerProblem {
@@ -713,8 +713,7 @@ struct StatusBanner: View {
                 }
             } else {
                 // 登入問題（3.1.2）：先引導重新登入，登入完再按重試
-                if kind != .transcribe, LLMError.isLoginMessage(message),
-                   AppSettings.provider.isCLI {
+                if kind != .transcribe, LLMError.needsLogin(errorKind: detail.latestJob?.errorKind, provider: AppSettings.provider) {
                     // 桌面版附的 codex：打開那個 app 登入（R55.3）
                     let title = CLILogin.desktopApp(AppSettings.provider).map { String(localized: "打開 \($0) 登入") }
                         ?? String(localized: "重新登入 \(AppSettings.provider.shortLabel)")

@@ -1,5 +1,5 @@
+using System.Globalization;
 using System.Runtime.InteropServices;
-using System.Text.RegularExpressions;
 using Shiyin.Localization;
 using Shiyin.Model;
 using Shiyin.Notes;
@@ -95,7 +95,7 @@ public static class LLMProviders
         p is LLMProvider.OpenAICompatible or LLMProvider.Enterprise ? " " + L.T("這個模型可能不支援 JSON 輸出，可以換一個模型試試。") : "";
 }
 
-/// <summary>Rejected：key 錯誤或沒權限（401、403、key 不對的 400）；Limited：429、CLI 的 usage limit；
+/// <summary>Rejected：key 錯誤或沒權限（401、403、代號是 API_KEY_INVALID）；Limited：429、402、CLI 的額度用完；
 /// Unreachable：連不到；NotConfigured：OpenAI 相容 API 沒填網址或模型、設定為不整理（M§34.4）</summary>
 /// BadAnswer：提問的回答格式不對（M§21.8），不說「會議紀錄」
 /// <summary>Quota：拾音雲端這個月的整理次數用完（R136.7、M§109.4）：會議頁給「升級方案…」，不是設定問題</summary>
@@ -196,20 +196,12 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
         errorKind is not null && new[] { "LLMError.notInstalled", "LLMError.notLoggedIn", "LLMError.missingKey", "LLMError.rejected", "LLMError.notConfigured" }
             .Any(errorKind.StartsWith);
 
-    /// <summary>claude、codex 的輸出是不是用量上限（R62.1、M§40.1）：「Claude AI usage limit reached」「You've hit your usage limit」
-    /// 「You've hit your weekly limit · resets Nov 2 at 9pm」「Credit balance is too low」「429 Too Many Requests」</summary>
-    public static bool IsLimitProblem(string text)
-    {
-        var t = text.ToLowerInvariant();
-        string[] markers = ["usage limit", "rate limit", "limit reached", "rate_limit",
-            "credit balance is too low", "insufficient_quota", "exceeded your current quota", "too many requests"];
-        if (markers.Any(t.Contains)) return true;
-        // 「hit your limit」「hit your weekly limit」「hit your Opus limit」；「… limit · resets 3pm」
-        return Regex.IsMatch(t, @"hit your[^.\n]{0,30}limit") || Regex.IsMatch(t, @"limit\W{1,5}resets");
-    }
+    /// <summary>工作紀錄的 error_kind 是不是「這個 CLI 沒登入」（M§149.4）：失敗橫幅的「重新登入」、暫停時的登入按鈕</summary>
+    public static bool NeedsLogin(string? errorKind, LLMProvider provider) =>
+        provider.CliName() is { } name && errorKind == NotLoggedIn(name).LogSummary;
 
-    /// <summary>claude、codex、agy 的額度用完（R62.2、M§40.2）：說是哪個工具、怎麼辦，下一行附上 CLI 的原文（裡面有什麼時候恢復，D137）</summary>
-    public static LLMException CliLimited(LLMProvider provider, string output)
+    /// <summary>額度用完（R62.2、R180.3、M§40.2）：哪個工具、怎麼辦；下一行是幾點恢復，工具沒給時間就附它自己的訊息</summary>
+    internal static LLMException CliLimited(LLMProvider provider, DateTimeOffset? resetsAt, string message)
     {
         var advice = provider switch
         {
@@ -217,18 +209,51 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
             LLMProvider.Antigravity => L.T("Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。"),
             _ => L.T("Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。"),
         };
-        // 最後一行符合的：codex 的 stderr 前面可能有別的 log，錯誤在最後
-        var line = output.Split('\n').Select(l => l.Trim()).LastOrDefault(IsLimitProblem);
-        if (line is null) return Limited(advice);
-        var original = line.Length > 300 ? line[..300] : line;
-        var source = provider switch
-        {
-            LLMProvider.Codex => L.F("Codex 的訊息：%@", original),
-            LLMProvider.Antigravity => L.F("Antigravity 的訊息：%@", original),
-            _ => L.F("Claude Code 的訊息：%@", original),
-        };
-        return Limited(advice + "\n" + source);
+        return Limited(Lines(advice, (resetsAt is { } date ? ResetText(date, DateTimeOffset.Now) : null) ?? ToolMessage(provider, message)));
     }
+
+    /// <summary>模型不能用（R180.4）：設定問題。model 空的是不知道工具預設用哪一個；chosen 是使用者在設定裡填的</summary>
+    internal static LLMException ModelUnavailable(LLMProvider provider, string model, bool chosen, string message)
+    {
+        var name = provider.CliProductName();
+        var advice = chosen ? L.F("%@ 現在不能用模型 %@。請到設定 → 整理工具換一個模型，或留空用預設。", name, model)
+            : model.Length == 0 ? L.F("%@ 預設的模型現在不能用。請到設定 → 整理工具的「模型」選一個能用的。", name)
+            : L.F("%@ 預設的模型 %@ 現在不能用。請到設定 → 整理工具的「模型」選一個能用的。", name, model);
+        return NotConfigured(Lines(advice, ToolMessage(provider, message)));
+    }
+
+    /// <summary>自動再試過還是沒有結果，代號也說不出原因（R180.2）</summary>
+    internal static LLMException CliGaveUp(LLMProvider provider, CliAttemptException failure) =>
+        Failed(Lines(L.F("%@ 沒有完成，已經自動再試過一次。請稍後再試，或到設定 → 整理工具換一種。", provider.CliProductName()),
+            ToolMessage(provider, failure.ToolMessage), failure.Note), failure.Cause);
+
+    static string Lines(params string?[] parts) => string.Join("\n", parts.OfType<string>());
+
+    /// <summary>說明的第一段：原因和怎麼辦，不含後面附的工具訊息、恢復時間。後面還要再接一句話時（引導、設定頁）用這個</summary>
+    public static string Reason(string message) => message.Split('\n')[0];
+
+    /// <summary>「Codex 的訊息：…」：工具自己的訊息併成一行，最多 300 字</summary>
+    static string? ToolMessage(LLMProvider provider, string message)
+    {
+        var text = string.Join(" ", message.Split('\n', '\r').Select(l => l.Trim()).Where(l => l.Length > 0));
+        if (text.Length == 0) return null;
+        // 不切在一個字（代理對）的中間
+        if (text.Length > 300) text = text[..(char.IsHighSurrogate(text[299]) ? 299 : 300)] + "…";
+        return L.F("%@ 的訊息：%@", provider.CliProductName(), text);
+    }
+
+    /// <summary>「預計 12月30日 21:00 恢復。」：這台電腦的時區，今天的只寫幾點；已經過了的時間不寫（同 Mac 的 resetText）</summary>
+    internal static string? ResetText(DateTimeOffset date, DateTimeOffset now)
+    {
+        if (date <= now) return null;
+        var (local, today) = (date.ToLocalTime(), now.ToLocalTime().Date);
+        var format = local.Date == today ? "HH:mm" : L.English ? "MMM d 'at' HH:mm" : "M'月'd'日' HH:mm";   // l10n-skip
+        return L.F("預計 %@ 恢復。", local.ToString(format, CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>1970 年起的秒數；0、不合理的是 null</summary>
+    internal static DateTimeOffset? UnixTime(double seconds) => seconds is > 0 and < 253402300800 ? DateTimeOffset.FromUnixTimeSeconds((long)seconds) : null;
+
     public static LLMException BadOutput(string detail) => new(LLMErrorKind.BadOutput, detail);
     public static LLMException BadAnswer(string detail) => new(LLMErrorKind.BadAnswer, detail);
 
@@ -247,23 +272,6 @@ public sealed class LLMException(LLMErrorKind kind, string detail, FailureCause 
         LLMErrorKind.BadAnswer => "LLMError.badAnswer",
         _ => "LLMError.badOutput",
     };
-
-    /// <summary>工作紀錄的失敗訊息是不是登入問題：CLI 的訊息（IsLoginProblem），加上桌面版附的 codex 的「打開 Codex 重新登入」（沒有終端機指令，M§37.2）、agy 的說明</summary>
-    public static bool IsLoginMessage(string text) =>
-        IsLoginProblem(text) || (DesktopApps.CodexAppName() is not null && text.Contains(NotLoggedIn("codex").Message, StringComparison.Ordinal))
-            // agy 的說明文字裡沒有英文的登入字樣（登入就是直接開 agy）
-            || text.Contains(NotLoggedIn("agy").Message, StringComparison.Ordinal);
-
-    /// <summary>CLI 的錯誤訊息是不是登入問題，例如「Not logged in · Please run /login」「Failed to authenticate: OAuth session expired」、
-    /// agy 的「authentication required. Run 'agy' to log in」「Please sign in to view available models」</summary>
-    public static bool IsLoginProblem(string text)
-    {
-        var t = text.ToLowerInvariant();
-        string[] markers = ["not logged in", "/login", "auth login", "codex login", "failed to authenticate", "oauth", "login required",
-            "authentication required", "authentication failed", "please sign in",
-            "invalid api key", "unauthorized", "401"];
-        return markers.Any(t.Contains);
-    }
 }
 
 public static class ErrorSummary
@@ -404,6 +412,9 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
     internal IToolLocator Tools => tools;
     internal ProcessRunner Runner => runner;
     internal HttpClient Http => http;
+
+    /// <summary>CLI 登入了沒有；看不出來是 null</summary>
+    internal Task<CliLoginStatus?> LoginStatus(LLMProvider provider, CancellationToken cancel) => CliLoginStatus.Check(provider, tools, runner, http, cancel);
 
     internal string Base(LLMProvider provider, string standard) => BaseUrlOverrides.TryGetValue(provider, out var url) ? url : standard;
 

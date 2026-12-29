@@ -23,7 +23,7 @@ enum CLILogin {
         case .claude:
             guard let exe = Paths.findTool("claude"),
                   let output = await run(exe, ["auth", "status", "--json"]),
-                  let object = try? JSONSerialization.jsonObject(with: Data(output.stdout.utf8)) as? [String: Any],
+                  let object = try? JSONSerialization.jsonObject(with: output.stdout) as? [String: Any],
                   let loggedIn = object["loggedIn"] as? Bool else { return nil }
             var detail = object["email"] as? String ?? (object["authMethod"] as? String ?? "")
             if let plan = object["subscriptionType"] as? String, !plan.isEmpty {
@@ -34,18 +34,22 @@ enum CLILogin {
             // 桌面版附的 codex 也一樣問它自己（跟 CLI 共用 ~/.codex，拾音不讀登入資料，R55.2）
             guard let tool = Paths.locateTool("codex"),
                   let output = await run(tool.url, ["login", "status"], environment: tool.environment) else { return nil }
-            // codex 把狀態印在 stdout 或 stderr，兩個都看
-            let line = (output.stdout + "\n" + output.stderr).split(separator: "\n").first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-                .map(String.init) ?? ""
-            let loggedIn = line.localizedCaseInsensitiveContains("logged in") && !line.localizedCaseInsensitiveContains("not logged in")
-            return Status(loggedIn: loggedIn, detail: line)
+            // 結束代碼 0 已登入。1 可能是沒登入，也可能是設定檔壞掉、用自訂的服務（不用登入）：再問 app-server 才分得出來（design §149.2）
+            guard output.succeeded else { return await CodexStatus.needsLogin(tool) ? Status(loggedIn: false, detail: "") : nil }
+            // 印出來的那一行（stdout 或 stderr）只拿來顯示
+            let line = (String(decoding: output.stdout, as: UTF8.self) + "\n" + output.stderr).split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
+            return Status(loggedIn: true, detail: line)
         case .antigravity:
-            // agy 沒有查登入的子指令：用 agy models（不花額度）。沒登入時結束代碼 1、「Please sign in to view available models」（design §95.3）
-            guard let exe = Paths.findTool("agy"),
-                  let output = await run(exe, ["models"], environment: Paths.subprocessEnvironment()) else { return nil }
-            if !AntigravityCLI.models(output.stdout).isEmpty { return Status(loggedIn: true, detail: "") }
-            // stdout、stderr 都看（同 codex）：哪一版印到哪邊不一定
-            return LLMError.isLoginProblem(output.stdout + "\n" + output.stderr) ? Status(loggedIn: false, detail: "") : nil
+            guard let exe = Paths.findTool("agy") else { return nil }
+            let environment = Paths.subprocessEnvironment()
+            // `agy login --status` 的結束代碼：0 已登入；1 沒登入，連不到時也是 1（design §95.3）
+            var output = await run(exe, ["login", "--status"], environment: environment)
+            // 舊版沒有這個指令：看 `agy models`，0、1 的分法一樣
+            if let first = output, first.reason == .exit, first.status > 1 { output = await run(exe, ["models"], environment: environment) }
+            guard let output, output.reason == .exit, output.status == 0 || output.status == 1 else { return nil }
+            if output.status == 0 { return Status(loggedIn: true, detail: "") }
+            return await NetworkStatus.reaches(AntigravityCLI.signInServer) ? Status(loggedIn: false, detail: "") : nil
         default:
             return nil
         }
@@ -107,10 +111,8 @@ enum CLILogin {
         provider == .codex ? Paths.locateTool("codex")?.desktopApp : nil
     }
 
-    private static func run(_ exe: URL, _ arguments: [String],
-                            environment: [String: String]? = nil) async -> (stdout: String, stderr: String)? {
+    private static func run(_ exe: URL, _ arguments: [String], environment: [String: String]? = nil) async -> SubprocessResult? {
         let process = Subprocess(exe, arguments, environment: environment, directory: FileManager.default.temporaryDirectory)
-        guard let result = try? await process.run(timeout: 20) else { return nil }
-        return (String(decoding: result.stdout, as: UTF8.self), result.stderrTail(500))
+        return try? await process.run(timeout: 20)
     }
 }

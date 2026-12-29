@@ -84,6 +84,14 @@ extension AppDatabase {
         }
     }
 
+    /// 最後一段即時預覽的字（接上收尾的標點，design §5.3）
+    func setLastLiveSegment(_ meetingId: Int64, text: String) throws {
+        try pool.write { db in
+            try db.execute(sql: "UPDATE segments SET text = ? WHERE id = (SELECT MAX(id) FROM segments WHERE meeting_id = ? AND kind = 'live')",
+                           arguments: [text, meetingId])
+        }
+    }
+
     /// 某種工作最後一次的紀錄（輔助工作也算；精簡逐字稿失敗時要說明，R96）
     func lastJob(_ meetingId: Int64, kind: JobKind) throws -> Job? {
         try pool.read { db in

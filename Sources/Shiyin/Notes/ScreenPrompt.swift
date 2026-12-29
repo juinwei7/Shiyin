@@ -125,15 +125,3 @@ enum ScreenPrompt {
         }
     }
 }
-
-extension LLMError {
-    /// 模型不能看圖時 API、CLI 回的錯誤（design §83.5）：只看「失敗」「格式不對」這兩種，訊息提到 image、vision、圖片
-    var rejectsImages: Bool {
-        let message: String
-        switch self {
-        case .failed(let text, _), .badOutput(let text): message = text.lowercased()
-        default: return false
-        }
-        return ["image", "vision", "multimodal", "圖片"].contains { message.contains($0) }  // l10n-skip
-    }
-}

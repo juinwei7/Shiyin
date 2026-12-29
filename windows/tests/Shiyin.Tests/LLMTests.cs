@@ -29,10 +29,6 @@ public sealed class LLMTests : IDisposable
         }
         foreach (var item in Items("util/extract-json.json"))
             Assert.Equal(item.Str("json"), OpenAICompatibleApi.ExtractJson(item.Str("text")!));
-        foreach (var item in Items("util/rejects-schema.json"))
-            Assert.Equal(item.Bool("rejects"), OpenAICompatibleApi.RejectsSchema((int)item.Long("status")!, item.Str("message")!));
-        foreach (var item in Items("util/login-problem.json"))
-            Assert.Equal(item.Bool("isLogin"), LLMException.IsLoginProblem(item.Str("text")!));
     }
 
     // MARK: 假伺服器
@@ -273,7 +269,7 @@ public sealed class LLMTests : IDisposable
             Assert.Equal("LLMError.rejected", e.LogSummary);   // 設定問題（M§34.4）
 
             calls = 0;
-            server.Respond = _ => { Interlocked.Increment(ref calls); return (429, """{"error":{"message":"Your credit balance is too low"}}""", null); };
+            server.Respond = _ => { Interlocked.Increment(ref calls); return (429, """{"error":{"message":"x","type":"insufficient_quota"}}""", null); };
             e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Anthropic, "", "S", "P", Deadline));
             Assert.Equal(1, calls);
             Assert.Contains("（帳戶沒有額度，要到服務的網站加值）", e.Message);
@@ -359,7 +355,7 @@ public sealed class LLMTests : IDisposable
         (_, error, requests) = await FetchWith((429, """{"error":{"message":"Rate limit reached"}}"""), (200, "{}"));
         Assert.Null(error);
         Assert.Equal(2, requests);
-        (_, error, requests) = await FetchWith((429, """{"error":{"message":"Your credit balance is too low"}}"""), (200, "{}"));
+        (_, error, requests) = await FetchWith((429, """{"error":{"message":"x","code":"insufficient_quota"}}"""), (200, "{}"));
         Assert.Equal(1, requests);
         Assert.Equal(LLMErrorKind.Limited, error!.Kind);
     }
@@ -491,13 +487,137 @@ public sealed class LLMTests : IDisposable
     [Fact]
     public async Task GeminiErrorsAndStatus()
     {
-        server.Respond = _ => (400, """[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key."}}]""", null);
+        server.Respond = _ => (400, """[{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}]""", null);
         var e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", Deadline));
         Assert.Contains("（API key 錯誤或已失效）", e.Message);
         Assert.Contains("API key not valid", e.Message);
         server.Respond = _ => (200, """{"status":"incomplete"}""", null);
         e = await Assert.ThrowsAsync<LLMException>(() => Client().Generate(LLMProvider.Gemini, "", "S", "P", Deadline));
         Assert.Contains("回應不完整", e.Message);
+    }
+
+    static LLMException ApiError(int status, string body) => ApiRequest.Error(ApiRequest.Parse(Encoding.UTF8.GetBytes(body), status), "Test");
+
+    /// <summary>錯誤只認代號（R180.5、M§149.3），訊息寫什麼都不影響；回應是各家實際的格式</summary>
+    [Fact]
+    public void ErrorsReadCodes()
+    {
+        // Gemini 的 key 錯誤是 400，代號在 details 的 reason（interactions 的錯誤包在陣列裡）
+        const string gemini = """{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"@type":"type.googleapis.com/google.rpc.ErrorInfo","reason":"API_KEY_INVALID","domain":"googleapis.com"}]}}""";
+        Assert.Equal("LLMError.rejected", ApiError(400, gemini).LogSummary);
+        Assert.Equal("LLMError.rejected", ApiError(400, $"[{gemini}]").LogSummary);
+        Assert.Equal("LLMError.failed.http400", ApiError(400, """{"error":{"message":"the API key field is not allowed in the body","status":"INVALID_ARGUMENT"}}""").LogSummary);
+        Assert.Equal("LLMError.rejected", ApiError(401, """{"error":{"message":"x","code":"invalid_api_key"}}""").LogSummary);
+        Assert.Equal("LLMError.rejected", ApiError(403, "{}").LogSummary);
+        // 沒有額度
+        foreach (var (status, body) in new[] { (429, """{"error":{"message":"x","type":"insufficient_quota","code":"insufficient_quota"}}"""), (402, "{}"),
+                     (402, """{"error":{"code":402,"message":"x"}}"""), (403, """{"type":"error","error":{"type":"billing_error","message":"x"}}""") })
+        {
+            Assert.Equal("LLMError.limited", ApiError(status, body).LogSummary);
+            Assert.Contains("（帳戶沒有額度，要到服務的網站加值）", ApiError(status, body).Message);
+        }
+        // 一分鐘用太多（Gemini 的訊息也提到 quota、billing）：等一下就好
+        Assert.Contains("（超過用量限制，請稍後再試）", ApiError(429, GeminiPerMinute).Message);
+        // 格式不對的錯誤也不會讓 app 丟出別的例外
+        foreach (var odd in new[] { """{"error":"x"}""", """{"error":{"message":7,"code":null,"details":"x"}}""", """{"error":{"details":[1,{"retryDelay":5}]}}""", "[]", "<html>", "" })
+            Assert.Equal("LLMError.failed.http500", ApiError(500, odd).LogSummary);
+    }
+
+    const string GeminiPerMinute = """{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure"},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"34.07s"}]}}""";
+
+    /// <summary>Gemini 一分鐘用太多：照它說的秒數等、再試；以前看到 quota 就當成沒有額度，不試</summary>
+    [Fact]
+    public void PerMinuteLimitIsRetried()
+    {
+        var retry = new ApiRequest.Retry("request", null);
+        Assert.Equal(TimeSpan.FromSeconds(34.07), retry.DelayAfter(ApiRequest.Parse(Encoding.UTF8.GetBytes(GeminiPerMinute), 429), null));
+        Assert.Equal(TimeSpan.FromSeconds(15), retry.DelayAfter(new ApiRequest.Response(429, null, ""), null));
+        Assert.Equal(TimeSpan.FromSeconds(60), retry.DelayAfter(new ApiRequest.Response(503, null, "") { RetryDelay = 3600 }, "2"));
+        // 說要等的時間比三次加起來還久：用太多（429）一定等不到，不試；伺服器忙的只是估計，照樣試（上一行）
+        retry = new ApiRequest.Retry("request", null);
+        Assert.Null(retry.DelayAfter(new ApiRequest.Response(429, null, ""), "181"));
+        Assert.Equal(TimeSpan.FromSeconds(60), retry.DelayAfter(new ApiRequest.Response(429, null, ""), "90"));
+    }
+
+    /// <summary>Gemini 一天的用量用完：retryDelay 只寫 1 秒，等了也不會好，不試，說明天再試（論壇上的真實回應）</summary>
+    [Fact]
+    public async Task PerDayLimitIsNotRetried()
+    {
+        const string body = """{"error":{"code":429,"message":"You exceeded your current quota","status":"RESOURCE_EXHAUSTED","details":[{"@type":"type.googleapis.com/google.rpc.QuotaFailure","violations":[{"quotaMetric":"generativelanguage.googleapis.com/generate_content_free_tier_requests","quotaId":"GenerateRequestsPerDayPerProjectPerModel-FreeTier","quotaDimensions":{"model":"gemini-2.5-flash","location":"global"},"quotaValue":"250"}]},{"@type":"type.googleapis.com/google.rpc.RetryInfo","retryDelay":"1s"}]}}""";
+        var (_, error, requests) = await FetchWith((429, body), (200, "{}"));
+        Assert.Equal((1, "LLMError.limited"), (requests, error!.LogSummary));
+        Assert.EndsWith("HTTP 429（今天的用量用完了，明天再試，或換一個模型）：You exceeded your current quota", error.Message);
+        // 一分鐘的額度照樣等一下再試
+        (_, error, requests) = await FetchWith((429, body.Replace("PerDay", "PerMinute")), (200, "{}"));
+        Assert.Equal((2, null), (requests, error));
+    }
+
+    /// <summary>有些服務的 key 錯誤是 400，代號只說參數不對（xAI、Gemini 的相容網址，2026-12-29 實測）：
+    /// 再問模型清單，那裡除了 key 沒有別的參數，還是說參數不對才是 key 的問題</summary>
+    [Fact]
+    public async Task KeyErrorWithoutCode()
+    {
+        async Task<(LLMException Error, int Models)> Fail(int status, string body, (int Status, string Body) models)
+        {
+            var asked = 0;
+            server.Respond = c =>
+            {
+                if (!c.Path.EndsWith("/models", StringComparison.Ordinal)) return (status, body, null);
+                asked++;
+                return (models.Status, models.Body, null);
+            };
+            return (await Assert.ThrowsAsync<LLMException>(() => Client().GenerateJson(LLMProvider.OpenAICompatible, "m", "S", "P", OutputFormat.MeetingNotes, Deadline)), asked);
+        }
+        const string xai = """{"code":"invalid-argument","error":"Incorrect API key provided."}""";
+        var (error, asked) = await Fail(400, xai, (400, xai));
+        Assert.Equal(("LLMError.rejected", "127.0.0.1 回傳 HTTP 400（API key 錯誤或已失效）：" + xai, 1), (error.LogSummary, error.Message, asked));
+        // Gemini：整理的錯誤包在陣列裡，模型清單的沒有
+        const string gemini = """{"error":{"code":400,"message":"Please pass a valid API key","status":"INVALID_ARGUMENT"}}""";
+        Assert.Equal("LLMError.rejected", (await Fail(400, $"[{gemini}]", (400, gemini))).Error.LogSummary);
+        // key 是好的（清單拿得到）、清單回別的錯誤：是這次送的內容的問題
+        foreach (var models in new[] { (200, """{"data":[]}"""), (400, """{"error":{"message":"unknown path"}}"""), (401, gemini), (404, gemini) })
+            Assert.Equal("LLMError.failed.http400", (await Fail(400, gemini, models)).Error.LogSummary);
+        // 每個路徑都回一樣的錯誤、但不是參數的問題：地區不支援、http 送到 https 的埠、代理擋下什麼都沒說
+        foreach (var same in new[]
+                 {
+                     """{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}""",
+                     "<html><head><title>400 The plain HTTP request was sent to HTTPS port</title></head></html>", "",
+                 })
+            Assert.Equal("LLMError.failed.http400", (await Fail(400, same, (400, same))).Error.LogSummary);
+        // 不是 400 的不用問
+        Assert.Equal(0, (await Fail(401, gemini, (400, gemini))).Models);
+    }
+
+    /// <summary>OpenAI 相容 API 的 400、422：不看訊息，改用一般的 JSON 格式再送一次；伺服器自己的答覆（有 kind）不再送</summary>
+    [Fact]
+    public async Task SchemaFallback()
+    {
+        const string ok = """{"choices":[{"message":{"content":"{\"title\":\"t\"}"},"finish_reason":"stop"}]}""";
+        const string first = """{"error":{"message":"the request is not valid"}}""";
+        async Task<(string? Output, string? Error, int Requests)> Ask(params (int Status, string Body)[] replies)
+        {
+            var requests = 0;
+            server.Respond = c =>
+            {
+                if (c.Path.EndsWith("/models", StringComparison.Ordinal)) return (404, "", null);
+                var (status, body) = replies[Math.Min(requests++, replies.Length - 1)];
+                return (status, body, null);
+            };
+            try { return (await Client().GenerateJson(LLMProvider.OpenAICompatible, "m", "S", "P", OutputFormat.MeetingNotes, Deadline), null, requests); }
+            catch (LLMException e) { return (null, e.Message, requests); }
+        }
+        foreach (var status in new[] { 400, 422 })
+        {
+            var (output, error, requests) = await Ask((status, first), (200, ok));
+            Assert.Equal(("""{"title":"t"}""", null, 2), (output, error, requests));
+        }
+        // 兩次都被拒絕：先寫第一次的，第二次的不一樣時附在下一行
+        Assert.Equal("127.0.0.1 回傳 HTTP 400：the request is not valid\n改用一般的 JSON 格式再試也不行：還是不行",
+            (await Ask((400, first), (422, """{"error":{"message":"還是不行"}}"""))).Error);
+        Assert.Equal("127.0.0.1 回傳 HTTP 400：the request is not valid", (await Ask((400, first))).Error);
+        // 第二次是別的問題：照第二次的
+        Assert.Contains("HTTP 401", (await Ask((400, first), (401, "{}"))).Error);
+        Assert.Equal(1, (await Ask((400, """{"error":{"kind":"bad_request","message":"太長了"}}"""))).Requests);
     }
 
     /// <summary>「其他」的種類（R86、M§61.1）：API 照 HTTP 狀態碼、回應不完整；不看錯誤的文字</summary>
@@ -515,37 +635,16 @@ public sealed class LLMTests : IDisposable
         Assert.Equal("LLMError.failed.incomplete", incomplete.LogSummary);
     }
 
-    /// <summary>CLI 的種類（R86）：結束代碼、沒有輸出、is_error、被系統結束</summary>
-    [Fact]
-    public async Task FailureCausesFromCli()
-    {
-        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
-        var dir = TempDirectory.Create();
-        try
-        {
-            var cases = new (LLMProvider Provider, string Body, string Key)[]
-            {
-                (LLMProvider.Claude, "echo 'boom' >&2\nexit 1", "cliExit1"),
-                (LLMProvider.Claude, "exit 0", "cliNoOutput"),
-                (LLMProvider.Claude, "echo '{\"is_error\":true,\"result\":\"API Error: 500\"}'", "cliError"),
-                (LLMProvider.Claude, "exit 127", "cliExit127"),
-                (LLMProvider.Claude, "kill -9 $$", "cliSignal"),
-                (LLMProvider.Codex, "echo 'usage' >&2\nexit 2", "cliExit2"),
-                (LLMProvider.Codex, "exit 0", "cliNoOutput"),
-                (LLMProvider.Codex, "exit 3", "cliExitOther"),
-            };
-            foreach (var (provider, body, key) in cases)
-            {
-                var script = Path.Combine(dir, $"tool-{key}-{provider}");
-                await File.WriteAllTextAsync(script, "#!/bin/sh\ncat > /dev/null\n" + body + "\n");
-                File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-                var e = await Assert.ThrowsAsync<LLMException>(() =>
-                    new LLMClient(new MemoryKeys([]), new FixedTool(script), new ProcessRunner(), http).Generate(provider, "", "S", "P", Deadline));
-                Assert.Equal($"LLMError.failed.{key}", e.LogSummary);
-            }
-        }
-        finally { TempDirectory.Delete(dir); }
-    }
+    /// <summary>CLI 的種類（R86）：結束代碼、沒有輸出、被系統結束</summary>
+    [Theory]
+    [InlineData(1, "cliExit1")]
+    [InlineData(2, "cliExit2")]
+    [InlineData(127, "cliExit127")]
+    [InlineData(3, "cliExitOther")]
+    [InlineData(0, "cliNoOutput")]
+    [InlineData(137, "cliSignal")]
+    [InlineData(-1073741510, "cliSignal")]   // Windows 的 0xC000013A
+    public void FailureCausesFromCli(int code, string key) => Assert.Equal(key, FailureCauses.Cli(new ProcessResult(code, "", "")).Key());
 
     /// <summary>CLI：用參數陣列、提示詞從 stdin 送（用一個假的 claude 腳本測，只在有 /bin/sh 的機器跑）</summary>
     [Fact]
@@ -558,91 +657,19 @@ public sealed class LLMTests : IDisposable
             var script = Path.Combine(dir, "claude");
             var log = Path.Combine(dir, "args.txt");
             await File.WriteAllTextAsync(script, $"#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\" >> '{log}'; done\ncat > '{log}.stdin'\n"
-                + "echo '{\"is_error\":false,\"structured_output\":" + NotesJson.Replace("'", "") + "}'\n");
+                + "echo '{\"type\":\"result\",\"is_error\":false,\"structured_output\":" + NotesJson.Replace("'", "") + "}'\n");
             File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var client = new LLMClient(new MemoryKeys([]), new FixedTool(script), new ProcessRunner(), http);
             var system = "系統 \"提示\" $HOME `x` & | ;" + new string('長', 12000);
             var notes = await client.Generate(LLMProvider.Claude, "opus", system, "使用者提示", Deadline);
             Assert.Equal("t", notes.Title);
             var args = (await File.ReadAllTextAsync(log)).Split('\n');
-            Assert.Equal(["-p", "--output-format", "json", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt"], args[..8]);
-            Assert.Equal(system, args[8]);
-            Assert.Equal("--json-schema", args[9]);
-            Assert.Equal(MeetingNotesSchema, args[10]);
-            Assert.Equal(["--model", "opus"], args[11..13]);
+            Assert.Equal(["-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--no-session-persistence", "--strict-mcp-config", "--system-prompt"], args[..9]);
+            Assert.Equal(system, args[9]);
+            Assert.Equal("--json-schema", args[10]);
+            Assert.Equal(MeetingNotesSchema, args[11]);
+            Assert.Equal(["--model", "opus"], args[12..14]);
             Assert.Equal("使用者提示", await File.ReadAllTextAsync(log + ".stdin"));
-        }
-        finally { TempDirectory.Delete(dir); }
-    }
-
-    /// <summary>額度用完（R62、M§40）：claude 的每週額度、codex 的 usage limit 拋 Limited，訊息兩行（怎麼辦＋CLI 的原文）</summary>
-    [Fact]
-    public async Task CliLimitsSayWhatToDo()
-    {
-        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
-        var dir = TempDirectory.Create();
-        try
-        {
-            var claude = Path.Combine(dir, "claude");
-            await File.WriteAllTextAsync(claude, "#!/bin/sh\ncat > /dev/null\n"
-                + "echo '{\"type\":\"result\",\"is_error\":true,\"result\":\"You\\u0027ve hit your weekly limit · resets Nov 2 at 9pm (Asia/Taipei)\"}'\nexit 1\n");
-            var codex = Path.Combine(dir, "codex");
-            // codex 的 stderr 前面有別的 log（含提示詞裡剛好有的「rate limit」），錯誤在最後一行
-            await File.WriteAllTextAsync(codex, "#!/bin/sh\ncat > /dev/null\n"
-                + "echo 'OpenAI Codex v0.98.0' >&2\necho 'user: we discussed the rate limit of the old API' >&2\n"
-                + "echo \"ERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again in 4 days 2 hours.\" >&2\nexit 1\n");
-            foreach (var script in new[] { claude, codex })
-                File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-
-            var e = await Assert.ThrowsAsync<LLMException>(() =>
-                new LLMClient(new MemoryKeys([]), new FixedTool(claude), new ProcessRunner(), http).Generate(LLMProvider.Claude, "", "S", "P", Deadline));
-            Assert.Equal(LLMErrorKind.Limited, e.Kind);
-            Assert.Equal("LLMError.limited", e.LogSummary);
-            Assert.Equal("Claude Code 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Codex 或 API。\n"
-                + "Claude Code 的訊息：You've hit your weekly limit · resets Nov 2 at 9pm (Asia/Taipei)", e.Message);
-            Assert.False(LLMException.IsLoginMessage(e.Message));
-
-            e = await Assert.ThrowsAsync<LLMException>(() =>
-                new LLMClient(new MemoryKeys([]), new FixedTool(codex), new ProcessRunner(), http).Generate(LLMProvider.Codex, "", "S", "P", Deadline));
-            Assert.Equal(LLMErrorKind.Limited, e.Kind);
-            Assert.Equal("Codex 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Claude Code 或 API。\n"
-                + "Codex 的訊息：ERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro) or try again in 4 days 2 hours.", e.Message);
-            Assert.False(LLMException.IsLoginMessage(e.Message));
-        }
-        finally { TempDirectory.Delete(dir); }
-    }
-
-    /// <summary>codex 失敗（GitHub #60）：stderr 前面照抄的提示詞不顯示，只給「ERROR:」那幾行（一樣的只留一行）；
-    /// 預設的模型不能用 ChatGPT 帳號時是設定問題，說要去填模型（同 Mac 的 CodexCLI.unsupportedModelAdvice）</summary>
-    [Fact]
-    public async Task CodexErrorsShowOnlyTheErrorLines()
-    {
-        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
-        var dir = TempDirectory.Create();
-        try
-        {
-            var codex = Path.Combine(dir, "codex");
-            async Task Fake(string error)
-            {
-                await File.WriteAllTextAsync(codex, "#!/bin/sh\ncat > /dev/null\n"
-                    + "echo 'user' >&2\necho '這是連線測試。逐字稿：' >&2\necho '[00:00] 說話者 1：大家好' >&2\n"
-                    + $"echo \"{error}\" >&2\necho \"{error}\" >&2\nexit 1\n");
-                File.SetUnixFileMode(codex, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
-            Task<LLMException> Run(string model) => Assert.ThrowsAsync<LLMException>(() =>
-                new LLMClient(new MemoryKeys([]), new FixedTool(codex), new ProcessRunner(), http).Generate(LLMProvider.Codex, model, "S", "P", Deadline));
-
-            await Fake("ERROR: The 'gpt-6.3-astra' model is not supported when using Codex with a ChatGPT account.");
-            var e = await Run("");
-            Assert.Equal(LLMErrorKind.NotConfigured, e.Kind);
-            Assert.Equal("Codex 預設的模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。", e.Message);
-            e = await Run("gpt-6.3-astra");
-            Assert.Equal("模型 gpt-6.3-astra 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。", e.Message);
-
-            await Fake("ERROR: stream disconnected before completion");
-            e = await Run("");
-            Assert.Equal(LLMErrorKind.Failed, e.Kind);
-            Assert.Equal("ERROR: stream disconnected before completion", e.Message);
         }
         finally { TempDirectory.Delete(dir); }
     }
@@ -713,9 +740,9 @@ public sealed class LLMTests : IDisposable
         Assert.Equal(new AgyCli.Parsed(null, "CANCELLED", null), AgyCli.Parse("""{"event":"result","result":{"status":"CANCELLED","error":""}}"""));
         Assert.Equal(new AgyCli.Parsed(), AgyCli.Parse("""{"event":"result","result":{"error":7}}"""));
         // 沒有 result 那一行、event 不是字串、result 不是物件
-        Assert.Equal(new AgyCli.Parsed(), AgyCli.Parse(""));
-        Assert.Equal(new AgyCli.Parsed(), AgyCli.Parse("Error: authentication required. Run 'agy' to log in, then retry.\n"));
-        Assert.Equal(new AgyCli.Parsed(), AgyCli.Parse("""{"event":1,"result":{"status":"SUCCESS"}}""" + "\n" + """{"event":"result","result":"x"}"""));
+        foreach (var none in new[] { "", "Error: authentication required. Run 'agy' to log in, then retry.\n",
+                     """{"event":1,"result":{"status":"SUCCESS"}}""" + "\n" + """{"event":"result","result":"x"}""" })
+            Assert.Equal(new AgyCli.Parsed(Answered: false), AgyCli.Parse(none));
     }
 
     /// <summary>agy models（M§95.3）：一行「代號&lt;Tab&gt;名稱」，列代號；其他的行不算</summary>
@@ -763,7 +790,7 @@ public sealed class LLMTests : IDisposable
 
     /// <summary>
     /// 假的 agy（只在有 /bin/sh 的機器跑）：參數陣列、stdin 一行、工作目錄是空的 workspace、schema 和設定檔在它外面、
-    /// 跑完刪掉暫存資料夾和這次的對話；沒登入、額度用完、模型不對、沒有輸出各是哪一種錯誤
+    /// 跑完刪掉暫存資料夾和這次的對話（失敗的原因在 CliFailureTests）
     /// </summary>
     [Fact]
     public async Task AgyCliRunsLikeTheMac()
@@ -809,28 +836,6 @@ public sealed class LLMTests : IDisposable
             // 這次的對話刪掉了
             Assert.False(File.Exists(Path.Combine(data, "conversations", id + ".db")));
             Assert.False(Directory.Exists(Path.Combine(data, "brain", id)));
-
-            var cases = new (string Body, LLMErrorKind Kind, string Summary, string Message)[]
-            {
-                ("echo \"Error: authentication required. Run 'agy' to log in, then retry.\" >&2\n"
-                    + "echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\",\"error\":\"authentication failed or timed out\"}}'\nexit 1",
-                    LLMErrorKind.NotLoggedIn, "LLMError.notLoggedIn(agy)", "Antigravity 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：agy）。"),
-                ("echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\",\"error\":\"RESOURCE_EXHAUSTED: 429 Too Many Requests\"}}'\nexit 1",
-                    LLMErrorKind.Limited, "LLMError.limited",
-                    "Antigravity 的用量額度用完了，等恢復後再試，或到設定 → 整理工具先換成 Gemini API 或其他整理工具。\nAntigravity 的訊息：RESOURCE_EXHAUSTED: 429 Too Many Requests"),
-                ("echo '{\"event\":\"result\",\"result\":{\"status\":\"ERROR\",\"error\":\"invalid model selection: x is not recognized\"}}'\nexit 1",
-                    LLMErrorKind.Failed, "LLMError.failed.cliError", "invalid model selection: x is not recognized"),
-                ("echo '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"沒有 JSON\"}}'",
-                    LLMErrorKind.Failed, "LLMError.failed.cliError", "agy 沒有回傳 JSON"),
-                ("echo 'panic: boom' >&2\nexit 3", LLMErrorKind.Failed, "LLMError.failed.cliExitOther", "panic: boom"),
-                ("exit 0", LLMErrorKind.Failed, "LLMError.failed.cliNoOutput", "agy 沒有回傳結果（結束代碼 0）"),
-            };
-            foreach (var (body, kind, summary, message) in cases)
-            {
-                var client = await Agy(body);
-                var e = await Assert.ThrowsAsync<LLMException>(() => client.Generate(LLMProvider.Antigravity, "", "S", "P", Deadline));
-                Assert.Equal((kind, summary, message), (e.Kind, e.LogSummary, e.Message));
-            }
 
             // 取消（逾時也一樣）：沒有 result 那一行，靠第一行的 conversation_id 照樣刪掉這次的對話
             await File.WriteAllTextAsync(Path.Combine(data, "conversations", id + ".db"), "x");

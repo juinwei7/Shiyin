@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Shiyin.LLM;
 using Shiyin.Localization;
 using Shiyin.Platform;
@@ -8,8 +7,6 @@ namespace Shiyin.App;
 /// <summary>Claude Code、Codex、Antigravity 的登入狀態與重新登入（同 Mac 的 CLILogin，design-windows §10、§11.54）</summary>
 public static class CliLogin
 {
-    public sealed record Status(bool LoggedIn, string Detail);
-
     static ToolCommand? Tool(LLMProvider provider) =>
         provider.CliName() is { } name ? AppHost.Current.Tools.Find(name) : null;
 
@@ -27,7 +24,7 @@ public static class CliLogin
     }
 
     /// <summary>查登入狀態並記進快取；查到已登入就解除暫停，值變了才通知</summary>
-    public static async Task<Status?> Refresh(LLMProvider provider)
+    public static async Task<CliLoginStatus?> Refresh(LLMProvider provider)
     {
         var status = await Check(provider);
         bool changed;
@@ -52,44 +49,10 @@ public static class CliLogin
         await Refresh(provider);
     }
 
-    /// <summary>查登入狀態，不會送出請求、不消耗額度。找不到指令或看不懂輸出時回傳 null</summary>
-    public static async Task<Status?> Check(LLMProvider provider)
-    {
-        if (provider.IsCli() && DebugLoggedOut) return new Status(false, "");
-        if (!provider.IsCli() || Tool(provider) is not { } tool) return null;
-        var runner = new ProcessRunner();
-        try
-        {
-            if (provider == LLMProvider.Claude)
-            {
-                var r = await runner.Run(tool, ["auth", "status", "--json"], null, Path.GetTempPath(), TimeSpan.FromSeconds(20), CancellationToken.None);
-                using var doc = JsonDocument.Parse(r.Stdout);
-                var root = doc.RootElement;
-                if (!root.TryGetProperty("loggedIn", out var loggedIn)) return null;
-                var detail = root.TryGetProperty("email", out var email) ? email.GetString() ?? "" : root.TryGetProperty("authMethod", out var m) ? m.GetString() ?? "" : "";
-                if (root.TryGetProperty("subscriptionType", out var plan) && plan.GetString() is { Length: > 0 } p)
-                    detail += L.F("（%@ 方案）", char.ToUpperInvariant(p[0]) + p[1..]);
-                return new Status(loggedIn.GetBoolean(), detail);
-            }
-            if (provider == LLMProvider.Antigravity)
-            {
-                // agy 沒有查登入的子指令：用 agy models（不花額度）。沒登入時結束代碼 1、「Please sign in to view available models」（M§95.3）
-                var r = await runner.Run(tool, ["models"], null, Path.GetTempPath(), TimeSpan.FromSeconds(20), CancellationToken.None);
-                if (AgyCli.Models(r.Stdout).Count > 0) return new Status(true, "");
-                // stdout、stderr 都看（同 codex）：哪一版印到哪邊不一定
-                return LLMException.IsLoginProblem(r.Stdout + "\n" + r.StderrTail(500)) ? new Status(false, "") : null;
-            }
-            var result = await runner.Run(tool, ["login", "status"], null, Path.GetTempPath(), TimeSpan.FromSeconds(20), CancellationToken.None);
-            // codex 把狀態印在 stdout 或 stderr，兩個都看
-            var line = (result.Stdout + "\n" + result.Stderr).Split('\n').FirstOrDefault(l => l.Trim().Length > 0)?.Trim() ?? "";
-            var ok = line.Contains("logged in", StringComparison.OrdinalIgnoreCase) && !line.Contains("not logged in", StringComparison.OrdinalIgnoreCase);
-            return new Status(ok, line);
-        }
-        catch (Exception e) when (e is JsonException or IOException or TimeoutException or System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return null;
-        }
-    }
+    /// <summary>查登入狀態，不會送出請求、不消耗額度。找不到指令或看不出來時回傳 null</summary>
+    public static async Task<CliLoginStatus?> Check(LLMProvider provider) => provider.IsCli() && DebugLoggedOut
+        ? new CliLoginStatus(false, "")
+        : await CliLoginStatus.Check(provider, AppHost.Current.Tools, AppHost.Current.Processes, AppHost.Current.Http, CancellationToken.None);
 
     /// <summary>登入 agy 的說明（同 Mac 的 AntigravityCLI.loginIntro）：照畫面登入，完成後輸入 /quit 離開</summary>
     static string AgyLoginIntro => L.T("拾音：正在打開 Antigravity CLI。照畫面在瀏覽器登入，完成後輸入 /quit 離開，再回到拾音按「重試」或「測試整理工具」。");

@@ -103,7 +103,7 @@ public sealed class AskStreamTests
             Assert.False(new LLMUse(1, purpose).UserWaiting, purpose);
     }
 
-    /// <summary>Claude Code 怎麼加快（同 Mac 的 testClaudeEffort）：使用者在等時加 --effort low，模型照設定；錯誤提到 effort 時拿掉再試一次</summary>
+    /// <summary>Claude Code 怎麼加快（同 Mac 的 testClaudeEffort）：使用者在等時加 --effort low，模型照設定</summary>
     [Fact]
     public void ClaudeEffort()
     {
@@ -113,10 +113,8 @@ public sealed class AskStreamTests
         var background = ClaudeCli.Arguments("s", "{}", "opus", false, null);
         Assert.DoesNotContain("--effort", background);
         Assert.Equal(["--model", "opus"], background[^2..]);
-        Assert.True(ClaudeCli.MentionsEffort("error: unknown option '--effort'"));
-        Assert.False(ClaudeCli.MentionsEffort("error: unknown option '--json-schema'"));
-        Assert.False(ClaudeCli.MentionsEffort("Not logged in"));
-        Assert.False(ClaudeCli.MentionsEffort("Unknown --effort value \"low\" for this model, using the default effort\nAPI Error: Connection error"));
+        // 輸出一律用 stream-json：錯誤的代號在 assistant 那一行（M§149.2）
+        Assert.Contains("--output-format stream-json --verbose", string.Join(" ", background));
     }
 
     /// <summary>節流（M§136.1）：短時間內很多次只交出少數幾次，最後一次一定是最新的；Close 之後不再交出去</summary>

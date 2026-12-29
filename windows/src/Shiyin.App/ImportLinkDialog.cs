@@ -86,9 +86,10 @@ public static class ImportLinkDialog
             }
         }
         UIElement Hint() => Ui.Text(L.T("連結的網址、通知信裡的網址都可以，整段訊息貼進來也行。"), 13, color: Ui.Secondary);
+        // 用 Split：長的說明（伺服器、yt-dlp 的訊息）才會換行，Ui.Row 會切掉（design-windows §11.99）
         UIElement Note(string glyph, string message) =>
-            Ui.Row(8, new FontIcon { Glyph = glyph, FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) },
-                   Ui.Text(message, 13, color: Ui.Secondary));
+            Ui.Split(new FontIcon { Glyph = glyph, FontSize = 14, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 2, 0, 0) },
+                     Ui.Text(message, 13, color: Ui.Secondary));
 
         // 密碼連結（R137.1）：預覽區換成密碼欄位；Enter 或「確定」帶密碼再查（密碼只在這個對話框，不存）
         UIElement PasswordPrompt(string hostName, bool wrong)
@@ -198,7 +199,7 @@ public static class ImportLinkDialog
                     }));
                 if (cancel.IsCancellationRequested) return;
                 Set("loadingMedia", Loading());
-                info = await MediaTool.Probe(host.Paths, host.Settings, link.Url, cancel.Token);
+                info = await MediaTool.Probe(host.Http, host.Paths, host.Settings, link.Url, cancel.Token);
             }
             if (cancel.IsCancellationRequested) return;
             if (info.IsPlaylist) { var why = L.T("這是播放清單或頻道：請貼其中一支影片的網址"); Set("failed", Note("", why), message: why); return; }

@@ -8,6 +8,10 @@ final class LiveTranscriber {
     let language: MeetingLanguage
     var onVolatile: ((String) -> Void)?
     var onFinal: ((Double, Double, String) -> Void)?
+    /// 上一行收尾的標點：系統有時把它分到下一個結果的開頭，接回上一行（design §5.3）
+    var onTail: ((String) -> Void)?
+    /// 這次辨識已經有定稿的行了：標點有上一行可以接
+    private var hasLine = false
     /// 辨識自己中斷了（系統的辨識出錯），不是呼叫的人 finish() 的：之後不會再有字
     var onEnded: ((Error?) -> Void)?
     private var finishing = false
@@ -117,14 +121,14 @@ final class LiveTranscriber {
                     if result.isFinal {
                         let lines = split ? feeder.splitLong(SystemTranscriber.sentences(of: content)) : []
                         if !lines.isEmpty {
-                            for line in lines { self?.onFinal?(line.start, line.end, line.text) }
-                        } else if !text.isEmpty {
-                            self?.onFinal?(result.range.start.seconds, result.range.end.seconds, text)
+                            for line in lines { self?.settle(line.start, line.end, line.text) }
+                        } else {
+                            self?.settle(result.range.start.seconds, result.range.end.seconds, text)
                         }
                         self?.onVolatile?("")
                         self?.finalizing = nil
                     } else {
-                        self?.onVolatile?(text)
+                        self?.onVolatile?(ClosingMarks.split(text).rest)
                         if split { self?.finalizeEarly(result.range, analyzer: analyzer) }
                     }
                 }
@@ -134,6 +138,15 @@ final class LiveTranscriber {
                 self?.ended(error)
             }
         }
+    }
+
+    /// 一行定稿：開頭的句尾標點接回上一行（沒有上一行就不要），剩下的才是這一行
+    private func settle(_ start: Double, _ end: Double, _ text: String) {
+        let (marks, rest) = ClosingMarks.split(text)
+        if !marks.isEmpty && hasLine { onTail?(marks) }
+        guard !rest.isEmpty else { return }
+        hasLine = true
+        onFinal?(start, end, rest)
     }
 
     /// 請辨識先定稿到哪裡（秒）；定稿的結果回來之前不再請
@@ -179,5 +192,39 @@ final class LiveTranscriber {
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [module]) {
             try await request.downloadAndInstall()
         }
+    }
+}
+
+/// 一行開頭、屬於上一句的標點（design §5.3）：句尾標點、頓號、右引號、右括號不會是一句話的開頭
+enum ClosingMarks {
+    /// 停頓的標點；前後兩個只留一個
+    private static let stops: Set<Character> = ["。", "，", "、", "！", "？", "；", "：", "…", "!", "?", ".", ",", ";", ":"]  // l10n-skip
+    /// 收尾的引號、括號：接在標點後面、後面再接標點都對（「好。」、（公司版）。）
+    private static let closers: Set<Character> = ["」", "』", "）", "》", "〉", "】", "”", "’", ")"]  // l10n-skip
+    /// 後面接英文字母、數字時是字的一部分（.NET、.5、’em），不算
+    private static let maybeWord: Set<Character> = [".", ",", ";", ":", ")", "’"]
+
+    static func split(_ text: String) -> (marks: String, rest: String) {
+        var found = "", rest = Substring(text)
+        while let first = rest.first {
+            let next = rest.dropFirst().first
+            if first.isWhitespace {
+                rest.removeFirst()
+            } else if stops.contains(first) || closers.contains(first),
+                      !(maybeWord.contains(first) && next.map { $0.isASCII && ($0.isLetter || $0.isNumber) } ?? false) {
+                found.append(first)
+                rest.removeFirst()
+            } else {
+                break
+            }
+        }
+        return (found, String(rest))
+    }
+
+    /// 上一行接上標點；跟上一行結尾重複的不要（一樣的、都是停頓的標點）。沒有東西要接是 nil
+    static func close(_ line: String, with marks: String) -> String? {
+        guard let last = line.last else { return nil }
+        let rest = marks.drop { $0 == last || (stops.contains(last) && stops.contains($0)) }
+        return rest.isEmpty ? nil : line + rest
     }
 }

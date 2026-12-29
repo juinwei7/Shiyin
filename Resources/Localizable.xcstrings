@@ -251,6 +251,40 @@
         }
       }
     },
+    "%@ 沒有完成，已經自動再試過一次。請稍後再試，或到設定 → 整理工具換一種。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 没有完成，已经自动再试过一次。请稍后再试，或到设置 → 整理工具换一种。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ didn't finish, even after an automatic retry. Try again later, or switch to another summarizer in Settings → Summarizer."
+          }
+        }
+      }
+    },
+    "%@ 現在不能用模型 %@。請到設定 → 整理工具換一個模型，或留空用預設。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 现在不能用模型 %@。请到设置 → 整理工具换一个模型，或留空用默认。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ can't use the model %2$@ right now. Choose another model in Settings → Summarizer, or leave it blank to use the default."
+          }
+        }
+      }
+    },
     "%@ 的標記": {
       "extractionState": "manual",
       "localizations": {
@@ -281,6 +315,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Screen at %@ will be used when summarizing"
+          }
+        }
+      }
+    },
+    "%@ 的訊息：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的消息：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ says: %2$@"
           }
         }
       }
@@ -417,6 +468,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ 附的 codex"
+          }
+        }
+      }
+    },
+    "%@ 預設的模型 %@ 現在不能用。請到設定 → 整理工具的「模型」選一個能用的。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 默认的模型 %@ 现在不能用。请到设置 → 整理工具的“模型”选一个能用的。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@'s default model, %2$@, isn't available right now. Choose another one under “Model” in Settings → Summarizer."
+          }
+        }
+      }
+    },
+    "%@ 預設的模型現在不能用。請到設定 → 整理工具的「模型」選一個能用的。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 默认的模型现在不能用。请到设置 → 整理工具的“模型”选一个能用的。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@'s default model isn't available right now. Choose another one under “Model” in Settings → Summarizer."
           }
         }
       }
@@ -2096,23 +2181,6 @@
         }
       }
     },
-    "Antigravity 的訊息：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Antigravity 的消息：%@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Antigravity says: %@"
-          }
-        }
-      }
-    },
     "Antigravity 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：agy）。": {
       "extractionState": "manual",
       "localizations": {
@@ -2266,23 +2334,6 @@
         }
       }
     },
-    "Claude Code 的訊息：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code says: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Claude Code 的消息：%@"
-          }
-        }
-      }
-    },
     "Claude Code 還沒登入或登入已過期，請重新登入後再試一次（終端機指令：claude auth login）。": {
       "extractionState": "manual",
       "localizations": {
@@ -2402,23 +2453,6 @@
         }
       }
     },
-    "Codex 的訊息：%@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex says: %@"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex 的消息：%@"
-          }
-        }
-      }
-    },
     "Codex 還沒登入或登入已過期，請打開 %@ 重新登入後再試一次。": {
       "extractionState": "manual",
       "localizations": {
@@ -2483,23 +2517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Codex 还没登录，请打开 %@ 登录之后再整理。"
-          }
-        }
-      }
-    },
-    "Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex 默认的模型 %@ 不能用 ChatGPT 账号登录使用。请到设置 → 整理工具的“模型”填一个账号能用的模型（在终端运行 codex、输入“/model”可以看到）。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Codex's default model %@ isn't available when signed in with a ChatGPT account. Go to Settings → Summarizer and enter a model your account can use in “Model” (run codex in Terminal and type “/model” to see them)."
           }
         }
       }
@@ -2965,57 +2982,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "agy returned no JSON"
-          }
-        }
-      }
-    },
-    "agy 沒有回傳結果（結束代碼 %d）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "agy 没有返回结果（退出代码 %d）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "agy returned no result (exit code %d)"
-          }
-        }
-      }
-    },
-    "claude 沒有回傳結果（結束代碼 %d）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "claude returned no result (exit code %d)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "claude 没有返回结果（退出代码 %d）"
-          }
-        }
-      }
-    },
-    "codex 沒有回傳結果（結束代碼 %d）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "codex returned no result (exit code %d)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "codex 没有返回结果（退出代码 %d）"
           }
         }
       }
@@ -4533,23 +4499,6 @@
         }
       }
     },
-    "下載失敗（HTTP %lld）": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载失败（HTTP %lld）"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download failed (HTTP %lld)"
-          }
-        }
-      }
-    },
     "下載失敗：%@": {
       "extractionState": "manual",
       "localizations": {
@@ -4584,23 +4533,6 @@
         }
       }
     },
-    "下載失敗：找不到下載的檔案": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下载失败：找不到下载的文件"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Download failed: the downloaded file couldn't be found"
-          }
-        }
-      }
-    },
     "下載好會自動重新開啟": {
       "extractionState": "manual",
       "localizations": {
@@ -4614,6 +4546,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载好会自动重新打开"
+          }
+        }
+      }
+    },
+    "下載工具沒有說明原因，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载工具没有说明原因，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The download tool didn't give a reason. Try again later"
           }
         }
       }
@@ -5804,6 +5753,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "服务器"
+          }
+        }
+      }
+    },
+    "伺服器回傳 HTTP %lld，請稍後再試": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "服务器返回 HTTP %lld，请稍后再试"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The server returned HTTP %lld. Try again later"
           }
         }
       }
@@ -17961,6 +17927,23 @@
         }
       }
     },
+    "找不到下載的檔案": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到下载的文件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The downloaded file couldn't be found"
+          }
+        }
+      }
+    },
     "找不到可以用的麥克風": {
       "extractionState": "manual",
       "localizations": {
@@ -20822,6 +20805,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use hf-mirror.com"
+          }
+        }
+      }
+    },
+    "改用一般的 JSON 格式再試也不行：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改用一般的 JSON 格式再试也不行：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retrying with plain JSON mode didn't work either: %@"
           }
         }
       }
@@ -24637,23 +24637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "模型"
-          }
-        }
-      }
-    },
-    "模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。": {
-      "extractionState": "manual",
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "模型 %@ 不能用 ChatGPT 账号登录的 Codex 使用。请到设置 → 整理工具换一个模型（在终端运行 codex、输入“/model”可以看到能用的），或留空用默认。"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The model %@ isn't available in Codex when signed in with a ChatGPT account. Go to Settings → Summarizer and choose another model (run codex in Terminal and type “/model” to see the ones you can use), or leave it blank to use the default."
           }
         }
       }
@@ -32899,6 +32882,23 @@
         }
       }
     },
+    "讀不到這個網址的內容：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读不到这个网址的内容：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't read this link: %@"
+          }
+        }
+      }
+    },
     "讀不到這個錄音檔，可能檔案已損壞或不是支援的格式（%@）": {
       "extractionState": "manual",
       "localizations": {
@@ -33392,6 +33392,23 @@
         }
       }
     },
+    "轉錄到一半停下來了，請再試一次（whisper 錯誤代碼 %d）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Transcription stopped partway. Try again (whisper error code %d)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "转写到一半停下来了，请再试一次（whisper 错误代码 %d）"
+          }
+        }
+      }
+    },
     "轉錄前消除喇叭的回音": {
       "extractionState": "manual",
       "localizations": {
@@ -33439,23 +33456,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "转写失败"
-          }
-        }
-      }
-    },
-    "轉錄失敗（whisper 錯誤代碼 %d）": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcription failed (whisper error %d)"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "转写失败（whisper 错误代码 %d）"
           }
         }
       }
@@ -35968,19 +35968,19 @@
         }
       }
     },
-    "這部影片在這個地區看不到": {
+    "這部影片拿不到聲音：可能不存在、不公開，或在這個地區看不到": {
       "extractionState": "manual",
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "这部视频在这个地区看不到"
+            "value": "这部视频拿不到声音：可能不存在、不公开，或在这个地区看不到"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This video isn't available in your region"
+            "value": "Can't get this video's audio. The video may not exist, may be private, or may not be available in your region."
           }
         }
       }
@@ -40259,6 +40259,23 @@
         }
       }
     },
+    "預計 %@ 恢復。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "预计 %@ 恢复。"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expected to reset: %@."
+          }
+        }
+      }
+    },
     "預設": {
       "extractionState": "manual",
       "localizations": {
@@ -40947,6 +40964,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "(“%@” %@ + this meeting %@)"
+          }
+        }
+      }
+    },
+    "（今天的用量用完了，明天再試，或換一個模型）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "（今天的用量用完了，明天再试，或换一个模型）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " (today's quota is used up; try again tomorrow or switch to another model)"
           }
         }
       }

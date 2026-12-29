@@ -162,14 +162,13 @@ final class MCPClientTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path).sorted(), ["mcp.json", "mcp.json.bak"])
     }
 
-    /// 移除失敗時只有 `mcp get` 明確說找不到才算已經不在（CLI 自己壞掉的失敗不算）
-    func testSaysNotFound() {
-        XCTAssertTrue(MCPConfigFile.saysNotFound("No MCP server found with name: shiyin"))
-        XCTAssertTrue(MCPConfigFile.saysNotFound("Error: No MCP server named 'shiyin' found."))
-        XCTAssertFalse(MCPConfigFile.saysNotFound("SyntaxError: Unexpected token in ~/.claude.json"))
-        XCTAssertFalse(MCPConfigFile.saysNotFound("Error: config file not found"))
-        XCTAssertFalse(MCPConfigFile.saysNotFound("env: node: not found"))
-        XCTAssertFalse(MCPConfigFile.saysNotFound(""))
+    /// 移除失敗時清單看得懂、而且沒有拾音才算已經不在（CLI 自己壞掉的失敗不算）
+    func testListLacksShiyin() {
+        XCTAssertTrue(MCPConfigFile.listLacksShiyin(Data("[]\n".utf8)))
+        XCTAssertTrue(MCPConfigFile.listLacksShiyin(Data(#"[{"name": "gh", "enabled": true}]"#.utf8)))
+        XCTAssertFalse(MCPConfigFile.listLacksShiyin(Data(#"[{"name": "gh"}, {"name": "shiyin", "enabled": true}]"#.utf8)))
+        XCTAssertFalse(MCPConfigFile.listLacksShiyin(Data("No MCP servers configured yet.".utf8)))
+        XCTAssertFalse(MCPConfigFile.listLacksShiyin(Data()))
     }
 
     /// csh、tcsh 的 -l 只能單獨用

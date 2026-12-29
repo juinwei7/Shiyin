@@ -34,6 +34,25 @@ public sealed class ProcessRunnerTests
         Assert.Equal((0, "ok\n"), (result.ExitCode, result.Stdout));
     }
 
+    /// <summary>輸入開著：收到回答再寫下一句，關掉輸入子程序才結束（一問一答，M§149.2）</summary>
+    [Fact]
+    public async Task TalkKeepsTheInputOpen()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
+        var input = new ProcessInput();
+        input.Write("1\n");
+        var result = await new ProcessRunner().Talk(new ToolCommand("/bin/sh", []), ["-c", "while read -r line; do echo \"got $line\"; done; echo bye"],
+            input, null, TimeSpan.FromSeconds(20), CancellationToken.None, line =>
+            {
+                if (line == "got 1") input.Write("2\n");
+                if (line == "got 2") input.Close();
+            });
+        Assert.Equal((0, "got 1\ngot 2\nbye\n"), (result.ExitCode, result.Stdout));
+        // 結束之後再寫：什麼都不做、不會丟例外
+        input.Write("3\n");
+        input.Close();
+    }
+
     /// <summary>子程序結束了、它開的孫程序還拿著管線：等一下就用已經讀到的回去，不是等孫程序</summary>
     [Fact]
     public async Task GrandchildHoldingThePipes()

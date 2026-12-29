@@ -447,7 +447,14 @@ public static class AccountSettings
             AccountSignIn.Start(host, target, AccountSignIn.Origin.Settings);
         });
         again.IsEnabled = !busy;
-        column.Children.Add(Ui.Row(10, again, AccountSignIn.Error(target) is { } error ? Ui.Text(error, 12, color: Ui.Danger) : null));
+        if (AccountSignIn.Error(target) is { } error)
+        {
+            // 錯誤說明長的時候在按鈕右邊換行（Ui.Row 會切掉）
+            var why = Ui.Text(error, 12, color: Ui.Danger);
+            why.VerticalAlignment = VerticalAlignment.Center;
+            column.Children.Add(Ui.Split(again, why, 10));
+        }
+        else column.Children.Add(again);
         if (AccountSignIn.DevicesButton(target) is { } devices) column.Children.Add(devices);
     }
 

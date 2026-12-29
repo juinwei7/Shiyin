@@ -93,13 +93,10 @@ public sealed class DesktopAppsTests : IDisposable
         var desktop = LLMException.NotLoggedIn("codex").Message;
         Assert.Contains("打開 Codex", desktop);
         Assert.DoesNotContain("codex login", desktop);
-        // 失敗紀錄裡的這句也要認得是登入問題（橫幅的「打開 Codex 登入」、暫停時的按鈕）；標準答案用的 IsLoginProblem 不變
-        Assert.True(LLMException.IsLoginMessage(desktop));
-        Assert.False(LLMException.IsLoginProblem(desktop));
         var problem = new SummarizerProblem(SummarizerProblemKind.NotLoggedIn, LLMProvider.Codex);
         Assert.Contains("打開 Codex", problem.Message);
         Assert.Equal("打開 Codex 登入", problem.ActionTitle);
-        var paused = new SummarizerProblem(SummarizerProblemKind.Paused, LLMProvider.Codex, desktop);
+        var paused = new SummarizerProblem(SummarizerProblemKind.Paused, LLMProvider.Codex, desktop, NeedsLogin: true);
         Assert.True(paused.OffersLogin);
         // Claude 不受影響
         Assert.Equal("登入 Claude Code", new SummarizerProblem(SummarizerProblemKind.NotLoggedIn, LLMProvider.Claude).ActionTitle);

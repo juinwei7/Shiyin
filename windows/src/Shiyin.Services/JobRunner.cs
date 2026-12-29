@@ -371,7 +371,7 @@ public sealed partial class JobRunner
                     if (job.Kind is JobKind.Summarize or JobKind.Revise && failure is LLMException { IsSetupProblem: true }
                         && settings.Provider != LLMProvider.None)
                     {
-                        settings.PauseSummarizer(settings.Provider, failure.Message);
+                        settings.PauseSummarizer(settings.Provider, failure);
                         Log.Info("summarizer paused after setup problem");
                     }
                 }

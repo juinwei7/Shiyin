@@ -650,6 +650,7 @@ final class AppModel {
             try? self.db.appendLiveSegment(id, start: start, end: end, text: text)
             self.liveTranslator.enqueue(self.recorder.liveLines)
         }
+        recorder.onLiveTail = { [weak self] id, text in try? self?.db.setLastLiveSegment(id, text: text) }
         recorder.onLanguageChange = { [weak self] id, language, source in
             guard let self else { return }
             self.perform { try self.db.setLanguage(id, language, source: source) }
