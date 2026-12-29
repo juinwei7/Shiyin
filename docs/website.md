@@ -101,7 +101,7 @@
   - `site/indexnow.mjs`：部署後把 sitemap 的網址送給 IndexNow（§14.1）
   - `site/make-images.sh`：把 `docs/images` 的截圖轉成 AVIF（macOS 的 `sips`）、產生 favicon、用 `site/og.html` 截分享預覽圖，截圖或圖示更新時跑一次
   - `site/make-walls.py`：算出桌布（§29.1，numpy、Pillow、`sips`），改配色才要跑；`site/make-qr.swift`：iPhone 下載的 QR code（§22.1）
-- 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（原尺寸和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）。截圖淺色、深色各一張（`<name>-dark.png`，§16.5、§22.1），網頁照瀏覽器的深淺色放，只下載用到的那一張。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。
+- 截圖：只有一份來源，是 README 用的 `docs/images`（英文版用 `docs/images/en`）。建置時複製 PNG 當備援；網頁優先用 AVIF（原尺寸和 960 寬兩種，品質 60，大小約原本的四分之一，文字看不出差別）。截圖淺色、深色各一張（`<name>-dark.png`，§16.5、§22.1），網頁照瀏覽器的深淺色放，只下載用到的那一張。缺 AVIF 時建置失敗，提醒先跑 `make-images.sh`。**網頁裡的圖片網址都加 `?v=<內容雜湊前 10 碼>`**（`build.mjs` 的 `stampImages`，樣式裡的背景圖也加）：圖片在瀏覽器和 Cloudflare 都快取一天，2026-12-29 換完截圖發現網址沒變，部署好了訪客看到的還是舊圖。結構化資料裡的網址不加。
 - 指南的連結都從 `docPath` 產生：連到沒有的小頁時建置失敗，不會部署壞掉的連結。
 - 網址（英文、日文在前面加 `/en`、`/ja`）：
   - 頁面：見「需求」的表；`/windows/` 有 Windows 版才有，指南只有寫了的語言才有，404 頁是 `/404.html`

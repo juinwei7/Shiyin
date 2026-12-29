@@ -11,7 +11,7 @@
 // SHIYIN_DEVELOPER_ID=1（Mac 版換成 Apple 認證的簽章之後：安裝步驟剩兩步、不放被擋的示範，§6.2；content.mjs 的 NOTARIZED）
 // SHIYIN_CLOUD_RECORDS=1（企業版分頁、指南放進雲端紀錄的內容；伺服器開放雲端紀錄之前，正式的官網不放，§21）
 
-import { appendFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { stripTypeScriptTypes } from 'node:module';
 import path from 'node:path';
@@ -47,6 +47,10 @@ const SHOTS = [
   ...['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `iphone/${name}`), 'ipad/notes',
 ].flatMap((name) => ['', 'en/'].flatMap((dir) => ['', '-dark'].map((look) => `docs/images/${dir}${name}${look}.png`)));
 
+// 網站上每一張圖的雜湊（stampImages 用）
+const IMAGE = /\.(?:avif|webp|png|jpe?g|svg)$/;
+const imageVersions = new Map();
+
 try {
   const { mac: releases, windows } = await loadAllReleases({ file: args.releases });
   // GitHub 數據（docs/website.md §11）：星星數、所有版本的 DMG（和 Windows 安裝檔）下載次數加總
@@ -71,6 +75,10 @@ try {
   // 截圖的 PNG 只有一份，在 docs/images（README 也用這份），當 AVIF 的備援
   for (const file of SHOTS) await cp(path.join(repo, file), path.join(out, file.replace('docs/', '')));
   await cp(path.join(repo, 'docs/images/icon.png'), path.join(out, 'icon.png'));
+  // 圖都放好了，記下每一張的雜湊給 stampImages
+  for (const file of await readdir(path.join(out, 'images'), { recursive: true })) {
+    if (IMAGE.test(file)) imageVersions.set(`/images/${file}`, createHash('sha256').update(await readFile(path.join(out, 'images', file))).digest('hex').slice(0, 10));
+  }
   await writeFile(path.join(out, 'demo.js'), demoJs);
   // 用 Windows 的訪客提示（docs/website.md §16.2）：另一個小 script，跟示範分開
   const platformJs = await readFile(path.join(here, 'src/platform.js'));
@@ -221,13 +229,23 @@ try {
 async function write(file, text) {
   const target = path.join(out, file);
   await mkdir(path.dirname(target), { recursive: true });
-  await writeFile(target, text);
+  await writeFile(target, file.endsWith('.html') ? stampImages(text) : text);
+}
+
+// 圖的網址加 ?v=<雜湊>（docs/website.md §6）：/images/ 在瀏覽器和 Cloudflare 都快取一天，圖換了、網址沒變的話，訪客看到的還是舊的。
+// 加過的後面不是引號、括號或空白，不會再加一次
+function stampImages(html) {
+  return html.replace(/(?<=["'(\s,])\/images\/[\w./-]+\.(?:avif|webp|png|jpe?g|svg)(?=["')\s,])/g, (file) => {
+    if (!imageVersions.has(file)) throw new Error(`網頁用到的圖不在 site/public、docs/images 裡：${file}`);
+    return `${file}?v=${imageVersions.get(file)}`;
+  });
 }
 
 // 示範的畫面（首屏示範、畫出來的會議）搬出網頁，由 /stage/<雜湊>.js 放回原位（docs/website.md §10.7）：
 // 裡面是假的會議，佔首頁的字將近一半，搜尋引擎會當成這一頁的內容。robots.txt 不讓爬蟲抓 /stage/，訪客看到的畫面一樣
 async function splitStage(html) {
   if (!html.includes('<!--stage-->')) return html;
+  html = stampImages(html); // 切出去的那一段不經過 write
   const parts = [];
   const rest = html.replace(/<!--stage-->([\s\S]*?)<!--\/stage-->/g, (_, part) => `<div data-stage="${parts.push(part) - 1}"></div>`);
   if (!parts.length || rest.includes('<!--stage-->')) throw new Error('示範的畫面沒有切乾淨（<!--stage--> 的記號）');
