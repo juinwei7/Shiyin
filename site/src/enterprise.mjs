@@ -154,7 +154,7 @@ export const enterprise = {
 
   en: {
     title: 'Shiyin Enterprise: Meeting Transcription on Your Own Server',
-    description: 'A self-hosted meeting transcription server: recordings run on your own GPUs, notes use the model you choose, with SSO, an admin console and an audit log.',
+    description: 'Self-hosted meeting transcription on your own GPUs. Notes use the model you choose, with Google Workspace sign-in, an admin console and an audit log.',
     navLabel: 'Enterprise',
     mailSubject: 'Shiyin Enterprise inquiry',
     button: 'Email us',

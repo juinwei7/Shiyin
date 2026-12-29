@@ -162,7 +162,7 @@ export const content = {
         note: '之後有新版時，拾音會在 app 裡問你要不要更新。',
       },
       faq: [
-        ['拾音 Windows 版是什麼？', '拾音 Shiyin 是免費、開源的會議記錄 app，這是 Windows 11 的版本，功能跟 Mac 版一樣。它錄下現場或 Zoom、Google Meet、Teams 的會議，不用派機器人進會議；在你自己的電腦上轉成逐字稿、分出說話者，再用你的 ChatGPT、Claude 或拾音雲端整理成摘要、決議和待辦，每一條都能點回原話。'],
+        ['拾音 Windows 版是什麼？', '拾音 Shiyin 是免費、開源的會議記錄 app，這是 Windows 11 的版本，主要功能跟 Mac 版一樣（iCloud 同步只有 Mac 和 iPhone 有）。它錄下現場或 Zoom、Google Meet、Teams 的會議，不用派機器人進會議；在你自己的電腦上轉成逐字稿、分出說話者，再用你的 ChatGPT、Claude 或拾音雲端整理成摘要、決議和待辦，每一條都能點回原話。'],
         ['要付費嗎？', '拾音免費。整理會議紀錄用的是你自己的 Claude、ChatGPT 訂閱或 API 額度；選「不整理」就只有逐字稿，不會有任何費用。'],
         ['沒有 Claude、ChatGPT 訂閱，還能整理會議紀錄嗎？', '可以。本機裝 Ollama 或 LM Studio，整理工具選「OpenAI 相容 API」，免費、整理也在這台電腦上；也可以填 Anthropic、OpenAI、Gemini 的 API key，或登入拾音雲端用免費方案的額度（每月 10 次整理）。'],
         ['沒有 NVIDIA 顯示卡可以用嗎？', '可以。有 AMD 顯示卡（含 Radeon 內顯）時，拾音會自動下載 AMD 顯示卡加速（約 20 MB），用顯示卡轉錄。Intel 顯示卡會先跟 CPU 比過一次，結果一樣又比較快才用。其他電腦轉錄用 CPU，比較慢：40 分鐘的會議在一台桌機約 30 分鐘，筆電會更久。等不及的話，可以在「設定 → 轉錄」把「正式轉錄」改成「快速辨識」，快很多但比較不準。'],
@@ -341,7 +341,7 @@ export const content = {
         note: 'When a new version is out, Shiyin asks you in the app whether to update.',
       },
       faq: [
-        ['What is Shiyin for Windows?', 'Shiyin (拾音) is a free, open-source meeting notes app, and this is its Windows 11 version, with the same features as the Mac app. It records in-person meetings and Zoom, Google Meet or Teams calls without a bot, transcribes on your own PC, tells speakers apart, and writes a summary, decisions and action items with your ChatGPT or Claude subscription, an API key, a local model or Shiyin Cloud. Every item links back to the moment it was said.'],
+        ['What is Shiyin for Windows?', 'Shiyin (拾音) is a free, open-source meeting notes app, and this is its Windows 11 version, with the same main features as the Mac app (iCloud sync is only on Mac and iPhone). It records in-person meetings and Zoom, Google Meet or Teams calls without a bot, transcribes on your own PC, tells speakers apart, and writes a summary, decisions and action items with your ChatGPT or Claude subscription, an API key, a local model or Shiyin Cloud. Every item links back to the moment it was said.'],
         ['Does it cost anything?', 'Shiyin is free. Meeting notes are written with your own Claude or ChatGPT subscription or API credit. Choose “Don’t summarize” and you get just the transcript, at no cost.'],
         ['I don’t have a Claude or ChatGPT subscription. Can it still write notes?', 'Yes. Install Ollama or LM Studio and choose the OpenAI-compatible API as the summarizer: it’s free and the notes are written on your computer. You can also enter an Anthropic, OpenAI or Gemini API key, or sign in to Shiyin Cloud and use the free plan (10 notes a month).'],
         ['Does it work without an NVIDIA graphics card?', 'Yes. With AMD graphics (including Radeon integrated graphics), Shiyin downloads AMD GPU acceleration automatically (about 20 MB) and transcribes on the GPU. With Intel graphics, it compares the GPU with the CPU once and uses the GPU only if the results match and it’s faster. Other PCs transcribe on the CPU, which is slower: a 40-minute meeting took about 30 minutes on a desktop, and laptops take longer. In a hurry? Set “Transcription” to “Quick recognition” in Settings → Transcription: much faster, but less accurate.'],
@@ -522,7 +522,7 @@ export const content = {
         note: '新しいバージョンが出ると、アプリの中で更新するかどうか確認されます。',
       },
       faq: [
-        ['拾音 Windows 版とは何ですか？', '拾音（Shiyin、シーイン）は無料でオープンソースの議事録アプリで、これは Windows 11 版です。機能は Mac 版と同じです。対面の会議も Zoom、Google Meet、Teams の会議も、ボットを参加させずに録音でき、自分のパソコンの中で文字起こしと話者の識別を行い、要約・決定事項・ToDo にまとめます。どの項目も元の発言に戻れます。'],
+        ['拾音 Windows 版とは何ですか？', '拾音（Shiyin、シーイン）は無料でオープンソースの議事録アプリで、これは Windows 11 版です。主な機能は Mac 版と同じです（iCloud 同期は Mac と iPhone のみ）。対面の会議も Zoom、Google Meet、Teams の会議も、ボットを参加させずに録音でき、自分のパソコンの中で文字起こしと話者の識別を行い、要約・決定事項・ToDo にまとめます。どの項目も元の発言に戻れます。'],
         ['料金はかかりますか？', '拾音は無料です。議事録のまとめには、ご自身の Claude、ChatGPT のサブスクリプションか API の利用枠を使います。「Don’t summarize」を選べば文字起こしだけになり、費用はかかりません。'],
         ['Claude や ChatGPT のサブスクリプションがなくても、議事録をまとめられますか？', 'できます。Ollama か LM Studio を入れて、まとめ役に「OpenAI 互換 API」を選べば無料で、処理もお使いの端末で行われます。Anthropic、OpenAI、Gemini の API キーを使うか、拾音クラウドの無料プラン（毎月 10 回）も使えます。'],
         ['NVIDIA のグラフィックスカードがなくても使えますか？', '使えます。AMD のグラフィックス（Radeon の内蔵グラフィックスを含む）があれば、AMD 用の GPU アクセラレーション（約 20 MB）を自動でダウンロードし、GPU で文字起こしします。Intel のグラフィックスは一度 CPU と比べ、結果が同じで速いときだけ使います。それ以外の PC は CPU で文字起こしするので時間がかかり、40 分の会議がデスクトップで約 30 分、ノート PC ではさらにかかります。急ぐときは「Settings → Transcription」で「Transcription」を「Quick recognition」にすると、ずっと速くなりますが精度は下がります。'],

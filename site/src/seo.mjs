@@ -4,6 +4,7 @@ import { content, LANGS, GITHUB, NOTARIZED } from './content.mjs';
 import { ROUTES } from './pages.mjs';
 import { iphone, APP_STORE_URL } from './iphone.mjs';
 import { PRICES, HOURS, FREE_HOURS } from './pricing.mjs';
+import { RECORDS } from './enterprise.mjs';
 
 // IndexNow（docs/website.md §14.1）：金鑰是公開的，建置時放在根目錄，讓搜尋引擎確認網站是我們的
 export const INDEXNOW_KEY = 'fb4f61486ebf3a373e2b3da60a37f158';
@@ -295,7 +296,7 @@ export function llmsTxt({ site, latest, windows = null, ios = null, guides = [],
   const date = latest.date.slice(0, 10);
   // Windows 版（docs/website.md §16.2）：有 release 才寫出版本和頁面，不然寫開發中
   const windowsLine = windows
-    ? `Also available for Windows 11 (x64 and ARM64): Shiyin for Windows ${windows.version} (released ${windows.date.slice(0, 10)}), with the same features; transcription uses an NVIDIA or AMD graphics card automatically when there is one. See ${site}/en/windows/.`
+    ? `Also available for Windows 11 (x64 and ARM64): Shiyin for Windows ${windows.version} (released ${windows.date.slice(0, 10)}), with the same main features (iCloud sync is only on Mac and iPhone); transcription uses an NVIDIA or AMD graphics card automatically when there is one. See ${site}/en/windows/.`
     : 'A Windows version is in development.';
   const windowsPage = windows ? `- [Shiyin for Windows](${site}/en/windows/): requirements, download and install steps for Windows 11\n- [Download the latest Windows installer (x64)](${site}/download/windows)\n` : '';
   const windowsZh = windows ? `也有 Windows 版（Windows 11，x64 和 ARM）：${site}/windows/。` : 'Windows 版開發中。';
@@ -314,10 +315,10 @@ Latest version: ${latest.version} (released ${date}). Requires macOS 26 or later
 
 ## What makes it different
 
-- Local transcription: on Mac and Windows, recordings are transcribed on your own computer and transcription works offline. Audio is sent somewhere only if you turn that on yourself: transcription on Shiyin Cloud or your company's Shiyin server, iCloud sync (encrypted on the device first), or sharing a meeting.
+- Local transcription: on Mac and Windows, recordings are transcribed on your own computer and transcription works offline. Audio is uploaded only if you turn on a feature that does so, such as transcription on Shiyin Cloud or your company's Shiyin server, ${RECORDS ? 'storing meetings in the cloud, ' : ''}iCloud sync (encrypted on the device first) or sharing a meeting.
 - No meeting bot: it records the microphone and the computer's audio directly, so the other side of Zoom, Meet or Teams is captured without a bot joining.
 - Built for Taiwanese Mandarin mixed with English: Chinese and English meetings use Breeze ASR 25 (MediaTek Research), tuned for code-switching such as "deploy" or "Redis" inside Mandarin sentences. Japanese and Korean meetings use Whisper large-v3-turbo, and Cantonese meetings use Qwen3-ASR. English, Mandarin, Japanese and Korean are detected automatically; Cantonese is chosen by hand.
-- Bring your own AI: notes are written by the Claude or ChatGPT subscription you already have (through Claude Code or Codex), by Antigravity with your Google account, or with an Anthropic, OpenAI, Gemini or OpenAI-compatible API key (Groq, OpenRouter). For a fully offline setup, point it at a local model in Ollama or LM Studio, and nothing leaves your computer at all. The summarizer receives text (the transcript, your notes and glossary) plus any screenshots taken during the meeting, not the audio. You can also choose not to summarize and keep just the transcript.
+- Bring your own AI: notes are written by the Claude or ChatGPT subscription you already have (through Claude Code or Codex), by Antigravity with your Google account, or with an Anthropic, OpenAI, Gemini or OpenAI-compatible API key (Groq, OpenRouter). For a fully offline setup, point it at a local model in Ollama or LM Studio, and nothing leaves your computer at all. The summarizer receives text (the transcript, your notes and glossary, basic meeting details, and text from reference documents you add) plus any screenshots taken during the meeting, not the audio. You can also choose not to summarize and keep just the transcript.
 - Notes you can check: a summary, decisions, action items and open questions, each with a timestamp. Names and terms the AI is unsure about are listed under "To confirm" instead of being guessed.
 - Speaker identification with voiceprints: name a speaker once and Shiyin recognizes the voice in later meetings. Speakers can be merged or reassigned line by line.
 - Ask your meetings: ask a question about one meeting or all meetings and get answers with timestamps.

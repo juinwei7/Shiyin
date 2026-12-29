@@ -5,6 +5,9 @@
 // faq（[問題, 回答]，選填）。沒有寫的語言就沒有那一頁。內容改了要更新 updated。
 // 寫法照 §14.2：每個事實附來源或查證日期、比較要公平、跟 app 用同樣的詞。
 
+// 雲端紀錄（把會議存到雲端）開放之後，「錄音什麼時候會離開電腦」要多列一項（docs/website.md §21）
+const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
+
 const MEET_HELP = 'https://support.google.com/meet/answer/12849897';
 const GEMINI_NOTES_HELP = 'https://support.google.com/meet/answer/14754931';
 const BREEZE = 'https://huggingface.co/MediaTek-Research/Breeze-ASR-25';
@@ -359,8 +362,8 @@ ${table(['步驟', '在哪裡做', '要網路嗎'], [
   ['說話者辨識、記住聲紋', '你的 Mac', '不用'],
   ['整理會議紀錄、對會議提問', '你選的整理工具', '用 ChatGPT、Claude 或 API 時要；用本機的 Ollama、LM Studio，或選「不整理」就不用'],
 ])}
-<p>用 ChatGPT、Claude 或 API 整理時，送出去的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，錄音中有截圖時截圖也會一起送。錄音檔不會送出去。</p>
-<p>錄音檔只有在你自己打開下面這些功能時才會離開 Mac：用拾音雲端或公司的拾音伺服器轉錄、用 iCloud 同步（在裝置上加密後才上傳）、分享會議或匯出檔案。都不打開，錄音就只在這台 Mac。</p>
+<p>用 ChatGPT、Claude 或 API 整理時，送出去的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期這類基本資料、你加入的參考文件讀出來的文字，錄音中有截圖時截圖也會一起送。錄音檔不會送出去。</p>
+<p>錄音檔只有在你自己打開會上傳的功能時才會離開 Mac，例如用拾音雲端或公司的拾音伺服器轉錄${RECORDS ? '、把會議存到雲端' : ''}、用 iCloud 同步（在裝置上加密後才上傳）、分享會議。這類功能都沒打開，錄音就只在這台 Mac。</p>
 
 <h2>完全不連網的設定</h2>
 <ol>
@@ -409,8 +412,8 @@ ${table(['Step', 'Where', 'Internet?'], [
   ['Speaker identification and voiceprints', 'Your Mac', 'No'],
   ['Meeting notes and questions', 'The summarizer you choose', 'Yes with ChatGPT, Claude or an API; no with a local model in Ollama or LM Studio, or with “Don’t summarize”'],
 ])}
-<p>When notes are written with ChatGPT, Claude or an API, what’s sent is text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took during the meeting. The audio isn’t sent.</p>
-<p>The recording leaves your Mac only if you turn on something that sends it: transcription on Shiyin Cloud or your company’s Shiyin server, iCloud sync (encrypted on the device first), or sharing or exporting a meeting. Leave those off and it stays on this Mac.</p>
+<p>When notes are written with ChatGPT, Claude or an API, what’s sent is text: the transcript, your notes and glossary, basic details such as the meeting title and date, and the text of any reference documents you add, plus any screenshots you took during the meeting. The audio isn’t sent.</p>
+<p>The recording leaves your Mac only if you turn on a feature that uploads it, such as transcription on Shiyin Cloud or your company’s Shiyin server, ${RECORDS ? 'storing meetings in the cloud, ' : ''}iCloud sync (encrypted on the device first) or sharing a meeting. With no such feature on, it stays on this Mac.</p>
 
 <h2>A fully offline setup</h2>
 <ol>
@@ -461,8 +464,8 @@ ${table(['処理', '場所', 'インターネット'], [
   ['話者の識別、声の記憶', 'あなたの Mac', '不要'],
   ['議事録の作成、会議への質問', '選んだまとめツール', 'ChatGPT、Claude、API を使うときは必要。ローカルの Ollama、LM Studio、または「Don’t summarize」なら不要'],
 ])}
-<p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキスト（文字起こし、メモと用語集、会議のタイトルと日付）と、録音中に撮ったスクリーンショットです。録音ファイルは送られません。</p>
-<p>録音が Mac の外に出るのは、自分でオンにしたときだけです。拾音クラウドや会社の拾音サーバーでの文字起こし、iCloud 同期（端末で暗号化してからアップロード）、会議の共有や書き出しがこれにあたります。</p>
+<p>ChatGPT、Claude、API で議事録を作るときに送られるのはテキスト（文字起こし、メモと用語集、タイトルや日付などの基本情報、追加した参考資料の文字）と、録音中に撮ったスクリーンショットです。録音ファイルは送られません。</p>
+<p>録音が Mac の外に出るのは、アップロードする機能を自分でオンにしたときだけです。たとえば、拾音クラウドや会社の拾音サーバーでの文字起こし、${RECORDS ? '会議のクラウド保存、' : ''}iCloud 同期（端末で暗号化してからアップロード）、会議の共有です。</p>
 
 <h2>オンライン会議もボットなしで録音</h2>
 <p>録音ソースを「Microphone + computer audio」にすると、Zoom、Teams、Google Meet の相手の声も録音されます。会議にボットを参加させる必要はなく、ほかの参加者の画面には何も表示されません。初めてコンピュータの音声を録音するとき、macOS が「システムオーディオ録音」の許可を求めるので、許可してください。</p>
@@ -525,7 +528,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p>沒有訂閱也可以用 API key（Anthropic、OpenAI、Gemini，或 Groq、OpenRouter 這類 OpenAI 相容的服務），或本機的 Ollama、LM Studio。都不想設定的話，登入拾音雲端，免費方案每月可以整理 10 次。</p>
 
 <h2>會送出哪些資料、要多少錢</h2>
-<p>送給整理工具的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期，有截圖時連截圖一起送，錄音檔不會送給整理工具。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
+<p>送給整理工具的是文字：逐字稿、你的筆記和詞彙表、會議標題和日期這類基本資料、你加入的參考文件讀出來的文字，有截圖時連截圖一起送，錄音檔不會送給整理工具。拾音本身免費；整理用到的是你訂閱方案的額度，或 API 的用量。各方案能用多少，以 OpenAI、Anthropic 當時的規定為準。</p>
 <p>不想讓任何文字離開 Mac 的話，看<a href="/guides/offline-transcription-mac/">離線轉錄</a>這篇。</p>
 `,
       faq: [
@@ -568,7 +571,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <p>No subscription? Use an API key (Anthropic, OpenAI, Gemini, or OpenAI-compatible services such as Groq and OpenRouter), or a local model in Ollama or LM Studio. To skip the setup, sign in to Shiyin Cloud: the free plan writes notes 10 times a month.</p>
 
 <h2>What is sent, and what it costs</h2>
-<p>The summarizer gets text: the transcript, your notes and glossary, and the meeting title and date, plus any screenshots you took. The audio never goes. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
+<p>The summarizer gets text: the transcript, your notes and glossary, basic details such as the meeting title and date, and the text of any reference documents you add, plus any screenshots you took. The audio never goes. Shiyin itself is free; writing notes uses your plan’s allowance or your API usage, subject to whatever limits OpenAI and Anthropic set for your plan.</p>
 <p>To keep every word on your Mac, see <a href="/en/guides/offline-transcription-mac/">local meeting transcription</a>.</p>
 `,
       faq: [
@@ -593,7 +596,7 @@ ${table(['処理', '場所', 'インターネット'], [
 <h2>先說結論</h2>
 <ul>
 <li><strong>錄音不想上傳、會議常常中文夾英文</strong>：拾音。Mac 和 Windows 版免費、在自己的電腦上轉錄。只用 Mac、會議語言很多種，也可以看 MacWhisper。</li>
-<li><strong>公司已經付費用 Teams 或 Google Workspace</strong>：先試內建的逐字稿，兩個都支援繁體中文，不用多裝東西。</li>
+<li><strong>公司已經付費用 Teams 或 Google Workspace</strong>：先看你的方案有沒有內建的逐字稿。兩個都支援繁體中文，有的話不用多裝東西。</li>
 <li><strong>會議裡常講台語</strong>：雅婷逐字稿。</li>
 <li><strong>筆記本來就都放在 Notion</strong>：Notion 的 AI 會議筆記，要 Business 以上的方案。</li>
 <li><strong>要派機器人代替你進會議</strong>：Notta 或 Otter。</li>
@@ -607,7 +610,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
   ['Granola', '免費版保留 30 天紀錄；Business 每人每月 US$14', '傳到轉錄服務（Deepgram、AssemblyAI）；電腦版不保留錄音', '不用', '有多語言，沒有列出是哪些', 'Mac、Windows、iOS、Android'],
   ['Notion AI 會議筆記', '要 Business 以上的方案，官網標示每人每月 US$20', '傳到 Notion 的合作廠商轉錄，廠商不保留錄音', '不用', '支援繁體中文、廣東話', 'Notion 的電腦版、網頁和手機（手機只錄麥克風）'],
   ['Teams 內建逐字稿', '說明頁沒有寫費用，看公司的 Microsoft 365 方案；AI 重點整理要 Teams Premium 或 Copilot 授權', 'Microsoft 的雲端，存在主辦人的 OneDrive', '不用', '支援中文（繁體，台灣）', '只能從電腦版開始'],
-  ['Google Meet 內建', '要符合資格的 Workspace 或 Google AI 方案', 'Google 的雲端，存在主辦人的雲端硬碟', '不用', '支援繁體中文，一場會議一種語言', '電腦、Android'],
+  ['Google Meet 內建', '逐字稿要 Workspace Business Standard 以上等版本；「幫我做筆記」要符合資格的 Workspace 或 Google AI 方案', 'Google 的雲端，存在主辦人的雲端硬碟', '不用', '支援繁體中文；「幫我做筆記」一場只能用一種語言', '逐字稿：電腦、Android'],
   ['雅婷逐字稿', '可免費下載；價格要登入才看得到', '上傳到雅婷的服務', '不用，用 Chrome 外掛錄 Google Meet', '支援，包含台語、廣東話和中英夾雜', '網頁、iPhone、Chrome 外掛'],
   ['Meetily', '社群版免費、開源（MIT）；Pro 年繳每月 US$10', '你的電腦', '不用', 'Whisper 支援的語言，含中文', 'Mac、Windows、Linux、iPhone'],
   ['MacWhisper', '有免費版；Pro 一次付清 64 歐元', '你的 Mac', '不用', '用 Whisper 等模型，官網寫 100 種語言', 'Mac'],
@@ -616,7 +619,7 @@ ${table(['工具', '價格', '錄音在哪裡轉', '會議機器人', '中文', 
 
 <h2>拾音的不同之處</h2>
 <ul>
-<li><strong>在自己的電腦上轉錄</strong>：Mac、Windows 版的轉錄、說話者辨識、聲紋都在本機。整理時送出去的是文字和會議中的截圖，不送錄音檔；改用本機的 Ollama、LM Studio 就完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。電腦跑得慢的話，可以自己選拾音雲端轉錄，這時錄音才會上傳，轉完就刪掉。</li>
+<li><strong>在自己的電腦上轉錄</strong>：Mac、Windows 版的轉錄、說話者辨識、聲紋都在本機。整理時送出去的是文字（逐字稿、筆記、參考文件）和會議中的截圖，不送錄音檔；改用本機的 Ollama、LM Studio 就完全不連網（<a href="/guides/offline-transcription-mac/">離線轉錄</a>）。電腦跑得慢的話，可以自己選拾音雲端轉錄，這時錄音才會上傳，轉完就刪掉。</li>
 <li><strong>台灣中文夾英文</strong>：用 Breeze ASR 25，在中英夾雜的測試資料上，錯誤率比 Whisper large-v2 少 56%、比 large-v3 少 51%（<a href="/guides/mandarin-english-transcription/">詳細比較</a>）。</li>
 <li><strong>說話者辨識免費</strong>：自動分出說話者，記住聲音，下次自動帶名字；分錯了可以合併、改某一句。</li>
 <li><strong>不用再付月費</strong>：整理用你已經有的 ChatGPT、Claude 訂閱（<a href="/guides/chatgpt-claude-meeting-notes/">怎麼設定</a>）。</li>
@@ -721,7 +724,7 @@ ${table(['App', 'Price', 'Where audio is processed', 'Meeting bot', 'Platforms']
         ['Is Shiyin really free?', 'Yes. The app is free, and transcribing on a Mac or Windows PC needs no account and has no time limit. Your own AI subscription or API usage applies if you use one to write notes. Shiyin Cloud is optional: 2 hours a month are free, and paid plans add more.'],
         ['Which is the most accurate?', 'We haven’t tested every app on the same recordings, so we don’t rank them. Try one of your own meetings in each.'],
         ['Can I import transcripts from another app?', 'Yes. Shiyin imports srt, vtt and txt transcripts and writes meeting notes from them.'],
-        ['Does Shiyin work on Windows?', 'Yes. <a href="/en/windows/">Shiyin for Windows</a> runs on Windows 11 (x64 and ARM) with the same features as the Mac version.'],
+        ['Does Shiyin work on Windows?', 'Yes. <a href="/en/windows/">Shiyin for Windows</a> runs on Windows 11 (x64 and ARM) with the same main features as the Mac version. iCloud sync is only on Mac and iPhone.'],
       ],
     },
   },
