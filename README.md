@@ -117,6 +117,8 @@ macOS 的會議紀錄 app。錄下會議（現場或線上），錄音中就能�
 3. 第一次打開會出現引導：允許麥克風、下載轉錄模型（約 1.7 GB）、選整理工具。每一步都可以略過，之後在設定裡補做。
 4. 3.1.1 起，拾音會自動檢查這個 repo 的 Releases 有沒有新版，詢問你之後自動更新。
 
+也可以用 [Homebrew](https://brew.sh/zh-tw/) 安裝：`brew install --cask shiyin`
+
 ### 從原始碼建置
 
 需要 Xcode 26（Swift 6.2 以上）。第一次建置會用 Swift Package Manager 下載 GRDB、FluidAudio 和 whisper.cpp 的 XCFramework。

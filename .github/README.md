@@ -38,9 +38,9 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
   - Shiyin warns you when disk space is low; if the disk fills up, recording stops and everything recorded so far is kept and transcribed
   - If the app crashes or the Mac shuts down, the recording is recovered on next launch
 - **Import**: audio and video (m4a, mp3, wav, aac, flac, caf, aiff, mp4, mov), transcripts (srt, vtt, txt), Markdown notes and whole-meeting packages (.shiyin). Drag into the window, press ⌘O, drop on the Dock icon, or use Open With in Finder
-- **Local transcription**: whisper.cpp + Breeze ASR 25 (MediaTek), with your glossary as the prompt. In Settings you can switch to llama.cpp + Qwen3-ASR 1.7B (an open model by Alibaba that misses fewer words in meetings with many people; its output is converted to Traditional Chinese as used in Taiwan, and it all runs locally). Japanese meetings use Whisper large-v3-turbo (downloaded the first time you transcribe a Japanese meeting). Or use the transcriber built into macOS (no model download and much faster, but it ignores the glossary). Until the model has downloaded, meetings are transcribed with macOS built-in recognition, and you can transcribe them again with one click afterwards. Long recordings are transcribed in parts, so even a 4-hour meeting doesn’t take much memory
-- **Meeting language**: each meeting is English, Chinese or Japanese, and the transcription, the notes and the export headings follow it. Japanese meetings are shown with Japanese glyphs, and PDF and Word exports use Japanese fonts. Set the default in Settings
-- **Language detection**: about 10 seconds into a recording, Shiyin works out whether people are speaking Chinese, English or Japanese. If it’s confident and that differs from the meeting language, it switches the live transcript and the meeting language, and you can switch back from the recording screen
+- **Local transcription**: whisper.cpp + Breeze ASR 25 (MediaTek), with your glossary as the prompt. In Settings you can switch to llama.cpp + Qwen3-ASR 1.7B (an open model by Alibaba that misses fewer words in meetings with many people; its output is converted to Traditional Chinese as used in Taiwan, and it all runs locally). Japanese and Korean meetings use Whisper large-v3-turbo, and Cantonese meetings always use Qwen3-ASR, which writes spoken Cantonese in Traditional Chinese (each is downloaded the first time it’s needed). Or use the transcriber built into macOS (no model download and much faster, but it ignores the glossary). Until the model has downloaded, meetings are transcribed with macOS built-in recognition, and you can transcribe them again with one click afterwards. Long recordings are transcribed in parts, so even a 4-hour meeting doesn’t take much memory
+- **Meeting language**: each meeting is in English, Chinese, Japanese, Cantonese or Korean, and the transcription, the notes and the export headings follow it. Japanese and Korean meetings are shown with their own glyphs, and PDF and Word exports use matching fonts. Notes for Cantonese meetings are in written Traditional Chinese. Korean is experimental. Set the default in Settings
+- **Language detection**: about 10 seconds into a recording, Shiyin works out whether people are speaking Chinese, English, Japanese or Korean. If it’s confident and that differs from the meeting language, it switches the live transcript and the meeting language, and you can switch back from the recording screen. Cantonese is detected as Chinese, so choose Cantonese yourself
 - **Transcript correction**: after transcription, the summarizer uses your glossary and the context to find words that were probably misheard (homophones, names) and marks them in the transcript. Nothing changes until you click Accept, and you can revert
 - **Glossary suggestions**: terms to add to the glossary, taken from participants, speaker names, corrected words and meeting titles
 - **Speaker identification**: every transcript segment is labeled with a speaker, each in its own color; rename speakers or show one speaker only
@@ -103,9 +103,13 @@ A meeting-notes app for macOS. Record a meeting (in person or online) and watch 
 ### From the DMG
 
 1. Get `Shiyin-<version>.dmg` (from the [website](https://shiyin.weibuilds.com/en/), this repo’s Releases, or from whoever maintains your copy), open it and drag Shiyin to Applications.
-2. Shiyin isn’t notarized by Apple, so macOS blocks it the first time: click Done (not Move to Trash), then go to System Settings → Privacy & Security and click Open Anyway (once). “Install Guide.pdf” in the DMG has the full steps.
+2. Since 6.0.0 Shiyin is signed with an Apple Developer ID and notarized: the first time you open it, macOS asks whether to open an app downloaded from the internet, and you click Open. “Install Guide.pdf” in the DMG has the full steps.
+   - When you update from 5.x to 6.0.0, macOS asks for the microphone, system audio and other permissions once more. Click Allow.
+   - In versions older than 5.5.3, the in-app update says the new version’s signature doesn’t match. Download the DMG from the website once and replace Shiyin in Applications. Your meetings are kept, and in-app updates work again from then on.
 3. On first launch, a guide walks you through allowing the microphone, downloading the transcription model (about 1.7 GB) and choosing a summarizer. You can skip any step and finish it later in Settings.
 4. From 3.1.1 on, Shiyin checks this repo’s Releases for new versions and, after asking you, updates itself.
+
+Or install it with [Homebrew](https://brew.sh): `brew install --cask shiyin`
 
 ### Build from source
 
@@ -312,14 +316,13 @@ Interface strings are written in Traditional Chinese in the code and looked up i
 
 ## Known limitations
 
-- Without an Apple Developer account the app isn’t notarized, so it has to be allowed manually the first time.
 - The live transcript uses the system recognizer, which ignores the glossary and often gets technical terms wrong. The final transcription after recording uses the glossary.
 - Accuracy: on a public Chinese meeting with real speakers (far-field microphone, 6 speakers), the character error rate is about 29% with Breeze, 25% with the macOS transcriber and 18% with the optional Qwen3-ASR, mostly from missed overlapping speech and filler words; the resulting meeting notes are still accurate. On read sentences in Taiwanese Mandarin mixed with English, both models are at about 2%. Meetings recorded on a laptop or headset microphone should do much better.
 - Speaker identification: in short recordings where one person talks most of the time, people who speak little may be merged into someone else. If the speaker changes within a transcript segment, the whole segment gets one speaker; Qwen3-ASR’s segments (up to 15 seconds) are coarser than Breeze’s, so meetings where people talk over each other get a few more lines wrong.
 - Summarizing with Claude usually takes 30–70 seconds, occasionally a few minutes.
 - English meetings: on a public English meeting excerpt (AMI, 4 speakers), the word error rate is about 36% with Breeze, 34% with Qwen3-ASR and 37% with the macOS transcriber (about 33%, 31% and 34% without filler words), mostly words missed while people talk over each other.
 - Japanese meetings: on a public expert hearing in the Japanese Diet (6 speakers), the character error rate with Whisper large-v3-turbo is about 8–9%. The reference is the official Diet record, which drops filler words, so the real error rate is lower.
-- Not yet: languages other than English, Chinese and Japanese, a Japanese interface, calendar integration.
+- Not yet: other meeting languages, a Japanese or Korean interface, calendar integration.
 
 ## Development notes
 
