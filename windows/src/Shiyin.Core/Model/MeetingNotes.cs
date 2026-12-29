@@ -180,16 +180,21 @@ public sealed record MeetingNotes
 
     /// <summary>
     /// 說話者改名後，會議紀錄裡的舊名字換成新名字（M§21.6）。舊名字是預設名稱時，後面不能接數字。
-    /// simplified：「中文的字」是簡體，紀錄整份轉過（M§47.2），照打的名字（可能是繁體）在裡面是簡體的寫法。
-    /// 繁體的會議不找簡體的寫法：「俊傑」「俊杰」可能是兩個人；一個字的也不找：「葉」的「叶」也是「茶叶」的「叶」
+    /// simplified：「中文的字」是簡體（Written）。繁體的會議不找簡體的寫法：「俊傑」「俊杰」可能是兩個人
     /// </summary>
     public MeetingNotes ReplacingSpeakerName(string old, string replacement, bool isDefaultName, bool simplified = false)
     {
         if (!isDefaultName && !simplified && !replacement.Contains(old, StringComparison.Ordinal)) return Replacing(old, replacement);
-        var written = simplified && old.Length > 1 ? ChineseScript.ToSimplified(old) : old;
+        var written = Written(old, simplified);
         return ReplacingSpeakerNames(new Dictionary<string, string> { [old] = replacement, [written] = replacement },
             name => isDefaultName && (name == old || name == written), simplified);
     }
+
+    /// <summary>
+    /// 說話者的名字（照打的，可能是繁體）在紀錄裡的寫法：「中文的字」是簡體時紀錄整份轉過（M§47.2）。
+    /// 一個字的照原樣、不去找：「葉」的「叶」也是「茶叶」的「叶」，「昇」的「升」也是「升级」的「升」
+    /// </summary>
+    public static string Written(string name, bool simplified) => simplified && name.Length > 1 ? ChineseScript.ToSimplified(name) : name;
 
     /// <summary>
     /// 好幾位說話者的名字一起換（整理的期間改了名，M§21.6，同 Mac 的 replacingSpeakerNames）：舊名字 → 新名字，一次掃過，

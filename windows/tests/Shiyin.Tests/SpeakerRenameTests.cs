@@ -171,6 +171,9 @@ public sealed class SpeakerRenameTests : IDisposable
         Assert.Equal(new Dictionary<string, string> { ["说话者 1"] = "说话者 1", ["蓝心"] = "小華" }, Renamed(start, new() { [1] = "说话者 1", [2] = "小華" }));
         Assert.Empty(Renamed(start, start));
         Assert.Equal(new Dictionary<string, string> { ["阿发"] = "阿发" }, Renamed(new() { [1] = "阿發", [2] = "阿髮" }, new() { [1] = "小明", [2] = "阿髮" }));
+        // 一個字的不找簡體的寫法：「升」也是「升级」的「升」
+        Assert.Equal(new Dictionary<string, string> { ["昇"] = "阿昇", ["蓝心"] = "蓝心" },
+            Renamed(new() { [1] = "昇", [2] = "藍心" }, new() { [1] = "阿昇", [2] = "藍心" }));
     }
 
     // MARK: 整理到一半改名

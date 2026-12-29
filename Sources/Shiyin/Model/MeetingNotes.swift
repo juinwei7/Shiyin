@@ -221,14 +221,19 @@ struct MeetingNotes: Codable, Hashable {
 
     /// 說話者改名後，會議紀錄裡的舊名字換成新名字（design §21.6）。
     /// 舊名字是「說話者 1」這種預設名稱時，後面不能接數字，「說話者 1」不會換到「說話者 10」。
-    /// simplified：「中文的字」是簡體，紀錄整份轉過（design §47.2），照打的名字（可能是繁體）在裡面是簡體的寫法。
-    /// 繁體的會議不找簡體的寫法：「俊傑」「俊杰」可能是兩個人；一個字的也不找：「葉」的「叶」也是「茶叶」的「叶」
+    /// simplified：「中文的字」是簡體（written(_:simplified:)）。繁體的會議不找簡體的寫法：「俊傑」「俊杰」可能是兩個人
     func replacingSpeakerName(_ old: String, with new: String, isDefaultName: Bool, simplified: Bool = false) -> MeetingNotes {
         guard isDefaultName || simplified || new.contains(old) else { return replacing(old, with: new) }
-        let written = simplified && old.count > 1 ? ChineseScript.toSimplified(old) : old
+        let written = Self.written(old, simplified: simplified)
         var renamed = [old: new]
         renamed[written] = new
         return replacingSpeakerNames(renamed, simplified: simplified) { isDefaultName && ($0 == old || $0 == written) }
+    }
+
+    /// 說話者的名字（照打的，可能是繁體）在紀錄裡的寫法：「中文的字」是簡體時紀錄整份轉過（design §47.2）。
+    /// 一個字的照原樣、不去找：「葉」的「叶」也是「茶叶」的「叶」，「昇」的「升」也是「升级」的「升」
+    static func written(_ name: String, simplified: Bool) -> String {
+        simplified && name.count > 1 ? ChineseScript.toSimplified(name) : name
     }
 
     /// 好幾位說話者的名字一起換（整理的期間改了名，design §21.6）：舊名字 → 新名字，一次掃過，兩個人的名字對調也不會變成同一個人。

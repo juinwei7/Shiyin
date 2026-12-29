@@ -387,12 +387,13 @@ public sealed class SettingsWindow : Window
             var status = Ui.Text(L.T("檢查登入狀態…"), 13, color: Ui.Secondary);
             var login = Ui.Button(desktopApp is not null ? L.F("打開 %@ 登入", desktopApp) : L.F("登入 %@", provider.ShortLabel()), () => CliLogin.Open(host, provider));
             login.Visibility = Visibility.Collapsed;
+            // 畫這一頁時還沒裝（選單寫「沒有安裝」、沒有「選擇」）。按「重新檢查」才問的話不準：HasTool 只記 30 秒，可能已經找得到了
+            var wasMissing = Missing(provider);
             async void Check(bool userInitiated)
             {
                 // async void：沒接到的例外會直接結束 app。查不出來就照「看不出登入狀態」顯示
                 try
                 {
-                    var wasMissing = !S.HasTool(cliName);   // 畫這一頁時還沒裝
                     if (userInitiated) host.ForgetTools();
                     if (host.Tools.Find(cliName) is null)
                     {

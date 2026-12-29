@@ -23,7 +23,7 @@ public sealed record NotesContext(
     public Dictionary<string, string> RenamedSpeakers(IReadOnlyDictionary<int, string> now, IReadOnlyList<Segment> current, bool simplified = false)
     {
         var renamed = SpokenNames(now)
-            .Select(p => (p.Old, p.New, Written: simplified ? ChineseScript.ToSimplified(p.Old) : p.Old))
+            .Select(p => (p.Old, p.New, Written: MeetingNotes.Written(p.Old, simplified)))
             .GroupBy(p => p.Written, p => p.New == p.Old ? p.Written : p.New)
             .ToDictionary(g => g.Key, g => g.Distinct().ToList());
         if (renamed.All(p => p.Value is [var only] && only == p.Key) || !Segments.Select(s => s.Speaker).SequenceEqual(current.Select(s => s.Speaker))) return [];

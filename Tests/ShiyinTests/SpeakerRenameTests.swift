@@ -143,6 +143,9 @@ final class SpeakerRenameTests: ShiyinTestCase {
         XCTAssertEqual(start.renamedSpeakers(now: [1: "说话者 1", 2: "小華"], segments: segments([1, 2]), simplified: true), ["说话者 1": "说话者 1", "蓝心": "小華"])
         XCTAssertEqual(start.renamedSpeakers(now: [1: "说话者 1", 2: "藍心"], segments: segments([1, 2]), simplified: true), [:])
         XCTAssertEqual(context([1, 2], [1: "阿發", 2: "阿髮"]).renamedSpeakers(now: [1: "小明", 2: "阿髮"], segments: segments([1, 2]), simplified: true), ["阿发": "阿发"])
+        // 一個字的不找簡體的寫法：「升」也是「升级」的「升」
+        XCTAssertEqual(context([1, 2], [1: "昇", 2: "藍心"]).renamedSpeakers(now: [1: "阿昇", 2: "藍心"], segments: segments([1, 2]), simplified: true),
+                       ["昇": "阿昇", "蓝心": "蓝心"])
     }
 
     // MARK: 整理到一半改名

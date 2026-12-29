@@ -26,7 +26,7 @@ struct NotesContext {
     func renamedSpeakers(now names: [Int: String], segments current: [Segment], simplified: Bool = false) -> [String: String] {
         var renamed: [String: Set<String>] = [:]
         for (old, new) in spokenNames(now: names) {
-            let written = simplified ? ChineseScript.toSimplified(old) : old
+            let written = MeetingNotes.written(old, simplified: simplified)
             renamed[written, default: []].insert(new == old ? written : new)
         }
         guard renamed.contains(where: { $0.value != [$0.key] }), segments.map(\.speaker) == current.map(\.speaker) else { return [:] }
