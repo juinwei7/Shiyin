@@ -466,7 +466,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - 解析度和縮放：UTM 會把高度定在視窗的高度（1044），這個高度最多 150%。用 `DisplayConfigSetDeviceInfo`（設定 app 用的同一個）改縮放，app 不用重開。截圖用 DWM 的外框（`DWMWA_EXTENDED_FRAME_BOUNDS`）和 `CopyFromScreen`，截圖的程式要宣告支援高 DPI（`SetThreadDpiAwarenessContext`），不然座標會被換算。
 - 專案在有 iCloud 同步的桌面：`make-images.sh` 短時間內重寫同一個檔案時，iCloud 會留下「summary 2.avif」這種衝突副本（舊的內容），commit 前用 `git status` 看有沒有沒加進 git 的副本，刪掉。
 - 工具在 `scripts/windows/vm/ps/`：`display.ps1`（解析度）、`dpi.ps1`（縮放）、`snapwin.ps1`（放好視窗、截圖）、`clickname.ps1`（用虛擬機的滑鼠點元件）、`setnotes.ps1`（填輸入框），用 `insession.sh` 在桌面跑。截完把縮放改回 100%、解析度改回 1024×768。
-- 首屏的 summary（2026-12-22）：示範資料用 Mac 的 `~/Library/Caches/ShiyinDemo2/home`、`ShiyinDemo2EN/home`（`sqlite3 .backup` 加 `audio/`，`models` 做連結），放虛擬機 `C:\ShiyinShoot`、`C:\ShiyinShootEN`；`settings.json` 要有 `hasCompletedOnboarding`、`hasSeenGuide`、`accountPromptShown`、`accountPromptCloud`（不然會跳帳號的提示）。`select 1`、`seekitem 252 summary:2`（英文 210）讓「上市日期延後」那條亮起來，點一下「紀錄」分頁（螢幕座標 566,295）讓標題列是使用中、焦點框收起來。右下角的 OneDrive「開啟 Windows 備份」提示要按「不，謝謝」，只關程序不會消失。拍完刪掉兩個資料夾（先 `cmd /c rmdir` 掉 `models` 連結）、縮放和解析度、深淺色改回原本的。
+- 首屏的 summary（2026-12-22；2026-12-29 照同一個做法用 6.6.1 重拍）：示範資料用 Mac 的 `~/Library/Caches/ShiyinDemo2/home`、`ShiyinDemo2EN/home`（`sqlite3 .backup` 加 `audio/`，`models` 做連結），放虛擬機 `C:\ShiyinShoot`、`C:\ShiyinShootEN`；`settings.json` 要有 `hasCompletedOnboarding`、`hasSeenGuide`、`accountPromptShown`、`accountPromptCloud`（不然會跳帳號的提示）。`select 1`、`seekitem 252 summary:2`（英文 210）讓「上市日期延後」那條亮起來，點一下「紀錄」分頁（螢幕座標 566,295）讓標題列是使用中、焦點框收起來。右下角的 OneDrive「開啟 Windows 備份」提示要按「不，謝謝」，只關程序不會消失。拍完刪掉兩個資料夾（先 `cmd /c rmdir` 掉 `models` 連結）、縮放和解析度、深淺色改回原本的。虛擬機留著別的分支的原始碼時，先刪 `C:\src\windows`、`C:\src\shared` 再 `sync.sh`。
 - 紀錄：點「紀錄」分頁讓焦點離開搜尋框（Lumio 那場，英文是 Kickoff 那場）；逐字稿：點 00:24（英文 00:22）那一段的時間，**再點一次「逐字稿」分頁**讓「從 00:24 開始播放」的提示框消失（只把滑鼠移開，提示框會留著）；錄音：`record-sim` 用 Lumio 的錄音（英文用定價那場），筆記用 UI Automation 填兩行，再點側欄讓筆記框沒有焦點，約 30 秒時截（4.1 的錄音畫面沒改，錄音的截圖沿用）。點擊用虛擬機裡的滑鼠（只送進虛擬機）。紀錄的播放位置 `seek 27.5`（英文 125），讓議題帶中間的一段亮起來（4.6）。
 - 心智圖（4.6）：`notesview mindmap`，`dpi.ps1 125`、`snapwin.ps1 place … -Width 1340 -Height 780`（125% 時視窗最高約 780），中文 `select 3`、英文 `select 2`，`seek 100`；點「心智圖」（英文 Mind map）讓焦點離開搜尋框，`ps/wheel.ps1 1620 450 -6 1722 600` 捲到底（整張圖露出來，滑鼠移到視窗外，捲軸和提示框才會收起來），截完 `dpi.ps1 150` 或 100。裁切：`python3 scripts/windows/vm/crop-shot.py <截圖> <輸出> 1.25`（150% 的不用給縮放；會自動湊成偶數、四角透明）。拍完把兩個示範資料夾的 `notesView` 改回 list。
 - 解析度（2026-11-17 起）：UTM 的視窗變小後虛擬機只有 1280×908，150% 放不下，拍之前 `display.ps1 set 1920 1200`（第一次有時會被釘回 908 高，再設一次並確認）；150% 時工作區底在 1128、125% 在 1140。拍完改回：先 `set 1280 1024` 才會變回 1280×908（直接 `set 1280 908` 回 -1）。（以前桌面是 1728×1044，`-Top 6` 整個在工作列上面。）OneDrive 的「開啟 Windows 備份」提示框會蓋在右下角、被截進去：`Stop-Process -Name OneDrive`，並把 `HKCU\…\Run` 的 OneDrive 拿掉（2026-10-25 已拿掉）。
@@ -482,7 +482,7 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
   - organize：`ps/org.ps1` 一次做完（用虛擬機的滑鼠右鍵點那一列、慢慢滑到「移到資料夾」、等 1.5 秒子選單展開、先水平滑進子選單再滑到那一項、同一個程序裡截主視窗）。視窗放 `-Top 168`（底邊貼齊工作區），WinUI 才會把子選單往上推進視窗裡；`-Top 6` 時子選單超出視窗底約 80 px。
   - `insession.sh` 用 here-string 包內容，腳本裡有 `'@`（Add-Type）時要寫成檔案再呼叫。
 
-### 16.5 Mac 的截圖（2026-11-29 起）
+### 16.5 Mac 的截圖（2026-11-29 起；2026-12-29 用 6.6.1 重拍）
 
 使用者覺得官網的截圖比較亂：原本的截圖是 960×672 的小視窗（字相對視窗大、擠）、只有深色、中文版的逐字稿是英文的 AMI 會議、說話者叫「說話者 1」、紀錄那場只有 1 分鐘。改成：
 
@@ -490,14 +490,17 @@ Windows 使用者最容易卡住的是第一次執行時的 SmartScreen（拾音
 - **淺色、深色各一套**：`docs/images/<name>.png` 是淺色、`<name>-dark.png` 是深色（英文在 `docs/images/en/`）。官網、README 都用 `<picture>` 依系統選。Windows 的截圖只有 summary 有淺色、深色兩張（§16.1）。
 - **示範會議**：`scripts/dev/site-shots/make-demo-zh.py`、`make-demo-en.py` 產生 fixtures 格式的 JSON（`python3 -I make-demo-zh.py demo-zh.json`）：虛構的「Lumio 秋季新品上市規劃會議」（英文 Lumio Fall Launch Planning），四個人都有名字（林佳怡、陳志明、王建宏、張雅婷；Emma Lin、Daniel Chen、Kevin Wang、Grace Chang），約 18／14 分鐘、65 段逐字稿、五個議題，中文版中文夾英文（Instagram、KOL、Oatly、PayLink、POS、Uber Eats…）；紀錄照 app 的格式寫好（摘要、決議、待辦、未決問題、議題、每個人的重點、兩題待確認）。另外九場只有標題和兩句的會議，分進「Lumio 新品上市」「客戶訪談」「設計評審」三個資料夾和「其他會議」。舊的 `organize-*.sql`（資料夾還是名字的時候）拿掉。
 - **資料夾**：`~/Library/Caches/ShiyinDemo2/home`（中文）、`ShiyinDemo2EN/home`（英文），`models` 連到正式的資料夾。DEBUG 版用這個 `SHIYIN_HOME` 開（英文加 `-AppleLanguages "(en)" -defaultMeetingLanguage en`，共用設定的預設會議語言是中文時錄音會先當中文），`seedfixtures <demo.json>`；主角會議的錄音放一段同長度的靜音 `audio/1.m4a`（只為了播放條、時間點能點）。
-- **拍法**（每張淺色、深色各拍一次，`appearance light|dark`）：`closewindow onboarding`、`windowlevel main desktop`、`floatothers off`、`windowsize 1200 780`、`sidebarexpand folderid:1 on`、選主角會議。
-  - 紀錄：`tab summary`、`seekitem <決議第 3 條的秒數> decisions:2`（那一條亮起來、播放條停在同一個時間）。
-  - 逐字稿：`tab transcript`、`seek 60.5`（中文；英文 48.5），正在播放的那段在畫面裡。
-  - 心智圖：`notesview mindmap`、`togglesidebar hide`、`seek 100`、`livescroll 1`；英文的圖比較高，先 `mindmapzoom 0.6`（DEBUG 指令，等於按縮放）再切一次顯示方式。拍完 `mindmapzoom off`、`notesview list`、`togglesidebar show`。
-  - 資料夾：在「其他會議」第一場 `mouseat rightq 130 471 main app`，`keyat down` 四次、`right`、`down` 兩次，主視窗和選單各截一張，照 CGWindowList 的位置（點 ×2）疊起來。
-  - 錄音：`fakemic "MacBook Pro 麥克風" 0`（英文 `MacBook Pro Mic`），`record-sim` 中文用舊示範資料的 Lumio 錄音、英文用 AMI 的定價片段（ES2004a），開始後改會議名稱（「Lumio 新品週會」「Pricing check-in」）、`usernotes` 填兩行，約 45 秒時截；停止後 `purge` 那場。
+- **什麼時候要重拍**：這幾張圖上看得到的畫面改了就要拍（2026-12-29 這次是 6.5.0 起內容會跟著視窗變寬，舊圖右邊空一大塊）。
+- **拍法**：`scripts/dev/site-shots/shoot.sh zh|en`，五張、淺色深色各一張，兩種語言可以同時拍，約 2 分鐘；只重拍其中幾張就把名稱寫在後面（`shoot.sh zh recording`）。用建好的 DEBUG 版做一份測試版（自己的 bundle id、示範資料的複本、視窗放在桌面層），不會動到使用者的設定和資料。拍完自己檢查尺寸和透明度，**每一張還是要打開看過**。腳本裡做的事：
+  - 側欄：中文 264（標題下面那一列剛好一行）、英文 280（預設；英文本來就會折成兩行）。
+  - 紀錄：`seekitem <決議第 3 條的秒數> decisions:2`（那一條亮起來、播放條停在同一個時間）。
+  - 逐字稿：`seek 60.5`（英文 48.5），正在播放的那一段在畫面裡。
+  - 心智圖：收起側欄、`mindmapzoom` 縮到整張放得下（中文 0.79、英文 0.56，再小右上角的縮放鈕會露出一半；設好之後要切一次顯示方式才會重畫）、`livescroll 1` 捲到底。Windows 頁只放圖裡面的一塊（`windows.css` 的 `.map-only`），換了圖要跟著調位置。
+  - 資料夾：在「其他會議」第一場按右鍵（`mouseat rightq 130 504`），`keyat down` 四次、`right`、`down` 兩次；選單是另一個視窗，主視窗和選單各截一張，照視窗的位置（點 ×2）疊起來。
+  - 錄音：`record-sim <聲音檔> 1 0`，只錄麥克風（同時錄兩邊會多一條音量，按鈕只剩圖示）；麥克風的名字挑短的（「AirPods」），長的會被縮成「Ma…克風」。逐字稿是當場真的辨識出來的，每次會差一點，聽錯了就只重拍這一張。
+  - 錄音用的聲音檔：中文是 `ShiyinDemo2/lumio-live-2.m4a`（`say -v Meijia` 念的六句，句子之間停一下，才會一句一行），英文是 `ShiyinDemo2EN/pricing-live.m4a`（AMI 的定價片段 ES2004a）。
 - 出處：中文版的截圖全是虛構的示範會議，不寫 AMI；英文、日文版的錄音畫面是 AMI 的片段，出處寫在錄音那張下面。
-- 拍完照 §6 跑 `site/make-images.sh`（AVIF、分享預覽圖），共用設定照拍之前的還原（`notesView`、側欄展開、視窗位置）。
+- 拍完照 §6 跑 `site/make-images.sh`（AVIF、分享預覽圖），分享預覽圖變了就把 `site/src/content.mjs` 的 `og*.png?v=` 加一；拍之前先存一份 `defaults read com.weiwei.shiyin`，拍完比對沒有變。最後清掉 `~/Library/Caches/ShiyinBuild-siteshots` 和測試版在 `~/Library` 底下留的 `com.weiwei.shiyin.siteshots-*`。
 
 ## 17. 企業版的洽詢
 

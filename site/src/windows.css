@@ -68,10 +68,11 @@
   .keep-windows .corner-win::after { height: 104px; background: linear-gradient(theme(rgba(255, 255, 255, 0), rgba(47, 47, 51, 0)), var(--paper) 48%); }
   @media (max-width: 1699px) { html:not(:lang(zh)) .keep-windows .corner-win li:nth-child(3) { display: none; } }
 }
-/* 心智圖：只放圖裡面，不露出截圖的視窗 */
+/* 心智圖：只放圖裡面，不露出截圖的視窗。clip-path 切掉抬頭和播放條，位置照截圖量（website.md §16.5），換了截圖要重量。
+   中文放中間那格和右半邊，英文的圖比較窄、放整張；手機都只放右半邊。卡片三種大小：800×470、640×470、330×420 */
 .pic.map-only { background: theme(#FFFFFF, #242322); }
-.pic.map-only img { left: -367px; top: -152px; width: 1116px; filter: none; }
-:lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: -36px; top: -155px; width: 1140px; }
+.pic.map-only img { left: -371px; top: -180px; width: 1160px; filter: none; clip-path: inset(20.6% 0 9.6%); }
+:lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: 24px; top: -181px; width: 1116px; clip-path: inset(24.2% 0 9.6%); }
 
 /* ---- SmartScreen（§16.3）：兩格，標出要按的地方 ---- */
 .smartscreen { display: grid; grid-template-columns: 1fr 1fr; gap: 16px 48px; max-width: 960px; margin: 40px auto 0; text-align: left; }
@@ -96,6 +97,8 @@
   .tray-menu { right: 120px; }
 }
 @media (max-width: 860px) {
+  .pic.map-only img { left: -330px; top: -134px; width: 1032px; }
+  :lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: -17px; top: -137px; width: 1000px; }
   .race-cols { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .keep-windows .corner-win { left: 28px; width: calc(100% - 56px); }
 }
@@ -120,8 +123,8 @@
   .keep-windows .corner-menu { right: 14px; bottom: 60px; }
   .cw-windows .cw-bar { padding: 14px 0 6px; margin-right: -6px; }
   .cw-windows .cw-bar svg { width: 84px; height: 11px; }
-  .pic.map-only img { left: -552px; top: -132px; width: 960px; }
-  :lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: -396px; top: -156px; width: 960px; }
+  .pic.map-only img { left: -480px; top: -100px; width: 867px; }
+  :lang(en) .pic.map-only img, :lang(ja) .pic.map-only img { left: -442px; top: -223px; width: 1164px; }
   .smartscreen { grid-template-columns: minmax(0, 1fr); gap: 28px; }
 }
 @media (max-height: 760px) and (min-width: 1101px) {

@@ -484,7 +484,7 @@ export const DOCS = [
     zh: {
       sections: [
         { id: 'sidebar', h2: '側欄', shot: 'organize', body: ul([
-          '側欄最上面切換「會議」和「人物」，下面是資料夾、「其他會議」（不在資料夾裡的）、「詞彙」，最下面是垃圾桶。',
+          '側欄最上面是「所有會議」「人物」「詞彙」，下面是資料夾和「其他會議」（不在資料夾裡的），最下面是垃圾桶和匯入。',
           '點「資料夾」「其他會議」這些標題就收起或展開，展開了哪些會記住。',
           '登入公司的伺服器、有人分享會議給你時，多一段「與我分享」（見<a href="../share-export/#share">分享</a>）。',
         ]) },
@@ -513,7 +513,7 @@ export const DOCS = [
     en: {
       sections: [
         { id: 'sidebar', h2: 'The sidebar', shot: 'organize', body: ul([
-          'The top of the sidebar switches between Meetings and People. Below are your folders, Other Meetings (those not in a folder), Glossary, and the Trash at the bottom.',
+          'At the top of the sidebar are All Meetings, People and Glossary. Below are your folders and Other Meetings (those not in a folder), with the Trash and Import at the bottom.',
           'Click a heading such as Folders or Other Meetings to collapse or expand it; Shiyin remembers which are open.',
           'When you’re signed in to your company’s server and someone shares a meeting with you, Shared with Me appears (see <a href="../share-export/#share">Sharing</a>).',
         ]) },
