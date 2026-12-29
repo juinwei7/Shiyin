@@ -4121,7 +4121,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 - `SubtitlePanel`（`NSPanel`，同 §57.1 的 `IslandPanel`：`.borderless`、`.nonactivatingPanel`，加 `.resizable`；`canBecomeKey`、`canBecomeMain` false；`level = .statusBar`；`collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]`；`isMovableByWindowBackground = true`；背景透明；`sharingType = .none`，DEBUG `-debugIslandCapture YES` 時 `.readOnly`）。最小 360×72；第一次放在 `NSScreen.main` 的 `visibleFrame` 下方置中（寬 720、高 120、離下緣 80）；之後照 autosave 的位置（不在任何螢幕上時放回預設）。
 - 內容（`SubtitleView`）：黑色 72% 不透明、圓角 14 的底，內距 14×18；白字。放最近 5 分鐘定稿的句子加辨識中的那一句，平常停在最下面（最新的）；每句照顯示方式：主要的那一行 `subtitleFontSize`，次要的那一行 0.62 倍、白色 60%；只看翻譯只放譯文。不翻譯（中文會議、翻譯關著）時是即時逐字稿原文。還沒有字時灰字「等有人說話…」。
-- 往回捲（GitHub PR #79）：往上捲就停在那裡看之前的字幕，不會被新的字拉回去；這時最下面固定一行放辨識中的字，照樣一直更新，旁邊有「回到最新」。按它、或自己捲到底，就再跟著最新的。`SubtitleLine.recent` 只留從最新一句往回 5 分鐘（`historySeconds`）；正在往回看時，看到的那一句以後的都先留著，上面的字才不會一直不見、畫面往上跳。更早的在錄音畫面看。
+- 往回捲（GitHub PR #79）：往上捲就停在那裡看之前的字幕，不會被新的字拉回去；這時最下面固定一行放辨識中的字，照樣一直更新，旁邊有「回到最新」。按它、或自己捲到底，就再跟著最新的；關掉再打開也從最新的開始。離底部 12 點以內（底部的留白，字不會被切到）還算跟著最新，有新的字就自己捲到底（`stickToLatest`，同錄音畫面；只靠 `defaultScrollAnchor` 的話，差一點點沒貼在底部就不會再跟）。`SubtitleLine.recent` 只留從最新一句往回 5 分鐘（`historySeconds`）；正在往回看時，看到的那一句以後的都先留著，上面的字才不會一直不見、畫面往上跳。更早的在錄音畫面看。
 - 滑過時（真的滑鼠）右上角出現「A−」「A+」「✕」（白色 70%、24 pt 的圓形按鈕）：調字的大小（每次 2）、關掉（`subtitleWindow = false`）。
 - `SubtitleView` 只看 `recorder.liveLines`、`volatileText`、`LiveTranslator` 的 `translations`、`volatile`；在自己的視窗裡，主視窗不會跟著重排。
 - 開關：`AppModel.toggleSubtitles()`（設 `subtitleWindow`、顯示或收起）；錄音開始時 `subtitleWindow` 是 true 就打開，停止時收起（設定不變）。入口：控制列的「字幕」、選單列小視窗錄音中的一列「字幕視窗」（勾選）、⌃⌥⌘T（`GlobalHotKey` 的 `subtitleID`，跟 ⌃⌥⌘B、⌃⌥⌘S 一起在錄音開始時註冊、停止時取消；設定頁截圖快捷鍵下面一行「錄音中按 ⌃⌥⌘T 打開或收起字幕視窗（在其他 app 裡也能用）」，`subtitleHotKey` 預設開）。

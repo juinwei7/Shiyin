@@ -735,12 +735,16 @@ struct LiveAskPanel: View {
 /// 不是 @Observable，在排版途中改它不會讓畫面重算
 final class LiveFollow {
     var following = true
+    /// 離底部多少點以內還算在最底下
+    private let slack: CGFloat
     private var last: (offset: CGFloat, content: CGFloat)?
+
+    init(slack: CGFloat = 40) { self.slack = slack }
 
     /// offset 捲了多少、content 內容多高、bottom 看得到的底部在哪
     func update(offset: CGFloat, content: CGFloat, bottom: CGFloat) -> Bool {
         defer { last = (offset, content) }
-        if bottom >= content - 40 {
+        if bottom >= content - slack {
             following = true
         } else if let last, offset < last.offset - 1, content >= last.content {
             following = false

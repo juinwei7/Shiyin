@@ -177,8 +177,11 @@ struct SubtitleView: View {
     @AppStorage(AppSettings.subtitleFontSizeKey) private var fontSize = 22.0
     @State private var hovering = false
     /// 要不要跟著最新：同錄音畫面，在排版途中算、只有變了才改狀態（design §25.4）
-    @State private var follow = LiveFollow()
-    /// 往回看時最上面的那一句；nil 是跟著最新
+    /// 視窗很矮：只留底部的留白那麼多，再多就是往回看，不然最新的字會被切掉、又沒有「回到最新」
+    @State private var follow = LiveFollow(slack: 12)
+    /// 往回看：停在使用者捲到的地方
+    @State private var reading = false
+    /// 往回看時最上面的那一句（還沒有定稿的句子時是 nil）
     @State private var since: UUID?
     /// 拖曳開始時的游標（螢幕座標）和視窗位置：視窗跟著動，所以不能用手勢自己的位移
     @State private var dragStart: (mouse: NSPoint, origin: NSPoint)?
@@ -195,6 +198,7 @@ struct SubtitleView: View {
                         Isolated {
                             if let line = SubtitleLine.volatile(model) {
                                 row(line)
+                                    .onChange(of: [line.primary.count, line.secondary?.count ?? 0]) { _, _ in stickToLatest(proxy) }
                             } else if model.recorder.liveLines.isEmpty {
                                 Text("等有人說話…").font(.system(size: size * 0.7)).foregroundStyle(.white.opacity(0.5))
                             }
@@ -208,14 +212,21 @@ struct SubtitleView: View {
                 .scrollIndicators(.hidden)
                 // 字比視窗少時靠下；跟著最新時內容變高，底部不動；往回看時上面不動
                 .defaultScrollAnchor(.bottom)
-                .defaultScrollAnchor(since == nil ? .bottom : .top, for: .sizeChanges)
+                .defaultScrollAnchor(reading ? .top : .bottom, for: .sizeChanges)
                 .onScrollGeometryChange(for: Bool.self) { geometry in
                     follow.update(offset: geometry.contentOffset.y, content: geometry.contentSize.height, bottom: geometry.visibleRect.maxY)
                 } action: { _, following in
-                    DispatchQueue.main.async { since = following ? nil : since ?? SubtitleLine.recent(model.recorder.liveLines).first?.id }
+                    DispatchQueue.main.async {
+                        reading = !following
+                        since = following ? nil : since ?? SubtitleLine.recent(model.recorder.liveLines).first?.id
+                    }
                 }
+                // 新的一句、翻好一句：同錄音畫面，自己捲到底。只靠上面的 anchor 的話，差一點點沒貼在底部就不會再跟
+                .onChange(of: [model.recorder.liveLines.count, model.liveTranslator.translations.count]) { _, _ in stickToLatest(proxy) }
+                // 關掉再打開、下一場錄音：從最新的開始
+                .onChange(of: model.subtitlesVisible) { _, _ in backToLatest(proxy) }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if since != nil { latest(proxy) }
+                    if reading { latest(proxy) }
                 }
             }
             if hovering { controls.padding(8) }
@@ -235,6 +246,17 @@ struct SubtitleView: View {
         .accessibilityLabel("字幕")
     }
 
+    private func stickToLatest(_ proxy: ScrollViewProxy) {
+        if follow.following { proxy.scrollTo("content", anchor: .bottom) }
+    }
+
+    private func backToLatest(_ proxy: ScrollViewProxy) {
+        follow.following = true
+        reading = false
+        since = nil
+        proxy.scrollTo("content", anchor: .bottom)
+    }
+
     /// 往回看時最下面的一行：最新的字（放不下時看得到最後面），右邊「回到最新」
     private func latest(_ proxy: ScrollViewProxy) -> some View {
         HStack(spacing: 10) {
@@ -246,12 +268,8 @@ struct SubtitleView: View {
                     .truncationMode(.head)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Button("回到最新", systemImage: "arrow.down") {
-                follow.following = true
-                since = nil
-                proxy.scrollTo("content", anchor: .bottom)
-            }
-            .controlSize(.small)
+            Button("回到最新", systemImage: "arrow.down") { backToLatest(proxy) }
+                .controlSize(.small)
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 18)

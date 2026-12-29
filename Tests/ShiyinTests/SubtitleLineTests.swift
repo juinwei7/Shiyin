@@ -15,6 +15,18 @@ final class SubtitleLineTests: ShiyinTestCase {
         XCTAssertEqual(recent.last?.text, "第 99 句")
     }
 
+    /// 字幕視窗很矮：往上捲超過底部的留白就是往回看（才會出現「回到最新」），在留白以內還是跟著最新；錄音畫面照舊 40 點
+    func testScrollingUpALittleCountsAsReadingBack() {
+        func follows(_ follow: LiveFollow, up: CGFloat) -> Bool {
+            _ = follow.update(offset: 380, content: 500, bottom: 500)
+            return follow.update(offset: 380 - up, content: 500, bottom: 500 - up)
+        }
+        XCTAssertTrue(follows(LiveFollow(slack: 12), up: 10))
+        XCTAssertFalse(follows(LiveFollow(slack: 12), up: 15))
+        XCTAssertTrue(follows(LiveFollow(), up: 30))
+        XCTAssertFalse(follows(LiveFollow(), up: 45))
+    }
+
     /// 正在往回看：新的一直來，看到的第一句不變
     func testReadingBackKeepsTheTopLine() {
         let all = lines(100), since = SubtitleLine.recent(Array(all[..<60])).first!.id
