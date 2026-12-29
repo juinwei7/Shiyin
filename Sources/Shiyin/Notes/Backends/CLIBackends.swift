@@ -132,7 +132,34 @@ struct ClaudeCLI: LLMBackend {
         return try JSONSerialization.data(withJSONObject: message) + Data("\n".utf8)
     }
 
-    func listModels() async -> [String] { [] }
+    func listModels() async -> [String] { await listChoices().map(\.id) }
+
+    /// 問 Claude Code 自己有哪些模型（R179）：stream-json 的 initialize 回應裡有 models，不送提示詞、不花額度，約 1 秒。
+    /// 每次都問，Claude Code 更新後清單就跟著換。不跑使用者的 hooks（打開選單不是在用它工作）
+    func listChoices() async -> [LLMModelChoice] {
+        guard let exe = Paths.findTool("claude"), let dir = try? Paths.makeTempDirectory() else { return [] }
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let args = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence",
+                    "--tools", "", "--strict-mcp-config", "--settings", #"{"disableAllHooks":true}"#]
+        let request = #"{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}"# + "\n"
+        guard let result = try? await Subprocess(exe, args, directory: dir).run(input: Data(request.utf8), timeout: 30) else { return [] }
+        return Self.choices(String(decoding: result.stdout, as: UTF8.self))
+    }
+
+    /// control_response 那一行的 models：value 是 --model 收的代號（opus、sonnet 這種會一直指到最新的），overflow 是較舊的，
+    /// 不是的就是 Claude Code 自己主推的，當成建議（都沒標 overflow 時分不出來，不建議）。default 不列：留空就是預設
+    nonisolated static func choices(_ output: String) -> [LLMModelChoice] {
+        for line in output.split(separator: "\n") where line.contains("\"control_response\"") {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+                  let models = ((object["response"] as? [String: Any])?["response"] as? [String: Any])?["models"] as? [[String: Any]] else { continue }
+            let marksOlder = models.contains { $0["overflow"] as? Bool == true }
+            return models.compactMap { model in
+                guard let id = model["value"] as? String, !id.isEmpty, id != "default" else { return nil }
+                return LLMModelChoice(id: id, name: model["displayName"] as? String ?? id, recommended: marksOlder && model["overflow"] as? Bool != true)
+            }
+        }
+        return []
+    }
 }
 
 struct CodexCLI: LLMBackend {
@@ -203,7 +230,26 @@ struct CodexCLI: LLMBackend {
             : String(localized: "Codex 預設的模型 \(model) 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。")
     }
 
-    func listModels() async -> [String] { [] }
+    func listModels() async -> [String] { await listChoices().map(\.id) }
+
+    /// 問 Codex 自己有哪些模型（R179）：`codex debug models` 印出目前的模型目錄（需要時 Codex 自己更新），不花額度
+    func listChoices() async -> [LLMModelChoice] {
+        guard let tool = Paths.locateTool("codex"),
+              let result = try? await Subprocess(tool.url, ["debug", "models"], environment: tool.environment,
+                                                 directory: FileManager.default.temporaryDirectory).run(timeout: 30),
+              result.succeeded else { return [] }
+        return Self.choices(result.stdout)
+    }
+
+    /// 只列 visibility 是 list 的（hide 是 Codex 自己用的、收起來的舊模型），順序照 Codex 的
+    nonisolated static func choices(_ output: Data) -> [LLMModelChoice] {
+        guard let object = try? JSONSerialization.jsonObject(with: output) as? [String: Any],
+              let models = object["models"] as? [[String: Any]] else { return [] }
+        return models.compactMap { model in
+            guard let id = model["slug"] as? String, !id.isEmpty, model["visibility"] as? String == "list" else { return nil }
+            return LLMModelChoice(id: id, name: model["display_name"] as? String ?? id)
+        }
+    }
 }
 
 /// Antigravity CLI（agy，R121、design §95）。agy 是會自己讀寫檔案、執行指令的代理：每次用 --settings 帶只在這次有效的設定，

@@ -663,6 +663,14 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 - 選了 claude、codex 卻找不到（R35.4）：「這台 Mac 找不到 claude。沒有在用 Claude Code 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」」（codex 同樣的寫法；有 Claude 桌面版時見 §37.3）。
 - DEBUG：啟動參數 `-debugNoCLI YES` 當成找不到 claude、codex（在裝了 CLI 的電腦上測）；`-llmProvider ""` 當成沒選過（設定跟使用者的拾音共用，不能刪使用者的設定）。
 
+### 19.7 CLI 的模型清單（R179，2026-12-25，先做 Mac）
+
+- 設定頁「選擇」用 `LLMClient.listModelChoices`（代號、名稱、建議）。每次打開都重新問；問的時候先顯示上次的，問不到留著上次的。
+- Claude Code（2.1.357 實測，約 1 秒）：沒有列模型的子指令。用 `claude -p --input-format stream-json --output-format stream-json --verbose`，stdin 送一行 `{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}` 就關掉；`control_response` 裡的 `models` 有 `value`（`--model` 收的）、`displayName`、`overflow`（較舊的）。不送提示詞，不花額度。`opus`、`sonnet` 這種代號一直指到最新的，選了之後新版出來不用改。`default` 不列（留空就是預設）。加 `disableAllHooks`，打開選單不會跑使用者的 hooks。
+- Codex（0.179.0 實測，約 0.2 秒）：`codex debug models` 印出模型目錄（JSON），要更新時 Codex 自己更新。只列 `visibility` 是 `list` 的，用 `slug` 當代號。
+- Antigravity：`agy models`（§95.3）。
+- 前兩個都不是官方文件寫的介面：改版後讀不到時清單是空的，顯示「取得不到模型清單，可以直接輸入模型名稱。」，整理不受影響。
+
 ## 20. 穩定性修正（3.4.1，R18）
 
 ### 20.1 外部程式提早結束（R18.1）
@@ -976,7 +984,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
 - DEBUG：沒加 `-debugRealKeychain` 時，`set`、`delete` 也只改記憶體裡的 key（以前會寫進、刪掉使用者真的鑰匙圈）。`shiyinctl keychainsim <account> denied|duplicate|-` 模擬鑰匙圈回「拒絕」「已經有舊的」，`keychainreads` 讀實際查鑰匙圈的次數，`settingsaction pickmodel|savekey <key>` 等於在設定頁按「選擇」「儲存 key」。
 - `Keychain.get` 保留（`try? read`），只給不需要分辨原因的地方用。送出請求的地方（四個 API 的 `generateJSON`、OpenAI 相容 API 的請求和模型清單）改用 `try read`：讀不到就丟出上面的錯誤，OpenAI 相容 API 不會改成不帶 key 送出。
 - `Keychain.set(account, value) throws`：先刪舊的再新增（照舊）。新增回傳 `errSecDuplicateItem`（舊的刪不掉，通常是舊版拾音存的、macOS 不讓這一版刪）丟出：「鑰匙圈裡已經有舊的 key，macOS 沒有讓拾音取代它。請打開「鑰匙圈存取」，刪除「拾音 API key（account）」後再存一次。」其他錯誤：「沒辦法把 API key 存進鑰匙圈（錯誤 N）」。設定頁、引導在輸入框下面用紅字顯示，輸入框的內容留著。
-- 設定頁：`load()` 不再取模型清單。模型欄旁邊一律有「選擇」按鈕（API 整理工具有存 key、OpenAI 相容 API 有網址時）；按下去打開彈出視窗，清單還沒取過就先取（「正在取得模型清單…」），取完列出來，點一個就填進模型欄。取之前先 `Keychain.read`：被拒絕就在彈出視窗裡顯示錯誤，不再呼叫 `listModels`（不然會再問一次）。取不到清單：「取得不到模型清單，可以直接輸入模型名稱。」存好 key、改了網址時清掉舊清單；存好 key 時先在背景取（記憶體裡已經有新的 key，不會查鑰匙圈）。
+- 設定頁：`load()` 不再取模型清單。模型欄旁邊一律有「選擇」按鈕（API 整理工具有存 key、OpenAI 相容 API 有網址時）；按下去打開彈出視窗，每次打開都重新取（R179：第一次顯示「正在取得模型清單…」，之後先顯示上次的，取到再換；沒取到留著上次的），取完列出來，點一個就填進模型欄。取之前先 `Keychain.read`：被拒絕就在彈出視窗裡顯示錯誤，不再呼叫 `listModels`（不然會再問一次）。取不到清單：「取得不到模型清單，可以直接輸入模型名稱。」存好 key、改了網址時清掉舊清單；存好 key 時先在背景取（記憶體裡已經有新的 key，不會查鑰匙圈）。
 
 ### 22.2 工具列（R21.5）
 

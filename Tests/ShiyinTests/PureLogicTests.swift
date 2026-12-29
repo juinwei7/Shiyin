@@ -221,4 +221,25 @@ final class PureLogicTests: XCTestCase {
         XCTAssertEqual(parse(#"{"event":"result","result":{"status":"CANCELLED","error":""}}"#).error, "CANCELLED")
         XCTAssertNil(parse("").output)
     }
+
+    // MARK: Claude Code、Codex 的模型清單（R179）
+
+    func testClaudeModelChoicesComeFromTheInitializeResponse() {
+        let output = #"{"type":"system","subtype":"hook_started"}"# + "\n"
+            + #"{"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[{"value":"default","displayName":"Default"},{"value":"opus","displayName":"Opus 5.6"},{"value":"claude-opus-5-5","displayName":"Opus 5.5","overflow":true},{"value":"x"}]}}}"# + "\n"
+        XCTAssertEqual(ClaudeCLI.choices(output), [LLMModelChoice(id: "opus", name: "Opus 5.6", recommended: true),
+                                                   LLMModelChoice(id: "claude-opus-5-5", name: "Opus 5.5"),
+                                                   LLMModelChoice(id: "x", name: "x", recommended: true)])
+        // 沒標哪些較舊：不分建議
+        XCTAssertEqual(ClaudeCLI.choices(#"{"type":"control_response","response":{"response":{"models":[{"value":"opus","displayName":"Opus"}]}}}"#),
+                       [LLMModelChoice(id: "opus", name: "Opus")])
+        XCTAssertTrue(ClaudeCLI.choices(#"{"type":"control_response","response":{"subtype":"error"}}"#).isEmpty)   // 舊版沒有清單
+        XCTAssertTrue(ClaudeCLI.choices("").isEmpty)
+    }
+
+    func testCodexModelChoicesSkipHiddenModels() {
+        let output = #"{"models":[{"slug":"gpt-b","display_name":"GPT-B","visibility":"list"},{"slug":"gpt-hidden","display_name":"H","visibility":"hide"},{"slug":"gpt-a","visibility":"list"}]}"#
+        XCTAssertEqual(CodexCLI.choices(Data(output.utf8)), [LLMModelChoice(id: "gpt-b", name: "GPT-B"), LLMModelChoice(id: "gpt-a", name: "gpt-a")])
+        XCTAssertTrue(CodexCLI.choices(Data("error: unrecognized subcommand".utf8)).isEmpty)
+    }
 }
