@@ -490,6 +490,20 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
     }
 }
 
+/// <summary>問 CLI 有哪些模型時共用的：看不懂、執行不了都當成沒有清單，設定頁照舊可以自己輸入（R179.3）</summary>
+static class ModelList
+{
+    internal static bool CannotRun(Exception e) => e is IOException or UnauthorizedAccessException or TimeoutException or OperationCanceledException
+        or System.ComponentModel.Win32Exception or InvalidOperationException;
+
+    internal static JsonObject? Object(string json)
+    {
+        try { return JsonNode.Parse(json) as JsonObject; } catch (JsonException) { return null; }
+    }
+
+    internal static string? Text(JsonNode? node) => node is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+}
+
 /// <summary>claude CLI（M§8.4）。工作目錄是一個空的暫存資料夾：不會讀到任何專案的 CLAUDE.md，用完就刪</summary>
 public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
 {
@@ -591,7 +605,45 @@ public sealed class ClaudeCli(LLMClient client, string model) : ILLMBackend
         finally { TempDirectory.Delete(dir); }
     }
 
-    public Task<List<string>> ListModels(CancellationToken cancel) => Task.FromResult(new List<string>());
+    public async Task<List<string>> ListModels(CancellationToken cancel) => [.. (await ListChoices(cancel)).Select(c => c.Id)];
+
+    /// <summary>問 Claude Code 自己有哪些模型的參數（R179、M§19.7，同 Mac）：不給工具、不連 MCP、不跑使用者的 hooks（打開選單不是在用它工作）</summary>
+    internal static readonly string[] ModelArguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+        "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--settings", """{"disableAllHooks":true}"""];
+
+    /// <summary>stream-json 的 initialize：回應裡有 models，不送提示詞、不花額度</summary>
+    internal const string ModelRequest = """{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}""" + "\n";
+
+    public async Task<List<LLMModelChoice>> ListChoices(CancellationToken cancel)
+    {
+        if (client.Tools.Find("claude") is not { } tool) return [];
+        string? dir = null;
+        try
+        {
+            dir = TempDirectory.Create();
+            var result = await client.Runner.Run(tool, ModelArguments, ModelRequest, dir, TimeSpan.FromSeconds(30), cancel);
+            return Choices(result.Stdout);
+        }
+        catch (Exception e) when (ModelList.CannotRun(e)) { return []; }
+        finally { if (dir is not null) TempDirectory.Delete(dir); }
+    }
+
+    /// <summary>control_response 那一行的 models：value 是 --model 收的代號（opus、sonnet 這種會一直指到最新的），overflow 是較舊的，
+    /// 不是的就是 Claude Code 自己主推的，當成建議（都沒標 overflow 時分不出來，不建議）。default 不列：留空就是預設</summary>
+    internal static List<LLMModelChoice> Choices(string output)
+    {
+        foreach (var line in output.Split('\n'))
+        {
+            if (!line.Contains("\"control_response\"") || ModelList.Object(line) is not { } obj) continue;
+            if (((obj["response"] as JsonObject)?["response"] as JsonObject)?["models"] is not JsonArray models) continue;
+            static bool Older(JsonObject m) => m["overflow"]?.GetValueKind() == JsonValueKind.True;
+            var all = models.OfType<JsonObject>().ToList();
+            var marksOlder = all.Any(Older);
+            return [.. all.Select(m => (Id: ModelList.Text(m["value"]), Model: m)).Where(x => x.Id is { Length: > 0 } and not "default")
+                .Select(x => new LLMModelChoice(x.Id!, ModelList.Text(x.Model["displayName"]) ?? x.Id!, marksOlder && !Older(x.Model)))];
+        }
+        return [];
+    }
 }
 
 /// <summary>codex CLI（M§8.4）：沒有獨立的系統提示詞參數，放在使用者提示詞前面</summary>
@@ -662,7 +714,25 @@ sealed class CodexCli(LLMClient client, string model) : ILLMBackend
         ? L.F("模型 %@ 不能用 ChatGPT 帳號登入的 Codex 使用。請到設定 → 整理工具換一個模型（在終端機執行 codex、輸入「/model」可以看到能用的），或留空用預設。", model)
         : L.F("Codex 預設的模型 %@ 不能用 ChatGPT 帳號登入使用。請到設定 → 整理工具的「模型」填一個帳號能用的模型（在終端機執行 codex、輸入「/model」可以看到）。", model);
 
-    public Task<List<string>> ListModels(CancellationToken cancel) => Task.FromResult(new List<string>());
+    public async Task<List<string>> ListModels(CancellationToken cancel) => [.. (await ListChoices(cancel)).Select(c => c.Id)];
+
+    /// <summary>問 Codex 自己有哪些模型（R179、M§19.7，同 Mac）：codex debug models 印出目前的模型目錄（需要時 Codex 自己更新），不花額度</summary>
+    public async Task<List<LLMModelChoice>> ListChoices(CancellationToken cancel)
+    {
+        if (client.Tools.Find("codex") is not { } tool) return [];
+        try
+        {
+            var result = await client.Runner.Run(tool, ["debug", "models"], null, Path.GetTempPath(), TimeSpan.FromSeconds(30), cancel);
+            return result.Succeeded ? Choices(result.Stdout) : [];
+        }
+        catch (Exception e) when (ModelList.CannotRun(e)) { return []; }
+    }
+
+    /// <summary>只列 visibility 是 list 的（hide 是 Codex 自己用的、收起來的舊模型），順序照 Codex 的</summary>
+    internal static List<LLMModelChoice> Choices(string output) =>
+        ModelList.Object(output)?["models"] is not JsonArray models ? []
+            : [.. models.OfType<JsonObject>().Where(m => ModelList.Text(m["visibility"]) == "list" && ModelList.Text(m["slug"]) is { Length: > 0 })
+                .Select(m => new LLMModelChoice(ModelList.Text(m["slug"])!, ModelList.Text(m["display_name"]) ?? ModelList.Text(m["slug"])!))];
 }
 
 /// <summary>

@@ -489,21 +489,30 @@ public sealed class SettingsWindow : Window
             {
                 LLMProvider.OpenAICompatible => OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is not null,
                 LLMProvider.Enterprise => host.Enterprise.IsSignedIn,
-                // agy 的模型清單問它自己（agy models，R121.6）
-                LLMProvider.Antigravity => S.HasTool("agy"),
+                // CLI 的模型清單問它自己（R121.6、R179）
+                LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity => S.HasTool(provider.CliName()!),
                 _ => provider.UsesApiKey() && host.Keys.Exists(provider.KeyAccount()),
             };
             if (canList)
             {
-                var pick = new DropDownButton { Content = L.T("選擇"), VerticalAlignment = VerticalAlignment.Bottom };
-                var menu = new MenuFlyout();
-                menu.Items.Add(new MenuFlyoutItem { Text = L.T("正在取得模型清單…"), IsEnabled = false });
-                pick.Flyout = menu;
+                var pick = new DropDownButton { Content = L.T("選擇"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
+                var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
+                void Header(string text) => menu.Items.Add(new MenuFlyoutItem { Text = text, IsEnabled = false });
+                Header(L.T("正在取得模型清單…"));
+                pick.Flyout = MenuLook.Apply(menu);
+                // 每次打開都重新問（R179.2），問的時候先顯示上次的。連開兩次時只用最後一次問到的；這次沒問到就留著上次的，
+                // 一樣的也不重畫（鍵盤正停在哪一項會跳掉）。換整理工具、網址、key 會重畫整頁，清單跟著清掉
+                int request = 0;
+                List<LLMModelChoice> shown = [];
                 menu.Opening += async (_, _) =>
                 {
+                    var mine = ++request;
+                    // 還沒問到過（含上次問不到）：從「正在取得」開始，不要先看到上次的「取得不到」
+                    if (shown.Count == 0) { menu.Items.Clear(); Header(L.T("正在取得模型清單…")); }
+                    MenuLook.Apply(menu);
                     // 事件裡的 async 同 async void：沒接到的例外會直接結束 app。拿不到就照「取得不到模型清單」顯示
-                    List<string> models;
-                    try { models = await host.Llm.ListModels(provider, CancellationToken.None); }
+                    List<LLMModelChoice> models;
+                    try { models = await host.Llm.ListModelChoices(provider, CancellationToken.None); }
                     catch (Exception e)
                     {
                         Log.Error($"list models failed: {e.GetType().Name}");
@@ -511,12 +520,27 @@ public sealed class SettingsWindow : Window
                     }
                     Ui.Guard(() =>
                     {
+                        if (mine != request || (shown.Count > 0 && (models.Count == 0 || models.SequenceEqual(shown)))) return;
+                        shown = models;
                         menu.Items.Clear();
-                        if (models.Count == 0) menu.Items.Add(new MenuFlyoutItem { Text = L.T("取得不到模型清單，可以直接輸入模型名稱。"), IsEnabled = false });
-                        foreach (var name in models) menu.Items.Add(Ui.Item(name, () => model.Text = name));
+                        if (models.Count == 0) Header(L.T("取得不到模型清單，可以直接輸入模型名稱。"));
+                        // 顯示名稱，右邊是代號（快捷鍵的位置）；選了填代號
+                        void Add(LLMModelChoice choice)
+                        {
+                            var item = Ui.Item(choice.Name, () => model.Text = choice.Id);
+                            menu.Items.Add(choice.Name == choice.Id ? item : MenuLook.Hint(item, choice.Id));
+                        }
+                        // Claude Code 主推的列在「建議」，下面的「其他」不重複列（R179.1）
+                        List<LLMModelChoice> suggested = [.. models.Where(m => m.Recommended)], others = [.. models.Where(m => !m.Recommended)];
+                        if (suggested.Count > 0) Header(L.T("建議"));
+                        suggested.ForEach(Add);
+                        if (suggested.Count > 0 && others.Count > 0) { menu.Items.Add(new MenuFlyoutSeparator()); Header(L.T("其他")); }
+                        others.ForEach(Add);
+                        MenuLook.Apply(menu);
                     });
                 };
-                column.Children.Add(Ui.Bar(null, model, pick));
+                // 左邊那一格是空的、間距照算：用 pick 自己的外距，「模型」才跟上下對齊
+                column.Children.Add(Ui.Bar(null, model, pick, spacing: 0));
             }
             else column.Children.Add(model);
         }

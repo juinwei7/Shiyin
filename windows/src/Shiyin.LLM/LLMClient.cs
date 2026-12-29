@@ -334,7 +334,14 @@ public interface ILLMBackend
 
     /// <summary>可用的模型，給設定頁選；不支援或失敗回空陣列</summary>
     Task<List<string>> ListModels(CancellationToken cancel);
+
+    /// <summary>同 ListModels，帶名稱和建議：Claude Code、Codex 有（R179），其他的名稱就是代號</summary>
+    async Task<List<LLMModelChoice>> ListChoices(CancellationToken cancel) =>
+        [.. (await ListModels(cancel)).Select(id => new LLMModelChoice(id, id))];
 }
+
+/// <summary>設定頁「選擇」的一個模型（同 Mac 的 LLMModelChoice）：Id 是送給整理工具的代號，Name 是顯示的名稱（沒有另外的名稱就同 Id）</summary>
+public sealed record LLMModelChoice(string Id, string Name, bool Recommended = false);
 
 /// <summary>
 /// 這次請求是哪一場會議的哪一種工作（R136.11、M§109.7；同 Mac 的 LLMUse）：送到拾音雲端、公司的伺服器時帶在標頭
@@ -435,6 +442,10 @@ public sealed class LLMClient(IKeyStore keys, IToolLocator tools, ProcessRunner 
 
     public Task<List<string>> ListModels(LLMProvider provider, CancellationToken cancel) =>
         Backend(provider, "")?.ListModels(cancel) ?? Task.FromResult(new List<string>());
+
+    /// <summary>同 ListModels，帶名稱和建議（R179）</summary>
+    public Task<List<LLMModelChoice>> ListModelChoices(LLMProvider provider, CancellationToken cancel) =>
+        Backend(provider, "")?.ListChoices(cancel) ?? Task.FromResult(new List<LLMModelChoice>());
 
     /// <summary>公司在後台設定的模型（R51.1）；取不到是 null</summary>
     public Task<List<EnterpriseModel>?> EnterpriseModels(CancellationToken cancel) => new EnterpriseApi(this, "").Models(cancel);

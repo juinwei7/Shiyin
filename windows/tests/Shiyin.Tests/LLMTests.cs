@@ -861,6 +861,66 @@ public sealed class LLMTests : IDisposable
         Assert.Empty(await Client().ListModels(LLMProvider.Antigravity, Deadline));
     }
 
+    // MARK: Claude Code、Codex 的模型清單（R179，同 Mac 的 PureLogicTests）
+
+    [Fact]
+    public void ClaudeModelChoicesComeFromTheInitializeResponse()
+    {
+        const string output = """
+            {"type":"system","subtype":"hook_started"}
+            {"type":"control_response","response":{"subtype":"success","request_id":"models","response":{"models":[{"value":"default","displayName":"Default"},{"value":"opus","displayName":"Opus 5.6"},{"value":"claude-opus-5-5","displayName":"Opus 5.5","overflow":true},{"value":"x"}]}}}
+            """;
+        Assert.Equal([new("opus", "Opus 5.6", true), new("claude-opus-5-5", "Opus 5.5"), new("x", "x", true)], ClaudeCli.Choices(output.Replace("\n", "\r\n")));
+        // 沒標哪些較舊：不分建議
+        Assert.Equal([new LLMModelChoice("opus", "Opus")],
+            ClaudeCli.Choices("""{"type":"control_response","response":{"response":{"models":[{"value":"opus","displayName":"Opus"}]}}}"""));
+        // 舊版沒有清單、格式變了、截斷
+        foreach (var bad in new[] { """{"type":"control_response","response":{"subtype":"error"}}""", """{"type":"control_response","response":[]}""",
+                                    """{"type":"control_response","response":{"response":{"models":{"a":1}}}}""", """{"type":"control_response","resp""", "" })
+            Assert.Empty(ClaudeCli.Choices(bad));
+    }
+
+    [Fact]
+    public void CodexModelChoicesSkipHiddenModels()
+    {
+        Assert.Equal([new("gpt-b", "GPT-B"), new("gpt-a", "gpt-a")], CodexCli.Choices(
+            """{"models":[{"slug":"gpt-b","display_name":"GPT-B","visibility":"list"},{"slug":"gpt-hidden","display_name":"H","visibility":"hide"},{"slug":"gpt-a","visibility":"list"},{"slug":7,"visibility":"list"}]}"""));
+        foreach (var bad in new[] { "error: unrecognized subcommand", "[]", """{"models":null}""", "" }) Assert.Empty(CodexCli.Choices(bad));
+    }
+
+    /// <summary>真的跑一次假的 claude、codex：參數、stdin 同 Mac；結束代碼不是 0、沒有安裝都是空的</summary>
+    [Fact]
+    public async Task CliModelListsAskTheTool()
+    {
+        if (OperatingSystem.IsWindows()) Assert.Skip("假的 CLI 是 sh 腳本，只在有 /bin/sh 的機器跑");
+        var dir = TempDirectory.Create();
+        try
+        {
+            var log = Path.Combine(dir, "log");
+            async Task<LLMClient> Tool(string body)
+            {
+                var script = Path.Combine(dir, $"tool-{Guid.NewGuid():N}");
+                await File.WriteAllTextAsync(script, "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '" + log + "'\n[ \"$1\" = debug ] || cat > '" + log + ".stdin'\n" + body + "\n");
+                File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                return new LLMClient(new MemoryKeys([]), new FixedTool(script), new ProcessRunner(), http);
+            }
+            var claude = await Tool("""echo '{"type":"control_response","response":{"response":{"models":[{"value":"opus","displayName":"Opus 5.6"}]}}}'""");
+            Assert.Equal([new LLMModelChoice("opus", "Opus 5.6")], await claude.ListModelChoices(LLMProvider.Claude, Deadline));
+            Assert.Equal(["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--no-session-persistence", "--tools", "",
+                "--strict-mcp-config", "--settings", """{"disableAllHooks":true}"""], (await File.ReadAllTextAsync(log)).Split('\n')[..^1]);
+            Assert.Equal("""{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}""" + "\n", await File.ReadAllTextAsync(log + ".stdin"));
+            Assert.Equal(["opus"], await claude.ListModels(LLMProvider.Claude, Deadline));
+            var codex = await Tool("""echo '{"models":[{"slug":"gpt-b","display_name":"GPT-B","visibility":"list"}]}'""");
+            Assert.Equal([new LLMModelChoice("gpt-b", "GPT-B")], await codex.ListModelChoices(LLMProvider.Codex, Deadline));
+            Assert.Equal(["debug", "models"], (await File.ReadAllTextAsync(log)).Split('\n')[..^1]);
+            var failing = await Tool("""echo '{"models":[{"slug":"gpt-b","visibility":"list"}]}'; exit 2""");
+            Assert.Empty(await failing.ListModelChoices(LLMProvider.Codex, Deadline));
+        }
+        finally { TempDirectory.Delete(dir); }
+        Assert.Empty(await Client().ListModelChoices(LLMProvider.Claude, Deadline));
+        Assert.Empty(await Client().ListModelChoices(LLMProvider.Codex, Deadline));
+    }
+
     static string MeetingNotesSchema => Model.MeetingNotes.JsonSchema;
 
     sealed class FixedTool(string path) : IToolLocator

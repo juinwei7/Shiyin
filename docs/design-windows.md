@@ -1825,3 +1825,10 @@ Mac 同一天的審查對照過來，加上只有 Windows 有的問題。
 - 測試：判斷表；換過去、額度不夠時這台電腦接著轉、重開後照樣在雲端、改回這台電腦之後重開不會又去雲端、之前改在這台電腦重試的照樣換得過去、剛好轉完（`EnterpriseTests.CloudSpeed.cs`、`CloudSpeedTests.cs`）；引導「先不用」的兩種情況；介面文字 `l10n.py windows-check`。
 - 虛擬機：`fake-cloud-server.py`（多 `freePlan`、`limits`，`--max-meeting <分鐘>`、`--minutes-left <分鐘>`、`--reserved <分鐘>` 模擬別台正在轉、把額度佔走）、`--set cloudSpeedMinutes=<分鐘>` 把 15 分鐘的門檻改短（只在 DEBUG）；看沒登入、登入中、額度不夠、換過去、「改在這台電腦轉錄」、深淺色、中英文、窄視窗。控制通道 `cloudspeedrow <會議 id>`（那一行現在的樣子、剩餘時間、payload）、`cloudspeed <會議 id> [信箱]`（同按按鈕；信箱給假雲端的登入）、`cloudspeedno <會議 id>`（不用、知道了）。
 
+### 11.96 CLI 的模型清單（R179，M§19.7）
+
+- 問法、讀法同 Mac：`ClaudeCli.Choices`（stream-json 的 `initialize`）、`CodexCli.Choices`（`codex debug models`）。清單是 `LLMModelChoice`（代號、名稱、建議），`ILLMBackend.ListChoices` 預設用 `ListModels` 的代號當名稱，Antigravity、API、公司伺服器照舊。逾時 30 秒；執行不了、結束代碼不是 0（Codex）、看不懂都是空的，照舊可以自己輸入。
+- 選單（`SettingsWindow`）：名稱在左、代號在右（快捷鍵的位置，`MenuLook.Hint`），名稱同代號時只寫一次。有建議時分「建議」「其他」兩段。每次打開重新問、先顯示上次的（還沒問到過、上次問不到時從「正在取得模型清單…」開始）；連開兩次只用最後一次的；沒問到或跟上次一樣就不重畫。開在按鈕下面、靠右對齊，放不下時 WinUI 自己換位置。清單跟著那一頁，換整理工具、網址、key 會重畫整頁、從頭問。
+- 有沒有「選擇」：找得到那個 CLI（`HasTool`，含 Codex 桌面版附的）才有。
+- 測試：`LLMTests.ClaudeModelChoicesComeFromTheInitializeResponse`、`CodexModelChoicesSkipHiddenModels`、`CliModelListsAskTheTool`（假的腳本：參數、stdin、結束代碼不是 0、沒有安裝）。
+- 虛擬機（2026-12-29，官方的 arm64 原檔）：Codex 0.180.0 沒登入也列得出 12 個、隱藏的 3 個不列，約 0.8 秒；Claude Code 2.1.358 沒登入時只有 Opus、Fable、Sonnet、Haiku，不分建議。登入後的清單用假的 `claude.exe` 重播：分兩段、選了填代號並存起來；很慢、問不到、上次問不到再打開、換成 Codex 再換回來、深淺色、英文。

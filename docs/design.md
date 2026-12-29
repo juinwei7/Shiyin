@@ -663,11 +663,11 @@ whisper.cpp 內建的 VAD 會把小聲、遠處的說話當成安靜跳過，漏
 - 選了 claude、codex 卻找不到（R35.4）：「這台 Mac 找不到 claude。沒有在用 Claude Code 的話，請到設定 → 整理工具改用 API（填 API key）或選「不整理」」（codex 同樣的寫法；有 Claude 桌面版時見 §37.3）。
 - DEBUG：啟動參數 `-debugNoCLI YES` 當成找不到 claude、codex（在裝了 CLI 的電腦上測）；`-llmProvider ""` 當成沒選過（設定跟使用者的拾音共用，不能刪使用者的設定）。
 
-### 19.7 CLI 的模型清單（R179，GitHub PR #78，先做 Mac）
+### 19.7 CLI 的模型清單（R179，GitHub PR #78；Windows 在 design-windows §11.96）
 
 - 設定頁「選擇」用 `LLMClient.listModelChoices`（代號、名稱、建議）。每次打開都重新問；問的時候先顯示上次的，問不到留著上次的。
 - Claude Code（2.1.357 實測，約 1 秒）：沒有列模型的子指令。用 `claude -p --input-format stream-json --output-format stream-json --verbose`，stdin 送一行 `{"type":"control_request","request_id":"models","request":{"subtype":"initialize"}}` 就關掉；`control_response` 裡的 `models` 有 `value`（`--model` 收的）、`displayName`、`overflow`（較舊的）。不送提示詞，不花額度。`opus`、`sonnet` 這種代號一直指到最新的，選了之後新版出來不用改。`default` 不列（留空就是預設）。加 `disableAllHooks`，打開選單不會跑使用者的 hooks。
-- Codex（0.179.0 實測，約 0.2 秒）：`codex debug models` 印出模型目錄（JSON），要更新時 Codex 自己更新。只列 `visibility` 是 `list` 的，用 `slug` 當代號。
+- Codex（0.179.0、0.180.0 實測；約 0.2 秒，第一次要下載目錄、約 6 秒）：`codex debug models` 印出模型目錄（JSON），要更新時 Codex 自己更新。只列 `visibility` 是 `list` 的，用 `slug` 當代號。
 - Antigravity：`agy models`（§95.3）。
 - 前兩個都不是官方文件寫的介面：改版後讀不到時清單是空的，顯示「取得不到模型清單，可以直接輸入模型名稱。」，整理不受影響。
 
