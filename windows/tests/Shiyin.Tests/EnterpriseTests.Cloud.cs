@@ -233,6 +233,45 @@ public sealed partial class EnterpriseTests
         Assert.True(company.CloudAvailable);   // 沒有 --set cloudServerURL 也開放（R136.12）
     }
 
+    /// <summary>
+    /// 登入的路上被擋（飯店網路回一頁網頁，D299）：說明照要登入的那台寫，不是照存著的帳號。雲端的網址是內建的，不說「這個網址不是拾音的企業伺服器」
+    /// </summary>
+    [Fact]
+    public async Task BlockedSignInTellsWhichServer()
+    {
+        const string busy = "拾音雲端忙碌中，請稍後再試", wrong = "這個網址不是拾音的企業伺服器";
+        var probe = NetworkStatus.Probe;
+        NetworkStatus.Probe = () => false;
+        try
+        {
+            fake.Cloud = true;
+            using var company = new FakeEnterprise { Blocked = 403 };
+            async Task Check(EnterpriseServer server, string at)
+            {
+                async Task<string> Message(Func<Task> work) => $"{at}：{(await Assert.ThrowsAsync<EnterpriseException>(work)).Message}";
+                foreach (var status in new[] { 200, 401, 403 })
+                {
+                    (fake.Blocked, company.Blocked) = (status, status);
+                    (fake.BlockedOnly, company.BlockedOnly) = (null, null);
+                    Assert.Equal($"{at}：{busy}", await Message(() => server.FetchInfo(new Uri(fake.Server.Url + "/"))));
+                    Assert.Equal($"{at}：{wrong}", await Message(() => server.FetchInfo(new Uri(company.Server.Url + "/"))));
+                    // info 通、換 token 被擋
+                    fake.BlockedOnly = company.BlockedOnly = (_, path) => path == "/api/v1/auth/token";
+                    Assert.Equal($"{at}：{busy}", await Message(() => server.DebugDevSignIn(fake.Server.Url, "amy@example.com")));
+                    Assert.Equal($"{at}：{(status == 200 ? wrong : $"企業伺服器回傳錯誤（HTTP {status}）")}",
+                        await Message(() => server.DebugDevSignIn(company.Server.Url, "amy@example.com")));
+                }
+                (fake.Blocked, company.Blocked) = (null, null);
+            }
+            var server = CloudServer();
+            await Check(server, "還沒登入");
+            await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+            await Check(server, "已經登入雲端");
+            Assert.True(server.IsSignedIn);
+        }
+        finally { NetworkStatus.Probe = probe; }
+    }
+
     /// <summary>雲端的帳號、方案、用量（M§109.3）：30 秒內不重拿；換工作區之後請求帶 X-Shiyin-Workspace；不是成員了改用預設再送一次；登出清掉</summary>
     [Fact]
     public async Task CloudAccountAndWorkspaces()
@@ -264,7 +303,7 @@ public sealed partial class EnterpriseTests
         Assert.Null(server.CloudAccount);
     }
 
-    /// <summary>403 只有 kind 是 forbidden（或沒有 kind）才登出（D221）：額度用完、密碼不對、只能看照常回錯誤</summary>
+    /// <summary>403 只有 kind 是 forbidden 才登出（D221；沒有 kind 的見 BlockedNetworkKeepsTheLogin）：額度用完、密碼不對、只能看照常回錯誤</summary>
     [Fact]
     public async Task OnlyForbiddenSignsOut()
     {

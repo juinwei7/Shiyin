@@ -77,6 +77,43 @@ final class PlaybackFollowTests: ShiyinTestCase {
         XCTAssertTrue(play(22), "上一句看得到")
     }
 
+    /// 還沒播過也一樣：搜尋結果點進來（換了位置、沒在播），那一句露出來過，捲到別的地方看，按播放不拉走
+    func testFirstPlayAfterSeekWhilePaused() {
+        // 換位置的時候還沒捲到，之後才露出來
+        XCTAssertFalse(play(30, jumped: true, on: false))
+        screen = 28...32
+        follow.seen(30)
+        screen = 60...65
+        XCTAssertFalse(play(30), "同一句，看不看得到由捲動那邊記")
+        follow.looked(isShown: false)
+        XCTAssertFalse(play(31))
+        XCTAssertTrue(follow.away)
+
+        // 換過去的時候就在畫面上
+        follow = PlaybackFollow()
+        screen = 28...32
+        XCTAssertFalse(play(30, jumped: true, on: false))
+        screen = 60...65
+        XCTAssertFalse(play(30))
+        XCTAssertFalse(play(31))
+        XCTAssertTrue(follow.away)
+
+        // 停在那一句沒捲開：照樣跟
+        follow = PlaybackFollow()
+        screen = 28...32
+        XCTAssertFalse(play(30, jumped: true, on: false))
+        XCTAssertFalse(play(30))
+        XCTAssertTrue(play(31))
+        XCTAssertFalse(follow.away)
+    }
+
+    /// 暫停著，從別的分頁切回來：清單從最上面開始，那一句沒露出來過，不是使用者捲走的，按播放就捲過去
+    func testPlayAfterComingBackToTheTab() {
+        XCTAssertFalse(play(30, jumped: true, on: false))
+        XCTAssertTrue(play(30))
+        XCTAssertFalse(follow.away)
+    }
+
     /// 暫停、捲走、再按播放：是同一句，看不看得到由捲動那邊記
     func testPauseAndResume() {
         _ = play(3)

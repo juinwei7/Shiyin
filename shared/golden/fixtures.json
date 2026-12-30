@@ -3997,6 +3997,10 @@
    },
    {
     "status": 401,
+    "body": {}
+   },
+   {
+    "status": 401,
     "body": {
      "error": {
       "kind": "unauthorized",

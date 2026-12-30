@@ -380,7 +380,8 @@ final class EnterpriseServer {
             func named(_ company: @autoclosure () -> String, cloud cloudText: @autoclosure () -> String) -> String { cloud ? cloudText() : company() }
             switch self {
             case .invalidURL: return String(localized: "網址不對：要以 https:// 開頭，例如 https://shiyin.example.com")
-            case .notShiyin: return String(localized: "這個網址不是拾音的企業伺服器")
+            // 雲端的網址是內建的，不會是使用者打錯：回的東西不對就是路上被攔了（D299）
+            case .notShiyin: return named(String(localized: "這個網址不是拾音的企業伺服器"), cloud: EnterpriseServer.cloudBusy)
             case .serverTooOld: return named(String(localized: "企業伺服器的版本太舊，請通知公司的管理者更新"), cloud: EnterpriseServer.cloudBusy)
             case .appTooOld: return String(localized: "拾音的版本太舊，請先更新拾音")
             case .unreachable(let raw):
@@ -403,7 +404,7 @@ final class EnterpriseServer {
             return false
         }
 
-        /// 只有帳號被停用、不在允許的網域這類（kind forbidden）才是登入失效；額度用完、密碼不對不登出（D221）
+        /// 只有伺服器說帳號被停用、不在允許的網域這類（kind forbidden）才是登入失效；額度用完、密碼不對（D221）、路上擋下的（D299）不登出
         var expiresLogin: Bool {
             if case .forbidden = self { return true }
             return false
@@ -743,7 +744,9 @@ final class EnterpriseServer {
         Self.addLanguage(&request)
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await Self.send(request)
-        guard response.statusCode == 200 else { throw Self.failure(data, response) }
+        // 登入的過程中還沒有存著的帳號（或存著的是另一台）：錯誤照要登入的那台選說法，不能看 isCloud（同 Windows 的 CloudTarget）
+        let cloud = (Self.isCloud && savedURL.map { Self.sameServer($0, base) } == true) || (CloudService.isAvailable && Self.sameServer(base, CloudService.url))
+        guard response.statusCode == 200 else { throw Self.failure(data, response, cloud: cloud) }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let access = json["access_token"] as? String, let refresh = json["refresh_token"] as? String else {
             throw Failure.notShiyin
@@ -862,7 +865,11 @@ final class EnterpriseServer {
                 accessExpires = .distantPast
                 continue
             }
-            if response.statusCode == 401 { markExpired(nil); throw Failure.loginExpired }
+            if response.statusCode == 401 {
+                let failure = Self.failure(data, response)
+                if failure == .loginExpired { markExpired(nil) }
+                throw failure
+            }
             if response.statusCode == 403 {
                 let failure = Self.failure(data, response)
                 // 不再是那個工作區的成員：改用帳號的預設，再送一次
@@ -950,14 +957,18 @@ final class EnterpriseServer {
                                                  cloud: String(localized: "拾音雲端的連線被轉到別的網址：所在的網路可能攔截了連線，換一個網路再試。")))
     }
 
-    /// 伺服器的錯誤 {"error": {"kind", "message"}}（M§36.2）
-    nonisolated static func failure(_ data: Data, _ response: HTTPURLResponse) -> Failure {
+    /// 伺服器的錯誤 {"error": {"kind", "message"}}（M§36.2）。登入失效、帳號被停用只認伺服器自己說的（帶 kind，D299）：
+    /// 沒有 kind 的 401、403 是路上回的（防火牆、代理、Cloudflare 的驗證頁），當成暫時連不上，登入留著
+    nonisolated static func failure(_ data: Data, _ response: HTTPURLResponse, cloud: Bool? = nil) -> Failure {
         let error = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? [String: Any]
-        let kind = error?["kind"] as? String ?? (response.statusCode >= 500 ? "server_error" : "bad_request")
+        let status = response.statusCode
         // 拾音雲端：伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法）；沒有 kind 的（經過的代理、Cloudflare 回的）用中性的說法（R164）
-        let message = isCloud ? (error?["kind"] is String ? error?["message"] as? String : nil) ?? cloudFallback(response.statusCode)
-            : error?["message"] as? String ?? String(localized: "企業伺服器回傳錯誤（HTTP \(response.statusCode)）")
-        switch (response.statusCode, kind) {
+        let message = cloud ?? isCloud ? (error?["kind"] is String ? error?["message"] as? String : nil) ?? cloudFallback(status)
+            : error?["message"] as? String ?? String(localized: "企業伺服器回傳錯誤（HTTP \(status)）")
+        guard let kind = error?["kind"] as? String else {
+            return .server(kind: status >= 500 || status == 401 || status == 403 ? "server_error" : "bad_request", message: message)
+        }
+        switch (status, kind) {
         case (401, _), (_, "unauthorized"): return .loginExpired
         case (_, "quota_exceeded"): return .quotaExceeded(Quota.parse(error ?? [:]))
         // 不是登入失效的 403（D221）：照種類處理

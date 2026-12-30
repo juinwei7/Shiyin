@@ -501,14 +501,24 @@
       "kind" : "view_only"
     },
     {
-      "expiresLogin" : true,
+      "expiresLogin" : false,
       "input" : {
         "body" : {
 
         },
         "status" : 403
       },
-      "kind" : "forbidden"
+      "kind" : "server_error"
+    },
+    {
+      "expiresLogin" : false,
+      "input" : {
+        "body" : {
+
+        },
+        "status" : 401
+      },
+      "kind" : "server_error"
     },
     {
       "expiresLogin" : false,

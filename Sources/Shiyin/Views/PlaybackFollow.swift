@@ -16,6 +16,7 @@ struct PlaybackFollow {
         guard let id else { return false }
         guard on else {
             jumped = false   // 暫停時換的：之後按播放不拉走，看不到就出現按鈕
+            if isShown(id) == true { seen(id) }
             return false
         }
         guard let shown = isShown(id) else { return false }
@@ -32,6 +33,10 @@ struct PlaybackFollow {
         away = !jump && left && !shown
         return !away
     }
+
+    /// 播到的那一句露出來過（沒在播的時候也算）。這一頁還沒播過也一樣：搜尋結果點進來、捲開之後才按播放，不拉走。
+    /// 沒露出來過（暫停著，從別的分頁切回來，清單從最上面開始）的，按播放就捲過去
+    mutating func seen(_ id: Int64) { if followed == nil { followed = id } }
 
     /// 使用者捲動之後：正在播的那一句看不看得到
     mutating func looked(isShown: Bool) { away = !isShown }

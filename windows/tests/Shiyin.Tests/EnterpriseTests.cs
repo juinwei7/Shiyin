@@ -34,6 +34,12 @@ public sealed partial class EnterpriseTests : IDisposable
         public Func<Task>? OnRefresh;
         public bool Disabled;
         public bool Down;
+        /// <summary>路上的東西擋下來（防火牆、代理、飯店網路的登入頁）：每個請求都回這個狀態和一頁網頁，沒有伺服器的 kind（D299）</summary>
+        public int? Blocked;
+        /// <summary>只擋這幾個（方法、路徑），例如只擋上傳、查狀態照通；null 是全部都擋</summary>
+        public Func<string, string, bool>? BlockedOnly;
+        /// <summary>每個 PATCH 只收這麼多位元組就回 503（收到的留著）：網路很差、每次斷掉但有往前</summary>
+        public int PatchBytes;
         public bool Llm = true;
         /// <summary>公司讓不讓 AI 工具讀取會議（R69.6）；null 是舊的伺服器（info 沒有這個欄位）</summary>
         public bool? Mcp;
@@ -119,6 +125,7 @@ public sealed partial class EnterpriseTests : IDisposable
             using var reader = new MemoryStream();
             await c.Request.InputStream.CopyToAsync(reader);
             var body = reader.ToArray();
+            if (Blocked is { } blocked && BlockedOnly?.Invoke(method, path) != false) { await Text(c, blocked, "<html>請先登入網路</html>"); return; }
             var auth = c.Request.Headers["Authorization"];
             bool Authorized() => auth == "Bearer " + Access && !Disabled;
             if (path == RedirectPath)
@@ -301,6 +308,12 @@ public sealed partial class EnterpriseTests : IDisposable
                     {
                         c.Response.Headers["Upload-Offset"] = Received.Length.ToString();
                         await Error(c, 409, "conflict");
+                        return;
+                    }
+                    if (PatchBytes > 0 && body.Length > PatchBytes)
+                    {
+                        Received = [.. Received, .. body[..PatchBytes]];
+                        await Error(c, 503, "server_error", "連線斷了");
                         return;
                     }
                     Received = [.. Received, .. body];
@@ -756,6 +769,46 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.True(server.IsSignedIn);
     }
 
+    /// <summary>
+    /// 路上被擋（公司防火牆、飯店網路的登入頁回 401、403 的網頁，D299）：換 token、叫 API 都是暫時連不上，
+    /// 登入留著、認證管理員那筆不能刪；網路恢復後自己接上，不用重新登入
+    /// </summary>
+    [Theory]
+    [InlineData(false, 401)]
+    [InlineData(false, 403)]
+    [InlineData(true, 401)]
+    [InlineData(true, 403)]
+    public async Task BlockedNetworkKeepsTheLogin(bool cloud, int status)
+    {
+        var server = cloud ? await CloudSignedIn() : await SignedIn();
+        var saved = secrets.Values[EnterpriseServer.CredentialAccount];
+        async Task Blocked(string at)
+        {
+            fake.Blocked = status;
+            var failure = await Assert.ThrowsAsync<EnterpriseException>(() => server.Call(HttpMethod.Get, "api/v1/transcriptions/x"));
+            Assert.True(failure is { IsTemporary: true, IsSetupProblem: false, ExpiresLogin: false }, $"{at}：{failure.Kind} {failure.Message}");
+            Assert.True(server.IsSignedIn, at);
+            Assert.Null(server.ExpiredMessage);
+            Assert.Equal(saved, secrets.Values[EnterpriseServer.CredentialAccount]);
+            fake.Blocked = null;
+        }
+        await Blocked("手上的 access token 還沒過期");
+        server.InvalidateAccess();
+        await Blocked("要先換 token");
+        // 只擋 API、換 token 照通：401 會先換一次再送，還是被擋；登入留著
+        fake.BlockedOnly = (_, path) => path != "/api/v1/auth/token";
+        await server.AccessToken();
+        saved = secrets.Values[EnterpriseServer.CredentialAccount];
+        fake.Blocked = status;
+        var only = await Assert.ThrowsAsync<EnterpriseException>(() => server.Call(HttpMethod.Get, "api/v1/transcriptions/x"));
+        Assert.True(only is { IsTemporary: true, ExpiresLogin: false }, only.Message);
+        Assert.True(server.IsSignedIn);
+        Assert.Equal(status == 401, saved != secrets.Values[EnterpriseServer.CredentialAccount]);
+        fake.Blocked = null;
+        Assert.Equal(404, (await server.CallRaw(HttpMethod.Get, "api/v1/transcriptions/x")).Status);
+        Assert.True(server.IsSignedIn);
+    }
+
     [Fact]
     public async Task DisabledAccountShowsTheServersReason()
     {
@@ -985,6 +1038,56 @@ public sealed partial class EnterpriseTests : IDisposable
         Assert.True(error.Automatic);
         // 使用者自己按的不是 Automatic
         Assert.False(new ServerTranscriber.SwitchToLocalException().Automatic);
+    }
+
+    /// <summary>
+    /// 網路只擋上傳（不收 PATCH、擋大的請求）、或轉好了拿不到結果：每一輪都問得到狀態，連不上的時間照算（R93），
+    /// 不能一直隔 30 秒重送同一塊、永遠不改在這台電腦轉（D299）
+    /// </summary>
+    [Theory]
+    [InlineData("PATCH", "/audio")]
+    [InlineData("HEAD", "/audio")]
+    [InlineData("GET", "/result")]
+    public async Task BlockedUploadSwitchesToThisComputerAutomatically(string blockedMethod, string blockedPath)
+    {
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        fake.Blocked = 403;
+        fake.BlockedOnly = (method, path) => method == blockedMethod && path.EndsWith(blockedPath, StringComparison.Ordinal);
+        var attempts = new List<int>();
+        var started = DateTime.UtcNow;
+        var transcriber = new ServerTranscriber(server)
+        {
+            RetryDelay = attempt => { attempts.Add(attempt); return TimeSpan.FromMilliseconds(50); }, AutoLocalAfter = TimeSpan.FromSeconds(1),
+            PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
+        };
+        var error = await Assert.ThrowsAsync<ServerTranscriber.SwitchToLocalException>(() =>
+            transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
+        Assert.True(error.Automatic);
+        Assert.True(DateTime.UtcNow - started >= transcriber.AutoLocalAfter);
+        Assert.Equal(Enumerable.Range(1, attempts.Count), attempts);   // 等的時間一次比一次長，不是每次都從 30 秒開始
+        Assert.True(attempts.Count >= 2);
+        Assert.Equal("none", fake.JobStatus);
+        Assert.True(server.IsSignedIn);
+    }
+
+    /// <summary>網路很差、每一塊都斷掉，但伺服器收到的一直往前：不算連不上，全部傳完、在伺服器轉完</summary>
+    [Fact]
+    public async Task UploadThatKeepsMovingStaysOnTheServer()
+    {
+        var server = await SignedIn();
+        var (wav, bytes, sha) = Wav(2);
+        fake.PatchBytes = 1300;
+        var transcriber = new ServerTranscriber(server)
+        {
+            RetryDelay = _ => TimeSpan.FromMilliseconds(50), AutoLocalAfter = TimeSpan.FromSeconds(1.5),
+            PollQueued = TimeSpan.FromMilliseconds(10), PollRunning = TimeSpan.FromMilliseconds(10),
+        };
+        var started = DateTime.UtcNow;
+        Assert.NotNull(await transcriber.Transcribe(wav, bytes, sha, new TranscriptionOptions(), null, Deadline));
+        Assert.True(DateTime.UtcNow - started > transcriber.AutoLocalAfter, "整個上傳比自動改本機的時間長，才測得到");
+        Assert.Equal(File.ReadAllBytes(wav), fake.Received);
+        Assert.Equal(1, fake.CreateCount);
     }
 
     /// <summary>伺服器轉完說沒有內容：伺服器上那份刪掉、工作 id 清掉，重試時不會又拿到同一份</summary>

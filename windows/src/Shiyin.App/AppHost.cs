@@ -258,6 +258,7 @@ public sealed class AppHost
     /// </summary>
     public async Task CompleteEnterpriseSignIn(string url)
     {
+        var cloud = Enterprise.PendingIsCloud;
         try
         {
             await Enterprise.CompleteSignIn(new Uri(url));
@@ -274,7 +275,7 @@ public sealed class AppHost
         {
             // 伺服器的回應再怎麼怪都不能讓登入默默失敗：log 只寫型別，畫面說不是拾音的伺服器
             Log.Error($"enterprise sign-in failed: {e.GetType().Name}");
-            Post(() => App.Current.EnterpriseSignedIn(EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message));
+            Post(() => App.Current.EnterpriseSignedIn(EnterpriseException.Of(EnterpriseFailure.NotShiyin, cloud: cloud).Message));
         }
     }
 

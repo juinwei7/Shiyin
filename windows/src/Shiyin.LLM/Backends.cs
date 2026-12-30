@@ -359,17 +359,18 @@ public sealed class OpenAICompatibleApi(LLMClient client, string model, string b
             // 伺服器帶 kind 的訊息照用（拾音雲端那邊也是中性的說法）
             if ((PlainServerErrors ? ApiRequest.ServerError(response) : null) is { } serverError) throw serverError;
             // 拾音雲端沒有 kind 的錯誤（經過的代理、Cloudflare 回的）：中性的說法，不帶 HTTP 代碼和原文（R164）。
-            // 401 是登入失效（EnterpriseApi 換 token 再送）；403 沒有 kind 是代理擋下的，不是帳號的問題（同 Mac）
+            // 沒有 kind 的 401、403 是路上擋下的，不是登入失效（同 Mac，D299）
             if (CloudNeutral)
             {
                 ApiRequest.LogInfo?.Invoke($"cloud llm request failed: HTTP {response.Status}");
                 throw response.Status switch
                 {
-                    401 => LLMException.Rejected(L.T("拾音雲端的登入已失效，請重新登入")),
                     429 => LLMException.Limited(ServerNames.CloudBusy),
                     _ => LLMException.Failed(ServerNames.CloudFallback(response.Status), FailureCauses.Http(response.Status)),
                 };
             }
+            if (PlainServerErrors && response.Status is 401 or 403)
+                throw LLMException.Failed(L.F("企業伺服器回傳錯誤（HTTP %lld）", response.Status), FailureCauses.Http(response.Status));
             if (response.Status == 400 && !PlainServerErrors && await RejectsKey(baseText, cancel)) throw ApiRequest.Error(response, provider, keyRejected: true);
             // 兩種 JSON 格式都被拒絕：第一次的才是平常會看到的原因（LM Studio 不收 json_object，第二次的訊息只說這個），第二次的附在後面
             if (rejected is not null && MayRejectSchema(response) && rejected.Message != response.Message)

@@ -122,7 +122,8 @@ public sealed class EnterpriseException(EnterpriseFailure kind, string message, 
         return new(kind, kind switch
         {
             EnterpriseFailure.InvalidUrl => L.T("網址不對：要以 https:// 開頭，例如 https://shiyin.example.com"),
-            EnterpriseFailure.NotShiyin => L.T("這個網址不是拾音的企業伺服器"),
+            // 雲端的網址是內建的，不會是使用者打錯：回的東西不對就是路上被攔了（D299，同 Mac）
+            EnterpriseFailure.NotShiyin => isCloud ? ServerNames.CloudBusy : L.T("這個網址不是拾音的企業伺服器"),
             EnterpriseFailure.ServerTooOld => isCloud ? ServerNames.CloudBusy : L.T("企業伺服器的版本太舊，請通知公司的管理者更新"),
             EnterpriseFailure.AppTooOld => L.T("拾音的版本太舊，請先更新拾音"),
             // 拾音雲端用中性的說法，系統的錯誤只進 log（R164）；系統的錯誤說明自己有句號，放進括號會變成「（….）。」（同 Mac）
@@ -136,7 +137,7 @@ public sealed class EnterpriseException(EnterpriseFailure kind, string message, 
         });
     }
 
-    /// <summary>只有帳號被停用、不在允許的網域這類（kind forbidden，或沒有 kind 的 403）才是登入失效；額度用完、密碼不對不登出（D221）</summary>
+    /// <summary>只有伺服器說帳號被停用、不在允許的網域這類（kind forbidden）才是登入失效；額度用完、密碼不對（D221）、路上擋下的（D299）不登出</summary>
     public bool ExpiresLogin => Kind == EnterpriseFailure.Forbidden;
 
     public bool IsQuota => Kind == EnterpriseFailure.QuotaExceeded;
@@ -421,7 +422,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             }
             catch (Exception e) when (IsMalformed(e)) { }
         }
-        if (info is null) throw EnterpriseException.Of(EnterpriseFailure.NotShiyin);
+        if (info is null) throw EnterpriseException.Of(EnterpriseFailure.NotShiyin, cloud: CloudTarget(url));
         if (info.ApiVersion < ApiVersion) throw EnterpriseException.Of(EnterpriseFailure.ServerTooOld, cloud: info.Cloud || CloudTarget(url));
         if (info.MinAppApi > ApiVersion) throw EnterpriseException.Of(EnterpriseFailure.AppTooOld);
         return info;
@@ -453,6 +454,8 @@ public sealed class EnterpriseServer : IEnterpriseAccess
     Attempt? pending;
     /// <summary>還在等瀏覽器登入的登入頁網址（DEBUG 的控制通道用：虛擬機沒有瀏覽器時，從外面走登入頁，再把 shiyin://auth 交回來）</summary>
     public Uri? PendingLoginUrl { get { lock (gate) return pending?.LoginUrl; } }
+    /// <summary>正在登入的是不是拾音雲端；沒有在登入是 null</summary>
+    public bool? PendingIsCloud { get { lock (gate) return pending?.Info.Cloud; } }
 
     /// <summary>第一步：檢查網址，準備好登入頁的網址（App 用預設瀏覽器打開）</summary>
     public async Task<Attempt> BeginSignIn(string text, CancellationToken cancel = default)
@@ -775,7 +778,7 @@ public sealed class EnterpriseServer : IEnterpriseAccess
                     o["user"]?["email"]?.GetValue<string>() ?? "", o["user"]?["name"]?.GetValue<string>() ?? "");
         }
         catch (Exception e) when (IsMalformed(e)) { }
-        throw EnterpriseException.Of(EnterpriseFailure.NotShiyin);
+        throw EnterpriseException.Of(EnterpriseFailure.NotShiyin, cloud: CloudTarget(baseUrl));
     }
 
     /// <summary>還有效的 access token；過期了用 refresh token 換（同時只換一次：refresh token 換過就作廢）</summary>
@@ -905,7 +908,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             // 送出去之後重新登入了：被拒的是上一次登入的 token，不能把新的登入當成失效，用新的再送一次（同 Mac）
             if (status is 401 or 403 && generation != LoginGeneration && !reloggedIn) { reloggedIn = true; continue; }
             if (status == 401 && !refreshed) { refreshed = true; InvalidateAccess(); continue; }
-            if (status == 401) { MarkExpired(null, forget: true, generation); throw EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: IsCloud); }
+            if (status == 401)
+            {
+                var failure = Failure(status, text(reply), IsCloud);
+                if (failure.Kind == EnterpriseFailure.LoginExpired) MarkExpired(null, forget: true, generation);
+                throw failure;
+            }
             if (status == 403)
             {
                 var failure = Failure(status, text(reply), IsCloud);
@@ -998,8 +1006,9 @@ public sealed class EnterpriseServer : IEnterpriseAccess
 
     /// <summary>
     /// 伺服器的錯誤 {"error": {"kind", "message"}}（M§36.2）；kind、message 不是字串就當成沒有。
-    /// 403 不再一律是登入失效（M§109.2、D221）：quota_exceeded 是額度用完；workspace_forbidden、password_required、wrong_password、view_only
-    /// 是一般的錯誤；其他的 403（forbidden、沒有 kind）照舊是帳號被停用這類
+    /// 登入失效、帳號被停用只認伺服器自己說的（帶 kind，D299）：沒有 kind 的 401、403 是路上回的（防火牆、代理、Cloudflare 的驗證頁），
+    /// 當成暫時連不上，登入留著。403 也不一律是登入失效（M§109.2、D221）：quota_exceeded 是額度用完；workspace_forbidden、
+    /// password_required、wrong_password、view_only 是一般的錯誤
     /// </summary>
     public static EnterpriseException Failure(int status, string body, bool? cloud = null)
     {
@@ -1012,12 +1021,12 @@ public sealed class EnterpriseServer : IEnterpriseAccess
             message = error?["message"] is JsonValue mv && mv.TryGetValue<string>(out var m) ? m : null;
         }
         catch (Exception e) when (IsMalformed(e)) { }
-        var hasKind = kind is not null;
-        kind ??= status >= 500 ? "server_error" : "bad_request";
         // 拾音雲端：伺服器帶 kind 的訊息照用（伺服器那邊也是中性的說法）；沒有 kind 的（經過的代理、Cloudflare 回的）用中性的說法（R164）
         var isCloud = cloud ?? ServerNames.Cloud;
-        if (isCloud && !hasKind) message = null;
+        if (isCloud && kind is null) message = null;
         message ??= isCloud ? ServerNames.CloudFallback(status) : L.F("企業伺服器回傳錯誤（HTTP %lld）", status);
+        if (kind is null)
+            return new EnterpriseException(EnterpriseFailure.Server, message, status is >= 500 or 401 or 403 ? "server_error" : "bad_request");
         if (status == 401 || kind == "unauthorized") return EnterpriseException.Of(EnterpriseFailure.LoginExpired, cloud: cloud);
         if (kind == "quota_exceeded")
         {

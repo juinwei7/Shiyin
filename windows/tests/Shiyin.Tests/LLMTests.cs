@@ -435,11 +435,16 @@ public sealed class LLMTests : IDisposable
             Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (busy.Kind, busy.Message));
             var refused = await Fail(true, "http://cloud.test/v1", (502, """{"error":{"kind":"upstream_error","message":"這場會議沒辦法用拾音雲端整理，可以改用其他整理工具"}}"""));
             Assert.Equal("這場會議沒辦法用拾音雲端整理，可以改用其他整理工具", refused.Message);
-            // 沒有 kind 的 403（代理擋下的）不是帳號的問題、不露出 HTTP 代碼；401 是登入失效
-            var blocked = await Fail(true, "http://cloud.test/v1", (403, "<html>Blocked</html>"));
-            Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (blocked.Kind, blocked.Message));
-            var expired = await Fail(true, "http://cloud.test/v1", (401, "<html>Unauthorized</html>"));
-            Assert.Equal((LLMErrorKind.Rejected, "拾音雲端的登入已失效，請重新登入"), (expired.Kind, expired.Message));
+            // 沒有 kind 的 401、403（代理、防火牆擋下的）不是帳號的問題（D299）、不露出 HTTP 代碼；伺服器自己說的才換 token 再送
+            foreach (var status in new[] { 401, 403 })
+            {
+                var blocked = await Fail(true, "http://cloud.test/v1", (status, "<html>Blocked</html>"));
+                Assert.Equal((LLMErrorKind.Failed, "拾音雲端忙碌中，請稍後再試"), (blocked.Kind, blocked.Message));
+                var atWork = await Fail(false, "http://company.test/v1", (status, "<html>Blocked</html>"));
+                Assert.Equal((LLMErrorKind.Failed, $"企業伺服器回傳錯誤（HTTP {status}）"), (atWork.Kind, atWork.Message));
+                var expired = await Fail(true, "http://cloud.test/v1", (status, """{"error":{"kind":"unauthorized","message":"登入已失效，請重新登入"}}"""));
+                Assert.Equal(LLMErrorKind.Rejected, expired.Kind);
+            }
             var limited = await Fail(true, "http://cloud.test/v1", (429, "<html>Too many</html>"));
             Assert.Equal((LLMErrorKind.Limited, "拾音雲端忙碌中，請稍後再試"), (limited.Kind, limited.Message));
             var tooLarge = await Fail(true, "http://cloud.test/v1", (413, """{"error":{"kind":"too_large","message":"這場會議太長了"}}"""));

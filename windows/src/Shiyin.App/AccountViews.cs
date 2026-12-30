@@ -126,7 +126,7 @@ public static class AccountSignIn
         catch (Exception e)
         {
             Log.Error($"account sign-in failed: {e.GetType().Name}");
-            Ui.Guard(() => Fail(host, target, EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message));
+            Ui.Guard(() => Fail(host, target, EnterpriseException.Of(EnterpriseFailure.NotShiyin, cloud: target == Target.Cloud).Message));
         }
     }
 

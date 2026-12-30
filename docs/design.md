@@ -944,7 +944,7 @@ CREATE TABLE drafts (meeting_id INTEGER NOT NULL REFERENCES meetings(id) ON DELE
   - 結果（DEBUG 版，同一段時間跑）：換會議（小／大會議）提問 125～203／253～367 → 62～99／124～132 ms、紀錄 143～273／320～574 → 122～147／202～286、逐字稿 168～276／428～471 → 110～148／174～193；改一句時每打一個字 127／200 → 54／71 ms；展開、收起「寫筆記」152～235 → 50～77 ms。
 - 捲走就不跟（R20.3.2）：`onScrollTargetVisibilityChange` 記下看得到的段落（一般的 class，捲動時改它不讓畫面重算）。換段時上一段和這一段都不在畫面上，就是使用者捲走了：不捲、顯示「回到播放位置」（右下角，同錄音的「回到最新」）。跳過去的（跟上次收到的位置差超過 1.5 秒：時間軸、時間點、搜尋結果換了位置）照樣捲過去。只在換段時判斷，捲動當下不改狀態（§25.4 的教訓）。
   - 沒列出來的句子（說話者篩選、精簡版藏起來的）：播到時不捲、沒有「回到播放位置」（捲不到那裡，按了也沒反應），也不算被捲走，跟下一次播到、有列出來的那一句比的是上一次列出來的那一句。原本篩選了說話者，換別人講話就變成「捲走了」，那位再講話也不跟（2026-12-30，同 Windows 的規則，design-windows §11.97）。正在選從哪裡拆成兩句時也不捲；那一句被刪掉、被篩選藏起來就不算在選。
-  - 判斷抽成 `PlaybackFollow`（`Views/PlaybackFollow.swift`，不碰畫面，`PlaybackFollowTests`，情況同 Windows 的那一份）：`play` 回傳要不要捲，`looked` 是使用者捲動之後正在播的那一句看不看得到，`away` 就是要不要出現「回到播放位置」。換了播放位置時還沒有句子（播完再按播放、第一句過幾秒才開始）、跳到沒列出來的句子時先記著，播到列著的那一句再捲過去；暫停時換的，之後按播放不拉走，看不到才出現按鈕。
+  - 判斷抽成 `PlaybackFollow`（`Views/PlaybackFollow.swift`，不碰畫面，`PlaybackFollowTests`，情況同 Windows 的那一份）：`play` 回傳要不要捲，`looked` 是使用者捲動之後正在播的那一句看不看得到，`away` 就是要不要出現「回到播放位置」。換了播放位置時還沒有句子（播完再按播放、第一句過幾秒才開始）、跳到沒列出來的句子時先記著，播到列著的那一句再捲過去；暫停時換的，之後按播放不拉走，看不到才出現按鈕。這一頁還沒播過時看那一句露出來過沒有（`seen`）：露出來過（搜尋結果點進來）、捲開了才按播放，一樣不拉走；沒露出來過（從別的分頁切回來，清單從最上面開始）就捲過去。
   - 播到最後：停下來之後 `AVPlayer` 的週期回呼不會再來，`Player.isPlaying` 一直是 true，按鈕停在「暫停」、按了卻從頭播。改成也看著 `rate`（2026-12-30，`PlayerTests`）。Windows 直接問播放的狀態，沒有這個問題。
   - 驗證（2026-12-30，DEBUG 版）：播完、捲到別的地方再按播放，播到第一句時捲回去，「回到播放位置」沒有閃出來（`metrics` 的 `playbackFollowButton` 記出現過幾次，三次都是 0；一閃而過的截圖抓不到）。播放中一步一步捲走（`scrollbench`）按鈕出現一次，換到下一句也不捲。螢幕鎖著時捲動的動畫只在 `windowshot` 那一刻才往前走，`livescroll` 一次跳過去的會被還沒跑完的動畫拉回來，不是 app 的問題。
   - 2026-12-16 GitHub #68：跳過去的位置還在正在播的同一句（再按一次同一個重點標記），原本因為「段落沒換」什麼都不做，那一句已經被捲出畫面時逐字稿不動。改成真的換了位置（`Player.seeks` 變了，不用時間差推測：主執行緒卡一下時差也會超過 1.5 秒，不能把使用者捲走的畫面拉回來）就算段落沒換也通知，看得到就不捲（拖時間軸時一直收到）。Windows 同樣的規則（design-windows §11.97）。
@@ -1641,6 +1641,8 @@ app                                              企業伺服器
 | `server_error` | 500 | 自動重試一次，再失敗算失敗 |
 
 - 網路錯誤、逾時、5xx 跟 `busy` 一樣當成「等企業伺服器」。
+- 沒有 `kind` 的 401、403 也是（D299）：兩個伺服器給 app 的 401、403 一定帶 `kind`，沒有的是路上回的（防火牆、代理、飯店網路的登入頁、Cloudflare 的驗證頁）。`failure()` 當成 `server_error`：不登出、不刪鑰匙圈的 refresh token，之後自動再試（整理同連不上：標成失敗、按「重試」）。401 一樣先換一次 token 再送。
+  - 登入的過程中被擋：說明照要登入的那台寫，不是照存著的帳號（`failure(…, cloud:)`、`text(cloud:)`，Windows `CloudTarget`）。雲端的網址是內建的，回的東西不對（飯店網路用 200 回一頁登入頁）說忙碌中，不說「這個網址不是拾音的企業伺服器」。
 - 不跟著轉址（4.2.1，D126）：app 送給企業伺服器的請求（info、換 token、登出、轉錄、詞彙表、整理）一律不跟著 3xx 轉址，收到 3xx 當成錯誤「企業伺服器要求轉到別的網址（HTTP N），拾音不會跟著轉…」（`kind` 當成 `redirect`：不是暫時的問題，轉錄的工作算失敗）。Mac 用專用的 `EnterpriseServer.session`（delegate 擋掉轉址），Windows 用 `EnterpriseServer.NoRedirectClient()`（`AllowAutoRedirect = false`；下載模型、更新用的共用 HttpClient 照舊跟著轉址）。
 
 **`GET /api/v1/info`**（不用登入）
@@ -1669,7 +1671,7 @@ app                                              企業伺服器
 - 換新：`{"grant_type": "refresh_token", "refresh_token", "appVersion", "deviceKey"}` → 新的一組（帶 `deviceKey` 讓更新前登入的那一筆補上代號）。refresh token 每換一次就作廢舊的，app 要先把新的存進鑰匙圈才算換好。
 - `POST /api/v1/auth/logout`：撤銷這台電腦的 refresh token（R49.5）。送不出去也照樣清掉本機的登入。
 - 存法（R49.6）：網址存設定 `enterpriseServerURL`，帳號（信箱、名字、伺服器名稱、引擎、有沒有提供整理，不是密鑰）存 `enterpriseServerAccount`，有帳號就算登入了；refresh token 存鑰匙圈 service `com.weiwei.shiyin.apikey`、account `enterpriseServer`（Windows 是認證管理員的同一個名稱）；access token 只放記憶體。鑰匙圈照 §22.1 的規則：第一次用到伺服器時才讀，不在啟動、打開設定頁時讀。
-- 換 token 同時只換一次（refresh token 換過就作廢）；換不到（401）就清掉這台的登入、標成失效，403 顯示伺服器的原因（帳號被停用）。
+- 換 token 同時只換一次（refresh token 換過就作廢）；伺服器說換不到（`unauthorized`）就清掉這台的登入、標成失效，`forbidden` 顯示伺服器的原因（帳號被停用）；沒有 `kind` 的不動登入（D299）。
 
 **轉錄**
 
@@ -1685,6 +1687,7 @@ app                                              企業伺服器
 - 上傳：`HEAD …/<id>/audio` 回 `Upload-Offset`（已經收到幾個位元組）；`PATCH …/<id>/audio`，標頭 `Upload-Offset: <從哪裡開始>`、`Content-Type: application/offset+octet-stream`，一次 8 MB。offset 對不上回 409，app 先 `HEAD` 再接著傳。收滿 `bytes`、SHA-256 對了就排隊；SHA-256 不對回 `bad_request`，app 從頭傳一次。
   - 伺服器回的 `Upload-Offset`（`HEAD`、`PATCH` 的回應）不是數字、小於 0、大於 `bytes` 時當成 0，從頭傳（4.2.1）。一次上傳裡 `PATCH` 之後的位置連續 3 次沒有往前，或 `PATCH` 超過「塊數 × 2 + 3」次，就算失敗「錄音一直沒辦法完整傳到企業伺服器」，不會一直重送。
   - 伺服器已經收齊（`HEAD` 的位置 ≥ `bytes`）、狀態還是 `uploading`（伺服器驗證整個檔時連線斷了，可能一直停在這裡）：這次不送，隔 3 秒再問；連續 40 次（約 2 分鐘）還是這樣就刪掉那份、重新建工作（同「工作不見了」，有重建次數的上限），收到真的有送的一輪就歸零。原本會不停地 `GET`＋`HEAD`（2026-12-18 code review；Mac `ServerTranscriber.upload` 回 nil、`settledPolls`，Windows `Upload` 回 null、`MaxSettledPolls`、測試 `SettledUploadThatStaysUploadingIsRecreated`）。
+  - 網路只擋上傳（不收 `PATCH`、擋大的請求）、或轉好了拿不到結果，查狀態卻通：連不上的時間照算，10 分鐘後改在這台電腦轉（R93）；再試的間隔也照樣拉長。伺服器收到的位置往前了、或狀態是排隊、轉錄中才從頭算（2026-12-30；原本查得到狀態就從頭算，永遠算不到、一直隔 30 秒重送同一塊。Mac `moved(to:)`、Windows `MovedTo`，測試 `BlockedUploadSwitchesToThisComputerAutomatically`、`UploadThatKeepsMovingStaysOnTheServer`）。
   - 一塊卡住（R165、D264）：`Content-Type` 是 `application/offset+octet-stream` 的請求（分塊上傳；Mac `EnterpriseServer.chunkType`、Windows `UploadContent.MediaType`，三個上傳點都用它）送的時候看送出了多少（Mac：`EnterpriseServer.sendUpload`，這個請求自己的 delegate `UploadWatch` 收 `didSendBodyData`；Windows：`UploadContent` 一次寫 64 KB、記下時間），送到一半 30 秒沒有送出新的資料，或還沒開始送（排隊等連線、連線中）、整塊送完 120 秒沒有回應，就取消這個請求、丟「連不上」（Mac `Failure.unreachable`、Windows `EnterpriseFailure.Unreachable`，說明是系統的「逾時」）。送完要等久一點：最後一塊伺服器要算整個檔的 SHA-256、雲端紀錄還要組檔，上行慢時「送完」的資料可能還在系統的緩衝裡。轉錄照連不上處理：R50.5 等 30 秒再試、R93 的 10 分鐘照算，下一輪先 `HEAD` 問伺服器收到哪裡再接著傳。用牆上的時間算：電腦睡著醒來時上一塊的連線多半已經斷了，醒來就重送。Mac 原本的逾時（300 秒沒進度）留著當最後的防線；Windows 原本每塊 5 分鐘的總時間上傳不再用（網路慢、一直有在送的會每塊被切斷、永遠傳不完），只看進度。分享的封包（§99.2）、雲端紀錄（§117）的上傳用同一個，卡住時跟連不上一樣處理。驗證：Mac `UploadStallTests`（本機的 TCP 伺服器收 64 KB 就不讀、收完不回；階段的規則）、Windows `ResumesAfterAStalledChunk`；DEBUG 接 `fake-cloud-server.py --upload-stall N`（前 N 個 `PATCH` 收 64 KB 就停著）。
 - `GET …/<id>` → `{"status": "uploading|queued|running|done|failed|cancelled|expired", "queueAhead": 2, "stage": "waiting_models|decode|diarize|transcribe|busy", "progress": 0.42, "engine": "breeze", "duration": 91.0, "error": {"kind", "message"}}`。失敗的 `kind` 是 `empty`（沒有辨識出文字，app 當成 WhisperError.empty）或 `transcription_failed`。`progress` 限在 0～1（畫面拿來算百分比）。
   - `busy`：`queued` 的工作現在沒有轉錄主機能接（拾音雲端的轉錄主機斷線、外接的辨識服務暫時不能用）。app 在排隊的說明寫「伺服器忙碌中，請稍候」（比排第幾優先），不另外提示；字是中性的，不提外接服務、不寫錯誤代碼（2026-12-16 使用者：「錯誤訊息建議改成中性，比如拾音伺服器忙碌中 請稍候」）。企業伺服器不會送。
@@ -4197,7 +4200,7 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
 
 ### 109.2 API（雲端版多的；公司版照舊）
 
-規則同 §36.2。**錯誤的種類**：除了 `forbidden`，403 不再一律當成登入失效：`call` 只在 `kind` 是 `forbidden`（或沒有 `kind`）時登出；`quota_exceeded`、`workspace_forbidden`、`password_required`、`wrong_password`、`view_only` 是一般的錯誤（`Failure.quotaExceeded`、`.server(kind:)`）。
+規則同 §36.2。**錯誤的種類**：除了 `forbidden`，403 不再一律當成登入失效：`call` 只在 `kind` 是 `forbidden` 時登出（沒有 `kind` 的見 §36.2、D299）；`quota_exceeded`、`workspace_forbidden`、`password_required`、`wrong_password`、`view_only` 是一般的錯誤（`Failure.quotaExceeded`、`.server(kind:)`）。
 
 - `GET /api/v1/info` 多 `"cloud": true`（雲端版才有）。
 - `GET /api/v1/account`（雲端版；公司版回 404，app 不問）：
@@ -4297,8 +4300,9 @@ ALTER TABLE speakers ADD COLUMN learn_voice INTEGER NOT NULL DEFAULT 1;   -- 0�
   | 分享、雲端紀錄的會議傳不完整 | 會議一直沒辦法完整傳到拾音雲端 | 會議上傳沒有完成，請稍後再試 |
   | 連不上太久改在本機轉錄（R93）：通知 | 拾音雲端連不上，已改在這台電腦轉錄 | 拾音雲端忙碌中，已改在這台電腦轉錄；沒有網路「目前沒有網路，已改在這台電腦轉錄」 |
   | 同上：工作紀錄（顯示時才組字，看不到當時有沒有網路） | 同上 | 拾音雲端忙碌中，已改在這台電腦轉錄 |
-  | 雲端整理（`OpenAICompatibleAPI`，`plainServerErrors` 而且 `isCloud`）：連不上、沒有 kind 的錯誤、串流裡沒有 kind 的錯誤事件 | 連不到 拾音雲端：…／拾音雲端 回傳 HTTP 503：… | `cloudBusy`、`cloudFallback`（429 是 `limited`、其他 `failed`，種類照舊，匿名統計的分類不變）；沒有 kind 的 401 是 `rejected`「拾音雲端的登入已失效，請重新登入」（`EnterpriseAPI` 換 token 再送），403 是代理擋下的、當成忙碌（不是帳號的問題，原本當成設定問題）；伺服器帶 kind 的照用 |
+  | 雲端整理（`OpenAICompatibleAPI`，`plainServerErrors` 而且 `isCloud`）：連不上、沒有 kind 的錯誤、串流裡沒有 kind 的錯誤事件 | 連不到 拾音雲端：…／拾音雲端 回傳 HTTP 503：… | `cloudBusy`、`cloudFallback`（429 是 `limited`、其他 `failed`，種類照舊，匿名統計的分類不變）；沒有 kind 的 401、403 是路上擋下的、一樣當成忙碌（不是帳號的問題，D299；公司的伺服器是「企業伺服器回傳錯誤（HTTP n）」；401 在統計從 `notConfigured` 變成 `other`）；伺服器帶 kind 的照用 |
   | 雲端紀錄同步失敗（`CloudRecords.sync`） | 上次沒有同步成功：（系統的錯誤原文） | 伺服器的回應解不開（`DecodingError`）是 `cloudBusy`；伺服器的錯誤照 `Failure`；這台電腦上的錯誤（磁碟、資料庫、金鑰）照實說，不是雲端的問題 |
+  | 登入時回的東西不對（`notShiyin`：飯店網路用 200 回一頁網頁）。雲端的網址是內建的，不會是使用者打錯 | 這個網址不是拾音的企業伺服器 | `cloudBusy`（照要登入的那台，D299） |
   | 登入時伺服器沒有提供整理（帳號頁、會議頁「用拾音雲端整理」） | 拾音雲端目前不能整理會議紀錄 | `cloudBusy` |
   | 設定頁「正式轉錄」的說明 | 連不上時會等 | 忙碌時會等 |
 - 不改的（R164.3）：登入失效、額度用完、帳號停用、要更新拾音、憑證被攔截（所在的網路的問題）；伺服器回的 4xx 訊息（密碼不對、不是成員…）。整理回來的內容格式不對（`badOutput`、`incomplete`）是 AI 輸出的問題、不是連線，字照舊，只是拾音雲端不接「這個模型可能不支援 JSON 輸出，可以換一個模型試試」（使用者換不了雲端的模型）。
@@ -6204,3 +6208,4 @@ DEBUG 的 `scrollbench <起點> <每步幾點> <幾步> <輸出> [mouse|hoveronl
 | D296 | 整理在跑的時候改了說話者的名字：做好的紀錄存之前換成現在的名字（§21.6，2026-12-29） | 整理中不能改名：整理要好幾分鐘，使用者正好是這時候邊聽邊改名。改名就重新整理：多花一次額度、又要從頭等。做好之後問「名字改過，要換嗎」：他已經改過一次了，多一個問題。只照編號換、不看每一句的編號有沒有變：重新轉錄、重新辨識說話者之後同一個編號可能是另一個人，會把別人的名字寫進紀錄 |
 | D297 | 錯誤只認固定的代號，認不得的再試一次、走通用的說明（R180、§149；2026-12-29 使用者：「所有錯誤都不應該用 code 寫死，除非他是特定代號 確定不會換」） | 繼續補文字的清單：工具改一次說法就漏一種（agy 真的額度用完那句不在清單裡，Gemini 的「quota」被當成沒有額度）。有代號看代號、沒有才比文字：認錯了比不認還糟（叫人去登入、去加值），通用的說明附原文就夠。Codex 整個改走 app-server（每種錯誤都有代號）：那是給互動的 app 用的，要自己管對話、權限和沙箱，平常整理的路會變；只在失敗之後問它登入、額度、模型。一直重試：佔住整理的工作線 |
 | D298 | 改到一半的那一條紀錄：存成草稿、接回來接著改；同一場只能有一條沒存的，去改別條時帶回那一條（R20.6、R85.9、§74、§60.2，2026-12-30） | 換走就自動存成紀錄：只打了一半的字變成會議紀錄，還多一個版本，同步到別台。每一條各留各的草稿、可以同時改好幾條：畫面上好幾個沒存的框，哪些存了分不出來。只記第幾條：中間重新整理過、改過說話者的名字就接錯條，所以連那時的整份紀錄一起存。跟著雲端同步：草稿是這台電腦打到一半的，別台看到會以為已經改了 |
+| D299 | 登入失效、帳號被停用只認伺服器自己說的（帶 `kind`）；沒有 `kind` 的 401、403 當成暫時連不上，登入留著（R49.4、§36.2，2026-12-30） | 看狀態碼就登出（原本）：公司防火牆、飯店網路的登入頁、Cloudflare 的驗證頁都回 401、403，碰到一次就把存著的登入刪掉，換回正常的網路也回不來。連續幾次才登出：被擋一個下午照樣登出。看回應是不是網頁、帶什麼標頭：每一種擋法都不一樣，猜不完（同 D297）。前提查過：公司的伺服器和雲端從第一版起，給 app 的 401、403 都帶 `kind`；轉送的模型回 401、403 時改回 502 |

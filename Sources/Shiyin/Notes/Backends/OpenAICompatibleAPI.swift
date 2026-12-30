@@ -106,14 +106,16 @@ struct OpenAICompatibleAPI: LLMBackend {
             // 伺服器帶 kind 的訊息照用（拾音雲端那邊也是中性的說法）
             if plainServerErrors, let error = APIRequest.serverError(response) { throw error }
             // 拾音雲端沒有 kind 的錯誤（經過的代理、Cloudflare 回的）：中性的說法，不帶 HTTP 代碼和原文（R164）。
-            // 401 是登入失效（EnterpriseAPI 換 token 再送）；403 沒有 kind 是代理擋下的，不是帳號的問題
+            // 沒有 kind 的 401、403 是路上擋下的，不是登入失效（D299）
             if cloudNeutral {
                 log.info("cloud llm request failed: HTTP \(response.status, privacy: .public)")
                 switch response.status {
-                case 401: throw LLMError.rejected(EnterpriseServer.Failure.loginExpired.text(cloud: true))
                 case 429: throw LLMError.limited(EnterpriseServer.cloudBusy)
                 default: throw LLMError.failed(EnterpriseServer.cloudFallback(response.status), cause: .http(response.status))
                 }
+            }
+            if plainServerErrors, [401, 403].contains(response.status) {
+                throw LLMError.failed(String(localized: "企業伺服器回傳錯誤（HTTP \(response.status)）"), cause: .http(response.status))
             }
             if response.status == 400, !plainServerErrors, await rejectsKey(base) { throw APIRequest.error(response, provider: provider, keyRejected: true) }
             // 兩種 JSON 格式都被拒絕：第一次的才是平常會看到的原因（LM Studio 不收 json_object，第二次的訊息只說這個），第二次的附在後面

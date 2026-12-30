@@ -87,6 +87,38 @@ final class CloudWordingTests: ShiyinTestCase {
         XCTAssertEqual(EnterpriseServer.failure(Data("<html>Bad gateway</html>".utf8), response(502)).errorDescription, "企業伺服器回傳錯誤（HTTP 502）")
     }
 
+    /// 登入失效、帳號被停用只認伺服器自己說的（帶 kind，D299）：路上的防火牆、代理、飯店網路的登入頁回的 401、403 是暫時連不上，不能登出
+    func testOnlyTheServerCanEndTheLogin() throws {
+        for cloud in [true, false] {
+            try signIn(cloud: cloud)
+            for status in [401, 403] {
+                for body in ["<html>Blocked</html>", "{}", #"{"error": "forbidden"}"#, #"{"error": {"message": "blocked"}}"#, ""] {
+                    let failure = EnterpriseServer.failure(Data(body.utf8), response(status))
+                    XCTAssertTrue(failure.isTemporary, "\(status) \(body)：\(failure)")
+                    XCTAssertFalse(failure.expiresLogin || failure.isSetupProblem || failure == .loginExpired, "\(status) \(body)：\(failure)")
+                }
+            }
+            XCTAssertEqual(EnterpriseServer.failure(Data(#"{"error": {"kind": "unauthorized", "message": "x"}}"#.utf8), response(401)), .loginExpired)
+            XCTAssertTrue(EnterpriseServer.failure(Data(#"{"error": {"kind": "forbidden", "message": "這個帳號已經停用"}}"#.utf8), response(403)).expiresLogin)
+        }
+        try signIn(cloud: true)
+        XCTAssertEqual(EnterpriseServer.failure(Data("<html>Blocked</html>".utf8), response(403)).errorDescription, "拾音雲端忙碌中，請稍後再試")
+        try signIn(cloud: false)
+        XCTAssertEqual(EnterpriseServer.failure(Data("<html>Blocked</html>".utf8), response(403)).errorDescription, "企業伺服器回傳錯誤（HTTP 403）")
+    }
+
+    /// 登入的路上被擋（D299）：說明照要登入的那台寫，不是照存著的帳號。雲端的網址是內建的，不說「這個網址不是拾音的企業伺服器」
+    func testBlockedSignInTellsWhichServer() throws {
+        for signedInToCloud in [true, false] {
+            try signIn(cloud: signedInToCloud)
+            let page = Data("<html>Blocked</html>".utf8)
+            XCTAssertEqual(EnterpriseServer.failure(page, response(403), cloud: true).text(cloud: true), "拾音雲端忙碌中，請稍後再試")
+            XCTAssertEqual(EnterpriseServer.failure(page, response(403), cloud: false).text(cloud: false), "企業伺服器回傳錯誤（HTTP 403）")
+            XCTAssertEqual(EnterpriseServer.Failure.notShiyin.text(cloud: true), "拾音雲端忙碌中，請稍後再試")
+            XCTAssertEqual(EnterpriseServer.Failure.notShiyin.text(cloud: false), "這個網址不是拾音的企業伺服器")
+        }
+    }
+
     /// 雲端整理：沒有 kind 的錯誤、連不上一律忙碌中，種類照舊（匿名統計的分類不變）；伺服器帶 kind 的訊息照用；公司的伺服器照原本的寫法
     func testCloudSummarizeErrorsAreNeutral() async throws {
         func fail(cloud: Bool, baseURL: String = "https://cloud.test/v1", _ replies: [(Int, String)] = []) async throws -> LLMError {
@@ -108,13 +140,17 @@ final class CloudWordingTests: ShiyinTestCase {
         XCTAssertEqual(message, "拾音雲端忙碌中，請稍後再試")
         let refused = try await fail(cloud: true, [(502, #"{"error": {"kind": "upstream_error", "message": "這場會議沒辦法用拾音雲端整理，可以改用其他整理工具"}}"#)])
         XCTAssertEqual(refused.errorDescription, "這場會議沒辦法用拾音雲端整理，可以改用其他整理工具")
-        // 沒有 kind 的 403（代理擋下的）不是帳號的問題、不露出 HTTP 代碼；401 是登入失效
-        let blocked = try await fail(cloud: true, [(403, "<html>Blocked</html>")])
-        guard case .failed(let blockedMessage, _) = blocked else { return XCTFail("\(blocked)") }
-        XCTAssertEqual(blockedMessage, "拾音雲端忙碌中，請稍後再試")
-        let expired = try await fail(cloud: true, [(401, "<html>Unauthorized</html>")])
-        guard case .rejected(let expiredMessage) = expired else { return XCTFail("\(expired)") }
-        XCTAssertEqual(expiredMessage, "拾音雲端的登入已失效，請重新登入")
+        // 沒有 kind 的 401、403（代理、防火牆擋下的）不是帳號的問題（D299）、不露出 HTTP 代碼；伺服器自己說的才換 token 再送
+        for status in [401, 403] {
+            let blocked = try await fail(cloud: true, [(status, "<html>Blocked</html>")])
+            guard case .failed(let message, _) = blocked else { return XCTFail("\(blocked)") }
+            XCTAssertEqual(message, "拾音雲端忙碌中，請稍後再試")
+            let company = try await fail(cloud: false, [(status, "<html>Blocked</html>")])
+            guard case .failed(let companyMessage, _) = company else { return XCTFail("\(company)") }
+            XCTAssertEqual(companyMessage, "企業伺服器回傳錯誤（HTTP \(status)）")
+            let expired = try await fail(cloud: true, [(status, #"{"error": {"kind": "unauthorized", "message": "登入已失效，請重新登入"}}"#)])
+            guard case .rejected = expired else { return XCTFail("\(expired)") }
+        }
         let limited = try await fail(cloud: true, [(429, "<html>Too many</html>")])
         guard case .limited(let limitedMessage) = limited else { return XCTFail("\(limited)") }
         XCTAssertEqual(limitedMessage, "拾音雲端忙碌中，請稍後再試")

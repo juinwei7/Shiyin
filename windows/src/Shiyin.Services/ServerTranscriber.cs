@@ -119,18 +119,26 @@ public sealed class ServerTranscriber(EnterpriseServer server)
         var recreations = 0;
         // 伺服器說收齊了、狀態還是上傳中的次數
         var settledPolls = 0;
+        // 正在顯示「多久後再試」
+        var waiting = false;
+        // 從什麼時候開始連續連不上（R93）、伺服器收到錄音的哪裡
+        DateTime? unreachableSince = null;
+        long received = 0;
+        // 真的有進展才從頭算。只看問不問得到狀態的話，網路只擋上傳（不收 PATCH、擋大的請求）、或轉好了拿不到結果時，
+        // 每一輪都問得到，10 分鐘永遠算不到、一直隔 30 秒重送同一塊（同 Mac）
+        void Moved() { unreachableSince = null; waited = 0; }
+        void MovedTo(long offset) { if (offset > received) { received = offset; Moved(); } }
         // 伺服器上的工作不見了：重新建一個、從頭上傳；一直不見就算失敗（只去拿的改在這台電腦轉）
         void Lost()
         {
             id = null;
+            received = 0;
             OnRemoteId(null);
             if (++recreations <= MaxRecreations) return;
             Log.Error($"enterprise job lost {recreations} times, giving up");
             if (CollectOnly) throw new SwitchToLocalException();
             throw new FailedException(server.Named(L.T("企業伺服器一直沒有留住這場的轉錄工作"), ServerNames.CloudBusy));
         }
-        // 從什麼時候開始連續連不上（R93）：跟伺服器說上話就清掉
-        DateTime? unreachableSince = null;
         OnServer(new ServerNote(""));
         try
         {
@@ -151,15 +159,18 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                         OnRemoteId(id);
                     }
                     var state = await Status(id, cancel);
-                    unreachableSince = null;
-                    if (waited > 0) { OnServer(new ServerNote("")); waited = 0; }
+                    if (waiting) { OnServer(new ServerNote("")); waiting = false; }
+                    if (state.Status is not ("uploading" or "done")) Moved();
                     switch (state.Status)
                     {
                         case "uploading":
-                            switch (await Upload(id, wav, bytes, cancel))
+                            var sent = await Upload(id, wav, bytes, MovedTo, cancel);
+                            Moved();
+                            switch (sent)
                             {
                                 case false:
                                     // 伺服器說收到的檔案不對，從頭再傳；連續兩次就放棄
+                                    received = 0;
                                     if (++rejected > 2)
                                         throw new FailedException(server.Named(L.T("錄音一直沒辦法完整傳到企業伺服器"), L.T("錄音上傳沒有完成，請稍後再試")));
                                     break;
@@ -237,6 +248,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                     }
                     else unreachableSince = null;
                     waited++;
+                    waiting = true;
                     await WaitForServer(e, waited, cancel, limit);
                 }
                 catch (EnterpriseException e)
@@ -385,13 +397,15 @@ public sealed class ServerTranscriber(EnterpriseServer server)
 
     /// <summary>
     /// 從伺服器收到的地方接著傳（HEAD 問位置），一次 8 MB。回傳 false 表示伺服器說檔案不對、要從頭傳；null 表示伺服器早就收齊了、這次沒有送。
-    /// 伺服器給的位置不合理（負的、比檔案大）就從頭傳；位置一直不往前就算失敗，不會一直重送（M§36.2，同 Mac）
+    /// 伺服器給的位置不合理（負的、比檔案大）就從頭傳；位置一直不往前就算失敗，不會一直重送（M§36.2，同 Mac）。
+    /// received：伺服器收到哪裡（上次斷掉的那一塊可能收了一部分）
     /// </summary>
-    async Task<bool?> Upload(string id, string wav, long bytes, CancellationToken cancel)
+    async Task<bool?> Upload(string id, string wav, long bytes, Action<long> received, CancellationToken cancel)
     {
         var (headStatus, headBody, head) = await server.Call(HttpMethod.Head, $"api/v1/transcriptions/{id}/audio", timeout: TimeSpan.FromSeconds(30), cancel: cancel);
         if (headStatus != 200) throw EnterpriseServer.Failure(headStatus == 404 ? 404 : headStatus, headBody.Length > 0 ? headBody : """{"error":{"kind":"not_found"}}""");
         var offset = Offset(head, bytes) ?? 0;
+        received(offset);
         if (offset >= bytes) return null;
         Stage(L.T("上傳錄音"));
         await using var file = File.OpenRead(wav);
@@ -425,6 +439,7 @@ public sealed class ServerTranscriber(EnterpriseServer server)
                 default: throw EnterpriseServer.Failure(status, text);
             }
             stalled = offset > before ? 0 : stalled + 1;
+            received(offset);
             Progress(0.1 * offset / Math.Max(bytes, 1));
         }
         return true;

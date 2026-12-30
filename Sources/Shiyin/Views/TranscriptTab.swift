@@ -251,6 +251,7 @@ struct TranscriptTab: View {
                     }
                     .onScrollTargetVisibilityChange(idType: Int64?.self, threshold: 0.3) { ids in
                         visibleRows.ids = Set(ids.compactMap { $0 })
+                        if let id = playing.id, visibleRows.ids.contains(id) { visibleRows.follow.seen(id) }
                         syncFollowPaused()
                         #if DEBUG
                         DebugMetrics.bump("transcriptVisibleRows")

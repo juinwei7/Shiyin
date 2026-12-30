@@ -1914,7 +1914,7 @@ public sealed class SettingsWindow : Window
         catch (Exception e)
         {
             Log.Error($"join failed: {e.GetType().Name}");
-            await Message(L.T("沒辦法加入"), EnterpriseException.Of(EnterpriseFailure.NotShiyin).Message);
+            await Message(L.T("沒辦法加入"), EnterpriseException.Of(EnterpriseFailure.NotShiyin, cloud: false).Message);
         }
     }
 
