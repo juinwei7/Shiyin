@@ -5,6 +5,12 @@ import { readFile } from 'node:fs/promises';
 
 const REPO = 'juinwei7/Shiyin';
 
+/**
+ * 安裝檔被防毒軟體誤判、x64 的下載暫時改用舊版（docs/website.md §7）：最新的 Windows 版是左邊這一版時，改給右邊那一版的安裝檔。
+ * 發布更新的版本就不再符合，自動換回最新版
+ */
+const HELD_X64 = { '6.6.2': '6.5.0' };
+
 /** 回傳正式發布的 Mac 版，版本號由新到舊；file 有給就讀這份 JSON（跟 API 同樣格式），不連網路 */
 export async function loadReleases({ file } = {}) {
   return (await loadAllReleases({ file })).mac;
@@ -36,6 +42,12 @@ export async function loadAllReleases({ file } = {}) {
   }
   if (windows[0] && (!windows[0].x64 || !windows[0].arm64)) {
     errors.push(`${windows[0].tag}：最新的 Windows 版要有 Shiyin-${windows[0].version}-win-x64-Setup.exe 和 -win-arm64-Setup.exe`);
+  }
+  const held = windows[0] && HELD_X64[windows[0].version];
+  if (held) {
+    const x64 = windows.find((r) => r.version === held)?.x64;
+    if (x64) windows[0].x64 = x64;
+    else errors.push(`win-v${held}：x64 的下載要暫時改用這一版（HELD_X64），找不到它的安裝檔`);
   }
   if (errors.length) throw new Error(`版本說明有問題：\n- ${errors.join('\n- ')}`);
   return { mac, windows };

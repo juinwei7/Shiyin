@@ -154,6 +154,7 @@ Shiyin 3.3.0: Japanese meetings and automatic language detection
 - Mac 的版本、更新紀錄、`/download` 都不變（`win-v` 開頭的 release 不算 Mac 的版本）。還沒有 Windows 版時，網站跟現在一模一樣
 - 有 Windows 版時：`/download/windows` 轉到最新的 x64 安裝檔、`/download/windows-arm64` 轉到 ARM64；下載次數加上兩個安裝檔；首頁下載區和 Windows 版的頁面見 §16
 - Windows 版的更新紀錄先不列在網站上（只在 GitHub Release），之後跟 Mac 一起決定要不要分頁
+- **x64 的安裝檔被防毒軟體誤判時，下載暫時改用舊版**（2026-12-30，`releases.mjs` 的 `HELD_X64`）：6.6.2 的 x64 安裝檔用瀏覽器下載時會被 Microsoft Defender 當成木馬移除（`Trojan:Win32/Wacatac.B!ml`，雲端的機器學習判的；ARM64 的安裝檔、兩個更新包、6.5.0 的 x64 安裝檔都通過同一個檢查），新用戶裝不起來，所以下載按鈕、`/download/windows` 先給 6.5.0，裝好後在 app 裡更新到最新版。只在最新版是表裡那一版時才換，發布更新的版本就自動換回最新版；ARM64 不變。表裡的舊版沒有安裝檔時建置失敗
 
 ## 8. 自動部署
 
