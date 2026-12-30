@@ -5,6 +5,7 @@
 // 拾音雲端（付費服務，雲端的 design §10、§12、§13）：錄音、結果最多留 2 天，整理的內容不存，IP 留 90 天，log 14 天，刪帳號 60 天內可以下載資料或復原（2026-12-02 從 30 天改）；
 // 退款政策（2026-12-01 使用者選的：第一次付款 7 天內全額退款）。
 // iPhone 版（docs/website.md §22.4）：正式轉錄、整理在伺服器、雲端處理預設關、推播代碼、iCloud、App Store 的訂閱和其他 App 內購買（Apple 收款、退款），iPhone 版不送匿名統計。
+// Android 版（docs/design-android.md §17.5）：做法同 iPhone 版；沒有推播、沒有備份到雲端、沒有 app 內購買；文字辨識用 Google 的 ML Kit（內容不送出，ML Kit 送使用統計）。
 // 官網不寫打賞、贊助、捐款、感謝名單（docs/website.md §13：Paddle 會把有捐款的網站退件），iPhone 的打賞寫成一般的 App 內購買。
 // 段落的 body 是 HTML；{{contact}} 換成信箱的 mailto 連結，{{pricing}}、{{refund}}、{{privacy}}、{{terms}} 換成那個語言的網址。使用條款是草稿，法律用語由使用者確認。
 
@@ -12,7 +13,7 @@
 // 雲端紀錄的那一段要伺服器開放才放（docs/website.md §21；2026-12-01 使用者看過中文）
 const RECORDS = process.env.SHIYIN_CLOUD_RECORDS === '1';
 
-export const legalUpdated = '2026-12-29';
+export const legalUpdated = '2026-12-30';
 
 const ul = (items) => `<ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>`;
 const p = (...ps) => ps.map((x) => `<p>${x}</p>`).join('\n');
@@ -25,14 +26,14 @@ export const legal = {
       title: '隱私權政策｜拾音 Shiyin',
       description: '拾音怎麼處理你的資料：電腦版的錄音、逐字稿、會議紀錄都留在你的電腦，整理時只有你選的整理工具會收到內容；iPhone 版打開雲端處理後，錄音才送到你登入的伺服器轉錄，轉完就刪；匿名使用統計不含會議內容，可以關掉。',
       h1: '隱私權政策',
-      lead: '拾音是個人開發的會議紀錄 app，有 Mac、Windows 和 iPhone 版。這一頁說明 app 和這個網站會處理哪些資料、送到哪裡，以及你可以怎麼控制。',
+      lead: '拾音是個人開發的會議紀錄 app，有 Mac、Windows、iPhone 和 Android 版。這一頁說明 app 和這個網站會處理哪些資料、送到哪裡，以及你可以怎麼控制。',
       sections: [
         { id: 'summary', h2: '簡單說', body: ul([
           '電腦版（Mac、Windows）的錄音、逐字稿、會議紀錄、聲紋都存在你的電腦上，我們拿不到。',
           '電腦版的轉錄、說話者辨識、即時逐字稿都在你的電腦上做，錄音不會上傳。',
-          'iPhone 版的錄音、逐字稿、會議紀錄存在你的 iPhone；正式轉錄和整理在伺服器做，只有你登入、打開「雲端處理」後，錄音和逐字稿才會送到你登入的伺服器（拾音雲端或公司的伺服器），錄音轉完就刪。',
+          '手機版（iPhone、Android）的錄音、逐字稿、會議紀錄存在你的手機；正式轉錄和整理在伺服器做，只有你登入、打開「雲端處理」後，錄音和逐字稿才會送到你登入的伺服器（拾音雲端或公司的伺服器），錄音轉完就刪。',
           '你選了整理工具（例如 Claude、ChatGPT）時，整理和提問需要的內容會直接從你的電腦送到那一家；選「不整理」就什麼都不送。',
-          '電腦版的 app 每天送一份匿名的使用統計，不含任何會議內容，可以關掉；iPhone 版不送。',
+          '電腦版的 app 每天送一份匿名的使用統計，不含任何會議內容，可以關掉；手機版不送。',
           '沒有廣告，不賣、不出租任何資料。',
           '用拾音雲端時，雲端轉錄的錄音、雲端整理的內容會送到我們在臺灣的伺服器處理，處理完就刪；付款由 Paddle 或 Apple 處理，我們看不到卡號。',
         ]) },
@@ -51,6 +52,16 @@ export const legal = {
           '<strong>公開的名字</strong>：只有你在 app 裡選擇公開名字時，那個名字才會在 app 裡顯示給其他人看；不公開就不會出現，之後也可以拿掉。',
           '<strong>匿名使用統計</strong>：iPhone 版不送。',
           '<strong>刪除</strong>：刪掉拾音 app，iPhone 上的資料就一起刪掉；同步到 iCloud 的會議在 iPhone 的「設定 → Apple 帳號 → iCloud」管理。拾音雲端的帳號在 app 的「設定 → 帳號 → 刪除帳號…」刪除。',
+        ]) },
+        { id: 'android', h2: 'Android 版', body: p(
+          'Android 版的錄音、即時逐字稿和正式逐字稿、會議紀錄、你的筆記和拍的照片、詞彙表和設定，都存在手機上拾音自己的空間，不會備份到 Google 帳號。錄音中的即時逐字稿用手機的裝置端語音辨識，聲音不離開手機（系統可能要先下載語言資料）；手機沒有這個功能時只錄音。',
+          'Android 版不在手機上做正式轉錄：正式轉錄、說話者辨識、整理和提問交給你登入的伺服器，也就是拾音雲端（見下面的「拾音雲端」）或你公司的拾音伺服器（見「公司的伺服器」）。「雲端處理」預設關著，登入後拾音會先問你；只有打開時，錄音、整理和提問用的內容、你分享的會議才會送到那台伺服器。關著時這些都留在手機，只是不會轉錄、整理。',
+        ) + ul([
+          '<strong>登入的裝置</strong>：登入時，拾音把手機的型號和這支手機的代號送到你登入的伺服器，用來列出「已登入的裝置」和計算登入的台數。代號經過雜湊，每一台伺服器都不一樣，對不回你的手機。',
+          '<strong>圖片裡的文字</strong>：參考文件和會議中拍的照片，用 Google 的 ML Kit 在手機上辨識文字，圖片和文字不會送給 Google。ML Kit 會把它自己的使用統計（裝置和 app 的資訊、效能）送給 Google，照 Google 的隱私權政策。',
+          '<strong>分享給指定的人</strong>：你填的電子郵件會送到你登入的伺服器，用來寄邀請、確認誰可以看。',
+          '<strong>匿名使用統計</strong>：Android 版不送。',
+          '<strong>刪除</strong>：刪掉拾音 app，手機上的資料就一起刪掉。拾音雲端的帳號在 app 的「設定 → 帳號 → 刪除帳號…」刪除。',
         ]) },
         { id: 'summarizer', h2: '送給你選的整理工具', body: p(
           '整理會議紀錄、依你的回答修正、校正逐字稿、猜說話者的名字、問會議時，拾音會把需要的內容直接從你的電腦送到你選的整理工具：你自己安裝並登入的 Claude Code、Codex、Antigravity，或你自己的 Anthropic、OpenAI、Gemini、OpenAI 相容 API。內容不會經過我們。',
@@ -89,7 +100,7 @@ export const legal = {
           '只有你登入拾音雲端、用它的功能時，下面的資料才會送到我們這裡。沒有登入時，拾音照上面說的都在你的電腦上做；Windows 版轉錄很慢時，會向拾音雲端讀免費方案的額度和支援的語言（公開的資料），看能不能推薦你用，不含你的會議資料。',
         ) + ul([
           '<strong>帳號</strong>：Google 或 Apple 帳號的信箱和名字（用來登入和聯絡你；用 Apple 登入、選了隱藏信箱時，是 Apple 轉寄用的信箱），以及登入的裝置（名稱、平台、最近使用的時間）。我們拿不到你的 Google、Apple 密碼。',
-          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字。說話者辨識：Mac 版在你的電腦上做，Windows 版和 iPhone 版在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
+          '<strong>雲端轉錄</strong>：你選用雲端轉錄時，那一場的錄音會上傳到我們在臺灣的主機，交給 GPUtw（臺灣的 GPU 服務，在臺灣的機房處理，不保存音訊和結果）辨識文字。說話者辨識：Mac 版在你的電腦上做，Windows 版和手機版在我們的主機上做。錄音在工作結束時刪除，轉錄結果在你的 app 取回後刪除，都最多保留 2 天。你的詞彙表會跟著那一場送出，工作結束時刪除。',
           '<strong>雲端整理</strong>：你選用雲端整理時，整理需要的內容（同上面「送給你選的整理工具」列的）會經過我們的伺服器，送到我們選用的 AI 服務。我們不保存送出和收到的內容，只記用了多少（次數、token 數、費用）。',
           '<strong>分享</strong>：你用拾音雲端分享的會議以加密的方式存在我們的主機，直到你停止分享、分享到期或刪除帳號。分享時填的收件人信箱，用來讓對方登入後看得到。',
           ...(RECORDS ? ['<strong>雲端紀錄</strong>：只有你在拾音打開「把會議存到雲端」時，會議的逐字稿、會議紀錄和錄音才會以加密的方式存在我們的主機，讓你在其他裝置和網頁上看得到。你可以隨時在拾音刪除雲端上的紀錄；方案沒有雲端紀錄的空間後保留 60 天再刪除；刪除帳號後也保留 60 天（期間內復原帳號就回來），之後刪除。存在你電腦上的會議不受影響。'] : []),
@@ -260,14 +271,14 @@ export const legal = {
       title: 'Privacy Policy | Shiyin',
       description: 'How Shiyin handles your data: on Mac and Windows, recordings, transcripts and notes stay on your computer and only the summarizer you choose receives content; on iPhone, recordings go to the server you sign in to for transcription only once you turn on Cloud Processing, and are deleted afterwards. The anonymous usage statistics contain no meeting content and can be turned off.',
       h1: 'Privacy Policy',
-      lead: 'Shiyin is a meeting-notes app for Mac, Windows and iPhone, made by an individual developer. This page explains what data the app and this website handle, where it goes, and how you stay in control.',
+      lead: 'Shiyin is a meeting-notes app for Mac, Windows, iPhone and Android, made by an individual developer. This page explains what data the app and this website handle, where it goes, and how you stay in control.',
       sections: [
         { id: 'summary', h2: 'In short', body: ul([
           'On Mac and Windows, recordings, transcripts, meeting notes and voiceprints are stored on your computer. We can’t access them.',
           'On Mac and Windows, transcription, speaker identification and the live transcript run on your computer. Recordings are never uploaded.',
-          'On iPhone, recordings, transcripts and notes are stored on the iPhone. Final transcription and notes run on a server: only after you sign in and turn on Cloud Processing are recordings and transcripts sent to the server you sign in to (Shiyin Cloud or your company’s server), and recordings are deleted once transcribed.',
+          'On iPhone and Android, recordings, transcripts and notes are stored on the phone. Final transcription and notes run on a server: only after you sign in and turn on Cloud Processing are recordings and transcripts sent to the server you sign in to (Shiyin Cloud or your company’s server), and recordings are deleted once transcribed.',
           'When you pick a summarizer (such as Claude or ChatGPT), the content needed for notes and questions goes straight from your computer to that provider. Choose Don’t summarize and nothing is sent.',
-          'The Mac and Windows apps send anonymous daily usage statistics with no meeting content. You can turn them off. The iPhone app doesn’t send any.',
+          'The Mac and Windows apps send anonymous daily usage statistics with no meeting content. You can turn them off. The iPhone and Android apps don’t send any.',
           'No ads. We never sell or rent any data.',
           'If you use Shiyin Cloud, recordings you send for cloud transcription and content for cloud notes are processed on our servers in Taiwan and deleted afterwards. Payments are handled by Paddle or Apple, and we never see your card number.',
         ]) },
@@ -286,6 +297,16 @@ export const legal = {
           '<strong>Public name</strong>: only if you choose to make a name public in the app is it shown to others in the app; otherwise nothing appears, and you can remove it later.',
           '<strong>Anonymous usage statistics</strong>: the iPhone app doesn’t send any.',
           '<strong>Deletion</strong>: deleting the Shiyin app deletes its data on the iPhone; meetings synced to iCloud are managed in Settings → Apple Account → iCloud on your iPhone. Delete your Shiyin Cloud account in the app under Settings → Account → Delete Account….',
+        ]) },
+        { id: 'android', h2: 'Shiyin for Android', body: p(
+          'On Android, recordings, the live and final transcripts, meeting notes, your own notes and photos, the glossary and settings are stored in Shiyin’s own space on the phone and aren’t backed up to your Google Account. The live transcript while recording uses the phone’s on-device speech recognition, so audio doesn’t leave the phone (the system may first download language data). On phones without it, Shiyin only records.',
+          'The Android app doesn’t do the final transcription on the phone: final transcription, speaker identification, notes and questions are handled by the server you sign in to, either Shiyin Cloud (see “Shiyin Cloud” below) or your company’s Shiyin server (see “Your company’s server”). Cloud Processing is off until you choose, and Shiyin asks after you sign in. Only while it’s on are recordings, the content for notes and questions, and meetings you share sent to that server. While it’s off, all of this stays on your phone; it just isn’t transcribed or summarized.',
+        ) + ul([
+          '<strong>Signed-in devices</strong>: when you sign in, Shiyin sends the phone’s model and an identifier for this phone to the server you sign in to, which uses them to list your signed-in devices and count them. The identifier is hashed and different for each server, and can’t be traced back to your phone.',
+          '<strong>Text in images</strong>: Google’s ML Kit recognizes text in reference documents and meeting photos on the phone; the images and text aren’t sent to Google. ML Kit sends its own usage statistics (device and app information, performance) to Google under Google’s privacy policy.',
+          '<strong>Sharing with specific people</strong>: the email addresses you enter are sent to the server you sign in to, which uses them to send invitations and check who can open the meeting.',
+          '<strong>Anonymous usage statistics</strong>: the Android app doesn’t send any.',
+          '<strong>Deletion</strong>: deleting the Shiyin app deletes its data on the phone. Delete your Shiyin Cloud account in the app under Settings → Account → Delete Account….',
         ]) },
         { id: 'summarizer', h2: 'What goes to the summarizer you choose', body: p(
           'When it writes meeting notes, revises them from your answers, corrects the transcript, guesses speaker names or answers a question, Shiyin sends the content it needs directly from your computer to the summarizer you chose: Claude Code, Codex or Antigravity installed and signed in by you, or your own Anthropic, OpenAI, Gemini or OpenAI-compatible API. Nothing passes through us.',
@@ -324,7 +345,7 @@ export const legal = {
           'We receive the data below only when you sign in to Shiyin Cloud and use its features. Without signing in, Shiyin works entirely on your computer as described above; when transcription is slow, the Windows app reads the Free plan’s limits and supported languages from Shiyin Cloud (public information) to see whether it can suggest the cloud. None of your meeting data is included.',
         ) + ul([
           '<strong>Account</strong>: the email address and name of your Google or Apple account (to sign you in and contact you; if you sign in with Apple and hide your email, it’s the relay address from Apple), and your signed-in devices (name, platform, last used). We never get your Google or Apple password.',
-          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text. Speaker identification runs on your computer in the Mac app and on our server in the Windows and iPhone apps. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
+          '<strong>Cloud transcription</strong>: when you choose cloud transcription, that meeting’s recording is uploaded to our server in Taiwan and sent to GPUtw (a Taiwanese GPU service that processes it in data centers in Taiwan and doesn’t store audio or results) to recognize the text. Speaker identification runs on your computer in the Mac app and on our server in the Windows, iPhone and Android apps. The recording is deleted when the job ends and the transcript once your app has fetched it, each kept for at most 2 days. Your glossary is sent with the job and deleted when it ends.',
           '<strong>Cloud notes</strong>: when you choose cloud notes, the content needed (the same as listed under “What goes to the summarizer you choose”) passes through our server to the AI service we use. We don’t store what is sent or returned, only how much was used (counts, tokens and cost).',
           '<strong>Sharing</strong>: meetings you share through Shiyin Cloud are stored encrypted on our server until you stop sharing, the share expires or you delete your account. Recipients’ email addresses are used so they can view the meeting after signing in.',
           ...(RECORDS ? ['<strong>Cloud records</strong>: only when you turn on “Store meetings in the cloud” in Shiyin are a meeting’s transcript, notes and recording stored encrypted on our server, so you can see them on your other devices and on the web. You can delete the records in the cloud from Shiyin at any time; once your plan no longer includes cloud records storage they are kept for 60 days and then deleted; after you delete your account they are also kept for 60 days (restoring the account brings them back) and then deleted. Meetings stored on your computer are not affected.'] : []),
@@ -495,14 +516,14 @@ export const legal = {
       title: 'プライバシーポリシー｜拾音 Shiyin',
       description: '拾音のデータの扱い：Mac 版・Windows 版の録音、文字起こし、議事録はあなたのコンピューターに残り、内容を受け取るのはあなたが選んだ要約ツールだけです。iPhone 版はクラウド処理をオンにしたときだけ、録音をサインインしたサーバーで文字起こしし、終わると削除します。匿名の利用統計に会議の内容は含まれず、オフにできます。',
       h1: 'プライバシーポリシー',
-      lead: '拾音は個人が開発している議事録アプリで、Mac、Windows、iPhone 版があります。このページでは、アプリとこのウェブサイトが扱うデータ、その送り先、あなたが管理できることを説明します。',
+      lead: '拾音は個人が開発している議事録アプリで、Mac、Windows、iPhone、Android 版があります。このページでは、アプリとこのウェブサイトが扱うデータ、その送り先、あなたが管理できることを説明します。',
       sections: [
         { id: 'summary', h2: 'まとめ', body: ul([
           'Mac 版・Windows 版の録音、文字起こし、議事録、声の特徴はあなたのコンピューターに保存され、私たちはアクセスできません。',
           'Mac 版・Windows 版の文字起こし、話者の識別、リアルタイムの文字起こしはあなたのコンピューターで行い、録音はアップロードしません。',
-          'iPhone 版の録音、文字起こし、議事録は iPhone に保存されます。正式な文字起こしと議事録はサーバーで行い、サインインして「クラウド処理」をオンにしたときだけ、録音と文字起こしをサインイン先のサーバー（拾音クラウドか会社のサーバー）に送ります。録音は文字起こしが終わると削除します。',
+          'スマートフォン版（iPhone、Android）の録音、文字起こし、議事録はスマートフォンに保存されます。正式な文字起こしと議事録はサーバーで行い、サインインして「クラウド処理」をオンにしたときだけ、録音と文字起こしをサインイン先のサーバー（拾音クラウドか会社のサーバー）に送ります。録音は文字起こしが終わると削除します。',
           '要約ツール（Claude、ChatGPT など）を選ぶと、議事録の作成や質問に必要な内容があなたのコンピューターからその提供元へ直接送られます。Don’t summarize を選べば何も送りません。',
-          'Mac 版・Windows 版のアプリは毎日、会議の内容を含まない匿名の利用統計を送ります。オフにできます。iPhone 版は送りません。',
+          'Mac 版・Windows 版のアプリは毎日、会議の内容を含まない匿名の利用統計を送ります。オフにできます。iPhone 版と Android 版は送りません。',
           '広告はなく、データを販売・貸与することもありません。',
           '拾音クラウドを使うと、クラウド文字起こしの録音とクラウド要約の内容は台湾にある私たちのサーバーで処理し、処理後に削除します。お支払いは Paddle か Apple が処理し、私たちがカード番号を見ることはありません。',
         ]) },
@@ -521,6 +542,16 @@ export const legal = {
           '<strong>公開する名前</strong>：アプリで名前を公開すると選んだときだけ、その名前がアプリ内でほかの人に表示されます。選ばなければ表示されず、後から外すこともできます。',
           '<strong>匿名の利用統計</strong>：iPhone 版は送りません。',
           '<strong>削除</strong>：拾音アプリを削除すると、iPhone の中のデータも削除されます。iCloud に同期した会議は iPhone の「設定 → Apple アカウント → iCloud」で管理します。拾音クラウドのアカウントは、アプリの Settings → Account → Delete Account… で削除します。',
+        ]) },
+        { id: 'android', h2: 'Android 版', body: p(
+          'Android 版の録音、リアルタイムと正式な文字起こし、議事録、自分のメモと写真、用語集、設定は、スマートフォンの中の拾音専用の領域に保存され、Google アカウントにはバックアップされません。録音中のリアルタイム文字起こしはスマートフォンのオンデバイス音声認識を使い、音声が端末の外に出ることはありません（システムが言語データをダウンロードすることがあります）。この機能がない端末では録音だけを行います。',
+          'Android 版はスマートフォンの中で正式な文字起こしをしません。正式な文字起こし、話者の識別、議事録、質問は、サインインしたサーバー、つまり拾音クラウド（下の「拾音クラウド」）か会社の拾音サーバー（「会社のサーバー」）が行います。「クラウド処理」は最初はオフで、サインインした後に確認します。オンのときだけ、録音、議事録と質問に使う内容、共有した会議がそのサーバーに送られます。オフのあいだはすべてスマートフォンに残り、文字起こしと議事録が作られないだけです。',
+        ) + ul([
+          '<strong>サインインした端末</strong>：サインインすると、スマートフォンの機種名とこの端末の識別番号をサインイン先のサーバーに送り、サインイン中の端末の一覧と台数の確認に使います。識別番号はハッシュ化し、サーバーごとに異なるため、端末をたどることはできません。',
+          '<strong>画像の中の文字</strong>：参考資料と会議中に撮った写真の文字は、Google の ML Kit が端末の中で認識します。画像と文字が Google に送られることはありません。ML Kit は自身の利用統計（端末とアプリの情報、性能）を Google に送り、Google のプライバシーポリシーに従って扱われます。',
+          '<strong>特定の人との共有</strong>：入力したメールアドレスはサインイン先のサーバーに送られ、招待の送信と閲覧できる人の確認に使います。',
+          '<strong>匿名の利用統計</strong>：Android 版は送りません。',
+          '<strong>削除</strong>：拾音アプリを削除すると、スマートフォンの中のデータも削除されます。拾音クラウドのアカウントは、アプリの Settings → Account → Delete Account… で削除します。',
         ]) },
         { id: 'summarizer', h2: '選んだ要約ツールに送るもの', body: p(
           '議事録の作成、回答にもとづく修正、文字起こしの校正、話者名の推測、会議への質問のとき、拾音は必要な内容をあなたのコンピューターから選んだ要約ツールへ直接送ります。あなた自身がインストールしてログインした Claude Code、Codex、Antigravity、またはあなた自身の Anthropic、OpenAI、Gemini、OpenAI 互換 API です。私たちを経由することはありません。',
@@ -559,7 +590,7 @@ export const legal = {
           '以下のデータが私たちに届くのは、拾音クラウドにログインしてその機能を使うときだけです。ログインしていなければ、拾音は上記のとおりすべてあなたのコンピューターで動きます。文字起こしに時間がかかるとき、Windows 版はクラウドをおすすめできるか確かめるため、無料プランの上限と対応言語（公開情報）を拾音クラウドから読み取りますが、会議のデータは含みません。',
         ) + ul([
           '<strong>アカウント</strong>：Google または Apple のアカウントのメールアドレスと名前（ログインと連絡のため。Apple でログインしてメールを非公開にした場合は、Apple の転送用アドレス）、ログインしている端末（名前、プラットフォーム、最近使った日時）。Google や Apple のパスワードを私たちが受け取ることはありません。',
-          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は、Mac 版はあなたのコンピューターで、Windows 版と iPhone 版は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
+          '<strong>クラウド文字起こし</strong>：クラウド文字起こしを選ぶと、その会議の録音を台湾にある私たちのサーバーにアップロードし、GPUtw（台湾の GPU サービス。台湾のデータセンターで処理し、音声と結果を保存しません）でテキストを認識します。話者の識別は、Mac 版はあなたのコンピューターで、Windows 版、iPhone 版、Android 版は私たちのサーバーで行います。録音は処理の終了時に、文字起こしの結果はアプリが取得した後に削除し、いずれも最長 2 日間しか保存しません。用語集は処理と一緒に送り、終了時に削除します。',
           '<strong>クラウド要約</strong>：クラウド要約を選ぶと、必要な内容（上の「選んだ要約ツールに送るもの」と同じ）が私たちのサーバーを経由して、私たちが利用する AI サービスに送られます。送受信した内容は保存せず、使用量（回数、トークン数、費用）だけを記録します。',
           '<strong>共有</strong>：拾音クラウドで共有した会議は、共有を停止するか、期限が切れるか、アカウントを削除するまで、暗号化して私たちのサーバーに保存します。共有時に入力した受信者のメールアドレスは、相手がログイン後に閲覧できるようにするために使います。',
           ...(RECORDS ? ['<strong>クラウド記録</strong>：拾音で「会議をクラウドに保存」をオンにした場合にのみ、会議の文字起こし、議事録、録音を暗号化して私たちのサーバーに保存し、ほかの端末やウェブで見られるようにします。クラウド上の記録は拾音からいつでも削除できます。プランにクラウド記録の容量がなくなった場合は 60 日間保存したあと削除します。アカウントを削除した場合も 60 日間保存し（その間にアカウントを復元すれば元に戻ります）、その後削除します。パソコンに保存されている会議は影響を受けません。'] : []),
