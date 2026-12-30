@@ -56,6 +56,7 @@ export const iphone = {
         ['list', '會議自己歸位。', '資料夾最多三層，設好條件，新會議自動放進去。'],
       ],
     },
+    duo: { h2: 'iPhone Duo 打開，|就是兩欄。', p: ['一邊看會議清單，一邊讀紀錄。', '看到一半闔起來，停在同一場。'], alt: 'iPhone Duo 打開的畫面：左邊是資料夾裡的會議，右邊是會議紀錄，下面是播放條' },
     ipad: { h2: 'iPad 上，|兩邊一起看。', p: ['左邊是會議清單，右邊是紀錄，同一個 app。', '接上鍵盤，⌘R 開始錄，⌘B 標記重點。'], alt: 'iPad 版：左邊是資料夾裡的會議，右邊是會議紀錄，下面是播放條' },
     more: {
       h2: '還有這些',
@@ -103,7 +104,7 @@ export const iphone = {
       steps: [
         '在 App Store 下載拾音。',
         '打開後允許麥克風，就可以開始錄。',
-        '到「設定 → 帳號」登入拾音雲端（Google 或 Apple 帳號）或公司的伺服器，問你要不要用雲端轉錄、整理時選「打開雲端處理」。之後錄完就會自動轉成逐字稿、整理成會議紀錄。',
+        '點右上角的頭像打開「設定」，在「帳號」登入拾音雲端（Google 或 Apple 帳號）或公司的伺服器，問你要不要用雲端轉錄、整理時選「打開雲端處理」。之後錄完就會自動轉成逐字稿、整理成會議紀錄。',
       ],
       qr: '在電腦上看這一頁？用 iPhone 的相機掃這個 QR code，直接到 App Store。',
       qrAlt: '連到 App Store 下載拾音的 QR code',
@@ -154,6 +155,7 @@ export const iphone = {
         ['list', 'Meetings file themselves.', ' Folders go three levels deep. Set a rule and new meetings land in the right one.'],
       ],
     },
+    duo: { h2: 'Open iPhone Duo, |get two columns.', p: ['Browse your meetings on one side and read the notes on the other.', 'Close it midway and you stay on the same meeting.'], alt: 'Shiyin on an open iPhone Duo: the meetings in a folder on the left, the notes on the right, and the playback bar below' },
     ipad: { h2: 'On iPad, |see both at once.', p: ['Meetings on the left, notes on the right, in the same app.', 'With a keyboard, ⌘R starts recording and ⌘B adds a bookmark.'], alt: 'Shiyin on iPad: the meetings in a folder on the left, the notes on the right, and the playback bar below' },
     more: {
       h2: 'And more',
@@ -201,7 +203,7 @@ export const iphone = {
       steps: [
         'Download Shiyin from the App Store.',
         'Open it and allow the microphone, and you can start recording.',
-        'In Settings → Account, sign in to Shiyin Cloud (with Google or Apple) or your company server. When Shiyin asks about using the cloud, choose Turn On Cloud Processing. From then on, recordings are transcribed and turned into notes automatically.',
+        'Tap the profile icon at the top right to open Settings, then sign in to Shiyin Cloud (with Google or Apple) or your company server under Account. When Shiyin asks about using the cloud, choose Turn On Cloud Processing. From then on, recordings are transcribed and turned into notes automatically.',
       ],
       qr: 'Reading this on a computer? Scan the QR code with your iPhone’s camera to go straight to the App Store.',
       qrAlt: 'QR code for downloading Shiyin from the App Store',
@@ -252,6 +254,7 @@ export const iphone = {
         ['list', '会議は自動で整理。', 'フォルダは 3 階層まで。条件を決めれば、新しい会議が自動で入ります。'],
       ],
     },
+    duo: { h2: 'iPhone Duo は、|開くと 2 列。', p: ['会議の一覧を見ながら、議事録を読めます。', '途中で閉じても、同じ会議のままです。'], alt: 'iPhone Duo を開いた画面：左にフォルダの中の会議、右に議事録、下に再生バー' },
     ipad: { h2: 'iPad なら、|並べて見られる。', p: ['左に会議の一覧、右に議事録。iPhone と同じアプリです。', 'キーボードをつなげば、⌘R で録音、⌘B でブックマーク。'], alt: 'iPad 版：左にフォルダの中の会議、右に議事録、下に再生バー' },
     more: {
       h2: 'ほかにも',
@@ -300,7 +303,7 @@ export const iphone = {
       steps: [
         'App Store から拾音をダウンロードします。',
         '開いてマイクを許可すれば、録音を始められます。',
-        'Settings → Account で拾音クラウド（Google か Apple のアカウント）か会社のサーバーにサインインし、クラウドを使うか聞かれたら Turn On Cloud Processing を選びます。以後、録音が終わると自動で文字起こしと議事録ができます。',
+        '右上のアイコンから Settings を開き、Account で拾音クラウド（Google か Apple のアカウント）か会社のサーバーにサインインします。クラウドを使うか聞かれたら Turn On Cloud Processing を選びます。以後、録音が終わると自動で文字起こしと議事録ができます。',
       ],
       qr: 'パソコンで見ていますか？ iPhone のカメラでこの QR コードを読み取ると、App Store が開きます。',
       qrAlt: 'App Store で拾音をダウンロードする QR コード',

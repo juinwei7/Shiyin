@@ -25,6 +25,8 @@ ${half('half-lock', t.lock, p.guide, lockScreen(t.lock.art), { flip: true, stage
 
 ${gallery({ ...g, tiles: g.tiles.map(shotTile) }, {}, () => '')}
 
+${half('half-duo', { ...t.duo, more: '' }, '', p.duo, { flip: true, stage: false })}
+
 ${half('half-pad', { ...t.ipad, more: '' }, '', p.pad, { stage: false })}
 
 ${keep(t.privacy, { cls: 'keep-phone', flip: true, art: cloudSwitch(t.privacy.art), more: p.privacyMore, notes: [t.privacy.note] })}

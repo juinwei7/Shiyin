@@ -31,7 +31,7 @@ import { loadGift } from './src/sprite.mjs';
 import { themed } from './src/theme.mjs';
 
 // 首頁、Windows、iPhone 頁的內容改了就改這個日期（sitemap 的 lastmod）
-const PAGES_UPDATED = '2026-12-29';
+const PAGES_UPDATED = '2026-12-30';
 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -44,11 +44,11 @@ const cloudPages = process.env.SHIYIN_CLOUD_PAGES === '1';
 // 一份樣式：展開裡面的 theme(白, 黑)（docs/website.md §29、§29.1）；svh 換成變數，沒有 svh 的舊瀏覽器（Safari 15.3、Chrome 107 以前）用 vh，第一屏才不會垮掉
 const SVH = ':root { --svh: 1vh; } @supports (height: 1svh) { :root { --svh: 1svh; } }\n';
 const style = async (name) => themed(await readFile(path.join(here, `src/${name}.css`), 'utf8')).replace(/([\d.]+)svh/g, 'calc($1 * var(--svh))');
-// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下，網頁上只用 summary；iPhone 版在 iphone/ 底下（§22.1）、iPad 在 ipad/ 底下。
+// Windows 版的截圖（docs/website.md §16.1）在 windows/ 底下，網頁上只用 summary；iPhone 版在 iphone/ 底下（§22.1）、iPhone Duo 在 duo/ 底下、iPad 在 ipad/ 底下。
 // 每張多一張黑主題用的（-dark，§16.5、§22.1）
 const SHOTS = [
   'summary', 'recording', 'transcript', 'mindmap', 'organize', 'windows/summary',
-  ...['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `iphone/${name}`), 'ipad/notes',
+  ...['list', 'notes', 'transcript', 'ask', 'mindmap'].map((name) => `iphone/${name}`), 'duo/notes', 'ipad/notes',
 ].flatMap((name) => ['', 'en/'].flatMap((dir) => ['', '-dark'].map((look) => `docs/images/${dir}${name}${look}.png`)));
 
 // 網站上每一張圖的雜湊（stampImages 用）

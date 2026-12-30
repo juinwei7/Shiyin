@@ -1,7 +1,7 @@
 #!/bin/bash
 # 官網用的圖（docs/website.md §6），只能在 macOS 上跑（用系統的 sips 和 Chrome）。
 # 截圖（docs/images）或圖示換過之後跑一次，連同 site/public 一起 commit。
-#   - 截圖轉成 AVIF：原尺寸、960 寬，品質 60；淺色、深色各一張（<name>-dark.png，docs/website.md §16.5）；iPhone、iPad 版只有原尺寸（§22.1、§29.10）
+#   - 截圖轉成 AVIF：原尺寸、960 寬，品質 60；淺色、深色各一張（<name>-dark.png，docs/website.md §16.5）；iPhone（含 Duo）、iPad 版只有原尺寸（§22.1、§29.10）
 #   - favicon、apple-touch-icon
 #   - 分享預覽圖 og.png、og-en.png、og-ja.png（1200×630，用 site/og.html 截圖；沒有 Chrome 就跳過）
 set -euo pipefail
@@ -49,15 +49,15 @@ for dir in docs/images/iphone docs/images/en/iphone; do
     sips -s format avif -s formatOptions 60 "$dir/$name.png" --out "$dst/$name.avif" >/dev/null
   done
 done
-# iPad 的截圖（docs/website.md §29.10，1032×1376，從 App Store 那份 2064×2752 縮的）
-for dir in docs/images/ipad docs/images/en/ipad; do
+# iPad（1032×1376）、iPhone Duo 打開的內螢幕（1426×1002）的截圖（docs/website.md §29.10），都是原本的一半
+for dir in docs/images/{,en/}{ipad,duo}; do
   dst="$out/images${dir#docs/images}"
   mkdir -p "$dst"
   for name in notes{,-dark}; do
     sips -s format avif -s formatOptions 60 "$dir/$name.png" --out "$dst/$name.avif" >/dev/null
   done
 done
-shasum -a 256 docs/images/{,en/}{summary,recording,transcript,mindmap,organize}{,-dark}.png docs/images/{windows/,en/windows/}summary{,-dark}.png docs/images/{iphone/,en/iphone/}{list,notes,transcript,ask,mindmap}{,-dark}.png docs/images/{ipad/,en/ipad/}notes{,-dark}.png > "$out/images/sources.sha256"
+shasum -a 256 docs/images/{,en/}{summary,recording,transcript,mindmap,organize}{,-dark}.png docs/images/{windows/,en/windows/}summary{,-dark}.png docs/images/{iphone/,en/iphone/}{list,notes,transcript,ask,mindmap}{,-dark}.png docs/images/{,en/}{ipad,duo}/notes{,-dark}.png > "$out/images/sources.sha256"
 
 sips -z 64 64 docs/images/icon.png --out "$out/favicon.png" >/dev/null
 # 搜尋引擎會直接抓 /favicon.ico（docs/website.md §14.1）

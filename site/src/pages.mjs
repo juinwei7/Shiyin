@@ -482,6 +482,7 @@ export function iphonePage({ lang, site, css, lookCss, lookScript, iphoneCss, re
     },
     shot: (name, first = false) => phoneShot(lang, name, { first }),
     guide: docPath(lang, 'iphone'),
+    duo: phonePicture(`${c.images}/duo/notes`, `width="1426" height="1002" alt="${escape(t.duo.alt)}" loading="lazy" decoding="async"`),
     pad: phonePicture(`${c.images}/ipad/notes`, `width="1032" height="1376" alt="${escape(t.ipad.alt)}" loading="lazy" decoding="async"`),
     privacyMore: link(`${ROUTES.privacy(lang)}#iphone`, t.privacy.more),
     pricing: `${ROUTES.pricing(lang)}#cloud`,

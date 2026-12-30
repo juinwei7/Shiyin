@@ -37,8 +37,10 @@
 /* 一上一下交錯：逐字稿、心智圖看的是下半部（上面切掉，露出底邊），紀錄、提問、清單看上半部（問題和答案在上面） */
 .tile:nth-child(even) .phone-shot { top: auto; bottom: 48px; }
 
-/* ---- iPad ---- */
-.half-pad img { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); width: min(600px, 82%); height: auto; border-radius: 26px; box-shadow: 0 0 0 1px theme(rgba(60, 30, 15, .16), rgba(255, 255, 255, .16)), 0 40px 80px -20px theme(rgba(80, 40, 20, .45), rgba(0, 0, 0, .55)); }
+/* ---- iPhone Duo（打開的內螢幕，整張都看得到）、iPad（看上半部） ---- */
+.half-duo img, .half-pad img { position: absolute; left: 50%; width: auto; height: auto; box-shadow: 0 0 0 1px theme(rgba(60, 30, 15, .16), rgba(255, 255, 255, .16)), 0 40px 80px -20px theme(rgba(80, 40, 20, .45), rgba(0, 0, 0, .55)); }
+.half-duo img { top: 50%; transform: translate(-50%, -50%); max-width: min(720px, 90%); max-height: calc(100% - 72px); border-radius: 34px; }
+.half-pad img { top: 56px; transform: translateX(-50%); width: min(600px, 82%); border-radius: 26px; }
 
 /* ---- 雲端處理 ---- */
 .keep-phone .keep-art { display: grid; place-items: center; height: 380px; }
@@ -105,6 +107,8 @@
   .tile:nth-child(even) .phone-shot { bottom: 36px; }
   .half-pad img { top: 32px; width: 90%; border-radius: 16px; }
   .half-pad .half-art { height: 440px; }
+  .half-duo img { border-radius: 18px; }
+  .half-duo .half-art { height: 300px; }
   .keep-phone .keep-art { height: 320px; }
   .cloud-switch { width: calc(100% - 28px); padding: 20px 20px 22px; border-radius: 24px; }
   .cloud-switch b { font-size: 21px; }

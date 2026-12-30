@@ -886,11 +886,11 @@ export const DOCS = [
   {
     // iPhone 版（docs/website.md §22.5）：介面名稱照 iPhone 版的 Localizable.xcstrings
     slug: 'iphone',
-    updated: '2026-12-29',
+    updated: '2026-12-30',
     zh: {
       sections: [
         { id: 'requirements', h2: '需求', body: table(['項目', '需求'], [
-          ['裝置', 'iPhone 或 iPad，iOS 26 以上'],
+          ['裝置', 'iPhone（iOS 26 以上）、iPad（iPadOS 26 以上）'],
           ['網路', '錄音、即時逐字稿不用；正式轉錄、整理要連到伺服器'],
           ['帳號', '拾音雲端（Google 或 Apple 帳號），或公司的拾音伺服器'],
           ['費用', '免費下載；拾音雲端的免費方案每月 120 分鐘轉錄、10 次整理'],
@@ -898,9 +898,9 @@ export const DOCS = [
         { id: 'install', h2: '下載和第一次打開', body: ol([
           '在 App Store 搜尋「拾音」，或從<a href="/iphone/">官網的 iPhone 頁</a>下載。',
           '第一次打開時允許麥克風（錄音）和語音辨識（錄音中的即時逐字稿，在 iPhone 上做）。',
-          '按會議清單下面的錄音鍵就能開始錄。還沒登入也能錄，登入後會自動接著轉錄。',
+          '按分頁列上面的「開始錄音」就能錄。還沒登入也能錄，登入後會自動接著轉錄。',
         ]) },
-        { id: 'sign-in', h2: '登入', body: '<p>到「設定 → 帳號」：</p>' + ul([
+        { id: 'sign-in', h2: '登入', body: '<p>點右上角的頭像打開「設定」，再點最上面的「帳號」：</p>' + ul([
           '<strong>拾音雲端</strong>：按「登入」，用 Google 或 Apple 帳號登入。',
           '<strong>公司的伺服器</strong>：公司架了拾音伺服器時，填公司給的網址登入，或打開公司給的加入連結（例如掃 QR code）。轉錄、整理照公司的設定。',
         ]) + '<p>同時只能登入一個。</p>' },
@@ -908,15 +908,15 @@ export const DOCS = [
           '<strong>打開雲端處理</strong>：錄完的會議自動上傳轉錄、分出說話者、整理成會議紀錄，也可以提問、分享。',
           '<strong>先不要</strong>：錄音、即時逐字稿照常，但什麼都不送，會議停在「雲端處理關著」。之後在會議頁按「打開雲端處理」，或到設定首頁打開「雲端處理」，就馬上接著做。',
         ]) + '<p>「雲端處理」的開關在設定首頁，隨時可以關。關掉時錄音、逐字稿和問題都不會送到伺服器；iCloud 同步另外設定。</p>' },
-        { id: 'record', h2: '錄音', body: '<p>按錄音鍵開始。錄音中可以鎖定螢幕、切到別的 app，拾音照樣錄；鎖定畫面和動態島的即時動態看得到錄了多久。</p>' },
+        { id: 'record', h2: '錄音', body: '<p>按分頁列上面的「開始錄音」。在資料夾裡按，就錄進那個資料夾。錄音中可以鎖定螢幕、切到別的 app，拾音照樣錄；鎖定畫面和動態島看得到錄了多久。</p><p>錄音中回到會議清單，分頁列上面那一條會寫錄了多久，點一下就回到錄音畫面，也可以直接暫停、停止。</p>' },
         { id: 'during', h2: '錄音中', body: '<p>錄音畫面中間可以切換：</p>' + ul([
           '<strong>即時逐字稿</strong>：邊講邊出字，用 iPhone 內建的辨識，在手機上做。',
           '<strong>我的筆記</strong>：每一行自動記下錄音的時間，整理時一起參考。',
           '<strong>提問</strong>：問到目前為止說了什麼，點回答的出處跳回那一句（要打開雲端處理）。',
-        ]) + '<p>錄音畫面也可以標記重點、拍下投影片或白板，照片會放進這場會議。</p>' },
+        ]) + '<p>下面三顆按鈕是「暫停」「停止並轉錄」「重點」。右上角的相機可以拍下投影片或白板，照片會放進這場會議；旁邊的計時器可以設定幾點自動停止。</p>' },
         { id: 'shortcuts', h2: '小工具和捷徑', body: ul([
           '<strong>小工具</strong>：主畫面的「一鍵錄音」「待辦事項」，鎖定畫面的錄音鍵。',
-          '<strong>控制中心、動作按鈕</strong>：加入「開始錄音」，一按就錄，不用打開 app。',
+          '<strong>控制中心、動作按鈕</strong>：加入「拾音錄音」，一按就錄，不用打開 app。',
           '<strong>長按 app 圖示</strong>：「開始錄音」「傳送意見反應」。',
           '<strong>Siri 和捷徑</strong>：說「用拾音錄音」，或在捷徑 app 裡用「開始錄音」「停止錄音」「標記重點」。',
         ]) },
@@ -926,7 +926,7 @@ export const DOCS = [
           '拾音打開匯入的畫面，確認日期、標題後匯入，接著就會轉錄。',
         ]) + '<p>LINE、郵件裡的錄音和影片也一樣，用「分享」給拾音。會議日期用錄音原本的時間，語音備忘錄的錄音名稱會帶進標題。很長的錄音，語音備忘錄要先處理一會兒才會打開拾音。</p>' },
         { id: 'files', h2: '從檔案、照片匯入', body: ul([
-          '<strong>檔案</strong>：會議清單的「＋」→ 從「檔案」選錄音、影片，或 srt、vtt、txt 逐字稿。',
+          '<strong>檔案</strong>：會議清單右上角的「＋」→ 從「檔案」選錄音、影片，或 srt、vtt、txt 逐字稿。',
           '<strong>照片</strong>：從「照片」選影片。',
           '<strong>.shiyin 封包</strong>：別台拾音（Mac、Windows、iPhone）匯出的整場會議，錄音、逐字稿、說話者和會議紀錄一起帶進來。',
         ]) },
@@ -948,7 +948,7 @@ export const DOCS = [
           '打開同步時，iCloud 備份就不另外備份拾音的會議（同步已經有一份）。',
           'iCloud 同步在你的 Apple 帳號裡，不算雲端處理，我們拿不到。',
         ]) },
-        { id: 'computers', h2: '跟 Mac、Windows 互通', body: '<p>跟 Mac 版用 iCloud 同步：兩邊都打開，會議就會自己跟上（見上一段）。跟 Windows 版，或不想開同步的時候，用 .shiyin 封包搬：在 iPhone 的會議頁匯出整場會議（.shiyin），用 AirDrop、郵件或「檔案」傳到電腦，在電腦的拾音匯入（Mac 也可以直接拖進視窗）。錄音、逐字稿、說話者的名字、會議紀錄和筆記都會帶過去；從電腦匯出、在 iPhone 匯入也可以。</p>' },
+        { id: 'computers', h2: '跟 Mac、Windows 互通', body: '<p>跟 Mac 版用 iCloud 同步：兩邊都打開，會議就會自己跟上（見上一段）。跟 Windows 版，或不想開同步的時候，用 .shiyin 封包搬：在 iPhone 的會議頁按右上角的分享圖示，選「匯出…」→「整場會議（.shiyin）」，用 AirDrop、郵件或「檔案」傳到電腦，在電腦的拾音匯入（Mac 也可以直接拖進視窗）。錄音、逐字稿、說話者的名字、會議紀錄和筆記都會帶過去；從電腦匯出、在 iPhone 匯入也可以。</p><p>要給同事看的話，不用傳檔案：同一個選單的「分享…」，填同事的信箱或建立連結就好（要先登入拾音雲端或公司的伺服器）。</p>' },
         { id: 'privacy', h2: '什麼會送出去', body: '<p>iPhone 上的錄音、逐字稿、會議紀錄存在拾音自己的空間。打開「雲端處理」後，送到你登入的伺服器的有：</p>' + ul([
           '錄音：上傳轉錄，轉完就從伺服器刪掉。',
           '整理、提問、校正逐字稿時，送逐字稿的文字、你的筆記和詞彙表。',
@@ -961,7 +961,7 @@ export const DOCS = [
     en: {
       sections: [
         { id: 'requirements', h2: 'Requirements', body: table(['Item', 'Requirement'], [
-          ['Device', 'iPhone or iPad with iOS 26 or later'],
+          ['Device', 'iPhone with iOS 26 or later, or iPad with iPadOS 26 or later'],
           ['Network', 'Not needed to record or for the live transcript; final transcription and notes need to reach a server'],
           ['Account', 'Shiyin Cloud (a Google or Apple account), or your company’s Shiyin server'],
           ['Price', 'Free download. Shiyin Cloud’s free plan includes 120 minutes of transcription and 10 notes a month'],
@@ -969,9 +969,9 @@ export const DOCS = [
         { id: 'install', h2: 'Download and first launch', body: ol([
           'Search for “Shiyin” in the App Store, or download it from the <a href="/en/iphone/">iPhone page</a>.',
           'The first time you open it, allow the microphone (to record) and speech recognition (for the live transcript, which runs on the iPhone).',
-          'Tap the record button at the bottom of the meeting list to start. You can record before signing in; transcription picks up once you do.',
+          'Tap Start Recording just above the tab bar. You can record before signing in; transcription picks up once you do.',
         ]) },
-        { id: 'sign-in', h2: 'Sign in', body: '<p>Go to Settings → Account:</p>' + ul([
+        { id: 'sign-in', h2: 'Sign in', body: '<p>Tap the profile icon at the top right to open Settings, then tap Account at the top:</p>' + ul([
           '<strong>Shiyin Cloud</strong>: tap Sign In and use your Google or Apple account.',
           '<strong>Company server</strong>: if your company runs a Shiyin server, enter the address it gave you, or open its join link (for example by scanning a QR code). Transcription and notes follow your company’s settings.',
         ]) + '<p>You can be signed in to one at a time.</p>' },
@@ -979,15 +979,15 @@ export const DOCS = [
           '<strong>Turn On Cloud Processing</strong>: finished recordings are uploaded and transcribed, speakers are identified and notes are written, and you can ask questions and share.',
           '<strong>Not Now</strong>: recording and the live transcript work as usual, but nothing is sent, and meetings wait with “Cloud processing off”. Later, tap Turn On Cloud Processing on the meeting, or turn on Cloud Processing on the Settings home page, and it continues right away.',
         ]) + '<p>The Cloud Processing switch is on the Settings home page, and you can turn it off at any time. While it’s off, recordings, transcripts and questions are never sent to the server. iCloud sync is set separately.</p>' },
-        { id: 'record', h2: 'Recording', body: '<p>Tap the record button to start. You can lock the screen or switch to another app while recording, and Shiyin keeps going; the Live Activity on the Lock Screen and in the Dynamic Island shows how long you’ve been recording.</p>' },
+        { id: 'record', h2: 'Recording', body: '<p>Tap Start Recording just above the tab bar. Tap it inside a folder to record into that folder. You can lock the screen or switch to another app while recording, and Shiyin keeps going; the Lock Screen and the Dynamic Island show how long you’ve been recording.</p><p>If you go back to the meeting list while recording, the bar above the tab bar shows the time. Tap it to return to the recording screen, or pause and stop right there.</p>' },
         { id: 'during', h2: 'While recording', body: '<p>Switch between these in the middle of the recording screen:</p>' + ul([
           '<strong>Live transcript</strong>: text appears as people speak, using the iPhone’s built-in recognition on the device.',
           '<strong>My notes</strong>: every line gets the recording time automatically, and the notes are used when the meeting notes are written.',
           '<strong>Ask</strong>: ask about what’s been said so far, and tap a source in the answer to jump back to that line (needs Cloud Processing).',
-        ]) + '<p>You can also bookmark moments and take photos of slides or a whiteboard from the recording screen; the photos are added to the meeting.</p>' },
+        ]) + '<p>The three buttons at the bottom are Pause, Stop &amp; Transcribe and Bookmark. Use the camera at the top right to take photos of slides or a whiteboard, which are added to the meeting, and the timer next to it to stop automatically at a set time.</p>' },
         { id: 'shortcuts', h2: 'Widgets and shortcuts', body: ul([
           '<strong>Widgets</strong>: Quick Record and Action Items on the Home Screen, and a record button on the Lock Screen.',
-          '<strong>Control Center and the Action button</strong>: add Start Recording to record with one press, without opening the app.',
+          '<strong>Control Center and the Action button</strong>: add Shiyin Record to record with one press, without opening the app.',
           '<strong>Long-press the app icon</strong>: Start Recording and Send Feedback.',
           '<strong>Siri and Shortcuts</strong>: say “Record with Shiyin”, or use Start Recording, Stop Recording and Bookmark in the Shortcuts app.',
         ]) },
@@ -997,7 +997,7 @@ export const DOCS = [
           'Shiyin opens the import screen; check the date and title, import, and transcription starts.',
         ]) + '<p>Recordings and videos in messaging apps and mail work the same way: share them to Shiyin. The meeting date comes from when the recording was made, and a Voice Memos recording’s name becomes the title. For long recordings, Voice Memos takes a moment to prepare the file before Shiyin opens.</p>' },
         { id: 'files', h2: 'Import from Files and Photos', body: ul([
-          '<strong>Files</strong>: tap + in the meeting list and choose a recording, a video, or an srt, vtt or txt transcript from Files.',
+          '<strong>Files</strong>: tap + at the top right of the meeting list and choose a recording, a video, or an srt, vtt or txt transcript from Files.',
           '<strong>Photos</strong>: choose a video from Photos.',
           '<strong>.shiyin bundles</strong>: a whole meeting exported from Shiyin on a Mac, Windows PC or iPhone brings its recording, transcript, speakers and notes along.',
         ]) },
@@ -1019,7 +1019,7 @@ export const DOCS = [
           'With sync on, iCloud Backup doesn’t back up Shiyin’s meetings separately (sync already keeps a copy).',
           'iCloud sync stays in your Apple Account; it isn’t Cloud Processing, and we can’t access it.',
         ]) },
-        { id: 'computers', h2: 'Working with Mac and Windows', body: '<p>With a Mac, use iCloud sync: turn it on in both apps and your meetings stay in step (see the previous section). With Windows, or if you’d rather not sync, move meetings with .shiyin bundles: export the whole meeting (.shiyin) from the meeting screen on your iPhone, send it with AirDrop, mail or Files, and import it in Shiyin on the computer (on a Mac you can also drag it into the window). The recording, transcript, speaker names, notes and your own notes all come along. It works the other way round too.</p>' },
+        { id: 'computers', h2: 'Working with Mac and Windows', body: '<p>With a Mac, use iCloud sync: turn it on in both apps and your meetings stay in step (see the previous section). With Windows, or if you’d rather not sync, move meetings with .shiyin bundles: in a meeting on your iPhone, tap the share icon at the top right and choose Export… → Whole meeting (.shiyin), send it with AirDrop, mail or Files, and import it in Shiyin on the computer (on a Mac you can also drag it into the window). The recording, transcript, speaker names, notes and your own notes all come along. It works the other way round too.</p><p>To show a meeting to a colleague, there’s no file to send: choose Share… in the same menu, then enter their email or create a link. You need to be signed in to Shiyin Cloud or your company’s server.</p>' },
         { id: 'privacy', h2: 'What is sent', body: '<p>Recordings, transcripts and notes on the iPhone are stored in Shiyin’s own space. With Cloud Processing on, the server you sign in to receives:</p>' + ul([
           'Recordings, uploaded for transcription and deleted from the server afterwards.',
           'For notes, questions and transcript correction: the transcript text, your own notes and the glossary.',
