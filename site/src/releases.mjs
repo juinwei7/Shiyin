@@ -6,10 +6,10 @@ import { readFile } from 'node:fs/promises';
 const REPO = 'juinwei7/Shiyin';
 
 /**
- * 安裝檔被防毒軟體誤判、x64 的下載暫時改用舊版（docs/website.md §7）：最新的 Windows 版是左邊這一版時，改給右邊那一版的安裝檔。
- * 發布更新的版本就不再符合，自動換回最新版
+ * 官網給新用戶的 Windows 安裝檔固定在這一版，發新版不跟著換（docs/website.md §7、design-windows D301）：裝好後 app 自己在背景更新到最新版。
+ * 換大版號、這一版有嚴重的問題時才改，要先檢查過、從這一版更新到最新版走過一次。scripts/windows/release-draft.sh 也讀這一行
  */
-const HELD_X64 = { '6.6.2': '6.5.0' };
+const WINDOWS_INSTALLER = '6.5.0';
 
 /** 回傳正式發布的 Mac 版，版本號由新到舊；file 有給就讀這份 JSON（跟 API 同樣格式），不連網路 */
 export async function loadReleases({ file } = {}) {
@@ -40,14 +40,18 @@ export async function loadAllReleases({ file } = {}) {
   if (mac[0] && !mac[0].dmg) {
     errors.push(`${mac[0].tag}：最新版沒有 Shiyin-${mac[0].version}.dmg，下載按鈕會壞掉`);
   }
-  if (windows[0] && (!windows[0].x64 || !windows[0].arm64)) {
-    errors.push(`${windows[0].tag}：最新的 Windows 版要有 Shiyin-${windows[0].version}-win-x64-Setup.exe 和 -win-arm64-Setup.exe`);
-  }
-  const held = windows[0] && HELD_X64[windows[0].version];
-  if (held) {
-    const x64 = windows.find((r) => r.version === held)?.x64;
-    if (x64) windows[0].x64 = x64;
-    else errors.push(`win-v${held}：x64 的下載要暫時改用這一版（HELD_X64），找不到它的安裝檔`);
+  if (windows[0]) {
+    const installer = windows.find((r) => r.version === WINDOWS_INSTALLER);
+    if (installer?.x64 && installer.arm64) {
+      windows[0].x64 = installer.x64;
+      windows[0].arm64 = installer.arm64;
+    } else if (file && !installer && windows[0].x64 && windows[0].arm64) {
+      // 發布前用假的版本資料試建置：裡面不一定有固定的那一版
+      console.warn(`${file} 裡沒有 win-v${WINDOWS_INSTALLER}，Windows 的下載改用 ${windows[0].version}`);
+    } else {
+      // 最新版可以沒有安裝檔（被防毒軟體誤判的會從 Release 拿掉），固定的那一版一定要有
+      errors.push(`win-v${WINDOWS_INSTALLER}：官網的 Windows 下載固定在這一版（WINDOWS_INSTALLER），找不到它的兩個安裝檔`);
+    }
   }
   if (errors.length) throw new Error(`版本說明有問題：\n- ${errors.join('\n- ')}`);
   return { mac, windows };

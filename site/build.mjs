@@ -206,7 +206,7 @@ try {
 
   // /download 永遠轉到最新版的 DMG，給 README、社群貼文用
   const dmg = releases[0].dmg.url;
-  // Windows 版（docs/website.md §7）：/download/windows 是 x64、/download/windows-arm64 是 ARM64；還沒有 Windows 版時不加
+  // Windows 版（docs/website.md §7）：/download/windows 是 x64、/download/windows-arm64 是 ARM64，固定在 WINDOWS_INSTALLER 那一版；還沒有 Windows 版時不加
   const win = windows[0];
   // /discord 轉到 Discord 社群的邀請連結（頁尾、社群貼文用；換邀請碼只改 content.mjs 的 DISCORD）
   // /download/iphone 轉到 App Store（徽章、QR code、社群貼文用，§22.2）
@@ -228,7 +228,7 @@ try {
 
   console.log(`網站已產生：${path.relative(process.cwd(), out) || '.'}`);
   console.log(`網址 ${site}，共 ${releases.length} 個版本，最新 ${releases[0].version}（${releases[0].dmg.name}）`);
-  if (win) console.log(`Windows 版：最新 ${win.version}（${win.x64.name}、${win.arm64.name}）`);
+  if (win) console.log(`Windows 版：最新 ${win.version}，下載給 ${win.x64.name}、${win.arm64.name}`);
   console.log(`iPhone 版：App Store ${ios.version}（${ios.date.slice(0, 10)}）`);
   console.log(`GitHub：${stats.stars ?? '（讀不到）'} 顆星，已下載 ${stats.downloads} 次`);
   console.log(`小精靈：${giftNote}`);

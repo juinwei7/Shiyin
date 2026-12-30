@@ -298,7 +298,7 @@ export function llmsTxt({ site, latest, windows = null, ios = null, guides = [],
   const windowsLine = windows
     ? `Also available for Windows 11 (x64 and ARM64): Shiyin for Windows ${windows.version} (released ${windows.date.slice(0, 10)}), with the same main features (iCloud sync is only on Mac and iPhone); transcription uses an NVIDIA or AMD graphics card automatically when there is one. See ${site}/en/windows/.`
     : 'A Windows version is in development.';
-  const windowsPage = windows ? `- [Shiyin for Windows](${site}/en/windows/): requirements, download and install steps for Windows 11\n- [Download the latest Windows installer (x64)](${site}/download/windows)\n` : '';
+  const windowsPage = windows ? `- [Shiyin for Windows](${site}/en/windows/): requirements, download and install steps for Windows 11\n- [Download the Windows installer (x64)](${site}/download/windows): Shiyin updates itself to the latest version after installation\n` : '';
   const windowsZh = windows ? `也有 Windows 版（Windows 11，x64 和 ARM）：${site}/windows/。` : 'Windows 版開發中。';
   const platforms = windows ? 'macOS and Windows' : 'macOS';
   // iPhone 版（docs/website.md §22.2）：轉錄、整理在伺服器做，跟電腦版分開寫

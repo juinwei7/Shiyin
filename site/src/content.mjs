@@ -159,7 +159,7 @@ export const content = {
           dont: '不要執行',
         },
         sac: '開著「智慧型應用程式控制」時，沒有簽章的 app 會被直接擋下、沒有「仍要執行」可以按：到「Windows 安全性 → 應用程式與瀏覽器控制 → 智慧型應用程式控制設定」關掉它，或等有正式簽章的版本。',
-        note: '之後有新版時，拾音會在 app 裡問你要不要更新。',
+        note: '安裝檔不一定是最新的版本：裝好後打開拾音，它會自己在背景下載最新版，關掉再打開就換好了。之後的新版也是這樣更新。',
       },
       faq: [
         ['拾音 Windows 版是什麼？', '拾音 Shiyin 是免費、開源的會議記錄 app，這是 Windows 11 的版本，主要功能跟 Mac 版一樣（iCloud 同步只有 Mac 和 iPhone 有）。它錄下現場或 Zoom、Google Meet、Teams 的會議，不用派機器人進會議；在你自己的電腦上轉成逐字稿、分出說話者，再用你的 ChatGPT、Claude 或拾音雲端整理成摘要、決議和待辦，每一條都能點回原話。'],
@@ -338,7 +338,7 @@ export const content = {
           dont: 'Don’t run',
         },
         sac: 'With Smart App Control on, unsigned apps are blocked outright, with no “Run anyway”. Turn it off in Windows Security → App & browser control → Smart App Control settings, or wait for a signed release.',
-        note: 'When a new version is out, Shiyin asks you in the app whether to update.',
+        note: 'The installer may not be the newest version: once Shiyin is running, it downloads the latest version in the background and switches to it the next time you quit and reopen it. Later versions arrive the same way.',
       },
       faq: [
         ['What is Shiyin for Windows?', 'Shiyin (拾音) is a free, open-source meeting notes app, and this is its Windows 11 version, with the same main features as the Mac app (iCloud sync is only on Mac and iPhone). It records in-person meetings and Zoom, Google Meet or Teams calls without a bot, transcribes on your own PC, tells speakers apart, and writes a summary, decisions and action items with your ChatGPT or Claude subscription, an API key, a local model or Shiyin Cloud. Every item links back to the moment it was said.'],
@@ -519,7 +519,7 @@ export const content = {
           dont: '実行しない',
         },
         sac: '「スマート アプリ コントロール」がオンのときは、署名のないアプリはそのままブロックされ、「実行」ボタンも出ません。「Windows セキュリティ」→「アプリとブラウザーの制御」→「スマート アプリ コントロールの設定」でオフにするか、署名付きのバージョンをお待ちください。',
-        note: '新しいバージョンが出ると、アプリの中で更新するかどうか確認されます。',
+        note: 'インストーラーは最新バージョンとは限りません。インストール後に起動すると、最新バージョンがバックグラウンドでダウンロードされ、終了して開き直すと切り替わります。その後の新しいバージョンも同じように更新されます。',
       },
       faq: [
         ['拾音 Windows 版とは何ですか？', '拾音（Shiyin、シーイン）は無料でオープンソースの議事録アプリで、これは Windows 11 版です。主な機能は Mac 版と同じです（iCloud 同期は Mac と iPhone のみ）。対面の会議も Zoom、Google Meet、Teams の会議も、ボットを参加させずに録音でき、自分のパソコンの中で文字起こしと話者の識別を行い、要約・決定事項・ToDo にまとめます。どの項目も元の発言に戻れます。'],

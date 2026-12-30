@@ -39,7 +39,7 @@
 |---|---|---|
 | 首頁 | `/`、`/en/`、`/ja/` | 一句話和旁邊的示範、一條聲音、開會時的幾張圖、詞彙、整理工具、隱私、影片、還有這些、下載、常見問題（§29） |
 | 版本說明 | `/changelog/`、`/en/changelog/`、`/ja/changelog/` | 每一版的更新內容，附發布日期和下載連結（日文版顯示英文的更新內容） |
-| 下載 | `/download`、`/download/windows`、`/download/windows-arm64` | 直接轉到最新版的 DMG、Windows 的 x64、ARM64 安裝檔，給 README、社群貼文用的固定連結 |
+| 下載 | `/download`、`/download/windows`、`/download/windows-arm64` | 直接轉到最新版的 DMG、Windows 的 x64、ARM64 安裝檔（固定的版本，§7），給 README、社群貼文用的固定連結 |
 | Discord | `/discord` | 轉到 Discord 社群的邀請連結（`content.mjs` 的 `DISCORD`，永久的邀請）；頁尾「資源」那一欄連這裡 |
 | Windows 版 | `/windows/`、`/en/windows/`、`/ja/windows/` | Windows 版的介紹、需求、下載和安裝步驟（§16） |
 | iPhone 版 | `/iphone/`、`/en/iphone/`、`/ja/iphone/` | iPhone 版的介紹、轉錄在哪裡做、方案、下載（App Store）和開始用的步驟（§22） |
@@ -106,7 +106,7 @@
 - 指南的連結都從 `docPath` 產生：連到沒有的小頁時建置失敗，不會部署壞掉的連結。
 - 網址（英文、日文在前面加 `/en`、`/ja`）：
   - 頁面：見「需求」的表；`/windows/` 有 Windows 版才有，指南只有寫了的語言才有，404 頁是 `/404.html`
-  - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（最新的 Windows 安裝檔）、`/download/iphone`（App Store），三種語言都有；`/discord`（Discord 社群的邀請連結，只有這一個網址）
+  - 轉址（`_redirects`）：`/download`（最新的 DMG）、`/download/windows`、`/download/windows-arm64`（固定的 Windows 安裝檔，§7）、`/download/iphone`（App Store），三種語言都有；`/discord`（Discord 社群的邀請連結，只有這一個網址）
   - 其他（只有根目錄）：`/robots.txt`、`/sitemap.xml`、`/llms.txt`、`/<IndexNow 的金鑰>.txt`、各支 script、`/stage/`（§10.7）、`/images/`、`/videos/`
 - 日文版：介面名稱照 app 的英文寫（「Record」「To confirm」），常見問題和下載區寫清楚 app 只有英文、繁體中文介面；截圖用英文版的；字體改用 Hiragino Sans（`:lang(ja)`），不然漢字會用蘋方的中文字形。
 - SEO：每頁的標題和說明、canonical、`hreflang`（三種語言互相指向，x-default 指中文）、`sitemap.xml`、分享預覽（Open Graph、1200×630 的圖）。網站網址從環境變數 `SITE_URL` 讀，預設 `https://shiyin.weibuilds.com`。
@@ -149,12 +149,14 @@ Shiyin 3.3.0: Japanese meetings and automatic language detection
 
 本機測試可以用 `--releases <檔案>` 讀一份跟 API 同樣格式的 JSON，不連網路。
 
-**Windows 版**（design-windows §14.3、§14.4）：tag 是 `win-vX.Y.Z`，標題是「拾音 Windows X.Y.Z」「Shiyin for Windows X.Y.Z」（其他格式同上）；最新的 Windows 版一定要有 `Shiyin-<版本>-win-x64-Setup.exe` 和 `Shiyin-<版本>-win-arm64-Setup.exe`。
+**Windows 版**（design-windows §14.3、§14.4）：tag 是 `win-vX.Y.Z`，標題是「拾音 Windows X.Y.Z」「Shiyin for Windows X.Y.Z」（其他格式同上）；安裝檔叫 `Shiyin-<版本>-win-x64-Setup.exe`、`Shiyin-<版本>-win-arm64-Setup.exe`，固定給新用戶的那一版（見下面）兩個都要有，其他版本可以沒有。
 
 - Mac 的版本、更新紀錄、`/download` 都不變（`win-v` 開頭的 release 不算 Mac 的版本）。還沒有 Windows 版時，網站跟現在一模一樣
-- 有 Windows 版時：`/download/windows` 轉到最新的 x64 安裝檔、`/download/windows-arm64` 轉到 ARM64；下載次數加上兩個安裝檔；首頁下載區和 Windows 版的頁面見 §16
+- 有 Windows 版時：`/download/windows` 轉到 x64 安裝檔、`/download/windows-arm64` 轉到 ARM64；下載次數加上兩個安裝檔；首頁下載區和 Windows 版的頁面見 §16
 - Windows 版的更新紀錄先不列在網站上（只在 GitHub Release），之後跟 Mac 一起決定要不要分頁
-- **x64 的安裝檔被防毒軟體誤判時，下載暫時改用舊版**（2026-12-30，`releases.mjs` 的 `HELD_X64`）：6.6.2 的 x64 安裝檔用瀏覽器下載時會被 Microsoft Defender 當成木馬移除（`Trojan:Win32/Wacatac.B!ml`，雲端的機器學習判的；ARM64 的安裝檔、兩個更新包、6.5.0 的 x64 安裝檔都通過同一個檢查），新用戶裝不起來，所以下載按鈕、`/download/windows` 先給 6.5.0，裝好後在 app 裡更新到最新版。只在最新版是表裡那一版時才換，發布更新的版本就自動換回最新版；ARM64 不變。表裡的舊版沒有安裝檔時建置失敗
+- **Windows 的下載固定在一個版本，發新版不跟著換**（2026-12-30 使用者：「win 就固定大版號，小版號不上下載點，讓用戶抓到後自己更新」；`releases.mjs` 的 `WINDOWS_INSTALLER`，design-windows D301）：安裝檔沒有簽章，Windows 是照「這一個檔案」累積信譽，每版都換就每次從零開始。下載按鈕、`/download/windows`、`/download/windows-arm64` 都給固定的那一版（現在是 6.5.0：2026-12-30 正式打包的 6.6.3 的 x64 安裝檔又被 Microsoft Defender 誤判，6.5.0 的沒有），裝好後 app 自己在背景更新（R169）；「新功能」的連結、結構化資料、`/llms.txt` 的版本照舊是最新版。Windows 頁和說明文件寫明安裝檔不一定是最新的、裝好會自己更新
+  - **什麼時候換**：換大版號（X.0.0）之後挑一個穩定的版本，或固定的那一版有嚴重的問題、被防毒軟體誤判。換之前要 `release-draft.sh check` 通過、在虛擬機從那一版更新到最新版走過一次
+  - 固定的那一版沒有兩個安裝檔時建置失敗；`--releases` 給的檔案裡沒有那一版時只提醒、改用裡面最新的
 
 ## 8. 自動部署
 

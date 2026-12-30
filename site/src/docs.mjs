@@ -831,7 +831,7 @@ export const DOCS = [
           '下載 <code>Shiyin-&lt;版本&gt;-win-x64-Setup.exe</code>（ARM 的電腦，例如 Snapdragon，用 <code>win-arm64</code> 那個）並執行。不用系統管理員權限，裝在 <code>%LOCALAPPDATA%\\ShiyinApp</code>。',
           '安裝檔沒有程式碼簽章：出現「Windows 已保護您的電腦」時按「其他資訊」→「仍要執行」。',
           '開著「智慧型應用程式控制」時會被直接擋下，要先到「Windows 安全性 → 應用程式與瀏覽器控制」關掉它。',
-        ]) + '<p>之後有新版時，拾音會在 app 裡問你要不要更新。</p>' },
+        ]) + '<p>安裝檔不一定是最新的版本：裝好後打開拾音，它會自己在背景下載最新版，關掉再打開就換好了。之後的新版也是這樣更新。</p>' },
         { id: 'gpu', h2: '顯示卡加速', body: ul([
           '<strong>NVIDIA</strong>：x64 的電腦有 NVIDIA 顯示卡時，拾音自動下載顯示卡加速（約 685 MB），正式轉錄改用顯示卡：40 分鐘的會議用 RTX 3060 約 8 分鐘，只用 CPU 約 30 分鐘。顯示記憶體建議 4 GB 以上、驅動要 527 版以後。',
           '<strong>AMD</strong>（含 Radeon 內顯）：自動下載 Vulkan 版的加速（約 20 MB），一樣用顯示卡轉錄。',
@@ -862,7 +862,7 @@ export const DOCS = [
           'Download and run <code>Shiyin-&lt;version&gt;-win-x64-Setup.exe</code> (on ARM PCs, such as Snapdragon, use the <code>win-arm64</code> one). It doesn’t need administrator rights and installs to <code>%LOCALAPPDATA%\\ShiyinApp</code>.',
           'The installer isn’t code-signed: when “Windows protected your PC” appears, click More info → Run anyway.',
           'With Smart App Control on, Windows blocks it outright; turn it off first in Windows Security → App &amp; browser control.',
-        ]) + '<p>When a new version comes out, Shiyin asks whether to update.</p>' },
+        ]) + '<p>The installer may not be the newest version: once Shiyin is running, it downloads the latest version in the background and switches to it the next time you quit and reopen it. Later versions arrive the same way.</p>' },
         { id: 'gpu', h2: 'GPU acceleration', body: ul([
           '<strong>NVIDIA</strong>: on x64 PCs with an NVIDIA graphics card, Shiyin downloads GPU acceleration automatically (about 685 MB) and transcribes on the GPU. A 40-minute meeting took about 8 minutes on an RTX 3060, versus about 30 minutes on the CPU alone. 4 GB or more of video memory and driver 527 or later are recommended.',
           '<strong>AMD</strong> (including Radeon integrated graphics): Shiyin downloads the Vulkan acceleration (about 20 MB) and transcribes on the GPU as well.',

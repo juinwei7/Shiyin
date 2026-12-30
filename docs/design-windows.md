@@ -1293,10 +1293,10 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 - **release 清單讀 100 筆**（D94）：Velopack 的 GithubSource 只讀最新的 10 筆（`releases?per_page=10&page=1`）。Windows 使用者一段時間沒開、這期間 Mac 發了 10 版以上，Windows 的新版就不在這 10 筆裡，顯示「已是最新版本」，要等下一個 Windows 版發布才看得到。`Services/WindowsReleaseSource.cs` 繼承 GithubSource、只換掉讀清單的那一步：讀 100 筆（GitHub 一次最多），只留有 Velopack 更新說明（`releases.*.json`）的最新 10 個，找新版、下載照 Velopack 原本的做法。測試：12 個 Mac 版之後才有 1 個 Windows 版的清單找得到（`ServicesTests.ReleaseSourceFindsWindowsBehindManyMacReleases`）。
 - 新的工作流程 `.github/workflows/release-windows.yml`：推 `win-v*` 時在 `windows-latest`（x64）、`windows-11-arm`（ARM64）建置，跑測試、whisper 從固定 commit 建（檢查沒有匯入 VC++ 的 DLL、印出每個 DLL 的 SHA-256）、`vpk pack`、簽更新金鑰、建立**草稿**的 Release。手動執行只產出 artifact（同 Mac）。
 - **先草稿、檢查過再公開**（D300，2026-12-30）：6.6.2 的 x64 安裝檔用瀏覽器下載時被 Microsoft Defender 當成木馬移除（`Trojan:Win32/Wacatac.B!ml`，雲端的機器學習判的，誤判），發布之後使用者回報才知道。草稿外面看不到、app 也更新不到，檢查的和公開的是同一份檔案。`scripts/windows/release-draft.sh`，虛擬機先開著：
-  - `check <版本>`：下載草稿的兩個安裝檔、兩個更新包，對過 GitHub 上的 SHA-256，在虛擬機檢查，都通過才記下來。`scan <資料夾>` 只檢查資料夾裡的檔案（例如手動執行產出的）。
+  - `check <版本>`：下載草稿的兩個安裝檔、兩個更新包，對過 GitHub 上的 SHA-256，在虛擬機檢查，每個檔案都要查到結果才算。`scan <資料夾>` 只檢查資料夾裡的檔案（例如手動執行產出的）。
   - 檢查（`vm/ps/download-check.ps1`）：直接掃描查不出來，要走瀏覽器下載完呼叫的附件檢查（`IAttachmentExecute`）。Defender 自己先覺得可疑的檔案才會去問微軟的雲端（`MPLog` 有一行 `SDN:Issuing SDN query`）：6.6.2 的 x64 安裝檔每次都問、每次都中，通過的那些都沒有問。更新包用掃描（附件檢查不會真的查）。虛擬機平常關著，先把特徵碼更新到最新（久沒開時要三、四分鐘），超過一天的不算。每次先驗對照（確定會被擋的 6.1.0 x64 安裝檔；6.6.2 的送微軟更正了，不能當對照），檢查前後都要連得到雲端，不然那次不算：剛開機、連不到時什麼檔都會「通過」。原檔放在 Defender 排除的 `C:\src`、要檢查時才複製到外面：直接放外面的話，更新特徵碼的時候對照就被收走了。對照哪天不再被擋，換別的（腳本開頭的 `CONTROL`）。
-  - `publish <版本>`：檔案跟檢查過的一樣才公開；公開前後的 latest 要一樣，不一樣就改回去；等官網的 Windows 下載換成新版。
-  - 沒通過：不公開、草稿留著（要送微軟更正的就是這一份，更正之後可以直接公開），官網照舊給上一個能裝的版本。
+  - `publish <版本>`：檔案跟檢查過的一樣才公開；公開前後的 latest 要一樣，不一樣就改回去；等官網重新部署（「新功能」換成新版，下載還是固定的那一版，D301）。
+  - 更新包沒通過：不公開、草稿留著（要送微軟更正的就是這一份，更正之後可以直接公開）。只有安裝檔沒通過：照樣公開，`publish` 先把它從草稿拿掉（`check` 另外留一份在 `~/Library/Caches/ShiyinBuild-win/release/blocked/`，要送微軟更正），新用戶裝的是官網固定的那一版（D301）。固定的就是這一版時安裝檔也要通過。
   - 公開後隔幾小時再跑一次 `check`：特徵碼更新之後判法可能不一樣。
 - Release 說明的格式同 Mac（docs/website.md §7），標題改成「拾音 Windows X.Y.Z：…」「Shiyin for Windows X.Y.Z: …」。
 
@@ -1394,6 +1394,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 | D172 | Windows 分割會議時，WAV 直接切位元組，其他格式都重新壓成 m4a（AAC），匯入的 mp3、mp4 這類檔案分割後原本那場也換成 m4a（§11.23） | 照 Mac 用原本的格式寫回去：Media Foundation 沒有通用的「照原檔設定寫回去」，mp3、flac、mp4（影片）要各找編碼器，有些 Windows（N 版、沒裝延伸模組）沒有；Mac 的 AVAudioFile 也寫不了 mp3。不重新壓縮、照時間切 m4a 的封包：AAC 的音框有前後相依（priming），切點附近會有雜音或少一小段，還要自己寫 MP4 容器。WAV 也走 Media Foundation：要解碼再寫，格式（浮點、24 位元、WAVE_FORMAT_EXTENSIBLE）可能變，還比較慢。取捨：重新壓縮會再損失一點音質（位元率照原檔取最接近的）；mp4 影片分割後只剩聲音（拾音本來就只播聲音）；切的時間跟錄音的長度成正比（一小時的 m4a 約十幾秒，期間 `SplittingMeeting` 擋住重複分割） |
 | D173 | Windows 截圖用 `Windows.Graphics.Capture`，不能用時才用 GDI 的 `BitBlt`（§11.42） | 只用 `BitBlt`：硬體加速的視窗（Teams 的視訊、瀏覽器播的影片、有版權保護的內容）常常截成一片黑。`Windows.Graphics.Capture` 的挑選視窗（`GraphicsCapturePicker`）：每次都要選，做不到一鍵截 |
 | D300 | Windows 版先建成草稿，同一份檔案檢查過不會被 Microsoft Defender 擋才公開（§14.3；2026-12-30） | 照舊推 tag 就公開：被擋的時候新用戶裝不起來，要等人回報才知道。發布前先手動建一次來檢查：每次建出來的檔案不一樣，檢查過的不是使用者下載的那一份。換打包方式直到不被判：是在躲偵測，下一版還是會碰到，微軟更正、正式的簽章才治本。取捨：每次發 Windows 版多一步，要開虛擬機（約五分鐘） |
+| D301 | 官網的 Windows 安裝檔固定在一個檢查過的版本，換大版號才換，其他版本靠 app 自己更新（website.md §7；2026-12-30） | 每版都換：12 月發了二十多版，沒簽章的檔案每一版的信譽都從零開始，SmartScreen 一直擋、Defender 每版都可能誤判。只給一個小的線上安裝程式：沒簽章又會去下載執行別的程式，更像木馬，還要另外寫。買憑證：個人的一年要兩百歐元左右，剛開始一樣要累積信譽，之後再看。Microsoft Store：更新要等審核，使用者不想綁在上面。取捨：新用戶第一次打開的是舊一點的版本；固定的那一版有嚴重的問題時要換掉、重新累積 |
 
 ### 11.68 詞彙頁：清單為主（R138，M§110）
 
