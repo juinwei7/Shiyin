@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -148,6 +149,93 @@ public static partial class Reuse
         Visit(root);
         foreach (var group in found.GroupBy(f => f.Key, StringComparer.Ordinal))
             if (group.Count() == 1 && IdOf(group.First().Control) is null) Same(group.First().Control, $"{prefix}/{group.Key}");
+    }
+
+    /// <summary>整塊重畫後的同一顆（<see cref="RepaintFocus"/>）：種類＋名字（沒有就是欄位的標題）；都沒有的是 null</summary>
+    public static string? KeyOf(Control control)
+    {
+        var name = NameOf(control) is { Length: > 0 } text ? text : control switch
+        {
+            TextBox box => box.Header as string,
+            PasswordBox box => box.Header as string,
+            ComboBox box => box.Header as string,
+            ToggleSwitch toggle => toggle.Header as string,
+            _ => null,
+        };
+        return name is { Length: > 0 } ? $"{control.GetType().Name}:{name}" : null;
+    }
+
+    /// <summary>root 裡種類＋名字一樣的那一顆；有兩顆以上時不猜，回 null（同 <see cref="SameAll"/>）</summary>
+    public static Control? FindKey(UIElement root, string key)
+    {
+        Control? found = null;
+        foreach (var control in ControlsIn(root))
+        {
+            if (KeyOf(control) != key) continue;
+            if (found is not null) return null;
+            found = control;
+        }
+        return found;
+    }
+
+    /// <summary>root 裡 Tag 一樣的那一顆：名字會跟著狀態變的（模型的「下載」「暫停」「繼續下載」）</summary>
+    public static Control? FindTag(UIElement root, string tag) => ControlsIn(root).FirstOrDefault(c => c.Tag is string t && t == tag);
+
+    /// <summary>root 裡正開著選單的那一顆（下拉選單、按了跳出選單的按鈕）</summary>
+    public static Control? OpenMenu(UIElement root) => ControlsIn(root).FirstOrDefault(c => c is ComboBox { IsDropDownOpen: true } or Button { Flyout.IsOpen: true });
+
+    /// <summary>
+    /// 使用者手上正有東西：按著滑鼠、按鈕按下去還沒放開、選單開著（含右鍵選單）。這時換掉 root 裡的元件，那一下就沒反應、選單被收掉
+    /// </summary>
+    public static bool InHand(UIElement root) =>
+        GetAsyncKeyState(LeftButton) < 0 || GetAsyncKeyState(RightButton) < 0 || MenuOpen(root) || ControlsIn(root).Any(c => c is ButtonBase { IsPressed: true });
+
+    /// <summary>選單開著：下拉選單、按鈕跳出的、右鍵的</summary>
+    public static bool MenuOpen(UIElement root) => OpenMenu(root) is not null
+        || root.XamlRoot is { } xaml && VisualTreeHelper.GetOpenPopupsForXamlRoot(xaml).Any(p => p.Child is MenuFlyoutPresenter or FlyoutPresenter);
+
+    /// <summary>
+    /// 手上正有東西時等放開、那一下做完再做。離開輸入框就存的：離開多半是因為點了別的，按下和放開之間換掉畫面，點的那一個就沒反應、接著打的字不見
+    /// </summary>
+    public static void WhenFree(UIElement root, Action action) => root.DispatcherQueue.TryEnqueue(() => Ui.Guard(() =>
+    {
+        if (!InHand(root))
+        {
+            action();
+            return;
+        }
+        var timer = root.DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromMilliseconds(50);
+        timer.Tick += (_, _) => Ui.Guard(() =>
+        {
+            if (InHand(root)) return;
+            timer.Stop();
+            root.DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => Ui.Guard(action));
+        });
+        timer.Start();
+    }));
+
+    const int LeftButton = 1, RightButton = 2;
+
+    [LibraryImport("user32.dll")]
+    private static partial short GetAsyncKeyState(int key);
+
+    /// <summary>程式建的那幾層裡的控制項（Panel、Border、內容；範本裡的不算）：剛加進去、還沒排版的也找得到</summary>
+    static IEnumerable<Control> ControlsIn(DependencyObject? node)
+    {
+        IEnumerable<DependencyObject?> children = node switch
+        {
+            Panel panel => panel.Children,
+            Border border => [border.Child],
+            Viewbox box => [box.Child],
+            UserControl user => [user.Content],
+            ContentControl content => [content.Content as DependencyObject],
+            ListViewBase list => list.Items.OfType<DependencyObject>(),
+            _ => [],
+        };
+        if (node is Control control) yield return control;
+        foreach (var child in children)
+            foreach (var inner in ControlsIn(child)) yield return inner;
     }
 
     static string NameOf(Control control) =>
@@ -399,7 +487,7 @@ public static partial class Reuse
             bursts.Remove(burst);
             return;
         }
-        // 重建之後、還之前使用者切到別的 app 了（焦點這時是 null，要先看這個）：背景的 Focus 會把視窗叫到前面。
+        // 重建之後、還之前使用者切到別的 app 了：背景的 Focus 會把視窗叫到前面。
         // 記回要還的那顆，等啟用時 WinUI 給焦點的那一下照背景的做法再看
         if (!InForeground(root))
         {
@@ -439,11 +527,12 @@ public static partial class Reuse
         if (!ok) target.IsTabStop = tabStop;
     }
 
-    /// <summary>root 所在的視窗是不是前景的那一個（拿不到視窗時當作是，照舊還）</summary>
+    /// <summary>現在給 root 裡的焦點不會把視窗叫到前面（<see cref="CanFocus(Window)"/>；拿不到視窗時當作可以，照舊還）</summary>
     static bool InForeground(UIElement root) =>
-        root.XamlRoot?.ContentIslandEnvironment is not { } environment || Microsoft.UI.Win32Interop.GetWindowFromWindowId(environment.AppWindowId) == GetForegroundWindow();
+        root.XamlRoot?.ContentIslandEnvironment is not { } environment || CanFocus(Microsoft.UI.Win32Interop.GetWindowFromWindowId(environment.AppWindowId));
 
-    static void WhenLoaded(Control control, Action action)
+    /// <summary>放進畫面之後做（已經在畫面上的等這一輪做完）</summary>
+    public static void WhenLoaded(Control control, Action action)
     {
         if (control.IsLoaded)
         {

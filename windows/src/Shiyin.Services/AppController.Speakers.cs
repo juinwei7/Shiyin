@@ -119,11 +119,17 @@ public sealed partial class AppController
         Perform(id, () => Db.ReassignSegments(id, ids, to, label));
     }
 
-    /// <summary>「拆成兩句…」（R70、M§46）：at 是 UTF-16 的位置，to 是後半句的說話者（null 是新的說話者）；headTo 是前半句換成誰說的（R70.9），不給照舊</summary>
-    public void SplitSegment(long id, long segmentId, int at, int? to, AppDatabase.HeadSpeaker? headTo = null)
+    /// <summary>「拆成兩句…」（R70、M§46）：at 是 UTF-16 的位置，to 是後半句的說話者（null 是新的說話者）；headTo 是前半句換成誰說的（R70.9），不給照舊。
+    /// seen 是選位置時看到的字：之後改過（校正、全部取代）、這一句不在了就不拆，不然會拆在別的地方</summary>
+    public void SplitSegment(long id, long segmentId, int at, int? to, AppDatabase.HeadSpeaker? headTo = null, string? seen = null)
     {
         if (MeetingDetail.Load(Db, id) is not { } detail) return;
         if (SpeakerEditProblem(id, detail) is { } problem) { Notice?.Invoke(problem); return; }
+        if (detail.Segments.FirstOrDefault(s => s.Id == segmentId) is not { } segment || (seen is not null && segment.Text != seen))
+        {
+            Notice?.Invoke(L.T("這一句已經改過，沒有拆開"));
+            return;
+        }
         string Name(int? idx) => idx is int t ? detail.SpeakerName(t)! : L.T("新的說話者");
         var label = headTo is { } h ? L.F("把一句拆成兩句（前半句是「%@」、後半句是「%@」說的）", Name(h.Idx), Name(to))
             : L.F("把一句拆成兩句（後半句是「%@」說的）", Name(to));

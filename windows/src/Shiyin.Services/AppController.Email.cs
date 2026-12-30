@@ -80,7 +80,7 @@ public sealed partial class AppController
     public async Task<(List<string> Files, long Bytes)?> PrepareEmail(long meetingId, IReadOnlySet<EmailAttachment> items)
     {
         if (items.Count == 0 || IsShareBusy()) return null;
-        var cancel = BeginShare();
+        var cancel = BeginShare(meetingId);
         try
         {
             var files = await EmailAttachments(meetingId, items, cancel, new Progress<double>(v => SetShareProgress(v)));

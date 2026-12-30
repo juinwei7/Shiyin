@@ -228,6 +228,21 @@ public class PlaybackFollowTests
         Assert.True(follow.Away);
     }
 
+    /// <summary>跳到藏起來的句子：播到列著的那一句再捲過去，中間隔多久都一樣（同 Mac）</summary>
+    [Fact]
+    public void SeekingToAHiddenSentenceWaitsForAListedOne()
+    {
+        Tick(3);
+        Stay(3);
+        hidden = [70, 71];
+        Assert.False(Tick(70, jumped: true));
+        Stay(70, 12);
+        Stay(71, 12);
+        Assert.False(follow.Away);
+        Assert.True(Tick(72));
+        Assert.False(follow.Away);
+    }
+
     [Fact]
     public void NewMeetingStartsOver()
     {

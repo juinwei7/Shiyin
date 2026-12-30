@@ -77,8 +77,8 @@ struct ReviewTab: View {
         ForEach(speakerItems, id: \.idx) { item in
             speakerRow(item.idx, item.suggestion, draft: draft)
         }
-        ForEach(shown, id: \.self) { index in
-            ReviewQuestionRow(index: index, number: detail.reviewNumber(index), item: items[index], language: language, draft: draft)
+        ForEach(draft.rows(shown)) { row in
+            ReviewQuestionRow(index: row.index, number: detail.reviewNumber(row.index), item: items[row.index], language: language, draft: draft)
         }
     }
 

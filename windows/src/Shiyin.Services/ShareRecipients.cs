@@ -25,10 +25,10 @@ public static class ShareRecipients
 
     public static string UnfinishedReason(string name) => L.F("「%@」不是信箱：從名單選，或打完整的信箱", name);
 
-    /// <summary>「分享」不能按的原因（R160.7）；可以按是 null</summary>
-    public static string? Blocked(string draft, int recipients, bool withLink, bool passwordMissing) =>
+    /// <summary>「分享」不能按的原因（R160.7）；可以按是 null。canLink：公司的伺服器沒開放連結時沒有「同時建立連結」可以勾</summary>
+    public static string? Blocked(string draft, int recipients, bool withLink, bool passwordMissing, bool canLink) =>
         Unfinished(draft) is { } name ? UnfinishedReason(name)
-        : recipients == 0 && draft.Trim().Length == 0 && !withLink ? L.T("先填同事的信箱，或勾選「同時建立連結」")
+        : recipients == 0 && draft.Trim().Length == 0 && !withLink ? canLink ? L.T("先填同事的信箱，或勾選「同時建立連結」") : L.T("先填同事的信箱")
         : passwordMissing ? L.T("連結的密碼要 4 個字以上")
         : null;
 }

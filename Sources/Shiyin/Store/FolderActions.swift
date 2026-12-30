@@ -88,7 +88,9 @@ extension AppModel {
 
     /// 這幾場會議所在的資料夾：都一樣時是 `.same(資料夾 id，nil 是都不在資料夾)`，不一樣時是 `.mixed`
     func commonFolder(_ ids: [Int64]) -> CommonFolder {
-        let folders = Set((showTrash ? trash : meetings).filter { ids.contains($0.id) }.map(\.meeting.folderId))
+        // 照 id 找，不看現在是不是垃圾桶：開著垃圾桶去搜尋時，選的是還在的會議（同 meetingMenu）
+        let rows = meetings.filter { ids.contains($0.id) }
+        let folders = Set((rows.isEmpty ? trash.filter { ids.contains($0.id) } : rows).map(\.meeting.folderId))
         return folders.count == 1 ? .same(folders.first!) : .mixed
     }
 

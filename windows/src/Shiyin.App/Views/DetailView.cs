@@ -59,7 +59,7 @@ public sealed class DetailView
     {
         this.host = host;
         this.window = window;
-        ReviewDraft = new ReviewDraft(host);
+        ReviewDraft = new ReviewDraft(host, window);
         transcript = new TranscriptTab(host, window);
         LiveAsk = new LiveAsk(host, window);
         recording = new RecordingPanel(host, window, LiveAsk);

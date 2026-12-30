@@ -117,7 +117,7 @@ public static partial class Reuse
         var p = pendingFocus.GetValue(anchor, a => new PendingFocus(window, a));
         (p.Window, p.State, p.Target, p.Since) = (window, state, target, Environment.TickCount64);
         if (p.Waiting) return;
-        if (activating || !IsForeground(window))
+        if (activating || !CanFocus(window))
         {
             WaitForActivation(p, activating);
             return;
@@ -158,7 +158,7 @@ public static partial class Reuse
             pendingFocus.Remove(anchor);
             return;
         }
-        if (!IsForeground(p.Window))
+        if (!CanFocus(p.Window))
         {
             WaitForActivation(p, false);
             return;
@@ -237,7 +237,7 @@ public static partial class Reuse
         return target.IsEnabled && Contains(p.Window.Content, target) ? target : null;
     }
 
-    static bool Contains(UIElement? root, DependencyObject element)
+    public static bool Contains(UIElement? root, DependencyObject element)
     {
         for (DependencyObject? x = element; x is not null; x = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(x))
             if (ReferenceEquals(x, root)) return true;
@@ -251,10 +251,23 @@ public static partial class Reuse
         return false;
     }
 
-    static bool IsForeground(Window window) => GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window);
+    /// <summary>使用者正在用的就是這個視窗</summary>
+    public static bool IsForeground(Window window) => GetForegroundWindow() == WinRT.Interop.WindowNative.GetWindowHandle(window);
+
+    /// <summary>
+    /// 現在給焦點不會把視窗叫到前面：它就在前面；或前面是別的 app，但拾音這邊正在用的就是它。後面這種是背景重建清單時，WinUI 自己把焦點給了別的列、
+    /// 視窗因此算啟用了：之後真的回到前面不會再有 Activated 和 GettingFocus，等下去等不到（2026-12-30 虛擬機：改名存了馬上切走，回來焦點在「所有會議」）。
+    /// 前面是拾音自己的別的視窗（設定、提問）時是 false
+    /// </summary>
+    public static bool CanFocus(Window window) => CanFocus(WinRT.Interop.WindowNative.GetWindowHandle(window));
+
+    static bool CanFocus(IntPtr handle) => GetForegroundWindow() == handle || GetActiveWindow() == handle;
 
     [LibraryImport("user32.dll")]
     private static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetActiveWindow();
 
     /// <summary>從上一個地方拿下來（沒放過就什麼都不做）</summary>
     public static T TakenOut<T>(T element) where T : FrameworkElement
@@ -306,15 +319,19 @@ public static partial class Reuse
 }
 
 /// <summary>
-/// 背景的事件要重畫 root、但使用者正在裡面打字：每 1.5 秒看一次，打完再畫。不在離開輸入框的當下畫，那時可能正按著按鈕，換掉它就按不到了
+/// 背景的事件要重畫、但使用者正在裡面打字：每 1.5 秒看一次，打完再畫。不在離開輸入框的當下畫，那時可能正按著按鈕，換掉它就按不到了；
+/// 看的時候手上正有東西（<see cref="Reuse.InHand"/>）也再等
 /// </summary>
 public sealed class AfterTyping
 {
     readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1.5) };
 
-    public AfterTyping(Func<FrameworkElement?> root, Action repaint) => timer.Tick += (_, _) => Ui.Guard(() =>
+    public AfterTyping(Func<FrameworkElement?> root, Action repaint) : this(() => root() is { } shown && (Reuse.IsTyping(shown) || Reuse.InHand(shown)), repaint) { }
+
+    /// <param name="busy">還不能重畫</param>
+    public AfterTyping(Func<bool> busy, Action repaint) => timer.Tick += (_, _) => Ui.Guard(() =>
     {
-        if (Reuse.IsTyping(root())) return;
+        if (busy()) return;
         timer.Stop();
         repaint();
     });

@@ -201,8 +201,11 @@ public sealed partial class AppController
     public MeetingStatus Status(MeetingDetail detail) => Status(detail.Meeting.Id!.Value, detail.LatestJob, detail.ReviewCount);
 
     /// <summary>紀錄現在鎖著：在轉錄、整理的時候不能改。轉錄還在排隊、先看到草稿的可以：改過的草稿，正式版好了會留在版本紀錄（M§21.3，同 Mac）</summary>
-    public bool NotesLocked(MeetingDetail detail) => Status(detail) is { IsActive: true } status
-        && !(status is MeetingStatus.Queued && detail.LatestJob is { Kind: JobKind.Transcribe, Status: JobStatus.Queued } && detail.Meeting.NotesDraft != 0);
+    public bool NotesLocked(MeetingDetail detail) => NotesLocked(detail.Meeting, detail.LatestJob);
+
+    /// <summary>壓縮、校正、猜說話者這些輔助的工作不會換掉紀錄，狀態本來就不看它們（StatusJobs）：排著、在跑都能改</summary>
+    bool NotesLocked(Meeting meeting, Job? latestJob) => Status(meeting.Id!.Value, latestJob, 0) is { IsActive: true } status
+        && !(status is MeetingStatus.Queued && latestJob is { Kind: JobKind.Transcribe, Status: JobStatus.Queued } && meeting.NotesDraft != 0);
 
     /// <summary>有錄音可以轉，還沒有正式逐字稿（R174、M§146，同 Mac）。錄音只在雲端的也算：按下去先下載</summary>
     bool MissingTranscript(MeetingDetail detail) => detail.Segments.Count == 0 && (detail.AudioInCloud || Paths.HasAudio(detail.Meeting));

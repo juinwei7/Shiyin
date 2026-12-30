@@ -144,13 +144,15 @@ public sealed class UxConsistencyTests : IDisposable
     public void ShareSaysWhyItCannotBeSent()
     {
         // R160.22、R160.7：打了名字不能當成沒看到就送出；沒有收件人也沒有連結時沒有東西可以分享
-        Assert.Equal("「王小明」不是信箱：從名單選，或打完整的信箱", ShareRecipients.Blocked(" 王小明 ", 1, withLink: true, passwordMissing: false));
-        Assert.Equal("先填同事的信箱，或勾選「同時建立連結」", ShareRecipients.Blocked("  ", 0, withLink: false, passwordMissing: false));
-        Assert.Equal("連結的密碼要 4 個字以上", ShareRecipients.Blocked("", 1, withLink: true, passwordMissing: true));
+        Assert.Equal("「王小明」不是信箱：從名單選，或打完整的信箱", ShareRecipients.Blocked(" 王小明 ", 1, withLink: true, passwordMissing: false, canLink: true));
+        Assert.Equal("先填同事的信箱，或勾選「同時建立連結」", ShareRecipients.Blocked("  ", 0, withLink: false, passwordMissing: false, canLink: true));
+        // 公司的伺服器沒開放連結：對話框裡沒有那個勾選，不能叫人去勾
+        Assert.Equal("先填同事的信箱", ShareRecipients.Blocked("  ", 0, withLink: false, passwordMissing: false, canLink: false));
+        Assert.Equal("連結的密碼要 4 個字以上", ShareRecipients.Blocked("", 1, withLink: true, passwordMissing: true, canLink: true));
         // 有一顆、打好一個信箱還沒按 Enter、只要連結：都可以
-        Assert.Null(ShareRecipients.Blocked("", 1, withLink: false, passwordMissing: false));
-        Assert.Null(ShareRecipients.Blocked("bob@example.com", 0, withLink: false, passwordMissing: false));
-        Assert.Null(ShareRecipients.Blocked("", 0, withLink: true, passwordMissing: false));
+        Assert.Null(ShareRecipients.Blocked("", 1, withLink: false, passwordMissing: false, canLink: true));
+        Assert.Null(ShareRecipients.Blocked("bob@example.com", 0, withLink: false, passwordMissing: false, canLink: true));
+        Assert.Null(ShareRecipients.Blocked("", 0, withLink: true, passwordMissing: false, canLink: true));
         Assert.Null(ShareRecipients.Unfinished(""));
         Assert.Equal("bob@example.com 王小明", ShareRecipients.Unfinished("bob@example.com 王小明"));
     }

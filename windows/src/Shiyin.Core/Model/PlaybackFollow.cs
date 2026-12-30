@@ -2,7 +2,7 @@ namespace Shiyin.Model;
 
 /// <summary>
 /// 播放跟隨（R20.3.2、M§21.12、W§11.97）：播到下一句就捲過去；使用者把正在播的那一句捲出畫面（往前、往後看）就先不跟，
-/// 右下角出現「回到播放位置」，按了、自己捲回來、換了播放位置再繼續跟。規則同 Mac 的 TranscriptTab（syncFollowPaused、PlaybackFollower）
+/// 右下角出現「回到播放位置」，按了、自己捲回來、換了播放位置再繼續跟。規則同 Mac 的 PlaybackFollow
 /// </summary>
 public sealed class PlaybackFollow
 {
@@ -86,9 +86,12 @@ public sealed class PlaybackFollow
     public bool Step(long now, long? playing, bool jumped, Func<long, bool?> isShown)
     {
         if (jumped) jumpedAt = now;
-        if (playing is not long id || isShown(id) is not bool shown)
+        active = false;
+        if (playing is not long id) return false;
+        if (isShown(id) is not bool shown)
         {
-            active = false;
+            // 跳到沒列出來的句子：記著，播到列著的那一句再捲過去（同 Mac）
+            if (jumpedAt is long hidden && now - hidden <= Pending) jumpedAt = now;
             return false;
         }
         active = true;

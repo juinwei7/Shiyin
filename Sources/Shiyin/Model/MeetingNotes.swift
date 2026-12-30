@@ -404,6 +404,36 @@ extension MeetingNotes {
         return (ref, now)
     }
 
+    /// 第幾個人的卡片，紀錄從 old 變成這一份之後是第幾張（design §74）；不在了是 nil
+    func followPerson(_ index: Int, from old: MeetingNotes) -> Int? {
+        guard old.people.indices.contains(index) else { return nil }
+        let name = old.people[index].name
+        if people.indices.contains(index), people[index].name == name { return index }
+        // 找不到這個名字、人數一樣：改了名字
+        return people.firstIndex { $0.name == name } ?? (people.count == old.people.count ? index : nil)
+    }
+
+    /// 待確認的題目：old 的第幾題現在是第幾題，不在了的沒有（design §31.2）。前一題整理好拿掉、後面的往前移時照題目找；
+    /// 改說話者的名字、「一起改…」把題目的字也換了，條數和時間點都沒變時照位置（同 follow）
+    func reviewItemsMoved(from old: MeetingNotes) -> [Int: Int] {
+        var moved: [Int: Int] = [:]
+        func match(_ same: (ReviewItem, ReviewItem) -> Bool) {
+            for stays in [true, false] {   // 先看原來的位置，再找別的位置
+                for (i, item) in old.reviewItems.enumerated() where moved[i] == nil {
+                    moved[i] = reviewItems.indices.first { (!stays || $0 == i) && same(reviewItems[$0], item) && !moved.values.contains($0) }
+                }
+            }
+        }
+        // 字和時間點都一樣的先認：同一句問兩次時（「是誰？」）分得出是哪一題；再認只有字一樣的
+        match { $0.question == $1.question && $0.time == $1.time }
+        match { $0.question == $1.question }
+        // 字換了的照位置。沒有時間點的（從文字匯入的會議）分不出是不是同一題
+        guard layout == old.layout, reviewItems.count == old.reviewItems.count,
+              zip(reviewItems, old.reviewItems).allSatisfy({ $0.time == $1.time && $0.yesNo == $1.yesNo }) else { return moved }
+        for (i, item) in old.reviewItems.enumerated() where moved[i] == nil && !item.time.isEmpty && !moved.values.contains(i) { moved[i] = i }
+        return moved
+    }
+
     /// 改一條紀錄的文字（時間點不變）
     mutating func setText(_ text: String, at ref: NoteItemRef) {
         guard self.text(at: ref) != nil else { return }
@@ -464,6 +494,16 @@ enum NoteItemRef: Hashable, Codable {
         }
     }
 
+    /// 在哪一組裡；不分組的是 nil
+    var group: NoteGroupRef? {
+        switch self {
+        case .topicPoint(let t, _): return .topic(t)
+        case .custom(let c, _): return .custom(c)
+        case .person(let p, _): return .person(p)
+        case .summary, .decisions, .actionItems, .openQuestions: return nil
+        }
+    }
+
     var sortKey: (Int, Int, Int) {
         switch self {
         case .summary(let i): return (0, i, 0)
@@ -475,6 +515,11 @@ enum NoteItemRef: Hashable, Codable {
         case .person(let p, let i): return (6, p, i)
         }
     }
+}
+
+/// 一組一組的條目：第幾個議題、第幾個自訂段落、第幾個人
+enum NoteGroupRef: Hashable {
+    case topic(Int), custom(Int), person(Int)
 }
 
 extension MeetingNotes {

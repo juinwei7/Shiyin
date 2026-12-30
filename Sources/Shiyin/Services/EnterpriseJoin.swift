@@ -43,7 +43,7 @@ enum EnterpriseJoin {
             info += "\n\n" + String(localized: "登入成功之後，才會登出目前的「\(current.serverName)」（\(server.host)）；沒有登入成功就維持原本的登入。")
         }
         confirm.informativeText = info
-        confirm.addButton(withTitle: String(localized: "加入"))
+        confirm.addButton(withTitle: MeetingLanguage.ui(zh: "加入", en: "Join"))   // 「加入」在別處是加進清單（Add）
         confirm.addButton(withTitle: String(localized: "取消"))
         guard confirm.runModal() == .alertFirstButtonReturn else { return }
         do {

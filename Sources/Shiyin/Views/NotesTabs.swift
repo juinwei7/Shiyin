@@ -135,6 +135,35 @@ private struct PlayingRowBackground: ViewModifier {
     }
 }
 
+/// 清單的一列（ItemList、ActionItemsTable）
+struct NoteRow<Item>: Identifiable {
+    let id: AnyHashable
+    let ref: NoteItemRef?
+    let item: Item
+}
+
+/// 編號是那一條的位置；有輸入框的那幾列見 HeldRows
+private func noteRows<Item>(_ items: [Item], ref: (Int) -> NoteItemRef?, held: HeldRows<NoteItemRef>) -> [NoteRow<Item>] {
+    items.enumerated().map { index, item in
+        let ref = ref(index)
+        return NoteRow(id: ref.map { AnyHashable(held[$0]) } ?? AnyHashable(index), ref: ref, item: item)
+    }
+}
+
+/// 一組一組的條目（議題、自訂段落、每個人的卡片）：裡面有輸入框的那一組，前面多了、少了一組也是同一個（HeldRows）
+struct NoteGroups<Group, Content: View>: View {
+    @Environment(AppModel.self) private var model
+    let groups: [Group]
+    /// 第幾組在紀錄裡的位置
+    let ref: (Int) -> NoteGroupRef
+    @ViewBuilder let content: (Int, Group) -> Content
+
+    var body: some View {
+        let held = model.heldNotes.groups
+        ForEach(groups.indices.map { (id: held[ref($0)], index: $0) }, id: \.id) { row in content(row.index, groups[row.index]) }
+    }
+}
+
 /// 一條紀錄：內容加上時間點（R6.4：點時間點就跳到錄音那裡）。
 /// `ref` 給每一條在會議紀錄裡的位置（R41.1）：有對到待確認的題目時，時間點後面顯示標記，點了在下面展開題目就地回答
 struct ItemList: View {
@@ -146,8 +175,8 @@ struct ItemList: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                let ref = ref(index)
+            ForEach(noteRows(items, ref: ref, held: detail == nil ? HeldRows() : model.heldNotes.items)) { row in
+                let (item, ref) = (row.item, row.ref)
                 VStack(alignment: .leading, spacing: 8) {
                     if let ref, detail != nil, model.editingNoteItem == ref, card?.editing != false {
                         // 就地改這一條（R100、design §74）
@@ -186,7 +215,7 @@ struct ReviewMarker: View {
         if count > 0 {
             Button {
                 if let draft = model.reviewDraft {
-                    draft.expanded = draft.expanded == ref ? nil : ref
+                    draft.expand(draft.expanded == ref ? nil : ref)
                 } else {
                     model.tab = .summary
                     model.reviewExpanded = true
@@ -217,8 +246,8 @@ struct InlineReviewCard: View {
         if let draft = model.reviewDraft, draft.meetingId == detail.meeting.id, let items = detail.notes?.reviewItems {
             let shown = Set(indexes.filter { items.indices.contains($0) })
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(shown.sorted(), id: \.self) { index in
-                    ReviewQuestionRow(index: index, number: detail.reviewNumber(index), item: items[index], language: detail.meeting.meetingLanguage, draft: draft)
+                ForEach(draft.rows(shown.sorted())) { row in
+                    ReviewQuestionRow(index: row.index, number: detail.reviewNumber(row.index), item: items[row.index], language: detail.meeting.meetingLanguage, draft: draft)
                 }
                 HStack(spacing: 12) {
                     // 回答「是」不送整理工具（R41.4、GitHub #52）
@@ -229,7 +258,7 @@ struct InlineReviewCard: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer()
-                    Button("收合") { draft.expanded = nil }
+                    Button("收合") { draft.expand(nil) }
                         .buttonStyle(SheetPillButtonStyle(.secondary, compact: true))
                     // 只送這一條對到的題目（R41.2），題數也只算這幾題
                     Button(draft.submitTitle(only: shown)) { model.submitReviewDraft(only: shown) }
@@ -400,8 +429,8 @@ struct ActionItemsTable: View {
             .contentFont(.caption)
             .foregroundStyle(.secondary)
             Divider().gridCellUnsizedAxes(.horizontal)
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                let ref = ref(index)
+            ForEach(noteRows(items, ref: ref, held: detail == nil ? HeldRows() : model.heldNotes.items)) { row in
+                let (item, ref) = (row.item, row.ref)
                 GridRow {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         // 負責人是這場的說話者時放他的頭像（design §58.2、R83.2）

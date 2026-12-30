@@ -50,6 +50,8 @@ public sealed class GlossaryEditor
     readonly MainWindow window;
     readonly Border root = new();
     readonly AfterTyping afterTyping;
+    /// <summary>重建之後焦點給新的同一顆，清單的一列照詞的 id</summary>
+    readonly RepaintFocus focus;
     AppSettings S => host.Settings;
 
     public FrameworkElement Root => root;
@@ -76,7 +78,6 @@ public sealed class GlossaryEditor
     bool settingSelection;
     /// <summary>剛匯入、匯出的說明：框下面寫一次</summary>
     string? glossaryNotice;
-    bool focusFind;
     long? scrollTo;
     /// <summary>群組的新增、改名、刪除，刪除好幾個的確認開著（同時只能開一個 ContentDialog）</summary>
     bool dialogOpen;
@@ -92,6 +93,15 @@ public sealed class GlossaryEditor
         // 公司詞彙表更新了（R53.3）：看著這一頁時重畫
         host.Enterprise.Glossary.Changed += () => host.Post(() => { if (root.XamlRoot is not null) Refresh(); });
         afterTyping = new AfterTyping(() => root, Refresh);
+        focus = new RepaintFocus(window, root, item: control => control is ListViewItem { Content: FrameworkElement { Tag: long id } } ? () => ItemOf(id) : null);
+    }
+
+    /// <summary>清單上這個詞的那一列（剛換的清單要先排一次才有）</summary>
+    ListViewItem? ItemOf(long id)
+    {
+        if (listView is not { } list || list.Items.OfType<FrameworkElement>().FirstOrDefault(row => row.Tag is long term && term == id) is not { } row) return null;
+        list.UpdateLayout();
+        return list.ContainerFromItem(row) as ListViewItem;
     }
 
     /// <summary>看著的群組 id；群組被刪掉了當成「全部」</summary>
@@ -201,24 +211,34 @@ public sealed class GlossaryEditor
                 compared = inputs;
                 return;
             }
-            // 正在找詞、改一個詞：重建會換掉輸入框，後面打的字不見（2026-12-22）。加完詞焦點會留在框裡，換了深淺色時不等；
+            // 正在找詞、改一個詞：重建會換掉輸入框，組字到一半的不見（2026-12-22）。換了深淺色時不等；
             // 正在就地改一個詞時照樣等，那個框失去焦點就存，換掉會把半個詞存進去
-            if ((compared?.Theme == Ui.ThemeKey || editingTerm is not null) && Reuse.IsTyping(root)) { afterTyping.Wait(); return; }
-            focusFind = findBox is { } box && box.FocusState != FocusState.Unfocused;
+            // 正按著按鈕、選單開著時也等（Reuse.InHand）
+            if ((compared?.Theme == Ui.ThemeKey || editingTerm is not null) && Reuse.IsTyping(root) || Reuse.InHand(root)) { afterTyping.Wait(); return; }
         }
         Rebuild();
     }
 
     /// <summary>整個內容重建（加了、刪了詞，換了群組、排序，公司的詞更新了）</summary>
-    public void Rebuild()
+    /// <param name="next">焦點給誰，同 <see cref="RepaintFocus.Run"/></param>
+    public void Rebuild(Func<FocusState, Control?>? next = null)
     {
-        afterTyping.Stop();
-        compared = Inputs;
-        shownSignature = Signature();
-        root.Child = Build();
+        // 從選單選的（右鍵、「⋯」、排序）：等選單收起來、焦點回到原本那一列再換，不然 WinUI 找不到回去的地方，焦點跑到「錄音」
+        if (root.Child is not null && Reuse.MenuOpen(root))
+        {
+            Reuse.WhenFree(root, () => Rebuild(next));
+            return;
+        }
+        focus.Run(root, () =>
+        {
+            afterTyping.Stop();
+            compared = Inputs;
+            shownSignature = Signature();
+            root.Child = Build();
+        }, next);
     }
 
-    FrameworkElement Build()
+    void LoadTerms()
     {
         glossaryAll = host.Db.Glossary();
         glossaryGroups = host.Db.GlossaryGroups();
@@ -226,6 +246,11 @@ public sealed class GlossaryEditor
         glossaryTerms = GlossaryInFilter();
         // 被刪掉的詞：選取裡拿掉
         selected.IntersectWith(glossaryAll.Select(t => t.Id).OfType<long>());
+    }
+
+    FrameworkElement Build()
+    {
+        LoadTerms();
         toolbarHost = new Border();
         listHost = new Border();
         listHost.SizeChanged += (_, _) => layoutList?.Invoke();
@@ -331,12 +356,6 @@ public sealed class GlossaryEditor
             e.Handled = true;
             Submit();
         };
-        // 按 Enter 加完之後焦點留在框裡，可以接著打下一個
-        if (focusFind)
-        {
-            focusFind = false;
-            box.Loaded += (_, _) => { box.Focus(FocusState.Programmatic); box.SelectionStart = box.Text.Length; };
-        }
         hint = Ui.Text("", 12, color: Ui.Secondary);
         UpdateHint();
         return Ui.Column(6, box, hint);
@@ -359,8 +378,7 @@ public sealed class GlossaryEditor
         selected.Clear();
         selected.UnionWith(select);
         scrollTo = target;
-        focusFind = true;
-        Rebuild();
+        Rebuild();   // 焦點留在框裡，可以接著打下一個
     }
 
     // MARK: 群組那一排、選了好幾個時的那一排（R138.3、R138.4）
@@ -583,12 +601,13 @@ public sealed class GlossaryEditor
                     break;
             }
         };
-        // 雙擊就地改（R100）
+        // 雙擊就地改（R100）。第二下按下去就來了，放開時清單會把焦點給這一列：先打開的話輸入框馬上沒了焦點、又收掉
+        //（2026-12-30 虛擬機：照真人的速度，按五次有四次進不去），等放開再打開
         list.DoubleTapped += (_, e) =>
         {
             if (editingTerm is not null) return;
             for (var element = e.OriginalSource as DependencyObject; element is not null; element = VisualTreeHelper.GetParent(element))
-                if (element is FrameworkElement { Tag: long id }) { e.Handled = true; StartEditing(id); return; }
+                if (element is FrameworkElement { Tag: long id }) { e.Handled = true; Reuse.WhenFree(root, () => StartEditing(id)); return; }
         };
         listView = list;
         listHost.Child = Ui.Card(list, CardPadding);
@@ -634,27 +653,26 @@ public sealed class GlossaryEditor
             edit.Padding = new Thickness(6, 2, 6, 2);
             edit.FontSize = 14;
             var done = false;
-            void Save()
+            // keys：按 Enter、Esc 的，焦點回到這個詞那一列（接著用方向鍵）；點了別的地方的留在點的那裡
+            void Close(bool save, bool keys)
             {
                 if (done) return;
                 done = true;
                 editingTerm = null;
-                if (edit.Text.Trim().Length > 0 && edit.Text.Trim() != term.Term) host.Controller.RenameTerm(id, edit.Text);
-                Rebuild();
-            }
-            void Cancel()
-            {
-                if (done) return;
-                done = true;
-                editingTerm = null;
-                FillList();
+                if (save && edit.Text.Trim().Length > 0 && edit.Text.Trim() != term.Term) host.Controller.RenameTerm(id, edit.Text);
+                // 先只換清單：離開這一格多半是點了別的（「找詞或新增」、上面的群組），整頁重建會把剛點的換掉、接著打的字不見。數目、建議加入照資料變了的規則換（Refresh）
+                LoadTerms();
+                // 改成已經有的詞會合併：焦點到留下的那一個
+                var kept = glossaryAll.Any(t => t.Id == id) ? id : glossaryAll.FirstOrDefault(t => t.Term == edit.Text.Trim())?.Id ?? 0;
+                focus.Run(listHost, FillList, keys ? _ => ItemOf(kept) : null);
             }
             edit.KeyDown += (_, e) =>
             {
-                if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Save(); }
-                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Cancel(); }
+                if (e.Key == Windows.System.VirtualKey.Enter) { e.Handled = true; Close(save: true, keys: true); }
+                else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; Close(save: false, keys: true); }
             };
-            edit.LostFocus += (_, _) => root.DispatcherQueue.TryEnqueue(Save);
+            // 開了右鍵選單（貼上、全選）也算離開：選單關掉後焦點回到這一格，還在改
+            edit.LostFocus += (_, _) => Reuse.WhenFree(root, () => { if (edit.FocusState == FocusState.Unfocused) Close(save: true, keys: false); });
             edit.Loaded += (_, _) => { edit.Focus(FocusState.Programmatic); edit.SelectAll(); };
             Grid.SetColumnSpan(edit, 2);
             grid.Children.Add(edit);
@@ -714,13 +732,19 @@ public sealed class GlossaryEditor
             items.Add(Ui.Item(L.F("從「%@」移出", currentName), () => { host.Controller.SetGroup(current, ids, false); Rebuild(); }));
         items.Add(new MenuFlyoutSeparator());
         items.Add(many ? Ui.DangerItem(L.F("刪除 %lld 個…", (long)ids.Count), () => _ = ConfirmDeleteTerms(ids))
-            : MenuLook.Hint(Ui.DangerItem(L.T("刪除"), () => { host.Controller.DeleteTerm(id); Rebuild(); }), MenuLook.Delete));
+            : MenuLook.Hint(Ui.DangerItem(L.T("刪除"), () => DeleteOne(id)), MenuLook.Delete));
     }
 
     void StartEditing(long id)
     {
+        // 從選單選的：等選單收起來，不然它會把焦點還給已經拆掉的那一列
+        if (Reuse.MenuOpen(root))
+        {
+            Reuse.WhenFree(root, () => StartEditing(id));
+            return;
+        }
         editingTerm = id;
-        FillList();
+        focus.Run(listHost, FillList, _ => null);   // 輸入框載入後自己拿焦點、全選
     }
 
     void ClearSelection()
@@ -733,7 +757,7 @@ public sealed class GlossaryEditor
             settingSelection = false;
         }
         UpdateMoreButtons();
-        UpdateToolbar();
+        focus.Run(toolbarHost, UpdateToolbar);   // 按的可能是這一排的「取消」
     }
 
     /// <summary>Delete 鍵（R129.4、R138.4）：一個直接刪（同原本的垃圾桶），好幾個要確認；回傳有沒有處理</summary>
@@ -741,14 +765,19 @@ public sealed class GlossaryEditor
     {
         var ids = CheckedTerms();
         if (ids.Count == 0 || editingTerm is not null) return false;
-        if (ids.Count == 1)
-        {
-            host.Controller.DeleteTerm(ids[0]);
-            selected.Remove(ids[0]);
-            Rebuild();
-        }
+        if (ids.Count == 1) DeleteOne(ids[0]);
         else _ = ConfirmDeleteTerms(ids);
         return true;
+    }
+
+    /// <summary>刪掉一個詞：焦點到補上來的那一列，可以接著用方向鍵</summary>
+    void DeleteOne(long id)
+    {
+        var at = listed.IndexOf(id);
+        var beside = at + 1 < listed.Count ? listed[at + 1] : at > 0 ? listed[at - 1] : 0;
+        host.Controller.DeleteTerm(id);
+        selected.Remove(id);
+        Rebuild(_ => ItemOf(beside));
     }
 
     /// <summary>「加到群組 ▸」：每個群組一項，這幾個詞都在裡面的打勾（點了全部移出），否則點了全部加入；最後「新增群組…」</summary>

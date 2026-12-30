@@ -420,6 +420,17 @@ public static class Ui
     }
 
     /// <summary>
+    /// 按了先停用自己、做完再打開的按鈕（測試整理工具、重建搜尋索引、下載）：停用時焦點留著。不留的話 WinUI 給下一個，整理工具頁是「自動整理」的開關，
+    /// 再按一次空白鍵就把它打開了（2026-12-30 虛擬機）
+    /// </summary>
+    public static void Busy(Control button, bool busy)
+    {
+        if (busy) button.AllowFocusWhenDisabled = true;   // 要在停用之前
+        button.IsEnabled = !busy;
+        if (!busy) button.AllowFocusWhenDisabled = false;
+    }
+
+    /// <summary>
     /// 停用時寫原因（R160.7、M§135.4，同 Mac 的 .help(停用 ? 原因 : 說明)）：WinUI 停用的元件收不到滑鼠，掛在它身上的工具提示不會出現。
     /// 包一層透明底的 Border，工具提示掛在外層（能按時是 normal，停用時是 reason）；螢幕閱讀器讀元件的 HelpText（停用時的原因）。
     /// 元件的 IsEnabled 先設好；放進畫面的是回傳的外層（Grid 的欄、列這類附加屬性設在外層）。之後能不能按變了用 SetReason 換

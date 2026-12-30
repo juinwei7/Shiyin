@@ -154,6 +154,46 @@ public sealed partial class AppTests : IDisposable
         Assert.Equal(NoteItemRef.ActionItems(1), Found(renamed, 2, old));
     }
 
+    /// <summary>待確認的題目換了位置、換了字（同 Mac 的 testReviewItemsMove）</summary>
+    [Fact]
+    public void ReviewItemsMoveWithTheirQuestions()
+    {
+        static MeetingNotes Asking(string[] questions, string time = "00:05", string item = "王小明下週三完成") => new()
+        {
+            Summary = [new(item, "00:12")],
+            ReviewItems = [.. questions.Select(q => new MeetingNotes.ReviewItem(time, q))],
+        };
+        static string Moved(MeetingNotes now, MeetingNotes old) =>
+            string.Join(" ", now.ReviewItemsMoved(old).OrderBy(p => p.Key).Select(p => $"{p.Key}→{p.Value}"));
+        var old = Asking(["糖漿誰調？", "燕麥奶跟誰訂？", "場地費問誰？"]);
+        Assert.Equal("0→0 1→1 2→2", Moved(old, old));
+        Assert.Equal("1→0 2→1", Moved(Asking(["燕麥奶跟誰訂？", "場地費問誰？"]), old));   // 前一題整理好了
+        Assert.Equal("0→2 2→1", Moved(Asking(["新的一題？", "場地費問誰？", "糖漿誰調？"], "00:09"), old));
+        Assert.Equal("", Moved(Asking(["改成下個月上線？"]), old));   // 重新整理過，整份換掉
+        // 改了說話者的名字：題目的字變了，條數和時間點都沒變
+        var named = Asking(["王小明說的日期對嗎？", "場地費問誰？"]);
+        Assert.Equal("0→0 1→1", Moved(Asking(["王大明說的日期對嗎？", "場地費問誰？"], item: "王大明下週三完成"), named));
+        Assert.Equal("1→0", Moved(Asking(["場地費問誰？", "王大明說的日期對嗎？"]), named));   // 字一樣的先認，位置被佔走了就分不出來
+        // 沒有時間點的（從文字匯入的會議）：字換了就分不出是不是同一題，回答不能接到別題
+        var untimed = Asking(["場地費問誰？", "燕麥奶跟誰訂？"], "");
+        Assert.Equal("0→0", Moved(Asking(["場地費問誰？", "上線日期對嗎？"], ""), untimed));
+        Assert.Equal("0→1 1→0", Moved(Asking(["燕麥奶跟誰訂？", "場地費問誰？"], ""), untimed));
+        // 兩題的字一樣：一題對一題
+        var twice = Asking(["是誰？", "是誰？", "哪一天？"]);
+        Assert.Equal("0→0 1→1 2→2", Moved(twice, twice));
+        Assert.Equal("0→0 2→1", Moved(Asking(["是誰？", "哪一天？"]), twice));
+        // 同一句問兩次、時間點不同：照時間點認，前一題整理好了，後面那題的回答留著
+        static MeetingNotes Timed(params (string Time, string Question)[] items) => new()
+        {
+            Summary = [new("王小明下週三完成", "00:12")],
+            ReviewItems = [.. items.Select(i => new MeetingNotes.ReviewItem(i.Time, i.Question))],
+        };
+        var apart = Timed(("00:05", "是誰？"), ("00:05", "哪一天？"), ("00:30", "是誰？"));
+        var left = Timed(("00:05", "哪一天？"), ("00:30", "是誰？"));
+        Assert.Equal("1→0 2→1", Moved(left, apart));
+        Assert.Equal("0→1 1→2", Moved(apart, left));   // 復原上一版
+    }
+
     /// <summary>載入模型時按取消：畫面馬上是「已取消」，不會一直寫「轉錄中」；背後還在收尾，編輯會議要等它停</summary>
     [Fact]
     public void CancellingWhileTheModelLoadsShowsCancelledRightAway()
@@ -176,6 +216,22 @@ public sealed partial class AppTests : IDisposable
         engines.Release.Set();
         Assert.True(SpinWait.SpinUntil(() => controller.Runner.RunningJob(id) is null, TimeSpan.FromSeconds(20)));
         Assert.IsType<MeetingStatus.Cancelled>(Now());
+    }
+
+    /// <summary>一次匯入好幾個檔：標題、日期各自推算，參加者、範本、語言、人數每一場都照對話框選的（M§26.2）</summary>
+    [Fact]
+    public void ImportingSeveralFilesKeepsTheChosenOptions()
+    {
+        var controller = Controller(AppSettings.InMemory(), out _);
+        string[] files = [Path.Combine(home.Path, "第一場 2026-08-27.wav"), Path.Combine(home.Path, "第二場 2026-08-28.wav")];
+        foreach (var file in files) WriteWav(file, 1);
+        controller.ConfirmImport(files, new ImportOptions { Title = "對話框的標題", Participants = "王小明、李小美", Language = MeetingLanguage.En, MinSpeakers = 4 }, null)
+            .GetAwaiter().GetResult();
+        var meetings = db.MeetingRows().Select(r => db.Meeting(r.Id)!).OrderBy(m => m.MeetingDate).ToList();
+        Assert.Equal(["2026-08-27", "2026-08-28"], meetings.Select(m => m.MeetingDate));
+        Assert.DoesNotContain(meetings, m => m.Title.Contains("對話框"));
+        Assert.All(meetings, m => Assert.Equal(("en", (int?)4), (m.Language, m.MinSpeakers)));
+        Assert.All(meetings, m => Assert.Contains("李小美", m.Participants));
     }
 
     sealed class NoEngines : ISpeechEngines
@@ -905,6 +961,14 @@ public sealed partial class AppTests : IDisposable
         Assert.Equal("寄信", db.Meeting(id)!.DecodedNotes!.ActionItems[0].Task);
         Assert.Equal(["正在處理這場會議，完成後才能編輯"], notices);
 
+        // 跟會議頁同一個規則：錄音排著壓縮、在校正逐字稿時照樣能改（壓縮會排在別場的轉錄後面）；轉錄還在排、先看到草稿的也可以
+        db.CancelJobs(id);
+        db.Enqueue(id, JobKind.Compress);
+        db.Enqueue(id, JobKind.Correct);
+        Assert.Null(controller.PersonItemBlockedReason(id));
+        db.Enqueue(id, JobKind.Transcribe);
+        Assert.Equal("正在處理這場會議，完成後才能編輯", controller.PersonItemBlockedReason(id));
+
         // 這頁讀了之後才丟進垃圾桶：不能改
         var before = db.PersonActionItems("小明")[0];
         db.CancelJobs(id);
@@ -1300,6 +1364,24 @@ public sealed partial class AppTests : IDisposable
         Assert.Equal(detail.Segments[1].Id, detail.SegmentId(2.5));
         controller.ReassignSegments(id, [detail.Segments[2].Id!.Value], null);
         Assert.Equal([1, 2, 3], db.Segments(id).Select(s => s.Speaker ?? 0));
+    }
+
+    /// <summary>拆成兩句的對話框開著時，那一句改過了、不在了：位置是照舊的字選的，不拆、說一聲</summary>
+    [Fact]
+    public void SplitStopsWhenTheSentenceHasChanged()
+    {
+        var controller = Controller(AppSettings.InMemory(new Dictionary<string, string> { ["llmProvider"] = "none" }), out _);
+        var id = db.InsertMeeting(new Meeting { SourceFilename = "a" }, null).Id!.Value;
+        db.SaveTranscript(id, [new Segment { MeetingId = id, Seq = 0, Start = 0, End = 4, Text = "報價給了場地也訂了", Speaker = 1 }], 4, 1);
+        var segment = db.Segments(id).Single();
+        List<string> notices = [];
+        controller.Notice += notices.Add;
+        controller.SplitSegment(id, segment.Id!.Value, 4, null, seen: "報價寄了場地也訂了");
+        controller.SplitSegment(id, segment.Id!.Value + 100, 4, null);
+        Assert.Equal(["報價給了場地也訂了"], db.Segments(id).Select(s => s.Text));
+        Assert.Equal(["這一句已經改過，沒有拆開", "這一句已經改過，沒有拆開"], notices);
+        controller.SplitSegment(id, segment.Id!.Value, 4, null, seen: segment.Text);
+        Assert.Equal(["報價給了", "場地也訂了"], db.Segments(id).Select(s => s.Text));
     }
 
     /// <summary>是非題的回答（R32、M§27）：依會議語言的文字，認得回來；認不出來的是 null</summary>

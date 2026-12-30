@@ -77,7 +77,7 @@ struct NotesPage: View {
                     // 整個議題一張卡片，議題之間一條線；開始時間在議題名稱那一行的最右邊（design §101.1）
                     NotesSection(title: String(localized: "議題"), copyText: MeetingNotes.copyText(notes.topics)) {
                         VStack(alignment: .leading, spacing: 12) {
-                            ForEach(Array(notes.topics.enumerated()), id: \.offset) { t, topic in
+                            NoteGroups(groups: notes.topics, ref: NoteGroupRef.topic) { t, topic in
                                 if blocks.shows(NotesBlocks.topic(t), within: visible) {
                                     if t > 0 { Divider() }
                                     VStack(alignment: .leading, spacing: 9) {
@@ -93,7 +93,7 @@ struct NotesPage: View {
                         }
                     }
                 }
-                ForEach(Array(notes.custom.enumerated()), id: \.offset) { c, section in
+                NoteGroups(groups: notes.custom, ref: NoteGroupRef.custom) { c, section in
                     if blocks.shows(.custom(c), within: visible) {
                         NotesSection(title: section.title, copyText: MeetingNotes.copyText(section.items)) { ItemList(items: section.items, detail: detail) { .custom(c, $0) } }
                     }

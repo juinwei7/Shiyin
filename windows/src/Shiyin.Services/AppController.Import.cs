@@ -39,7 +39,7 @@ public sealed partial class AppController
     /// <summary>匯入選項按「匯入」：多個檔案時標題、日期各自推算</summary>
     public Task ConfirmImport(IReadOnlyList<string> files, ImportOptions options, long? folder) =>
         ImportFiles(files, files.Count == 1 ? options
-            : new ImportOptions { Participants = options.Participants, TemplateId = options.TemplateId, Language = options.Language }, folder);
+            : new ImportOptions { Participants = options.Participants, TemplateId = options.TemplateId, Language = options.Language, MinSpeakers = options.MinSpeakers }, folder);
 
     /// <summary>從檔案總管開、拖到圖示上：不跳對話框，直接用預設值</summary>
     public Task ImportDirectly(IReadOnlyList<string> files, long? folder, long? selected)

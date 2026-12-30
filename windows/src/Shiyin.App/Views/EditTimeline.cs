@@ -418,10 +418,13 @@ sealed class EditTimeline
         // 合併時多一行：每一場從哪裡開始、叫什麼
         foreach (var part in editor.Parts)
         {
+            // 太窄的那一段不寫名字（短的錄音接長的）：寫了會疊到旁邊那一場的名字上；放大到放得下就會出現（同 Mac）
+            var room = part.Length / Total * width - 8;
+            if (room < 40) continue;
             var box = Ui.Tinted(new Border
             {
                 CornerRadius = new CornerRadius(4), Padding = new Thickness(6, 0, 6, 0),
-                MaxWidth = Math.Max(40, part.Length / Total * width - 8),
+                MaxWidth = room,
                 Child = new TextBlock { Text = part.Title, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap },
             }, Ink(0.12));
             Canvas.SetLeft(box, part.Offset / Total * width + 2);

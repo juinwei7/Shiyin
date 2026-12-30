@@ -28,7 +28,9 @@ struct PersonActionItem: Identifiable, Hashable {
     var meeting: Meeting
     var index: Int
     var item: MeetingNotes.ActionItem
-    var id: String { "\(meeting.id ?? 0)-\(index)" }
+    var id: String { Self.id(meeting.id ?? 0, index) }
+
+    static func id(_ meetingId: Int64, _ index: Int) -> String { "\(meetingId)-\(index)" }
 }
 
 extension AppDatabase {

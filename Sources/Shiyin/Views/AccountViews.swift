@@ -358,8 +358,9 @@ struct TranscriptionPlacePicker: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text("轉錄").font(.callout).foregroundStyle(.secondary)
-            Picker("轉錄", selection: Binding(get: { engine == "server" }, set: { model.setServerTranscription($0) })) {
+            let title = MeetingLanguage.ui(zh: "轉錄", en: "Transcription")   // 「轉錄」在別處是動詞（Transcribing）
+            Text(title).font(.callout).foregroundStyle(.secondary)
+            Picker(title, selection: Binding(get: { engine == "server" }, set: { model.setServerTranscription($0) })) {
                 Text("在這台電腦").tag(false)
                 Text(EnterpriseServer.named(String(localized: "用企業伺服器"), cloud: String(localized: "用拾音雲端"))).tag(true)
             }

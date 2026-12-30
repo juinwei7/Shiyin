@@ -26,7 +26,7 @@ struct ReportProblemView: View {
                 Spacer()
                 Button("關閉") { dismissWindow(id: "report") }
                     .keyboardShortcut(.cancelAction)
-                Button("複製") {
+                Button(MeetingLanguage.ui(zh: "複製", en: "Copy")) {   // 「複製」在別處是另存一份（Duplicate）
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                     copied = true

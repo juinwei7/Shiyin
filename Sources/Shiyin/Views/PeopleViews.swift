@@ -107,10 +107,20 @@ struct PersonPage: View {
             // 上次改到一半的在比較後面：直接展開，存好之後那一條還看得到
             if items.dropFirst(Self.previewCount).contains(where: isEditing) { showAllItems = true }
         }
+        // 那一場的紀錄在別處變了（別台同步進來、整理好了）：這一頁列的跟著換；正在改的那一條跟到新的位置（load）
+        .onChange(of: model.meetings) { load() }
         .onChange(of: model.personItemsChanged) { if model.personItemsChanged != loadedChange { load() } }
     }
 
     private func isEditing(_ entry: PersonActionItem) -> Bool { model.noteItemEdit?.isItem(entry) == true }
+
+    /// 正在改的那一條挪了位置也是同一列（HeldRows）
+    private func rowID(_ entry: PersonActionItem) -> String {
+        guard let edit = model.noteItemEdit, edit.meetingId == entry.meeting.id, case .actionItems(let row) = edit.row.item, case .actionItems(let now) = edit.ref else { return entry.id }
+        var held = HeldRows<Int>()
+        held.hold(now, as: row)
+        return PersonActionItem.id(edit.meetingId, held[entry.index])
+    }
 
     /// 先列最近 5 條；正在改的那一條收起清單時也留著，不然打的字像是不見了
     private var shownItems: [PersonActionItem] {
@@ -190,7 +200,8 @@ struct PersonPage: View {
             .contentFont(.caption)
             .foregroundStyle(.secondary)
             Divider().gridCellUnsizedAxes(.horizontal)
-            ForEach(shownItems) { entry in
+            ForEach(shownItems.map { (id: rowID($0), entry: $0) }, id: \.id) { row in
+                let entry = row.entry
                 GridRow {
                     itemCell(entry)
                     Text(entry.item.due.isEmpty ? "—" : entry.item.due).monospacedDigit()

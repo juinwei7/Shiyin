@@ -44,7 +44,8 @@ struct MergePickerSheet: View {
                 }
                 .buttonStyle(SheetPillButtonStyle(.primary))
                 .keyboardShortcut(.defaultAction)
-                .disabled(picked == nil)
+                // 選好的那場被搜尋濾掉時不能按：不然合併的是畫面上看不到的那一場
+                .disabled(!(near + older).contains { $0.id == picked })
             }
         }
         .sheetChrome(width: 520)

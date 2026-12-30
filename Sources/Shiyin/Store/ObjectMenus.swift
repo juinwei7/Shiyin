@@ -5,7 +5,8 @@ import AppKit
 extension AppModel {
     /// 側欄的會議（一場或多選的好幾場）
     func meetingMenu(_ ids: [Int64]) -> [MenuEntry] {
-        if showTrash {
+        // 開著垃圾桶去搜尋時，找到的是還在的會議：照這幾場真的在不在垃圾桶裡決定，不然會出現「永久刪除…」
+        if showTrash, ids.allSatisfy({ id in trash.contains { $0.id == id } }) {
             return [.action(String(localized: "還原"), icon: "arrow.uturn.backward") { self.restore(ids) },
                     .action(String(localized: "永久刪除…"), icon: "trash", destructive: true) { self.confirmPurge = ids }]
         }

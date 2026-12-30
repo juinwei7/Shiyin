@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Shiyin.LLM;
 using Shiyin.Localization;
+using Shiyin.Model;
 using Shiyin.Services;
 
 namespace Shiyin.App;
@@ -356,8 +357,9 @@ public static class AccountChooser
         }));
         box.MinWidth = 0;
         box.HorizontalAlignment = HorizontalAlignment.Left;
-        AutomationProperties.SetName(box, L.T("轉錄"));
-        return Ui.Row(8, Centered(Ui.Text(L.T("轉錄"), 13, color: Ui.Secondary, wrap: false)), box);
+        var title = MeetingLanguages.Ui("轉錄", "Transcription");   // 「轉錄」在別處是動詞（Transcribing）
+        AutomationProperties.SetName(box, title);
+        return Ui.Row(8, Centered(Ui.Text(title, 13, color: Ui.Secondary, wrap: false)), box);
     }
 }
 
@@ -400,7 +402,8 @@ public static class AccountDialog
             if (host.Enterprise.Kind != EnterpriseKind.None) sheet.Close();
             else if (AccountSignIn.CompanyUrl.Trim().Length > 0) AccountSignIn.Start(host, AccountSignIn.Target.Company, AccountSignIn.Origin.Prompt);
         };
-        void Changed() => host.Post(Build);
+        // 登入中、登入好了整塊重畫：焦點給新的同一顆（design-windows §11.91）
+        void Changed() => host.Post(() => sheet.Repaint(sheet.Form, Build));
         AccountSignIn.Changed += Changed;
         host.Enterprise.Changed += Changed;
         Build();

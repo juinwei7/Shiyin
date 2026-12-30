@@ -2177,6 +2177,23 @@
         }
       }
     },
+    "只下載聲音，下載和轉錄都在這台電腦。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only the audio is downloaded. Downloading and transcription happen on this PC."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只下载声音，下载和转写都在这台电脑。"
+          }
+        }
+      }
+    },
     "只移過去的話，這場只在這台電腦，同事看不到。": {
       "extractionState": "manual",
       "localizations": {
@@ -2224,6 +2241,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "只能读、不能改；回收站里的会议、正在录的会议读不到。读到的会议内容会交给那个 AI 工具处理，跟整理会议记录一样会离开这台电脑；关掉开关就读不到了。"
+          }
+        }
+      }
+    },
+    "可以不填（本機的 Ollama、LM Studio 不需要）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Optional (not needed for Ollama or LM Studio on this PC)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以不填（本地的 Ollama、LM Studio 不需要）"
           }
         }
       }
@@ -3068,6 +3102,23 @@
         }
       }
     },
+    "拾音只在這台電腦下載和處理，不會上傳或分享。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shiyin downloads and processes it only on this PC. Nothing is uploaded or shared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拾音只在这台电脑下载和处理，不会上传或分享。"
+          }
+        }
+      }
+    },
     "拾音幫你把會議變成逐字稿和會議紀錄：錄音時就能看到即時逐字稿，錄完會在這台電腦上正式轉錄（中文、英文用 Breeze ASR 25，日文用 Whisper）、分辨說話者，再用 Claude、Codex 或 API 整理成摘要、決議和待辦。": {
       "extractionState": "manual",
       "localizations": {
@@ -3276,9 +3327,21 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shiyin Cloud is busy. Retrying automatically in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
@@ -6118,6 +6181,23 @@
         }
       }
     },
+    "這一句已經改過，沒有拆開": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This sentence has changed, so it wasn't split"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这一句已经改过，没有拆开"
+          }
+        }
+      }
+    },
     "這個月的雲端轉錄剩 %lld 分鐘，不夠轉這場（%lld 分鐘）。這台電腦會接著轉。": {
       "extractionState": "manual",
       "localizations": {
@@ -6386,6 +6466,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "这台电脑没有独立显卡，自己转一小时的会议可能要将近一小时；云端通常几分钟。"
+          }
+        }
+      }
+    },
+    "這台電腦現有 %lld 場會議（錄音壓縮後約 %@）。要一起存上去，還是只存之後的會議？": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This PC has %lld meeting (about %@ of compressed audio). Store it too, or only new meetings?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This PC has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这台电脑现有 %lld 场会议（录音压缩后约 %@）。要一起存上去，还是只存之后的会议？"
           }
         }
       }
@@ -7227,15 +7336,61 @@
       "extractionState": "manual",
       "localizations": {
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this PC are kept."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld meeting in the cloud will be deleted. Your other devices stop syncing and the web can't show it. Meetings on this PC are kept."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this PC are kept."
+                }
+              }
+            }
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "云端上的 %lld 场会议会删掉，其他装置不再同步、网页上也看不到。这台电脑的会议不会删。"
+          }
+        }
+      }
+    },
+    "雲端上的這場會刪掉，其他裝置和網頁上看不到；這台電腦的會留著，之後也不會自動存上去。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This meeting is deleted from the cloud, so your other devices and the web won't have it. It stays on this PC and won't be stored again automatically."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端上的这场会删掉，其他装置和网页上看不到；这台电脑的会留着，之后也不会自动存上去。"
+          }
+        }
+      }
+    },
+    "雲端紀錄的空間滿了（%@／%@），新的會議只存在這台電腦": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cloud records are full (%1$@ / %2$@). New meetings stay on this PC only."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "云端记录的空间满了（%@／%@），新的会议只存在这台电脑"
           }
         }
       }

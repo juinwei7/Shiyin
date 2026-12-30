@@ -108,9 +108,9 @@ public static partial class ControlPipe
             // folderstate：資料夾的層次、選單、側欄（R153、M§128.5，名稱同 Mac；Mac 寫到檔案，這裡直接回 JSON）
             case "folderstate":
                 return FolderState(host, main);
-            // importinto <資料夾> <檔案>：等於從檔案總管把檔案拖到側欄的資料夾（R103.3，同 Mac）
+            // importinto <資料夾> <檔案…>：等於從檔案總管把檔案拖到側欄的資料夾（R103.3，同 Mac）；可以一次好幾個
             case "importinto" when args.Length > 2 && main is not null:
-                main.ImportInto([args[2]], Ensure(args[1]));
+                main.ImportInto(args[2..], Ensure(args[1]));
                 return Ok;
             // 每一種東西都能直接改、刪（R100、M§74，同 Mac 的名稱）：renamemeetingui <id>（等於側欄右鍵「重新命名…」、Enter／F2）；
             // folderdeleteui <名稱>（打開刪除的確認）；sidebarkey return|delete（等於在側欄的會議列表按 Enter、Delete）

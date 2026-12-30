@@ -96,8 +96,11 @@ public sealed partial class MainWindow : Window
     public RecordingPanel Recording => detailView.Recording;
     public Views.LiveAsk LiveAsk => detailView.LiveAsk;
     public Views.AskTab AskTab => detailView.AskTab;
-    /// <summary>主視窗目前是前景（Activated 事件）</summary>
-    public bool IsForeground { get; private set; }
+    /// <summary>
+    /// 使用者正在用的就是主視窗（R42.1：在前景時收音提醒不送通知，只有畫面和系統匣的提示）。直接問 Windows，不看 Activated：
+    /// 在別的 app 時背景重建清單，WinUI 會自己給焦點、來一次 Activated，看它的話之後的提醒都不送（2026-12-30 虛擬機）
+    /// </summary>
+    public bool IsForeground => Reuse.IsForeground(this);
     bool updatingSelection;
 
     public MainWindow(AppHost host)
@@ -109,8 +112,8 @@ public sealed partial class MainWindow : Window
         WindowPlacement.MinimumSize(this, 960, 620);
         Ui.ContentScale = TextSizes.Scale(host.Settings.TextSize);   // 會議內容的文字大小（R59）
         detailView = new DetailView(host, this);
-        // 雲端紀錄（M§117.3）：正在看的那場的編輯器、編輯會議的畫面開著時，別台的版本先不套用（同步的那條執行緒來問，只讀幾個欄位）
-        host.Cloud.Editing = id => EditingMeeting == id || (State.Selection == id && detailView.Editing);
+        // 雲端紀錄（M§117.3）：正在看的那場的編輯器、編輯會議的畫面、「拆成兩句」開著時，別台的版本先不套用（同步的那條執行緒來問，只讀幾個欄位）
+        host.Cloud.Editing = id => EditingMeeting == id || Dialogs.SplittingMeeting == id || (State.Selection == id && detailView.Editing);
         // 移進共用資料夾、同事還看不到時（M§126.2）：說明＋照樣移過去／打開雲端紀錄
         host.Controller.SharedMovePrompt = (ids, folder) => _ = SharedFolderDialog.MovePrompt(this, ids, folder);
         // 本機只留最近的錄音（M§127）：編輯畫面開著、正在播的那場不移走
@@ -185,16 +188,15 @@ public sealed partial class MainWindow : Window
         State.RecorderChanged += () => { BuildToolbar(); detailView.UpdateRecording(); };
         // 模型下載的進度只重畫側欄底部（同更新下載的進度）
         State.ModelProgress += BuildFooter;
-        // 主視窗是不是前景（R42.1：在前景時收音提醒不送通知，只有畫面和系統匣的提示）
         Activated += (_, e) =>
         {
-            IsForeground = e.WindowActivationState != WindowActivationState.Deactivated;
+            if (e.WindowActivationState == WindowActivationState.Deactivated) return;
             // 回到前景時更新 claude、codex、agy 的登入狀態（使用者可能剛在終端機登入，M§34.1）
-            if (IsForeground) _ = CliLogin.RefreshIfStale();
+            _ = CliLogin.RefreshIfStale();
             // 回到前景時查新的分享（R125.5、M§99.4）
-            if (IsForeground) _ = host.Controller.RefreshSharedWithMe();
+            _ = host.Controller.RefreshSharedWithMe();
             // 回到前景時拿伺服器的公告（R146.5、M§123.2；60 秒內不重拿）
-            if (IsForeground) _ = host.Announcements.Refresh();
+            _ = host.Announcements.Refresh();
         };
         shareTimer.Tick += (_, _) => _ = host.Controller.RefreshSharedWithMe();
         shareTimer.Start();

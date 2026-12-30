@@ -132,6 +132,10 @@ public sealed partial class MainWindow
             return;
         }
         listSignature = signature;
+        // 還是同一個清單（只是標題、日期變了，多一場、少一場）：捲到哪裡、焦點在哪一列都留著
+        var kind = ListKind();
+        var place = kind == listKind ? KeepPlace(list) : null;
+        listKind = kind;
         rowViews.Clear();
         var selectedHit = (list.SelectedItem as ListViewItem)?.Tag as SearchHit;
         updatingSelection = true;
@@ -217,7 +221,15 @@ public sealed partial class MainWindow
             SyncSelection();
         }
         updatingSelection = false;
+        place?.Invoke();
     }
+
+    /// <summary>現在列的是哪一個清單：換資料夾、搜尋別的字、換排序或篩選都是另一個，從最上面開始</summary>
+    string ListKind() => State.SearchActive ? "search\u001F" + State.SearchQuery
+        : State.ShowsPeople ? "people"
+        : State.ShowTrash ? "trash"
+        : string.Join('\u001F', "meetings", State.FolderFilter, State.ListShowsOthersOnly, State.EffectiveGrouping.Code(), State.Sort.Code(), State.Filter.IsActive ? State.FilterSummary : "");
+    string? listKind;
 
     /// <summary>列表的選取跟著 State：多選時是那幾場，不然是目前這場；一樣時不動（滑鼠、鍵盤焦點不會跳）</summary>
     void SyncSelection()
@@ -455,7 +467,8 @@ public sealed partial class MainWindow
         menu.Items.Clear();
         var multi = State.MultiSelected;
         List<long> ids = !single && multi.Count > 1 && multi.Contains(id) ? multi : [id];
-        if (State.ShowTrash)
+        // 開著垃圾桶去搜尋時，找到的是還在的會議：照這幾場真的在不在垃圾桶裡決定，不然會出現「永久刪除…」（同 Mac）
+        if (State.ShowTrash && ids.All(i => State.Trash.Any(m => m.Id == i)))
         {
             menu.Items.Add(Ui.Item(L.T("還原"), () => host.Controller.Restore(ids), icon: Symbol.Undo));
             menu.Items.Add(MenuLook.Hint(Ui.DangerItem(L.T("永久刪除…"), () => _ = ConfirmPurge(ids)), MenuLook.Delete));
@@ -507,8 +520,11 @@ public sealed partial class MainWindow
         return items;
     }
 
-    /// <summary>這幾場會議都在同一個資料夾時是那個資料夾（FolderId 是 null：都不在資料夾裡），不一樣時是 null</summary>
-    CommonFolder? CommonFolder(IReadOnlyList<long> ids) => AppController.CommonFolderOf(State.ShowTrash ? State.Trash : State.Meetings, ids);
+    /// <summary>
+    /// 這幾場會議都在同一個資料夾時是那個資料夾（FolderId 是 null：都不在資料夾裡），不一樣時是 null。
+    /// 照 id 找，不看現在是不是垃圾桶：開著垃圾桶去搜尋時，選的是還在的會議（同 FillRowMenu）
+    /// </summary>
+    CommonFolder? CommonFolder(IReadOnlyList<long> ids) => AppController.CommonFolderOf(State.Meetings.Concat(State.Trash), ids);
 
     /// <summary>「移到資料夾」選單：既有的資料夾、新資料夾、移出資料夾（R9.2）；current 是這場會議的資料夾（null 是不在資料夾）</summary>
     public MenuFlyoutSubItem FolderMenu(long id, long? current) => FolderSubMenu([id], new CommonFolder(current));

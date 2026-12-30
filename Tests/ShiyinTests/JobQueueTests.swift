@@ -75,6 +75,23 @@ final class JobQueueTests: ShiyinTestCase {
         XCTAssertTrue(try db.hasActiveJobs(a, except: .revise))
     }
 
+    /// 紀錄能不能改（會議頁的 notesLocked、人物頁的待辦）：轉錄、整理排著或在跑都不能；壓縮、校正這些輔助的可以（壓縮會排在別場的轉錄後面，
+    /// 等很久）；轉錄還在排隊、先看到草稿的可以（design §21.3、§60.2）
+    @MainActor func testNotesLockIgnoresAuxiliaryJobs() throws {
+        let db = try makeDatabase()
+        let a = try insertMeeting(db)
+        for kind in JobKind.allCases where kind.isAuxiliary { _ = try db.enqueue(a, kind: kind) }
+        XCTAssertNil(try db.latestJob(a), "狀態不看輔助的工作")
+        XCTAssertFalse(AppModel.notesLocked(.done, latestJob: nil, draft: false))
+        for kind in [JobKind.transcribe, .summarize, .revise] {
+            let job = try db.enqueue(a, kind: kind)
+            XCTAssertEqual(try db.latestJob(a)?.id, job.id)
+            XCTAssertTrue(AppModel.notesLocked(.queued, latestJob: job, draft: false))
+            XCTAssertEqual(AppModel.notesLocked(.queued, latestJob: job, draft: true), kind != .transcribe)
+            XCTAssertTrue(AppModel.notesLocked(kind == .transcribe ? .transcribing(0.5, "") : .summarizing, latestJob: job, draft: true))
+        }
+    }
+
     /// 正常結束：執行中的改回排隊，不算意外結束（design §20.5、§20.12）
     func testReleaseRunningIsNotACrash() throws {
         let db = try makeDatabase()

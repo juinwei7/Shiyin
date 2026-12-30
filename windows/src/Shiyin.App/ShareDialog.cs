@@ -34,6 +34,8 @@ public sealed class ShareDialog
     Border? addHost;
     /// <summary>這個對話框正在建立分享（打包、上傳）：關掉就取消，不會關了還在分享（R160.24）</summary>
     bool creating;
+    /// <summary>正在建立連結</summary>
+    bool linking;
     bool withLink;
     string access = "company";
     /// <summary>密碼連結的密碼（R137.1）：只在這個對話框，不存</summary>
@@ -69,8 +71,16 @@ public sealed class ShareDialog
         audioInCloud = host.Db.AudioInCloud(meetingId);
     }
     readonly string packageLabel;
-    /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享、附件太大</summary>
+    /// <summary>同一個對話框裡的確認頁：第一次分享的說明、停止分享、附件太大（<see cref="AskFirst"/>）</summary>
     (string Title, string Message, string Action, bool Destructive, Action Run)? confirm;
+    /// <summary>確認的那一頁按「取消」回來時焦點給誰：打開它的那一顆</summary>
+    Func<Control?>? opener;
+    /// <summary>畫面上的密碼欄位</summary>
+    PasswordBox? passwordBox;
+    /// <summary>正在打密碼、手上正按著東西時先不重畫，等一下再畫（<see cref="Refresh"/>）</summary>
+    readonly AfterTyping later;
+    /// <summary>有要重畫、畫面還沒跟上的（錄音下載回來了、錯誤）；分享資料、進度看 <see cref="Snapshot"/></summary>
+    bool stale;
 
     public long MeetingId => meetingId;
     public string Mode => confirm is { } c ? "confirm:" + c.Title : ShowsEmail ? "email" : Detail is not null ? "shared" : Unread ? "unread" : loaded ? "new" : "loading";
@@ -95,6 +105,7 @@ public sealed class ShareDialog
         sheet = new SheetDialog(window, title, 472, 16);
         recipients = new ColleagueEmailsField(host, () => Detail?.Recipients.Select(r => r.Email) ?? []);
         recipients.Changed += () => Ui.Guard(UpdateButtons);
+        later = new AfterTyping(() => TypingPassword || Reuse.InHand(body), Refresh);
         recipientsInput = Ui.Column(8, Sheet.Label(L.T("傳給同事")), recipients.Root);
         sheet.Form.Children.Add(Sheet.Header(title, sheet.Cancel, Sheet.Subtitle(Subtitle)));
         sheet.Form.Children.Add(body);
@@ -130,23 +141,27 @@ public sealed class ShareDialog
         Current = dialog;
         if (dialog.host.Controller.Sharing is { MaxDays: int max }) dialog.days = Math.Min(30, max);
         if (dialog.host.Controller.Sharing?.AllowedAccess.FirstOrDefault() is { } first) dialog.access = first;
-        void Changed() => dialog.host.Post(() => { if (Current == dialog && dialog.rendered != dialog.Snapshot) dialog.Rebuild(); });
+        void Changed() => dialog.host.Post(dialog.Refresh);
         // 錄音從雲端下載回來了（本機只留最近的錄音，R152.3）：「錄音」那一項可以選了
         void AudioArrived(long id) => dialog.host.Post(() =>
         {
             if (Current != dialog || id != dialog.meetingId) return;
             dialog.LoadMeeting();
-            dialog.Rebuild();
+            dialog.stale = true;
+            dialog.Refresh();
         });
         dialog.host.Controller.SharesChanged += Changed;
         dialog.host.Controller.AudioReplaced += AudioArrived;
         dialog.Rebuild();
+        // 會議頁打開時就讀過分享狀態了：一打開就是名單（Load）
+        if (dialog.Mode == "shared") dialog.sheet.Focus = dialog.recipients.Box;
         _ = dialog.Load();
         try { await dialog.sheet.Show(); }
         finally
         {
             // 第一次分享還在打包、上傳時關掉（取消、✕、Esc）：不分享了。分享好之後的「更新內容」關掉照樣傳完（R160.24）
             if (dialog.emailing || dialog.creating && dialog.Detail is null) dialog.host.Controller.CancelShare();
+            dialog.later.Stop();
             dialog.host.Controller.SharesChanged -= Changed;
             dialog.host.Controller.AudioReplaced -= AudioArrived;
             if (Current == dialog) Current = null;
@@ -155,47 +170,103 @@ public sealed class ShareDialog
 
     async Task Load()
     {
+        var shown = Detail is not null;
         await host.Controller.LoadShareDetail(meetingId);
         loaded = true;
+        // 本來就看得到名單：同背景的更新，沒變就不重畫；這段時間可能已經按了「改密碼…」在打，游標不能搶走
+        if (shown && Detail is not null)
+        {
+            Refresh();
+            return;
+        }
         Rebuild();
-        // 還沒分享：打開時游標在信箱欄位（欄位要等問完伺服器才放進來，不能交給 SheetDialog.Focus）
-        if (Mode == "new") FocusDraft();
+        // 打開時游標在信箱欄位（欄位要等問完伺服器才放進來，不能交給 SheetDialog.Focus）。已經分享的也是：ContentDialog 自己給的是第一個人的「移除」，按到 Enter 就把人拿掉了
+        if (Mode is "new" or "shared") sheet.FocusOn(recipients.Box);
     }
-
-    void FocusDraft() => recipients.Box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() =>
-    {
-        if (recipients.Box.XamlRoot is not null) recipients.Box.Focus(FocusState.Programmatic);
-    }));
 
     /// <summary>出錯時寫在對話框裡（同時只能開一個 ContentDialog，錯誤的對話框要等這個關掉才出得來）</summary>
     public void ShowError(string message)
     {
         error = message;
-        Rebuild();
+        stale = true;
+        Refresh();
     }
 
     string? error;
 
     public void Close() => sheet.Close();
 
-    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, double? Progress) Snapshot => (Detail, Unread, host.Controller.ShareBusy, host.Controller.ShareProgress);
+    // 別場的進度不畫，也不用跟著重畫
+    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, double? Progress) Snapshot =>
+        (Detail, Unread, host.Controller.ShareBusy, host.Controller.ShareBusyMeeting == meetingId ? host.Controller.ShareProgress : null);
 
-    void Rebuild()
+    bool TypingPassword => Reuse.IsTyping(passwordBox);
+
+    /// <summary>
+    /// 伺服器回來、傳完、錄音下載回來：重畫。正在打密碼時先等——密碼欄位每次重畫都是新的、游標只能在最前面（PasswordBox 設不了），
+    /// 接著打的字會跑到前面，是圓點看不出來，存下去的密碼就是錯的；手上正按著按鈕、選單開著時也等，不然那一下沒反應、選單被收掉
+    /// </summary>
+    void Refresh()
     {
+        if (Current != this || !stale && (rendered == Snapshot || UpdateInPlace())) return;
+        if (TypingPassword || Reuse.InHand(body))
+        {
+            if (Snapshot.Progress is null && shownProgress is { } done) done.Row.Visibility = Visibility.Collapsed;
+            UpdateButtons();
+            later.Wait();
+            return;
+        }
+        Rebuild();
+    }
+
+    /// <summary>同一個對話框裡先確認（同時只能開一個 ContentDialog）：焦點在確認的按鈕（同 Dialogs.Confirm），按「取消」回到打開它的那一顆</summary>
+    void AskFirst(string title, string message, string action, bool destructive, Action run)
+    {
+        opener = sheet.Remember();
+        confirm = (title, message, action, destructive, run);
+        Rebuild(_ => sheet.Primary);
+    }
+
+    void Rebuild(Func<FocusState, Control?>? next = null) => sheet.Repaint(body, () =>
+    {
+        later.Stop();
+        stale = false;
         rendered = Snapshot;
-        // 重建時信箱欄位會先拿下來再放回去：打字中的焦點留在欄位裡
-        var typing = recipients.Box.FocusState != FocusState.Unfocused;
+        passwordBox = null;
         body.Children.Clear();
         needsPassword.Clear();
         (share, shareHost, addHost) = (null, null, null);
+        shownProgress = null;
         if (error is { } message)
         {
             var text = Ui.Text(message, 13, color: Ui.Danger, select: true);
             AutomationProperties.SetLiveSetting(text, Microsoft.UI.Xaml.Automation.Peers.AutomationLiveSetting.Assertive);
             body.Children.Add(text);
         }
-        try { Build(); }
-        finally { if (typing) FocusDraft(); }
+        Build();
+    }, next);
+
+    /// <summary>畫面上的進度那一列</summary>
+    (FrameworkElement Row, ProgressBar Bar, TextBlock Percent)? shownProgress;
+    static string Percent(double progress) => $"{(int)(progress * 100)}%";
+
+    /// <summary>
+    /// 不用整塊重畫的。只有上傳的進度變了：就地換數字，一秒好幾次，整塊重畫的話正在打的信箱、注音一直被打斷；
+    /// 確認的那一頁沒有會變的東西（按「取消」回來時會重畫）：上傳中按「停止連結…」，按下到放開之間換掉就按不到
+    /// </summary>
+    bool UpdateInPlace()
+    {
+        var now = Snapshot;
+        if (confirm is not null)
+        {
+            rendered = now;
+            return true;
+        }
+        if (shownProgress is not { } shown || now.Progress is not double progress || (now.Detail, now.Unread, now.Busy) != (rendered.Detail, rendered.Unread, rendered.Busy)) return false;
+        rendered = now;
+        shown.Bar.Value = progress * 100;
+        shown.Percent.Text = Percent(progress);
+        return true;
     }
 
     void Build()
@@ -205,7 +276,7 @@ public sealed class ShareDialog
             body.Children.Add(Ui.Column(8, Ui.Text(c.Title, 16, bold: true), Sheet.Subtitle(c.Message)));
             var action = Sheet.Pill(c.Action, c.Destructive ? Sheet.Kind.Destructive : Sheet.Kind.Primary, click: c.Run);
             sheet.Primary = action;
-            body.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: () => { confirm = null; Rebuild(); }), action));
+            body.Children.Add(Sheet.Buttons(null, Sheet.Pill(L.T("取消"), click: () => { confirm = null; Rebuild(_ => opener?.Invoke()); }), action));
             return;
         }
         var controller = host.Controller;
@@ -214,11 +285,16 @@ public sealed class ShareDialog
         else if (Unread) UnreadView();
         else if (loaded) NewShareView();
         else body.Children.Add(new ProgressRing { IsActive = true, Width = 24, Height = 24, HorizontalAlignment = HorizontalAlignment.Center });
-        if (controller.ShareBusy && controller.ShareProgress is double progress)
+        if (controller.ShareBusy && controller.ShareBusyMeeting != meetingId)
+            // 傳的是別場（按了「更新內容」就關掉、又打開這一場）：說現在為什麼不能分享，不給那一場的「取消」（同 Mac）
+            body.Children.Add(Ui.Text(L.T("正在傳另一場會議，等它完成再試一次"), 13, color: Ui.Secondary));
+        else if (controller.ShareBusy && controller.ShareProgress is double progress)
         {
             var bar = new ProgressBar { Value = progress * 100, Maximum = 100, VerticalAlignment = VerticalAlignment.Center };
-            var percent = Ui.Text($"{(int)(progress * 100)}%", 12, color: Ui.Secondary, wrap: false);
-            body.Children.Add(Ui.Bar(null, bar, Ui.Row(10, percent, Ui.Link(L.T("取消"), controller.CancelShare)), 10));
+            var percent = Ui.Text(Percent(progress), 12, color: Ui.Secondary, wrap: false);
+            var row = Ui.Bar(null, bar, Ui.Row(10, percent, Ui.Link(L.T("取消"), controller.CancelShare)), 10);
+            shownProgress = (row, bar, percent);
+            body.Children.Add(row);
         }
         body.Children.Add(Footer());
         UpdateButtons();
@@ -227,15 +303,7 @@ public sealed class ShareDialog
     /// <summary>分享過、讀不到狀態（R160.25）：說清楚，不給「分享」（再分享一份，原本那份就看不到、停不掉了）</summary>
     void UnreadView()
     {
-        var again = Sheet.Pill(L.T("再試一次"), click: async () =>
-        {
-            retrying = true;
-            error = null;
-            Rebuild();
-            await host.Controller.LoadShareDetail(meetingId);
-            retrying = false;
-            Rebuild();
-        });
+        var again = Sheet.Pill(L.T("再試一次"), click: () => Ask(busy => retrying = busy, () => host.Controller.LoadShareDetail(meetingId)));
         again.IsEnabled = !retrying;
         again.HorizontalAlignment = HorizontalAlignment.Left;
         body.Children.Add(Ui.Column(12, Ui.Text(L.T("已經分享了，但現在讀不到名單和連結，請確認網路後再試。"), 13), again));
@@ -309,9 +377,8 @@ public sealed class ShareDialog
             }
             if (ready.Bytes > EmailDraft.WarnBytes)
             {
-                confirm = (L.F("附件有 %@，很多信箱收不了超過 20 MB 的信", Shiyin.Services.Capture.Recorder.ByteCount(ready.Bytes)),
+                AskFirst(L.F("附件有 %@，很多信箱收不了超過 20 MB 的信", Shiyin.Services.Capture.Recorder.ByteCount(ready.Bytes)),
                     L.T("可以不附 .shiyin（錄音在裡面），或用公司的伺服器分享。"), L.T("照樣寫 email"), false, () => { confirm = null; Send(); });
-                Rebuild();
                 return;
             }
             Send();
@@ -334,7 +401,7 @@ public sealed class ShareDialog
             var link = new CheckBox { Content = L.T("同時建立連結"), IsChecked = withLink };
             link.Checked += (_, _) => { withLink = true; Rebuild(); };
             link.Unchecked += (_, _) => { withLink = false; Rebuild(); };
-            body.Children.Add(Ui.Column(8, link, withLink ? AccessPicker(access, value => { access = value; Rebuild(); }) : null,
+            body.Children.Add(Ui.Column(8, link, withLink ? AccessPicker(access, PickAccess) : null,
                 withLink && access == "password" ? PasswordField() : null));
         }
         body.Children.Add(ExpiryPicker());
@@ -379,13 +446,27 @@ public sealed class ShareDialog
         Ui.Column(4, Check(L.T("只能看，不能下載或匯入"), on, changed),
             Ui.Text(L.T("網頁上可以看紀錄、逐字稿、聽錄音，但不能下載 .shiyin 或匯入拾音。"), 12, color: Ui.Tertiary));
 
+    /// <summary>還沒建立的連結換了誰打得開；要密碼的話，游標在剛出現的密碼欄位</summary>
+    void PickAccess(string value)
+    {
+        access = value;
+        Rebuild(value == "password" ? _ => passwordBox : null);
+    }
+
+    /// <summary>設、改連結的密碼：按「儲存」才送。按的那一顆換成了密碼欄位，游標在裡面</summary>
+    void EditPassword()
+    {
+        (password, editingPassword) = ("", true);
+        Rebuild(_ => passwordBox);
+    }
+
     /// <summary>
     /// 連結的密碼（R137.1，同 Mac 的 SharePasswordField）：眼睛圖示切換顯示、「產生」填一組 8 個字的隨機密碼並顯示出來。
     /// 打字時只換「分享」「建立連結」「儲存」能不能按
     /// </summary>
     FrameworkElement PasswordField()
     {
-        var box = new PasswordBox
+        var box = passwordBox = new PasswordBox
         {
             PlaceholderText = L.T("密碼（4 個字以上）"), Width = 240, CornerRadius = new CornerRadius(8),
             PasswordRevealMode = passwordVisible ? PasswordRevealMode.Visible : PasswordRevealMode.Hidden,
@@ -436,7 +517,7 @@ public sealed class ShareDialog
     }
 
     /// <summary>「分享」不能按的原因（R160.7、R160.22）；正在傳、還沒問完伺服器時另外停用、不寫原因</summary>
-    string? ShareBlocked => ShareRecipients.Blocked(recipients.Box.Text, recipients.Emails.Count, withLink && CanLink, PasswordMissing);
+    string? ShareBlocked => ShareRecipients.Blocked(recipients.Box.Text, recipients.Emails.Count, withLink && CanLink, PasswordMissing, CanLink);
 
     /// <summary>打字、打密碼時只換按鈕能不能按，不重畫整個對話框（焦點會跑掉）</summary>
     void UpdateButtons()
@@ -558,27 +639,24 @@ public sealed class ShareDialog
             };
             // 停止之後再建立是另一個網址，已經傳出去的救不回來：先確認（R160.21；同一個對話框裡換頁，同「停止分享…」）
             var stop = Ui.Link(L.T("停止連結…"), () =>
-            {
-                confirm = (L.T("停止這個連結？"), L.T("已經拿到連結的人都會打不開；之後再建立連結，網址會不一樣。名單上的人不受影響。"), L.T("停止連結"), true, () =>
+                AskFirst(L.T("停止這個連結？"), L.T("已經拿到連結的人都會打不開；之後再建立連結，網址會不一樣。名單上的人不受影響。"), L.T("停止連結"), true, () =>
                 {
                     (confirm, editingPassword) = (null, false);
                     Rebuild();
                     _ = host.Controller.SetShareLink(meetingId, null);
-                });
-                Rebuild();
-            });
+                }));
             stop.VerticalAlignment = VerticalAlignment.Center;
             var picker = AccessPicker(editingPassword && link.Access != "password" ? "password" : link.Access, value =>
             {
                 // 換成密碼連結要先設密碼（R137.1）：打開密碼欄位，按「儲存」才送
-                if (value == "password" && link.Access != "password") { password = ""; editingPassword = true; Rebuild(); return; }
+                if (value == "password" && link.Access != "password") { EditPassword(); return; }
                 editingPassword = false;
                 _ = host.Controller.SetShareLink(meetingId, value);
             });
             var linkColumn = Ui.Column(6, Sheet.Label(L.T("連結")), Ui.Bar(null, url, copy, 8), Ui.Bar(picker, null, stop, 8));
             if (link.Access == "password" && !editingPassword)
             {
-                var changePassword = Ui.Link(L.T("改密碼…"), () => { password = ""; editingPassword = true; Rebuild(); });
+                var changePassword = Ui.Link(L.T("改密碼…"), EditPassword);
                 changePassword.VerticalAlignment = VerticalAlignment.Center;
                 linkColumn.Children.Add(Ui.Row(8, new FontIcon { Glyph = "\uE72E", FontSize = 13, Foreground = Ui.Secondary, VerticalAlignment = VerticalAlignment.Center },
                     Centered(Ui.Text(L.T("已設密碼"), 13, color: Ui.Secondary, wrap: false)), changePassword));
@@ -600,10 +678,12 @@ public sealed class ShareDialog
         }
         else if (CanLink)
         {
+            // 建好換成連結那一段之前停用：連按兩下不要送兩次（同 Mac）
             var create = Sheet.Pill(L.T("建立連結"), compact: true, click: () =>
-                _ = host.Controller.SetShareLink(meetingId, access, access == "password" ? password : null));
-            if (access == "password") needsPassword.Add(create);
-            body.Children.Add(Ui.Column(8, Ui.Row(10, AccessPicker(access, value => { access = value; Rebuild(); }), create),
+                Ask(busy => linking = busy, () => host.Controller.SetShareLink(meetingId, access, access == "password" ? password : null)));
+            create.IsEnabled = !linking;
+            if (access == "password" && !linking) needsPassword.Add(create);
+            body.Children.Add(Ui.Column(8, Ui.Row(10, AccessPicker(access, PickAccess), create),
                 access == "password" ? PasswordField() : null));
         }
         if (host.Controller.Sharing?.SupportsViewOnly == true)
@@ -632,6 +712,30 @@ public sealed class ShareDialog
 
     // MARK: 按鈕
 
+    /// <summary>按了之後等伺服器：等的時候那一顆停用。async void：沒預期的例外在這裡接住，寫在對話框裡，不然整個 app 會結束</summary>
+    async void Ask(Action<bool> waiting, Func<Task> action)
+    {
+        string? failure = null;
+        try
+        {
+            waiting(true);
+            error = null;
+            Rebuild();
+            await action();
+        }
+        catch (Exception e)
+        {
+            Log.Error($"share dialog failed: {e.GetType().Name}");
+            failure = e.Message;
+        }
+        waiting(false);
+        Ui.Guard(() =>
+        {
+            error = failure ?? error;   // 伺服器說不行的已經寫在上面（ShowError）
+            Rebuild();
+        });
+    }
+
     FrameworkElement Footer()
     {
         var controller = host.Controller;
@@ -658,16 +762,13 @@ public sealed class ShareDialog
         if (controller.Sharing is not null && (Detail is not null || Unread))
         {
             var stop = Ui.Link(L.T("停止分享…"), () =>
-            {
-                confirm = (L.T("停止分享這場會議？"), host.Enterprise.Named(L.T("公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
+                AskFirst(L.T("停止分享這場會議？"), host.Enterprise.Named(L.T("公司的伺服器會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。"),
                     L.T("拾音雲端會刪掉這場，名單上的人和連結都打不開；別人已經匯入的那份不受影響。")), L.T("停止分享"), true, () =>
                 {
                     confirm = null;
                     Rebuild();
                     _ = controller.StopSharing(meetingId);
-                });
-                Rebuild();
-            });
+                }));
             if (!Ui.HighContrast) stop.Foreground = Ui.Danger;
             stop.IsEnabled = !busy;
             stop.VerticalAlignment = VerticalAlignment.Center;
@@ -702,7 +803,7 @@ public sealed class ShareDialog
             Share();
             return;
         }
-        confirm = (host.Enterprise.Named(L.T("透過公司的伺服器分享？"), L.T("透過拾音雲端分享？")),
+        AskFirst(host.Enterprise.Named(L.T("透過公司的伺服器分享？"), L.T("透過拾音雲端分享？")),
             host.Enterprise.IsCloud ? L.T("這場會議會存在拾音雲端，直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。")
                 : L.F("這場會議會存在 %@（公司的伺服器），直到你停止分享或到期。收到的人匯入後是他自己的一份，停止分享不會刪掉別人已經匯入的。", host.Enterprise.Host),
             L.T("分享"), false, () =>
@@ -711,7 +812,6 @@ public sealed class ShareDialog
                 confirm = null;
                 Share();
             });
-        Rebuild();
     }
 
     /// <summary>送出：信箱先拿出來，伺服器沒收下的放回欄位</summary>

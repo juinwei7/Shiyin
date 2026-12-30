@@ -118,10 +118,8 @@ public sealed class SharedFolderDialog
 
     // MARK: 畫面
 
-    void Rebuild()
+    void Rebuild() => sheet.Repaint(body, () =>
     {
-        // 重建時輸入框會先拿下來再放回去：打字中的焦點留在欄位裡
-        var typing = field.Box.FocusState != FocusState.Unfocused;
         // 一直留著的輸入框、「完成」：還掛在上一次的欄位裡，清掉之前先拿下來（同一個元件不能有兩個上層，再放進去會丟例外）
         Detach(body, field.Root);
         Detach(body, done);
@@ -158,11 +156,7 @@ public sealed class SharedFolderDialog
         }
         body.Children.Add(Footer());
         UpdateButtons();
-        if (typing) field.Box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() =>
-        {
-            if (field.Box.XamlRoot is not null) field.Box.Focus(FocusState.Programmatic);
-        }));
-    }
+    });
 
     Button? addButton;
 
@@ -557,6 +551,7 @@ public sealed class ColleagueEmailsField
             AutomationProperties.SetName(remove, L.F("移除 %@", email));
             remove.Click += (_, _) =>
             {
+                Box.Focus(FocusState.Programmatic);   // 這一顆要不見了
                 Emails.Remove(email);
                 RebuildChips();
                 Changed?.Invoke();
@@ -613,6 +608,8 @@ public sealed class ColleagueEmailsField
             AutomationProperties.SetName(button, person.Display);
             button.Click += (_, _) =>
             {
+                // 游標回到輸入框，接著打下一個人、按 Enter。這一顆拿掉之後焦點會落到頁尾的「取消」，Enter 就關掉了、其實沒共用
+                Box.Focus(FocusState.Programmatic);
                 Add(person.Email, person.Name);
                 Box.Text = "";
                 ShowSuggestions([]);

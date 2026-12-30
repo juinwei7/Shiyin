@@ -45,7 +45,8 @@ extension AppModel {
         if let folder = pendingImportFolder, options.folderId == nil { options.folderId = folder }
         pendingImportFolder = nil
         importFiles(urls, options: urls.count == 1 ? options : ImportOptions(participants: options.participants, templateId: options.templateId,
-                                                                              folderId: options.folderId, language: options.language))
+                                                                              folderId: options.folderId, language: options.language,
+                                                                              minSpeakers: options.minSpeakers))
     }
 
     /// 從 Dock 或 Finder 匯入：不跳對話框，直接用預設值

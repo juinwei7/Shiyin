@@ -404,6 +404,8 @@ public sealed class AppHost
         Enterprise.Changed += () => Runner.Wake();
         // 登入、登出、換帳號、公司打開或關掉雲端紀錄（R144）：狀態重算，打開著就馬上同步
         Enterprise.Changed += () => Cloud.AccountChanged();
+        // 登入、登出、換帳號：與我分享換成新帳號的（M§99.4）
+        Enterprise.Changed += () => Post(Controller.SharedAccountChanged);
         // 有人分享了會議、分享者更新過（R125.5）
         Controller.SharedMeetingArrived += item => Post(() => Notifier.SharedMeeting(item));
         // 共用資料夾被移除、停止共用（R151、M§126.2）：app 裡的提示和系統通知各一次

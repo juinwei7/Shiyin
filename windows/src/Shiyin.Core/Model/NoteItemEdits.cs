@@ -48,6 +48,34 @@ public static class NoteItemEdits
         return n.TextAt(r) is { } now && n.DetailsAt(r).Time.Length > 0 && Layout(n) == Layout(old) ? (r, now) : null;
     }
 
+    /// <summary>
+    /// 待確認的題目：old 的第幾題現在是第幾題，不在了的沒有（M§31.2，同 Mac 的 reviewItemsMoved）。前一題整理好拿掉、後面的往前移時照題目找；
+    /// 改說話者的名字、「一起改…」把題目的字也換了，條數和時間點都沒變時照位置（同 Follow）
+    /// </summary>
+    public static Dictionary<int, int> ReviewItemsMoved(this MeetingNotes n, MeetingNotes old)
+    {
+        var (now, before) = (n.ReviewItems, old.ReviewItems);
+        var moved = new Dictionary<int, int>();
+        void Match(Func<MeetingNotes.ReviewItem, MeetingNotes.ReviewItem, bool> same)
+        {
+            foreach (var stays in new[] { true, false })   // 先看原來的位置，再找別的位置
+                for (var i = 0; i < before.Count; i++)
+                {
+                    if (moved.ContainsKey(i)) continue;
+                    var at = Enumerable.Range(0, now.Count).FirstOrDefault(x => (!stays || x == i) && same(now[x], before[i]) && !moved.ContainsValue(x), -1);
+                    if (at >= 0) moved[i] = at;
+                }
+        }
+        // 字和時間點都一樣的先認：同一句問兩次時（「是誰？」）分得出是哪一題；再認只有字一樣的
+        Match((a, b) => a.Question == b.Question && a.Time == b.Time);
+        Match((a, b) => a.Question == b.Question);
+        // 字換了的照位置。沒有時間點的（從文字匯入的會議）分不出是不是同一題
+        if (!now.Select(r => (r.Time, r.YesNo)).SequenceEqual(before.Select(r => (r.Time, r.YesNo))) || Layout(n) != Layout(old)) return moved;
+        for (var i = 0; i < before.Count; i++)
+            if (before[i].Time.Length > 0 && !moved.ContainsKey(i) && !moved.ContainsValue(i)) moved[i] = i;
+        return moved;
+    }
+
     /// <summary>跟 r 同一種段落的每一條</summary>
     static IEnumerable<NoteItemRef> Siblings(this MeetingNotes n, NoteItemRef r) => r.Section switch
     {

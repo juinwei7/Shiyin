@@ -646,6 +646,92 @@ public sealed partial class EnterpriseTests
         Assert.DoesNotContain(fake.Requests, r => r.EndsWith("/link", StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// 登入、登出、換帳號（M§99.4）：「與我分享」馬上跟著換，不等 15 分鐘、不送通知。Enterprise.Changed 很常來（用量、logo、登入過期），
+    /// 帳號沒變不打伺服器，過期也不會一直轉
+    /// </summary>
+    [Fact]
+    public async Task SharedListFollowsTheAccount()
+    {
+        fake.Sharing = (JsonObject)SharingOn.DeepClone();
+        var server = await SignedIn();
+        var (controller, db, paths) = ShareController(server);
+        var id = ShareableMeeting(db, paths);
+        await controller.ShareMeeting(id, [], null, 7, new EnterpriseShares.Contents());
+        var share = fake.Shares[controller.ShareId(id)!];
+        share.Recipients.Add("amy@example.com");
+        server.Changed += controller.SharedAccountChanged;   // 同 AppHost
+        var changes = 0;
+        server.Changed += () => changes++;
+        List<string> arrived = [], gone = [];
+        controller.SharedMeetingArrived += item => arrived.Add(item.Id);
+        controller.SharedItemGone += gone.Add;
+        int Asked()
+        {
+            lock (fake.Requests) return fake.Requests.Count(r => r == "GET /api/v1/shared-with-me");
+        }
+
+        // 打開時就登入著的不是「剛登入」；之後帳號沒變的通知也不打伺服器
+        controller.SharedAccountChanged();
+        Assert.Equal(0, Asked());
+        await controller.RefreshSharedWithMe(notify: false);
+        Assert.Single(controller.SharedWithMe);
+        controller.SharedAccountChanged();
+        Assert.Equal(1, Asked());
+
+        // 登出：馬上拿掉，正在看的那一場收起來，不再問伺服器
+        await server.SignOut();
+        Assert.Empty(controller.SharedWithMe);
+        Assert.Equal([share.Id], gone);
+        Assert.Equal(1, Asked());
+
+        // 登入：馬上拿到；以前就分享的不跳「王小明分享了…」
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        await Eventually(() => controller.SharedWithMe.Count == 1);
+        Assert.Empty(arrived);
+
+        // 登入過期：查的時候才發現，拿掉清單就停，不會過期 → 再查 → 再過期一直轉
+        server.InvalidateAccess();
+        fake.RejectRefresh = true;
+        (changes, var before) = (0, Asked());
+        await controller.RefreshSharedWithMe();
+        Assert.False(server.IsSignedIn);
+        Assert.Empty(controller.SharedWithMe);
+        Assert.Equal((1, before), (changes, Asked()));
+
+        // 換到另一台的帳號、這次剛好查不到：不能留著原本那個帳號的
+        fake.RejectRefresh = false;
+        await server.DebugDevSignIn(fake.Server.Url, "amy@example.com");
+        await Eventually(() => controller.SharedWithMe.Count == 1);
+        gone.Clear();
+        using var other = new FakeEnterprise { Sharing = (JsonObject)SharingOn.DeepClone(), SharingOff = true };
+        await server.DebugDevSignIn(other.Server.Url, "amy@example.com");
+        Assert.Empty(controller.SharedWithMe);
+        Assert.Equal([share.Id], gone);
+    }
+
+    /// <summary>「更新內容」按了就關掉對話框：記得傳的是哪一場，打開別場的分享才不會畫它的進度、「取消」取消到它（M§99.4）</summary>
+    [Fact]
+    public async Task BusyShareKnowsWhichMeeting()
+    {
+        fake.Sharing = (JsonObject)SharingOn.DeepClone();
+        var server = await SignedIn();
+        var (controller, db, paths) = ShareController(server);
+        var first = ShareableMeeting(db, paths);
+        var second = ShareableMeeting(db, paths);
+        Assert.Null(controller.ShareBusyMeeting);
+        fake.PatchDelayMs = 400;
+        var task = controller.ShareMeeting(first, [], null, 7, new EnterpriseShares.Contents());
+        Assert.Equal((true, (long?)first), (controller.ShareBusy, controller.ShareBusyMeeting));
+        // 同時只傳一場：第二場不會送出去，也不會蓋掉記住的那一場
+        await controller.ShareMeeting(second, [], null, 7, new EnterpriseShares.Contents());
+        Assert.Null(controller.ShareId(second));
+        Assert.Equal(first, controller.ShareBusyMeeting);
+        await task;
+        Assert.NotNull(controller.ShareId(first));
+        Assert.Equal((false, (long?)null), (controller.ShareBusy, controller.ShareBusyMeeting));
+    }
+
     /// <summary>與我分享（R125.5）：新的才通知、匯入成自己的一份、記下是誰分享的、回報伺服器；從清單移除</summary>
     [Fact]
     public async Task SharedWithMeImportsAndHides()

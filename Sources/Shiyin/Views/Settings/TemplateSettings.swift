@@ -113,13 +113,12 @@ struct TemplateSettings: View {
                     if binding.wrappedValue.custom.isEmpty {
                         Text("還沒有自訂段落。").foregroundStyle(.secondary)
                     }
-                    ForEach(binding.wrappedValue.custom.indices, id: \.self) { i in
-                        let custom = binding.custom.safe(i, fallback: .init(title: "", instruction: ""))
+                    EditableRows(items: binding.custom, fallback: .init(title: "", instruction: "")) { custom, row in
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
                                 SheetFieldLabel(String(localized: "段落名稱"))
                                 Spacer()
-                                Button { binding.custom.remove(i) } label: { Image(systemName: "trash") }
+                                Button(action: row.delete) { Image(systemName: "trash") }
                                     .buttonStyle(.borderless)
                                     .foregroundStyle(.secondary)
                                     .help("移除這個段落")

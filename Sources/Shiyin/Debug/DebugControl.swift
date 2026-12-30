@@ -293,7 +293,7 @@ enum DebugControl {
             let textIndex = twoLevel ? 5 : 4
             if let ref {
                 switch args[1] {
-                case "editui": model.beginNoteItemEdit(ref)
+                case "editui": model.beginNoteItemEdit(ref, card: args.count > textIndex ? Int(args[textIndex]) : nil)   // 最後可以給「人物」檢視的第幾張卡片
                 case "edit": model.editNoteItem(ref, text: args.count > textIndex ? args[textIndex] : "")
                 // 走真的選單的「刪除這一條」，字給畫面上顯示的（人物檢視的待辦帶期限）：拿顯示的字去比對原文會刪不掉（2026-12-22）
                 case "delete":
@@ -486,7 +486,7 @@ enum DebugControl {
             case "person": .person(a, b)
             default: nil
             }
-            model.reviewDraft?.expanded = ref
+            model.reviewDraft?.expand(ref)
         case "reviewanswer":   // reviewanswer <會議 id> <題號> <回答>：等於在待確認的那一題打字，還沒送出（GitHub #41）
             model.selection = id
             if let index = Int(args[2]) { model.reviewDraft?.answers[index] = args.count > 3 ? args[3] : "" }
@@ -849,18 +849,23 @@ enum DebugControl {
             write(DebugMetrics.snapshot, to: args[1])
             if args.count > 2 && args[2] == "reset" { DebugMetrics.reset() }
         // 輸入框（design §21.15 驗證用，螢幕上鎖、視窗在別的桌面時也能用）：用提示文字找 SwiftUI TextField 背後的 NSTextField
-        // typefield <提示文字> <文字> [第幾個]：在結尾打字；fieldvalue <提示文字> <輸出.json> [第幾個]；submitfield <提示文字> [第幾個]：按 Return
-        case "typefield":
+        // typefield <提示文字> <文字> [第幾個]：在結尾打字；fieldvalue <提示文字> <輸出.json> [第幾個]；submitfield <提示文字> [第幾個]：按 Return。
+        // markfield 同 typefield，但停在輸入法組字到一半（還沒選字）；fieldvalue 的 marking 是有沒有在組字
+        case "typefield", "markfield":
             guard let field = textField(placeholder: args[1], index: args.count > 3 ? Int(args[3]) ?? 0 : 0) else { break }
             // 已經在打字的話不重新交焦點：每個字都 makeFirstResponder 會讓整個視窗的焦點跟著更新，量打字速度時不準（GitHub #66）
             if field.currentEditor() == nil { field.window?.makeFirstResponder(field) }
             if let editor = field.currentEditor() as? NSTextView {
                 editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-                editor.insertText(args[2], replacementRange: editor.selectedRange())
+                if args[0] == "markfield" {
+                    editor.setMarkedText(args[2], selectedRange: NSRange(location: (args[2] as NSString).length, length: 0), replacementRange: editor.selectedRange())
+                } else {
+                    editor.insertText(args[2], replacementRange: editor.selectedRange())
+                }
             }
         case "fieldvalue":
             let field = textField(placeholder: args[1], index: args.count > 3 ? Int(args[3]) ?? 0 : 0)
-            write(["found": field != nil, "text": field?.stringValue ?? ""], to: args[2])
+            write(["found": field != nil, "text": field?.stringValue ?? "", "marking": (field?.currentEditor() as? NSTextView)?.hasMarkedText() == true], to: args[2])
         case "submitfield":
             guard let field = textField(placeholder: args[1], index: args.count > 2 ? Int(args[2]) ?? 0 : 0) else { break }
             field.window?.makeFirstResponder(field)
@@ -1981,7 +1986,7 @@ enum DebugControl {
             "confirmPurge": model.confirmPurge ?? [],
             "confirmEmptyTrash": model.confirmEmptyTrash, "splitMeetingRequest": model.splitMeetingRequest ?? -1,
             "splittingMeeting": model.applyingEdit ?? -1,
-            "tab": model.tab.rawValue, "reviewExpanded": model.reviewExpanded, "userNotesExpanded": model.userNotesExpanded,
+            "tab": model.tab.rawValue, "reviewExpanded": model.reviewExpanded, "reviewInline": model.reviewDraft?.expanded?.anchor ?? "", "userNotesExpanded": model.userNotesExpanded,
             "notesView": UserDefaults.standard.string(forKey: AppSettings.notesViewKey) ?? "list",
             "folderRules": model.folderRules.map { ["folder": model.folderName($0.folderId), "folderId": $0.folderId, "keywords": $0.keywords, "people": $0.people,
                                                     "templateId": $0.templateId ?? ""] as [String: Any] },

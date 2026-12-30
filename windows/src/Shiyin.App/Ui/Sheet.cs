@@ -327,7 +327,14 @@ public sealed class SheetDialog
         Dialog.PreviewKeyDown += (_, e) =>
         {
             if (e.Key != Windows.System.VirtualKey.Enter || Submit is not { } submit) return;
-            if (SkipsEnter(e.OriginalSource as DependencyObject)) return;
+            var source = e.OriginalSource as DependencyObject;
+            // 按住不放時一直來的不算：信箱變成一顆 → 第一次分享的說明 → 直接分享出去，說明一閃就過了。多行的輸入框照樣一直換行
+            if (e.KeyStatus.WasKeyDown && source is not TextBox { AcceptsReturn: true })
+            {
+                e.Handled = true;
+                return;
+            }
+            if (SkipsEnter(source)) return;
             e.Handled = true;
             if (Primary is null || Primary.IsEnabled) submit();
         };
@@ -351,33 +358,64 @@ public sealed class SheetDialog
             if (closing || main is null || e.NewFocusedElement is not DependencyObject next) return;
             if (Within(next, Form) || !Within(next, main)) return;
             if (e.OldFocusedElement is DependencyObject old && Within(old, Form)) e.TryCancel();
-            else if ((Focus ?? Primary) is { } fallback) e.TrySetNewFocusedElement(fallback);
+            else if ((Focus ?? Primary) is { IsEnabled: true } fallback && Within(fallback, Form)) e.TrySetNewFocusedElement(fallback);
+            else
+            {
+                Form.IsTabStop = true;
+                e.TrySetNewFocusedElement(Form);
+            }
         });
+        repaint = new RepaintFocus(window, Form, () => closing);
         Dialog.Opened += (_, _) => FocusManager.GettingFocus += keepInside;
         Dialog.Closed += (_, _) => FocusManager.GettingFocus -= keepInside;
         Dialog.Opened += (_, _) => Ui.Guard(() =>
         {
             if (Descendant(Dialog, "CommandSpace") is FrameworkElement commands) commands.Visibility = Visibility.Collapsed;
-            if (Focus is not { } target) return;
-            var keyed = false;
-            Dialog.PreviewKeyDown += (_, _) => keyed = true;
+            var used = false;
+            Dialog.PreviewKeyDown += (_, _) => used = true;
+            Form.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => used = true), true);
             void Give()
             {
-                if (keyed || closing) return;
+                // 要給誰這時才看：資料回來得快時，打開的動畫還沒完就換成別的了（FocusOn）
+                if (used || closing || Focus is not { } target) return;
+                // 在背景打開的：這時給焦點會把拾音叫到前面，回來再給（design-windows §11.91）
+                if (!Reuse.CanFocus(window))
+                {
+                    repaint.To(target, SelectOnFocus);
+                    return;
+                }
                 target.Focus(FocusState.Programmatic);
                 if (target is TextBox box && SelectOnFocus) box.SelectAll();
             }
-            target.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(Give));
-            // 打開的動畫之後再確認一次（使用者還沒按鍵時）
-            var timer = target.DispatcherQueue.CreateTimer();
+            Dialog.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(Give));
+            // 打開的動畫之後再確認一次（使用者還沒按鍵、沒點過時）
+            var timer = Dialog.DispatcherQueue.CreateTimer();
             timer.Interval = TimeSpan.FromMilliseconds(350);
             timer.IsRepeating = false;
             timer.Tick += (_, _) => Ui.Guard(() =>
             {
-                if (Dialog.XamlRoot is { } root && FocusManager.GetFocusedElement(root) != target) Give();
+                if (Dialog.XamlRoot is { } root && !ReferenceEquals(FocusManager.GetFocusedElement(root), Focus)) Give();
             });
             timer.Start();
         });
+    }
+
+    readonly RepaintFocus repaint;
+
+    /// <summary>
+    /// 內容整塊重畫（分享、共用資料夾：按了按鈕、勾選、伺服器回來、上傳的進度）：焦點給新的同一顆，不然 Esc 關不掉對話框、空白鍵按到後面的主視窗
+    ///（2026-12-30 虛擬機，原本就有）。content：會整塊換掉的那一塊；next：做完要給別的（<see cref="RepaintFocus.Run"/>）
+    /// </summary>
+    public void Repaint(UIElement content, Action build, Func<FocusState, Control?>? next = null) => repaint.Run(content, build, next);
+
+    /// <summary>現在有焦點的那一顆，重畫之後怎麼找（確認的那一頁按「取消」回來時給它）</summary>
+    public Func<Control?>? Remember() => repaint.Remember();
+
+    /// <summary>給這一顆（資料回來才放進畫面的輸入框）；視窗在背景時等回到前面，不把它叫出來。打開的動畫還沒完就回來的，打開後要給的也是它</summary>
+    public void FocusOn(Control target)
+    {
+        Focus = target;
+        repaint.To(target);
     }
 
     void RunEscape()

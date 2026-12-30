@@ -93,8 +93,9 @@ extension AppModel {
                       viewOnly: Bool = false) async -> [String] {
         guard sharing != nil, let server = shareServer, !shareBusy, shareDetails[meetingId] != nil || !unreadShares.contains(meetingId) else { return emails }
         shareBusy = true
+        shareBusyMeeting = meetingId
         shareProgress = 0
-        defer { shareBusy = false; shareProgress = nil }
+        defer { shareBusy = false; shareBusyMeeting = nil; shareProgress = nil }
         var created: String?
         let id: String
         do {
@@ -149,8 +150,9 @@ extension AppModel {
         // 這場分享有帶錄音、錄音還在雲端：先下載，不然更新之後分享裡的錄音會不見（提示會被分享的視窗蓋住，用對話框說）
         if detail.contents.audio, let problem = cloudAudioProblem([meetingId]) { errorMessage = problem; return }
         shareBusy = true
+        shareBusyMeeting = meetingId
         shareProgress = 0
-        defer { shareBusy = false; shareProgress = nil }
+        defer { shareBusy = false; shareBusyMeeting = nil; shareProgress = nil }
         do {
             let (file, bytes, sha) = try await sharePackage(meetingId, contents: detail.contents)
             defer { try? FileManager.default.removeItem(at: file) }
@@ -258,7 +260,27 @@ extension AppModel {
         }
     }
 
-    /// 查新的分享的時機（design §99.4）：啟動、回到前景、每 15 分鐘
+    /// 登入、登出、換帳號之後（refreshEnvironment）：馬上拿新帳號的清單、拿掉原本那個帳號的（design §99.4）。
+    /// 只靠「回到前景」和 15 分鐘一次的話，登出後還看得到原本那個帳號的
+    func sharedAccountChanged() {
+        let server = EnterpriseServer.shared
+        let account = server.account.map { "\(server.host) \($0.email)" }
+        let before = Self.sharesAccount
+        Self.sharesAccount = account
+        guard server.loginGeneration != Self.sharesLogin else { return }
+        Self.sharesLogin = server.loginGeneration
+        // 換成別的帳號：先拿掉，這次剛好查不到也不會留著別人的。同一個帳號重新登入時留著，正在看的那一場不要關掉
+        if account != before {
+            sharedWithMe = []
+            selectedShared = nil
+        }
+        Task { await refreshSharedWithMe(notify: false) }
+    }
+
+    private static var sharesLogin = 0
+    private static var sharesAccount: String?
+
+    /// 查新的分享的時機（design §99.4）：啟動、回到前景、每 15 分鐘；登入登出之後是 sharedAccountChanged
     func startSharePolling() {
         Task { [weak self] in
             while !Task.isCancelled {
@@ -515,8 +537,9 @@ extension AppModel {
     func emailShare(_ meetingId: Int64, items: Set<EmailAttachment>) async -> Bool {
         guard !shareIsBusy(), !items.isEmpty, let meeting = try? db.meeting(meetingId) else { return false }
         shareBusy = true
+        shareBusyMeeting = meetingId
         shareProgress = 0
-        defer { shareBusy = false; shareProgress = nil }
+        defer { shareBusy = false; shareBusyMeeting = nil; shareProgress = nil }
         let files: [URL]
         do {
             files = try await emailAttachments(meetingId, items: items) { [weak self] value in Task { @MainActor in self?.shareProgress = value } }

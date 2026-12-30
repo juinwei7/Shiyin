@@ -24,6 +24,7 @@ final class Player {
 
     @ObservationIgnored private var player: AVPlayer?
     @ObservationIgnored private var observer: Any?
+    @ObservationIgnored private var rateObserver: AnyCancellable?
     @ObservationIgnored private var loadedURL: URL?
     /// 雙聲道的錄音混在一起播（design §49、R73）：音軌讀到、裝好混音後才是 true
     @ObservationIgnored private(set) var isMixing = false
@@ -51,12 +52,14 @@ final class Player {
         }
         observer = player.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 10), queue: .main) { [weak self] time in
             MainActor.assumeIsolated {
-                guard let self, let player = self.player else { return }
+                guard let self, self.player != nil else { return }
                 self.setTime(time.seconds.isFinite ? time.seconds : 0)
-                // 值變了才設（R160.13）：@Observable 設一樣的值也會讓讀它的畫面（播放列）重算
-                let playing = player.rate > 0
-                if self.isPlaying != playing { self.isPlaying = playing }
+                self.updatePlaying()
             }
+        }
+        // 播到最後停下來之後不會再來上面那一下（macOS 27）：看著 rate，不然按鈕停在「暫停」，按了卻是從頭播
+        rateObserver = player.publisher(for: \.rate).receive(on: DispatchQueue.main).sink { [weak self] _ in
+            MainActor.assumeIsolated { self?.updatePlaying() }
         }
         Task {
             if let seconds = try? await player.currentItem?.asset.load(.duration).seconds, seconds.isFinite {
@@ -79,6 +82,7 @@ final class Player {
 
     func unload() {
         if let observer { player?.removeTimeObserver(observer) }
+        rateObserver = nil
         player?.pause()
         player = nil
         observer = nil
@@ -129,6 +133,17 @@ final class Player {
         isPlaying = player.rate > 0 || play
         // 最後才送出新的位置：訂閱的地方（逐字稿跟隨）收到時已經是播放中
         setTime(target)
+    }
+
+    /// 開始、停下來（按了暫停、播到最後、被系統停下來）。值變了才設（R160.13）：@Observable 設一樣的值也會讓讀它的畫面（播放列）重算
+    private func updatePlaying() {
+        guard let player else { return }
+        let playing = player.rate > 0
+        guard isPlaying != playing else { return }
+        isPlaying = playing
+        // 停下來的位置：每 0.1 秒回報一次的最後那一次可能還差一點，播完再按「播放」就從那裡播起，聽起來像沒反應（toggle 看離最後不到 0.2 秒才從頭）
+        let now = player.currentTime().seconds
+        if !playing, now.isFinite { setTime(now) }
     }
 
     private func setTime(_ value: Double) {

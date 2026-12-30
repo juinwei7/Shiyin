@@ -284,12 +284,18 @@ public sealed partial class MainWindow
         void Restore()
         {
             if (Dialogs.RenamingTarget is not null) return;
+            var how = state == FocusState.Pointer ? FocusState.Programmatic : state;
+            // 存了馬上切到別的視窗：這時給焦點可能把拾音叫回來，等它回到前面再給（不給的話停在「錄音」，接著按空白鍵就開始錄音）
+            if (Reuse.CanFocus(this)) Row()?.Focus(how);
+            else if (Row() is { } row) Reuse.RestoreFocusWhenPlaced(this, row, how, Row);
+        }
+        Control? Row()
+        {
             // 清單重建時舊的列拿掉了，IsLoaded 還沒變（Unloaded 晚一點才來），看它還在不在清單裡
             var gone = focused is ListViewItem old && !list.Items.Contains(old) && !scopes.Items.Contains(old);
-            Control? target = !gone && focused.IsLoaded ? focused
+            return !gone && focused.IsLoaded ? focused
                 : inList ? list.SelectedItem as ListViewItem
                 : scopes.Items.OfType<ListViewItem>().FirstOrDefault(i => remembered.Length > 0 && AutomationProperties.GetAutomationId(i) == remembered);
-            target?.Focus(state == FocusState.Pointer ? FocusState.Programmatic : state);
         }
         // 存了之後資料改了會重畫（0.15 秒內合併一次）：等重畫、排好版再找；沒改（取消）時 0.6 秒後
         var done = false;

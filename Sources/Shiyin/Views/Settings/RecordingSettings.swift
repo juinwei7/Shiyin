@@ -172,7 +172,7 @@ struct RecordingSettings: View {
 
     @ViewBuilder
     private var transcriptionSections: some View {
-        Section("轉錄") {
+        Section(MeetingLanguage.ui(zh: "轉錄", en: "Transcription")) {
             // 正式轉錄引擎（R4.1、design §6.2.1、D11；Qwen3-ASR 見 §32.6）
             // 存著 server、公司卻不提供轉錄時（R50.9，只有啟動參數這種情況）：顯示實際會用的 Breeze
             Picker("正式轉錄", selection: Binding(get: { engine == "server" && !EnterpriseServer.shared.transcribes ? "breeze" : engine },

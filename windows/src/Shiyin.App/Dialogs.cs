@@ -407,7 +407,7 @@ public static partial class Dialogs
         Button? download = null;
         download = Ui.Button(L.T("下載"), () =>
         {
-            download!.IsEnabled = false;
+            Ui.Busy(download!, true);
             host.Controller.DownloadCloudAudio([meetingId]);
         });
         download.VerticalAlignment = VerticalAlignment.Center;
@@ -446,6 +446,8 @@ public static partial class Dialogs
 
     /// <summary>DEBUG 的 splitcaret 用：開著的拆句對話框的文字框</summary>
     internal static TextBox? SplitBox;
+    /// <summary>正在選從哪裡拆的那一場：別台的版本先不套用（MainWindow 的 Cloud.Editing）</summary>
+    internal static long? SplittingMeeting { get; private set; }
 
     /// <summary>前半句、後半句（去掉頭尾的空白）；任一邊沒有字是 null（R70.2，同 AppDatabase.SplitSegment）</summary>
     static (string Head, string Tail)? SplitParts(string text, int at)
@@ -500,11 +502,12 @@ public static partial class Dialogs
         sheet.Focus = box;
         sheet.SelectOnFocus = false;
         SplitBox = box;
+        SplittingMeeting = meetingId;
         try { await sheet.Show(); }
-        finally { SplitBox = null; }
+        finally { (SplitBox, SplittingMeeting) = (null, null); }
         // 前半句沒換人就照舊（不算使用者指定，同 Mac）
         if (split) AppHost.Current.Controller.SplitSegment(meetingId, segmentId, box.SelectionStart, target,
-            head == segment.Speaker ? null : new AppDatabase.HeadSpeaker(head));
+            head == segment.Speaker ? null : new AppDatabase.HeadSpeaker(head), segment.Text);
     }
 
     // MARK: 會議資訊

@@ -83,7 +83,7 @@ public sealed class ReviewTab
         if (skipped) { question.Foreground = Ui.Secondary; question.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough; }
         var icon = new FontIcon { Glyph = "", FontSize = 14, Foreground = Ui.Speaker(idx), VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 3, 0, 0) };
         if (skipped)
-            return Ui.Bar(icon, question, ReviewRows.SkipButton(true, () => { draft.SpeakerSkipped.Remove(idx); draft.Flush(); window.Refresh(); }, $"review.speaker:{idx}:{suggestion.Name}"), 10);
+            return Ui.Bar(icon, question, ReviewRows.SkipButton(true, () => { draft.Set(() => draft.SpeakerSkipped.Remove(idx)); window.Refresh(); }, $"review.speaker:{idx}:{suggestion.Name}"), 10);
         var parts = Ui.Column(8, Ui.Bar(icon, question, null, 10));
         if (suggestion.Reason.Length > 0 || suggestion.Time.Length > 0)
         {
@@ -94,21 +94,25 @@ public sealed class ReviewTab
             parts.Children.Add(line);
         }
         var choice = YesNoAnswer.Parse(draft.SpeakerAnswers.GetValueOrDefault(idx) ?? "", Language) ?? new YesNoAnswer((bool?)null);
-        var skip = ReviewRows.SkipButton(false, () => { draft.SpeakerSkipped.Add(idx); draft.Flush(); window.Refresh(); }, $"review.speaker:{idx}:{suggestion.Name}");
-        var row = Ui.Bar(ReviewRows.YesNo(choice, Language, text => { draft.SpeakerAnswers[idx] = text; draft.Flush(); window.Refresh(); }, $"review.speaker:{idx}:{suggestion.Name}"), null, skip, 12);
+        var skip = ReviewRows.SkipButton(false, () => { draft.Set(() => draft.SpeakerSkipped.Add(idx)); window.Refresh(); }, $"review.speaker:{idx}:{suggestion.Name}");
+        var row = Ui.Bar(ReviewRows.YesNo(choice, yes => { draft.Set(() => draft.SpeakerAnswers[idx] = ReviewRows.Picked(yes, draft.SpeakerAnswers.GetValueOrDefault(idx), Language)); window.Refresh(); }, $"review.speaker:{idx}:{suggestion.Name}"), null, skip, 12);
         row.Margin = new Thickness(22, 0, 0, 0);
         parts.Children.Add(row);
         if (choice.IsYes == false)
         {
-            var name = Sheet.Field(new TextBox { PlaceholderText = L.T("是誰？（可以不填）"), Text = choice.Correction }, compact: true);
-            name.TextChanged += (_, _) => { draft.SpeakerAnswers[idx] = new YesNoAnswer(false, name.Text).Text(Language); updateSubmit(); draft.ScheduleSave(); };
+            var name = draft.Boxes.Show($"review.speaker:{idx}:{suggestion.Name}", L.T("是誰？（可以不填）"), () => ReviewRows.Correction(draft.SpeakerAnswers.GetValueOrDefault(idx), Language), text =>
+            {
+                draft.SpeakerAnswers[idx] = new YesNoAnswer(false, text).Text(Language);
+                updateSubmit();
+                draft.ScheduleSave();
+            });
             var others = (value.SpeakerCandidates.GetValueOrDefault(idx) ?? []).Where(n => !string.Equals(n, suggestion.Name, StringComparison.OrdinalIgnoreCase)).ToList();
             FrameworkElement? pick = null;
             if (others.Count > 0)
             {
                 var menu = new MenuFlyout();
                 foreach (var other in others)
-                    menu.Items.Add(Ui.Item(other, () => { draft.SpeakerAnswers[idx] = new YesNoAnswer(false, other).Text(Language); draft.Flush(); window.Refresh(); }));
+                    menu.Items.Add(Ui.Item(other, () => { draft.Set(() => draft.SpeakerAnswers[idx] = new YesNoAnswer(false, other).Text(Language)); window.Refresh(); }));
                 pick = new DropDownButton { Content = L.T("是…"), Flyout = menu };
             }
             var line = Ui.Bar(pick, name, null, 10);
@@ -143,8 +147,16 @@ public static class ReviewRows
                                             Action<double>? seek, Action refresh, Action changed, string idPrefix = "review.item")
     {
         var dismissed = draft.Dismissed.Contains(index);
-        // 按鈕以題目本身為鍵（design-windows §11.91）：用題號的話，前面的題目修正完拿掉、後面往前移時，焦點會給了另一題的同一顆（接著按空白鍵就略過、回答了沒看過的題目）
-        var id = $"{idPrefix}:{item.Time}:{item.Question}";
+        // 按鈕、輸入框以那一題為鍵（design-windows §11.91）：用題號的話，前面的題目修正完拿掉、後面往前移時，焦點會給了另一題的同一顆
+        //（接著按空白鍵就略過、回答了沒看過的題目），打到一半的字會接到另一題
+        var key = draft.KeyOf(index);
+        var id = $"{idPrefix}:{key}";
+        void Typed(string text)
+        {
+            draft.SetAnswer(key, text);
+            changed();
+            draft.ScheduleSave();
+        }
         var question = Ui.Text(item.Question, Ui.C(14), select: true);
         question.Language = Ui.ContentLanguage(language);
         if (dismissed) { question.Foreground = Ui.Secondary; question.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough; }
@@ -152,37 +164,43 @@ public static class ReviewRows
         var lead = Ui.Row(10, Ui.Text($"{number}", Ui.C(14), bold: true, color: Ui.Signal, wrap: false), Ui.Time(item.Time, seek, size: Ui.C(13)));
         lead.VerticalAlignment = VerticalAlignment.Top;   // 題號、時間對齊題目的第一行
         if (dismissed)
-            return Ui.Bar(lead, question, SkipButton(true, () => { draft.Dismissed.Remove(index); draft.Flush(); refresh(); }, id), 10);
+            return Ui.Bar(lead, question, SkipButton(true, () => { draft.Set(() => draft.Dismissed.Remove(index)); refresh(); }, id), 10);
         var head = Ui.Bar(lead, question, null, 10);
-        var skip = SkipButton(false, () => { draft.Dismissed.Add(index); draft.Flush(); refresh(); }, id);
+        var skip = SkipButton(false, () => { draft.Set(() => draft.Dismissed.Add(index)); refresh(); }, id);
         if (item.YesNo && YesNoAnswer.Parse(draft.Answers.GetValueOrDefault(index) ?? "", language) is { } choice)
         {
-            var row = Ui.Bar(YesNo(choice, language, text => { draft.Answers[index] = text; draft.Flush(); refresh(); }, id), null, skip, 12);
+            var row = Ui.Bar(YesNo(choice, yes => { draft.Set(() => draft.SetAnswer(key, Picked(yes, draft.Answer(key), language))); refresh(); }, id), null, skip, 12);
             row.Margin = new Thickness(22, 0, 0, 0);
             var parts = Ui.Column(8, head, row);
             if (choice.IsYes == false)
             {
-                var correction = Sheet.Field(new TextBox { PlaceholderText = L.T("正確的是…（可以不填）"), Text = choice.Correction, Margin = new Thickness(22, 0, 0, 0) }, compact: true);
-                correction.TextChanged += (_, _) => { draft.Answers[index] = new YesNoAnswer(false, correction.Text).Text(language); changed(); draft.ScheduleSave(); };
+                var correction = draft.Boxes.Show(id, L.T("正確的是…（可以不填）"), () => Correction(draft.Answer(key), language),
+                    text => Typed(new YesNoAnswer(false, text).Text(language)));
+                correction.Margin = new Thickness(22, 0, 0, 0);
                 parts.Children.Add(correction);
             }
             return parts;
         }
-        var answer = Sheet.Field(new TextBox { PlaceholderText = L.T("你的回答"), Text = draft.Answers.GetValueOrDefault(index) ?? "" }, compact: true);
-        answer.TextChanged += (_, _) => { draft.Answers[index] = answer.Text; changed(); draft.ScheduleSave(); };
+        var answer = draft.Boxes.Show(id, L.T("你的回答"), () => draft.Answer(key), Typed);
         var answerRow = Ui.Bar(null, answer, skip, 12);
         answerRow.Margin = new Thickness(22, 0, 0, 0);
         return Ui.Column(8, head, answerRow);
     }
 
-    /// <summary>「是」「不是」兩個按鈕（M§27）：選了「是」就清掉填過的答案；set 之後由呼叫的人存草稿、重畫（「不是」才出現輸入框）</summary>
+    /// <summary>「不是」後面填的答案；沒填、不是「不是」的是空的</summary>
+    public static string Correction(string? answer, MeetingLanguage language) => YesNoAnswer.Parse(answer ?? "", language)?.Correction ?? "";
+
+    /// <summary>按了「是」「不是」之後的回答：選「是」就清掉填過的答案；「不是」留著現在填的（current），再按一次「不是」不會清掉</summary>
+    public static string Picked(bool yes, string? current, MeetingLanguage language) => new YesNoAnswer(yes, yes ? "" : Correction(current, language)).Text(language);
+
+    /// <summary>「是」「不是」兩個按鈕（M§27）；pick 之後由呼叫的人存草稿、重畫（「不是」才出現輸入框）</summary>
     /// <param name="id">那一題的鍵：每一題都有「是」「不是」，按了整個重畫後焦點給同一題的同一顆（design-windows §11.91）</param>
-    public static FrameworkElement YesNo(YesNoAnswer choice, MeetingLanguage language, Action<string> set, string? id = null)
+    public static FrameworkElement YesNo(YesNoAnswer choice, Action<bool> pick, string? id = null)
     {
         Microsoft.UI.Xaml.Controls.Primitives.ToggleButton Choice(string label, bool yes)
         {
             var button = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = label, IsChecked = choice.IsYes == yes, MinWidth = 56 };
-            button.Click += (_, _) => set(new YesNoAnswer(yes, yes ? "" : choice.Correction).Text(language));
+            button.Click += (_, _) => pick(yes);
             return button;
         }
         var yesButton = Choice(L.T("是"), true);

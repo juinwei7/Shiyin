@@ -31,6 +31,7 @@ public static class ImportLinkDialog
         var box = Sheet.TextField(text, "https://…");  // l10n-skip
         var status = new StackPanel { Spacing = 6, MinHeight = 112 };
         var primary = Sheet.Pill(L.T("匯入"), Sheet.Kind.Primary);
+        primary.AllowFocusWhenDisabled = true;   // 按了「同意並繼續」、等查完變成「匯入」：焦點留著，不會跑到「取消」
         sheet.Form.Children.Add(Sheet.Header(title, sheet.Cancel,
             Sheet.Subtitle(L.T("貼上影片、音檔的網址，或同事給你的分享網址，拾音先顯示是什麼，再按「匯入」。"))));
         sheet.Form.Children.Add(Sheet.Labeled(L.T("網址"), box));
@@ -60,8 +61,12 @@ public static class ImportLinkDialog
             primary.IsEnabled = value is not null || mediaValue is not null;
             // 只能看（R137.2）：換成打開網頁版；使用說明（R156.3）：「同意並繼續」，勾了才能按
             primary.Content = needsConsent ? L.T("同意並繼續") : value is { Item2.ViewOnly: true } ? L.T("在網頁上看") : L.T("匯入");
-            status.Children.Clear();
-            if (content is not null) status.Children.Add(content);
+            // 送出密碼後那一格就換掉了：焦點停在對話框上（查到了按 Enter 是「匯入」），不會跑到「取消」（design-windows §11.91）
+            sheet.Repaint(status, () =>
+            {
+                status.Children.Clear();
+                if (content is not null) status.Children.Add(content);
+            });
             DebugState = new()
             {
                 ["status"] = state, ["text"] = box.Text, ["message"] = message ?? "", ["primary"] = primary.Content as string ?? "",
@@ -105,7 +110,7 @@ public static class ImportLinkDialog
             field.PasswordChanged += (_, _) => ok.IsEnabled = field.Password.Length > 0;
             submitPassword = Submit;
             ok.Click += (_, _) => Submit();
-            field.Loaded += (_, _) => field.Focus(FocusState.Programmatic);
+            sheet.FocusOn(field);   // 查的時候可能切去找密碼了
             return Ui.Column(8,
                 wrong ? Note("\uE7BA", L.T("密碼不對，再試一次。")) : Note("\uE72E", L.F("這個連結要密碼（%@）。請向分享的人要密碼。", hostName)),
                 Ui.Row(8, field, ok));

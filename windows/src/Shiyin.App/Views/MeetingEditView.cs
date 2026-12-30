@@ -391,7 +391,8 @@ public sealed class MeetingEditView : IDisposable
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
         var stamp = Ui.Text(TimeFormat.String(line.Start), 13, color: Ui.Celadon, wrap: false);
         stamp.HorizontalAlignment = HorizontalAlignment.Right;
-        var who = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5 };
+        // 靠上：句子有兩行時這一格會被拉到兩行高，圓點停在中間、跟名字錯開
+        var who = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Top };
         // 對比主題：說話者的顏色都是字的顏色，點不畫（選到的列是反白的底，字的顏色的點看不清楚）
         if (line.Speaker is int idx && !Ui.HighContrast) who.Children.Add(new Ellipse { Width = 8, Height = 8, Fill = Ui.Speaker(idx), VerticalAlignment = VerticalAlignment.Center });
         var name = Ui.Text(line.SpeakerName, 13, wrap: false);

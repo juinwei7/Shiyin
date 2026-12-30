@@ -1308,9 +1308,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld terms"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld term"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld terms"
+                }
+              }
+            }
           }
         }
       }
@@ -1446,9 +1458,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld meetings, about %@ saved on this computer"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meeting, about %@ saved on this computer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meetings, about %@ saved on this computer"
+                }
+              }
+            }
           }
         }
       }
@@ -1463,9 +1487,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld days"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days"
+                }
+              }
+            }
           }
         }
       }
@@ -3132,9 +3168,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The %lld meetings in iCloud will be deleted and your other devices will stop syncing. Meetings on each device aren’t deleted."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld meeting in iCloud will be deleted and your other devices will stop syncing. Meetings on each device aren’t deleted."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld meetings in iCloud will be deleted and your other devices will stop syncing. Meetings on each device aren’t deleted."
+                }
+              }
+            }
           }
         }
       }
@@ -7090,6 +7138,23 @@
         }
       }
     },
+    "先填同事的信箱": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先填同事的邮箱"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a colleague’s email"
+          }
+        }
+      }
+    },
     "先填同事的信箱，或勾選「同時建立連結」": {
       "extractionState": "manual",
       "localizations": {
@@ -7969,9 +8034,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld terms"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld term"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld terms"
+                }
+              }
+            }
           }
         }
       }
@@ -8105,9 +8182,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared folder · %@ · %lld members"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared folder · %@ · %lld member"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared folder · %@ · %lld members"
+                }
+              }
+            }
           }
         }
       }
@@ -9127,9 +9216,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Delete %lld terms?"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld term?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld terms?"
+                }
+              }
+            }
           }
         }
       }
@@ -13886,9 +13987,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sent to %lld people"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent to %lld person"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Sent to %lld people"
+                }
+              }
+            }
           }
         }
       }
@@ -13971,9 +14084,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared “%@” with %lld colleagues"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared “%@” with %lld colleague"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared “%@” with %lld colleagues"
+                }
+              }
+            }
           }
         }
       }
@@ -13988,9 +14113,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared with %lld people"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared with %lld person"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared with %lld people"
+                }
+              }
+            }
           }
         }
       }
@@ -14005,9 +14142,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shared with %lld people · Link"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared with %lld person · Link"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shared with %lld people · Link"
+                }
+              }
+            }
           }
         }
       }
@@ -14342,9 +14491,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added %lld terms to “%@”"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld term to “%@”"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld terms to “%@”"
+                }
+              }
+            }
           }
         }
       }
@@ -14361,7 +14522,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added %1$lld terms; %2$lld were already in the glossary"
+            "value": "Terms added: %1$lld (%2$lld already in the glossary)"
           }
         }
       }
@@ -14376,9 +14537,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added %lld screens"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld screen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld screens"
+                }
+              }
+            }
           }
         }
       }
@@ -14592,9 +14765,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Exported %lld terms"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Exported %lld term"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Exported %lld terms"
+                }
+              }
+            }
           }
         }
       }
@@ -14830,9 +15015,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added %lld terms from the file"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld term from the file"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld terms from the file"
+                }
+              }
+            }
           }
         }
       }
@@ -14847,9 +15044,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Added %lld terms from the file to “%@”"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld term from the file to “%@”"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Added %lld terms from the file to “%@”"
+                }
+              }
+            }
           }
         }
       }
@@ -14866,7 +15075,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added %lld terms from the file; %lld were already in the glossary"
+            "value": "Terms added from the file: %1$lld (%2$lld already in the glossary)"
           }
         }
       }
@@ -14883,7 +15092,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put %lld terms from the file into “%@”; %lld of them are new"
+            "value": "Terms from the file put into “%2$@”: %1$lld (%3$lld new)"
           }
         }
       }
@@ -14951,7 +15160,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put %lld terms into “%@”; %lld of them are new"
+            "value": "Terms put into “%2$@”: %1$lld (%3$lld new)"
           }
         }
       }
@@ -16808,9 +17017,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld days from today"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld day from today"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld days from today"
+                }
+              }
+            }
           }
         }
       }
@@ -18272,9 +18493,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Found in %lld transcript segments."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found in %lld transcript segment."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found in %lld transcript segments."
+                }
+              }
+            }
           }
         }
       }
@@ -18289,9 +18522,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Found in %lld transcript segments and in the notes."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found in %lld transcript segment and in the notes."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Found in %lld transcript segments and in the notes."
+                }
+              }
+            }
           }
         }
       }
@@ -19457,9 +19702,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shiyin Cloud is busy. Retrying automatically in %lld second"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Shiyin Cloud is busy. Retrying automatically in %lld seconds"
+                }
+              }
+            }
           }
         }
       }
@@ -23369,9 +23626,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Meetings are kept for %lld days, then moved to the trash"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Meetings are kept for %lld day, then moved to the trash"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Meetings are kept for %lld days, then moved to the trash"
+                }
+              }
+            }
           }
         }
       }
@@ -24770,9 +25039,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "All %lld terms in the file are already in the glossary"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld term in the file is already in the glossary"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "All %lld terms in the file are already in the glossary"
+                }
+              }
+            }
           }
         }
       }
@@ -27771,9 +28052,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Searched for %1$@ and found %2$lld meetings. Writing the answer with %3$@…"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Searched for %1$@ and found %2$lld meeting. Writing the answer with %3$@…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Searched for %1$@ and found %2$lld meetings. Writing the answer with %3$@…"
+                }
+              }
+            }
           }
         }
       }
@@ -31479,9 +31772,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The %lld terms in it won't be deleted."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld term in it won't be deleted."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld terms in it won't be deleted."
+                }
+              }
+            }
           }
         }
       }
@@ -35019,9 +35324,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld meetings on this computer have their recording only in the cloud and will lose it. To keep them, first click Download All in the \"Recordings Only in the Cloud\" row."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meeting on this computer has its recording only in the cloud and will lose it. To keep it, first click Download All in the \"Recordings Only in the Cloud\" row."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld meetings on this computer have their recording only in the cloud and will lose it. To keep them, first click Download All in the \"Recordings Only in the Cloud\" row."
+                }
+              }
+            }
           }
         }
       }
@@ -35036,9 +35353,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This Mac has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This Mac has %lld meeting (about %@ of compressed audio). Store it too, or only new meetings?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This Mac has %lld meetings (about %@ of compressed audio). Store them too, or only new meetings?"
+                }
+              }
+            }
           }
         }
       }
@@ -35070,9 +35399,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This looks like the meetings in “%1$@”: %2$@ attended (%3$lld meetings)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This looks like the meetings in “%1$@”: %2$@ attended (%3$lld meeting)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This looks like the meetings in “%1$@”: %2$@ attended (%3$lld meetings)"
+                }
+              }
+            }
           }
         }
       }
@@ -35087,9 +35428,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "This looks like the meetings in “%1$@”: the titles include “%2$@” (%3$lld meetings)"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This looks like the meetings in “%1$@”: the titles include “%2$@” (%3$lld meeting)"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "This looks like the meetings in “%1$@”: the titles include “%2$@” (%3$lld meetings)"
+                }
+              }
+            }
           }
         }
       }
@@ -38790,9 +39143,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Recordings are kept for %lld days, then the audio is deleted"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recordings are kept for %lld day, then the audio is deleted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Recordings are kept for %lld days, then the audio is deleted"
+                }
+              }
+            }
           }
         }
       }
@@ -39113,9 +39478,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your company's policy deletes this recording in %lld days. The transcript and notes stay."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your company's policy deletes this recording in %lld day. The transcript and notes stay."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Your company's policy deletes this recording in %lld days. The transcript and notes stay."
+                }
+              }
+            }
           }
         }
       }
@@ -39980,9 +40357,21 @@
           }
         },
         "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this Mac are kept."
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld meeting in the cloud will be deleted. Your other devices stop syncing and the web can't show it. Meetings on this Mac are kept."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The %lld meetings in the cloud will be deleted. Your other devices stop syncing and the web can't show them. Meetings on this Mac are kept."
+                }
+              }
+            }
           }
         }
       }

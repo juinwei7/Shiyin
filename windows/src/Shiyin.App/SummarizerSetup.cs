@@ -23,7 +23,7 @@ public static class SummarizerSetup
     /// API key 欄位下面貼錯家的提醒（R173、M§145）：貼上、打字時跟著變，按「儲存」之前就看得到；沒有問題時不佔位置。
     /// 只是提醒，照樣可以存。baseUrl 是「OpenAI 相容 API」的網址（其他工具用不到）
     /// </summary>
-    public static TextBlock KeyHint(PasswordBox key, LLMProvider provider, Func<string?> baseUrl)
+    public static (TextBlock Hint, Action Update) KeyHint(PasswordBox key, LLMProvider provider, Func<string?> baseUrl)
     {
         var hint = Ui.Text("", 12, color: Ui.Signal);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(hint, "apiKeyHint");
@@ -34,7 +34,7 @@ public static class SummarizerSetup
         }
         Refresh();
         key.PasswordChanged += (_, _) => Refresh();
-        return hint;
+        return (hint, Refresh);
     }
 
     public static void DeleteKey(AppHost host, string account)

@@ -31,6 +31,8 @@ struct ShareSheet: View {
     @State private var emailing = false
     /// 這個視窗正在建立分享（打包、上傳）：關掉就取消，不會關了還在分享
     @State private var creating = false
+    /// 正在建立連結
+    @State private var linking = false
     /// 剛拷貝了連結：按鈕寫「已拷貝」一下（主視窗的提示被這個彈窗蓋住）
     @State private var copied = false
     /// 打開時算一次：有沒有會議紀錄、.shiyin 那一項的字（錄音的大小）
@@ -65,7 +67,10 @@ struct ShareSheet: View {
             } else {
                 ProgressView().frame(maxWidth: .infinity)
             }
-            if model.shareBusy, let progress = model.shareProgress {
+            if model.shareBusy, model.shareBusyMeeting != meetingId {
+                // 傳的是別場（按了「更新內容」就關掉、又打開這一場）：說現在為什麼不能分享，不給那一場的「取消」
+                Text("正在傳另一場會議，等它完成再試一次").font(.callout).foregroundStyle(.secondary)
+            } else if model.shareBusy, let progress = model.shareProgress {
                 HStack(spacing: 10) {
                     ProgressView(value: progress).frame(maxWidth: .infinity)
                     Text("\(Int(progress * 100))%").font(.caption).monospacedDigit().foregroundStyle(.secondary)
@@ -258,7 +263,8 @@ struct ShareSheet: View {
     /// 「分享」不能按的原因（R160.7）
     private var shareBlocked: String? {
         if let unfinishedName { return String(localized: "「\(unfinishedName)」不是信箱：從名單選，或打完整的信箱") }
-        if !hasRecipients && !withLink { return String(localized: "先填同事的信箱，或勾選「同時建立連結」") }
+        // 公司的伺服器沒開放連結時沒有那個勾選
+        if !hasRecipients && !withLink { return canLink ? String(localized: "先填同事的信箱，或勾選「同時建立連結」") : String(localized: "先填同事的信箱") }
         if passwordMissing { return String(localized: "連結的密碼要 4 個字以上") }
         return nil
     }
@@ -382,8 +388,14 @@ struct ShareSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     accessPicker($access)
-                    Button("建立連結") { Task { await model.setShareLink(meetingId, access: access, password: access == "password" ? password : nil) } }
-                        .disabled(access == "password" && !EnterpriseShares.validPassword(password))
+                    Button("建立連結") {
+                        linking = true   // 建好換成連結那一段之前，連按兩下不要送兩次
+                        Task {
+                            await model.setShareLink(meetingId, access: access, password: access == "password" ? password : nil)
+                            linking = false
+                        }
+                    }
+                    .disabled(linking || access == "password" && !EnterpriseShares.validPassword(password))
                 }
                 if access == "password" { SharePasswordField(password: $password) }
             }

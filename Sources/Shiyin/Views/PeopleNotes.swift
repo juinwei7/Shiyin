@@ -17,7 +17,7 @@ struct PeopleNotes: View {
             let editingCard = editingCard
             VStack(alignment: .leading, spacing: 16) {
                 // 每個人一張卡片（design §101.1）
-                ForEach(Array(notes.people.enumerated()), id: \.offset) { p, person in
+                NoteGroups(groups: notes.people, ref: NoteGroupRef.person) { p, person in
                     if !person.points.isEmpty {
                         NotesCard { card(p, person, spoken: spoken, total: total) }
                             .environment(\.noteItemCard, NoteItemCard(index: p, editing: p == editingCard))

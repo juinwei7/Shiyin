@@ -7,10 +7,17 @@ struct NoteItemEdit {
     var id = UUID()
     let meetingId: Int64
     var ref: NoteItemRef
+    /// 開始改的時候是畫面上的哪一列：挪了位置還是同一列（HeldRows）
+    let row: NoteRowID
     var original: String
     var notes: MeetingNotes
     /// 在第幾張人物卡片動手的（PeopleNotes）；不是在卡片裡是 nil
     var card: Int?
+
+    init(meetingId: Int64, ref: NoteItemRef, row: NoteRowID? = nil, original: String, notes: MeetingNotes, card: Int? = nil) {
+        (self.meetingId, self.ref, self.row) = (meetingId, ref, row ?? NoteRowID(item: ref, group: ref.group))
+        (self.original, self.notes, self.card) = (original, notes, card)
+    }
 
     /// 前幾個字，提示裡說是哪一條用
     var preview: String { original.count > 12 ? String(original.prefix(12)) + "…" : original }
@@ -53,7 +60,42 @@ struct SavedNoteItem: Codable {
     }
 }
 
-/// 就地改一條紀錄的框現在怎麼樣。條目挪了位置、換成新的字時框會重建，新的先出現、舊的才消失，所以記住是哪一個框
+/// 清單每一列的編號平常就是位置。有輸入框的那幾列（正在就地改、展開著就地回答）一直用開始時的那一個，被別列佔走就跟它換：
+/// 前面多了、少了一條時是同一列往下移，不是重建。重建的話注音打到一半的字會不見、整段變成全選，再打一個字前面打的就全部蓋掉
+struct HeldRows<ID: Hashable> {
+    private var swaps: [(ID, ID)] = []
+
+    /// now 那一列用 row 這個編號
+    mutating func hold(_ now: ID, as row: ID) { swaps.append((self[now], row)) }
+
+    subscript(_ at: ID) -> ID { swaps.reduce(at) { $0 == $1.0 ? $1.1 : $0 == $1.1 ? $1.0 : $0 } }
+}
+
+/// 一條紀錄在畫面上的編號、它那一組的編號（待辦不分組，在人物卡片裡動手的是那一張）。
+/// 兩個分開記：前面多了一個議題之後才開始改的，那一條的編號是新的位置、議題的還是舊的
+struct NoteRowID: Equatable {
+    let item: NoteItemRef
+    let group: NoteGroupRef?
+}
+
+/// 會議頁上有輸入框的那幾列（正在就地改、展開著就地回答），一條一條的和一組一組的
+struct HeldNotes {
+    private(set) var items = HeldRows<NoteItemRef>()
+    private(set) var groups = HeldRows<NoteGroupRef>()
+
+    /// card：在第幾張人物卡片裡
+    mutating func hold(_ now: NoteItemRef, as row: NoteRowID, card: Int? = nil) {
+        items.hold(now, as: row.item)
+        if let now = now.group ?? card.map(NoteGroupRef.person), let group = row.group { groups.hold(now, as: group) }
+    }
+
+    /// 這一條現在是畫面上的哪一列
+    func row(_ ref: NoteItemRef, card: Int? = nil) -> NoteRowID {
+        NoteRowID(item: items[ref], group: (ref.group ?? card.map(NoteGroupRef.person)).map { groups[$0] })
+    }
+}
+
+/// 就地改一條紀錄的框現在怎麼樣。換了顯示方式、換成新的字時框會重建，新的先出現、舊的才消失，所以記住是哪一個框
 @Observable
 final class NoteItemBoxes {
     @ObservationIgnored private var shown: Set<UUID> = []
@@ -99,8 +141,13 @@ extension AppModel {
 
     /// 紀錄現在鎖著：在轉錄、整理的時候不能改。轉錄還在排隊、先看到草稿的可以：改過的草稿，正式版好了會留在版本紀錄（design §21.3）
     var notesLocked: Bool {
-        guard let detail, let status = detailStatus, status.isActive else { return false }
-        return !(status == .queued && detail.latestJob?.kind == .transcribe && detail.latestJob?.status == .queued && detail.meeting.notesDraft != 0)
+        guard let detail, let status = detailStatus else { return false }
+        return Self.notesLocked(status, latestJob: detail.latestJob, draft: detail.meeting.notesDraft != 0)
+    }
+
+    /// 壓縮、校正、猜說話者這些輔助的工作不會換掉紀錄，狀態本來就不看它們（statusJobs）：排著、在跑都能改
+    static func notesLocked(_ status: MeetingStatus, latestJob: Job?, draft: Bool) -> Bool {
+        status.isActive && !(status == .queued && latestJob?.kind == .transcribe && latestJob?.status == .queued && draft)
     }
 
     /// 紀錄能不能就地改：有紀錄、不在垃圾桶、沒在錄這場、沒在整理（同「編輯」按鈕）、沒有在看以前的版本（R115.2，改到的會是目前的版本）
@@ -125,11 +172,18 @@ extension AppModel {
         return edit.ref
     }
 
+    var heldNotes: HeldNotes {
+        var held = HeldNotes()
+        if let edit = noteItemEdit, let ref = editingNoteItem { held.hold(ref, as: edit.row, card: edit.card) }
+        if let draft = reviewDraft, let ref = draft.expanded, let row = draft.expandedRow { held.hold(ref, as: row) }
+        return held
+    }
+
     /// 開始就地改一條（雙擊、右鍵「編輯這一條」）
     func beginNoteItemEdit(_ ref: NoteItemRef, card: Int? = nil) {
         guard canEditNotes, let id = detail?.meeting.id, let notes = detail?.notes, let original = notes.text(at: ref) else { return }
         if keepsUnsavedNoteItem(in: id, beginning: ref) { return }
-        startNoteItemEdit(NoteItemEdit(meetingId: id, ref: ref, original: original, notes: notes, card: card))
+        startNoteItemEdit(NoteItemEdit(meetingId: id, ref: ref, row: heldNotes.row(ref, card: card), original: original, notes: notes, card: card))
     }
 
     private func startNoteItemEdit(_ edit: NoteItemEdit) {
@@ -181,6 +235,7 @@ extension AppModel {
     /// 在垃圾桶裡的先留著
     func restoreNoteItemEdit(in loaded: MeetingDetail) {
         guard let id = loaded.meeting.id, loaded.meeting.deletedAt == nil else { return }
+        settleNoteItemEdit(id, notes: loaded.notes)   // 在人物頁時這一場變過、那一頁還沒重讀就回來了
         if lostNoteDraft?.meetingId != id, let text = latestDraft(id, prefix: Self.lostNoteKey)?.text {
             lostNoteDraft = LostNoteDraft(meetingId: id, text: text)
         }
@@ -230,6 +285,11 @@ extension AppModel {
     /// 重讀會議時（刪掉前面一條、復原上一版、改了說話者的名字、重新整理完、別台改的）：找正在改的那一條現在在哪。
     /// 不在了就收起來；打過字的留在提示條，不會不見
     func settleNoteItemEdit(in loaded: MeetingDetail) {
+        // 人物頁開著：跟那一頁列的待辦一起換（PersonPage.load）。先換的話它列的還是舊的、對不上，框會先不見再重建一個
+        if openPersonPage != nil, let edit = noteItemEdit, edit.meetingId == loaded.meeting.id {
+            if edit.notes != loaded.notes { personItemsChanged += 1 }
+            return
+        }
         settleNoteItemEdit(loaded.meeting.id, notes: loaded.notes)
     }
 
@@ -246,7 +306,7 @@ extension AppModel {
             edit.id = UUID()
             noteItemBoxes.focusesNext = noteItemBoxes.isFocused
         }
-        if now.ref != edit.ref { noteItemBoxes.focusesNext = noteItemBoxes.isFocused }   // 挪了位置，編輯框會重建
+        edit.card = edit.card.flatMap { notes.followPerson($0, from: edit.notes) }
         (edit.ref, edit.original, edit.notes) = (now.ref, now.text, notes)
         noteItemEdit = edit
         saveNoteItemDraft()   // 存著的草稿也跟上新的位置、原文，不然下次打開接不回來
@@ -311,9 +371,13 @@ extension AppModel {
     /// 人物頁的待辦不能改的原因（R85.9，說法同 noteEditBlockedReason）：在垃圾桶（這頁讀了之後才丟的）、錄音中、正在處理那場；能改是 nil
     func personItemBlockedReason(_ meeting: Meeting) -> String? {
         guard let id = meeting.id else { return nil }
-        if (try? db.meeting(id))?.deletedAt != nil { return String(localized: "垃圾桶裡的會議不能編輯，先還原") }
+        let now = try? db.meeting(id), job = try? db.latestJob(id)
+        if now?.deletedAt != nil { return String(localized: "垃圾桶裡的會議不能編輯，先還原") }
         if recorder.meetingId == id { return String(localized: "錄音中不能編輯") }
-        if applyingEdit == id || (try? db.hasActiveJobs(id)) == true { return String(localized: "正在處理這場會議，完成後才能編輯") }
+        // 跟會議頁同一個規則（notesLocked）：錄音排著壓縮、在校正逐字稿時照樣能改
+        if applyingEdit == id || Self.notesLocked(status(meetingId: id, latestJob: job, reviewCount: 0), latestJob: job, draft: now?.notesDraft ?? 0 != 0) {
+            return String(localized: "正在處理這場會議，完成後才能編輯")
+        }
         return nil
     }
 

@@ -96,7 +96,7 @@ public sealed class SettingsWindow : Window
         Ui.OnContrastChanged(root, () => { ColorIcons(); Show(); });
         // 服務的事件在視窗關掉時都要取消訂閱：設定視窗每次打開都是新的，不取消的話關掉的視窗一直被留著，
         // 模型下載時（每 0.25 秒一次事件）每個關掉的視窗都在重畫整頁，開關越多次越卡
-        Action<ModelStore.Model> modelsChanged = _ => host.Post(() => { if (current is "models" or "transcription") Update(); });
+        Action<ModelStore.Model> modelsChanged = _ => host.Post(ModelsChanged);
         // 企業伺服器、拾音雲端的登入狀態變了（登入、失效、登出、雲端的帳號資料）：整理工具的選單、正式轉錄的選單、AI 工具（公司可以關掉）
         Action enterpriseChanged = () => host.Post(() => { if (current is "enterprise") Update(always: true); else if (current is "provider" or "transcription" or "ai") Update(); });
         // 更新的進度、結果：只重畫更新那一塊（整頁重畫會捲回頂端）
@@ -104,12 +104,12 @@ public sealed class SettingsWindow : Window
         // 雲端紀錄的狀態（開關、同步的結果）：帳號頁跟著重畫
         Action cloudChanged = () => host.Post(() => { if (current == "enterprise") Update(); });
         host.Models.Changed += modelsChanged;
-        // 下載速度（R159、design-windows §11.81）：卡住時沒有進度事件、速度不會降，有模型在下載時每秒重畫「模型與空間」
+        // 下載速度（R159、design-windows §11.81）：卡住時沒有進度事件、速度不會降，有模型在下載時每秒看一次
         var speedTimer = DispatcherQueue.CreateTimer();
         speedTimer.Interval = TimeSpan.FromSeconds(1);
         speedTimer.Tick += (_, _) =>
         {
-            if (current is "models" && Enum.GetValues<ModelStore.Model>().Any(m => host.Models.StateOf(m) is ModelStore.State.Downloading)) Update();
+            if (current is "models" && Enum.GetValues<ModelStore.Model>().Any(m => host.Models.StateOf(m) is ModelStore.State.Downloading)) ModelsChanged();
         };
         speedTimer.Start();
         afterTyping = new AfterTyping(() => body, () => Update());
@@ -228,35 +228,75 @@ public sealed class SettingsWindow : Window
         Filter();
     }
 
+    /// <summary>下載中的模型那幾列：進度條、下面的大小和速度</summary>
+    readonly Dictionary<ModelStore.Model, (ProgressBar Bar, TextBlock Caption)> downloading = [];
+    /// <summary>畫這一頁時的 <see cref="ModelsKey"/></summary>
+    string modelsKey = "";
+
+    /// <summary>模型的狀態，不含下載的進度（加上停用「刪除…」、出現鏡像提示的原因）：一樣就只換數字</summary>
+    string ModelsKey() => string.Join("\n", Enum.GetValues<ModelStore.Model>().Select(host.Models.StateOf)
+            .Select(state => state is ModelStore.State.Downloading { Total: > 0 } ? "downloading" : state.ToString()))
+        + $"\n{host.Models.ConnectivityFailed} {host.Runner.Running(JobLane.Transcribe) is not null} {host.Recorder.IsRecording}";
+
     /// <summary>
-    /// 背景的事件（登入狀態、模型的進度、雲端紀錄）：同一頁只換內容、停在原來的捲動位置（模型在下載時每秒一次，每次都跳回最上面沒辦法看）；
-    /// 正在打字時打完再換。always：登入中、登入失敗要馬上看到（公司的網址另外記著，不會不見）
+    /// 模型有動靜：下載中每 0.25 秒一次進度，只換數字，狀態變了（下載好、暫停、出錯）才重畫這一頁。每次都整頁重畫的話，
+    /// 按下到放開之間「暫停」被換掉就沒反應、下拉選單一打開就被收掉、剛好這時按 Tab 會跳回第一顆（2026-12-30 虛擬機）
+    /// </summary>
+    void ModelsChanged()
+    {
+        if (current is not ("models" or "transcription")) return;
+        if (ModelsKey() != modelsKey) { Update(); return; }
+        foreach (var (model, row) in downloading) FillDownload(model, row.Bar, row.Caption);
+    }
+
+    void FillDownload(ModelStore.Model model, ProgressBar bar, TextBlock caption)
+    {
+        if (host.Models.StateOf(model) is not ModelStore.State.Downloading { Total: > 0 } d) return;
+        bar.Maximum = d.Total;
+        bar.Value = d.Received;
+        var size = L.F("%@／%@", Recorder.ByteCount(d.Received), Recorder.ByteCount(d.Total));
+        // 下載速度（R159、design-windows §11.81）
+        caption.Text = host.Models.Speed(model) is double rate ? L.F("%@・%@", size, DownloadRate.Text(rate)) : size;
+    }
+
+    /// <summary>
+    /// 背景的事件（登入狀態、模型的狀態、雲端紀錄）：正在打字時打完再換。always：登入中、登入失敗要馬上看到（公司的網址另外記著，不會不見）。
+    /// 按著按鈕、選單開著時一律先等：按下到放開之間換掉那一顆就沒反應，選單會被收掉（2026-12-30）
     /// </summary>
     void Update(bool always = false)
     {
-        if (!always && Reuse.IsTyping(body)) { afterTyping?.Wait(); return; }
-        if (shownPage != current || body.Child is not ScrollViewer { Content: Border holder }) { Show(); return; }
-        afterTyping?.Stop();
-        holder.Child = PageContent(current);
+        if (Reuse.InHand(body) || !always && Reuse.IsTyping(body)) { afterTyping?.Wait(); return; }
+        Show();
     }
 
-    string? shownPage;
+    /// <summary>畫面上的這一頁：代號、換內容的那一格、重畫時的焦點</summary>
+    (string Id, Border Holder, RepaintFocus Focus)? onScreen;
     AfterTyping? afterTyping;
     /// <summary>貼了還沒按「儲存 key」的 API key：重畫時放回去，只在這個視窗的記憶體裡</summary>
     (LLMProvider Provider, string Text)? typedKey;
 
     // 每一頁的段落（R108.6：原本四頁的段落照搬，項目、存的鍵、說明文字不變）。只有一段的頁面不再放段落標題（同 Mac）
-    void Show()
+    /// <summary>
+    /// 畫目前這一頁。同一頁重畫（按了頁裡的按鈕、背景的事件、換深淺色）只換內容：停在原來的捲動位置、焦點給新的同一顆。
+    /// 每次都換一整頁的話，按「新增自訂段落」會跳回最上面、游標跑到「搜尋設定」（2026-12-30 虛擬機，原本就有）
+    /// </summary>
+    /// <param name="next">重畫後焦點給誰（加了一段：它的輸入框），同 <see cref="RepaintFocus.Run"/></param>
+    void Show(Func<FocusState, Control?>? next = null)
     {
         afterTyping?.Stop();
+        downloading.Clear();
+        modelsKey = ModelsKey();   // 先記再畫：畫到一半又變了，下一次的事件看得出來
         heading.Text = SettingsPages.Title(current);
-        shownPage = current;
-        body.Child = new ScrollViewer
+        if (onScreen is { } same && same.Id == current)
         {
-            // 靠上：只有一張卡片的頁面（說話者、詞彙表…），卡片照內容的高度，不要被拉到視窗底
-            Content = new Border { Padding = new Thickness(28, 4, 28, 28), Child = PageContent(current), VerticalAlignment = VerticalAlignment.Top },
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
+            same.Focus.Run(same.Holder, () => same.Holder.Child = PageContent(current), next);
+            return;
+        }
+        // 靠上：只有一張卡片的頁面（說話者、詞彙表…），卡片照內容的高度，不要被拉到視窗底
+        var holder = new Border { Padding = new Thickness(28, 4, 28, 28), Child = PageContent(current), VerticalAlignment = VerticalAlignment.Top };
+        var scroll = new ScrollViewer { Content = holder, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        onScreen = (current, holder, new RepaintFocus(this, scroll, item: control => control.Tag is string tag ? () => Reuse.FindTag(scroll, tag) : null));
+        body.Child = scroll;
     }
 
     FrameworkElement PageContent(string id)
@@ -271,7 +311,7 @@ public sealed class SettingsWindow : Window
         // 範本原本在整理工具的下面（R44.5、D110），R108.3 自己一頁
         "templates" => Ui.Card(Templates()),
         "recording" => Ui.Column(16, Section(L.T("錄音來源"), RecordingSource()), Section(L.T("提醒與快捷鍵"), Alerts())),
-        "transcription" => Ui.Column(16, Section(L.T("轉錄"), Transcription()), Section(L.T("語言"), Languages())),
+        "transcription" => Ui.Column(16, Section(MeetingLanguages.Ui("轉錄", "Transcription"), Transcription()), Section(L.T("語言"), Languages())),
         // 模型清單原本在「錄音與轉錄 → 轉錄」、儲存空間原本在「進階」
         "models" => MediaToolSection() is { } tool
             ? Ui.Column(16, Section(L.T("模型"), ModelRows()), tool, Section(L.T("儲存空間"), StorageRows()))
@@ -306,8 +346,20 @@ public sealed class SettingsWindow : Window
             if (updateBar.IsTabStop) AutomationProperties.SetName(updateBar, d.Label);
             return;
         }
-        // 第一次畫（Status() 裡）還沒放進視窗，XamlRoot 是 null：GetFocusedElement(null) 會丟例外，整頁打不開
-        var hadFocus = updateRows.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject focused && Inside(focused, updateRows);
+        // 第一次畫（Status() 裡）還沒放進視窗，XamlRoot 是 null
+        if (updateRows.XamlRoot is null || onScreen is not { } page)
+        {
+            FillUpdateRows(updateRows, updater);
+            return;
+        }
+        // 按「下載並更新到」之後那顆按鈕不見了：焦點留在這一行（進度條），不要掉到別的設定
+        Control? target = null;
+        page.Focus.Run(updateRows, () => target = FillUpdateRows(updateRows, updater), _ => target);
+    }
+
+    /// <summary>回傳重畫後焦點停在哪：「檢查更新」，下載中是進度條</summary>
+    Control? FillUpdateRows(StackPanel updateRows, Updater updater)
+    {
         updateRows.Children.Clear();
         updateLabel = Ui.Text(updater.Current.Label, 13, color: updater.Current is Updater.State.Failed ? Ui.Danger : Ui.Secondary);
         var check = Ui.Button(L.T("檢查更新"), () => _ = updater.Check(userInitiated: true));
@@ -326,20 +378,10 @@ public sealed class SettingsWindow : Window
             _ => null,
         };
         if (updateBar is not null) updateRows.Children.Add(updateBar);
-        // 按「下載並更新到」之後那顆按鈕不見了：焦點留在這一行（進度條），不要掉到別的設定
-        if (!hadFocus) return;
-        Control? target = check.IsEnabled ? check : updateBar;
-        if (target is null) return;
-        target.IsTabStop = true;
-        AutomationProperties.SetName(target, updater.Current.Label);
-        target.Focus(FocusState.Programmatic);
-    }
-
-    static bool Inside(DependencyObject element, DependencyObject container)
-    {
-        for (var e = element; e is not null; e = VisualTreeHelper.GetParent(e))
-            if (e == container) return true;
-        return false;
+        if (check.IsEnabled || updateBar is null) return check;
+        updateBar.IsTabStop = true;
+        AutomationProperties.SetName(updateBar, updater.Current.Label);
+        return updateBar;
     }
 
     /// <summary>不跟著「正式轉錄」設定的語言（M§41.3）：「日文和韓文會議改用 Whisper large-v3-turbo（574 MB）。廣東話會議一律用 Qwen3-ASR。」</summary>
@@ -377,9 +419,19 @@ public sealed class SettingsWindow : Window
             else S.Remove(AppSettings.ProviderKey);
             Show();
         }, L.T("整理工具"), p => p is not { } item || !Missing(item) || item == provider));
+        // 網址、模型變了要跟著變的：邊打邊就地改。離開那一格才整頁重畫的話，剛點的那一格、那顆按鈕被拆掉：接著貼的 API key 會進到「搜尋設定」，
+        // Tab 出不了網址那一格（2026-12-30 虛擬機，一直都有）。離開才就地改也不行：上面的紅字收起來，正在按的「測試整理工具」往上跳，那一下沒按到
+        List<Action> follow = [];
+        void Follow() { foreach (var update in follow) update(); }
         // 還沒準備好：說原因，設定好之前不會自動整理（R45.3、M§34.3）
-        if (provider != LLMProvider.None && ProblemNotice(S.SummarizerProblem) is { } notice)
-            column.Children.Add(Ui.Text(notice, 12, color: Ui.Danger));
+        if (provider != LLMProvider.None)
+        {
+            var notice = Ui.Text("", 12, color: Ui.Danger);
+            void Notice() => notice.Visibility = (notice.Text = ProblemNotice(S.SummarizerProblem) ?? "").Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            Notice();
+            follow.Add(Notice);
+            column.Children.Add(notice);
+        }
 
         // 公司：模型由公司的後台決定，這裡只顯示（R51.1）；公司後來才提供整理時，選單就多「公司」（R51.5）
         if (provider == LLMProvider.Enterprise && host.Enterprise.IsSignedIn && host.Enterprise.Account?.Llm == true)
@@ -444,15 +496,26 @@ public sealed class SettingsWindow : Window
         if (provider == LLMProvider.OpenAICompatible)
         {
             var url = new TextBox { Header = L.T("網址"), Text = S.CompatibleBaseUrl, PlaceholderText = "https://api.groq.com/openai/v1" };
-            url.LostFocus += (_, _) => { S.Set(AppSettings.CompatibleBaseUrlKey, url.Text); Show(); };
-            var presets = new DropDownButton { Content = L.T("常用"), VerticalAlignment = VerticalAlignment.Bottom };
+            url.TextChanged += (_, _) =>
+            {
+                if (url.Text == S.CompatibleBaseUrl) return;   // 剛放進畫面時也會來一次
+                S.Set(AppSettings.CompatibleBaseUrlKey, url.Text);
+                Follow();
+            };
+            // 左邊那一格是空的、間距照算：用自己的外距，「網址」才跟上下對齊
+            var presets = new DropDownButton { Content = L.T("常用"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
             var menu = new MenuFlyout();
             foreach (var (name, address) in OpenAICompatibleApi.Presets)
-                menu.Items.Add(Ui.Item($"{name}  {address}", () => { S.Set(AppSettings.CompatibleBaseUrlKey, address); Show(); }));
+                menu.Items.Add(Ui.Item($"{name}  {address}", () => { S.Set(AppSettings.CompatibleBaseUrlKey, address); url.Text = address; Follow(); }));
             presets.Flyout = menu;
-            column.Children.Add(Ui.Bar(null, url, presets));
-            if (S.CompatibleBaseUrl.Trim().Length > 0 && OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is null)
-                column.Children.Add(Ui.Text(L.T("網址要以 http:// 或 https:// 開頭"), 12, color: Ui.Danger));
+            column.Children.Add(Ui.Bar(null, url, presets, spacing: 0));
+            // 還在打的不算錯：離開那一格才說，改對了馬上收起來
+            bool Wrong() => S.CompatibleBaseUrl.Trim().Length > 0 && OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is null;
+            var wrong = Ui.Text(L.T("網址要以 http:// 或 https:// 開頭"), 12, color: Ui.Danger);
+            wrong.Visibility = Wrong() ? Visibility.Visible : Visibility.Collapsed;
+            url.LostFocus += (_, _) => { if (Wrong()) wrong.Visibility = Visibility.Visible; };
+            follow.Add(() => { if (!Wrong()) wrong.Visibility = Visibility.Collapsed; });
+            column.Children.Add(wrong);
         }
 
         if (provider.UsesApiKey())
@@ -471,8 +534,10 @@ public sealed class SettingsWindow : Window
                 typedKey = (provider, typed.Text);
             }
             key.PasswordChanged += (_, _) => typedKey = (provider, key.Password);
-            var hint = SummarizerSetup.KeyHint(key, provider, () => S.CompatibleBaseUrl);
+            var (hint, updateHint) = SummarizerSetup.KeyHint(key, provider, () => S.CompatibleBaseUrl);
+            follow.Add(updateHint);
             var error = Ui.Text("", 12, color: Ui.Danger);
+            error.Visibility = Visibility.Collapsed;
             var buttons = Ui.Row(8, Ui.Button(L.T("儲存 key"), () =>
             {
                 if (key.Password.Trim().Length == 0) return;
@@ -483,7 +548,11 @@ public sealed class SettingsWindow : Window
                     autoTest = S.SummarizerReady;   // 存好 key 就測一次（R45.3）
                     Show();
                 }
-                catch (InvalidOperationException e) { error.Text = e.Message; }
+                catch (InvalidOperationException e)
+                {
+                    error.Text = e.Message;
+                    error.Visibility = Visibility.Visible;
+                }
             }));
             if (saved)
                 buttons.Children.Add(Ui.Button(L.T("刪除 key…"), () => _ = ConfirmDeleteKey(provider)));
@@ -500,8 +569,13 @@ public sealed class SettingsWindow : Window
                 PlaceholderText = provider == LLMProvider.OpenAICompatible ? L.T("必填") : provider == LLMProvider.Enterprise ? L.T("留空使用公司設定的預設模型")
                     : provider.DefaultModel().Length == 0 ? L.T("留空使用預設模型") : L.F("預設：%@", provider.DefaultModel()),
             };
-            model.TextChanged += (_, _) => S.Set(provider.ModelKey(), model.Text);
-            var canList = provider switch
+            model.TextChanged += (_, _) =>
+            {
+                if (model.Text == (S.String(provider.ModelKey()) ?? "")) return;
+                S.Set(provider.ModelKey(), model.Text);
+                Follow();
+            };
+            bool CanList() => provider switch
             {
                 LLMProvider.OpenAICompatible => OpenAICompatibleApi.Normalized(S.CompatibleBaseUrl) is not null,
                 LLMProvider.Enterprise => host.Enterprise.IsSignedIn,
@@ -509,17 +583,22 @@ public sealed class SettingsWindow : Window
                 LLMProvider.Claude or LLMProvider.Codex or LLMProvider.Antigravity => S.HasTool(provider.CliName()!),
                 _ => provider.UsesApiKey() && host.Keys.Exists(provider.KeyAccount()),
             };
-            if (canList)
+            if (CanList() || provider == LLMProvider.OpenAICompatible)
             {
                 var pick = new DropDownButton { Content = L.T("選擇"), VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(8, 0, 0, 0) };
+                // 網址填好才問得到
+                void Pick() => pick.Visibility = CanList() ? Visibility.Visible : Visibility.Collapsed;
+                Pick();
+                follow.Add(Pick);
                 var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedRight };
                 void Header(string text) => menu.Items.Add(new MenuFlyoutItem { Text = text, IsEnabled = false });
                 Header(L.T("正在取得模型清單…"));
                 pick.Flyout = MenuLook.Apply(menu);
                 // 每次打開都重新問（R179.2），問的時候先顯示上次的。連開兩次時只用最後一次問到的；這次沒問到就留著上次的，
-                // 一樣的也不重畫（鍵盤正停在哪一項會跳掉）。換整理工具、網址、key 會重畫整頁，清單跟著清掉
+                // 一樣的也不重畫（鍵盤正停在哪一項會跳掉）。換整理工具、key 會重畫整頁，清單跟著清掉；換了網址是別家的，從頭問
                 int request = 0;
                 List<LLMModelChoice> shown = [];
+                var listed = S.CompatibleBaseUrl;
                 CancellationTokenSource? asking = null;
                 menu.Closed += (_, _) => asking?.Cancel();   // 選單關了就不用問了，不留著還在跑的 CLI
                 menu.Opening += async (_, _) =>
@@ -528,6 +607,7 @@ public sealed class SettingsWindow : Window
                     // 還沒問到過（含上次問不到）：從「正在取得」開始，不要先看到上次的「取得不到」
                     Ui.Guard(() =>
                     {
+                        if (listed != S.CompatibleBaseUrl) (shown, listed) = ([], S.CompatibleBaseUrl);
                         if (shown.Count == 0) { menu.Items.Clear(); Header(L.T("正在取得模型清單…")); }
                         MenuLook.Apply(menu);
                     });
@@ -550,7 +630,7 @@ public sealed class SettingsWindow : Window
                         void Add(LLMModelChoice choice)
                         {
                             // 直接存：選單開著時整頁剛好重畫的話，這個輸入框已經不在畫面上
-                            var item = Ui.Item(choice.Name, () => { model.Text = choice.Id; S.Set(provider.ModelKey(), choice.Id); });
+                            var item = Ui.Item(choice.Name, () => { model.Text = choice.Id; S.Set(provider.ModelKey(), choice.Id); Follow(); });
                             menu.Items.Add(choice.Name == choice.Id ? item : MenuLook.Hint(item, choice.Id));
                         }
                         // Claude Code 主推的列在「建議」，下面的「其他」不重複列（R179.1）
@@ -572,26 +652,28 @@ public sealed class SettingsWindow : Window
             // 測試：送一個很短的請求，確認登入、key、模型都能用
             var result = Ui.Text("", 13);
             var test = Ui.Button(L.T("測試整理工具"), () => { });
+            (string?, string?) Setup() => (S.CompatibleBaseUrl, S.String(provider.ModelKey()));
             async void RunTest()
             {
                 // async void：沒接到的例外會直接結束 app，沒預期的也當成測試失敗顯示（log 只寫型別），按鈕要恢復
                 try
                 {
-                    test.IsEnabled = false;
+                    // 測的時候改了網址、模型：結果是舊的那一組的，不寫（不然新的旁邊寫著「可以使用」）
+                    var tested = Setup();
+                    void Report(string text, Brush color) { if (Setup() == tested) (result.Text, result.Foreground) = (text, color); }
+                    Ui.Busy(test, true);
                     test.Content = L.T("測試中…");
                     try
                     {
                         var seconds = await SummarizerSetup.Test(host, provider, S.Model);
-                        result.Text = L.F("可以使用（%lld 秒）", seconds);
-                        result.Foreground = Ui.Celadon;
+                        Report(L.F("可以使用（%lld 秒）", seconds), Ui.Celadon);
                     }
                     catch (Exception e)
                     {
                         if (!SummarizerSetup.IsTestFailure(e)) Log.Error($"summarizer test failed: {e.GetType().Name}");
-                        result.Text = e.Message;
-                        result.Foreground = Ui.Danger;
+                        Report(e.Message, Ui.Danger);
                     }
-                    test.IsEnabled = true;
+                    Ui.Busy(test, false);
                     test.Content = L.T("測試整理工具");
                 }
                 catch (Exception e) { Log.Error($"summarizer test failed: {e.GetType().Name} 0x{e.HResult:X8}"); }
@@ -601,6 +683,7 @@ public sealed class SettingsWindow : Window
             test.VerticalAlignment = VerticalAlignment.Top;
             result.VerticalAlignment = VerticalAlignment.Center;
             column.Children.Add(Ui.Bar(test, result, null, spacing: 10));
+            follow.Add(() => result.Text = "");   // 剛才測的是舊的網址、模型
             if (autoTest) { autoTest = false; RunTest(); }
         }
         var auto = Ui.Toggle(L.T("轉錄完成後自動整理成會議紀錄"), S.AutoSummarize, on => S.Set(AppSettings.AutoSummarizeKey, on));
@@ -610,7 +693,9 @@ public sealed class SettingsWindow : Window
         column.Children.Add(auto);
         column.Children.Add(correct);
         column.Children.Add(Note(L.T("依詞彙表和上下文找出可能聽錯的字，標在逐字稿裡，你決定要不要改。不會自動改掉原文。")));
-        column.Children.Add(Ui.Card(Ui.Text(Privacy(provider), 13, color: Ui.Secondary)));
+        var privacy = Ui.Text(Privacy(provider), 13, color: Ui.Secondary);
+        follow.Add(() => privacy.Text = Privacy(provider));
+        column.Children.Add(Ui.Card(privacy));
         return column;
     }
 
@@ -716,6 +801,9 @@ public sealed class SettingsWindow : Window
     // MARK: 範本（R6.2）
 
     string? templateId;
+    /// <summary>畫面上每個自訂段落的「段落名稱」、「新增自訂段落」：加一段、移除一段之後焦點給它們</summary>
+    readonly List<TextBox> customTitles = [];
+    Control? addCustom;
     /// <summary>畫面上那一份自訂範本有改過就存；不在範本頁、看的是內建的時是 null</summary>
     Action? saveTemplate;
 
@@ -848,19 +936,29 @@ public sealed class SettingsWindow : Window
         var customs = Ui.Column(8, Ui.Text(L.T("自訂段落"), 14, bold: true),
             Ui.Text(L.T("每個自訂段落是會議紀錄裡的一節，整理工具照「要寫什麼」寫成條列；負責人、期限這類待辦，請打開上面的「待辦」。"), 12, color: Ui.Secondary));
         if (custom.Count == 0) customs.Children.Add(Ui.Text(L.T("還沒有自訂段落。"), 13, color: Ui.Secondary));
+        customTitles.Clear();
+        addCustom = null;
         for (var i = 0; i < custom.Count; i++)
         {
             var index = i;
             var title = new TextBox { Header = L.T("段落名稱"), PlaceholderText = L.T("例如：風險"), Text = custom[i].Title, IsEnabled = !template.Builtin };
             title.TextChanged += (_, _) => custom[index] = custom[index] with { Title = title.Text };
+            customTitles.Add(title);
             var what = MultiLine(L.T("要寫什麼"), L.T("例如：列出討論中提到的風險、負責人和期限。可以分行，用 - 條列。"), custom[i].Instruction, !template.Builtin);
             what.TextChanged += (_, _) => custom[index] = custom[index] with { Instruction = Lines(what.Text) };
-            var delete = Ui.IconButton(Symbol.Delete, L.T("移除這個段落"), () => { custom.RemoveAt(index); Save(); Show(); });
+            // 用鍵盤移除的，焦點到補上來的那一段（沒有了是「新增自訂段落」）：不給它的「移除」，再按一下空白鍵就又少一段、馬上存了
+            var delete = Ui.IconButton(Symbol.Delete, L.T("移除這個段落"), () =>
+            {
+                custom.RemoveAt(index);
+                Save();
+                Show(state => state != FocusState.Keyboard ? null : customTitles.Count == 0 ? addCustom : customTitles[Math.Min(index, customTitles.Count - 1)]);
+            });
             delete.IsEnabled = !template.Builtin;
             delete.VerticalAlignment = VerticalAlignment.Top;
             customs.Children.Add(Ui.Card(Ui.Bar(null, Ui.Column(8, title, what), delete, 10), 12));
         }
-        if (!template.Builtin) customs.Children.Add(Ui.Link(L.T("新增自訂段落"), () => { custom.Add(new TemplateDefinition.CustomSpec("", "")); Save(); Show(); }));
+        if (!template.Builtin)
+            customs.Children.Add(addCustom = Ui.Link(L.T("新增自訂段落"), () => { custom.Add(new TemplateDefinition.CustomSpec("", "")); Save(); Show(_ => customTitles.LastOrDefault()); }));
         column.Children.Add(customs);
         column.Children.Add(instruction);
         void Save()
@@ -1396,11 +1494,11 @@ public sealed class SettingsWindow : Window
         var left = Ui.Column(4, Ui.Text(info.Name, 14));
         switch (state)
         {
-            case ModelStore.State.Downloading { Total: > 0 } d:
-                left.Children.Add(new ProgressBar { Maximum = d.Total, Value = d.Received });
-                var size = L.F("%@／%@", Recorder.ByteCount(d.Received), Recorder.ByteCount(d.Total));
-                // 下載速度（R159、design-windows §11.81）
-                left.Children.Add(Ui.Caption(host.Models.Speed(model) is double rate ? L.F("%@・%@", size, DownloadRate.Text(rate)) : size));
+            case ModelStore.State.Downloading { Total: > 0 }:
+                var (bar, caption) = downloading[model] = (new ProgressBar(), Ui.Caption(""));
+                FillDownload(model, bar, caption);
+                left.Children.Add(bar);
+                left.Children.Add(caption);
                 break;
             case ModelStore.State.Downloading: left.Children.Add(new ProgressBar { IsIndeterminate = true }); break;
             case ModelStore.State.Paused p:
@@ -1411,13 +1509,19 @@ public sealed class SettingsWindow : Window
             case ModelStore.State.Failed f: left.Children.Add(Ui.Text(f.Message, 12, color: Ui.Danger)); break;
             default: left.Children.Add(Ui.Caption(L.T("還沒下載"))); break;
         }
+        // 下載、暫停、繼續下載是同一個位置的同一顆：按了焦點留著
+        Button Download(Button button)
+        {
+            button.Tag = $"model.{model}";
+            return button;
+        }
         FrameworkElement? right = state switch
         {
-            ModelStore.State.Downloading => Ui.Button(L.T("暫停"), () => host.Models.Pause(model)),
+            ModelStore.State.Downloading => Download(Ui.Button(L.T("暫停"), () => host.Models.Pause(model))),
             ModelStore.State.Verifying => null,
             ModelStore.State.Installed => DeleteButton(model, info.Name, deleteDisabled, disabledReason),
-            ModelStore.State.Paused or ModelStore.State.Failed => Ui.Button(L.T("繼續下載"), () => host.Models.Start(model)),
-            _ => Ui.Button(L.T("下載"), () => host.Models.Start(model), accent: true),
+            ModelStore.State.Paused or ModelStore.State.Failed => Download(Ui.Button(L.T("繼續下載"), () => host.Models.Start(model))),
+            _ => Download(Ui.Button(L.T("下載"), () => host.Models.Start(model), accent: true)),
         };
         return Ui.Bar(null, left, right, 12);
     }
@@ -1426,6 +1530,7 @@ public sealed class SettingsWindow : Window
     FrameworkElement DeleteButton(ModelStore.Model model, string name, bool disabled, string? reason = null)
     {
         var button = Ui.Button(L.T("刪除…"), () => { });
+        button.Tag = $"model.{model}.delete";   // 每個模型一顆同名的：別的模型下載好、暫停時重畫，照名字認不出是哪一顆
         button.IsEnabled = !disabled;
         button.Click += async (_, _) =>
         {
@@ -1461,7 +1566,7 @@ public sealed class SettingsWindow : Window
         column.Children.Add(Section(L.T("顯示"), textSize, Note(L.T("紀錄、逐字稿、提問、即時逐字稿和我的筆記的文字。也可以用 Ctrl+加號、Ctrl+減號調整，Ctrl+0 回到標準大小。")),
             hide, Note(L.T("打開後，用 Zoom、Teams、Google Meet 分享整個螢幕時，別人看不到拾音（例如其他會議的紀錄）。截圖、螢幕錄影也拍不到拾音。"))));
         rebuildSearch = Ui.Button(L.T("重建搜尋索引"), () => _ = RebuildSearchIndex());
-        rebuildSearch.IsEnabled = !rebuildingSearch;
+        Ui.Busy(rebuildSearch, rebuildingSearch);
         column.Children.Add(Section(L.T("其他"),
             Ui.Button(L.T("重新顯示首次使用引導"), () => { S.Set(AppSettings.OnboardingKey, false); App.Current.ShowOnboarding(); }),
             rebuildSearch));
@@ -1486,7 +1591,7 @@ public sealed class SettingsWindow : Window
     {
         if (rebuildingSearch) return;
         rebuildingSearch = true;
-        if (rebuildSearch is { } button) button.IsEnabled = false;
+        if (rebuildSearch is { } button) Ui.Busy(button, true);
         try
         {
             await Task.Run(host.Db.RebuildSearchIndex);
@@ -1500,7 +1605,7 @@ public sealed class SettingsWindow : Window
         finally
         {
             rebuildingSearch = false;
-            if (rebuildSearch is { } now) now.IsEnabled = true;
+            if (rebuildSearch is { } now) Ui.Busy(now, false);
         }
     }
 
@@ -1841,7 +1946,7 @@ public sealed class SettingsWindow : Window
         var dialog = new ContentDialog
         {
             XamlRoot = Content.XamlRoot, Title = Ui.DialogTitle(L.F("加入 %@ 的企業伺服器？", hostName)),
-            Content = Ui.Text(detail, 14), PrimaryButtonText = L.T("加入"), CloseButtonText = L.T("取消"), DefaultButton = ContentDialogButton.Primary,
+            Content = Ui.Text(detail, 14), PrimaryButtonText = MeetingLanguages.Ui("加入", "Join"), CloseButtonText = L.T("取消"), DefaultButton = ContentDialogButton.Primary,
         };
         ContentDialogResult answer;
         try { answer = await Dialogs.Show(dialog); }

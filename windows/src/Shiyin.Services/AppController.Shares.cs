@@ -12,7 +12,15 @@ namespace Shiyin.Services;
 public sealed partial class AppController
 {
     /// <summary>企業伺服器（分享會議用）；沒給（測試）就當成沒開分享</summary>
-    public EnterpriseServer? Enterprise { get; init; }
+    public EnterpriseServer? Enterprise
+    {
+        get;
+        init
+        {
+            field = value;
+            sharesKnown = SharesLogin;   // 打開時就登入著的不算「剛登入」
+        }
+    }
     EnterpriseShares? shares;
     EnterpriseShares? Shares => Enterprise is { } server ? shares ??= new EnterpriseShares(server) : null;
 
@@ -29,6 +37,8 @@ public sealed partial class AppController
     /// <summary>上傳、下載的進度（0～1）；沒有在傳是 null</summary>
     public double? ShareProgress { get; private set; }
     public bool ShareBusy { get; private set; }
+    /// <summary>正在傳的是哪一場（匯入別人分享的是 null）：打開別場的分享時不畫它的進度，「取消」才不會取消到別場（同 Mac）</summary>
+    public long? ShareBusyMeeting { get; private set; }
     /// <summary>分享的狀態變了（名單、連結、進度、與我分享）：畫面重畫，不用重讀資料庫</summary>
     public event Action? SharesChanged;
     /// <summary>新的、更新過的分享（R125.5）：App 送通知</summary>
@@ -132,9 +142,10 @@ public sealed partial class AppController
     /// <summary>分享、更新內容的上傳（分享對話框的「取消」停掉它）</summary>
     public void CancelShare() => shareCancel?.Cancel();
 
-    CancellationToken BeginShare()
+    CancellationToken BeginShare(long? meetingId)
     {
         ShareBusy = true;
+        ShareBusyMeeting = meetingId;
         shareCancel = new CancellationTokenSource();
         SetShareProgress(0);
         return shareCancel.Token;
@@ -143,6 +154,7 @@ public sealed partial class AppController
     void EndShare()
     {
         ShareBusy = false;
+        ShareBusyMeeting = null;
         shareCancel?.Dispose();
         shareCancel = null;
         SetShareProgress(null);
@@ -157,7 +169,7 @@ public sealed partial class AppController
         string? password = null, bool viewOnly = false)
     {
         if (Sharing is null || Shares is not { } api || ShareServer is not { } server || ShareBusy || ShareUnread(meetingId)) return [.. emails];
-        var cancel = BeginShare();
+        var cancel = BeginShare(meetingId);
         try
         {
             string? created = null;
@@ -230,7 +242,7 @@ public sealed partial class AppController
         if (Shares is not { } api || ShareId(meetingId) is not { } id || ShareDetail(meetingId) is not { } detail || ShareBusy) return;
         // 這場分享有帶錄音、錄音還在雲端：先下載，不然更新之後分享裡的錄音會不見
         if (detail.Contents.Audio && CloudAudioProblem([meetingId]) is { } problem) { Error?.Invoke(problem); return; }
-        var cancel = BeginShare();
+        var cancel = BeginShare(meetingId);
         try
         {
             var (file, bytes, sha) = await SharePackage(meetingId, detail.Contents, cancel);
@@ -347,7 +359,38 @@ public sealed partial class AppController
         set => Settings.Set(SeenSharesKey, new JsonObject([.. value.Select(p => new KeyValuePair<string, JsonNode?>(p.Key, p.Value))]).ToJsonString());
     }
 
-    /// <summary>查新的分享（啟動、回到前景、每 15 分鐘）；新的或更新過的送通知</summary>
+    /// <summary>上一次 SharedAccountChanged 看到的帳號、登入了沒</summary>
+    (string? Account, bool SignedIn) sharesKnown;
+
+    (string? Account, bool SignedIn) SharesLogin =>
+        (Enterprise is { SavedUrl: { } url, Account: { } account } ? CloudRecords.AccountKey(url, account.Email) : null, Enterprise is { IsSignedIn: true });
+
+    /// <summary>
+    /// 登入、登出、換帳號（Enterprise.Changed）：馬上拿新帳號的清單、拿掉原本那個帳號的（M§99.4，同 Mac 的 sharedAccountChanged）。
+    /// Changed 很常來（登入過期、logo、雲端的用量）：帳號、登入了沒真的變了才打伺服器（同 CloudRecords、Announcements，不然過期 → 再過期會一直轉）
+    /// </summary>
+    public void SharedAccountChanged()
+    {
+        var now = SharesLogin;
+        string? before;
+        lock (shareGate)
+        {
+            if (now == sharesKnown) return;
+            before = sharesKnown.Account;
+            sharesKnown = now;
+        }
+        // 換成別的帳號：先拿掉，這次剛好查不到也不會留著別人的。同一個帳號重新登入時留著，正在看的那一場不要關掉
+        if (now.Account != before && SharedWithMe.Count > 0)
+        {
+            var gone = SharedWithMe.Select(i => i.Id).ToList();
+            SharedWithMe = [];
+            foreach (var id in gone) SharedItemGone?.Invoke(id);
+            SharesChanged?.Invoke();
+        }
+        _ = RefreshSharedWithMe(notify: false);
+    }
+
+    /// <summary>查新的分享（啟動、回到前景、每 15 分鐘；登入、登出之後是 SharedAccountChanged）；新的或更新過的送通知</summary>
     public async Task RefreshSharedWithMe(bool notify = true)
     {
         if (Sharing is null || Shares is not { } api)
@@ -412,7 +455,7 @@ public sealed partial class AppController
     public async Task<bool> ImportShare(EnterpriseShares.ShareLink link, string from, long bytes, int version, long? folder, IReadOnlyList<long> replacing, bool viaLink)
     {
         if (Shares is not { } api || IsShareBusy()) return false;
-        var cancel = BeginShare();
+        var cancel = BeginShare(null);
         try
         {
             Directory.CreateDirectory(Paths.Tmp);

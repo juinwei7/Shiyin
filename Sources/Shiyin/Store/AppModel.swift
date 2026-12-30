@@ -465,6 +465,8 @@ final class AppModel {
     var unreadShares: Set<Int64> = []
     var shareProgress: Double?
     var shareBusy = false
+    /// 正在傳的是哪一場（匯入別人分享的是 nil）：打開別場的分享時不畫它的進度，「取消」才不會取消到別場
+    var shareBusyMeeting: Int64?
     /// 分享、更新內容的上傳（分享視窗的「取消」停掉它）
     var shareTask: Task<Void, Never>?
     /// 匯出對話框打開時先選好的項目（分享視窗的「用檔案分享…」選封包）
@@ -977,6 +979,7 @@ final class AppModel {
         CloudRecords.server.accountChanged()
         // 動態的公告：拿新的伺服器的、拿掉原本那台的（design §123.2）
         ActivityLog.shared.accountChanged()
+        sharedAccountChanged()   // 與我分享（design §99.4）
     }
 
     // MARK: 編輯中的草稿（design §21.15、R20.6）：會議內容，存在資料庫，不放 UserDefaults
@@ -1067,7 +1070,7 @@ final class AppModel {
     var peopleOverview: [PersonOverview] = []
     /// 每一種東西都能直接改、刪（R100、design §74）：正在就地改的那一條紀錄（ObjectEdits.swift）
     var noteItemEdit: NoteItemEdit?
-    /// 打到一半的字：條目挪了位置、看以前的版本再回來時編輯框會重建，放回去用；「負責的待辦」同一條在好幾張卡片都有框時，在一張打字別張跟著
+    /// 打到一半的字：看以前的版本再回來、切換「條列｜人物」時編輯框會重建，放回去用；「負責的待辦」同一條在好幾張卡片都有框時，在一張打字別張跟著
     var noteItemDraft = ""
     @ObservationIgnored var noteItemSaveTask: Task<Void, Never>?
     @ObservationIgnored let noteItemBoxes = NoteItemBoxes()
@@ -1416,7 +1419,7 @@ final class AppModel {
             reviewDraft?.flush()
             reviewDraft = ReviewDraft(meetingId: id, model: self)
         }
-        reviewDraft?.sync(items: detail.notes?.reviewItems ?? [], suggestions: detail.speakerSuggestions)
+        reviewDraft?.sync(notes: detail.notes, links: detail.reviewLinks, suggestions: detail.speakerSuggestions)
     }
 
     /// 送出待確認的回答（待確認分頁和就地回答共用，R41.2）：先送整理工具要處理的題目（題目文字可能有說話者的名字，
@@ -1427,8 +1430,10 @@ final class AppModel {
             // 卡片只送這一條對到的題目（R41.2），說話者題目不算，其他題目的回答留著
             let answers = draft.answers.filter { indexes.contains($0.key) }
             let dismissed = draft.dismissed.intersection(indexes)
+            // 送出時就重讀了，略過的那一題拿掉、後面的往前移：先記下是哪幾題，不能再照題號清
+            let sent = draft.rows(indexes.sorted())
             guard !answers.isEmpty || !dismissed.isEmpty, submitReview(answers: answers, dismissed: dismissed) else { return }
-            draft.clear(indexes: indexes)
+            draft.clear(sent)
             return
         }
         if draft.answeredCount > 0 || !draft.dismissed.isEmpty {

@@ -661,7 +661,7 @@ public sealed class NotesTabs
         }
         var edit = Ui.QuietIcon("\uE70F", L.T("編輯"), busy ? L.T("正在處理這場會議，完成後才能編輯") : L.T("直接修改會議紀錄，存檔時會留一個版本"), () =>
         {
-            editor = new NotesEditor(detail.Notes!, detail.Meeting.Id!.Value, detail.Meeting.MeetingLanguage);
+            editor = new NotesEditor(window, detail.Notes!, detail.Meeting.Id!.Value, detail.Meeting.MeetingLanguage);
             var opened = editor;
             opened.Finished += save => _ = FinishEditor(opened, save);
             window.Refresh();
@@ -728,11 +728,22 @@ public sealed class NotesTabs
     string? pageKey;
     readonly AfterTyping repaint;
 
-    /// <summary>這一頁的輸入框（就地改一條、回答待確認）對著的內容：一樣時才可以先不重畫，題號、第幾條才不會對錯</summary>
-    string PageKey(MeetingDetail detail) => string.Join('\u001F', detail.Meeting.Id, detail.Meeting.Notes, window.State.ViewingNotes?.VersionId,
-        string.Join(',', detail.RevisingReviewItems.Order()), string.Join(',', detail.SpeakerSuggestions.OrderBy(p => p.Key).Select(p => p.Value)),
-        string.Join(',', detail.Speakers.OrderBy(p => p.Key)), window.State.DetailStatus?.IsActive, host.Controller.NotesLocked(detail), window.State.ReviewExpanded, host.Settings.NotesView,
-        Ui.ThemeKey, Ui.ContentScale, NoteItems.Current?.Id, NoteItems.Current?.Item, editor is null);
+    /// <summary>
+    /// 這一頁的輸入框（就地改一條、回答待確認）對著的內容：一樣時才可以先不重畫，題號、第幾條才不會對錯；按了「略過」「是」「不是」也要馬上看到
+    /// （用語音、輔助工具按時焦點還在輸入框裡）。是非題只看選了哪個：「正確的是…」打的字不算，不然每打一個字就重畫
+    /// </summary>
+    string PageKey(MeetingDetail detail)
+    {
+        var language = detail.Meeting.MeetingLanguage;
+        string Picked(string? answer) => YesNoAnswer.Parse(answer ?? "", language) is { } choice ? $"{choice.IsYes}" : "-";
+        return string.Join('\u001F', detail.Meeting.Id, detail.Meeting.Notes, window.State.ViewingNotes?.VersionId,
+            string.Join(',', draft.Dismissed.Order()), string.Join(',', draft.SpeakerSkipped.Order()),
+            string.Join(',', (detail.Notes?.ReviewItems ?? []).Select((r, i) => r.YesNo ? Picked(draft.Answers.GetValueOrDefault(i)) : "")),
+            string.Join(',', detail.SpeakerSuggestions.Keys.Order().Select(k => Picked(draft.SpeakerAnswers.GetValueOrDefault(k)))),
+            string.Join(',', detail.RevisingReviewItems.Order()), string.Join(',', detail.SpeakerSuggestions.OrderBy(p => p.Key).Select(p => p.Value)),
+            string.Join(',', detail.Speakers.OrderBy(p => p.Key)), window.State.DetailStatus?.IsActive, host.Controller.NotesLocked(detail), window.State.ReviewExpanded, host.Settings.NotesView,
+            Ui.ThemeKey, Ui.ContentScale, NoteItems.Current?.Id, NoteItems.Current?.Item, draft.Expanded, editor is null);
+    }
 
     FrameworkElement BuildPage(MeetingDetail detail, ReviewTab review)
     {
@@ -1037,6 +1048,11 @@ public sealed class NotesEditor
     public long MeetingId { get; }
     readonly MeetingLanguage language;
     readonly StackPanel body = new() { Spacing = 22 };
+    readonly RepaintFocus repaint;
+    /// <summary>每一列的輸入框、往上移、往下移（哪個清單的第幾條）：按了之後整份重建，焦點給新的那一列</summary>
+    readonly Dictionary<(object Items, int Index), (Control Field, Button? Up, Button? Down)> rows = [];
+    /// <summary>每個清單的「新增」：那一段刪光時焦點給它</summary>
+    readonly Dictionary<object, Control> adds = [];
     /// <summary>打開時有每個人的重點才顯示那一段（刪光了也留著，可以再新增；R92.5、M§66）</summary>
     readonly bool showsPeople;
     MeetingNotes notes;
@@ -1046,7 +1062,7 @@ public sealed class NotesEditor
 
     public MeetingNotes Notes => notes;
 
-    public NotesEditor(MeetingNotes notes, long meetingId, MeetingLanguage language)
+    public NotesEditor(Window window, MeetingNotes notes, long meetingId, MeetingLanguage language)
     {
         Base = notes;
         this.notes = Copy(notes);
@@ -1057,6 +1073,7 @@ public sealed class NotesEditor
         Root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         Root.Children.Add(Bar());
         var scroll = Ui.Scroll(Ui.Page(body, 32), 32);
+        repaint = new RepaintFocus(window, scroll);
         Grid.SetRow(scroll, 1);
         Root.Children.Add(scroll);
         // Esc 同「取消」（同 Mac）
@@ -1112,8 +1129,34 @@ public sealed class NotesEditor
         ReviewItems = [.. n.ReviewItems], People = n.People.Select(p => p with { Points = [.. p.Points] }).ToList(),
     };
 
+    /// <summary>
+    /// 按了一列的按鈕、「新增」：整份重建，焦點留在那一列。不給的話 WinUI 交給後面的播放列（2026-12-30 虛擬機）：
+    /// 再按空白鍵就跳去播別的地方，Esc 也不再是「取消」
+    /// </summary>
+    /// <param name="next">重建之後給誰（按的時候的焦點方式）；null 是停在捲動區，空白鍵、Esc 照平常的</param>
+    void Rebuild(Func<FocusState, Control?> next) => repaint.Run(body, Rebuild, next);
+
+    /// <summary>
+    /// 刪掉一列之後，用鍵盤的到補上來的那一列（刪的是最後一列就是上一列）的輸入框，刪光了是那一段的「新增」：
+    /// 不給它的「刪除」，再按一下空白鍵就又刪了一條。用滑鼠的不用給誰
+    /// </summary>
+    Func<FocusState, Control?> AfterDelete(object items, int index) => state =>
+        state != FocusState.Keyboard ? null
+        : rows.TryGetValue((items, index), out var row) || rows.TryGetValue((items, index - 1), out row) ? row.Field
+        : adds.GetValueOrDefault(items);
+
+    /// <summary>一段最下面的「新增」：加一列空的，焦點到它的輸入框</summary>
+    HyperlinkButton Add<T>(string title, List<T> items, Func<T> make)
+    {
+        var link = Ui.Link(title, () => { items.Add(make()); Rebuild(_ => rows[(items, items.Count - 1)].Field); });
+        adds[items] = link;
+        return link;
+    }
+
     void Rebuild()
     {
+        rows.Clear();
+        adds.Clear();
         body.Children.Clear();
         var titleBox = Field(new TextBox { Text = notes.Title, PlaceholderText = L.T("標題"), FontFamily = Ui.TitleFont(language), FontSize = Ui.C(18) });
         titleBox.TextChanged += (_, _) => notes = notes with { Title = titleBox.Text };
@@ -1133,8 +1176,9 @@ public sealed class NotesEditor
             {
                 var index = i;
                 var item = notes.ReviewItems[i];
-                list.Children.Add(Ui.Bar(Ui.Text(item.Time, Ui.C(13), color: Ui.Secondary, wrap: false), Ui.Text(item.Question, Ui.C(14)),
-                    Ui.IconButton(Symbol.Delete, L.T("刪除這一題"), () => { notes.ReviewItems.RemoveAt(index); Rebuild(); })));
+                var delete = Ui.IconButton(Symbol.Delete, L.T("刪除這一題"), () => { notes.ReviewItems.RemoveAt(index); Rebuild(AfterDelete(notes.ReviewItems, index)); });
+                rows[(notes.ReviewItems, index)] = (delete, null, null);   // 這一列能按的只有它
+                list.Children.Add(Ui.Bar(Ui.Text(item.Time, Ui.C(13), color: Ui.Secondary, wrap: false), Ui.Text(item.Question, Ui.C(14)), delete));
             }
             body.Children.Add(Section(L.T("待確認"), list));
         }
@@ -1157,10 +1201,11 @@ public sealed class NotesEditor
             start.TextChanged += (_, _) => notes.Topics[index] = notes.Topics[index] with { Start = start.Text };
             var title = Field(new TextBox { Text = topic.Title, PlaceholderText = L.T("議題"), FontFamily = Ui.TitleFont(language), FontSize = Ui.C(14) });
             title.TextChanged += (_, _) => notes.Topics[index] = notes.Topics[index] with { Title = title.Text };
-            var delete = Ui.IconButton(Symbol.Delete, L.T("刪除這個議題"), () => { notes.Topics.RemoveAt(index); Rebuild(); });
+            var delete = Ui.IconButton(Symbol.Delete, L.T("刪除這個議題"), () => { notes.Topics.RemoveAt(index); Rebuild(AfterDelete(notes.Topics, index)); });
+            rows[(notes.Topics, index)] = (title, null, null);
             panel.Children.Add(Ui.Column(8, Ui.Bar(start, title, delete), ItemsEditor(notes.Topics[index].Points)));
         }
-        panel.Children.Add(Ui.Link(L.T("新增議題"), () => { notes.Topics.Add(new MeetingNotes.Topic("", "", [])); Rebuild(); }));
+        panel.Children.Add(Add(L.T("新增議題"), notes.Topics, () => new MeetingNotes.Topic("", "", [])));
         return panel;
     }
 
@@ -1173,10 +1218,11 @@ public sealed class NotesEditor
             var index = i;
             var name = Field(new TextBox { Text = notes.People[i].Name, PlaceholderText = L.T("名字"), FontFamily = Ui.TitleFont(language), FontSize = Ui.C(14) });
             name.TextChanged += (_, _) => notes.People[index] = notes.People[index] with { Name = name.Text };
-            var delete = Ui.IconButton(Symbol.Delete, L.T("刪除這個人的重點"), () => { notes.People.RemoveAt(index); Rebuild(); });
+            var delete = Ui.IconButton(Symbol.Delete, L.T("刪除這個人的重點"), () => { notes.People.RemoveAt(index); Rebuild(AfterDelete(notes.People, index)); });
+            rows[(notes.People, index)] = (name, null, null);
             panel.Children.Add(Ui.Column(8, Ui.Bar(null, name, delete), ItemsEditor(notes.People[index].Points)));
         }
-        panel.Children.Add(Ui.Link(L.T("新增一個人"), () => { notes.People.Add(new MeetingNotes.Person("", [])); Rebuild(); }));
+        panel.Children.Add(Add(L.T("新增一個人"), notes.People, () => new MeetingNotes.Person("", [])));
         return panel;
     }
 
@@ -1190,9 +1236,9 @@ public sealed class NotesEditor
             text.TextChanged += (_, _) => items[index] = items[index] with { Text = text.Text.Replace('\r', '\n') };
             var time = Field(new TextBox { Text = items[i].Time, PlaceholderText = L.T("時間"), Width = 70 });
             time.TextChanged += (_, _) => items[index] = items[index] with { Time = time.Text };
-            panel.Children.Add(Ui.Bar(null, text, Ui.Row(6, time, RowButtons(items, index)), 6));
+            panel.Children.Add(Ui.Bar(null, text, Ui.Row(6, time, RowButtons(items, index, text)), 6));
         }
-        panel.Children.Add(Ui.Link(L.T("新增一條"), () => { items.Add(new MeetingNotes.Item("")); Rebuild(); }));
+        panel.Children.Add(Add(L.T("新增一條"), items, () => new MeetingNotes.Item("")));
         return panel;
     }
 
@@ -1210,19 +1256,28 @@ public sealed class NotesEditor
             due.TextChanged += (_, _) => items[index] = items[index] with { Due = due.Text };
             var time = Field(new TextBox { Text = items[i].Time, PlaceholderText = L.T("時間"), Width = 70 });
             time.TextChanged += (_, _) => items[index] = items[index] with { Time = time.Text };
-            panel.Children.Add(Ui.Bar(owner, task, Ui.Row(6, due, time, RowButtons(items, index))));
+            panel.Children.Add(Ui.Bar(owner, task, Ui.Row(6, due, time, RowButtons(items, index, task))));
         }
-        panel.Children.Add(Ui.Link(L.T("新增待辦"), () => { items.Add(new MeetingNotes.ActionItem("", "", "")); Rebuild(); }));
+        panel.Children.Add(Add(L.T("新增待辦"), items, () => new MeetingNotes.ActionItem("", "", "")));
         return panel;
     }
 
-    FrameworkElement RowButtons<T>(List<T> items, int index)
+    FrameworkElement RowButtons<T>(List<T> items, int index, TextBox box)
     {
-        var up = Ui.GlyphButton("\uE74A", L.T("往上移"), () => { (items[index - 1], items[index]) = (items[index], items[index - 1]); Rebuild(); });
+        var up = Ui.GlyphButton("\uE74A", L.T("往上移"), () => Move(-1));
         up.IsEnabled = index > 0;
-        var down = Ui.GlyphButton("\uE74B", L.T("往下移"), () => { (items[index + 1], items[index]) = (items[index], items[index + 1]); Rebuild(); });
+        var down = Ui.GlyphButton("\uE74B", L.T("往下移"), () => Move(1));
         down.IsEnabled = index < items.Count - 1;
-        return Ui.Row(2, up, down, Ui.IconButton(Symbol.Delete, L.T("刪除"), () => { items.RemoveAt(index); Rebuild(); }));
+        rows[(items, index)] = (box, up, down);
+        return Ui.Row(2, up, down, Ui.IconButton(Symbol.Delete, L.T("刪除"), () => { items.RemoveAt(index); Rebuild(AfterDelete(items, index)); }));
+
+        void Move(int by)
+        {
+            var to = index + by;
+            (items[to], items[index]) = (items[index], items[to]);
+            // 同一列的同一顆，可以一直按；到頭了（停用）給另一個方向的
+            Rebuild(_ => rows[(items, to)] is var row && (by < 0 ? row.Up : row.Down) is { IsEnabled: true } same ? same : by < 0 ? row.Down : row.Up);
+        }
     }
 }
 

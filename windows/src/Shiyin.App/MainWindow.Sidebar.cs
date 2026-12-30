@@ -61,6 +61,7 @@ public sealed partial class MainWindow
         {
             scopesSignature = signature;
             updatingSelection = true;
+            var place = KeepPlace(scopes);
             scopes.Items.Clear();
             peekViews.Clear();
             sharedViews.Clear();
@@ -129,6 +130,7 @@ public sealed partial class MainWindow
                 if (open) foreach (var item in host.Controller.SharedWithMe) scopes.Items.Add(SharedRow(item));
             }
             updatingSelection = false;
+            place();
         }
         SyncScopeSelection();
         // 標題：「所有會議」（或資料夾的名稱），分組時接「・依月份」；人物模式沒有「顯示方式」
@@ -267,6 +269,45 @@ public sealed partial class MainWindow
             Scroller(scopes)?.ChangeView(null, offsets.Scopes, null, true);
             Scroller(list)?.ChangeView(null, offsets.List, null, true);
         }));
+    }
+
+    /// <summary>
+    /// 清單整個重建（標題、日期、資料夾變了，別台同步進來）前叫，建好之後叫回傳的那個：停在原來捲到的地方，焦點在某一列上的還給同一列。
+    /// 不然 WinUI 捲回最上面、焦點跑到第一列（2026-12-30 虛擬機：鍵盤走到一半，別場整理好、標題換了）。那一列沒了、捲到看不到的地方時照 WinUI 的
+    /// </summary>
+    Action KeepPlace(ListView view)
+    {
+        var offset = Scroller(view)?.VerticalOffset ?? 0;
+        ListViewItem? focused = null;
+        if (root.XamlRoot is { } xamlRoot && FocusManager.GetFocusedElement(xamlRoot) is ListViewItem { FocusState: not FocusState.Unfocused } row
+            && view.Items.Contains(row) && RowKey(row) is not null && ShowsRow(view, row)) focused = row;
+        var state = focused?.FocusState == FocusState.Keyboard ? FocusState.Keyboard : FocusState.Programmatic;
+        return () =>
+        {
+            if (offset > 0)
+                root.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Ui.Guard(() => Scroller(view)?.ChangeView(null, offset, null, true)));
+            if (focused is null) return;
+            var key = RowKey(focused);
+            ListViewItem? Same() => view.Items.OfType<ListViewItem>().FirstOrDefault(i => Equals(RowKey(i), key));
+            if (Same() is { } again) Reuse.RestoreFocusWhenPlaced(this, again, state, Same);
+        };
+    }
+
+    /// <summary>重建之後認得出是同一列的：會議、人物、搜尋結果的 id，其他列的 AutomationId</summary>
+    static object? RowKey(ListViewItem row) => row.Tag switch
+    {
+        PersonOverview person => (typeof(PersonOverview), person.Id),
+        SearchHit hit => (typeof(SearchHit), hit.Id),
+        long meeting => meeting,
+        _ => AutomationProperties.GetAutomationId(row) is { Length: > 0 } id ? id : null,
+    };
+
+    /// <summary>這一列現在看得到</summary>
+    static bool ShowsRow(ListView view, ListViewItem row)
+    {
+        if (!row.IsLoaded) return false;
+        var top = row.TransformToVisual(view).TransformPoint(default).Y;
+        return top + row.ActualHeight / 2 > 0 && top + row.ActualHeight / 2 < view.ActualHeight;
     }
 
     /// <summary>ListView 範本裡的 ScrollViewer</summary>

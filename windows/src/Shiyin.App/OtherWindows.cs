@@ -33,6 +33,11 @@ public static class OtherWindows
         var step = 0;
         var providerStep = new ProviderStep();
         var body = new Border();
+        var scroll = new ScrollViewer { Content = body };
+        // 換了整理工具、檢查完登入狀態、測試完都整塊重畫：焦點給新的同一顆，不然跑到「上一步」，再按空白鍵就退回前一步（design-windows §11.91）
+        var focus = new RepaintFocus(window, scroll);
+        // 帳號的事件不能現在畫的，晚一點再畫（NotNow）
+        AfterTyping later = null!;
         var progress = new Grid { ColumnSpacing = 6, Margin = new Thickness(0, 0, 0, 24) };
         var title = Ui.Heading("", MeetingLanguage.Zh, 28);
         Button back = null!, skip = null!, next = null!, start = null!;
@@ -60,6 +65,7 @@ public static class OtherWindows
         for (var i = 0; i < titles.Length; i++) progress.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         void Render()
         {
+            later.Stop();
             progress.Children.Clear();
             for (var i = 0; i < titles.Length; i++)
             {
@@ -68,7 +74,8 @@ public static class OtherWindows
                 progress.Children.Add(bar);
             }
             title.Text = titles[step];
-            body.Child = pages[Math.Min(step, pages.Length - 1)] switch
+            var page = pages[Math.Min(step, pages.Length - 1)];
+            focus.Run(body, () => body.Child = page switch
             {
                 OnboardingPage.Welcome => Permissions(host),
                 // 帳號（R136.3）：拾音雲端、公司的伺服器、只用這台電腦三個一樣大；「只用這台電腦」＝下一步
@@ -76,10 +83,14 @@ public static class OtherWindows
                     AccountChooser.Build(host, AccountChooser.Mode.Onboarding, () => { step++; Render(); })),
                 OnboardingPage.Providers => Providers(host, providerStep, Render),
                 _ => Done(host),
-            };
-            back.Visibility = step > 0 && step < titles.Length - 1 ? Visibility.Visible : Visibility.Collapsed;
-            skip.Visibility = next.Visibility = step < titles.Length - 1 ? Visibility.Visible : Visibility.Collapsed;
-            start.Visibility = step == titles.Length - 1 ? Visibility.Visible : Visibility.Collapsed;
+            });
+            var last = step == titles.Length - 1;
+            // 走到最後一步：「略過」「下一步」收起來，焦點接到「開始使用」
+            var from = next.FocusState != FocusState.Unfocused ? next.FocusState : skip.FocusState;
+            start.Visibility = last ? Visibility.Visible : Visibility.Collapsed;
+            if (last && from != FocusState.Unfocused) start.Focus(from);
+            back.Visibility = step > 0 && !last ? Visibility.Visible : Visibility.Collapsed;
+            skip.Visibility = next.Visibility = last ? Visibility.Collapsed : Visibility.Visible;
         }
         var root = new Grid { Padding = new Thickness(32) };
         foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto })
@@ -88,7 +99,6 @@ public static class OtherWindows
         Grid.SetRow(title, 1);
         title.Margin = new Thickness(0, 0, 0, 12);
         root.Children.Add(title);
-        var scroll = new ScrollViewer { Content = body };
         Grid.SetRow(scroll, 2);
         root.Children.Add(scroll);
         var buttons = Ui.Bar(back, null, Ui.Row(8, skip, next, start));
@@ -107,7 +117,17 @@ public static class OtherWindows
         };
         speedTimer.Start();
         // 帳號那一步：登入中、登入成功、失敗、登出時重畫（整理工具那一步的「拾音雲端」也跟著登入）
-        void AccountChanged() => host.Post(() => { if (pages[step] is OnboardingPage.Account or OnboardingPage.Providers) Render(); });
+        later = new AfterTyping(NotNow, AccountRepaint);
+        // 帳號那一步不等打完：在網址那一格按 Enter 登入時，「在瀏覽器登入中…」、錯誤、登入好了都要馬上看到（公司的網址另外記著、游標會還，同設定的「帳號」）。
+        // 整理工具那一步貼到一半的 API key 重畫就不見了，才等
+        bool NotNow() => Reuse.InHand(body) || pages[step] is OnboardingPage.Providers && Reuse.IsTyping(body);
+        void AccountRepaint()
+        {
+            if (pages[step] is not (OnboardingPage.Account or OnboardingPage.Providers)) return;
+            if (NotNow()) later.Wait();
+            else Render();
+        }
+        void AccountChanged() => host.Post(AccountRepaint);
         AccountSignIn.Changed += AccountChanged;
         host.Enterprise.Changed += AccountChanged;
         // 選了「拾音雲端」、在瀏覽器登入好了（R177.2）：第一段換到它自己的那一段（R136.6），照 R45.2 寫進設定、測一次。
@@ -124,6 +144,7 @@ public static class OtherWindows
         window.Closed += (_, _) =>
         {
             speedTimer.Stop();
+            later.Stop();
             host.Models.Changed -= modelsChanged;
             AccountSignIn.Changed -= AccountChanged;
             host.Enterprise.Changed -= AccountChanged;
@@ -323,7 +344,7 @@ public static class OtherWindows
                 }
                 catch (InvalidOperationException e) { status.Text = e.Message; status.Foreground = Ui.Danger; }
             })));
-            column.Children.Add(SummarizerSetup.KeyHint(key, api, () => null));
+            column.Children.Add(SummarizerSetup.KeyHint(key, api, () => null).Hint);
             column.Children.Add(status);
             if (api.ApiKeyUrl() is { } url)
                 column.Children.Add(Ui.Link(L.T("取得 API key"), () => _ = Windows.System.Launcher.LaunchUriAsync(new Uri(url))));

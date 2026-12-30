@@ -81,9 +81,11 @@ public sealed partial class AppController
     /// <summary>人物頁的待辦不能改的原因（說法同會議頁的紀錄）：在垃圾桶（這頁讀了之後才丟的）、錄音中、正在處理那場；能改是 null</summary>
     public string? PersonItemBlockedReason(long meetingId)
     {
-        if (Db.Meeting(meetingId)?.DeletedAt is not null) return L.T("垃圾桶裡的會議不能編輯，先還原");
+        var meeting = Db.Meeting(meetingId);
+        if (meeting?.DeletedAt is not null) return L.T("垃圾桶裡的會議不能編輯，先還原");
         if (Recorder.MeetingId == meetingId) return L.T("錄音中不能編輯");
-        if (ApplyingEdit == meetingId || Db.HasActiveJobs(meetingId) || Runner.RunningJob(meetingId) is not null) return L.T("正在處理這場會議，完成後才能編輯");
+        // 跟會議頁同一個規則（NotesLocked）：錄音排著壓縮、在校正逐字稿時照樣能改
+        if (ApplyingEdit == meetingId || (meeting is not null && NotesLocked(meeting, Db.LatestJob(meetingId)))) return L.T("正在處理這場會議，完成後才能編輯");
         return null;
     }
 

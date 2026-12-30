@@ -769,11 +769,11 @@ struct ExportMenu: View {
                 Divider()
                 Button("複製心智圖（圖片）") { model.copyMindMap() }
             } label: {
-                Label("複製", systemImage: "chevron.down")
+                Label(MeetingLanguage.ui(zh: "複製", en: "Copy"), systemImage: "chevron.down")   // 「複製」在別處是另存一份（Duplicate）
             }
             .menuIndicator(.hidden)
             .help("複製會議紀錄或心智圖")
-            .accessibilityLabel(Text("複製"))
+            .accessibilityLabel(Text(MeetingLanguage.ui(zh: "複製", en: "Copy")))
         }
         .controlGroupStyle(.navigation)
     }
