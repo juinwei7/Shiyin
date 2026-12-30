@@ -158,15 +158,14 @@ public sealed class DetailView
 
     /// <summary>
     /// 播放條的位置：這場的錄音還在從雲端紀錄下載（同 Mac，M§117.3）；打開時馬上同步一輪（這場排最前面），下載好就換成播放條。
-    /// 連不上（離線、伺服器出錯）時不要一直轉圈：寫「要連上網路才能下載錄音」和「再試一次」（R152.4）
+    /// 連不上（離線、伺服器出錯）、這場下載失敗時不要一直轉圈：寫原因和「再試一次」（R152.4）
     /// </summary>
     UIElement? AudioDownloading(MeetingDetail value, bool changed)
     {
         if (value.Meeting.Id is not long id || host.Cloud.Status(id) is not { AudioPending: true }) return null;
         if (changed) _ = Task.Run(host.Cloud.Sync);
-        if (host.Cloud.Current is CloudRecords.Phase.Failed)
-            return PlayerRow(Ui.Row(8, Glyph("\uE7BA"), Centered(Ui.Text(L.T("要連上網路才能下載錄音"), 13, color: Ui.Secondary)),
-                Ui.Button(L.T("再試一次"), host.Cloud.RetrySkipped)));
+        if (CloudRecordsUi.AudioProblem(host.Cloud, id) is { } problem)
+            return PlayerRow(Ui.Row(8, Glyph("\uE7BA"), Centered(Ui.Text(problem, 13, color: Ui.Secondary)), Ui.Button(L.T("再試一次"), host.Cloud.RetrySkipped)));
         return PlayerRow(Ui.Row(8, new ProgressRing { Width = 16, Height = 16, IsActive = true }, Ui.Text(L.T("正在從雲端下載錄音…"), 13, color: Ui.Secondary)));
     }
 
@@ -702,10 +701,10 @@ public sealed class DetailView
         var id = Detail.Meeting.Id!.Value;
         var state = host.Controller.Status(Detail);
         var running = host.Runner.ShownJob(id);
+        Button Cancel() => Ui.Button(L.T("取消"), () => { window.State.ManualChecks.Remove(id); host.Controller.CancelJobs(id); });
         // 轉圈和說明分兩欄（不是橫的 StackPanel）：說明拿得到寬度，英文在窄的視窗裡換到第二行，不會直接被切掉
         static Grid Working(TextBlock text) =>
             Ui.Split(new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center }, text, 10);
-        Button Cancel() => Ui.Button(L.T("取消"), () => { window.State.ManualChecks.Remove(id); host.Controller.CancelJobs(id); });
         // 編輯會議、分成兩場、還原：接錄音要幾秒（M§81.5）
         if (host.Controller.ApplyingEdit == id) return Banner(Working(Ui.Text(L.T("正在套用編輯…"), 13, color: Ui.Secondary)), null, Ui.Subtle);
         // 企業伺服器在排隊、連不上時，可以改在這台電腦轉錄（R50.5）

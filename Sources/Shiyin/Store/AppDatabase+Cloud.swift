@@ -301,9 +301,10 @@ extension AppDatabase {
             try db.execute(sql: "UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", arguments: [file, Date().ISO8601Format(), id])
             try db.execute(sql: "UPDATE meetings SET cloud_version = ? WHERE id = ?", arguments: [row?["cloud_version"] as String?, id])
             try db.execute(sql: "UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", arguments: [row?["cloud_edited_at"] as String?, id])
-            // 別的帳號也在等錄音：現在這份就是，跟著內容傳過去（還記成等著下載的話會沿用那邊舊的）
-            try db.execute(sql: "UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND account <> ? AND audio_local = ?",
-                           arguments: [id, account, Self.cloudAudioPending])
+            // 別的帳號也在等錄音，或錄音只留在那邊的雲端：現在這份就是，跟著內容傳過去。還記著的話會沿用那邊舊的，
+            // 之後要編輯、重新轉錄時再把舊的下載回來、蓋掉這一份
+            try db.execute(sql: "UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND account <> ? AND audio_local IN (?, ?)",
+                           arguments: [id, account, Self.cloudAudioPending, Self.cloudAudioOffloaded])
             for row in before {
                 try db.execute(sql: "UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?",
                                arguments: [local, row["dirty"] as Int, id, row["account"] as String])

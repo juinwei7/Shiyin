@@ -51,6 +51,13 @@ public static class CloudRecordsUi
         return string.Join("・", parts);  // l10n-skip
     }
 
+    /// <summary>有幾場失敗、其他的都好了（側欄的「N 場沒辦法同步」）：連原因一起寫。整輪失敗、空間滿了的 Status 已經寫了</summary>
+    public static string? Stuck(CloudRecords cloud)
+    {
+        if (cloud.StuckCount is not (> 0 and var count) || cloud.Current is CloudRecords.Phase.Full or CloudRecords.Phase.Failed) return null;
+        return cloud.StuckReason is { Length: > 0 } reason ? L.F("%lld 場沒辦法同步：%@", count, reason) : L.F("%lld 場沒辦法同步", count);
+    }
+
     /// <summary>位元組（同 Mac 的 ByteCountFormatter：1000 進位）</summary>
     public static string Bytes(long value) => value switch
     {
@@ -67,6 +74,21 @@ public static class CloudRecordsUi
     }
 
     // MARK: 設定 → 帳號
+
+    /// <summary>左邊一段會換行的說明、右邊一顆按鈕（Ui.Bar 的左欄照內容的寬度：長的不換行、把按鈕擠出去）</summary>
+    static Grid Note(string text, string action, Action perform)
+    {
+        var row = new Grid { ColumnSpacing = 12 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var label = Ui.Text(text, 13, color: Ui.Secondary);
+        var button = Ui.Button(action, perform);
+        label.VerticalAlignment = button.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(button, 1);
+        row.Children.Add(label);
+        row.Children.Add(button);
+        return row;
+    }
 
     /// <summary>帳號頁的「雲端紀錄」一段（帳號可以用雲端紀錄時才有）：開關、狀態、在網頁上看、刪除雲端上的紀錄、說明</summary>
     public static void AddSettings(AppHost host, StackPanel column, Window window)
@@ -94,14 +116,15 @@ public static class CloudRecordsUi
             // 方案沒有空間、有會議等著上傳時，狀態那一行跟下面的說明是同一句：只留說明
             if (!(noPlan && cloud.Current is CloudRecords.Phase.Full))
             {
+                // 沒同步成功的原因、空間滿了的一句很長：右邊拿剩下的寬度才會換行（放在照內容寬度的那一欄會被切掉）
                 var status = Ui.Text(Status(cloud), 14, color: Ui.Secondary);
                 status.TextAlignment = TextAlignment.Right;
-                column.Children.Add(Ui.Bar(Ui.Text(L.T("雲端紀錄"), 14), null, status));
+                column.Children.Add(Ui.Split(Ui.Text(L.T("雲端紀錄"), 14), status, spacing: 24));
             }
+            if (Stuck(cloud) is { } stuck) column.Children.Add(Note(stuck, L.T("重試"), cloud.RetrySkipped));
             // 打開之後方案降回沒有空間的：新的不再上傳，雲端上的留到哪一天寫出來
             if (noPlan)
-                column.Children.Add(Ui.Bar(Ui.Text(NoPlan(server.CloudAccount, enabled: true), 13, color: Ui.Secondary), null,
-                    Ui.Button(L.T("升級方案…"), () => AccountSignIn.OpenPricing(host))));
+                column.Children.Add(Note(NoPlan(server.CloudAccount, enabled: true), L.T("升級方案…"), () => AccountSignIn.OpenPricing(host)));
             AddLocalAudio(host, column);
             var web = WebUrl(server) is { } url ? Ui.Link(L.T("在網頁上看"), () => _ = Windows.System.Launcher.LaunchUriAsync(url)) : null;
             var delete = Ui.Button(L.T("刪除雲端上的紀錄…"), () => _ = DeleteRemote(window, host));
@@ -237,11 +260,49 @@ public static class CloudRecordsUi
             CloudRecords.Phase.Full { Quota: 0 } when cloud.IsCloud => Row(L.T("目前的方案沒有雲端紀錄"), L.T("管理…"), () => App.Current.ShowSettings("enterprise")),
             CloudRecords.Phase.Full => Row(L.T("雲端紀錄的空間滿了"), L.T("管理…"), () => App.Current.ShowSettings("enterprise")),
             CloudRecords.Phase.Failed => Row(L.T("雲端紀錄沒有同步成功"), L.T("重試"), () => _ = Task.Run(cloud.Sync)),
-            // 一直失敗、跳過的（封包打不開、錄音轉不了，M§117.3）
-            _ when cloud.Skipped.Count + cloud.SkippedRemote.Count > 0 => Row(L.F("%lld 場沒辦法同步", cloud.Skipped.Count + cloud.SkippedRemote.Count), L.T("重試"),
-                cloud.RetrySkipped),
+            // 有幾場失敗、其他的都好了（伺服器上的檔案壞了、封包打不開、錄音轉不了，M§117.3）
+            _ when cloud.StuckCount > 0 => Row(L.F("%lld 場沒辦法同步", cloud.StuckCount), L.T("重試"), cloud.RetrySkipped),
             _ => null,
         };
+    }
+
+    // MARK: 錄音在雲端
+
+    /// <summary>等著下載錄音的那場，現在下載不了的原因：連不上（離線、伺服器出錯）、這場下載失敗；正在下載是 null。有原因時不要一直轉圈（R152.4）</summary>
+    public static string? AudioProblem(CloudRecords cloud, long id) =>
+        cloud.Current is CloudRecords.Phase.Failed && cloud.Stopped is CloudRecords.StopReason.Connection ? L.T("要連上網路才能下載錄音")
+        : cloud.Current is CloudRecords.Phase.Failed && cloud.Stopped is CloudRecords.StopReason.Computer || cloud.AudioFailed(id) ? L.T("錄音下載失敗") : null;
+
+    /// <summary>下面那一列現在的樣子：變了才重畫（同步中一直有通知）</summary>
+    public static (bool Waiting, string? Problem) AudioState(AppHost host, long id) =>
+        host.Cloud.Status(id) is { AudioPending: true } ? (true, AudioProblem(host.Cloud, id)) : (false, null);
+
+    /// <summary>
+    /// 分享、匯出的視窗裡，錄音只在雲端時「錄音」底下那一列（R152.3、M§127，同 Mac 的 CloudAudioHint）：寫原因、可以先下載；
+    /// 下載中轉圈；下載不了的寫原因、可以再試一次。這個帳號沒登入、雲端紀錄沒打開時只說明。
+    /// clicked：按了之後（換成下載中的樣子）
+    /// </summary>
+    public static FrameworkElement AudioRow(AppHost host, long id, string reason, double size, Action clicked)
+    {
+        if (host.Cloud.Status(id) is not { } cloud) return Ui.Text(LocalAudio.NeedsSignIn, size, color: Ui.Secondary);
+        var problem = cloud.AudioPending ? AudioProblem(host.Cloud, id) : reason;
+        var text = Ui.Text(problem ?? L.T("正在從雲端下載錄音…"), size, color: Ui.Secondary);
+        if (problem is null)
+        {
+            text.VerticalAlignment = VerticalAlignment.Center;
+            var row = Ui.Split(new ProgressRing { Width = 14, Height = 14, IsActive = true, VerticalAlignment = VerticalAlignment.Center }, text);
+            row.MinHeight = 32;   // 同有按鈕的時候一樣高：按了「下載」，對話框不會跳一下
+            return row;
+        }
+        var button = Ui.Button(cloud.AudioPending ? L.T("再試一次") : L.T("下載"), () =>
+        {
+            if (cloud.AudioPending) host.Cloud.RetrySkipped();
+            else host.Controller.DownloadCloudAudio([id]);
+            clicked();
+        });
+        text.VerticalAlignment = button.VerticalAlignment = VerticalAlignment.Center;
+        // 說明從最左邊開始、放不下時換行（Ui.Bar 左邊空著的那一欄也佔間距，會比上面的說明往右）
+        return new BannerPanel(text, button, 8);
     }
 
     // MARK: 會議頁

@@ -286,10 +286,14 @@ public static partial class Dialogs
         // 還沒有會議紀錄（整理中或整理失敗）時，預設改匯出逐字稿
         var item = hasNotes ? ExportItem.Notes : ExportItem.Transcript;
         var hasMindMap = bundle.Notes is { IsEmpty: false };
-        var items = Enum.GetValues<ExportItem>().Where(i => (i != ExportItem.Audio || hasAudio) && (i != ExportItem.MindMap || hasMindMap)).ToList();
+        List<ExportItem> Items() => [.. Enum.GetValues<ExportItem>().Where(i => (i != ExportItem.Audio || hasAudio) && (i != ExportItem.MindMap || hasMindMap))];
+        var items = Items();
         if (initial is { } wanted && items.Contains(wanted)) item = wanted;
         var format = item.Formats()[0];
-        var itemBox = Sheet.Combo(Ui.Combo(items.Select(i => (i, i.Label())), item, _ => { }));
+        // 不用 Ui.Combo：它記著一開始的選項，錄音下載回來多了一項之後，選最後一項會超出範圍
+        var itemBox = Sheet.Combo(new ComboBox());
+        foreach (var i in items) itemBox.Items.Add(i.Label());
+        itemBox.SelectedIndex = items.IndexOf(item);
         var formatBox = Sheet.Combo(new ComboBox());
         var times = new CheckBox { Content = L.T("包含時間點"), IsChecked = true };
         var speakers = new CheckBox { Content = L.T("包含說話者"), IsChecked = true };
@@ -341,14 +345,55 @@ public static partial class Dialogs
         sheet.Form.Children.Add(Sheet.Pair(Sheet.Labeled(L.T("項目"), itemBox), Sheet.Labeled(L.T("格式"), formatBox)));
         sheet.Form.Children.Add(checks);
         sheet.Form.Children.Add(hint);
-        // 錄音只在雲端（本機只留最近的錄音，R152.3、M§127）：項目裡沒有「錄音」，寫原因、可以先下載
-        if (!hasAudio && host.Db.AudioInCloud(meetingId)) sheet.Form.Children.Add(CloudAudioRow(host, meetingId));
+        // 錄音只在雲端（本機只留最近的錄音，R152.3、M§127）：項目裡沒有「錄音」，寫原因、可以先下載；下載回來「錄音」就可以選（同分享視窗）
+        var audioRow = new StackPanel();
+        (bool Waiting, string? Problem) drawn = default;
+        void DrawAudio() => sheet.Repaint(audioRow, () =>
+        {
+            drawn = CloudRecordsUi.AudioState(host, meetingId);
+            audioRow.Children.Clear();
+            audioRow.Children.Add(CloudRecordsUi.AudioRow(host, meetingId, L.T("這場的錄音在雲端，下載回來才能匯出錄音"), 13, DrawAudio));
+        });
+        void AudioArrived()
+        {
+            if (hasAudio) return;
+            try { bundle = host.Controller.OutgoingBundle(meetingId); }
+            catch (AppController.ExportException) { return; }   // 這時候刪掉了
+            hasAudio = host.Paths.HasAudio(bundle.Meeting);
+            if (!hasAudio) return;
+            var chosen = item;
+            items = Items();
+            itemBox.Items.Insert(items.IndexOf(ExportItem.Audio), ExportItem.Audio.Label());
+            itemBox.SelectedIndex = items.IndexOf(chosen);
+            Sync();   // 封包的說明：變成有帶錄音
+            sheet.Repaint(audioRow, () => audioRow.Visibility = Visibility.Collapsed);
+        }
+        void AudioReplaced(long id) { if (id == meetingId) host.Post(AudioArrived); }
+        void CloudChanged() => host.Post(() => { if (!hasAudio && drawn != CloudRecordsUi.AudioState(host, meetingId)) DrawAudio(); });
+        var audioInCloud = !hasAudio && host.Db.AudioInCloud(meetingId);
+        if (audioInCloud)
+        {
+            sheet.Form.Children.Add(audioRow);
+            DrawAudio();
+            host.Controller.AudioReplaced += AudioReplaced;
+            host.Cloud.StateChanged += CloudChanged;
+            // 剛好在上面讀完、還沒接上的時候下載好
+            if (!host.Db.AudioInCloud(meetingId)) AudioArrived();
+        }
         sheet.Form.Children.Add(Sheet.Buttons(share, Sheet.Pill(L.T("取消"), click: sheet.Cancel), save));
         sheet.Submit = () => { action = 1; sheet.Close(); };
         sheet.Primary = save;
         // 焦點在「存檔…」：Enter 直接存檔（同 Mac 的 .defaultAction）；選單式的欄位有焦點時 Enter 是打開它
         sheet.Focus = save;
-        await sheet.Show();
+        try { await sheet.Show(); }
+        finally
+        {
+            if (audioInCloud)
+            {
+                host.Controller.AudioReplaced -= AudioReplaced;
+                host.Cloud.StateChanged -= CloudChanged;
+            }
+        }
         if (action == 0) return;
         var filename = AppController.SuggestedFilename(item, format, bundle.Meeting);
         var withTimes = times.IsChecked == true;
@@ -397,23 +442,6 @@ public static partial class Dialogs
     }
 
     static string ExportBusy(string running) => L.F("正在匯出 %@，完成或取消後再匯出。", running);
-
-    /// <summary>匯出視窗裡「這場的錄音在雲端」那一列：按「下載」開始下載（按了就停用）；這個帳號沒登入、雲端紀錄沒打開時只說明</summary>
-    static FrameworkElement CloudAudioRow(AppHost host, long meetingId)
-    {
-        if (host.Cloud.Status(meetingId) is null) return Ui.Text(LocalAudio.NeedsSignIn, 13, color: Ui.Secondary);
-        var text = Ui.Text(L.T("這場的錄音在雲端，下載回來才能匯出錄音"), 13, color: Ui.Secondary);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        Button? download = null;
-        download = Ui.Button(L.T("下載"), () =>
-        {
-            Ui.Busy(download!, true);
-            host.Controller.DownloadCloudAudio([meetingId]);
-        });
-        download.VerticalAlignment = VerticalAlignment.Center;
-        // 文字放中間那欄：英文比較長，視窗寬度放不下時換行
-        return Ui.Bar(null, text, download);
-    }
 
     // MARK: 重新辨識說話者（M§23.4、R22）
 

@@ -80,7 +80,7 @@ struct RemoteRecord {
     }
 }
 
-/// 遠端的這一筆暫時拿不到（剛好在換錄音、內容）：這一筆這一輪略過、不算失敗，下一輪再來
+/// 遠端的這一筆暫時拿不到（剛好在換錄音、內容，別台剛好又存了一版）：這一筆這一輪略過、不算失敗，下一輪再來
 struct RecordsRemoteNotReady: Error {}
 
 // MARK: - 登入的伺服器（§117，原本 CloudRecords 裡的呼叫搬過來，行為不變）
@@ -226,7 +226,10 @@ struct ServerRecordsRemote: RecordsRemote {
                 throw EnterpriseServer.failure(data, response)
             }
             stalled = offset > before ? 0 : stalled + 1
-            if stalled >= 3 { throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: "") }
+            if stalled >= 3 {
+                throw EnterpriseServer.Failure.server(kind: "upload_stalled", message: EnterpriseServer.named(String(localized: "會議一直沒辦法完整傳到企業伺服器"),
+                                                                                                              cloud: String(localized: "會議上傳沒有完成，請稍後再試")))
+            }
         }
     }
 
@@ -246,6 +249,7 @@ struct ServerRecordsRemote: RecordsRemote {
             let end = offset + Int64(EnterpriseShares.chunkSize) - 1
             let (data, response) = try await call("GET", "\(path)?revision=\(revision)", headers: ["Range": "bytes=\(offset)-\(end)"],
                                                          timeout: 300)
+            if response.statusCode == 409 { throw RecordsRemoteNotReady() }   // 別台剛好又存了一版：下一輪先拉下來
             guard response.statusCode == 200 || response.statusCode == 206 else { throw EnterpriseServer.failure(data, response) }
             try handle.write(contentsOf: data)
             offset += Int64(data.count)
@@ -256,7 +260,7 @@ struct ServerRecordsRemote: RecordsRemote {
         }
         try handle.close()
         if let expectedSha, try await Task.detached(operation: { try CloudAudio.sha256(file) }).value != expectedSha {
-            throw EnterpriseServer.Failure.server(kind: "bad_download", message: "")
+            throw EnterpriseServer.Failure.server(kind: "bad_download", message: String(localized: "下載的檔案不完整"))
         }
         finished = true
         return file

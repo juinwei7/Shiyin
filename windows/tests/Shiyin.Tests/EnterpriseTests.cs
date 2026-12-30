@@ -28,6 +28,8 @@ public sealed partial class EnterpriseTests : IDisposable
         public string? Challenge;
         public string Refresh = "refresh-1";
         public string Access = "access-1";
+        /// <summary>登入的是誰（換帳號時改）</summary>
+        public string Email = "amy@example.com";
         public int AccessExpiresIn = 3600;
         public bool RejectRefresh;
         /// <summary>收到換 token 的要求、還沒回之前</summary>
@@ -199,7 +201,7 @@ public sealed partial class EnterpriseTests : IDisposable
                     await Json(c, 200, new JsonObject
                     {
                         ["access_token"] = Access, ["expires_in"] = AccessExpiresIn, ["refresh_token"] = Refresh,
-                        ["user"] = new JsonObject { ["email"] = "amy@example.com", ["name"] = "Amy" },
+                        ["user"] = new JsonObject { ["email"] = Email, ["name"] = "Amy" },
                     });
                     return;
                 }

@@ -439,6 +439,41 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(id, account: icloud)?.dirty, 1)
     }
 
+    /// 兩邊都在等錄音、iCloud 又套用了別台剪過的版本（design §124.7）：現在的逐字稿配的是 iCloud 那一份，雲端紀錄等的是剪之前的，
+    /// 先不下載；iCloud 的下載好就不用等了。另一邊沒打開、等的是同一份、這一邊沒有還沒傳的修改時照樣下載
+    func testDownloadsTheRecordingOfTheAppliedVersion() throws {
+        let db = try makeDatabase()
+        let id = try insertMeeting(db)
+        let icloud = "icloud _abc"
+        func yields(_ side: String, to others: [String]) throws -> Bool {
+            CloudRecords.yieldsAudio(try XCTUnwrap(db.cloudMeeting(id, account: side)), to: others, db: db)
+        }
+        func applyFromICloud(_ notes: String, sha: String) throws {
+            try db.transaction {
+                try db.updateUserNotes(id, notes)
+                try db.markCloudSynced(id, account: icloud, cloudId: "i1", revision: 2, audioSha: sha, audioLocal: AppDatabase.cloudAudioPending)
+            }
+        }
+        try db.markCloudSynced(id, account: account, cloudId: "c1", revision: 1, audioSha: "full", audioLocal: AppDatabase.cloudAudioPending)
+        XCTAssertFalse(try yields(account, to: [icloud]))
+        // 使用者自己改了字、iCloud 沒在等：照樣下載（傳不上去的那場，錄音也要來）
+        try db.updateUserNotes(id, "這台改的")
+        XCTAssertFalse(try yields(account, to: [icloud]))
+
+        try applyFromICloud("iPhone 剪過的", sha: "cut")
+        XCTAssertTrue(try yields(account, to: [icloud]))
+        XCTAssertFalse(try yields(icloud, to: [account]))
+        XCTAssertFalse(try yields(account, to: []))
+        try db.setCloudAudioFile(id, file: "\(id).m4a", account: icloud, cloudId: "i1", revision: 2, sha: "cut", local: "3:4")
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.audioPending, false)
+        XCTAssertEqual(try db.cloudMeeting(id, account: account)?.dirty, 1)
+
+        // 兩邊等的是同一份：哪一邊先下載都一樣
+        try db.markCloudSynced(id, account: account, cloudId: "c1", revision: 3, audioSha: "same", audioLocal: AppDatabase.cloudAudioPending)
+        try applyFromICloud("iPhone 又改了", sha: "same")
+        XCTAssertFalse(try yields(account, to: [icloud]))
+    }
+
     /// 別台剪過的錄音還在等下載、或這台的只留在雲端時還原（design §117.4）：放回來的是這台自己的錄音，每個帳號都不用雲端那一份了、
     /// 跟著這次的修改傳上去；編輯前的錄音不在了，沒有東西可以放回來的照舊。
     /// 按還原時正在上傳的，傳完也不能把開始時的「等著下載」寫回來（下一輪會把剛還原的原始錄音換掉）
@@ -551,16 +586,59 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeetingsToPush(icloud), [])
     }
 
-    /// 整輪停下來的錯誤（design §117.3、§124.3）：連線、伺服器、iCloud 暫時的問題不算哪一場的錯；解不開、格式錯才是那一場的
+    /// 錯誤是誰的（design §117.3、§124.3）：登入、取消、iCloud 暫時的問題每一場都一樣，整輪停；斷線、逾時要再問一次伺服器；
+    /// 伺服器回的錯誤、解不開、格式錯是那一場的，其他場照做
     func testWhichErrorsStopTheRound() {
-        XCTAssertTrue(CloudRecords.stopsRound(URLError(.notConnectedToInternet)))
-        XCTAssertTrue(CloudRecords.stopsRound(CancellationError()))
-        for code in [CKError.Code.networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy] {
-            XCTAssertTrue(CloudRecords.stopsRound(CKError(code)), "\(code)")
+        for failure in [EnterpriseServer.Failure.loginExpired, .forbidden(""), .denied(""), .cancelled, .untrusted, .invalidURL, .notShiyin, .appTooOld, .serverTooOld] {
+            XCTAssertEqual(CloudRecords.scope(failure), .round, "\(failure)")
         }
-        XCTAssertFalse(CloudRecords.stopsRound(CKError(.invalidArguments)))
-        XCTAssertFalse(CloudRecords.stopsRound(RecordCrypto.BadFile()))
-        XCTAssertFalse(CloudRecords.stopsRound(CocoaError(.fileReadCorruptFile)))
+        XCTAssertEqual(CloudRecords.scope(URLError(.notConnectedToInternet)), .round)
+        XCTAssertEqual(CloudRecords.scope(CancellationError()), .round)
+        for code in [CKError.Code.networkUnavailable, .networkFailure, .serviceUnavailable, .requestRateLimited, .zoneBusy] {
+            XCTAssertEqual(CloudRecords.scope(CKError(code)), .round, "\(code)")
+        }
+        XCTAssertEqual(CloudRecords.scope(EnterpriseServer.Failure.unreachable("")), .connection)
+        XCTAssertEqual(CloudRecords.scope(EnterpriseServer.Failure.server(kind: "server_error", message: "")), .meeting)
+        // 公司伺服器的授權到期：誰的都不收，上傳馬上停（round 接著下載錄音，最後寫原因）
+        XCTAssertEqual(CloudRecords.scope(EnterpriseServer.Failure.server(kind: "license_required", message: "")), .round)
+        XCTAssertTrue(CloudRecords.refusesUploads(EnterpriseServer.Failure.server(kind: "license_required", message: "")))
+        for error: Error in [EnterpriseServer.Failure.server(kind: "busy", message: ""), EnterpriseServer.Failure.loginExpired, URLError(.timedOut)] {
+            XCTAssertFalse(CloudRecords.refusesUploads(error), "\(error)")
+        }
+        XCTAssertEqual(CloudRecords.scope(EnterpriseServer.Failure.badResponse), .meeting)
+        XCTAssertEqual(CloudRecords.scope(CKError(.invalidArguments)), .meeting)
+        XCTAssertEqual(CloudRecords.scope(RecordCrypto.BadFile()), .meeting)
+        XCTAssertEqual(CloudRecords.scope(CocoaError(.fileReadCorruptFile)), .meeting)
+    }
+
+    /// 磁碟滿了、資料庫整個讀寫不了、iCloud 的金鑰讀不到（design §117.3）：不是哪一場的問題，整輪停、照實說，不會一場一場都變成不再試。
+    /// 只有那一筆寫不進資料庫、只有那個檔案讀不到的是那一場的
+    func testComputerTroubleIsNotOneMeetingsFault() {
+        let whole: [Error] = [DatabaseError(resultCode: .SQLITE_FULL), DatabaseError(resultCode: .SQLITE_IOERR), DatabaseError(resultCode: .SQLITE_BUSY),
+                              CocoaError(.fileWriteOutOfSpace), POSIXError(.ENOSPC), AVError(.diskFull), CloudKitRecordsRemote.KeyLost()]
+        for error in whole {
+            XCTAssertTrue(CloudRecords.computerTrouble(error), "\(error)")
+            XCTAssertEqual(CloudRecords.scope(error), .round, "\(error)")
+        }
+        // 系統丟的是 NSError
+        XCTAssertTrue(CloudRecords.computerTrouble(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)))
+        XCTAssertTrue(CloudRecords.computerTrouble(NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))))
+        // CORRUPT_VTAB 是搜尋的索引壞了：只有那一場寫不進去
+        for error: Error in [DatabaseError(resultCode: .SQLITE_CONSTRAINT), DatabaseError(resultCode: .SQLITE_CORRUPT_VTAB), CocoaError(.fileWriteNoPermission),
+                             CocoaError(.fileNoSuchFile), AVError(.fileFormatNotRecognized)] {
+            XCTAssertFalse(CloudRecords.computerTrouble(error), "\(error)")
+            XCTAssertEqual(CloudRecords.scope(error), .meeting, "\(error)")
+        }
+        XCTAssertFalse(CloudRecords.computerTrouble(EnterpriseServer.Failure.unreachable("")))   // 連不上的不是這台電腦的問題
+    }
+
+    /// 哪些每一輪都再試、哪些三次之後就不再試（design §117.3）：雲端的檔案本身壞了，不要每 5 分鐘重新下載一次
+    func testWhichErrorsAreWorthRetrying() {
+        XCTAssertTrue(CloudRecords.worthRetrying(EnterpriseServer.Failure.server(kind: "server_error", message: "")))
+        XCTAssertTrue(CloudRecords.worthRetrying(EnterpriseServer.Failure.unreachable("")))
+        XCTAssertFalse(CloudRecords.worthRetrying(EnterpriseServer.Failure.server(kind: "bad_download", message: "")))
+        XCTAssertFalse(CloudRecords.worthRetrying(RecordCrypto.BadFile()))
+        XCTAssertFalse(CloudRecords.worthRetrying(CocoaError(.fileReadCorruptFile)))
     }
 
     /// 同一場在兩邊用同一個雲端 id（design §124.7）：先推的那邊給的 id，另一邊推的時候沿用；拉到別的帳號已有的 id 認得出是哪一場；
@@ -658,6 +736,19 @@ final class CloudRecordsTests: ShiyinTestCase {
         XCTAssertEqual(try db.cloudMeeting(c, account: icloud)?.audioLocal, "3:4")
         XCTAssertNil(try db.cloudMeeting(c, account: account)?.audioLocal)
         XCTAssertEqual(try db.cloudMeeting(c, account: account)?.dirty, 1)
+        // 另一邊的錄音只留在雲端（本機只留最近的錄音）：換過的一樣傳過去，同一份的記成有了。還記成只在雲端的話，
+        // 要編輯時會說「錄音在雲端」，把那邊舊的下載回來蓋掉剪過的這份
+        for (sha, local, dirty) in [("old", nil, 1), ("cut", "3:4", 0)] as [(String, String?, Int)] {
+            let id = try insertMeeting(db)
+            try db.markCloudSynced(id, account: account, cloudId: "s\(id)", revision: 1, audioSha: sha, audioLocal: AppDatabase.cloudAudioOffloaded)
+            try db.markCloudSynced(id, account: icloud, cloudId: "i\(id)", revision: 2, audioSha: "cut", audioLocal: AppDatabase.cloudAudioPending)
+            try db.setCloudAudioFile(id, file: "\(id).m4a", account: icloud, cloudId: "i\(id)", revision: 2, sha: "cut", local: "3:4")
+            let link = try XCTUnwrap(db.cloudMeeting(id, account: account))
+            XCTAssertEqual(link.audioLocal, local)
+            XCTAssertEqual(link.dirty, dirty)
+            XCTAssertFalse(try db.audioInCloud(id))
+            XCTAssertFalse(try db.requestCloudAudio([id]))
+        }
     }
 
     /// 下載錄音的這幾分鐘使用者改了這場：錄音放好，那次的修改還是要上傳（2026-12-22 code review：原本整個標成同步好）

@@ -191,8 +191,9 @@ public sealed partial class AppDatabase
         db.Execute("UPDATE meetings SET audio_file = ?, audio_used_at = ? WHERE id = ?", file, Clock.Now(), id);
         db.Execute("UPDATE meetings SET cloud_version = ? WHERE id = ?", version, id);
         db.Execute("UPDATE meetings SET cloud_edited_at = ? WHERE id = ?", editedAt, id);
-        // 別的帳號也在等錄音：現在這份就是，跟著內容傳過去（還記成等著下載的話會沿用那邊舊的）
-        db.Execute("UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND account <> ? AND audio_local = ?", id, account, CloudAudioPending);
+        // 別的帳號也在等錄音，或錄音只留在那邊的雲端：現在這份就是，跟著內容傳過去。還記著的話會沿用那邊舊的，
+        // 之後要編輯、重新轉錄時再把舊的下載回來、蓋掉這一份
+        db.Execute("UPDATE cloud_links SET audio_local = NULL WHERE meeting_id = ? AND account <> ? AND audio_local IN (?, ?)", id, account, CloudAudioPending, CloudAudioOffloaded);
         foreach (var (other, dirty) in before)
             db.Execute("UPDATE cloud_links SET audio_local = ?, dirty = ? WHERE meeting_id = ? AND account = ?", local, dirty, id, other);
         db.Execute("""

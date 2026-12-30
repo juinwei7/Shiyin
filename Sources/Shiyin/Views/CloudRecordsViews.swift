@@ -35,6 +35,7 @@ struct CloudRecordsSettings: View {
                     Text(CloudRecordsText.status(cloud)).multilineTextAlignment(.trailing)
                 }
             }
+            CloudStuckRow(cloud: cloud)
             // 打開之後方案降回沒有空間的：新的不再上傳，雲端上的留到哪一天寫出來
             if noPlan {
                 HStack(spacing: 10) {
@@ -109,6 +110,14 @@ enum CloudRecordsText {
         return parts.joined(separator: "・")  // l10n-skip
     }
 
+    /// 有幾場失敗、其他的都好了（側欄的「N 場沒辦法同步」）：連原因一起寫。整輪失敗、空間滿了的 status 已經寫了
+    @MainActor static func stuck(_ cloud: CloudRecords) -> String? {
+        if case .failed = cloud.phase { return nil }
+        guard cloud.stuckCount > 0, !cloud.isFull else { return nil }
+        return cloud.stuckReason.isEmpty ? String(localized: "\(cloud.stuckCount) 場沒辦法同步")
+            : String(localized: "\(cloud.stuckCount) 場沒辦法同步：\(cloud.stuckReason)")
+    }
+
     static func bytes(_ value: Int64) -> String { ByteCountFormatter.string(fromByteCount: value, countStyle: .file) }
 
     /// 把幾句接成一段：中文直接接，英文中間空一格（兩句各自翻譯後再接）
@@ -138,6 +147,21 @@ enum CloudRecordsText {
     static func when(_ date: Date) -> String {
         Date().timeIntervalSince(date) < 60 ? String(localized: "剛剛")
             : RelativeDateTimeFormatter().localizedString(for: date, relativeTo: Date())
+    }
+}
+
+/// 設定的「狀態」下面：有幾場沒辦法同步、為什麼、重試（R144.5；雲端紀錄、iCloud 共用）
+struct CloudStuckRow: View {
+    let cloud: CloudRecords
+
+    var body: some View {
+        if let text = CloudRecordsText.stuck(cloud) {
+            HStack(spacing: 10) {
+                Text(text).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("重試") { cloud.retrySkipped() }
+            }
+        }
     }
 }
 
@@ -198,9 +222,10 @@ struct CloudEnableSheet: View {
 /// 會議頁播放條的位置：這場的錄音還在從 iCloud、雲端紀錄下載（design §117.3、§124.3；2026-12-02 使用者問「介面上會提示嗎？」）
 struct CloudAudioDownloading: View {
     let cloud: CloudRecords
+    let meetingId: Int64
 
     var body: some View {
-        CloudAudioProgress(cloud: cloud)
+        CloudAudioProgress(cloud: cloud, meetingId: meetingId)
             .font(.callout)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
@@ -219,7 +244,7 @@ struct CloudAudioHint: View {
         if let meetingId, let detail = model.detail, detail.meeting.id == meetingId, detail.audioInCloud || detail.audioOutdated {
             Group {
                 if let cloud = CloudRecords.downloadingAudio(meetingId) {
-                    CloudAudioProgress(cloud: cloud)
+                    CloudAudioProgress(cloud: cloud, meetingId: meetingId)
                 } else if CloudRecords.anyStatus(meetingId).isEmpty {
                     Text(CloudRecordsText.audioNeedsSignIn).foregroundStyle(.secondary)   // 沒登入、同步沒打開：按了也下載不到
                 } else {
@@ -237,13 +262,22 @@ struct CloudAudioHint: View {
 /// 錄音下載中的一行：會議頁播放條的位置、分享和匯出的視窗共用
 private struct CloudAudioProgress: View {
     let cloud: CloudRecords
+    let meetingId: Int64
+
+    /// 現在下載不了的原因：連不上（離線、伺服器出錯）、這場下載失敗、這台電腦的問題（磁碟滿了）；正在下載是 nil
+    private var problem: String? {
+        if case .failed = cloud.phase, cloud.stopped != .uploads {
+            return cloud.stopped == .computer ? String(localized: "錄音下載失敗") : String(localized: "要連上網路才能下載錄音")
+        }
+        return cloud.audioFailed(meetingId) ? String(localized: "錄音下載失敗") : nil
+    }
 
     var body: some View {
         HStack(spacing: 8) {
-            if case .failed = cloud.phase {
-                // 連不上（離線、伺服器出錯）：不要一直轉圈（R152.4）
+            if let problem {
+                // 不要一直轉圈（R152.4）
                 Image(systemName: "exclamationmark.icloud").foregroundStyle(.secondary)
-                Text("要連上網路才能下載錄音").foregroundStyle(.secondary)
+                Text(problem).foregroundStyle(.secondary)
                 Button("再試一次") { cloud.retrySkipped() }
             } else {
                 ProgressView().controlSize(.small)
@@ -352,9 +386,9 @@ private struct CloudChannelStatus: View {
                     Task { await cloud.sync() }
                 }
             case .idle:
-                if cloud.skipped.count + cloud.skippedRemote.count > 0 {
-                    // 一直失敗、跳過的（封包打不開、錄音轉不了，design §117.3）
-                    row(icon: "exclamationmark.icloud", text: labeledText(String(localized: "\(cloud.skipped.count + cloud.skippedRemote.count) 場沒辦法同步")),
+                if cloud.stuckCount > 0 {
+                    // 有幾場失敗、其他的都好了（伺服器上的檔案壞了、封包打不開、錄音轉不了，design §117.3）
+                    row(icon: "exclamationmark.icloud", text: labeledText(String(localized: "\(cloud.stuckCount) 場沒辦法同步")),
                         action: String(localized: "重試")) { cloud.retrySkipped() }
                 }
             }

@@ -32,9 +32,9 @@ struct MeetingDetailView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 // 換會議時重新建立：議題帶滑過時開著的卡片是這場的
                 if detail.meeting.hasAudio { PlayerBar(detail: shown).id(detail.meeting.id) }
-                else if let cloud = CloudRecords.downloadingAudio(detail.meeting.id) {
+                else if let id = detail.meeting.id, let cloud = CloudRecords.downloadingAudio(id) {
                     // 錄音還在從雲端下載：打開時馬上同步一輪（這場排最前面），下載好就換成播放條（design §117.3）
-                    CloudAudioDownloading(cloud: cloud)
+                    CloudAudioDownloading(cloud: cloud, meetingId: id)
                         .task(id: detail.meeting.id) { await cloud.sync() }
                 } else if detail.audioInCloud {
                     // 這台沒有留錄音（本機只留最近的錄音，R152）：按「下載」再拉回來

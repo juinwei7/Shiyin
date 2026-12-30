@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Data.Sqlite;
 using Shiyin.Data;
 using Shiyin.IO;
 using Shiyin.Localization;
@@ -41,7 +42,6 @@ public sealed class CloudRecords
     readonly SemaphoreSlim one = new(1, 1);
     CancellationTokenSource? soon;
     CancellationTokenSource? loop;
-    readonly Dictionary<long, int> failures = [];
     /// <summary>推的時候別台先存了、已經再拉過一次的（同一場只多跑一次，M§117.4）；這一輪有新的就再拉、再推</summary>
     readonly HashSet<long> retried = [];
     bool pushConflicts;
@@ -66,15 +66,29 @@ public sealed class CloudRecords
     AppDatabase Db => controller.Db;
 
     public Phase Current { get; private set; } = new Phase.Idle();
+    /// <summary>
+    /// 上一輪為什麼停下來（Phase.Failed 的時候看），會議頁照它寫等著下載的錄音怎麼了：連不上、登入失效（Connection），
+    /// 這台電腦的問題（Computer，ComputerTrouble），只是不收新的、錄音照樣下載（Uploads，RefusesUploads）
+    /// </summary>
+    public enum StopReason { Connection, Computer, Uploads }
+    public StopReason Stopped { get; private set; }
     public (int Synced, int Pending) Counts { get; private set; }
     public Usage? CloudUsage { get; private set; }
     public DateTimeOffset? LastSynced { get; private set; }
-    /// <summary>一直失敗、跳過的會議（側欄列出來）：上傳的是這台的 id，下載的是雲端的 id</summary>
-    public HashSet<long> Skipped { get; } = [];
-    public HashSet<string> SkippedRemote { get; } = [];
-    readonly Dictionary<string, int> remoteFailures = [];
+    /// <summary>上一次試是失敗的那幾場、不再試的：其他場照常同步（M§117.3）。推、下載錄音記的是這台的 id，拉、刪除是雲端的 id</summary>
+    internal RoundFailures Failures { get; } = new();
+    /// <summary>Failures 記的是哪個帳號的</summary>
+    string? failedAccount;
+    /// <summary>有幾場沒辦法同步（側欄）</summary>
+    public int StuckCount => Failures.Count;
+    /// <summary>最近一次失敗的原因（設定頁跟場數一起寫）</summary>
+    public string StuckReason => Failures.Reason;
+    /// <summary>這場的錄音上次沒下載成功（其他場照常）：會議頁、分享和匯出的視窗不要一直轉圈</summary>
+    public bool AudioFailed(long id) => Failures.Contains(RoundFailures.Stage.Audio, $"{id}");
     /// <summary>狀態變了（任何執行緒，畫面要 Post）</summary>
     public event Action? StateChanged;
+    /// <summary>上一次通知畫面時的階段、沒辦法同步的場數（Notify）</summary>
+    (Phase Phase, int Stuck) shown = (new Phase.Idle(), 0);
     /// <summary>畫面上正在看的那場（錄音先下載它）</summary>
     public Func<long?>? Selected { get; set; }
     /// <summary>這場的編輯器開著嗎（會議紀錄的編輯器、逐字稿改一段、編輯會議的畫面；主視窗回答）：開著時別台的版本先不套用（M§117.3）</summary>
@@ -158,27 +172,26 @@ public sealed class CloudRecords
 
     // MARK: 開關（R144.1、R144.8）
 
-    /// <summary>all：這台現有的也存上去；否則只存之後建的</summary>
-    /// <summary>側欄的「重試」：跳過的那幾場再試一次（下載的從頭拉變更）</summary>
+    /// <summary>側欄、設定頁的「重試」，會議頁的「再試一次」：不再試的那幾場也再試（下載的從頭拉變更）</summary>
     public void RetrySkipped()
     {
-        ClearSkipped();
+        ClearFailures();
         _ = Task.Run(Sync);
     }
 
-    void ClearSkipped()
+    void ClearFailures()
     {
-        Skipped.Clear();
-        SkippedRemote.Clear();
-        failures.Clear();
-        remoteFailures.Clear();
+        if (Failures.Count == 0) return;
+        Failures.Clear();
+        Notify();   // 按了馬上換成「正在從雲端下載錄音…」，側欄的「N 場沒辦法同步」收起來
     }
 
+    /// <summary>all：這台現有的也存上去；否則只存之後建的</summary>
     public void Enable(bool all)
     {
         if (Account is not { } account) return;
         Db.EnableCloud(account, all ? null : Clock.Now());
-        ClearSkipped();
+        ClearFailures();
         RefreshCounts();
         _ = Task.Run(Sync);
     }
@@ -246,7 +259,24 @@ public sealed class CloudRecords
                 && current.All(p => statuses.TryGetValue(p.Key, out var old) && old == p.Value)) return;
             (Enabled, Counts, statuses) = (enabled, counts, current);
         }
+        Notify();
+    }
+
+    /// <summary>通知畫面，記下這次給它看的是什麼</summary>
+    void Notify()
+    {
+        lock (gate) shown = (Current, StuckCount);
         StateChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// 階段、沒辦法同步的場數跟畫面上次看到的不一樣：再通知一次（側欄的「沒有同步成功」「N 場沒辦法同步」、會議頁的「要連上網路才能下載錄音」，M§127）。
+    /// 跟畫面看到的比，不是跟這一輪開始時比：都是閒著、中間寫過「同步中」的，也要通知才會收起來
+    /// </summary>
+    void NotifyIfChanged()
+    {
+        lock (gate) if (shown == (Current, StuckCount)) return;
+        Notify();
     }
 
     /// <summary>這場的同步狀態（畫面用）：雲端紀錄打開、這場算這個帳號的才有</summary>
@@ -306,7 +336,6 @@ public sealed class CloudRecords
     {
         if (Account is null || !Enabled) return;
         await one.WaitAsync();
-        var before = Current;
         try
         {
             // 排隊的時候登出、關掉了
@@ -320,17 +349,15 @@ public sealed class CloudRecords
         catch (Exception e) when (e is not OutOfMemoryException)
         {
             Log.Error($"cloud sync failed: {Describe(e)}");
-            // 伺服器的錯誤（EnterpriseException）已經照雲端、公司寫好；伺服器的回應解不開，拾音雲端用中性的說法（R164）；
-            // 這台電腦上的錯誤（磁碟、資料庫、金鑰）照實說，不是雲端的問題、再試也不會好（同 Mac）
-            Current = new Phase.Failed(e is JsonException ? server.Named(e.Message, ServerNames.CloudBusy) : e.Message);
+            Stopped = RefusesUploads(e) ? StopReason.Uploads : ComputerTrouble(e) ? StopReason.Computer : StopReason.Connection;
+            Current = new Phase.Failed(Explain(e));
         }
         finally
         {
             one.Release();
+            // RefreshCounts 只看開關、場數、每場的狀態
             RefreshCounts();
-            // 沒同步成功、又好了：RefreshCounts 只看開關、場數、每場的狀態，階段變了另外通知
-            // （側欄的「沒有同步成功」、會議頁的「要連上網路才能下載錄音」，M§127）
-            if (Current != before) StateChanged?.Invoke();
+            NotifyIfChanged();
             // 共用資料夾的清單可能是舊的、推的時候不是成員了：馬上再一輪（M§126.2）
             if (again)
             {
@@ -345,9 +372,18 @@ public sealed class CloudRecords
 
     static string Describe(Exception e) => e is EnterpriseException ee ? $"{ee.Kind} {ee.ServerKind}" : e.GetType().Name;
 
+    /// <summary>
+    /// 給使用者看的原因。伺服器的錯誤（EnterpriseException）已經照雲端、公司寫好；伺服器的回應解不開，拾音雲端用中性的說法（R164）；
+    /// 這台電腦上的錯誤（磁碟、資料庫、金鑰）照實說，不是雲端的問題、再試也不會好（同 Mac）
+    /// </summary>
+    string Explain(Exception e) => e is JsonException ? server.Named(e.Message, ServerNames.CloudBusy) : e.Message;
+
     async Task Round(string account)
     {
         if (Db.CloudStateOf(account) is not { EnabledAt: { } since }) return;
+        // 換了帳號：上一個帳號沒辦法同步的那幾場不算這個帳號的
+        if (failedAccount != account) ClearFailures();
+        failedAccount = account;
         Db.RestartCloudUploads(account);
         Db.AssignCloudMeetings(account, since);
         // v27 之前記的衝突：清掉、從頭拉一次，照時間重新比（M§117.4）
@@ -359,29 +395,95 @@ public sealed class CloudRecords
         await PullShared(account);
         await PullFolders(account);
         await Pull(account);
-        await PushFolders(account);
-        await Push(account);
-        // 推的時候別台先存了（M§117.4）：馬上再拉一次、比時間、再推（同一場只多跑一次）
-        if (pushConflicts)
+        // 拉得到變更就是連上了：上一輪「沒有同步成功」的字先拿掉，會議頁接著寫「正在從雲端下載錄音…」
+        if (Current is Phase.Failed) SetPhase(new Phase.Idle());
+        // 送上去的兩段：伺服器不收新的（授權到期）時錄音照樣下載，這一輪最後照實說
+        EnterpriseException? refused = null;
+        try
         {
-            pushConflicts = false;
-            await Pull(account);
+            await PushFolders(account);
             await Push(account);
+            // 推的時候別台先存了（M§117.4）：馬上再拉一次、比時間、再推（同一場只多跑一次）
+            if (pushConflicts)
+            {
+                pushConflicts = false;
+                await Pull(account);
+                await Push(account);
+            }
         }
+        catch (EnterpriseException e) when (RefusesUploads(e)) { refused = e; }
         await DownloadAudio(account);
         await RefreshUsage();
+        if (refused is not null) throw refused;
     }
+
+    /// <summary>
+    /// 這個錯誤要整輪停下來嗎（M§117.3，同 Mac 的 stopsRound）。登入失效、帳號被停用、伺服器不收新的（RefusesUploads）、
+    /// 這台電腦整個的問題（ComputerTrouble）：每一場都一樣，停。
+    /// 連線斷了、逾時：先問一次用量，問不到就是網路的問題，停（不要一場一場等到逾時）；問得到就只是那一場的。
+    /// 伺服器回的錯誤（那一場的檔案壞了）、這台電腦上的錯誤（封包打不開、檔案寫不進來）：那一場的，其他場照做
+    /// </summary>
+    async Task<bool> StopsRound(Exception e) => e switch
+    {
+        EnterpriseException { Kind: EnterpriseFailure.Server } => RefusesUploads(e),
+        EnterpriseException { Kind: EnterpriseFailure.Unreachable } or HttpRequestException => !await RefreshUsage(),
+        EnterpriseException => true,
+        _ => ComputerTrouble(e),
+    };
+
+    /// <summary>公司伺服器的授權到期（402 license_required）：誰的都不收，不用一場一場打包去試。拉、下載伺服器照常給</summary>
+    public static bool RefusesUploads(Exception e) => e is EnterpriseException { ServerKind: "license_required" };
+
+    /// <summary>
+    /// 磁碟滿了、資料庫整個讀寫不了：不是哪一場的問題。停下來、照實說（Phase.Failed 的說明），空出空間之後下一輪自己接著做，不會一場一場都變成不再試。
+    /// 只有那一筆寫不進資料庫的（違反限制、搜尋的索引壞了）是那一場的
+    /// </summary>
+    public static bool ComputerTrouble(Exception e) => e switch
+    {
+        // SQLite 的 BUSY、LOCKED、READONLY、IOERR、CORRUPT（267 是 CORRUPT_VTAB：搜尋的索引）、FULL、CANTOPEN、NOTADB
+        SqliteException sqlite => sqlite.SqliteErrorCode is 5 or 6 or 8 or 10 or 11 or 13 or 14 or 26 && sqlite.SqliteExtendedErrorCode != 267,
+        // Windows 的 ERROR_DISK_FULL、ERROR_HANDLE_DISK_FULL：寫檔是 IOException，轉 AAC 是 COMException
+        _ => e.HResult is unchecked((int)0x80070070) or unchecked((int)0x80070027),
+    };
+
+    /// <summary>
+    /// 某一場失敗了：記下來。true 是接著做下一場，false 是這一段連三場都失敗、這一輪不再試。
+    /// 再試有用的（WorthRetrying）每一輪都再試；其他的三次之後不再試，到重開拾音或按「重試」
+    /// </summary>
+    bool CarryOn(RoundFailures.Stage stage, string id, Exception e)
+    {
+        Log.Error($"cloud {stage} failed for one meeting: {Describe(e)}");
+        var more = Failures.Failed(stage, id, WorthRetrying(e), Explain(e));
+        Notify();   // 會議頁馬上寫「錄音下載失敗」，不用等其他場都下載完
+        return more;
+    }
+
+    /// <summary>
+    /// 下一輪再試可能就好了：伺服器、連線的問題。這台電腦上的錯誤、下載下來內容對不上的（雲端的檔案本身壞了）再試多半一樣，
+    /// 錄音一小時約 29 MB，不要每 5 分鐘重新下載一次
+    /// </summary>
+    static bool WorthRetrying(Exception e) => e is HttpRequestException or EnterpriseException { ServerKind: not "bad_download" };
 
     // MARK: 刪除
 
     async Task PushDeletes(string account)
     {
-        foreach (var (cloudId, baseRevision) in Db.CloudDeletes(account))
+        foreach (var (cloudId, baseRevision) in Failures.Begin(RoundFailures.Stage.Delete, Db.CloudDeletes(account), d => d.CloudId))
         {
-            var response = await Call(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={baseRevision}");
-            // 409：刪之前別台又改了，下一輪拉下來當成新的一場（不默默丟掉別台的修改）
-            if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            try
+            {
+                var response = await Call(HttpMethod.Delete, $"api/v1/records/{cloudId}?baseRevision={baseRevision}");
+                // 409：刪之前別台又改了，下一輪拉下來當成新的一場（不默默丟掉別台的修改）
+                if (response.Status is not (200 or 404 or 409)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
+            }
+            catch (EnterpriseException e)
+            {
+                if (await StopsRound(e)) throw;
+                if (!CarryOn(RoundFailures.Stage.Delete, cloudId, e)) return;
+                continue;
+            }
             Db.RemoveCloudDelete(account, cloudId);
+            Failures.Succeeded(RoundFailures.Stage.Delete, cloudId);
         }
     }
 
@@ -399,7 +501,7 @@ public sealed class CloudRecords
             if (remote is null) copy.Remove(cloudId); else copy[cloudId] = remote;
             sharedFolders = copy;
         }
-        StateChanged?.Invoke();
+        Notify();
     }
 
     /// <summary>這台要共用、停止、離開、改名了（前後各叫一次）：這中間拿到的 GET shared 不套用</summary>
@@ -593,7 +695,7 @@ public sealed class CloudRecords
     async Task Pull(string account)
     {
         var cursor = Db.CloudStateOf(account)?.Cursor ?? "0";
-        // 有沒套用的那筆（跳過的、編輯中先不套用的）之後 cursor 就不往前存：下一輪、重開拾音時重列，套用過的看版本略過，
+        // 有沒套用的那筆（失敗的、跳過的、編輯中先不套用的）之後 cursor 就不往前存：下一輪、重開拾音時重列，套用過的看版本略過，
         // 不會把那一場忘掉（M§117.3）
         var persist = true;
         while (true)
@@ -601,25 +703,29 @@ public sealed class CloudRecords
             var response = await Call(HttpMethod.Get, $"api/v1/records/changes?since={Uri.EscapeDataString(cursor)}");
             if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject reply || reply["cursor"]?.GetValue<string>() is not { } next)
                 throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
-            var records = (reply["records"] as JsonArray ?? []).Select(RemoteRecord.From).OfType<RemoteRecord>().ToList();
+            // 已經套用過的先濾掉（同 Mac）：cursor 沒有往前時每一輪都會再列一次，不濾的話側欄每 5 分鐘閃一次「同步中」
+            var changed = new List<RemoteRecord>();
+            foreach (var record in (reply["records"] as JsonArray ?? []).Select(RemoteRecord.From).OfType<RemoteRecord>())
+                if (NeedsApply(record, account)) changed.Add(record);
+                else Failures.Forget(RoundFailures.Stage.Pull, record.Id);
+            var records = Failures.Begin(RoundFailures.Stage.Pull, changed, r => r.Id, whole: false);
+            if (records.Count < changed.Count) persist = false;   // 不再試的那幾筆還沒套用
             for (var i = 0; i < records.Count; i++)
             {
                 var record = records[i];
-                if (SkippedRemote.Contains(record.Id)) { persist = false; continue; }
                 SetPhase(new Phase.Syncing(i, records.Count));
                 try
                 {
                     if (!await Apply(record, account)) persist = false;
-                    remoteFailures.Remove(record.Id);
+                    Failures.Succeeded(RoundFailures.Stage.Pull, record.Id);
                 }
-                catch (Exception e) when (e is not (EnterpriseException or HttpRequestException or OperationCanceledException or OutOfMemoryException))
+                catch (NotReadyException) { persist = false; }
+                catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
                 {
-                    // 這一筆本身有問題（封包打不開、寫不進資料庫）：三次之後跳過，其他的照樣同步（M§117.3）；連線、伺服器的問題整輪停下來
-                    remoteFailures[record.Id] = remoteFailures.GetValueOrDefault(record.Id) + 1;
-                    if (remoteFailures[record.Id] < 3) throw;
-                    SkippedRemote.Add(record.Id);
+                    // 這一筆有問題（伺服器上的檔案壞了、封包打不開）：其他的照樣同步（M§117.3）。連三筆都失敗就換下一頁，伺服器真的不行了那一次就會知道
+                    if (await StopsRound(e)) throw;
                     persist = false;
-                    Log.Error($"cloud pull skipped a record: {e.GetType().Name}");
+                    if (!CarryOn(RoundFailures.Stage.Pull, record.Id, e)) break;
                 }
             }
             if (persist) Db.SetCloudCursor(account, next);
@@ -631,7 +737,15 @@ public sealed class CloudRecords
     void SetPhase(Phase phase)
     {
         Current = phase;
-        StateChanged?.Invoke();
+        Notify();
+    }
+
+    /// <summary>這一筆有沒有事要做（同 Apply 開頭略過的那兩種）：沒有這場的墓碑、這台已經是這個版本或更新的</summary>
+    bool NeedsApply(RemoteRecord record, string account)
+    {
+        var local = Db.MeetingIdByCloudId(record.Id, account);
+        return record.Deleted ? local is not null
+            : !(local is { } id && Db.CloudMeetingOf(id, account)?.Revision is { } revision && revision >= record.Revision);
     }
 
     /// <summary>一筆別台的變更（M§117.3 的 1）。回傳 false：這一筆先不套用（編輯器開著、錄音還沒放好），之後再來</summary>
@@ -655,6 +769,8 @@ public sealed class CloudRecords
             return true;
         }
         if (cloud?.Revision is { } revision && revision >= record.Revision) return true;   // 自己傳上去的、已經套用過的
+        // 雲端換了一份錄音：之前下載失敗的是舊的那一份，重新算
+        if (local is { } had && record.AudioSha != cloud?.AudioSha) Failures.Forget(RoundFailures.Stage.Audio, $"{had}");
         var version = record.MetaString("version");
         var editedAt = record.MetaString("editedAt");
         // 錄音：跟上次一樣照舊，不然排著下載
@@ -755,6 +871,9 @@ public sealed class CloudRecords
     /// <summary>套用別台的版本之前，這台的內容換過了</summary>
     sealed class ChangedMeanwhileException : Exception;
 
+    /// <summary>雲端的這場剛好又換了一版（別台剛存的）：這一輪略過、不算失敗，下一輪先拉下來（同 Mac 的 RecordsRemoteNotReady）</summary>
+    sealed class NotReadyException : Exception;
+
     /// <summary>兩台都改了時雲端的是不是比較晚（M§117.4）：比改的時間，一樣時比內容版本（兩台各自比，結果一樣）；
     /// 雲端沒帶時間的（舊版推的）當成比較早</summary>
     public static bool RemoteIsLater(string? editedAt, string? version, string localEditedAt, string? localVersion)
@@ -767,7 +886,9 @@ public sealed class CloudRecords
 
     async Task Push(string account)
     {
-        var ids = Db.CloudMeetingsToPush(account).Where(id => !controller.IsRecordingMeeting(id) && !Skipped.Contains(id)).ToList();
+        var ids = Failures.Begin(RoundFailures.Stage.Push, Db.CloudMeetingsToPush(account).Where(id => !controller.IsRecordingMeeting(id)), id => $"{id}");
+        // 滿了沒有每一輪重新看。用量不能拿來判斷：伺服器不讓它超過上限，放不下的那場沒算在裡面
+        if (Current is Phase.Full) Current = new Phase.Idle();
         // 拾音雲端的方案沒有空間（R144.10）：不打包、不轉錄音就知道傳不上去；升級後帳號資料的上限變了，下一輪接著傳
         if (ids.Count > 0 && server.IsCloud && server.CloudAccount?.Records is { Limit: 0 } records)
         {
@@ -781,21 +902,7 @@ public sealed class CloudRecords
             try
             {
                 await Push(id, account);
-                failures.Remove(id);
-            }
-            catch (EnterpriseException e)
-            {
-                Db.FailCloudUpload(id, account);
-                if (e.ServerKind == "too_large") return;
-                // 共用資料夾已經不是成員（拿 GET shared 之後才被移除）：這場留著要上傳，馬上再一輪（先套用 GET shared，
-                // 資料夾變回一般的，就不帶 sharedFolder；同一場只多跑一次），其他場照傳（M§126.1）
-                if (e.ServerKind == "not_member")
-                {
-                    if (retried.Add(id)) again = true;
-                    Log.Info("cloud push: not a member of the shared folder any more");
-                    continue;
-                }
-                throw;
+                Failures.Succeeded(RoundFailures.Stage.Push, $"{id}");
             }
             catch (OperationCanceledException)
             {
@@ -804,11 +911,25 @@ public sealed class CloudRecords
             }
             catch (Exception e) when (e is not OutOfMemoryException)
             {
-                // 這場本身有問題（封包打不開、錄音轉不了）：三次之後跳過，其他場照傳
                 Db.FailCloudUpload(id, account);
-                failures[id] = failures.GetValueOrDefault(id) + 1;
-                if (failures[id] >= 3) Skipped.Add(id);
-                Log.Error($"cloud push skipped a meeting: {e.GetType().Name}");
+                var kind = (e as EnterpriseException)?.ServerKind;
+                if (kind == "too_large")
+                {
+                    // 放不下：這一輪不再傳（一輪只白打包一場）。這場下一輪排最後，後面小的、放得下的先傳
+                    CarryOn(RoundFailures.Stage.Push, $"{id}", e);
+                    return;
+                }
+                // 共用資料夾已經不是成員（拿 GET shared 之後才被移除）：這場留著要上傳，馬上再一輪（先套用 GET shared，
+                // 資料夾變回一般的，就不帶 sharedFolder；同一場只多跑一次），其他場照傳（M§126.1）
+                if (kind == "not_member")
+                {
+                    if (retried.Add(id)) again = true;
+                    Log.Info("cloud push: not a member of the shared folder any more");
+                    continue;
+                }
+                // 這場有問題（伺服器不收、封包打不開、錄音轉不了）：其他場照傳
+                if (await StopsRound(e)) throw;
+                if (!CarryOn(RoundFailures.Stage.Push, $"{id}", e)) return;
             }
         }
     }
@@ -966,6 +1087,7 @@ public sealed class CloudRecords
                     var end = offset + EnterpriseShares.ChunkSize - 1;
                     var response = await Call(HttpMethod.Get, $"{path}?revision={revision}", headers: new Dictionary<string, string> { ["Range"] = $"bytes={offset}-{end}" },
                         timeout: TimeSpan.FromMinutes(5));
+                    if (response.Status == 409) throw new NotReadyException();
                     if (response.Status is not (200 or 206)) throw EnterpriseServer.Failure(response.Status, response.Text, server.IsCloud);
                     await output.WriteAsync(response.Body);
                     offset += response.Body.Length;
@@ -989,23 +1111,44 @@ public sealed class CloudRecords
     /// <summary>還沒有的錄音（新電腦、雲端換了錄音）：一場一場下載，打開的那場先（M§117.3）</summary>
     async Task DownloadAudio(string account)
     {
-        var pending = Db.CloudAudioPendingOf(account);
+        var pending = Failures.Begin(RoundFailures.Stage.Audio, Db.CloudAudioPendingOf(account), id => $"{id}");
         if (Selected?.Invoke() is { } selected && pending.Remove(selected)) pending.Insert(0, selected);
         foreach (var id in pending)
         {
-            if (UsesAudio(id) || Db.Meeting(id) is not { } meeting
-                || Db.CloudMeetingOf(id, account) is not { CloudId: { } cloudId, Revision: { } revision, AudioSha: { } sha, Dirty: 0 }) continue;
-            var file = await Download($"api/v1/records/{cloudId}/audio", revision, sha);
             try
             {
-                // 下載的這幾分鐘這場刪了、換了錄音、正在編輯：這次的不放，下一輪照新的狀態來
-                if (Db.CloudMeetingOf(id, account) is not { AudioLocal: AppDatabase.CloudAudioPending } current || current.CloudId != cloudId || current.AudioSha != sha
-                    || Db.Meeting(id)?.AudioFile != meeting.AudioFile || UsesAudio(id)) continue;
-                await controller.ReplaceAudioFromCloud(id, file, (name, target) =>
-                    Db.SetCloudAudioFile(id, name, account, cloudId, revision, sha, Signature(target)));
+                if (!await DownloadAudio(id, account)) continue;
+                Failures.Succeeded(RoundFailures.Stage.Audio, $"{id}");
             }
-            finally { TryDelete(file); }
+            catch (NotReadyException) { }
+            catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
+            {
+                // 這場的錄音有問題（伺服器上的檔案壞了、寫不進來）：其他場照樣下載
+                if (await StopsRound(e)) throw;
+                if (!CarryOn(RoundFailures.Stage.Audio, $"{id}", e)) return;
+            }
         }
+    }
+
+    /// <summary>
+    /// 下載一場的錄音、換上去。回傳 false：這一輪不用（在編輯）。這場還有沒傳的修改也下載：等著下載的是雲端那一份，
+    /// 這台自己剪過、還原過的不會在等（那時 audio_local 就清掉了）；不然傳不上去的那場錄音永遠不會來
+    /// </summary>
+    async Task<bool> DownloadAudio(long id, string account)
+    {
+        if (UsesAudio(id) || Db.Meeting(id) is not { } meeting
+            || Db.CloudMeetingOf(id, account) is not { CloudId: { } cloudId, Revision: { } revision, AudioSha: { } sha }) return false;
+        var file = await Download($"api/v1/records/{cloudId}/audio", revision, sha);
+        try
+        {
+            // 下載的這幾分鐘這場刪了、換了錄音、正在編輯：這次的不放，下一輪照新的狀態來
+            if (Db.CloudMeetingOf(id, account) is not { AudioLocal: AppDatabase.CloudAudioPending } current || current.CloudId != cloudId || current.AudioSha != sha
+                || Db.Meeting(id)?.AudioFile != meeting.AudioFile || UsesAudio(id)) return true;
+            await controller.ReplaceAudioFromCloud(id, file, (name, target) =>
+                Db.SetCloudAudioFile(id, name, account, cloudId, revision, sha, Signature(target)));
+            return true;
+        }
+        finally { TryDelete(file); }
     }
 
     /// <summary>這台有這場自己的錄音（不是只在雲端、不是還在等著下載）：錄音檔的簽章（同 audio_local）</summary>
@@ -1016,16 +1159,17 @@ public sealed class CloudRecords
     /// <summary>編輯會議的畫面正在播、正在剪這份錄音：不能換掉</summary>
     bool UsesAudio(long id) => Settling(id) || controller.AudioInUse?.Invoke(id) == true;
 
-    async Task RefreshUsage()
+    /// <summary>用了多少（設定頁顯示）。回傳問得到嗎：也用來分辨是網路斷了，還是只有那一場的檔案有問題（StopsRound）</summary>
+    async Task<bool> RefreshUsage()
     {
         try
         {
             var response = await Call(HttpMethod.Get, "api/v1/records/usage");
-            if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject o) return;
+            if (response.Status != 200 || JsonNode.Parse(response.Text) is not JsonObject o) return false;
             CloudUsage = new Usage(o["count"]?.GetValue<int>() ?? 0, o["usedBytes"]?.GetValue<long>() ?? 0, o["quotaBytes"]?.GetValue<long?>());
-            if (Current is Phase.Full && CloudUsage is { Quota: { } quota, Used: var used } && used < quota) Current = new Phase.Idle();
+            return true;
         }
-        catch (Exception e) when (e is EnterpriseException or HttpRequestException or JsonException or InvalidOperationException) { }
+        catch (Exception e) when (e is EnterpriseException or HttpRequestException or JsonException or InvalidOperationException) { return false; }
     }
 
     // MARK: 檔案
@@ -1051,7 +1195,7 @@ public sealed class CloudRecords
         var state = new JsonObject
         {
             ["account"] = Account, ["enabled"] = Enabled, ["synced"] = Counts.Synced, ["pending"] = Counts.Pending,
-            ["running"] = Running,
+            ["running"] = Running, ["stuck"] = StuckCount,
             ["phase"] = Current switch
             {
                 Phase.Syncing s => $"syncing {s.Done}/{s.Total}",

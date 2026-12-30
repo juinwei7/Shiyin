@@ -1431,6 +1431,23 @@
         }
       }
     },
+    "%lld 場沒辦法同步：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 场没办法同步：%@"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld couldn't sync: %@"
+          }
+        }
+      }
+    },
     "%lld 場等著上傳": {
       "extractionState": "manual",
       "localizations": {
@@ -4696,6 +4713,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "下载的模型文件验证失败（SHA-256 不符），请重新下载"
+          }
+        }
+      }
+    },
+    "下載的檔案不完整": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下载的文件不完整"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The download is incomplete"
           }
         }
       }
@@ -38704,6 +38738,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "The recording didn't finish uploading. Please try again later."
+          }
+        }
+      }
+    },
+    "錄音下載失敗": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "录音下载失败"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't download the recording"
           }
         }
       }

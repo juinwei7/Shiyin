@@ -30,6 +30,7 @@ struct ICloudSyncSettings: View {
             }
             if syncing {
                 LabeledContent("狀態") { Text(CloudRecordsText.status(cloud)).multilineTextAlignment(.trailing) }
+                CloudStuckRow(cloud: cloud)
                 LocalAudioSetting()
                 HStack {
                     Spacer()

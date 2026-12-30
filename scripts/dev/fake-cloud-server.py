@@ -26,6 +26,10 @@ parser.add_argument("--announcements", default="")
 parser.add_argument("--records", action="store_true")
 # 下載錄音前等幾秒：看會議頁的「正在從雲端下載錄音…」（design §117.3）
 parser.add_argument("--audio-delay", type=float, default=0)
+# 某一場壞掉（D302、design §117.3）：檔案裡一行一個「第幾場 content|audio|put|delete 狀態碼」，照第一次存上來的順序、從 1 數，狀態碼 0 是傳到一半斷線，200 是傳得完、內容是壞的。
+# 402 是公司伺服器的授權到期、413 是空間放不下（同伺服器的回法）、503 是磁碟快滿；第幾場寫 * 是每一場。
+# 每次重讀：清空檔案就是修好了（看其他場照常、側欄寫「N 場沒辦法同步」、按「再試一次」就好）
+parser.add_argument("--records-broken", default="")
 # 整理（design §125）：--llm-proxy 把 /api/v1/llm/chat/completions 轉給 fake-llm-server.py（例如 http://127.0.0.1:8792/v1）；
 # 沒給是「假的雲端不整理」（503）。--llm-busy N：前 N 個整理請求先回 503（看 app 的重試，R150）
 parser.add_argument("--llm-proxy", default="")
@@ -417,9 +421,38 @@ class Handler(BaseHTTPRequestHandler):
             r["audio"], r["audio_sha"] = None, None
         print("fake-cloud: record", r["revision"], "audio" if r["audio_sha"] else "-", flush=True)
 
+    def broken_status(self, m, parts):
+        """--records-broken：這個請求要壞掉的話是哪個狀態碼，沒有是 None"""
+        file = Path(options.records_broken) if options.records_broken else None
+        if file is None or not file.exists() or not parts:
+            return None
+        number = list(records).index(parts[0]) + 1 if parts[0] in records else 0   # 0：還沒存過的（* 才算）、資料夾
+        what = parts[1] if m == "GET" and len(parts) == 2 else {"PUT": "put", "DELETE": "delete"}.get(m)
+        for line in file.read_text(encoding="utf-8").splitlines():
+            fields = line.split()
+            if len(fields) != 3 or fields[1] != what:
+                continue
+            # 資料夾只有授權到期時不收
+            if number and fields[0] == str(number) or fields[0] == "*" and (parts[0] != "folders" or fields[2] == "402"):
+                print("fake-cloud: broken", number, what, fields[2], flush=True)
+                return int(fields[2])
+        return None
+
     def records_api(self, m, path, query):
         parts = [p for p in path[len("/api/v1/records"):].split("/") if p]
         head = parts[0] if parts else ""
+        if (status := self.broken_status(m, parts)) is not None:
+            if status == 413:
+                return self.send(413, {"kind": "too_large", "usedBytes": 9_900_000_000, "quotaBytes": 10_000_000_000, "message": "雲端紀錄的空間滿了（9.9／10 GB）"})
+            if status not in (0, 200):
+                return self.error(status, *{402: ("license_required", "企業伺服器的授權已經到期，請聯絡公司的管理者"),
+                                            503: ("busy", "企業伺服器的磁碟快滿了，請通知管理者")}.get(status, ("server_error", "這場壞了")))
+            self.send_response(200)
+            self.send_header("Content-Length", "1000" if status else "1000000")
+            self.end_headers()
+            self.wfile.write(b"x" * 1000)
+            self.close_connection = True
+            return None
         if m == "GET" and head == "changes":
             since = int((query.get("since") or ["0"])[0] or 0)
             changed = sorted(((k, r) for k, r in records.items() if r["seq"] > since and r["revision"] > 0), key=lambda p: p[1]["seq"])

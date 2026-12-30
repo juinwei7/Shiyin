@@ -43,7 +43,7 @@ public sealed class ShareDialog
     /// <summary>密碼欄位在顯示字（眼睛、「產生」）：重畫對話框時照舊</summary>
     bool passwordVisible;
     /// <summary>上次畫的時候這場的分享資料、上傳進度：別的分享變了（與我分享重新整理）不用重畫，不然密碼欄位、焦點會被重設</summary>
-    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, double? Progress) rendered;
+    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, (bool Waiting, string? Problem) Audio, double? Progress) rendered;
     /// <summary>已分享的連結要換成密碼連結、改密碼時打開密碼欄位</summary>
     bool editingPassword;
     bool viewOnly;
@@ -152,6 +152,7 @@ public sealed class ShareDialog
         });
         dialog.host.Controller.SharesChanged += Changed;
         dialog.host.Controller.AudioReplaced += AudioArrived;
+        dialog.host.Cloud.StateChanged += Changed;   // 錄音下載不了（連不上、這場失敗）、又好了
         dialog.Rebuild();
         // 會議頁打開時就讀過分享狀態了：一打開就是名單（Load）
         if (dialog.Mode == "shared") dialog.sheet.Focus = dialog.recipients.Box;
@@ -164,6 +165,7 @@ public sealed class ShareDialog
             dialog.later.Stop();
             dialog.host.Controller.SharesChanged -= Changed;
             dialog.host.Controller.AudioReplaced -= AudioArrived;
+            dialog.host.Cloud.StateChanged -= Changed;
             if (Current == dialog) Current = null;
         }
     }
@@ -197,8 +199,9 @@ public sealed class ShareDialog
     public void Close() => sheet.Close();
 
     // 別場的進度不畫，也不用跟著重畫
-    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, double? Progress) Snapshot =>
-        (Detail, Unread, host.Controller.ShareBusy, host.Controller.ShareBusyMeeting == meetingId ? host.Controller.ShareProgress : null);
+    (EnterpriseShares.Detail? Detail, bool Unread, bool Busy, (bool Waiting, string? Problem) Audio, double? Progress) Snapshot =>
+        (Detail, Unread, host.Controller.ShareBusy, CloudRecordsUi.AudioState(host, meetingId),
+            host.Controller.ShareBusyMeeting == meetingId ? host.Controller.ShareProgress : null);
 
     bool TypingPassword => Reuse.IsTyping(passwordBox);
 
@@ -262,7 +265,7 @@ public sealed class ShareDialog
             rendered = now;
             return true;
         }
-        if (shownProgress is not { } shown || now.Progress is not double progress || (now.Detail, now.Unread, now.Busy) != (rendered.Detail, rendered.Unread, rendered.Busy)) return false;
+        if (shownProgress is not { } shown || now.Progress is not double progress || (now.Detail, now.Unread, now.Busy, now.Audio) != (rendered.Detail, rendered.Unread, rendered.Busy, rendered.Audio)) return false;
         rendered = now;
         shown.Bar.Value = progress * 100;
         shown.Percent.Text = Percent(progress);
@@ -412,33 +415,11 @@ public sealed class ShareDialog
             Sheet.Label(L.T("要帶的內容")),
             Ui.Text(L.T("會議資訊、逐字稿、說話者名字、會議紀錄、重點標記一定會帶。"), 12, color: Ui.Tertiary),
             audio,
-            !hasAudio && audioInCloud ? CloudAudioRow() : null,
+            // 下載回來（AudioReplaced）、下載不了（StateChanged）時整個重畫
+            !hasAudio && audioInCloud ? CloudRecordsUi.AudioRow(host, meetingId, L.T("這場的錄音在雲端，下載回來才能一起分享錄音"), 12, () => Rebuild()) : null,
             Check(L.T("我的筆記"), contents.UserNotes, on => contents = contents with { UserNotes = on }),
             Check(L.T("參考文件和會議中的畫面"), contents.Documents, on => contents = contents with { Documents = on })));
         if (host.Controller.Sharing?.SupportsViewOnly == true) body.Children.Add(ViewOnlyToggle(viewOnly, on => viewOnly = on));
-    }
-
-    /// <summary>
-    /// 「錄音」底下那一列：錄音只在雲端（本機只留最近的錄音，R152.3、M§127，同 Mac 的 ShareSheet）時寫原因、可以先下載；
-    /// 下載中寫「正在從雲端下載錄音…」，下載回來（AudioReplaced）整個重畫、「錄音」可以選。這個帳號沒登入、雲端紀錄沒打開時只說明
-    /// </summary>
-    FrameworkElement CloudAudioRow()
-    {
-        var cloud = host.Cloud.Status(meetingId);
-        if (cloud is null) return Ui.Text(LocalAudio.NeedsSignIn, 12, color: Ui.Secondary);
-        if (cloud.AudioPending)
-            return Ui.Row(8, new ProgressRing { Width = 14, Height = 14, IsActive = true, VerticalAlignment = VerticalAlignment.Center },
-                Ui.Text(L.T("正在從雲端下載錄音…"), 12, color: Ui.Secondary));
-        var text = Ui.Text(L.T("這場的錄音在雲端，下載回來才能一起分享錄音"), 12, color: Ui.Secondary);
-        text.VerticalAlignment = VerticalAlignment.Center;
-        var download = Ui.Button(L.T("下載"), () =>
-        {
-            host.Controller.DownloadCloudAudio([meetingId]);
-            Rebuild();
-        });
-        download.VerticalAlignment = VerticalAlignment.Center;
-        // 文字放中間那欄：英文比較長，放不下時換行
-        return Ui.Bar(null, text, download);
     }
 
     /// <summary>只能看，不能下載或匯入（R137.2）</summary>

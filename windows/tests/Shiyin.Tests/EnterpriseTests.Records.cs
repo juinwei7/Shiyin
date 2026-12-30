@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json.Nodes;
 using Shiyin.Data;
@@ -60,6 +61,25 @@ public sealed partial class EnterpriseTests
         public Func<string, Task>? OnRecordPart;
         /// <summary>收到的錄音上傳幾次（改了只傳文字時不會再傳）</summary>
         public int AudioUploads;
+        /// <summary>
+        /// 在伺服器上壞掉的那幾場（M§117.3）：「雲端 id 段落」（content、audio、put、delete）→ 回的狀態碼，0 是傳到一半斷線，200 是傳得完、內容是壞的。
+        /// id 寫 * 是第一個來要的那一場
+        /// </summary>
+        public readonly ConcurrentDictionary<string, int> BrokenRecords = new();
+        /// <summary>壞掉的那幾場被要了幾次，照順序</summary>
+        public readonly ConcurrentQueue<string> BrokenAsked = new();
+        /// <summary>回完一次壞掉的之後（接著整個網路斷了）</summary>
+        public Action? AfterBroken;
+        /// <summary>雲端紀錄的要求全部斷線（網路斷了）</summary>
+        public volatile bool RecordsUnreachable;
+        /// <summary>公司伺服器的授權到期：寫入（資料夾、會議）回 402，拉、下載照常</summary>
+        public volatile bool RecordsUnlicensed;
+        /// <summary>一個人的空間（bytes）：放不下的那一場回 413，用量不會超過它（同伺服器）</summary>
+        public long? RecordsQuota;
+        /// <summary>收到幾次「要存這一場」（PUT，連同被擋下的）</summary>
+        public int RecordPuts;
+
+        long UsedBytes() { lock (StoredRecords) return StoredRecords.Values.Where(r => !r.Deleted).Sum(r => (long)r.Content.Length + (r.Audio?.Length ?? 0)); }
 
         void Commit(StoredRecord record, PendingUpload upload)
         {
@@ -86,6 +106,37 @@ public sealed partial class EnterpriseTests
             if (!path.StartsWith("/api/v1/records")) return false;
             var query = c.Request.QueryString;
             var parts = path["/api/v1/records".Length..].Trim('/').Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var (asked, step) = (method, parts) switch
+            {
+                ("GET", [var id, var file]) => (id, file),
+                ("PUT", [var id]) when id != "folders" => (id, "put"),
+                ("DELETE", [var id]) => (id, "delete"),
+                _ => ("", ""),
+            };
+            if (asked.Length > 0)
+            {
+                if (BrokenRecords.TryRemove($"* {step}", out var first)) BrokenRecords[$"{asked} {step}"] = first;
+                if (BrokenRecords.TryGetValue($"{asked} {step}", out var status))
+                {
+                    BrokenAsked.Enqueue($"{asked} {step}");
+                    AfterBroken?.Invoke();
+                    if (status == 200)
+                    {
+                        await c.Response.OutputStream.WriteAsync(new byte[500]);
+                        c.Response.Close();
+                        return true;
+                    }
+                    if (status > 0) { await Error(c, status, "server_error"); return true; }
+                    // 說有 1000 個位元組，送了一半就斷
+                    c.Response.ContentLength64 = 1000;
+                    await c.Response.OutputStream.WriteAsync(new byte[500]);
+                    c.Response.Abort();
+                    return true;
+                }
+            }
+            if (RecordsUnreachable) { c.Response.Abort(); return true; }
+            if (step == "put") RecordPuts++;
+            if (RecordsUnlicensed && method == "PUT") { await Error(c, 402, "license_required", "授權到期了"); return true; }
             switch (method, parts.Length > 0 ? parts[0] : "")
             {
                 case ("GET", "changes"):
@@ -113,7 +164,7 @@ public sealed partial class EnterpriseTests
                         _ = Json(c, 200, new JsonObject
                         {
                             ["count"] = StoredRecords.Values.Count(r => !r.Deleted && r.Revision > 0),
-                            ["usedBytes"] = StoredRecords.Values.Where(r => !r.Deleted).Sum(r => r.Content.Length + (r.Audio?.Length ?? 0)), ["quotaBytes"] = AccountRecords?["limit"]?.GetValue<long>() ?? 20_000_000_000,   // 雲端：同帳號資料的上限
+                            ["usedBytes"] = UsedBytes(), ["quotaBytes"] = RecordsQuota ?? AccountRecords?["limit"]?.GetValue<long>() ?? 20_000_000_000,   // 雲端：同帳號資料的上限
                         });
                     return true;
                 case ("DELETE", "") when query["confirm"] == "all":
@@ -155,6 +206,11 @@ public sealed partial class EnterpriseTests
                         uploads.Add("audio");
                         upload.Sizes["audio"] = audio["bytes"]!.GetValue<long>();
                         upload.AudioSha = audio["sha256"]!.GetValue<string>();
+                    }
+                    if (RecordsQuota is { } quota && UsedBytes() + upload.Sizes.Values.Sum() > quota)
+                    {
+                        await Json(c, 413, new JsonObject { ["kind"] = "too_large", ["usedBytes"] = UsedBytes(), ["quotaBytes"] = quota, ["message"] = "空間滿了" });
+                        return true;
                     }
                     if (uploads.Count == 0)
                     {
@@ -1026,6 +1082,18 @@ public sealed partial class EnterpriseTests
         db.SetCloudAudioFile(id, $"{id}.m4a", Account, "cloud", 2, "new", "3:4");
         Assert.Equal((0, "3:4"), (db.CloudMeetingOf(id, Account)!.Dirty, db.CloudMeetingOf(id, Account)!.AudioLocal));
         Assert.Equal((1, (string?)null), (db.CloudMeetingOf(id, other)!.Dirty, db.CloudMeetingOf(id, other)!.AudioLocal));
+        // 錄音只留在別的帳號的雲端（本機只留最近的錄音）：換過的一樣傳過去，同一份的記成有了。還記成只在雲端的話，
+        // 要編輯時會說「錄音在雲端」，把那邊舊的下載回來蓋掉剪過的這份
+        foreach (var (sha, dirty, local) in new[] { ("old", 1, (string?)null), ("cut", 0, "3:4") })
+        {
+            var offloaded = db.InsertMeeting(new Meeting { Title = "週會" }, null).Id!.Value;
+            db.MarkCloudSynced(offloaded, other, $"o{offloaded}", 1, sha, AppDatabase.CloudAudioOffloaded);
+            db.MarkCloudSynced(offloaded, Account, $"c{offloaded}", 2, "cut", AppDatabase.CloudAudioPending);
+            db.SetCloudAudioFile(offloaded, $"{offloaded}.m4a", Account, $"c{offloaded}", 2, "cut", "3:4");
+            Assert.Equal((dirty, local), (db.CloudMeetingOf(offloaded, other)!.Dirty, db.CloudMeetingOf(offloaded, other)!.AudioLocal));
+            Assert.False(db.AudioInCloud(offloaded));
+            Assert.False(db.RequestCloudAudio([offloaded]));
+        }
     }
 
     [Fact]
@@ -1288,7 +1356,7 @@ public sealed partial class EnterpriseTests
         b.Cloud.Enable(all: true);   // 打開時背景也跑一輪；這裡至少再跑三輪
         for (var i = 0; i < 3; i++) await b.Cloud.Sync();
         await Eventually(() => b.Cloud.Current is CloudRecords.Phase.Idle);   // 背景的那一輪可能排在最後面
-        Assert.Single(b.Cloud.SkippedRemote);
+        Assert.True(b.Cloud.Failures.GivenUp(RoundFailures.Stage.Pull, fake.StoredRecords.Single(r => r.Value == broken).Key));
         Assert.Equal(["週會"], b.Db.MeetingRows(trash: false).Select(m => m.Meeting.Title));
         Assert.Equal(["專案 B"], b.Db.CloudFolders().Select(f => f.Name));
 
@@ -1417,7 +1485,7 @@ public sealed partial class EnterpriseTests
         await a.Cloud.Sync();
         broken.Content = "not a zip"u8.ToArray();
         for (var i = 0; i < 3; i++) await b.Cloud.Sync();
-        Assert.Single(b.Cloud.SkippedRemote);
+        Assert.True(b.Cloud.Failures.GivenUp(RoundFailures.Stage.Pull, fake.StoredRecords.Single(r => r.Value == broken).Key));
         broken.Content = good;
         a.Controller.UpdateInfo(id, "週會（第三版）", "2026-12-01", "");
         await a.Cloud.Sync();
