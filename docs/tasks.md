@@ -11,7 +11,6 @@
 
 Mac、Windows 做完、驗過。
 
-- [ ] **PW7 Windows「整理中」的橫幅在窄視窗、英文時字被切掉**（原本就有，design-windows §11.94 同一類）：`DetailView.StatusBanner` 整理中、輔助工作那兩列的說明還是橫的 `Ui.Row`（StackPanel 給無限寬、不換行），英文「Revising the meeting notes with … based on your answers…」在視窗窄於 930 左右時被切掉、沒有刪節號。改成 `new ShrinkRow(10, 1, 轉圈, 字)`。順便：`BannerPanel` 判斷放不放得下時留 1 點（同 `ShrinkRow.WidthSlack`，縮放不是 100% 時說明可能多折一行）。驗證：虛擬機英文介面、視窗 900 寬，用假的整理伺服器（`fake-llm-server.py` 加延遲）讓一場停在整理中，截圖看說明換行、「Cancel」完整；150% 縮放再看一次。
 - [ ] **PW2 iPhone、iPad 合 main 時**：`Views/PageColumn.swift` 加進共用的原始碼清單；iPad 的閱讀寬度 820 裡，紀錄、逐字稿、提問原本自己再收到 680／760、靠左，合進來之後會填滿；`.environment(\.textScale, 1)` 搬進 `MeetingTop` 裡面了，iPhone 自己包 `MeetingTop` 的地方如果另外設倍率要一起看；最外層要不要加 `pageColumnSpace()`（iPad 沒有一直顯示的捲軸，不加就是照舊置中）。驗證：13 吋橫放截紀錄、逐字稿、提問，`PadLayoutTests` 通過；iPhone 跟原本一樣。
 
 ## 介面一致性（R160，design §135、design-windows §11.82）

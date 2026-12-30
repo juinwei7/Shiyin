@@ -992,7 +992,8 @@ public sealed partial class BannerPanel : Panel
         var natural = left.DesiredSize.Width;
         var room = available.Width - buttons.Width - spacing;
         var need = lines > 0 ? Math.Max(MinContent, natural / lines + WrapSlack) : MinContent;
-        stacked = !double.IsInfinity(available.Width) && room < Math.Min(natural, need);
+        // 多留 1（同 ShrinkRow.WidthSlack）：剛好等於自己一行的寬度，縮放不是 100% 時可能折成兩行
+        stacked = !double.IsInfinity(available.Width) && room < Math.Min(natural + 1, need);
         if (stacked)
         {
             left.Measure(available);

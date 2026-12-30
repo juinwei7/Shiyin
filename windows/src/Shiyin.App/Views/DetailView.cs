@@ -702,10 +702,12 @@ public sealed class DetailView
         var id = Detail.Meeting.Id!.Value;
         var state = host.Controller.Status(Detail);
         var running = host.Runner.ShownJob(id);
+        // 轉圈和說明分兩欄（不是橫的 StackPanel）：說明拿得到寬度，英文在窄的視窗裡換到第二行，不會直接被切掉
+        static Grid Working(TextBlock text) =>
+            Ui.Split(new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center }, text, 10);
         Button Cancel() => Ui.Button(L.T("取消"), () => { window.State.ManualChecks.Remove(id); host.Controller.CancelJobs(id); });
         // 編輯會議、分成兩場、還原：接錄音要幾秒（M§81.5）
-        if (host.Controller.ApplyingEdit == id)
-            return Banner(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(L.T("正在套用編輯…"), 13, color: Ui.Secondary)), null, Ui.Subtle);
+        if (host.Controller.ApplyingEdit == id) return Banner(Working(Ui.Text(L.T("正在套用編輯…"), 13, color: Ui.Secondary)), null, Ui.Subtle);
         // 企業伺服器在排隊、連不上時，可以改在這台電腦轉錄（R50.5）
         Button Local() => Ui.Button(L.T("改在這台電腦轉錄"), () => host.Runner.TranscribeLocally(id));
         var warm = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(30, 0xB9, 0x7F, 0x06));
@@ -741,8 +743,7 @@ public sealed class DetailView
                     Ui.Row(8, Local(), queued.Upgrade ? Ui.Button(L.T("訂閱優先轉錄…"), () => AccountSignIn.OpenPricing(host)) : null, Cancel()), warm);
             case MeetingStatus.Transcribing when host.CloudSpeed.For(id) == CloudSpeed.Row.Switching:
                 // 按了改用雲端，等這台電腦停下來（R176.4）：還寫「轉錄中 14%」像按了沒反應
-                return StatusRow(Ui.Split(new ProgressRing { IsActive = true, Width = 16, Height = 16, VerticalAlignment = VerticalAlignment.Center },
-                    Ui.Text(L.T("正在改用拾音雲端轉錄…"), 13), 10), Cancel(), warm);
+                return StatusRow(Working(Ui.Text(L.T("正在改用拾音雲端轉錄…"), 13)), Cancel(), warm);
             case MeetingStatus.Transcribing t:
                 // 說明拿得到寬度（放不下時換行）、進度條先從 160 縮到 60（同 Mac，M§22.2）。原本是橫的 StackPanel：
                 // 英文「Transcribing on the enterprise server 15%, about 15 min left」直接被切掉，進度條整個看不到
@@ -754,7 +755,7 @@ public sealed class DetailView
             case MeetingStatus.Summarizing:
                 var provider = running?.Provider?.ShortLabel() ?? "";
                 var text = running?.Job.Kind == JobKind.Revise ? L.F("正在用 %@ 依你的回答修正會議紀錄…", provider) : L.F("正在用 %@ 整理會議紀錄…", provider);
-                return StatusRow(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(text, 13)), Cancel(), warm);
+                return StatusRow(Working(Ui.Text(text, 13)), Cancel(), warm);
             case MeetingStatus.Failed { Kind: JobKind.Download } downloadFailed:
                 // 從網址匯入的下載（R156.7）：同一個網址再排一次
                 return StatusRow(Ui.Split(new SymbolIcon(Symbol.Important) { Foreground = Ui.Danger, VerticalAlignment = VerticalAlignment.Top },
@@ -813,7 +814,7 @@ public sealed class DetailView
                 JobKind.Rediarize => L.T("正在重新辨識說話者…"),
                 _ => L.F("正在用 %@ 猜說話者的名字…", provider),
             };
-            return Banner(Ui.Row(10, new ProgressRing { IsActive = true, Width = 16, Height = 16 }, Ui.Text(text, 13, color: Ui.Secondary)), Cancel(), Ui.Subtle);
+            return Banner(Working(Ui.Text(text, 13, color: Ui.Secondary)), Cancel(), Ui.Subtle);
         }
         // 做完的結果留在同一個位置（GitHub #67，同 Mac），按「知道了」收起
         if (window.State.HelperResult is { } result && result.MeetingId == id)
