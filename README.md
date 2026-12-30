@@ -207,7 +207,7 @@ Mac 和 Windows 都可以用。說話者的聲紋只存在自己的電腦；公�
 
 也可以在 Actions 頁面手動執行「打包」，只建置、不發布，DMG 放在那次執行的 artifact。
 
-Windows 版推 `win-vX.Y.Z` 的 tag（標題寫「拾音 Windows X.Y.Z」「Shiyin for Windows X.Y.Z」）：[`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) 在 x64、ARM64 的 Windows 上建置、打包，建立不設成 latest 的 Release（Mac 的 app 內更新讀 latest）。
+Windows 版推 `win-vX.Y.Z` 的 tag（標題寫「拾音 Windows X.Y.Z」「Shiyin for Windows X.Y.Z」）：[`.github/workflows/release-windows.yml`](.github/workflows/release-windows.yml) 在 x64、ARM64 的 Windows 上建置、打包，建立草稿的 Release。`scripts/windows/release-draft.sh check X.Y.Z` 在 Windows 虛擬機確認安裝檔不會被 Microsoft Defender 擋，再用 `publish X.Y.Z` 公開，不設成 latest（Mac 的 app 內更新讀 latest）。
 
 設定（Settings → Secrets and variables → Actions，都是選填）：
 

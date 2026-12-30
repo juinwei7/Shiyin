@@ -163,11 +163,12 @@ Shiyin 3.3.0: Japanese meetings and automatic language detection
 | 什麼時候 | 怎麼觸發 |
 |---|---|
 | 推到 main，改到 `site/`、`docs/images/` 或這個 workflow | `push` |
-| 發布新版 | `workflow_run`：「打包」或「Windows 版發布」流程跑完、而且是推 tag 觸發的才部署（手動只建置的不部署）。2026-10-28 發 4.2.1 時 Windows 版比 Mac 晚 3 分鐘發布完，只等「打包」的話官網的 Windows 下載停在舊版，要手動重建 |
+| 發布新的 Mac 版 | `workflow_run`：「打包」流程跑完、而且是推 tag 觸發的才部署（手動只建置的不部署） |
+| 公開新的 Windows 版 | `release`（`published`）：Windows 版先建成草稿，檢查過才公開（design-windows §14.3），公開的那一下部署 |
 | 手動 | Actions 頁面按「Run workflow」 |
 | 每天一次 | `schedule`：台灣時間早上 9 點重新建置部署，讓 GitHub 數據（§11）保持最新 |
 
-- 不用改 `release.yml`。Release 是用 `GITHUB_TOKEN` 建立的，不會觸發 `release` 事件，所以改用「打包流程跑完」當觸發點。
+- 不用改 `release.yml`。Mac 的 Release 是用 `GITHUB_TOKEN` 建立的，不會觸發 `release` 事件，所以用「打包流程跑完」當觸發點；Windows 的草稿是用自己的帳號公開的（`release-draft.sh publish`），會觸發。
 - 不用 Cloudflare 後台的「連接 GitHub」：那種方式只有推 commit 才會建置，發布新版不會觸發。
 - 讀 Releases API 時帶 `GITHUB_TOKEN`，避免沒登入的次數限制。
 - Pages 專案不存在時自動建立（production branch 是 `main`）。
