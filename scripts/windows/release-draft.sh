@@ -1,6 +1,7 @@
 #!/bin/bash
 # Windows 版先建成草稿、檢查過再公開（design-windows §14.3、D300）：檢查的和公開的是同一份檔案。虛擬機要先開著
-#   release-draft.sh check <版本>     下載 Release 的安裝檔、更新包，在虛擬機看會不會被 Microsoft Defender 擋（公開後隔幾小時也再跑一次）
+#   release-draft.sh check <版本>     下載 Release 的安裝檔、更新包，在虛擬機看會不會被 Microsoft Defender 擋（公開後隔幾小時也再跑一次）；
+#                                     官網固定給新用戶的安裝檔每次一起查
 #   release-draft.sh publish <版本>   檢查過的草稿才公開；被擋的安裝檔先從草稿拿掉
 #   release-draft.sh scan <資料夾>    只檢查資料夾裡的 .exe、.nupkg（例如 Actions 試建出來的）
 set -euo pipefail
@@ -43,21 +44,38 @@ scan() {
   return $rc
 }
 
+# fetch <版本> <清單> <資料夾>：照清單下載，不在清單上的刪掉。已經有、SHA-256 對的不重抓
+fetch() {
+  local digest name f
+  mkdir -p "$3"
+  for f in "$3"/*; do [ ! -e "$f" ] || grep -qF " $(basename "$f")" <<< "$2" || rm -rf "$f"; done
+  while read -r digest name; do
+    [ -f "$3/$name" ] && [ "$(sha "$3/$name")" = "$digest" ] && continue
+    for _ in 1 2 3; do limit 900 gh release download "win-v$1" --repo "$REPO" --dir "$3" --pattern "$name" --clobber < /dev/null && break; sleep 5; done
+    [ -f "$3/$name" ] || die "下載不了：$name"
+    [ "$(sha "$3/$name")" = "$digest" ] || die "下載的跟 GitHub 上的不一樣：$name"
+  done <<< "$2"
+}
+
 check() {
-  local version="$1" dir="$CACHE/$1" list f rc=0 digest name passed="" blocked=""
+  local version="$1" dir="$CACHE/$1" list rc=0 digest name passed="" blocked="" pin pins="" bad=""
   list=$(files "$version")
   [ "$(grep -c '\.nupkg$' <<< "$list")" = 2 ] || die "win-v${version} 應該有兩個更新包：
 $list"
-  rm -f "$dir.passed" "$dir.blocked"; mkdir -p "$dir"
-  # 只留清單上的檔案；已經下載好、SHA-256 對的不重抓
-  for f in "$dir"/*; do [ ! -e "$f" ] || grep -qF " $(basename "$f")" <<< "$list" || rm -rf "$f"; done
-  while read -r digest name; do
-    [ -f "$dir/$name" ] && [ "$(sha "$dir/$name")" = "$digest" ] && continue
-    limit 900 gh release download "win-v$version" --repo "$REPO" --dir "$dir" --pattern "$name" --clobber < /dev/null
-    [ "$(sha "$dir/$name")" = "$digest" ] || die "下載的跟 GitHub 上的不一樣：$name"
-  done <<< "$list"
+  rm -f "$dir.passed" "$dir.blocked"
+  fetch "$version" "$list" "$dir"
+  # 新用戶裝的是官網固定的那一版（D301），一起查：特徵碼會變，它被擋的那天新用戶就裝不起來
+  pin=$(pinned); [ -n "$pin" ] || die "site/src/releases.mjs 裡找不到 WINDOWS_INSTALLER"
+  if [ "$pin" != "$version" ]; then
+    pins=$(files "$pin"); pins=$(grep 'Setup\.exe$' <<< "$pins") || die "win-v${pin} 沒有安裝檔，官網的 Windows 下載是壞的"
+    fetch "$pin" "$pins" "$CACHE/pinned"
+    while read -r _ name; do cp "$CACHE/pinned/$name" "$dir/"; done <<< "$pins"
+  fi
   scan "$dir" || rc=$?
   [ $rc != 1 ] || die "這次沒有查成，不能公開，再跑一次"
+  # 固定的那一版被擋，影響的是正在下載的新用戶，跟這次要發的版本分開講
+  [ -z "$pins" ] || while read -r _ name; do grep -qE "^$name +通過 " <<< "$SCAN" || bad+=" $name"; done <<< "$pins"
+  [ -z "$bad" ] || echo "官網現在給新用戶的安裝檔被擋了：${bad# }。要換 site/src/releases.mjs 的 WINDOWS_INSTALLER"
   while read -r digest name; do
     if grep -qE "^$name +通過 " <<< "$SCAN"; then passed+="$digest $name"$'\n'; continue; fi
     # 更新包是已經裝好的人要用的，被擋就不能發；安裝檔可以不放，新用戶裝的是官網固定的那一版（D301）
@@ -69,6 +87,7 @@ $list"
   done <<< "$list"
   printf %s "$passed" > "$dir.passed"; printf %s "$blocked" > "$dir.blocked"
   rm -rf "$dir"
+  [ -z "$bad" ] || die "${version} 的檢查照樣算，可以 publish；官網固定的安裝檔要換"
 }
 
 # 官網固定給新用戶的 Windows 版本（website.md §7）
