@@ -442,7 +442,7 @@
 ### 不做（這一版）
 
 - Windows 10（已經停止支援）、32 位元
-- Microsoft Store、付費的程式碼簽章憑證（SmartScreen 第一次會擋，安裝說明教怎麼放行）。免費的開源簽章（SignPath Foundation）不收有商業雙重授權的專案，很可能申請不過；之後要不要上 Microsoft Store 等使用者決定（design-windows §14.1）
+- Microsoft Store、付費的程式碼簽章憑證（SmartScreen 第一次會擋，安裝說明教怎麼放行）。免費的開源簽章（SignPath Foundation）不收有商業雙重授權的專案，很可能申請不過。2026-12-30 使用者決定不上 Microsoft Store、先不買憑證（design-windows §14.1）
 - 從第二版升級（Windows 沒有第二版）
 - Mac 和 Windows 之間同步聲紋、設定（會議的同步改成 R144 的雲端紀錄）
 - 兩邊共用一份程式碼

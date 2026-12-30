@@ -126,7 +126,7 @@ Without `make-signing-cert.sh --trust` the build still works with an ad-hoc sign
 
 ## Windows
 
-The Windows version lives in [`windows/`](../windows/) (C#, .NET 10, WinUI 3) and has the same features as Mac 4.2. Download it from the [website](https://shiyin.weibuilds.com/en/windows/) or this repo's Releases (tagged `win-vX.Y.Z`).
+The Windows version lives in [`windows/`](../windows/) (C#, .NET 10, WinUI 3) and has the same features as Mac 4.2. Download it from the [website](https://shiyin.weibuilds.com/en/windows/). The installer there may not be the newest version; Shiyin updates itself to the latest one after installation. This repo’s Releases (tagged `win-vX.Y.Z`) list what changed in each version.
 
 | Item | Requirement |
 |---|---|
@@ -139,7 +139,7 @@ The Windows version lives in [`windows/`](../windows/) (C#, .NET 10, WinUI 3) an
 
 What’s different from the Mac version:
 
-- **Installing**: run `Shiyin-<version>-win-x64-Setup.exe` (or the `win-arm64` one on ARM PCs). No administrator rights needed; it installs to `%LOCALAPPDATA%\ShiyinApp`. The installer isn’t code-signed: if “Windows protected your PC” appears, click “More info” → “Run anyway”. With Smart App Control on, it’s blocked outright; turn it off first in Windows Security → App & browser control. When a new version is out, Shiyin asks you in the app whether to update.
+- **Installing**: run `Shiyin-<version>-win-x64-Setup.exe` (or the `win-arm64` one on ARM PCs). No administrator rights needed; it installs to `%LOCALAPPDATA%\ShiyinApp`. The installer isn’t code-signed: if “Windows protected your PC” appears, click “More info” → “Run anyway”. With Smart App Control on, it’s blocked outright; turn it off first in Windows Security → App & browser control. Once installed, Shiyin downloads the latest version in the background and switches to it the next time you quit and reopen it. Later versions arrive the same way.
 - **Computer audio**: Shiyin records everything played on the Windows default output device (Teams calls included), and follows along when you change the default device or unplug headphones. Playing a recording in Shiyin while recording gets recorded too (the Mac version leaves Shiyin’s own sound out).
 - **The notification area** replaces the menu bar: closing the main window keeps Shiyin in the notification area, and recording and transcription carry on. Windows 11 tucks new icons under the “^” on the taskbar by default.
 - **Shortcuts**: ⌘ becomes Ctrl. From any other app, Ctrl+Alt+Shift+R starts or stops recording and Ctrl+Alt+Shift+B adds a bookmark.

@@ -1265,7 +1265,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
   - **Smart App Control** 開著時沒有簽章的 app 會被直接擋下、沒有「仍要執行」可以按（多半是新安裝的 Windows 11 才開著）。說明要寫清楚：可以關掉 Smart App Control（2026-04 起關掉後可以再打開，逐步推出），或等有正式簽章的版本
 - 正式簽章：還沒有，發布的版本沒有 Authenticode 簽章。
   - SignPath Foundation 的免費簽章很可能申請不過：條款不收有商業雙重授權的專案（2026-12-29 看過），貢獻授權（`CONTRIBUTING.md`）保留了用別的授權發布。原本寫「OSI 認可的授權都可以申請」不對。
-  - 可行的是上 Microsoft Store：MSIX 由微軟重新簽，從 Store 裝不會跳警告。要使用者用自己的名義註冊，等使用者決定（tasks「等使用者決定」）。
+  - 不上 Microsoft Store、先不買憑證（2026-12-30 使用者決定）：Store 重新簽、不跳警告，但更新要等審核，使用者不想綁在上面；個人憑證一年要兩百歐元左右，剛開始一樣要累積信譽。改成官網的安裝檔固定在一版、之後靠 app 自己更新（D301）。
   - 付費憑證（新的憑證一樣要累積信譽才不跳）、Azure Artifact Signing（個人帳號只限美國、加拿大）不做。
 
 ### 14.2 更新（R27 R10.6、R10.7，D50）
@@ -1302,7 +1302,7 @@ sherpa-onnx 的說話者分段是凝聚式分群（`FastClusteringConfig` 只有
 
 ### 14.4 官網
 
-`site/src/releases.mjs` 依 tag 分兩組（`docs/website.md` §7）：`v*` 是 Mac（規則不變，最新的 release 一定要有 DMG）、`win-v*` 是 Windows（要有兩個 Setup.exe）；下載區、`/download/windows`、更新紀錄、下載次數分開算。試建置用 `node site/build.mjs --releases <檔案>` 拿兩種 release 混在一起的 JSON。
+`site/src/releases.mjs` 依 tag 分兩組（`docs/website.md` §7）：`v*` 是 Mac（規則不變，最新的 release 一定要有 DMG）、`win-v*` 是 Windows（官網固定給的那一版要有兩個 Setup.exe，其他版本可以沒有，D301）；下載區、`/download/windows`、更新紀錄、下載次數分開算。試建置用 `node site/build.mjs --releases <檔案>` 拿兩種 release 混在一起的 JSON。
 
 ## 15. 驗證環境與 DEBUG 控制通道
 

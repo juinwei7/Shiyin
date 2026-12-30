@@ -144,8 +144,6 @@ Mac、Windows 做完了。
 ## Windows 版先草稿、檢查過再公開（design-windows §14.3，D300）
 
 - [~] **WD1 第一次用在 6.6.3**：腳本用假的 `gh` 走過六種情況、檢查在虛擬機跑過；真的草稿只有推 tag 才有。驗證：推 `win-v6.6.3` 之後外面看不到、官網沒變；`check` 四個檔案都通過；`publish` 之後 latest 還是 Mac 的版本、官網的 x64 下載自己換成 6.6.3（`release` 事件有觸發「官網」）、Windows 的舊版 app 找得到新版；隔幾小時再 `check` 一次。
-- [~] **WD2 官網的 Windows 安裝檔固定在 6.5.0，6.6.3 只給更新**（website.md §7、D301）：做好了，虛擬機開著 Defender 走過更新。驗證：6.6.3 公開後官網下載還是 6.5.0、「新功能」是 6.6.3、6.5.0 自己更新得到 6.6.3。
 
 ## 等使用者決定
 
-- [ ] **Windows 安裝時的警告**（design-windows §14.1）：安裝檔沒有簽章，SmartScreen 顯示「不明的發行者」。要不要上 Microsoft Store（微軟重新簽，從 Store 裝不跳警告）：要用自己的名義註冊開發者（免費，要證件）。要做的話先列規格：MSIX 的 AppData 會被導向（同 CD1）、Store 版不用自己的更新、檔案關聯和 `shiyin:` 改寫在 manifest。原本想申請的 SignPath 免費簽章很可能申請不過。驗證：從 Store 裝不跳警告、資料還在、更新從 Store 來。

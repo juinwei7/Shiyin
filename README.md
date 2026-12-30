@@ -134,7 +134,7 @@ scripts/build-app.sh --install         # 建置 release 版並安裝到 ~/Applic
 
 ## Windows 版
 
-Windows 版在 [`windows/`](windows/)（C#、.NET 10、WinUI 3），功能跟 Mac 4.2 相同。到[官網](https://shiyin.weibuilds.com/windows/)或這個 repo 的 Releases 下載（tag 是 `win-vX.Y.Z`）。
+Windows 版在 [`windows/`](windows/)（C#、.NET 10、WinUI 3），功能跟 Mac 4.2 相同。到[官網](https://shiyin.weibuilds.com/windows/)下載。官網的安裝檔不一定是最新的版本，裝好後拾音會自己更新到最新版；各版改了什麼看這個 repo 的 Releases（tag 是 `win-vX.Y.Z`）。
 
 | 項目 | 需求 |
 |---|---|
@@ -147,7 +147,7 @@ Windows 版在 [`windows/`](windows/)（C#、.NET 10、WinUI 3），功能跟 Ma
 
 跟 Mac 版不一樣的地方：
 
-- **安裝**：執行 `Shiyin-<版本>-win-x64-Setup.exe`（ARM 的電腦用 `win-arm64` 那個），不用系統管理員權限，裝在 `%LOCALAPPDATA%\ShiyinApp`。安裝檔沒有程式碼簽章：出現「Windows 已保護您的電腦」時按「其他資訊」→「仍要執行」；開著「智慧型應用程式控制」時會被直接擋下，要先到「Windows 安全性 → 應用程式與瀏覽器控制」關掉它。之後有新版時，拾音會在 app 裡問你要不要更新。
+- **安裝**：執行 `Shiyin-<版本>-win-x64-Setup.exe`（ARM 的電腦用 `win-arm64` 那個），不用系統管理員權限，裝在 `%LOCALAPPDATA%\ShiyinApp`。安裝檔沒有程式碼簽章：出現「Windows 已保護您的電腦」時按「其他資訊」→「仍要執行」；開著「智慧型應用程式控制」時會被直接擋下，要先到「Windows 安全性 → 應用程式與瀏覽器控制」關掉它。裝好後拾音會自己在背景下載最新版，關掉再打開就換好了；之後的新版也是這樣更新。
 - **電腦聲音**：錄的是 Windows 預設輸出裝置播放的所有聲音（Teams 會議的聲音也錄得到），換預設輸出裝置、拔耳機時接著錄新的裝置。錄音中在拾音裡播放錄音，聲音也會錄進去（Mac 會排除拾音自己的聲音）。
 - **系統匣**取代選單列：關掉主視窗時拾音留在系統匣，錄音和轉錄不會中斷；Windows 11 預設把新圖示收在工作列的「^」裡。
 - **快捷鍵**：⌘ 換成 Ctrl；在其他 app 裡用 Ctrl+Alt+Shift+R 開始或停止錄音、Ctrl+Alt+Shift+B 標記重點。
