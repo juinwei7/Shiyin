@@ -8,6 +8,7 @@ struct OpenAICompatibleAPI: LLMBackend {
     static let presets: [(name: String, url: String)] = [
         ("Groq", "https://api.groq.com/openai/v1"),
         ("OpenRouter", "https://openrouter.ai/api/v1"),
+        ("NexRoute", "https://nexroute.run/v1"),
         ("Ollama", "http://localhost:11434/v1"),
         ("LM Studio", "http://localhost:1234/v1"),
     ]
