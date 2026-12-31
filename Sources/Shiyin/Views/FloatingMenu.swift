@@ -142,6 +142,18 @@ final class FloatingMenuController {
         show(entries, anchor: NSRect(origin: point, size: .zero), gap: 0, from: parent)
     }
 
+    /// 右鍵（或 ⌃ 點）開的選單正在產生項目的時候，是那一下：看點在哪個字上（逐字稿「從這裡播放」，design §152）。
+    /// 「⋯」、輔助使用開的是 nil
+    private(set) var opening: NSEvent?
+
+    /// 右鍵的地方
+    func show(from event: NSEvent, in window: NSWindow, _ entries: () -> [MenuEntry]) {
+        opening = event
+        let items = entries()
+        opening = nil
+        show(items, at: window.convertPoint(toScreen: event.locationInWindow), from: window)
+    }
+
     /// 在一個 view 下面打開（「⋯」按鈕）
     func show(_ entries: [MenuEntry], below view: NSView) {
         guard let window = view.window else { return }
@@ -737,12 +749,15 @@ struct FloatingMenuButton: View {
 /// app 層級的事件監看收到右鍵時找游標下面最小的那一個（展開的會議在資料夾列裡面這種情況取裡面的）
 private struct RightClickCatcher: NSViewRepresentable {
     let entries: () -> [MenuEntry]
+    /// 左鍵按下，回傳 true 是用掉了（逐字稿一次選好幾句，design §151）；沒給就照平常
+    var click: ((RowClick) -> Bool)?
 
     func makeNSView(context: Context) -> CatcherView { CatcherView() }
-    func updateNSView(_ view: CatcherView, context: Context) { view.entries = entries }
+    func updateNSView(_ view: CatcherView, context: Context) { (view.entries, view.click) = (entries, click) }
 
     final class CatcherView: NSView {
         var entries: (() -> [MenuEntry])?
+        var click: ((RowClick) -> Bool)?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -751,6 +766,14 @@ private struct RightClickCatcher: NSViewRepresentable {
             if window != nil { RightClickRegistry.shared.add(self) }
         }
     }
+}
+
+/// 左鍵點在一列上：按著的修飾鍵、離這一列左邊、右邊多遠
+struct RowClick {
+    let flags: NSEvent.ModifierFlags
+    let fromLeft: CGFloat
+    let fromRight: CGFloat
+    let window: NSWindow
 }
 
 @MainActor
@@ -763,15 +786,50 @@ private final class RightClickRegistry {
         views.add(view)
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
-            guard event.type == .rightMouseDown || event.modifierFlags.contains(.control), let self, let window = event.window else { return event }
-            let hits = self.views.allObjects.filter { view in
-                view.window === window && !view.isHiddenOrHasHiddenAncestor && view.showsPoint(view.convert(event.locationInWindow, from: nil))
-            }
-            guard let view = hits.min(by: { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }),
-                  let entries = view.entries else { return event }
-            FloatingMenuController.shared.show(entries(), at: window.convertPoint(toScreen: event.locationInWindow), from: window)
+            guard let self, let window = event.window, !ClickShield.covers(event) else { return event }
+            guard event.type == .rightMouseDown || event.modifierFlags.contains(.control) else { return self.click(event, window) ? nil : event }
+            guard let view = self.view(at: event, window), let entries = view.entries else { return event }
+            FloatingMenuController.shared.show(from: event, in: window, entries)
             return nil
         }
+    }
+
+    /// 游標下面最小的那一個
+    private func view(at event: NSEvent, _ window: NSWindow, where matches: (RightClickCatcher.CatcherView) -> Bool = { _ in true }) -> RightClickCatcher.CatcherView? {
+        views.allObjects.filter { view in
+            matches(view) && view.window === window && !view.isHiddenOrHasHiddenAncestor && view.showsPoint(view.convert(event.locationInWindow, from: nil))
+        }.min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }
+    }
+
+    /// 左鍵：選單開著時這一下是關選單的，拾音在別的 app 後面時是把視窗叫過來的
+    private func click(_ event: NSEvent, _ window: NSWindow) -> Bool {
+        guard NSApp.takesClicks, !FloatingMenuController.shared.isOpen, let view = view(at: event, window, where: { $0.click != nil }), let click = view.click else { return false }
+        let x = view.convert(event.locationInWindow, from: nil).x
+        return click(RowClick(flags: event.modifierFlags.intersection([.command, .shift, .option, .control]),
+                              fromLeft: x, fromRight: view.bounds.width - x, window: window))
+    }
+}
+
+/// 浮在清單上面的東西（逐字稿選取中下面那一條，design §151）：點在上面不是給底下那一列的。
+/// 上面兩種點擊是從 app 的事件監看拿的、只看位置，不知道誰蓋著誰
+struct ClickShield: NSViewRepresentable {
+    private static let views = NSHashTable<NSView>.weakObjects()
+
+    static func covers(_ event: NSEvent) -> Bool {
+        views.allObjects.contains { view in
+            view.window != nil && view.window === event.window && !view.isHiddenOrHasHiddenAncestor && view.showsPoint(view.convert(event.locationInWindow, from: nil))
+        }
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = ShieldView()
+        Self.views.add(view)
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class ShieldView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 }
 
@@ -783,26 +841,30 @@ extension NSView {
 
 extension View {
     /// 右鍵打開自己畫的選單（取代系統的 contextMenu）
-    func floatingContextMenu(_ entries: @escaping () -> [MenuEntry]) -> some View {
-        overlay(NotInSnapshot { RightClickCatcher(entries: entries) })
+    func floatingContextMenu(onClick: ((RowClick) -> Bool)? = nil, _ entries: @escaping () -> [MenuEntry]) -> some View {
+        overlay(NotInSnapshot { RightClickCatcher(entries: entries, click: onClick) })
     }
 
-    /// 列右邊的「⋯」（滑過或選到時顯示）＋右鍵，同一份選單
-    func floatingRowMenu(selected: Bool = false, _ entries: @escaping () -> [MenuEntry]) -> some View {
-        modifier(FloatingRowMenuModifier(selected: selected, entries: entries))
+    /// 列右邊的「⋯」（滑過或選到時顯示）＋右鍵，同一份選單。onClick：左鍵按下（逐字稿一次選好幾句，design §151）
+    func floatingRowMenu(selected: Bool = false, onClick: ((RowClick) -> Bool)? = nil, _ entries: @escaping () -> [MenuEntry]) -> some View {
+        modifier(FloatingRowMenuModifier(selected: selected, onClick: onClick, entries: entries))
     }
 }
 
 private struct FloatingRowMenuModifier: ViewModifier {
+    /// 右邊留給「⋯」的寬度
+    static let trailing: CGFloat = 22
     var selected: Bool
+    var onClick: ((RowClick) -> Bool)?
     let entries: () -> [MenuEntry]
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, 22)
-            .floatingContextMenu(entries)
+            .padding(.trailing, Self.trailing)
+            // 點「⋯」照樣打開選單
+            .floatingContextMenu(onClick: onClick.map { click in { $0.fromRight > Self.trailing ? click($0) : false } }, entries)
             // 「⋯」滑過或選到時才建：每一列都放一顆（含定位用的 NSView）時，長會議的紀錄一次幾百顆，
             // 換會議時多花約 0.08 秒（2026-11-17 用使用者資料的複本量到；使用者覺得「卡卡的」）
             .overlay(alignment: .trailing) {

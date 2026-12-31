@@ -31,6 +31,8 @@ struct TranscriptTab: View {
     @State private var splitOffset: Int?
     @State private var splitHead: Int?
     @State private var splitTarget: Int?
+    /// 一次選好幾句（R182、design §151）：只有每一列的底、下面那一條讀它
+    @State private var picker = SentencePicker()
     @FocusState private var searchFocused: Bool
     /// 原文／精簡（R96、design §70）
     @AppStorage(AppSettings.transcriptViewKey) private var transcriptView = "original"
@@ -82,8 +84,8 @@ struct TranscriptTab: View {
         return speakerFilter == nil || detail.segments[index].speaker == speakerFilter
     }
 
-    /// 在播、清單可以跟著捲：正在改的、正在選從哪裡拆的那一句不能被捲走
-    private var followsPlayback: Bool { model.player.isPlaying && !isEditing && !isSplitting }
+    /// 在播、清單可以跟著捲：正在改的、正在選從哪裡拆的那一句不能被捲走；選取中一捲就會點到別句
+    private var followsPlayback: Bool { model.player.isPlaying && !isEditing && !isSplitting && !picker.selection.isOn }
 
     /// 正在播的那一句被捲出畫面就馬上出現「回到播放位置」、捲回來就收起（GitHub #68：原本要等播到下一句才出現，長的句子等很久）。
     /// - 自動捲過去的動畫還在跑時不算（要捲到的那一句還沒進畫面），動畫跑完再判斷一次
@@ -243,6 +245,7 @@ struct TranscriptTab: View {
                             }
                             ForEach(placement.trailing) { screenRow($0) }
                             ForEach(pauses.trailing, id: \.start) { MicPauseRow(pause: $0) }
+                            SelectionBarSpace(picker: picker)
                         }
                         .scrollTargetLayout()
                         .contentFont()   // 文字大小（design §38.5）
@@ -283,6 +286,11 @@ struct TranscriptTab: View {
                             .padding(12)
                         }
                     }
+                    .overlay(alignment: .bottom) { selectionBar }
+                    #if DEBUG
+                    .onAppear { SentencePicker.debugCurrent = picker }
+                    #endif
+                    .onChange(of: listedKey) { _, _ in picker.selection.keep(only: Set(visibleSegments.compactMap(\.id))) }
                     .onChange(of: model.player.isPlaying) { _, _ in syncFollowPaused() }
                     .onChange(of: matchJump) { _, _ in
                         if let currentMatch { proxy.scrollTo(currentMatch, anchor: .center) }
@@ -643,7 +651,7 @@ struct TranscriptTab: View {
         let isHighlighted = segment.id == model.highlightSegment
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             // 正在播放的那一段，時間點用強調色（design §101.2）
-            PlayingTimeButton(playing: playing, segment: segment)
+            PlayingTimeButton(playing: playing, picker: picker, segment: segment)
                 .frame(width: 58 * scale, alignment: .trailing)
             if let idx = segment.speaker {
                 Button {
@@ -698,7 +706,8 @@ struct TranscriptTab: View {
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .onDoubleClick { startEdit(segment) }
+                        .textClicks(clean ?? segment.text, double: { startEdit(segment) }) { model.play(segment, from: $0) }
+                        .overlay { SelectingCover(picker: picker) }
                     }
                     if let translated, translationDisplay == .translationOnly { translationText(translated, primary: true, segment) }
                     if let translated, translationDisplay == .originalFirst { translationText(translated, primary: false, segment) }
@@ -708,7 +717,7 @@ struct TranscriptTab: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 10)
-        .background { PlayingBackground(playing: playing, segmentId: segment.id, highlighted: isHighlighted) }
+        .background { RowBackground(playing: playing, picker: picker, segmentId: segment.id, highlighted: isHighlighted) }
         .overlay(alignment: .leading) {
             if segment.lowConfidence {
                 RoundedRectangle(cornerRadius: 1).fill(Color.signal).frame(width: 3).padding(.vertical, 6)
@@ -727,7 +736,7 @@ struct TranscriptTab: View {
         }
         // 自己畫的選單（R105.4、design §79）：可以選取的文字上按右鍵原本跳出系統的文字選單，空白處沒有選單（GitHub #19）；
         // app 層級的事件監看比文字先收到右鍵，這一句的任何地方都是同一份。滑過時右邊多一顆「⋯」，同紀錄的條目（R160.16）
-        .floatingRowMenu { segmentMenu(segment) }
+        .floatingRowMenu(onClick: { clickRow(segment, $0) }) { rowMenu(segment) }
         .help(segment.lowConfidence ? "辨識信心低，建議對照錄音確認" : "")
     }
 
@@ -739,7 +748,8 @@ struct TranscriptTab: View {
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onDoubleClick { startEdit(segment) }
+        .textClicks(text, double: { startEdit(segment) }) { model.play(segment, from: $0) }
+        .overlay { SelectingCover(picker: picker) }
     }
 
     // MARK: 拆成兩句（R70、design §46.2）
@@ -751,6 +761,7 @@ struct TranscriptTab: View {
             return
         }
         if keepsUnsavedEdit(show: true) { return }
+        picker.selection.end()
         // 預設：下一句的說話者；下一句是同一位時用上一句的；都是同一位時新的說話者
         let current = detail.segments[index].speaker
         let next = detail.segments.dropFirst(index + 1).first?.speaker
@@ -853,16 +864,108 @@ struct TranscriptTab: View {
         detail.speakers.keys.sorted().filter { $0 != idx }.map { ($0, detail.speakerName($0) ?? "") }
     }
 
+    // MARK: 一次選好幾句（R182、design §151）
+
+    /// 點在一句上：⌘ 加入或拿掉、⇧ 選一段；選取中直接點也是加入或拿掉。回傳 true 是用掉了，不給文字、名字的按鈕
+    private func clickRow(_ segment: Segment, _ click: RowClick) -> Bool {
+        guard let id = segment.id, segment.kind == "final", id != editingId, id != splittingId else { return false }
+        let on = picker.selection.isOn
+        // 選取中點時間照樣播放：要聽才知道是誰說的
+        if on, click.flags.isEmpty, click.fromLeft < 10 + 58 * scale + 7 { return false }
+        // 還沒開始選時 ⇧ 點照舊是延伸選起來的字
+        guard click.flags == .command || on && (click.flags.isEmpty || click.flags == .shift) else { return false }
+        guard on || readyToSelect() else { return true }
+        click.window.makeFirstResponder(nil)   // 之後的 Delete、⌘C 是給選取的句子，不是搜尋框、剛剛選起來的字
+        if click.flags == .shift {
+            picker.selection.extend(to: id, listed: visibleSegments.compactMap(\.id))
+        } else {
+            picker.selection.toggle(id, endsWhenEmpty: click.flags == .command)
+        }
+        return true
+    }
+
+    /// 右鍵「選取多句」：先選這一句，接著直接點別句
+    private func startSelecting(_ id: Int64) {
+        guard picker.selection.isOn || readyToSelect() else { return }
+        NSApp.keyWindow?.makeFirstResponder(nil)
+        picker.selection.start(with: id)
+    }
+
+    /// 有一句改到一半還沒存就不開始選（說是哪一句）；沒打字的、正在選從哪裡拆的收起來
+    private func readyToSelect() -> Bool {
+        if keepsUnsavedEdit(show: false) { return false }
+        splittingId = nil
+        return true
+    }
+
+    /// 選起來的句子，照逐字稿的順序。看不到的（剛換了篩選）不算，不會動到看不見的
+    private var selectedSegments: [Segment] {
+        let ids = picker.selection.ids
+        return visibleSegments.filter { $0.id.map(ids.contains) == true }
+    }
+
+    private struct ListedKey: Equatable {
+        var speaker: Int?
+        var clean: [Int64: String]?
+        var segments: [Segment]   // 同一份陣列比對不用逐段看
+    }
+    /// 列出來的句子換了：說話者篩選、原文／精簡、逐字稿變了
+    private var listedKey: ListedKey { ListedKey(speaker: speakerFilter, clean: cleanMode ? detail.cleanLines : nil, segments: detail.segments) }
+
+    private var selectionBar: some View {
+        SelectionBar(picker: picker, hasSpeakers: !detail.speakers.isEmpty, listed: { visibleSegments.compactMap(\.id) },
+                     copy: copySelected, speakers: { selectedSpeakerChoices() }, delete: deleteSelected)
+    }
+
+    /// 選起來的有兩句以上時，在上面按右鍵是整批的選單（同下面那一條）；其他照那一句的
+    private func rowMenu(_ segment: Segment) -> [MenuEntry] {
+        guard picker.selection.isOn, let id = segment.id, picker.selection.ids.contains(id) else { return segmentMenu(segment) }
+        let count = selectedSegments.count
+        guard count > 1 else { return segmentMenu(segment) }
+        var entries: [MenuEntry] = [.action(String(localized: "拷貝 \(count) 句"), icon: "doc.on.doc", shortcut: "⌘C", copySelected)]
+        if !detail.speakers.isEmpty {
+            entries.append(.submenu(String(localized: "這 \(count) 句是誰說的"), icon: "person", selectedSpeakerChoices()))
+        }
+        entries.append(.action(String(localized: "結束選取"), icon: "xmark", shortcut: "esc") { picker.selection.end() })
+        return entries + [.divider, .action(String(localized: "刪除 \(count) 句"), icon: "trash", shortcut: "⌫", destructive: true, deleteSelected)]
+    }
+
+    /// 「是誰說的」：選起來的都是同一位說的時不列那一位
+    private func selectedSpeakerChoices() -> [MenuEntry] {
+        let segments = selectedSegments
+        let speakers = Set(segments.map(\.speaker))
+        return speakerChoices(for: segments.compactMap(\.id), current: speakers.count == 1 ? segments[0].speaker : nil)
+    }
+
+    private func copySelected() {
+        let colon = ExportText(detail.meeting.meetingLanguage).colon
+        model.copyText(SentenceSelection.copied(selectedSegments.map { (detail.speakerName($0.speaker), shownText($0)) }, colon: colon))
+    }
+
+    private func deleteSelected() {
+        if model.deleteSegments(selectedSegments.compactMap(\.id)) { picker.selection.end() }
+    }
+
+    /// 畫面上那一句的字：精簡版時是精簡過的
+    private func shownText(_ segment: Segment) -> String {
+        cleanMode ? segment.id.flatMap { detail.cleanLines[$0] } ?? segment.text : segment.text
+    }
+
     /// 一句的右鍵選單（R105.4）：播放、編輯、拷貝；正式逐字稿再加拆句、改說話者、分成兩場、刪除、復原
     private func segmentMenu(_ segment: Segment) -> [MenuEntry] {
+        // 點在哪個字上：從那個字開始播（R183）；「⋯」、空白的地方從句子的開頭
+        let word = TextClickRegistry.shared.word(at: FloatingMenuController.shared.opening)
         var entries: [MenuEntry] = [
-            .action(String(localized: "從這裡播放"), icon: "play") { model.player.seek(to: segment.start) },
-            .action(String(localized: "編輯這一句"), icon: "pencil") { startEdit(segment, fromMenu: true) },   // 同「拆成兩句」「刪除這句」用「句」（R160.8）
-            .action(String(localized: "拷貝"), icon: "doc.on.doc") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(segment.text, forType: .string)
+            .action(String(localized: "從這裡播放"), icon: "play", shortcut: word == nil ? nil : String(localized: "⌥ 點一下")) {
+                if let word { word { model.play(segment, from: $0) } } else { model.play(segment, from: nil) }
             },
+            .action(String(localized: "編輯這一句"), icon: "pencil") { startEdit(segment, fromMenu: true) },   // 同「拆成兩句」「刪除這句」用「句」（R160.8）
+            .action(String(localized: "拷貝"), icon: "doc.on.doc") { model.copyText(shownText(segment)) },
         ]
+        if let id = segment.id, segment.kind == "final", !picker.selection.ids.contains(id) {
+            entries.append(.action(picker.selection.isOn ? String(localized: "加入選取") : String(localized: "選取多句"), icon: "checkmark.circle",
+                                   shortcut: String(localized: "⌘ 點一下")) { startSelecting(id) })
+        }
         // 標成重點（R8.5）：用重點標記；落在這一句的標記都算
         if let id = segment.id {
             let marks = detail.bookmarks.filter { detail.bookmarkSegmentId(at: $0.time) == id }.compactMap(\.id)
@@ -902,9 +1005,12 @@ struct TranscriptTab: View {
     }
 
     private func speakerChoices(for ids: [Int64], current: Int?) -> [MenuEntry] {
-        otherSpeakers(than: current).map { speaker in
-            MenuEntry.action(speaker.name) { model.reassignSegments(ids, to: speaker.idx) }
-        } + [.divider, .action(String(localized: "新的說話者")) { model.reassignSegments(ids, to: nil) }]
+        func reassign(_ idx: Int?) {
+            // 改的是選起來的那幾句：做完就結束選取（不能改的時候留著）
+            if model.reassignSegments(ids, to: idx), picker.selection.ids == Set(ids) { picker.selection.end() }
+        }
+        return otherSpeakers(than: current).map { speaker in MenuEntry.action(speaker.name) { reassign(speaker.idx) } }
+            + [.divider, .action(String(localized: "新的說話者")) { reassign(nil) }]
     }
 
     /// current：目前跳到的那一段，搜尋到的字底色深一點（R111.3）
@@ -942,6 +1048,11 @@ struct TranscriptTab: View {
         if model.detailStatus?.isActive == true {
             model.noticeMessage = String(localized: "正在處理這場會議，完成後才能編輯逐字稿")
             return false
+        }
+        // 選取中點兩下是加入又拿掉；從選單編輯就結束選取
+        if picker.selection.isOn {
+            guard fromMenu else { return false }
+            picker.selection.end()
         }
         // 已經在改這一句了（按到下面的譯文）、別句改到一半：不重來、不換過去
         if editingId != nil, editingId == segment.id || keepsUnsavedEdit(show: fromMenu) { return false }
@@ -1106,23 +1217,37 @@ private struct PlaybackFollower: View {
 
 private struct PlayingTimeButton: View {
     let playing: PlayingSegment
+    let picker: SentencePicker
     let segment: Segment
 
     var body: some View {
         TimeButton(time: TimeFormat.string(segment.start), seek: segment.start, highlighted: segment.id != nil && playing.id == segment.id)
+            // 選起來的是灰底，VoiceOver 看不到：每一列第一個唸到的是時間
+            .accessibilityAddTraits(segment.id.map(picker.selection.ids.contains) == true ? .isSelected : [])
     }
 }
 
-/// 一列的底：播放中的青瓷綠，從別的地方跳過來的（搜尋、紀錄的出處）琥珀色
-private struct PlayingBackground: View {
+/// 一列的底：選起來的灰色（同側欄的選取，不用強調色），播放中的青瓷綠，從別的地方跳過來的（搜尋、紀錄的出處）琥珀色
+private struct RowBackground: View {
     let playing: PlayingSegment
+    let picker: SentencePicker
     let segmentId: Int64?
     let highlighted: Bool
 
     var body: some View {
         let isPlaying = segmentId != nil && playing.id == segmentId
+        let isSelected = segmentId.map(picker.selection.ids.contains) == true
         RoundedRectangle(cornerRadius: 6)
-            .fill(isPlaying ? Color.celadon.opacity(0.13) : highlighted ? Color.signal.opacity(0.18) : .clear)
+            .fill(isSelected ? Color.primary.opacity(0.11) : isPlaying ? Color.celadon.opacity(0.13) : highlighted ? Color.signal.opacity(0.18) : .clear)
+    }
+}
+
+/// 選取中，清單最後多留一點空白：最後幾句捲得到那一條的上面
+private struct SelectionBarSpace: View {
+    let picker: SentencePicker
+
+    var body: some View {
+        if picker.selection.isOn { Color.clear.frame(height: 52) }
     }
 }
 
@@ -1172,58 +1297,6 @@ private struct SplitTextView: NSViewRepresentable {
             guard let view = notification.object as? NSTextView else { return }
             let location = view.selectedRange().location
             parent.offset = location == NSNotFound ? nil : location
-        }
-    }
-}
-
-// MARK: 雙擊（可以選取的文字上也收得到）
-
-extension View {
-    /// 雙擊做某件事：可以選取的文字自己處理雙擊（選一個詞），SwiftUI 的 onTapGesture(count: 2) 收不到（逐字稿雙擊進編輯，design §79）。
-    /// 蓋一層不接事件的透明 view，app 層級的事件監看收到第二下時交給游標下面的那一個、吃掉這一下；第一下、拖曳選字照舊給文字。
-    /// action 回傳 false（沒做事）時這一下也給文字，照平常選一個詞
-    func onDoubleClick(_ action: @escaping () -> Bool) -> some View {
-        overlay(DoubleClickCatcher(action: action))
-    }
-}
-
-private struct DoubleClickCatcher: NSViewRepresentable {
-    let action: () -> Bool
-
-    func makeNSView(context: Context) -> CatcherView { CatcherView() }
-    func updateNSView(_ view: CatcherView, context: Context) { view.action = action }
-
-    final class CatcherView: NSView {
-        var action: (() -> Bool)?
-
-        override func hitTest(_ point: NSPoint) -> NSView? { nil }
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            if window != nil { DoubleClickRegistry.shared.add(self) }
-        }
-    }
-}
-
-@MainActor
-private final class DoubleClickRegistry {
-    static let shared = DoubleClickRegistry()
-    private let views = NSHashTable<DoubleClickCatcher.CatcherView>.weakObjects()
-    private var monitor: Any?
-
-    func add(_ view: DoubleClickCatcher.CatcherView) {
-        views.add(view)
-        guard monitor == nil else { return }
-        // 只接沒按修飾鍵的第二下（⌘、⇧ 點是多選、延伸選取）
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
-            guard event.clickCount == 2, event.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty,
-                  let self, let window = event.window else { return event }
-            let hit = self.views.allObjects.first { view in
-                view.window === window && !view.isHiddenOrHasHiddenAncestor
-                    && view.showsPoint(view.convert(event.locationInWindow, from: nil))   // 捲出去的列不算（同 RightClickRegistry）
-            }
-            guard let action = hit?.action else { return event }
-            return action() ? nil : event
         }
     }
 }

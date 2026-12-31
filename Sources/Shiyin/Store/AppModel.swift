@@ -520,6 +520,10 @@ final class AppModel {
     var transcribeQueue: [Int64] = []
     var errorMessage: String?
     var noticeMessage: String?
+    /// 提示往上讓多少：逐字稿選取中下面有一條（design §151），不要疊在一起
+    var noticeLift: CGFloat = 0
+    /// 正在算從哪一秒開始播（design §152）：再點一次就不要上一次的
+    @ObservationIgnored var wordPlayback: Task<Void, Never>?
     /// 背景的輔助工作做完的結果（沒有找到可能聽錯的字、重新辨識說話者分出幾位）：留在會議頁原本顯示「正在…」的那一行，
     /// 按「知道了」才收起（GitHub #67：3 秒的提示一下就不見，以為 AI 沒反應）；換會議、再做一次時收起
     var helperResult: HelperResult?
@@ -1042,6 +1046,8 @@ final class AppModel {
     #if DEBUG
     /// -debugCaptureClipboard YES 時拷貝不寫進剪貼簿，存在這裡（design §136.7；DEBUG 的拷貝會蓋掉使用者的剪貼簿）
     @ObservationIgnored var debugClipboard: String?
+    /// 上一次從哪個字、哪一秒開始播（design §152）
+    @ObservationIgnored var debugWordPlay: [String: Double] = [:]
     #endif
     /// 錄音中提問（design §129、R154）：這場錄音中問過的問答（錄音開始、回答回來時才變，錄音畫面的提問區只看這個）
     var liveQuestions: [QuestionRecord] = []

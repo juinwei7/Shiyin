@@ -1353,6 +1353,28 @@
    ]
   }
  ],
+ "wordTimeCases": [
+  {"comment": "點一個字從那裡播（R183、M§152）。levels 是 [幾格, dB]，一格 10 毫秒；at 是第幾個字（UTF-16），寫出來的是這一句開始之後幾毫秒。沒有音量：照字數分", "text": "今天先看上線的時程，下午再討論預算。", "duration": 6, "levels": [], "at": [0, 1, 5, 9, 10, 17, 18, 99]},
+  {"comment": "中間停了 1.5 秒：停頓不算時間，停頓後面的第一個字從停頓之後開始", "text": "今天先看上線的時程，下午再討論預算。", "duration": 6, "levels": [[20, -70], [230, -22], [150, -68], [190, -24], [10, -72]], "at": [1, 4, 8, 9, 10, 11, 16]},
+  {"comment": "0.2 秒的空隙不算停頓", "text": "一二三四五六七八九十", "duration": 4, "levels": [[100, -20], [20, -65], [120, -21], [30, -66], [130, -20]], "at": [2, 3, 5, 6, 9]},
+  {"comment": "英文點在單字中間：從那個單字的開頭；數字也是", "text": "We ship version 4.25 on Friday, OK?", "duration": 5, "levels": [[200, -25], [60, -70], [240, -23]], "at": [1, 4, 6, 14, 17, 19, 22, 28, 33]},
+  {"comment": "中英夾雜、日文、韓文、罕用字（兩個 UTF-16）", "text": "用 Oatly 做𠮷野家のコーヒー안녕", "duration": 5, "levels": [[500, -30]], "at": [0, 3, 6, 8, 9, 10, 11, 12, 14, 18, 19]},
+  {"comment": "整句幾乎沒有聲音（分不出來）、太短：照字數分", "text": "嗯好", "duration": 3, "levels": [[280, -60], [20, -20]], "at": [1]},
+  {"comment": "太短", "text": "好的", "duration": 0.6, "levels": [[4, -20]], "at": [1]},
+  {"comment": "只有標點、空的句子", "text": "……", "duration": 1, "levels": [[100, -20]], "at": [1]}
+ ],
+ "selectionCases": [
+  {"comment": "一次選好幾句（R182、M§151）：點一句加入、再點拿掉；⇧ 從上一次單獨點的選到這一句，再 ⇧ 點別句是換掉這一段；列出來的順序不一定是 id 的順序", "listed": [11, 12, 13, 20, 14, 15, 16], "steps": [["toggle", 12], ["toggle", 14], ["extend", 16], ["extend", 15], ["toggle", 13], ["extend", 11], ["toggle", 13], ["toggle", 11], ["toggle", 12], ["toggle", 14], ["toggle", 15]]},
+  {"comment": "⌘ 點的拿掉最後一句就結束；直接點的留著（要換別句）", "listed": [1, 2, 3], "steps": [["toggleEnds", 2], ["toggleEnds", 2], ["toggle", 2], ["toggle", 2], ["toggle", 3], ["end"]]},
+  {"comment": "右鍵「選取多句」「加入選取」；⇧ 點在還沒選時是開始選", "listed": [1, 2, 3, 4, 5], "steps": [["start", 2], ["start", 4], ["extend", 5], ["end"], ["extend", 3]]},
+  {"comment": "全選、換說話者篩選（看不到的拿掉；⇧ 的起點被拿掉就從這一句重新開始）、整個換掉就結束", "listed": [1, 2, 3, 4, 5, 6], "steps": [["toggle", 3], ["selectAll"], ["keep", [2, 4, 6]], ["extend", 6], ["keep", [2, 4, 6]], ["keep", []], ["keep", [1]]]}
+ ],
+ "copyLinesCases": [
+  {"colon": "：", "lines": [["王小明", "先看時程。"], [null, "（雜音）"], ["李大華", "好。"]]},
+  {"colon": ": ", "lines": [["Amy", "Let's start."], ["Ben", "OK."]]},
+  {"colon": "：", "lines": [["王小明", "只有一句時只有字"]]},
+  {"colon": "：", "lines": []}
+ ],
  "rediarizeCases": [
   {
    "old": [
@@ -2025,6 +2047,10 @@
   {"op": "deleteSpeakerSegments", "key": "zh", "speaker": 9, "label": "沒有這位說話者", "file": "db/42j-delete-speaker-none.json", "comment": "沒有這位說話者的句子：什麼都不動，復原的格子照舊"},
   {"op": "undoSpeakerEdit", "key": "zh", "file": "db/42k-undelete-speaker-result.json"},
   {"op": "dumpTables", "file": "db/42l-undelete-speaker.json", "tables": ["segments", "speakers", "corrections", "search", "speaker_undo", "voiceprints", "people"]},
+  {"op": "deleteSegments", "key": "zh", "seqs": [0, 2, 3], "label": "刪除 3 句", "file": "db/42m-delete-lines-result.json", "comment": "刪除選起來的句子（R182、M§151）：跟刪除一位說話者的所有句子同一套，復原也是同一格"},
+  {"op": "dumpTables", "file": "db/42n-delete-lines.json", "tables": ["segments", "speakers", "corrections", "search", "speaker_undo", "voiceprints", "people"]},
+  {"op": "undoSpeakerEdit", "key": "zh", "file": "db/42o-undelete-lines-result.json"},
+  {"op": "dumpTables", "file": "db/42p-undelete-lines.json", "tables": ["segments", "speakers", "corrections", "search", "speaker_undo", "voiceprints", "people"]},
   {
    "op": "addTerm",
    "term": "  Valkey  "

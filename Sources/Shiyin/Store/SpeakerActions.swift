@@ -27,18 +27,37 @@ extension AppModel {
     }
 
     /// 「刪除這句」（R89、design §63）：不用確認，跟說話者的調整共用「復原」
-    func deleteSegment(_ segmentId: Int64) {
-        guard let id = selection, let segment = detail?.segments.first(where: { $0.id == segmentId }) else { return }
+    @discardableResult
+    func deleteSegment(_ segmentId: Int64) -> Bool {
+        guard let id = selection, let segment = detail?.segments.first(where: { $0.id == segmentId }) else { return false }
         if let problem = speakerEditProblem(id, transcript: true) {
             noticeMessage = problem
-            return
+            return false
         }
         let preview = segment.text.count > 12 ? String(segment.text.prefix(12)) + "…" : segment.text
+        var deleted = false
         perform(.detail([.speakers, .segments, .corrections])) {
-            if try db.deleteSegment(id, id: segmentId, label: String(localized: "刪除一句「\(preview)」")) {
-                noticeMessage = String(localized: "已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。")
-            }
+            deleted = try db.deleteSegment(id, id: segmentId, label: String(localized: "刪除一句「\(preview)」"))
+            if deleted { noticeMessage = String(localized: "已刪除這句。要復原的話，在逐字稿按右鍵選「復原」。") }
         }
+        return deleted
+    }
+
+    /// 刪除選起來的句子（R182、design §151）：不用確認，跟說話者的調整共用「復原」。回傳有沒有刪（不能改的時候選取留著）
+    @discardableResult
+    func deleteSegments(_ ids: [Int64]) -> Bool {
+        guard ids.count != 1 else { return deleteSegment(ids[0]) }
+        guard let id = selection, detail?.meeting.id == id, !ids.isEmpty else { return false }
+        if let problem = speakerEditProblem(id, transcript: true) {
+            noticeMessage = problem
+            return false
+        }
+        var deleted = 0
+        perform(.detail([.speakers, .segments, .corrections])) {
+            deleted = try db.deleteSegments(id, ids: ids, label: String(localized: "刪除 \(ids.count) 句"))
+            if deleted > 0 { noticeMessage = String(localized: "已刪除 \(deleted) 句。要復原的話，在逐字稿按右鍵選「復原」。") }
+        }
+        return deleted > 0
     }
 
     /// 「刪除「X」說的所有句子…」（R171、design §144）：一次拿掉幾十句、復原只有一格，先確認、寫出句數（D279）
@@ -100,19 +119,23 @@ extension AppModel {
         }
     }
 
-    /// 「這句是誰說的」（R23.2）：to 是 nil 時新增一位說話者
-    func reassignSegments(_ ids: [Int64], to idx: Int?) {
-        guard let id = selection, !ids.isEmpty else { return }
+    /// 「這句是誰說的」（R23.2）：to 是 nil 時新增一位說話者。回傳有沒有改（不能改的時候選取留著，R182）
+    @discardableResult
+    func reassignSegments(_ ids: [Int64], to idx: Int?) -> Bool {
+        guard let id = selection, !ids.isEmpty else { return false }
         if let problem = speakerEditProblem(id) {
             noticeMessage = problem
-            return
+            return false
         }
         let target = idx.flatMap { detail?.speakerName($0) } ?? String(localized: "新的說話者")
         let label = ids.count == 1 ? String(localized: "把一句改成「\(target)」說的")
                                    : String(localized: "把 \(ids.count) 句改成「\(target)」說的")
+        var done = false
         perform(.detail([.speakers, .segments])) {
             try db.reassignSegments(id, ids: ids, to: idx, label: label)
+            done = true
         }
+        return done
     }
 
     /// 「拆成兩句…」（R70、design §46）：at 是 UTF-16 的位置，to 是後半句的說話者（nil 是新的說話者）

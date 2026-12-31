@@ -23,8 +23,8 @@ extension AppDatabase {
         /// 刪除一句（design §63）：那一句的整筆資料、它的校正建議
         struct DeletedState: Codable { var segment: Segment; var corrections: [Correction] }
         var deleted: DeletedState?
-        /// 刪除一位說話者的所有句子（R171、design §144）：刪掉的每一句（整筆資料、校正建議、精簡版）、刪之前整場每一句的 seq、
-        /// 這場因此拿掉的聲紋、因此沒人用而刪掉的人物。Windows 寫一樣的鍵（SpeakerEdits.DeleteSpeakerSegments）
+        /// 一次刪好幾句：一位說話者的所有句子（R171、design §144）、選起來的那幾句（R182、design §151）。刪掉的每一句（整筆資料、
+        /// 校正建議、精簡版）、刪之前整場每一句的 seq、這場因此拿掉的聲紋、因此沒人用而刪掉的人物。Windows 寫一樣的鍵（SpeakerEdits.DeleteMany）
         struct DeletedManyState: Codable {
             struct Line: Codable { var segment: Segment; var corrections: [Correction]; var clean: String? }
             struct SeqState: Codable { var id: Int64; var seq: Int }
@@ -272,8 +272,18 @@ extension AppDatabase {
     /// 回傳刪了幾句（沒有這位說話者說的句子是 0，什麼都不動）
     @discardableResult
     func deleteSpeakerSegments(_ meetingId: Int64, speaker idx: Int, label: String) throws -> Int {
+        try deleteMany(meetingId, Column("speaker") == idx, label: label)
+    }
+
+    /// 刪除選起來的好幾句（R182、design §151）：做法、復原同刪一位說話者的所有句子。回傳刪了幾句（一句都不在這場的逐字稿裡是 0，什麼都不動）
+    @discardableResult
+    func deleteSegments(_ meetingId: Int64, ids: [Int64], label: String) throws -> Int {
+        try deleteMany(meetingId, ids.contains(Column("id")), label: label)
+    }
+
+    private func deleteMany(_ meetingId: Int64, _ which: SQLSpecificExpressible, label: String) throws -> Int {
         try pool.write { db in
-            let doomed = try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final" && Column("speaker") == idx)
+            let doomed = try Segment.filter(Column("meeting_id") == meetingId && Column("kind") == "final").filter(which)
                 .order(Column("seq"), Column("id")).fetchAll(db)
             guard !doomed.isEmpty else { return 0 }
             var lines: [SpeakerSnapshot.DeletedManyState.Line] = []
@@ -316,7 +326,7 @@ extension AppDatabase {
         }
     }
 
-    /// 復原刪掉的一位說話者的句子（design §144）：先放回人物、聲紋，再用原本的 id 放回句子、索引、校正建議、精簡版，seq 全部照快照設回。
+    /// 復原一次刪掉的好幾句（design §144、§151）：先放回人物、聲紋，再用原本的 id 放回句子、索引、校正建議、精簡版，seq 全部照快照設回。
     /// 回傳人物原本的 id → 現在的 id（同名的人已經有了就連到那個人）
     private static func restoreDeletedMany(_ db: Database, meetingId: Int64, _ many: SpeakerSnapshot.DeletedManyState) throws -> [Int64: Int64] {
         func taken(_ table: String, _ id: Int64) throws -> Bool {

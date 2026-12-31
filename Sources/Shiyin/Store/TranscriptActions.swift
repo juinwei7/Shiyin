@@ -9,6 +9,29 @@ extension AppModel {
         perform(.segments([segmentId])) { try db.updateSegmentText(segmentId, text: text) }
     }
 
+    /// 「從這裡播放」、⌥ 點一個字（R183、design §152）：從那個字開始；不在字上（nil）、錄音讀不到時從句子的開頭
+    func play(_ segment: Segment, from word: ClickedWord?) {
+        wordPlayback?.cancel()
+        let duration = segment.end - segment.start
+        guard let word, let meeting = detail?.meeting, meeting.id == segment.meetingId, player.isLoaded,
+              WordTiming.fraction(of: word.text, before: word.at) > 0 else {
+            player.seek(to: segment.start)
+            return
+        }
+        let seeks = player.seeks
+        wordPlayback = Task {
+            // 讀這一句的聲音（幾十毫秒）；這段時間又跳到別的地方、換了會議就不管這一次
+            let levels = await AudioDecoder.levels(meeting.audioURL, start: segment.start, duration: duration,
+                                                   channel: meeting.channels == "both" ? segment.channel : nil)
+            guard !Task.isCancelled, player.seeks == seeks, selection == meeting.id else { return }
+            let time = segment.start + WordTiming.start(of: word.at, in: word.text, duration: duration, levels: levels)
+            #if DEBUG
+            debugWordPlay = ["at": Double(word.at), "time": time, "levels": Double(levels.count)]
+            #endif
+            player.seek(to: time)
+        }
+    }
+
     // MARK: 逐字稿校正（design §17.4）
 
     /// 手動檢查可能聽錯的字（「更多」選單）

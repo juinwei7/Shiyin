@@ -1,0 +1,254 @@
+[
+  {
+    "steps" : [
+      {
+        "ids" : [
+          12
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          12,
+          14
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          12,
+          14,
+          15,
+          16
+        ],
+        "on" : true,
+        "step" : "extend"
+      },
+      {
+        "ids" : [
+          12,
+          14,
+          15
+        ],
+        "on" : true,
+        "step" : "extend"
+      },
+      {
+        "ids" : [
+          12,
+          13,
+          14,
+          15
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        "on" : true,
+        "step" : "extend"
+      },
+      {
+        "ids" : [
+          11,
+          12,
+          14,
+          15
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          12,
+          14,
+          15
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          14,
+          15
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          15
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : true,
+        "step" : "toggle"
+      }
+    ]
+  },
+  {
+    "steps" : [
+      {
+        "ids" : [
+          2
+        ],
+        "on" : true,
+        "step" : "toggleEnds"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : false,
+        "step" : "toggleEnds"
+      },
+      {
+        "ids" : [
+          2
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          3
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : false,
+        "step" : "end"
+      }
+    ]
+  },
+  {
+    "steps" : [
+      {
+        "ids" : [
+          2
+        ],
+        "on" : true,
+        "step" : "start"
+      },
+      {
+        "ids" : [
+          2,
+          4
+        ],
+        "on" : true,
+        "step" : "start"
+      },
+      {
+        "ids" : [
+          2,
+          4,
+          5
+        ],
+        "on" : true,
+        "step" : "extend"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : false,
+        "step" : "end"
+      },
+      {
+        "ids" : [
+          3
+        ],
+        "on" : true,
+        "step" : "extend"
+      }
+    ]
+  },
+  {
+    "steps" : [
+      {
+        "ids" : [
+          3
+        ],
+        "on" : true,
+        "step" : "toggle"
+      },
+      {
+        "ids" : [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "on" : true,
+        "step" : "selectAll"
+      },
+      {
+        "ids" : [
+          2,
+          4,
+          6
+        ],
+        "on" : true,
+        "step" : "keep"
+      },
+      {
+        "ids" : [
+          2,
+          4,
+          6
+        ],
+        "on" : true,
+        "step" : "extend"
+      },
+      {
+        "ids" : [
+          2,
+          4,
+          6
+        ],
+        "on" : true,
+        "step" : "keep"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : false,
+        "step" : "keep"
+      },
+      {
+        "ids" : [
+
+        ],
+        "on" : false,
+        "step" : "keep"
+      }
+    ]
+  }
+]

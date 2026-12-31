@@ -1190,6 +1190,36 @@ enum GoldenDump {
             .init(collisionRate: 0, multiSpeakerChunks: 0, cohesion: 1.2, clusters: 3, chunks: 100),
         ]
         w.json("pipeline/merge-risk.json", risks.map { ["mergeRisk": $0.mergeRisk, "hint": $0.mergeRisk >= Diarizer.Quality.hintThreshold] as Object })
+        // 點一個字從那裡播（R183、design §152）：這一句開始之後幾毫秒
+        w.json("pipeline/word-times.json", (f["wordTimeCases"] as? [Object] ?? []).map { c -> Object in
+            let text = c["text"] as? String ?? "", duration = double(c["duration"])
+            let levels = (c["levels"] as? [[Any]] ?? []).flatMap { Array(repeating: Float(double($0[1])), count: Int(double($0[0]))) }
+            return ["text": text, "starts": (c["at"] as? [Int] ?? []).map { at in
+                ["at": at, "ms": Int((WordTiming.start(of: at, in: text, duration: duration, levels: levels) * 1000).rounded())] as Object
+            }]
+        })
+        // 一次選好幾句（R182、design §151）：每一步之後選著哪幾句
+        w.json("util/selection.json", (f["selectionCases"] as? [Object] ?? []).map { c -> Object in
+            let listed = (c["listed"] as? [Int] ?? []).map(Int64.init)
+            var s = SentenceSelection()
+            return ["steps": (c["steps"] as? [[Any]] ?? []).map { step -> Object in
+                let id = Int64(step.count > 1 ? step[1] as? Int ?? 0 : 0)
+                switch step[0] as? String ?? "" {
+                case "start": s.start(with: id)
+                case "toggle": s.toggle(id)
+                case "toggleEnds": s.toggle(id, endsWhenEmpty: true)
+                case "extend": s.extend(to: id, listed: listed)
+                case "selectAll": s.selectAll(listed)
+                case "keep": s.keep(only: Set((step[1] as? [Int] ?? []).map(Int64.init)))
+                default: s.end()
+                }
+                return ["step": step[0], "on": s.isOn, "ids": s.ids.sorted()]
+            }]
+        })
+        w.json("util/copy-lines.json", (f["copyLinesCases"] as? [Object] ?? []).map { c -> Object in
+            let lines = (c["lines"] as? [[Any]] ?? []).map { (speaker: $0[0] as? String, text: $0[1] as? String ?? "") }
+            return ["text": SentenceSelection.copied(lines, colon: c["colon"] as? String ?? "")]
+        })
         w.json("pipeline/rediarize.json", (f["rediarizeCases"] as? [Object] ?? []).map { c -> Object in
             let old = (c["old"] as? [Object] ?? []).map { o -> SpeakerName in
                 var s = SpeakerName(meetingId: 1, idx: o["idx"] as? Int ?? 0, name: o["name"] as? String ?? "")
@@ -1339,6 +1369,9 @@ enum GoldenDump {
                 w.json(file!, ["undone": try db.undoSpeakerEdit(id(op))])
             case "deleteSpeakerSegments":   // 刪除一位說話者的所有句子（design §144）
                 w.json(file!, ["deleted": try db.deleteSpeakerSegments(id(op), speaker: op["speaker"] as? Int ?? 0, label: op["label"] as? String ?? "")])
+            case "deleteSegments":   // 刪除選起來的句子（design §151）
+                let mid = id(op)
+                w.json(file!, ["deleted": try db.deleteSegments(mid, ids: try (op["seqs"] as? [Int] ?? []).map { try segmentId(mid, seq: $0) }, label: op["label"] as? String ?? "")])
             case "reassignSegments":
                 let mid = id(op)
                 let segmentIds = try (op["seqs"] as? [Int] ?? []).map { try segmentId(mid, seq: $0) }

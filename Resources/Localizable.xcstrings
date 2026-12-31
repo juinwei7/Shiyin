@@ -3320,6 +3320,23 @@
         }
       }
     },
+    "⌘ 點一下": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘ 点一下"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌘-click"
+          }
+        }
+      }
+    },
     "⌘1～⌘3": {
       "extractionState": "manual",
       "localizations": {
@@ -3333,6 +3350,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "⌘1～⌘3"
+          }
+        }
+      }
+    },
+    "⌥ 點一下": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥ 点一下"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "⌥-click"
           }
         }
       }
@@ -9237,6 +9271,35 @@
         }
       }
     },
+    "刪除 %lld 句": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除 %lld 句"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld Line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld Lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "刪除 iCloud 裡的會議": {
       "extractionState": "manual",
       "localizations": {
@@ -9699,6 +9762,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Delete Line"
+          }
+        }
+      }
+    },
+    "刪除選取的句子（Delete），可以復原": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除选取的句子（Delete），可以撤销"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete the selected lines (Delete). You can undo this"
           }
         }
       }
@@ -10187,6 +10267,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "加入文档…"
+          }
+        }
+      }
+    },
+    "加入選取": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入选取"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to Selection"
           }
         }
       }
@@ -14129,6 +14226,35 @@
         }
       }
     },
+    "已刪除 %lld 句。要復原的話，在逐字稿按右鍵選「復原」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已删除 %lld 句。要撤销的话，在文字稿按右键选“撤销”。"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld line deleted. To undo, right-click in the transcript and choose Undo."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld lines deleted. To undo, right-click in the transcript and choose Undo."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "已刪除「%@」的 %lld 句。會議紀錄沒有改，要的話按「重新整理」。": {
       "extractionState": "manual",
       "localizations": {
@@ -16255,6 +16381,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "%lld selected"
+          }
+        }
+      }
+    },
+    "已選 %lld 句": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选 %lld 句"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selected"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld selected"
+                }
+              }
+            }
           }
         }
       }
@@ -18878,6 +19033,23 @@
         }
       }
     },
+    "把選取的句子改成別人說的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把选取的句子改成别人说的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change who said the selected lines"
+          }
+        }
+      }
+    },
     "把開頭的把手移到播放頭：前面的部分裁掉": {
       "extractionState": "manual",
       "localizations": {
@@ -18946,6 +19118,35 @@
         }
       }
     },
+    "拷貝 %lld 句": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制 %lld 句"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Copy %lld Line"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Copy %lld Lines"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "拷貝問題": {
       "extractionState": "manual",
       "localizations": {
@@ -19010,6 +19211,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Copy This Section"
+          }
+        }
+      }
+    },
+    "拷貝選取的句子（⌘C）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制选取的句子（⌘C）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Copy the selected lines (⌘C)"
           }
         }
       }
@@ -22492,6 +22710,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "You decide whether you have the right to download it, and you're responsible for that decision."
+          }
+        }
+      }
+    },
+    "是誰說的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "是谁说的"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Who Said It"
           }
         }
       }
@@ -30205,6 +30440,40 @@
         }
       }
     },
+    "結束選取": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束选取"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End Selection"
+          }
+        }
+      }
+    },
+    "結束選取（Esc）": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "结束选取（Esc）"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "End selection (Esc)"
+          }
+        }
+      }
+    },
     "給整理工具的其他要求，例如：金額、數字照原文寫。可以分行。": {
       "extractionState": "manual",
       "localizations": {
@@ -34080,6 +34349,35 @@
         }
       }
     },
+    "這 %lld 句是誰說的": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这 %lld 句是谁说的"
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Who Said This Line?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Who Said These %lld Lines?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "這 %lld 場排到最前面，接著轉錄": {
       "extractionState": "manual",
       "localizations": {
@@ -36166,6 +36464,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "Selected %@"
+          }
+        }
+      }
+    },
+    "選取多句": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选取多句"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select Lines"
+          }
+        }
+      }
+    },
+    "選取的句子": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选取的句子"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected lines"
           }
         }
       }
@@ -40590,6 +40922,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Click to play from here"
+          }
+        }
+      }
+    },
+    "點一下要選的句子": {
+      "extractionState": "manual",
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "点一下要选的句子"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Click the lines you want"
           }
         }
       }

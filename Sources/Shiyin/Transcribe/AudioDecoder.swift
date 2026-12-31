@@ -124,6 +124,16 @@ enum AudioDecoder {
         }
     }
 
+    /// 一小段每 10 毫秒的音量（dB），讀不到是空的（從那個字開始播，design §152）。
+    /// channel：雙聲道的錄音只看這一邊（0 麥克風、1 電腦聲音），不然對方在說話的時候也算進來
+    static func levels(_ url: URL, start: Double, duration: Double, channel: Int?) async -> [Float] {
+        guard let stream = try? await Stream(url, channels: channel == nil ? 1 : 2, start: start, duration: duration) else { return [] }
+        var samples: [Float] = []
+        do { try stream.fill(&samples, upTo: .max) } catch { return [] }
+        if let channel { samples = stride(from: channel, to: samples.count, by: 2).map { samples[$0] } }
+        return Segmenting.Loudness(samples: samples).db
+    }
+
     /// 寫成 16 kHz 單聲道 16-bit WAV（匯出 wav、macOS 內建辨識的暫存檔都用這個）
     /// progress：寫了多少 ÷ 全部（匯出的進度，design §94）；有給時每一段看取消，取消時刪掉寫到一半的檔案
     static func writeWAV(_ samples: [Float], to url: URL, progress: ((Double) -> Void)? = nil) throws {

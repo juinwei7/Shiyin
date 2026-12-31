@@ -67,7 +67,7 @@ struct RootView: View {
                     UpdateProgressToast()
                     NoticeToast()
                 }
-                .padding(.bottom, 72)
+                .padding(.bottom, 72 + model.noticeLift)
             }
     }
 }
