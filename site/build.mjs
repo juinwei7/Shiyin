@@ -30,8 +30,9 @@ import { APP_STORE_ID, APP_STORE_URL, APP_STORE_FALLBACK, IPHONE_ANNOUNCE_UNTIL 
 import { loadGift } from './src/sprite.mjs';
 import { themed } from './src/theme.mjs';
 
-// 首頁、Windows、iPhone 頁的內容改了就改這個日期（sitemap 的 lastmod）
+// 首頁、iPhone 頁和 Windows 頁的內容改了就改這兩個日期（sitemap 的 lastmod）
 const PAGES_UPDATED = '2026-12-30';
+const WINDOWS_PAGE_UPDATED = '2026-12-31';
 
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -321,12 +322,12 @@ ${langs.map((l) => `    <xhtml:link rel="alternate" hreflang="${content[l].lang}
   </url>`);
   };
   const all = (route, langs = LANGS) => Object.fromEntries(langs.filter((l) => !HELD[route]?.includes(l)).map((l) => [l, ROUTES[route](l)]));
-  // 首頁、Windows、iPhone 頁：自己的內容改了（PAGES_UPDATED）或有新版，取晚的
-  const later = (date) => [date.slice(0, 10), PAGES_UPDATED].sort().at(-1);
+  // 首頁、Windows、iPhone 頁：自己的內容改了或有新版，取晚的
+  const later = (date, page = PAGES_UPDATED) => [date.slice(0, 10), page].sort().at(-1);
   const urls = [
     ...entries(all('home'), later(updated)),
     ...entries(all('changelog'), updated.slice(0, 10)),
-    ...(windowsUpdated ? entries(all('windows'), later(windowsUpdated)) : []),
+    ...(windowsUpdated ? entries(all('windows'), later(windowsUpdated, WINDOWS_PAGE_UPDATED)) : []),
     ...entries(all('iphone'), later(iphoneUpdated)),
     ...entries(all('enterprise'), enterpriseUpdated),
     ...entries(all('pricing'), pricingUpdated),

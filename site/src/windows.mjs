@@ -1,11 +1,38 @@
 // Windows 版的頁面（docs/website.md §16、§29.9）：文字和版面。下載、需求、常見問題的字在 content.mjs 的 windowsPage；
-// 跟首頁一樣的幾段（詞彙、整理工具、還有這些）直接用 home-text.mjs。Windows 版沒有即時翻譯和字幕視窗，這一頁不放
+// 圖跟首頁用同一份（home-text.mjs），旁邊的字寫 Windows 自己的（own，§31）。Windows 版沒有即時翻譯和字幕視窗，這一頁不放
 
 import { H } from './home-text.mjs';
 import { esc, big, ph, first, laptop, gallery, half, mixedArt, toolsArt, keep, transcribing, also, questions } from './look.mjs';
 
 const T = {
   zh: {
+    // 跟首頁同一種圖，字寫 Windows 自己的（§31）：兩頁的內文不能一樣
+    own: {
+      gallery: { h2: '你負責講，拾音負責記。', tiles: {
+        people: { b: '參與者名單不會多一個人。', p: 'Zoom、Meet、Teams 播出來的聲音，直接從 Windows 錄下來。' },
+        mindmap: { b: '整場會議攤成一張圖。', p: '從中間往外看議題、決議和待辦，點哪一個，就播哪一段。' },
+        confirm: { b: '沒聽清楚的，列出來問你。', p: '拿不定的人名和日期等你選，選完紀錄跟著改好。' },
+        ask: { b: '忘了怎麼決定的，問就好。', p: '問一場或全部會議都行，答案後面是當時的原話和時間。' },
+      } },
+      tools: { h2: '整理交給|你在用的 AI。', p: ['登入 Codex 或 Claude Code，拾音就用你的帳號整理。', '有顯示卡的電腦，也可以裝 Ollama 或 LM Studio，整理也留在這台。'] },
+      mixed: { h2: '講到一半換英文，|也跟得上。', p: ['錄音中先給你即時逐字稿，停止後再把整場重新轉一次，換成比較準的正式版。', '客戶、產品的名字先放進詞彙表，比較不會寫錯。'] },
+      privacy: {
+        h2: '網路關掉，|照樣轉錄。', lead: '逐字稿和誰說了哪一句，都是這台電腦自己算出來的。',
+        local: ['留在這台電腦', '錄音、逐字稿、認得的聲音和每一場會議，都在你的 Windows 使用者資料夾裡。解除安裝也不會刪掉。'],
+        sent: ['按了整理或提問才送', '逐字稿的文字、筆記、詞彙表、參考文件的文字、會議標題和日期，還有你截的圖。收到的只有你選的那個整理工具。'],
+      },
+      more: { h2: '在 Windows 上', items: [
+        ['不用切視窗', '在其他程式裡按 Ctrl+Alt+Shift+R，|就開始或停止錄音。', 'reference/shortcuts'],
+        ['拔耳機也接著錄', '錄的是 Windows 預設的輸出裝置，|換了就跟著換。', 'reference/windows-differences'],
+        ['不用系統管理員', '裝在你自己的帳號底下，|幾秒就好。', 'reference/windows'],
+        ['新版自己下載', '在背景下載好，|關掉再打開就換成新版。', 'reference/windows'],
+        ['ARM 的電腦', 'Snapdragon 有自己的安裝檔，|轉錄用 CPU。', 'reference/windows'],
+        ['跟 Mac 互通', '整場會議存成一個檔案，|到另一邊打開就能接著看。', 'organize/export'],
+        ['API key 放得安全', '存在 Windows 的認證管理員，|不寫進設定檔。', 'reference/windows-differences'],
+        ['掃描的文件也能讀', '參考文件是照片或掃描檔，|用 Windows 的文字辨識讀。', 'reference/windows-differences'],
+        ['跟 Mac 版差在哪', '沒有即時翻譯、字幕視窗|和 iCloud 同步。', 'reference/windows-differences'],
+      ] },
+    },
     desk: { clock: '下午 2:21', date: '2026/10/19' },
     // 真的量過的數字（design-windows §8）：40 分鐘的會議，同一台桌機
     speed: {
@@ -28,6 +55,32 @@ const T = {
     smart: ['先按「其他資訊」', '再按「仍要執行」'],
   },
   en: {
+    own: {
+      gallery: { h2: 'You talk. Shiyin writes it down.', tiles: {
+        people: { b: 'Nobody extra on the guest list.', p: ' Whatever Zoom, Meet or Teams plays is recorded straight from Windows.' },
+        mindmap: { b: 'One picture of the whole hour.', p: ' Topics, decisions and to-dos branch out from the middle. Click one to play that moment.' },
+        confirm: { b: 'Unclear words come back as questions.', p: ' Choose the right name or date, and every mention in the notes is corrected.' },
+        ask: { b: 'Forgot why you decided that?', p: ' Ask one meeting or all of them. Each answer quotes what was said, with the time.' },
+      } },
+      tools: { h2: 'Bring the AI |you’re signed in to.', p: ['Sign in to Codex or Claude Code, and Shiyin writes the notes with your account.', 'With a good graphics card, Ollama or LM Studio can write them right on this PC.'] },
+      mixed: { h2: 'A draft while you talk, |a better one after.', p: ['Live text appears during the meeting. When you stop, Shiyin goes through the whole recording again with a more accurate model.', 'Put client and product names in the glossary first, and fewer of them come out wrong.'] },
+      privacy: {
+        h2: 'Turn off the Wi‑Fi. |It still transcribes.', lead: 'This PC works out the words, and who said them, by itself.',
+        local: ['Kept on this PC', 'Audio, transcripts, known voices and every meeting sit in your Windows user folder. Uninstalling Shiyin doesn’t delete them.'],
+        sent: ['Sent when you ask for notes or answers', 'Text from the transcript, your notes, the glossary and reference documents, plus the title, the date and your screenshots. It goes to the one AI you picked.'],
+      },
+      more: { h2: 'Made for Windows', items: [
+        ['No switching windows', 'Press Ctrl+Alt+Shift+R in any app to start or stop recording.', 'reference/shortcuts'],
+        ['Unplug your headset', 'Shiyin records the default output device, and follows when it changes.', 'reference/windows-differences'],
+        ['No administrator needed', 'It installs in your own account in a few seconds.', 'reference/windows'],
+        ['Updates by itself', 'New versions download in the background. Reopen Shiyin to switch.', 'reference/windows'],
+        ['Windows on ARM', 'Snapdragon PCs have their own installer and transcribe on the CPU.', 'reference/windows'],
+        ['Works with the Mac version', 'Save a whole meeting as one file and open it on the other side.', 'organize/export'],
+        ['API keys stored safely', 'They’re kept in Windows Credential Manager, not in a settings file.', 'reference/windows-differences'],
+        ['Scanned documents', 'Photos and scans you attach are read with Windows text recognition.', 'reference/windows-differences'],
+        ['What the Mac version adds', 'Live translation, the caption window and iCloud sync.', 'reference/windows-differences'],
+      ] },
+    },
     desk: { clock: '2:21 PM', date: '10/19/2026' },
     speed: {
       h2: 'A 40-minute meeting, |transcribed in 8.', p: 'If you have a graphics card, Shiyin uses it. If you don’t, it still works.',
@@ -48,6 +101,32 @@ const T = {
     smart: ['First click “More info”', 'Then click “Run anyway”'],
   },
   ja: {
+    own: {
+      gallery: { h2: '話している間に、記録が進む。', tiles: {
+        people: { b: '参加者の一覧は、いつものまま。', p: 'Zoom、Meet、Teams から流れる音を、Windows からそのまま録ります。' },
+        mindmap: { b: '1時間の会議を、1枚の図に。', p: '中央から議題、決定事項、ToDo へ。クリックした場面が再生されます。' },
+        confirm: { b: 'あいまいな言葉は、あとで確認。', p: '人名や日付の候補から選ぶと、議事録の該当箇所が直ります。' },
+        ask: { b: '決めた理由を忘れても、聞けば分かる。', p: '1つの会議でも、全部の会議でも。答えには発言と時刻が付きます。' },
+      } },
+      tools: { h2: '使い慣れた AI に、|そのまま任せる。', p: ['Codex か Claude Code にサインインすると、自分のアカウントで議事録を作ります。', 'グラフィックスカードがあれば、Ollama や LM Studio を使ってこの PC だけでまとめることもできます。'] },
+      mixed: { h2: '話している間は速報、|終わったら清書。', p: ['会議中はその場で文字を表示し、停止したあと、より正確なモデルで全体をもう一度文字起こしします。', '取引先や製品の名前は、先に用語集へ。書き間違いが減ります。'] },
+      privacy: {
+        h2: 'Wi‑Fi を切っても、|文字起こしは続く。', lead: '何を話したか、誰が話したかは、この PC が自分で割り出します。',
+        local: ['この PC に置くもの', '音声、文字起こし、覚えた声、これまでの会議は Windows のユーザーフォルダーの中。アンインストールしても消えません。'],
+        sent: ['議事録や質問を頼んだときに送るもの', '文字起こし、メモ、用語集、参考資料のテキストと、会議名、日付、スクリーンショット。受け取るのは、自分で選んだ AI だけです。'],
+      },
+      more: { h2: 'Windows ならでは', items: [
+        ['画面を切り替えない', 'ほかのアプリで Ctrl+Alt+Shift+R を押すと、録音を始めたり止めたりできます。', 'reference/shortcuts'],
+        ['ヘッドセットを抜いても', '既定の出力デバイスの音を録り、切り替わればそのまま追いかけます。', 'reference/windows-differences'],
+        ['管理者権限は不要', '自分のアカウントに、数秒で入ります。', 'reference/windows'],
+        ['自動で更新', '新しい版は裏でダウンロード。開き直すと切り替わります。', 'reference/windows'],
+        ['ARM の PC', 'Snapdragon には専用のインストーラー。文字起こしは CPU で行います。', 'reference/windows'],
+        ['Mac 版とやり取り', '会議を丸ごと1つのファイルに保存し、もう一方で開けます。', 'organize/export'],
+        ['API キーの保管', 'Windows の資格情報マネージャーに入れ、設定ファイルには書きません。', 'reference/windows-differences'],
+        ['スキャンした資料', '添付した写真やスキャンは、Windows の文字認識で読み取ります。', 'reference/windows-differences'],
+        ['Mac 版だけの機能', 'リアルタイム翻訳、字幕ウィンドウ、iCloud 同期です。', 'reference/windows-differences'],
+      ] },
+    },
     desk: { clock: '14:21', date: '2026/10/19' },
     speed: {
       h2: '40分の会議を、|8分で文字起こし。', p: 'グラフィックスカードがあれば自動で使います。なくても文字起こしできます。',
@@ -126,8 +205,8 @@ ${T[lang].smart.map((text, i) => `<div>${box(i === 1)}<p class="ss-step">${text}
 
 /** p：pages.mjs 帶進來的（首屏的按鈕、截圖、下載、常見問題、指南的連結） */
 export function windowsBody(lang, p) {
-  const t = T[lang], h = H[lang];
-  const tile = (art) => h.gallery.tiles.find((x) => x.art === art);
+  const t = T[lang], h = H[lang], o = t.own;
+  const tile = (art) => ({ ...h.gallery.tiles.find((x) => x.art === art), ...o.gallery.tiles[art] });
   // 心智圖：截圖是 Mac 的視窗，這裡只放裡面的圖
   const tiles = [tile('people'), { ...tile('mindmap'), wall: '', cls: 'map-only' }, tile('confirm'), tile('ask')];
   return `${first(p.mast, `<div class="lap-stage">${laptop(`<div class="desk">${p.shot}</div>${taskbar(t.desk)}`, { windows: true, wall: 'wall-pearl' })}</div>`)}
@@ -136,15 +215,15 @@ ${race(t.speed, p.docs('reference/windows'))}
 
 ${half('half-tray', t.tray, p.docs('recording'), trayArt(t.tray, t.desk))}
 
-${gallery({ ...h.gallery, lead: t.lead, tiles }, h.art, p.docs)}
+${gallery({ ...h.gallery, h2: o.gallery.h2, lead: t.lead, tiles }, h.art, p.docs)}
 
-${half('half-tools', h.tools, p.docs('getting-started/summarizer'), toolsArt(h.tools), { flip: true })}
+${half('half-tools', { ...h.tools, ...o.tools }, p.docs('getting-started/summarizer'), toolsArt(h.tools), { flip: true })}
 
-${half('half-mixed', h.mixed, p.docs('transcription'), mixedArt(h.mixed, h.sound.people))}
+${half('half-mixed', { ...h.mixed, ...o.mixed }, p.docs('transcription'), mixedArt(h.mixed, h.sound.people))}
 
-${keep(h.privacy, { cls: 'keep-windows', flip: true, art: corner({ ...h.privacy.art, here: t.here }, t.desk), ...p.privacy })}
+${keep(o.privacy, { cls: 'keep-windows', flip: true, art: corner({ ...h.privacy.art, here: t.here }, t.desk), ...p.privacy })}
 
-${also(h.more, p.docs)}
+${also(o.more, p.docs)}
 
 <section class="get-it" id="download">
 <h2>${big(h.get.h2)}</h2>
