@@ -133,8 +133,8 @@ enum Diarizer {
         }
         try Task.checkCancellation()
         onProgress(1)
-        guard let combined = combine(standard: standard, nemotron: turns) else {
-            log.info("nemotron saturated: \(Set(turns.map(\.speaker)).count, privacy: .public) speakers, standard \(standard.speechSeconds.count, privacy: .public)")
+        guard let combined = combine(standard: standard, nemotron: turns, minSpeakers: minSpeakers) else {
+            log.info("nemotron not used: \(speakerCount(turns), privacy: .public) speakers, standard \(speakerCount(standard.turns), privacy: .public)")
             return standard
         }
         log.info("nemotron: \(combined.speechSeconds.count, privacy: .public) speakers in \(Date().timeIntervalSince(started), format: .fixed(precision: 1), privacy: .public)s")
@@ -156,6 +156,8 @@ enum Diarizer {
             manager = OfflineDiarizerManager(config: config)
             try await manager.prepareModels(directory: modelsDirectory)
         } else if let clustering {
+            // 指定人數的另外開一份，先放掉平常用的那一份（下次用到再載入）：兩份同時在的時候，用完記憶體放不回去，每次多 0.7 GB
+            Self.manager = nil
             manager = OfflineDiarizerManager(config: Self.config(clustering: clustering))
             try await manager.prepareModels(directory: modelsDirectory)
         } else {
@@ -180,9 +182,8 @@ enum Diarizer {
         for (id, embedding) in result.speakerDatabase ?? [:] {
             if let number = numbering[id], !embedding.isEmpty { voiceprints[number] = embedding }
         }
-        var seconds: [Int: Double] = [:]
-        for turn in turns { seconds[turn.speaker, default: 0] += max(0, turn.end - turn.start) }
-        var output = Output(turns: turns, voiceprints: voiceprints, speechSeconds: seconds, quality: result.chunkEmbeddings.map(quality))
+        var output = Output(turns: turns, voiceprints: voiceprints, speechSeconds: speechSeconds(turns),
+                            quality: result.chunkEmbeddings.map(quality))
         #if DEBUG
         output.chunks = result.chunkEmbeddings ?? []
         #endif
@@ -243,17 +244,16 @@ enum Diarizer {
     }
 
     /// 用 Nemotron-3 的時段、標準流程的聲紋（design §61.2）：每位 Nemotron 的說話者借跟他重疊最多的那位標準說話者的聲紋，
-    /// 那一位有一半以上的時間跟他重疊才借；兩位對到同一位時給重疊比較多的。品質檢查照標準流程的。
-    /// Nemotron 分滿 8 人、標準流程分出更多人時回傳 nil（用標準的，R87.3）
-    nonisolated static func combine(standard: Output, nemotron turns: [Turn], maxSpeakers: Int = 8) -> Output? {
-        let speakers = Set(turns.map(\.speaker))
-        let standardSpeakers = Set(standard.turns.map(\.speaker))
-        guard !speakers.isEmpty else { return nil }
-        if speakers.count >= maxSpeakers && standardSpeakers.count > speakers.count { return nil }
-        var seconds: [Int: Double] = [:]
-        for turn in turns { seconds[turn.speaker, default: 0] += max(0, turn.end - turn.start) }
-        var standardSeconds: [Int: Double] = [:]
-        for turn in standard.turns { standardSeconds[turn.speaker, default: 0] += max(0, turn.end - turn.start) }
+    /// 那一位有一半以上的時間跟他重疊才借；兩位對到同一位時給重疊比較多的。
+    /// 品質檢查照標準流程的；Nemotron 分出比較多人時不帶：那是在說標準流程把不同的人併在一起，用的已經不是它的結果
+    /// 標準流程分出更多人，而且 Nemotron 分滿 8 人、或比使用者填的人數少時，回傳 nil（用標準的，R87.3）：
+    /// 填的人數（minSpeakers）只有標準流程會照著做，Nemotron 沒有這個設定。比人數照 speakerCount 算
+    nonisolated static func combine(standard: Output, nemotron turns: [Turn], minSpeakers: Int? = nil, maxSpeakers: Int = 8) -> Output? {
+        guard !turns.isEmpty else { return nil }
+        let (seconds, standardSeconds) = (speechSeconds(turns), speechSeconds(standard.turns))
+        let (count, standardCount) = (speakerCount(turns), speakerCount(standard.turns))
+        // 分滿看的是位置：雜訊、一聲「嗯」佔掉的也是一個位置，後面的人就沒有位置了
+        if standardCount > count && (seconds.count >= maxSpeakers || count < minSpeakers ?? 0) { return nil }
         // 重疊的秒數 [Nemotron 的說話者: [標準的說話者: 秒數]]
         var overlap: [Int: [Int: Double]] = [:]
         for a in turns {
@@ -263,7 +263,7 @@ enum Diarizer {
         }
         // 每位 Nemotron 的說話者：重疊最多的標準說話者，那一位一半以上的時間跟他重疊才算
         var claims: [Int: (speaker: Int, overlap: Double)] = [:]
-        for speaker in speakers.sorted() {
+        for speaker in seconds.keys.sorted() {
             guard let best = overlap[speaker]?.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }),
                   let total = standardSeconds[best.key], total > 0, best.value >= total * 0.5,
                   standard.voiceprints[best.key] != nil else { continue }
@@ -273,11 +273,22 @@ enum Diarizer {
         var voiceprints: [Int: [Float]] = [:]
         for (standardSpeaker, claim) in claims { voiceprints[claim.speaker] = standard.voiceprints[standardSpeaker] }
         var output = Output(turns: turns.sorted { ($0.start, $0.speaker) < ($1.start, $1.speaker) }, voiceprints: voiceprints,
-                            speechSeconds: seconds, quality: standard.quality, model: .nemotron)
+                            speechSeconds: seconds, quality: count > standardCount ? nil : standard.quality,
+                            model: .nemotron)
         #if DEBUG
         output.chunks = standard.chunks
         #endif
         return output
+    }
+
+    /// 每位說話者加起來說了幾秒
+    nonisolated static func speechSeconds(_ turns: [Turn]) -> [Int: Double] {
+        turns.reduce(into: [:]) { $0[$1.speaker, default: 0] += max(0, $1.end - $1.start) }
+    }
+
+    /// 分出了幾位說話者。加起來說不到 1 秒的不算：多半是雜訊或一聲「嗯」，逐字稿上一句都分不到
+    nonisolated static func speakerCount(_ turns: [Turn]) -> Int {
+        speechSeconds(turns).values.filter { $0 >= 1 }.count
     }
 
     nonisolated static func quality(_ chunks: [ChunkEmbedding]) -> Quality {
